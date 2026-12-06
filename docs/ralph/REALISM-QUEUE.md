@@ -1,0 +1,40 @@
+# Seoul World RPG 극사실 PBR · 거리/공원 소품 · 환경 자율 큐 (`REALISM-QUEUE`)
+
+표기: `[ ]` 대기 · `[~]` 진행 중 · `[x]` 완료 · `[!]` 블로커(사유 기재)
+
+이 파일은 **왼쪽 Herdr 창 전용 Worktree(`feat/auto-realism`)**에서 도는 2번 자동 루프용 백로그입니다.
+오른쪽 창의 랜드마크 루프(`feat/auto-3d-assets` · `src/landmarks/index.js`)와 파일 충돌을 원천 차단하기 위해 **`src/landmarks/index.js`는 절대 수정하지 않고**, **`public/textures/`, `src/props/`, `src/streamer.js`, `src/hanriver.js`, `src/environment.js`, `docs/ASSETS.md`** 영역만 담당합니다.
+
+---
+
+## 절대 규칙 (매 회차 필수 준수)
+1. **충돌 원천 차단**: `src/landmarks/index.js`, `docs/ralph/ASSETS-QUEUE.md`, `public/chunks/*.bin`은 이 루프에서 수정하지 않습니다.
+2. **성능 예산 엄수 (`CLAUDE.md` §3)**:
+   - Draw Calls: 데스크톱 `< 220`, 모바일 `< 120` (모든 반복 소품은 반드시 `InstancedMesh` 배치)
+   - 초기 코어 + 첫 3×3 청크 `< 8 MB`, 신규 모듈은 `src/main.js`에서 지연 동적 임포트 유지
+   - 모든 신규 지오메트리/머티리얼/텍스처는 `dispose()` 경로 연결 (메모리 누수 `0`)
+   - 차도 침범/건물 겹침 `0건` (`node scripts/audit-conflicts.mjs`)
+3. **CC0 / 라이선스 · 출처 보존**:
+   - 외부 PBR 텍스처/GLB는 검증된 CC0(Poly Haven, KayKit, Kenney, Quaternius 등)만 사용.
+   - 추가한 모든 외부 파일은 `docs/ASSETS.md`에 원본 URL · 라이선스 · 포맷/용량 · SHA-256을 반드시 기록.
+   - S-Map / 카카오 로드뷰 / 네이버 거리뷰는 눈 대조 참조 전용(무단 스크래핑·저장 금지).
+4. **검증 게이트**: `npm run build` + `node scripts/audit-conflicts.mjs` + `npm run perf` 전부 통과 후 이 파일의 완료 항목을 `[x]`로 바꾸고 하단 진행 로그 1줄 추가.
+
+---
+
+## 극사실화 백로그 (`R01` ~ `R10`)
+- [ ] **R01** **Poly Haven CC0 추가 실사 PBR 맵 팩 (한옥 기와 · 화강석 · 보도 화강암 · 수피)** — `public/textures/` 512×512 WebP(추가 `< 300 KiB`), `docs/ASSETS.md` SHA-256/CC0 등재, `src/streamer.js` 연결(추가 Draw Call `0`)
+- [ ] **R02** **서울 보도 가로등 + 야간 발광 `InstancedMesh` (`src/props/streetlights.js`)** — 주요 간선도로 보도 스냅(차도 침범 `0건`), TOD 노을/야간 점등 연동, 추가 Draw Call `<= 2`, `dispose()` 완비
+- [ ] **R03** **서울 버스정류장 쉘터 + BIS 안내판 `InstancedMesh` (`src/props/bus-stops.js`)** — `src/traffic/index.js` 53개 정류장 좌표 연동, 보도 정렬 + 야간 조명, 추가 Draw Call `<= 2`
+- [ ] **R04** **서울 보도 거리 소품 팩 (볼라드 · 안전펜스 · 소화전 · 가로수 보호판, `src/props/sidewalk-props.js`)** — 주요 교차로·지하철 출구 인근 보도 배치, 추가 Draw Call `<= 3`, 차도 침범 `0건`
+- [ ] **R05** **서울 주요 공원 조경 소품 팩 (정자 · 벤치 · 공원등 · 안내판, `src/props/park-props.js`)** — 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲 내부 한정 `InstancedMesh`(추가 Draw Call `<= 3`)
+- [ ] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
+- [ ] **R07** **건물 외벽·창문 PBR & 야간 조명 다변화 (`src/streamer.js`)** — 주거(난색)·오피스(백/청백)·1층 상가(포인트 조명) 창문 패턴 다양화 및 PBR 거칠기·반사 밸런스 개선(추가 Draw Call `0`)
+- [ ] **R08** **도로 노면 실사 디테일 고도화 (`src/streamer.js`)** — 횡단보도·정지선·버스전용차로 적색 포장·아스팔트 노멀 대비 강화(추가 Draw Call `0`)
+- [ ] **R09** **한강 교량 야간 경관조명 & 수변 물결 반사 강화 (`src/hanriver.js`)** — 반포·성수·올림픽·가양대교 등 야간 라인 조명 + 노을/야간 한강 수면 반사 셰이더 튜닝(추가 Draw Call `<= 2`)
+- [ ] **R10** **대기 산란 · ACES 톤매핑 · 3-TOD(주간/노을/야간) 극사실 색감 최종 캘리브레이션 (`src/environment.js`)** — 서울 스카이라인 원경 연무·노을/야간 광량 밸런스 + `npm run perf` 전 항목 통과 확인
+
+---
+
+## 진행 로그 (최신이 위)
+- 2026-12-06 | INIT | 극사실 PBR·거리/공원 소품 전용 2번 자동 루프 큐 생성 (`R01`~`R10`)
