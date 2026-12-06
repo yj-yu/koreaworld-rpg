@@ -2,7 +2,7 @@
 // Zero-Hitch 준수: 동적 지연 청크, 유휴 시 0 Draw Calls / 활성 시 <= 2 Draw Calls, 프레임당 GC 0건, GPU 무누수
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS } from '../districts.js';
+import { SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, detectSeoulDistrict } from '../districts.js';
 
 const STORAGE_KEY = 'seoulworld.quests.v1';
 
@@ -134,7 +134,10 @@ function injectStyles() {
   const s = document.createElement('style');
   s.id = 'quest-styles';
   s.textContent = `
-    #quest-hud { position: fixed; top: 14px; left: 260px; max-width: 310px; padding: 8px 13px; font-size: 12.5px; line-height: 1.45; display: none; z-index: 6; pointer-events: auto; }
+    #quest-hud { position: fixed; top: 50px; left: 264px; max-width: 300px; padding: 8px 13px; font-size: 12.5px; line-height: 1.45; display: none; z-index: 6; pointer-events: auto; }
+    @media (max-width: 1120px), (max-height: 640px) {
+      #quest-hud { top: 44px; left: 220px; max-width: 260px; font-size: 12px; }
+    }
     #quest-hud .qh-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 800; color: #fde68a; }
     #quest-hud .qh-body { color: #e2e8f0; margin-top: 2px; }
     #quest-hud .qh-acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
@@ -371,16 +374,10 @@ export function createQuestManager({
     const zCfg = zones?.activeAt?.(x, z);
     let found = zCfg?.gu ? districtItems.find(d => d.code === ZONE_GU_CODE[zCfg.id] || d.en.toLowerCase().startsWith(zCfg.gu)) : null;
     if (!found) {
-      let bestD2 = Infinity;
-      for (const d of districtItems) {
-        if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) {
-          const d2 = (x - d.cx) * (x - d.cx) + (z - d.cz) * (z - d.cz);
-          if (d2 < bestD2) {
-            bestD2 = d2;
-            found = d;
-          }
-        }
-      }
+      const lat = origin.lat - z / origin.kz;
+      const lon = origin.lon + x / origin.kx;
+      const det = detectSeoulDistrict(lat, lon);
+      if (det) found = districtItems.find(d => d.code === det.code) || null;
     }
     if (!found) return null;
     if (!state.visited[found.code]) {

@@ -215,10 +215,32 @@ function buildSubwayTrainGeometry() {
   return merged;
 }
 
+const _yAxis = new THREE.Vector3(0, 1, 0);
+
+function ptSegInfo(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const L = dx * dx + dz * dz;
+  const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
+  const cx = ax + t * dx, cz = az + t * dz;
+  const len = Math.sqrt(L) || 1;
+  return { d: Math.hypot(px - cx, pz - cz), cx, cz, dx: dx / len, dz: dz / len };
+}
+
+function pipFlat(x, z, P) {
+  let c = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-9) + xi) c = !c;
+  }
+  return c;
+}
+
 export function createSubwaySystem({
   scene,
   origin = SEOUL_ORIGIN,
   heightAt,
+  mapRoads = null,
+  streamer = null,
   onTeleport,
   onToast,
 }) {
@@ -233,6 +255,16 @@ export function createSubwaySystem({
     x: 0,
     y: 0,
     z: 0,
+    exitX: 0,
+    exitZ: 0,
+    exitYaw: 0,
+    totemX: 0,
+    totemY: 0,
+    totemZ: 0,
+    spawnX: 0,
+    spawnZ: 0,
+    chunkSnapped: false,
+    nearMapSegs: [],
     primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || '#00A84D',
   }));
 
@@ -262,15 +294,156 @@ export function createSubwaySystem({
 
   root.add(canopyMesh, totemMesh);
 
+  function indexMapRoadsForStations() {
+    for (let i = 0; i < stations.length; i++) stations[i].nearMapSegs.length = 0;
+    if (!mapRoads || !mapRoads.length) return;
+    for (let rIdx = 0; rIdx < mapRoads.length; rIdx++) {
+      const r = mapRoads[rIdx];
+      const c = r[0], w = r[1];
+      if (c > 4 || c === 8 || r.length < 6) continue;
+      let rx0 = Infinity, rz0 = Infinity, rx1 = -Infinity, rz1 = -Infinity;
+      for (let i = 2; i + 1 < r.length; i += 2) {
+        const px = r[i], pz = r[i + 1];
+        if (px < rx0) rx0 = px; if (px > rx1) rx1 = px;
+        if (pz < rz0) rz0 = pz; if (pz > rz1) rz1 = pz;
+      }
+      for (let si = 0; si < stations.length; si++) {
+        const st = stations[si];
+        if (st.x < rx0 - 105 || st.x > rx1 + 105 || st.z < rz0 - 105 || st.z > rz1 + 105) continue;
+        for (let i = 2; i + 3 < r.length; i += 2) {
+          const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
+          if (Math.min(ax, bx) > st.x + 95 || Math.max(ax, bx) < st.x - 95 || Math.min(az, bz) > st.z + 95 || Math.max(az, bz) < st.z - 95) continue;
+          st.nearMapSegs.push({ c, w, ax, az, bx, bz });
+        }
+      }
+    }
+  }
+
+  function snapStationToSidewalk(st, useChunks = false) {
+    const segs = st.nearMapSegs.slice();
+    if (useChunks && streamer?.roadSegsAround) {
+      const cSegs = streamer.roadSegsAround(st.x, st.z, 85, 5);
+      for (let i = 0; i < cSegs.length; i++) segs.push(cSegs[i]);
+    }
+
+    if (!segs.length) {
+      st.exitX = st.x + 5.0;
+      st.exitZ = st.z + 3.0;
+      st.exitYaw = 0;
+      st.totemX = st.x + 2.4;
+      st.totemZ = st.z - 0.4;
+      st.spawnX = st.exitX;
+      st.spawnZ = st.exitZ - 3.2;
+      return;
+    }
+
+    const nearSegs = [];
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      const q = ptSegInfo(st.x, st.z, seg.ax, seg.az, seg.bx, seg.bz);
+      if (q.d < 75) nearSegs.push({ ...q, w: seg.w, c: seg.c });
+    }
+    nearSegs.sort((a, b) => a.d - b.d);
+
+    const bldgs = [];
+    if (useChunks && streamer?.collider?.byChunk) {
+      const stx = Math.floor(st.x / 500), stz = Math.floor(st.z / 500);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const list = streamer.collider.byChunk.get((stx + dx) + ',' + (stz + dz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i];
+          if (b.x1 < st.x - 80 || b.x0 > st.x + 80 || b.z1 < st.z - 80 || b.z0 > st.z + 80) continue;
+          bldgs.push(b);
+        }
+      }
+    }
+
+    const cands = [];
+    const topN = Math.min(8, nearSegs.length);
+    for (let i = 0; i < topN; i++) {
+      const seg = nearSegs[i];
+      const nx = -seg.dz, nz = seg.dx;
+      const yaw = Math.atan2(seg.dx, seg.dz);
+      for (const side of [1, -1]) {
+        for (const extra of [2.5, 3.2, 4.2, 5.8]) {
+          const off = seg.w * 0.5 + extra;
+          for (const along of [0, 10, -10, 20, -20, 30, -30]) {
+            cands.push({
+              x: seg.cx + nx * side * off + seg.dx * along,
+              z: seg.cz + nz * side * off + seg.dz * along,
+              yaw,
+            });
+          }
+        }
+      }
+    }
+    const baseYaw = nearSegs[0] ? Math.atan2(nearSegs[0].dx, nearSegs[0].dz) : 0;
+    for (let r = 8; r <= 48; r += 4) {
+      for (let a = 0; a < 16; a++) {
+        const th = (a * Math.PI) / 8;
+        cands.push({ x: st.x + Math.cos(th) * r, z: st.z + Math.sin(th) * r, yaw: baseYaw });
+      }
+    }
+    cands.sort((a, b) => Math.hypot(a.x - st.x, a.z - st.z) - Math.hypot(b.x - st.x, b.z - st.z));
+
+    const isClear = (cx, cz, yaw) => {
+      const dx = Math.sin(yaw), dz = Math.cos(yaw);
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const tx = cx - dx * 3.8, tz = cz - dz * 3.8;
+      // 캐노피 중심·전후단·측단·노선 폴대가 모든 차도/중앙버스차로 바깥(반폭+2.1m 이상)인지 검사
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        const minC = s.w * 0.5 + 2.15;
+        const minEdge = s.w * 0.5 + 0.55;
+        if (ptSegInfo(cx, cz, s.ax, s.az, s.bx, s.bz).d < minC) return false;
+        if (ptSegInfo(tx, tz, s.ax, s.az, s.bx, s.bz).d < s.w * 0.5 + 1.85) return false;
+        if (ptSegInfo(cx + dx * 2.7, cz + dz * 2.7, s.ax, s.az, s.bx, s.bz).d < minC) return false;
+        if (ptSegInfo(cx - dx * 2.7, cz - dz * 2.7, s.ax, s.az, s.bx, s.bz).d < minC) return false;
+        if (ptSegInfo(cx + rx * 1.75, cz + rz * 1.75, s.ax, s.az, s.bx, s.bz).d < minEdge) return false;
+        if (ptSegInfo(cx - rx * 1.75, cz - rz * 1.75, s.ax, s.az, s.bx, s.bz).d < minEdge) return false;
+      }
+      for (let i = 0; i < bldgs.length; i++) {
+        const b = bldgs[i];
+        if (cx < b.x0 - 4 || cx > b.x1 + 4 || cz < b.z0 - 4 || cz > b.z1 + 4) continue;
+        const P = b.pts;
+        if (pipFlat(cx, cz, P) || pipFlat(tx, tz, P)) return false;
+        if (pipFlat(cx + rx * 1.6 + dx * 2.5, cz + rz * 1.6 + dz * 2.5, P)) return false;
+        if (pipFlat(cx - rx * 1.6 + dx * 2.5, cz - rz * 1.6 + dz * 2.5, P)) return false;
+        if (pipFlat(cx + rx * 1.6 - dx * 2.5, cz + rz * 1.6 - dz * 2.5, P)) return false;
+        if (pipFlat(cx - rx * 1.6 - dx * 2.5, cz - rz * 1.6 - dz * 2.5, P)) return false;
+        for (let k = 0; k < P.length; k += 2) {
+          if (Math.hypot(cx - P[k], cz - P[k + 1]) < 1.9 || Math.hypot(tx - P[k], tz - P[k + 1]) < 1.2) return false;
+        }
+      }
+      return true;
+    };
+
+    let best = null;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i];
+      if (isClear(c.x, c.z, c.yaw)) { best = c; break; }
+    }
+    if (!best) best = cands[0] || { x: st.x + 5.0, z: st.z + 3.0, yaw: 0 };
+
+    const dx = Math.sin(best.yaw), dz = Math.cos(best.yaw);
+    st.exitX = best.x;
+    st.exitZ = best.z;
+    st.exitYaw = best.yaw;
+    st.totemX = best.x - dx * 3.8;
+    st.totemZ = best.z - dz * 3.8;
+    st.spawnX = best.x - dx * 3.2;
+    st.spawnZ = best.z - dz * 3.2;
+  }
+
   function updateStationInstance(st) {
-    // 출구 캐노피는 역 중심에서 동남쪽(+5m, +3m) 보도에 배치
-    _quat.identity();
+    _quat.setFromAxisAngle(_yAxis, st.exitYaw);
     _scale.set(1, 1, 1);
-    _pos.set(st.x + 5.0, st.y, st.z + 3.0);
+    _pos.set(st.exitX, st.y, st.exitZ);
     _m4.compose(_pos, _quat, _scale);
     canopyMesh.setMatrixAt(st.index, _m4);
 
-    _pos.set(st.x + 2.4, st.y, st.z - 0.4);
+    _pos.set(st.totemX, st.totemY, st.totemZ);
     _m4.compose(_pos, _quat, _scale);
     totemMesh.setMatrixAt(st.index, _m4);
 
@@ -284,7 +457,14 @@ export function createSubwaySystem({
       const st = stations[i];
       st.x = (st.lon - curOrigin.lon) * curOrigin.kx;
       st.z = -(st.lat - curOrigin.lat) * curOrigin.kz;
-      st.y = heightAt ? heightAt(st.x, st.z) : 0;
+      st.chunkSnapped = false;
+    }
+    indexMapRoadsForStations();
+    for (let i = 0; i < stations.length; i++) {
+      const st = stations[i];
+      snapStationToSidewalk(st, false);
+      st.y = heightAt ? heightAt(st.exitX, st.exitZ) : 0;
+      st.totemY = heightAt ? heightAt(st.totemX, st.totemZ) : st.y;
       updateStationInstance(st);
     }
     canopyMesh.instanceMatrix.needsUpdate = true;
@@ -293,13 +473,23 @@ export function createSubwaySystem({
   }
 
   function refreshHeights() {
-    if (!heightAt) return false;
     let changed = false;
     for (let i = 0; i < stations.length; i++) {
       const st = stations[i];
-      const ny = heightAt(st.x, st.z);
-      if (Math.abs(ny - st.y) > 0.04) {
+      let resnapped = false;
+      if (!st.chunkSnapped && streamer?.isChunkLoaded) {
+        const tx = Math.floor(st.x / 500), tz = Math.floor(st.z / 500);
+        if (streamer.isChunkLoaded(tx, tz)) {
+          snapStationToSidewalk(st, true);
+          st.chunkSnapped = true;
+          resnapped = true;
+        }
+      }
+      const ny = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
+      const nty = heightAt ? heightAt(st.totemX, st.totemZ) : st.totemY;
+      if (resnapped || Math.abs(ny - st.y) > 0.04 || Math.abs(nty - st.totemY) > 0.04) {
         st.y = ny;
+        st.totemY = nty;
         updateStationInstance(st);
         changed = true;
       }
@@ -437,7 +627,9 @@ export function createSubwaySystem({
     let best = null, bd = maxDist;
     for (let i = 0; i < stations.length; i++) {
       const s = stations[i];
-      const d = Math.hypot(s.x - x, s.z - z);
+      const d0 = Math.hypot(s.x - x, s.z - z);
+      const d1 = Math.hypot(s.exitX - x, s.exitZ - z);
+      const d = d0 < d1 ? d0 : d1;
       if (d < bd) { bd = d; best = s; }
     }
     return best ? { station: best, dist: bd } : null;
@@ -447,11 +639,15 @@ export function createSubwaySystem({
   const styleEl = document.createElement('style');
   styleEl.textContent = `
     #seoul-metro-prompt {
-      position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-      padding: 9px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 700;
+      position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
       background: rgba(10, 16, 28, 0.88); color: #f8fafc;
       border: 1.5px solid rgba(56, 189, 248, 0.55); backdrop-filter: blur(10px);
       box-shadow: 0 6px 24px rgba(0,0,0,0.45); z-index: 7; display: none; cursor: pointer;
+      white-space: nowrap; max-width: calc(100vw - 440px); overflow: hidden; text-overflow: ellipsis;
+    }
+    @media (max-height: 640px), (max-width: 1100px) {
+      #seoul-metro-prompt { bottom: 86px; font-size: 12px; padding: 6px 13px; max-width: calc(100vw - 380px); }
     }
     #seoul-metro-modal {
       position: fixed; inset: 0; background: rgba(6, 10, 18, 0.84);
@@ -571,9 +767,9 @@ export function createSubwaySystem({
     const st = typeof target === 'string' ? stationByName(target) : target;
     if (!st) return null;
     activeStation = st;
-    st.y = heightAt ? heightAt(st.x, st.z) : st.y;
+    st.y = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
     const lineInfo = SEOUL_METRO_LINES[st.lines[0]];
-    onTeleport?.(st.x + 6, st.z + 4, st);
+    onTeleport?.(st.spawnX, st.spawnZ, st);
     if (showCutaway) toggleCutawayPlatform(st);
     else if (cutawayOpen) {
       platformGroup.position.set(st.x, st.y - 9.2, st.z);
@@ -684,7 +880,9 @@ export function createSubwaySystem({
       let best = null, bd = Infinity;
       for (let i = 0; i < stations.length; i++) {
         const s = stations[i];
-        const d = Math.hypot(s.x - playerPos.x, s.z - playerPos.z);
+        const d0 = Math.hypot(s.x - playerPos.x, s.z - playerPos.z);
+        const d1 = Math.hypot(s.exitX - playerPos.x, s.exitZ - playerPos.z);
+        const d = d0 < d1 ? d0 : d1;
         if (d < bd) { bd = d; best = s; }
       }
       nearestStation = best;

@@ -8,13 +8,13 @@ export const SEOUL_ORIGIN = {
 
 export const SEOUL_DISTRICTS = [
   { code: '11620', name: '관악구', en: 'Gwanak-gu', lat: 37.4784, lon: 126.9516, bbox: [37.432, 126.894, 37.498, 126.993], status: 'enriched' },
-  { code: '11680', name: '강남구', en: 'Gangnam-gu', lat: 37.5172, lon: 127.0473, bbox: [37.460, 127.022, 37.535, 127.120], status: 'enriched' },
-  { code: '11650', name: '서초구', en: 'Seocho-gu', lat: 37.4837, lon: 127.0324, bbox: [37.425, 126.975, 37.515, 127.065], status: 'enriched' },
+  { code: '11680', name: '강남구', en: 'Gangnam-gu', lat: 37.5172, lon: 127.0473, bbox: [37.460, 127.026, 37.535, 127.120], status: 'enriched' },
+  { code: '11650', name: '서초구', en: 'Seocho-gu', lat: 37.4837, lon: 127.0324, bbox: [37.425, 126.975, 37.515, 127.058], status: 'enriched' },
   { code: '11710', name: '송파구', en: 'Songpa-gu', lat: 37.5145, lon: 127.1059, bbox: [37.465, 127.065, 37.542, 127.165], status: 'enriched' },
   { code: '11560', name: '영등포구', en: 'Yeongdeungpo-gu', lat: 37.5264, lon: 126.8963, bbox: [37.485, 126.875, 37.555, 126.950], status: 'enriched' },
   { code: '11170', name: '용산구', en: 'Yongsan-gu', lat: 37.5326, lon: 126.9905, bbox: [37.508, 126.945, 37.556, 127.018], status: 'enriched' },
-  { code: '11110', name: '종로구', en: 'Jongno-gu', lat: 37.5730, lon: 126.9794, bbox: [37.565, 126.950, 37.632, 127.022], status: 'enriched' },
-  { code: '11140', name: '중구', en: 'Jung-gu', lat: 37.5641, lon: 126.9979, bbox: [37.548, 126.960, 37.575, 127.025], status: 'enriched' },
+  { code: '11110', name: '종로구', en: 'Jongno-gu', lat: 37.5730, lon: 126.9794, bbox: [37.5688, 126.950, 37.632, 127.022], status: 'enriched' },
+  { code: '11140', name: '중구', en: 'Jung-gu', lat: 37.5641, lon: 126.9979, bbox: [37.548, 126.960, 37.569, 127.025], status: 'enriched' },
   { code: '11440', name: '마포구', en: 'Mapo-gu', lat: 37.5663, lon: 126.9018, bbox: [37.535, 126.865, 37.588, 126.965], status: 'enriched' },
   { code: '11200', name: '성동구', en: 'Seongdong-gu', lat: 37.5633, lon: 127.0371, bbox: [37.534, 127.008, 37.575, 127.072], status: 'enriched' },
   { code: '11590', name: '동작구', en: 'Dongjak-gu', lat: 37.5124, lon: 126.9393, bbox: [37.478, 126.905, 37.518, 126.985], status: 'enriched' },
@@ -34,6 +34,147 @@ export const SEOUL_DISTRICTS = [
   { code: '11740', name: '강동구', en: 'Gangdong-gu', lat: 37.5301, lon: 127.1238, bbox: [37.515, 127.115, 37.575, 127.185], status: 'enriched' },
 ];
 
+// 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD · 미니맵 · 초성 검색 보강)
+export const SEOUL_DONGS = [
+  // 관악구
+  { name: '봉천동', gu: '관악구', lat: 37.4823, lon: 126.9478 },
+  { name: '신림동', gu: '관악구', lat: 37.4846, lon: 126.9294 },
+  { name: '남현동', gu: '관악구', lat: 37.4748, lon: 126.9765 },
+  // 강남구
+  { name: '역삼동', gu: '강남구', lat: 37.5007, lon: 127.0365 },
+  { name: '삼성동', gu: '강남구', lat: 37.5140, lon: 127.0565 },
+  { name: '대치동', gu: '강남구', lat: 37.4995, lon: 127.0580 },
+  { name: '논현동', gu: '강남구', lat: 37.5112, lon: 127.0285 },
+  { name: '압구정동', gu: '강남구', lat: 37.5270, lon: 127.0285 },
+  { name: '청담동', gu: '강남구', lat: 37.5245, lon: 127.0490 },
+  { name: '개포동', gu: '강남구', lat: 37.4820, lon: 127.0640 },
+  { name: '수서동', gu: '강남구', lat: 37.4875, lon: 127.1015 },
+  // 서초구
+  { name: '서초동', gu: '서초구', lat: 37.4920, lon: 127.0155 },
+  { name: '반포동', gu: '서초구', lat: 37.5045, lon: 127.0010 },
+  { name: '잠원동', gu: '서초구', lat: 37.5155, lon: 127.0140 },
+  { name: '방배동', gu: '서초구', lat: 37.4810, lon: 126.9935 },
+  { name: '양재동', gu: '서초구', lat: 37.4795, lon: 127.0365 },
+  // 송파구
+  { name: '잠실동', gu: '송파구', lat: 37.5115, lon: 127.0865 },
+  { name: '신천동', gu: '송파구', lat: 37.5165, lon: 127.1025 },
+  { name: '석촌동', gu: '송파구', lat: 37.5045, lon: 127.1045 },
+  { name: '방이동', gu: '송파구', lat: 37.5145, lon: 127.1225 },
+  { name: '가락동', gu: '송파구', lat: 37.4965, lon: 127.1185 },
+  { name: '문정동', gu: '송파구', lat: 37.4860, lon: 127.1225 },
+  // 영등포구
+  { name: '여의도동', gu: '영등포구', lat: 37.5245, lon: 126.9245 },
+  { name: '영등포동', gu: '영등포구', lat: 37.5180, lon: 126.9065 },
+  { name: '당산동', gu: '영등포구', lat: 37.5325, lon: 126.9020 },
+  { name: '문래동', gu: '영등포구', lat: 37.5175, lon: 126.8950 },
+  { name: '신길동', gu: '영등포구', lat: 37.5060, lon: 126.9150 },
+  // 용산구
+  { name: '이태원동', gu: '용산구', lat: 37.5345, lon: 126.9945 },
+  { name: '한남동', gu: '용산구', lat: 37.5355, lon: 127.0065 },
+  { name: '청파동', gu: '용산구', lat: 37.5475, lon: 126.9685 },
+  { name: '이촌동', gu: '용산구', lat: 37.5220, lon: 126.9735 },
+  { name: '후암동', gu: '용산구', lat: 37.5505, lon: 126.9795 },
+  // 종로구
+  { name: '청운동', gu: '종로구', lat: 37.5865, lon: 126.9700 },
+  { name: '삼청동', gu: '종로구', lat: 37.5835, lon: 126.9820 },
+  { name: '가회동', gu: '종로구', lat: 37.5825, lon: 126.9850 },
+  { name: '인사동', gu: '종로구', lat: 37.5740, lon: 126.9850 },
+  { name: '혜화동', gu: '종로구', lat: 37.5860, lon: 127.0015 },
+  { name: '평창동', gu: '종로구', lat: 37.6065, lon: 126.9675 },
+  { name: '부암동', gu: '종로구', lat: 37.5920, lon: 126.9635 },
+  { name: '창신동', gu: '종로구', lat: 37.5750, lon: 127.0125 },
+  // 중구
+  { name: '소공동', gu: '중구', lat: 37.5645, lon: 126.9785 },
+  { name: '명동', gu: '중구', lat: 37.5610, lon: 126.9860 },
+  { name: '을지로동', gu: '중구', lat: 37.5665, lon: 126.9915 },
+  { name: '장충동', gu: '중구', lat: 37.5610, lon: 127.0045 },
+  { name: '신당동', gu: '중구', lat: 37.5620, lon: 127.0155 },
+  { name: '회현동', gu: '중구', lat: 37.5580, lon: 126.9795 },
+  // 마포구
+  { name: '서교동', gu: '마포구', lat: 37.5545, lon: 126.9215 },
+  { name: '연남동', gu: '마포구', lat: 37.5625, lon: 126.9245 },
+  { name: '합정동', gu: '마포구', lat: 37.5495, lon: 126.9135 },
+  { name: '상암동', gu: '마포구', lat: 37.5775, lon: 126.8905 },
+  { name: '공덕동', gu: '마포구', lat: 37.5465, lon: 126.9520 },
+  { name: '망원동', gu: '마포구', lat: 37.5565, lon: 126.9065 },
+  // 성동구
+  { name: '성수동', gu: '성동구', lat: 37.5445, lon: 127.0555 },
+  { name: '왕십리동', gu: '성동구', lat: 37.5615, lon: 127.0375 },
+  { name: '옥수동', gu: '성동구', lat: 37.5410, lon: 127.0175 },
+  { name: '금호동', gu: '성동구', lat: 37.5495, lon: 127.0195 },
+  { name: '행당동', gu: '성동구', lat: 37.5585, lon: 127.0320 },
+  // 동작구
+  { name: '노량진동', gu: '동작구', lat: 37.5135, lon: 126.9415 },
+  { name: '상도동', gu: '동작구', lat: 37.5015, lon: 126.9465 },
+  { name: '사당동', gu: '동작구', lat: 37.4820, lon: 126.9775 },
+  { name: '흑석동', gu: '동작구', lat: 37.5065, lon: 126.9615 },
+  // 광진구
+  { name: '화양동', gu: '광진구', lat: 37.5415, lon: 127.0715 },
+  { name: '자양동', gu: '광진구', lat: 37.5345, lon: 127.0755 },
+  { name: '구의동', gu: '광진구', lat: 37.5415, lon: 127.0885 },
+  { name: '광장동', gu: '광진구', lat: 37.5475, lon: 127.1035 },
+  // 동대문구
+  { name: '회기동', gu: '동대문구', lat: 37.5905, lon: 127.0550 },
+  { name: '전농동', gu: '동대문구', lat: 37.5790, lon: 127.0580 },
+  { name: '청량리동', gu: '동대문구', lat: 37.5845, lon: 127.0445 },
+  { name: '장안동', gu: '동대문구', lat: 37.5685, lon: 127.0685 },
+  // 노원구
+  { name: '공릉동', gu: '노원구', lat: 37.6265, lon: 127.0745 },
+  { name: '상계동', gu: '노원구', lat: 37.6575, lon: 127.0655 },
+  { name: '중계동', gu: '노원구', lat: 37.6485, lon: 127.0685 },
+  { name: '월계동', gu: '노원구', lat: 37.6245, lon: 127.0575 },
+  // 서대문구
+  { name: '창천동', gu: '서대문구', lat: 37.5570, lon: 126.9365 },
+  { name: '연희동', gu: '서대문구', lat: 37.5705, lon: 126.9330 },
+  { name: '홍제동', gu: '서대문구', lat: 37.5875, lon: 126.9445 },
+  { name: '남가좌동', gu: '서대문구', lat: 37.5765, lon: 126.9220 },
+  // 성북구
+  { name: '돈암동', gu: '성북구', lat: 37.5945, lon: 127.0145 },
+  { name: '길음동', gu: '성북구', lat: 37.6065, lon: 127.0245 },
+  { name: '성북동', gu: '성북구', lat: 37.5945, lon: 126.9965 },
+  { name: '안암동', gu: '성북구', lat: 37.5865, lon: 127.0295 },
+  // 강서구
+  { name: '마곡동', gu: '강서구', lat: 37.5655, lon: 126.8275 },
+  { name: '화곡동', gu: '강서구', lat: 37.5415, lon: 126.8425 },
+  { name: '등촌동', gu: '강서구', lat: 37.5545, lon: 126.8575 },
+  { name: '방화동', gu: '강서구', lat: 37.5755, lon: 126.8145 },
+  // 구로구
+  { name: '구로동', gu: '구로구', lat: 37.4955, lon: 126.8875 },
+  { name: '신도림동', gu: '구로구', lat: 37.5085, lon: 126.8905 },
+  { name: '고척동', gu: '구로구', lat: 37.4985, lon: 126.8625 },
+  { name: '개봉동', gu: '구로구', lat: 37.4935, lon: 126.8545 },
+  // 금천구
+  { name: '가산동', gu: '금천구', lat: 37.4795, lon: 126.8845 },
+  { name: '독산동', gu: '금천구', lat: 37.4675, lon: 126.8975 },
+  { name: '시흥동', gu: '금천구', lat: 37.4505, lon: 126.9015 },
+  // 양천구
+  { name: '목동', gu: '양천구', lat: 37.5305, lon: 126.8735 },
+  { name: '신정동', gu: '양천구', lat: 37.5165, lon: 126.8565 },
+  { name: '신월동', gu: '양천구', lat: 37.5235, lon: 126.8355 },
+  // 은평구
+  { name: '불광동', gu: '은평구', lat: 37.6135, lon: 126.9295 },
+  { name: '갈현동', gu: '은평구', lat: 37.6215, lon: 126.9175 },
+  { name: '응암동', gu: '은평구', lat: 37.5965, lon: 126.9185 },
+  { name: '진관동', gu: '은평구', lat: 37.6385, lon: 126.9235 },
+  // 강북구
+  { name: '수유동', gu: '강북구', lat: 37.6385, lon: 127.0245 },
+  { name: '미아동', gu: '강북구', lat: 37.6225, lon: 127.0265 },
+  { name: '번동', gu: '강북구', lat: 37.6315, lon: 127.0375 },
+  // 도봉구
+  { name: '창동', gu: '도봉구', lat: 37.6535, lon: 127.0465 },
+  { name: '쌍문동', gu: '도봉구', lat: 37.6495, lon: 127.0335 },
+  { name: '방학동', gu: '도봉구', lat: 37.6665, lon: 127.0435 },
+  // 중랑구
+  { name: '중화동', gu: '중랑구', lat: 37.6025, lon: 127.0795 },
+  { name: '면목동', gu: '중랑구', lat: 37.5845, lon: 127.0875 },
+  { name: '상봉동', gu: '중랑구', lat: 37.5965, lon: 127.0885 },
+  // 강동구
+  { name: '천호동', gu: '강동구', lat: 37.5425, lon: 127.1255 },
+  { name: '성내동', gu: '강동구', lat: 37.5315, lon: 127.1275 },
+  { name: '길동', gu: '강동구', lat: 37.5375, lon: 127.1425 },
+  { name: '암사동', gu: '강동구', lat: 37.5515, lon: 127.1315 },
+];
+
 export const SEOUL_HERO_LANDMARKS = [
   { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555 },
   { id: 'namsan-tower', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, h: 236 },
@@ -48,3 +189,26 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'uos', name: '서울시립대학교', gu: '동대문구', lat: 37.5838, lon: 127.0588, h: 30, zone: 'UOS-rpg' },
   { id: 'knsu', name: '한국체육대학교', gu: '송파구', lat: 37.5194, lon: 127.1310, h: 28, zone: 'knsu-rpg' },
 ];
+
+const DISTRICT_SEEDS = [
+  ...SEOUL_DONGS.map(d => ({ lat: d.lat, lon: d.lon, name: d.gu })),
+  ...SEOUL_DISTRICTS.map(d => ({ lat: d.lat, lon: d.lon, name: d.name })),
+  ...SEOUL_HERO_LANDMARKS.map(l => ({ lat: l.lat, lon: l.lon, name: l.gu })),
+];
+const DISTRICT_BY_NAME = new Map(SEOUL_DISTRICTS.map(d => [d.name, d]));
+
+export function detectSeoulDistrict(lat, lon) {
+  let best = null;
+  let bestD2 = Infinity;
+  for (let i = 0; i < DISTRICT_SEEDS.length; i++) {
+    const s = DISTRICT_SEEDS[i];
+    const dLat = lat - s.lat;
+    const dLon = (lon - s.lon) * 0.793;
+    const d2 = dLat * dLat + dLon * dLon;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = s.name;
+    }
+  }
+  return best ? DISTRICT_BY_NAME.get(best) || null : null;
+}

@@ -5,7 +5,7 @@ import {
   assetUrl, initTerrainOverview, heightAt, coverAt, buildTerrainOverview,
   createChunkStreamer, pointInPoly, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS } from './districts.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, detectSeoulDistrict } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
@@ -158,6 +158,21 @@ function makePerson() {
 }
 
 // ── 이름표 (공유 아틀라스 1 텍스처로 통합 — 지연 GPU 업로드 0건) ──
+const mergedPlacesForLabels = (() => {
+  const out = [...(manifest.places || [])];
+  const seen = new Set(out.filter(p => p.kind === 'place').map(p => p.name));
+  for (const d of SEOUL_DONGS || []) {
+    if (seen.has(d.name)) continue;
+    seen.add(d.name);
+    out.push({
+      name: d.name,
+      kind: 'place',
+      x: (d.lon - manifest.origin.lon) * manifest.origin.kx,
+      z: -(d.lat - manifest.origin.lat) * manifest.origin.kz,
+    });
+  }
+  return out;
+})();
 const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(manifest.places, heightAt);
 
 // ── 상태 ─────────────────────────────────────────────
@@ -220,6 +235,7 @@ const weather = createWeatherSystem({
 });
 const subway = createSubwaySystem({
   scene, origin: manifest.origin, heightAt,
+  mapRoads: manifest.mapRoads, streamer,
   onTeleport: (x, z) => teleport(x, z),
   onToast: toast,
 });
@@ -404,6 +420,7 @@ async function teleport(x, z) {
     updateCamera(1 / 60);
   }
   if (typeof updateHud === 'function') updateHud(1);
+  map.drawMini(st, camera, true);
 }
 map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
@@ -537,6 +554,7 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   updateCamera(1 / 60);
   zeroHitch.updateLabels(labels, camera, true);
   if (typeof updateHud === 'function') updateHud(1);
+  map.drawMini(st, camera, true);
   return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
 }
 function endShot() {
@@ -596,24 +614,24 @@ function updateCamera(dt) {
 
 // HUD (서울 25개 자치구 동적 판별)
 let hudT = 0;
-const dong = (manifest.places || []).filter(p => p.kind === 'place' && /동$/.test(p.name));
-const stations = (manifest.places || []).filter(p => p.kind === 'station');
+const dong = mergedPlacesForLabels.filter(p => p.kind === 'place' && /동$/.test(p.name));
+const stations = (() => {
+  const out = [...(manifest.places || []).filter(p => p.kind === 'station')];
+  const seen = new Set(out.map(s => s.name));
+  for (const s of subway.stations || []) {
+    if (seen.has(s.name)) continue;
+    seen.add(s.name);
+    out.push({ name: s.name, kind: 'station', x: s.x, z: s.z });
+  }
+  return out;
+})();
 const namedB = manifest.namedBuildings || [];
 
 function detectDistrictName(x, z) {
   if (boundary.length && pointInPoly(x, z, boundary)) return '관악구';
   const lat = manifest.origin.lat - z / manifest.origin.kz;
   const lon = manifest.origin.lon + x / manifest.origin.kx;
-  let best = null, bestDist = Infinity;
-  for (let i = 0; i < SEOUL_DISTRICTS.length; i++) {
-    const d = SEOUL_DISTRICTS[i];
-    const [sLat, wLon, nLat, eLon] = d.bbox;
-    if (lat >= sLat && lat <= nLat && lon >= wLon && lon <= eLon) {
-      const dist = Math.hypot(lat - d.lat, lon - d.lon);
-      if (dist < bestDist) { bestDist = dist; best = d.name; }
-    }
-  }
-  return best;
+  return detectSeoulDistrict(lat, lon)?.name || null;
 }
 
 function updateHud(dt) {
@@ -743,7 +761,7 @@ const tick = (n = 1, dt = 1 / 60) => {
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, fleet, traffic, avatar, quests, subway, weather, mobile,
+  zones, streamer, env, hanRiver, fleet, traffic, avatar, quests, subway, weather, mobile, map,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

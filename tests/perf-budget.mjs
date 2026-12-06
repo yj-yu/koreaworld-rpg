@@ -487,7 +487,85 @@ with sync_playwright() as p:
         const mobileQuestClickOk = !g.quests?.toggle?.(false);
         g.mobile.setEnabled(prevTouch, true);
 
+        // [SENTINEL-06] 지하철 50개역 지상 캐노피·폴대 차도/중앙버스차로 무침범 스냅 검증
+        const ptSegD = (px, pz, ax, az, bx, bz) => {
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+          const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
+          return Math.hypot(px - ax - t * dx, pz - az - t * dz);
+        };
+        let subwayRoadViolations = 0;
+        const mapRoads = g.manifest.mapRoads || [];
+        for (const s of g.subway?.stations || []) {
+          for (const r of mapRoads) {
+            const c = r[0], w = r[1];
+            if (c > 4 || c === 8 || r.length < 6) continue;
+            for (let i = 2; i + 3 < r.length; i += 2) {
+              const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
+              if (Math.min(ax, bx) > s.exitX + 40 || Math.max(ax, bx) < s.exitX - 40 || Math.min(az, bz) > s.exitZ + 40 || Math.max(az, bz) < s.exitZ - 40) continue;
+              if (ptSegD(s.exitX, s.exitZ, ax, az, bx, bz) < w * 0.5 + 1.8) subwayRoadViolations++;
+              if (ptSegD(s.totemX, s.totemZ, ax, az, bx, bz) < w * 0.5 + 1.5) subwayRoadViolations++;
+            }
+          }
+        }
+        // 시청역 청크 로드 상태에서 실청크 도로(c<=5) 무침범 확인
         await drainChunkCycle(0, 0);
+        g.subway?.refreshHeights?.();
+        const cityHallStn = g.subway?.stations?.find(s => s.id === 'city-hall');
+        let cityHallChunkRoadViolations = 0;
+        if (cityHallStn && g.streamer?.roadSegsAround) {
+          for (const seg of g.streamer.roadSegsAround(cityHallStn.x, cityHallStn.z, 85, 5)) {
+            if (ptSegD(cityHallStn.exitX, cityHallStn.exitZ, seg.ax, seg.az, seg.bx, seg.bz) < seg.w * 0.5 + 1.8) {
+              cityHallChunkRoadViolations++;
+            }
+          }
+        }
+
+        // [SENTINEL-07] 960x540 HUD UI 겹침 0건 · 25구 -동 즉시 갱신 · 큰 지도 토글 검증
+        await g.shot(37.5665, 126.9780, 0);
+        const whereCityHall = document.getElementById('where')?.textContent || '';
+        g.endShot();
+        await g.shot(37.5007, 127.0365, 0);
+        const whereGangnam = document.getElementById('where')?.textContent || '';
+        g.endShot();
+        g.map?.toggleBig?.(g.st);
+        const bigMapOpened = !!g.map?.bigOpen;
+        g.map?.toggleBig?.(g.st);
+        const bigMapClosed = !g.map?.bigOpen;
+
+        const hudOverlaps = [];
+        {
+          const promptEl = document.getElementById('seoul-metro-prompt');
+          const speedEl = document.getElementById('speed');
+          const qHudEl = document.getElementById('quest-hud');
+          const perfEl = document.getElementById('perf');
+          const prevDisplay = [promptEl?.style.display, speedEl?.style.display, qHudEl?.style.display, perfEl?.style.display];
+          const prevPromptTxt = promptEl?.textContent || '';
+          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선·2호선) — [G] 지하 승강장 투시 · [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
+          if (speedEl) speedEl.style.display = 'block';
+          if (qHudEl) qHudEl.style.display = 'block';
+          if (perfEl) perfEl.style.display = 'block';
+
+          const ids = ['topbar', 'hud', 'jump', 'credit', 'mini', 'keys', 'seoul-metro-prompt', 'speed', 'quest-hud'];
+          const rects = [];
+          for (const id of ids) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) rects.push({ id, r });
+          }
+          for (let i = 0; i < rects.length; i++) {
+            for (let j = i + 1; j < rects.length; j++) {
+              const a = rects[i].r, b = rects[j].r;
+              const inter = !(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5);
+              if (inter) hudOverlaps.push(rects[i].id + '<->' + rects[j].id);
+            }
+          }
+          if (promptEl) { promptEl.style.display = prevDisplay[0] || 'none'; promptEl.textContent = prevPromptTxt; }
+          if (speedEl) speedEl.style.display = prevDisplay[1] || 'none';
+          if (qHudEl) qHudEl.style.display = prevDisplay[2] || 'none';
+          if (perfEl) perfEl.style.display = prevDisplay[3] || 'none';
+        }
+
         await drainChunkCycle(sx, sz);
         const memChunk2 = { ...g.renderer.info.memory };
 
@@ -515,6 +593,8 @@ with sync_playwright() as p:
             trafficStats, busBoarded, busAlighted, maxTrafficMove: +maxTrafficMove.toFixed(2),
             zoneIds, seoultechLoaded,
             subwayStations, nearStationName: nearStation?.station?.name || '',
+            subwayRoadViolations, cityHallChunkRoadViolations,
+            whereCityHall, whereGangnam, bigMapOpened, bigMapClosed, hudOverlaps,
             rainActive, qToggleOpen, qToggleClose, districtVisitedBefore, districtJungOrJongno,
             vehCycleVisible, mobileVehSwitched: beforeVehId !== afterVehId, mobileQuestClickOk,
             shotInfo,
@@ -608,6 +688,12 @@ try {
   assert.ok(report.rainActive, 'T19 weather rain mode activation failed');
   assert.ok(report.qToggleOpen && report.qToggleClose, 'T25 quest modal toggle failed');
   assert.ok(report.districtJungOrJongno === '종로구' || report.districtJungOrJongno === '중구', `Unexpected City Hall district: ${report.districtJungOrJongno}`);
+  assert.equal(report.subwayRoadViolations, 0, `SENTINEL-06 subway canopy/totem road violations: ${report.subwayRoadViolations}`);
+  assert.equal(report.cityHallChunkRoadViolations, 0, `SENTINEL-06 City Hall chunk road violations: ${report.cityHallChunkRoadViolations}`);
+  assert.deepEqual(report.hudOverlaps, [], `SENTINEL-07 960x540 HUD UI overlaps: ${report.hudOverlaps.join(', ')}`);
+  assert.ok(report.whereCityHall.includes('중구') && /동$/.test(report.whereCityHall), `SENTINEL-07 City Hall HUD where invalid: ${report.whereCityHall}`);
+  assert.ok(report.whereGangnam.includes('강남구') && /동$/.test(report.whereGangnam), `SENTINEL-07 Gangnam HUD where invalid: ${report.whereGangnam}`);
+  assert.ok(report.bigMapOpened && report.bigMapClosed, 'SENTINEL-07 big map toggle failed');
   assert.ok(report.vehCycleVisible && report.mobileVehSwitched && report.mobileQuestClickOk, 'T28 mobile touch controls/bindings check failed');
 
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
@@ -617,6 +703,8 @@ try {
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (0 violations)`);
   console.log(`  flight500:   maxCommitMs=${report.postFlightZH.maxCommitMs}ms, overBudget=${report.postFlightZH.overBudgetFrames}, skippedFastSigns=${report.flightZH.skippedFastSigns}`);
+  console.log(`  subwaySnap:  50 stations roadViolations=${report.subwayRoadViolations}, CityHall chunkViolations=${report.cityHallChunkRoadViolations}`);
+  console.log(`  hud960x540:  0 overlaps, where=(${report.whereCityHall} / ${report.whereGangnam}), bigMap OK`);
   console.log(`  terrainDEM:  loaded=${report.stats.terrainLoaded}/${report.stats.terrainTotal} (cached=${report.stats.terrainCached}, commitQ=${report.stats.commitQueueLen})`);
   console.log(`  preempt:     peakInFlight=${report.peakInFlight}/${report.maxAllowedInFlight}, postSettle inFlight=${report.postPreempt.inFlight}, CityHall near=${report.postPreempt.near}, aborted=${report.postPreempt.abortedFetches}`);
   console.log(`  crossShot:   City Hall -> SNU Station (~9.9km): near=${report.crossShotStats.near}, terrainLoaded=${report.crossShotStats.terrainLoaded}, ground=${report.crossShotInfo.ground}m`);

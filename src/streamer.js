@@ -779,6 +779,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function cancelSignTask(key) {
     const job = signQueue.get(key);
     if (job) {
+      if (job.pendingMesh) {
+        job.pendingMesh.geometry?.dispose?.();
+        job.pendingMesh.material?.map?.dispose?.();
+        job.pendingMesh.material?.dispose?.();
+        job.pendingMesh = null;
+      }
       job.task?.dispose?.();
       signQueue.delete(key);
     }
@@ -960,6 +966,17 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         }
         signWorked = true;
         if (budgetMs <= 0) {
+          if (job.pendingMesh) {
+            const mesh = job.pendingMesh;
+            job.pendingMesh = null;
+            zeroHitch?.initTexture?.(mesh.material?.map);
+            entry.group.add(mesh);
+            entry.signMesh = mesh;
+            entry.pendingSigns = null;
+            signAttached = true;
+            cancelSignTask(sk);
+            continue;
+          }
           while (!job.task.done) {
             const mesh = job.task.step(Infinity, 32, () => signGlowIntensity);
             if (mesh) {
@@ -973,14 +990,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           }
           cancelSignTask(sk);
         } else {
-          const mesh = job.task.step(deadline, 1, () => signGlowIntensity);
-          if (mesh) {
+          if (job.pendingMesh) {
+            const mesh = job.pendingMesh;
+            job.pendingMesh = null;
             zeroHitch?.initTexture?.(mesh.material?.map);
             entry.group.add(mesh);
             entry.signMesh = mesh;
             entry.pendingSigns = null;
             signAttached = true;
             cancelSignTask(sk);
+            break;
+          }
+          const mesh = job.task.step(deadline, 1, () => signGlowIntensity);
+          if (mesh) {
+            job.pendingMesh = mesh;
           }
           break; // 프레임당 최대 1개 간판 청크만 진행해 1.8ms 예산 엄수
         }
@@ -1145,8 +1168,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const cx = job.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = job.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (Math.hypot(cx - x, cz - z) > 580) {
-        job.task?.dispose?.();
-        signQueue.delete(k);
+        cancelSignTask(k);
       }
     }
     lastPosX = x; lastPosZ = z; hasPos = true;
@@ -1479,10 +1501,29 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     };
   }
 
+  function roadSegsAround(x, z, maxR = 80, maxCls = 5) {
+    const [tx, tz] = chunkCoords(x, z);
+    const out = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const entry = loaded.get(chunkKey(tx + dx, tz + dz));
+      if (!entry?.roadSegs) continue;
+      for (const s of entry.roadSegs) {
+        if (s.c > maxCls) continue;
+        const P = s.pts;
+        for (let i = 0; i + 1 < P.length; i++) {
+          const [ax, az] = P[i], [bx, bz] = P[i + 1];
+          if (Math.min(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Math.min(az, bz) > z + maxR || Math.max(az, bz) < z - maxR) continue;
+          out.push({ c: s.c, w: s.w, ax, az, bx, bz });
+        }
+      }
+    }
+    return out;
+  }
+
   return {
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
-    update, ensureInitial, preempt, flushCommits, nearestRoad, setQuality, setSignGlow,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, setQuality, setSignGlow,
     resetPerfCounters, stats,
   };
 }

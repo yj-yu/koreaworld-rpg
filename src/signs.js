@@ -190,6 +190,7 @@ export function createSignChunkTask(shops, heightAt, emissiveIntensity = 0.08) {
         norm = new Float32Array(n * 12);
         uv = new Float32Array(n * 8);
         indices = new Uint16Array(n * 6);
+        return null;
       }
 
       let drawn = 0;

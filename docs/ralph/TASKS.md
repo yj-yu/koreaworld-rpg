@@ -8,8 +8,8 @@
 - [x] **[SENTINEL-03]** 원거리 HLOD(`hlod.bin` 13,378블록) 활성 `Near`/`Mid` 청크 중첩 컬링 제거 (`src/streamer.js` `buildHLODMesh` 청크별 인스턴스 인덱스 인덱싱 + `setChunkMasked` zero-scale 마스킹으로 활성 청크 로드·evict 시 즉시 가시성 전환, SNU 118·CityHall 323 마스크/0 violations 검증)
 - [x] **[SENTINEL-04]** 500 km/h 고속 비행 시 GPU 커밋 스파이크(`maxCommitMs 11.4~16 ms > 1.8 ms`) 해소 (`src/chunk-worker.js` `computePosBoundingSphere`+`trees0/1/trunk` 행렬 오프스레드 선계산, `src/signs.js` `createSignChunkTask` 1간판/프레임 분할 + 텍스처 업로드 프레임 분리 + `generateMipmaps=false`, `src/streamer.js` `signQueue`·고속/고고도 스킵·`overBudgetFrames`/`maxCommitMs` 복원으로 `maxCommitMs 1.2ms`, `overBudget 0` 달성)
 - [ ] **[SENTINEL-05]** 전체 JS 번들 `354.7 KiB gzip > 300 KB` 초과 및 11~14s 부팅 최적화 (`src/main.js:100-116` 부팅 7개 모듈 일괄 `import()`를 온디맨드 동적 임포트(`avatar`/`quests`/`fleet` 등)로 분리, `src/chunk-worker.js` `three` 의존(`32.0 KiB gzip`) 제거·경량화, 미사용 중복 파일 `src/rpg-quests.js`·`src/vehicles.js` 정리, `src/map.js` 부팅 84.7만 회 `coverAt` 래스터화 경량화)
-- [ ] **[SENTINEL-06]** 지하철 50개역 지상 캐노피·폴대 차도/중앙버스전용차로 침범 보정 (`src/subway.js` 역 중심 교차로 좌표를 최근접 차도 반폭+2.5m 바깥 보도로 오프셋 스냅해 신림역·시청역 차도 위 폴대/캐노피 돌출 제거)
-- [ ] **[SENTINEL-07]** 960×540 HUD UI 겹침 · 미니맵 글자 비대화 · `shot()`/`구` 판별 오차 수정 (`index.html`/`src/subway.js` `#topbar`↔`#hud`/`#jump`, `#jump`↔`#credit`/`#mini`, `#sm-prompt`↔`#keys` 겹침 해소; `src/map.js` `8.7x` 확대 시 거대 흐림 라벨·39m 픽셀화 분리; `src/main.js` `shot()`/`teleport()` 후 `updateHud` 즉시 갱신 및 `src/districts.js` 서초·강남 겹친 `bbox` 정제 + 25구 `-동` 지명 보강)
+- [x] **[SENTINEL-06]** 지하철 50개역 지상 캐노피·폴대 차도/중앙버스전용차로 침범 보정 (`src/subway.js` 역 중심 교차로 좌표를 최근접 차도 반폭+2.5m 바깥 보도로 오프셋 스냅해 신림역·시청역 차도 위 폴대/캐노피 돌출 제거, 50개역 `roadViolations=0`)
+- [x] **[SENTINEL-07]** 960×540 HUD UI 겹침 · 미니맵 글자 비대화 · `shot()`/`구` 판별 오차 수정 (`index.html`/`src/subway.js`/`src/quests/index.js` HUD 0겹침; `src/map.js` 로컬 벡터 도로/라벨·지연 `bigBase` 분리; `src/main.js` `shot()`/`teleport()` 즉시 갱신 + `src/districts.js` Voronoi 자치구 판별 및 25구 112 `-동` 보강)
 
 ## Phase 0 & Week 1 — 극한 최적화 스트리밍 엔진 코어
 - [x] **T01** `world-rpg-template`의 `real-world-reconstruction` & `add-city-rpg` 스킬 이식 및 `CLAUDE.md` / `docs/ralph/` 체계 구축
