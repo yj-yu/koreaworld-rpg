@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD } from './chunk-format.js';
 import { buildSignChunkMesh } from './signs.js';
+import { disposeObject3D } from './zero-hitch.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/$/, '');
 export const assetUrl = p => (ASSET_BASE ? ASSET_BASE + '/' + p : p);
@@ -169,16 +170,7 @@ function makeGeo(pack) {
   return g;
 }
 
-function disposeGroup(g) {
-  g.traverse(o => {
-    if (!o.isMesh) return;
-    if (!o.userData.sharedGeo && o.geometry) o.geometry.dispose();
-    if (o.userData.ownMat && o.material) {
-      o.material.map?.dispose();
-      o.material.dispose();
-    }
-  });
-}
+const disposeGroup = disposeObject3D;
 
 // ── 동적 청크 충돌기 (Near 청크 + 특화 구역) ──────────────
 export class ChunkCollider {
@@ -259,7 +251,7 @@ function buildHLODMesh(scene, blocks) {
 }
 
 // ── 메인 스트리머 ─────────────────────────────────────────
-export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf) {
+export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf, zeroHitch = null) {
   const root = new THREE.Group();
   root.name = 'chunk-streamer';
   scene.add(root);
@@ -339,6 +331,7 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
   const loaded = new Map();       // key -> { tx, tz, lod, group, roadSegs, lastUsed }
   const rawCache = new Map();     // key -> ArrayBuffer (LRU, 네트워크 재요청 방지)
   const inFlight = new Map();     // key -> targetLod
+  const inFlightAbort = new Map();// key -> AbortController
   const queue = [];               // [{ key, meta, lod, dist }]
   const collider = new ChunkCollider();
   let totalBytesFetched = 0;
@@ -418,13 +411,13 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     return g;
   }
 
-  async function fetchRaw(key, meta) {
+  async function fetchRaw(key, meta, signal) {
     const cached = rawCache.get(key);
     if (cached) {
       rawCache.delete(key); rawCache.set(key, cached); // LRU 갱신
       return cached;
     }
-    const res = await fetch(assetUrl('chunks/' + meta.file));
+    const res = await fetch(assetUrl('chunks/' + meta.file), signal ? { signal } : undefined);
     if (!res.ok) throw new Error('Chunk fetch failed ' + meta.file);
     const buf = await res.arrayBuffer();
     totalBytesFetched += buf.byteLength;
@@ -445,11 +438,11 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
   const signCache = new Map();
   let signGlowIntensity = 0.08;
 
-  async function fetchSigns(key, meta) {
+  async function fetchSigns(key, meta, signal) {
     if (!meta.sFile) return null;
     if (signCache.has(key)) return signCache.get(key);
     try {
-      const res = await fetch(assetUrl('chunks/' + meta.sFile));
+      const res = await fetch(assetUrl('chunks/' + meta.sFile), signal ? { signal } : undefined);
       if (!res.ok) return null;
       const data = await res.json();
       signCache.set(key, data);
@@ -457,7 +450,8 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         signCache.delete(signCache.keys().next().value);
       }
       return data;
-    } catch {
+    } catch (e) {
+      if (e?.name === 'AbortError') throw e;
       return null;
     }
   }
@@ -471,14 +465,67 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     });
   }
 
+  const wanted = new Set();
+
+  function commitChunk(payload) {
+    const { key, meta, lod, built, signs } = payload;
+    const prev = loaded.get(key);
+    const group = assembleGroup(built);
+    let signMesh = null;
+    if (lod === 'near' && signs?.length) {
+      signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
+      if (signMesh) group.add(signMesh);
+    }
+    root.add(group);
+    if (prev) {
+      root.remove(prev.group);
+      disposeGroup(prev.group);
+    }
+    loaded.set(key, {
+      tx: meta.tx, tz: meta.tz, lod, group, signMesh,
+      roadSegs: built.roadSegs || (prev?.roadSegs || null),
+      lastUsed: performance.now(),
+    });
+    if (lod === 'near') collider.setChunk(key, built.coll || []);
+    else collider.setChunk(key, null);
+  }
+
+  const commitScheduler = zeroHitch
+    ? zeroHitch.createCommitScheduler(commitChunk, 1.8)
+    : (() => {
+        const pending = new Map();
+        return {
+          enqueue(item) { pending.set(item.key, item); },
+          cancel(key) { pending.delete(key); },
+          clear() { pending.clear(); },
+          flush(budgetMs = 1.8) {
+            const t0 = performance.now();
+            let count = 0;
+            for (const [k, item] of pending) {
+              pending.delete(k);
+              commitChunk(item);
+              count++;
+              if (performance.now() - t0 >= budgetMs) break;
+            }
+            return count;
+          },
+          stats() { return { commitQueue: pending.size, lastCommitMs: 0, lastCommitted: 0, totalCommitted: 0, overBudgetFrames: 0 }; },
+        };
+      })();
+
   async function runJob(item) {
-    const { key, meta, lod } = item;
+    const { key, meta, lod, pin = false } = item;
+    inFlightAbort.get(key)?.ac?.abort();
+    const ac = new AbortController();
+    inFlightAbort.set(key, { ac, pin });
     try {
       await workersReady;
+      if (ac.signal.aborted) return;
       const [raw, signs] = await Promise.all([
-        fetchRaw(key, meta),
-        lod === 'near' ? fetchSigns(key, meta) : Promise.resolve(null),
+        fetchRaw(key, meta, ac.signal),
+        lod === 'near' ? fetchSigns(key, meta, ac.signal) : Promise.resolve(null),
       ]);
+      if (ac.signal.aborted || inFlight.get(key) !== lod) return;
       const slot = pickWorker() || workers[0];
       slot.busy++;
       const id = nextJobId++;
@@ -487,31 +534,19 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         pendingJobs.set(id, { resolve, reject });
         slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy }, [copy]);
       });
-      // 최신 요청과 다르면(이미 언로드 대상 등) 버린다
-      if (inFlight.get(key) !== lod) return;
+      // 최신 요청과 다르면(이미 언로드/프리엠션 대상 등) 버린다
+      if (ac.signal.aborted || inFlightAbort.get(key)?.ac !== ac || inFlight.get(key) !== lod) return;
       inFlight.delete(key);
 
-      const prev = loaded.get(key);
-      const group = assembleGroup(built);
-      if (lod === 'near' && signs?.length) {
-        const signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
-        if (signMesh) group.add(signMesh);
-      }
-      root.add(group);
-      if (prev) {
-        root.remove(prev.group);
-        disposeGroup(prev.group);
-      }
-      loaded.set(key, {
-        tx: meta.tx, tz: meta.tz, lod, group,
-        roadSegs: built.roadSegs || (prev?.roadSegs || null),
-        lastUsed: performance.now(),
+      commitScheduler.enqueue({
+        key, meta, lod, built, signs,
+        priority: item.priority ?? item.dist,
       });
-      if (lod === 'near') collider.setChunk(key, built.coll || []);
-      else collider.setChunk(key, null);
     } catch (e) {
-      inFlight.delete(key);
-      console.warn('chunk build err', key, e);
+      if (inFlightAbort.get(key)?.ac === ac && inFlight.get(key) === lod) inFlight.delete(key);
+      if (e?.name !== 'AbortError') console.warn('chunk build err', key, e);
+    } finally {
+      if (inFlightAbort.get(key)?.ac === ac) inFlightAbort.delete(key);
     }
   }
 
@@ -523,10 +558,17 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
   }
 
   let lastUpdateT = -1;
-  function update(pos, vel = null, force = false) {
+  let lastCamera = null;
+  function update(pos, vel = null, force = false, camera = null) {
+    if (camera) lastCamera = camera;
     const now = performance.now();
     if (!force && now - lastUpdateT < 160) return;
     lastUpdateT = now;
+
+    if (zeroHitch && lastCamera) {
+      zeroHitch.updateFrustum(lastCamera);
+      zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
+    }
 
     // 이동 속도 예측 지점 (비행·고속주행 시 전방 선행 로딩)
     const lx = pos.x + (vel ? vel.x * 2.5 : 0);
@@ -534,8 +576,11 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     const [ptx, ptz] = chunkCoords(pos.x, pos.z);
     const span = Math.ceil(lodCfg.midR / CHUNK_SIZE) + 1;
 
+    for (const stale of queue) {
+      if (!inFlightAbort.has(stale.key)) inFlight.delete(stale.key);
+    }
     queue.length = 0;
-    const wanted = new Set();
+    wanted.clear();
 
     for (let dz = -span; dz <= span; dz++) {
       for (let dx = -span; dx <= span; dx++) {
@@ -547,7 +592,10 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         const cz = tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const dNow = Math.hypot(cx - pos.x, cz - pos.z);
         const dLook = Math.hypot(cx - lx, cz - lz);
-        const dist = Math.min(dNow, dLook);
+        const scored = zeroHitch
+          ? zeroHitch.scoreChunk(tx, tz, pos, vel, dNow, dLook)
+          : { dist: dNow < dLook ? dNow : dLook, priority: dNow < dLook ? dNow : dLook };
+        const dist = scored.dist;
         if (dist > lodCfg.midR) continue;
 
         const targetLod = dist <= lodCfg.nearR ? 'near' : 'mid';
@@ -560,20 +608,39 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         }
         if (inFlight.get(key) === targetLod) continue;
         inFlight.set(key, targetLod);
-        queue.push({ key, meta, lod: targetLod, dist });
+        queue.push({ key, meta, lod: targetLod, dist, priority: scored.priority });
       }
     }
 
-    // 거리순 정렬 (가장 가까운 청크 먼저)
-    queue.sort((a, b) => a.dist - b.dist);
+    // 프러스텀 + 속도 + 거리순 정렬
+    queue.sort((a, b) => a.priority - b.priority);
     pumpQueue();
+
+    // 시야 밖으로 벗어난 대기/수신 중 청크 즉시 프리엠션 (고속 비행 · 텔레포트 헛대기 방지)
+    for (const [key, rec] of inFlightAbort) {
+      if (!rec.pin && !wanted.has(key)) {
+        rec.ac.abort();
+        inFlightAbort.delete(key);
+        inFlight.delete(key);
+        commitScheduler.cancel(key);
+      }
+    }
+    for (const key of inFlight.keys()) {
+      if (!wanted.has(key) && !inFlightAbort.get(key)?.pin) {
+        inFlight.delete(key);
+        commitScheduler.cancel(key);
+      }
+    }
 
     // 시야 반경 밖 청크 LRU 해제 (VRAM / 힙 누수 방지)
     for (const [key, entry] of loaded) {
-      if (wanted.has(key)) continue;
+      if (wanted.has(key) || inFlightAbort.get(key)?.pin) continue;
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR) {
+        commitScheduler.cancel(key);
+        inFlightAbort.get(key)?.ac?.abort();
+        inFlightAbort.delete(key);
         root.remove(entry.group);
         disposeGroup(entry.group);
         loaded.delete(key);
@@ -581,6 +648,15 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         inFlight.delete(key);
       }
     }
+    if (force) flushCommits(Infinity);
+  }
+
+  function flushCommits(budgetMs = 1.8) {
+    const n = commitScheduler.flush(budgetMs);
+    if (n > 0 && zeroHitch && lastCamera) {
+      zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
+    }
+    return n;
   }
 
   // 초기 스폰 주변 3×3 청크 즉시 로드 (빠른 첫 화면 진입)
@@ -591,13 +667,15 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const key = chunkKey(stx + dx, stz + dz);
       const meta = manifest.chunks[key];
-      if (!meta) continue;
+      if (!meta || loaded.get(key)?.lod === 'near') continue;
       inFlight.set(key, 'near');
-      jobs.push({ key, meta, lod: 'near', dist: Math.hypot(dx, dz) });
+      const d = Math.hypot(dx, dz);
+      jobs.push({ key, meta, lod: 'near', dist: d, priority: d, pin: true });
     }
-    jobs.sort((a, b) => a.dist - b.dist);
+    jobs.sort((a, b) => a.priority - b.priority);
     let done = 0;
     await Promise.all(jobs.map(j => runJob(j).then(() => onProgress?.(++done / Math.max(1, jobs.length)))));
+    flushCommits(Infinity);
   }
 
   function nearestRoad(x, z, maxD = 80) {
@@ -639,11 +717,12 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
       workers: poolSize,
       bytesFetched: totalBytesFetched,
       hlodBlocks: hlod ? hlod.blocks.length : 0,
+      zeroHitch: commitScheduler.stats(),
     };
   }
 
   return {
     root, mats, hlod, collider,
-    update, ensureInitial, nearestRoad, setQuality, setSignGlow, stats,
+    update, flushCommits, ensureInitial, nearestRoad, setQuality, setSignGlow, stats,
   };
 }

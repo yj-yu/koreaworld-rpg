@@ -11,6 +11,7 @@ import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
 import { buildHanRiverSystem } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
+import { createZeroHitch } from './zero-hitch.js';
 
 const $ = id => document.getElementById(id);
 const bar = $('bar').firstElementChild;
@@ -27,6 +28,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 14000);
+const zeroHitch = createZeroHitch({ renderer, scene, camera });
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
@@ -48,7 +50,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 // ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
-let manifest, streamer, coll, map, zones, env, hanRiver;
+let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -73,7 +75,7 @@ try {
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
   await step('Web Worker 스트리머 초기화 중…', 0.62);
-  streamer = createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf);
+  streamer = createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf, zeroHitch);
   coll = streamer.collider;
   for (const z of manifest.zones || []) coll.addExtra(zoneFootprints(z));
 
@@ -81,28 +83,24 @@ try {
   await step('주변 3×3 청크 오프스레드 빌드 중…', 0.78);
   await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(0.78 + f * 0.14));
 
-  await step('지도 · 특화 구역 연결 중…', 0.94);
+  await step('지도 · 특화 구역 · 차량 플릿 연결 중…', 0.94);
   map = makeMap(manifest);
   zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
   });
+  ({ createFleetManager } = await import('./fleet/index.js'));
 
   env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
-
-  setP(1);
-  const bootMs = Math.round(performance.now() - bootT0);
-  const initKB = Math.round((manifest.stats?.initial3x3Bytes || 0) / 1024);
-  $('lmsg').textContent = `건물 ${manifest.stats.buildings.toLocaleString()}채 · ${manifest.stats.chunkCount}청크 준비 완료 (초기 ${initKB}KB, ${bootMs}ms)`;
-  $('start').style.display = 'block';
 } catch (e) {
   $('lmsg').textContent = '불러오지 못했어요: ' + e.message; console.error(e); throw e;
 }
 
 const B = bounds();
 const boundary = manifest.boundary || [];
+function clampWorld(p) { p.x = Math.min(B.x1 - 5, Math.max(B.x0 + 5, p.x)); p.z = Math.min(B.z1 - 5, Math.max(B.z0 + 5, p.z)); }
 
-// ── 캐릭터 · 차량 ───────────────────────────────────────
+// ── 캐릭터 · 차량/항공 플릿 ───────────────────────────────
 function makePerson() {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0xf0c8a0, roughness: 0.8 });
@@ -117,29 +115,6 @@ function makePerson() {
   for (const m of [torso, head, hair]) m.castShadow = true;
   g.add(torso, head, hair, la, ra, ll, rl);
   g.userData = { la, ra, ll, rl };
-  return g;
-}
-
-function makeCar() {
-  const g = new THREE.Group();
-  const body = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.35, metalness: 0.5 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1d2733, roughness: 0.1, metalness: 0.6 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
-  const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.62, 4.5), body); b1.position.y = 0.62;
-  const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.55, 2.3), glass); b2.position.set(0, 1.18, 0.15);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.06, 2.0), body); roof.position.set(0, 1.47, 0.18);
-  const lightM = new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffffcc, emissiveIntensity: 1.2 });
-  const tailM = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2200, emissiveIntensity: 0.8 });
-  const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.05), lightM); hl.position.set(0, 0.72, -2.26);
-  const tl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.05), tailM); tl.position.set(0, 0.78, 2.26);
-  g.add(b1, b2, roof, hl, tl);
-  const wheels = [];
-  for (const [x, z] of [[-0.86, -1.45], [0.86, -1.45], [-0.86, 1.45], [0.86, 1.45]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), dark); w.rotation.z = Math.PI / 2;
-    const p = new THREE.Group(); p.position.set(x, 0.36, z); p.add(w); g.add(p); wheels.push(p);
-  }
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  g.userData.wheels = wheels;
   return g;
 }
 
@@ -159,7 +134,7 @@ for (const p of manifest.places || []) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: true, fog: false }));
   const k = 0.00042; s.scale.set(c.width * k, c.height * k, 1);
   const y = heightAt(p.x, p.z) + (p.kind === 'place' ? 60 : p.kind === 'peak' ? 25 : 30);
-  s.position.set(p.x, y, p.z); s.renderOrder = 5; s.userData = p;
+  s.position.set(p.x, y, p.z); s.renderOrder = 5; s.userData = p; s.visible = false;
   scene.add(s); labels.push(s);
 }
 
@@ -172,23 +147,38 @@ function swapSkin() {
   scene.remove(person); scene.add(next); person = next;
   toast(person === skins.suit ? '🛡 스카이 슈트' : '👕 평상복');
 }
-const car = makeCar(); scene.add(car);
 
 const st = {
   mode: 'walk',
   pos: new THREE.Vector3(spawn.x + 18, 0, spawn.z + 6), vy: 0, yaw: Math.PI, onGround: true,
   camYaw: Math.PI * 0.95, camPitch: 0.28, camDist: 7, lastMouse: 0,
-  car: { pos: new THREE.Vector3(spawn.x + 10, 0, spawn.z + 14), yaw: Math.PI / 2, speed: 0, steer: 0 },
+  car: { id: 'avante', pos: new THREE.Vector3(spawn.x + 10, 0, spawn.z + 14), yaw: Math.PI / 2, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0 },
   walkPhase: 0, flyVel: new THREE.Vector3(),
 };
 st.pos.y = heightAt(st.pos.x, st.pos.z);
 st.car.pos.y = heightAt(st.car.pos.x, st.car.pos.z);
+
+const fleet = createFleetManager({
+  scene, st, coll, heightAt, clampWorld, onToast: toast,
+  onModeChange: act => { if (act === 'summon') toggleCar(true); },
+});
 
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyF') toggleCar();
+  if (e.code === 'KeyV') fleet.toggleGarage();
+  if (e.code === 'KeyL') fleet.toggleSiren();
+  if (e.code === 'KeyP') {
+    if (st.mode === 'walk') {
+      if (fleet.paraOpen) fleet.stowParachute();
+      else if (!fleet.deployParachute(person)) toast('🪂 고도 6m 이상 공중에서 펼칠 수 있어요');
+    }
+  }
+  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && !fleet.paraOpen && st.vy < -2) {
+    fleet.deployParachute(person);
+  }
   if (e.code === 'KeyG') setMode(st.mode === 'fly' ? 'walk' : 'fly');
   if (e.code === 'KeyM') map.toggleBig(st);
   if (e.code === 'KeyK') swapSkin();
@@ -197,7 +187,10 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyQ') env.cycleQuality();
   if (e.code === 'F3') { e.preventDefault(); env.togglePerf(); }
   if (e.code === 'KeyH') $('keys').style.display = $('keys').style.display === 'none' ? '' : 'none';
-  if (e.code === 'Escape' && map.bigOpen) map.toggleBig(st);
+  if (e.code === 'Escape') {
+    if (fleet.garageOpen) fleet.toggleGarage(false);
+    if (map.bigOpen) map.toggleBig(st);
+  }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -230,40 +223,68 @@ function toast(msg) {
 
 function setMode(m) {
   if (m === st.mode) return;
+  if (m !== 'walk') fleet.stowParachute(true);
+  let bailedOut = false;
   if (st.mode === 'drive') {
-    const c = st.car; st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
-    coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
+    const c = st.car;
+    const g = heightAt(c.pos.x, c.pos.z);
+    if (fleet.isAircraft && c.pos.y > g + 6) {
+      st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.5, c.pos.y - 1.5, c.pos.z + Math.sin(c.yaw) * 2.5);
+      st.onGround = false;
+      st.vy = -2;
+      c.speed = 0;
+      bailedOut = m === 'walk';
+    } else {
+      st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
+      coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
+    }
   }
   if (m === 'fly') { st.flyVel.set(0, 0, 0); st.pos.y += 3; st.camDist = Math.max(st.camDist, 12); toast('🕊 날기 — Space 위로, C 아래로, Shift 빠르게'); }
-  if (m === 'walk') { st.camDist = 7; st.vy = 0; if (st.mode === 'fly') toast('🚶 걷기'); }
-  if (m === 'drive') { st.camDist = 11; toast('🚗 운전 — W 가속, S 브레이크·후진, Space 핸드브레이크'); }
+  if (m === 'walk') {
+    st.camDist = 7;
+    if (st.onGround) st.vy = 0;
+    if (bailedOut) fleet.deployParachute(person, true);
+    else if (st.mode === 'fly') toast('🚶 걷기');
+  }
+  if (m === 'drive') {
+    const sp = fleet.currentSpec;
+    st.camDist = fleet.isAircraft ? 18 : sp.kind === 'bus' ? 16 : 11;
+    if (sp.kind === 'plane') toast(`✈️ ${sp.name} — W 가속·이륙, Space 기수 올림, A/D 선회`);
+    else if (sp.kind === 'heli') toast(`🚁 ${sp.name} — Space 상승, C 하강, WASD 비행`);
+    else toast(`${sp.icon} ${sp.name} — W 가속, S 브레이크, Shift 부스트, V 차고`);
+  }
   st.mode = m;
-  $('mode').textContent = { walk: '걷기', drive: '운전', fly: '비행' }[m];
-  $('mode').style.background = { walk: '#3b82f6', drive: '#e11d48', fly: '#16a34a' }[m];
+  $('mode').textContent = { walk: '걷기', drive: fleet.isAircraft ? '항공' : '운전', fly: '비행' }[m];
+  $('mode').style.background = { walk: '#3b82f6', drive: fleet.isAircraft ? '#0ea5e9' : '#e11d48', fly: '#16a34a' }[m];
   $('speed').style.display = m === 'walk' ? 'none' : 'block';
   person.visible = m !== 'drive';
 }
 
-function toggleCar() {
-  if (st.mode === 'drive') return setMode('walk');
+function toggleCar(forceSummon = false) {
+  if (st.mode === 'drive' && !forceSummon) return setMode('walk');
   const c = st.car;
-  if (c.pos.distanceTo(st.pos) > 9) {
+  if (forceSummon || c.pos.distanceTo(st.pos) > 9) {
     const r = streamer.nearestRoad(st.pos.x, st.pos.z, 60);
     if (r) { c.pos.set(r.x, 0, r.z); c.yaw = Math.atan2(-r.dx, -r.dz); }
     else { c.pos.set(st.pos.x + Math.sin(st.yaw) * 3, 0, st.pos.z + Math.cos(st.yaw) * 3); c.yaw = st.yaw; }
     coll.push(c.pos, 1.6); c.pos.y = heightAt(c.pos.x, c.pos.z);
-    toast('🚗 차를 불렀어요');
+    if (!forceSummon) toast(`${fleet.currentSpec.icon} ${fleet.currentSpec.name} 호출!`);
   }
   c.speed = 0; setMode('drive');
 }
 
 function teleport(x, z) {
   if (st.mode === 'drive') setMode('walk');
+  fleet.stowParachute(true);
   st.pos.set(x, 0, z);
-  streamer.update(st.pos, null, true);
   coll.push(st.pos, 0.4);
   st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
   st.vy = 0;
+  velVec.set(0, 0, 0);
+  updateCamera(1 / 60);
+  streamer.update(st.pos, null, true, camera);
+  coll.push(st.pos, 0.4);
+  st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
 }
 map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
@@ -285,11 +306,17 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
   }
 }
 
-// ── 갱신 ─────────────────────────────────────────────
+// ── 갱신 (프레임당 GC 할당 0건) ─────────────────────────
 const tmp = new THREE.Vector3();
 const velVec = new THREE.Vector3();
+const _flyDir = new THREE.Vector3();
+const _flyRight = new THREE.Vector3();
+const _flyWant = new THREE.Vector3();
 
 function updateWalk(dt) {
+  if (fleet.paraOpen && fleet.updateParachuteMotion(person, keys, dt, velVec)) {
+    return;
+  }
   const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -321,11 +348,12 @@ function updateFly(dt) {
   const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const upd = (keys.has('Space') ? 1 : 0) - (keys.has('KeyC') || keys.has('ControlLeft') ? 1 : 0);
   const sp = keys.has('ShiftLeft') ? 140 : 40;
-  const dir = new THREE.Vector3(-Math.sin(st.camYaw) * Math.cos(st.camPitch), -Math.sin(st.camPitch), -Math.cos(st.camYaw) * Math.cos(st.camPitch));
-  const right = new THREE.Vector3(Math.cos(st.camYaw), 0, -Math.sin(st.camYaw));
-  const want = dir.multiplyScalar(fwd).add(right.multiplyScalar(side)).add(new THREE.Vector3(0, upd, 0));
-  if (want.lengthSq() > 0) want.normalize().multiplyScalar(sp);
-  st.flyVel.lerp(want, Math.min(1, dt * 3));
+  const cp = Math.cos(st.camPitch);
+  _flyDir.set(-Math.sin(st.camYaw) * cp, -Math.sin(st.camPitch), -Math.cos(st.camYaw) * cp);
+  _flyRight.set(Math.cos(st.camYaw), 0, -Math.sin(st.camYaw));
+  _flyWant.set(0, upd, 0).addScaledVector(_flyDir, fwd).addScaledVector(_flyRight, side);
+  if (_flyWant.lengthSq() > 0) _flyWant.normalize().multiplyScalar(sp);
+  st.flyVel.lerp(_flyWant, Math.min(1, dt * 3));
   st.pos.addScaledVector(st.flyVel, dt);
   velVec.copy(st.flyVel);
   const g = heightAt(st.pos.x, st.pos.z);
@@ -346,45 +374,6 @@ function updateFly(dt) {
   $('spd').textContent = Math.round(st.flyVel.length() * 3.6);
 }
 
-function updateCar(dt) {
-  const c = st.car;
-  const acc = keys.has('KeyW') || keys.has('ArrowUp'), brk = keys.has('KeyS') || keys.has('ArrowDown');
-  const steerIn = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
-  const hand = keys.has('Space'), boost = keys.has('ShiftLeft');
-  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
-  const slope = (heightAt(c.pos.x + fx * 2, c.pos.z + fz * 2) - heightAt(c.pos.x - fx * 2, c.pos.z - fz * 2)) / 4;
-  if (acc) c.speed += (boost ? 16 : 9) * dt;
-  if (brk) c.speed -= (c.speed > 0 ? 22 : 6) * dt;
-  if (!acc && !brk) c.speed *= Math.pow(0.6, dt);
-  if (hand) c.speed *= Math.pow(0.15, dt);
-  c.speed -= slope * 9.8 * dt * 0.6;
-  c.speed = Math.max(-10, Math.min(boost ? 48 : 33, c.speed));
-  c.steer += (steerIn * 0.55 - c.steer) * Math.min(1, dt * 6);
-  const turn = c.steer * c.speed / 4.2 / (1 + Math.abs(c.speed) / 25) * (hand ? 1.6 : 1);
-  c.yaw += turn * dt;
-  c.pos.x += fx * c.speed * dt; c.pos.z += fz * c.speed * dt;
-  velVec.set(fx * c.speed, 0, fz * c.speed);
-  const hit = coll.push(c.pos, 1.7, c.pos.y + 0.6);
-  if (hit) {
-    const dot = fx * hit.nx + fz * hit.nz;
-    if (dot < -0.3 && Math.abs(c.speed) > 3) { toast('💥 쾅!'); }
-    c.speed *= dot < -0.3 ? -0.25 : 0.9;
-  }
-  clampWorld(c.pos);
-  const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
-  const hF = heightAt(c.pos.x + fx * 1.45, c.pos.z + fz * 1.45), hB = heightAt(c.pos.x - fx * 1.45, c.pos.z - fz * 1.45);
-  const hL = heightAt(c.pos.x - rx * 0.86, c.pos.z - rz * 0.86), hR = heightAt(c.pos.x + rx * 0.86, c.pos.z + rz * 0.86);
-  c.pos.y = (hF + hB + hL + hR) / 4;
-  car.position.copy(c.pos);
-  car.rotation.set(0, 0, 0); car.rotateY(c.yaw);
-  car.rotateX(Math.atan2(hF - hB, 2.9)); car.rotateZ(Math.atan2(hR - hL, 1.72));
-  for (const [i, w] of car.userData.wheels.entries()) { w.children[0].rotation.x -= c.speed * dt / 0.36; if (i < 2) w.rotation.y = c.steer * 0.7; }
-  st.pos.copy(c.pos); st.yaw = c.yaw + Math.PI;
-  $('spd').textContent = Math.abs(Math.round(c.speed * 3.6));
-}
-
-function clampWorld(p) { p.x = Math.min(B.x1 - 5, Math.max(B.x0 + 5, p.x)); p.z = Math.min(B.z1 - 5, Math.max(B.z0 + 5, p.z)); }
-
 // 거리뷰 · S-Map 대조용 사진 카메라 (real-world-reconstruction 호환)
 let photo = null;
 async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap = 20) {
@@ -398,16 +387,29 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   teleport(x, z);
   photo = { x, z, h: heading * Math.PI / 180, eye, p: pitch * Math.PI / 180 };
   camera.fov = fov; camera.updateProjectionMatrix(); person.visible = false;
+  updateCamera(1 / 60);
+  zeroHitch.updateLabels(labels, camera, true);
   return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
 }
-function endShot() { photo = null; camera.fov = 65; camera.updateProjectionMatrix(); person.visible = true; }
+function endShot() {
+  photo = null;
+  camera.fov = 65;
+  camera.updateProjectionMatrix();
+  person.visible = st.mode !== 'drive';
+  zeroHitch.updateLabels(labels, camera, false, 8);
+}
+
+const SHADOW_TEXEL = 280 / 2048;
 
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
     camera.position.set(photo.x, y, photo.z);
     camera.lookAt(photo.x + Math.sin(photo.h) * Math.cos(photo.p), y + Math.sin(photo.p), photo.z - Math.cos(photo.h) * Math.cos(photo.p));
-    sun.position.set(photo.x, y, photo.z).addScaledVector(sunDir, 400); sun.target.position.set(photo.x, y, photo.z);
+    const sx = Math.round(photo.x / SHADOW_TEXEL) * SHADOW_TEXEL;
+    const sz = Math.round(photo.z / SHADOW_TEXEL) * SHADOW_TEXEL;
+    sun.target.position.set(sx, y, sz);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
     return;
   }
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
@@ -422,10 +424,17 @@ function updateCamera(dt) {
   const g = heightAt(camera.position.x, camera.position.z) + 0.8;
   if (camera.position.y < g) camera.position.y = g;
   camera.lookAt(target);
-  sun.position.copy(st.pos).addScaledVector(sunDir, 400); sun.target.position.copy(st.pos);
+  const sx = Math.round(st.pos.x / SHADOW_TEXEL) * SHADOW_TEXEL;
+  const sz = Math.round(st.pos.z / SHADOW_TEXEL) * SHADOW_TEXEL;
+  sun.target.position.set(sx, st.pos.y, sz);
+  sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
   const alt = Math.max(0, camera.position.y - heightAt(camera.position.x, camera.position.z));
   scene.fog.near = 950 + alt * 3; scene.fog.far = 7500 + alt * 6;
-  camera.far = Math.max(14000, alt * 10); camera.updateProjectionMatrix();
+  const nextFar = Math.max(14000, alt * 10);
+  if (Math.abs(nextFar - camera.far) > 25) {
+    camera.far = nextFar;
+    camera.updateProjectionMatrix();
+  }
 }
 
 // HUD
@@ -449,17 +458,14 @@ function updateHud(dt) {
   }
   $('near').textContent = (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
-  for (const s of labels) {
-    const d = s.position.distanceTo(camera.position);
-    s.visible = d < (s.userData.kind === 'place' ? 3500 : 2200) && d > 25;
-  }
+  zeroHitch.updateLabels(labels, camera, !!photo, 8);
 }
 
 // ── 시작 · 루프 ────────────────────────────────────────
 $('start').onclick = () => {
   $('loading').style.display = 'none';
   canvas.requestPointerLock?.()?.catch?.(() => {});
-  toast('📍 서울 오픈월드 — G 날기 · F 차 · T 시간대 · X S-Map 투명화 · F3 성능');
+  toast('📍 서울 오픈월드 — V 차고·항공 · G 비행 · F 타기 · T 시간대 · F3 성능');
 };
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
@@ -468,10 +474,13 @@ const univOnline = createUnivOnline({ scene, st, onToast: toast });
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (st.mode === 'walk') updateWalk(dt); else if (st.mode === 'drive') updateCar(dt); else updateFly(dt);
-  if (st.mode !== 'drive') car.position.copy(st.car.pos);
+  if (st.mode === 'walk') updateWalk(dt);
+  else if (st.mode === 'fly') updateFly(dt);
+  fleet.update(dt, keys, velVec);
+  if (st.mode === 'drive') $('spd').textContent = Math.abs(Math.round(st.car.speed * 3.6));
   updateCamera(dt);
-  streamer.update(st.pos, velVec);
+  streamer.update(st.pos, velVec, false, camera);
+  streamer.flushCommits(1.8);
   zones.update(st.pos);
   hanRiver?.update(clock.elapsedTime, sunDir, env.perf.tod);
   univOnline.update(dt);
@@ -482,25 +491,42 @@ function loop() {
   frames++; if ((fpsT += dt) > 1) { window.__fps = frames / fpsT; frames = 0; fpsT = 0; }
 }
 
-// 처음 놓기
+// 처음 놓기 & 셰이더 예열
 {
   const c = st.car, r = streamer.nearestRoad(spawn.x, spawn.z, 80);
   if (r) { c.pos.set(r.x + r.dx * 12, 0, r.z + r.dz * 12); c.yaw = Math.atan2(-r.dx, -r.dz); }
-  coll.push(c.pos, 1.7); c.pos.y = heightAt(c.pos.x, c.pos.z); car.position.copy(c.pos); car.rotation.y = c.yaw;
+  coll.push(c.pos, 1.7); c.pos.y = heightAt(c.pos.x, c.pos.z);
+  fleet.root.position.copy(c.pos); fleet.root.rotation.y = c.yaw;
   coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z);
-  streamer.update(st.pos, null, true);
+  updateCamera(1 / 60);
+  streamer.update(st.pos, null, true, camera);
+  zeroHitch.updateLabels(labels, camera, false, 8);
+  zeroHitch.prewarmShaders([
+    streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
+    streamer.mats.road, streamer.mats.water, streamer.mats.line,
+    streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
+  ]);
+  setP(1);
+  const bootMs = Math.round(performance.now() - bootT0);
+  const initKB = Math.round((manifest.stats?.initial3x3Bytes || 0) / 1024);
+  $('lmsg').textContent = `건물 ${manifest.stats.buildings.toLocaleString()}채 · ${manifest.stats.chunkCount}청크 준비 완료 (초기 ${initKB}KB, ${bootMs}ms)`;
+  $('start').style.display = 'block';
 }
 loop();
 
 const tick = (n = 1, dt = 1 / 60) => {
   for (let i = 0; i < n; i++) {
-    if (st.mode === 'walk') updateWalk(dt); else if (st.mode === 'drive') updateCar(dt); else updateFly(dt);
+    if (st.mode === 'walk') updateWalk(dt);
+    else if (st.mode === 'fly') updateFly(dt);
+    fleet.update(dt, keys, velVec);
     updateCamera(dt);
+    streamer.update(st.pos, velVec, false, camera);
+    streamer.flushCommits(1.8);
   }
 };
 
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, fleet, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
 };

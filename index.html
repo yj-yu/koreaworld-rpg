@@ -42,12 +42,25 @@
     #topbar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 6; }
     #topbar button { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 700; color: #f1f5f9; background: rgba(14,18,24,.72); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.16); transition: background .15s; }
     #topbar button:hover { background: rgba(59,130,246,.75); }
+    #garage { position: fixed; inset: 0; background: rgba(8,10,14,.78); display: none; align-items: center; justify-content: center; z-index: 9; }
+    #garage .panel { width: min(640px, 92vw); max-height: 82vh; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    #garage .ghdr { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 800; }
+    #garage .ghdr button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.12); font-size: 13px; }
+    #garage .g-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; overflow: auto; padding-right: 4px; }
+    #garage .g-list button { all: unset; cursor: pointer; display: flex; gap: 10px; align-items: center; padding: 9px 11px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); transition: background .15s, border-color .15s; }
+    #garage .g-list button:hover { background: rgba(59,130,246,.22); border-color: rgba(96,165,250,.5); }
+    #garage .g-list button.active { background: rgba(37,99,235,.42); border-color: #60a5fa; }
+    #garage .g-list .ico { font-size: 22px; flex: none; }
+    #garage .g-list .nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    #garage .g-list .nm b { font-size: 13.5px; }
+    #garage .g-list .nm small { font-size: 11px; color: #9fb0c2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.7); display: none; }
   </style>
 </head>
 <body>
   <canvas id="c"></canvas>
   <div id="topbar">
+    <button id="fleet-btn">🚗 탈것 (V)</button>
     <button id="net-btn">🌐 온라인 연결</button>
     <button id="hub-btn">🧭 univ-rpg 허브</button>
   </div>
@@ -62,12 +75,13 @@
   <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
   <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles<br />건물 바닥 보강 © Overture Maps Foundation (ODbL)</div>
   <div id="keys" class="glass">
-    <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프·위로</div>
-    <div><b>F</b>차 타기 <b>G</b>날기 <b>C</b>아래로 <b>M</b>큰 지도 <b>K</b>옷 바꾸기</div>
+    <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프·위로·낙하산</div>
+    <div><b>F</b>타기·내리기 <b>V</b>차고·항공기 <b>L</b>경광등 <b>P</b>낙하산 <b>G</b>슈트 비행 <b>M</b>지도 <b>K</b>복장</div>
     <div><b>T</b>시간대·야경 <b>X</b>S-Map 투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
   </div>
   <div id="jump" class="glass"></div>
   <div id="cross"></div>
+  <div id="garage"><div class="panel glass"><div class="ghdr"><span>🚗 서울 차고 · 항공 플릿 (T22)</span><button id="garage-close">닫기 (V/Esc)</button></div><div class="g-list"></div></div></div>
   <div id="bigmap"><canvas id="bigc"></canvas><div class="hint">원하는 곳을 누르면 그리로 이동해요 · M 또는 Esc로 닫기</div></div>
   <div id="toast" class="glass"></div>
   <div id="loading">

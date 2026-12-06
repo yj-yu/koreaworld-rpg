@@ -123,8 +123,9 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     return q;
   }
 
-  // ── F3 실시간 성능 HUD & 텔레메트리 ──────────────────────
+  // ── F3 실시간 성능 HUD & 텔레메트리 (제로-GC 계측) ────────────
   const frameTimes = new Float32Array(60);
+  const sortScratch = new Float32Array(60);
   let ftIdx = 0, ftCount = 0;
   let hudEl = document.getElementById('perf');
   let perfVisible = false;
@@ -147,33 +148,44 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     if (now - lastHudPaint < 350) return;
     lastHudPaint = now;
 
-    const sample = Array.from(frameTimes.subarray(0, ftCount)).sort((a, b) => a - b);
-    const avgMs = sample.reduce((a, b) => a + b, 0) / Math.max(1, sample.length);
-    const p99Ms = sample[Math.min(sample.length - 1, Math.floor(sample.length * 0.98))] || avgMs;
+    let sum = 0;
+    for (let i = 0; i < ftCount; i++) {
+      const v = frameTimes[i];
+      sum += v;
+      // 삽입 정렬로 별도 배열/클로저 할당 없이 p99 계산
+      let j = i - 1;
+      while (j >= 0 && sortScratch[j] > v) {
+        sortScratch[j + 1] = sortScratch[j];
+        j--;
+      }
+      sortScratch[j + 1] = v;
+    }
+    const avgMs = sum / (ftCount || 1);
+    const p99Idx = Math.min(Math.max(0, ftCount - 1), Math.floor(ftCount * 0.98));
+    const p99Ms = ftCount ? sortScratch[p99Idx] : avgMs;
     const fps = avgMs > 0 ? Math.round(1000 / avgMs) : 0;
     const info = renderer.info.render;
     const heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0;
     const cs = streamer ? streamer.stats() : null;
 
-    latestPerf = {
-      fps,
-      avgMs: +avgMs.toFixed(1),
-      p99ms: +p99Ms.toFixed(1),
-      calls: info.calls,
-      tris: info.triangles,
-      heapMB,
-      quality: QUALITY_ORDER[qualityIdx],
-      tod: TOD_PRESETS[todIndex].id,
-      cutaway,
-      chunks: cs,
-    };
+    latestPerf.fps = fps;
+    latestPerf.avgMs = +avgMs.toFixed(1);
+    latestPerf.p99ms = +p99Ms.toFixed(1);
+    latestPerf.calls = info.calls;
+    latestPerf.tris = info.triangles;
+    latestPerf.heapMB = heapMB;
+    latestPerf.quality = QUALITY_ORDER[qualityIdx];
+    latestPerf.tod = TOD_PRESETS[todIndex].id;
+    latestPerf.cutaway = cutaway;
+    latestPerf.chunks = cs;
 
     if (perfVisible && hudEl) {
+      const zh = cs?.zeroHitch;
       hudEl.innerHTML =
         `<b>⚡ PERF (F3)</b> · ${QUALITY_LABEL[latestPerf.quality]} · ${TOD_PRESETS[todIndex].id}<br>` +
         `FPS: <b>${fps}</b> (p99 ${latestPerf.p99ms} ms)<br>` +
-        `Draw Calls: <b>${info.calls}</b> / 220 · Tris: ${(info.triangles / 1000).toFixed(0)}k<br>` +
-        (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued})<br>` +
+        `Draw Calls: <b>${info.calls}</b> / 220 (목표 ≤130) · Tris: ${(info.triangles / 1000).toFixed(0)}k<br>` +
+        (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued}${zh ? ` C:${zh.commitQueue} ${zh.lastCommitMs}ms` : ''})<br>` +
               `Streamed: ${(cs.bytesFetched / 1024).toFixed(0)} KB · HLOD: ${cs.hlodBlocks}<br>` : '') +
         (heapMB ? `JS Heap: ${heapMB} MB` : '');
     }

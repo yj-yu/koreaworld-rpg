@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-06 07:26Z #4 T22+ZeroHitch pass | 18m | DrawCalls 116(shot 93)/220 · Near 9 / Mid 36 / 362 chunks · initial 3x3 88.3KB (streamed 333.1KB) · boot 6760ms (prewarm 104.9ms) · index 29.24KB gzip | Copy-First(`docs/COPY-FIRST.md`) 기반 `gwanak-rpg` 15종 차량+세스나/수리온/낙하산 플릿 동적 분리(`src/fleet/*`, V 차고/L 경광등/P 낙하산), Zero-Hitch 코어(`src/zero-hitch.js`: 1.8ms 프레임 예산 커밋·셰이더 예열·프러스텀 라벨/간판 컬링·`AbortController` 프리엠션 및 `queue`/`inFlight` 고아 방지), `suit.js` 메쉬 병합, `environment.js` 제로-GC FPS 버퍼, `main.js` 텍셀 스냅 그림자·25m 투영행렬 임계치·텔레포트 카메라 동기화 적용. 17종 플릿/청크 LRU 왕복 GPU 누수 0건(geos=114, tex=16) 연속 2회 검증 통과.
 - 2026-12-06 06:24Z #3 T26 pass | 5m | GitHub Pages + univ-rpg Online/Passport | `.github/workflows/pages.yml` (`yj-yu.github.io/seoulworld-rpg/`), `world.json`, `src/univ-online.js` (`univ.passport.v1` 여권 + `wss://univ-world.youngjae4yu.workers.dev/ws` 공용 서버 연동) 구축.
 - 2026-12-06 06:18Z #2 T08+repo pass | 8m | HanRiver GLSL + 27 Bridges (3 DrawCalls) | 독립 저장소 `yj-yu/seoulworld-rpg` 생성·이관, 한강 본류 실시간 물결/일몰/야경 반사 GLSL 셰이더 + 서울 한강 교량 27개 통합 3D(`src/hanriver.js`), 5개 구 한강 코리더 수집 오케스트레이터(`scripts/fetch-seoul-corridor.mjs`) 구축.
 - 2026-12-06 06:12Z #1 T12+T10 pass | 10m | DrawCalls 190(shot 117)/220 · Near 9 / Mid 36 · 1,946 real Korean signs (83 chunks) | 공공데이터포털 `storeListInDong`으로 관악구 실제 상가 20,112건 수집, 청크당 단일 Draw Call 한글 간판 아틀라스(`src/signs.js`, 야간 네온 점등) 통합, V-World 수집/SHP 일괄 임포터(`fetch-vworld.mjs`, `import-vworld-shp.mjs`) 및 서울 25개 구 레지스트리(`src/districts.js`) 구축.

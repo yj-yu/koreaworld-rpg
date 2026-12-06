@@ -1,0 +1,320 @@
+// 통합 차량 · 항공 플릿 & 낙하산 매니저 (T22 — gwanak-rpg 플릿 + 경비행기 · 헬기 · 낙하산)
+import * as THREE from 'three';
+import { FleetSpecs, FLEET_ORDER } from './specs.js';
+import * as FleetModels from './models.js';
+import { createCessna, createHeli, createParachute, updateAircraft } from './aircraft.js';
+import { disposeObject3D } from '../zero-hitch.js';
+
+export { FleetSpecs, FLEET_ORDER };
+
+export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onToast, onModeChange }) {
+  const vehicleRoot = new THREE.Group();
+  vehicleRoot.name = 'player-vehicle';
+  scene.add(vehicleRoot);
+
+  let currentId = 'avante';
+  let activeModel = null;
+  let sirenOn = false;
+  let sirenPhase = 0;
+  let paraMesh = null;
+  let paraOpen = false;
+  let garageOpen = false;
+
+  const isAircraft = id => {
+    const k = FleetSpecs[id]?.kind;
+    return k === 'plane' || k === 'heli';
+  };
+
+  function buildInnerModel(id) {
+    if (id === 'cessna') return createCessna();
+    if (id === 'heli') return createHeli();
+    return FleetModels.create(id);
+  }
+
+  function selectVehicle(id, silent = false) {
+    if (!FleetSpecs[id]) id = 'avante';
+    currentId = id;
+    if (activeModel) {
+      vehicleRoot.remove(activeModel);
+      disposeObject3D(activeModel);
+      activeModel = null;
+    }
+    const model = buildInnerModel(id);
+    // gwanak-rpg 차량·항공 모델은 코가 +Z이므로 엔진 진행 방향(-Z)에 맞춰 Y=π 회전
+    model.rotation.y = Math.PI;
+    vehicleRoot.add(model);
+    activeModel = model;
+
+    const c = st.car;
+    c.id = id;
+    c.speed = 0;
+    c.steer = 0;
+    c.pitch = 0;
+    c.roll = 0;
+    c.vy = 0;
+    const g = heightAt(c.pos.x, c.pos.z);
+    if (!isAircraft(id) || c.pos.y < g) c.pos.y = g;
+    vehicleRoot.position.copy(c.pos);
+    vehicleRoot.rotation.set(0, c.yaw, 0);
+
+    renderGarageSelection();
+    if (!silent) {
+      const sp = FleetSpecs[id];
+      onToast?.(`${sp.icon} ${sp.name} 선택`);
+    }
+    return FleetSpecs[id];
+  }
+
+  function toggleSiren() {
+    if (currentId !== 'ioniq5police') {
+      onToast?.('💡 경광등은 아이오닉 5 순찰차에서 작동해요 (V 키로 변경)');
+      return false;
+    }
+    sirenOn = !sirenOn;
+    onToast?.(sirenOn ? '🚨 순찰차 경광등 ON' : '🚓 순찰차 경광등 OFF');
+    return sirenOn;
+  }
+
+  function updateSirenVisual(dt) {
+    if (!activeModel || currentId !== 'ioniq5police') return;
+    const red = activeModel.getObjectByName('patrol-red');
+    const blue = activeModel.getObjectByName('patrol-blue');
+    if (!red || !blue) return;
+    if (!sirenOn) {
+      red.visible = false;
+      blue.visible = false;
+      return;
+    }
+    sirenPhase += dt * 11;
+    const toggle = (Math.floor(sirenPhase) % 2) === 0;
+    red.visible = toggle;
+    blue.visible = !toggle;
+  }
+
+  function deployParachute(person, force = false) {
+    if (paraOpen) return true;
+    const altAbove = st.pos.y - heightAt(st.pos.x, st.pos.z);
+    if (!force && (st.onGround || altAbove < 5.5)) return false;
+    if (!paraMesh) {
+      paraMesh = createParachute();
+    }
+    if (paraMesh.parent !== person) person.add(paraMesh);
+    paraMesh.visible = true;
+    paraOpen = true;
+    st.vy = Math.max(st.vy, -4.5);
+    onToast?.('🪂 낙하산 전개! (WASD 활공 · Space/P 접기)');
+    return true;
+  }
+
+  function stowParachute(silent = false) {
+    if (!paraOpen) return false;
+    paraOpen = false;
+    if (paraMesh) paraMesh.visible = false;
+    if (!silent) onToast?.('🪂 낙하산 접힘');
+    return true;
+  }
+
+  function updateParachuteMotion(person, keys, dt, velVec) {
+    if (!paraOpen) return false;
+    const g = heightAt(st.pos.x, st.pos.z);
+    const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const glide = boost ? 16 : 11;
+
+    if (fwd || side) {
+      const a = st.camYaw + Math.PI - Math.atan2(side, fwd);
+      const tx = Math.sin(a), tz = Math.cos(a);
+      st.pos.x += tx * glide * dt;
+      st.pos.z += tz * glide * dt;
+      velVec.set(tx * glide, st.vy, tz * glide);
+      let d = a - st.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      st.yaw += d * Math.min(1, dt * 8);
+    } else {
+      const tx = Math.sin(st.yaw), tz = Math.cos(st.yaw);
+      st.pos.x += tx * 5.5 * dt;
+      st.pos.z += tz * 5.5 * dt;
+      velVec.set(tx * 5.5, st.vy, tz * 5.5);
+    }
+
+    st.vy = Math.max(-4.6, st.vy - 9.8 * dt);
+    st.pos.y += st.vy * dt;
+    coll.push(st.pos, 0.45, st.pos.y + 0.5);
+    clampWorld(st.pos);
+
+    if (st.pos.y <= g + 0.05) {
+      st.pos.y = g;
+      st.vy = 0;
+      st.onGround = true;
+      stowParachute(true);
+      onToast?.('🪂 안전 착지!');
+    }
+
+    person.position.copy(st.pos);
+    person.rotation.set(0, st.yaw, 0);
+    const u = person.userData;
+    if (u?.la) {
+      u.la.rotation.set(0, 0, -0.45);
+      u.ra.rotation.set(0, 0, 0.45);
+      u.ll.rotation.x = 0.25;
+      u.rl.rotation.x = -0.15;
+    }
+    return true;
+  }
+
+  function updateGroundVehicle(dt, keys, velVec) {
+    const c = st.car;
+    const spec = FleetSpecs[currentId] || FleetSpecs.avante;
+    const acc = keys.has('KeyW') || keys.has('ArrowUp');
+    const brk = keys.has('KeyS') || keys.has('ArrowDown');
+    const steerIn = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+    const hand = keys.has('Space');
+    const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const halfL = Math.max(1.0, spec.length * 0.38);
+    const halfW = Math.max(0.4, spec.width * 0.45);
+
+    const slope = (heightAt(c.pos.x + fx * 2, c.pos.z + fz * 2) - heightAt(c.pos.x - fx * 2, c.pos.z - fz * 2)) / 4;
+    if (acc) c.speed += (boost ? spec.accel * 1.55 : spec.accel) * dt;
+    if (brk) c.speed -= (c.speed > 0 ? spec.brake * 1.4 : spec.accel * 0.65) * dt;
+    if (!acc && !brk) c.speed *= Math.pow(0.6, dt);
+    if (hand) c.speed *= Math.pow(0.15, dt);
+    c.speed -= slope * 9.8 * dt * 0.6;
+    const top = boost ? spec.boostSpeed : spec.maxSpeed;
+    c.speed = Math.max(-12, Math.min(top, c.speed));
+
+    c.steer += (steerIn * spec.steer - c.steer) * Math.min(1, dt * 6);
+    const turn = c.steer * c.speed / Math.max(3.0, spec.length * 0.85) / (1 + Math.abs(c.speed) / 28) * (hand ? 1.55 : 1);
+    c.yaw += turn * dt;
+    c.pos.x += fx * c.speed * dt;
+    c.pos.z += fz * c.speed * dt;
+    velVec.set(fx * c.speed, 0, fz * c.speed);
+
+    const radius = Math.max(1.1, Math.min(2.6, spec.width * 0.88));
+    const hit = coll.push(c.pos, radius, c.pos.y + 0.6);
+    if (hit) {
+      const dot = fx * hit.nx + fz * hit.nz;
+      if (dot < -0.3 && Math.abs(c.speed) > 3) onToast?.('💥 쾅!');
+      c.speed *= dot < -0.3 ? -0.25 : 0.9;
+    }
+    clampWorld(c.pos);
+
+    const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+    const hF = heightAt(c.pos.x + fx * halfL, c.pos.z + fz * halfL);
+    const hB = heightAt(c.pos.x - fx * halfL, c.pos.z - fz * halfL);
+    const hL = heightAt(c.pos.x - rx * halfW, c.pos.z - rz * halfW);
+    const hR = heightAt(c.pos.x + rx * halfW, c.pos.z + rz * halfW);
+    c.pos.y = (hF + hB + hL + hR) * 0.25;
+
+    vehicleRoot.position.copy(c.pos);
+    vehicleRoot.rotation.set(0, 0, 0);
+    vehicleRoot.rotateY(c.yaw);
+    vehicleRoot.rotateX(Math.atan2(hF - hB, halfL * 2));
+    const lean = spec.kind === 'moto' ? THREE.MathUtils.clamp(-c.steer * (c.speed / 24) * 0.65, -0.45, 0.45) : 0;
+    vehicleRoot.rotateZ(Math.atan2(hR - hL, halfW * 2) + lean);
+
+    if (currentId === 'roadster' && activeModel) {
+      const liftPower = boost && Math.abs(c.speed) > 8 ? Math.min(1, Math.abs(c.speed) / 45) : 0;
+      FleetModels.thrust(activeModel, liftPower, boost && acc, dt);
+    }
+  }
+
+  function update(dt, keys, velVec) {
+    updateSirenVisual(dt);
+    if (st.mode !== 'drive') {
+      vehicleRoot.position.copy(st.car.pos);
+      return;
+    }
+    if (isAircraft(currentId) && activeModel) {
+      updateAircraft(vehicleRoot, currentId, st.car, keys, dt, heightAt, clampWorld, velVec);
+    } else {
+      updateGroundVehicle(dt, keys, velVec);
+    }
+    st.pos.copy(st.car.pos);
+    st.yaw = st.car.yaw + Math.PI;
+  }
+
+  // ── 차고 / 탈것 선택 UI ────────────────────────────────
+  const garageEl = document.getElementById('garage');
+  function renderGarageSelection() {
+    if (!garageEl) return;
+    const btns = garageEl.querySelectorAll('[data-veh]');
+    for (const b of btns) {
+      const active = b.dataset.veh === currentId;
+      b.classList.toggle('active', active);
+    }
+  }
+
+  function buildGarageUI() {
+    if (!garageEl) return;
+    const listEl = garageEl.querySelector('.g-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    for (const id of FLEET_ORDER) {
+      const s = FleetSpecs[id];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.veh = id;
+      b.innerHTML = `<span class="ico">${s.icon}</span><span class="nm"><b>${s.name}</b><small>${s.desc}</small></span>`;
+      b.onclick = () => {
+        selectVehicle(id);
+        toggleGarage(false);
+        if (st.mode !== 'drive') onModeChange?.('summon');
+        b.blur();
+      };
+      listEl.appendChild(b);
+    }
+    renderGarageSelection();
+  }
+
+  function toggleGarage(force) {
+    garageOpen = force != null ? !!force : !garageOpen;
+    if (garageEl) {
+      garageEl.style.display = garageOpen ? 'flex' : 'none';
+      if (garageOpen && document.pointerLockElement) document.exitPointerLock();
+    }
+    return garageOpen;
+  }
+
+  const fleetBtn = document.getElementById('fleet-btn');
+  if (fleetBtn) {
+    fleetBtn.onclick = () => {
+      toggleGarage();
+      fleetBtn.blur();
+    };
+  }
+  const closeBtn = document.getElementById('garage-close');
+  if (closeBtn) {
+    closeBtn.onclick = () => toggleGarage(false);
+  }
+
+  buildGarageUI();
+  selectVehicle('avante', true);
+
+  return {
+    root: vehicleRoot,
+    get currentId() { return currentId; },
+    get currentSpec() { return FleetSpecs[currentId]; },
+    get isAircraft() { return isAircraft(currentId); },
+    get paraOpen() { return paraOpen; },
+    get garageOpen() { return garageOpen; },
+    get sirenOn() { return sirenOn; },
+    specs: FleetSpecs,
+    order: FLEET_ORDER,
+    selectVehicle,
+    toggleGarage,
+    toggleSiren,
+    deployParachute,
+    stowParachute,
+    updateParachuteMotion,
+    update,
+    dispose() {
+      scene.remove(vehicleRoot);
+      disposeObject3D(vehicleRoot);
+      if (paraMesh?.parent) paraMesh.parent.remove(paraMesh);
+      disposeObject3D(paraMesh);
+    },
+  };
+}

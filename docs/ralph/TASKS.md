@@ -30,7 +30,7 @@
 
 ## Week 4 — RPG 게임플레이 · 대중교통 AI · 아바타/탈것
 - [ ] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/`) 이식 및 커스터마이징 UI
-- [ ] **T22** `gwanak-rpg` 차량 플릿(`avante`, `grandeur`, `ioniq5police`, `roadster`, `shuttle`, `pcx`) + 경비행기/헬기/낙하산 물리 업그레이드
+- [x] **T22** `gwanak-rpg` 차량 플릿(`avante`, `grandeur`, `ioniq5police`, `roadster`, `shuttle`, `pcx`) + 경비행기/헬기/낙하산 물리 업그레이드 (차고 `V` · 경광등 `L` · 낙하산 `P`/공중탈출)
 - [ ] **T23** 서울시 버스 노선·배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
 - [ ] **T24** 서울교통공사 역간거리/심도 기반 지하철 운행 + MapLibre GL JS + `es-hangul` 초성 검색 대형 지도 업그레이드
 - [ ] **T25** RPG 핵심 루프: 25개 구 탐험 도감, 택시·배달·버스 직업 퀘스트, 사진 미션, S-Map 영감 "한양도성·육조거리 타임머신" 특별 퀘스트

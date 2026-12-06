@@ -127,6 +127,7 @@ with sync_playwright() as p:
         const tris0 = g.renderer.info.render.triangles;
         let signMeshes = 0;
         g.streamer.root.traverse(o => { if (o.isMesh && o.userData.isSign) signMeshes++; });
+        const prewarm = g.zeroHitch.info;
 
         // S-Map 환경 기능 점검 (노을 -> 야경 -> 투명화 -> 중화질 -> 고화질)
         const tod1 = g.env.cycleTod().id;
@@ -135,6 +136,82 @@ with sync_playwright() as p:
         const cutOff = g.env.toggleCutaway(false);
         const qMed = g.env.setQuality('med');
         const qHigh = g.env.setQuality('high');
+
+        // T22 차량 · 항공 플릿 17종 반복 교체 GPU 무누수 검증 (청크 스트리밍 간섭 분리)
+        const allIds = g.fleet.order.slice();
+        for (const id of allIds) g.fleet.selectVehicle(id, true);
+        g.fleet.deployParachute(g.scene.getObjectByName('player') || g.fleet.root, true);
+        g.fleet.stowParachute(true);
+        g.fleet.selectVehicle('avante', true);
+        g.renderer.render(g.scene, g.camera);
+        const memSwap1 = { ...g.renderer.info.memory };
+
+        for (const id of allIds) g.fleet.selectVehicle(id, true);
+        g.fleet.selectVehicle('avante', true);
+        g.renderer.render(g.scene, g.camera);
+        const memSwap2 = { ...g.renderer.info.memory };
+
+        // 경찰 경광등 토글 · 헬기 상승 · 공중 탈출 낙하산 · 세스나 이륙
+        g.fleet.selectVehicle('ioniq5police', true);
+        const sirenOn = g.fleet.toggleSiren();
+        g.tick(3, 1/60);
+        const sirenOff = !g.fleet.toggleSiren();
+
+        g.fleet.selectVehicle('heli', true);
+        g.setMode('drive');
+        const heliStartY = g.st.car.pos.y;
+        g.keys.add('Space');
+        g.tick(45, 1/60);
+        g.keys.delete('Space');
+        const heliClimbY = g.st.car.pos.y;
+
+        g.setMode('walk');
+        const paraOpened = g.fleet.paraOpen;
+        g.tick(15, 1/60);
+        g.fleet.stowParachute(true);
+
+        g.fleet.selectVehicle('cessna', true);
+        const shotTakeoff = await g.shot(37.4793, 126.9527, 189);
+        g.endShot();
+        g.st.car.pos.copy(g.st.pos);
+        g.st.car.pos.y = shotTakeoff.ground;
+        g.setMode('drive');
+        const gStart = g.st.car.pos.y;
+        g.keys.add('KeyW');
+        g.keys.add('Space');
+        g.tick(105, 1/60);
+        g.keys.delete('KeyW');
+        g.keys.delete('Space');
+        const planeClimbY = g.st.car.pos.y;
+        const planeSpd = g.st.car.speed;
+        g.setMode('walk');
+        g.fleet.selectVehicle('avante', true);
+
+        // 청크 텔레포트/LRU 해제 2회 왕복 순환 시 GPU 지오메트리·텍스처 무누수 검증
+        const sx = g.st.pos.x, sz = g.st.pos.z;
+        const drainChunkCycle = async (tx, tz) => {
+          g.teleport(tx, tz);
+          await g.streamer.ensureInitial(tx, tz);
+          for (let i = 0; i < 100; i++) {
+            g.tick(2, 1/60);
+            let s = g.streamer.stats();
+            if (!s.inFlight && !s.queued && !s.zeroHitch.commitQueue) {
+              g.streamer.update(g.st.pos, null, true, g.camera);
+              s = g.streamer.stats();
+              if (!s.inFlight && !s.queued && !s.zeroHitch.commitQueue) break;
+            }
+            await new Promise(r => setTimeout(r, 60));
+          }
+          g.streamer.flushCommits(Infinity);
+          g.renderer.render(g.scene, g.camera);
+        };
+        await drainChunkCycle(-2600, -2600);
+        await drainChunkCycle(sx, sz);
+        const memChunk1 = { ...g.renderer.info.memory };
+
+        await drainChunkCycle(-2600, -2600);
+        await drainChunkCycle(sx, sz);
+        const memChunk2 = { ...g.renderer.info.memory };
 
         // 거리뷰 시점 __game.shot 점검 (서울대입구역 사거리 관악로 남쪽)
         const shotInfo = await g.shot(37.4793, 126.9527, 189);
@@ -145,11 +222,19 @@ with sync_playwright() as p:
 
         return {
             stats: s0,
+            prewarm,
             calls: calls0,
             callsShot,
             tris: tris0,
             signMeshes,
             tod1, tod2, cutOn, cutOff, qMed, qHigh,
+            sirenOn, sirenOff,
+            heliClimb: +(heliClimbY - heliStartY).toFixed(2),
+            paraOpened,
+            planeClimb: +(planeClimbY - gStart).toFixed(2),
+            planeSpd: +planeSpd.toFixed(1),
+            memSwap1, memSwap2,
+            memChunk1, memChunk2,
             shotInfo,
         };
     }""")
@@ -175,20 +260,31 @@ try {
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
   assert.ok(report.stats.near >= 4, `Expected >=4 near chunks loaded, got ${report.stats.near}`);
+  assert.ok(report.prewarm?.prewarmed, 'Expected shader pre-warming at boot');
   assert.ok(report.calls <= BUDGET.maxDrawCalls, `Draw calls ${report.calls} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsShot <= BUDGET.maxDrawCalls, `Shot draw calls ${report.callsShot} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.equal(report.tod1, 'sunset');
   assert.equal(report.tod2, 'night');
   assert.equal(report.cutOn, true);
   assert.equal(report.cutOff, false);
+  assert.ok(report.sirenOn && report.sirenOff, 'Police siren toggle failed');
+  assert.ok(report.heliClimb > 2, `Heli failed to climb: ${report.heliClimb}m`);
+  assert.ok(report.paraOpened, 'Parachute failed to auto-deploy on airborne aircraft bailout');
+  assert.ok(report.planeSpd > 20 && report.planeClimb > 1, `Cessna failed takeoff: spd=${report.planeSpd}, climb=${report.planeClimb}m`);
+  assert.equal(report.memSwap2.geometries, report.memSwap1.geometries, `Fleet geometry leak: ${report.memSwap1.geometries} -> ${report.memSwap2.geometries}`);
+  assert.equal(report.memSwap2.textures, report.memSwap1.textures, `Fleet texture leak: ${report.memSwap1.textures} -> ${report.memSwap2.textures}`);
+  assert.ok(report.memChunk2.geometries <= report.memChunk1.geometries, `Chunk geometry leak: ${report.memChunk1.geometries} -> ${report.memChunk2.geometries}`);
+  assert.ok(report.memChunk2.textures <= report.memChunk1.textures, `Chunk texture leak: ${report.memChunk1.textures} -> ${report.memChunk2.textures}`);
   assert.ok(typeof report.shotInfo.ground === 'number');
 
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
-  console.log(`  bootMs:      ${report.bootMs} ms`);
-  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}) / budget ${BUDGET.maxDrawCalls}`);
+  console.log(`  bootMs:      ${report.bootMs} ms (shader prewarm: ${report.prewarm.prewarmMs} ms)`);
+  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}) / budget ${BUDGET.maxDrawCalls} (target <=130)`);
   console.log(`  triangles:   ${report.tris.toLocaleString()}`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  streamedKB:  ${(report.stats.bytesFetched / 1024).toFixed(1)} KB (HLOD blocks: ${report.stats.hlodBlocks})`);
+  console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet & chunk cycles)`);
+  console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
 } finally {
   server.close();
