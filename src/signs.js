@@ -1,4 +1,4 @@
-// 실제 소상공인 상가정보 기반 한글 간판 아틀라스 렌더러 (청크당 단일 Draw Call + 야간 네온 발광)
+// 실제 소상공인 상가정보 기반 한글 간판 아틀라스 렌더러 (Zero-GC TypedArray + 청크당 1 Draw Call + 야간 네온 발광)
 import * as THREE from 'three';
 
 const PALETTES = [
@@ -28,36 +28,42 @@ function hashStr(s) {
  */
 export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
   if (!shops || !shops.length) return null;
-  const list = shops.slice(0, 32);
-  const COLS = 4, ROWS = 8;
+  const maxN = Math.min(32, shops.length);
+  const COLS = 4;
+  const ROWS = Math.max(1, Math.ceil(maxN / COLS));
   const CW = 256, CH = 64;
+  const W = COLS * CW, H = ROWS * CH;
+
   const canvas = document.createElement('canvas');
-  canvas.width = COLS * CW;
-  canvas.height = ROWS * CH;
-  const g = canvas.getContext('2d');
+  canvas.width = W;
+  canvas.height = H;
+  // alpha: false 로 불투명 2D 래스터화 가속
+  const g = canvas.getContext('2d', { alpha: false });
   g.fillStyle = '#111';
-  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillRect(0, 0, W, H);
 
-  const pos = [], norm = [], uv = [], idx = [];
+  const pos = new Float32Array(maxN * 12);
+  const norm = new Float32Array(maxN * 12);
+  const uv = new Float32Array(maxN * 8);
+  const idx = new Uint16Array(maxN * 6);
+  let valid = 0;
 
-  for (let k = 0; k < list.length; k++) {
-    const [x, z, yawInt, catId, rawName] = list[k];
+  for (let k = 0; k < maxN; k++) {
+    const [x, z, yawInt, catId, rawName] = shops[k];
     const name = String(rawName || '').slice(0, 11);
     if (!name) continue;
 
-    const col = k % COLS, row = (k / COLS) | 0;
+    const col = valid % COLS, row = (valid / COLS) | 0;
     const ox = col * CW, oy = row * CH;
     const palGroup = PALETTES[catId] || PALETTES[5];
     const [bg, fg] = palGroup[hashStr(name) % palGroup.length];
 
-    // 간판 배경 + 테두리
     g.fillStyle = bg;
     g.fillRect(ox + 2, oy + 2, CW - 4, CH - 4);
     g.strokeStyle = 'rgba(255,255,255,0.28)';
     g.lineWidth = 3;
     g.strokeRect(ox + 5, oy + 5, CW - 10, CH - 10);
 
-    // 약국/병원 십자 배지
     let textX = ox + CW * 0.5;
     if (catId === 2) {
       g.fillStyle = '#10b981';
@@ -66,7 +72,6 @@ export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
       textX = ox + CW * 0.55;
     }
 
-    // 한글 상호 렌더링
     const fontSize = name.length <= 5 ? 30 : name.length <= 8 ? 25 : 21;
     g.font = `800 ${fontSize}px Pretendard, "Noto Sans KR", sans-serif`;
     g.fillStyle = fg;
@@ -74,7 +79,6 @@ export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
     g.textBaseline = 'middle';
     g.fillText(name, textX, oy + CH * 0.52, CW - 28);
 
-    // 3D 간판 쿼드 (도로를 마주보는 양면 패널)
     const yaw = yawInt * 0.01;
     const hw = Math.min(2.4, Math.max(1.35, name.length * 0.22 + 0.6));
     const hh = 0.44;
@@ -82,35 +86,36 @@ export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
     const nx = Math.sin(yaw), nz = Math.cos(yaw);
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
 
-    const u0 = (ox + 2) / canvas.width;
-    const u1 = (ox + CW - 2) / canvas.width;
-    const v1 = 1 - (oy + 2) / canvas.height;
-    const v0 = 1 - (oy + CH - 2) / canvas.height;
+    const u0 = (ox + 2) / W, u1 = (ox + CW - 2) / W;
+    const v1 = 1 - (oy + 2) / H, v0 = 1 - (oy + CH - 2) / H;
 
-    const baseV = pos.length / 3;
+    const po = valid * 12, uo = valid * 8, io = valid * 6, bv = valid * 4;
     const ax = x - rx * hw, az = z - rz * hw;
     const bx = x + rx * hw, bz = z + rz * hw;
-    pos.push(
-      ax, y - hh, az,
-      bx, y - hh, bz,
-      bx, y + hh, bz,
-      ax, y + hh, az,
-    );
-    norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
-    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-    idx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+
+    pos[po] = ax; pos[po + 1] = y - hh; pos[po + 2] = az;
+    pos[po + 3] = bx; pos[po + 4] = y - hh; pos[po + 5] = bz;
+    pos[po + 6] = bx; pos[po + 7] = y + hh; pos[po + 8] = bz;
+    pos[po + 9] = ax; pos[po + 10] = y + hh; pos[po + 11] = az;
+
+    for (let q = 0; q < 12; q += 3) { norm[po + q] = nx; norm[po + q + 1] = 0; norm[po + q + 2] = nz; }
+    uv[uo] = u0; uv[uo + 1] = v0; uv[uo + 2] = u1; uv[uo + 3] = v0;
+    uv[uo + 4] = u1; uv[uo + 5] = v1; uv[uo + 6] = u0; uv[uo + 7] = v1;
+    idx[io] = bv; idx[io + 1] = bv + 1; idx[io + 2] = bv + 2;
+    idx[io + 3] = bv; idx[io + 4] = bv + 2; idx[io + 5] = bv + 3;
+    valid++;
   }
 
-  if (!idx.length) return null;
+  if (!valid) return null;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
 
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
+  geo.setAttribute('position', new THREE.BufferAttribute(valid === maxN ? pos : pos.subarray(0, valid * 12), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(valid === maxN ? norm : norm.subarray(0, valid * 12), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(valid === maxN ? uv : uv.subarray(0, valid * 8), 2));
+  geo.setIndex(new THREE.BufferAttribute(valid === maxN ? idx : idx.subarray(0, valid * 6), 1));
   geo.computeBoundingSphere();
 
   const mat = new THREE.MeshStandardMaterial({
