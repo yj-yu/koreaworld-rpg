@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, assetUrl, bounds } from './streamer.js';
+import { disposeObject3D } from './zero-hitch.js';
 
 const LOCAL_KZ = 111327.28;
 
@@ -637,6 +638,7 @@ function buildProceduralCampus(doc, worldOrigin) {
   const bCol = new GeoCollector(true);
   const gCol = new GeoCollector(false);
   const disposables = [];
+  const footprints = [];
   const group = new THREE.Group();
   group.name = `campus-procedural-${doc.id}`;
 
@@ -649,10 +651,13 @@ function buildProceduralCampus(doc, worldOrigin) {
     if (n < 3) continue;
     const wPts = new Float32Array(p.length);
     let cx = 0, cz = 0, minY = Infinity, maxY = -Infinity;
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
     for (let i = 0; i < n; i++) {
       const [wx, wz] = toWorld(p[i * 2], p[i * 2 + 1]);
       wPts[i * 2] = wx; wPts[i * 2 + 1] = wz;
       cx += wx; cz += wz;
+      if (wx < bx0) bx0 = wx; if (wx > bx1) bx1 = wx;
+      if (wz < bz0) bz0 = wz; if (wz > bz1) bz1 = wz;
       const py = sampleY(wx, wz, p[i * 2], p[i * 2 + 1]);
       if (py < minY) minY = py;
       if (py > maxY) maxY = py;
@@ -662,6 +667,7 @@ function buildProceduralCampus(doc, worldOrigin) {
     // 경사면 건물은 중심~최고점 중간에 기준면을 두고 -4.5m 플린스로 자연스럽게 접지
     const yBase = Math.min(maxY, centerY * 0.65 + minY * 0.35 + 0.4);
     addExtrudedBuilding(bCol, wPts, yBase, minY, b.h, b.s || 'modern');
+    footprints.push({ pts: wPts, x0: bx0, z0: bz0, x1: bx1, z1: bz1, top: yBase + b.h + 1, name: b.n || '', _zoneId: doc.id });
 
     if (bi % 3 === 0 && treeSpots.length < 180) {
       const [wx0, wz0] = [wPts[0], wPts[1]];
@@ -737,6 +743,7 @@ function buildProceduralCampus(doc, worldOrigin) {
 
   return {
     node: group,
+    footprints,
     dispose() {
       for (const d of disposables) d.dispose();
     },
@@ -836,6 +843,13 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
 
   let worldOrigin = opts.origin || null;
   let lastFogHex = -1;
+  let lastCutaway = false;
+  let cachedDemB = null;
+  const getDemBounds = () => {
+    if (cachedDemB) return cachedDemB;
+    try { cachedDemB = bounds(); } catch { return null; }
+    return cachedDemB;
+  };
 
   function makeEntry(z) {
     const root = new THREE.Group();
@@ -866,10 +880,36 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       loaded: 0,
       procBuilt: null,
       docCache: null,
+      tx: null,
+      loadingPromise: null,
     };
   }
 
   const entries = (zones || []).map(makeEntry);
+
+  function syncEntryTransform(e) {
+    if (!e.docCache?.origin || !worldOrigin) return;
+    const [lon0, lat0] = e.docCache.origin;
+    const localKx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const ox = (lon0 - worldOrigin.lon) * worldOrigin.kx;
+    const oz = -(lat0 - worldOrigin.lat) * worldOrigin.kz;
+    const sx = localKx / worldOrigin.kx;
+    const sz = LOCAL_KZ / worldOrigin.kz;
+    const hb = e.docCache.hm?.bounds;
+    const hmWorld = hb ? [
+      ox + hb[0] * sx, oz + hb[1] * sz,
+      ox + hb[2] * sx, oz + hb[3] * sz,
+    ] : null;
+    e.tx = { ox, oz, sx, sz, hmWorld };
+  }
+
+  function removeZoneFootprints(id) {
+    const extra = opts.coll?.extra;
+    if (!extra) return;
+    for (let i = extra.length - 1; i >= 0; i--) {
+      if (extra[i]._zoneId === id) extra.splice(i, 1);
+    }
+  }
 
   let readyDone = false;
   // manifest.origin 및 서울 4대 캠퍼스(SNU·과기대·시립대·한체대) 레지스트리 비동기 자동 동기화
@@ -895,6 +935,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
             ex = makeEntry(z);
             entries.push(ex);
           } else {
+            ex.cfg.gu = ex.cfg.gu || z.gu;
             ex.cfg.dataFile = ex.cfg.dataFile || z.dataFile;
             ex.cfg.origin = ex.cfg.origin || z.origin;
             if (z.loadRadius) ex.radius = Math.max(ex.radius, z.loadRadius);
@@ -907,6 +948,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
               -(ex.cfg.origin[1] - worldOrigin.lat) * worldOrigin.kz
             );
           }
+          if (ex.docCache) syncEntryTransform(ex);
         }
       }
     } catch { /* 오프라인/테스트 환경 안전 무시 */ }
@@ -915,68 +957,88 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
 
   function attachProceduralZone(e) {
     if (!e.started || !e.docCache || e.procBuilt) return;
+    syncEntryTransform(e);
     const built = buildProceduralCampus(e.docCache, worldOrigin);
     e.procBuilt = built;
     procRoot.add(built.node);
+    if (opts.coll && built.footprints.length && !(e.cfg.b && e.cfg.b.length)) {
+      removeZoneFootprints(e.cfg.id);
+      opts.coll.addExtra(built.footprints);
+    }
     e.active = true;
     e.loaded = 1;
     onStatus?.(e.cfg, 1, 1);
   }
 
-  async function loadZone(e) {
+  function loadZone(e) {
+    if (e.loadingPromise) return e.loadingPromise;
     e.started = true;
     const files = e.cfg.files || [];
     if (files.length > 0) {
-      onStatus?.(e.cfg, 0, files.length);
-      for (const f of files) {
+      e.loadingPromise = (async () => {
         try {
-          const g = await loader.loadAsync(assetUrl((e.cfg.dir || e.cfg.id) + '/' + f));
-          for (const sc of g.scenes) {
-            sc.traverse(o => {
-              if (!o.isMesh) return;
-              if (/quest-navigation/.test(o.name)) { o.visible = false; return; }
-              const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
-              if (o.isInstancedMesh && m0.alphaTest > 0 && !m0.map && o.geometry.attributes.position.count <= 8) { cardToTree(o); return; }
-              o.castShadow = true; o.receiveShadow = true;
-              const ms = Array.isArray(o.material) ? o.material : [o.material];
-              for (const m of ms) if (m.map) { m.map.anisotropy = 4; fixCutout(m); }
-            });
-            const r = mergeByMaterial(sc);
-            e.root.add(r.node);
+          onStatus?.(e.cfg, 0, files.length);
+          for (const f of files) {
+            try {
+              const g = await loader.loadAsync(assetUrl((e.cfg.dir || e.cfg.id) + '/' + f));
+              if (!e.started) return;
+              for (const sc of g.scenes) {
+                sc.traverse(o => {
+                  if (!o.isMesh) return;
+                  if (/quest-navigation/.test(o.name)) { o.visible = false; return; }
+                  const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
+                  if (o.isInstancedMesh && m0.alphaTest > 0 && !m0.map && o.geometry.attributes.position.count <= 8) { cardToTree(o); return; }
+                  o.castShadow = true; o.receiveShadow = true;
+                  const ms = Array.isArray(o.material) ? o.material : [o.material];
+                  for (const m of ms) if (m.map) { m.map.anisotropy = 4; fixCutout(m); }
+                });
+                const r = mergeByMaterial(sc);
+                e.root.add(r.node);
+              }
+            } catch (err) {
+              console.warn('zone', e.cfg.id, f, err);
+            }
+            onStatus?.(e.cfg, ++e.loaded, files.length);
           }
-        } catch (err) {
-          console.warn('zone', e.cfg.id, f, err);
+          if (e.started) e.active = true;
+        } finally {
+          e.loadingPromise = null;
         }
-        onStatus?.(e.cfg, ++e.loaded, files.length);
-      }
-      e.active = true;
-      return;
+      })();
+      return e.loadingPromise;
     }
 
     // 이미 메타/문서가 캐시된 재방문 시 동기 즉시 조립 (스트리밍·테스트 결정성 보장)
     if (readyDone && e.docCache) {
       onStatus?.(e.cfg, 0, 1);
       attachProceduralZone(e);
-      return;
+      return Promise.resolve(e);
     }
 
     // 프로시저럴 캠퍼스 JSON 빌드 (단 3~4 Draw Calls!)
-    if (!readyDone) await readyPromise;
-    if (!e.started) return;
-    const dataPath = e.cfg.dataFile || `zones/${e.cfg.id}.json`;
-    try {
-      onStatus?.(e.cfg, 0, 1);
-      if (!e.docCache) {
-        const res = await fetch(assetUrl(dataPath));
-        if (!res.ok) { e.started = false; return; }
-        e.docCache = await res.json();
+    e.loadingPromise = (async () => {
+      try {
+        if (!readyDone) await readyPromise;
+        if (!e.started) return;
+        const dataPath = e.cfg.dataFile || `zones/${e.cfg.id}.json`;
+        onStatus?.(e.cfg, 0, 1);
+        if (!e.docCache) {
+          const res = await fetch(assetUrl(dataPath));
+          if (!res.ok) { e.started = false; return; }
+          e.docCache = await res.json();
+          syncEntryTransform(e);
+        }
+        if (!e.started) return; // 로드 도중 원거리 이탈 시 취소
+        attachProceduralZone(e);
+      } catch (err) {
+        console.warn('campus zone build failed:', e.cfg.id, err);
+        e.started = false;
+      } finally {
+        e.loadingPromise = null;
       }
-      if (!e.started) return; // 로드 도중 원거리 이탈 시 취소
-      attachProceduralZone(e);
-    } catch (err) {
-      console.warn('campus zone build failed:', e.cfg.id, err);
-      e.started = false;
-    }
+      return e;
+    })();
+    return e.loadingPromise;
   }
 
   function unloadZone(e) {
@@ -985,13 +1047,37 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       e.procBuilt.dispose();
       e.procBuilt = null;
     }
+    if (e.root.children.length) {
+      disposeObject3D(e.root);
+      e.root.clear();
+    }
+    if (!(e.cfg.b && e.cfg.b.length)) {
+      removeZoneFootprints(e.cfg.id);
+    }
     e.active = false;
     e.started = false;
     e.loaded = 0;
   }
 
+  function setCutaway(on) {
+    lastCutaway = !!on;
+    if (!sharedCampusAssets) return;
+    const m = sharedCampusAssets.bldgMat;
+    if (m.transparent !== lastCutaway) {
+      m.transparent = lastCutaway;
+      m.opacity = lastCutaway ? 0.36 : 1.0;
+      m.depthWrite = !lastCutaway;
+      m.needsUpdate = true;
+    }
+  }
+
   function syncLightingFromScene() {
-    if (!sharedCampusAssets || !scene.fog) return;
+    if (!sharedCampusAssets) return;
+    if (opts.isCutaway) {
+      const cut = !!opts.isCutaway();
+      if (cut !== lastCutaway) setCutaway(cut);
+    }
+    if (!scene.fog) return;
     const hex = scene.fog.color.getHex();
     if (hex === lastFogHex) return;
     lastFogHex = hex;
@@ -1000,10 +1086,96 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
     sharedCampusAssets.bldgMat.emissiveIntensity = glow;
   }
 
+  function zoneHeightAt(wx, wz) {
+    const demB = getDemBounds();
+    if (demB && wx > demB.x0 + 120 && wx < demB.x1 - 120 && wz > demB.z0 + 120 && wz < demB.z1 - 120) {
+      return null;
+    }
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const hm = e.docCache?.hm;
+      const txObj = e.tx;
+      if (!hm || !hm.v || !txObj?.hmWorld) continue;
+      const [wx0, wz0, wx1, wz1] = txObj.hmWorld;
+      if (wx < wx0 || wx > wx1 || wz < wz0 || wz > wz1) continue;
+      const lx = (wx - txObj.ox) / txObj.sx;
+      const lz = (wz - txObj.oz) / txObj.sz;
+      const [x0, z0, x1, z1] = hm.bounds;
+      const fx = Math.max(0, Math.min(1, (lx - x0) / ((x1 - x0) || 1))) * (hm.n - 1);
+      const fz = Math.max(0, Math.min(1, (lz - z0) / ((z1 - z0) || 1))) * (hm.n - 1);
+      const ix0 = Math.floor(fx), ix1 = Math.min(hm.n - 1, ix0 + 1), u = fx - ix0;
+      const iz0 = Math.floor(fz), iz1 = Math.min(hm.n - 1, iz0 + 1), v = fz - iz0;
+      const v00 = hm.v[iz0 * hm.n + ix0], v10 = hm.v[iz0 * hm.n + ix1];
+      const v01 = hm.v[iz1 * hm.n + ix0], v11 = hm.v[iz1 * hm.n + ix1];
+      return (v00 * (1 - u) + v10 * u) * (1 - v) + (v01 * (1 - u) + v11 * u) * v;
+    }
+    return null;
+  }
+
+  function contains(wx, wz) {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const hw = e.tx?.hmWorld;
+      if (hw && wx >= hw[0] + 5 && wx <= hw[2] - 5 && wz >= hw[1] + 5 && wz <= hw[3] - 5) return true;
+      const dx = wx - e.center.x, dz = wz - e.center.z;
+      if (dx * dx + dz * dz <= e.radius * e.radius) return true;
+    }
+    return false;
+  }
+
+  function clamp(p) {
+    const demB = getDemBounds();
+    if (demB && p.x >= demB.x0 + 5 && p.x <= demB.x1 - 5 && p.z >= demB.z0 + 5 && p.z <= demB.z1 - 5) {
+      return false;
+    }
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const dx = p.x - e.center.x, dz = p.z - e.center.z;
+      if (dx * dx + dz * dz <= e.radius * e.radius) {
+        const hw = e.tx?.hmWorld;
+        if (hw) {
+          p.x = Math.min(hw[2] - 8, Math.max(hw[0] + 8, p.x));
+          p.z = Math.min(hw[3] - 8, Math.max(hw[1] + 8, p.z));
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function activeAt(wx, wz) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const d = Math.hypot(wx - e.center.x, wz - e.center.z);
+      if (d <= e.radius && d < bd) {
+        bd = d;
+        best = e.cfg;
+      }
+    }
+    return best;
+  }
+
+  async function ensureAt(wx, wz) {
+    await readyPromise;
+    const tasks = [];
+    for (const e of entries) {
+      const d = Math.hypot(wx - e.center.x, wz - e.center.z);
+      if (d < e.radius && !e.active) tasks.push(loadZone(e));
+    }
+    if (tasks.length) await Promise.all(tasks);
+    return activeAt(wx, wz);
+  }
+
   return {
     entries,
     ready: readyPromise,
     sharedAssets: getSharedCampusAssets,
+    heightAt: zoneHeightAt,
+    contains,
+    clamp,
+    activeAt,
+    ensureAt,
     update(pos) {
       syncLightingFromScene();
       for (const e of entries) {
@@ -1019,14 +1191,14 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       if (!sharedCampusAssets || !preset) return;
       sharedCampusAssets.bldgMat.emissiveIntensity = preset.wallGlow ?? 0;
     },
-    setCutaway(on) {
-      if (!sharedCampusAssets) return;
-      const m = sharedCampusAssets.bldgMat;
-      m.transparent = !!on;
-      m.opacity = on ? 0.36 : 1.0;
-      m.depthWrite = !on;
-      m.needsUpdate = true;
-    },
+    setCutaway,
     get(id) { return entries.find(e => e.cfg.id === id); },
+    dispose() {
+      for (const e of entries) {
+        unloadZone(e);
+        scene.remove(e.root);
+      }
+      scene.remove(procRoot);
+    },
   };
 }

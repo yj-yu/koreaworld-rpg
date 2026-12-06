@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
-  assetUrl, initTerrainData, heightAt, buildTerrain, createChunkStreamer,
+  assetUrl, initTerrainData, heightAt as demHeightAt, buildTerrain, createChunkStreamer,
   pointInPoly, bounds,
 } from './streamer.js';
 import { createEnvironment } from './environment.js';
@@ -50,7 +50,8 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 // ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
-let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager, createAvatarManager, createTrafficManager;
+let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager, createAvatarManager, createTrafficManager, createQuestManager;
+const heightAt = (x, z) => zones?.heightAt?.(x, z) ?? demHeightAt(x, z);
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -88,11 +89,12 @@ try {
   zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
-  });
-  [{ createFleetManager }, { createAvatarManager }, { createTrafficManager }] = await Promise.all([
+  }, { origin: manifest.origin, coll, isCutaway: () => env?.cutaway });
+  [{ createFleetManager }, { createAvatarManager }, { createTrafficManager }, { createQuestManager }] = await Promise.all([
     import('./fleet/index.js'),
     import('./avatar/index.js'),
     import('./traffic/index.js'),
+    import('./quests/index.js'),
   ]);
 
   env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
@@ -101,8 +103,23 @@ try {
 }
 
 const B = bounds();
+const seoulBox = {
+  x0: (126.750 - manifest.origin.lon) * manifest.origin.kx,
+  x1: (127.200 - manifest.origin.lon) * manifest.origin.kx,
+  z0: -(37.710 - manifest.origin.lat) * manifest.origin.kz,
+  z1: -(37.415 - manifest.origin.lat) * manifest.origin.kz,
+};
 const boundary = manifest.boundary || [];
-function clampWorld(p) { p.x = Math.min(B.x1 - 5, Math.max(B.x0 + 5, p.x)); p.z = Math.min(B.z1 - 5, Math.max(B.z0 + 5, p.z)); }
+function clampWorld(p) {
+  if (zones?.clamp?.(p)) return;
+  if (st.mode === 'fly' || fleet?.isAircraft || p.x < B.x0 - 20 || p.x > B.x1 + 20 || p.z < B.z0 - 20 || p.z > B.z1 + 20) {
+    p.x = Math.min(seoulBox.x1 - 5, Math.max(seoulBox.x0 + 5, p.x));
+    p.z = Math.min(seoulBox.z1 - 5, Math.max(seoulBox.z0 + 5, p.z));
+    return;
+  }
+  p.x = Math.min(B.x1 - 5, Math.max(B.x0 + 5, p.x));
+  p.z = Math.min(B.z1 - 5, Math.max(B.z0 + 5, p.z));
+}
 
 // ── 캐릭터 · 차량/항공 플릿 ───────────────────────────────
 function makePerson() {
@@ -177,6 +194,7 @@ const traffic = createTrafficManager({
   scene, manifest, heightAt, st, onToast: toast,
   onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
 });
+let quests = null;
 
 const keys = new Set();
 addEventListener('keydown', e => {
@@ -185,6 +203,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleCar();
   if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
+  if (e.code === 'KeyJ') quests?.toggle();
   if (e.code === 'KeyL') fleet.toggleSiren();
   if (e.code === 'KeyP') {
     if (st.mode === 'walk') {
@@ -210,6 +229,7 @@ addEventListener('keydown', e => {
     if (fleet.garageOpen) fleet.toggleGarage(false);
     if (map.bigOpen) map.toggleBig(st);
     if (avatar.wardrobeOpen) avatar.toggleWardrobe(false);
+    if (quests?.open) quests.toggle(false);
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -218,7 +238,7 @@ addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!document.pointerLockElement && !avatar.wardrobeOpen) canvas.requestPointerLock?.()?.catch?.(() => {});
+  if (!document.pointerLockElement && !avatar.wardrobeOpen && !quests?.open) canvas.requestPointerLock?.()?.catch?.(() => {});
 });
 let drag = null;
 canvas.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; });
@@ -298,7 +318,7 @@ function toggleCar(forceSummon = false) {
   c.speed = 0; setMode('drive');
 }
 
-function teleport(x, z) {
+async function teleport(x, z) {
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
   st.pos.set(x, 0, z);
@@ -310,8 +330,16 @@ function teleport(x, z) {
   streamer.update(st.pos, null, true, camera);
   zones.update(st.pos);
   traffic.onTeleport(st.pos);
+  quests?.onTeleport?.(st.pos);
   coll.push(st.pos, 0.4);
   st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+  if (zones && (x < B.x0 + 120 || x > B.x1 - 120 || z < B.z0 + 120 || z > B.z1 - 120)) {
+    await zones.ensureAt(x, z);
+    coll.push(st.pos, 0.4);
+    st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+    updateCamera(1 / 60);
+    quests?.onTeleport?.(st.pos);
+  }
 }
 map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
@@ -321,7 +349,9 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
   J.innerHTML = '<div class="h">바로 가기</div>';
   const pick = [
     ['서울대입구역', '서울대입구'], ['신림역', '신림'], ['봉천역', '봉천'], ['낙성대역', '낙성대'], ['녹두거리', '녹두거리'],
-    ['서울대학교', null, 126.9515, 37.4600], ['관악산 연주대', null, 126.9640, 37.4450], ['보라매공원', '보라매공원'], ['신림동 도림천', null, 126.9298, 37.4826],
+    ['서울대학교', null, 126.9515, 37.4600], ['서울과기대 (노원)', null, 127.0769, 37.6302],
+    ['서울시립대 (동대문)', null, 127.0554, 37.5834], ['한국체대 (송파)', null, 127.1316, 37.5177],
+    ['관악산 연주대', null, 126.9640, 37.4450], ['보라매공원', '보라매공원'], ['신림동 도림천', null, 126.9298, 37.4826],
   ];
   for (const [label, name, lon, lat] of pick) {
     let x, z;
@@ -432,6 +462,7 @@ function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
     camera.position.set(photo.x, y, photo.z);
+    sky.position.set(photo.x, 0, photo.z);
     camera.lookAt(photo.x + Math.sin(photo.h) * Math.cos(photo.p), y + Math.sin(photo.p), photo.z - Math.cos(photo.h) * Math.cos(photo.p));
     const sx = Math.round(photo.x / SHADOW_TEXEL) * SHADOW_TEXEL;
     const sz = Math.round(photo.z / SHADOW_TEXEL) * SHADOW_TEXEL;
@@ -450,6 +481,7 @@ function updateCamera(dt) {
   camera.position.set(target.x + Math.sin(st.camYaw) * cp * d, target.y + Math.sin(st.camPitch) * d, target.z + Math.cos(st.camYaw) * cp * d);
   const g = heightAt(camera.position.x, camera.position.z) + 0.8;
   if (camera.position.y < g) camera.position.y = g;
+  sky.position.set(camera.position.x, 0, camera.position.z);
   camera.lookAt(target);
   const sx = Math.round(st.pos.x / SHADOW_TEXEL) * SHADOW_TEXEL;
   const sz = Math.round(st.pos.z / SHADOW_TEXEL) * SHADOW_TEXEL;
@@ -474,9 +506,12 @@ function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
   const inGu = boundary.length ? pointInPoly(x, z, boundary) : true;
+  const activeZone = zones?.activeAt?.(x, z);
   let best = null, bd = Infinity;
   for (const p of dong) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
-  $('where').textContent = (inGu ? '서울 관악구 ' : '서울 ') + (best ? best.name : '');
+  $('where').textContent = (activeZone && !inGu)
+    ? `서울 ${activeZone.name}`
+    : (inGu ? '서울 관악구 ' : '서울 ') + (best ? best.name : '');
   let ns = null, nd = Infinity;
   for (const p of stations) { const d = Math.hypot(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
   let nearName = '';
@@ -496,11 +531,16 @@ $('start').onclick = () => {
     if (localStorage.getItem('seoulworld.skin.v1') === 'avatar') setSkinMode('avatar', true);
     else if (localStorage.getItem('seoulworld.avatar.v1')) avatar.ensureReady();
   } catch {}
-  toast('📍 서울 오픈월드 — V 차고·항공 · Shift+K 아바타 · G 비행 · F 타기 · F3 성능');
+  toast('📍 서울 오픈월드 — J 퀘스트·도감 · V 차고·항공 · B 버스 · Shift+K 아바타 · F3 성능');
 };
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
 const univOnline = createUnivOnline({ scene, st, onToast: toast });
+quests = createQuestManager({
+  scene, manifest, st, fleet, traffic, zones, online: univOnline, env,
+  heightAt, assetUrl, teleport, onToast: toast,
+  renderNow: () => renderer.render(scene, camera), renderer,
+});
 
 function loop() {
   requestAnimationFrame(loop);
@@ -517,6 +557,7 @@ function loop() {
   zones.update(st.pos);
   hanRiver?.update(clock.elapsedTime, sunDir, env.perf.tod);
   univOnline.update(dt);
+  quests?.update(dt);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
@@ -567,11 +608,12 @@ const tick = (n = 1, dt = 1 / 60) => {
     streamer.update(st.pos, velVec, false, camera);
     streamer.flushCommits(1.8);
     zones.update(st.pos);
+    quests?.update(dt);
   }
 };
 
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, fleet, traffic, avatar, setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, fleet, traffic, avatar, quests, setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
 };

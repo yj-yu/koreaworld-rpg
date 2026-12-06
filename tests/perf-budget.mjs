@@ -271,12 +271,88 @@ with sync_playwright() as p:
           busAlighted = !g.traffic.toggleBusRide();
         }
 
+        // T17 서울 4대 캠퍼스(서울대·과기대·시립대·한체대) 원격 스트리밍·지형·충돌·2회 왕복 무누수 검증
+        g.renderer.render(g.scene, g.camera);
+        const memBeforeT17 = { ...g.renderer.info.memory };
+        const countSceneGeos = () => {
+          const s = new Set();
+          g.scene.traverse(o => { if (o.geometry) s.add(o.geometry.uuid); });
+          return s.size;
+        };
+        const zoneResults = {};
+        const visitCampuses = async collect => {
+          for (const zid of ['seoultech', 'uos', 'knsu']) {
+            const ze = g.zones.get(zid);
+            if (!ze) continue;
+            await g.teleport(ze.center.x, ze.center.z);
+            g.tick(3, 1/60);
+            g.renderer.render(g.scene, g.camera);
+            if (collect) {
+              const zh = g.zones.heightAt(ze.center.x, ze.center.z);
+              zoneResults[zid] = {
+                active: !!ze.active,
+                ground: zh != null ? +zh.toFixed(1) : null,
+                posX: Math.round(g.st.pos.x),
+                calls: g.renderer.info.render.calls,
+              };
+            }
+          }
+          return { mem: { ...g.renderer.info.memory }, sceneGeos: countSceneGeos() };
+        };
+        const zCyc1 = await visitCampuses(true);
+        const zCyc2 = await visitCampuses(false);
+        await drainChunkCycle(sx, sz);
+        g.zones.update(g.st.pos);
+        g.tick(2, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const memZone = { ...g.renderer.info.memory };
+        const zoneUnloaded = ['seoultech', 'uos', 'knsu'].every(id => !g.zones.get(id)?.active);
+
+        // T25 RPG 핵심 루프 (25구 도감 · 택시/배달/버스 퀘스트 · 사진 미션 · 한양 타임머신) 검증
+        const qModalOpen = g.quests.toggle(true);
+        const qModalClosed = !g.quests.toggle(false);
+        const taxiM = await g.quests.startJob('taxi');
+        g.st.pos.set(taxiM.x, g.st.pos.y, taxiM.z);
+        g.tick(20, 1/60);
+        const taxiPicked = g.quests.activeMission?.phase === 'dropoff';
+        g.st.pos.set(g.quests.activeMission.x, g.st.pos.y, g.quests.activeMission.z);
+        g.tick(20, 1/60);
+        const taxiDone = !g.quests.activeMission && g.quests.stats().jobsDone.taxi >= 1;
+
+        await g.quests.startJob('delivery');
+        const deliveryStarted = g.quests.activeMission?.kind === 'delivery';
+        await g.quests.startJob('bus');
+        const busQuestStarted = g.quests.activeMission?.kind === 'bus';
+
+        const pm = g.quests.startPhoto('snu-stn');
+        g.st.pos.set(pm.x, g.st.pos.y, pm.z);
+        const photoCaptured = g.quests.capturePhoto();
+
+        const tm = g.quests.startTimeMachine('yukjo');
+        g.st.pos.set(tm.x + 12, g.st.pos.y, tm.z + 24);
+        g.tick(2, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const callsQuest = g.renderer.info.render.calls;
+        const tmActive = g.quests.timeMachineOn && tm?.kind === 'timemachine';
+        g.quests.toggleTimeMachineEra(false);
+        g.st.pos.set(sx, g.st.pos.y, sz);
+        g.tick(2, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const memQuest1 = { ...g.renderer.info.memory };
+
+        g.quests.startTimeMachine('sungnyemun');
+        g.quests.toggleTimeMachineEra(false);
+        g.renderer.render(g.scene, g.camera);
+        const memQuest2 = { ...g.renderer.info.memory };
+        const questStats = g.quests.stats();
+
         return {
             stats: s0,
             prewarm,
             calls: calls0,
             callsShot,
             callsAvatar,
+            callsQuest,
             tris: tris0,
             signMeshes,
             tod1, tod2, cutOn, cutOff, qMed, qHigh,
@@ -287,10 +363,13 @@ with sync_playwright() as p:
             planeSpd: +planeSpd.toFixed(1),
             memSwap1, memSwap2,
             memChunk1, memChunk2,
+            memBeforeT17, zCyc1, zCyc2, memZone, zoneResults, zoneUnloaded,
             avatarPresets, avatarParts, avatarWalkClip,
             wardrobeOpened, wardrobeClosed,
             memAvatar1, memAvatar2,
             trafficStats, busBoarded, busAlighted, maxTrafficMove: +maxTrafficMove.toFixed(2),
+            qModalOpen, qModalClosed, taxiPicked, taxiDone, deliveryStarted, busQuestStarted, photoCaptured, tmActive,
+            memQuest1, memQuest2, questStats,
             shotInfo,
         };
     }""")
@@ -320,6 +399,7 @@ try {
   assert.ok(report.calls <= BUDGET.maxDrawCalls, `Draw calls ${report.calls} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsShot <= BUDGET.maxDrawCalls, `Shot draw calls ${report.callsShot} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsAvatar <= BUDGET.maxDrawCalls, `Avatar draw calls ${report.callsAvatar} exceeded budget ${BUDGET.maxDrawCalls}`);
+  assert.ok(report.callsQuest <= BUDGET.maxDrawCalls, `Quest/TimeMachine draw calls ${report.callsQuest} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.equal(report.tod1, 'sunset');
   assert.equal(report.tod2, 'night');
   assert.equal(report.cutOn, true);
@@ -332,6 +412,15 @@ try {
   assert.equal(report.memSwap2.textures, report.memSwap1.textures, `Fleet texture leak: ${report.memSwap1.textures} -> ${report.memSwap2.textures}`);
   assert.ok(report.memChunk2.geometries <= report.memChunk1.geometries, `Chunk geometry leak: ${report.memChunk1.geometries} -> ${report.memChunk2.geometries}`);
   assert.ok(report.memChunk2.textures <= report.memChunk1.textures, `Chunk texture leak: ${report.memChunk1.textures} -> ${report.memChunk2.textures}`);
+  for (const zid of ['seoultech', 'uos', 'knsu']) {
+    const zr = report.zoneResults[zid];
+    assert.ok(zr && zr.active && zr.ground !== null && zr.calls <= BUDGET.maxDrawCalls, `T17 campus ${zid} failed: ${JSON.stringify(zr)}`);
+  }
+  assert.ok(report.zoneUnloaded, 'T17 remote campuses failed to unload on return');
+  assert.equal(report.zCyc2.sceneGeos, report.zCyc1.sceneGeos, `T17 sceneGeo leak: ${report.zCyc1.sceneGeos} -> ${report.zCyc2.sceneGeos}`);
+  assert.equal(report.zCyc2.mem.geometries, report.zCyc1.mem.geometries, `T17 zone geometry leak: ${report.zCyc1.mem.geometries} -> ${report.zCyc2.mem.geometries}`);
+  assert.equal(report.zCyc2.mem.textures, report.zCyc1.mem.textures, `T17 zone texture leak: ${report.zCyc1.mem.textures} -> ${report.zCyc2.mem.textures}`);
+  assert.ok(report.memZone.textures <= report.memBeforeT17.textures, `T17 return texture leak: ${report.memBeforeT17.textures} -> ${report.memZone.textures}`);
   assert.ok(report.avatarPresets >= 8 && report.avatarParts >= 80, `Expected >=8 presets and >=80 parts, got ${report.avatarPresets}/${report.avatarParts}`);
   assert.ok(report.avatarWalkClip === 'walk' || report.avatarWalkClip === 'run', `Expected walk/run clip, got ${report.avatarWalkClip}`);
   assert.ok(report.wardrobeOpened && report.wardrobeClosed, 'Avatar wardrobe toggle failed');
@@ -340,18 +429,28 @@ try {
   assert.ok(report.trafficStats.activeBuses >= 6 && report.trafficStats.activeCars >= 10 && report.trafficStats.lights >= 10, `T23 traffic insufficient: ${JSON.stringify(report.trafficStats)}`);
   assert.ok(report.maxTrafficMove > 2, `T23 traffic vehicles did not move: max=${report.maxTrafficMove}m`);
   assert.ok(report.busBoarded && report.busAlighted, 'T23 Seoul city bus boarding/alighting failed');
+  assert.ok(report.qModalOpen && report.qModalClosed, 'T25 quest modal toggle failed');
+  assert.ok(report.taxiPicked && report.taxiDone, 'T25 taxi quest loop failed');
+  assert.ok(report.deliveryStarted && report.busQuestStarted, 'T25 delivery/bus quest start failed');
+  assert.ok(report.photoCaptured, 'T25 photo mission capture failed');
+  assert.ok(report.tmActive, 'T25 Hanyangdoseong Time Machine failed');
+  assert.ok(report.questStats.visitedDistricts >= 4 && report.questStats.xp >= 600, `T25 codex/XP check failed: ${JSON.stringify(report.questStats)}`);
+  assert.equal(report.memQuest2.geometries, report.memQuest1.geometries, `T25 quest geometry leak: ${report.memQuest1.geometries} -> ${report.memQuest2.geometries}`);
+  assert.equal(report.memQuest2.textures, report.memQuest1.textures, `T25 quest texture leak: ${report.memQuest1.textures} -> ${report.memQuest2.textures}`);
   assert.ok(typeof report.shotInfo.ground === 'number');
 
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (shader prewarm: ${report.prewarm.prewarmMs} ms)`);
-  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}) / budget ${BUDGET.maxDrawCalls} (target <=130)`);
+  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, quest: ${report.callsQuest}) / budget ${BUDGET.maxDrawCalls} (target <=130)`);
   console.log(`  triangles:   ${report.tris.toLocaleString()}`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  streamedKB:  ${(report.stats.bytesFetched / 1024).toFixed(1)} KB (HLOD blocks: ${report.stats.hlodBlocks})`);
-  console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet, chunk & avatar cycles)`);
+  console.log(`  zero-hitch:  geometries=${report.memQuest2.geometries}, textures=${report.memQuest2.textures} (0 leaks across fleet, chunk, zone, avatar & quest cycles)`);
+  console.log(`  T17 zones:   seoultech(${report.zoneResults.seoultech.ground}m/${report.zoneResults.seoultech.calls}dc), uos(${report.zoneResults.uos.ground}m/${report.zoneResults.uos.calls}dc), knsu(${report.zoneResults.knsu.ground}m/${report.zoneResults.knsu.calls}dc) OK`);
   console.log(`  T21 avatar:  ${report.avatarPresets} presets / ${report.avatarParts} parts OK (clip=${report.avatarWalkClip}, wardrobe OK, 0 GPU leaks)`);
   console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);
   console.log(`  T23 traffic: ${report.trafficStats.activeBuses} buses + ${report.trafficStats.activeCars} cars + ${report.trafficStats.lights} signal intersections (${report.trafficStats.busStops} stops, maxMove=${report.maxTrafficMove}m, bus ride OK)`);
+  console.log(`  T25 quests:  codex ${report.questStats.visitedDistricts}/25, taxi/delivery/bus OK, photo OK, Hanyang TimeMachine OK (${report.questStats.xp} XP, ₩${report.questStats.won})`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
 } finally {
   server.close();

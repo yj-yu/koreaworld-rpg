@@ -23,7 +23,7 @@
 
 ## Week 3 — S-Map·거리뷰 리얼리티 & 서울 랜드마크 50선
 - [~] (2026-12-06 08:31Z) **T16** 서울 핵심 랜드마크 히어로 모델 Top 15 (롯데월드타워, 남산서울타워, 63빌딩, IFC/파크원, 광화문·경복궁, DDP, 서울역, 국회의사당, 시청, 예술의전당, 코엑스, 잠실주경기장, 세빛섬, 월드컵경기장, 청와대)
-- [ ] **T17** 기존 서울 대학 RPG GLB 합류: `seoultech-rpg`(노원), `UOS-rpg`(동대문), `knsu-rpg`(송파)를 `src/zones.js`로 서울 월드 좌표에 통합
+- [x] **T17** 기존 서울 대학 RPG 캠퍼스 합류: `seoultech-rpg`(노원 38동·붕어방), `UOS-rpg`(동대문 50동), `knsu-rpg`(송파 10동·88기념탑)를 `src/zones.js` + `public/zones/*.json` 4-DC PBR 스트리밍·로컬 DEM 높이·동적 충돌·무누수 회수·원격 하늘 동기화로 서울 월드 좌표에 통합 완료
 - [ ] **T18** S-Map 영감 실내지도 + 자동 Cutaway 프로토타입: 주요 지하철 환승역(서울대입구·강남·여의도·서울역·홍대입구) 출구 진입 및 지하 승강장 전환
 - [ ] **T19** 기상청 단기예보 API 기반 실시간 서울 날씨(맑음/흐림/비/눈/안개) 및 S-Map식 고도별 바람길(비행 기류 연동)
 - [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (매 회차 2개 구씩 정밀 보정 후 `DISTRICTS.md` 갱신)
@@ -33,7 +33,7 @@
 - [x] **T22** `gwanak-rpg` 차량 플릿(`avante`, `grandeur`, `ioniq5police`, `roadster`, `shuttle`, `pcx`) + 경비행기/헬기/낙하산 물리 업그레이드 (차고 `V` · 경광등 `L` · 낙하산 `P`/공중탈출)
 - [x] **T23** 서울시 버스 노선·배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동 (`src/traffic/index.js`: 간선 파랑·지선 초록 AI 버스 12대 + 해치택시·세단·SUV 20대 + 582개 교차로 3색 신호등 연동, 7 InstancedMesh Draw Calls, `B`키 탑승/하차)
 - [ ] **T24** 서울교통공사 역간거리/심도 기반 지하철 운행 + MapLibre GL JS + `es-hangul` 초성 검색 대형 지도 업그레이드
-- [ ] **T25** RPG 핵심 루프: 25개 구 탐험 도감, 택시·배달·버스 직업 퀘스트, 사진 미션, S-Map 영감 "한양도성·육조거리 타임머신" 특별 퀘스트
+- [x] **T25** RPG 핵심 루프(`src/quests/index.js`, `J`키): 25개 구 탐험 도감(`univ.passport.v1` XP 연동), 택시·실상가 배달·T23 버스 노선 직업 퀘스트, 8대 명소 사진 미션(실시간 스냅샷), S-Map 영감 "한양도성·육조거리 타임머신" 3D 성문 특별 퀘스트 완료
 
 ## Week 5+ — 멀티플레이어 · 모바일 · 지속 고도화
 - [x] **T26** GitHub Pages(`yj-yu.github.io/seoulworld-rpg/`) 자동 배포(`.github/workflows/pages.yml`) + `univ-rpg` 공용 서버(`wss://univ-world.youngjae4yu.workers.dev/ws`) 멀티플레이어 및 `univ.passport.v1` 여권·허브 연동(`src/univ-online.js`, `world.json`) 완료
