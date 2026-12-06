@@ -423,12 +423,22 @@ with sync_playwright() as p:
           if (!hlod) return { ok: true, violations: 0, maskedVerified: 0, visibleVerified: 0 };
           const arr = hlod.mesh.instanceMatrix.array;
           let violations = 0, maskedVerified = 0, visibleVerified = 0;
+          let spillMasked = 0;
           for (let i = 0; i < hlod.blocks.length; i++) {
             const b = hlod.blocks[i];
             const tx = Math.floor(b.cx / 500), tz = Math.floor(b.cz / 500);
-            const isLoaded = g.streamer.isChunkLoaded(tx, tz);
+            // [SENTINEL-11] 블록이 걸친 청크 중 하나라도 로드되면 숨김 (자기 청크 + 경계 삐짐 마스킹)
+            const own = g.streamer.isChunkLoaded(tx, tz);
+            const cks = hlod.blockChunks ? hlod.blockChunks[i] : [(tx + 32768) * 65536 + (tz + 32768)];
+            let isLoaded = false;
+            for (const ck of cks) {
+              if (g.streamer.isChunkLoaded(Math.floor(ck / 65536) - 32768, (ck % 65536) - 32768)) { isLoaded = true; break; }
+            }
+            if (isLoaded && !own) spillMasked++;
             const o = i * 16;
-            const sx0 = arr[o], sy0 = arr[o + 5], sz0 = arr[o + 10];
+            const sx0 = Math.hypot(arr[o], arr[o + 1], arr[o + 2]);
+            const sy0 = Math.hypot(arr[o + 4], arr[o + 5], arr[o + 6]);
+            const sz0 = Math.hypot(arr[o + 8], arr[o + 9], arr[o + 10]);
             const isZero = sx0 === 0 && sy0 === 0 && sz0 === 0;
             if (isLoaded) {
               if (!isZero) violations++;
@@ -438,7 +448,7 @@ with sync_playwright() as p:
               else visibleVerified++;
             }
           }
-          return { ok: violations === 0, violations, maskedVerified, visibleVerified };
+          return { ok: violations === 0, violations, maskedVerified, visibleVerified, spillMasked };
         };
         const hlodSnuCheck = checkHlodMasking();
 
@@ -894,7 +904,7 @@ try {
   console.log(`  Greenhouse:  ${report.greenhouseCalls} scene calls, five shared material buckets, DEM synced`);
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
-  console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (0 violations)`);
+  console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (spill ${report.hlodSnuCheck.spillMasked}, 0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (spill ${report.hlodCityCheck.spillMasked}, 0 violations)`);
   console.log(`  flight500:   maxCommitMs=${report.postFlightZH.maxCommitMs}ms, overBudget=${report.postFlightZH.overBudgetFrames}, skippedFastSigns=${report.flightZH.skippedFastSigns}`);
   console.log(`  subwaySnap:  50 stations roadViolations=${report.subwayRoadViolations}, CityHall chunkViolations=${report.cityHallChunkRoadViolations}`);
   console.log(`  hud960x540:  0 overlaps, where=(${report.whereCityHall} / ${report.whereGangnam}), bigMap OK`);

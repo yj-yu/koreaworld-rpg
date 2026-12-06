@@ -1,13 +1,15 @@
 // 25개 구 실청크(public/chunks/c_*.bin, 70만+ 동) 및 레거시 world.json 무충돌 감사기
-// 점검: (1) 건물끼리 중심 중첩, (2) 차도(c<=4, 비고가) 1.5m 세그먼트 관통, (3) 4대 캠퍼스 침범, (4) 히어로 랜드마크 배제 반경 침범
+// 점검: (1) 건물끼리 중심 중첩, (2) 차도(c<=4, 비고가) 1.5m 세그먼트 관통, (3) 4대 캠퍼스 침범, (4) 히어로 랜드마크 배제 반경 침범,
+//       (5) [SENTINEL-11] 퇴화 슬리버(최소 폭<2.5m·면적<12㎡·두께<1.25m·고세장비) (6) HLOD 회전 사각형 정합
 // 사용: node scripts/audit-conflicts.mjs [--fix] [--world-json]
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey,
-  encodeChunk, decodeChunk, encodeHLOD, decodeHLOD,
+  encodeChunk, decodeChunk, encodeHLOD, decodeHLOD, HLOD_FLAG_YAW,
   RFLAG_BRIDGE,
 } from '../src/chunk-format.js';
+import { sliverReason, minAreaRect, SLIVER_RULES } from '../src/footprint-metrics.js';
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 
 const FIX = process.argv.includes('--fix');
@@ -209,6 +211,23 @@ async function auditChunks() {
     }
   }
 
+  // 4b) [SENTINEL-11] 퇴화 슬리버 (Overture/청크 경계 클리핑 파편: 종이장 벽판·바늘 기둥) — 근거: 풋프린트 형상만으로 판정, 추정 보정 없이 제거 대상으로 분류
+  const sl = [];
+  const slByReason = {};
+  for (const b of B) {
+    const reason = sliverReason(b.P, b.h);
+    if (!reason) continue;
+    sl.push({ building: b.id, chunk: b.ck, reason, h: +b.h.toFixed(1), A: +b.A.toFixed(1), at: [Math.round(b.cx), Math.round(b.cz)] });
+    slByReason[reason] = (slByReason[reason] || 0) + 1;
+  }
+
+  // 4c) HLOD 회전 사각형 플래그 (구형 축정렬 AABB 블록이면 --fix에서 재정합)
+  let hlodNeedsOrient = false;
+  if (manifest.hlod?.file && fs.existsSync(path.join('public', manifest.hlod.file))) {
+    const hr = fs.readFileSync(path.join('public', manifest.hlod.file));
+    hlodNeedsOrient = (hr.readUInt16LE(6) & HLOD_FLAG_YAW) === 0;
+  }
+
   const rc = [];
   for (const { ck, dec } of decodedByKey.values()) {
     for (let ri = 0; ri < dec.roads.length; ri++) {
@@ -281,6 +300,10 @@ async function auditChunks() {
     campusRoads: rc.length,
     landmarkBuildings: lmc.length,
     orphanSigns: orphanSignCount,
+    slivers: sl.length,
+    sliversByReason: slByReason,
+    sliverRules: SLIVER_RULES,
+    hlodOriented: !hlodNeedsOrient,
   };
   console.log(out);
   fs.mkdirSync('audit', { recursive: true });
@@ -293,10 +316,12 @@ async function auditChunks() {
       bc,
       rc,
       lmc,
+      slivers: sl.slice(0, 500),
+      sliversTruncated: sl.length > 500 ? sl.length - 500 : 0,
     },
   }, null, 1));
 
-  if (FIX && (bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0)) {
+  if (FIX && (bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0 || sl.length > 0 || hlodNeedsOrient)) {
     const dropIds = new Set();
     for (const x of bb) {
       const a = B[x.a], b = B[x.b];
@@ -305,6 +330,7 @@ async function auditChunks() {
     for (const bid of hitRoadIds) dropIds.add(bid);
     for (const x of bc) dropIds.add(x.building);
     for (const x of lmc) dropIds.add(x.building);
+    for (const x of sl) dropIds.add(x.building);
 
     const dropByChunk = new Map();
     const droppedRecords = [];
@@ -370,7 +396,7 @@ async function auditChunks() {
         if (!arr) dropGrid.set(k, arr = []);
         arr.push(d);
       }
-      const keptHlod = hBlocks.filter(hb => {
+      const filtered = hBlocks.filter(hb => {
         const cands = dropGrid.get(chunkKey(...chunkCoords(hb.cx, hb.cz)));
         if (!cands) return true;
         for (const d of cands) {
@@ -378,14 +404,32 @@ async function auditChunks() {
         }
         return true;
       });
-      if (keptHlod.length !== hBlocks.length) {
+      // [SENTINEL-11] 잔존 블록을 원 건물 풋프린트의 회전 최소 외접 사각형으로 재정합 (축정렬 AABB 과대 프리즘 제거)
+      let oriented = 0;
+      const keptHlod = filtered.map(hb => {
+        let best = null;
+        for (let i = Math.floor((hb.cx - 2) / G); i <= Math.floor((hb.cx + 2) / G); i++) {
+          for (let j = Math.floor((hb.cz - 2) / G); j <= Math.floor((hb.cz + 2) / G); j++) {
+            for (const o of grid.get(gKey(i, j)) || []) {
+              if (dropIds.has(o.id)) continue;
+              const dd = Math.hypot(o.cx - hb.cx, o.cz - hb.cz);
+              if (dd < 1.0 && Math.abs(o.h - hb.h) < 0.2 && (!best || dd < best.dd)) best = { dd, o };
+            }
+          }
+        }
+        if (!best) return { ...hb, yaw: hb.yaw || 0 };
+        const r = minAreaRect(best.o.P);
+        oriented++;
+        return { ...hb, w: Math.max(4, Math.min(120, r.w)), d: Math.max(4, Math.min(120, r.d)), yaw: r.yaw };
+      });
+      if (keptHlod.length !== hBlocks.length || hlodNeedsOrient || oriented > 0) {
         const hBuf = encodeHLOD(keptHlod);
         fs.writeFileSync(hlodPath, Buffer.from(hBuf));
         manifest.hlod.blocks = keptHlod.length;
         manifest.hlod.bytes = hBuf.byteLength;
         manifest.stats.hlodBlocks = keptHlod.length;
         manifest.stats.hlodBytes = hBuf.byteLength;
-        console.log(`fix: hlod ${hBlocks.length} -> ${keptHlod.length} blocks`);
+        console.log(`fix: hlod ${hBlocks.length} -> ${keptHlod.length} blocks (oriented ${oriented})`);
       }
     }
 
@@ -486,10 +530,10 @@ async function auditChunks() {
   ];
   fs.writeFileSync('audit/inventory.json', JSON.stringify(inv));
 
-  const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0;
+  const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0 || sl.length > 0 || hlodNeedsOrient;
   if (!FIX && hasConflict) {
     console.error(
-      `[FAIL] 25-gu chunk conflict audit failed: buildingOverlap=${bb.length}, ` +
+      `[FAIL] 25-gu chunk conflict audit failed: slivers=${sl.length}, hlodOriented=${!hlodNeedsOrient}, buildingOverlap=${bb.length}, ` +
       `buildingOnRoadNonBridge=${nonBridgeRoadConflicts}, campusBuildings=${bc.length}, ` +
       `campusRoads=${rc.length}, landmarkBuildings=${lmc.length}, orphanSigns=${orphanSignCount}`
     );
