@@ -26,14 +26,16 @@ function matchKorean(target, query) {
 export function makeMap(manifest) {
   const B = bounds();
   const spanX = Math.max(1, B.x1 - B.x0), spanZ = Math.max(1, B.z1 - B.z0);
-  // 서울 전역(35km)에서도 오프스크린 캔버스 크기를 3600px 이내로 제한해 메모리 폭증 방지
-  const S = Math.min(0.4, 3600 / Math.max(spanX, spanZ));
+  // 서울 전역(35km)에서도 오프스크린 캔버스 크기를 1600px 이내로 제한해 GPU Skia 래스터 부하·메모리 폭증 방지
+  const MAX_CANVAS_PX = 1600;
+  const S = Math.min(0.4, MAX_CANVAS_PX / Math.max(spanX, spanZ));
   const W = Math.max(64, Math.ceil(spanX * S)), H = Math.max(64, Math.ceil(spanZ * S));
+  const pxScale = Math.max(0.45, W / 3600);
   const base = document.createElement('canvas'); base.width = W; base.height = H;
   const g = base.getContext('2d', { alpha: false });
 
-  // 땅 종류 래스터화
-  const step = Math.max(10, Math.round(Math.max(spanX, spanZ) / 1000));
+  // 땅 종류 래스터화 (지형 개요 해상도 기준 샘플링으로 GC·CPU 절감)
+  const step = Math.max(20, Math.round(Math.max(spanX, spanZ) / 480));
   const cw = Math.max(1, Math.ceil(spanX / step)), ch = Math.max(1, Math.ceil(spanZ / step));
   const lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
   const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch);
@@ -46,27 +48,37 @@ export function makeMap(manifest) {
   g.imageSmoothingEnabled = true; g.drawImage(lc, 0, 0, W, H);
   const X = x => (x - B.x0) * S, Z = z => (z - B.z0) * S;
 
-  // 길 개요 (manifest.mapRoads: [cls, width, x0, z0, x1, z1, ...])
+  // 길 개요 배치 스트로크 (manifest.mapRoads: [cls, width, x0, z0, x1, z1, ...])
   const roads = manifest.mapRoads || [];
-  g.lineCap = g.lineJoin = 'round';
+  g.lineCap = 'butt';
+  g.lineJoin = 'bevel';
   for (const c of [8, 4, 3, 2, 1, 0]) {
+    const buckets = new Map();
     for (const r of roads) {
-      if (r[0] !== c) continue;
-      const w = r[1];
-      g.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2';
-      g.lineWidth = Math.max(1, w * S + 1.4);
+      if (r[0] !== c || r.length < 6) continue;
+      const lw = Math.max(0.7, +(Math.round(Math.max(0.7, r[1] * S) * 2) / 2).toFixed(1));
+      let arr = buckets.get(lw);
+      if (!arr) buckets.set(lw, arr = []);
+      arr.push(r);
+    }
+    for (const [lw, list] of buckets) {
       g.beginPath();
-      for (let i = 2; i + 1 < r.length; i += 2) i === 2 ? g.moveTo(X(r[i]), Z(r[i + 1])) : g.lineTo(X(r[i]), Z(r[i + 1]));
+      for (const r of list) {
+        g.moveTo(X(r[2]), Z(r[3]));
+        for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1]));
+      }
+      g.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2';
+      g.lineWidth = lw + 1.1;
       g.stroke();
       g.strokeStyle = ROAD[c];
-      g.lineWidth = Math.max(0.8, w * S);
+      g.lineWidth = lw;
       g.stroke();
     }
   }
 
   // 경계
   if (manifest.boundary?.length >= 4) {
-    g.strokeStyle = 'rgba(200,30,60,.75)'; g.lineWidth = 3; g.setLineDash([12, 7]);
+    g.strokeStyle = 'rgba(200,30,60,.75)'; g.lineWidth = Math.max(1.5, 3 * pxScale); g.setLineDash([8, 5]);
     g.beginPath();
     for (let i = 0; i < manifest.boundary.length; i += 2)
       i ? g.lineTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1])) : g.moveTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1]));
@@ -75,12 +87,15 @@ export function makeMap(manifest) {
 
   // 지명
   g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fPlace = Math.max(11, Math.round(28 * pxScale));
+  const fSub = Math.max(9, Math.round(16 * pxScale));
+  const fLandmark = Math.max(10, Math.round(20 * pxScale));
   for (const p of manifest.places || []) {
     if (p.kind === 'place' && !/동$/.test(p.name)) continue;
     const big = p.kind === 'place';
-    g.font = `${big ? 800 : 700} ${big ? 28 : 16}px Pretendard, sans-serif`;
+    g.font = `${big ? 800 : 700} ${big ? fPlace : fSub}px Pretendard, sans-serif`;
     const t = p.kind === 'station' ? p.name + '역' : p.kind === 'peak' ? '▲ ' + p.name : p.name;
-    g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(t, X(p.x), Z(p.z));
+    g.lineWidth = Math.max(2, 4 * pxScale); g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(t, X(p.x), Z(p.z));
     g.fillStyle = p.kind === 'station' ? '#1d4ed8' : p.kind === 'peak' ? '#2f5d2a' : p.kind === 'campus' ? '#555' : '#222';
     g.fillText(t, X(p.x), Z(p.z));
   }
@@ -94,8 +109,8 @@ export function makeMap(manifest) {
     landmarkPins.push({ name: lm.name, gu: lm.gu || '', x: lx, z: lz, kind: 'landmark' });
     if (lx < B.x0 || lx > B.x1 || lz < B.z0 || lz > B.z1) continue;
     const px = X(lx), pz = Z(lz);
-    g.font = '800 20px Pretendard, sans-serif';
-    g.lineWidth = 4; g.strokeStyle = 'rgba(15,23,42,.88)';
+    g.font = `800 ${fLandmark}px Pretendard, sans-serif`;
+    g.lineWidth = Math.max(2, 4 * pxScale); g.strokeStyle = 'rgba(15,23,42,.88)';
     g.strokeText('★ ' + lm.name, px, pz);
     g.fillStyle = '#fbbf24';
     g.fillText('★ ' + lm.name, px, pz);

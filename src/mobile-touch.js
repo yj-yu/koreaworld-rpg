@@ -40,7 +40,8 @@ export function createMobileTouch({
   const queryTouch = qs.get('touch');
   const forceLowSpec = qs.get('lowspec') === '1';
 
-  const gpuInfo = detectMobileGpuInfo(renderer);
+  let gpuInfoCache = null;
+  const getGpuInfo = () => gpuInfoCache || (gpuInfoCache = detectMobileGpuInfo(renderer));
 
   let enabled = queryTouch === '1' ? true : queryTouch === '0' ? false : !!coarseQuery.matches;
   let lowSpecActive = false;
@@ -299,9 +300,29 @@ export function createMobileTouch({
     quickEl.appendChild(b);
     return b;
   };
+  const cycleVehicle = () => {
+    if (vehicles?.cycleKind) {
+      vehicles.cycleKind();
+      return;
+    }
+    if (vehicles?.order?.length && vehicles?.selectVehicle) {
+      const idx = vehicles.order.indexOf(vehicles.currentId);
+      const nextId = vehicles.order[(idx + 1 + vehicles.order.length) % vehicles.order.length];
+      vehicles.selectVehicle(nextId, false);
+    }
+  };
+  const isAirVehicle = () => {
+    if (!st || st.mode !== 'drive') return false;
+    if (vehicles?.activeSpec?.isAir != null) return !!vehicles.activeSpec.isAir;
+    if (vehicles?.isAircraft) return !!vehicles.isAircraft(vehicles.currentId);
+    const k = vehicles?.currentSpec?.kind;
+    return k === 'heli' || k === 'plane';
+  };
+  const activeVehicleKind = () => vehicles?.activeKind || vehicles?.currentSpec?.kind || vehicles?.currentId || '';
+
   mkQuick('mb-q-map', '🗺 지도', () => map?.toggleBig?.(st));
-  mkQuick('mb-q-quest', '📋 퀘스트', () => quests?.togglePanel?.());
-  mkQuick('mb-q-avatar', '👕 아바타', () => avatar?.toggleModal?.());
+  mkQuick('mb-q-quest', '📋 퀘스트', () => (quests?.togglePanel || quests?.toggle)?.());
+  mkQuick('mb-q-avatar', '👕 아바타', () => (avatar?.toggleModal || avatar?.openModal)?.());
 
   rootEl.append(stickZoneEl, lookZoneEl, leftStickEl, rightStickEl, actionsEl, quickEl);
   document.body.appendChild(rootEl);
@@ -319,9 +340,15 @@ export function createMobileTouch({
   btnVehCycle.addEventListener('click', e => {
     e.stopPropagation();
     buzz();
-    vehicles?.cycleKind?.();
-    if (st && st.mode === 'drive' && vehicles?.activeSpec) {
-      st.camDist = vehicles.activeSpec.camDist;
+    cycleVehicle();
+    const spec = vehicles?.activeSpec || vehicles?.currentSpec;
+    const nextDist = Number.isFinite(spec?.camDist)
+      ? spec.camDist
+      : Number.isFinite(spec?.length)
+        ? Math.max(6.5, Math.min(18, spec.length * 1.45))
+        : null;
+    if (st && st.mode === 'drive' && Number.isFinite(nextDist)) {
+      st.camDist = nextDist;
     }
     refreshContextLabels();
   });
@@ -564,12 +591,12 @@ export function createMobileTouch({
   function refreshContextLabels() {
     if (!enabled || !st) return;
     const mode = st.mode;
-    const isAirVeh = mode === 'drive' && !!vehicles?.activeSpec?.isAir;
+    const isAirVeh = isAirVehicle();
     const nearMetro = (mode === 'walk' && subway?.getNearestStation)
       ? subway.getNearestStation(st.pos.x, st.pos.z)
       : null;
     const canCutaway = !!(nearMetro && nearMetro.dist < 45);
-    const sig = `${mode}|${isAirVeh ? 1 : 0}|${canCutaway ? 1 : 0}|${vehicles?.activeKind || ''}`;
+    const sig = `${mode}|${isAirVeh ? 1 : 0}|${canCutaway ? 1 : 0}|${activeVehicleKind()}`;
     if (sig === lastCtxSig) return;
     lastCtxSig = sig;
 
@@ -614,8 +641,11 @@ export function createMobileTouch({
     syncLayoutClasses();
     lastCtxSig = '';
     refreshContextLabels();
-    if (enabled && !lowSpecActive && (gpuInfo.isMobileGpu || gpuInfo.lowMem || coarseQuery.matches || queryTouch === '1' || forceLowSpec)) {
-      applyLowSpecSafeguard(gpuInfo.isMobileGpu ? 'mobile-gpu' : 'touch-device', quiet);
+    if (enabled && !lowSpecActive) {
+      const gpuInfo = getGpuInfo();
+      if (gpuInfo.isMobileGpu || gpuInfo.lowMem || coarseQuery.matches || queryTouch === '1' || forceLowSpec) {
+        applyLowSpecSafeguard(gpuInfo.isMobileGpu ? 'mobile-gpu' : 'touch-device', quiet);
+      }
     }
     if (!quiet) {
       onToast?.(enabled ? '📱 모바일 듀얼 조이스틱 활성화' : '⌨️ 데스크톱 조작 모드');
@@ -724,7 +754,7 @@ export function createMobileTouch({
     get enabled() { return enabled; },
     get lowSpecActive() { return lowSpecActive; },
     get lowSpecReason() { return lowSpecReason; },
-    get gpuInfo() { return gpuInfo; },
+    get gpuInfo() { return getGpuInfo(); },
     get moveVector() {
       const mag = Math.hypot(leftStick.x, leftStick.y);
       if (!enabled || mag <= STICK_DEADZONE) {

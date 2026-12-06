@@ -155,13 +155,15 @@ export function createZeroHitch({ renderer, scene, camera }) {
   let prewarmMs = 0;
   let prewarmed = false;
 
-  function prewarmShaders(extraMaterials = [], extraTextures = []) {
+  function prewarmShaders(extraMaterials = [], extraTextures = [], cutawayMaterials = []) {
     const t0 = performance.now();
+    let warmGroup = null;
+    let triGeo = null;
+    const tempMats = [];
     try {
-      renderer.compile(scene, camera);
-      if (extraMaterials.length) {
-        const warmGroup = new THREE.Group();
-        const triGeo = new THREE.BufferGeometry();
+      if (extraMaterials.length || cutawayMaterials.length) {
+        warmGroup = new THREE.Group();
+        triGeo = new THREE.BufferGeometry();
         triGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, -9999, 0, 0.1, -9999, 0, 0, -9998.9, 0], 3));
         triGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
         triGeo.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
@@ -172,11 +174,21 @@ export function createZeroHitch({ renderer, scene, camera }) {
           m.frustumCulled = false;
           warmGroup.add(m);
         }
+        for (const mat of cutawayMaterials) {
+          if (!mat) continue;
+          const cm = mat.clone();
+          cm.transparent = true;
+          cm.opacity = 0.34;
+          cm.depthWrite = false;
+          cm.needsUpdate = true;
+          tempMats.push(cm);
+          const m = new THREE.Mesh(triGeo, cm);
+          m.frustumCulled = false;
+          warmGroup.add(m);
+        }
         scene.add(warmGroup);
-        renderer.compile(scene, camera);
-        scene.remove(warmGroup);
-        triGeo.dispose();
       }
+      renderer.compile(scene, camera);
       if (typeof renderer.initTexture === 'function') {
         for (const tex of extraTextures) {
           if (tex) renderer.initTexture(tex);
@@ -185,6 +197,10 @@ export function createZeroHitch({ renderer, scene, camera }) {
       prewarmed = true;
     } catch (e) {
       console.warn('prewarmShaders skipped:', e);
+    } finally {
+      if (warmGroup) scene.remove(warmGroup);
+      if (triGeo) triGeo.dispose();
+      for (const cm of tempMats) cm.dispose();
     }
     prewarmMs = +(performance.now() - t0).toFixed(1);
     return prewarmMs;

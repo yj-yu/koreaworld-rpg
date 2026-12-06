@@ -78,19 +78,29 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     return p;
   }
 
-  // S-Map 영감 건물 투명화 (Cutaway X-ray): transparent/opacity/depthWrite만 변경해 GLSL 셰이더 재컴파일(히치) 방지
+  // S-Map 영감 건물 투명화 (Cutaway X-ray): 부팅 시 반투명 셰이더 변형을 사전 예열해 needsUpdate 시 0-히치 반투명 전환
   function toggleCutaway(force) {
     cutaway = force != null ? !!force : !cutaway;
     const m = streamer?.mats;
     if (m) {
       for (const k of ['wall', 'glass', 'shop']) {
-        m[k].transparent = cutaway;
-        m[k].opacity = cutaway ? 0.34 : 1.0;
-        m[k].depthWrite = !cutaway;
+        const mat = m[k];
+        if (!mat) continue;
+        if (mat.transparent !== cutaway) {
+          mat.transparent = cutaway;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = cutaway ? 0.34 : 1.0;
+        mat.depthWrite = !cutaway;
       }
       if (streamer.hlod?.mat) {
-        streamer.hlod.mat.transparent = cutaway;
-        streamer.hlod.mat.opacity = cutaway ? 0.25 : 1.0;
+        const hm = streamer.hlod.mat;
+        if (hm.transparent !== cutaway) {
+          hm.transparent = cutaway;
+          hm.needsUpdate = true;
+        }
+        hm.opacity = cutaway ? 0.25 : 1.0;
+        hm.depthWrite = !cutaway;
       }
     }
     landmarks?.setCutaway?.(cutaway);

@@ -96,7 +96,7 @@ try {
   zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
-  }, { origin: manifest.origin, coll });
+  }, { origin: manifest.origin, coll, isCutaway: () => !!env?.cutaway });
   [
     { createFleetManager },
     { createAvatarManager },
@@ -233,8 +233,8 @@ const triggerActionG = () => {
 const mobile = createMobileTouch({
   renderer, sun, env, st, keys,
   vehicles: fleet, subway, map,
-  quests: { toggle: () => quests?.toggle() },
-  avatar: { openModal: () => avatar?.toggleWardrobe(true) },
+  quests: { togglePanel: () => quests?.toggle(), toggle: () => quests?.toggle() },
+  avatar: { toggleModal: () => avatar?.toggleWardrobe(true), openModal: () => avatar?.toggleWardrobe(true) },
   onToggleCar: () => toggleCar(),
   onActionG: triggerActionG,
   onToast: toast,
@@ -397,12 +397,13 @@ async function teleport(x, z) {
   st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
   person.position.copy(st.pos);
   updateCamera(1 / 60);
-  if (zones?.ensureAt && (x < B.x0 + 120 || x > B.x1 - 120 || z < B.z0 + 120 || z > B.z1 - 120)) {
+  if (zones?.ensureAt && zones?.activeAt?.(x, z)) {
     await zones.ensureAt(x, z);
     st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
     person.position.copy(st.pos);
     updateCamera(1 / 60);
   }
+  if (typeof updateHud === 'function') updateHud(1);
 }
 map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
@@ -529,12 +530,13 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
     const r = streamer.nearestRoad(x, z, snap);
     if (r) { x = r.x; z = r.z; }
   }
-  teleport(x, z);
+  await teleport(x, z);
   photo = { x, z, h: heading * Math.PI / 180, eye, p: pitch * Math.PI / 180 };
   if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
   person.visible = false;
   updateCamera(1 / 60);
   zeroHitch.updateLabels(labels, camera, true);
+  if (typeof updateHud === 'function') updateHud(1);
   return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
 }
 function endShot() {
@@ -641,26 +643,30 @@ function updateHud(dt) {
   coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z);
   person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0);
   updateCamera(1 / 60);
-  streamer.update(st.pos, null, true, camera);
-  zones.update(st.pos);
   zeroHitch.updateLabels(labels, camera, false, 8);
 }
 
-// 셰이더 사전 컴파일 + 공용 아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거)
+// 셰이더 사전 컴파일 + 공용 아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거 + Cutaway 변형 예열)
 await step('WebGL 셰이더 사전 워밍업 중…', 0.96);
 const campusAssets = zones.sharedAssets?.();
 zeroHitch.prewarmShaders([
   streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
   streamer.mats.road, streamer.mats.water, streamer.mats.line,
   streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
-  campusAssets?.bldgMat,
+  streamer.hlod?.mat, campusAssets?.bldgMat,
 ], [
   ...labelAtlasTextures,
   streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
   streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
   streamer.mats.shop.map, streamer.mats.shop.emissiveMap,
   campusAssets?.bldgMat?.map, campusAssets?.bldgMat?.emissiveMap,
+], [
+  streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
+  streamer.hlod?.mat, campusAssets?.bldgMat,
 ]);
+streamer.update(st.pos, null, true, camera);
+zones.update(st.pos);
+updateHud(1);
 
 setP(1);
 const bootMs = Math.round(performance.now() - bootT0);

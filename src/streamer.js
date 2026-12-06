@@ -15,14 +15,37 @@ let G = null;
 let OV = null;
 let legacyHT = null, legacyCV = null;
 const terrainDataCache = new Map(); // key -> decoded HDEM tile (LRU)
+const terrainDataByNum = new Map(); // (tx + 32768) * 65536 + (tz + 32768) -> decoded HDEM tile (GC 0)
 const MAX_TERRAIN_DATA_CACHE = 48;
+let lastTerrainTx = 1e9, lastTerrainTz = 1e9, lastTerrainTile = null;
+
+function clearTerrainCaches() {
+  terrainDataCache.clear();
+  terrainDataByNum.clear();
+  lastTerrainTx = 1e9;
+  lastTerrainTz = 1e9;
+  lastTerrainTile = null;
+}
+
+function getCachedTerrainTile(x, z) {
+  const tx = Math.floor(x / TERRAIN_TILE_SIZE);
+  const tz = Math.floor(z / TERRAIN_TILE_SIZE);
+  if (tx === lastTerrainTx && tz === lastTerrainTz) return lastTerrainTile;
+  const tile = terrainDataByNum.get((tx + 32768) * 65536 + (tz + 32768));
+  if (tile) {
+    lastTerrainTx = tx;
+    lastTerrainTz = tz;
+    lastTerrainTile = tile;
+  }
+  return tile;
+}
 
 export function initTerrainOverview(grid, overviewBuf) {
   G = grid;
   OV = decodeTerrainOverview(overviewBuf);
   legacyHT = null;
   legacyCV = null;
-  terrainDataCache.clear();
+  clearTerrainCaches();
 }
 
 export function initTerrainData(grid, heightBuf, coverBuf) {
@@ -32,7 +55,7 @@ export function initTerrainData(grid, heightBuf, coverBuf) {
   legacyHT = new Float32Array(h16.length);
   for (let i = 0; i < h16.length; i++) legacyHT[i] = h16[i] / 10;
   legacyCV = new Uint8Array(coverBuf);
-  terrainDataCache.clear();
+  clearTerrainCaches();
 }
 
 function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
@@ -45,8 +68,7 @@ function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
 }
 
 export function heightAt(x, z) {
-  const [tx, tz] = terrainTileCoords(x, z);
-  const tile = terrainDataCache.get(terrainTileKey(tx, tz));
+  const tile = getCachedTerrainTile(x, z);
   if (tile) {
     const fx = (x - tile.x0) / tile.cell, fz = (z - tile.z0) / tile.cell;
     if (fx >= 0 && fz >= 0 && fx <= tile.n - 1.0001 && fz <= tile.n - 1.0001) {
@@ -62,8 +84,7 @@ export function heightAt(x, z) {
 }
 
 export function coverAt(x, z) {
-  const [tx, tz] = terrainTileCoords(x, z);
-  const tile = terrainDataCache.get(terrainTileKey(tx, tz));
+  const tile = getCachedTerrainTile(x, z);
   if (tile) {
     const i = Math.round((x - tile.x0) / tile.cell), j = Math.round((z - tile.z0) / tile.cell);
     if (i >= 0 && j >= 0 && i < tile.n && j < tile.n) return tile.cover[j * tile.n + i];
@@ -531,14 +552,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (decoded) {
       terrainDataCache.delete(key);
       terrainDataCache.set(key, decoded);
+      if (decoded._numKey !== undefined) terrainDataByNum.set(decoded._numKey, decoded);
       return decoded;
     }
     decoded = decodeTerrainTile(buf);
+    const numKey = (decoded.tx + 32768) * 65536 + (decoded.tz + 32768);
+    decoded._numKey = numKey;
     terrainDataCache.set(key, decoded);
+    terrainDataByNum.set(numKey, decoded);
     if (terrainDataCache.size > MAX_TERRAIN_DATA_CACHE) {
-      for (const k of terrainDataCache.keys()) {
+      for (const [k, v] of terrainDataCache.entries()) {
         if (terrainDataCache.size <= MAX_TERRAIN_DATA_CACHE) break;
-        if (!terrainLoaded.has(k)) terrainDataCache.delete(k);
+        if (!terrainLoaded.has(k)) {
+          terrainDataCache.delete(k);
+          if (v?._numKey !== undefined) terrainDataByNum.delete(v._numKey);
+          if (v === lastTerrainTile) {
+            lastTerrainTx = 1e9;
+            lastTerrainTz = 1e9;
+            lastTerrainTile = null;
+          }
+        }
       }
     }
     return decoded;

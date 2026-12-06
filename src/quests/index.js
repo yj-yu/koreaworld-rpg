@@ -175,16 +175,17 @@ export function createQuestManager({
   const demZ1 = grid.z0 + (grid.nz - 1) * grid.cell;
   const inDem = (x, z) => x >= grid.x0 + 80 && x <= demX1 - 80 && z >= grid.z0 + 80 && z <= demZ1 - 80;
 
-  // 25개 자치구 월드 바운딩 박스 + 추천 이동 좌표 사전 계산 (GC 0)
+  // 25개 자치구 월드 바운딩 박스 + 중심·추천 이동 좌표 사전 계산 (GC 0)
   const districtItems = SEOUL_DISTRICTS.map(d => {
     const [b0, b1, b2, b3] = d.bbox;
     const [x0, z1] = toXZ(b0, b1);
     const [x1, z0] = toXZ(b2, b3);
+    const [cx, cz] = toXZ(d.lat, d.lon);
     const lm = SEOUL_HERO_LANDMARKS.find(l => l.gu === d.name);
     const tLat = lm ? lm.lat : d.lat;
     const tLon = lm ? lm.lon : d.lon;
     const [tx, tz] = toXZ(tLat, tLon);
-    return { ...d, x0, z0, x1, z1, tx, tz, landmark: lm?.name || '' };
+    return { ...d, x0, z0, x1, z1, cx, cz, tx, tz, landmark: lm?.name || '' };
   });
 
   const photoSpots = PHOTO_SPOTS.map(p => {
@@ -370,10 +371,14 @@ export function createQuestManager({
     const zCfg = zones?.activeAt?.(x, z);
     let found = zCfg?.gu ? districtItems.find(d => d.code === ZONE_GU_CODE[zCfg.id] || d.en.toLowerCase().startsWith(zCfg.gu)) : null;
     if (!found) {
+      let bestD2 = Infinity;
       for (const d of districtItems) {
         if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) {
-          found = d;
-          break;
+          const d2 = (x - d.cx) * (x - d.cx) + (z - d.cz) * (z - d.cz);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            found = d;
+          }
         }
       }
     }
@@ -702,7 +707,7 @@ export function createQuestManager({
         {
           id: 'delivery',
           title: `🛵 우리동네 상가 배달 (완료 ${state.jobsDone.delivery || 0}회)`,
-          desc: '관악구 실제 한글 상가에서 주문 픽업 후 주변 건물로 신속 배달',
+          desc: '서울 전역 실제 한글 상가에서 주문 픽업 후 주변 건물로 신속 배달',
           btn: '배달 콜 수락',
         },
         {

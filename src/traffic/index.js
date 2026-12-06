@@ -228,19 +228,36 @@ function buildRoadGraph(mapRoads, places) {
     if (minDot < 0.72) candNodes.push(nd);
   }
 
+  // 40m 공간 해시 그리드로 인접 노드 클러스터링 (O(N²) → O(N))
   const lights = [];
   const usedNode = new Uint8Array(nodes.length);
+  const LCELL = 40;
+  const candGrid = new Map();
+  for (const nd of candNodes) {
+    const k = cellKey(Math.floor(nd.x / LCELL), Math.floor(nd.z / LCELL));
+    let arr = candGrid.get(k);
+    if (!arr) candGrid.set(k, arr = []);
+    arr.push(nd);
+  }
   for (const nd of candNodes) {
     if (usedNode[nd.id]) continue;
     let sx = nd.x, sz = nd.z, cnt = 1;
     usedNode[nd.id] = 1;
     const cluster = [nd];
-    for (const other of candNodes) {
-      if (usedNode[other.id]) continue;
-      if (Math.hypot(other.x - nd.x, other.z - nd.z) < 38) {
-        usedNode[other.id] = 1;
-        cluster.push(other);
-        sx += other.x; sz += other.z; cnt++;
+    const gx = Math.floor(nd.x / LCELL), gz = Math.floor(nd.z / LCELL);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = candGrid.get(cellKey(gx + dx, gz + dz));
+        if (!list) continue;
+        for (const other of list) {
+          if (usedNode[other.id]) continue;
+          const ox = other.x - nd.x, oz = other.z - nd.z;
+          if (ox * ox + oz * oz < 1444) { // 38^2
+            usedNode[other.id] = 1;
+            cluster.push(other);
+            sx += other.x; sz += other.z; cnt++;
+          }
+        }
       }
     }
     const cx = sx / cnt, cz = sz / cnt;
@@ -272,35 +289,7 @@ function buildRoadGraph(mapRoads, places) {
     }
   }
 
-  // 4) 지하철역·주요 지점 주변 간선 도로에 시내버스 정류장 배치
-  const busStops = [];
-  const stationPlaces = (places || []).filter(p => p.kind === 'station' || p.kind === 'gu');
-  for (const st of stationPlaces) {
-    let bestEdge = null, bestS = 0, bestD = 95;
-    for (const e of edges) {
-      if (!e.busOk || e.totalLen < 35) continue;
-      const P = e.pts;
-      for (let i = 0; i + 3 < P.length; i += 2) {
-        const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
-        const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-        const t = Math.max(0, Math.min(1, L2 ? ((st.x - ax) * dx + (st.z - az) * dz) / L2 : 0));
-        const px = ax + t * dx, pz = az + t * dz;
-        const d = Math.hypot(px - st.x, pz - st.z);
-        if (d < bestD) {
-          bestD = d;
-          bestEdge = e;
-          bestS = e.cumLen[i >> 1] + Math.sqrt(L2) * t;
-        }
-      }
-    }
-    if (bestEdge && bestEdge.stopS < 0) {
-      bestEdge.stopS = Math.min(bestEdge.totalLen - 18, Math.max(18, bestS));
-      bestEdge.stopName = st.kind === 'station' ? `${st.name}역 정류소` : `${st.name} 정류소`;
-      busStops.push({ name: bestEdge.stopName, edgeId: bestEdge.id, x: st.x, z: st.z });
-    }
-  }
-
-  // 지역별 간선/전체 간선 공간 버킷 (리프레시 O(1) 스폰용)
+  // 지역별 간선/전체 간선 공간 버킷 (정류장 매칭 + 리프레시 O(1) 스폰 공용)
   const BUCKET = 250;
   const edgeBuckets = new Map();
   for (const e of edges) {
@@ -310,6 +299,42 @@ function buildRoadGraph(mapRoads, places) {
     let arr = edgeBuckets.get(k);
     if (!arr) edgeBuckets.set(k, arr = []);
     arr.push(e.id);
+  }
+
+  // 4) 지하철역·주요 지점 주변 간선 도로에 시내버스 정류장 배치 (3×3 인접 버킷만 스캔)
+  const busStops = [];
+  const stationPlaces = (places || []).filter(p => p.kind === 'station' || p.kind === 'gu');
+  for (const st of stationPlaces) {
+    let bestEdge = null, bestS = 0, bestD = 95;
+    const bx0 = Math.floor(st.x / BUCKET), bz0 = Math.floor(st.z / BUCKET);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = edgeBuckets.get(cellKey(bx0 + dx, bz0 + dz));
+        if (!list) continue;
+        for (const eid of list) {
+          const e = edges[eid];
+          if (!e.busOk || e.totalLen < 35) continue;
+          const P = e.pts;
+          for (let i = 0; i + 3 < P.length; i += 2) {
+            const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+            const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez;
+            const t = Math.max(0, Math.min(1, L2 ? ((st.x - ax) * ex + (st.z - az) * ez) / L2 : 0));
+            const px = ax + t * ex, pz = az + t * ez;
+            const d = Math.hypot(px - st.x, pz - st.z);
+            if (d < bestD) {
+              bestD = d;
+              bestEdge = e;
+              bestS = e.cumLen[i >> 1] + Math.sqrt(L2) * t;
+            }
+          }
+        }
+      }
+    }
+    if (bestEdge && bestEdge.stopS < 0) {
+      bestEdge.stopS = Math.min(bestEdge.totalLen - 18, Math.max(18, bestS));
+      bestEdge.stopName = st.kind === 'station' ? `${st.name}역 정류소` : `${st.name} 정류소`;
+      busStops.push({ name: bestEdge.stopName, edgeId: bestEdge.id, x: st.x, z: st.z });
+    }
   }
 
   return { nodes, edges, lights, busStops, edgeBuckets, BUCKET, cellKey };

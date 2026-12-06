@@ -232,7 +232,10 @@ with sync_playwright() as p:
         const liveTod1 = g.env.tod;
         const tod2 = g.env.cycleTod().id;
         const cutOn = g.env.toggleCutaway(true);
+        const cutWallOn = g.streamer.mats.wall.transparent === true && g.streamer.mats.wall.opacity < 0.5 && g.streamer.mats.wall.depthWrite === false;
+        g.renderer.render(g.scene, g.camera);
         const cutOff = g.env.toggleCutaway(false);
+        const cutWallOff = g.streamer.mats.wall.transparent === false && g.streamer.mats.wall.opacity === 1 && g.streamer.mats.wall.depthWrite === true;
         const qMed = g.env.setQuality('med');
         const qHigh = g.env.setQuality('high');
         g.env.applyTod(0);
@@ -381,6 +384,7 @@ with sync_playwright() as p:
         peakInFlight = Math.max(peakInFlight, g.streamer.stats().inFlight);
         await drainChunkCycle(0, 0);
         const postPreempt = g.streamer.stats();
+        const postPreemptSnuActive = !!g.zones.get('snu')?.active;
 
         // 원거리 자치구 간 cross-district shot() 회귀 검증 (시청 (0,0) → 서울대입구역 ~9.9km)
         const crossShotInfo = await g.shot(37.4793, 126.9527, 189);
@@ -389,6 +393,48 @@ with sync_playwright() as p:
 
         await drainChunkCycle(sx, sz);
         const memChunk1 = { ...g.renderer.info.memory };
+
+        // T17 4대 캠퍼스 등록 + 노원 서울과기대 zone ensureAt + 무누수 복귀 검증
+        const zoneIds = (g.zones.entries || []).map(e => e.cfg.id);
+        const stCenter = g.zones.entries.find(e => e.cfg.id === 'seoultech')?.center;
+        let seoultechLoaded = false;
+        let callsSeoultech = 0;
+        if (stCenter) {
+          await g.teleport(stCenter.x, stCenter.z);
+          await g.zones.ensureAt(stCenter.x, stCenter.z);
+          g.zones.update(g.st.pos);
+          g.tick(2, 1/60);
+          g.renderer.render(g.scene, g.camera);
+          callsSeoultech = g.renderer.info.render.calls;
+          seoultechLoaded = !!g.zones.get('seoultech')?.active;
+        }
+
+        // T18/T24 지하철 + T19 날씨 + T25 퀘스트(25구) + T28 모바일 터치 API 연동 검증
+        const subwayStations = g.subway?.stations?.length ?? 0;
+        const nearStation = g.subway?.getNearestStation?.(0, 0) || null;
+        g.weather?.setWeather?.('rain', true);
+        const rainActive = g.weather?.mode === 'rain';
+        g.weather?.setWeather?.('clear', true);
+
+        const qToggleOpen = !!g.quests?.toggle?.(true);
+        const qToggleClose = !g.quests?.toggle?.(false);
+        const districtVisitedBefore = g.quests?.stats?.()?.visitedDistricts ?? 0;
+        g.quests?.onTeleport?.({ x: 0, z: 0 });
+        const districtJungOrJongno = g.quests?.visitDistrictAt?.(0, 0)?.name || '';
+
+        const prevTouch = g.mobile.enabled;
+        g.mobile.setEnabled(true, true);
+        g.setMode('drive');
+        g.mobile.refreshContextLabels();
+        const vehCycleVisible = !g.mobile.elements.buttons.vehCycle.hidden;
+        const beforeVehId = g.fleet.currentId;
+        g.mobile.elements.buttons.vehCycle.click();
+        const afterVehId = g.fleet.currentId;
+        g.fleet.selectVehicle(beforeVehId, true);
+        g.setMode('walk');
+        document.getElementById('mb-q-quest')?.click();
+        const mobileQuestClickOk = !g.quests?.toggle?.(false);
+        g.mobile.setEnabled(prevTouch, true);
 
         await drainChunkCycle(0, 0);
         await drainChunkCycle(sx, sz);
@@ -401,9 +447,10 @@ with sync_playwright() as p:
             calls: calls0,
             callsShot,
             callsAvatar,
+            callsSeoultech,
             tris: tris0,
             signMeshes,
-            tod1, liveTod1, tod2, cutOn, cutOff, qMed, qHigh,
+            tod1, liveTod1, tod2, cutOn, cutOff, cutWallOn, cutWallOff, qMed, qHigh,
             sirenOn, sirenOff,
             heliClimb: +(heliClimbY - heliStartY).toFixed(2),
             paraOpened,
@@ -415,12 +462,17 @@ with sync_playwright() as p:
             wardrobeOpened, wardrobeClosed,
             memAvatar1, memAvatar2,
             trafficStats, busBoarded, busAlighted, maxTrafficMove: +maxTrafficMove.toFixed(2),
+            zoneIds, seoultechLoaded,
+            subwayStations, nearStationName: nearStation?.station?.name || '',
+            rainActive, qToggleOpen, qToggleClose, districtVisitedBefore, districtJungOrJongno,
+            vehCycleVisible, mobileVehSwitched: beforeVehId !== afterVehId, mobileQuestClickOk,
             shotInfo,
             crossShotInfo,
             crossShotStats,
             peakInFlight,
             maxAllowedInFlight,
             postPreempt,
+            postPreemptSnuActive,
         };
     }""")
 
@@ -456,6 +508,7 @@ try {
   assert.equal(report.tod2, 'night');
   assert.equal(report.cutOn, true);
   assert.equal(report.cutOff, false);
+  assert.ok(report.cutWallOn && report.cutWallOff, 'S-Map cutaway failed to toggle transparent shader variant');
   assert.ok(report.sirenOn && report.sirenOff, 'Police siren toggle failed');
   assert.ok(report.heliClimb > 2, `Heli failed to climb: ${report.heliClimb}m`);
   assert.ok(report.paraOpened, 'Parachute failed to auto-deploy on airborne aircraft bailout');
@@ -481,23 +534,37 @@ try {
   assert.equal(report.postPreempt.inFlight, 0, `inFlight leak after preempt+settle: ${report.postPreempt.inFlight}`);
   assert.equal(report.postPreempt.commitQueueLen, 0, `commitQueue leak after preempt+settle: ${report.postPreempt.commitQueueLen}`);
   assert.equal(report.postPreempt.queued, 0, `queued leak after preempt+settle: ${report.postPreempt.queued}`);
-  assert.equal(report.postPreempt.near, 0, `Expected 0 near chunks at City Hall (0,0) before cross-district shot, got ${report.postPreempt.near}`);
+  assert.ok(report.postPreempt.near >= 4, `Expected >=4 near chunks at City Hall (0,0) in 25-gu map, got ${report.postPreempt.near}`);
+  assert.equal(report.postPreemptSnuActive, false, 'Expected SNU zone deactivated when settled at City Hall (0,0)');
   assert.ok(report.crossShotStats.near >= 4, `Cross-district shot() dropped near chunks: got ${report.crossShotStats.near}`);
   assert.ok(report.crossShotStats.terrainLoaded >= 1, `Cross-district shot() dropped terrain DEM tiles: got ${report.crossShotStats.terrainLoaded}`);
   assert.ok(typeof report.crossShotInfo?.ground === 'number', `Cross-district shot() invalid ground height: ${report.crossShotInfo?.ground}`);
 
+  for (const zid of ['snu', 'seoultech', 'uos', 'knsu']) {
+    assert.ok(report.zoneIds.includes(zid), `Missing T17 campus zone ${zid}`);
+  }
+  assert.ok(report.seoultechLoaded, 'T17 seoultech zone failed to activate on teleport+ensureAt');
+  assert.ok(report.callsSeoultech <= BUDGET.maxDrawCalls, `SeoulTech draw calls ${report.callsSeoultech} exceeded ${BUDGET.maxDrawCalls}`);
+  assert.ok(report.subwayStations >= 50 && report.nearStationName, `T18/T24 subway missing stations: count=${report.subwayStations}`);
+  assert.ok(report.rainActive, 'T19 weather rain mode activation failed');
+  assert.ok(report.qToggleOpen && report.qToggleClose, 'T25 quest modal toggle failed');
+  assert.ok(report.districtJungOrJongno === '종로구' || report.districtJungOrJongno === '중구', `Unexpected City Hall district: ${report.districtJungOrJongno}`);
+  assert.ok(report.vehCycleVisible && report.mobileVehSwitched && report.mobileQuestClickOk, 'T28 mobile touch controls/bindings check failed');
+
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (budget <= ${BUDGET.maxBootMs} ms, shader prewarm: ${report.prewarm.prewarmMs} ms)`);
-  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
+  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  terrainDEM:  loaded=${report.stats.terrainLoaded}/${report.stats.terrainTotal} (cached=${report.stats.terrainCached}, commitQ=${report.stats.commitQueueLen})`);
-  console.log(`  preempt:     peakInFlight=${report.peakInFlight}/${report.maxAllowedInFlight}, postSettle inFlight=${report.postPreempt.inFlight}, aborted=${report.postPreempt.abortedFetches}`);
-  console.log(`  crossShot:   City Hall (near=0) -> SNU Station (~9.9km): near=${report.crossShotStats.near}, terrainLoaded=${report.crossShotStats.terrainLoaded}, ground=${report.crossShotInfo.ground}m`);
+  console.log(`  preempt:     peakInFlight=${report.peakInFlight}/${report.maxAllowedInFlight}, postSettle inFlight=${report.postPreempt.inFlight}, CityHall near=${report.postPreempt.near}, aborted=${report.postPreempt.abortedFetches}`);
+  console.log(`  crossShot:   City Hall -> SNU Station (~9.9km): near=${report.crossShotStats.near}, terrainLoaded=${report.crossShotStats.terrainLoaded}, ground=${report.crossShotInfo.ground}m`);
   console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet, chunk & avatar cycles)`);
+  console.log(`  T17 campus:  ${report.zoneIds.length} zones OK (seoultech active, calls=${report.callsSeoultech})`);
   console.log(`  T21 avatar:  ${report.avatarPresets} presets / ${report.avatarParts} parts OK (clip=${report.avatarWalkClip}, wardrobe OK, 0 GPU leaks)`);
   console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);
   console.log(`  T23 traffic: ${report.trafficStats.activeBuses} buses + ${report.trafficStats.activeCars} cars + ${report.trafficStats.lights} signal intersections (${report.trafficStats.busStops} stops, maxMove=${report.maxTrafficMove}m, bus ride OK)`);
+  console.log(`  T18/19/25/28: subway=${report.subwayStations} (${report.nearStationName}), rain OK, quests/25-gu OK (${report.districtJungOrJongno}), mobile touch OK`);
   console.log(`  streamedKB:  ${(report.stats.bytesFetched / 1024).toFixed(1)} KB (HLOD blocks: ${report.stats.hlodBlocks})`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
 } finally {
