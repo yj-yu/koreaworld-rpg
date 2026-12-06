@@ -5,6 +5,7 @@ import {
   BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
   ROOF_PALETTE, unpackRoofIndex,
 } from './chunk-format.js';
+import { bboxTouchesHanBridges, splitPolylineOutsideHanWater } from './han-geo.js';
 
 let G = null;
 let OV = null;
@@ -443,17 +444,26 @@ function buildChunkMesh(buf, lod) {
   }
 
   // ── 길 · 노면 표시 ──
-  const ways = ch.roads.map(r => {
+  // [SENTINEL-10] 한강 27개 교량 수면 회랑 위 평면 도로 띠(Overture/OSM 교량 way를 지형=수면 높이로 깐 중복) 마스킹
+  //   → 수면 구간은 src/hanriver.js 지형 접합 상판만 렌더, 육상 접속부는 그대로 유지
+  const hcx0 = ch.tx * CHUNK_SIZE, hcz0 = ch.tz * CHUNK_SIZE;
+  const maskHan = bboxTouchesHanBridges(hcx0 - 20, hcz0 - 20, hcx0 + CHUNK_SIZE + 20, hcz0 + CHUNK_SIZE + 20);
+  const ways = [];
+  for (const r of ch.roads) {
     const pts = [];
     for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]);
-    return {
+    const base = {
       c: r.c, w: r.w,
       bridge: !!(r.flags & RFLAG_BRIDGE),
       oneway: !!(r.flags & RFLAG_ONEWAY),
       bus: !!(r.flags & RFLAG_BUSLANE),
-      pts,
     };
-  });
+    if (maskHan && r.c !== 8 && pts.length > 1) {
+      for (const run of splitPolylineOutsideHanWater(pts)) ways.push({ ...base, pts: run });
+    } else {
+      ways.push({ ...base, pts });
+    }
+  }
 
   // 교차로 탐지 (Near LOD만)
   let nearJ = () => false;

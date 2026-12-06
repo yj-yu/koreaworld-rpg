@@ -110,3 +110,13 @@ Codex 레드팀 리뷰(9건) 반영: 돔 충돌을 외벽과 같은 OSM 외곽 �
 - **성능·충돌 게이트**: `build` 2.13s (`index` 48.4KB gzip, `bootJS` 213.2KB, `totalJS` 317.1KB), `audit-conflicts` 0건 (`2624`청크), `perf-budget` 전항목 PASS (`bootMs` 6005ms, `drawCalls` 94, `maxCommitMs` 0.3ms / `overBudget` 0, GPU 누수 0).
 
 통합 모델은 T20의 OSM v18 외곽과 간판 3m 여유를 A03의 화강석 기단·비대칭 67.5m 지붕·근원경 LOD에 연결한다. 위 회차별 촬영 결과는 각 회차 시점의 기록이다.
+
+## 10차 점검 (SENTINEL-10: 한강 27개 교량 지형 접합 · 수면 중복 도로/AI 경로 마스킹 · 세빛섬 이격)
+- **일시**: 2026-12-07 / `src/hanriver.js`, `src/han-geo.js`, `src/han-bridges-src.js`, `src/han-bridge-data.js`(생성), `src/chunk-worker.js`, `src/traffic/index.js`, `scripts/build-han-bridges.mjs`, `tests/han-bridges.mjs`, `audit/han-bridges.json`
+- **참조**: [S-Map](https://smap.seoul.go.kr/) · [반포대교(Kakao)](https://map.kakao.com/link/map/반포대교,37.5145,126.9965) · [한강대교(Kakao)](https://map.kakao.com/link/map/한강대교,37.5170,126.9590) · [세빛섬(Kakao)](https://map.kakao.com/link/map/세빛섬,37.5117,126.9946) — 눈 대조/링크 기록 전용
+- **차이 → 조치**:
+  1. 반포대교 남단 `+14m` 공중 직각 절단, 한강대교 시·종점 DEM 언덕 단절 → 10m DEM 수면 피복 최장 구간 + 교대 30m에서 5~13% 경사 램프로 폭 3점 최저 지형까지 하강 후 8~40m 지중 매입(언덕은 사면 매입). 27교 29상판 58단부 전부 접합(반포 남단 램프 156m@5% → y9.8m, 한강대교 북단 82m@6.5%/남단 32m@5%). 상판 고도·경사는 **추정치**(`estimated`).
+  2. 수면 위 Overture/OSM 평면 교량 도로 띠 중복 → 워커에서 교량 수면 회랑(축±반폭+80m) 내 도로 샘플 분할 제거(135청크, 수면점 1,189개, 잔류 0). AI 차량은 수면 회랑 통과 간선 중 상판 위(반폭+1.5m) 간선만 유지·상판 고도 연동(120간선), 나머지 170간선 마스킹 → 수면 주행 샘플 0.
+  3. 세빛섬 관통 → 수상 랜드마크 평면 이격 자동 보정(필요 시 축 평행 이동) + 검증: 반포 상·하판 램프 포함 이격 95.3m / 97.8m(관통 0). `HAN_RIVER_SPINE`은 실제 수로와 최대 반폭 2배 어긋나 수면 판정에서 제외(별도 과제).
+- **인게임 캡처**(`__game.shot`, 헤드리스): 반포 남단 축 방향(지면에서 상판 상승 접합), 세빛섬 SE 25m(상판과 분리), 한강대교 북단 45m 측면(강안 램프 하강) 확인.
+- **잔여 관찰**: 양화대교 북단 교대부(s≈940m) 추정고(기본 8.5m) 건물 1동 지붕이 상판 하면보다 4m 높음 → 건물 높이 근거 확인 필요.

@@ -3,6 +3,25 @@
 import * as THREE from '../three-ns.js';
 import { parkedGeometry } from '../fleet/models.js';
 export { createStreetlights } from '../props/streetlights.js';
+import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
+
+// [SENTINEL-10] 교량 상판 판정 횡여유: 차선 오프셋(최대 3.1m)을 감안해 상판 반폭 + 1.5m 이내만 상판 주행 인정
+const BRIDGE_LAT_TOL = 1.5;
+// 한강 수면 회랑을 지나는 간선: 수면 위 모든 샘플이 지형 접합 상판 위면 유지(고도 연동), 아니면 제거(물 위 주행 마스킹)
+function classifyHanEdge(pts) {
+  let crosses = false;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+    const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 10));
+    for (let k = 0; k <= m; k++) {
+      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
+      if (!inHanBridgeWaterCorridor(x, z)) continue;
+      crosses = true;
+      if (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL) === null) return 'mask';
+    }
+  }
+  return crosses ? 'bridge' : 'land';
+}
 
 const SEOUL_BUS_LINES = {
   blue: [
@@ -107,7 +126,7 @@ function buildTrafficPoleGeometry() {
 }
 
 // ── 도로 그래프 · 교차로 신호 · 버스 정류장 추출 ──────────────────────
-function buildRoadGraph(mapRoads, places, zones) {
+export function buildRoadGraph(mapRoads, places, zones) {
   const roads = [];
   for (const r of mapRoads || []) {
     const c = r[0], w = r[1];
@@ -160,6 +179,7 @@ function buildRoadGraph(mapRoads, places, zones) {
   };
 
   const edges = [];
+  let maskedHanEdges = 0;
   const pushDirectedEdge = (u, v, cls, width, arr) => {
     if (u === v || arr.length < 4) return;
     const nPts = arr.length >> 1;
@@ -171,6 +191,8 @@ function buildRoadGraph(mapRoads, places, zones) {
       cumLen[i] = totalLen;
     }
     if (totalLen < 6) return;
+    const hanCls = classifyHanEdge(pts);
+    if (hanCls === 'mask') { maskedHanEdges++; return; }
     const dx0 = pts[2] - pts[0], dz0 = pts[3] - pts[1];
     const l0 = Math.hypot(dx0, dz0) || 1;
     const dx1 = pts[arr.length - 2] - pts[arr.length - 4];
@@ -182,6 +204,7 @@ function buildRoadGraph(mapRoads, places, zones) {
       dx0: dx0 / l0, dz0: dz0 / l0,
       dx1: dx1 / l1, dz1: dz1 / l1,
       busOk: cls <= 2,
+      bridge: hanCls === 'bridge',
       endLight: -1,
       endAxis: 0,
       stopS: -1,
@@ -441,7 +464,7 @@ function buildRoadGraph(mapRoads, places, zones) {
     }
   }
 
-  return { nodes, edges, lights, busStops, edgeBuckets, BUCKET, cellKey };
+  return { nodes, edges, lights, busStops, edgeBuckets, BUCKET, cellKey, maskedHanEdges };
 }
 
 function sampleEdgeAt(edge, s, out) {
@@ -475,6 +498,8 @@ function signalPhaseState(light, simTime, axis) {
 
 export function createTrafficManager({ scene, manifest, heightAt, st, onToast, onRideChange }) {
   const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
+  // [SENTINEL-10] 교량 간선은 지형 접합 상판 고도, 그 외는 DEM 지형 고도
+  const surfY = (e, x, z) => (e?.bridge ? (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z)) : heightAt(x, z));
   const root = new THREE.Group();
   root.name = 'seoul-ai-traffic';
   scene.add(root);
@@ -639,7 +664,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
     const laneOff = Math.min(3.1, Math.max(1.2, e.width * 0.22));
     ag.x = _sampleOut.cx - _sampleOut.tz * laneOff;
     ag.z = _sampleOut.cz + _sampleOut.tx * laneOff;
-    ag.y = heightAt(ag.x, ag.z);
+    ag.y = surfY(ag.edge, ag.x, ag.z);
     ag.tx = _sampleOut.tx;
     ag.tz = _sampleOut.tz;
     ag.yaw = Math.atan2(ag.tx, ag.tz);
@@ -761,7 +786,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       const ag = ridingAgent;
       ridingAgent = null;
       const gx = ag.x - ag.tz * 2.5, gz = ag.z + ag.tx * 2.5;
-      st.pos.set(gx, heightAt(gx, gz), gz);
+      st.pos.set(gx, surfY(ag.edge, gx, gz), gz);
       st.vy = 0;
       st.onGround = true;
       onRideChange?.(false);
@@ -909,8 +934,8 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       ag.tx = _sampleOut.tx;
       ag.tz = _sampleOut.tz;
 
-      const y0 = heightAt(ag.x, ag.z);
-      const yF = heightAt(ag.x + ag.tx * 1.8, ag.z + ag.tz * 1.8);
+      const y0 = surfY(ag.edge, ag.x, ag.z);
+      const yF = surfY(ag.edge, ag.x + ag.tx * 1.8, ag.z + ag.tz * 1.8);
       ag.y = y0;
       ag.yaw = Math.atan2(ag.tx, ag.tz);
       ag.pitch = -Math.atan2(yF - y0, 1.8);
@@ -954,6 +979,8 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       return {
         nodes: graph.nodes.length,
         edges: graph.edges.length,
+        hanBridgeEdges: graph.edges.reduce((a, e) => a + (e.bridge ? 1 : 0), 0),
+        hanMaskedEdges: graph.maskedHanEdges,
         lights: graph.lights.length,
         activeLights: activeHeads.length >> 1,
         busStops: graph.busStops.length,
