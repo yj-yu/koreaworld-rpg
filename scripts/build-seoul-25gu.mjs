@@ -10,9 +10,45 @@ import * as chunkFmt from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
-const OUT_DIR = path.resolve('public/chunks');
+const OUT_DIR = path.resolve(process.env.SEOUL_CHUNKS_OUT || 'public/chunks');
+const INCLUDE_BUFFER = process.env.INCLUDE_BUFFER === '1';
 const CHUNK_SIZE = chunkFmt.CHUNK_SIZE || 500;
 const TERRAIN_TILE_SIZE = chunkFmt.TERRAIN_TILE_SIZE || 1000;
+
+const clampI16 = v => Math.max(-32767, Math.min(32767, Math.round(v)));
+const encodeTerrainTileFn = chunkFmt.encodeTerrainTile || (({ tx, tz, cell = 10, n = 105, halo = 2, heights, cover }) => {
+  const len = n * n;
+  const buf = new ArrayBuffer(16 + len * 3);
+  const dv = new DataView(buf);
+  dv.setUint32(0, 0x4d454448, true);
+  dv.setUint16(4, 1, true);
+  dv.setInt16(6, tx, true);
+  dv.setInt16(8, tz, true);
+  dv.setUint16(10, cell, true);
+  dv.setUint16(12, n, true);
+  dv.setUint16(14, halo, true);
+  let o = 16;
+  for (let i = 0; i < len; i++, o += 2) dv.setInt16(o, clampI16(heights[i] * 10), true);
+  new Uint8Array(buf, 16 + len * 2, len).set(cover.subarray(0, len));
+  return buf;
+});
+
+const encodeTerrainOverviewFn = chunkFmt.encodeTerrainOverview || (({ cell, x0, z0, nx, nz, heights, cover }) => {
+  const len = nx * nz;
+  const buf = new ArrayBuffer(20 + len * 3);
+  const dv = new DataView(buf);
+  dv.setUint32(0, 0x4f454448, true);
+  dv.setUint16(4, 1, true);
+  dv.setUint16(6, cell, true);
+  dv.setFloat32(8, x0, true);
+  dv.setFloat32(12, z0, true);
+  dv.setUint16(16, nx, true);
+  dv.setUint16(18, nz, true);
+  let o = 20;
+  for (let i = 0; i < len; i++, o += 2) dv.setInt16(o, clampI16(heights[i] * 10), true);
+  new Uint8Array(buf, 20 + len * 2, len).set(cover.subarray(0, len));
+  return buf;
+});
 
 const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = SEOUL_ORIGIN;
 const toXZ = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
@@ -179,6 +215,7 @@ function readJsonShards(dirPath) {
   }
   for (const f of fs.readdirSync(dirPath).sort()) {
     if (f === 'index.json' || f === 'seoul_boundaries.json') continue;
+    if (!INCLUDE_BUFFER && f.startsWith('buffer')) continue;
     const fp = path.join(dirPath, f);
     if (fs.statSync(fp).isDirectory()) continue;
     if (f.endsWith('.jsonl')) {
@@ -484,7 +521,7 @@ async function main() {
       ovC[j * ovNx + i] = sampleC(x, z);
     }
   }
-  const overviewBuf = chunkFmt.encodeTerrainOverview({
+  const overviewBuf = encodeTerrainOverviewFn({
     cell: OV_CELL, x0: gX0, z0: gZ0, nx: ovNx, nz: ovNz, heights: ovH, cover: ovC,
   });
   fs.writeFileSync(path.join(OUT_DIR, 'terrain_overview.bin'), Buffer.from(overviewBuf));
@@ -518,7 +555,7 @@ async function main() {
         tileC[idx] = sampleC(x, z);
       }
     }
-    const tBuf = chunkFmt.encodeTerrainTile({ tx, tz, cell: DEM_CELL, n: DEM_N, halo: DEM_HALO, heights: tileH, cover: tileC });
+    const tBuf = encodeTerrainTileFn({ tx, tz, cell: DEM_CELL, n: DEM_N, halo: DEM_HALO, heights: tileH, cover: tileC });
     fs.writeFileSync(path.join(OUT_DIR, `height_${tx}_${tz}.bin`), Buffer.from(tBuf));
     terrainTiles.push(tk);
     totalTerrainBytes += tBuf.byteLength;
