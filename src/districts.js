@@ -288,6 +288,7 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'peace-gate', name: '올림픽공원 세계평화의문', gu: '송파구', lat: 37.518302, lon: 127.115351, h: 24.1, exclusionRadius: 40 },
   { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, exclusionRadius: 20, exclusionOutline: CGP_GATE_OUTLINE, exclusionScale: 1 },
   { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, exclusionRadius: 110, exclusionOutline: SEOUL_FOREST_BRIDGE_CORRIDOR, exclusionScale: 1 },
+  { id: 'botanic-greenhouse', name: '서울식물원 온실', gu: '강서구', lat: 37.569385, lon: 126.835026, h: 25, exclusionRadius: 48 },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
   // 중심 = OSM 외곽 회전 범위 중점, 배제 = 실제 외곽 다각형(+간판 3m 여유) · 건물은 꼭짓점 교차까지 검사
