@@ -283,9 +283,147 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
   });
 }
 
+// ── R01 Poly Haven CC0 실사 디테일 팩 (한옥 먹기와 · 화강석 기단 · 보도 화강판석) ──
+// 기존 공유 재질(mats.wall / mats.road)에 onBeforeCompile 1회 주입 → 추가 Mesh · Draw Call 0.
+// Show the original material while detail images load.
+// 각 알베도의 선형 평균 휘도(오프라인 측정)로 나눠 detail 배율로 쓰므로 청크 정점색(데이터 팔레트) 톤은 보존된다.
+const R01_MEAN = { giwa: 0.1128, granite: 0.1091, walk: 0.0764 };
+const R01_SCALE = { giwa: 3.0, granite: 1.8, walk: 2.3 }; // Poly Haven 원본 실측 타일 크기(m)
+
+const R01_VERT_DECL = /* glsl */`
+attribute float surfaceDetail;
+varying vec3 vR01W;
+varying vec3 vR01N;
+varying float vR01Detail;
+`;
+const R01_VERT_BODY = /* glsl */`
+{
+  vec4 r01p = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    r01p = instanceMatrix * r01p;
+  #endif
+  r01p = modelMatrix * r01p;
+  vR01W = r01p.xyz;
+  vR01N = normalize( mat3( modelMatrix ) * objectNormal );
+  vR01Detail = surfaceDetail;
+}
+`;
+const R01_FRAG_COMMON = /* glsl */`
+varying vec3 vR01W;
+varying vec3 vR01N;
+varying float vR01Detail;
+// 접선공간(nor_gl) 노멀 → 월드 TBN → 뷰공간
+vec3 r01PerturbView( vec3 tn, vec3 T, vec3 B, vec3 N, float strength ) {
+  tn = tn * 2.0 - 1.0;
+  tn.xy *= strength;
+  vec3 nw = normalize( T * tn.x + B * tn.y + N * tn.z );
+  return normalize( ( viewMatrix * vec4( nw, 0.0 ) ).xyz );
+}
+`;
+
+function r01InjectVertex(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${R01_VERT_DECL}`)
+    .replace('#include <project_vertex>', `#include <project_vertex>\n${R01_VERT_BODY}`);
+}
+
+// The worker identifies giwa roofs and measures plinth height above the terrain.
+function installWallDetail(mat, u) {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    r01InjectVertex(shader);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+${R01_FRAG_COMMON}
+uniform float uR01Giwa;
+uniform float uR01Granite;
+uniform sampler2D tR01GiwaA;
+uniform sampler2D tR01GiwaN;
+uniform sampler2D tR01GranA;
+uniform sampler2D tR01GranN;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 r01Nw = normalize( vR01N );
+  float r01Roof = uR01Giwa * ( 1.0 - step( -5000.0, vR01Detail ) );
+  float r01BandAA = clamp( fwidth( vR01Detail ), 1e-4, 0.25 );
+  float r01Plinth = uR01Granite * ( 1.0 - step( 0.3, abs( r01Nw.y ) ) )
+    * ( 1.0 - smoothstep( 1.0 - r01BandAA, 1.0 + r01BandAA, vR01Detail ) );
+  vec2 r01RoofUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.giwa.toFixed(2)};
+  vec2 r01RoofDx = dFdx( r01RoofUv ), r01RoofDy = dFdy( r01RoofUv );
+  vec3 r01WallT = normalize( cross( vec3( 0.0, 1.0, 0.0 ), r01Nw ) + vec3( 1e-5, 0.0, 0.0 ) );
+  vec2 r01WallUv = vec2( dot( vR01W, r01WallT ), vR01W.y ) / ${R01_SCALE.granite.toFixed(2)};
+  vec2 r01WallDx = dFdx( r01WallUv ), r01WallDy = dFdy( r01WallUv );
+  if ( r01Roof > 0.001 ) {
+    float g = textureGrad( tR01GiwaA, r01RoofUv, r01RoofDx, r01RoofDy ).r / ${R01_MEAN.giwa};
+    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * g, r01Roof );
+  }
+  if ( r01Plinth > 0.001 ) {
+    vec3 gr = textureGrad( tR01GranA, r01WallUv, r01WallDx, r01WallDy ).rgb / ${R01_MEAN.granite};
+    vec3 stone = gr * mix( vec3( 0.23, 0.225, 0.22 ), vColor.rgb * 0.62, 0.25 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, stone, r01Plinth );
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, 0.80, r01Roof );
+  roughnessFactor = mix( roughnessFactor, 0.58, r01Plinth );`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if ( r01Roof > 0.001 ) {
+    vec3 nv = r01PerturbView( textureGrad( tR01GiwaN, r01RoofUv, r01RoofDx, r01RoofDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
+    normal = normalize( mix( normal, nv, r01Roof ) );
+  }
+  if ( r01Plinth > 0.001 ) {
+    vec3 nv = r01PerturbView( textureGrad( tR01GranN, r01WallUv, r01WallDx, r01WallDy ).xyz, r01WallT, vec3( 0.0, 1.0, 0.0 ), r01Nw, 1.0 );
+    normal = normalize( mix( normal, nv, r01Plinth ) );
+  }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  // 석재 기단·기와는 야간 창문 발광 제외 (TOD applyTod 연동 유지)
+  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
+  };
+  mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
+}
+
+// Apply granite only to sidewalk ribbons marked by the worker.
+function installRoadDetail(mat, u) {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    r01InjectVertex(shader);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+${R01_FRAG_COMMON}
+uniform float uR01Walk;
+uniform sampler2D tR01WalkA;
+uniform sampler2D tR01WalkN;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float r01Walk = uR01Walk * vR01Detail;
+  vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
+  vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
+  if ( r01Walk > 0.001 ) {
+    float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
+    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if ( r01Walk > 0.001 ) {
+    vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
+    normal = normalize( mix( normal, nv, r01Walk ) );
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'r01-road-detail-v1';
+}
+
+// clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
+function r01KeepHookOnClone(mat) {
+  mat.clone = function () {
+    const c = Object.getPrototypeOf(this).clone.call(this);
+    c.onBeforeCompile = this.onBeforeCompile;
+    c.customProgramCacheKey = this.customProgramCacheKey;
+    return c;
+  };
+}
+
 function makeGeo(pack) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pack.pos, 3));
+  if (pack.detail) g.setAttribute('surfaceDetail', new THREE.BufferAttribute(pack.detail, 1));
   g.setAttribute('normal', new THREE.BufferAttribute(pack.norm, 3));
   g.setAttribute('color', new THREE.BufferAttribute(pack.col, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(pack.uv, 2));
@@ -498,9 +636,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     trunk: new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 1 }),
   };
 
+  // Three.js binds its shared empty texture for null sampler uniforms.
+  const r01Wall = {
+    uR01Giwa: { value: 0 }, uR01Granite: { value: 0 },
+    tR01GiwaA: { value: null }, tR01GiwaN: { value: null },
+    tR01GranA: { value: null }, tR01GranN: { value: null },
+  };
+  const r01Road = {
+    uR01Walk: { value: 0 },
+    tR01WalkA: { value: null }, tR01WalkN: { value: null },
+  };
+  installWallDetail(mats.wall, r01Wall);
+  installRoadDetail(mats.road, r01Road);
+  r01KeepHookOnClone(mats.wall);
+  r01KeepHookOnClone(mats.road);
+  const trunkBaseColor = mats.trunk.color.clone();
+
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
   const pbrTextures = [];
   const pbrBindings = [];
+  const r01UniformBindings = [];
   let pbrDisposed = false;
   const pbrReadyPromise = Promise.all([
     loadPbrTexture('textures/wall_rough.webp', { repeatX: 1, repeatY: 1 }),
@@ -508,6 +663,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     loadPbrTexture('textures/shop_rough.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/road_albedo.webp', { srgb: true, repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/road_rough.webp', { repeatX: 1, repeatY: 1 }),
+    // R01: 한옥 먹기와 · 화강석 기단 · 보도 화강판석 · 느티나무 수피 (512² WebP, 합계 234.4 KiB)
+    loadPbrTexture('textures/hanok_giwa_albedo.webp', { srgb: true }),
+    loadPbrTexture('textures/hanok_giwa_normal.webp'),
+    loadPbrTexture('textures/granite_wall_albedo.webp', { srgb: true }),
+    loadPbrTexture('textures/granite_wall_normal.webp'),
+    loadPbrTexture('textures/sidewalk_granite_albedo.webp', { srgb: true }),
+    loadPbrTexture('textures/sidewalk_granite_normal.webp'),
+    loadPbrTexture('textures/bark_albedo.webp', { srgb: true, repeatX: 1, repeatY: 2.5 }),
+    loadPbrTexture('textures/bark_normal.webp', { repeatX: 1, repeatY: 2.5 }),
   ]).then((loaded) => {
     if (pbrDisposed) {
       for (const tex of loaded) {
@@ -515,7 +679,31 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
       return pbrTextures;
     }
-    const [wr, gr, sr, ra, rr] = loaded;
+    const [wr, gr, sr, ra, rr, giA, giN, grA, grN, wkA, wkN, bkA, bkN] = loaded;
+    // R01 셰이더 유니폼 바인딩: 알베도·노멀 한 쌍이 모두 로드된 경우에만 토글 ON (부분 실패 시 해당 기능만 무에러 OFF)
+    const bindPair = (u, flag, aKey, nKey, a, n) => {
+      if (!a || !n) {
+        if (a) a.dispose();
+        if (n) n.dispose();
+        return;
+      }
+      u[aKey].value = a; u[nKey].value = n; u[flag].value = 1;
+      pbrTextures.push(a, n);
+      r01UniformBindings.push({ u, flag, aKey, nKey });
+      zeroHitch?.initTexture?.(a);
+      zeroHitch?.initTexture?.(n);
+    };
+    bindPair(r01Wall, 'uR01Giwa', 'tR01GiwaA', 'tR01GiwaN', giA, giN);
+    bindPair(r01Wall, 'uR01Granite', 'tR01GranA', 'tR01GranN', grA, grN);
+    bindPair(r01Road, 'uR01Walk', 'tR01WalkA', 'tR01WalkN', wkA, wkN);
+    if (bkA && bkN) {
+      // 느티나무 수피: 수피 알베도(선형 평균 0.25)를 곱해도 기존 0x5c4734 수간 톤이 유지되도록 선형 틴트 보정
+      mats.trunk.color.setRGB(0.30, 0.27, 0.24); // 작업 색공간(선형) 기준
+      mats.trunk.normalScale.set(0.9, 0.9);
+    } else {
+      if (bkA) bkA.dispose();
+      if (bkN) bkN.dispose();
+    }
     const bind = (mat, slot, tex) => {
       if (!tex) return;
       mat[slot] = tex;
@@ -529,6 +717,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bind(mats.shop, 'roughnessMap', sr);
     bind(mats.road, 'map', ra);
     bind(mats.road, 'roughnessMap', rr);
+    if (bkA && bkN) {
+      bind(mats.trunk, 'map', bkA);
+      bind(mats.trunk, 'normalMap', bkN);
+    }
     return pbrTextures;
   }).catch(() => pbrTextures);
 
@@ -551,6 +743,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     pbrBindings.length = 0;
     for (const mat of touchedMats) mat.needsUpdate = true;
+    // Clear custom sampler uniforms before disposing their textures.
+    for (const { u, flag, aKey, nKey } of r01UniformBindings) {
+      u[flag].value = 0;
+      u[aKey].value = null;
+      u[nKey].value = null;
+    }
+    r01UniformBindings.length = 0;
+    mats.trunk.color.copy(trunkBaseColor);
     for (const tex of pbrTextures) tex.dispose();
     pbrTextures.length = 0;
   }

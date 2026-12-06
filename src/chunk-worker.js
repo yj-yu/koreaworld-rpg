@@ -168,9 +168,14 @@ function computePosBoundingSphere(pos) {
 }
 
 class GeoBuf {
-  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.i = []; }
-  v(x, y, z, nx, ny, nz, r, g, b, u, w) {
+  constructor(defaultDetail) {
+    this.p = []; this.n = []; this.c = []; this.uv = []; this.i = [];
+    this.detail = defaultDetail === undefined ? null : [];
+    this.defaultDetail = defaultDetail;
+  }
+  v(x, y, z, nx, ny, nz, r, g, b, u, w, detail = this.defaultDetail) {
     this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(r, g, b); this.uv.push(u, w);
+    this.detail?.push(detail);
     return (this.p.length / 3) - 1;
   }
   tri(a, b, c, nx, ny, nz) {
@@ -189,7 +194,9 @@ class GeoBuf {
     const idx = new Uint32Array(this.i);
     const bs = computePosBoundingSphere(pos);
     transfers.push(pos.buffer, norm.buffer, col.buffer, uv.buffer, idx.buffer);
-    return { pos, norm, col, uv, idx, bs };
+    const detail = this.detail && new Float32Array(this.detail);
+    if (detail) transfers.push(detail.buffer);
+    return { pos, norm, col, uv, idx, bs, detail };
   }
 }
 
@@ -293,7 +300,7 @@ function makeRoadIndex(roads, maxCls = 4) {
   };
 }
 
-function ribbon(B, P, w, dy, col, off, uvScale = 0) {
+function ribbon(B, P, w, dy, col, off, uvScale = 0, detail = 0) {
   const n = P.length, hw = w * 0.5;
   let prev = -1;
   for (let i = 0; i < n; i++) {
@@ -305,8 +312,8 @@ function ribbon(B, P, w, dy, col, off, uvScale = 0) {
     const rx = P[i][0] + nx * (off - hw), rz = P[i][1] + nz * (off - hw);
     const lu = uvScale ? lx * uvScale : 0.06, lv = uvScale ? lz * uvScale : 0.06;
     const ru = uvScale ? rx * uvScale : 0.06, rv = uvScale ? rz * uvScale : 0.06;
-    const l = B.v(lx, heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], col[1], col[2], lu, lv);
-    const r = B.v(rx, heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], col[1], col[2], ru, rv);
+    const l = B.v(lx, heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], col[1], col[2], lu, lv, detail);
+    const r = B.v(rx, heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], col[1], col[2], ru, rv, detail);
     const cy = heightAt(P[i][0], P[i][1]) + dy;
     const P3 = B.p, my = (P3[l * 3 + 1] + P3[r * 3 + 1]) * 0.5;
     if (cy > my) { P3[l * 3 + 1] += cy - my; P3[r * 3 + 1] += cy - my; }
@@ -327,8 +334,9 @@ function pointInPoly(x, z, P) {
 function buildChunkMesh(buf, lod) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
-  const wallB = new GeoBuf(), glassB = new GeoBuf(), shopB = new GeoBuf();
-  const roadB = new GeoBuf(), waterB = new GeoBuf(), lineB = new GeoBuf();
+  const noWallDetail = 10000;
+  const wallB = new GeoBuf(noWallDetail), glassB = new GeoBuf(), shopB = new GeoBuf();
+  const roadB = new GeoBuf(0), waterB = new GeoBuf(), lineB = new GeoBuf();
   const street = isNear ? makeRoadIndex(ch.roads, 4) : null;
   const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
   const coll = [];
@@ -397,10 +405,13 @@ function buildChunkMesh(buf, lod) {
         }
       }
       const vb = (lo - gc) / floor, vt = (top - gc) / floor;
-      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, u0, vb);
-      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, u1, vb);
-      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, u1, vt);
-      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, u0, vt);
+      // Interpolate the terrain baseline along the facade edge.
+      const gi = W === wallB ? heightAt(xi, zi) : 0;
+      const gj = W === wallB ? heightAt(xj, zj) : 0;
+      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, u0, vb, lo - gi);
+      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, u1, vb, lo - gj);
+      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, u1, vt, top - gj);
+      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, u0, vt, top - gi);
       W.tri(A, Bv, Cv, nx, 0, nz); W.tri(A, Cv, D, nx, 0, nz);
       per += bays;
     }
@@ -408,7 +419,8 @@ function buildChunkMesh(buf, lod) {
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
     const tris = earcut(P, null, 2);
     const o = wallB.p.length / 3;
-    for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06);
+    const giwa = k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15);
+    for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06, giwa ? -noWallDetail : noWallDetail);
     for (let t = 0; t + 2 < tris.length; t += 3) {
       wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
     }
@@ -496,8 +508,8 @@ function buildChunkMesh(buf, lod) {
     }
     if (run.length > 1) runs.push(run);
     for (const q of runs) {
-      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2);
-      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2);
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2, 1);
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2, 1);
     }
     if (c <= 3 && w >= 9) {
       if (r.bus) for (const q of runs) {

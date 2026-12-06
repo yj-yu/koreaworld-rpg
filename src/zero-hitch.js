@@ -167,6 +167,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
         triGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, -9999, 0, 0.1, -9999, 0, 0, -9998.9, 0], 3));
         triGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
         triGeo.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+        triGeo.setAttribute('surfaceDetail', new THREE.Float32BufferAttribute([0, 0, 0], 1));
         triGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
         for (const mat of extraMaterials) {
           if (!mat) continue;
