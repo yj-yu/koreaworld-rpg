@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
-import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
 import { HAN_RIVER_SPINE } from '../src/hanriver.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
@@ -116,7 +116,7 @@ function loadLandmarkExclusions() {
     .filter(l => !l.zone)
     .map(l => {
       const [x, z] = toXZ(l.lat, l.lon);
-      return { id: l.id, x, z, r: l.exclusionRadius || 52 };
+      return heroLandmarkExclusion(l, () => x, () => z);
     });
 }
 
@@ -314,7 +314,7 @@ async function main() {
   };
   const inAnyHeroLandmark = (x, z) => {
     for (const lm of lmExclusions) {
-      if (Math.hypot(x - lm.x, z - lm.z) <= lm.r) return true;
+      if (inHeroLandmarkExclusion(lm, x, z)) return true;
     }
     return false;
   };
@@ -897,7 +897,7 @@ async function main() {
     arr.push({ x: wx, z: wz, cat, name });
   }
 
-  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => ({ x: (l.lon - LON0) * KX, z: -(l.lat - LAT0) * KZ, r: l.exclusionRadius || 52 }));
+  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => heroLandmarkExclusion(l, lon => (lon - LON0) * KX, lat => -(lat - LAT0) * KZ));
   let totalSigns = 0, signChunks = 0;
   for (const [key, list] of byChunkSigns) {
     const ch = chunks.get(key);
@@ -909,7 +909,7 @@ async function main() {
       if (tooClose) continue;
       let excl = false;
       for (const cp of campusPolys) { if (s.x >= cp.x0 && s.x <= cp.x1 && s.z >= cp.z0 && s.z <= cp.z1 && pipFlat(s.x, s.z, cp.poly)) { excl = true; break; } }
-      if (!excl) for (const lm of lmSignExcl) if (Math.hypot(s.x - lm.x, s.z - lm.z) <= lm.r) { excl = true; break; }
+      if (!excl) for (const lm of lmSignExcl) if (inHeroLandmarkExclusion(lm, s.x, s.z)) { excl = true; break; }
       if (excl) continue;
       let nearBldg = false;
       for (let dx = -1; dx <= 1 && !nearBldg; dx++) for (let dz = -1; dz <= 1 && !nearBldg; dz++) {

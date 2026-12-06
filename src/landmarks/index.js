@@ -22,6 +22,7 @@ const LANDMARK_DEM_Y = {
   'sebit': 5.5,
   'worldcup': 15.2,
   'cheongwadae': 78.5,
+  'gocheok-dome': 15.0,
 };
 
 export const SEOUL_TOP15_META = [
@@ -41,7 +42,12 @@ export const SEOUL_TOP15_META = [
   { id: 'sebit', name: '세빛섬', gu: '서초구', lat: 37.5121, lon: 126.9953, h: 24, r: 85, far: false, water: true },
   { id: 'worldcup', name: '서울월드컵경기장', gu: '마포구', lat: 37.5683, lon: 126.8973, h: 52, r: 135, far: true },
   { id: 'cheongwadae', name: '청와대 본관', gu: '종로구', lat: 37.5866, lon: 126.9748, h: 22, r: 65, far: false },
+  // T20 9차: OSM way 258637347 (ODbL) 실측 타원 평면·height=62 기반
+  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.49814, lon: 126.86706, h: 62, r: 115, far: true },
 ];
+
+// 고척스카이돔 평면: 단반경(로컬 X) 75m × 장반경(로컬 Z) 107m, 장축을 북북서로 6.4° 회전
+const GOCHEOK_RY = -0.1125;
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
 function createGlassFacadeTextures() {
@@ -344,6 +350,9 @@ class LandmarkAssembler {
     const [rC, gC, bC] = this.rgb(hex, 1.0);
     const uStep = (Math.PI * 2 * rx) / (segs * UV_METRIC);
     const vStep = (Math.PI * 0.5 * ryH) / (rings * UV_METRIC);
+    // 선택적 평면 회전 opts.ry (box/frustum/ringShell과 동일 규약, ry=0이면 기존 정점과 동일)
+    const rot = opts?.ry || 0, cs = Math.cos(rot), sn = Math.sin(rot);
+    const P = (ox, y, oz) => [cx + ox * cs + oz * sn, y, cz - ox * sn + oz * cs];
     for (let j = 0; j < rings; j++) {
       const phi0 = (j / rings) * (Math.PI * 0.5);
       const phi1 = ((j + 1) / rings) * (Math.PI * 0.5);
@@ -353,10 +362,10 @@ class LandmarkAssembler {
       for (let i = 0; i < segs; i++) {
         const a0 = (i / segs) * Math.PI * 2;
         const a1 = ((i + 1) / segs) * Math.PI * 2;
-        const p00 = [cx + Math.cos(a0) * rx * cA, yA, cz + Math.sin(a0) * rz * cA];
-        const p10 = [cx + Math.cos(a1) * rx * cA, yA, cz + Math.sin(a1) * rz * cA];
-        const p11 = [cx + Math.cos(a1) * rx * cB, yB, cz + Math.sin(a1) * rz * cB];
-        const p01 = [cx + Math.cos(a0) * rx * cB, yB, cz + Math.sin(a0) * rz * cB];
+        const p00 = P(Math.cos(a0) * rx * cA, yA, Math.sin(a0) * rz * cA);
+        const p10 = P(Math.cos(a1) * rx * cA, yA, Math.sin(a1) * rz * cA);
+        const p11 = P(Math.cos(a1) * rx * cB, yB, Math.sin(a1) * rz * cB);
+        const p01 = P(Math.cos(a0) * rx * cB, yB, Math.sin(a0) * rz * cB);
         if (j === rings - 1) {
           g.pushTri(...p10, ...p00, cx, y0 + ryH, cz, rC * sh, gC * sh, bC * sh, uStep, 0, 0, 0, uStep * 0.5, vStep);
         } else {
@@ -376,8 +385,8 @@ class LandmarkAssembler {
           const p1 = ((j + 1) / rings) * (Math.PI * 0.5);
           this.beam(
             ribBucket,
-            cx + ca * (rx + ribThick * 0.5) * Math.cos(p0), y0 + Math.sin(p0) * ryH, cz + sa * (rz + ribThick * 0.5) * Math.cos(p0),
-            cx + ca * (rx + ribThick * 0.5) * Math.cos(p1), y0 + Math.sin(p1) * ryH, cz + sa * (rz + ribThick * 0.5) * Math.cos(p1),
+            ...P(ca * (rx + ribThick * 0.5) * Math.cos(p0), y0 + Math.sin(p0) * ryH, sa * (rz + ribThick * 0.5) * Math.cos(p0)),
+            ...P(ca * (rx + ribThick * 0.5) * Math.cos(p1), y0 + Math.sin(p1) * ryH, sa * (rz + ribThick * 0.5) * Math.cos(p1)),
             ribThick, ribHex
           );
         }
@@ -1119,6 +1128,18 @@ function buildWorldCup(A) {
   A.ringShell('glow', 0, 26.5, 0, 51.5, 53.5, 51.5, 53.5, 1.1, 8, 0.90, Math.PI / 8, 0xbae6fd);
 }
 
+function buildGocheokDome(A) {
+  // 고척스카이돔 — 국내 첫 돔구장: 지형 흡수 기단 + 1층 유리 로비 띠 + 은회색 금속 외벽 + 백색 막구조 돔 지붕(최고 62m)
+  const ry = GOCHEOK_RY;
+  A.frustum('stone', 0, -6, 0, 75, 107, 75, 107, 8, 40, ry, 0xb9bcc0, 0, 0, true, false);
+  A.frustum('glass', 0, 2, 0, 74, 106, 74, 106, 6, 40, ry, 0x5d7690, 3.0, 3.6, false, false);
+  A.frustum('metal', 0, 8, 0, 74, 106, 70, 101, 26, 40, ry, 0xc9ced4, 0, 0, false, false);
+  // 외벽 상단 수평 경관조명 띠 (야간 발광)
+  A.ringShell('glow', 0, 33.6, 0, 69.6, 70.6, 69.6, 70.6, 0.5, 40, 101 / 70, ry, 0xbfe3ff);
+  // 백색 막구조 돔 + 방사형 트러스 리브 16개
+  A.dome('accent', 0, 34, 0, 70, 28, 101, 40, 8, 0xeef1f4, { ry, ribs: 16, ribBucket: 'metal', ribHex: 0xaab4bf, ribThick: 0.9 });
+}
+
 function buildCheongwadae(A) {
   // 청와대 본관 — 북악산 사면 -8m 스커트 + 백색 화강암 대계단·10열주 + 15만장 코발트 청기와 곡선 팔작지붕
   A.box('stone', 0, -8, 0, 86, 10.6, 34, 0, 0xd8d3c7);
@@ -1170,6 +1191,7 @@ const BUILDERS = {
   'sebit': buildSebit,
   'worldcup': buildWorldCup,
   'cheongwadae': buildCheongwadae,
+  'gocheok-dome': buildGocheokDome,
 };
 
 // 원거리(2.4km~24km) 서울 스카이라인 전용 1-Draw-Call 경량 실루엣 빌더
@@ -1197,6 +1219,9 @@ function buildFarSilhouette(id, mat) {
     A.ringShell('glass', 0, 12, 0, 74, 96, 92, 118, 28, 20, 0.84, 0, 0xf2efe8);
   } else if (id === 'worldcup') {
     A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
+  } else if (id === 'gocheok-dome') {
+    A.frustum('glass', 0, 0, 0, 74, 106, 70, 101, 34, 24, GOCHEOK_RY, 0xc9ced4, 0, 0, false, false);
+    A.dome('glass', 0, 34, 0, 70, 28, 101, 24, 5, 0xeef1f4, { ry: GOCHEOK_RY });
   } else {
     return null;
   }
@@ -1270,6 +1295,17 @@ function buildLandmarkFootprints(lm, gy) {
     'worldcup': [98, 88],
     'cheongwadae': [38, 15],
   };
+  if (id === 'gocheok-dome') {
+    // 타원 평면을 장축 방향 5단 직사각형으로 내접 근사 (모서리 투명 충돌 방지)
+    const sn = Math.sin(GOCHEOK_RY), cs = Math.cos(GOCHEOK_RY);
+    const out = [];
+    for (const [zc, hd, hw] of [[0, 40, 69], [57.5, 17.5, 53], [87.5, 12.5, 26]]) {
+      for (const s of zc ? [-1, 1] : [1]) {
+        out.push(makeRectFootprint(x + zc * s * sn, z + zc * s * cs, hw, hd, gy + h));
+      }
+    }
+    return out;
+  }
   const [hw, hd] = radMap[id] || [28, 28];
   return [makeRectFootprint(x, z, hw, hd, gy + h)];
 }

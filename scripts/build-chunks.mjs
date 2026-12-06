@@ -8,7 +8,7 @@ import {
   encodeTerrainTile, encodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
-import { SEOUL_HERO_LANDMARKS } from '../src/districts.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
 
 const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
 const IN_WORLD = path.join(DATA_DIR, 'world.json');
@@ -264,7 +264,7 @@ if (fs.existsSync(SHOPS_FILE)) {
     arr.push({ x, z, cat: SHOP_CAT[s.cat] ?? 5, name: s.name });
   }
 
-  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => ({ x: (l.lon - LON0) * KX, z: -(l.lat - LAT0) * KZ, r: l.exclusionRadius || 52 }));
+  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => heroLandmarkExclusion(l, lon => (lon - LON0) * KX, lat => -(lat - LAT0) * KZ));
   for (const [key, list] of byChunk) {
     const ch = chunks.get(key);
     const picked = [];
@@ -275,7 +275,7 @@ if (fs.existsSync(SHOPS_FILE)) {
       for (const p of picked) if (Math.hypot(p[0] - s.x, p[1] - s.z) < 7) { tooClose = true; break; }
       if (tooClose) continue;
       let excl = false;
-      for (const lm of lmSignExcl) if (Math.hypot(s.x - lm.x, s.z - lm.z) <= lm.r) { excl = true; break; }
+      for (const lm of lmSignExcl) if (inHeroLandmarkExclusion(lm, s.x, s.z)) { excl = true; break; }
       if (excl) continue;
       let nearBldg = false;
       for (let dx = -1; dx <= 1 && !nearBldg; dx++) for (let dz = -1; dz <= 1 && !nearBldg; dz++) {

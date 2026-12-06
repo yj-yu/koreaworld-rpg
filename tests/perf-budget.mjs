@@ -12,6 +12,7 @@ import {
   encodeTerrainTile, decodeTerrainTile,
   encodeTerrainOverview, decodeTerrainOverview,
 } from '../src/chunk-format.js';
+import { detectSeoulDistrict, inHeroLandmarkExclusion } from '../src/districts.js';
 
 const BUDGET = {
   maxInitial3x3MB: 8,
@@ -78,6 +79,28 @@ const BUDGET = {
   assert.ok(Math.abs(ovDec.heights[42] - ovH[42]) <= 0.1);
   assert.equal(ovDec.cover[42], ovC[42]);
   console.log('[PASS] Binary chunk, HLOD & 2-Tier DEM (HDEM/HDEO) codec roundtrip');
+}
+
+// 1b) T20 자치구 경계 판별(역 좌표 기준) · 히어로 랜드마크 원/회전 타원 배제 영역 단위 검증
+{
+  const cases = [
+    ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지·남구로·고척돔
+    ['은평구', 37.5838, 126.9097], ['강북구', 37.6133, 127.0300], ['강북구', 37.6206, 127.0408], // 증산·미아사거리·꿈의숲
+    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], ['서대문구', 37.5686, 126.9145], // 길음·월곡·가좌 (인접구 보존)
+    ['금천구', 37.4815, 126.8827], ['양천구', 37.5243, 126.8750], ['도봉구', 37.6531, 127.0477], ['강동구', 37.5386, 127.1236],
+  ];
+  for (const [gu, lat, lon] of cases) {
+    assert.equal(detectSeoulDistrict(lat, lon)?.name, gu, `detectSeoulDistrict(${lat}, ${lon}) should be ${gu}`);
+  }
+  const circle = { x: 0, z: 0, r: 10, axes: null };
+  assert.ok(inHeroLandmarkExclusion(circle, 6, 8) && !inHeroLandmarkExclusion(circle, 7.2, 7.2));
+  const ell = { x: 100, z: 50, r: 40, axes: [10, 40, 0] };
+  assert.ok(inHeroLandmarkExclusion(ell, 100, 89) && !inHeroLandmarkExclusion(ell, 111, 50));
+  // 회전 타원: 장축(로컬 Z)이 ry=-0.1125에서 world (sin ry, cos ry) 방향 → 장축 끝 근처 포함, 같은 거리의 단축 방향은 제외
+  const rot = { x: 0, z: 0, r: 112, axes: [80, 112, -0.1125] };
+  assert.ok(inHeroLandmarkExclusion(rot, Math.sin(-0.1125) * 108, Math.cos(-0.1125) * 108));
+  assert.ok(!inHeroLandmarkExclusion(rot, Math.cos(-0.1125) * 90, -Math.sin(-0.1125) * 90));
+  console.log('[PASS] T20 district border seeds & hero landmark circle/ellipse exclusion');
 }
 
 // 2) 청크 매니페스트 · 전역 서울 원점 · 타일형 DEM & 예산 검증
@@ -670,7 +693,7 @@ with sync_playwright() as p:
 
 try {
   const out = await new Promise((resolve, reject) => {
-    const child = spawn('python3', ['-c', pyScript, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, url], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
