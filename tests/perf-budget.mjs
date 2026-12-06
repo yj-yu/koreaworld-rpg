@@ -621,6 +621,7 @@ with sync_playwright() as p:
           ['sungnyemun', 0, 5],
           ['heunginjimun', 90, 5],
           ['dokripmun', 180 - 0.691 * 180 / Math.PI, 4],
+          ['peace-gate', 180 + 1.2235 * 180 / Math.PI, 5],
         ]) {
           const gate = g.landmarks.get(id);
           const { kx, kz } = g.manifest.origin;
@@ -636,14 +637,15 @@ with sync_playwright() as p:
           g.endShot();
 
           g.setMode('walk');
-          await g.teleport(gate.x + 8 * dx, gate.z + 8 * dz);
+          const approach = id === 'peace-gate' ? 22 : 8;
+          await g.teleport(gate.x + approach * dx, gate.z + approach * dz);
           g.st.camYaw = -bearing;
           g.keys.add('ShiftLeft');
           g.keys.add('KeyW');
-          g.tick(130, 1/60);
+          g.tick(id === 'peace-gate' ? 300 : 130, 1/60);
           g.keys.delete('KeyW');
           g.keys.delete('ShiftLeft');
-          const walked = (g.st.pos.x - gate.x) * dx + (g.st.pos.z - gate.z) * dz < -6.5;
+          const walked = (g.st.pos.x - gate.x) * dx + (g.st.pos.z - gate.z) * dz < -(approach - 1.5);
           gateChecks.push({ id, calls, visible, shared, meshes: meshes.length, buckets, walked });
         }
 
