@@ -102,6 +102,26 @@ export const VIEWPOINTS = [
     fov: 60,
     snap: 0,
   },
+  // T20 9차: 서남·서북·동북·동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
+  ...[
+    ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
+    ['botanic-park', '강서구', '서울식물원', 37.56950, 126.83500, 0, 2.2, 6, 62, 0],
+    ['sindorim', '구로구', '신도림역', 37.50880, 126.89130, 0, 2.2, 8, 62, 15],
+    ['gocheok-dome', '구로구', '고척스카이돔', 37.49600, 126.86710, 0, 2.2, 12, 62, 15],
+    ['gasan-digital', '금천구', '가산디지털단지역', 37.48150, 126.88270, 180, 2.2, 8, 62, 15],
+    ['geumcheon-office', '금천구', '금천구청역', 37.45570, 126.89440, 0, 2.2, 6, 62, 15],
+    ['omokgyo', '양천구', '오목교역·목동', 37.52430, 126.87500, 0, 2.2, 10, 62, 15],
+    ['mokdong-stadium', '양천구', '목동운동장', 37.52900, 126.88140, 0, 2.2, 8, 62, 15],
+    ['yeonsinnae', '은평구', '연신내역', 37.61900, 126.92100, 0, 2.2, 6, 62, 15],
+    ['eunpyeong-hanok', '은평구', '은평한옥마을·북한산', 37.64250, 126.93300, 0, 2.5, 10, 65, 0],
+    ['suyu', '강북구', '수유역', 37.63800, 127.02570, 0, 2.2, 6, 62, 15],
+    ['dream-forest', '강북구', '북서울꿈의숲', 37.62060, 127.04080, 0, 2.2, 6, 62, 0],
+    ['changdong', '도봉구', '창동역', 37.65310, 127.04770, 0, 2.2, 6, 62, 15],
+    ['dobongsan', '도봉구', '도봉산역·도봉산', 37.68950, 127.04580, 315, 2.5, 12, 65, 15],
+    ['cheonho', '강동구', '천호역', 37.53860, 127.12360, 0, 2.2, 6, 62, 15],
+    ['amsa-site', '강동구', '암사동 선사유적지', 37.56080, 127.13020, 0, 2.2, 6, 62, 0],
+  ].map(([id, district, name, lat, lon, bearing, eyeH, pitch, fov, snap]) =>
+    ({ id, district, name, lat, lon, bearing, eyeH, pitch, fov, snap })),
 ];
 
 function parseArgs(argv) {
@@ -273,6 +293,7 @@ with sync_playwright() as p:
                     mid: s.mid,
                     nearVis: lm.nearVis || 0,
                     textures: g.renderer.info.memory.textures,
+                    where: (document.getElementById('where') || {}).textContent || '',
                 };
             }""", tod)
             out_file = os.path.join(cfg["outDir"], f"{vp['id']}_{tod_name}.png")
@@ -293,6 +314,7 @@ with sync_playwright() as p:
                 "mid": metrics["mid"],
                 "nearVis": metrics["nearVis"],
                 "textures": metrics["textures"],
+                "where": metrics["where"],
                 "consoleErrors": len(errors) - err_before,
             })
 
@@ -304,7 +326,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
   let parsed;
   try {
     const out = await new Promise((resolve, reject) => {
-      const child = spawn('python3', ['-c', pyScript, payload], {
+      const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, payload], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stdout = '';
@@ -340,7 +362,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
     console.log(
       `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
       `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
-      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)}`
+      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}`
     );
   }
   console.log('--------------------------------------------------------------------------------------------');

@@ -185,6 +185,8 @@ export const SEOUL_DONGS = [
   { name: '신도림동', gu: '구로구', lat: 37.5085, lon: 126.8905 },
   { name: '고척동', gu: '구로구', lat: 37.4985, lon: 126.8625 },
   { name: '개봉동', gu: '구로구', lat: 37.4935, lon: 126.8545 },
+  { name: '구로동', gu: '구로구', lat: 37.4850, lon: 126.8960 },
+  { name: '가리봉동', gu: '구로구', lat: 37.4835, lon: 126.8875 },
   // 금천구
   { name: '가산동', gu: '금천구', lat: 37.4795, lon: 126.8845 },
   { name: '독산동', gu: '금천구', lat: 37.4675, lon: 126.8975 },
@@ -198,10 +200,14 @@ export const SEOUL_DONGS = [
   { name: '갈현동', gu: '은평구', lat: 37.6215, lon: 126.9175 },
   { name: '응암동', gu: '은평구', lat: 37.5965, lon: 126.9185 },
   { name: '진관동', gu: '은평구', lat: 37.6385, lon: 126.9235 },
+  { name: '증산동', gu: '은평구', lat: 37.5840, lon: 126.9095 },
+  { name: '수색동', gu: '은평구', lat: 37.5800, lon: 126.8960 },
   // 강북구
   { name: '수유동', gu: '강북구', lat: 37.6385, lon: 127.0245 },
   { name: '미아동', gu: '강북구', lat: 37.6225, lon: 127.0265 },
   { name: '번동', gu: '강북구', lat: 37.6315, lon: 127.0375 },
+  { name: '번동', gu: '강북구', lat: 37.6200, lon: 127.0410 },
+  { name: '미아동', gu: '강북구', lat: 37.6130, lon: 127.0285 },
   // 도봉구
   { name: '창동', gu: '도봉구', lat: 37.6535, lon: 127.0465 },
   { name: '쌍문동', gu: '도봉구', lat: 37.6495, lon: 127.0335 },
@@ -238,6 +244,9 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'sebit', name: '세빛섬', gu: '서초구', lat: 37.5121, lon: 126.9953, h: 24, exclusionRadius: 80 },
   { id: 'worldcup', name: '서울월드컵경기장', gu: '마포구', lat: 37.5683, lon: 126.8973, h: 52, exclusionRadius: 60 },
   { id: 'cheongwadae', name: '청와대 본관', gu: '종로구', lat: 37.5866, lon: 126.9748, h: 22, exclusionRadius: 60 },
+  { id: 'sungnyemun', name: '숭례문(남대문)', gu: '중구', lat: 37.55998, lon: 126.97530, h: 22, exclusionRadius: 30 },
+  { id: 'heunginjimun', name: '흥인지문(동대문)', gu: '종로구', lat: 37.571153, lon: 127.009639, h: 21, exclusionRadius: 26 },
+  { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, exclusionRadius: 22 },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
   { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
@@ -245,6 +254,21 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'uos', name: '서울시립대학교', gu: '동대문구', lat: 37.5838, lon: 127.0588, h: 30, zone: 'UOS-rpg' },
   { id: 'knsu', name: '한국체육대학교', gu: '송파구', lat: 37.5194, lon: 127.1310, h: 28, zone: 'knsu-rpg' },
 ];
+
+// 히어로 랜드마크 배제 영역 (원 r 또는 회전 타원 axes=[반경X, 반경Z, ry]) — audit-conflicts·build-chunks 공용
+export function heroLandmarkExclusion(l, toX, toZ) {
+  return { id: l.id, x: toX(l.lon), z: toZ(l.lat), r: l.exclusionRadius || 52, axes: l.exclusionAxes || null };
+}
+
+export function inHeroLandmarkExclusion(ex, x, z) {
+  const dx = x - ex.x, dz = z - ex.z;
+  if (!ex.axes) return dx * dx + dz * dz <= ex.r * ex.r;
+  // LandmarkAssembler 회전 규약(world = (lx·c + lz·s, −lx·s + lz·c))의 역변환
+  const [a, b, ry] = ex.axes;
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const lx = (dx * c - dz * s) / a, lz = (dx * s + dz * c) / b;
+  return lx * lx + lz * lz <= 1;
+}
 
 const DISTRICT_SEEDS = [
   ...SEOUL_DONGS.map(d => ({ lat: d.lat, lon: d.lon, name: d.gu })),

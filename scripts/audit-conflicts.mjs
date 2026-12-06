@@ -8,7 +8,7 @@ import {
   encodeChunk, decodeChunk, encodeHLOD, decodeHLOD,
   RFLAG_BRIDGE,
 } from '../src/chunk-format.js';
-import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
 
 const FIX = process.argv.includes('--fix');
 const FORCE_WORLD_JSON = process.argv.includes('--world-json');
@@ -84,15 +84,10 @@ async function auditChunks() {
     return null;
   };
 
-  // 히어로 랜드마크 배제 반경
+  // 히어로 랜드마크 배제 반경 (원 또는 회전 타원)
   const lmExclusions = (SEOUL_HERO_LANDMARKS || [])
     .filter(l => !l.zone)
-    .map(l => ({
-      id: l.id,
-      x: (l.lon - origin.lon) * origin.kx,
-      z: -(l.lat - origin.lat) * origin.kz,
-      r: l.exclusionRadius || 52,
-    }));
+    .map(l => heroLandmarkExclusion(l, lon => (lon - origin.lon) * origin.kx, lat => -(lat - origin.lat) * origin.kz));
 
   // 1) 모든 청크 디코딩 및 전역 30m 공간 해시 구축
   const G = 30;
@@ -207,7 +202,7 @@ async function auditChunks() {
     const czId = inCampus(b.cx, b.cz, 0);
     if (czId) bc.push({ building: b.id, chunk: b.ck, zone: czId, at: [Math.round(b.cx), Math.round(b.cz)] });
     for (const lm of lmExclusions) {
-      if (Math.hypot(b.cx - lm.x, b.cz - lm.z) <= lm.r) {
+      if (inHeroLandmarkExclusion(lm, b.cx, b.cz)) {
         lmc.push({ building: b.id, chunk: b.ck, landmark: lm.id, at: [Math.round(b.cx), Math.round(b.cz)] });
         break;
       }
@@ -243,7 +238,7 @@ async function auditChunks() {
       let bad = !!inCampus(sx, sz, 0);
       if (!bad) {
         for (const lm of lmExclusions) {
-          if (Math.hypot(sx - lm.x, sz - lm.z) <= lm.r) { bad = true; break; }
+          if (inHeroLandmarkExclusion(lm, sx, sz)) { bad = true; break; }
         }
       }
       if (!bad) {
@@ -412,7 +407,7 @@ async function auditChunks() {
         let bad = !!inCampus(sx, sz, 0);
         if (!bad) {
           for (const lm of lmExclusions) {
-            if (Math.hypot(sx - lm.x, sz - lm.z) <= lm.r) { bad = true; break; }
+            if (inHeroLandmarkExclusion(lm, sx, sz)) { bad = true; break; }
           }
         }
         if (!bad) {
