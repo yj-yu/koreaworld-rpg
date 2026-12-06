@@ -25,9 +25,9 @@ const PHOTO_SPOTS = [
 ];
 
 const HANYANG_GATES = [
-  { id: 'sungnyemun', name: '숭례문 (남대문 · 1398)', gu: '중구', lat: 37.5599, lon: 126.9753, desc: '한양도성 정남문 · 국보 제1호 홍예문과 우진각 2층 누각' },
-  { id: 'yukjo', name: '광화문 · 육조거리 (세종대로)', gu: '종로구', lat: 37.5759, lon: 126.9769, desc: '의정부와 이·호·예·병·형·공 육조 관아가 늘어서던 조선 행정의 심장' },
-  { id: 'heunginjimun', name: '흥인지문 (동대문 · 1398)', gu: '종로구', lat: 37.5712, lon: 127.0095, desc: '도성 동쪽 방어를 위해 반원형 옹성을 두른 한양도성 동대문' },
+  { id: 'sungnyemun', landmarkId: 'sungnyemun', name: '숭례문 (남대문 · 1398)', gu: '중구', desc: '한양도성 정남문 · 국보 제1호 홍예문과 우진각 2층 누각' },
+  { id: 'yukjo', landmarkId: 'gwanghwamun', name: '광화문 · 육조거리 (세종대로)', gu: '종로구', desc: '의정부와 이·호·예·병·형·공 육조 관아가 늘어서던 조선 행정의 심장' },
+  { id: 'heunginjimun', landmarkId: 'heunginjimun', name: '흥인지문 (동대문 · 1398)', gu: '종로구', desc: '도성 동쪽 방어를 위해 반원형 옹성을 두른 한양도성 동대문' },
   { id: 'donuimun', name: '돈의문 터 (서대문 · 1422)', gu: '종로구', lat: 37.5681, lon: 126.9690, desc: '1915년 철거 후 디지털 AR 홀로그램으로 기억되는 서쪽 관문' },
   { id: 'sukjeongmun', name: '숙정문 (북대문 · 북악산)', gu: '종로구', lat: 37.5957, lon: 126.9810, desc: '백악산 능선 위 한양도성 북쪽 주문과 성곽길 전망' },
 ];
@@ -118,6 +118,7 @@ function buildJoseonGateMesh() {
     opacity: 0.92,
   });
   const mesh = new THREE.Mesh(merged, mat);
+  mesh.name = 'time-machine-gate';
   mesh.visible = false;
   return { mesh, geo: merged, mat };
 }
@@ -197,8 +198,9 @@ export function createQuestManager({
   });
 
   const gateSpots = HANYANG_GATES.map(g => {
-    const [x, z] = toXZ(g.lat, g.lon);
-    return { ...g, x, z };
+    const { lat, lon } = g.landmarkId ? SEOUL_HERO_LANDMARKS.find(l => l.id === g.landmarkId) : g;
+    const [x, z] = toXZ(lat, lon);
+    return { ...g, lat, lon, x, z };
   });
 
   // 저장 상태 로드
@@ -301,7 +303,7 @@ export function createQuestManager({
     const gy = heightAt(activeMission.x, activeMission.z);
     beacon.mesh.visible = true;
     beacon.mesh.position.set(activeMission.x, gy, activeMission.z);
-    if (activeMission.kind === 'timemachine') {
+    if (activeMission.kind === 'timemachine' && !activeMission.landmarkId) {
       joseonGate.mesh.visible = true;
       joseonGate.mesh.position.set(activeMission.x, gy, activeMission.z);
     } else {
@@ -577,6 +579,7 @@ export function createQuestManager({
       kind: 'timemachine',
       phase: 'inspect',
       id: gate.id,
+      landmarkId: gate.landmarkId,
       title: '🏯 한양도성·육조거리 타임머신',
       targetName: gate.name,
       x: gate.x,
@@ -593,8 +596,10 @@ export function createQuestManager({
   function update(dt) {
     elapsed += dt;
     if (beacon.mesh.visible) {
+      const groundY = heightAt(beacon.mesh.position.x, beacon.mesh.position.z);
       beacon.mesh.rotation.y += dt * 1.8;
-      beacon.mesh.position.y = heightAt(beacon.mesh.position.x, beacon.mesh.position.z) + 0.15 + Math.sin(elapsed * 3.0) * 0.35;
+      beacon.mesh.position.y = groundY + 0.15 + Math.sin(elapsed * 3.0) * 0.35;
+      if (joseonGate.mesh.visible) joseonGate.mesh.position.y = groundY;
     }
 
     if ((checkT += dt) >= 0.45) {
