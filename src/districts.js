@@ -249,6 +249,11 @@ export const SEOUL_DONGS = [
 // OpenStreetMap way #258637347 (ODbL), local metres from the stadium centroid.
 export const GOCHEOK_DOME_OUTLINE = [[-18.6,-100.6],[1.3,-103.9],[19,-102.2],[36.1,-97.2],[51.6,-86.1],[62.5,-66.2],[69,-51.4],[74.4,-33.4],[76.4,-23],[76.7,-6.8],[75.4,7.2],[71.8,18.9],[67.6,32.4],[54.6,58.6],[38.4,84.8],[32.6,92.8],[24.2,98.4],[14.5,103.3],[0.8,108.8],[-9.6,110.6],[-23.7,108.1],[-35.3,104],[-43.6,99.2],[-48.7,92.8],[-56.2,77.4],[-61.1,59.5],[-65.5,42.4],[-70.1,19.2],[-72.5,-10.4],[-71.2,-28.8],[-66.9,-47.4],[-60,-65.3],[-51,-78.5],[-37.6,-91.8]];
 export const GOCHEOK_DOME_PLINTH_SCALE = 1.03;
+// A10 서울어린이대공원 정문: OSM way #416764452 (ODbL, name=정문, building=yes) 4모서리를 면적 중심 기준 로컬 m(+1.2m 여유)로 변환
+export const CGP_GATE_OUTLINE = [[-0.6,-18.5],[15,-11],[0.6,18.6],[-14.9,11]];
+// A10 서울숲 보행교 2경간 회랑: OSM man_made=bridge #1079985295(±2.3m: 데크 1.53+가로등 0.35) · #1079985291(±3.0m: 데크 2.13+아치 리브 0.5) 중심선 버퍼.
+// 보행교 1 북측 2.85m의 실측 수변 건물(청크 10,4 #1)은 보존. 호수 수면 안에는 청크 건물 0동이라 배제 불요.
+export const SEOUL_FOREST_BRIDGE_CORRIDOR = [[-54.6,29.7],[40.1,-17.3],[71.4,-22.6],[107.8,-41.3],[105,-46.7],[68.6,-28],[38.1,-21.4],[-56.6,25.5]];
 
 export const SEOUL_HERO_LANDMARKS = [
   { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555, exclusionRadius: 52 },
@@ -271,6 +276,8 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'heunginjimun', name: '흥인지문(동대문)', gu: '종로구', lat: 37.571153, lon: 127.009639, h: 21, exclusionRadius: 26 },
   { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, exclusionRadius: 22 },
   { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498196, lon: 126.867048, h: 67.5, exclusionRadius: 115, exclusionOutline: GOCHEOK_DOME_OUTLINE },
+  { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, exclusionRadius: 20, exclusionOutline: CGP_GATE_OUTLINE, exclusionScale: 1 },
+  { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, exclusionRadius: 110, exclusionOutline: SEOUL_FOREST_BRIDGE_CORRIDOR, exclusionScale: 1 },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
   { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
@@ -282,8 +289,8 @@ export const SEOUL_HERO_LANDMARKS = [
 // 히어로 랜드마크 배제 영역 (원 r 또는 회전 타원 axes=[반경X, 반경Z, ry]) — audit-conflicts·build-chunks 공용
 export function heroLandmarkExclusion(l, toX, toZ) {
   const x = toX(l.lon), z = toZ(l.lat);
-  const polygon = l.exclusionOutline?.flatMap(([dx, dz]) =>
-    [x + dx * GOCHEOK_DOME_PLINTH_SCALE, z + dz * GOCHEOK_DOME_PLINTH_SCALE]);
+  const k = l.exclusionScale ?? GOCHEOK_DOME_PLINTH_SCALE;
+  const polygon = l.exclusionOutline?.flatMap(([dx, dz]) => [x + dx * k, z + dz * k]);
   return { id: l.id, x, z, r: l.exclusionRadius || 52, axes: l.exclusionAxes || null, polygon };
 }
 
