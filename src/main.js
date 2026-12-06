@@ -1,4 +1,4 @@
-// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
+﻿// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
@@ -193,6 +193,7 @@ let subwayReal = null, subwayPromise = null;
 let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
+let streetlightsReal = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -328,10 +329,14 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager }) => {
+    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights }) => {
       trafficReal = createTrafficManager({
         scene, manifest, heightAt, st, onToast: toast,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
+      });
+      streetlightsReal = createStreetlights({
+        scene, manifest, heightAt, coverAt, streamer, coll,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
       return trafficReal;
     });
@@ -955,6 +960,7 @@ function loop() {
   zones.update(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
+  streetlightsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
@@ -979,6 +985,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     streamer.update(st.pos, velVec, false, camera);
     zones.update(st.pos);
     landmarks.update(st.pos, camera, clock.elapsedTime);
+    streetlightsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -997,6 +1004,7 @@ window.__game = {
   get weather() { return weatherReal || weatherProxy; },
   get mobile() { return mobileReal || mobileProxy; },
   get landmarks() { return landmarksReal || landmarksProxy; },
+  get streetlights() { return streetlightsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,

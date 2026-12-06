@@ -1,0 +1,3 @@
+
+# 생성물: 매 게이트(audit-conflicts.mjs)에서 재생성되므로 병합 시 현재 브랜치 쪽 유지 (루프 병합 정지 방지)
+audit/conflicts.json merge=ours
