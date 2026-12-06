@@ -164,14 +164,17 @@ assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
+// 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 360KB 유지.
+const TOTAL_JS_GUARD_KB = 360;
 assert.ok(
-  totalJsGzip < 325 * 1024,
-  `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded 325 KB tree-shake guard`
+  totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
+  `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
   `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
-  `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< 325 KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
+  `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
 // 4) dist/ 실브라우저 WebGL + Web Worker 스트리밍 검증

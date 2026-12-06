@@ -55,8 +55,8 @@
 ---
 
 ## Phase 2 — CC0 오픈소스 PBR · 거리/공원 소품 확장 (`docs/ASSETS.md` 연동)
-- [ ] **A11** **Poly Haven CC0 추가 PBR 맵 (기와/화강석/수피)** — 512×512 WebP(추가 총량 `< 300 KiB`), `docs/ASSETS.md` SHA-256 등재, `heritage`/`stone` 랜드마크 버킷에 무-DrawCall 증가 연결
-- [ ] **A12** **서울 보도 소품 CC0 인스턴싱 팩 (가로등 · 버스정류장 쉘터 · 볼라드)** — `InstancedMesh` 공유(추가 Draw Call `<= 4`), 보도 스냅(차도 침범 `0건`), 야간 가로등 발광 연동
+- [x] **A11** **Poly Haven CC0 추가 PBR 맵 (기와/화강석/수피)** — 512×512 WebP(추가 총량 `< 300 KiB`), `docs/ASSETS.md` SHA-256 등재, `heritage`/`stone` 랜드마크 버킷에 무-DrawCall 증가 연결 — **중복 금지: REALISM R01(feat/auto-realism)로 이미 구현됨, 재제작하지 않음**
+- [x] **A12** **서울 보도 소품 CC0 인스턴싱 팩 (가로등 · 버스정류장 쉘터 · 볼라드)** — `InstancedMesh` 공유(추가 Draw Call `<= 4`), 보도 스냅(차도 침범 `0건`), 야간 가로등 발광 연동 — **중복 금지: 가로등은 REALISM R02(src/props/streetlights.js)로 이미 구현됨, 쉘터·볼라드만 필요 시 별도 항목으로 재등록**
 - [ ] **A13** **공원 조경 소품 (정자 · 벤치 · 안내판 · 따릉이 거치대)** — 기존 주요 공원 구역 한정 `InstancedMesh` 배치 및 LOD 컬링
 - [ ] **A14** **전체 신규 3D 에셋·랜드마크 주간/노을/야간 `__game.shot()` 시각 회귀 + `dispose()` 메모리 누수 최종 감사**
 
