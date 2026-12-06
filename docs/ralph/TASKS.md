@@ -29,7 +29,7 @@
 - [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (매 회차 2개 구씩 정밀 보정 후 `DISTRICTS.md` 갱신)
 
 ## Week 4 — RPG 게임플레이 · 대중교통 AI · 아바타/탈것
-- [ ] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/`) 이식 및 커스터마이징 UI
+- [x] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/` 84종 파츠·8프리셋) 이식 및 우측 라이브 커스터마이징 UI(`src/avatar/index.js`, `Shift+K`/`K` 스킨 전환, 단일 Draw Call 얼굴 병합, `Skeleton.dispose()` 무누수 스왑) 완료
 - [x] **T22** `gwanak-rpg` 차량 플릿(`avante`, `grandeur`, `ioniq5police`, `roadster`, `shuttle`, `pcx`) + 경비행기/헬기/낙하산 물리 업그레이드 (차고 `V` · 경광등 `L` · 낙하산 `P`/공중탈출)
 - [ ] **T23** 서울시 버스 노선·배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
 - [ ] **T24** 서울교통공사 역간거리/심도 기반 지하철 운행 + MapLibre GL JS + `es-hangul` 초성 검색 대형 지도 업그레이드

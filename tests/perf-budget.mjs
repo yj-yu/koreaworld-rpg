@@ -220,11 +220,43 @@ with sync_playwright() as p:
         const callsShot = g.renderer.info.render.calls;
         g.endShot();
 
+        // T21 Quaternius 모듈러 아바타 프리셋·부품·헤어·표정 교체 & GPU 무누수 검증
+        g.setSkinMode('avatar', true);
+        await g.avatar.ensureReady();
+        const avatarPresets = g.avatar.presets.length;
+        const avatarParts = g.avatar.parts.length;
+        await g.avatar.apply({ preset: 'casual-f', face: 8, brow: 2, mouth: 3, cheek: 1, hair: 'f-soldier-head', colors: { top: '#1a5fb4', hair: '#1d1b1a' } }, false);
+        await g.avatar.apply({ preset: 'office', face: 1, brow: 1, mouth: 1, cheek: 0 }, false);
+        await g.avatar.apply({ preset: 'punk-f', face: 12, brow: 4, mouth: 5, cheek: 2 }, false);
+        await g.avatar.apply({ preset: 'hoodie', face: 2, brow: 0, mouth: 1, cheek: 1 }, false);
+        g.tick(4, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const callsAvatar = g.renderer.info.render.calls;
+        const memAvatar1 = { ...g.renderer.info.memory };
+
+        await g.avatar.apply({ preset: 'casual-f', face: 8, brow: 2, mouth: 3, cheek: 1, hair: 'f-soldier-head', colors: { top: '#1a5fb4', hair: '#1d1b1a' } }, false);
+        await g.avatar.apply({ preset: 'office', face: 1, brow: 1, mouth: 1, cheek: 0 }, false);
+        await g.avatar.apply({ preset: 'punk-f', face: 12, brow: 4, mouth: 5, cheek: 2 }, false);
+        await g.avatar.apply({ preset: 'hoodie', face: 2, brow: 0, mouth: 1, cheek: 1 }, false);
+        g.tick(4, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const memAvatar2 = { ...g.renderer.info.memory };
+
+        g.keys.add('KeyW');
+        g.tick(8, 1/60);
+        const avatarWalkClip = g.avatar.clip;
+        g.keys.delete('KeyW');
+
+        const wardrobeOpened = await g.avatar.toggleWardrobe(true);
+        const wardrobeClosed = !(await g.avatar.toggleWardrobe(false));
+        g.setSkinMode('suit', true);
+
         return {
             stats: s0,
             prewarm,
             calls: calls0,
             callsShot,
+            callsAvatar,
             tris: tris0,
             signMeshes,
             tod1, tod2, cutOn, cutOff, qMed, qHigh,
@@ -235,6 +267,9 @@ with sync_playwright() as p:
             planeSpd: +planeSpd.toFixed(1),
             memSwap1, memSwap2,
             memChunk1, memChunk2,
+            avatarPresets, avatarParts, avatarWalkClip,
+            wardrobeOpened, wardrobeClosed,
+            memAvatar1, memAvatar2,
             shotInfo,
         };
     }""")
@@ -263,6 +298,7 @@ try {
   assert.ok(report.prewarm?.prewarmed, 'Expected shader pre-warming at boot');
   assert.ok(report.calls <= BUDGET.maxDrawCalls, `Draw calls ${report.calls} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsShot <= BUDGET.maxDrawCalls, `Shot draw calls ${report.callsShot} exceeded budget ${BUDGET.maxDrawCalls}`);
+  assert.ok(report.callsAvatar <= BUDGET.maxDrawCalls, `Avatar draw calls ${report.callsAvatar} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.equal(report.tod1, 'sunset');
   assert.equal(report.tod2, 'night');
   assert.equal(report.cutOn, true);
@@ -275,15 +311,21 @@ try {
   assert.equal(report.memSwap2.textures, report.memSwap1.textures, `Fleet texture leak: ${report.memSwap1.textures} -> ${report.memSwap2.textures}`);
   assert.ok(report.memChunk2.geometries <= report.memChunk1.geometries, `Chunk geometry leak: ${report.memChunk1.geometries} -> ${report.memChunk2.geometries}`);
   assert.ok(report.memChunk2.textures <= report.memChunk1.textures, `Chunk texture leak: ${report.memChunk1.textures} -> ${report.memChunk2.textures}`);
+  assert.ok(report.avatarPresets >= 8 && report.avatarParts >= 80, `Expected >=8 presets and >=80 parts, got ${report.avatarPresets}/${report.avatarParts}`);
+  assert.ok(report.avatarWalkClip === 'walk' || report.avatarWalkClip === 'run', `Expected walk/run clip, got ${report.avatarWalkClip}`);
+  assert.ok(report.wardrobeOpened && report.wardrobeClosed, 'Avatar wardrobe toggle failed');
+  assert.equal(report.memAvatar2.geometries, report.memAvatar1.geometries, `Avatar geometry leak: ${report.memAvatar1.geometries} -> ${report.memAvatar2.geometries}`);
+  assert.equal(report.memAvatar2.textures, report.memAvatar1.textures, `Avatar texture leak: ${report.memAvatar1.textures} -> ${report.memAvatar2.textures}`);
   assert.ok(typeof report.shotInfo.ground === 'number');
 
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (shader prewarm: ${report.prewarm.prewarmMs} ms)`);
-  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}) / budget ${BUDGET.maxDrawCalls} (target <=130)`);
+  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}) / budget ${BUDGET.maxDrawCalls} (target <=130)`);
   console.log(`  triangles:   ${report.tris.toLocaleString()}`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  streamedKB:  ${(report.stats.bytesFetched / 1024).toFixed(1)} KB (HLOD blocks: ${report.stats.hlodBlocks})`);
-  console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet & chunk cycles)`);
+  console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet, chunk & avatar cycles)`);
+  console.log(`  T21 avatar:  ${report.avatarPresets} presets / ${report.avatarParts} parts OK (clip=${report.avatarWalkClip}, wardrobe OK, 0 GPU leaks)`);
   console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
 } finally {

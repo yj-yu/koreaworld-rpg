@@ -50,7 +50,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 // ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
-let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager;
+let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager, createAvatarManager;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -89,7 +89,10 @@ try {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
   });
-  ({ createFleetManager } = await import('./fleet/index.js'));
+  [{ createFleetManager }, { createAvatarManager }] = await Promise.all([
+    import('./fleet/index.js'),
+    import('./avatar/index.js'),
+  ]);
 
   env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
 } catch (e) {
@@ -141,11 +144,25 @@ for (const p of manifest.places || []) {
 // ── 상태 ─────────────────────────────────────────────
 const skins = { suit: makeSuit(), casual: makePerson() };
 let person = skins.suit; scene.add(person);
+let avatar = null;
+function setSkinMode(mode, silent = false) {
+  const wantCasual = mode === 'casual' || mode === 'avatar';
+  const next = wantCasual ? skins.casual : skins.suit;
+  if (next !== person) {
+    next.position.copy(person.position);
+    next.quaternion.copy(person.quaternion);
+    next.visible = person.visible;
+    scene.remove(person);
+    scene.add(next);
+    person = next;
+  }
+  if (wantCasual) avatar?.ensureReady();
+  if (!silent) toast(person === skins.suit ? '🛡 스카이 슈트' : '👕 모듈러 아바타');
+  return person === skins.suit ? 'suit' : 'avatar';
+}
 function swapSkin() {
-  const next = person === skins.suit ? skins.casual : skins.suit;
-  next.position.copy(person.position); next.quaternion.copy(person.quaternion); next.visible = person.visible;
-  scene.remove(person); scene.add(next); person = next;
-  toast(person === skins.suit ? '🛡 스카이 슈트' : '👕 평상복');
+  const mode = setSkinMode(person === skins.suit ? 'avatar' : 'suit', false);
+  try { localStorage.setItem('seoulworld.skin.v1', mode); } catch {}
 }
 
 const st = {
@@ -161,6 +178,15 @@ st.car.pos.y = heightAt(st.car.pos.x, st.car.pos.z);
 const fleet = createFleetManager({
   scene, st, coll, heightAt, clampWorld, onToast: toast,
   onModeChange: act => { if (act === 'summon') toggleCar(true); },
+});
+
+avatar = createAvatarManager({
+  st, camera, coll, skins,
+  getPerson: () => person,
+  setSkinMode,
+  setMode: m => setMode(m),
+  assetUrl,
+  onToast: toast,
 });
 
 const keys = new Set();
@@ -181,7 +207,10 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'KeyG') setMode(st.mode === 'fly' ? 'walk' : 'fly');
   if (e.code === 'KeyM') map.toggleBig(st);
-  if (e.code === 'KeyK') swapSkin();
+  if (e.code === 'KeyK') {
+    if (e.shiftKey) avatar.toggleWardrobe();
+    else swapSkin();
+  }
   if (e.code === 'KeyT') env.cycleTod();
   if (e.code === 'KeyX') env.toggleCutaway();
   if (e.code === 'KeyQ') env.cycleQuality();
@@ -190,6 +219,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') {
     if (fleet.garageOpen) fleet.toggleGarage(false);
     if (map.bigOpen) map.toggleBig(st);
+    if (avatar.wardrobeOpen) avatar.toggleWardrobe(false);
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -197,7 +227,9 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
-canvas.addEventListener('click', () => { if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch?.(() => {}); });
+canvas.addEventListener('click', () => {
+  if (!document.pointerLockElement && !avatar.wardrobeOpen) canvas.requestPointerLock?.()?.catch?.(() => {});
+});
 let drag = null;
 canvas.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; });
 addEventListener('mouseup', () => { drag = null; });
@@ -465,7 +497,11 @@ function updateHud(dt) {
 $('start').onclick = () => {
   $('loading').style.display = 'none';
   canvas.requestPointerLock?.()?.catch?.(() => {});
-  toast('📍 서울 오픈월드 — V 차고·항공 · G 비행 · F 타기 · T 시간대 · F3 성능');
+  try {
+    if (localStorage.getItem('seoulworld.skin.v1') === 'avatar') setSkinMode('avatar', true);
+    else if (localStorage.getItem('seoulworld.avatar.v1')) avatar.ensureReady();
+  } catch {}
+  toast('📍 서울 오픈월드 — V 차고·항공 · Shift+K 아바타 · G 비행 · F 타기 · F3 성능');
 };
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
@@ -477,6 +513,7 @@ function loop() {
   if (st.mode === 'walk') updateWalk(dt);
   else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec);
+  avatar.update(dt, st, fleet, velVec);
   if (st.mode === 'drive') $('spd').textContent = Math.abs(Math.round(st.car.speed * 3.6));
   updateCamera(dt);
   streamer.update(st.pos, velVec, false, camera);
@@ -519,6 +556,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     if (st.mode === 'walk') updateWalk(dt);
     else if (st.mode === 'fly') updateFly(dt);
     fleet.update(dt, keys, velVec);
+    avatar.update(dt, st, fleet, velVec);
     updateCamera(dt);
     streamer.update(st.pos, velVec, false, camera);
     streamer.flushCommits(1.8);
@@ -528,5 +566,5 @@ const tick = (n = 1, dt = 1 / 60) => {
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, fleet, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, fleet, avatar, setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
 };
