@@ -220,7 +220,7 @@ class LandmarkAssembler {
     ];
   }
   // 회전 가능한 직육면체 (bottom y0 ~ y0+h)
-  box(bucket, cx, y0, cz, w, h, d, ry, hex, bayW = 0, floorH = 0) {
+  box(bucket, cx, y0, cz, w, h, d, ry, hex, bayW = 0, floorH = 0, capBottom = false) {
     const g = this.b[bucket];
     const hx = w * 0.5, hz = d * 0.5, y1 = y0 + h;
     const cs = Math.cos(ry), sn = Math.sin(ry);
@@ -242,6 +242,7 @@ class LandmarkAssembler {
     g.pushQuad(...p00, ...p01, ...q01, ...q00, rL, gL, bL, uD, vH);
     g.pushQuad(...p11, ...p10, ...q10, ...q11, rR, gR, bR, uD, vH);
     g.pushQuad(...q01, ...q11, ...q10, ...q00, rT, gT, bT, w / UV_METRIC, d / UV_METRIC);
+    if (capBottom) g.pushQuad(...p00, ...p10, ...p11, ...p01, rB, gB, bB, w / UV_METRIC, d / UV_METRIC);
   }
   // 테이퍼 다각기둥 / 원통 / 팔각 타워
   frustum(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, ry, hex, bayW = 0, floorH = 0, capTop = true, capBot = false) {
@@ -477,11 +478,17 @@ class LandmarkAssembler {
     const rL = pt(-rhw - 0.35, y0 + h + 0.25, 0), rR = pt(rhw + 0.35, y0 + h + 0.25, 0);
     this.box('heritage', rL[0], rL[1], rL[2], 0.85, 0.95, 0.85, ry, ridgeHex);
     this.box('heritage', rR[0], rR[1], rR[2], 0.85, 0.95, 0.85, ry, ridgeHex);
-    const rTopL = pt(-rhw, y0 + h + 0.1, 0), rTopR = pt(rhw, y0 + h + 0.1, 0);
-    this.beam('heritage', ...rTopL, ...e01, 0.26, ridgeHex);
-    this.beam('heritage', ...rTopL, ...e00, 0.26, ridgeHex);
-    this.beam('heritage', ...rTopR, ...e11, 0.26, ridgeHex);
-    this.beam('heritage', ...rTopR, ...e10, 0.26, ridgeHex);
+    // 추녀마루를 기와 사면과 같은 구간으로 나누어 곡면에서 뜨지 않도록 한다.
+    for (const sideZ of [-1, 1]) {
+      for (const sideX of [-1, 1]) {
+        let prev = slopePt(sideZ, sideX, 0);
+        for (let i = 1; i <= ny; i++) {
+          const next = slopePt(sideZ, sideX, i / ny);
+          this.beam('heritage', ...prev, ...next, 0.26, ridgeHex);
+          prev = next;
+        }
+      }
+    }
   }
   // 3D 구조 트러스·케이블·다이아그리드 빔
   beam(bucket, x0, y0, z0, x1, y1, z1, thick, hex) {
@@ -904,12 +911,12 @@ function buildSeoulStation(A) {
     A.frustum('stone', 38.0, 1.4, cz, 0.55, 0.55, 0.48, 0.48, 12.2, 8, 0, 0xf0eae0, 0, 0, false, false);
   }
   // 삼각 페디먼트 + 시계 + 동측 차양 캐노피
-  A.box('stone', 36.8, 14.4, 0, 3.4, 1.2, 19.2, 0, 0xebe4d8);
+  A.box('stone', 37.1, 13.4, 0, 3.4, 2.2, 19.2, 0, 0xebe4d8, 0, 0, true);
   A.box('stone', 36.6, 15.6, 0, 2.8, 1.5, 13.0, 0, 0xe4ddd0);
   A.box('stone', 36.4, 17.1, 0, 2.4, 1.4, 7.2, 0, 0xe4ddd0);
   A.frustum('glow', 38.1, 15.8, 0, 1.2, 1.2, 1.2, 1.2, 0.35, 12, 0, 0xfff3c4);
   A.box('metal', 39.8, 6.8, 0, 4.2, 0.45, 13.5, 0, 0x4b5563);
-  A.box('glow', 38.4, 13.8, 0, 0.35, 0.35, 18.0, 0, 0xffd28a);
+  A.box('glow', 38.6, 13.8, 0, 0.35, 0.35, 18.0, 0, 0xffd28a);
 
   // 중앙 비잔틴 청동 녹청 리브 돔 + 12창 아치 석조 드럼 + 큐폴라 랜턴 + 양측 코너 큐폴라
   A.frustum('stone', 24, 14.4, 0, 8.8, 8.8, 8.6, 8.6, 5.8, 12, 0, 0xe0d8cc);
@@ -950,7 +957,7 @@ function buildAssembly(A) {
     A.frustum('stone', 44, 9, j * 12, 1.3, 1.3, 1.2, 1.2, 20, 8, 0, 0xf2eee4, 0, 0, false, false);
   }
   // 상부 엔타블러처 + 팔각 석조 드럼 + 시그니처 24리브 청록색 돔 (58m)
-  A.box('stone', 0, 29, 0, 94, 4.5, 74, 0, 0xe4e0d6);
+  A.box('stone', 0, 29, 0, 94, 4.5, 74, 0, 0xe4e0d6, 0, 0, true);
   A.frustum('stone', 0, 33.5, 0, 23, 23, 22, 22, 8, 8, 0, 0xdcd8ce);
   A.dome('heritage', 0, 41.5, 0, 21.5, 16.5, 21.5, 24, 8, 0x3b8a78, { ribs: 24, ribHex: 0x265f52, lantern: true, lanternHex: 0x3b8a78 });
 }
@@ -1156,7 +1163,9 @@ function buildCheongwadae(A) {
       const lz = 11.4 - k * 4.4 * Math.sin(side * 0.14);
       A.frustum('stone', lx, 2.6, lz, 0.42, 0.42, 0.38, 0.38, 7.2, 8, 0, 0xf4f0e6, 0, 0, false, false);
     }
-    A.box('glow', side * 35, 9.8, 11.4, 22, 0.22, 0.22, side * 0.14, 0xffd896);
+    // 열주 상단(9.8m)을 날개 처마 아래 띠장으로 연결하고 띠 밑에 조명을 붙인다.
+    A.box('stone', side * 35, 9.75, 3.2, 24.4, 0.55, 17.4, side * 0.14, 0xebe6dc, 0, 0, true);
+    A.box('glow', side * 35, 9.56, 11.4, 22, 0.20, 0.22, side * 0.14, 0xffd896);
     A.koreanRoof(side * 35, 10.2, 3.2, 29, 20.5, 5.8, side * 0.14, 0x1b4f91, 0x245844, 0x6b9bd2);
   }
 }
