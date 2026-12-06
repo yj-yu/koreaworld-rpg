@@ -1,7 +1,7 @@
 {
-  "name": "city",
-  "version": "1.0.0",
-  "description": "",
+  "name": "seoulworld-rpg",
+  "version": "0.1.0",
+  "description": "Seoul World RPG — 서울 25개 자치구 전역 3D 오픈월드 RPG",
   "main": "index.js",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "data": "node scripts/fetch-osm.mjs && node scripts/fetch-terrain.mjs && node scripts/fetch-overture.mjs && node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
     "build-data": "node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
     "build-chunks": "node scripts/build-chunks.mjs",
+    "fetch-corridor": "node scripts/fetch-seoul-corridor.mjs",
     "fetch-vworld": "node scripts/fetch-vworld.mjs",
     "import-vworld-shp": "node scripts/import-vworld-shp.mjs",
     "fetch-shops": "node scripts/fetch-shops.mjs",

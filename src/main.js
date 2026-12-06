@@ -9,6 +9,7 @@ import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
+import { buildHanRiverSystem } from './hanriver.js';
 
 const $ = id => document.getElementById(id);
 const bar = $('bar').firstElementChild;
@@ -46,7 +47,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 // ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
-let manifest, streamer, coll, map, zones, env;
+let manifest, streamer, coll, map, zones, env, hanRiver;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -66,8 +67,9 @@ try {
   ]);
 
   initTerrainData(manifest.grid, heightBuf, coverBuf);
-  await step('지형 메쉬 생성 중…', 0.52);
+  await step('지형 · 한강 교량 27개 생성 중…', 0.52);
   buildTerrain(scene);
+  hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
   await step('Web Worker 스트리머 초기화 중…', 0.62);
   streamer = createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf);
@@ -468,6 +470,7 @@ function loop() {
   updateCamera(dt);
   streamer.update(st.pos, velVec);
   zones.update(st.pos);
+  hanRiver?.update(clock.elapsedTime, sunDir, env.perf.tod);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
@@ -495,5 +498,5 @@ const tick = (n = 1, dt = 1 / 60) => {
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
 };

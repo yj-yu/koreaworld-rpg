@@ -1,7 +1,7 @@
-name = "seoul-world-rpg"
+name = "seoulworld-rpg"
 compatibility_date = "2026-12-01"
 pages_build_output_dir = "dist"
 
 # 대용량 서울 25개 구 청크 및 랜드마크 GLB를 Cloudflare R2로 분리할 때:
-# 1) wrangler r2 bucket create seoul-world-assets
-# 2) Pages 환경변수에 VITE_ASSET_BASE_URL=https://assets.<your-domain>/ 설정
+# 1) wrangler r2 bucket create seoulworld-rpg-assets
+# 2) Cloudflare Pages 환경변수에 VITE_ASSET_BASE_URL=https://assets.<your-domain>/ 설정
