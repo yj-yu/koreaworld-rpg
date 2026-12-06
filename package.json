@@ -13,6 +13,7 @@
     "fetch-vworld": "node scripts/fetch-vworld.mjs",
     "import-vworld-shp": "node scripts/import-vworld-shp.mjs",
     "fetch-shops": "node scripts/fetch-shops.mjs",
+    "fetch-seoul-open": "node scripts/fetch-seoul-open.mjs",
     "check-apis": "node scripts/check-apis.mjs",
     "perf": "node tests/perf-budget.mjs"
   },
