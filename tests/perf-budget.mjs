@@ -206,8 +206,9 @@ assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
-// Allow the measured 328.1 KB bundle while keeping the separate 300 KB boot limit.
-const TOTAL_JS_GUARD_KB = 330;
+// 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 360KB 유지. (오케스트레이터 통합 기준값 — 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 360;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
