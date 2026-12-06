@@ -231,6 +231,10 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   return {
     applyTod, cycleTod, toggleCutaway, setQuality, cycleQuality,
     togglePerf, recordFrame,
+    syncLandmarks: () => {
+      landmarks?.setTod?.(TOD_PRESETS[todIndex]);
+      landmarks?.setCutaway?.(cutaway);
+    },
     get tod() { return TOD_PRESETS[todIndex].id; },
     get perf() { return refreshLiveTelemetry(); },
     get cutaway() { return cutaway; },

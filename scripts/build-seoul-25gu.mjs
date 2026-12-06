@@ -174,22 +174,29 @@ function buildGlobalDem(waterPolys) {
     }
   }
 
-  // 한강 및 주요 하천 수면 아래 지형 굴착 (waterY = 5.5m 기준 <= 3.2m)
+  // 한강 및 주요 하천(지반 <= 14m) 수면 아래만 지형 굴착 (고지대 연못·분수는 싱크홀 방지를 위해 원지반 유지)
   for (const wp of waterPolys) {
     const i0 = Math.max(0, Math.floor((wp.x0 - x0) / cell));
     const i1 = Math.min(nx - 1, Math.ceil((wp.x1 - x0) / cell));
     const j0 = Math.max(0, Math.floor((wp.z0 - z0) / cell));
     const j1 = Math.min(nz - 1, Math.ceil((wp.z1 - z0) / cell));
+    let minSample = Infinity;
+    const cells = [];
     for (let j = j0; j <= j1; j++) {
       const wz = z0 + j * cell;
       for (let i = i0; i <= i1; i++) {
         const wx = x0 + i * cell;
         if (pipFlat(wx, wz, wp.poly)) {
           const idx = j * nx + i;
-          C8[idx] = 3;
-          if (H16[idx] > 32) H16[idx] = 32; // 3.2m
+          cells.push(idx);
+          if (H16[idx] < minSample) minSample = H16[idx];
         }
       }
+    }
+    const isLowRiver = minSample <= 140; // 14.0m
+    for (const idx of cells) {
+      C8[idx] = 3;
+      if (isLowRiver && H16[idx] > 32) H16[idx] = 32; // 3.2m
     }
   }
 
@@ -499,8 +506,47 @@ async function main() {
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  // 2-Tier DEM 타일 기록 (활성 청크 주변 2km 이내 타일만 선별 저장해 용량 최적화)
+  // 2-Tier DEM 타일 기록 (주요 간선도로 노이즈 평탄화 후 활성 청크 주변 2km 이내 타일 선별 저장)
   const gX0 = G.x0, gZ0 = G.z0, gNx = G.nx, gNz = G.nz, gCell = G.cell;
+  {
+    const R = new Float32Array(gNx * gNz).fill(Infinity);
+    for (const ch of chunks.values()) {
+      for (const r of ch.roads) {
+        if (r.c > 3 || (r.flags & chunkFmt.RFLAG_BRIDGE)) continue;
+        const P = r.pts, pad = r.w * 0.5 + 28;
+        for (let k = 0; k + 3 < P.length; k += 2) {
+          const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
+          const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - gX0) / gCell));
+          const i1 = Math.min(gNx - 1, Math.ceil((Math.max(ax, bx) + pad - gX0) / gCell));
+          const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - gZ0) / gCell));
+          const j1 = Math.min(gNz - 1, Math.ceil((Math.max(az, bz) + pad - gZ0) / gCell));
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+            const wx = gX0 + i * gCell, wz = gZ0 + j * gCell;
+            let t = ((wx - ax) * dx + (wz - az) * dz) / L;
+            if (t < 0) t = 0; else if (t > 1) t = 1;
+            const d = Math.hypot(wx - ax - t * dx, wz - az - t * dz) - r.w * 0.5;
+            const q = j * gNx + i;
+            if (d < R[q]) R[q] = d;
+          }
+        }
+      }
+    }
+    const S = new Float32Array(gNx * gNz), N = new Float32Array(gNx * gNz);
+    for (let q = 0; q < H16.length; q++) if (R[q] <= 6 && C8[q] !== 3 && C8[q] !== 7) { S[q] = H16[q] / 10; N[q] = 1; }
+    const blur = (A, rad) => {
+      const T = new Float32Array(A.length), U = new Float32Array(A.length);
+      for (let j = 0; j < gNz; j++) { let s = 0; for (let i = -rad; i < gNx + rad; i++) { if (i + rad >= 0 && i + rad < gNx) s += A[j * gNx + i + rad]; if (i - rad - 1 >= 0 && i - rad - 1 < gNx) s -= A[j * gNx + i - rad - 1]; if (i >= 0 && i < gNx) T[j * gNx + i] = s; } }
+      for (let i = 0; i < gNx; i++) { let s = 0; for (let j = -rad; j < gNz + rad; j++) { if (j + rad >= 0 && j + rad < gNz) s += T[(j + rad) * gNx + i]; if (j - rad - 1 >= 0 && j - rad - 1 < gNz) s -= T[(j - rad - 1) * gNx + i]; if (j >= 0 && j < gNz) U[j * gNx + i] = s; } }
+      return U;
+    };
+    const s1 = blur(blur(S, 4), 4), n1 = blur(blur(N, 4), 4);
+    for (let q = 0; q < H16.length; q++) {
+      if (R[q] > 28 || C8[q] === 3 || C8[q] === 7 || n1[q] < 1) continue;
+      const w = R[q] <= 6 ? 1 : 1 - (R[q] - 6) / 22;
+      H16[q] = Math.round(((H16[q] / 10) * (1 - w) + (s1[q] / n1[q]) * w) * 10);
+    }
+  }
   const gX1 = gX0 + (gNx - 1) * gCell, gZ1 = gZ0 + (gNz - 1) * gCell;
   const sampleH = (x, z) => {
     const fx = Math.min(Math.max((x - gX0) / gCell, 0), gNx - 1.0001);

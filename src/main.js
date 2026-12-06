@@ -97,7 +97,14 @@ try {
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
   }, { origin: manifest.origin, coll, isCutaway: () => !!env?.cutaway });
 
-  env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
+  env = createEnvironment({
+    renderer, scene, sky, sun, sunDir, hemi, streamer,
+    landmarks: {
+      setTod: p => landmarksReal?.setTod?.(p),
+      setCutaway: on => landmarksReal?.setCutaway?.(on),
+    },
+    onToast: toast,
+  });
 } catch (e) {
   $('lmsg').textContent = '불러오지 못했어요: ' + e.message; console.error(e); throw e;
 }
@@ -200,7 +207,18 @@ let weatherReal = null, weatherPromise = null;
 let subwayReal = null, subwayPromise = null;
 let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
+let landmarksReal = null, landmarksPromise = null;
 let univOnline = null;
+
+const landmarksProxy = {
+  get entries() { return landmarksReal ? landmarksReal.entries : []; },
+  setTod: p => landmarksReal?.setTod?.(p),
+  setCutaway: on => landmarksReal?.setCutaway?.(on),
+  update: (pos, cam, t) => landmarksReal?.update?.(pos, cam, t),
+  stats: () => (landmarksReal ? landmarksReal.stats() : { total: 0, nearVis: 0, farVis: 0 }),
+  get: id => landmarksReal?.get?.(id) || null,
+  ensureReady: () => ensureLandmarks(),
+};
 
 const fleetProxy = {
   root: { position: new THREE.Vector3(), rotation: { y: 0 } },
@@ -400,10 +418,31 @@ async function ensureMobile() {
   return mobilePromise;
 }
 
+async function ensureLandmarks() {
+  if (landmarksReal) return landmarksReal;
+  if (!landmarksPromise) {
+    landmarksPromise = import('./landmarks/index.js').then(({ createLandmarkManager }) => {
+      landmarksReal = createLandmarkManager({
+        scene,
+        origin: manifest.origin,
+        heightAt,
+        hasTerrainAt: streamer.hasTerrainAt,
+        coll,
+        zeroHitch,
+        onToast: toast,
+      });
+      env?.syncLandmarks?.();
+      landmarksReal.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0);
+      return landmarksReal;
+    });
+  }
+  return landmarksPromise;
+}
+
 function ensureAll() {
   return Promise.all([
     ensureFleet(), ensureAvatar(), ensureTraffic(),
-    ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(),
+    ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(), ensureLandmarks(),
   ]);
 }
 
@@ -414,6 +453,7 @@ const weather = weatherProxy;
 const subway = subwayProxy;
 let quests = questsProxy;
 const mobile = mobileProxy;
+const landmarks = landmarksProxy;
 
 {
   const fb = $('fleet-btn');
@@ -598,6 +638,8 @@ async function teleport(x, z) {
     person.position.copy(st.pos);
     updateCamera(1 / 60);
   }
+  await ensureLandmarks();
+  landmarks.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0);
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
 }
@@ -731,6 +773,7 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
   person.visible = false;
   updateCamera(1 / 60);
+  landmarks.update(st.pos, camera, clock.elapsedTime);
   zeroHitch.updateLabels(labels, camera, true);
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
@@ -881,6 +924,7 @@ $('start').onclick = () => {
   void ensureSubway();
   void ensureTraffic();
   void ensureFleet();
+  void ensureLandmarks();
   toast('📍 서울 25구 전역 개통 — U 지하철 · J 퀘스트·도감 · V 차고·항공 · N 날씨·바람길 · M 큰지도');
 };
 const clock = new THREE.Clock();
@@ -902,6 +946,7 @@ function loop() {
   updateCamera(dt);
   streamer.update(st.pos, velVec, false, camera);
   zones.update(st.pos);
+  landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
@@ -926,6 +971,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     updateCamera(dt);
     streamer.update(st.pos, velVec, false, camera);
     zones.update(st.pos);
+    landmarks.update(st.pos, camera, clock.elapsedTime);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -943,8 +989,9 @@ window.__game = {
   get subway() { return subwayReal || subwayProxy; },
   get weather() { return weatherReal || weatherProxy; },
   get mobile() { return mobileReal || mobileProxy; },
+  get landmarks() { return landmarksReal || landmarksProxy; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

@@ -1523,6 +1523,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   return {
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
+    hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, setQuality, setSignGlow,
     resetPerfCounters, stats,
   };

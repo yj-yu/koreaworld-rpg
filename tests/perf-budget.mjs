@@ -251,9 +251,11 @@ with sync_playwright() as p:
         const tod2 = g.env.cycleTod().id;
         const cutOn = g.env.toggleCutaway(true);
         const cutWallOn = g.streamer.mats.wall.transparent === true && g.streamer.mats.wall.opacity < 0.5 && g.streamer.mats.wall.depthWrite === false;
+        const lmCutOn = g.landmarks?.mats?.glass?.transparent === true && g.landmarks?.mats?.glass?.depthWrite === false;
         g.renderer.render(g.scene, g.camera);
         const cutOff = g.env.toggleCutaway(false);
         const cutWallOff = g.streamer.mats.wall.transparent === false && g.streamer.mats.wall.opacity === 1 && g.streamer.mats.wall.depthWrite === true;
+        const lmCutOff = g.landmarks?.mats?.glass?.transparent === false && g.landmarks?.mats?.glass?.depthWrite === true;
         const qMed = g.env.setQuality('med');
         const qHigh = g.env.setQuality('high');
         g.env.applyTod(0);
@@ -587,6 +589,29 @@ with sync_playwright() as p:
         await drainChunkCycle(sx, sz);
         const memChunk2 = { ...g.renderer.info.memory };
 
+        // T16 서울 핵심 랜드마크 Top 15 · Draw Calls · 광화문 홍예문 보행 통과 검증
+        const lmStatsCity = g.landmarks?.stats?.() || {};
+        await g.shot(37.5105, 127.1005, 38, 12, 22, 75, 0);
+        g.tick(2, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const callsLotte = g.renderer.info.render.calls;
+        const lmStatsLotte = g.landmarks?.stats?.() || {};
+        g.endShot();
+
+        let gwanghwamunWalked = false;
+        const gwLm = g.landmarks?.get?.('gwanghwamun');
+        if (gwLm) {
+          g.setMode('walk');
+          await g.teleport(gwLm.x, gwLm.z + 10);
+          g.st.camYaw = 0;
+          g.keys.add('ShiftLeft');
+          g.keys.add('KeyW');
+          g.tick(160, 1/60);
+          g.keys.delete('KeyW');
+          g.keys.delete('ShiftLeft');
+          gwanghwamunWalked = g.st.pos.z < gwLm.z - 6 && Math.abs(g.st.pos.x - gwLm.x) < 2.2;
+        }
+
         return {
             stats: s0,
             perf: perf0,
@@ -595,6 +620,12 @@ with sync_playwright() as p:
             callsShot,
             callsAvatar,
             callsSeoultech,
+            callsLotte,
+            lmStatsCity,
+            lmStatsLotte,
+            lmCutOn,
+            lmCutOff,
+            gwanghwamunWalked,
             tris: tris0,
             signMeshes,
             tod1, liveTod1, tod2, cutOn, cutOff, cutWallOn, cutWallOff, qMed, qHigh,
@@ -650,7 +681,7 @@ try {
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
   assert.ok(report.bootMs <= BUDGET.maxBootMs, `Boot time ${report.bootMs}ms exceeded ${BUDGET.maxBootMs}ms`);
-  const eagerLazy = (report.bootJs || []).filter(f => /^(avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f));
+  const eagerLazy = (report.bootJs || []).filter(f => /^(landmarks|avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f));
   assert.deepEqual(eagerLazy, [], `SENTINEL-05 lazy modules loaded eagerly at boot: ${eagerLazy.join(', ')}`);
   assert.ok(report.prewarm?.prewarmed, 'Expected shader pre-warming at boot');
   assert.ok(report.stats.near >= 4, `Expected >=4 near chunks loaded, got ${report.stats.near}`);
@@ -658,6 +689,11 @@ try {
   assert.ok(report.calls <= BUDGET.maxDrawCalls, `Draw calls ${report.calls} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsShot <= BUDGET.maxDrawCalls, `Shot draw calls ${report.callsShot} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsAvatar <= BUDGET.maxDrawCalls, `Avatar draw calls ${report.callsAvatar} exceeded budget ${BUDGET.maxDrawCalls}`);
+  assert.ok(report.callsLotte <= BUDGET.maxDrawCalls, `Lotte Tower draw calls ${report.callsLotte} exceeded budget ${BUDGET.maxDrawCalls}`);
+  assert.ok((report.lmStatsLotte?.total || 0) >= 15, `Expected >=15 Top Seoul hero landmarks, got ${report.lmStatsLotte?.total}`);
+  assert.ok((report.lmStatsLotte?.nearVis || 0) >= 1, 'Expected Lotte Tower near hero landmark visible at Jamsil');
+  assert.ok(report.lmCutOn && report.lmCutOff, 'T16 landmarks S-Map cutaway sync failed');
+  assert.ok(report.gwanghwamunWalked, 'T16 Gwanghwamun central hongyemun portal was not walkable');
   assert.equal(report.tod1, 'sunset');
   assert.equal(report.liveTod1, 'sunset');
   assert.equal(report.tod2, 'night');
@@ -718,7 +754,8 @@ try {
 
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (budget <= ${BUDGET.maxBootMs} ms, shader prewarm: ${report.prewarm.prewarmMs} ms)`);
-  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
+  console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}, lotte: ${report.callsLotte}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
+  console.log(`  T16 heroLM:  ${report.lmStatsLotte.total} landmarks OK (lotte calls=${report.callsLotte}, cutaway OK, gwanghwamun portal walkable=${report.gwanghwamunWalked})`);
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (0 violations)`);

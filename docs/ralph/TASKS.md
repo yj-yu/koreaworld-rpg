@@ -31,11 +31,11 @@
 - [x] **T15** 서울 25개 구 전역 V-World(`682,298동`) + Overture(`18,369동`) 총 **700,667동** 무충돌 병합(한옥 `24,440동` 포함, 여의도·노들섬·밤섬·뚝섬 보존) 및 `audit-conflicts.mjs` 0건 달성
 
 ## Week 3 — S-Map·거리뷰 리얼리티 & 서울 랜드마크 50선
-- [~] (2026-12-06 09:10Z) **T16** 서울 핵심 랜드마크 히어로 모델 Top 15 (롯데월드타워, 남산서울타워, 63빌딩, IFC/파크원, 광화문·경복궁, DDP, 서울역, 국회의사당, 시청, 예술의전당, 코엑스, 잠실주경기장, 세빛섬, 월드컵경기장, 청와대)
+- [x] **T16** 서울 핵심 랜드마크 히어로 모델 Top 15 (16개 거점 — 롯데월드타워, 남산서울타워, 63빌딩, IFC·파크원 2거점, 광화문·경복궁 3홍예문 보행통과, DDP, 서울역, 국회의사당, 시청, 예술의전당, 코엑스, 잠실주경기장, 세빛섬, 월드컵경기장, 청와대) — 7-PBR-버킷 공유(`src/landmarks/index.js`, `10.08 KB gzip` 지연 청크), 2-Tier Near/Far 스카이라인 LOD, Zero-GC 프러스텀 컬링, S-Map Cutaway/TOD 연동 및 `audit-conflicts` 0건 검증 완료
 - [x] **T17** 기존 서울 대학 RPG 캠퍼스 합류: `seoultech-rpg`(노원 38동·붕어방), `UOS-rpg`(동대문 50동), `knsu-rpg`(송파 10동·88기념탑)를 `src/zones.js` + `public/zones/*.json` 4-DC PBR 스트리밍·로컬 DEM 높이·동적 충돌·무누수 회수·원격 하늘 동기화로 서울 월드 좌표에 통합 완료
 - [x] **T18** S-Map 영감 지하철 출구 진입 및 지하 승강장 Cutaway(`src/subway.js`: 역 입구 `G`키로 열리는 스크린도어·4량 전동차 진입/정차/출발 애니메이션, `3 Draw Calls`) 완료
 - [x] **T19** 실시간 서울 날씨(맑음/박무/비/눈) 및 S-Map식 한강·산악 고도별 바람길 3D 유선(`src/weather.js`, `N`키) 완료
-- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (매 회차 2개 구씩 정밀 보정 후 `DISTRICTS.md` 갱신)
+- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (2/25 완료: 송파구·영등포구 보정 + 전역 779 DEM 타일 DSM/싱크홀 복구 완료; 매 회차 2개 구씩 정밀 보정 후 `DISTRICTS.md` 갱신)
 
 ## Week 4 — RPG 게임플레이 · 대중교통 AI · 아바타/탈것
 - [x] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/` 84종 파츠·8프리셋) 이식 및 우측 라이브 커스터마이징 UI(`src/avatar/index.js`, `Shift+K`/`K` 스킨 전환, 단일 Draw Call 얼굴 병합, `Skeleton.dispose()` 무누수 스왑) 완료
