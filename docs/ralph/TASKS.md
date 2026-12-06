@@ -2,6 +2,15 @@
 
 표기: `[ ]` 대기 · `[~]` 진행 중 · `[x]` 완료 · `[!]` 블로커(API 키/근거 대기)
 
+## 🚨 [SENTINEL] 09:34Z Red-Team 감사 최우선 수정 (회귀·성능·시각)
+- [ ] **[SENTINEL-01]** `npm run perf` 실패 수정 · 25구 실청크 충돌 감사 확장 · CI 게이트 강화 (`tests/perf-budget.mjs:484` 시청 `(0,0)` `near===0` 구 가정을 25구 실청크 `12`개 기준으로 갱신, `scripts/audit-conflicts.mjs`가 구 `data/world.json`(32,539동) 대신 실제 `public/chunks/c_*.bin`(700,667동) 전수를 검증하도록 확장 및 `scripts/build-seoul-25gu.mjs:437` 세그먼트 1.5~2m 구간 샘플링 적용으로 잔존 비교량 차도 관통 `11,528`동·청크 내 중첩 `1`건 해소, `.github/workflows/ci.yml`에 `perf-budget`·번들 상한 추가)
+- [ ] **[SENTINEL-02]** S-Map `X` 건물 투명화(Cutaway) 무동작 버그 및 4대 캠퍼스 동기화 (`src/environment.js:82-98`에서 `.needsUpdate=true` 제거로 Three.js `#define OPAQUE` 셰이더가 유지되어 건물 투명화가 전혀 적용되지 않음; 부팅 사전 워밍업 단계에서 반투명/불투명 양쪽 셰이더 또는 `onBeforeCompile` uCutaway 유니폼을 사전 컴파일해 `0 recompile`로 실제 반투명(`0.34`) 복원 및 `src/main.js` `zones` `isCutaway` 연동)
+- [ ] **[SENTINEL-03]** 원거리 HLOD(`hlod.bin` 13,378블록) 활성 `Near`/`Mid` 청크 중첩 컬링 제거 (`src/streamer.js:303-327` `buildHLODMesh`가 로드된 청크(`<=1900m`) 안에서도 무텍스처 직육면체를 그대로 그려 강남·여의도·신림·서울대입구 대각선 건물·유리 커튼월·야간 점등 창문을 가림 → 활성 청크 내 HLOD 인스턴스 스케일 `0` 마스킹 또는 청크별 컬링 적용)
+- [ ] **[SENTINEL-04]** 500 km/h 고속 비행 시 GPU 커밋 스파이크(`maxCommitMs 11.4~16 ms > 1.8 ms`) 해소 (`src/streamer.js:742-765` `commitChunkPayload` 내부 `buildSignChunkMesh` (`src/signs.js`) 동기 2D 캔버스 래스터화/텍스처 업로드 분산·스킵 예산 적용 및 `overBudgetFrames` 텔레메트리 복원)
+- [ ] **[SENTINEL-05]** 전체 JS 번들 `354.7 KiB gzip > 300 KB` 초과 및 11~14s 부팅 최적화 (`src/main.js:100-116` 부팅 7개 모듈 일괄 `import()`를 온디맨드 동적 임포트(`avatar`/`quests`/`fleet` 등)로 분리, `src/chunk-worker.js` `three` 의존(`32.0 KiB gzip`) 제거·경량화, 미사용 중복 파일 `src/rpg-quests.js`·`src/vehicles.js` 정리, `src/map.js` 부팅 84.7만 회 `coverAt` 래스터화 경량화)
+- [ ] **[SENTINEL-06]** 지하철 50개역 지상 캐노피·폴대 차도/중앙버스전용차로 침범 보정 (`src/subway.js` 역 중심 교차로 좌표를 최근접 차도 반폭+2.5m 바깥 보도로 오프셋 스냅해 신림역·시청역 차도 위 폴대/캐노피 돌출 제거)
+- [ ] **[SENTINEL-07]** 960×540 HUD UI 겹침 · 미니맵 글자 비대화 · `shot()`/`구` 판별 오차 수정 (`index.html`/`src/subway.js` `#topbar`↔`#hud`/`#jump`, `#jump`↔`#credit`/`#mini`, `#sm-prompt`↔`#keys` 겹침 해소; `src/map.js` `8.7x` 확대 시 거대 흐림 라벨·39m 픽셀화 분리; `src/main.js` `shot()`/`teleport()` 후 `updateHud` 즉시 갱신 및 `src/districts.js` 서초·강남 겹친 `bbox` 정제 + 25구 `-동` 지명 보강)
+
 ## Phase 0 & Week 1 — 극한 최적화 스트리밍 엔진 코어
 - [x] **T01** `world-rpg-template`의 `real-world-reconstruction` & `add-city-rpg` 스킬 이식 및 `CLAUDE.md` / `docs/ralph/` 체계 구축
 - [x] **T02** 500m×500m 바이너리 청크 포맷(`src/chunk-format.js`) 및 청크 컴파일러(`scripts/build-chunks.mjs`, `hlod.bin` 포함) 구현
