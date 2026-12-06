@@ -1833,20 +1833,24 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     };
   }
 
+  function* roadWaysAround(x, z, radius) {
+    const [x0, z0] = chunkCoords(x - radius, z - radius);
+    const [x1, z1] = chunkCoords(x + radius, z + radius);
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
+      const entry = loaded.get(chunkKey(tx, tz));
+      if (entry?.lod === 'near' && entry.roadSegs) yield* entry.roadSegs;
+    }
+  }
+
   function roadSegsAround(x, z, maxR = 80, maxCls = 5) {
-    const [tx, tz] = chunkCoords(x, z);
     const out = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      const entry = loaded.get(chunkKey(tx + dx, tz + dz));
-      if (!entry?.roadSegs) continue;
-      for (const s of entry.roadSegs) {
-        if (s.c > maxCls) continue;
-        const P = s.pts;
-        for (let i = 0; i + 1 < P.length; i++) {
-          const [ax, az] = P[i], [bx, bz] = P[i + 1];
-          if (Math.min(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Math.min(az, bz) > z + maxR || Math.max(az, bz) < z - maxR) continue;
-          out.push({ c: s.c, w: s.w, ax, az, bx, bz });
-        }
+    for (const s of roadWaysAround(x, z, maxR)) {
+      if (s.c > maxCls) continue;
+      const P = s.pts;
+      for (let i = 0; i + 1 < P.length; i++) {
+        const [ax, az] = P[i], [bx, bz] = P[i + 1];
+        if (Math.min(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Math.min(az, bz) > z + maxR || Math.max(az, bz) < z - maxR) continue;
+        out.push({ c: s.c, w: s.w, ax, az, bx, bz });
       }
     }
     return out;
@@ -1856,7 +1860,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, setQuality, setSignGlow,
+    get committedCount() { return totalCommitted; },
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
   };

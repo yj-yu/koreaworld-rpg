@@ -2,6 +2,7 @@
 // Copy-First: yj-yu/gwanak-rpg 플릿(src/fleet/models.js parkedGeometry) 계승 + InstancedMesh 7 Draw Calls + Zero-GC 핫루프
 import * as THREE from '../three-ns.js';
 import { parkedGeometry } from '../fleet/models.js';
+export { createStreetlights } from '../props/streetlights.js';
 
 const SEOUL_BUS_LINES = {
   blue: [
