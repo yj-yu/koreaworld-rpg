@@ -690,8 +690,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       u[aKey].value = a; u[nKey].value = n; u[flag].value = 1;
       pbrTextures.push(a, n);
       r01UniformBindings.push({ u, flag, aKey, nKey });
-      zeroHitch?.initTexture?.(a);
-      zeroHitch?.initTexture?.(n);
     };
     bindPair(r01Wall, 'uR01Giwa', 'tR01GiwaA', 'tR01GiwaN', giA, giN);
     bindPair(r01Wall, 'uR01Granite', 'tR01GranA', 'tR01GranN', grA, grN);
@@ -710,7 +708,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       mat.needsUpdate = true;
       pbrTextures.push(tex);
       pbrBindings.push({ mat, slot, tex });
-      zeroHitch?.initTexture?.(tex);
     };
     bind(mats.wall, 'roughnessMap', wr);
     bind(mats.glass, 'roughnessMap', gr);
@@ -721,6 +718,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       bind(mats.trunk, 'map', bkA);
       bind(mats.trunk, 'normalMap', bkN);
     }
+    // Track every loaded texture before prewarming can fail.
+    for (const tex of pbrTextures) zeroHitch?.initTexture?.(tex);
     return pbrTextures;
   }).catch(() => pbrTextures);
 
@@ -751,6 +750,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     r01UniformBindings.length = 0;
     mats.trunk.color.copy(trunkBaseColor);
+    mats.trunk.normalScale.set(1, 1);
     for (const tex of pbrTextures) tex.dispose();
     pbrTextures.length = 0;
   }
