@@ -388,7 +388,6 @@ with sync_playwright() as p:
                     mid: s.mid,
                     nearVis: lm.nearVis || 0,
                     textures: g.renderer.info.memory.textures,
-                    where: (document.getElementById('where') || {}).textContent || '',
                 };
             }""", tod)
             out_file = os.path.join(cfg["outDir"], f"{vp['id']}_{tod_name}.png")
@@ -409,7 +408,6 @@ with sync_playwright() as p:
                 "mid": metrics["mid"],
                 "nearVis": metrics["nearVis"],
                 "textures": metrics["textures"],
-                "where": metrics["where"],
                 "consoleErrors": len(errors) - err_before,
             })
 
@@ -421,7 +419,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
   let parsed;
   try {
     const out = await new Promise((resolve, reject) => {
-      const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, payload], {
+      const child = spawn('python3', ['-c', pyScript, payload], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stdout = '';
@@ -457,7 +455,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
     console.log(
       `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
       `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
-      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}`
+      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)}`
     );
   }
   console.log('--------------------------------------------------------------------------------------------');

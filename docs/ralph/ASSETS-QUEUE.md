@@ -32,14 +32,14 @@
    - 전부 통과 후 이 파일의 완료 항목을 `[x]`로 바꾸고 하단 `진행 로그`에 1줄 추가.
 
 ## 기구축 3D 자산 레지스트리 (중복 제작 금지)
-- **히어로 랜드마크 16거점 (`src/landmarks/index.js` · `SEOUL_HERO_LANDMARKS`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae` + Tier 2: `sungnyemun`, `heunginjimun`, `dokripmun`, `gocheok-dome`
+- **히어로 랜드마크 20거점 (`src/landmarks/index.js` · `SEOUL_HERO_LANDMARKS`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae`, `sungnyemun`, `heunginjimun`, `dokripmun`, `gocheok-dome`
 - **특화 대학 캠퍼스 4곳 (`src/zones.js` · `public/zones/`)**: 서울대(`gwanak-rpg`), 서울과기대(`seoultech-rpg`), 서울시립대(`UOS-rpg`), 한체대(`knsu-rpg`)
 - **공용 3D 인프라**: 한강 27교량(`src/hanriver.js`), 지하철 50역 캐노피·승강장(`src/subway.js`), 한양도성 타임머신 홀로그램 성문(`src/quests/index.js` — 상시 실물 랜드마크 추가 시 타임머신 ON일 때 겹침 여부 확인), 아바타 84파츠(`src/avatar/index.js`), Poly Haven PBR 9장(`docs/ASSETS.md`)
 
 ---
 
 ## Phase 1 — 서울 랜드마크 Tier 2 히어로 모델 확장 (`src/landmarks/index.js`)
-> 기존 Top 15(16거점)과 동일한 7-PBR-버킷(`stone/glass/metal/heritage/accent/glow/dark`) + 2-Tier LOD + Cutaway/TOD 연동 유지.
+> 기존 Top 15(20거점)과 동일한 7-PBR-버킷(`stone/glass/metal/heritage/accent/glow/dark`) + 2-Tier LOD + Cutaway/TOD 연동 유지.
 
 - [x] **A01** **숭례문(남대문, 중구 `37.55998, 126.97530`) & 흥인지문(동대문, 종로구 `37.571153, 127.009639`)** — 홍예문 보행 통과, 석축 기단 + 2층 우진각/팔작 기와지붕 + 야간 경관조명 (`far: false`)
 - [x] **A02** **독립문 (서대문구 현저동 `37.57242, 126.95957`)** — 화강석 개선문 아치 보행 통과, 현판·태극기 장식, 독립공원 광장 정합 (`far: false`)
