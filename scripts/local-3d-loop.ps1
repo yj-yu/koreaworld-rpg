@@ -1,0 +1,184 @@
+<#
+.SYNOPSIS
+    Seoul World RPG — 로컬 Herdr(Claude Code + Codex) 3D 에셋 자율 반복 루프
+
+.DESCRIPTION
+    전용 브랜치(기본: feat/auto-3d-assets)에서 docs/ralph/ASSETS-QUEUE.md의 [ ] 항목을
+    1회차당 1건씩 Claude Code가 구현 -> Codex가 레드팀 리뷰/수정 ->
+    npm run build + audit-conflicts + npm run perf 게이트 전부 통과 시에만 커밋·푸시합니다.
+
+.EXAMPLE
+    # 1회만 테스트 실행 (권장 첫 실행)
+    .\scripts\local-3d-loop.ps1 -MaxRounds 1
+
+.EXAMPLE
+    # Herdr 안에서 무한 자동 루프 (회차 간 10분 휴식, 구독 한도 보호)
+    .\scripts\local-3d-loop.ps1 -SleepSeconds 600
+#>
+
+param(
+    [string]$Branch = "feat/auto-3d-assets",
+    [int]$SleepSeconds = 600,
+    [int]$MaxTurns = 45,
+    [int]$MaxRounds = 0,
+    [switch]$SkipPerf
+)
+
+$ErrorActionPreference = "Continue"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+Set-Location $RepoRoot
+
+$LogFile = Join-Path $env:TEMP "seoulworld-3d-loop.log"
+function Write-Log {
+    param([string]$Message, [string]$Color = "Gray")
+    $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    $line = "[$ts] $Message"
+    Write-Host $line -ForegroundColor $Color
+    Add-Content -Path $LogFile -Value $line -Encoding UTF8
+}
+
+# 0. 필수 CLI 점검
+foreach ($cmd in @("git", "npm", "node", "claude", "codex")) {
+    if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+        Write-Log "필수 명령어 '$cmd'를 찾을 수 없습니다. PATH를 확인하세요." "Red"
+        exit 1
+    }
+}
+
+Write-Log "=== Seoul World RPG 3D Asset Auto-Loop 시작 (branch=$Branch, sleep=${SleepSeconds}s, maxTurns=$MaxTurns, maxRounds=$MaxRounds) ===" "Cyan"
+Write-Log "로그 파일: $LogFile" "DarkGray"
+
+# 전용 브랜치 초기화 (기존 원격 브랜치가 있으면 이어받기)
+git fetch origin
+$remoteExists = git ls-remote --heads origin $Branch
+if ($remoteExists) {
+    git checkout -B $Branch "origin/$Branch"
+} else {
+    git checkout -B $Branch origin/main
+}
+
+$Round = 0
+while ($true) {
+    $Round++
+    if ($MaxRounds -gt 0 -and $Round -gt $MaxRounds) {
+        Write-Log "지정된 MaxRounds($MaxRounds) 완료. 루프 종료." "Green"
+        break
+    }
+
+    Write-Log "----- [Round $Round] 시작 -----" "Cyan"
+
+    # 최신 main 반영 (충돌 시 리베이스 중단 후 안전하게 기존 브랜치 유지)
+    git fetch origin main
+    git rebase origin/main 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "origin/main 리베이스 충돌 -> rebase 중단 후 merge 시도" "Yellow"
+        git rebase --abort 2>&1 | Out-Null
+        git merge --no-edit origin/main 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "자동 병합 충돌 발생 -> merge 중단. 수동 해결 필요." "Red"
+            git merge --abort 2>&1 | Out-Null
+            break
+        }
+    }
+
+    # 남은 [ ] 작업 확인 (모두 완료 시 구독 한도 절약을 위해 종료)
+    $queuePath = Join-Path $RepoRoot "docs/ralph/ASSETS-QUEUE.md"
+    if (-not (Test-Path $queuePath)) {
+        Write-Log "docs/ralph/ASSETS-QUEUE.md 파일이 없습니다." "Red"
+        break
+    }
+    $pending = Select-String -Path $queuePath -Pattern '^\- \[ \] \*\*A\d+\*\*'
+    if (-not $pending) {
+        Write-Log "ASSETS-QUEUE.md의 모든 [ ] 작업이 완료되었습니다! 루프를 종료합니다." "Green"
+        break
+    }
+    $nextTaskLine = ($pending | Select-Object -First 1).Line.Trim()
+    Write-Log "다음 대상 작업: $nextTaskLine" "Yellow"
+
+    $BeforeSha = (git rev-parse HEAD).Trim()
+
+    # 1) Claude Code: 3D 에셋 구현
+    $ClaudePrompt = @"
+CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기 항목 1건만 완결하라:
+대상: $nextTaskLine
+
+필수 규칙:
+1. 기존 src/landmarks/index.js의 7-PBR-버킷 공유 패턴 또는 InstancedMesh를 재사용해 Draw Calls < 220 (모바일 < 120), 초기 청크 < 8MB를 유지하라.
+2. 외부 텍스처/GLB를 추가할 경우 검증된 CC0 소스만 사용하고 docs/ASSETS.md에 URL, 라이선스, 용량, SHA-256(12자)을 반드시 기록하라.
+3. 지반 밀착(heightAt / DEM 기준), Cutaway/TOD 야간 연동, dispose() 메모리 해제 누수 0을 지켜라.
+4. 구현 후 npm run build 및 node scripts/audit-conflicts.mjs가 통과하는지 확인하고, docs/ralph/ASSETS-QUEUE.md에서 해당 항목을 [x]로 갱신하고 진행 로그 1줄을 추가하라.
+5. git commit 및 git push는 바깥 스크립트가 처리하므로 실행하지 말고 작업 트리에 변경만 남겨라.
+"@
+
+    Write-Log "[1/3] Claude Code 구현 시작..." "Cyan"
+    claude -p $ClaudePrompt --permission-mode auto --max-turns $MaxTurns
+    $claudeExit = $LASTEXITCODE
+    Write-Log "[1/3] Claude Code 종료 (exit=$claudeExit)" "DarkCyan"
+
+    $AfterSha = (git rev-parse HEAD).Trim()
+    $dirty = git status --porcelain
+
+    if (-not $dirty -and ($AfterSha -eq $BeforeSha)) {
+        Write-Log "[Round $Round] 변경 사항 없음 -> 다음 회차까지 대기" "Yellow"
+    } else {
+        # 2) Codex: 독립 레드팀 리뷰 및 결함 직접 수정
+        $CodexPrompt = @"
+현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋·성능·라이선스 관점으로 레드팀 리뷰하라.
+점검 항목:
+1. Draw Calls 증가(7-PBR-버킷 공유 위반, 불필요한 개별 Mesh/Material 생성)
+2. geometry/material/texture.dispose() 누락으로 인한 메모리 누수
+3. 좌표/높이 오류, 건물·도로 겹침, 지면 부양/파묻힘
+4. 외부 에셋 추가 시 docs/ASSETS.md의 CC0 라이선스 및 SHA-256 누락
+결함이 있으면 직접 수정하라. git commit/push는 실행하지 마라.
+"@
+        Write-Log "[2/3] Codex 레드팀 리뷰 시작..." "Cyan"
+        codex exec --sandbox workspace-write $CodexPrompt
+        Write-Log "[2/3] Codex 종료 (exit=$LASTEXITCODE)" "DarkCyan"
+
+        # 3) 하드 검증 게이트 (모두 통과해야만 커밋·푸시)
+        Write-Log "[3/3] 검증 게이트 실행 (build + audit-conflicts + perf)..." "Cyan"
+
+        npm run build
+        $okBuild = ($LASTEXITCODE -eq 0)
+
+        node scripts/audit-conflicts.mjs
+        $okAudit = ($LASTEXITCODE -eq 0)
+
+        $okPerf = $true
+        if (-not $SkipPerf) {
+            npm run perf
+            $okPerf = ($LASTEXITCODE -eq 0)
+        }
+
+        Write-Log "게이트 결과: build=$okBuild, audit=$okAudit, perf=$okPerf" "Yellow"
+
+        if ($okBuild -and $okAudit -and $okPerf) {
+            $taskId = if ($nextTaskLine -match '\*\*(A\d+)\*\*') { $Matches[1] } else { "R$Round" }
+            if (git status --porcelain) {
+                git add -A
+                git commit -m "feat(3d-assets): [$taskId] 로컬 Claude+Codex 자동 루프 검증 통과"
+            }
+            git push -u origin $Branch
+            if ($LASTEXITCODE -ne 0) {
+                Write-Log "일반 push 실패 -> --force-with-lease 시도" "Yellow"
+                git push -u origin $Branch --force-with-lease
+            }
+            Write-Log "[Round $Round / $taskId] PASS & PUSHED to $Branch" "Green"
+        } else {
+            Write-Log "[Round $Round] 게이트 실패 -> $BeforeSha 로 안전 롤백" "Red"
+            git reset --hard $BeforeSha
+            git clean -fd
+        }
+    }
+
+    if ($MaxRounds -gt 0 -and $Round -ge $MaxRounds) {
+        Write-Log "지정된 MaxRounds($MaxRounds) 완료. 루프 종료." "Green"
+        break
+    }
+
+    Write-Log "구독 한도 보호를 위해 ${SleepSeconds}초 대기 중... (중단: Ctrl+C)" "DarkGray"
+    Start-Sleep -Seconds $SleepSeconds
+}
