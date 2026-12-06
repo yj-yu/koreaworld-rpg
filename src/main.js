@@ -1,14 +1,18 @@
-// 관악 오픈월드 — 걷기 · 운전 · 비행
+// 서울 오픈월드 RPG — 500m 바이너리 청크 스트리밍 · Web Worker · 3-Tier LOD · S-Map 환경
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { loadData, heightAt, buildTerrain, buildBuildings, buildRoads, buildTrees, roadIndex, Collider, pointInPoly, bounds } from './world.js';
+import {
+  assetUrl, initTerrainData, heightAt, buildTerrain, createChunkStreamer,
+  pointInPoly, bounds,
+} from './streamer.js';
+import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
-import { makeSnu, snuFootprints } from './snu.js';
+import { createZoneManager, zoneFootprints } from './zones.js';
 
 const $ = id => document.getElementById(id);
 const bar = $('bar').firstElementChild;
-const setP = v => { bar.style.width = Math.round(v * 100) + '%'; };
+const setP = v => { bar.style.width = Math.min(100, Math.round(v * 100)) + '%'; };
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
 // ── 렌더러 · 장면 ─────────────────────────────────────
@@ -16,50 +20,86 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powe
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.55;
+renderer.toneMappingExposure = 0.56;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 12000);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 14000);
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
 
-const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky);
+const sky = new Sky(); sky.scale.setScalar(25000); scene.add(sky);
 const su = sky.material.uniforms;
-su.turbidity.value = 4; su.rayleigh.value = 1.4; su.mieCoefficient.value = 0.004; su.mieDirectionalG.value = 0.8;
-const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(200));
+su.turbidity.value = 3.8; su.rayleigh.value = 1.35; su.mieCoefficient.value = 0.004; su.mieDirectionalG.value = 0.8;
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(195));
 su.sunPosition.value.copy(sunDir);
-scene.fog = new THREE.Fog(0xb7c7d6, 900, 6500);
+scene.fog = new THREE.Fog(0xb7c7d6, 950, 7500);
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5444, 1.3); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
+const sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
-// ── 불러오기 ──────────────────────────────────────────
-let world, coll, roadSegs, map, snu;
-const farObjs = []; // 멀면 숨기는 것 (나무·차선)
-let prog = 0;
+// ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
+let manifest, streamer, coll, map, zones, env;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
+const bootT0 = performance.now();
+
+let spawn;
 try {
-  world = await loadData(v => setP(prog += v));
-  await step('땅 모양 만드는 중…', 0.65); buildTerrain(scene);
-  await step('건물 세우는 중…', 0.72); const bres = buildBuildings(scene, world); if (world.snu) bres.coll.push(...snuFootprints(world.snu)); coll = new Collider(bres.coll); farObjs.push(...bres.group.children.filter(m => m.userData.far));
-  await step('길 까는 중…', 0.85); const rres = buildRoads(scene, world); roadSegs = rres.segs; farObjs.push(...rres.group.children.filter(m => m.userData.far));
-  await step('나무 심는 중…', 0.92); farObjs.push(...buildTrees(scene, coll, roadIndex(roadSegs)).children);
-  await step('지도 그리는 중…', 0.97); map = makeMap(world, roadSegs, bres.coll);
-  if (world.snu) snu = makeSnu(scene, world.snu, (n, all) => { if (n === 1) toast('🏫 서울대 캠퍼스 불러오는 중…'); if (n === all) toast('🏫 서울대 캠퍼스 준비 완료'); });
+  await step('서울 월드 매니페스트 불러오는 중…', 0.12);
+  manifest = await fetch(assetUrl('chunks/manifest.json')).then(r => {
+    if (!r.ok) throw new Error('manifest.json HTTP ' + r.status);
+    return r.json();
+  });
+
+  await step('지형 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);
+  const [heightBuf, coverBuf, hlodBuf] = await Promise.all([
+    fetch(assetUrl(manifest.terrain.height)).then(r => r.arrayBuffer()),
+    fetch(assetUrl(manifest.terrain.cover)).then(r => r.arrayBuffer()),
+    manifest.hlod?.file ? fetch(assetUrl(manifest.hlod.file)).then(r => r.arrayBuffer()) : Promise.resolve(null),
+  ]);
+
+  initTerrainData(manifest.grid, heightBuf, coverBuf);
+  await step('지형 메쉬 생성 중…', 0.52);
+  buildTerrain(scene);
+
+  await step('Web Worker 스트리머 초기화 중…', 0.62);
+  streamer = createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf);
+  coll = streamer.collider;
+  for (const z of manifest.zones || []) coll.addExtra(zoneFootprints(z));
+
+  spawn = manifest.places.find(p => p.name === '서울대입구') || { x: 0, z: 0 };
+  await step('주변 3×3 청크 오프스레드 빌드 중…', 0.78);
+  await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(0.78 + f * 0.14));
+
+  await step('지도 · 특화 구역 연결 중…', 0.94);
+  map = makeMap(manifest);
+  zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => {
+    if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
+    if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
+  });
+
+  env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
+
   setP(1);
-  $('lmsg').textContent = `건물 ${(world.b.length + world.f.length).toLocaleString()}채 · 길 ${world.r.length.toLocaleString()}개 준비 완료`;
+  const bootMs = Math.round(performance.now() - bootT0);
+  const initKB = Math.round((manifest.stats?.initial3x3Bytes || 0) / 1024);
+  $('lmsg').textContent = `건물 ${manifest.stats.buildings.toLocaleString()}채 · ${manifest.stats.chunkCount}청크 준비 완료 (초기 ${initKB}KB, ${bootMs}ms)`;
   $('start').style.display = 'block';
 } catch (e) {
   $('lmsg').textContent = '불러오지 못했어요: ' + e.message; console.error(e); throw e;
 }
-const B = bounds();
-const boundary = world.boundary;
 
-// ── 캐릭터 ────────────────────────────────────────────
+const B = bounds();
+const boundary = manifest.boundary || [];
+
+// ── 캐릭터 · 차량 ───────────────────────────────────────
 function makePerson() {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0xf0c8a0, roughness: 0.8 });
@@ -76,6 +116,7 @@ function makePerson() {
   g.userData = { la, ra, ll, rl };
   return g;
 }
+
 function makeCar() {
   const g = new THREE.Group();
   const body = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.35, metalness: 0.5 });
@@ -84,8 +125,8 @@ function makeCar() {
   const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.62, 4.5), body); b1.position.y = 0.62;
   const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.55, 2.3), glass); b2.position.set(0, 1.18, 0.15);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.06, 2.0), body); roof.position.set(0, 1.47, 0.18);
-  const lightM = new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffffcc, emissiveIntensity: 1 });
-  const tailM = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2200, emissiveIntensity: 0.6 });
+  const lightM = new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffffcc, emissiveIntensity: 1.2 });
+  const tailM = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2200, emissiveIntensity: 0.8 });
   const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.05), lightM); hl.position.set(0, 0.72, -2.26);
   const tl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.05), tailM); tl.position.set(0, 0.78, 2.26);
   g.add(b1, b2, roof, hl, tl);
@@ -101,7 +142,7 @@ function makeCar() {
 
 // ── 이름표 ────────────────────────────────────────────
 const labels = [];
-for (const p of world.places) {
+for (const p of manifest.places || []) {
   if (p.kind === 'place' && !/동$/.test(p.name)) continue;
   const c = document.createElement('canvas'); const g = c.getContext('2d');
   const txt = (p.kind === 'station' ? '🚇 ' + p.name + '역' : p.kind === 'peak' ? '⛰ ' + p.name + (p.ele ? ` ${Math.round(p.ele)}m` : '') : p.name);
@@ -129,9 +170,9 @@ function swapSkin() {
   toast(person === skins.suit ? '🛡 스카이 슈트' : '👕 평상복');
 }
 const car = makeCar(); scene.add(car);
-const spawn = world.places.find(p => p.name === '서울대입구') || { x: 0, z: 0 };
+
 const st = {
-  mode: 'walk', // walk · drive · fly
+  mode: 'walk',
   pos: new THREE.Vector3(spawn.x + 18, 0, spawn.z + 6), vy: 0, yaw: Math.PI, onGround: true,
   camYaw: Math.PI * 0.95, camPitch: 0.28, camDist: 7, lastMouse: 0,
   car: { pos: new THREE.Vector3(spawn.x + 10, 0, spawn.z + 14), yaw: Math.PI / 2, speed: 0, steer: 0 },
@@ -139,6 +180,7 @@ const st = {
 };
 st.pos.y = heightAt(st.pos.x, st.pos.z);
 st.car.pos.y = heightAt(st.car.pos.x, st.car.pos.z);
+
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.repeat) return;
@@ -147,12 +189,17 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG') setMode(st.mode === 'fly' ? 'walk' : 'fly');
   if (e.code === 'KeyM') map.toggleBig(st);
   if (e.code === 'KeyK') swapSkin();
+  if (e.code === 'KeyT') env.cycleTod();
+  if (e.code === 'KeyX') env.toggleCutaway();
+  if (e.code === 'KeyQ') env.cycleQuality();
+  if (e.code === 'F3') { e.preventDefault(); env.togglePerf(); }
   if (e.code === 'KeyH') $('keys').style.display = $('keys').style.display === 'none' ? '' : 'none';
   if (e.code === 'Escape' && map.bigOpen) map.toggleBig(st);
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
+
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => { if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch?.(() => {}); });
 let drag = null;
@@ -167,13 +214,20 @@ addEventListener('mousemove', e => {
   st.lastMouse = performance.now();
 });
 document.addEventListener('pointerlockchange', () => { $('cross').style.display = document.pointerLockElement ? 'block' : 'none'; });
-canvas.addEventListener('wheel', e => { st.camDist = Math.min(st.mode === 'walk' ? 40 : 120, Math.max(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: true });
+canvas.addEventListener('wheel', e => {
+  st.camDist = Math.min(st.mode === 'walk' ? 40 : 120, Math.max(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : 0.89)));
+}, { passive: true });
 
 let toastT;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 1800); }
+function toast(msg) {
+  const t = $('toast'); if (!t) return;
+  t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 1800);
+}
+
 function setMode(m) {
   if (m === st.mode) return;
-  if (st.mode === 'drive') { // 차에서 내리기: 왼쪽 문 옆
+  if (st.mode === 'drive') {
     const c = st.car; st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
     coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
   }
@@ -186,11 +240,12 @@ function setMode(m) {
   $('speed').style.display = m === 'walk' ? 'none' : 'block';
   person.visible = m !== 'drive';
 }
+
 function toggleCar() {
   if (st.mode === 'drive') return setMode('walk');
   const c = st.car;
-  if (c.pos.distanceTo(st.pos) > 9) { // 멀면 내 옆으로 차를 부른다 (가까운 길 위)
-    const r = nearestRoad(st.pos.x, st.pos.z, 60);
+  if (c.pos.distanceTo(st.pos) > 9) {
+    const r = streamer.nearestRoad(st.pos.x, st.pos.z, 60);
     if (r) { c.pos.set(r.x, 0, r.z); c.yaw = Math.atan2(-r.dx, -r.dz); }
     else { c.pos.set(st.pos.x + Math.sin(st.yaw) * 3, 0, st.pos.z + Math.cos(st.yaw) * 3); c.yaw = st.yaw; }
     coll.push(c.pos, 1.6); c.pos.y = heightAt(c.pos.x, c.pos.z);
@@ -198,24 +253,14 @@ function toggleCar() {
   }
   c.speed = 0; setMode('drive');
 }
-function nearestRoad(x, z, maxD) {
-  let best = null, bd = maxD;
-  for (const s of roadSegs) {
-    if (s.c > 5) continue;
-    const P = s.pts;
-    for (let i = 0; i + 1 < P.length; i++) {
-      const [ax, az] = P[i], [bx, bz] = P[i + 1];
-      if (Math.min(ax, bx) > x + bd || Math.max(ax, bx) < x - bd || Math.min(az, bz) > z + bd || Math.max(az, bz) < z - bd) continue;
-      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz; let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = Math.max(0, Math.min(1, t));
-      const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
-      if (d < bd) { bd = d; const l = Math.sqrt(L) || 1; best = { x: ax + t * dx, z: az + t * dz, dx: dx / l, dz: dz / l, w: s.w }; }
-    }
-  }
-  return best;
-}
+
 function teleport(x, z) {
   if (st.mode === 'drive') setMode('walk');
-  st.pos.set(x, 0, z); coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0); st.vy = 0;
+  st.pos.set(x, 0, z);
+  streamer.update(st.pos, null, true);
+  coll.push(st.pos, 0.4);
+  st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+  st.vy = 0;
 }
 map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
@@ -229,8 +274,8 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
   ];
   for (const [label, name, lon, lat] of pick) {
     let x, z;
-    if (name) { const p = world.places.find(q => q.name === name); if (!p) continue; x = p.x; z = p.z; }
-    else { x = (lon - world.origin.lon) * world.origin.kx; z = -(lat - world.origin.lat) * world.origin.kz; }
+    if (name) { const p = manifest.places.find(q => q.name === name); if (!p) continue; x = p.x; z = p.z; }
+    else { x = (lon - manifest.origin.lon) * manifest.origin.kx; z = -(lat - manifest.origin.lat) * manifest.origin.kz; }
     const b = document.createElement('button'); b.textContent = label;
     b.onclick = () => { teleport(x + 4, z + 4); toast('📍 ' + label); b.blur(); };
     J.appendChild(b);
@@ -239,17 +284,20 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
 // ── 갱신 ─────────────────────────────────────────────
 const tmp = new THREE.Vector3();
+const velVec = new THREE.Vector3();
+
 function updateWalk(dt) {
   const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const sp = run ? 9 : 4.2;
   const moving = fwd || side;
+  velVec.set(0, 0, 0);
   if (moving) {
-    // 카메라가 보는 쪽 기준 (카메라는 camYaw 방향에서 캐릭터를 본다 → 앞 = -camYaw 방향)
     const a = st.camYaw + Math.PI - Math.atan2(side, fwd);
     const tx = Math.sin(a), tz = Math.cos(a);
     st.pos.x += tx * sp * dt; st.pos.z += tz * sp * dt;
+    velVec.set(tx * sp, 0, tz * sp);
     let d = a - st.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); st.yaw += d * Math.min(1, dt * 12);
     st.walkPhase += dt * sp * 1.7;
   } else st.walkPhase *= 0.85;
@@ -264,6 +312,7 @@ function updateWalk(dt) {
   setThrust(person, st.onGround ? 0 : 0.25, performance.now() / 1000);
   u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * 0.9; u.rl.rotation.x = s * 0.9; u.la.rotation.z = u.ra.rotation.z = 0;
 }
+
 function updateFly(dt) {
   const fwd = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
@@ -275,6 +324,7 @@ function updateFly(dt) {
   if (want.lengthSq() > 0) want.normalize().multiplyScalar(sp);
   st.flyVel.lerp(want, Math.min(1, dt * 3));
   st.pos.addScaledVector(st.flyVel, dt);
+  velVec.copy(st.flyVel);
   const g = heightAt(st.pos.x, st.pos.z);
   if (st.pos.y < g + 1) st.pos.y = g + 1;
   if (st.pos.y < 200) coll.push(st.pos, 0.6, st.pos.y);
@@ -292,12 +342,12 @@ function updateFly(dt) {
   setThrust(person, 0.3 + k * 0.7, performance.now() / 1000);
   $('spd').textContent = Math.round(st.flyVel.length() * 3.6);
 }
+
 function updateCar(dt) {
   const c = st.car;
   const acc = keys.has('KeyW') || keys.has('ArrowUp'), brk = keys.has('KeyS') || keys.has('ArrowDown');
   const steerIn = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
   const hand = keys.has('Space'), boost = keys.has('ShiftLeft');
-  // 비탈: 오르막이면 느려진다
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
   const slope = (heightAt(c.pos.x + fx * 2, c.pos.z + fz * 2) - heightAt(c.pos.x - fx * 2, c.pos.z - fz * 2)) / 4;
   if (acc) c.speed += (boost ? 16 : 9) * dt;
@@ -310,6 +360,7 @@ function updateCar(dt) {
   const turn = c.steer * c.speed / 4.2 / (1 + Math.abs(c.speed) / 25) * (hand ? 1.6 : 1);
   c.yaw += turn * dt;
   c.pos.x += fx * c.speed * dt; c.pos.z += fz * c.speed * dt;
+  velVec.set(fx * c.speed, 0, fz * c.speed);
   const hit = coll.push(c.pos, 1.7, c.pos.y + 0.6);
   if (hit) {
     const dot = fx * hit.nx + fz * hit.nz;
@@ -317,7 +368,6 @@ function updateCar(dt) {
     c.speed *= dot < -0.3 ? -0.25 : 0.9;
   }
   clampWorld(c.pos);
-  // 바퀴 넷 높이로 기울기
   const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
   const hF = heightAt(c.pos.x + fx * 1.45, c.pos.z + fz * 1.45), hB = heightAt(c.pos.x - fx * 1.45, c.pos.z - fz * 1.45);
   const hL = heightAt(c.pos.x - rx * 0.86, c.pos.z - rz * 0.86), hR = heightAt(c.pos.x + rx * 0.86, c.pos.z + rz * 0.86);
@@ -329,22 +379,26 @@ function updateCar(dt) {
   st.pos.copy(c.pos); st.yaw = c.yaw + Math.PI;
   $('spd').textContent = Math.abs(Math.round(c.speed * 3.6));
 }
+
 function clampWorld(p) { p.x = Math.min(B.x1 - 5, Math.max(B.x0 + 5, p.x)); p.z = Math.min(B.z1 - 5, Math.max(B.z0 + 5, p.z)); }
 
-// 거리뷰 대조용 사진 카메라: 위도·경도, 방위(북=0, 시계방향), 눈높이. 캐릭터는 숨긴다
-const LAT0 = 37.465, LON0 = 126.9435, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KZ = 110950;
+// 거리뷰 · S-Map 대조용 사진 카메라 (real-world-reconstruction 호환)
 let photo = null;
-function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap = 20) {
-  let x = (lon - LON0) * KX, z = -(lat - LAT0) * KZ;
-  // 거리뷰 사진은 길 위에서 찍힌다: 요청 좌표가 아니라 가장 가까운 길 가운데로 옮긴다
-  if (snap) { let best = snap, bx = x, bz = z;
-    for (const sg of roadSegs) { if (sg.c > 6) continue; for (let i = 0; i + 1 < sg.pts.length; i++) { const [ax, az] = sg.pts[i], [cx, cz] = sg.pts[i + 1], dx = cx - ax, dz = cz - az, L = dx * dx + dz * dz; let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0; t = Math.max(0, Math.min(1, t)); const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(px - x, pz - z); if (d < best) { best = d; bx = px; bz = pz; } } }
-    x = bx; z = bz; }
-  teleport(x, z); photo = { x, z, h: heading * Math.PI / 180, eye, p: pitch * Math.PI / 180 };
+async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap = 20) {
+  let x = (lon - manifest.origin.lon) * manifest.origin.kx;
+  let z = -(lat - manifest.origin.lat) * manifest.origin.kz;
+  await streamer.ensureInitial(x, z);
+  if (snap) {
+    const r = streamer.nearestRoad(x, z, snap);
+    if (r) { x = r.x; z = r.z; }
+  }
+  teleport(x, z);
+  photo = { x, z, h: heading * Math.PI / 180, eye, p: pitch * Math.PI / 180 };
   camera.fov = fov; camera.updateProjectionMatrix(); person.visible = false;
   return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
 }
 function endShot() { photo = null; camera.fov = 65; camera.updateProjectionMatrix(); person.visible = true; }
+
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -353,7 +407,6 @@ function updateCamera(dt) {
     sun.position.set(photo.x, y, photo.z).addScaledVector(sunDir, 400); sun.target.position.set(photo.x, y, photo.z);
     return;
   }
-  // 운전 중 마우스를 안 만지면 카메라가 차 뒤로 돌아온다
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
     let d = st.car.yaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     st.camYaw += d * Math.min(1, dt * 2.5);
@@ -366,57 +419,81 @@ function updateCamera(dt) {
   const g = heightAt(camera.position.x, camera.position.z) + 0.8;
   if (camera.position.y < g) camera.position.y = g;
   camera.lookAt(target);
-  // 그림자 상자는 캐릭터를 따라다닌다
   sun.position.copy(st.pos).addScaledVector(sunDir, 400); sun.target.position.copy(st.pos);
-  // 높이 날면 안개를 멀리
   const alt = Math.max(0, camera.position.y - heightAt(camera.position.x, camera.position.z));
-  scene.fog.near = 900 + alt * 3; scene.fog.far = 6500 + alt * 6;
-  camera.far = Math.max(12000, alt * 10); camera.updateProjectionMatrix();
+  scene.fog.near = 950 + alt * 3; scene.fog.far = 7500 + alt * 6;
+  camera.far = Math.max(14000, alt * 10); camera.updateProjectionMatrix();
 }
 
 // HUD
 let hudT = 0;
-const dong = world.places.filter(p => p.kind === 'place' && /동$/.test(p.name));
-const stations = world.places.filter(p => p.kind === 'station');
+const dong = (manifest.places || []).filter(p => p.kind === 'place' && /동$/.test(p.name));
+const stations = (manifest.places || []).filter(p => p.kind === 'station');
+const namedB = manifest.namedBuildings || [];
+
 function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
-  const inGu = pointInPoly(x, z, boundary);
-  let best = null, bd = Infinity; for (const p of dong) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
-  $('where').textContent = (inGu ? '관악구 ' : '관악구 밖 · ') + (best ? best.name : '');
-  let ns = null, nd = Infinity; for (const p of stations) { const d = Math.hypot(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
-  const near = coll.near(x, z).map(i => coll.list[i]).find(b => b.name && x > b.x0 - 15 && x < b.x1 + 15 && z > b.z0 - 15 && z < b.z1 + 15);
-  $('near').textContent = (near ? '🏢 ' + near.name + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
+  const inGu = boundary.length ? pointInPoly(x, z, boundary) : true;
+  let best = null, bd = Infinity;
+  for (const p of dong) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+  $('where').textContent = (inGu ? '서울 관악구 ' : '서울 ') + (best ? best.name : '');
+  let ns = null, nd = Infinity;
+  for (const p of stations) { const d = Math.hypot(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
+  let nearName = '';
+  for (const b of namedB) {
+    if (Math.abs(b[0] - x) < 28 && Math.abs(b[1] - z) < 28) { nearName = b[3]; break; }
+  }
+  $('near').textContent = (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
-  const alt = camera.position.y - heightAt(camera.position.x, camera.position.z);
-  for (const o of farObjs) { const bs = o.boundingSphere || o.geometry.boundingSphere; if (bs) o.visible = bs.center.distanceTo(camera.position) - bs.radius < o.userData.far + alt * 2; }
-  for (const s of labels) { const d = s.position.distanceTo(camera.position); s.visible = d < (s.userData.kind === 'place' ? 3500 : 2200) && d > 25; }
+  for (const s of labels) {
+    const d = s.position.distanceTo(camera.position);
+    s.visible = d < (s.userData.kind === 'place' ? 3500 : 2200) && d > 25;
+  }
 }
 
 // ── 시작 · 루프 ────────────────────────────────────────
-$('start').onclick = () => { $('loading').style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {}); toast('📍 서울대입구역 — G로 날기, F로 차, K로 옷 바꾸기'); };
+$('start').onclick = () => {
+  $('loading').style.display = 'none';
+  canvas.requestPointerLock?.()?.catch?.(() => {});
+  toast('📍 서울 오픈월드 — G 날기 · F 차 · T 시간대 · X S-Map 투명화 · F3 성능');
+};
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (st.mode === 'walk') updateWalk(dt); else if (st.mode === 'drive') updateCar(dt); else updateFly(dt);
-  if (st.mode !== 'drive') { car.position.copy(st.car.pos); }
+  if (st.mode !== 'drive') car.position.copy(st.car.pos);
   updateCamera(dt);
-  snu?.update(st.pos);
+  streamer.update(st.pos, velVec);
+  zones.update(st.pos);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
+  env.recordFrame(dt);
   frames++; if ((fpsT += dt) > 1) { window.__fps = frames / fpsT; frames = 0; fpsT = 0; }
 }
+
 // 처음 놓기
 {
-  const c = st.car, r = nearestRoad(spawn.x, spawn.z, 80);
+  const c = st.car, r = streamer.nearestRoad(spawn.x, spawn.z, 80);
   if (r) { c.pos.set(r.x + r.dx * 12, 0, r.z + r.dz * 12); c.yaw = Math.atan2(-r.dx, -r.dz); }
   coll.push(c.pos, 1.7); c.pos.y = heightAt(c.pos.x, c.pos.z); car.position.copy(c.pos); car.rotation.y = c.yaw;
   coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z);
+  streamer.update(st.pos, null, true);
 }
 loop();
-// 시험용: 화면 없이 n 프레임 진행
-const tick = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) { if (st.mode === 'walk') updateWalk(dt); else if (st.mode === 'drive') updateCar(dt); else updateFly(dt); updateCamera(dt); } };
-window.__game = { get snu() { return snu; }, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick };
+
+const tick = (n = 1, dt = 1 / 60) => {
+  for (let i = 0; i < n; i++) {
+    if (st.mode === 'walk') updateWalk(dt); else if (st.mode === 'drive') updateCar(dt); else updateFly(dt);
+    updateCamera(dt);
+  }
+};
+
+window.__game = {
+  get snu() { return zones.get('snu'); },
+  get perf() { return env.perf; },
+  zones, streamer, env, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+};

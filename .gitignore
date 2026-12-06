@@ -1,5 +1,8 @@
 node_modules/
 dist/
 raw/
-# 서울대 에셋(68MB): tools/snu-export-server.mjs로 내보내 만든다. README 참고
 public/snu/
+.env
+.env.*
+.DS_Store
+*.log

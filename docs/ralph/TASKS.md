@@ -1,0 +1,42 @@
+# Seoul World RPG 백로그 (Week 1 ~ Week 5+)
+
+표기: `[ ]` 대기 · `[~]` 진행 중 · `[x]` 완료 · `[!]` 블로커(API 키/근거 대기)
+
+## Phase 0 & Week 1 — 극한 최적화 스트리밍 엔진 코어
+- [x] **T01** `world-rpg-template`의 `real-world-reconstruction` & `add-city-rpg` 스킬 이식 및 `CLAUDE.md` / `docs/ralph/` 체계 구축
+- [x] **T02** 500m×500m 바이너리 청크 포맷(`src/chunk-format.js`) 및 청크 컴파일러(`scripts/build-chunks.mjs`, `hlod.bin` 포함) 구현
+- [x] **T03** Web Worker 비동기 지오메트리 빌더(`src/chunk-worker.js`) + 3-Tier LOD 스트리머 & LRU 메모리 회수(`src/streamer.js`) 구현
+- [x] **T04** S-Map 영감 환경 컨트롤러(`src/environment.js`: 아침/정오/노을/야경 태양+야간창문, 건물 투명화 Cutaway, 저/중/고 화질+Auto-DPR) 및 `F3` 실시간 성능 HUD 구축
+- [x] **T05** 범용 근접 스트리밍 특화 구역 로더(`src/zones.js`, SNU `gwanak-rpg` + 향후 `seoultech-rpg`/`UOS-rpg`/랜드마크 GLB 공용) 및 Cloudflare Pages/R2 캐시 설정(`public/_headers`, `wrangler.toml`)
+- [x] **T06** 자동 성능/부팅/스트리밍/거리뷰 회귀 테스트(`tests/perf-budget.mjs`) 구축 및 기준선 검증
+- [ ] **T07** 서울 25개 구 전역 좌표계(`LAT0=37.5665, LON0=126.9780` 서울시청 원점) 확장 및 타일형 DEM(`height_{tx}_{tz}.bin`) 분할 스트리밍 도입
+- [ ] **T08** 한강·중랑천·안양천·탄천·도림천 수면 폴리곤 + 실시간 물결/반사 셰이더 및 한강 교량 27개 기본 3D 생성
+- [ ] **T09** 1차 멀티-자치구 시범 확장: 관악구 + 동작구 + 서초구 + 용산구 + 영등포구(여의도~한강~남산 코리더) OSM/Overture/DEM 청크 빌드
+
+## Week 2 — 공공데이터 풀 파이프라인 (API 키 연동 즉시 착수)
+- [ ] **T10** `scripts/fetch-vworld.mjs`: V-World GIS건물통합정보로 서울 전역 건물 바닥 폴리곤 + 실제 높이/층수 보강 (관악구 녹두거리 누락 블로커 즉시 해결)
+- [ ] **T11** `scripts/fetch-building-hub.mjs`: 공공데이터포털 건축HUB 건축물대장 연계(주용도·지상/지하층수·승강기·외벽유형 추론)
+- [ ] **T12** `scripts/fetch-shops.mjs`: 소상공인시장진흥공단 상가정보 수집 + 1층 업종/상호별 한글 프로시저럴 간판 아틀라스(`CanvasTexture` 패킹)
+- [ ] **T13** `scripts/fetch-seoul-tgis.mjs`: 서울 열린데이터광장 T-GIS 차선·중앙버스전용차로·신호등·가로수·가로등·따릉이·소화전 수집 및 청크 인스턴싱
+- [ ] **T14** 정사영상 옥상 대표색 추출 파이프라인(건물 폴리곤별 RGB 샘플링) 및 Poly Haven CC0 기반 외벽 PBR 텍스처 아틀라스 고도화
+- [ ] **T15** 서울 25개 구 전역 OSM + V-World + Overture 병합 및 `scripts/audit-conflicts.mjs` 25구 무충돌(0건) 달성
+
+## Week 3 — S-Map·거리뷰 리얼리티 & 서울 랜드마크 50선
+- [ ] **T16** 서울 핵심 랜드마크 히어로 모델 Top 15 (롯데월드타워, 남산서울타워, 63빌딩, IFC/파크원, 광화문·경복궁, DDP, 서울역, 국회의사당, 시청, 예술의전당, 코엑스, 잠실주경기장, 세빛섬, 월드컵경기장, 청와대)
+- [ ] **T17** 기존 서울 대학 RPG GLB 합류: `seoultech-rpg`(노원), `UOS-rpg`(동대문), `knsu-rpg`(송파)를 `src/zones.js`로 서울 월드 좌표에 통합
+- [ ] **T18** S-Map 영감 실내지도 + 자동 Cutaway 프로토타입: 주요 지하철 환승역(서울대입구·강남·여의도·서울역·홍대입구) 출구 진입 및 지하 승강장 전환
+- [ ] **T19** 기상청 단기예보 API 기반 실시간 서울 날씨(맑음/흐림/비/눈/안개) 및 S-Map식 고도별 바람길(비행 기류 연동)
+- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (매 회차 2개 구씩 정밀 보정 후 `DISTRICTS.md` 갱신)
+
+## Week 4 — RPG 게임플레이 · 대중교통 AI · 아바타/탈것
+- [ ] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/`) 이식 및 커스터마이징 UI
+- [ ] **T22** `gwanak-rpg` 차량 플릿(`avante`, `grandeur`, `ioniq5police`, `roadster`, `shuttle`, `pcx`) + 경비행기/헬기/낙하산 물리 업그레이드
+- [ ] **T23** 서울시 버스 노선·배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
+- [ ] **T24** 서울교통공사 역간거리/심도 기반 지하철 운행 + MapLibre GL JS + `es-hangul` 초성 검색 대형 지도 업그레이드
+- [ ] **T25** RPG 핵심 루프: 25개 구 탐험 도감, 택시·배달·버스 직업 퀘스트, 사진 미션, S-Map 영감 "한양도성·육조거리 타임머신" 특별 퀘스트
+
+## Week 5+ — 멀티플레이어 · 모바일 · 지속 고도화
+- [ ] **T26** Cloudflare Workers + Durable Objects 기반 실시간 멀티플레이어(익명 동시접속 + 친구방 링크 + 채팅) 및 `univ.passport.v1` 여권 연동
+- [ ] **T27** Cloudflare R2 청크/GLB 배포 자동화 파이프라인(`wrangler r2 object put`) + CDN 캐시 검증
+- [ ] **T28** 모바일 터치 듀얼 조이스틱 + 상황별 액션 버튼 + 저사양 WebGL 폴백 최적화
+- [ ] **T29** 25개 구 전수 `real-world-reconstruction` 거리뷰/S-Map 주간 순회 개선 루프 상시화

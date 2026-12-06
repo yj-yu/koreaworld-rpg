@@ -1,16 +1,21 @@
-// 미니맵 · 큰 지도
-import { bounds, coverAt } from './world.js';
+// 미니맵 · 큰 지도 (서울 전역 스트리밍 manifest.mapRoads 기반 경량 2D 렌더러)
+import { bounds, coverAt } from './streamer.js';
 
 const COV = ['#d9d4ca', '#8fae7c', '#a9cc8e', '#8bbbd8', '#d4b48e', '#c8d4b8', '#bdb8b0', '#cdd6bf'];
 const ROAD = ['#f7c948', '#fde68a', '#ffffff', '#ffffff', '#ffffff', '#f4f1ea', '#e9e2d6', '#b4946a', '#6fa8cf'];
 
-export function makeMap(world, segs, coll) {
-  const B = bounds(), S = 0.4; // 1 m = 0.4 px
-  const W = Math.ceil((B.x1 - B.x0) * S), H = Math.ceil((B.z1 - B.z0) * S);
+export function makeMap(manifest) {
+  const B = bounds();
+  const spanX = B.x1 - B.x0, spanZ = B.z1 - B.z0;
+  // 서울 전역(35km)에서도 캔버스 크기를 4096px 이내로 제한해 메모리 폭증 방지
+  const S = Math.min(0.4, 3600 / Math.max(spanX, spanZ));
+  const W = Math.ceil(spanX * S), H = Math.ceil(spanZ * S);
   const base = document.createElement('canvas'); base.width = W; base.height = H;
   const g = base.getContext('2d');
-  // 땅 종류 (10 m 칸)
-  const step = 10, cw = Math.ceil((B.x1 - B.x0) / step), ch = Math.ceil((B.z1 - B.z0) / step);
+
+  // 땅 종류
+  const step = Math.max(10, Math.round(Math.max(spanX, spanZ) / 1000));
+  const cw = Math.ceil(spanX / step), ch = Math.ceil(spanZ / step);
   const lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
   const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch);
   const rgb = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
@@ -21,32 +26,37 @@ export function makeMap(world, segs, coll) {
   lg.putImageData(img, 0, 0);
   g.imageSmoothingEnabled = true; g.drawImage(lc, 0, 0, W, H);
   const X = x => (x - B.x0) * S, Z = z => (z - B.z0) * S;
-  // 길 (작은 길 먼저)
+
+  // 길 개요 (manifest.mapRoads: [cls, width, x0, z0, x1, z1, ...])
+  const roads = manifest.mapRoads || [];
   g.lineCap = g.lineJoin = 'round';
-  for (const c of [8, 7, 6, 5, 4, 3, 2, 1, 0]) {
-    for (const s of segs) {
-      if (s.c !== c) continue;
-      g.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2'; g.lineWidth = Math.max(1, s.w * S + 1.4);
-      if (c >= 6) { g.setLineDash(c === 7 ? [3, 3] : []); }
-      g.beginPath(); s.pts.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke();
-      g.strokeStyle = ROAD[c]; g.lineWidth = Math.max(0.8, s.w * S);
-      g.stroke(); g.setLineDash([]);
+  for (const c of [8, 4, 3, 2, 1, 0]) {
+    for (const r of roads) {
+      if (r[0] !== c) continue;
+      const w = r[1];
+      g.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2';
+      g.lineWidth = Math.max(1, w * S + 1.4);
+      g.beginPath();
+      for (let i = 2; i + 1 < r.length; i += 2) i === 2 ? g.moveTo(X(r[i]), Z(r[i + 1])) : g.lineTo(X(r[i]), Z(r[i + 1]));
+      g.stroke();
+      g.strokeStyle = ROAD[c];
+      g.lineWidth = Math.max(0.8, w * S);
+      g.stroke();
     }
   }
-  // 건물
-  g.fillStyle = '#a8a196'; g.strokeStyle = '#8f887c'; g.lineWidth = 0.5;
-  for (const b of coll) {
-    const P = b.pts; g.beginPath();
-    for (let i = 0; i < P.length; i += 2) i ? g.lineTo(X(P[i]), Z(P[i + 1])) : g.moveTo(X(P[i]), Z(P[i + 1]));
-    g.closePath(); g.fill();
+
+  // 경계
+  if (manifest.boundary?.length >= 4) {
+    g.strokeStyle = 'rgba(200,30,60,.75)'; g.lineWidth = 3; g.setLineDash([12, 7]);
+    g.beginPath();
+    for (let i = 0; i < manifest.boundary.length; i += 2)
+      i ? g.lineTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1])) : g.moveTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1]));
+    g.closePath(); g.stroke(); g.setLineDash([]);
   }
-  // 관악구 경계
-  g.strokeStyle = 'rgba(200,30,60,.75)'; g.lineWidth = 3; g.setLineDash([12, 7]);
-  g.beginPath(); for (let i = 0; i < world.boundary.length; i += 2) i ? g.lineTo(X(world.boundary[i]), Z(world.boundary[i + 1])) : g.moveTo(X(world.boundary[i]), Z(world.boundary[i + 1]));
-  g.closePath(); g.stroke(); g.setLineDash([]);
-  // 이름
+
+  // 지명
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const p of world.places) {
+  for (const p of manifest.places || []) {
     if (p.kind === 'place' && !/동$/.test(p.name)) continue;
     const big = p.kind === 'place';
     g.font = `${big ? 800 : 700} ${big ? 30 : 17}px Pretendard, sans-serif`;
@@ -60,21 +70,21 @@ export function makeMap(world, segs, coll) {
   const big = document.getElementById('bigc'), bg = big.getContext('2d'), wrap = document.getElementById('bigmap');
   const api = {
     bigOpen: false, onPick: null,
-    drawMini(st, camera) {
-      const R = mini.width, zoom = st.mode === 'fly' ? 0.6 : st.mode === 'drive' ? 1.2 : 2.0; // 화면 px / 지도 px
+    drawMini(st) {
+      const R = mini.width, zoom = (st.mode === 'fly' ? 0.6 : st.mode === 'drive' ? 1.2 : 2.0) * (0.4 / S);
       mg.fillStyle = '#d9d4ca'; mg.fillRect(0, 0, R, R);
       mg.save(); mg.translate(R / 2, R / 2);
       mg.scale(zoom, zoom);
       mg.drawImage(base, -X(st.pos.x), -Z(st.pos.z));
       mg.restore();
-      // 나
       mg.save(); mg.translate(R / 2, R / 2); mg.rotate(Math.PI - st.yaw);
-      mg.fillStyle = st.mode === 'drive' ? '#e11d48' : st.mode === 'fly' ? '#16a34a' : '#2563eb'; mg.strokeStyle = '#fff'; mg.lineWidth = 3;
+      mg.fillStyle = st.mode === 'drive' ? '#e11d48' : st.mode === 'fly' ? '#16a34a' : '#2563eb';
+      mg.strokeStyle = '#fff'; mg.lineWidth = 3;
       mg.beginPath(); mg.moveTo(0, -16); mg.lineTo(11, 12); mg.lineTo(0, 6); mg.lineTo(-11, 12); mg.closePath(); mg.stroke(); mg.fill();
       mg.restore();
-      // 북쪽 표시 · 카메라가 보는 쪽 부채꼴
       mg.save(); mg.translate(R / 2, R / 2); mg.rotate(-st.camYaw);
-      const gr = mg.createRadialGradient(0, 0, 0, 0, 0, 120); gr.addColorStop(0, 'rgba(37,99,235,.35)'); gr.addColorStop(1, 'rgba(37,99,235,0)');
+      const gr = mg.createRadialGradient(0, 0, 0, 0, 0, 120);
+      gr.addColorStop(0, 'rgba(37,99,235,.35)'); gr.addColorStop(1, 'rgba(37,99,235,0)');
       mg.fillStyle = gr; mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); mg.closePath(); mg.fill(); mg.restore();
       mg.fillStyle = '#c81e3c'; mg.font = 'bold 26px Pretendard, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
       mg.fillText('N', R / 2, 22);

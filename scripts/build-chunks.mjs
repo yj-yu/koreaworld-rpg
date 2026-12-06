@@ -1,0 +1,217 @@
+// public/data/world.json → public/chunks/manifest.json, c_{tx}_{tz}.bin, hlod.bin
+// 서울 25개 구 전역 확장을 위해 단일 거대 JSON을 500m×500m 바이너리 청크와 원거리 HLOD로 컴파일한다.
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  CHUNK_SIZE, chunkCoords, chunkKey, encodeChunk, encodeHLOD,
+  BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+} from '../src/chunk-format.js';
+
+const IN_WORLD = 'public/data/world.json';
+const OUT_DIR = 'public/chunks';
+
+if (!fs.existsSync(IN_WORLD)) {
+  console.error('Missing', IN_WORLD, '- run npm run build-data first.');
+  process.exit(1);
+}
+
+const t0 = Date.now();
+const W = JSON.parse(fs.readFileSync(IN_WORLD, 'utf8'));
+
+// 기존 청크 정리
+fs.rmSync(OUT_DIR, { recursive: true, force: true });
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+const chunks = new Map();
+const getChunk = (tx, tz) => {
+  const k = chunkKey(tx, tz);
+  let c = chunks.get(k);
+  if (!c) { c = { tx, tz, buildings: [], roads: [], maxH: 0 }; chunks.set(k, c); }
+  return c;
+};
+
+// 중앙 버스 전용 차로 이름 (향후 서울시 T-GIS OA-15537 데이터로 전역 자동 확장)
+const BUS_ROADS = new Set(['관악로', '강남대로', '도산대로', '테헤란로', '동작대로', '시흥대로', '경인로', '양화로', '신촌로', '종로', '세종대로', '통일로', '도봉로', '망우로', '천호대로', '송파대로', '올림픽로', '여의대로', '한강대로']);
+const rname = new Map(W.rn || []);
+const bname = new Map(W.bn || []);
+const namedBuildings = [];
+
+const addBuilding = (arr, isFill, idx) => {
+  const h = arr[0], k = arr[1];
+  const pts = arr.slice(2);
+  const n = pts.length >> 1;
+  if (n < 3) return;
+  let cx = 0, cz = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < pts.length; i += 2) {
+    const x = pts[i], z = pts[i + 1];
+    cx += x; cz += z;
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  cx /= n; cz /= n;
+  const [tx, tz] = chunkCoords(cx, cz);
+  const ch = getChunk(tx, tz);
+  ch.buildings.push({ h, k, flags: isFill ? BFLAG_FILL : 0, pts, cx, cz, w: x1 - x0, d: z1 - z0 });
+  if (h > ch.maxH) ch.maxH = h;
+  if (!isFill && idx >= 0) {
+    const nm = bname.get(idx);
+    if (nm) namedBuildings.push([Math.round(cx), Math.round(cz), Math.round(h), nm]);
+  }
+};
+
+W.b.forEach((a, i) => addBuilding(a, false, i));
+(W.f || []).forEach(a => addBuilding(a, true, -1));
+
+// 길 분할: 500m 청크 경계를 넘는 긴 도로는 세그먼트 구간별로 분할해 경계 팝인 방지
+const mapRoads = [];
+W.r.forEach((a, wi) => {
+  const c = a[0], w = a[1], rawFlags = a[2];
+  const nm = rname.get(wi);
+  const flags =
+    ((rawFlags & 1) ? RFLAG_BRIDGE : 0) |
+    ((rawFlags & 2) ? RFLAG_ONEWAY : 0) |
+    (BUS_ROADS.has(nm) ? RFLAG_BUSLANE : 0);
+  const pts = a.slice(3);
+  if (pts.length < 4) return;
+
+  // 미니맵/큰지도용 간선~동네길(c <= 4) 및 하천(c === 8) 경량 개요 저장
+  if (c <= 4 || c === 8) {
+    const simp = [pts[0], pts[1]];
+    let lx = pts[0], lz = pts[1];
+    for (let i = 2; i < pts.length - 2; i += 2) {
+      if (Math.hypot(pts[i] - lx, pts[i + 1] - lz) >= 18) {
+        simp.push(pts[i], pts[i + 1]);
+        lx = pts[i]; lz = pts[i + 1];
+      }
+    }
+    simp.push(pts[pts.length - 2], pts[pts.length - 1]);
+    mapRoads.push([c, Math.round(w * 10) / 10, ...simp.map(v => Math.round(v))]);
+  }
+
+  let run = [pts[0], pts[1]];
+  let [curTx, curTz] = chunkCoords((pts[0] + pts[2]) * 0.5, (pts[1] + pts[3]) * 0.5);
+  for (let i = 2; i < pts.length; i += 2) {
+    const ax = pts[i - 2], az = pts[i - 1], bx = pts[i], bz = pts[i + 1];
+    const [tx, tz] = chunkCoords((ax + bx) * 0.5, (az + bz) * 0.5);
+    if (tx !== curTx || tz !== curTz) {
+      if (run.length >= 4) getChunk(curTx, curTz).roads.push({ c, w, flags, pts: run });
+      run = [ax, az, bx, bz];
+      curTx = tx; curTz = tz;
+    } else {
+      run.push(bx, bz);
+    }
+  }
+  if (run.length >= 4) getChunk(curTx, curTz).roads.push({ c, w, flags, pts: run });
+});
+
+// 원거리 HLOD (2.5km~15km 스카이라인): 청크별 대표 대형/고층 건물 최대 18개 추출
+const KIND_HLOD_RGB = [
+  [196, 192, 184], // 0 기타
+  [222, 220, 212], // 1 아파트
+  [184, 158, 140], // 2 주택·빌라
+  [165, 186, 204], // 3 상업·업무
+  [186, 174, 162], // 4 학교·대학
+  [190, 178, 170], // 5 종교
+  [164, 170, 178], // 6 공장·창고
+  [196, 198, 204], // 7 공공
+];
+
+const hlodBlocks = [];
+const chunkIndex = {};
+let totalBytes = 0, totalB = 0, totalR = 0;
+
+for (const [key, ch] of chunks) {
+  const buf = encodeChunk(ch.tx, ch.tz, ch.buildings, ch.roads);
+  const file = `c_${ch.tx}_${ch.tz}.bin`;
+  fs.writeFileSync(path.join(OUT_DIR, file), Buffer.from(buf));
+  chunkIndex[key] = {
+    tx: ch.tx, tz: ch.tz, file,
+    bytes: buf.byteLength,
+    b: ch.buildings.length,
+    r: ch.roads.length,
+    maxH: Math.round(ch.maxH),
+  };
+  totalBytes += buf.byteLength;
+  totalB += ch.buildings.length;
+  totalR += ch.roads.length;
+
+  // 스카이라인 중요도 순(부피 * 높이 가중치) 상위 18동 추출
+  const ranked = ch.buildings
+    .filter(b => b.h >= 11 && b.w * b.d >= 90)
+    .sort((a, b) => (b.h * b.h * Math.sqrt(b.w * b.d)) - (a.h * a.h * Math.sqrt(a.w * a.d)))
+    .slice(0, 18);
+  for (const b of ranked) {
+    const rgb = KIND_HLOD_RGB[b.k] || KIND_HLOD_RGB[0];
+    hlodBlocks.push({
+      cx: b.cx, cz: b.cz,
+      w: Math.max(4, Math.min(120, b.w)),
+      d: Math.max(4, Math.min(120, b.d)),
+      h: b.h,
+      r: rgb[0], g: rgb[1], b: rgb[2], kind: b.k,
+    });
+  }
+}
+
+const hlodBuf = encodeHLOD(hlodBlocks);
+fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
+
+// 특화 구역 GLB 목록 (기존 SNU 자동 등록, 향후 seoultech-rpg / UOS-rpg / knsu-rpg / 랜드마크 추가)
+const zones = [];
+if (W.snu) {
+  const snuDir = 'public/snu';
+  const localFiles = fs.existsSync(snuDir) ? fs.readdirSync(snuDir).filter(f => f.endsWith('.glb')).sort() : [];
+  zones.push({
+    id: 'snu',
+    name: '서울대학교 관악캠퍼스',
+    dir: 'snu',
+    loadRadius: 2500,
+    ...W.snu,
+    files: process.env.REMOTE_ZONES ? (W.snu.files || []) : localFiles,
+  });
+}
+
+// 초기 스폰(서울대입구) 3×3 청크 전송량 계산
+const spawn = W.places.find(p => p.name === '서울대입구') || { x: 0, z: 0 };
+const [stx, stz] = chunkCoords(spawn.x, spawn.z);
+let initial3x3Bytes = 0;
+for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+  const meta = chunkIndex[chunkKey(stx + dx, stz + dz)];
+  if (meta) initial3x3Bytes += meta.bytes;
+}
+
+const manifest = {
+  version: 1,
+  worldId: 'seoul-world',
+  title: '서울 오픈월드 RPG',
+  generated: new Date().toISOString(),
+  chunkSize: CHUNK_SIZE,
+  grid: W.grid,
+  origin: W.origin,
+  boundary: W.boundary,
+  terrain: { height: 'data/height.bin', cover: 'data/cover.bin' },
+  hlod: { file: 'chunks/hlod.bin', blocks: hlodBlocks.length, bytes: hlodBuf.byteLength },
+  places: W.places,
+  namedBuildings,
+  mapRoads,
+  zones,
+  chunks: chunkIndex,
+  stats: {
+    chunkCount: chunks.size,
+    buildings: totalB,
+    roads: totalR,
+    totalChunkBytes: totalBytes,
+    hlodBytes: hlodBuf.byteLength,
+    initial3x3Bytes,
+  },
+};
+
+const manifestJson = JSON.stringify(manifest);
+fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), manifestJson);
+
+console.log(
+  `Built ${chunks.size} chunks (${totalB.toLocaleString()} buildings, ${totalR.toLocaleString()} road runs) in ${Date.now() - t0}ms\n` +
+  `  chunks total: ${(totalBytes / 1e6).toFixed(2)} MB (avg ${(totalBytes / chunks.size / 1024).toFixed(1)} KB/chunk)\n` +
+  `  initial 3x3:  ${(initial3x3Bytes / 1024).toFixed(1)} KB\n` +
+  `  hlod.bin:     ${(hlodBuf.byteLength / 1024).toFixed(1)} KB (${hlodBlocks.length} skyline blocks)\n` +
+  `  manifest:     ${(manifestJson.length / 1024).toFixed(1)} KB`
+);

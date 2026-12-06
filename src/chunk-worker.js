@@ -1,0 +1,436 @@
+// Web Worker: 500m 바이너리 청크 디코드 + 지오메트리·충돌·나무 오프스레드 생성 (Zero-copy Transferable)
+import { ShapeUtils, Vector2 } from 'three';
+import {
+  CHUNK_SIZE, decodeChunk,
+  BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+} from './chunk-format.js';
+
+let G = null, HT = null, CV = null;
+
+function heightAt(x, z) {
+  let fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
+  fx = Math.min(Math.max(fx, 0), G.nx - 1.0001);
+  fz = Math.min(Math.max(fz, 0), G.nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = G.nx;
+  const ha = HT[j * n + i], hb = HT[j * n + i + 1], hc = HT[(j + 1) * n + i], hd = HT[(j + 1) * n + i + 1];
+  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+}
+
+function rnd(a, b) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+class GeoBuf {
+  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.i = []; }
+  v(x, y, z, nx, ny, nz, r, g, b, u, w) {
+    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(r, g, b); this.uv.push(u, w);
+    return (this.p.length / 3) - 1;
+  }
+  tri(a, b, c, nx, ny, nz) {
+    const P = this.p;
+    const ax = P[b * 3] - P[a * 3], ay = P[b * 3 + 1] - P[a * 3 + 1], az = P[b * 3 + 2] - P[a * 3 + 2];
+    const bx = P[c * 3] - P[a * 3], by = P[c * 3 + 1] - P[a * 3 + 1], bz = P[c * 3 + 2] - P[a * 3 + 2];
+    const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+    if (cx * nx + cy * ny + cz * nz < 0) this.i.push(a, c, b); else this.i.push(a, b, c);
+  }
+  pack(transfers) {
+    if (!this.i.length) return null;
+    const pos = new Float32Array(this.p);
+    const norm = new Float32Array(this.n);
+    const col = new Float32Array(this.c);
+    const uv = new Float32Array(this.uv);
+    const idx = new Uint32Array(this.i);
+    transfers.push(pos.buffer, norm.buffer, col.buffer, uv.buffer, idx.buffer);
+    return { pos, norm, col, uv, idx };
+  }
+}
+
+const lin = c => c.map(v => Math.pow(v, 2.2));
+const GLASS = [[0.62, 0.74, 0.86], [0.55, 0.70, 0.74], [0.50, 0.54, 0.60], [0.78, 0.82, 0.86], [0.42, 0.56, 0.72]];
+const SIGN = [[0.85, 0.18, 0.16], [0.16, 0.38, 0.78], [0.12, 0.58, 0.32], [0.95, 0.72, 0.10], [0.95, 0.45, 0.12], [0.92, 0.92, 0.92], [0.55, 0.22, 0.55]];
+const SHOP_H = 4.2;
+const WALL = {
+  0: [[0.82, 0.80, 0.76], [0.74, 0.70, 0.64], [0.86, 0.84, 0.80]],
+  1: [[0.93, 0.92, 0.88], [0.88, 0.87, 0.84], [0.90, 0.86, 0.80], [0.84, 0.86, 0.88]],
+  2: [[0.62, 0.38, 0.30], [0.72, 0.52, 0.40], [0.80, 0.74, 0.64], [0.86, 0.83, 0.77], [0.56, 0.42, 0.36], [0.76, 0.66, 0.56]],
+  3: [[0.70, 0.74, 0.78], [0.80, 0.80, 0.80], [0.60, 0.66, 0.72], [0.86, 0.82, 0.74]],
+  4: [[0.64, 0.42, 0.34], [0.78, 0.76, 0.72], [0.70, 0.66, 0.60]],
+  5: [[0.86, 0.84, 0.80], [0.66, 0.44, 0.36]],
+  6: [[0.62, 0.66, 0.70], [0.72, 0.70, 0.64]],
+  7: [[0.84, 0.82, 0.78], [0.74, 0.76, 0.78]],
+};
+const ROOF = [[0.52, 0.52, 0.52], [0.36, 0.52, 0.42], [0.42, 0.58, 0.48], [0.60, 0.58, 0.55]];
+const ROAD_COL = [[0.36, 0.37, 0.39], [0.38, 0.39, 0.41], [0.40, 0.41, 0.43], [0.43, 0.44, 0.46], [0.48, 0.48, 0.49], [0.52, 0.51, 0.50], [0.62, 0.58, 0.54], [0.55, 0.45, 0.33], [0.22, 0.38, 0.48]];
+const ROAD_Y = [0.34, 0.32, 0.30, 0.28, 0.24, 0.22, 0.16, 0.14, 0.12];
+const SIDE = lin([0.66, 0.63, 0.60]);
+const WHITE = [0.86, 0.86, 0.86];
+const BUSRED = lin([0.62, 0.22, 0.20]);
+
+function box(B, cx, y, cz, w, h, d, c) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y1 = y + h;
+  const F = [[[x0, z1], [x1, z1], 0, 1], [[x1, z1], [x1, z0], 1, 0], [[x1, z0], [x0, z0], 0, -1], [[x0, z0], [x0, z1], -1, 0]];
+  for (const [[ax, az], [bx, bz], nx, nz] of F) {
+    const a = B.v(ax, y, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    const b = B.v(bx, y, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    const e = B.v(bx, y1, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    const f = B.v(ax, y1, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    B.tri(a, b, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
+  }
+  const g = c.map(v => v * 0.8);
+  const a = B.v(x0, y1, z0, 0, 1, 0, ...g, 0.06, 0.06);
+  const b = B.v(x1, y1, z0, 0, 1, 0, ...g, 0.06, 0.06);
+  const e = B.v(x1, y1, z1, 0, 1, 0, ...g, 0.06, 0.06);
+  const f = B.v(x0, y1, z1, 0, 1, 0, ...g, 0.06, 0.06);
+  B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
+}
+
+function makeRoadIndex(roads, maxCls = 4) {
+  const S = 25, grid = new Map();
+  for (const r of roads) {
+    if (r.c > maxCls) continue;
+    const P = r.pts, hw = r.w * 0.5;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+      for (let gi = Math.floor((Math.min(ax, bx) - hw) / S); gi <= Math.floor((Math.max(ax, bx) + hw) / S); gi++)
+        for (let gj = Math.floor((Math.min(az, bz) - hw) / S); gj <= Math.floor((Math.max(az, bz) + hw) / S); gj++) {
+          const k = gi * 100003 + gj;
+          let a = grid.get(k); if (!a) grid.set(k, a = []);
+          a.push([ax, az, bx, bz, hw]);
+        }
+    }
+  }
+  return (x, z, pad = 0) => {
+    for (const [ax, az, bx, bz, hw] of grid.get(Math.floor(x / S) * 100003 + Math.floor(z / S)) || []) {
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+      let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0;
+      t = Math.max(0, Math.min(1, t));
+      if (Math.hypot(x - ax - t * dx, z - az - t * dz) < hw + pad) return true;
+    }
+    return false;
+  };
+}
+
+function ribbon(B, P, w, dy, col, off) {
+  const n = P.length, hw = w * 0.5;
+  let prev = -1;
+  for (let i = 0; i < n; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dz = b[1] - a[1];
+    const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const nx = -dz, nz = dx;
+    const lx = P[i][0] + nx * (off + hw), lz = P[i][1] + nz * (off + hw);
+    const rx = P[i][0] + nx * (off - hw), rz = P[i][1] + nz * (off - hw);
+    const l = B.v(lx, heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], col[1], col[2], 0.06, 0.06);
+    const r = B.v(rx, heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], col[1], col[2], 0.06, 0.06);
+    const cy = heightAt(P[i][0], P[i][1]) + dy;
+    const P3 = B.p, my = (P3[l * 3 + 1] + P3[r * 3 + 1]) * 0.5;
+    if (cy > my) { P3[l * 3 + 1] += cy - my; P3[r * 3 + 1] += cy - my; }
+    if (prev >= 0) { B.tri(prev, prev + 1, l, 0, 1, 0); B.tri(prev + 1, r, l, 0, 1, 0); }
+    prev = l;
+  }
+}
+
+function pointInPoly(x, z, P) {
+  let c = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+
+function buildChunkMesh(buf, lod) {
+  const isNear = lod === 'near';
+  const ch = decodeChunk(buf);
+  const wallB = new GeoBuf(), glassB = new GeoBuf(), shopB = new GeoBuf();
+  const roadB = new GeoBuf(), waterB = new GeoBuf(), lineB = new GeoBuf();
+  const street = isNear ? makeRoadIndex(ch.roads, 4) : null;
+  const onRoad = isNear ? makeRoadIndex(ch.roads, 5) : null;
+  const coll = [];
+
+  // ── 건물 ──
+  for (const b of ch.buildings) {
+    const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
+    const P = b.pts, n = P.length >> 1;
+    if (n < 3) continue;
+    let gmin = Infinity, gmax = -Infinity, gsum = 0, cx = 0, cz = 0, s = 0;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 2], z = P[i * 2 + 1], g = heightAt(x, z);
+      if (g < gmin) gmin = g; if (g > gmax) gmax = g; gsum += g; cx += x; cz += z;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      const j = (i + 1) % n;
+      s += x * P[j * 2 + 1] - P[j * 2] * z;
+    }
+    cx /= n; cz /= n;
+    const gc = heightAt(cx, cz);
+    const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
+    const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
+    const glass = !isFill && ((k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    const pal = glass ? GLASS : (WALL[k] || WALL[0]);
+    const wc = lin(pal[Math.floor(r * pal.length)]);
+    const rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
+    const W = (glass && isNear) ? glassB : wallB;
+    const bay = glass ? 1.6 : k === 1 ? 3.0 : k === 3 ? 3.6 : 3.3;
+    const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
+    const shopOK = isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
+
+    let per = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+      const dx = xj - xi, dz = zj - zi, L = Math.hypot(dx, dz);
+      if (L < 0.05) continue;
+      let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
+      const shade = 0.9 + 0.1 * Math.abs(nx);
+      const r0 = wc[0] * shade, g0 = wc[1] * shade, b0 = wc[2] * shade;
+      const bays = Math.max(1, Math.round(L / bay)), u0 = Math.round(per), u1 = u0 + bays;
+      let lo = base;
+      if (shopOK && L >= 3) {
+        const mx = (xi + xj) * 0.5, mz = (zi + zj) * 0.5;
+        if (street(mx + nx * 4, mz + nz * 4, 2) || street(mx + nx * 10, mz + nz * 10, 2) || street(mx + nx * 16, mz + nz * 16, 1)) {
+          const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
+          const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
+          const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, vb);
+          const Bv = shopB.v(xj, base, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, vb);
+          const Cv = shopB.v(xj, st, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, 1);
+          const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, 1);
+          shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
+          lo = st;
+        }
+      }
+      const vb = (lo - gc) / floor, vt = (top - gc) / floor;
+      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, u0, vb);
+      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, u1, vb);
+      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, u1, vt);
+      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, u0, vt);
+      W.tri(A, Bv, Cv, nx, 0, nz); W.tri(A, Cv, D, nx, 0, nz);
+      per += bays;
+    }
+
+    // 지붕 삼각화
+    const contour = new Array(n);
+    for (let i = 0; i < n; i++) contour[i] = new Vector2(P[i * 2], P[i * 2 + 1]);
+    const tris = ShapeUtils.triangulateShape(contour, []);
+    const o = wallB.p.length / 3;
+    for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06);
+    for (const t of tris) wallB.tri(o + t[0], o + t[1], o + t[2], 0, 1, 0);
+
+    // Near LOD 옥탑
+    if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
+      const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
+      box(wallB, cx, top, cz, pw, 3, pw, wc);
+    }
+
+    if (isNear) {
+      coll.push({ pts: P, x0, z0, x1, z1, top });
+    }
+  }
+
+  // ── 길 · 노면 표시 ──
+  const ways = ch.roads.map(r => {
+    const pts = [];
+    for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]);
+    return {
+      c: r.c, w: r.w,
+      bridge: !!(r.flags & RFLAG_BRIDGE),
+      oneway: !!(r.flags & RFLAG_ONEWAY),
+      bus: !!(r.flags & RFLAG_BUSLANE),
+      pts,
+    };
+  });
+
+  // 교차로 탐지 (Near LOD만)
+  let nearJ = () => false;
+  const junctions = [];
+  if (isNear) {
+    const nk = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+    const node = new Map();
+    ways.forEach((r, wi) => {
+      if (r.c > 4) return;
+      r.pts.forEach((p, i) => {
+        const k = nk(p[0], p[1]);
+        let o = node.get(k); if (!o) node.set(k, o = { x: p[0], z: p[1], arms: [] });
+        o.arms.push({ wi, i });
+      });
+    });
+    for (const o of node.values()) {
+      let deg = 0;
+      for (const { wi, i } of o.arms) deg += (i > 0) + (i < ways[wi].pts.length - 1);
+      if (deg < 3) continue;
+      o.R = 0;
+      for (const { wi } of o.arms) o.R = Math.max(o.R, ways[wi].w * 0.5);
+      junctions.push(o);
+    }
+    const jgrid = new Map(), JG = 40;
+    for (const j of junctions) {
+      const k = Math.floor(j.x / JG) * 100003 + Math.floor(j.z / JG);
+      (jgrid.get(k) || jgrid.set(k, []).get(k)).push(j);
+    }
+    nearJ = (x, z) => {
+      const gi = Math.floor(x / JG), gj = Math.floor(z / JG);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+        for (const j of jgrid.get((gi + a) * 100003 + gj + b) || [])
+          if (Math.hypot(j.x - x, j.z - z) < j.R + 4) return true;
+      return false;
+    };
+  }
+
+  const roadStep = isNear ? 3 : 12;
+  for (const r of ways) {
+    if (!isNear && r.c > 2 && r.c !== 8) continue;
+    const c = r.c, w = r.w, pts = r.pts;
+    const P = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
+      const m = Math.max(1, Math.ceil(L / roadStep));
+      for (let k = 1; k <= m; k++) P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]);
+    }
+    if (P.length < 2) continue;
+    const targetB = c === 8 ? waterB : roadB;
+    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[c]), 0);
+
+    if (!isNear || c > 4 || r.bridge) continue;
+    const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8;
+    const runs = []; let run = [];
+    for (const p of P) {
+      if (nearJ(p[0], p[1])) { if (run.length > 1) runs.push(run); run = []; }
+      else run.push(p);
+    }
+    if (run.length > 1) runs.push(run);
+    for (const q of runs) {
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2);
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2));
+    }
+    if (c <= 3 && w >= 9) {
+      if (r.bus) for (const q of runs) {
+        if (r.oneway) ribbon(lineB, q, 3.1, ROAD_Y[c] + 0.02, BUSRED, -(w / 2 - 2.2));
+        else if (w >= 14) { ribbon(lineB, q, 3.1, ROAD_Y[c] + 0.02, BUSRED, 1.85); ribbon(lineB, q, 3.1, ROAD_Y[c] + 0.02, BUSRED, -1.85); }
+      }
+      for (const q of runs) {
+        if (!r.oneway) {
+          ribbon(lineB, q, 0.15, ROAD_Y[c] + 0.03, [0.85, 0.62, 0.05], 0.15);
+          ribbon(lineB, q, 0.15, ROAD_Y[c] + 0.03, [0.85, 0.62, 0.05], -0.15);
+        }
+        ribbon(lineB, q, 0.18, ROAD_Y[c] + 0.03, WHITE, w / 2 - 0.6);
+        ribbon(lineB, q, 0.18, ROAD_Y[c] + 0.03, WHITE, -(w / 2 - 0.6));
+      }
+      const offs = [];
+      if (r.oneway) {
+        const nl = Math.max(1, Math.round((w - 1.2) / 3.2)), lw = (w - 1.2) / nl;
+        for (let l = 1; l < nl; l++) offs.push(-(w / 2 - 0.6) + l * lw);
+      } else {
+        const lanes = Math.max(1, Math.floor((w / 2 - 0.6) / 3.2));
+        for (let l = 1; l < lanes; l++) offs.push(l * 3.2, -l * 3.2);
+      }
+      for (const o of offs)
+        for (let i = 0; i + 1 < P.length; i += 2)
+          if (!nearJ(P[i][0], P[i][1])) ribbon(lineB, [P[i], P[i + 1]], 0.15, ROAD_Y[c] + 0.03, WHITE, o);
+    }
+  }
+
+  // 횡단보도 & 정지선 (Near LOD)
+  if (isNear) {
+    for (const j of junctions) {
+      for (const { wi, i } of j.arms) {
+        const r = ways[wi]; if (r.w < 6 || r.bridge) continue;
+        for (const dir of [-1, 1]) {
+          const k = i + dir; if (k < 0 || k >= r.pts.length) continue;
+          let dx = r.pts[k][0] - j.x, dz = r.pts[k][1] - j.z;
+          const len = Math.hypot(dx, dz); if (len < j.R + 6) continue;
+          dx /= len; dz /= len; const nx = -dz, nz = dx, at = j.R + 3.5;
+          const qx = j.x + dx * at, qz = j.z + dz * at;
+          for (let o = -r.w / 2 + 0.6; o <= r.w / 2 - 0.6; o += 1.0) {
+            const cx = qx + nx * o, cz = qz + nz * o;
+            ribbon(lineB, [[cx - dx * 1.5, cz - dz * 1.5], [cx + dx * 1.5, cz + dz * 1.5]], 0.5, ROAD_Y[r.c] + 0.04, WHITE, 0);
+          }
+          const sx = j.x + dx * (at + 2.8), sz = j.z + dz * (at + 2.8), e = r.w / 2 - 0.3;
+          if (r.oneway) {
+            if (dir < 0) ribbon(lineB, [[sx + nx * e, sz + nz * e], [sx - nx * e, sz - nz * e]], 0.45, ROAD_Y[r.c] + 0.04, WHITE, 0);
+          } else if (r.w >= 9) {
+            ribbon(lineB, [[sx - nx * 0.3, sz - nz * 0.3], [sx - nx * e, sz - nz * e]], 0.45, ROAD_Y[r.c] + 0.04, WHITE, 0);
+          }
+        }
+      }
+    }
+  }
+
+  // ── 나무 (Near LOD, 청크 범위 내 격자 샘플링) ──
+  const trees0 = [], trees1 = [];
+  if (isNear && CV) {
+    const cx0 = ch.tx * CHUNK_SIZE, cz0 = ch.tz * CHUNK_SIZE;
+    const i0 = Math.max(0, Math.floor((cx0 - G.x0) / G.cell));
+    const i1 = Math.min(G.nx - 1, Math.floor((cx0 + CHUNK_SIZE - G.x0) / G.cell));
+    const j0 = Math.max(0, Math.floor((cz0 - G.z0) / G.cell));
+    const j1 = Math.min(G.nz - 1, Math.floor((cz0 + CHUNK_SIZE - G.z0) / G.cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const cv = CV[j * G.nx + i];
+      const r = rnd(i, j);
+      if (!(cv === 1 && r < 0.36 || cv === 2 && r < 0.12 || cv === 5 && r < 0.05)) continue;
+      const x = G.x0 + i * G.cell + (rnd(j, i) - 0.5) * 9;
+      const z = G.z0 + j * G.cell + (rnd(i + 7, j) - 0.5) * 9;
+      if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE) continue;
+      if (onRoad(x, z, 1.2)) continue;
+      let hitB = false;
+      for (const b of coll) {
+        if (x < b.x0 - 1.5 || x > b.x1 + 1.5 || z < b.z0 - 1.5 || z > b.z1 + 1.5) continue;
+        if (pointInPoly(x, z, b.pts)) { hitB = true; break; }
+      }
+      if (hitB) continue;
+      const y = heightAt(x, z);
+      if (y > 560 && rnd(i, j + 3) < 0.6) continue;
+      const kind = cv === 1 ? (rnd(i + 1, j) < 0.6 ? 0 : 1) : 1;
+      const hgt = cv === 1 ? 9 + rnd(i, j + 1) * 8 : 5 + rnd(i, j + 1) * 5;
+      const arr = kind ? trees1 : trees0;
+      arr.push(x, y - 0.6, z, hgt, kind ? hgt * 0.5 : hgt * 0.36, rnd(i + 2, j) * 6.28);
+    }
+  }
+
+  const transfers = [];
+  const t0 = trees0.length ? new Float32Array(trees0) : null;
+  const t1 = trees1.length ? new Float32Array(trees1) : null;
+  if (t0) transfers.push(t0.buffer);
+  if (t1) transfers.push(t1.buffer);
+
+  // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
+  const roadSegs = isNear ? ways.filter(w => w.c <= 6).map(w => ({ c: w.c, w: w.w, pts: w.pts })) : null;
+
+  return {
+    result: {
+      tx: ch.tx, tz: ch.tz, lod,
+      wall: wallB.pack(transfers),
+      glass: glassB.pack(transfers),
+      shop: shopB.pack(transfers),
+      road: roadB.pack(transfers),
+      water: waterB.pack(transfers),
+      line: lineB.pack(transfers),
+      trees0: t0, trees1: t1,
+      coll: isNear ? coll : null,
+      roadSegs,
+    },
+    transfers,
+  };
+}
+
+self.onmessage = e => {
+  const msg = e.data;
+  if (msg.type === 'init') {
+    G = msg.grid;
+    const h16 = new Int16Array(msg.heightBuf);
+    HT = new Float32Array(h16.length);
+    for (let i = 0; i < h16.length; i++) HT[i] = h16[i] / 10;
+    CV = new Uint8Array(msg.coverBuf);
+    self.postMessage({ type: 'ready' });
+    return;
+  }
+  if (msg.type === 'build') {
+    try {
+      const { result, transfers } = buildChunkMesh(msg.buffer, msg.lod);
+      self.postMessage({ type: 'built', id: msg.id, key: msg.key, ...result }, transfers);
+    } catch (err) {
+      self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
+    }
+  }
+};

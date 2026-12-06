@@ -1,42 +1,39 @@
-# city: 관악구 3D
+# Seoul World RPG (`yj-yu/city`)
 
-서울 관악구 전체를 실제 지도·고도·건물 자료로 세운 웹 3D 월드입니다. 걷고, 차를 몰고, 날 수 있습니다. Vite + Three.js.
+서울 25개 자치구 전역(605.23㎢)을 공공데이터 + 극한 웹 3D 최적화(500m 바이너리 청크 스트리밍 · Web Worker · 3-Tier LOD · S-Map 영감 환경)로 구현하는 오픈월드 RPG입니다. Vite + Three.js + Cloudflare Pages/R2.
 
-    npm install
-    npm run dev        # http://localhost:5199
-    npm run data       # (선택) 원자료를 다시 받아 public/data를 새로 만든다
+```bash
+npm install
+npm run build-chunks   # public/data/world.json → 500m 바이너리 청크 + HLOD 컴파일
+npm run dev            # http://localhost:5199
+npm run build          # dist/ 프로덕션 번들 빌드
+npm run perf           # 실브라우저 WebGL + Web Worker 스트리밍 · 성능 예산 자동 검증
+npm run check-apis     # V-World / 공공데이터포털 / 서울 열린데이터광장 키 연동 확인
+```
 
-- 조작: WASD 이동, Shift 달리기, Space 점프, F 차 타기, G 날기, K 옷 바꾸기, M 큰 지도(눌러서 순간이동)
-- 건물 32,000여 채: OpenStreetMap 바닥 모양 + Overture Maps 기계학습 바닥 모양. 높이는 자료에 있으면 쓰고, 없으면 바닥 면적과 용도로 추정
-- 길 7,900여 개: OpenStreetMap. 큰길 밑 지형은 고도 자료의 혹을 펴서 고르게
-- 지형: AWS Terrain Tiles (z14)
-- 서울대 관악캠퍼스: gwanak-rpg의 캠퍼스 장면을 실제 자리에 놓음 (아래)
+## 조작법
+- **이동/탐험**: `WASD` 이동, `Shift` 달리기/부스트, `Space` 점프·상승, `C` 하강, `F` 차 타기·내리기, `G` 비행, `K` 스카이슈트/평상복, `M` 큰 지도(클릭 순간이동)
+- **S-Map 영감 환경 & 진단**: `T` 시간대 전환(정오·노을·야경·아침), `X` 건물 투명화(Cutaway), `Q` 화질 전환(고/중/저), `F3` 실시간 성능·스트리밍 HUD, `H` 도움말 토글
 
-## 자료 만들기
-
-| 단계 | 스크립트 | 결과 |
+## 극한 최적화 아키텍처
+| 구성 요소 | 파일 | 역할 |
 |---|---|---|
-| 길·건물·땅 종류 | `scripts/fetch-osm.mjs` | `raw/osm.json` |
-| 고도 | `scripts/fetch-terrain.mjs` | `raw/terrain/` |
-| 건물 바닥 보강 | `scripts/fetch-overture.mjs` (DuckDB) | `raw/overture/buildings.json` |
-| 합치기 | `scripts/build-data.mjs` | `public/data/world.json`, `height.bin`, `cover.bin` |
-| 겹침 점검·정리 | `scripts/audit-conflicts.mjs [--fix]` | `audit/conflicts.json`, `audit/inventory.json` |
+| 바이너리 청크 코덱 | `src/chunk-format.js` | 500m×500m 청크(`c_{tx}_{tz}.bin`, 0.1m 양자화) 및 원거리 스카이라인(`hlod.bin`) |
+| 청크 컴파일러 | `scripts/build-chunks.mjs` | 단일 거대 JSON을 수 KB 단위 청크 + `manifest.json`으로 분할 |
+| Web Worker 빌더 | `src/chunk-worker.js` | 청크 디코딩·지오메트리·충돌·나무 오프스레드 생성(Zero-copy Transferable) |
+| 3-Tier LOD 스트리머 | `src/streamer.js` | Near(풀 디테일+충돌) / Mid(경량 셸) / Far(HLOD) + 속도 예측 선행 로딩 + LRU `dispose()` |
+| S-Map 환경 제어 | `src/environment.js` | 태양 일조·야간 창문 발광·건물 투명화(Cutaway)·화질 3단계·`F3` 성능 계측 |
+| 특화 구역 GLB 로더 | `src/zones.js` | `gwanak-rpg`(서울대) 및 향후 서울 대학 RPG / 랜드마크 GLB 근접 스트리밍 |
 
-건물끼리, 건물과 차도, 캠퍼스와 바깥 건물·길이 겹치지 않게 `--fix`가 정리합니다. 점검 결과는 0건이어야 합니다.
+## 3D 완성 스킬 & 1개월+ 자율 개선 루프
+- **이식된 3D 스킬**: `.claude/skills/real-world-reconstruction/` 및 `.claude/skills/add-city-rpg/` (원본: `yj-yu/world-rpg-template`)
+- **거리뷰 · S-Map 대조**: 콘솔에서 `await __game.shot(위도, 경도, 방위, 눈높이, 숙임, 시야각)` → `__game.endShot()` (`audit/streetview.md`에 기록)
+- **장기 개선 루프**: `docs/ralph/PROMPT.md`, `TASKS.md`, `PROGRESS.md`, `LEARNINGS.md`, `DISTRICTS.md`
+- **공공 API 발급 안내**: `docs/PUBLIC-API-GUIDE.md`
 
-## 실제와 대조하기
-
-브라우저 콘솔에서 `__game.shot(위도, 경도, 방위, 눈높이, 숙임, 시야각)`을 부르면 가장 가까운 길 위에서 그 방향으로 화면을 찍습니다. 거리뷰와 같은 자리·방향으로 맞춰 비교하고, 결과는 `audit/streetview.md`에 남깁니다. `__game.endShot()`으로 돌아옵니다.
-
-## 서울대 관악캠퍼스 (gwanak-rpg 장면)
-
-캠퍼스 안은 gwanak-rpg의 장면을 내보내 실제 자리에 놓습니다 (`src/snu.js`, 캠퍼스 2.5 km 안에 들어오면 받음). GLB(68 MB)는 저장소에 없으니 아래로 다시 만듭니다.
-
-1. `node tools/snu-export-server.mjs <gwanak-rpg 경로>`를 켜고 `http://localhost:5288/index.html`에서 내보내기 스크립트를 돌린다 → `raw/snu/snu-*.glb`, `snu-height.bin`
-2. gwanak-rpg의 `campus.json`에서 경계와 건물 바닥을 `raw/snu/campus.json`으로 옮긴다
-3. 합치고 줄이기: `gltf-transform merge` → `dedup` → `resize 512` → `meshopt` → `public/snu/snu.glb`
-4. `node scripts/build-data.mjs`: 캠퍼스 안의 바깥 건물과 길을 걷어 내고 지형을 캠퍼스 높이에 맞춘다
+## Cloudflare Pages + R2 배포
+- 정적 앱(`dist/`)은 `wrangler.toml` 및 `public/_headers` 기반으로 Cloudflare Pages에 바로 배포합니다.
+- 서울 전역 25개 구 확장 시 대용량 청크(`public/chunks/*.bin`)와 GLB를 Cloudflare R2에 올리고 Pages 환경변수 `VITE_ASSET_BASE_URL`로 연결합니다.
 
 ## 자료 출처
-
-© OpenStreetMap contributors (ODbL), Overture Maps Foundation (ODbL), AWS Terrain Tiles (SRTM 등).
+© OpenStreetMap contributors (ODbL), Overture Maps Foundation (ODbL), AWS Terrain Tiles (SRTM 등), 국토교통부 V-World · 건축HUB · 서울 열린데이터광장(공공누리 제1유형, 키 연동 시).

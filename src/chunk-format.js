@@ -1,0 +1,173 @@
+// Seoul World RPG 500m×500m 바이너리 청크 & HLOD 코덱 (Node 빌더 / 브라우저 워커 공용)
+export const CHUNK_SIZE = 500;
+export const CHUNK_MAGIC = 0x554f4553; // 'SEOU'
+export const CHUNK_VERSION = 1;
+export const HLOD_MAGIC = 0x444f4c48;  // 'HLOD'
+export const QUANT = 10; // 0.1 m 양자화 (Int16 범위: ±3276.7 m)
+
+export const BFLAG_FILL = 1;
+export const BFLAG_GLASS = 2;
+export const RFLAG_BRIDGE = 1;
+export const RFLAG_ONEWAY = 2;
+export const RFLAG_BUSLANE = 4;
+
+export function chunkOrigin(tx, tz) {
+  return [tx * CHUNK_SIZE + CHUNK_SIZE * 0.5, tz * CHUNK_SIZE + CHUNK_SIZE * 0.5];
+}
+
+export function chunkCoords(x, z) {
+  return [Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)];
+}
+
+export function chunkKey(tx, tz) {
+  return tx + ',' + tz;
+}
+
+const clampI16 = v => Math.max(-32767, Math.min(32767, Math.round(v)));
+const clampU16 = v => Math.max(0, Math.min(65535, Math.round(v)));
+
+/**
+ * Node/Browser 공용 청크 인코더
+ * buildings: [{ h, k, flags, pts: [x0,z0,...] }]
+ * roads:     [{ c, w, flags, pts: [x0,z0,...] }]
+ */
+export function encodeChunk(tx, tz, buildings, roads) {
+  const [ox, oz] = chunkOrigin(tx, tz);
+  let bytes = 20;
+  for (const b of buildings) bytes += 6 + b.pts.length * 2;
+  for (const r of roads) bytes += 6 + r.pts.length * 2;
+
+  const buf = new ArrayBuffer(bytes);
+  const dv = new DataView(buf);
+  let o = 0;
+  dv.setUint32(o, CHUNK_MAGIC, true); o += 4;
+  dv.setUint16(o, CHUNK_VERSION, true); o += 2;
+  dv.setInt16(o, tx, true); o += 2;
+  dv.setInt16(o, tz, true); o += 2;
+  dv.setUint16(o, buildings.length, true); o += 2;
+  dv.setUint16(o, roads.length, true); o += 2;
+  dv.setUint16(o, 0, true); o += 2;
+  dv.setUint32(o, 0, true); o += 4;
+
+  for (const b of buildings) {
+    const nPts = b.pts.length >> 1;
+    dv.setUint16(o, clampU16(b.h * 10), true); o += 2;
+    dv.setUint8(o, b.k & 255); o += 1;
+    dv.setUint8(o, b.flags & 255); o += 1;
+    dv.setUint16(o, nPts, true); o += 2;
+    for (let i = 0; i < b.pts.length; i += 2) {
+      dv.setInt16(o, clampI16((b.pts[i] - ox) * QUANT), true); o += 2;
+      dv.setInt16(o, clampI16((b.pts[i + 1] - oz) * QUANT), true); o += 2;
+    }
+  }
+
+  for (const r of roads) {
+    const nPts = r.pts.length >> 1;
+    dv.setUint8(o, r.c & 255); o += 1;
+    dv.setUint8(o, r.flags & 255); o += 1;
+    dv.setUint16(o, clampU16(r.w * 10), true); o += 2;
+    dv.setUint16(o, nPts, true); o += 2;
+    for (let i = 0; i < r.pts.length; i += 2) {
+      dv.setInt16(o, clampI16((r.pts[i] - ox) * QUANT), true); o += 2;
+      dv.setInt16(o, clampI16((r.pts[i + 1] - oz) * QUANT), true); o += 2;
+    }
+  }
+  return buf;
+}
+
+/**
+ * 청크 디코더 (Web Worker 내 초고속 파싱)
+ */
+export function decodeChunk(buf) {
+  const dv = new DataView(buf);
+  let o = 0;
+  const magic = dv.getUint32(o, true); o += 4;
+  if (magic !== CHUNK_MAGIC) throw new Error('Invalid chunk magic: ' + magic.toString(16));
+  const version = dv.getUint16(o, true); o += 2;
+  const tx = dv.getInt16(o, true); o += 2;
+  const tz = dv.getInt16(o, true); o += 2;
+  const bCount = dv.getUint16(o, true); o += 2;
+  const rCount = dv.getUint16(o, true); o += 2;
+  o += 6; // reserved + flags
+
+  const [ox, oz] = chunkOrigin(tx, tz);
+  const invQ = 1 / QUANT;
+
+  const buildings = new Array(bCount);
+  for (let i = 0; i < bCount; i++) {
+    const h = dv.getUint16(o, true) * 0.1; o += 2;
+    const k = dv.getUint8(o); o += 1;
+    const flags = dv.getUint8(o); o += 1;
+    const nPts = dv.getUint16(o, true); o += 2;
+    const pts = new Float32Array(nPts * 2);
+    for (let j = 0; j < nPts * 2; j += 2) {
+      pts[j] = ox + dv.getInt16(o, true) * invQ; o += 2;
+      pts[j + 1] = oz + dv.getInt16(o, true) * invQ; o += 2;
+    }
+    buildings[i] = { h, k, flags, pts };
+  }
+
+  const roads = new Array(rCount);
+  for (let i = 0; i < rCount; i++) {
+    const c = dv.getUint8(o); o += 1;
+    const flags = dv.getUint8(o); o += 1;
+    const w = dv.getUint16(o, true) * 0.1; o += 2;
+    const nPts = dv.getUint16(o, true); o += 2;
+    const pts = new Float32Array(nPts * 2);
+    for (let j = 0; j < nPts * 2; j += 2) {
+      pts[j] = ox + dv.getInt16(o, true) * invQ; o += 2;
+      pts[j + 1] = oz + dv.getInt16(o, true) * invQ; o += 2;
+    }
+    roads[i] = { c, flags, w, pts };
+  }
+
+  return { version, tx, tz, buildings, roads };
+}
+
+/**
+ * 원거리 HLOD 스카이라인 블록 인코더/디코더 (2.5km~15km 단일 draw call)
+ * blocks: [{ cx, cz, w, d, h, r, g, b, kind }]
+ */
+export function encodeHLOD(blocks) {
+  const buf = new ArrayBuffer(12 + blocks.length * 24);
+  const dv = new DataView(buf);
+  let o = 0;
+  dv.setUint32(o, HLOD_MAGIC, true); o += 4;
+  dv.setUint16(o, CHUNK_VERSION, true); o += 2;
+  dv.setUint16(o, 0, true); o += 2;
+  dv.setUint32(o, blocks.length, true); o += 4;
+  for (const b of blocks) {
+    dv.setFloat32(o, b.cx, true); o += 4;
+    dv.setFloat32(o, b.cz, true); o += 4;
+    dv.setFloat32(o, b.w, true); o += 4;
+    dv.setFloat32(o, b.d, true); o += 4;
+    dv.setFloat32(o, b.h, true); o += 4;
+    dv.setUint8(o, b.r & 255); o += 1;
+    dv.setUint8(o, b.g & 255); o += 1;
+    dv.setUint8(o, b.b & 255); o += 1;
+    dv.setUint8(o, b.kind & 255); o += 1;
+  }
+  return buf;
+}
+
+export function decodeHLOD(buf) {
+  const dv = new DataView(buf);
+  let o = 0;
+  if (dv.getUint32(o, true) !== HLOD_MAGIC) throw new Error('Invalid HLOD magic');
+  o += 8;
+  const count = dv.getUint32(o, true); o += 4;
+  const out = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const cx = dv.getFloat32(o, true); o += 4;
+    const cz = dv.getFloat32(o, true); o += 4;
+    const w = dv.getFloat32(o, true); o += 4;
+    const d = dv.getFloat32(o, true); o += 4;
+    const h = dv.getFloat32(o, true); o += 4;
+    const r = dv.getUint8(o); o += 1;
+    const g = dv.getUint8(o); o += 1;
+    const b = dv.getUint8(o); o += 1;
+    const kind = dv.getUint8(o); o += 1;
+    out[i] = { cx, cz, w, d, h, r, g, b, kind };
+  }
+  return out;
+}

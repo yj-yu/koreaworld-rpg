@@ -3,25 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>관악 오픈월드 — 관악구를 3D로</title>
+  <title>서울 오픈월드 RPG — Seoul 3D World</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='white' font-family='sans-serif' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1218; font-family: Pretendard, system-ui, sans-serif; color: #fff; }
     canvas#c { display: block; width: 100%; height: 100%; }
-    .glass { background: rgba(14, 18, 24, .62); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; }
-    #hud { position: fixed; top: 14px; left: 14px; padding: 10px 14px; min-width: 210px; font-size: 13px; line-height: 1.55; pointer-events: none; }
-    #hud .t { font-weight: 800; font-size: 15px; letter-spacing: -.2px; }
+    .glass { background: rgba(14, 18, 24, .64); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; }
+    #hud { position: fixed; top: 14px; left: 14px; padding: 10px 14px; min-width: 220px; font-size: 13px; line-height: 1.55; pointer-events: none; }
+    #hud .t { font-weight: 800; font-size: 15px; letter-spacing: -.2px; color: #93c5fd; }
     #hud .where { font-size: 18px; font-weight: 700; margin-top: 2px; }
     #hud .sub { color: #b9c4d0; }
     #hud .mode { display: inline-block; padding: 1px 8px; border-radius: 99px; background: #3b82f6; font-weight: 700; font-size: 12px; margin-right: 6px; }
+    #perf { position: fixed; top: 126px; left: 14px; padding: 8px 12px; font-size: 12px; line-height: 1.55; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #d1fae5; display: none; pointer-events: none; }
     #speed { position: fixed; right: 260px; bottom: 22px; font-size: 34px; font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,.6); display: none; }
     #speed small { font-size: 14px; font-weight: 600; margin-left: 4px; }
     #mini { position: fixed; right: 14px; bottom: 14px; width: 230px; height: 230px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255,255,255,.7); box-shadow: 0 4px 18px rgba(0,0,0,.45); }
     #mini canvas { width: 100%; height: 100%; }
     #keys { position: fixed; left: 14px; bottom: 14px; padding: 10px 14px; font-size: 12.5px; line-height: 1.7; color: #dbe3ea; }
     #keys b { display: inline-block; min-width: 22px; padding: 0 5px; margin-right: 3px; text-align: center; border-radius: 5px; background: rgba(255,255,255,.16); color: #fff; font-weight: 700; }
-    #bigmap { position: fixed; inset: 0; background: rgba(8,10,14,.82); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+    #bigmap { position: fixed; inset: 0; background: rgba(8,10,14,.82); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; z-index: 8; }
     #bigmap canvas { max-width: 94vw; max-height: 84vh; border-radius: 10px; cursor: crosshair; box-shadow: 0 8px 40px rgba(0,0,0,.6); }
     #bigmap .hint { font-size: 14px; color: #cbd5e1; }
     #jump { position: fixed; top: 14px; right: 14px; padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; max-height: 60vh; overflow: auto; }
@@ -35,7 +37,7 @@
     #bar i { display: block; height: 100%; width: 0; background: #60a5fa; transition: width .2s; }
     #start { all: unset; cursor: pointer; padding: 12px 34px; border-radius: 99px; background: #3b82f6; font-weight: 800; font-size: 17px; display: none; }
     #start:hover { background: #2563eb; }
-    #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 16px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; }
+    #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 16px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 9; }
     #credit { position: fixed; right: 14px; bottom: 250px; font-size: 10.5px; color: rgba(255,255,255,.65); text-align: right; text-shadow: 0 1px 3px #000; }
     #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.7); display: none; }
   </style>
@@ -43,27 +45,27 @@
 <body>
   <canvas id="c"></canvas>
   <div id="hud" class="glass">
-    <div class="t">관악 오픈월드</div>
+    <div class="t">서울 오픈월드 RPG</div>
     <div class="where" id="where">—</div>
     <div class="sub" id="near"></div>
     <div class="sub"><span class="mode" id="mode">걷기</span><span id="alt"></span></div>
   </div>
+  <div id="perf" class="glass"></div>
   <div id="speed"><span id="spd">0</span><small>km/h</small></div>
   <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
-  <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles (SRTM 외)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL)</div>
+  <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles<br />건물 바닥 보강 © Overture Maps Foundation (ODbL)</div>
   <div id="keys" class="glass">
-    <div><b>클릭</b>마우스로 둘러보기 · <b>Esc</b>풀기</div>
-    <div><b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프·위로</div>
-    <div><b>F</b>차 타기·내리기 <b>G</b>날기 <b>M</b>큰 지도(눌러서 이동)</div>
-    <div><b>C</b>아래로(날 때) <b>휠</b>카메라 거리 <b>K</b>옷 바꾸기 <b>H</b>도움말 숨기기</div>
+    <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프·위로</div>
+    <div><b>F</b>차 타기 <b>G</b>날기 <b>C</b>아래로 <b>M</b>큰 지도 <b>K</b>옷 바꾸기</div>
+    <div><b>T</b>시간대·야경 <b>X</b>S-Map 투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
   </div>
   <div id="jump" class="glass"></div>
   <div id="cross"></div>
   <div id="bigmap"><canvas id="bigc"></canvas><div class="hint">원하는 곳을 누르면 그리로 이동해요 · M 또는 Esc로 닫기</div></div>
   <div id="toast" class="glass"></div>
   <div id="loading">
-    <h1>관악 오픈월드</h1>
-    <p id="lmsg">관악구 지도를 불러오는 중…</p>
+    <h1>서울 오픈월드 RPG</h1>
+    <p id="lmsg">서울 스트리밍 월드를 불러오는 중…</p>
     <div id="bar"><i></i></div>
     <button id="start">▶ 시작하기</button>
   </div>
