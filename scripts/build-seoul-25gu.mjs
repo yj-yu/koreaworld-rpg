@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
-import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 import { HAN_RIVER_SPINE } from '../src/hanriver.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
@@ -312,9 +312,9 @@ async function main() {
     }
     return false;
   };
-  const inAnyHeroLandmark = (x, z) => {
+  const inAnyHeroLandmark = (x, z, pts, x0, z0, x1, z1) => {
     for (const lm of lmExclusions) {
-      if (inHeroLandmarkExclusion(lm, x, z)) return true;
+      if (overlapsHeroLandmark(lm, x, z, pts, x0, z0, x1, z1)) return true;
     }
     return false;
   };
@@ -433,7 +433,7 @@ async function main() {
     }
     cx /= n; cz /= n;
     if (x1 - x0 > 320 || z1 - z0 > 320) continue;
-    if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz)) { droppedConflict++; continue; }
+    if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz, pts, x0, z0, x1, z1)) { droppedConflict++; continue; }
 
     // 차도 중심선 침범 검사 (세그먼트 1.5m 구간 샘플링)
     let hitsRoad = false;

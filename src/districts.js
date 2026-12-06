@@ -191,10 +191,11 @@ export const SEOUL_DONGS = [
   { name: '신도림동', gu: '구로구', lat: 37.5085, lon: 126.8905 },
   { name: '고척동', gu: '구로구', lat: 37.4985, lon: 126.8625 },
   { name: '개봉동', gu: '구로구', lat: 37.4935, lon: 126.8545 },
+  { name: '구로동', gu: '구로구', lat: 37.4850, lon: 126.8960 },
+  { name: '가리봉동', gu: '구로구', lat: 37.4835, lon: 126.8875 },
   { name: '오류동', gu: '구로구', lat: 37.4945, lon: 126.8435 },
   { name: '온수동', gu: '구로구', lat: 37.4922, lon: 126.8235 },
   { name: '천왕동', gu: '구로구', lat: 37.4865, lon: 126.8385 },
-  { name: '가리봉동', gu: '구로구', lat: 37.4835, lon: 126.8875 },
   // 금천구
   { name: '가산동', gu: '금천구', lat: 37.4795, lon: 126.8845 },
   { name: '독산동', gu: '금천구', lat: 37.4675, lon: 126.8975 },
@@ -245,6 +246,10 @@ export const SEOUL_DONGS = [
   { name: '강일동', gu: '강동구', lat: 37.5655, lon: 127.1745 },
 ];
 
+// OpenStreetMap way #258637347 (ODbL), local metres from the stadium centroid.
+export const GOCHEOK_DOME_OUTLINE = [[-18.6,-100.6],[1.3,-103.9],[19,-102.2],[36.1,-97.2],[51.6,-86.1],[62.5,-66.2],[69,-51.4],[74.4,-33.4],[76.4,-23],[76.7,-6.8],[75.4,7.2],[71.8,18.9],[67.6,32.4],[54.6,58.6],[38.4,84.8],[32.6,92.8],[24.2,98.4],[14.5,103.3],[0.8,108.8],[-9.6,110.6],[-23.7,108.1],[-35.3,104],[-43.6,99.2],[-48.7,92.8],[-56.2,77.4],[-61.1,59.5],[-65.5,42.4],[-70.1,19.2],[-72.5,-10.4],[-71.2,-28.8],[-66.9,-47.4],[-60,-65.3],[-51,-78.5],[-37.6,-91.8]];
+export const GOCHEOK_DOME_PLINTH_SCALE = 1.03;
+
 export const SEOUL_HERO_LANDMARKS = [
   { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555, exclusionRadius: 52 },
   { id: 'namsan-tower', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, h: 237, exclusionRadius: 52 },
@@ -265,6 +270,7 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'sungnyemun', name: '숭례문(남대문)', gu: '중구', lat: 37.55998, lon: 126.97530, h: 22, exclusionRadius: 30 },
   { id: 'heunginjimun', name: '흥인지문(동대문)', gu: '종로구', lat: 37.571153, lon: 127.009639, h: 21, exclusionRadius: 26 },
   { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, exclusionRadius: 22 },
+  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498196, lon: 126.867048, h: 67.5, exclusionRadius: 115, exclusionOutline: GOCHEOK_DOME_OUTLINE },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
   { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
@@ -275,17 +281,48 @@ export const SEOUL_HERO_LANDMARKS = [
 
 // 히어로 랜드마크 배제 영역 (원 r 또는 회전 타원 axes=[반경X, 반경Z, ry]) — audit-conflicts·build-chunks 공용
 export function heroLandmarkExclusion(l, toX, toZ) {
-  return { id: l.id, x: toX(l.lon), z: toZ(l.lat), r: l.exclusionRadius || 52, axes: l.exclusionAxes || null };
+  const x = toX(l.lon), z = toZ(l.lat);
+  const polygon = l.exclusionOutline?.flatMap(([dx, dz]) =>
+    [x + dx * GOCHEOK_DOME_PLINTH_SCALE, z + dz * GOCHEOK_DOME_PLINTH_SCALE]);
+  return { id: l.id, x, z, r: l.exclusionRadius || 52, axes: l.exclusionAxes || null, polygon };
+}
+
+function inPolygon(x, z, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
+    const a = polygon[i + 1], b = polygon[j + 1];
+    if ((a > z) !== (b > z) && x < polygon[i] + (polygon[j] - polygon[i]) * (z - a) / (b - a)) inside = !inside;
+  }
+  return inside;
 }
 
 export function inHeroLandmarkExclusion(ex, x, z) {
   const dx = x - ex.x, dz = z - ex.z;
+  if (ex.polygon) return Math.abs(dx) <= ex.r && Math.abs(dz) <= ex.r && inPolygon(x, z, ex.polygon);
   if (!ex.axes) return dx * dx + dz * dz <= ex.r * ex.r;
   // LandmarkAssembler 회전 규약(world = (lx·c + lz·s, −lx·s + lz·c))의 역변환
   const [a, b, ry] = ex.axes;
   const c = Math.cos(ry), s = Math.sin(ry);
   const lx = (dx * c - dz * s) / a, lz = (dx * s + dz * c) / b;
   return lx * lx + lz * lz <= 1;
+}
+
+const sideOfEdge = (ax, az, bx, bz, x, z) => Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax));
+
+export function overlapsHeroLandmark(ex, cx, cz, pts, x0, z0, x1, z1) {
+  const poly = ex.polygon;
+  if (!poly) return inHeroLandmarkExclusion(ex, cx, cz);
+  if (x1 < ex.x - ex.r || x0 > ex.x + ex.r || z1 < ex.z - ex.r || z0 > ex.z + ex.r) return false;
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const ax = pts[j], az = pts[j + 1], bx = pts[i], bz = pts[i + 1];
+    if (inPolygon(bx, bz, poly)) return true;
+    for (let k = 0, l = poly.length - 2; k < poly.length; l = k, k += 2) {
+      const px = poly[l], pz = poly[l + 1], qx = poly[k], qz = poly[k + 1];
+      if (sideOfEdge(ax, az, bx, bz, px, pz) * sideOfEdge(ax, az, bx, bz, qx, qz) < 0 &&
+          sideOfEdge(px, pz, qx, qz, ax, az) * sideOfEdge(px, pz, qx, qz, bx, bz) < 0) return true;
+    }
+  }
+  return inPolygon(poly[0], poly[1], pts);
 }
 
 const DISTRICT_SEEDS = [
