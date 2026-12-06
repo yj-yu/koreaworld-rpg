@@ -10,6 +10,7 @@ import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
 import { buildHanRiverSystem } from './hanriver.js';
+import { createUnivOnline } from './univ-online.js';
 
 const $ = id => document.getElementById(id);
 const bar = $('bar').firstElementChild;
@@ -462,6 +463,8 @@ $('start').onclick = () => {
 };
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
+const univOnline = createUnivOnline({ scene, st, onToast: toast });
+
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -471,6 +474,7 @@ function loop() {
   streamer.update(st.pos, velVec);
   zones.update(st.pos);
   hanRiver?.update(clock.elapsedTime, sunDir, env.perf.tod);
+  univOnline.update(dt);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
@@ -498,5 +502,5 @@ const tick = (n = 1, dt = 1 / 60) => {
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
 };

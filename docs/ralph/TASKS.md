@@ -36,7 +36,7 @@
 - [ ] **T25** RPG 핵심 루프: 25개 구 탐험 도감, 택시·배달·버스 직업 퀘스트, 사진 미션, S-Map 영감 "한양도성·육조거리 타임머신" 특별 퀘스트
 
 ## Week 5+ — 멀티플레이어 · 모바일 · 지속 고도화
-- [ ] **T26** Cloudflare Workers + Durable Objects 기반 실시간 멀티플레이어(익명 동시접속 + 친구방 링크 + 채팅) 및 `univ.passport.v1` 여권 연동
-- [ ] **T27** Cloudflare R2 청크/GLB 배포 자동화 파이프라인(`wrangler r2 object put`) + CDN 캐시 검증
+- [x] **T26** GitHub Pages(`yj-yu.github.io/seoulworld-rpg/`) 자동 배포(`.github/workflows/pages.yml`) + `univ-rpg` 공용 서버(`wss://univ-world.youngjae4yu.workers.dev/ws`) 멀티플레이어 및 `univ.passport.v1` 여권·허브 연동(`src/univ-online.js`, `world.json`) 완료
+- [ ] **T27** 대용량 25개 구 확장 시 Cloudflare R2 청크/GLB 분리 배포(`VITE_ASSET_BASE_URL`) 자동화
 - [ ] **T28** 모바일 터치 듀얼 조이스틱 + 상황별 액션 버튼 + 저사양 WebGL 폴백 최적화
 - [ ] **T29** 25개 구 전수 `real-world-reconstruction` 거리뷰/S-Map 주간 순회 개선 루프 상시화

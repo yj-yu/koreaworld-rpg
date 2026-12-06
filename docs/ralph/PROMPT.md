@@ -3,7 +3,8 @@
 이 파일은 예약 작업(`/schedule`)이나 장기 작업(`/goal`)이 새 세션을 띄울 때 읽는 회차 규칙입니다. 세션 간 기억은 `docs/ralph/` 폴더와 git 이력뿐입니다. (원본 패턴: `yj-yu/univ-rpg-template/docs/ralph/PROMPT.md`)
 
 ## 0. 시작 (5분 이내)
-1. 현재 브랜치와 `git status`를 확인하고 작업 브랜치(또는 최신 `main`)와 동기화합니다.
+1. `yj-yu/seoulworld-rpg` 저장소를 최신 `origin/main`과 동기화합니다 (`git fetch origin main && git checkout -B main origin/main`).
+   - 라이브 배포 주소: `https://yj-yu.github.io/seoulworld-rpg/` (`main` 푸시 시 GitHub Pages 자동 배포).
 2. 읽는 순서:
    - `CLAUDE.md`
    - `docs/ralph/PROMPT.md` (이 파일)
