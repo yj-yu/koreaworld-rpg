@@ -566,7 +566,11 @@ function addCampusGround(gCol, doc, toWorld, sampleY, needLocalTerrainPad) {
       : isPed
         ? [0.70, 0.66, 0.60] // 보행 산책로 포석
         : [0.23, 0.25, 0.28]; // 교내 아스팔트 차도
-    const lift = isPed ? 0.19 : 0.25;
+    const lift = isPed ? 0.08 : 0.11;
+    const [w0x, w0z] = toWorld(0, 0);
+    const [w1x, w1z] = toWorld(1, 1);
+    const scX = (w1x - w0x) || 1, scZ = (w1z - w0z) || 1;
+    const toLocalDelta = (wx, wz) => [wx / scX, wz / scZ];
 
     for (let i = 2; i + 3 < r.length; i += 2) {
       const [ax, az] = toWorld(r[i], r[i + 1]);
@@ -574,22 +578,25 @@ function addCampusGround(gCol, doc, toWorld, sampleY, needLocalTerrainPad) {
       const dx = bx - ax, dz = bz - az;
       const len = Math.hypot(dx, dz);
       if (len < 0.25) continue;
-      // 긴 세그먼트는 5m 단위로 쪼개 경사 지형 밀착
+      // 긴 세그먼트는 5m 단위로 쪼개 경사 지형 밀착 + 좌우 연석 횡단 경사 개별 샘플링
       const steps = Math.max(1, Math.ceil(len / 5));
       const nx = (-dz / len) * hw, nz = (dx / len) * hw;
+      const [lnx, lnz] = toLocalDelta(nx, nz);
       for (let s = 0; s < steps; s++) {
         const t0 = s / steps, t1 = (s + 1) / steps;
         const x0 = ax + dx * t0, z0 = az + dz * t0;
         const x1 = ax + dx * t1, z1 = az + dz * t1;
         const lx0 = r[i] + (r[i + 2] - r[i]) * t0, lz0 = r[i + 1] + (r[i + 3] - r[i + 1]) * t0;
         const lx1 = r[i] + (r[i + 2] - r[i]) * t1, lz1 = r[i + 1] + (r[i + 3] - r[i + 1]) * t1;
-        const y0 = sampleY(x0, z0, lx0, lz0) + lift;
-        const y1 = sampleY(x1, z1, lx1, lz1) + lift;
+        const y0L = sampleY(x0 - nx, z0 - nz, lx0 - lnx, lz0 - lnz) + lift;
+        const y0R = sampleY(x0 + nx, z0 + nz, lx0 + lnx, lz0 + lnz) + lift;
+        const y1L = sampleY(x1 - nx, z1 - nz, lx1 - lnx, lz1 - lnz) + lift;
+        const y1R = sampleY(x1 + nx, z1 + nz, lx1 + lnx, lz1 + lnz) + lift;
         gCol.pushQuad(
-          x0 - nx, y0, z0 - nz,
-          x0 + nx, y0, z0 + nz,
-          x1 + nx, y1, z1 + nz,
-          x1 - nx, y1, z1 - nz,
+          x0 - nx, y0L, z0 - nz,
+          x0 + nx, y0R, z0 + nz,
+          x1 + nx, y1R, z1 + nz,
+          x1 - nx, y1L, z1 - nz,
           col[0], col[1], col[2]
         );
       }

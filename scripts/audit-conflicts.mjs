@@ -248,12 +248,19 @@ async function auditChunks() {
       }
       if (!bad) {
         let hasBldg = false;
-        for (let i = Math.floor((sx - 16) / G); i <= Math.floor((sx + 16) / G) && !hasBldg; i++) {
-          for (let j = Math.floor((sz - 16) / G); j <= Math.floor((sz + 16) / G); j++) {
+        for (let i = Math.floor((sx - 14) / G); i <= Math.floor((sx + 14) / G) && !hasBldg; i++) {
+          for (let j = Math.floor((sz - 14) / G); j <= Math.floor((sz + 14) / G); j++) {
             for (const o of grid.get(gKey(i, j)) || []) {
-              const dx = Math.max(0, o.x0 - sx, sx - o.x1);
-              const dz = Math.max(0, o.z0 - sz, sz - o.z1);
-              if (Math.hypot(dx, dz) <= 16) { hasBldg = true; break; }
+              if (sx < o.x0 - 12.5 || sx > o.x1 + 12.5 || sz < o.z0 - 12.5 || sz > o.z1 + 12.5) continue;
+              if (pip(sx, sz, o.P)) { hasBldg = true; break; }
+              const P = o.P;
+              for (let k = 0, n = P.length >> 1, p = n - 1; k < n; p = k++) {
+                const ax = P[p * 2], az = P[p * 2 + 1], bx = P[k * 2], bz = P[k * 2 + 1];
+                const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+                const t = Math.max(0, Math.min(1, ((sx - ax) * dx + (sz - az) * dz) / L));
+                if (Math.hypot(sx - ax - t * dx, sz - az - t * dz) <= 12.5) { hasBldg = true; break; }
+              }
+              if (hasBldg) break;
             }
             if (hasBldg) break;
           }
@@ -410,13 +417,20 @@ async function auditChunks() {
         }
         if (!bad) {
           let hasBldg = false;
-          for (let i = Math.floor((sx - 16) / G); i <= Math.floor((sx + 16) / G) && !hasBldg; i++) {
-            for (let j = Math.floor((sz - 16) / G); j <= Math.floor((sz + 16) / G); j++) {
+          for (let i = Math.floor((sx - 14) / G); i <= Math.floor((sx + 14) / G) && !hasBldg; i++) {
+            for (let j = Math.floor((sz - 14) / G); j <= Math.floor((sz + 14) / G); j++) {
               for (const o of grid.get(gKey(i, j)) || []) {
                 if (dropIds.has(o.id)) continue;
-                const dx = Math.max(0, o.x0 - sx, sx - o.x1);
-                const dz = Math.max(0, o.z0 - sz, sz - o.z1);
-                if (Math.hypot(dx, dz) <= 16) { hasBldg = true; break; }
+                if (sx < o.x0 - 12.5 || sx > o.x1 + 12.5 || sz < o.z0 - 12.5 || sz > o.z1 + 12.5) continue;
+                if (pip(sx, sz, o.P)) { hasBldg = true; break; }
+                const P = o.P;
+                for (let k = 0, n = P.length >> 1, p = n - 1; k < n; p = k++) {
+                  const ax = P[p * 2], az = P[p * 2 + 1], bx = P[k * 2], bz = P[k * 2 + 1];
+                  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+                  const t = Math.max(0, Math.min(1, ((sx - ax) * dx + (sz - az) * dz) / L));
+                  if (Math.hypot(sx - ax - t * dx, sz - az - t * dz) <= 12.5) { hasBldg = true; break; }
+                }
+                if (hasBldg) break;
               }
               if (hasBldg) break;
             }

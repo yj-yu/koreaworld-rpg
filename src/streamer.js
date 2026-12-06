@@ -879,6 +879,17 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (terrainInFlight.get(key) === token) terrainInFlight.delete(key);
   }
 
+  const pendingDisposals = [];
+  function deferDispose(target, immediate = false) {
+    if (!target) return;
+    if (immediate) {
+      if (typeof target.dispose === 'function' && !target.isObject3D) target.dispose();
+      else disposeGroup(target);
+      return;
+    }
+    pendingDisposals.push(target);
+  }
+
   function cancelSignTask(key) {
     const job = signQueue.get(key);
     if (job) {
@@ -954,7 +965,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     root.add(group);
     if (prev) {
       root.remove(prev.group);
-      disposeGroup(prev.group);
+      deferDispose(prev.group, entry.immediate);
     }
     loaded.set(key, {
       tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
@@ -998,7 +1009,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     terrainGroup.add(mesh);
     if (prev) {
       terrainGroup.remove(prev.mesh);
-      prev.mesh.geometry.dispose();
+      deferDispose(prev.mesh.geometry, entry.immediate);
     }
     terrainLoaded.set(key, { tx, tz, mesh, lastUsed: performance.now() });
   }
@@ -1034,7 +1045,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function flushCommits(budgetMs = 1.8) {
     const fastFlight = budgetMs > 0 && (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M);
     const canProcessSigns = !fastFlight && signQueue.size > 0;
-    if (!commitQueue.length && !canProcessSigns) {
+    if (!commitQueue.length && !canProcessSigns && !pendingDisposals.length) {
       lastCommitMs = 0;
       lastCommitted = 0;
       return 0;
@@ -1043,19 +1054,37 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     let committed = 0;
     let signWorked = false;
     let signAttached = false;
+    let nearCommitted = false;
 
     while (commitQueue.length) {
-      if (committed > 0 && budgetMs > 0 && performance.now() - t0 >= budgetMs * 0.5) break;
+      if (committed > 0 && budgetMs > 0 && (nearCommitted || performance.now() - t0 >= budgetMs * 0.32)) break;
       const item = popNextCommitItem();
       if (item.kind === 'terrain') commitTerrainPayload(item);
-      else commitChunkPayload(item);
+      else {
+        commitChunkPayload(item);
+        if (item.lod === 'near') nearCommitted = true;
+      }
       committed++;
       totalCommitted++;
       if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
     }
 
+    if (budgetMs <= 0) {
+      while (pendingDisposals.length) {
+        const d = pendingDisposals.pop();
+        if (typeof d.dispose === 'function' && !d.isObject3D) d.dispose();
+        else disposeGroup(d);
+      }
+    } else if (pendingDisposals.length && committed === 0) {
+      while (pendingDisposals.length && performance.now() - t0 < budgetMs * 0.45) {
+        const d = pendingDisposals.pop();
+        if (typeof d.dispose === 'function' && !d.isObject3D) d.dispose();
+        else disposeGroup(d);
+      }
+    }
+
     // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행·청크 커밋 프레임 스킵)
-    if (canProcessSigns && (budgetMs <= 0 || (committed === 0 && !commitQueue.length))) {
+    if (canProcessSigns && (budgetMs <= 0 || (committed === 0 && !commitQueue.length && performance.now() - t0 < budgetMs * 0.4))) {
       const deadline = budgetMs > 0 ? t0 + budgetMs * 0.78 : Infinity;
       while (signQueue.size > 0) {
         if (budgetMs > 0 && performance.now() >= deadline) break;

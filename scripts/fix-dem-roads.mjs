@@ -28,6 +28,7 @@ import {
   encodeTerrainOverview,
 } from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
+import { HAN_RIVER_SPINE } from '../src/hanriver.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CHUNK_DIR = path.join(ROOT, 'public/chunks');
@@ -251,13 +252,91 @@ function main() {
   }
   console.log(`[dem-fix] Water components: kept low rivers=${riverComps} (${riverCells} cells), repaired upland sinkholes=${sinkComps} (${sinkCells} cells)`);
 
+  // 1b) 고지대 지류 하천(한강 본류 밖, 주변 육지 p25 > 12.0m)의 3.2m 협곡 침하 복구
+  {
+    const HanMainMask = new Uint8Array(totalCells);
+    for (let s = 0; s + 1 < HAN_RIVER_SPINE.length; s++) {
+      const [la0, lo0, w0] = HAN_RIVER_SPINE[s];
+      const [la1, lo1, w1] = HAN_RIVER_SPINE[s + 1];
+      const ax = (lo0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, az = -(la0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const bx = (lo1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, bz = -(la1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const pad = Math.max(w0, w1) * 0.5 + 80;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - minX) / CELL));
+      const i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + pad - minX) / CELL));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - minZ) / CELL));
+      const j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + pad - minZ) / CELL));
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+      for (let j = j0; j <= j1; j++) {
+        const z = minZ + j * CELL;
+        for (let i = i0; i <= i1; i++) {
+          const x = minX + i * CELL;
+          let t = ((x - ax) * dx + (z - az) * dz) / L;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= (w0 + (w1 - w0) * t) * 0.5 + 80) {
+            HanMainMask[j * nx + i] = 1;
+          }
+        }
+      }
+    }
+    const tribH = new Float32Array(H);
+    const tribList = [];
+    const tribBankMax = new Float32Array(totalCells);
+    const dryBuf = [];
+    for (let q = 0; q < totalCells; q++) {
+      if (!Valid[q] || C[q] !== 3 || H[q] > 6.5 || HanMainMask[q]) continue;
+      const gi = q % nx, gj = (q / nx) | 0;
+      dryBuf.length = 0;
+      for (let dj = -11; dj <= 11; dj++) {
+        const jj = gj + dj;
+        if (jj < 0 || jj >= nz) continue;
+        for (let di = -11; di <= 11; di++) {
+          const ii = gi + di;
+          if (ii < 0 || ii >= nx) continue;
+          const nq = jj * nx + ii;
+          if (Valid[nq] && C[nq] !== 3) dryBuf.push(H[nq]);
+        }
+      }
+      if (dryBuf.length > 0) {
+        dryBuf.sort((a, b) => a - b);
+        const p25 = dryBuf[Math.floor(dryBuf.length * 0.25)];
+        if (p25 > 12.0) {
+          tribList.push(q);
+          tribBankMax[q] = Math.max(4.5, p25 - 1.5);
+          tribH[q] = Math.max(4.5, p25 - 2.6);
+        }
+      }
+    }
+    if (tribList.length > 0) {
+      const scratch = new Float32Array(tribList.length);
+      for (let iter = 0; iter < 24; iter++) {
+        for (let idx = 0; idx < tribList.length; idx++) {
+          const q = tribList[idx];
+          const gi = q % nx, gj = (q / nx) | 0;
+          let s = 0, c = 0;
+          for (const nq of [gi > 0 ? q - 1 : -1, gi + 1 < nx ? q + 1 : -1, gj > 0 ? q - nx : -1, gj + 1 < nz ? q + nx : -1]) {
+            if (nq >= 0 && Valid[nq] && C[nq] === 3) { s += tribH[nq]; c++; }
+          }
+          if (c > 0) {
+            const avg = (tribH[q] * 0.35 + (s / c) * 0.65);
+            scratch[idx] = Math.min(tribBankMax[q], Math.max(4.0, avg));
+          } else scratch[idx] = tribH[q];
+        }
+        for (let idx = 0; idx < tribList.length; idx++) tribH[tribList[idx]] = scratch[idx];
+      }
+      for (const q of tribList) H[q] = tribH[q];
+    }
+    console.log(`[dem-fix] Upland tributary creeks smoothed: ${tribList.length} cells`);
+  }
+
   // ── 2) 모든 청크 도로(c<=4 + c===6 광장) + 건물(b.pts 기반) UrbanMask/TallMask 산출 & 토지피복 C[q] 복원 ──
   const R = new Float32Array(totalCells).fill(Infinity);
   const RUrban = new Float32Array(totalCells).fill(Infinity);
   const TallMask = new Uint8Array(totalCells);
   const UrbanMask = new Uint8Array(totalCells);
+  const DirectBldgMask = new Uint8Array(totalCells);
   const PlazaMask = new Uint8Array(totalCells);
   const PedMask = new Uint8Array(totalCells);
+  const ParkPreserveMask = new Uint8Array(totalCells);
   const chunkFiles = fs.readdirSync(CHUNK_DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f));
   let roadCount = 0, tallCount = 0;
 
@@ -275,6 +354,11 @@ function main() {
         if (z < z0) z0 = z;
         if (z > z1) z1 = z;
       }
+      const di0 = Math.max(0, Math.floor((x0 - 1 - minX) / CELL));
+      const di1 = Math.min(nx - 1, Math.ceil((x1 + 1 - minX) / CELL));
+      const dj0 = Math.max(0, Math.floor((z0 - 1 - minZ) / CELL));
+      const dj1 = Math.min(nz - 1, Math.ceil((z1 + 1 - minZ) / CELL));
+      for (let j = dj0; j <= dj1; j++) for (let i = di0; i <= di1; i++) DirectBldgMask[j * nx + i] = 1;
       const bw = x1 - x0, bd = z1 - z0;
       const bPad = (bw * bd < 250 && b.h < 12) ? 4 : (b.h >= 15 || bw * bd >= 500) ? 16 : 9;
       const ui0 = Math.max(0, Math.floor((x0 - bPad - minX) / CELL));
@@ -432,6 +516,35 @@ function main() {
     }
   }
 
+  // 주요 도시공원 내부(어린이대공원·서대문독립공원·용마폭포공원·중랑천장미공원·효창공원)는 20m 형태학적 닫기 콘크리트 팽창 배제하고 공원 녹지(cv=2) 복원
+  {
+    const PARK_BOXES = [
+      [37.5446, 127.0762, 37.5542, 127.0872], // 어린이대공원
+      [37.5718, 126.9535, 37.5768, 126.9588], // 서대문독립공원
+      [37.5710, 127.0872, 37.5762, 127.0925], // 용마폭포공원
+      [37.6065, 127.0705, 37.6175, 127.0742], // 중랑천 장미공원
+      [37.5425, 126.9570, 37.5468, 126.9625], // 효창공원
+    ];
+    for (const [lat0, lon0, lat1, lon1] of PARK_BOXES) {
+      const px0 = (lon0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx;
+      const pz1 = -(lat0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const px1 = (lon1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx;
+      const pz0 = -(lat1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const i0 = Math.max(0, Math.floor((Math.min(px0, px1) - minX) / CELL));
+      const i1 = Math.min(nx - 1, Math.ceil((Math.max(px0, px1) - minX) / CELL));
+      const j0 = Math.max(0, Math.floor((Math.min(pz0, pz1) - minZ) / CELL));
+      const j1 = Math.min(nz - 1, Math.ceil((Math.max(pz0, pz1) - minZ) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const q = j * nx + i;
+        ParkPreserveMask[q] = 1;
+        if (!DirectBldgMask[q] && RUrban[q] > 5.0 && !PlazaMask[q]) {
+          UrbanMask[q] = 0;
+          PedMask[q] = 0;
+        }
+      }
+    }
+  }
+
   // 전역 토지 피복 재분류: 0=시가·광장(무수목), 1=산림(36% 수목), 2=저지대 공원·녹지(12% 수목), 3=수계
   // 고도 > 105m 자연 산 정상부(북한산·관악산·남산 사면)는 도로(RUrban<=8) 또는 정상 광장(PlazaMask) 외 산림 보호
   const coverCounts = [0, 0, 0, 0];
@@ -449,7 +562,8 @@ function main() {
       const ddz = (H[jD * nx + i] - H[jU * nx + i]) / (2 * CELL);
       const slope = Math.hypot(ddx, ddz);
       const isPeak = H[q] > 105 && RUrban[q] > 8 && !PlazaMask[q];
-      if (PlazaMask[q] || (!isPeak && (UrbanMask[q] || RUrban[q] <= 8 || R[q] <= 12))) {
+      const isParkUrban = ParkPreserveMask[q] ? (DirectBldgMask[q] || RUrban[q] <= 5.0) : (UrbanMask[q] || RUrban[q] <= 8 || R[q] <= 12);
+      if (PlazaMask[q] || (!isPeak && isParkUrban)) {
         C[q] = 0;
       } else {
         C[q] = (H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2;

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
+import { HAN_RIVER_SPINE } from '../src/hanriver.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
 const OUT_DIR = path.resolve(process.env.SEOUL_CHUNKS_OUT || 'public/chunks');
@@ -511,16 +512,79 @@ async function main() {
   {
     const H = new Float32Array(H16.length);
     for (let q = 0; q < H16.length; q++) H[q] = H16[q] / 10;
+    {
+      const HanMainMask = new Uint8Array(H.length);
+      for (let s = 0; s + 1 < HAN_RIVER_SPINE.length; s++) {
+        const [la0, lo0, w0] = HAN_RIVER_SPINE[s], [la1, lo1, w1] = HAN_RIVER_SPINE[s + 1];
+        const ax = (lo0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, az = -(la0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const bx = (lo1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, bz = -(la1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const pad = Math.max(w0, w1) * 0.5 + 80;
+        const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - gX0) / gCell)), i1 = Math.min(gNx - 1, Math.ceil((Math.max(ax, bx) + pad - gX0) / gCell));
+        const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - gZ0) / gCell)), j1 = Math.min(gNz - 1, Math.ceil((Math.max(az, bz) + pad - gZ0) / gCell));
+        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = gX0 + i * gCell, z = gZ0 + j * gCell;
+          let t = ((x - ax) * dx + (z - az) * dz) / L;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= (w0 + (w1 - w0) * t) * 0.5 + 80) HanMainMask[j * gNx + i] = 1;
+        }
+      }
+      const tribH = new Float32Array(H), tribList = [], tribBankMax = new Float32Array(H.length), dryBuf = [];
+      for (let q = 0; q < H.length; q++) {
+        if (C8[q] !== 3 || H[q] > 6.5 || HanMainMask[q]) continue;
+        const gi = q % gNx, gj = (q / gNx) | 0;
+        dryBuf.length = 0;
+        for (let dj = -11; dj <= 11; dj++) {
+          const jj = gj + dj;
+          if (jj < 0 || jj >= gNz) continue;
+          for (let di = -11; di <= 11; di++) {
+            const ii = gi + di;
+            if (ii < 0 || ii >= gNx) continue;
+            const nq = jj * gNx + ii;
+            if (C8[nq] !== 3) dryBuf.push(H[nq]);
+          }
+        }
+        if (dryBuf.length) {
+          dryBuf.sort((a, b) => a - b);
+          const p25 = dryBuf[Math.floor(dryBuf.length * 0.25)];
+          if (p25 > 12.0) {
+            tribList.push(q);
+            tribBankMax[q] = Math.max(4.5, p25 - 1.5);
+            tribH[q] = Math.max(4.5, p25 - 2.6);
+          }
+        }
+      }
+      if (tribList.length) {
+        const scratch = new Float32Array(tribList.length);
+        for (let iter = 0; iter < 24; iter++) {
+          for (let idx = 0; idx < tribList.length; idx++) {
+            const q = tribList[idx], gi = q % gNx, gj = (q / gNx) | 0;
+            let s = 0, c = 0;
+            for (const nq of [gi > 0 ? q - 1 : -1, gi + 1 < gNx ? q + 1 : -1, gj > 0 ? q - gNx : -1, gj + 1 < gNz ? q + gNx : -1]) {
+              if (nq >= 0 && C8[nq] === 3) { s += tribH[nq]; c++; }
+            }
+            scratch[idx] = c > 0 ? Math.min(tribBankMax[q], Math.max(4.0, tribH[q] * 0.35 + (s / c) * 0.65)) : tribH[q];
+          }
+          for (let idx = 0; idx < tribList.length; idx++) tribH[tribList[idx]] = scratch[idx];
+        }
+        for (const q of tribList) H[q] = tribH[q];
+      }
+    }
     const R = new Float32Array(gNx * gNz).fill(Infinity);
     const RUrban = new Float32Array(gNx * gNz).fill(Infinity);
     const UrbanMask = new Uint8Array(gNx * gNz);
+    const DirectBldgMask = new Uint8Array(gNx * gNz);
     const PlazaMask = new Uint8Array(gNx * gNz);
     const PedMask = new Uint8Array(gNx * gNz);
+    const ParkPreserveMask = new Uint8Array(gNx * gNz);
     const TallMask = new Uint8Array(gNx * gNz);
     for (const ch of chunks.values()) {
       for (const b of ch.buildings) {
         const hw = (b.w || 20) * 0.5, hd = (b.d || 20) * 0.5;
         const bw = b.w || 20, bd = b.d || 20;
+        const di0 = Math.max(0, Math.floor((b.cx - hw - 1 - gX0) / gCell)), di1 = Math.min(gNx - 1, Math.ceil((b.cx + hw + 1 - gX0) / gCell));
+        const dj0 = Math.max(0, Math.floor((b.cz - hd - 1 - gZ0) / gCell)), dj1 = Math.min(gNz - 1, Math.ceil((b.cz + hd + 1 - gZ0) / gCell));
+        for (let j = dj0; j <= dj1; j++) for (let i = di0; i <= di1; i++) DirectBldgMask[j * gNx + i] = 1;
         const bPad = (bw * bd < 250 && (b.h || 10) < 12) ? 4 : ((b.h || 10) >= 15 || bw * bd >= 500) ? 16 : 9;
         const ui0 = Math.max(0, Math.floor((b.cx - hw - bPad - gX0) / gCell));
         const ui1 = Math.min(gNx - 1, Math.ceil((b.cx + hw + bPad - gX0) / gCell));
@@ -632,6 +696,26 @@ async function main() {
         if (near) UrbanMask[q] = 1;
       }
     }
+    {
+      const PARK_BOXES = [
+        [37.5446, 127.0762, 37.5542, 127.0872],
+        [37.5718, 126.9535, 37.5768, 126.9588],
+        [37.5710, 127.0872, 37.5762, 127.0925],
+        [37.6065, 127.0705, 37.6175, 127.0742],
+        [37.5425, 126.9570, 37.5468, 126.9625],
+      ];
+      for (const [lat0, lon0, lat1, lon1] of PARK_BOXES) {
+        const px0 = (lon0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, pz1 = -(lat0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const px1 = (lon1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, pz0 = -(lat1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const i0 = Math.max(0, Math.floor((Math.min(px0, px1) - gX0) / gCell)), i1 = Math.min(gNx - 1, Math.ceil((Math.max(px0, px1) - gX0) / gCell));
+        const j0 = Math.max(0, Math.floor((Math.min(pz0, pz1) - gZ0) / gCell)), j1 = Math.min(gNz - 1, Math.ceil((Math.max(pz0, pz1) - gZ0) / gCell));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const q = j * gNx + i;
+          ParkPreserveMask[q] = 1;
+          if (!DirectBldgMask[q] && RUrban[q] > 5.0 && !PlazaMask[q]) { UrbanMask[q] = 0; PedMask[q] = 0; }
+        }
+      }
+    }
     for (let j = 0; j < gNz; j++) {
       const jU = Math.max(0, j - 1), jD = Math.min(gNz - 1, j + 1);
       for (let i = 0; i < gNx; i++) {
@@ -640,7 +724,8 @@ async function main() {
         const iL = Math.max(0, i - 1), iR = Math.min(gNx - 1, i + 1);
         const slope = Math.hypot((H[j * gNx + iR] - H[j * gNx + iL]) / (2 * gCell), (H[jD * gNx + i] - H[jU * gNx + i]) / (2 * gCell));
         const isPeak = H[q] > 105 && RUrban[q] > 8 && !PlazaMask[q];
-        C8[q] = (PlazaMask[q] || (!isPeak && (UrbanMask[q] || RUrban[q] <= 8 || R[q] <= 12))) ? 0 : ((H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2);
+        const isParkUrban = ParkPreserveMask[q] ? (DirectBldgMask[q] || RUrban[q] <= 5.0) : (UrbanMask[q] || RUrban[q] <= 8 || R[q] <= 12);
+        C8[q] = (PlazaMask[q] || (!isPeak && isParkUrban)) ? 0 : ((H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2);
       }
     }
     {
