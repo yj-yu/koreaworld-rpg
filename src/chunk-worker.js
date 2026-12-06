@@ -2,7 +2,8 @@
 import earcut from './earcut.js';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
-  BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+  BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+  ROOF_PALETTE, unpackRoofIndex,
 } from './chunk-format.js';
 
 let G = null;
@@ -257,7 +258,7 @@ function makeRoadIndex(roads, maxCls = 4) {
   };
 }
 
-function ribbon(B, P, w, dy, col, off) {
+function ribbon(B, P, w, dy, col, off, uvScale = 0) {
   const n = P.length, hw = w * 0.5;
   let prev = -1;
   for (let i = 0; i < n; i++) {
@@ -267,8 +268,10 @@ function ribbon(B, P, w, dy, col, off) {
     const nx = -dz, nz = dx;
     const lx = P[i][0] + nx * (off + hw), lz = P[i][1] + nz * (off + hw);
     const rx = P[i][0] + nx * (off - hw), rz = P[i][1] + nz * (off - hw);
-    const l = B.v(lx, heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], col[1], col[2], 0.06, 0.06);
-    const r = B.v(rx, heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], col[1], col[2], 0.06, 0.06);
+    const lu = uvScale ? lx * uvScale : 0.06, lv = uvScale ? lz * uvScale : 0.06;
+    const ru = uvScale ? rx * uvScale : 0.06, rv = uvScale ? rz * uvScale : 0.06;
+    const l = B.v(lx, heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], col[1], col[2], lu, lv);
+    const r = B.v(rx, heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], col[1], col[2], ru, rv);
     const cy = heightAt(P[i][0], P[i][1]) + dy;
     const P3 = B.p, my = (P3[l * 3 + 1] + P3[r * 3 + 1]) * 0.5;
     if (cy > my) { P3[l * 3 + 1] += cy - my; P3[r * 3 + 1] += cy - my; }
@@ -313,10 +316,22 @@ function buildChunkMesh(buf, lod) {
     const gc = heightAt(cx, cz);
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
     const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
-    const glass = !isFill && ((k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    const glass = !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const wc = lin(pal[Math.floor(r * pal.length)]);
-    const rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
+    const roofIdx = unpackRoofIndex(b.flags);
+    let rc;
+    if (roofIdx > 0 && ROOF_PALETTE[roofIdx]) {
+      const rp = ROOF_PALETTE[roofIdx];
+      const tone = 0.93 + rnd(Math.round(cx * 7), Math.round(cz * 7)) * 0.14;
+      rc = lin([
+        Math.min(1, rp[0] * tone),
+        Math.min(1, rp[1] * tone),
+        Math.min(1, rp[2] * tone),
+      ]);
+    } else {
+      rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
+    }
     const W = (glass && isNear) ? glassB : wallB;
     const bay = glass ? 1.6 : k === 1 ? 3.0 : k === 3 ? 3.6 : 3.3;
     const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
@@ -363,10 +378,10 @@ function buildChunkMesh(buf, lod) {
       wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
     }
 
-    // Near LOD 옥탑
+    // Near LOD 옥탑 (파라펫·설비실 톤 대비)
     if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
       const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
-      box(wallB, cx, top, cz, pw, 3, pw, wc);
+      box(wallB, cx, top, cz, pw, 3, pw, [wc[0] * 0.88, wc[1] * 0.88, wc[2] * 0.90]);
     }
 
     if (isNear) {
@@ -435,7 +450,7 @@ function buildChunkMesh(buf, lod) {
     }
     if (P.length < 2) continue;
     const targetB = c === 8 ? waterB : roadB;
-    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[c]), 0);
+    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[c]), 0, c === 8 ? 0 : 0.2);
 
     if (!isNear || c > 4 || r.bridge) continue;
     const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8;
@@ -446,8 +461,8 @@ function buildChunkMesh(buf, lod) {
     }
     if (run.length > 1) runs.push(run);
     for (const q of runs) {
-      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2);
-      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2));
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2);
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2);
     }
     if (c <= 3 && w >= 9) {
       if (r.bus) for (const q of runs) {

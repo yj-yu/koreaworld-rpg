@@ -7,9 +7,60 @@ export const QUANT = 10; // 0.1 m 양자화 (Int16 범위: ±3276.7 m)
 
 export const BFLAG_FILL = 1;
 export const BFLAG_GLASS = 2;
+export const BFLAG_ROOF_SHIFT = 2;
+export const BFLAG_ROOF_MASK = 0xFC; // bits 2..7 (6-bit palette index, 0 = legacy default)
 export const RFLAG_BRIDGE = 1;
 export const RFLAG_ONEWAY = 2;
 export const RFLAG_BUSLANE = 4;
+
+// 서울 옥상 대표색 팔레트 (sRGB 0..1, index 0 = v1 레거시 기본값)
+export const ROOF_PALETTE = [
+  null,                    // 0: legacy default (v1 backward-compatible)
+  [0.176, 0.431, 0.341],   // 1: #2d6e57 서울 대표 녹색 우레탄 방수
+  [0.227, 0.478, 0.388],   // 2: #3a7a63 풍화 녹색 우레탄 방수
+  [0.541, 0.553, 0.561],   // 3: #8a8d8f 노출 콘크리트 회색
+  [0.651, 0.659, 0.667],   // 4: #a6a8aa 밝은 콘크리트 슬래브
+  [0.361, 0.376, 0.400],   // 5: #5c6066 짙은 아스팔트·콘크리트 옥상
+  [0.549, 0.333, 0.259],   // 6: #8c5542 적갈색·테라코타 방수
+  [0.659, 0.600, 0.510],   // 7: #a89982 베이지·황토 자갈
+  [0.196, 0.212, 0.235],   // 8: #32363c 한옥 먹기와
+  [0.302, 0.376, 0.451],   // 9: #4d6073 청회색 징크·금속 지붕
+  [0.604, 0.639, 0.678],   // 10: #9aa3ad 은회색 고층 설비 데크
+  [0.231, 0.412, 0.596],   // 11: #3b6998 청색 우레탄·공업 강판
+  [0.310, 0.435, 0.333],   // 12: #4f6f55 옥상 조경·올리브 그린
+  [0.451, 0.431, 0.408],   // 13: #736e68 어두운 석재·모르타르
+  [0.710, 0.690, 0.655],   // 14: #b5b0a7 밝은 고층 콘크리트
+  [0.380, 0.267, 0.227],   // 15: #61443a 짙은 갈색 기와·싱글
+];
+
+export function packRoofFlags(baseFlags, roofIdx) {
+  const idx = Math.max(0, Math.min(63, roofIdx | 0));
+  return (baseFlags & 0x03) | ((idx << BFLAG_ROOF_SHIFT) & BFLAG_ROOF_MASK);
+}
+
+export function unpackRoofIndex(flags) {
+  return (flags & BFLAG_ROOF_MASK) >>> BFLAG_ROOF_SHIFT;
+}
+
+export function nearestRoofPaletteIndex(r, g, b) {
+  const r0 = Number.isFinite(r) ? r : 0;
+  const g0 = Number.isFinite(g) ? g : 0;
+  const b0 = Number.isFinite(b) ? b : 0;
+  const scale = (r0 > 1 || g0 > 1 || b0 > 1) ? (1 / 255) : 1;
+  const sr = Math.max(0, Math.min(1, r0 * scale));
+  const sg = Math.max(0, Math.min(1, g0 * scale));
+  const sb = Math.max(0, Math.min(1, b0 * scale));
+  let bestIdx = 3;
+  let bestDist = Infinity;
+  for (let i = 1; i < ROOF_PALETTE.length; i++) {
+    const p = ROOF_PALETTE[i];
+    const dr = sr - p[0], dg = sg - p[1], db = sb - p[2];
+    const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+    if (d < bestDist) { bestDist = d; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
 
 export function chunkOrigin(tx, tz) {
   return [tx * CHUNK_SIZE + CHUNK_SIZE * 0.5, tz * CHUNK_SIZE + CHUNK_SIZE * 0.5];

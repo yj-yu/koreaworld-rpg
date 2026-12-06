@@ -27,7 +27,7 @@
 - [ ] **T11** `scripts/fetch-building-hub.mjs`: 공공데이터포털 건축HUB 건축물대장 추가 속성(승강기·세부 외장재) 보강
 - [x] **T12** 서울 25개 구 실제 1층 상가 한글 간판 **28,610개**(원천 105,773건, 1,939개 청크 `s_{tx}_{tz}.json`) 연동 및 단일 Draw Call 간판 아틀라스(`src/signs.js`) 완료
 - [ ] **T13** `scripts/fetch-seoul-tgis.mjs`: 서울 열린데이터광장 T-GIS 차선·중앙버스전용차로·가로수·따릉이 수집 및 청크 인스턴싱
-- [ ] **T14** 정사영상 옥상 대표색 추출 파이프라인(건물 폴리곤별 RGB 샘플링) 및 Poly Haven CC0 기반 외벽 PBR 텍스처 아틀라스 고도화
+- [x] **T14** 정사영상 옥상 대표색 추출 파이프라인 및 Poly Haven CC0 외벽/도로 PBR 텍스처 아틀라스 고도화 (Poly Haven CC0 512×512 WebP PBR 9장 `459.5 KiB`·`docs/ASSETS.md` SHA-256 출처 등재, `wall/glass/shop/road` PBR 업그레이드+`initTexture` 예열·추가 Draw Call 0, `b.flags` 상위 6비트(`2..7`) 16색 `ROOF_PALETTE` 0바이트 청크 오버헤드, `scripts/sample-rooftop-colors.mjs` `--ortho-dir`+`--calibrate-chunks`로 25구 688,466동 적용 완료)
 - [x] **T15** 서울 25개 구 전역 V-World(`682,298동`) + Overture(`18,369동`) 총 **700,667동** 무충돌 병합(한옥 `24,440동` 포함, 여의도·노들섬·밤섬·뚝섬 보존) 및 `audit-conflicts.mjs` 0건 달성
 
 ## Week 3 — S-Map·거리뷰 리얼리티 & 서울 랜드마크 50선

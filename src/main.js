@@ -885,8 +885,9 @@ function updateHud(dt) {
   zeroHitch.updateLabels(labels, camera, false, 8);
 }
 
-// 셰이더 사전 컴파일 + 공용 아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거 + Cutaway 변형 예열)
-await step('WebGL 셰이더 사전 워밍업 중…', 0.96);
+// 셰이더 사전 컴파일 + 공용 PBR/아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거 + Cutaway 변형 예열)
+await step('WebGL 셰이더·PBR 텍스처 사전 워밍업 중…', 0.96);
+await streamer.ensurePbrTextures?.();
 const campusAssets = zones.sharedAssets?.();
 zeroHitch.prewarmShaders([
   streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
@@ -895,6 +896,7 @@ zeroHitch.prewarmShaders([
   streamer.hlod?.mat, campusAssets?.bldgMat,
 ], [
   ...labelAtlasTextures,
+  ...streamer.getPbrTextures?.() || [],
   streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
   streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
   streamer.mats.shop.map, streamer.mats.shop.emissiveMap,

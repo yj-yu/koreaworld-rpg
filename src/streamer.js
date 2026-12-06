@@ -246,6 +246,39 @@ function shopTexture(nightGlow = false) {
   return t;
 }
 
+// ── Poly Haven CC0 PBR 텍스처 비동기 로더 (실패 시 무에러 프로시저럴 폴백) ──
+function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, anisotropy = 8 } = {}) {
+  return new Promise(resolve => {
+    if (typeof Image === 'undefined') { resolve(null); return; }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    let settled = false;
+    const finish = (tex) => {
+      if (settled) return;
+      settled = true;
+      resolve(tex);
+    };
+    const timer = setTimeout(() => finish(null), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      if (settled) return;
+      const tex = new THREE.Texture(img);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.anisotropy = anisotropy;
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      finish(tex);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      if (settled) return;
+      finish(null);
+    };
+    img.src = assetUrl(relPath);
+  });
+}
+
 function makeGeo(pack) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pack.pos, 3));
@@ -429,30 +462,102 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   scene.add(terrainGroup);
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
 
-  // 공유 재질 (야경 점등 · S-Map 건물 투명화 일괄 제어용)
+  // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const mats = {
     wall: new THREE.MeshStandardMaterial({
       map: windowTexture(false), emissiveMap: windowTexture(true),
       emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0,
-      vertexColors: true, roughness: 0.88, metalness: 0.02,
+      vertexColors: true, roughness: 0.95, metalness: 0.03,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.75,
     }),
     glass: new THREE.MeshStandardMaterial({
       map: glassTexture(false), emissiveMap: glassTexture(true),
       emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.08,
-      vertexColors: true, roughness: 0.3, metalness: 0.08,
+      vertexColors: true, roughness: 0.26, metalness: 0.24,
+      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.15,
     }),
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
       emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.06,
-      vertexColors: true, roughness: 0.6, metalness: 0.05,
+      vertexColors: true, roughness: 0.78, metalness: 0.06,
+      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.85,
     }),
-    road: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    road: new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.94, metalness: 0.02,
+      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.65,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    }),
     water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
     tree0: new THREE.MeshStandardMaterial({ color: 0x2f4a26, roughness: 1, flatShading: true }),
     tree1: new THREE.MeshStandardMaterial({ color: 0x3f5f2c, roughness: 1, flatShading: true }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 }),
   };
+
+  // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
+  const pbrTextures = [];
+  const pbrBindings = [];
+  let pbrDisposed = false;
+  const pbrReadyPromise = Promise.all([
+    loadPbrTexture('textures/wall_normal.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/wall_rough.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/glass_normal.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/glass_rough.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/shop_normal.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/shop_rough.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/road_albedo.webp', { srgb: true, repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/road_normal.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/road_rough.webp', { repeatX: 1, repeatY: 1 }),
+  ]).then((loaded) => {
+    if (pbrDisposed) {
+      for (const tex of loaded) {
+        if (tex) tex.dispose();
+      }
+      return pbrTextures;
+    }
+    const [wn, wr, gn, gr, sn, sr, ra, rn, rr] = loaded;
+    const bind = (mat, slot, tex) => {
+      if (!tex) return;
+      mat[slot] = tex;
+      mat.needsUpdate = true;
+      pbrTextures.push(tex);
+      pbrBindings.push({ mat, slot, tex });
+      zeroHitch?.initTexture?.(tex);
+    };
+    bind(mats.wall, 'normalMap', wn);
+    bind(mats.wall, 'roughnessMap', wr);
+    bind(mats.glass, 'normalMap', gn);
+    bind(mats.glass, 'roughnessMap', gr);
+    bind(mats.shop, 'normalMap', sn);
+    bind(mats.shop, 'roughnessMap', sr);
+    bind(mats.road, 'map', ra);
+    bind(mats.road, 'normalMap', rn);
+    bind(mats.road, 'roughnessMap', rr);
+    return pbrTextures;
+  }).catch(() => pbrTextures);
+
+  function ensurePbrTextures() {
+    return pbrReadyPromise;
+  }
+
+  function getPbrTextures() {
+    return pbrTextures;
+  }
+
+  function disposePbrTextures() {
+    pbrDisposed = true;
+    const touchedMats = new Set();
+    for (const { mat, slot, tex } of pbrBindings) {
+      if (mat[slot] === tex) {
+        mat[slot] = null;
+        touchedMats.add(mat);
+      }
+    }
+    pbrBindings.length = 0;
+    for (const mat of touchedMats) mat.needsUpdate = true;
+    for (const tex of pbrTextures) tex.dispose();
+    pbrTextures.length = 0;
+  }
 
   // 나무 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
   const treeGeos = {
@@ -1527,6 +1632,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, setQuality, setSignGlow,
+    ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
   };
 }

@@ -59,6 +59,7 @@ export {
   SphereGeometry,
   Sprite,
   SpriteMaterial,
+  Texture,
   TorusGeometry,
   Vector2,
   Vector3,
