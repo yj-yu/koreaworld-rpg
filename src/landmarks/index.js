@@ -1,6 +1,6 @@
 // T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
 import * as THREE from '../three-ns.js';
-import { SEOUL_ORIGIN, GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE } from '../districts.js';
+import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE } from '../districts.js';
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
@@ -52,10 +52,17 @@ export const SEOUL_TOP15_META = [
   // A02 독립문 — 14.3m 석조 개선문, Near 1.0km (stone/accent/dark/glow 4 calls)
   { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, r: 20, far: false, near: 1000, approxDims: true },
   // A03 고척스카이돔 — OSM #258637347 외곽(height 62) + #842076947 지붕(maxheight 67.5), Near 1.8km (stone/glass/accent/metal/glow 5 calls) + Far 1 call
-  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498196, lon: 126.867048, h: 67.5, r: 112, far: true, near: 1800, approxDims: true },
+  { ...SEOUL_HERO_LANDMARKS.find(l => l.id === 'gocheok-dome'), r: 118, far: true, near: 1800, approxDims: true },
   // A04 올림픽공원 세계평화의문 — 청크 외곽 62×37.5m 중심, 구조물 높이 24.111m, Near 1.2km (stone/heritage/accent/glow/dark 5 calls)
   { id: 'peace-gate', name: '올림픽공원 세계평화의문', gu: '송파구', lat: 37.518302, lon: 127.115351, h: 24.1, r: 36, far: false, near: 1200, approxDims: true },
 ];
+
+// The model and the exclusion share the surveyed OSM outline.
+const GOCHEOK_META = SEOUL_HERO_LANDMARKS.find(l => l.id === 'gocheok-dome');
+const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
+  (lon - GOCHEOK_META.lon) * SEOUL_ORIGIN.kx,
+  -(lat - GOCHEOK_META.lat) * SEOUL_ORIGIN.kz,
+]);
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
 function createGlassFacadeTextures() {
@@ -358,6 +365,9 @@ class LandmarkAssembler {
     const [rC, gC, bC] = this.rgb(hex, 1.0);
     const uStep = (Math.PI * 2 * rx) / (segs * UV_METRIC);
     const vStep = (Math.PI * 0.5 * ryH) / (rings * UV_METRIC);
+    // 선택적 평면 회전 opts.ry (box/frustum/ringShell과 동일 규약, ry=0이면 기존 정점과 동일)
+    const rot = opts?.ry || 0, cs = Math.cos(rot), sn = Math.sin(rot);
+    const P = (ox, y, oz) => [cx + ox * cs + oz * sn, y, cz - ox * sn + oz * cs];
     for (let j = 0; j < rings; j++) {
       const phi0 = (j / rings) * (Math.PI * 0.5);
       const phi1 = ((j + 1) / rings) * (Math.PI * 0.5);
@@ -367,10 +377,10 @@ class LandmarkAssembler {
       for (let i = 0; i < segs; i++) {
         const a0 = (i / segs) * Math.PI * 2;
         const a1 = ((i + 1) / segs) * Math.PI * 2;
-        const p00 = [cx + Math.cos(a0) * rx * cA, yA, cz + Math.sin(a0) * rz * cA];
-        const p10 = [cx + Math.cos(a1) * rx * cA, yA, cz + Math.sin(a1) * rz * cA];
-        const p11 = [cx + Math.cos(a1) * rx * cB, yB, cz + Math.sin(a1) * rz * cB];
-        const p01 = [cx + Math.cos(a0) * rx * cB, yB, cz + Math.sin(a0) * rz * cB];
+        const p00 = P(Math.cos(a0) * rx * cA, yA, Math.sin(a0) * rz * cA);
+        const p10 = P(Math.cos(a1) * rx * cA, yA, Math.sin(a1) * rz * cA);
+        const p11 = P(Math.cos(a1) * rx * cB, yB, Math.sin(a1) * rz * cB);
+        const p01 = P(Math.cos(a0) * rx * cB, yB, Math.sin(a0) * rz * cB);
         if (j === rings - 1) {
           g.pushTri(...p10, ...p00, cx, y0 + ryH, cz, rC * sh, gC * sh, bC * sh, uStep, 0, 0, 0, uStep * 0.5, vStep);
         } else {
@@ -390,8 +400,8 @@ class LandmarkAssembler {
           const p1 = ((j + 1) / rings) * (Math.PI * 0.5);
           this.beam(
             ribBucket,
-            cx + ca * (rx + ribThick * 0.5) * Math.cos(p0), y0 + Math.sin(p0) * ryH, cz + sa * (rz + ribThick * 0.5) * Math.cos(p0),
-            cx + ca * (rx + ribThick * 0.5) * Math.cos(p1), y0 + Math.sin(p1) * ryH, cz + sa * (rz + ribThick * 0.5) * Math.cos(p1),
+            ...P(ca * (rx + ribThick * 0.5) * Math.cos(p0), y0 + Math.sin(p0) * ryH, sa * (rz + ribThick * 0.5) * Math.cos(p0)),
+            ...P(ca * (rx + ribThick * 0.5) * Math.cos(p1), y0 + Math.sin(p1) * ryH, sa * (rz + ribThick * 0.5) * Math.cos(p1)),
             ribThick, ribHex
           );
         }
@@ -1718,7 +1728,6 @@ const BUILDERS = {
   'sungnyemun': buildSungnyemun,
   'heunginjimun': buildHeunginjimun,
   'dokripmun': buildDokripmun,
-  'gocheok-dome': buildGocheokDome,
   'peace-gate': buildPeaceGate,
   'lotte-tower': buildLotteTower,
   'namsan-tower': buildNamsanTower,
@@ -1736,6 +1745,7 @@ const BUILDERS = {
   'sebit': buildSebit,
   'worldcup': buildWorldCup,
   'cheongwadae': buildCheongwadae,
+  'gocheok-dome': buildGocheokDome,
 };
 
 // 원거리(2.4km~24km) 서울 스카이라인 전용 1-Draw-Call 경량 실루엣 빌더

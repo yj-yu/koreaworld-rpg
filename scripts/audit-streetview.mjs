@@ -115,6 +115,7 @@ export const VIEWPOINTS = [
     ['omokgyo', '양천구', '오목교역·목동', 37.52430, 126.87500, 0, 2.2, 10, 62, 15],
     ['mokdong-stadium', '양천구', '목동운동장', 37.52900, 126.88140, 0, 2.2, 8, 62, 15],
     ['yeonsinnae', '은평구', '연신내역', 37.61900, 126.92100, 0, 2.2, 6, 62, 15],
+    ['eunpyeong-hanok', '은평구', '은평한옥마을·북한산', 37.64250, 126.93300, 0, 2.5, 10, 65, 0],
     ['suyu', '강북구', '수유역', 37.63800, 127.02570, 0, 2.2, 6, 62, 15],
     ['dream-forest', '강북구', '북서울꿈의숲', 37.62060, 127.04080, 0, 2.2, 6, 62, 0],
     ['changdong', '도봉구', '창동역', 37.65310, 127.04770, 0, 2.2, 6, 62, 15],
@@ -172,7 +173,7 @@ export const VIEWPOINTS = [
     snap: 0,
   },
   {
-    id: 'eunpyeong-hanok',
+    id: 'eunpyeong-hanok-east',
     district: '은평구',
     name: '은평한옥마을·북한산',
     lat: 37.64120,
@@ -390,6 +391,7 @@ with sync_playwright() as p:
                     mid: s.mid,
                     nearVis: lm.nearVis || 0,
                     textures: g.renderer.info.memory.textures,
+                    where: (document.getElementById('where') || {}).textContent || '',
                 };
             }""", tod)
             out_file = os.path.join(cfg["outDir"], f"{vp['id']}_{tod_name}.png")
@@ -410,6 +412,7 @@ with sync_playwright() as p:
                 "mid": metrics["mid"],
                 "nearVis": metrics["nearVis"],
                 "textures": metrics["textures"],
+                "where": metrics["where"],
                 "consoleErrors": len(errors) - err_before,
             })
 
@@ -421,7 +424,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
   let parsed;
   try {
     const out = await new Promise((resolve, reject) => {
-      const child = spawn('python3', ['-c', pyScript, payload], {
+      const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, payload], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stdout = '';
@@ -457,7 +460,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
     console.log(
       `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
       `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
-      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)}`
+      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}`
     );
   }
   console.log('--------------------------------------------------------------------------------------------');
