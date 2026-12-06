@@ -8,7 +8,11 @@
 ---
 
 ## 절대 규칙 (매 회차 필수 준수)
-1. **1회차 1작업**: 아래 `[ ]` 항목 중 최상위 1건만 완결합니다.
+1. **1회차 1작업 & 중복 작업 절대 금지**:
+   - 아래 `[ ]` 항목 중 최상위 1건만 완결합니다.
+   - 착수 전 반드시 `src/districts.js`(`SEOUL_HERO_LANDMARKS`), `src/landmarks/index.js`, `src/zones.js`, `docs/ASSETS.md`를 조회해 **동일 ID 또는 반경 150m 이내 기구축 랜드마크·캠퍼스·텍스처가 이미 있으면 새로 만들지 않습니다.**
+   - 이미 688,466동 V-World/Overture 실측 청크가 있으므로 일반 건물을 개별 수작업하지 않고, **상징 랜드마크 · 공유 PBR · 인스턴싱 소품**만 확장합니다.
+   - 새 히어로 랜드마크 추가 시 반드시 `src/districts.js`의 `SEOUL_HERO_LANDMARKS`에도 등록하고, 기존 일반 청크 건물과 겹치면 `node scripts/audit-conflicts.mjs --fix`로 겹침을 정리합니다.
 2. **성능 예산 엄수 (`CLAUDE.md` §3)**:
    - Draw Calls: 데스크톱 `< 220`, 모바일 `< 120` (기존 7-PBR-버킷 공유 `src/landmarks/index.js` 또는 `InstancedMesh` 사용)
    - 초기 코어 + 첫 3×3 청크 전송량 `< 8 MB`, JS 번들 gzip 증가 최소화 (지연 로딩 유지)
@@ -26,6 +30,11 @@
    - `node scripts/audit-conflicts.mjs`
    - `npm run perf`
    - 전부 통과 후 이 파일의 완료 항목을 `[x]`로 바꾸고 하단 `진행 로그`에 1줄 추가.
+
+## 기구축 3D 자산 레지스트리 (중복 제작 금지)
+- **히어로 랜드마크 16거점 (`src/landmarks/index.js` · `SEOUL_HERO_LANDMARKS`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae`
+- **특화 대학 캠퍼스 4곳 (`src/zones.js` · `public/zones/`)**: 서울대(`gwanak-rpg`), 서울과기대(`seoultech-rpg`), 서울시립대(`UOS-rpg`), 한체대(`knsu-rpg`)
+- **공용 3D 인프라**: 한강 27교량(`src/hanriver.js`), 지하철 50역 캐노피·승강장(`src/subway.js`), 한양도성 타임머신 홀로그램 성문(`src/quests/index.js` — 상시 실물 랜드마크 추가 시 타임머신 ON일 때 겹침 여부 확인), 아바타 84파츠(`src/avatar/index.js`), Poly Haven PBR 9장(`docs/ASSETS.md`)
 
 ---
 

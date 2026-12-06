@@ -92,7 +92,7 @@ while ($true) {
         }
     }
 
-    # 남은 [ ] 작업 확인 (모두 완료 시 구독 한도 절약을 위해 종료)
+    # 남은 [ ] 작업 확인 (비어 있으면 종료하지 않고 클라우드 보충을 기다리며 대기)
     $queuePath = Join-Path $RepoRoot "docs/ralph/ASSETS-QUEUE.md"
     if (-not (Test-Path $queuePath)) {
         Write-Log "docs/ralph/ASSETS-QUEUE.md 파일이 없습니다." "Red"
@@ -100,8 +100,9 @@ while ($true) {
     }
     $pending = Select-String -Path $queuePath -Pattern '^\- \[ \] \*\*A\d+\*\*'
     if (-not $pending) {
-        Write-Log "ASSETS-QUEUE.md의 모든 [ ] 작업이 완료되었습니다! 루프를 종료합니다." "Green"
-        break
+        Write-Log "현재 대기 중인 [ ] 작업이 없습니다. origin/main에 새 작업이 보충될 때까지 ${SleepSeconds}초 대기합니다..." "Yellow"
+        Start-Sleep -Seconds $SleepSeconds
+        continue
     }
     $nextTaskLine = ($pending | Select-Object -First 1).Line.Trim()
     Write-Log "다음 대상 작업: $nextTaskLine" "Yellow"
@@ -114,11 +115,13 @@ CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기
 대상: $nextTaskLine
 
 필수 규칙:
-1. 기존 src/landmarks/index.js의 7-PBR-버킷 공유 패턴 또는 InstancedMesh를 재사용해 Draw Calls < 220 (모바일 < 120), 초기 청크 < 8MB를 유지하라.
-2. 외부 텍스처/GLB를 추가할 경우 검증된 CC0 소스만 사용하고 docs/ASSETS.md에 URL, 라이선스, 용량, SHA-256(12자)을 반드시 기록하라.
-3. 지반 밀착(heightAt / DEM 기준), Cutaway/TOD 야간 연동, dispose() 메모리 해제 누수 0을 지켜라.
-4. 구현 후 npm run build 및 node scripts/audit-conflicts.mjs가 통과하는지 확인하고, docs/ralph/ASSETS-QUEUE.md에서 해당 항목을 [x]로 갱신하고 진행 로그 1줄을 추가하라.
-5. git commit 및 git push는 바깥 스크립트가 처리하므로 실행하지 말고 작업 트리에 변경만 남겨라.
+1. 중복 방지: 먼저 src/districts.js(SEOUL_HERO_LANDMARKS), src/landmarks/index.js, src/zones.js, docs/ASSETS.md를 확인해 동일 ID 또는 반경 150m 이내 기구축 랜드마크/에셋이 이미 있으면 중복 구현하지 말고 스킵/상태 정리하라.
+2. 새 히어로 랜드마크 추가 시 src/districts.js의 SEOUL_HERO_LANDMARKS에도 등록하고, 기존 청크 건물과 겹치면 node scripts/audit-conflicts.mjs --fix로 겹침 0건을 맞춰라.
+3. 기존 src/landmarks/index.js의 7-PBR-버킷 공유 패턴 또는 InstancedMesh를 재사용해 Draw Calls < 220 (모바일 < 120), 초기 청크 < 8MB를 유지하라.
+4. 외부 텍스처/GLB를 추가할 경우 검증된 CC0 소스만 사용하고 docs/ASSETS.md에 URL, 라이선스, 용량, SHA-256(12자)을 반드시 기록하라.
+5. 지반 밀착(heightAt / DEM 기준), Cutaway/TOD 야간 연동, dispose() 메모리 해제 누수 0을 지켜라.
+6. 구현 후 npm run build 및 node scripts/audit-conflicts.mjs가 통과하는지 확인하고, docs/ralph/ASSETS-QUEUE.md에서 해당 항목을 [x]로 갱신하고 진행 로그 1줄을 추가하라.
+7. git commit 및 git push는 바깥 스크립트가 처리하므로 실행하지 말고 작업 트리에 변경만 남겨라.
 "@
 
     Write-Log "[1/3] Claude Code 구현 시작..." "Cyan"
@@ -134,12 +137,13 @@ CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기
     } else {
         # 2) Codex: 독립 레드팀 리뷰 및 결함 직접 수정
         $CodexPrompt = @"
-현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋·성능·라이선스 관점으로 레드팀 리뷰하라.
+현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋·중복·성능·라이선스 관점으로 레드팀 리뷰하라.
 점검 항목:
-1. Draw Calls 증가(7-PBR-버킷 공유 위반, 불필요한 개별 Mesh/Material 생성)
-2. geometry/material/texture.dispose() 누락으로 인한 메모리 누수
-3. 좌표/높이 오류, 건물·도로 겹침, 지면 부양/파묻힘
-4. 외부 에셋 추가 시 docs/ASSETS.md의 CC0 라이선스 및 SHA-256 누락
+1. 기구축 랜드마크(SEOUL_HERO_LANDMARKS)·캠퍼스(src/zones.js)·타임머신 성문·기존 청크 건물과의 중복/겹침 여부
+2. Draw Calls 증가(7-PBR-버킷 공유 위반, 불필요한 개별 Mesh/Material 생성)
+3. geometry/material/texture.dispose() 누락으로 인한 메모리 누수
+4. 좌표/높이 오류, 지면 부양/파묻힘
+5. 외부 에셋 추가 시 docs/ASSETS.md의 CC0 라이선스 및 SHA-256 누락
 결함이 있으면 직접 수정하라. git commit/push는 실행하지 마라.
 "@
         Write-Log "[2/3] Codex 레드팀 리뷰 시작..." "Cyan"
