@@ -51,3 +51,7 @@ These illustrative surfaces use Poly Haven [CC0-1.0 assets](https://polyhaven.co
   - **No external textures, GLBs or images were added** (0 B, no new SHA-256 entries); stone/accent buckets reuse the Poly Haven CC0 maps above. Taegeuk reliefs and the inscription panel are flat vertex-colour geometry. No text or logo is rendered.
   - WGS84 center `37.572402, 126.959533` = centroid of OSM building #330 in `c_-4_-2` (16.1×7.7 m incl. plinth). Bearing `ry = 0.691 rad` comes from its short edge, so the front faces SE toward the 영은문 주초 (OSM #331·#332, round Ø≈1.8 m, local `(-3.0, 11.4)` / `(4.2, 11.3)`). HDEM ground is 53.7 m (±10 m range 53.4–54.2 m), re-synced live through `heightAt()`.
   - Height 14.28 m and width 11.48 m follow published specifications. The modeled depth, arch opening (3.6×7.2 m), attic/cornice split and pillar height (2.8 m) are **estimates** (`approxDims: true`). The orientation is OSM-derived, not survey-measured. `audit-conflicts --fix` removed the three duplicate building footprints (chunk indices 330–332) and two orphan signs in `s_-4_-2.json` that sat inside the 22 m exclusion. [Seoul Metropolitan Archives](https://archives.seoul.go.kr/contents/dongnimmun2)
+
+## Procedural streetlights
+
+R02 uses original procedural geometry and vertex colors. Placement derives from existing detailed chunk roads based on OpenStreetMap (ODbL). Fixture dimensions and spacing are illustrative.

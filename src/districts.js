@@ -310,3 +310,8 @@ export function detectSeoulDistrict(lat, lon) {
   }
   return best ? DISTRICT_BY_NAME.get(best) || null : null;
 }
+
+export const TIME_MACHINE_RECONSTRUCTIONS = [
+  { id: 'donuimun', name: '돈의문 터 (서대문 · 1422)', gu: '종로구', lat: 37.5681, lon: 126.9690, desc: '1915년 철거 후 디지털 AR 홀로그램으로 기억되는 서쪽 관문' },
+  { id: 'sukjeongmun', name: '숙정문 (북대문 · 북악산)', gu: '종로구', lat: 37.5957, lon: 126.9810, desc: '백악산 능선 위 한양도성 북쪽 주문과 성곽길 전망' },
+];
