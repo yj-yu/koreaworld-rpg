@@ -1,0 +1,703 @@
+#!/usr/bin/env node
+// 서울 25개 자치구 전역(605.23㎢) 스트리밍 바이너리 청크 · 2-Tier DEM · HLOD · 한글 간판 통합 컴파일러 (T15)
+// 입력 캐시: /home/antigravity/seoul-data-cache (AWS Terrarium z14 + Overture 2026-11-18.0 + 소상공인 상가 25구)
+// 호환 계약: src/chunk-format.js (CHKS / HLOD / HDEM / HDEO) + public/zones/*.json 4대 캠퍼스 무충돌 제외 + 15대 랜드마크 제외
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { PNG } from 'pngjs';
+import * as chunkFmt from '../src/chunk-format.js';
+import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
+
+const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
+const OUT_DIR = path.resolve('public/chunks');
+const CHUNK_SIZE = chunkFmt.CHUNK_SIZE || 500;
+const TERRAIN_TILE_SIZE = chunkFmt.TERRAIN_TILE_SIZE || 1000;
+
+const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = SEOUL_ORIGIN;
+const toXZ = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
+
+// 서울 전역 바운딩 박스 (25개 자치구 전체 + 한강·북한산·관악산 외곽 여유)
+const BBOX = { minLat: 37.420, maxLat: 37.702, minLon: 126.760, maxLon: 127.186 };
+
+const lon2tileF = (lon, z) => ((lon + 180) / 360) * (1 << z);
+const lat2tileF = (lat, z) => {
+  const rad = (lat * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * (1 << z);
+};
+
+function pipFlat(x, z, P) {
+  let inside = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1];
+    if (((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-9) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function polyAreaFlat(P) {
+  let s = 0;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    s += P[j] * P[i + 1] - P[i] * P[j + 1];
+  }
+  return Math.abs(s * 0.5);
+}
+
+// 1) 4대 대학 캠퍼스 폴리곤 로드 (내부 일반 건물/도로 무충돌 제외용)
+function loadCampusPolys() {
+  const polys = [];
+  const zonesDir = path.resolve('public/zones');
+  if (!fs.existsSync(zonesDir)) return polys;
+  for (const f of fs.readdirSync(zonesDir)) {
+    if (!f.endsWith('.json') || f === 'index.json') continue;
+    const doc = JSON.parse(fs.readFileSync(path.join(zonesDir, f), 'utf8'));
+    if (!doc.origin || !doc.poly?.length) continue;
+    const [lon0, lat0] = doc.origin;
+    const lkx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const lkz = 111327.28;
+    const ox = (lon0 - LON0) * KX, oz = -(lat0 - LAT0) * KZ;
+    const sx = lkx / KX, sz = lkz / KZ;
+    const wPoly = new Float32Array(doc.poly.length);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < doc.poly.length; i += 2) {
+      const wx = ox + doc.poly[i] * sx;
+      const wz = oz + doc.poly[i + 1] * sz;
+      wPoly[i] = wx; wPoly[i + 1] = wz;
+      if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+      if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+    }
+    polys.push({ id: doc.id, name: doc.name, poly: wPoly, x0, z0, x1, z1, doc });
+  }
+  return polys;
+}
+
+// 2) 히어로 랜드마크 배제 반경 로드
+function loadLandmarkExclusions() {
+  return (SEOUL_HERO_LANDMARKS || [])
+    .filter(l => !l.zone)
+    .map(l => {
+      const [x, z] = toXZ(l.lat, l.lon);
+      return { id: l.id, x, z, r: l.exclusionRadius || 52 };
+    });
+}
+
+// 3) AWS Terrarium z14 타일 디코더 & 10m 전역 DEM 래스터라이저
+function buildGlobalDem(waterPolys) {
+  const z = 14;
+  const z14Dir = path.join(CACHE_DIR, 'terrain/z14');
+  const tileMap = new Map();
+  if (fs.existsSync(z14Dir)) {
+    for (const f of fs.readdirSync(z14Dir)) {
+      if (!f.endsWith('.png')) continue;
+      const m = f.match(/^(\d+)_(\d+)\.png$/);
+      if (!m) continue;
+      try {
+        const png = PNG.sync.read(fs.readFileSync(path.join(z14Dir, f)));
+        tileMap.set(`${m[1]}_${m[2]}`, png.data);
+      } catch { /* skip corrupt */ }
+    }
+  }
+  console.log(`[25gu-DEM] Loaded ${tileMap.size} Terrarium z14 PNG tiles`);
+
+  const [xMinRaw, zMaxRaw] = toXZ(BBOX.minLat, BBOX.minLon);
+  const [xMaxRaw, zMinRaw] = toXZ(BBOX.maxLat, BBOX.maxLon);
+  const cell = 10;
+  const x0 = Math.floor(xMinRaw / TERRAIN_TILE_SIZE) * TERRAIN_TILE_SIZE;
+  const z0 = Math.floor(zMinRaw / TERRAIN_TILE_SIZE) * TERRAIN_TILE_SIZE;
+  const x1 = Math.ceil(xMaxRaw / TERRAIN_TILE_SIZE) * TERRAIN_TILE_SIZE;
+  const z1 = Math.ceil(zMaxRaw / TERRAIN_TILE_SIZE) * TERRAIN_TILE_SIZE;
+  const nx = Math.round((x1 - x0) / cell) + 1;
+  const nz = Math.round((z1 - z0) / cell) + 1;
+
+  const H16 = new Int16Array(nx * nz);
+  const C8 = new Uint8Array(nx * nz);
+
+  for (let j = 0; j < nz; j++) {
+    const wz = z0 + j * cell;
+    const lat = LAT0 - wz / KZ;
+    const tyF = lat2tileF(lat, z);
+    const ty = Math.floor(tyF);
+    const py = Math.min(255, Math.max(0, Math.floor((tyF - ty) * 256)));
+    for (let i = 0; i < nx; i++) {
+      const wx = x0 + i * cell;
+      const lon = LON0 + wx / KX;
+      const txF = lon2tileF(lon, z);
+      const tx = Math.floor(txF);
+      const px = Math.min(255, Math.max(0, Math.floor((txF - tx) * 256)));
+      const data = tileMap.get(`${tx}_${ty}`);
+      let h = 18.0;
+      if (data) {
+        const off = (py * 256 + px) * 4;
+        h = (data[off] * 256 + data[off + 1] + data[off + 2] / 256) - 32768;
+        if (!Number.isFinite(h) || h < -15) h = 8.0; // SRTM void pixel clamp
+      }
+      H16[j * nx + i] = Math.round(h * 10);
+      C8[j * nx + i] = h > 95 ? 2 : 1; // 고지대 산림 기본 커버
+    }
+  }
+
+  // 한강 및 주요 하천 수면 아래 지형 굴착 (waterY = 5.5m 기준 <= 3.2m)
+  for (const wp of waterPolys) {
+    const i0 = Math.max(0, Math.floor((wp.x0 - x0) / cell));
+    const i1 = Math.min(nx - 1, Math.ceil((wp.x1 - x0) / cell));
+    const j0 = Math.max(0, Math.floor((wp.z0 - z0) / cell));
+    const j1 = Math.min(nz - 1, Math.ceil((wp.z1 - z0) / cell));
+    for (let j = j0; j <= j1; j++) {
+      const wz = z0 + j * cell;
+      for (let i = i0; i <= i1; i++) {
+        const wx = x0 + i * cell;
+        if (pipFlat(wx, wz, wp.poly)) {
+          const idx = j * nx + i;
+          C8[idx] = 3;
+          if (H16[idx] > 32) H16[idx] = 32; // 3.2m
+        }
+      }
+    }
+  }
+
+  return { grid: { x0, z0, nx, nz, cell }, H16, C8 };
+}
+
+function readJsonShards(dirPath) {
+  const out = [];
+  if (!fs.existsSync(dirPath)) return out;
+  const stat = fs.statSync(dirPath);
+  if (stat.isFile()) {
+    const raw = fs.readFileSync(dirPath, 'utf8').trim();
+    if (!raw) return out;
+    if (dirPath.endsWith('.jsonl')) {
+      for (const line of raw.split('\n')) if (line.trim()) out.push(JSON.parse(line));
+    } else {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed.rows)) return parsed.rows;
+      if (Array.isArray(parsed.features)) return parsed.features;
+    }
+    return out;
+  }
+  for (const f of fs.readdirSync(dirPath).sort()) {
+    if (f === 'index.json' || f === 'seoul_boundaries.json') continue;
+    const fp = path.join(dirPath, f);
+    if (fs.statSync(fp).isDirectory()) continue;
+    if (f.endsWith('.jsonl')) {
+      const lines = fs.readFileSync(fp, 'utf8').split('\n');
+      for (const line of lines) if (line.trim()) out.push(JSON.parse(line));
+    } else if (f.endsWith('.json')) {
+      const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      const arr = Array.isArray(parsed) ? parsed : (parsed.rows || parsed.items || parsed.features || []);
+      for (const item of arr) out.push(item);
+    }
+  }
+  return out;
+}
+
+function mapBuildingKind(cls = '', subtype = '') {
+  const s = `${cls} ${subtype}`.toLowerCase();
+  if (/apart|residential_multi|condo|dorm/.test(s)) return 1;
+  if (/house|detached|residential|terrace|villa/.test(s)) return 2;
+  if (/commercial|retail|office|hotel|supermarket|kiosk/.test(s)) return 3;
+  if (/school|university|college|kindergarten|education/.test(s)) return 4;
+  if (/church|temple|cathedral|mosque|religious|shrine/.test(s)) return 5;
+  if (/industrial|warehouse|manufactur|factory/.test(s)) return 6;
+  if (/civic|government|public|hospital|train_station|transportation/.test(s)) return 7;
+  return 3;
+}
+
+function mapRoadSpec(cls = '', sub = '') {
+  const s = `${cls} ${sub}`.toLowerCase();
+  if (/motorway|trunk/.test(s)) return [0, 22];
+  if (/primary/.test(s)) return [1, 18];
+  if (/secondary/.test(s)) return [2, 14];
+  if (/tertiary/.test(s)) return [3, 10];
+  if (/residential|living_street|unclassified/.test(s)) return [4, 7.2];
+  if (/service/.test(s)) return [5, 5.2];
+  if (/pedestrian/.test(s)) return [6, 5.5];
+  if (/footway|path|cycleway|steps/.test(s)) return [7, 2.6];
+  return [4, 6.8];
+}
+
+function extractCoordsRing(item) {
+  if (Array.isArray(item.ring)) return item.ring;
+  if (Array.isArray(item.pts)) return item.pts;
+  if (Array.isArray(item.coords)) return item.coords;
+  if (Array.isArray(item.p)) return item.p;
+  const geom = typeof item.geom === 'string' ? JSON.parse(item.geom) : (item.geometry || item.geom);
+  if (!geom) return null;
+  if (geom.type === 'Polygon') return geom.coordinates[0];
+  if (geom.type === 'MultiPolygon') return geom.coordinates[0]?.[0];
+  if (geom.type === 'LineString') return geom.coordinates;
+  return null;
+}
+
+async function main() {
+  const t0 = Date.now();
+  if (!fs.existsSync(CACHE_DIR)) {
+    console.error(`Missing cache dir ${CACHE_DIR}`);
+    process.exit(1);
+  }
+
+  const campusPolys = loadCampusPolys();
+  const lmExclusions = loadLandmarkExclusions();
+  console.log(`[25gu] Loaded ${campusPolys.length} campus zones & ${lmExclusions.length} hero landmark exclusions`);
+
+  // 수계 폴리곤 로드
+  const waterPolys = [];
+  for (const w of readJsonShards(path.join(CACHE_DIR, 'overture/base/water.json'))) {
+    const ring = extractCoordsRing(w);
+    if (!ring || ring.length < 3 || w.gtype === 'LineString') continue;
+    const flat = new Float32Array(ring.length * 2);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const [wx, wz] = toXZ(ring[i][1], ring[i][0]);
+      flat[i * 2] = wx; flat[i * 2 + 1] = wz;
+      if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+      if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+    }
+    waterPolys.push({ poly: flat, x0, z0, x1, z1 });
+  }
+
+  const { grid: G, H16, C8 } = buildGlobalDem(waterPolys);
+
+  const inAnyCampus = (x, z) => {
+    for (const cp of campusPolys) {
+      if (x < cp.x0 || x > cp.x1 || z < cp.z0 || z > cp.z1) continue;
+      if (pipFlat(x, z, cp.poly)) return true;
+    }
+    return false;
+  };
+  const inAnyHeroLandmark = (x, z) => {
+    for (const lm of lmExclusions) {
+      if (Math.hypot(x - lm.x, z - lm.z) <= lm.r) return true;
+    }
+    return false;
+  };
+
+  // 도로 로드 & 공간 그리드 인덱싱 (건물-차도 충돌 방지용)
+  const rawRoads = readJsonShards(path.join(CACHE_DIR, 'overture/roads'));
+  const BUS_ROADS = new Set(['관악로', '강남대로', '도산대로', '테헤란로', '동작대로', '시흥대로', '경인로', '양화로', '신촌로', '종로', '세종대로', '통일로', '도봉로', '망우로', '천호대로', '송파대로', '올림픽로', '여의대로', '한강대로']);
+  const roadSegGrid = new Map();
+  const rgKey = (ix, iz) => ix * 100003 + iz;
+
+  const chunks = new Map();
+  const getChunk = (tx, tz) => {
+    const k = chunkFmt.chunkKey(tx, tz);
+    let c = chunks.get(k);
+    if (!c) { c = { tx, tz, buildings: [], roads: [], maxH: 0 }; chunks.set(k, c); }
+    return c;
+  };
+
+  const mapRoads = [];
+  let totalR = 0;
+
+  for (const r of rawRoads) {
+    if (r.tu || r.is_tunnel || r.tunnel || r.uc || r.sub === 'rail') continue;
+    const coords = extractCoordsRing(r);
+    if (!coords || coords.length < 2) continue;
+    const [cls, width] = mapRoadSpec(r.cls ?? r.class, r.scls ?? r.subclass);
+    const nm = r.nm || r.name || r.primary_name || '';
+    const isBridge = !!(r.br || r.is_bridge || r.bridge);
+    const flags =
+      (isBridge ? chunkFmt.RFLAG_BRIDGE : 0) |
+      ((r.ow === 1 || r.ow === -1) ? chunkFmt.RFLAG_ONEWAY : 0) |
+      (BUS_ROADS.has(nm) ? chunkFmt.RFLAG_BUSLANE : 0);
+
+    // 캠퍼스 내부 도로 구간 절단
+    let pts = [];
+    const flushRun = () => {
+      if (pts.length < 4) { pts = []; return; }
+      if (cls <= 2) {
+        const simp = [Math.round(pts[0]), Math.round(pts[1])];
+        let lx = pts[0], lz = pts[1];
+        for (let i = 2; i < pts.length - 2; i += 2) {
+          if (Math.hypot(pts[i] - lx, pts[i + 1] - lz) >= 40) {
+            simp.push(Math.round(pts[i]), Math.round(pts[i + 1]));
+            lx = pts[i]; lz = pts[i + 1];
+          }
+        }
+        simp.push(Math.round(pts[pts.length - 2]), Math.round(pts[pts.length - 1]));
+        mapRoads.push([cls, width, ...simp]);
+      }
+
+      if (!isBridge && cls <= 4) {
+        for (let i = 0; i + 3 < pts.length; i += 2) {
+          const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+          const gx0 = Math.floor(Math.min(ax, bx) / 30), gx1 = Math.floor(Math.max(ax, bx) / 30);
+          const gz0 = Math.floor(Math.min(az, bz) / 30), gz1 = Math.floor(Math.max(az, bz) / 30);
+          const seg = [ax, az, bx, bz, width * 0.42];
+          for (let gx = gx0; gx <= gx1; gx++) {
+            for (let gz = gz0; gz <= gz1; gz++) {
+              const k = rgKey(gx, gz);
+              let arr = roadSegGrid.get(k);
+              if (!arr) roadSegGrid.set(k, arr = []);
+              arr.push(seg);
+            }
+          }
+        }
+      }
+
+      // 500m 청크 분할
+      let run = [pts[0], pts[1]];
+      let [curTx, curTz] = chunkFmt.chunkCoords((pts[0] + pts[2]) * 0.5, (pts[1] + pts[3]) * 0.5);
+      for (let i = 2; i < pts.length; i += 2) {
+        const ax = pts[i - 2], az = pts[i - 1], bx = pts[i], bz = pts[i + 1];
+        const [tx, tz] = chunkFmt.chunkCoords((ax + bx) * 0.5, (az + bz) * 0.5);
+        if (tx !== curTx || tz !== curTz) {
+          if (run.length >= 4) { getChunk(curTx, curTz).roads.push({ c: cls, w: width, flags, pts: run }); totalR++; }
+          run = [ax, az, bx, bz];
+          curTx = tx; curTz = tz;
+        } else {
+          run.push(bx, bz);
+        }
+      }
+      if (run.length >= 4) { getChunk(curTx, curTz).roads.push({ c: cls, w: width, flags, pts: run }); totalR++; }
+      pts = [];
+    };
+
+    for (let i = 0; i < coords.length; i++) {
+      const [wx, wz] = toXZ(coords[i][1], coords[i][0]);
+      if (inAnyCampus(wx, wz)) flushRun();
+      else pts.push(Math.round(wx * 10) / 10, Math.round(wz * 10) / 10);
+    }
+    flushRun();
+  }
+
+  // 건물 로드 + 무충돌 공간 해시 중복 제거
+  const rawBuildings = readJsonShards(path.join(CACHE_DIR, 'overture/buildings'));
+  const bGrid = new Map();
+  const namedBuildings = [];
+  let keptB = 0, droppedConflict = 0;
+
+  for (const b of rawBuildings) {
+    if (b.ug) continue;
+    const ring = extractCoordsRing(b);
+    if (!ring || ring.length < 4) continue;
+    const n = ring.length - (ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? 1 : 0);
+    if (n < 3) continue;
+    const pts = new Array(n * 2);
+    let cx = 0, cz = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const [wx, wz] = toXZ(ring[i][1], ring[i][0]);
+      const rx = Math.round(wx * 10) / 10, rz = Math.round(wz * 10) / 10;
+      pts[i * 2] = rx; pts[i * 2 + 1] = rz;
+      cx += rx; cz += rz;
+      if (rx < x0) x0 = rx; if (rx > x1) x1 = rx;
+      if (rz < z0) z0 = rz; if (rz > z1) z1 = rz;
+    }
+    cx /= n; cz /= n;
+    if (x1 - x0 > 320 || z1 - z0 > 320) continue;
+    if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz)) { droppedConflict++; continue; }
+
+    // 차도 중심선 침범 검사
+    let hitsRoad = false;
+    const gx0 = Math.floor(x0 / 30), gx1 = Math.floor(x1 / 30);
+    const gz0 = Math.floor(z0 / 30), gz1 = Math.floor(z1 / 30);
+    for (let gx = gx0; gx <= gx1 && !hitsRoad; gx++) {
+      for (let gz = gz0; gz <= gz1 && !hitsRoad; gz++) {
+        const segs = roadSegGrid.get(rgKey(gx, gz));
+        if (!segs) continue;
+        for (const [ax, az, bx, bz] of segs) {
+          const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+          if (mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 && pipFlat(mx, mz, pts)) {
+            hitsRoad = true; break;
+          }
+        }
+      }
+    }
+    if (hitsRoad) { droppedConflict++; continue; }
+
+    // 건물 간 중심 겹침 검사
+    let overlaps = false;
+    for (let gx = gx0; gx <= gx1 && !overlaps; gx++) {
+      for (let gz = gz0; gz <= gz1 && !overlaps; gz++) {
+        const others = bGrid.get(rgKey(gx, gz));
+        if (!others) continue;
+        for (const o of others) {
+          if (o.x1 < x0 || o.x0 > x1 || o.z1 < z0 || o.z0 > z1) continue;
+          if (pipFlat(cx, cz, o.pts) || pipFlat(o.cx, o.cz, pts)) { overlaps = true; break; }
+        }
+      }
+    }
+    if (overlaps) { droppedConflict++; continue; }
+
+    const rec = { x0, z0, x1, z1, cx, cz, pts };
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const k = rgKey(gx, gz);
+        let arr = bGrid.get(k);
+        if (!arr) bGrid.set(k, arr = []);
+        arr.push(rec);
+      }
+    }
+
+    const kind = mapBuildingKind(b.cls ?? b.class, b.sub ?? b.subtype);
+    const floors = Number(b.fl ?? b.num_floors ?? b.floors) || 0;
+    let h = Number(b.h ?? b.height) || (floors > 0 ? floors * 3.5 : (kind === 1 ? 42 : kind === 2 ? 9.5 : 14));
+    h = Math.max(3.5, Math.min(560, Math.round(h * 10) / 10));
+
+    const [tx, tz] = chunkFmt.chunkCoords(cx, cz);
+    const ch = getChunk(tx, tz);
+    ch.buildings.push({ h, k: kind, flags: 0, pts, cx, cz, w: x1 - x0, d: z1 - z0 });
+    if (h > ch.maxH) ch.maxH = h;
+    keptB++;
+
+    const nm = b.nm || b.name || b.primary_name || '';
+    if (nm && (h >= 24 || kind >= 3) && namedBuildings.length < 12000) {
+      namedBuildings.push([Math.round(cx), Math.round(cz), Math.round(h), nm]);
+    }
+  }
+
+  console.log(`[25gu] Kept ${keptB.toLocaleString()} clean buildings (dropped ${droppedConflict.toLocaleString()} conflicts/exclusions), ${totalR.toLocaleString()} road runs across ${chunks.size} chunks`);
+
+  // 출력 디렉토리 재구축
+  fs.rmSync(OUT_DIR, { recursive: true, force: true });
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+
+  // 2-Tier DEM 타일 기록 (활성 청크 주변 2km 이내 타일만 선별 저장해 용량 최적화)
+  const gX0 = G.x0, gZ0 = G.z0, gNx = G.nx, gNz = G.nz, gCell = G.cell;
+  const gX1 = gX0 + (gNx - 1) * gCell, gZ1 = gZ0 + (gNz - 1) * gCell;
+  const sampleH = (x, z) => {
+    const fx = Math.min(Math.max((x - gX0) / gCell, 0), gNx - 1.0001);
+    const fz = Math.min(Math.max((z - gZ0) / gCell, 0), gNz - 1.0001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const ha = H16[j * gNx + i] / 10, hb = H16[j * gNx + i + 1] / 10;
+    const hc = H16[(j + 1) * gNx + i] / 10, hd = H16[(j + 1) * gNx + i + 1] / 10;
+    return (ha * (1 - u) + hb * u) * (1 - v) + (hc * (1 - u) + hd * u) * v;
+  };
+  const sampleC = (x, z) => {
+    const i = Math.min(gNx - 1, Math.max(0, Math.round((x - gX0) / gCell)));
+    const j = Math.min(gNz - 1, Math.max(0, Math.round((z - gZ0) / gCell)));
+    return C8[j * gNx + i];
+  };
+
+  const OV_CELL = 100;
+  const ovNx = Math.ceil((gX1 - gX0) / OV_CELL) + 1;
+  const ovNz = Math.ceil((gZ1 - gZ0) / OV_CELL) + 1;
+  const ovH = new Float32Array(ovNx * ovNz);
+  const ovC = new Uint8Array(ovNx * ovNz);
+  for (let j = 0; j < ovNz; j++) {
+    const z = gZ0 + j * OV_CELL;
+    for (let i = 0; i < ovNx; i++) {
+      const x = gX0 + i * OV_CELL;
+      ovH[j * ovNx + i] = sampleH(x, z);
+      ovC[j * ovNx + i] = sampleC(x, z);
+    }
+  }
+  const overviewBuf = chunkFmt.encodeTerrainOverview({
+    cell: OV_CELL, x0: gX0, z0: gZ0, nx: ovNx, nz: ovNz, heights: ovH, cover: ovC,
+  });
+  fs.writeFileSync(path.join(OUT_DIR, 'terrain_overview.bin'), Buffer.from(overviewBuf));
+
+  const DEM_CELL = 10, DEM_HALO = 2;
+  const DEM_N = Math.round(TERRAIN_TILE_SIZE / DEM_CELL) + 1 + DEM_HALO * 2;
+  const neededDemTiles = new Set();
+  for (const ch of chunks.values()) {
+    const dtx = Math.floor((ch.tx * CHUNK_SIZE) / TERRAIN_TILE_SIZE);
+    const dtz = Math.floor((ch.tz * CHUNK_SIZE) / TERRAIN_TILE_SIZE);
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
+      neededDemTiles.add(`${dtx + ox},${dtz + oz}`);
+    }
+  }
+
+  const terrainTiles = [];
+  let totalTerrainBytes = 0;
+  const tileH = new Float32Array(DEM_N * DEM_N);
+  const tileC = new Uint8Array(DEM_N * DEM_N);
+  for (const tk of Array.from(neededDemTiles).sort()) {
+    const [tx, tz] = tk.split(',').map(Number);
+    const baseX = tx * TERRAIN_TILE_SIZE - DEM_HALO * DEM_CELL;
+    const baseZ = tz * TERRAIN_TILE_SIZE - DEM_HALO * DEM_CELL;
+    if (baseX < gX0 || baseZ < gZ0 || baseX + DEM_N * DEM_CELL > gX1 + 200 || baseZ + DEM_N * DEM_CELL > gZ1 + 200) continue;
+    for (let lj = 0; lj < DEM_N; lj++) {
+      const z = baseZ + lj * DEM_CELL;
+      for (let li = 0; li < DEM_N; li++) {
+        const x = baseX + li * DEM_CELL;
+        const idx = lj * DEM_N + li;
+        tileH[idx] = sampleH(x, z);
+        tileC[idx] = sampleC(x, z);
+      }
+    }
+    const tBuf = chunkFmt.encodeTerrainTile({ tx, tz, cell: DEM_CELL, n: DEM_N, halo: DEM_HALO, heights: tileH, cover: tileC });
+    fs.writeFileSync(path.join(OUT_DIR, `height_${tx}_${tz}.bin`), Buffer.from(tBuf));
+    terrainTiles.push(tk);
+    totalTerrainBytes += tBuf.byteLength;
+  }
+
+  // 청크 바이너리 + 전역 스카이라인 HLOD 기록
+  const KIND_HLOD_RGB = [
+    [196, 192, 184], [222, 220, 212], [184, 158, 140], [165, 186, 204],
+    [186, 174, 162], [190, 178, 170], [164, 170, 178], [196, 198, 204],
+  ];
+  const hlodBlocks = [];
+  const chunkIndex = {};
+  let totalChunkBytes = 0;
+
+  for (const [key, ch] of chunks) {
+    const buf = chunkFmt.encodeChunk(ch.tx, ch.tz, ch.buildings, ch.roads);
+    const file = `c_${ch.tx}_${ch.tz}.bin`;
+    fs.writeFileSync(path.join(OUT_DIR, file), Buffer.from(buf));
+    chunkIndex[key] = {
+      tx: ch.tx, tz: ch.tz, file, bytes: buf.byteLength,
+      b: ch.buildings.length, r: ch.roads.length, maxH: Math.round(ch.maxH),
+    };
+    totalChunkBytes += buf.byteLength;
+
+    const maxPerChunk = chunks.size > 900 ? 8 : 16;
+    const ranked = ch.buildings
+      .filter(b => b.h >= 16 && b.w * b.d >= 110)
+      .sort((a, b) => (b.h * b.h * Math.sqrt(b.w * b.d)) - (a.h * a.h * Math.sqrt(a.w * a.d)))
+      .slice(0, maxPerChunk);
+    for (const b of ranked) {
+      const rgb = KIND_HLOD_RGB[b.k] || KIND_HLOD_RGB[0];
+      hlodBlocks.push({
+        cx: b.cx, cz: b.cz, w: Math.max(4, Math.min(120, b.w)), d: Math.max(4, Math.min(120, b.d)),
+        h: b.h, r: rgb[0], g: rgb[1], b: rgb[2], kind: b.k,
+      });
+    }
+  }
+
+  const hlodBuf = chunkFmt.encodeHLOD(hlodBlocks);
+  fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
+
+  // 25개 자치구 실제 상가 한글 간판 컴파일
+  const SHOP_CAT = { food: 0, retail: 1, medical: 2, edu: 3, service: 4, etc: 5 };
+  const byChunkSigns = new Map();
+  const allShopRecords = [
+    ...readJsonShards(path.join(CACHE_DIR, 'shops')),
+    ...readJsonShards(path.join(CACHE_DIR, 'overture/places_commerce')),
+  ];
+  for (const s of allShopRecords) {
+    const lon = Number(s.lon ?? s[3]), lat = Number(s.lat ?? s[4]);
+    const name = s.name ?? s.bizesNm ?? s[0];
+    const flr = String(s.floor ?? s.flrNo ?? s[6] ?? '');
+    if (!name || !Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+    if (flr && !/^(1|1층|B1|지상1)?$/.test(flr)) continue;
+    const [wx, wz] = toXZ(lat, lon);
+    const [tx, tz] = chunkFmt.chunkCoords(wx, wz);
+    const key = chunkFmt.chunkKey(tx, tz);
+    if (!chunkIndex[key]) continue;
+    const rawCat = String(s.cat ?? s.indsMclsNm ?? s[1] ?? '');
+    const cat = SHOP_CAT[rawCat] ?? (/음식|카페|커피|식당|치킨|분식|베이커리/.test(rawCat) ? 0 : /소매|편의점|마트|약국/.test(rawCat) ? 1 : /의원|병원|치과|한의원/.test(rawCat) ? 2 : /학원|교육|교습/.test(rawCat) ? 3 : 4);
+    let arr = byChunkSigns.get(key);
+    if (!arr) byChunkSigns.set(key, arr = []);
+    arr.push({ x: wx, z: wz, cat, name });
+  }
+
+  let totalSigns = 0, signChunks = 0;
+  for (const [key, list] of byChunkSigns) {
+    const ch = chunks.get(key);
+    const picked = [];
+    for (const s of list) {
+      if (picked.length >= 28) break;
+      let tooClose = false;
+      for (const p of picked) if (Math.hypot(p[0] - s.x, p[1] - s.z) < 7.5) { tooClose = true; break; }
+      if (tooClose) continue;
+      let bestD = 32, rx = s.x, rz = s.z + 1;
+      for (const r of ch.roads) {
+        if (r.c > 5) continue;
+        const P = r.pts;
+        for (let i = 0; i + 3 < P.length; i += 2) {
+          const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+          const t = Math.max(0, Math.min(1, L ? ((s.x - ax) * dx + (s.z - az) * dz) / L : 0));
+          const px = ax + t * dx, pz = az + t * dz;
+          const d = Math.hypot(px - s.x, pz - s.z);
+          if (d < bestD) { bestD = d; rx = px; rz = pz; }
+        }
+      }
+      if (bestD >= 32) continue;
+      const yaw = Math.atan2(rx - s.x, rz - s.z);
+      const pull = Math.min(2.5, Math.max(0, bestD - 4.5));
+      picked.push([Math.round((s.x + Math.sin(yaw) * pull) * 10) / 10, Math.round((s.z + Math.cos(yaw) * pull) * 10) / 10, Math.round(yaw * 100), s.cat, s.name]);
+    }
+    if (picked.length) {
+      const sFile = `s_${ch.tx}_${ch.tz}.json`;
+      fs.writeFileSync(path.join(OUT_DIR, sFile), JSON.stringify(picked));
+      chunkIndex[key].sFile = sFile;
+      chunkIndex[key].s = picked.length;
+      totalSigns += picked.length;
+      signChunks++;
+    }
+  }
+
+  // 대표 장소 목록 (25개 자치구 중심 + Overture 주요 역/명소)
+  const places = SEOUL_DISTRICTS.map(d => {
+    const [x, z] = toXZ(d.lat, d.lon);
+    return { name: d.name, kind: 'gu', x: Math.round(x), z: Math.round(z), lat: d.lat, lon: d.lon };
+  });
+  const [snuStnX, snuStnZ] = toXZ(37.4812, 126.9527);
+  places.unshift({ name: '서울대입구', kind: 'station', x: Math.round(snuStnX), z: Math.round(snuStnZ), lat: 37.4812, lon: 126.9527 });
+
+  const zones = campusPolys.map(cp => ({
+    id: cp.id,
+    name: cp.name,
+    dataFile: `zones/${cp.id}.json`,
+    origin: cp.doc.origin,
+    loadRadius: cp.doc.loadRadius || 2500,
+    files: [],
+    poly: Array.from(cp.poly, v => Math.round(v * 10) / 10),
+  }));
+
+  const [stx, stz] = chunkFmt.chunkCoords(snuStnX, snuStnZ);
+  let initial3x3Bytes = 0;
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const meta = chunkIndex[chunkFmt.chunkKey(stx + dx, stz + dz)];
+    if (meta) initial3x3Bytes += meta.bytes;
+  }
+  const tileBytesEach = 16 + DEM_N * DEM_N * 3;
+  const initialTerrainBytes = overviewBuf.byteLength + 4 * tileBytesEach;
+  const initialBootBytes = initial3x3Bytes + initialTerrainBytes + hlodBuf.byteLength;
+
+  const manifest = {
+    version: 1,
+    worldId: 'seoul-world',
+    title: '서울 오픈월드 RPG (25개 자치구 전역)',
+    generated: new Date().toISOString(),
+    chunkSize: CHUNK_SIZE,
+    grid: G,
+    origin: SEOUL_ORIGIN,
+    boundary: [],
+    terrain: {
+      tiled: true,
+      tileSize: TERRAIN_TILE_SIZE,
+      cell: DEM_CELL,
+      halo: DEM_HALO,
+      overview: 'chunks/terrain_overview.bin',
+      template: 'chunks/height_{tx}_{tz}.bin',
+      tiles: terrainTiles,
+    },
+    hlod: { file: 'chunks/hlod.bin', blocks: hlodBlocks.length, bytes: hlodBuf.byteLength },
+    places,
+    namedBuildings,
+    mapRoads,
+    zones,
+    chunks: chunkIndex,
+    stats: {
+      districts: 25,
+      chunkCount: chunks.size,
+      buildings: keptB,
+      roads: totalR,
+      signs: totalSigns,
+      signChunks,
+      totalChunkBytes,
+      hlodBytes: hlodBuf.byteLength,
+      terrainTiles: terrainTiles.length,
+      terrainOverviewBytes: overviewBuf.byteLength,
+      totalTerrainBytes,
+      initial3x3Bytes,
+      initialTerrainBytes,
+      initialBootBytes,
+    },
+  };
+
+  fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest));
+  console.log(
+    `[25gu DONE] ${chunks.size} chunks | ${keptB.toLocaleString()} buildings | ${totalR.toLocaleString()} road runs | ${totalSigns.toLocaleString()} signs | boot ${(initialBootBytes / 1024).toFixed(1)} KB | ${((Date.now() - t0) / 1000).toFixed(1)}s`
+  );
+}
+
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});
