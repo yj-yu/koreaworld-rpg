@@ -338,10 +338,12 @@ function edgeDistFlat(x, z, P) {
 }
 
 // 점 판정 (간판 등): 원 반경 또는 외곽 다각형 내부/여유 거리 이내
-export function inHeroLandmarkExclusion(ex, x, z) {
-  if (!ex.poly) { const dx = x - ex.x, dz = z - ex.z; return dx * dx + dz * dz <= ex.r * ex.r; }
-  if (Math.abs(x - ex.x) > ex.r + ex.margin || Math.abs(z - ex.z) > ex.r + ex.margin) return false;
-  return pipFlat(x, z, ex.poly) || (ex.margin > 0 && edgeDistFlat(x, z, ex.poly) <= ex.margin);
+export function inHeroLandmarkExclusion(ex, x, z, clearance = 0) {
+  const dx = x - ex.x, dz = z - ex.z;
+  if (!ex.poly) return dx * dx + dz * dz <= (ex.r + clearance) ** 2;
+  const margin = ex.margin + clearance;
+  if (Math.abs(dx) > ex.r + margin || Math.abs(dz) > ex.r + margin) return false;
+  return pipFlat(x, z, ex.poly) || (margin > 0 && edgeDistFlat(x, z, ex.poly) <= margin);
 }
 
 // 건물 판정: 원형은 기존대로 중심점, 다각형은 중심점·건물 꼭짓점·외곽 꼭짓점 상호 포함으로 외벽 관통 건물까지 검출

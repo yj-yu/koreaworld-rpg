@@ -663,7 +663,7 @@ function buildChunkMesh(buf, lod) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 6).map(({ c, w, bridge, pts }) => ({ c, w, bridge, pts })) : null;
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, bridge, pts }) => ({ c, w, bridge, pts })) : null;
 
   return {
     result: {
