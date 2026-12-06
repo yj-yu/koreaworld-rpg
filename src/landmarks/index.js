@@ -1974,12 +1974,21 @@ export function createLandmarkManager({
   const allMats = [...Object.values(mats), farMat];
 
   // Poly Haven CC0 PBR 노멀/거칠기 아틀라스 공유 바인딩 (추가 VRAM 0 · 추가 Draw Call 0 · 무누수 분리)
-  const borrowedBindings = [];
+  const borrowedBindings = new Set();
   const bindSharedPbr = (mat, slot, tex) => {
     if (!tex) return;
     mat[slot] = tex;
     mat.needsUpdate = true;
-    borrowedBindings.push({ mat, slot, tex });
+    const detach = () => {
+      tex.removeEventListener('dispose', detach);
+      borrowedBindings.delete(detach);
+      if (mat[slot] === tex) {
+        mat[slot] = null;
+        mat.needsUpdate = true;
+      }
+    };
+    borrowedBindings.add(detach);
+    tex.addEventListener('dispose', detach);
   };
   const srcMats = pbrSource?.mats;
   if (srcMats) {
@@ -2150,13 +2159,7 @@ export function createLandmarkManager({
       if (e.farMesh) e.farMesh.geometry?.dispose?.();
     }
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
-    for (const { mat, slot, tex } of borrowedBindings) {
-      if (mat[slot] === tex) {
-        mat[slot] = null;
-        mat.needsUpdate = true;
-      }
-    }
-    borrowedBindings.length = 0;
+    for (const detach of borrowedBindings) detach();
     glassTex.map?.dispose?.();
     glassTex.emissiveMap?.dispose?.();
     for (const m of allMats) m.dispose();

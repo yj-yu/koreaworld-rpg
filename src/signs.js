@@ -86,20 +86,33 @@ function drawAndBakeSign(g, item, idx, W, H, heightAt, pos, norm, uv, indices) {
   const u0 = (ox + 2) / W, u1 = (ox + CW - 2) / W;
   const v0 = (oy + CH - 2) / H, v1 = (oy + 2) / H;
 
-  const po = idx * 12, uo = idx * 8, io = idx * 6, bv = idx * 4;
+  // 간판 1개 = 정면 쿼드(+n) + 배면 쿼드(-n, U 좌우 반전·역와인딩) 8정점/12인덱스.
+  // FrontSide 재질과 함께 도로 양쪽 어느 방향에서 보아도 정방향 글자가 보이며, 동일 지오메트리라 Draw Call 증가 0.
+  const po = idx * 24, uo = idx * 16, io = idx * 12, bv = idx * 8;
   const ax = x - rx * hw, az = z - rz * hw;
   const bx = x + rx * hw, bz = z + rz * hw;
+  const yLo = y - hh, yHi = y + hh;
 
-  pos[po] = ax; pos[po + 1] = y - hh; pos[po + 2] = az;
-  pos[po + 3] = bx; pos[po + 4] = y - hh; pos[po + 5] = bz;
-  pos[po + 6] = bx; pos[po + 7] = y + hh; pos[po + 8] = bz;
-  pos[po + 9] = ax; pos[po + 10] = y + hh; pos[po + 11] = az;
-
-  for (let q = 0; q < 12; q += 3) { norm[po + q] = nx; norm[po + q + 1] = 0; norm[po + q + 2] = nz; }
+  for (let side = 0; side < 2; side++) {
+    const p = po + side * 12;
+    pos[p] = ax; pos[p + 1] = yLo; pos[p + 2] = az;
+    pos[p + 3] = bx; pos[p + 4] = yLo; pos[p + 5] = bz;
+    pos[p + 6] = bx; pos[p + 7] = yHi; pos[p + 8] = bz;
+    pos[p + 9] = ax; pos[p + 10] = yHi; pos[p + 11] = az;
+    const sn = side ? -1 : 1;
+    for (let q = 0; q < 12; q += 3) { norm[p + q] = nx * sn; norm[p + q + 1] = 0; norm[p + q + 2] = nz * sn; }
+  }
+  // 정면: a=u0, b=u1
   uv[uo] = u0; uv[uo + 1] = v0; uv[uo + 2] = u1; uv[uo + 3] = v0;
   uv[uo + 4] = u1; uv[uo + 5] = v1; uv[uo + 6] = u0; uv[uo + 7] = v1;
+  // 배면: 뒤에서 보면 a가 오른쪽 → a=u1, b=u0 (거울 글자 방지)
+  uv[uo + 8] = u1; uv[uo + 9] = v0; uv[uo + 10] = u0; uv[uo + 11] = v0;
+  uv[uo + 12] = u0; uv[uo + 13] = v1; uv[uo + 14] = u1; uv[uo + 15] = v1;
   indices[io] = bv; indices[io + 1] = bv + 1; indices[io + 2] = bv + 2;
   indices[io + 3] = bv; indices[io + 4] = bv + 2; indices[io + 5] = bv + 3;
+  const bb = bv + 4;
+  indices[io + 6] = bb; indices[io + 7] = bb + 2; indices[io + 8] = bb + 1;
+  indices[io + 9] = bb; indices[io + 10] = bb + 3; indices[io + 11] = bb + 2;
 }
 
 function finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity) {
@@ -124,7 +137,8 @@ function finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity) {
     emissiveIntensity,
     roughness: 0.45,
     metalness: 0.05,
-    side: THREE.DoubleSide,
+    // DoubleSide 금지: 배면이 좌우 반전 텍스트로 보임 (SENTINEL-12) → 정·배면 쿼드 + FrontSide
+    side: THREE.FrontSide,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -145,10 +159,10 @@ export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
   const { items, W, H } = prep;
   const n = items.length;
   const { canvas, g } = createSignCanvas(W, H);
-  const pos = new Float32Array(n * 12);
-  const norm = new Float32Array(n * 12);
-  const uv = new Float32Array(n * 8);
-  const indices = new Uint16Array(n * 6);
+  const pos = new Float32Array(n * 24);
+  const norm = new Float32Array(n * 24);
+  const uv = new Float32Array(n * 16);
+  const indices = new Uint16Array(n * 12);
 
   for (let k = 0; k < n; k++) {
     drawAndBakeSign(g, items[k], k, W, H, heightAt, pos, norm, uv, indices);
@@ -183,10 +197,10 @@ export function createSignChunkTask(shops, heightAt, emissiveIntensity = 0.08) {
       if (disposed || mesh) return mesh;
       if (!canvas) {
         ({ canvas, g } = createSignCanvas(W, H));
-        pos = new Float32Array(n * 12);
-        norm = new Float32Array(n * 12);
-        uv = new Float32Array(n * 8);
-        indices = new Uint16Array(n * 6);
+        pos = new Float32Array(n * 24);
+        norm = new Float32Array(n * 24);
+        uv = new Float32Array(n * 16);
+        indices = new Uint16Array(n * 12);
         return null;
       }
 

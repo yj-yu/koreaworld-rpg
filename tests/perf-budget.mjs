@@ -649,6 +649,28 @@ with sync_playwright() as p:
           gateChecks.push({ id, calls, visible, shared, meshes: meshes.length, buckets, walked });
         }
 
+        const quests = await g.ensureQuests();
+        const questGate = g.scene.getObjectByName('time-machine-gate');
+        for (const [questId, landmarkId] of [
+          ['sungnyemun', 'sungnyemun'],
+          ['heunginjimun', 'heunginjimun'],
+          ['yukjo', 'gwanghwamun'],
+        ]) {
+          const mission = quests.startTimeMachine(questId);
+          const landmark = g.landmarks.get(landmarkId);
+          if (questGate.visible || Math.hypot(mission.x - landmark.x, mission.z - landmark.z) > 0.01) {
+            throw new Error('Time machine gate does not reuse landmark coordinates: ' + questId);
+          }
+        }
+        for (const id of ['donuimun', 'sukjeongmun']) {
+          const mission = quests.startTimeMachine(id);
+          questGate.position.y += 10;
+          quests.update(1/60);
+          if (!questGate.visible || Math.abs(questGate.position.y - g.heightAt(mission.x, mission.z)) > 0.01) {
+            throw new Error('Time machine fallback gate is missing or off the ground: ' + id);
+          }
+        }
+
         return {
             stats: s0,
             perf: perf0,

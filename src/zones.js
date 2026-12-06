@@ -476,7 +476,8 @@ function makeGatePlateMesh(spec, bgHex = '#14386b') {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  // 정·배면 쿼드가 각각 외향 법선을 가지므로 FrontSide (DoubleSide 시 안쪽 면이 좌우 반전 글자로 노출, SENTINEL-12)
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
   const geo = new THREE.PlaneGeometry(spec.plateW, spec.plateH);
   // 앞·뒤 양면 배치 (1 Draw Call)
   const f = geo.clone(); f.translate(0, 0, 1.36);
