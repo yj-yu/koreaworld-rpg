@@ -18,6 +18,8 @@
 
 param(
     [string]$Branch = "feat/auto-3d-assets",
+    [string]$QueueFile = "docs/ralph/ASSETS-QUEUE.md",
+    [string]$TaskPrefix = "A",
     [int]$SleepSeconds = 600,
     [int]$MaxTurns = 45,
     [int]$MaxRounds = 0,
@@ -31,7 +33,8 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $RepoRoot
 
-$LogFile = Join-Path $env:TEMP "seoulworld-3d-loop.log"
+$safeBranch = ($Branch -replace '[^a-zA-Z0-9_-]', '_')
+$LogFile = Join-Path $env:TEMP "seoulworld-loop-$safeBranch.log"
 function Write-Log {
     param([string]$Message, [string]$Color = "Gray")
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
@@ -40,24 +43,45 @@ function Write-Log {
     Add-Content -Path $LogFile -Value $line -Encoding UTF8
 }
 
-# 0. 필수 CLI 점검
+# 0. 필수 CLI 및 git 작성자 점검
 foreach ($cmd in @("git", "npm", "node", "claude", "codex")) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Log "필수 명령어 '$cmd'를 찾을 수 없습니다. PATH를 확인하세요." "Red"
         exit 1
     }
 }
+$gitName = (git config user.name)
+$gitEmail = (git config user.email)
+if (-not $gitName -or -not $gitEmail) {
+    Write-Log "git user.name / user.email이 설정되지 않았습니다. 먼저 아래를 실행하세요:" "Red"
+    Write-Log '  git config --global user.name "Your Name"' "Yellow"
+    Write-Log '  git config --global user.email "you@example.com"' "Yellow"
+    exit 1
+}
 
-Write-Log "=== Seoul World RPG 3D Asset Auto-Loop 시작 (branch=$Branch, sleep=${SleepSeconds}s, maxTurns=$MaxTurns, maxRounds=$MaxRounds) ===" "Cyan"
+Write-Log "=== Seoul World RPG Auto-Loop 시작 (branch=$Branch, queue=$QueueFile, sleep=${SleepSeconds}s, maxTurns=$MaxTurns, maxRounds=$MaxRounds) ===" "Cyan"
 Write-Log "로그 파일: $LogFile" "DarkGray"
 
-# 전용 브랜치 초기화 (기존 원격 브랜치가 있으면 이어받기)
+# 전용 브랜치 초기화 (기존 로컬 커밋 보존)
 git fetch origin
-$remoteExists = git ls-remote --heads origin $Branch
-if ($remoteExists) {
-    git checkout -B $Branch "origin/$Branch"
+if ($LASTEXITCODE -ne 0) { exit 1 }
+git show-ref --verify --quiet "refs/remotes/origin/$Branch"
+$remoteExists = $LASTEXITCODE -eq 0
+git show-ref --verify --quiet "refs/heads/$Branch"
+if ($LASTEXITCODE -eq 0) {
+    git switch $Branch
+} elseif ($remoteExists) {
+    git switch --track -c $Branch "origin/$Branch"
 } else {
-    git checkout -B $Branch origin/main
+    git switch -c $Branch origin/main
+}
+if ($LASTEXITCODE -ne 0) { exit 1 }
+if ($remoteExists) {
+    git merge --ff-only "origin/$Branch"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "원격 작업 브랜치와 동기화 실패. 로컬 브랜치는 보존됨." "Red"
+        exit 1
+    }
 }
 
 $Round = 0
@@ -70,47 +94,46 @@ while ($true) {
 
     Write-Log "----- [Round $Round] 시작 -----" "Cyan"
 
-    # 최신 main 반영 (충돌 시 리베이스 중단 후 안전하게 기존 브랜치 유지)
+    # 최신 main 반영 (기존 브랜치와 병합 이력 보존)
     git fetch origin main
-    git rebase origin/main 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    git merge --no-edit origin/main
     if ($LASTEXITCODE -ne 0) {
-        Write-Log "origin/main 리베이스 충돌 -> rebase 중단 후 merge 시도" "Yellow"
-        git rebase --abort 2>&1 | Out-Null
-        git merge --no-edit origin/main 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "자동 병합 충돌 발생 -> merge 중단. 수동 해결 필요." "Red"
-            git merge --abort 2>&1 | Out-Null
-            break
-        }
+        Write-Log "origin/main 병합 실패. 충돌이 있으면 해결 후 병합 커밋을 완료하세요." "Red"
+        exit 1
     }
 
-    # 남은 [ ] 작업 확인 (모두 완료 시 구독 한도 절약을 위해 종료)
-    $queuePath = Join-Path $RepoRoot "docs/ralph/ASSETS-QUEUE.md"
+    # 남은 [ ] 작업 확인 (비어 있으면 종료하지 않고 클라우드 보충을 기다리며 대기)
+    $queuePath = Join-Path $RepoRoot $QueueFile
     if (-not (Test-Path $queuePath)) {
-        Write-Log "docs/ralph/ASSETS-QUEUE.md 파일이 없습니다." "Red"
+        Write-Log "$QueueFile 파일이 없습니다." "Red"
         break
     }
-    $pending = Select-String -Path $queuePath -Pattern '^\- \[ \] \*\*A\d+\*\*'
+    $taskPattern = "^\- \[ \] \*\*$TaskPrefix\d+\*\*"
+    $pending = Select-String -Path $queuePath -Pattern $taskPattern
     if (-not $pending) {
-        Write-Log "ASSETS-QUEUE.md의 모든 [ ] 작업이 완료되었습니다! 루프를 종료합니다." "Green"
-        break
+        Write-Log "현재 대기 중인 [ ] 작업이 없습니다($QueueFile). origin/main 보충 대기 (${SleepSeconds}초)..." "Yellow"
+        Start-Sleep -Seconds $SleepSeconds
+        continue
     }
     $nextTaskLine = ($pending | Select-Object -First 1).Line.Trim()
     Write-Log "다음 대상 작업: $nextTaskLine" "Yellow"
 
     $BeforeSha = (git rev-parse HEAD).Trim()
 
-    # 1) Claude Code: 3D 에셋 구현
+    # 1) Claude Code: 3D 에셋/극사실화 구현
     $ClaudePrompt = @"
-CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기 항목 1건만 완결하라:
+CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만 극사실 품질로 완결하라:
 대상: $nextTaskLine
 
 필수 규칙:
-1. 기존 src/landmarks/index.js의 7-PBR-버킷 공유 패턴 또는 InstancedMesh를 재사용해 Draw Calls < 220 (모바일 < 120), 초기 청크 < 8MB를 유지하라.
-2. 외부 텍스처/GLB를 추가할 경우 검증된 CC0 소스만 사용하고 docs/ASSETS.md에 URL, 라이선스, 용량, SHA-256(12자)을 반드시 기록하라.
-3. 지반 밀착(heightAt / DEM 기준), Cutaway/TOD 야간 연동, dispose() 메모리 해제 누수 0을 지켜라.
-4. 구현 후 npm run build 및 node scripts/audit-conflicts.mjs가 통과하는지 확인하고, docs/ralph/ASSETS-QUEUE.md에서 해당 항목을 [x]로 갱신하고 진행 로그 1줄을 추가하라.
-5. git commit 및 git push는 바깥 스크립트가 처리하므로 실행하지 말고 작업 트리에 변경만 남겨라.
+1. $QueueFile 의 담당 범위와 중복 방지 규칙을 엄수하라. 다른 병렬 브랜치 담당 파일은 건드리지 마라.
+2. 새 히어로 랜드마크 추가 시 src/districts.js의 SEOUL_HERO_LANDMARKS에도 등록하고, 기존 청크 건물과 겹치면 node scripts/audit-conflicts.mjs --fix로 겹침 0건을 맞춰라.
+3. 기존 7-PBR-버킷 공유 패턴 또는 InstancedMesh를 재사용해 Draw Calls < 220 (모바일 < 120), 초기 청크 < 8MB를 유지하라.
+4. 외부 텍스처/GLB를 추가할 경우 검증된 CC0 소스만 사용하고 docs/ASSETS.md에 URL, 라이선스, 용량, SHA-256을 반드시 기록하라.
+5. 지반 밀착(heightAt / DEM 기준), Cutaway/TOD 야간 연동, dispose() 메모리 해제 누수 0을 지켜라.
+6. 구현 후 npm run build 및 node scripts/audit-conflicts.mjs가 통과하는지 확인하고, $QueueFile 에서 해당 항목을 [x]로 갱신하고 진행 로그 1줄을 추가하라.
+7. git commit 및 git push는 바깥 스크립트가 처리하므로 실행하지 말고 작업 트리에 변경만 남겨라.
 "@
 
     Write-Log "[1/3] Claude Code 구현 시작..." "Cyan"
@@ -126,12 +149,13 @@ CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기
     } else {
         # 2) Codex: 독립 레드팀 리뷰 및 결함 직접 수정
         $CodexPrompt = @"
-현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋·성능·라이선스 관점으로 레드팀 리뷰하라.
+현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋·중복·성능·라이선스 관점으로 레드팀 리뷰하라.
 점검 항목:
-1. Draw Calls 증가(7-PBR-버킷 공유 위반, 불필요한 개별 Mesh/Material 생성)
-2. geometry/material/texture.dispose() 누락으로 인한 메모리 누수
-3. 좌표/높이 오류, 건물·도로 겹침, 지면 부양/파묻힘
-4. 외부 에셋 추가 시 docs/ASSETS.md의 CC0 라이선스 및 SHA-256 누락
+1. 기구축 랜드마크(SEOUL_HERO_LANDMARKS)·캠퍼스(src/zones.js)·타임머신 성문·기존 청크 건물과의 중복/겹침 여부
+2. Draw Calls 증가(7-PBR-버킷 공유 위반, 불필요한 개별 Mesh/Material 생성)
+3. geometry/material/texture.dispose() 누락으로 인한 메모리 누수
+4. 좌표/높이 오류, 지면 부양/파묻힘
+5. 외부 에셋 추가 시 docs/ASSETS.md의 CC0 라이선스 및 SHA-256 누락
 결함이 있으면 직접 수정하라. git commit/push는 실행하지 마라.
 "@
         Write-Log "[2/3] Codex 레드팀 리뷰 시작..." "Cyan"
@@ -156,17 +180,27 @@ CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기
         Write-Log "게이트 결과: build=$okBuild, audit=$okAudit, perf=$okPerf" "Yellow"
 
         if ($okBuild -and $okAudit -and $okPerf) {
-            $taskId = if ($nextTaskLine -match '\*\*(A\d+)\*\*') { $Matches[1] } else { "R$Round" }
+            $taskId = if ($nextTaskLine -match "\*\*($TaskPrefix\d+)\*\*") { $Matches[1] } else { "R$Round" }
+            $commitOk = $true
             if (git status --porcelain) {
                 git add -A
                 git commit -m "feat(3d-assets): [$taskId] 로컬 Claude+Codex 자동 루프 검증 통과"
+                $commitOk = ($LASTEXITCODE -eq 0)
+            }
+            if (-not $commitOk) {
+                Write-Log "[Round $Round / $taskId] git commit 실패 -> 중단 (작업 트리는 보존됨)" "Red"
+                break
             }
             git push -u origin $Branch
             if ($LASTEXITCODE -ne 0) {
                 Write-Log "일반 push 실패 -> --force-with-lease 시도" "Yellow"
                 git push -u origin $Branch --force-with-lease
             }
-            Write-Log "[Round $Round / $taskId] PASS & PUSHED to $Branch" "Green"
+            if ($LASTEXITCODE -eq 0) {
+                Write-Log "[Round $Round / $taskId] PASS & PUSHED to $Branch" "Green"
+            } else {
+                Write-Log "[Round $Round / $taskId] git push 실패 (exit=$LASTEXITCODE)" "Red"
+            }
         } else {
             Write-Log "[Round $Round] 게이트 실패 -> $BeforeSha 로 안전 롤백" "Red"
             git reset --hard $BeforeSha

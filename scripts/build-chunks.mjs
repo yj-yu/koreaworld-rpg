@@ -8,7 +8,7 @@ import {
   encodeTerrainTile, encodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding } from '../src/districts.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 
 const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
 const IN_WORLD = path.join(DATA_DIR, 'world.json');
@@ -123,11 +123,9 @@ const BUS_ROADS = new Set(['관악로', '강남대로', '도산대로', '테헤�
 const rname = new Map(W.rn || []);
 const bname = new Map(W.bn || []);
 const namedBuildings = [];
-
-// 히어로 랜드마크 내부 건물은 청크·HLOD·건물명 인덱스에 넣기 전에 제외 (audit-conflicts와 동일 기준)
-const lmBldgExcl = W.origin
-  ? (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => heroLandmarkExclusion(l, lon => (lon - W.origin.lon) * W.origin.kx, lat => -(lat - W.origin.lat) * W.origin.kz))
-  : [];
+const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = W.origin;
+const lmExclusions = SEOUL_HERO_LANDMARKS.filter(l => !l.zone)
+  .map(l => heroLandmarkExclusion(l, lon => (lon - LON0) * KX, lat => -(lat - LAT0) * KZ));
 
 const addBuilding = (arr, isFill, idx) => {
   const h = arr[0], k = arr[1];
@@ -142,7 +140,7 @@ const addBuilding = (arr, isFill, idx) => {
     if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
   cx /= n; cz /= n;
-  if (lmBldgExcl.some(lm => heroLandmarkHitsBuilding(lm, pts, cx, cz))) return;
+  if (lmExclusions.some(lm => overlapsHeroLandmark(lm, cx, cz, pts, x0, z0, x1, z1))) return;
   const [tx, tz] = chunkCoords(cx, cz);
   const ch = getChunk(tx, tz);
   ch.buildings.push({ h, k, flags: isFill ? BFLAG_FILL : 0, pts, cx, cz, w: x1 - x0, d: z1 - z0 });
@@ -256,7 +254,6 @@ let totalSigns = 0, signChunks = 0;
 if (fs.existsSync(SHOPS_FILE)) {
   const S = JSON.parse(fs.readFileSync(SHOPS_FILE, 'utf8'));
   const byChunk = new Map();
-  const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = W.origin;
   for (const s of S.rows || []) {
     // 1층 또는 층수 미표기 상가 우선 (고층 오피스 제외)
     if (s.floor && !/^(1|1층|B1|지상1)?$/.test(s.floor)) continue;
@@ -270,7 +267,6 @@ if (fs.existsSync(SHOPS_FILE)) {
     arr.push({ x, z, cat: SHOP_CAT[s.cat] ?? 5, name: s.name });
   }
 
-  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => heroLandmarkExclusion(l, lon => (lon - LON0) * KX, lat => -(lat - LAT0) * KZ));
   for (const [key, list] of byChunk) {
     const ch = chunks.get(key);
     const picked = [];
@@ -281,7 +277,7 @@ if (fs.existsSync(SHOPS_FILE)) {
       for (const p of picked) if (Math.hypot(p[0] - s.x, p[1] - s.z) < 7) { tooClose = true; break; }
       if (tooClose) continue;
       let excl = false;
-      for (const lm of lmSignExcl) if (inHeroLandmarkExclusion(lm, s.x, s.z)) { excl = true; break; }
+      for (const lm of lmExclusions) if (inHeroLandmarkExclusion(lm, s.x, s.z)) { excl = true; break; }
       if (excl) continue;
       let nearBldg = false;
       for (let dx = -1; dx <= 1 && !nearBldg; dx++) for (let dz = -1; dz <= 1 && !nearBldg; dz++) {

@@ -179,14 +179,23 @@ export const SEOUL_DONGS = [
   { name: '마곡동', gu: '강서구', lat: 37.5655, lon: 126.8275 },
   { name: '화곡동', gu: '강서구', lat: 37.5415, lon: 126.8425 },
   { name: '등촌동', gu: '강서구', lat: 37.5545, lon: 126.8575 },
+  { name: '등촌동', gu: '강서구', lat: 37.5515, lon: 126.8635 },
   { name: '방화동', gu: '강서구', lat: 37.5755, lon: 126.8145 },
+  { name: '공항동', gu: '강서구', lat: 37.5605, lon: 126.8035 },
+  { name: '발산동', gu: '강서구', lat: 37.5565, lon: 126.8355 },
+  { name: '가양동', gu: '강서구', lat: 37.5615, lon: 126.8545 },
+  { name: '염창동', gu: '강서구', lat: 37.5475, lon: 126.8755 },
   // 구로구
   { name: '구로동', gu: '구로구', lat: 37.4955, lon: 126.8875 },
+  { name: '구로동', gu: '구로구', lat: 37.4865, lon: 126.8985 },
   { name: '신도림동', gu: '구로구', lat: 37.5085, lon: 126.8905 },
   { name: '고척동', gu: '구로구', lat: 37.4985, lon: 126.8625 },
   { name: '개봉동', gu: '구로구', lat: 37.4935, lon: 126.8545 },
   { name: '구로동', gu: '구로구', lat: 37.4850, lon: 126.8960 },
   { name: '가리봉동', gu: '구로구', lat: 37.4835, lon: 126.8875 },
+  { name: '오류동', gu: '구로구', lat: 37.4945, lon: 126.8435 },
+  { name: '온수동', gu: '구로구', lat: 37.4922, lon: 126.8235 },
+  { name: '천왕동', gu: '구로구', lat: 37.4865, lon: 126.8385 },
   // 금천구
   { name: '가산동', gu: '금천구', lat: 37.4795, lon: 126.8845 },
   { name: '독산동', gu: '금천구', lat: 37.4675, lon: 126.8975 },
@@ -200,18 +209,24 @@ export const SEOUL_DONGS = [
   { name: '갈현동', gu: '은평구', lat: 37.6215, lon: 126.9175 },
   { name: '응암동', gu: '은평구', lat: 37.5965, lon: 126.9185 },
   { name: '진관동', gu: '은평구', lat: 37.6385, lon: 126.9235 },
+  { name: '녹번동', gu: '은평구', lat: 37.6015, lon: 126.9355 },
+  { name: '대조동', gu: '은평구', lat: 37.6115, lon: 126.9225 },
   { name: '증산동', gu: '은평구', lat: 37.5840, lon: 126.9095 },
   { name: '수색동', gu: '은평구', lat: 37.5835, lon: 126.8950 },
   // 강북구
   { name: '수유동', gu: '강북구', lat: 37.6385, lon: 127.0245 },
   { name: '미아동', gu: '강북구', lat: 37.6225, lon: 127.0265 },
+  { name: '미아동', gu: '강북구', lat: 37.6125, lon: 127.0285 },
   { name: '번동', gu: '강북구', lat: 37.6315, lon: 127.0375 },
   { name: '번동', gu: '강북구', lat: 37.6225, lon: 127.0355 },
   { name: '미아동', gu: '강북구', lat: 37.6130, lon: 127.0285 },
+  { name: '우이동', gu: '강북구', lat: 37.6555, lon: 127.0115 },
+  { name: '인수동', gu: '강북구', lat: 37.6415, lon: 127.0115 },
   // 도봉구
   { name: '창동', gu: '도봉구', lat: 37.6535, lon: 127.0465 },
   { name: '쌍문동', gu: '도봉구', lat: 37.6495, lon: 127.0335 },
   { name: '방학동', gu: '도봉구', lat: 37.6665, lon: 127.0435 },
+  { name: '도봉동', gu: '도봉구', lat: 37.6845, lon: 127.0445 },
   // 중랑구
   { name: '중화동', gu: '중랑구', lat: 37.6025, lon: 127.0795 },
   { name: '면목동', gu: '중랑구', lat: 37.5845, lon: 127.0875 },
@@ -225,6 +240,11 @@ export const SEOUL_DONGS = [
   { name: '성내동', gu: '강동구', lat: 37.5315, lon: 127.1275 },
   { name: '길동', gu: '강동구', lat: 37.5375, lon: 127.1425 },
   { name: '암사동', gu: '강동구', lat: 37.5515, lon: 127.1315 },
+  { name: '명일동', gu: '강동구', lat: 37.5505, lon: 127.1445 },
+  { name: '고덕동', gu: '강동구', lat: 37.5575, lon: 127.1545 },
+  { name: '상일동', gu: '강동구', lat: 37.5505, lon: 127.1685 },
+  { name: '둔촌동', gu: '강동구', lat: 37.5285, lon: 127.1375 },
+  { name: '강일동', gu: '강동구', lat: 37.5655, lon: 127.1745 },
 ];
 
 // 고척스카이돔 외곽 — OpenStreetMap way 258637347 v18 (ODbL, height=62) 34개 노드 [lat, lon], 중심 기준 별형(star-shaped) 다각형
@@ -237,6 +257,7 @@ export const GOCHEOK_DOME_FOOTPRINT = [
   [0.0076588, 0.0063557], [0.0078128, 0.0063054], [0.0080225, 0.0062542], [0.0082887, 0.0062264], [0.0084551, 0.0062417],
   [0.0086222, 0.0062896], [0.0087842, 0.0063686], [0.0089028, 0.00647], [0.0090227, 0.006622],
 ].map(([dLat, dLon]) => [37.49 + dLat, 126.86 + dLon]);
+export const GOCHEOK_DOME_PLINTH_SCALE = 1.03;
 
 export const SEOUL_HERO_LANDMARKS = [
   { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555, exclusionRadius: 52 },
@@ -255,10 +276,13 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'sebit', name: '세빛섬', gu: '서초구', lat: 37.5121, lon: 126.9953, h: 24, exclusionRadius: 80 },
   { id: 'worldcup', name: '서울월드컵경기장', gu: '마포구', lat: 37.5683, lon: 126.8973, h: 52, exclusionRadius: 60 },
   { id: 'cheongwadae', name: '청와대 본관', gu: '종로구', lat: 37.5866, lon: 126.9748, h: 22, exclusionRadius: 60 },
+  { id: 'sungnyemun', name: '숭례문(남대문)', gu: '중구', lat: 37.55998, lon: 126.97530, h: 22, exclusionRadius: 30 },
+  { id: 'heunginjimun', name: '흥인지문(동대문)', gu: '종로구', lat: 37.571153, lon: 127.009639, h: 21, exclusionRadius: 26 },
+  { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, exclusionRadius: 22 },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
   // 중심 = OSM 외곽 회전 범위 중점, 배제 = 실제 외곽 다각형(+간판 3m 여유) · 건물은 꼭짓점 교차까지 검사
-  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498164, lon: 126.867048, h: 62, exclusionRadius: 120, exclusionPoly: GOCHEOK_DOME_FOOTPRINT, exclusionMargin: 3 },
+  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498196, lon: 126.867048, h: 67.5, exclusionRadius: 120, exclusionPoly: GOCHEOK_DOME_FOOTPRINT, exclusionMargin: 3 },
   { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
   { id: 'seoultech', name: '서울과학기술대학교', gu: '노원구', lat: 37.6317, lon: 127.0775, h: 30, zone: 'seoultech-rpg' },
   { id: 'uos', name: '서울시립대학교', gu: '동대문구', lat: 37.5838, lon: 127.0588, h: 30, zone: 'UOS-rpg' },
@@ -300,6 +324,7 @@ function edgeDistFlat(x, z, P) {
 // 점 판정 (간판 등): 원 반경 또는 외곽 다각형 내부/여유 거리 이내
 export function inHeroLandmarkExclusion(ex, x, z) {
   if (!ex.poly) { const dx = x - ex.x, dz = z - ex.z; return dx * dx + dz * dz <= ex.r * ex.r; }
+  if (Math.abs(x - ex.x) > ex.r + ex.margin || Math.abs(z - ex.z) > ex.r + ex.margin) return false;
   return pipFlat(x, z, ex.poly) || (ex.margin > 0 && edgeDistFlat(x, z, ex.poly) <= ex.margin);
 }
 
@@ -309,7 +334,26 @@ export function heroLandmarkHitsBuilding(ex, pts, cx, cz) {
   if (pipFlat(cx, cz, ex.poly)) return true;
   for (let k = 0; k < pts.length; k += 2) if (pipFlat(pts[k], pts[k + 1], ex.poly)) return true;
   for (let k = 0; k < ex.poly.length; k += 2) if (pipFlat(ex.poly[k], ex.poly[k + 1], pts)) return true;
+  return polygonEdgesCross(pts, ex.poly);
+}
+
+const sideOfEdge = (ax, az, bx, bz, x, z) => Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax));
+
+function polygonEdgesCross(pts, poly) {
+  for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+    const ax = pts[j], az = pts[j + 1], bx = pts[i], bz = pts[i + 1];
+    for (let k = 0, l = poly.length - 2; k < poly.length; l = k, k += 2) {
+      const px = poly[l], pz = poly[l + 1], qx = poly[k], qz = poly[k + 1];
+      if (sideOfEdge(ax, az, bx, bz, px, pz) * sideOfEdge(ax, az, bx, bz, qx, qz) < 0 &&
+          sideOfEdge(px, pz, qx, qz, ax, az) * sideOfEdge(px, pz, qx, qz, bx, bz) < 0) return true;
+    }
+  }
   return false;
+}
+
+export function overlapsHeroLandmark(ex, cx, cz, pts, x0, z0, x1, z1) {
+  if (ex.poly && (x1 < ex.x - ex.r || x0 > ex.x + ex.r || z1 < ex.z - ex.r || z0 > ex.z + ex.r)) return false;
+  return heroLandmarkHitsBuilding(ex, pts, cx, cz);
 }
 
 const DISTRICT_SEEDS = [

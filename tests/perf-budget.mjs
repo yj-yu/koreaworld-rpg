@@ -658,6 +658,59 @@ with sync_playwright() as p:
           gwanghwamunWalked = g.st.pos.z < gwLm.z - 6 && Math.abs(g.st.pos.x - gwLm.x) < 2.2;
         }
 
+        const gateChecks = [];
+        for (const [id, heading, buckets] of [
+          ['sungnyemun', 0, 5],
+          ['heunginjimun', 90, 5],
+          ['dokripmun', 180 - 0.691 * 180 / Math.PI, 4],
+        ]) {
+          const gate = g.landmarks.get(id);
+          const { kx, kz } = g.manifest.origin;
+          const bearing = heading * Math.PI / 180;
+          const dx = -Math.sin(bearing), dz = Math.cos(bearing);
+          await g.shot(gate.lat - 32 * dz / kz, gate.lon + 32 * dx / kx, heading, 2.2, 9, 65, 0);
+          g.tick(2, 1/60);
+          g.renderer.render(g.scene, g.camera);
+          const meshes = gate.nearGroup.children;
+          const shared = meshes.every(mesh => Object.values(g.landmarks.mats).includes(mesh.material));
+          const calls = g.renderer.info.render.calls;
+          const visible = gate.nearGroup.visible;
+          g.endShot();
+
+          g.setMode('walk');
+          await g.teleport(gate.x + 8 * dx, gate.z + 8 * dz);
+          g.st.camYaw = -bearing;
+          g.keys.add('ShiftLeft');
+          g.keys.add('KeyW');
+          g.tick(130, 1/60);
+          g.keys.delete('KeyW');
+          g.keys.delete('ShiftLeft');
+          const walked = (g.st.pos.x - gate.x) * dx + (g.st.pos.z - gate.z) * dz < -6.5;
+          gateChecks.push({ id, calls, visible, shared, meshes: meshes.length, buckets, walked });
+        }
+
+        const quests = await g.ensureQuests();
+        const questGate = g.scene.getObjectByName('time-machine-gate');
+        for (const [questId, landmarkId] of [
+          ['sungnyemun', 'sungnyemun'],
+          ['heunginjimun', 'heunginjimun'],
+          ['yukjo', 'gwanghwamun'],
+        ]) {
+          const mission = quests.startTimeMachine(questId);
+          const landmark = g.landmarks.get(landmarkId);
+          if (questGate.visible || Math.hypot(mission.x - landmark.x, mission.z - landmark.z) > 0.01) {
+            throw new Error('Time machine gate does not reuse landmark coordinates: ' + questId);
+          }
+        }
+        for (const id of ['donuimun', 'sukjeongmun']) {
+          const mission = quests.startTimeMachine(id);
+          questGate.position.y += 10;
+          quests.update(1/60);
+          if (!questGate.visible || Math.abs(questGate.position.y - g.heightAt(mission.x, mission.z)) > 0.01) {
+            throw new Error('Time machine fallback gate is missing or off the ground: ' + id);
+          }
+        }
+
         return {
             stats: s0,
             perf: perf0,
@@ -672,6 +725,7 @@ with sync_playwright() as p:
             lmCutOn,
             lmCutOff,
             gwanghwamunWalked,
+            gateChecks,
             tris: tris0,
             signMeshes,
             tod1, liveTod1, tod2, cutOn, cutOff, cutWallOn, cutWallOff, qMed, qHigh,
@@ -740,6 +794,11 @@ try {
   assert.ok((report.lmStatsLotte?.nearVis || 0) >= 1, 'Expected Lotte Tower near hero landmark visible at Jamsil');
   assert.ok(report.lmCutOn && report.lmCutOff, 'T16 landmarks S-Map cutaway sync failed');
   assert.ok(report.gwanghwamunWalked, 'T16 Gwanghwamun central hongyemun portal was not walkable');
+  for (const gate of report.gateChecks) {
+    assert.ok(gate.visible && gate.shared && gate.meshes === gate.buckets && gate.walked,
+      `Gate visibility, material batching or portal failed: ${JSON.stringify(gate)}`);
+    assert.ok(gate.calls < BUDGET.maxDrawCalls, `${gate.id} draw calls ${gate.calls} exceeded budget`);
+  }
   assert.equal(report.tod1, 'sunset');
   assert.equal(report.liveTod1, 'sunset');
   assert.equal(report.tod2, 'night');
@@ -802,6 +861,7 @@ try {
   console.log(`  bootMs:      ${report.bootMs} ms (budget <= ${BUDGET.maxBootMs} ms, shader prewarm: ${report.prewarm.prewarmMs} ms)`);
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}, lotte: ${report.callsLotte}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
   console.log(`  T16 heroLM:  ${report.lmStatsLotte.total} landmarks OK (lotte calls=${report.callsLotte}, cutaway OK, gwanghwamun portal walkable=${report.gwanghwamunWalked})`);
+  console.log(`  Hero gates:  ${report.gateChecks.map(gate => `${gate.id}=${gate.calls} calls, portal walkable`).join(' / ')}`);
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (0 violations)`);

@@ -98,3 +98,15 @@
 
 Codex 레드팀 리뷰(9건) 반영: 돔 충돌을 외벽과 같은 OSM 외곽 다각형으로 교체(직사각형 모서리 투명벽·틈 제거), 외곽 북서 돌출(적합 타원 밖 1.16)을 다각형 배제로 포함, 초기 DEM 15→12m, 새 시드가 장위동 장월초(성북구)·DMC역(마포구)을 빼앗던 회귀 수정, `build-chunks` 건물 단계 랜드마크 배제 추가, 외벽 관통 건물 꼭짓점 검사, 1b 테스트를 실제 설정·OSM 노드 기준으로 강화.
 
+
+## 9차 점검 (T20 완결: 강서구 · 구로구 · 금천구 · 양천구 · 은평구 · 강북구 · 도봉구 · 강동구 — 25/25 자치구 완주)
+- **일시 / 커밋**: 2026-12-06 / `src/hanriver.js`, `src/districts.js`, `scripts/fix-dem-roads.mjs`, `scripts/build-seoul-25gu.mjs`, `scripts/audit-streetview.mjs`, `public/chunks/height_*.bin`, `public/chunks/terrain_overview.bin`
+- **참조 맵**: [S-Map](https://smap.seoul.go.kr/) · [서울식물원(Kakao)](https://map.kakao.com/link/map/서울식물원,37.5695,126.8350) · [천호대교(Kakao)](https://map.kakao.com/link/map/천호대교,37.5425,127.1145) · [안양천 가산(Kakao)](https://map.kakao.com/link/map/안양천,37.4795,126.8750)
+- **수정 내역**:
+  1. `src/hanriver.js`: 한강 본류 `HAN_RIVER_SPINE` 서단(김포·방화 서측 `[37.5750, 126.7650]`~`[37.6080, 126.7970]`) 및 동단(강동·구리 동측 `[37.5880, 127.1900]`) 연장 + `HAN_BRIDGES` 27개 교량 OSM `RFLAG_BRIDGE` 실제 방위각·양안 착지점 보정(반포·한남·동호·잠실·잠실철·올림픽·천호·광진·구리암사·강동대교 39°~83° 역전 각도 및 강서 방화·마곡철·가양·당산철교 수면 미착지 보완, 기존 3 Draw Calls 유지).
+  2. `src/districts.js`: 잔여 8개 자치구 `SEOUL_DONGS` 대거 보강(강서 `공항동`·`발산동`·`가양동`·`염창동`·남부 `등촌동`, 구로 동측 `구로동`·`오류동`·`온수동`·`천왕동`, 은평 `녹번동`·`대조동`·`증산동`·`수색동`, 강북 남부 `미아동`·`번동`·`우이동`·`인수동`, 도봉 `도봉동`, 강동 `명일동`·`고덕동`·`상일동`·`둔촌동`·`강일동`) → 44개 주요 지점 HUD 44/44 PASS.
+  3. `scripts/fix-dem-roads.mjs` & `scripts/build-seoul-25gu.mjs`: ① 강서/김포 저지대 SRTM Void 음(-) 함몰(`6,974` 육지 셀, `-15m`→정상 지반) 및 수계 최저고(`>=3.2m`) 복원 ② 고지대 제방 지류(`p25>9.0 && p10>8.0`, `18,436` 셀) 평활화로 안양천 가산·오목교 7m 절벽 해소(`3.2m`→`8.3m`) ③ 경사진 공원 호수(`서서울호수공원` `27.2..36.3m` → `24.9m` 등 `128`개 연못/`7,351`셀) 수면 평탄화 ④ 김포공항 활주로·계류장 무수목(`PlazaMask`) 처리 및 8개 구 14개 핵심 도시공원(`서울식물원`·`우장산`·`푸른수목원`·`서서울호수`·`파리공원`·`북서울꿈의숲`·`발바닥공원`·`암사생태`·`길동`·`일자산` 등) `PARK_BOXES` 녹지(`cv=2`) 복원.
+  4. `scripts/audit-streetview.mjs`: 8개 자치구 대표 시점 8곳(`gangseo-botanic`~`gangdong-river`) `VIEWPOINTS` 편입 및 Before/After 24뷰(오류 0, Max DC 129) 전수 비교 완료.
+- **성능·충돌 게이트**: `build` 2.13s (`index` 48.4KB gzip, `bootJS` 213.2KB, `totalJS` 317.1KB), `audit-conflicts` 0건 (`2624`청크), `perf-budget` 전항목 PASS (`bootMs` 6005ms, `drawCalls` 94, `maxCommitMs` 0.3ms / `overBudget` 0, GPU 누수 0).
+
+통합 모델은 T20의 OSM v18 외곽과 간판 3m 여유를 A03의 화강석 기단·비대칭 67.5m 지붕·근원경 LOD에 연결한다. 위 회차별 촬영 결과는 각 회차 시점의 기록이다.

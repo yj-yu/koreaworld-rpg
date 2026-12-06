@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
-import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 import { HAN_RIVER_SPINE } from '../src/hanriver.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
@@ -310,9 +310,9 @@ async function main() {
     }
     return false;
   };
-  const inAnyHeroLandmark = (x, z, pts) => {
+  const inAnyHeroLandmark = (x, z, pts, x0, z0, x1, z1) => {
     for (const lm of lmExclusions) {
-      if (pts ? heroLandmarkHitsBuilding(lm, pts, x, z) : inHeroLandmarkExclusion(lm, x, z)) return true;
+      if (overlapsHeroLandmark(lm, x, z, pts, x0, z0, x1, z1)) return true;
     }
     return false;
   };
@@ -431,7 +431,7 @@ async function main() {
     }
     cx /= n; cz /= n;
     if (x1 - x0 > 320 || z1 - z0 > 320) continue;
-    if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz, pts)) { droppedConflict++; continue; }
+    if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz, pts, x0, z0, x1, z1)) { droppedConflict++; continue; }
 
     // 차도 중심선 침범 검사 (세그먼트 1.5m 구간 샘플링)
     let hitsRoad = false;
@@ -524,7 +524,41 @@ async function main() {
           const x = gX0 + i * gCell, z = gZ0 + j * gCell;
           let t = ((x - ax) * dx + (z - az) * dz) / L;
           if (t < 0) t = 0; else if (t > 1) t = 1;
-          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= (w0 + (w1 - w0) * t) * 0.5 + 80) HanMainMask[j * gNx + i] = 1;
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= (w0 + (w1 - w0) * t) * 0.5 + 160) HanMainMask[j * gNx + i] = 1;
+        }
+      }
+      for (let q = 0; q < H.length; q++) if (C8[q] === 3 && H[q] < 3.2) H[q] = 3.2;
+      {
+        const negMask = new Uint8Array(H.length), negList = [];
+        for (let q = 0; q < H.length; q++) if (C8[q] !== 3 && H[q] < 3.2) { negMask[q] = 1; negList.push(q); }
+        if (negList.length) {
+          const fx = new Float32Array(H);
+          for (const q of negList) {
+            const gi = q % gNx, gj = (q / gNx) | 0;
+            let s = 0, c = 0;
+            for (let rad = 2; rad <= 20 && c === 0; rad += 2) for (let dj = -rad; dj <= rad; dj += 2) for (let di = -rad; di <= rad; di += 2) {
+              const ii = gi + di, jj = gj + dj;
+              if (ii >= 0 && ii < gNx && jj >= 0 && jj < gNz) {
+                const nq = jj * gNx + ii;
+                if (!negMask[nq] && C8[nq] !== 3 && H[nq] >= 3.5) { s += H[nq]; c++; }
+              }
+            }
+            fx[q] = c > 0 ? Math.max(4.0, s / c) : 8.0;
+          }
+          const sc = new Float32Array(negList.length);
+          for (let it = 0; it < 16; it++) {
+            for (let idx = 0; idx < negList.length; idx++) {
+              const q = negList[idx], gi = q % gNx, gj = (q / gNx) | 0;
+              let s = 0, c = 0;
+              if (gi > 0 && C8[q - 1] !== 3) { s += fx[q - 1]; c++; }
+              if (gi + 1 < gNx && C8[q + 1] !== 3) { s += fx[q + 1]; c++; }
+              if (gj > 0 && C8[q - gNx] !== 3) { s += fx[q - gNx]; c++; }
+              if (gj + 1 < gNz && C8[q + gNx] !== 3) { s += fx[q + gNx]; c++; }
+              sc[idx] = c > 0 ? Math.max(4.0, s / c) : fx[q];
+            }
+            for (let idx = 0; idx < negList.length; idx++) fx[negList[idx]] = sc[idx];
+          }
+          for (const q of negList) H[q] = fx[q];
         }
       }
       const tribH = new Float32Array(H), tribList = [], tribBankMax = new Float32Array(H.length), dryBuf = [];
@@ -544,8 +578,9 @@ async function main() {
         }
         if (dryBuf.length) {
           dryBuf.sort((a, b) => a - b);
+          const p10 = dryBuf[Math.floor(dryBuf.length * 0.10)];
           const p25 = dryBuf[Math.floor(dryBuf.length * 0.25)];
-          if (p25 > 12.0) {
+          if (p25 > 12.0 || (p25 > 9.0 && p10 > 8.0)) {
             tribList.push(q);
             tribBankMax[q] = Math.max(4.5, p25 - 1.5);
             tribH[q] = Math.max(4.5, p25 - 2.6);
@@ -566,6 +601,29 @@ async function main() {
           for (let idx = 0; idx < tribList.length; idx++) tribH[tribList[idx]] = scratch[idx];
         }
         for (const q of tribList) H[q] = tribH[q];
+      }
+      {
+        const pVis = new Uint8Array(H.length), pQ = new Int32Array(H.length);
+        for (let st = 0; st < H.length; st++) {
+          if (pVis[st] || C8[st] !== 3 || H[st] < 15.0) continue;
+          let qh = 0, qt = 0, minH = Infinity, maxH = -Infinity, minB = Infinity;
+          pQ[qt++] = st; pVis[st] = 1;
+          const comp = [];
+          while (qh < qt) {
+            const q = pQ[qh++]; comp.push(q);
+            if (H[q] < minH) minH = H[q]; if (H[q] > maxH) maxH = H[q];
+            const gi = q % gNx, gj = (q / gNx) | 0;
+            for (const nq of [gi > 0 ? q - 1 : -1, gi + 1 < gNx ? q + 1 : -1, gj > 0 ? q - gNx : -1, gj + 1 < gNz ? q + gNx : -1]) {
+              if (nq < 0) continue;
+              if (C8[nq] === 3 && H[nq] >= 12.0) { if (!pVis[nq]) { pVis[nq] = 1; pQ[qt++] = nq; } }
+              else if (C8[nq] !== 3 && H[nq] < minB) minB = H[nq];
+            }
+          }
+          if (comp.length >= 12 && comp.length <= 450 && maxH - minH > 1.8 && minH >= 15.0) {
+            const tH = Number.isFinite(minB) ? Math.min(minH + 0.5, Math.max(15.0, minB - 0.6)) : minH;
+            for (const q of comp) H[q] = tH;
+          }
+        }
       }
     }
     const R = new Float32Array(gNx * gNz).fill(Infinity);
@@ -679,6 +737,20 @@ async function main() {
       const plazaRadii = { 'namsan-tower': 46, 'gwanghwamun': 62, 'city-hall': 55, 'sac': 55, 'ddp': 72, 'seoul-station': 70, 'coex': 122, 'ifc-parc1': 110, 'parc1': 90, 'lotte-tower': 88, 'cheongwadae': 62, 'assembly': 76, '63-building': 55, 'jamsil-stadium': 108, 'worldcup': 102 };
       for (const lm of SEOUL_HERO_LANDMARKS || []) if (plazaRadii[lm.id]) stampPlaza(lm.lat, lm.lon, plazaRadii[lm.id]);
       stampPlaza(37.5724, 126.9769, 55); stampPlaza(37.5712, 126.9768, 50);
+      const stampStrip = (la0, lo0, la1, lo1, halfW) => {
+        const ax = (lo0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, az = -(la0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const bx = (lo1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, bz = -(la1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+        const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - halfW - gX0) / gCell)), i1 = Math.min(gNx - 1, Math.ceil((Math.max(ax, bx) + halfW - gX0) / gCell));
+        const j0 = Math.max(0, Math.floor((Math.min(az, bz) - halfW - gZ0) / gCell)), j1 = Math.min(gNz - 1, Math.ceil((Math.max(az, bz) + halfW - gZ0) / gCell));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = gX0 + i * gCell, z = gZ0 + j * gCell;
+          let t = ((x - ax) * dx + (z - az) * dz) / L; if (t < 0) t = 0; else if (t > 1) t = 1;
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= halfW) { const q = j * gNx + i; UrbanMask[q] = 1; PlazaMask[q] = 1; }
+        }
+      };
+      stampPlaza(37.5620, 126.8012, 210); stampPlaza(37.5585, 126.7948, 220);
+      stampStrip(37.5482, 126.8035, 37.5680, 126.7845, 95); stampStrip(37.5495, 126.7985, 37.5715, 126.7805, 85);
     }
     {
       const baseUrban = Uint8Array.from(UrbanMask);
@@ -701,6 +773,20 @@ async function main() {
         [37.5710, 127.0872, 37.5762, 127.0925],
         [37.6065, 127.0705, 37.6175, 127.0742],
         [37.5425, 126.9570, 37.5468, 126.9625],
+        [37.5678, 126.8332, 37.5732, 126.8378],
+        [37.5502, 126.8410, 37.5560, 126.8475],
+        [37.4806, 126.8226, 37.4840, 126.8254],
+        [37.4988, 126.8868, 37.5012, 126.8886],
+        [37.5262, 126.8288, 37.5295, 126.8322],
+        [37.5338, 126.8758, 37.5360, 126.8780],
+        [37.5150, 126.8634, 37.5176, 126.8662],
+        [37.5118, 126.8478, 37.5158, 126.8535],
+        [37.6190, 127.0375, 37.6242, 127.0438],
+        [37.6510, 127.0115, 37.6536, 127.0148],
+        [37.6612, 127.0366, 37.6626, 127.0384],
+        [37.5600, 127.1305, 37.5665, 127.1370],
+        [37.5392, 127.1525, 37.5432, 127.1568],
+        [37.5290, 127.1540, 37.5385, 127.1605],
       ];
       for (const [lat0, lon0, lat1, lon1] of PARK_BOXES) {
         const px0 = (lon0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, pz1 = -(lat0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;

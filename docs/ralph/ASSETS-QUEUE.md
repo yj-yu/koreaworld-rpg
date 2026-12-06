@@ -8,7 +8,11 @@
 ---
 
 ## 절대 규칙 (매 회차 필수 준수)
-1. **1회차 1작업**: 아래 `[ ]` 항목 중 최상위 1건만 완결합니다.
+1. **1회차 1작업 & 중복 작업 절대 금지**:
+   - 아래 `[ ]` 항목 중 최상위 1건만 완결합니다.
+   - 착수 전 반드시 `src/districts.js`(`SEOUL_HERO_LANDMARKS`), `src/landmarks/index.js`, `src/zones.js`, `docs/ASSETS.md`를 조회해 **동일 ID 또는 반경 150m 이내 기구축 랜드마크·캠퍼스·텍스처가 이미 있으면 새로 만들지 않습니다.**
+   - 이미 688,466동 V-World/Overture 실측 청크가 있으므로 일반 건물을 개별 수작업하지 않고, **상징 랜드마크 · 공유 PBR · 인스턴싱 소품**만 확장합니다.
+   - 새 히어로 랜드마크 추가 시 반드시 `src/districts.js`의 `SEOUL_HERO_LANDMARKS`에도 등록하고, 기존 일반 청크 건물과 겹치면 `node scripts/audit-conflicts.mjs --fix`로 겹침을 정리합니다.
 2. **성능 예산 엄수 (`CLAUDE.md` §3)**:
    - Draw Calls: 데스크톱 `< 220`, 모바일 `< 120` (기존 7-PBR-버킷 공유 `src/landmarks/index.js` 또는 `InstancedMesh` 사용)
    - 초기 코어 + 첫 3×3 청크 전송량 `< 8 MB`, JS 번들 gzip 증가 최소화 (지연 로딩 유지)
@@ -27,14 +31,19 @@
    - `npm run perf`
    - 전부 통과 후 이 파일의 완료 항목을 `[x]`로 바꾸고 하단 `진행 로그`에 1줄 추가.
 
+## 기구축 3D 자산 레지스트리 (중복 제작 금지)
+- **히어로 랜드마크 20거점 (`src/landmarks/index.js` · `SEOUL_HERO_LANDMARKS`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae`, `sungnyemun`, `heunginjimun`, `dokripmun`, `gocheok-dome`
+- **특화 대학 캠퍼스 4곳 (`src/zones.js` · `public/zones/`)**: 서울대(`gwanak-rpg`), 서울과기대(`seoultech-rpg`), 서울시립대(`UOS-rpg`), 한체대(`knsu-rpg`)
+- **공용 3D 인프라**: 한강 27교량(`src/hanriver.js`), 지하철 50역 캐노피·승강장(`src/subway.js`), 한양도성 타임머신 홀로그램 성문(`src/quests/index.js` — 상시 실물 랜드마크 추가 시 타임머신 ON일 때 겹침 여부 확인), 아바타 84파츠(`src/avatar/index.js`), Poly Haven PBR 9장(`docs/ASSETS.md`)
+
 ---
 
 ## Phase 1 — 서울 랜드마크 Tier 2 히어로 모델 확장 (`src/landmarks/index.js`)
-> 기존 Top 15(16거점)과 동일한 7-PBR-버킷(`stone/glass/metal/heritage/accent/glow/dark`) + 2-Tier LOD + Cutaway/TOD 연동 유지.
+> 기존 Top 15(20거점)과 동일한 7-PBR-버킷(`stone/glass/metal/heritage/accent/glow/dark`) + 2-Tier LOD + Cutaway/TOD 연동 유지.
 
-- [ ] **A01** **숭례문(남대문, 중구 `37.55998, 126.97530`) & 흥인지문(동대문, 종로구 `37.57119, 127.00951`)** — 홍예문 보행 통과, 석축 기단 + 2층 우진각/팔작 기와지붕 + 야간 경관조명 (`far: false`)
-- [ ] **A02** **독립문 (서대문구 현저동 `37.57242, 126.95957`)** — 화강석 개선문 아치 보행 통과, 현판·태극기 장식, 독립공원 광장 정합 (`far: false`)
-- [ ] **A03** **고척스카이돔 (구로구 고척동 `37.49818, 126.86712`)** — 은빛 비대칭 타원 돔 지붕 + 외벽 루버 + 야간 LED 띠 + 원거리 스카이라인 LOD (`far: true`)
+- [x] **A01** **숭례문(남대문, 중구 `37.55998, 126.97530`) & 흥인지문(동대문, 종로구 `37.571153, 127.009639`)** — 홍예문 보행 통과, 석축 기단 + 2층 우진각/팔작 기와지붕 + 야간 경관조명 (`far: false`)
+- [x] **A02** **독립문 (서대문구 현저동 `37.57242, 126.95957`)** — 화강석 개선문 아치 보행 통과, 현판·태극기 장식, 독립공원 광장 정합 (`far: false`)
+- [x] **A03** **고척스카이돔 (구로구 고척동 `37.49818, 126.86712`)** — 은빛 비대칭 타원 돔 지붕 + 외벽 루버 + 야간 LED 띠 + 원거리 스카이라인 LOD (`far: true`)
 - [ ] **A04** **올림픽공원 세계평화의문 (송파구 방이동 `37.51867, 127.11572`)** — 양날개 경사 단청 처마 + 중앙 보행 통과 광장 + 평화의 성화대 야간 발광 (`far: false`)
 - [ ] **A05** **서울식물원 온실 (강서구 마곡동 `37.56945, 126.83513`)** — 오목 접시형 대형 유리 온실 + 방사형 금속 리브 트러스 + 야간 온실 내부 발광 (`far: false`)
 - [ ] **A06** **북서울꿈의숲 전망대 (강북구 번동 `37.62047, 127.04145`)** — 사선 캔틸레버 전망타워 + 경사 엘리베이터 매스 + 유리 파사드 (`far: true`)
@@ -54,4 +63,7 @@
 ---
 
 ## 진행 로그 (최신이 위)
+- 2026-12-07 | A03 | 고척스카이돔 히어로 추가(`src/landmarks/index.js` `buildGocheokDome`: OSM #258637347 외곽 34점 `polyPrism` 기단(-9m 스커트)+저층 유리 커튼월+은회색 외벽+수직 루버 핀(~3m, metal 병합)+LED 띠 2단+처마 페시아+OSM #842076947 지붕 중심 편심 비대칭 `polyDome`(총고 67.5m)+방사 리브 17개+크라운 LED 링), 5버킷 공유(Near 1.8km) + Far 1-call 스카이라인 실루엣, HDEM 12.0m+heightAt 동기화, OSM 외곽 폴리곤 충돌·dispose 회수, `SEOUL_HERO_LANDMARKS` 타원 배제 [82,115]·`LM_TREE_CLEAR` 120m 등록 후 `audit-conflicts --fix`로 중첩 건물 11동 제거 · 외부 에셋 0 · build/audit/perf PASS (drawCalls 101, heroLM 20) · 주간/야간 `audit-streetview --only=gocheok-dome` 오류 0 (DC 102/103)
+- 2026-12-07 | A02 | 독립문 히어로 개선문 추가(`src/landmarks/index.js` `buildDokripmun`: 화강석 기단+단일 보행 홍예문·이맛돌+모서리 우석+2단 코니스·치형+아틱 현판(전·후면)·좌우 태극 문양+난간 갓돌+영은문 주초 2기+독립공원 박석 광장+야간 투광·홍예 조명), OSM #330 외곽 기준 중심·방위(ry 0.691) 정합, 4버킷 공유(stone/accent/dark/glow, Near 1.0km), HDEM 53.7m+heightAt 동기화, 회전 폴리곤 충돌(`rotPolyFootprint`)로 통로 개방·dispose 회수, 배제반경 22m 등록 후 `audit-conflicts --fix`로 OSM 박스 3동·고아 간판 2건 제거 · 외부 에셋 0 · build/audit/perf PASS (drawCalls 99, dokripmun portal walkable)
+- 2026-12-07 | A01 | 숭례문·흥인지문 히어로 문루 추가(`src/landmarks/index.js` `buildHanyangGate`: 석축+보행 홍예문+여장+2층 문루·세로 현판+2단 우진각 곡선 지붕+복원 성곽/반원 옹성+야간 투광·처마·홍예 조명), 5버킷 공유(문루당 +5 calls, Near 1.2km), HDEM 지반 46.0/28.5m+heightAt 동기화, 통로 개방 충돌·dispose 회수, 배제반경 등록 후 `audit-conflicts --fix`로 중첩 OSM 박스 6동 제거 · 외부 에셋 0 · build/audit/perf PASS (drawCalls 107)
 - 2026-12-06 | INIT | 3D 에셋·랜드마크 전용 자율 확장 큐 생성 (`A01`~`A14`)
