@@ -359,6 +359,79 @@ function rectFree(pts) {
   return true;
 }
 
+// ── V-World GIS건물통합정보: 실제 바닥 모양·층수·높이·건물명 보강 (OSM 다음 1순위, Overture보다 우선) ──
+const VWF = 'raw/vworld/buildings.json';
+const VW = fs.existsSync(VWF) ? JSON.parse(fs.readFileSync(VWF, 'utf8')) : null;
+const vwStats = { rows: 0, tiny: 0, campus: 0, water: 0, enrichedOsm: 0, overlap: 0, roadCenter: 0, added: 0, withHeight: 0 };
+const vwBuildings = [];
+function kindFromVworld(useCode, area, floors) {
+  const u = String(useCode || '');
+  if (/^(02001|02002|아파트|공동주택)/.test(u) || (floors >= 10 && area >= 350 && !/업무|상업|근린/.test(u))) return 1;
+  if (/^(01|02|단독|다세대|다가구|연립|주택)/.test(u)) return 2;
+  if (/^(03|04|07|14|15|근린|판매|업무|숙박|상업)/.test(u)) return 3;
+  if (/^(08|10|교육|학교|대학)/.test(u)) return 4;
+  if (/^(06|종교)/.test(u)) return 5;
+  if (/^(17|18|공장|창고)/.test(u)) return 6;
+  if (/^(05|09|11|12|23|공공|의료|문화|운수|교정)/.test(u)) return 7;
+  return area > 600 ? 3 : 2;
+}
+if (VW && Array.isArray(VW.rows)) {
+  for (const row of VW.rows) {
+    vwStats.rows++;
+    const vwH = row.height > 0 ? row.height : (row.floors > 0 ? row.floors * 3.1 + 0.8 : 0);
+    for (const rawRing of row.rings || []) {
+      let pts = rawRing.map(([lon, lat]) => [toX(lon), toZ(lat)]);
+      if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.01) pts.pop();
+      pts = pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.3);
+      if (pts.length < 3) continue;
+      let A = area2(pts); if (A > 0) { pts.reverse(); A = -A; }
+      if (-A < 8) { vwStats.tiny++; continue; }
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      if (inCampus(cx, cz, 5)) { vwStats.campus++; continue; }
+      if (cAt(cx, cz) === 3) { vwStats.water++; continue; }
+      const bb = bbox(pts);
+      const items = nearItems(bb);
+
+      // 기존 OSM 건물과 겹치면 V-World 실제 높이·건물명으로 OSM 건물을 정밀 보강
+      if (overlapsBuilding(pts, bb, items)) {
+        if (vwH > 0 || row.name) {
+          for (const b of buildings) {
+            if (Math.abs(b.cx - cx) < 18 && Math.abs(b.cz - cz) < 18 && pip(cx, cz, b.pts)) {
+              if (vwH > 0) b.h = r1(Math.min(vwH, 260));
+              if (!b.name && row.name) b.name = row.name;
+              vwStats.enrichedOsm++;
+              break;
+            }
+          }
+        }
+        vwStats.overlap++;
+        continue;
+      }
+
+      // 차도 가운데선 관통 여부 점검
+      let center = false;
+      for (const it of items) {
+        if (it.t !== 'r' || it.c > 4) continue;
+        const L = Math.hypot(it.b[0] - it.a[0], it.b[1] - it.a[1]), n = Math.max(1, Math.ceil(L / 1.5));
+        for (let k = 0; k <= n && !center; k++) {
+          const x = it.a[0] + (it.b[0] - it.a[0]) * k / n, z = it.a[1] + (it.b[1] - it.a[1]) * k / n;
+          if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, pts)) center = true;
+        }
+        if (center) break;
+      }
+      if (center) { vwStats.roadCenter++; continue; }
+
+      const k = kindFromVworld(row.useCode, -A, row.floors || 0);
+      const h = vwH > 0 ? (vwStats.withHeight++, vwH) : guessH(k, -A, cx, cz, '');
+      vwBuildings.push({ pts, h: r1(Math.min(h, 260)), k, cx, cz, area: -A, name: row.name || '', vw: true });
+      vwStats.added++;
+      gAdd(bb[0], bb[1], bb[2], bb[3], { t: 'b', pts, bb });
+    }
+  }
+  console.log('vworld', VW.source, vwStats);
+}
+
 // ── Overture 건물: OSM에 없는 실제 바닥 모양(기계학습 지도)을 더한다. 있으면 추정 채움 대신 쓴다 ──
 // 겹침 정리: OSM 건물과 겹치면 OSM을, 차도(동네길 이상) 가운데선이 지나가면 빼고, 차도 가장자리만 걸치면 길에서 물린다
 const OVF = 'raw/overture/buildings.json';
@@ -484,13 +557,14 @@ console.log('places', places.map(p => p.name).join(', '));
 // ── 저장 ─────────────────────────────────────────────
 fs.mkdirSync('public/data', { recursive: true });
 const flat = pts => pts.flatMap(p => [r1(p[0]), r1(p[1])]);
+const realBuildings = [...buildings, ...vwBuildings];
 const world = {
   grid: { x0: X0, z0: Z0, nx: NX, nz: NZ, cell: CELL },
   origin: { lat: LAT0, lon: LON0, kx: KX, kz: KZ },
   boundary: flat(boundary),
-  b: [...buildings, ...ovBuildings].map(b => [b.h, b.k, ...flat(b.pts)]),
-  bml: buildings.length, // 이 번호부터는 Overture(기계학습) 바닥
-  bn: buildings.map((b, i) => b.name ? [i, b.name] : null).filter(Boolean),
+  b: [...realBuildings, ...ovBuildings].map(b => [b.h, b.k, ...flat(b.pts)]),
+  bml: realBuildings.length, // 이 번호부터는 Overture(기계학습) 바닥
+  bn: realBuildings.map((b, i) => b.name ? [i, b.name] : null).filter(Boolean),
   f: fill.map(b => [b.h, b.k, ...flat(b.pts)]),
   r: roads.map(r => [r.c, r.w, (r.bridge ? 1 : 0) | (r.oneway ? 2 : 0), ...flat(r.pts)]), // 세 번째 값: 1 다리, 2 일방통행(점 순서가 진행 방향)
   rn: roads.map((r, i) => r.name ? [i, r.name] : null).filter(Boolean),

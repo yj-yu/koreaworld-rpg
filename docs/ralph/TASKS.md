@@ -14,9 +14,9 @@
 - [ ] **T09** 1차 멀티-자치구 시범 확장: 관악구 + 동작구 + 서초구 + 용산구 + 영등포구(여의도~한강~남산 코리더) OSM/Overture/DEM 청크 빌드
 
 ## Week 2 — 공공데이터 풀 파이프라인 (API 키 연동 즉시 착수)
-- [ ] **T10** `scripts/fetch-vworld.mjs`: V-World GIS건물통합정보로 서울 전역 건물 바닥 폴리곤 + 실제 높이/층수 보강 (관악구 녹두거리 누락 블로커 즉시 해결)
+- [~] **T10** `scripts/fetch-vworld.mjs` & `scripts/import-vworld-shp.mjs` + `build-data.mjs` V-World 우선 병합 구현 완료 (해외 VM IP 차단으로 한국 PC 실행 또는 브이월드 `dsId=5` SHP 일괄 반입 대기)
 - [ ] **T11** `scripts/fetch-building-hub.mjs`: 공공데이터포털 건축HUB 건축물대장 연계(주용도·지상/지하층수·승강기·외벽유형 추론)
-- [ ] **T12** `scripts/fetch-shops.mjs`: 소상공인시장진흥공단 상가정보 수집 + 1층 업종/상호별 한글 프로시저럴 간판 아틀라스(`CanvasTexture` 패킹)
+- [x] **T12** `scripts/fetch-shops.mjs` (`storeListInDong` 시군구별 무에러 수집) + 실제 관악구 20,112개 상가 연동 + 청크당 단일 Draw Call 한글 간판 아틀라스(`src/signs.js`, 야간 네온 발광 지원) 구현 및 실브라우저 검증 완료
 - [ ] **T13** `scripts/fetch-seoul-tgis.mjs`: 서울 열린데이터광장 T-GIS 차선·중앙버스전용차로·신호등·가로수·가로등·따릉이·소화전 수집 및 청크 인스턴싱
 - [ ] **T14** 정사영상 옥상 대표색 추출 파이프라인(건물 폴리곤별 RGB 샘플링) 및 Poly Haven CC0 기반 외벽 PBR 텍스처 아틀라스 고도화
 - [ ] **T15** 서울 25개 구 전역 OSM + V-World + Overture 병합 및 `scripts/audit-conflicts.mjs` 25구 무충돌(0건) 달성

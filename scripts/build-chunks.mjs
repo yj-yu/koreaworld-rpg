@@ -155,6 +155,72 @@ for (const [key, ch] of chunks) {
 const hlodBuf = encodeHLOD(hlodBlocks);
 fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
 
+// ── 실제 상가 간판 (raw/shops/shops.json → 청크별 s_{tx}_{tz}.json, 최대 32개/청크) ──
+const SHOP_CAT = { food: 0, retail: 1, medical: 2, edu: 3, service: 4, etc: 5 };
+const SHOPS_FILE = 'raw/shops/shops.json';
+let totalSigns = 0, signChunks = 0;
+if (fs.existsSync(SHOPS_FILE)) {
+  const S = JSON.parse(fs.readFileSync(SHOPS_FILE, 'utf8'));
+  const byChunk = new Map();
+  const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = W.origin;
+  for (const s of S.rows || []) {
+    // 1층 또는 층수 미표기 상가 우선 (고층 오피스 제외)
+    if (s.floor && !/^(1|1층|B1|지상1)?$/.test(s.floor)) continue;
+    const x = (s.lon - LON0) * KX;
+    const z = -(s.lat - LAT0) * KZ;
+    const [tx, tz] = chunkCoords(x, z);
+    const key = chunkKey(tx, tz);
+    if (!chunkIndex[key]) continue;
+    let arr = byChunk.get(key);
+    if (!arr) byChunk.set(key, arr = []);
+    arr.push({ x, z, cat: SHOP_CAT[s.cat] ?? 5, name: s.name });
+  }
+
+  for (const [key, list] of byChunk) {
+    const ch = chunks.get(key);
+    const picked = [];
+    for (const s of list) {
+      if (picked.length >= 32) break;
+      // 간판 겹침 방지 (최소 7m 간격)
+      let tooClose = false;
+      for (const p of picked) if (Math.hypot(p[0] - s.x, p[1] - s.z) < 7) { tooClose = true; break; }
+      if (tooClose) continue;
+
+      // 가장 가까운 차도 방향을 바라보도록 yaw 계산
+      let bestD = 32, rx = s.x, rz = s.z + 1;
+      for (const r of ch.roads) {
+        if (r.c > 5) continue;
+        const P = r.pts;
+        for (let i = 0; i + 3 < P.length; i += 2) {
+          const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+          let t = L ? ((s.x - ax) * dx + (s.z - az) * dz) / L : 0;
+          t = Math.max(0, Math.min(1, t));
+          const px = ax + t * dx, pz = az + t * dz;
+          const d = Math.hypot(px - s.x, pz - s.z);
+          if (d < bestD) { bestD = d; rx = px; rz = pz; }
+        }
+      }
+      if (bestD >= 32) continue; // 도로가 전혀 없는 곳은 간판 생략
+      const yaw = Math.atan2(rx - s.x, rz - s.z);
+      // 도로 쪽으로 약간 당겨 건물 외벽/보도 경계에 맞춤
+      const pull = Math.min(2.5, Math.max(0, bestD - 4.5));
+      const sx = s.x + Math.sin(yaw) * pull;
+      const sz = s.z + Math.cos(yaw) * pull;
+      picked.push([Math.round(sx * 10) / 10, Math.round(sz * 10) / 10, Math.round(yaw * 100), s.cat, s.name]);
+    }
+    if (picked.length) {
+      const sFile = `s_${ch.tx}_${ch.tz}.json`;
+      fs.writeFileSync(path.join(OUT_DIR, sFile), JSON.stringify(picked));
+      chunkIndex[key].sFile = sFile;
+      chunkIndex[key].s = picked.length;
+      totalSigns += picked.length;
+      signChunks++;
+    }
+  }
+  console.log(`  korean signs: ${totalSigns.toLocaleString()} real storefront signs across ${signChunks} chunks`);
+}
+
 // 특화 구역 GLB 목록 (기존 SNU 자동 등록, 향후 seoultech-rpg / UOS-rpg / knsu-rpg / 랜드마크 추가)
 const zones = [];
 if (W.snu) {

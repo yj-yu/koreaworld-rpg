@@ -32,19 +32,19 @@ const results = await Promise.all([
   probe(
     'V-World GIS건물통합정보',
     'VWORLD_API_KEY',
-    k => `https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LT_C_SPBD&key=${encodeURIComponent(k)}&geomFilter=BOX(126.950,37.479,126.953,37.482)&size=1&format=json`,
+    k => `https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LT_C_SPBD&key=${k}&geomFilter=BOX(126.950,37.479,126.953,37.482)&size=1&format=json`,
     t => t.includes('"status":"OK"')
   ),
   probe(
-    '공공데이터포털 건축HUB/상가정보',
+    '공공데이터포털 상가정보(storeListInDong)',
     'DATA_GO_KR_API_KEY',
-    k => `https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRadius?serviceKey=${encodeURIComponent(k)}&radius=100&cx=126.9527&cy=37.4812&numOfRows=1&pageNo=1&type=json`,
+    k => `https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInDong?serviceKey=${k}&divId=signguCd&key=11620&numOfRows=1&pageNo=1&type=json`,
     t => t.includes('"resultCode":"00"') || t.includes('"items"')
   ),
   probe(
     '서울 열린데이터광장',
     'SEOUL_OPEN_API_KEY',
-    k => `http://openapi.seoul.go.kr:8088/${encodeURIComponent(k)}/json/TbPublicWifiInfo/1/1/`,
+    k => `http://openapi.seoul.go.kr:8088/${k}/json/TbPublicWifiInfo/1/1/`,
     t => t.includes('"CODE":"INFO-000"')
   ),
 ]);

@@ -66,6 +66,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
       streamer.mats.wall.emissiveIntensity = p.wallGlow;
       streamer.mats.glass.emissiveIntensity = p.glassGlow;
       streamer.mats.shop.emissiveIntensity = p.shopGlow;
+      streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
     return p;
   }

@@ -1,6 +1,7 @@
 // 3-Tier LOD 바이너리 청크 스트리머 + Web Worker 풀 + 동적 충돌 + LRU 메모리 회수
 import * as THREE from 'three';
 import { CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD } from './chunk-format.js';
+import { buildSignChunkMesh } from './signs.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/$/, '');
 export const assetUrl = p => (ASSET_BASE ? ASSET_BASE + '/' + p : p);
@@ -170,7 +171,12 @@ function makeGeo(pack) {
 
 function disposeGroup(g) {
   g.traverse(o => {
-    if (o.isMesh && !o.userData.sharedGeo && o.geometry) o.geometry.dispose();
+    if (!o.isMesh) return;
+    if (!o.userData.sharedGeo && o.geometry) o.geometry.dispose();
+    if (o.userData.ownMat && o.material) {
+      o.material.map?.dispose();
+      o.material.dispose();
+    }
   });
 }
 
@@ -436,11 +442,43 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     return best.busy < 2 ? best : null;
   }
 
+  const signCache = new Map();
+  let signGlowIntensity = 0.08;
+
+  async function fetchSigns(key, meta) {
+    if (!meta.sFile) return null;
+    if (signCache.has(key)) return signCache.get(key);
+    try {
+      const res = await fetch(assetUrl('chunks/' + meta.sFile));
+      if (!res.ok) return null;
+      const data = await res.json();
+      signCache.set(key, data);
+      while (signCache.size > lodCfg.maxRawCache) {
+        signCache.delete(signCache.keys().next().value);
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  function setSignGlow(v) {
+    signGlowIntensity = v;
+    root.traverse(o => {
+      if (o.isMesh && o.userData.isSign && o.material) {
+        o.material.emissiveIntensity = v;
+      }
+    });
+  }
+
   async function runJob(item) {
     const { key, meta, lod } = item;
     try {
       await workersReady;
-      const raw = await fetchRaw(key, meta);
+      const [raw, signs] = await Promise.all([
+        fetchRaw(key, meta),
+        lod === 'near' ? fetchSigns(key, meta) : Promise.resolve(null),
+      ]);
       const slot = pickWorker() || workers[0];
       slot.busy++;
       const id = nextJobId++;
@@ -455,6 +493,10 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
 
       const prev = loaded.get(key);
       const group = assembleGroup(built);
+      if (lod === 'near' && signs?.length) {
+        const signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
+        if (signMesh) group.add(signMesh);
+      }
       root.add(group);
       if (prev) {
         root.remove(prev.group);
@@ -602,6 +644,6 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
 
   return {
     root, mats, hlod, collider,
-    update, ensureInitial, nearestRoad, setQuality, stats,
+    update, ensureInitial, nearestRoad, setQuality, setSignGlow, stats,
   };
 }

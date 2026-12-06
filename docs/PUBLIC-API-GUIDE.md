@@ -11,7 +11,8 @@
   1. 회원가입/로그인 → 상단 `오픈API` → `인증키 발급`
   2. 서비스 유형: `개발용` (또는 `운영용`), 활용 도메인: `localhost` 및 Cloudflare Pages 도메인 입력
   3. **즉시 발급**됨 → 발급된 인증키를 `VWORLD_API_KEY`로 저장
-- **주요 엔드포인트**: `https://api.vworld.kr/req/data` (데이터셋 `LT_C_SPBD` 도로명주소 건물, `LT_C_BULD` 건물통합정보)
+- **주요 엔드포인트**: `https://api.vworld.kr/req/data` (데이터셋 `LT_C_SPBD` 도로명주소 건물, `LT_C_BULD` 건물통합정보, `BOX` 2km² 제한 → `scripts/fetch-vworld.mjs`가 자동 1km 타일 분할)
+- **해외 IP / 대용량 팁**: V-World API는 해외 클라우드 IP에서 타임아웃될 수 있습니다. 한국 PC에서 `npm run fetch-vworld`를 실행하거나, [브이월드 공간정보 다운로드(dsId=5)](https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?svcCde=NA&dsId=5)에서 **서울특별시 GIS건물일반공간정보(66MB) + GIS건물집합공간정보(24MB)** SHP 2개를 내려받아 `npm run import-vworld-shp`로 10초 만에 전체 69만 동을 변환하는 방식을 권장합니다.
 
 ## 2. [최우선] 공공데이터포털 (`DATA_GO_KR_API_KEY`)
 - **용도**: 건축HUB 건축물대장(실제 지상/지하 층수·주용도·구조), 소상공인시장진흥공단 상가(상권)정보(1층 실제 상호·업종·층), 전국보안등·학교·자전거보관소

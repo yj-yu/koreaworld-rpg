@@ -125,6 +125,8 @@ with sync_playwright() as p:
         const s0 = g.streamer.stats();
         const calls0 = g.renderer.info.render.calls;
         const tris0 = g.renderer.info.render.triangles;
+        let signMeshes = 0;
+        g.streamer.root.traverse(o => { if (o.isMesh && o.userData.isSign) signMeshes++; });
 
         // S-Map 환경 기능 점검 (노을 -> 야경 -> 투명화 -> 중화질 -> 고화질)
         const tod1 = g.env.cycleTod().id;
@@ -146,6 +148,7 @@ with sync_playwright() as p:
             calls: calls0,
             callsShot,
             tris: tris0,
+            signMeshes,
             tod1, tod2, cutOn, cutOff, qMed, qHigh,
             shotInfo,
         };
@@ -184,7 +187,7 @@ try {
   console.log(`  bootMs:      ${report.bootMs} ms`);
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}) / budget ${BUDGET.maxDrawCalls}`);
   console.log(`  triangles:   ${report.tris.toLocaleString()}`);
-  console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers})`);
+  console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  streamedKB:  ${(report.stats.bytesFetched / 1024).toFixed(1)} KB (HLOD blocks: ${report.stats.hlodBlocks})`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
 } finally {

@@ -1,0 +1,50 @@
+// 서울특별시 25개 자치구 메타데이터 및 대표 스폰/랜드마크 좌표 (T07 전역 확장 기준)
+export const SEOUL_ORIGIN = {
+  lat: 37.5665,
+  lon: 126.9780,
+  kx: 111320 * Math.cos(37.5665 * Math.PI / 180),
+  kz: 110950,
+};
+
+export const SEOUL_DISTRICTS = [
+  { code: '11620', name: '관악구', en: 'Gwanak-gu', lat: 37.4784, lon: 126.9516, bbox: [37.432, 126.894, 37.498, 126.993], status: 'enriched' },
+  { code: '11680', name: '강남구', en: 'Gangnam-gu', lat: 37.5172, lon: 127.0473, bbox: [37.460, 127.015, 37.535, 127.120], status: 'pending' },
+  { code: '11650', name: '서초구', en: 'Seocho-gu', lat: 37.4837, lon: 127.0324, bbox: [37.425, 126.975, 37.520, 127.080], status: 'pending' },
+  { code: '11710', name: '송파구', en: 'Songpa-gu', lat: 37.5145, lon: 127.1059, bbox: [37.465, 127.065, 37.542, 127.165], status: 'pending' },
+  { code: '11560', name: '영등포구', en: 'Yeongdeungpo-gu', lat: 37.5264, lon: 126.8963, bbox: [37.485, 126.875, 37.555, 126.950], status: 'pending' },
+  { code: '11170', name: '용산구', en: 'Yongsan-gu', lat: 37.5326, lon: 126.9905, bbox: [37.508, 126.945, 37.556, 127.018], status: 'pending' },
+  { code: '11110', name: '종로구', en: 'Jongno-gu', lat: 37.5730, lon: 126.9794, bbox: [37.565, 126.950, 37.632, 127.022], status: 'pending' },
+  { code: '11140', name: '중구', en: 'Jung-gu', lat: 37.5641, lon: 126.9979, bbox: [37.548, 126.960, 37.575, 127.025], status: 'pending' },
+  { code: '11440', name: '마포구', en: 'Mapo-gu', lat: 37.5663, lon: 126.9018, bbox: [37.535, 126.865, 37.588, 126.965], status: 'pending' },
+  { code: '11200', name: '성동구', en: 'Seongdong-gu', lat: 37.5633, lon: 127.0371, bbox: [37.534, 127.008, 37.575, 127.072], status: 'pending' },
+  { code: '11590', name: '동작구', en: 'Dongjak-gu', lat: 37.5124, lon: 126.9393, bbox: [37.478, 126.905, 37.518, 126.985], status: 'pending' },
+  { code: '11215', name: '광진구', en: 'Gwangjin-gu', lat: 37.5385, lon: 127.0823, bbox: [37.522, 127.055, 37.572, 127.115], status: 'pending' },
+  { code: '11230', name: '동대문구', en: 'Dongdaemun-gu', lat: 37.5744, lon: 127.0396, bbox: [37.560, 127.022, 37.608, 127.078], status: 'pending' },
+  { code: '11350', name: '노원구', en: 'Nowon-gu', lat: 37.6542, lon: 127.0568, bbox: [37.615, 127.042, 37.695, 127.105], status: 'pending' },
+  { code: '11410', name: '서대문구', en: 'Seodaemun-gu', lat: 37.5791, lon: 126.9368, bbox: [37.555, 126.905, 37.605, 126.970], status: 'pending' },
+  { code: '11290', name: '성북구', en: 'Seongbuk-gu', lat: 37.5894, lon: 127.0167, bbox: [37.575, 126.980, 37.628, 127.068], status: 'pending' },
+  { code: '11500', name: '강서구', en: 'Gangseo-gu', lat: 37.5510, lon: 126.8495, bbox: [37.528, 126.765, 37.595, 126.885], status: 'pending' },
+  { code: '11530', name: '구로구', en: 'Guro-gu', lat: 37.4954, lon: 126.8874, bbox: [37.475, 126.820, 37.515, 126.905], status: 'pending' },
+  { code: '11545', name: '금천구', en: 'Geumcheon-gu', lat: 37.4569, lon: 126.8955, bbox: [37.435, 126.875, 37.488, 126.925], status: 'pending' },
+  { code: '11470', name: '양천구', en: 'Yangcheon-gu', lat: 37.5169, lon: 126.8664, bbox: [37.500, 126.825, 37.548, 126.888], status: 'pending' },
+  { code: '11380', name: '은평구', en: 'Eunpyeong-gu', lat: 37.6027, lon: 126.9291, bbox: [37.578, 126.888, 37.652, 126.968], status: 'pending' },
+  { code: '11305', name: '강북구', en: 'Gangbuk-gu', lat: 37.6396, lon: 127.0257, bbox: [37.610, 126.982, 37.668, 127.050], status: 'pending' },
+  { code: '11320', name: '도봉구', en: 'Dobong-gu', lat: 37.6688, lon: 127.0471, bbox: [37.640, 127.015, 37.700, 127.062], status: 'pending' },
+  { code: '11260', name: '중랑구', en: 'Jungnang-gu', lat: 37.6066, lon: 127.0927, bbox: [37.572, 127.072, 37.624, 127.118], status: 'pending' },
+  { code: '11740', name: '강동구', en: 'Gangdong-gu', lat: 37.5301, lon: 127.1238, bbox: [37.515, 127.115, 37.575, 127.185], status: 'pending' },
+];
+
+export const SEOUL_HERO_LANDMARKS = [
+  { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555 },
+  { id: 'namsan-tower', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, h: 236 },
+  { id: '63-building', name: '63빌딩', gu: '영등포구', lat: 37.5194, lon: 126.9403, h: 249 },
+  { id: 'gwanghwamun', name: '광화문 · 경복궁', gu: '종로구', lat: 37.5759, lon: 126.9769, h: 22 },
+  { id: 'ddp', name: '동대문디자인플라자(DDP)', gu: '중구', lat: 37.5665, lon: 127.0092, h: 29 },
+  { id: 'seoul-station', name: '서울역', gu: '용산구', lat: 37.5547, lon: 126.9707, h: 30 },
+  { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120 },
+  { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45 },
+  { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
+  { id: 'seoultech', name: '서울과학기술대학교', gu: '노원구', lat: 37.6317, lon: 127.0775, h: 30, zone: 'seoultech-rpg' },
+  { id: 'uos', name: '서울시립대학교', gu: '동대문구', lat: 37.5838, lon: 127.0588, h: 30, zone: 'UOS-rpg' },
+  { id: 'knsu', name: '한국체육대학교', gu: '송파구', lat: 37.5194, lon: 127.1310, h: 28, zone: 'knsu-rpg' },
+];

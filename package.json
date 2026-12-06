@@ -10,6 +10,9 @@
     "data": "node scripts/fetch-osm.mjs && node scripts/fetch-terrain.mjs && node scripts/fetch-overture.mjs && node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
     "build-data": "node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
     "build-chunks": "node scripts/build-chunks.mjs",
+    "fetch-vworld": "node scripts/fetch-vworld.mjs",
+    "import-vworld-shp": "node scripts/import-vworld-shp.mjs",
+    "fetch-shops": "node scripts/fetch-shops.mjs",
     "check-apis": "node scripts/check-apis.mjs",
     "perf": "node tests/perf-budget.mjs"
   },
