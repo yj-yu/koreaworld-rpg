@@ -267,7 +267,8 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'parc1', name: '파크원(Parc1)·더현대서울', gu: '영등포구', lat: 37.5257, lon: 126.9286, h: 333, exclusionRadius: 82 },
   { id: 'gwanghwamun', name: '광화문 · 경복궁', gu: '종로구', lat: 37.5759, lon: 126.9769, h: 22, exclusionRadius: 52 },
   { id: 'ddp', name: '동대문디자인플라자(DDP)', gu: '중구', lat: 37.5665, lon: 127.0092, h: 29, exclusionRadius: 52 },
-  { id: 'seoul-station', name: '서울역', gu: '용산구', lat: 37.5553, lon: 126.9708, h: 30, exclusionRadius: 52 },
+  // 동쪽 광장의 중복 청크 건물 두 동은 중심에서 약 74m와 83m에 있다.
+  { id: 'seoul-station', name: '서울역', gu: '용산구', lat: 37.5553, lon: 126.9708, h: 30, exclusionRadius: 85 },
   { id: 'assembly', name: '국회의사당', gu: '영등포구', lat: 37.5318, lon: 126.9142, h: 58, exclusionRadius: 65 },
   { id: 'city-hall', name: '서울시청 · 서울도서관', gu: '중구', lat: 37.5665, lon: 126.9779, h: 68, exclusionRadius: 42 },
   { id: 'sac', name: '예술의전당', gu: '서초구', lat: 37.4791, lon: 127.0118, h: 46, exclusionRadius: 45 },
