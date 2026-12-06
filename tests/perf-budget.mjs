@@ -135,22 +135,38 @@ assert.equal(fs.existsSync(path.join(DIST, 'data/world.json')), false, 'Dead dis
 const assetsDir = path.join(DIST, 'assets');
 const jsFiles = fs.readdirSync(assetsDir).filter(f => f.endsWith('.js'));
 const entryJs = jsFiles.find(f => /^index-.*\.js$/.test(f));
+const workerJs = jsFiles.find(f => /^chunk-worker-.*\.js$/.test(f));
 assert.ok(entryJs, 'Missing dist/assets/index-*.js bundle');
-const entryBuf = fs.readFileSync(path.join(assetsDir, entryJs));
-const entryGzip = zlib.gzipSync(entryBuf).length;
+assert.ok(workerJs, 'Missing dist/assets/chunk-worker-*.js bundle');
+const gzipMap = {};
 let totalJsGzip = 0;
 const vendorJs = [];
 for (const f of jsFiles) {
   const gz = zlib.gzipSync(fs.readFileSync(path.join(assetsDir, f))).length;
+  gzipMap[f] = gz;
   totalJsGzip += gz;
   if (f !== entryJs) vendorJs.push(`${f}=${(gz / 1024).toFixed(1)}KB`);
 }
+const entryGzip = gzipMap[entryJs];
+const workerGzip = gzipMap[workerJs];
+const bootCoreGzip = jsFiles
+  .filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker)-/.test(f))
+  .reduce((s, f) => s + gzipMap[f], 0);
 assert.ok(
-  entryGzip < BUDGET.maxCoreGzipBytes,
-  `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
+  entryGzip < 60 * 1024,
+  `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
+);
+assert.ok(
+  workerGzip < 15 * 1024,
+  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15 KB budget (Three.js leaked back into worker?)`
+);
+assert.ok(
+  bootCoreGzip < BUDGET.maxCoreGzipBytes,
+  `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 console.log(
-  `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
@@ -211,12 +227,14 @@ with sync_playwright() as p:
     page.goto(url, wait_until="domcontentloaded", timeout=15000)
     page.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=25000)
     boot_ms = round((time.time() - t0) * 1000)
+    boot_js = page.evaluate("() => performance.getEntriesByType('resource').filter(r => r.name.endsWith('.js')).map(r => r.name.split('/').pop())")
 
     page.evaluate("() => { document.getElementById('loading').style.display = 'none'; }")
     page.wait_for_timeout(800)
 
     res = page.evaluate("""async () => {
         const g = window.__game;
+        await g.ensureAll?.();
         g.tick(5, 1/60);
         g.renderer.render(g.scene, g.camera);
         const s0 = g.streamer.stats();
@@ -612,7 +630,7 @@ with sync_playwright() as p:
     }""")
 
     browser.close()
-    print(json.dumps({"bootMs": boot_ms, "errors": errors, **res}))
+    print(json.dumps({"bootMs": boot_ms, "bootJs": boot_js, "errors": errors, **res}))
 `;
 
 try {
@@ -632,6 +650,8 @@ try {
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
   assert.ok(report.bootMs <= BUDGET.maxBootMs, `Boot time ${report.bootMs}ms exceeded ${BUDGET.maxBootMs}ms`);
+  const eagerLazy = (report.bootJs || []).filter(f => /^(avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f));
+  assert.deepEqual(eagerLazy, [], `SENTINEL-05 lazy modules loaded eagerly at boot: ${eagerLazy.join(', ')}`);
   assert.ok(report.prewarm?.prewarmed, 'Expected shader pre-warming at boot');
   assert.ok(report.stats.near >= 4, `Expected >=4 near chunks loaded, got ${report.stats.near}`);
   assert.ok(report.stats.terrainLoaded >= 1, `Expected >=1 tiled DEM mesh loaded, got ${report.stats.terrainLoaded}`);

@@ -394,8 +394,9 @@ async function main() {
 
     for (let i = 0; i < coords.length; i++) {
       const [wx, wz] = toXZ(coords[i][1], coords[i][0]);
-      if (inAnyCampus(wx, wz)) flushRun();
-      else pts.push(Math.round(wx * 10) / 10, Math.round(wz * 10) / 10);
+      const rx = Math.round(wx * 10) / 10, rz = Math.round(wz * 10) / 10;
+      if (inAnyCampus(wx, wz) || inAnyCampus(rx, rz)) flushRun();
+      else pts.push(rx, rz);
     }
     flushRun();
   }
@@ -426,7 +427,7 @@ async function main() {
     if (x1 - x0 > 320 || z1 - z0 > 320) continue;
     if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz)) { droppedConflict++; continue; }
 
-    // 차도 중심선 침범 검사
+    // 차도 중심선 침범 검사 (세그먼트 1.5m 구간 샘플링)
     let hitsRoad = false;
     const gx0 = Math.floor(x0 / 30), gx1 = Math.floor(x1 / 30);
     const gz0 = Math.floor(z0 / 30), gz1 = Math.floor(z1 / 30);
@@ -435,10 +436,17 @@ async function main() {
         const segs = roadSegGrid.get(rgKey(gx, gz));
         if (!segs) continue;
         for (const [ax, az, bx, bz] of segs) {
-          const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-          if (mx >= x0 && mx <= x1 && mz >= z0 && mz <= z1 && pipFlat(mx, mz, pts)) {
-            hitsRoad = true; break;
+          if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1) continue;
+          const L = Math.hypot(bx - ax, bz - az);
+          const steps = Math.max(1, Math.ceil(L / 1.5));
+          for (let s = 0; s <= steps; s++) {
+            const x = ax + (bx - ax) * (s / steps);
+            const z = az + (bz - az) * (s / steps);
+            if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && pipFlat(x, z, pts)) {
+              hitsRoad = true; break;
+            }
           }
+          if (hitsRoad) break;
         }
       }
     }

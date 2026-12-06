@@ -23,8 +23,8 @@ function hashStr(s) {
 }
 
 const COLS = 4;
-const CW = 256;
-const CH = 64;
+const CW = 144;
+const CH = 36;
 
 function prepareSignItems(shops) {
   if (!shops || !shops.length) return null;
@@ -45,12 +45,11 @@ function createSignCanvas(W, H) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  // alpha: false 로 불투명 2D 래스터화 가속
-  const g = canvas.getContext('2d', { alpha: false });
-  g.fillStyle = '#111';
-  g.fillRect(0, 0, W, H);
+  // alpha: false 는 기본적으로 불투명 #000 초기화되므로 전체 clear fillRect 생략 가능
+  const g = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  g.font = 'bold 14px sans-serif';
   return { canvas, g };
 }
 
@@ -61,24 +60,21 @@ function drawAndBakeSign(g, item, idx, W, H, heightAt, pos, norm, uv, indices) {
   const palGroup = PALETTES[catId] || PALETTES[5];
   const [bg, fg] = palGroup[hashStr(name) % palGroup.length];
 
-  g.fillStyle = bg;
+  g.fillStyle = 'rgba(255,255,255,0.22)';
   g.fillRect(ox + 2, oy + 2, CW - 4, CH - 4);
-  g.strokeStyle = 'rgba(255,255,255,0.28)';
-  g.lineWidth = 3;
-  g.strokeRect(ox + 5, oy + 5, CW - 10, CH - 10);
+  g.fillStyle = bg;
+  g.fillRect(ox + 4, oy + 4, CW - 8, CH - 8);
 
   let textX = ox + CW * 0.5;
   if (catId === 2) {
     g.fillStyle = '#10b981';
-    g.fillRect(ox + 16, oy + 25, 22, 8);
-    g.fillRect(ox + 23, oy + 18, 8, 22);
-    textX = ox + CW * 0.55;
+    g.fillRect(ox + 9, oy + 15, 12, 5);
+    g.fillRect(ox + 13, oy + 11, 5, 12);
+    textX = ox + CW * 0.56;
   }
 
-  const fontSize = name.length <= 5 ? 30 : name.length <= 8 ? 25 : 21;
-  g.font = `800 ${fontSize}px Pretendard, "Noto Sans KR", sans-serif`;
   g.fillStyle = fg;
-  g.fillText(name, textX, oy + CH * 0.52, CW - 28);
+  g.fillText(name, textX, oy + CH * 0.52, CW - 16);
 
   const yaw = yawInt * 0.01;
   const hw = Math.min(2.4, Math.max(1.35, name.length * 0.22 + 0.6));

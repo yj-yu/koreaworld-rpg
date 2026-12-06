@@ -7,7 +7,7 @@ export default {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'vendor-three', test: /node_modules[\\/]three/ },
+            { name: 'vendor-three', test: /node_modules[\\/]three[\\/](build|src)/ },
           ],
         },
       },

@@ -951,8 +951,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
     }
 
-    // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행 시 스킵)
-    if (canProcessSigns && (budgetMs <= 0 || (!commitQueue.length && performance.now() - t0 < budgetMs * 0.6))) {
+    // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행·청크 커밋 프레임 스킵)
+    if (canProcessSigns && (budgetMs <= 0 || (committed === 0 && !commitQueue.length))) {
       const deadline = budgetMs > 0 ? t0 + budgetMs * 0.78 : Infinity;
       while (signQueue.size > 0) {
         if (budgetMs > 0 && performance.now() >= deadline) break;

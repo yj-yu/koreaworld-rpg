@@ -56,7 +56,6 @@ const snapTexel = v => Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL;
 
 // ── 스트리밍 부팅 (2-Tier 타일형 DEM + 초기 3×3 청크 + HLOD) ─────
 let manifest, streamer, coll, map, zones, env, hanRiver;
-let createFleetManager, createAvatarManager, createTrafficManager, createQuestManager, createSubwaySystem, createWeatherSystem, createMobileTouch;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -91,29 +90,12 @@ try {
   await step('주변 1000m DEM · 3×3 청크 오프스레드 빌드 중…', 0.72);
   await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(0.72 + f * 0.16));
 
-  await step('지도 · 25구 지하철 · 날씨 · 차량 · 퀘스트 연결 중…', 0.90);
+  await step('지도 · 4대 캠퍼스 · 환경 컨트롤러 연결 중…', 0.90);
   map = makeMap(manifest);
   zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
   }, { origin: manifest.origin, coll, isCutaway: () => !!env?.cutaway });
-  [
-    { createFleetManager },
-    { createAvatarManager },
-    { createTrafficManager },
-    { createQuestManager },
-    { createSubwaySystem },
-    { createWeatherSystem },
-    { createMobileTouch },
-  ] = await Promise.all([
-    import('./fleet/index.js'),
-    import('./avatar/index.js'),
-    import('./traffic/index.js'),
-    import('./quests/index.js'),
-    import('./subway.js'),
-    import('./weather.js'),
-    import('./mobile-touch.js'),
-  ]);
 
   env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
 } catch (e) {
@@ -211,50 +193,245 @@ const st = {
 st.pos.y = heightAt(st.pos.x, st.pos.z);
 st.car.pos.y = heightAt(st.car.pos.x, st.car.pos.z);
 
-const fleet = createFleetManager({
-  scene, st, coll, heightAt, clampWorld, onToast: toast,
-  onModeChange: act => { if (act === 'summon') toggleCar(true); },
-});
+let fleetReal = null, fleetPromise = null;
+let avatarReal = null, avatarPromise = null;
+let trafficReal = null, trafficPromise = null;
+let weatherReal = null, weatherPromise = null;
+let subwayReal = null, subwayPromise = null;
+let questsReal = null, questsPromise = null;
+let mobileReal = null, mobilePromise = null;
+let univOnline = null;
 
-avatar = createAvatarManager({
-  st, camera, coll, skins,
-  getPerson: () => person,
-  setSkinMode,
-  setMode: m => setMode(m),
-  assetUrl,
-  onToast: toast,
-});
+const fleetProxy = {
+  root: { position: new THREE.Vector3(), rotation: { y: 0 } },
+  get currentId() { return fleetReal ? fleetReal.currentId : 'avante'; },
+  get currentSpec() { return fleetReal ? fleetReal.currentSpec : { id: 'avante', name: '현대 아반떼', kind: 'car', icon: '🚙' }; },
+  get isAircraft() { return fleetReal ? fleetReal.isAircraft : false; },
+  get paraOpen() { return fleetReal ? fleetReal.paraOpen : false; },
+  get garageOpen() { return fleetReal ? fleetReal.garageOpen : false; },
+  get sirenOn() { return fleetReal ? fleetReal.sirenOn : false; },
+  get order() { return fleetReal ? fleetReal.order : []; },
+  get specs() { return fleetReal ? fleetReal.specs : {}; },
+  selectVehicle: (id, silent) => (fleetReal ? fleetReal.selectVehicle(id, silent) : ensureFleet().then(f => f.selectVehicle(id, silent))),
+  toggleGarage: force => (fleetReal ? fleetReal.toggleGarage(force) : ensureFleet().then(f => f.toggleGarage(force))),
+  toggleSiren: () => (fleetReal ? fleetReal.toggleSiren() : ensureFleet().then(f => f.toggleSiren())),
+  deployParachute: (p, force) => {
+    if (fleetReal) return fleetReal.deployParachute(p, force);
+    ensureFleet().then(f => f.deployParachute(p, force));
+    return false;
+  },
+  stowParachute: silent => (fleetReal ? fleetReal.stowParachute(silent) : false),
+  updateParachuteMotion: (p, k, dt, v) => (fleetReal ? fleetReal.updateParachuteMotion(p, k, dt, v) : false),
+  update: (dt, k, v) => fleetReal?.update(dt, k, v),
+  ensureReady: () => ensureFleet(),
+};
 
-const traffic = createTrafficManager({
-  scene, manifest, heightAt, st, onToast: toast,
-  onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
-});
+const avatarProxy = {
+  get presets() { return avatarReal ? avatarReal.presets : []; },
+  get parts() { return avatarReal ? avatarReal.parts : []; },
+  get clip() { return avatarReal ? avatarReal.clip : 'idle'; },
+  get wardrobeOpen() { return avatarReal ? avatarReal.wardrobeOpen : false; },
+  ensureReady: async () => (await ensureAvatar()).ensureReady(),
+  toggleWardrobe: async force => (await ensureAvatar()).toggleWardrobe(force),
+  apply: async (...a) => (await ensureAvatar()).apply(...a),
+  setShadowCast: v => avatarReal?.setShadowCast?.(v),
+  update: (dt, s, fl, vv) => avatarReal?.update(dt, s, fl, vv),
+};
 
-const weather = createWeatherSystem({
-  scene, origin: manifest.origin, streamer, onToast: toast, autoFetch: true,
-});
-const subway = createSubwaySystem({
-  scene, origin: manifest.origin, heightAt,
-  mapRoads: manifest.mapRoads, streamer,
-  onTeleport: (x, z) => teleport(x, z),
-  onToast: toast,
-});
-let quests = null;
+const trafficProxy = {
+  get riding() { return trafficReal ? trafficReal.riding : null; },
+  get agents() { return trafficReal ? trafficReal.agents : []; },
+  get graph() { return trafficReal ? trafficReal.graph : null; },
+  stats: () => (trafficReal ? trafficReal.stats() : { activeBuses: 0, activeCars: 0, lights: 0, busStops: 0 }),
+  toggleBusRide: force => (trafficReal ? trafficReal.toggleBusRide(force) : (ensureTraffic().then(t => t.toggleBusRide(force)), false)),
+  onTeleport: pos => trafficReal?.onTeleport?.(pos),
+  update: (dt, p, cp) => trafficReal?.update(dt, p, cp),
+  ensureReady: () => ensureTraffic(),
+};
+
+const weatherProxy = {
+  get mode() { return weatherReal ? weatherReal.mode : 'clear'; },
+  cycleWeather: () => (weatherReal ? weatherReal.cycleWeather() : (ensureWeather().then(w => w.cycleWeather()), 'clear')),
+  setWeather: (m, silent) => (weatherReal ? weatherReal.setWeather(m, silent) : ensureWeather().then(w => w.setWeather(m, silent))),
+  update: (dt, p, tod) => weatherReal?.update(dt, p, tod),
+  ensureReady: () => ensureWeather(),
+};
+
+const subwayProxy = {
+  get stations() { return subwayReal ? subwayReal.stations : []; },
+  get modalOpen() { return subwayReal ? subwayReal.modalOpen : false; },
+  interactAtEntrance: pos => (subwayReal ? subwayReal.interactAtEntrance(pos) : false),
+  toggleModal: force => (subwayReal ? subwayReal.toggleModal(force) : (ensureSubway().then(s => s.toggleModal(force)), false)),
+  getNearestStation: (x, z) => subwayReal?.getNearestStation?.(x, z) || null,
+  refreshHeights: () => subwayReal?.refreshHeights?.(),
+  update: (dt, p, tod) => subwayReal?.update(dt, p, tod),
+  ensureReady: () => ensureSubway(),
+};
+
+const questsProxy = {
+  get open() { return questsReal ? questsReal.open : false; },
+  toggle: force => (questsReal ? questsReal.toggle(force) : (ensureQuests().then(q => q.toggle(force)), false)),
+  onTeleport: pos => questsReal?.onTeleport?.(pos),
+  visitDistrictAt: (x, z) => questsReal?.visitDistrictAt?.(x, z) || null,
+  stats: () => (questsReal ? questsReal.stats() : { visitedDistricts: 0 }),
+  update: dt => questsReal?.update(dt),
+  ensureReady: () => ensureQuests(),
+};
+
+const mobileProxy = {
+  get enabled() { return mobileReal ? mobileReal.enabled : false; },
+  get lowSpecActive() { return mobileReal ? mobileReal.lowSpecActive : false; },
+  get elements() { return mobileReal ? mobileReal.elements : null; },
+  setEnabled: (v, q) => (mobileReal ? mobileReal.setEnabled(v, q) : ensureMobile().then(m => m.setEnabled(v, q))),
+  refreshContextLabels: () => mobileReal?.refreshContextLabels?.(),
+  update: (dt, fdt) => mobileReal?.update(dt, fdt),
+  ensureReady: () => ensureMobile(),
+};
+
+async function ensureFleet() {
+  if (fleetReal) return fleetReal;
+  if (!fleetPromise) {
+    fleetPromise = import('./fleet/index.js').then(({ createFleetManager }) => {
+      fleetReal = createFleetManager({
+        scene, st, coll, heightAt, clampWorld, onToast: toast,
+        onModeChange: act => { if (act === 'summon') toggleCar(true); },
+      });
+      fleetReal.root.position.copy(st.car.pos);
+      fleetReal.root.rotation.y = st.car.yaw;
+      return fleetReal;
+    });
+  }
+  return fleetPromise;
+}
+
+async function ensureAvatar() {
+  if (avatarReal) return avatarReal;
+  if (!avatarPromise) {
+    avatarPromise = import('./avatar/index.js').then(({ createAvatarManager }) => {
+      avatarReal = createAvatarManager({
+        st, camera, coll, skins,
+        getPerson: () => person,
+        setSkinMode,
+        setMode: m => setMode(m),
+        assetUrl,
+        onToast: toast,
+      });
+      return avatarReal;
+    });
+  }
+  return avatarPromise;
+}
+
+async function ensureTraffic() {
+  if (trafficReal) return trafficReal;
+  if (!trafficPromise) {
+    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager }) => {
+      trafficReal = createTrafficManager({
+        scene, manifest, heightAt, st, onToast: toast,
+        onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
+      });
+      return trafficReal;
+    });
+  }
+  return trafficPromise;
+}
+
+async function ensureWeather() {
+  if (weatherReal) return weatherReal;
+  if (!weatherPromise) {
+    weatherPromise = import('./weather.js').then(({ createWeatherSystem }) => {
+      weatherReal = createWeatherSystem({
+        scene, origin: manifest.origin, streamer, onToast: toast, autoFetch: true,
+      });
+      return weatherReal;
+    });
+  }
+  return weatherPromise;
+}
+
+async function ensureSubway() {
+  if (subwayReal) return subwayReal;
+  if (!subwayPromise) {
+    subwayPromise = import('./subway.js').then(({ createSubwaySystem }) => {
+      subwayReal = createSubwaySystem({
+        scene, origin: manifest.origin, heightAt,
+        mapRoads: manifest.mapRoads, streamer,
+        onTeleport: (x, z) => teleport(x, z),
+        onToast: toast,
+      });
+      mergeSubwayStations(subwayReal.stations);
+      return subwayReal;
+    });
+  }
+  return subwayPromise;
+}
+
+async function ensureQuests() {
+  if (questsReal) return questsReal;
+  if (!questsPromise) {
+    questsPromise = import('./quests/index.js').then(({ createQuestManager }) => {
+      questsReal = createQuestManager({
+        scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
+        heightAt, assetUrl, teleport, onToast: toast,
+        renderNow: () => renderer.render(scene, camera), renderer,
+      });
+      return questsReal;
+    });
+  }
+  return questsPromise;
+}
+
+async function ensureMobile() {
+  if (mobileReal) return mobileReal;
+  if (!mobilePromise) {
+    mobilePromise = import('./mobile-touch.js').then(({ createMobileTouch }) => {
+      mobileReal = createMobileTouch({
+        renderer, sun, env, st, keys,
+        vehicles: fleetProxy, subway: subwayProxy, map,
+        quests: { togglePanel: () => questsProxy.toggle(), toggle: () => questsProxy.toggle() },
+        avatar: { toggleModal: () => avatarProxy.toggleWardrobe(true), openModal: () => avatarProxy.toggleWardrobe(true), setShadowCast: v => avatarProxy.setShadowCast(v) },
+        onToggleCar: () => toggleCar(),
+        onActionG: triggerActionG,
+        onToast: toast,
+      });
+      return mobileReal;
+    });
+  }
+  return mobilePromise;
+}
+
+function ensureAll() {
+  return Promise.all([
+    ensureFleet(), ensureAvatar(), ensureTraffic(),
+    ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(),
+  ]);
+}
+
+const fleet = fleetProxy;
+avatar = avatarProxy;
+const traffic = trafficProxy;
+const weather = weatherProxy;
+const subway = subwayProxy;
+let quests = questsProxy;
+const mobile = mobileProxy;
+
+{
+  const fb = $('fleet-btn');
+  if (fb) fb.onclick = () => { ensureFleet().then(f => f.toggleGarage()); fb.blur(); };
+  const qb = $('quest-btn');
+  if (qb) qb.onclick = () => { ensureQuests().then(q => q.toggle()); qb.blur(); };
+}
+
+const touchParams = new URLSearchParams(location.search);
+if (touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) {
+  void ensureMobile();
+}
 
 const keys = new Set();
 const triggerActionG = () => {
   if (st.mode === 'walk' && subway.interactAtEntrance(st.pos)) return;
   setMode(st.mode === 'fly' ? 'walk' : 'fly');
 };
-const mobile = createMobileTouch({
-  renderer, sun, env, st, keys,
-  vehicles: fleet, subway, map,
-  quests: { togglePanel: () => quests?.toggle(), toggle: () => quests?.toggle() },
-  avatar: { toggleModal: () => avatar?.toggleWardrobe(true), openModal: () => avatar?.toggleWardrobe(true) },
-  onToggleCar: () => toggleCar(),
-  onActionG: triggerActionG,
-  onToast: toast,
-});
 
 addEventListener('keydown', e => {
   if (e.repeat) return;
@@ -272,13 +449,14 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
   if (e.code === 'KeyU') subway.toggleModal();
-  if (e.code === 'KeyJ') quests?.toggle();
+  if (e.code === 'KeyJ') quests.toggle();
   if (e.code === 'KeyN') weather.cycleWeather();
   if (e.code === 'KeyL') fleet.toggleSiren();
   if (e.code === 'KeyP') {
     if (st.mode === 'walk') {
       if (fleet.paraOpen) fleet.stowParachute();
-      else if (!fleet.deployParachute(person)) toast('🪂 고도 6m 이상 공중에서 펼칠 수 있어요');
+      else if (fleetReal && !fleetReal.deployParachute(person)) toast('🪂 고도 6m 이상 공중에서 펼칠 수 있어요');
+      else if (!fleetReal) ensureFleet().then(f => { if (!f.deployParachute(person)) toast('🪂 고도 6m 이상 공중에서 펼칠 수 있어요'); });
     }
   }
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && !fleet.paraOpen && st.vy < -2) {
@@ -379,6 +557,7 @@ function setMode(m) {
 }
 
 function toggleCar(forceSummon = false) {
+  if (!fleetReal) { ensureFleet().then(() => toggleCar(forceSummon)); return; }
   if (st.mode === 'drive' && !forceSummon) return setMode('walk');
   const c = st.car;
   if (forceSummon || c.pos.distanceTo(st.pos) > 9) {
@@ -615,16 +794,15 @@ function updateCamera(dt) {
 // HUD (서울 25개 자치구 동적 판별)
 let hudT = 0;
 const dong = mergedPlacesForLabels.filter(p => p.kind === 'place' && /동$/.test(p.name));
-const stations = (() => {
-  const out = [...(manifest.places || []).filter(p => p.kind === 'station')];
-  const seen = new Set(out.map(s => s.name));
-  for (const s of subway.stations || []) {
-    if (seen.has(s.name)) continue;
-    seen.add(s.name);
-    out.push({ name: s.name, kind: 'station', x: s.x, z: s.z });
+const stations = (manifest.places || []).filter(p => p.kind === 'station');
+const stationSeen = new Set(stations.map(s => s.name));
+function mergeSubwayStations(list) {
+  for (const s of list || []) {
+    if (stationSeen.has(s.name)) continue;
+    stationSeen.add(s.name);
+    stations.push({ name: s.name, kind: 'station', x: s.x, z: s.z });
   }
-  return out;
-})();
+}
 const namedB = manifest.namedBuildings || [];
 
 function detectDistrictName(x, z) {
@@ -700,16 +878,14 @@ $('start').onclick = () => {
     if (localStorage.getItem('seoulworld.skin.v1') === 'avatar') setSkinMode('avatar', true);
     else if (localStorage.getItem('seoulworld.avatar.v1')) avatar.ensureReady();
   } catch {}
+  void ensureSubway();
+  void ensureTraffic();
+  void ensureFleet();
   toast('📍 서울 25구 전역 개통 — U 지하철 · J 퀘스트·도감 · V 차고·항공 · N 날씨·바람길 · M 큰지도');
 };
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
-const univOnline = createUnivOnline({ scene, st, onToast: toast });
-quests = createQuestManager({
-  scene, manifest, st, fleet, traffic, zones, online: univOnline, env,
-  heightAt, assetUrl, teleport, onToast: toast,
-  renderNow: () => renderer.render(scene, camera), renderer,
-});
+univOnline = createUnivOnline({ scene, st, onToast: toast });
 
 function loop() {
   requestAnimationFrame(loop);
@@ -749,7 +925,6 @@ const tick = (n = 1, dt = 1 / 60) => {
     avatar.update(dt, st, fleet, velVec);
     updateCamera(dt);
     streamer.update(st.pos, velVec, false, camera);
-    streamer.flushCommits(1.8);
     zones.update(st.pos);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
@@ -761,7 +936,15 @@ const tick = (n = 1, dt = 1 / 60) => {
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, fleet, traffic, avatar, quests, subway, weather, mobile, map,
+  get fleet() { return fleetReal || fleetProxy; },
+  get traffic() { return trafficReal || trafficProxy; },
+  get avatar() { return avatarReal || avatarProxy; },
+  get quests() { return questsReal || questsProxy; },
+  get subway() { return subwayReal || subwayProxy; },
+  get weather() { return weatherReal || weatherProxy; },
+  get mobile() { return mobileReal || mobileProxy; },
+  zones, streamer, env, hanRiver, map,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

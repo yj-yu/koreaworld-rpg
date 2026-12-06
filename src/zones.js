@@ -3,8 +3,6 @@
 // - 외부 대용량 GLB가 없을 때도 public/zones/<id>.json 실측 건물·도로·연못·정문 조형물을
 //   캠퍼스당 <= 4 Draw Calls로 깔끔하게 프로시저럴 PBR 렌더링하며, 원거리 이탈 시 LRU 회수합니다.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, assetUrl, bounds } from './streamer.js';
 import { disposeObject3D } from './zero-hitch.js';
@@ -836,7 +834,11 @@ function mergeByMaterial(sc) {
 
 // ── 메인 구역 매니저 ───────────────────────────────────────────
 export function createZoneManager(scene, zones, onStatus, opts = {}) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  let gltfLoaderPromise = null;
+  const getGltfLoader = () => gltfLoaderPromise || (gltfLoaderPromise = Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js'),
+  ]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)));
   const procRoot = new THREE.Group();
   procRoot.name = 'seoul-campus-zones';
   scene.add(procRoot);
@@ -978,6 +980,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       e.loadingPromise = (async () => {
         try {
           onStatus?.(e.cfg, 0, files.length);
+          const loader = await getGltfLoader();
           for (const f of files) {
             try {
               const g = await loader.loadAsync(assetUrl((e.cfg.dir || e.cfg.id) + '/' + f));

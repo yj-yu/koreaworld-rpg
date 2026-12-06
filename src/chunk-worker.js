@@ -1,5 +1,5 @@
-// Web Worker: 500m 바이너리 청크 & 1000m 타일형 DEM 오프스레드 지오메트리 빌더 (Zero-copy Transferable)
-import { ShapeUtils, Vector2 } from 'three';
+// Web Worker: 500m 바이너리 청크 & 1000m 타일형 DEM 오프스레드 지오메트리 빌더 (Zero-copy Transferable · 무의존 경량 코어)
+import earcut from './earcut.js';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
@@ -355,13 +355,13 @@ function buildChunkMesh(buf, lod) {
       per += bays;
     }
 
-    // 지붕 삼각화
-    const contour = new Array(n);
-    for (let i = 0; i < n; i++) contour[i] = new Vector2(P[i * 2], P[i * 2 + 1]);
-    const tris = ShapeUtils.triangulateShape(contour, []);
+    // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
+    const tris = earcut(P, null, 2);
     const o = wallB.p.length / 3;
     for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06);
-    for (const t of tris) wallB.tri(o + t[0], o + t[1], o + t[2], 0, 1, 0);
+    for (let t = 0; t + 2 < tris.length; t += 3) {
+      wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
+    }
 
     // Near LOD 옥탑
     if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
