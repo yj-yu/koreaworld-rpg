@@ -1,6 +1,6 @@
 // T25 RPG 핵심 루프: 25개 구 탐험 도감 · 택시/배달/버스 직업 퀘스트 · 사진 미션 · S-Map 한양도성/육조거리 타임머신
 // Zero-Hitch 준수: 동적 지연 청크, 유휴 시 0 Draw Calls / 활성 시 <= 2 Draw Calls, 프레임당 GC 0건, GPU 무누수
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, detectSeoulDistrict } from '../districts.js';
 

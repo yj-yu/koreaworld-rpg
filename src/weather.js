@@ -1,6 +1,6 @@
 // S-Map 실시간 서울 기상 · 미세먼지 · 강우/강설 & 한강·산악 바람길 시각화 시스템 (T19)
 // 극한 최적화: 사전 할당 Float32Array 인플레이스 갱신(GC 0) · 활성 파티클 최대 1 Draw Call (총 <= 2 Draw Calls)
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 import { SEOUL_ORIGIN } from './districts.js';
 
 export const WEATHER_MODES = ['clear', 'haze', 'rain', 'snow', 'wind'];

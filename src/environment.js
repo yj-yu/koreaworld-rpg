@@ -1,5 +1,5 @@
 // S-Map 영감 환경 컨트롤러: 시간대(아침·정오·노을·야경) · 건물 투명화(Cutaway) · 화질(저/중/고) · F3 Zero-GC 성능 계측
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 
 const TOD_PRESETS = [
   {

@@ -1,5 +1,5 @@
 // 통합 차량 · 항공 플릿 & 낙하산 매니저 (T22 — gwanak-rpg 플릿 + 경비행기 · 헬기 · 낙하산)
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 import { FleetSpecs, FLEET_ORDER } from './specs.js';
 import * as FleetModels from './models.js';
 import { createCessna, createHeli, createParachute, updateAircraft } from './aircraft.js';

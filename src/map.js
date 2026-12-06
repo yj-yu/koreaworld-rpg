@@ -1,5 +1,5 @@
 // 미니맵 · 큰 지도 (Zero-Hitch 9-인자 지형 크롭 + 로컬 벡터 도로/라벨 + 25Hz 더티 스로틀 + 초성 검색 + 랜드마크 표시)
-import { bounds, coverAt } from './streamer.js';
+import { bounds, coverAt, getTerrainOverview } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_HERO_LANDMARKS } from './districts.js';
 
 const COV = ['#d9d4ca', '#8fae7c', '#a9cc8e', '#8bbbd8', '#d4b48e', '#c8d4b8', '#bdb8b0', '#cdd6bf'];
@@ -32,17 +32,31 @@ export function makeMap(manifest) {
   const W = Math.max(64, Math.ceil(spanX * S)), H = Math.max(64, Math.ceil(spanZ * S));
   const pxScale = Math.max(0.45, W / 3600);
 
-  // 땅 종류 래스터화 (지형 개요 해상도 기준 샘플링으로 GC·CPU 절감 — 미니맵은 lc 직접 크롭)
-  const step = Math.max(20, Math.round(Math.max(spanX, spanZ) / 480));
-  const cw = Math.max(1, Math.ceil(spanX / step)), ch = Math.max(1, Math.ceil(spanZ / step));
-  const lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
-  const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch);
+  // 땅 종류 래스터화 (OV.cover 직접 복사 fast-path로 부팅 시 대량 coverAt() 제거, 미가용 시 폴백)
   const rgb = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
-  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-    const c = rgb[coverAt(B.x0 + i * step, B.z0 + j * step)] || rgb[0], k = (j * cw + i) * 4;
-    img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+  const ov = getTerrainOverview?.();
+  let lcX0, lcZ0, step, cw, ch, lc;
+  if (ov && ov.cover && ov.nx > 0 && ov.nz > 0 && ov.cell > 0) {
+    lcX0 = ov.x0; lcZ0 = ov.z0; step = ov.cell; cw = ov.nx; ch = ov.nz;
+    lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
+    const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch), data = img.data, cov = ov.cover;
+    for (let idx = 0, len = cw * ch; idx < len; idx++) {
+      const c = rgb[cov[idx]] || rgb[0], k = idx * 4;
+      data[k] = c[0]; data[k + 1] = c[1]; data[k + 2] = c[2]; data[k + 3] = 255;
+    }
+    lg.putImageData(img, 0, 0);
+  } else {
+    lcX0 = B.x0; lcZ0 = B.z0;
+    step = Math.max(20, Math.round(Math.max(spanX, spanZ) / 480));
+    cw = Math.max(1, Math.ceil(spanX / step)); ch = Math.max(1, Math.ceil(spanZ / step));
+    lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
+    const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch);
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+      const c = rgb[coverAt(B.x0 + i * step, B.z0 + j * step)] || rgb[0], k = (j * cw + i) * 4;
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+    }
+    lg.putImageData(img, 0, 0);
   }
-  lg.putImageData(img, 0, 0);
   const X = x => (x - B.x0) * S, Z = z => (z - B.z0) * S;
   const roads = manifest.mapRoads || [];
 
@@ -133,7 +147,9 @@ export function makeMap(manifest) {
     bigBase.height = H;
     const bgCtx = bigBase.getContext('2d', { alpha: false });
     bgCtx.imageSmoothingEnabled = true;
-    bgCtx.drawImage(lc, 0, 0, W, H);
+    bgCtx.fillStyle = '#d9d4ca';
+    bgCtx.fillRect(0, 0, W, H);
+    bgCtx.drawImage(lc, 0, 0, cw, ch, X(lcX0), Z(lcZ0), cw * step * S, ch * step * S);
     bgCtx.lineCap = 'butt';
     bgCtx.lineJoin = 'bevel';
     for (const c of [8, 4, 3, 2, 1, 0]) {
@@ -289,10 +305,10 @@ export function makeMap(manifest) {
       mg.fillRect(0, 0, R, R);
 
       // 1) 저비용 지형 피복 9-인자 부분 크롭 (라벨·거친 도로 픽셀 없음)
-      const lx0 = (wx - radiusM - B.x0) / step;
-      const lz0 = (wz - radiusM - B.z0) / step;
-      const lx1 = (wx + radiusM - B.x0) / step;
-      const lz1 = (wz + radiusM - B.z0) / step;
+      const lx0 = (wx - radiusM - lcX0) / step;
+      const lz0 = (wz - radiusM - lcZ0) / step;
+      const lx1 = (wx + radiusM - lcX0) / step;
+      const lz1 = (wz + radiusM - lcZ0) / step;
       const cx0 = Math.max(0, Math.floor(lx0)), cz0 = Math.max(0, Math.floor(lz0));
       const cx1 = Math.min(cw, Math.ceil(lx1)), cz1 = Math.min(ch, Math.ceil(lz1));
       const sw = cx1 - cx0, sh = cz1 - cz0;

@@ -1,5 +1,5 @@
 // 오리지널 파워 슈트 '스카이 슈트': 남색 장갑 + 은색 판 + 가로 바이저 + 등 제트팩 (Draw Call 배치 최적화)
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function bakeColorGeo(geo, colorHex, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0) {

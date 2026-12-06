@@ -1,6 +1,6 @@
 // 서울시 버스 노선·배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동 (T23)
 // Copy-First: yj-yu/gwanak-rpg 플릿(src/fleet/models.js parkedGeometry) 계승 + InstancedMesh 7 Draw Calls + Zero-GC 핫루프
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 import { parkedGeometry } from '../fleet/models.js';
 
 const SEOUL_BUS_LINES = {

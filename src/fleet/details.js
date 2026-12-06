@@ -1,7 +1,7 @@
 // Longitudinal body sections measured in metres vertically. From the tail to the nose,
 // each section gives its width, shoulder height, centreline height and upper body width.
 // The panels on either side of each door aperture use the same sections as the moving door.
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 import * as FleetRoadster from './roadster.js';
 const models={
   modely:{paint:0xd7e0e6,axles:[-.62,.59],tire:.365,sill:.21,glass:[-.91,.54],doors:[-.63,-.08,.47],

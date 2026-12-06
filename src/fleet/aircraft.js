@@ -1,5 +1,5 @@
 // 경비행기(세스나 172) · 헬리콥터(수리온) · 낙하산 3D 모델 및 공력 물리 (프레임당 GC 0건 · Draw Call 최소화)
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 
 const surfaceMat = new THREE.MeshStandardMaterial({
   vertexColors: true,

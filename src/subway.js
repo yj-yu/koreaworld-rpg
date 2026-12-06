@@ -1,6 +1,6 @@
 // 서울 도시철도 1~9호선 + 신분당선 50개 주요역 네트워크 & S-Map 지하 승강장 Cutaway 투시 (T18 + T24)
 // 극한 최적화: 지상 출구 캐노피·노선 폴대 전체 단 2 Draw Calls (InstancedMesh) + 지하 투시 승강장 3 Draw Calls (비활성 시 0)
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_ORIGIN } from './districts.js';
 

@@ -1,5 +1,5 @@
 // Zero-Hitch Engine 코어: 1.8ms 프레임 예산 GPU 커밋, 프러스텀+속도 우선순위, 셰이더 예열, 제로-GC 라벨/컬링, 무누수 GPU 해제
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 import { CHUNK_SIZE } from './chunk-format.js';
 
 export function disposeObject3D(root) {

@@ -1,7 +1,7 @@
 // Quaternius 모듈러 아바타 매니저 & 커스터마이징 UI (T21)
 // 출처: yj-yu/univ-rpg-template (avatar-assets/ CC0-1.0, campus-avatar.js MIT)
 // Zero-Hitch 최적화: 동적 지연 로드 · 얼굴 메쉬 단일 Draw Call 병합 · 무누수 Skeleton.dispose() · 프레임당 GC 0건
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const STORAGE_KEY = 'seoulworld.avatar.v1';

@@ -1,5 +1,5 @@
 // 3-Tier LOD 바이너리 청크 + 2-Tier 타일형 DEM 스트리머 + Web Worker 풀 + 프레임 예산 GPU 커밋 큐 + AbortController 선점
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
@@ -47,6 +47,8 @@ export function initTerrainOverview(grid, overviewBuf) {
   legacyCV = null;
   clearTerrainCaches();
 }
+
+export const getTerrainOverview = () => OV;
 
 export function initTerrainData(grid, heightBuf, coverBuf) {
   G = grid;

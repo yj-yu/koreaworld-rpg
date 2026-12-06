@@ -1,5 +1,5 @@
 // T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
-import * as THREE from 'three';
+import * as THREE from '../three-ns.js';
 import { SEOUL_ORIGIN } from '../districts.js';
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];

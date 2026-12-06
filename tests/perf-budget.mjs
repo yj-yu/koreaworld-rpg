@@ -164,10 +164,14 @@ assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
+assert.ok(
+  totalJsGzip < 325 * 1024,
+  `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded 325 KB tree-shake guard`
+);
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
   `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
-  `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
+  `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< 325 KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
 // 4) dist/ 실브라우저 WebGL + Web Worker 스트리밍 검증

@@ -1,6 +1,6 @@
 // univ-rpg 허브 여권(univ.passport.v1) + univ-world WebSocket 멀티플레이어 연동 모듈
 // 단독 플레이는 연결 없이 100% 동작하며, 온라인 입장 시 univ-rpg 공용 서버(seoulworld-rpg-<room>)로 합류한다.
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 
 export const WORLD_ID = 'seoulworld-rpg';
 export const HUB_URL = 'https://yj-yu.github.io/univ-rpg/';

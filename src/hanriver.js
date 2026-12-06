@@ -1,5 +1,5 @@
 // 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 3D (단 3 Draw Calls)
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // 한강 본류 중심선 (서울 서쪽 행주/가양 ~ 동쪽 구리/강동, WGS84 [lat, lon, widthM])

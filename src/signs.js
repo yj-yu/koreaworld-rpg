@@ -1,5 +1,5 @@
 // 실제 소상공인 상가정보 기반 한글 간판 아틀라스 렌더러 (Zero-GC TypedArray + 청크당 1 Draw Call + 야간 네온 발광)
-import * as THREE from 'three';
+import * as THREE from './three-ns.js';
 
 const PALETTES = [
   // 0: food (음식·카페)
