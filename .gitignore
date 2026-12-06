@@ -6,3 +6,5 @@ public/snu/
 .env.*
 .DS_Store
 *.log
+.agents/
+

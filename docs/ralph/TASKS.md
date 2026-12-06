@@ -9,9 +9,9 @@
 - [x] **T04** S-Map 영감 환경 컨트롤러(`src/environment.js`: 아침/정오/노을/야경 태양+야간창문, 건물 투명화 Cutaway, 저/중/고 화질+Auto-DPR) 및 `F3` 실시간 성능 HUD 구축
 - [x] **T05** 범용 근접 스트리밍 특화 구역 로더(`src/zones.js`, SNU `gwanak-rpg` + 향후 `seoultech-rpg`/`UOS-rpg`/랜드마크 GLB 공용) 및 Cloudflare Pages/R2 캐시 설정(`public/_headers`, `wrangler.toml`)
 - [x] **T06** 자동 성능/부팅/스트리밍/거리뷰 회귀 테스트(`tests/perf-budget.mjs`) 구축 및 기준선 검증
-- [ ] **T07** 서울 25개 구 전역 좌표계(`LAT0=37.5665, LON0=126.9780` 서울시청 원점) 확장 및 타일형 DEM(`height_{tx}_{tz}.bin`) 분할 스트리밍 도입
+- [~] (2026-12-06 06:42Z) **T07** 서울 25개 구 전역 좌표계(`LAT0=37.5665, LON0=126.9780` 서울시청 원점) 확장 및 타일형 DEM(`height_{tx}_{tz}.bin`) 분할 스트리밍 도입
 - [x] **T08** 한강 본류 실시간 물결/반사 GLSL 셰이더 및 서울 한강 교량 27개 통합 3D (`src/hanriver.js`, 야간 조명 연동, 총 3 Draw Calls) 구현 및 검증 완료
-- [ ] **T09** 1차 멀티-자치구 시범 확장: 관악구 + 동작구 + 서초구 + 용산구 + 영등포구(여의도~한강~남산 코리더) OSM/Overture/DEM 청크 빌드 (`scripts/fetch-seoul-corridor.mjs` 준비 완료)
+- [~] (2026-12-06 06:42Z) **T09** 1차 멀티-자치구 시범 확장: 관악구 + 동작구 + 서초구 + 용산구 + 영등포구(여의도~한강~남산 코리더) OSM/Overture/DEM 청크 빌드 (`scripts/fetch-seoul-corridor.mjs` 준비 완료)
 
 ## Week 2 — 공공데이터 풀 파이프라인 (API 키 연동 즉시 착수)
 - [~] **T10** `scripts/fetch-vworld.mjs` & `scripts/import-vworld-shp.mjs` + `build-data.mjs` V-World 우선 병합 구현 완료 (해외 VM IP 차단으로 한국 PC 실행 또는 브이월드 `dsId=5` SHP 일괄 반입 대기)
@@ -22,7 +22,7 @@
 - [ ] **T15** 서울 25개 구 전역 OSM + V-World + Overture 병합 및 `scripts/audit-conflicts.mjs` 25구 무충돌(0건) 달성
 
 ## Week 3 — S-Map·거리뷰 리얼리티 & 서울 랜드마크 50선
-- [ ] **T16** 서울 핵심 랜드마크 히어로 모델 Top 15 (롯데월드타워, 남산서울타워, 63빌딩, IFC/파크원, 광화문·경복궁, DDP, 서울역, 국회의사당, 시청, 예술의전당, 코엑스, 잠실주경기장, 세빛섬, 월드컵경기장, 청와대)
+- [~] (2026-12-06 06:42Z) **T16** 서울 핵심 랜드마크 히어로 모델 Top 15 (롯데월드타워, 남산서울타워, 63빌딩, IFC/파크원, 광화문·경복궁, DDP, 서울역, 국회의사당, 시청, 예술의전당, 코엑스, 잠실주경기장, 세빛섬, 월드컵경기장, 청와대)
 - [ ] **T17** 기존 서울 대학 RPG GLB 합류: `seoultech-rpg`(노원), `UOS-rpg`(동대문), `knsu-rpg`(송파)를 `src/zones.js`로 서울 월드 좌표에 통합
 - [ ] **T18** S-Map 영감 실내지도 + 자동 Cutaway 프로토타입: 주요 지하철 환승역(서울대입구·강남·여의도·서울역·홍대입구) 출구 진입 및 지하 승강장 전환
 - [ ] **T19** 기상청 단기예보 API 기반 실시간 서울 날씨(맑음/흐림/비/눈/안개) 및 S-Map식 고도별 바람길(비행 기류 연동)
