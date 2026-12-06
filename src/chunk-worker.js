@@ -1,25 +1,148 @@
-// Web Worker: 500m 바이너리 청크 디코드 + 지오메트리·충돌·나무 오프스레드 생성 (Zero-copy Transferable)
+// Web Worker: 500m 바이너리 청크 & 1000m 타일형 DEM 오프스레드 지오메트리 빌더 (Zero-copy Transferable)
 import { ShapeUtils, Vector2 } from 'three';
 import {
-  CHUNK_SIZE, decodeChunk,
+  CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from './chunk-format.js';
 
-let G = null, HT = null, CV = null;
+let G = null;
+let OV = null;
+let activeTile = null;
+
+function sampleGridHeight(grid, x, z) {
+  let fx = (x - grid.x0) / grid.cell;
+  let fz = (z - grid.z0) / grid.cell;
+  fx = Math.min(Math.max(fx, 0), grid.nx - 1.0001);
+  fz = Math.min(Math.max(fz, 0), grid.nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = grid.nx;
+  const H = grid.heights;
+  const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
+  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+}
 
 function heightAt(x, z) {
-  let fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
-  fx = Math.min(Math.max(fx, 0), G.nx - 1.0001);
-  fz = Math.min(Math.max(fz, 0), G.nz - 1.0001);
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = G.nx;
-  const ha = HT[j * n + i], hb = HT[j * n + i + 1], hc = HT[(j + 1) * n + i], hd = HT[(j + 1) * n + i + 1];
-  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+  if (activeTile) {
+    const fx = (x - activeTile.x0) / activeTile.cell;
+    const fz = (z - activeTile.z0) / activeTile.cell;
+    if (fx >= 0 && fz >= 0 && fx <= activeTile.n - 1.0001 && fz <= activeTile.n - 1.0001) {
+      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = activeTile.n;
+      const H = activeTile.heights;
+      const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
+      return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+    }
+  }
+  return OV ? sampleGridHeight(OV, x, z) : 0;
+}
+
+function coverAt(x, z) {
+  if (activeTile) {
+    const i = Math.round((x - activeTile.x0) / activeTile.cell);
+    const j = Math.round((z - activeTile.z0) / activeTile.cell);
+    if (i >= 0 && j >= 0 && i < activeTile.n && j < activeTile.n) {
+      return activeTile.cover[j * activeTile.n + i];
+    }
+  }
+  if (!OV) return 0;
+  const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
+  return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
 }
 
 function rnd(a, b) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
   h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
+}
+
+const COVER_COL = [
+  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
+  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
+];
+
+function buildTerrainTileMesh(demBuf) {
+  const tile = decodeTerrainTile(demBuf);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = tile;
+  const steps = Math.round(TERRAIN_TILE_SIZE / cell); // 100
+  const baseX = tx * TERRAIN_TILE_SIZE;
+  const baseZ = tz * TERRAIN_TILE_SIZE;
+
+  // 세계 DEM 경계 안쪽으로만 클립해 경계 바깥 평평한 선반 방지
+  const gX0 = G ? G.x0 : baseX;
+  const gZ0 = G ? G.z0 : baseZ;
+  const gX1 = G ? G.x0 + (G.nx - 1) * (G.cell || 10) : baseX + TERRAIN_TILE_SIZE;
+  const gZ1 = G ? G.z0 + (G.nz - 1) * (G.cell || 10) : baseZ + TERRAIN_TILE_SIZE;
+
+  const iMin = Math.max(0, Math.round((gX0 - baseX) / cell));
+  const iMax = Math.min(steps, Math.round((gX1 - baseX) / cell));
+  const jMin = Math.max(0, Math.round((gZ0 - baseZ) / cell));
+  const jMax = Math.min(steps, Math.round((gZ1 - baseZ) / cell));
+
+  if (iMax <= iMin || jMax <= jMin) {
+    return { result: { tx, tz, empty: true }, transfers: [] };
+  }
+
+  const w = iMax - iMin;
+  const h = jMax - jMin;
+  const vCount = (w + 1) * (h + 1);
+  const pos = new Float32Array(vCount * 3);
+  const norm = new Float32Array(vCount * 3);
+  const col = new Float32Array(vCount * 3);
+
+  let k = 0;
+  for (let j = jMin; j <= jMax; j++) {
+    const lj = j + halo;
+    const z = baseZ + j * cell;
+    const gj = Math.round(z / cell);
+    for (let i = iMin; i <= iMax; i++, k++) {
+      const li = i + halo;
+      const x = baseX + i * cell;
+      const gi = Math.round(x / cell);
+      const q = lj * n + li;
+      const y = H[q];
+
+      pos[k * 3] = x;
+      pos[k * 3 + 1] = y;
+      pos[k * 3 + 2] = z;
+
+      // 2-셀 halo 이웃으로 경계 이음매 없는 중앙차분 노멀 계산
+      const hL = H[lj * n + Math.max(0, li - 1)];
+      const hR = H[lj * n + Math.min(n - 1, li + 1)];
+      const hU = H[Math.max(0, lj - 1) * n + li];
+      const hD = H[Math.min(n - 1, lj + 1) * n + li];
+      const ddx = (hR - hL) / (2 * cell);
+      const ddz = (hD - hU) / (2 * cell);
+      const invLen = 1 / Math.hypot(-ddx, 1, -ddz);
+      norm[k * 3] = -ddx * invLen;
+      norm[k * 3 + 1] = invLen;
+      norm[k * 3 + 2] = -ddz * invLen;
+
+      const cv = CV[q];
+      const c = COVER_COL[cv] || COVER_COL[0];
+      const slope = Math.hypot(hR - hL, hD - hU) / (2 * cell);
+      const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
+      const jit = 0.92 + rnd(gi, gj) * 0.16;
+      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
+    }
+  }
+
+  const idx = new Uint16Array(w * h * 6);
+  let p = 0;
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const a = j * (w + 1) + i;
+      const b = a + 1;
+      const c = a + w + 1;
+      const d = c + 1;
+      idx[p++] = a; idx[p++] = c; idx[p++] = b;
+      idx[p++] = b; idx[p++] = c; idx[p++] = d;
+    }
+  }
+
+  return {
+    result: { tx, tz, empty: false, pos, norm, col, idx },
+    transfers: [pos.buffer, norm.buffer, col.buffer, idx.buffer],
+  };
 }
 
 class GeoBuf {
@@ -357,20 +480,25 @@ function buildChunkMesh(buf, lod) {
     }
   }
 
-  // ── 나무 (Near LOD, 청크 범위 내 격자 샘플링) ──
+  // ── 나무 (Near LOD, 청크 범위 내 10m 격자 샘플링) ──
   const trees0 = [], trees1 = [];
-  if (isNear && CV) {
+  if (isNear && (activeTile || OV)) {
+    const cell = G ? (G.cell || 10) : 10;
     const cx0 = ch.tx * CHUNK_SIZE, cz0 = ch.tz * CHUNK_SIZE;
-    const i0 = Math.max(0, Math.floor((cx0 - G.x0) / G.cell));
-    const i1 = Math.min(G.nx - 1, Math.floor((cx0 + CHUNK_SIZE - G.x0) / G.cell));
-    const j0 = Math.max(0, Math.floor((cz0 - G.z0) / G.cell));
-    const j1 = Math.min(G.nz - 1, Math.floor((cz0 + CHUNK_SIZE - G.z0) / G.cell));
+    const gX0 = G ? G.x0 : cx0, gZ0 = G ? G.z0 : cz0;
+    const gNx = G ? G.nx : Math.ceil(CHUNK_SIZE / cell);
+    const gNz = G ? G.nz : Math.ceil(CHUNK_SIZE / cell);
+    const i0 = Math.max(0, Math.floor((cx0 - gX0) / cell));
+    const i1 = Math.min(gNx - 1, Math.floor((cx0 + CHUNK_SIZE - gX0) / cell));
+    const j0 = Math.max(0, Math.floor((cz0 - gZ0) / cell));
+    const j1 = Math.min(gNz - 1, Math.floor((cz0 + CHUNK_SIZE - gZ0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const cv = CV[j * G.nx + i];
+      const gx = gX0 + i * cell, gz = gZ0 + j * cell;
+      const cv = coverAt(gx, gz);
       const r = rnd(i, j);
       if (!(cv === 1 && r < 0.36 || cv === 2 && r < 0.12 || cv === 5 && r < 0.05)) continue;
-      const x = G.x0 + i * G.cell + (rnd(j, i) - 0.5) * 9;
-      const z = G.z0 + j * G.cell + (rnd(i + 7, j) - 0.5) * 9;
+      const x = gx + (rnd(j, i) - 0.5) * 9;
+      const z = gz + (rnd(i + 7, j) - 0.5) * 9;
       if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE) continue;
       if (onRoad(x, z, 1.2)) continue;
       let hitB = false;
@@ -418,18 +546,29 @@ self.onmessage = e => {
   const msg = e.data;
   if (msg.type === 'init') {
     G = msg.grid;
-    const h16 = new Int16Array(msg.heightBuf);
-    HT = new Float32Array(h16.length);
-    for (let i = 0; i < h16.length; i++) HT[i] = h16[i] / 10;
-    CV = new Uint8Array(msg.coverBuf);
+    if (msg.overviewBuf) {
+      OV = decodeTerrainOverview(msg.overviewBuf);
+    }
     self.postMessage({ type: 'ready' });
+    return;
+  }
+  if (msg.type === 'buildTerrain') {
+    try {
+      const { result, transfers } = buildTerrainTileMesh(msg.demBuf);
+      self.postMessage({ type: 'builtTerrain', id: msg.id, key: msg.key, ...result }, transfers);
+    } catch (err) {
+      self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
+    }
     return;
   }
   if (msg.type === 'build') {
     try {
+      activeTile = msg.demBuf ? decodeTerrainTile(msg.demBuf) : null;
       const { result, transfers } = buildChunkMesh(msg.buffer, msg.lod);
+      activeTile = null;
       self.postMessage({ type: 'built', id: msg.id, key: msg.key, ...result }, transfers);
     } catch (err) {
+      activeTile = null;
       self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
     }
   }

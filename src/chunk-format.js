@@ -171,3 +171,139 @@ export function decodeHLOD(buf) {
   }
   return out;
 }
+
+// ── 2-Tier 타일형 DEM 코덱 (HDEM 1000m 타일 + HDEO 전역 개요) ──
+export const TERRAIN_TILE_SIZE = 1000;
+export const DEM_MAGIC = 0x4d454448;          // 'HDEM'
+export const DEM_OVERVIEW_MAGIC = 0x4f454448; // 'HDEO'
+
+export function terrainTileCoords(x, z) {
+  return [Math.floor(x / TERRAIN_TILE_SIZE), Math.floor(z / TERRAIN_TILE_SIZE)];
+}
+
+export function terrainTileKey(tx, tz) {
+  return tx + ',' + tz;
+}
+
+function asDataView(buf) {
+  return ArrayBuffer.isView(buf)
+    ? new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
+    : new DataView(buf);
+}
+
+/**
+ * 1000m 타일형 DEM 인코더 (height_{tx}_{tz}.bin, 기본 n=105 → 33,091 B)
+ * Header (16B LE): u32 magic('HDEM'), u16 version(1), i16 tx, i16 tz, u16 cell, u16 n, u16 halo
+ * Payload: Int16Array(n*n) heights(0.1m) + Uint8Array(n*n) cover(0..7)
+ */
+export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, heights, cover }) {
+  const len = n * n;
+  if (!heights || heights.length < len) throw new Error(`encodeTerrainTile: heights length ${heights?.length} < ${len}`);
+  if (!cover || cover.length < len) throw new Error(`encodeTerrainTile: cover length ${cover?.length} < ${len}`);
+
+  const buf = new ArrayBuffer(16 + len * 3);
+  const dv = new DataView(buf);
+  dv.setUint32(0, DEM_MAGIC, true);
+  dv.setUint16(4, CHUNK_VERSION, true);
+  dv.setInt16(6, tx, true);
+  dv.setInt16(8, tz, true);
+  dv.setUint16(10, cell, true);
+  dv.setUint16(12, n, true);
+  dv.setUint16(14, halo, true);
+
+  let o = 16;
+  for (let i = 0; i < len; i++, o += 2) {
+    dv.setInt16(o, clampI16(heights[i] * QUANT), true);
+  }
+  const u8 = new Uint8Array(buf, 16 + len * 2, len);
+  for (let i = 0; i < len; i++) u8[i] = cover[i] & 255;
+  return buf;
+}
+
+export function decodeTerrainTile(buf) {
+  const dv = asDataView(buf);
+  if (dv.byteLength < 16) throw new Error('Invalid DEM tile: too short');
+  const magic = dv.getUint32(0, true);
+  if (magic !== DEM_MAGIC) throw new Error('Invalid DEM magic: ' + magic.toString(16));
+  const version = dv.getUint16(4, true);
+  if (version !== CHUNK_VERSION) throw new Error('Unsupported DEM version: ' + version);
+  const tx = dv.getInt16(6, true);
+  const tz = dv.getInt16(8, true);
+  const cell = dv.getUint16(10, true);
+  const n = dv.getUint16(12, true);
+  const halo = dv.getUint16(14, true);
+  const len = n * n;
+  if (dv.byteLength < 16 + len * 3) throw new Error(`Truncated DEM tile: ${dv.byteLength} < ${16 + len * 3}`);
+
+  const heights = new Float32Array(len);
+  let o = 16;
+  for (let i = 0; i < len; i++, o += 2) {
+    heights[i] = dv.getInt16(o, true) / QUANT;
+  }
+  const cover = new Uint8Array(len);
+  const srcCover = new Uint8Array(dv.buffer, dv.byteOffset + 16 + len * 2, len);
+  cover.set(srcCover);
+
+  return {
+    version, tx, tz, cell, n, halo,
+    x0: tx * TERRAIN_TILE_SIZE - halo * cell,
+    z0: tz * TERRAIN_TILE_SIZE - halo * cell,
+    heights, cover,
+  };
+}
+
+/**
+ * 저해상도 전역 지형 개요 인코더 (terrain_overview.bin, cell=80m 또는 100m)
+ * Header (20B LE): u32 magic('HDEO'), u16 version(1), u16 cell, f32 x0, f32 z0, u16 nx, u16 nz
+ * Payload: Int16Array(nx*nz) heights(0.1m) + Uint8Array(nx*nz) cover(0..7)
+ */
+export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) {
+  const len = nx * nz;
+  if (!heights || heights.length < len) throw new Error(`encodeTerrainOverview: heights length ${heights?.length} < ${len}`);
+  if (!cover || cover.length < len) throw new Error(`encodeTerrainOverview: cover length ${cover?.length} < ${len}`);
+
+  const buf = new ArrayBuffer(20 + len * 3);
+  const dv = new DataView(buf);
+  dv.setUint32(0, DEM_OVERVIEW_MAGIC, true);
+  dv.setUint16(4, CHUNK_VERSION, true);
+  dv.setUint16(6, cell, true);
+  dv.setFloat32(8, x0, true);
+  dv.setFloat32(12, z0, true);
+  dv.setUint16(16, nx, true);
+  dv.setUint16(18, nz, true);
+
+  let o = 20;
+  for (let i = 0; i < len; i++, o += 2) {
+    dv.setInt16(o, clampI16(heights[i] * QUANT), true);
+  }
+  const u8 = new Uint8Array(buf, 20 + len * 2, len);
+  for (let i = 0; i < len; i++) u8[i] = cover[i] & 255;
+  return buf;
+}
+
+export function decodeTerrainOverview(buf) {
+  const dv = asDataView(buf);
+  if (dv.byteLength < 20) throw new Error('Invalid DEM overview: too short');
+  const magic = dv.getUint32(0, true);
+  if (magic !== DEM_OVERVIEW_MAGIC) throw new Error('Invalid DEM overview magic: ' + magic.toString(16));
+  const version = dv.getUint16(4, true);
+  if (version !== CHUNK_VERSION) throw new Error('Unsupported DEM overview version: ' + version);
+  const cell = dv.getUint16(6, true);
+  const x0 = dv.getFloat32(8, true);
+  const z0 = dv.getFloat32(12, true);
+  const nx = dv.getUint16(16, true);
+  const nz = dv.getUint16(18, true);
+  const len = nx * nz;
+  if (dv.byteLength < 20 + len * 3) throw new Error(`Truncated DEM overview: ${dv.byteLength} < ${20 + len * 3}`);
+
+  const heights = new Float32Array(len);
+  let o = 20;
+  for (let i = 0; i < len; i++, o += 2) {
+    heights[i] = dv.getInt16(o, true) / QUANT;
+  }
+  const cover = new Uint8Array(len);
+  const srcCover = new Uint8Array(dv.buffer, dv.byteOffset + 20 + len * 2, len);
+  cover.set(srcCover);
+
+  return { version, cell, x0, z0, nx, nz, heights, cover };
+}

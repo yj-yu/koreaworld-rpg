@@ -7,6 +7,18 @@
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
   Access-Control-Allow-Origin: *
 
+/chunks/s_*.json
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/height_*.bin
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/terrain_overview.bin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
 /chunks/hlod.bin
   Cache-Control: public, max-age=86400, stale-while-revalidate=86400
   Access-Control-Allow-Origin: *
@@ -31,4 +43,8 @@
 
 /avatar-assets/manifest.json
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/zones/*.glb
+  Cache-Control: public, max-age=31536000, immutable
   Access-Control-Allow-Origin: *

@@ -1,26 +1,113 @@
-// public/data/world.json → public/chunks/manifest.json, c_{tx}_{tz}.bin, hlod.bin
-// 서울 25개 구 전역 확장을 위해 단일 거대 JSON을 500m×500m 바이너리 청크와 원거리 HLOD로 컴파일한다.
+// data/world.json + height.bin + cover.bin → public/chunks/manifest.json, c_{tx}_{tz}.bin, hlod.bin, terrain_overview.bin, height_{tx}_{tz}.bin
+// 서울 25개 구 전역 확장을 위해 단일 거대 JSON/DEM을 500m 바이너리 청크, 원거리 HLOD, 2-Tier 타일형 DEM으로 컴파일한다.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, encodeChunk, encodeHLOD,
+  TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
+  encodeTerrainTile, encodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
 
-const IN_WORLD = 'public/data/world.json';
+const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
+const IN_WORLD = path.join(DATA_DIR, 'world.json');
+const IN_HEIGHT = path.join(DATA_DIR, 'height.bin');
+const IN_COVER = path.join(DATA_DIR, 'cover.bin');
 const OUT_DIR = 'public/chunks';
 
-if (!fs.existsSync(IN_WORLD)) {
-  console.error('Missing', IN_WORLD, '- run npm run build-data first.');
+if (!fs.existsSync(IN_WORLD) || !fs.existsSync(IN_HEIGHT) || !fs.existsSync(IN_COVER)) {
+  console.error('Missing world/DEM inputs in', DATA_DIR, '- run migrate-origin.mjs or build-data.mjs first.');
   process.exit(1);
 }
 
 const t0 = Date.now();
 const W = JSON.parse(fs.readFileSync(IN_WORLD, 'utf8'));
+const hRaw = fs.readFileSync(IN_HEIGHT);
+const cRaw = fs.readFileSync(IN_COVER);
+const H16 = new Int16Array(hRaw.buffer, hRaw.byteOffset, hRaw.byteLength / 2);
+const C8 = new Uint8Array(cRaw.buffer, cRaw.byteOffset, cRaw.byteLength);
 
-// 기존 청크 정리
+// 기존 청크·타일 정리 (구 원점 잔여 파일 제거)
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
+
+// ── 2-Tier 타일형 DEM 생성 (terrain_overview.bin + 1000m height_{tx}_{tz}.bin) ──
+const G = W.grid;
+const gX0 = G.x0, gZ0 = G.z0, gNx = G.nx, gNz = G.nz, gCell = G.cell || 10;
+const gX1 = gX0 + (gNx - 1) * gCell;
+const gZ1 = gZ0 + (gNz - 1) * gCell;
+
+function sampleH(x, z) {
+  const fx = Math.min(Math.max((x - gX0) / gCell, 0), gNx - 1.0001);
+  const fz = Math.min(Math.max((z - gZ0) / gCell, 0), gNz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const ha = H16[j * gNx + i] / 10;
+  const hb = H16[j * gNx + i + 1] / 10;
+  const hc = H16[(j + 1) * gNx + i] / 10;
+  const hd = H16[(j + 1) * gNx + i + 1] / 10;
+  return (ha * (1 - u) + hb * u) * (1 - v) + (hc * (1 - u) + hd * u) * v;
+}
+
+function sampleC(x, z) {
+  const i = Math.min(gNx - 1, Math.max(0, Math.round((x - gX0) / gCell)));
+  const j = Math.min(gNz - 1, Math.max(0, Math.round((z - gZ0) / gCell)));
+  return C8[j * gNx + i];
+}
+
+// Tier 0: 저해상도 전역 지형 개요 (cell=80m)
+const OV_CELL = 80;
+const ovNx = Math.ceil((gX1 - gX0) / OV_CELL) + 1;
+const ovNz = Math.ceil((gZ1 - gZ0) / OV_CELL) + 1;
+const ovH = new Float32Array(ovNx * ovNz);
+const ovC = new Uint8Array(ovNx * ovNz);
+for (let j = 0; j < ovNz; j++) {
+  const z = gZ0 + j * OV_CELL;
+  for (let i = 0; i < ovNx; i++) {
+    const x = gX0 + i * OV_CELL;
+    ovH[j * ovNx + i] = sampleH(x, z);
+    ovC[j * ovNx + i] = sampleC(x, z);
+  }
+}
+const overviewBuf = encodeTerrainOverview({
+  cell: OV_CELL, x0: gX0, z0: gZ0, nx: ovNx, nz: ovNz, heights: ovH, cover: ovC,
+});
+fs.writeFileSync(path.join(OUT_DIR, 'terrain_overview.bin'), Buffer.from(overviewBuf));
+
+// Tier 1: 1000m 타일형 DEM (105x105, halo=2 = 20m, 33,091 B/tile)
+const DEM_CELL = 10;
+const DEM_HALO = 2;
+const DEM_N = Math.round(TERRAIN_TILE_SIZE / DEM_CELL) + 1 + DEM_HALO * 2; // 105
+const ttxMin = Math.floor(gX0 / TERRAIN_TILE_SIZE);
+const ttxMax = Math.floor(gX1 / TERRAIN_TILE_SIZE);
+const ttzMin = Math.floor(gZ0 / TERRAIN_TILE_SIZE);
+const ttzMax = Math.floor(gZ1 / TERRAIN_TILE_SIZE);
+const terrainTiles = [];
+let totalTerrainBytes = 0;
+const tileH = new Float32Array(DEM_N * DEM_N);
+const tileC = new Uint8Array(DEM_N * DEM_N);
+
+for (let tz = ttzMin; tz <= ttzMax; tz++) {
+  for (let tx = ttxMin; tx <= ttxMax; tx++) {
+    const baseX = tx * TERRAIN_TILE_SIZE - DEM_HALO * DEM_CELL;
+    const baseZ = tz * TERRAIN_TILE_SIZE - DEM_HALO * DEM_CELL;
+    for (let lj = 0; lj < DEM_N; lj++) {
+      const z = baseZ + lj * DEM_CELL;
+      for (let li = 0; li < DEM_N; li++) {
+        const x = baseX + li * DEM_CELL;
+        const idx = lj * DEM_N + li;
+        tileH[idx] = sampleH(x, z);
+        tileC[idx] = sampleC(x, z);
+      }
+    }
+    const tBuf = encodeTerrainTile({
+      tx, tz, cell: DEM_CELL, n: DEM_N, halo: DEM_HALO, heights: tileH, cover: tileC,
+    });
+    const tFile = `height_${tx}_${tz}.bin`;
+    fs.writeFileSync(path.join(OUT_DIR, tFile), Buffer.from(tBuf));
+    terrainTiles.push(terrainTileKey(tx, tz));
+    totalTerrainBytes += tBuf.byteLength;
+  }
+}
 
 const chunks = new Map();
 const getChunk = (tx, tz) => {
@@ -236,13 +323,26 @@ if (W.snu) {
   });
 }
 
-// 초기 스폰(서울대입구) 3×3 청크 전송량 계산
+// 초기 스폰(서울대입구) 3×3 청크 + 초기 DEM 타일 전송량 계산
 const spawn = W.places.find(p => p.name === '서울대입구') || { x: 0, z: 0 };
 const [stx, stz] = chunkCoords(spawn.x, spawn.z);
 let initial3x3Bytes = 0;
+const terrainTileSet = new Set(terrainTiles);
+const initDemKeys = new Set();
 for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-  const meta = chunkIndex[chunkKey(stx + dx, stz + dz)];
+  const cx = stx + dx, cz = stz + dz;
+  const meta = chunkIndex[chunkKey(cx, cz)];
   if (meta) initial3x3Bytes += meta.bytes;
+  const tk = terrainTileKey(Math.floor(cx / 2), Math.floor(cz / 2));
+  if (terrainTileSet.has(tk)) initDemKeys.add(tk);
+}
+const tileBytesEach = 16 + DEM_N * DEM_N * 3;
+const initialTerrainBytes = overviewBuf.byteLength + initDemKeys.size * tileBytesEach;
+const initialBootBytes = initial3x3Bytes + initialTerrainBytes + hlodBuf.byteLength;
+
+if (initialBootBytes >= 8 * 1e6) {
+  console.error(`Initial boot transfer ${(initialBootBytes / 1e6).toFixed(2)} MB exceeds 8 MB budget!`);
+  process.exit(1);
 }
 
 const manifest = {
@@ -254,7 +354,15 @@ const manifest = {
   grid: W.grid,
   origin: W.origin,
   boundary: W.boundary,
-  terrain: { height: 'data/height.bin', cover: 'data/cover.bin' },
+  terrain: {
+    tiled: true,
+    tileSize: TERRAIN_TILE_SIZE,
+    cell: DEM_CELL,
+    halo: DEM_HALO,
+    overview: 'chunks/terrain_overview.bin',
+    template: 'chunks/height_{tx}_{tz}.bin',
+    tiles: terrainTiles,
+  },
   hlod: { file: 'chunks/hlod.bin', blocks: hlodBlocks.length, bytes: hlodBuf.byteLength },
   places: W.places,
   namedBuildings,
@@ -267,7 +375,12 @@ const manifest = {
     roads: totalR,
     totalChunkBytes: totalBytes,
     hlodBytes: hlodBuf.byteLength,
+    terrainTiles: terrainTiles.length,
+    terrainOverviewBytes: overviewBuf.byteLength,
+    totalTerrainBytes,
     initial3x3Bytes,
+    initialTerrainBytes,
+    initialBootBytes,
   },
 };
 
@@ -277,7 +390,8 @@ fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), manifestJson);
 console.log(
   `Built ${chunks.size} chunks (${totalB.toLocaleString()} buildings, ${totalR.toLocaleString()} road runs) in ${Date.now() - t0}ms\n` +
   `  chunks total: ${(totalBytes / 1e6).toFixed(2)} MB (avg ${(totalBytes / chunks.size / 1024).toFixed(1)} KB/chunk)\n` +
-  `  initial 3x3:  ${(initial3x3Bytes / 1024).toFixed(1)} KB\n` +
+  `  terrain DEM:  ${terrainTiles.length} tiles (${(totalTerrainBytes / 1e6).toFixed(2)} MB, ${(tileBytesEach / 1024).toFixed(1)} KB/tile) + overview ${(overviewBuf.byteLength / 1024).toFixed(1)} KB\n` +
+  `  initial 3x3:  ${(initial3x3Bytes / 1024).toFixed(1)} KB chunks + ${(initialTerrainBytes / 1024).toFixed(1)} KB DEM (${initDemKeys.size} tiles + overview) = ${(initialBootBytes / 1024).toFixed(1)} KB boot\n` +
   `  hlod.bin:     ${(hlodBuf.byteLength / 1024).toFixed(1)} KB (${hlodBlocks.length} skyline blocks)\n` +
   `  manifest:     ${(manifestJson.length / 1024).toFixed(1)} KB`
 );

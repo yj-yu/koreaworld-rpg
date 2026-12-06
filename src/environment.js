@@ -1,4 +1,4 @@
-// S-Map 영감 환경 컨트롤러: 시간대(아침·정오·노을·야경) · 건물 투명화(Cutaway) · 화질(저/중/고) · F3 성능 계측
+// S-Map 영감 환경 컨트롤러: 시간대(아침·정오·노을·야경) · 건물 투명화(Cutaway) · 화질(저/중/고) · F3 Zero-GC 성능 계측
 import * as THREE from 'three';
 
 const TOD_PRESETS = [
@@ -39,7 +39,7 @@ const TOD_PRESETS = [
 const QUALITY_ORDER = ['high', 'med', 'low'];
 const QUALITY_LABEL = { high: '고화질', med: '중화질', low: '저화질' };
 
-export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast }) {
+export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, landmarks = null, onToast }) {
   let todIndex = 0;
   let cutaway = false;
   let qualityIdx = 0;
@@ -68,6 +68,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
       streamer.mats.shop.emissiveIntensity = p.shopGlow;
       streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
+    landmarks?.setTod?.(p);
     return p;
   }
 
@@ -77,7 +78,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     return p;
   }
 
-  // S-Map 영감 건물 투명화 (Cutaway X-ray)
+  // S-Map 영감 건물 투명화 (Cutaway X-ray): transparent/opacity/depthWrite만 변경해 GLSL 셰이더 재컴파일(히치) 방지
   function toggleCutaway(force) {
     cutaway = force != null ? !!force : !cutaway;
     const m = streamer?.mats;
@@ -86,14 +87,13 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
         m[k].transparent = cutaway;
         m[k].opacity = cutaway ? 0.34 : 1.0;
         m[k].depthWrite = !cutaway;
-        m[k].needsUpdate = true;
       }
       if (streamer.hlod?.mat) {
         streamer.hlod.mat.transparent = cutaway;
         streamer.hlod.mat.opacity = cutaway ? 0.25 : 1.0;
-        streamer.hlod.mat.needsUpdate = true;
       }
     }
+    landmarks?.setCutaway?.(cutaway);
     onToast?.(cutaway ? '🔍 S-Map 투명화 ON (도로·구조 투시)' : '🏢 S-Map 투명화 OFF');
     return cutaway;
   }
@@ -123,14 +123,19 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     return q;
   }
 
-  // ── F3 실시간 성능 HUD & 텔레메트리 (제로-GC 계측) ────────────
-  const frameTimes = new Float32Array(60);
-  const sortScratch = new Float32Array(60);
+  // ── F3 실시간 Zero-GC 성능 HUD & p95/p99 텔레메트리 ─────────
+  const BUF_LEN = 120;
+  const frameTimes = new Float32Array(BUF_LEN);
+  const sortScratch = new Float32Array(BUF_LEN);
   let ftIdx = 0, ftCount = 0;
   let hudEl = document.getElementById('perf');
   let perfVisible = false;
   let lastHudPaint = 0;
-  let latestPerf = { fps: 0, p99ms: 0, calls: 0, tris: 0, heapMB: 0 };
+  const latestPerf = {
+    fps: 0, frameMs: 0, avgMs: 0, p95: 0, p99: 0, p99ms: 0,
+    calls: 0, tris: 0, triangles: 0, geometries: 0, textures: 0, heapMB: 0,
+    quality: 'high', tod: 'noon', cutaway: false, chunks: null,
+  };
 
   function togglePerf() {
     perfVisible = !perfVisible;
@@ -138,56 +143,77 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     return perfVisible;
   }
 
+  function computePercentiles() {
+    const n = ftCount;
+    if (n === 0) return;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const v = frameTimes[i];
+      sortScratch[i] = v;
+      sum += v;
+    }
+    // Zero-GC 제자리 삽입 정렬 (n <= 120, < 0.01ms)
+    for (let i = 1; i < n; i++) {
+      const x = sortScratch[i];
+      let j = i - 1;
+      while (j >= 0 && sortScratch[j] > x) {
+        sortScratch[j + 1] = sortScratch[j];
+        j--;
+      }
+      sortScratch[j + 1] = x;
+    }
+    const avgMs = sum / n;
+    const p95 = sortScratch[Math.min(n - 1, Math.floor(n * 0.95))];
+    const p99 = sortScratch[Math.min(n - 1, Math.floor(n * 0.99))];
+    latestPerf.fps = avgMs > 0 ? Math.round(1000 / avgMs) : 0;
+    latestPerf.frameMs = +avgMs.toFixed(1);
+    latestPerf.avgMs = +avgMs.toFixed(1);
+    latestPerf.p95 = +p95.toFixed(1);
+    latestPerf.p99 = +p99.toFixed(1);
+    latestPerf.p99ms = +p99.toFixed(1);
+  }
+
+  function refreshLiveTelemetry() {
+    const info = renderer.info.render;
+    const mem = renderer.info.memory;
+    latestPerf.calls = info.calls;
+    latestPerf.tris = info.triangles;
+    latestPerf.triangles = info.triangles;
+    latestPerf.geometries = mem.geometries;
+    latestPerf.textures = mem.textures;
+    latestPerf.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0;
+    latestPerf.quality = QUALITY_ORDER[qualityIdx];
+    latestPerf.tod = TOD_PRESETS[todIndex].id;
+    latestPerf.cutaway = cutaway;
+    latestPerf.chunks = streamer ? streamer.stats() : null;
+    if (ftCount > 0) computePercentiles();
+    return latestPerf;
+  }
+
   function recordFrame(dtSec) {
     const ms = dtSec * 1000;
     frameTimes[ftIdx] = ms;
-    ftIdx = (ftIdx + 1) % frameTimes.length;
-    if (ftCount < frameTimes.length) ftCount++;
+    ftIdx = (ftIdx + 1) % BUF_LEN;
+    if (ftCount < BUF_LEN) ftCount++;
 
     const now = performance.now();
     if (now - lastHudPaint < 350) return;
     lastHudPaint = now;
 
-    let sum = 0;
-    for (let i = 0; i < ftCount; i++) {
-      const v = frameTimes[i];
-      sum += v;
-      // 삽입 정렬로 별도 배열/클로저 할당 없이 p99 계산
-      let j = i - 1;
-      while (j >= 0 && sortScratch[j] > v) {
-        sortScratch[j + 1] = sortScratch[j];
-        j--;
-      }
-      sortScratch[j + 1] = v;
-    }
-    const avgMs = sum / (ftCount || 1);
-    const p99Idx = Math.min(Math.max(0, ftCount - 1), Math.floor(ftCount * 0.98));
-    const p99Ms = ftCount ? sortScratch[p99Idx] : avgMs;
-    const fps = avgMs > 0 ? Math.round(1000 / avgMs) : 0;
-    const info = renderer.info.render;
-    const heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0;
-    const cs = streamer ? streamer.stats() : null;
-
-    latestPerf.fps = fps;
-    latestPerf.avgMs = +avgMs.toFixed(1);
-    latestPerf.p99ms = +p99Ms.toFixed(1);
-    latestPerf.calls = info.calls;
-    latestPerf.tris = info.triangles;
-    latestPerf.heapMB = heapMB;
-    latestPerf.quality = QUALITY_ORDER[qualityIdx];
-    latestPerf.tod = TOD_PRESETS[todIndex].id;
-    latestPerf.cutaway = cutaway;
-    latestPerf.chunks = cs;
+    computePercentiles();
+    refreshLiveTelemetry();
 
     if (perfVisible && hudEl) {
+      const cs = latestPerf.chunks;
       const zh = cs?.zeroHitch;
       hudEl.innerHTML =
-        `<b>⚡ PERF (F3)</b> · ${QUALITY_LABEL[latestPerf.quality]} · ${TOD_PRESETS[todIndex].id}<br>` +
-        `FPS: <b>${fps}</b> (p99 ${latestPerf.p99ms} ms)<br>` +
-        `Draw Calls: <b>${info.calls}</b> / 220 (목표 ≤130) · Tris: ${(info.triangles / 1000).toFixed(0)}k<br>` +
-        (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued}${zh ? ` C:${zh.commitQueue} ${zh.lastCommitMs}ms` : ''})<br>` +
-              `Streamed: ${(cs.bytesFetched / 1024).toFixed(0)} KB · HLOD: ${cs.hlodBlocks}<br>` : '') +
-        (heapMB ? `JS Heap: ${heapMB} MB` : '');
+        `<b>⚡ PERF (F3)</b> · ${QUALITY_LABEL[latestPerf.quality]} · ${latestPerf.tod}<br>` +
+        `FPS: <b>${latestPerf.fps}</b> (p95 ${latestPerf.p95} · p99 ${latestPerf.p99} ms)<br>` +
+        `Draw Calls: <b>${latestPerf.calls}</b> / 220 (목표 ≤120) · Tris: ${(latestPerf.triangles / 1000).toFixed(0)}k<br>` +
+        (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued}, C:${cs.commitQueueLen ?? 0}${zh ? ` ${zh.lastCommitMs}ms` : ''})<br>` +
+              `DEM: ${cs.terrainLoaded ?? 0}/${cs.terrainTotal ?? 0} · Streamed: ${(cs.bytesFetched / 1024).toFixed(0)} KB · HLOD: ${cs.hlodBlocks}<br>` : '') +
+        `VRAM: geo=${latestPerf.geometries} tex=${latestPerf.textures}` +
+        (latestPerf.heapMB ? ` · Heap: ${latestPerf.heapMB} MB` : '');
     }
   }
 
@@ -195,7 +221,8 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   return {
     applyTod, cycleTod, toggleCutaway, setQuality, cycleQuality,
     togglePerf, recordFrame,
-    get perf() { return latestPerf; },
+    get tod() { return TOD_PRESETS[todIndex].id; },
+    get perf() { return refreshLiveTelemetry(); },
     get cutaway() { return cutaway; },
   };
 }

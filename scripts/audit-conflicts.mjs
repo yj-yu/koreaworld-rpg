@@ -1,8 +1,17 @@
-// public/data/world.json 겹침 점검: 건물끼리, 건물과 차도, 서울대 에셋 자리와 city 건물·길
+// data/world.json (fallback: public/data/world.json) 겹침 점검: 건물끼리, 건물과 차도, 서울대 에셋 자리와 city 건물·길
 // 결과: audit/conflicts.json (목록), audit/inventory.json (real-world-reconstruction 감사용 목록)
 // 사용: node scripts/audit-conflicts.mjs [--fix]   --fix면 겹친 건물 중 작은 쪽을 world.json에서 뺀다
 import fs from 'node:fs';
-const W = JSON.parse(fs.readFileSync('public/data/world.json'));
+
+const WORLD_PATH = fs.existsSync('data/world.json')
+  ? 'data/world.json'
+  : 'public/data/world.json';
+if (!fs.existsSync(WORLD_PATH)) {
+  console.error('Missing world.json (checked data/world.json and public/data/world.json)');
+  process.exit(1);
+}
+
+const W = JSON.parse(fs.readFileSync(WORLD_PATH, 'utf8'));
 const FIX = process.argv.includes('--fix');
 const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz; let t = L ? ((px - ax) * dx + (pz - az) * dz) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - ax - t * dx, pz - az - t * dz); };
@@ -37,15 +46,18 @@ for (const r of roads) {
     }
   }
 }
+const nonBridgeRoadConflicts = br.filter(x => !x.bridge).length;
+
 // 3) 서울대 에셋 자리 침범
 const poly = W.snu?.poly || [];
 const inCampus = (x, z) => poly.length && pip(x, z, poly);
 const bc = B.filter(b => inCampus(b.cx, b.cz)).map(b => b.i);
 const rc = roads.filter(r => { for (let k = 0; k < r.P.length; k += 2) if (inCampus(r.P[k], r.P[k + 1])) return true; return false; }).map(r => r.i);
 
-const out = { generated: new Date().toISOString(), buildings: B.length, osm: W.bml, overture: B.length - W.bml, roads: roads.length,
+const out = { generated: new Date().toISOString(), source: WORLD_PATH, buildings: B.length, osm: W.bml, overture: B.length - W.bml, roads: roads.length,
   buildingOverlap: bb.length, buildingOverlapBySource: bb.reduce((m, x) => (m[x.src] = (m[x.src] || 0) + 1, m), {}),
-  buildingOnRoad: br.length, buildingOnRoadBySource: br.reduce((m, x) => (m[x.src + (x.bridge ? '+bridge' : '')] = (m[x.src + (x.bridge ? '+bridge' : '')] || 0) + 1, m), {}),
+  buildingOnRoad: br.length, buildingOnRoadNonBridge: nonBridgeRoadConflicts,
+  buildingOnRoadBySource: br.reduce((m, x) => (m[x.src + (x.bridge ? '+bridge' : '')] = (m[x.src + (x.bridge ? '+bridge' : '')] || 0) + 1, m), {}),
   campusBuildings: bc.length, campusRoads: rc.length };
 console.log(out);
 fs.mkdirSync('audit', { recursive: true });
@@ -56,6 +68,7 @@ if (FIX) {
   const drop = new Set();
   for (const x of bb) { const a = B[x.a], b = B[x.b]; const loser = a.src !== b.src ? (a.src === 'overture' ? a : b) : (a.A < b.A ? a : b); drop.add(loser.i); }
   for (const x of br) if (!x.bridge) drop.add(x.building); // 차도가 관통하면 길을 살린다 (고가·필로티 구조물)
+  for (const idx of bc) drop.add(idx);
   const keep = W.b.filter((_, i) => !drop.has(i));
   const osmKept = W.b.slice(0, W.bml).filter((_, i) => !drop.has(i)).length;
   // 이름 번호 다시 매기기
@@ -70,8 +83,8 @@ if (FIX) {
       for (let k = 0; k < P.length; k += 2) { if (inCampus(P[k], P[k + 1])) flush(); else run.push(P[k], P[k + 1]); } flush(); });
     console.log('fix: roads', W.r.length, '→', nr.length); W.r = nr; W.rn = nrn;
   }
-  fs.writeFileSync('public/data/world.json', JSON.stringify(W));
-  console.log('fix: removed', drop.size, 'buildings →', W.b.length);
+  fs.writeFileSync(WORLD_PATH, JSON.stringify(W));
+  console.log('fix: removed', drop.size, 'buildings →', W.b.length, 'saved to', WORLD_PATH);
 }
 
 // 감사 목록 (real-world-reconstruction audit_map.py 형식)
@@ -82,3 +95,9 @@ const inv = [
   ...(W.snu ? [{ id: 'landmark:snu-campus', kind: 'landmark', revision: rev, note: 'gwanak-rpg 에셋' }] : []),
 ];
 fs.writeFileSync('audit/inventory.json', JSON.stringify(inv));
+
+const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0;
+if (!FIX && hasConflict) {
+  console.error(`[FAIL] Conflict audit failed: buildingOverlap=${bb.length}, buildingOnRoadNonBridge=${nonBridgeRoadConflicts}, campusBuildings=${bc.length}, campusRoads=${rc.length}`);
+  process.exit(1);
+}

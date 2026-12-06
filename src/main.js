@@ -1,10 +1,11 @@
-// 서울 오픈월드 RPG — 500m 바이너리 청크 스트리밍 · Web Worker · 3-Tier LOD · S-Map 환경
+// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
-  assetUrl, initTerrainData, heightAt as demHeightAt, buildTerrain, createChunkStreamer,
-  pointInPoly, bounds,
+  assetUrl, initTerrainOverview, heightAt, coverAt, buildTerrainOverview,
+  createChunkStreamer, pointInPoly, bounds,
 } from './streamer.js';
+import { SEOUL_DISTRICTS } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
@@ -27,7 +28,7 @@ renderer.toneMappingExposure = 0.56;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 14000);
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 24000);
 const zeroHitch = createZeroHitch({ renderer, scene, camera });
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -35,12 +36,12 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
 });
 
-const sky = new Sky(); sky.scale.setScalar(25000); scene.add(sky);
+const sky = new Sky(); sky.scale.setScalar(50000); scene.add(sky);
 const su = sky.material.uniforms;
 su.turbidity.value = 3.8; su.rayleigh.value = 1.35; su.mieCoefficient.value = 0.004; su.mieDirectionalG.value = 0.8;
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(195));
 su.sunPosition.value.copy(sunDir);
-scene.fog = new THREE.Fog(0xb7c7d6, 950, 7500);
+scene.fog = new THREE.Fog(0xb7c7d6, 950, 11500);
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5444, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true;
@@ -49,9 +50,13 @@ Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -14
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
-// ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
-let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager, createAvatarManager, createTrafficManager, createQuestManager;
-const heightAt = (x, z) => zones?.heightAt?.(x, z) ?? demHeightAt(x, z);
+// 그림자 맵 텍셀 스냅 단위 (280m / 2048 ≈ 0.1367m) — 그림자 울렁임(swimming) 제거
+const SHADOW_TEXEL = 280 / 2048;
+const snapTexel = v => Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL;
+
+// ── 스트리밍 부팅 (2-Tier 타일형 DEM + 초기 3×3 청크 + HLOD) ─────
+let manifest, streamer, coll, map, zones, env, hanRiver;
+let createFleetManager, createAvatarManager, createTrafficManager, createQuestManager, createSubwaySystem, createWeatherSystem, createMobileTouch;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -63,38 +68,51 @@ try {
     return r.json();
   });
 
-  await step('지형 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);
-  const [heightBuf, coverBuf, hlodBuf] = await Promise.all([
-    fetch(assetUrl(manifest.terrain.height)).then(r => r.arrayBuffer()),
-    fetch(assetUrl(manifest.terrain.cover)).then(r => r.arrayBuffer()),
+  await step('전역 지형 개요 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);
+  const [overviewBuf, hlodBuf] = await Promise.all([
+    fetch(assetUrl(manifest.terrain.overview)).then(r => {
+      if (!r.ok) throw new Error('terrain_overview.bin HTTP ' + r.status);
+      return r.arrayBuffer();
+    }),
     manifest.hlod?.file ? fetch(assetUrl(manifest.hlod.file)).then(r => r.arrayBuffer()) : Promise.resolve(null),
   ]);
 
-  initTerrainData(manifest.grid, heightBuf, coverBuf);
-  await step('지형 · 한강 교량 27개 생성 중…', 0.52);
-  buildTerrain(scene);
+  initTerrainOverview(manifest.grid, overviewBuf);
+  await step('지형 스커트 · 한강 교량 27개 생성 중…', 0.50);
+  buildTerrainOverview(scene);
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
-  await step('Web Worker 스트리머 초기화 중…', 0.62);
-  streamer = createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf, zeroHitch);
+  await step('Web Worker 스트리머 초기화 중…', 0.60);
+  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch);
   coll = streamer.collider;
   for (const z of manifest.zones || []) coll.addExtra(zoneFootprints(z));
 
   spawn = manifest.places.find(p => p.name === '서울대입구') || { x: 0, z: 0 };
-  await step('주변 3×3 청크 오프스레드 빌드 중…', 0.78);
-  await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(0.78 + f * 0.14));
+  await step('주변 1000m DEM · 3×3 청크 오프스레드 빌드 중…', 0.72);
+  await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(0.72 + f * 0.16));
 
-  await step('지도 · 특화 구역 · 차량 플릿 연결 중…', 0.94);
+  await step('지도 · 25구 지하철 · 날씨 · 차량 · 퀘스트 연결 중…', 0.90);
   map = makeMap(manifest);
   zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
-  }, { origin: manifest.origin, coll, isCutaway: () => env?.cutaway });
-  [{ createFleetManager }, { createAvatarManager }, { createTrafficManager }, { createQuestManager }] = await Promise.all([
+  }, { origin: manifest.origin, coll });
+  [
+    { createFleetManager },
+    { createAvatarManager },
+    { createTrafficManager },
+    { createQuestManager },
+    { createSubwaySystem },
+    { createWeatherSystem },
+    { createMobileTouch },
+  ] = await Promise.all([
     import('./fleet/index.js'),
     import('./avatar/index.js'),
     import('./traffic/index.js'),
     import('./quests/index.js'),
+    import('./subway.js'),
+    import('./weather.js'),
+    import('./mobile-touch.js'),
   ]);
 
   env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
@@ -102,23 +120,23 @@ try {
   $('lmsg').textContent = '불러오지 못했어요: ' + e.message; console.error(e); throw e;
 }
 
+// 서울 25개 자치구 전역 바운딩 박스 합집합 (lat 37.41..37.71, lon 126.75..127.20)
 const B = bounds();
-const seoulBox = {
-  x0: (126.750 - manifest.origin.lon) * manifest.origin.kx,
-  x1: (127.200 - manifest.origin.lon) * manifest.origin.kx,
-  z0: -(37.710 - manifest.origin.lat) * manifest.origin.kz,
-  z1: -(37.415 - manifest.origin.lat) * manifest.origin.kz,
+const seoulX0 = (126.75 - manifest.origin.lon) * manifest.origin.kx;
+const seoulX1 = (127.20 - manifest.origin.lon) * manifest.origin.kx;
+const seoulZ0 = -(37.71 - manifest.origin.lat) * manifest.origin.kz;
+const seoulZ1 = -(37.41 - manifest.origin.lat) * manifest.origin.kz;
+const WORLD_BOUNDS = {
+  x0: Math.min(B.x0, seoulX0),
+  x1: Math.max(B.x1, seoulX1),
+  z0: Math.min(B.z0, seoulZ0),
+  z1: Math.max(B.z1, seoulZ1),
 };
 const boundary = manifest.boundary || [];
+
 function clampWorld(p) {
-  if (zones?.clamp?.(p)) return;
-  if (st.mode === 'fly' || fleet?.isAircraft || p.x < B.x0 - 20 || p.x > B.x1 + 20 || p.z < B.z0 - 20 || p.z > B.z1 + 20) {
-    p.x = Math.min(seoulBox.x1 - 5, Math.max(seoulBox.x0 + 5, p.x));
-    p.z = Math.min(seoulBox.z1 - 5, Math.max(seoulBox.z0 + 5, p.z));
-    return;
-  }
-  p.x = Math.min(B.x1 - 5, Math.max(B.x0 + 5, p.x));
-  p.z = Math.min(B.z1 - 5, Math.max(B.z0 + 5, p.z));
+  p.x = Math.min(WORLD_BOUNDS.x1 - 5, Math.max(WORLD_BOUNDS.x0 + 5, p.x));
+  p.z = Math.min(WORLD_BOUNDS.z1 - 5, Math.max(WORLD_BOUNDS.z0 + 5, p.z));
 }
 
 // ── 캐릭터 · 차량/항공 플릿 ───────────────────────────────
@@ -144,6 +162,8 @@ const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabel
 
 // ── 상태 ─────────────────────────────────────────────
 const skins = { suit: makeSuit(), casual: makePerson() };
+skins.suit.name = 'player';
+skins.casual.name = 'player';
 let person = skins.suit; scene.add(person);
 let avatar = null;
 function setSkinMode(mode, silent = false) {
@@ -194,16 +214,50 @@ const traffic = createTrafficManager({
   scene, manifest, heightAt, st, onToast: toast,
   onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
 });
+
+const weather = createWeatherSystem({
+  scene, origin: manifest.origin, streamer, onToast: toast, autoFetch: true,
+});
+const subway = createSubwaySystem({
+  scene, origin: manifest.origin, heightAt,
+  onTeleport: (x, z) => teleport(x, z),
+  onToast: toast,
+});
 let quests = null;
 
 const keys = new Set();
+const triggerActionG = () => {
+  if (st.mode === 'walk' && subway.interactAtEntrance(st.pos)) return;
+  setMode(st.mode === 'fly' ? 'walk' : 'fly');
+};
+const mobile = createMobileTouch({
+  renderer, sun, env, st, keys,
+  vehicles: fleet, subway, map,
+  quests: { toggle: () => quests?.toggle() },
+  avatar: { openModal: () => avatar?.toggleWardrobe(true) },
+  onToggleCar: () => toggleCar(),
+  onActionG: triggerActionG,
+  onToast: toast,
+});
+
 addEventListener('keydown', e => {
   if (e.repeat) return;
+  if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+    if (e.code === 'Escape') {
+      document.activeElement.blur();
+      if (subway.modalOpen) subway.toggleModal(false);
+      if (map.bigOpen) map.toggleBig(st);
+      if (quests?.open) quests.toggle(false);
+    }
+    return;
+  }
   keys.add(e.code);
   if (e.code === 'KeyF') toggleCar();
   if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
+  if (e.code === 'KeyU') subway.toggleModal();
   if (e.code === 'KeyJ') quests?.toggle();
+  if (e.code === 'KeyN') weather.cycleWeather();
   if (e.code === 'KeyL') fleet.toggleSiren();
   if (e.code === 'KeyP') {
     if (st.mode === 'walk') {
@@ -214,7 +268,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && !fleet.paraOpen && st.vy < -2) {
     fleet.deployParachute(person);
   }
-  if (e.code === 'KeyG') setMode(st.mode === 'fly' ? 'walk' : 'fly');
+  if (e.code === 'KeyG') triggerActionG();
   if (e.code === 'KeyM') map.toggleBig(st);
   if (e.code === 'KeyK') {
     if (e.shiftKey) avatar.toggleWardrobe();
@@ -229,6 +283,7 @@ addEventListener('keydown', e => {
     if (fleet.garageOpen) fleet.toggleGarage(false);
     if (map.bigOpen) map.toggleBig(st);
     if (avatar.wardrobeOpen) avatar.toggleWardrobe(false);
+    if (subway.modalOpen) subway.toggleModal(false);
     if (quests?.open) quests.toggle(false);
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -238,7 +293,9 @@ addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!document.pointerLockElement && !avatar.wardrobeOpen && !quests?.open) canvas.requestPointerLock?.()?.catch?.(() => {});
+  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open) {
+    canvas.requestPointerLock?.()?.catch?.(() => {});
+  }
 });
 let drag = null;
 canvas.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; });
@@ -321,37 +378,55 @@ function toggleCar(forceSummon = false) {
 async function teleport(x, z) {
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
+  if (Math.hypot(x - st.pos.x, z - st.pos.z) > 1800) {
+    streamer.preempt(x, z);
+  }
   st.pos.set(x, 0, z);
   coll.push(st.pos, 0.4);
   st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
   st.vy = 0;
   velVec.set(0, 0, 0);
+  person.position.copy(st.pos);
   updateCamera(1 / 60);
   streamer.update(st.pos, null, true, camera);
   zones.update(st.pos);
   traffic.onTeleport(st.pos);
   quests?.onTeleport?.(st.pos);
+  subway.refreshHeights?.();
   coll.push(st.pos, 0.4);
   st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
-  if (zones && (x < B.x0 + 120 || x > B.x1 - 120 || z < B.z0 + 120 || z > B.z1 - 120)) {
+  person.position.copy(st.pos);
+  updateCamera(1 / 60);
+  if (zones?.ensureAt && (x < B.x0 + 120 || x > B.x1 - 120 || z < B.z0 + 120 || z > B.z1 - 120)) {
     await zones.ensureAt(x, z);
-    coll.push(st.pos, 0.4);
     st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+    person.position.copy(st.pos);
     updateCamera(1 / 60);
-    quests?.onTeleport?.(st.pos);
   }
 }
 map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 
-// 바로 가기
+// 바로 가기 (서울 25개 구 핵심 거점 & 4대 대학 캠퍼스)
 {
   const J = $('jump');
-  J.innerHTML = '<div class="h">바로 가기</div>';
+  J.innerHTML = '<div class="h">서울 전역 바로 가기</div>';
   const pick = [
-    ['서울대입구역', '서울대입구'], ['신림역', '신림'], ['봉천역', '봉천'], ['낙성대역', '낙성대'], ['녹두거리', '녹두거리'],
-    ['서울대학교', null, 126.9515, 37.4600], ['서울과기대 (노원)', null, 127.0769, 37.6302],
-    ['서울시립대 (동대문)', null, 127.0554, 37.5834], ['한국체대 (송파)', null, 127.1316, 37.5177],
-    ['관악산 연주대', null, 126.9640, 37.4450], ['보라매공원', '보라매공원'], ['신림동 도림천', null, 126.9298, 37.4826],
+    ['광화문·경복궁', null, 126.9769, 37.5735],
+    ['서울시청', null, 126.9780, 37.5662],
+    ['강남역·테헤란로', null, 127.0276, 37.4979],
+    ['여의도·IFC', null, 126.9255, 37.5248],
+    ['잠실 롯데타워', null, 127.1025, 37.5125],
+    ['남산서울타워', null, 126.9882, 37.5512],
+    ['홍대입구', null, 126.9245, 37.5572],
+    ['동대문 DDP', null, 127.0092, 37.5665],
+    ['서울역', null, 126.9707, 37.5547],
+    ['성수·서울숲', null, 127.0445, 37.5446],
+    ['반포 한강공원', null, 126.9960, 37.5105],
+    ['서울대입구역', '서울대입구'],
+    ['서울대(샤정문)', null, 126.9483, 37.4666],
+    ['서울과기대(노원)', null, 127.0769, 37.6302],
+    ['서울시립대(동대문)', null, 127.0554, 37.5834],
+    ['한국체대(송파)', null, 127.1316, 37.5177],
   ];
   for (const [label, name, lon, lat] of pick) {
     let x, z;
@@ -363,12 +438,13 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
   }
 }
 
-// ── 갱신 (프레임당 GC 할당 0건) ─────────────────────────
+// ── Zero-GC 스크래치 벡터 & 갱신 루프 ─────────────────────
 const tmp = new THREE.Vector3();
 const velVec = new THREE.Vector3();
 const _flyDir = new THREE.Vector3();
 const _flyRight = new THREE.Vector3();
 const _flyWant = new THREE.Vector3();
+const _camFwd = new THREE.Vector3(0, 0, -1);
 
 function updateWalk(dt) {
   if (fleet.paraOpen && fleet.updateParachuteMotion(person, keys, dt, velVec)) {
@@ -436,6 +512,18 @@ let photo = null;
 async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap = 20) {
   let x = (lon - manifest.origin.lon) * manifest.origin.kx;
   let z = -(lat - manifest.origin.lat) * manifest.origin.kz;
+  if (st.mode === 'drive') setMode('walk');
+  fleet.stowParachute(true);
+  x = Math.min(WORLD_BOUNDS.x1 - 5, Math.max(WORLD_BOUNDS.x0 + 5, x));
+  z = Math.min(WORLD_BOUNDS.z1 - 5, Math.max(WORLD_BOUNDS.z0 + 5, z));
+  if (Math.hypot(x - st.pos.x, z - st.pos.z) > 1800) {
+    streamer.preempt(x, z);
+  }
+  st.pos.set(x, heightAt(x, z), z);
+  st.vy = 0;
+  st.flyVel.set(0, 0, 0);
+  velVec.set(0, 0, 0);
+  person.position.copy(st.pos);
   await streamer.ensureInitial(x, z);
   if (snap) {
     const r = streamer.nearestRoad(x, z, snap);
@@ -443,31 +531,36 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   }
   teleport(x, z);
   photo = { x, z, h: heading * Math.PI / 180, eye, p: pitch * Math.PI / 180 };
-  camera.fov = fov; camera.updateProjectionMatrix(); person.visible = false;
+  if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  person.visible = false;
   updateCamera(1 / 60);
   zeroHitch.updateLabels(labels, camera, true);
   return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
 }
 function endShot() {
   photo = null;
-  camera.fov = 65;
-  camera.updateProjectionMatrix();
+  if (Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }
   person.visible = st.mode !== 'drive';
   zeroHitch.updateLabels(labels, camera, false, 8);
 }
 
-const SHADOW_TEXEL = 280 / 2048;
+function updateSunShadow(tx, ty, tz) {
+  const sx = snapTexel(tx), sy = snapTexel(ty), sz = snapTexel(tz);
+  sun.target.position.set(sx, sy, sz);
+  sun.position.set(sx + sunDir.x * 400, sy + sunDir.y * 400, sz + sunDir.z * 400);
+}
 
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
     camera.position.set(photo.x, y, photo.z);
+    const fx = Math.sin(photo.h) * Math.cos(photo.p);
+    const fy = Math.sin(photo.p);
+    const fz = -Math.cos(photo.h) * Math.cos(photo.p);
+    _camFwd.set(fx, 0, fz);
+    camera.lookAt(photo.x + fx, y + fy, photo.z + fz);
     sky.position.set(photo.x, 0, photo.z);
-    camera.lookAt(photo.x + Math.sin(photo.h) * Math.cos(photo.p), y + Math.sin(photo.p), photo.z - Math.cos(photo.h) * Math.cos(photo.p));
-    const sx = Math.round(photo.x / SHADOW_TEXEL) * SHADOW_TEXEL;
-    const sz = Math.round(photo.z / SHADOW_TEXEL) * SHADOW_TEXEL;
-    sun.target.position.set(sx, y, sz);
-    sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
+    updateSunShadow(photo.x, y, photo.z);
     return;
   }
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
@@ -478,40 +571,56 @@ function updateCamera(dt) {
   const target = tmp.copy(st.pos); target.y += st.mode === 'drive' ? 1.8 : 1.6;
   const d = st.camDist;
   const cp = Math.cos(st.camPitch);
-  camera.position.set(target.x + Math.sin(st.camYaw) * cp * d, target.y + Math.sin(st.camPitch) * d, target.z + Math.cos(st.camYaw) * cp * d);
+  const camX = target.x + Math.sin(st.camYaw) * cp * d;
+  const camY = target.y + Math.sin(st.camPitch) * d;
+  const camZ = target.z + Math.cos(st.camYaw) * cp * d;
+  camera.position.set(camX, camY, camZ);
   const g = heightAt(camera.position.x, camera.position.z) + 0.8;
   if (camera.position.y < g) camera.position.y = g;
-  sky.position.set(camera.position.x, 0, camera.position.z);
   camera.lookAt(target);
-  const sx = Math.round(st.pos.x / SHADOW_TEXEL) * SHADOW_TEXEL;
-  const sz = Math.round(st.pos.z / SHADOW_TEXEL) * SHADOW_TEXEL;
-  sun.target.position.set(sx, st.pos.y, sz);
-  sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
+  _camFwd.set(target.x - camera.position.x, 0, target.z - camera.position.z);
+  sky.position.set(camera.position.x, 0, camera.position.z);
+  updateSunShadow(st.pos.x, st.pos.y, st.pos.z);
+
   const alt = Math.max(0, camera.position.y - heightAt(camera.position.x, camera.position.z));
-  scene.fog.near = 950 + alt * 3; scene.fog.far = 7500 + alt * 6;
-  const nextFar = Math.max(14000, alt * 10);
-  if (Math.abs(nextFar - camera.far) > 25) {
-    camera.far = nextFar;
+  scene.fog.near = 950 + alt * 3;
+  scene.fog.far = 11500 + alt * 6;
+  const targetFar = Math.max(24000, alt * 10);
+  if (Math.abs(camera.far - targetFar) > 25) {
+    camera.far = targetFar;
     camera.updateProjectionMatrix();
   }
 }
 
-// HUD
+// HUD (서울 25개 자치구 동적 판별)
 let hudT = 0;
 const dong = (manifest.places || []).filter(p => p.kind === 'place' && /동$/.test(p.name));
 const stations = (manifest.places || []).filter(p => p.kind === 'station');
 const namedB = manifest.namedBuildings || [];
 
+function detectDistrictName(x, z) {
+  if (boundary.length && pointInPoly(x, z, boundary)) return '관악구';
+  const lat = manifest.origin.lat - z / manifest.origin.kz;
+  const lon = manifest.origin.lon + x / manifest.origin.kx;
+  let best = null, bestDist = Infinity;
+  for (let i = 0; i < SEOUL_DISTRICTS.length; i++) {
+    const d = SEOUL_DISTRICTS[i];
+    const [sLat, wLon, nLat, eLon] = d.bbox;
+    if (lat >= sLat && lat <= nLat && lon >= wLon && lon <= eLon) {
+      const dist = Math.hypot(lat - d.lat, lon - d.lon);
+      if (dist < bestDist) { bestDist = dist; best = d.name; }
+    }
+  }
+  return best;
+}
+
 function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
-  const inGu = boundary.length ? pointInPoly(x, z, boundary) : true;
-  const activeZone = zones?.activeAt?.(x, z);
+  const guName = detectDistrictName(x, z);
   let best = null, bd = Infinity;
   for (const p of dong) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
-  $('where').textContent = (activeZone && !inGu)
-    ? `서울 ${activeZone.name}`
-    : (inGu ? '서울 관악구 ' : '서울 ') + (best ? best.name : '');
+  $('where').textContent = (guName ? '서울 ' + guName + ' ' : '서울 ') + (best && bd < 3000 ? best.name : '');
   let ns = null, nd = Infinity;
   for (const p of stations) { const d = Math.hypot(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
   let nearName = '';
@@ -523,6 +632,42 @@ function updateHud(dt) {
   zeroHitch.updateLabels(labels, camera, !!photo, 8);
 }
 
+// ── 처음 놓기 & 셰이더 사전 워밍업 ──────────────────────────
+{
+  const c = st.car, r = streamer.nearestRoad(spawn.x, spawn.z, 80);
+  if (r) { c.pos.set(r.x + r.dx * 12, 0, r.z + r.dz * 12); c.yaw = Math.atan2(-r.dx, -r.dz); }
+  coll.push(c.pos, 1.7); c.pos.y = heightAt(c.pos.x, c.pos.z);
+  fleet.root.position.copy(c.pos); fleet.root.rotation.y = c.yaw;
+  coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z);
+  person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0);
+  updateCamera(1 / 60);
+  streamer.update(st.pos, null, true, camera);
+  zones.update(st.pos);
+  zeroHitch.updateLabels(labels, camera, false, 8);
+}
+
+// 셰이더 사전 컴파일 + 공용 아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거)
+await step('WebGL 셰이더 사전 워밍업 중…', 0.96);
+const campusAssets = zones.sharedAssets?.();
+zeroHitch.prewarmShaders([
+  streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
+  streamer.mats.road, streamer.mats.water, streamer.mats.line,
+  streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
+  campusAssets?.bldgMat,
+], [
+  ...labelAtlasTextures,
+  streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
+  streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
+  streamer.mats.shop.map, streamer.mats.shop.emissiveMap,
+  campusAssets?.bldgMat?.map, campusAssets?.bldgMat?.emissiveMap,
+]);
+
+setP(1);
+const bootMs = Math.round(performance.now() - bootT0);
+const initKB = Math.round((manifest.stats?.initialBootBytes || manifest.stats?.initial3x3Bytes || 0) / 1024);
+$('lmsg').textContent = `건물 ${manifest.stats.buildings.toLocaleString()}채 · ${manifest.stats.chunkCount}청크 준비 완료 (초기 ${initKB}KB, ${bootMs}ms)`;
+$('start').style.display = 'block';
+
 // ── 시작 · 루프 ────────────────────────────────────────
 $('start').onclick = () => {
   $('loading').style.display = 'none';
@@ -531,7 +676,7 @@ $('start').onclick = () => {
     if (localStorage.getItem('seoulworld.skin.v1') === 'avatar') setSkinMode('avatar', true);
     else if (localStorage.getItem('seoulworld.avatar.v1')) avatar.ensureReady();
   } catch {}
-  toast('📍 서울 오픈월드 — J 퀘스트·도감 · V 차고·항공 · B 버스 · Shift+K 아바타 · F3 성능');
+  toast('📍 서울 25구 전역 개통 — U 지하철 · J 퀘스트·도감 · V 차고·항공 · N 날씨·바람길 · M 큰지도');
 };
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
@@ -544,7 +689,10 @@ quests = createQuestManager({
 
 function loop() {
   requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
+  const frameDt = Math.min(rawDt, 1.0);
+  mobile.update(dt, frameDt);
   if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
   else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec);
@@ -553,52 +701,23 @@ function loop() {
   if (st.mode === 'drive') $('spd').textContent = Math.abs(Math.round(st.car.speed * 3.6));
   updateCamera(dt);
   streamer.update(st.pos, velVec, false, camera);
-  streamer.flushCommits(1.8);
   zones.update(st.pos);
-  hanRiver?.update(clock.elapsedTime, sunDir, env.perf.tod);
+  hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
+  subway.update(dt, st.pos, env.tod);
+  weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
   quests?.update(dt);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
-  env.recordFrame(dt);
-  frames++; if ((fpsT += dt) > 1) { window.__fps = frames / fpsT; frames = 0; fpsT = 0; }
-}
-
-// 처음 놓기 & 셰이더 예열
-{
-  const c = st.car, r = streamer.nearestRoad(spawn.x, spawn.z, 80);
-  if (r) { c.pos.set(r.x + r.dx * 12, 0, r.z + r.dz * 12); c.yaw = Math.atan2(-r.dx, -r.dz); }
-  coll.push(c.pos, 1.7); c.pos.y = heightAt(c.pos.x, c.pos.z);
-  fleet.root.position.copy(c.pos); fleet.root.rotation.y = c.yaw;
-  coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z);
-  updateCamera(1 / 60);
-  streamer.update(st.pos, null, true, camera);
-  zones.update(st.pos);
-  zeroHitch.updateLabels(labels, camera, false, 8);
-  const campusAssets = zones.sharedAssets?.();
-  zeroHitch.prewarmShaders([
-    streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
-    streamer.mats.road, streamer.mats.water, streamer.mats.line,
-    streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
-    campusAssets?.bldgMat,
-  ], [
-    ...labelAtlasTextures,
-    streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
-    streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
-    streamer.mats.shop.map, streamer.mats.shop.emissiveMap,
-    campusAssets?.bldgMat?.map, campusAssets?.bldgMat?.emissiveMap,
-  ]);
-  setP(1);
-  const bootMs = Math.round(performance.now() - bootT0);
-  const initKB = Math.round((manifest.stats?.initial3x3Bytes || 0) / 1024);
-  $('lmsg').textContent = `건물 ${manifest.stats.buildings.toLocaleString()}채 · ${manifest.stats.chunkCount}청크 준비 완료 (초기 ${initKB}KB, ${bootMs}ms)`;
-  $('start').style.display = 'block';
+  env.recordFrame(frameDt);
+  frames++; if ((fpsT += frameDt) > 1) { window.__fps = frames / fpsT; frames = 0; fpsT = 0; }
 }
 loop();
 
 const tick = (n = 1, dt = 1 / 60) => {
   for (let i = 0; i < n; i++) {
+    mobile.update(dt, dt);
     if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
     else if (st.mode === 'fly') updateFly(dt);
     fleet.update(dt, keys, velVec);
@@ -608,12 +727,18 @@ const tick = (n = 1, dt = 1 / 60) => {
     streamer.update(st.pos, velVec, false, camera);
     streamer.flushCommits(1.8);
     zones.update(st.pos);
+    subway.update(dt, st.pos, env.tod);
+    weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
   }
+  zeroHitch.updateLabels(labels, camera, !!photo, 8);
 };
 
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, fleet, traffic, avatar, quests, setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, fleet, traffic, avatar, quests, subway, weather, mobile,
+  setSkinMode, zeroHitch, online: univOnline, manifest, st,
+  teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
+  renderer, scene, camera, keys, tick,
 };

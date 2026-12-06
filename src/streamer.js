@@ -1,34 +1,82 @@
-// 3-Tier LOD 바이너리 청크 스트리머 + Web Worker 풀 + 동적 충돌 + LRU 메모리 회수
+// 3-Tier LOD 바이너리 청크 + 2-Tier 타일형 DEM 스트리머 + Web Worker 풀 + 프레임 예산 GPU 커밋 큐 + AbortController 선점
 import * as THREE from 'three';
-import { CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD } from './chunk-format.js';
+import {
+  CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
+  TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
+  decodeTerrainTile, decodeTerrainOverview,
+} from './chunk-format.js';
 import { buildSignChunkMesh } from './signs.js';
 import { disposeObject3D } from './zero-hitch.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/$/, '');
 export const assetUrl = p => (ASSET_BASE ? ASSET_BASE + '/' + p : p);
 
-let G = null, HT = null, CV = null;
+let G = null;
+let OV = null;
+let legacyHT = null, legacyCV = null;
+const terrainDataCache = new Map(); // key -> decoded HDEM tile (LRU)
+const MAX_TERRAIN_DATA_CACHE = 48;
+
+export function initTerrainOverview(grid, overviewBuf) {
+  G = grid;
+  OV = decodeTerrainOverview(overviewBuf);
+  legacyHT = null;
+  legacyCV = null;
+  terrainDataCache.clear();
+}
 
 export function initTerrainData(grid, heightBuf, coverBuf) {
   G = grid;
+  OV = null;
   const h16 = new Int16Array(heightBuf);
-  HT = new Float32Array(h16.length);
-  for (let i = 0; i < h16.length; i++) HT[i] = h16[i] / 10;
-  CV = new Uint8Array(coverBuf);
+  legacyHT = new Float32Array(h16.length);
+  for (let i = 0; i < h16.length; i++) legacyHT[i] = h16[i] / 10;
+  legacyCV = new Uint8Array(coverBuf);
+  terrainDataCache.clear();
 }
 
-export function heightAt(x, z) {
-  let fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
-  fx = Math.min(Math.max(fx, 0), G.nx - 1.0001);
-  fz = Math.min(Math.max(fz, 0), G.nz - 1.0001);
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = G.nx;
-  const ha = HT[j * n + i], hb = HT[j * n + i + 1], hc = HT[(j + 1) * n + i], hd = HT[(j + 1) * n + i + 1];
+function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
+  let fx = (x - x0) / cell, fz = (z - z0) / cell;
+  fx = Math.min(Math.max(fx, 0), nx - 1.0001);
+  fz = Math.min(Math.max(fz, 0), nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
   return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
 }
 
+export function heightAt(x, z) {
+  const [tx, tz] = terrainTileCoords(x, z);
+  const tile = terrainDataCache.get(terrainTileKey(tx, tz));
+  if (tile) {
+    const fx = (x - tile.x0) / tile.cell, fz = (z - tile.z0) / tile.cell;
+    if (fx >= 0 && fz >= 0 && fx <= tile.n - 1.0001 && fz <= tile.n - 1.0001) {
+      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = tile.n;
+      const H = tile.heights;
+      const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
+      return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+    }
+  }
+  if (OV) return sampleTriHeight(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
+  if (legacyHT && G) return sampleTriHeight(legacyHT, G.nx, G.nz, G.x0, G.z0, G.cell, x, z);
+  return 0;
+}
+
 export function coverAt(x, z) {
-  const i = Math.round((x - G.x0) / G.cell), j = Math.round((z - G.z0) / G.cell);
-  return i < 0 || j < 0 || i >= G.nx || j >= G.nz ? 0 : CV[j * G.nx + i];
+  const [tx, tz] = terrainTileCoords(x, z);
+  const tile = terrainDataCache.get(terrainTileKey(tx, tz));
+  if (tile) {
+    const i = Math.round((x - tile.x0) / tile.cell), j = Math.round((z - tile.z0) / tile.cell);
+    if (i >= 0 && j >= 0 && i < tile.n && j < tile.n) return tile.cover[j * tile.n + i];
+  }
+  if (OV) {
+    const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
+    return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
+  }
+  if (legacyCV && G) {
+    const i = Math.round((x - G.x0) / G.cell), j = Math.round((z - G.z0) / G.cell);
+    return i < 0 || j < 0 || i >= G.nx || j >= G.nz ? 0 : legacyCV[j * G.nx + i];
+  }
+  return 0;
 }
 
 export const bounds = () => ({ x0: G.x0, z0: G.z0, x1: G.x0 + (G.nx - 1) * G.cell, z1: G.z0 + (G.nz - 1) * G.cell });
@@ -48,48 +96,64 @@ function rnd(a, b) {
   return (h >>> 0) / 4294967296;
 }
 
-// ── 지형 메쉬 ─────────────────────────────────────────
+// ── 원거리 개요 지형 스커트 (단일 1 Draw Call, -1.5m 하강해 고해상도 타일과 Z-fighting 방지) ──
 const COVER_COL = [
   [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
   [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
 ];
 
-export function buildTerrain(scene) {
-  const S = 128;
+export function buildTerrainOverview(scene) {
+  if (!OV) return null;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  const group = new THREE.Group();
-  const n = G.nx;
-  for (let cj = 0; cj < G.nz - 1; cj += S) for (let ci = 0; ci < G.nx - 1; ci += S) {
-    const w = Math.min(S, G.nx - 1 - ci), h = Math.min(S, G.nz - 1 - cj);
-    const pos = new Float32Array((w + 1) * (h + 1) * 3), col = new Float32Array((w + 1) * (h + 1) * 3);
-    let k = 0;
-    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++, k++) {
-      const gi = ci + i, gj = cj + j, y = HT[gj * n + gi];
-      pos[k * 3] = G.x0 + gi * G.cell; pos[k * 3 + 1] = y; pos[k * 3 + 2] = G.z0 + gj * G.cell;
-      const c = COVER_COL[CV[gj * n + gi]] || COVER_COL[0];
-      const sx = HT[gj * n + Math.min(gi + 1, n - 1)] - HT[gj * n + Math.max(gi - 1, 0)];
-      const sz = HT[Math.min(gj + 1, G.nz - 1) * n + gi] - HT[Math.max(gj - 1, 0) * n + gi];
-      const slope = Math.hypot(sx, sz) / (2 * G.cell);
-      const rock = CV[gj * n + gi] === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
-      const jit = 0.92 + rnd(gi, gj) * 0.16;
-      for (let q = 0; q < 3; q++) col[k * 3 + q] = (c[q] * (1 - rock) + 0.58 * rock) * jit;
+  const { nx, nz, x0, z0, cell, heights: H, cover: CV } = OV;
+  const pos = new Float32Array(nx * nz * 3);
+  const col = new Float32Array(nx * nz * 3);
+  const DEPRESS = 1.5;
+
+  let k = 0;
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++, k++) {
+      const q = j * nx + i;
+      const y = H[q];
+      pos[k * 3] = x0 + i * cell;
+      pos[k * 3 + 1] = y - DEPRESS;
+      pos[k * 3 + 2] = z0 + j * cell;
+      const cv = CV[q];
+      const c = COVER_COL[cv] || COVER_COL[0];
+      const sx = H[j * nx + Math.min(i + 1, nx - 1)] - H[j * nx + Math.max(i - 1, 0)];
+      const sz = H[Math.min(j + 1, nz - 1) * nx + i] - H[Math.max(j - 1, 0) * nx + i];
+      const slope = Math.hypot(sx, sz) / (2 * cell);
+      const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
+      const jit = 0.94 + rnd(i, j) * 0.12;
+      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
     }
-    const idx = [];
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const a = j * (w + 1) + i, b = a + 1, c = a + w + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat);
-    m.receiveShadow = true;
-    group.add(m);
   }
-  scene.add(group);
-  return { group, mat };
+  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
+  let p = 0;
+  for (let j = 0; j < nz - 1; j++) {
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      idx[p++] = a; idx[p++] = c; idx[p++] = b;
+      idx[p++] = b; idx[p++] = c; idx[p++] = d;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'terrain-overview-skirt';
+  mesh.receiveShadow = false;
+  mesh.castShadow = false;
+  scene.add(mesh);
+  return { mesh, mat };
+}
+
+export function buildTerrain(scene) {
+  return buildTerrainOverview(scene);
 }
 
 // ── 공유 프로시저럴 텍스처 & 야간 발광 맵 ───────────────────
@@ -170,7 +234,19 @@ function makeGeo(pack) {
   return g;
 }
 
-const disposeGroup = disposeObject3D;
+function makeTerrainGeo(built) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(built.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(built.norm, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(built.col, 3));
+  g.setIndex(new THREE.BufferAttribute(built.idx, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+function disposeGroup(g) {
+  disposeObject3D(g);
+}
 
 // ── 동적 청크 충돌기 (Near 청크 + 특화 구역) ──────────────
 export class ChunkCollider {
@@ -251,10 +327,15 @@ function buildHLODMesh(scene, blocks) {
 }
 
 // ── 메인 스트리머 ─────────────────────────────────────────
-export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBuf, zeroHitch = null) {
+export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null) {
   const root = new THREE.Group();
   root.name = 'chunk-streamer';
   scene.add(root);
+
+  const terrainGroup = new THREE.Group();
+  terrainGroup.name = 'terrain-tiles';
+  scene.add(terrainGroup);
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
 
   // 공유 재질 (야경 점등 · S-Map 건물 투명화 일괄 제어용)
   const mats = {
@@ -309,30 +390,52 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     }));
     w.addEventListener('message', e => {
       const msg = e.data;
-      if (msg.type === 'built' || msg.type === 'error') {
+      if (msg.type === 'built' || msg.type === 'builtTerrain' || msg.type === 'error') {
         slot.busy = Math.max(0, slot.busy - 1);
         const job = pendingJobs.get(msg.id);
         if (job) {
           pendingJobs.delete(msg.id);
-          if (msg.type === 'built') job.resolve(msg);
-          else job.reject(new Error(msg.message));
+          if (msg.type === 'error') job.reject(new Error(msg.message));
+          else job.resolve(msg);
         }
-        pumpQueue();
+        pumpQueues();
       }
     });
-    // 각 워커에 지형 격자 복사 전달 (초기 1회)
-    const hCopy = heightBuf.slice(0), cCopy = coverBuf.slice(0);
-    w.postMessage({ type: 'init', grid: manifest.grid, heightBuf: hCopy, coverBuf: cCopy }, [hCopy, cCopy]);
+    // 각 워커에 경량 지형 개요(~30~125 KB)만 1회 전달
+    const ovCopy = overviewBuf ? overviewBuf.slice(0) : null;
+    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy }, [ovCopy]);
+    else w.postMessage({ type: 'init', grid: manifest.grid });
     workers.push(slot);
   }
   const workersReady = Promise.all(readyPromises);
 
-  // 청크 상태 & 캐시
-  const loaded = new Map();       // key -> { tx, tz, lod, group, roadSegs, lastUsed }
-  const rawCache = new Map();     // key -> ArrayBuffer (LRU, 네트워크 재요청 방지)
-  const inFlight = new Map();     // key -> targetLod
-  const inFlightAbort = new Map();// key -> AbortController
-  const queue = [];               // [{ key, meta, lod, dist }]
+  // 청크 & 타일형 DEM 상태 & 캐시
+  const loaded = new Map();            // key -> { tx, tz, lod, group, roadSegs, lastUsed }
+  const rawCache = new Map();          // key -> ArrayBuffer (LRU)
+  const inFlight = new Map();          // key -> { lod, token }
+  const chunkQueue = [];               // [{ key, meta, lod, score, dist }]
+
+  const terrainTileSet = new Set(manifest.terrain?.tiles || []);
+  const terrainTemplate = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
+  const terrainRawCache = new Map();   // key -> ArrayBuffer (LRU)
+  const terrainFetching = new Map();   // key -> Promise<ArrayBuffer|null>
+  const terrainLoaded = new Map();     // key -> { tx, tz, mesh, lastUsed }
+  const terrainInFlight = new Map();   // key -> token
+  const terrainQueue = [];             // [{ key, tx, tz, score, dist }]
+  let nextFlightToken = 1;
+
+  // AbortController 추적 (원거리 텔레포트 시 구 fetch 선점 취소)
+  const activeControllers = new Map(); // id -> { ctrl, cx, cz }
+  let nextCtrlId = 1;
+  let abortedFetches = 0;
+
+  // 프레임 예산 GPU 커밋 큐 (<= 1.8 ms/frame)
+  const commitQueue = [];              // [{ kind: 'chunk'|'terrain', ... }]
+  let lastCommitMs = 0, lastCommitted = 0, totalCommitted = 0;
+  let lastPosX = 0, lastPosZ = 0, hasPos = false;
+  let lastCamera = null;
+  const _camDirScratch = new THREE.Vector3();
+
   const collider = new ChunkCollider();
   let totalBytesFetched = 0;
   let shadowsEnabled = true;
@@ -411,13 +514,94 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     return g;
   }
 
-  async function fetchRaw(key, meta, signal) {
-    const cached = rawCache.get(key);
+  async function trackedFetch(url, cx, cz, abortable = true) {
+    if (!abortable) return fetch(url);
+    const id = nextCtrlId++;
+    const ctrl = new AbortController();
+    activeControllers.set(id, { ctrl, cx, cz });
+    try {
+      return await fetch(url, { signal: ctrl.signal });
+    } finally {
+      activeControllers.delete(id);
+    }
+  }
+
+  function cacheDecodedTerrainTile(key, buf) {
+    let decoded = terrainDataCache.get(key);
+    if (decoded) {
+      terrainDataCache.delete(key);
+      terrainDataCache.set(key, decoded);
+      return decoded;
+    }
+    decoded = decodeTerrainTile(buf);
+    terrainDataCache.set(key, decoded);
+    if (terrainDataCache.size > MAX_TERRAIN_DATA_CACHE) {
+      for (const k of terrainDataCache.keys()) {
+        if (terrainDataCache.size <= MAX_TERRAIN_DATA_CACHE) break;
+        if (!terrainLoaded.has(k)) terrainDataCache.delete(k);
+      }
+    }
+    return decoded;
+  }
+
+  async function fetchTerrainRaw(tx, tz, abortable = true) {
+    const key = terrainTileKey(tx, tz);
+    if (!terrainTileSet.has(key)) return null;
+    const cached = terrainRawCache.get(key);
     if (cached) {
-      rawCache.delete(key); rawCache.set(key, cached); // LRU 갱신
+      terrainRawCache.delete(key);
+      terrainRawCache.set(key, cached);
+      if (!terrainDataCache.has(key)) cacheDecodedTerrainTile(key, cached);
       return cached;
     }
-    const res = await fetch(assetUrl('chunks/' + meta.file), signal ? { signal } : undefined);
+    if (terrainFetching.has(key)) {
+      const existing = await terrainFetching.get(key);
+      if (existing || abortable) return existing;
+      // 이전 abortable fetch가 preempt로 중단되어 null을 반환한 경우, 비취소로 1회 재시도
+      const retryCached = terrainRawCache.get(key);
+      if (retryCached) {
+        if (!terrainDataCache.has(key)) cacheDecodedTerrainTile(key, retryCached);
+        return retryCached;
+      }
+      if (terrainFetching.has(key)) return terrainFetching.get(key);
+    }
+
+    const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+    const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+    const url = assetUrl(terrainTemplate.replace('{tx}', tx).replace('{tz}', tz));
+    const prom = (async () => {
+      try {
+        const res = await trackedFetch(url, cx, cz, abortable);
+        if (!res.ok) throw new Error('DEM tile fetch failed ' + key);
+        const buf = await res.arrayBuffer();
+        totalBytesFetched += buf.byteLength;
+        terrainRawCache.set(key, buf);
+        while (terrainRawCache.size > MAX_TERRAIN_DATA_CACHE) {
+          const oldest = terrainRawCache.keys().next().value;
+          terrainRawCache.delete(oldest);
+        }
+        cacheDecodedTerrainTile(key, buf);
+        return buf;
+      } catch (err) {
+        if (err?.name === 'AbortError') return null;
+        throw err;
+      } finally {
+        if (terrainFetching.get(key) === prom) terrainFetching.delete(key);
+      }
+    })();
+    terrainFetching.set(key, prom);
+    return prom;
+  }
+
+  async function fetchRaw(key, meta, abortable = true) {
+    const cached = rawCache.get(key);
+    if (cached) {
+      rawCache.delete(key); rawCache.set(key, cached);
+      return cached;
+    }
+    const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+    const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+    const res = await trackedFetch(assetUrl('chunks/' + meta.file), cx, cz, abortable);
     if (!res.ok) throw new Error('Chunk fetch failed ' + meta.file);
     const buf = await res.arrayBuffer();
     totalBytesFetched += buf.byteLength;
@@ -429,20 +613,16 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     return buf;
   }
 
-  function pickWorker() {
-    let best = workers[0];
-    for (const w of workers) if (w.busy < best.busy) best = w;
-    return best.busy < 2 ? best : null;
-  }
-
   const signCache = new Map();
   let signGlowIntensity = 0.08;
 
-  async function fetchSigns(key, meta, signal) {
+  async function fetchSigns(key, meta, abortable = true) {
     if (!meta.sFile) return null;
     if (signCache.has(key)) return signCache.get(key);
+    const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+    const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
     try {
-      const res = await fetch(assetUrl('chunks/' + meta.sFile), signal ? { signal } : undefined);
+      const res = await trackedFetch(assetUrl('chunks/' + meta.sFile), cx, cz, abortable);
       if (!res.ok) return null;
       const data = await res.json();
       signCache.set(key, data);
@@ -450,8 +630,8 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         signCache.delete(signCache.keys().next().value);
       }
       return data;
-    } catch (e) {
-      if (e?.name === 'AbortError') throw e;
+    } catch (err) {
+      if (err?.name === 'AbortError') return null;
       return null;
     }
   }
@@ -465,10 +645,54 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     });
   }
 
-  const wanted = new Set();
+  const MAX_ACTIVE_JOBS = poolSize * 2;
+  let activeJobs = 0;
+  const initialPins = new Set();
 
-  function commitChunk(payload) {
-    const { key, meta, lod, built, signs } = payload;
+  function isPinned(cx, cz, radius) {
+    for (const pin of initialPins) {
+      if (Math.hypot(cx - pin.x, cz - pin.z) <= radius) return true;
+    }
+    return false;
+  }
+
+  function leastBusyWorker() {
+    let best = workers[0];
+    for (let i = 1; i < workers.length; i++) {
+      if (workers[i].busy < best.busy) best = workers[i];
+    }
+    return best;
+  }
+
+  function isChunkFlightCurrent(key, lod, token) {
+    const f = inFlight.get(key);
+    return !!f && f.lod === lod && f.token === token;
+  }
+  function clearChunkFlight(key, token) {
+    if (inFlight.get(key)?.token === token) inFlight.delete(key);
+  }
+  function isTerrainFlightCurrent(key, token) {
+    return terrainInFlight.get(key) === token;
+  }
+  function clearTerrainFlight(key, token) {
+    if (terrainInFlight.get(key) === token) terrainInFlight.delete(key);
+  }
+
+  function commitChunkPayload(entry) {
+    const { key, meta, lod, built, signs, token } = entry;
+    // 이미 다른 요청/언로드로 무효화된 경우 스킵 (immediate 요청은 중복 커밋만 회피)
+    const current = isChunkFlightCurrent(key, lod, token);
+    if (!entry.immediate && !current) return;
+    if (entry.immediate && !current && loaded.get(key)?.lod === lod) return;
+    clearChunkFlight(key, token);
+
+    if (!entry.immediate) {
+      const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+      const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+      if (lod === 'mid' && loaded.get(key)?.lod === 'near' && isPinned(cx, cz, lodCfg.evictR)) return;
+      if (hasPos && Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) return;
+    }
+
     const prev = loaded.get(key);
     const group = assembleGroup(built);
     let signMesh = null;
@@ -490,77 +714,224 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     else collider.setChunk(key, null);
   }
 
-  const commitScheduler = zeroHitch
-    ? zeroHitch.createCommitScheduler(commitChunk, 1.8)
-    : (() => {
-        const pending = new Map();
-        return {
-          enqueue(item) { pending.set(item.key, item); },
-          cancel(key) { pending.delete(key); },
-          clear() { pending.clear(); },
-          flush(budgetMs = 1.8) {
-            const t0 = performance.now();
-            let count = 0;
-            for (const [k, item] of pending) {
-              pending.delete(k);
-              commitChunk(item);
-              count++;
-              if (performance.now() - t0 >= budgetMs) break;
-            }
-            return count;
-          },
-          stats() { return { commitQueue: pending.size, lastCommitMs: 0, lastCommitted: 0, totalCommitted: 0, overBudgetFrames: 0 }; },
-        };
-      })();
+  function commitTerrainPayload(entry) {
+    const { key, tx, tz, built, token } = entry;
+    const current = isTerrainFlightCurrent(key, token);
+    if (!entry.immediate && !current) return;
+    if (entry.immediate && !current && terrainLoaded.has(key)) return;
+    clearTerrainFlight(key, token);
+    if (built.empty) return;
+    if (!entry.immediate && hasPos) {
+      const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+      const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+      if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) return;
+    }
+    const prev = terrainLoaded.get(key);
+    const geo = makeTerrainGeo(built);
+    const mesh = new THREE.Mesh(geo, terrainMat);
+    mesh.receiveShadow = shadowsEnabled;
+    mesh.castShadow = false;
+    terrainGroup.add(mesh);
+    if (prev) {
+      terrainGroup.remove(prev.mesh);
+      prev.mesh.geometry.dispose();
+    }
+    terrainLoaded.set(key, { tx, tz, mesh, lastUsed: performance.now() });
+  }
 
-  async function runJob(item) {
-    const { key, meta, lod, pin = false } = item;
-    inFlightAbort.get(key)?.ac?.abort();
-    const ac = new AbortController();
-    inFlightAbort.set(key, { ac, pin });
+  function flushCommits(budgetMs = 1.8) {
+    if (!commitQueue.length) {
+      lastCommitMs = 0;
+      lastCommitted = 0;
+      return 0;
+    }
+    const t0 = performance.now();
+    let committed = 0;
+    while (commitQueue.length) {
+      const item = commitQueue.shift();
+      if (item.kind === 'terrain') commitTerrainPayload(item);
+      else commitChunkPayload(item);
+      committed++;
+      totalCommitted++;
+      if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
+    }
+    lastCommitMs = +(performance.now() - t0).toFixed(2);
+    lastCommitted = committed;
+    if (committed > 0) {
+      if (zeroHitch && lastCamera) zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
+      pumpQueues();
+    }
+    return committed;
+  }
+
+  async function runTerrainJob(item, immediate = false, token = item.token) {
+    const { key, tx, tz } = item;
     try {
       await workersReady;
-      if (ac.signal.aborted) return;
-      const [raw, signs] = await Promise.all([
-        fetchRaw(key, meta, ac.signal),
-        lod === 'near' ? fetchSigns(key, meta, ac.signal) : Promise.resolve(null),
+      const demRaw = await fetchTerrainRaw(tx, tz, !immediate);
+      if (!demRaw) { clearTerrainFlight(key, token); return; }
+      if (!immediate && !isTerrainFlightCurrent(key, token)) return;
+      const slot = leastBusyWorker();
+      slot.busy++;
+      const id = nextJobId++;
+      const copy = demRaw.slice(0);
+      const built = await new Promise((resolve, reject) => {
+        pendingJobs.set(id, { resolve, reject });
+        slot.w.postMessage({ type: 'buildTerrain', id, key, demBuf: copy }, [copy]);
+      });
+      if (!immediate && !isTerrainFlightCurrent(key, token)) return;
+      if (!immediate && hasPos) {
+        const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+        const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+        if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) {
+          clearTerrainFlight(key, token);
+          return;
+        }
+      }
+      const payload = { kind: 'terrain', key, tx, tz, built, immediate, token };
+      if (immediate) commitTerrainPayload(payload);
+      else commitQueue.push(payload);
+    } catch (e) {
+      clearTerrainFlight(key, token);
+      if (e?.name !== 'AbortError') console.warn('terrain build err', key, e);
+    } finally {
+      if (!immediate) {
+        activeJobs = Math.max(0, activeJobs - 1);
+        pumpQueues();
+      }
+    }
+  }
+
+  async function runChunkJob(item, immediate = false, token = item.token) {
+    const { key, meta, lod } = item;
+    try {
+      await workersReady;
+      const ttx = Math.floor(meta.tx / 2), ttz = Math.floor(meta.tz / 2);
+      const tKey = terrainTileKey(ttx, ttz);
+      const [raw, demRaw, signs] = await Promise.all([
+        fetchRaw(key, meta, !immediate),
+        fetchTerrainRaw(ttx, ttz, !immediate),
+        lod === 'near' ? fetchSigns(key, meta, !immediate) : Promise.resolve(null),
       ]);
-      if (ac.signal.aborted || inFlight.get(key) !== lod) return;
-      const slot = pickWorker() || workers[0];
+      // 10m DEM 타일이 존재하나 fetch가 중단(aborted)된 경우 저해상도 80m 개요 폴백 금지
+      if (terrainTileSet.has(tKey) && !demRaw) {
+        clearChunkFlight(key, token);
+        return;
+      }
+      if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
+      const slot = leastBusyWorker();
       slot.busy++;
       const id = nextJobId++;
       const copy = raw.slice(0);
+      const demCopy = demRaw ? demRaw.slice(0) : null;
+      const transfers = demCopy ? [copy, demCopy] : [copy];
       const built = await new Promise((resolve, reject) => {
         pendingJobs.set(id, { resolve, reject });
-        slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy }, [copy]);
+        slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy, demBuf: demCopy }, transfers);
       });
-      // 최신 요청과 다르면(이미 언로드/프리엠션 대상 등) 버린다
-      if (ac.signal.aborted || inFlightAbort.get(key)?.ac !== ac || inFlight.get(key) !== lod) return;
-      inFlight.delete(key);
-
-      commitScheduler.enqueue({
-        key, meta, lod, built, signs,
-        priority: item.priority ?? item.dist,
-      });
+      if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
+      if (!immediate && hasPos) {
+        const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
+          clearChunkFlight(key, token);
+          return;
+        }
+      }
+      const payload = { kind: 'chunk', key, meta, lod, built, signs, immediate, token };
+      if (immediate) commitChunkPayload(payload);
+      else commitQueue.push(payload);
     } catch (e) {
-      if (inFlightAbort.get(key)?.ac === ac && inFlight.get(key) === lod) inFlight.delete(key);
+      clearChunkFlight(key, token);
       if (e?.name !== 'AbortError') console.warn('chunk build err', key, e);
     } finally {
-      if (inFlightAbort.get(key)?.ac === ac) inFlightAbort.delete(key);
+      if (!immediate) {
+        activeJobs = Math.max(0, activeJobs - 1);
+        pumpQueues();
+      }
     }
   }
 
-  function pumpQueue() {
-    while (queue.length && pickWorker()) {
-      const item = queue.shift();
-      runJob(item);
+  function pumpQueues() {
+    while (activeJobs + commitQueue.length < MAX_ACTIVE_JOBS && (terrainQueue.length || chunkQueue.length)) {
+      // 지형 타일과 500m 청크 중 우선순위 점수(score)가 낮은 쪽 먼저 처리
+      const hasT = terrainQueue.length > 0;
+      const hasC = chunkQueue.length > 0;
+      if (hasT && (!hasC || terrainQueue[0].score <= chunkQueue[0].score)) {
+        const item = terrainQueue.shift();
+        if (terrainLoaded.has(item.key) || terrainInFlight.has(item.key)) continue;
+        const token = nextFlightToken++;
+        terrainInFlight.set(item.key, token);
+        activeJobs++;
+        runTerrainJob(item, false, token);
+      } else {
+        const item = chunkQueue.shift();
+        const cur = loaded.get(item.key);
+        if (cur && cur.lod === item.lod) continue;
+        if (cur && cur.lod === 'near' && item.lod === 'mid' && isPinned(item.meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5, item.meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5, lodCfg.evictR)) continue;
+        const inf = inFlight.get(item.key);
+        if (inf && (inf.lod === item.lod || inf.immediate || (inf.lod === 'near' && item.lod === 'mid'))) continue;
+        const token = nextFlightToken++;
+        inFlight.set(item.key, { lod: item.lod, token });
+        activeJobs++;
+        runChunkJob(item, false, token);
+      }
     }
+  }
+
+  // 원거리 텔레포트 시 구 영역 진행 중 fetch 선점 취소
+  function preempt(x, z) {
+    const cutoff = lodCfg.evictR;
+    for (const [id, entry] of activeControllers) {
+      if (Math.hypot(entry.cx - x, entry.cz - z) > cutoff && !isPinned(entry.cx, entry.cz, cutoff + 500)) {
+        entry.ctrl.abort();
+        activeControllers.delete(id);
+        abortedFetches++;
+      }
+    }
+    chunkQueue.length = 0;
+    terrainQueue.length = 0;
+    // 커밋 큐에 남은 원거리 페이로드 정리
+    for (let i = commitQueue.length - 1; i >= 0; i--) {
+      const it = commitQueue[i];
+      if (it.immediate) continue;
+      const cx = it.kind === 'terrain' ? it.tx * TERRAIN_TILE_SIZE + 500 : it.meta.tx * CHUNK_SIZE + 250;
+      const cz = it.kind === 'terrain' ? it.tz * TERRAIN_TILE_SIZE + 500 : it.meta.tz * CHUNK_SIZE + 250;
+      if (Math.hypot(cx - x, cz - z) > cutoff + 500 && !isPinned(cx, cz, cutoff + 500)) {
+        if (it.kind === 'terrain') clearTerrainFlight(it.key, it.token);
+        else clearChunkFlight(it.key, it.token);
+        commitQueue.splice(i, 1);
+      }
+    }
+    lastPosX = x; lastPosZ = z; hasPos = true;
+  }
+
+  function viewPriorityScore(dist, dNow, dx, dz, fwdX, fwdZ, hasFwd) {
+    if (!hasFwd || dNow < 1) return dist;
+    const dot = Math.max(0, Math.min(1, (dx * fwdX + dz * fwdZ) / Math.max(1, dNow))); // 0..1
+    // 전방 시야 콘(dot > 0) 타일에 최대 2.2x 우선순위 가중 (낮을수록 우선)
+    return dist / (1 + 1.2 * dot);
   }
 
   let lastUpdateT = -1;
-  let lastCamera = null;
-  function update(pos, vel = null, force = false, camera = null) {
-    if (camera) lastCamera = camera;
+  function update(pos, vel = null, force = false, forwardOrCam = null) {
+    // 3번째 인자로 forward/camera 객체가 직접 전달되는 호출 규약도 호환 지원
+    if (typeof force === 'object' && force !== null) {
+      forwardOrCam = force;
+      force = false;
+    }
+    let forward = forwardOrCam;
+    if (forwardOrCam?.isCamera) {
+      lastCamera = forwardOrCam;
+      forwardOrCam.getWorldDirection(_camDirScratch);
+      forward = _camDirScratch;
+    }
+
+    lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
+
+    // 매 프레임 1.8ms 예산 내로 완료된 워커 지오메트리를 점진적으로 GPU 커밋 (히치 제로)
+    flushCommits(1.8);
+
     const now = performance.now();
     if (!force && now - lastUpdateT < 160) return;
     lastUpdateT = now;
@@ -570,17 +941,68 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
       zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
     }
 
-    // 이동 속도 예측 지점 (비행·고속주행 시 전방 선행 로딩)
+    // 전방 시야 방향 + 이동 속도 벡터 결합
+    let fwdX = 0, fwdZ = 0, hasFwd = false;
+    if (forward) {
+      const fl = Math.hypot(forward.x || 0, forward.z || 0);
+      if (fl > 1e-3) { fwdX = forward.x / fl; fwdZ = forward.z / fl; hasFwd = true; }
+    } else if (vel) {
+      const vl = Math.hypot(vel.x || 0, vel.z || 0);
+      if (vl > 1) { fwdX = vel.x / vl; fwdZ = vel.z / vl; hasFwd = true; }
+    }
+
     const lx = pos.x + (vel ? vel.x * 2.5 : 0);
     const lz = pos.z + (vel ? vel.z * 2.5 : 0);
+
+    // 1) 1000m 타일형 DEM 스케줄링 & LRU 회수
+    const [pttx, pttz] = terrainTileCoords(pos.x, pos.z);
+    const terrainLoadR = lodCfg.midR + 500;
+    const terrainEvictR = lodCfg.evictR + 500;
+    const tSpan = Math.ceil(terrainLoadR / TERRAIN_TILE_SIZE) + 1;
+
+    terrainQueue.length = 0;
+    const wantedTerrain = new Set();
+
+    for (let dz = -tSpan; dz <= tSpan; dz++) {
+      for (let dx = -tSpan; dx <= tSpan; dx++) {
+        const tx = pttx + dx, tz = pttz + dz;
+        const key = terrainTileKey(tx, tz);
+        if (!terrainTileSet.has(key)) continue;
+        const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+        const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+        const dNow = Math.hypot(cx - pos.x, cz - pos.z);
+        const dLook = Math.hypot(cx - lx, cz - lz);
+        const dist = Math.min(dNow, dLook);
+        if (dist > terrainLoadR) continue;
+        wantedTerrain.add(key);
+
+        const cur = terrainLoaded.get(key);
+        if (cur) { cur.lastUsed = now; continue; }
+        if (terrainInFlight.has(key)) continue;
+        const score = viewPriorityScore(dist, dNow, cx - pos.x, cz - pos.z, fwdX, fwdZ, hasFwd);
+        terrainQueue.push({ key, tx, tz, score, dist });
+      }
+    }
+    terrainQueue.sort((a, b) => a.score - b.score);
+
+    for (const [key, entry] of terrainLoaded) {
+      if (wantedTerrain.has(key)) continue;
+      const cx = entry.tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+      const cz = entry.tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
+      if (Math.hypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
+        terrainGroup.remove(entry.mesh);
+        entry.mesh.geometry.dispose();
+        terrainLoaded.delete(key);
+        terrainInFlight.delete(key);
+      }
+    }
+
+    // 2) 500m 도시 청크 스케줄링 & LRU 회수
     const [ptx, ptz] = chunkCoords(pos.x, pos.z);
     const span = Math.ceil(lodCfg.midR / CHUNK_SIZE) + 1;
 
-    for (const stale of queue) {
-      if (!inFlightAbort.has(stale.key)) inFlight.delete(stale.key);
-    }
-    queue.length = 0;
-    wanted.clear();
+    chunkQueue.length = 0;
+    const wanted = new Set();
 
     for (let dz = -span; dz <= span; dz++) {
       for (let dx = -span; dx <= span; dx++) {
@@ -592,10 +1014,7 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         const cz = tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const dNow = Math.hypot(cx - pos.x, cz - pos.z);
         const dLook = Math.hypot(cx - lx, cz - lz);
-        const scored = zeroHitch
-          ? zeroHitch.scoreChunk(tx, tz, pos, vel, dNow, dLook)
-          : { dist: dNow < dLook ? dNow : dLook, priority: dNow < dLook ? dNow : dLook };
-        const dist = scored.dist;
+        const dist = Math.min(dNow, dLook);
         if (dist > lodCfg.midR) continue;
 
         const targetLod = dist <= lodCfg.nearR ? 'near' : 'mid';
@@ -605,42 +1024,24 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         if (cur) {
           cur.lastUsed = now;
           if (cur.lod === targetLod) continue;
+          if (cur.lod === 'near' && targetLod === 'mid' && isPinned(cx, cz, lodCfg.evictR)) continue;
         }
-        if (inFlight.get(key) === targetLod) continue;
-        inFlight.set(key, targetLod);
-        queue.push({ key, meta, lod: targetLod, dist, priority: scored.priority });
+        const inf = inFlight.get(key);
+        if (inf && (inf.lod === targetLod || inf.immediate || (inf.lod === 'near' && targetLod === 'mid'))) continue;
+        const score = viewPriorityScore(dist, dNow, cx - pos.x, cz - pos.z, fwdX, fwdZ, hasFwd);
+        chunkQueue.push({ key, meta, lod: targetLod, score, dist });
       }
     }
 
-    // 프러스텀 + 속도 + 거리순 정렬
-    queue.sort((a, b) => a.priority - b.priority);
-    pumpQueue();
-
-    // 시야 밖으로 벗어난 대기/수신 중 청크 즉시 프리엠션 (고속 비행 · 텔레포트 헛대기 방지)
-    for (const [key, rec] of inFlightAbort) {
-      if (!rec.pin && !wanted.has(key)) {
-        rec.ac.abort();
-        inFlightAbort.delete(key);
-        inFlight.delete(key);
-        commitScheduler.cancel(key);
-      }
-    }
-    for (const key of inFlight.keys()) {
-      if (!wanted.has(key) && !inFlightAbort.get(key)?.pin) {
-        inFlight.delete(key);
-        commitScheduler.cancel(key);
-      }
-    }
+    chunkQueue.sort((a, b) => a.score - b.score);
+    pumpQueues();
 
     // 시야 반경 밖 청크 LRU 해제 (VRAM / 힙 누수 방지)
     for (const [key, entry] of loaded) {
-      if (wanted.has(key) || inFlightAbort.get(key)?.pin) continue;
+      if (wanted.has(key)) continue;
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR) {
-        commitScheduler.cancel(key);
-        inFlightAbort.get(key)?.ac?.abort();
-        inFlightAbort.delete(key);
+      if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
         root.remove(entry.group);
         disposeGroup(entry.group);
         loaded.delete(key);
@@ -648,34 +1049,84 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
         inFlight.delete(key);
       }
     }
-    if (force) flushCommits(Infinity);
   }
 
-  function flushCommits(budgetMs = 1.8) {
-    const n = commitScheduler.flush(budgetMs);
-    if (n > 0 && zeroHitch && lastCamera) {
-      zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
-    }
-    return n;
-  }
-
-  // 초기 스폰 주변 3×3 청크 즉시 로드 (빠른 첫 화면 진입)
+  // 초기 스폰 또는 shot() 지점 주변 타일형 DEM + 3×3 청크 즉시 로드 (커밋 큐 바이패스)
   async function ensureInitial(x, z, onProgress) {
-    await workersReady;
-    const [stx, stz] = chunkCoords(x, z);
-    const jobs = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      const key = chunkKey(stx + dx, stz + dz);
-      const meta = manifest.chunks[key];
-      if (!meta || loaded.get(key)?.lod === 'near') continue;
-      inFlight.set(key, 'near');
-      const d = Math.hypot(dx, dz);
-      jobs.push({ key, meta, lod: 'near', dist: d, priority: d, pin: true });
+    const pin = { x, z };
+    initialPins.add(pin);
+    try {
+      await workersReady;
+      if (hasPos && Math.hypot(x - lastPosX, z - lastPosZ) > lodCfg.evictR) {
+        preempt(x, z);
+      }
+      lastPosX = x; lastPosZ = z; hasPos = true;
+
+      const [stx, stz] = chunkCoords(x, z);
+      const tJobs = [];
+      const seenT = new Set();
+      const cJobs = [];
+      const cKeys = new Set();
+
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const cx = stx + dx, cz = stz + dz;
+        const ttx = Math.floor(cx / 2), ttz = Math.floor(cz / 2);
+        const tKey = terrainTileKey(ttx, ttz);
+        if (terrainTileSet.has(tKey) && !seenT.has(tKey)) {
+          seenT.add(tKey);
+          if (!terrainLoaded.has(tKey)) {
+            const token = nextFlightToken++;
+            terrainInFlight.set(tKey, token);
+            tJobs.push({ key: tKey, tx: ttx, tz: ttz, token, dist: Math.hypot(ttx * 1000 + 500 - x, ttz * 1000 + 500 - z) });
+          }
+        }
+        const key = chunkKey(cx, cz);
+        const meta = manifest.chunks[key];
+        if (!meta) continue;
+        cKeys.add(key);
+        const cur = loaded.get(key);
+        if (cur && cur.lod === 'near') {
+          if (inFlight.get(key)?.lod === 'mid') inFlight.delete(key);
+          continue;
+        }
+        const token = nextFlightToken++;
+        inFlight.set(key, { lod: 'near', token, immediate: true });
+        cJobs.push({ key, meta, lod: 'near', token, dist: Math.hypot(dx, dz) });
+      }
+
+      // 3×3 즉시 로드 대상 키의 잔여 백그라운드 큐/커밋 엔트리 정리 (mid 다운그레이드 클로버 방지)
+      for (let i = terrainQueue.length - 1; i >= 0; i--) {
+        if (seenT.has(terrainQueue[i].key)) terrainQueue.splice(i, 1);
+      }
+      for (let i = chunkQueue.length - 1; i >= 0; i--) {
+        if (cKeys.has(chunkQueue[i].key)) chunkQueue.splice(i, 1);
+      }
+      for (let i = commitQueue.length - 1; i >= 0; i--) {
+        const it = commitQueue[i];
+        if (it.immediate) continue;
+        if (it.kind === 'terrain' && seenT.has(it.key)) {
+          clearTerrainFlight(it.key, it.token);
+          commitQueue.splice(i, 1);
+        } else if (it.kind === 'chunk' && cKeys.has(it.key)) {
+          clearChunkFlight(it.key, it.token);
+          commitQueue.splice(i, 1);
+        }
+      }
+
+      tJobs.sort((a, b) => a.dist - b.dist);
+      cJobs.sort((a, b) => a.dist - b.dist);
+      const total = Math.max(1, tJobs.length + cJobs.length);
+      let done = 0;
+
+      // 1) 인접 1000m DEM 타일 데이터 및 메쉬 즉시 확보 (10m 정확 고도 보장)
+      await Promise.all(tJobs.map(j => runTerrainJob(j, true).then(() => onProgress?.(++done / total))));
+      // 2) 주변 3×3 도시 청크 즉시 빌드 & 커밋
+      await Promise.all(cJobs.map(j => runChunkJob(j, true).then(() => onProgress?.(++done / total))));
+      // 혹시 남은 커밋 큐도 즉시 비워 첫 프레임/shot() 일관성 보장
+      flushCommits(0);
+    } finally {
+      initialPins.delete(pin);
     }
-    jobs.sort((a, b) => a.priority - b.priority);
-    let done = 0;
-    await Promise.all(jobs.map(j => runJob(j).then(() => onProgress?.(++done / Math.max(1, jobs.length)))));
-    flushCommits(Infinity);
   }
 
   function nearestRoad(x, z, maxD = 80) {
@@ -704,6 +1155,9 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
   function setQuality(level) {
     lodCfg = LOD_PRESETS[level] || LOD_PRESETS.high;
     shadowsEnabled = level !== 'low';
+    for (const entry of terrainLoaded.values()) {
+      entry.mesh.receiveShadow = shadowsEnabled;
+    }
   }
 
   function stats() {
@@ -712,17 +1166,29 @@ export function createChunkStreamer(scene, manifest, heightBuf, coverBuf, hlodBu
     return {
       near, mid, totalLoaded: loaded.size,
       totalChunks: Object.keys(manifest.chunks).length,
-      queued: queue.length,
-      inFlight: inFlight.size,
+      queued: chunkQueue.length + terrainQueue.length,
+      inFlight: inFlight.size + terrainInFlight.size,
+      activeJobs,
+      maxActiveJobs: MAX_ACTIVE_JOBS,
+      commitQueueLen: commitQueue.length,
+      abortedFetches,
       workers: poolSize,
       bytesFetched: totalBytesFetched,
       hlodBlocks: hlod ? hlod.blocks.length : 0,
-      zeroHitch: commitScheduler.stats(),
+      terrainLoaded: terrainLoaded.size,
+      terrainCached: terrainDataCache.size,
+      terrainTotal: terrainTileSet.size,
+      zeroHitch: {
+        commitQueue: commitQueue.length,
+        lastCommitMs,
+        lastCommitted,
+        totalCommitted,
+      },
     };
   }
 
   return {
-    root, mats, hlod, collider,
-    update, flushCommits, ensureInitial, nearestRoad, setQuality, setSignGlow, stats,
+    root, terrainGroup, mats, hlod, collider,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, setQuality, setSignGlow, stats,
   };
 }

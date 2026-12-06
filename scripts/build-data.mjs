@@ -1,10 +1,11 @@
-// raw/osm.json + raw/terrain/*.png → public/data/world.json, height.bin, cover.bin
-// 좌표: 원점(LAT0, LON0), x = 동쪽(m), z = 남쪽(m)  (Three.js: -z가 북쪽)
+// raw/osm.json + raw/terrain/*.png → data/world.json, data/height.bin, data/cover.bin
+// 좌표: 서울시청 원점(SEOUL_ORIGIN), x = 동쪽(m), z = 남쪽(m)  (Three.js: -z가 북쪽)
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
+import { SEOUL_ORIGIN } from '../src/districts.js';
 
-const LAT0 = 37.465, LON0 = 126.9435;
-const KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KZ = 110950;
+const LAT0 = SEOUL_ORIGIN.lat, LON0 = SEOUL_ORIGIN.lon;
+const KX = SEOUL_ORIGIN.kx, KZ = SEOUL_ORIGIN.kz;
 const toX = lon => (lon - LON0) * KX;
 const toZ = lat => -(lat - LAT0) * KZ;
 const r1 = v => Math.round(v * 10) / 10;
@@ -555,7 +556,7 @@ for (const e of osm.elements) if (e.tags?.amenity === 'university' && e.tags.nam
 console.log('places', places.map(p => p.name).join(', '));
 
 // ── 저장 ─────────────────────────────────────────────
-fs.mkdirSync('public/data', { recursive: true });
+fs.mkdirSync('data', { recursive: true });
 const flat = pts => pts.flatMap(p => [r1(p[0]), r1(p[1])]);
 const realBuildings = [...buildings, ...vwBuildings];
 const world = {
@@ -573,8 +574,8 @@ const world = {
     b: SNU.b.map(b => [r1(b.h), b.n, ...flat(b.p.map(p => [snuT.ox + p[0] * snuT.sx, snuT.oz + p[1] * snuT.sz]))]),
     poly: flat(campusPoly) } : null,
 };
-fs.writeFileSync('public/data/world.json', JSON.stringify(world));
+fs.writeFileSync('data/world.json', JSON.stringify(world));
 const H16 = new Int16Array(NX * NZ); for (let i = 0; i < H.length; i++) H16[i] = Math.round(H[i] * 10);
-fs.writeFileSync('public/data/height.bin', Buffer.from(H16.buffer));
-fs.writeFileSync('public/data/cover.bin', Buffer.from(C.buffer));
-console.log('world.json', (fs.statSync('public/data/world.json').size / 1e6).toFixed(2) + 'MB');
+fs.writeFileSync('data/height.bin', Buffer.from(H16.buffer));
+fs.writeFileSync('data/cover.bin', Buffer.from(C.buffer));
+console.log('data/world.json', (fs.statSync('data/world.json').size / 1e6).toFixed(2) + 'MB');
