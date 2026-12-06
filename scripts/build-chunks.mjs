@@ -8,7 +8,7 @@ import {
   encodeTerrainTile, encodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 
 const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
 const IN_WORLD = path.join(DATA_DIR, 'world.json');
@@ -140,7 +140,7 @@ const addBuilding = (arr, isFill, idx) => {
     if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
   cx /= n; cz /= n;
-  if (lmExclusions.some(lm => inHeroLandmarkExclusion(lm, cx, cz))) return;
+  if (lmExclusions.some(lm => overlapsHeroLandmark(lm, cx, cz, pts, x0, z0, x1, z1))) return;
   const [tx, tz] = chunkCoords(cx, cz);
   const ch = getChunk(tx, tz);
   ch.buildings.push({ h, k, flags: isFill ? BFLAG_FILL : 0, pts, cx, cz, w: x1 - x0, d: z1 - z0 });

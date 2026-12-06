@@ -1,6 +1,6 @@
 // T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
 import * as THREE from '../three-ns.js';
-import { SEOUL_ORIGIN } from '../districts.js';
+import { SEOUL_ORIGIN, GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE } from '../districts.js';
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
@@ -25,6 +25,7 @@ const LANDMARK_DEM_Y = {
   'sungnyemun': 46.0,   // A01 HDEM 타일 샘플 (±24m 범위 44.2~46.5)
   'heunginjimun': 28.3, // A01 HDEM 중심 보간값
   'dokripmun': 53.7,    // A02 HDEM 타일 샘플 (OSM 외곽 중심, ±10m 범위 53.4~54.2)
+  'gocheok-dome': 12.0, // A03 HDEM 타일 샘플 (OSM 외곽 중심 11.95, 외곽 11.1~17.5 · 내부 8.8~17.4 → -9m 스커트)
 };
 
 export const SEOUL_TOP15_META = [
@@ -49,6 +50,8 @@ export const SEOUL_TOP15_META = [
   { id: 'heunginjimun', name: '흥인지문(동대문)', gu: '종로구', lat: 37.571153, lon: 127.009639, h: 21, r: 30, far: false, near: 1200, approxDims: true },
   // A02 독립문 — 14.3m 석조 개선문, Near 1.0km (stone/accent/dark/glow 4 calls)
   { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, r: 20, far: false, near: 1000, approxDims: true },
+  // A03 고척스카이돔 — OSM #258637347 외곽(height 62) + #842076947 지붕(maxheight 67.5), Near 1.8km (stone/glass/accent/metal/glow 5 calls) + Far 1 call
+  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498196, lon: 126.867048, h: 67.5, r: 112, far: true, near: 1800, approxDims: true },
 ];
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
@@ -592,6 +595,70 @@ class LandmarkAssembler {
       const pw = w * 0.5 - cursor;
       const ocx = (cursor + w * 0.5) * 0.5;
       this.box('stone', cx + ocx * cs, y0, cz - ocx * sn, pw, h, d, ry, stoneHex);
+    }
+  }
+  // ── OSM 실측 다각형 외곽 프리미티브 (A03 고척스카이돔 등 · 중심 기준 별모양 다각형) ──
+  // 외곽 [[x,z],...]을 음의 부호 면적(= pushQuad 외향 법선) 순서로 정렬하고 k배 등방 스케일
+  static orientPoly(P, k = 1) {
+    let s = 0;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      s += a[0] * b[1] - b[0] * a[1];
+    }
+    const out = P.map(([x, z]) => [x * k, z * k]);
+    return s > 0 ? out.reverse() : out;
+  }
+  // 다각형 직립 압출 (측벽 외향 + 선택적 상단 팬 캡) — P는 orientPoly 결과
+  polyPrism(bucket, P, y0, h, hex, capTop = true) {
+    const g = this.b[bucket];
+    const y1 = y0 + h, n = P.length, vH = h / UV_METRIC;
+    for (let i = 0; i < n; i++) {
+      const a = P[i], b = P[(i + 1) % n];
+      const sh = 0.88 + 0.12 * Math.abs(Math.cos(Math.atan2(b[1] - a[1], b[0] - a[0])));
+      const [r, gr, bl] = this.rgb(hex, sh);
+      const uS = Math.hypot(b[0] - a[0], b[1] - a[1]) / UV_METRIC;
+      g.pushQuad(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1], r, gr, bl, uS, vH);
+    }
+    if (capTop) {
+      const [rT, gT, bT] = this.rgb(hex, 1.04);
+      for (let i = 0; i < n; i++) {
+        const a = P[i], b = P[(i + 1) % n];
+        g.pushTri(0, y1, 0, a[0], y1, a[1], b[0], y1, b[1], rT, gT, bT,
+          0, 0, a[0] / UV_METRIC, a[1] / UV_METRIC, b[0] / UV_METRIC, b[1] / UV_METRIC);
+      }
+    }
+  }
+  // 다각형 기반 비대칭 셸 돔: 처마 외곽 P → 편심 정점(ax, az)으로 수렴, y = y0 + H·(1 − s^expo)
+  domeRing(P, ax, az, s, y0, H, expo = 2.2) {
+    const y = y0 + H * (1 - Math.pow(s, expo));
+    return P.map(([x, z]) => [ax + (x - ax) * s, y, az + (z - az) * s]);
+  }
+  polyDome(bucket, P, y0, H, ax, az, rings, hex, hexTop = hex, expo = 2.2) {
+    const g = this.b[bucket];
+    const n = P.length;
+    let prev = this.domeRing(P, ax, az, 1, y0, H, expo);
+    for (let k = 1; k <= rings; k++) {
+      const t = k / rings;
+      const cur = this.domeRing(P, ax, az, 1 - t, y0, H, expo);
+      _tmpCol.setHex(hex, THREE.SRGBColorSpace);
+      const c0 = [_tmpCol.r, _tmpCol.g, _tmpCol.b];
+      _tmpCol.setHex(hexTop, THREE.SRGBColorSpace);
+      const mix = Math.min(1, t * 1.25), sh = 0.9 + 0.12 * t;
+      const r = Math.min(1, (c0[0] + (_tmpCol.r - c0[0]) * mix) * sh);
+      const gr = Math.min(1, (c0[1] + (_tmpCol.g - c0[1]) * mix) * sh);
+      const bl = Math.min(1, (c0[2] + (_tmpCol.b - c0[2]) * mix) * sh);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const a = prev[i], b = prev[j], c = cur[j], d = cur[i];
+        const uS = Math.hypot(b[0] - a[0], b[2] - a[2]) / UV_METRIC;
+        const vS = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / UV_METRIC;
+        if (k === rings) {
+          g.pushTri(...a, ...b, ...c, r, gr, bl, 0, 0, uS, 0, uS * 0.5, vS);
+        } else {
+          g.pushQuad(...a, ...b, ...c, ...d, r, gr, bl, uS, vS);
+        }
+      }
+      prev = cur;
     }
   }
   buildGroup(mats, name, castShadow = true) {
@@ -1385,6 +1452,66 @@ function buildDokripmun(A) {
 
 }
 
+// ── A03 고척스카이돔 ────────────────────────────────────────────────
+// 외곽: OSM way #258637347 (ODbL, building=stadium, height=62) 34점을 면적 중심(37.498196, 126.867048) 기준 로컬 m로 변환
+// 지붕 정점: OSM way #842076947 (building=roof, maxheight=67.5) 면적 중심 = 외곽 중심 대비 (−1.0, +15.9)m → 남측 편심 비대칭 돔
+// 층별 높이(저층 유리 11m · 루버 벽 36m · 처마 37.6m)는 외관 비례 근사치(approxDims) — 실측은 총고 67.5m만
+const GOCHEOK_SPEC = {
+  apex: [-1.0, 15.9], wallK: 0.978, skirt: -9, glassTop: 11, wallTop: 36, eaveY: 37.6, top: 67.5, expo: 2.0,
+};
+
+function buildGocheokDome(A) {
+  const o = GOCHEOK_SPEC, P0 = GOCHEOK_DOME_OUTLINE;
+  const P = k => LandmarkAssembler.orientPoly(P0, k);
+  const [ax, az] = o.apex;
+  const wall = P(o.wallK);
+  // 1) 화강석 기단 + 보행 단차 (DEM 요철 대비 -9m 스커트, 상면 +1.0m)
+  A.polyPrism('stone', P(GOCHEOK_DOME_PLINTH_SCALE), o.skirt, 1.0 - o.skirt, 0xb9bdc1);
+  // 2) 저층 로비 유리 커튼월 + 상부 은회색 외벽
+  A.polyPrism('glass', wall, 1.0, o.glassTop - 1.0, 0x9fb6c8, false);
+  A.polyPrism('accent', wall, o.glassTop, o.wallTop - o.glassTop, 0xc6ccd3, false);
+  // 3) 야간 LED 띠 (저층 상단 · 처마 하단)
+  const led = P(o.wallK + 0.0005);
+  A.polyPrism('glow', led, o.glassTop + 0.35, 0.45, 0x7fd4ff, false);
+  A.polyPrism('glow', led, o.wallTop - 1.0, 0.8, 0xbfe6ff, false);
+  // 4) 외벽 수직 루버 핀 (~3m 간격, 벽면과 접하는 1.4m 깊이 · metal 버킷 병합)
+  for (let i = 0; i < wall.length; i++) {
+    const a = wall[i], b = wall[(i + 1) % wall.length];
+    const ex = b[0] - a[0], ez = b[1] - a[1], len = Math.hypot(ex, ez);
+    const cnt = Math.max(1, Math.round(len / 3.0)), ry = Math.atan2(-ez / len, ex / len);
+    for (let k = 0; k < cnt; k++) {
+      const t = (k + 0.5) / cnt;
+      A.box('metal', a[0] + ex * t, o.glassTop + 1.2, a[1] + ez * t, 0.32, o.wallTop - o.glassTop - 2.6, 1.4, ry, 0xdfe4ea);
+    }
+  }
+  // 5) 처마 페시아 + 은빛 비대칭 타원 돔 지붕 (편심 정점 → 총고 67.5m)
+  const H = o.top - o.eaveY;
+  const roofRings = 10;
+  A.polyPrism('metal', wall, o.wallTop, o.eaveY - o.wallTop, 0xaab3bd, false);
+  A.polyDome('metal', wall, o.eaveY, H, ax, az, roofRings, 0xc3cbd4, 0xeef2f6, o.expo);
+  // 6) 지붕 방사형 구조 리브 (외곽 2정점마다 1개 · 정점 수렴)
+  let outer = A.domeRing(wall, ax, az, 1, o.eaveY, H, o.expo);
+  for (let k = 1; k <= 8; k++) {
+    const inner = A.domeRing(wall, ax, az, 1 - k / roofRings, o.eaveY, H, o.expo);
+    for (let i = 0; i < wall.length; i += 2) {
+      const a = outer[i], b = inner[i];
+      A.beam('metal', a[0], a[1] + 0.2, a[2], b[0], b[1] + 0.2, b[2], 0.55, 0x8e99a6);
+    }
+    outer = inner;
+  }
+  // 7) 지붕 크라운 야간 LED 링. 0.4~0.5 구간의 실제 메시 표면에서 보간한다.
+  {
+    const g = A.b.glow, [r, gr, bl] = A.rgb(0xd8f0ff, 1.0);
+    const r1 = A.domeRing(wall, ax, az, 0.40, o.eaveY + 0.03, H, o.expo);
+    const r05 = A.domeRing(wall, ax, az, 0.50, o.eaveY + 0.03, H, o.expo);
+    const r0 = r1.map((p, i) => p.map((v, axis) => v + (r05[i][axis] - v) * 0.3));
+    for (let i = 0; i < wall.length; i++) {
+      const j = (i + 1) % wall.length;
+      g.pushQuad(...r0[i], ...r0[j], ...r1[j], ...r1[i], r, gr, bl);
+    }
+  }
+}
+
 function buildSungnyemun(A) { buildHanyangGate(A, HANYANG_GATE_SPECS.sungnyemun); }
 function buildHeunginjimun(A) { buildHanyangGate(A, HANYANG_GATE_SPECS.heunginjimun); }
 
@@ -1392,6 +1519,7 @@ const BUILDERS = {
   'sungnyemun': buildSungnyemun,
   'heunginjimun': buildHeunginjimun,
   'dokripmun': buildDokripmun,
+  'gocheok-dome': buildGocheokDome,
   'lotte-tower': buildLotteTower,
   'namsan-tower': buildNamsanTower,
   '63-building': build63Building,
@@ -1433,6 +1561,11 @@ function buildFarSilhouette(id, mat) {
     A.frustum('glass', 72, 0, 84, 28, 28, 13, 13, 228, 8, 0.32, 0x8eaac4);
   } else if (id === 'jamsil-stadium') {
     A.ringShell('glass', 0, 12, 0, 74, 96, 92, 118, 28, 20, 0.84, 0, 0xf2efe8);
+  } else if (id === 'gocheok-dome') {
+    const o = GOCHEOK_SPEC;
+    const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, o.wallK);
+    A.polyPrism('glass', R, o.skirt, o.eaveY - o.skirt, 0xc6ccd3, false);
+    A.polyDome('glass', R, o.eaveY, o.top - o.eaveY, o.apex[0], o.apex[1], 5, 0xc3cbd4, 0xeef2f6, o.expo);
   } else if (id === 'worldcup') {
     A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
   } else {
@@ -1532,6 +1665,18 @@ function buildLandmarkFootprints(lm, gy) {
     const pr = o.pillarR + 0.25;
     for (const p of o.pillars) out.push(rotPolyFootprint(x, z, p.lx - pr, p.lx + pr, p.lz - pr, p.lz + pr, o.ry, gy + o.pillarH + 0.15));
     return out;
+  }
+  if (id === 'gocheok-dome') {
+    // A03: OSM 외곽 34점 폴리곤(기단 k=1.03) 그대로 충돌 처리 (타원 AABB 대비 외곽 광장 보행 공간 보존)
+    const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE);
+    const pts = new Float32Array(R.length * 2);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    R.forEach(([lx, lz], j) => {
+      const wx = pts[j * 2] = x + lx, wz = pts[j * 2 + 1] = z + lz;
+      if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+      if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+    });
+    return [{ pts, x0, x1, z0, z1, top: gy + h, _landmark: true }];
   }
   if (id === 'gwanghwamun') {
     // 3개 홍예문 통로(-9.8..-5.8, -2.8..+2.8, +5.8..+9.8)를 비워 플레이어 보행 통과 허용

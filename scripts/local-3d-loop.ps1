@@ -59,13 +59,26 @@ if (-not $gitName -or -not $gitEmail) {
 Write-Log "=== Seoul World RPG 3D Asset Auto-Loop 시작 (branch=$Branch, sleep=${SleepSeconds}s, maxTurns=$MaxTurns, maxRounds=$MaxRounds) ===" "Cyan"
 Write-Log "로그 파일: $LogFile" "DarkGray"
 
-# 전용 브랜치 초기화 (기존 원격 브랜치가 있으면 이어받기)
+# 전용 브랜치 초기화 (기존 로컬 커밋 보존)
 git fetch origin
-$remoteExists = git ls-remote --heads origin $Branch
-if ($remoteExists) {
-    git checkout -B $Branch "origin/$Branch"
+if ($LASTEXITCODE -ne 0) { exit 1 }
+git show-ref --verify --quiet "refs/remotes/origin/$Branch"
+$remoteExists = $LASTEXITCODE -eq 0
+git show-ref --verify --quiet "refs/heads/$Branch"
+if ($LASTEXITCODE -eq 0) {
+    git switch $Branch
+} elseif ($remoteExists) {
+    git switch --track -c $Branch "origin/$Branch"
 } else {
-    git checkout -B $Branch origin/main
+    git switch -c $Branch origin/main
+}
+if ($LASTEXITCODE -ne 0) { exit 1 }
+if ($remoteExists) {
+    git merge --ff-only "origin/$Branch"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "원격 작업 브랜치와 동기화 실패. 로컬 브랜치는 보존됨." "Red"
+        exit 1
+    }
 }
 
 $Round = 0
@@ -78,18 +91,13 @@ while ($true) {
 
     Write-Log "----- [Round $Round] 시작 -----" "Cyan"
 
-    # 최신 main 반영 (충돌 시 리베이스 중단 후 안전하게 기존 브랜치 유지)
+    # 최신 main 반영 (기존 브랜치와 병합 이력 보존)
     git fetch origin main
-    git rebase origin/main 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    git merge --no-edit origin/main
     if ($LASTEXITCODE -ne 0) {
-        Write-Log "origin/main 리베이스 충돌 -> rebase 중단 후 merge 시도" "Yellow"
-        git rebase --abort 2>&1 | Out-Null
-        git merge --no-edit origin/main 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "자동 병합 충돌 발생 -> merge 중단. 수동 해결 필요." "Red"
-            git merge --abort 2>&1 | Out-Null
-            break
-        }
+        Write-Log "origin/main 병합 실패. 충돌이 있으면 해결 후 병합 커밋을 완료하세요." "Red"
+        exit 1
     }
 
     # 남은 [ ] 작업 확인 (비어 있으면 종료하지 않고 클라우드 보충을 기다리며 대기)
