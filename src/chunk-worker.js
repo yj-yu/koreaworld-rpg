@@ -523,6 +523,7 @@ function buildChunkMesh(buf, lod) {
       else run.push(p);
     }
     if (run.length > 1) runs.push(run);
+    if (c === 1 || c === 2) r.sidewalkRuns = runs;
     for (const q of runs) {
       ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2, 1);
       ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2, 1);
@@ -662,7 +663,7 @@ function buildChunkMesh(buf, lod) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 6).map(({ c, w, bridge, pts }) => ({ c, w, bridge, pts })) : null;
+  const roadSegs = isNear ? ways.filter(w => w.c <= 6).map(({ c, w, bridge, pts, sidewalkRuns }) => ({ c, w, bridge, pts, sidewalkRuns })) : null;
 
   return {
     result: {
