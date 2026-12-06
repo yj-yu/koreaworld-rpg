@@ -1,15 +1,17 @@
 {
- "generated": "2026-12-06T13:28:01.453Z",
+ "generated": "2026-12-06T14:34:56.124Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 688466,
  "roads": 186358,
+ "signs": 27082,
  "buildingOverlap": 0,
  "buildingOnRoad": 132,
  "buildingOnRoadNonBridge": 0,
  "campusBuildings": 0,
  "campusRoads": 0,
  "landmarkBuildings": 0,
+ "orphanSigns": 0,
  "list": {
   "bb": [],
   "br": [

@@ -24,9 +24,9 @@
 
 ## Week 2 — 공공데이터 풀 파이프라인 (API 키 연동 즉시 착수)
 - [x] **T10** 국토교통부 V-World 서울특별시 전체 `AL_D010_11_20261109.shp`(`695,746`행, `EPSG:5186`, `CP949` 한글 건물명 무손실 디코딩, 단위 오기입 정제) 25개 구 전량 반입 완료
-- [ ] **T11** `scripts/fetch-building-hub.mjs`: 공공데이터포털 건축HUB 건축물대장 추가 속성(승강기·세부 외장재) 보강
-- [x] **T12** 서울 25개 구 실제 1층 상가 한글 간판 **28,610개**(원천 105,773건, 1,939개 청크 `s_{tx}_{tz}.json`) 연동 및 단일 Draw Call 간판 아틀라스(`src/signs.js`) 완료
-- [ ] **T13** `scripts/fetch-seoul-tgis.mjs`: 서울 열린데이터광장 T-GIS 차선·중앙버스전용차로·가로수·따릉이 수집 및 청크 인스턴싱
+- [!] **T11** `scripts/fetch-building-hub.mjs`: 공공데이터포털 건축HUB 건축물대장 추가 속성(승강기·세부 외장재) 보강 (`scripts/check-apis.mjs` `DATA_GO_KR_API_KEY` HTTP 403 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR` · 재등록 필요)
+- [x] **T12** 서울 25개 구 실제 1층 상가 한글 간판 **27,082개**(원천 105,773건, 고아 1,528건 프루닝 완료 `orphanSigns 0`) 연동 및 단일 Draw Call 간판 아틀라스(`src/signs.js`) 완료
+- [!] **T13** `scripts/fetch-seoul-tgis.mjs`: 서울 열린데이터광장 T-GIS 차선·중앙버스전용차로·가로수·따릉이 수집 및 청크 인스턴싱 (`scripts/check-apis.mjs` `SEOUL_OPEN_API_KEY` HTTP 403 `Forbidden by Agent Access Policy` · 네트워크 허용 필요)
 - [x] **T14** 정사영상 옥상 대표색 추출 파이프라인 및 Poly Haven CC0 외벽/도로 PBR 텍스처 아틀라스 고도화 (Poly Haven CC0 512×512 WebP PBR 9장 `459.5 KiB`·`docs/ASSETS.md` SHA-256 출처 등재, `wall/glass/shop/road` PBR 업그레이드+`initTexture` 예열·추가 Draw Call 0, `b.flags` 상위 6비트(`2..7`) 16색 `ROOF_PALETTE` 0바이트 청크 오버헤드, `scripts/sample-rooftop-colors.mjs` `--ortho-dir`+`--calibrate-chunks`로 25구 688,466동 적용 완료)
 - [x] **T15** 서울 25개 구 전역 V-World(`682,298동`) + Overture(`18,369동`) 총 **700,667동** 무충돌 병합(한옥 `24,440동` 포함, 여의도·노들섬·밤섬·뚝섬 보존) 및 `audit-conflicts.mjs` 0건 달성
 
@@ -35,7 +35,7 @@
 - [x] **T17** 기존 서울 대학 RPG 캠퍼스 합류: `seoultech-rpg`(노원 38동·붕어방), `UOS-rpg`(동대문 50동), `knsu-rpg`(송파 10동·88기념탑)를 `src/zones.js` + `public/zones/*.json` 4-DC PBR 스트리밍·로컬 DEM 높이·동적 충돌·무누수 회수·원격 하늘 동기화로 서울 월드 좌표에 통합 완료
 - [x] **T18** S-Map 영감 지하철 출구 진입 및 지하 승강장 Cutaway(`src/subway.js`: 역 입구 `G`키로 열리는 스크린도어·4량 전동차 진입/정차/출발 애니메이션, `3 Draw Calls`) 완료
 - [x] **T19** 실시간 서울 날씨(맑음/박무/비/눈) 및 S-Map식 한강·산악 고도별 바람길 3D 유선(`src/weather.js`, `N`키) 완료
-- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (**7/25 완료**: 송파·영등포·종로·중·강남·서초·용산구 — 전역 869 DEM 타일+`overview` 시가 피복 `cover=0` 복원·`r=240m` 메가블록 평탄화·교차로 신호등 보도 회피·도심 7 `-동` 보강, `scripts/audit-streetview.mjs` 주간/노을/야경 자동 감사 러너 및 `audit/streetview.md` 6차 기록, **T16** 7대 핵심 랜드마크+국회의사당 실사 3D·CC0 PBR 고도화 및 `LM_TREE_CLEAR` 광장 수목 제거 완료; 잔여 18개 구 순회 후 `DISTRICTS.md` 갱신)
+- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (**11/25 완료**: 송파·영등포·종로·중·강남·서초·용산·관악·마포·성동·동작 감사 완료 — `scripts/audit-streetview.mjs` 7대 랜드마크 실사 PBR+`LM_TREE_CLEAR` 광장 수목 배제, 공원 보존 `UrbanMask/PedMask` 6대 공원 녹지 복구, 고아 간판 1,528건 프루닝, 한강 27교량 강변 트리밍·금속광택 보정, 서울대 정문(샤) 진입로/광장 접합, 자치구 우선 130 `-동` HUD 정합; 나머지 14개 구 순차 진행 후 `DISTRICTS.md` 갱신)
 
 ## Week 4 — RPG 게임플레이 · 대중교통 AI · 아바타/탈것
 - [x] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/` 84종 파츠·8프리셋) 이식 및 우측 라이브 커스터마이징 UI(`src/avatar/index.js`, `Shift+K`/`K` 스킨 전환, 단일 Draw Call 얼굴 병합, `Skeleton.dispose()` 무누수 스왑) 완료
@@ -46,6 +46,6 @@
 
 ## Week 5+ — 멀티플레이어 · 모바일 · 지속 고도화
 - [x] **T26** GitHub Pages(`yj-yu.github.io/seoulworld-rpg/`) 자동 배포(`.github/workflows/pages.yml`) + `univ-rpg` 공용 서버(`wss://univ-world.youngjae4yu.workers.dev/ws`) 멀티플레이어 및 `univ.passport.v1` 여권·`univ-rpg` 허브 카탈로그 공식 연동 완료
-- [ ] **T27** 대용량 확장 시 Cloudflare R2 청크/GLB 분리 배포(`VITE_ASSET_BASE_URL`) 자동화
+- [x] **T27** 대용량 확장 시 Cloudflare R2 청크/GLB 분리 배포(`VITE_ASSET_BASE_URL`) 자동화 (`src/streamer.js` `assetUrl` 슬래시 정규화·`public/_headers` `/zones/*.json` CORS·`vite.config.js` `SPLIT_R2_ASSETS=1` `1.1MB` Pages 분리·`scripts/r2-deploy.mjs` SHA-256 차분 증분 업로드/CORS 정책 생성·`pages.yml` 자동 전환 완료)
 - [x] **T28** 모바일 터치 듀얼 조이스틱 + 상황별 액션 버튼 + 저사양 WebGL 자동 폴백(`src/mobile-touch.js`, 모바일 Draw Calls `116 < 120`) 완료
 - [ ] **T29** 25개 구 전수 `real-world-reconstruction` 거리뷰/S-Map 주간 순회 개선 루프 상시화

@@ -261,6 +261,15 @@ async function main() {
       areas.push({ t: a.t, n: a.n || '', p: flat });
     }
 
+    // 관악로~정문(샤) 진입로·광장 연결 보완 (국도 차도와 정문 광장 무단절 접합)
+    if (cfg.id === 'snu') {
+      roads.push(
+        [1, 14, -224.5, -534.4, -231, -508, -228, -468, -230.2, -423.9],
+        [2, 11, -256.4, -527.3, -254.9, -506.6],
+      );
+      areas.push({ t: 'square', n: '정문 광장', p: [-264, -530, -214, -530, -212, -445, -260, -445] });
+    }
+
     const polyFlat = [];
     for (const pt of mainPoly) polyFlat.push(r1(pt[0]), r1(pt[1]));
 

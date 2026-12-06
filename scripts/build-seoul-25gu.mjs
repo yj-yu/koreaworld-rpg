@@ -514,17 +514,21 @@ async function main() {
     const R = new Float32Array(gNx * gNz).fill(Infinity);
     const RUrban = new Float32Array(gNx * gNz).fill(Infinity);
     const UrbanMask = new Uint8Array(gNx * gNz);
+    const PlazaMask = new Uint8Array(gNx * gNz);
+    const PedMask = new Uint8Array(gNx * gNz);
     const TallMask = new Uint8Array(gNx * gNz);
     for (const ch of chunks.values()) {
       for (const b of ch.buildings) {
         const hw = (b.w || 20) * 0.5, hd = (b.d || 20) * 0.5;
-        const ui0 = Math.max(0, Math.floor((b.cx - hw - 34 - gX0) / gCell));
-        const ui1 = Math.min(gNx - 1, Math.ceil((b.cx + hw + 34 - gX0) / gCell));
-        const uj0 = Math.max(0, Math.floor((b.cz - hd - 34 - gZ0) / gCell));
-        const uj1 = Math.min(gNz - 1, Math.ceil((b.cz + hd + 34 - gZ0) / gCell));
+        const bw = b.w || 20, bd = b.d || 20;
+        const bPad = (bw * bd < 250 && (b.h || 10) < 12) ? 4 : ((b.h || 10) >= 15 || bw * bd >= 500) ? 16 : 9;
+        const ui0 = Math.max(0, Math.floor((b.cx - hw - bPad - gX0) / gCell));
+        const ui1 = Math.min(gNx - 1, Math.ceil((b.cx + hw + bPad - gX0) / gCell));
+        const uj0 = Math.max(0, Math.floor((b.cz - hd - bPad - gZ0) / gCell));
+        const uj1 = Math.min(gNz - 1, Math.ceil((b.cz + hd + bPad - gZ0) / gCell));
         for (let j = uj0; j <= uj1; j++) for (let i = ui0; i <= ui1; i++) UrbanMask[j * gNx + i] = 1;
         if (b.h >= 15) {
-          const rad = Math.max(b.w || 20, b.d || 20) * 0.5 + 85;
+          const rad = Math.max(bw, bd) * 0.5 + 85;
           const ti0 = Math.max(0, Math.floor((b.cx - rad - gX0) / gCell));
           const ti1 = Math.min(gNx - 1, Math.ceil((b.cx + rad - gX0) / gCell));
           const tj0 = Math.max(0, Math.floor((b.cz - rad - gZ0) / gCell));
@@ -535,14 +539,23 @@ async function main() {
       for (const r of ch.roads) {
         if (r.flags & chunkFmt.RFLAG_BRIDGE) continue;
         if (r.c === 6) {
-          const P = r.pts, pad = Math.max(r.w * 0.5, 4) + 12;
+          const P = r.pts, pad = Math.max(r.w * 0.5, 3) + 6;
           for (let k = 0; k + 3 < P.length; k += 2) {
             const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
             const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - gX0) / gCell));
             const i1 = Math.min(gNx - 1, Math.ceil((Math.max(ax, bx) + pad - gX0) / gCell));
             const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - gZ0) / gCell));
             const j1 = Math.min(gNz - 1, Math.ceil((Math.max(az, bz) + pad - gZ0) / gCell));
-            for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) UrbanMask[j * gNx + i] = 1;
+            const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+            for (let j = j0; j <= j1; j++) {
+              const wz = gZ0 + j * gCell;
+              for (let i = i0; i <= i1; i++) {
+                const wx = gX0 + i * gCell;
+                let t = ((wx - ax) * dx + (wz - az) * dz) / L;
+                if (t < 0) t = 0; else if (t > 1) t = 1;
+                if (Math.hypot(wx - ax - t * dx, wz - az - t * dz) <= pad) PedMask[j * gNx + i] = 1;
+              }
+            }
           }
           continue;
         }
@@ -587,9 +600,37 @@ async function main() {
     };
     {
       const umF = new Float32Array(H.length);
-      for (let q = 0; q < H.length; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 16) ? 1 : 0;
-      const umC = morph2D(umF, 6, true);
+      for (let q = 0; q < H.length; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 8) ? 1 : 0;
+      const umC = morph2D(umF, 2, true);
       for (let q = 0; q < H.length; q++) if (umC[q] > 0.5) UrbanMask[q] = 1;
+    }
+    {
+      const stampPlaza = (lat, lon, rad) => {
+        const px = (lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx;
+        const pz = -(lat - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+        const i0 = Math.max(0, Math.floor((px - rad - gX0) / gCell)), i1 = Math.min(gNx - 1, Math.ceil((px + rad - gX0) / gCell));
+        const j0 = Math.max(0, Math.floor((pz - rad - gZ0) / gCell)), j1 = Math.min(gNz - 1, Math.ceil((pz + rad - gZ0) / gCell));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          if (Math.hypot(gX0 + i * gCell - px, gZ0 + j * gCell - pz) <= rad) { const q = j * gNx + i; UrbanMask[q] = 1; PlazaMask[q] = 1; }
+        }
+      };
+      const plazaRadii = { 'namsan-tower': 46, 'gwanghwamun': 62, 'city-hall': 55, 'sac': 55, 'ddp': 72, 'seoul-station': 70, 'coex': 122, 'ifc-parc1': 110, 'parc1': 90, 'lotte-tower': 88, 'cheongwadae': 62, 'assembly': 76, '63-building': 55, 'jamsil-stadium': 108, 'worldcup': 102 };
+      for (const lm of SEOUL_HERO_LANDMARKS || []) if (plazaRadii[lm.id]) stampPlaza(lm.lat, lm.lon, plazaRadii[lm.id]);
+      stampPlaza(37.5724, 126.9769, 55); stampPlaza(37.5712, 126.9768, 50);
+    }
+    {
+      const baseUrban = Uint8Array.from(UrbanMask);
+      for (let j = 0; j < gNz; j++) for (let i = 0; i < gNx; i++) {
+        const q = j * gNx + i;
+        if (!PedMask[q] || UrbanMask[q]) continue;
+        if (PlazaMask[q] || RUrban[q] <= 20) { UrbanMask[q] = 1; continue; }
+        let near = false;
+        for (let dj = -2; dj <= 2 && !near; dj++) for (let di = -2; di <= 2; di++) {
+          const nj = j + dj, ni = i + di;
+          if (nj >= 0 && nj < gNz && ni >= 0 && ni < gNx && baseUrban[nj * gNx + ni]) { near = true; break; }
+        }
+        if (near) UrbanMask[q] = 1;
+      }
     }
     for (let j = 0; j < gNz; j++) {
       const jU = Math.max(0, j - 1), jD = Math.min(gNz - 1, j + 1);
@@ -598,8 +639,8 @@ async function main() {
         if (C8[q] === 3 || C8[q] >= 4) continue;
         const iL = Math.max(0, i - 1), iR = Math.min(gNx - 1, i + 1);
         const slope = Math.hypot((H[j * gNx + iR] - H[j * gNx + iL]) / (2 * gCell), (H[jD * gNx + i] - H[jU * gNx + i]) / (2 * gCell));
-        const isPeak = H[q] > 105 && RUrban[q] > 8;
-        C8[q] = (!isPeak && (UrbanMask[q] || RUrban[q] <= 16)) ? 0 : ((H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2);
+        const isPeak = H[q] > 105 && RUrban[q] > 8 && !PlazaMask[q];
+        C8[q] = (PlazaMask[q] || (!isPeak && (UrbanMask[q] || RUrban[q] <= 8 || R[q] <= 12))) ? 0 : ((H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2);
       }
     }
     {
@@ -771,6 +812,7 @@ async function main() {
     arr.push({ x: wx, z: wz, cat, name });
   }
 
+  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => ({ x: (l.lon - LON0) * KX, z: -(l.lat - LAT0) * KZ, r: l.exclusionRadius || 52 }));
   let totalSigns = 0, signChunks = 0;
   for (const [key, list] of byChunkSigns) {
     const ch = chunks.get(key);
@@ -780,6 +822,20 @@ async function main() {
       let tooClose = false;
       for (const p of picked) if (Math.hypot(p[0] - s.x, p[1] - s.z) < 7.5) { tooClose = true; break; }
       if (tooClose) continue;
+      let excl = false;
+      for (const cp of campusPolys) { if (s.x >= cp.x0 && s.x <= cp.x1 && s.z >= cp.z0 && s.z <= cp.z1 && pipFlat(s.x, s.z, cp.poly)) { excl = true; break; } }
+      if (!excl) for (const lm of lmSignExcl) if (Math.hypot(s.x - lm.x, s.z - lm.z) <= lm.r) { excl = true; break; }
+      if (excl) continue;
+      let nearBldg = false;
+      for (let dx = -1; dx <= 1 && !nearBldg; dx++) for (let dz = -1; dz <= 1 && !nearBldg; dz++) {
+        const nb = chunks.get(chunkFmt.chunkKey(ch.tx + dx, ch.tz + dz));
+        if (!nb) continue;
+        for (const b of nb.buildings) {
+          const hw = (b.w || 16) * 0.5, hd = (b.d || 16) * 0.5;
+          if (Math.hypot(Math.max(0, Math.abs(s.x - b.cx) - hw), Math.max(0, Math.abs(s.z - b.cz) - hd)) <= 16) { nearBldg = true; break; }
+        }
+      }
+      if (!nearBldg) continue;
       let bestD = 32, rx = s.x, rz = s.z + 1;
       for (const r of ch.roads) {
         if (r.c > 5) continue;

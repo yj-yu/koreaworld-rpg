@@ -27,6 +27,7 @@ jobs:
         env:
           VITE_UNIV_SERVER: ${{ vars.UNIV_SERVER }}
           VITE_ASSET_BASE_URL: ${{ vars.ASSET_BASE_URL }}
+          SPLIT_R2_ASSETS: ${{ vars.SPLIT_R2_ASSETS || (vars.ASSET_BASE_URL != '' && '1' || '0') }}
         run: npm run build
       - name: Add .nojekyll
         run: touch dist/.nojekyll

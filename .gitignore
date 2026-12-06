@@ -7,4 +7,6 @@ public/snu/
 .DS_Store
 *.log
 .agents/
+.cache/
+.r2-*
 

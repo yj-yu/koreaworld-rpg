@@ -228,18 +228,57 @@ async function auditChunks() {
     }
   }
 
+  // 5) 고아 상가 간판 검사 (반경 16m 이내 건물 부재, 캠퍼스 내부, 랜드마크 배제 반경 내부)
+  const orphanSignsByChunk = new Map();
+  let totalSigns = 0, orphanSignCount = 0;
+  for (const [ck, meta] of chunkEntries) {
+    if (!meta.sFile) continue;
+    const sPath = path.join(CHUNKS_DIR, meta.sFile);
+    if (!fs.existsSync(sPath)) continue;
+    const arr = JSON.parse(fs.readFileSync(sPath, 'utf8'));
+    totalSigns += arr.length;
+    const badIdx = new Set();
+    for (let si = 0; si < arr.length; si++) {
+      const [sx, sz] = arr[si];
+      let bad = !!inCampus(sx, sz, 0);
+      if (!bad) {
+        for (const lm of lmExclusions) {
+          if (Math.hypot(sx - lm.x, sz - lm.z) <= lm.r) { bad = true; break; }
+        }
+      }
+      if (!bad) {
+        let hasBldg = false;
+        for (let i = Math.floor((sx - 16) / G); i <= Math.floor((sx + 16) / G) && !hasBldg; i++) {
+          for (let j = Math.floor((sz - 16) / G); j <= Math.floor((sz + 16) / G); j++) {
+            for (const o of grid.get(gKey(i, j)) || []) {
+              const dx = Math.max(0, o.x0 - sx, sx - o.x1);
+              const dz = Math.max(0, o.z0 - sz, sz - o.z1);
+              if (Math.hypot(dx, dz) <= 16) { hasBldg = true; break; }
+            }
+            if (hasBldg) break;
+          }
+        }
+        if (!hasBldg) bad = true;
+      }
+      if (bad) { badIdx.add(si); orphanSignCount++; }
+    }
+    if (badIdx.size) orphanSignsByChunk.set(ck, badIdx);
+  }
+
   const out = {
     generated: new Date().toISOString(),
     source: CHUNKS_DIR,
     chunks: chunkEntries.length,
     buildings: B.length,
     roads: totalRoads,
+    signs: totalSigns,
     buildingOverlap: bb.length,
     buildingOnRoad: br.length,
     buildingOnRoadNonBridge: nonBridgeRoadConflicts,
     campusBuildings: bc.length,
     campusRoads: rc.length,
     landmarkBuildings: lmc.length,
+    orphanSigns: orphanSignCount,
   };
   console.log(out);
   fs.mkdirSync('audit', { recursive: true });
@@ -255,7 +294,7 @@ async function auditChunks() {
     },
   }, null, 1));
 
-  if (FIX && (bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0)) {
+  if (FIX && (bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0)) {
     const dropIds = new Set();
     for (const x of bb) {
       const a = B[x.a], b = B[x.b];
@@ -348,12 +387,64 @@ async function auditChunks() {
       }
     }
 
+    // 고아 상가 간판 정리 (dropIds 반영해 재검증 후 s_*.json & manifest 갱신)
+    let removedSigns = 0;
+    for (const [ck, meta] of chunkEntries) {
+      if (!meta.sFile) continue;
+      if (!orphanSignsByChunk.has(ck) && dropIds.size === 0) continue;
+      const sPath = path.join(CHUNKS_DIR, meta.sFile);
+      if (!fs.existsSync(sPath)) {
+        delete manifest.chunks[ck].sFile;
+        delete manifest.chunks[ck].s;
+        continue;
+      }
+      const arr = JSON.parse(fs.readFileSync(sPath, 'utf8'));
+      const kept = [];
+      for (const s of arr) {
+        const [sx, sz] = s;
+        let bad = !!inCampus(sx, sz, 0);
+        if (!bad) {
+          for (const lm of lmExclusions) {
+            if (Math.hypot(sx - lm.x, sz - lm.z) <= lm.r) { bad = true; break; }
+          }
+        }
+        if (!bad) {
+          let hasBldg = false;
+          for (let i = Math.floor((sx - 16) / G); i <= Math.floor((sx + 16) / G) && !hasBldg; i++) {
+            for (let j = Math.floor((sz - 16) / G); j <= Math.floor((sz + 16) / G); j++) {
+              for (const o of grid.get(gKey(i, j)) || []) {
+                if (dropIds.has(o.id)) continue;
+                const dx = Math.max(0, o.x0 - sx, sx - o.x1);
+                const dz = Math.max(0, o.z0 - sz, sz - o.z1);
+                if (Math.hypot(dx, dz) <= 16) { hasBldg = true; break; }
+              }
+              if (hasBldg) break;
+            }
+          }
+          if (!hasBldg) bad = true;
+        }
+        if (bad) removedSigns++;
+        else kept.push(s);
+      }
+      if (kept.length !== arr.length) {
+        if (kept.length > 0) {
+          fs.writeFileSync(sPath, JSON.stringify(kept));
+          manifest.chunks[ck].s = kept.length;
+        } else {
+          fs.unlinkSync(sPath);
+          delete manifest.chunks[ck].sFile;
+          delete manifest.chunks[ck].s;
+        }
+      }
+    }
+
     // manifest 통계 재집계
-    let sumB = 0, sumR = 0, sumBytes = 0;
+    let sumB = 0, sumR = 0, sumBytes = 0, sumSigns = 0;
     for (const meta of Object.values(manifest.chunks)) {
       sumB += meta.b;
       sumR += meta.r;
       sumBytes += meta.bytes;
+      sumSigns += meta.s || 0;
     }
     const spawn = (manifest.places || []).find(p => p.name === '서울대입구') || { x: 0, z: 0 };
     const [stx, stz] = chunkCoords(spawn.x, spawn.z);
@@ -366,11 +457,12 @@ async function auditChunks() {
     }
     manifest.stats.buildings = sumB;
     manifest.stats.roads = sumR;
+    manifest.stats.signs = sumSigns;
     manifest.stats.totalChunkBytes = sumBytes;
     manifest.stats.initial3x3Bytes = init3x3;
     manifest.stats.initialBootBytes = init3x3 + (manifest.stats.initialTerrainBytes || 0) + (manifest.hlod?.bytes || 0);
     fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest));
-    console.log(`fix: updated ${dirtyChunks.size} chunks, removed ${dropIds.size} buildings -> ${sumB.toLocaleString()} clean buildings`);
+    console.log(`fix: updated ${dirtyChunks.size} chunks, removed ${dropIds.size} buildings -> ${sumB.toLocaleString()} clean buildings, pruned ${removedSigns} orphan signs -> ${sumSigns.toLocaleString()} clean signs`);
   }
 
   const rev = 'seoul-' + (process.env.REV || 'local');
@@ -385,12 +477,12 @@ async function auditChunks() {
   ];
   fs.writeFileSync('audit/inventory.json', JSON.stringify(inv));
 
-  const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0;
+  const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0;
   if (!FIX && hasConflict) {
     console.error(
       `[FAIL] 25-gu chunk conflict audit failed: buildingOverlap=${bb.length}, ` +
       `buildingOnRoadNonBridge=${nonBridgeRoadConflicts}, campusBuildings=${bc.length}, ` +
-      `campusRoads=${rc.length}, landmarkBuildings=${lmc.length}`
+      `campusRoads=${rc.length}, landmarkBuildings=${lmc.length}, orphanSigns=${orphanSignCount}`
     );
     process.exit(1);
   }

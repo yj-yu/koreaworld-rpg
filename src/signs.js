@@ -45,8 +45,8 @@ function createSignCanvas(W, H) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  // alpha: false 는 기본적으로 불투명 #000 초기화되므로 전체 clear fillRect 생략 가능
-  const g = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  // alpha: false 는 기본적으로 불투명 #000 초기화; GPU 백킹 유지로 gl.texImage2D 0.1ms 달성 (willReadFrequently 금지)
+  const g = canvas.getContext('2d', { alpha: false });
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = 'bold 14px sans-serif';
@@ -84,7 +84,7 @@ function drawAndBakeSign(g, item, idx, W, H, heightAt, pos, norm, uv, indices) {
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
 
   const u0 = (ox + 2) / W, u1 = (ox + CW - 2) / W;
-  const v1 = 1 - (oy + 2) / H, v0 = 1 - (oy + CH - 2) / H;
+  const v0 = (oy + CH - 2) / H, v1 = (oy + 2) / H;
 
   const po = idx * 12, uo = idx * 8, io = idx * 6, bv = idx * 4;
   const ax = x - rx * hw, az = z - rz * hw;
@@ -105,6 +105,7 @@ function drawAndBakeSign(g, item, idx, W, H, heightAt, pos, norm, uv, indices) {
 function finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = false;
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;

@@ -8,8 +8,12 @@ import {
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { disposeObject3D } from './zero-hitch.js';
 
-const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/$/, '');
-export const assetUrl = p => (ASSET_BASE ? ASSET_BASE + '/' + p : p);
+const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
+export const assetUrl = p => {
+  if (!p || /^https?:\/\//i.test(p)) return p;
+  const clean = String(p).replace(/^\/+/, '');
+  return ASSET_BASE ? ASSET_BASE + '/' + clean : clean;
+};
 
 let G = null;
 let OV = null;

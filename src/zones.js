@@ -148,8 +148,8 @@ function getSharedCampusAssets() {
     roughness: 0.88,
     metalness: 0.04,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
   });
 
   const treeGeo = (() => {
@@ -566,7 +566,7 @@ function addCampusGround(gCol, doc, toWorld, sampleY, needLocalTerrainPad) {
       : isPed
         ? [0.70, 0.66, 0.60] // 보행 산책로 포석
         : [0.23, 0.25, 0.28]; // 교내 아스팔트 차도
-    const lift = isPed ? 0.13 : 0.16;
+    const lift = isPed ? 0.19 : 0.25;
 
     for (let i = 2; i + 3 < r.length; i += 2) {
       const [ax, az] = toWorld(r[i], r[i + 1]);
@@ -574,8 +574,8 @@ function addCampusGround(gCol, doc, toWorld, sampleY, needLocalTerrainPad) {
       const dx = bx - ax, dz = bz - az;
       const len = Math.hypot(dx, dz);
       if (len < 0.25) continue;
-      // 긴 세그먼트는 14m 단위로 쪼개 경사 지형 밀착
-      const steps = Math.max(1, Math.ceil(len / 14));
+      // 긴 세그먼트는 5m 단위로 쪼개 경사 지형 밀착
+      const steps = Math.max(1, Math.ceil(len / 5));
       const nx = (-dz / len) * hw, nz = (dx / len) * hw;
       for (let s = 0; s < steps; s++) {
         const t0 = s / steps, t1 = (s + 1) / steps;

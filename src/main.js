@@ -147,21 +147,6 @@ function makePerson() {
 }
 
 // ── 이름표 (공유 아틀라스 1 텍스처로 통합 — 지연 GPU 업로드 0건) ──
-const mergedPlacesForLabels = (() => {
-  const out = [...(manifest.places || [])];
-  const seen = new Set(out.filter(p => p.kind === 'place').map(p => p.name));
-  for (const d of SEOUL_DONGS || []) {
-    if (seen.has(d.name)) continue;
-    seen.add(d.name);
-    out.push({
-      name: d.name,
-      kind: 'place',
-      x: (d.lon - manifest.origin.lon) * manifest.origin.kx,
-      z: -(d.lat - manifest.origin.lat) * manifest.origin.kz,
-    });
-  }
-  return out;
-})();
 const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(manifest.places, heightAt);
 
 // ── 상태 ─────────────────────────────────────────────
@@ -840,7 +825,18 @@ function updateCamera(dt) {
 
 // HUD (서울 25개 자치구 동적 판별)
 let hudT = 0;
-const dong = mergedPlacesForLabels.filter(p => p.kind === 'place' && /동$/.test(p.name));
+const dongGu = new Map((SEOUL_DONGS || []).map(d => [d.name, d.gu]));
+const dong = [
+  ...(SEOUL_DONGS || []).map(d => ({
+    name: d.name,
+    gu: d.gu,
+    x: (d.lon - manifest.origin.lon) * manifest.origin.kx,
+    z: -(d.lat - manifest.origin.lat) * manifest.origin.kz,
+  })),
+  ...(manifest.places || [])
+    .filter(p => p.kind === 'place' && /동$/.test(p.name) && !dongGu.has(p.name))
+    .map(p => ({ ...p, gu: dongGu.get(p.name) || '' })),
+];
 const stations = (manifest.places || []).filter(p => p.kind === 'station');
 const stationSeen = new Set(stations.map(s => s.name));
 function mergeSubwayStations(list) {
@@ -863,9 +859,14 @@ function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
   const guName = detectDistrictName(x, z);
-  let best = null, bd = Infinity;
-  for (const p of dong) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
-  $('where').textContent = (guName ? '서울 ' + guName + ' ' : '서울 ') + (best && bd < 3000 ? best.name : '');
+  let best = null, bd = Infinity, bestGu = null, bdGu = Infinity;
+  for (const p of dong) {
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d < bd) { bd = d; best = p; }
+    if (guName && p.gu === guName && d < bdGu) { bdGu = d; bestGu = p; }
+  }
+  const chosen = (bestGu && bdGu < 3500) ? bestGu : (best && bd < 3000 ? best : null);
+  $('where').textContent = (guName ? '서울 ' + guName + ' ' : '서울 ') + (chosen ? chosen.name : '');
   let ns = null, nd = Infinity;
   for (const p of stations) { const d = Math.hypot(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
   let nearName = '';

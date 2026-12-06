@@ -106,7 +106,7 @@ function buildTrafficPoleGeometry() {
 }
 
 // ── 도로 그래프 · 교차로 신호 · 버스 정류장 추출 ──────────────────────
-function buildRoadGraph(mapRoads, places) {
+function buildRoadGraph(mapRoads, places, zones) {
   const roads = [];
   for (const r of mapRoads || []) {
     const c = r[0], w = r[1];
@@ -213,10 +213,40 @@ function buildRoadGraph(mapRoads, places) {
     }
   }
 
-  // 3) 주요 간선·보조도로 교차로 탐지 및 38m 클러스터링 (단일 연동 신호기)
+  // 3) 주요 간선·보조도로 교차로 탐지 및 38m 클러스터링 (단일 연동 신호기, 캠퍼스 내부 제외)
+  const zonePolys = (zones || []).filter(z => z.poly?.length >= 6).map(z => {
+    const P = z.poly;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < P.length; i += 2) {
+      if (P[i] < x0) x0 = P[i]; if (P[i] > x1) x1 = P[i];
+      if (P[i + 1] < z0) z0 = P[i + 1]; if (P[i + 1] > z1) z1 = P[i + 1];
+    }
+    return { P, x0, z0, x1, z1 };
+  });
+  const inCampusInterior = (x, z) => {
+    for (const zp of zonePolys) {
+      if (x < zp.x0 || x > zp.x1 || z < zp.z0 || z > zp.z1) continue;
+      const P = zp.P;
+      let inside = false;
+      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+        if ((P[i + 1] > z) !== (P[j + 1] > z) && x < ((P[j] - P[i]) * (z - P[i + 1])) / ((P[j + 1] - P[i + 1]) || 1e-9) + P[i]) inside = !inside;
+      }
+      if (!inside) continue;
+      let minD2 = Infinity;
+      for (let i = 0; i < P.length; i += 2) {
+        const j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = dx * dx + dz * dz;
+        const t = L ? Math.max(0, Math.min(1, ((x - P[i]) * dx + (z - P[i + 1]) * dz) / L)) : 0;
+        const d2 = (x - P[i] - t * dx) ** 2 + (z - P[i + 1] - t * dz) ** 2;
+        if (d2 < minD2) minD2 = d2;
+      }
+      if (minD2 > 900) return true;
+    }
+    return false;
+  };
+
   const candNodes = [];
   for (const nd of nodes) {
-    if (nd.minCls > 2 || nd.outEdges.length < 3) continue;
+    if (nd.minCls > 2 || nd.outEdges.length < 3 || inCampusInterior(nd.x, nd.z)) continue;
     // 교차 각도 확인 (단순 굽은 길 제외)
     let minDot = 1;
     const e0 = edges[nd.outEdges[0]];
@@ -443,7 +473,7 @@ function signalPhaseState(light, simTime, axis) {
 }
 
 export function createTrafficManager({ scene, manifest, heightAt, st, onToast, onRideChange }) {
-  const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places);
+  const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
   const root = new THREE.Group();
   root.name = 'seoul-ai-traffic';
   scene.add(root);

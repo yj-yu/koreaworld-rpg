@@ -8,6 +8,7 @@ import {
   encodeTerrainTile, encodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
+import { SEOUL_HERO_LANDMARKS } from '../src/districts.js';
 
 const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
 const IN_WORLD = path.join(DATA_DIR, 'world.json');
@@ -263,6 +264,7 @@ if (fs.existsSync(SHOPS_FILE)) {
     arr.push({ x, z, cat: SHOP_CAT[s.cat] ?? 5, name: s.name });
   }
 
+  const lmSignExcl = (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => ({ x: (l.lon - LON0) * KX, z: -(l.lat - LAT0) * KZ, r: l.exclusionRadius || 52 }));
   for (const [key, list] of byChunk) {
     const ch = chunks.get(key);
     const picked = [];
@@ -272,6 +274,19 @@ if (fs.existsSync(SHOPS_FILE)) {
       let tooClose = false;
       for (const p of picked) if (Math.hypot(p[0] - s.x, p[1] - s.z) < 7) { tooClose = true; break; }
       if (tooClose) continue;
+      let excl = false;
+      for (const lm of lmSignExcl) if (Math.hypot(s.x - lm.x, s.z - lm.z) <= lm.r) { excl = true; break; }
+      if (excl) continue;
+      let nearBldg = false;
+      for (let dx = -1; dx <= 1 && !nearBldg; dx++) for (let dz = -1; dz <= 1 && !nearBldg; dz++) {
+        const nb = chunks.get(chunkKey(ch.tx + dx, ch.tz + dz));
+        if (!nb) continue;
+        for (const b of nb.buildings) {
+          const hw = (b.w || 16) * 0.5, hd = (b.d || 16) * 0.5;
+          if (Math.hypot(Math.max(0, Math.abs(s.x - b.cx) - hw), Math.max(0, Math.abs(s.z - b.cz) - hd)) <= 16) { nearBldg = true; break; }
+        }
+      }
+      if (!nearBldg) continue;
 
       // 가장 가까운 차도 방향을 바라보도록 yaw 계산
       let bestD = 32, rx = s.x, rz = s.z + 1;

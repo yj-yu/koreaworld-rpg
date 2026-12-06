@@ -27,7 +27,7 @@ import {
   decodeTerrainOverview,
   encodeTerrainOverview,
 } from '../src/chunk-format.js';
-import { SEOUL_ORIGIN } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CHUNK_DIR = path.join(ROOT, 'public/chunks');
@@ -256,6 +256,8 @@ function main() {
   const RUrban = new Float32Array(totalCells).fill(Infinity);
   const TallMask = new Uint8Array(totalCells);
   const UrbanMask = new Uint8Array(totalCells);
+  const PlazaMask = new Uint8Array(totalCells);
+  const PedMask = new Uint8Array(totalCells);
   const chunkFiles = fs.readdirSync(CHUNK_DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f));
   let roadCount = 0, tallCount = 0;
 
@@ -273,17 +275,19 @@ function main() {
         if (z < z0) z0 = z;
         if (z > z1) z1 = z;
       }
-      const ui0 = Math.max(0, Math.floor((x0 - 34 - minX) / CELL));
-      const ui1 = Math.min(nx - 1, Math.ceil((x1 + 34 - minX) / CELL));
-      const uj0 = Math.max(0, Math.floor((z0 - 34 - minZ) / CELL));
-      const uj1 = Math.min(nz - 1, Math.ceil((z1 + 34 - minZ) / CELL));
+      const bw = x1 - x0, bd = z1 - z0;
+      const bPad = (bw * bd < 250 && b.h < 12) ? 4 : (b.h >= 15 || bw * bd >= 500) ? 16 : 9;
+      const ui0 = Math.max(0, Math.floor((x0 - bPad - minX) / CELL));
+      const ui1 = Math.min(nx - 1, Math.ceil((x1 + bPad - minX) / CELL));
+      const uj0 = Math.max(0, Math.floor((z0 - bPad - minZ) / CELL));
+      const uj1 = Math.min(nz - 1, Math.ceil((z1 + bPad - minZ) / CELL));
       for (let j = uj0; j <= uj1; j++) for (let i = ui0; i <= ui1; i++) {
         UrbanMask[j * nx + i] = 1;
       }
       if (b.h >= 15) {
         tallCount++;
         const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
-        const rad = Math.max(x1 - x0, z1 - z0) * 0.5 + 85;
+        const rad = Math.max(bw, bd) * 0.5 + 85;
         const ti0 = Math.max(0, Math.floor((cx - rad - minX) / CELL));
         const ti1 = Math.min(nx - 1, Math.ceil((cx + rad - minX) / CELL));
         const tj0 = Math.max(0, Math.floor((cz - rad - minZ) / CELL));
@@ -297,15 +301,24 @@ function main() {
       if (r.flags & RFLAG_BRIDGE) continue;
       if (r.c === 6) {
         const P = r.pts;
-        const pad = Math.max(r.w * 0.5, 4) + 12;
+        const pad = Math.max(r.w * 0.5, 3) + 6;
         for (let k = 0; k + 3 < P.length; k += 2) {
           const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
           const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - minX) / CELL));
           const i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + pad - minX) / CELL));
           const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - minZ) / CELL));
           const j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + pad - minZ) / CELL));
-          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-            UrbanMask[j * nx + i] = 1;
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+          for (let j = j0; j <= j1; j++) {
+            const z = minZ + j * CELL;
+            for (let i = i0; i <= i1; i++) {
+              const x = minX + i * CELL;
+              let t = ((x - ax) * dx + (z - az) * dz) / L;
+              if (t < 0) t = 0; else if (t > 1) t = 1;
+              if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= pad) {
+                PedMask[j * nx + i] = 1;
+              }
+            }
           }
         }
         continue;
@@ -339,16 +352,88 @@ function main() {
   }
   console.log(`[dem-fix] Mapped ${roadCount} major roads + ${tallCount} tall buildings (${(Date.now() - t0)}ms)`);
 
-  // 60m 형태학적 닫기(Morphological Closing r=6)로 건물·도로에 둘러싸인 도심 광장·공사부지·랜드마크 마당(예술의전당·COEX·IFC 등) 내부 공백 메우기
+  // 20m 형태학적 닫기(Morphological Closing r=2)로 도심 블록/골목 내부 공백은 메우되 대규모 공원(서울숲·보라매·용산가족공원 등)은 녹지 보존
   {
     const umF = new Float32Array(totalCells);
-    for (let q = 0; q < totalCells; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 16) ? 1 : 0;
-    const umClosed = morphClosing2D(umF, nx, nz, 6);
+    for (let q = 0; q < totalCells; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 8) ? 1 : 0;
+    const umClosed = morphClosing2D(umF, nx, nz, 2);
     for (let q = 0; q < totalCells; q++) if (umClosed[q] > 0.5) UrbanMask[q] = 1;
   }
 
+  // 히어로 랜드마크 및 광화문광장·서울광장·남산팔각광장 무수목 광장 마당 명시적 보존 (남산 산사면 r>46m은 산림 유지)
+  {
+    const stampPlaza = (lat, lon, rad) => {
+      const px = (lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx;
+      const pz = -(lat - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const i0 = Math.max(0, Math.floor((px - rad - minX) / CELL));
+      const i1 = Math.min(nx - 1, Math.ceil((px + rad - minX) / CELL));
+      const j0 = Math.max(0, Math.floor((pz - rad - minZ) / CELL));
+      const j1 = Math.min(nz - 1, Math.ceil((pz + rad - minZ) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        const z = minZ + j * CELL;
+        for (let i = i0; i <= i1; i++) {
+          const x = minX + i * CELL;
+          if (Math.hypot(x - px, z - pz) <= rad) {
+            const q = j * nx + i;
+            UrbanMask[q] = 1;
+            PlazaMask[q] = 1;
+          }
+        }
+      }
+    };
+    const plazaRadii = {
+      'namsan-tower': 46,
+      'gwanghwamun': 62,
+      'city-hall': 55,
+      'sac': 55,
+      'ddp': 72,
+      'seoul-station': 70,
+      'coex': 122,
+      'ifc-parc1': 110,
+      'parc1': 90,
+      'lotte-tower': 88,
+      'cheongwadae': 62,
+      'assembly': 76,
+      '63-building': 55,
+      'jamsil-stadium': 108,
+      'worldcup': 102,
+    };
+    for (const lm of SEOUL_HERO_LANDMARKS || []) {
+      const r = plazaRadii[lm.id];
+      if (r) stampPlaza(lm.lat, lm.lon, r);
+    }
+    // 광화문광장 중앙 남북축
+    stampPlaza(37.5724, 126.9769, 55);
+    stampPlaza(37.5712, 126.9768, 50);
+  }
+
+  // 보행자도로/광장(c=6)은 도심 건물(20m 이내)·차도(RUrban<=20)·명시적 광장(PlazaMask) 인접 구역만 포장(cv=0), 공원 산책로는 잔디(cv=2) 유지
+  {
+    const baseUrban = Uint8Array.from(UrbanMask);
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const q = j * nx + i;
+        if (!PedMask[q] || UrbanMask[q]) continue;
+        if (PlazaMask[q] || RUrban[q] <= 20) {
+          UrbanMask[q] = 1;
+          continue;
+        }
+        let near = false;
+        for (let dj = -2; dj <= 2 && !near; dj++) {
+          const nj = j + dj;
+          if (nj < 0 || nj >= nz) continue;
+          for (let di = -2; di <= 2; di++) {
+            const ni = i + di;
+            if (ni >= 0 && ni < nx && baseUrban[nj * nx + ni]) { near = true; break; }
+          }
+        }
+        if (near) UrbanMask[q] = 1;
+      }
+    }
+  }
+
   // 전역 토지 피복 재분류: 0=시가·광장(무수목), 1=산림(36% 수목), 2=저지대 공원·녹지(12% 수목), 3=수계
-  // 고도 > 105m 자연 산 정상부(남산 타워·북한산·관악산)는 도로 바로 위(RUrban<=8)가 아니면 산림 보호
+  // 고도 > 105m 자연 산 정상부(북한산·관악산·남산 사면)는 도로(RUrban<=8) 또는 정상 광장(PlazaMask) 외 산림 보호
   const coverCounts = [0, 0, 0, 0];
   for (let j = 0; j < nz; j++) {
     const jU = Math.max(0, j - 1), jD = Math.min(nz - 1, j + 1);
@@ -363,8 +448,8 @@ function main() {
       const ddx = (H[j * nx + iR] - H[j * nx + iL]) / (2 * CELL);
       const ddz = (H[jD * nx + i] - H[jU * nx + i]) / (2 * CELL);
       const slope = Math.hypot(ddx, ddz);
-      const isPeak = H[q] > 105 && RUrban[q] > 8;
-      if (!isPeak && (UrbanMask[q] || RUrban[q] <= 16)) {
+      const isPeak = H[q] > 105 && RUrban[q] > 8 && !PlazaMask[q];
+      if (PlazaMask[q] || (!isPeak && (UrbanMask[q] || RUrban[q] <= 8 || R[q] <= 12))) {
         C[q] = 0;
       } else {
         C[q] = (H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2;
@@ -457,8 +542,8 @@ function main() {
   }
   console.log(`[dem-fix] Road grade smooth: ${roadSmoothed} cells >0.5m (max ${maxRoadDelta.toFixed(1)}m)`);
 
-  // 샘플 진단 출력
-  const KX = 111320 * Math.cos(SEOUL_ORIGIN.lat * Math.PI / 180), KZ = 110540;
+  // 샘플 진단 출력 (SEOUL_ORIGIN.kz = 110950 일치)
+  const KX = SEOUL_ORIGIN.kx, KZ = SEOUL_ORIGIN.kz;
   const toXZ = (lat, lon) => [(lon - SEOUL_ORIGIN.lon) * KX, (SEOUL_ORIGIN.lat - lat) * KZ];
   const sampleGrid = (x, z) => {
     const i = Math.max(0, Math.min(nx - 1, Math.round((x - minX) / CELL)));
@@ -481,12 +566,32 @@ function main() {
     ['Jamsil_Stn', 37.5133, 127.1001],
     ['IFC_Parc1', 37.5256, 126.9255],
     ['Namsan_Summit', 37.5512, 126.9882],
+    ['Namsan_Slope', 37.5498, 126.9882],
+    ['Seoul_Forest', 37.5443, 127.0375],
+    ['Boramae_Park', 37.4932, 126.9195],
+    ['Yongsan_Park', 37.5236, 126.9825],
+    ['Yeouido_Park', 37.5250, 126.9210],
     ['Gwanak_SNU_Gate', 37.4660, 126.9482],
   ]) {
     const [cx, cz] = toXZ(lat, lon);
     const ew = [];
     for (let d = -80; d <= 80; d += 20) ew.push(sampleGrid(cx + d, cz));
     console.log(`  [${label}] center=${sampleGrid(cx, cz)}m cv=${sampleCover(cx, cz)} | EW(-80..+80): ${ew.join(', ')}`);
+  }
+  for (const [pname, lat, lon] of [
+    ['SeoulForest_240m', 37.5443, 127.0375],
+    ['Boramae_240m', 37.4922, 126.9192],
+    ['Yongsan_240m', 37.5236, 126.9825],
+    ['Hyochang_240m', 37.5446, 126.9595],
+    ['Yeouido_240m', 37.5250, 126.9210],
+    ['WorldCup_240m', 37.5655, 126.8973],
+  ]) {
+    const [cx, cz] = toXZ(lat, lon);
+    const cnt = [0, 0, 0, 0];
+    for (let dx = -120; dx <= 120; dx += 10) for (let dz = -120; dz <= 120; dz += 10) {
+      cnt[sampleCover(cx + dx, cz + dz)]++;
+    }
+    console.log(`  [PARK ${pname}] cv0=${cnt[0]} cv1=${cnt[1]} cv2=${cnt[2]} cv3=${cnt[3]}`);
   }
 
   if (DRY_RUN) {
