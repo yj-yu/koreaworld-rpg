@@ -50,7 +50,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 
 // ── 스트리밍 부팅 (초기 3×3 청크 + HLOD만 즉시 로드) ─────
-let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager, createAvatarManager;
+let manifest, streamer, coll, map, zones, env, hanRiver, createFleetManager, createAvatarManager, createTrafficManager;
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -89,9 +89,10 @@ try {
     if (n === 0) toast(`🏫 ${cfg.name} 불러오는 중…`);
     if (n === all) toast(`🏫 ${cfg.name} 준비 완료`);
   });
-  [{ createFleetManager }, { createAvatarManager }] = await Promise.all([
+  [{ createFleetManager }, { createAvatarManager }, { createTrafficManager }] = await Promise.all([
     import('./fleet/index.js'),
     import('./avatar/index.js'),
+    import('./traffic/index.js'),
   ]);
 
   env = createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, onToast: toast });
@@ -121,25 +122,8 @@ function makePerson() {
   return g;
 }
 
-// ── 이름표 ────────────────────────────────────────────
-const labels = [];
-for (const p of manifest.places || []) {
-  if (p.kind === 'place' && !/동$/.test(p.name)) continue;
-  const c = document.createElement('canvas'); const g = c.getContext('2d');
-  const txt = (p.kind === 'station' ? '🚇 ' + p.name + '역' : p.kind === 'peak' ? '⛰ ' + p.name + (p.ele ? ` ${Math.round(p.ele)}m` : '') : p.name);
-  g.font = 'bold 36px Pretendard, sans-serif';
-  c.width = Math.ceil(g.measureText(txt).width) + 28; c.height = 54;
-  g.font = 'bold 36px Pretendard, sans-serif';
-  g.fillStyle = p.kind === 'station' ? 'rgba(30,90,200,.85)' : p.kind === 'peak' ? 'rgba(40,90,50,.85)' : 'rgba(20,24,30,.7)';
-  g.beginPath(); g.roundRect(0, 0, c.width, c.height, 14); g.fill();
-  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(txt, 14, 28);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: true, fog: false }));
-  const k = 0.00042; s.scale.set(c.width * k, c.height * k, 1);
-  const y = heightAt(p.x, p.z) + (p.kind === 'place' ? 60 : p.kind === 'peak' ? 25 : 30);
-  s.position.set(p.x, y, p.z); s.renderOrder = 5; s.userData = p; s.visible = false;
-  scene.add(s); labels.push(s);
-}
+// ── 이름표 (공유 아틀라스 1 텍스처로 통합 — 지연 GPU 업로드 0건) ──
+const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(manifest.places, heightAt);
 
 // ── 상태 ─────────────────────────────────────────────
 const skins = { suit: makeSuit(), casual: makePerson() };
@@ -189,11 +173,17 @@ avatar = createAvatarManager({
   onToast: toast,
 });
 
+const traffic = createTrafficManager({
+  scene, manifest, heightAt, st, onToast: toast,
+  onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
+});
+
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyF') toggleCar();
+  if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
   if (e.code === 'KeyL') fleet.toggleSiren();
   if (e.code === 'KeyP') {
@@ -255,7 +245,10 @@ function toast(msg) {
 
 function setMode(m) {
   if (m === st.mode) return;
-  if (m !== 'walk') fleet.stowParachute(true);
+  if (m !== 'walk') {
+    fleet.stowParachute(true);
+    traffic.toggleBusRide(true);
+  }
   let bailedOut = false;
   if (st.mode === 'drive') {
     const c = st.car;
@@ -315,6 +308,8 @@ function teleport(x, z) {
   velVec.set(0, 0, 0);
   updateCamera(1 / 60);
   streamer.update(st.pos, null, true, camera);
+  zones.update(st.pos);
+  traffic.onTeleport(st.pos);
   coll.push(st.pos, 0.4);
   st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
 }
@@ -510,9 +505,10 @@ const univOnline = createUnivOnline({ scene, st, onToast: toast });
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (st.mode === 'walk') updateWalk(dt);
+  if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
   else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec);
+  traffic.update(dt, st.pos, st.car.pos);
   avatar.update(dt, st, fleet, velVec);
   if (st.mode === 'drive') $('spd').textContent = Math.abs(Math.round(st.car.speed * 3.6));
   updateCamera(dt);
@@ -537,11 +533,20 @@ function loop() {
   coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z);
   updateCamera(1 / 60);
   streamer.update(st.pos, null, true, camera);
+  zones.update(st.pos);
   zeroHitch.updateLabels(labels, camera, false, 8);
+  const campusAssets = zones.sharedAssets?.();
   zeroHitch.prewarmShaders([
     streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
     streamer.mats.road, streamer.mats.water, streamer.mats.line,
     streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
+    campusAssets?.bldgMat,
+  ], [
+    ...labelAtlasTextures,
+    streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
+    streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
+    streamer.mats.shop.map, streamer.mats.shop.emissiveMap,
+    campusAssets?.bldgMat?.map, campusAssets?.bldgMat?.emissiveMap,
   ]);
   setP(1);
   const bootMs = Math.round(performance.now() - bootT0);
@@ -553,18 +558,20 @@ loop();
 
 const tick = (n = 1, dt = 1 / 60) => {
   for (let i = 0; i < n; i++) {
-    if (st.mode === 'walk') updateWalk(dt);
+    if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
     else if (st.mode === 'fly') updateFly(dt);
     fleet.update(dt, keys, velVec);
+    traffic.update(dt, st.pos, st.car.pos);
     avatar.update(dt, st, fleet, velVec);
     updateCamera(dt);
     streamer.update(st.pos, velVec, false, camera);
     streamer.flushCommits(1.8);
+    zones.update(st.pos);
   }
 };
 
 window.__game = {
   get snu() { return zones.get('snu'); },
   get perf() { return env.perf; },
-  zones, streamer, env, hanRiver, fleet, avatar, setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
+  zones, streamer, env, hanRiver, fleet, traffic, avatar, setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, renderer, scene, camera, keys, tick,
 };

@@ -155,7 +155,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   let prewarmMs = 0;
   let prewarmed = false;
 
-  function prewarmShaders(extraMaterials = []) {
+  function prewarmShaders(extraMaterials = [], extraTextures = []) {
     const t0 = performance.now();
     try {
       renderer.compile(scene, camera);
@@ -177,12 +177,103 @@ export function createZeroHitch({ renderer, scene, camera }) {
         scene.remove(warmGroup);
         triGeo.dispose();
       }
+      if (typeof renderer.initTexture === 'function') {
+        for (const tex of extraTextures) {
+          if (tex) renderer.initTexture(tex);
+        }
+      }
       prewarmed = true;
     } catch (e) {
       console.warn('prewarmShaders skipped:', e);
     }
     prewarmMs = +(performance.now() - t0).toFixed(1);
     return prewarmMs;
+  }
+
+  // 모든 지명·역·봉우리 이름표를 1024px 폭 콤팩트 아틀라스(페이지당 1 GPU 텍스처)로 통합해 지연 업로드 및 VRAM 절감
+  function createPlaceLabels(places, heightAtFn) {
+    const items = [];
+    for (const p of places || []) {
+      if (p.kind === 'place' && !/동$/.test(p.name)) continue;
+      const txt = p.kind === 'station'
+        ? '🚇 ' + p.name + '역'
+        : p.kind === 'peak'
+          ? '⛰ ' + p.name + (p.ele ? ` ${Math.round(p.ele)}m` : '')
+          : p.name;
+      items.push({ p, txt });
+    }
+    const labels = [];
+    const atlasTextures = [];
+    const W = 1024, CH = 44, MAX_H = 1024;
+    const mc = document.createElement('canvas').getContext('2d');
+    mc.font = 'bold 28px Pretendard, sans-serif';
+
+    const pages = [];
+    let cur = { rows: 1, x: 2, y: 2, rects: [] };
+    for (const { p, txt } of items) {
+      const tw = Math.min(W - 8, Math.ceil(mc.measureText(txt).width) + 24);
+      if (cur.x + tw + 4 > W) {
+        cur.x = 2;
+        cur.y += CH;
+        cur.rows++;
+      }
+      if (cur.y + CH > MAX_H) {
+        pages.push(cur);
+        cur = { rows: 1, x: 2, y: 2, rects: [] };
+      }
+      cur.rects.push({ ox: cur.x, oy: cur.y, w: tw, h: CH - 4, p, txt });
+      cur.x += tw + 4;
+    }
+    if (cur.rects.length) pages.push(cur);
+
+    for (const pg of pages) {
+      const H = Math.min(MAX_H, pg.rows * CH + 4);
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const g = canvas.getContext('2d');
+      g.font = 'bold 28px Pretendard, sans-serif';
+
+      for (const r of pg.rects) {
+        g.fillStyle = r.p.kind === 'station'
+          ? 'rgba(30,90,200,.85)'
+          : r.p.kind === 'peak'
+            ? 'rgba(40,90,50,.85)'
+            : r.p.kind === 'gu'
+              ? 'rgba(30,41,59,.82)'
+              : 'rgba(20,24,30,.7)';
+        g.beginPath();
+        g.roundRect(r.ox, r.oy, r.w, r.h, 12);
+        g.fill();
+        g.fillStyle = '#fff';
+        g.textBaseline = 'middle';
+        g.fillText(r.txt, r.ox + 12, r.oy + r.h * 0.52, r.w - 24);
+      }
+
+      const atlasTex = new THREE.CanvasTexture(canvas);
+      atlasTex.colorSpace = THREE.SRGBColorSpace;
+      atlasTex.minFilter = THREE.LinearFilter;
+      atlasTex.magFilter = THREE.LinearFilter;
+      atlasTex.generateMipmaps = false;
+      atlasTextures.push(atlasTex);
+
+      for (const r of pg.rects) {
+        const t = atlasTex.clone();
+        t.repeat.set(r.w / W, r.h / H);
+        t.offset.set(r.ox / W, 1 - (r.oy + r.h) / H);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: true, fog: false }));
+        const k = 0.00052;
+        s.scale.set(r.w * k, r.h * k, 1);
+        const y = heightAtFn(r.p.x, r.p.z) + (r.p.kind === 'place' ? 60 : r.p.kind === 'peak' ? 25 : 30);
+        s.position.set(r.p.x, y, r.p.z);
+        s.renderOrder = 5;
+        s.userData = r.p;
+        s.visible = false;
+        scene.add(s);
+        labels.push(s);
+      }
+    }
+    return { labels, atlasTextures };
   }
 
   // 라벨 스프라이트 프러스텀 + 최대 개수 제한 (Draw Calls 절감, GC 0건)
@@ -255,6 +346,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     scoreChunk,
     createCommitScheduler,
     prewarmShaders,
+    createPlaceLabels,
     updateLabels,
     cullChunkDetails,
     disposeObject3D,

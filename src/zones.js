@@ -871,6 +871,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
 
   const entries = (zones || []).map(makeEntry);
 
+  let readyDone = false;
   // manifest.origin 및 서울 4대 캠퍼스(SNU·과기대·시립대·한체대) 레지스트리 비동기 자동 동기화
   const readyPromise = (async () => {
     try {
@@ -909,7 +910,18 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
         }
       }
     } catch { /* 오프라인/테스트 환경 안전 무시 */ }
+    readyDone = true;
   })();
+
+  function attachProceduralZone(e) {
+    if (!e.started || !e.docCache || e.procBuilt) return;
+    const built = buildProceduralCampus(e.docCache, worldOrigin);
+    e.procBuilt = built;
+    procRoot.add(built.node);
+    e.active = true;
+    e.loaded = 1;
+    onStatus?.(e.cfg, 1, 1);
+  }
 
   async function loadZone(e) {
     e.started = true;
@@ -941,8 +953,16 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       return;
     }
 
+    // 이미 메타/문서가 캐시된 재방문 시 동기 즉시 조립 (스트리밍·테스트 결정성 보장)
+    if (readyDone && e.docCache) {
+      onStatus?.(e.cfg, 0, 1);
+      attachProceduralZone(e);
+      return;
+    }
+
     // 프로시저럴 캠퍼스 JSON 빌드 (단 3~4 Draw Calls!)
-    await readyPromise;
+    if (!readyDone) await readyPromise;
+    if (!e.started) return;
     const dataPath = e.cfg.dataFile || `zones/${e.cfg.id}.json`;
     try {
       onStatus?.(e.cfg, 0, 1);
@@ -952,12 +972,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
         e.docCache = await res.json();
       }
       if (!e.started) return; // 로드 도중 원거리 이탈 시 취소
-      const built = buildProceduralCampus(e.docCache, worldOrigin);
-      e.procBuilt = built;
-      procRoot.add(built.node);
-      e.active = true;
-      e.loaded = 1;
-      onStatus?.(e.cfg, 1, 1);
+      attachProceduralZone(e);
     } catch (err) {
       console.warn('campus zone build failed:', e.cfg.id, err);
       e.started = false;
@@ -987,13 +1002,15 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
 
   return {
     entries,
+    ready: readyPromise,
+    sharedAssets: getSharedCampusAssets,
     update(pos) {
       syncLightingFromScene();
       for (const e of entries) {
         const d = Math.hypot(pos.x - e.center.x, pos.z - e.center.z);
         if (!e.started && d < e.radius) {
           loadZone(e);
-        } else if (e.active && e.procBuilt && d > e.unloadRadius) {
+        } else if ((e.active || e.started) && d > e.unloadRadius) {
           unloadZone(e);
         }
       }

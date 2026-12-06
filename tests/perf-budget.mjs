@@ -251,6 +251,26 @@ with sync_playwright() as p:
         const wardrobeClosed = !(await g.avatar.toggleWardrobe(false));
         g.setSkinMode('suit', true);
 
+        // T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동 & 버스 탑승 검증
+        const trafficStats = g.traffic.stats();
+        const posBefore = g.traffic.agents.map(a => [a.x, a.z]);
+        g.tick(45, 1/60);
+        let maxTrafficMove = 0;
+        for (let i = 0; i < g.traffic.agents.length; i++) {
+          const a = g.traffic.agents[i];
+          if (!a.active) continue;
+          const d = Math.hypot(a.x - posBefore[i][0], a.z - posBefore[i][1]);
+          if (d > maxTrafficMove) maxTrafficMove = d;
+        }
+        const busSample = g.traffic.agents.find(a => a.active && a.isBus);
+        let busBoarded = false, busAlighted = false;
+        if (busSample) {
+          g.st.pos.set(busSample.x + 2, busSample.y, busSample.z + 2);
+          busBoarded = g.traffic.toggleBusRide();
+          g.tick(20, 1/60);
+          busAlighted = !g.traffic.toggleBusRide();
+        }
+
         return {
             stats: s0,
             prewarm,
@@ -270,6 +290,7 @@ with sync_playwright() as p:
             avatarPresets, avatarParts, avatarWalkClip,
             wardrobeOpened, wardrobeClosed,
             memAvatar1, memAvatar2,
+            trafficStats, busBoarded, busAlighted, maxTrafficMove: +maxTrafficMove.toFixed(2),
             shotInfo,
         };
     }""")
@@ -316,6 +337,9 @@ try {
   assert.ok(report.wardrobeOpened && report.wardrobeClosed, 'Avatar wardrobe toggle failed');
   assert.equal(report.memAvatar2.geometries, report.memAvatar1.geometries, `Avatar geometry leak: ${report.memAvatar1.geometries} -> ${report.memAvatar2.geometries}`);
   assert.equal(report.memAvatar2.textures, report.memAvatar1.textures, `Avatar texture leak: ${report.memAvatar1.textures} -> ${report.memAvatar2.textures}`);
+  assert.ok(report.trafficStats.activeBuses >= 6 && report.trafficStats.activeCars >= 10 && report.trafficStats.lights >= 10, `T23 traffic insufficient: ${JSON.stringify(report.trafficStats)}`);
+  assert.ok(report.maxTrafficMove > 2, `T23 traffic vehicles did not move: max=${report.maxTrafficMove}m`);
+  assert.ok(report.busBoarded && report.busAlighted, 'T23 Seoul city bus boarding/alighting failed');
   assert.ok(typeof report.shotInfo.ground === 'number');
 
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
@@ -327,6 +351,7 @@ try {
   console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet, chunk & avatar cycles)`);
   console.log(`  T21 avatar:  ${report.avatarPresets} presets / ${report.avatarParts} parts OK (clip=${report.avatarWalkClip}, wardrobe OK, 0 GPU leaks)`);
   console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);
+  console.log(`  T23 traffic: ${report.trafficStats.activeBuses} buses + ${report.trafficStats.activeCars} cars + ${report.trafficStats.lights} signal intersections (${report.trafficStats.busStops} stops, maxMove=${report.maxTrafficMove}m, bus ride OK)`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
 } finally {
   server.close();
