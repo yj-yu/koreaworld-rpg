@@ -252,7 +252,48 @@ function main() {
   }
   console.log(`[dem-fix] Water components: kept low rivers=${riverComps} (${riverCells} cells), repaired upland sinkholes=${sinkComps} (${sinkCells} cells)`);
 
-  // 1b) 고지대 지류 하천(한강 본류 밖, 주변 육지 p25 > 12.0m)의 3.2m 협곡 침하 복구
+  // 1a-2) SRTM Void 음(-)의 저지대 함몰 복구: 물(c=3)은 최소 3.2m, 육지(c!=3 && H<3.2m)는 주변 정상 육지 지반 평균으로 라플라스 복원
+  {
+    for (let q = 0; q < totalCells; q++) if (Valid[q] && C[q] === 3 && H[q] < 3.2) H[q] = 3.2;
+    const negMask = new Uint8Array(totalCells);
+    const negList = [];
+    for (let q = 0; q < totalCells; q++) {
+      if (Valid[q] && C[q] !== 3 && H[q] < 3.2) { negMask[q] = 1; negList.push(q); }
+    }
+    if (negList.length > 0) {
+      const fixed = new Float32Array(H);
+      for (const q of negList) {
+        const gi = q % nx, gj = (q / nx) | 0;
+        let s = 0, c = 0;
+        for (let rad = 2; rad <= 20 && c === 0; rad += 2) {
+          for (let dj = -rad; dj <= rad; dj += 2) for (let di = -rad; di <= rad; di += 2) {
+            const ii = gi + di, jj = gj + dj;
+            if (ii < 0 || ii >= nx || jj < 0 || jj >= nz) continue;
+            const nq = jj * nx + ii;
+            if (Valid[nq] && !negMask[nq] && C[nq] !== 3 && H[nq] >= 3.5) { s += H[nq]; c++; }
+          }
+        }
+        fixed[q] = c > 0 ? Math.max(4.0, s / c) : 8.0;
+      }
+      const scratch = new Float32Array(negList.length);
+      for (let iter = 0; iter < 16; iter++) {
+        for (let idx = 0; idx < negList.length; idx++) {
+          const q = negList[idx], gi = q % nx, gj = (q / nx) | 0;
+          let s = 0, c = 0;
+          if (gi > 0 && Valid[q - 1] && C[q - 1] !== 3) { s += fixed[q - 1]; c++; }
+          if (gi + 1 < nx && Valid[q + 1] && C[q + 1] !== 3) { s += fixed[q + 1]; c++; }
+          if (gj > 0 && Valid[q - nx] && C[q - nx] !== 3) { s += fixed[q - nx]; c++; }
+          if (gj + 1 < nz && Valid[q + nx] && C[q + nx] !== 3) { s += fixed[q + nx]; c++; }
+          scratch[idx] = c > 0 ? Math.max(4.0, s / c) : fixed[q];
+        }
+        for (let idx = 0; idx < negList.length; idx++) fixed[negList[idx]] = scratch[idx];
+      }
+      for (const q of negList) H[q] = fixed[q];
+    }
+    console.log(`[dem-fix] Clamped/repaired void lowland craters: ${negList.length} land cells`);
+  }
+
+  // 1b) 고지대 지류 하천(한강 본류 밖, 안양천·도림천 등 9~12m 제방 하천 포함)의 3.2m 협곡 침하 복구
   {
     const HanMainMask = new Uint8Array(totalCells);
     for (let s = 0; s + 1 < HAN_RIVER_SPINE.length; s++) {
@@ -260,7 +301,7 @@ function main() {
       const [la1, lo1, w1] = HAN_RIVER_SPINE[s + 1];
       const ax = (lo0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, az = -(la0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
       const bx = (lo1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, bz = -(la1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
-      const pad = Math.max(w0, w1) * 0.5 + 80;
+      const pad = Math.max(w0, w1) * 0.5 + 160;
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - minX) / CELL));
       const i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + pad - minX) / CELL));
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - minZ) / CELL));
@@ -272,7 +313,7 @@ function main() {
           const x = minX + i * CELL;
           let t = ((x - ax) * dx + (z - az) * dz) / L;
           if (t < 0) t = 0; else if (t > 1) t = 1;
-          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= (w0 + (w1 - w0) * t) * 0.5 + 80) {
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= (w0 + (w1 - w0) * t) * 0.5 + 160) {
             HanMainMask[j * nx + i] = 1;
           }
         }
@@ -298,8 +339,9 @@ function main() {
       }
       if (dryBuf.length > 0) {
         dryBuf.sort((a, b) => a - b);
+        const p10 = dryBuf[Math.floor(dryBuf.length * 0.10)];
         const p25 = dryBuf[Math.floor(dryBuf.length * 0.25)];
-        if (p25 > 12.0) {
+        if (p25 > 12.0 || (p25 > 9.0 && p10 > 8.0)) {
           tribList.push(q);
           tribBankMax[q] = Math.max(4.5, p25 - 1.5);
           tribH[q] = Math.max(4.5, p25 - 2.6);
@@ -326,6 +368,40 @@ function main() {
       for (const q of tribList) H[q] = tribH[q];
     }
     console.log(`[dem-fix] Upland tributary creeks smoothed: ${tribList.length} cells`);
+
+    // 1c) 경사진 공원 저수지(서서울호수공원 등 고도>=15m, 면적 12~450셀 고립 호수) 수면 평탄화
+    const pondVis = new Uint8Array(totalCells);
+    let flatPonds = 0, flatPondCells = 0;
+    for (let start = 0; start < totalCells; start++) {
+      if (!Valid[start] || pondVis[start] || C[start] !== 3 || H[start] < 15.0) continue;
+      let qh = 0, qt = 0;
+      queue[qt++] = start;
+      pondVis[start] = 1;
+      const comp = [];
+      let minH = Infinity, maxH = -Infinity, minB = Infinity;
+      while (qh < qt) {
+        const q = queue[qh++];
+        comp.push(q);
+        if (H[q] < minH) minH = H[q];
+        if (H[q] > maxH) maxH = H[q];
+        const gi = q % nx, gj = (q / nx) | 0;
+        for (const nq of [gi > 0 ? q - 1 : -1, gi + 1 < nx ? q + 1 : -1, gj > 0 ? q - nx : -1, gj + 1 < nz ? q + nx : -1]) {
+          if (nq < 0 || !Valid[nq]) continue;
+          if (C[nq] === 3 && H[nq] >= 12.0) {
+            if (!pondVis[nq]) { pondVis[nq] = 1; queue[qt++] = nq; }
+          } else if (C[nq] !== 3 && H[nq] < minB) {
+            minB = H[nq];
+          }
+        }
+      }
+      if (comp.length >= 12 && comp.length <= 450 && maxH - minH > 1.8 && minH >= 15.0) {
+        const targetWaterH = Number.isFinite(minB) ? Math.min(minH + 0.5, Math.max(15.0, minB - 0.6)) : minH;
+        for (const q of comp) H[q] = targetWaterH;
+        flatPonds++;
+        flatPondCells += comp.length;
+      }
+    }
+    console.log(`[dem-fix] Leveled tilted upland park lakes: ${flatPonds} ponds (${flatPondCells} cells)`);
   }
 
   // ── 2) 모든 청크 도로(c<=4 + c===6 광장) + 건물(b.pts 기반) UrbanMask/TallMask 산출 & 토지피복 C[q] 복원 ──
@@ -489,6 +565,33 @@ function main() {
     // 광화문광장 중앙 남북축
     stampPlaza(37.5724, 126.9769, 55);
     stampPlaza(37.5712, 126.9768, 50);
+    // 김포공항 여객터미널 계류장 및 14L/32R · 14R/32L 활주로 비포장 수목 제거 (cv=0)
+    const stampStrip = (la0, lo0, la1, lo1, halfW) => {
+      const ax = (lo0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, az = -(la0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const bx = (lo1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, bz = -(la1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - halfW - minX) / CELL));
+      const i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + halfW - minX) / CELL));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - halfW - minZ) / CELL));
+      const j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + halfW - minZ) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        const z = minZ + j * CELL;
+        for (let i = i0; i <= i1; i++) {
+          const x = minX + i * CELL;
+          let t = ((x - ax) * dx + (z - az) * dz) / L;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= halfW) {
+            const q = j * nx + i;
+            UrbanMask[q] = 1;
+            PlazaMask[q] = 1;
+          }
+        }
+      }
+    };
+    stampPlaza(37.5620, 126.8012, 210);
+    stampPlaza(37.5585, 126.7948, 220);
+    stampStrip(37.5482, 126.8035, 37.5680, 126.7845, 95);
+    stampStrip(37.5495, 126.7985, 37.5715, 126.7805, 85);
   }
 
   // 보행자도로/광장(c=6)은 도심 건물(20m 이내)·차도(RUrban<=20)·명시적 광장(PlazaMask) 인접 구역만 포장(cv=0), 공원 산책로는 잔디(cv=2) 유지
@@ -516,7 +619,7 @@ function main() {
     }
   }
 
-  // 주요 도시공원 내부(어린이대공원·서대문독립공원·용마폭포공원·중랑천장미공원·효창공원)는 20m 형태학적 닫기 콘크리트 팽창 배제하고 공원 녹지(cv=2) 복원
+  // 주요 도시공원 내부(어린이대공원·서울식물원·푸른수목원·서서울호수공원 등)는 20m 형태학적 닫기 콘크리트 팽창 배제하고 공원 녹지(cv=2) 복원
   {
     const PARK_BOXES = [
       [37.5446, 127.0762, 37.5542, 127.0872], // 어린이대공원
@@ -524,6 +627,20 @@ function main() {
       [37.5710, 127.0872, 37.5762, 127.0925], // 용마폭포공원
       [37.6065, 127.0705, 37.6175, 127.0742], // 중랑천 장미공원
       [37.5425, 126.9570, 37.5468, 126.9625], // 효창공원
+      [37.5678, 126.8332, 37.5732, 126.8378], // 서울식물원 (강서구)
+      [37.5502, 126.8410, 37.5560, 126.8475], // 우장산공원 (강서구)
+      [37.4806, 126.8226, 37.4840, 126.8254], // 푸른수목원 (구로구)
+      [37.4988, 126.8868, 37.5012, 126.8886], // 구로거리공원 (구로구)
+      [37.5262, 126.8288, 37.5295, 126.8322], // 서서울호수공원 (양천구)
+      [37.5338, 126.8758, 37.5360, 126.8780], // 파리공원 (양천구)
+      [37.5150, 126.8634, 37.5176, 126.8662], // 양천공원 (양천구)
+      [37.5118, 126.8478, 37.5158, 126.8535], // 계남근린공원 (양천구)
+      [37.6190, 127.0375, 37.6242, 127.0438], // 북서울꿈의숲 (강북구)
+      [37.6510, 127.0115, 37.6536, 127.0148], // 솔밭근린공원 (강북구)
+      [37.6612, 127.0366, 37.6626, 127.0384], // 발바닥공원 (도봉구)
+      [37.5600, 127.1305, 37.5665, 127.1370], // 암사생태공원 (강동구)
+      [37.5392, 127.1525, 37.5432, 127.1568], // 길동생태공원 (강동구)
+      [37.5290, 127.1540, 37.5385, 127.1605], // 일자산도시자연공원 (강동구)
     ];
     for (const [lat0, lon0, lat1, lon1] of PARK_BOXES) {
       const px0 = (lon0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx;
