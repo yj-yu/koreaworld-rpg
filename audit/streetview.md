@@ -89,3 +89,13 @@
   3. `scripts/fix-dem-roads.mjs` & `scripts/build-seoul-25gu.mjs`: ① 강서/김포 저지대 SRTM Void 음(-) 함몰(`6,974` 육지 셀, `-15m`→정상 지반) 및 수계 최저고(`>=3.2m`) 복원 ② 고지대 제방 지류(`p25>9.0 && p10>8.0`, `18,436` 셀) 평활화로 안양천 가산·오목교 7m 절벽 해소(`3.2m`→`8.3m`) ③ 경사진 공원 호수(`서서울호수공원` `27.2..36.3m` → `24.9m` 등 `128`개 연못/`7,351`셀) 수면 평탄화 ④ 김포공항 활주로·계류장 무수목(`PlazaMask`) 처리 및 8개 구 14개 핵심 도시공원(`서울식물원`·`우장산`·`푸른수목원`·`서서울호수`·`파리공원`·`북서울꿈의숲`·`발바닥공원`·`암사생태`·`길동`·`일자산` 등) `PARK_BOXES` 녹지(`cv=2`) 복원.
   4. `scripts/audit-streetview.mjs`: 8개 자치구 대표 시점 8곳(`gangseo-botanic`~`gangdong-river`) `VIEWPOINTS` 편입 및 Before/After 24뷰(오류 0, Max DC 129) 전수 비교 완료.
 - **성능·충돌 게이트**: `build` 2.13s (`index` 48.4KB gzip, `bootJS` 213.2KB, `totalJS` 317.1KB), `audit-conflicts` 0건 (`2624`청크), `perf-budget` 전항목 PASS (`bootMs` 6005ms, `drawCalls` 94, `maxCommitMs` 0.3ms / `overBudget` 0, GPU 누수 0).
+
+## 10차 점검 (SENTINEL-10: 한강 27개 교량 지형 접합 · 수면 중복 도로/AI 경로 마스킹 · 세빛섬 이격)
+- **일시**: 2026-12-07 / `src/hanriver.js`, `src/han-geo.js`, `src/han-bridges-src.js`, `src/han-bridge-data.js`(생성), `src/chunk-worker.js`, `src/traffic/index.js`, `scripts/build-han-bridges.mjs`, `tests/han-bridges.mjs`, `audit/han-bridges.json`
+- **참조**: [S-Map](https://smap.seoul.go.kr/) · [반포대교(Kakao)](https://map.kakao.com/link/map/반포대교,37.5145,126.9965) · [한강대교(Kakao)](https://map.kakao.com/link/map/한강대교,37.5170,126.9590) · [세빛섬(Kakao)](https://map.kakao.com/link/map/세빛섬,37.5117,126.9946) — 눈 대조/링크 기록 전용
+- **차이 → 조치**:
+  1. 반포대교 남단 `+14m` 공중 직각 절단, 한강대교 시·종점 DEM 언덕 단절 → 10m DEM 수면 피복 최장 구간 + 교대 30m에서 5~13% 경사 램프로 폭 3점 최저 지형까지 하강 후 8~40m 지중 매입(언덕은 사면 매입). 27교 29상판 58단부 전부 접합(반포 남단 램프 156m@5% → y9.8m, 한강대교 북단 82m@6.5%/남단 32m@5%). 상판 고도·경사는 **추정치**(`estimated`).
+  2. 수면 위 Overture/OSM 평면 교량 도로 띠 중복 → 워커에서 교량 수면 회랑(축±반폭+80m) 내 도로 샘플 분할 제거(135청크, 수면점 1,189개, 잔류 0). AI 차량은 수면 회랑 통과 간선 중 상판 위(반폭+1.5m) 간선만 유지·상판 고도 연동(120간선), 나머지 170간선 마스킹 → 수면 주행 샘플 0.
+  3. 세빛섬 관통 → 수상 랜드마크 평면 이격 자동 보정(필요 시 축 평행 이동) + 검증: 반포 상·하판 램프 포함 이격 95.3m / 97.8m(관통 0). `HAN_RIVER_SPINE`은 실제 수로와 최대 반폭 2배 어긋나 수면 판정에서 제외(별도 과제).
+- **인게임 캡처**(`__game.shot`, 헤드리스): 반포 남단 축 방향(지면에서 상판 상승 접합), 세빛섬 SE 25m(상판과 분리), 한강대교 북단 45m 측면(강안 램프 하강) 확인.
+- **잔여 관찰**: 양화대교 북단 교대부(s≈940m) 추정고(기본 8.5m) 건물 1동 지붕이 상판 하면보다 4m 높음 → 건물 높이 근거 확인 필요.

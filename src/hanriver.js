@@ -1,53 +1,12 @@
 // 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 3D (단 3 Draw Calls)
+// [SENTINEL-10] 교량은 src/han-bridge-data.js 지형 접합 프로파일(시점램프→수평상판→종점램프)로 스윕 생성
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// 한강 본류 중심선 (서울 서쪽 김포/행주 ~ 동쪽 구리/강동/팔당, WGS84 [lat, lon, widthM])
-export const HAN_RIVER_SPINE = [
-  [37.5750, 126.7650, 820], [37.5930, 126.7810, 760], [37.6080, 126.7970, 1150],
-  [37.6045, 126.8050, 1020],[37.5895, 126.8150, 950], [37.5715, 126.8420, 1020],
-  [37.5625, 126.8720, 980], [37.5520, 126.8920, 960], [37.5435, 126.9045, 920],
-  [37.5355, 126.9210, 1050],[37.5270, 126.9350, 1120],[37.5190, 126.9535, 980],
-  [37.5150, 126.9685, 860], [37.5142, 126.9820, 880], [37.5162, 126.9960, 920],
-  [37.5235, 127.0115, 900], [37.5325, 127.0245, 880], [37.5370, 127.0380, 940],
-  [37.5305, 127.0565, 960], [37.5255, 127.0750, 1020],[37.5245, 127.0920, 1060],
-  [37.5315, 127.1075, 1050],[37.5440, 127.1160, 980], [37.5580, 127.1220, 950],
-  [37.5680, 127.1310, 820], [37.5720, 127.1450, 760], [37.5775, 127.1620, 680],
-  [37.5845, 127.1780, 560], [37.5880, 127.1900, 580], [37.5720, 127.2150, 560],
-  [37.5490, 127.2350, 540],
-];
+import { HAN_RIVER_SPINE, HAN_BRIDGES } from './han-bridges-src.js';
+import { HAN_BRIDGE_PROFILES, deckYAt } from './han-geo.js';
 
-// 서울 한강 교량 27개 실제 양단 좌표 [name, lat1, lon1, lat2, lon2, width, style]
-// style: 'beam' | 'arch' | 'cable' | 'truss' | 'double'
-export const HAN_BRIDGES = [
-  ['방화대교',     37.5835, 126.8216, 37.5944, 126.8280, 28, 'arch'],
-  ['마곡철교',     37.5778, 126.8328, 37.5898, 126.8404, 14, 'truss'],
-  ['가양대교',     37.5655, 126.8583, 37.5742, 126.8645, 28, 'beam'],
-  ['월드컵대교',   37.5512, 126.8826, 37.5605, 126.8874, 30, 'cable'],
-  ['성산대교',     37.5476, 126.8883, 37.5564, 126.8936, 27, 'arch'],
-  ['양화대교',     37.5398, 126.9006, 37.5468, 126.9070, 26, 'arch'],
-  ['당산철교',     37.5370, 126.9022, 37.5458, 126.9098, 14, 'truss'],
-  ['서강대교',     37.5332, 126.9227, 37.5436, 126.9294, 28, 'arch'],
-  ['마포대교',     37.5300, 126.9311, 37.5370, 126.9423, 32, 'beam'],
-  ['원효대교',     37.5236, 126.9390, 37.5304, 126.9519, 22, 'beam'],
-  ['한강철교',     37.5150, 126.9502, 37.5235, 126.9554, 18, 'truss'],
-  ['한강대교',     37.5136, 126.9566, 37.5210, 126.9612, 34, 'arch'],
-  ['동작대교',     37.5056, 126.9803, 37.5152, 126.9830, 32, 'arch'],
-  ['반포대교',     37.5098, 126.9987, 37.5196, 126.9940, 28, 'double'],
-  ['한남대교',     37.5230, 127.0165, 37.5305, 127.0095, 38, 'beam'],
-  ['동호대교',     37.5318, 127.0240, 37.5404, 127.0180, 28, 'truss'],
-  ['성수대교',     37.5332, 127.0344, 37.5405, 127.0358, 30, 'truss'],
-  ['영동대교',     37.5264, 127.0550, 37.5332, 127.0588, 26, 'beam'],
-  ['청담대교',     37.5220, 127.0623, 37.5303, 127.0661, 28, 'double'],
-  ['잠실대교',     37.5192, 127.0956, 37.5288, 127.0880, 28, 'beam'],
-  ['잠실철교',     37.5242, 127.1016, 37.5336, 127.0952, 24, 'beam'],
-  ['올림픽대교',   37.5298, 127.1079, 37.5378, 127.0999, 30, 'cable'],
-  ['천호대교',     37.5408, 127.1194, 37.5446, 127.1066, 26, 'beam'],
-  ['광진교',       37.5424, 127.1200, 37.5458, 127.1074, 20, 'beam'],
-  ['구리암사대교', 37.5646, 127.1360, 37.5724, 127.1290, 26, 'arch'],
-  ['강동대교',     37.5724, 127.1662, 37.5822, 127.1592, 28, 'beam'],
-  ['팔당대교',     37.5462, 127.2320, 37.5522, 127.2375, 22, 'beam'],
-];
+export { HAN_RIVER_SPINE, HAN_BRIDGES };
 
 function createWaterMaterial() {
   return new THREE.ShaderMaterial({
@@ -135,10 +94,56 @@ function addOrientedBox(list, cx, cy, cz, w, h, d, yaw) {
   list.push(g);
 }
 
-export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
-  const toX = lon => (lon - origin.lon) * origin.kx;
-  const toZ = lat => -(lat - origin.lat) * origin.kz;
+// 교량 축(b.x1,z1 + u·s + n·lat)을 따라 상면 고도 knot [[s, yTop], ...]로 직사각 단면 스윕 (BoxGeometry와 병합 호환: position/normal/uv + index)
+function sweepSection(list, b, knots, halfW, thick, latOff = 0) {
+  const nx = -b.uz, nz = b.ux;
+  const pos = [], nor = [], uv = [], idx = [];
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3();
+  const quad = (A, B, Cc, Dd, hint) => {
+    _a.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+    _b.set(Dd[0] - A[0], Dd[1] - A[1], Dd[2] - A[2]);
+    _n.crossVectors(_a, _b).normalize();
+    let q = [A, B, Cc, Dd];
+    if (_n.x * hint[0] + _n.y * hint[1] + _n.z * hint[2] < 0) { q = [A, Dd, Cc, B]; _n.negate(); }
+    const o = pos.length / 3;
+    for (const v of q) { pos.push(v[0], v[1], v[2]); nor.push(_n.x, _n.y, _n.z); uv.push((v[0] + v[2]) * 0.05, v[1] * 0.05); }
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  const corners = ([s, y]) => {
+    const cx = b.x1 + b.ux * s + nx * latOff, cz = b.z1 + b.uz * s + nz * latOff;
+    return {
+      lt: [cx + nx * halfW, y, cz + nz * halfW], rt: [cx - nx * halfW, y, cz - nz * halfW],
+      lb: [cx + nx * halfW, y - thick, cz + nz * halfW], rb: [cx - nx * halfW, y - thick, cz - nz * halfW],
+    };
+  };
+  const K = knots.map(corners);
+  for (let i = 0; i + 1 < K.length; i++) {
+    const p = K[i], q = K[i + 1];
+    quad(p.lt, q.lt, q.rt, p.rt, [0, 1, 0]);
+    quad(p.lb, q.lb, q.rb, p.rb, [0, -1, 0]);
+    quad(p.lt, q.lt, q.lb, p.lb, [nx, 0, nz]);
+    quad(p.rt, q.rt, q.rb, p.rb, [-nx, 0, -nz]);
+  }
+  const s0 = K[0], s1 = K[K.length - 1];
+  quad(s0.lt, s0.rt, s0.rb, s0.lb, [-b.ux, 0, -b.uz]);
+  quad(s1.lt, s1.rt, s1.rb, s1.lb, [b.ux, 0, b.uz]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  list.push(g);
+}
 
+const deckKnots = d => {
+  const k = [[d.sA, d.yA]];
+  if (d.sa > d.sA + 0.1) k.push([d.sa, d.D]);
+  if (d.sb > d.sa + 0.1) k.push([d.sb, d.D]);
+  if (d.sB > d.sb + 0.1) k.push([d.sB, d.yB]);
+  return k;
+};
+
+export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   const group = new THREE.Group();
   group.name = 'han-river-system';
 
@@ -148,47 +153,58 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   riverMesh.renderOrder = 1;
   group.add(riverMesh);
 
-  // 2) 서울 한강 교량 27개 통합 메쉬 (상판/교각 1 Draw Call + 아치·주탑·야간조명 1 Draw Call)
+  // 2) 서울 한강 교량 27개 통합 메쉬 (상판·램프·교각 1 Draw Call + 난간 조명·아치·주탑 1 Draw Call)
+  //    ① 양단 램프: 10m DEM 접지점까지 5~13% 경사로 하강(언덕이면 사면 매입) → 공중 절단/언덕 단절 제거
+  //    ③ 세빛섬 등 수상 랜드마크와 평면 이격(shift)은 오프라인 빌더에서 보정·검증
   const deckGeos = [];
   const accentGeos = [];
-  const deckY = waterY + 14;
 
-  for (const [, lat1, lon1, lat2, lon2, width, style] of HAN_BRIDGES) {
-    const x1 = toX(lon1), z1 = toZ(lat1), x2 = toX(lon2), z2 = toZ(lat2);
-    const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
-    const dx = x2 - x1, dz = z2 - z1;
-    const len = Math.hypot(dx, dz);
-    if (len < 50) continue;
-    const yaw = Math.atan2(dx, dz);
+  for (const b of HAN_BRIDGE_PROFILES) {
+    const yaw = Math.atan2(b.ux, b.uz);
+    const at = s => [b.x1 + b.ux * s, b.z1 + b.uz * s];
+    const U = b.decks[0];
 
-    // 주 상판
-    addOrientedBox(deckGeos, mx, deckY, mz, width, 2.2, len, yaw);
-    // 2층 교량 (반포/잠수교 · 청담대교)
-    if (style === 'double') {
-      addOrientedBox(deckGeos, mx, waterY + 5.5, mz, width * 0.82, 1.4, len * 0.92, yaw);
+    for (const d of b.decks) {
+      const knots = deckKnots(d);
+      // 상판 (상면 = 프로파일 고도, 차량 bridgeSurfaceAt과 동일)
+      sweepSection(deckGeos, b, knots, d.w * 0.5, d.t);
+      // 양측 방호 난간 + 야간 경관 조명 띠 (상판 위 0.9m, 노면은 비움)
+      const rk = knots.map(([s, y]) => [s, y + 0.9]);
+      sweepSection(accentGeos, b, rk, 0.3, 0.9, d.w * 0.5 - 0.3);
+      sweepSection(accentGeos, b, rk, 0.3, 0.9, -(d.w * 0.5 - 0.3));
+
+      // 교각: 수면·고수부지 구간 95m, 육상 램프 구간 40m 간격 (기초는 수면 아래 매입)
+      const pierW = d.w * 0.65;
+      const piers = [];
+      for (let s = d.sa + 20; s < d.sb - 10; s += 95) piers.push(s);
+      for (let s = d.sa - 40; s > d.sA + 12; s -= 40) piers.push(s);
+      for (let s = d.sb + 40; s < d.sB - 12; s += 40) piers.push(s);
+      for (const s of piers) {
+        const top = deckYAt(d, s) - d.t;
+        const bot = waterY - 2;
+        if (top - bot < 1) continue;
+        const [px, pz] = at(s);
+        addOrientedBox(deckGeos, px, (top + bot) * 0.5, pz, pierW, top - bot, 4.5, yaw);
+      }
     }
 
-    // 교각 (95m 간격)
-    const piers = Math.max(3, Math.floor(len / 95));
-    for (let i = 1; i < piers; i++) {
-      const t = i / piers;
-      const px = x1 + dx * t, pz = z1 + dz * t;
-      addOrientedBox(deckGeos, px, waterY + 6.5, pz, width * 0.65, 14, 4.5, yaw);
-    }
-
-    // 상징 구조물 (사장교 주탑 / 아치 / 트러스) + 야간 교량 경관 조명 띠
-    addOrientedBox(accentGeos, mx, deckY + 1.5, mz, width + 0.8, 0.7, len, yaw);
-    if (style === 'cable') {
+    // 상징 구조물 (사장교 주탑 / 아치 / 트러스) — 수면 구간 중앙 수평 상판 위
+    const sm = (U.sa + U.sb) * 0.5, span = Math.max(60, U.sb - U.sa);
+    const [mx, mz] = at(sm);
+    const deckY = U.D;
+    const w = b.w;
+    if (b.style === 'cable') {
       // 올림픽대교·월드컵대교 주탑 실루엣
       addOrientedBox(accentGeos, mx, deckY + 34, mz, 5.5, 68, 5.5, yaw);
-      addOrientedBox(accentGeos, mx, deckY + 52, mz, width * 0.9, 3.2, 4.0, yaw);
-    } else if (style === 'arch') {
+      addOrientedBox(accentGeos, mx, deckY + 52, mz, w * 0.9, 3.2, 4.0, yaw);
+    } else if (b.style === 'arch') {
       // 방화·서강·한강·동작·성산대교 중앙 아치 실루엣
-      addOrientedBox(accentGeos, mx, deckY + 18, mz, width * 0.92, 2.4, Math.min(220, len * 0.28), yaw);
-      addOrientedBox(accentGeos, mx + dx * 0.12, deckY + 9, mz + dz * 0.12, width * 0.92, 18, 3.2, yaw);
-      addOrientedBox(accentGeos, mx - dx * 0.12, deckY + 9, mz - dz * 0.12, width * 0.92, 18, 3.2, yaw);
-    } else if (style === 'truss') {
-      addOrientedBox(accentGeos, mx, deckY + 10, mz, width * 0.86, 1.6, len * 0.55, yaw);
+      const al = Math.min(220, span * 0.28), off = al * 0.43;
+      addOrientedBox(accentGeos, mx, deckY + 18, mz, w * 0.92, 2.4, al, yaw);
+      addOrientedBox(accentGeos, mx + b.ux * off, deckY + 9, mz + b.uz * off, w * 0.92, 18, 3.2, yaw);
+      addOrientedBox(accentGeos, mx - b.ux * off, deckY + 9, mz - b.uz * off, w * 0.92, 18, 3.2, yaw);
+    } else if (b.style === 'truss') {
+      addOrientedBox(accentGeos, mx, deckY + 10, mz, w * 0.86, 1.6, span * 0.55, yaw);
     }
   }
 
@@ -220,6 +236,12 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   return {
     group,
     bridgeCount: HAN_BRIDGES.length,
+    // LRU/씬 해제 경로: 병합 지오메트리 3종 + 재질 3종 VRAM 회수
+    dispose() {
+      group.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+      waterMat.dispose(); deckMat.dispose(); accentMat.dispose();
+      scene.remove(group);
+    },
     update(elapsed, sunDir, todId) {
       waterMat.uniforms.uTime.value = elapsed;
       if (sunDir) waterMat.uniforms.uSunDir.value.copy(sunDir);
