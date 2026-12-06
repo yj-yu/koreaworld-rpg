@@ -421,7 +421,10 @@ async function ensureMobile() {
 async function ensureLandmarks() {
   if (landmarksReal) return landmarksReal;
   if (!landmarksPromise) {
-    landmarksPromise = import('./landmarks/index.js').then(({ createLandmarkManager }) => {
+    landmarksPromise = Promise.all([
+      import('./landmarks/index.js'),
+      streamer.ensurePbrTextures?.() || Promise.resolve(),
+    ]).then(([{ createLandmarkManager }]) => {
       landmarksReal = createLandmarkManager({
         scene,
         origin: manifest.origin,
@@ -429,6 +432,7 @@ async function ensureLandmarks() {
         hasTerrainAt: streamer.hasTerrainAt,
         coll,
         zeroHitch,
+        pbrSource: streamer,
         onToast: toast,
       });
       env?.syncLandmarks?.();

@@ -1,0 +1,360 @@
+#!/usr/bin/env node
+/**
+ * scripts/audit-streetview.mjs — Headless Day/Sunset/Night Visual Audit Runner
+ *
+ * Usage:
+ *   node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구]
+ *                                     [--only=gwanghwamun,ddp] [--tods=0,2] [--width=1280] [--height=720] [--hud]
+ *
+ * TOD indices (src/environment.js): 0=noon, 1=sunset, 2=night, 3=morning
+ * Screenshots are ALWAYS written to an external directory (default /tmp/seoulworld-audit), never inside the repo.
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const DIST = path.resolve('dist');
+const TOD_NAMES = ['noon', 'sunset', 'night', 'morning'];
+
+export const VIEWPOINTS = [
+  {
+    id: 'gwanghwamun',
+    district: '종로구',
+    name: '광화문·경복궁',
+    lat: 37.57505,
+    lon: 126.97690,
+    bearing: 0,
+    eyeH: 2.2,
+    pitch: 6,
+    fov: 58,
+    snap: 0,
+  },
+  {
+    id: 'cheongwadae',
+    district: '종로구',
+    name: '청와대 본관',
+    lat: 37.58565,
+    lon: 126.97480,
+    bearing: 0,
+    eyeH: 2.5,
+    pitch: 6,
+    fov: 60,
+    snap: 0,
+  },
+  {
+    id: 'city-hall',
+    district: '중구',
+    name: '서울시청·서울도서관',
+    lat: 37.56547,
+    lon: 126.97790,
+    bearing: 0,
+    eyeH: 2.2,
+    pitch: 16,
+    fov: 62,
+    snap: 0,
+  },
+  {
+    id: 'ddp',
+    district: '중구',
+    name: '동대문디자인플라자(DDP)',
+    lat: 37.56595,
+    lon: 127.00802,
+    bearing: 60,
+    eyeH: 2.5,
+    pitch: 8,
+    fov: 65,
+    snap: 0,
+  },
+  {
+    id: 'coex',
+    district: '강남구',
+    name: '코엑스·트레이드타워',
+    lat: 37.51180,
+    lon: 127.06210,
+    bearing: 231,
+    eyeH: 2.5,
+    pitch: 22,
+    fov: 65,
+    snap: 20,
+  },
+  {
+    id: 'namsan-tower',
+    district: '용산구',
+    name: '남산서울타워',
+    lat: 37.55015,
+    lon: 126.98705,
+    bearing: 41,
+    eyeH: 2.5,
+    pitch: 28,
+    fov: 70,
+    snap: 0,
+  },
+  {
+    id: 'seoul-station',
+    district: '용산구',
+    name: '서울역·문화역284',
+    lat: 37.55530,
+    lon: 126.97210,
+    bearing: 270,
+    eyeH: 2.2,
+    pitch: 8,
+    fov: 60,
+    snap: 0,
+  },
+];
+
+function parseArgs(argv) {
+  const opts = {
+    out: '/tmp/seoulworld-audit',
+    districts: null,
+    only: null,
+    tods: [0, 2],
+    width: 1280,
+    height: 720,
+    keepHud: false,
+  };
+  for (const arg of argv) {
+    if (arg.startsWith('--out=')) opts.out = path.resolve(arg.slice(6));
+    else if (arg.startsWith('--district=')) opts.districts = arg.slice(11).split(',').map(s => s.trim()).filter(Boolean);
+    else if (arg.startsWith('--only=')) opts.only = arg.slice(7).split(',').map(s => s.trim()).filter(Boolean);
+    else if (arg.startsWith('--tods=') || arg.startsWith('--tod=')) {
+      const raw = arg.split('=')[1];
+      opts.tods = raw.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n >= 0 && n <= 3);
+    } else if (arg.startsWith('--width=')) opts.width = Math.max(320, Number(arg.slice(8)) || 1280);
+    else if (arg.startsWith('--height=')) opts.height = Math.max(240, Number(arg.slice(9)) || 720);
+    else if (arg === '--hud') opts.keepHud = true;
+    else if (arg === '--help' || arg === '-h') {
+      console.log('Usage: node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구] [--only=gwanghwamun,ddp] [--tods=0,2] [--width=1280] [--height=720] [--hud]');
+      process.exit(0);
+    }
+  }
+  if (!opts.tods.length) opts.tods = [0, 2];
+  return opts;
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.bin': 'application/octet-stream',
+  '.glb': 'model/gltf-binary',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+};
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (!fs.existsSync(path.join(DIST, 'index.html'))) {
+    console.error('Error: dist/index.html not found. Run `npm run build` first.');
+    process.exit(1);
+  }
+
+  let selected = VIEWPOINTS;
+  if (opts.districts) selected = selected.filter(v => opts.districts.includes(v.district));
+  if (opts.only) selected = selected.filter(v => opts.only.includes(v.id));
+  if (!selected.length) {
+    console.error('Error: No viewpoints matched filter.');
+    process.exit(1);
+  }
+
+  fs.mkdirSync(opts.out, { recursive: true });
+
+  const server = http.createServer((req, res) => {
+    const urlPath = (req.url || '/').split('?')[0];
+    const filePath = path.join(DIST, urlPath === '/' ? 'index.html' : urlPath);
+    if (!filePath.startsWith(DIST) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    const ext = path.extname(filePath);
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const url = `http://127.0.0.1:${port}/`;
+
+  const payload = JSON.stringify({
+    url,
+    outDir: opts.out,
+    width: opts.width,
+    height: opts.height,
+    keepHud: opts.keepHud,
+    tods: opts.tods,
+    todNames: TOD_NAMES,
+    viewpoints: selected,
+  });
+
+  const pyScript = `
+import json, os, sys
+from playwright.sync_api import sync_playwright
+
+cfg = json.loads(sys.argv[1])
+errors = []
+
+launch_kwargs = {
+    "headless": True,
+    "args": [
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
+        "--enable-unsafe-swiftshader",
+        "--ignore-gpu-blocklist",
+        "--no-sandbox",
+    ],
+}
+if os.path.exists("/usr/bin/google-chrome"):
+    launch_kwargs["executable_path"] = "/usr/bin/google-chrome"
+
+rows = []
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(**launch_kwargs)
+    page = browser.new_page(viewport={"width": cfg["width"], "height": cfg["height"]})
+    page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(status=200, body="", content_type="text/css"))
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    page.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
+
+    page.goto(cfg["url"], wait_until="domcontentloaded", timeout=20000)
+    page.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=30000)
+    page.evaluate("""(keepHud) => {
+        const el = document.getElementById('loading');
+        if (el) el.style.display = 'none';
+        if (!keepHud) {
+            for (const id of ['topbar', 'hud', 'jump', 'credit', 'mini', 'keys', 'toast', 'controls', 'mobile-ui']) {
+                const n = document.getElementById(id);
+                if (n) n.style.display = 'none';
+            }
+        }
+    }""", cfg["keepHud"])
+
+    page.evaluate("""async () => {
+        const g = window.__game;
+        await g.streamer.ensurePbrTextures?.();
+        await g.ensureAll?.();
+        g.tick(3, 1/60);
+    }""")
+
+    for vp in cfg["viewpoints"]:
+        err_before = len(errors)
+        shot_info = page.evaluate("""async (vp) => {
+            const g = window.__game;
+            const info = await g.shot(vp.lat, vp.lon, vp.bearing, vp.eyeH, vp.pitch, vp.fov, vp.snap);
+            for (let i = 0; i < 80; i++) {
+                g.streamer.flushCommits(0);
+                let cur = g.streamer.stats();
+                if (cur.inFlight === 0 && cur.queued === 0 && cur.commitQueueLen === 0 && cur.zeroHitch.signQueue === 0) {
+                    g.streamer.update(g.st.pos, null, true, g.camera);
+                    cur = g.streamer.stats();
+                    if (cur.inFlight === 0 && cur.queued === 0 && cur.commitQueueLen === 0 && cur.zeroHitch.signQueue === 0) break;
+                }
+                await new Promise(r => setTimeout(r, 40));
+            }
+            return info;
+        }""", vp)
+
+        for tod in cfg["tods"]:
+            tod_name = cfg["todNames"][tod]
+            metrics = page.evaluate("""(tod) => {
+                const g = window.__game;
+                g.env.applyTod(tod);
+                g.tick(3, 1/60);
+                g.renderer.render(g.scene, g.camera);
+                const s = g.streamer.stats();
+                const lm = g.landmarks?.stats?.() || {};
+                return {
+                    drawCalls: g.renderer.info.render.calls,
+                    triangles: g.renderer.info.render.triangles,
+                    near: s.near,
+                    mid: s.mid,
+                    nearVis: lm.nearVis || 0,
+                    textures: g.renderer.info.memory.textures,
+                };
+            }""", tod)
+            out_file = os.path.join(cfg["outDir"], f"{vp['id']}_{tod_name}.png")
+            page.screenshot(path=out_file)
+            rows.append({
+                "id": vp["id"],
+                "district": vp["district"],
+                "name": vp["name"],
+                "tod": tod,
+                "todName": tod_name,
+                "file": out_file,
+                "groundY": shot_info.get("ground", 0),
+                "x": shot_info.get("x", 0),
+                "z": shot_info.get("z", 0),
+                "drawCalls": metrics["drawCalls"],
+                "triangles": metrics["triangles"],
+                "near": metrics["near"],
+                "mid": metrics["mid"],
+                "nearVis": metrics["nearVis"],
+                "textures": metrics["textures"],
+                "consoleErrors": len(errors) - err_before,
+            })
+
+    browser.close()
+
+print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
+`;
+
+  let parsed;
+  try {
+    const out = await new Promise((resolve, reject) => {
+      const child = spawn('python3', ['-c', pyScript, payload], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', d => { stdout += d.toString(); });
+      child.stderr.on('data', d => { stderr += d.toString(); });
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code !== 0) reject(new Error(`playwright exited ${code}: ${stderr || stdout}`));
+        else resolve(stdout);
+      });
+    });
+    parsed = JSON.parse(out.trim().split('\n').pop());
+  } finally {
+    server.close();
+  }
+
+  const summaryPath = path.join(opts.out, 'summary.json');
+  fs.writeFileSync(summaryPath, JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    outDir: opts.out,
+    tods: opts.tods,
+    totalErrors: parsed.errors.length,
+    errors: parsed.errors,
+    shots: parsed.rows,
+  }, null, 2));
+
+  console.log(`\nStreetview Audit Summary (${parsed.rows.length} shots -> ${opts.out})`);
+  console.log('--------------------------------------------------------------------------------------------');
+  console.log('ID              | District | TOD    | DC  | Near/Mid | GroundY | LM Near | Err | File');
+  console.log('--------------------------------------------------------------------------------------------');
+  for (const r of parsed.rows) {
+    console.log(
+      `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
+      `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
+      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)}`
+    );
+  }
+  console.log('--------------------------------------------------------------------------------------------');
+  console.log(`Total console/page errors: ${parsed.errors.length}`);
+  console.log(`Summary JSON: ${summaryPath}`);
+
+  if (parsed.errors.length > 0) {
+    console.error('\nErrors captured:');
+    for (const e of parsed.errors) console.error(' -', e);
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

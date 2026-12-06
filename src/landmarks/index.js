@@ -102,7 +102,15 @@ function createGlassFacadeTextures() {
 
 function createSharedMaterials(glassTex) {
   return {
-    stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.80, metalness: 0.05 }),
+    stone: new THREE.MeshStandardMaterial({
+      emissive: new THREE.Color(0xffe2b5),
+      emissiveIntensity: 0.0,
+      vertexColors: true,
+      roughness: 0.82,
+      metalness: 0.05,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      envMapIntensity: 0.82,
+    }),
     glass: new THREE.MeshStandardMaterial({
       map: glassTex.map,
       emissiveMap: glassTex.emissiveMap,
@@ -111,16 +119,34 @@ function createSharedMaterials(glassTex) {
       vertexColors: true,
       roughness: 0.16,
       metalness: 0.36,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      envMapIntensity: 1.28,
     }),
-    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.72 }),
+    metal: new THREE.MeshStandardMaterial({
+      emissive: new THREE.Color(0xc8dcf0),
+      emissiveIntensity: 0.0,
+      vertexColors: true,
+      roughness: 0.28,
+      metalness: 0.66,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      envMapIntensity: 1.25,
+    }),
     heritage: new THREE.MeshStandardMaterial({
-      emissive: new THREE.Color(0xffe0ad),
+      emissive: new THREE.Color(0xffcf88),
       emissiveIntensity: 0.0,
       vertexColors: true,
       roughness: 0.68,
       metalness: 0.14,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      envMapIntensity: 0.88,
     }),
-    accent: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.10 }),
+    accent: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.44,
+      metalness: 0.12,
+      normalScale: new THREE.Vector2(0.30, 0.30),
+      envMapIntensity: 0.88,
+    }),
     glow: new THREE.MeshStandardMaterial({
       emissive: new THREE.Color(0xffffff),
       emissiveIntensity: 0.22,
@@ -170,6 +196,8 @@ class BucketGeo {
   }
 }
 
+const UV_METRIC = 6; // PBR 노멀/거칠기 1타일 = 6m
+
 class LandmarkAssembler {
   constructor() {
     this.b = {};
@@ -191,9 +219,9 @@ class LandmarkAssembler {
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
     const p00 = pt(-hx, y0, -hz), p10 = pt(hx, y0, -hz), p11 = pt(hx, y0, hz), p01 = pt(-hx, y0, hz);
     const q00 = pt(-hx, y1, -hz), q10 = pt(hx, y1, -hz), q11 = pt(hx, y1, hz), q01 = pt(-hx, y1, hz);
-    const uW = bayW > 0 ? w / (bayW * 4) : 0;
-    const uD = bayW > 0 ? d / (bayW * 4) : 0;
-    const vH = floorH > 0 ? h / (floorH * 4) : 0;
+    const uW = bayW > 0 ? w / (bayW * 4) : w / UV_METRIC;
+    const uD = bayW > 0 ? d / (bayW * 4) : d / UV_METRIC;
+    const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
 
     const [rF, gF, bF] = this.rgb(hex, 1.0);
     const [rB, gB, bB] = this.rgb(hex, 0.94);
@@ -205,7 +233,7 @@ class LandmarkAssembler {
     g.pushQuad(...p10, ...p00, ...q00, ...q10, rB, gB, bB, uW, vH);
     g.pushQuad(...p00, ...p01, ...q01, ...q00, rL, gL, bL, uD, vH);
     g.pushQuad(...p11, ...p10, ...q10, ...q11, rR, gR, bR, uD, vH);
-    g.pushQuad(...q01, ...q11, ...q10, ...q00, rT, gT, bT, 0, 0);
+    g.pushQuad(...q01, ...q11, ...q10, ...q00, rT, gT, bT, w / UV_METRIC, d / UV_METRIC);
   }
   // 테이퍼 다각기둥 / 원통 / 팔각 타워
   frustum(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, ry, hex, bayW = 0, floorH = 0, capTop = true, capBot = false) {
@@ -223,28 +251,32 @@ class LandmarkAssembler {
     };
     const bPts = ring(rx0, rz0, y0);
     const tPts = ring(rx1, rz1, y1);
-    const vH = floorH > 0 ? h / (floorH * 4) : 0;
+    const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
     for (let i = 0; i < segs; i++) {
       const j = (i + 1) % segs;
       const p0 = bPts[i], p1 = bPts[j], q1 = tPts[j], q0 = tPts[i];
       const segLen = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
-      const uS = bayW > 0 ? segLen / (bayW * 4) : 0;
+      const uS = bayW > 0 ? segLen / (bayW * 4) : segLen / UV_METRIC;
       const shade = 0.88 + 0.12 * Math.abs(Math.cos((i / segs) * Math.PI * 2));
       const [r, gr, bl] = this.rgb(hex, shade);
       g.pushQuad(...p1, ...p0, ...q0, ...q1, r, gr, bl, uS, vH);
     }
     if (capTop) {
       const [rT, gT, bT] = this.rgb(hex, 1.04);
+      const uR = rx1 / UV_METRIC, vR = rz1 / UV_METRIC;
       for (let i = 0; i < segs; i++) {
         const j = (i + 1) % segs;
-        g.pushTri(cx, y1, cz, ...tPts[j], ...tPts[i], rT, gT, bT);
+        const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
+        g.pushTri(cx, y1, cz, ...tPts[j], ...tPts[i], rT, gT, bT, 0, 0, Math.cos(a1) * uR, Math.sin(a1) * vR, Math.cos(a0) * uR, Math.sin(a0) * vR);
       }
     }
     if (capBot) {
       const [rB, gB, bB] = this.rgb(hex, 0.78);
+      const uR = rx0 / UV_METRIC, vR = rz0 / UV_METRIC;
       for (let i = 0; i < segs; i++) {
         const j = (i + 1) % segs;
-        g.pushTri(cx, y0, cz, ...bPts[i], ...bPts[j], rB, gB, bB);
+        const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
+        g.pushTri(cx, y0, cz, ...bPts[i], ...bPts[j], rB, gB, bB, 0, 0, Math.cos(a0) * uR, Math.sin(a0) * vR, Math.cos(a1) * uR, Math.sin(a1) * vR);
       }
     }
   }
@@ -257,7 +289,7 @@ class LandmarkAssembler {
       const lx = Math.cos(a) * r0, lz = Math.sin(a) * r1;
       return [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
     };
-    const vH = floorH > 0 ? h / (floorH * 4) : 0;
+    const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
     for (let i = 0; i < segs; i++) {
       const t0 = aStart + (aEnd - aStart) * (i / segs);
       const t1 = aStart + (aEnd - aStart) * ((i + 1) / segs);
@@ -268,14 +300,14 @@ class LandmarkAssembler {
       const ti0 = pt(Math.max(1, rx1 - thick), Math.max(1, rz1 - thick), t0, y1);
       const ti1 = pt(Math.max(1, rx1 - thick), Math.max(1, rz1 - thick), t1, y1);
       const segLen = Math.hypot(bo1[0] - bo0[0], bo1[2] - bo0[2]);
-      const uS = bayW > 0 ? segLen / (bayW * 4) : 0;
+      const uS = bayW > 0 ? segLen / (bayW * 4) : segLen / UV_METRIC;
       const [r, gr, bl] = this.rgb(hex, 0.95);
       const [ri, gi, bi] = this.rgb(hex, 0.85);
       g.pushQuad(...bo1, ...bo0, ...to0, ...to1, r, gr, bl, uS, vH);
       g.pushQuad(...bi0, ...bi1, ...ti1, ...ti0, ri, gi, bi, uS, vH);
-      g.pushQuad(...to1, ...to0, ...ti0, ...ti1, r, gr, bl, 0, 0);
-      if (i === 0) g.pushQuad(...bi0, ...bo0, ...to0, ...ti0, ri, gi, bi, 0, 0);
-      if (i === segs - 1) g.pushQuad(...bo1, ...bi1, ...ti1, ...to1, ri, gi, bi, 0, 0);
+      g.pushQuad(...to1, ...to0, ...ti0, ...ti1, r, gr, bl, segLen / UV_METRIC, thick / UV_METRIC);
+      if (i === 0) g.pushQuad(...bi0, ...bo0, ...to0, ...ti0, ri, gi, bi, thick / UV_METRIC, h / UV_METRIC);
+      if (i === segs - 1) g.pushQuad(...bo1, ...bi1, ...ti1, ...to1, ri, gi, bi, thick / UV_METRIC, h / UV_METRIC);
     }
   }
   // 중공 타원/원형 그릇·캔틸레버 링 (잠실·상암 스타디움, 예술의전당)
@@ -290,6 +322,8 @@ class LandmarkAssembler {
     const [rO, gO, bO] = this.rgb(hex, 0.96);
     const [rI, gI, bI] = this.rgb(hex, 0.86);
     const [rT, gT, bT] = this.rgb(hex, 1.04);
+    const vH = h / UV_METRIC;
+    const uTh = Math.max(0.2, Math.abs(rOut1 - rIn1) / UV_METRIC);
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI * 2;
       const a1 = ((i + 1) / segs) * Math.PI * 2;
@@ -297,16 +331,19 @@ class LandmarkAssembler {
       const to0 = pt(rOut1, a0, y1), to1 = pt(rOut1, a1, y1);
       const bi0 = pt(rIn0, a0, y0), bi1 = pt(rIn0, a1, y0);
       const ti0 = pt(rIn1, a0, y1), ti1 = pt(rIn1, a1, y1);
-      g.pushQuad(...bo1, ...bo0, ...to0, ...to1, rO, gO, bO);
-      g.pushQuad(...bi0, ...bi1, ...ti1, ...ti0, rI, gI, bI);
-      g.pushQuad(...to1, ...to0, ...ti0, ...ti1, rT, gT, bT);
-      g.pushQuad(...bi1, ...bi0, ...bo0, ...bo1, rI, gI, bI);
+      const uS = Math.hypot(bo1[0] - bo0[0], bo1[2] - bo0[2]) / UV_METRIC;
+      g.pushQuad(...bo1, ...bo0, ...to0, ...to1, rO, gO, bO, uS, vH);
+      g.pushQuad(...bi0, ...bi1, ...ti1, ...ti0, rI, gI, bI, uS, vH);
+      g.pushQuad(...to1, ...to0, ...ti0, ...ti1, rT, gT, bT, uS, uTh);
+      g.pushQuad(...bi1, ...bi0, ...bo0, ...bo1, rI, gI, bI, uS, uTh);
     }
   }
-  // 타원 돔 (국회의사당, 구 서울역, 시청 도서관, 더현대 아트리움)
-  dome(bucket, cx, y0, cz, rx, ryH, rz, segs, rings, hex) {
+  // 타원 돔 + 선택적 스탠딩심 리브·큐폴라 랜턴 (국회의사당, 구 서울역, 시청 도서관, 더현대 아트리움)
+  dome(bucket, cx, y0, cz, rx, ryH, rz, segs, rings, hex, opts = null) {
     const g = this.b[bucket];
     const [rC, gC, bC] = this.rgb(hex, 1.0);
+    const uStep = (Math.PI * 2 * rx) / (segs * UV_METRIC);
+    const vStep = (Math.PI * 0.5 * ryH) / (rings * UV_METRIC);
     for (let j = 0; j < rings; j++) {
       const phi0 = (j / rings) * (Math.PI * 0.5);
       const phi1 = ((j + 1) / rings) * (Math.PI * 0.5);
@@ -321,45 +358,122 @@ class LandmarkAssembler {
         const p11 = [cx + Math.cos(a1) * rx * cB, yB, cz + Math.sin(a1) * rz * cB];
         const p01 = [cx + Math.cos(a0) * rx * cB, yB, cz + Math.sin(a0) * rz * cB];
         if (j === rings - 1) {
-          g.pushTri(...p10, ...p00, cx, y0 + ryH, cz, rC * sh, gC * sh, bC * sh);
+          g.pushTri(...p10, ...p00, cx, y0 + ryH, cz, rC * sh, gC * sh, bC * sh, uStep, 0, 0, 0, uStep * 0.5, vStep);
         } else {
-          g.pushQuad(...p10, ...p00, ...p01, ...p11, rC * sh, gC * sh, bC * sh);
+          g.pushQuad(...p10, ...p00, ...p01, ...p11, rC * sh, gC * sh, bC * sh, uStep * cA, vStep);
         }
       }
     }
+    if (opts?.ribs > 0) {
+      const ribBucket = opts.ribBucket || 'metal';
+      const ribHex = opts.ribHex ?? 0x2a6156;
+      const ribThick = opts.ribThick ?? Math.max(0.14, rx * 0.018);
+      for (let i = 0; i < opts.ribs; i++) {
+        const a = (i / opts.ribs) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        for (let j = 0; j < rings; j++) {
+          const p0 = (j / rings) * (Math.PI * 0.5);
+          const p1 = ((j + 1) / rings) * (Math.PI * 0.5);
+          this.beam(
+            ribBucket,
+            cx + ca * (rx + ribThick * 0.5) * Math.cos(p0), y0 + Math.sin(p0) * ryH, cz + sa * (rz + ribThick * 0.5) * Math.cos(p0),
+            cx + ca * (rx + ribThick * 0.5) * Math.cos(p1), y0 + Math.sin(p1) * ryH, cz + sa * (rz + ribThick * 0.5) * Math.cos(p1),
+            ribThick, ribHex
+          );
+        }
+      }
+    }
+    if (opts?.lantern) {
+      const lr = Math.max(0.9, rx * 0.18), lh = Math.max(1.8, ryH * 0.24);
+      const topY = y0 + ryH - 0.2;
+      this.frustum('stone', cx, topY, cz, lr * 1.15, lr * 1.15, lr, lr, lh * 0.65, 8, 0, 0xe4ddd0);
+      this.frustum('glow', cx, topY + lh * 0.12, cz, lr * 0.92, lr * 0.92, lr * 0.92, lr * 0.92, lh * 0.42, 8, 0, 0xffe4a8, 0, 0, false, false);
+      this.dome(bucket, cx, topY + lh * 0.65, cz, lr * 1.05, lh * 0.55, lr * 1.05, 8, 3, opts.lanternHex ?? hex);
+      this.frustum('metal', cx, topY + lh * 1.15, cz, lr * 0.14, lr * 0.14, 0.06, 0.06, lh * 0.75, 6, 0, 0xc8d2dc);
+    }
   }
-  // 한국 전통 팔작지붕 (광화문, 청와대, 남산 팔각정)
+  // 한국 전통 곡선 팔작지붕 (현수선 처마 반전 + 단청 공포 3단 + 용마루·추녀마루 + 취두)
   koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex) {
     const hw = w * 0.5, hd = d * 0.5;
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
-    // 처마 단청 공포 띠
-    this.box('heritage', cx, y0 - 0.65, cz, w * 0.84, 0.7, d * 0.84, ry, eaveHex);
-    const g = this.b.heritage;
-    const [rt, gt, bt] = this.rgb(tileHex, 1.0);
-    const [rs, gs, bs] = this.rgb(tileHex, 0.90);
-    const [ru, gu, bu] = this.rgb(tileHex, 0.72);
-    const rw = Math.max(2, w * 0.42);
-    const lift = 0.65; // 추녀 처마 반전 곡률
-    const e00 = pt(-hw, y0 + lift, -hd), e10 = pt(hw, y0 + lift, -hd);
-    const e11 = pt(hw, y0 + lift, hd), e01 = pt(-hw, y0 + lift, hd);
-    const em0 = pt(0, y0, -hd * 0.95), em1 = pt(0, y0, hd * 0.95);
-    const rL = pt(-rw * 0.5, y0 + h, 0), rR = pt(rw * 0.5, y0 + h, 0);
 
-    // 전면·후면 처마 반전 사면
-    g.pushTri(...e01, ...em1, ...rL, rt, gt, bt);
-    g.pushTri(...em1, ...e11, ...rR, rt, gt, bt);
-    g.pushTri(...em1, ...rR, ...rL, rt, gt, bt);
-    g.pushTri(...e10, ...em0, ...rR, rs, gs, bs);
-    g.pushTri(...em0, ...e00, ...rL, rs, gs, bs);
-    g.pushTri(...em0, ...rL, ...rR, rs, gs, bs);
-    // 좌·우 합각 사면
-    g.pushTri(...e00, ...e01, ...rL, rs, gs, bs);
-    g.pushTri(...e11, ...e10, ...rR, rs, gs, bs);
-    // 지붕 처마 밑면
-    g.pushQuad(...e11, ...e01, ...e00, ...e10, ru, gu, bu);
-    // 용마루 용두
-    this.box('heritage', cx, y0 + h - 0.15, cz, rw + 1.2, 0.65, 0.8, ry, ridgeHex);
+    // 3단 단청 공포·서까래 띠 (녹청 평방 + 주홍 창방 + 금빛 공포 포인트)
+    this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20);
+    this.box('heritage', cx, y0 - 0.52, cz, w * 0.84, 0.38, d * 0.80, ry, eaveHex);
+    this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c);
+
+    const g = this.b.heritage;
+    const [rt, gt, bt] = this.rgb(tileHex, 1.02);
+    const [rs, gs, bs] = this.rgb(tileHex, 0.90);
+    const [ru, gu, bu] = this.rgb(0x2a1f1a, 0.95);
+    const rw = Math.max(2.2, w * 0.44);
+    const rhw = rw * 0.5;
+    const lift = Math.min(1.6, Math.max(0.55, h * 0.26)); // 추녀 처마 반전 곡률
+    const nx = 4, ny = 4;
+
+    // 처마-용마루 곡면 사면 샘플러 (t=0 처마 ~ t=1 용마루, s=-1..+1 좌우)
+    const slopePt = (sideZ, s, t) => {
+      const eaveX = s * hw;
+      const ridgeX = s * rhw;
+      const lx = eaveX + (ridgeX - eaveX) * t;
+      const eaveZ = sideZ * hd * (0.96 + 0.04 * s * s);
+      const lz = eaveZ * (1 - t);
+      const cornerLift = lift * Math.pow(Math.abs(s), 2.1) * (1 - t);
+      const sag = Math.pow(t, 1.55) * h; // 전통 기와 현수선 곡률
+      return pt(lx, y0 + sag + cornerLift, lz);
+    };
+
+    const uTile = w / (nx * 4.5), vTile = h / (ny * 3.0);
+    // 전면(+Z) · 후면(-Z) 곡면 기와 사면
+    for (const sideZ of [1, -1]) {
+      const [cr, cg, cb] = sideZ > 0 ? [rt, gt, bt] : [rs, gs, bs];
+      for (let ix = 0; ix < nx; ix++) {
+        const s0 = -1 + (2 * ix) / nx, s1 = -1 + (2 * (ix + 1)) / nx;
+        for (let iy = 0; iy < ny; iy++) {
+          const t0 = iy / ny, t1 = (iy + 1) / ny;
+          const p00 = slopePt(sideZ, s0, t0), p10 = slopePt(sideZ, s1, t0);
+          const p11 = slopePt(sideZ, s1, t1), p01 = slopePt(sideZ, s0, t1);
+          const sh = 0.92 + 0.10 * t1;
+          if (sideZ > 0) {
+            g.pushQuad(...p00, ...p10, ...p11, ...p01, cr * sh, cg * sh, cb * sh, uTile, vTile);
+          } else {
+            g.pushQuad(...p10, ...p00, ...p01, ...p11, cr * sh, cg * sh, cb * sh, uTile, vTile);
+          }
+        }
+      }
+    }
+
+    // 좌(-1) · 우(+1) 합각 사면 및 박공 합각벽
+    for (const sideX of [-1, 1]) {
+      for (let iy = 0; iy < ny; iy++) {
+        const t0 = iy / ny, t1 = (iy + 1) / ny;
+        const f0 = slopePt(1, sideX, t0), b0 = slopePt(-1, sideX, t0);
+        const f1 = slopePt(1, sideX, t1), b1 = slopePt(-1, sideX, t1);
+        const sh = 0.86 + 0.12 * t1;
+        if (sideX < 0) {
+          g.pushQuad(...b0, ...f0, ...f1, ...b1, rs * sh, gs * sh, bs * sh, d / 4.5, vTile);
+        } else {
+          g.pushQuad(...f0, ...b0, ...b1, ...f1, rs * sh, gs * sh, bs * sh, d / 4.5, vTile);
+        }
+      }
+    }
+
+    // 처마 밑면 (서까래 그늘)
+    const e00 = slopePt(-1, -1, 0), e10 = slopePt(-1, 1, 0);
+    const e11 = slopePt(1, 1, 0), e01 = slopePt(1, -1, 0);
+    g.pushQuad(...e11, ...e01, ...e00, ...e10, ru, gu, bu, w / 4, d / 4);
+
+    // 용마루 + 양단 취두 장식 + 4개 추녀마루(내림마루) 리브
+    this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex);
+    const rL = pt(-rhw - 0.35, y0 + h + 0.25, 0), rR = pt(rhw + 0.35, y0 + h + 0.25, 0);
+    this.box('heritage', rL[0], rL[1], rL[2], 0.85, 0.95, 0.85, ry, ridgeHex);
+    this.box('heritage', rR[0], rR[1], rR[2], 0.85, 0.95, 0.85, ry, ridgeHex);
+    const rTopL = pt(-rhw, y0 + h + 0.1, 0), rTopR = pt(rhw, y0 + h + 0.1, 0);
+    this.beam('heritage', ...rTopL, ...e01, 0.26, ridgeHex);
+    this.beam('heritage', ...rTopL, ...e00, 0.26, ridgeHex);
+    this.beam('heritage', ...rTopR, ...e11, 0.26, ridgeHex);
+    this.beam('heritage', ...rTopR, ...e10, 0.26, ridgeHex);
   }
   // 3D 구조 트러스·케이블·다이아그리드 빔
   beam(bucket, x0, y0, z0, x1, y1, z1, thick, hex) {
@@ -383,19 +497,23 @@ class LandmarkAssembler {
     const b0 = [x1 + px, y1 + py, z1 + pz], b1 = [x1 + qx, y1 + qy, z1 + qz];
     const b2 = [x1 - px, y1 - py, z1 - pz], b3 = [x1 - qx, y1 - qy, z1 - qz];
 
-    g.pushQuad(...a0, ...a1, ...b1, ...b0, r, gr, bl);
-    g.pushQuad(...a1, ...a2, ...b2, ...b1, r * 0.9, gr * 0.9, bl * 0.9);
-    g.pushQuad(...a2, ...a3, ...b3, ...b2, r * 0.85, gr * 0.85, bl * 0.85);
-    g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95);
+    const uB = (thick * 2) / UV_METRIC, vB = len / UV_METRIC;
+    g.pushQuad(...a0, ...a1, ...b1, ...b0, r, gr, bl, uB, vB);
+    g.pushQuad(...a1, ...a2, ...b2, ...b1, r * 0.9, gr * 0.9, bl * 0.9, uB, vB);
+    g.pushQuad(...a2, ...a3, ...b3, ...b2, r * 0.85, gr * 0.85, bl * 0.85, uB, vB);
+    g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95, uB, vB);
   }
   // 파라메트릭 곡면 셸 (DDP · 서울시청 웨이브 · COEX 웨이브 · KTX 역 지붕)
-  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex) {
+  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null) {
     const g = this.b[bucket];
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
-    const [rT, gT, bT] = this.rgb(hex, 1.02);
+    const [rT, gT, bT] = this.rgb(hex, 1.03);
     const [rB, gB, bB] = this.rgb(hex, 0.78);
-    const [rE, gE, bE] = this.rgb(hex, 0.9);
+    const [rE, gE, bE] = this.rgb(hex, 0.91);
+    const uStep = (lenX / segX) / UV_METRIC;
+    const vStep = (lenZ / segZ) / UV_METRIC;
+    const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
     for (let ix = 0; ix < segX; ix++) {
       const u0 = ix / segX - 0.5, u1 = (ix + 1) / segX - 0.5;
       for (let iz = 0; iz < segZ; iz++) {
@@ -403,43 +521,69 @@ class LandmarkAssembler {
         const x0 = u0 * lenX, x1 = u1 * lenX, z0 = v0 * lenZ, z1 = v1 * lenZ;
         const y00 = y0 + hFn(u0, v0), y10 = y0 + hFn(u1, v0), y11 = y0 + hFn(u1, v1), y01 = y0 + hFn(u0, v1);
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
-        const d00 = pt(x0, y00 - thick, z0), d10 = pt(x1, y10 - thick, z0), d11 = pt(x1, y11 - thick, z1), d01 = pt(x0, y01 - thick, z1);
-        g.pushQuad(...t01, ...t11, ...t10, ...t00, rT, gT, bT);
-        g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB);
-        if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE);
-        if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE);
-        if (ix === 0) g.pushQuad(...d01, ...t01, ...t00, ...d00, rE, gE, bE);
-        if (ix === segX - 1) g.pushQuad(...d10, ...t10, ...t11, ...d11, rE, gE, bE);
+        const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
+        const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
+        const sh = 0.96 + 0.06 * Math.cos((u0 + v0) * 3.2);
+        g.pushQuad(...t01, ...t11, ...t10, ...t00, rT * sh, gT * sh, bT * sh, uStep, vStep);
+        g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+        if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
+        if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
+        if (ix === 0) g.pushQuad(...d01, ...t01, ...t00, ...d00, rE, gE, bE, vStep, thick / UV_METRIC);
+        if (ix === segX - 1) g.pushQuad(...d10, ...t10, ...t11, ...d11, rE, gE, bE, vStep, thick / UV_METRIC);
       }
     }
   }
-  // 보행 통과형 다중 홍예문 석축 (광화문 · 구 서울역 아치 현관)
+  // 보행 통과형 다중 반원 홍예문 석축 (6분할 반원 아치 스팬드럴 + 천장 볼트 + 이맛돌 키스톤)
   archPortalWall(cx, y0, cz, w, h, d, ry, openings, stoneHex, darkHex) {
-    // openings: sorted ascending [{ x0, x1, h }] in local X
+    const cs = Math.cos(ry), sn = Math.sin(ry), hz = d * 0.5;
+    const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
+    const gs = this.b.stone, gd = this.b.dark;
+    const [rS, gS, bS] = this.rgb(stoneHex, 1.0);
+    const [rB, gB, bB] = this.rgb(stoneHex, 0.93);
+    const [rD, gD, bD] = this.rgb(darkHex, 1.0);
     let cursor = -w * 0.5;
+
     for (const op of openings) {
       if (op.x0 > cursor + 0.05) {
         const pw = op.x0 - cursor;
-        this.box('stone', cx + (cursor + op.x0) * 0.5 * Math.cos(ry), y0, cz - (cursor + op.x0) * 0.5 * Math.sin(ry), pw, h, d, ry, stoneHex);
+        const pcx = (cursor + op.x0) * 0.5;
+        this.box('stone', cx + pcx * cs, y0, cz - pcx * sn, pw, h, d, ry, stoneHex);
       }
-      // 아치 상부 인방 석축 + 좌/우 홍예 아치 곡선 하운치(spandrel)
       const ow = op.x1 - op.x0;
       const ocx = (op.x0 + op.x1) * 0.5;
-      const lx = cx + ocx * Math.cos(ry), lz = cz - ocx * Math.sin(ry);
-      if (h > op.h + 0.2) {
-        this.box('stone', lx, y0 + op.h, lz, ow, h - op.h, d, ry, stoneHex);
+      const rArch = Math.min(ow * 0.5, op.h * 0.42);
+      const springY = y0 + op.h - rArch;
+      const crownY = y0 + op.h;
+      const topY = y0 + h;
+
+      // 아치 상부 인방 석축
+      if (h > op.h + 0.15) {
+        this.box('stone', cx + ocx * cs, crownY, cz - ocx * sn, ow, h - op.h, d, ry, stoneHex);
       }
-      const spW = Math.min(0.85, ow * 0.22);
-      const spH = Math.min(1.05, op.h * 0.22);
-      this.box('stone', cx + (op.x0 + spW * 0.5) * Math.cos(ry), y0 + op.h - spH, cz - (op.x0 + spW * 0.5) * Math.sin(ry), spW, spH, d, ry, stoneHex);
-      this.box('stone', cx + (op.x1 - spW * 0.5) * Math.cos(ry), y0 + op.h - spH, cz - (op.x1 - spW * 0.5) * Math.sin(ry), spW, spH, d, ry, stoneHex);
-      this.box('dark', lx, y0 + op.h - 0.35, lz, Math.max(0.5, ow - spW * 1.4), 0.35, d - 0.2, ry, darkHex);
+      // 6분할 반원 홍예 스팬드럴 + 어두운 홍예 천장 볼트
+      const segs = 6;
+      for (let i = 0; i < segs; i++) {
+        const a0 = Math.PI - (i / segs) * Math.PI;
+        const a1 = Math.PI - ((i + 1) / segs) * Math.PI;
+        const ax0 = ocx + Math.cos(a0) * (ow * 0.5), ay0 = springY + Math.sin(a0) * rArch;
+        const ax1 = ocx + Math.cos(a1) * (ow * 0.5), ay1 = springY + Math.sin(a1) * rArch;
+        const segU = Math.abs(ax1 - ax0) / UV_METRIC;
+        // 전면(+hz) & 후면(-hz) 곡선 스팬드럴
+        const f0 = pt(ax0, ay0, hz), f1 = pt(ax1, ay1, hz), ft1 = pt(ax1, crownY, hz), ft0 = pt(ax0, crownY, hz);
+        const k0 = pt(ax0, ay0, -hz), k1 = pt(ax1, ay1, -hz), kt1 = pt(ax1, crownY, -hz), kt0 = pt(ax0, crownY, -hz);
+        gs.pushQuad(...f0, ...f1, ...ft1, ...ft0, rS, gS, bS, segU, rArch / UV_METRIC);
+        gs.pushQuad(...k1, ...k0, ...kt0, ...kt1, rB, gB, bB, segU, rArch / UV_METRIC);
+        // 홍예 천장 볼트 (내부 아치 곡면)
+        gd.pushQuad(...f1, ...f0, ...k0, ...k1, rD, gD, bD, segU, d / UV_METRIC);
+      }
+      // 중앙 이맛돌(키스톤) 돌출 강조
+      this.box('stone', cx + ocx * cs, crownY - 0.35, cz - ocx * sn, 0.95, 1.15, d + 0.38, ry, 0xddd6ca);
       cursor = op.x1;
     }
     if (w * 0.5 > cursor + 0.05) {
       const pw = w * 0.5 - cursor;
       const ocx = (cursor + w * 0.5) * 0.5;
-      this.box('stone', cx + ocx * Math.cos(ry), y0, cz - ocx * Math.sin(ry), pw, h, d, ry, stoneHex);
+      this.box('stone', cx + ocx * cs, y0, cz - ocx * sn, pw, h, d, ry, stoneHex);
     }
   }
   buildGroup(mats, name, castShadow = true) {
@@ -492,28 +636,74 @@ function buildLotteTower(A) {
 }
 
 function buildNamsanTower(A) {
-  // 남산 팔각광장 기단 + 팔각정 정자
-  A.frustum('stone', 0, -6, 0, 28, 28, 26, 26, 9, 8, 0, 0xc5bfb4, 0, 0, true, false);
-  A.frustum('glass', 0, 3, 0, 21, 21, 20, 20, 12, 8, 0, 0x8ea8c2, 3.0, 3.8);
-  A.box('stone', 0, 15, 0, 36, 1.6, 36, 0, 0xd4cfc4);
-  // 팔각정 (광장 서남측)
-  A.frustum('heritage', -24, 3, 18, 8.2, 8.2, 8.2, 8.2, 4.2, 8, 0, 0x8f2d22, 0, 0, false, false);
-  A.koreanRoof(-24, 7.2, 18, 18, 18, 4.5, 0, 0x3b4048, 0x2b5040, 0x4b525c);
+  // 남산 팔각광장 다단 기단 (-8m 급경사 스커트) + 전망 테라스
+  A.frustum('stone', 0, -8, 0, 30, 30, 27, 27, 11, 8, 0, 0xc4beb2, 0, 0, true, false);
+  A.frustum('glass', 0, 3, 0, 22, 22, 20.5, 20.5, 11.5, 8, 0, 0x88a4c0, 3.0, 3.8);
+  A.box('stone', 0, 14.5, 0, 37, 1.8, 37, 0, 0xd8d2c6);
+  A.box('glow', 0, 14.2, 0, 37.4, 0.45, 37.4, 0, 0xffe0a3);
+  // 팔각정 (광장 서남측 — 화강석 기단 + 8주홍 기둥 + 곡선 팔각 기와지붕)
+  A.frustum('stone', -24, 1.5, 18, 9.4, 9.4, 9.0, 9.0, 1.8, 8, 0, 0xd4cec2);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    A.frustum('heritage', -24 + Math.cos(a) * 7.2, 3.3, 18 + Math.sin(a) * 7.2, 0.42, 0.42, 0.38, 0.38, 4.4, 6, 0, 0x9b2c20, 0, 0, false, false);
+  }
+  A.koreanRoof(-24, 7.6, 18, 19, 19, 4.8, 0, 0x363b42, 0x265844, 0x525a64);
 
-  // 세장형 콘크리트 타워 샤프트 (16~138m)
-  A.frustum('stone', 0, 16, 0, 6.6, 6.6, 5.2, 5.2, 122, 16, 0, 0xe8e5de);
-  // 캔틸레버 전망대 포드 (136~174m)
-  A.frustum('metal', 0, 136, 0, 5.4, 5.4, 18.8, 18.8, 8, 16, 0, 0xc4ccd4, 0, 0, false, false);
-  A.frustum('glass', 0, 144, 0, 19.2, 19.2, 19.8, 19.8, 9, 16, 0, 0x628eb8, 2.8, 3.6);
-  A.frustum('glow', 0, 153, 0, 20.1, 20.1, 20.1, 20.1, 2.2, 16, 0, 0x38bdf8);
-  A.frustum('glass', 0, 155.2, 0, 19.6, 19.6, 18.5, 18.5, 8.8, 16, 0, 0x729ec8, 2.8, 3.6);
-  A.frustum('stone', 0, 164, 0, 18.6, 18.6, 13.5, 13.5, 4.5, 16, 0, 0xe4e0d8);
-  A.frustum('glass', 0, 168.5, 0, 13.5, 13.5, 12.2, 12.2, 5.5, 16, 0, 0x8db2d6, 2.5, 3.2);
-  // 송신 철탑 마스트 (174~237m)
-  A.frustum('metal', 0, 174, 0, 3.4, 3.4, 1.4, 1.4, 38, 8, 0, 0xd8dee6);
-  A.frustum('metal', 0, 212, 0, 1.3, 1.3, 0.38, 0.38, 23, 8, 0, 0xe2e8f0);
-  A.frustum('glow', 0, 196, 0, 4.4, 4.4, 4.4, 4.4, 1.2, 8, 0, 0x38bdf8);
-  A.box('glow', 0, 235.5, 0, 1.2, 2.2, 1.2, 0, 0xff3b30);
+  // 세장형 콘크리트 타워 샤프트 (16~138m) + 8개 수직 건축 리브 & 야간 LED 스파인
+  A.frustum('stone', 0, 16, 0, 6.8, 6.8, 5.2, 5.2, 122, 16, 0, 0xeae7e0);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    A.beam('metal', ca * 6.9, 16, sa * 6.9, ca * 5.3, 138, sa * 5.3, 0.28, 0xd2d8e0);
+    if (i % 2 === 0) {
+      A.beam('glow', ca * 7.1, 24, sa * 7.1, ca * 5.5, 135, sa * 5.5, 0.18, 0x38bdf8);
+    }
+  }
+
+  // 다단 캔틸레버 전망대 포드 (136~175m) — 16개 방사형 강철 캔틸레버 핀 + T1~T5 유리층 + 회전 레스토랑
+  A.frustum('metal', 0, 136, 0, 5.5, 5.5, 19.2, 19.2, 8.2, 16, 0, 0xc2ccd6, 0, 0, false, false);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    A.beam('metal', ca * 5.4, 136, sa * 5.4, ca * 19.4, 144.2, sa * 19.4, 0.34, 0x9aa6b4);
+    A.beam('metal', ca * 19.7, 144.2, sa * 19.7, ca * 19.2, 164.2, sa * 19.2, 0.24, 0xb8c4d0);
+  }
+  A.frustum('glass', 0, 144.2, 0, 19.3, 19.3, 19.8, 19.8, 8.8, 16, 0, 0x5c8ab8, 2.4, 3.4);
+  A.frustum('metal', 0, 152.8, 0, 20.2, 20.2, 20.2, 20.2, 0.8, 16, 0, 0xd4dce4, 0, 0, false, false);
+  A.frustum('glow', 0, 153.6, 0, 20.3, 20.3, 20.3, 20.3, 1.8, 16, 0, 0x38bdf8);
+  A.frustum('glass', 0, 155.4, 0, 19.7, 19.7, 18.6, 18.6, 8.6, 16, 0, 0x6e9cc8, 2.4, 3.4);
+  A.frustum('stone', 0, 164.0, 0, 18.8, 18.8, 13.8, 13.8, 4.4, 16, 0, 0xe8e4dc);
+  // 상부 회전 레스토랑 링 + 에메랄드 LED 크라운
+  A.frustum('glass', 0, 168.4, 0, 13.8, 13.8, 12.6, 12.6, 5.6, 16, 0, 0x86b2da, 2.2, 3.0);
+  A.frustum('glow', 0, 174.0, 0, 13.0, 13.0, 13.0, 13.0, 0.9, 16, 0, 0x34d399);
+
+  // 4각 개방형 강철 격자 송신 철탑 마스트 (174~237m) — X자 브레이싱 + 방송 안테나 링 + 야간 발광축
+  const mastTiers = 5;
+  const mastY0 = 174.8, mastH = 42;
+  const mRad = t => 3.5 * (1 - t * 0.66);
+  for (let i = 0; i < mastTiers; i++) {
+    const t0 = i / mastTiers, t1 = (i + 1) / mastTiers;
+    const y0 = mastY0 + mastH * t0, y1 = mastY0 + mastH * t1;
+    const r0 = mRad(t0), r1 = mRad(t1);
+    for (let c = 0; c < 4; c++) {
+      const a0 = (c / 4) * Math.PI * 2 + Math.PI / 4;
+      const a1 = ((c + 1) / 4) * Math.PI * 2 + Math.PI / 4;
+      const x0a = Math.cos(a0) * r0, z0a = Math.sin(a0) * r0;
+      const x1a = Math.cos(a0) * r1, z1a = Math.sin(a0) * r1;
+      const x0b = Math.cos(a1) * r0, z0b = Math.sin(a1) * r0;
+      const x1b = Math.cos(a1) * r1, z1b = Math.sin(a1) * r1;
+      A.beam('metal', x0a, y0, z0a, x1a, y1, z1a, 0.28, 0xdce4ec);
+      A.beam('metal', x0a, y0, z0a, x1b, y1, z1b, 0.14, 0xb8c6d4);
+      A.beam('metal', x0b, y0, z0b, x1a, y1, z1a, 0.14, 0xb8c6d4);
+    }
+    if (i === 1 || i === 3) {
+      A.frustum('metal', 0, y1 - 0.5, 0, r1 + 1.8, r1 + 1.8, r1 + 1.6, r1 + 1.6, 1.0, 8, 0, 0xc8d2dc);
+      A.frustum('glow', 0, y1 + 0.5, 0, r1 + 1.85, r1 + 1.85, r1 + 1.85, r1 + 1.85, 0.55, 8, 0, 0x38bdf8);
+    }
+  }
+  A.frustum('glow', 0, 175, 0, 0.65, 0.65, 0.28, 0.28, 56, 6, 0, 0x7dd3fc);
+  A.frustum('metal', 0, 216.8, 0, 1.1, 1.1, 0.22, 0.22, 18.8, 8, 0, 0xe8eef4);
+  A.box('glow', 0, 235.5, 0, 1.2, 2.4, 1.2, 0, 0xff3b30);
 }
 
 function build63Building(A) {
@@ -587,60 +777,153 @@ function buildParc1(A) {
 }
 
 function buildGwanghwamun(A) {
-  // 남향 월대 화강석 단차 (보행자 발밑 0.12m 마감)
-  A.box('stone', 0, -4, 16, 46, 4.12, 18, 0, 0xddd7cb);
-  A.box('stone', -19, 0.1, 26, 2.4, 1.8, 2.8, 0, 0xe8e2d5); // 좌 해태 기단
-  A.box('stone', 19, 0.1, 26, 2.4, 1.8, 2.8, 0, 0xe8e2d5);  // 우 해태 기단
-  // 3개 보행 통과형 홍예문 석축 (중앙 어칸 + 좌우 협칸 개방)
+  // 남향 월대 화강석 기단 (-6m 스커트, 보행자 발밑 0.12m 마감) + 좌우 석조 난간 & 해태상
+  A.box('stone', 0, -6, 16, 46, 6.12, 18, 0, 0xded8cc);
+  for (const side of [-1, 1]) {
+    A.box('stone', side * 22.2, 0.12, 16, 0.75, 0.95, 17.5, 0, 0xeae4d8); // 월대 석조 난간
+    // 해태 석상 (2단 기단 + 조각 실루엣)
+    A.box('stone', side * 19, 0.1, 26, 2.8, 1.5, 3.2, 0, 0xe8e2d5);
+    A.box('stone', side * 19, 1.6, 26, 2.1, 0.65, 2.5, 0, 0xded7c9);
+    A.frustum('stone', side * 19, 2.25, 25.8, 0.82, 1.05, 0.72, 0.95, 1.35, 8, 0, 0xd4cdc0);
+    A.frustum('stone', side * 19, 3.4, 26.3, 0.58, 0.62, 0.48, 0.52, 0.75, 8, 0, 0xd8d1c4);
+  }
+  // 3개 보행 통과형 반원 홍예문 석축 (중앙 어칸 -2.8..+2.8 h=7.1 보존!)
   A.archPortalWall(0, -1.5, 0, 48, 9.1, 11.5, 0, [
     { x0: -9.8, x1: -5.8, h: 6.0 },
     { x0: -2.8, x1: 2.8, h: 7.1 },
     { x0: 5.8, x1: 9.8, h: 6.0 },
-  ], 0xc9c2b6, 0x1e1a16);
-  // 좌·우 궁장 성벽 날개
-  A.box('stone', -44, -2, -2, 40, 7.2, 3.2, 0, 0xc2bbb0);
-  A.box('stone', 44, -2, -2, 40, 7.2, 3.2, 0, 0xc2bbb0);
-  // 성벽 여장
-  A.box('stone', 0, 7.6, 4.8, 46, 1.1, 1.0, 0, 0xd8d1c5);
-  A.box('stone', 0, 7.6, -4.8, 46, 1.1, 1.0, 0, 0xd8d1c5);
-  // 2층 중층 목조 문루 + 팔작 기와지붕
-  A.box('heritage', 0, 7.8, 0, 32, 3.8, 8.6, 0, 0x8f2d22);
-  A.koreanRoof(0, 11.8, 0, 37, 13.5, 3.4, 0, 0x363b42, 0x255844, 0x4b525c);
-  A.box('heritage', 0, 14.5, 0, 24, 3.0, 6.8, 0, 0x8f2d22);
-  A.koreanRoof(0, 17.6, 0, 29, 11.0, 4.4, 0, 0x30353c, 0x255844, 0x4b525c);
+  ], 0xd0c9bc, 0x1a1612);
+  // 좌·우 궁장 성벽 날개 + 석조 지붕 캡
+  for (const side of [-1, 1]) {
+    A.box('stone', side * 44, -3, -2, 40, 8.2, 3.2, 0, 0xc8c1b6);
+    A.box('heritage', side * 44, 5.2, -2, 40.6, 0.65, 3.8, 0, 0x3b4048);
+  }
+  // 성벽 여장 (전·후면 요철 성가퀴)
+  A.box('stone', 0, 7.6, 4.9, 46.8, 0.72, 0.95, 0, 0xdcd5c9);
+  A.box('stone', 0, 7.6, -4.9, 46.8, 0.72, 0.95, 0, 0xdcd5c9);
+  for (let x = -21; x <= 21; x += 3.5) {
+    A.box('stone', x, 8.32, 4.9, 2.2, 0.65, 0.85, 0, 0xe4ddd0);
+    A.box('stone', x, 8.32, -4.9, 2.2, 0.65, 0.85, 0, 0xe4ddd0);
+  }
+  // 1층 문루 — 주홍 원형 기둥 열주 + 어두운 목조 격자문 + 흰색 '광화문' 현판
+  A.box('dark', 0, 7.8, 0, 29.6, 3.6, 7.4, 0, 0x261a16);
+  A.box('heritage', 0, 7.8, 0, 30.2, 0.55, 7.8, 0, 0x8f2d22);
+  for (let i = -3; i <= 3; i++) {
+    const px = i * 4.8;
+    A.frustum('heritage', px, 7.8, 4.05, 0.42, 0.42, 0.38, 0.38, 3.8, 8, 0, 0xa12e22, 0, 0, false, false);
+    A.frustum('heritage', px, 7.8, -4.05, 0.42, 0.42, 0.38, 0.38, 3.8, 8, 0, 0xa12e22, 0, 0, false, false);
+  }
+  // 광화문 흰색 현판 (중앙 어칸 상단) + 야간 처마 은은한 경관조명
+  A.box('accent', 0, 9.7, 4.45, 3.2, 1.35, 0.25, 0, 0xf4efe4);
+  A.box('heritage', 0, 9.55, 4.35, 3.6, 1.65, 0.18, 0, 0x2a2420);
+  A.box('glow', 0, 7.7, 5.2, 40, 0.24, 0.24, 0, 0xffd28a);
+  A.box('glow', 0, 11.4, 4.5, 30, 0.22, 0.22, 0, 0xffd28a);
+  // 1층 곡선 팔작지붕
+  A.koreanRoof(0, 11.9, 0, 38.5, 14.2, 3.6, 0, 0x363b42, 0x255a45, 0x525a64);
+  // 2층 중층 문루 + 주홍 열주 + 상부 곡선 팔작지붕
+  A.box('dark', 0, 14.7, 0, 22.0, 2.9, 5.8, 0, 0x261a16);
+  for (let i = -2.5; i <= 2.5; i += 1) {
+    const px = i * 4.2;
+    A.frustum('heritage', px, 14.7, 3.15, 0.36, 0.36, 0.33, 0.33, 3.0, 8, 0, 0xa12e22, 0, 0, false, false);
+    A.frustum('heritage', px, 14.7, -3.15, 0.36, 0.36, 0.33, 0.33, 3.0, 8, 0, 0xa12e22, 0, 0, false, false);
+  }
+  A.box('glow', 0, 17.3, 3.6, 22, 0.20, 0.20, 0, 0xffd28a);
+  A.koreanRoof(0, 17.8, 0, 30.5, 11.8, 4.8, 0, 0x30353c, 0x255a45, 0x525a64);
 }
 
 function buildDdp(A) {
-  // 자하 하디드 비정형 유선형 알루미늄 3개 매스 (알림터 · 배움터 · 살림터)
-  A.box('stone', 0, -5, 0, 116, 6, 62, -0.25, 0x9aa2aa);
-  A.curvedShell('metal', -26, 2, -6, 64, 44, 16, 8, 6, -0.25, (u, v) => {
-    const r2 = Math.min(1, u * u * 3.4 + v * v * 3.8);
-    return (1 - r2) * 20 + Math.sin(u * 4.5) * 2.5;
-  }, 0xd2d8df);
-  A.curvedShell('metal', 28, 2, 8, 56, 38, 14, 8, 6, -0.25, (u, v) => {
-    const r2 = Math.min(1, u * u * 3.5 + v * v * 3.8);
-    return (1 - r2) * 17 + Math.cos(v * 4.0) * 2.0;
-  }, 0xc8cfd8);
-  // 중앙 연결 캔틸레버 스카이브리지 & 리세스 리본 유리창
-  A.box('glass', 2, 4, 2, 72, 8, 26, -0.25, 0x6c8ca8, 3.2, 3.8);
-  A.box('glow', 0, 15.5, 0, 88, 0.9, 1.4, -0.25, 0xe0f2fe);
+  // 자하 하디드 비정형 유선형 알루미늄 3개 매스 (알림터 · 배움터 · 살림터) + 테이퍼 언더컷 + 야간 LED 코브
+  const ry = -0.25;
+  A.box('stone', 0, -6, 0, 118, 6.4, 66, ry, 0x9ca4ac);
+  // 서측 알림터 유선형 알루미늄 셸 (14×10 매끄러운 곡면 + 가장자리 얇아지는 캔틸레버)
+  A.curvedShell('metal', -26, 2.5, -6, 66, 46, 12, 14, 10, ry, (u, v) => {
+    const r2 = Math.min(1, u * u * 3.1 + v * v * 3.5);
+    return Math.pow(1 - r2, 0.85) * 21.5 + Math.sin(u * 4.2 + v * 1.4) * 2.4;
+  }, 0xd8dfe6, (u, v) => {
+    const edge = Math.min(1, u * u * 3.6 + v * v * 3.6);
+    return 11.5 - edge * 8.2;
+  });
+  // 동측 살림터 유선형 알루미늄 셸
+  A.curvedShell('metal', 28, 2.2, 8, 58, 40, 11, 14, 10, ry, (u, v) => {
+    const r2 = Math.min(1, u * u * 3.2 + v * v * 3.5);
+    return Math.pow(1 - r2, 0.85) * 18.5 + Math.cos(v * 3.8 - u * 1.2) * 2.1;
+  }, 0xcfd7e0, (u, v) => {
+    const edge = Math.min(1, u * u * 3.6 + v * v * 3.6);
+    return 10.5 - edge * 7.5;
+  });
+  // 중앙 배움터 연결 캔틸레버 브리지 셸 + 리세스 리본 유리창
+  A.curvedShell('metal', 2, 9.5, 1, 44, 24, 4.5, 10, 6, ry, (u, v) => {
+    return (1 - Math.min(1, v * v * 3.4)) * 7.5 + Math.sin(u * 3.2) * 1.4;
+  }, 0xe0e6ec, (_u, v) => 4.2 - Math.min(1, v * v * 3.4) * 2.4);
+  A.box('glass', 2, 2.5, 2, 76, 8.2, 24, ry, 0x6286a8, 3.0, 3.6);
+  A.box('dark', -24, 1.5, 12, 34, 4.6, 5.5, ry, 0x1b222c);
+  // 유선형 야간 LED 코브 라이트 (언더컷 처마·광장 곡선 띠에 밀착)
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  const pt = (lx, y, lz) => [lx * cs + lz * sn, y, -lx * sn + lz * cs];
+  for (let i = 0; i < 12; i++) {
+    const u0 = -0.46 + (i / 12) * 0.92, u1 = -0.46 + ((i + 1) / 12) * 0.92;
+    const z0 = 12.2 + Math.cos(u0 * 3.2) * 2.8, z1 = 12.2 + Math.cos(u1 * 3.2) * 2.8;
+    const y0 = 6.8 + Math.sin(u0 * 4.2) * 1.4, y1 = 6.8 + Math.sin(u1 * 4.2) * 1.4;
+    A.beam('glow', ...pt(u0 * 78, y0, z0), ...pt(u1 * 78, y1, z1), 0.28, 0xbae6fd);
+    A.beam('glow', ...pt(u0 * 74, 2.2, z0 + 1.2), ...pt(u1 * 74, 2.2, z1 + 1.2), 0.22, 0xfef3c7);
+  }
 }
 
 function buildSeoulStation(A) {
-  // 문화역서울284 (구 서울역, 동향 정면)
-  A.box('stone', 24, -5, 0, 32, 6, 60, 0, 0xcac3b8);
-  A.box('heritage', 24, 1, 0, 22, 13, 56, 0, 0x8f3a30); // 적벽돌 주동
-  A.box('stone', 35, 1, 0, 3.2, 13, 18, 0, 0xe0d8cc);   // 중앙 화강석 포티코
-  A.box('dark', 35.4, 1.2, 0, 2.8, 7.2, 9.5, 0, 0x1e242c);
-  // 중앙 비잔틴 청동 녹청 돔 + 양측 2개 코너 큐폴라
-  A.frustum('stone', 24, 14, 0, 8.2, 8.2, 8.2, 8.2, 5.5, 12, 0, 0xd8d0c4);
-  A.dome('heritage', 24, 19.5, 0, 8.6, 9.2, 8.6, 14, 6, 0x3b8070);
-  A.dome('heritage', 26, 14, -22, 3.4, 4.2, 3.4, 10, 4, 0x3b8070);
-  A.dome('heritage', 26, 14, 22, 3.4, 4.2, 3.4, 10, 4, 0x3b8070);
-  // 서측 현대식 KTX 아치형 강철·유리 콘코스
-  A.box('stone', -24, -5, 0, 62, 7, 52, 0, 0x9aa2ab);
-  A.box('glass', -24, 2, 0, 58, 12, 46, 0, 0xa8c6e0, 3.4, 4.0);
-  A.curvedShell('accent', -24, 15, 0, 64, 50, 1.6, 6, 8, 0, (_u, v) => Math.cos(v * Math.PI) * 9.5, 0xe2e8f0);
+  // 문화역서울284 (구 서울역, 1925 르네상스 적벽돌+화강석, 동향 정면 +X)
+  A.box('stone', 24, -6, 0, 34, 7.2, 62, 0, 0xcac3b8);
+  A.box('heritage', 24, 1.2, 0, 22, 12.8, 56, 0, 0x8f3a30); // 적벽돌 본관
+  // 수평 화강석 띠장(stringcourse) + 상부 처마 코니스 + 코너 쿈(quoins)
+  A.box('stone', 24, 1.2, 0, 22.8, 2.2, 56.8, 0, 0xd8d1c4);
+  A.box('stone', 24, 7.8, 0, 22.6, 0.75, 56.6, 0, 0xe4ddd0);
+  A.box('stone', 24, 13.6, 0, 23.4, 1.1, 57.4, 0, 0xe8e1d4);
+  for (const sz of [-27.8, 27.8]) {
+    A.box('stone', 34.8, 1.2, sz, 1.4, 13.0, 1.6, 0, 0xe4ddd0);
+  }
+  // 좌·우 날개 동측 리듬 아치 창호 베이 (유리창 + 화강석 창틀)
+  for (const wz of [-21, -15.5, -10.5, 10.5, 15.5, 21]) {
+    A.box('glass', 35.1, 3.8, wz, 0.6, 3.4, 2.8, 0, 0x5c7388, 2.8, 3.4);
+    A.box('glass', 35.1, 9.0, wz, 0.6, 3.2, 2.6, 0, 0x5c7388, 2.8, 3.2);
+    A.box('stone', 35.2, 12.2, wz, 0.8, 0.55, 3.2, 0, 0xe8e1d4);
+  }
+  // 동측 중앙 3연 아치 화강석 포티코 + 4열주 + 삼각 박공 페디먼트 + 시계 메달리온 + 차양 캐노피
+  A.box('stone', 35.6, 1.2, 0, 4.4, 13.2, 18.4, 0, 0xe2dbd0);
+  for (const az of [-5.2, 0, 5.2]) {
+    A.box('dark', 37.2, 1.4, az, 1.8, 6.2, 3.2, 0, 0x1a2028);
+    A.box('glass', 37.3, 8.8, az, 1.0, 3.2, 3.0, 0, 0x6a8298, 2.6, 3.2);
+  }
+  for (const cz of [-8.0, -2.7, 2.7, 8.0]) {
+    A.frustum('stone', 38.0, 1.4, cz, 0.55, 0.55, 0.48, 0.48, 12.2, 8, 0, 0xf0eae0, 0, 0, false, false);
+  }
+  // 삼각 페디먼트 + 시계 + 동측 차양 캐노피
+  A.box('stone', 36.8, 14.4, 0, 3.4, 1.2, 19.2, 0, 0xebe4d8);
+  A.box('stone', 36.6, 15.6, 0, 2.8, 1.5, 13.0, 0, 0xe4ddd0);
+  A.box('stone', 36.4, 17.1, 0, 2.4, 1.4, 7.2, 0, 0xe4ddd0);
+  A.frustum('glow', 38.1, 15.8, 0, 1.2, 1.2, 1.2, 1.2, 0.35, 12, 0, 0xfff3c4);
+  A.box('metal', 39.8, 6.8, 0, 4.2, 0.45, 13.5, 0, 0x4b5563);
+  A.box('glow', 38.4, 13.8, 0, 0.35, 0.35, 18.0, 0, 0xffd28a);
+
+  // 중앙 비잔틴 청동 녹청 리브 돔 + 12창 아치 석조 드럼 + 큐폴라 랜턴 + 양측 코너 큐폴라
+  A.frustum('stone', 24, 14.4, 0, 8.8, 8.8, 8.6, 8.6, 5.8, 12, 0, 0xe0d8cc);
+  A.frustum('stone', 24, 19.8, 0, 9.2, 9.2, 9.0, 9.0, 0.75, 12, 0, 0xebe4d8);
+  A.frustum('glass', 24, 15.5, 0, 8.85, 8.85, 8.85, 8.85, 3.2, 12, 0, 0x5c768e, 2.2, 3.0, false, false);
+  A.dome('heritage', 24, 20.5, 0, 8.8, 9.5, 8.8, 16, 7, 0x3b8070, { ribs: 16, ribHex: 0x26594d, lantern: true, lanternHex: 0x3b8070 });
+  for (const side of [-1, 1]) {
+    A.frustum('stone', 26, 14.4, side * 22, 3.8, 3.8, 3.6, 3.6, 2.4, 8, 0, 0xe0d8cc);
+    A.dome('heritage', 26, 16.8, side * 22, 3.6, 4.4, 3.6, 12, 5, 0x3b8070, { ribs: 8, ribHex: 0x26594d, lantern: true, lanternHex: 0x3b8070 });
+  }
+
+  // 서측 현대식 KTX 아치형 강철·유리 콘코스 + 노출 아치 트러스 리브
+  A.box('stone', -24, -6, 0, 62, 8, 52, 0, 0x9aa2ab);
+  A.box('glass', -24, 2, 0, 58, 12.5, 46, 0, 0xa8c6e0, 3.4, 4.0);
+  A.curvedShell('accent', -24, 15.2, 0, 64, 50, 1.4, 8, 10, 0, (_u, v) => Math.cos(v * Math.PI) * 9.5, 0xe2e8f0);
+  for (let i = -2; i <= 2; i++) {
+    const rx = -24 + i * 13;
+    for (let s = 0; s < 8; s++) {
+      const v0 = -0.5 + s / 8, v1 = -0.5 + (s + 1) / 8;
+      A.beam('metal', rx, 14.6 + Math.cos(v0 * Math.PI) * 9.5, v0 * 50, rx, 14.6 + Math.cos(v1 * Math.PI) * 9.5, v1 * 50, 0.34, 0xb8c4d0);
+    }
+  }
 }
 
 function buildAssembly(A) {
@@ -658,32 +941,65 @@ function buildAssembly(A) {
     A.frustum('stone', -44, 9, j * 12, 1.3, 1.3, 1.2, 1.2, 20, 8, 0, 0xf2eee4, 0, 0, false, false);
     A.frustum('stone', 44, 9, j * 12, 1.3, 1.3, 1.2, 1.2, 20, 8, 0, 0xf2eee4, 0, 0, false, false);
   }
-  // 상부 엔타블러처 + 팔각 석조 드럼 + 시그니처 청록색 리브 돔 (58m)
+  // 상부 엔타블러처 + 팔각 석조 드럼 + 시그니처 24리브 청록색 돔 (58m)
   A.box('stone', 0, 29, 0, 94, 4.5, 74, 0, 0xe4e0d6);
   A.frustum('stone', 0, 33.5, 0, 23, 23, 22, 22, 8, 8, 0, 0xdcd8ce);
-  A.dome('heritage', 0, 41.5, 0, 21.5, 16.5, 21.5, 16, 7, 0x3b8a78);
+  A.dome('heritage', 0, 41.5, 0, 21.5, 16.5, 21.5, 24, 8, 0x3b8a78, { ribs: 24, ribHex: 0x265f52, lantern: true, lanternHex: 0x3b8a78 });
 }
 
 function buildCityHall(A) {
-  // 전면(남측): 서울도서관(구 서울시청, 1926 근대 석조)
-  A.box('stone', 0, -5, 20, 62, 6, 24, 0, 0xcac3b6);
-  A.box('stone', 0, 1, 20, 60, 14, 22, 0, 0xe2dcd0);
-  A.box('dark', 0, 3, 30.8, 12, 8, 1.6, 0, 0x202731);
-  A.dome('heritage', 0, 15, 20, 5.2, 7.2, 5.2, 12, 5, 0x3b8070);
-  // 배면(북측): 서울시청 신청사 캔틸레버 유리 파도 셸 (68m)
-  A.box('stone', 0, -5, -14, 78, 8, 34, 0, 0xbec5cc);
-  const steps = 6;
-  for (let i = 0; i < steps; i++) {
-    const t = i / steps;
-    const y0 = 3 + t * 54;
-    const h = 54 / steps + 0.4;
-    const zShift = -14 + t * 14; // 남측으로 유선형 캔틸레버 돌출
-    const w = 74 - t * 8;
-    const d = 32 - t * 6;
-    A.box('glass', 0, y0, zShift, w, h, d, 0, 0xc4e2f8, 3.0, 3.8);
+  // 전면(남측): 서울도서관 (1926 근대 르네상스 석조 — 열주 포티코 + 시계탑 + 리브 청동 돔)
+  A.box('stone', 0, -6, 20, 64, 7.2, 25, 0, 0xcac3b6);
+  A.box('stone', 0, 1.2, 20, 60, 13.6, 22, 0, 0xe4ded2);
+  // 수평 코니스 띠장 + 리듬 창호 + 필라스터
+  A.box('stone', 0, 7.6, 20, 60.8, 0.65, 22.8, 0, 0xeee8dc);
+  A.box('stone', 0, 14.4, 20, 61.6, 1.0, 23.4, 0, 0xf0eae0);
+  for (const wx of [-24, -18.5, -13, 13, 18.5, 24]) {
+    A.box('glass', wx, 3.2, 31.1, 2.8, 3.6, 0.5, 0, 0x5c748c, 2.8, 3.6);
+    A.box('glass', wx, 9.2, 31.1, 2.8, 3.8, 0.5, 0, 0x5c748c, 2.8, 3.8);
   }
-  A.curvedShell('metal', 0, 58, -4, 76, 36, 1.8, 6, 4, 0, (u, v) => Math.cos(u * 2.6) * 5.0 - v * 6.0, 0xd0dce6);
-  A.box('glow', 0, 56, 10, 66, 1.2, 1.6, 0, 0xbae6fd);
+  // 중앙 돌출 포티코 + 4열주 + 삼각 박공 + 시계탑 드럼 + 리브 녹청 돔
+  A.box('stone', 0, 1.2, 31.4, 16, 13.8, 3.2, 0, 0xeae4d8);
+  A.box('dark', 0, 1.6, 32.4, 9.6, 6.2, 1.8, 0, 0x1c232d);
+  for (const cx of [-6.4, -2.2, 2.2, 6.4]) {
+    A.frustum('stone', cx, 1.6, 33.1, 0.52, 0.52, 0.45, 0.45, 12.6, 8, 0, 0xf4efe4, 0, 0, false, false);
+  }
+  A.box('stone', 0, 15.0, 31.4, 17.0, 1.4, 3.6, 0, 0xf0eae0);
+  A.box('stone', 0, 16.4, 31.4, 11.2, 1.4, 3.2, 0, 0xeae4d8);
+  A.frustum('stone', 0, 15.0, 20, 6.0, 6.0, 5.6, 5.6, 4.6, 12, 0, 0xe4ded2);
+  A.frustum('glow', 0, 17.0, 25.8, 1.35, 1.35, 1.35, 1.35, 0.35, 12, 0, 0xfff3c4);
+  A.dome('heritage', 0, 19.6, 20, 5.6, 6.8, 5.6, 14, 6, 0x3b8070, { ribs: 12, ribHex: 0x26594d, lantern: true, lanternHex: 0x3b8070 });
+  A.box('glow', 0, 14.2, 32.8, 56, 0.25, 0.25, 0, 0xffd28a);
+
+  // 배면(북측): 서울시청 신청사 — 연속 12단 파도 곡면 캔틸레버 유리 셸 + 대각 다이아그리드 트러스 (68m)
+  A.box('stone', 0, -6, -14, 78, 9, 34, 0, 0xbec5cc);
+  const tiers = 12;
+  const waveZ = t => -14 + Math.pow(t, 1.28) * 16.5; // 남측으로 유려하게 휘어져 나오는 파도 곡선
+  const waveW = t => 75 - Math.sin(t * Math.PI * 0.65) * 7.5;
+  for (let i = 0; i < tiers; i++) {
+    const t0 = i / tiers, t1 = (i + 1) / tiers;
+    const y0 = 3 + t0 * 54.5, h = 54.5 / tiers + 0.35;
+    const zc = waveZ((t0 + t1) * 0.5);
+    const w = waveW((t0 + t1) * 0.5);
+    const d = 32 - t0 * 6.5;
+    A.box('glass', 0, y0, zc, w, h, d, 0, 0xc2e2f8, 2.8, 3.6);
+    // 수평 알루미늄 스팬드럴 띠
+    A.box('metal', 0, y0, zc + d * 0.5 + 0.15, w + 0.4, 0.42, 0.45, 0, 0xd4e0ea);
+    // 남측 파도 유리면 대각 다이아그리드 트러스
+    if (i % 2 === 0 && i + 2 <= tiers) {
+      const yA = 3 + t0 * 54.5, yB = 3 + ((i + 2) / tiers) * 54.5;
+      const zA = waveZ(t0) + (32 - t0 * 6.5) * 0.5 + 0.25;
+      const zB = waveZ((i + 2) / tiers) + (32 - ((i + 2) / tiers) * 6.5) * 0.5 + 0.25;
+      for (let bx = -30; bx < 30; bx += 12) {
+        A.beam('metal', bx, yA, zA, bx + 12, yB, zB, 0.22, 0xdce6f0);
+        A.beam('metal', bx + 12, yA, zA, bx, yB, zB, 0.22, 0xdce6f0);
+      }
+    }
+  }
+  // 최상부 파도 캔틸레버 지붕 셸 + 하늘광장 발광 코브
+  A.curvedShell('metal', 0, 58.2, -1, 76, 38, 1.8, 12, 8, 0, (u, v) => Math.cos(u * 2.8) * 5.2 - v * 6.8 + Math.sin(v * 3.1) * 1.4, 0xd4e0ea);
+  A.box('glow', 0, 56.2, 13.5, 66, 1.1, 1.4, 0, 0xbae6fd);
+  A.box('glow', 0, 36.5, 7.5, 68, 0.55, 0.8, 0, 0x7dd3fc);
 }
 
 function buildSac(A) {
@@ -700,17 +1016,47 @@ function buildSac(A) {
 }
 
 function buildCoex(A) {
-  // 북서측: 코엑스 전시장 & 웨이브 캐노피 (-15, -18) — 사잇길(c=5) 보존
-  A.box('stone', -18, -5, -20, 92, 9, 70, 0.32, 0xc8ced4);
-  A.box('glass', -18, 4, -20, 86, 16, 64, 0.32, 0x9ec0de, 3.4, 4.0);
-  A.curvedShell('metal', -18, 22, -20, 96, 72, 1.8, 8, 6, 0.32, (u, v) => Math.sin(u * 6.0) * 3.5 + Math.cos(v * 4.5) * 2.0, 0xdce2e8);
-  // 남동측: 트레이드타워 (228m, dx=+72, dz=+84)
-  const tx = 72, tz = 84, ry = 0.32;
-  A.box('stone', tx, -5, tz, 46, 8, 46, ry, 0xbec6ce);
-  A.frustum('glass', tx, 3, tz, 30, 30, 27, 27, 92, 8, ry, 0x7e99b4, 3.2, 4.0, true, false);
-  A.frustum('glass', tx, 95, tz, 24, 24, 21, 21, 76, 8, ry, 0x8eaac4, 3.2, 4.0, true, false);
-  A.frustum('glass', tx, 171, tz, 17, 17, 13, 13, 55, 8, ry, 0xa2bed8, 3.2, 4.0, true, false);
-  A.frustum('glow', tx, 224, tz, 13.5, 13.5, 13.5, 13.5, 2.2, 8, ry, 0xfef3c7);
+  const ry = 0.32, cs = Math.cos(ry), sn = Math.sin(ry);
+  // 북서측: 코엑스 전시장 + 다면 유리 아트리움 캐노피 + 수평 브리즈솔레이 루버 (-18, -20)
+  A.box('stone', -18, -6, -20, 94, 10, 72, ry, 0xc8ced4);
+  A.box('glass', -18, 4, -20, 86, 16.5, 64, ry, 0x9ec2e0, 3.2, 3.8);
+  // 수평 알루미늄 루버 밴드 + 동측 광장 다면 유리 아트리움
+  for (const ly of [8.5, 13.0, 17.5]) {
+    A.box('metal', -18, ly, -20, 88.2, 0.55, 66.2, ry, 0xd4dce4);
+  }
+  A.box('glass', 18, 4, -8, 22, 15, 34, ry, 0xbbe0f8, 2.8, 3.6);
+  A.box('glow', 18, 18.6, -8, 22.4, 0.65, 34.4, ry, 0xbae6fd);
+  A.curvedShell('metal', -18, 22.2, -20, 98, 74, 1.8, 12, 8, ry, (u, v) => Math.sin(u * 6.2) * 3.8 + Math.cos(v * 4.5) * 2.2, 0xdce4ec);
+  A.box('glow', -18, 20.6, -20, 84, 0.65, 2.2, ry, 0xe0f2fe);
+
+  // 남동측: 트레이드타워 (228m, dx=+72, dz=+84) — 4단 계단식 셋백 + 8각 수직 핀 + 기계층 띠 + 야간 크라운
+  const tx = 72, tz = 84;
+  A.box('stone', tx, -6, tz, 48, 9, 48, ry, 0xc2cad2);
+  const tiers = [
+    [3, 30.5, 27.5, 86, 0x7c98b4],
+    [89, 25.0, 22.2, 66, 0x8aa6c2],
+    [155, 19.2, 16.5, 44, 0x9ab6d2],
+    [199, 14.5, 12.2, 26, 0xacc8e2],
+  ];
+  for (const [y0, r0, r1, h, hex] of tiers) {
+    A.frustum('glass', tx, y0, tz, r0, r0, r1, r1, h, 8, ry, hex, 3.0, 3.8, true, false);
+    A.frustum('metal', tx, y0 - 0.8, tz, r0 + 0.6, r0 + 0.6, r0 + 0.6, r0 + 0.6, 1.6, 8, ry, 0xc4d0dc, 0, 0, false, false);
+    // 8모서리 수직 알루미늄 핀 리브
+    for (let s = 0; s < 8; s++) {
+      const a = (s / 8) * Math.PI * 2 + Math.PI / 8;
+      const lx0 = Math.cos(a) * (r0 + 0.35), lz0 = Math.sin(a) * (r0 + 0.35);
+      const lx1 = Math.cos(a) * (r1 + 0.35), lz1 = Math.sin(a) * (r1 + 0.35);
+      A.beam(
+        'metal',
+        tx + lx0 * cs + lz0 * sn, y0, tz - lx0 * sn + lz0 * cs,
+        tx + lx1 * cs + lz1 * sn, y0 + h, tz - lx1 * sn + lz1 * cs,
+        0.38, 0xcad6e2
+      );
+    }
+  }
+  A.frustum('glow', tx, 224.2, tz, 12.8, 12.8, 12.8, 12.8, 2.0, 8, ry, 0xfef3c7);
+  A.frustum('metal', tx, 226.2, tz, 8.2, 8.2, 4.5, 4.5, 4.5, 8, ry, 0xd8e2ec);
+  A.frustum('glow', tx, 230.5, tz, 1.2, 1.2, 0.3, 0.3, 4.0, 6, ry, 0xbae6fd);
 }
 
 function buildJamsilStadium(A) {
@@ -774,16 +1120,36 @@ function buildWorldCup(A) {
 }
 
 function buildCheongwadae(A) {
-  // 청와대 본관 — 백색 화강암 열주 + 15만장 코발트 청기와 팔작지붕 (남측 진입로 이격)
-  A.box('stone', 0, -5, 0, 82, 7.5, 32, 0, 0xd8d3c7);
-  // 중앙 2층 본관
-  A.box('stone', 0, 2.5, 0, 44, 10.5, 22, 0, 0xebe6dc);
-  A.box('dark', 0, 4.0, 10.8, 30, 5.8, 1.0, 0, 0x1e242c);
-  A.koreanRoof(0, 13.0, 0, 52, 27, 8.2, 0, 0x1d4e89, 0x24523f, 0x3b6ea5);
-  // 좌·우 대칭 별관 날개 (충무실 · 세종실)
+  // 청와대 본관 — 북악산 사면 -8m 스커트 + 백색 화강암 대계단·10열주 + 15만장 코발트 청기와 곡선 팔작지붕
+  A.box('stone', 0, -8, 0, 86, 10.6, 34, 0, 0xd8d3c7);
+  // 남측 의전 대계단 & 화강석 난간
+  A.box('stone', 0, -2, 18.5, 22, 4.4, 5.5, 0, 0xe4dfd4);
+  A.box('stone', 0, -2, 22.0, 20, 3.4, 3.5, 0, 0xebe6dc);
+  // 중앙 2층 본관 + 리세스 청동 유리창 + 10개 백색 화강석 원주 열주
+  A.box('stone', 0, 2.6, -1.5, 44, 10.4, 19, 0, 0xede8de);
+  A.box('glass', 0, 3.8, 8.2, 34, 7.6, 1.2, 0, 0x465c74, 2.8, 3.6);
+  for (let i = -4.5; i <= 4.5; i += 1) {
+    A.frustum('stone', i * 4.4, 2.6, 10.4, 0.56, 0.56, 0.50, 0.50, 10.2, 8, 0, 0xf6f2ea, 0, 0, false, false);
+  }
+  // 돌출 중앙 현관 캐노피 (독립 청기와 지붕)
+  A.box('stone', 0, 2.6, 13.4, 13.5, 4.6, 4.5, 0, 0xeae5db);
+  A.box('dark', 0, 3.0, 14.8, 7.8, 3.8, 2.2, 0, 0x1a2028);
+  A.koreanRoof(0, 7.6, 13.8, 16.5, 8.2, 2.8, 0, 0x1b4f91, 0x245844, 0x6b9bd2);
+  // 본관 처마 야간 경관조명 + 메인 코발트 청기와 곡선 팔작지붕
+  A.box('glow', 0, 12.7, 10.9, 42, 0.28, 0.28, 0, 0xffd896);
+  A.koreanRoof(0, 13.2, 0, 54, 28, 8.6, 0, 0x1b4f91, 0x245844, 0x6b9bd2);
+  // 좌·우 연결 복도(하이픈) + 대칭 별관 날개 (충무실 · 세종실) 열주 & 코발트 청기와 지붕
   for (const side of [-1, 1]) {
-    A.box('stone', side * 34, 2.5, 3, 24, 7.2, 16, side * 0.14, 0xe8e3d9);
-    A.koreanRoof(side * 34, 9.7, 3, 28, 20, 5.4, side * 0.14, 0x1d4e89, 0x24523f, 0x3b6ea5);
+    A.box('stone', side * 23, 2.6, 1.2, 9.5, 6.2, 10.5, 0, 0xe8e3d9);
+    A.box('stone', side * 35, 2.6, 3.2, 24, 7.4, 16, side * 0.14, 0xebe6dc);
+    A.box('glass', side * 35, 3.8, 10.8, 16, 4.6, 1.0, side * 0.14, 0x4b627a, 2.6, 3.2);
+    for (let k = -2; k <= 2; k++) {
+      const lx = side * 35 + k * 4.4 * Math.cos(side * 0.14);
+      const lz = 11.4 - k * 4.4 * Math.sin(side * 0.14);
+      A.frustum('stone', lx, 2.6, lz, 0.42, 0.42, 0.38, 0.38, 7.2, 8, 0, 0xf4f0e6, 0, 0, false, false);
+    }
+    A.box('glow', side * 35, 9.8, 11.4, 22, 0.22, 0.22, side * 0.14, 0xffd896);
+    A.koreanRoof(side * 35, 10.2, 3.2, 29, 20.5, 5.8, side * 0.14, 0x1b4f91, 0x245844, 0x6b9bd2);
   }
 }
 
@@ -915,6 +1281,7 @@ export function createLandmarkManager({
   hasTerrainAt = null,
   coll = null,
   zeroHitch = null,
+  pbrSource = null,
   onToast = null,
 } = {}) {
   const curOrigin = origin || SEOUL_ORIGIN;
@@ -925,6 +1292,28 @@ export function createLandmarkManager({
   const mats = createSharedMaterials(glassTex);
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   const allMats = [...Object.values(mats), farMat];
+
+  // Poly Haven CC0 PBR 노멀/거칠기 아틀라스 공유 바인딩 (추가 VRAM 0 · 추가 Draw Call 0 · 무누수 분리)
+  const borrowedBindings = [];
+  const bindSharedPbr = (mat, slot, tex) => {
+    if (!tex) return;
+    mat[slot] = tex;
+    mat.needsUpdate = true;
+    borrowedBindings.push({ mat, slot, tex });
+  };
+  const srcMats = pbrSource?.mats;
+  if (srcMats) {
+    bindSharedPbr(mats.stone, 'normalMap', srcMats.wall?.normalMap);
+    bindSharedPbr(mats.stone, 'roughnessMap', srcMats.wall?.roughnessMap);
+    bindSharedPbr(mats.heritage, 'normalMap', srcMats.shop?.normalMap);
+    bindSharedPbr(mats.heritage, 'roughnessMap', srcMats.shop?.roughnessMap);
+    bindSharedPbr(mats.accent, 'normalMap', srcMats.wall?.normalMap);
+    bindSharedPbr(mats.accent, 'roughnessMap', srcMats.wall?.roughnessMap);
+    bindSharedPbr(mats.glass, 'normalMap', srcMats.glass?.normalMap);
+    bindSharedPbr(mats.glass, 'roughnessMap', srcMats.glass?.roughnessMap);
+    bindSharedPbr(mats.metal, 'normalMap', srcMats.glass?.normalMap);
+    bindSharedPbr(mats.metal, 'roughnessMap', srcMats.glass?.roughnessMap);
+  }
 
   const root = new THREE.Group();
   root.name = 'seoul-hero-landmarks';
@@ -995,7 +1384,9 @@ export function createLandmarkManager({
     if (!preset) return;
     lastTodId = preset.id || 'noon';
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
-    mats.heritage.emissiveIntensity = lastTodId === 'night' ? 0.36 : lastTodId === 'sunset' ? 0.16 : 0.0;
+    mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
+    mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;
+    mats.heritage.emissiveIntensity = lastTodId === 'night' ? 0.24 : lastTodId === 'sunset' ? 0.12 : 0.0;
     mats.glow.emissiveIntensity = lastTodId === 'night' ? 1.85 : lastTodId === 'sunset' ? 1.15 : lastTodId === 'morning' ? 0.35 : 0.18;
   }
 
@@ -1073,6 +1464,14 @@ export function createLandmarkManager({
       for (const child of e.nearGroup.children) child.geometry?.dispose?.();
       if (e.farMesh) e.farMesh.geometry?.dispose?.();
     }
+    // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
+    for (const { mat, slot, tex } of borrowedBindings) {
+      if (mat[slot] === tex) {
+        mat[slot] = null;
+        mat.needsUpdate = true;
+      }
+    }
+    borrowedBindings.length = 0;
     glassTex.map?.dispose?.();
     glassTex.emissiveMap?.dispose?.();
     for (const m of allMats) m.dispose();

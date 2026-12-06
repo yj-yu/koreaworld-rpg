@@ -35,7 +35,7 @@
 - [x] **T17** 기존 서울 대학 RPG 캠퍼스 합류: `seoultech-rpg`(노원 38동·붕어방), `UOS-rpg`(동대문 50동), `knsu-rpg`(송파 10동·88기념탑)를 `src/zones.js` + `public/zones/*.json` 4-DC PBR 스트리밍·로컬 DEM 높이·동적 충돌·무누수 회수·원격 하늘 동기화로 서울 월드 좌표에 통합 완료
 - [x] **T18** S-Map 영감 지하철 출구 진입 및 지하 승강장 Cutaway(`src/subway.js`: 역 입구 `G`키로 열리는 스크린도어·4량 전동차 진입/정차/출발 애니메이션, `3 Draw Calls`) 완료
 - [x] **T19** 실시간 서울 날씨(맑음/박무/비/눈) 및 S-Map식 한강·산악 고도별 바람길 3D 유선(`src/weather.js`, `N`키) 완료
-- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (**6/25 완료**: 송파구·영등포구 + 종로구·중구·강남구·서초구 감사 완료, 전역 869 DEM 타일+`overview` 시가 피복 `cover=0` 복원·`r=240m` 메가블록 평탄화·교차로 신호등 보도 회피·도심 7 `-동` 보강; 매 회차 2개+ 구씩 정밀 보정 후 `DISTRICTS.md` 갱신)
+- [ ] **T20** 25개 구 핵심 사거리 S-Map/로드뷰 `__game.shot` 순회 감사 (**7/25 완료**: 송파·영등포·종로·중·강남·서초·용산구 — 전역 869 DEM 타일+`overview` 시가 피복 `cover=0` 복원·`r=240m` 메가블록 평탄화·교차로 신호등 보도 회피·도심 7 `-동` 보강, `scripts/audit-streetview.mjs` 주간/노을/야경 자동 감사 러너 및 `audit/streetview.md` 6차 기록, **T16** 7대 핵심 랜드마크+국회의사당 실사 3D·CC0 PBR 고도화 및 `LM_TREE_CLEAR` 광장 수목 제거 완료; 잔여 18개 구 순회 후 `DISTRICTS.md` 갱신)
 
 ## Week 4 — RPG 게임플레이 · 대중교통 AI · 아바타/탈것
 - [x] **T21** `univ-rpg-template` Quaternius 모듈러 아바타(`avatar-assets/` 84종 파츠·8프리셋) 이식 및 우측 라이브 커스터마이징 UI(`src/avatar/index.js`, `Shift+K`/`K` 스킨 전환, 단일 Draw Call 얼굴 병합, `Skeleton.dispose()` 무누수 스왑) 완료

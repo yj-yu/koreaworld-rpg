@@ -214,6 +214,34 @@ const SIDE = lin([0.66, 0.63, 0.60]);
 const WHITE = [0.86, 0.86, 0.86];
 const BUSRED = lin([0.62, 0.22, 0.20]);
 
+const LM_TREE_CLEAR = [
+  [37.5755, 126.9769, 105], // 광화문 · 월대 · 광화문광장
+  [37.5861, 126.9748, 110], // 청와대 본관 · 대정원
+  [37.5660, 126.9779, 115], // 서울시청 · 서울도서관 · 서울광장
+  [37.5664, 127.0090, 115], // DDP · 동대문역사문화공원 광장
+  [37.5112, 127.0606, 135], // 코엑스 · 트레이드타워 광장
+  [37.5512, 126.9882, 58],  // 남산서울타워 팔각광장
+  [37.5553, 126.9712, 100], // 서울역 · 문화역284 광장
+  [37.5318, 126.9142, 95],  // 국회의사당 앞마당
+  [37.5125, 127.1025, 85],  // 롯데월드타워 광장
+  [37.5159, 127.0728, 130], // 잠실주경기장
+  [37.5683, 126.8973, 130], // 서울월드컵경기장
+  [37.4791, 127.0118, 65],  // 예술의전당 오페라하우스
+].map(([lat, lon, r]) => [
+  (lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
+  -(lat - 37.5665) * 110950,
+  r * r,
+]);
+
+function inLandmarkPlaza(x, z) {
+  for (let k = 0; k < LM_TREE_CLEAR.length; k++) {
+    const c = LM_TREE_CLEAR[k];
+    const dx = x - c[0], dz = z - c[1];
+    if (dx * dx + dz * dz < c[2]) return true;
+  }
+  return false;
+}
+
 function box(B, cx, y, cz, w, h, d, c) {
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y1 = y + h;
   const F = [[[x0, z1], [x1, z1], 0, 1], [[x1, z1], [x1, z0], 1, 0], [[x1, z0], [x0, z0], 0, -1], [[x0, z0], [x0, z1], -1, 0]];
@@ -537,6 +565,7 @@ function buildChunkMesh(buf, lod) {
       const x = gx + (rnd(j, i) - 0.5) * 9;
       const z = gz + (rnd(i + 7, j) - 0.5) * 9;
       if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE) continue;
+      if (inLandmarkPlaza(x, z)) continue;
       if (onRoad(x, z, 2.0)) continue;
       let hitB = false;
       for (const b of coll) {
