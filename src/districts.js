@@ -271,6 +271,9 @@ export function heroLandmarkExclusion(l, toX, toZ) {
   if (l.exclusionPoly) {
     poly = new Float64Array(l.exclusionPoly.length * 2);
     l.exclusionPoly.forEach(([lat, lon], i) => { poly[i * 2] = toX(lon); poly[i * 2 + 1] = toZ(lat); });
+    let a2 = 0;
+    for (let i = 0, n = poly.length >> 1, j = n - 1; i < n; j = i++) a2 += poly[j * 2] * poly[i * 2 + 1] - poly[i * 2] * poly[j * 2 + 1];
+    if (!(Math.abs(a2) > 2)) throw new Error(`heroLandmarkExclusion(${l.id}): degenerate exclusion polygon — toX/toZ must project each vertex`);
   }
   return { id: l.id, x: toX(l.lon), z: toZ(l.lat), r: l.exclusionRadius || 52, poly, margin: l.exclusionMargin || 0 };
 }

@@ -114,10 +114,8 @@ function loadCampusPolys() {
 function loadLandmarkExclusions() {
   return (SEOUL_HERO_LANDMARKS || [])
     .filter(l => !l.zone)
-    .map(l => {
-      const [x, z] = toXZ(l.lat, l.lon);
-      return heroLandmarkExclusion(l, () => x, () => z);
-    });
+    // 외곽 다각형 꼭짓점마다 실제 좌표로 투영해야 함 (상수 콜백은 다각형을 중심 한 점으로 붕괴시킴)
+    .map(l => heroLandmarkExclusion(l, lon => (lon - LON0) * KX, lat => -(lat - LAT0) * KZ));
 }
 
 // 3) AWS Terrarium z14 타일 디코더 & 10m 전역 DEM 래스터라이저

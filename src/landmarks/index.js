@@ -22,7 +22,7 @@ const LANDMARK_DEM_Y = {
   'sebit': 5.5,
   'worldcup': 15.2,
   'cheongwadae': 78.5,
-  'gocheok-dome': 12.0, // 커밋된 10m DEM 중심 4표본 모두 12m
+  'gocheok-dome': 12.0, // height_-10_7.bin 중심 4표본 11.7·12·11.7·12m (근접 시 heightAt 동기화)
 };
 
 export const SEOUL_TOP15_META = [
