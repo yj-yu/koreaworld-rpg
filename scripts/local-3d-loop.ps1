@@ -40,12 +40,20 @@ function Write-Log {
     Add-Content -Path $LogFile -Value $line -Encoding UTF8
 }
 
-# 0. 필수 CLI 점검
+# 0. 필수 CLI 및 git 작성자 점검
 foreach ($cmd in @("git", "npm", "node", "claude", "codex")) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Log "필수 명령어 '$cmd'를 찾을 수 없습니다. PATH를 확인하세요." "Red"
         exit 1
     }
+}
+$gitName = (git config user.name)
+$gitEmail = (git config user.email)
+if (-not $gitName -or -not $gitEmail) {
+    Write-Log "git user.name / user.email이 설정되지 않았습니다. 먼저 아래를 실행하세요:" "Red"
+    Write-Log '  git config --global user.name "Your Name"' "Yellow"
+    Write-Log '  git config --global user.email "you@example.com"' "Yellow"
+    exit 1
 }
 
 Write-Log "=== Seoul World RPG 3D Asset Auto-Loop 시작 (branch=$Branch, sleep=${SleepSeconds}s, maxTurns=$MaxTurns, maxRounds=$MaxRounds) ===" "Cyan"
@@ -157,16 +165,26 @@ CLAUDE.md, docs/ASSETS.md, docs/ralph/ASSETS-QUEUE.md를 읽고 최상위 대기
 
         if ($okBuild -and $okAudit -and $okPerf) {
             $taskId = if ($nextTaskLine -match '\*\*(A\d+)\*\*') { $Matches[1] } else { "R$Round" }
+            $commitOk = $true
             if (git status --porcelain) {
                 git add -A
                 git commit -m "feat(3d-assets): [$taskId] 로컬 Claude+Codex 자동 루프 검증 통과"
+                $commitOk = ($LASTEXITCODE -eq 0)
+            }
+            if (-not $commitOk) {
+                Write-Log "[Round $Round / $taskId] git commit 실패 -> 중단 (작업 트리는 보존됨)" "Red"
+                break
             }
             git push -u origin $Branch
             if ($LASTEXITCODE -ne 0) {
                 Write-Log "일반 push 실패 -> --force-with-lease 시도" "Yellow"
                 git push -u origin $Branch --force-with-lease
             }
-            Write-Log "[Round $Round / $taskId] PASS & PUSHED to $Branch" "Green"
+            if ($LASTEXITCODE -eq 0) {
+                Write-Log "[Round $Round / $taskId] PASS & PUSHED to $Branch" "Green"
+            } else {
+                Write-Log "[Round $Round / $taskId] git push 실패 (exit=$LASTEXITCODE)" "Red"
+            }
         } else {
             Write-Log "[Round $Round] 게이트 실패 -> $BeforeSha 로 안전 롤백" "Red"
             git reset --hard $BeforeSha
