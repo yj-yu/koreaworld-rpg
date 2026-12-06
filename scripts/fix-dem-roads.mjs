@@ -88,6 +88,16 @@ function morphOpening2D(grid, nx, nz, r) {
   return tmp2;
 }
 
+function morphClosing2D(grid, nx, nz, r) {
+  const tmp1 = new Float32Array(grid.length);
+  const tmp2 = new Float32Array(grid.length);
+  for (let j = 0; j < nz; j++) dilate1D(grid, nx, 1, j * nx, r, tmp1);
+  for (let i = 0; i < nx; i++) dilate1D(tmp1, nz, nx, i, r, tmp2);
+  for (let j = 0; j < nz; j++) erode1D(tmp2, nx, 1, j * nx, r, tmp1);
+  for (let i = 0; i < nx; i++) erode1D(tmp1, nz, nx, i, r, tmp2);
+  return tmp2;
+}
+
 function boxBlur2D(src, nx, nz, rad) {
   const T = new Float32Array(src.length);
   for (let j = 0; j < nz; j++) {
@@ -241,29 +251,66 @@ function main() {
   }
   console.log(`[dem-fix] Water components: kept low rivers=${riverComps} (${riverCells} cells), repaired upland sinkholes=${sinkComps} (${sinkCells} cells)`);
 
-  // ── 2) 모든 청크 도로(c<=3 주요 도로 + c<=4 보조 도로) + 고층 빌딩(h>=15m) 주변 SRTM 마스크 ──
+  // ── 2) 모든 청크 도로(c<=4 + c===6 광장) + 건물(b.pts 기반) UrbanMask/TallMask 산출 & 토지피복 C[q] 복원 ──
   const R = new Float32Array(totalCells).fill(Infinity);
   const RUrban = new Float32Array(totalCells).fill(Infinity);
   const TallMask = new Uint8Array(totalCells);
+  const UrbanMask = new Uint8Array(totalCells);
   const chunkFiles = fs.readdirSync(CHUNK_DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f));
   let roadCount = 0, tallCount = 0;
 
   for (const f of chunkFiles) {
     const ch = decodeChunk(toAB(fs.readFileSync(path.join(CHUNK_DIR, f))));
     for (const b of ch.buildings) {
-      if (b.h < 15) continue;
-      tallCount++;
-      const rad = Math.max(b.w, b.d) * 0.5 + 70;
-      const i0 = Math.max(0, Math.floor((b.cx - rad - minX) / CELL));
-      const i1 = Math.min(nx - 1, Math.ceil((b.cx + rad - minX) / CELL));
-      const j0 = Math.max(0, Math.floor((b.cz - rad - minZ) / CELL));
-      const j1 = Math.min(nz - 1, Math.ceil((b.cz + rad - minZ) / CELL));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        TallMask[j * nx + i] = 1;
+      const P = b.pts;
+      const n = P.length >> 1;
+      if (n < 3) continue;
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const x = P[i * 2], z = P[i * 2 + 1];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
+      const ui0 = Math.max(0, Math.floor((x0 - 34 - minX) / CELL));
+      const ui1 = Math.min(nx - 1, Math.ceil((x1 + 34 - minX) / CELL));
+      const uj0 = Math.max(0, Math.floor((z0 - 34 - minZ) / CELL));
+      const uj1 = Math.min(nz - 1, Math.ceil((z1 + 34 - minZ) / CELL));
+      for (let j = uj0; j <= uj1; j++) for (let i = ui0; i <= ui1; i++) {
+        UrbanMask[j * nx + i] = 1;
+      }
+      if (b.h >= 15) {
+        tallCount++;
+        const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+        const rad = Math.max(x1 - x0, z1 - z0) * 0.5 + 85;
+        const ti0 = Math.max(0, Math.floor((cx - rad - minX) / CELL));
+        const ti1 = Math.min(nx - 1, Math.ceil((cx + rad - minX) / CELL));
+        const tj0 = Math.max(0, Math.floor((cz - rad - minZ) / CELL));
+        const tj1 = Math.min(nz - 1, Math.ceil((cz + rad - minZ) / CELL));
+        for (let j = tj0; j <= tj1; j++) for (let i = ti0; i <= ti1; i++) {
+          TallMask[j * nx + i] = 1;
+        }
       }
     }
     for (const r of ch.roads) {
-      if (r.c > 4 || (r.flags & RFLAG_BRIDGE)) continue;
+      if (r.flags & RFLAG_BRIDGE) continue;
+      if (r.c === 6) {
+        const P = r.pts;
+        const pad = Math.max(r.w * 0.5, 4) + 12;
+        for (let k = 0; k + 3 < P.length; k += 2) {
+          const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
+          const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - minX) / CELL));
+          const i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + pad - minX) / CELL));
+          const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - minZ) / CELL));
+          const j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + pad - minZ) / CELL));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+            UrbanMask[j * nx + i] = 1;
+          }
+        }
+        continue;
+      }
+      if (r.c > 4) continue;
       const isMajor = r.c <= 3;
       if (isMajor) roadCount++;
       const P = r.pts;
@@ -292,37 +339,87 @@ function main() {
   }
   console.log(`[dem-fix] Mapped ${roadCount} major roads + ${tallCount} tall buildings (${(Date.now() - t0)}ms)`);
 
-  // 2a) Morphological Opening (r=90m 도로용 + r=160m 고층 슈퍼블록용)
-  //     수계(C===3), 산림(C===2)은 침식 기준에서 제외해 강물·자연산 지형이 깎이지 않게 함
+  // 60m 형태학적 닫기(Morphological Closing r=6)로 건물·도로에 둘러싸인 도심 광장·공사부지·랜드마크 마당(예술의전당·COEX·IFC 등) 내부 공백 메우기
+  {
+    const umF = new Float32Array(totalCells);
+    for (let q = 0; q < totalCells; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 16) ? 1 : 0;
+    const umClosed = morphClosing2D(umF, nx, nz, 6);
+    for (let q = 0; q < totalCells; q++) if (umClosed[q] > 0.5) UrbanMask[q] = 1;
+  }
+
+  // 전역 토지 피복 재분류: 0=시가·광장(무수목), 1=산림(36% 수목), 2=저지대 공원·녹지(12% 수목), 3=수계
+  // 고도 > 105m 자연 산 정상부(남산 타워·북한산·관악산)는 도로 바로 위(RUrban<=8)가 아니면 산림 보호
+  const coverCounts = [0, 0, 0, 0];
+  for (let j = 0; j < nz; j++) {
+    const jU = Math.max(0, j - 1), jD = Math.min(nz - 1, j + 1);
+    for (let i = 0; i < nx; i++) {
+      const q = j * nx + i;
+      if (!Valid[q]) continue;
+      if (C[q] === 3 || C[q] >= 4) {
+        if (C[q] < 4) coverCounts[C[q]]++;
+        continue;
+      }
+      const iL = Math.max(0, i - 1), iR = Math.min(nx - 1, i + 1);
+      const ddx = (H[j * nx + iR] - H[j * nx + iL]) / (2 * CELL);
+      const ddz = (H[jD * nx + i] - H[jU * nx + i]) / (2 * CELL);
+      const slope = Math.hypot(ddx, ddz);
+      const isPeak = H[q] > 105 && RUrban[q] > 8;
+      if (!isPeak && (UrbanMask[q] || RUrban[q] <= 16)) {
+        C[q] = 0;
+      } else {
+        C[q] = (H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2;
+      }
+      coverCounts[C[q]]++;
+    }
+  }
+  console.log(`[dem-fix] Cover classified: urban=${coverCounts[0]}, forest=${coverCounts[1]}, park=${coverCounts[2]}, water=${coverCounts[3]}`);
+
+  // 2a-0) 도심 도로·대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수 — 산림·수계 보호
+  {
+    const cleanSrc = new Float32Array(totalCells);
+    for (let q = 0; q < totalCells; q++) cleanSrc[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? -1e6 : H[q];
+    const closed2 = morphClosing2D(cleanSrc, nx, nz, 2);
+    for (let q = 0; q < totalCells; q++) {
+      if (Valid[q] && C[q] === 0 && closed2[q] > -1000 && closed2[q] - H[q] > 4.0) H[q] = closed2[q] - 1.0;
+    }
+  }
+
+  // 2a) Morphological Opening (r=90m 도로용 + r=160m 고층용 + r=240m 저지대 메가블록용)
+  //     수계(C===3), 산림(C===1)은 침식 기준에서 제외해 강물·자연산 지형이 깎이지 않게 함
   const maskedForErode = new Float32Array(totalCells);
   for (let q = 0; q < totalCells; q++) {
-    maskedForErode[q] = (!Valid[q] || C[q] === 3 || C[q] === 2) ? 1e6 : H[q];
+    maskedForErode[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? 1e6 : H[q];
   }
   const open90 = morphOpening2D(maskedForErode, nx, nz, 9);
   const open160 = morphOpening2D(maskedForErode, nx, nz, 16);
+  const open240 = morphOpening2D(maskedForErode, nx, nz, 24);
 
-  // 고층 빌딩 밀집지·도로 위 양(+)의 SRTM 건물 반사 혹 제거 (구획 경계 단차 없이 전역 비산림/비수계 도시 지형 적용)
+  // 고층 빌딩 밀집지·도로 위 양(+)의 SRTM 건물 반사 혹 제거 (고지대 산능선 보호: open160 < 75m 제한)
   let spikeCells = 0, maxSpikeDrop = 0;
   for (let q = 0; q < totalCells; q++) {
-    if (!Valid[q] || C[q] === 3 || C[q] === 2) continue;
+    if (!Valid[q] || C[q] === 3 || C[q] === 1) continue;
     const inRoad = R[q] <= 30;
-    const inUrban = TallMask[q] === 1 || RUrban[q] <= 24;
+    const inUrban = TallMask[q] === 1 || C[q] === 0 || RUrban[q] <= 24;
 
     let nextH = H[q];
     if (inRoad || inUrban) {
       let targetBase = open90[q];
-      if (Number.isFinite(open160[q]) && open160[q] < 5000 && H[q] - open160[q] > 6.0) {
+      if (Number.isFinite(open160[q]) && open160[q] < 75 && H[q] - open160[q] > 4.5) {
         targetBase = open160[q];
       }
-      if (Number.isFinite(targetBase) && targetBase < 5000) {
+      // 한강 저지대 평야(<28m) 내 COEX/GBC·여의도·잠실급 메가블록 반사 혹만 r=240m로 추가 평탄화 (자연 언덕 보호)
+      if (C[q] === 0 && Number.isFinite(open240[q]) && open240[q] < 28 && H[q] - open240[q] > 5.5) {
+        targetBase = Math.min(targetBase, open240[q]);
+      }
+      if (Number.isFinite(targetBase) && targetBase < 120) {
         const excess = nextH - targetBase;
-        const thresh = inRoad ? 2.5 : 5.5;
+        const thresh = inRoad ? 2.5 : 3.2;
         if (excess > thresh) {
-          const w = inRoad ? (R[q] <= 8 ? 1.0 : Math.max(0, 1 - (R[q] - 8) / 22)) : 0.92;
-          nextH -= (excess - (inRoad ? 1.5 : 2.5)) * w;
+          const w = inRoad ? (R[q] <= 8 ? 1.0 : Math.max(0.85, 1 - (R[q] - 8) / 22 * 0.15)) : 0.94;
+          nextH -= (excess - (inRoad ? 1.5 : 1.8)) * w;
         }
       }
-    } else if (Number.isFinite(open160[q]) && open160[q] < 5000) {
+    } else if (Number.isFinite(open160[q]) && open160[q] < 75) {
       // 도로·건물 마스킹 바깥 광장/단지 공터에 남은 +9m 이상 대형 DSM 돌출 혹도 경계 단차 없이 복원
       const excess160 = nextH - open160[q];
       if (excess160 > 9.0) {
@@ -368,19 +465,28 @@ function main() {
     const j = Math.max(0, Math.min(nz - 1, Math.round((z - minZ) / CELL)));
     return +H[j * nx + i].toFixed(1);
   };
+  const sampleCover = (x, z) => {
+    const i = Math.max(0, Math.min(nx - 1, Math.round((x - minX) / CELL)));
+    const j = Math.max(0, Math.min(nz - 1, Math.round((z - minZ) / CELL)));
+    return C[j * nx + i];
+  };
   for (const [label, lat, lon] of [
+    ['COEX_Samseong', 37.5088, 127.0630],
+    ['Gwanghwamun_Plaza', 37.5716, 126.9768],
+    ['CityHall_Plaza', 37.5656, 126.9780],
+    ['Myeongdong', 37.5608, 126.9854],
+    ['Gangnam_Stn', 37.4979, 127.0276],
+    ['SAC_Seocho', 37.4791, 127.0118],
+    ['Sebit_Banpo', 37.5105, 126.9958],
     ['Jamsil_Stn', 37.5133, 127.1001],
-    ['Yeouido_Park_Ave', 37.5240, 126.9235],
     ['IFC_Parc1', 37.5256, 126.9255],
-    ['Yeouido_East', 37.5236, 126.9269],
-    ['CityHall_Pond_W', 37.5659, 126.9756],
     ['Namsan_Summit', 37.5512, 126.9882],
     ['Gwanak_SNU_Gate', 37.4660, 126.9482],
   ]) {
     const [cx, cz] = toXZ(lat, lon);
     const ew = [];
     for (let d = -80; d <= 80; d += 20) ew.push(sampleGrid(cx + d, cz));
-    console.log(`  [${label}] center=${sampleGrid(cx, cz)}m | EW(-80..+80): ${ew.join(', ')}`);
+    console.log(`  [${label}] center=${sampleGrid(cx, cz)}m cv=${sampleCover(cx, cz)} | EW(-80..+80): ${ew.join(', ')}`);
   }
 
   if (DRY_RUN) {
@@ -394,15 +500,19 @@ function main() {
     const ox = Math.round((t.x0 - minX) / CELL);
     const oz = Math.round((t.z0 - minZ) / CELL);
     const newH = new Float32Array(t.n * t.n);
+    const newC = new Uint8Array(t.n * t.n);
     for (let lj = 0; lj < t.n; lj++) {
       const gj = oz + lj;
       for (let li = 0; li < t.n; li++) {
         const gi = ox + li;
-        newH[lj * t.n + li] = H[gj * nx + gi];
+        const gq = gj * nx + gi;
+        const lq = lj * t.n + li;
+        newH[lq] = H[gq];
+        newC[lq] = C[gq];
       }
     }
     const buf = Buffer.from(encodeTerrainTile({
-      tx: t.tx, tz: t.tz, cell: t.cell, n: t.n, halo: t.halo, heights: newH, cover: t.cover,
+      tx: t.tx, tz: t.tz, cell: t.cell, n: t.n, halo: t.halo, heights: newH, cover: newC,
     }));
     if (!buf.equals(raw)) {
       fs.writeFileSync(path.join(CHUNK_DIR, file), buf);
@@ -415,21 +525,26 @@ function main() {
   const ovRaw = fs.readFileSync(ovPath);
   const ov = decodeTerrainOverview(toAB(ovRaw));
   const newOvH = new Float32Array(ov.nx * ov.nz);
+  const newOvC = new Uint8Array(ov.nx * ov.nz);
   for (let j = 0; j < ov.nz; j++) {
     const z = ov.z0 + j * ov.cell;
     const fz = Math.min(Math.max((z - minZ) / CELL, 0), nz - 1.0001);
     const gj = Math.floor(fz), v = fz - gj;
+    const nj = Math.min(nz - 1, Math.max(0, Math.round((z - minZ) / CELL)));
     for (let i = 0; i < ov.nx; i++) {
       const x = ov.x0 + i * ov.cell;
       const fx = Math.min(Math.max((x - minX) / CELL, 0), nx - 1.0001);
       const gi = Math.floor(fx), u = fx - gi;
+      const ni = Math.min(nx - 1, Math.max(0, Math.round((x - minX) / CELL)));
       const ha = H[gj * nx + gi], hb = H[gj * nx + gi + 1];
       const hc = H[(gj + 1) * nx + gi], hd = H[(gj + 1) * nx + gi + 1];
-      newOvH[j * ov.nx + i] = (ha * (1 - u) + hb * u) * (1 - v) + (hc * (1 - u) + hd * u) * v;
+      const idx = j * ov.nx + i;
+      newOvH[idx] = (ha * (1 - u) + hb * u) * (1 - v) + (hc * (1 - u) + hd * u) * v;
+      newOvC[idx] = Valid[nj * nx + ni] ? C[nj * nx + ni] : ov.cover[idx];
     }
   }
   const ovOut = Buffer.from(encodeTerrainOverview({
-    cell: ov.cell, x0: ov.x0, z0: ov.z0, nx: ov.nx, nz: ov.nz, heights: newOvH, cover: ov.cover,
+    cell: ov.cell, x0: ov.x0, z0: ov.z0, nx: ov.nx, nz: ov.nz, heights: newOvH, cover: newOvC,
   }));
   fs.writeFileSync(ovPath, ovOut);
 

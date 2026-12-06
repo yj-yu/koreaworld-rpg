@@ -4,17 +4,17 @@ import * as THREE from './three-ns.js';
 const TOD_PRESETS = [
   {
     id: 'noon', label: '☀️ 정오 (맑은 서울)',
-    phi: 50, theta: 195, exposure: 0.56,
+    phi: 50, theta: 195, exposure: 0.60,
     turbidity: 3.8, rayleigh: 1.35, mie: 0.004,
-    fogColor: 0xb7c7d6, hemiSky: 0xcfe3ff, hemiGround: 0x5a5444, hemiInt: 1.3,
-    sunColor: 0xfff3de, sunInt: 3.2,
+    fogColor: 0xb7c7d6, hemiSky: 0xd4e6ff, hemiGround: 0x8a8478, hemiInt: 1.5,
+    sunColor: 0xfff3de, sunInt: 3.25,
     wallGlow: 0.0, glassGlow: 0.06, shopGlow: 0.05,
   },
   {
     id: 'sunset', label: '🌇 노을 (한강 골든아워)',
-    phi: 82, theta: 255, exposure: 0.48,
+    phi: 82, theta: 255, exposure: 0.50,
     turbidity: 8.5, rayleigh: 2.8, mie: 0.012,
-    fogColor: 0xd49c7a, hemiSky: 0xffb98a, hemiGround: 0x45353a, hemiInt: 0.95,
+    fogColor: 0xd49c7a, hemiSky: 0xffb98a, hemiGround: 0x624d52, hemiInt: 1.05,
     sunColor: 0xff9248, sunInt: 2.6,
     wallGlow: 0.35, glassGlow: 0.25, shopGlow: 0.55,
   },
@@ -28,10 +28,10 @@ const TOD_PRESETS = [
   },
   {
     id: 'morning', label: '🌅 아침 (출근길 서울)',
-    phi: 74, theta: 105, exposure: 0.52,
+    phi: 74, theta: 105, exposure: 0.55,
     turbidity: 5.0, rayleigh: 1.9, mie: 0.006,
-    fogColor: 0xc7d2de, hemiSky: 0xffe4cc, hemiGround: 0x57544c, hemiInt: 1.15,
-    sunColor: 0xffdfb8, sunInt: 2.8,
+    fogColor: 0xc7d2de, hemiSky: 0xffe4cc, hemiGround: 0x767066, hemiInt: 1.3,
+    sunColor: 0xffdfb8, sunInt: 2.85,
     wallGlow: 0.05, glassGlow: 0.1, shopGlow: 0.15,
   },
 ];

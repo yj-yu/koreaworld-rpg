@@ -489,9 +489,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }),
     water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
-    tree0: new THREE.MeshStandardMaterial({ color: 0x2f4a26, roughness: 1, flatShading: true }),
-    tree1: new THREE.MeshStandardMaterial({ color: 0x3f5f2c, roughness: 1, flatShading: true }),
-    trunk: new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 1 }),
+    tree0: new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 1, flatShading: true }),
+    tree1: new THREE.MeshStandardMaterial({ color: 0x4e7a3d, roughness: 1, flatShading: true }),
+    trunk: new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 1 }),
   };
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
@@ -499,14 +499,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const pbrBindings = [];
   let pbrDisposed = false;
   const pbrReadyPromise = Promise.all([
-    loadPbrTexture('textures/wall_normal.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/wall_rough.webp', { repeatX: 1, repeatY: 1 }),
-    loadPbrTexture('textures/glass_normal.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/glass_rough.webp', { repeatX: 1, repeatY: 1 }),
-    loadPbrTexture('textures/shop_normal.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/shop_rough.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/road_albedo.webp', { srgb: true, repeatX: 1, repeatY: 1 }),
-    loadPbrTexture('textures/road_normal.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/road_rough.webp', { repeatX: 1, repeatY: 1 }),
   ]).then((loaded) => {
     if (pbrDisposed) {
@@ -515,7 +511,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
       return pbrTextures;
     }
-    const [wn, wr, gn, gr, sn, sr, ra, rn, rr] = loaded;
+    const [wr, gr, sr, ra, rr] = loaded;
     const bind = (mat, slot, tex) => {
       if (!tex) return;
       mat[slot] = tex;
@@ -524,14 +520,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       pbrBindings.push({ mat, slot, tex });
       zeroHitch?.initTexture?.(tex);
     };
-    bind(mats.wall, 'normalMap', wn);
     bind(mats.wall, 'roughnessMap', wr);
-    bind(mats.glass, 'normalMap', gn);
     bind(mats.glass, 'roughnessMap', gr);
-    bind(mats.shop, 'normalMap', sn);
     bind(mats.shop, 'roughnessMap', sr);
     bind(mats.road, 'map', ra);
-    bind(mats.road, 'normalMap', rn);
     bind(mats.road, 'roughnessMap', rr);
     return pbrTextures;
   }).catch(() => pbrTextures);

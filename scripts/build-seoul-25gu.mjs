@@ -170,7 +170,7 @@ function buildGlobalDem(waterPolys) {
         if (!Number.isFinite(h) || h < -15) h = 8.0; // SRTM void pixel clamp
       }
       H16[j * nx + i] = Math.round(h * 10);
-      C8[j * nx + i] = h > 95 ? 2 : 1; // 고지대 산림 기본 커버
+      C8[j * nx + i] = h > 65 ? 1 : 2; // 1=산림(고지), 2=저지대 초지(이후 도로·건물 마스킹으로 시가 0 분류)
     }
   }
 
@@ -506,14 +506,49 @@ async function main() {
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  // 2-Tier DEM 타일 기록 (주요 간선도로 노이즈 평탄화 후 활성 청크 주변 2km 이내 타일 선별 저장)
+  // 2-Tier DEM 타일 기록 (도시 피복 분류 + SRTM 건물 DSM 혹 제거 + 주요 간선도로 평탄화)
   const gX0 = G.x0, gZ0 = G.z0, gNx = G.nx, gNz = G.nz, gCell = G.cell;
   {
+    const H = new Float32Array(H16.length);
+    for (let q = 0; q < H16.length; q++) H[q] = H16[q] / 10;
     const R = new Float32Array(gNx * gNz).fill(Infinity);
+    const RUrban = new Float32Array(gNx * gNz).fill(Infinity);
+    const UrbanMask = new Uint8Array(gNx * gNz);
+    const TallMask = new Uint8Array(gNx * gNz);
     for (const ch of chunks.values()) {
+      for (const b of ch.buildings) {
+        const hw = (b.w || 20) * 0.5, hd = (b.d || 20) * 0.5;
+        const ui0 = Math.max(0, Math.floor((b.cx - hw - 34 - gX0) / gCell));
+        const ui1 = Math.min(gNx - 1, Math.ceil((b.cx + hw + 34 - gX0) / gCell));
+        const uj0 = Math.max(0, Math.floor((b.cz - hd - 34 - gZ0) / gCell));
+        const uj1 = Math.min(gNz - 1, Math.ceil((b.cz + hd + 34 - gZ0) / gCell));
+        for (let j = uj0; j <= uj1; j++) for (let i = ui0; i <= ui1; i++) UrbanMask[j * gNx + i] = 1;
+        if (b.h >= 15) {
+          const rad = Math.max(b.w || 20, b.d || 20) * 0.5 + 85;
+          const ti0 = Math.max(0, Math.floor((b.cx - rad - gX0) / gCell));
+          const ti1 = Math.min(gNx - 1, Math.ceil((b.cx + rad - gX0) / gCell));
+          const tj0 = Math.max(0, Math.floor((b.cz - rad - gZ0) / gCell));
+          const tj1 = Math.min(gNz - 1, Math.ceil((b.cz + rad - gZ0) / gCell));
+          for (let j = tj0; j <= tj1; j++) for (let i = ti0; i <= ti1; i++) TallMask[j * gNx + i] = 1;
+        }
+      }
       for (const r of ch.roads) {
-        if (r.c > 3 || (r.flags & chunkFmt.RFLAG_BRIDGE)) continue;
-        const P = r.pts, pad = r.w * 0.5 + 28;
+        if (r.flags & chunkFmt.RFLAG_BRIDGE) continue;
+        if (r.c === 6) {
+          const P = r.pts, pad = Math.max(r.w * 0.5, 4) + 12;
+          for (let k = 0; k + 3 < P.length; k += 2) {
+            const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
+            const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - gX0) / gCell));
+            const i1 = Math.min(gNx - 1, Math.ceil((Math.max(ax, bx) + pad - gX0) / gCell));
+            const j0 = Math.max(0, Math.floor((Math.min(az, bz) - pad - gZ0) / gCell));
+            const j1 = Math.min(gNz - 1, Math.ceil((Math.max(az, bz) + pad - gZ0) / gCell));
+            for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) UrbanMask[j * gNx + i] = 1;
+          }
+          continue;
+        }
+        if (r.c > 4) continue;
+        const isMajor = r.c <= 3;
+        const P = r.pts, pad = r.w * 0.5 + 32;
         for (let k = 0; k + 3 < P.length; k += 2) {
           const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
           const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - gX0) / gCell));
@@ -527,13 +562,72 @@ async function main() {
             if (t < 0) t = 0; else if (t > 1) t = 1;
             const d = Math.hypot(wx - ax - t * dx, wz - az - t * dz) - r.w * 0.5;
             const q = j * gNx + i;
-            if (d < R[q]) R[q] = d;
+            if (d < RUrban[q]) RUrban[q] = d;
+            if (isMajor && d < R[q]) R[q] = d;
           }
         }
       }
     }
+    const morph1D = (src, n, stride, off, r, out, isMax) => {
+      const dqI = new Int32Array(n), dqV = new Float32Array(n);
+      let h = 0, t = 0;
+      for (let k = 0; k < n + r; k++) {
+        if (k < n) { const v = src[off + k * stride]; while (t > h && (isMax ? dqV[t - 1] <= v : dqV[t - 1] >= v)) t--; dqI[t] = k; dqV[t] = v; t++; }
+        const oi = k - r;
+        if (oi >= 0) { if (dqI[h] < oi - r) h++; out[off + oi * stride] = dqV[h]; }
+      }
+    };
+    const morph2D = (grid, r, closeFirst) => {
+      const a = new Float32Array(grid.length), b = new Float32Array(grid.length);
+      for (let j = 0; j < gNz; j++) morph1D(grid, gNx, 1, j * gNx, r, a, closeFirst);
+      for (let i = 0; i < gNx; i++) morph1D(a, gNz, gNx, i, r, b, closeFirst);
+      for (let j = 0; j < gNz; j++) morph1D(b, gNx, 1, j * gNx, r, a, !closeFirst);
+      for (let i = 0; i < gNx; i++) morph1D(a, gNz, gNx, i, r, b, !closeFirst);
+      return b;
+    };
+    {
+      const umF = new Float32Array(H.length);
+      for (let q = 0; q < H.length; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 16) ? 1 : 0;
+      const umC = morph2D(umF, 6, true);
+      for (let q = 0; q < H.length; q++) if (umC[q] > 0.5) UrbanMask[q] = 1;
+    }
+    for (let j = 0; j < gNz; j++) {
+      const jU = Math.max(0, j - 1), jD = Math.min(gNz - 1, j + 1);
+      for (let i = 0; i < gNx; i++) {
+        const q = j * gNx + i;
+        if (C8[q] === 3 || C8[q] >= 4) continue;
+        const iL = Math.max(0, i - 1), iR = Math.min(gNx - 1, i + 1);
+        const slope = Math.hypot((H[j * gNx + iR] - H[j * gNx + iL]) / (2 * gCell), (H[jD * gNx + i] - H[jU * gNx + i]) / (2 * gCell));
+        const isPeak = H[q] > 105 && RUrban[q] > 8;
+        C8[q] = (!isPeak && (UrbanMask[q] || RUrban[q] <= 16)) ? 0 : ((H[q] > 90 || (H[q] > 55 && slope > 0.16) || slope > 0.22) ? 1 : 2);
+      }
+    }
+    {
+      const clSrc = new Float32Array(H.length);
+      for (let q = 0; q < H.length; q++) clSrc[q] = (C8[q] === 3 || C8[q] === 1) ? -1e6 : H[q];
+      const cl2 = morph2D(clSrc, 2, true);
+      for (let q = 0; q < H.length; q++) if (C8[q] === 0 && cl2[q] > -1000 && cl2[q] - H[q] > 4.0) H[q] = cl2[q] - 1.0;
+    }
+    const eSrc = new Float32Array(H.length);
+    for (let q = 0; q < H.length; q++) eSrc[q] = (C8[q] === 3 || C8[q] === 1) ? 1e6 : H[q];
+    const o9 = morph2D(eSrc, 9, false), o16 = morph2D(eSrc, 16, false), o24 = morph2D(eSrc, 24, false);
+    for (let q = 0; q < H.length; q++) {
+      if (C8[q] === 3 || C8[q] === 1) continue;
+      const inRoad = R[q] <= 30, inUrb = TallMask[q] === 1 || C8[q] === 0 || RUrban[q] <= 24;
+      if (inRoad || inUrb) {
+        let tb = o9[q];
+        if (Number.isFinite(o16[q]) && o16[q] < 75 && H[q] - o16[q] > 4.5) tb = o16[q];
+        if (C8[q] === 0 && Number.isFinite(o24[q]) && o24[q] < 28 && H[q] - o24[q] > 5.5) tb = Math.min(tb, o24[q]);
+        if (Number.isFinite(tb) && tb < 120) {
+          const ex = H[q] - tb, th = inRoad ? 2.5 : 3.2;
+          if (ex > th) { const w = inRoad ? (R[q] <= 8 ? 1 : Math.max(0.85, 1 - (R[q] - 8) / 22 * 0.15)) : 0.94; H[q] -= (ex - (inRoad ? 1.5 : 1.8)) * w; }
+        }
+      } else if (Number.isFinite(o16[q]) && o16[q] < 75 && H[q] - o16[q] > 9.0) {
+        H[q] -= (H[q] - o16[q] - 4.0) * 0.9;
+      }
+    }
     const S = new Float32Array(gNx * gNz), N = new Float32Array(gNx * gNz);
-    for (let q = 0; q < H16.length; q++) if (R[q] <= 6 && C8[q] !== 3 && C8[q] !== 7) { S[q] = H16[q] / 10; N[q] = 1; }
+    for (let q = 0; q < H.length; q++) if (R[q] <= 6 && C8[q] !== 3 && C8[q] !== 7) { S[q] = H[q]; N[q] = 1; }
     const blur = (A, rad) => {
       const T = new Float32Array(A.length), U = new Float32Array(A.length);
       for (let j = 0; j < gNz; j++) { let s = 0; for (let i = -rad; i < gNx + rad; i++) { if (i + rad >= 0 && i + rad < gNx) s += A[j * gNx + i + rad]; if (i - rad - 1 >= 0 && i - rad - 1 < gNx) s -= A[j * gNx + i - rad - 1]; if (i >= 0 && i < gNx) T[j * gNx + i] = s; } }
@@ -541,10 +635,12 @@ async function main() {
       return U;
     };
     const s1 = blur(blur(S, 4), 4), n1 = blur(blur(N, 4), 4);
-    for (let q = 0; q < H16.length; q++) {
-      if (R[q] > 28 || C8[q] === 3 || C8[q] === 7 || n1[q] < 1) continue;
-      const w = R[q] <= 6 ? 1 : 1 - (R[q] - 6) / 22;
-      H16[q] = Math.round(((H16[q] / 10) * (1 - w) + (s1[q] / n1[q]) * w) * 10);
+    for (let q = 0; q < H.length; q++) {
+      if (R[q] <= 28 && C8[q] !== 3 && C8[q] !== 7 && n1[q] >= 1) {
+        const w = R[q] <= 6 ? 1 : 1 - (R[q] - 6) / 22;
+        H[q] += ((s1[q] / n1[q]) - H[q]) * w;
+      }
+      H16[q] = Math.round(H[q] * 10);
     }
   }
   const gX1 = gX0 + (gNx - 1) * gCell, gZ1 = gZ0 + (gNz - 1) * gCell;

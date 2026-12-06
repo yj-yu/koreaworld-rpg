@@ -263,19 +263,92 @@ function buildRoadGraph(mapRoads, places) {
     const cx = sx / cnt, cz = sz / cnt;
     const eRef = edges[nd.outEdges[0]];
     const axisAngle = Math.atan2(eRef.dx0, eRef.dz0);
+    let maxW = 8;
+    for (const cnd of cluster) {
+      for (const eid of cnd.outEdges) if (edges[eid].width > maxW) maxW = edges[eid].width;
+      for (const eid of cnd.inEdges) if (edges[eid].width > maxW) maxW = edges[eid].width;
+    }
     const lid = lights.length;
     lights.push({
       id: lid,
       x: cx,
       z: cz,
+      halfW: maxW * 0.5,
       axisAngle,
       axX: Math.sin(axisAngle),
       axZ: Math.cos(axisAngle),
       cycle: 28,
       phaseOffset: hashSeed(Math.round(cx), Math.round(cz)) * 28,
       lastState0: -1,
+      heads: [],
     });
     for (const cnd of cluster) cnd.lightId = lid;
+  }
+
+  // 신호등 지주 차도 침범 방지용 100m 도로 세그먼트 그리드 -> 교차로별 안전 보도 좌표 사전 산출
+  const PCELL = 100;
+  const poleRoadBuckets = new Map();
+  for (let ri = 0; ri < roads.length; ri++) {
+    const P = roads[ri].pts;
+    for (let i = 2; i + 3 < P.length; i += 2) {
+      const gx0 = Math.floor((Math.min(P[i], P[i + 2]) - 24) / PCELL);
+      const gx1 = Math.floor((Math.max(P[i], P[i + 2]) + 24) / PCELL);
+      const gz0 = Math.floor((Math.min(P[i + 1], P[i + 3]) - 24) / PCELL);
+      const gz1 = Math.floor((Math.max(P[i + 1], P[i + 3]) + 24) / PCELL);
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const k = cellKey(gx, gz);
+          let arr = poleRoadBuckets.get(k);
+          if (!arr) poleRoadBuckets.set(k, arr = []);
+          arr.push(ri, i);
+        }
+      }
+    }
+  }
+  const isSidewalkClear = (px, pz) => {
+    const gx = Math.floor(px / PCELL), gz = Math.floor(pz / PCELL);
+    const arr = poleRoadBuckets.get(cellKey(gx, gz));
+    if (!arr) return true;
+    for (let q = 0; q < arr.length; q += 2) {
+      const r = roads[arr[q]];
+      const idx = arr[q + 1];
+      const P = r.pts;
+      const ax = P[idx], az = P[idx + 1], bx = P[idx + 2], bz = P[idx + 3];
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
+      const d = Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+      if (d < r.w * 0.5 + 1.35) return false;
+    }
+    return true;
+  };
+  const ALONG_STEPS = [0, 3.5, 7.0, 11.5];
+  const SIDE_STEPS = [0, 3.5, 7.0, 10.5, 14.5];
+  for (const L of lights) {
+    const baseAlong = Math.max(10.5, L.halfW + 2.2);
+    const baseSide = Math.max(7.2, L.halfW * 0.72 + 2.0);
+    for (let ax = 0; ax < 2; ax++) {
+      const ang = L.axisAngle + ax * (Math.PI * 0.5);
+      const fx = Math.sin(ang), fz = Math.cos(ang);
+      const rx = -fz, rz = fx;
+      let placed = null;
+      for (const da of ALONG_STEPS) {
+        const along = baseAlong + da;
+        if (along > 32) break;
+        for (const ds of SIDE_STEPS) {
+          const side = baseSide + ds;
+          if (side > 28) break;
+          const mx = L.x + fx * along + rx * side;
+          const mz = L.z + fz * along + rz * side;
+          if (Math.hypot(mx - L.x, mz - L.z) > 36) continue;
+          if (isSidewalkClear(mx, mz)) {
+            placed = { axis: ax, x: mx, z: mz, yaw: Math.atan2(fx, fz) };
+            break;
+          }
+        }
+        if (placed) break;
+      }
+      if (placed) L.heads.push(placed);
+    }
   }
 
   // 진입 간선에 신호등 축(0 = 주축, 1 = 교차축) 매핑
@@ -566,19 +639,18 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
     let count = 0;
     for (let i = 0; i < graph.lights.length && count < 20; i++) {
       const L = graph.lights[i];
+      if (!L.heads.length) continue;
       if (Math.abs(L.x - px) > maxR || Math.abs(L.z - pz) > maxR) continue;
       if (Math.hypot(L.x - px, L.z - pz) > maxR) continue;
-      // 교차로 건너편 우측 보도에서 차로 안쪽으로 뻗으며 진입 차량을 정면으로 바라보는 2축 신호등
-      for (let ax = 0; ax < 2 && activeHeads.length < MAX_HEADS; ax++) {
-        const ang = L.axisAngle + ax * (Math.PI * 0.5);
-        const fx = Math.sin(ang), fz = Math.cos(ang);
-        const rx = -fz, rz = fx;
-        const mx = L.x + fx * 10.2 + rx * 6.5;
-        const mz = L.z + fz * 10.2 + rz * 6.5;
+      // 사전 검증된 차도 외곽 보도 좌표 L.heads에 신호등 지주 배치 (Zero-GC)
+      for (let hi = 0; hi < L.heads.length && activeHeads.length < MAX_HEADS; hi++) {
+        const hd = L.heads[hi];
+        const mx = hd.x;
+        const mz = hd.z;
         const my = heightAt(mx, mz);
-        const yaw = Math.atan2(fx, fz);
+        const yaw = hd.yaw;
         const headIdx = activeHeads.length;
-        activeHeads.push({ light: L, axis: ax, x: mx, y: my, z: mz, yaw });
+        activeHeads.push({ light: L, axis: hd.axis, x: mx, y: my, z: mz, yaw });
 
         _euler.set(0, yaw, 0);
         _q.setFromEuler(_euler);
