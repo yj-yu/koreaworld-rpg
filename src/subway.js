@@ -543,6 +543,17 @@ export function createSubwaySystem({
     depthTest: false,
     depthWrite: false,
   });
+  // 양면 배너 뒷면 좌우 반전 방지 (SENTINEL-12): 뒷면(!gl_FrontFacing)에서 U 반전 샘플링, Draw Call 증가 0
+  bannerMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        vec2 bannerUv = gl_FrontFacing ? vMapUv : vec2(1.0 - vMapUv.x, vMapUv.y);
+        diffuseColor *= texture2D( map, bannerUv );
+      #endif`
+    );
+  };
+  bannerMat.customProgramCacheKey = () => 'subway-banner-unmirror';
   const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
   bannerMesh.position.set(0, 5.2, 0);
   bannerMesh.renderOrder = 8;
