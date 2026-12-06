@@ -82,9 +82,10 @@ export const VIEWPOINTS = [
     id: 'namsan-tower',
     district: '용산구',
     name: '남산서울타워',
-    lat: 37.55015,
-    lon: 126.98705,
-    bearing: 41,
+    // 기존 시점은 임도 중심선에서 61m 벗어나 원뿔 수관 밑면을 올려다봤다.
+    lat: 37.549845,
+    lon: 126.987631,
+    bearing: 18,
     eyeH: 2.5,
     pitch: 28,
     fov: 70,

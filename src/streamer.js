@@ -6,6 +6,7 @@ import {
   decodeTerrainTile, decodeTerrainOverview,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
+import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
@@ -381,18 +382,25 @@ uniform sampler2D tR01GranN;`)
 }
 
 // Apply granite only to sidewalk ribbons marked by the worker.
-function installRoadDetail(mat, u) {
+function installRoadDetail(mat, u, plazaOrigin = null) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     r01InjectVertex(shader);
+    if (plazaOrigin) shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
 uniform float uR01Walk;
+uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  float r01Walk = uR01Walk * vR01Detail;
+  ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
+  // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
+  float plazaMask = smoothstep(38.0, 44.0, plaza.x)
+    * (1.0 - smoothstep(100.0, 114.0, plaza.x))
+    * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));
+  float r01Walk = uR01Walk * plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
   vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
   vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
   if ( r01Walk > 0.001 ) {
@@ -407,7 +415,7 @@ uniform sampler2D tR01WalkN;`)
     normal = normalize( mix( normal, nv, r01Walk ) );
   }`);
   };
-  mat.customProgramCacheKey = () => 'r01-road-detail-v1';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -603,6 +611,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   terrainGroup.name = 'terrain-tiles';
   scene.add(terrainGroup);
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const station = SEOUL_HERO_LANDMARKS.find(lm => lm.id === 'seoul-station');
+  const stationOrigin = new THREE.Vector2(
+    (station.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
+    (SEOUL_ORIGIN.lat - station.lat) * SEOUL_ORIGIN.kz,
+  );
+  const plazaTerrainMat = terrainMat.clone();
 
   // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const mats = {
@@ -648,6 +662,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   installWallDetail(mats.wall, r01Wall);
   installRoadDetail(mats.road, r01Road);
+  installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   r01KeepHookOnClone(mats.wall);
   r01KeepHookOnClone(mats.road);
   const trunkBaseColor = mats.trunk.color.clone();
@@ -1203,7 +1218,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     const prev = terrainLoaded.get(key);
     const geo = makeTerrainGeo(built);
-    const mesh = new THREE.Mesh(geo, terrainMat);
+    const plazaTile = tx === Math.floor(stationOrigin.x / TERRAIN_TILE_SIZE)
+      && tz === Math.floor(stationOrigin.y / TERRAIN_TILE_SIZE);
+    const mesh = new THREE.Mesh(geo, plazaTile ? plazaTerrainMat : terrainMat);
     mesh.receiveShadow = shadowsEnabled;
     mesh.castShadow = false;
     terrainGroup.add(mesh);

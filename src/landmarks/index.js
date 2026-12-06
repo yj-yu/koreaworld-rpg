@@ -2362,6 +2362,17 @@ export function createLandmarkManager({
   root.name = 'seoul-hero-landmarks';
   scene.add(root);
 
+  // 같은 지오메트리 버킷을 쓰고, 청기와와 역광 누각에만 별도 채움색을 적용한다.
+  const blueRoofMaterial = mats.heritage.clone();
+  blueRoofMaterial.emissive.setHex(0x193d78);
+  const gateTimberMaterial = mats.heritage.clone();
+  gateTimberMaterial.emissive.setHex(0xffffff);
+  gateTimberMaterial.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
+  };
+  allMats.push(blueRoofMaterial, gateTimberMaterial);
+
   // Zero-GC 프러스텀 컬링 스크래치
   const _projMat = new THREE.Matrix4();
   const _frustum = new THREE.Frustum();
@@ -2379,7 +2390,9 @@ export function createLandmarkManager({
 
     const asm = new LandmarkAssembler();
     builder(asm);
-    const nearGroup = asm.buildGroup(mats, `lm-near-${meta.id}`, true);
+    const heritage = meta.id === 'cheongwadae' ? blueRoofMaterial
+      : meta.id === 'gwanghwamun' ? gateTimberMaterial : mats.heritage;
+    const nearGroup = asm.buildGroup({ ...mats, heritage }, `lm-near-${meta.id}`, true);
     if (meta.id === 'peace-gate') {
       for (const mesh of nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
     }
@@ -2433,6 +2446,8 @@ export function createLandmarkManager({
     mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
     mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;
     mats.heritage.emissiveIntensity = lastTodId === 'night' ? 0.24 : lastTodId === 'sunset' ? 0.12 : 0.0;
+    blueRoofMaterial.emissiveIntensity = lastTodId === 'night' ? 0.32 : lastTodId === 'sunset' ? 0.14 : 0;
+    gateTimberMaterial.emissiveIntensity = lastTodId === 'night' ? 0.42 : 0.32;
     mats.glow.emissiveIntensity = lastTodId === 'night' ? 1.85 : lastTodId === 'sunset' ? 1.15 : lastTodId === 'morning' ? 0.35 : 0.18;
   }
 
