@@ -5,6 +5,8 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, T
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const POLE_H = 10, ARM = 2.2, CURB = 0.9, PAD = 0.5, CROSS = 3.5, GAP = 12, CELL = 16;
+const BASE_DEPTH = 0.6, BASE_RADIUS = 0.18;
+const ARM_REACH = Math.hypot(ARM / 2, 0.06), HEAD_RADIUS = Math.hypot(0.33, 0.15);
 const SPACING = [0, 32, 36];
 const TOD_GLOW = { sunset: 0.6, night: 1 };
 // 렌즈 식별: 청백 확산판만 b−r ≥ 0.08 (나머지 부재 b−r ≤ 0.04) → 셰이더가 vColor 로 발광 마스크 판정
@@ -30,8 +32,9 @@ function buildPoleGeometry() {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     parts.push(g);
   };
-  const steelBase = new THREE.CylinderGeometry(0.07, 0.18, POLE_H + 0.6, 6);
-  add(steelBase, 0, POLE_H / 2, steel);
+  // Embed the base where junctions interrupt the raised sidewalk ribbon.
+  const steelBase = new THREE.CylinderGeometry(0.07, BASE_RADIUS, POLE_H + 0.3 + BASE_DEPTH, 6);
+  add(steelBase, 0, (POLE_H + 0.3 - BASE_DEPTH) / 2, steel);
   add(new THREE.BoxGeometry(ARM, 0.12, 0.12), ARM / 2, POLE_H, steel);
   add(new THREE.BoxGeometry(0.66, 0.13, 0.3), ARM, POLE_H, dark);
   add(new THREE.BoxGeometry(0.58, 0.03, 0.24), ARM, POLE_H - 0.07, LENS);
@@ -45,7 +48,7 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
   const grid = new Map(), lamps = [];
   const reach = R + 60;
   for (const { c, w, pts } of roads) {
-    if (c > 5) continue;
+    if (c > 7) continue;
     const margin = w / 2 + CROSS;
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
@@ -82,12 +85,13 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
       const tx = (bx - ax) / L, tz = (bz - az) / L;
       for (; next <= s + L; next += sp) {
         const px = ax + tx * (next - s), pz = az + tz * (next - s);
-        if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
         for (const side of c === 1 ? [1, -1] : [Math.round(next / sp) & 1 ? 1 : -1]) {
           const rx = tz * side, rz = -tx * side;
           const x = px - rx * off, z = pz - rz * off;
-          if (!clear(x, z, tx, tz) || coverAt(x, z) === 3 || crowded(x, z) ||
-              isBlocked(x, z) || isBlocked(x + rx * (ARM + 0.33), z + rz * (ARM + 0.33))) {
+          if ((x - cx) ** 2 + (z - cz) ** 2 > R * R || !clear(x, z, tx, tz) || coverAt(x, z) === 3 || crowded(x, z) ||
+              isBlocked(x, z, BASE_RADIUS) ||
+              isBlocked(x + rx * ARM / 2, z + rz * ARM / 2, ARM_REACH) ||
+              isBlocked(x + rx * ARM, z + rz * ARM, HEAD_RADIUS)) {
             continue;
           }
           const p = { x, z, y: heightAt(x, z) + (c === 1 ? 0.44 : 0.42), yaw: Math.atan2(-rz, rx) };
@@ -129,14 +133,14 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const matrix = new THREE.Matrix4(), probe = { x: 0, z: 0 };
   let bx, bz, lastCommit;
   let sinceRebuild = Infinity, disposed = false, radius = 0;
-  const isBlocked = (x, z) => {
+  const isBlocked = (x, z, clearance) => {
     if (!streamer.hasTerrainAt(x, z) ||
-        landmarks.some(l => inHeroLandmarkExclusion(l, x, z)) ||
+        landmarks.some(l => inHeroLandmarkExclusion(l, x, z, clearance)) ||
         campuses.some(poly => pointInPoly(x, z, poly)) ||
         gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
     probe.x = x;
     probe.z = z;
-    return !!coll.push(probe, 0.45);
+    return !!coll.push(probe, Math.max(0.45, clearance));
   };
 
   function rebuild(x, z) {
