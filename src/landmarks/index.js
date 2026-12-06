@@ -27,6 +27,8 @@ const LANDMARK_DEM_Y = {
   'dokripmun': 53.7,    // A02 HDEM 타일 샘플 (OSM 외곽 중심, ±10m 범위 53.4~54.2)
   'gocheok-dome': 12.0, // A03 HDEM 타일 샘플 (OSM 외곽 중심 11.95, 외곽 11.1~17.5 · 내부 8.8~17.4 → -9m 스커트)
   'peace-gate': 19.05,  // A04 HDEM 타일 샘플 (외곽 중심 19.05, 동측 광장 18.8 · 서측 진입부 15.5 → -4.8m 스커트)
+  'cgp-gate': 23.64,    // A10 HDEM 타일 샘플 (OSM #416764452 정문 면적 중심, 외곽 -1.1~+2.0m 경사 → 요소별 로컬 지반 격자)
+  'seoul-forest': 17.96, // A10 HDEM 타일 샘플 (보행교 중심선 위 큐 좌표, 호수 바닥 10.6m)
 };
 
 export const SEOUL_TOP15_META = [
@@ -55,6 +57,9 @@ export const SEOUL_TOP15_META = [
   { ...SEOUL_HERO_LANDMARKS.find(l => l.id === 'gocheok-dome'), r: 118, far: true, near: 1800, approxDims: true },
   // A04 올림픽공원 세계평화의문 — 청크 외곽 62×37.5m 중심, 구조물 높이 24.111m, Near 1.2km (stone/heritage/accent/glow/dark 5 calls)
   { id: 'peace-gate', name: '올림픽공원 세계평화의문', gu: '송파구', lat: 37.518302, lon: 127.115351, h: 24.1, r: 36, far: false, near: 1200, approxDims: true },
+  // A10 공원 진입 상징 조형 — 서울어린이대공원 정문 아치 · 서울숲 거울연못+보행교 2경간 (각 stone/glass/metal/accent/glow/dark 6 calls, 신규 재질 0), Near 1.0km
+  { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, r: 20, far: false, near: 1000, approxDims: true },
+  { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, r: 125, far: false, near: 1000, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -65,8 +70,19 @@ const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 ]);
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
+const GLASS_TEX_N = 4;
+const glassPaneSeed = (r, c) => ((r * 31 + c * 17 + 9) * 1103515245) >>> 0;
+const glassPaneLit = seed => (seed % 100) < 58;
+// A10 수면: 소등(발광 0) 유리 패널 중앙 텍셀 고정 UV — UV 미분 0 → 밉 0·탄젠트 0(노멀맵 무효) → 매끈한 반사면 (추가 재질·Draw Call 0)
+const WATER_UV = (() => {
+  for (let r = 0; r < GLASS_TEX_N; r++) for (let c = 0; c < GLASS_TEX_N; c++) {
+    if (!glassPaneLit(glassPaneSeed(r, c))) return [(c + 0.5) / GLASS_TEX_N, 1 - (r * 64 + 39) / 256];
+  }
+  return [0.0, 0.0];
+})();
+
 function createGlassFacadeTextures() {
-  const S = 256, N = 4, B = S / N;
+  const S = 256, N = GLASS_TEX_N, B = S / N;
   const dc = document.createElement('canvas'); dc.width = S; dc.height = S;
   const dg = dc.getContext('2d', { alpha: false });
   const ec = document.createElement('canvas'); ec.width = S; ec.height = S;
@@ -87,7 +103,7 @@ function createGlassFacadeTextures() {
 
     for (let c = 0; c < N; c++) {
       const x = c * B;
-      const seed = ((r * 31 + c * 17 + 9) * 1103515245) >>> 0;
+      const seed = glassPaneSeed(r, c);
       const tone = (seed % 3 === 0) ? ['#b2cce0', '#84a4bf'] : (seed % 3 === 1 ? ['#c2d8ea', '#94b2cc'] : ['#a8c0d6', '#7b98b2']);
       const grd = dg.createLinearGradient(0, y + 16, 0, y + B - 2);
       grd.addColorStop(0, tone[0]);
@@ -102,7 +118,7 @@ function createGlassFacadeTextures() {
       dg.fillRect(x, y, 3, B);
       dg.fillRect(x + B - 2, y, 2, B);
 
-      if ((seed % 100) < 58) {
+      if (glassPaneLit(seed)) {
         eg.fillStyle = (seed % 7 === 0) ? '#bfe2ff' : (seed % 3 === 0 ? '#ffe8b5' : '#ffd28a');
         eg.fillRect(x + 5, y + 18, B - 10, B - 22);
       }
@@ -1730,6 +1746,310 @@ function buildPeaceGate(A) {
   }
 }
 
+// ── A10 공원 진입 상징 조형 공용 헬퍼 ─────────────────────────────────────
+// 원하는 법선 n 방향으로 정점 순서를 자동 정렬하는 사각형 (pushTri 권선 = 법선)
+function orientedQuad(g, a, b, c, d, n, r, gr, bl, u = 0, v = 0) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+  const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+  if (cx * n[0] + cy * n[1] + cz * n[2] >= 0) g.pushQuad(...a, ...b, ...c, ...d, r, gr, bl, u, v);
+  else g.pushQuad(...b, ...a, ...d, ...c, r, gr, bl, u, v);
+}
+// 불규칙 로컬 지반 격자(xs × zs, 행 = z) 쌍선형 보간
+function gridGround(xs, zs, H) {
+  const seek = (arr, v) => {
+    let i = 0;
+    while (i < arr.length - 2 && v > arr[i + 1]) i++;
+    return [i, Math.max(0, Math.min(1, (v - arr[i]) / (arr[i + 1] - arr[i])))];
+  };
+  return (x, z) => {
+    const [i, fx] = seek(xs, x), [j, fz] = seek(zs, z);
+    const a = H[j][i] + (H[j][i + 1] - H[j][i]) * fx;
+    const b = H[j + 1][i] + (H[j + 1][i + 1] - H[j + 1][i]) * fx;
+    return a + (b - a) * fz;
+  };
+}
+
+// ── A10-1 서울어린이대공원 정문 아치 (광진구 능동 · 능동로 면) ──────────────────
+// 위치·방위: OSM way #416764452 (ODbL, name=정문, 16.2×30.8m) 면적 중심 37.549394, 127.076324 — 큐 좌표(37.54994, 127.07855)는
+// 공원 내부(꿈마루 부근)로 OSM 정문과 약 205m 떨어져 있어 실측 외곽을 우선. 장축(로컬 X) = 능동로 평행, 로컬 +Z = 능동로(서남서) 정면.
+// 형태(쌍 포물선 강관 아치 24.4m 스팬·크라운 13m, 현수 막구조 캐노피, 개찰구·매표 키오스크, 원색 원판 장식)는 공원 진입 상징을
+// 표현한 절차적 추정 조형(approxDims) — 실측 입면·높이 자료가 없어 상호·문자·로고는 표현하지 않음.
+// 지반: HDEM 로컬 격자(장축 -18~+18m · 깊이 -12~+12m) 샘플 — 북측(+X)이 최대 +2.0m 높은 경사라 포장·기단은 지반 추종, 아치는 수평 기준.
+const CGP_GATE_SPEC = {
+  ry: -2.0243,
+  hw: 15.4, hd: 8.1,
+  footX: 12.2, crown: 13.0, ribZ: 1.6,
+  gx: [-18, -15.4, -7.7, 0, 7.7, 15.4, 18],
+  gz: [-12, -8.1, 0, 8.1, 12],
+  gH: [
+    [-0.97, -0.78, -0.53, -0.10, 0.47, 1.80, 1.93],
+    [-1.24, -1.06, -0.58, -0.17, 0.46, 1.23, 1.08],
+    [-1.32, -1.13, -0.64, 0.00, 1.04, 1.43, 0.73],
+    [-1.13, -0.98, -0.41, 0.33, 1.10, 0.21, -0.36],
+    [-0.97, -0.85, -0.29, 0.49, 1.45, 0.11, -0.33],
+  ],
+  pedestal: { w: 2.4, d: 3.8, top: 2.3 },
+  planter: { x0: 13.6, x1: 15.4, d: 10.0, h: 0.95 },
+  kiosk: { x: 8.6, z: -4.8, w: 2.2, d: 1.7, h: 2.7 },
+  turnstileZ: -4.8, turnstileX: [2.2, 3.7, 5.2, 6.6],
+};
+
+function buildCgpGate(A) {
+  const o = CGP_GATE_SPEC, ry = o.ry;
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  const ground = gridGround(o.gx, o.gz, o.gH);
+  const P = (lx, lz) => [lx * cs + lz * sn, -lx * sn + lz * cs];
+  const V = (lx, y, lz) => { const [x, z] = P(lx, lz); return [x, y, z]; };
+  const box = (b, lx, y, lz, w, h, d, hex) => { const [x, z] = P(lx, lz); A.box(b, x, y, z, w, h, d, ry, hex); };
+  const minGround = (lx, lz, w, d) => Math.min(
+    ground(lx - w / 2, lz - d / 2), ground(lx + w / 2, lz - d / 2), ground(lx + w / 2, lz + d / 2), ground(lx - w / 2, lz + d / 2));
+  const fwd = [sn, 0, cs]; // 로컬 +Z(능동로 정면) 세계 법선
+  // 로컬 XY 평면(lz 고정) 원판 — f=+1 정면 / -1 후면 법선
+  const vDisc = (bucket, lx, cy, lz, r, hex, f) => {
+    const g = A.b[bucket], [cr, cg, cb] = A.rgb(hex, 1.0), n = [fwd[0] * f, 0, fwd[2] * f];
+    for (let i = 0; i < 16; i++) {
+      const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2;
+      const p0 = V(lx, cy, lz), p1 = V(lx + Math.cos(a0) * r, cy + Math.sin(a0) * r, lz), p2 = V(lx + Math.cos(a1) * r, cy + Math.sin(a1) * r, lz);
+      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+      if ((uy * vz - uz * vy) * n[0] + (ux * vy - uy * vx) * n[2] >= 0) g.pushTri(...p0, ...p1, ...p2, cr, cg, cb);
+      else g.pushTri(...p0, ...p2, ...p1, cr, cg, cb);
+    }
+  };
+
+  // 1) 지반 추종 화강석 판석 포장 (8×4 판, 미세 톤 교차) — 아래 1m 스커트로 경사 틈 차단
+  {
+    const g = A.b.stone, NX = 8, NZ = 4;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
+      const x0 = -o.hw + (2 * o.hw) * i / NX, x1 = -o.hw + (2 * o.hw) * (i + 1) / NX;
+      const z0 = -o.hd + (2 * o.hd) * j / NZ, z1 = -o.hd + (2 * o.hd) * (j + 1) / NZ;
+      const [r, gr, bl] = A.rgb((i + j) % 2 ? 0xbdb7ad : 0xc9c3b9, 1.0);
+      orientedQuad(g, V(x0, ground(x0, z0) + 0.06, z0), V(x1, ground(x1, z0) + 0.06, z0),
+        V(x1, ground(x1, z1) + 0.06, z1), V(x0, ground(x0, z1) + 0.06, z1), [0, 1, 0], r, gr, bl, 0.64, 0.68);
+    }
+    // 정면(+Z) 장대석 경계석 띠
+    for (let i = 0; i < NX; i++) {
+      const x0 = -o.hw + (2 * o.hw) * i / NX, x1 = -o.hw + (2 * o.hw) * (i + 1) / NX, xm = (x0 + x1) / 2;
+      box('stone', xm, ground(xm, o.hd) - 0.9, o.hd - 0.2, x1 - x0, 1.05, 0.4, 0xa9a397);
+    }
+  }
+
+  // 2) 아치 기초 받침대 (화강석 + 원색 띠 4단)
+  const pd = o.pedestal;
+  const bands = [0xe2483d, 0xf2b632, 0x3aa655, 0x2f7fc1];
+  for (const s of [-1, 1]) {
+    const lx = s * o.footX, gMin = minGround(lx, 0, pd.w, pd.d) - 1.0;
+    box('stone', lx, gMin, 0, pd.w, pd.top - gMin, pd.d, 0xd6d0c4);
+    box('stone', lx, pd.top, 0, pd.w + 0.3, 0.22, pd.d + 0.3, 0xe6e0d5);
+    bands.forEach((hex, k) => box('accent', lx, pd.top - 0.32 - k * 0.2, 0, pd.w + 0.06, 0.12, pd.d + 0.06, hex));
+  }
+
+  // 3) 쌍 포물선 강관 아치 (y = crown·(1 − (x/footX)²), 받침대 상단 아래로 0.4m 매입) + 하부 LED 띠 + 사다리 연결재
+  const k = o.crown / (o.footX * o.footX);
+  const archY = x => o.crown - k * x * x;
+  const SEG = 24, x0a = -Math.sqrt((o.crown - pd.top + 0.4) / k);
+  const pts = [];
+  for (let i = 0; i <= SEG; i++) { const x = x0a + (-2 * x0a) * (i / SEG); pts.push([x, archY(x)]); }
+  for (const zr of [-o.ribZ, o.ribZ]) {
+    for (let i = 0; i < SEG; i++) {
+      const [xa, ya] = pts[i], [xb, yb] = pts[i + 1];
+      const t = Math.abs((xa + xb) / 2) / -x0a, th = 0.32 + 0.16 * t; // 크라운 0.32 → 기초 0.48 테이퍼
+      A.beam('metal', ...V(xa, ya, zr), ...V(xb, yb, zr), th, 0xeef1f4);
+      A.beam('glow', ...V(xa, ya - th * 0.95, zr), ...V(xb, yb - th * 0.95, zr), 0.05, 0xfff1d6);
+    }
+  }
+  for (let i = 2; i < SEG - 1; i += 2) {
+    const [x, y] = pts[i];
+    A.beam('metal', ...V(x, y, -o.ribZ), ...V(x, y, o.ribZ), 0.12, 0xdfe3e8);
+  }
+
+  // 4) 크라운 이름판 상자 (리브 사이, 원색 테두리 · 문자 미표현) + 야간 상하 발광 테
+  // (리브 하단과 0.1m 이상 이격: 폭 7.0m 모서리 x=±3.5에서 리브 하단 11.6m > 이름판 상단 11.5m)
+  const pY = archY(0) - 2.7;
+  box('accent', 0, pY, 0, 7.0, 1.2, o.ribZ * 2 - 0.5, 0x1f6fb8);
+  box('accent', 0, pY + 0.15, 0, 6.4, 0.9, o.ribZ * 2 - 0.42, 0xf6f3ea);
+  box('glow', 0, pY - 0.07, 0, 7.1, 0.08, o.ribZ * 2 - 0.45, 0xffe2a8);
+  box('glow', 0, pY + 1.17, 0, 7.1, 0.08, o.ribZ * 2 - 0.45, 0xffe2a8);
+  for (const s of [-1, 1]) A.beam('metal', ...V(s * 3.0, pY + 1.2, 0), ...V(s * 3.0, archY(s * 3.0) - 0.3, 0), 0.05, 0xc8ced6);
+  // 이름판 전·후면 원색 원판 4개 (어린이 공원 상징 장식, 문자·로고 대신)
+  const pz = o.ribZ - 0.21 + 0.03;
+  for (const f of [-1, 1]) [-2.25, -0.75, 0.75, 2.25].forEach((xx, i) => vDisc('accent', xx, pY + 0.6, f * pz, 0.3, bands[i], f));
+
+  // 5) 현수 막구조 캐노피 (안장형 백색 막, 리브에서 행어 케이블로 매달림) + 하부 다운라이트
+  const canH = (u, v) => 6.5 + 0.9 * (1 - 4 * u * u) - 0.35 * (4 * v * v);
+  const CW = 14, CD = 9.2; // x=±7 에서 리브(8.7m)와 2.2m 이격
+  A.curvedShell('accent', 0, 0, 0, CW, CD, 0.16, 10, 6, ry, canH, 0xf4f2ec);
+  for (const xx of [-6, -3, 0, 3, 6]) {
+    for (const s of [-1, 1]) {
+      const yC = canH(xx / CW, s * 0.5) - 0.02;
+      A.beam('metal', ...V(xx, archY(xx) - 0.3, s * o.ribZ), ...V(xx, yC, s * CD / 2), 0.035, 0x9aa3ad);
+    }
+  }
+  for (const xx of [-5, -1.7, 1.7, 5]) for (const zz of [-2.4, 2.4]) {
+    box('glow', xx, canH(xx / CW, zz / CD) - 0.3, zz, 0.42, 0.1, 0.42, 0xfff0d0);
+  }
+
+  // 6) 개찰구(중앙 4.4m 유모차·휠체어 개방) + 매표 키오스크 2동 (유리 + 원색 지붕판)
+  for (const s of [-1, 1]) {
+    for (const tx of o.turnstileX) {
+      const lx = s * tx, gy = ground(lx, o.turnstileZ);
+      box('metal', lx, gy, o.turnstileZ, 0.32, 1.0, 1.1, 0xb7bec6);
+      box('glow', lx, gy + 1.0, o.turnstileZ + 0.4, 0.2, 0.05, 0.2, 0x9cf0a8);
+    }
+    const kk = o.kiosk, lx = s * kk.x, gB = minGround(lx, kk.z, kk.w, kk.d), gT = ground(lx, kk.z);
+    box('stone', lx, gB - 0.6, kk.z, kk.w + 0.2, gT + 0.35 - (gB - 0.6), kk.d + 0.2, 0xcbc5bb);
+    box('glass', lx, gT + 0.35, kk.z, kk.w, kk.h - 0.35, kk.d, 0x9fc0d4, 1.1, 0.9);
+    box('accent', lx, gT + kk.h, kk.z, kk.w + 0.7, 0.22, kk.d + 0.7, s < 0 ? 0xf2b632 : 0x2f7fc1);
+    box('glow', lx, gT + kk.h - 0.18, kk.z + kk.d / 2 + 0.36, kk.w + 0.4, 0.08, 0.04, 0xfff0d0);
+  }
+
+  // 7) 양단 화강석 화단 (상부 관목 식재 톤) + 정면 가로등 4기
+  const pl = o.planter;
+  for (const s of [-1, 1]) {
+    const lx = s * (pl.x0 + pl.x1) / 2, w = pl.x1 - pl.x0, gB = minGround(lx, 0, w, pl.d) - 0.6, gT = ground(lx, 0);
+    box('stone', lx, gB, 0, w, gT + pl.h - gB, pl.d, 0xc4beb2);
+    box('dark', lx, gT + pl.h, 0, w - 0.3, 0.12, pl.d - 0.3, 0x3f5f2e);
+    for (let i = 0; i < 4; i++) box('dark', lx, gT + pl.h + 0.1, -3.6 + i * 2.4, w - 0.6, 0.55 + (i % 2) * 0.2, 1.6, 0x4a7034);
+  }
+  for (const s of [-1, 1]) for (const lz of [o.hd - 0.8, -o.hd + 0.8]) {
+    const lx = s * (o.hw - 0.7), gy = ground(lx, lz) - 0.3;
+    A.frustum('metal', ...((p) => [p[0], gy, p[1]])(P(lx, lz)), 0.11, 0.11, 0.07, 0.07, 6.2, 8, ry, 0x4a5058, 0, 0, true, false);
+    box('metal', lx, gy + 6.15, lz, 0.5, 0.16, 0.5, 0x4a5058);
+    box('glow', lx, gy + 6.0, lz, 0.4, 0.14, 0.4, 0xffe6b8);
+  }
+}
+
+// ── A10-2 서울숲 거울연못·보행교 (성동구 성수동1가 · 서울숲 남산길) ─────────────
+// 보행교: OSM man_made=bridge #1079985295 (93m × 3.05m, 지반 추종 저상 데크) · #1079985291 (39m × 4.25m, 호수 목 횡단 아치교) 중심선.
+// 거울연못: OSM way #154806809 "서울숲호수" (natural=water, 42점) 외곽에 정지 수면(HDEM 호수 바닥 10.6m → 수위 11.3m 추정)과
+// 화강석 호안 갓돌을 배치. 수위·데크 높이·아치 라이즈·난간/가로등 간격은 추정치(approxDims). 원점 = 큐 좌표(보행교 중심선 위 0.3m).
+// 지반 프로파일은 HDEM 타일을 중심선 따라 사전 샘플(중심 17.96m 기준 상대 m) — 근접 시 heightAt() 중심 동기화와 동일 원천.
+const SEOUL_FOREST_SPEC = {
+  b1: { a: [-53.6, 26.6], b: [39.1, -19.35], w: 3.05,
+    prof: [-1.18, -0.53, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.02, 0, -0.01, -0.07, -0.19, -0.73, -1.55, -1.89, -2.09, -2.31] },
+  b2: { a: [70.0, -25.3], b: [104.6, -43.1], w: 4.25, y0: -4.57, y1: -3.40, rise: 1.5, arch: 3.6, segs: 12 },
+  waterY: 11.3 - 17.96, rimTop: 0.26, rimW: 0.55, floorY: -7.9,
+  // 호수 외곽 earcut 3.0.2 사전 삼각분할 인덱스 40면 (문자코드 − 48 · 런타임 earcut 번들 0B)
+  lakeTri: '10YVUTTSRRQPONMMLKKJIGFEEDCCBAA@??>==<;;:998765443221YWVTTRPOMKGECCA??=;6422YXWTPPOKGC??;97622XWWPKHG??9772WWKIIH??7WWI?',
+  lake: [[39.6,-125.4],[32.2,-125.6],[22.7,-114.7],[18.0,-97.7],[15.2,-86.8],[31.7,-67.0],[47.4,-61.8],[60.6,-47.2],[66.3,-34.0],[75.8,-18.9],[76.7,-4.7],[78.6,9.4],[81.9,16.0],[91.4,16.0],[98.0,20.3],[105.6,23.1],[115.1,28.3],[124.5,31.1],[133.0,33.5],[143.4,29.2],[146.8,29.2],[149.6,23.6],[140.1,23.6],[131.6,26.0],[125.5,23.6],[120.3,14.1],[124.5,7.1],[124.5,1.9],[124.5,-8.0],[119.8,-18.9],[114.1,-27.8],[107.0,-34.9],[101.8,-45.3],[103.2,-54.7],[99.5,-66.8],[97.7,-76.4],[91.4,-86.9],[85.2,-94.4],[77.2,-97.7],[63.5,-104.3],[55.9,-110.9],[45.1,-123.3]],
+};
+
+function pointInLocalPoly(x, z, P) {
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, zi] = P[i], [xj, zj] = P[j];
+    if ((zi > z) !== (zj > z) && x < xi + (xj - xi) * (z - zi) / (zj - zi)) inside = !inside;
+  }
+  return inside;
+}
+
+// 직선 보행교 데크 + 난간 + 가로등 (yAt(t) = 데크 상면 로컬 높이, under = 하부 노출 여부)
+function buildFootbridge(A, br, segs, yAt, under, withLamps = true) {
+  const [ax, az] = br.a, [bx, bz] = br.b;
+  const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+  const nx = -dz, nz = dx, hw = br.w / 2;
+  const at = (t, s, y) => [ax + dx * L * t + nx * s, y, az + dz * L * t + nz * s];
+  const wood = A.b.accent, fas = A.b.stone, und = A.b.dark;
+  const [fr, fg, fb] = A.rgb(0xb3b0a8, 1.0), [ur, ug, ub] = A.rgb(0x3a3936, 1.0);
+  const PL = 4; // 세그먼트당 판재 띠 수
+  for (let i = 0; i < segs * PL; i++) {
+    const t0 = i / (segs * PL), t1 = (i + 1) / (segs * PL);
+    const y0 = yAt(t0), y1 = yAt(t1);
+    const [r, gr, bl] = A.rgb(0x8d6a48, i % 2 ? 0.9 : 1.0);
+    orientedQuad(wood, at(t0, -hw, y0), at(t1, -hw, y1), at(t1, hw, y1), at(t0, hw, y0), [0, 1, 0], r, gr, bl, br.w / UV_METRIC, (L / (segs * PL)) / UV_METRIC);
+    for (const s of [-1, 1]) {
+      orientedQuad(fas, at(t0, s * (hw + 0.08), y0 + 0.08), at(t1, s * (hw + 0.08), y1 + 0.08), at(t1, s * (hw + 0.08), y1 - 0.62), at(t0, s * (hw + 0.08), y0 - 0.62),
+        [nx * s, 0, nz * s], fr, fg, fb, (L / (segs * PL)) / UV_METRIC, 0.12);
+    }
+    if (under) orientedQuad(und, at(t0, -hw - 0.08, y0 - 0.62), at(t1, -hw - 0.08, y1 - 0.62), at(t1, hw + 0.08, y1 - 0.62), at(t0, hw + 0.08, y0 - 0.62), [0, -1, 0], ur, ug, ub);
+  }
+  // 난간: 2.3m 간격 강재 지주 + 목재 손스침 + 중간 레일 + 손스침 하부 LED 띠
+  const posts = Math.max(2, Math.round(L / 2.3));
+  for (const s of [-1, 1]) {
+    for (let i = 0; i <= posts; i++) {
+      const t = i / posts, y = yAt(t), p = at(t, s * (hw - 0.04), y);
+      A.beam('metal', p[0], y, p[2], p[0], y + 1.1, p[2], 0.045, 0x5b636c);
+    }
+    for (let i = 0; i < posts; i++) {
+      const t0 = i / posts, t1 = (i + 1) / posts, ya = yAt(t0), yb = yAt(t1);
+      A.beam('accent', ...at(t0, s * (hw - 0.04), ya + 1.12), ...at(t1, s * (hw - 0.04), yb + 1.12), 0.055, 0x7a5a3c);
+      A.beam('metal', ...at(t0, s * (hw - 0.04), ya + 0.55), ...at(t1, s * (hw - 0.04), yb + 0.55), 0.02, 0x6d757e);
+      A.beam('glow', ...at(t0, s * (hw - 0.1), ya + 1.04), ...at(t1, s * (hw - 0.1), yb + 1.04), 0.018, 0xfff0d2);
+    }
+  }
+  // 가로등: ~18m 간격 좌우 교대 (주철 톤 기둥 + 등기구 발광)
+  const lamps = withLamps ? Math.max(1, Math.round(L / 18)) : -1;
+  for (let i = 0; i <= lamps; i++) {
+    const t = Math.min(0.97, Math.max(0.03, i / lamps)), s = i % 2 ? 1 : -1, y = yAt(t), p = at(t, s * (hw + 0.25), y);
+    A.frustum('metal', p[0], y - 0.3, p[2], 0.09, 0.09, 0.06, 0.06, 4.5, 8, 0, 0x3c4248, 0, 0, true, false);
+    const q = at(t, s * (hw - 0.35), y + 4.15);
+    A.beam('metal', p[0], y + 4.2, p[2], q[0], q[1], q[2], 0.04, 0x3c4248);
+    A.box('glow', q[0], q[1] - 0.22, q[2], 0.34, 0.22, 0.34, Math.atan2(dx, dz), 0xffe2b0);
+  }
+  return { at, L, dx, dz, nx, nz, hw };
+}
+
+function buildSeoulForest(A) {
+  const o = SEOUL_FOREST_SPEC;
+  // 1) 거울연못 정지 수면 (사전 삼각분할 · glass 버킷 소등 패널 고정 UV → 하늘·수목 반사)
+  {
+    const g = A.b.glass, T = i => o.lake[o.lakeTri.charCodeAt(i) - 48];
+    const [r, gr, bl] = A.rgb(0x48686c, 1.0), [u, v] = WATER_UV, y = o.waterY;
+    for (let i = 0; i < o.lakeTri.length; i += 3) {
+      let a = T(i), b = T(i + 1), c = T(i + 2);
+      if ((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0) [b, c] = [c, b]; // 상향 법선
+      g.pushTri(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], r, gr, bl, u, v, u, v, u, v);
+    }
+  }
+  // 2) 화강석 호안: 내측 벽(수면 쪽) + 갓돌 상면 + 외측 벽 — 지반이 높은 구간은 지형에 자연 매입
+  {
+    const g = A.b.stone, P = o.lake, top = o.waterY + o.rimTop, bot = o.floorY;
+    const [ir, ig, ib] = A.rgb(0x8f8a80, 1.0), [tr, tg, tb] = A.rgb(0xcfc9bd, 1.0), [or, og, ob] = A.rgb(0xb4aea2, 1.0);
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      const ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez);
+      let nx = ez / L, nz = -ex / L;
+      if (pointInLocalPoly((a[0] + b[0]) / 2 + nx * 0.2, (a[1] + b[1]) / 2 + nz * 0.2, P)) { nx = -nx; nz = -nz; } // 외향
+      const w = o.rimW, uS = L / UV_METRIC;
+      const a2 = [a[0] + nx * w, a[1] + nz * w], b2 = [b[0] + nx * w, b[1] + nz * w];
+      orientedQuad(g, [a[0], bot, a[1]], [b[0], bot, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], [-nx, 0, -nz], ir, ig, ib, uS, 0.3);
+      orientedQuad(g, [a[0], top, a[1]], [b[0], top, b[1]], [b2[0], top, b2[1]], [a2[0], top, a2[1]], [0, 1, 0], tr, tg, tb, uS, 0.1);
+      orientedQuad(g, [a2[0], bot, a2[1]], [b2[0], bot, b2[1]], [b2[0], top, b2[1]], [a2[0], top, a2[1]], [nx, 0, nz], or, og, ob, uS, 0.3);
+    }
+  }
+  // 3) 보행교 1 (93m 저상 데크, HDEM 중심선 프로파일 + 0.22m)
+  const p1 = o.b1.prof, n1 = p1.length - 1;
+  const y1 = t => { const f = t * n1, i = Math.min(n1 - 1, Math.floor(f)); return p1[i] + (p1[i + 1] - p1[i]) * (f - i) + 0.22; };
+  const B1 = buildFootbridge(A, o.b1, n1, y1, false);
+  for (const t of [0, 1]) { // 양단 화강석 교대
+    const p = B1.at(t, 0, y1(t));
+    A.box('stone', p[0], y1(t) - 1.2, p[2], o.b1.w + 0.9, 1.15, 1.4, Math.atan2(B1.dx, B1.dz), 0xc4beb2);
+  }
+  // 4) 보행교 2 (39m 호수 목 횡단: 처짐 없는 상향 곡선 데크 + 양측 보우스트링 강관 아치 + 행어 + 교대)
+  const c2 = o.b2;
+  const y2 = t => c2.y0 + (c2.y1 - c2.y0) * t + c2.rise * Math.sin(Math.PI * t) + 0.22;
+  const B2 = buildFootbridge(A, c2, c2.segs, y2, true, false); // 아치 리브·행어가 조명 지지 → 가로등 생략
+  const ry2 = Math.atan2(B2.dx, B2.dz);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < c2.segs; i++) {
+      const t0 = i / c2.segs, t1 = (i + 1) / c2.segs;
+      const ya = y2(t0) + c2.arch * Math.sin(Math.PI * t0), yb = y2(t1) + c2.arch * Math.sin(Math.PI * t1);
+      A.beam('metal', ...B2.at(t0, s * (B2.hw + 0.3), ya), ...B2.at(t1, s * (B2.hw + 0.3), yb), 0.2, 0xe9edf1);
+      A.beam('glow', ...B2.at(t0, s * (B2.hw + 0.3), ya - 0.22), ...B2.at(t1, s * (B2.hw + 0.3), yb - 0.22), 0.03, 0xd8ecff);
+      // 하부 강재 거더
+      A.beam('metal', ...B2.at(t0, s * (B2.hw - 0.3), y2(t0) - 0.85), ...B2.at(t1, s * (B2.hw - 0.3), y2(t1) - 0.85), 0.24, 0x7d868f);
+      if (i > 0) {
+        const p = B2.at(t0, s * (B2.hw + 0.3), y2(t0));
+        A.beam('metal', p[0], y2(t0) + 0.05, p[2], p[0], ya, p[2], 0.03, 0xb8c0c8);
+      }
+    }
+  }
+  for (const t of [0, 1]) {
+    const p = B2.at(t, 0, y2(t)), top = y2(t) - 0.62;
+    A.box('stone', p[0], o.floorY - 0.3, p[2], c2.w + 1.6, top - o.floorY + 0.3, 2.4, ry2, 0xbdb7ab);
+  }
+}
+
 function buildSungnyemun(A) { buildHanyangGate(A, HANYANG_GATE_SPECS.sungnyemun); }
 function buildHeunginjimun(A) { buildHanyangGate(A, HANYANG_GATE_SPECS.heunginjimun); }
 
@@ -1737,6 +2057,8 @@ const BUILDERS = {
   'sungnyemun': buildSungnyemun,
   'heunginjimun': buildHeunginjimun,
   'dokripmun': buildDokripmun,
+  'cgp-gate': buildCgpGate,
+  'seoul-forest': buildSeoulForest,
   'peace-gate': buildPeaceGate,
   'lotte-tower': buildLotteTower,
   'namsan-tower': buildNamsanTower,
@@ -1908,6 +2230,19 @@ function buildLandmarkFootprints(lm, gy) {
       rotPolyFootprint(x, z, -3.1, 3.1, f.lz - 3.1, f.lz + 3.1, o.ry, gy + f.y0 + 7.5),
     ];
   }
+  if (id === 'cgp-gate') {
+    // A10: 중앙 아치 통로(받침대 사이 ±10.6m)를 비우고 아치 받침대·매표 키오스크·양단 화단만 회전 폴리곤 충돌 처리
+    const o = CGP_GATE_SPEC, pd = o.pedestal, kk = o.kiosk, pl = o.planter, out = [];
+    for (const s of [-1, 1]) {
+      const fx = s * o.footX, kx = s * kk.x;
+      out.push(rotPolyFootprint(x, z, fx - pd.w / 2, fx + pd.w / 2, -pd.d / 2, pd.d / 2, o.ry, gy + pd.top + 0.22));
+      out.push(rotPolyFootprint(x, z, kx - kk.w / 2 - 0.1, kx + kk.w / 2 + 0.1, kk.z - kk.d / 2 - 0.1, kk.z + kk.d / 2 + 0.1, o.ry, gy + kk.h + 0.6));
+      out.push(rotPolyFootprint(x, z, Math.min(s * pl.x0, s * pl.x1), Math.max(s * pl.x0, s * pl.x1), -pl.d / 2, pl.d / 2, o.ry, gy + pl.h + 0.6));
+    }
+    return out;
+  }
+  // A10: 서울숲 보행교·호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
+  if (id === 'seoul-forest') return [];
   if (id === 'gocheok-dome') {
     // A03: OSM 외곽 34점 폴리곤(기단 k=1.03) 그대로 충돌 처리 (타원 AABB 대비 외곽 광장 보행 공간 보존)
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE);

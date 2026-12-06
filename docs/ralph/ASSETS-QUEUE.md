@@ -50,7 +50,7 @@
 - [ ] **A07** **목동 현대하이페리온 101~103동 (양천구 목동 `37.52766, 126.87505`)** — 서남권 대표 69층(256m) 3동 초고층 타워군 스카이라인 LOD (`far: true`)
 - [ ] **A08** **명동성당 (중구 명동 `37.56327, 126.98731`)** — 고딕 적벽돌 종탑 첨탑(45m) + 스테인드글라스 장미창 야간 발광 (`far: false`)
 - [ ] **A09** **덕수궁 대한문 · 석조전 (중구 정동 `37.56580, 126.97514`)** — 전통 정문 + 신고전주의 이오니아 열주 파사드 + 분수 정원 축선 (`far: false`)
-- [ ] **A10** **어린이대공원 정문 아치 (광진구 능동 `37.54994, 127.07855`) & 서울숲 거울연못·보행교 (성동구 `37.54438, 127.03744`)** — 공원 진입 상징 조형 (`far: false`)
+- [x] **A10** **어린이대공원 정문 아치 (광진구 능동 `37.54994, 127.07855`) & 서울숲 거울연못·보행교 (성동구 `37.54438, 127.03744`)** — 공원 진입 상징 조형 (`far: false`)
 
 ---
 
@@ -63,6 +63,7 @@
 ---
 
 ## 진행 로그 (최신이 위)
+- 2026-12-07 | A10 | 서울어린이대공원 정문 아치(`buildCgpGate`: OSM #416764452 정문 외곽 중심 37.549394,127.076324 — 큐 좌표는 공원 내부로 205m 이격되어 OSM 우선 · 장축 능동로 평행, 쌍 포물선 강관 아치 24.4m·크라운 13m+현수 막 캐노피+무문자 이름판+개찰구·키오스크·화단·가로등, HDEM 경사 로컬 지반 격자 추종, 통로 개방 회전 폴리곤 충돌) · 서울숲 거울연못·보행교(`buildSeoulForest`: OSM #154806809 호수 정지 수면 11.3m(glass 버킷 소등 텍셀 고정 UV, 신규 재질 0)+화강석 호안, OSM 보행교 #1079985295 지반 추종 데크 93m · #1079985291 보우스트링 아치교 39m) 추가, 각 6버킷(Near 1.0km)·dispose 공유 경로, `SEOUL_HERO_LANDMARKS` exclusionOutline(+exclusionScale)·`LM_TREE_CLEAR` 등록 후 `audit-conflicts --fix`로 정문 내부 0.4m 잔여 건물 1동 제거(서울숲 수변 실측 건물은 회랑 축소로 보존) · 외부 에셋 0 · origin/main 병합 후 build/audit/perf PASS (drawCalls 101, heroLM 23, totalJS 333.9/360KB) · `__game.shot` 시각 대조 미실시
 - 2026-12-07 | A04 | 올림픽공원 세계평화의문 히어로 추가(`src/landmarks/index.js` `buildPeaceGate`). 청크 c_24_10 #17 외곽(62.0×37.5m, OSM building_passage 2개와 정합)을 중심(37.518302, 127.115351)·장축(ry −1.2235, 평화의광장 축과 0.4° 이내)으로 사용했다. 구성: 화강석 기단(−4.8m 스커트), 1층 후퇴 유리 로비·열주, 4층 노출콘크리트 본체 2동(오목 날개 끝), 중앙 보행 통과 통로(청룡·백호 단청 천장·현판), 외향 상승 양날개 경사 지붕(처마 반곡, 총고 24.1m, 밑면 주작·현무 단청, 백색 페시아), 받침 기둥 24개, 서측 진입축 평화의 성화대(청동 성화반·등황 외염·백열 코어). 처마·코니스·통로·성화 야간 발광은 TOD에 연동된다. 5버킷 공유(Near 1.2km), HDEM 19.05m+heightAt 동기화, 오목 본체 폴리곤 충돌로 통로를 개방했고 dispose로 회수한다. `SEOUL_HERO_LANDMARKS` 배제 40m·`LM_TREE_CLEAR` 42m 등록 후 `audit-conflicts --fix`로 자기 청크 외곽 1동을 제거했다. 외부 에셋 0. build/audit/perf PASS (drawCalls 107, heroLM 21, peace-gate 89 calls, 통로 보행 통과). 주·야간 `audit-streetview --only=peace-gate,peace-gate-flame` 오류 0 (DC 103~112)
 - 2026-12-07 | A03 | 고척스카이돔 히어로 추가(`src/landmarks/index.js` `buildGocheokDome`: OSM #258637347 외곽 34점 `polyPrism` 기단(-9m 스커트)+저층 유리 커튼월+은회색 외벽+수직 루버 핀(~3m, metal 병합)+LED 띠 2단+처마 페시아+OSM #842076947 지붕 중심 편심 비대칭 `polyDome`(총고 67.5m)+방사 리브 17개+크라운 LED 링), 5버킷 공유(Near 1.8km) + Far 1-call 스카이라인 실루엣, HDEM 12.0m+heightAt 동기화, OSM 외곽 폴리곤 충돌·dispose 회수, `SEOUL_HERO_LANDMARKS` 타원 배제 [82,115]·`LM_TREE_CLEAR` 120m 등록 후 `audit-conflicts --fix`로 중첩 건물 11동 제거 · 외부 에셋 0 · build/audit/perf PASS (drawCalls 101, heroLM 20) · 주간/야간 `audit-streetview --only=gocheok-dome` 오류 0 (DC 102/103)
 - 2026-12-07 | A02 | 독립문 히어로 개선문 추가(`src/landmarks/index.js` `buildDokripmun`: 화강석 기단+단일 보행 홍예문·이맛돌+모서리 우석+2단 코니스·치형+아틱 현판(전·후면)·좌우 태극 문양+난간 갓돌+영은문 주초 2기+독립공원 박석 광장+야간 투광·홍예 조명), OSM #330 외곽 기준 중심·방위(ry 0.691) 정합, 4버킷 공유(stone/accent/dark/glow, Near 1.0km), HDEM 53.7m+heightAt 동기화, 회전 폴리곤 충돌(`rotPolyFootprint`)로 통로 개방·dispose 회수, 배제반경 22m 등록 후 `audit-conflicts --fix`로 OSM 박스 3동·고아 간판 2건 제거 · 외부 에셋 0 · build/audit/perf PASS (drawCalls 99, dokripmun portal walkable)
