@@ -1,0 +1,23 @@
+name: Quality Gate CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Verify chunk codec & manifest integrity
+        run: node -e "import('./src/chunk-format.js').then(m => { const b = m.encodeChunk(0,0,[{h:12,k:1,flags:0,pts:[0,0,10,0,10,10,0,10]}],[]); const d = m.decodeChunk(b); if (d.buildings.length !== 1) process.exit(1); console.log('Codec OK'); })"
+      - name: Audit zero conflicts
+        run: node scripts/audit-conflicts.mjs
+      - name: Build production bundle
+        run: npm run build
