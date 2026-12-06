@@ -1,6 +1,6 @@
 // T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
 import * as THREE from '../three-ns.js';
-import { SEOUL_ORIGIN } from '../districts.js';
+import { SEOUL_ORIGIN, GOCHEOK_DOME_FOOTPRINT } from '../districts.js';
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
@@ -22,7 +22,7 @@ const LANDMARK_DEM_Y = {
   'sebit': 5.5,
   'worldcup': 15.2,
   'cheongwadae': 78.5,
-  'gocheok-dome': 15.0,
+  'gocheok-dome': 12.0, // 커밋된 10m DEM 중심 4표본 모두 12m
 };
 
 export const SEOUL_TOP15_META = [
@@ -42,12 +42,17 @@ export const SEOUL_TOP15_META = [
   { id: 'sebit', name: '세빛섬', gu: '서초구', lat: 37.5121, lon: 126.9953, h: 24, r: 85, far: false, water: true },
   { id: 'worldcup', name: '서울월드컵경기장', gu: '마포구', lat: 37.5683, lon: 126.8973, h: 52, r: 135, far: true },
   { id: 'cheongwadae', name: '청와대 본관', gu: '종로구', lat: 37.5866, lon: 126.9748, h: 22, r: 65, far: false },
-  // T20 9차: OSM way 258637347 (ODbL) 실측 타원 평면·height=62 기반
-  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.49814, lon: 126.86706, h: 62, r: 115, far: true },
+  // T20 9차: OSM way 258637347 v18 (ODbL) 실측 외곽·height=62 기반 (중심 = 외곽 회전 범위 중점)
+  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498164, lon: 126.867048, h: 62, r: 118, far: true },
 ];
 
-// 고척스카이돔 평면: 단반경(로컬 X) 75m × 장반경(로컬 Z) 107m, 장축을 북북서로 6.4° 회전
-const GOCHEOK_RY = -0.1125;
+// 고척스카이돔: 외벽 = OSM 외곽 다각형 압출(로컬 m), 지붕 = 외곽 적합 타원(75.1×107.3m, 장축 −8.3°)을 0.90배 내접 축소
+const GOCHEOK_META = SEOUL_TOP15_META[SEOUL_TOP15_META.length - 1];
+const GOCHEOK_RY = -0.1457;
+const GOCHEOK_FP = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
+  (lon - GOCHEOK_META.lon) * SEOUL_ORIGIN.kx,
+  -(lat - GOCHEOK_META.lat) * SEOUL_ORIGIN.kz,
+]);
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
 function createGlassFacadeTextures() {
@@ -283,6 +288,29 @@ class LandmarkAssembler {
         const j = (i + 1) % segs;
         const a0 = (i / segs) * Math.PI * 2, a1 = (j / segs) * Math.PI * 2;
         g.pushTri(cx, y0, cz, ...bPts[i], ...bPts[j], rB, gB, bB, 0, 0, Math.cos(a0) * uR, Math.sin(a0) * vR, Math.cos(a1) * uR, Math.sin(a1) * vR);
+      }
+    }
+  }
+  // 실측 외곽 다각형 수직 압출 (pts=[[x,z],…] 반시계(+면적, frustum 링과 동일 방향) · 중심 기준 별형일 때 capTop 부채꼴 덮개)
+  prism(bucket, pts, y0, h, hex, scale = 1, capTop = false) {
+    const g = this.b[bucket];
+    const y1 = y0 + h, n = pts.length, vH = h / UV_METRIC;
+    const P = pts.map(([x, z]) => [x * scale, z * scale]);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const p0 = [P[i][0], y0, P[i][1]], p1 = [P[j][0], y0, P[j][1]];
+      const q0 = [P[i][0], y1, P[i][1]], q1 = [P[j][0], y1, P[j][1]];
+      const segLen = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
+      const shade = 0.88 + 0.12 * Math.abs(Math.cos(Math.atan2(p1[2] - p0[2], p1[0] - p0[0])));
+      const [r, gr, bl] = this.rgb(hex, shade);
+      g.pushQuad(...p1, ...p0, ...q0, ...q1, r, gr, bl, segLen / UV_METRIC, vH);
+    }
+    if (capTop) {
+      const [rT, gT, bT] = this.rgb(hex, 1.04);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        g.pushTri(0, y1, 0, P[j][0], y1, P[j][1], P[i][0], y1, P[i][1], rT, gT, bT,
+          0, 0, P[j][0] / UV_METRIC, P[j][1] / UV_METRIC, P[i][0] / UV_METRIC, P[i][1] / UV_METRIC);
       }
     }
   }
@@ -1130,14 +1158,16 @@ function buildWorldCup(A) {
 
 function buildGocheokDome(A) {
   // 고척스카이돔 — 국내 첫 돔구장: 지형 흡수 기단 + 1층 유리 로비 띠 + 은회색 금속 외벽 + 백색 막구조 돔 지붕(최고 62m)
+  // 외벽·충돌이 같은 OSM 외곽(GOCHEOK_FP)을 쓰므로 투명 벽/관통 틈이 없음
   const ry = GOCHEOK_RY;
-  A.frustum('stone', 0, -6, 0, 75, 107, 75, 107, 8, 40, ry, 0xb9bcc0, 0, 0, true, false);
-  A.frustum('glass', 0, 2, 0, 74, 106, 74, 106, 6, 40, ry, 0x5d7690, 3.0, 3.6, false, false);
-  A.frustum('metal', 0, 8, 0, 74, 106, 70, 101, 26, 40, ry, 0xc9ced4, 0, 0, false, false);
-  // 외벽 상단 수평 경관조명 띠 (야간 발광)
-  A.ringShell('glow', 0, 33.6, 0, 69.6, 70.6, 69.6, 70.6, 0.5, 40, 101 / 70, ry, 0xbfe3ff);
-  // 백색 막구조 돔 + 방사형 트러스 리브 16개
-  A.dome('accent', 0, 34, 0, 70, 28, 101, 40, 8, 0xeef1f4, { ry, ribs: 16, ribBucket: 'metal', ribHex: 0xaab4bf, ribThick: 0.9 });
+  A.prism('stone', GOCHEOK_FP, -6, 8, 0xb9bcc0);
+  A.prism('glass', GOCHEOK_FP, 2, 6, 0x5d7690);
+  A.prism('metal', GOCHEOK_FP, 8, 26, 0xc9ced4, 1, true);
+  // 외벽 상단 수평 경관조명 띠 (야간 발광, 0.4% 외측 오프셋)
+  A.prism('glow', GOCHEOK_FP, 33.4, 0.6, 0xbfe3ff, 1.004);
+  // 백색 막구조 돔 + 방사형 트러스 리브 16개 (34m 처마 → 62m 정점)
+  // 적합 타원 0.90배(67.6×96.6m) = 외곽 360° 샘플 0 돌출, 나머지는 평지붕 처마 링(capTop)
+  A.dome('accent', 0, 34, 0, 67.6, 28, 96.6, 40, 8, 0xeef1f4, { ry, ribs: 16, ribBucket: 'metal', ribHex: 0xaab4bf, ribThick: 0.9 });
 }
 
 function buildCheongwadae(A) {
@@ -1220,8 +1250,8 @@ function buildFarSilhouette(id, mat) {
   } else if (id === 'worldcup') {
     A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
   } else if (id === 'gocheok-dome') {
-    A.frustum('glass', 0, 0, 0, 74, 106, 70, 101, 34, 24, GOCHEOK_RY, 0xc9ced4, 0, 0, false, false);
-    A.dome('glass', 0, 34, 0, 70, 28, 101, 24, 5, 0xeef1f4, { ry: GOCHEOK_RY });
+    A.prism('glass', GOCHEOK_FP, 0, 34, 0xc9ced4, 1, true);
+    A.dome('glass', 0, 34, 0, 67.6, 28, 96.6, 24, 5, 0xeef1f4, { ry: GOCHEOK_RY });
   } else {
     return null;
   }
@@ -1296,15 +1326,15 @@ function buildLandmarkFootprints(lm, gy) {
     'cheongwadae': [38, 15],
   };
   if (id === 'gocheok-dome') {
-    // 타원 평면을 장축 방향 5단 직사각형으로 내접 근사 (모서리 투명 충돌 방지)
-    const sn = Math.sin(GOCHEOK_RY), cs = Math.cos(GOCHEOK_RY);
-    const out = [];
-    for (const [zc, hd, hw] of [[0, 40, 69], [57.5, 17.5, 53], [87.5, 12.5, 26]]) {
-      for (const s of zc ? [-1, 1] : [1]) {
-        out.push(makeRectFootprint(x + zc * s * sn, z + zc * s * cs, hw, hd, gy + h));
-      }
-    }
-    return out;
+    // 외벽 메시와 동일한 OSM 외곽 다각형을 그대로 충돌 폴리곤으로 사용
+    const pts = new Float32Array(GOCHEOK_FP.length * 2);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    GOCHEOK_FP.forEach(([lx, lz], i) => {
+      const px = x + lx, pz = z + lz;
+      pts[i * 2] = px; pts[i * 2 + 1] = pz;
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz);
+    });
+    return [{ pts, x0, z0, x1, z1, top: gy + h, _landmark: true }];
   }
   const [hw, hd] = radMap[id] || [28, 28];
   return [makeRectFootprint(x, z, hw, hd, gy + h)];

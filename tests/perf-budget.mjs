@@ -12,7 +12,12 @@ import {
   encodeTerrainTile, decodeTerrainTile,
   encodeTerrainOverview, decodeTerrainOverview,
 } from '../src/chunk-format.js';
-import { detectSeoulDistrict, inHeroLandmarkExclusion } from '../src/districts.js';
+import {
+  detectSeoulDistrict, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT,
+  heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
+} from '../src/districts.js';
+
+const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 
 const BUDGET = {
   maxInitial3x3MB: 8,
@@ -81,26 +86,40 @@ const BUDGET = {
   console.log('[PASS] Binary chunk, HLOD & 2-Tier DEM (HDEM/HDEO) codec roundtrip');
 }
 
-// 1b) T20 자치구 경계 판별(역 좌표 기준) · 히어로 랜드마크 원/회전 타원 배제 영역 단위 검증
+// 1b) T20 자치구 경계 판별(역·학교 실좌표) · 히어로 랜드마크 원/실측 외곽 다각형 배제 단위 검증
 {
   const cases = [
     ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지·남구로·고척돔
     ['은평구', 37.5838, 126.9097], ['강북구', 37.6133, 127.0300], ['강북구', 37.6206, 127.0408], // 증산·미아사거리·꿈의숲
     ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], ['서대문구', 37.5686, 126.9145], // 길음·월곡·가좌 (인접구 보존)
+    ['성북구', 37.621815, 127.047225], ['마포구', 37.5766, 126.9009], // 장위동 장월초·subway.js DMC역 (새 시드가 빼앗지 않음)
     ['금천구', 37.4815, 126.8827], ['양천구', 37.5243, 126.8750], ['도봉구', 37.6531, 127.0477], ['강동구', 37.5386, 127.1236],
   ];
   for (const [gu, lat, lon] of cases) {
     assert.equal(detectSeoulDistrict(lat, lon)?.name, gu, `detectSeoulDistrict(${lat}, ${lon}) should be ${gu}`);
   }
-  const circle = { x: 0, z: 0, r: 10, axes: null };
+  // 원형(기존 랜드마크): 중심점 반경 판정 유지
+  const circle = heroLandmarkExclusion({ id: 'c', lat: 37.5665, lon: 126.978, exclusionRadius: 10 }, lon => (lon - 126.978) * 88000, lat => -(lat - 37.5665) * 110950);
   assert.ok(inHeroLandmarkExclusion(circle, 6, 8) && !inHeroLandmarkExclusion(circle, 7.2, 7.2));
-  const ell = { x: 100, z: 50, r: 40, axes: [10, 40, 0] };
-  assert.ok(inHeroLandmarkExclusion(ell, 100, 89) && !inHeroLandmarkExclusion(ell, 111, 50));
-  // 회전 타원: 장축(로컬 Z)이 ry=-0.1125에서 world (sin ry, cos ry) 방향 → 장축 끝 근처 포함, 같은 거리의 단축 방향은 제외
-  const rot = { x: 0, z: 0, r: 112, axes: [80, 112, -0.1125] };
-  assert.ok(inHeroLandmarkExclusion(rot, Math.sin(-0.1125) * 108, Math.cos(-0.1125) * 108));
-  assert.ok(!inHeroLandmarkExclusion(rot, Math.cos(-0.1125) * 90, -Math.sin(-0.1125) * 90));
-  console.log('[PASS] T20 district border seeds & hero landmark circle/ellipse exclusion');
+  assert.ok(!heroLandmarkHitsBuilding(circle, [9, 0, 20, 0, 20, 5], 16, 1.7), 'circle keeps centroid-only semantics');
+  // 고척스카이돔: 실제 설정 + OSM way 258637347 북서 돌출 노드(적합 타원 밖 1.16) 기준
+  const O = manifestOrigin();
+  const toX = lon => (lon - O.lon) * O.kx, toZ = lat => -(lat - O.lat) * O.kz;
+  const dome = heroLandmarkExclusion(SEOUL_HERO_LANDMARKS.find(l => l.id === 'gocheok-dome'), toX, toZ);
+  assert.ok(dome.poly && dome.poly.length === GOCHEOK_DOME_FOOTPRINT.length * 2, 'gocheok uses OSM footprint polygon');
+  const nx = toX(126.8663686), nz = toZ(37.4987842);
+  const ul = Math.hypot(nx - dome.x, nz - dome.z), ux = (nx - dome.x) / ul, uz = (nz - dome.z) / ul;
+  assert.ok(inHeroLandmarkExclusion(dome, dome.x, dome.z), 'dome centre inside');
+  assert.ok(inHeroLandmarkExclusion(dome, nx - ux * 2, nz - uz * 2), 'NW bulge (outside fitted ellipse) is inside footprint');
+  assert.ok(inHeroLandmarkExclusion(dome, nx + ux * 2, nz + uz * 2), 'sign margin 3m');
+  assert.ok(!inHeroLandmarkExclusion(dome, nx + ux * 10, nz + uz * 10), '10m outside wall is free');
+  // 외벽 관통 건물: 중심점은 외벽 밖 6m(여유 밖)지만 안쪽 변이 외벽 1m 안 → 제거 대상
+  const rect = (c, half) => [[-half, -3], [half, -3], [half, 3], [-half, 3]]
+    .flatMap(([a, b]) => [nx + ux * (c + a) - uz * b, nz + uz * (c + a) + ux * b]);
+  assert.ok(!inHeroLandmarkExclusion(dome, nx + ux * 6, nz + uz * 6));
+  assert.ok(heroLandmarkHitsBuilding(dome, rect(6, 7), nx + ux * 6, nz + uz * 6), 'wall-crossing building detected');
+  assert.ok(!heroLandmarkHitsBuilding(dome, rect(30, 7), nx + ux * 30, nz + uz * 30), 'nearby building kept');
+  console.log('[PASS] T20 district border seeds & hero landmark circle/OSM-footprint exclusion');
 }
 
 // 2) 청크 매니페스트 · 전역 서울 원점 · 타일형 DEM & 예산 검증

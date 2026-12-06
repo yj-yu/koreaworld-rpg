@@ -201,12 +201,12 @@ export const SEOUL_DONGS = [
   { name: '응암동', gu: '은평구', lat: 37.5965, lon: 126.9185 },
   { name: '진관동', gu: '은평구', lat: 37.6385, lon: 126.9235 },
   { name: '증산동', gu: '은평구', lat: 37.5840, lon: 126.9095 },
-  { name: '수색동', gu: '은평구', lat: 37.5800, lon: 126.8960 },
+  { name: '수색동', gu: '은평구', lat: 37.5835, lon: 126.8950 },
   // 강북구
   { name: '수유동', gu: '강북구', lat: 37.6385, lon: 127.0245 },
   { name: '미아동', gu: '강북구', lat: 37.6225, lon: 127.0265 },
   { name: '번동', gu: '강북구', lat: 37.6315, lon: 127.0375 },
-  { name: '번동', gu: '강북구', lat: 37.6200, lon: 127.0410 },
+  { name: '번동', gu: '강북구', lat: 37.6225, lon: 127.0355 },
   { name: '미아동', gu: '강북구', lat: 37.6130, lon: 127.0285 },
   // 도봉구
   { name: '창동', gu: '도봉구', lat: 37.6535, lon: 127.0465 },
@@ -227,6 +227,17 @@ export const SEOUL_DONGS = [
   { name: '암사동', gu: '강동구', lat: 37.5515, lon: 127.1315 },
 ];
 
+// 고척스카이돔 외곽 — OpenStreetMap way 258637347 v18 (ODbL, height=62) 34개 노드 [lat, lon], 중심 기준 별형(star-shaped) 다각형
+export const GOCHEOK_DOME_FOOTPRINT = [
+  [0.0091025, 0.0068368], [0.0091318, 0.007063], [0.0091164, 0.0072631], [0.0090714, 0.0074575], [0.008971, 0.0076325],
+  [0.0087922, 0.007756], [0.0086588, 0.0078306], [0.0084965, 0.0078919], [0.0084027, 0.0079141], [0.0082566, 0.0079174],
+  [0.0081306, 0.0079025], [0.0080251, 0.0078622], [0.007903, 0.0078139], [0.007667, 0.0076668], [0.007431, 0.0074835],
+  [0.0073591, 0.007418], [0.0073089, 0.0073222], [0.0072645, 0.0072127], [0.0072149, 0.0070575], [0.0071988, 0.0069399],
+  [0.0072214, 0.0067795], [0.0072584, 0.0066479], [0.0073016, 0.0065535], [0.007359, 0.0064959], [0.0074974, 0.0064112],
+  [0.0076588, 0.0063557], [0.0078128, 0.0063054], [0.0080225, 0.0062542], [0.0082887, 0.0062264], [0.0084551, 0.0062417],
+  [0.0086222, 0.0062896], [0.0087842, 0.0063686], [0.0089028, 0.00647], [0.0090227, 0.006622],
+].map(([dLat, dLon]) => [37.49 + dLat, 126.86 + dLon]);
+
 export const SEOUL_HERO_LANDMARKS = [
   { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555, exclusionRadius: 52 },
   { id: 'namsan-tower', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, h: 237, exclusionRadius: 52 },
@@ -246,27 +257,56 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'cheongwadae', name: '청와대 본관', gu: '종로구', lat: 37.5866, lon: 126.9748, h: 22, exclusionRadius: 60 },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
-  // OSM way 258637347 (ODbL, height=62): 타원 장반경 ~107m · 단반경 ~75m, 장축 북북서 기울기 → 타원 배제(+5m 여유)
-  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.49814, lon: 126.86706, h: 62, exclusionRadius: 112, exclusionAxes: [80, 112, -0.1125] },
+  // 중심 = OSM 외곽 회전 범위 중점, 배제 = 실제 외곽 다각형(+간판 3m 여유) · 건물은 꼭짓점 교차까지 검사
+  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498164, lon: 126.867048, h: 62, exclusionRadius: 120, exclusionPoly: GOCHEOK_DOME_FOOTPRINT, exclusionMargin: 3 },
   { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
   { id: 'seoultech', name: '서울과학기술대학교', gu: '노원구', lat: 37.6317, lon: 127.0775, h: 30, zone: 'seoultech-rpg' },
   { id: 'uos', name: '서울시립대학교', gu: '동대문구', lat: 37.5838, lon: 127.0588, h: 30, zone: 'UOS-rpg' },
   { id: 'knsu', name: '한국체육대학교', gu: '송파구', lat: 37.5194, lon: 127.1310, h: 28, zone: 'knsu-rpg' },
 ];
 
-// 히어로 랜드마크 배제 영역 (원 r 또는 회전 타원 axes=[반경X, 반경Z, ry]) — audit-conflicts·build-chunks 공용
+// 히어로 랜드마크 배제 영역 (원 r 또는 실측 외곽 다각형 poly) — audit-conflicts·build-chunks·build-seoul-25gu 공용
 export function heroLandmarkExclusion(l, toX, toZ) {
-  return { id: l.id, x: toX(l.lon), z: toZ(l.lat), r: l.exclusionRadius || 52, axes: l.exclusionAxes || null };
+  let poly = null;
+  if (l.exclusionPoly) {
+    poly = new Float64Array(l.exclusionPoly.length * 2);
+    l.exclusionPoly.forEach(([lat, lon], i) => { poly[i * 2] = toX(lon); poly[i * 2 + 1] = toZ(lat); });
+  }
+  return { id: l.id, x: toX(l.lon), z: toZ(l.lat), r: l.exclusionRadius || 52, poly, margin: l.exclusionMargin || 0 };
 }
 
+function pipFlat(x, z, P) {
+  let inside = false;
+  for (let i = 0, n = P.length >> 1, j = n - 1; i < n; j = i++) {
+    const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function edgeDistFlat(x, z, P) {
+  let best = Infinity;
+  for (let i = 0, n = P.length >> 1, j = n - 1; i < n; j = i++) {
+    const ax = P[j * 2], az = P[j * 2 + 1], dx = P[i * 2] - ax, dz = P[i * 2 + 1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return best;
+}
+
+// 점 판정 (간판 등): 원 반경 또는 외곽 다각형 내부/여유 거리 이내
 export function inHeroLandmarkExclusion(ex, x, z) {
-  const dx = x - ex.x, dz = z - ex.z;
-  if (!ex.axes) return dx * dx + dz * dz <= ex.r * ex.r;
-  // LandmarkAssembler 회전 규약(world = (lx·c + lz·s, −lx·s + lz·c))의 역변환
-  const [a, b, ry] = ex.axes;
-  const c = Math.cos(ry), s = Math.sin(ry);
-  const lx = (dx * c - dz * s) / a, lz = (dx * s + dz * c) / b;
-  return lx * lx + lz * lz <= 1;
+  if (!ex.poly) { const dx = x - ex.x, dz = z - ex.z; return dx * dx + dz * dz <= ex.r * ex.r; }
+  return pipFlat(x, z, ex.poly) || (ex.margin > 0 && edgeDistFlat(x, z, ex.poly) <= ex.margin);
+}
+
+// 건물 판정: 원형은 기존대로 중심점, 다각형은 중심점·건물 꼭짓점·외곽 꼭짓점 상호 포함으로 외벽 관통 건물까지 검출
+export function heroLandmarkHitsBuilding(ex, pts, cx, cz) {
+  if (!ex.poly) return inHeroLandmarkExclusion(ex, cx, cz);
+  if (pipFlat(cx, cz, ex.poly)) return true;
+  for (let k = 0; k < pts.length; k += 2) if (pipFlat(pts[k], pts[k + 1], ex.poly)) return true;
+  for (let k = 0; k < ex.poly.length; k += 2) if (pipFlat(ex.poly[k], ex.poly[k + 1], pts)) return true;
+  return false;
 }
 
 const DISTRICT_SEEDS = [

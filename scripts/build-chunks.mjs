@@ -8,7 +8,7 @@ import {
   encodeTerrainTile, encodeTerrainOverview,
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding } from '../src/districts.js';
 
 const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
 const IN_WORLD = path.join(DATA_DIR, 'world.json');
@@ -124,6 +124,11 @@ const rname = new Map(W.rn || []);
 const bname = new Map(W.bn || []);
 const namedBuildings = [];
 
+// 히어로 랜드마크 내부 건물은 청크·HLOD·건물명 인덱스에 넣기 전에 제외 (audit-conflicts와 동일 기준)
+const lmBldgExcl = W.origin
+  ? (SEOUL_HERO_LANDMARKS || []).filter(l => !l.zone).map(l => heroLandmarkExclusion(l, lon => (lon - W.origin.lon) * W.origin.kx, lat => -(lat - W.origin.lat) * W.origin.kz))
+  : [];
+
 const addBuilding = (arr, isFill, idx) => {
   const h = arr[0], k = arr[1];
   const pts = arr.slice(2);
@@ -137,6 +142,7 @@ const addBuilding = (arr, isFill, idx) => {
     if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
   cx /= n; cz /= n;
+  if (lmBldgExcl.some(lm => heroLandmarkHitsBuilding(lm, pts, cx, cz))) return;
   const [tx, tz] = chunkCoords(cx, cz);
   const ch = getChunk(tx, tz);
   ch.buildings.push({ h, k, flags: isFill ? BFLAG_FILL : 0, pts, cx, cz, w: x1 - x0, d: z1 - z0 });

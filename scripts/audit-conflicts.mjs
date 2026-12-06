@@ -8,7 +8,7 @@ import {
   encodeChunk, decodeChunk, encodeHLOD, decodeHLOD,
   RFLAG_BRIDGE,
 } from '../src/chunk-format.js';
-import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding } from '../src/districts.js';
 
 const FIX = process.argv.includes('--fix');
 const FORCE_WORLD_JSON = process.argv.includes('--world-json');
@@ -202,7 +202,7 @@ async function auditChunks() {
     const czId = inCampus(b.cx, b.cz, 0);
     if (czId) bc.push({ building: b.id, chunk: b.ck, zone: czId, at: [Math.round(b.cx), Math.round(b.cz)] });
     for (const lm of lmExclusions) {
-      if (inHeroLandmarkExclusion(lm, b.cx, b.cz)) {
+      if (heroLandmarkHitsBuilding(lm, b.P, b.cx, b.cz)) {
         lmc.push({ building: b.id, chunk: b.ck, landmark: lm.id, at: [Math.round(b.cx), Math.round(b.cz)] });
         break;
       }
