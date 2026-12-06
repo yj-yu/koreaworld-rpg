@@ -139,10 +139,31 @@ function buildTerrainTileMesh(demBuf) {
     }
   }
 
+  const bs = computePosBoundingSphere(pos);
   return {
-    result: { tx, tz, empty: false, pos, norm, col, idx },
+    result: { tx, tz, empty: false, pos, norm, col, idx, bs },
     transfers: [pos.buffer, norm.buffer, col.buffer, idx.buffer],
   };
+}
+
+function computePosBoundingSphere(pos) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+  let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let k = 0; k < pos.length; k += 3) {
+    const x = pos[k], y = pos[k + 1], z = pos[k + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  if (x0 > x1) return [0, 0, 0, 0];
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  let maxR2 = 0;
+  for (let k = 0; k < pos.length; k += 3) {
+    const dx = pos[k] - cx, dy = pos[k + 1] - cy, dz = pos[k + 2] - cz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > maxR2) maxR2 = d2;
+  }
+  return [cx, cy, cz, Math.sqrt(maxR2)];
 }
 
 class GeoBuf {
@@ -165,8 +186,9 @@ class GeoBuf {
     const col = new Float32Array(this.c);
     const uv = new Float32Array(this.uv);
     const idx = new Uint32Array(this.i);
+    const bs = computePosBoundingSphere(pos);
     transfers.push(pos.buffer, norm.buffer, col.buffer, uv.buffer, idx.buffer);
-    return { pos, norm, col, uv, idx };
+    return { pos, norm, col, uv, idx, bs };
   }
 }
 
@@ -517,10 +539,48 @@ function buildChunkMesh(buf, lod) {
   }
 
   const transfers = [];
-  const t0 = trees0.length ? new Float32Array(trees0) : null;
-  const t1 = trees1.length ? new Float32Array(trees1) : null;
-  if (t0) transfers.push(t0.buffer);
-  if (t1) transfers.push(t1.buffer);
+  const n0 = trees0.length / 6;
+  const n1 = trees1.length / 6;
+  const totalTrees = n0 + n1;
+  let trees0Mats = null, trees1Mats = null, trunkMats = null, treeBs = null;
+  if (totalTrees > 0) {
+    trunkMats = new Float32Array(totalTrees * 16);
+    let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity;
+    let tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
+    const fillKind = (src, count, kind, trunkOffset) => {
+      if (!count) return null;
+      const mats = new Float32Array(count * 16);
+      for (let k = 0; k < count; k++) {
+        const o = k * 6;
+        const x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rad = src[o + 4], rot = src[o + 5];
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        const sy = kind ? h * 0.42 : h * 0.8;
+        const py = y + h * 0.25;
+        const m = k * 16;
+        mats[m] = c * rad; mats[m + 2] = -sn * rad; mats[m + 5] = sy;
+        mats[m + 8] = sn * rad; mats[m + 10] = c * rad;
+        mats[m + 12] = x; mats[m + 13] = py; mats[m + 14] = z; mats[m + 15] = 1;
+
+        const tm = (trunkOffset + k) * 16;
+        const tsy = h * 0.35;
+        trunkMats[tm] = c * 1.6; trunkMats[tm + 2] = -sn * 1.6; trunkMats[tm + 5] = tsy;
+        trunkMats[tm + 8] = sn * 1.6; trunkMats[tm + 10] = c * 1.6;
+        trunkMats[tm + 12] = x; trunkMats[tm + 13] = y; trunkMats[tm + 14] = z; trunkMats[tm + 15] = 1;
+
+        const pad = rad * 1.6 + 2;
+        if (x - pad < tx0) tx0 = x - pad; if (x + pad > tx1) tx1 = x + pad;
+        if (y < ty0) ty0 = y; if (y + h + 4 > ty1) ty1 = y + h + 4;
+        if (z - pad < tz0) tz0 = z - pad; if (z + pad > tz1) tz1 = z + pad;
+      }
+      transfers.push(mats.buffer);
+      return mats;
+    };
+    trees0Mats = fillKind(trees0, n0, 0, 0);
+    trees1Mats = fillKind(trees1, n1, 1, n0);
+    transfers.push(trunkMats.buffer);
+    const cx = (tx0 + tx1) * 0.5, cy = (ty0 + ty1) * 0.5, cz = (tz0 + tz1) * 0.5;
+    treeBs = [cx, cy, cz, Math.hypot(tx1 - cx, ty1 - cy, tz1 - cz)];
+  }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
   const roadSegs = isNear ? ways.filter(w => w.c <= 6).map(w => ({ c: w.c, w: w.w, pts: w.pts })) : null;
@@ -534,7 +594,7 @@ function buildChunkMesh(buf, lod) {
       road: roadB.pack(transfers),
       water: waterB.pack(transfers),
       line: lineB.pack(transfers),
-      trees0: t0, trees1: t1,
+      trees0Mats, trees1Mats, trunkMats, treeBs,
       coll: isNear ? coll : null,
       roadSegs,
     },

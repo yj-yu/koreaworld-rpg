@@ -22,18 +22,26 @@ function hashStr(s) {
   return h >>> 0;
 }
 
-/**
- * shops: [[x, z, yawInt, catId, name], ...] (최대 32개)
- * 반환: 단일 THREE.Mesh (userData.ownMat = true, userData.isSign = true)
- */
-export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
+const COLS = 4;
+const CW = 256;
+const CH = 64;
+
+function prepareSignItems(shops) {
   if (!shops || !shops.length) return null;
   const maxN = Math.min(32, shops.length);
-  const COLS = 4;
-  const ROWS = Math.max(1, Math.ceil(maxN / COLS));
-  const CW = 256, CH = 64;
-  const W = COLS * CW, H = ROWS * CH;
+  const items = [];
+  for (let k = 0; k < maxN; k++) {
+    const s = shops[k];
+    const name = String(s[4] || '').slice(0, 11);
+    if (!name) continue;
+    items.push([s[0], s[1], s[2], s[3], name]);
+  }
+  if (!items.length) return null;
+  const rows = Math.max(1, Math.ceil(items.length / COLS));
+  return { items, W: COLS * CW, H: rows * CH };
+}
 
+function createSignCanvas(W, H) {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -41,81 +49,75 @@ export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
   const g = canvas.getContext('2d', { alpha: false });
   g.fillStyle = '#111';
   g.fillRect(0, 0, W, H);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  return { canvas, g };
+}
 
-  const pos = new Float32Array(maxN * 12);
-  const norm = new Float32Array(maxN * 12);
-  const uv = new Float32Array(maxN * 8);
-  const idx = new Uint16Array(maxN * 6);
-  let valid = 0;
+function drawAndBakeSign(g, item, idx, W, H, heightAt, pos, norm, uv, indices) {
+  const [x, z, yawInt, catId, name] = item;
+  const col = idx % COLS, row = (idx / COLS) | 0;
+  const ox = col * CW, oy = row * CH;
+  const palGroup = PALETTES[catId] || PALETTES[5];
+  const [bg, fg] = palGroup[hashStr(name) % palGroup.length];
 
-  for (let k = 0; k < maxN; k++) {
-    const [x, z, yawInt, catId, rawName] = shops[k];
-    const name = String(rawName || '').slice(0, 11);
-    if (!name) continue;
+  g.fillStyle = bg;
+  g.fillRect(ox + 2, oy + 2, CW - 4, CH - 4);
+  g.strokeStyle = 'rgba(255,255,255,0.28)';
+  g.lineWidth = 3;
+  g.strokeRect(ox + 5, oy + 5, CW - 10, CH - 10);
 
-    const col = valid % COLS, row = (valid / COLS) | 0;
-    const ox = col * CW, oy = row * CH;
-    const palGroup = PALETTES[catId] || PALETTES[5];
-    const [bg, fg] = palGroup[hashStr(name) % palGroup.length];
-
-    g.fillStyle = bg;
-    g.fillRect(ox + 2, oy + 2, CW - 4, CH - 4);
-    g.strokeStyle = 'rgba(255,255,255,0.28)';
-    g.lineWidth = 3;
-    g.strokeRect(ox + 5, oy + 5, CW - 10, CH - 10);
-
-    let textX = ox + CW * 0.5;
-    if (catId === 2) {
-      g.fillStyle = '#10b981';
-      g.fillRect(ox + 16, oy + 25, 22, 8);
-      g.fillRect(ox + 23, oy + 18, 8, 22);
-      textX = ox + CW * 0.55;
-    }
-
-    const fontSize = name.length <= 5 ? 30 : name.length <= 8 ? 25 : 21;
-    g.font = `800 ${fontSize}px Pretendard, "Noto Sans KR", sans-serif`;
-    g.fillStyle = fg;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(name, textX, oy + CH * 0.52, CW - 28);
-
-    const yaw = yawInt * 0.01;
-    const hw = Math.min(2.4, Math.max(1.35, name.length * 0.22 + 0.6));
-    const hh = 0.44;
-    const y = heightAt(x, z) + 3.9;
-    const nx = Math.sin(yaw), nz = Math.cos(yaw);
-    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-
-    const u0 = (ox + 2) / W, u1 = (ox + CW - 2) / W;
-    const v1 = 1 - (oy + 2) / H, v0 = 1 - (oy + CH - 2) / H;
-
-    const po = valid * 12, uo = valid * 8, io = valid * 6, bv = valid * 4;
-    const ax = x - rx * hw, az = z - rz * hw;
-    const bx = x + rx * hw, bz = z + rz * hw;
-
-    pos[po] = ax; pos[po + 1] = y - hh; pos[po + 2] = az;
-    pos[po + 3] = bx; pos[po + 4] = y - hh; pos[po + 5] = bz;
-    pos[po + 6] = bx; pos[po + 7] = y + hh; pos[po + 8] = bz;
-    pos[po + 9] = ax; pos[po + 10] = y + hh; pos[po + 11] = az;
-
-    for (let q = 0; q < 12; q += 3) { norm[po + q] = nx; norm[po + q + 1] = 0; norm[po + q + 2] = nz; }
-    uv[uo] = u0; uv[uo + 1] = v0; uv[uo + 2] = u1; uv[uo + 3] = v0;
-    uv[uo + 4] = u1; uv[uo + 5] = v1; uv[uo + 6] = u0; uv[uo + 7] = v1;
-    idx[io] = bv; idx[io + 1] = bv + 1; idx[io + 2] = bv + 2;
-    idx[io + 3] = bv; idx[io + 4] = bv + 2; idx[io + 5] = bv + 3;
-    valid++;
+  let textX = ox + CW * 0.5;
+  if (catId === 2) {
+    g.fillStyle = '#10b981';
+    g.fillRect(ox + 16, oy + 25, 22, 8);
+    g.fillRect(ox + 23, oy + 18, 8, 22);
+    textX = ox + CW * 0.55;
   }
 
-  if (!valid) return null;
+  const fontSize = name.length <= 5 ? 30 : name.length <= 8 ? 25 : 21;
+  g.font = `800 ${fontSize}px Pretendard, "Noto Sans KR", sans-serif`;
+  g.fillStyle = fg;
+  g.fillText(name, textX, oy + CH * 0.52, CW - 28);
+
+  const yaw = yawInt * 0.01;
+  const hw = Math.min(2.4, Math.max(1.35, name.length * 0.22 + 0.6));
+  const hh = 0.44;
+  const y = heightAt(x, z) + 3.9;
+  const nx = Math.sin(yaw), nz = Math.cos(yaw);
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+
+  const u0 = (ox + 2) / W, u1 = (ox + CW - 2) / W;
+  const v1 = 1 - (oy + 2) / H, v0 = 1 - (oy + CH - 2) / H;
+
+  const po = idx * 12, uo = idx * 8, io = idx * 6, bv = idx * 4;
+  const ax = x - rx * hw, az = z - rz * hw;
+  const bx = x + rx * hw, bz = z + rz * hw;
+
+  pos[po] = ax; pos[po + 1] = y - hh; pos[po + 2] = az;
+  pos[po + 3] = bx; pos[po + 4] = y - hh; pos[po + 5] = bz;
+  pos[po + 6] = bx; pos[po + 7] = y + hh; pos[po + 8] = bz;
+  pos[po + 9] = ax; pos[po + 10] = y + hh; pos[po + 11] = az;
+
+  for (let q = 0; q < 12; q += 3) { norm[po + q] = nx; norm[po + q + 1] = 0; norm[po + q + 2] = nz; }
+  uv[uo] = u0; uv[uo + 1] = v0; uv[uo + 2] = u1; uv[uo + 3] = v0;
+  uv[uo + 4] = u1; uv[uo + 5] = v1; uv[uo + 6] = u0; uv[uo + 7] = v1;
+  indices[io] = bv; indices[io + 1] = bv + 1; indices[io + 2] = bv + 2;
+  indices[io + 3] = bv; indices[io + 4] = bv + 2; indices[io + 5] = bv + 3;
+}
+
+function finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
 
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(valid === maxN ? pos : pos.subarray(0, valid * 12), 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(valid === maxN ? norm : norm.subarray(0, valid * 12), 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(valid === maxN ? uv : uv.subarray(0, valid * 8), 2));
-  geo.setIndex(new THREE.BufferAttribute(valid === maxN ? idx : idx.subarray(0, valid * 6), 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeBoundingSphere();
 
   const mat = new THREE.MeshStandardMaterial({
@@ -134,4 +136,94 @@ export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   return mesh;
+}
+
+/**
+ * shops: [[x, z, yawInt, catId, name], ...] (최대 32개)
+ * 즉시 빌드 경로 (부팅 ensureInitial / shot() 전용)
+ */
+export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
+  const prep = prepareSignItems(shops);
+  if (!prep) return null;
+  const { items, W, H } = prep;
+  const n = items.length;
+  const { canvas, g } = createSignCanvas(W, H);
+  const pos = new Float32Array(n * 12);
+  const norm = new Float32Array(n * 12);
+  const uv = new Float32Array(n * 8);
+  const indices = new Uint16Array(n * 6);
+
+  for (let k = 0; k < n; k++) {
+    drawAndBakeSign(g, items[k], k, W, H, heightAt, pos, norm, uv, indices);
+  }
+  return finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity);
+}
+
+/**
+ * 프레임 예산(<= 1.8ms) 내 분할 래스터화 태스크 (실시간 스트리밍 · 고속 비행 히치 제로용)
+ */
+export function createSignChunkTask(shops, heightAt, emissiveIntensity = 0.08) {
+  const prep = prepareSignItems(shops);
+  if (!prep) return null;
+  const { items, W, H } = prep;
+  const n = items.length;
+
+  let canvas = null;
+  let g = null;
+  let pos = null;
+  let norm = null;
+  let uv = null;
+  let indices = null;
+  let cursor = 0;
+  let mesh = null;
+  let disposed = false;
+
+  return {
+    get total() { return n; },
+    get cursor() { return cursor; },
+    get done() { return !!mesh || disposed; },
+    step(deadlineMs, maxPerStep = 3, getEmissive = null) {
+      if (disposed || mesh) return mesh;
+      if (!canvas) {
+        ({ canvas, g } = createSignCanvas(W, H));
+        pos = new Float32Array(n * 12);
+        norm = new Float32Array(n * 12);
+        uv = new Float32Array(n * 8);
+        indices = new Uint16Array(n * 6);
+      }
+
+      let drawn = 0;
+      while (cursor < n && drawn < maxPerStep) {
+        if (drawn > 0 && performance.now() >= deadlineMs) break;
+        drawAndBakeSign(g, items[cursor], cursor, W, H, heightAt, pos, norm, uv, indices);
+        cursor++;
+        drawn++;
+      }
+
+      if (cursor >= n && !mesh) {
+        // 간판 래스터화 프레임과 GPU 텍스처 생성·업로드 프레임을 분리해 1.8ms 예산 초과 방지
+        if (drawn > 0) return null;
+        const em = typeof getEmissive === 'function' ? getEmissive() : emissiveIntensity;
+        mesh = finalizeSignMesh(canvas, pos, norm, uv, indices, em);
+        canvas = null;
+        g = null;
+        return mesh;
+      }
+      return null;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (canvas && !mesh) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      canvas = null;
+      g = null;
+      pos = null;
+      norm = null;
+      uv = null;
+      indices = null;
+    },
+  };
 }

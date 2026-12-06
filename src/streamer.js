@@ -5,7 +5,7 @@ import {
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
   decodeTerrainTile, decodeTerrainOverview,
 } from './chunk-format.js';
-import { buildSignChunkMesh } from './signs.js';
+import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { disposeObject3D } from './zero-hitch.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/$/, '');
@@ -251,7 +251,8 @@ function makeGeo(pack) {
   g.setAttribute('color', new THREE.BufferAttribute(pack.col, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(pack.uv, 2));
   g.setIndex(new THREE.BufferAttribute(pack.idx, 1));
-  g.computeBoundingSphere();
+  if (pack.bs) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(pack.bs[0], pack.bs[1], pack.bs[2]), pack.bs[3]);
+  else g.computeBoundingSphere();
   return g;
 }
 
@@ -261,7 +262,8 @@ function makeTerrainGeo(built) {
   g.setAttribute('normal', new THREE.BufferAttribute(built.norm, 3));
   g.setAttribute('color', new THREE.BufferAttribute(built.col, 3));
   g.setIndex(new THREE.BufferAttribute(built.idx, 1));
-  g.computeBoundingSphere();
+  if (built.bs) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(built.bs[0], built.bs[1], built.bs[2]), built.bs[3]);
+  else g.computeBoundingSphere();
   return g;
 }
 
@@ -320,7 +322,7 @@ export class ChunkCollider {
   }
 }
 
-// ── 원거리 HLOD 스카이라인 (2.5km~15km 단일 InstancedMesh) ──
+// ── 원거리 HLOD 스카이라인 (2.5km~15km 단일 InstancedMesh + 활성 Near/Mid 청크 마스킹) ──
 function buildHLODMesh(scene, blocks) {
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -329,6 +331,11 @@ function buildHLODMesh(scene, blocks) {
   const im = new THREE.InstancedMesh(geo, mat, blocks.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const c = new THREE.Color();
+  const byChunk = new Map();
+  const masked = new Uint8Array(blocks.length);
+  const chunkMasked = new Set();
+  let maskedCount = 0;
+
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     const y = heightAt(b.cx, b.cz) - 1.5;
@@ -337,6 +344,13 @@ function buildHLODMesh(scene, blocks) {
     im.setMatrixAt(i, m4);
     c.setRGB(b.r / 255, b.g / 255, b.b / 255, THREE.SRGBColorSpace);
     im.setColorAt(i, c);
+
+    const tx = Math.floor(b.cx / CHUNK_SIZE);
+    const tz = Math.floor(b.cz / CHUNK_SIZE);
+    const ck = (tx + 32768) * 65536 + (tz + 32768);
+    let list = byChunk.get(ck);
+    if (!list) byChunk.set(ck, list = []);
+    list.push(i);
   }
   im.instanceMatrix.needsUpdate = true;
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
@@ -344,7 +358,62 @@ function buildHLODMesh(scene, blocks) {
   im.receiveShadow = false;
   im.castShadow = false;
   scene.add(im);
-  return { mesh: im, blocks, mat };
+
+  function setChunkMasked(tx, tz, hide) {
+    const ck = (tx + 32768) * 65536 + (tz + 32768);
+    const wantHide = !!hide;
+    if (wantHide === chunkMasked.has(ck)) return false;
+    if (wantHide) chunkMasked.add(ck);
+    else chunkMasked.delete(ck);
+    const list = byChunk.get(ck);
+    if (!list) return false;
+
+    const arr = im.instanceMatrix.array;
+    const targetFlag = wantHide ? 1 : 0;
+    let minIdx = blocks.length;
+    let maxIdx = -1;
+
+    for (let j = 0; j < list.length; j++) {
+      const idx = list[j];
+      if (masked[idx] === targetFlag) continue;
+      masked[idx] = targetFlag;
+      const o = idx * 16;
+      if (wantHide) {
+        arr[o] = 0;
+        arr[o + 5] = 0;
+        arr[o + 10] = 0;
+        maskedCount++;
+      } else {
+        const b = blocks[idx];
+        arr[o] = b.w;
+        arr[o + 5] = b.h + 1.5;
+        arr[o + 10] = b.d;
+        maskedCount--;
+      }
+      if (idx < minIdx) minIdx = idx;
+      if (idx > maxIdx) maxIdx = idx;
+    }
+
+    if (maxIdx >= minIdx) {
+      if (im.instanceMatrix.version > 0 && maxIdx - minIdx < 128 && im.instanceMatrix.updateRanges.length < 32) {
+        im.instanceMatrix.addUpdateRange(minIdx * 16, (maxIdx - minIdx + 1) * 16);
+      } else if (im.instanceMatrix.updateRanges.length >= 32) {
+        im.instanceMatrix.clearUpdateRanges();
+      }
+      im.instanceMatrix.needsUpdate = true;
+    }
+    return maxIdx >= minIdx;
+  }
+
+  return {
+    mesh: im,
+    blocks,
+    mat,
+    masked,
+    setChunkMasked,
+    isChunkMasked: (tx, tz) => chunkMasked.has((tx + 32768) * 65536 + (tz + 32768)),
+    get maskedCount() { return maskedCount; },
+  };
 }
 
 // ── 메인 스트리머 ─────────────────────────────────────────
@@ -450,10 +519,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let nextCtrlId = 1;
   let abortedFetches = 0;
 
-  // 프레임 예산 GPU 커밋 큐 (<= 1.8 ms/frame)
-  const commitQueue = [];              // [{ kind: 'chunk'|'terrain', ... }]
-  let lastCommitMs = 0, lastCommitted = 0, totalCommitted = 0;
+  // 프레임 예산 GPU 커밋 큐 (<= 1.8 ms/frame) + 분할 상가 간판 큐
+  const FAST_SIGN_SPEED_MS = 28; // ~100 km/h 초과 고속 비행 시 간판 래스터화 스킵
+  const FAST_SIGN_ALT_M = 90;    // 고고도 비행 시 지상 간판 래스터화 스킵
+  const SIGN_MAX_DIST = 520;
+  const commitQueue = [];              // [{ kind: 'chunk'|'terrain', score, ... }]
+  const signQueue = new Map();         // key -> { key, tx, tz, task }
+  let lastCommitMs = 0, maxCommitMs = 0, overBudgetFrames = 0, lastCommitted = 0, totalCommitted = 0;
+  let skippedFastSigns = 0;
   let lastPosX = 0, lastPosZ = 0, hasPos = false;
+  let lastSpeed = 0, lastAltAbove = 0;
   let lastCamera = null;
   const _camDirScratch = new THREE.Vector3();
 
@@ -469,37 +544,27 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   let lodCfg = LOD_PRESETS.high;
 
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  function makeTreesInstanced(arr0, arr1) {
-    const out = [];
-    const n0 = arr0 ? arr0.length / 6 : 0;
-    const n1 = arr1 ? arr1.length / 6 : 0;
-    const total = n0 + n1;
-    if (!total) return out;
-    const it = new THREE.InstancedMesh(treeGeos.trunk, mats.trunk, total);
-    it.userData.sharedGeo = true;
-    let ti = 0;
-    const addKind = (arr, kind) => {
-      if (!arr || !arr.length) return;
-      const n = arr.length / 6;
-      const im = new THREE.InstancedMesh(kind ? treeGeos.blob : treeGeos.cone, kind ? mats.tree1 : mats.tree0, n);
-      im.userData.sharedGeo = true;
-      for (let k = 0; k < n; k++) {
-        const o = k * 6;
-        const x = arr[o], y = arr[o + 1], z = arr[o + 2], h = arr[o + 3], rad = arr[o + 4], rot = arr[o + 5];
-        q.setFromAxisAngle(up, rot);
-        p.set(x, y + h * 0.25, z); s.set(rad, kind ? h * 0.42 : h * 0.8, rad); m4.compose(p, q, s); im.setMatrixAt(k, m4);
-        p.set(x, y, z); s.set(1.6, h * 0.35, 1.6); m4.compose(p, q, s); it.setMatrixAt(ti++, m4);
-      }
-      im.computeBoundingSphere();
-      im.receiveShadow = shadowsEnabled;
-      out.push(im);
+  function attachTreesInstanced(g, built) {
+    const { trees0Mats, trees1Mats, trunkMats, treeBs } = built;
+    if (!trunkMats || !trunkMats.length) return;
+    const setTreeBounds = im => {
+      if (treeBs) im.boundingSphere = new THREE.Sphere(new THREE.Vector3(treeBs[0], treeBs[1], treeBs[2]), treeBs[3]);
+      else im.computeBoundingSphere();
     };
-    addKind(arr0, 0);
-    addKind(arr1, 1);
-    it.computeBoundingSphere();
-    out.push(it);
-    return out;
+    const addMesh = (geo, mat, matsArr, recvShadow) => {
+      if (!matsArr || !matsArr.length) return;
+      const count = matsArr.length >> 4;
+      const im = new THREE.InstancedMesh(geo, mat, count);
+      im.userData.sharedGeo = true;
+      im.instanceMatrix.array.set(matsArr);
+      im.instanceMatrix.needsUpdate = true;
+      im.receiveShadow = recvShadow;
+      setTreeBounds(im);
+      g.add(im);
+    };
+    addMesh(treeGeos.cone, mats.tree0, trees0Mats, shadowsEnabled);
+    addMesh(treeGeos.blob, mats.tree1, trees1Mats, shadowsEnabled);
+    addMesh(treeGeos.trunk, mats.trunk, trunkMats, false);
   }
 
   function assembleGroup(built) {
@@ -531,7 +596,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.line) {
       g.add(new THREE.Mesh(makeGeo(built.line), mats.line));
     }
-    if (built.trees0 || built.trees1) g.add(...makeTreesInstanced(built.trees0, built.trees1));
+    if (built.trunkMats) attachTreesInstanced(g, built);
     return g;
   }
 
@@ -711,6 +776,41 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (terrainInFlight.get(key) === token) terrainInFlight.delete(key);
   }
 
+  function cancelSignTask(key) {
+    const job = signQueue.get(key);
+    if (job) {
+      job.task?.dispose?.();
+      signQueue.delete(key);
+    }
+  }
+
+  function enqueueSignTask(key, tx, tz, signs) {
+    if (!signs?.length || signQueue.has(key)) return;
+    const entry = loaded.get(key);
+    if (!entry || entry.lod !== 'near' || entry.signMesh) return;
+    const task = createSignChunkTask(signs, heightAt, signGlowIntensity);
+    if (!task) { entry.pendingSigns = null; return; }
+    signQueue.set(key, { key, tx, tz, task });
+  }
+
+  function requestDeferredSigns(key, entry) {
+    if (entry.signFetching || !entry.meta?.sFile) return;
+    entry.signFetching = true;
+    fetchSigns(key, entry.meta, true).then(signs => {
+      entry.signFetching = false;
+      const cur = loaded.get(key);
+      if (!cur || cur !== entry || cur.lod !== 'near' || cur.signMesh) return;
+      cur.pendingSigns = signs;
+      if (signs?.length && lastSpeed <= FAST_SIGN_SPEED_MS && lastAltAbove <= FAST_SIGN_ALT_M) {
+        const cx = cur.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        const cz = cur.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        if (!hasPos || Math.hypot(cx - lastPosX, cz - lastPosZ) <= 560) {
+          enqueueSignTask(key, cur.tx, cur.tz, signs);
+        }
+      }
+    }).catch(() => { entry.signFetching = false; });
+  }
+
   function commitChunkPayload(entry) {
     const { key, meta, lod, built, signs, token } = entry;
     // 이미 다른 요청/언로드로 무효화된 경우 스킵 (immediate 요청은 중복 커밋만 회피)
@@ -726,12 +826,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (hasPos && Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) return;
     }
 
+    cancelSignTask(key);
     const prev = loaded.get(key);
     const group = assembleGroup(built);
     let signMesh = null;
+    let pendingSigns = null;
     if (lod === 'near' && signs?.length) {
-      signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
-      if (signMesh) group.add(signMesh);
+      if (entry.immediate) {
+        signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
+        if (signMesh) {
+          zeroHitch?.initTexture?.(signMesh.material?.map);
+          group.add(signMesh);
+        }
+      } else {
+        pendingSigns = signs;
+      }
     }
     root.add(group);
     if (prev) {
@@ -739,12 +848,25 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       disposeGroup(prev.group);
     }
     loaded.set(key, {
-      tx: meta.tx, tz: meta.tz, lod, group, signMesh,
+      tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
       roadSegs: built.roadSegs || (prev?.roadSegs || null),
       lastUsed: performance.now(),
     });
+    if (hlod) hlod.setChunkMasked(meta.tx, meta.tz, true);
     if (lod === 'near') collider.setChunk(key, built.coll || []);
     else collider.setChunk(key, null);
+
+    if (!entry.immediate && lod === 'near') {
+      if (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M) {
+        if (pendingSigns?.length || meta.sFile) skippedFastSigns++;
+      } else if (pendingSigns?.length) {
+        const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        if (!hasPos || Math.hypot(cx - lastPosX, cz - lastPosZ) <= 560) {
+          enqueueSignTask(key, meta.tx, meta.tz, pendingSigns);
+        }
+      }
+    }
   }
 
   function commitTerrainPayload(entry) {
@@ -772,27 +894,109 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     terrainLoaded.set(key, { tx, tz, mesh, lastUsed: performance.now() });
   }
 
+  function popNextCommitItem() {
+    if (commitQueue.length === 1) return commitQueue.pop();
+    let bestIdx = 0;
+    let bestScore = Infinity;
+    for (let i = 0; i < commitQueue.length; i++) {
+      const it = commitQueue[i];
+      const s = (it.score ?? 0) - (it.kind === 'terrain' ? 50 : 0);
+      if (s < bestScore) { bestScore = s; bestIdx = i; }
+    }
+    const item = commitQueue[bestIdx];
+    const last = commitQueue.pop();
+    if (bestIdx < commitQueue.length) commitQueue[bestIdx] = last;
+    return item;
+  }
+
+  function pickClosestSignJob() {
+    let bestKey = null;
+    let bestJob = null;
+    let bestDist = Infinity;
+    for (const [k, job] of signQueue) {
+      const cx = job.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+      const cz = job.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+      const d = hasPos ? Math.hypot(cx - lastPosX, cz - lastPosZ) : 0;
+      if (d < bestDist) { bestDist = d; bestKey = k; bestJob = job; }
+    }
+    return bestJob ? { key: bestKey, job: bestJob, dist: bestDist } : null;
+  }
+
   function flushCommits(budgetMs = 1.8) {
-    if (!commitQueue.length) {
+    const fastFlight = budgetMs > 0 && (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M);
+    const canProcessSigns = !fastFlight && signQueue.size > 0;
+    if (!commitQueue.length && !canProcessSigns) {
       lastCommitMs = 0;
       lastCommitted = 0;
       return 0;
     }
     const t0 = performance.now();
     let committed = 0;
+    let signWorked = false;
+    let signAttached = false;
+
     while (commitQueue.length) {
-      const item = commitQueue.shift();
+      if (committed > 0 && budgetMs > 0 && performance.now() - t0 >= budgetMs * 0.5) break;
+      const item = popNextCommitItem();
       if (item.kind === 'terrain') commitTerrainPayload(item);
       else commitChunkPayload(item);
       committed++;
       totalCommitted++;
       if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
     }
-    lastCommitMs = +(performance.now() - t0).toFixed(2);
+
+    // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행 시 스킵)
+    if (canProcessSigns && (budgetMs <= 0 || (!commitQueue.length && performance.now() - t0 < budgetMs * 0.6))) {
+      const deadline = budgetMs > 0 ? t0 + budgetMs * 0.78 : Infinity;
+      while (signQueue.size > 0) {
+        if (budgetMs > 0 && performance.now() >= deadline) break;
+        const picked = pickClosestSignJob();
+        if (!picked) break;
+        const { key: sk, job, dist } = picked;
+        const entry = loaded.get(sk);
+        if (!entry || entry.lod !== 'near' || entry.signMesh || (budgetMs > 0 && hasPos && dist > 580)) {
+          cancelSignTask(sk);
+          continue;
+        }
+        signWorked = true;
+        if (budgetMs <= 0) {
+          while (!job.task.done) {
+            const mesh = job.task.step(Infinity, 32, () => signGlowIntensity);
+            if (mesh) {
+              zeroHitch?.initTexture?.(mesh.material?.map);
+              entry.group.add(mesh);
+              entry.signMesh = mesh;
+              entry.pendingSigns = null;
+              signAttached = true;
+              break;
+            }
+          }
+          cancelSignTask(sk);
+        } else {
+          const mesh = job.task.step(deadline, 1, () => signGlowIntensity);
+          if (mesh) {
+            zeroHitch?.initTexture?.(mesh.material?.map);
+            entry.group.add(mesh);
+            entry.signMesh = mesh;
+            entry.pendingSigns = null;
+            signAttached = true;
+            cancelSignTask(sk);
+          }
+          break; // 프레임당 최대 1개 간판 청크만 진행해 1.8ms 예산 엄수
+        }
+      }
+    }
+
+    const elapsed = performance.now() - t0;
+    lastCommitMs = +elapsed.toFixed(2);
     lastCommitted = committed;
-    if (committed > 0) {
-      if (zeroHitch && lastCamera) zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
-      pumpQueues();
+    if (budgetMs > 0 && budgetMs < 50 && (committed > 0 || signWorked)) {
+      if (elapsed > maxCommitMs) maxCommitMs = lastCommitMs;
+      if (elapsed > budgetMs * 1.5) overBudgetFrames++;
+    }
+    if (committed > 0 || signAttached) {
+      if (zeroHitch && lastCamera) zeroHitch.cullChunkDetails(loaded, lastCamera, SIGN_MAX_DIST);
+      if (committed > 0) pumpQueues();
     }
     return committed;
   }
@@ -821,7 +1025,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           return;
         }
       }
-      const payload = { kind: 'terrain', key, tx, tz, built, immediate, token };
+      const payload = { kind: 'terrain', key, tx, tz, built, immediate, token, score: item.score ?? item.dist ?? 0 };
       if (immediate) commitTerrainPayload(payload);
       else commitQueue.push(payload);
     } catch (e) {
@@ -841,10 +1045,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       await workersReady;
       const ttx = Math.floor(meta.tx / 2), ttz = Math.floor(meta.tz / 2);
       const tKey = terrainTileKey(ttx, ttz);
+      const skipSignFetch = !immediate && (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M);
       const [raw, demRaw, signs] = await Promise.all([
         fetchRaw(key, meta, !immediate),
         fetchTerrainRaw(ttx, ttz, !immediate),
-        lod === 'near' ? fetchSigns(key, meta, !immediate) : Promise.resolve(null),
+        (lod === 'near' && !skipSignFetch) ? fetchSigns(key, meta, !immediate) : Promise.resolve(null),
       ]);
       // 10m DEM 타일이 존재하나 fetch가 중단(aborted)된 경우 저해상도 80m 개요 폴백 금지
       if (terrainTileSet.has(tKey) && !demRaw) {
@@ -871,7 +1076,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           return;
         }
       }
-      const payload = { kind: 'chunk', key, meta, lod, built, signs, immediate, token };
+      const payload = { kind: 'chunk', key, meta, lod, built, signs, immediate, token, score: item.score ?? item.dist ?? 0 };
       if (immediate) commitChunkPayload(payload);
       else commitQueue.push(payload);
     } catch (e) {
@@ -936,6 +1141,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         commitQueue.splice(i, 1);
       }
     }
+    for (const [k, job] of signQueue) {
+      const cx = job.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+      const cz = job.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+      if (Math.hypot(cx - x, cz - z) > 580) {
+        job.task?.dispose?.();
+        signQueue.delete(k);
+      }
+    }
     lastPosX = x; lastPosZ = z; hasPos = true;
   }
 
@@ -961,6 +1174,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
+    lastSpeed = vel ? Math.hypot(vel.x || 0, vel.y || 0, vel.z || 0) : 0;
+    lastAltAbove = pos.y - heightAt(pos.x, pos.z);
 
     // 매 프레임 1.8ms 예산 내로 완료된 워커 지오메트리를 점진적으로 GPU 커밋 (히치 제로)
     flushCommits(1.8);
@@ -971,7 +1186,19 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     if (zeroHitch && lastCamera) {
       zeroHitch.updateFrustum(lastCamera);
-      zeroHitch.cullChunkDetails(loaded, lastCamera, 520);
+      zeroHitch.cullChunkDetails(loaded, lastCamera, SIGN_MAX_DIST);
+    }
+
+    // 저속/보행 시 근접 청크의 지연 상가 간판 큐 복구
+    if (lastSpeed <= FAST_SIGN_SPEED_MS && lastAltAbove <= FAST_SIGN_ALT_M) {
+      for (const [k, entry] of loaded) {
+        if (entry.lod !== 'near' || entry.signMesh || signQueue.has(k)) continue;
+        const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+        if (Math.hypot(cx - pos.x, cz - pos.z) > 540) continue;
+        if (entry.pendingSigns?.length) enqueueSignTask(k, entry.tx, entry.tz, entry.pendingSigns);
+        else if (entry.meta?.sFile && !entry.signFetching) requestDeferredSigns(k, entry);
+      }
     }
 
     // 전방 시야 방향 + 이동 속도 벡터 결합
@@ -1075,9 +1302,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
+        cancelSignTask(key);
         root.remove(entry.group);
         disposeGroup(entry.group);
         loaded.delete(key);
+        if (hlod) hlod.setChunkMasked(entry.tx, entry.tz, false);
         collider.setChunk(key, null);
         inFlight.delete(key);
       }
@@ -1100,6 +1329,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const seenT = new Set();
       const cJobs = [];
       const cKeys = new Set();
+      const signHydrates = [];
 
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const cx = stx + dx, cz = stz + dz;
@@ -1120,6 +1350,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const cur = loaded.get(key);
         if (cur && cur.lod === 'near') {
           if (inFlight.get(key)?.lod === 'mid') inFlight.delete(key);
+          if (!cur.signMesh && meta.sFile) {
+            signHydrates.push((async () => {
+              const signs = cur.pendingSigns || await fetchSigns(key, meta, false);
+              if (loaded.get(key) === cur && !cur.signMesh && signs?.length) {
+                cancelSignTask(key);
+                const sm = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
+                if (sm) {
+                  zeroHitch?.initTexture?.(sm.material?.map);
+                  cur.group.add(sm);
+                  cur.signMesh = sm;
+                  cur.pendingSigns = null;
+                }
+              }
+            })());
+          }
           continue;
         }
         const token = nextFlightToken++;
@@ -1155,6 +1400,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       await Promise.all(tJobs.map(j => runTerrainJob(j, true).then(() => onProgress?.(++done / total))));
       // 2) 주변 3×3 도시 청크 즉시 빌드 & 커밋
       await Promise.all(cJobs.map(j => runChunkJob(j, true).then(() => onProgress?.(++done / total))));
+      if (signHydrates.length) await Promise.all(signHydrates);
       // 혹시 남은 커밋 큐도 즉시 비워 첫 프레임/shot() 일관성 보장
       flushCommits(0);
     } finally {
@@ -1193,6 +1439,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   }
 
+  function resetPerfCounters() {
+    lastCommitMs = 0;
+    maxCommitMs = 0;
+    overBudgetFrames = 0;
+    skippedFastSigns = 0;
+  }
+
   function stats() {
     let near = 0, mid = 0;
     for (const e of loaded.values()) { if (e.lod === 'near') near++; else mid++; }
@@ -1208,20 +1461,28 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       workers: poolSize,
       bytesFetched: totalBytesFetched,
       hlodBlocks: hlod ? hlod.blocks.length : 0,
+      hlodMasked: hlod ? hlod.maskedCount : 0,
+      hlodVisible: hlod ? (hlod.blocks.length - hlod.maskedCount) : 0,
       terrainLoaded: terrainLoaded.size,
       terrainCached: terrainDataCache.size,
       terrainTotal: terrainTileSet.size,
       zeroHitch: {
         commitQueue: commitQueue.length,
+        signQueue: signQueue.size,
         lastCommitMs,
+        maxCommitMs,
+        overBudgetFrames,
         lastCommitted,
         totalCommitted,
+        skippedFastSigns,
       },
     };
   }
 
   return {
     root, terrainGroup, mats, hlod, collider,
-    update, ensureInitial, preempt, flushCommits, nearestRoad, setQuality, setSignGlow, stats,
+    isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
+    update, ensureInitial, preempt, flushCommits, nearestRoad, setQuality, setSignGlow,
+    resetPerfCounters, stats,
   };
 }

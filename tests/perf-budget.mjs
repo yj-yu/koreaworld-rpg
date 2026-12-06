@@ -348,6 +348,31 @@ with sync_playwright() as p:
           busAlighted = !g.traffic.toggleBusRide();
         }
 
+        // [SENTINEL-03] HLOD 활성 Near/Mid 청크 마스킹 검증 헬퍼
+        const checkHlodMasking = () => {
+          const hlod = g.streamer.hlod;
+          if (!hlod) return { ok: true, violations: 0, maskedVerified: 0, visibleVerified: 0 };
+          const arr = hlod.mesh.instanceMatrix.array;
+          let violations = 0, maskedVerified = 0, visibleVerified = 0;
+          for (let i = 0; i < hlod.blocks.length; i++) {
+            const b = hlod.blocks[i];
+            const tx = Math.floor(b.cx / 500), tz = Math.floor(b.cz / 500);
+            const isLoaded = g.streamer.isChunkLoaded(tx, tz);
+            const o = i * 16;
+            const sx0 = arr[o], sy0 = arr[o + 5], sz0 = arr[o + 10];
+            const isZero = sx0 === 0 && sy0 === 0 && sz0 === 0;
+            if (isLoaded) {
+              if (!isZero) violations++;
+              else maskedVerified++;
+            } else {
+              if (sx0 <= 0 || sy0 <= 0 || sz0 <= 0) violations++;
+              else visibleVerified++;
+            }
+          }
+          return { ok: violations === 0, violations, maskedVerified, visibleVerified };
+        };
+        const hlodSnuCheck = checkHlodMasking();
+
         // 선점 취소(preempt) + 동시성 상한 + 청크/DEM 2회 왕복 GPU 무누수 검증
         const sx = g.st.pos.x, sz = g.st.pos.z;
         let peakInFlight = 0;
@@ -361,11 +386,11 @@ with sync_playwright() as p:
             g.streamer.flushCommits(0);
             let cur = g.streamer.stats();
             peakInFlight = Math.max(peakInFlight, cur.inFlight);
-            if (cur.inFlight === 0 && cur.queued === 0 && cur.commitQueueLen === 0) {
+            if (cur.inFlight === 0 && cur.queued === 0 && cur.commitQueueLen === 0 && cur.zeroHitch.signQueue === 0) {
               g.streamer.update(g.st.pos, null, true, g.camera);
               cur = g.streamer.stats();
               peakInFlight = Math.max(peakInFlight, cur.inFlight);
-              if (cur.inFlight === 0 && cur.queued === 0 && cur.commitQueueLen === 0) break;
+              if (cur.inFlight === 0 && cur.queued === 0 && cur.commitQueueLen === 0 && cur.zeroHitch.signQueue === 0) break;
             }
             await new Promise(r => setTimeout(r, 50));
           }
@@ -385,6 +410,32 @@ with sync_playwright() as p:
         await drainChunkCycle(0, 0);
         const postPreempt = g.streamer.stats();
         const postPreemptSnuActive = !!g.zones.get('snu')?.active;
+        const hlodCityCheck = checkHlodMasking();
+
+        // [SENTINEL-04] 500 km/h (140 m/s) 고속 비행 GPU 커밋 예산(<=1.8ms 목표) & 간판 분할 래스터 검증
+        g.streamer.resetPerfCounters();
+        g.setMode('fly');
+        g.st.camYaw = -Math.PI * 0.5;
+        g.st.camPitch = 0.04;
+        g.st.flyVel.set(140, 0, 0);
+        g.keys.add('KeyW');
+        g.keys.add('ShiftLeft');
+        for (let step = 0; step < 36; step++) {
+          g.tick(5, 1/60);
+          if (step === 17 || step === 35) g.renderer.render(g.scene, g.camera);
+          await new Promise(r => setTimeout(r, 30));
+        }
+        g.keys.delete('KeyW');
+        g.keys.delete('ShiftLeft');
+        const flightZH = g.streamer.stats().zeroHitch;
+        g.setMode('walk');
+        g.st.flyVel.set(0, 0, 0);
+        g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z);
+        for (let step = 0; step < 25; step++) {
+          g.tick(1, 1/60);
+          await new Promise(r => setTimeout(r, 15));
+        }
+        const postFlightZH = g.streamer.stats().zeroHitch;
 
         // 원거리 자치구 간 cross-district shot() 회귀 검증 (시청 (0,0) → 서울대입구역 ~9.9km)
         const crossShotInfo = await g.shot(37.4793, 126.9527, 189);
@@ -473,6 +524,10 @@ with sync_playwright() as p:
             maxAllowedInFlight,
             postPreempt,
             postPreemptSnuActive,
+            hlodSnuCheck,
+            hlodCityCheck,
+            flightZH,
+            postFlightZH,
         };
     }""")
 
@@ -536,6 +591,10 @@ try {
   assert.equal(report.postPreempt.queued, 0, `queued leak after preempt+settle: ${report.postPreempt.queued}`);
   assert.ok(report.postPreempt.near >= 4, `Expected >=4 near chunks at City Hall (0,0) in 25-gu map, got ${report.postPreempt.near}`);
   assert.equal(report.postPreemptSnuActive, false, 'Expected SNU zone deactivated when settled at City Hall (0,0)');
+  assert.ok(report.hlodSnuCheck.ok && report.hlodSnuCheck.maskedVerified > 0, `SENTINEL-03 HLOD active-chunk masking failed at SNU: ${JSON.stringify(report.hlodSnuCheck)}`);
+  assert.ok(report.hlodCityCheck.ok && report.hlodCityCheck.maskedVerified > 0, `SENTINEL-03 HLOD active-chunk masking failed at City Hall: ${JSON.stringify(report.hlodCityCheck)}`);
+  assert.equal(report.postFlightZH.overBudgetFrames, 0, `SENTINEL-04 500km/h flight commit spike: ${JSON.stringify(report.postFlightZH)}`);
+  assert.ok(report.postFlightZH.maxCommitMs <= 2.7, `SENTINEL-04 maxCommitMs too high: ${report.postFlightZH.maxCommitMs}ms`);
   assert.ok(report.crossShotStats.near >= 4, `Cross-district shot() dropped near chunks: got ${report.crossShotStats.near}`);
   assert.ok(report.crossShotStats.terrainLoaded >= 1, `Cross-district shot() dropped terrain DEM tiles: got ${report.crossShotStats.terrainLoaded}`);
   assert.ok(typeof report.crossShotInfo?.ground === 'number', `Cross-district shot() invalid ground height: ${report.crossShotInfo?.ground}`);
@@ -556,6 +615,8 @@ try {
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
+  console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (0 violations)`);
+  console.log(`  flight500:   maxCommitMs=${report.postFlightZH.maxCommitMs}ms, overBudget=${report.postFlightZH.overBudgetFrames}, skippedFastSigns=${report.flightZH.skippedFastSigns}`);
   console.log(`  terrainDEM:  loaded=${report.stats.terrainLoaded}/${report.stats.terrainTotal} (cached=${report.stats.terrainCached}, commitQ=${report.stats.commitQueueLen})`);
   console.log(`  preempt:     peakInFlight=${report.peakInFlight}/${report.maxAllowedInFlight}, postSettle inFlight=${report.postPreempt.inFlight}, CityHall near=${report.postPreempt.near}, aborted=${report.postPreempt.abortedFetches}`);
   console.log(`  crossShot:   City Hall -> SNU Station (~9.9km): near=${report.crossShotStats.near}, terrainLoaded=${report.crossShotStats.terrainLoaded}, ground=${report.crossShotInfo.ground}m`);

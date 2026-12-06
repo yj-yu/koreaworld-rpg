@@ -356,12 +356,19 @@ export function createZeroHitch({ renderer, scene, camera }) {
     }
   }
 
+  function initTexture(tex) {
+    if (tex && typeof renderer?.initTexture === 'function') {
+      renderer.initTexture(tex);
+    }
+  }
+
   return {
     updateFrustum,
     chunkInFrustum,
     scoreChunk,
     createCommitScheduler,
     prewarmShaders,
+    initTexture,
     createPlaceLabels,
     updateLabels,
     cullChunkDetails,
