@@ -356,8 +356,8 @@ export function createZeroHitch({ renderer, scene, camera }) {
       const dz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5 - cz;
       const d2 = dx * dx + dz * dz;
       if (entry.signMesh) entry.signMesh.visible = d2 <= maxSq;
-      const det = entry.group?.userData.det; // [T46] 기본 건물 근거리 디테일(청크 중심 450m 이내)
-      if (det) det.visible = d2 <= 202500;
+      const det = entry.group?.userData.det; // [T46·T49] 기본 건물 근거리 디테일: 청크 사각형까지 최근접 거리 180m 이내
+      if (det) det.visible = Math.hypot(Math.max(0, Math.abs(dx) - CHUNK_SIZE * 0.5), Math.max(0, Math.abs(dz) - CHUNK_SIZE * 0.5)) <= 180;
     }
   }
 

@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 08:38Z #51 T49 pass | ~30m | DC 105(shot 98/avatar 123/campus 48/lotte 69)/Near9+Mid6(2624) | reviewer(Codex) 리뷰 important 6건 중 5건+nit 1건 수정(경사 지붕 착지·콤보 판정·낙하산 초기화·저장 값 검증·shot 시야 판정·det 거리), 1건(모바일 DC 게이트)은 정책이라 BLOCKED. audit 0건, perf PASS, totalJS 359.3KB. 병행: 하위 에이전트 bldg-a/b/c 브랜치 작업 중.
 - 2026-12-07 08:23Z #50 T48 pass | ~25m | DC 105(shot 99/avatar 123/campus 50/lotte 70)/Near9+Mid6(2624) | 저층 공장 박공지붕(1,290동, 강판 청색/회색 추정색), 성수 공장 밀집 청크 육안 확인. audit 0건, perf PASS, worker 14.2KB, totalJS 359.1KB.
 - 2026-12-07 08:14Z #49 FUN-13 pass | ~10m | DC 105(shot 101/avatar 124/campus 50/lotte 70)/Near9+Mid6(2624) | 재미 회차: 물탱크 점프대(한 줄 변경, 번들 증가 측정 불가 수준). 브라우저 검증: 구로 물탱크 위 점프 최고점 2.42m vs 일반 옥상 0.85m. audit 0건, perf PASS, totalJS 359.0KB. avatar 시나리오 DC 124는 실행 간 흔들림(121~124) 범위로 PASS. 해 보는 법: 다세대 옥상의 물탱크(FUN-07)에 올라가 스페이스를 누르면 평소의 세 배 가까이 솟아올라 옆 건물의 한 층 높은 옥상으로 건너갈 수 있음.
 - 2026-12-07 08:12Z #48 T46 pass | ~20m | DC 105(shot 101/avatar 121/campus 50/lotte 70)/Near9+Mid6(2624) | 기본 건물 근거리 디테일 LOD: 디테일 메시 분리·450m 거리 숨김, 삼각형 −8.5%. 목동 근거리 발코니 표시 확인. audit 0건, perf PASS, totalJS 359.0KB.

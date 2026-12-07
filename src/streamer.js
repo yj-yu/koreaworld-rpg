@@ -462,6 +462,16 @@ function disposeGroup(g) {
 // 매 프레임 push() 경로 Zero-GC: 문자열 키·배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
 // 서울 청크 좌표 범위에서 충돌하지 않는 작은 정수 키.
 const collNumKey = (tx, tz) => tx * 65536 + tz;
+// [T49] 모임·박공지붕 충돌체: top=용마루 높이, ridge=[r1x,r1z,r2x,r2z,rise,halfW] → 용마루 선분 거리로 경사면 높이(처마=top-rise)
+function slopeTop(b, x, z) {
+  const r = b.ridge;
+  if (!r) return b.top;
+  const dx = r[2] - r[0], dz = r[3] - r[1], L = dx * dx + dz * dz;
+  const t = L ? Math.max(0, Math.min(1, ((x - r[0]) * dx + (z - r[1]) * dz) / L)) : 0;
+  const d = Math.hypot(x - r[0] - t * dx, z - r[1] - t * dz);
+  return b.top - r[4] * Math.min(1, d / r[5]);
+}
+
 export class ChunkCollider {
   constructor() {
     this.byChunk = new Map();
@@ -493,7 +503,7 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top) continue;
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
           const P = b.pts, n = P.length / 2;
           let inside = false, best = Infinity, qx = 0, qz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -532,14 +542,16 @@ export class ChunkCollider {
       if (!list) continue;
       for (let bi = 0; bi < list.length; bi++) {
         const b = list[bi];
-        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.top > y + step || b.top <= best) continue;
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+        const top = slopeTop(b, x, z);
+        if (top > y + step || top <= best) continue;
         const P = b.pts, n = P.length / 2;
         let inside = false;
         for (let i = 0, j = n - 1; i < n; j = i++) {
           const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
           if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
         }
-        if (inside) { best = b.top; this.lastRoof = b; }
+        if (inside) { best = top; this.lastRoof = b; }
       }
     }
     return best;
