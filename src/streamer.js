@@ -486,7 +486,7 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
 }
 
 // ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
-const _pxShared = { uNight: { value: 0.0 } };
+const _pxShared = { uNight: { value: 0.0 }, uFacadeFill: { value: 0 } };
 
 export function setParallaxNight(v) {
   _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
@@ -502,6 +502,7 @@ export function applyParallaxInterior(material, {
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     shader.uniforms.uRS = uRS;
     shader.uniforms.uRD = uRD;
     shader.vertexShader = shader.vertexShader
@@ -509,7 +510,7 @@ export function applyParallaxInterior(material, {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPxW=(modelMatrix*vec4(transformed,1.)).xyz;vPxN=normalize(mat3(modelMatrix)*objectNormal);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uNight,uRD;uniform vec2 uRS;varying vec3 vPxW,vPxN;
+uniform float uNight,uRD,uFacadeFill;uniform vec2 uRS;varying vec3 vPxW,vPxN;
 float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifdef USE_MAP
@@ -559,7 +560,8 @@ totalEmissiveRadiance=mix(totalEmissiveRadiance,re,pm*(1.-fr*.45));
 }
 roughnessFactor=mix(max(roughnessFactor,.52),min(roughnessFactor,.16),pm);
 }}}
-#endif`);
+#endif
+totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
   material.needsUpdate = true;
   return material;
@@ -711,11 +713,12 @@ function installWallDetail(mat, u) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     r01InjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
-uniform float uNight;
+uniform float uNight, uFacadeFill;
 uniform float uR01Giwa;
 uniform float uR01Granite;
 uniform sampler2D tR01GiwaA;
@@ -812,7 +815,8 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
     vec3 wTint = mix( resWarm, offCool, step( 0.66, wWh2 ) );
     totalEmissiveRadiance *= wTint * isLit * ( 0.45 + 0.85 * fract( wWh1 * 5.3 ) );
   }
-  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
+  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );
+  totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
   mat.customProgramCacheKey = () => 'r01-wall-detail-v2';
 }
@@ -821,12 +825,13 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
 function installShopDetail(mat) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vShW, vShN;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvShW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vShN = normalize( mat3( modelMatrix ) * objectNormal );');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uNight;
+uniform float uNight, uFacadeFill;
 varying vec3 vShW, vShN;
 float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }`)
       .replace('#include <color_fragment>', `
@@ -877,7 +882,8 @@ float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p +
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   vec3 warmRetail = vec3( 1.0, 0.80, 0.50 ) * mix( 0.14 + 0.10 * shCove, 1.35, uNight );
   vec3 signGlow = vec3( 0.88, 0.86, 0.82 ) * mix( 0.04, 0.68, uNight );
-  totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );`);
+  totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );
+  totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
   mat.customProgramCacheKey = () => 'seoul-shop-detail-v1';
 }
@@ -2721,6 +2727,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function setTod(preset) {
     setParallaxNight(preset?.nightFactor ?? 0);
+    _pxShared.uFacadeFill.value = preset?.facadeFill ?? 0;
   }
 
   return {

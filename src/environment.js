@@ -29,7 +29,7 @@ const TOD_PRESETS = [
     turbidity: 2.3, rayleigh: 0.5, mie: 0.0022,
     fogColor: 0x1b2637, fogNear: 210, fogFar: 3600,
     hemiSky: 0x657791, hemiGround: 0x353b48, hemiInt: 0.72,
-    sunColor: 0x9baecc, sunInt: 0.65, lightPhi: 64, groundFill: 0x3a414d, vegetationFill: 0x11182b,
+    sunColor: 0x9baecc, sunInt: 0.65, lightPhi: 64, groundFill: 0x3a414d, vegetationFill: 0x11182b, facadeFill: 0.012,
     envInt: 0.38, envGround: 0x1a202c, nightFactor: 1.0,
     wallGlow: 0.92, glassGlow: 0.72, shopGlow: 1.15,
   },
