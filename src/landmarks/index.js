@@ -1281,12 +1281,20 @@ export function createLandmarkManager({
   const blueRoofMaterial = mats.heritage.clone();
   blueRoofMaterial.emissive.setHex(0x193d78);
   const gateTimberMaterial = mats.heritage.clone();
+  for (const mat of [blueRoofMaterial, gateTimberMaterial]) {
+    for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(mat, slot, mat[slot]);
+  }
   gateTimberMaterial.emissive.setHex(0xffffff);
   gateTimberMaterial.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
   };
   allMats.push(blueRoofMaterial, gateTimberMaterial);
+  const heritageById = {
+    cheongwadae: blueRoofMaterial,
+    gwanghwamun: gateTimberMaterial,
+    'myeongdong-cathedral': gateTimberMaterial,
+  };
 
   // Zero-GC 프러스텀 컬링 스크래치
   const _projMat = new THREE.Matrix4();
@@ -1330,9 +1338,13 @@ export function createLandmarkManager({
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearGroup,
       farMesh,
+      heritageMaterial: heritageById[meta.id] ?? mats.heritage,
       loader: builder,
       nearLoaded: false,
+      nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지 — 지연 로딩 검증용)
       nearPromise: null,
+      nearGen: 0,         // 해제 세대: 해제 전 시작된 지연 조립 결과가 늦게 도착해도 다시 붙지 않게 한다
+      evictions: 0,
     };
     entries.push(entry);
 
@@ -1352,15 +1364,25 @@ export function createLandmarkManager({
   // [SENTINEL-08] 히어로 빌더 지연 로드: 청크 도착 → 기존과 동일한 조립·머티리얼·그림자 규칙으로 nearGroup을 채운다.
   let disposed = false;
   const NEAR_PREFETCH = 700; // Near 반경 진입 전 미리 받아 팝인 없이 전환
+  // [A14] LRU 메모리 해제: 프리페치 반경 + 히스테리시스 밖으로 벗어난 히어로 Near 지오메트리는 VRAM/힙에서 회수한다.
+  // (빌더 JS 모듈은 브라우저 모듈 캐시에 남으므로 재접근 시 네트워크 없이 즉시 재조립, 머티리얼은 공유라 해제하지 않음)
+  const NEAR_EVICT_MARGIN = 1500;
+  function clearNear(e) {
+    for (const child of e.nearGroup.children) child.geometry.dispose();
+    e.nearGroup.clear();
+    e.nearGroup.visible = false;
+    e.nearLoaded = false;
+    e.nearPromise = null;
+    e.nearGen++;
+  }
   function loadNear(e) {
     if (!e.nearPromise) {
+      const gen = e.nearGen;
       e.nearPromise = e.loader().then(builder => {
-        if (disposed) return e;
+        if (disposed || gen !== e.nearGen) return e;
         const asm = new LandmarkAssembler();
         builder(asm);
-        const heritage = e.id === 'cheongwadae' ? blueRoofMaterial
-          : e.id === 'gwanghwamun' || e.id === 'myeongdong-cathedral' ? gateTimberMaterial : mats.heritage;
-        const built = asm.buildGroup({ ...mats, heritage }, e.nearGroup.name, true);
+        const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
         for (const mesh of [...built.children]) e.nearGroup.add(mesh);
         if (e.id === 'peace-gate') {
           for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
@@ -1369,8 +1391,10 @@ export function createLandmarkManager({
           for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
         }
         e.nearLoaded = true;
+        e.nearFetched = true;
         return e;
-      }, err => {
+      }).catch(err => {
+        if (disposed || gen !== e.nearGen) return e;
         e.nearPromise = null; // 네트워크 실패 시 다음 접근에서 재시도
         console.warn('[landmarks] near builder load failed', e.id, err);
         return e;
@@ -1380,7 +1404,7 @@ export function createLandmarkManager({
   }
   // 촬영·텔레포트용: pos 기준 프리페치 반경 안 히어로 메시가 모두 준비될 때까지 대기
   function ensureNear(pos) {
-    if (!pos) return Promise.resolve([]);
+    if (disposed || !pos) return Promise.resolve([]);
     const jobs = [];
     for (const e of entries) {
       if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius + NEAR_PREFETCH) jobs.push(loadNear(e));
@@ -1419,7 +1443,7 @@ export function createLandmarkManager({
   }
 
   function update(pos, camera = null, elapsed = 0) {
-    if (!pos) return;
+    if (disposed || !pos) return;
     let frustum = null;
     if (camera?.isCamera) {
       if (zeroHitch) {
@@ -1453,9 +1477,13 @@ export function createLandmarkManager({
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
       }
 
-      if (!e.nearLoaded) {
-        const pre = e.nearRadius + NEAR_PREFETCH;
-        if (distanceSquared < pre * pre) loadNear(e);
+      const pre = e.nearRadius + NEAR_PREFETCH;
+      const evictR = pre + NEAR_EVICT_MARGIN;
+      if (e.nearPromise && distanceSquared > evictR * evictR) {
+        if (e.nearLoaded) e.evictions++;
+        clearNear(e);
+      } else if (!e.nearLoaded && distanceSquared < pre * pre) {
+        loadNear(e);
       }
       // 히어로 청크 도착 전에는 원거리 실루엣을 유지해 빈 화면(팝 홀)을 막는다
       const showNear = isNear && e.nearLoaded;
@@ -1475,21 +1503,25 @@ export function createLandmarkManager({
   }
 
   function stats() {
-    let nearVis = 0, farVis = 0;
+    let nearVis = 0, farVis = 0, nearResident = 0, evictions = 0;
     for (let i = 0; i < entries.length; i++) {
       if (entries[i].nearGroup.visible) nearVis++;
       if (entries[i].farMesh?.visible) farVis++;
+      if (entries[i].nearGroup.children.length) nearResident++;
+      evictions += entries[i].evictions;
     }
-    return { total: entries.length, nearVis, farVis, cutaway, tod: lastTodId };
+    return { total: entries.length, nearVis, farVis, nearResident, evictions, cutaway, tod: lastTodId };
   }
 
   function dispose() {
+    if (disposed) return;
     disposed = true;
     scene.remove(root);
     for (const e of entries) {
-      for (const child of e.nearGroup.children) child.geometry?.dispose?.();
+      clearNear(e);
       if (e.farMesh) e.farMesh.geometry?.dispose?.();
     }
+    root.clear();
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
     for (const detach of borrowedBindings) detach();
     glassTex.map?.dispose?.();

@@ -20,6 +20,7 @@
     "fetch-seoul-open": "node scripts/fetch-seoul-open.mjs",
     "check-apis": "node scripts/check-apis.mjs",
     "perf": "node tests/perf-budget.mjs",
+    "audit:assets": "node tests/asset-audit.mjs",
     "test:han-bridges": "node tests/han-bridges.mjs",
     "build-han-bridges": "node scripts/build-han-bridges.mjs"
   },
