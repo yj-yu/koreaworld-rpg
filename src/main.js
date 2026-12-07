@@ -204,6 +204,7 @@ let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let busStopsReal = null;
+let rooftopsReal = null, rooftopsPromise = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -458,9 +459,25 @@ async function ensureLandmarks() {
   return landmarksPromise;
 }
 
+async function ensureRooftops() {
+  if (rooftopsReal) return rooftopsReal;
+  if (!rooftopsPromise) {
+    rooftopsPromise = import('./props/rooftop-props.js').then(async ({ createRooftopProps }) => {
+      rooftopsReal = createRooftopProps({
+        scene, manifest, heightAt, streamer, coll,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      await rooftopsReal.readyPromise;
+      rooftopsReal.update(1, st.pos, env.tod);
+      return rooftopsReal;
+    });
+  }
+  return rooftopsPromise;
+}
+
 function ensureAll() {
   return Promise.all([
-    ensureFleet(), ensureAvatar(), ensureTraffic(),
+    ensureFleet(), ensureAvatar(), ensureTraffic(), ensureRooftops(),
     ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(), ensureLandmarks(),
   ]);
 }
@@ -1125,6 +1142,7 @@ $('start').onclick = () => {
   } catch {}
   void ensureSubway();
   void ensureTraffic();
+  void ensureRooftops();
   void ensureFleet();
   void ensureLandmarks();
   toast('📍 서울 25구 전역 개통 — U 지하철 · J 퀘스트·도감 · V 차고·항공 · N 날씨·바람길 · M 큰지도');
@@ -1152,6 +1170,7 @@ function loop() {
   hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
   busStopsReal?.update(dt, st.pos, env.tod);
+  rooftopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
@@ -1178,6 +1197,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
     busStopsReal?.update(dt, st.pos, env.tod);
+    rooftopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -1198,8 +1218,9 @@ window.__game = {
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
+  get rooftops() { return rooftopsReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,
