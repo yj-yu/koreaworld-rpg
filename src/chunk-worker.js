@@ -207,7 +207,7 @@ const SHOP_H = 4.2;
 const WALL = {
   0: [[0.84, 0.82, 0.78], [0.76, 0.72, 0.66], [0.88, 0.86, 0.82]],
   1: [[0.94, 0.93, 0.89], [0.90, 0.89, 0.86], [0.91, 0.88, 0.82], [0.86, 0.88, 0.90]],
-  2: [[0.72, 0.48, 0.39], [0.79, 0.60, 0.48], [0.84, 0.78, 0.69], [0.89, 0.86, 0.80], [0.68, 0.54, 0.47], [0.80, 0.72, 0.62]],
+  2: [[0.72, 0.48, 0.39], [0.79, 0.60, 0.48], [0.84, 0.78, 0.69], [0.89, 0.86, 0.80], [0.68, 0.54, 0.47], [0.80, 0.72, 0.62], [0.72, 0.48, 0.39], [0.62, 0.4, 0.33], [0.68, 0.54, 0.47]], // [T53] 적갈 벽돌 톤 비중 상향(절차적 추정색)
   3: [[0.74, 0.78, 0.82], [0.84, 0.84, 0.84], [0.66, 0.72, 0.78], [0.88, 0.84, 0.77]],
   4: [[0.72, 0.52, 0.44], [0.82, 0.80, 0.76], [0.76, 0.72, 0.66]],
   5: [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]],
@@ -458,6 +458,7 @@ function buildChunkMesh(buf, lod) {
   const detB = new GeoBuf(noWallDetail); // [T46] 근거리 전용 디테일(발코니·코어 옥탑·물탱크·실외기) — 청크 거리로 숨김
   const roadB = new GeoBuf(0), waterB = new GeoBuf(), lineB = new GeoBuf();
   const street = isNear ? makeRoadIndex(ch.roads, 4) : null;
+  const mainSt = isNear ? makeRoadIndex(ch.roads, 3) : null; // [T53] 다세대 상가 띠는 c≤3 도로변 위주
   const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
   const coll = [];
 
@@ -568,7 +569,9 @@ function buildChunkMesh(buf, lod) {
       let lo = base;
       if (shopOK && L >= 3) {
         const mx = (xi + xj) * 0.5, mz = (zi + zj) * 0.5;
-        if (street(mx + nx * 4, mz + nz * 4, 2) || street(mx + nx * 10, mz + nz * 10, 2) || street(mx + nx * 16, mz + nz * 16, 1)) {
+        // [T53] 다세대(k=2)는 c≤3 도로에 면하거나 건물 해시 22%만 상가 띠 — 골목 1층은 대부분 공동현관·필로티(절차적 추정)
+        if ((k !== 2 || mainSt(mx + nx * 4, mz + nz * 4, 2) || mainSt(mx + nx * 10, mz + nz * 10, 2) || rnd(Math.round(cx * 11), Math.round(cz * 11)) < 0.22) &&
+          (street(mx + nx * 4, mz + nz * 4, 2) || street(mx + nx * 10, mz + nz * 10, 2) || street(mx + nx * 16, mz + nz * 16, 1))) {
           const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
           const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
           const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, vb);
