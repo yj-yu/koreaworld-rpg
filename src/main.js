@@ -856,11 +856,46 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
   // [T34] 카메라 지점이 건물 풋프린트 안이거나 벽 0.3m 이내면 그 건물 벽이 후면 컬링돼 지붕·옥상 소품만 '부유'처럼 찍힌다 → 감사 경고 플래그
-  const ground = heightAt(x, z), eyeY = ground + eye;
+  // [T37] 감사 시점 좌표는 역 단위 근사치라 건물 안에 떨어질 수 있다 → 화각 앞이 트인 가장 가까운 바깥 지점(2~60m 나선 탐색)으로 옮기고 movedOut(m)로 보고
+  let movedOut = 0;
+  if (shotBlocked(x, z, eye) || !shotViewClear(x, z, eye, photo.h)) {
+    const free = nearestFreeSpot(x, z, eye, photo.h);
+    if (free) {
+      movedOut = Math.round(Math.hypot(free.x - x, free.z - z));
+      x = free.x; z = free.z;
+      await teleport(x, z);
+      photo.x = x; photo.z = z;
+      updateCamera(1 / 60);
+      landmarks.update(st.pos, camera, clock.elapsedTime);
+      zeroHitch.updateLabels(labels, camera, true);
+    }
+  }
+  const ground = heightAt(x, z);
+  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut };
+}
+function shotBlocked(x, z, eye) {
+  const eyeY = heightAt(x, z) + eye;
   _shotProbe.set(x, eyeY, z);
   const wallHit = coll.push(_shotProbe, 0.3, eyeY); // 랜드마크 풋프린트(온실 내부 등 의도된 실내 시점)는 제외
-  const insideBuilding = coll.roofAt(x, z, Infinity) > eyeY || !!(wallHit && !wallHit.b?._landmark);
-  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding };
+  return coll.roofAt(x, z, Infinity) > eyeY || !!(wallHit && !wallHit.b?._landmark);
+}
+function shotViewClear(x, z, eye, h, D = 15) { // 화각 ±40° 부채꼴 앞 D m 안에 건물 풋프린트가 없어야 '보이는' 시점
+  const eyeY = heightAt(x, z) + eye;
+  for (let k = -2; k <= 2; k++) {
+    const a = h + k * 0.35, fx = Math.sin(a), fz = -Math.cos(a);
+    for (let d = 3; d <= D; d += 3) if (coll.roofAt(x + fx * d, z + fz * d, Infinity) > eyeY) return false;
+  }
+  return true;
+}
+function nearestFreeSpot(x, z, eye, h) {
+  for (let r = 2; r <= 60; r += 2) {
+    const n = Math.max(8, Math.round(r * 1.6));
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (!shotBlocked(px, pz, eye) && shotViewClear(px, pz, eye, h)) return { x: px, z: pz };
+    }
+  }
+  return null;
 }
 const _shotProbe = new THREE.Vector3();
 function endShot() {

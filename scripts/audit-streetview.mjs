@@ -410,6 +410,7 @@ with sync_playwright() as p:
                 "x": shot_info.get("x", 0),
                 "z": shot_info.get("z", 0),
                 "insideBuilding": bool(shot_info.get("insideBuilding", False)),
+                "movedOut": shot_info.get("movedOut", 0),
                 "drawCalls": metrics["drawCalls"],
                 "triangles": metrics["triangles"],
                 "near": metrics["near"],
@@ -465,7 +466,8 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
       `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
       `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
       `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}` +
-      (r.insideBuilding ? ' | ⚠ camera inside/against building (walls culled)' : '')
+      (r.insideBuilding ? ' | ⚠ camera inside/against building (walls culled)' : '') +
+      (r.movedOut ? ` | ↪ moved ${r.movedOut}m out of building` : '')
     );
   }
   const inside = parsed.rows.filter(r => r.insideBuilding);
