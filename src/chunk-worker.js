@@ -267,6 +267,16 @@ function awning(B, xa, za, xb, zb, nx, nz, y, o, c) {
   for (const [n, f] of [[[nx * 0.4, o, nz * 0.4], 1], [[-nx * 0.4, -o, -nz * 0.4], 0.5]]) quad(B, s, ...n, ...c.map(v => v * f), 2);
 }
 
+// [BLDG-C] 옥상 난간(파라펫, 절차적 추정): 외벽 변 하나에 높이 1m·두께 0.15m 낮은 벽 — 바깥면(외벽 연장)·안쪽면 (변마다 독립 오프셋, 볼록 모서리는 겹쳐 닫힘)
+// C: 충돌체 목록 — 변마다 얇은 띠(top=옥상+1, bx/bz=소속 건물 식별)를 넣어 옥상 보행자가 테두리에서 막힘. 착지(roofAt step 0.6)는 띠를 옥상으로 고르지 않음
+// [BLDG-C3] 측면 외부 계단은 제거(리뷰 important 3: 차도·이웃 건물 침범 → 검사 코드 대비 worker 15KB 가드 여유 부족, 거리에서 잘 안 보여 우선순위 최하)
+function parapet(B, C, xi, zi, xj, zj, nx, nz, y, r, g, b, bx, bz) {
+  const ai = xi - nx * 0.15, ci = zi - nz * 0.15, aj = xj - nx * 0.15, cj = zj - nz * 0.15;
+  wq(B, xi, zi, xj, zj, y, y + 1, nx, nz, r, g, b);
+  wq(B, ai, ci, aj, cj, y, y + 1, -nx, -nz, r, g, b);
+  C.push({ pts: [xi, zi, xj, zj, aj, cj, ai, ci], x0: Math.min(xi, xj) - 0.2, z0: Math.min(zi, zj) - 0.2, x1: Math.max(xi, xj) + 0.2, z1: Math.max(zi, zj) + 0.2, top: y + 1, bx, bz });
+}
+
 // [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
 function insideWithMargin(P, n, x, z, m) {
   const m2 = m * m;
@@ -438,6 +448,8 @@ function buildChunkMesh(buf, lod) {
   const mainSt = isNear ? makeRoadIndex(ch.roads, 3) : null; // [T53] 다세대 상가 띠는 c≤3 도로변 위주
   const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
   const coll = [];
+  const DQ = []; // [BLDG-C] 지연 배치(파라펫): [검사점 xz..., 생성 함수, 높이 조건 Y] — 모든 건물 충돌체가 모인 뒤 검사
+
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) S 아닌 건물 안인지(S 생략 시 모든 건물)
   const bg = grid25(), inB = (x, z, S) => bg.at(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
@@ -538,6 +550,7 @@ function buildChunkMesh(buf, lod) {
       }
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && r < PILOTI_P;
+    const para = detailFacade && !glass && !hipRise && (k === 2 || (k === 1 && h < 15)) && h >= 9 && h < 20; // [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
 
     let per = 0, cano = k === 4 || k === 7; // [BLDG-B] cano: 학교·공공 현관 캐노피 1회
     for (let i = 0; i < n; i++) {
@@ -647,7 +660,9 @@ function buildChunkMesh(buf, lod) {
       }
       if (detailFacade) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
-        wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, ...cop.map(v => Math.min(1, v * copTone) * shade));
+        const [cr, cg, cb] = cop.map(v => Math.min(1, v * copTone) * shade);
+        wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, cr, cg, cb);
+        if (para) DQ.push([[(xi + xj) / 2 + nx * 0.05, (zi + zj) / 2 + nz * 0.05], () => parapet(detB, coll, xi, zi, xj, zj, nx, nz, top, cr, cg, cb, x0, z0), top + 1]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · 변 중점 바로 밖이 파라펫보다 높은 이웃 건물 안(데이터 겹침·맞벽)이면 가려지므로 생략
       }
       per += bays;
     }
@@ -686,7 +701,7 @@ function buildChunkMesh(buf, lod) {
           const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n);
           const px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45;
           const sz = 1.2 + hv * 0.8;
-          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4)) {
+          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4) && [-1, 1].every(a => [-1, 1].every(c => insideWithMargin(P, n, px + a * sz / 2, pz + c * sz / 2, 0.25)))) { // [BLDG-C] 네 모서리가 파라펫 안쪽선(0.15m)+0.1m 안
             const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
             box(detB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
@@ -743,6 +758,11 @@ function buildChunkMesh(buf, lod) {
       coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge });
     }
   }
+
+  // [BLDG-C] 지연 배치 검사: 검사점이 어느 건물 풋프린트(소유 건물 포함) 안이면 생략 — Y(파라펫 윗면)가 있으면 그보다 높은 건물만. 건물 충돌체 25m 격자 색인(보조 띠 bx 제외)
+  const GI = grid25(); // [통합] 공용 25m 격자 재사용
+  for (const b of coll) if (!b.bx) GI.add(b.x0, b.z0, b.x1, b.z1, b);
+  for (const [T, f, Y] of DQ) if (!T.some((x, i) => !(i & 1) && GI.at(x, T[i + 1]).some(b => !(b.top <= Y) && pointInPoly(x, T[i + 1], b.pts)))) f();
 
   // ── 길 · 노면 표시 ──
   // [SENTINEL-10] 한강 27개 교량 수면 회랑 위 평면 도로 띠(Overture/OSM 교량 way를 지형=수면 높이로 깐 중복) 마스킹
