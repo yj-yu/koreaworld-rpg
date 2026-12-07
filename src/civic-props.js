@@ -54,7 +54,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) {
     for (let i = 0; i < n; i++) {
       const [xi, zi, dx, dz, L, xj, zj] = edge(P, i, n);
       if (L < 12) continue;
-      const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * dz / L, nz = -sg * dx / L, qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
+      const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * uz, nz = -sg * ux, /* [BLDG-A5am] sg·dz/L = sg·uz(±1배라 비트 동일) */ qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
       if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9 — 워커 식, [BLDG-A5z] A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽 — 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
         if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Math.min(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
         continue;

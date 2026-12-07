@@ -1452,3 +1452,35 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - vite 실측 totalJS 383,961B = HEAD(fecbf113, B35 포함 383,864) **+97B**, 여유 39B.
 - **나머지 7종 + 아파트 외 civic**: 2,624청크 diff 0.
 - **게이트**(패치 적용 상태): build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(total 375.0KB < 가드, DC 104, 누수 0).
+
+## A5am 출력 동일 축약 4차 — 결과: −10B만(383,922 → 383,912), 목표 −150B는 출력 동일로는 불가
+대상 6파일(civic·sidewalk-boards·alley-pots·projecting-signs·wall-units·street-props) 중 main.js·streamer.js·chunk-worker 무접촉. 기준 8652d9c4.
+
+### 반영(git add)
+| 파일 | 변경 | vite 실측 |
+|---|---|---:|
+| `src/sidewalk-boards.js` | `createSidewalkBoards`를 화살표 함수로, 판 함수 인라인 | −7B |
+| `src/civic-props.js` | 아파트·공공 변 법선 `sg*dz/L` → `sg*uz`(±1배라 비트 동일, A5ag 때 vite 잡음으로 뺐던 후보) | −3B |
+
+### 시도했으나 0이거나 늘어난 것
+- 간판 차양 반폭 `0.54w − 0.324`를 for 초기화 변수로: 0B
+- A5ae·A5ag에서 이미 잰 공용부 후보(same·needsUpdate·signature roadsOf 등): 0 또는 증가
+- 소품 번들 minified 전체를 다시 읽음. 남은 반복은 이미 gzip이 압축하는 같은 문자열(좌표 배열·`Math.*`)이고, 함수 인라인·헬퍼 재사용 여지는 A19·A5o·A5s·A5ag에서 소진.
+
+### 출력이 바뀌는(디버그 API) 후보 — 리드 판단용, 미반영(vite 실측)
+| 후보 | 절감 | 영향 |
+|---|---:|---|
+| 공용부 `stats`(sliceMsMax·rebuildMsMax·jobs) 제거 | **−74B** | `__game.<소품>.stats` 사라짐. 코드·테스트 사용처 없음, 내 스케줄러 증명 도구 `a5v-sched.mjs`가 trace에 `stats.jobs`를 씀(도구 수정 필요) |
+| + api의 `cache` 노출 제거 | −77B(합) | 사용처 없음 |
+| 별칭(`.units`·`.signs`·`.pots`·`.boards`·`.poles`) 제거 | −36B | 보류 중(리드 결정) |
+- 셋을 다 넣으면 이번 −10B와 합쳐 약 −123B. −150B에는 여전히 못 미침.
+
+### 증명
+- **배치 해시**
+  - `.agent-shots/a5ag-place.mjs all`(a5z0 = HEAD 8652d9c4): 2,624청크 × 8종 diff 0
+  - `.agent-shots/a5am-place.mjs all`(civic을 아파트 가림 없이 비교 — 법선 변경이 아파트 캐노피 경로라 추가): civic 38,536 diff 0
+- **지오메트리**(`.agent-shots/a5ag-geo.mjs`): 8종 SAME
+- **스케줄러**(`.agent-shots/a5v-sched.mjs`): 3시나리오 md5 같음
+- **실브라우저**(`.agent-shots/a5af/count.py`, HEAD 빌드 대 최종 빌드): 3지점 전 항목·DC 같음. (−1033, −23)은 늘 흔들리는 지점이라 ±1~2(양방향).
+- **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(total 374.9KB, DC 104, 누수 0)
+- **여유**: 384,000 − 383,912 = **88B**. A5al 주차선(+97B)은 여전히 9B 부족. stats 제거(−74B)를 넣으면 들어감.
