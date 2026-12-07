@@ -657,7 +657,17 @@ export function createQuestManager({
     const photoN = Object.keys(state.photos).length;
     const gateN = Object.keys(state.gates).length;
     const level = 1 + Math.floor(Math.sqrt(state.xp / 80));
-    statsLine.textContent = `Lv.${level} · ${state.xp.toLocaleString()} XP · ₩${state.won.toLocaleString()} · 구 도감 ${visitedN}/25 · 사진 ${photoN}/${photoSpots.length} · 한양성문 ${gateN}/5`;
+    // [FUN-02] main.js 옥상 착지 도장(seoulworld.rooftops.v1: {구 이름: 최고 높이 m}) 진행도
+    let roofs = {};
+    try { roofs = JSON.parse(localStorage.getItem('seoulworld.rooftops.v1') || '{}') || {}; } catch { roofs = {}; }
+    const roofN = Object.keys(roofs).length;
+    let titles = {};
+    try { titles = JSON.parse(localStorage.getItem('seoulworld.rooftops.top.v1') || '{}') || {}; } catch { titles = {}; }
+    let hopBest = 0;
+    try { hopBest = +localStorage.getItem('seoulworld.roofhop.best.v1') || 0; } catch { hopBest = 0; }
+    let tankN = 0;
+    try { tankN = (JSON.parse(localStorage.getItem('seoulworld.tanks.v1') || '[]') || []).length; } catch { tankN = 0; }
+    statsLine.textContent = `Lv.${level} · ${state.xp.toLocaleString()} XP · ₩${state.won.toLocaleString()} · 구 도감 ${visitedN}/25 · 옥상 ${roofN}/25${hopBest > 1 ? ` · 콤보 ×${hopBest}` : ''}${tankN ? ` · 물탱크 ${tankN}` : ''} · 사진 ${photoN}/${photoSpots.length} · 한양성문 ${gateN}/5`;
 
     for (const b of tabBtns) b.classList.toggle('active', b.dataset.qtab === activeTab);
     bodyEl.replaceChildren();
@@ -696,7 +706,8 @@ export function createQuestManager({
         const card = document.createElement('div');
         card.className = 'qcard' + (got ? ' done' : '');
         const tag = d.status === 'enriched' ? '실데이터 구축' : d.landmark ? `특화: ${d.landmark}` : '좌표 준비';
-        card.innerHTML = `<b>${got ? '✅' : '⬜'} ${d.name} (${d.en})</b><small>${tag}</small><div class="qbtn-row"><button type="button">📍 이동</button></div>`;
+        const roofTag = (roofs[d.name] ? ` · 🏙️ 옥상 ${roofs[d.name]}m` : ' · 옥상 미도장') + (titles[d.name] ? ' 👑' : '');
+        card.innerHTML = `<b>${got ? '✅' : '⬜'} ${d.name} (${d.en})</b><small>${tag}${roofTag}</small><div class="qbtn-row"><button type="button">📍 이동</button></div>`;
         card.querySelector('button').onclick = async () => {
           toggle(false);
           await teleport(d.tx, d.tz);

@@ -188,6 +188,7 @@ export function createSubwaySystem({
   scene,
   origin = SEOUL_ORIGIN,
   heightAt,
+  sampleTerrainPair,
   mapRoads = null,
   streamer = null,
   onTeleport,
@@ -422,6 +423,7 @@ export function createSubwaySystem({
     if (totemMesh.instanceColor) totemMesh.instanceColor.needsUpdate = true;
   }
 
+  const stationHeights = new Float64Array(4);
   function refreshHeights() {
     let changed = false;
     for (let i = 0; i < stations.length; i++) {
@@ -435,8 +437,15 @@ export function createSubwaySystem({
           resnapped = true;
         }
       }
-      const ny = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
-      const nty = heightAt ? heightAt(st.totemX, st.totemZ) : st.totemY;
+      if (sampleTerrainPair) {
+        stationHeights[0] = st.exitX; stationHeights[1] = st.exitZ;
+        stationHeights[2] = st.totemX; stationHeights[3] = st.totemZ;
+        sampleTerrainPair(stationHeights);
+      } else {
+        stationHeights[0] = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
+        stationHeights[1] = heightAt ? heightAt(st.totemX, st.totemZ) : st.totemY;
+      }
+      const ny = stationHeights[0], nty = stationHeights[1];
       if (resnapped || Math.abs(ny - st.y) > 0.04 || Math.abs(nty - st.totemY) > 0.04) {
         st.y = ny;
         st.totemY = nty;

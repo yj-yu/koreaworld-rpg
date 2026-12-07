@@ -1,11 +1,11 @@
-﻿// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
+// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, pointInPoly, bounds,
+  createChunkStreamer, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, detectSeoulDistrict } from './districts.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
@@ -47,7 +47,7 @@ const sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.14;
 scene.add(sun, sun.target);
 
 // 그림자 맵 텍셀 스냅 단위 (280m / 2048 ≈ 0.1367m) — 그림자 울렁임(swimming) 제거
@@ -71,6 +71,10 @@ try {
       if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
       return r.json();
     }).then(setSeoulDongs),
+    fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
+      if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
+      return r.json();
+    }).then(setSeoulDistrictBoundaries).catch(error => console.warn('Seoul district boundary fallback:', error)),
   ]);
 
   await step('전역 지형 개요 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);
@@ -84,7 +88,7 @@ try {
 
   initTerrainOverview(manifest.grid, overviewBuf);
   await step('지형 스커트 · 한강 교량 27개 생성 중…', 0.50);
-  buildTerrainOverview(scene);
+  const terrainOverview = buildTerrainOverview(scene);
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
   await step('Web Worker 스트리머 초기화 중…', 0.60);
@@ -104,7 +108,7 @@ try {
   }, { origin: manifest.origin, coll, isCutaway: () => !!env?.cutaway });
 
   env = createEnvironment({
-    renderer, scene, sky, sun, sunDir, hemi, streamer,
+    renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial: terrainOverview?.mat,
     landmarks: {
       setTod: p => landmarksReal?.setTod?.(p),
       setCutaway: on => landmarksReal?.setCutaway?.(on),
@@ -127,7 +131,6 @@ const WORLD_BOUNDS = {
   z0: Math.min(B.z0, seoulZ0),
   z1: Math.max(B.z1, seoulZ1),
 };
-const boundary = manifest.boundary || [];
 
 function clampWorld(p) {
   p.x = Math.min(WORLD_BOUNDS.x1 - 5, Math.max(WORLD_BOUNDS.x0 + 5, p.x));
@@ -381,7 +384,7 @@ async function ensureSubway() {
       }),
     ]).then(([{ createSubwaySystem }, stationsRaw]) => {
       subwayReal = createSubwaySystem({
-        scene, origin: manifest.origin, heightAt,
+        scene, origin: manifest.origin, heightAt, sampleTerrainPair,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
@@ -702,9 +705,96 @@ const _flyRight = new THREE.Vector3();
 const _flyWant = new THREE.Vector3();
 const _camFwd = new THREE.Vector3(0, 0, -1);
 
+// [FUN-01] 옥상 착지 도장: 기본 건물 옥상(지면 +8m 이상)에 처음 내려선 자치구마다 도장 + 최고 높이 기록
+const ROOF_STAMP_KEY = 'seoulworld.rooftops.v1';
+const ROOF_STAMP_MIN = 8;
+let roofStamps = null;
+// [T49] 저장 값이 유효한 JSON이어도 타입이 다르면 기본값(예: tanks에 {}가 저장된 경우)
+function loadStore(key, isArr) {
+  try { const v = JSON.parse(localStorage.getItem(key)); if (isArr ? Array.isArray(v) : v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* 손상 값은 무시 */ }
+  return isArr ? [] : {};
+}
+function landedOnRoof(roof, ground) {
+  const rel = roof - ground;
+  if (rel < ROOF_STAMP_MIN) return;
+  const gu = detectDistrictName(st.pos.x, st.pos.z);
+  if (!gu) return;
+  if (!roofStamps) {
+    roofStamps = loadStore(ROOF_STAMP_KEY);
+  }
+  checkRoofTitle(gu, rel);
+  const prev = roofStamps[gu] || 0, h = Math.round(rel);
+  if (h <= prev) return;
+  roofStamps[gu] = h;
+  try { localStorage.setItem(ROOF_STAMP_KEY, JSON.stringify(roofStamps)); } catch { /* 저장 불가 환경은 세션 내 기록만 */ }
+  const n = Object.keys(roofStamps).length;
+  toast(prev ? `🏙️ ${gu} 옥상 최고 기록 경신 ${prev}m → ${h}m` : `🏙️ 옥상 착지! ${gu} 첫 옥상 도장 (${h}m) · ${n}/25구`);
+}
+
+// [FUN-05] 옥상 연속 착지 콤보: 지면을 밟지 않고 '다른' 옥상(높이 0.25m+ 차이 또는 6m+ 떨어진 지점)에 연달아 착지할 때마다 +1
+const ROOF_HOP_KEY = 'seoulworld.roofhop.best.v1';
+let hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0;
+function roofHop(roof) {
+  // [T49·T52] 같은 건물(그 위 물탱크 포함: tank.bx,bz = 소속 건물 x0,z0)로 다시 내려앉으면 콤보 아님 — 물탱크↔자기 옥상 왕복 누적 방지
+  const b = coll.lastRoof, h = hopB;
+  if (hopN && b && h && (b.bx ?? b.x0) === (h.bx ?? h.x0) && (b.bz ?? b.z0) === (h.bz ?? h.z0)) return;
+  if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
+  hopY = roof; hopB = b;
+  if (++hopN < 2) return;
+  if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
+  const rec = hopN > hopBest;
+  if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
+  toast(`🦘 옥상 연속 착지 ×${hopN} ↓${Math.round(hopDrop)}m${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
+}
+
+// [FUN-07] 옥상 물탱크 정복: 처음 올라선 물탱크마다 1개(위치 키로 구분, 최대 500개 저장)
+const TANK_KEY = 'seoulworld.tanks.v1';
+let tanks = null;
+function tankCheck() {
+  const b = coll.lastRoof;
+  if (!b?.tank) return;
+  if (!tanks) tanks = loadStore(TANK_KEY, true);
+  const key = Math.round(b.x0) + ',' + Math.round(b.z0);
+  if (tanks.includes(key)) return;
+  tanks.push(key);
+  if (tanks.length > 500) tanks.shift();
+  try { localStorage.setItem(TANK_KEY, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
+  toast(tanks.length % 10 ? `🛢️ 물탱크 정복! · ${tanks.length}개째` : `🛢️🎉 물탱크 ${tanks.length}개 돌파!`);
+}
+
+// [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
+const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
+let roofRecords = null;
+function checkRoofTitle(gu, rel) {
+  const x = st.pos.x, z = st.pos.z;
+  (roofRecords ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
+    const r = rec[gu];
+    if (!r || Math.abs(rel - r[0]) > 3 || Math.hypot(x - r[1], z - r[2]) > 40) return;
+    const got = loadStore(ROOF_TITLE_KEY);
+    if (got[gu]) return;
+    got[gu] = 1;
+    try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
+    toast(`👑 ${gu} 최고 옥상 정복! (${Math.round(r[0])}m) · 칭호 ${Object.keys(got).length}/25 — 360° 전망`);
+    vistaT = VISTA_S;
+  });
+}
+
 function updateWalk(dt) {
-  if (fleet.paraOpen && fleet.updateParachuteMotion(person, keys, dt, velVec)) {
-    return;
+  if (fleet.paraOpen) {
+    const y0 = st.pos.y;
+    if (fleet.updateParachuteMotion(person, keys, dt, velVec)) {
+      // 낙하산 하강 중 기본 건물 옥상을 통과하면 그 자리에 착지 (fleet 모듈은 지형만 인식)
+      const roof = coll.roofAt(st.pos.x, st.pos.z, y0);
+      if (roof > -Infinity && st.pos.y <= roof) {
+        st.pos.y = roof; st.vy = 0; st.onGround = true;
+        fleet.stowParachute(true);
+        person.position.copy(st.pos);
+        roofHop(roof);
+        landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
+        tankCheck();
+      } else if (!fleet.paraOpen) { hopN = 0; hopY = NaN; hopDrop = 0; } // [T49] 낙하산 지면 착지도 콤보 종료
+      return;
+    }
   }
   const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -721,10 +811,19 @@ function updateWalk(dt) {
     st.walkPhase += dt * sp * 1.7;
   } else st.walkPhase *= 0.85;
   coll.push(st.pos, 0.35, st.pos.y + 0.5);
-  const g = heightAt(st.pos.x, st.pos.z);
-  if (keys.has('Space') && st.onGround) { st.vy = 6; st.onGround = false; }
+  const terrain = heightAt(st.pos.x, st.pos.z);
+  // 기본 건물 옥상도 지면으로 취급 (현재 발 높이 기준 0.6m 이내 단차까지 올라섬)
+  const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
+  const g = roof > terrain ? roof : terrain;
+  const wasAir = !st.onGround;
+  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m)
+  if (keys.has('Space') && st.onGround) { st.vy = g === roof && coll.lastRoof?.tank ? 10 : 6; st.onGround = false; }
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
-  if (st.pos.y <= g) { st.pos.y = g; st.vy = 0; st.onGround = true; }
+  if (st.pos.y <= g) {
+    st.pos.y = g; st.vy = 0; st.onGround = true;
+    if (wasAir && g === roof) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); }
+    if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
+  } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
   person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0);
   const u = person.userData, s = Math.sin(st.walkPhase) * (moving ? (run ? 0.9 : 0.6) : 0);
@@ -795,8 +894,55 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   zeroHitch.updateLabels(labels, camera, true);
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
-  return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
+  // [T34] 카메라 지점이 건물 풋프린트 안이거나 벽 0.3m 이내면 그 건물 벽이 후면 컬링돼 지붕·옥상 소품만 '부유'처럼 찍힌다 → 감사 경고 플래그
+  // [T37] 감사 시점 좌표는 역 단위 근사치라 건물 안에 떨어질 수 있다 → 화각 앞이 트인 가장 가까운 바깥 지점(2~60m 나선 탐색)으로 옮기고 movedOut(m)로 보고
+  let movedOut = 0;
+  // [T49] snap=0(정확한 대조 좌표)이면 건물 안일 때만 이동
+  if (shotBlocked(x, z, eye) || (snap && !shotViewClear(x, z, eye, photo.h, photo.p, fov))) {
+    const free = nearestFreeSpot(x, z, eye, photo.h, photo.p, fov);
+    if (free) {
+      movedOut = Math.round(Math.hypot(free.x - x, free.z - z));
+      x = free.x; z = free.z;
+      await teleport(x, z);
+      photo.x = x; photo.z = z;
+      updateCamera(1 / 60);
+      landmarks.update(st.pos, camera, clock.elapsedTime);
+      zeroHitch.updateLabels(labels, camera, true);
+    }
+  }
+  const ground = heightAt(x, z);
+  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut };
 }
+function shotBlocked(x, z, eye) {
+  const eyeY = heightAt(x, z) + eye;
+  _shotProbe.set(x, eyeY, z);
+  const wallHit = coll.push(_shotProbe, 0.3, eyeY); // 랜드마크 풋프린트(온실 내부 등 의도된 실내 시점)는 제외
+  return coll.roofAt(x, z, Infinity) > eyeY || !!(wallHit && !wallHit.b?._landmark);
+}
+function shotViewClear(x, z, eye, h, p = 0, fov = 65, D = 15) { // 실제 수평 화각 부채꼴 앞 D m 안에 눈높이보다 높은 건물이 없어야 '보이는' 시점
+  // [T52] 각 방향 시선(실제 pitch)의 높이보다 높은 지붕이 있으면 막힘, 시선이 지면 아래로 가면 그 방향 종료
+  const eyeY = heightAt(x, z) + eye, hf = Math.atan(Math.tan(fov * Math.PI / 360) * camera.aspect), tp = Math.tan(p);
+  for (let k = -2; k <= 2; k++) {
+    const a = h + k * hf * 0.5, fx = Math.sin(a), fz = -Math.cos(a);
+    for (let d = 3; d <= D; d += 3) {
+      const px = x + fx * d, pz = z + fz * d, ry = eyeY + d * tp;
+      if (ry < heightAt(px, pz)) break;
+      if (coll.roofAt(px, pz, Infinity) > ry) return false;
+    }
+  }
+  return true;
+}
+function nearestFreeSpot(x, z, eye, h, p, fov) {
+  for (let r = 2; r <= 60; r += 2) {
+    const n = Math.max(8, Math.round(r * 1.6));
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (!shotBlocked(px, pz, eye) && shotViewClear(px, pz, eye, h, p, fov)) return { x: px, z: pz };
+    }
+  }
+  return null;
+}
+const _shotProbe = new THREE.Vector3();
 function endShot() {
   photo = null;
   if (Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }
@@ -812,8 +958,8 @@ function updateSunShadow(tx, ty, tz) {
 
 function updateCameraFog(heightAboveGround) {
   const alt = Math.max(0, heightAboveGround);
-  scene.fog.near = 950 + alt * 3;
-  scene.fog.far = 11500 + alt * 6;
+  scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5;
+  scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;
   const targetFar = Math.max(24000, alt * 10);
   if (Math.abs(camera.far - targetFar) > 25) {
     camera.far = targetFar;
@@ -821,6 +967,9 @@ function updateCameraFog(heightAboveGround) {
   }
 }
 
+const VISTA_S = 6;
+const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+let vistaT = 0;
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -839,6 +988,11 @@ function updateCamera(dt) {
     let d = st.car.yaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     st.camYaw += d * Math.min(1, dt * 2.5);
     st.camPitch += (0.22 - st.camPitch) * Math.min(1, dt * 1.5);
+  }
+  // [FUN-04] 구 최고 옥상 칭호 직후 6초 360° 전망 회전 (이동 키 입력 시 즉시 종료)
+  if (vistaT > 0) {
+    vistaT = MOVE_KEYS.some(k => keys.has(k)) ? 0 : vistaT - dt;
+    st.camYaw += dt * Math.PI * 2 / VISTA_S;
   }
   const target = tmp.copy(st.pos); target.y += st.mode === 'drive' ? 1.8 : 1.6;
   const d = st.camDist;
@@ -883,7 +1037,6 @@ function mergeSubwayStations(list) {
 const namedB = manifest.namedBuildings || [];
 
 function detectDistrictName(x, z) {
-  if (boundary.length && pointInPoly(x, z, boundary)) return '관악구';
   const lat = manifest.origin.lat - z / manifest.origin.kz;
   const lon = manifest.origin.lon + x / manifest.origin.kx;
   return detectSeoulDistrict(lat, lon)?.name || null;
@@ -909,7 +1062,7 @@ function updateHud(dt) {
   }
   $('near').textContent = (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
-  zeroHitch.updateLabels(labels, camera, !!photo, 8);
+  zeroHitch.updateLabels(labels, camera, !!photo, vistaT > 0 ? 10 : 8);
 }
 
 // ── 처음 놓기 & 셰이더 사전 워밍업 ──────────────────────────
@@ -988,7 +1141,7 @@ function loop() {
   streamer.update(st.pos, velVec, false, camera);
   zones.update(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
-  hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
+  hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);

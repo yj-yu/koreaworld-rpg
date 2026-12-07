@@ -3,12 +3,13 @@ import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
-  decodeTerrainTile, decodeTerrainOverview,
+  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
-import { TERRAIN_COVER_COLORS } from './terrain-cover.js';
+import { HAN_BRIDGE_PACKED } from './han-bridge-data.js';
+import { loadGlbGeometries } from './glb-lite.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -129,13 +130,16 @@ function rnd(a, b) {
 }
 
 // ── 원거리 개요 지형 스커트 (단일 1 Draw Call, -1.5m 하강해 고해상도 타일과 Z-fighting 방지) ──
+
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.22 });
+  installTerrainDetail(mat);
   const { nx, nz, x0, z0, cell, heights: H, cover: CV } = OV;
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
   const DEPRESS = 1.5;
+  const gc = [0, 0, 0];
 
   let k = 0;
   for (let j = 0; j < nz; j++) {
@@ -146,15 +150,17 @@ export function buildTerrainOverview(scene) {
       pos[k * 3 + 1] = y - DEPRESS;
       pos[k * 3 + 2] = z0 + j * cell;
       const cv = CV[q];
-      const c = TERRAIN_COVER_COLORS[cv] || TERRAIN_COVER_COLORS[0];
+      const c = COVER_COL[cv] || COVER_COL[0];
       const sx = H[j * nx + Math.min(i + 1, nx - 1)] - H[j * nx + Math.max(i - 1, 0)];
       const sz = H[Math.min(j + 1, nz - 1) * nx + i] - H[Math.max(j - 1, 0) * nx + i];
       const slope = Math.hypot(sx, sz) / (2 * cell);
       const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
       const jit = 0.94 + rnd(i, j) * 0.12;
-      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
+      gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2];
+      groundMottle(cv, x0 + i * cell, z0 + j * cell, gc);
+      col[k * 3] = (gc[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (gc[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (gc[2] * (1 - rock) + 0.58 * rock) * jit;
     }
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -185,20 +191,41 @@ export function buildTerrain(scene) {
 
 // ── 공유 프로시저럴 텍스처 & 야간 발광 맵 ───────────────────
 function windowTexture(nightGlow = false) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffd996'; g.fillRect(24, 32, 36, 56);
-    g.fillStyle = '#ffe8b8'; g.fillRect(68, 32, 36, 56);
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    const panes = [[49, 62, 74, 30], [133, 62, 74, 30], [49, 101, 74, 84], [133, 101, 74, 84]];
+    for (const [x, y, w, h] of panes) {
+      const grd = g.createLinearGradient(0, y, 0, y + h);
+      grd.addColorStop(0, '#fff2d2'); grd.addColorStop(1, '#e8c488');
+      g.fillStyle = grd; g.fillRect(x, y, w, h);
+    }
   } else {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-    const grd = g.createLinearGradient(0, 30, 0, 96);
-    grd.addColorStop(0, '#5d7286'); grd.addColorStop(1, '#3a4856');
-    g.fillStyle = grd; g.fillRect(22, 30, 84, 62);
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(22, 30, 84, 8);
-    g.fillStyle = '#e6e6e6'; g.fillRect(62, 30, 4, 62);
-    g.fillStyle = '#d0d0d0'; g.fillRect(16, 92, 96, 6);
+    // Architectural precast cladding with floor slab ledge, panel seam, recessed window & sill
+    g.fillStyle = '#f3f2ef'; g.fillRect(0, 0, 256, 256);
+    // Horizontal floor slab spandrel band & cast lip shadow
+    g.fillStyle = '#e5e3de'; g.fillRect(0, 0, 256, 12); g.fillRect(0, 244, 256, 12);
+    g.fillStyle = 'rgba(28,32,38,.20)'; g.fillRect(0, 12, 256, 5);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 242, 256, 3);
+    // Subtle vertical precast panel joint seams
+    g.fillStyle = 'rgba(30,34,40,.14)'; g.fillRect(0, 0, 3, 256); g.fillRect(253, 0, 3, 256);
+    // Outer window reveal shadow + header lintel
+    g.fillStyle = 'rgba(20,24,30,.28)'; g.fillRect(39, 51, 178, 143);
+    g.fillStyle = '#404850'; g.fillRect(42, 54, 172, 138);
+    // Inner reflective architectural glass gradient
+    const grd = g.createLinearGradient(0, 60, 0, 186);
+    grd.addColorStop(0, '#5a738b'); grd.addColorStop(0.45, '#3b4e62'); grd.addColorStop(1, '#263340');
+    g.fillStyle = grd; g.fillRect(48, 60, 160, 126);
+    // Subtle upper sky bounce highlight inside glass
+    g.fillStyle = 'rgba(220,238,255,.16)'; g.fillRect(48, 60, 160, 22);
+    // Dark anodized aluminum mullions & upper transom
+    g.fillStyle = '#2d343c'; g.fillRect(125, 58, 6, 130); g.fillRect(46, 94, 164, 5);
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(126, 58, 2, 130);
+    // Protruding concrete sill + cast underside shadow
+    g.fillStyle = '#e7e5e0'; g.fillRect(34, 192, 188, 11);
+    g.fillStyle = '#bab7b0'; g.fillRect(34, 201, 188, 3);
+    g.fillStyle = 'rgba(20,24,30,.22)'; g.fillRect(38, 204, 180, 9);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
@@ -228,25 +255,200 @@ function glassTexture(nightGlow = false) {
 }
 
 function shopTexture(nightGlow = false) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff'; g.fillRect(4, 3, 120, 28);
-    g.fillStyle = '#ffe5b0'; g.fillRect(10, 44, 108, 74);
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#d8d2c6'; g.fillRect(26, 22, 146, 20);
+    const ng = g.createLinearGradient(0, 84, 0, 230);
+    ng.addColorStop(0, '#ffe8be'); ng.addColorStop(0.5, '#f0be74'); ng.addColorStop(1, '#8c6538');
+    g.fillStyle = ng; g.fillRect(10, 84, 150, 146); g.fillRect(172, 84, 74, 146);
+    g.fillStyle = 'rgba(20,16,12,.38)'; g.fillRect(10, 154, 150, 10); g.fillRect(10, 198, 150, 32);
   } else {
-    g.fillStyle = '#3b4148'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 34);
-    g.fillStyle = 'rgba(0,0,0,.55)'; for (let i = 0; i < 4; i++) g.fillRect(18 + i * 24, 10, 16, 14);
-    const grd = g.createLinearGradient(0, 40, 0, 124);
-    grd.addColorStop(0, '#2a3a48'); grd.addColorStop(1, '#55697a');
-    g.fillStyle = grd; g.fillRect(6, 40, 116, 84);
-    g.fillStyle = 'rgba(255,236,200,.35)'; g.fillRect(6, 40, 116, 30);
-    g.fillStyle = '#3b4148'; g.fillRect(62, 40, 4, 84);
+    // Authentic Seoul ground-floor retail facade: matte architectural fascia + dark steel storefront + granite plinth
+    g.fillStyle = '#2b3036'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#e8e6e2'; g.fillRect(0, 4, 256, 60);
+    g.fillStyle = '#262b30'; g.fillRect(0, 0, 256, 5); g.fillRect(0, 62, 256, 8);
+    g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(12, 12, 232, 42);
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(26, 24, 96, 7); g.fillRect(26, 36, 62, 4);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(198, 22, 32, 20);
+    g.fillStyle = 'rgba(10,12,16,.48)'; g.fillRect(0, 70, 256, 12);
+    const grd = g.createLinearGradient(0, 82, 0, 234);
+    grd.addColorStop(0, '#32404e'); grd.addColorStop(0.48, '#1e2833'); grd.addColorStop(1, '#2b3640');
+    g.fillStyle = grd; g.fillRect(8, 82, 240, 152);
+    // Warm recessed interior ceiling glow & subtle display shelving depth
+    const warm = g.createLinearGradient(0, 82, 0, 150);
+    warm.addColorStop(0, 'rgba(255,224,174,.44)'); warm.addColorStop(1, 'rgba(255,224,174,0)');
+    g.fillStyle = warm; g.fillRect(8, 82, 240, 68);
+    g.fillStyle = 'rgba(255,232,196,.18)'; g.fillRect(22, 148, 124, 4); g.fillRect(22, 178, 124, 3);
+    // Soft vertical plate-glass reflection ribbons
+    g.fillStyle = 'rgba(205,228,248,.14)'; g.fillRect(28, 82, 22, 150); g.fillRect(96, 82, 14, 150); g.fillRect(192, 82, 20, 150);
+    g.fillStyle = '#22262b';
+    g.fillRect(0, 70, 8, 166); g.fillRect(248, 70, 8, 166);
+    g.fillRect(162, 70, 8, 166); g.fillRect(8, 198, 154, 4);
+    g.fillStyle = '#b4bcc4'; g.fillRect(176, 148, 4, 42);
+    g.fillStyle = '#4e4c49'; g.fillRect(0, 234, 256, 22);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 234, 256, 3);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  return t;
+}
+
+// Anti-halo RGB fill for alpha-cutout textures: transparent pixels inherit foliage color so mipmaps never bleed black
+function bleedTransparentRgb(ctx, size, r, g, b) {
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 16) { d[i] = r; d[i + 1] = g; d[i + 2] = b; }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// 512x512 procedural RGBA botanical broadleaf leaf-spray card (Zelkova / Ginkgo) with sky-peek gaps
+function foliageBroadleafTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  let seed = 40217;
+  const prng = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // Delicate branching woody twigs radiating from spray base
+  g.lineCap = 'round';
+  const stems = [
+    [256, 488, 256, 130, 6.5],
+    [256, 405, 138, 255, 4.4], [256, 395, 378, 250, 4.4],
+    [256, 310, 118, 170, 3.6], [256, 305, 394, 165, 3.6],
+    [256, 225, 162, 102, 3.0], [256, 220, 352, 98, 3.0],
+    [188, 322, 102, 315, 2.8], [326, 316, 412, 308, 2.8],
+  ];
+  g.strokeStyle = 'rgba(92,76,58,0.95)';
+  for (const [x0, y0, x1, y1, w] of stems) {
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x0, y0);
+    g.quadraticCurveTo((x0 + x1) * 0.5 + (prng() - 0.5) * 26, (y0 + y1) * 0.5 + (prng() - 0.5) * 18, x1, y1);
+    g.stroke();
+  }
+
+  // Draw crisp serrated botanical leaf (neutral sunlit sage-white so vertex colors drive species hue & AO)
+  const drawLeaf = (cx, cy, ang, len, wid, tone) => {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(ang);
+    const l0 = Math.round(168 + tone * 76);
+    const l1 = Math.round(186 + tone * 64);
+    const l2 = Math.round(140 + tone * 58);
+    const grd = g.createLinearGradient(0, 0, len, 0);
+    grd.addColorStop(0, `rgb(${l0 - 28},${l1 - 24},${l2 - 22})`);
+    grd.addColorStop(0.6, `rgb(${l0},${l1},${l2})`);
+    grd.addColorStop(1, `rgb(${Math.min(255, l0 + 18)},${Math.min(255, l1 + 14)},${Math.min(255, l2 + 8)})`);
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(0, 0);
+    const teeth = 4;
+    for (let i = 1; i <= teeth; i++) {
+      const t = i / (teeth + 0.5);
+      const env = Math.sin(t * Math.PI);
+      g.lineTo(len * (t - 0.05), -wid * env * 0.86);
+      g.lineTo(len * t, -wid * env * 1.05);
+    }
+    g.lineTo(len, 0);
+    for (let i = teeth; i >= 1; i--) {
+      const t = i / (teeth + 0.5);
+      const env = Math.sin(t * Math.PI);
+      g.lineTo(len * t, wid * env * 1.05);
+      g.lineTo(len * (t - 0.05), wid * env * 0.86);
+    }
+    g.closePath();
+    g.fill();
+    // Subtle central midrib vein
+    g.strokeStyle = 'rgba(235,245,215,0.28)';
+    g.lineWidth = 1.3;
+    g.beginPath(); g.moveTo(2, 0); g.lineTo(len * 0.86, 0); g.stroke();
+    g.restore();
+  };
+
+  // Layer 1: Deeper shaded back leaves along stems + Layer 2: Sunlit outer leaves (total ~82 leaves with airy gaps)
+  for (let pass = 0; pass < 2; pass++) {
+    for (const [x0, y0, x1, y1] of stems) {
+      const dx = x1 - x0, dy = y1 - y0;
+      const baseAng = Math.atan2(dy, dx);
+      const count = pass === 0 ? 5 : 4;
+      for (let i = 0; i < count; i++) {
+        const t = 0.22 + (i / Math.max(1, count - 1)) * 0.78 + (prng() - 0.5) * 0.08;
+        const px = x0 + dx * t + (prng() - 0.5) * 28;
+        const py = y0 + dy * t + (prng() - 0.5) * 24;
+        const side = (i % 2 === 0 ? 1 : -1) * (0.42 + prng() * 0.65);
+        const len = (pass === 0 ? 46 : 38) + prng() * 28;
+        const wid = len * (0.34 + prng() * 0.14);
+        const tone = pass === 0 ? (0.12 + prng() * 0.38) : (0.50 + prng() * 0.48);
+        drawLeaf(px, py, baseAng + side, len, wid, tone);
+      }
+      if (pass === 1) {
+        drawLeaf(x1, y1, baseAng + (prng() - 0.5) * 0.35, 40 + prng() * 20, 16 + prng() * 6, 0.72 + prng() * 0.26);
+      }
+    }
+  }
+  bleedTransparentRgb(g, S, 185, 202, 154);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// 512x512 procedural RGBA Korean Red Pine needle-tuft rosette card with airy spiky silhouettes
+function foliagePineTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  let seed = 40239;
+  const prng = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+
+  g.lineCap = 'round';
+  // Radiating reddish-brown woody pine shoots
+  const hubs = [
+    [256, 260], [170, 210], [344, 214], [148, 304], [362, 300],
+    [212, 146], [302, 148], [254, 344], [116, 248], [396, 248],
+    [256, 186], [194, 272], [320, 270], [182, 356], [332, 354],
+    [256, 114],
+  ];
+  g.strokeStyle = 'rgba(116,74,50,0.95)';
+  g.lineWidth = 4.2;
+  for (let i = 1; i < hubs.length; i++) {
+    g.beginPath(); g.moveTo(256, 268);
+    g.quadraticCurveTo(256 + (hubs[i][0] - 256) * 0.45, 268 + (hubs[i][1] - 268) * 0.55, hubs[i][0], hubs[i][1]);
+    g.stroke();
+  }
+
+  // Dense radiating fascicles of crisp pine needles (darker inner -> sunlit outer needle tips)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let h = 0; h < hubs.length; h++) {
+      const [hx, hy] = hubs[h];
+      const nNeedles = pass === 0 ? 18 : 16;
+      for (let i = 0; i < nNeedles; i++) {
+        const ang = (i / nNeedles) * Math.PI * 2 + prng() * 0.32;
+        const len = (pass === 0 ? 44 : 36) + prng() * 44;
+        const tone = pass === 0 ? (0.14 + prng() * 0.35) : (0.50 + prng() * 0.48);
+        const r = Math.round(145 + tone * 82);
+        const gv = Math.round(174 + tone * 74);
+        const b = Math.round(138 + tone * 64);
+        g.strokeStyle = `rgb(${r},${gv},${b})`;
+        g.lineWidth = pass === 0 ? (3.0 + prng() * 1.4) : (2.1 + prng() * 1.1);
+        const ex = hx + Math.cos(ang) * len;
+        const ey = hy + Math.sin(ang) * len;
+        const mx = hx + Math.cos(ang + (prng() - 0.5) * 0.16) * len * 0.52;
+        const my = hy + Math.sin(ang + (prng() - 0.5) * 0.16) * len * 0.52;
+        g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+      }
+    }
+  }
+  bleedTransparentRgb(g, S, 166, 192, 152);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -281,6 +483,88 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
     };
     img.src = assetUrl(relPath);
   });
+}
+
+// ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
+const _pxShared = { uNight: { value: 0.0 }, uFacadeFill: { value: 0 } };
+
+export function setParallaxNight(v) {
+  _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+export function applyParallaxInterior(material, {
+  roomScale = [0.5, 1.0],
+  depth = 0.72,
+  cacheKey = 'seoul-parallax-glass-v1',
+} = {}) {
+  const uRS = { value: new THREE.Vector2(roomScale[0], roomScale[1]) };
+  const uRD = { value: depth };
+  material.customProgramCacheKey = () => cacheKey;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
+    shader.uniforms.uRS = uRS;
+    shader.uniforms.uRD = uRD;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPxW,vPxN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPxW=(modelMatrix*vec4(transformed,1.)).xyz;vPxN=normalize(mat3(modelMatrix)*objectNormal);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uNight,uRD,uFacadeFill;uniform vec2 uRS;varying vec3 vPxW,vPxN;
+float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_MAP
+{
+vec3 tf=vPxW-cameraPosition;float d2=dot(tf,tf);
+if(d2<122500.){
+float df=1.-smoothstep(57600.,122500.,d2);
+vec3 N=normalize(vPxN);
+float wm=smoothstep(.35,.75,1.-abs(N.y))*df;
+if(wm>.001){
+vec2 pu=fract(vMapUv*vec2(uRS.x*2.,uRS.y));
+float mm=smoothstep(.025,.055,pu.x)*smoothstep(.025,.055,1.-pu.x);
+float sm=smoothstep(.16,.21,pu.y)*smoothstep(.015,.04,1.-pu.y);
+float pm=mm*sm*wm;
+if(pm>.001){
+vec3 cr=cross(vec3(0.,1.,0.),N);
+vec3 T=length(cr)>1e-4?normalize(cr):vec3(1.,0.,0.);
+vec3 B=normalize(cross(N,T));
+vec3 V=tf*inversesqrt(max(d2,1e-6));
+vec3 r=vec3(dot(V,T),dot(V,B),-dot(V,N));
+float rx=abs(r.x)<1e-4?(r.x>=0.?1e-4:-1e-4):r.x;
+float ry=abs(r.y)<1e-4?(r.y>=0.?1e-4:-1e-4):r.y;
+float rz=max(.05,r.z);
+vec2 su=vMapUv*uRS,cid=floor(su),lu=fract(su);
+float tx=((rx>0.?1.:0.)-lu.x)/rx,ty=((ry>0.?1.:0.)-lu.y)/ry,tz=uRD/rz;
+float th=min(min(tx,ty),tz);
+vec3 hp=vec3(lu.x+rx*th,lu.y+ry*th,rz*th);
+float dz=clamp(hp.z/uRD,0.,1.);
+vec2 bs=floor(vPxW.xz*.03);
+float h1=pxH(cid+bs*1.37),h2=pxH(cid*1.73+bs*.71+19.1),h3=pxH(cid*2.41+bs*.53+73.7);
+vec3 rc;float cl=0.;
+if(ty<=tx&&ty<=tz){
+if(ry>0.){rc=vec3(.74,.76,.78);float lx=fract(hp.x*2.),lz=fract(dz*2.);cl=step(.3,lx)*step(lx,.7)*step(.22,lz)*step(lz,.78);}
+else rc=mix(vec3(.18,.19,.21),vec3(.32,.26,.2),h2);
+}else if(tz<=tx&&tz<=ty){
+rc=mix(vec3(.54,.56,.59),vec3(.64,.6,.54),h1)*mix(1.,.62,step(hp.y,.3));
+}else rc=mix(vec3(.46,.49,.53),vec3(.56,.52,.47),h1);
+rc*=mix(.44,1.,smoothstep(0.,.22,min(hp.x,1.-hp.x))*.5+.5)*mix(.56,1.,smoothstep(0.,.18,min(hp.y,1.-hp.y)))*mix(1.,.5,dz);
+float bd=h3<.38?mix(.22,.72,fract(h3*7.3)):0.,ib=step(1.-bd,lu.y);
+if(ib>.5)rc=mix(rc,mix(vec3(.64,.66,.68),vec3(.7,.67,.61),h2)*(.86+.14*sin(lu.y*95.)),.85);
+float lp=mix(.2,.68,uNight),il=1.-smoothstep(lp-.08,lp+.08,h1);
+vec3 lt=mix(vec3(1.,.82,.6),vec3(.84,.92,1.),step(.48,h2));
+float om=1.-clamp(dot(N,-V),0.,1.),fr=om*om*om;
+diffuseColor.rgb=mix(diffuseColor.rgb,rc*mix(vec3(.38,.46,.54),vec3(.85,.9,.96),il*.5),pm*(1.-fr*.72));
+vec3 re=rc*lt*il*mix(.16,1.45,uNight)+lt*cl*il*mix(.12,1.1,uNight)*(1.-ib);
+totalEmissiveRadiance=mix(totalEmissiveRadiance,re,pm*(1.-fr*.45));
+}
+roughnessFactor=mix(max(roughnessFactor,.52),min(roughnessFactor,.16),pm);
+}}}
+#endif
+totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
+  };
+  material.needsUpdate = true;
+  return material;
 }
 
 // ── R01 Poly Haven CC0 실사 디테일 팩 (한옥 먹기와 · 화강석 기단 · 보도 화강판석) ──
@@ -327,20 +611,121 @@ function r01InjectVertex(shader) {
     .replace('#include <project_vertex>', `#include <project_vertex>\n${R01_VERT_BODY}`);
 }
 
+// ── Push 5: Foliage Backlit Translucency & Un-Flipped Radial Crown Normals (0 extra DC) ──
+function installFoliageDetail(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+  #ifndef FLAT_SHADED
+    normal = normalize( vNormal );
+  #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 0.09, 0.13, 0.06 ) * ( 1.0 - uNight * 0.85 );`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-foliage-cards-v1';
+}
+
+// ── Push 5: Photorealistic Mountain, Park & Urban Terrain Detail (0 extra DC, 0 extra textures) ──
+const TERRAIN_FRAG_COMMON = /* glsl */`
+float trH( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }
+float trN( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( trH( i ), trH( i + vec2( 1.0, 0.0 ) ), f.x ),
+              mix( trH( i + vec2( 0.0, 1.0 ) ), trH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}
+float trFbm( vec2 p ) {
+  return 0.55 * trN( p ) + 0.30 * trN( p * 2.13 + 7.1 ) + 0.15 * trN( p * 4.47 + 19.3 );
+}
+`;
+
+const TERRAIN_COLOR_BODY = (wVar, nVar) => /* glsl */`
+  vec3 trNw = normalize( ${nVar} );
+  float trGreen = clamp( ( vColor.g - max( vColor.r, vColor.b ) ) * 9.0, 0.0, 1.0 );
+  float trWater = clamp( ( vColor.b - vColor.g ) * 8.0, 0.0, 1.0 );
+  float trUrban = ( 1.0 - trGreen ) * ( 1.0 - trWater );
+  float trMac = trFbm( ${wVar}.xz * 0.032 );
+  float trMes = trFbm( ${wVar}.xz * 0.18 + 31.7 );
+  float trMic = trN( ${wVar}.xz * 1.45 ) * 0.62 + trN( ${wVar}.xz * 4.2 + 13.1 ) * 0.38;
+  float trLawn = smoothstep( 0.37, 0.54, vColor.g );
+  vec3 trHumus  = vec3( 0.048, 0.056, 0.028 );
+  vec3 trMoss   = vec3( 0.072, 0.130, 0.040 );
+  vec3 trGrass  = vec3( 0.138, 0.200, 0.062 );
+  vec3 trLitter = vec3( 0.118, 0.088, 0.046 );
+  vec3 trNatG = mix( trHumus, trMoss, clamp( trMac * 0.82 + trMes * 0.48, 0.0, 1.0 ) );
+  trNatG = mix( trNatG, trGrass, smoothstep( 0.36, 0.76, trMac * 0.64 + trMes * 0.36 + trLawn * 0.34 ) );
+  trNatG = mix( trNatG, trLitter, smoothstep( 0.60, 0.86, trMes ) * ( 1.0 - trLawn * 0.70 ) * 0.52 );
+  trNatG *= 0.78 + 0.42 * trMic;
+  vec3 trNatU = diffuseColor.rgb * ( 0.85 + 0.15 * trMac ) * ( 0.90 + 0.20 * trMic );
+  vec3 trBase = mix( mix( diffuseColor.rgb, trNatG, trGreen ), trNatU, trUrban );
+  // Slope-aware Korean Bukhansan/Namsan granite rock outcrops & crag striations
+  float trRock = smoothstep( 0.90, 0.72, trNw.y + ( trMac - 0.5 ) * 0.07 ) * ( 1.0 - trWater );
+  trRock = max( trRock, smoothstep( 0.945, 0.86, trNw.y ) * smoothstep( 0.58, 0.78, trMac ) * trGreen * 0.65 );
+  float trStrata = 0.5 + 0.5 * sin( ${wVar}.y * 1.15 + trFbm( ${wVar}.xz * 0.09 ) * 5.2 );
+  float trCrack = smoothstep( 0.04, 0.18, abs( trN( ${wVar}.xz * 0.28 + vec2( ${wVar}.y * 0.14, -${wVar}.y * 0.11 ) ) - 0.5 ) );
+  vec3 trGran = mix( vec3( 0.14, 0.135, 0.128 ), vec3( 0.30, 0.29, 0.27 ), trStrata * 0.64 + trMic * 0.36 );
+  trGran *= 0.66 + 0.34 * trCrack;
+  diffuseColor.rgb = mix( trBase, trGran, trRock );
+`;
+
+const TERRAIN_ROUGH_BODY = /* glsl */`
+  float trRoughVal = mix( 0.94 - 0.09 * trMic, 0.79 + 0.15 * ( 1.0 - trCrack ), trRock );
+  roughnessFactor = mix( roughnessFactor, clamp( trRoughVal, 0.76, 0.98 ), 1.0 - trWater );
+`;
+
+const TERRAIN_NORM_BODY = (wVar) => /* glsl */`
+  {
+    vec3 trCamD = ${wVar} - cameraPosition;
+    float trD2 = dot( trCamD, trCamD );
+    if ( trD2 < 102400.0 && trWater < 0.5 ) {
+      float trFade = ( 1.0 - smoothstep( 25600.0, 102400.0, trD2 ) ) * ( 1.0 - trWater );
+      float trE = 0.35;
+      float h0 = trN( ${wVar}.xz * 0.55 ) * 0.55 + trN( ${wVar}.xz * 1.75 ) * 0.45;
+      float hx = trN( ( ${wVar}.xz + vec2( trE, 0.0 ) ) * 0.55 ) * 0.55 + trN( ( ${wVar}.xz + vec2( trE, 0.0 ) ) * 1.75 ) * 0.45;
+      float hz = trN( ( ${wVar}.xz + vec2( 0.0, trE ) ) * 0.55 ) * 0.55 + trN( ( ${wVar}.xz + vec2( 0.0, trE ) ) * 1.75 ) * 0.45;
+      float bumpAmp = mix( mix( 0.18, 0.32, trGreen ), 0.68, trRock ) * trFade;
+      vec3 pertW = normalize( trNw + vec3( ( h0 - hx ) * bumpAmp, 0.0, ( h0 - hz ) * bumpAmp ) );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( pertW, 0.0 ) ).xyz ), trFade * 0.75 ) );
+    }
+  }
+`;
+
+function installTerrainDetail(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTrW, vTrN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvTrW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vTrN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTrW, vTrN;\n${TERRAIN_FRAG_COMMON}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${TERRAIN_COLOR_BODY('vTrW', 'vTrN')}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${TERRAIN_ROUGH_BODY}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TERRAIN_NORM_BODY('vTrW')}`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-natural-terrain-v1';
+}
+
 // The worker identifies giwa roofs and measures plinth height above the terrain.
+// Push 5 + R01: Preserves R01 giwa/granite plinth hooks while adding architectural panel relief,
+// vertical weathering, physically reflective Fresnel Sky-IBL window panes, and night light diversity.
 function installWallDetail(mat, u) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     r01InjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
+uniform float uNight, uFacadeFill;
 uniform float uR01Giwa;
 uniform float uR01Granite;
 uniform sampler2D tR01GiwaA;
 uniform sampler2D tR01GiwaN;
 uniform sampler2D tR01GranA;
-uniform sampler2D tR01GranN;`)
+uniform sampler2D tR01GranN;
+float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 r01Nw = normalize( vR01N );
   float r01Roof = uR01Giwa * ( 1.0 - step( -5000.0, vR01Detail ) );
@@ -352,6 +737,38 @@ uniform sampler2D tR01GranN;`)
   vec3 r01WallT = normalize( cross( vec3( 0.0, 1.0, 0.0 ), r01Nw ) + vec3( 1e-5, 0.0, 0.0 ) );
   vec2 r01WallUv = vec2( dot( vR01W, r01WallT ), vR01W.y ) / ${R01_SCALE.granite.toFixed(2)};
   vec2 r01WallDx = dFdx( r01WallUv ), r01WallDy = dFdy( r01WallUv );
+  float wFacade = ( 1.0 - step( 0.45, abs( r01Nw.y ) ) ) * ( 1.0 - max( r01Roof, r01Plinth ) );
+  float wWinMask = 0.0;
+  float wWh1 = 0.5, wWh2 = 0.5;
+  vec2 wFu = vec2( 0.06, 0.5 );
+  #ifdef USE_MAP
+    if ( wFacade > 0.01 ) {
+      wFu = fract( vMapUv );
+      vec2 wCell = floor( vMapUv );
+      vec2 wBld = floor( vR01W.xz * 0.065 );
+      wWh1 = wHash( wCell + wBld * 1.73 );
+      wWh2 = wHash( wCell * 1.91 + wBld * 0.61 + 17.3 );
+      float inBox = step( 0.188, wFu.x ) * step( wFu.x, 0.812 ) * step( 0.273, wFu.y ) * step( wFu.y, 0.766 );
+      float notMul = step( 0.020, abs( wFu.x - 0.5 ) ) * step( 0.015, abs( wFu.y - 0.623 ) );
+      wWinMask = inBox * notMul * wFacade;
+      if ( wWinMask > 0.5 ) {
+        vec3 wV = normalize( cameraPosition - vR01W );
+        float wFr = pow( 1.0 - clamp( dot( r01Nw, wV ), 0.0, 1.0 ), 3.0 );
+        // Per-window interior shade/curtain diversity + Fresnel daylight sky reflection
+        float blind = step( 0.64, wWh2 ) * smoothstep( 0.42, 0.75, wFu.y );
+        vec3 interior = mix( vec3( 0.035, 0.048, 0.064 ), vec3( 0.14, 0.15, 0.16 ), wWh1 * 0.55 + blind * 0.45 );
+        vec3 skyRefl = mix( vec3( 0.10, 0.15, 0.22 ), vec3( 0.34, 0.46, 0.60 ), wFr ) * ( 1.0 - uNight * 0.76 );
+        diffuseColor.rgb = mix( interior, skyRefl, clamp( 0.26 + wFr * 0.68, 0.0, 0.92 ) );
+      } else {
+        // Architectural concrete/brick micro-grain, subtle vertical rain-weathering & floor-slab contrast
+        float bldVar = 0.94 + 0.12 * wHash( wBld + 3.1 );
+        float streak = 0.93 + 0.09 * wHash( vec2( floor( dot( vR01W, r01WallT ) * 1.6 ), wBld.x ) );
+        float sillGrime = 1.0 - 0.10 * smoothstep( 0.24, 0.18, wFu.y ) * smoothstep( 0.04, 0.18, wFu.y ) * step( 0.14, wFu.x ) * step( wFu.x, 0.86 );
+        float micro = 0.96 + 0.08 * wHash( floor( vec2( dot( vR01W, r01WallT ), vR01W.y ) * 6.0 ) );
+        diffuseColor.rgb *= bldVar * streak * sillGrime * micro;
+      }
+    }
+  #endif
   if ( r01Roof > 0.001 ) {
     float g = textureGrad( tR01GiwaA, r01RoofUv, r01RoofDx, r01RoofDy ).r / ${R01_MEAN.giwa};
     diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * g, r01Roof );
@@ -362,9 +779,24 @@ uniform sampler2D tR01GranN;`)
     diffuseColor.rgb = mix( diffuseColor.rgb, stone, r01Plinth );
   }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, mix( 0.88, 0.11, wWinMask ), wFacade );
   roughnessFactor = mix( roughnessFactor, 0.80, r01Roof );
   roughnessFactor = mix( roughnessFactor, 0.58, r01Plinth );`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+  metalnessFactor = mix( metalnessFactor, mix( 0.02, 0.42, wWinMask ), wFacade );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if ( wFacade > 0.01 && wWinMask < 0.5 ) {
+    // Crisp architectural relief along horizontal floor slab ledges, window sills & vertical panel seams
+    float nyBump = 0.0;
+    nyBump += ( smoothstep( 0.92, 0.96, wFu.y ) - smoothstep( 0.96, 1.0, wFu.y ) ) * 0.28;
+    nyBump -= ( smoothstep( 0.0, 0.05, wFu.y ) - smoothstep( 0.05, 0.09, wFu.y ) ) * 0.24;
+    nyBump += ( smoothstep( 0.21, 0.24, wFu.y ) - smoothstep( 0.24, 0.27, wFu.y ) ) * 0.34 * step( 0.14, wFu.x ) * step( wFu.x, 0.86 );
+    float nxBump = ( smoothstep( 0.0, 0.02, wFu.x ) - smoothstep( 0.02, 0.04, wFu.x ) ) * 0.18;
+    if ( abs( nxBump ) + abs( nyBump ) > 0.005 ) {
+      vec3 wPert = normalize( r01Nw + r01WallT * nxBump + vec3( 0.0, 1.0, 0.0 ) * nyBump );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( wPert, 0.0 ) ).xyz ), 0.65 ) );
+    }
+  }
   if ( r01Roof > 0.001 ) {
     vec3 nv = r01PerturbView( textureGrad( tR01GiwaN, r01RoofUv, r01RoofDx, r01RoofDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
     normal = normalize( mix( normal, nv, r01Roof ) );
@@ -374,39 +806,353 @@ uniform sampler2D tR01GranN;`)
     normal = normalize( mix( normal, nv, r01Plinth ) );
   }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  // 석재 기단·기와는 야간 창문 발광 제외 (TOD applyTod 연동 유지)
-  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
+  // Per-window residential warm vs office cool night light diversity; exclude giwa roofs & stone plinths
+  if ( wFacade > 0.01 ) {
+    float litProb = mix( 0.18, 0.56, uNight );
+    float isLit = 1.0 - smoothstep( litProb - 0.06, litProb + 0.06, wWh1 );
+    vec3 resWarm = mix( vec3( 1.0, 0.74, 0.42 ), vec3( 1.0, 0.90, 0.72 ), fract( wWh2 * 3.7 ) );
+    vec3 offCool = vec3( 0.72, 0.88, 1.0 );
+    vec3 wTint = mix( resWarm, offCool, step( 0.66, wWh2 ) );
+    totalEmissiveRadiance *= wTint * isLit * ( 0.45 + 0.85 * fract( wWh1 * 5.3 ) );
+  }
+  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );
+  totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
-  mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
+  mat.customProgramCacheKey = () => 'r01-wall-detail-v2';
 }
 
-// Apply granite only to sidewalk ribbons marked by the worker.
+// ── Push 5: Desaturated Real Seoul Storefronts + Reflective Display Glass (0 extra DC) ──
+function installShopDetail(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vShW, vShN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvShW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vShN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uNight, uFacadeFill;
+varying vec3 vShW, vShN;
+float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }`)
+      .replace('#include <color_fragment>', `
+  float shGlass = 0.0, shFascia = 0.0, shKick = 0.0, shCove = 0.0;
+  float shSeed = shHash( floor( vShW.xz * 0.24 ) );
+  #ifdef USE_MAP
+    {
+      vec2 su = fract( vMapUv );
+      shFascia = smoothstep( 0.71, 0.75, su.y );
+      shKick = 1.0 - smoothstep( 0.075, 0.095, su.y );
+      float mul = clamp( step( su.x, 0.036 ) + step( 0.964, su.x ) + step( abs( su.x - 0.648 ), 0.018 ), 0.0, 1.0 );
+      shGlass = clamp( ( 1.0 - shFascia ) * ( 1.0 - shKick ) * ( 1.0 - mul ), 0.0, 1.0 );
+      vec3 rawC = vec3( 0.20 );
+      #if defined( USE_COLOR )
+        rawC = vColor.rgb;
+      #endif
+      float lum = dot( rawC, vec3( 0.299, 0.587, 0.114 ) );
+      vec3 mutedHint = mix( vec3( lum ), rawC, 0.24 );
+      vec3 pal = shSeed < 0.22 ? vec3( 0.065, 0.068, 0.074 ) :
+                 shSeed < 0.44 ? vec3( 0.115, 0.092, 0.072 ) :
+                 shSeed < 0.64 ? vec3( 0.105, 0.120, 0.138 ) :
+                 shSeed < 0.82 ? vec3( 0.300, 0.275, 0.238 ) :
+                                 vec3( 0.185, 0.110, 0.088 );
+      vec3 fasciaCol = diffuseColor.rgb * mix( pal, clamp( mutedHint * 0.42 + 0.04, 0.04, 0.34 ), 0.35 );
+      vec3 shNw = normalize( vShN );
+      vec3 shV = normalize( cameraPosition - vShW );
+      float shFr = pow( 1.0 - clamp( dot( shNw, shV ), 0.0, 1.0 ), 2.6 );
+      // Warm interior boutique depth + soft vertical plate-glass reflection streaks
+      float shLit = 0.55 + 0.45 * shHash( floor( vShW.xz * 0.24 ) + 4.1 );
+      shCove = smoothstep( 0.24, 0.68, su.y ) * ( 0.55 + 0.45 * sin( su.x * 12.566 + shSeed * 6.28 ) ) * shLit;
+      vec3 intDepth = diffuseColor.rgb * 0.58 + mix( vec3( 0.030, 0.036, 0.046 ), vec3( 0.25, 0.18, 0.105 ), shCove * 0.72 );
+      float shSw = ( vShW.x + vShW.z ) * 0.32 + dot( shV.xz, vec2( 1.4, -1.1 ) );
+      float shStrk = smoothstep( 0.22, 0.90, sin( su.x * 9.42 + shSw ) * 0.55 + sin( su.x * 21.0 - su.y * 4.8 + shSw * 1.7 ) * 0.45 ) * smoothstep( 0.08, 0.55, su.y );
+      vec3 skyRefl = mix( vec3( 0.11, 0.16, 0.23 ), vec3( 0.44, 0.56, 0.70 ), clamp( shFr + shStrk * 0.44, 0.0, 1.0 ) ) * ( 1.0 - uNight * 0.76 );
+      vec3 glassCol = mix( intDepth, skyRefl, clamp( 0.20 + shFr * 0.64 + shStrk * 0.26, 0.0, 0.92 ) );
+      vec3 frameCol = vec3( 0.042, 0.045, 0.050 );
+      vec3 kickCol = vec3( 0.115, 0.110, 0.104 ) * ( 0.90 + 0.18 * shHash( floor( vShW.xz * 4.0 ) ) );
+      vec3 col = mix( frameCol, glassCol, shGlass );
+      col = mix( col, fasciaCol, shFascia );
+      col = mix( col, kickCol, shKick );
+      diffuseColor.rgb = col;
+    }
+  #endif`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( mix( 0.52, 0.86, shKick ), 0.10, shGlass );`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+  metalnessFactor = mix( mix( 0.22, 0.04, shKick ), 0.38, shGlass );`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec3 warmRetail = vec3( 1.0, 0.80, 0.50 ) * mix( 0.14 + 0.10 * shCove, 1.35, uNight );
+  vec3 signGlow = vec3( 0.88, 0.86, 0.82 ) * mix( 0.04, 0.68, uNight );
+  totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );
+  totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-shop-detail-v1';
+}
+
+// [SENTINEL-14c] 시가지·광장 지표 근거리 디테일: 정점색 groundMottle(40m+, 10m 격자)은 60m 안쪽에서 평탄해 보이므로
+// installRoadDetail과 같은 onBeforeCompile 주입으로 세계좌표 절차 디테일(6m 얼룩 · 1.4m 보수 패치/습윤 · 2.2m 균열망 · 0.2m 골재)을
+// 프래그먼트에서 곱한다. 저채도(시가지·바위/광장) 정점색에만 적용, 옥타브별 fwidth 페이드로 원거리 무변화 · 텍스처 0 · Draw Call 0.
+function installGroundDetail(mat) {
+  const prevHook = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevHook) prevHook.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGdW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vGdW;
+float gdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float gdN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(gdH(i),gdH(i+vec2(1.0,0.0)),f.x),mix(gdH(i+vec2(0.0,1.0)),gdH(i+vec2(1.0,1.0)),f.x),f.y);}
+float gdFade(float fw,float s){return 1.0-smoothstep(s*0.12,s*0.45,fw);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 gdC = diffuseColor.rgb;
+  float gdMx = max(gdC.r, max(gdC.g, gdC.b));
+  float gdUrban = 1.0 - smoothstep(0.145, 0.165, (gdMx - min(gdC.r, min(gdC.g, gdC.b))) / max(gdMx, 1e-3));
+  float gdPatch = 0.0;
+  if (gdUrban > 0.01) {
+    vec2 p = vGdW;
+    float fw = length(fwidth(p));
+    float k = mix(1.0, 0.86 + 0.24 * gdN(p / 6.0), gdFade(fw, 6.0));
+    gdPatch = smoothstep(0.66, 0.72, gdN(p / 1.4 + 17.0)) * gdFade(fw, 1.4);
+    k *= 1.0 - 0.13 * gdPatch;
+    // 균열: 도메인 왜곡 등치선까지의 화면 거리(px)로 폭 ~3cm 고정 · 원거리는 픽셀 커버리지로 자연 소멸
+    float cr = abs(gdN(p / 2.6 + 5.3 + (gdN(p * 1.3) - 0.5) * 0.35) - 0.5);
+    float crPx = cr / max(length(vec2(dFdx(cr), dFdy(cr))), 1e-5);
+    float crWpx = 0.03 / max(fw, 1e-4);
+    k *= 1.0 - 0.28 * (1.0 - smoothstep(crWpx * 0.5, crWpx * 0.5 + 1.0, crPx)) * min(crWpx, 1.0) * step(0.6, gdN(p / 15.0 + 2.0));
+    k *= mix(1.0, 0.95 + 0.1 * gdH(floor(p * 5.0)), gdFade(fw, 0.2));
+    diffuseColor.rgb *= mix(1.0, k, gdUrban);
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.78, gdPatch * gdUrban);`);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
+}
+
+// [M5B-2 + R01] Photorealistic Korean road markings, Seoul blue bus/BRT lanes, crosswalk/arrow decals,
+// granite curbs/viaduct concrete & acoustic sound barriers + R01 granite sidewalk PBR (0 extra Draw Calls).
 function installRoadDetail(mat, u, plazaOrigin = null) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     r01InjectVertex(shader);
-    if (plazaOrigin) shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
+    if (plazaOrigin) {
+      shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
+${TERRAIN_FRAG_COMMON}
 uniform float uR01Walk;
 uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
+        .replace('#include <color_fragment>', `#include <color_fragment>
+${TERRAIN_COLOR_BODY('vR01W', 'vR01N')}
+  vec2 plaza = vR01W.xz - uPlazaOrigin;
   // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
   float plazaMask = smoothstep(38.0, 44.0, plaza.x)
     * (1.0 - smoothstep(100.0, 114.0, plaza.x))
     * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));
-  float r01Walk = uR01Walk * plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
+  float r01Walk = uR01Walk * plazaMask;
   vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
   vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
   if ( r01Walk > 0.001 ) {
     float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
     diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
   }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+${TERRAIN_ROUGH_BODY}
+  roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${TERRAIN_NORM_BODY('vR01W')}
+  if ( r01Walk > 0.001 ) {
+    vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
+    normal = normalize( mix( normal, nv, r01Walk ) );
+  }`);
+      return;
+    }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRdUv;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRdUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+${R01_FRAG_COMMON}
+varying vec2 vRdUv;
+uniform float uR01Walk;
+uniform sampler2D tR01WalkA;
+uniform sampler2D tR01WalkN;
+float rdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float rdArr(vec2 p,float k){
+  float m=0.0;
+  float st=(abs(p.x)<0.14&&p.y>1.25&&p.y<4.5)?1.0:0.0;
+  float hd=(p.y>=0.15&&p.y<=1.42&&abs(p.x)<(p.y-0.15)*0.44)?1.0:0.0;
+  if(k<0.5){m=max(st,hd);}
+  else if(k<1.5){
+    float s2=(abs(p.x)<0.14&&p.y>1.6&&p.y<4.5)?1.0:0.0;
+    float nk=(p.x<0.14&&p.x>-0.46&&abs(p.y-1.76)<0.14)?1.0:0.0;
+    float lh=(p.x>=-0.94&&p.x<=-0.34&&abs(p.y-1.76)<(p.x+0.94)*0.68)?1.0:0.0;
+    m=max(max(s2,nk),lh);
+  }else{
+    float rk=(p.x>-0.06&&p.x<0.46&&abs(p.y-2.32)<0.13)?1.0:0.0;
+    float rh=(p.x>=0.36&&p.x<=0.92&&abs(p.y-2.32)<(0.92-p.x)*0.68)?1.0:0.0;
+    m=max(max(st,hd),max(rk,rh));
+  }
+  return m;
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float rdDet = vR01Detail;
+  float rdRough = -1.0;
+  float rdAa = clamp(max(fwidth(vRdUv.x * 5.0), 0.015), 0.015, 0.16);
+  float isWalk = step(0.5, rdDet) * (1.0 - step(1.5, rdDet));
+  float r01Walk = uR01Walk * isWalk;
+  vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
+  vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
+  if ( r01Walk > 0.001 ) {
+    float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
+    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
+  } else if ( isWalk > 0.5 ) {
+    vec2 pg = abs(fract(vR01W.xz * 2.0) - 0.5);
+    float seam = smoothstep(0.45, 0.49, max(pg.x, pg.y));
+    diffuseColor.rgb = vColor.rgb * (0.96 - 0.14 * seam);
+    rdRough = 0.84;
+  } else if ( rdDet < -1.5 ) {
+    // Expressway viaduct translucent ribbed acoustic sound barrier with steel H-posts
+    float post = 1.0 - smoothstep(0.05, 0.09, abs(fract(vRdUv.y * 0.4) - 0.5) * 2.5);
+    float rib = 0.92 + 0.08 * sin(vR01W.y * 34.0);
+    float frame = step(0.92, vRdUv.x) + step(vRdUv.x, 0.08);
+    vec3 glassC = vColor.rgb * rib;
+    vec3 steelC = vec3(0.16, 0.18, 0.20);
+    diffuseColor.rgb = mix(glassC, steelC, clamp(post + frame, 0.0, 1.0));
+    rdRough = mix(0.24, 0.52, clamp(post + frame, 0.0, 1.0));
+  } else if ( rdDet < -0.5 ) {
+    // Granite curbs, viaduct concrete box-girders/piers/parapets, roundabout island
+    float gr = 0.96 + 0.08 * rdH(floor(vR01W.xz * 12.0) + floor(vR01W.y * 12.0) * 1.73);
+    float soffitLift = 1.0 + 0.65 * max(0.0, -normalize(vR01N).y);
+    diffuseColor.rgb = vColor.rgb * gr * soffitLift;
+    rdRough = 0.85;
+  } else if ( rdDet > 1.5 && rdDet < 2.5 ) {
+    // Intersection marking decal: zebra crosswalk + stop bar + directional arrows
+    float ac = vRdUv.x, al = vRdUv.y;
+    float hw = vColor.r * 30.0;
+    float ow = step(0.5, vColor.g);
+    float ha = step(0.5, vColor.b);
+    float pnt = 0.0;
+    if ( al >= 0.0 && al <= 3.6 && abs(ac) < hw - 0.52 ) {
+      pnt = max(pnt, step(0.46, fract((ac + hw) / 0.95)));
+    }
+    if ( ha > 0.5 && al >= 5.05 && al <= 5.52 ) {
+      float inSb = ow > 0.5 ? step(abs(ac), hw - 0.45) : (step(0.24, ac) * step(ac, hw - 0.45));
+      pnt = max(pnt, inSb);
+    }
+    if ( ha > 0.5 && al >= 7.0 && al <= 11.8 && hw >= 4.0 ) {
+      float x0 = ow > 0.5 ? -(hw - 0.5) : 0.2;
+      float x1 = hw - 0.5;
+      float span = max(2.2, x1 - x0);
+      if ( ac > x0 && ac < x1 ) {
+        float nl = max(1.0, floor(span / 3.15 + 0.35));
+        float lw = span / nl;
+        float li = floor((ac - x0) / lw);
+        float lx = (ac - x0) - (li + 0.5) * lw;
+        float ly = al - 7.0;
+        float ak = (nl >= 2.0 && li < 0.5) ? 1.0 : ((nl >= 3.0 && li > nl - 1.5) ? 2.0 : 0.0);
+        pnt = max(pnt, rdArr(vec2(lx, ly), ak));
+      }
+    }
+    if ( pnt < 0.5 ) discard;
+    float wear = 0.88 + 0.12 * rdH(floor(vR01W.xz * 6.0));
+    diffuseColor.rgb = vec3(0.68, 0.67, 0.63) * wear;
+    rdRough = 0.72;
+  } else if ( rdDet >= 9.5 ) {
+    // Multi-lane Korean road surface: weathered asphalt, tire wear, Seoul BLUE bus/BRT lane, yellow centerlines, white dashed dividers
+    float code = floor(rdDet + 0.5);
+    float flg = mod(code, 16.0);
+    float ow = step(0.5, mod(flg, 2.0));
+    float isBus = step(0.5, mod(floor(flg * 0.5), 2.0));
+    float isRbt = step(0.5, mod(floor(flg * 0.25), 2.0));
+    float isExp = step(0.5, floor(flg * 0.125));
+    float hw = floor(code / 16.0) * 0.1;
+    float ac = vRdUv.x * 5.0;
+    float al = vRdUv.y * 5.0;
+    float aa = rdAa;
+    float absA = abs(ac);
+    // Desaturated weathered Seoul charcoal asphalt + subtle aggregate
+    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.5));
+    vec3 col = diffuseColor.rgb * (0.78 * agg);
+    float curbAO = 1.0 - 0.14 * smoothstep(hw - 0.45, hw, absA);
+    col *= curbAO;
+    float isOne = max(ow, isRbt);
+    float sideW = max(2.2, hw - 0.5);
+    float useW = max(2.8, 2.0 * hw - 1.0);
+    float nL = isOne > 0.5 ? max(1.0, floor(useW / 3.2 + 0.35)) : max(1.0, floor(sideW / 3.15 + 0.35));
+    float lw = (isOne > 0.5 ? useW : sideW) / nL;
+    float xL = ac + hw - 0.5;
+    float laneF = isOne > 0.5 ? (xL / lw) : (absA / lw);
+    float laneI = floor(laneF);
+    float laneU = fract(laneF);
+    float inRoad = step(absA, hw - 0.45);
+    // Tire-track wear (two wheel paths per lane)
+    float wt = inRoad * (exp(-pow((laneU - 0.27) * 7.2, 2.0)) + exp(-pow((laneU - 0.73) * 7.2, 2.0)));
+    col *= (1.0 - 0.09 * wt);
+    rdRough = clamp(0.90 - 0.12 * wt, 0.72, 0.94);
+    // Seoul BLUE bus-only / central BRT lane (#1d4ed8 / #2563eb — zero red strip!)
+    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw);
+    float inBus = 0.0;
+    float blueLine = 0.0;
+    if ( busActive > 0.5 ) {
+      if ( ow > 0.5 ) {
+        inBus = step(0.16, xL) * step(xL, lw - 0.16);
+        float dB = abs(xL - lw);
+        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
+      } else {
+        inBus = step(0.32, absA) * step(absA, lw - 0.16);
+        float dB = abs(absA - lw);
+        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
+      }
+      col = mix(col, vec3(0.032, 0.11, 0.36) * agg * (1.0 - 0.08 * wt), inBus * 0.44);
+    }
+    // Yellow single/double centerlines & dual-carriageway median line (#e2b629 weathered)
+    float yMask = 0.0;
+    if ( isOne < 0.5 ) {
+      if ( nL >= 2.0 ) {
+        yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
+      } else if ( hw >= 3.2 ) {
+        yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
+      }
+    } else if ( isRbt < 0.5 && hw >= 6.5 ) {
+      yMask = 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)));
+    }
+    // White solid outer edge lines
+    float wMask = 0.0;
+    if ( hw >= 3.0 ) {
+      wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52))));
+      if ( isOne < 0.5 || isRbt > 0.5 || hw < 6.5 ) {
+        wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52))));
+      }
+    }
+    // White dashed lane dividers (Korean 3m dash / 5m gap; 2m/2.4m on roundabouts)
+    if ( nL >= 2.0 && inRoad > 0.5 ) {
+      float nearest = floor(laneF + 0.5);
+      float isInner = step(0.5, nearest) * step(nearest, nL - 0.5);
+      float skipBusB = busActive * step(abs(nearest - 1.0), 0.1);
+      float dLn = abs(laneF - nearest) * lw;
+      float pitch = isRbt > 0.5 ? 4.4 : 8.0;
+      float duty = isRbt > 0.5 ? 0.45 : 0.375;
+      float dash = step(fract(al / pitch), duty);
+      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
+    }
+    float pWear = 0.90 + 0.10 * rdH(floor(vR01W.xz * 5.0));
+    col = mix(col, vec3(0.68, 0.67, 0.63) * pWear, wMask);
+    col = mix(col, vec3(0.72, 0.45, 0.03) * pWear, yMask);
+    col = mix(col, vec3(0.035, 0.16, 0.72) * pWear, blueLine);
+    float anyP = clamp(max(max(wMask, yMask), blueLine), 0.0, 1.0);
+    rdRough = mix(rdRough, 0.72, anyP);
+    diffuseColor.rgb = col;
+  } else if ( rdDet >= -0.5 && rdDet <= 0.5 ) {
+    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.0));
+    diffuseColor.rgb *= 0.80 * agg;
+  }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  if ( rdRough >= 0.0 ) roughnessFactor = rdRough;
   roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if ( r01Walk > 0.001 ) {
@@ -414,7 +1160,7 @@ uniform sampler2D tR01WalkN;`)
     normal = normalize( mix( normal, nv, r01Walk ) );
   }`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'm5b2-road-detail-v2';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -459,6 +1205,16 @@ function disposeGroup(g) {
 // 매 프레임 push() 경로 Zero-GC: 문자열 키·배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
 // 서울 청크 좌표 범위에서 충돌하지 않는 작은 정수 키.
 const collNumKey = (tx, tz) => tx * 65536 + tz;
+// [T49] 모임·박공지붕 충돌체: top=용마루 높이, ridge=[r1x,r1z,r2x,r2z,rise,halfW] → 용마루 선분 거리로 경사면 높이(처마=top-rise)
+function slopeTop(b, x, z) {
+  const r = b.ridge;
+  if (!r) return b.top;
+  const dx = r[2] - r[0], dz = r[3] - r[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz; // [T52] 용마루 축 좌표
+  const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Math.max(0, -a, a - L) / r[6] : 0;
+  return b.top - r[4] * Math.min(1, Math.max(perp, end));
+}
+
 export class ChunkCollider {
   constructor() {
     this.byChunk = new Map();
@@ -466,6 +1222,7 @@ export class ChunkCollider {
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
+    this.lastRoof = null;
   }
   setChunk(key, list) {
     const c = key.indexOf(',');
@@ -489,7 +1246,7 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top) continue;
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
           const P = b.pts, n = P.length / 2;
           let inside = false, best = Infinity, qx = 0, qz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -517,6 +1274,31 @@ export class ChunkCollider {
     this._hit.b = hit ? hit.b : null;
     return hit;
   }
+  // [FUN-01] 옥상 착지: (x,z)를 포함하는 Near 청크 기본 건물 중 지붕(top)이 y+step 이하인 가장 높은 지붕 높이.
+  // 특화 구역·랜드마크(extra)는 실제 지붕 형상과 footprint top이 달라 제외. 없으면 -Infinity. Zero-GC.
+  roofAt(x, z, y, step = 0.6) {
+    const tx = Math.floor(x / CHUNK_SIZE), tz = Math.floor(z / CHUNK_SIZE);
+    let best = -Infinity;
+    this.lastRoof = null; // [FUN-07] 마지막으로 찾은 옥상 항목(물탱크 tank 플래그 확인용)
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
+      if (!list) continue;
+      for (let bi = 0; bi < list.length; bi++) {
+        const b = list[bi];
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+        const top = slopeTop(b, x, z);
+        if (top > y + step || top <= best) continue;
+        const P = b.pts, n = P.length / 2;
+        let inside = false;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+          if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+        }
+        if (inside) { best = top; this.lastRoof = b; }
+      }
+    }
+    return best;
+  }
 }
 
 // ── 원거리 HLOD 스카이라인 (2.5km~15km 단일 InstancedMesh + 활성 Near/Mid 청크 마스킹) ──
@@ -527,7 +1309,7 @@ function buildHLODMesh(scene, blocks) {
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1);
   geo.translate(0, 0.5, 0);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.04 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0.04, envMapIntensity: 0.22 });
   const im = new THREE.InstancedMesh(geo, mat, blocks.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0);
@@ -607,11 +1389,10 @@ function buildHLODMesh(scene, blocks) {
     }
 
     if (maxIdx >= minIdx) {
-      if (im.instanceMatrix.version > 0 && maxIdx - minIdx < 128 && im.instanceMatrix.updateRanges.length < 32) {
-        im.instanceMatrix.addUpdateRange(minIdx * 16, (maxIdx - minIdx + 1) * 16);
-      } else if (im.instanceMatrix.updateRanges.length >= 32) {
-        im.instanceMatrix.clearUpdateRanges();
-      }
+      // [T36] 부분 updateRange 업로드는 일부 경로에서 GPU 갱신이 누락돼(원인 미확정), 숨긴 HLOD 박스가 Near 실건물
+      //       (예: 금천 유리 커튼월 장변)을 덮어 '무창 단색 면'이 됐다 → 항상 전체 업로드. 버전 증가는 렌더당 1회만
+      //       업로드되므로 비용은 마스킹이 바뀐 프레임에 1회(13k×64B ≈ 0.85MB bufferSubData).
+      im.instanceMatrix.clearUpdateRanges();
       im.instanceMatrix.needsUpdate = true;
     }
     return maxIdx >= minIdx;
@@ -638,44 +1419,56 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainGroup = new THREE.Group();
   terrainGroup.name = 'terrain-tiles';
   scene.add(terrainGroup);
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.22 });
   const station = SEOUL_HERO_LANDMARKS.find(lm => lm.id === 'seoul-station');
   const stationOrigin = new THREE.Vector2(
     (station.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
     (SEOUL_ORIGIN.lat - station.lat) * SEOUL_ORIGIN.kz,
   );
   const plazaTerrainMat = terrainMat.clone();
+  installTerrainDetail(terrainMat);
+  installGroundDetail(terrainMat); // [SENTINEL-14c] 근거리 지표 얼룩·균열 — R07 자연 지형 훅 뒤에 체이닝 (서울역 광장 클론은 영향 없음)
+  r01KeepHookOnClone(terrainMat);
+
+  const pineFoliageTex = foliagePineTexture();
+  const leafFoliageTex = foliageBroadleafTexture();
 
   // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const mats = {
     wall: new THREE.MeshStandardMaterial({
       map: windowTexture(false), emissiveMap: windowTexture(true),
       emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0,
-      vertexColors: true, roughness: 0.95, metalness: 0.03,
-      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.75,
+      vertexColors: true, roughness: 0.90, metalness: 0.03,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.78,
     }),
-    glass: new THREE.MeshStandardMaterial({
+    glass: applyParallaxInterior(new THREE.MeshStandardMaterial({
       map: glassTexture(false), emissiveMap: glassTexture(true),
-      emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.08,
-      vertexColors: true, roughness: 0.26, metalness: 0.24,
-      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.15,
-    }),
+      emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06,
+      vertexColors: true, roughness: 0.18, metalness: 0.28,
+      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.25,
+    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-v1' }),
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
-      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.06,
-      vertexColors: true, roughness: 0.78, metalness: 0.06,
-      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.85,
+      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05,
+      vertexColors: true, roughness: 0.65, metalness: 0.12,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 1.05,
     }),
     road: new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.94, metalness: 0.02,
-      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.65,
+      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.25,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     }),
-    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.14, envMapIntensity: 1.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
-    tree0: new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 1, flatShading: true }),
-    tree1: new THREE.MeshStandardMaterial({ color: 0x4e7a3d, roughness: 1, flatShading: true }),
-    trunk: new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 1 }),
+    tree0: new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: pineFoliageTex, alphaTest: 0.42, side: THREE.DoubleSide, transparent: false,
+      vertexColors: true, roughness: 0.80, metalness: 0.0, envMapIntensity: 0.35,
+    }),
+    tree1: new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: leafFoliageTex, alphaTest: 0.42, side: THREE.DoubleSide, transparent: false,
+      vertexColors: true, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.35,
+    }),
+    trunk: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.24 }),
   };
 
   // Three.js binds its shared empty texture for null sampler uniforms.
@@ -689,15 +1482,28 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     tR01WalkA: { value: null }, tR01WalkN: { value: null },
   };
   installWallDetail(mats.wall, r01Wall);
+  installShopDetail(mats.shop);
+  installFoliageDetail(mats.tree0);
+  installFoliageDetail(mats.tree1);
   installRoadDetail(mats.road, r01Road);
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   r01KeepHookOnClone(mats.wall);
+  r01KeepHookOnClone(mats.shop);
   r01KeepHookOnClone(mats.road);
+  r01KeepHookOnClone(mats.glass);
+  r01KeepHookOnClone(mats.tree0);
+  r01KeepHookOnClone(mats.tree1);
+  r01KeepHookOnClone(plazaTerrainMat);
   const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
-  const pbrTextures = [];
-  const pbrBindings = [];
+  const pbrTextures = [pineFoliageTex, leafFoliageTex];
+  const pbrBindings = [
+    { mat: mats.tree0, slot: 'map', tex: pineFoliageTex },
+    { mat: mats.tree1, slot: 'map', tex: leafFoliageTex },
+  ];
+  zeroHitch?.initTexture?.(pineFoliageTex);
+  zeroHitch?.initTexture?.(leafFoliageTex);
   const r01UniformBindings = [];
   let pbrDisposed = false;
   const pbrReadyPromise = Promise.all([
@@ -738,8 +1544,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bindPair(r01Wall, 'uR01Granite', 'tR01GranA', 'tR01GranN', grA, grN);
     bindPair(r01Road, 'uR01Walk', 'tR01WalkA', 'tR01WalkN', wkA, wkN);
     if (bkA && bkN) {
-      // 느티나무 수피: 수피 알베도(선형 평균 0.25)를 곱해도 기존 0x5c4734 수간 톤이 유지되도록 선형 틴트 보정
-      mats.trunk.color.setRGB(0.30, 0.27, 0.24); // 작업 색공간(선형) 기준
+      // 느티나무 수피: 정점 컬러(종별 수피 톤) × R01 수피 알베도(선형 평균 ~0.25) 균형 보정
+      mats.trunk.color.setRGB(1.55, 1.50, 1.44);
       mats.trunk.normalScale.set(0.9, 0.9);
     } else {
       if (bkA) bkA.dispose();
@@ -766,8 +1572,58 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return pbrTextures;
   }).catch(() => pbrTextures);
 
+  // Blender 4.0.2 자연 가로수·공원수 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
+  const withVcol = (g, r, gv, b) => {
+    const n = g.attributes.position.count;
+    const c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gv; c[i * 3 + 2] = b; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g;
+  };
+  const treeGeos = {
+    pineC: withVcol(new THREE.ConeGeometry(0.28, 0.62, 7, 1).translate(0, 0.69, 0), 0.14, 0.28, 0.12),
+    pineT: withVcol(new THREE.CylinderGeometry(0.03, 0.055, 0.55, 5).translate(0, 0.22, 0), 0.28, 0.18, 0.13),
+    zelkC: withVcol(new THREE.IcosahedronGeometry(0.38, 1).translate(0, 0.72, 0), 0.18, 0.34, 0.13),
+    zelkT: withVcol(new THREE.CylinderGeometry(0.03, 0.06, 0.55, 5).translate(0, 0.22, 0), 0.26, 0.22, 0.18),
+    ginkC: null,
+    ginkT: null,
+  };
+  treeGeos.ginkC = treeGeos.zelkC;
+  treeGeos.ginkT = treeGeos.zelkT;
+  const treeSwapList = []; // { im, slot } for hot-swap if chunk committed before GLB ready
+  let treeGlbDone = false;
+
+  const treeGlbReady = Promise.all([
+    loadGlbGeometries(assetUrl('models/tree-pine.glb')).catch(() => null),
+    loadGlbGeometries(assetUrl('models/tree-zelkova.glb')).catch(() => null),
+    loadGlbGeometries(assetUrl('models/tree-ginkgo.glb')).catch(() => null),
+  ]).then(([pine, zelk, gink]) => {
+    if (pbrDisposed) {
+      for (const glb of [pine, zelk, gink]) if (glb) for (const g of Object.values(glb)) g.dispose();
+      treeGlbDone = true;
+      treeSwapList.length = 0;
+      return;
+    }
+    const oldSet = new Set();
+    const swapSlot = (slot, geo) => {
+      if (!geo) return;
+      if (treeGeos[slot]) oldSet.add(treeGeos[slot]);
+      treeGeos[slot] = geo;
+    };
+    if (pine?.Canopy && pine?.Trunk) { swapSlot('pineC', pine.Canopy); swapSlot('pineT', pine.Trunk); }
+    if (zelk?.Canopy && zelk?.Trunk) { swapSlot('zelkC', zelk.Canopy); swapSlot('zelkT', zelk.Trunk); }
+    if (gink?.Canopy && gink?.Trunk) { swapSlot('ginkC', gink.Canopy); swapSlot('ginkT', gink.Trunk); }
+    treeGlbDone = true;
+    for (const { im, slot } of treeSwapList) {
+      if (im && treeGeos[slot]) im.geometry = treeGeos[slot];
+    }
+    treeSwapList.length = 0;
+    const live = new Set(Object.values(treeGeos));
+    for (const og of oldSet) if (!live.has(og)) og.dispose();
+  }).catch(() => { treeGlbDone = true; treeSwapList.length = 0; });
+
   function ensurePbrTextures() {
-    return pbrReadyPromise;
+    return Promise.all([pbrReadyPromise, treeGlbReady]).then(() => pbrTextures);
   }
 
   function getPbrTextures() {
@@ -797,13 +1653,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const tex of pbrTextures) tex.dispose();
     pbrTextures.length = 0;
   }
-
-  // 나무 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
-  const treeGeos = {
-    cone: new THREE.ConeGeometry(1, 1, 7, 1).translate(0, 0.5, 0),
-    blob: new THREE.IcosahedronGeometry(1, 0).translate(0, 0.9, 0),
-    trunk: new THREE.CylinderGeometry(0.12, 0.16, 1, 5).translate(0, 0.5, 0),
-  };
 
   // 원거리 HLOD 스카이라인 (활성 청크가 없는 2.5km+ 원경 담당)
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
@@ -839,8 +1688,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     // 각 워커에 경량 지형 개요(~30~125 KB)만 1회 전달
     const ovCopy = overviewBuf ? overviewBuf.slice(0) : null;
-    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy }, [ovCopy]);
-    else w.postMessage({ type: 'init', grid: manifest.grid });
+    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy, hanBridges: HAN_BRIDGE_PACKED }, [ovCopy]);
+    else w.postMessage({ type: 'init', grid: manifest.grid, hanBridges: HAN_BRIDGE_PACKED });
     workers.push(slot);
   }
   const workersReady = Promise.all(readyPromises);
@@ -852,6 +1701,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const chunkQueue = [];               // [{ key, meta, lod, score, dist }]
 
   const terrainTileSet = new Set(manifest.terrain?.tiles || []);
+  const terrainKeys = new Map();
+  for (const key of terrainTileSet) {
+    const comma = key.indexOf(',');
+    terrainKeys.set(terrainNumberKey(+key.slice(0, comma), +key.slice(comma + 1)), key);
+  }
+  const chunkKeys = new Map();
+  for (const key in manifest.chunks) {
+    const { tx, tz } = manifest.chunks[key];
+    chunkKeys.set(collNumKey(tx, tz), key);
+  }
   const terrainTemplate = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const terrainRawCache = new Map();   // key -> ArrayBuffer (LRU)
   const terrainFetching = new Map();   // key -> Promise<ArrayBuffer|null>
@@ -891,26 +1750,33 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let lodCfg = LOD_PRESETS.high;
 
   function attachTreesInstanced(g, built) {
-    const { trees0Mats, trees1Mats, trunkMats, treeBs } = built;
-    if (!trunkMats || !trunkMats.length) return;
+    const { trees0Mats, trees1Mats, treeBs, tx, tz } = built;
+    if ((!trees0Mats || !trees0Mats.length) && (!trees1Mats || !trees1Mats.length)) return;
     const setTreeBounds = im => {
       if (treeBs) im.boundingSphere = new THREE.Sphere(new THREE.Vector3(treeBs[0], treeBs[1], treeBs[2]), treeBs[3]);
       else im.computeBoundingSphere();
     };
-    const addMesh = (geo, mat, matsArr, recvShadow) => {
+    const addMesh = (slot, mat, matsArr, recvShadow) => {
       if (!matsArr || !matsArr.length) return;
       const count = matsArr.length >> 4;
-      const im = new THREE.InstancedMesh(geo, mat, count);
+      const im = new THREE.InstancedMesh(treeGeos[slot], mat, count);
       im.userData.sharedGeo = true;
       im.instanceMatrix.array.set(matsArr);
       im.instanceMatrix.needsUpdate = true;
       im.receiveShadow = recvShadow;
       setTreeBounds(im);
+      if (!treeGlbDone) treeSwapList.push({ im, slot });
       g.add(im);
     };
-    addMesh(treeGeos.cone, mats.tree0, trees0Mats, shadowsEnabled);
-    addMesh(treeGeos.blob, mats.tree1, trees1Mats, shadowsEnabled);
-    addMesh(treeGeos.trunk, mats.trunk, trunkMats, false);
+    if (trees0Mats?.length) {
+      addMesh('pineC', mats.tree0, trees0Mats, shadowsEnabled);
+      addMesh('pineT', mats.trunk, trees0Mats, false);
+    }
+    if (trees1Mats?.length) {
+      const useGinkgo = ((tx * 31 + tz * 17) & 1) !== 0;
+      addMesh(useGinkgo ? 'ginkC' : 'zelkC', mats.tree1, trees1Mats, shadowsEnabled);
+      addMesh(useGinkgo ? 'ginkT' : 'zelkT', mats.trunk, trees1Mats, false);
+    }
   }
 
   function assembleGroup(built) {
@@ -919,6 +1785,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.wall) {
       const m = new THREE.Mesh(makeGeo(built.wall), mats.wall);
       m.castShadow = m.receiveShadow = shadowsEnabled && isNear;
+      g.add(m);
+    }
+    if (built.det) { // [T46] 근거리 디테일: zero-hitch.cullChunkDetails가 청크 거리로 표시/숨김
+      const m = g.userData.det = new THREE.Mesh(makeGeo(built.det), mats.wall);
+      m.castShadow = m.receiveShadow = shadowsEnabled;
       g.add(m);
     }
     if (built.glass) {
@@ -942,7 +1813,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.line) {
       g.add(new THREE.Mesh(makeGeo(built.line), mats.line));
     }
-    if (built.trunkMats) attachTreesInstanced(g, built);
+    if (built.trees0Mats || built.trees1Mats) attachTreesInstanced(g, built);
     return g;
   }
 
@@ -1211,9 +2082,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       deferDispose(prev.group, entry.immediate);
     }
     loaded.set(key, {
-      tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
+      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
       roadSegs: built.roadSegs || (prev?.roadSegs || null),
-      lastUsed: performance.now(),
+      lastUsed: performance.now(), wantedUpdate: 0,
     });
     if (hlod) hlod.setChunkMasked(meta.tx, meta.tz, true);
     if (lod === 'near') collider.setChunk(key, built.coll || []);
@@ -1256,7 +2127,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       terrainGroup.remove(prev.mesh);
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
-    terrainLoaded.set(key, { tx, tz, mesh, lastUsed: performance.now() });
+    terrainLoaded.set(key, { key, tx, tz, mesh, lastUsed: performance.now(), wantedUpdate: 0 });
   }
 
   function popNextCommitItem() {
@@ -1559,6 +2430,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   let lastUpdateT = -1;
+  let updateSerial = 0;
   function update(pos, vel = null, force = false, forwardOrCam = null) {
     // 3번째 인자로 forward/camera 객체가 직접 전달되는 호출 규약도 호환 지원
     if (typeof force === 'object' && force !== null) {
@@ -1568,8 +2440,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     let forward = forwardOrCam;
     if (forwardOrCam?.isCamera) {
       lastCamera = forwardOrCam;
-      forwardOrCam.getWorldDirection(_camDirScratch);
-      forward = _camDirScratch;
     }
 
     lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
@@ -1582,7 +2452,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const now = performance.now();
     if (!force && now - lastUpdateT < 160) return;
     lastUpdateT = now;
+    const wantedUpdate = ++updateSerial;
 
+    if (forwardOrCam?.isCamera) {
+      forwardOrCam.getWorldDirection(_camDirScratch);
+      forward = _camDirScratch;
+    }
     if (zeroHitch && lastCamera) {
       zeroHitch.updateFrustum(lastCamera);
       zeroHitch.cullChunkDetails(loaded, lastCamera, SIGN_MAX_DIST);
@@ -1590,7 +2465,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     // 저속/보행 시 근접 청크의 지연 상가 간판 큐 복구
     if (lastSpeed <= FAST_SIGN_SPEED_MS && lastAltAbove <= FAST_SIGN_ALT_M) {
-      for (const [k, entry] of loaded) {
+      for (const entry of loaded.values()) {
+        const k = entry.key;
         if (entry.lod !== 'near' || entry.signMesh || signQueue.has(k)) continue;
         const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
@@ -1614,29 +2490,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const lz = pos.z + (vel ? vel.z * 2.5 : 0);
 
     // 1) 1000m 타일형 DEM 스케줄링 & LRU 회수
-    const [pttx, pttz] = terrainTileCoords(pos.x, pos.z);
+    const pttx = Math.floor(pos.x / TERRAIN_TILE_SIZE), pttz = Math.floor(pos.z / TERRAIN_TILE_SIZE);
     const terrainLoadR = lodCfg.midR + 500;
     const terrainEvictR = lodCfg.evictR + 500;
     const tSpan = Math.ceil(terrainLoadR / TERRAIN_TILE_SIZE) + 1;
 
     terrainQueue.length = 0;
-    const wantedTerrain = new Set();
 
     for (let dz = -tSpan; dz <= tSpan; dz++) {
       for (let dx = -tSpan; dx <= tSpan; dx++) {
         const tx = pttx + dx, tz = pttz + dz;
-        const key = terrainTileKey(tx, tz);
-        if (!terrainTileSet.has(key)) continue;
+        const key = terrainKeys.get(terrainNumberKey(tx, tz));
+        if (key === undefined) continue;
         const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const dNow = Math.hypot(cx - pos.x, cz - pos.z);
         const dLook = Math.hypot(cx - lx, cz - lz);
         const dist = Math.min(dNow, dLook);
         if (dist > terrainLoadR) continue;
-        wantedTerrain.add(key);
-
         const cur = terrainLoaded.get(key);
-        if (cur) { cur.lastUsed = now; continue; }
+        if (cur) { cur.lastUsed = now; cur.wantedUpdate = wantedUpdate; continue; }
         if (terrainInFlight.has(key)) continue;
         const score = viewPriorityScore(dist, dNow, cx - pos.x, cz - pos.z, fwdX, fwdZ, hasFwd);
         terrainQueue.push({ key, tx, tz, score, dist });
@@ -1644,8 +2517,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     terrainQueue.sort((a, b) => a.score - b.score);
 
-    for (const [key, entry] of terrainLoaded) {
-      if (wantedTerrain.has(key)) continue;
+    for (const entry of terrainLoaded.values()) {
+      if (entry.wantedUpdate === wantedUpdate) continue;
+      const key = entry.key;
       const cx = entry.tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       const cz = entry.tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
@@ -1657,16 +2531,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     // 2) 500m 도시 청크 스케줄링 & LRU 회수
-    const [ptx, ptz] = chunkCoords(pos.x, pos.z);
+    const ptx = Math.floor(pos.x / CHUNK_SIZE), ptz = Math.floor(pos.z / CHUNK_SIZE);
     const span = Math.ceil(lodCfg.midR / CHUNK_SIZE) + 1;
 
     chunkQueue.length = 0;
-    const wanted = new Set();
 
     for (let dz = -span; dz <= span; dz++) {
       for (let dx = -span; dx <= span; dx++) {
         const tx = ptx + dx, tz = ptz + dz;
-        const key = chunkKey(tx, tz);
+        const key = chunkKeys.get(collNumKey(tx, tz));
+        if (key === undefined) continue;
         const meta = manifest.chunks[key];
         if (!meta) continue;
         const cx = tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
@@ -1677,11 +2551,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (dist > lodCfg.midR) continue;
 
         const targetLod = dist <= lodCfg.nearR ? 'near' : 'mid';
-        wanted.add(key);
-
         const cur = loaded.get(key);
         if (cur) {
           cur.lastUsed = now;
+          cur.wantedUpdate = wantedUpdate;
           if (cur.lod === targetLod) continue;
           if (cur.lod === 'near' && targetLod === 'mid' && isPinned(cx, cz, lodCfg.evictR)) continue;
         }
@@ -1696,8 +2569,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     pumpQueues();
 
     // 시야 반경 밖 청크 LRU 해제 (VRAM / 힙 누수 방지)
-    for (const [key, entry] of loaded) {
-      if (wanted.has(key)) continue;
+    for (const entry of loaded.values()) {
+      if (entry.wantedUpdate === wantedUpdate) continue;
+      const key = entry.key;
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
@@ -1901,12 +2775,23 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return out;
   }
 
+  function setGroundFill(hex) {
+    mats.road.emissive.setHex(hex);
+    terrainMat.emissive.setHex(hex);
+    plazaTerrainMat.emissive.setHex(hex);
+  }
+
+  function setTod(preset) {
+    setParallaxNight(preset?.nightFactor ?? 0);
+    _pxShared.uFacadeFill.value = preset?.facadeFill ?? 0;
+  }
+
   return {
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
   };

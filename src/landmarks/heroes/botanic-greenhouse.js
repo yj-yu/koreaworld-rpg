@@ -43,8 +43,15 @@ export function buildBotanicGreenhouse(A) {
   const circle = r => Array.from({ length: N }, (_, i) => [Math.cos(ang(i)) * r, Math.sin(ang(i)) * r]);
 
   // 1) 화강석 기단 원판(DEM 요철 −2.6m 스커트) + 콘크리트 하부 띠
-  A.polyPrism('stone', LandmarkAssembler.orientPoly(circle(o.R0 + 1.4)), o.skirt, o.plinthTop - o.skirt, 0xc2c0ba);
+  A.polyPrism('stone', LandmarkAssembler.orientPoly(circle(o.R0 + 1.4)), o.skirt, o.plinthTop - o.skirt, 0xc2c0ba, false);
+  buildGreenhouseFloor(A, o, quad, at, ang, UP);
   A.polyPrism('stone', LandmarkAssembler.orientPoly(circle(o.R0 + 0.1)), o.plinthTop, o.baseTop - o.plinthTop, 0xd9d6cf, false);
+  // [SENTINEL-14d] 외부 기단 테(R0+0.1~R0+1.4) 상판 + 내부 바닥(floorTop)~유리 하단(baseTop) 안쪽 띠벽 — 바닥을 유리선 안으로 한정
+  for (let i = 0; i < N; i++) {
+    const a0 = ang(i), a1 = ang(i + 1), ri = o.R0 + 0.1, ro = o.R0 + 1.4;
+    quad('stone', at(ri, a0, o.plinthTop), at(ri, a1, o.plinthTop), at(ro, a1, o.plinthTop), at(ro, a0, o.plinthTop), UP, 0xc2c0ba);
+    quad('stone', at(ri, a0, o.floorTop), at(ri, a1, o.floorTop), at(ri, a1, o.baseTop), at(ri, a0, o.baseTop), [-Math.cos(a0), 0, -Math.sin(a0)], 0xd9d6cf, 0.92);
+  }
   A.polyPrism('glow', LandmarkAssembler.orientPoly(circle(o.R0 + 1.42)), o.plinthTop - 0.2, 0.14, 0xffe2b0, false); // 기단 업라이트 띠
 
   // 2) 외향 경사 유리벽 (R0 → Rw, 6단 × 48분할 · 셀별 내부 난색광 UV)
@@ -120,4 +127,55 @@ export function buildBotanicGreenhouse(A) {
   }
   // 테 상부 압축 링보 (페시아 위 마감 캡)
   A.ringShell('metal', 0, o.rimY - 0.3, 0, o.Rrim - 1.2, o.Rrim + 0.05, o.Rrim - 1.2, o.Rrim + 0.05, 0.3, N, 1, 0, 0xf4f5f6);
+}
+
+// [SENTINEL-14b] 온실 내부 바닥: 단색 원판 대신 극좌표 판석 동선 + 융기 식재 화단 + 중앙 수경 원
+// 배치는 시각 보강용 추정(실측 평면도 미확보) — 판석 링·방사 동선 4개·외곽 순환로·화단 구획. 추가 버킷/Draw Call 0.
+export function buildGreenhouseFloor(A, o, quad, at, ang, UP) {
+  const N = o.segs, y0 = o.floorTop, R = o.R0 + 0.1; // [SENTINEL-14d] 지형 최고점 위 · 유리선 안쪽
+  // 반경 구간: [r0, r1, 종류] — pond 수경, pave 판석, bed 화단(방사 동선 섹터는 판석)
+  const ZONES = [
+    [0, 5.5, 'pond'], [5.5, 8.5, 'pave'], [8.5, 22, 'bed'], [22, 25, 'pave'],
+    [25, 39.5, 'bed'], [39.5, 42.5, 'pave'], [42.5, R, 'bed'],
+  ];
+  const RINGS_PER = { pond: 1, pave: 2, bed: 3 };
+  const isPath = i => (i % 12) < 2; // 48분할 중 4방향 × 2분할 방사 동선
+  const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const bedH = 0.32;
+  for (const [ra, rb, kind] of ZONES) {
+    const nr = RINGS_PER[kind];
+    for (let k = 0; k < nr; k++) {
+      const r0 = ra + (rb - ra) * (k / nr), r1 = ra + (rb - ra) * ((k + 1) / nr);
+      for (let i = 0; i < N; i++) {
+        const a0 = ang(i), a1 = ang(i + 1);
+        const bed = kind === 'bed' && !isPath(i);
+        if (kind === 'pond') {
+          if (r0 < 0.01) {
+            const [cr, cg, cb] = A.rgb(0x3d6468, 1);
+            A.b.stone.pushTri(0, y0 + 0.02, 0, ...at(r1, a1, y0 + 0.02), ...at(r1, a0, y0 + 0.02), cr, cg, cb);
+          }
+          continue;
+        }
+        if (bed) {
+          const g = hash(i, Math.round(r0 * 10));
+          const hex = g < 0.33 ? 0x4f7a3c : g < 0.66 ? 0x5d8a44 : 0x6b8f3f;
+          const yt = y0 + bedH;
+          quad('accent', at(r0, a0, yt), at(r0, a1, yt), at(r1, a1, yt), at(r1, a0, yt), UP, hex, 0.95 + 0.1 * g, null);
+          // 화단 경계석 측면: 동선(판석)과 맞닿는 면만
+          const edgeHex = 0x9c968a;
+          const inner = k === 0;
+          const outer = k === nr - 1 && r1 < R - 0.01;
+          if (inner) quad('stone', at(r0, a0, y0), at(r0, a1, y0), at(r0, a1, yt), at(r0, a0, yt), [-Math.cos((a0 + a1) / 2), 0, -Math.sin((a0 + a1) / 2)], edgeHex);
+          if (outer) quad('stone', at(r1, a0, y0), at(r1, a1, y0), at(r1, a1, yt), at(r1, a0, yt), [Math.cos((a0 + a1) / 2), 0, Math.sin((a0 + a1) / 2)], edgeHex);
+          if (isPath(i - 1)) quad('stone', at(r0, a0, y0), at(r1, a0, y0), at(r1, a0, yt), at(r0, a0, yt), [Math.sin(a0), 0, -Math.cos(a0)], edgeHex);
+          if (isPath(i + 1)) quad('stone', at(r0, a1, y0), at(r1, a1, y0), at(r1, a1, yt), at(r0, a1, yt), [-Math.sin(a1), 0, Math.cos(a1)], edgeHex);
+          continue;
+        }
+        // 판석: 체커 + 미세 톤 교차 (화강석 회백 · 사암 베이지)
+        const t = hash(i * 3 + k, Math.round(r0 * 7));
+        const hex = ((i + k) & 1) ? 0xb9b2a6 : 0xa9a397;
+        quad('stone', at(r0, a0, y0), at(r0, a1, y0), at(r1, a1, y0), at(r1, a0, y0), UP, hex, 0.94 + 0.1 * t);
+      }
+    }
+  }
 }

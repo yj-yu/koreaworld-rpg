@@ -1,73 +1,155 @@
 // S-Map 영감 환경 컨트롤러: 시간대(아침·정오·노을·야경) · 건물 투명화(Cutaway) · 화질(저/중/고) · F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 
 const TOD_PRESETS = [
   {
     id: 'noon', label: '☀️ 정오 (맑은 서울)',
-    phi: 50, theta: 195, exposure: 0.60,
-    turbidity: 3.8, rayleigh: 1.35, mie: 0.004,
-    fogColor: 0xb7c7d6, hemiSky: 0xd4e6ff, hemiGround: 0x8a8478, hemiInt: 1.5,
-    sunColor: 0xfff3de, sunInt: 3.25,
-    wallGlow: 0.0, glassGlow: 0.06, shopGlow: 0.05,
+    phi: 46, theta: 36, exposure: 0.46,
+    turbidity: 3.0, rayleigh: 1.55, mie: 0.0038, mieG: 0.77,
+    fogColor: 0xbdcbd6, fogNear: 430, fogFar: 6600,
+    hemiSky: 0xd4e6ff, hemiGround: 0x726d66, hemiInt: 0.68,
+    sunColor: 0xfff3df, sunInt: 2.20,
+    envInt: 0.20, envGround: 0x4e4c48, nightFactor: 0.0,
+    wallGlow: 0.0, glassGlow: 0.04, shopGlow: 0.04,
   },
   {
     id: 'sunset', label: '🌇 노을 (한강 골든아워)',
-    phi: 82, theta: 255, exposure: 0.50,
-    turbidity: 8.5, rayleigh: 2.8, mie: 0.012,
-    fogColor: 0xd49c7a, hemiSky: 0xffb98a, hemiGround: 0x624d52, hemiInt: 1.05,
-    sunColor: 0xff9248, sunInt: 2.6,
-    wallGlow: 0.35, glassGlow: 0.25, shopGlow: 0.55,
+    phi: 82, theta: 255, exposure: 0.47,
+    turbidity: 5.8, rayleigh: 2.2, mie: 0.0075, mieG: 0.82,
+    fogColor: 0xc3a493, fogNear: 320, fogFar: 5100,
+    hemiSky: 0xe2b69e, hemiGround: 0x594750, hemiInt: 0.76,
+    sunColor: 0xffa56c, sunInt: 2.25,
+    envInt: 0.36, envGround: 0x4a3a33, nightFactor: 0.48,
+    wallGlow: 0.32, glassGlow: 0.22, shopGlow: 0.52,
   },
   {
     id: 'night', label: '🌃 야경 (서울의 밤)',
-    phi: 98, theta: 280, exposure: 0.35,
-    turbidity: 2.0, rayleigh: 0.4, mie: 0.002,
-    fogColor: 0x0b1220, hemiSky: 0x263b5e, hemiGround: 0x10141c, hemiInt: 0.65,
-    sunColor: 0x6b8cc7, sunInt: 0.55,
-    wallGlow: 0.95, glassGlow: 0.72, shopGlow: 1.15,
+    phi: 98, theta: 280, exposure: 0.42,
+    turbidity: 2.3, rayleigh: 0.5, mie: 0.0022,
+    fogColor: 0x1b2637, fogNear: 210, fogFar: 3600,
+    hemiSky: 0x657791, hemiGround: 0x353b48, hemiInt: 0.72,
+    sunColor: 0x9baecc, sunInt: 0.65, lightPhi: 64, groundFill: 0x3a414d, vegetationFill: 0x11182b, facadeFill: 0.012,
+    envInt: 0.38, envGround: 0x1a202c, nightFactor: 1.0,
+    wallGlow: 0.92, glassGlow: 0.72, shopGlow: 1.15,
   },
   {
     id: 'morning', label: '🌅 아침 (출근길 서울)',
-    phi: 74, theta: 105, exposure: 0.55,
-    turbidity: 5.0, rayleigh: 1.9, mie: 0.006,
-    fogColor: 0xc7d2de, hemiSky: 0xffe4cc, hemiGround: 0x767066, hemiInt: 1.3,
-    sunColor: 0xffdfb8, sunInt: 2.85,
-    wallGlow: 0.05, glassGlow: 0.1, shopGlow: 0.15,
+    phi: 73, theta: 105, exposure: 0.46,
+    turbidity: 4.6, rayleigh: 1.85, mie: 0.0055,
+    fogColor: 0xc4cfd9, fogNear: 220, fogFar: 4800,
+    hemiSky: 0xf8dec8, hemiGround: 0x66625c, hemiInt: 0.62,
+    sunColor: 0xffdcb4, sunInt: 2.05,
+    envInt: 0.20, envGround: 0x4a4844, nightFactor: 0.15,
+    wallGlow: 0.04, glassGlow: 0.08, shopGlow: 0.12,
   },
 ];
 
 const QUALITY_ORDER = ['high', 'med', 'low'];
 const QUALITY_LABEL = { high: '고화질', med: '중화질', low: '저화질' };
 
-export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, landmarks = null, onToast }) {
+export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
   let todIndex = 0;
   let cutaway = false;
   let qualityIdx = 0;
 
+  // Add the city's night skyglow before ACES in the existing visible-sky pass.
+  // Reflections keep their existing PMREM night dome and ground light floor.
+  const skyglow = { value: 0 };
+  sky.material.uniforms.uCitySkyglow = skyglow;
+  sky.material.fragmentShader = 'uniform float uCitySkyglow;\n' + sky.material.fragmentShader.replace(
+    '#include <tonemapping_fragment>',
+    `float horizonGlow = exp(-5.0 * max(direction.y, 0.0));
+    gl_FragColor.rgb += uCitySkyglow * mix(vec3(0.010, 0.016, 0.032), vec3(0.037, 0.044, 0.061), horizonGlow);
+    #include <tonemapping_fragment>`,
+  );
+  sky.material.needsUpdate = true;
+  const defaultMieG = sky.material.uniforms.mieDirectionalG.value;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const envSky = new Sky();
+  envSky.scale.setScalar(10);
+  envScene.add(envSky);
+
+  const envGroundGeo = new THREE.PlaneGeometry(18, 18);
+  envGroundGeo.rotateX(-Math.PI / 2);
+  const envGroundMat = new THREE.MeshBasicMaterial({ color: 0x4e4c48, side: THREE.DoubleSide });
+  const envGround = new THREE.Mesh(envGroundGeo, envGroundMat);
+  envGround.position.y = -2;
+  envScene.add(envGround);
+
+  const envNightGeo = new THREE.SphereGeometry(4.2, 16, 12);
+  const envNightMat = new THREE.MeshBasicMaterial({
+    color: 0x1b2c4a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const envNightDome = new THREE.Mesh(envNightGeo, envNightMat);
+  envNightDome.visible = false;
+  envScene.add(envNightDome);
+
+  let envRT = null;
+  let disposed = false;
+
   function applyTod(idx) {
+    if (disposed) return TOD_PRESETS[todIndex];
     todIndex = ((idx % TOD_PRESETS.length) + TOD_PRESETS.length) % TOD_PRESETS.length;
     const p = TOD_PRESETS[todIndex];
     sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.phi), THREE.MathUtils.degToRad(p.theta));
     const su = sky.material.uniforms;
     su.sunPosition.value.copy(sunDir);
+    // The sky keeps its below-horizon sun at night. Reuse the scene light for moonlight.
+    if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.lightPhi), THREE.MathUtils.degToRad(p.theta));
     su.turbidity.value = p.turbidity;
     su.rayleigh.value = p.rayleigh;
     su.mieCoefficient.value = p.mie;
+    su.mieDirectionalG.value = p.mieG ?? defaultMieG;
+    skyglow.value = p.nightFactor === 1 ? 1 : 0;
+
+    // Sync envSky from su.sunPosition.value (never sunDir, which holds moonlight at night) & rebake PMREM leak-free
+    const esu = envSky.material.uniforms;
+    esu.sunPosition.value.copy(su.sunPosition.value);
+    esu.turbidity.value = p.turbidity;
+    esu.rayleigh.value = p.rayleigh;
+    esu.mieCoefficient.value = p.mie;
+    esu.mieDirectionalG.value = su.mieDirectionalG.value;
+    envGroundMat.color.setHex(p.envGround);
+    envNightDome.visible = p.nightFactor > 0.5;
+    envNightMat.opacity = envNightDome.visible ? 0.55 * p.nightFactor : 0;
+
+    const nextRT = pmrem.fromScene(envScene, 0, 0.1, 100, { size: 128 });
+    const prevRT = envRT;
+    envRT = nextRT;
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = p.envInt;
+    if (prevRT) prevRT.dispose();
 
     renderer.toneMappingExposure = p.exposure;
     scene.fog.color.setHex(p.fogColor);
+    scene.fog.near = p.fogNear;
+    scene.fog.far = p.fogFar;
     hemi.color.setHex(p.hemiSky);
     hemi.groundColor.setHex(p.hemiGround);
     hemi.intensity = p.hemiInt;
     sun.color.setHex(p.sunColor);
     sun.intensity = p.sunInt;
 
+    // A small shadow-independent floor for ground surfaces preserves their night silhouettes.
+    const groundFill = p.groundFill ?? 0;
+    streamer?.setGroundFill?.(groundFill);
+    overviewMaterial?.emissive.setHex(groundFill);
+
     if (streamer?.mats) {
+      // Preserve foliage and trunk detail in shadow without adding another light.
+      const vegetationFill = p.vegetationFill ?? 0;
+      streamer.mats.tree0.emissive.setHex(vegetationFill);
+      streamer.mats.tree1.emissive.setHex(vegetationFill);
+      streamer.mats.trunk.emissive.setHex(vegetationFill);
       streamer.mats.wall.emissiveIntensity = p.wallGlow;
       streamer.mats.glass.emissiveIntensity = p.glassGlow;
       streamer.mats.shop.emissiveIntensity = p.shopGlow;
       streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
+    streamer?.setTod?.(p);
     landmarks?.setTod?.(p);
     return p;
   }
@@ -227,15 +309,34 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     }
   }
 
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    if (envRT) {
+      if (scene.environment === envRT.texture) scene.environment = null;
+      envRT.dispose();
+      envRT = null;
+    }
+    pmrem.dispose();
+    envSky.geometry?.dispose?.();
+    envSky.material?.dispose?.();
+    envGroundGeo.dispose();
+    envGroundMat.dispose();
+    envNightGeo.dispose();
+    envNightMat.dispose();
+  }
+
   applyTod(0);
   return {
     applyTod, cycleTod, toggleCutaway, setQuality, cycleQuality,
-    togglePerf, recordFrame,
+    togglePerf, recordFrame, dispose,
     syncLandmarks: () => {
       landmarks?.setTod?.(TOD_PRESETS[todIndex]);
       landmarks?.setCutaway?.(cutaway);
     },
     get tod() { return TOD_PRESETS[todIndex].id; },
+    get fogNear() { return TOD_PRESETS[todIndex].fogNear; },
+    get fogFar() { return TOD_PRESETS[todIndex].fogFar; },
     get perf() { return refreshLiveTelemetry(); },
     get cutaway() { return cutaway; },
   };

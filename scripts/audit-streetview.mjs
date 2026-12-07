@@ -110,6 +110,18 @@ export const VIEWPOINTS = [
     ['songpa-estate', '송파구', '문정동 단지', 37.48727, 127.12895, 120],
   ].map(([id, district, name, lat, lon, bearing]) =>
     ({ id, district, name, lat, lon, bearing, eyeH: 15, pitch: -34, fov: 62, snap: 0 })),
+  {
+    id: 'teheran-ro',
+    district: '강남구',
+    name: '테헤란로 (역삼·선릉)',
+    lat: 37.5015,
+    lon: 127.0396,
+    bearing: 68,
+    eyeH: 1.65,
+    pitch: 8,
+    fov: 50,
+    snap: 15,
+  },
   // T20 9차: 서남·서북·동북·동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
   ...[
     ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
@@ -117,8 +129,11 @@ export const VIEWPOINTS = [
     ['sindorim', '구로구', '신도림역', 37.50880, 126.89130, 0, 2.2, 8, 62, 15],
     ['gocheok-dome', '구로구', '고척스카이돔', 37.49600, 126.86710, 0, 2.2, 12, 62, 15],
     ['botanic-greenhouse', '강서구', '서울식물원 온실(호수원 남측)', 37.56815, 126.83500, 0, 2.2, 12, 62, 0],
+    ['botanic-greenhouse-interior-east', '강서구', '서울식물원 온실 내부 동측(SENTINEL-14d 바닥 돌출 검수)', 37.569385, 126.834900, 90, 3.0, -8, 62, 0],
     ['botanic-greenhouse-roof', '강서구', '서울식물원 온실 오목 지붕(식물문화센터 북측 상공)', 37.57035, 126.83575, 210, 75, -32, 62, 0],
     ['peace-gate', '송파구', '올림픽공원 세계평화의문(평화의광장 동측)', 37.51844, 127.11583, 250, 2.2, 10, 62, 0],
+    ['dream-forest-tower', '강북구', '북서울꿈의숲 전망대(동측 잔디 진입로)', 37.62050, 127.03990, 250, 2.2, 14, 62, 0],
+    ['dream-forest-tower-air', '강북구', '북서울꿈의숲 전망대 캔틸레버·경사 엘리베이터(북서 상공)', 37.62120, 127.03720, 140, 55, -14, 62, 0],
     ['peace-gate-flame', '송파구', '세계평화의문 성화대(서측 진입축)', 37.51815, 127.11482, 70, 2.2, 8, 62, 0],
     ['gasan-digital', '금천구', '가산디지털단지역', 37.48150, 126.88270, 180, 2.2, 8, 62, 15],
     ['geumcheon-office', '금천구', '금천구청역', 37.45570, 126.89440, 0, 2.2, 6, 62, 15],
@@ -237,23 +252,38 @@ function parseArgs(argv) {
     out: '/tmp/seoulworld-audit',
     districts: null,
     only: null,
+    shots: null,
     tods: [0, 2],
     width: 1280,
     height: 720,
+    eyeH: null,
+    fov: null,
     keepHud: false,
   };
   for (const arg of argv) {
     if (arg.startsWith('--out=')) opts.out = path.resolve(arg.slice(6));
     else if (arg.startsWith('--district=')) opts.districts = arg.slice(11).split(',').map(s => s.trim()).filter(Boolean);
     else if (arg.startsWith('--only=')) opts.only = arg.slice(7).split(',').map(s => s.trim()).filter(Boolean);
-    else if (arg.startsWith('--tods=') || arg.startsWith('--tod=')) {
+    else if (arg.startsWith('--shots=')) {
+      opts.shots = arg.slice(8).split(',').map(s => {
+        const [id, todStr] = s.trim().split(':');
+        const tod = Number(todStr);
+        return id && Number.isInteger(tod) && tod >= 0 && tod <= 3 ? { id: id.trim(), tod } : null;
+      }).filter(Boolean);
+    } else if (arg.startsWith('--tods=') || arg.startsWith('--tod=')) {
       const raw = arg.split('=')[1];
       opts.tods = raw.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n >= 0 && n <= 3);
     } else if (arg.startsWith('--width=')) opts.width = Math.max(320, Number(arg.slice(8)) || 1280);
     else if (arg.startsWith('--height=')) opts.height = Math.max(240, Number(arg.slice(9)) || 720);
-    else if (arg === '--hud') opts.keepHud = true;
+    else if (arg.startsWith('--eyeH=')) {
+      const v = Number(arg.slice(7));
+      if (Number.isFinite(v) && v > 0) opts.eyeH = v;
+    } else if (arg.startsWith('--fov=')) {
+      const v = Number(arg.slice(6));
+      if (Number.isFinite(v) && v >= 15 && v <= 120) opts.fov = v;
+    } else if (arg === '--hud') opts.keepHud = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구] [--only=gwanghwamun,ddp] [--tods=0,2] [--width=1280] [--height=720] [--hud]');
+      console.log('Usage: node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구] [--only=gwanghwamun,ddp] [--shots=city-hall:0,teheran-ro:1,teheran-ro:2] [--tods=0,2] [--eyeH=1.65] [--fov=50] [--width=1280] [--height=720] [--hud]');
       process.exit(0);
     }
   }
@@ -280,12 +310,36 @@ async function main() {
     process.exit(1);
   }
 
-  let selected = VIEWPOINTS;
-  if (opts.districts) selected = selected.filter(v => opts.districts.includes(v.district));
-  if (opts.only) selected = selected.filter(v => opts.only.includes(v.id));
+  let selected;
+  if (opts.shots && opts.shots.length) {
+    const byId = new Map(VIEWPOINTS.map(v => [v.id, v]));
+    const grouped = new Map();
+    for (const s of opts.shots) {
+      const vp = byId.get(s.id);
+      if (!vp) continue;
+      let entry = grouped.get(s.id);
+      if (!entry) {
+        entry = { ...vp, tods: [] };
+        grouped.set(s.id, entry);
+      }
+      if (!entry.tods.includes(s.tod)) entry.tods.push(s.tod);
+    }
+    selected = [...grouped.values()];
+  } else {
+    selected = VIEWPOINTS;
+    if (opts.districts) selected = selected.filter(v => opts.districts.includes(v.district));
+    if (opts.only) selected = selected.filter(v => opts.only.includes(v.id));
+  }
   if (!selected.length) {
     console.error('Error: No viewpoints matched filter.');
     process.exit(1);
+  }
+  if (opts.eyeH !== null || opts.fov !== null) {
+    selected = selected.map(v => ({
+      ...v,
+      eyeH: opts.eyeH !== null ? opts.eyeH : v.eyeH,
+      fov: opts.fov !== null ? opts.fov : v.fov,
+    }));
   }
 
   fs.mkdirSync(opts.out, { recursive: true });
@@ -385,7 +439,7 @@ with sync_playwright() as p:
             return info;
         }""", vp)
 
-        for tod in cfg["tods"]:
+        for tod in vp.get("tods", cfg["tods"]):
             tod_name = cfg["todNames"][tod]
             metrics = page.evaluate("""(tod) => {
                 const g = window.__game;
@@ -405,7 +459,7 @@ with sync_playwright() as p:
                 };
             }""", tod)
             out_file = os.path.join(cfg["outDir"], f"{vp['id']}_{tod_name}.png")
-            page.screenshot(path=out_file)
+            page.screenshot(path=out_file, timeout=90000)
             rows.append({
                 "id": vp["id"],
                 "district": vp["district"],
@@ -416,6 +470,8 @@ with sync_playwright() as p:
                 "groundY": shot_info.get("ground", 0),
                 "x": shot_info.get("x", 0),
                 "z": shot_info.get("z", 0),
+                "insideBuilding": bool(shot_info.get("insideBuilding", False)),
+                "movedOut": shot_info.get("movedOut", 0),
                 "drawCalls": metrics["drawCalls"],
                 "triangles": metrics["triangles"],
                 "near": metrics["near"],
@@ -470,9 +526,13 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
     console.log(
       `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
       `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
-      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}`
+      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}` +
+      (r.insideBuilding ? ' | ⚠ camera inside/against building (walls culled)' : '') +
+      (r.movedOut ? ` | ↪ moved ${r.movedOut}m out of building` : '')
     );
   }
+  const inside = parsed.rows.filter(r => r.insideBuilding);
+  if (inside.length) console.log(`[T34] ${inside.length} shot(s) placed the camera inside or within 0.3m of a building: ${[...new Set(inside.map(r => r.id))].join(', ')} — move the viewpoint or use snap.`);
   console.log('--------------------------------------------------------------------------------------------');
   console.log(`Total console/page errors: ${parsed.errors.length}`);
   console.log(`Summary JSON: ${summaryPath}`);
