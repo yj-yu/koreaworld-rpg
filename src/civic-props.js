@@ -14,7 +14,8 @@ import { createStreetProps, pip, run, ring, edge, roadIndex } from './street-pro
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
 const AC = lin([0.86, 0.86, 0.82]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
-const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]);
+// [BLDG-A21] 모서리 4점 뒤에 중심·변 중점 4점(free 표본 — 모서리 사이로 지나는 좁은 골목·작은 건물), 탑 충돌 다각형은 앞 4점(slice(0, 8))
+const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]);
 
 // 순수 배치(three 비의존). list: 이 청크 충돌체, own: 이 청크 roadSegs — 검증: .agent-shots/a5i-check.mjs(원래 워커 계측 사본과 위치 비교)
 // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
@@ -22,14 +23,14 @@ export const placeCivic = o => run(placeCivicSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
 export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) {
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
-  const out = [], B = list.filter(b => b.k !== undefined), onRoad = yield* roadIndex(own, 7, 25);
+  const out = [], onRoad = yield* roadIndex(own, 7, 25);
   // [BLDG-A20] 판·기둥 자리 검사(free)는 공용 3×3 입력으로(A5y nit 3: 이 청크 길·건물만 보던 탓에 경계 캐노피 82개가 이웃 청크 도로·건물 위)
   //   rd = [B26] 공용 길 색인(c ≤ 9, 상자 ±(폭/2 + 0.3)) — hi 7로 전과 같은 등급(c ≤ 7), 조회 여유 0 · bAt = 이웃 3×3 건물 격자(부속·물탱크 제외)
   //   현관 방향 검사(onRoad 여유 2m)는 워커 grid25와 맞춘 이 청크 색인 그대로
   const free = R => !R.some((x, i) => !(i & 1) && (rd(x, R[i + 1], 0, 7) || bAt(x, R[i + 1]).some(o => pip(x, R[i + 1], o.pts))));
   const add = (x, y, z, w, h, d, col, ux = 1, uz = 0) => out.push({ x, y, z, yaw: Math.atan2(-uz, ux), s: [w, h, d], col });
   let nb = 0;
-  for (const b of B) {
+  for (const b of list) { // [BLDG-A21] k 없는 항목(부속·물탱크·탑 충돌체)은 아래 178 >> undefined & 1 = 0으로 빠짐 → 전 B 필터와 같음(nb는 그 뒤에서 셈)
     const k = b.k;
     if (!(178 >> k & 1)) continue; // k = 1(아파트, [B23])·4·5·7
     if (++nb % 4 === 0) yield;
@@ -40,11 +41,11 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) {
       if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el;
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
-      add(tx, top, tz, 3.2, th, 3.2, W5[Math.floor(rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2)], ux, uz);
+      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2 | 0], ux, uz);
       // [BLDG-A19] 두 속성을 Object.assign 한 번으로(키 순서 sl → sc 같음)
       // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
-      Object.assign(out.at(-1), { sl: list, sc: { pts: rect4(tx, tz, 1.6, 1.6, ux, uz), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, rt: top, bx: b.x0, bz: b.z0, spire: 1 } });
+      Object.assign(out.at(-1), { sl: list, sc: { pts: rect4(tx, tz, 1.6, 1.6, ux, uz).slice(0, 8), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, rt: top, bx: b.x0, bz: b.z0, spire: 1 } });
       add(tx, top + th, tz, 0.3, 3.4, 0.3, AC); add(tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC, ux, uz);
       continue;
     }
