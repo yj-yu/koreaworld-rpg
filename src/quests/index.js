@@ -663,7 +663,9 @@ export function createQuestManager({
     const roofN = Object.keys(roofs).length;
     let titles = {};
     try { titles = JSON.parse(localStorage.getItem('seoulworld.rooftops.top.v1') || '{}') || {}; } catch { titles = {}; }
-    statsLine.textContent = `Lv.${level} · ${state.xp.toLocaleString()} XP · ₩${state.won.toLocaleString()} · 구 도감 ${visitedN}/25 · 옥상 ${roofN}/25 · 사진 ${photoN}/${photoSpots.length} · 한양성문 ${gateN}/5`;
+    let hopBest = 0;
+    try { hopBest = +localStorage.getItem('seoulworld.roofhop.best.v1') || 0; } catch { hopBest = 0; }
+    statsLine.textContent = `Lv.${level} · ${state.xp.toLocaleString()} XP · ₩${state.won.toLocaleString()} · 구 도감 ${visitedN}/25 · 옥상 ${roofN}/25${hopBest > 1 ? ` · 콤보 ×${hopBest}` : ''} · 사진 ${photoN}/${photoSpots.length} · 한양성문 ${gateN}/5`;
 
     for (const b of tabBtns) b.classList.toggle('active', b.dataset.qtab === activeTab);
     bodyEl.replaceChildren();

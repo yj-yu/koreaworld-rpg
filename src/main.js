@@ -737,7 +737,7 @@ function roofHop(roof) {
   if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
   const rec = hopN > hopBest;
   if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
-  toast(`🦘 옥상 연속 착지 ×${hopN}${rec && hopN >= 3 ? ' · 최고 기록!' : ''}`);
+  toast(`🦘 옥상 연속 착지 ×${hopN}${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
 }
 
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
