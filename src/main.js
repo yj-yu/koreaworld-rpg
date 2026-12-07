@@ -739,7 +739,8 @@ function checkRoofTitle(gu, rel) {
     if (got[gu]) return;
     got[gu] = 1;
     try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
-    toast(`👑 ${gu} 최고 옥상 정복! (${Math.round(r[0])}m) · 칭호 ${Object.keys(got).length}/25`);
+    toast(`👑 ${gu} 최고 옥상 정복! (${Math.round(r[0])}m) · 칭호 ${Object.keys(got).length}/25 — 360° 전망`);
+    vistaT = VISTA_S;
   });
 }
 
@@ -886,6 +887,9 @@ function updateCameraFog(heightAboveGround) {
   }
 }
 
+const VISTA_S = 6;
+const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+let vistaT = 0;
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -904,6 +908,11 @@ function updateCamera(dt) {
     let d = st.car.yaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     st.camYaw += d * Math.min(1, dt * 2.5);
     st.camPitch += (0.22 - st.camPitch) * Math.min(1, dt * 1.5);
+  }
+  // [FUN-04] 구 최고 옥상 칭호 직후 6초 360° 전망 회전 (이동 키 입력 시 즉시 종료)
+  if (vistaT > 0) {
+    vistaT = MOVE_KEYS.some(k => keys.has(k)) ? 0 : vistaT - dt;
+    st.camYaw += dt * Math.PI * 2 / VISTA_S;
   }
   const target = tmp.copy(st.pos); target.y += st.mode === 'drive' ? 1.8 : 1.6;
   const d = st.camDist;
@@ -973,7 +982,7 @@ function updateHud(dt) {
   }
   $('near').textContent = (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
-  zeroHitch.updateLabels(labels, camera, !!photo, 8);
+  zeroHitch.updateLabels(labels, camera, !!photo, vistaT > 0 ? 10 : 8);
 }
 
 // ── 처음 놓기 & 셰이더 사전 워밍업 ──────────────────────────
