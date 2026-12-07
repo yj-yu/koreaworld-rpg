@@ -131,7 +131,7 @@ function rnd(a, b) {
 
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.20 });
   const { nx, nz, x0, z0, cell, heights: H, cover: CV } = OV;
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
@@ -284,6 +284,86 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
     };
     img.src = assetUrl(relPath);
   });
+}
+
+// ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
+const _pxShared = { uNight: { value: 0.0 } };
+
+export function setParallaxNight(v) {
+  _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+export function applyParallaxInterior(material, {
+  roomScale = [0.5, 1.0],
+  depth = 0.72,
+  cacheKey = 'seoul-parallax-glass-v1',
+} = {}) {
+  const uRS = { value: new THREE.Vector2(roomScale[0], roomScale[1]) };
+  const uRD = { value: depth };
+  material.customProgramCacheKey = () => cacheKey;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uRS = uRS;
+    shader.uniforms.uRD = uRD;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPxW,vPxN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPxW=(modelMatrix*vec4(transformed,1.)).xyz;vPxN=normalize(mat3(modelMatrix)*objectNormal);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uNight,uRD;uniform vec2 uRS;varying vec3 vPxW,vPxN;
+float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_MAP
+{
+vec3 tf=vPxW-cameraPosition;float d2=dot(tf,tf);
+if(d2<122500.){
+float df=1.-smoothstep(57600.,122500.,d2);
+vec3 N=normalize(vPxN);
+float wm=smoothstep(.35,.75,1.-abs(N.y))*df;
+if(wm>.001){
+vec2 pu=fract(vMapUv*vec2(uRS.x*2.,uRS.y));
+float mm=smoothstep(.025,.055,pu.x)*smoothstep(.025,.055,1.-pu.x);
+float sm=smoothstep(.16,.21,pu.y)*smoothstep(.015,.04,1.-pu.y);
+float pm=mm*sm*wm;
+if(pm>.001){
+vec3 cr=cross(vec3(0.,1.,0.),N);
+vec3 T=length(cr)>1e-4?normalize(cr):vec3(1.,0.,0.);
+vec3 B=normalize(cross(N,T));
+vec3 V=tf*inversesqrt(max(d2,1e-6));
+vec3 r=vec3(dot(V,T),dot(V,B),-dot(V,N));
+float rx=abs(r.x)<1e-4?(r.x>=0.?1e-4:-1e-4):r.x;
+float ry=abs(r.y)<1e-4?(r.y>=0.?1e-4:-1e-4):r.y;
+float rz=max(.05,r.z);
+vec2 su=vMapUv*uRS,cid=floor(su),lu=fract(su);
+float tx=((rx>0.?1.:0.)-lu.x)/rx,ty=((ry>0.?1.:0.)-lu.y)/ry,tz=uRD/rz;
+float th=min(min(tx,ty),tz);
+vec3 hp=vec3(lu.x+rx*th,lu.y+ry*th,rz*th);
+float dz=clamp(hp.z/uRD,0.,1.);
+vec2 bs=floor(vPxW.xz*.03);
+float h1=pxH(cid+bs*1.37),h2=pxH(cid*1.73+bs*.71+19.1),h3=pxH(cid*2.41+bs*.53+73.7);
+vec3 rc;float cl=0.;
+if(ty<=tx&&ty<=tz){
+if(ry>0.){rc=vec3(.74,.76,.78);float lx=fract(hp.x*2.),lz=fract(dz*2.);cl=step(.3,lx)*step(lx,.7)*step(.22,lz)*step(lz,.78);}
+else rc=mix(vec3(.18,.19,.21),vec3(.32,.26,.2),h2);
+}else if(tz<=tx&&tz<=ty){
+rc=mix(vec3(.54,.56,.59),vec3(.64,.6,.54),h1)*mix(1.,.62,step(hp.y,.3));
+}else rc=mix(vec3(.46,.49,.53),vec3(.56,.52,.47),h1);
+rc*=mix(.44,1.,smoothstep(0.,.22,min(hp.x,1.-hp.x))*.5+.5)*mix(.56,1.,smoothstep(0.,.18,min(hp.y,1.-hp.y)))*mix(1.,.5,dz);
+float bd=h3<.38?mix(.22,.72,fract(h3*7.3)):0.,ib=step(1.-bd,lu.y);
+if(ib>.5)rc=mix(rc,mix(vec3(.64,.66,.68),vec3(.7,.67,.61),h2)*(.86+.14*sin(lu.y*95.)),.85);
+float lp=mix(.2,.68,uNight),il=1.-smoothstep(lp-.08,lp+.08,h1);
+vec3 lt=mix(vec3(1.,.82,.6),vec3(.84,.92,1.),step(.48,h2));
+float om=1.-clamp(dot(N,-V),0.,1.),fr=om*om*om;
+diffuseColor.rgb=mix(diffuseColor.rgb,rc*mix(vec3(.38,.46,.54),vec3(.85,.9,.96),il*.5),pm*(1.-fr*.72));
+vec3 re=rc*lt*il*mix(.16,1.45,uNight)+lt*cl*il*mix(.12,1.1,uNight)*(1.-ib);
+totalEmissiveRadiance=mix(totalEmissiveRadiance,re,pm*(1.-fr*.45));
+}
+roughnessFactor=mix(max(roughnessFactor,.52),min(roughnessFactor,.16),pm);
+}}}
+#endif`);
+  };
+  material.needsUpdate = true;
+  return material;
 }
 
 // ── R01 Poly Haven CC0 실사 디테일 팩 (한옥 먹기와 · 화강석 기단 · 보도 화강판석) ──
@@ -566,7 +646,7 @@ function buildHLODMesh(scene, blocks) {
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1);
   geo.translate(0, 0.5, 0);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.04 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0.04, envMapIntensity: 0.22 });
   const im = new THREE.InstancedMesh(geo, mat, blocks.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0);
@@ -676,7 +756,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainGroup = new THREE.Group();
   terrainGroup.name = 'terrain-tiles';
   scene.add(terrainGroup);
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.20 });
   const station = SEOUL_HERO_LANDMARKS.find(lm => lm.id === 'seoul-station');
   const stationOrigin = new THREE.Vector2(
     (station.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
@@ -689,27 +769,27 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     wall: new THREE.MeshStandardMaterial({
       map: windowTexture(false), emissiveMap: windowTexture(true),
       emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0,
-      vertexColors: true, roughness: 0.95, metalness: 0.03,
-      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.75,
+      vertexColors: true, roughness: 0.94, metalness: 0.03,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.28,
     }),
-    glass: new THREE.MeshStandardMaterial({
+    glass: applyParallaxInterior(new THREE.MeshStandardMaterial({
       map: glassTexture(false), emissiveMap: glassTexture(true),
-      emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.08,
-      vertexColors: true, roughness: 0.26, metalness: 0.24,
-      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.15,
-    }),
+      emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06,
+      vertexColors: true, roughness: 0.18, metalness: 0.28,
+      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.25,
+    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-v1' }),
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
-      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.06,
+      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05,
       vertexColors: true, roughness: 0.78, metalness: 0.06,
-      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.85,
+      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.45,
     }),
     road: new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.94, metalness: 0.02,
-      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.65,
+      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.25,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     }),
-    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.14, envMapIntensity: 1.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
     tree0: new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 1, flatShading: true }),
     tree1: new THREE.MeshStandardMaterial({ color: 0x4e7a3d, roughness: 1, flatShading: true }),
@@ -731,6 +811,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   r01KeepHookOnClone(mats.wall);
   r01KeepHookOnClone(mats.road);
+  r01KeepHookOnClone(mats.glass);
   const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
@@ -1950,12 +2031,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     plazaTerrainMat.emissive.setHex(hex);
   }
 
+  function setTod(preset) {
+    setParallaxNight(preset?.nightFactor ?? 0);
+  }
+
   return {
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
   };

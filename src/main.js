@@ -1,4 +1,4 @@
-﻿// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
+// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
@@ -47,7 +47,7 @@ const sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.14;
 scene.add(sun, sun.target);
 
 // 그림자 맵 텍셀 스냅 단위 (280m / 2048 ≈ 0.1367m) — 그림자 울렁임(swimming) 제거
@@ -958,8 +958,8 @@ function updateSunShadow(tx, ty, tz) {
 
 function updateCameraFog(heightAboveGround) {
   const alt = Math.max(0, heightAboveGround);
-  scene.fog.near = 950 + alt * 3;
-  scene.fog.far = 11500 + alt * 6;
+  scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5;
+  scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;
   const targetFar = Math.max(24000, alt * 10);
   if (Math.abs(camera.far - targetFar) > 25) {
     camera.far = targetFar;

@@ -103,6 +103,18 @@ export const VIEWPOINTS = [
     fov: 60,
     snap: 0,
   },
+  {
+    id: 'teheran-ro',
+    district: '강남구',
+    name: '테헤란로 (역삼·선릉)',
+    lat: 37.5015,
+    lon: 127.0396,
+    bearing: 68,
+    eyeH: 1.65,
+    pitch: 8,
+    fov: 50,
+    snap: 15,
+  },
   // T20 9차: 서남·서북·동북·동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
   ...[
     ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
@@ -230,23 +242,38 @@ function parseArgs(argv) {
     out: '/tmp/seoulworld-audit',
     districts: null,
     only: null,
+    shots: null,
     tods: [0, 2],
     width: 1280,
     height: 720,
+    eyeH: null,
+    fov: null,
     keepHud: false,
   };
   for (const arg of argv) {
     if (arg.startsWith('--out=')) opts.out = path.resolve(arg.slice(6));
     else if (arg.startsWith('--district=')) opts.districts = arg.slice(11).split(',').map(s => s.trim()).filter(Boolean);
     else if (arg.startsWith('--only=')) opts.only = arg.slice(7).split(',').map(s => s.trim()).filter(Boolean);
-    else if (arg.startsWith('--tods=') || arg.startsWith('--tod=')) {
+    else if (arg.startsWith('--shots=')) {
+      opts.shots = arg.slice(8).split(',').map(s => {
+        const [id, todStr] = s.trim().split(':');
+        const tod = Number(todStr);
+        return id && Number.isInteger(tod) && tod >= 0 && tod <= 3 ? { id: id.trim(), tod } : null;
+      }).filter(Boolean);
+    } else if (arg.startsWith('--tods=') || arg.startsWith('--tod=')) {
       const raw = arg.split('=')[1];
       opts.tods = raw.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n >= 0 && n <= 3);
     } else if (arg.startsWith('--width=')) opts.width = Math.max(320, Number(arg.slice(8)) || 1280);
     else if (arg.startsWith('--height=')) opts.height = Math.max(240, Number(arg.slice(9)) || 720);
-    else if (arg === '--hud') opts.keepHud = true;
+    else if (arg.startsWith('--eyeH=')) {
+      const v = Number(arg.slice(7));
+      if (Number.isFinite(v) && v > 0) opts.eyeH = v;
+    } else if (arg.startsWith('--fov=')) {
+      const v = Number(arg.slice(6));
+      if (Number.isFinite(v) && v >= 15 && v <= 120) opts.fov = v;
+    } else if (arg === '--hud') opts.keepHud = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구] [--only=gwanghwamun,ddp] [--tods=0,2] [--width=1280] [--height=720] [--hud]');
+      console.log('Usage: node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구] [--only=gwanghwamun,ddp] [--shots=city-hall:0,teheran-ro:1,teheran-ro:2] [--tods=0,2] [--eyeH=1.65] [--fov=50] [--width=1280] [--height=720] [--hud]');
       process.exit(0);
     }
   }
@@ -273,12 +300,36 @@ async function main() {
     process.exit(1);
   }
 
-  let selected = VIEWPOINTS;
-  if (opts.districts) selected = selected.filter(v => opts.districts.includes(v.district));
-  if (opts.only) selected = selected.filter(v => opts.only.includes(v.id));
+  let selected;
+  if (opts.shots && opts.shots.length) {
+    const byId = new Map(VIEWPOINTS.map(v => [v.id, v]));
+    const grouped = new Map();
+    for (const s of opts.shots) {
+      const vp = byId.get(s.id);
+      if (!vp) continue;
+      let entry = grouped.get(s.id);
+      if (!entry) {
+        entry = { ...vp, tods: [] };
+        grouped.set(s.id, entry);
+      }
+      if (!entry.tods.includes(s.tod)) entry.tods.push(s.tod);
+    }
+    selected = [...grouped.values()];
+  } else {
+    selected = VIEWPOINTS;
+    if (opts.districts) selected = selected.filter(v => opts.districts.includes(v.district));
+    if (opts.only) selected = selected.filter(v => opts.only.includes(v.id));
+  }
   if (!selected.length) {
     console.error('Error: No viewpoints matched filter.');
     process.exit(1);
+  }
+  if (opts.eyeH !== null || opts.fov !== null) {
+    selected = selected.map(v => ({
+      ...v,
+      eyeH: opts.eyeH !== null ? opts.eyeH : v.eyeH,
+      fov: opts.fov !== null ? opts.fov : v.fov,
+    }));
   }
 
   fs.mkdirSync(opts.out, { recursive: true });
@@ -378,7 +429,7 @@ with sync_playwright() as p:
             return info;
         }""", vp)
 
-        for tod in cfg["tods"]:
+        for tod in vp.get("tods", cfg["tods"]):
             tod_name = cfg["todNames"][tod]
             metrics = page.evaluate("""(tod) => {
                 const g = window.__game;
@@ -398,7 +449,7 @@ with sync_playwright() as p:
                 };
             }""", tod)
             out_file = os.path.join(cfg["outDir"], f"{vp['id']}_{tod_name}.png")
-            page.screenshot(path=out_file)
+            page.screenshot(path=out_file, timeout=90000)
             rows.append({
                 "id": vp["id"],
                 "district": vp["district"],
