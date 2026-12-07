@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 07:59Z #46 FUN-12 pass | ~10m | DC 102(shot 97/avatar 118/campus 50/lotte 67)/Near9+Mid6(2624) | 재미 회차: 옥상 콤보 누적 낙차 `↓Nm`(번들 +0.1KB). 브라우저 검증(중구 70→27→12m 연쇄 ↓43m·↓56m, 지면 착지 시 초기화). audit 0건, perf PASS, totalJS 359.0KB. 해 보는 법: 고층 옥상에서 시작해 점점 낮은 옥상으로 연달아 뛰어내리면 '🦘 옥상 연속 착지 ×N ↓Mm'의 낙차가 커짐.
 - 2026-12-07 07:57Z #45 T47 pass | ~25m | DC 102(shot 97/avatar 120/campus 50/lotte 67)/Near9+Mid6(2624) | 워커 사각면 생성 공용화(출력 해시 동일 검증), worker −83B·totalJS 358.9KB. 리팩터로 얻는 여유가 미미해 totalJS 가드 재검토를 BLOCKED에 요청. audit 0건, perf PASS.
 - 2026-12-07 07:53Z #44 T44 pass | ~25m | DC 102(shot 95/avatar 118/campus 48/lotte 67)/Near9+Mid6(2624) | 직사각형 빌라 30%에 모임지붕(구로 항공 시점 확인). 야간 100% 점등 문제는 재질 영역이라 T45로 등록(REALISM 협의), 근거리 디테일 LOD는 T46 등록. 첫 빌드 괄호 오류 1회 수정. audit 0건, perf PASS, worker 14.1KB·totalJS 359.0KB(여유 1.0KB).
 - 2026-12-07 07:49Z #43 FUN-09 pass | ~15m | DC 102(shot 96/avatar 121/campus 48/lotte 67)/Near9+Mid6(2624) | 재미 회차: 물탱크 수집 목표감(퀘스트 창 `물탱크 n`, 10개 단위 돌파 토스트). FUN-10·11 아이디어 추가(FUN-10은 조작 변화가 커 IDEAS 검토 대상). 브라우저 검증(10번째 정복 시 '🛢️🎉 물탱크 10개 돌파!'·통계 반영). audit 0건, perf PASS, totalJS 358.5KB(여유 1.5KB). 해 보는 법: 빌라 옥상 물탱크를 계속 정복하다 10번째(20·30번째…)에 오르면 '🛢️🎉 물탱크 N개 돌파!', J로 퀘스트 창을 열면 통계에 '물탱크 n'.

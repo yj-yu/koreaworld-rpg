@@ -728,16 +728,17 @@ function landedOnRoof(roof, ground) {
 
 // [FUN-05] 옥상 연속 착지 콤보: 지면을 밟지 않고 '다른' 옥상(높이 0.25m+ 차이 또는 6m+ 떨어진 지점)에 연달아 착지할 때마다 +1
 const ROOF_HOP_KEY = 'seoulworld.roofhop.best.v1';
-let hopN = 0, hopY = NaN, hopX = 0, hopZ = 0, hopBest = null;
+let hopN = 0, hopY = NaN, hopX = 0, hopZ = 0, hopBest = null, hopDrop = 0;
 function roofHop(roof) {
   const x = st.pos.x, z = st.pos.z;
   if (hopN && Math.abs(roof - hopY) < 0.25 && Math.hypot(x - hopX, z - hopZ) < 6) return;
+  if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
   hopY = roof; hopX = x; hopZ = z;
   if (++hopN < 2) return;
   if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
   const rec = hopN > hopBest;
   if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
-  toast(`🦘 옥상 연속 착지 ×${hopN}${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
+  toast(`🦘 옥상 연속 착지 ×${hopN} ↓${Math.round(hopDrop)}m${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
 }
 
 // [FUN-07] 옥상 물탱크 정복: 처음 올라선 물탱크마다 1개(위치 키로 구분, 최대 500개 저장)
@@ -815,7 +816,7 @@ function updateWalk(dt) {
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
     if (wasAir && g === roof) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); }
-    if (g !== roof) { hopN = 0; hopY = NaN; }
+    if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
   person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0);
