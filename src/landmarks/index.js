@@ -34,6 +34,7 @@ const LANDMARK_DEM_Y = {
   'daehanmun': 37.45,   // A09 HDEM 타일 샘플 (OSM #377289797 대한문 면적 중심, 남·동측 +2~4m 경사 → 기단 기준 2.0m)
   'seokjojeon': 43.56,  // A09 HDEM 타일 샘플 (석조전 본체 중심, 본체 외곽 −1.8~+0.1m → −2.8m 스커트)
   'myeongdong-cathedral': 48.3, // A08 HDEM 타일 샘플 (청크 #138 외곽 중심 = 큐 좌표, 본당 범위 ±0.3m → −1.5m 스커트)
+  'hyperion': 4.73, // A07 HDEM 타일 샘플 (3동 중심, 타워별 dy +1.0/+1.3/+4.1m)
 };
 
 // 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 명시)
@@ -76,6 +77,8 @@ export const SEOUL_TOP15_META = [
   { id: 'seokjojeon', name: '덕수궁 석조전 · 분수 정원', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, r: 75, far: false, near: 1100, approxDims: true },
   // A08 명동대성당 — stone/heritage(스테인드글라스, 정점색 발광)/metal/dark/glow 5 calls, Near 1.1km
   { ...hero('myeongdong-cathedral'), r: 38, far: false, near: 1100, approxDims: true },
+  // A07 목동 하이페리온 — stone/glass/metal/glow/accent 5 calls + Far 1-call 스카이라인
+  { ...hero('hyperion'), r: 95, far: true, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -236,6 +239,19 @@ class BucketGeo {
   pushQuad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, r, g, b, uMax = 0, vMax = 0) {
     this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, r, g, b, 0, 0, uMax, 0, uMax, vMax);
     this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, r, g, b, 0, 0, uMax, vMax, 0, vMax);
+  }
+  // 정점별 법선·색 사각형 (곡면 셸 스무드 셰이딩용) — P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
+  pushQuadSmooth(P, N, C, uMax = 0, vMax = 0) {
+    const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2];
+    const vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-8) return;
+    const UV = [0, 0, uMax, 0, uMax, vMax, 0, vMax];
+    for (const t of [0, 1, 2, 0, 2, 3]) {
+      this.pos.push(P[t][0], P[t][1], P[t][2]);
+      this.nor.push(N[t][0], N[t][1], N[t][2]);
+      this.uv.push(UV[t * 2], UV[t * 2 + 1]);
+      this.col.push(C[t][0], C[t][1], C[t][2]);
+    }
   }
   toGeometry() {
     if (!this.pos.length) return null;
@@ -577,6 +593,19 @@ export class LandmarkAssembler {
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
+    // [SENTINEL-14a] 윗면 해석적 정점 법선(중앙차분) + 정점별 음영 → 삼각 패싯 대신 매끈한 알루미늄 곡면
+    const eps = 1e-3;
+    const nrm = (u, v) => {
+      const dydx = (hFn(u + eps, v) - hFn(u - eps, v)) / (2 * eps * lenX);
+      const dydz = (hFn(u, v + eps) - hFn(u, v - eps)) / (2 * eps * lenZ);
+      const il = 1 / Math.hypot(dydx, 1, dydz);
+      const lx = -dydx * il, lz = -dydz * il;
+      return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
+    };
+    const tc = (u, v) => {
+      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2);
+      return [rT * sh, gT * sh, bT * sh];
+    };
     for (let ix = 0; ix < segX; ix++) {
       const u0 = ix / segX - 0.5, u1 = (ix + 1) / segX - 0.5;
       for (let iz = 0; iz < segZ; iz++) {
@@ -586,8 +615,9 @@ export class LandmarkAssembler {
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
         const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
         const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
-        const sh = 0.96 + 0.06 * Math.cos((u0 + v0) * 3.2);
-        g.pushQuad(...t01, ...t11, ...t10, ...t00, rT * sh, gT * sh, bT * sh, uStep, vStep);
+        g.pushQuadSmooth([t01, t11, t10, t00],
+          [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
+          [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
         g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
         if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
         if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
@@ -940,6 +970,11 @@ export const SEOKJOJEON_SPEC = {
 // 스테인드글라스는 heritage 버킷 정점색 + gateTimberMaterial(정점색 × 발광) 공유로 야간 채색 발광(신규 재질 0).
 export const MYEONGDONG_SPEC = { ry: -2.6245, nave: [-11, 11, 3, 28.6], tran: [-15.5, 15.5, -10.5, 3], choir: [-15.5, 15.5, -35.8, -10.5], tower: [-3.3, 4.1, 28.6, 36] };
 
+// ── A07 목동 현대하이페리온 A·B·C (양천구 목동) ─────────────────────────────
+// 타워 [cx, cz, 폭, 깊이, 높이, 지반 dy, ry]: OSM way #254298829(A 256m·69F) · #254298828(B 239m·63F) · #254298830(C 201m·54F) 외곽
+// 회전 직사각형 맞춤(ODbL), 원점 = 3동 중심 37.526986, 126.874855. 포디움 높이 · 세트백 비율 · 크라운 격자 · 커튼월 칸살은 사진 비례 추정(approxDims).
+export const HYPERION_TOWERS = [[52.6, -15.9, 41.6, 43.7, 256, 1.0, -0.196], [-18.3, -32.3, 41.4, 39.8, 239, 1.3, -0.175], [-35.1, 48.7, 36.9, 45.2, 201, 4.1, -0.183]];
+
 // ── A06 북서울꿈의숲 전망대 (강북구 번동 · 2009 개원) ─────────────────────────────────
 // 위치: OSM node #3643648924 (ODbL, tourism=viewpoint, name=꿈의숲 전망대) 37.6201128, 127.0386539. 큐 좌표(127.04145)는
 // 동측 247m 공원 녹지 사면(실측 건물·전망 시설 없음)이라 OSM 우선(A10 선례). 꿈의숲 아트센터(OSM #261331648) 남측 약 100m,
@@ -989,6 +1024,7 @@ const BUILDERS = {
   'daehanmun': () => import('./heroes/daehanmun.js').then(m => m.buildDaehanmun),
   'seokjojeon': () => import('./heroes/seokjojeon.js').then(m => m.buildSeokjojeon),
   'myeongdong-cathedral': () => import('./heroes/myeongdong-cathedral.js').then(m => m.buildMyeongdongCathedral),
+  'hyperion': () => import('./heroes/hyperion.js').then(m => m.buildHyperion),
   'seoul-forest': () => import('./heroes/seoul-forest.js').then(m => m.buildSeoulForest),
   'peace-gate': () => import('./heroes/peace-gate.js').then(m => m.buildPeaceGate),
   'botanic-greenhouse': () => import('./heroes/botanic-greenhouse.js').then(m => m.buildBotanicGreenhouse),
@@ -1031,6 +1067,8 @@ function buildFarSilhouette(id, mat) {
   } else if (id === 'parc1') {
     A.box('glass', -28, 0, 24, 34, 333, 34, -0.35, 0xc2d8ee);
     A.box('glass', 34, 0, -22, 30, 256, 30, -0.35, 0xc81e1e);
+  } else if (id === 'hyperion') {
+    for (const [cx, cz, w, d, h, dy, ry] of HYPERION_TOWERS) A.box('glass', cx, dy - 5, cz, w, h + 5, d, ry, 0x9db2c6);
   } else if (id === 'coex') {
     A.frustum('glass', 72, 0, 84, 28, 28, 13, 13, 228, 8, 0.32, 0x8eaac4);
   } else if (id === 'jamsil-stadium') {
@@ -1250,6 +1288,7 @@ function buildLandmarkFootprints(lm, gy) {
       makeRectFootprint(x + 102, z + 12, 22, 20, gy + 199),
     ];
   }
+  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
   if (id === 'parc1') {
     return [
       makeRectFootprint(x - 28, z + 24, 18, 18, gy + 333),
@@ -1302,6 +1341,15 @@ export function createLandmarkManager({
 
   const glassTex = createGlassFacadeTextures();
   const mats = createSharedMaterials(glassTex);
+  // Restore the authored LED and floodlight colors in the existing shared glow pass.
+  const nightGlowTint = { value: 0 };
+  mats.glow.onBeforeCompile = shader => {
+    shader.uniforms.uNightGlowTint = nightGlowTint;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNightGlowTint;')
+      .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(vec3(1.0), diffuseColor.rgb, uNightGlowTint);');
+  };
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   const allMats = [...Object.values(mats), farMat];
 
@@ -1457,6 +1505,7 @@ export function createLandmarkManager({
   function setTod(preset) {
     if (!preset) return;
     lastTodId = preset.id || 'noon';
+    nightGlowTint.value = lastTodId === 'night' ? 1 : 0;
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
     mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
     mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;

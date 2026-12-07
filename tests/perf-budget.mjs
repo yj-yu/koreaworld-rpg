@@ -15,7 +15,7 @@ import {
 import {
   detectSeoulDistrict, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT,
   heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
-  setSeoulDongs, SEOUL_DONGS_URL,
+  setSeoulDongs, SEOUL_DONGS_URL, setSeoulDistrictBoundaries, SEOUL_DISTRICT_BOUNDARIES_URL,
 } from '../src/districts.js';
 
 const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
@@ -93,13 +93,20 @@ const BUDGET = {
   const cases = [
     ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지·남구로·고척돔
     ['은평구', 37.5838, 126.9097], ['강북구', 37.6133, 127.0300], ['강북구', 37.6206, 127.0408], // 증산·미아사거리·꿈의숲
-    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], ['서대문구', 37.5686, 126.9145], // 길음·월곡·가좌 (인접구 보존)
-    ['성북구', 37.621815, 127.047225], ['마포구', 37.5766, 126.9009], // 장위동 장월초·subway.js DMC역 (새 시드가 빼앗지 않음)
+    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], // 길음·월곡
+    ['마포구', 37.5686, 126.9145], ['서대문구', 37.5694, 126.9150], // 가좌 주변 성산2동·남가좌1동
+    ['성북구', 37.62347, 127.0486], ['강북구', 37.62400, 127.04900], // 장월초 정류장 및 장위동-번동 경계 양쪽
+    ['성북구', 37.621815, 127.047225], ['은평구', 37.5766, 126.9009], ['마포구', 37.5759, 126.8999], // 장월초·DMC 양쪽
     ['금천구', 37.4815, 126.8827], ['양천구', 37.5243, 126.8750], ['도봉구', 37.6531, 127.0477], ['강동구', 37.5386, 127.1236],
   ];
   // [SENTINEL-08] 동 시드는 런타임과 동일하게 public/data JSON에서 주입
   const dongs = setSeoulDongs(JSON.parse(fs.readFileSync(path.join('public', SEOUL_DONGS_URL), 'utf8')));
-  assert.equal(dongs.length, 185, 'seoul-dongs.json row count');
+  assert.equal(dongs.length, 184, 'seoul-dongs.json row count');
+  assert.equal(detectSeoulDistrict(37.5665, 126.9780)?.name, '중구', 'nearest seed is available before boundary load');
+  assert.equal(detectSeoulDistrict(NaN, NaN), null);
+  const rings = JSON.parse(fs.readFileSync(path.join('public', SEOUL_DISTRICT_BOUNDARIES_URL), 'utf8'));
+  assert.equal(Object.keys(rings).length, 25, 'Seoul district boundary count');
+  setSeoulDistrictBoundaries(rings);
   for (const [gu, lat, lon] of cases) {
     assert.equal(detectSeoulDistrict(lat, lon)?.name, gu, `detectSeoulDistrict(${lat}, ${lon}) should be ${gu}`);
   }
@@ -124,7 +131,7 @@ const BUDGET = {
   assert.ok(!inHeroLandmarkExclusion(dome, nx + ux * 6, nz + uz * 6));
   assert.ok(heroLandmarkHitsBuilding(dome, rect(6, 7), nx + ux * 6, nz + uz * 6), 'wall-crossing building detected');
   assert.ok(!heroLandmarkHitsBuilding(dome, rect(30, 7), nx + ux * 30, nz + uz * 30), 'nearby building kept');
-  console.log('[PASS] T20 district border seeds & hero landmark circle/OSM-footprint exclusion');
+  console.log('[PASS] T20 district boundaries & hero landmark circle/OSM-footprint exclusion');
 }
 
 // 2) 청크 매니페스트 · 전역 서울 원점 · 타일형 DEM & 예산 검증
@@ -212,8 +219,8 @@ assert.ok(
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 360KB 유지. (오케스트레이터 통합 기준값 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 360;
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 375KB 유지. (2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 375;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
@@ -411,6 +418,15 @@ with sync_playwright() as p:
         const qHigh = g.env.setQuality('high');
         g.env.applyTod(0);
 
+        // Sky-baked PMREMGenerator IBL 2-pass applyTod(0..3) GPU 무누수 검증
+        const hasEnvMap = !!g.scene.environment;
+        for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
+        g.renderer.render(g.scene, g.camera);
+        const memTod1 = { ...g.renderer.info.memory };
+        for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
+        g.renderer.render(g.scene, g.camera);
+        const memTod2 = { ...g.renderer.info.memory };
+
         // T22 차량 · 항공 플릿 17종 반복 교체 GPU 무누수 검증
         const allIds = g.fleet.order.slice();
         for (const id of allIds) g.fleet.selectVehicle(id, true);
@@ -559,7 +575,7 @@ with sync_playwright() as p:
         let peakInFlight = 0;
         const maxAllowedInFlight = s0.maxActiveJobs || (s0.workers * 2);
         const drainChunkCycle = async (tx, tz) => {
-          g.teleport(tx, tz);
+          await g.teleport(tx, tz);
           g.zones.update(g.st.pos);
           peakInFlight = Math.max(peakInFlight, g.streamer.stats().inFlight);
           if (tx !== 0 || tz !== 0) await g.streamer.ensureInitial(tx, tz);
@@ -858,6 +874,7 @@ with sync_playwright() as p:
             paraOpened,
             planeClimb: +(planeClimbY - gStart).toFixed(2),
             planeSpd: +planeSpd.toFixed(1),
+            hasEnvMap, memTod1, memTod2,
             memSwap1, memSwap2,
             memChunk1, memChunk2,
             avatarPresets, avatarParts, avatarWalkClip,
@@ -946,6 +963,9 @@ try {
   assert.ok(report.heliClimb > 2, `Heli failed to climb: ${report.heliClimb}m`);
   assert.ok(report.paraOpened, 'Parachute failed to auto-deploy on airborne aircraft bailout');
   assert.ok(report.planeSpd > 20 && report.planeClimb > 1, `Cessna failed takeoff: spd=${report.planeSpd}, climb=${report.planeClimb}m`);
+  assert.ok(report.hasEnvMap, 'Expected sky-baked PMREMGenerator scene.environment IBL');
+  assert.equal(report.memTod2.textures, report.memTod1.textures, `ToD PMREM texture leak: ${report.memTod1.textures} -> ${report.memTod2.textures}`);
+  assert.equal(report.memTod2.geometries, report.memTod1.geometries, `ToD PMREM geometry leak: ${report.memTod1.geometries} -> ${report.memTod2.geometries}`);
   assert.equal(report.memSwap2.geometries, report.memSwap1.geometries, `Fleet geometry leak: ${report.memSwap1.geometries} -> ${report.memSwap2.geometries}`);
   assert.equal(report.memSwap2.textures, report.memSwap1.textures, `Fleet texture leak: ${report.memSwap1.textures} -> ${report.memSwap2.textures}`);
   assert.ok(report.memChunk2.geometries <= report.memChunk1.geometries, `Chunk geometry leak: ${report.memChunk1.geometries} -> ${report.memChunk2.geometries}`);
@@ -1014,6 +1034,7 @@ try {
   console.log(`  preempt:     peakInFlight=${report.peakInFlight}/${report.maxAllowedInFlight}, postSettle inFlight=${report.postPreempt.inFlight}, CityHall near=${report.postPreempt.near}, aborted=${report.postPreempt.abortedFetches}`);
   console.log(`  crossShot:   City Hall -> SNU Station (~9.9km): near=${report.crossShotStats.near}, terrainLoaded=${report.crossShotStats.terrainLoaded}, ground=${report.crossShotInfo.ground}m`);
   console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet, chunk & avatar cycles)`);
+  console.log(`  skyIBL:      hasEnvMap=${report.hasEnvMap}, ToD mem1=(geo=${report.memTod1.geometries}, tex=${report.memTod1.textures}) -> mem2=(geo=${report.memTod2.geometries}, tex=${report.memTod2.textures}) (0 leaks)`);
   console.log(`  T17 campus:  ${report.zoneIds.length} zones OK (seoultech active, calls=${report.callsSeoultech})`);
   console.log(`  T21 avatar:  ${report.avatarPresets} presets / ${report.avatarParts} parts OK (clip=${report.avatarWalkClip}, wardrobe OK, 0 GPU leaks)`);
   console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);

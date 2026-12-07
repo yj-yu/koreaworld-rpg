@@ -35,7 +35,7 @@ export const SEOUL_DISTRICTS = [
 ];
 
 // 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD · 미니맵 · 초성 검색 보강)
-// [SENTINEL-08] 184(+A06 1)행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
+// [SENTINEL-08] 184행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
 // ES live binding이라 import한 모듈(main/map)은 주입 후 값을 그대로 본다.
 export let SEOUL_DONGS = [];
 export const SEOUL_DONGS_URL = 'data/seoul-dongs.json';
@@ -96,6 +96,8 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'seokjojeon', name: '덕수궁 석조전', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, exclusionRadius: 100, exclusionOutline: [[-29.5, -18.3], [29, -18.3], [29, 97.9], [-53.2, 97.9], [-53.2, -8.0], [-29.5, -8.0]] },
   // A08 명동대성당: 청크 #138 외곽 0.3~0.5m 내측(인접 실측 건물 보존), 세계축 m 오프셋
   { id: 'myeongdong-cathedral', name: '명동대성당', gu: '중구', lat: 37.56327, lon: 126.98731, h: 47, exclusionRadius: 40, exclusionOutline: [[-5, -30], [-12.1, -27.1], [-15, -32.2], [-20.8, -28.9], [-17.8, -23.7], [-22.9, -18.7], [-10.6, 2.7], [-13.9, 5.7], [4.5, 38.1], [31.4, 22.8], [19.3, 1.3], [17.1, 2], [10.1, -9.9], [7.6, -8.5]] },
+  // A07 목동 하이페리온: 3동 타워 오목 외곽(동측 포디움 c_-19_8 #0 보존), 세계축 m 오프셋
+  { id: 'hyperion', name: '목동 현대하이페리온', gu: '양천구', lat: 37.526986, lon: 126.874855, h: 256, exclusionRadius: 100, exclusionOutline: [[-44.8, -57.8], [79.2, -44.8], [71.2, 11.2], [-4.8, 9.2], [-9.8, 26.2], [-18.8, 76.2], [-59.8, 70.2]] },
   { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, exclusionRadius: 20, exclusionOutline: CGP_GATE_OUTLINE, exclusionScale: 1 },
   { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, exclusionRadius: 110, exclusionOutline: SEOUL_FOREST_BRIDGE_CORRIDOR, exclusionScale: 1 },
   { id: 'botanic-greenhouse', name: '서울식물원 온실', gu: '강서구', lat: 37.569385, lon: 126.835026, h: 25, exclusionRadius: 48 },
@@ -197,7 +199,64 @@ function rebuildDistrictSeeds() {
 rebuildDistrictSeeds();
 const DISTRICT_BY_NAME = new Map(SEOUL_DISTRICTS.map(d => [d.name, d]));
 
+// Encoded ring coordinates are delta-varints in 2e-5 degree units.
+function decodeDistrictRing(encoded) {
+  const ring = [], previous = [0, 0];
+  let value = 0, shift = 0, axis = 0;
+  for (const byte of atob(encoded)) {
+    const code = byte.charCodeAt(0);
+    value |= (code & 127) << shift;
+    if (code & 128) {
+      shift += 7;
+      continue;
+    }
+    previous[axis] += (value >>> 1) ^ -(value & 1);
+    ring.push(previous[axis]);
+    axis ^= 1;
+    value = 0;
+    shift = 0;
+  }
+  return ring;
+}
+
+export const SEOUL_DISTRICT_BOUNDARIES_URL = 'data/seoul-district-boundaries.json';
+let districtPolygons = [];
+
+export function setSeoulDistrictBoundaries(rings) {
+  districtPolygons = SEOUL_DISTRICTS.map(district => ({
+    district,
+    polygons: rings[district.name].map(encoded => {
+      const [outer, ...holes] = encoded.map(decodeDistrictRing);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i < outer.length; i += 2) {
+        minX = Math.min(minX, outer[i]); maxX = Math.max(maxX, outer[i]);
+        minY = Math.min(minY, outer[i + 1]); maxY = Math.max(maxY, outer[i + 1]);
+      }
+      return { outer, holes, minX, minY, maxX, maxY };
+    }),
+  }));
+}
+
+function districtRingContains(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const ax = ring[j], ay = ring[j + 1], bx = ring[i], by = ring[i + 1];
+    if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) inside = !inside;
+  }
+  return inside;
+}
+
 export function detectSeoulDistrict(lat, lon) {
+  const x = (lon - 126.7) * 50_000, y = (lat - 37.4) * 50_000;
+  for (const { district, polygons } of districtPolygons) {
+    for (const { outer, holes, minX, minY, maxX, maxY } of polygons) {
+      if (x < minX || x > maxX || y < minY || y > maxY) continue;
+      if (districtRingContains(x, y, outer) && !holes.some(hole => districtRingContains(x, y, hole))) {
+        return district;
+      }
+    }
+  }
+  // Preserve nearest-Seoul labeling outside the supplied district coverage.
   let best = null;
   let bestD2 = Infinity;
   for (let i = 0; i < DISTRICT_SEEDS.length; i++) {

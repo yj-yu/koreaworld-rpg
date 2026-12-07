@@ -5,6 +5,8 @@ import { parkedGeometry } from '../fleet/models.js';
 export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
+import { loadGlbGeometries } from '../glb-lite.js';
+import { assetUrl } from '../streamer.js';
 
 // [SENTINEL-10] 교량 상판 판정 횡여유: 차선 오프셋(최대 3.1m)을 감안해 상판 반폭 + 1.5m 이내만 상판 주행 인정
 const BRIDGE_LAT_TOL = 1.5;
@@ -382,23 +384,26 @@ export function buildRoadGraph(mapRoads, places, zones) {
     const baseAlong = Math.max(10.5, L.halfW + 2.2);
     const baseSide = Math.max(7.2, L.halfW * 0.72 + 2.0);
     for (let ax = 0; ax < 2; ax++) {
-      const ang = L.axisAngle + ax * (Math.PI * 0.5);
-      const fx = Math.sin(ang), fz = Math.cos(ang);
-      const rx = -fz, rz = fx;
       let placed = null;
-      for (const da of ALONG_STEPS) {
-        const along = baseAlong + da;
-        if (along > 32) break;
-        for (const ds of SIDE_STEPS) {
-          const side = baseSide + ds;
-          if (side > 28) break;
-          const mx = L.x + fx * along + rx * side;
-          const mz = L.z + fz * along + rz * side;
-          if (Math.hypot(mx - L.x, mz - L.z) > 36) continue;
-          if (isSidewalkClear(mx, mz)) {
-            placed = { axis: ax, x: mx, z: mz, yaw: Math.atan2(fx, fz) };
-            break;
+      for (const flip of [0, Math.PI]) {
+        const ang = L.axisAngle + ax * (Math.PI * 0.5) + flip;
+        const fx = Math.sin(ang), fz = Math.cos(ang);
+        const rx = -fz, rz = fx;
+        for (const da of ALONG_STEPS) {
+          const along = baseAlong + da;
+          if (along > 32) break;
+          for (const ds of SIDE_STEPS) {
+            const side = baseSide + ds;
+            if (side > 28) break;
+            const mx = L.x + fx * along + rx * side;
+            const mz = L.z + fz * along + rz * side;
+            if (Math.hypot(mx - L.x, mz - L.z) > 36) continue;
+            if (isSidewalkClear(mx, mz)) {
+              placed = { axis: ax, x: mx, z: mz, yaw: Math.atan2(fx, fz) };
+              break;
+            }
           }
+          if (placed) break;
         }
         if (placed) break;
       }
@@ -522,6 +527,47 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   };
 
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const signalPoleMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    metalness: 0.42,
+    roughness: 0.40,
+    envMapIntensity: 1.15,
+  });
+  const glbLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
+  glbLensMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSigUv;\nvarying vec3 vSigLed;\nvarying float vSigPhase;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvSigUv = uv;\nvSigLed = color.rgb;\n#ifdef USE_INSTANCING_COLOR\nvSigPhase = instanceColor.r;\n#else\nvSigPhase = 0.0;\n#endif'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSigUv;\nvarying vec3 vSigLed;\nvarying float vSigPhase;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float slot = floor(vSigUv.x * 6.0);
+        float isRed = step(0.75, vSigPhase);
+        float isAmb = step(0.25, vSigPhase) * (1.0 - isRed);
+        float isGrn = 1.0 - step(0.25, vSigPhase);
+        float lit = 0.0;
+        if (slot < 0.5) lit = isRed;
+        else if (slot < 1.5) lit = isAmb;
+        else if (slot < 2.5) lit = 0.0;
+        else if (slot < 3.5) lit = isGrn;
+        else if (slot < 4.5) lit = 1.0 - isRed;
+        else lit = isRed;
+        float core = smoothstep(0.0, 0.85, vSigUv.y);
+        vec3 offCol = vSigLed * mix(0.05, 0.11, core);
+        vec3 onCol = vSigLed * mix(0.92, 2.10, core) + vec3(0.20) * (core * core);
+        diffuseColor.rgb = mix(offCol, onCol, lit);`
+      );
+  };
+  let glbSignalReady = false;
+  let disposed = false;
+  const _phaseGreen = new THREE.Color(0.0, 0.0, 0.0);
+  const _phaseAmber = new THREE.Color(0.5, 0.0, 0.0);
+  const _phaseRed   = new THREE.Color(1.0, 0.0, 0.0);
 
   const COUNTS = { blueBus: 6, greenBus: 6, taxi: 6, sedan: 8, suv: 6 };
   const meshes = {
@@ -553,9 +599,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
   meshes.suv.instanceColor.needsUpdate = true;
 
-  // 교차로 신호등 InstancedMesh (최대 20개 교차로 × 양방향 2주 = 40주, 전구 120개)
+  // 교차로 신호등 InstancedMesh (최대 20개 교차로 × 양방향 2주 = 40주, Blender 4.0 갠트리+6렌즈 업그레이드)
   const MAX_HEADS = 40;
-  const poleMesh = new THREE.InstancedMesh(geometries.pole, trafficMat, MAX_HEADS);
+  const poleMesh = new THREE.InstancedMesh(geometries.pole, signalPoleMat, MAX_HEADS);
   poleMesh.name = 'traffic-light-poles';
   poleMesh.frustumCulled = false;
   poleMesh.count = 0;
@@ -568,6 +614,27 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   lampMesh.instanceColor.needsUpdate = true;
   lampMesh.count = 0;
   root.add(lampMesh);
+
+  loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then((glb) => {
+    if (disposed || !glb?.Structure || !glb?.Lenses) {
+      if (glb) for (const g of Object.values(glb)) g.dispose();
+      return;
+    }
+    const oldPole = geometries.pole;
+    const oldLamp = geometries.lamp;
+    geometries.pole = glb.Structure;
+    geometries.lamp = glb.Lenses;
+    poleMesh.geometry = glb.Structure;
+    lampMesh.geometry = glb.Lenses;
+    lampMesh.material = glbLensMat;
+    glbSignalReady = true;
+    oldPole.dispose();
+    oldLamp.dispose();
+    if (Number.isFinite(lastLightPx) && Number.isFinite(lastLightPz)) {
+      refreshNearbyLights(lastLightPx, lastLightPz);
+      updateLightColors();
+    }
+  }).catch(() => {});
 
   // 에이전트 풀 초기화 (프레임당 GC 할당 0건)
   const agents = [];
@@ -720,31 +787,43 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         _m4.compose(_pos, _q, _scale);
         poleMesh.setMatrixAt(headIdx, _m4);
 
-        const cYaw = Math.cos(yaw), sYaw = Math.sin(yaw);
-        for (let b = 0; b < 3; b++) {
-          const lx = 1.95 + b * 0.40;
-          const lz = -0.16;
-          _pos.set(mx + lx * cYaw + lz * sYaw, my + 5.45, mz - lx * sYaw + lz * cYaw);
-          _m4.compose(_pos, _q, _scale);
-          lampMesh.setMatrixAt(headIdx * 3 + b, _m4);
+        if (glbSignalReady) {
+          lampMesh.setMatrixAt(headIdx, _m4);
+        } else {
+          const cYaw = Math.cos(yaw), sYaw = Math.sin(yaw);
+          for (let b = 0; b < 3; b++) {
+            const lx = 1.95 + b * 0.40;
+            const lz = -0.16;
+            _pos.set(mx + lx * cYaw + lz * sYaw, my + 5.45, mz - lx * sYaw + lz * cYaw);
+            _m4.compose(_pos, _q, _scale);
+            lampMesh.setMatrixAt(headIdx * 3 + b, _m4);
+          }
         }
       }
       count++;
     }
     poleMesh.count = activeHeadCount;
     poleMesh.instanceMatrix.needsUpdate = true;
-    lampMesh.count = activeHeadCount * 3;
+    lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
     lampMesh.instanceMatrix.needsUpdate = true;
   }
 
   function updateLightColors() {
     if (!activeHeadCount) return;
-    for (let i = 0; i < activeHeadCount; i++) {
-      const h = activeHeads[i];
-      const stCode = signalPhaseState(h.light, simTime, h.axis);
-      lampMesh.setColorAt(i * 3 + 0, stCode === 2 ? _redBulb : _dimBulb);
-      lampMesh.setColorAt(i * 3 + 1, stCode === 1 ? _amberBulb : _dimBulb);
-      lampMesh.setColorAt(i * 3 + 2, stCode === 0 ? _greenBulb : _dimBulb);
+    if (glbSignalReady) {
+      for (let i = 0; i < activeHeadCount; i++) {
+        const h = activeHeads[i];
+        const stCode = signalPhaseState(h.light, simTime, h.axis);
+        lampMesh.setColorAt(i, stCode === 2 ? _phaseRed : stCode === 1 ? _phaseAmber : _phaseGreen);
+      }
+    } else {
+      for (let i = 0; i < activeHeadCount; i++) {
+        const h = activeHeads[i];
+        const stCode = signalPhaseState(h.light, simTime, h.axis);
+        lampMesh.setColorAt(i * 3 + 0, stCode === 2 ? _redBulb : _dimBulb);
+        lampMesh.setColorAt(i * 3 + 1, stCode === 1 ? _amberBulb : _dimBulb);
+        lampMesh.setColorAt(i * 3 + 2, stCode === 0 ? _greenBulb : _dimBulb);
+      }
     }
     if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true;
   }
@@ -1000,6 +1079,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       };
     },
     dispose() {
+      disposed = true;
       ridingAgent = null;
       scene.remove(root);
       for (const im of Object.values(meshes)) im.dispose();
@@ -1007,7 +1087,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       lampMesh.dispose();
       for (const g of Object.values(geometries)) g.dispose();
       trafficMat.dispose();
+      signalPoleMat.dispose();
       lampMat.dispose();
+      glbLensMat.dispose();
     },
   };
 }
