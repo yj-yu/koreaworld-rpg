@@ -75,8 +75,8 @@
 - [x] **T33** 저층 주거 평지붕 옥상 소품(장식용 결정론적 배치, 실측 아님): `k=2` 또는 `k=1`&h<15, 6≤h<20, 비기와·지붕 40㎡↑ 건물에 물탱크 70%(1.2~2.0m, 스테인리스·청색 FRP·연녹·백색)·실외기 35%, 지붕 가장자리 여유 확인(`insideWithMargin`). Near LOD 전용·추가 DC 0, perf 장면 tris 1.10M→1.13M(+3%). 망원동 항공 시점 확인.
 - [x] **T31** (검토 결과 미적용) Mid LOD 코핑 띠: 최밀집 `c_-17_17` 기준 Mid 링 외벽 변 15만~24만 → 정점 +60만~95만(약 25~40MB) 대비, 900m+ 거리에서 0.9m 띠는 720p·FOV60 기준 0.6px 이하로 비가시. Near 전용 유지.
 - [x] **T34** `__game.shot()` 반환값에 `insideBuilding` 추가(카메라 지점이 Near 청크 건물 풋프린트 안 또는 벽 0.3m 이내, 랜드마크 풋프린트는 의도된 실내 시점이라 제외) + `scripts/audit-streetview.mjs` 표에 `⚠ camera inside/against building`·요약 경고. 기존 감사 시점 전수(정오) 결과 3곳 적발: magoknaru, geumcheon-office, omokgyo.
-- [ ] **T37** 감사 시점 magoknaru·geumcheon-office·omokgyo가 건물 안/벽 밀착 → 원 로드뷰 파노라마와 같은 보도 지점으로 좌표 보정 또는 `snap` 적용(근거 링크 `audit/streetview.md`에 기록, 임의 이동 금지).
-- [~] (2026-12-07 06:49Z @snupi-5090-1) **T36** 금천 geumcheon-office 시점 우측 짙은 청색 유리 기본 건물: 한 면은 창문, 넓은 인접 면은 무창 단색으로 보임 — 유리 건물 면별 u(bay) 매핑 또는 Near/Mid 재질 분기 확인.
+- [ ] **T37** (T36 재확인 포함) 감사 시점 magoknaru·geumcheon-office·omokgyo가 건물 안/벽 밀착 → 원 로드뷰 파노라마와 같은 보도 지점으로 좌표 보정 또는 `snap` 적용(근거 링크 `audit/streetview.md`에 기록, 임의 이동 금지).
+- [x] **T36** (조사 종료 · 코드 변경 없음 · T37로 병합) 금천 유리 건물 무창 면: 감사 시점(geumcheon-office, snap 15)에서는 3회 모두 재현되지만, 이 시점은 T34 `insideBuilding` 경고 대상(카메라가 건물 안). 50m 남쪽 시점·별도 촬영(HLOD 표시/숨김 양쪽)에서는 같은 면에 유리 창 띠가 정상. 해당 면 UV(63칸×14층, 1.6m/3.8m)·이방성(최대 16, 설정 8)도 정상 → 기본 건물 지오메트리 결함 아님으로 판단, 시점 보정(T37) 후 재확인.
 - [x] **T35** 창문 층 간격 건물별 보정: 외벽(코핑 제외) 높이를 `round(높이/공칭 층고)`개 층으로 나눈 층고로 v 매핑 → 데이터 h(층수×3.5m)와 공칭 층고(주거 3.1·아파트 2.9 등) 불일치로 생기던 맨 위 잘린 창문 줄 제거. 전 LOD 적용, 정점·DC·tris 변화 0(1,133,358 동일).
 - [x] **[FUN-01]** 기본 건물 옥상 착지 + 자치구별 옥상 도장: `ChunkCollider.roofAt()`(Near 청크 건물만, Zero-GC)로 걷기 중 옥상을 지면으로 취급(0.6m 단차), 낙하산 하강 중 옥상 통과 시 착지(fleet 미수정). 지면 +8m 이상 옥상에 처음 내리면 `🏙️ 옥상 착지! ○○구 첫 옥상 도장 (Hm) · n/25구`, 더 높은 옥상은 최고 기록 경신(`localStorage seoulworld.rooftops.v1`). DC 0.
 - [x] **[FUN-02]** 퀘스트 창(J) 상단 통계에 `옥상 n/25`, 25구 도감 카드마다 `🏙️ 옥상 Hm` / `옥상 미도장` 표시(`seoulworld.rooftops.v1` 읽기, `src/quests/index.js` renderModal만 수정).
