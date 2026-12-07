@@ -449,6 +449,7 @@ function buildChunkMesh(buf, lod) {
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) S 아닌 건물 안인지(S 생략 시 모든 건물)
   const bg = grid25(), inB = (x, z, S) => bg.at(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
+  const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S))); // [BLDG-A7] 정사각 r 반폭 모서리·변 중점·중심
   if (isNear) for (const { pts: Q } of ch.buildings) {
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
     bg.add(Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z), Q);
@@ -693,7 +694,7 @@ function buildChunkMesh(buf, lod) {
           const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n);
           const px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45;
           const sz = 1.2 + hv * 0.8;
-          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4) && [-1, 1].every(a => [-1, 1].every(c => insideWithMargin(P, n, px + a * sz / 2, pz + c * sz / 2, 0.25)))) { // [BLDG-C] 네 모서리가 파라펫 안쪽선(0.15m)+0.1m 안
+          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4) && [-1, 1].every(a => [-1, 1].every(c => insideWithMargin(P, n, px + a * sz / 2, pz + c * sz / 2, 0.25))) && !inR(px, pz, sz * 0.5, P)) { // [BLDG-A7] 다른 건물 안이면 생략 · [BLDG-C] 네 모서리가 파라펫 안쪽선(0.15m)+0.1m 안
             const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
             box(detB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
@@ -703,7 +704,7 @@ function buildChunkMesh(buf, lod) {
         if (hr(23, 29) < ROOFTOP_AC_P) {
           const vj = Math.floor(hr(31, 37) * n);
           const qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
-          if (insideWithMargin(P, n, qx, qz, 0.8)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
+          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
         }
       }
     }
