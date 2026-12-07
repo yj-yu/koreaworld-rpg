@@ -210,6 +210,7 @@ let rooftopPropsReal = null; // [BLDG-A5h] 옥상 화분·대야·평상
 let civicPropsReal = null; // [BLDG-A5i] 교회 첨탑·현관 캐노피·국기 게양대
 let alleyPotsReal = null; // [B9] 골목 화분·대야
 let boardsReal = null; // [B11] 상가 앞 입간판
+let aptNumReal = null; // [B13] 아파트 동 번호
 let busStopsReal = null;
 let univOnline = null;
 
@@ -356,7 +357,7 @@ async function ensureTraffic() {
         scene, manifest, heightAt, coverAt, streamer, coll,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
-      import('./street-props-bundle.js').then(({ createStreetPoles, createProjectingSigns, createWallUnits, createRooftopProps, createCivicProps, createAlleyPots, createSidewalkBoards }) => { // [B7] 거리 소품 지연 청크 1개
+      import('./street-props-bundle.js').then(({ createStreetPoles, createProjectingSigns, createWallUnits, createRooftopProps, createCivicProps, createAlleyPots, createSidewalkBoards, createAptNumbers }) => { // [B7] 거리 소품 지연 청크 1개
         const isLowSpec = () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive;
         streetPolesReal = createStreetPoles({ scene, manifest, heightAt, streamer, coll, isLowSpec }); // [T59] 골목 전봇대(절차적 추정)
         projSignsReal = createProjectingSigns({ scene, streamer, coll, isLowSpec }); // [T63] 돌출 간판(절차적 추정)
@@ -365,6 +366,7 @@ async function ensureTraffic() {
         civicPropsReal = createCivicProps({ scene, heightAt, streamer, coll, isLowSpec }); // [BLDG-A5i] 첨탑·캐노피·게양대(절차적 추정, 워커 BLDG-B 이관)
         alleyPotsReal = createAlleyPots({ scene, heightAt, streamer, coll, isLowSpec }); // [B9] 골목 화분·대야(절차적 추정)
         boardsReal = createSidewalkBoards({ scene, heightAt, streamer, coll, isLowSpec }); // [B11] 상가 앞 입간판(절차적 추정)
+        aptNumReal = createAptNumbers({ scene, heightAt, streamer, coll, isLowSpec }); // [B13] 아파트 동 번호(추정 표기)
       });
       busStopsReal = createBusStops({
         scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
@@ -1167,6 +1169,7 @@ function loop() {
   civicPropsReal?.update(dt, st.pos); // [BLDG-A5i]
   alleyPotsReal?.update(dt, st.pos); // [B9]
   boardsReal?.update(dt, st.pos); // [B11]
+  aptNumReal?.update(dt, st.pos); // [B13]
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
@@ -1200,6 +1203,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     civicPropsReal?.update(dt, st.pos); // [BLDG-A5i]
     alleyPotsReal?.update(dt, st.pos); // [B9]
     boardsReal?.update(dt, st.pos); // [B11]
+    aptNumReal?.update(dt, st.pos); // [B13]
     busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
