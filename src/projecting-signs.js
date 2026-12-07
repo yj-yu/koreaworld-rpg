@@ -30,16 +30,17 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, road
     const ux = (f.bx - f.ax) / L, uz = (f.bz - f.az) / L, mx = (f.ax + f.bx) / 2, mz = (f.az + f.bz) / 2;
     const own = bAt(mx - f.nx * 0.3, mz - f.nz * 0.3).find(b => pip(mx - f.nx * 0.3, mz - f.nz * 0.3, b.pts));
     if (!own || own.top - f.gc > 25) continue;
+    const T = own.top - 0.5 - (own.ridge ? own.ridge[4] : 0); // [BLDG-A5aa] A5y nit 2: 간판·창 간판 윗끝 한계 = 처마 −0.5m(모임·박공지붕 top = 용마루 — civic-props와 같은 처마 식)
     // [BLDG-A5w] 2·3층 창 간판(B21 3위): 면 해시 g<0.5(50%)면 상가 띠 위 첫 층에 가로 색 시트, g<0.2면 그 위 층에도. 폭 min(L−2.4, 2+8g)m(면 가운데 — 모서리 돌출 간판 자리 비킴)·높이 1+g m
     //   층선은 실외기(wall-units)와 같은 격자(gc = 메인 스레드 H(꼭짓점 평균) — 워커 shop gc는 DEM 차이로 어긋남 · 층고 = (옥상−0.9−gc)/round(÷3.1)) — 시트 밑면 = max(상가 띠 위 st+0.1, 시트 최대 높이 안의 가장 높은 층선 L+0.8) — L의 실외기 띠(L+0.05~0.65) 위, 다음 층선 L+층고(≥2.4) 아래(시트 ≤1.5m)라 안 겹침, 위층은 층고씩
     //   같은 판 메시를 로컬 Z=벽 법선으로 납작하게(깊이 0.4배 → 판 앞면 벽에서 3.5cm, 밝은 판면이 안쪽 테두리처럼 보임, 철물은 벽 속). 색 = 그 면 상가 띠 색. 양끝이 자기 건물 앞이고 더 높은 이웃 밖일 때만
     const g = hash(mx * 3, mz * 3), w = Math.min(L - 2.4, 2 + g * 8), sx = w / 0.6, [cx, cz] = ring(own.pts), gc = H(cx, cz), fa = own.top - 0.9 - gc, fh = fa / Math.max(1, Math.round(fa / 3.1));
     for (let j = 0, y; g < 0.5 && w > 1.5 && j < 1 + (g < 0.2); j++)
-      if ((y = Math.max(f.st + 0.1, gc + Math.floor((f.st - gc + 1.55) / fh) * fh + 0.8) + j * fh) + 1 + g < own.top - 0.5 && [-w, w].every(e => { const x = mx + ux * e / 2, z = mz + uz * e / 2; return pip(x - f.nx * 0.3, z - f.nz * 0.3, own.pts) && !bAt(x, z).some(b => b !== own && b.top > y && pip(x + f.nx * 0.1, z + f.nz * 0.1, b.pts)); }))
+      if ((y = Math.max(f.st + 0.1, gc + Math.floor((f.st - gc + 1.55) / fh) * fh + 0.8) + j * fh) + 1 + g < T && [-w, w].every(e => { const x = mx + ux * e / 2, z = mz + uz * e / 2; return pip(x - f.nx * 0.3, z - f.nz * 0.3, own.pts) && !bAt(x, z).some(b => b !== own && b.top > y && pip(x + f.nx * 0.1, z + f.nz * 0.1, b.pts)); }))
         out.push({ x: mx - f.nz * 0.45 * sx - f.nx * 0.015, y, z: mz + f.nx * 0.45 * sx - f.nz * 0.015, yaw: Math.atan2(f.nx, f.nz), s: [sx, 1 + g, 0.4], col: f.col });
     if (L < 2.5 || hash(f.ax * 3 + f.bx, f.az * 3 + f.bz) >= 0.7) continue;
     const hv = hash(mx, mz), h = 1.5 + (3 - 1.5) * hv, y = f.st + 0.4;
-    if (y + h > own.top - 0.5) continue;
+    if (y + h > T) continue;
     const a = hv < 0.5 ? 0.9 : L - 0.9, px = f.ax + ux * a, pz = f.az + uz * a;
     const o0 = 0.15, o1 = 0.15 + 0.6, t2 = 0.25 / 2;
     // 간판 자리 바로 안쪽도 같은 건물이어야 함(모서리 근처에서 맞벽 이웃으로 넘어가는 경우 생략)
