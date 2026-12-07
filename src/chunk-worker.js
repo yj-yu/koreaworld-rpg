@@ -586,7 +586,7 @@ function buildChunkMesh(buf, lod) {
     if (gable || (k === 2 && !glass && !isFill && !roofIsGiwa && top - base > 6 && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
       // [BLDG-A5s] 네 모서리 검사(every) · [BLDG-C26] 변 길이는 첫 루프 EL(같은 식), 모서리 i에서 변 i만 4m 검사(네 모서리가 네 변을 한 번씩 = 원래 두 변 검사와 같은 판정)
       if ([0, 1, 2, 3].every(i => { const a = (i + 3) % 4, b = (i + 1) % 4; return !(EL[i] < 4 || Math.abs((P[i * 2] - P[a * 2]) * (P[b * 2] - P[i * 2]) + (P[i * 2 + 1] - P[a * 2 + 1]) * (P[b * 2 + 1] - P[i * 2 + 1])) > 0.17 * EL[a] * EL[i]); }))
-        hipRise = gable ? Math.min(2, Math.min(EL[0], EL[1]) * 0.15) : Math.min(2.4, Math.min(EL[0], EL[1]) * 0.3);
+        hipRise = Math.min(gable ? 2 : 2.4, Math.min(EL[0], EL[1]) * (gable ? 0.15 : 0.3)); // [B44] 출력 동일 축약: min(상한, 짧은 변 × 기울기) 한 식
     }
     // [BLDG-C16] 저층 주거(k=2, 15m 미만 — 저층 아파트 규칙과 같은 경계, 정확히 15m인 839동 0.18% 제외) 평지붕 옥상 = 서울 주택가 녹색 우레탄 방수 — 정사영상 육안 추정(실측 아님) 60~70%:
     //   보정 팔레트(T14 calibrated-estimate)가 녹색(1·2)인 것 + 나머지 평지붕(3·5·6·7 — 저층 k=2 평지붕에 쓰이는 색은 이 6개뿐)의 해시 28% → 약 66%, 채도 낮은 2톤, 그 밖은 기존 색. 모임지붕·기와 제외
@@ -603,7 +603,7 @@ function buildChunkMesh(buf, lod) {
       const ux = dx / L, uz = dz / L, ep = (t, o) => [xi + dx * t + nx * o, zi + dz * t + nz * o]; // [BLDG-A5b] 변 위 t 지점에서 바깥 o m (nx,nz는 아래에서 확정 후 호출)
       let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
       const shade = 0.9 + 0.1 * Math.abs(nx);
-      const bays = Math.max(1, Math.round(L / bay * (gw + 1))), u0 = Math.round(per), u1 = u0 + bays; // [BLDG-C37] 한옥 지붕 동(gw)은 칸 폭 절반·밀도 2배(반올림을 2배 뒤에 해 짧은 변도 0.5칸 조각 없이 정수 칸, 비대상은 ×1이라 불변) — 창살창 근사, 절차적 추정(실제 창호 근거 아님. 진짜 창살 무늬는 streamer 창 텍스처 몫)
+      const bays = Math.max(1, Math.round(L / (k === 4 && nz < -.5 ? 1.6 : bay) * (gw + 1))), u0 = Math.round(per), u1 = u0 + bays; // [BLDG-C37] 한옥 지붕 동(gw)은 칸 폭 절반·밀도 2배(반올림을 2배 뒤에 해 짧은 변도 0.5칸 조각 없이 정수 칸, 비대상은 ×1이라 불변) — 창살창 근사, 절차적 추정(실제 창호 근거 아님. 진짜 창살 무늬는 streamer 창 텍스처 몫) // [B44] 학교(k=4) 북향 면(nz < −0.5) = 복도 창 띠(창 간격 1.6m — 12m+ 공장 띠창과 같음) · '남향 교실·북측 복도' 배치 관행 절차적 추정(개별 학교 실측 아님)
       let lo = base;
       if (shopOK && L >= 3) {
         const mx = (xi + xj) * 0.5, mz = (zi + zj) * 0.5;
@@ -656,9 +656,9 @@ function buildChunkMesh(buf, lod) {
           // [T39] 기둥: 양끝 cw(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
           // detail=2: 셰이더 석재 기단(detail<1m) 제외 → 바닥까지 빈 공간
           // [B35] cw 0.35 → PILOTI_D(0.8): 모서리 기둥 폭 = 후퇴 깊이 → 직각 모서리에서 이웃 면 후퇴 공간끼리 겹치지 않음(이웃 면 측면·후퇴면이 지느러미처럼 튀어나오던 것 방지)
-          const cw = .8, mid = L > 9 ? 0.25 : 0;
+          
           // 2.5m 미만 짧은 변(곡선 모서리 분할 등)은 통째로 기둥 → 꼭짓점마다 줄무늬 방지
-          const cuts = L < 2.5 ? [0, L] : mid ? [0, cw, L * 0.5 - mid, L * 0.5 + mid, L - cw, L] : [0, cw, L - cw, L];
+          const cuts = L < 2.5 ? [0, L] : L > 9 ? [0, .8, L * 0.5 - 0.25, L * 0.5 + 0.25, L - .8, L] : [0, .8, L - .8, L]; // [B44] 출력 동일 축약: cw·mid 변수 제거(숫자 직접, L*0.5±0.25 같은 식)
           const kc = [r0, g0, b0].map(v => v * 0.86);
           // [B35] 기둥 사이 빈 칸: PILOTI_D m 안으로 들인 어두운 후퇴면 + 양옆 기둥 측면 → 열린 주차층으로 읽힘. 기둥·평면 칸은 보 밑(지면+2.6m)까지
           //   후퇴면·측면은 외벽 위끝까지 세움(보 위는 건물 속이라 안 보임) — 보 밑으로 올려다봐도 천장 대신 어두운 후퇴면이 막아 건물 속이 비치지 않음(천장면 없이, 벽 0.6m 안까지 다가가야 틈)
@@ -796,7 +796,7 @@ function buildChunkMesh(buf, lod) {
       const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const W = Math.hypot(qx - bx, qz - bz), ins = gable ? 0 : Math.min(W * 0.5, LL * 0.5 - 0.1);
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
-      const r1x = mx - ux * (LL * 0.5 - ins), r1z = mz - uz * (LL * 0.5 - ins), r2x = mx + ux * (LL * 0.5 - ins), r2z = mz + uz * (LL * 0.5 - ins);
+      const hl = LL * 0.5 - ins, r1x = mx - ux * hl, r1z = mz - uz * hl, r2x = mx + ux * hl, r2z = mz + uz * hl; // [B44] 출력 동일 축약: 반 용마루 길이 hl 공통
       const run = W * 0.5;
       ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[r < 0.5 ? 0 : 1] : rc;
