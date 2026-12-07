@@ -495,7 +495,7 @@ function buildChunkMesh(buf, lod) {
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
     const bay = glass || (k === 6 && h >= 12) ? 1.6 : k === 1 ? 3.0 : k === 4 ? 3.3 : (k === 3 ? 3.6 : 3.3) * (0.8 + 0.35 * hr(13, 13));
     const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
-    const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
+    const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5; // [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터)
     const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     const cop = glass ? COPING_GLASS : wc;
@@ -556,9 +556,16 @@ function buildChunkMesh(buf, lod) {
         if ((k !== 2 || fr(mainSt, 4) || fr(mainSt, 10) || hr(11, 11) < 0.22) && (fr(street, 4) || fr(street, 10) || fr(street, 16, 1))) {
           const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
           const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
-          const sv = (x, y, z, u, v) => shopB.v(x, y, z, nx, 0, nz, ...sc, u, v);
-          const A = sv(xi, base, zi, 0, vb), Bv = sv(xj, base, zj, sb, vb), Cv = sv(xj, st, zj, sb, 1), D = sv(xi, st, zi, 0, 1);
-          shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
+          // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 상가 재질(밤 발광) 대신 외벽 무창 텍셀(0.06, 야간 발광 맵 검정) 두 띠 — 회색 셔터판 + 밝은 간판대
+          if (k === 6) {
+            wq(wallB, xi, zi, xj, zj, base, st - 1.1, nx, nz, 0.2, 0.21, 0.22); wq(wallB, xi, zi, xj, zj, st - 1.1, st, nx, nz, 0.5, 0.5, 0.48);
+            // 셔터 칸 사이 기둥(상가 텍스처와 같은 약 4.5m 칸): 폭 0.36m 어두운 띠, 외벽에서 0.03m 띄워 깜박임 방지
+            for (let f = 1; f < sb; f++) { const a = f / sb - 0.18 / L, c = f / sb + 0.18 / L; wq(wallB, xi + dx * a + nx * 0.03, zi + dz * a + nz * 0.03, xi + dx * c + nx * 0.03, zi + dz * c + nz * 0.03, base, st - 1.1, nx, nz, 0.03, 0.03, 0.03); }
+          } else {
+            const sv = (x, y, z, u, v) => shopB.v(x, y, z, nx, 0, nz, ...sc, u, v);
+            const A = sv(xi, base, zi, 0, vb), Bv = sv(xj, base, zj, sb, vb), Cv = sv(xj, st, zj, sb, 1), D = sv(xi, st, zi, 0, 1);
+            shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
+          }
           lo = st;
           if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
             const ah = rnd(Math.round(mz * 3), Math.round(mx * 3)), w = Math.min(L * 0.6, 8), ux = dx / L, uz = dz / L, px = mx - nx * 0.6, pz = mz - nz * 0.6;
