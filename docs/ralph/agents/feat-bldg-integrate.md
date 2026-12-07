@@ -1039,3 +1039,53 @@ DC는 지점마다 소품 8종 합계 최대 9입니다(perf DC 104에 포함).
   - 나머지 7종(전봇대·실외기·옥상·civic·입간판·동 번호·화분) 2,624청크 diff 0. 간판(창 간판 제외 비교)은 277청크에서 차이 — 모두 위 460개 제거
 - **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 무변경(기준선 "늘어난 유형·서명 없음") · perf PASS(totalJS 374.7KB, 누수 0)
   - DC는 실행마다 104/106 흔들림: 같은 빌드 3회 106·104·106, HEAD 104. 간판은 같은 메시라 DC 변화 요인 없음
+
+## A5ab 독립 리뷰 — 52653504..f21dea59(A19·B27·A5aa) + C30b 패치(코드 변경 없음)
+범위: A19 축약(7파일), B27 상가 띠 팔레트, A5aa 간판 처마 상한, `bldg-house/.agent-shots/c30b-integrate.patch`(HLOD h≥40m 블록 추가).
+C30b는 이 사본에 임시 적용해 검사한 뒤 되돌림(작업 트리 깨끗).
+
+### important: 0건
+
+### nit
+1. **[B27] `src/world.js:164` 옛 팔레트 사본**
+   - `SIGN`이 주황·보라 그대로 남음. `buildBuildings`(world.js:180)는 어디서도 import되지 않아 화면 영향은 없음.
+   - 다음에 그 경로를 살리면 색이 어긋남. 정리하거나 "미사용" 주석을 달면 됨.
+2. **[C30b] `src/streamer.js:936~938` 주석 수치와 업로드 비용**
+   - 마스킹이 바뀔 때마다 instanceMatrix 전체를 올림: 13,291 → 21,745블록이면 0.85 → 1.39MB.
+   - 주석 "13k×64B ≈ 0.85MB"가 낡음. streamer.js는 bldg 영역 밖이라 기록만.
+   - 정확성 문제는 아님: perf의 HLOD 마스킹 검사 PASS.
+3. **[C30b] `scripts/build-seoul-25gu.mjs:969` C21b 주석 "크기 불변이라 아래 manifest 값은 그대로 맞음"**
+   - 이제 hlod-add-tall이 크기를 바꾸므로 틀린 말. 바로 아래 C30b 주석이 순서를 바로잡지만 앞 문장이 남아 혼동됨.
+4. **[C30b] `scripts/hlod-add-tall.mjs` 청크 파일을 폴더째 읽음**
+   - `--dir`의 `c_*.bin`을 전부 읽으므로, 빌드 격자가 바뀌어 옛 청크 파일이 남으면 그 건물까지 블록이 됨.
+   - 지금 빌드는 고정 격자라 해당 없음.
+5. **[기존 · A5aa와 같은 부류] `src/wall-units.js:21~56` 실외기 윗줄이 처마 위로**
+   - 층선 격자를 충돌체 top(모임·박공지붕은 용마루)으로 잡음.
+   - 전 청크 실외기 1,961,340개 중 모임지붕 외벽 159,617개, 그중 **490개**가 처마 위(최대 약 6m, 예 (−4929.7, −6489.3)).
+   - 간판(A5aa)과 같은 처마 식으로 고칠 수 있음. 바이트·배치 변화가 있으니 별도 과제 후보.
+
+### 확인한 것(문제 없음)
+- **A19**
+  - 상수 리터럴화: POLE·WIRE·UNIT·POT·PSIGN 값이 객체 표와 같음. 연산 순서 유지(`10 - 0.7` 등).
+  - wall-units `tri` 법선: `computeVertexNormals`의 감기 방향으로 +X/−X가 원래 sx와 일치(외적 계산으로 확인). uv는 원래도 `mergeParts`가 지움(street-props.js:81).
+  - street-poles `ter`: 공용 ctx `ter = streamer.hasTerrainAt`(street-props.js:149)와 같음.
+  - rooftop `put`·`h` 앞당김: 평가 순서와 단락 평가 같음(`g < 0.1 && ok(...)`). BENCH 분해 = 원래 `slice(0, 3)` 값.
+  - civic `Object.assign`: 키 순서 sl → sc 같음.
+  - info 인자 제거: 공용 호출부가 원래 넘기지 않음.
+- **B27**
+  - 7색 길이·순서 같음(해시 인덱스 불변). 워커 기준선 회귀 0.
+  - 소품의 띠 색은 워커 shop 색 배열에서 읽으므로 같이 바뀜.
+- **A5aa**: `ridge[4]` 처마 식이 civic-props:34와 같음. 처마 위 0건(A5aa 보고). 층선 격자는 실외기와 같은 top 식을 유지.
+- **C30b**(`.agent-shots/a5z/c30rev.mjs`·`c30dup.mjs`)
+  - 패치는 `git apply --check` 깨끗.
+  - 결과: 블록 13,291 → 21,745(+8,454). hlod 521,892B, manifest hlod·stats·initialBootBytes 1,271,811B가 실제 파일과 일치.
+  - 중복 없음
+    - 덧붙인 블록 중 기존 블록과 5m·1m 안에서 같은 건물인 것 **0개**
+    - h≥40·110㎡ 후보가 두 청크 파일에 중복 저장된 것 0, 중심이 자기 청크 밖인 것 0. 따라서 `setChunkMasked`가 올바른 청크로 가림.
+    - 중심이 다른 블록 안에 든 것 20개(기존 16·새 4): 저층부와 탑처럼 실제로 겹친 부분 건물로 보임.
+  - 용도 k가 전부 1~7이라 yaw 단계와 묶는 `kind & 7`에 잘림 없음.
+  - 새 블록 색: recolor 일치 21,745/21,745. 회색(128) 남은 것 0.
+  - 재실행 멱등: 재실행 시 추가 0, recolor 색 바뀜 0.
+  - 빌드 순서: 청크 쓰기(946) → hlod 쓰기(968) → add-tall → recolor → manifest(1119)는 최종 파일 크기로. `(bytes − 12)/24` = encodeHLOD 형식.
+  - audit `--fix` HLOD 동기화(audit-conflicts.mjs:387~)도 같은 1.0m·0.2m 판정이라 새 블록과 맞물림. audit을 돌려도 hlod.bin 해시 그대로(e0b91a10).
+  - 게이트(C30b 적용 상태): build OK · audit 겹침 0·도로 위 0 · perf PASS(boot 1242.0KB, DC 104, 누수 0, HLOD 마스킹 검사 통과)
