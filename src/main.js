@@ -351,17 +351,10 @@ async function ensureTraffic() {
         scene, manifest, heightAt, coverAt, streamer, coll,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
-      import('./street-poles.js').then(({ createStreetPoles }) => { // [T59] 골목 전봇대(절차적 추정) — 별도 지연 청크
-        streetPolesReal = createStreetPoles({
-          scene, manifest, heightAt, streamer, coll,
-          isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
-        });
-      });
-      import('./projecting-signs.js').then(({ createProjectingSigns }) => { // [T63] 돌출 간판(절차적 추정) — 별도 지연 청크
-        projSignsReal = createProjectingSigns({
-          scene, heightAt, streamer, coll,
-          isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
-        });
+      import('./street-props-bundle.js').then(({ createStreetPoles, createProjectingSigns }) => { // [B7] 거리 소품 지연 청크 1개
+        const isLowSpec = () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive;
+        streetPolesReal = createStreetPoles({ scene, manifest, heightAt, streamer, coll, isLowSpec }); // [T59] 골목 전봇대(절차적 추정)
+        projSignsReal = createProjectingSigns({ scene, streamer, coll, isLowSpec }); // [T63] 돌출 간판(절차적 추정)
       });
       busStopsReal = createBusStops({
         scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,

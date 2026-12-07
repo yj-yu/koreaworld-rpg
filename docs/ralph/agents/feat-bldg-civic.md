@@ -340,3 +340,48 @@
   - k=7 공공 건물도 상가 띠가 있으면 간판이 붙을 수 있음(띠 메시에 유형 정보가 없음).
   - 판 앞뒤 밝은 면이 단색에 가까워 근접에서 단조로움(문자 금지라 의도적 단색).
   - 전봇대(T59)와의 상호 간섭 검사는 없음. 간판은 벽 0.75m 안, 전봇대는 길 가장자리 1.2m 밖이라 대부분 떨어져 있음.
+
+## B7 거리 소품 공용 모듈 + 리뷰 수정
+- 2026-12-07 10:41Z | `street-poles.js`·`projecting-signs.js` 공통부를 `src/street-props.js`로 추출, 리뷰(`.team/reviews/bldg-integrate.md`) street-poles important 4·nit 1·nit 2 수정, 지연 청크 1개로 묶음(`src/street-props-bundle.js`) | build OK · audit 0/0 · perf-budget exit 0: DC 106 · worker 14.8KB · **totalJS 367.9→367.0KB(−0.9KB)** · 검사 도구 HEAD와 동일 · 워커·streamer 무수정 | 37.572950,126.991338(간판 237, DC +1) · 37.4781,126.9520(전봇대 118·전선 36쌍, DC +1) | 완료(커밋 대기)
+- 구조:
+  - `src/street-props.js`(공용):
+    - 청크별 캐시, 이웃 3×3 무효화 서명, collider 20m 격자(±0.4m, bx·tank 제외), 상가 띠 메시 찾기
+    - 프레임당 새 청크 compute 1개(pending), 반경·이동·커밋 재배치 조건
+    - InstancedMesh 생성(용량·DynamicDraw·instanceColor·morphTexture 갱신), dispose(+extra)
+    - 보조 함수 `pip`·`gridIndex`·`hash`·`key`
+    - API는 파일 상단 주석(`createStreetProps({… compute, write, onRebuild})`, ctx 필드, 무효화 규칙, 반환값)
+  - `street-poles.js`: `placePoles` + `buildPoleGeometry` + `addWires` + 전선 LineSegments(onRebuild).
+  - `projecting-signs.js`: `placeSigns` + `facesFromShop` + `buildSignGeometry`. `useShop: true`로 띠 있는 청크만 compute.
+  - `street-props-bundle.js`: 지연 청크 진입점(export 2줄). main.js는 이 파일 하나만 import. **T64는 공용 API로 모듈을 만들고 여기에 export 한 줄만 추가**하면 됨.
+- 리뷰 수정:
+  - **important 4**: 서명을 이웃 9칸마다 (첫 roadSeg 객체, 길 수, collider 배열 객체, `hasTerrainAt(칸 중심)`)으로 바꿈. 지형 미로딩→로딩, 같은 개수 교체 모두 재계산.
+  - **nit 1**: 전선 0개면 `addUpdateRange`·`needsUpdate` 생략.
+  - **nit 2**: 서명은 복사 없이 생성기 순회만. 이웃 목록 복사·격자 구축은 예산 안에서 실제 재계산하는 청크만.
+- 리뷰 재현(합성 도로 1개, 가짜 streamer, `.agent-shots/b7/src-before` = HEAD 사본 대 작업 트리):
+
+| 항목 | 리팩터 전 | 후 |
+|---|---:|---:|
+| 지형 미로딩 때 전봇대 | 0 | 0 |
+| 지형 로딩 + 커밋 후 같은 인스턴스 | **0** (새 인스턴스 11) | **11** |
+| 전선 0개 재배치 502회 뒤 updateRanges | 502 | **0** |
+
+- 배치 동일성:
+  - 실제 워커 출력 9×9 청크로 두 기능을 가짜 streamer·collider로 구동. 중앙 5×5 청크 중심마다 update 60회 후 위치·회전·변압기·전선 정점·간판 색까지 소수 3자리 해시.
+  - 4개 지역(청크 0,0 · −9,21 · −1,6 · 6,−6)에서 전봇대·전선·간판 해시 **전부 리팩터 전과 동일**. 예: 0,0 = 전봇대 1372/68418e32, 전선 439/d883e3dc, 간판 1992/9afe5a61.
+- bx 제외(A5f 방식):
+  - 리팩터 전 코드에 collider에서 bx 항목을 뺀 목록을 넣어도 4개 지역 모두 해시 동일. 그래서 공용 색인에서 bx·tank를 제외함.
+  - 이 브랜치의 bx 항목은 옥상 물탱크뿐. 통합 브랜치 파라펫 띠도 bx라 같은 규칙으로 빠짐.
+- 바이트(gzip):
+
+| 구성 | 크기 |
+|---|---:|
+| 리팩터 전: street-poles 3.54 + projecting-signs 2.53 | 6.07KB |
+| 공용 분리만(청크 3개): 2.85 + 1.63 + 1.52 | 6.00KB |
+| 리뷰 수정 + 청크 1개 묶음 | **5.14KB** |
+
+  - 공용 분리만으론 거의 줄지 않음(청크마다 래퍼·import 비용). 줄어든 건 묶음 덕분.
+  - T64 같은 새 소품은 배치·지오메트리분만 추가됨. 독립 모듈 대비 약 1.5KB(공용부) + 청크 비용을 덜 냄.
+- 재배치 비용(브라우저):
+  - 전봇대 0.1~0.3ms
+  - 간판 첫 표본 1.5~2.5ms(새 청크 compute 포함), 이후 0~1.1ms
+  - 두 headless 동시 실행 때 8.4ms 표본은 경합(단독 재측정으로 확인)
