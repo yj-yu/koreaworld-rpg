@@ -5,7 +5,7 @@
 // 메시: 병합 InstancedMesh 1개(DC +1), 대야는 per-instance morph로만 펼침(src/street-poles.js 변압기와 같은 방식), MeshLambertMaterial(vertexColors), 셰이더 0
 // 공용 src/street-props.js(target 'coll' + withShop, 생성기 compute로 시간 분할)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, roadIndex, mergeParts } from './street-props.js';
+import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, roadIndex, mergeParts, groundIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 const POT_STEP = 9, POT_P = 0.35, POT_TUB_P = 0.3, POT_HMAX = 30, POT_MIN_EDGE = 4, POT_SHOP_PAD = 1.5;
@@ -15,7 +15,7 @@ export const POT = { STEP: POT_STEP, P: POT_P, TUB_P: POT_TUB_P, HMAX: POT_HMAX,
 // 반환 [{ x, y, z, yaw, tub }] — 로컬 +Z = 벽 바깥, X = 벽 방향
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
 export function* placePotsSteps({ coll: own, roads, bAt, shop, H: heightAt, ter: hasTerrain = () => true }) {
-  const rd = yield* roadIndex(roads, 6), on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1); // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
+  const rd = yield* roadIndex(roads, 6), on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(roads, heightAt); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
   // 상가 띠 면(출입구): shop 메시 사각형의 아래 두 정점 A·B
   const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Math.min(q.ax, q.bx) - 2, Math.min(q.az, q.bz) - 2, Math.max(q.ax, q.bx) + 2, Math.max(q.az, q.bz) + 2]); // [BLDG-A5j] 간판과 같은 면 해석
   const out = [];
@@ -37,8 +37,9 @@ export function* placePotsSteps({ coll: own, roads, bAt, shop, H: heightAt, ter:
         //   로컬 X축 = makeRotationY(yaw)의 X = (nz, −nx) — 변 방향(ux)과 반대일 수 있음
         const ends = [[-1.1, -0.2], [1.4, -0.2], [-1.1, 0.4], [1.4, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
         if (ends.some(([qx, qz]) => on(qx, qz, 0, 5) || bAt(qx, qz).some(o => isBuilding(o) && pip(qx, qz, o.pts)))) continue;
-        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < POT_SHOP_PAD) || !hasTerrain(x, z)) continue;
-        out.push({ x, y: heightAt(x, z), z, yaw: Math.atan2(nx, nz), tub: h < POT_P * POT_TUB_P });
+        const y = gy(ends); // [B17] 무리 바닥 네 모서리·중심 최저(차 > 0.25m — 보도 턱 걸침·경사 — 면 생략)
+        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < POT_SHOP_PAD) || !hasTerrain(x, z) || y !== y) continue;
+        out.push({ x, y, z, yaw: Math.atan2(nx, nz), tub: h < POT_P * POT_TUB_P });
       }
     }
   }

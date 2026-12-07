@@ -4,21 +4,22 @@
 // 공용 street-props(target 'shop'). InstancedMesh 1개, Lambert, 셰이더 0
 // [BLDG-A5k] 통합본 공용부에 맞춤(civic b3b6cd66과 같은 규칙): 공용 roadIndex(pad 0.3 — 상자 ±(폭/2+0.3)으로 civic 판 격자와 같음)·mergeParts·기본 write·공용 프레임 예산(생성기, 면 8개마다 yield)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, roadIndex, mergeParts } from './street-props.js';
+import { createStreetProps, pip, hash, run, roadIndex, mergeParts, groundIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 export const placeBoards = o => run(placeBoardsSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
 export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), roads, bAt, H: heightAt, ter: hasTerrain }) {
-  const on = yield* roadIndex(roads, 5, undefined, 0.3), out = [];
+  const on = yield* roadIndex(roads, 5, undefined, 0.3), gy = yield* groundIndex(roads, heightAt), out = []; // [B17] gy: 바닥 네 점 노면·보도 보정 최저값
   let k = 0;
   for (const f of faces) {
     if (++k % 8 === 0) yield;
     const h = hash(f.ax + f.bx * 3, f.az + f.bz * 3);
     if (h > 0.3) continue;
     const t = 0.2 + h * 2, x = f.ax + (f.bx - f.ax) * t + f.nx * 1.1, z = f.az + (f.bz - f.az) * t + f.nz * 1.1;
-    if ([[-.3, -.25], [.3, -.25], [-.3, .25], [.3, .25], [0, 0]].some(([o, w]) => { const px = x - f.nz * o + f.nx * w, pz = z + f.nx * o + f.nz * w; return on(px, pz, 0.3, 5, 0, 1) || bAt(px, pz).some(b => pip(px, pz, b.pts)); }) || !hasTerrain(x, z)) continue;
-    out.push({ x, y: heightAt(x, z), z, yaw: Math.atan2(f.nx, f.nz), col: f.col });
+    const P = [[-.3, -.25], [.3, -.25], [-.3, .25], [.3, .25], [0, 0]].map(([o, w]) => [x - f.nz * o + f.nx * w, z + f.nx * o + f.nz * w]), y = gy(P);
+    if (P.some(([px, pz]) => on(px, pz, 0.3, 5, 0, 1) || bAt(px, pz).some(b => pip(px, pz, b.pts))) || !hasTerrain(x, z) || y !== y) continue; // [B17] 네 점 바닥 차 > 0.25m(경사)면 생략
+    out.push({ x, y, z, yaw: Math.atan2(f.nx, f.nz), col: f.col });
   }
   return out;
 }
