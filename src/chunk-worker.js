@@ -525,17 +525,24 @@ function buildChunkMesh(buf, lod) {
   for (const b of ch.buildings) {
     const { h, k, pts: P } = b, isFill = !!(b.flags & BFLAG_FILL), n = P.length >> 1;
     if (n < 3) continue;
-    let gmin = Infinity, gmax = -Infinity, gsum = 0, cx = 0, cz = 0, s = 0;
+    let gmin = Infinity, gmax = -Infinity, gsum = 0, cx = 0, cz = 0, s = 0, bl = 0, ax = 0, az = 0, EL = []; // [BLDG-C26] EL 변 길이(i→i+1) · bl·ax·az: 최장변 길이·단위 방향([T32] 판상형 장축, 원래 판상형 블록 안 루프와 같은 순서·비교)
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < n; i++) {
       const x = P[i * 2], z = P[i * 2 + 1], g = heightAt(x, z);
       gmin = Math.min(gmin, g); gmax = Math.max(gmax, g); gsum += g; cx += x; cz += z;
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
-      const j = (i + 1) % n;
+      const j = (i + 1) % n, ex = P[j * 2] - x, ez = P[j * 2 + 1] - z, L = Math.hypot(ex, ez);
       s += x * P[j * 2 + 1] - P[j * 2] * z;
+      EL[i] = L; if (L > bl) { bl = L; ax = ex / L; az = ez / L; }
+    }
+    let a0 = Infinity, a1 = -Infinity, w0 = Infinity, w1 = -Infinity; // [BLDG-C26] 최장변 축(a)·수직축(w) 투영 범위 — [T32] 판상형(원래 그 블록 안에서만 계산)
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 2], z = P[i * 2 + 1], a = x * ax + z * az, w = -x * az + z * ax;
+      a0 = Math.min(a0, a); a1 = Math.max(a1, a); w0 = Math.min(w0, w); w1 = Math.max(w1, w);
     }
     cx /= n; cz /= n;
-    const hr = (a, b) => rnd(Math.round(cx * a), Math.round(cz * b)); // [BLDG-A5] 건물 중심 해시 공용
+    const bA = (x1 - x0) * (z1 - z0), bM = Math.min(x1 - x0, z1 - z0); // [BLDG-C26] bbox 면적·짧은 폭(옥탑·옥상 소품 공용, 같은 식)
+    const rR = (a, b) => rnd(Math.round(a), Math.round(b)), hr = (a, b) => rR(cx * a, cz * b); // [BLDG-A5] 건물 중심 해시 공용 · [BLDG-C26] rR: 반올림 두 좌표 해시(같은 식)
     const tv = (i, f) => [cx + (P[i * 2] - cx) * f, cz + (P[i * 2 + 1] - cz) * f], cb = (pts, x, z, r, y, o) => coll.push({ pts, x0: x - r, z0: z - r, x1: x + r, z1: z + r, top: y, ...o }); // [BLDG-A9] 중심→꼭짓점 i 비율 f 점 · 중심 (x,z) 반폭 r 상자 충돌체(같은 키 순서)
     if (ch.tx === 12 && ch.tz === -28) {
       const clearance = dobongsanCanopy(x0, x1, z0, z1);
@@ -551,7 +558,7 @@ function buildChunkMesh(buf, lod) {
       Math.abs(x1 - x0 - 21.9) < 1 && Math.abs(z1 - z0 - 16.2) < 1;
     const gc = heightAt(cx, cz);
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
-    const r = hr(3, 3), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
+    const r = hr(3, 3), r2 = rR(cz * 5, cx * 2);
     const glass = !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
@@ -569,36 +576,15 @@ function buildChunkMesh(buf, lod) {
     const rows = Math.max(1, Math.round(facadeH / floor));
     const floorA = facadeH > floor * 0.6 ? facadeH / rows : floor;
     // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽
-    let slabAx = 0, slabAz = 0, slabW = 0, slabA0 = 0, slabA1 = 0, slabWc = 0;
-    if (k === 1 && h >= 15 && !glass && n >= 4) {
-      let bestL = 0;
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n, ex = P[j * 2] - P[i * 2], ez = P[j * 2 + 1] - P[i * 2 + 1], L = Math.hypot(ex, ez);
-        if (L > bestL) { bestL = L; slabAx = ex / L; slabAz = ez / L; }
-      }
-      let a0 = Infinity, a1 = -Infinity, w0 = Infinity, w1 = -Infinity;
-      for (let i = 0; i < n; i++) {
-        const x = P[i * 2], z = P[i * 2 + 1], a = x * slabAx + z * slabAz, w = -x * slabAz + z * slabAx;
-        a0 = Math.min(a0, a); a1 = Math.max(a1, a); w0 = Math.min(w0, w); w1 = Math.max(w1, w);
-      }
-      slabW = w1 - w0; slabA0 = a0; slabA1 = a1; slabWc = (w0 + w1) * 0.5;
-      if (!(slabW > 4 && (a1 - a0) / slabW >= SLAB_ASPECT)) slabW = 0;
-    }
+    const slabW = k === 1 && h >= 15 && !glass && n >= 4 && w1 - w0 > 4 && (a1 - a0) / (w1 - w0) >= SLAB_ASPECT ? w1 - w0 : 0; // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽 · [BLDG-C26] 축·범위는 위 공용 계산
     const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
-    // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30%
+    // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30% · [BLDG-C26] Near(detailFacade)·Mid 조건 합침: h≥9 아래에서 detailFacade = isNear && (!isFill && !roofIsGiwa && top−base>6)라 두 갈래의 합 = 괄호 없는 공통 조건(같은 판정)
     let hipRise = 0; // [BLDG-C19] 모임지붕 판정을 Near·Mid 공통으로(Mid 조건 = detailFacade에서 isNear만 뺀 것) — Mid에도 같은 모임지붕을 지어 C16 !hipRise 색 판정과 지붕 형태가 LOD 사이에서 같아짐(4차 재리뷰 important 2, Mid 이음매 약 1.07만 동)
     const gable = k === 6 && !glass && isNear && !isFill && h >= 4 && h < 12 && n === 4; // [T48] 저층 공장 박공지붕
-    if (gable || (k === 2 && !glass && (detailFacade || !isNear && !isFill && !roofIsGiwa && top - base > 6) && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
-      const ok = [0, 1, 2, 3].every(i => { // [BLDG-A5s] 네 모서리 검사: for+ok 플래그 → every(첫 실패에서 멈춤, 같은 판정)
-        const a = (i + 3) % 4, b = (i + 1) % 4;
-        const e1x = P[i * 2] - P[a * 2], e1z = P[i * 2 + 1] - P[a * 2 + 1], e2x = P[b * 2] - P[i * 2], e2z = P[b * 2 + 1] - P[i * 2 + 1];
-        const l1 = Math.hypot(e1x, e1z), l2 = Math.hypot(e2x, e2z);
-        return !(l1 < 4 || l2 < 4 || Math.abs(e1x * e2x + e1z * e2z) > 0.17 * l1 * l2);
-      });
-      if (ok) {
-        const l0 = Math.hypot(P[2] - P[0], P[3] - P[1]), l1 = Math.hypot(P[4] - P[2], P[5] - P[3]);
-        hipRise = gable ? Math.min(2, Math.min(l0, l1) * 0.15) : Math.min(2.4, Math.min(l0, l1) * 0.3);
-      }
+    if (gable || (k === 2 && !glass && !isFill && !roofIsGiwa && top - base > 6 && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
+      // [BLDG-A5s] 네 모서리 검사(every) · [BLDG-C26] 변 길이는 첫 루프 EL(같은 식), 모서리 i에서 변 i만 4m 검사(네 모서리가 네 변을 한 번씩 = 원래 두 변 검사와 같은 판정)
+      if ([0, 1, 2, 3].every(i => { const a = (i + 3) % 4, b = (i + 1) % 4; return !(EL[i] < 4 || Math.abs((P[i * 2] - P[a * 2]) * (P[b * 2] - P[i * 2]) + (P[i * 2 + 1] - P[a * 2 + 1]) * (P[b * 2 + 1] - P[i * 2 + 1])) > 0.17 * EL[a] * EL[i]); }))
+        hipRise = gable ? Math.min(2, Math.min(EL[0], EL[1]) * 0.15) : Math.min(2.4, Math.min(EL[0], EL[1]) * 0.3);
     }
     // [BLDG-C16] 저층 주거(k=2, 15m 미만 — 저층 아파트 규칙과 같은 경계, 정확히 15m인 839동 0.18% 제외) 평지붕 옥상 = 서울 주택가 녹색 우레탄 방수 — 정사영상 육안 추정(실측 아님) 60~70%:
     //   보정 팔레트(T14 calibrated-estimate)가 녹색(1·2)인 것 + 나머지 평지붕(3·5·6·7 — 저층 k=2 평지붕에 쓰이는 색은 이 6개뿐)의 해시 28% → 약 66%, 채도 낮은 2톤, 그 밖은 기존 색. 모임지붕·기와 제외
@@ -622,7 +608,7 @@ function buildChunkMesh(buf, lod) {
         // [T53] 다세대(k=2)는 c≤3 도로에 면하거나 건물 해시 22%만 상가 띠 — 골목 1층은 대부분 공동현관·필로티(절차적 추정)
         const fr = (f, d, p = 2) => f(mx + nx * d, mz + nz * d, p); // [BLDG-A5] 외벽 법선 앞 d m 도로 샘플
         if ((k !== 2 || fr(mainSt, 4) || fr(mainSt, 10) || hr(11, 11) < 0.22) && (fr(street, 4) || fr(street, 10) || fr(street, 16, 1))) {
-          const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
+          const sc = lin(SIGN[Math.floor(rR(mx, mz) * SIGN.length)]);
           const st = gc + SHOP_H, b0 = Math.max(base, gc), sb = Math.max(1, Math.round(L / 4.5)), vb = (b0 - st) / SHOP_H + 1; // [B22] 띠는 max(base, st − SHOP_H)부터(v ≥ 0 — 경사지에서 기초 벽에 띠 무늬가 한 번 더 나오던 텍스처 반복 결함)
           // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 상가 재질(밤 발광) 대신 외벽 무창 텍셀(0.06, 야간 발광 맵 검정) 두 띠 — 회색 셔터판 + 밝은 간판대
           if (k === 6) {
@@ -635,7 +621,7 @@ function buildChunkMesh(buf, lod) {
           }
           lo = st;
           if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
-            const ah = rnd(Math.round(mz * 3), Math.round(mx * 3)), w = Math.min(L * 0.6, 8), px = mx - nx * 0.6, pz = mz - nz * 0.6;
+            const ah = rR(mz * 3, mx * 3), w = Math.min(L * 0.6, 8), px = mx - nx * 0.6, pz = mz - nz * 0.6;
             // [BLDG-A3] 차양 끝선(양끝·중앙)이 차도 0.5m 안·어느 건물(자기·맞벽 이웃) 풋프린트 안이면 생략. 높이는 끝 지면 최고점 +2.4m(끝 밑면) 이상으로 올리되 shop 띠 위로 넘으면 생략
             const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
             const aok = clr(ax, az, bx - ax, bz - az, nx, nz, ao, 0.5), ay = Math.max(st - 1.2, ...[[ax, az], [bx, bz], [mx, mz]].map(([x, z]) => heightAt(x + nx * ao, z + nz * ao) + 2.8)); // [BLDG-A8] 차양 면 6×2점 검사
@@ -648,7 +634,7 @@ function buildChunkMesh(buf, lod) {
           }
         }
       }
-      const sideWall = slabW > 0 && Math.abs(dx * slabAx + dz * slabAz) / L < 0.5 && L <= slabW * 1.25;
+      const sideWall = slabW > 0 && Math.abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25;
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const [r0, g0, b0] = wc.map(v => v * shade * sw);
       const uLo = palaceGate || sideWall ? 0.06 : u0, uHi = palaceGate || sideWall ? 0.06 : u1;
@@ -726,18 +712,18 @@ function buildChunkMesh(buf, lod) {
     }
 
     // Near LOD 옥탑 (파라펫·설비실 톤 대비)
-    if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
+    if (isNear && !isFill && bA > 250 && h > 12 && n >= 4) {
       const oc = wc.map((v, i) => v * (i > 1 ? 0.9 : 0.88));
       if (slabW > 0) {
         // [T40] 판상형 아파트: 장축을 따라 약 24m마다 계단·승강기 코어 옥탑(장축 방향 회전 상자, 절차적 추정)
-        const len = slabA1 - slabA0, cores = Math.max(1, Math.round(len / 24)), cd = slabW * 0.55;
+        const len = a1 - a0, cores = Math.max(1, Math.round(len / 24)), cd = slabW * 0.55;
         for (let c = 0; c < cores; c++) {
-          const a = slabA0 + len * (c + 0.5) / cores;
-          const ox = a * slabAx - slabWc * slabAz, oz = a * slabAz + slabWc * slabAx;
-          if (insideWithMargin(P, n, ox, oz, Math.min(3, cd * 0.5))) box(detB, ox, top, oz, 6, 3.2, cd, oc, slabAx, slabAz);
+          const a = a0 + len * (c + 0.5) / cores;
+          const ox = a * ax - (w0 + w1) * 0.5 * az, oz = a * az + (w0 + w1) * 0.5 * ax;
+          if (insideWithMargin(P, n, ox, oz, Math.min(3, cd * 0.5))) box(detB, ox, top, oz, 6, 3.2, cd, oc, ax, az);
         }
       } else {
-        const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
+        const pw = bM * 0.22;
         box(wallB, cx, top, cz, pw, 3, pw, oc);
       }
     }
@@ -747,9 +733,9 @@ function buildChunkMesh(buf, lod) {
       const area = Math.abs(s) * 0.5;
       if (area >= 40) {
         const hv = hr(11, 13);
-        const O = [[cx, cz, Math.min(x1 - x0, z1 - z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, b, q]) => Math.hypot(x - a, z - b) > q + r); // [T61] 옥상 점유 원 [x,z,반경](중앙 코어·물탱크·옥탑방·실외기)과 반경 r 원이 안 겹치는지
+        const O = [[cx, cz, bM * 0.16 + 1]], fr = (x, z, r) => O.every(([a, b, q]) => Math.hypot(x - a, z - b) > q + r); // [T61] 옥상 점유 원 [x,z,반경](중앙 코어·물탱크·옥탑방·실외기)과 반경 r 원이 안 겹치는지
         if (hv < ROOFTOP_TANK_P) {
-          const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n);
+          const vi = Math.floor(rR(cz * 17, cx * 19) * n);
           const [px, pz] = tv(vi, 0.45);
           const sz = 1.2 + hv * 0.8, hs = sz * 0.5;
           if (insideWithMargin(P, n, px, pz, hs + 0.4) && rect4(px, pz, hs, hs, 1, 0).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.25)) && !inR(px, pz, hs, P)) { // [BLDG-A7] 다른 건물 안이면 생략 · [BLDG-C] 네 모서리가 파라펫 안쪽선(0.15m)+0.1m 안
@@ -763,10 +749,10 @@ function buildChunkMesh(buf, lod) {
         // [T60] 옥탑방(절차적 추정 — 실측 아님): 평지붕 9m+ 다세대 중 물탱크 없는 건물(약 30%)의 꼭짓점 쪽 폭 3~4m·깊이 3m·높이 2.4m 방(외벽색 밝게) + 문(어두운 칸, 지붕 중심 쪽 면), 착지 충돌체(bx/bz 소속).
         //   방 모서리·변 중점·중심 9점이 지붕 변에서 0.3m(파라펫 0.15m + 여유) 안(꼭짓점 쪽 0.5→0.3 순으로 시도)·(중앙 옥탑 코어가 있으면) 코어와 떨어짐·9점이 다른 건물 밖일 때만, 실외기는 방과 3.2m 이상 떨어질 때만([T61] 점유 원 검사로 대체)
         if (k === 2 && h >= 9 && hv >= ROOFTOP_TANK_P) {
-          const v = Math.floor(hv * 7) % n, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
+          const v = Math.floor(hv * 7) % n, el = EL[0] || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
           for (const f of [0.5, 0.3]) {
             const [qx, qz] = tv(v, f), R = rect4(qx, qz, w / 2, 1.5, ux, uz); // [BLDG-A9] rect4: 같은 모서리 순서·같은 식
-            if ([w / 2, 0].every(a => [1.5, 0].every(b => rect4(qx, qz, a, b, ux, uz).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.3) && !inB(x, A[i + 1], P)))) && ((x1 - x0) * (z1 - z0) <= 250 || h <= 12 || Math.hypot(qx - cx, qz - cz) > 2.6 + Math.min(x1 - x0, z1 - z0) * 0.16)) {
+            if ([w / 2, 0].every(a => [1.5, 0].every(b => rect4(qx, qz, a, b, ux, uz).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.3) && !inB(x, A[i + 1], P)))) && (bA <= 250 || h <= 12 || Math.hypot(qx - cx, qz - cz) > 2.6 + bM * 0.16)) {
               O.push([qx, qz, 2.6]); // [T61]
               box(detB, qx, top, qz, w, 2.4, 3, wc.map(c => Math.min(1, c * 1.15)), ux, uz);
               const D = (cz - qz) * ux > (cx - qx) * uz ? 1 : -1, vx = -uz * D, vz = ux * D, ex = qx + vx * 1.52, ez = qz + vz * 1.52; // 문은 지붕 중심 쪽 긴 면
@@ -789,7 +775,7 @@ function buildChunkMesh(buf, lod) {
     let ridge;
     if (hipRise) {
       // [T44] 모임지붕: 용마루는 장축 방향, 양끝은 45° 내림(평면상) — 4면(사다리꼴 2 + 삼각 2)
-      const s0 = Math.hypot(P[2] - P[0], P[3] - P[1]) >= Math.hypot(P[4] - P[2], P[5] - P[3]) ? 0 : 1; // 장변 시작 꼭짓점
+      const s0 = EL[0] >= EL[1] ? 0 : 1; // 장변 시작 꼭짓점
       const [ax, az, bx, bz, qx, qz, dx2, dz2] = [0, 1, 2, 3].flatMap(i => [P[(s0 + i) % 4 * 2], P[(s0 + i) % 4 * 2 + 1]]);
       const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const W = Math.hypot(qx - bx, qz - bz), ins = gable ? 0 : Math.min(W * 0.5, LL * 0.5 - 0.1);
