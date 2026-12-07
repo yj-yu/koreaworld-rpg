@@ -564,7 +564,7 @@ export class LandmarkAssembler {
     g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95, uB, vB);
   }
   // 파라메트릭 곡면 셸 (DDP · 서울시청 웨이브 · COEX 웨이브 · KTX 역 지붕)
-  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null) {
+  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null, panelled = false) {
     const g = this.b[bucket];
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
@@ -574,6 +574,27 @@ export class LandmarkAssembler {
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
+    const stride = segZ + 1;
+    const surfaceNormals = height => Array.from({ length: (segX + 1) * stride }, (_, i) => {
+      const u = Math.floor(i / stride) / segX - 0.5, v = (i % stride) / segZ - 0.5;
+      const u0 = Math.max(-0.5, u - 0.5 / segX), u1 = Math.min(0.5, u + 0.5 / segX);
+      const v0 = Math.max(-0.5, v - 0.5 / segZ), v1 = Math.min(0.5, v + 0.5 / segZ);
+      const dx = (height(u0, v) - height(u1, v)) / ((u1 - u0) * lenX);
+      const dz = (height(u, v0) - height(u, v1)) / ((v1 - v0) * lenZ);
+      return new THREE.Vector3(dx * cs + dz * sn, 1, -dx * sn + dz * cs).normalize();
+    });
+    const roofNormals = panelled ? surfaceNormals(hFn) : null;
+    const soffitNormals = panelled ? surfaceNormals((u, v) => hFn(u, v) - th(u, v)) : null;
+    const panelNormal = new THREE.Vector3(), cornerNormal = new THREE.Vector3();
+    // One panel tilt across both triangles, blended with the curved surface at each corner.
+    const shadePanel = (start, normals, a, b, c, d, side) => {
+      panelNormal.copy(normals[a]).add(normals[b]).add(normals[c]).add(normals[d]).normalize();
+      const corners = [a, b, c, a, c, d];
+      for (let i = 0; i < corners.length; i++) {
+        cornerNormal.copy(normals[corners[i]]).lerp(panelNormal, 0.45).normalize().multiplyScalar(side);
+        cornerNormal.toArray(g.nor, start + 3 * i);
+      }
+    };
     for (let ix = 0; ix < segX; ix++) {
       const u0 = ix / segX - 0.5, u1 = (ix + 1) / segX - 0.5;
       for (let iz = 0; iz < segZ; iz++) {
@@ -583,9 +604,14 @@ export class LandmarkAssembler {
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
         const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
         const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
-        const sh = 0.96 + 0.06 * Math.cos((u0 + v0) * 3.2);
+        const sh = 0.96 + 0.06 * Math.cos((u0 + v0) * 3.2) + (panelled ? ((ix * 3 + iz * 5) % 7 - 3) * 0.008 : 0);
+        const i00 = ix * stride + iz, i10 = i00 + stride;
+        let firstNormal = g.nor.length;
         g.pushQuad(...t01, ...t11, ...t10, ...t00, rT * sh, gT * sh, bT * sh, uStep, vStep);
+        if (roofNormals) shadePanel(firstNormal, roofNormals, i00 + 1, i10 + 1, i10, i00, 1);
+        firstNormal = g.nor.length;
         g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+        if (soffitNormals) shadePanel(firstNormal, soffitNormals, i00, i10, i10 + 1, i00 + 1, -1);
         if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
         if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
         if (ix === 0) g.pushQuad(...d01, ...t01, ...t00, ...d00, rE, gE, bE, vStep, thick / UV_METRIC);

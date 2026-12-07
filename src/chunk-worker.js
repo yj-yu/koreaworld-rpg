@@ -6,6 +6,7 @@ import {
   ROOF_PALETTE, unpackRoofIndex,
 } from './chunk-format.js';
 import { bboxTouchesHanBridges, splitPolylineOutsideHanWater } from './han-geo.js';
+import { TERRAIN_COVER_COLORS } from './terrain-cover.js';
 
 let G = null;
 let OV = null;
@@ -54,11 +55,6 @@ function rnd(a, b) {
   h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
-
-const COVER_COL = [
-  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
-  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
-];
 
 function buildTerrainTileMesh(demBuf) {
   const tile = decodeTerrainTile(demBuf);
@@ -118,7 +114,7 @@ function buildTerrainTileMesh(demBuf) {
       norm[k * 3 + 2] = -ddz * invLen;
 
       const cv = CV[q];
-      const c = COVER_COL[cv] || COVER_COL[0];
+      const c = TERRAIN_COVER_COLORS[cv] || TERRAIN_COVER_COLORS[0];
       const slope = Math.hypot(hR - hL, hD - hU) / (2 * cell);
       const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
       const jit = 0.92 + rnd(gi, gj) * 0.16;

@@ -8,6 +8,7 @@ import {
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
+import { TERRAIN_COVER_COLORS } from './terrain-cover.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -128,11 +129,6 @@ function rnd(a, b) {
 }
 
 // ── 원거리 개요 지형 스커트 (단일 1 Draw Call, -1.5m 하강해 고해상도 타일과 Z-fighting 방지) ──
-const COVER_COL = [
-  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
-  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
-];
-
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -150,7 +146,7 @@ export function buildTerrainOverview(scene) {
       pos[k * 3 + 1] = y - DEPRESS;
       pos[k * 3 + 2] = z0 + j * cell;
       const cv = CV[q];
-      const c = COVER_COL[cv] || COVER_COL[0];
+      const c = TERRAIN_COVER_COLORS[cv] || TERRAIN_COVER_COLORS[0];
       const sx = H[j * nx + Math.min(i + 1, nx - 1)] - H[j * nx + Math.max(i - 1, 0)];
       const sz = H[Math.min(j + 1, nz - 1) * nx + i] - H[Math.max(j - 1, 0) * nx + i];
       const slope = Math.hypot(sx, sz) / (2 * cell);

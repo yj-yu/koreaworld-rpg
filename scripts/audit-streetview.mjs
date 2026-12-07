@@ -103,6 +103,13 @@ export const VIEWPOINTS = [
     fov: 60,
     snap: 0,
   },
+  // SENTINEL-14a: down-angled fixed views for foreground surface comparisons.
+  ...[
+    ['nowon-estate', '노원구', '하계동 단지', 37.63882, 127.06522, 95],
+    ['gangseo-estate', '강서구', '마곡동 단지', 37.56272, 126.82875, 105],
+    ['songpa-estate', '송파구', '문정동 단지', 37.48727, 127.12895, 120],
+  ].map(([id, district, name, lat, lon, bearing]) =>
+    ({ id, district, name, lat, lon, bearing, eyeH: 15, pitch: -34, fov: 62, snap: 0 })),
   // T20 9차: 서남·서북·동북·동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
   ...[
     ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
