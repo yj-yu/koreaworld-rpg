@@ -433,7 +433,7 @@ const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
 const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스·청색 FRP·연녹·백색
 const AC_COL = lin([0.86, 0.86, 0.82]);
 
-function buildChunkMesh(buf, lod) {
+function buildChunkMesh(buf, lod, archIds) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
   const noWallDetail = 10000;
@@ -463,10 +463,13 @@ function buildChunkMesh(buf, lod) {
       if (s[8] <= mc && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad) return true;
     return false;
   };
-  const coll = [];
+  const coll = [], inst = []; // [ARCH-3] inst: 아키타입 인스턴스 12f (x,y,z,ux,uz,w,d,h,id,r,g,b)
+  if (archIds?.length !== ch.buildings.length) archIds = null; // 매핑 길이 불일치(청크 재생성) → 기존 메시
+  let bIdx = -1;
 
   // ── 건물 ──
   for (const b of ch.buildings) {
+    bIdx++;
     const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
     const P = b.pts, n = P.length >> 1;
     if (n < 3) continue;
@@ -512,6 +515,27 @@ function buildChunkMesh(buf, lod) {
       ]);
     } else {
       rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
+    }
+    // [ARCH-3] 아키타입 매핑 + 직사각형도(면적/최소 외접 사각형) ≥ 0.9 → 메시 대신 MBR 인스턴스 변환만 반환 (충돌 박스는 원 폴리곤 유지)
+    if (archIds?.[bIdx] && !glass && !palaceGate && !isFill) {
+      let best = Infinity, M = null;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, ex = P[j * 2] - P[i * 2], ez = P[j * 2 + 1] - P[i * 2 + 1], L = Math.hypot(ex, ez);
+        if (L < 0.5) continue;
+        const ux = ex / L, uz = ez / L;
+        let a0 = Infinity, a1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+        for (let q = 0; q < n; q++) {
+          const a = P[q * 2] * ux + P[q * 2 + 1] * uz, w = P[q * 2 + 1] * ux - P[q * 2] * uz;
+          if (a < a0) a0 = a; if (a > a1) a1 = a; if (w < w0) w0 = w; if (w > w1) w1 = w;
+        }
+        if ((a1 - a0) * (w1 - w0) < best) { best = (a1 - a0) * (w1 - w0); M = [ux, uz, (a0 + a1) / 2, (w0 + w1) / 2, a1 - a0, w1 - w0]; }
+      }
+      if (M && Math.abs(s) * 0.5 >= 0.9 * best) {
+        const [ux, uz, ac, wm, w, d] = M;
+        inst.push(ac * ux - wm * uz, base, ac * uz + wm * ux, ux, uz, w, d, top - base, archIds[bIdx], wc[0], wc[1], wc[2]);
+        if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top });
+        continue;
+      }
     }
     const W = (glass && isNear) ? glassB : wallB;
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
@@ -953,6 +977,8 @@ function buildChunkMesh(buf, lod) {
   }
 
   const transfers = [];
+  const arch = inst.length ? new Float32Array(inst) : null;
+  if (arch) transfers.push(arch.buffer);
   let trees0Mats = null, trees1Mats = null, treeBs = null;
   if (trees0.length + trees1.length > 0) {
     let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity, tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
@@ -985,7 +1011,7 @@ function buildChunkMesh(buf, lod) {
       tx: ch.tx, tz: ch.tz, lod,
       wall: wallB.pack(transfers), det: detB.pack(transfers), glass: glassB.pack(transfers),
       shop: shopB.pack(transfers), road: roadB.pack(transfers), water: waterB.pack(transfers),
-      line: null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
+      line: null, arch, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
   };
@@ -1003,7 +1029,7 @@ self.onmessage = ({ data: msg }) => {
   if (!isT && msg.type !== 'build') return;
   try {
     activeTile = !isT && msg.demBuf ? decodeTerrainTile(msg.demBuf) : null;
-    const { result, transfers } = isT ? buildTerrainTileMesh(msg.demBuf) : buildChunkMesh(msg.buffer, msg.lod);
+    const { result, transfers } = isT ? buildTerrainTileMesh(msg.demBuf) : buildChunkMesh(msg.buffer, msg.lod, msg.arch);
     activeTile = null;
     self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: msg.id, key: msg.key, ...result }, transfers);
   } catch (err) {
