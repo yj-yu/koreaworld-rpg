@@ -634,6 +634,7 @@ function buildChunkMesh(buf, lod) {
           }
         }
       }
+      if (glass && h >= 20 && lo === base) wq(wallB, xi, zi, xj, zj, base, lo = gc + 7.6, nx, nz, ...COPING_GLASS.map(v => v * shade), 0); // [BLDG-A5x] 유리 타워(h≥20 — 플래그 유리 저층 제외) 상가 띠 없는 면 1~2층(층고 3.8×2) = 무창 석재 저층부(코핑 회색, detail 0 → 셰이더 화강석) — 절차적 추정
       const sideWall = slabW > 0 && Math.abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25;
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const [r0, g0, b0] = wc.map(v => v * shade * sw);
