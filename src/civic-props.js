@@ -21,7 +21,7 @@ const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0
 // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
 export const placeCivic = o => run(placeCivicSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, nr }) { // [BLDG-A22] nr: 플레이어 근처 청크(공용부 far 옵션) — 담장은 이때만 계산
+export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { // [BLDG-A5av] A22 nr(근처 청크만 담 계산) 제거 — 담은 항목 반경 200m로만 거름(배치 결과 같음, 바이트)
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
   const out = [], onRoad = yield* roadIndex(own, 7, 25);
   // [BLDG-A20] 판·기둥 자리 검사(free)는 공용 3×3 입력으로(A5y nit 3: 이 청크 길·건물만 보던 탓에 경계 캐노피 82개가 이웃 청크 도로·건물 위)
@@ -45,7 +45,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, nr }) 
       // [BLDG-A19] 두 속성을 Object.assign 한 번으로(키 순서 sl → sc 같음)
       // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
-      Object.assign(out.at(-1), { sl: list, sc: { pts: rect4(tx, tz, 1.6, 1.6, ux, uz).slice(0, 8), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, rt: top, bx: b.x0, bz: b.z0, spire: 1 } });
+      Object.assign(out.at(-1), { sl: list, sc: { pts: rect4(tx, tz, 1.6, 1.6, ux, uz).slice(0, 8), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, rt: top, bx: b.x0, bz: b.z0 } }); // [BLDG-A5av] spire: 1 표시 제거(읽는 곳 없음 — sync는 sc로)
       add(tx, top + th, tz, 0.3, 3.4, 0.3, AC); add(tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC, ux, uz);
       continue;
     }
@@ -57,7 +57,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, nr }) 
       if (L < 12) continue;
       const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * uz, nz = -sg * ux, /* [BLDG-A5am] sg·dz/L = sg·uz(±1배라 비트 동일) */ qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
       // [BLDG-A22] 단지 경계 담장(bldg-b B25 대안 (다), A21b 축약 — 절차적 추정: 담장 위치·유무·재료 데이터 없음)
-      //   대상 = 플레이어 근처 청크(nr)의 아파트(k=1)·학교(k=4) 12m+ 변 중 길에 면한 변(f = 현관 캐노피와 같은 판정: 변 중점 바깥 4.5m에서 2m 안 이 청크 길)
+      //   대상 = 아파트(k=1)·학교(k=4) 12m+ 변 중 길에 면한 변(f = 현관 캐노피와 같은 판정: 변 중점 바깥 4.5m에서 2m 안 이 청크 길)
       //   담 선 = 변을 바깥 d = 1.5m 평행 이동(현관 캐노피 qx와 같은 거리), 끝 연장 없음 + 양끝을 1.7m 줄임(오목 모서리 β ≤ 90°에서 이웃 변 담과 만나는 점이 끝에서 d·tan(β/2) ≤ 1.5m 안
       //   → 같은 건물 담끼리 안 겹침, 더 급한 오목은 아래 검사가 자기 건물로 거름 · 볼록 모서리는 빈 채), ≤ 4m 조각
       //   조각마다 기존 free(rect4) 9점 검사(길 c ≤ 7·이웃 3×3 건물 안) — 담 선 ±0.3m 띠라 몸체(0.19m)에서 길·건물까지 여유
@@ -75,7 +75,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, nr }) 
         if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Math.max(...[0, 2, 4, 6].map(i => heightAt(R[i], R[i + 1]))), pz, 0.15, 9, 0.15, AC); }
       }
       // [BLDG-A5au] 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important — 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
-      if (nr && k < 5 && f) {
+      if (k < 5 && f) {
         const W = L - 3.4, m = Math.ceil(W / 4), l = W / m;
         for (let j = 0; j < m; j++) {
           const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
@@ -99,7 +99,7 @@ export function createCivicProps(o) {
     on = want;
   };
   return createStreetProps({
-    ...o, geometry: buildGeometry(true), maxCount: 4800, /* [BLDG-A5ak·A5al] 주차 구획선 몫 — 전 청크 최악 장면 추정 1,776(반경 안 청크 중심 합)~3,432(청크 반대각 여유 포함), 캐노피 등 기존만으로도 보수 추정 1,610이라 옛 1600은 잘릴 수 있음 */ radius: [850, 520], move: 80, far: 560, /* [BLDG-A22] 담장 표시 200m + 청크 반대각 354m */ target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
+    ...o, geometry: buildGeometry(true), maxCount: 4800, /* [BLDG-A5ak·A5al] 주차 구획선 몫 — 전 청크 최악 장면 추정 1,776(반경 안 청크 중심 합)~3,432(청크 반대각 여유 포함), 캐노피 등 기존만으로도 보수 추정 1,610이라 옛 1600은 잘릴 수 있음 */ radius: [850, 520], move: 80, /* [BLDG-A22] 담장 표시 200m + 청크 반대각 354m */ target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
     compute: placeCivicSteps,
     onRebuild: sync,
     onDispose: () => sync([]), // [BLDG-A5v] 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리 — 순서 무관)
