@@ -29,14 +29,15 @@
 - [ ] **R04** **서울 보도 거리 소품 팩 (볼라드 · 안전펜스 · 소화전 · 가로수 보호판, `src/props/sidewalk-props.js`)** — 주요 교차로·지하철 출구 인근 보도 배치, 추가 Draw Call `<= 3`, 차도 침범 `0건`
 - [ ] **R05** **서울 주요 공원 조경 소품 팩 (정자 · 벤치 · 공원등 · 안내판, `src/props/park-props.js`)** — 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲 내부 한정 `InstancedMesh`(추가 Draw Call `<= 3`)
 - [ ] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
-- [ ] **R07** **건물 외벽·창문 PBR & 야간 조명 다변화 (`src/streamer.js`)** — 주거(난색)·오피스(백/청백)·1층 상가(포인트 조명) 창문 패턴 다양화 및 PBR 거칠기·반사 밸런스 개선(추가 Draw Call `0`)
+- [x] **R07** **건물 외벽·창문 PBR & 야간 조명 다변화 (`src/streamer.js`)** — 주거(난색)·오피스(백/청백)·1층 상가(포인트 조명) 창문 패턴 다양화 및 PBR 거칠기·반사 밸런스 개선(추가 Draw Call `0`)
 - [ ] **R08** **도로 노면 실사 디테일 고도화 (`src/streamer.js`)** — 횡단보도·정지선·버스전용차로 적색 포장·아스팔트 노멀 대비 강화(추가 Draw Call `0`)
-- [ ] **R09** **한강 교량 야간 경관조명 & 수변 물결 반사 강화 (`src/hanriver.js`)** — 반포·성수·올림픽·가양대교 등 야간 라인 조명 + 노을/야간 한강 수면 반사 셰이더 튜닝(추가 Draw Call `<= 2`)
-- [ ] **R10** **대기 산란 · ACES 톤매핑 · 3-TOD(주간/노을/야간) 극사실 색감 최종 캘리브레이션 (`src/environment.js`)** — 서울 스카이라인 원경 연무·노을/야간 광량 밸런스 + `npm run perf` 전 항목 통과 확인
+- [~] **R09** **한강 교량 야간 경관조명 & 수변 물결 반사 강화 (`src/hanriver.js`)** — 반포·성수·올림픽·가양대교 등 야간 라인 조명 + 노을/야간 한강 수면 반사 셰이더 튜닝(추가 Draw Call `<= 2`)
+- [~] **R10** **대기 산란 · ACES 톤매핑 · 3-TOD(주간/노을/야간) 극사실 색감 최종 캘리브레이션 (`src/environment.js`)** — 서울 스카이라인 원경 연무·노을/야간 광량 밸런스 + `npm run perf` 전 항목 통과 확인
 
 ---
 
 ## 진행 로그 (최신이 위)
+- 2026-12-07 | R07 | Push 5 AAA 극사실화: 알파 컷아웃 잎사귀·솔잎 카드 및 뿌리 contact AO 수목 3종 GLB(`693/563/686 tris`, `docs/ASSETS.md` SHA-256 갱신), 자연 지형·암벽 PBR, 유리 반사 외벽·실사 1층 상가(내부 깊이/수직 유리 반사) 및 광화문 화강석 마름돌 셰이더(추가 Draw Call `0`) · build(`worker 14.7 KB`, `bootJS 210.2 KB`, `totalJS 372.9 KB`)/audit(겹침 0)/perf(`DC 99`, `maxCommitMs 1.6 ms`, 누수 0, 콘솔 에러 0) 및 4-스팟 거리뷰 검증 통과
 - 2026-12-07 | R02 | Near 워커의 실제 보도 구간에 가로등 배치. 암 전체 충돌 검사 및 DEM 경계·수면 광원 풀 제외. 합성 회귀 테스트와 시청·강남역·여의도 실청크 305기 차도·건물 침범 0건 확인.
 - 2026-12-07 | R01 | Poly Haven CC0 한옥 먹기와(grey_roof_tiles)·화강석 기단(granite_tile_03)·보도 화강판석(granite_tile)·느티나무 수피(japanese_zelkova_bark) 512² WebP 8장(+234.4 KiB < 300 KiB, SHA-256 재검증) `mats.wall`/`mats.road` onBeforeCompile + `mats.trunk` 맵 연결(추가 Draw Call 0, dispose 시 유니폼·틴트·normalScale 복원) · build/audit(겹침 0)/perf(drawCalls 107, zero-hitch 누수 0) 통과
 - 2026-12-06 | INIT | 극사실 PBR·거리/공원 소품 전용 2번 자동 루프 큐 생성 (`R01`~`R10`)

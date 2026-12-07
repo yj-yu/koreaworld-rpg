@@ -33,6 +33,7 @@ const LANDMARK_DEM_Y = {
   'daehanmun': 37.45,   // A09 HDEM 타일 샘플 (OSM #377289797 대한문 면적 중심, 남·동측 +2~4m 경사 → 기단 기준 2.0m)
   'seokjojeon': 43.56,  // A09 HDEM 타일 샘플 (석조전 본체 중심, 본체 외곽 −1.8~+0.1m → −2.8m 스커트)
   'myeongdong-cathedral': 48.3, // A08 HDEM 타일 샘플 (청크 #138 외곽 중심 = 큐 좌표, 본당 범위 ±0.3m → −1.5m 스커트)
+  'hyperion': 4.73, // A07 HDEM 타일 샘플 (3동 중심, 타워별 dy +1.0/+1.3/+4.1m)
 };
 
 // 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 명시)
@@ -73,6 +74,8 @@ export const SEOUL_TOP15_META = [
   { id: 'seokjojeon', name: '덕수궁 석조전 · 분수 정원', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, r: 75, far: false, near: 1100, approxDims: true },
   // A08 명동대성당 — stone/heritage(스테인드글라스, 정점색 발광)/metal/dark/glow 5 calls, Near 1.1km
   { ...hero('myeongdong-cathedral'), r: 38, far: false, near: 1100, approxDims: true },
+  // A07 목동 하이페리온 — stone/glass/metal/glow/accent 5 calls + Far 1-call 스카이라인
+  { ...hero('hyperion'), r: 95, far: true, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -150,17 +153,100 @@ function createGlassFacadeTextures() {
   return { map, emissiveMap };
 }
 
+// Push 5: World-space Korean granite ashlar masonry (장대석/화강석) + mortar normal/roughness relief + base weathering AO (0 extra textures, 0 extra DC)
+function installLandmarkStoneAshlar(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStW, vStL, vStN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvStW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vStL = transformed; vStN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vStW, vStL, vStN;
+float stH( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }
+float stN( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( stH( i ), stH( i + vec2( 1.0, 0.0 ) ), f.x ),
+              mix( stH( i + vec2( 0.0, 1.0 ) ), stH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 stNw = normalize( vStN );
+  float stVert = 1.0 - step( 0.65, abs( stNw.y ) );
+  // Apply carved ashlar stone courses on fortress/heritage heights (<= 24m); keep tall concrete shafts clean
+  float stAshlarK = 1.0 - smoothstep( 20.0, 27.0, vStL.y );
+  vec3 stT = stVert > 0.5 ? normalize( cross( vec3( 0.0, 1.0, 0.0 ), stNw ) + vec3( 1e-5, 0.0, 0.0 ) ) : vec3( 1.0, 0.0, 0.0 );
+  vec3 stB = stVert > 0.5 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 0.0, 0.0, -1.0 );
+  vec2 stCoord = stVert > 0.5 ? vec2( dot( vStW, stT ), vStW.y ) : vec2( vStW.x, -vStW.z );
+  // Authentic Korean dressed granite block proportions: 1.30m x 0.48m wall courses, 0.95m x 0.95m terrace slabs
+  vec2 stScale = stVert > 0.5 ? vec2( 1.30, 0.48 ) : vec2( 0.95, 0.95 );
+  float stRow = floor( stCoord.y / stScale.y );
+  float stStag = mod( stRow, 2.0 ) * 0.48 + ( stH( vec2( stRow, 7.3 ) ) - 0.5 ) * 0.22;
+  vec2 stGrid = vec2( stCoord.x / stScale.x + stStag, stCoord.y / stScale.y );
+  vec2 stCell = floor( stGrid );
+  vec2 stF = fract( stGrid );
+  // Subtle irregular hand-dressed mortar joint edges + fwidth AA (zero distance shimmer)
+  float stEdgeJit = ( stN( stCoord * 4.5 ) - 0.5 ) * 0.012;
+  vec2 stAa = clamp( fwidth( stGrid ) * 1.15, vec2( 0.008 ), vec2( 0.16 ) );
+  float stJx = 1.0 - smoothstep( 0.018 + stEdgeJit, 0.018 + stEdgeJit + stAa.x, min( stF.x, 1.0 - stF.x ) );
+  float stJy = 1.0 - smoothstep( 0.029 + stEdgeJit, 0.029 + stEdgeJit + stAa.y, min( stF.y, 1.0 - stF.y ) );
+  float stMortar = clamp( max( stJx, stJy ), 0.0, 1.0 ) * stAshlarK;
+  // Per-block natural warm Korean granite color diversity + fine quartz/feldspar crystalline speckle
+  float stBlkH = stH( stCell + vec2( stRow * 0.37, 13.1 ) );
+  float stBlkH2 = stH( stCell * 1.73 + 5.9 );
+  float stGrain = 0.91 + 0.18 * ( stN( stCoord * 9.5 ) * 0.6 + stN( stCoord * 24.0 ) * 0.4 );
+  vec3 stTint = mix( vec3( 0.96, 0.93, 0.88 ), vec3( 1.08, 1.03, 0.94 ), stBlkH );
+  stTint *= 0.93 + 0.13 * stBlkH2;
+  // Base contact weathering AO (damp splash & ground darkening at 0..2.4m) + subtle vertical rain streak
+  float stBaseAO = mix( 0.78, 1.0, smoothstep( -0.3, 2.4, vStL.y ) );
+  float stRain = 0.94 + 0.09 * stN( vec2( stCoord.x * 0.65, stCoord.y * 0.14 ) );
+  float stBevel = ( smoothstep( 0.88, 0.95, stF.y ) - smoothstep( 0.95, 1.0, stF.y ) ) * 0.04 * stAshlarK;
+  vec3 stStoneCol = diffuseColor.rgb * mix( vec3( 1.0 ), stTint, stAshlarK * 0.88 ) * stGrain * stBaseAO * stRain;
+  stStoneCol = mix( stStoneCol + stBevel, stStoneCol * 0.68, stMortar );
+  diffuseColor.rgb = stStoneCol;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  float stRough = mix( 0.74 + 0.10 * ( 1.0 - stBlkH ), 0.95, stMortar );
+  stRough = mix( stRough, 0.92, ( 1.0 - stBaseAO ) * 0.8 );
+  roughnessFactor = mix( roughnessFactor, stRough, clamp( stAshlarK + 0.35, 0.0, 1.0 ) );`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 stCamD = vStW - cameraPosition;
+    float stD2 = dot( stCamD, stCamD );
+    if ( stD2 < 48400.0 && stAshlarK > 0.02 ) {
+      float stFade = ( 1.0 - smoothstep( 14400.0, 48400.0, stD2 ) ) * stAshlarK;
+      // Carved groove bevel slopes on block edges + fine chiseled granite surface micro-bump
+      float gx = ( smoothstep( 0.02, 0.08, stF.x ) - smoothstep( 0.92, 0.98, stF.x ) );
+      float gy = ( smoothstep( 0.03, 0.10, stF.y ) - smoothstep( 0.90, 0.97, stF.y ) );
+      float bx = ( stF.x < 0.1 ? -1.0 : ( stF.x > 0.9 ? 1.0 : 0.0 ) ) * ( 1.0 - gx );
+      float by = ( stF.y < 0.12 ? -1.0 : ( stF.y > 0.88 ? 1.0 : 0.0 ) ) * ( 1.0 - gy );
+      float chX = ( stN( stCoord * 12.0 + vec2( 0.08, 0.0 ) ) - stN( stCoord * 12.0 ) ) * 0.45;
+      float chY = ( stN( stCoord * 12.0 + vec2( 0.0, 0.08 ) ) - stN( stCoord * 12.0 ) ) * 0.45;
+      vec3 pertW = normalize( stNw + stT * ( bx * 0.27 + chX ) * stFade + stB * ( by * 0.31 + chY ) * stFade );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( pertW, 0.0 ) ).xyz ), 0.68 * stFade ) );
+    }
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-landmark-granite-ashlar-v1';
+  mat.clone = function () {
+    const c = Object.getPrototypeOf(this).clone.call(this);
+    c.onBeforeCompile = this.onBeforeCompile;
+    c.customProgramCacheKey = this.customProgramCacheKey;
+    return c;
+  };
+}
+
 function createSharedMaterials(glassTex) {
+  const stone = new THREE.MeshStandardMaterial({
+    emissive: new THREE.Color(0xffe2b5),
+    emissiveIntensity: 0.0,
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.05,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    envMapIntensity: 0.78,
+  });
+  installLandmarkStoneAshlar(stone);
   return {
-    stone: new THREE.MeshStandardMaterial({
-      emissive: new THREE.Color(0xffe2b5),
-      emissiveIntensity: 0.0,
-      vertexColors: true,
-      roughness: 0.82,
-      metalness: 0.05,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      envMapIntensity: 0.82,
-    }),
+    stone,
     glass: new THREE.MeshStandardMaterial({
       map: glassTex.map,
       emissiveMap: glassTex.emissiveMap,
@@ -233,6 +319,19 @@ class BucketGeo {
   pushQuad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, r, g, b, uMax = 0, vMax = 0) {
     this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, r, g, b, 0, 0, uMax, 0, uMax, vMax);
     this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, r, g, b, 0, 0, uMax, vMax, 0, vMax);
+  }
+  // 정점별 법선·색 사각형 (곡면 셸 스무드 셰이딩용) — P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
+  pushQuadSmooth(P, N, C, uMax = 0, vMax = 0) {
+    const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2];
+    const vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-8) return;
+    const UV = [0, 0, uMax, 0, uMax, vMax, 0, vMax];
+    for (const t of [0, 1, 2, 0, 2, 3]) {
+      this.pos.push(P[t][0], P[t][1], P[t][2]);
+      this.nor.push(N[t][0], N[t][1], N[t][2]);
+      this.uv.push(UV[t * 2], UV[t * 2 + 1]);
+      this.col.push(C[t][0], C[t][1], C[t][2]);
+    }
   }
   toGeometry() {
     if (!this.pos.length) return null;
@@ -574,6 +673,19 @@ export class LandmarkAssembler {
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
+    // [SENTINEL-14a] 윗면 해석적 정점 법선(중앙차분) + 정점별 음영 → 삼각 패싯 대신 매끈한 알루미늄 곡면
+    const eps = 1e-3;
+    const nrm = (u, v) => {
+      const dydx = (hFn(u + eps, v) - hFn(u - eps, v)) / (2 * eps * lenX);
+      const dydz = (hFn(u, v + eps) - hFn(u, v - eps)) / (2 * eps * lenZ);
+      const il = 1 / Math.hypot(dydx, 1, dydz);
+      const lx = -dydx * il, lz = -dydz * il;
+      return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
+    };
+    const tc = (u, v) => {
+      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2);
+      return [rT * sh, gT * sh, bT * sh];
+    };
     for (let ix = 0; ix < segX; ix++) {
       const u0 = ix / segX - 0.5, u1 = (ix + 1) / segX - 0.5;
       for (let iz = 0; iz < segZ; iz++) {
@@ -583,8 +695,9 @@ export class LandmarkAssembler {
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
         const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
         const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
-        const sh = 0.96 + 0.06 * Math.cos((u0 + v0) * 3.2);
-        g.pushQuad(...t01, ...t11, ...t10, ...t00, rT * sh, gT * sh, bT * sh, uStep, vStep);
+        g.pushQuadSmooth([t01, t11, t10, t00],
+          [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
+          [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
         g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
         if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
         if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
@@ -937,6 +1050,11 @@ export const SEOKJOJEON_SPEC = {
 // 스테인드글라스는 heritage 버킷 정점색 + gateTimberMaterial(정점색 × 발광) 공유로 야간 채색 발광(신규 재질 0).
 export const MYEONGDONG_SPEC = { ry: -2.6245, nave: [-11, 11, 3, 28.6], tran: [-15.5, 15.5, -10.5, 3], choir: [-15.5, 15.5, -35.8, -10.5], tower: [-3.3, 4.1, 28.6, 36] };
 
+// ── A07 목동 현대하이페리온 A·B·C (양천구 목동) ─────────────────────────────
+// 타워 [cx, cz, 폭, 깊이, 높이, 지반 dy, ry]: OSM way #254298829(A 256m·69F) · #254298828(B 239m·63F) · #254298830(C 201m·54F) 외곽
+// 회전 직사각형 맞춤(ODbL), 원점 = 3동 중심 37.526986, 126.874855. 포디움 높이 · 세트백 비율 · 크라운 격자 · 커튼월 칸살은 사진 비례 추정(approxDims).
+export const HYPERION_TOWERS = [[52.6, -15.9, 41.6, 43.7, 256, 1.0, -0.196], [-18.3, -32.3, 41.4, 39.8, 239, 1.3, -0.175], [-35.1, 48.7, 36.9, 45.2, 201, 4.1, -0.183]];
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -947,6 +1065,7 @@ const BUILDERS = {
   'daehanmun': () => import('./heroes/daehanmun.js').then(m => m.buildDaehanmun),
   'seokjojeon': () => import('./heroes/seokjojeon.js').then(m => m.buildSeokjojeon),
   'myeongdong-cathedral': () => import('./heroes/myeongdong-cathedral.js').then(m => m.buildMyeongdongCathedral),
+  'hyperion': () => import('./heroes/hyperion.js').then(m => m.buildHyperion),
   'seoul-forest': () => import('./heroes/seoul-forest.js').then(m => m.buildSeoulForest),
   'peace-gate': () => import('./heroes/peace-gate.js').then(m => m.buildPeaceGate),
   'botanic-greenhouse': () => import('./heroes/botanic-greenhouse.js').then(m => m.buildBotanicGreenhouse),
@@ -988,6 +1107,8 @@ function buildFarSilhouette(id, mat) {
   } else if (id === 'parc1') {
     A.box('glass', -28, 0, 24, 34, 333, 34, -0.35, 0xc2d8ee);
     A.box('glass', 34, 0, -22, 30, 256, 30, -0.35, 0xc81e1e);
+  } else if (id === 'hyperion') {
+    for (const [cx, cz, w, d, h, dy, ry] of HYPERION_TOWERS) A.box('glass', cx, dy - 5, cz, w, h + 5, d, ry, 0x9db2c6);
   } else if (id === 'coex') {
     A.frustum('glass', 72, 0, 84, 28, 28, 13, 13, 228, 8, 0.32, 0x8eaac4);
   } else if (id === 'jamsil-stadium') {
@@ -1187,6 +1308,7 @@ function buildLandmarkFootprints(lm, gy) {
       makeRectFootprint(x + 102, z + 12, 22, 20, gy + 199),
     ];
   }
+  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
   if (id === 'parc1') {
     return [
       makeRectFootprint(x - 28, z + 24, 18, 18, gy + 333),
@@ -1239,6 +1361,15 @@ export function createLandmarkManager({
 
   const glassTex = createGlassFacadeTextures();
   const mats = createSharedMaterials(glassTex);
+  // Restore the authored LED and floodlight colors in the existing shared glow pass.
+  const nightGlowTint = { value: 0 };
+  mats.glow.onBeforeCompile = shader => {
+    shader.uniforms.uNightGlowTint = nightGlowTint;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNightGlowTint;')
+      .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(vec3(1.0), diffuseColor.rgb, uNightGlowTint);');
+  };
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   const allMats = [...Object.values(mats), farMat];
 
@@ -1394,6 +1525,7 @@ export function createLandmarkManager({
   function setTod(preset) {
     if (!preset) return;
     lastTodId = preset.id || 'noon';
+    nightGlowTint.value = lastTodId === 'night' ? 1 : 0;
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
     mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
     mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;

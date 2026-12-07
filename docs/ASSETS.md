@@ -101,3 +101,40 @@ R02 uses original procedural geometry and vertex colors under the project ISC li
 R03 uses original ISC-licensed geometry, vertex colors and shader-generated display patterns. The illustrative shelters and sign poles follow the existing traffic graph and OpenStreetMap-derived (ODbL) Near-chunk sidewalk runs. Dimensions and positions are estimates. The BIS pattern is decorative. No external model, image or texture files were added.
 
 Shelters use one instanced PBR draw call when visible. A second instanced pass draws the pavement light at dusk and night when the terrain check passes. Low-spec mode omits that pass.
+
+## Seoul district boundaries (T20b)
+
+The district geometry uses Statistics Korea SGIS administrative-dong boundaries ([KOGL Type 1](https://www.kogl.or.kr/)), processed and distributed by [vuski/admdongkor under CC BY 4.0](https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/LICENSE-DATA). The [2026-07-01 GeoJSON](https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/ver20260701/HangJeongDong_ver20260701.geojson) has SHA-256 `c01ef44a0eb00978662ba7a6240ccb1da287fb52abd85104a1758969d391132f`.
+
+`scripts/pack-district-boundaries.py` dissolves the Seoul administrative-dong polygons into 25 districts, simplifies shared edges with a 0.00005° coverage tolerance and packs coordinates at a 0.00002° resolution. The generated `public/data/seoul-district-boundaries.json` is fetched during boot. Its rings retain the multipolygon and hole structure. The game uses these boundaries at HUD scale and retains its nearest-seed fallback outside the polygon coverage.
+
+## Dobongsan station platforms (T20a)
+
+The two western footprints in `c_12_-28.bin` (indices 21 and 26) follow the pairs of sheltered Line 1 platforms in [OSM 624700677](https://www.openstreetmap.org/way/624700677), [624700678](https://www.openstreetmap.org/way/624700678), [624700679](https://www.openstreetmap.org/way/624700679) and [624700680](https://www.openstreetmap.org/way/624700680). The eastern footprint (index 24, approximately 163.5 m long in the chunk) follows the Line 7 hall in [OSM 201236014](https://www.openstreetmap.org/way/201236014). Seoul's construction report describes a 165 m station section distinct from the interchange and staff rooms, and the Seoul Metropolitan Council records renewal of the Line 7 platform roof. [OSM © contributors, ODbL](https://www.openstreetmap.org/copyright) · [Seoul construction report](https://www.codil.or.kr/filebank/construction/SP/CIGCSP510219/CIGCSP510219.pdf#page=4) · [Council roof renewal record](https://ms.smc.seoul.kr/attach/record/SEOUL/appendix/a10/A0053962.pdf?time=20260520195210#page=21)
+
+The worker uses the existing footprints for lightweight roofs and open supports in Near and Mid. The 4 m and 6 m clearances are visual approximations above the game DEM, informed by the platform photographs. The Line 7 roof uses a simplified slab. The separate station building stays in the world. A Chromium shot at `(37.68934, 127.04495, 86, 3.2, 5, 68, 0)` rendered the roofs and confirmed that the three long solid colliders were replaced by support-sized colliders. [Line 1 platform photograph](https://commons.wikimedia.org/wiki/File:Korail-Dobongsan-station-platform.jpg) · [Line 7 platform photograph](https://commons.wikimedia.org/wiki/File:Seoul-metro-710-Dobongsan-station-platform-20181122-125514.jpg)
+
+- **A07 목동 현대하이페리온 A·B·C** (`src/landmarks/heroes/hyperion.js` `buildHyperion` — lazy-loaded hero chunk; `HYPERION_TOWERS` spec, far silhouette and footprints in `src/landmarks/index.js`): procedural geometry in the shared stone, glass, metal, glow and accent buckets (5 Near draw calls) plus a 1-call Far skyline silhouette. A single tower-spec table drives the near geometry, the far LOD and the collision boxes. No new helpers were added.
+  - **No external textures, GLBs or images were added** (0 B, no new SHA-256 entries). No text or logos are rendered.
+  - Towers come from OSM ways [#254298829](https://www.openstreetmap.org/way/254298829) (A, `height=256`, 69 levels), [#254298828](https://www.openstreetmap.org/way/254298828) (B, `height=239`, 63 levels) and [#254298830](https://www.openstreetmap.org/way/254298830) (C, `height=201`, 54 levels) (ODbL). Each outline is fitted as a rotated rectangle (41.6×43.7 / 41.4×39.8 / 36.9×45.2 m, `ry` −0.196 / −0.175 / −0.183). The group origin is the three-tower centre `37.526986, 126.874855`. The queue coordinate lies about 75 m north of the towers, so OSM takes priority. Heights follow the OSM tags. The following are **estimates** (`approxDims: true`): podium height, setback ratio (top 12 %), refuge-floor band spacing (35 m), crown lattice and rings, and curtain-wall bay and floor pitch.
+  - HDEM ground is 4.73 m at the group centre, with per-tower offsets of +1.0, +1.3 and +4.1 m and a −5 m podium skirt.
+  - Removal basis: chunk `c_-19_8` #1 was a single merged 13-vertex footprint covering all three towers (`h 250.7`). It duplicated the Hyperion towers, and `audit-conflicts --fix` removed it (the HLOD was regenerated). The concave exclusion outline is notched so the adjacent department-store podium `c_-19_8` #0 (`h 12`, matching OSM way #254292805) is preserved.
+  - Collision uses three rotated tower boxes, each with a 2.5 m podium margin. `__game.shot` visual comparison has not been done yet.
+
+## Blender 4.0.2 Urban Trees & Traffic Signal Gantry (`public/models/`)
+
+All GLB models in `public/models/` are original deterministic procedural 3D assets generated headlessly in **Blender 4.0.2** under the repository's **ISC** license (no third-party models, logos, or copyrighted textures embedded). At runtime they are parsed via the zero-dependency `src/glb-lite.js` binary reader (no `GLTFLoader` boot overhead) and instanced through `src/streamer.js` (shared chunk `InstancedMesh`, bark borrows the Poly Haven CC0 `bark_*` maps above) and `src/traffic/index.js` (cantilevered signal gantry + 6-lens GLSL phase shader, 0 extra draw calls). Dimensions and botanical silhouettes are illustrative Korean urban approximations, not laser scans.
+
+| Local File | Role & Sub-Meshes | Triangles | Size | SHA-256 | Generator Script & License |
+|---|---|---:|---:|---|---|
+| `public/models/tree-zelkova.glb` | 느티나무 (*Zelkova serrata*) broad vase street/park tree (`Trunk`, `Canopy`; `-0.10` root-collar AO skirt, curved alpha-cutout leaf-spray cards, puffed radial normals) | 693 | 34,856 B (34.0 KiB) | `d7ac8557e6a60efab123656082c97b08327725984ee8aebebee5cd73b300e424` | `scripts/blender/gen_seoul_trees.py` · ISC |
+| `public/models/tree-ginkgo.glb` | 은행나무 (*Ginkgo biloba*) Seoul boulevard pyramidal-tiered tree (`Trunk`, `Canopy`; `-0.10` root-collar AO skirt, curved alpha-cutout leaf-spray cards, puffed radial normals) | 563 | 29,072 B (28.4 KiB) | `80714713f4905e5850e0c6ca1cddb4a70eeb0f0012e34232cf6934220cc98896` | `scripts/blender/gen_seoul_trees.py` · ISC |
+| `public/models/tree-pine.glb` | 소나무 (*Pinus densiflora*) S-curved reddish trunk & layered umbrella pine needle-tuft cards (`Trunk`, `Canopy`; `-0.10` root-collar AO skirt, nestled bough-fork tufts, puffed radial normals) | 686 | 34,928 B (34.1 KiB) | `71bc203fd28e18e8d06b64f76d8b3f22008d8c6e9a8b3f7b4fe8a707f7f0c85c` | `scripts/blender/gen_seoul_trees.py` · ISC |
+| `public/models/seoul-signal.glb` | 서울 교차로 캔틸레버 신호등 철주 (`Structure`, `Lenses`; `-0.50 m` concrete skirt, crisp white safety backplate, 4 vehicle + 2 pedestrian lenses) | 956 | 56,400 B (55.1 KiB) | `68cbc4d522cb9979f21e5ca4f5805cca0e7f1202eddb55604dab9673b063b755` | `scripts/blender/gen_seoul_signal.py` · ISC |
+
+**Total GLB models:** `155,256 B` (`151.6 KiB`). Reproducible build commands (Blender 4.0.2):
+```bash
+blender --background --python scripts/blender/gen_seoul_trees.py
+blender --background --python scripts/blender/gen_seoul_signal.py
+```
+
