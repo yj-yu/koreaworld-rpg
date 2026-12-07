@@ -1051,53 +1051,42 @@ function buildChunkMesh(buf, lod) {
       if (hitB) continue;
       const y = heightAt(x, z);
       if (y > 560 && rnd(i, j + 3) < 0.6) continue;
-      const kind = cv === 1 ? (rnd(i + 1, j) < 0.6 ? 0 : 1) : 1;
-      const hgt = cv === 1 ? 9 + rnd(i, j + 1) * 8 : 5 + rnd(i, j + 1) * 5;
+      const kind = cv === 1 ? (rnd(i + 1, j) < 0.55 ? 0 : 1) : 1;
+      const hgt = cv === 1 ? 10 + rnd(i, j + 1) * 8 : 6.5 + rnd(i, j + 1) * 5;
       const arr = kind ? trees1 : trees0;
-      arr.push(x, y - 0.6, z, hgt, kind ? hgt * 0.5 : hgt * 0.36, rnd(i + 2, j) * 6.28);
+      arr.push(x, y, z, hgt, rnd(i + 2, j) * 6.28);
     }
   }
 
   const transfers = [];
-  const n0 = trees0.length / 6;
-  const n1 = trees1.length / 6;
+  const n0 = trees0.length / 5;
+  const n1 = trees1.length / 5;
   const totalTrees = n0 + n1;
-  let trees0Mats = null, trees1Mats = null, trunkMats = null, treeBs = null;
+  let trees0Mats = null, trees1Mats = null, treeBs = null;
   if (totalTrees > 0) {
-    trunkMats = new Float32Array(totalTrees * 16);
     let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity;
     let tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
-    const fillKind = (src, count, kind, trunkOffset) => {
+    const fillKind = (src, count) => {
       if (!count) return null;
       const mats = new Float32Array(count * 16);
       for (let k = 0; k < count; k++) {
-        const o = k * 6;
-        const x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rad = src[o + 4], rot = src[o + 5];
+        const o = k * 5;
+        const x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rot = src[o + 4];
         const c = Math.cos(rot), sn = Math.sin(rot);
-        const sy = kind ? h * 0.42 : h * 0.8;
-        const py = y + h * 0.25;
         const m = k * 16;
-        mats[m] = c * rad; mats[m + 2] = -sn * rad; mats[m + 5] = sy;
-        mats[m + 8] = sn * rad; mats[m + 10] = c * rad;
-        mats[m + 12] = x; mats[m + 13] = py; mats[m + 14] = z; mats[m + 15] = 1;
-
-        const tm = (trunkOffset + k) * 16;
-        const tsy = h * 0.35;
-        trunkMats[tm] = c * 1.6; trunkMats[tm + 2] = -sn * 1.6; trunkMats[tm + 5] = tsy;
-        trunkMats[tm + 8] = sn * 1.6; trunkMats[tm + 10] = c * 1.6;
-        trunkMats[tm + 12] = x; trunkMats[tm + 13] = y; trunkMats[tm + 14] = z; trunkMats[tm + 15] = 1;
-
-        const pad = rad * 1.6 + 2;
+        mats[m] = c * h; mats[m + 2] = -sn * h; mats[m + 5] = h;
+        mats[m + 8] = sn * h; mats[m + 10] = c * h;
+        mats[m + 12] = x; mats[m + 13] = y; mats[m + 14] = z; mats[m + 15] = 1;
+        const pad = h * 0.65 + 2;
         if (x - pad < tx0) tx0 = x - pad; if (x + pad > tx1) tx1 = x + pad;
-        if (y < ty0) ty0 = y; if (y + h + 4 > ty1) ty1 = y + h + 4;
+        if (y - h * 0.15 < ty0) ty0 = y - h * 0.15; if (y + h + 2 > ty1) ty1 = y + h + 2;
         if (z - pad < tz0) tz0 = z - pad; if (z + pad > tz1) tz1 = z + pad;
       }
       transfers.push(mats.buffer);
       return mats;
     };
-    trees0Mats = fillKind(trees0, n0, 0, 0);
-    trees1Mats = fillKind(trees1, n1, 1, n0);
-    transfers.push(trunkMats.buffer);
+    trees0Mats = fillKind(trees0, n0);
+    trees1Mats = fillKind(trees1, n1);
     const cx = (tx0 + tx1) * 0.5, cy = (ty0 + ty1) * 0.5, cz = (tz0 + tz1) * 0.5;
     treeBs = [cx, cy, cz, Math.hypot(tx1 - cx, ty1 - cy, tz1 - cz)];
   }
@@ -1115,7 +1104,7 @@ function buildChunkMesh(buf, lod) {
       road: roadB.pack(transfers),
       water: waterB.pack(transfers),
       line: null,
-      trees0Mats, trees1Mats, trunkMats, treeBs,
+      trees0Mats, trees1Mats, treeBs,
       coll: isNear ? coll : null,
       roadSegs,
     },
