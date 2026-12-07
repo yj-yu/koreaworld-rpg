@@ -35,7 +35,7 @@ export const SEOUL_DISTRICTS = [
 ];
 
 // 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD · 미니맵 · 초성 검색 보강)
-// [SENTINEL-08] 184(+A06 1)행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
+// [SENTINEL-08] 184행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
 // ES live binding이라 import한 모듈(main/map)은 주입 후 값을 그대로 본다.
 export let SEOUL_DONGS = [];
 export const SEOUL_DONGS_URL = 'data/seoul-dongs.json';

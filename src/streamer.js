@@ -982,6 +982,7 @@ uniform float uR01Walk;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;
 float rdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float rdN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(rdH(i),rdH(i+vec2(1.,0.)),f.x),mix(rdH(i+vec2(0.,1.)),rdH(i+vec2(1.,1.)),f.x),f.y);}
 float rdArr(vec2 p,float k){
   float m=0.0;
   float st=(abs(p.x)<0.14&&p.y>1.25&&p.y<4.5)?1.0:0.0;
@@ -1002,6 +1003,8 @@ float rdArr(vec2 p,float k){
       .replace('#include <color_fragment>', `#include <color_fragment>
   float rdDet = vR01Detail;
   float rdRough = -1.0;
+  float rdAsp = 0.0;
+  float rdWt = 0.0;
   float rdAa = clamp(max(fwidth(vRdUv.x * 5.0), 0.015), 0.015, 0.16);
   float isWalk = step(0.5, rdDet) * (1.0 - step(1.5, rdDet));
   float r01Walk = uR01Walk * isWalk;
@@ -1016,32 +1019,37 @@ float rdArr(vec2 p,float k){
     diffuseColor.rgb = vColor.rgb * (0.96 - 0.14 * seam);
     rdRough = 0.84;
   } else if ( rdDet < -1.5 ) {
-    // Expressway viaduct translucent ribbed acoustic sound barrier with steel H-posts
     float post = 1.0 - smoothstep(0.05, 0.09, abs(fract(vRdUv.y * 0.4) - 0.5) * 2.5);
     float rib = 0.92 + 0.08 * sin(vR01W.y * 34.0);
     float frame = step(0.92, vRdUv.x) + step(vRdUv.x, 0.08);
-    vec3 glassC = vColor.rgb * rib;
-    vec3 steelC = vec3(0.16, 0.18, 0.20);
-    diffuseColor.rgb = mix(glassC, steelC, clamp(post + frame, 0.0, 1.0));
+    diffuseColor.rgb = mix(vColor.rgb * rib, vec3(0.16, 0.18, 0.20), clamp(post + frame, 0.0, 1.0));
     rdRough = mix(0.24, 0.52, clamp(post + frame, 0.0, 1.0));
   } else if ( rdDet < -0.5 ) {
-    // Granite curbs, viaduct concrete box-girders/piers/parapets, roundabout island
-    float gr = 0.96 + 0.08 * rdH(floor(vR01W.xz * 12.0) + floor(vR01W.y * 12.0) * 1.73);
-    float soffitLift = 1.0 + 0.65 * max(0.0, -normalize(vR01N).y);
-    diffuseColor.rgb = vColor.rgb * gr * soffitLift;
-    rdRough = 0.85;
+    // Granite curbs (1m Korean curbstone blocks + chamfer lip contrast) & viaduct concrete
+    float gr = 0.93 + 0.13 * rdN(vR01W.xz * 4.8 + vR01W.y * 6.5);
+    float joint = 1.0 - 0.14 * (1.0 - smoothstep(0.012, 0.032, abs(fract(vRdUv.y) - 0.5) * 2.0));
+    float ny = normalize(vR01N).y;
+    float chamfer = 1.0 + 0.10 * smoothstep(0.7, 0.98, ny) * smoothstep(0.0, 0.35, vRdUv.x);
+    float gutterAO = 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.35, vRdUv.x)) * (1.0 - abs(ny));
+    float soffitLift = 1.0 + 0.65 * max(0.0, -ny);
+    diffuseColor.rgb = vColor.rgb * gr * joint * chamfer * gutterAO * soffitLift;
+    rdRough = mix(0.84, 0.72, smoothstep(0.7, 0.98, ny));
   } else if ( rdDet > 1.5 && rdDet < 2.5 ) {
-    // Intersection marking decal: zebra crosswalk + stop bar + directional arrows
+    // Intersection marking decal: crisp anti-aliased zebra crosswalk + stop bar + directional arrows
     float ac = vRdUv.x, al = vRdUv.y;
     float hw = vColor.r * 30.0;
     float ow = step(0.5, vColor.g);
     float ha = step(0.5, vColor.b);
+    float aa = clamp(max(fwidth(ac), 0.016), 0.016, 0.11);
     float pnt = 0.0;
     if ( al >= 0.0 && al <= 3.6 && abs(ac) < hw - 0.52 ) {
-      pnt = max(pnt, step(0.46, fract((ac + hw) / 0.95)));
+      float zf = abs(fract((ac + hw) / 0.96) - 0.5);
+      float zEnd = smoothstep(0.0, 0.05, al) * smoothstep(3.6, 3.55, al);
+      pnt = max(pnt, (1.0 - smoothstep(0.24 - aa, 0.24 + aa, zf)) * zEnd);
     }
     if ( ha > 0.5 && al >= 5.05 && al <= 5.52 ) {
-      float inSb = ow > 0.5 ? step(abs(ac), hw - 0.45) : (step(0.24, ac) * step(ac, hw - 0.45));
+      float inSb = ow > 0.5 ? (1.0 - smoothstep(hw - 0.45 - aa, hw - 0.45 + aa, abs(ac)))
+                            : (smoothstep(0.24 - aa, 0.24 + aa, ac) * (1.0 - smoothstep(hw - 0.45 - aa, hw - 0.45 + aa, ac)));
       pnt = max(pnt, inSb);
     }
     if ( ha > 0.5 && al >= 7.0 && al <= 11.8 && hw >= 4.0 ) {
@@ -1058,12 +1066,12 @@ float rdArr(vec2 p,float k){
         pnt = max(pnt, rdArr(vec2(lx, ly), ak));
       }
     }
-    if ( pnt < 0.5 ) discard;
-    float wear = 0.88 + 0.12 * rdH(floor(vR01W.xz * 6.0));
-    diffuseColor.rgb = vec3(0.68, 0.67, 0.63) * wear;
-    rdRough = 0.72;
+    if ( pnt < 0.48 ) discard;
+    float wear = 0.84 + 0.12 * rdN(vR01W.xz * 1.3) + 0.06 * rdN(vR01W.xz * 6.5);
+    diffuseColor.rgb = vec3(0.67, 0.66, 0.62) * wear;
+    rdRough = 0.77 + 0.05 * (1.0 - wear);
   } else if ( rdDet >= 9.5 ) {
-    // Multi-lane Korean road surface: weathered asphalt, tire wear, Seoul BLUE bus/BRT lane, yellow centerlines, white dashed dividers
+    // [Push6] Multi-lane Korean road surface with smooth per-vertex junction clearance (vColor.g)
     float code = floor(rdDet + 0.5);
     float flg = mod(code, 16.0);
     float ow = step(0.5, mod(flg, 2.0));
@@ -1075,10 +1083,14 @@ float rdArr(vec2 p,float k){
     float al = vRdUv.y * 5.0;
     float aa = rdAa;
     float absA = abs(ac);
-    // Desaturated weathered Seoul charcoal asphalt + subtle aggregate
-    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.5));
-    vec3 col = diffuseColor.rgb * (0.78 * agg);
-    float curbAO = 1.0 - 0.14 * smoothstep(hw - 0.45, hw, absA);
+    float jDist = vColor.g * 24.0 - 6.0;
+    // Continuous multi-scale weathered Korean asphalt (zero grid aliasing at grazing angles)
+    float gFade = 1.0 - smoothstep(0.06, 0.28, length(fwidth(vR01W.xz)));
+    float mac = rdN(vR01W.xz * 0.14) * 0.65 + rdN(vR01W.xz * 0.52 + 7.1) * 0.35;
+    float grit = rdN(vR01W.xz * 3.0) * 0.55 + mix(0.5, rdN(vR01W.xz * 13.5 + 3.7), gFade) * 0.45;
+    float agg = (0.91 + 0.12 * mac) * (0.94 + 0.12 * grit);
+    vec3 col = vec3(0.95, 0.97, 1.03) * (vColor.r * 0.72 * agg);
+    float curbAO = 1.0 - 0.15 * smoothstep(hw - 0.55, hw, absA) * smoothstep(0.0, 2.0, jDist);
     col *= curbAO;
     float isOne = max(ow, isRbt);
     float sideW = max(2.2, hw - 0.5);
@@ -1087,69 +1099,75 @@ float rdArr(vec2 p,float k){
     float lw = (isOne > 0.5 ? useW : sideW) / nL;
     float xL = ac + hw - 0.5;
     float laneF = isOne > 0.5 ? (xL / lw) : (absA / lw);
-    float laneI = floor(laneF);
     float laneU = fract(laneF);
     float inRoad = step(absA, hw - 0.45);
-    // Tire-track wear (two wheel paths per lane)
-    float wt = inRoad * (exp(-pow((laneU - 0.27) * 7.2, 2.0)) + exp(-pow((laneU - 0.73) * 7.2, 2.0)));
-    col *= (1.0 - 0.09 * wt);
-    rdRough = clamp(0.90 - 0.12 * wt, 0.72, 0.94);
-    // Seoul BLUE bus-only / central BRT lane (#1d4ed8 / #2563eb — zero red strip!)
-    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw);
+    float wt = inRoad * (exp(-pow((laneU - 0.27) * 6.8, 2.0)) + exp(-pow((laneU - 0.73) * 6.8, 2.0))) * smoothstep(-1.0, 2.0, jDist);
+    float boxWear = (1.0 - smoothstep(0.0, 2.0, jDist)) * (0.35 + 0.35 * rdN(vR01W.xz * 0.45));
+    col *= (1.0 - 0.10 * wt - 0.05 * boxWear);
+    rdRough = clamp(0.92 - 0.20 * wt - 0.08 * boxWear + (grit - 0.5) * 0.06, 0.66, 0.95);
+    rdAsp = 1.0;
+    rdWt = max(wt, boxWear * 0.6);
+    // Clean junction marking termination envelopes (zero lines or blue triangles inside intersections)
+    float edgeF = isRbt > 0.5 ? 1.0 : smoothstep(0.6, 1.3, jDist);
+    float yF = isRbt > 0.5 ? 1.0 : smoothstep(4.3, 4.75, jDist);
+    float busF = isRbt > 0.5 ? 0.0 : smoothstep(4.6, 5.05, jDist);
+    float dashF = isRbt > 0.5 ? 1.0 : smoothstep(5.5, 5.95, jDist);
+    // Seoul BLUE bus-only / central BRT lane (weathered Korean cobalt thermoplastic)
+    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw) * busF;
     float inBus = 0.0;
     float blueLine = 0.0;
-    if ( busActive > 0.5 ) {
-      if ( ow > 0.5 ) {
-        inBus = step(0.16, xL) * step(xL, lw - 0.16);
-        float dB = abs(xL - lw);
-        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
-      } else {
-        inBus = step(0.32, absA) * step(absA, lw - 0.16);
-        float dB = abs(absA - lw);
-        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
-      }
-      col = mix(col, vec3(0.032, 0.11, 0.36) * agg * (1.0 - 0.08 * wt), inBus * 0.44);
+    if ( busActive > 0.01 ) {
+      float bRef = ow > 0.5 ? xL : absA;
+      inBus = smoothstep(ow > 0.5 ? 0.14 : 0.30, ow > 0.5 ? 0.20 : 0.36, bRef) * (1.0 - smoothstep(lw - 0.20, lw - 0.14, bRef));
+      float dB = abs(bRef - lw);
+      blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12))) * busF;
+      col = mix(col, vec3(0.036, 0.105, 0.28) * agg * (1.0 - 0.10 * wt), inBus * 0.38 * busF);
     }
-    // Yellow single/double centerlines & dual-carriageway median line (#e2b629 weathered)
+    // Yellow single/double centerlines & dual-carriageway median line
     float yMask = 0.0;
     if ( isOne < 0.5 ) {
-      if ( nL >= 2.0 ) {
-        yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
-      } else if ( hw >= 3.2 ) {
-        yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
-      }
+      if ( nL >= 2.0 ) yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
+      else if ( hw >= 3.2 ) yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
     } else if ( isRbt < 0.5 && hw >= 6.5 ) {
       yMask = 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)));
     }
+    yMask *= yF;
     // White solid outer edge lines
     float wMask = 0.0;
     if ( hw >= 3.0 ) {
-      wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52))));
+      wMask = max(wMask, (1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52)))) * edgeF);
       if ( isOne < 0.5 || isRbt > 0.5 || hw < 6.5 ) {
-        wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52))));
+        wMask = max(wMask, (1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)))) * edgeF);
       }
     }
-    // White dashed lane dividers (Korean 3m dash / 5m gap; 2m/2.4m on roundabouts)
+    // White dashed lane dividers (Korean 3m dash / 5m gap + solid no-lane-change line before stop bar)
     if ( nL >= 2.0 && inRoad > 0.5 ) {
       float nearest = floor(laneF + 0.5);
       float isInner = step(0.5, nearest) * step(nearest, nL - 0.5);
-      float skipBusB = busActive * step(abs(nearest - 1.0), 0.1);
+      float skipBusB = step(0.5, isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw)) * step(abs(nearest - 1.0), 0.1);
       float dLn = abs(laneF - nearest) * lw;
       float pitch = isRbt > 0.5 ? 4.4 : 8.0;
       float duty = isRbt > 0.5 ? 0.45 : 0.375;
       float dash = step(fract(al / pitch), duty);
-      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
+      float appSolid = (1.0 - isRbt) * (1.0 - smoothstep(11.5, 13.5, jDist));
+      wMask = max(wMask, isInner * (1.0 - skipBusB) * max(dash, appSolid) * dashF * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
     }
-    float pWear = 0.90 + 0.10 * rdH(floor(vR01W.xz * 5.0));
-    col = mix(col, vec3(0.68, 0.67, 0.63) * pWear, wMask);
-    col = mix(col, vec3(0.72, 0.45, 0.03) * pWear, yMask);
-    col = mix(col, vec3(0.035, 0.16, 0.72) * pWear, blueLine);
+    // Realistic paint wear & wheel-track patina
+    float pChip = 0.86 + 0.14 * grit - 0.11 * wt;
+    float pAlpha = 0.90 + 0.10 * smoothstep(0.25, 0.72, grit);
+    col = mix(col, vec3(0.66, 0.65, 0.61) * pChip, wMask * pAlpha);
+    col = mix(col, vec3(0.70, 0.44, 0.03) * pChip, yMask * pAlpha);
+    col = mix(col, vec3(0.045, 0.165, 0.56) * pChip, blueLine * pAlpha);
     float anyP = clamp(max(max(wMask, yMask), blueLine), 0.0, 1.0);
-    rdRough = mix(rdRough, 0.72, anyP);
+    rdRough = mix(rdRough, 0.77 + 0.05 * (1.0 - grit), anyP);
     diffuseColor.rgb = col;
   } else if ( rdDet >= -0.5 && rdDet <= 0.5 ) {
-    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.0));
-    diffuseColor.rgb *= 0.80 * agg;
+    float gFade = 1.0 - smoothstep(0.06, 0.28, length(fwidth(vR01W.xz)));
+    float mac = rdN(vR01W.xz * 0.16);
+    float grit = rdN(vR01W.xz * 3.0) * 0.55 + mix(0.5, rdN(vR01W.xz * 12.0 + 3.7), gFade) * 0.45;
+    diffuseColor.rgb *= (0.72 + 0.08 * mac) * (0.94 + 0.12 * grit);
+    rdRough = 0.88 + 0.06 * (grit - 0.5);
+    rdAsp = 0.7;
   }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   if ( rdRough >= 0.0 ) roughnessFactor = rdRough;
@@ -1158,9 +1176,19 @@ float rdArr(vec2 p,float k){
   if ( r01Walk > 0.001 ) {
     vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
     normal = normalize( mix( normal, nv, r01Walk ) );
+  } else if ( rdAsp > 0.1 ) {
+    float rdFade = ( 1.0 - smoothstep( 0.05, 0.25, length( fwidth( vR01W.xz ) ) ) ) * rdAsp * ( 1.0 - 0.5 * rdWt );
+    if ( rdFade > 0.01 ) {
+      vec2 ep = vR01W.xz * 6.5;
+      float h0 = rdN( ep );
+      float gx = rdN( ep + vec2( 0.18, 0.0 ) ) - h0;
+      float gz = rdN( ep + vec2( 0.0, 0.18 ) ) - h0;
+      vec3 pw = normalize( vec3( gx * 0.32 * rdFade, 1.0, gz * 0.32 * rdFade ) );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( pw, 0.0 ) ).xyz ), 0.7 ) );
+    }
   }`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'm5b2-road-detail-v2';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'push6-road-detail-v2';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
