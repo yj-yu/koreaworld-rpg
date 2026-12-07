@@ -6,26 +6,25 @@
 export default function earcut(data, holeIndices, dim = 2) {
 
     // [T41] 워커 전용 경량판: 구멍(holeIndices) 미지원 — 넘겨도 무시하고 바깥 고리만 삼각화
-    const outerLen = data.length;
-    let outerNode = linkedList(data, 0, outerLen, dim, true);
+    let outerNode = linkedList(data); // [BLDG-A·T61] 워커 전용: 시작 0·끝 data.length·dim 2·시계 방향 고정 인자 제거(출력 동일)
     const triangles = [];
 
     if (!outerNode || outerNode.next === outerNode.prev) return triangles;
 
     // [BLDG-A·T60] z-order 해시(80정점 초과 다각형 가속) 제거 — 같은 귀 판정·같은 순서(출력 동일), 워커 바이트 절감
-    earcutLinked(outerNode, triangles, dim, 0);
+    earcutLinked(outerNode, triangles, 0);
 
     return triangles;
 }
 
 // create a circular doubly linked list from polygon points in the specified winding order
-function linkedList(data, start, end, dim, clockwise) {
+function linkedList(data) {
     let last;
 
-    if (clockwise === (signedArea(data, start, end, dim) > 0)) {
-        for (let i = start; i < end; i += dim) last = insertNode(i / dim | 0, data[i], data[i + 1], last);
+    if (signedArea(data, 0, data.length, 2) > 0) {
+        for (let i = 0; i < data.length; i += 2) last = insertNode(i / 2, data[i], data[i + 1], last);
     } else {
-        for (let i = end - dim; i >= start; i -= dim) last = insertNode(i / dim | 0, data[i], data[i + 1], last);
+        for (let i = data.length - 2; i >= 0; i -= 2) last = insertNode(i / 2, data[i], data[i + 1], last);
     }
 
     if (last && equals(last, last.next)) {
@@ -46,7 +45,7 @@ function filterPoints(start, end) {
     do {
         again = false;
 
-        if (!p.steiner && (equals(p, p.next) || area(p.prev, p, p.next) === 0)) {
+        if (equals(p, p.next) || area(p.prev, p, p.next) === 0) { // [BLDG-A·T61] steiner 점 없음(구멍 미지원)
             removeNode(p);
             p = end = p.prev;
             if (p === p.next) break;
@@ -61,7 +60,7 @@ function filterPoints(start, end) {
 }
 
 // main ear slicing loop which triangulates a polygon (given as a linked list)
-function earcutLinked(ear, triangles, dim, pass) {
+function earcutLinked(ear, triangles, pass) {
     if (!ear) return;
 
 
@@ -90,16 +89,16 @@ function earcutLinked(ear, triangles, dim, pass) {
         if (ear === stop) {
             // try filtering points and slicing again
             if (!pass) {
-                earcutLinked(filterPoints(ear), triangles, dim, 1);
+                earcutLinked(filterPoints(ear), triangles, 1);
 
             // if this didn't work, try curing all small self-intersections locally
             } else if (pass === 1) {
                 ear = cureLocalIntersections(filterPoints(ear), triangles);
-                earcutLinked(ear, triangles, dim, 2);
+                earcutLinked(ear, triangles, 2);
 
             // as a last resort, try splitting the remaining polygon into two
             } else if (pass === 2) {
-                splitEarcut(ear, triangles, dim);
+                splitEarcut(ear, triangles);
             }
 
             break;
@@ -159,7 +158,7 @@ function cureLocalIntersections(start, triangles) {
 }
 
 // try splitting polygon into two and triangulate them independently
-function splitEarcut(start, triangles, dim) {
+function splitEarcut(start, triangles) {
     // look for a valid diagonal that divides the polygon into two
     let a = start;
     do {
@@ -174,8 +173,8 @@ function splitEarcut(start, triangles, dim) {
                 c = filterPoints(c, c.next);
 
                 // run earcut on each half
-                earcutLinked(a, triangles, dim, 0);
-                earcutLinked(c, triangles, dim, 0);
+                earcutLinked(a, triangles, 0);
+                earcutLinked(c, triangles, 0);
                 return;
             }
             b = b.next;
@@ -325,8 +324,7 @@ function createNode(i, x, y) {
         i, // vertex index in coordinates array
         x, y, // vertex coordinates
         prev: null, // previous and next vertex nodes in a polygon ring
-        next: null,
-        steiner: false // indicates whether this is a steiner point
+        next: null
     };
 }
 

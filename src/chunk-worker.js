@@ -683,6 +683,7 @@ function buildChunkMesh(buf, lod) {
       const area = Math.abs(s) * 0.5;
       if (area >= 40) {
         const hv = hr(11, 13);
+        const O = [[cx, cz, Math.min(x1 - x0, z1 - z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, b, q]) => Math.hypot(x - a, z - b) > q + r); // [T61] 옥상 점유 원 [x,z,반경](중앙 코어·물탱크·옥탑방·실외기)과 반경 r 원이 안 겹치는지
         if (hv < ROOFTOP_TANK_P) {
           const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n);
           const px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45;
@@ -690,19 +691,19 @@ function buildChunkMesh(buf, lod) {
           if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4) && [-1, 1].every(a => [-1, 1].every(c => insideWithMargin(P, n, px + a * sz / 2, pz + c * sz / 2, 0.25))) && !inR(px, pz, sz * 0.5, P)) { // [BLDG-A7] 다른 건물 안이면 생략 · [BLDG-C] 네 모서리가 파라펫 안쪽선(0.15m)+0.1m 안
             const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
             box(detB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
+            O.push([px, pz, sz]); // [T61]
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
             coll.push({ pts: [px - hs, pz - hs, px + hs, pz - hs, px + hs, pz + hs, px - hs, pz + hs], x0: px - hs, z0: pz - hs, x1: px + hs, z1: pz + hs, top: top + th, tank: 1, bx: x0, bz: z0 }); // [T52] bx,bz: 소속 건물 식별(콤보 판정)
           }
         }
         // [T60] 옥탑방(절차적 추정 — 실측 아님): 평지붕 9m+ 다세대 중 물탱크 없는 건물(약 30%)의 꼭짓점 쪽 폭 3~4m·깊이 3m·높이 2.4m 방(외벽색 밝게) + 문(어두운 칸, 지붕 중심 쪽 면), 착지 충돌체(bx/bz 소속).
-        //   방 모서리·변 중점·중심 9점이 지붕 변에서 0.3m(파라펫 0.15m + 여유) 안(꼭짓점 쪽 0.5→0.3 순으로 시도)·(중앙 옥탑 코어가 있으면) 코어와 떨어짐·9점이 다른 건물 밖일 때만, 실외기는 방과 3.2m 이상 떨어질 때만
-        let rx = 1e9, rz = 0;
+        //   방 모서리·변 중점·중심 9점이 지붕 변에서 0.3m(파라펫 0.15m + 여유) 안(꼭짓점 쪽 0.5→0.3 순으로 시도)·(중앙 옥탑 코어가 있으면) 코어와 떨어짐·9점이 다른 건물 밖일 때만, 실외기는 방과 3.2m 이상 떨어질 때만([T61] 점유 원 검사로 대체)
         if (k === 2 && h >= 9 && hv >= ROOFTOP_TANK_P) {
           const v = Math.floor(hv * 7) % n, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
           for (const f of [0.5, 0.3]) {
-            const qx = cx + (P[v * 2] - cx) * f, qz = cz + (P[v * 2 + 1] - cz) * f, R = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => [qx + a * w / 2 * ux - b * 1.5 * uz, qz + a * w / 2 * uz + b * 1.5 * ux]);
-            if ([-1, 0, 1].every(a => [-1, 0, 1].every(b => (b = [qx + a * w / 2 * ux - b * 1.5 * uz, qz + a * w / 2 * uz + b * 1.5 * ux], insideWithMargin(P, n, ...b, 0.3) && !inB(...b, P)))) && ((x1 - x0) * (z1 - z0) <= 250 || h <= 12 || Math.hypot(qx - cx, qz - cz) > 2.6 + Math.min(x1 - x0, z1 - z0) * 0.16)) {
-              rx = qx; rz = qz;
+            const qx = cx + (P[v * 2] - cx) * f, qz = cz + (P[v * 2 + 1] - cz) * f, pt = (a, b) => [qx + a * w / 2 * ux - b * 1.5 * uz, qz + a * w / 2 * uz + b * 1.5 * ux], R = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => pt(a, b));
+            if ([-1, 0, 1].every(a => [-1, 0, 1].every(b => (b = pt(a, b), insideWithMargin(P, n, ...b, 0.3) && !inB(...b, P)))) && ((x1 - x0) * (z1 - z0) <= 250 || h <= 12 || Math.hypot(qx - cx, qz - cz) > 2.6 + Math.min(x1 - x0, z1 - z0) * 0.16)) {
+              O.push([qx, qz, 2.6]); // [T61]
               box(detB, qx, top, qz, w, 2.4, 3, wc.map(c => Math.min(1, c * 1.15)), ux, uz);
               const D = (cz - qz) * ux > (cx - qx) * uz ? 1 : -1, vx = -uz * D, vz = ux * D, ex = qx + vx * 1.52, ez = qz + vz * 1.52; // 문은 지붕 중심 쪽 긴 면
               wq(detB, ex - ux * 0.45, ez - uz * 0.45, ex + ux * 0.45, ez + uz * 0.45, top, top + 2, vx, vz, 0.1, 0.1, 0.11);
@@ -714,7 +715,17 @@ function buildChunkMesh(buf, lod) {
         if (hr(23, 29) < ROOFTOP_AC_P) {
           const vj = Math.floor(hr(31, 37) * n);
           const qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
-          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && Math.hypot(qx - rx, qz - rz) > 3.2) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
+          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && fr(qx, qz, 0.6) && O.push([qx, qz, 0.6])) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL); // [T61] 점유 원(옥탑방·물탱크·코어) 밖일 때만, O.push(길이>0)는 늘 참
+        }
+        // [T61] 옥상 화분 줄·고무 대야 텃밭·평상(절차적 추정 — 실측 아님): 다세대 약 20%의 지붕 변 하나를 따라 0.9m 안쪽에 1.1m 간격 최대 5개 녹색 화분(4번째는 붉은 고무 대야, 삼각형 예산),
+        //   그중 절반은 그 변 가운데 2.4m 안쪽에 평상(1.8×1.2×0.45m). detB·충돌체 없음. 각 소품은 지붕 변에서 자기 반경+0.25m 안(파라펫 여유)·다른 건물 밖(±r 3×3점)·점유 원 O 밖일 때만
+        const g = rnd(Math.round(cx * 41), Math.round(cz * 43));
+        if (k === 2 && g < 0.2) {
+          const e = Math.floor(g * 5 * n), f = (e + 1) % n, ax = P[e * 2], az = P[e * 2 + 1], L = Math.hypot(P[f * 2] - ax, P[f * 2 + 1] - az), ux = (P[f * 2] - ax) / L, uz = (P[f * 2 + 1] - az) / L;
+          const D = s < 0 ? -1 : 1, ok = (t, d, r) => (t = [ax + ux * t - uz * D * d, az + uz * t + ux * D * d], insideWithMargin(P, n, ...t, r + 0.25) && !inR(...t, r, P) && fr(...t, r)) && t; // D: 안쪽 방향 부호(벽 법선과 같은 s 규칙)
+          for (let t = 1, i = 0, q; t < Math.min(L - 0.6, 6); t += 1.1, i++) if (q = ok(t, 0.9, 0.5)) box(detB, q[0], top, q[1], ...i % 4 > 2 ? [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])] : [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], ux, uz);
+          const q = g < 0.1 && ok(L / 2, 2.4, 1.1);
+          if (q) box(detB, q[0], top, q[1], 1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25]), ux, uz);
         }
       }
     }
