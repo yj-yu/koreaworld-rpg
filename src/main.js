@@ -200,6 +200,7 @@ let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
+let busStopsReal = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -336,13 +337,17 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights }) => {
+    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops }) => {
       trafficReal = createTrafficManager({
         scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
       });
       streetlightsReal = createStreetlights({
         scene, manifest, heightAt, coverAt, streamer, coll,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      busStopsReal = createBusStops({
+        scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
       return trafficReal;
@@ -985,6 +990,7 @@ function loop() {
   landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
   streetlightsReal?.update(dt, st.pos, env.tod);
+  busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
@@ -1010,6 +1016,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     zones.update(st.pos);
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
+    busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -1029,6 +1036,7 @@ window.__game = {
   get mobile() { return mobileReal || mobileProxy; },
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
+  get busStops() { return busStopsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
