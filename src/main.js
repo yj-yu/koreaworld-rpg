@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, pointInPoly, bounds,
+  createChunkStreamer, bounds,
 } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, detectSeoulDistrict } from './districts.js';
 import { createEnvironment } from './environment.js';
@@ -121,7 +121,6 @@ const WORLD_BOUNDS = {
   z0: Math.min(B.z0, seoulZ0),
   z1: Math.max(B.z1, seoulZ1),
 };
-const boundary = manifest.boundary || [];
 
 function clampWorld(p) {
   p.x = Math.min(WORLD_BOUNDS.x1 - 5, Math.max(WORLD_BOUNDS.x0 + 5, p.x));
@@ -859,7 +858,6 @@ function mergeSubwayStations(list) {
 const namedB = manifest.namedBuildings || [];
 
 function detectDistrictName(x, z) {
-  if (boundary.length && pointInPoly(x, z, boundary)) return '관악구';
   const lat = manifest.origin.lat - z / manifest.origin.kz;
   const lon = manifest.origin.lon + x / manifest.origin.kx;
   return detectSeoulDistrict(lat, lon)?.name || null;

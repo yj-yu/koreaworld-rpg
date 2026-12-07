@@ -92,8 +92,10 @@ const BUDGET = {
   const cases = [
     ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지·남구로·고척돔
     ['은평구', 37.5838, 126.9097], ['강북구', 37.6133, 127.0300], ['강북구', 37.6206, 127.0408], // 증산·미아사거리·꿈의숲
-    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], ['서대문구', 37.5686, 126.9145], // 길음·월곡·가좌 (인접구 보존)
-    ['성북구', 37.621815, 127.047225], ['마포구', 37.5766, 126.9009], // 장위동 장월초·subway.js DMC역 (새 시드가 빼앗지 않음)
+    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], // 길음·월곡
+    ['마포구', 37.5686, 126.9145], ['서대문구', 37.5694, 126.9150], // 가좌 주변 성산2동·남가좌1동
+    ['성북구', 37.62347, 127.0486], ['강북구', 37.62400, 127.04900], // 장월초 정류장 및 장위동-번동 경계 양쪽
+    ['성북구', 37.621815, 127.047225], ['은평구', 37.5766, 126.9009], ['마포구', 37.5759, 126.8999], // 장월초·DMC 양쪽
     ['금천구', 37.4815, 126.8827], ['양천구', 37.5243, 126.8750], ['도봉구', 37.6531, 127.0477], ['강동구', 37.5386, 127.1236],
   ];
   for (const [gu, lat, lon] of cases) {
@@ -120,7 +122,7 @@ const BUDGET = {
   assert.ok(!inHeroLandmarkExclusion(dome, nx + ux * 6, nz + uz * 6));
   assert.ok(heroLandmarkHitsBuilding(dome, rect(6, 7), nx + ux * 6, nz + uz * 6), 'wall-crossing building detected');
   assert.ok(!heroLandmarkHitsBuilding(dome, rect(30, 7), nx + ux * 30, nz + uz * 30), 'nearby building kept');
-  console.log('[PASS] T20 district border seeds & hero landmark circle/OSM-footprint exclusion');
+  console.log('[PASS] T20 district boundaries & hero landmark circle/OSM-footprint exclusion');
 }
 
 // 2) 청크 매니페스트 · 전역 서울 원점 · 타일형 DEM & 예산 검증
