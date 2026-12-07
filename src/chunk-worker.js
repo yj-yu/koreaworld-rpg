@@ -650,7 +650,7 @@ function buildChunkMesh(buf, lod) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
         const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, cr, cg, cb);
-        if (para) DQ.push([[(xi + xj) / 2 + nx * 0.05, (zi + zj) / 2 + nz * 0.05], () => parapet(detB, coll, xi, zi, xj, zj, nx, nz, top, cr, cg, cb, x0, z0), top + 1]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · 변 중점 바로 밖이 파라펫보다 높은 이웃 건물 안(데이터 겹침·맞벽)이면 가려지므로 생략
+        if (para) DQ.push([[0, .2, .4, .6, .8, 1].flatMap(t => [xi + (xj - xi) * t - nx * .05, zi + (zj - zi) * t - nz * .05]), () => parapet(detB, coll, xi, zi, xj, zj, nx, nz, top, cr, cg, cb, x0, z0), top]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · [BLDG-C5] 변을 따라 6점(양끝 포함, 벽 0.05m 안쪽) 중 하나라도 이 옥상보다 높은 다른 건물 안(데이터 겹침·맞벽)이면 그 변 생략
       }
       per += bays;
     }
