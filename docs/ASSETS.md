@@ -101,3 +101,9 @@ R02 uses original procedural geometry and vertex colors under the project ISC li
 R03 uses original ISC-licensed geometry, vertex colors and shader-generated display patterns. The illustrative shelters and sign poles follow the existing traffic graph and OpenStreetMap-derived (ODbL) Near-chunk sidewalk runs. Dimensions and positions are estimates. The BIS pattern is decorative. No external model, image or texture files were added.
 
 Shelters use one instanced PBR draw call when visible. A second instanced pass draws the pavement light at dusk and night when the terrain check passes. Low-spec mode omits that pass.
+
+## Procedural sidewalk street furniture
+
+R04 uses original ISC-licensed geometry, vertex colors and shader-generated patterns for bollards, guard fences, fire hydrants and trees with grates. Illustrative placement uses the existing OpenStreetMap-derived (ODbL) Near-chunk sidewalk ribbons and subway station locations. Dimensions and spacing are estimates. The pack adds zero external model, image or texture files.
+
+The three instanced batches share one PBR material and use the rendered sidewalk triangles for ground contact.

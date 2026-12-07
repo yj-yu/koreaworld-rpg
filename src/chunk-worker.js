@@ -540,8 +540,12 @@ function buildChunkMesh(buf, lod) {
       else run.push(p);
     }
     if (run.length > 1) runs.push(run);
-    if (c === 1 || c === 2) r.sidewalkRuns = runs;
+    if (c === 1 || c === 2) {
+      r.sidewalkRuns = runs;
+      r.sidewalkOffsets = [];
+    }
     for (const q of runs) {
+      if (r.sidewalkOffsets) r.sidewalkOffsets.push(roadB.p.length);
       ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2, 1);
       ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2, 1);
     }
@@ -680,7 +684,13 @@ function buildChunkMesh(buf, lod) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, bridge, pts, sidewalkRuns }) => ({ c, w, bridge, pts, sidewalkRuns })) : null;
+  const road = roadB.pack(transfers);
+  // Read the actual render triangles from the same transferred position buffer.
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, bridge, pts, sidewalkRuns, sidewalkOffsets }) => ({
+    c, w, bridge, pts, sidewalkRuns,
+    sidewalkSurfaces: sidewalkOffsets?.map((start, i) =>
+      road.pos.subarray(start, start + sidewalkRuns[i].length * 12)),
+  })) : null;
 
   return {
     result: {
@@ -688,7 +698,7 @@ function buildChunkMesh(buf, lod) {
       wall: wallB.pack(transfers),
       glass: glassB.pack(transfers),
       shop: shopB.pack(transfers),
-      road: roadB.pack(transfers),
+      road,
       water: waterB.pack(transfers),
       line: lineB.pack(transfers),
       trees0Mats, trees1Mats, trunkMats, treeBs,

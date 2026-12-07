@@ -45,7 +45,24 @@ for (const k of KINDS) for (const p of got[k]) {
   for (const [x, z] of footprint(k, p)) for (const s of synthSegs) assert.ok(segD(x, z, s)[0] >= s.w / 2 - 1e-6, `${k} 차도 침범 at ${p.x},${p.z}`);
   // 지반 밀착: 보도 상면(지형 + 0.42~0.44) 이하, 0.3m 이내
   const dy = p.y - SIDEWALK_LIFT[p.c];
-  assert.ok(dy <= slope(p.x, p.z) + 1e-9 && slope(p.x, p.z) - dy < 0.3, `${k} ground snap ${slope(p.x, p.z) - dy}`);
+  if (k === 'fences') {
+    const ys = footprint(k, p).map(([x, z]) => slope(x, z));
+    assert.ok(dy >= Math.max(...ys) - 1e-9 && dy - Math.min(...ys) < 0.3, 'fence posts reach the pavement');
+  } else {
+    assert.ok(Math.abs(dy - slope(p.x, p.z)) < 1e-9, `${k} ground snap`);
+  }
+}
+assert.deepEqual(placeSidewalkProps({ ...base, roads: [...roads, arterial] }).fences, got.fences);
+const raised = {
+  ...arterial,
+  sidewalkSurfaces: arterial.sidewalkRuns.map(run => Float32Array.from(
+    [1, -1].flatMap(side => run.flatMap(([x]) => [x, 25, side * 19, x, 25, side * 15])),
+  )),
+};
+const onRibbon = placeSidewalkProps({ ...base, roads: [raised, cross], hubs: [{ x: 0, z: 0 }] });
+for (const k of KINDS) {
+  assert.ok(onRibbon[k].length, `${k} on rendered pavement`);
+  assert.ok(onRibbon[k].every(p => p.y === 25), `${k} follows rendered height`);
 }
 // 울타리·소화전의 로컬 −Z 는 차도 쪽
 for (const p of [...got.fences, ...got.hydrants]) {
@@ -78,12 +95,13 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
 {
   const scene = new Scene();
   let lowSpec = false;
+  const station = { x: 0, z: 60, exitX: 40, exitZ: 20, totemX: 44, totemZ: 20 };
   const props = createSidewalkProps({
     scene, manifest: { origin: { lat: 37.56, lon: 126.97, kx: 88000, kz: 111000 } },
     heightAt: slope, coverAt: () => 0, isLowSpec: () => lowSpec,
     streamer: { hasTerrainAt: () => true, roadWaysAround: () => roads, committedCount: 1 },
     coll: { push: () => null }, streetlights: { lamps: [], version: 1 }, busStops: { stops: [] },
-    getHubs: () => [{ x: 0, z: 60, exitX: 40, exitZ: 20, totemX: 44, totemZ: 20 }],
+    getHubs: () => [station],
   });
   assert.equal(scene.children.length, 3, 'three InstancedMesh draw calls');
   props.update(1, { x: 0, z: 0 }, 'day');
@@ -97,6 +115,11 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   // 지하철 출구 캐노피(반경 3.5m) 회피
   for (const k of KINDS) for (const p of pl[k]) assert.ok(Math.hypot(p.x - 40, p.z - 20) > 3.5, `${k} clears subway exit`);
   assert.equal(props.glow, 0);
+  const occupied = pl.bollards[0];
+  station.exitX = occupied.x;
+  station.exitZ = occupied.z;
+  props.update(2, { x: 0, z: 0 }, 'day');
+  assert.ok(props.placed.bollards.every(p => Math.hypot(p.x - station.exitX, p.z - station.exitZ) > 3.5));
   for (let i = 0; i < 10; i++) props.update(1, { x: 0, z: 0 }, 'night');
   assert.ok(props.glow > 0.99);
   lowSpec = true;
@@ -133,6 +156,9 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
         const b = fs.readFileSync(f);
         self.onmessage({ data: { type: 'build', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), lod: 'near' } });
         assert.equal(built.type, 'built', built.message);
+        for (const way of built.roadSegs) for (const surface of way.sidewalkSurfaces || []) {
+          assert.equal(surface.buffer, built.road.pos.buffer, 'sidewalk uses the transferred road position buffer');
+        }
         cache.set(k, { roads: built.roadSegs, coll: built.coll });
       }
     }

@@ -5,6 +5,7 @@
 //                인스턴스 속성 aType 과 정점 속성 aPart 가 다르면 정점을 원점으로 접어(퇴화 삼각형) 한 Draw Call 로 분기
 // 외부 텍스처/GLB 0 B (보호판 방사 슬롯·울타리 살은 절차 셰이더). 배치는 ./sidewalk-props-placement.js (three.js 비의존).
 import * as THREE from '../three-ns.js';
+import { InstancedBufferAttribute } from 'three';
 import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -29,8 +30,12 @@ function makeParts() {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aKind', new THREE.BufferAttribute(kd, 1));
     g.setAttribute('aPart', new THREE.BufferAttribute(pt, 1));
-    parts.push(g.index ? g.toNonIndexed() : g);
-    if (g.index) g.dispose();
+    if (!g.index) {
+      const indices = new Uint16Array(n);
+      for (let i = 0; i < n; i++) indices[i] = i;
+      g.setIndex(new THREE.BufferAttribute(indices, 1));
+    }
+    parts.push(g);
   };
   const merge = () => {
     const m = mergeGeometries(parts, false);
@@ -179,13 +184,14 @@ export function createSidewalkProps({
   const bollards = mk(geos[0], MAX.bollards, 'sidewalk-bollards');
   const fences = mk(geos[1], MAX.fences, 'sidewalk-fences');
   const fixtures = mk(geos[2], MAX.fixtures, 'sidewalk-fixtures');
-  const typeAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX.fixtures), 1);
+  const typeAttr = new InstancedBufferAttribute(new Float32Array(MAX.fixtures), 1);
   typeAttr.setUsage(THREE.DynamicDrawUsage);
   geos[2].setAttribute('aType', typeAttr);
 
   const matrix = new THREE.Matrix4(), probe = { x: 0, z: 0 };
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  let bx, bz, lastCommit, lastLampVersion, lastStops, lastHubs = -1;
+  let bx, bz, lastCommit, lastLampVersion, lastStops;
+  const lastExits = [];
   let sinceRebuild = Infinity, disposed = false, radius = 0;
   let placed = { bollards: [], fences: [], hydrants: [], trees: [] };
   const isBlocked = (x, z) => {
@@ -217,8 +223,7 @@ export function createSidewalkProps({
     return avoid;
   }
 
-  function rebuild(x, z) {
-    const hubsRaw = getHubs() || [];
+  function rebuild(x, z, hubsRaw) {
     const hubs = [];
     for (const h of hubsRaw) {
       if (Number.isFinite(h.x) && Number.isFinite(h.z)) hubs.push(h);
@@ -253,7 +258,8 @@ export function createSidewalkProps({
       m.computeBoundingSphere();
       m.visible = m.count > 0;
     }
-    lastHubs = hubsRaw.length;
+    lastExits.length = 0;
+    for (const h of hubsRaw) lastExits.push(h.exitX, h.exitZ, h.totemX, h.totemZ);
     bx = x;
     bz = z;
   }
@@ -262,16 +268,22 @@ export function createSidewalkProps({
     if (disposed || !p) return;
     const nextRadius = isLowSpec() ? 200 : 340;
     const commit = streamer.committedCount, lampVersion = streetlights?.version, stops = busStops?.stops;
+    const hubs = getHubs() || [];
+    const exitsChanged = hubs.length * 4 !== lastExits.length || hubs.some((h, i) => {
+      const n = i * 4;
+      return h.exitX !== lastExits[n] || h.exitZ !== lastExits[n + 1] ||
+        h.totemX !== lastExits[n + 2] || h.totemZ !== lastExits[n + 3];
+    });
     sinceRebuild += dt;
-    if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 90) || lampVersion !== lastLampVersion ||
-        stops !== lastStops || (getHubs()?.length || 0) !== lastHubs ||
-        (commit !== lastCommit && sinceRebuild >= 0.5)) {
+    const moved = nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 90);
+    const dirty = lampVersion !== lastLampVersion || stops !== lastStops || exitsChanged || commit !== lastCommit;
+    if (moved || (dirty && sinceRebuild >= 1.5)) {
       lastCommit = commit;
       lastLampVersion = lampVersion;
       lastStops = stops;
       sinceRebuild = 0;
       radius = nextRadius;
-      rebuild(p.x, p.z);
+      rebuild(p.x, p.z, hubs);
     }
     const target = TOD_GLOW[tod] || 0;
     uGlow.value += (target - uGlow.value) * (1 - Math.exp(-1.5 * dt));

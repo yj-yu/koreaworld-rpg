@@ -1213,6 +1213,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (prev) {
       root.remove(prev.group);
       deferDispose(prev.group, entry.immediate);
+      // Mid keeps road centerlines for snapping, so drop the Near mesh buffer views.
+      if (prev.lod === 'near' && lod !== 'near') {
+        for (const road of prev.roadSegs || []) road.sidewalkSurfaces = undefined;
+      }
     }
     loaded.set(key, {
       tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,

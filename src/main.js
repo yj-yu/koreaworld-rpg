@@ -998,8 +998,8 @@ function loop() {
   hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
   streetlightsReal?.update(dt, st.pos, env.tod);
   busStopsReal?.update(dt, st.pos, env.tod);
-  sidewalkPropsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
+  sidewalkPropsReal?.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
   quests?.update(dt);
@@ -1025,8 +1025,8 @@ const tick = (n = 1, dt = 1 / 60) => {
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
     busStopsReal?.update(dt, st.pos, env.tod);
-    sidewalkPropsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
+    sidewalkPropsReal?.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
   }

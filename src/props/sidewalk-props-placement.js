@@ -10,18 +10,21 @@ export const SIDEWALK_LIFT = { 1: 0.44, 2: 0.42 };
 export const SIDEWALK_W = { 1: 4, 2: 3 };
 // 연석(차도 끝)에서 각 소품 중심까지 횡거리
 export const BOLLARD_V = 0.45, FENCE_V = 0.32, HYDRANT_V = 0.62;
-export const TREE_V = { 1: 1.2, 2: 1.1 };
+export const TREE_V = { 1: 1.2, 2: 1.2 };
 // 가로수 수관 반경(차도·건물·가로등 폴과 겹치지 않도록 수관 투영 원으로 검사)
 export const CANOPY_R = 1.05;
 export const PANEL_LEN = 2, GRATE_HALF = 0.6;
-// 볼라드: 횡단보도 진입부 3기(1.5m 간격) · 방호울타리: 코너에서 6m 뒤부터 · 소화전: 코너에서 4.6m
+// 볼라드: 횡단보도 진입부 3기(1.5m 간격) · 방호울타리: 코너에서 6m 뒤부터 · 소화전: 코너에서 5m
 export const BOLLARD_S = [0.8, 2.3, 3.8];
-export const FENCE_START = 6, HYDRANT_S = 4.6;
+export const FENCE_START = 6, HYDRANT_S = 5;
 // 가로수: 9m 간격, 코너 소품 구간(첫 14m)은 비움
 export const TREE_SPACING = 9, TREE_CLEAR = 14;
 // 지하철역(출구) 반경 안이면 방호울타리 8패널·소화전 매 코너 / 밖이면 c1만 4패널·소화전 1/2
 export const HUB_R = 180;
 const ROAD_PAD = 0.12, CELL = 16, MAX_PANEL_DROP = 0.3;
+const CANOPY_RING = Array.from({ length: 16 }, (_, i) => [
+  Math.cos(i * Math.PI / 8) * CANOPY_R, Math.sin(i * Math.PI / 8) * CANOPY_R,
+]);
 const key = (i, j) => i * 100003 + j;
 // 결정적 해시(지점 좌표 기반) — 리빌드마다 같은 코너에 같은 소품
 const hash = (x, z) => {
@@ -53,9 +56,9 @@ export function carriagewayIndex(roads, cx, cz, reach) {
 }
 
 // 보도 리본 위인지: 해당 도로 sidewalkRuns 세그먼트에 수선의 발이 내부로 떨어지고 횡거리가 보도 폭 안
-function inSidewalk(x, z, road) {
+function inSidewalk(x, z, road, run) {
   const lo = road.w / 2 + 0.1, hi = road.w / 2 + SIDEWALK_W[road.c] - 0.1;
-  for (const run of road.sidewalkRuns) {
+  {
     for (let i = 1; i < run.length; i++) {
       const [ax, az] = run[i - 1], [bx, bz] = run[i];
       const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
@@ -67,6 +70,51 @@ function inSidewalk(x, z, road) {
     }
   }
   return false;
+}
+
+function triangleHeight(x, z, p, a, b, c) {
+  const ux = p[b] - p[a], uz = p[b + 2] - p[a + 2];
+  const vx = p[c] - p[a], vz = p[c + 2] - p[a + 2];
+  const det = ux * vz - uz * vx;
+  if (Math.abs(det) < 1e-8) return NaN;
+  const dx = x - p[a], dz = z - p[a + 2];
+  const u = (dx * vz - dz * vx) / det, v = (ux * dz - uz * dx) / det;
+  if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) return NaN;
+  return p[a + 1] + u * (p[b + 1] - p[a + 1]) + v * (p[c + 1] - p[a + 1]);
+}
+
+function ribbonHeight(x, z, p, side) {
+  const half = p.length / 2, start = side === 1 ? 0 : half;
+  let top = -Infinity;
+  for (let i = start; i < start + half - 6; i += 6) {
+    const a = triangleHeight(x, z, p, i, i + 3, i + 6);
+    const b = triangleHeight(x, z, p, i + 3, i + 9, i + 6);
+    if (a > top) top = a;
+    if (b > top) top = b;
+  }
+  return top;
+}
+
+function circleIndex(items = []) {
+  const buckets = new Map();
+  let maxRadius = 0;
+  const add = (x, z, r) => {
+    const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push({ x, z, r });
+    maxRadius = Math.max(maxRadius, r);
+  };
+  for (const { x, z, r } of items) add(x, z, r);
+  const hits = (x, z, r) => {
+    const reach = r + maxRadius;
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) {
+      for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
+        if (buckets.get(key(i, j))?.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2)) return true;
+      }
+    }
+    return false;
+  };
+  return { add, hits };
 }
 
 // run 폴리라인을 호장 s 로 샘플 → 위치·접선
@@ -99,26 +147,35 @@ export function placeSidewalkProps({
   const R2 = R * R;
   const isHub = (x, z) => hubs.some(h => (h.x - x) ** 2 + (h.z - z) ** 2 < HUB_R * HUB_R);
   // 소품 간 최소 이격(같은 지점 이중 배치·교차 도로 코너 중복 방지)
-  const taken = [];
-  const crowded = (x, z, r) => taken.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + r) ** 2);
+  const taken = circleIndex(), fenceBodies = circleIndex(), avoided = circleIndex(avoid);
+  const crowded = (x, z, r) => taken.hits(x, z, r) || fenceBodies.hits(x, z, r);
   const reject = why => { if (stats) stats[why] = (stats[why] || 0) + 1; return false; };
   // 발자국 샘플 [[x,z]...] 전부 보도 안·차도 밖·건물/수면/기존 시설 밖이어야 한다
-  const footOk = (road, pts, r) => {
+  let sampleSurface;
+  const footHeights = (pts, r) => {
+    const heights = [];
     for (const [x, z] of pts) {
       if ((x - cx) ** 2 + (z - cz) ** 2 > R2) return reject('range');
-      if (!inSidewalk(x, z, road)) return reject('sidewalk');
       if (onCarriageway(x, z)) return reject('road');
+      const y = sampleSurface(x, z);
+      if (!Number.isFinite(y)) return reject('sidewalk');
       if (coverAt(x, z) === 3) return reject('water');
       if (isBlocked(x, z)) return reject('blocked');
-      if (avoid.some(a => (a.x - x) ** 2 + (a.z - z) ** 2 < (a.r + r) ** 2)) return reject('avoid');
+      if (avoided.hits(x, z, r)) return reject('avoid');
+      heights.push(y);
     }
-    return true;
+    return heights;
   };
+  const local = (p, foot) => foot.map(([u, v]) => [p.x + p.tx * u + p.nx * v, p.z + p.tz * u + p.nz * v]);
+  const bollardFoot = [[0, 0], [0.16, 0], [-0.16, 0], [0, 0.16], [0, -0.16]];
+  const hydrantFoot = [[0, 0], [0.27, 0], [-0.27, 0], [0, -0.27], [0, 0.22]];
+  const grateFoot = [0, -GRATE_HALF - 0.03, GRATE_HALF + 0.03].flatMap(u =>
+    [0, -GRATE_HALF - 0.03, GRATE_HALF + 0.03].map(v => [u, v]));
   const yawOf = (ux, uz) => Math.atan2(-uz, ux);
   const push = (list, cap, item, r) => {
     if (list.length >= cap) return false;
     list.push(item);
-    taken.push({ x: item.x, z: item.z, r });
+    if (r) taken.add(item.x, item.z, r);
     return true;
   };
 
@@ -127,7 +184,8 @@ export function placeSidewalkProps({
     const { c, w } = road;
     const first = road.pts[0], last = road.pts.at(-1);
     const lift = SIDEWALK_LIFT[c];
-    for (const run of road.sidewalkRuns) {
+    for (let index = 0; index < road.sidewalkRuns.length; index++) {
+      const run = road.sidewalkRuns[index], surface = road.sidewalkSurfaces?.[index];
       const S = runSampler(run);
       if (S.len < 4) continue;
       const [sx, sz] = run[0], [ex, ez] = run.at(-1);
@@ -135,6 +193,8 @@ export function placeSidewalkProps({
       const cutStart = Math.hypot(sx - first[0], sz - first[1]) > 1;
       const cutEnd = Math.hypot(ex - last[0], ez - last[1]) > 1;
       for (const side of [1, -1]) {
+        sampleSurface = surface ? (x, z) => ribbonHeight(x, z, surface, side) :
+          (x, z) => inSidewalk(x, z, road, run) ? heightAt(x, z) + lift : NaN;
         // n = 차도 중심 → 보도 바깥(건물 쪽) 법선
         const P = (s, v) => {
           const p = S.at(s);
@@ -150,32 +210,43 @@ export function placeSidewalkProps({
           for (const ds of BOLLARD_S) {
             if (ds > S.len / 2) break;
             const p = P(s0 + dir * ds, BOLLARD_V);
-            if (crowded(p.x, p.z, 0.35) || !footOk(road, [[p.x, p.z]], 0.12)) continue;
-            push(out.bollards, max.bollards, { x: p.x, z: p.z, y: heightAt(p.x, p.z) + lift, yaw: yawOf(p.tx, p.tz), c }, 0.35);
+            if (crowded(p.x, p.z, 0.35)) continue;
+            const ys = footHeights(local(p, bollardFoot), 0.05);
+            if (!ys || Math.max(...ys) - Math.min(...ys) > 0.04) continue;
+            push(out.bollards, max.bollards, { x: p.x, z: p.z, y: ys[0], yaw: yawOf(p.tx, p.tz), c }, 0.35);
           }
           if (HYDRANT_S < S.len / 2 && (hub || hash(cornerPt.x, cornerPt.z) < 0.5)) {
             const p = P(s0 + dir * HYDRANT_S, HYDRANT_V);
             // 토출구가 차도(소방차) 쪽을 향함: 로컬 −Z = 차도
-            if (!crowded(p.x, p.z, 0.5) && footOk(road, [[p.x, p.z], [p.x - p.nx * 0.25, p.z - p.nz * 0.25]], 0.2)) {
-              push(out.hydrants, max.hydrants, { x: p.x, z: p.z, y: heightAt(p.x, p.z) + lift, yaw: yawOf(p.tx * side, p.tz * side), c }, 0.5);
+            const ys = !crowded(p.x, p.z, 0.5) && footHeights(local(p, hydrantFoot), 0.05);
+            if (ys && Math.max(...ys) - Math.min(...ys) <= 0.04) {
+              push(out.hydrants, max.hydrants, { x: p.x, z: p.z, y: ys[0], yaw: yawOf(p.tx * side, p.tz * side), c }, 0.5);
             }
           }
           const panels = hub ? 8 : c === 1 ? 4 : 0;
           for (let k = 0; k < panels; k++) {
             const s = s0 + dir * (FENCE_START + PANEL_LEN * (k + 0.5));
             if (s - PANEL_LEN / 2 < 0 || s + PANEL_LEN / 2 > S.len || Math.abs(s - s0) > S.len / 2) break;
-            const p = P(s, FENCE_V);
             const a = P(s - PANEL_LEN / 2, FENCE_V), b = P(s + PANEL_LEN / 2, FENCE_V);
-            const ya = heightAt(a.x, a.z), yb = heightAt(b.x, b.z);
-            if (!Number.isFinite(ya) || !Number.isFinite(yb) || Math.abs(ya - yb) > MAX_PANEL_DROP) { reject('grade'); break; }
             // 패널 경계가 굽은 run 에서 벌어지지 않도록 직선 패널 = 양 끝점 연결
             const L = Math.hypot(b.x - a.x, b.z - a.z);
             if (L < PANEL_LEN * 0.9 || L > PANEL_LEN * 1.1) break;
             const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
             const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-            const samples = [[a.x, a.z], [mx, mz], [b.x, b.z], [(a.x + mx) / 2, (a.z + mz) / 2], [(b.x + mx) / 2, (b.z + mz) / 2]];
-            if (!footOk(road, samples, 0.06)) break;
-            if (!push(out.fences, max.fences, { x: mx, z: mz, y: Math.min(ya, yb) + lift, yaw: yawOf(ux * side, uz * side), c, len: L }, 0)) break;
+            const samples = [], interior = [];
+            for (let i = 0; i <= 8; i++) for (const v of [-0.05, 0.05]) {
+              const point = [a.x + ux * L * i / 8 - uz * v, a.z + uz * L * i / 8 + ux * v];
+              samples.push(point);
+              if (i > 0 && i < 8) interior.push(point);
+            }
+            const ys = footHeights(samples, 0.06);
+            if (!ys) break;
+            if (samples.some(([x, z]) => taken.hits(x, z, 0.06)) ||
+                interior.some(([x, z]) => fenceBodies.hits(x, z, 0.14))) continue;
+            const top = Math.max(...ys);
+            if (top - Math.min(...ys) > MAX_PANEL_DROP - 0.05) { reject('grade'); break; }
+            if (!push(out.fences, max.fences, { x: mx, z: mz, y: top, yaw: yawOf(ux * side, uz * side), c, len: L }, 0)) break;
+            for (const [x, z] of interior) fenceBodies.add(x, z, 0.06);
           }
         }
         // ── 가로수 + 보호판: 9m 간격, 코너 구간 제외 ──
@@ -185,21 +256,18 @@ export function placeSidewalkProps({
           // 가로등 폴·버스 쉘터에 걸리면 ±1.5m 미끄럼
           for (const ds of [0, 1.5, -1.5]) {
             const p = P(s + ds, TREE_V[c]);
-            const g = GRATE_HALF;
-            const corners = [[0, 0], [g, g], [g, -g], [-g, g], [-g, -g]]
-              .map(([u, v]) => [p.x + p.tx * u + p.nx * v, p.z + p.tz * u + p.nz * v]);
-            if (crowded(p.x, p.z, 0.9) || !footOk(road, corners, 0.25)) continue;
+            if (crowded(p.x, p.z, CANOPY_R)) continue;
+            const ys = footHeights(local(p, grateFoot), 0.25);
+            if (!ys) continue;
             // 수관 투영: 차도·건물 밖, 가로등 폴·쉘터와 수관 반경만큼 이격
-            const ring = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]]
-              .map(([u, v]) => [p.x + (p.tx * u + p.nx * v) * CANOPY_R, p.z + (p.tz * u + p.nz * v) * CANOPY_R]);
-            if (ring.some(([x, z]) => onCarriageway(x, z, 0) || isBlocked(x, z)) ||
-                avoid.some(a => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < (a.r + CANOPY_R + 0.2) ** 2)) { reject('canopy'); continue; }
-            const ys = corners.map(([x, z]) => heightAt(x, z));
-            if (Math.max(...ys) - Math.min(...ys) > 0.2) { reject('grade'); continue; }
+            const ring = local(p, CANOPY_RING);
+            if (ring.some(([x, z]) => onCarriageway(x, z, 0.05) || isBlocked(x, z)) ||
+                avoided.hits(p.x, p.z, CANOPY_R + 0.2)) { reject('canopy'); continue; }
+            if (Math.max(...ys) - Math.min(...ys) > 0.04) { reject('grade'); continue; }
             push(out.trees, max.trees, {
-              x: p.x, z: p.z, y: Math.min(...ys) + lift, yaw: yawOf(p.tx, p.tz), c,
+              x: p.x, z: p.z, y: ys[0], yaw: yawOf(p.tx, p.tz), c,
               h: 7 + hash(p.x, p.z) * 3,
-            }, 0.9);
+            }, CANOPY_R);
             break;
           }
         }
