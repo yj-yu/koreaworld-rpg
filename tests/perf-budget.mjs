@@ -457,11 +457,14 @@ with sync_playwright() as p:
         let peakInFlight = 0;
         const maxAllowedInFlight = s0.maxActiveJobs || (s0.workers * 2);
         const drainChunkCycle = async (tx, tz) => {
-          g.teleport(tx, tz);
+          await g.teleport(tx, tz);
           g.zones.update(g.st.pos);
           peakInFlight = Math.max(peakInFlight, g.streamer.stats().inFlight);
           if (tx !== 0 || tz !== 0) await g.streamer.ensureInitial(tx, tz);
-          for (let i = 0; i < 100; i++) {
+          g.tick(2, 1/60);
+          // Software WebGL may leave less time for workers while the page is rendering.
+          const deadline = performance.now() + 20000;
+          while (performance.now() < deadline) {
             g.streamer.flushCommits(0);
             let cur = g.streamer.stats();
             peakInFlight = Math.max(peakInFlight, cur.inFlight);
@@ -481,7 +484,6 @@ with sync_playwright() as p:
               await new Promise(r => setTimeout(r, 50));
             }
           }
-          g.tick(2, 1/60);
           g.renderer.render(g.scene, g.camera);
         };
         g.teleport(sx + 600, sz - 600);

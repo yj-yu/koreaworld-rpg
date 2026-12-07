@@ -2717,6 +2717,15 @@ export function createLandmarkManager({
 
   const glassTex = createGlassFacadeTextures();
   const mats = createSharedMaterials(glassTex);
+  // Restore the authored LED and floodlight colors in the existing shared glow pass.
+  const nightGlowTint = { value: 0 };
+  mats.glow.onBeforeCompile = shader => {
+    shader.uniforms.uNightGlowTint = nightGlowTint;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNightGlowTint;')
+      .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(vec3(1.0), diffuseColor.rgb, uNightGlowTint);');
+  };
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   const allMats = [...Object.values(mats), farMat];
 
@@ -2838,6 +2847,7 @@ export function createLandmarkManager({
   function setTod(preset) {
     if (!preset) return;
     lastTodId = preset.id || 'noon';
+    nightGlowTint.value = lastTodId === 'night' ? 1 : 0;
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
     mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
     mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;
