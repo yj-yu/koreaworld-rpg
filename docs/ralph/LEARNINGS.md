@@ -37,3 +37,5 @@
 - **worker 번들 여유 1.6KB**: #24 기준 chunk-worker gzip 13.4KB / 상한 15KB, totalJS 357.1KB / 360KB. 건물 디테일을 worker에 더 넣을 땐 상수 테이블·헬퍼 재사용(`box`, `insideWithMargin`)으로 코드량을 아낄 것. 옥상 소품 같은 장식은 데이터 플래그가 없으니 TASKS/주석에 '장식용·실측 아님'을 명시.
 - **감사 사진에서 '부유 지붕'·'벽 없는 건물'이 보이면** 먼저 `shot()` 반환 `insideBuilding`을 확인(카메라가 건물 안이면 벽이 후면 컬링됨). 감사 시점 좌표는 로드뷰 근거라 임의로 옮기지 말고 snap 또는 근거 있는 보정으로.
 - **직접 촬영 스크립트와 audit-streetview의 시점 차이**: 촬영 후 `g.tick`을 여러 번 돌리면 걷기 충돌(`coll.push`)이 st.pos를 건물 밖으로 밀어 카메라가 바뀐다. 감사 이미지를 재현하려면 audit-streetview와 같은 snap·tick(3) 흐름을 쓰고, 비교는 같은 스크립트 출력끼리 할 것.
+- **'창문 없는 단색 면'이 보이면 HLOD 박스부터 의심**: 해당 재질을 자홍색으로 바꿔도 안 변하면 다른 메시가 덮은 것. `streamer.hlod.mesh.count`를 이분 탐색하며 픽셀을 읽으면 덮는 인스턴스를 특정할 수 있고, `instanceMatrix.clearUpdateRanges(); needsUpdate=true`로 강제 업로드해 사라지면 GPU 갱신 누락. InstancedMesh 부분 updateRange는 이 프로젝트에서 갱신을 잃은 전례가 있으니 정확성이 중요한 곳은 전체 업로드를 쓸 것.
+- **감사 재현은 audit-streetview와 같은 흐름으로**: `ensurePbrTextures()` → `tick(3)` → `shot(..., snap)` → flushCommits 대기. 직접 촬영 스크립트(틱 40회)는 시점·로드 상태가 달라 버그가 안 보일 수 있다(T36 1차 조사에서 '결함 아님'으로 잘못 결론).

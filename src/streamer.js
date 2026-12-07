@@ -632,11 +632,10 @@ function buildHLODMesh(scene, blocks) {
     }
 
     if (maxIdx >= minIdx) {
-      if (im.instanceMatrix.version > 0 && maxIdx - minIdx < 128 && im.instanceMatrix.updateRanges.length < 32) {
-        im.instanceMatrix.addUpdateRange(minIdx * 16, (maxIdx - minIdx + 1) * 16);
-      } else if (im.instanceMatrix.updateRanges.length >= 32) {
-        im.instanceMatrix.clearUpdateRanges();
-      }
+      // [T36] 부분 updateRange 업로드는 일부 경로에서 GPU 갱신이 누락돼(원인 미확정), 숨긴 HLOD 박스가 Near 실건물
+      //       (예: 금천 유리 커튼월 장변)을 덮어 '무창 단색 면'이 됐다 → 항상 전체 업로드. 버전 증가는 렌더당 1회만
+      //       업로드되므로 비용은 마스킹이 바뀐 프레임에 1회(13k×64B ≈ 0.85MB bufferSubData).
+      im.instanceMatrix.clearUpdateRanges();
       im.instanceMatrix.needsUpdate = true;
     }
     return maxIdx >= minIdx;
