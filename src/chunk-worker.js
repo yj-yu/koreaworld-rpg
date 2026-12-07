@@ -434,6 +434,8 @@ const COPING_TONE = 1.12;      // 벽색 대비 코핑 밝기
 const COPING_GLASS = lin([0.62, 0.64, 0.66]); // 커튼월 금속 코핑
 const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
 const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
+const PILOTI_COL = lin([0.3, 0.3, 0.31]); // [T38] 다세대 1층 필로티(빈 주차 공간) 톤 — 절차적 표현(추정)
+const PILOTI_P = 0.5;
 const SLAB_ASPECT = 1.8;       // [T32] 판상형 아파트 판정 종횡비 (장축/단축)
 const ROOFTOP_TANK_P = 0.7;    // [T33] 저층 주거 옥상 물탱크 확률
 const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
@@ -526,6 +528,7 @@ function buildChunkMesh(buf, lod) {
       if (!(slabW > 4 && (a1 - a0) / slabW >= SLAB_ASPECT)) slabW = 0;
     }
     const copTone = glass ? 1 : COPING_TONE;
+    const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
 
     let per = 0;
     for (let i = 0; i < n; i++) {
@@ -563,14 +566,22 @@ function buildChunkMesh(buf, lod) {
       const aoY = gc + AO_H;
       const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
       const fA = ao ? AO_BASE : 1;
-      const A = W.v(xi, lo, zi, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uLo, vb, lo - gi);
-      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uHi, vb, lo - gj);
+      const pil = ao && piloti; // 필로티면 하단 창문 정점 불필요
+      const A = pil ? -1 : W.v(xi, lo, zi, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uLo, vb, lo - gi);
+      const Bv = pil ? -1 : W.v(xj, lo, zj, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uHi, vb, lo - gj);
       let A2 = A, B2 = Bv;
       if (ao) {
         const va = (aoY - gc) / floorA;
         A2 = W.v(xi, aoY, zi, nx, 0, nz, r0, g0, b0, uLo, va, aoY - gi);
         B2 = W.v(xj, aoY, zj, nx, 0, nz, r0, g0, b0, uHi, va, aoY - gj);
-        W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz);
+        if (pil) {
+          // [T38] 1층 필로티: 무창 단색 텍셀(0.06) + 어두운 톤 → 기둥 사이 빈 주차 공간처럼 보이게 (야간 발광 없음)
+          const pr = PILOTI_COL[0] * shade, pg = PILOTI_COL[1] * shade, pb = PILOTI_COL[2] * shade;
+          // detail=2: 셰이더 석재 기단(detail<1m) 제외 → 바닥까지 빈 공간
+          const P0 = W.v(xi, lo, zi, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2), P1 = W.v(xj, lo, zj, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2);
+          const P2 = W.v(xj, aoY, zj, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2), P3 = W.v(xi, aoY, zi, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2);
+          W.tri(P0, P1, P2, nx, 0, nz); W.tri(P0, P2, P3, nx, 0, nz);
+        } else { W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz); }
       }
       const Cv = W.v(xj, facadeTop, zj, nx, 0, nz, r0, g0, b0, uHi, vt, facadeTop - gj);
       const D = W.v(xi, facadeTop, zi, nx, 0, nz, r0, g0, b0, uLo, vt, facadeTop - gi);
