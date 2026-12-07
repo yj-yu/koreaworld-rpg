@@ -722,7 +722,9 @@ function buildChunkMesh(buf, lod) {
     }
 
     // Near LOD 옥탑 (파라펫·설비실 톤 대비)
-    if (isNear && !isFill && bA > 250 && h >= 12 && n >= 4) { // [B41] h > 12 → ≥ 12(층수 기반 정확히 12.0m 대형 평지붕도 옥탑 코어)
+    // [BLDG-A5bb] core: 옥탑 코어 유무 공용(T60 옥탑방 회피와 같은 변수) · !hipRise: 모임·박공지붕 경사면에 코어 상자가 묻히던 것 제외(A5ba nit 2)
+    const core = isNear && !isFill && !hipRise && bA > 250 && h >= 12 && n >= 4;
+    if (core) { // [B41] h > 12 → ≥ 12(층수 기반 정확히 12.0m 대형 평지붕도 옥탑 코어)
       const oc = wc.map((v, i) => v * (i > 1 ? 0.9 : 0.88));
       if (slabW > 0) {
         // [T40] 판상형 아파트: 장축을 따라 약 24m마다 계단·승강기 코어 옥탑(장축 방향 회전 상자, 절차적 추정)
@@ -762,7 +764,7 @@ function buildChunkMesh(buf, lod) {
           const v = Math.floor(hv * 7) % n, el = EL[0] || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
           for (const f of [0.5, 0.3]) {
             const [qx, qz] = tv(v, f), R = rect4(qx, qz, w / 2, 1.5, ux, uz); // [BLDG-A9] rect4: 같은 모서리 순서·같은 식
-            if ([w / 2, 0].every(a => [1.5, 0].every(b => rect4(qx, qz, a, b, ux, uz).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.3) && !inB(x, A[i + 1], P)))) && (bA <= 250 || h <= 12 || Math.hypot(qx - cx, qz - cz) > 2.6 + bM * 0.16)) {
+            if ([w / 2, 0].every(a => [1.5, 0].every(b => rect4(qx, qz, a, b, ux, uz).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.3) && !inB(x, A[i + 1], P)))) && (!core || Math.hypot(qx - cx, qz - cz) > 2.6 + bM * 0.16)) { // [BLDG-A5bb] 코어 유무 = 아래 옥탑 코어와 같은 변수(A5ba important: 손 복제 h <= 12가 B41 h ≥ 12와 어긋나 12.0m 동 옥탑방 76개가 코어와 겹침)
               O.push([qx, qz, 2.6]); // [T61]
               box(detB, qx, top, qz, w, 2.4, 3, wc.map(c => Math.min(1, c * 1.15)), ux, uz);
               const D = (cz - qz) * ux > (cx - qx) * uz ? 1 : -1, vx = -uz * D, vz = ux * D, ex = qx + vx * 1.52, ez = qz + vz * 1.52; // 문은 지붕 중심 쪽 긴 면
