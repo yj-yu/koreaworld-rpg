@@ -98,10 +98,10 @@ def add_branch_tube(bm, uv_layer, points, radii, sides=7, v_start=0.0, v_scale=4
         for s in range(sides):
             ang = 2.0 * math.pi * s / sides
             r_local = rad
-            if root_flare and i <= 2:
+            if root_flare and p.z < 0.16:
                 # 5-lobe organic root buttress flare tapering cleanly from burial skirt into collar
-                flare_k = 1.0 - (i / 2.6)
-                r_local *= 1.0 + 0.24 * flare_k * (0.5 + 0.5 * math.cos(5.0 * ang + 0.35))
+                flare_k = max(0.0, 1.0 - (p.z + 0.10) / 0.26)
+                r_local *= 1.0 + 0.25 * flare_k * (0.5 + 0.5 * math.cos(5.0 * ang + 0.35))
             offset = (side_x * math.cos(ang) + side_y * math.sin(ang)) * r_local
             v = bm.verts.new(p + offset)
             ring.append((v, s / sides, cum_v, p.z))
@@ -137,65 +137,152 @@ def add_branch_tube(bm, uv_layer, points, radii, sides=7, v_start=0.0, v_scale=4
             pass
 
 
-def add_foliage_lobe(
-    bm, uv_layer, center, rx, ry, rz, yaw, tilt_x, tilt_y, rng,
-    subdiv=2, flatten_bottom=0.55, wobble=0.22, tuft=0.10, dome_lift=0.06,
+def add_foliage_card(
+    bm, uv_layer, center, width, height, yaw, pitch, roll,
+    dome=0.18, droop=0.10, u_flip=False, v_flip=False,
 ):
-    """Create a sculpted organic botanical foliage cloud (multi-frequency scalloped leaf tufts)."""
-    temp_bm = bmesh.new()
-    bmesh.ops.create_icosphere(temp_bm, subdivisions=subdiv, radius=1.0)
-
+    """
+    Create a gently domed & drooping 2x2 quad (8-tri) botanical foliage spray card
+    with crisp 0..1 UVs for alpha-tested leaf/needle cluster textures.
+    """
     rot_m = (
         Matrix.Rotation(yaw, 3, 'Z')
-        @ Matrix.Rotation(tilt_x, 3, 'X')
-        @ Matrix.Rotation(tilt_y, 3, 'Y')
+        @ Matrix.Rotation(pitch, 3, 'X')
+        @ Matrix.Rotation(roll, 3, 'Y')
     )
     c_vec = Vector(center)
-    phase_a = rng.uniform(0.0, 6.28)
-    phase_b = rng.uniform(0.0, 6.28)
-    phase_c = rng.uniform(0.0, 6.28)
-    phase_d = rng.uniform(0.0, 6.28)
+    grid = []
+    for iv in range(3):
+        sv = iv - 1.0  # -1, 0, +1
+        row = []
+        for iu in range(3):
+            su = iu - 1.0  # -1, 0, +1
+            lx = su * width * 0.5
+            ly = sv * height * 0.5
+            lz = dome * width * (1.0 - 0.55 * (su * su) - 0.55 * (sv * sv)) - droop * height * (0.5 * sv * sv)
+            wp = c_vec + (rot_m @ Vector((lx, ly, lz)))
+            u = (1.0 - iu * 0.5) if u_flip else (iu * 0.5)
+            v = (1.0 - iv * 0.5) if v_flip else (iv * 0.5)
+            row.append((bm.verts.new(wp), u, v))
+        grid.append(row)
 
-    vert_map = {}
-    for v in temp_bm.verts:
-        p = v.co.copy()
-        # Macro organic asymmetry + higher-frequency scalloped leaf-cluster tufting
-        n1 = math.sin(p.x * 2.9 + phase_a) * math.cos(p.y * 2.7 + phase_b)
-        n2 = math.sin((p.y - p.x) * 4.4 + p.z * 3.6 + phase_c)
-        n3 = math.cos((p.x * 6.2 + p.y * 5.8 - p.z * 4.7) + phase_d)
-        radial_disp = 1.0 + wobble * (0.62 * n1 + 0.38 * n2) + tuft * n3
-        px = p.x * rx * radial_disp
-        py = p.y * ry * radial_disp
-        pz = p.z * rz * (1.0 + wobble * 0.45 * n2 + tuft * 0.65 * n3)
-        if pz < 0.0:
-            pz *= flatten_bottom
-        else:
-            # Gentle crown puff on upper leaf clusters
-            pz *= 1.0 + dome_lift * max(0.0, p.z)
-        world_p = c_vec + (rot_m @ Vector((px, py, pz)))
-        new_v = bm.verts.new(world_p)
-        vert_map[v] = (new_v, p.normalized())
-
-    for f in temp_bm.faces:
-        try:
-            new_f = bm.faces.new([vert_map[v][0] for v in f.verts])
-            new_f.smooth = True
-            for loop, orig_v in zip(new_f.loops, f.verts):
-                nd = vert_map[orig_v][1]
-                u = 0.5 + math.atan2(nd.y, nd.x) / (2.0 * math.pi)
-                vv = 0.5 + math.asin(max(-1.0, min(1.0, nd.z))) / math.pi
-                loop[uv_layer].uv = (u, vv)
-        except ValueError:
-            pass
-
-    temp_bm.free()
+    for iv in range(2):
+        for iu in range(2):
+            v00, u00, w00 = grid[iv][iu]
+            v10, u10, w10 = grid[iv][iu + 1]
+            v11, u11, w11 = grid[iv + 1][iu + 1]
+            v01, u01, w01 = grid[iv + 1][iu]
+            try:
+                f = bm.faces.new((v00, v10, v11, v01))
+                f.smooth = True
+                for loop, uv in zip(f.loops, ((u00, w00), (u10, w10), (u11, w11), (u01, w01))):
+                    loop[uv_layer].uv = uv
+            except ValueError:
+                pass
 
 
-def apply_puffed_foliage_normals(mesh, crown_center, local_weight=0.38, sky_bias=0.26, xy_stretch=1.0):
+def add_broadleaf_cluster(bm, uv_layer, center, crown_center, size_w, size_h, rng):
+    """Place 3 intersecting curved leaf-spray cards oriented organically outward from crown center."""
+    c = Vector(center)
+    out = c - crown_center
+    out_yaw = math.atan2(out.y, out.x) if (out.x * out.x + out.y * out.y) > 1e-5 else rng.uniform(0.0, 6.28)
+    # 1) Upper/outer domed canopy umbrella spray
+    add_foliage_card(
+        bm, uv_layer,
+        (c.x, c.y, c.z + size_h * 0.14),
+        width=size_w * 1.06, height=size_h * 0.96,
+        yaw=out_yaw + rng.uniform(-0.45, 0.45),
+        pitch=rng.uniform(0.18, 0.44),
+        roll=rng.uniform(-0.26, 0.26),
+        dome=0.22, droop=0.12,
+        u_flip=(rng.random() < 0.5), v_flip=False,
+    )
+    # 2) Diagonal crossed spray card A (fills side & underside silhouette with airy gaps)
+    yaw_a = out_yaw + rng.uniform(0.55, 1.35)
+    add_foliage_card(
+        bm, uv_layer,
+        (c.x + rng.uniform(-0.025, 0.025), c.y + rng.uniform(-0.025, 0.025), c.z - size_h * 0.03),
+        width=size_w * 0.96, height=size_h * 0.90,
+        yaw=yaw_a,
+        pitch=rng.uniform(0.76, 1.18),
+        roll=rng.uniform(-0.32, 0.32),
+        dome=0.16, droop=0.08,
+        u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.3),
+    )
+    # 3) Counter-angled crossed spray card B (~85-115 deg from A so volume never collapses edge-on)
+    add_foliage_card(
+        bm, uv_layer,
+        (c.x + rng.uniform(-0.025, 0.025), c.y + rng.uniform(-0.025, 0.025), c.z + size_h * 0.02),
+        width=size_w * 0.92, height=size_h * 0.88,
+        yaw=yaw_a + rng.uniform(1.35, 1.95),
+        pitch=rng.uniform(0.68, 1.12),
+        roll=rng.uniform(-0.30, 0.30),
+        dome=0.16, droop=0.08,
+        u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.3),
+    )
+
+
+def add_pine_pad_cluster(bm, uv_layer, center, pad_w, pad_h, rng, extra_tuft=False):
     """
-    Blend per-lobe geometric normals with an outward radial crown normal + upward sky-scatter bias.
-    Eliminates harsh black undersides between overlapping clusters so the canopy shades as one
-    luminous, cohesive, sunlit botanical volume with subtle dappled cluster relief.
+    Build a layered Korean Red Pine umbrella needle pad from 4-5 intersecting domed needle-tuft cards:
+    broad flat-bottomed umbrella rosettes on top + pitched perimeter needle tufts for eye-level fullness.
+    """
+    c = Vector(center)
+    base_yaw = rng.uniform(0.0, 6.28)
+    # 1) Broad domed upper umbrella needle rosette
+    add_foliage_card(
+        bm, uv_layer,
+        (c.x, c.y, c.z + pad_h * 0.24),
+        width=pad_w * 1.12, height=pad_w * 1.02,
+        yaw=base_yaw,
+        pitch=rng.uniform(-0.14, 0.14),
+        roll=rng.uniform(-0.14, 0.14),
+        dome=0.22, droop=0.10,
+        u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
+    )
+    # 2) Slightly lower counter-rotated horizontal needle tier
+    add_foliage_card(
+        bm, uv_layer,
+        (c.x + rng.uniform(-0.02, 0.02), c.y + rng.uniform(-0.02, 0.02), c.z - pad_h * 0.08),
+        width=pad_w * 1.06, height=pad_w * 0.98,
+        yaw=base_yaw + 1.05 + rng.uniform(-0.2, 0.2),
+        pitch=rng.uniform(-0.18, 0.18),
+        roll=rng.uniform(-0.18, 0.18),
+        dome=0.16, droop=0.08,
+        u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
+    )
+    # 3 & 4) Two crossed pitched needle-tuft cards so upward eye-level views show feathery pine volume
+    for k in range(2):
+        ang = base_yaw + k * 1.57 + rng.uniform(-0.28, 0.28)
+        add_foliage_card(
+            bm, uv_layer,
+            (c.x + math.cos(ang) * pad_w * 0.08, c.y + math.sin(ang) * pad_w * 0.08, c.z + pad_h * 0.04),
+            width=pad_w * 0.94, height=pad_h * 1.38,
+            yaw=ang,
+            pitch=rng.uniform(0.62, 0.96),
+            roll=rng.uniform(-0.24, 0.24),
+            dome=0.15, droop=0.06,
+            u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
+        )
+    if extra_tuft:
+        ang = base_yaw + 2.35 + rng.uniform(-0.3, 0.3)
+        add_foliage_card(
+            bm, uv_layer,
+            (c.x + math.cos(ang) * pad_w * 0.10, c.y + math.sin(ang) * pad_w * 0.10, c.z + pad_h * 0.14),
+            width=pad_w * 0.82, height=pad_h * 1.25,
+            yaw=ang,
+            pitch=rng.uniform(0.48, 0.82),
+            roll=rng.uniform(-0.22, 0.22),
+            dome=0.16, droop=0.06,
+            u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
+        )
+
+
+def apply_puffed_foliage_normals(mesh, crown_center, local_weight=0.18, sky_bias=0.32, xy_stretch=1.0):
+    """
+    Blend card normals strongly toward an outward radial crown normal + upward sky-scatter bias.
+    Eliminates harsh dark seams across intersecting double-sided foliage cards so the canopy
+    shades as one cohesive, sunlit botanical volume with natural dappled leaf relief.
     """
     mesh.update()
     vert_normals = []
@@ -204,12 +291,15 @@ def apply_puffed_foliage_normals(mesh, crown_center, local_weight=0.38, sky_bias
         d = v.co - crown_center
         d.x *= xy_stretch
         d.y *= xy_stretch
-        d.z += 0.05
+        d.z += 0.06
         if d.length > 1e-5:
             crown_n = d.normalized()
         else:
             crown_n = Vector((0.0, 0.0, 1.0))
         crown_n = (crown_n + Vector((0.0, 0.0, sky_bias))).normalized()
+        # Keep local card normal aligned with outward hemisphere so back-facing cards stay smooth
+        if geo_n.dot(crown_n) < 0.0:
+            geo_n = -geo_n
         blended = geo_n * local_weight + crown_n * (1.0 - local_weight)
         if blended.length < 1e-5:
             blended = Vector((0.0, 0.0, 1.0))
@@ -251,8 +341,8 @@ def finalize_mesh_obj(name, bm, mat, color_fn, puff_cfg=None):
         custom_normals = apply_puffed_foliage_normals(
             mesh,
             puff_cfg["center"],
-            local_weight=puff_cfg.get("local_weight", 0.38),
-            sky_bias=puff_cfg.get("sky_bias", 0.26),
+            local_weight=puff_cfg.get("local_weight", 0.18),
+            sky_bias=puff_cfg.get("sky_bias", 0.32),
             xy_stretch=puff_cfg.get("xy_stretch", 1.0),
         )
     obj = bpy.data.objects.new(name, mesh)
@@ -261,87 +351,111 @@ def finalize_mesh_obj(name, bm, mat, color_fn, puff_cfg=None):
     return obj
 
 
+def apply_root_collar_ao(co, base_rgb):
+    """Deepen root-collar contact AO + subtle damp forest soil/moss darkening across z = 0.0..0.14."""
+    t = max(0.0, min(1.0, co.z / 0.14))
+    sm = t * t * (3.0 - 2.0 * t)
+    collar_ao = 0.34 + 0.66 * sm
+    lower_ao = 0.86 + 0.14 * max(0.0, min(1.0, (co.z - 0.10) / 0.24))
+    moss_k = (1.0 - sm) * 0.40
+    c = lerp_rgb(base_rgb, (0.16, 0.19, 0.12), moss_k)
+    s = collar_ao * lower_ao
+    return (c[0] * s, c[1] * s, c[2] * s)
+
+
 def build_zelkova():
-    """느티나무 (Zelkova serrata): Broad multi-tier vase-crowned Seoul street & park tree."""
+    """느티나무 (Zelkova serrata): Broad multi-tier vase-crowned Seoul street & park tree with botanical foliage cards."""
     rng = random.Random(4021)
     bm_t = bmesh.new()
     uv_t = bm_t.loops.layers.uv.new("UVMap")
 
-    # Root-flared sinuous main trunk (z = -0.10 to 0.42, 7-sided for clean silhouette under 950 tris)
+    # Root-flared sinuous main trunk (z = -0.10 to 0.42, extra collar ring at 0.055 for smooth root AO)
     trunk_pts = [
         (0.000,  0.000, -0.10),
         (0.000,  0.000,  0.00),
-        (0.003, -0.002,  0.09),
-        (0.008, -0.004,  0.20),
-        (0.006,  0.003,  0.31),
-        (0.001,  0.004,  0.41),
+        (0.002, -0.001,  0.055),
+        (0.005, -0.003,  0.14),
+        (0.008, -0.004,  0.23),
+        (0.006,  0.003,  0.32),
+        (0.001,  0.004,  0.42),
     ]
-    trunk_rads = [0.056, 0.047, 0.037, 0.031, 0.028, 0.023]
+    trunk_rads = [0.058, 0.048, 0.041, 0.035, 0.031, 0.028, 0.023]
     add_branch_tube(bm_t, uv_t, trunk_pts, trunk_rads, sides=7, v_start=0.0, v_scale=4.0, root_flare=True)
 
-    # 5 iconic V-forked spreading scaffold limbs arching cleanly into the broad vase canopy
+    # 5 iconic V-forked spreading scaffold limbs + 5 upper sub-twigs visible through airy foliage gaps
     primary_specs = [
-        (0.18, 0.27, 0.64, 0.35),
-        (1.46, 0.29, 0.68, 0.37),
-        (2.72, 0.28, 0.63, 0.34),
-        (3.98, 0.26, 0.67, 0.38),
-        (5.24, 0.25, 0.62, 0.36),
+        (0.18, 0.28, 0.66, 0.35),
+        (1.46, 0.30, 0.70, 0.37),
+        (2.72, 0.29, 0.65, 0.34),
+        (3.98, 0.27, 0.69, 0.38),
+        (5.24, 0.26, 0.64, 0.36),
     ]
     for idx, (ang, reach, top_z, start_z) in enumerate(primary_specs):
         ca, sa = math.cos(ang), math.sin(ang)
+        mid_pt = (0.16 * ca, 0.16 * sa, start_z + 0.18)
         pts = [
             (0.004 * ca, 0.004 * sa, start_z),
             (0.08 * ca,  0.08 * sa,  start_z + 0.10),
-            (0.19 * ca,  0.19 * sa,  start_z + 0.20),
+            mid_pt,
             (reach * ca, reach * sa, top_z),
         ]
-        rads = [0.020, 0.015, 0.010, 0.005]
+        rads = [0.020, 0.015, 0.010, 0.004]
         add_branch_tube(bm_t, uv_t, pts, rads, sides=4, v_start=1.8, v_scale=4.0)
+        # Secondary ascending fork reaching into upper mid-crown
+        fang = ang + (0.42 if (idx % 2 == 0) else -0.42)
+        fpts = [
+            mid_pt,
+            (mid_pt[0] + math.cos(fang) * 0.09, mid_pt[1] + math.sin(fang) * 0.09, top_z + 0.08),
+            (mid_pt[0] + math.cos(fang) * 0.15, mid_pt[1] + math.sin(fang) * 0.15, top_z + 0.16),
+        ]
+        add_branch_tube(bm_t, uv_t, fpts, [0.009, 0.006, 0.003], sides=4, v_start=2.8, v_scale=4.0)
 
-    # Broad stately multi-tier vase crown: 9 subdiv=2 sculpted leaf clouds (720 canopy tris)
+    # Broad stately multi-tier vase crown: 15 botanical leaf-spray clusters (45 cards) + 3 core cards = 48 cards (384 tris)
     bm_c = bmesh.new()
     uv_c = bm_c.loops.layers.uv.new("UVMap")
     crown_center = Vector((0.0, 0.0, 0.68))
 
-    # Tier 1: Wide billowing vase skirt (4 broad overlapping asymmetric clouds, z = 0.54..0.60)
-    skirt_specs = [
-        (0.25, 0.24, 0.56, 0.26, 0.23, 0.145),
-        (1.82, 0.25, 0.58, 0.25, 0.24, 0.150),
-        (3.38, 0.24, 0.55, 0.26, 0.22, 0.145),
-        (4.95, 0.23, 0.57, 0.24, 0.23, 0.145),
-    ]
-    for ang, dist, cz, rx, ry, rz in skirt_specs:
-        cx, cy = math.cos(ang) * dist, math.sin(ang) * dist
-        add_foliage_lobe(
-            bm_c, uv_c, (cx, cy, cz), rx=rx, ry=ry, rz=rz,
-            yaw=ang + rng.uniform(-0.3, 0.3), tilt_x=rng.uniform(-0.12, 0.12), tilt_y=rng.uniform(-0.12, 0.12),
-            rng=rng, subdiv=2, flatten_bottom=0.60, wobble=0.13, tuft=0.075, dome_lift=0.07,
+    # Tier 1: Wide billowing vase skirt (6 clusters around limb tips, z = 0.54..0.61)
+    for k in range(6):
+        ang = k * (2.0 * math.pi / 6.0) + 0.20 + rng.uniform(-0.16, 0.16)
+        dist = rng.uniform(0.22, 0.29)
+        cz = rng.uniform(0.54, 0.61)
+        add_broadleaf_cluster(
+            bm_c, uv_c,
+            (math.cos(ang) * dist, math.sin(ang) * dist, cz),
+            crown_center,
+            size_w=rng.uniform(0.35, 0.42), size_h=rng.uniform(0.28, 0.34), rng=rng,
         )
 
-    # Tier 2: Full wide mid-crown dome (3 broad overlapping clouds, z = 0.72..0.77)
-    mid_specs = [
-        (0.95, 0.18, 0.74, 0.27, 0.24, 0.165),
-        (3.05, 0.19, 0.73, 0.26, 0.25, 0.160),
-        (5.12, 0.17, 0.75, 0.25, 0.24, 0.165),
-    ]
-    for ang, dist, cz, rx, ry, rz in mid_specs:
-        cx, cy = math.cos(ang) * dist, math.sin(ang) * dist
-        add_foliage_lobe(
-            bm_c, uv_c, (cx, cy, cz), rx=rx, ry=ry, rz=rz,
-            yaw=ang + rng.uniform(-0.3, 0.3), tilt_x=rng.uniform(-0.09, 0.09), tilt_y=rng.uniform(-0.09, 0.09),
-            rng=rng, subdiv=2, flatten_bottom=0.66, wobble=0.12, tuft=0.07, dome_lift=0.07,
+    # Tier 2: Full wide mid-crown dome (5 clusters, z = 0.70..0.77)
+    for k in range(5):
+        ang = k * (2.0 * math.pi / 5.0) + 0.58 + rng.uniform(-0.16, 0.16)
+        dist = rng.uniform(0.15, 0.22)
+        cz = rng.uniform(0.70, 0.77)
+        add_broadleaf_cluster(
+            bm_c, uv_c,
+            (math.cos(ang) * dist, math.sin(ang) * dist, cz),
+            crown_center,
+            size_w=rng.uniform(0.34, 0.41), size_h=rng.uniform(0.29, 0.35), rng=rng,
         )
 
-    # Tier 3: Sunlit asymmetric upper crown domes reaching z = 1.00 (2 overlapping clouds)
-    upper_specs = [
-        (( 0.07,  0.04, 0.87), 0.23, 0.21, 0.145),
-        ((-0.09, -0.05, 0.89), 0.21, 0.20, 0.135),
+    # Tier 3: Sunlit asymmetric upper crown dome (4 clusters reaching z = 1.00)
+    upper_centers = [
+        ( 0.10,  0.07, 0.84, 0.33, 0.28),
+        (-0.11,  0.05, 0.85, 0.32, 0.27),
+        ( 0.02, -0.11, 0.84, 0.32, 0.27),
+        (-0.02,  0.01, 0.91, 0.30, 0.24),
     ]
-    for (cx, cy, cz), rx, ry, rz in upper_specs:
-        add_foliage_lobe(
-            bm_c, uv_c, (cx, cy, cz), rx=rx, ry=ry, rz=rz,
-            yaw=rng.uniform(0, 6.28), tilt_x=rng.uniform(-0.07, 0.07), tilt_y=rng.uniform(-0.07, 0.07),
-            rng=rng, subdiv=2, flatten_bottom=0.70, wobble=0.11, tuft=0.065, dome_lift=0.06,
+    for cx, cy, cz, sw, sh in upper_centers:
+        add_broadleaf_cluster(bm_c, uv_c, (cx, cy, cz), crown_center, sw, sh, rng)
+
+    # Core interior depth cards (prevents hollow center while preserving sky peeks around outer rim)
+    for k in range(3):
+        ang = k * (2.0 * math.pi / 3.0) + 0.3
+        add_foliage_card(
+            bm_c, uv_c, (0.0, 0.0, 0.67 + k * 0.04),
+            width=0.34, height=0.28, yaw=ang, pitch=0.78, roll=0.12,
+            dome=0.14, droop=0.06, u_flip=(k % 2 == 1),
         )
 
     max_z = max(v.co.z for v in bm_c.verts)
@@ -355,61 +469,61 @@ def build_zelkova():
         crown_center.z *= scale_z
 
     def trunk_col(co, nrm):
-        ao = 0.62 + 0.38 * max(0.0, min(1.0, (co.z + 0.04) / 0.32))
+        c = apply_root_collar_ao(co, (0.74, 0.69, 0.62))
         crotch_ao = 1.0 - 0.16 * max(0.0, min(1.0, (co.z - 0.34) / 0.26))
-        s = ao * crotch_ao
-        return (0.74 * s, 0.69 * s, 0.62 * s)
+        return (c[0] * crotch_ao, c[1] * crotch_ao, c[2] * crotch_ao)
 
     def canopy_col(co, nrm):
-        # Inner-crown botanical AO vs warm sunlit outer/upper leaf tips (natural desaturated green)
+        # Inner-crown botanical AO vs warm sunlit outer/upper leaf tips (natural desaturated Korean green)
         d_core = (co - crown_center).length
-        ao = max(0.32, min(1.0, 0.30 + d_core * 1.48))
-        h_k = max(0.0, min(1.0, (co.z - 0.44) / 0.54))
+        ao = max(0.36, min(1.0, 0.32 + d_core * 1.45))
+        h_k = max(0.0, min(1.0, (co.z - 0.42) / 0.56))
         top_k = max(0.0, min(1.0, nrm.z * 0.5 + 0.5))
         mottle = 0.5 + 0.5 * math.sin(co.x * 13.5 + co.y * 11.2 + co.z * 8.7)
-        shade_col = (0.16, 0.27, 0.14)
-        mid_col   = (0.26, 0.41, 0.20)
-        sun_col   = (0.39, 0.53, 0.25)
-        c = lerp_rgb(shade_col, mid_col, ao * 0.62 + top_k * 0.38)
-        c = lerp_rgb(c, sun_col, (h_k * 0.65 + top_k * 0.35) * ao * 0.80 + mottle * 0.09)
+        shade_col = (0.18, 0.27, 0.14)
+        mid_col   = (0.29, 0.42, 0.20)
+        sun_col   = (0.42, 0.53, 0.25)
+        c = lerp_rgb(shade_col, mid_col, ao * 0.60 + top_k * 0.40)
+        c = lerp_rgb(c, sun_col, (h_k * 0.64 + top_k * 0.36) * ao * 0.80 + mottle * 0.09)
         return c
 
     mat_t = make_pbr_material("ZelkovaBark", (1, 1, 1, 1), roughness=0.92, metallic=0.0)
-    mat_c = make_pbr_material("ZelkovaCanopy", (1, 1, 1, 1), roughness=0.86, metallic=0.0)
+    mat_c = make_pbr_material("ZelkovaCanopy", (1, 1, 1, 1), roughness=0.80, metallic=0.0)
     finalize_mesh_obj("Trunk", bm_t, mat_t, trunk_col)
     finalize_mesh_obj(
         "Canopy", bm_c, mat_c, canopy_col,
-        puff_cfg={"center": crown_center, "local_weight": 0.36, "sky_bias": 0.28, "xy_stretch": 0.90},
+        puff_cfg={"center": crown_center, "local_weight": 0.18, "sky_bias": 0.32, "xy_stretch": 0.90},
     )
 
 
 def build_ginkgo():
-    """은행나무 (Ginkgo biloba): Iconic Seoul boulevard pyramidal-tiered warm golden-olive street tree."""
+    """은행나무 (Ginkgo biloba): Iconic Seoul boulevard pyramidal-tiered olive-gold tree with foliage cards."""
     rng = random.Random(4022)
     bm_t = bmesh.new()
     uv_t = bm_t.loops.layers.uv.new("UVMap")
 
-    # Tall, straight furrowed boulevard trunk (z = -0.10 to 0.76)
+    # Tall, straight furrowed boulevard trunk (z = -0.10 to 0.78, extra collar ring at 0.055)
     trunk_pts = [
         (0.000,  0.000, -0.10),
         (0.000,  0.000,  0.00),
+        (0.001,  0.000,  0.055),
         (0.002,  0.001,  0.14),
         (0.004, -0.002,  0.30),
         (0.002, -0.003,  0.48),
         (0.000,  0.002,  0.64),
-        (-0.002, 0.001,  0.76),
+        (-0.002, 0.001,  0.78),
     ]
-    trunk_rads = [0.050, 0.042, 0.032, 0.026, 0.021, 0.015, 0.009]
+    trunk_rads = [0.052, 0.043, 0.036, 0.031, 0.026, 0.021, 0.015, 0.008]
     add_branch_tube(bm_t, uv_t, trunk_pts, trunk_rads, sides=7, v_start=0.0, v_scale=4.2, root_flare=True)
 
     # 6 ascending whorled limbs (classic 45-deg upward Ginkgo boulevard branching)
     branch_specs = [
-        (0.30,  0.32, 0.17, 0.48),
-        (1.88,  0.35, 0.16, 0.51),
-        (3.52,  0.33, 0.17, 0.49),
-        (5.08,  0.36, 0.16, 0.52),
-        (1.05,  0.51, 0.14, 0.67),
-        (4.22,  0.53, 0.13, 0.69),
+        (0.30,  0.32, 0.18, 0.49),
+        (1.88,  0.35, 0.17, 0.52),
+        (3.52,  0.33, 0.18, 0.50),
+        (5.08,  0.36, 0.17, 0.53),
+        (1.05,  0.51, 0.15, 0.68),
+        (4.22,  0.53, 0.14, 0.70),
     ]
     for ang, z0, reach, z1 in branch_specs:
         ca, sa = math.cos(ang), math.sin(ang)
@@ -418,56 +532,61 @@ def build_ginkgo():
             (reach * 0.48 * ca, reach * 0.48 * sa, z0 + (z1 - z0) * 0.54),
             (reach * ca, reach * sa, z1),
         ]
-        add_branch_tube(bm_t, uv_t, pts, [0.014, 0.009, 0.005], sides=4, v_start=1.6, v_scale=4.0)
+        add_branch_tube(bm_t, uv_t, pts, [0.014, 0.009, 0.004], sides=4, v_start=1.6, v_scale=4.0)
 
-    # Stately slender pyramidal-tiered Seoul boulevard crown: 8 subdiv=2 + 2 subdiv=1 tufts (680 canopy tris)
+    # Stately slender pyramidal-tiered Seoul boulevard crown: 14 clusters (42 cards) + 2 core cards = 44 cards (352 tris)
     bm_c = bmesh.new()
     uv_c = bm_c.loops.layers.uv.new("UVMap")
     crown_center = Vector((0.0, 0.0, 0.64))
 
-    # Tier 1: Upright lower boulevard tier (3 ascending lobes, z ~ 0.44..0.50, clean pedestrian clearance)
-    for k in range(3):
-        ang = k * (2.0 * math.pi / 3.0) + 0.18 + rng.uniform(-0.14, 0.14)
-        dist = rng.uniform(0.11, 0.15)
-        add_foliage_lobe(
-            bm_c, uv_c, (math.cos(ang) * dist, math.sin(ang) * dist, rng.uniform(0.45, 0.50)),
-            rx=rng.uniform(0.165, 0.19), ry=rng.uniform(0.155, 0.18), rz=rng.uniform(0.115, 0.135),
-            yaw=ang, tilt_x=rng.uniform(-0.10, 0.10), tilt_y=rng.uniform(-0.10, 0.10),
-            rng=rng, subdiv=2, flatten_bottom=0.62, wobble=0.13, tuft=0.075, dome_lift=0.09,
+    # Tier 1: Upright lower boulevard tier (4 clusters, z ~ 0.45..0.52)
+    for k in range(4):
+        ang = k * (2.0 * math.pi / 4.0) + 0.25 + rng.uniform(-0.15, 0.15)
+        dist = rng.uniform(0.13, 0.18)
+        add_broadleaf_cluster(
+            bm_c, uv_c,
+            (math.cos(ang) * dist, math.sin(ang) * dist, rng.uniform(0.45, 0.52)),
+            crown_center,
+            size_w=rng.uniform(0.28, 0.33), size_h=rng.uniform(0.24, 0.29), rng=rng,
         )
 
-    # Tier 2: Full mid-crown tier rotated 60 deg (3 lobes, z ~ 0.61..0.66)
-    for k in range(3):
-        ang = k * (2.0 * math.pi / 3.0) + 1.22 + rng.uniform(-0.13, 0.13)
-        dist = rng.uniform(0.09, 0.12)
-        add_foliage_lobe(
-            bm_c, uv_c, (math.cos(ang) * dist, math.sin(ang) * dist, rng.uniform(0.61, 0.66)),
-            rx=rng.uniform(0.155, 0.18), ry=rng.uniform(0.145, 0.17), rz=rng.uniform(0.125, 0.145),
-            yaw=ang, tilt_x=rng.uniform(-0.09, 0.09), tilt_y=rng.uniform(-0.09, 0.09),
-            rng=rng, subdiv=2, flatten_bottom=0.65, wobble=0.12, tuft=0.07, dome_lift=0.10,
+    # Tier 2: Full mid-crown tier rotated 45 deg (4 clusters, z ~ 0.60..0.67)
+    for k in range(4):
+        ang = k * (2.0 * math.pi / 4.0) + 1.02 + rng.uniform(-0.15, 0.15)
+        dist = rng.uniform(0.10, 0.15)
+        add_broadleaf_cluster(
+            bm_c, uv_c,
+            (math.cos(ang) * dist, math.sin(ang) * dist, rng.uniform(0.60, 0.67)),
+            crown_center,
+            size_w=rng.uniform(0.26, 0.31), size_h=rng.uniform(0.23, 0.28), rng=rng,
         )
 
-    # Tier 3: Narrowing upper-mid pyramidal tier (2 offset lobes, z ~ 0.77..0.82)
-    upper_mid = [
-        (( 0.065,  0.045, 0.77), 0.145, 0.135, 0.125),
-        ((-0.065, -0.050, 0.81), 0.135, 0.130, 0.120),
+    # Tier 3: Narrowing upper-mid pyramidal tier (3 clusters, z ~ 0.74..0.81)
+    for k in range(3):
+        ang = k * (2.0 * math.pi / 3.0) + 0.45 + rng.uniform(-0.15, 0.15)
+        dist = rng.uniform(0.06, 0.10)
+        add_broadleaf_cluster(
+            bm_c, uv_c,
+            (math.cos(ang) * dist, math.sin(ang) * dist, rng.uniform(0.74, 0.81)),
+            crown_center,
+            size_w=rng.uniform(0.22, 0.26), size_h=rng.uniform(0.21, 0.25), rng=rng,
+        )
+
+    # Tier 4: Irregular pyramidal crest reaching z = 1.00 (3 compact clusters)
+    crest_specs = [
+        (( 0.03, -0.02, 0.87), 0.19, 0.19),
+        ((-0.03,  0.03, 0.92), 0.16, 0.16),
+        (( 0.00,  0.00, 0.96), 0.13, 0.13),
     ]
-    for (cx, cy, cz), rx, ry, rz in upper_mid:
-        add_foliage_lobe(
-            bm_c, uv_c, (cx, cy, cz), rx=rx, ry=ry, rz=rz,
-            yaw=rng.uniform(0, 6.28), tilt_x=rng.uniform(-0.08, 0.08), tilt_y=rng.uniform(-0.08, 0.08),
-            rng=rng, subdiv=2, flatten_bottom=0.68, wobble=0.11, tuft=0.065, dome_lift=0.10,
-        )
+    for center, sw, sh in crest_specs:
+        add_broadleaf_cluster(bm_c, uv_c, center, crown_center, sw, sh, rng)
 
-    # Tier 4: Soft irregular pyramidal crest (2 offset subdiv=1 tufts reaching z = 1.00)
-    add_foliage_lobe(
-        bm_c, uv_c, (0.018, -0.018, 0.90), rx=0.105, ry=0.098, rz=0.102,
-        yaw=0.45, tilt_x=0.05, tilt_y=-0.04, rng=rng, subdiv=1, flatten_bottom=0.70, wobble=0.11, tuft=0.055,
-    )
-    add_foliage_lobe(
-        bm_c, uv_c, (-0.022, 0.022, 0.955), rx=0.075, ry=0.070, rz=0.082,
-        yaw=1.80, tilt_x=-0.04, tilt_y=0.05, rng=rng, subdiv=1, flatten_bottom=0.74, wobble=0.10, tuft=0.05,
-    )
+    for k in range(2):
+        add_foliage_card(
+            bm_c, uv_c, (0.0, 0.0, 0.58 + k * 0.12),
+            width=0.26, height=0.24, yaw=k * 1.57 + 0.4, pitch=0.82, roll=0.1,
+            dome=0.14, droop=0.06, u_flip=(k == 1),
+        )
 
     max_z = max(v.co.z for v in bm_c.verts)
     if max_z > 0.1:
@@ -480,42 +599,42 @@ def build_ginkgo():
         crown_center.z *= scale_z
 
     def trunk_col(co, nrm):
-        ao = 0.64 + 0.36 * max(0.0, min(1.0, (co.z + 0.04) / 0.30))
-        return (0.70 * ao, 0.67 * ao, 0.62 * ao)
+        return apply_root_collar_ao(co, (0.70, 0.67, 0.62))
 
     def canopy_col(co, nrm):
         d_core = (co - crown_center).length
-        ao = max(0.35, min(1.0, 0.32 + d_core * 1.65))
+        ao = max(0.38, min(1.0, 0.34 + d_core * 1.60))
         h_k = max(0.0, min(1.0, (co.z - 0.36) / 0.62))
         top_k = max(0.0, min(1.0, nrm.z * 0.5 + 0.5))
         mottle = 0.5 + 0.5 * math.sin(co.x * 14.0 - co.y * 12.0 + co.z * 10.0)
-        # Authentic Seoul Ginkgo warm autumn-tinted olive/golden-green (natural desaturated)
-        shade_col = (0.20, 0.27, 0.12)
-        mid_col   = (0.35, 0.45, 0.18)
-        sun_col   = (0.53, 0.57, 0.22)
+        # Authentic Seoul Ginkgo warm olive/golden-green (natural desaturated)
+        shade_col = (0.21, 0.28, 0.13)
+        mid_col   = (0.36, 0.45, 0.19)
+        sun_col   = (0.52, 0.55, 0.23)
         c = lerp_rgb(shade_col, mid_col, ao * 0.60 + top_k * 0.40)
-        c = lerp_rgb(c, sun_col, (h_k * 0.62 + top_k * 0.38) * ao * 0.82 + mottle * 0.10)
+        c = lerp_rgb(c, sun_col, (h_k * 0.60 + top_k * 0.40) * ao * 0.80 + mottle * 0.10)
         return c
 
     mat_t = make_pbr_material("GinkgoBark", (1, 1, 1, 1), roughness=0.92, metallic=0.0)
-    mat_c = make_pbr_material("GinkgoCanopy", (1, 1, 1, 1), roughness=0.84, metallic=0.0)
+    mat_c = make_pbr_material("GinkgoCanopy", (1, 1, 1, 1), roughness=0.78, metallic=0.0)
     finalize_mesh_obj("Trunk", bm_t, mat_t, trunk_col)
     finalize_mesh_obj(
         "Canopy", bm_c, mat_c, canopy_col,
-        puff_cfg={"center": crown_center, "local_weight": 0.36, "sky_bias": 0.26, "xy_stretch": 1.15},
+        puff_cfg={"center": crown_center, "local_weight": 0.18, "sky_bias": 0.30, "xy_stretch": 1.15},
     )
 
 
 def build_pine():
-    """소나무 (Korean Red Pine, Pinus densiflora): S-curved reddish trunk & layered umbrella needle pads."""
+    """소나무 (Korean Red Pine, Pinus densiflora): S-curved reddish trunk & layered umbrella needle-tuft cards."""
     rng = random.Random(4023)
     bm_t = bmesh.new()
     uv_t = bm_t.loops.layers.uv.new("UVMap")
 
-    # Graceful sculptural S-curved Korean red pine trunk (z = -0.10 to 0.85, 8-sided for smooth close-up)
+    # Graceful sculptural S-curved Korean red pine trunk (z = -0.10 to 0.86, extra collar ring at 0.055)
     trunk_pts = [
         ( 0.000,  0.000, -0.10),
         ( 0.000,  0.000,  0.00),
+        ( 0.007,  0.003,  0.055),
         ( 0.018,  0.008,  0.14),
         ( 0.042,  0.016,  0.30),
         ( 0.032,  0.002,  0.46),
@@ -523,55 +642,66 @@ def build_pine():
         (-0.018, -0.008,  0.76),
         (-0.010,  0.006,  0.86),
     ]
-    trunk_rads = [0.054, 0.045, 0.036, 0.030, 0.025, 0.020, 0.015, 0.009]
+    trunk_rads = [0.056, 0.046, 0.040, 0.035, 0.030, 0.025, 0.020, 0.015, 0.008]
     add_branch_tube(bm_t, uv_t, trunk_pts, trunk_rads, sides=8, v_start=0.0, v_scale=4.2, root_flare=True)
 
-    # 5 gracefully curving boughs that terminate cleanly INSIDE the heart of their needle pads
+    # 5 gracefully curving boughs + 3 secondary forked shoots tucked into layered needle pads
     limb_specs = [
-        (( 0.028,  0.000, 0.50), ( 0.13,  0.06, 0.53), ( 0.22,  0.09, 0.58)),
-        (( 0.004, -0.012, 0.59), (-0.10, -0.11, 0.62), (-0.20, -0.17, 0.67)),
-        ((-0.012, -0.010, 0.67), ( 0.05, -0.13, 0.70), ( 0.10, -0.21, 0.75)),
-        ((-0.016, -0.004, 0.74), (-0.12,  0.08, 0.77), (-0.21,  0.14, 0.82)),
-        ((-0.012,  0.004, 0.81), ( 0.07,  0.10, 0.85), ( 0.15,  0.14, 0.90)),
+        (( 0.028,  0.000, 0.50), ( 0.13,  0.06, 0.53), ( 0.21,  0.09, 0.59)),
+        (( 0.004, -0.012, 0.59), (-0.10, -0.11, 0.62), (-0.19, -0.16, 0.68)),
+        ((-0.012, -0.010, 0.67), ( 0.05, -0.13, 0.70), ( 0.10, -0.20, 0.76)),
+        ((-0.016, -0.004, 0.74), (-0.12,  0.08, 0.77), (-0.20,  0.13, 0.83)),
+        ((-0.012,  0.004, 0.81), ( 0.07,  0.10, 0.85), ( 0.14,  0.13, 0.90)),
     ]
-    for p0, p1, p2 in limb_specs:
-        add_branch_tube(bm_t, uv_t, [p0, p1, p2], [0.017, 0.011, 0.005], sides=4, v_start=2.0, v_scale=4.0)
+    for idx, (p0, p1, p2) in enumerate(limb_specs):
+        add_branch_tube(bm_t, uv_t, [p0, p1, p2], [0.017, 0.011, 0.004], sides=4, v_start=2.0, v_scale=4.0)
+        if idx < 3:
+            # Secondary pine bough shoot nestled naturally inside lower needle clusters
+            s_dir = Vector((p2[0] - p1[0], p2[1] - p1[1], 0.0))
+            s_side = Vector((-s_dir.y, s_dir.x, 0.0)) * (0.68 if idx % 2 == 0 else -0.68)
+            sp2 = (p1[0] + s_dir.x * 0.42 + s_side.x, p1[1] + s_dir.y * 0.42 + s_side.y, p2[2] + 0.02)
+            add_branch_tube(bm_t, uv_t, [p1, sp2], [0.009, 0.004], sides=4, v_start=2.8, v_scale=4.0)
 
-    # 8 subdiv=2 lush scalloped umbrella needle-pad clouds + 2 subdiv=1 upper accent tufts (680 canopy tris)
+    # 10 layered umbrella pine needle-pad clusters + nestled lower bough-fork needle tufts
     bm_c = bmesh.new()
     uv_c = bm_c.loops.layers.uv.new("UVMap")
-    crown_center = Vector((0.0, 0.0, 0.77))
+    crown_center = Vector((0.0, 0.0, 0.76))
 
-    pad_specs_hi = [
-        # (center, rx, ry, rz) — lush rounded horizontal pine needle cushions wrapping limb tips
-        (( 0.23,  0.10, 0.61), 0.21, 0.18, 0.088),
-        ((-0.21, -0.18, 0.70), 0.22, 0.19, 0.090),
-        (( 0.12, -0.22, 0.78), 0.20, 0.18, 0.086),
-        ((-0.22,  0.15, 0.84), 0.22, 0.19, 0.090),
-        (( 0.16,  0.15, 0.91), 0.20, 0.18, 0.086),
-        # Central layered umbrella crown pads
-        (( 0.02, -0.04, 0.75), 0.21, 0.19, 0.088),
-        ((-0.06,  0.05, 0.87), 0.23, 0.21, 0.092),
-        (( 0.02, -0.01, 0.96), 0.23, 0.21, 0.084),
+    pad_specs = [
+        # (center, pad_w, pad_h, extra_tuft) — fuller lower pads wrapping bough tips & forks
+        (( 0.20,  0.09, 0.59), 0.39, 0.17, True),
+        ((-0.18, -0.16, 0.68), 0.40, 0.17, True),
+        (( 0.10, -0.20, 0.76), 0.38, 0.16, True),
+        ((-0.20,  0.14, 0.83), 0.38, 0.16, True),
+        (( 0.15,  0.14, 0.90), 0.35, 0.14, False),
+        # Central & upper layered umbrella crown pads
+        (( 0.02, -0.04, 0.73), 0.37, 0.16, False),
+        ((-0.07,  0.05, 0.86), 0.38, 0.15, True),
+        (( 0.08, -0.06, 0.91), 0.30, 0.13, False),
+        (( 0.01, -0.01, 0.95), 0.35, 0.14, True),
+        ((-0.03,  0.03, 0.98), 0.25, 0.11, False),
     ]
-    for (cx, cy, cz), rx, ry, rz in pad_specs_hi:
-        add_foliage_lobe(
-            bm_c, uv_c, (cx, cy, cz), rx=rx, ry=ry, rz=rz,
-            yaw=rng.uniform(0, 6.28), tilt_x=rng.uniform(-0.06, 0.06), tilt_y=rng.uniform(-0.06, 0.06),
-            rng=rng, subdiv=2, flatten_bottom=0.58, wobble=0.12, tuft=0.075, dome_lift=0.10,
-        )
+    for (cx, cy, cz), pw, ph, extra in pad_specs:
+        add_pine_pad_cluster(bm_c, uv_c, (cx, cy, cz), pw, ph, rng, extra_tuft=extra)
 
-    # 2 upper crown accent needle tufts for organic broken silhouette at the apex
-    pad_specs_lo = [
-        (( 0.07, -0.07, 0.93), 0.15, 0.14, 0.068),
-        ((-0.03,  0.03, 0.99), 0.14, 0.13, 0.060),
-    ]
-    for (cx, cy, cz), rx, ry, rz in pad_specs_lo:
-        add_foliage_lobe(
-            bm_c, uv_c, (cx, cy, cz), rx=rx, ry=ry, rz=rz,
-            yaw=rng.uniform(0, 6.28), tilt_x=rng.uniform(-0.05, 0.05), tilt_y=rng.uniform(-0.05, 0.05),
-            rng=rng, subdiv=1, flatten_bottom=0.58, wobble=0.10, tuft=0.06, dome_lift=0.08,
-        )
+    # Lower bough-fork nestled needle tufts (2 crossed cards per primary fork so limbs emerge softly into foliage)
+    for idx in range(4):
+        p0, p1, p2 = limb_specs[idx]
+        fx = p1[0] * 0.75 + p2[0] * 0.25
+        fy = p1[1] * 0.75 + p2[1] * 0.25
+        fz = p1[2] + 0.02
+        byaw = math.atan2(p2[1] - p0[1], p2[0] - p0[0])
+        for k in range(2):
+            add_foliage_card(
+                bm_c, uv_c,
+                (fx + rng.uniform(-0.02, 0.02), fy + rng.uniform(-0.02, 0.02), fz + k * 0.02),
+                width=0.28, height=0.22,
+                yaw=byaw + (0.65 if k == 0 else -0.75),
+                pitch=rng.uniform(0.38, 0.72),
+                roll=rng.uniform(-0.22, 0.22),
+                dome=0.16, droop=0.08,
+                u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
+            )
 
     max_z = max(v.co.z for v in bm_c.verts)
     if max_z > 0.1:
@@ -584,32 +714,31 @@ def build_pine():
         crown_center.z *= scale_z
 
     def trunk_col(co, nrm):
-        # Korean Red Pine: dark furrowed lower bark transitioning smoothly to warm reddish-terracotta upper bark
-        ao = 0.62 + 0.38 * max(0.0, min(1.0, (co.z + 0.04) / 0.28))
+        # Korean Red Pine: moss-grounded root collar -> dark furrowed lower bark -> warm reddish-terracotta upper bark
         red_k = max(0.0, min(1.0, (co.z - 0.16) / 0.44))
-        base = lerp_rgb((0.52, 0.44, 0.38), (0.88, 0.54, 0.35), red_k)
-        return (base[0] * ao, base[1] * ao, base[2] * ao)
+        base = lerp_rgb((0.50, 0.42, 0.36), (0.86, 0.53, 0.34), red_k)
+        return apply_root_collar_ao(co, base)
 
     def canopy_col(co, nrm):
-        # Soft translucent needle-pad shading (lifted cool forest underside — NEVER crushed black slabs)
+        # Natural deep Korean mountain pine needle tones (lifted cool forest underside, sunlit outer tufts)
         d_core = (co - crown_center).length
-        ao = max(0.38, min(1.0, 0.36 + d_core * 1.42))
-        h_k = max(0.0, min(1.0, (co.z - 0.54) / 0.46))
+        ao = max(0.38, min(1.0, 0.34 + d_core * 1.40))
+        h_k = max(0.0, min(1.0, (co.z - 0.52) / 0.48))
         top_k = max(0.0, min(1.0, nrm.z * 0.5 + 0.5))
         mottle = 0.5 + 0.5 * math.sin(co.x * 16.0 + co.y * 14.5 + co.z * 11.0)
-        shade_col = (0.15, 0.25, 0.16)
-        mid_col   = (0.21, 0.36, 0.20)
-        sun_col   = (0.33, 0.48, 0.26)
+        shade_col = (0.14, 0.24, 0.15)
+        mid_col   = (0.22, 0.36, 0.19)
+        sun_col   = (0.34, 0.47, 0.25)
         c = lerp_rgb(shade_col, mid_col, ao * 0.58 + top_k * 0.42)
         c = lerp_rgb(c, sun_col, (h_k * 0.60 + top_k * 0.40) * ao * 0.78 + mottle * 0.09)
         return c
 
     mat_t = make_pbr_material("PineBark", (1, 1, 1, 1), roughness=0.90, metallic=0.0)
-    mat_c = make_pbr_material("PineNeedles", (1, 1, 1, 1), roughness=0.89, metallic=0.0)
+    mat_c = make_pbr_material("PineNeedles", (1, 1, 1, 1), roughness=0.84, metallic=0.0)
     finalize_mesh_obj("Trunk", bm_t, mat_t, trunk_col)
     finalize_mesh_obj(
         "Canopy", bm_c, mat_c, canopy_col,
-        puff_cfg={"center": crown_center, "local_weight": 0.40, "sky_bias": 0.32, "xy_stretch": 0.85},
+        puff_cfg={"center": crown_center, "local_weight": 0.18, "sky_bias": 0.34, "xy_stretch": 0.85},
     )
 
 
