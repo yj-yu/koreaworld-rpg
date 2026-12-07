@@ -127,12 +127,12 @@ All GLB models in `public/models/` are original deterministic procedural 3D asse
 
 | Local File | Role & Sub-Meshes | Triangles | Size | SHA-256 | Generator Script & License |
 |---|---|---:|---:|---|---|
-| `public/models/tree-zelkova.glb` | 느티나무 (*Zelkova serrata*) broad vase street/park tree (`Trunk`, `Canopy`; `-0.10` root skirt, puffed radial normals) | 925 | 30,164 B (29.5 KiB) | `a5b0a7a60c23fa0e1dcdb542b365c2742987d4d8d298b4f8c78c9afe90fde76f` | `scripts/blender/gen_seoul_trees.py` · ISC |
-| `public/models/tree-ginkgo.glb` | 은행나무 (*Ginkgo biloba*) Seoul boulevard pyramidal-tiered tree (`Trunk`, `Canopy`; `-0.10` root skirt, puffed radial normals) | 877 | 29,196 B (28.5 KiB) | `a0b61cddb1bf238c0e848c467c82eaa15be3279a607329a4af853fba7ba75bd6` | `scripts/blender/gen_seoul_trees.py` · ISC |
-| `public/models/tree-pine.glb` | 소나무 (*Pinus densiflora*) S-curved reddish trunk & layered needle pads (`Trunk`, `Canopy`; `-0.10` root skirt, puffed radial normals) | 888 | 29,176 B (28.5 KiB) | `97f852502ec2553251f34ddfb8a47f7aa45e537946640adafbb4d7b7c1595def` | `scripts/blender/gen_seoul_trees.py` · ISC |
+| `public/models/tree-zelkova.glb` | 느티나무 (*Zelkova serrata*) broad vase street/park tree (`Trunk`, `Canopy`; `-0.10` root-collar AO skirt, curved alpha-cutout leaf-spray cards, puffed radial normals) | 693 | 34,856 B (34.0 KiB) | `d7ac8557e6a60efab123656082c97b08327725984ee8aebebee5cd73b300e424` | `scripts/blender/gen_seoul_trees.py` · ISC |
+| `public/models/tree-ginkgo.glb` | 은행나무 (*Ginkgo biloba*) Seoul boulevard pyramidal-tiered tree (`Trunk`, `Canopy`; `-0.10` root-collar AO skirt, curved alpha-cutout leaf-spray cards, puffed radial normals) | 563 | 29,072 B (28.4 KiB) | `80714713f4905e5850e0c6ca1cddb4a70eeb0f0012e34232cf6934220cc98896` | `scripts/blender/gen_seoul_trees.py` · ISC |
+| `public/models/tree-pine.glb` | 소나무 (*Pinus densiflora*) S-curved reddish trunk & layered umbrella pine needle-tuft cards (`Trunk`, `Canopy`; `-0.10` root-collar AO skirt, nestled bough-fork tufts, puffed radial normals) | 686 | 34,928 B (34.1 KiB) | `71bc203fd28e18e8d06b64f76d8b3f22008d8c6e9a8b3f7b4fe8a707f7f0c85c` | `scripts/blender/gen_seoul_trees.py` · ISC |
 | `public/models/seoul-signal.glb` | 서울 교차로 캔틸레버 신호등 철주 (`Structure`, `Lenses`; `-0.50 m` concrete skirt, crisp white safety backplate, 4 vehicle + 2 pedestrian lenses) | 956 | 56,400 B (55.1 KiB) | `68cbc4d522cb9979f21e5ca4f5805cca0e7f1202eddb55604dab9673b063b755` | `scripts/blender/gen_seoul_signal.py` · ISC |
 
-**Total GLB models:** `144,936 B` (`141.5 KiB`). Reproducible build commands (Blender 4.0.2):
+**Total GLB models:** `155,256 B` (`151.6 KiB`). Reproducible build commands (Blender 4.0.2):
 ```bash
 blender --background --python scripts/blender/gen_seoul_trees.py
 blender --background --python scripts/blender/gen_seoul_signal.py
