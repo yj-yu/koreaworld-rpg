@@ -286,6 +286,20 @@ function box(B, cx, y, cz, w, h, d, c) {
   B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
 }
 
+// [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
+function insideWithMargin(P, n, x, z, m) {
+  let inside = false, m2 = m * m;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+    const dx = xj - xi, dz = zj - zi, L = dx * dx + dz * dz;
+    const t = L ? Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / L)) : 0;
+    const ex = xi + t * dx - x, ez = zi + t * dz - z;
+    if (ex * ex + ez * ez < m2) return false;
+  }
+  return inside;
+}
+
 function makeRoadIndex(roads, maxCls = 4) {
   const S = 25, grid = new Map();
   for (const r of roads) {
@@ -421,6 +435,10 @@ const COPING_GLASS = lin([0.62, 0.64, 0.66]); // 커튼월 금속 코핑
 const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
 const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
 const SLAB_ASPECT = 1.8;       // [T32] 판상형 아파트 판정 종횡비 (장축/단축)
+const ROOFTOP_TANK_P = 0.7;    // [T33] 저층 주거 옥상 물탱크 확률
+const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
+const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스·청색 FRP·연녹·백색
+const AC_COL = lin([0.86, 0.86, 0.82]);
 
 function buildChunkMesh(buf, lod) {
   const isNear = lod === 'near';
@@ -578,6 +596,27 @@ function buildChunkMesh(buf, lod) {
     if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
       const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
       box(wallB, cx, top, cz, pw, 3, pw, [wc[0] * 0.88, wc[1] * 0.88, wc[2] * 0.90]);
+    }
+
+    // [T33] 저층 다세대·단독 평지붕 옥상 소품 (물탱크 · 실외기) — 장식용 결정론적 배치(실측 아님), Near LOD 전용
+    if (isNear && !isFill && !roofIsGiwa && (k === 2 || (k === 1 && h < 15)) && h >= 6 && h < 20) {
+      const area = Math.abs(s) * 0.5;
+      if (area >= 40) {
+        const hv = rnd(Math.round(cx * 11), Math.round(cz * 13));
+        if (hv < ROOFTOP_TANK_P) {
+          const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n);
+          const px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45;
+          const sz = 1.2 + hv * 0.8;
+          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4)) {
+            box(wallB, px, top, pz, sz, 1.0 + hv * 0.6, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
+          }
+        }
+        if (rnd(Math.round(cx * 23), Math.round(cz * 29)) < ROOFTOP_AC_P) {
+          const vj = Math.floor(rnd(Math.round(cx * 31), Math.round(cz * 37)) * n);
+          const qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
+          if (insideWithMargin(P, n, qx, qz, 0.8)) box(wallB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
+        }
+      }
     }
 
     if (isNear) {
