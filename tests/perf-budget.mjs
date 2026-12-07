@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import os from 'node:os';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import {
@@ -998,7 +999,11 @@ with sync_playwright() as p:
 
 try {
   const out = await new Promise((resolve, reject) => {
-    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Windows 명령줄 32K 상한(ENAMETOOLONG) 회피: 스크립트를 임시 파일로 실행
+    const pyFile = path.join(os.tmpdir(), `seoulworld-perf-${process.pid}.py`);
+    fs.writeFileSync(pyFile, pyScript);
+    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [pyFile, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    child.on('close', () => fs.rmSync(pyFile, { force: true }));
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
