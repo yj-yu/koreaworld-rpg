@@ -109,12 +109,8 @@ function buildTerrainTileMesh(demBuf) {
   let p = 0;
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
-      const a = j * (w + 1) + i;
-      const b = a + 1;
-      const c = a + w + 1;
-      const d = c + 1;
-      idx[p++] = a; idx[p++] = c; idx[p++] = b;
-      idx[p++] = b; idx[p++] = c; idx[p++] = d;
+      const a = j * (w + 1) + i, c = a + w + 1;
+      idx.set([a, c, a + 1, a + 1, c, c + 1], p); p += 6;
     }
   }
 
@@ -284,13 +280,13 @@ function insideWithMargin(P, n, x, z, m) {
 
 // [BLDG-A5] 25m 격자 색인 공용(도로 선분·건물 풋프린트): add(bbox, item) 후 at(x,z) → 그 칸 항목 배열(삽입 순)
 function grid25() {
-  const m = new Map(), K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
+  const m = {}, K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25); // [BLDG-A5d] 일반 객체(정수 키 조회만, 순회 없음)
   return {
     add(x0, z0, x1, z1, o) {
       for (let i = Math.floor(x0 / 25); i <= Math.floor(x1 / 25); i++)
-        for (let j = Math.floor(z0 / 25), k; j <= Math.floor(z1 / 25); j++) (m.get(k = i * 100003 + j) || m.set(k, []).get(k)).push(o);
+        for (let j = Math.floor(z0 / 25); j <= Math.floor(z1 / 25); j++) (m[i * 100003 + j] ||= []).push(o);
     },
-    at: (x, z) => m.get(K(x, z)) || [],
+    at: (x, z) => m[K(x, z)] || [],
   };
 }
 
@@ -444,13 +440,15 @@ function buildChunkMesh(buf, lod) {
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) S 아닌 건물 안인지(S 생략 시 모든 건물)
   const bg = grid25(), inB = (x, z, S) => bg.at(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
+  // [BLDG-A8] 변 (xa,za)+(dx,dz)·t 앞을 2m 이하 간격·깊이 0.1m·d 2줄로 찍어 건물 밖이고 차도(+p) 밖인지 — 발코니 띠·차양 공용
+  const clr = (xa, za, dx, dz, nx, nz, d, p, m = Math.ceil(Math.hypot(dx, dz) / 2)) => [...Array(m + 1).keys()].every(t => [0.1, d].every(o => (o = [xa + dx * t / m + nx * o, za + dz * t / m + nz * o], !inB(...o) && !street(...o, p))));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S))); // [BLDG-A7] 정사각 r 반폭 모서리·변 중점·중심
   if (isNear) for (const { pts: Q } of ch.buildings) {
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
     bg.add(Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z), Q);
   }
   // [BLDG-B] 설치점이 모두 도로 밖이고 어느 건물 풋프린트(자기 포함)에도 안 들어가는지 — 캐노피·게양대 생략 판정 ([BLDG-A5] 격자 inB 재사용, 결과 동일)
-  const free = R => { for (let i = 0; i < R.length; i += 2) if (onRoad(R[i], R[i + 1]) || inB(R[i], R[i + 1])) return 0; return 1; };
+  const free = R => !R.some((x, i) => !(i & 1) && (onRoad(x, R[i + 1]) || inB(x, R[i + 1])));
   for (const b of ch.buildings) {
     const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
     const P = b.pts, n = P.length >> 1;
@@ -574,11 +572,11 @@ function buildChunkMesh(buf, lod) {
           if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
             const ah = rnd(Math.round(mz * 3), Math.round(mx * 3)), w = Math.min(L * 0.6, 8), px = mx - nx * 0.6, pz = mz - nz * 0.6;
             // [BLDG-A3] 차양 끝선(양끝·중앙)이 차도 0.5m 안·어느 건물(자기·맞벽 이웃) 풋프린트 안이면 생략. 높이는 끝 지면 최고점 +2.4m(끝 밑면) 이상으로 올리되 shop 띠 위로 넘으면 생략
-            let ag = -1e9; const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
-            const aok = [[ax, az], [bx, bz], [mx, mz]].every(([x, z]) => (x += nx * ao, z += nz * ao, ag = Math.max(ag, heightAt(x, z)), !street(x, z, 0.5) && !inB(x, z))), ay = Math.max(st - 1.2, ag + 2.8);
+            const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
+            const aok = clr(ax, az, bx - ax, bz - az, nx, nz, ao, 0.5), ay = Math.max(st - 1.2, ...[[ax, az], [bx, bz], [mx, mz]].map(([x, z]) => heightAt(x + nx * ao, z + nz * ao) + 2.8)); // [BLDG-A8] 차양 면 6×2점 검사
             if (ah < 0.7 && aok && ay < st) awning(detB, ax, az, bx, bz, nx, nz, ay, ao, sc);
             // [BLDG-A3] 간판: 판 네 모서리(다리 바깥 모서리 포함)가 지붕 안일 때만
-            if (h >= 12 && h < 26 && n < 6 && r2 > 0.8 && [-0.5, 0.5].every(a => [-0.1, 0.1].every(b => (b = [px + ux * w * a - uz * b, pz + uz * w * a + ux * b], insideWithMargin(P, n, ...b, 0) && !inB(...b, P))))) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
+            if (h >= 12 && h < 26 && n < 6 && r2 > 0.8 && [-0.5, 0.5].every(a => [-0.1, 0.1].every(b => (b = [px + ux * w * a - uz * b, pz + uz * w * a + ux * b], insideWithMargin(P, n, ...b) && !inB(...b, P))))) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
           }
         }
       }
@@ -620,7 +618,7 @@ function buildChunkMesh(buf, lod) {
       const Cv = wv(1, facadeTop);
       const D = wv(0, facadeTop);
       W.tri(A2, B2, Cv, nx, 0, nz); W.tri(A2, Cv, D, nx, 0, nz);
-      if (balc && !sideWall && L >= 6 && [0, 0.2, 0.4, 0.6, 0.8, 1].every(t => (t = ep(t, 0.25), !inB(...t) && !street(...t)))) { // [BLDG-A6] 띠 앞(0.25m) 양끝 포함 6점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략
+      if (balc && !sideWall && L >= 6 && clr(xi, zi, dx, dz, nx, nz, 0.25)) { // [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
         const [br, bg, bb] = wc.map((v, i) => Math.min(1, v * 0.3 + (i > 1 ? 0.6 : 0.62)) * shade);
         const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
@@ -775,16 +773,16 @@ function buildChunkMesh(buf, lod) {
   const junctions = [];
   if (isNear) {
     const nk = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
-    const node = new Map();
+    const node = {}; // [BLDG-A5d] 키 "x,z"는 정수 인덱스가 아니라 삽입 순 순회 유지
     ways.forEach((r, wi) => {
       if (r.c > 4) return;
       r.pts.forEach((p, i) => {
         const k = nk(p[0], p[1]);
-        let o = node.get(k); if (!o) node.set(k, o = { x: p[0], z: p[1], arms: [] });
+        const o = node[k] ||= { x: p[0], z: p[1], arms: [] };
         o.arms.push({ wi, i });
       });
     });
-    for (const o of node.values()) {
+    for (const o of Object.values(node)) {
       let deg = 0;
       for (const { wi, i } of o.arms) deg += (i > 0) + (i < ways[wi].pts.length - 1);
       if (deg < 3) continue;
@@ -794,7 +792,7 @@ function buildChunkMesh(buf, lod) {
     }
     // [BLDG-A5] 교차로 반경(R+4) 사각형을 25m 격자에 등록 — 기존 40m 격자 3×3 탐색과 같은 판정(R+4 < 40, 실데이터 최대 도로폭 27m)
     const jg = grid25();
-    for (const j of junctions) jg.add(j.x - j.R - 4, j.z - j.R - 4, j.x + j.R + 4, j.z + j.R + 4, j);
+    for (const j of junctions) { const e = j.R + 4; jg.add(j.x - e, j.z - e, j.x + e, j.z + e, j); }
     nearJ = (x, z) => jg.at(x, z).some(j => Math.hypot(j.x - x, j.z - z) < j.R + 4);
   }
 
@@ -899,8 +897,7 @@ function buildChunkMesh(buf, lod) {
       if (y > 560 && rnd(i, j + 3) < 0.6) continue;
       const kind = cv !== 1 || rnd(i + 1, j) >= 0.6;
       const hgt = cv === 1 ? 9 + rnd(i, j + 1) * 8 : 5 + rnd(i, j + 1) * 5;
-      const arr = kind ? trees1 : trees0;
-      arr.push(x, y - 0.6, z, hgt, kind ? hgt * 0.5 : hgt * 0.36, rnd(i + 2, j) * 6.28);
+      (kind ? trees1 : trees0).push(x, y - 0.6, z, hgt, hgt * (kind ? 0.5 : 0.36), rnd(i + 2, j) * 6.28);
     }
   }
 
@@ -922,7 +919,7 @@ function buildChunkMesh(buf, lod) {
         const c = Math.cos(rot), sn = Math.sin(rot);
         // [BLDG-A5] Y축 회전·스케일 행렬 기록 공용(수관·줄기)
         const put = (M, m, r, sy, py) => { M[m] = c * r; M[m + 2] = -sn * r; M[m + 5] = sy; M[m + 8] = sn * r; M[m + 10] = c * r; M[m + 12] = x; M[m + 13] = py; M[m + 14] = z; M[m + 15] = 1; };
-        put(mats, k * 16, rad, kind ? h * 0.42 : h * 0.8, y + h * 0.25);
+        put(mats, k * 16, rad, h * (kind ? 0.42 : 0.8), y + h * 0.25);
         put(trunkMats, (trunkOffset + k) * 16, 1.6, h * 0.35, y);
 
         const pad = rad * 1.6 + 2;

@@ -40,3 +40,11 @@
 - 캐노피 lowOverRoad: 생략 검사 사각형이 외벽 0.1~2.9m 앞(반깊이 1.4m)인데 그린 판은 0~3.0m → 바깥 0.1m 띠가 차도 위로 → 검사 사각형을 0.05m 바깥으로 옮겨 반깊이 1.45m(외벽 0.1~3.0m 앞, 벽 쪽 0.1m 여유는 그대로).
 - 생략된 인스턴스(전체 청크 near): 게양대 ≈2,192→2,131(−2.8%), 캐노피 ≈2,158→2,111(−2.2%) — 기능 유지. 바뀐 출력은 near LOD 551청크뿐(mid·지형 불변).
 - 바이트 상쇄용 같은 출력 리팩터(기능 수정만 넣은 판과 전 청크 해시 일치 확인): makeRoadIndex 조회를 some으로, 나무 kind를 불리언으로, 피복별 나무 확률을 표로, 모임지붕 면 법선·색 분기를 배열 하나로.
+
+- 2026-12-07 09:58Z | [BLDG-A5d] origin/feat/bldg-commercial(bd550041, A8) 병합 충돌 해결 | worker(zlib.gzipSync) 해결 직후 15,377B → **15,330B**(가드 15,360B·목표 ≤15,330B) · `gzip -9c` 15,214B / DC 106 / 삼각형 1,164,207 / totalJS 359.7KB · build·audit(buildingOverlap 0, buildingOnRoadNonBridge 0)·perf exit 0 | `tests/worker-geometry-check.mjs --all --baseline` **exit 0**(늘어난 유형·서명 없음, `inBuilding det detail=2 gray0.4` +5 해소) · 총계 underground 9 / inBuilding 41 / lowOverRoad 0 / flipped 0 | 해시: 충돌 해결본과 바이트 축약본이 전체 2,624청크 × near/mid + DEM 10타일 + 오류 경로에서 일치(TOTAL 4700ee24) | 완료(`git add`까지, 커밋은 리드)
+
+### A5d 해결 내용
+- 충돌 1(건물 격자): 통합본의 `grid25()` 기반 `inB`(pointInPoly)를 유지하고 A8의 `clr()` 헬퍼를 그대로 추가(2m 이하 간격 × 깊이 0.1m·d 2줄, `inB`·`street` 사용). A8이 `insideWithMargin(…, x, z)`처럼 m을 생략한 것은 통합본 함수에서도 m²=NaN → 거리 조건 무시 → m=0과 같다(간판 검사 줄은 자동 병합).
+- 충돌 2(발코니 띠): A8의 `clr(xi, zi, dx, dz, nx, nz, 0.25)`를 사용(ep 6점 검사를 대체). clr 안의 좌표식 `xa + dx·t/m + nx·o`는 `ep()`와 부동소수점 결과가 달라 ep로 바꾸지 않음(A8 출력 보존).
+- 차양 `aok`·`ay`는 자동 병합됨. `ay`의 세 heightAt만 map으로 같은 값 축약. clr 주석의 'd/3'은 실제 코드(0.1m)에 맞게 고침.
+- 바이트 상쇄(출력 동일): grid25와 교차로 노드 표를 Map 대신 일반 객체로(정수 키 조회 전용 / "x,z" 문자열 키라 삽입 순 순회 유지 — 번들의 `/* @__PURE__ */ new Map` 주석과 get/set 제거, −34B), `free()` some 표기, 지형 인덱스 `idx.set`, 나무 크기·종류 식 정리, 교차로 반경 변수. 시도했다가 되돌림: insideWithMargin n 인자 제거(+2), 나무 높이 식(+3), 교차로 R의 map 표기(+1), 지형 인덱스 오프셋 직접 계산(+1).
