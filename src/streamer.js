@@ -895,6 +895,12 @@ function buildHLODMesh(scene, blocks) {
   im.instanceMatrix.needsUpdate = true;
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   const baseMatrices = im.instanceMatrix.array.slice();
+  // [BLDG-C31] 부분 업로드: 바뀐 블록마다 16 float 범위(three가 이웃 범위 병합). 한 프레임에 범위가 64개를 넘거나 이미 전체 업로드가
+  //   예약됐으면 전체로 — fullPending은 실제 업로드(onUpload)에서만 내림. T36 누락 원인 = 옛 코드가 큰 구간에서 범위도 안 넣고 비우지도 않아
+  //   같은 프레임 앞 호출의 범위만 올라가던 것(전체 예약 뒤 범위 추가도 같은 결과) → 이 플래그로 두 경우 모두 막음.
+  let fullPending = false;
+  //   전제(A5ad): 렌더러 1개·three r187이 업로드마다 onUpload 호출. 두 번째 렌더러가 같은 장면을 그리면 T36 재발 가능 — 그때는 전체 업로드로 되돌릴 것.
+  im.instanceMatrix.onUpload(() => { fullPending = false; });
   im.frustumCulled = false;
   im.receiveShadow = false;
   im.castShadow = false;
@@ -930,14 +936,13 @@ function buildHLODMesh(scene, blocks) {
       }
       if (idx < minIdx) minIdx = idx;
       if (idx > maxIdx) maxIdx = idx;
+      if (!fullPending) im.instanceMatrix.addUpdateRange(o, 16);
     }
 
     if (maxIdx >= minIdx) {
-      // [T36] 부분 updateRange 업로드는 일부 경로에서 GPU 갱신이 누락돼(원인 미확정), 숨긴 HLOD 박스가 Near 실건물
-      //       (예: 금천 유리 커튼월 장변)을 덮어 '무창 단색 면'이 됐다 → 항상 전체 업로드. 버전 증가는 렌더당 1회만
-      //       업로드되므로 비용은 마스킹이 바뀐 프레임에 1회(13k×64B ≈ 0.85MB bufferSubData).
-      im.instanceMatrix.clearUpdateRanges();
-      im.instanceMatrix.needsUpdate = true;
+      const a = im.instanceMatrix;
+      if (!fullPending && a.updateRanges.length > 64) { a.clearUpdateRanges(); fullPending = true; } // [BLDG-C31] 범위가 많으면 전체 1회
+      a.needsUpdate = true;
     }
     return maxIdx >= minIdx;
   }
