@@ -39,7 +39,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) {
     const h = top - Math.min(gs / n, gc), glass = (k === 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
     if (k === 5) {
       if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
-      const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el;
+      const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, [, , ex, ez, el] = edge(P, 0, n), ux = ex / (el || 1), uz = ez / (el || 1);
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
       add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2 | 0], ux, uz);
       // [BLDG-A19] 두 속성을 Object.assign 한 번으로(키 순서 sl → sc 같음)
@@ -80,7 +80,7 @@ export function createCivicProps(o) {
     on = want;
   };
   return createStreetProps({
-    ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 1600, radius: [850, 520], move: 80, target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
+    ...o, geometry: buildGeometry(true), maxCount: 1600, radius: [850, 520], move: 80, target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
     compute: placeCivicSteps,
     onRebuild: sync,
     onDispose: () => sync([]), // [BLDG-A5v] 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리 — 순서 무관)

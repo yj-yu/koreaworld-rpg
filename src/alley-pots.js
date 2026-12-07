@@ -28,7 +28,7 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 4) continue;
       const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = xi + dx / 2, mz = zi + dz / 2;
-      if (!on(mx + nx * 3, mz + nz * 3, 4, 6) && !on(mx + nx * 6, mz + nz * 6, 4, 6)) continue;
+      if (![3, 6].some(e => on(mx + nx * e, mz + nz * e, 4, 6))) continue;
       for (let t = 2; t < L - 2; t += 9) {
         const h = hash(xi + ux * t, zi + uz * t);
         if (h >= 0.35) continue;
@@ -61,6 +61,6 @@ function buildPotGeometry() {
 }
 
 export const createAlleyPots = o => createStreetProps({
-    ...o, name: 'alley-pots', geometry: buildPotGeometry(), morph: 'tub', alias: 'pots', maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true, ground: true,
+    ...o, geometry: buildPotGeometry(), morph: 'tub', alias: 'pots', maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true, ground: true,
     compute: placePotsSteps,
   });

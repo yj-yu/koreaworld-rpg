@@ -49,10 +49,9 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     const hv = hash(mx, mz), h = 1.5 + (3 - 1.5) * hv, y = f.st + 0.4;
     if (y + h > T) continue;
     const a = hv < 0.5 ? 0.9 : L - 0.9, px = f.ax + ux * a, pz = f.az + uz * a;
-    const o0 = 0.15, o1 = 0.15 + 0.6, t2 = 0.25 / 2;
     // 간판 자리 바로 안쪽도 같은 건물이어야 함(모서리 근처에서 맞벽 이웃으로 넘어가는 경우 생략)
     if (!pip(px - f.nx * 0.3, pz - f.nz * 0.3, own.pts)) continue;
-    const corners = [[o1, t2], [o1, -t2], [o0, t2], [o0, -t2], [(o0 + o1) / 2, 0]].map(([o, t]) => [px + f.nx * o + ux * t, pz + f.nz * o + uz * t]);
+    const corners = [[0.75, 0.125], [0.75, -0.125], [0.15, 0.125], [0.15, -0.125], [0.45, 0]].map(([o, t]) => [px + f.nx * o + ux * t, pz + f.nz * o + uz * t]);
     if (corners.slice(0, 2).some(([x, z]) => overRoad(x, z))) continue;
     if (corners.some(([x, z]) => bAt(x, z).some(b => b !== own && b.top > y && pip(x, z, b.pts)))) continue;
     out.push({ x: px, y, z: pz, yaw: Math.atan2(-f.nz, f.nx), h, s: [1, h, 1], col: f.col.map(c => c * 0.85) });
@@ -84,6 +83,6 @@ function buildSignGeometry() {
 //   간판 지오메트리에 uv가 없어 모든 화소가 uv(0,0)을 읽음 = 반복 감싸기 모서리 4텍셀 평균(위 흰 띠 2 + 아래 #3b4148 2 → 선형 약 0.52 중성 회색)
 //   세기 = 4s², s = 상가 재질 emissiveIntensity(environment가 프리셋 shopGlow로 설정: 낮 0.04 → 0.006(한 화소 단계 미만) · 새벽 0.12 · 노을 0.52 · 밤 1.15 → 5.3)
 export const createProjectingSigns = o => createStreetProps({
-    ...o, material: Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), name: 'projecting-signs', geometry: buildSignGeometry(), alias: 'signs', maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
+    ...o, material: Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), geometry: buildSignGeometry(), alias: 'signs', maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });

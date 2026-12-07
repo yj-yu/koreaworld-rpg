@@ -29,8 +29,8 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
     if (!isBuilding(b) || out.length >= maxCount) continue;
     yield;
     const P = b.pts, [cx, cz, s, n] = ring(P);
-    const area = Math.abs(s) / 2;
-    if (area < 60 || area > 600 || !hasTerrain(cx, cz)) continue;
+    if (Math.abs(s) < 120 || Math.abs(s) > 1200 || // [BLDG-A5ag] 면적 = |s|/2 비교를 2배로(÷2는 정확 — 같은 판정)
+        !hasTerrain(cx, cz)) continue;
     // [BLDG-A5af] 저층 방범창(B31 3위, 절차적 추정 — 실제 설치 여부 데이터 없음): Q = 다세대(k=2)면 워커 창 칸 목표 폭 3.3·(0.8 + 0.35·hr(13,13)), 아니면 false
     //   (false면 L / Q = Infinity라 아래 칸 수 비교가 항상 거짓 — 따로 k 검사 안 함)
     const gc = heightAt(cx, cz), hh = b.top - gc, Q = b.k === 2 && (2.64 + 1.155 * rnd(Math.round(cx * 13), Math.round(cz * 13)));
@@ -41,9 +41,9 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 2.5) continue;
       const ux = dx / L, uz = dz / L;
-      let nx = uz, nz = -ux; if (s < 0) { nx = -nx; nz = -nz; } // 워커와 같은 바깥 법선
+      const D = s < 0 ? -1 : 1, nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
       const mx = xi + dx / 2, mz = zi + dz / 2;
-      const facing = roadAt(mx + nx * 4, mz + nz * 4, 0, 6) || roadAt(mx + nx * 8, mz + nz * 8, 0, 6);
+      const facing = [4, 8].some(e => roadAt(mx + nx * e, mz + nz * e, 0, 6));
       const p = facing ? 0.55 : 0.2, bays = Math.max(1, Math.round(L / 3.3));
       const yaw = Math.atan2(nx, nz);
       for (let f = 1; f < rows; f++) {
@@ -60,7 +60,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
           if (hash(x * 1.7 + f, z * 1.3 - f) >= p) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝·중앙: 차도 위·다른 건물 안이면 생략
           const fx = x + nx * (0.05 + 0.3 + 0.1), fz = z + nz * (0.05 + 0.3 + 0.1), hw = 0.8 / 2 + 0.05;
-          const pts = [[fx, fz], [fx - ux * hw, fz - uz * hw], [fx + ux * hw, fz + uz * hw]];
+          const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);
           if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b))) continue;
           out.push({ x, y, z, yaw });
         }
@@ -76,14 +76,13 @@ export const placeUnits = opts => run(placeUnitsSteps(opts));
 function buildUnitGeometry() {
   const body = [0.72, 0.72, 0.66], grille = [0.16, 0.17, 0.18], steel = [0.22, 0.23, 0.24]; // 선형 색(lin(0.86..) 근사)
   const parts = [], add = (g, rgb) => parts.push([g, rgb]);
-  const W = 0.8, H = 0.6, D = 0.3, GAP = 0.05;
-  add(new THREE.BoxGeometry(W, H, D).translate(0, H / 2, GAP + D / 2), body);
-  add(new THREE.PlaneGeometry(0.42, 0.42).translate(-0.13, H / 2, GAP + D + 0.004), grille); // 팬 그릴(앞면 왼쪽)
+  add(new THREE.BoxGeometry(0.8, 0.6, 0.3).translate(0, 0.3, 0.2), body);
+  add(new THREE.PlaneGeometry(0.42, 0.42).translate(-0.13, 0.3, 0.354), grille); // 팬 그릴(앞면 왼쪽)
   // 철제 삼각 받침: 벽(z=0) 위 0.35m 아래 꼭짓점 → 본체 밑면 앞끝, 양면(±X 법선) 각 1장
-  for (const x of [-W / 2 + 0.08, W / 2 - 0.08]) {
+  for (const x of [-0.32, 0.32]) {
     // [BLDG-A19] 법선은 감기 방향으로 계산(+X 면·−X 면, 저장 값 ±1·0 비트 동일 — 정적 해시로 확인)
     const tri = v => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; };
-    add(tri([x, 0, 0, x, 0, GAP + D, x, -0.35, 0]), steel); add(tri([x, 0, 0, x, -0.35, 0, x, 0, GAP + D]), steel);
+    add(tri([x, 0, 0, x, 0, 0.35, x, -0.35, 0]), steel); add(tri([x, 0, 0, x, -0.35, 0, x, 0, 0.35]), steel);
   }
   // [BLDG-A5af] 방범창 세로 창살 12개(로컬 폭 1 × 높이 1, 인스턴스 크기로 창 크기). 벽 뒤 z = −0.09, 법선 −Z(scale z −1: 감기 방향은 +Z 그대로) —
   //   방범창 항목의 거울 행렬(s z −1)이 위치를 벽 앞 +0.09로, 법선을 바깥으로 돌림(거울은 감기를 뒤집으므로 앞면이 바깥을 향함). 실외기와 한 메시라 DC 0
@@ -92,7 +91,7 @@ function buildUnitGeometry() {
 }
 
 export const createWallUnits = o => createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
-    ...o, name: 'wall-ac-units', geometry: buildUnitGeometry(), alias: 'units', maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
+    ...o, geometry: buildUnitGeometry(), alias: 'units', maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow) · 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
   });

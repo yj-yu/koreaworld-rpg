@@ -53,7 +53,7 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
     yield;
     if (![4, 5, 6].includes(r.c) || r.bridge || !r.pts || r.pts.length < 2) continue;
     const side = hash(r.pts[0][0], r.pts[0][1]) < 0.5 ? 1 : -1, off = r.w / 2 + 1.2;
-    let a = 17, last = null; // [T59b] last: 이 길에서 직전에 선 기둥
+    let a = 17, last = null, ends = [r.pts[0], r.pts.at(-1)]; // [T59b] last: 이 길에서 직전에 선 기둥
     for (let i = 1; i < r.pts.length && out.length < maxCount; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.01) continue;
@@ -64,7 +64,7 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
         if (near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3)) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
         //   — 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
-        const J = 8, ends = [r.pts[0], r.pts.at(-1)];
+        const J = 8;
         const endNear = (ex, ez, s) => Math.hypot(ex - x, ez - z) < J && !(Math.abs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Math.hypot(e[0] - ex, e[1] - ez) < 0.5));
         if (near(qx, qz, J, s => s.r !== r && (Math.abs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
         if (isBlocked(x, z)) continue;
@@ -90,12 +90,7 @@ function buildPoleGeometry() {
   ], [3, 0, 7, 0]); // 변압기 정점(3번 부품): 기본 위치는 기둥 속 한 점으로 접고, morph 0번(상대값)이 펼친 위치
 }
 
-const edge = (x, z, P) => {
-  for (let i = 0, j = P.length / 2 - 1; i < P.length / 2; j = i++) {
-    if (segD(x, z, P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1]) < 0.4) return true;
-  }
-  return false;
-};
+const edge = (x, z, P) => P.some((v, i) => !(i & 1) && segD(x, z, P[(i || P.length) - 2], P[(i || P.length) - 1], v, P[i + 1]) < 0.4);
 
 // [T59b] 전선 정점(청크 캐시): 선 중점이 충돌체 안이면 그 쌍 생략
 //   + 지시보다 엄격히: 두 가닥 각 11점(1/12 간격) 중 그 지점 전선 높이보다 높은 충돌체 안에 든 점이 있으면 생략(전선 아래 낮은 건물은 허용)
@@ -121,7 +116,8 @@ function* addWires(poles, bAt) {
   return poles;
 }
 
-export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, isLowSpec }) {
+export function createStreetPoles(o) { // [BLDG-A5ag] o를 공용부에 그대로(...o) — 새로 넘어가는 키는 heightAt뿐이고 이 compute는 ctx H를 안 씀
+  const { scene, manifest, heightAt } = o;
   const maxCount = 1500;
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
@@ -135,13 +131,12 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
   wireGeo.setDrawRange(0, 0);
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1c1d1f });
   const wires = new THREE.LineSegments(wireGeo, wireMat);
-  wires.name = 'street-pole-wires';
   wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
   scene.add(wires);
   warm(wires); // [BLDG-A5o] 전선 지오메트리도 생성 직후 첫 렌더에 GPU로(그리기 범위 0)
   let wireN = 0;
   const props = createStreetProps({
-    scene, streamer, coll, isLowSpec, name: 'street-poles', geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
+    ...o, geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
     *compute({ own, roads, bAt, ter }) {
       // 충돌체(0.4m 여유로 안·가장자리 — streamer collider.push와 같은 반경)·지형·랜드마크·캠퍼스·궁궐 정문
       const isBlocked = (x, z) => !ter(x, z) ||

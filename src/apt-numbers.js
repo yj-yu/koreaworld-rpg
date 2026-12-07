@@ -42,7 +42,7 @@ export function createAptNumbers(o) {
   p.array.fill(0); geo.morphTargetsRelative = true;
   const m = new THREE.Matrix4(), mo = { morphTargetInfluences: Array(G).fill(0) };
   return createStreetProps({
-    ...o, name: 'apt-numbers', geometry: geo, material: new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), /* 흰 글자라 색공간 무관 */ alphaTest: 0.5, color: 0x33415c }),
+    ...o, geometry: geo, material: new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), /* 흰 글자라 색공간 무관 */ alphaTest: 0.5, color: 0x33415c }),
     maxCount: 800, radius: [700, 350], move: 120, target: 'coll', morph: 1, mo, // [BLDG-A5v] 공용부가 count=maxCount일 때 mo(11개)로 morph 텍스처 미리 할당(기본 write 대신 아래 write)
     compute: placeNumbersSteps,
     write: (q, i, mesh) => { mesh.setMatrixAt(i, m.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z)); mo.morphTargetInfluences.fill(0)[q.g] = 1; mesh.setMorphAt(i, mo); },

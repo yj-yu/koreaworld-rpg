@@ -1,7 +1,7 @@
 // [B7] 거리 소품 공용부 — 메인 스레드 절차 배치(워커 무수정)용 청크 캐시 · 격자 색인 · InstancedMesh 관리
 // 쓰는 곳: src/street-poles.js(T59·T59b), src/projecting-signs.js(T63), src/wall-units.js(T64). 지연 청크 진입점은 src/street-props-bundle.js
 //
-// createStreetProps({ scene, streamer, coll, isLowSpec, name, geometry, material, maxCount, radius: [기본, 저사양], move, target, compute, write, onRebuild })
+// createStreetProps({ scene, streamer, coll, isLowSpec, geometry, material, maxCount, radius: [기본, 저사양], move, target, compute, write, onRebuild })
 //   compute(ctx) → 청크 하나의 배치 결과 배열(또는 null). 청크마다 한 번만 부른다(캐시).
 //     [B8] 생성기 함수(function*)여도 됨: 중간중간 yield하면 공용부가 프레임당 시간 예산(SLICE ms) 안에서만 진행시키고
 //          다음 프레임에 이어 감(return 값이 결과). 무거운 청크 하나가 한 프레임을 넘기지 않게 하는 용도
@@ -40,9 +40,9 @@ export function pip(x, z, P) {
 // [BLDG-A5j] 6개 소품 모듈 공용 보조(중복 제거, 식·연산 순서는 원래와 같음 — 배치 해시 동일 확인)
 //   segD: 점–선분 거리 · run: 생성기 끝까지 실행 · isBldg: 지상 건물 충돌체(옥상 부속·물탱크 제외)
 //   ring(P, H?): 다각형 [중심 x, z, 면적×2(부호), 꼭짓점 수, (H 주면) 꼭짓점 지반 합, 최저 지반]
-export const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
+export const segD = (x, z, ax, az, bx, bz, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))) => Math.hypot(x - ax - t * dx, z - az - t * dz);
 // edge(P, i, n): i번 변 [xi, zi, dx, dz, 길이, xj, zj]
-export const edge = (P, i, n) => { const j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi; return [xi, zi, dx, dz, Math.hypot(dx, dz), xj, zj]; };
+export const edge = (P, i, n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi) => [xi, zi, dx, dz, Math.hypot(dx, dz), xj, zj];
 export const run = it => { let r; while (!(r = it.next()).done); return r.value; };
 export const isBldg = b => !b.tank && b.bx === undefined && b.pts?.length >= 6;
 export function ring(P, H) {
@@ -130,9 +130,9 @@ export const gridIndex = (items, box) => run(gridSteps(items, box));
 //   rd = 길 색인 하나(c ≤ 9, 상자 ±(폭/2 + 0.3)): 쓰는 곳은 모두 hi(5·6)·다리 제외를 조회 인자로 줌 → 거리·등급 판정이 정확해 전 레이어별 색인(c ≤ 5·6, pad 0·0.3)과 결과 같음
 //   어느 레이어든 반경 밖(+2칸)으로 지우는 청크면 함께 지움(공용 입력은 재계산할 때만 쓰므로 지워져도 다시 만들 뿐)
 const NB = new Map();
-export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, name, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
+export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
   const useShop = target === 'shop';
-  const mesh = new THREE.InstancedMesh(geometry, material, maxCount);
+  const mesh = new THREE.InstancedMesh(geometry, material, maxCount); // [BLDG-A5ag] mesh.name 제거(디버그 전용, 코드·테스트 사용처 없음 — totalJS)
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   write ||= (it, i) => {
     mesh.setMatrixAt(i, it.s ? m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)) : m4.makeRotationY(it.yaw).setPosition(it.x, it.y, it.z));
@@ -140,7 +140,6 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (morph) { mo.morphTargetInfluences[0] = it[morph] ? 1 : 0; mesh.setMorphAt(i, mo); }
   };
   if (morph) mesh.setMorphAt(0, mo); // count = maxCount인 지금 — setMorphAt은 첫 호출 때 그 순간 count 행으로 텍스처를 만든다
-  mesh.name = name;
   mesh.count = 0;
   mesh.receiveShadow = shadow; // [BLDG-A5v] 실외기는 false
   if (col) mesh.setColorAt(0, c); // [BLDG-A5v] instanceColor 버퍼 maxCount로 미리 할당(간판·입간판, c = 흰색)
@@ -226,7 +225,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
       for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
     // 반경에서 멀어진 청크 캐시는 버림
-    for (const k of cache.keys()) { const [tx, tz] = k.split(',').map(Number); if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // [B26] 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦 — 결과 같음)
+    for (const k of cache.keys()) { const [tx, tz] = k.split(','); /* [BLDG-A5ag] 문자열 대 수 비교는 수로 변환 — map(Number) 생략 */ if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // [B26] 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦 — 결과 같음)
     if (!full && !fresh) { placed = prev; return; }
     if (late() && !held) { held = due = pending = true; placed = prev; return; } // [BLDG-C14] 재리뷰3 nit 1: 마감 뒤 인스턴스 쓰기·onRebuild는 다음 프레임 첫머리로(연속 두 번은 미루지 않음 — 굶음 방지)
     held = false;
