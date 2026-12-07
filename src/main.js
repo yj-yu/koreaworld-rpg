@@ -821,8 +821,8 @@ function updateWalk(dt) {
   const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
   const g = roof > terrain ? roof : terrain;
   const wasAir = !st.onGround;
-  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m)
-  if (keys.has('Space') && st.onGround) { st.vy = g === roof && coll.lastRoof?.tank ? 10 : 6; st.onGround = false; }
+  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m) · [BLDG-C39] 한옥 기와지붕(gw) 위도 같은 도약 — 북촌 지붕 건너뛰기(놀이 규칙, 실물 근거 아님)
+  if (keys.has('Space') && st.onGround) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : 6; st.onGround = false; }
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
