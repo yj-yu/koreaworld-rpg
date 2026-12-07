@@ -7,6 +7,8 @@
  *     이 스크립트는 각 HLOD 블록을 같은 청크의 원래 건물과 맞추고, 워커 Near/Mid와 같은 해시·팔레트로
  *     외벽색을 구한다(src/chunk-worker.js: wc = pal[floor(r · pal.length)], r = rnd(round(cx·3), round(cz·3)),
  *     cx·cz = 꼭짓점 평균, 유리는 GLASS, 나머지는 WALL[k] || WALL[0]).
+ *   [BLDG-C21b] 유리 판정·해시는 워커와 같은 src/chunk-format.js의 procGlass·rnd를 import한다(데이터 플래그 + 용도·높이·
+ *     두 번째 해시 r2의 절차적 유리, fill 제외). C21판은 BFLAG_GLASS만 봐서 2,040블록(15.3%) 외벽색이 워커와 달랐음(5차 재리뷰 important 1).
  *
  * ⚠ 워커 팔레트(src/chunk-worker.js의 GLASS · WALL)나 해시를 바꾸면 이 스크립트를 다시 실행해야 한다.
  *   팔레트는 워커 소스에서 읽으므로 스크립트 수정은 필요 없다.
@@ -20,14 +22,15 @@
  * 사용: node scripts/recolor-hlod.mjs            → public/chunks/hlod.bin 덮어쓰기
  *       node scripts/recolor-hlod.mjs --check    → 쓰지 않고 통계와 크기만 출력
  *       node scripts/recolor-hlod.mjs --out <경로>
+ *       node scripts/recolor-hlod.mjs --dir <청크 폴더>   → 그 폴더의 c_*.bin·hlod.bin(build-seoul-25gu.mjs가 SEOUL_CHUNKS_OUT으로 부를 때)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_GLASS, CHUNK_SIZE } from '../src/chunk-format.js';
+import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_FILL, CHUNK_SIZE, rnd, procGlass } from '../src/chunk-format.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const CD = path.join(ROOT, 'public/chunks');
+const CD = process.argv.includes('--dir') ? path.resolve(process.argv[process.argv.indexOf('--dir') + 1]) : path.join(ROOT, 'public/chunks');
 const args = process.argv.slice(2);
 const CHECK = args.includes('--check');
 const OUT = args.includes('--out') ? path.resolve(args[args.indexOf('--out') + 1]) : path.join(CD, 'hlod.bin');
@@ -43,12 +46,6 @@ const cut = (a, b) => {
 const { GLASS, WALL } = new Function(`${cut('const GLASS = ', '\nconst ')}\n${cut('const WALL = ', '\n};') + '\n};'}\nreturn { GLASS, WALL };`)();
 if (!Array.isArray(GLASS) || !WALL[0]) throw new Error('워커 팔레트 형식이 예상과 다름');
 
-// src/chunk-worker.js rnd와 같은 해시
-function rnd(a, b) {
-  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
-  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const toByte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
 
@@ -84,7 +81,8 @@ const out = blocks.map(b => {
   }
   if (!best) { unmatched++; return b; }
   matched++;
-  const pal = (best.o.flags & BFLAG_GLASS) ? GLASS : (WALL[best.o.k] || WALL[0]);
+  const o = best.o, glass = !(o.flags & BFLAG_FILL) && procGlass(o.flags, o.k, o.h, rnd(Math.round(best.cz * 5), Math.round(best.cx * 2))); // [BLDG-C21b] 워커 glass와 같은 판정(궁궐 문 예외는 h≥16 HLOD 대상 밖)
+  const pal = glass ? GLASS : (WALL[o.k] || WALL[0]);
   const c = pal[Math.floor(rnd(Math.round(best.cx * 3), Math.round(best.cz * 3)) * pal.length)];
   const nb = { ...b, r: toByte(c[0]), g: toByte(c[1]), b: toByte(c[2]) };
   if (nb.r !== b.r || nb.g !== b.g || nb.b !== b.b) changed++;

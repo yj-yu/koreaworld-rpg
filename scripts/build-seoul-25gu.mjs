@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
@@ -965,6 +966,9 @@ async function main() {
 
   const hlodBuf = chunkFmt.encodeHLOD(hlodBlocks);
   fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
+  // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시·팔레트·절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). 크기 불변이라 아래 manifest 값은 그대로 맞음.
+  //   워커 팔레트·유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
+  execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'recolor-hlod.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
 
   // 25개 자치구 실제 상가 한글 간판 컴파일
   const SHOP_CAT = { food: 0, retail: 1, medical: 2, edu: 3, service: 4, etc: 5 };

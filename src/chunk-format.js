@@ -38,6 +38,15 @@ export function packRoofFlags(baseFlags, roofIdx) {
   return (baseFlags & 0x03) | ((idx << BFLAG_ROOF_SHIFT) & BFLAG_ROOF_MASK);
 }
 
+// [BLDG-C21b] 워커(src/chunk-worker.js)와 HLOD 후처리(scripts/recolor-hlod.mjs)가 함께 쓰는 건물 해시·절차적 유리 판정 — 정의는 여기 한 곳(5차 재리뷰 important 1: 후처리가 BFLAG_GLASS만 보고 이 판정을 빠뜨려 HLOD 2,040블록 외벽색 불일치)
+export function rnd(a, b) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// 유리 외벽: 데이터 플래그 또는 용도·높이·두 번째 해시 r2 = rnd(round(cz·5), round(cx·2))(cx·cz = 풋프린트 꼭짓점 평균). 궁궐 문·fill 예외는 호출 쪽
+export const procGlass = (flags, k, h, r2) => !!(flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3);
+
 export function unpackRoofIndex(flags) {
   return (flags & BFLAG_ROOF_MASK) >>> BFLAG_ROOF_SHIFT;
 }

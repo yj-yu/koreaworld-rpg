@@ -2,8 +2,8 @@
 import earcut from './earcut.js';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
-  BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
-  ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle,
+  BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+  ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle, rnd, procGlass, // [BLDG-C21b] rnd·procGlass는 chunk-format 공용(HLOD 후처리와 같은 판정)
 } from './chunk-format.js';
 let G = null;
 let OV = null;
@@ -69,11 +69,6 @@ function coverAt(x, z) {
   return c >= 0 ? c : OV ? Math.max(0, cvAt(OV, x, z, OV.nx, OV.nz)) : 0;
 }
 
-function rnd(a, b) {
-  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
-  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
 
 
 function buildTerrainTileMesh(demBuf) {
@@ -557,7 +552,7 @@ function buildChunkMesh(buf, lod) {
     const gc = heightAt(cx, cz);
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
     const r = hr(3, 3), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
-    const glass = !palaceGate && !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    const glass = !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
     const roofIdx = unpackRoofIndex(b.flags);
