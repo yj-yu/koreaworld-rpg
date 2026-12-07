@@ -304,15 +304,10 @@ function makeRoadIndex(roads, maxCls = 4) {
       grid.add(Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw, [ax, az, bx, bz, hw]);
     }
   }
-  return (x, z, pad = 0) => {
-    for (const [ax, az, bx, bz, hw] of grid.at(x, z)) {
-      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
-      let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0;
-      t = Math.max(0, Math.min(1, t));
-      if (Math.hypot(x - ax - t * dx, z - az - t * dz) < hw + pad) return true;
-    }
-    return false;
-  };
+  return (x, z, pad = 0) => grid.at(x, z).some(([ax, az, bx, bz, hw]) => {
+    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = Math.max(0, Math.min(1, L ? ((x - ax) * dx + (z - az) * dz) / L : 0));
+    return Math.hypot(x - ax - t * dx, z - az - t * dz) < hw + pad;
+  });
 }
 
 function ribbon(B, P, w, dy, col, off, uvScale = 0, detail = 0) {
@@ -643,13 +638,13 @@ function buildChunkMesh(buf, lod) {
       }
       if (cano && detailFacade && L >= 12) {
         // [BLDG-B] 학교·공공 정면 현관 캐노피(절차적 추정 — 실측 아님): 도로(외벽 4.5m 앞 ±2m — 사이에 부속 건물 끼지 않게)에 바로 면한 12m+ 첫 변 중앙, 1층 층고선(지면 2.6m 이상) 돌출 판 5×3m
-        //   판(외벽 0.1~2.9m 앞 사각형)이 도로·건물에 걸리면 생략하고 다음 변 시도. 밑면 사각형 별도(아래에서 보이게)
+        //   판(외벽 0.1~3.0m 앞 사각형 — [BLDG-A5c] 그린 판 바깥 끝 3.0m까지)이 도로·건물에 걸리면 생략하고 다음 변 시도. 밑면 사각형 별도(아래에서 보이게)
         const qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
-        if (onRoad(qx + nx * 3, qz + nz * 3, 2) && free(rect4(qx, qz, 2.5, 1.4, ux, uz))) {
+        if (onRoad(qx + nx * 3, qz + nz * 3, 2) && free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) {
           const cy = Math.max(gc + floorA, heightAt(qx, qz) + 2.6), R = rect4(qx, qz, 2.5, 1.5, ux, uz), q = [0, 2, 4, 6].map(i => detB.v(R[i], cy, R[i + 1], 0, -1, 0, ...AC_COL, 0.06, 0.06));
           cano = 0; box(detB, qx, cy, qz, 5, 0.3, 3, AC_COL, ux, uz); detB.tri(q[0], q[1], q[2], 0, -1, 0); detB.tri(q[0], q[2], q[3], 0, -1, 0);
           // [BLDG-B] 공공(k=7) 국기 게양대 3본(절차적 추정): 캐노피 옆(변 방향 3.3~5.5m) 외벽 3m 앞, 0.15m 기둥 9m — 도로·건물 위 기둥은 생략, 밑면은 제자리 지반
-          if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5; if (free([px, pz])) box(detB, px, heightAt(px, pz), pz, 0.15, 9, 0.15, AC_COL); }
+          if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) box(detB, px, Math.max(...[0, 2, 4, 6].map(i => heightAt(R[i], R[i + 1]))), pz, 0.15, 9, 0.15, AC_COL); } // [BLDG-A5c] 기둥 네 모서리 모두 도로·건물 밖일 때만, 밑면은 모서리 지반 최고점(경사지에서 묻히지 않게)
         }
       }
       if (detailFacade) {
@@ -724,9 +719,9 @@ function buildChunkMesh(buf, lod) {
       const face = (pts, wall) => { // [ex,ez]: 밑변(pts 0→1)의 바깥 수평 법선, wall: [T48] 수직 박공벽(외벽색)
         const [x0e, , z0e] = pts[0], [x1e, , z1e] = pts[1];
         let ex = z1e - z0e, ez = -(x1e - x0e); const l = Math.hypot(ex, ez); ex /= l; ez /= l; if (((x0e + x1e) * 0.5 - mx) * ex + ((z0e + z1e) * 0.5 - mz) * ez < 0) { ex = -ex; ez = -ez; }
-        const nl = wall ? 1 : Math.hypot(ex * hipRise, run, ez * hipRise), fnx = wall ? ex : ex * hipRise / nl, fny = wall ? 0 : run / nl, fnz = wall ? ez : ez * hipRise / nl;
-        const c = wall ? wc : hc, sh = wall ? 1 : 0.82 + 0.18 * fny;
-        quad(wallB, pts, fnx, fny, fnz, c[0] * sh, c[1] * sh, c[2] * sh);
+        const nl = Math.hypot(ex * hipRise, run, ez * hipRise), fy = run / nl;
+        const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, hc, 0.82 + 0.18 * fy];
+        quad(wallB, pts, fnx, fny, fnz, ...c.map(v => v * sh));
       };
       face([[ax, top, az], [bx, top, bz], [r2x, ry, r2z], [r1x, ry, r1z]]);
       face([[qx, top, qz], [dx2, top, dz2], [r1x, ry, r1z], [r2x, ry, r2z]]);
@@ -896,13 +891,13 @@ function buildChunkMesh(buf, lod) {
       const gx = gX0 + i * cell, gz = gZ0 + j * cell;
       const cv = coverAt(gx, gz);
       const r = rnd(i, j);
-      if (!(cv === 1 && r < 0.36 || cv === 2 && r < 0.12 || cv === 5 && r < 0.05)) continue;
+      if (!(r < [0, 0.36, 0.12, 0, 0, 0.05][cv])) continue; // 피복별 나무 확률(숲 36%·초지 12%·5번 5%, 나머지·범위 밖 0)
       const x = gx + (rnd(j, i) - 0.5) * 9;
       const z = gz + (rnd(i + 7, j) - 0.5) * 9;
       if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE || inLandmarkPlaza(x, z) || onRoad(x, z, 2.0) || coll.some(b => !(x < b.x0 - 1.5 || x > b.x1 + 1.5 || z < b.z0 - 1.5 || z > b.z1 + 1.5) && pointInPoly(x, z, b.pts))) continue;
       const y = heightAt(x, z);
       if (y > 560 && rnd(i, j + 3) < 0.6) continue;
-      const kind = cv === 1 ? (rnd(i + 1, j) < 0.6 ? 0 : 1) : 1;
+      const kind = cv !== 1 || rnd(i + 1, j) >= 0.6;
       const hgt = cv === 1 ? 9 + rnd(i, j + 1) * 8 : 5 + rnd(i, j + 1) * 5;
       const arr = kind ? trees1 : trees0;
       arr.push(x, y - 0.6, z, hgt, kind ? hgt * 0.5 : hgt * 0.36, rnd(i + 2, j) * 6.28);

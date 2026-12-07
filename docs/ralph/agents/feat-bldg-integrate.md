@@ -30,3 +30,13 @@
 - 외벽 정점 `wv(j, y, f)`: v 좌표 `(y − gc)/floorA`를 안에서 계산(vb·va·vt 상수 제거, 같은 식).
 - 나무 배치 검사 한 줄로(`inLandmarkPlaza`를 some으로, 건물 검사 `coll.some`), 한강 마스킹 도로 분기 통합.
 - 시도했다가 되돌림(gzip이 커짐): 모임지붕 꼭짓점 배열 공유(+22B), 용마루 반길이 변수(+3B).
+
+- 2026-12-07 09:50Z | [BLDG-A5c] civic 회귀 2항목 해소(공공 국기 게양대·현관 캐노피) | worker(zlib.gzipSync) 15,320→**15,318B**(순 −2B, 가드 15,360B) · `gzip -9c` 15,211→15,218B / DC 106 / 삼각형 1,164,359→1,164,319 / totalJS 359.7KB · build·audit(buildingOverlap 0, buildingOnRoadNonBridge 0)·perf exit 0 | `tests/worker-geometry-check.mjs --all --baseline`: underground `det detail=10000 colored` 37→**9**(기준선 9) · lowOverRoad `det detail=10000 colored` 127→**0**(기준선 0) · inBuilding `detail=10000 colored` 33→32 · 남은 회귀는 `inBuilding det detail=2 gray0.4 +5`(bldg-a 담당, 손대지 않음 → 그래서 exit 1) · 유형 총계 underground 9 / inBuilding 125 / lowOverRoad 0 / flipped 0 | 완료
+
+### A5c 원인과 조치
+- 서명 색 [0.72,0.72,0.65] = `AC_COL`(lin 0.86,0.86,0.82), detail 10000 = detB 박스. 표본 좌표가 0.15m 상자·1.1m 간격 → [BLDG-B] 공공(k=7) **국기 게양대**. 남은 9개(지면 위 2.1~2.4m, 두께 0.3m·윗면 0.8배 색) → [BLDG-B] **현관 캐노피**.
+- 게양대 underground: 밑면을 기둥 중심 지반 높이에 두어 경사지에서 오르막 쪽 모서리가 0.07~0.16m 묻힘 → 밑면을 네 모서리 지반 최고점으로(내리막 쪽은 몇 cm 뜰 수 있음, 밑면 없는 기둥이라 거의 안 보임).
+- 게양대 lowOverRoad: `free([px, pz])`가 중심점만 검사해 모서리(±0.075m)가 차도에 걸림 → `free(rect4(px, pz, 0.075, 0.075, 1, 0))` 네 모서리 검사.
+- 캐노피 lowOverRoad: 생략 검사 사각형이 외벽 0.1~2.9m 앞(반깊이 1.4m)인데 그린 판은 0~3.0m → 바깥 0.1m 띠가 차도 위로 → 검사 사각형을 0.05m 바깥으로 옮겨 반깊이 1.45m(외벽 0.1~3.0m 앞, 벽 쪽 0.1m 여유는 그대로).
+- 생략된 인스턴스(전체 청크 near): 게양대 ≈2,192→2,131(−2.8%), 캐노피 ≈2,158→2,111(−2.2%) — 기능 유지. 바뀐 출력은 near LOD 551청크뿐(mid·지형 불변).
+- 바이트 상쇄용 같은 출력 리팩터(기능 수정만 넣은 판과 전 청크 해시 일치 확인): makeRoadIndex 조회를 some으로, 나무 kind를 불리언으로, 피복별 나무 확률을 표로, 모임지붕 면 법선·색 분기를 배열 하나로.
