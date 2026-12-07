@@ -28,7 +28,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt }) {
   let nb = 0;
   for (const b of B) {
     const k = b.k;
-    if (k !== 4 && k !== 5 && k !== 7) continue;
+    if (!(178 >> k & 1)) continue; // k = 1(아파트, [B23])·4·5·7
     if (++nb % 4 === 0) yield;
     const P = b.pts, [cx, cz, s, n, gs, gmin] = ring(P, heightAt);
     const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
@@ -49,6 +49,10 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt }) {
       const [xi, zi, dx, dz, L, xj, zj] = edge(P, i, n);
       if (L < 12) continue;
       const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * dz / L, nz = -sg * dx / L, qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
+      if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 3.2×0.25×2m 판, 밑면 = 그 자리 지반 + 2.5m
+        if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = heightAt(px, pz) + 2.6; if (free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
+        continue;
+      }
       if (!onRoad(qx + nx * 3, qz + nz * 3, 2) || !free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) continue;
       add(qx, Math.max(gc + fA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC, ux, uz);
       if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Math.max(...[0, 2, 4, 6].map(i => heightAt(R[i], R[i + 1]))), pz, 0.15, 9, 0.15, AC); }
@@ -70,7 +74,7 @@ export function createCivicProps(o) {
     on = want;
   };
   return createStreetProps({
-    ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 600, radius: [850, 520], move: 80, target: 'coll',
+    ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 1600, radius: [850, 520], move: 80, target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
     compute: placeCivicSteps,
     onRebuild: sync,
     onDispose: () => sync([]), // [BLDG-A5v] 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리 — 순서 무관)
