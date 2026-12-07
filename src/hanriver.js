@@ -1,4 +1,5 @@
-// 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 3D (단 3 Draw Calls)
+// 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 3D (주간 3 · 노을/야간 4 Draw Calls)
+// [R09] 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠·노을 윤슬 강화(셰이더, 0 call), 저사양은 둘 다 생략
 // [SENTINEL-10] 교량은 src/han-bridge-data.js 지형 접합 프로파일(시점램프→수평상판→종점램프)로 스윕 생성
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -8,7 +9,23 @@ import { HAN_BRIDGE_PROFILES, deckYAt } from './han-geo.js';
 
 export { HAN_RIVER_SPINE, HAN_BRIDGES };
 
-function createWaterMaterial() {
+// [R09] 교량별 야간 경관 조명 색 (공개 야경 사진 기반 양식화 — 실제 연출 프로그램·색 순서는 추정, 철교 4개는 제외)
+const BRIDGE_LIGHT = {
+  '반포대교': 'rainbow', '성수대교': [0xb06cff, 0x3fd6ff], '올림픽대교': [0xffd27a, 0xfff2d0], '가양대교': [0x3f9bff, 0x7cc4ff],
+  '동작대교': [0xffb45c, 0xffd79a], '한강대교': [0xffc46b, 0xffe2a8], '성산대교': [0x6fe3c8, 0xffffff], '방화대교': [0x4fd0ff, 0xffffff],
+  '월드컵대교': [0xffffff, 0x8fd0ff], '마포대교': [0xe8f2ff, 0x9cc8ff], '청담대교': [0x58e0a0, 0xc8ffe8], '잠실대교': [0xff8a5c, 0xffd0a0],
+  '영동대교': [0xff6fa8, 0xffc8dc], '동호대교': [0xffa64d, 0xffe0b0],
+};
+const RAIL = /철교$/;
+const _lc = new THREE.Color(), _lc2 = new THREE.Color();
+function bridgeLightColor(name, s, len) {
+  const p = BRIDGE_LIGHT[name];
+  if (p === 'rainbow') return _lc.setHSL((s / len) * 0.85 % 1, 0.9, 0.6);
+  if (p) return _lc.setHex(p[0]).lerp(_lc2.setHex(p[1]), 0.5 + 0.5 * Math.sin(s * 0.02));
+  return _lc.setHex(0xffe3b0);
+}
+
+function createWaterMaterial(lit) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
@@ -17,7 +34,13 @@ function createWaterMaterial() {
       uWaterShallow: { value: new THREE.Color(0x286487) },
       uSkyTint: { value: new THREE.Color(0x9ec5e6) },
       uSunColor: { value: new THREE.Color(0xfff1d6) },
+      uGlint: { value: 0.85 },   // 태양 윤슬 강도 (노을 강화)
+      uRefl: { value: 0 },        // 교량 조명 반사 (노을 0.5 · 야간 1 · 저사양/주간 0)
+      uBrA: { value: new Float32Array(lit.flatMap(l => l.a)) }, // vec4[NB] 평탄 배열: x1, z1, ux, uz
+      uBrB: { value: new Float32Array(lit.flatMap(l => l.b)) }, // 수면 구간 s0, s1, 반폭, 무지개 플래그
+      uBrC: { value: new Float32Array(lit.flatMap(l => l.c)) }, // vec3[NB] 대표색
     },
+    defines: { NB: lit.length },
     vertexShader: `
       varying vec3 vWorldPos;
       void main() {
@@ -33,6 +56,10 @@ function createWaterMaterial() {
       uniform vec3 uWaterShallow;
       uniform vec3 uSkyTint;
       uniform vec3 uSunColor;
+      uniform float uGlint, uRefl;
+      uniform vec4 uBrA[NB];
+      uniform vec4 uBrB[NB];
+      uniform vec3 uBrC[NB];
       varying vec3 vWorldPos;
 
       void main() {
@@ -50,10 +77,37 @@ function createWaterMaterial() {
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
         vec3 H = normalize(normalize(uSunDir) + V);
         float spec = pow(max(dot(N, H), 0.0), 96.0);
+        // 넓은 윤슬 띠 (노을 저고도 태양 반사 기둥)
+        float glint = pow(max(dot(N, H), 0.0), 18.0) * smoothstep(0.35, 0.9, w1 * w2 + 0.4);
 
         vec3 base = mix(uWaterDeep, uWaterShallow, wave * 0.45);
-        vec3 col = mix(base, uSkyTint, clamp(fresnel * 0.72, 0.0, 0.78));
-        col += uSunColor * spec * 0.85;
+        vec3 col = mix(base, uSkyTint, clamp(fresnel * (0.72 + uRefl * 0.18), 0.0, 0.86));
+        col += uSunColor * (spec * uGlint + glint * uGlint * 0.35);
+        if (uRefl > 0.0) {
+          // 교량 조명 반사: 난간등(16m 간격)마다 카메라 쪽으로 길게 늘어나는 물결 흔들림 기둥 (수면 구간만, 미분 기반 앤티에일리어싱)
+          vec2 cam = cameraPosition.xz;
+          vec3 acc = vec3(0.0);
+          for (int i = 0; i < NB; i++) {
+            vec2 o = uBrA[i].xy, u = uBrA[i].zw;
+            vec2 rel = vWorldPos.xz - o;
+            float s = dot(rel, u);
+            if (s < uBrB[i].x || s > uBrB[i].y) continue;
+            vec2 nrm = vec2(-u.y, u.x);
+            float lat = dot(rel, nrm), side = dot(cam - o, nrm);
+            float d = max(abs(lat) - uBrB[i].z, 0.0);
+            if (d > 160.0) continue;
+            float toward = step(0.0, lat * side);            // 카메라와 같은 쪽 수면만 길게
+            float L = mix(8.0, 22.0 + clamp(abs(side) * 0.1, 0.0, 90.0), toward);
+            float sp = (s + (w1 - w2) * 3.5) / 16.0;
+            float aa = clamp(fwidth(sp) * 1.5, 0.0, 1.0);
+            float pk = mix(pow(0.5 + 0.5 * cos(sp * 6.2832), 6.0), 0.25, aa);
+            float br = 0.5 + 0.5 * sin(d * 0.32 - uTime * 1.7 + w1 * 5.0);
+            br = mix(smoothstep(0.15, 0.85, br), 0.5, clamp(fwidth(d * 0.32) * 1.5, 0.0, 1.0));
+            vec3 c = uBrB[i].w > 0.5 ? clamp(abs(mod((s - uBrB[i].x) / (uBrB[i].y - uBrB[i].x) * 5.1 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0) : uBrC[i];
+            acc += c * exp(-d / L) * (0.3 + 0.7 * toward) * pk * (0.45 + 0.55 * br);
+          }
+          col += acc * uRefl * 2.2;
+        }
         gl_FragColor = vec4(col, 0.96);
       }
     `,
@@ -147,8 +201,17 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   const group = new THREE.Group();
   group.name = 'han-river-system';
 
+  // [R09] 반사 대상 교량 (철교 제외): 축 원점·방향, 수면 구간(상판 수평부), 상판 반폭, 대표색
+  const lit = [];
+  HAN_BRIDGE_PROFILES.forEach((b, i) => {
+    const name = HAN_BRIDGES[i][0], U = b.decks[0];
+    if (RAIL.test(name)) return;
+    const mid = (U.sa + U.sb) * 0.5, c = bridgeLightColor(name, mid, U.sB - U.sA);
+    lit.push({ a: [b.x1, b.z1, b.ux, b.uz], b: [U.sa, U.sb, b.w * 0.5, BRIDGE_LIGHT[name] === 'rainbow' ? 1 : 0], c: [c.r, c.g, c.b] });
+  });
+
   // 1) 한강 본류 실시간 물결 셰이더 (1 Draw Call)
-  const waterMat = createWaterMaterial();
+  const waterMat = createWaterMaterial(lit);
   const riverMesh = new THREE.Mesh(buildRiverGeometry(origin, waterY), waterMat);
   riverMesh.renderOrder = 1;
   group.add(riverMesh);
@@ -158,8 +221,30 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   //    ③ 세빛섬 등 수상 랜드마크와 평면 이격(shift)은 오프라인 빌더에서 보정·검증
   const deckGeos = [];
   const accentGeos = [];
+  const lightGeos = []; // [R09] 노을/야간 전용 경관 라인 조명 (정점색, 1 Draw Call)
+  const paint = (g, name, b, len) => {
+    const P = g.attributes.position, col = new Float32Array(P.count * 3);
+    for (let k = 0; k < P.count; k++) {
+      const c = bridgeLightColor(name, (P.getX(k) - b.x1) * b.ux + (P.getZ(k) - b.z1) * b.uz, len);
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    lightGeos.push(g);
+  };
+  const lineGeo = (b, knots, halfW, thick, lat) => { const tmp = []; sweepSection(tmp, b, knots, halfW, thick, lat); return tmp[0]; };
+  const fine = knots => { // 무지개·색 그라데이션용 40m 세분
+    const out = [];
+    for (let i = 0; i + 1 < knots.length; i++) {
+      const [s0, y0] = knots[i], [s1, y1] = knots[i + 1], n = Math.max(1, Math.ceil((s1 - s0) / 40));
+      for (let k = 0; k < n; k++) out.push([s0 + (s1 - s0) * k / n, y0 + (y1 - y0) * k / n]);
+    }
+    out.push(knots[knots.length - 1]);
+    return out;
+  };
 
-  for (const b of HAN_BRIDGE_PROFILES) {
+  HAN_BRIDGE_PROFILES.forEach((b, bi) => {
+    const name = HAN_BRIDGES[bi][0], lights = !RAIL.test(name);
     const yaw = Math.atan2(b.ux, b.uz);
     const at = s => [b.x1 + b.ux * s, b.z1 + b.uz * s];
     const U = b.decks[0];
@@ -172,6 +257,14 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       const rk = knots.map(([s, y]) => [s, y + 0.9]);
       sweepSection(accentGeos, b, rk, 0.3, 0.9, d.w * 0.5 - 0.3);
       sweepSection(accentGeos, b, rk, 0.3, 0.9, -(d.w * 0.5 - 0.3));
+      if (lights) {
+        // 난간 상단 라인 조명 + 상판 외측 하단 띠 (수면 반사 원천), 양측
+        const len = d.sB - d.sA, fk = fine(knots);
+        for (const sgn of [1, -1]) {
+          paint(lineGeo(b, fk.map(([s, y]) => [s, y + 1.15]), 0.16, 0.32, sgn * (d.w * 0.5 - 0.3)), name, b, len);
+          paint(lineGeo(b, fk.map(([s, y]) => [s, y - 0.25]), 0.1, Math.min(0.9, d.t * 0.5), sgn * (d.w * 0.5 + 0.1)), name, b, len);
+        }
+      }
 
       // 교각: 수면·고수부지 구간 95m, 육상 램프 구간 40m 간격 (기초는 수면 아래 매입)
       const pierW = d.w * 0.65;
@@ -197,16 +290,22 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       // 올림픽대교·월드컵대교 주탑 실루엣
       addOrientedBox(accentGeos, mx, deckY + 34, mz, 5.5, 68, 5.5, yaw);
       addOrientedBox(accentGeos, mx, deckY + 52, mz, w * 0.9, 3.2, 4.0, yaw);
+      if (lights) { // 주탑 정수리 횃불 조명 + 주탑 수직 라인
+        const t = []; addOrientedBox(t, mx, deckY + 69.2, mz, 6.2, 2.4, 6.2, yaw);
+        addOrientedBox(t, mx, deckY + 34, mz, 5.8, 66, 0.3, yaw); paint(t[0], name, b, 1); paint(t[1], name, b, 1);
+      }
     } else if (b.style === 'arch') {
       // 방화·서강·한강·동작·성산대교 중앙 아치 실루엣
       const al = Math.min(220, span * 0.28), off = al * 0.43;
       addOrientedBox(accentGeos, mx, deckY + 18, mz, w * 0.92, 2.4, al, yaw);
       addOrientedBox(accentGeos, mx + b.ux * off, deckY + 9, mz + b.uz * off, w * 0.92, 18, 3.2, yaw);
       addOrientedBox(accentGeos, mx - b.ux * off, deckY + 9, mz - b.uz * off, w * 0.92, 18, 3.2, yaw);
+      if (lights) { const t = []; addOrientedBox(t, mx, deckY + 19.3, mz, w * 0.94, 0.25, al, yaw); paint(t[0], name, b, U.sB - U.sA); }
     } else if (b.style === 'truss') {
       addOrientedBox(accentGeos, mx, deckY + 10, mz, w * 0.86, 1.6, span * 0.55, yaw);
+      if (lights) { const t = []; addOrientedBox(t, mx, deckY + 10.9, mz, w * 0.88, 0.25, span * 0.55, yaw); paint(t[0], name, b, U.sB - U.sA); }
     }
-  }
+  });
 
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x6f757c, roughness: 0.9, metalness: 0.08 });
   const accentMat = new THREE.MeshStandardMaterial({
@@ -231,19 +330,40 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     group.add(m);
   }
 
+  // [R09] 경관 라인 조명: 무광(MeshBasic) 정점색, 주간·저사양 visible=false → Draw Call 0
+  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  let lightMesh = null;
+  if (lightGeos.length) {
+    const merged = mergeGeometries(lightGeos);
+    for (const g of lightGeos) g.dispose();
+    lightMesh = new THREE.Mesh(merged, lightMat);
+    lightMesh.name = 'han-bridge-lights';
+    lightMesh.visible = false;
+    lightMesh.castShadow = lightMesh.receiveShadow = false;
+    group.add(lightMesh);
+  }
+
   scene.add(group);
 
   return {
     group,
     bridgeCount: HAN_BRIDGES.length,
+    litBridgeCount: lit.length,
+    lightMesh,
     // LRU/씬 해제 경로: 병합 지오메트리 3종 + 재질 3종 VRAM 회수
     dispose() {
       group.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
-      waterMat.dispose(); deckMat.dispose(); accentMat.dispose();
+      waterMat.dispose(); deckMat.dispose(); accentMat.dispose(); lightMat.dispose();
       scene.remove(group);
     },
-    update(elapsed, sunDir, todId) {
+    update(elapsed, sunDir, todId, lowSpec = false) {
       waterMat.uniforms.uTime.value = elapsed;
+      // [R09] 저사양: 반사 루프·라인 조명 생략 / 노을 0.55 · 야간 1.0
+      const night = todId === 'night', dusk = todId === 'sunset';
+      const lv = lowSpec ? 0 : night ? 1 : dusk ? 0.55 : 0;
+      waterMat.uniforms.uRefl.value = lv;
+      waterMat.uniforms.uGlint.value = dusk ? 1.6 : night ? 0.6 : 0.85;
+      if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color.setScalar(night ? 1 : 0.7); }
       if (sunDir) waterMat.uniforms.uSunDir.value.copy(sunDir);
       if (todId === 'night') {
         waterMat.uniforms.uWaterDeep.value.setHex(0x071324);

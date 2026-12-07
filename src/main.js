@@ -988,7 +988,7 @@ function loop() {
   streamer.update(st.pos, velVec, false, camera);
   zones.update(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
-  hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
+  hanRiver?.update(clock.elapsedTime, sunDir, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
