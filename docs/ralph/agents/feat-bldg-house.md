@@ -177,3 +177,46 @@ node tests/worker-geometry-check.mjs [--all|--chunks a,b] [--threads N≤8] [--r
   - `.agent-shots/c7/ba-14b.png`(14 해방촌): 엇갈린 종이 지느러미 대신, 윗면을 가진 두 토막과 그 사이 0.4m 변 생략 틈만 남음. 짧은 변 9/17인 건물 c(513.5, 2190.8)은 파라펫 전체 생략. 남은 토막은 이웃 건물 c(512.0, 2159.0)의 것(0.4m·0.6m 변만 생략).
   - `.agent-shots/c7/corner-15low.png`(볼록 모서리 4배, HEAD / 수정 / 수정+지터): 모서리 겹침 깜박임 없음.
   - 참고: `14-slope-eye`는 수정본에서 시작점이 17.7m 옮겨짐(shot()의 막힌 시점 회피). 공중 컷과 15번은 카메라 차이 0.
+
+## T64 외벽 걸이형 실외기 (1단계, 절차적 추정)
+- 2026-12-07 10:36Z | T64 다세대 외벽 걸이형 에어컨 실외기 | 통합본+T64: build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0 · perf exit 0(DC 111, totalJS 366.0KB < 375KB, worker 14.9KB 무변경) · **이 브랜치 단독: perf exit 1 — totalJS 362.3KB > 360KB(브랜치 바탕의 옛 가드, main은 d14a79ea에서 375KB)** | 노원 37.67327,127.08396 h311 · 성동/중구 37.56252,127.02255 h11 | 완료(브랜치 단독 가드 건은 아래)
+- 구현: 새 파일 `src/wall-units.js`(`[T64]`, Copy-First = origin/feat/bldg-civic a8601963 `src/street-poles.js`의 청크별 캐시·프레임당 1청크·rebuild/update 구조), `src/main.js`에 태그 붙은 5줄(ensureTraffic 안 지연 import, loop/tick update, `__game.wallUnits`). **워커 무수정(0B).**
+  - 대상: Near 충돌체(`coll.byChunk`) 중 건물 항목(물탱크·파라펫 띠 제외), 옥상−중심 지반 9~20m, 풋프린트 60~600㎡. 워커가 유형 k를 충돌체에 싣지 않아 높이·면적만 씀(상가·소형 사무 건물도 일부 포함됨 — 추정).
+  - 층·창 칸: 워커 외벽 격자 근사(층고 = (top−0.9−gc)/round(…/3.1), 창 칸 = L/round(L/3.3), 칸 중앙). 본체 바닥 = 층 바닥 + 0.05m(창 아래 띠, 첫 컷에서 +0.25m는 창 아래 끝을 가려 낮춤). 1층 제외, 도로 쪽 면은 4.5m(상가 띠) 위부터.
+  - 도로 쪽 면 우선: 변 중점 바깥 4·8m가 길(c≤6) 위면 창 칸의 55%, 아니면 20%(해시).
+  - 생략: 실외기 앞 0.45m 선 3점이 차도·골목(c≤5, 교량 제외) 위, 또는 그 높이까지 올라오는 다른 건물 풋프린트 안, 지형 미로딩.
+  - 메시: 본체 0.8×0.6×0.3m + 팬 그릴 판 + 철제 삼각 받침 4장, 병합 InstancedMesh 1개(MeshLambertMaterial vertexColors, 셰이더 없음), 최대 2400개, 반경 170m(저사양 110m).
+- 고정 장면 비교(통합본 vs 통합본+T64, `tri64.py`, 2회 동일): DC +1(124→125, 100→101, 65→66), 렌더 삼각형 +0.60% / +0.62% / +0.35%, 실외기 451 / 485 / 188개. perf 장면 DC 106→111은 스트리밍 로드 차이(고정 장면에서는 +1만).
+- 재배치 비용(헤드리스 swiftshader, 실제 GPU 기기보다 CPU가 느림): 새 청크 배치 1회 4.2~13.2ms(밀집 시가지 최대 13.2ms, 3×3 이웃 길·충돌체 격자 구성 포함), 캐시된 청크만 재조립 ≈0.7ms/회. 재배치 조건: 50m 이동·반경 변경·청크 커밋(0.5s 간격). 13ms 히칭이 문제면 다음 단계에서 이웃 격자를 청크별로 캐시하거나 배치를 여러 프레임에 나눔.
+- 육안(원본 해상도): `.agent-shots/t64/c/s3-nowon.png`(노원 4층 다세대 정면, 확대 `c/crop-s3.png`: 창 칸 중앙 창 아래에 받침 달린 실외기, 창 안 가림), `.agent-shots/t64/c/v1-jung-22.png`(골목 모퉁이 측벽 2대). 공중 떠 있음·벽 관통·차도 위 돌출 없음. 이전 높이(+0.25m) 컷은 `.agent-shots/t64/b/`.
+- **브랜치 단독 perf 실패 사유**: 새 지연 모듈(gzip 2.7KB)이 totalJS에 합산되는데 이 브랜치의 가드는 옛 360KB(여유 463B였음). 가드 값은 수정 금지라 손대지 않음. 병합 대상(origin/feat/bldg-integrate c1dd5b77, 가드 375KB)에 T64를 얹은 빌드(`.agent-shots/int64`)에서 세 게이트 모두 통과 확인. 리드가 이 브랜치를 main(또는 통합)으로 갱신하면 단독으로도 통과함.
+- 2단계(1층 방범창 격자)는 미룸.
+
+## T64b 실외기 배치 히칭 분산 (1d2e14cb 위)
+- 2026-12-07 10:44Z | T64b 청크 격자 캐시 + 시간 예산 분산 | 브랜치: build OK · audit 0/0 · worker 무변경(14,929B) · perf는 T64와 같은 사유(옛 360KB 가드, totalJS 362.8KB)로만 실패 / 통합본+T64b(`.agent-shots/int64`): build OK · audit 0/0 · perf exit 0(totalJS 366.6KB < 375KB, worker 14.9KB) | 노원·중구(성동 경계)·관악·동대문 4곳 | 완료
+- 구조(`src/wall-units.js` `[T64b]`, bldg-b의 공용 `src/street-props.js` 청크 캐시·격자·분산 API로 옮기기 쉽게 세 단계로 나눔):
+  1. `indexChunkIter(list, roads)`: 청크 **하나**의 길 세그먼트·건물 25m 격자(전역 칸 키). 청크별 캐시 `index`(충돌체 목록 동일성 + roadSegs 첫 항목·개수로 유효 판정). 3×3 이웃 배치끼리 공유 — 이전에는 청크마다 이웃 9청크의 격자를 새로 만들었음.
+  2. `placeChunkIter({own, grids})`: 같은 칸 키로 이웃 격자 9개를 차례로 조회. 조회 결과(불리언)가 합친 격자와 같아 배치도 같다. 건물 1동마다 yield.
+  3. 분산: 이동(50m)·커밋 시 `scan`이 반경 안 청크를 검사(own·이웃 격자 9개 동일성)하고, 무효 청크를 가까운 순으로 큐에 넣음. 그 프레임은 검사와 재조립만 함. 다음 프레임부터 `pump`가 제너레이터를 1.6ms(performance.now) 동안만 진행하고, 한 청크가 끝나면 그 프레임에 재조립.
+  - 동기 `placeUnits`는 같은 단계를 한 번에 다 실행하는 형태로 남김(노드 검사용).
+- **전후 동일성**: 이전 커밋(HEAD 1d2e14cb)의 `placeUnits` 원문을 페이지에 넣어, 캐시된 청크마다 같은 입력(own·3×3 충돌체·roadSegs)으로 다시 계산해 JSON을 비교함. 4곳 × 2회에서 유효 청크 28/28 동일, 차이 0, 묵은 결과 0. 고정 장면(`tri64.py`) 실외기 수 451/485/188, 렌더 삼각형·DC가 T64와 정확히 같음.
+- **프레임당 비용**(헤드리스 swiftshader, 4곳 순간이동 연속, 지점마다 통계 초기화, 2회): 프레임 최대 **2.4ms**, 조각 최대 1.7ms, 제너레이터 한 걸음 최대 0.7ms, scan 최대 0.2ms, 재조립 최대 0.7ms. 이전에는 새 청크 1개 배치가 최대 13.2ms였음.
+  - 첫 측정(통계 누적, 계측 전)에서 조각 하나가 10.2ms로 나온 적이 있음. 이후 3회에서는 다시 나오지 않았고 한 걸음 최대가 0.7ms라 코드 경로 때문은 아님. GC나 첫 실행 JIT로 추정되며 확정하지는 못함.
+  - 한 지점(청크 4개)을 다 배치하는 데 2~8프레임 걸림(총 작업 3~13ms).
+- 주의: perf-budget 장면은 배치가 끝나기 전에 측정해서 이번 실행에서는 실외기가 아직 0개였음(DC 106, 삼각형 1,175,183 = T64 없는 통합본과 같음). 실제 비용은 위 고정 장면의 DC +1, 삼각형 +0.35~0.62% 그대로임.
+- 계측 필드 `stats.stepMsMax/stepPhase/frameMsMax/sliceMsMax/scanMsMax`, 검사용 `debugChunks()`·`busy`는 남겨 둠(`__game.wallUnits`).
+- (메모 2026-12-07 10:54Z) 리드 계획 변경으로 T64b 중단: T64를 공용 `src/street-props.js`로 옮기는 일(B8)은 bldg-b가 맡음. 위 T64b 변경(`src/wall-units.js`의 청크별 격자 캐시·1.6ms 분산·전후 동일성 검사)은 커밋되지 않은 채 작업 트리에 남아 있음. B8에서 참고만 하고 버려도 됨. 검사 스크립트: 스크래치패드의 `eq64.py`(HEAD placeUnits 원문 비교)·`oldplace.js`.
+
+## BLDG-C8 통합본 육안 검수 2차 준비 — 비교 도구 (코드 변경 없음)
+- 2026-12-07 10:54Z | `.agent-shots/c6/run-compare.sh` 정리 + 동작 확인 | 게이트 해당 없음(저장소 파일 변경 없음, `.agent-shots/`는 git 제외) | C6의 30컷 | 완료
+- 사용: `.agent-shots/c6/run-compare.sh <A 커밋/참조> <B 커밋/참조> [--jitter] [--fetch] [--shots 파일]`
+  1. 두 커밋을 `git archive`로 `.agent-shots/c6/build-<해시8>/`에 풀고, 작업 트리 node_modules를 심볼릭 링크한 뒤 `npm run build`. dist가 있으면 재사용. package-lock이 다르면 경고.
+  2. 두 빌드를 병렬로 30컷 촬영(C6 컷 목록, 정확한 카메라·snap 0). `--jitter`면 5cm 지터 30컷도 찍음.
+  3. `tool/compare.py`: |A−B| > 24 마스크에 3px 열림을 적용한 변화%와 bbox, 나란히 이미지(왼쪽 A, 오른쪽 B 위 빨강), 카메라 차이·DC 비교, 지터 기반 'B에서만 생긴 면 내부 깜박임 후보 px'. 변화% 내림차순으로 `cmp-<A>-<B>/diff/report.md`·`summary.json` 출력.
+  - 의존 파일은 모두 `.agent-shots/c6/tool/`에 복사함(`shoot.py` = C6 batch.py, `shots.json`, `shots-jitter.json`, `compare.py`). 스크래치패드가 지워져도 동작. git 상태는 바꾸지 않음(archive만 씀).
+- 동작 확인: origin/main e71a51d7 vs origin/feat/bldg-integrate c2a5ce63, `--jitter`. 빌드 2개 + 촬영 120컷 + 비교에 **7분 24초**(촬영 434s). 30컷 모두 camDiff 0.000(같은 시점). DC는 컷마다 +4~+8.
+  - 상위 변화 컷: 15-parapet-low 21.6% · 07-shop-eye 15.2% · 05-shop-eye 13.2% · 08-apt-air 12.0% · 14-slope-air 9.9% · 15-parapet-air 7.5% · 10-fac-eye 7.1%.
+  - 깜박임 후보 px 상위: 15-parapet-low 2432 · 13-slope-eye 2012 · 07-shop-eye 1271 · 15-parapet-air 1264.
+  - 표: `.agent-shots/c6/cmp-e71a51d7-c2a5ce63/diff/report.md`.
+  - 15-parapet-low 나란히 이미지를 원본 해상도로 확인: 빨강은 통합본에만 있는 파라펫 띠(의도한 변화)와 먼 지붕선·골목 바닥 텍스처 차이였음. 마스크·bbox가 의도대로 표시됨을 확인했고, 결함 판정은 하지 않음(2차 검수 본편에서).
+  - 주의: 실행 중 origin/feat/bldg-integrate가 85950664로 앞서 갔음. 이번 확인은 지시한 c2a5ce63으로 함. 2차 검수 때는 `--fetch`와 참조 이름으로 돌리면 됨. 빌드 캐시는 해시별이라 main(e71a51d7) 빌드는 재사용됨.
