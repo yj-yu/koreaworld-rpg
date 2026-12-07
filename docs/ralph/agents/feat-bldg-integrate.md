@@ -598,3 +598,29 @@ B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 �
 ### 게이트(28065b4c + 이 작업)
 build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0 · worker-geometry 기준선 "늘어난 유형·서명 없음" · perf 2회 PASS: worker 14.9KB, **totalJS 374.2KB**, DC 104, 삼각형 1,503,775.
 도구: `.agent-shots/a5o-place.mjs`, `.agent-shots/a5o0/`(HEAD 사본), `.agent-shots/perf-a5o.mjs`.
+
+## A5p 소품 번들 모듈별 남은 바이트 + 공통 패턴 흡수 시험(미적용 — 표만)
+기준 92c4880c. 실제 빌드: totalJS 383,236B(374.3KB), 소품 지연 청크 `street-props-bundle-*.js` gzip **10,355B**(이 청크 전체가 totalJS 가드에 포함됨, 지연 로딩이어도 같음).
+측정 도구 `.agent-shots/a5p-size.mjs`(rolldown+minify, three·districts·BufferGeometryUtils 외부. 번들 근사 10,341B로 vite와 14B 차이).
+- 단독 = 그 모듈만 번들(street-props·rooftop-props·projecting-signs 외부) · 번들 기여 = 전체 번들 − 그 모듈을 뺀 번들
+
+| 모듈 | 단독 min | 단독 gz | 번들 기여 min | 번들 기여 gz |
+|---|---:|---:|---:|---:|
+| street-poles(전선 포함) | 4,680 | 2,518 | 4,344 | **1,786** |
+| civic-props | 2,373 | 1,410 | 2,108 | 941 |
+| apt-numbers | 2,034 | 1,207 | 1,794 | 743 |
+| rooftop-props | 2,754 | 1,591 | 1,680 | 736 |
+| wall-units | 2,302 | 1,369 | 1,879 | 698 |
+| alley-pots | 1,936 | 1,175 | 1,595 | 626 |
+| projecting-signs | 2,013 | 1,176 | 1,470 | 527 |
+| sidewalk-boards | 1,065 | 679 | 791 | 253 |
+| street-props(공용부) | 6,685 | 3,275 | — | — |
+| 합(번들) | 23,199 | 10,341 | | 기여 합 6,310 |
+
+### 공통 패턴 흡수 시험 → −33B(목표 −0.8KB 미달, 되돌림)
+createStreetProps 옵션으로 흡수: `tint`(instanceColor 미리 할당 — signs·boards), `shade`(receiveShadow — wall-units), `onDispose`(poles 전선·apt 텍스처·civic 탑 충돌체 해제 래퍼 3곳). 번들 10,341 → 10,308B(**−33B**). 기준 미달이라 코드는 원래대로 되돌림(작업 트리 변경 없음).
+이유: InstancedMesh 생성·기본 write(색·morph·scale)·dispose·보임 갱신은 A5j~A5o에서 이미 공용부로 흡수되어, 모듈에 남은 공통 패턴은 한 줄짜리 3~4종뿐. 남은 바이트는 모듈별 배치 규칙(번들 기여의 대부분)과 지오메트리 빌더라 출력 동일 범위에선 더 줄일 곳이 거의 없음.
+
+### 리드 판단 후보(적용 안 함)
+- 소품 지연 청크(10.1KB)는 landmark heroes처럼 지연 로딩이지만 totalJS 375KB 합계 가드에 그대로 들어감. 별도 지연 예산으로 분리하는 것은 가드 정의 변경이라 리드/테스트 소관.
+- (A5o 기록) 소품 번들을 traffic 청크와 합치는 vite 그룹 −3.1KB는 공유 청크가 함께 끌려 들어가 부적합.
