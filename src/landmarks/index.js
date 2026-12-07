@@ -1245,8 +1245,15 @@ function buildCheongwadae(A) {
   // 청와대 본관 — 북악산 사면 -8m 스커트 + 백색 화강암 대계단·10열주 + 15만장 코발트 청기와 곡선 팔작지붕
   A.box('stone', 0, -8, 0, 86, 10.6, 34, 0, 0xd8d3c7);
   // 남측 의전 대계단 & 화강석 난간
-  A.box('stone', 0, -2, 18.5, 22, 4.4, 5.5, 0, 0xe4dfd4);
-  A.box('stone', 0, -2, 22.0, 20, 3.4, 3.5, 0, 0xebe6dc);
+  // Tie the ceremonial steps into the existing 10 m DEM approach.
+  // The model's upper landing is 2.6 m above its ground anchor.
+  const stepCount = 16, stairRun = 14, landingZ = 17, footY = -2.5;
+  const tread = stairRun / stepCount, rise = (2.6 - footY) / stepCount;
+  for (let i = 0; i < stepCount; i++) {
+    const top = 2.6 - i * rise;
+    A.box('stone', 0, -4, landingZ + (i + 0.5) * tread,
+      22, top + 4, tread, 0, 0xe4dfd4);
+  }
   // 중앙 2층 본관 + 리세스 청동 유리창 + 10개 백색 화강석 원주 열주
   A.box('stone', 0, 2.6, -1.5, 44, 10.4, 19, 0, 0xede8de);
   A.box('glass', 0, 3.8, 8.2, 34, 7.6, 1.2, 0, 0x465c74, 2.8, 3.6);

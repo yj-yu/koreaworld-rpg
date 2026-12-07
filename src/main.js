@@ -786,6 +786,17 @@ function updateSunShadow(tx, ty, tz) {
   sun.position.set(sx + sunDir.x * 400, sy + sunDir.y * 400, sz + sunDir.z * 400);
 }
 
+function updateCameraFog(heightAboveGround) {
+  const alt = Math.max(0, heightAboveGround);
+  scene.fog.near = 950 + alt * 3;
+  scene.fog.far = 11500 + alt * 6;
+  const targetFar = Math.max(24000, alt * 10);
+  if (Math.abs(camera.far - targetFar) > 25) {
+    camera.far = targetFar;
+    camera.updateProjectionMatrix();
+  }
+}
+
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -797,6 +808,7 @@ function updateCamera(dt) {
     camera.lookAt(photo.x + fx, y + fy, photo.z + fz);
     sky.position.set(photo.x, 0, photo.z);
     updateSunShadow(photo.x, y, photo.z);
+    updateCameraFog(photo.eye);
     return;
   }
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
@@ -818,14 +830,7 @@ function updateCamera(dt) {
   sky.position.set(camera.position.x, 0, camera.position.z);
   updateSunShadow(st.pos.x, st.pos.y, st.pos.z);
 
-  const alt = Math.max(0, camera.position.y - heightAt(camera.position.x, camera.position.z));
-  scene.fog.near = 950 + alt * 3;
-  scene.fog.far = 11500 + alt * 6;
-  const targetFar = Math.max(24000, alt * 10);
-  if (Math.abs(camera.far - targetFar) > 25) {
-    camera.far = targetFar;
-    camera.updateProjectionMatrix();
-  }
+  updateCameraFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
 
 // HUD (서울 25개 자치구 동적 판별)
