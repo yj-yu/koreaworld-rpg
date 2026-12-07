@@ -37,7 +37,8 @@ export function insideWithMargin(P, n, x, z, m) {
 //  info(b): 선택 — 검증용 실제 {k, h, fill, giwa}(주면 근사 대신 원래 조건 사용)
 //  반환: [{ x, y, z, yaw, s:[w,h,d], col }] · 생성기(건물 4동마다 yield — 공용부 시간 분할), placeRooftop은 끝까지 돌린 동기판
 export const placeRooftop = o => run(placeRooftopSteps(o));
-export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
+// [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
+export function* placeRooftopSteps({ coll: list, bAt, H: heightAt, info }) {
   const parts = new Map();
   for (const b of list) if (b.bx !== undefined) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
   const out = [];
@@ -84,5 +85,5 @@ export function buildGeometry(bottom) { // [BLDG-A5i] bottom: 밑면 포함(캐�
 
 export const createRooftopProps = o => createStreetProps({ // castShadow는 기본 false(원래 명시하던 줄 제거)
   ...o, name: 'rooftop-props', geometry: buildGeometry(), maxCount: 2500, radius: [450, 300], move: 60, target: 'coll',
-  compute: ({ coll: list, bAt, H }) => placeRooftopSteps({ list, bAt, heightAt: H }),
+  compute: placeRooftopSteps,
 });

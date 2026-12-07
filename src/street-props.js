@@ -102,6 +102,10 @@ export function* gridSteps(items, box, C = CELL) { // [BLDG-A5j] C: 칸 크기(c
 }
 // [BLDG-A5j] 공용 프레임 예산: 같은 프레임(한 번의 동기 tick)에 도는 모든 소품 모듈이 SLICE ms 하나를 나눠 씀(모듈마다 따로 3ms면 6종 합계가 18ms까지 감).
 //   첫 재배치가 마감 시각을 정하고, tick이 끝나면(마이크로태스크) 초기화. 마감이 지나면 새 분할 단계·전체 재배치는 다음 프레임으로(결과는 같고 시점만 늦음)
+// [BLDG-A5o] 생성 직후 첫 렌더 1회는 비어 있어도(인스턴스 0·그리기 범위 0 — 드로콜 없음) 컬링 없이 렌더 목록에 넣어 지오메트리·텍스처를 GPU에 올림.
+//   처음 보일 때 올리면 renderer.info.memory가 배치가 끝나는 아무 프레임에 +1 → perf 'Avatar geometry leak +1' 간헐 실패(아바타 측정 두 시점 사이에 소품이 처음 보임)
+//   frustumCulled = false 동안(첫 렌더 전)은 숨기지 않음: 보임 갱신은 `count > 0 || !o.frustumCulled`
+export const warm = o => { o.visible = true; o.frustumCulled = false; o.onBeforeRender = () => { o.frustumCulled = true; delete o.onBeforeRender; }; };
 const F = { end: 0, tok: 0, at: 0 };
 // [BLDG-C14] 굶음 방지(재리뷰3 important 4): 예산이 없어 못 돈 모듈이 F.tok(차례표)을 잡으면, 다음 프레임엔 그 모듈이 돌 때까지 다른 모듈은 시작하지 않음
 //   → 호출 순서가 고정이어도 기다리는 모듈들이 차례로 첫 예산을 받음(라운드로빈). 차례 주인이 1초 넘게 update되지 않으면(해제·호출 중단) 차례표 무효
@@ -126,6 +130,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   mesh.receiveShadow = true;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(mesh);
+  warm(mesh); // [BLDG-A5o]
 
   const cache = new Map();
   let bx, bz, lastCommit, sinceRebuild = Infinity, radius = 0, disposed = false, placed = [], budget = 0, pending = false, deadline = 0, fresh = false, due = false, held = false;
@@ -228,7 +233,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
         const d = due; due = false; rebuild(p.x, p.z, d); // [BLDG-C14] rebuild가 미룰 때 due를 다시 세울 수 있게 먼저 내림
       } else F.tok ||= (F.at = t, api);
     } else if (F.tok === api) F.tok = 0;
-    mesh.visible = mesh.count > 0;
+    mesh.visible = mesh.count > 0 || !mesh.frustumCulled; // [BLDG-A5o] warm 첫 렌더 전엔 보임 유지
   }
 
   const api = {

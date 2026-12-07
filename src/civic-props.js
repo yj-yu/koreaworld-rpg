@@ -19,7 +19,8 @@ const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatM
 // 순수 배치(three 비의존). list: 이 청크 충돌체, own: 이 청크 roadSegs — 검증: .agent-shots/a5i-check.mjs(원래 워커 계측 사본과 위치 비교)
 // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
 export const placeCivic = o => run(placeCivicSteps(o));
-export function* placeCivicSteps({ list, own, heightAt }) {
+// [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
+export function* placeCivicSteps({ coll: list, own, H: heightAt }) {
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
   const out = [], B = list.filter(b => b.k !== undefined), onRoad = yield* roadIndex(own, 7, 25), bg = yield* gridSteps(B, b => [b.x0, b.z0, b.x1, b.z1], 25);
   const free = R => !R.some((x, i) => !(i & 1) && (onRoad(x, R[i + 1]) || bg(x, R[i + 1]).some(o => pip(x, R[i + 1], o.pts))));
@@ -37,6 +38,7 @@ export function* placeCivicSteps({ list, own, heightAt }) {
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el;
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
       add(tx, top, tz, 3.2, th, 3.2, W5[Math.floor(rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2)], ux, uz);
+      out[out.length - 1].sl = list; // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       out[out.length - 1].sc = { pts: rect4(tx, tz, 1.6, 1.6, ux, uz), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, rt: top, bx: b.x0, bz: b.z0, spire: 1 }; // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
       add(tx, top + th, tz, 0.3, 3.4, 0.3, AC); add(tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC, ux, uz);
       continue;
@@ -69,11 +71,7 @@ export function createCivicProps(o) {
   };
   const p = createStreetProps({
     ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 600, radius: [850, 520], move: 80, target: 'coll',
-    *compute({ coll: list, own, H }) {
-      const out = yield* placeCivicSteps({ list, own, heightAt: H });
-      for (const it of out) if (it.sc) it.sl = list; // 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨)
-      return out;
-    },
+    compute: placeCivicSteps,
     onRebuild: placed => sync(placed),
   });
   const d = p.dispose;

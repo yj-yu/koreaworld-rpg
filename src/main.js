@@ -203,14 +203,7 @@ let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
-let streetPolesReal = null; // [T59] 골목 전봇대
-let projSignsReal = null; // [T63] 돌출 간판
-let wallUnitsReal = null; // [T64·B8] 다세대 외벽 실외기
-let rooftopPropsReal = null; // [BLDG-A5h] 옥상 화분·대야·평상
-let civicPropsReal = null; // [BLDG-A5i] 교회 첨탑·현관 캐노피·국기 게양대
-let alleyPotsReal = null; // [B9] 골목 화분·대야
-let boardsReal = null; // [B11] 상가 앞 입간판
-let aptNumReal = null; // [B13] 아파트 동 번호
+let streetProps = []; // [B7·BLDG-A5o] 거리 소품 8종(전봇대·간판·실외기·옥상·첨탑·화분·입간판·동 번호, 지연 청크) — 순서 = update 순서 = 공용 프레임 예산 우선순위, __game getter는 번들이 붙임
 let busStopsReal = null;
 let univOnline = null;
 
@@ -357,16 +350,8 @@ async function ensureTraffic() {
         scene, manifest, heightAt, coverAt, streamer, coll,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
-      import('./street-props-bundle.js').then(({ createStreetPoles, createProjectingSigns, createWallUnits, createRooftopProps, createCivicProps, createAlleyPots, createSidewalkBoards, createAptNumbers }) => { // [B7] 거리 소품 지연 청크 1개
-        const isLowSpec = () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive;
-        streetPolesReal = createStreetPoles({ scene, manifest, heightAt, streamer, coll, isLowSpec }); // [T59] 골목 전봇대(절차적 추정)
-        projSignsReal = createProjectingSigns({ scene, streamer, coll, isLowSpec }); // [T63] 돌출 간판(절차적 추정)
-        wallUnitsReal = createWallUnits({ scene, heightAt, streamer, coll, isLowSpec }); // [T64·B8] 다세대 외벽 실외기(절차적 추정)
-        rooftopPropsReal = createRooftopProps({ scene, heightAt, streamer, coll, isLowSpec }); // [BLDG-A5h] 옥상 화분·대야·평상(절차적 추정, 워커 T61 이관)
-        civicPropsReal = createCivicProps({ scene, heightAt, streamer, coll, isLowSpec }); // [BLDG-A5i] 첨탑·캐노피·게양대(절차적 추정, 워커 BLDG-B 이관)
-        alleyPotsReal = createAlleyPots({ scene, heightAt, streamer, coll, isLowSpec }); // [B9] 골목 화분·대야(절차적 추정)
-        boardsReal = createSidewalkBoards({ scene, heightAt, streamer, coll, isLowSpec }); // [B11] 상가 앞 입간판(절차적 추정)
-        aptNumReal = createAptNumbers({ scene, heightAt, streamer, coll, isLowSpec }); // [B13] 아파트 동 번호(추정 표기)
+      import('./street-props-bundle.js').then(({ createAllStreetProps }) => { // [B7] 거리 소품 지연 청크 1개 — [BLDG-A5o] 생성·getter는 번들에서(totalJS 절감)
+        streetProps = createAllStreetProps({ scene, manifest, heightAt, streamer, coll, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive }, window.__game);
       });
       busStopsReal = createBusStops({
         scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
@@ -1162,14 +1147,7 @@ function loop() {
   landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod);
   streetlightsReal?.update(dt, st.pos, env.tod);
-  streetPolesReal?.update(dt, st.pos); // [T59]
-  projSignsReal?.update(dt, st.pos); // [T63]
-  wallUnitsReal?.update(dt, st.pos); // [T64·B8]
-  rooftopPropsReal?.update(dt, st.pos); // [BLDG-A5h]
-  civicPropsReal?.update(dt, st.pos); // [BLDG-A5i]
-  alleyPotsReal?.update(dt, st.pos); // [B9]
-  boardsReal?.update(dt, st.pos); // [B11]
-  aptNumReal?.update(dt, st.pos); // [B13]
+  for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
@@ -1196,14 +1174,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     zones.update(st.pos);
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
-    streetPolesReal?.update(dt, st.pos); // [T59]
-    projSignsReal?.update(dt, st.pos); // [T63]
-    wallUnitsReal?.update(dt, st.pos); // [T64·B8]
-    rooftopPropsReal?.update(dt, st.pos); // [BLDG-A5h]
-    civicPropsReal?.update(dt, st.pos); // [BLDG-A5i]
-    alleyPotsReal?.update(dt, st.pos); // [B9]
-    boardsReal?.update(dt, st.pos); // [B11]
-    aptNumReal?.update(dt, st.pos); // [B13]
+    for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
     busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
@@ -1224,13 +1195,6 @@ window.__game = {
   get mobile() { return mobileReal || mobileProxy; },
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
-  get streetPoles() { return streetPolesReal; }, // [T59]
-  get projSigns() { return projSignsReal; }, // [T63]
-  get wallUnits() { return wallUnitsReal; }, // [T64·B8]
-  get rooftopProps() { return rooftopPropsReal; }, // [BLDG-A5h]
-  get civicProps() { return civicPropsReal; }, // [BLDG-A5i]
-  get alleyPots() { return alleyPotsReal; }, // [B9]
-  get boards() { return boardsReal; }, // [B11]
   get busStops() { return busStopsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,

@@ -18,7 +18,8 @@ export const PSIGN = { SHOP_H: PSIGN_SHOP_H, W: PSIGN_W, T: PSIGN_T, GAP: PSIGN_
 //  반환: [{ x, y, z, yaw, h, col }] — 로컬 +X = 벽 바깥 법선, y = 간판 밑면
 // [BLDG-A5j] 생성기(면 8개마다 yield — 공용 프레임 예산으로 분할). placeSigns = 끝까지 실행한 결과(같음)
 export const placeSigns = o => run(placeSignsSteps(o));
-export function* placeSignsSteps({ faces, blds, roads, bAt = gridIndex(blds, b => [b.x0, b.z0, b.x1, b.z1]) }) {
+// [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
+export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, roads, bAt = gridIndex(blds, b => [b.x0, b.z0, b.x1, b.z1]) }) {
   // 차도 가장자리 안쪽으로 pad 넘게 들어간 점(중심선 거리 < 폭/2 − pad, 다리 제외)
   const rd = yield* roadIndex(roads, 5), overRoad = (x, z) => rd(x, z, -PSIGN_ROAD_PAD, 5, 0, 1);
   const out = [];
@@ -66,7 +67,7 @@ function buildSignGeometry() {
 export function createProjectingSigns(o) {
   const props = createStreetProps({
     ...o, name: 'projecting-signs', geometry: buildSignGeometry(), alias: 'signs', maxCount: 1200, radius: [260, 180], move: 80, target: 'shop',
-    compute: ({ roads, blds, bAt, shop }) => placeSignsSteps({ faces: facesFromShop(shop), blds, roads, bAt }), // 항목 s = [1, h, 1](기본 write)
+    compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });
   props.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); // instanceColor 버퍼 미리 할당(maxCount)
   return props;

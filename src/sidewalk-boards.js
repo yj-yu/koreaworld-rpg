@@ -8,7 +8,8 @@ import { createStreetProps, pip, hash, run, roadIndex, mergeParts } from './stre
 import { facesFromShop } from './projecting-signs.js';
 
 export const placeBoards = o => run(placeBoardsSteps(o));
-export function* placeBoardsSteps({ faces, roads, bAt, heightAt, hasTerrain }) {
+// [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
+export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), roads, bAt, H: heightAt, ter: hasTerrain }) {
   const on = yield* roadIndex(roads, 5, undefined, 0.3), out = [];
   let k = 0;
   for (const f of faces) {
@@ -27,7 +28,7 @@ export function createSidewalkBoards(o) {
   const props = createStreetProps({
     ...o, name: 'sidewalk-boards', geometry: mergeParts([panel(1), panel(-1)]), alias: 'boards',
     maxCount: 1200, radius: [260, 160], move: 80, target: 'shop',
-    compute: ({ roads, bAt, shop, H, ter }) => placeBoardsSteps({ faces: facesFromShop(shop), roads, bAt, heightAt: H, hasTerrain: ter }),
+    compute: placeBoardsSteps,
   });
   props.mesh.setColorAt(0, new THREE.Color()); // instanceColor 버퍼 maxCount로 미리 할당
   return props;

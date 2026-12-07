@@ -17,7 +17,8 @@ export const UNIT = { W: UNIT_W, H: UNIT_H, D: UNIT_D, GAP: UNIT_GAP, FLOOR: UNI
 
 // 순수 배치 생성기(three 비의존). own: 이 청크 충돌체, near: 이웃 3×3 충돌체(침범 판정), roads: 이웃 3×3 roadSegs,
 // bAt: near 격자 조회(공용부가 줌, 없으면 만듦). return [{ x, y, z, yaw }] — y = 실외기 바닥, 로컬 +Z = 외벽 바깥 법선
-export function* placeUnitsSteps({ own, near = own, roads = [], bAt, heightAt, hasTerrain = () => true, maxCount = 4000 }) {
+// [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
+export function* placeUnitsSteps({ coll: own, blds: near = own, roads = [], bAt, H: heightAt, ter: hasTerrain = () => true, maxCount = 4000 }) {
   const on = yield* roadIndex(roads, 6); // [BLDG-A5j] 공용 길 격자(조회 여유 0 → 경계 상자 ±폭/2로 충분, 결과 같음)
   bAt ||= yield* gridSteps(near, b => [b.x0, b.z0, b.x1, b.z1]);
   const roadAt = (x, z, pad, maxC) => on(x, z, pad, maxC, 0, 1);
@@ -89,7 +90,7 @@ export function createWallUnits(o) { // [BLDG-A5j] o = { scene, heightAt, stream
   const props = createStreetProps({
     ...o, name: 'wall-ac-units', geometry: buildUnitGeometry(), alias: 'units', maxCount: 2400,
     radius: [170, 110], move: 50, target: 'coll', // 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
-    compute: ({ coll: own, blds, roads, bAt, H, ter }) => placeUnitsSteps({ own, near: blds, roads, bAt, heightAt: H, hasTerrain: ter }),
+    compute: placeUnitsSteps,
   });
   props.mesh.receiveShadow = false; // 원본과 같음
   return props;

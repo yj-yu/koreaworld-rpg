@@ -9,7 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStreetProps, pip, hash, isBldg, edge, ring } from './street-props.js';
 
 const G = 11;
-export function placeNumbers({ own, bAt, heightAt }) {
+// [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
+export function placeNumbers({ coll: own, bAt, H: heightAt }) {
   const out = [];
   for (const b of own) {
     if (!isBldg(b) || b.top - heightAt(b.x0, b.z0) < 30) continue;
@@ -43,7 +44,7 @@ export function createAptNumbers(o) {
   const props = createStreetProps({
     ...o, name: 'apt-numbers', geometry: geo, material: new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, color: 0x33415c }),
     maxCount: 800, radius: [700, 350], move: 120, target: 'coll',
-    compute: ({ coll: own, bAt, H }) => placeNumbers({ own, bAt, heightAt: H }),
+    compute: placeNumbers,
     write: (q, i, mesh) => { mesh.setMatrixAt(i, m.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z)); mo.morphTargetInfluences.fill(0)[q.g] = 1; mesh.setMorphAt(i, mo); },
   });
   props.mesh.count = 800; props.mesh.setMorphAt(0, mo); props.mesh.count = 0; // morph 텍스처를 maxCount 행으로 미리 할당

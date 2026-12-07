@@ -14,7 +14,7 @@
 // [B7] 청크별 캐시·3×3 무효화·충돌체 색인·프레임당 1청크·InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치·지오메트리·전선만
 import * as THREE from './three-ns.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
-import { createStreetProps, pip, hash, key, CELL, segD, run, mergeParts } from './street-props.js';
+import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm } from './street-props.js';
 
 const POLE_H = 10, POLE_SPACING = 35, POLE_START = 17, POLE_EDGE = 1.2, POLE_JUNCTION = 8, POLE_TRANSFORMER_P = 0.25, POLE_CLS = [4, 5, 6];
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -29,9 +29,9 @@ export const WIRE = { MAX: WIRE_MAX, ARM: WIRE_ARM, Y: WIRE_Y, SAG: WIRE_SAG, SE
 // 반환: [{ x, y, z, yaw, tr }] — 로컬 +X(완목 방향) = 길 직각, tr = 변압기 여부
 // [BLDG-A5j] 생성기(길마다 yield — 공용 프레임 예산으로 분할). placePoles = 끝까지 실행한 결과(같음)
 export const placePoles = o => run(placePolesSteps(o));
-export function* placePolesSteps({ roads, index = roads, cx = 0, cz = 0, R = Infinity, heightAt, isBlocked, maxCount = 2000 }) {
+export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, maxCount = 2000 }) { // [BLDG-A5o] 쓰이지 않던 반경 필터(cx·cz·R=∞) 제거 — 반경은 공용부 rebuild가 자름
   // 주변 길 세그먼트 20m 격자 색인 (노면 판정·교차로 판정)
-  const grid = new Map(), segs = [];
+  const segs = [];
   for (const r of index) {
     if (r.c > 7 || !r.pts || r.pts.length < 2) continue;
     for (let i = 1; i < r.pts.length; i++) {
@@ -39,16 +39,14 @@ export function* placePolesSteps({ roads, index = roads, cx = 0, cz = 0, R = Inf
       if (L < 0.01) continue;
       const s = { r, ax, az, bx, bz, ux: (bx - ax) / L, uz: (bz - az) / L, hw: r.w / 2, e0: i === 1, e1: i === r.pts.length - 1 };
       segs.push(s);
-      for (let gi = Math.floor((Math.min(ax, bx) - s.hw) / CELL); gi <= Math.floor((Math.max(ax, bx) + s.hw) / CELL); gi++)
-        for (let gj = Math.floor((Math.min(az, bz) - s.hw) / CELL); gj <= Math.floor((Math.max(az, bz) + s.hw) / CELL); gj++) {
-          const k = key(gi, gj); (grid.get(k) || grid.set(k, []).get(k)).push(s);
-        }
     }
   }
+  // [BLDG-A5o] 공용 gridSteps(같은 20m 칸·같은 경계 상자 ±폭/2·같은 등록 순서) — 칸 (gi, gj) 조회는 at(gi·CELL, gj·CELL)
+  const at = yield* gridSteps(segs, s => [Math.min(s.ax, s.bx) - s.hw, Math.min(s.az, s.bz) - s.hw, Math.max(s.ax, s.bx) + s.hw, Math.max(s.az, s.bz) + s.hw]);
   const near = (x, z, d, f) => {
     for (let gi = Math.floor((x - d) / CELL); gi <= Math.floor((x + d) / CELL); gi++)
       for (let gj = Math.floor((z - d) / CELL); gj <= Math.floor((z + d) / CELL); gj++)
-        for (const s of grid.get(key(gi, gj)) || []) if (f(s)) return true;
+        if (at(gi * CELL, gj * CELL).some(f)) return true;
     return false;
   };
   const dist = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz); // 길이 0.01m 미만 세그먼트는 빠져 있어 ||1과 무관
@@ -64,7 +62,6 @@ export function* placePolesSteps({ roads, index = roads, cx = 0, cz = 0, R = Inf
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side;
       for (; a < L; a += POLE_SPACING) {
         const qx = ax + ux * a, qz = az + uz * a, x = qx + nx * off, z = qz + nz * off;
-        if (Math.hypot(x - cx, z - cz) > R) continue;
         // 노면 위(자기 길 포함 모든 길: 폭 절반 + 0.3m)
         if (near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3)) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
@@ -104,6 +101,7 @@ const edge = (x, z, P) => {
 // [T59b] 전선 정점(청크 캐시): 선 중점이 충돌체 안이면 그 쌍 생략
 //   + 지시보다 엄격히: 두 가닥 각 11점(1/12 간격) 중 그 지점 전선 높이보다 높은 충돌체 안에 든 점이 있으면 생략(전선 아래 낮은 건물은 허용)
 function* addWires(poles, bAt) {
+  const arm = (P, e) => [P.x + Math.cos(P.yaw) * e, P.z - Math.sin(P.yaw) * e]; // [BLDG-A5o] 완목 끝 e(±0.8m) 위치
   const inColl = (x, z, y) => bAt(x, z).some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.top > y && pip(x, z, b.pts));
   let k = 0;
   for (const p of poles) {
@@ -111,12 +109,11 @@ function* addWires(poles, bAt) {
     const q = p.prev;
     if (!q) continue;
     const sag = WIRE_SAG * Math.hypot(p.x - q.x, p.z - q.z), wy = t => q.y + (p.y - q.y) * t + WIRE_Y - sag * 4 * t * (1 - t);
-    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity) || [-WIRE_ARM, WIRE_ARM].some(e => { const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, dx = p.x + Math.cos(p.yaw) * e - ax, dz = p.z - Math.sin(p.yaw) * e - az; for (let k = 1; k < 12; k++) if (inColl(ax + dx * k / 12, az + dz * k / 12, wy(k / 12))) return true; return false; })) continue;
+    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity) || [-WIRE_ARM, WIRE_ARM].some(e => { const [ax, az] = arm(q, e), [bx, bz] = arm(p, e), dx = bx - ax, dz = bz - az; for (let k = 1; k < 12; k++) if (inColl(ax + dx * k / 12, az + dz * k / 12, wy(k / 12))) return true; return false; })) continue;
     const v = p.wire = new Float32Array(WIRE_SEG * 12);
     let o = 0;
     for (const e of [-WIRE_ARM, WIRE_ARM]) {
-      const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, ay = q.y + WIRE_Y;
-      const bx2 = p.x + Math.cos(p.yaw) * e, bz2 = p.z - Math.sin(p.yaw) * e, by = p.y + WIRE_Y;
+      const [ax, az] = arm(q, e), [bx2, bz2] = arm(p, e), ay = q.y + WIRE_Y, by = p.y + WIRE_Y;
       for (let k = 0; k < WIRE_SEG; k++) for (const t of [k / WIRE_SEG, (k + 1) / WIRE_SEG]) {
         v[o++] = ax + (bx2 - ax) * t; v[o++] = ay + (by - ay) * t - sag * 4 * t * (1 - t); v[o++] = az + (bz2 - az) * t;
       }
@@ -143,6 +140,7 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
   wires.visible = false;
   wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
   scene.add(wires);
+  warm(wires); // [BLDG-A5o] 전선 지오메트리도 생성 직후 첫 렌더에 GPU로(그리기 범위 0)
   let wireN = 0;
   const props = createStreetProps({
     scene, streamer, coll, isLowSpec, name: 'street-poles', geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
@@ -165,7 +163,7 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
         wireGeo.attributes.position.needsUpdate = true;
       }
       wireGeo.boundingSphere.center.set(x, heightAt(x, z), z); wireGeo.boundingSphere.radius = radius + 60;
-      wires.visible = wireN > 0;
+      wires.visible = wireN > 0 || !wires.frustumCulled;
     },
   });
 

@@ -566,3 +566,35 @@ B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 �
 - totalJS 372.8 → **374.4KB(가드 375까지 0.6KB)**. glb-lite·traffic 증가분이다. 병합 준비 2차 '남은 위험 1' 참고.
 
 **컷:** `.agent-shots/a5n-05-shop-eye.png`(05 눈높이) — 소품 정상, DC 메시 토글 104/103.
+
+## A5o totalJS 여유 확보(출력 동일 리팩터) + perf 'Avatar geometry leak +1' 간헐 실패 원인·수정
+기준: 28065b4c(C14 포함). gzip 합(perf와 같은 방식) HEAD 383,534B(374.5KB) → **383,213B(374.2KB), −321B**. **목표 2KB에는 못 미침**(아래 "남은 차이").
+
+### 절감 내역(모두 소품 쪽, 배치·화면 출력 동일)
+| 변경 | 파일 | gzip |
+|---|---|---:|
+| main.js 소품 8종 배선(let 8·생성 8줄·update 8줄×2·getter 7개) → `streetProps` 배열 1개 + 번들의 `createAllStreetProps(o, __game)` 하나(생성 순서 = update 순서 = 공용 프레임 예산 우선순위, 이전과 같음). `__game.<이름>` 속성은 번들이 붙임(streetPoles·projSigns·wallUnits·rooftopProps·civicProps·alleyPots·boards·aptNumbers — aptNumbers는 이번에 새로 노출) | main.js, street-props-bundle.js | index −235 |
+| 배치 함수 인자 이름을 공용 compute ctx 이름(coll·blds·H·ter·shop)으로 바꿈 → `compute: placeXSteps`(래퍼 화살표 6개 제거). signs·boards는 `faces = facesFromShop(shop)` 기본값으로 처리 | alley-pots, sidewalk-boards, projecting-signs, rooftop-props, wall-units, apt-numbers, civic-props | |
+| 전봇대 도로 격자를 직접 만들던 코드 → 공용 `gridSteps`(같은 20m 칸·같은 ±폭/2 상자·같은 등록 순서, 칸 조회는 `at(gi·CELL, gj·CELL)`) | street-poles | |
+| 전선 완목 끝 좌표 계산 3번 반복 → `arm(P, e)` | street-poles | |
+| 쓰이지 않던 반경 필터(cx·cz·R=∞) 제거 | street-poles | |
+| 첨탑의 충돌 목록 기록(`sl`)을 compute 래퍼에서 placeCivicSteps 안으로 | civic-props | |
+| (참고) 아래 warm 수정 +약 70B 포함 | | 번들 −87 |
+
+증명: `.agent-shots/a5o-place.mjs all`(a5k-place에서 파생, 옛 판 = `.agent-shots/a5o0/`의 HEAD 사본, 새 판은 ctx 이름 인자. 8종 모두, 첨탑 충돌체 sc의 pts·상자·top·rt·bx·bz 포함) → 2,624청크 **차이 0**
+(poles 128,050 · signs 155,840 · wall 1,976,823 · roof 182,714 · civic 6,842 · boards 67,222 · apt 56,340 · pots 70,647).
+
+### 남은 차이 — 2KB에 못 미친 이유와 후보(리드 판단)
+- 번들(10.4KB gzip)에 남은 것은 거의 모두 모듈별 배치 로직이라, 중복을 없애도 줄어드는 양이 적음(gzip이 이미 반복을 압축함). 남은 작은 후보: stats 제거(약 50B, 하지만 .agent-shots 측정 도구 6개가 씀), rooftop `info` 검증 분기 제거(약 60B, a5h-check가 씀). 둘 다 이번엔 하지 않음.
+- 측정만 하고 적용하지 않은 것: vite codeSplitting 그룹으로 소품 번들을 traffic 청크에 합치기 → 합계 −3.1KB이지만 공유 청크(districts·han-geo·models·zero-hitch·BufferGeometryUtils)까지 traffic으로 끌려 들어가 부트/지연 로딩이 바뀜 → **부적합**. traffic과 vite 설정은 소관 밖.
+- main.js의 `loop()`와 `tick()`이 같은 갱신 순서를 두 번 씀(소품 외 모듈 다수). 하나로 합치면 줄어들지만, 두 경로가 완전히 같지는 않고(hanRiver·univOnline·HUD) 다른 루프 줄이라 손대지 않음.
+
+### perf 'Avatar geometry leak +1' 간헐 실패 — 원인과 수정
+- 계측: `.agent-shots/perf-a5o.mjs`(perf-budget 사본, 가드는 그대로. memAvatar1/2 시점의 renderer.info.memory.geometries·보이는 지오메트리 목록·소품별 mesh.count/jobs 출력). 수정 전 3회: geometries 124/124, 122/122, 122/122. 그중 2번째 회차에서 **apt-numbers가 측정 두 시점 사이에 처음 보임(count 0 → 4, jobs 1 → 2)**.
+- 원인: 소품은 시간 분할 배치라 첫 인스턴스가 생기는 프레임이 실행마다 다름. 비어 있는 동안은 `visible=false`라 지오메트리(와 apt 아틀라스·morph 텍스처)가 GPU에 안 올라가고, **처음 보이는 프레임에 renderer.info.memory.geometries가 +1**. 그 프레임이 아바타 측정 구간(tick 4 두 번) 안에 걸리면 'leak +1'(실제 누수 아님). 가설로 든 "지연 번들 로딩 시점"은 직접 원인이 아님: 번들은 훨씬 먼저 생성되고, 문제는 첫 배치 완료 시점.
+- 수정(소품 쪽만): 공용 `warm(o)`(street-props.js). 생성 직후 첫 렌더 1회는 비어 있어도 컬링 없이 렌더 목록에 넣어 지오메트리·텍스처를 올리고(three: 인스턴스 0이면 `renderInstances`가 그리기 전에 반환 → **드로콜 0**), onBeforeRender에서 컬링을 복구. 첫 렌더 전엔 보임 갱신이 숨기지 않게 `count > 0 || !frustumCulled`. 전봇대 전선 LineSegments에도 같은 처리.
+- 확인: 수정 뒤 계측 2회 모두 memAvatar1 geometries **131**(=122 + 소품 8 + 전선 1, 측정 전에 이미 올라가 있음), 131→131. perf 본 테스트 2회 PASS(zero-hitch geometries 163·0 leaks, T21 0 GPU leaks, DC 104 그대로).
+
+### 게이트(28065b4c + 이 작업)
+build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0 · worker-geometry 기준선 "늘어난 유형·서명 없음" · perf 2회 PASS: worker 14.9KB, **totalJS 374.2KB**, DC 104, 삼각형 1,503,775.
+도구: `.agent-shots/a5o-place.mjs`, `.agent-shots/a5o0/`(HEAD 사본), `.agent-shots/perf-a5o.mjs`.
