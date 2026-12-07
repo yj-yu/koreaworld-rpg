@@ -9,6 +9,7 @@ import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED } from './han-bridge-data.js';
+import { loadGlbGeometries } from './glb-lite.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -632,11 +633,11 @@ float rdArr(vec2 p,float k){
       if ( ow > 0.5 ) {
         inBus = step(0.16, xL) * step(xL, lw - 0.16);
         float dB = abs(xL - lw);
-        blueLine = max(smoothstep(0.065 + aa, 0.065 - aa, abs(dB - 0.12)), smoothstep(0.065 + aa, 0.065 - aa, abs(dB + 0.12)));
+        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
       } else {
         inBus = step(0.32, absA) * step(absA, lw - 0.16);
         float dB = abs(absA - lw);
-        blueLine = max(smoothstep(0.065 + aa, 0.065 - aa, abs(dB - 0.12)), smoothstep(0.065 + aa, 0.065 - aa, abs(dB + 0.12)));
+        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
       }
       col = mix(col, vec3(0.032, 0.11, 0.36) * agg * (1.0 - 0.08 * wt), inBus * 0.44);
     }
@@ -644,19 +645,19 @@ float rdArr(vec2 p,float k){
     float yMask = 0.0;
     if ( isOne < 0.5 ) {
       if ( nL >= 2.0 ) {
-        yMask = smoothstep(0.075 + aa, 0.075 - aa, abs(absA - 0.145));
+        yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
       } else if ( hw >= 3.2 ) {
-        yMask = smoothstep(0.08 + aa, 0.08 - aa, absA);
+        yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
       }
     } else if ( isRbt < 0.5 && hw >= 6.5 ) {
-      yMask = smoothstep(0.085 + aa, 0.085 - aa, abs(ac + (hw - 0.52)));
+      yMask = 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)));
     }
     // White solid outer edge lines
     float wMask = 0.0;
     if ( hw >= 3.0 ) {
-      wMask = max(wMask, smoothstep(0.085 + aa, 0.085 - aa, abs(ac - (hw - 0.52))));
+      wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52))));
       if ( isOne < 0.5 || isRbt > 0.5 || hw < 6.5 ) {
-        wMask = max(wMask, smoothstep(0.085 + aa, 0.085 - aa, abs(ac + (hw - 0.52))));
+        wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52))));
       }
     }
     // White dashed lane dividers (Korean 3m dash / 5m gap; 2m/2.4m on roundabouts)
@@ -668,7 +669,7 @@ float rdArr(vec2 p,float k){
       float pitch = isRbt > 0.5 ? 4.4 : 8.0;
       float duty = isRbt > 0.5 ? 0.45 : 0.375;
       float dash = step(fract(al / pitch), duty);
-      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * smoothstep(0.075 + aa, 0.075 - aa, dLn));
+      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
     }
     float pWear = 0.90 + 0.10 * rdH(floor(vR01W.xz * 5.0));
     col = mix(col, vec3(0.68, 0.67, 0.63) * pWear, wMask);
@@ -997,9 +998,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }),
     water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.14, envMapIntensity: 1.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
-    tree0: new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 1, flatShading: true }),
-    tree1: new THREE.MeshStandardMaterial({ color: 0x4e7a3d, roughness: 1, flatShading: true }),
-    trunk: new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 1 }),
+    tree0: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.36 }),
+    tree1: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.40 }),
+    trunk: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.24 }),
   };
 
   // Three.js binds its shared empty texture for null sampler uniforms.
@@ -1063,8 +1064,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bindPair(r01Wall, 'uR01Granite', 'tR01GranA', 'tR01GranN', grA, grN);
     bindPair(r01Road, 'uR01Walk', 'tR01WalkA', 'tR01WalkN', wkA, wkN);
     if (bkA && bkN) {
-      // 느티나무 수피: 수피 알베도(선형 평균 0.25)를 곱해도 기존 0x5c4734 수간 톤이 유지되도록 선형 틴트 보정
-      mats.trunk.color.setRGB(0.30, 0.27, 0.24); // 작업 색공간(선형) 기준
+      // 느티나무 수피: 정점 컬러(종별 수피 톤) × R01 수피 알베도(선형 평균 ~0.25) 균형 보정
+      mats.trunk.color.setRGB(1.55, 1.50, 1.44);
       mats.trunk.normalScale.set(0.9, 0.9);
     } else {
       if (bkA) bkA.dispose();
@@ -1091,8 +1092,58 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return pbrTextures;
   }).catch(() => pbrTextures);
 
+  // Blender 4.0.2 자연 가로수·공원수 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
+  const withVcol = (g, r, gv, b) => {
+    const n = g.attributes.position.count;
+    const c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gv; c[i * 3 + 2] = b; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g;
+  };
+  const treeGeos = {
+    pineC: withVcol(new THREE.ConeGeometry(0.28, 0.62, 7, 1).translate(0, 0.69, 0), 0.14, 0.28, 0.12),
+    pineT: withVcol(new THREE.CylinderGeometry(0.03, 0.055, 0.55, 5).translate(0, 0.22, 0), 0.28, 0.18, 0.13),
+    zelkC: withVcol(new THREE.IcosahedronGeometry(0.38, 1).translate(0, 0.72, 0), 0.18, 0.34, 0.13),
+    zelkT: withVcol(new THREE.CylinderGeometry(0.03, 0.06, 0.55, 5).translate(0, 0.22, 0), 0.26, 0.22, 0.18),
+    ginkC: null,
+    ginkT: null,
+  };
+  treeGeos.ginkC = treeGeos.zelkC;
+  treeGeos.ginkT = treeGeos.zelkT;
+  const treeSwapList = []; // { im, slot } for hot-swap if chunk committed before GLB ready
+  let treeGlbDone = false;
+
+  const treeGlbReady = Promise.all([
+    loadGlbGeometries(assetUrl('models/tree-pine.glb')).catch(() => null),
+    loadGlbGeometries(assetUrl('models/tree-zelkova.glb')).catch(() => null),
+    loadGlbGeometries(assetUrl('models/tree-ginkgo.glb')).catch(() => null),
+  ]).then(([pine, zelk, gink]) => {
+    if (pbrDisposed) {
+      for (const glb of [pine, zelk, gink]) if (glb) for (const g of Object.values(glb)) g.dispose();
+      treeGlbDone = true;
+      treeSwapList.length = 0;
+      return;
+    }
+    const oldSet = new Set();
+    const swapSlot = (slot, geo) => {
+      if (!geo) return;
+      if (treeGeos[slot]) oldSet.add(treeGeos[slot]);
+      treeGeos[slot] = geo;
+    };
+    if (pine?.Canopy && pine?.Trunk) { swapSlot('pineC', pine.Canopy); swapSlot('pineT', pine.Trunk); }
+    if (zelk?.Canopy && zelk?.Trunk) { swapSlot('zelkC', zelk.Canopy); swapSlot('zelkT', zelk.Trunk); }
+    if (gink?.Canopy && gink?.Trunk) { swapSlot('ginkC', gink.Canopy); swapSlot('ginkT', gink.Trunk); }
+    treeGlbDone = true;
+    for (const { im, slot } of treeSwapList) {
+      if (im && treeGeos[slot]) im.geometry = treeGeos[slot];
+    }
+    treeSwapList.length = 0;
+    const live = new Set(Object.values(treeGeos));
+    for (const og of oldSet) if (!live.has(og)) og.dispose();
+  }).catch(() => { treeGlbDone = true; treeSwapList.length = 0; });
+
   function ensurePbrTextures() {
-    return pbrReadyPromise;
+    return Promise.all([pbrReadyPromise, treeGlbReady]).then(() => pbrTextures);
   }
 
   function getPbrTextures() {
@@ -1122,13 +1173,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const tex of pbrTextures) tex.dispose();
     pbrTextures.length = 0;
   }
-
-  // 나무 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
-  const treeGeos = {
-    cone: new THREE.ConeGeometry(1, 1, 7, 1).translate(0, 0.5, 0),
-    blob: new THREE.IcosahedronGeometry(1, 0).translate(0, 0.9, 0),
-    trunk: new THREE.CylinderGeometry(0.12, 0.16, 1, 5).translate(0, 0.5, 0),
-  };
 
   // 원거리 HLOD 스카이라인 (활성 청크가 없는 2.5km+ 원경 담당)
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
@@ -1216,26 +1260,33 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let lodCfg = LOD_PRESETS.high;
 
   function attachTreesInstanced(g, built) {
-    const { trees0Mats, trees1Mats, trunkMats, treeBs } = built;
-    if (!trunkMats || !trunkMats.length) return;
+    const { trees0Mats, trees1Mats, treeBs, tx, tz } = built;
+    if ((!trees0Mats || !trees0Mats.length) && (!trees1Mats || !trees1Mats.length)) return;
     const setTreeBounds = im => {
       if (treeBs) im.boundingSphere = new THREE.Sphere(new THREE.Vector3(treeBs[0], treeBs[1], treeBs[2]), treeBs[3]);
       else im.computeBoundingSphere();
     };
-    const addMesh = (geo, mat, matsArr, recvShadow) => {
+    const addMesh = (slot, mat, matsArr, recvShadow) => {
       if (!matsArr || !matsArr.length) return;
       const count = matsArr.length >> 4;
-      const im = new THREE.InstancedMesh(geo, mat, count);
+      const im = new THREE.InstancedMesh(treeGeos[slot], mat, count);
       im.userData.sharedGeo = true;
       im.instanceMatrix.array.set(matsArr);
       im.instanceMatrix.needsUpdate = true;
       im.receiveShadow = recvShadow;
       setTreeBounds(im);
+      if (!treeGlbDone) treeSwapList.push({ im, slot });
       g.add(im);
     };
-    addMesh(treeGeos.cone, mats.tree0, trees0Mats, shadowsEnabled);
-    addMesh(treeGeos.blob, mats.tree1, trees1Mats, shadowsEnabled);
-    addMesh(treeGeos.trunk, mats.trunk, trunkMats, false);
+    if (trees0Mats?.length) {
+      addMesh('pineC', mats.tree0, trees0Mats, shadowsEnabled);
+      addMesh('pineT', mats.trunk, trees0Mats, false);
+    }
+    if (trees1Mats?.length) {
+      const useGinkgo = ((tx * 31 + tz * 17) & 1) !== 0;
+      addMesh(useGinkgo ? 'ginkC' : 'zelkC', mats.tree1, trees1Mats, shadowsEnabled);
+      addMesh(useGinkgo ? 'ginkT' : 'zelkT', mats.trunk, trees1Mats, false);
+    }
   }
 
   function assembleGroup(built) {
@@ -1272,7 +1323,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.line) {
       g.add(new THREE.Mesh(makeGeo(built.line), mats.line));
     }
-    if (built.trunkMats) attachTreesInstanced(g, built);
+    if (built.trees0Mats || built.trees1Mats) attachTreesInstanced(g, built);
     return g;
   }
 

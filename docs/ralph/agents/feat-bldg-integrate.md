@@ -451,3 +451,118 @@ B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 �
 ### nit 2(기록만)
 - 동기 compute 한 번은 중단할 수 없다는 지적은 A5j에서 공용 프레임 예산과 전봇대·간판·입간판 생성기화로 대부분 해소했다.
 - 남은 것: 생성기 한 단계(예: 옥상 4동, 실외기 1동)가 마감을 넘기면 그 단계는 끝까지 간다(측정 최대 ~5ms). 실기기 프레임 시간은 측정하지 않았다.
+
+## main 병합 준비 (2차)
+
+기준은 통합본 **38dc6df7**(A12 ff2e847f + civic B13/B15 병합)이고, main 비교 대상은 e71a51d7(병합 기준점)과 최신 origin/main **46074442**(M5C)다. 이 보고서 작업 중에는 코드를 바꾸지 않았다.
+
+### diff 요약 (origin/main...HEAD, 23+α파일)
+
+| 파일 | 기능 | 출처(태그) |
+|---|---|---|
+| `src/chunk-worker.js` | 상가 1층 차양·옥상 간판 틀, 공장 화물 셔터, 다세대 옥상 난간(파라펫)·윗면·변 생략, 물탱크·옥탑방, 발코니 띠(침범·경사지·오목 모서리 검사), 창 차양 제거, 충돌체 용도 k, 파라펫 띠 충돌체. 바이트 정리(출력 동일): A5·A5b·A9·A5g | bldg-commercial(A·A3·A4·A6~A8), bldg-civic(B·B3·B5·B10·B14), bldg-house(C·C3·C5·C7·C10), 통합(A5*·A10·A12) |
+| `src/streamer.js` | ChunkCollider: 지상 판정 목록 `_gNum`(bx 제외, A5f), 파라펫 띠 안쪽 밀기(A10), 띠는 보행 차단 전용(A12). 충돌 코드만, 재질·셰이더 무변경 | 통합 A5f·A10·A12 |
+| `src/street-props.js`·`street-props-bundle.js` | 메인 스레드 거리 소품 공용부: 청크 캐시·서명 무효화, 생성기 시간 분할, **공용 프레임 예산 3ms**, 보조(segD·roadIndex·ring·edge·mergeParts…), 지연 청크 1개 | bldg-civic B7, 통합 A5j·A5k |
+| `src/street-poles.js` | 골목 전봇대·변압기·전선 2가닥 | T59·T59b(commercial) |
+| `src/projecting-signs.js` | 상가 돌출 세로 간판(문자·상호 없음) | T63 |
+| `src/wall-units.js` | 다세대 외벽 실외기(워커 T64 → 메인 스레드) | B8 |
+| `src/rooftop-props.js` | 옥상 화분·고무 대야·평상(워커 T61 → 메인, k=2) | A5h·재리뷰 4 |
+| `src/civic-props.js` | 교회 첨탑(+탑 충돌체)·학교/공공 캐노피·국기 게양대(워커 → 메인) | A5i·재리뷰 1 |
+| `src/alley-pots.js`·`sidewalk-boards.js`·`apt-numbers.js` | 골목 화분·대야, 상가 앞 A형 입간판, 판상형 아파트 'NNN동'(실제 동 번호 아님) | B9·B11·B13/B15 |
+| `src/main.js` | 소품 지연 로딩·update·`__game` getter | 각 소품 |
+| `src/chunk-format.js`·`earcut.js`·`han-geo.js` | 해시 가속 경로 제거(바이트 상쇄)·미사용 정리 | T60·A5 |
+| `scripts/vite-glsl-trim.mjs`·`vite.config.js` | 빌드 전용 GLSL 공백·주석 제거(−2.3KB) | A2 |
+| `tests/worker-geometry-check.mjs`·`-baseline.json` | 워커 지오메트리 자동 검사·기준선 | C2·C4 |
+| `docs/ralph/agents/*` | 각 브랜치 기록 | — |
+
+### 수치 (통합본 38dc6df7, 리드 기준 수치와 일치 확인)
+- **worker** 15,299B (가드 15,360, 여유 61B)
+- **totalJS** 372.8KB (가드 375KB, 여유 2.2KB)
+- **DC** 101 (목표 ≤120)
+- **삼각형** 1,198,543 (perf 첫 장면; main e71a51d7 C12 측정 1.30M 장면과 측정 위치 다름)
+- flight500 overBudget 0, zero-hitch 누수 0
+- **GPU 실측** (bldg-c C12, RTX 5090 헤드리스, 64fff5a8, 제한 해제 + GPU 동기, 번갈아 3회):
+
+  | | 삼각형 | DC | rAF p99 |
+  |---|---|---|---|
+  | main | 1.30M | 109~110 | 4.0 / 7.0 / 5.3ms |
+  | 통합 | 1.40~1.45M | 112~123 | **8.5** / 4.6 / 6.6ms (≤ 8.5ms) |
+
+  - vsync 60Hz에서는 두 빌드 모두 p99 16.8ms, 프레임 누락 없음.
+  - 통합본이 프레임당 대략 +0.5ms(p50), +1ms(p99) 더 든다.
+  - 측정 중 부하 평균이 7~18이라 회차 편차가 컸다. swiftshader perf의 p99=1000ms는 frameDt 1초 포화 때문이라 판정에 쓰지 않는다.
+- **충돌체**(현재 워커, 서울 2,624청크, `.agent-shots/a5m-coll.mjs`):
+  - 전체 1,658,633(청크당 632.1, 최대 4,367)
+  - 지상 658,142(청크당 250.8)
+  - 옥상 부속 bx 1,000,491(파라펫 띠 783,210 · 물탱크 191,957 · 옥탑방 25,324)
+  - 첨탑 탑 충돌체는 런타임에 civic-props가 추가한다(서울 전체 첨탑 920개 수준).
+- **push/roofAt 비용**(`a5f-bench.mjs`, 12청크 3×3 무작위 4만 점):
+
+  | | 지상 push(y 생략) | 보행 push(y=40) | roofAt | street-poles 3×3 색인 |
+  |---|---|---|---|---|
+  | A5f 전 | 61.9µs | ≈62µs | 37.2µs | — |
+  | A5f 직후 | 22.9µs | 47.5µs | 35.3µs | — |
+  | **현재** | **23.6µs** | **45.9µs** | **34.0µs** | 전체 0.88ms / bx 제외 0.48ms |
+  | main | 17.1µs | 16.2µs | 13.3µs | — |
+
+  - 보행 push·roofAt은 프레임당 1~3회라 0.15ms 안팎이다.
+
+### origin/main 변경 (e71a51d7 → 46074442, M5C)
+- 바뀐 파일: 가로수(느티·은행·소나무) GLB·서울 신호등 갠트리 GLB, `src/glb-lite.js` 신규, `src/traffic/index.js`, `src/streamer.js`(+109, 자동 병합됨), `src/chunk-worker.js`(수목: 줄기 행렬 제거, 정점당 6값 → 5값).
+- **충돌:** `src/chunk-worker.js` 수목 2곳. 통합본 A5 축약(출력 동일)과 main 수목 재작성이 같은 줄이다. 통합본 쪽 수목에는 기능 변경이 없어서, main 판 위에 A5식 축약만 다시 얹으면 된다.
+- **워커 크기**(병합은 안 하고, 병합 트리를 scratch에서 빌드):
+
+  | | worker | 가드 15,360 대비 |
+  |---|---|---|
+  | main 판 그대로 | 15,234B | 여유 126 |
+  | main 판 + A5 축약 | **15,219B** | **여유 141** |
+  | 현재 통합본 | 15,299B | 여유 61 |
+
+  병합하면 줄기 코드가 빠져 −80B다.
+- **병합 시험 트리 perf** exit 0:
+  - DC 104(+3)
+  - 삼각형 1,503,775(+0.3M, 가로수 GLB)
+  - worker 14.9KB
+  - **totalJS 374.4KB(+1.6KB, 가드 375까지 0.6KB)**
+  - flight500·zero-hitch 통과
+
+### 남은 위험·잔여
+1. **totalJS 여유 0.6KB(main 병합 후).** M5C의 glb-lite·traffic 증가분 때문이다. 다음 소품을 추가할 여유가 사실상 없다. 후보:
+   - 거리 소품 지연 청크를 더 공용화한다.
+   - 상수·래퍼를 정리한다(A5j 방식).
+   - 리드 판단으로 저가치 소품을 끈다(B12 끌 우선순위 표).
+2. **워커 여유 141B(병합 후).** 워커에 기능을 추가하면 메인 스레드 이관이 기본이다.
+3. **예각 오목 모서리 발코니 띠:** B14가 면 끝을 0.1m 줄였다. 예각일 때 띠가 자기 날개 속으로 들어가는 경우는 생략으로 처리했다(B10·civic 기록 483~488행). 기준선 수치에 잔여가 있다.
+4. **파라펫:**
+   - 예각 모서리와 맞벽 이웃 벽 속 바깥면 5cm(C11 기록).
+   - 원거리 점선은 swiftshader 전용이다. GPU 실측(C12)에서는 없다.
+   - 파라펫이 생략된 변은 지붕 cap이 이미 줄어 건물 속이 보일 수 있다(C11 299행, 미해결).
+5. **노치 3건:** 리드가 말한 '노치 3건'은 이 트리의 기록에서 원문을 찾지 못했다(grep 없음). 리드 쪽 출처로 확인이 필요하다.
+6. **전봇대 교차로 잔여** 6건(0.005%, 얕은 Y자 분기, civic 258행).
+7. **소품 시간 분할(재리뷰 nit 2):** 생성기 한 단계가 마감을 넘기면 끝까지 간다(최대 ~5ms). 실기기에서는 측정하지 않았다.
+8. **충돌 비용:** 보행 push·roofAt이 main의 약 2.6~2.8배(46 대 16µs)다. 프레임당 1~3회라 실영향은 0.15ms 안팎이다. 격자 색인은 보류.
+9. **perf 1회성 실패:** A5k 때 `Avatar geometry leak 119 -> 120` 1회, 재실행에서는 재현되지 않았다.
+
+## A5n origin/main(46074442, M5C 가로수·신호등 갠트리) 병합 — 3차 재리뷰 important 1
+
+- 2026-12-07 | 38dc6df7에서 `git merge --no-commit origin/main` | build 0 · audit 0/0 · 기준선 exit 0(늘어난 유형 없음) · perf exit 0: DC 104 / 삼각형 1,503,775 / worker 14.9KB / **totalJS 374.4KB** / flight500 overBudget 0 / zero-hitch 누수 0 | 완료(커밋은 리드)
+
+**충돌:**
+- `src/chunk-worker.js` 수목 2곳만 충돌했다. streamer.js·traffic·glb-lite·GLB·docs는 자동 병합됐다.
+- 해결 기준은 main M5C 판이다: 정점당 5값(x, y, z, h, rot), 줄기 행렬 없음, 수관 행렬 스케일 h, 경계 구 pad 0.65h+2·y−0.15h~y+h+2.
+- 그 위에 통합본 A5 축약(출력 동일)을 다시 얹었다: `kind` 불리언 + push 한 줄, `Math.min/max` 경계.
+- 통합본 쪽 수목에는 기능 변경이 없었으므로(A5는 출력 동일 리팩터), '수관·줄기 변경'은 이 축약뿐이다. 줄기는 main이 GLB로 옮기며 없앴다.
+- stride는 `/ 5`·`k * 5`로 main과 일치한다.
+
+**워커:** 15,299 → **15,219B**(−80B, 가드 15,360 여유 141B). 메인 스레드 이관 후보는 필요 없다.
+
+**main과 출력 비교** `.agent-shots/road-hash.mjs .agent-shots/main-46074442/chunk-worker.js src/chunk-worker.js all`: 건물 버퍼를 뺀 출력이 2,624청크 × near/mid **전부 동일**하다.
+- 비교 키: road·water·line·roadSegs·trees0Mats·trees1Mats·treeBs
+- 지형 720타일도 동일하다.
+
+**perf 변화**(병합 전 38dc6df7 대비):
+- DC 101 → 104(+3, 가로수·신호등 GLB)
+- 삼각형 1.20M → 1.50M
+- totalJS 372.8 → **374.4KB(가드 375까지 0.6KB)**. glb-lite·traffic 증가분이다. 병합 준비 2차 '남은 위험 1' 참고.
+
+**컷:** `.agent-shots/a5n-05-shop-eye.png`(05 눈높이) — 소품 정상, DC 메시 토글 104/103.

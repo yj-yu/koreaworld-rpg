@@ -1024,44 +1024,41 @@ function buildChunkMesh(buf, lod) {
       if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE || inLandmarkPlaza(x, z) || onRoad(x, z, 2.0) || coll.some(b => !(x < b.x0 - 1.5 || x > b.x1 + 1.5 || z < b.z0 - 1.5 || z > b.z1 + 1.5) && pointInPoly(x, z, b.pts))) continue;
       const y = heightAt(x, z);
       if (y > 560 && rnd(i, j + 3) < 0.6) continue;
-      const kind = cv !== 1 || rnd(i + 1, j) >= 0.6;
-      const hgt = cv === 1 ? 9 + rnd(i, j + 1) * 8 : 5 + rnd(i, j + 1) * 5;
-      (kind ? trees1 : trees0).push(x, y - 0.6, z, hgt, hgt * (kind ? 0.5 : 0.36), rnd(i + 2, j) * 6.28);
+      // [BLDG-A5n] main M5C 수목(정점당 5값: x, y, z, h, rot) 위에 통합본 A5 축약(출력 동일)을 다시 얹음
+      const kind = cv !== 1 || rnd(i + 1, j) >= 0.55;
+      const hgt = cv === 1 ? 10 + rnd(i, j + 1) * 8 : 6.5 + rnd(i, j + 1) * 5;
+      (kind ? trees1 : trees0).push(x, y, z, hgt, rnd(i + 2, j) * 6.28);
     }
   }
 
   const transfers = [];
-  const n0 = trees0.length / 6;
-  const n1 = trees1.length / 6;
+  const n0 = trees0.length / 5;
+  const n1 = trees1.length / 5;
   const totalTrees = n0 + n1;
-  let trees0Mats = null, trees1Mats = null, trunkMats = null, treeBs = null;
+  let trees0Mats = null, trees1Mats = null, treeBs = null;
   if (totalTrees > 0) {
-    trunkMats = new Float32Array(totalTrees * 16);
     let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity;
     let tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
-    const fillKind = (src, count, kind, trunkOffset) => {
+    const fillKind = (src, count) => {
       if (!count) return null;
       const mats = new Float32Array(count * 16);
       for (let k = 0; k < count; k++) {
-        const o = k * 6;
-        const x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rad = src[o + 4], rot = src[o + 5];
+        const o = k * 5;
+        const x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rot = src[o + 4];
         const c = Math.cos(rot), sn = Math.sin(rot);
-        // [BLDG-A5] Y축 회전·스케일 행렬 기록 공용(수관·줄기)
-        const put = (M, m, r, sy, py) => { M[m] = c * r; M[m + 2] = -sn * r; M[m + 5] = sy; M[m + 8] = sn * r; M[m + 10] = c * r; M[m + 12] = x; M[m + 13] = py; M[m + 14] = z; M[m + 15] = 1; };
-        put(mats, k * 16, rad, h * (kind ? 0.42 : 0.8), y + h * 0.25);
-        put(trunkMats, (trunkOffset + k) * 16, 1.6, h * 0.35, y);
-
-        const pad = rad * 1.6 + 2;
+        const m = k * 16, pad = h * 0.65 + 2;
+        mats[m] = c * h; mats[m + 2] = -sn * h; mats[m + 5] = h;
+        mats[m + 8] = sn * h; mats[m + 10] = c * h;
+        mats[m + 12] = x; mats[m + 13] = y; mats[m + 14] = z; mats[m + 15] = 1;
         tx0 = Math.min(tx0, x - pad); tx1 = Math.max(tx1, x + pad);
-        ty0 = Math.min(ty0, y); ty1 = Math.max(ty1, y + h + 4);
+        ty0 = Math.min(ty0, y - h * 0.15); ty1 = Math.max(ty1, y + h + 2);
         tz0 = Math.min(tz0, z - pad); tz1 = Math.max(tz1, z + pad);
       }
       transfers.push(mats.buffer);
       return mats;
     };
-    trees0Mats = fillKind(trees0, n0, 0, 0);
-    trees1Mats = fillKind(trees1, n1, 1, n0);
-    transfers.push(trunkMats.buffer);
+    trees0Mats = fillKind(trees0, n0);
+    trees1Mats = fillKind(trees1, n1);
     const cx = (tx0 + tx1) * 0.5, cy = (ty0 + ty1) * 0.5, cz = (tz0 + tz1) * 0.5;
     treeBs = [cx, cy, cz, Math.hypot(tx1 - cx, ty1 - cy, tz1 - cz)];
   }
@@ -1079,7 +1076,7 @@ function buildChunkMesh(buf, lod) {
       road: roadB.pack(transfers),
       water: waterB.pack(transfers),
       line: null,
-      trees0Mats, trees1Mats, trunkMats, treeBs,
+      trees0Mats, trees1Mats, treeBs,
       coll: isNear ? coll : null,
       roadSegs,
     },
