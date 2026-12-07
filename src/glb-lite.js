@@ -1,0 +1,66 @@
+// 초경량 glTF 2.0 바이너리(.glb) 지오메트리 추출기 (GLTFLoader 부팅 의존 0, 머티리얼/텍스처 누수 0)
+import * as THREE from './three-ns.js';
+
+const TYPE_SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+
+function readAccessor(json, bin, idx) {
+  const acc = json.accessors[idx];
+  const bv = json.bufferViews[acc.bufferView];
+  const comps = TYPE_SIZE[acc.type] || 1;
+  const off = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+  const count = acc.count * comps;
+  const ct = acc.componentType;
+  if (ct === 5126) return new Float32Array(bin.buffer, bin.byteOffset + off, count).slice();
+  if (ct === 5123) return new Uint16Array(bin.buffer, bin.byteOffset + off, count).slice();
+  if (ct === 5125) return new Uint32Array(bin.buffer, bin.byteOffset + off, count).slice();
+  if (ct === 5121) return new Uint8Array(bin.buffer, bin.byteOffset + off, count).slice();
+  throw new Error(`Unsupported glTF componentType ${ct}`);
+}
+
+export function parseGlbGeometries(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('Invalid GLB magic');
+  const jLen = dv.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jLen)));
+  const binStart = 20 + jLen + 8;
+  const binLen = dv.getUint32(20 + jLen, true);
+  const bin = new Uint8Array(buf, binStart, binLen);
+  const out = {};
+  for (const m of json.meshes || []) {
+    const p = m.primitives?.[0];
+    if (!p) continue;
+    const g = new THREE.BufferGeometry();
+    const pos = readAccessor(json, bin, p.attributes.POSITION);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (p.attributes.NORMAL != null) {
+      g.setAttribute('normal', new THREE.BufferAttribute(readAccessor(json, bin, p.attributes.NORMAL), 3));
+    }
+    if (p.attributes.TEXCOORD_0 != null) {
+      g.setAttribute('uv', new THREE.BufferAttribute(readAccessor(json, bin, p.attributes.TEXCOORD_0), 2));
+    }
+    if (p.attributes.COLOR_0 != null) {
+      const acc = json.accessors[p.attributes.COLOR_0];
+      const raw = readAccessor(json, bin, p.attributes.COLOR_0);
+      const comps = TYPE_SIZE[acc.type] || 3;
+      const denom = acc.componentType === 5123 ? 65535 : acc.componentType === 5121 ? 255 : 1;
+      const rgb = new Float32Array(acc.count * 3);
+      for (let i = 0; i < acc.count; i++) {
+        rgb[i * 3] = raw[i * comps] / denom;
+        rgb[i * 3 + 1] = raw[i * comps + 1] / denom;
+        rgb[i * 3 + 2] = raw[i * comps + 2] / denom;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    }
+    if (p.indices != null) g.setIndex(new THREE.BufferAttribute(readAccessor(json, bin, p.indices), 1));
+    if (!p.attributes.NORMAL) g.computeVertexNormals();
+    g.computeBoundingSphere();
+    out[m.name] = g;
+  }
+  return out;
+}
+
+export async function loadGlbGeometries(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`GLB HTTP ${res.status}: ${url}`);
+  return parseGlbGeometries(await res.arrayBuffer());
+}

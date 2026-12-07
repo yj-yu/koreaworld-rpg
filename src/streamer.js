@@ -3,11 +3,13 @@ import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
-  decodeTerrainTile, decodeTerrainOverview,
+  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
+import { HAN_BRIDGE_PACKED } from './han-bridge-data.js';
+import { loadGlbGeometries } from './glb-lite.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -128,18 +130,15 @@ function rnd(a, b) {
 }
 
 // ── 원거리 개요 지형 스커트 (단일 1 Draw Call, -1.5m 하강해 고해상도 타일과 Z-fighting 방지) ──
-const COVER_COL = [
-  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
-  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
-];
 
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.20 });
   const { nx, nz, x0, z0, cell, heights: H, cover: CV } = OV;
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
   const DEPRESS = 1.5;
+  const gc = [0, 0, 0];
 
   let k = 0;
   for (let j = 0; j < nz; j++) {
@@ -156,9 +155,11 @@ export function buildTerrainOverview(scene) {
       const slope = Math.hypot(sx, sz) / (2 * cell);
       const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
       const jit = 0.94 + rnd(i, j) * 0.12;
-      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
+      gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2];
+      groundMottle(cv, x0 + i * cell, z0 + j * cell, gc);
+      col[k * 3] = (gc[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (gc[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (gc[2] * (1 - rock) + 0.58 * rock) * jit;
     }
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -287,6 +288,86 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
   });
 }
 
+// ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
+const _pxShared = { uNight: { value: 0.0 } };
+
+export function setParallaxNight(v) {
+  _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+export function applyParallaxInterior(material, {
+  roomScale = [0.5, 1.0],
+  depth = 0.72,
+  cacheKey = 'seoul-parallax-glass-v1',
+} = {}) {
+  const uRS = { value: new THREE.Vector2(roomScale[0], roomScale[1]) };
+  const uRD = { value: depth };
+  material.customProgramCacheKey = () => cacheKey;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uRS = uRS;
+    shader.uniforms.uRD = uRD;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPxW,vPxN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPxW=(modelMatrix*vec4(transformed,1.)).xyz;vPxN=normalize(mat3(modelMatrix)*objectNormal);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uNight,uRD;uniform vec2 uRS;varying vec3 vPxW,vPxN;
+float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_MAP
+{
+vec3 tf=vPxW-cameraPosition;float d2=dot(tf,tf);
+if(d2<122500.){
+float df=1.-smoothstep(57600.,122500.,d2);
+vec3 N=normalize(vPxN);
+float wm=smoothstep(.35,.75,1.-abs(N.y))*df;
+if(wm>.001){
+vec2 pu=fract(vMapUv*vec2(uRS.x*2.,uRS.y));
+float mm=smoothstep(.025,.055,pu.x)*smoothstep(.025,.055,1.-pu.x);
+float sm=smoothstep(.16,.21,pu.y)*smoothstep(.015,.04,1.-pu.y);
+float pm=mm*sm*wm;
+if(pm>.001){
+vec3 cr=cross(vec3(0.,1.,0.),N);
+vec3 T=length(cr)>1e-4?normalize(cr):vec3(1.,0.,0.);
+vec3 B=normalize(cross(N,T));
+vec3 V=tf*inversesqrt(max(d2,1e-6));
+vec3 r=vec3(dot(V,T),dot(V,B),-dot(V,N));
+float rx=abs(r.x)<1e-4?(r.x>=0.?1e-4:-1e-4):r.x;
+float ry=abs(r.y)<1e-4?(r.y>=0.?1e-4:-1e-4):r.y;
+float rz=max(.05,r.z);
+vec2 su=vMapUv*uRS,cid=floor(su),lu=fract(su);
+float tx=((rx>0.?1.:0.)-lu.x)/rx,ty=((ry>0.?1.:0.)-lu.y)/ry,tz=uRD/rz;
+float th=min(min(tx,ty),tz);
+vec3 hp=vec3(lu.x+rx*th,lu.y+ry*th,rz*th);
+float dz=clamp(hp.z/uRD,0.,1.);
+vec2 bs=floor(vPxW.xz*.03);
+float h1=pxH(cid+bs*1.37),h2=pxH(cid*1.73+bs*.71+19.1),h3=pxH(cid*2.41+bs*.53+73.7);
+vec3 rc;float cl=0.;
+if(ty<=tx&&ty<=tz){
+if(ry>0.){rc=vec3(.74,.76,.78);float lx=fract(hp.x*2.),lz=fract(dz*2.);cl=step(.3,lx)*step(lx,.7)*step(.22,lz)*step(lz,.78);}
+else rc=mix(vec3(.18,.19,.21),vec3(.32,.26,.2),h2);
+}else if(tz<=tx&&tz<=ty){
+rc=mix(vec3(.54,.56,.59),vec3(.64,.6,.54),h1)*mix(1.,.62,step(hp.y,.3));
+}else rc=mix(vec3(.46,.49,.53),vec3(.56,.52,.47),h1);
+rc*=mix(.44,1.,smoothstep(0.,.22,min(hp.x,1.-hp.x))*.5+.5)*mix(.56,1.,smoothstep(0.,.18,min(hp.y,1.-hp.y)))*mix(1.,.5,dz);
+float bd=h3<.38?mix(.22,.72,fract(h3*7.3)):0.,ib=step(1.-bd,lu.y);
+if(ib>.5)rc=mix(rc,mix(vec3(.64,.66,.68),vec3(.7,.67,.61),h2)*(.86+.14*sin(lu.y*95.)),.85);
+float lp=mix(.2,.68,uNight),il=1.-smoothstep(lp-.08,lp+.08,h1);
+vec3 lt=mix(vec3(1.,.82,.6),vec3(.84,.92,1.),step(.48,h2));
+float om=1.-clamp(dot(N,-V),0.,1.),fr=om*om*om;
+diffuseColor.rgb=mix(diffuseColor.rgb,rc*mix(vec3(.38,.46,.54),vec3(.85,.9,.96),il*.5),pm*(1.-fr*.72));
+vec3 re=rc*lt*il*mix(.16,1.45,uNight)+lt*cl*il*mix(.12,1.1,uNight)*(1.-ib);
+totalEmissiveRadiance=mix(totalEmissiveRadiance,re,pm*(1.-fr*.45));
+}
+roughnessFactor=mix(max(roughnessFactor,.52),min(roughnessFactor,.16),pm);
+}}}
+#endif`);
+  };
+  material.needsUpdate = true;
+  return material;
+}
+
 // ── R01 Poly Haven CC0 실사 디테일 팩 (한옥 먹기와 · 화강석 기단 · 보도 화강판석) ──
 // 기존 공유 재질(mats.wall / mats.road)에 onBeforeCompile 1회 주입 → 추가 Mesh · Draw Call 0.
 // Show the original material while detail images load.
@@ -384,33 +465,225 @@ uniform sampler2D tR01GranN;`)
   mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
 }
 
-// Apply granite only to sidewalk ribbons marked by the worker.
+// [M5B-2 + R01] Photorealistic Korean road markings, Seoul blue bus/BRT lanes, crosswalk/arrow decals,
+// granite curbs/viaduct concrete & acoustic sound barriers + R01 granite sidewalk PBR (0 extra Draw Calls).
 function installRoadDetail(mat, u, plazaOrigin = null) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     r01InjectVertex(shader);
-    if (plazaOrigin) shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
+    if (plazaOrigin) {
+      shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
 uniform float uR01Walk;
 uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 plaza = vR01W.xz - uPlazaOrigin;
   // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
   float plazaMask = smoothstep(38.0, 44.0, plaza.x)
     * (1.0 - smoothstep(100.0, 114.0, plaza.x))
     * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));
-  float r01Walk = uR01Walk * plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
+  float r01Walk = uR01Walk * plazaMask;
   vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
   vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
   if ( r01Walk > 0.001 ) {
     float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
     diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
   }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if ( r01Walk > 0.001 ) {
+    vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
+    normal = normalize( mix( normal, nv, r01Walk ) );
+  }`);
+      return;
+    }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRdUv;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRdUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+${R01_FRAG_COMMON}
+varying vec2 vRdUv;
+uniform float uR01Walk;
+uniform sampler2D tR01WalkA;
+uniform sampler2D tR01WalkN;
+float rdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float rdArr(vec2 p,float k){
+  float m=0.0;
+  float st=(abs(p.x)<0.14&&p.y>1.25&&p.y<4.5)?1.0:0.0;
+  float hd=(p.y>=0.15&&p.y<=1.42&&abs(p.x)<(p.y-0.15)*0.44)?1.0:0.0;
+  if(k<0.5){m=max(st,hd);}
+  else if(k<1.5){
+    float s2=(abs(p.x)<0.14&&p.y>1.6&&p.y<4.5)?1.0:0.0;
+    float nk=(p.x<0.14&&p.x>-0.46&&abs(p.y-1.76)<0.14)?1.0:0.0;
+    float lh=(p.x>=-0.94&&p.x<=-0.34&&abs(p.y-1.76)<(p.x+0.94)*0.68)?1.0:0.0;
+    m=max(max(s2,nk),lh);
+  }else{
+    float rk=(p.x>-0.06&&p.x<0.46&&abs(p.y-2.32)<0.13)?1.0:0.0;
+    float rh=(p.x>=0.36&&p.x<=0.92&&abs(p.y-2.32)<(0.92-p.x)*0.68)?1.0:0.0;
+    m=max(max(st,hd),max(rk,rh));
+  }
+  return m;
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float rdDet = vR01Detail;
+  float rdRough = -1.0;
+  float rdAa = clamp(max(fwidth(vRdUv.x * 5.0), 0.015), 0.015, 0.16);
+  float isWalk = step(0.5, rdDet) * (1.0 - step(1.5, rdDet));
+  float r01Walk = uR01Walk * isWalk;
+  vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
+  vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
+  if ( r01Walk > 0.001 ) {
+    float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
+    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
+  } else if ( isWalk > 0.5 ) {
+    vec2 pg = abs(fract(vR01W.xz * 2.0) - 0.5);
+    float seam = smoothstep(0.45, 0.49, max(pg.x, pg.y));
+    diffuseColor.rgb = vColor.rgb * (0.96 - 0.14 * seam);
+    rdRough = 0.84;
+  } else if ( rdDet < -1.5 ) {
+    // Expressway viaduct translucent ribbed acoustic sound barrier with steel H-posts
+    float post = 1.0 - smoothstep(0.05, 0.09, abs(fract(vRdUv.y * 0.4) - 0.5) * 2.5);
+    float rib = 0.92 + 0.08 * sin(vR01W.y * 34.0);
+    float frame = step(0.92, vRdUv.x) + step(vRdUv.x, 0.08);
+    vec3 glassC = vColor.rgb * rib;
+    vec3 steelC = vec3(0.16, 0.18, 0.20);
+    diffuseColor.rgb = mix(glassC, steelC, clamp(post + frame, 0.0, 1.0));
+    rdRough = mix(0.24, 0.52, clamp(post + frame, 0.0, 1.0));
+  } else if ( rdDet < -0.5 ) {
+    // Granite curbs, viaduct concrete box-girders/piers/parapets, roundabout island
+    float gr = 0.96 + 0.08 * rdH(floor(vR01W.xz * 12.0) + floor(vR01W.y * 12.0) * 1.73);
+    float soffitLift = 1.0 + 0.65 * max(0.0, -normalize(vR01N).y);
+    diffuseColor.rgb = vColor.rgb * gr * soffitLift;
+    rdRough = 0.85;
+  } else if ( rdDet > 1.5 && rdDet < 2.5 ) {
+    // Intersection marking decal: zebra crosswalk + stop bar + directional arrows
+    float ac = vRdUv.x, al = vRdUv.y;
+    float hw = vColor.r * 30.0;
+    float ow = step(0.5, vColor.g);
+    float ha = step(0.5, vColor.b);
+    float pnt = 0.0;
+    if ( al >= 0.0 && al <= 3.6 && abs(ac) < hw - 0.52 ) {
+      pnt = max(pnt, step(0.46, fract((ac + hw) / 0.95)));
+    }
+    if ( ha > 0.5 && al >= 5.05 && al <= 5.52 ) {
+      float inSb = ow > 0.5 ? step(abs(ac), hw - 0.45) : (step(0.24, ac) * step(ac, hw - 0.45));
+      pnt = max(pnt, inSb);
+    }
+    if ( ha > 0.5 && al >= 7.0 && al <= 11.8 && hw >= 4.0 ) {
+      float x0 = ow > 0.5 ? -(hw - 0.5) : 0.2;
+      float x1 = hw - 0.5;
+      float span = max(2.2, x1 - x0);
+      if ( ac > x0 && ac < x1 ) {
+        float nl = max(1.0, floor(span / 3.15 + 0.35));
+        float lw = span / nl;
+        float li = floor((ac - x0) / lw);
+        float lx = (ac - x0) - (li + 0.5) * lw;
+        float ly = al - 7.0;
+        float ak = (nl >= 2.0 && li < 0.5) ? 1.0 : ((nl >= 3.0 && li > nl - 1.5) ? 2.0 : 0.0);
+        pnt = max(pnt, rdArr(vec2(lx, ly), ak));
+      }
+    }
+    if ( pnt < 0.5 ) discard;
+    float wear = 0.88 + 0.12 * rdH(floor(vR01W.xz * 6.0));
+    diffuseColor.rgb = vec3(0.68, 0.67, 0.63) * wear;
+    rdRough = 0.72;
+  } else if ( rdDet >= 9.5 ) {
+    // Multi-lane Korean road surface: weathered asphalt, tire wear, Seoul BLUE bus/BRT lane, yellow centerlines, white dashed dividers
+    float code = floor(rdDet + 0.5);
+    float flg = mod(code, 16.0);
+    float ow = step(0.5, mod(flg, 2.0));
+    float isBus = step(0.5, mod(floor(flg * 0.5), 2.0));
+    float isRbt = step(0.5, mod(floor(flg * 0.25), 2.0));
+    float isExp = step(0.5, floor(flg * 0.125));
+    float hw = floor(code / 16.0) * 0.1;
+    float ac = vRdUv.x * 5.0;
+    float al = vRdUv.y * 5.0;
+    float aa = rdAa;
+    float absA = abs(ac);
+    // Desaturated weathered Seoul charcoal asphalt + subtle aggregate
+    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.5));
+    vec3 col = diffuseColor.rgb * (0.78 * agg);
+    float curbAO = 1.0 - 0.14 * smoothstep(hw - 0.45, hw, absA);
+    col *= curbAO;
+    float isOne = max(ow, isRbt);
+    float sideW = max(2.2, hw - 0.5);
+    float useW = max(2.8, 2.0 * hw - 1.0);
+    float nL = isOne > 0.5 ? max(1.0, floor(useW / 3.2 + 0.35)) : max(1.0, floor(sideW / 3.15 + 0.35));
+    float lw = (isOne > 0.5 ? useW : sideW) / nL;
+    float xL = ac + hw - 0.5;
+    float laneF = isOne > 0.5 ? (xL / lw) : (absA / lw);
+    float laneI = floor(laneF);
+    float laneU = fract(laneF);
+    float inRoad = step(absA, hw - 0.45);
+    // Tire-track wear (two wheel paths per lane)
+    float wt = inRoad * (exp(-pow((laneU - 0.27) * 7.2, 2.0)) + exp(-pow((laneU - 0.73) * 7.2, 2.0)));
+    col *= (1.0 - 0.09 * wt);
+    rdRough = clamp(0.90 - 0.12 * wt, 0.72, 0.94);
+    // Seoul BLUE bus-only / central BRT lane (#1d4ed8 / #2563eb — zero red strip!)
+    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw);
+    float inBus = 0.0;
+    float blueLine = 0.0;
+    if ( busActive > 0.5 ) {
+      if ( ow > 0.5 ) {
+        inBus = step(0.16, xL) * step(xL, lw - 0.16);
+        float dB = abs(xL - lw);
+        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
+      } else {
+        inBus = step(0.32, absA) * step(absA, lw - 0.16);
+        float dB = abs(absA - lw);
+        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
+      }
+      col = mix(col, vec3(0.032, 0.11, 0.36) * agg * (1.0 - 0.08 * wt), inBus * 0.44);
+    }
+    // Yellow single/double centerlines & dual-carriageway median line (#e2b629 weathered)
+    float yMask = 0.0;
+    if ( isOne < 0.5 ) {
+      if ( nL >= 2.0 ) {
+        yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
+      } else if ( hw >= 3.2 ) {
+        yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
+      }
+    } else if ( isRbt < 0.5 && hw >= 6.5 ) {
+      yMask = 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)));
+    }
+    // White solid outer edge lines
+    float wMask = 0.0;
+    if ( hw >= 3.0 ) {
+      wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52))));
+      if ( isOne < 0.5 || isRbt > 0.5 || hw < 6.5 ) {
+        wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52))));
+      }
+    }
+    // White dashed lane dividers (Korean 3m dash / 5m gap; 2m/2.4m on roundabouts)
+    if ( nL >= 2.0 && inRoad > 0.5 ) {
+      float nearest = floor(laneF + 0.5);
+      float isInner = step(0.5, nearest) * step(nearest, nL - 0.5);
+      float skipBusB = busActive * step(abs(nearest - 1.0), 0.1);
+      float dLn = abs(laneF - nearest) * lw;
+      float pitch = isRbt > 0.5 ? 4.4 : 8.0;
+      float duty = isRbt > 0.5 ? 0.45 : 0.375;
+      float dash = step(fract(al / pitch), duty);
+      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
+    }
+    float pWear = 0.90 + 0.10 * rdH(floor(vR01W.xz * 5.0));
+    col = mix(col, vec3(0.68, 0.67, 0.63) * pWear, wMask);
+    col = mix(col, vec3(0.72, 0.45, 0.03) * pWear, yMask);
+    col = mix(col, vec3(0.035, 0.16, 0.72) * pWear, blueLine);
+    float anyP = clamp(max(max(wMask, yMask), blueLine), 0.0, 1.0);
+    rdRough = mix(rdRough, 0.72, anyP);
+    diffuseColor.rgb = col;
+  } else if ( rdDet >= -0.5 && rdDet <= 0.5 ) {
+    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.0));
+    diffuseColor.rgb *= 0.80 * agg;
+  }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  if ( rdRough >= 0.0 ) roughnessFactor = rdRough;
   roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if ( r01Walk > 0.001 ) {
@@ -418,7 +691,7 @@ uniform sampler2D tR01WalkN;`)
     normal = normalize( mix( normal, nv, r01Walk ) );
   }`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'm5b2-road-detail-v2';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -463,6 +736,16 @@ function disposeGroup(g) {
 // 매 프레임 push() 경로 Zero-GC: 문자열 키·배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
 // 서울 청크 좌표 범위에서 충돌하지 않는 작은 정수 키.
 const collNumKey = (tx, tz) => tx * 65536 + tz;
+// [T49] 모임·박공지붕 충돌체: top=용마루 높이, ridge=[r1x,r1z,r2x,r2z,rise,halfW] → 용마루 선분 거리로 경사면 높이(처마=top-rise)
+function slopeTop(b, x, z) {
+  const r = b.ridge;
+  if (!r) return b.top;
+  const dx = r[2] - r[0], dz = r[3] - r[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz; // [T52] 용마루 축 좌표
+  const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Math.max(0, -a, a - L) / r[6] : 0;
+  return b.top - r[4] * Math.min(1, Math.max(perp, end));
+}
+
 export class ChunkCollider {
   constructor() {
     this.byChunk = new Map();
@@ -470,6 +753,7 @@ export class ChunkCollider {
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
+    this.lastRoof = null;
   }
   setChunk(key, list) {
     const c = key.indexOf(',');
@@ -493,7 +777,7 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top) continue;
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
           const P = b.pts, n = P.length / 2;
           let inside = false, best = Infinity, qx = 0, qz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -521,6 +805,31 @@ export class ChunkCollider {
     this._hit.b = hit ? hit.b : null;
     return hit;
   }
+  // [FUN-01] 옥상 착지: (x,z)를 포함하는 Near 청크 기본 건물 중 지붕(top)이 y+step 이하인 가장 높은 지붕 높이.
+  // 특화 구역·랜드마크(extra)는 실제 지붕 형상과 footprint top이 달라 제외. 없으면 -Infinity. Zero-GC.
+  roofAt(x, z, y, step = 0.6) {
+    const tx = Math.floor(x / CHUNK_SIZE), tz = Math.floor(z / CHUNK_SIZE);
+    let best = -Infinity;
+    this.lastRoof = null; // [FUN-07] 마지막으로 찾은 옥상 항목(물탱크 tank 플래그 확인용)
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
+      if (!list) continue;
+      for (let bi = 0; bi < list.length; bi++) {
+        const b = list[bi];
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+        const top = slopeTop(b, x, z);
+        if (top > y + step || top <= best) continue;
+        const P = b.pts, n = P.length / 2;
+        let inside = false;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+          if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+        }
+        if (inside) { best = top; this.lastRoof = b; }
+      }
+    }
+    return best;
+  }
 }
 
 // ── 원거리 HLOD 스카이라인 (2.5km~15km 단일 InstancedMesh + 활성 Near/Mid 청크 마스킹) ──
@@ -531,7 +840,7 @@ function buildHLODMesh(scene, blocks) {
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1);
   geo.translate(0, 0.5, 0);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.04 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0.04, envMapIntensity: 0.22 });
   const im = new THREE.InstancedMesh(geo, mat, blocks.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0);
@@ -611,11 +920,10 @@ function buildHLODMesh(scene, blocks) {
     }
 
     if (maxIdx >= minIdx) {
-      if (im.instanceMatrix.version > 0 && maxIdx - minIdx < 128 && im.instanceMatrix.updateRanges.length < 32) {
-        im.instanceMatrix.addUpdateRange(minIdx * 16, (maxIdx - minIdx + 1) * 16);
-      } else if (im.instanceMatrix.updateRanges.length >= 32) {
-        im.instanceMatrix.clearUpdateRanges();
-      }
+      // [T36] 부분 updateRange 업로드는 일부 경로에서 GPU 갱신이 누락돼(원인 미확정), 숨긴 HLOD 박스가 Near 실건물
+      //       (예: 금천 유리 커튼월 장변)을 덮어 '무창 단색 면'이 됐다 → 항상 전체 업로드. 버전 증가는 렌더당 1회만
+      //       업로드되므로 비용은 마스킹이 바뀐 프레임에 1회(13k×64B ≈ 0.85MB bufferSubData).
+      im.instanceMatrix.clearUpdateRanges();
       im.instanceMatrix.needsUpdate = true;
     }
     return maxIdx >= minIdx;
@@ -642,7 +950,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainGroup = new THREE.Group();
   terrainGroup.name = 'terrain-tiles';
   scene.add(terrainGroup);
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.20 });
   const station = SEOUL_HERO_LANDMARKS.find(lm => lm.id === 'seoul-station');
   const stationOrigin = new THREE.Vector2(
     (station.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
@@ -655,31 +963,31 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     wall: new THREE.MeshStandardMaterial({
       map: windowTexture(false), emissiveMap: windowTexture(true),
       emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0,
-      vertexColors: true, roughness: 0.95, metalness: 0.03,
-      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.75,
+      vertexColors: true, roughness: 0.94, metalness: 0.03,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.28,
     }),
-    glass: new THREE.MeshStandardMaterial({
+    glass: applyParallaxInterior(new THREE.MeshStandardMaterial({
       map: glassTexture(false), emissiveMap: glassTexture(true),
-      emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.08,
-      vertexColors: true, roughness: 0.26, metalness: 0.24,
-      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.15,
-    }),
+      emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06,
+      vertexColors: true, roughness: 0.18, metalness: 0.28,
+      normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.25,
+    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-v1' }),
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
-      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.06,
+      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05,
       vertexColors: true, roughness: 0.78, metalness: 0.06,
-      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.85,
+      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.45,
     }),
     road: new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.94, metalness: 0.02,
-      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.65,
+      normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.25,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     }),
-    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.14, envMapIntensity: 1.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
-    tree0: new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 1, flatShading: true }),
-    tree1: new THREE.MeshStandardMaterial({ color: 0x4e7a3d, roughness: 1, flatShading: true }),
-    trunk: new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 1 }),
+    tree0: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.36 }),
+    tree1: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.40 }),
+    trunk: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.24 }),
   };
 
   // Three.js binds its shared empty texture for null sampler uniforms.
@@ -697,6 +1005,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   r01KeepHookOnClone(mats.wall);
   r01KeepHookOnClone(mats.road);
+  r01KeepHookOnClone(mats.glass);
   const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
@@ -742,8 +1051,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bindPair(r01Wall, 'uR01Granite', 'tR01GranA', 'tR01GranN', grA, grN);
     bindPair(r01Road, 'uR01Walk', 'tR01WalkA', 'tR01WalkN', wkA, wkN);
     if (bkA && bkN) {
-      // 느티나무 수피: 수피 알베도(선형 평균 0.25)를 곱해도 기존 0x5c4734 수간 톤이 유지되도록 선형 틴트 보정
-      mats.trunk.color.setRGB(0.30, 0.27, 0.24); // 작업 색공간(선형) 기준
+      // 느티나무 수피: 정점 컬러(종별 수피 톤) × R01 수피 알베도(선형 평균 ~0.25) 균형 보정
+      mats.trunk.color.setRGB(1.55, 1.50, 1.44);
       mats.trunk.normalScale.set(0.9, 0.9);
     } else {
       if (bkA) bkA.dispose();
@@ -770,8 +1079,58 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return pbrTextures;
   }).catch(() => pbrTextures);
 
+  // Blender 4.0.2 자연 가로수·공원수 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
+  const withVcol = (g, r, gv, b) => {
+    const n = g.attributes.position.count;
+    const c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gv; c[i * 3 + 2] = b; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g;
+  };
+  const treeGeos = {
+    pineC: withVcol(new THREE.ConeGeometry(0.28, 0.62, 7, 1).translate(0, 0.69, 0), 0.14, 0.28, 0.12),
+    pineT: withVcol(new THREE.CylinderGeometry(0.03, 0.055, 0.55, 5).translate(0, 0.22, 0), 0.28, 0.18, 0.13),
+    zelkC: withVcol(new THREE.IcosahedronGeometry(0.38, 1).translate(0, 0.72, 0), 0.18, 0.34, 0.13),
+    zelkT: withVcol(new THREE.CylinderGeometry(0.03, 0.06, 0.55, 5).translate(0, 0.22, 0), 0.26, 0.22, 0.18),
+    ginkC: null,
+    ginkT: null,
+  };
+  treeGeos.ginkC = treeGeos.zelkC;
+  treeGeos.ginkT = treeGeos.zelkT;
+  const treeSwapList = []; // { im, slot } for hot-swap if chunk committed before GLB ready
+  let treeGlbDone = false;
+
+  const treeGlbReady = Promise.all([
+    loadGlbGeometries(assetUrl('models/tree-pine.glb')).catch(() => null),
+    loadGlbGeometries(assetUrl('models/tree-zelkova.glb')).catch(() => null),
+    loadGlbGeometries(assetUrl('models/tree-ginkgo.glb')).catch(() => null),
+  ]).then(([pine, zelk, gink]) => {
+    if (pbrDisposed) {
+      for (const glb of [pine, zelk, gink]) if (glb) for (const g of Object.values(glb)) g.dispose();
+      treeGlbDone = true;
+      treeSwapList.length = 0;
+      return;
+    }
+    const oldSet = new Set();
+    const swapSlot = (slot, geo) => {
+      if (!geo) return;
+      if (treeGeos[slot]) oldSet.add(treeGeos[slot]);
+      treeGeos[slot] = geo;
+    };
+    if (pine?.Canopy && pine?.Trunk) { swapSlot('pineC', pine.Canopy); swapSlot('pineT', pine.Trunk); }
+    if (zelk?.Canopy && zelk?.Trunk) { swapSlot('zelkC', zelk.Canopy); swapSlot('zelkT', zelk.Trunk); }
+    if (gink?.Canopy && gink?.Trunk) { swapSlot('ginkC', gink.Canopy); swapSlot('ginkT', gink.Trunk); }
+    treeGlbDone = true;
+    for (const { im, slot } of treeSwapList) {
+      if (im && treeGeos[slot]) im.geometry = treeGeos[slot];
+    }
+    treeSwapList.length = 0;
+    const live = new Set(Object.values(treeGeos));
+    for (const og of oldSet) if (!live.has(og)) og.dispose();
+  }).catch(() => { treeGlbDone = true; treeSwapList.length = 0; });
+
   function ensurePbrTextures() {
-    return pbrReadyPromise;
+    return Promise.all([pbrReadyPromise, treeGlbReady]).then(() => pbrTextures);
   }
 
   function getPbrTextures() {
@@ -801,13 +1160,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const tex of pbrTextures) tex.dispose();
     pbrTextures.length = 0;
   }
-
-  // 나무 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
-  const treeGeos = {
-    cone: new THREE.ConeGeometry(1, 1, 7, 1).translate(0, 0.5, 0),
-    blob: new THREE.IcosahedronGeometry(1, 0).translate(0, 0.9, 0),
-    trunk: new THREE.CylinderGeometry(0.12, 0.16, 1, 5).translate(0, 0.5, 0),
-  };
 
   // 원거리 HLOD 스카이라인 (활성 청크가 없는 2.5km+ 원경 담당)
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
@@ -843,8 +1195,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     // 각 워커에 경량 지형 개요(~30~125 KB)만 1회 전달
     const ovCopy = overviewBuf ? overviewBuf.slice(0) : null;
-    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy }, [ovCopy]);
-    else w.postMessage({ type: 'init', grid: manifest.grid });
+    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy, hanBridges: HAN_BRIDGE_PACKED }, [ovCopy]);
+    else w.postMessage({ type: 'init', grid: manifest.grid, hanBridges: HAN_BRIDGE_PACKED });
     workers.push(slot);
   }
   const workersReady = Promise.all(readyPromises);
@@ -895,26 +1247,33 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let lodCfg = LOD_PRESETS.high;
 
   function attachTreesInstanced(g, built) {
-    const { trees0Mats, trees1Mats, trunkMats, treeBs } = built;
-    if (!trunkMats || !trunkMats.length) return;
+    const { trees0Mats, trees1Mats, treeBs, tx, tz } = built;
+    if ((!trees0Mats || !trees0Mats.length) && (!trees1Mats || !trees1Mats.length)) return;
     const setTreeBounds = im => {
       if (treeBs) im.boundingSphere = new THREE.Sphere(new THREE.Vector3(treeBs[0], treeBs[1], treeBs[2]), treeBs[3]);
       else im.computeBoundingSphere();
     };
-    const addMesh = (geo, mat, matsArr, recvShadow) => {
+    const addMesh = (slot, mat, matsArr, recvShadow) => {
       if (!matsArr || !matsArr.length) return;
       const count = matsArr.length >> 4;
-      const im = new THREE.InstancedMesh(geo, mat, count);
+      const im = new THREE.InstancedMesh(treeGeos[slot], mat, count);
       im.userData.sharedGeo = true;
       im.instanceMatrix.array.set(matsArr);
       im.instanceMatrix.needsUpdate = true;
       im.receiveShadow = recvShadow;
       setTreeBounds(im);
+      if (!treeGlbDone) treeSwapList.push({ im, slot });
       g.add(im);
     };
-    addMesh(treeGeos.cone, mats.tree0, trees0Mats, shadowsEnabled);
-    addMesh(treeGeos.blob, mats.tree1, trees1Mats, shadowsEnabled);
-    addMesh(treeGeos.trunk, mats.trunk, trunkMats, false);
+    if (trees0Mats?.length) {
+      addMesh('pineC', mats.tree0, trees0Mats, shadowsEnabled);
+      addMesh('pineT', mats.trunk, trees0Mats, false);
+    }
+    if (trees1Mats?.length) {
+      const useGinkgo = ((tx * 31 + tz * 17) & 1) !== 0;
+      addMesh(useGinkgo ? 'ginkC' : 'zelkC', mats.tree1, trees1Mats, shadowsEnabled);
+      addMesh(useGinkgo ? 'ginkT' : 'zelkT', mats.trunk, trees1Mats, false);
+    }
   }
 
   function assembleGroup(built) {
@@ -923,6 +1282,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.wall) {
       const m = new THREE.Mesh(makeGeo(built.wall), mats.wall);
       m.castShadow = m.receiveShadow = shadowsEnabled && isNear;
+      g.add(m);
+    }
+    if (built.det) { // [T46] 근거리 디테일: zero-hitch.cullChunkDetails가 청크 거리로 표시/숨김
+      const m = g.userData.det = new THREE.Mesh(makeGeo(built.det), mats.wall);
+      m.castShadow = m.receiveShadow = shadowsEnabled;
       g.add(m);
     }
     if (built.glass) {
@@ -946,7 +1310,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.line) {
       g.add(new THREE.Mesh(makeGeo(built.line), mats.line));
     }
-    if (built.trunkMats) attachTreesInstanced(g, built);
+    if (built.trees0Mats || built.trees1Mats) attachTreesInstanced(g, built);
     return g;
   }
 
@@ -1911,12 +2275,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     plazaTerrainMat.emissive.setHex(hex);
   }
 
+  function setTod(preset) {
+    setParallaxNight(preset?.nightFactor ?? 0);
+  }
+
   return {
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
   };

@@ -248,6 +248,49 @@ export const TERRAIN_TILE_SIZE = 1000;
 export const DEM_MAGIC = 0x4d454448;          // 'HDEM'
 export const DEM_OVERVIEW_MAGIC = 0x4f454448; // 'HDEO'
 
+// ── 지표 피복 팔레트 (선형 RGB · worker 근거리 타일과 메인 원거리 개요가 공유) ──
+// [SENTINEL-14a] 시가지(0)·바위(6)가 정오 햇빛에서 sRGB ~0.80 백회색 평면으로 떠 보이던 문제:
+// 노후 콘크리트·아스팔트 마당 톤으로 낮추고, 아래 groundMottle로 40m 저주파 얼룩을 더한다.
+export const COVER_COL = [
+  [0.43, 0.42, 0.39], // 0 시가지 (보도·마당·단지 공터)
+  [0.25, 0.36, 0.20], // 1 숲
+  [0.40, 0.55, 0.30], // 2 공원·잔디
+  [0.30, 0.46, 0.58], // 3 물
+  [0.62, 0.48, 0.36], // 4 운동장 흙
+  [0.50, 0.55, 0.45], // 5 캠퍼스
+  [0.46, 0.45, 0.42], // 6 바위·광장
+  [0.50, 0.53, 0.44], // 7 서울대
+];
+
+function latticeHash(a, b, s) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function valueNoise(x, z, cell, s) {
+  const fx = x / cell, fz = z / cell;
+  const i = Math.floor(fx), j = Math.floor(fz);
+  let u = fx - i, v = fz - j;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  const a = latticeHash(i, j, s), b = latticeHash(i + 1, j, s);
+  const c = latticeHash(i, j + 1, s), d = latticeHash(i + 1, j + 1, s);
+  return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+}
+
+// 시가지·광장 피복에만 세계 좌표 기반(타일 경계 연속) 얼룩을 곱한다. out=[r,g,b] 덮어쓰기.
+// 밝기 0.84~1.06 (40m+110m 두 옥타브) + 일부 구역 잡초 녹색 기운(최대 22%).
+export function groundMottle(cv, x, z, out) {
+  if (cv !== 0 && cv !== 6) return out;
+  const n = valueNoise(x, z, 40, 1) * 0.65 + valueNoise(x, z, 110, 2) * 0.35;
+  const k = 0.84 + n * 0.22;
+  const weed = Math.max(0, valueNoise(x, z, 60, 3) - 0.62) * (cv === 0 ? 0.58 : 0.25);
+  out[0] = (out[0] * (1 - weed) + 0.33 * weed) * k;
+  out[1] = (out[1] * (1 - weed) + 0.40 * weed) * k;
+  out[2] = (out[2] * (1 - weed) + 0.26 * weed) * k;
+  return out;
+}
+
 export function terrainTileCoords(x, z) {
   return [Math.floor(x / TERRAIN_TILE_SIZE), Math.floor(z / TERRAIN_TILE_SIZE)];
 }
