@@ -137,7 +137,6 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1c1d1f });
   const wires = new THREE.LineSegments(wireGeo, wireMat);
   wires.name = 'street-pole-wires';
-  wires.visible = false;
   wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
   scene.add(wires);
   warm(wires); // [BLDG-A5o] 전선 지오메트리도 생성 직후 첫 렌더에 GPU로(그리기 범위 0)
@@ -165,10 +164,9 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
       wireGeo.boundingSphere.center.set(x, heightAt(x, z), z); wireGeo.boundingSphere.radius = radius + 60;
       wires.visible = wireN > 0 || !wires.frustumCulled;
     },
+    onDispose() { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; },
   });
 
-  const d = props.dispose;
   props.wires = wires;
-  props.dispose = () => d(() => { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; });
   return Object.defineProperty(props, 'wireCount', { get: () => wireN }); // [T59b] 전선 쌍 수(쌍당 2가닥)
 }

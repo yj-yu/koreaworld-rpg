@@ -9,7 +9,7 @@
 // 메시: 본체(0.8×0.6×0.3m) + 팬 그릴 판 + 철제 삼각 받침 2장 병합 InstancedMesh 1개(DC +1), 기본 MeshLambertMaterial(vertexColors), 셰이더 0
 // 워커 바이트 0. [B8] 배치는 생성기(건물마다 yield) — 공용부가 프레임당 3ms(저사양 2ms)까지만 진행해 큰 청크(원본 최대 13~15ms)도 여러 프레임에 나눔
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, gridSteps, run, isBldg as isBuilding, ring, edge, roadIndex, mergeParts } from './street-props.js';
+import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, roadIndex, mergeParts } from './street-props.js';
 
 const UNIT_W = 0.8, UNIT_H = 0.6, UNIT_D = 0.3, UNIT_GAP = 0.05, UNIT_FLOOR = 3.1, UNIT_BAY = 3.3, UNIT_COPING = 0.9, UNIT_SHOP = 4.5, UNIT_HMIN = 9, UNIT_HMAX = 20, UNIT_AMIN = 60, UNIT_AMAX = 600, UNIT_P_ROAD = 0.55, UNIT_P_SIDE = 0.2, UNIT_MIN_EDGE = 2.5;
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -18,9 +18,8 @@ export const UNIT = { W: UNIT_W, H: UNIT_H, D: UNIT_D, GAP: UNIT_GAP, FLOOR: UNI
 // 순수 배치 생성기(three 비의존). own: 이 청크 충돌체, near: 이웃 3×3 충돌체(침범 판정), roads: 이웃 3×3 roadSegs,
 // bAt: near 격자 조회(공용부가 줌, 없으면 만듦). return [{ x, y, z, yaw }] — y = 실외기 바닥, 로컬 +Z = 외벽 바깥 법선
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeUnitsSteps({ coll: own, blds: near = own, roads = [], bAt, H: heightAt, ter: hasTerrain = () => true, maxCount = 4000 }) {
+export function* placeUnitsSteps({ coll: own, roads, bAt, H: heightAt, ter: hasTerrain, maxCount = 4000 }) {
   const on = yield* roadIndex(roads, 6); // [BLDG-A5j] 공용 길 격자(조회 여유 0 → 경계 상자 ±폭/2로 충분, 결과 같음)
-  bAt ||= yield* gridSteps(near, b => [b.x0, b.z0, b.x1, b.z1]);
   const roadAt = (x, z, pad, maxC) => on(x, z, pad, maxC, 0, 1);
   const inOther = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
 
@@ -86,12 +85,8 @@ function buildUnitGeometry() {
   return mergeParts(parts);
 }
 
-export function createWallUnits(o) { // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
-  const props = createStreetProps({
+export const createWallUnits = o => createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
     ...o, name: 'wall-ac-units', geometry: buildUnitGeometry(), alias: 'units', maxCount: 2400,
-    radius: [170, 110], move: 50, target: 'coll', // 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
+    radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow) · 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
   });
-  props.mesh.receiveShadow = false; // 원본과 같음
-  return props;
-}

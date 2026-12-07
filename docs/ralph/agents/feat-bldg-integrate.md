@@ -799,3 +799,74 @@ DC는 지점마다 소품 8종 합계 최대 9입니다(perf DC 104에 포함).
   - B18r(+0.45)·A15(+0.7)·B16 등 대기분 수용 가능.
 - 소품 청크 10,871B(10.6KB) / 초안 상한 14KB(가정치, 사용자 결정).
 - 참고: ① 상향은 병합본이 381.5KB라 최소 382KB 이상 필요(대기분까지면 약 384KB).
+
+## A5v 소품 공용부 출력 동일 축약(기준 HEAD ea59be71)
+- **결과(vite 실측)**:
+
+  | 항목 | 전 | 후 | 차이 |
+  |---|---:|---:|---:|
+  | 소품 청크 | 10,871B | 10,596B | **−275B** |
+  | totalJS | 383,657B | 383,380B(374.4KB) | **−277B** |
+
+  - 목표 −300B에는 23B 모자람. 가드 375KB까지 여유 620B.
+  - 워커 15,144B 그대로.
+- **함수별 gzip 기여**(`.agent-shots/a5v-fn.py`: 그 함수 본문을 비운 번들과의 차, 8종 번들 10,864B):
+
+  | 함수 | 기여 |
+  |---|---:|
+  | update | 1,313 |
+  | rebuild | 1,127 |
+  | chunkItems | 641 |
+  | groundIndex(B20) | 320 |
+  | mergeParts | 255 |
+  | chunkJob | 174 |
+  | roadIndex | 138 |
+  | 기본 write | 105 |
+  | ring | 103 |
+  | gridSteps | 93 |
+  | signature | 87 |
+  | pip | 84 |
+  | meshes(B20c) | 65 |
+  | segD | 53 |
+  | warm(A5o) | 52 |
+  | edge | 41 |
+
+- **누적 코드가 원인인가**: 기능을 통째로 지워 측정만 해 봄(적용 안 함).
+  - C14 차례표 −95B, A5o warm −8B, B20c 도로 메시 수집·필터·서명 −71B.
+  - 셋 합쳐도 약 0.17KB라 커진 주원인이 아님. 공용부 대부분은 B7 때부터 있던 update·rebuild·chunkItems 골격.
+- **적용한 축약**(모두 출력 동일, 후보마다 gzip 재측정 `.agent-shots/a5v-try.py` — 늘어난 후보(gLocals +15, needsUpdate 루프 +6, same 0)는 버림):
+  1. 도구 전용 기본값·인자 제거
+     - projecting-signs의 `bAt = gridIndex(...)`
+     - wall-units의 `near = own`·`roads = []`·`ter = () => true`·`bAt ||= gridSteps`
+     - alley-pots의 `ter` 기본값
+     - 공용부는 이 값들을 늘 넘김
+  2. apt-numbers compute를 생성기로 바꿈(`placeNumbersSteps`, 동기판은 run 래퍼). 공용 chunkJob의 비생성기 분기 제거
+  3. 상가 띠 Map(`meshes`)과 B20c 도로 메시 목록을 같은 순회 한 번으로(같은 조건·같은 순서)
+  4. groundIndex 삼각형 상자를 한 번 계산해 필터와 격자에 재사용
+  5. signature 도로 수: 펼친 배열 길이로
+  6. update 차례표 분기 단순화: 주인은 먼저 내려놓고, 못 돌면 다시 잡음
+     - F.tok·F.at 전이 동일(아래 모의 시계 프레임 추적 해시로 증명)
+  7. rooftop `insideWithMargin`을 공용 `segD`로
+  8. 모듈 래퍼를 공용 옵션으로
+     - `col`: instanceColor 미리 할당(간판·입간판)
+     - `shadow`(실외기 false)
+     - `mo`: apt-numbers 11개 morph 텍스처 미리 할당
+     - `onDispose`(전선·탑 충돌체)
+     - `material.map?.dispose()`(apt 아틀라스)
+  9. 죽은 줄: 전선 `visible = false`(곧바로 warm이 true로 덮음). `Color(1,1,1)`→`Color()`
+  10. 공용부 기본값 `withShop = false, ground = false` 제거(falsy 판정 동일)
+- **증명**:
+  - **배치 동일**: `.agent-shots/a5v-place.mjs all`(a5o-place 사본, HEAD 사본 `.agent-shots/a5v0` 대 src, 둘 다 ctx 인자)
+    - B20 groundIndex에 이웃 3×3 **워커 실제 노면 삼각형**(rm)을 넣음
+    - **2,624청크 × 8모듈 diff 0**(wall 1,976,823·roof 182,714·signs 155,840·poles 128,050·boards 63,905·pots 57,173·apt 52,140·civic 6,842 항목 동일)
+  - **스케줄러 동일**: `.agent-shots/a5v-sched.mjs`(c14-sched 사본)
+    - 바꾼 점 1: 즉시 모듈 compute를 '바로 끝나는 생성기'로 — 실제 8종이 모두 생성기라 공용부가 생성기만 받음
+    - 바꾼 점 2: 프레임마다 모듈 count·jobs·가짜 시계 추적 해시를 추가
+    - 사본으로 HEAD를 돌린 결과 = 원본 c14-sched로 HEAD를 돌린 결과
+    - hll·hhlllll·lhlhl 세 시나리오 모두 HEAD와 A5v의 요약·**추적 해시 일치**(1893625995/1800 · 2434693554/4200 · 1834714342/3000)
+  - **실브라우저**(`.agent-shots/a5u-count.py`, 4지점): HEAD 빌드와 A5v 빌드의 8종 mesh.count·전선 쌍 수 **동일**
+- 게이트:
+  - build OK
+  - audit 겹침 0·도로 위 0
+  - worker-geometry 기준선 "늘어난 유형·서명 없음"
+  - perf PASS: totalJS 374.4KB, DC 104(shot 101·avatar 125·campus 50·lotte 68), 삼각형 1,508,059, 누수 0

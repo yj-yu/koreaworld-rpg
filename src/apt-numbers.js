@@ -6,11 +6,12 @@
 // [B15] 통합본 공용부(BLDG-A5j) 위로: 공용 isBldg·edge·ring·ctx.H, 다른 모듈처럼 옵션 그대로 넘기고 props 반환
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createStreetProps, pip, hash, isBldg, edge, ring } from './street-props.js';
+import { createStreetProps, pip, hash, isBldg, edge, ring, run } from './street-props.js';
 
 const G = 11;
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function placeNumbers({ coll: own, bAt, H: heightAt }) {
+export const placeNumbers = o => run(placeNumbersSteps(o)); // [BLDG-A5v] 동기판(도구용) — 공용부 compute는 생성기만 받음
+export function* placeNumbersSteps({ coll: own, bAt, H: heightAt }) {
   const out = [];
   for (const b of own) {
     if (b.k !== 1 || !isBldg(b) || b.top - heightAt(b.x0, b.z0) < 30) continue; // [B17] 충돌체 용도 k=1(아파트)만 — 상업·학교·공공·종교 제외
@@ -34,21 +35,16 @@ export function createAptNumbers(o) {
   cv.width = 64 * G; cv.height = 96;
   c.fillStyle = '#fff'; c.font = 'bold 84px sans-serif';
   for (let k = 0; k < G; k++) c.fillText(k < 10 ? k : '동', 64 * k + 8, 82, 48); // 칸(64px) 안 8~56px로 폭 제한('동'도 칸을 넘지 않게)
-  const tex = new THREE.CanvasTexture(cv); // 흰 글자라 색공간 무관
   // 11개 글자 사각형(uv = 아틀라스 k칸) 병합 → 위치는 원점으로 접고 morph k가 k번 사각형만 펼침
   const geo = mergeGeometries([...Array(G)].map((_, k) => { const g = new THREE.PlaneGeometry(1.7, 2.6), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (k + u.getX(i)) / G); return g; }));
   const p = geo.attributes.position;
   geo.morphAttributes.position = [...Array(G)].map((_, k) => new THREE.BufferAttribute(p.array.map((v, i) => (i / 12 | 0) === k ? v : 0), 3));
   p.array.fill(0); geo.morphTargetsRelative = true;
   const m = new THREE.Matrix4(), mo = { morphTargetInfluences: Array(G).fill(0) };
-  const props = createStreetProps({
-    ...o, name: 'apt-numbers', geometry: geo, material: new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, color: 0x33415c }),
-    maxCount: 800, radius: [700, 350], move: 120, target: 'coll',
-    compute: placeNumbers,
+  return createStreetProps({
+    ...o, name: 'apt-numbers', geometry: geo, material: new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), /* 흰 글자라 색공간 무관 */ alphaTest: 0.5, color: 0x33415c }),
+    maxCount: 800, radius: [700, 350], move: 120, target: 'coll', morph: 1, mo, // [BLDG-A5v] 공용부가 count=maxCount일 때 mo(11개)로 morph 텍스처 미리 할당(기본 write 대신 아래 write)
+    compute: placeNumbersSteps,
     write: (q, i, mesh) => { mesh.setMatrixAt(i, m.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z)); mo.morphTargetInfluences.fill(0)[q.g] = 1; mesh.setMorphAt(i, mo); },
   });
-  props.mesh.count = 800; props.mesh.setMorphAt(0, mo); props.mesh.count = 0; // morph 텍스처를 maxCount 행으로 미리 할당
-  const d = props.dispose;
-  props.dispose = () => d(() => tex.dispose());
-  return props;
 }

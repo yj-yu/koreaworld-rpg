@@ -8,7 +8,7 @@
 // 워커 무수정: Near 청크의 shop 메시 정점·collider(byChunk)·roadSegs만 읽음.
 // [B7] 청크 캐시·상가 띠 메시 찾기·충돌체 색인·프레임당 1청크·InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치·지오메트리만
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, gridIndex, run, roadIndex, mergeParts } from './street-props.js';
+import { createStreetProps, pip, hash, run, roadIndex, mergeParts } from './street-props.js';
 
 const PSIGN_SHOP_H = 4.2, PSIGN_W = 0.6, PSIGN_T = 0.25, PSIGN_GAP = 0.15, PSIGN_H0 = 1.5, PSIGN_H1 = 3, PSIGN_CORNER = 0.9, PSIGN_MAX_H = 25, PSIGN_ROAD_PAD = 0.3, PSIGN_P = 0.7;
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -19,7 +19,7 @@ export const PSIGN = { SHOP_H: PSIGN_SHOP_H, W: PSIGN_W, T: PSIGN_T, GAP: PSIGN_
 // [BLDG-A5j] 생성기(면 8개마다 yield — 공용 프레임 예산으로 분할). placeSigns = 끝까지 실행한 결과(같음)
 export const placeSigns = o => run(placeSignsSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, roads, bAt = gridIndex(blds, b => [b.x0, b.z0, b.x1, b.z1]) }) {
+export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, roads, bAt }) {
   // 차도 가장자리 안쪽으로 pad 넘게 들어간 점(중심선 거리 < 폭/2 − pad, 다리 제외)
   const rd = yield* roadIndex(roads, 5), overRoad = (x, z) => rd(x, z, -PSIGN_ROAD_PAD, 5, 0, 1);
   const out = [];
@@ -64,11 +64,7 @@ function buildSignGeometry() {
   return mergeParts(parts);
 }
 
-export function createProjectingSigns(o) {
-  const props = createStreetProps({
-    ...o, name: 'projecting-signs', geometry: buildSignGeometry(), alias: 'signs', maxCount: 1200, radius: [260, 180], move: 80, target: 'shop',
+export const createProjectingSigns = o => createStreetProps({
+    ...o, name: 'projecting-signs', geometry: buildSignGeometry(), alias: 'signs', maxCount: 1200, radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });
-  props.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); // instanceColor 버퍼 미리 할당(maxCount)
-  return props;
-}

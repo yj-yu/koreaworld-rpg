@@ -69,12 +69,10 @@ export function createCivicProps(o) {
     for (const [c, l] of want) if (!l.includes(c)) l.push(c);
     on = want;
   };
-  const p = createStreetProps({
+  return createStreetProps({
     ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 600, radius: [850, 520], move: 80, target: 'coll',
     compute: placeCivicSteps,
-    onRebuild: placed => sync(placed),
+    onRebuild: sync,
+    onDispose: () => sync([]), // [BLDG-A5v] 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리 — 순서 무관)
   });
-  const d = p.dispose;
-  p.dispose = extra => { sync([]); d(extra); };
-  return p;
 }

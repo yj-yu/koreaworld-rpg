@@ -9,7 +9,7 @@
 //   실외기 점유 원: 충돌체가 없어 워커와 같은 해시 규칙으로 다시 계산. 다른 건물 판정은 같은 청크가 아니라 이웃 3×3 충돌체 건물로(경계 근처에서 조금 더 엄격)
 // 메시: 단위 상자(밑면 없음, 윗면 0.8배 — 워커 box와 같은 음영) InstancedMesh 1개(DC +1) + instanceColor, 반경 450m(저사양 300m)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, run, ring, edge } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge, segD } from './street-props.js';
 
 export const lin = c => c.map(v => Math.pow(v, 2.2)); // [BLDG-A5i] civic-props와 공용
 const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
@@ -21,16 +21,7 @@ export function rnd(a, b) {
   return (h >>> 0) / 4294967296;
 }
 // 워커 insideWithMargin: 다각형 안이고 모든 변에서 m 이상
-export function insideWithMargin(P, n, x, z, m) {
-  const m2 = m * m;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = P[i * 2], zi = P[i * 2 + 1], dx = P[j * 2] - xi, dz = P[j * 2 + 1] - zi, L = dx * dx + dz * dz;
-    const t = L ? Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / L)) : 0;
-    const ex = xi + t * dx - x, ez = zi + t * dz - z;
-    if (ex * ex + ez * ez < m2) return false;
-  }
-  return pip(x, z, P);
-}
+export const insideWithMargin = (P, n, x, z, m) => [...Array(n)].every((_, i) => segD(x, z, P[i * 2], P[i * 2 + 1], P[(i || n) * 2 - 2], P[(i || n) * 2 - 1]) >= m) && pip(x, z, P); // [BLDG-A5v] 공용 segD로
 
 // 순수 배치(three 비의존, 노드 검사용)
 //  list: 이 청크 충돌체 배열 · bAt(x,z): 이웃 3×3 건물 항목 격자 조회 · heightAt

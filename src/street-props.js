@@ -67,8 +67,8 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // [BLDG-A5k] pad: 조회 
 //   반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사·턱 걸침 → 생략). [B20] 이전 B17은 중심선·DEM으로 보도를 다시 추정해 교차로 절단·c3/c4에서 어긋남(4차 재리뷰 important 1)
 export function* groundIndex(G, H, tx, tz) {
   const T = [], x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24;
-  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; if (Math.max(P[a], P[b], P[c]) > x0 && Math.min(P[a], P[b], P[c]) < x1 && Math.max(P[a + 2], P[b + 2], P[c + 2]) > z0 && Math.min(P[a + 2], P[b + 2], P[c + 2]) < z1) T.push([P, a, b, c]); if (i % 3000 < 3) yield; } }
-  const at = yield* gridSteps(T, ([P, a, b, c]) => [Math.min(P[a], P[b], P[c]), Math.min(P[a + 2], P[b + 2], P[c + 2]), Math.max(P[a], P[b], P[c]), Math.max(P[a + 2], P[b + 2], P[c + 2])], 8);
+  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, B = [Math.min(P[a], P[b], P[c]), Math.min(P[a + 2], P[b + 2], P[c + 2]), Math.max(P[a], P[b], P[c]), Math.max(P[a + 2], P[b + 2], P[c + 2])]; if (B[2] > x0 && B[0] < x1 && B[3] > z0 && B[1] < z1) T.push([P, a, b, c, B]); if (i % 3000 < 3) yield; } }
+  const at = yield* gridSteps(T, t => t[4], 8);
   const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, [P, a, b, c]) => { const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Math.max(m, y) : m; }, h);
   return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Math.min(...Y); return Math.max(...Y) - lo > 0.25 ? NaN : lo; };
 }
@@ -125,10 +125,10 @@ export const gridIndex = (items, box) => run(gridSteps(items, box));
 
 // [BLDG-A5j] material 기본 = vertexColors Lambert. write 기본: 항목에 s(크기)가 있으면 위치·yaw·크기 compose, 없으면 yaw 회전+위치,
 //   col이 있으면 instanceColor, morph(키 이름)를 주면 그 키가 참인 항목에 morph 0번 = 1(텍스처는 maxCount 행으로 미리 할당). alias: items 별칭 getter
-export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, name, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop = false, ground = false, compute, write, onRebuild, morph, alias }) {
+export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, name, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
   const useShop = target === 'shop';
   const mesh = new THREE.InstancedMesh(geometry, material, maxCount);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), mo = { morphTargetInfluences: [0] };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   write ||= (it, i) => {
     mesh.setMatrixAt(i, it.s ? m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)) : m4.makeRotationY(it.yaw).setPosition(it.x, it.y, it.z));
     if (it.col) mesh.setColorAt(i, c.setRGB(...it.col));
@@ -137,7 +137,8 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   if (morph) mesh.setMorphAt(0, mo); // count = maxCount인 지금 — setMorphAt은 첫 호출 때 그 순간 count 행으로 텍스처를 만든다
   mesh.name = name;
   mesh.count = 0;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = shadow; // [BLDG-A5v] 실외기는 false
+  if (col) mesh.setColorAt(0, c); // [BLDG-A5v] instanceColor 버퍼 maxCount로 미리 할당(간판·입간판, c = 흰색)
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(mesh);
   warm(mesh); // [BLDG-A5o]
@@ -149,13 +150,6 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   const roadsOf = (tx, tz) => [...streamer.roadWaysAround(tx * CS + CS / 2, tz * CS + CS / 2, 1)];
   const collOf = (tx, tz) => coll.byChunk?.get(`${tx},${tz}`) || [];
   // 청크별 상가 띠(mats.shop) 메시 geometry: root 아래 청크 그룹 중 mat 메시(경계 구 중심 → 청크)
-  function meshes(mat) {
-    const m = new Map();
-    for (const g of streamer.root.children) for (const c of g.children) if (c.isMesh && c.material === mat && c.geometry.boundingSphere) {
-      const s = c.geometry.boundingSphere.center; m.set(`${Math.floor(s.x / CS)},${Math.floor(s.z / CS)}`, c.geometry);
-    }
-    return m;
-  }
 
   // [B7·리뷰 important 4] 서명: 이웃 3×3마다 (첫 roadSeg 객체, 길 수, collider 배열 객체, 지형 타일 로딩 여부) + [B20b·B20c] 이 청크에 닿는 도로 메시 목록 — 같은 개수로 교체돼도,
   //   지형이 미로딩→로딩으로 바뀌어도(후보가 인접 타일에 놓일 수 있음) 다시 compute. [B20b] 5차 재리뷰 important 2: 이웃 Mid 도로 메시만 로드·교체·해제돼도
@@ -166,9 +160,8 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     const sig = [shop];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const cx = (tx + dx) * CS + CS / 2, cz = (tz + dz) * CS + CS / 2;
-      let first = null, n = 0;
-      for (const r of streamer.roadWaysAround(cx, cz, 1)) { if (!n) first = r; n++; }
-      sig.push(first, n, coll.byChunk?.get(`${tx + dx},${tz + dz}`) || null, !!streamer.hasTerrainAt(cx, cz));
+      const R = [...streamer.roadWaysAround(cx, cz, 1)];
+      sig.push(R[0] || null, R.length, coll.byChunk?.get(`${tx + dx},${tz + dz}`) || null, !!streamer.hasTerrainAt(cx, cz));
     }
     sig.push(...rm);
     return sig;
@@ -204,8 +197,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     }
     const bAt = yield* gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
     yield;
-    const out = compute({ tx, tz, own, coll: collOf(tx, tz), roads, blds, bAt, shop, H: heightAt, ter, rm });
-    return out && typeof out.next === 'function' ? yield* out : out;
+    return yield* compute({ tx, tz, own, coll: collOf(tx, tz), roads, blds, bAt, shop, H: heightAt, ter, rm }); // [BLDG-A5v] compute는 모두 생성기(apt-numbers도 생성기로)
   }
 
   // full: 이동·반경·커밋으로 인한 재배치. 아니면(분할 작업 이어 가기만) 끝난 청크가 없을 때 인스턴스 쓰기를 건너뜀
@@ -213,8 +205,11 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     const T0 = performance.now(), prev = placed;
     placed = []; budget = held ? 0 : 1; pending = false; // [BLDG-C14] 미뤄 둔 쓰기 프레임엔 새 청크 진행 없이 쓰기부터
     fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
-    const shops = useShop || withShop ? meshes(streamer.mats.shop) : null, rms = []; // [B20c] 도로 메시 목록(ground 레이어만, 서명·rm 공용)
-    if (ground) for (const g of streamer.root.children) for (const c of g.children) c.material === streamer.mats.road && c.geometry.boundingSphere && rms.push(c.geometry);
+    const shops = useShop || withShop ? new Map() : null, rms = []; // [B20c] 도로 메시 목록(ground 레이어만, 서명·rm 공용) · [BLDG-A5v] 상가 띠 Map과 한 번의 순회로(같은 순서·같은 조건)
+    for (const g of streamer.root.children) for (const c of g.children) if (c.geometry?.boundingSphere) {
+      if (shops && c.isMesh && c.material === streamer.mats.shop) { const s = c.geometry.boundingSphere.center; shops.set(`${Math.floor(s.x / CS)},${Math.floor(s.z / CS)}`, c.geometry); }
+      if (ground && c.material === streamer.mats.road) rms.push(c.geometry);
+    }
     const t0 = Math.floor((x - radius) / CS), t1 = Math.floor((x + radius) / CS), u0 = Math.floor((z - radius) / CS), u1 = Math.floor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
       for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
@@ -241,25 +236,24 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     sinceRebuild += dt;
     if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) { due = true; lastCommit = commit; sinceRebuild = 0; }
     const t = performance.now(); // [BLDG-C14] 차례표: 주인은 갱신, 남은 오래된 차례표는 무효
-    if (F.tok === api) F.at = t; else if (t - F.at > 1e3) F.tok = 0;
+    if (F.tok === api || t - F.at > 1e3) F.tok = 0; // [BLDG-A5v] 주인은 먼저 내려놓고(못 돌면 아래에서 다시 잡음 — at 갱신 동일)
     if (pending || due) {
-      if (!late() && (!F.tok || F.tok === api)) { // [BLDG-A5j] 이 프레임 공용 예산을 다 썼으면 다음 프레임에 · [BLDG-C14] 차례표가 남의 것이면 양보
-        F.tok = 0;
+      if (!late() && !F.tok) { // [BLDG-A5j] 이 프레임 공용 예산을 다 썼으면 다음 프레임에 · [BLDG-C14] 차례표가 남의 것이면 양보
         radius = nextRadius;
         const d = due; due = false; rebuild(p.x, p.z, d); // [BLDG-C14] rebuild가 미룰 때 due를 다시 세울 수 있게 먼저 내림
       } else F.tok ||= (F.at = t, api);
-    } else if (F.tok === api) F.tok = 0;
+    }
     mesh.visible = mesh.count > 0 || !mesh.frustumCulled; // [BLDG-A5o] warm 첫 렌더 전엔 보임 유지
   }
 
   const api = {
     mesh, update, cache, stats,
     get items() { return placed; },
-    dispose(extra) {
+    dispose() {
       if (disposed) return;
       disposed = true; if (F.tok === api) F.tok = 0; // [BLDG-C14]
-      scene.remove(mesh); mesh.dispose(); geometry.dispose(); material.dispose();
-      extra?.();
+      scene.remove(mesh); mesh.dispose(); geometry.dispose(); material.dispose(); material.map?.dispose(); // [BLDG-A5v] apt-numbers 아틀라스
+      onDispose?.(); // [BLDG-A5v] 모듈 추가 해제(전선·탑 충돌체) — 래퍼 대신 옵션
       placed = []; cache.clear();
     },
   };
