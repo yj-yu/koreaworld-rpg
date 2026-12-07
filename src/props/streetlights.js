@@ -17,8 +17,8 @@ function streetlightScratch() {
 
 function clearRoad(x, z, tx, tz, bucket) {
   if (!bucket) return true;
-  for (let i = 0; i < bucket.length; i++) {
-    const s = bucket[i];
+  for (let i = 0; i < bucket.count; i++) {
+    const s = bucket.segments[i];
     const { ax, az, dx, dz, lengthSquared, width } = s;
     const xOffset = x - ax, zOffset = z - az;
     const t = lengthSquared ? Math.max(0, Math.min(1, (xOffset * dx + zOffset * dz) / lengthSquared)) : 0;
@@ -67,7 +67,7 @@ function collectStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverAt, is
   const minX = Math.floor((cx - R) / CELL), maxX = Math.floor((cx + R) / CELL);
   const minZ = Math.floor((cz - R) / CELL), maxZ = Math.floor((cz + R) / CELL);
   const stride = maxZ - minZ + 1;
-  for (let i = 0; i < grid.length; i++) if (grid[i]) grid[i].length = 0;
+  for (let i = 0; i < grid.length; i++) if (grid[i]) grid[i].count = 0;
   let segmentCount = 0, lampCount = 0;
   const reach = R + 60;
   for (const { c, w, pts } of roads) {
@@ -91,8 +91,8 @@ function collectStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverAt, is
       for (let x = startX; x <= endX; x++) {
         for (let z = startZ; z <= endZ; z++) {
           const id = (x - minX) * stride + z - minZ;
-          const bucket = grid[id] ?? (grid[id] = []);
-          bucket.push(segment);
+          const bucket = grid[id] ?? (grid[id] = { segments: [], count: 0 });
+          bucket.segments[bucket.count++] = segment;
         }
       }
     }

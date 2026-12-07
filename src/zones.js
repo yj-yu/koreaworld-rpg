@@ -851,6 +851,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
 
   let worldOrigin = opts.origin || null;
   let lastFogHex = -1;
+  const lastFogColor = new THREE.Color(-1, -1, -1);
   let lastCutaway = false;
   let cachedDemB = null;
   const getDemBounds = () => {
@@ -1086,8 +1087,10 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       const cut = !!opts.isCutaway();
       if (cut !== lastCutaway) setCutaway(cut);
     }
-    if (!scene.fog) return;
-    const hex = scene.fog.color.getHex();
+    const color = scene.fog?.color;
+    if (!color || lastFogColor.equals(color)) return;
+    lastFogColor.copy(color);
+    const hex = color.getHex();
     if (hex === lastFogHex) return;
     lastFogHex = hex;
     // environment.js 시간대 프리셋 연동 (야경 0x0b1220 / 노을 0xd49c7a / 아침 0xc7d2de / 정오 0xb7c7d6)
@@ -1187,11 +1190,13 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
     ensureAt,
     update(pos) {
       syncLightingFromScene();
-      for (const e of entries) {
-        const d = Math.hypot(pos.x - e.center.x, pos.z - e.center.z);
-        if (!e.started && d < e.radius) {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const dx = pos.x - e.center.x, dz = pos.z - e.center.z;
+        const distanceSquared = dx * dx + dz * dz;
+        if (!e.started && distanceSquared < e.radius * e.radius) {
           loadZone(e);
-        } else if ((e.active || e.started) && d > e.unloadRadius) {
+        } else if ((e.active || e.started) && distanceSquared > e.unloadRadius * e.unloadRadius) {
           unloadZone(e);
         }
       }

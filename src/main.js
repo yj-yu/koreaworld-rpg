@@ -362,7 +362,7 @@ async function ensureSubway() {
   if (!subwayPromise) {
     subwayPromise = import('./subway.js').then(({ createSubwaySystem }) => {
       subwayReal = createSubwaySystem({
-        scene, origin: manifest.origin, heightAt,
+        scene, origin: manifest.origin, heightAt, sampleTerrainPair,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
