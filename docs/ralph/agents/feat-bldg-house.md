@@ -315,3 +315,61 @@ node tests/worker-geometry-check.mjs [--all|--chunks a,b] [--threads N≤8] [--r
   - 샘플마다 깊이를 계산하는 실제 GPU에서는 c10의 0.01m(깊이 분해능 약 0.3mm의 30배 이상)로 충분할 것으로 봄. 실제 GPU로 확인하지는 못함.
 - 권고: 실제 GPU 육안 확인 전에는 c11(+10B)을 굳이 넣지 않는 편을 권함. 헤드리스 비교 컷을 깨끗이 하려는 목적이면 넣어도 기준선·삼각형 영향은 없음.
 - 파일: 변형 빌드 `.agent-shots/c11/dist{0,00,05,20,C2}`(+`na` AA 끔), 촬영 `.agent-shots/c11/shot/`, 기준선 출력 `.agent-shots/c11/bl-{base,C2}.txt`.
+
+## BLDG-C12 실제 GPU(RTX 5090) 헤드리스 촬영·측정 경로 (도구만, 코드 변경 없음)
+- 2026-12-07 12:00Z | 헤드리스 크롬 158 + NVIDIA 595.99 | 성공: WebGL renderer = `ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5090/PCIe/SSE2, OpenGL ES 3.2)` | 완료
+- sudo·드라이버 설치 없음. 이 기계는 AMD 내장 GPU(radeonsi)와 RTX 5090이 함께 있음. 플래그만 주면 크롬이 AMD를 고름. NVIDIA를 쓰려면 **PRIME 오프로드 환경 변수**가 필요함.
+
+### 플래그 시험 (`/tmp` 스크래치 gpucheck.py, playwright + /usr/bin/google-chrome)
+| 조합 | renderer |
+|---|---|
+| 기존(`--use-angle=swiftshader`) | SwiftShader (Subzero) |
+| `--headless=new --use-angle=vulkan --enable-features=Vulkan --enable-gpu --ignore-gpu-blocklist` | WebGL2 없음(컨텍스트 실패) |
+| `--headless=new --use-gl=angle --use-angle=gl` 또는 `gl-egl`, 또는 플래그 없이 `--headless=new`, 또는 headful | AMD Ryzen 9950X radeonsi (내장 GPU) |
+| 위 + env `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json` + `--use-angle=gl` | **RTX 5090, OpenGL 4.5** |
+| 같은 env + `--use-angle=gl-egl` | **RTX 5090, OpenGL ES 3.2** ← 채택 |
+| 같은 env + `VK_ICD_FILENAMES=…/nvidia_icd.json` + `--use-angle=vulkan --enable-features=Vulkan --disable-vulkan-surface` | **RTX 5090, Vulkan 1.4.329** (`--disable-vulkan-surface` 없으면 WebGL2 없음) |
+
+### 도구 (`.agent-shots/c6`, 커밋 대상 아님)
+- `tool/shoot.py`: `SHOOT_GPU=1`이면 위 채택 조합으로 실행. 촬영 폴더마다 `renderer.json`을 쓰고, 로그 첫 줄에 renderer를 찍음. 기본값은 기존 swiftshader 그대로(`shoot.py.bak` = 이전판).
+- `run-compare.sh --gpu`: SHOOT_GPU=1로 촬영하고 출력 폴더에 접미사 `-gpu`. 다른 옵션과 함께 쓸 수 있음.
+- `tool/frametime.py <dist> [--gpu] [--uncap] [--sync] [--secs N]`: perf-budget 첫 장면(시작 위치, 960×540, 스트리밍이 끝날 때까지 기다림) 측정.
+  - 처음 3초는 버림. 5초 정지 → 이후 카메라 yaw 회전.
+  - 결과: rAF 간격 p50/p95/p99/max, 프레임당 `renderer.render` 시간, 게임 자체 `g.perf`, DC·삼각형.
+  - `--uncap`: vsync와 프레임 제한 해제(`--disable-gpu-vsync --disable-frame-rate-limit`).
+  - `--sync`: render 뒤에 1px readPixels로 GPU가 끝날 때까지 기다림. 그래야 render 시간에 GPU 시간까지 포함됨.
+- 파라펫 컷 목록: `tool/shots-parapet.json`, `tool/shots-parapet-jitter.json` (14·15번 4컷).
+
+### (1) 통합본 64fff5a8 파라펫 14·15컷: GPU에서 점선 없음
+- 비교: `cmp-e71a51d7-64fff5a8-shots-parapet-gpu/`(GPU)와 `…-shots-parapet/`(swiftshader). 같은 커밋 사본에서 바깥 오프셋만 0.2m로 바꾼 빌드(`c12/ref20src`)를 각 렌더러의 '점 없음' 기준으로 씀.
+
+| 렌더러 | 14-slope-eye | 14-slope-air | 15-parapet-air | 15-parapet-low |
+|---|---:|---:|---:|---:|
+| SwiftShader | 0 (0) | 15 (10) | 53 (48) | 1 (1) |
+| RTX 5090 | 0 (0) | 7 (6) | 37 (19) | 2 (0) |
+- 위 표는 고립 어두운 점 픽셀 수(괄호는 지터)임. 원본 해상도로 직접 보면 GPU 판에는 **점선 패턴이 없음**. GPU의 남은 점은 0.2m 판과 비교했을 때 나는 가장자리 앤티에일리어싱 차이, 창 무늬, 원경 화소임.
+  - `c12/14-ss-gpu.png`(swiftshader / GPU / 0.2m): 왼쪽에만 밑단 점선이 있음.
+  - `c12/15air-zoom.png`(8배): 갈색 파라펫 두 동에서 swiftshader에만 점선이 있음.
+- 결론: c10의 0.01m 오프셋은 실제 GPU에서 충분함. c11 보류가 맞음. C11의 판정(swiftshader MSAA 샘플 깊이 근사)이 실측으로 확인됨.
+
+### (2) 실제 프레임 시간: main e71a51d7 vs 통합본 64fff5a8 (GPU, perf 첫 장면)
+- vsync 60Hz(실사용 조건), 번갈아 3회:
+  - 두 빌드 모두 rAF p50 16.7 / p99 16.8ms, 게임 g.perf p99 16.8~17.1ms. **프레임 누락 없음.**
+  - render 시간 p50(GPU 대기 없이 CPU 제출만 잼): main 0.6~1.3, 통합 0.7~3.8ms.
+- 제한 해제 + GPU 동기(`--uncap --sync`), 프레임당 실제 GPU 비용, 번갈아 3회:
+
+| 빌드 | 삼각형 | DC | rAF p50 | rAF p99 | render p50 | render p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| main e71a51d7 | 1.30M | 109~110 | 1.3 / 1.9 / 1.7 | 4.0 / 7.0 / 5.3 | 1.2 / 1.6 / 1.5 | 3.8 / 5.6 / 4.7 |
+| 통합 64fff5a8 | 1.40~1.45M (+8%) | 112~123 | 2.6 / 1.8 / 2.2 | 8.5 / 4.6 / 6.6 | 2.2 / 1.5 / 1.8 | 6.6 / 4.2 / 5.6 |
+- 통합본이 프레임당 대략 +0.5ms(p50), +1ms(p99) 더 듦. 16.6ms 예산에 비하면 여유가 큼(p99 최대 8.5ms).
+  - 측정 중 다른 세션 작업으로 부하 평균이 7~18이었고, 회차별 편차가 차이 정도로 큼. 정밀 비교는 부하가 낮을 때 다시 재야 함.
+  - 처음 한 번은 부하 약 18에서 통합본만 rAF p95 33ms(프레임 누락)가 나옴. 번갈아 다시 재자 사라져 CPU 경합으로 판정함.
+- perf-budget p99=1000ms 고정 원인: swiftshader에서는 프레임당 약 650ms(`c12/ft/64fff5a8-swiftshader.json`: rAF p50 650ms, 10초에 14프레임)가 걸림. 게임이 frameDt를 1.0초로 자르므로 p95·p99가 1000으로 포화함.
+  - 같은 측정을 GPU로 하면 실제 값(16.8ms 근처)이 나옴.
+  - 제안(리드 판단, 이번엔 tests 수정 안 함): perf-budget.mjs의 launch_kwargs에 `PERF_GPU=1`일 때 위 env와 플래그로 바꾸는 분기를 두면, p99 예산(<16.6ms 대 vsync 16.7)을 실제로 판정할 수 있음. vsync 상태에서는 16.7에 붙으므로 `--disable-gpu-vsync --disable-frame-rate-limit`을 함께 쓰는 쪽을 권함.
+- 원자료: `.agent-shots/c6/c12/ft/*.json`.
+
+### (3) run-compare.sh --gpu
+- 위 (1)이 이 옵션으로 돌린 결과임. 빌드가 캐시되어 있으면 4컷×2에 12초 걸림.
+- 30컷 전체도 같은 방식으로 돌릴 수 있음. 각 촬영 폴더의 `renderer.json`으로 NVIDIA인지 확인할 것. 다른 세션이 GPU를 쓰는 중이면(현재 blender 389MiB) 프레임 측정에 영향이 있을 수 있음.
