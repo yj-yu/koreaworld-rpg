@@ -69,3 +69,49 @@
 - 워커 빌드 시간(node, 12청크 평균): C3 전 14.3ms → C3 후 14.9ms/청크.
 - 게이트: build OK · audit overlap 0/onRoad 0 · perf exit 0 · DC 105(+0) · perf triangles 1,170,072(near10/mid5) · 고정 장면 1,319,651 / 1,355,076 (차양 제거로 C 대비 감소) · **worker 14,899B (C 대비 +125B, merge-base 대비 +373B, < 15,360B)** · totalJS 368,110B(359.5KB)
 - 바이트 사용 내역: 계단·차양 제거로 −79B(14,695B) 확보 → 지연 배치+격자 색인+가림 생략 +204B. 계단·차양만 빼고 가림 생략 없이 두면 14,695B(C 대비 −79B)지만 inBuilding +2.4k 잔존.
+
+## BLDG-C4 검사 도구 기준선 모드 · 병렬화 — 2026-12-07 09:30Z (번들 영향 0: src 수정 없음)
+
+`tests/worker-geometry-check.mjs` 변경 + 기준선 `tests/worker-geometry-baseline.json`(origin/main 991ded2d 워커로 생성, 커밋 후보).
+
+**사용법** (파일 상단 주석에도 동일)
+```
+node tests/worker-geometry-check.mjs --ref origin/main --write-baseline   # 기준선 생성(--all 범위) → tests/worker-geometry-baseline.json
+node tests/worker-geometry-check.mjs --write-baseline path.json           # 파일 지정(작업 트리 워커)
+node tests/worker-geometry-check.mjs --baseline                           # 작업 트리 워커를 기준선과 비교(범위 자동 = 기준선과 동일)
+node tests/worker-geometry-check.mjs --baseline path.json --ref origin/feat/x
+node tests/worker-geometry-check.mjs [--all|--chunks a,b] [--threads N≤8] [--report-only] [--json] [--sig 서명부분]
+```
+- 기준선 JSON: `version, worker(ref·커밋), generatedAt, chunkSet("all"|목록), chunks, detTris, wallTris, orphanVerts, totals{유형}, bySig{유형:{서명:건수}}`.
+- `--baseline` 종료 코드: 어느 유형·서명이든 증가 → **1**(증가 항목 출력) / 같거나 감소 → **0**(감소 항목 출력) / 기준선 파일 없음·청크 범위 불일치(`--chunks`로 부분 비교 시도)·워커 빌드 오류 → **2**. 검사 청크 수가 기준선과 다르면(데이터 재생성) 경고.
+- 서명 안정화: `${buf} detail=${2|10000|-10000|var|-} ${colored|grayX.X}` — 회색은 0.1 단위, detail은 기능 상수만 구분하고 외벽 정점의 지반 위 높이 같은 연속값은 `var`로 묶음(이전엔 회색 0.01 단위·연속 detail이라 음영 미세 변화에도 기준선이 흔들릴 수 있었음).
+- 기준선 모드가 아닐 때의 동작(위반 1건이라도 있으면 exit 1, `--report-only`면 0)은 그대로.
+
+**병렬화·시간** (`--all` 2,624청크, 32코어 공유 머신 — 측정 중 다른 세션 Chrome이 약 10코어 사용)
+- worker_threads(기본 min(8, CPU, 청크 수), 최대 8): 스레드마다 워커 모듈을 1회 import해 재사용, 4청크씩 동적 배분, 결과는 청크 순서로 집계(표본 결정적). 1000m DEM 타일은 스레드 안에서 캐시(같은 타일을 청크 4개가 공유).
+- 1스레드 22.4~26.1s → **8스레드 6.8~9.2s**(약 2.5~3배). 집계 총계는 1스레드와 완전히 같음(작업 트리: 24,334 / 7,540 / 4,381 / 0).
+- 병목: 청크 처리 시간의 약 88%가 워커 지오메트리 빌드 자체(할당 많은 JS 배열)이고 8스레드에서 청크당 시간이 약 2.8배로 늘어남(메모리·GC 경합 + 머신 부하). 4→8스레드 이득이 작음. 검사 루프의 삼각형당 배열 할당 제거, V8 young generation 확대(32~256MB)는 차이 없음(제거). 출력 첫 줄에 `청크 처리 합(워커 빌드)`·최장 청크 3개를 표시.
+- 메모리: 8스레드 최대 RSS 약 2.5GB(1스레드 약 0.45GB). 메모리가 빠듯하면 `--threads 2~4`.
+
+**기준선(origin/main 991ded2d) 비교 결과** — 세 브랜치는 아직 옛 기준(37bc6d25)이라 main의 발코니 수정이 빠져 있어 그 차이가 '증가'로 잡힘 → 브랜치 자체 영향은 merge-base 기준선으로 따로 표기
+
+| 대상 | vs main 기준선 | vs merge-base 37bc6d25 기준선 (브랜치 자체 영향) |
+|---|---|---|
+| origin/main 991ded2d | exit 0 (변화 없음: 9 / 6,667 / 1,138 / 0) | – |
+| origin/feat/bldg-commercial | exit 1 — 발코니 계열(detail=2) underground +21k 등, 감소 6항목 | exit 1 — **inBuilding `detail=2 gray0.4` +5**(새 서명, 상가 간판 회색 계열 추정), 나머지 9항목 감소(inBuilding 7,106→611, lowOverRoad 4,381→5) |
+| origin/feat/bldg-civic | exit 1 — 발코니 계열 증가 + 아래 3항목 | exit 1 — **`detail=10000 colored` underground +28 · inBuilding +25 · lowOverRoad +127** |
+| origin/feat/bldg-house (6fdbd11d) | exit 1 — 발코니 계열 증가 + 아래 1항목 | exit 1 — **inBuilding `detail=10000 colored` +434**(C3에서 보고한 이웃 벽 속 일부 파라펫) |
+
+**도구 자체 검증**
+- 같은 워커 재실행(main vs main 기준선) exit 0 · 증가 없음.
+- 감소만 있는 경우: 작업 트리 기준선 대비 main 실행 → exit 0, 감소 10항목 출력.
+- 회귀 주입: 삼각형 와인딩을 뒤집은 main 워커 사본 → flippedNormal 0→41,753,727, 증가 24항목, exit 1.
+- 부분 범위(`--chunks c_0_0 --baseline`) → exit 2(부분 비교로 회귀를 놓치지 않게 거부), 기준선 파일 없음 → exit 2.
+- 주의: 도구는 항상 작업 트리의 `public/chunks`를 읽는다(현재 HEAD와 origin/main의 청크 데이터 동일 확인). 청크 데이터를 재생성하면 기준선도 다시 만들어야 함.
+
+## BLDG-C5 파라펫 이웃 벽 속 정리 — 2026-12-07 09:39Z
+- 2026-12-07 09:39Z | 파라펫 지연 배치(DQ) 검사점: 변 중점 바로 밖 1점 → 변을 따라 6점(t=0,.2,.4,.6,.8,1, 벽 0.05m 안쪽), 기준 높이 top+1 → top(이 옥상보다 높은 다른 건물 안이면 그 변 생략. 자기 건물은 top이 같아 제외) | build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0 · perf exit 0(DC 105, 상한 120) · worker 14,916B(**+17B**, 상한 15,360) · totalJS 359.5KB · det 삼각형 14,727,062→14,721,418(−5,644, 파라펫 약 1.4천 변 생략) | 난간 충돌 c_-10_19 다세대(-4971.6, 9913.7) 옥상 top 75.33: 4변 모두 옥상 안에서 멈춤(y 75.33), 중앙 착지 75.33, 물탱크 착지 76.15·토스트 정상 | 완료
+- 검사 도구 기준선 모드 결과:
+  - **merge-base 37bc6d25 기준선(브랜치 자체 영향) 대비 exit 0** — 증가 0, inBuilding `det detail=10000 colored` 516→510(−6). C3 때 +434였음.
+  - 시도 기록(merge-base 대비 `detail=10000 colored` 증가): 3점·안쪽 0.1·top+1 → +353 / 3점·안쪽 0.1·top → +53 / 5점 → +26 / 6점·안쪽 0.1 → +21 / **6점·안쪽 0.05 → −6(채택)**. 안쪽 0.1에서 남던 건 이웃 겹침 폭이 0.05~0.1m인 변이었음.
+  - 커밋된 main 기준선(origin/main 991ded2d) 대비로는 여전히 exit 1. 남은 증가 9항목은 모두 `detail=2`(발코니 계열)로, 이 브랜치에 아직 없는 main의 발코니 수정 차이임. 이 브랜치의 `detail=10000` 항목은 main 대비로도 감소(516→510). main을 병합하면 main 기준선 대비 exit 0이 될 것으로 예상(병합은 리드 전담이라 미확인).

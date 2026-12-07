@@ -444,7 +444,7 @@ function buildChunkMesh(buf, lod) {
   const mainSt = isNear ? makeRoadIndex(ch.roads, 3) : null; // [T53] 다세대 상가 띠는 c≤3 도로변 위주
   const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
   const coll = [];
-  const DQ = []; // [BLDG-C] 지연 배치(파라펫): [검사점 x, z, 생성 함수, 높이 조건 Y] — 모든 건물 충돌체가 모인 뒤 검사
+  const DQ = []; // [BLDG-C] 지연 배치(파라펫): [검사점 [x,z] 목록, 생성 함수, 높이 조건 Y] — 모든 건물 충돌체가 모인 뒤 검사
 
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) S 아닌 건물 안인지(S 생략 시 모든 건물)
@@ -656,7 +656,7 @@ function buildChunkMesh(buf, lod) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
         const cc = cop.map(v => Math.min(1, v * copTone) * shade);
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, ...cc);
-        if (para) DQ.push([(xi + xj) / 2 + nx * 0.05, (zi + zj) / 2 + nz * 0.05, () => parapet(detB, coll, xi, zi, xj, zj, nx, nz, top, cc, x0, z0), top + 1]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · 변 중점 바로 밖이 파라펫보다 높은 이웃 건물 안(데이터 겹침·맞벽)이면 가려지므로 생략
+        if (para) DQ.push([[0, .2, .4, .6, .8, 1].map(t => ep(t, -.05)), () => parapet(detB, coll, xi, zi, xj, zj, nx, nz, top, cc, x0, z0), top]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · [BLDG-C5] 변 6점(양끝 포함, 벽 0.05m 안쪽) 중 하나라도 이 옥상보다 높은 다른 건물 안이면 생략
       }
       per += bays;
     }
@@ -755,7 +755,7 @@ function buildChunkMesh(buf, lod) {
   // [BLDG-C] 지연 배치 검사: 검사점이 어느 건물 풋프린트(소유 건물 포함) 안이면 생략 — Y(파라펫 윗면)가 있으면 그보다 높은 건물만. 건물 충돌체 25m 격자 색인(보조 띠 bx 제외)
   const GI = grid25(); // [통합] 공용 25m 격자 재사용
   for (const b of coll) if (!b.bx) GI.add(b.x0, b.z0, b.x1, b.z1, b);
-  for (const [x, z, f, Y] of DQ) if (!GI.at(x, z).some(b => !(b.top <= Y) && pointInPoly(x, z, b.pts))) f();
+  for (const [T, f, Y] of DQ) if (!T.some(([x, z]) => GI.at(x, z).some(b => !(b.top <= Y) && pointInPoly(x, z, b.pts)))) f();
 
   // ── 길 · 노면 표시 ──
   // [SENTINEL-10] 한강 27개 교량 수면 회랑 위 평면 도로 띠(Overture/OSM 교량 way를 지형=수면 높이로 깐 중복) 마스킹
