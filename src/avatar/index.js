@@ -3,6 +3,7 @@
 // Zero-Hitch 최적화: 동적 지연 로드 · 얼굴 메쉬 단일 Draw Call 병합 · 무누수 Skeleton.dispose() · 프레임당 GC 0건
 import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import './avatar.css';
 
 const STORAGE_KEY = 'seoulworld.avatar.v1';
 const SKIN_PREF_KEY = 'seoulworld.skin.v1';
@@ -840,35 +841,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   let panelEl = null, bodyEl = null, topBtn = null;
 
   function ensureUI() {
-    if (!document.getElementById('avatar-css')) {
-      const style = document.createElement('style');
-      style.id = 'avatar-css';
-      style.textContent = `
-        #topbar button{white-space:nowrap}
-        #avatar-wardrobe{position:fixed;top:58px;right:14px;bottom:14px;width:min(365px,calc(100vw - 28px));display:none;flex-direction:column;gap:8px;padding:14px;z-index:9;color:#f1f5f9;font-size:13px}
-        #avatar-wardrobe .aw-hdr{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:15px}
-        #avatar-wardrobe .aw-hdr button{all:unset;cursor:pointer;padding:4px 9px;border-radius:7px;background:rgba(255,255,255,.12);font-size:12px}
-        #avatar-wardrobe .aw-hint{font-size:11.5px;color:#93c5fd;margin:0}
-        #avatar-wardrobe .aw-scroll{flex:1;overflow:auto;display:flex;flex-direction:column;gap:7px;padding-right:4px}
-        #avatar-wardrobe .aw-chips{display:flex;flex-wrap:wrap;gap:5px}
-        #avatar-wardrobe .aw-chip{all:unset;cursor:pointer;padding:5px 9px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
-        #avatar-wardrobe .aw-chip[aria-pressed="true"]{background:#2563eb;border-color:#60a5fa;color:#fff}
-        #avatar-wardrobe .aw-row{display:flex;align-items:center;gap:6px}
-        #avatar-wardrobe .aw-row>b{flex:0 0 66px;font-size:12px;color:#cbd5e1}
-        #avatar-wardrobe .aw-step{all:unset;cursor:pointer;width:30px;height:30px;text-align:center;line-height:30px;border-radius:7px;background:rgba(255,255,255,.12);font-weight:700}
-        #avatar-wardrobe .aw-step:disabled{opacity:.35;cursor:default}
-        #avatar-wardrobe .aw-name{flex:1;text-align:center;padding:5px 6px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        #avatar-wardrobe .aw-sw{display:flex;flex-wrap:wrap;gap:4px;align-items:center;flex:1}
-        #avatar-wardrobe .aw-sw button{all:unset;cursor:pointer;width:19px;height:19px;border-radius:50%;border:2px solid rgba(255,255,255,.65)}
-        #avatar-wardrobe .aw-sw button[aria-pressed="true"]{box-shadow:0 0 0 2px #60a5fa}
-        #avatar-wardrobe .aw-sw input{width:22px;height:22px;padding:0;border:0;background:none;cursor:pointer}
-        #avatar-wardrobe .aw-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;padding-top:6px;border-top:1px solid rgba(255,255,255,.12)}
-        #avatar-wardrobe .aw-bar button{all:unset;cursor:pointer;padding:7px 12px;border-radius:8px;background:rgba(255,255,255,.12);font-size:12.5px;font-weight:700}
-        #avatar-wardrobe .aw-bar .aw-ok{background:#2563eb;color:#fff}
-      `;
-      document.head.appendChild(style);
-    }
-
+    // 스타일: ./avatar.css (청크와 함께 Vite가 로드)
     const topbar = document.getElementById('topbar');
     if (topbar && !document.getElementById('avatar-btn')) {
       topBtn = document.createElement('button');
