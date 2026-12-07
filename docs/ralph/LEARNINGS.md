@@ -40,3 +40,4 @@
 - **'창문 없는 단색 면'이 보이면 HLOD 박스부터 의심**: 해당 재질을 자홍색으로 바꿔도 안 변하면 다른 메시가 덮은 것. `streamer.hlod.mesh.count`를 이분 탐색하며 픽셀을 읽으면 덮는 인스턴스를 특정할 수 있고, `instanceMatrix.clearUpdateRanges(); needsUpdate=true`로 강제 업로드해 사라지면 GPU 갱신 누락. InstancedMesh 부분 updateRange는 이 프로젝트에서 갱신을 잃은 전례가 있으니 정확성이 중요한 곳은 전체 업로드를 쓸 것.
 - **감사 재현은 audit-streetview와 같은 흐름으로**: `ensurePbrTextures()` → `tick(3)` → `shot(..., snap)` → flushCommits 대기. 직접 촬영 스크립트(틱 40회)는 시점·로드 상태가 달라 버그가 안 보일 수 있다(T36 1차 조사에서 '결함 아님'으로 잘못 결론).
 - **외벽 정점 detail 인자(마지막 값)는 셰이더 석재 기단 스위치**: 지반 대비 높이 <1m면 화강석 기단이 그려진다. 바닥까지 다른 표현(필로티 등)을 원하면 detail을 1 이상 상수로 넘길 것. 진행 기록 시각은 반드시 `date -u`로 찍고 추정해서 쓰지 말 것.
+- **라이브러리 코드를 깎을 땐 빌드 통과를 믿지 말 것**: 빌드·번들은 런타임 ReferenceError를 못 잡는다(T41 outerLen 누락). 원본 사본과 전 청크 데이터로 결과 동일성을 비교하는 node 스크립트를 먼저 돌릴 것.
