@@ -6,7 +6,7 @@ import * as THREE from '../three-ns.js';
 import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { POLE_H, ARM, HEAD_HALF_WIDTH, placeStreetlights } from './streetlight-placement.js';
+import { POLE_H, ARM, HEAD_HALF_WIDTH, createStreetlightPlacementScratch, placeStreetlights } from './streetlight-placement.js';
 
 export { placeStreetlights };
 
@@ -162,11 +162,12 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     return matrix.compose(pos, q, scl);
   }
 
+  const placementScratch = createStreetlightPlacementScratch();
   function rebuild(x, z) {
     const lamps = placeStreetlights({
       roads: [...streamer.roadWaysAround(x, z, radius + 60)], cx: x, cz: z, R: radius,
       maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true,
-    });
+    }, placementScratch);
     let poolCount = 0;
     lamps.forEach((p, i) => {
       poles.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
