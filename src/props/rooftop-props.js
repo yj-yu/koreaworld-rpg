@@ -1,237 +1,174 @@
-// Push 7: 서울 고층 빌딩(h >= 34m) 옥상 헬리패드 · HVAC 냉각탑 · 건축 크라운 지연 로드 프롭 (최대 3 Draw Calls, 모바일 lowspec 0 DC)
+// Push 7 + Push 9: 서울 옥상(헬리패드·HVAC·크라운·아파트 경사지붕) + 입면(오피스 유리 캐노피·상가 어닝·한옥 솟을대문) 통합 인스턴서
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 
-const MODELS = ['models/roof-helipad.glb', 'models/roof-hvac-tower.glb', 'models/roof-crown-frame.glb'];
-const MAX_PER_TYPE = 220;
-const MIN_H = 34;
-const MIN_SPAN = 14;
-const MAX_RADIUS = 850;
-const TOD_NIGHT = { sunset: 0.65, night: 1 };
-
-function hash2(a, b) {
-  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
-  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-function insideWithEdgeMargin(P, cx, cz, ux, uz, halfR) {
-  const n = P.length >> 1;
-  const vx = -uz, vz = ux;
-  if (!pointInPoly(cx, cz, P)) return false;
-  // 4 oriented corners must lie inside building polygon
-  for (let sx = -1; sx <= 1; sx += 2) {
-    for (let sz = -1; sz <= 1; sz += 2) {
-      if (!pointInPoly(cx + (sx * ux + sz * vx) * halfR, cz + (sx * uz + sz * vz) * halfR, P)) return false;
-    }
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate'.split(',');
+const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99]];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const segD = (x, z, a, b, c, d) => {
+  const dx = c - a, dz = d - b, L = dx * dx + dz * dz, t = L ? clamp(((x - a) * dx + (z - b) * dz) / L, 0, 1) : 0;
+  return Math.hypot(x - a - t * dx, z - b - t * dz);
+};
+const inRect = (P, cx, cz, ux, uz, hx, hz, edge) => {
+  if (!pointInPoly(cx, cz, P)) return 0;
+  for (let k = 0; k < 4; k++) {
+    const a = k & 1 ? hx : -hx, b = k & 2 ? hz : -hz;
+    if (!pointInPoly(cx + a * ux - b * uz, cz + a * uz + b * ux, P)) return 0;
   }
-  // Minimum edge clearance from centroid prevents overhangs on concave/L-shaped roofs
-  const minD2 = (halfR + 0.5) * (halfR + 0.5);
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const ax = P[j * 2], az = P[j * 2 + 1], dx = P[i * 2] - ax, dz = P[i * 2 + 1] - az;
-    const L = dx * dx + dz * dz;
-    const t = L ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / L)) : 0;
-    const ex = cx - ax - t * dx, ez = cz - az - t * dz;
-    if (ex * ex + ez * ez < minD2) return false;
-  }
-  return true;
-}
+  if (edge) for (let n = P.length >> 1, i = 0, j = n - 1; i < n; j = i++)
+    if (segD(cx, cz, P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1]) < hx + .4) return 0;
+  return 1;
+};
 
 export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSpec }) {
   const { lat, lon, kx, kz } = manifest.origin;
-  const toX = v => (v - lon) * kx;
-  const toZ = v => (lat - v) * kz;
-  const landmarks = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
-  const campuses = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
+  const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, v => (v - lon) * kx, v => (lat - v) * kz));
+  const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
 
-  const uNight = { value: 0 };
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.52, metalness: 0.34, envMapIntensity: 0.85,
-  });
-  mat.customProgramCacheKey = () => 'seoul-rooftop-props-v1';
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.uNight = uNight;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  float bMask = step(0.65, vColor.r - max(vColor.g, vColor.b));
-  float gMask = step(0.55, vColor.g - max(vColor.r, vColor.b));
-  totalEmissiveRadiance += vec3(4.8, 0.18, 0.09) * bMask * (0.30 + 1.55 * uNight)
-    + vec3(0.20, 2.2, 0.55) * gMask * (0.15 + 0.95 * uNight);`);
+  const uN = { value: 0 };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uN = uN;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uN;')
+      .replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\nvec3 c=vColor.rgb;float s=clamp((c.b-c.r)*6.,0.,1.),e=.15+1.65*uN;roughnessFactor=.8-.6*s;metalnessFactor=.1+.5*s;totalEmissiveRadiance+=(vec3(4.8,.2,.1)*step(.6,c.r-max(c.g,c.b))+vec3(.2,2.,.5)*step(.5,c.g-max(c.r,c.b))+vec3(2.8,2.,1.)*step(.9,min(c.r,c.g))*step(c.b,.7))*e;');
   };
 
-  const meshes = [null, null, null];
-  const geos = [null, null, null];
-  const counts = [0, 0, 0];
-  let ready = false, disposed = false, lowSpecOverride = null;
-  let lastCommit = -1, lastX = 1e9, lastZ = 1e9, sinceRebuild = Infinity;
+  const meshes = Array(7).fill(null);
+  let ready = 0, disposed = 0, lastC = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
+  const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
-  const m4 = new THREE.Matrix4();
-  const pos = new THREE.Vector3();
-  const quat = new THREE.Quaternion();
-  const scl = new THREE.Vector3();
-  const Y_AXIS = new THREE.Vector3(0, 1, 0);
+  const readyPromise = Promise.all(FILES.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
+    const g = l && Object.values(l)[0];
+    if (!g) return;
+    if (disposed) return g.dispose();
+    const im = new THREE.InstancedMesh(g, mat, 200);
+    im.count = 0; im.frustumCulled = im.visible = false;
+    scene.add(meshes[i] = im);
+  }, () => {}))).then(() => { ready = !disposed; lastC = -1; });
 
-  const readyPromise = Promise.all(
-    MODELS.map(p => loadGlbGeometries(assetUrl(p)).catch(() => null))
-  ).then(loaded => {
-    if (disposed) {
-      for (const glb of loaded) if (glb) for (const g of Object.values(glb)) g.dispose();
-      return;
-    }
-    for (let i = 0; i < 3; i++) {
-      const geo = loaded[i]?.Rooftop || (loaded[i] ? Object.values(loaded[i])[0] : null);
-      if (!geo) continue;
-      geos[i] = geo;
-      const im = new THREE.InstancedMesh(geo, mat, MAX_PER_TYPE);
-      im.name = `rooftop-prop-${i}`;
-      im.count = 0;
-      im.frustumCulled = false;
-      im.castShadow = false;
-      im.receiveShadow = false;
-      im.visible = false;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      scene.add(im);
-      meshes[i] = im;
-    }
-    ready = true;
-    lastCommit = -1; // force rebuild on next update
-  });
-
-  function isExcluded(cx, cz) {
-    if (landmarks.some(l => inHeroLandmarkExclusion(l, cx, cz, 8))) return true;
-    if (campuses.some(poly => pointInPoly(cx, cz, poly))) return true;
-    if (gates.some(g => Math.abs(cx - g.x) < 16 && Math.abs(cz - g.z) < 10)) return true;
-    return false;
-  }
+  const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
+    const m = meshes[i];
+    m && m.count < 200 && m.setMatrixAt(m.count++, m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z));
+  };
 
   function rebuild(px, pz) {
-    if (!ready || disposed) return;
-    counts[0] = counts[1] = counts[2] = 0;
+    if (!ready) return;
+    meshes.forEach(m => m && (m.count = 0));
     const seen = new Set();
+    const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
 
-    for (const list of coll.byChunk.values()) {
-      for (let bi = 0; bi < list.length; bi++) {
-        const b = list[bi];
-        if (b.tank || b.ridge || !b.pts || b.pts.length < 6) continue;
-        if (b.x1 - b.x0 < MIN_SPAN || b.z1 - b.z0 < MIN_SPAN) continue;
-
-        const P = b.pts, n = P.length >> 1;
-        let cx = 0, cz = 0;
-        for (let i = 0; i < n; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; }
-        cx /= n; cz /= n;
-
-        const dx = cx - px, dz = cz - pz;
-        if (dx * dx + dz * dz > MAX_RADIUS * MAX_RADIUS) continue;
-
-        const h = b.top - heightAt(cx, cz);
-        if (h < MIN_H) continue;
-
-        const bk = Math.round(cx) * 65536 + Math.round(cz);
-        if (seen.has(bk)) continue;
-        seen.add(bk);
-        if (isExcluded(cx, cz)) continue;
-
-        // Principal axis from longest edge for flush alignment with building walls
-        let bestL = 0, ux = 1, uz = 0;
-        for (let i = 0; i < n; i++) {
-          const j = (i + 1) % n;
-          const ex = P[j * 2] - P[i * 2], ez = P[j * 2 + 1] - P[i * 2 + 1];
-          const L = Math.hypot(ex, ez);
-          if (L > bestL) { bestL = L; ux = ex / L; uz = ez / L; }
-        }
-        let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-        for (let i = 0; i < n; i++) {
-          const x = P[i * 2], z = P[i * 2 + 1];
-          const u = x * ux + z * uz, v = -x * uz + z * ux;
-          if (u < u0) u0 = u; if (u > u1) u1 = u;
-          if (v < v0) v0 = v; if (v > v1) v1 = v;
-        }
-        const minSpan = Math.min(u1 - u0, v1 - v0);
-        if (minSpan < MIN_SPAN) continue;
-
-        const sXZ = Math.min(2.1, Math.max(0.85, (minSpan * 0.58) / 10));
-        if (!insideWithEdgeMargin(P, cx, cz, ux, uz, 5.1 * sXZ)) continue;
-
-        const hv = hash2(Math.round(cx * 3), Math.round(cz * 3));
-        const kind = h >= 65
-          ? (hv < 0.40 ? 2 : hv < 0.78 ? 0 : 1)
-          : (hv < 0.36 ? 0 : hv < 0.74 ? 1 : 2);
-        const im = meshes[kind];
-        if (!im || counts[kind] >= MAX_PER_TYPE) continue;
-
-        const sY = Math.min(1.22, Math.max(0.95, 0.90 + sXZ * 0.14));
-        const yaw = Math.atan2(-uz, ux) + (Math.floor(hv * 16) % 4) * (Math.PI * 0.5);
-        pos.set(cx, b.top, cz);
-        quat.setFromAxisAngle(Y_AXIS, yaw);
-        scl.set(sXZ, sY, sXZ);
-        m4.compose(pos, quat, scl);
-        im.setMatrixAt(counts[kind]++, m4);
+    const allSegs = streamer.roadSegsAround?.(px, pz, 290, 5) || [];
+    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR]) => {
+      if (!meshes[slot] || meshes[slot].count >= 200) return;
+      const segs = [];
+      for (let i = 0; i < allSegs.length; i++) {
+        const s = allSegs[i];
+        if (Math.abs((s.ax + s.bx) * .5 - cx) < 55 && Math.abs((s.az + s.bz) * .5 - cz) < 55) segs.push(s);
       }
+      let best, bestSc = 1e9;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], ex = P[j * 2] - ax, ez = P[j * 2 + 1] - az, L = Math.hypot(ex, ez);
+        if (L < minE) continue;
+        const mx = ax + ex * .5, mz = az + ez * .5;
+        let nx = ez / L, nz = -ex / L;
+        if (pointInPoly(mx + nx * .4, mz + nz * .4, P)) { nx = -nx; nz = -nz; }
+        const fx = mx + nx * dep, fz = mz + nz * dep, wx = nz * hw, wz = nx * hw;
+        let minR = 99;
+        for (let k = -1; k <= 1; k++) if (coll.roofAt(fx - wx * k, fz + wz * k, 1e9) > -1e8) { minR = 1e9; break; }
+        if (minR > maxR) continue;
+        for (const s of segs) {
+          const d0 = rd(mx, mz, s), d1 = rd(fx, fz, s);
+          if (d0 < dep + .55 || d1 < .55 || rd(fx - wx, fz + wz, s) < .55 || rd(fx + wx, fz - wz, s) < .55) { minR = 1e9; break; }
+          if (d1 < minR && d1 < d0) minR = d1;
+        }
+        const sc = minR < 28 ? minR : 40 - Math.min(L, 30);
+        if (minR > maxR || sc >= bestSc) continue;
+        const hL = heightAt(mx - wx, mz + wz), hR = heightAt(mx + wx, mz - wz);
+        if (Math.abs(hL - hR) <= 1) { bestSc = sc; best = [mx, Math.min(heightAt(mx, mz), heightAt(fx, fz), hL, hR), mz, Math.atan2(nx, nz)]; }
+      }
+      best && put(slot, ...best);
+    };
+
+    for (const list of coll.byChunk.values()) for (const b of list) {
+      const P = b.pts;
+      if (b.tank || b.ledge || !P || P.length < 6 || Math.abs(P[0] - px) > 880 || Math.abs(P[1] - pz) > 880) continue;
+      const n = P.length >> 1;
+      let cx = 0, cz = 0, bestL = 0, ux = 1, uz = 0;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, x = P[i * 2], z = P[i * 2 + 1], ex = P[j * 2] - x, ez = P[j * 2 + 1] - z, L = Math.hypot(ex, ez);
+        cx += x; cz += z;
+        if (L > bestL) { bestL = L; ux = ex / L; uz = ez / L; }
+      }
+      cx /= n; cz /= n;
+      const d = Math.hypot(cx - px, cz - pz);
+      if (d > 850) continue;
+      const bk = (cx | 0) * 1e5 + (cz | 0);
+      if (seen.has(bk)) continue;
+      seen.add(bk);
+      if (lms.some(l => inHeroLandmarkExclusion(l, cx, cz, 8)) || zones.some(p => pointInPoly(cx, cz, p))) continue;
+
+      const h = b.top - heightAt(cx, cz);
+      if (h < 2.6) continue;
+      const hv = Math.abs(Math.sin(cx + cz * 7) * 997) % 1;
+
+      if (d < 260) {
+        if (h >= 28 && !b.pil) placeFacade(P, n, cx, cz, FAC[0]);
+        else if (h >= 8 && h <= 25 && !b.pil && hv < .65) placeFacade(P, n, cx, cz, FAC[1]);
+        else if (h < 8 && hv < .62 && cx > -1200 && cx < 1700 && cz > -2500 && cz < -450) placeFacade(P, n, cx, cz, FAC[2]);
+      }
+
+      if (b.ridge || h < 22) continue;
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (let i = 0; i < n; i++) {
+        const u = P[i * 2] * ux + P[i * 2 + 1] * uz, v = -P[i * 2] * uz + P[i * 2 + 1] * ux;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      let uS = u1 - u0, vS = v1 - v0;
+      if (vS > uS) { [uS, vS] = [vS, uS]; [ux, uz] = [-uz, ux]; }
+      const yaw = Math.atan2(-uz, ux);
+
+      if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
+        const sX = clamp(uS * .032, .7, 2.2), sZ = clamp(vS * .064, .6, 1.5);
+        if (inRect(P, cx, cz, ux, uz, 10 * sX, 5 * sZ, 0)) {
+          put(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ);
+          continue;
+        }
+      }
+      if (h < 34 || vS < 14) continue;
+      const s = clamp(vS * .058, .85, 2.1);
+      if (inRect(P, cx, cz, ux, uz, 5 * s, 5 * s, 1))
+        put(((hv * 3 | 0) + (h >= 65 ? 2 : 0)) % 3,
+          cx, b.top, cz, yaw + (hv * 4 | 0) * 1.57, s, clamp(.85 + s * .2, .95, 1.22), s);
     }
 
-    for (let i = 0; i < 3; i++) {
-      const im = meshes[i];
-      if (!im) continue;
-      im.count = counts[i];
-      im.instanceMatrix.needsUpdate = true;
-    }
+    meshes.forEach(m => m && (m.instanceMatrix.needsUpdate = true));
     lastX = px; lastZ = pz;
-  }
-
-  function setLowSpec(flag) {
-    lowSpecOverride = flag === null || flag === undefined ? null : !!flag;
-    const hide = lowSpecOverride !== null ? lowSpecOverride : !!isLowSpec?.();
-    for (let i = 0; i < 3; i++) {
-      if (meshes[i]) meshes[i].visible = !hide && counts[i] > 0;
-    }
-  }
-
-  function update(dt, p, tod) {
-    if (disposed || !ready || !p) return;
-    const low = lowSpecOverride !== null ? lowSpecOverride : !!isLowSpec?.();
-    if (low) {
-      for (let i = 0; i < 3; i++) if (meshes[i]) meshes[i].visible = false;
-      return;
-    }
-    const commit = streamer.committedCount;
-    sinceRebuild += dt;
-    if (commit !== lastCommit || Math.hypot(p.x - lastX, p.z - lastZ) > 160 || sinceRebuild > 2.5) {
-      if (commit !== lastCommit || sinceRebuild >= 0.25) {
-        lastCommit = commit;
-        sinceRebuild = 0;
-        rebuild(p.x, p.z);
-      }
-    }
-    uNight.value = TOD_NIGHT[tod] || 0;
-    for (let i = 0; i < 3; i++) {
-      if (meshes[i]) meshes[i].visible = counts[i] > 0;
-    }
   }
 
   return {
     readyPromise,
-    update,
-    setLowSpec,
-    stats: () => ({ helipads: counts[0], hvac: counts[1], crowns: counts[2], total: counts[0] + counts[1] + counts[2] }),
+    update(dt, p, tod) {
+      if (!ready || !p) return;
+      const low = isLowSpec?.();
+      if (!low) {
+        const c = streamer.committedCount;
+        dtSum += dt;
+        if (dtSum > .75 && (c !== lastC || Math.hypot(p.x - lastX, p.z - lastZ) > 140)) {
+          lastC = c; dtSum = 0; rebuild(p.x, p.z);
+        }
+        uN.value = tod === 'night' ? 1 : tod === 'sunset' ? .65 : 0;
+      }
+      meshes.forEach(m => m && (m.visible = !low && m.count > 0));
+    },
+    stats() { const c = meshes.map(m => m?.count || 0); return { counts: c, total: c.reduce((a, b) => a + b) }; },
     dispose() {
       if (disposed) return;
-      disposed = true;
-      for (let i = 0; i < 3; i++) {
-        if (meshes[i]) {
-          scene.remove(meshes[i]);
-          meshes[i].dispose();
-          meshes[i] = null;
-        }
-        if (geos[i]) {
-          geos[i].dispose();
-          geos[i] = null;
-        }
-        counts[i] = 0;
-      }
+      disposed = 1; ready = 0;
+      meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
       mat.dispose();
     },
   };
