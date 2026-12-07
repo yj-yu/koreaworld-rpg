@@ -666,7 +666,7 @@ export class LandmarkAssembler {
     g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95, uB, vB);
   }
   // 파라메트릭 곡면 셸 (DDP · 서울시청 웨이브 · COEX 웨이브 · KTX 역 지붕)
-  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null) {
+  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null, panelled = false) {
     const g = this.b[bucket];
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
@@ -676,6 +676,26 @@ export class LandmarkAssembler {
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
+    const stride = segZ + 1;
+    const surfaceNormals = height => Array.from({ length: (segX + 1) * stride }, (_, i) => {
+      const u = Math.floor(i / stride) / segX - 0.5, v = (i % stride) / segZ - 0.5;
+      const u0 = Math.max(-0.5, u - 0.5 / segX), u1 = Math.min(0.5, u + 0.5 / segX);
+      const v0 = Math.max(-0.5, v - 0.5 / segZ), v1 = Math.min(0.5, v + 0.5 / segZ);
+      const dx = (height(u0, v) - height(u1, v)) / ((u1 - u0) * lenX);
+      const dz = (height(u, v0) - height(u, v1)) / ((v1 - v0) * lenZ);
+      return new THREE.Vector3(dx * cs + dz * sn, 1, -dx * sn + dz * cs).normalize();
+    });
+    const roofNormals = panelled ? surfaceNormals(hFn) : null;
+    const soffitNormals = panelled ? surfaceNormals((u, v) => hFn(u, v) - th(u, v)) : null;
+    const panelNormal = new THREE.Vector3(), cornerNormal = new THREE.Vector3();
+    // Shared vertex normals remove the triangle seam while retaining each aluminum panel’s tilt.
+    const panelNormals = (normals, corners, side) => {
+      panelNormal.set(0, 0, 0);
+      for (const index of corners) panelNormal.add(normals[index]);
+      panelNormal.normalize();
+      return corners.map(index => cornerNormal.copy(normals[index]).lerp(panelNormal, 0.45)
+        .normalize().multiplyScalar(side).toArray());
+    };
     // [SENTINEL-14a] 윗면 해석적 정점 법선(중앙차분) + 정점별 음영 → 삼각 패싯 대신 매끈한 알루미늄 곡면
     const eps = 1e-3;
     const nrm = (u, v) => {
@@ -685,8 +705,9 @@ export class LandmarkAssembler {
       const lx = -dydx * il, lz = -dydz * il;
       return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
     };
-    const tc = (u, v) => {
-      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2);
+    const soffitColors = Array(4).fill([rB, gB, bB]);
+    const tc = (u, v, tint = 0) => {
+      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2) + tint;
       return [rT * sh, gT * sh, bT * sh];
     };
     for (let ix = 0; ix < segX; ix++) {
@@ -698,10 +719,20 @@ export class LandmarkAssembler {
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
         const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
         const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
-        g.pushQuadSmooth([t01, t11, t10, t00],
-          [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
-          [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
-        g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+        if (panelled) {
+          const i00 = ix * stride + iz, i10 = i00 + stride;
+          const tint = ((ix * 3 + iz * 5) % 7 - 3) * 0.008;
+          g.pushQuadSmooth([t01, t11, t10, t00],
+            panelNormals(roofNormals, [i00 + 1, i10 + 1, i10, i00], 1),
+            [tc(u0, v1, tint), tc(u1, v1, tint), tc(u1, v0, tint), tc(u0, v0, tint)], uStep, vStep);
+          g.pushQuadSmooth([d00, d10, d11, d01],
+            panelNormals(soffitNormals, [i00, i10, i10 + 1, i00 + 1], -1), soffitColors, uStep, vStep);
+        } else {
+          g.pushQuadSmooth([t01, t11, t10, t00],
+            [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
+            [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
+          g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+        }
         if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
         if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
         if (ix === 0) g.pushQuad(...d01, ...t01, ...t00, ...d00, rE, gE, bE, vStep, thick / UV_METRIC);
