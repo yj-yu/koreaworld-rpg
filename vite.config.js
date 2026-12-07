@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { glslMinifyPlugin } from './scripts/vite-glsl-minify.mjs';
 
 const R2_SPLIT_DIRS = ['chunks', 'textures', 'zones', 'snu', 'avatar-assets'];
 
@@ -31,7 +32,7 @@ function splitR2AssetsPlugin() {
 
 export default {
   base: './',
-  plugins: [splitR2AssetsPlugin()],
+  plugins: [splitR2AssetsPlugin(), glslMinifyPlugin()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,
