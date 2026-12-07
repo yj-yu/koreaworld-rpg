@@ -291,6 +291,12 @@ function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0) {
   B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
 }
 
+// [BLDG-A] 상가 1층 차양(어닝) — 절차적 추정(실측 아님, 상가 유무·색 미확인): 길가 shop 띠의 간판 아래(y)에서 o m 돌출, 끝 0.4m 처짐(윗면+밑면), 색은 그 면 간판색
+function awning(B, xa, za, xb, zb, nx, nz, y, o, c) {
+  const s = [[xa, y, za], [xb, y, zb], [xb + nx * o, y - 0.4, zb + nz * o], [xa + nx * o, y - 0.4, za + nz * o]];
+  for (const [n, f] of [[[nx * 0.4, o, nz * 0.4], 1], [[0, -1, 0], 0.5]]) { const [a, b, e, g] = s.map(q => B.v(...q, ...n, ...c.map(v => v * f), 0.06, 0.06, 2)); B.tri(a, b, e, ...n); B.tri(a, e, g, ...n); }
+}
+
 // [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
 function insideWithMargin(P, n, x, z, m) {
   let inside = false, m2 = m * m;
@@ -577,6 +583,11 @@ function buildChunkMesh(buf, lod) {
           const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, 1);
           shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
           lo = st;
+          if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
+            const ah = rnd(Math.round(mz * 3), Math.round(mx * 3)), w = Math.min(L * 0.6, 8), ux = dx / L, uz = dz / L, px = mx - nx * 0.6, pz = mz - nz * 0.6;
+            if (ah < 0.7) awning(detB, xi + ux * 0.4, zi + uz * 0.4, xj - ux * 0.4, zj - uz * 0.4, nx, nz, st - 1.2, 0.6 + ah * 0.43, sc);
+            if (h >= 12 && h < 26 && n < 6 && r2 > 0.8) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
+          }
         }
       }
       const sideWall = slabW > 0 && Math.abs(dx * slabAx + dz * slabAz) / L < 0.5 && L <= slabW * 1.25;
