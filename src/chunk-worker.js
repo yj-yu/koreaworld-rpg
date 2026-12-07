@@ -483,7 +483,7 @@ const COPING_GLASS = lin([0.62, 0.64, 0.66]); // 커튼월 금속 코핑
 const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
 const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
 const PILOTI_COL = lin([0.3, 0.3, 0.31]); // [T38] 다세대 1층 필로티(빈 주차 공간) 톤 — 절차적 표현(추정)
-const PILOTI_P = 0.5;
+const PILOTI_P = 0.5, PILOTI_D = 0.8; // [B35] 필로티 빈 칸 후퇴 깊이 = 모서리 기둥 폭(m) — 절차적 추정
 const HIP_P = 0.3;
 const GABLE_COL = [lin([0.3, 0.4, 0.52]), lin([0.44, 0.45, 0.46])]; // [T48] 공장 강판 지붕(추정)
 const BALC_H = 1.2, BALC_OUT = 0.2; // [T42] 판상형 아파트 발코니 난간 띠 높이·돌출 m (절차적 추정)
@@ -645,19 +645,27 @@ function buildChunkMesh(buf, lod) {
       const Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;
       if (ao) {
-        A2 = wv(0, aoY);
-        B2 = wv(1, aoY);
+        const y = aoY - pil * .6; // [B35] 필로티 면은 위 외벽을 지면+2.6m부터(그 0.6m가 빈 칸 위 보 — 외벽 텍스처 v 0.81~1 = 창 위 벽, 유리 없음)
+        A2 = wv(0, y);
+        B2 = wv(1, y);
         if (pil) {
           // [T38] 1층 필로티: 무창 단색 텍셀(0.06) + 어두운 톤 → 기둥 사이 빈 주차 공간처럼 보이게 (야간 발광 없음)
           const pc = PILOTI_COL.map(v => v * shade);
-          // [T39] 기둥: 양끝 0.35m(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
+          // [T39] 기둥: 양끝 cw(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
           // detail=2: 셰이더 석재 기단(detail<1m) 제외 → 바닥까지 빈 공간
-          const cw = 0.35, mid = L > 9 ? 0.25 : 0;
+          // [B35] cw 0.35 → PILOTI_D(0.8): 모서리 기둥 폭 = 후퇴 깊이 → 직각 모서리에서 이웃 면 후퇴 공간끼리 겹치지 않음(이웃 면 측면·후퇴면이 지느러미처럼 튀어나오던 것 방지)
+          const cw = PILOTI_D, mid = L > 9 ? 0.25 : 0;
           // 2.5m 미만 짧은 변(곡선 모서리 분할 등)은 통째로 기둥 → 꼭짓점마다 줄무늬 방지
           const cuts = L < 2.5 ? [0, L] : mid ? [0, cw, L * 0.5 - mid, L * 0.5 + mid, L - cw, L] : [0, cw, L - cw, L];
           const kc = [r0, g0, b0].map(v => v * 0.86);
-          for (let c = 0; c + 1 < cuts.length; c++) {
-            wq(W, ...ep(cuts[c] / L, 0), ...ep(cuts[c + 1] / L, 0), lo, aoY, nx, nz, ...(c & 1 ? pc : kc), 2);
+          // [B35] 기둥 사이 빈 칸: PILOTI_D m 안으로 들인 어두운 후퇴면 + 양옆 기둥 측면 → 열린 주차층으로 읽힘. 기둥·평면 칸은 보 밑(지면+2.6m)까지
+          //   후퇴면·측면은 외벽 위끝까지 세움(보 위는 건물 속이라 안 보임) — 보 밑으로 올려다봐도 천장 대신 어두운 후퇴면이 막아 건물 속이 비치지 않음(천장면 없이, 벽 0.6m 안까지 다가가야 틈)
+          //   보(위 외벽 0.6m): 2층 방범창(A5af) 항목의 벽 속에 접힌 받침(벽 뒤 0.35m 안, 낮은 층고에서 지면+2.9m까지 내려옴)이 빈 칸에 드러나지 않게(벽 1.2m 안에서 올려다볼 때만)
+          //   후퇴 모서리가 풋프린트 밖(예각 모서리)이면 그 칸은 외벽면 평면(T38 톤)
+          for (let c = 0, a, e, j; c + 1 < cuts.length; c++) {
+            a = cuts[c] / L; e = cuts[c + 1] / L; j = c & 1 && [a, e].every(t => pointInPoly(...ep(t, -PILOTI_D), P)) && PILOTI_D;
+            wq(W, ...ep(a, -j), ...ep(e, -j), lo, j ? facadeTop : y, nx, nz, ...(c & 1 ? pc : kc), 2);
+            if (j) wq(W, ...ep(a, 0), ...ep(a, -j), lo, facadeTop, ux, uz, ...kc, 2), wq(W, ...ep(e, 0), ...ep(e, -j), lo, facadeTop, -ux, -uz, ...kc, 2);
           }
         } else { W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz); }
       }
