@@ -126,6 +126,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), q = new THREE.Quaternion();
   let bx, bz, lastCommit;
   let sinceRebuild = Infinity, disposed = false, radius = 0;
+  // R03 버스정류장 등 후속 보도 시설이 폴 위치를 피하도록 최근 배치·버전 공개
+  let placedLamps = [], version = 0;
   const isBlocked = (x, z, clearance = 0.45) => {
     if (!streamer.hasTerrainAt(x, z) ||
         landmarks.some(l => inHeroLandmarkExclusion(l, x, z, clearance)) ||
@@ -172,6 +174,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       if (pool) pools.setMatrixAt(poolCount++, pool);
     });
     poles.count = lamps.length;
+    placedLamps = lamps;
+    version++;
     pools.count = poolCount;
     poles.instanceMatrix.needsUpdate = true;
     pools.instanceMatrix.needsUpdate = true;
@@ -206,6 +210,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   return {
     poles, pools, update,
     get glow() { return uGlow.value; },
+    get lamps() { return placedLamps; },
+    get version() { return version; },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -218,6 +224,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       poolMat.dispose();
       poles.count = pools.count = 0;
       poles.visible = pools.visible = false;
+      placedLamps = [];
+      version++;
     },
   };
 }

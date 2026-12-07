@@ -90,3 +90,9 @@ R02 uses original procedural geometry and vertex colors under the project ISC li
     - #217, a 0.4 m artefact inside 대한문
     - #203 and #210, 8.5 m boxes overlapping the gate's north and south ends
   - The 석조전 exclusion outline is notched at its north-west corner, so a real 8.5 m building in `c_-1_-1` is preserved. Collision covers the 12 대한문 columns, which keeps the three door passages walkable. For 석조전 it covers the veranda body, the porticos, the west passage and the museum polygon. The grand stair and the fountain garden stay walkable. Night lighting (eave bands, plinth uplights, pediment strip, fountain jet) is TOD-driven through the shared glow material. `__game.shot` visual comparison has not been done yet.
+
+## Procedural bus shelters
+
+R03 uses original ISC-licensed geometry, vertex colors and shader-generated display patterns. The illustrative shelters and sign poles follow the existing traffic graph and OpenStreetMap-derived (ODbL) Near-chunk sidewalk runs. Dimensions and positions are estimates. The BIS pattern is decorative. No external model, image or texture files were added.
+
+Shelters use one instanced PBR draw call when visible. A second instanced pass draws the pavement light at dusk and night when the terrain check passes. Low-spec mode omits that pass.
