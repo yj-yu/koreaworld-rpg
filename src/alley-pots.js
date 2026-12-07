@@ -61,6 +61,6 @@ function buildPotGeometry() {
 }
 
 export const createAlleyPots = o => createStreetProps({
-    ...o, name: 'alley-pots', geometry: buildPotGeometry(), morph: 'tub', alias: 'pots', maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true,
+    ...o, name: 'alley-pots', geometry: buildPotGeometry(), morph: 'tub', alias: 'pots', maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true, ground: true,
     compute: placePotsSteps,
   });

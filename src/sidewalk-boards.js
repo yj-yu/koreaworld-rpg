@@ -28,7 +28,7 @@ export function createSidewalkBoards(o) {
   const panel = s => [new THREE.BoxGeometry(0.5, 0.85, 0.03).rotateX(-s * 0.2).translate(0, 0.42, s * 0.08), [1, 1, 1]]; // A형: 앞뒤 판 위에서 맞닿음
   const props = createStreetProps({
     ...o, name: 'sidewalk-boards', geometry: mergeParts([panel(1), panel(-1)]), alias: 'boards',
-    maxCount: 1200, radius: [260, 160], move: 80, target: 'shop',
+    maxCount: 1200, radius: [260, 160], move: 80, target: 'shop', ground: true,
     compute: placeBoardsSteps,
   });
   props.mesh.setColorAt(0, new THREE.Color()); // instanceColor 버퍼 maxCount로 미리 할당
