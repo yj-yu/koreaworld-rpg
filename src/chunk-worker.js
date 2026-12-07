@@ -710,10 +710,27 @@ function buildChunkMesh(buf, lod) {
             coll.push({ pts: [px - hs, pz - hs, px + hs, pz - hs, px + hs, pz + hs, px - hs, pz + hs], x0: px - hs, z0: pz - hs, x1: px + hs, z1: pz + hs, top: top + th, tank: 1 });
           }
         }
+        // [T60] 옥탑방(절차적 추정 — 실측 아님): 평지붕 9m+ 다세대 중 물탱크 없는 건물(약 30%)의 꼭짓점 쪽 폭 3~4m·깊이 3m·높이 2.4m 방(외벽색 밝게) + 문(어두운 칸, 지붕 중심 쪽 면), 착지 충돌체(bx/bz 소속).
+        //   방 모서리·변 중점·중심 9점이 지붕 변에서 0.3m(파라펫 0.15m + 여유) 안(꼭짓점 쪽 0.5→0.3 순으로 시도)·(중앙 옥탑 코어가 있으면) 코어와 떨어짐·9점이 다른 건물 밖일 때만, 실외기는 방과 3.2m 이상 떨어질 때만
+        let rx = 1e9, rz = 0;
+        if (k === 2 && h >= 9 && hv >= ROOFTOP_TANK_P) {
+          const v = Math.floor(hv * 7) % n, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
+          for (const f of [0.5, 0.3]) {
+            const qx = cx + (P[v * 2] - cx) * f, qz = cz + (P[v * 2 + 1] - cz) * f, R = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => [qx + a * w / 2 * ux - b * 1.5 * uz, qz + a * w / 2 * uz + b * 1.5 * ux]);
+            if ([-1, 0, 1].every(a => [-1, 0, 1].every(b => (b = [qx + a * w / 2 * ux - b * 1.5 * uz, qz + a * w / 2 * uz + b * 1.5 * ux], insideWithMargin(P, n, ...b, 0.3) && !inB(...b, P)))) && ((x1 - x0) * (z1 - z0) <= 250 || h <= 12 || Math.hypot(qx - cx, qz - cz) > 2.6 + Math.min(x1 - x0, z1 - z0) * 0.16)) {
+              rx = qx; rz = qz;
+              box(detB, qx, top, qz, w, 2.4, 3, wc.map(c => Math.min(1, c * 1.15)), ux, uz);
+              const D = (cz - qz) * ux > (cx - qx) * uz ? 1 : -1, vx = -uz * D, vz = ux * D, ex = qx + vx * 1.52, ez = qz + vz * 1.52; // 문은 지붕 중심 쪽 긴 면
+              wq(detB, ex - ux * 0.45, ez - uz * 0.45, ex + ux * 0.45, ez + uz * 0.45, top, top + 2, vx, vz, 0.1, 0.1, 0.11);
+              coll.push({ pts: R, x0: qx - 2.6, z0: qz - 2.6, x1: qx + 2.6, z1: qz + 2.6, top: top + 2.4, bx: x0, bz: z0 });
+              break;
+            }
+          }
+        }
         if (rnd(Math.round(cx * 23), Math.round(cz * 29)) < ROOFTOP_AC_P) {
           const vj = Math.floor(rnd(Math.round(cx * 31), Math.round(cz * 37)) * n);
           const qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
-          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
+          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && Math.hypot(qx - rx, qz - rz) > 3.2) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
         }
       }
     }
