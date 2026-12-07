@@ -624,3 +624,11 @@ createStreetProps 옵션으로 흡수: `tint`(instanceColor 미리 할당 — si
 ### 리드 판단 후보(적용 안 함)
 - 소품 지연 청크(10.1KB)는 landmark heroes처럼 지연 로딩이지만 totalJS 375KB 합계 가드에 그대로 들어감. 별도 지연 예산으로 분리하는 것은 가드 정의 변경이라 리드/테스트 소관.
 - (A5o 기록) 소품 번들을 traffic 청크와 합치는 vite 그룹 −3.1KB는 공유 청크가 함께 끌려 들어가 부적합.
+
+## A5q 통합본 → main 병합 최종 준비(origin/main e3beb953 병합 시험)
+- `git pull --ff-only`(dd66b2a8, 이미 최신) → `git merge --no-commit --no-ff origin/main`(e3beb953): **자동 병합, 충돌 0**.
+- main은 46074442 이후 src·public·tests·scripts 변경이 없음(2fb80d41은 내용 변화 없는 병합, fa365987·e3beb953은 문서·audit). 병합으로 들어오는 것: `audit/conflicts.json`(생성 시각만), `docs/ralph/REALISM-QUEUE.md`(R10 `[~]`). → 통합본 src는 병합 전과 같음.
+- 크기(병합 트리): 워커 15,251B(가드 15,360 아래, perf 표시 14.9KB) · totalJS 383,247B(374.3KB, 가드 375 아래).
+- 해시: `.agent-shots/road-hash.mjs`로 main(e3beb953) 워커와 비교, 2,624청크 건물 외 출력(도로·노면·물·선·도로 세그먼트·나무·지형 720타일) **IDENTICAL**.
+- 게이트: build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0(재생성 결과는 main판과 생성 시각만 다름 → main판 유지) · worker-geometry 기준선 "늘어난 유형·서명 없음" · perf PASS(worker 14.9KB, totalJS 374.3KB, DC 104, 삼각형 1,503,775, zero-hitch 0 leaks).
+- 병합 상태는 커밋하지 않고 git add까지(MERGE_HEAD 유지). 남은 사항: totalJS 여유 0.7KB, 가드 정의 변경은 BLOCKED(사용자 판단).
