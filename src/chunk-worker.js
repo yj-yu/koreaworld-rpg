@@ -735,7 +735,7 @@ function buildChunkMesh(buf, lod) {
           const ox = a * ax - (w0 + w1) * 0.5 * az, oz = a * az + (w0 + w1) * 0.5 * ax;
           if (insideWithMargin(P, n, ox, oz, min(3, cd * 0.5))) box(detB, ox, top, oz, 6, 3.2, cd, oc, ax, az);
         }
-      } else {
+      } else if (insideWithMargin(P, n, cx, cz, bM * .16)) { // [BLDG-C46] 중앙 코어는 상자 전체가 풋프린트 안일 때만(변에서 반대각 0.11√2 ≈ 0.16 bM) — ㄷ·ㅁ·ㄱ자 동의 꼭짓점 평균 중심이 안마당·밖이면 허공에 뜨던 것(C45: 중심 밖 3,457·모서리 밖 16,709동) 생략. core 변수는 그대로(T60 옥탑방 배치 불변)
         const pw = bM * 0.22;
         box(wallB, cx, top, cz, pw, 3, pw, oc);
       }
