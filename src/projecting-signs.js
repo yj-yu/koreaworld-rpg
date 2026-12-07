@@ -66,6 +66,7 @@ export function facesFromShop(geo) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, out = [];
   for (let v = 0; v + 3 < P.length / 3; v += 4) {
     const a = v * 3, d = (v + 3) * 3;
+    // [BLDG-A5ax] gc = st − 4.2는 근사: 워커 st = min(gc + 4.2, top − 0.6, facadeTop)(B38)라 상한 걸린 저층 면은 실제 gc보다 최대 약 3.7m 낮음 — 지금은 top − gc > 25 거르기에만 써서 영향 없음, 지반 높이로 쓰지 말 것(A5aw nit 1)
     out.push({ ax: P[a], az: P[a + 2], bx: P[a + 3], bz: P[a + 5], gc: P[d + 1] - 4.2, st: P[d + 1], nx: N[a], nz: N[a + 2], col: [C[a], C[a + 1], C[a + 2]] });
   }
   return out;
