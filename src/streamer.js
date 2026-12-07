@@ -133,7 +133,8 @@ function rnd(a, b) {
 
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.20 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.22 });
+  installTerrainDetail(mat);
   const { nx, nz, x0, z0, cell, heights: H, cover: CV } = OV;
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
@@ -190,20 +191,41 @@ export function buildTerrain(scene) {
 
 // ── 공유 프로시저럴 텍스처 & 야간 발광 맵 ───────────────────
 function windowTexture(nightGlow = false) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffd996'; g.fillRect(24, 32, 36, 56);
-    g.fillStyle = '#ffe8b8'; g.fillRect(68, 32, 36, 56);
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    const panes = [[49, 62, 74, 30], [133, 62, 74, 30], [49, 101, 74, 84], [133, 101, 74, 84]];
+    for (const [x, y, w, h] of panes) {
+      const grd = g.createLinearGradient(0, y, 0, y + h);
+      grd.addColorStop(0, '#fff2d2'); grd.addColorStop(1, '#e8c488');
+      g.fillStyle = grd; g.fillRect(x, y, w, h);
+    }
   } else {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-    const grd = g.createLinearGradient(0, 30, 0, 96);
-    grd.addColorStop(0, '#5d7286'); grd.addColorStop(1, '#3a4856');
-    g.fillStyle = grd; g.fillRect(22, 30, 84, 62);
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(22, 30, 84, 8);
-    g.fillStyle = '#e6e6e6'; g.fillRect(62, 30, 4, 62);
-    g.fillStyle = '#d0d0d0'; g.fillRect(16, 92, 96, 6);
+    // Architectural precast cladding with floor slab ledge, panel seam, recessed window & sill
+    g.fillStyle = '#f3f2ef'; g.fillRect(0, 0, 256, 256);
+    // Horizontal floor slab spandrel band & cast lip shadow
+    g.fillStyle = '#e5e3de'; g.fillRect(0, 0, 256, 12); g.fillRect(0, 244, 256, 12);
+    g.fillStyle = 'rgba(28,32,38,.20)'; g.fillRect(0, 12, 256, 5);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 242, 256, 3);
+    // Subtle vertical precast panel joint seams
+    g.fillStyle = 'rgba(30,34,40,.14)'; g.fillRect(0, 0, 3, 256); g.fillRect(253, 0, 3, 256);
+    // Outer window reveal shadow + header lintel
+    g.fillStyle = 'rgba(20,24,30,.28)'; g.fillRect(39, 51, 178, 143);
+    g.fillStyle = '#404850'; g.fillRect(42, 54, 172, 138);
+    // Inner reflective architectural glass gradient
+    const grd = g.createLinearGradient(0, 60, 0, 186);
+    grd.addColorStop(0, '#5a738b'); grd.addColorStop(0.45, '#3b4e62'); grd.addColorStop(1, '#263340');
+    g.fillStyle = grd; g.fillRect(48, 60, 160, 126);
+    // Subtle upper sky bounce highlight inside glass
+    g.fillStyle = 'rgba(220,238,255,.16)'; g.fillRect(48, 60, 160, 22);
+    // Dark anodized aluminum mullions & upper transom
+    g.fillStyle = '#2d343c'; g.fillRect(125, 58, 6, 130); g.fillRect(46, 94, 164, 5);
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(126, 58, 2, 130);
+    // Protruding concrete sill + cast underside shadow
+    g.fillStyle = '#e7e5e0'; g.fillRect(34, 192, 188, 11);
+    g.fillStyle = '#bab7b0'; g.fillRect(34, 201, 188, 3);
+    g.fillStyle = 'rgba(20,24,30,.22)'; g.fillRect(38, 204, 180, 9);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
@@ -233,25 +255,200 @@ function glassTexture(nightGlow = false) {
 }
 
 function shopTexture(nightGlow = false) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff'; g.fillRect(4, 3, 120, 28);
-    g.fillStyle = '#ffe5b0'; g.fillRect(10, 44, 108, 74);
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#d8d2c6'; g.fillRect(26, 22, 146, 20);
+    const ng = g.createLinearGradient(0, 84, 0, 230);
+    ng.addColorStop(0, '#ffe8be'); ng.addColorStop(0.5, '#f0be74'); ng.addColorStop(1, '#8c6538');
+    g.fillStyle = ng; g.fillRect(10, 84, 150, 146); g.fillRect(172, 84, 74, 146);
+    g.fillStyle = 'rgba(20,16,12,.38)'; g.fillRect(10, 154, 150, 10); g.fillRect(10, 198, 150, 32);
   } else {
-    g.fillStyle = '#3b4148'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 34);
-    g.fillStyle = 'rgba(0,0,0,.55)'; for (let i = 0; i < 4; i++) g.fillRect(18 + i * 24, 10, 16, 14);
-    const grd = g.createLinearGradient(0, 40, 0, 124);
-    grd.addColorStop(0, '#2a3a48'); grd.addColorStop(1, '#55697a');
-    g.fillStyle = grd; g.fillRect(6, 40, 116, 84);
-    g.fillStyle = 'rgba(255,236,200,.35)'; g.fillRect(6, 40, 116, 30);
-    g.fillStyle = '#3b4148'; g.fillRect(62, 40, 4, 84);
+    // Authentic Seoul ground-floor retail facade: matte architectural fascia + dark steel storefront + granite plinth
+    g.fillStyle = '#2b3036'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#e8e6e2'; g.fillRect(0, 4, 256, 60);
+    g.fillStyle = '#262b30'; g.fillRect(0, 0, 256, 5); g.fillRect(0, 62, 256, 8);
+    g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(12, 12, 232, 42);
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(26, 24, 96, 7); g.fillRect(26, 36, 62, 4);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(198, 22, 32, 20);
+    g.fillStyle = 'rgba(10,12,16,.48)'; g.fillRect(0, 70, 256, 12);
+    const grd = g.createLinearGradient(0, 82, 0, 234);
+    grd.addColorStop(0, '#32404e'); grd.addColorStop(0.48, '#1e2833'); grd.addColorStop(1, '#2b3640');
+    g.fillStyle = grd; g.fillRect(8, 82, 240, 152);
+    // Warm recessed interior ceiling glow & subtle display shelving depth
+    const warm = g.createLinearGradient(0, 82, 0, 150);
+    warm.addColorStop(0, 'rgba(255,224,174,.44)'); warm.addColorStop(1, 'rgba(255,224,174,0)');
+    g.fillStyle = warm; g.fillRect(8, 82, 240, 68);
+    g.fillStyle = 'rgba(255,232,196,.18)'; g.fillRect(22, 148, 124, 4); g.fillRect(22, 178, 124, 3);
+    // Soft vertical plate-glass reflection ribbons
+    g.fillStyle = 'rgba(205,228,248,.14)'; g.fillRect(28, 82, 22, 150); g.fillRect(96, 82, 14, 150); g.fillRect(192, 82, 20, 150);
+    g.fillStyle = '#22262b';
+    g.fillRect(0, 70, 8, 166); g.fillRect(248, 70, 8, 166);
+    g.fillRect(162, 70, 8, 166); g.fillRect(8, 198, 154, 4);
+    g.fillStyle = '#b4bcc4'; g.fillRect(176, 148, 4, 42);
+    g.fillStyle = '#4e4c49'; g.fillRect(0, 234, 256, 22);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 234, 256, 3);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  return t;
+}
+
+// Anti-halo RGB fill for alpha-cutout textures: transparent pixels inherit foliage color so mipmaps never bleed black
+function bleedTransparentRgb(ctx, size, r, g, b) {
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 16) { d[i] = r; d[i + 1] = g; d[i + 2] = b; }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// 512x512 procedural RGBA botanical broadleaf leaf-spray card (Zelkova / Ginkgo) with sky-peek gaps
+function foliageBroadleafTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  let seed = 40217;
+  const prng = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // Delicate branching woody twigs radiating from spray base
+  g.lineCap = 'round';
+  const stems = [
+    [256, 488, 256, 130, 6.5],
+    [256, 405, 138, 255, 4.4], [256, 395, 378, 250, 4.4],
+    [256, 310, 118, 170, 3.6], [256, 305, 394, 165, 3.6],
+    [256, 225, 162, 102, 3.0], [256, 220, 352, 98, 3.0],
+    [188, 322, 102, 315, 2.8], [326, 316, 412, 308, 2.8],
+  ];
+  g.strokeStyle = 'rgba(92,76,58,0.95)';
+  for (const [x0, y0, x1, y1, w] of stems) {
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x0, y0);
+    g.quadraticCurveTo((x0 + x1) * 0.5 + (prng() - 0.5) * 26, (y0 + y1) * 0.5 + (prng() - 0.5) * 18, x1, y1);
+    g.stroke();
+  }
+
+  // Draw crisp serrated botanical leaf (neutral sunlit sage-white so vertex colors drive species hue & AO)
+  const drawLeaf = (cx, cy, ang, len, wid, tone) => {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(ang);
+    const l0 = Math.round(168 + tone * 76);
+    const l1 = Math.round(186 + tone * 64);
+    const l2 = Math.round(140 + tone * 58);
+    const grd = g.createLinearGradient(0, 0, len, 0);
+    grd.addColorStop(0, `rgb(${l0 - 28},${l1 - 24},${l2 - 22})`);
+    grd.addColorStop(0.6, `rgb(${l0},${l1},${l2})`);
+    grd.addColorStop(1, `rgb(${Math.min(255, l0 + 18)},${Math.min(255, l1 + 14)},${Math.min(255, l2 + 8)})`);
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(0, 0);
+    const teeth = 4;
+    for (let i = 1; i <= teeth; i++) {
+      const t = i / (teeth + 0.5);
+      const env = Math.sin(t * Math.PI);
+      g.lineTo(len * (t - 0.05), -wid * env * 0.86);
+      g.lineTo(len * t, -wid * env * 1.05);
+    }
+    g.lineTo(len, 0);
+    for (let i = teeth; i >= 1; i--) {
+      const t = i / (teeth + 0.5);
+      const env = Math.sin(t * Math.PI);
+      g.lineTo(len * t, wid * env * 1.05);
+      g.lineTo(len * (t - 0.05), wid * env * 0.86);
+    }
+    g.closePath();
+    g.fill();
+    // Subtle central midrib vein
+    g.strokeStyle = 'rgba(235,245,215,0.28)';
+    g.lineWidth = 1.3;
+    g.beginPath(); g.moveTo(2, 0); g.lineTo(len * 0.86, 0); g.stroke();
+    g.restore();
+  };
+
+  // Layer 1: Deeper shaded back leaves along stems + Layer 2: Sunlit outer leaves (total ~82 leaves with airy gaps)
+  for (let pass = 0; pass < 2; pass++) {
+    for (const [x0, y0, x1, y1] of stems) {
+      const dx = x1 - x0, dy = y1 - y0;
+      const baseAng = Math.atan2(dy, dx);
+      const count = pass === 0 ? 5 : 4;
+      for (let i = 0; i < count; i++) {
+        const t = 0.22 + (i / Math.max(1, count - 1)) * 0.78 + (prng() - 0.5) * 0.08;
+        const px = x0 + dx * t + (prng() - 0.5) * 28;
+        const py = y0 + dy * t + (prng() - 0.5) * 24;
+        const side = (i % 2 === 0 ? 1 : -1) * (0.42 + prng() * 0.65);
+        const len = (pass === 0 ? 46 : 38) + prng() * 28;
+        const wid = len * (0.34 + prng() * 0.14);
+        const tone = pass === 0 ? (0.12 + prng() * 0.38) : (0.50 + prng() * 0.48);
+        drawLeaf(px, py, baseAng + side, len, wid, tone);
+      }
+      if (pass === 1) {
+        drawLeaf(x1, y1, baseAng + (prng() - 0.5) * 0.35, 40 + prng() * 20, 16 + prng() * 6, 0.72 + prng() * 0.26);
+      }
+    }
+  }
+  bleedTransparentRgb(g, S, 185, 202, 154);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// 512x512 procedural RGBA Korean Red Pine needle-tuft rosette card with airy spiky silhouettes
+function foliagePineTexture() {
+  const S = 512;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  let seed = 40239;
+  const prng = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+
+  g.lineCap = 'round';
+  // Radiating reddish-brown woody pine shoots
+  const hubs = [
+    [256, 260], [170, 210], [344, 214], [148, 304], [362, 300],
+    [212, 146], [302, 148], [254, 344], [116, 248], [396, 248],
+    [256, 186], [194, 272], [320, 270], [182, 356], [332, 354],
+    [256, 114],
+  ];
+  g.strokeStyle = 'rgba(116,74,50,0.95)';
+  g.lineWidth = 4.2;
+  for (let i = 1; i < hubs.length; i++) {
+    g.beginPath(); g.moveTo(256, 268);
+    g.quadraticCurveTo(256 + (hubs[i][0] - 256) * 0.45, 268 + (hubs[i][1] - 268) * 0.55, hubs[i][0], hubs[i][1]);
+    g.stroke();
+  }
+
+  // Dense radiating fascicles of crisp pine needles (darker inner -> sunlit outer needle tips)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let h = 0; h < hubs.length; h++) {
+      const [hx, hy] = hubs[h];
+      const nNeedles = pass === 0 ? 18 : 16;
+      for (let i = 0; i < nNeedles; i++) {
+        const ang = (i / nNeedles) * Math.PI * 2 + prng() * 0.32;
+        const len = (pass === 0 ? 44 : 36) + prng() * 44;
+        const tone = pass === 0 ? (0.14 + prng() * 0.35) : (0.50 + prng() * 0.48);
+        const r = Math.round(145 + tone * 82);
+        const gv = Math.round(174 + tone * 74);
+        const b = Math.round(138 + tone * 64);
+        g.strokeStyle = `rgb(${r},${gv},${b})`;
+        g.lineWidth = pass === 0 ? (3.0 + prng() * 1.4) : (2.1 + prng() * 1.1);
+        const ex = hx + Math.cos(ang) * len;
+        const ey = hy + Math.sin(ang) * len;
+        const mx = hx + Math.cos(ang + (prng() - 0.5) * 0.16) * len * 0.52;
+        const my = hy + Math.sin(ang + (prng() - 0.5) * 0.16) * len * 0.52;
+        g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+      }
+    }
+  }
+  bleedTransparentRgb(g, S, 166, 192, 152);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -412,20 +609,120 @@ function r01InjectVertex(shader) {
     .replace('#include <project_vertex>', `#include <project_vertex>\n${R01_VERT_BODY}`);
 }
 
+// ── Push 5: Foliage Backlit Translucency & Un-Flipped Radial Crown Normals (0 extra DC) ──
+function installFoliageDetail(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+  #ifndef FLAT_SHADED
+    normal = normalize( vNormal );
+  #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 0.09, 0.13, 0.06 ) * ( 1.0 - uNight * 0.85 );`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-foliage-cards-v1';
+}
+
+// ── Push 5: Photorealistic Mountain, Park & Urban Terrain Detail (0 extra DC, 0 extra textures) ──
+const TERRAIN_FRAG_COMMON = /* glsl */`
+float trH( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }
+float trN( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( trH( i ), trH( i + vec2( 1.0, 0.0 ) ), f.x ),
+              mix( trH( i + vec2( 0.0, 1.0 ) ), trH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}
+float trFbm( vec2 p ) {
+  return 0.55 * trN( p ) + 0.30 * trN( p * 2.13 + 7.1 ) + 0.15 * trN( p * 4.47 + 19.3 );
+}
+`;
+
+const TERRAIN_COLOR_BODY = (wVar, nVar) => /* glsl */`
+  vec3 trNw = normalize( ${nVar} );
+  float trGreen = clamp( ( vColor.g - max( vColor.r, vColor.b ) ) * 9.0, 0.0, 1.0 );
+  float trWater = clamp( ( vColor.b - vColor.g ) * 8.0, 0.0, 1.0 );
+  float trUrban = ( 1.0 - trGreen ) * ( 1.0 - trWater );
+  float trMac = trFbm( ${wVar}.xz * 0.032 );
+  float trMes = trFbm( ${wVar}.xz * 0.18 + 31.7 );
+  float trMic = trN( ${wVar}.xz * 1.45 ) * 0.62 + trN( ${wVar}.xz * 4.2 + 13.1 ) * 0.38;
+  float trLawn = smoothstep( 0.37, 0.54, vColor.g );
+  vec3 trHumus  = vec3( 0.048, 0.056, 0.028 );
+  vec3 trMoss   = vec3( 0.072, 0.130, 0.040 );
+  vec3 trGrass  = vec3( 0.138, 0.200, 0.062 );
+  vec3 trLitter = vec3( 0.118, 0.088, 0.046 );
+  vec3 trNatG = mix( trHumus, trMoss, clamp( trMac * 0.82 + trMes * 0.48, 0.0, 1.0 ) );
+  trNatG = mix( trNatG, trGrass, smoothstep( 0.36, 0.76, trMac * 0.64 + trMes * 0.36 + trLawn * 0.34 ) );
+  trNatG = mix( trNatG, trLitter, smoothstep( 0.60, 0.86, trMes ) * ( 1.0 - trLawn * 0.70 ) * 0.52 );
+  trNatG *= 0.78 + 0.42 * trMic;
+  vec3 trNatU = diffuseColor.rgb * ( 0.85 + 0.15 * trMac ) * ( 0.90 + 0.20 * trMic );
+  vec3 trBase = mix( mix( diffuseColor.rgb, trNatG, trGreen ), trNatU, trUrban );
+  // Slope-aware Korean Bukhansan/Namsan granite rock outcrops & crag striations
+  float trRock = smoothstep( 0.90, 0.72, trNw.y + ( trMac - 0.5 ) * 0.07 ) * ( 1.0 - trWater );
+  trRock = max( trRock, smoothstep( 0.945, 0.86, trNw.y ) * smoothstep( 0.58, 0.78, trMac ) * trGreen * 0.65 );
+  float trStrata = 0.5 + 0.5 * sin( ${wVar}.y * 1.15 + trFbm( ${wVar}.xz * 0.09 ) * 5.2 );
+  float trCrack = smoothstep( 0.04, 0.18, abs( trN( ${wVar}.xz * 0.28 + vec2( ${wVar}.y * 0.14, -${wVar}.y * 0.11 ) ) - 0.5 ) );
+  vec3 trGran = mix( vec3( 0.14, 0.135, 0.128 ), vec3( 0.30, 0.29, 0.27 ), trStrata * 0.64 + trMic * 0.36 );
+  trGran *= 0.66 + 0.34 * trCrack;
+  diffuseColor.rgb = mix( trBase, trGran, trRock );
+`;
+
+const TERRAIN_ROUGH_BODY = /* glsl */`
+  float trRoughVal = mix( 0.94 - 0.09 * trMic, 0.79 + 0.15 * ( 1.0 - trCrack ), trRock );
+  roughnessFactor = mix( roughnessFactor, clamp( trRoughVal, 0.76, 0.98 ), 1.0 - trWater );
+`;
+
+const TERRAIN_NORM_BODY = (wVar) => /* glsl */`
+  {
+    vec3 trCamD = ${wVar} - cameraPosition;
+    float trD2 = dot( trCamD, trCamD );
+    if ( trD2 < 102400.0 && trWater < 0.5 ) {
+      float trFade = ( 1.0 - smoothstep( 25600.0, 102400.0, trD2 ) ) * ( 1.0 - trWater );
+      float trE = 0.35;
+      float h0 = trN( ${wVar}.xz * 0.55 ) * 0.55 + trN( ${wVar}.xz * 1.75 ) * 0.45;
+      float hx = trN( ( ${wVar}.xz + vec2( trE, 0.0 ) ) * 0.55 ) * 0.55 + trN( ( ${wVar}.xz + vec2( trE, 0.0 ) ) * 1.75 ) * 0.45;
+      float hz = trN( ( ${wVar}.xz + vec2( 0.0, trE ) ) * 0.55 ) * 0.55 + trN( ( ${wVar}.xz + vec2( 0.0, trE ) ) * 1.75 ) * 0.45;
+      float bumpAmp = mix( mix( 0.18, 0.32, trGreen ), 0.68, trRock ) * trFade;
+      vec3 pertW = normalize( trNw + vec3( ( h0 - hx ) * bumpAmp, 0.0, ( h0 - hz ) * bumpAmp ) );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( pertW, 0.0 ) ).xyz ), trFade * 0.75 ) );
+    }
+  }
+`;
+
+function installTerrainDetail(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTrW, vTrN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvTrW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vTrN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTrW, vTrN;\n${TERRAIN_FRAG_COMMON}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${TERRAIN_COLOR_BODY('vTrW', 'vTrN')}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${TERRAIN_ROUGH_BODY}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TERRAIN_NORM_BODY('vTrW')}`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-natural-terrain-v1';
+}
+
 // The worker identifies giwa roofs and measures plinth height above the terrain.
+// Push 5 + R01: Preserves R01 giwa/granite plinth hooks while adding architectural panel relief,
+// vertical weathering, physically reflective Fresnel Sky-IBL window panes, and night light diversity.
 function installWallDetail(mat, u) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
+    shader.uniforms.uNight = _pxShared.uNight;
     r01InjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
+uniform float uNight;
 uniform float uR01Giwa;
 uniform float uR01Granite;
 uniform sampler2D tR01GiwaA;
 uniform sampler2D tR01GiwaN;
 uniform sampler2D tR01GranA;
-uniform sampler2D tR01GranN;`)
+uniform sampler2D tR01GranN;
+float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 r01Nw = normalize( vR01N );
   float r01Roof = uR01Giwa * ( 1.0 - step( -5000.0, vR01Detail ) );
@@ -437,6 +734,38 @@ uniform sampler2D tR01GranN;`)
   vec3 r01WallT = normalize( cross( vec3( 0.0, 1.0, 0.0 ), r01Nw ) + vec3( 1e-5, 0.0, 0.0 ) );
   vec2 r01WallUv = vec2( dot( vR01W, r01WallT ), vR01W.y ) / ${R01_SCALE.granite.toFixed(2)};
   vec2 r01WallDx = dFdx( r01WallUv ), r01WallDy = dFdy( r01WallUv );
+  float wFacade = ( 1.0 - step( 0.45, abs( r01Nw.y ) ) ) * ( 1.0 - max( r01Roof, r01Plinth ) );
+  float wWinMask = 0.0;
+  float wWh1 = 0.5, wWh2 = 0.5;
+  vec2 wFu = vec2( 0.06, 0.5 );
+  #ifdef USE_MAP
+    if ( wFacade > 0.01 ) {
+      wFu = fract( vMapUv );
+      vec2 wCell = floor( vMapUv );
+      vec2 wBld = floor( vR01W.xz * 0.065 );
+      wWh1 = wHash( wCell + wBld * 1.73 );
+      wWh2 = wHash( wCell * 1.91 + wBld * 0.61 + 17.3 );
+      float inBox = step( 0.188, wFu.x ) * step( wFu.x, 0.812 ) * step( 0.273, wFu.y ) * step( wFu.y, 0.766 );
+      float notMul = step( 0.020, abs( wFu.x - 0.5 ) ) * step( 0.015, abs( wFu.y - 0.623 ) );
+      wWinMask = inBox * notMul * wFacade;
+      if ( wWinMask > 0.5 ) {
+        vec3 wV = normalize( cameraPosition - vR01W );
+        float wFr = pow( 1.0 - clamp( dot( r01Nw, wV ), 0.0, 1.0 ), 3.0 );
+        // Per-window interior shade/curtain diversity + Fresnel daylight sky reflection
+        float blind = step( 0.64, wWh2 ) * smoothstep( 0.42, 0.75, wFu.y );
+        vec3 interior = mix( vec3( 0.035, 0.048, 0.064 ), vec3( 0.14, 0.15, 0.16 ), wWh1 * 0.55 + blind * 0.45 );
+        vec3 skyRefl = mix( vec3( 0.10, 0.15, 0.22 ), vec3( 0.34, 0.46, 0.60 ), wFr ) * ( 1.0 - uNight * 0.76 );
+        diffuseColor.rgb = mix( interior, skyRefl, clamp( 0.26 + wFr * 0.68, 0.0, 0.92 ) );
+      } else {
+        // Architectural concrete/brick micro-grain, subtle vertical rain-weathering & floor-slab contrast
+        float bldVar = 0.94 + 0.12 * wHash( wBld + 3.1 );
+        float streak = 0.93 + 0.09 * wHash( vec2( floor( dot( vR01W, r01WallT ) * 1.6 ), wBld.x ) );
+        float sillGrime = 1.0 - 0.10 * smoothstep( 0.24, 0.18, wFu.y ) * smoothstep( 0.04, 0.18, wFu.y ) * step( 0.14, wFu.x ) * step( wFu.x, 0.86 );
+        float micro = 0.96 + 0.08 * wHash( floor( vec2( dot( vR01W, r01WallT ), vR01W.y ) * 6.0 ) );
+        diffuseColor.rgb *= bldVar * streak * sillGrime * micro;
+      }
+    }
+  #endif
   if ( r01Roof > 0.001 ) {
     float g = textureGrad( tR01GiwaA, r01RoofUv, r01RoofDx, r01RoofDy ).r / ${R01_MEAN.giwa};
     diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * g, r01Roof );
@@ -447,9 +776,24 @@ uniform sampler2D tR01GranN;`)
     diffuseColor.rgb = mix( diffuseColor.rgb, stone, r01Plinth );
   }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, mix( 0.88, 0.11, wWinMask ), wFacade );
   roughnessFactor = mix( roughnessFactor, 0.80, r01Roof );
   roughnessFactor = mix( roughnessFactor, 0.58, r01Plinth );`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+  metalnessFactor = mix( metalnessFactor, mix( 0.02, 0.42, wWinMask ), wFacade );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if ( wFacade > 0.01 && wWinMask < 0.5 ) {
+    // Crisp architectural relief along horizontal floor slab ledges, window sills & vertical panel seams
+    float nyBump = 0.0;
+    nyBump += ( smoothstep( 0.92, 0.96, wFu.y ) - smoothstep( 0.96, 1.0, wFu.y ) ) * 0.28;
+    nyBump -= ( smoothstep( 0.0, 0.05, wFu.y ) - smoothstep( 0.05, 0.09, wFu.y ) ) * 0.24;
+    nyBump += ( smoothstep( 0.21, 0.24, wFu.y ) - smoothstep( 0.24, 0.27, wFu.y ) ) * 0.34 * step( 0.14, wFu.x ) * step( wFu.x, 0.86 );
+    float nxBump = ( smoothstep( 0.0, 0.02, wFu.x ) - smoothstep( 0.02, 0.04, wFu.x ) ) * 0.18;
+    if ( abs( nxBump ) + abs( nyBump ) > 0.005 ) {
+      vec3 wPert = normalize( r01Nw + r01WallT * nxBump + vec3( 0.0, 1.0, 0.0 ) * nyBump );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( wPert, 0.0 ) ).xyz ), 0.65 ) );
+    }
+  }
   if ( r01Roof > 0.001 ) {
     vec3 nv = r01PerturbView( textureGrad( tR01GiwaN, r01RoofUv, r01RoofDx, r01RoofDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
     normal = normalize( mix( normal, nv, r01Roof ) );
@@ -459,10 +803,83 @@ uniform sampler2D tR01GranN;`)
     normal = normalize( mix( normal, nv, r01Plinth ) );
   }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  // 석재 기단·기와는 야간 창문 발광 제외 (TOD applyTod 연동 유지)
+  // Per-window residential warm vs office cool night light diversity; exclude giwa roofs & stone plinths
+  if ( wFacade > 0.01 ) {
+    float litProb = mix( 0.18, 0.56, uNight );
+    float isLit = 1.0 - smoothstep( litProb - 0.06, litProb + 0.06, wWh1 );
+    vec3 resWarm = mix( vec3( 1.0, 0.74, 0.42 ), vec3( 1.0, 0.90, 0.72 ), fract( wWh2 * 3.7 ) );
+    vec3 offCool = vec3( 0.72, 0.88, 1.0 );
+    vec3 wTint = mix( resWarm, offCool, step( 0.66, wWh2 ) );
+    totalEmissiveRadiance *= wTint * isLit * ( 0.45 + 0.85 * fract( wWh1 * 5.3 ) );
+  }
   totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
   };
-  mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
+  mat.customProgramCacheKey = () => 'r01-wall-detail-v2';
+}
+
+// ── Push 5: Desaturated Real Seoul Storefronts + Reflective Display Glass (0 extra DC) ──
+function installShopDetail(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = _pxShared.uNight;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vShW, vShN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvShW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vShN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uNight;
+varying vec3 vShW, vShN;
+float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }`)
+      .replace('#include <color_fragment>', `
+  float shGlass = 0.0, shFascia = 0.0, shKick = 0.0, shCove = 0.0;
+  float shSeed = shHash( floor( vShW.xz * 0.24 ) );
+  #ifdef USE_MAP
+    {
+      vec2 su = fract( vMapUv );
+      shFascia = smoothstep( 0.71, 0.75, su.y );
+      shKick = 1.0 - smoothstep( 0.075, 0.095, su.y );
+      float mul = clamp( step( su.x, 0.036 ) + step( 0.964, su.x ) + step( abs( su.x - 0.648 ), 0.018 ), 0.0, 1.0 );
+      shGlass = clamp( ( 1.0 - shFascia ) * ( 1.0 - shKick ) * ( 1.0 - mul ), 0.0, 1.0 );
+      vec3 rawC = vec3( 0.20 );
+      #if defined( USE_COLOR )
+        rawC = vColor.rgb;
+      #endif
+      float lum = dot( rawC, vec3( 0.299, 0.587, 0.114 ) );
+      vec3 mutedHint = mix( vec3( lum ), rawC, 0.24 );
+      vec3 pal = shSeed < 0.22 ? vec3( 0.065, 0.068, 0.074 ) :
+                 shSeed < 0.44 ? vec3( 0.115, 0.092, 0.072 ) :
+                 shSeed < 0.64 ? vec3( 0.105, 0.120, 0.138 ) :
+                 shSeed < 0.82 ? vec3( 0.300, 0.275, 0.238 ) :
+                                 vec3( 0.185, 0.110, 0.088 );
+      vec3 fasciaCol = diffuseColor.rgb * mix( pal, clamp( mutedHint * 0.42 + 0.04, 0.04, 0.34 ), 0.35 );
+      vec3 shNw = normalize( vShN );
+      vec3 shV = normalize( cameraPosition - vShW );
+      float shFr = pow( 1.0 - clamp( dot( shNw, shV ), 0.0, 1.0 ), 2.6 );
+      // Warm interior boutique depth + soft vertical plate-glass reflection streaks
+      float shLit = 0.55 + 0.45 * shHash( floor( vShW.xz * 0.24 ) + 4.1 );
+      shCove = smoothstep( 0.24, 0.68, su.y ) * ( 0.55 + 0.45 * sin( su.x * 12.566 + shSeed * 6.28 ) ) * shLit;
+      vec3 intDepth = diffuseColor.rgb * 0.58 + mix( vec3( 0.030, 0.036, 0.046 ), vec3( 0.25, 0.18, 0.105 ), shCove * 0.72 );
+      float shSw = ( vShW.x + vShW.z ) * 0.32 + dot( shV.xz, vec2( 1.4, -1.1 ) );
+      float shStrk = smoothstep( 0.22, 0.90, sin( su.x * 9.42 + shSw ) * 0.55 + sin( su.x * 21.0 - su.y * 4.8 + shSw * 1.7 ) * 0.45 ) * smoothstep( 0.08, 0.55, su.y );
+      vec3 skyRefl = mix( vec3( 0.11, 0.16, 0.23 ), vec3( 0.44, 0.56, 0.70 ), clamp( shFr + shStrk * 0.44, 0.0, 1.0 ) ) * ( 1.0 - uNight * 0.76 );
+      vec3 glassCol = mix( intDepth, skyRefl, clamp( 0.20 + shFr * 0.64 + shStrk * 0.26, 0.0, 0.92 ) );
+      vec3 frameCol = vec3( 0.042, 0.045, 0.050 );
+      vec3 kickCol = vec3( 0.115, 0.110, 0.104 ) * ( 0.90 + 0.18 * shHash( floor( vShW.xz * 4.0 ) ) );
+      vec3 col = mix( frameCol, glassCol, shGlass );
+      col = mix( col, fasciaCol, shFascia );
+      col = mix( col, kickCol, shKick );
+      diffuseColor.rgb = col;
+    }
+  #endif`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( mix( 0.52, 0.86, shKick ), 0.10, shGlass );`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+  metalnessFactor = mix( mix( 0.22, 0.04, shKick ), 0.38, shGlass );`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec3 warmRetail = vec3( 1.0, 0.80, 0.50 ) * mix( 0.14 + 0.10 * shCove, 1.35, uNight );
+  vec3 signGlow = vec3( 0.88, 0.86, 0.82 ) * mix( 0.04, 0.68, uNight );
+  totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-shop-detail-v1';
 }
 
 // [M5B-2 + R01] Photorealistic Korean road markings, Seoul blue bus/BRT lanes, crosswalk/arrow decals,
@@ -476,11 +893,13 @@ function installRoadDetail(mat, u, plazaOrigin = null) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
+${TERRAIN_FRAG_COMMON}
 uniform float uR01Walk;
 uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
+${TERRAIN_COLOR_BODY('vR01W', 'vR01N')}
   vec2 plaza = vR01W.xz - uPlazaOrigin;
   // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
   float plazaMask = smoothstep(38.0, 44.0, plaza.x)
@@ -494,8 +913,10 @@ uniform sampler2D tR01WalkN;`)
     diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
   }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+${TERRAIN_ROUGH_BODY}
   roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${TERRAIN_NORM_BODY('vR01W')}
   if ( r01Walk > 0.001 ) {
     vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
     normal = normalize( mix( normal, nv, r01Walk ) );
@@ -950,21 +1371,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainGroup = new THREE.Group();
   terrainGroup.name = 'terrain-tiles';
   scene.add(terrainGroup);
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.20 });
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.22 });
   const station = SEOUL_HERO_LANDMARKS.find(lm => lm.id === 'seoul-station');
   const stationOrigin = new THREE.Vector2(
     (station.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
     (SEOUL_ORIGIN.lat - station.lat) * SEOUL_ORIGIN.kz,
   );
   const plazaTerrainMat = terrainMat.clone();
+  installTerrainDetail(terrainMat);
+  r01KeepHookOnClone(terrainMat);
+
+  const pineFoliageTex = foliagePineTexture();
+  const leafFoliageTex = foliageBroadleafTexture();
 
   // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const mats = {
     wall: new THREE.MeshStandardMaterial({
       map: windowTexture(false), emissiveMap: windowTexture(true),
       emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0,
-      vertexColors: true, roughness: 0.94, metalness: 0.03,
-      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.28,
+      vertexColors: true, roughness: 0.90, metalness: 0.03,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.78,
     }),
     glass: applyParallaxInterior(new THREE.MeshStandardMaterial({
       map: glassTexture(false), emissiveMap: glassTexture(true),
@@ -975,8 +1401,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
       emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05,
-      vertexColors: true, roughness: 0.78, metalness: 0.06,
-      normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.45,
+      vertexColors: true, roughness: 0.65, metalness: 0.12,
+      normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 1.05,
     }),
     road: new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.94, metalness: 0.02,
@@ -985,8 +1411,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }),
     water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.14, envMapIntensity: 1.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
-    tree0: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.36 }),
-    tree1: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.40 }),
+    tree0: new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: pineFoliageTex, alphaTest: 0.42, side: THREE.DoubleSide, transparent: false,
+      vertexColors: true, roughness: 0.80, metalness: 0.0, envMapIntensity: 0.35,
+    }),
+    tree1: new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: leafFoliageTex, alphaTest: 0.42, side: THREE.DoubleSide, transparent: false,
+      vertexColors: true, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.35,
+    }),
     trunk: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.24 }),
   };
 
@@ -1001,16 +1433,28 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     tR01WalkA: { value: null }, tR01WalkN: { value: null },
   };
   installWallDetail(mats.wall, r01Wall);
+  installShopDetail(mats.shop);
+  installFoliageDetail(mats.tree0);
+  installFoliageDetail(mats.tree1);
   installRoadDetail(mats.road, r01Road);
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   r01KeepHookOnClone(mats.wall);
+  r01KeepHookOnClone(mats.shop);
   r01KeepHookOnClone(mats.road);
   r01KeepHookOnClone(mats.glass);
+  r01KeepHookOnClone(mats.tree0);
+  r01KeepHookOnClone(mats.tree1);
+  r01KeepHookOnClone(plazaTerrainMat);
   const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
-  const pbrTextures = [];
-  const pbrBindings = [];
+  const pbrTextures = [pineFoliageTex, leafFoliageTex];
+  const pbrBindings = [
+    { mat: mats.tree0, slot: 'map', tex: pineFoliageTex },
+    { mat: mats.tree1, slot: 'map', tex: leafFoliageTex },
+  ];
+  zeroHitch?.initTexture?.(pineFoliageTex);
+  zeroHitch?.initTexture?.(leafFoliageTex);
   const r01UniformBindings = [];
   let pbrDisposed = false;
   const pbrReadyPromise = Promise.all([

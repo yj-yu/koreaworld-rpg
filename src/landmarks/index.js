@@ -153,17 +153,100 @@ function createGlassFacadeTextures() {
   return { map, emissiveMap };
 }
 
+// Push 5: World-space Korean granite ashlar masonry (장대석/화강석) + mortar normal/roughness relief + base weathering AO (0 extra textures, 0 extra DC)
+function installLandmarkStoneAshlar(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStW, vStL, vStN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvStW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vStL = transformed; vStN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vStW, vStL, vStN;
+float stH( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }
+float stN( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( stH( i ), stH( i + vec2( 1.0, 0.0 ) ), f.x ),
+              mix( stH( i + vec2( 0.0, 1.0 ) ), stH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 stNw = normalize( vStN );
+  float stVert = 1.0 - step( 0.65, abs( stNw.y ) );
+  // Apply carved ashlar stone courses on fortress/heritage heights (<= 24m); keep tall concrete shafts clean
+  float stAshlarK = 1.0 - smoothstep( 20.0, 27.0, vStL.y );
+  vec3 stT = stVert > 0.5 ? normalize( cross( vec3( 0.0, 1.0, 0.0 ), stNw ) + vec3( 1e-5, 0.0, 0.0 ) ) : vec3( 1.0, 0.0, 0.0 );
+  vec3 stB = stVert > 0.5 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 0.0, 0.0, -1.0 );
+  vec2 stCoord = stVert > 0.5 ? vec2( dot( vStW, stT ), vStW.y ) : vec2( vStW.x, -vStW.z );
+  // Authentic Korean dressed granite block proportions: 1.30m x 0.48m wall courses, 0.95m x 0.95m terrace slabs
+  vec2 stScale = stVert > 0.5 ? vec2( 1.30, 0.48 ) : vec2( 0.95, 0.95 );
+  float stRow = floor( stCoord.y / stScale.y );
+  float stStag = mod( stRow, 2.0 ) * 0.48 + ( stH( vec2( stRow, 7.3 ) ) - 0.5 ) * 0.22;
+  vec2 stGrid = vec2( stCoord.x / stScale.x + stStag, stCoord.y / stScale.y );
+  vec2 stCell = floor( stGrid );
+  vec2 stF = fract( stGrid );
+  // Subtle irregular hand-dressed mortar joint edges + fwidth AA (zero distance shimmer)
+  float stEdgeJit = ( stN( stCoord * 4.5 ) - 0.5 ) * 0.012;
+  vec2 stAa = clamp( fwidth( stGrid ) * 1.15, vec2( 0.008 ), vec2( 0.16 ) );
+  float stJx = 1.0 - smoothstep( 0.018 + stEdgeJit, 0.018 + stEdgeJit + stAa.x, min( stF.x, 1.0 - stF.x ) );
+  float stJy = 1.0 - smoothstep( 0.029 + stEdgeJit, 0.029 + stEdgeJit + stAa.y, min( stF.y, 1.0 - stF.y ) );
+  float stMortar = clamp( max( stJx, stJy ), 0.0, 1.0 ) * stAshlarK;
+  // Per-block natural warm Korean granite color diversity + fine quartz/feldspar crystalline speckle
+  float stBlkH = stH( stCell + vec2( stRow * 0.37, 13.1 ) );
+  float stBlkH2 = stH( stCell * 1.73 + 5.9 );
+  float stGrain = 0.91 + 0.18 * ( stN( stCoord * 9.5 ) * 0.6 + stN( stCoord * 24.0 ) * 0.4 );
+  vec3 stTint = mix( vec3( 0.96, 0.93, 0.88 ), vec3( 1.08, 1.03, 0.94 ), stBlkH );
+  stTint *= 0.93 + 0.13 * stBlkH2;
+  // Base contact weathering AO (damp splash & ground darkening at 0..2.4m) + subtle vertical rain streak
+  float stBaseAO = mix( 0.78, 1.0, smoothstep( -0.3, 2.4, vStL.y ) );
+  float stRain = 0.94 + 0.09 * stN( vec2( stCoord.x * 0.65, stCoord.y * 0.14 ) );
+  float stBevel = ( smoothstep( 0.88, 0.95, stF.y ) - smoothstep( 0.95, 1.0, stF.y ) ) * 0.04 * stAshlarK;
+  vec3 stStoneCol = diffuseColor.rgb * mix( vec3( 1.0 ), stTint, stAshlarK * 0.88 ) * stGrain * stBaseAO * stRain;
+  stStoneCol = mix( stStoneCol + stBevel, stStoneCol * 0.68, stMortar );
+  diffuseColor.rgb = stStoneCol;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  float stRough = mix( 0.74 + 0.10 * ( 1.0 - stBlkH ), 0.95, stMortar );
+  stRough = mix( stRough, 0.92, ( 1.0 - stBaseAO ) * 0.8 );
+  roughnessFactor = mix( roughnessFactor, stRough, clamp( stAshlarK + 0.35, 0.0, 1.0 ) );`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec3 stCamD = vStW - cameraPosition;
+    float stD2 = dot( stCamD, stCamD );
+    if ( stD2 < 48400.0 && stAshlarK > 0.02 ) {
+      float stFade = ( 1.0 - smoothstep( 14400.0, 48400.0, stD2 ) ) * stAshlarK;
+      // Carved groove bevel slopes on block edges + fine chiseled granite surface micro-bump
+      float gx = ( smoothstep( 0.02, 0.08, stF.x ) - smoothstep( 0.92, 0.98, stF.x ) );
+      float gy = ( smoothstep( 0.03, 0.10, stF.y ) - smoothstep( 0.90, 0.97, stF.y ) );
+      float bx = ( stF.x < 0.1 ? -1.0 : ( stF.x > 0.9 ? 1.0 : 0.0 ) ) * ( 1.0 - gx );
+      float by = ( stF.y < 0.12 ? -1.0 : ( stF.y > 0.88 ? 1.0 : 0.0 ) ) * ( 1.0 - gy );
+      float chX = ( stN( stCoord * 12.0 + vec2( 0.08, 0.0 ) ) - stN( stCoord * 12.0 ) ) * 0.45;
+      float chY = ( stN( stCoord * 12.0 + vec2( 0.0, 0.08 ) ) - stN( stCoord * 12.0 ) ) * 0.45;
+      vec3 pertW = normalize( stNw + stT * ( bx * 0.27 + chX ) * stFade + stB * ( by * 0.31 + chY ) * stFade );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( pertW, 0.0 ) ).xyz ), 0.68 * stFade ) );
+    }
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'seoul-landmark-granite-ashlar-v1';
+  mat.clone = function () {
+    const c = Object.getPrototypeOf(this).clone.call(this);
+    c.onBeforeCompile = this.onBeforeCompile;
+    c.customProgramCacheKey = this.customProgramCacheKey;
+    return c;
+  };
+}
+
 function createSharedMaterials(glassTex) {
+  const stone = new THREE.MeshStandardMaterial({
+    emissive: new THREE.Color(0xffe2b5),
+    emissiveIntensity: 0.0,
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.05,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    envMapIntensity: 0.78,
+  });
+  installLandmarkStoneAshlar(stone);
   return {
-    stone: new THREE.MeshStandardMaterial({
-      emissive: new THREE.Color(0xffe2b5),
-      emissiveIntensity: 0.0,
-      vertexColors: true,
-      roughness: 0.82,
-      metalness: 0.05,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      envMapIntensity: 0.82,
-    }),
+    stone,
     glass: new THREE.MeshStandardMaterial({
       map: glassTex.map,
       emissiveMap: glassTex.emissiveMap,
