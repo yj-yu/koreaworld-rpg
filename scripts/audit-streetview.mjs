@@ -115,6 +115,18 @@ export const VIEWPOINTS = [
     fov: 50,
     snap: 15,
   },
+  {
+    id: 'roundabout',
+    district: '광진구',
+    name: '구의·아차산 회전교차로',
+    lat: 37.54725,
+    lon: 127.09755,
+    bearing: 90,
+    eyeH: 1.65,
+    pitch: 2,
+    fov: 50,
+    snap: 0,
+  },
   // T20 9차: 서남·서북·동북·동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
   ...[
     ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
