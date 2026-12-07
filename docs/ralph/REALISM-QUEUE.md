@@ -25,7 +25,7 @@
 ## 극사실화 백로그 (`R01` ~ `R10`)
 - [x] **R01** **Poly Haven CC0 추가 실사 PBR 맵 팩 (한옥 기와 · 화강석 · 보도 화강암 · 수피)** — `public/textures/` 512×512 WebP(추가 `< 300 KiB`), `docs/ASSETS.md` SHA-256/CC0 등재, `src/streamer.js` 연결(추가 Draw Call `0`)
 - [x] **R02** **서울 보도 가로등 + 야간 발광 `InstancedMesh` (`src/props/streetlights.js`)** — 주요 간선도로 보도 스냅(차도 침범 `0건`), TOD 노을/야간 점등 연동, 추가 Draw Call `<= 2`, `dispose()` 완비
-- [ ] **R03** **서울 버스정류장 쉘터 + BIS 안내판 `InstancedMesh` (`src/props/bus-stops.js`)** — `src/traffic/index.js` 53개 정류장 좌표 연동, 보도 정렬 + 야간 조명, 추가 Draw Call `<= 2`
+- [x] **R03** **서울 버스정류장 쉘터 + BIS 안내판 `InstancedMesh` (`src/props/bus-stops.js`)** — `src/traffic/index.js` 53개 정류장 좌표 연동, 보도 정렬 + 야간 조명, 추가 Draw Call `<= 2`
 - [ ] **R04** **서울 보도 거리 소품 팩 (볼라드 · 안전펜스 · 소화전 · 가로수 보호판, `src/props/sidewalk-props.js`)** — 주요 교차로·지하철 출구 인근 보도 배치, 추가 Draw Call `<= 3`, 차도 침범 `0건`
 - [ ] **R05** **서울 주요 공원 조경 소품 팩 (정자 · 벤치 · 공원등 · 안내판, `src/props/park-props.js`)** — 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲 내부 한정 `InstancedMesh`(추가 Draw Call `<= 3`)
 - [ ] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
