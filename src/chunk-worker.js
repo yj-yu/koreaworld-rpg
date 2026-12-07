@@ -439,6 +439,7 @@ const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
 const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
 const PILOTI_COL = lin([0.3, 0.3, 0.31]); // [T38] 다세대 1층 필로티(빈 주차 공간) 톤 — 절차적 표현(추정)
 const PILOTI_P = 0.5;
+const HIP_P = 0.3;
 const BALC_H = 1.2, BALC_OUT = 0.2; // [T42] 판상형 아파트 발코니 난간 띠 높이·돌출 m (절차적 추정)
 const SLAB_ASPECT = 1.8;       // [T32] 판상형 아파트 판정 종횡비 (장축/단축)
 const ROOFTOP_TANK_P = 0.7;    // [T33] 저층 주거 옥상 물탱크 확률
@@ -533,6 +534,21 @@ function buildChunkMesh(buf, lod) {
     }
     const copTone = glass ? 1 : COPING_TONE;
     const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
+    // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30%
+    let hipRise = 0;
+    if (k === 2 && !glass && detailFacade && h >= 9 && h < 20 && n === 4 && rnd(Math.round(cx * 5), Math.round(cz * 5)) < HIP_P) {
+      let ok = true;
+      for (let i = 0; i < 4 && ok; i++) {
+        const a = (i + 3) % 4, b = (i + 1) % 4;
+        const e1x = P[i * 2] - P[a * 2], e1z = P[i * 2 + 1] - P[a * 2 + 1], e2x = P[b * 2] - P[i * 2], e2z = P[b * 2 + 1] - P[i * 2 + 1];
+        const l1 = Math.hypot(e1x, e1z), l2 = Math.hypot(e2x, e2z);
+        if (l1 < 4 || l2 < 4 || Math.abs(e1x * e2x + e1z * e2z) > 0.17 * l1 * l2) ok = false;
+      }
+      if (ok) {
+        const l0 = Math.hypot(P[2] - P[0], P[3] - P[1]), l1 = Math.hypot(P[4] - P[2], P[5] - P[3]);
+        hipRise = Math.min(2.4, Math.min(l0, l1) * 0.3);
+      }
+    }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
 
     let per = 0;
@@ -656,7 +672,7 @@ function buildChunkMesh(buf, lod) {
     }
 
     // [T33] 저층 다세대·단독 평지붕 옥상 소품 (물탱크 · 실외기) — 장식용 결정론적 배치(실측 아님), Near LOD 전용
-    if (isNear && !isFill && !roofIsGiwa && (k === 2 || (k === 1 && h < 15)) && h >= 6 && h < 20) {
+    if (isNear && !isFill && !roofIsGiwa && !hipRise && (k === 2 || (k === 1 && h < 15)) && h >= 6 && h < 20) {
       const area = Math.abs(s) * 0.5;
       if (area >= 40) {
         const hv = rnd(Math.round(cx * 11), Math.round(cz * 13));
@@ -679,8 +695,32 @@ function buildChunkMesh(buf, lod) {
       }
     }
 
+    if (hipRise) {
+      // [T44] 모임지붕: 용마루는 장축 방향, 양끝은 45° 내림(평면상) — 4면(사다리꼴 2 + 삼각 2)
+      const s0 = Math.hypot(P[2] - P[0], P[3] - P[1]) >= Math.hypot(P[4] - P[2], P[5] - P[3]) ? 0 : 1; // 장변 시작 꼭짓점
+      const A = s0, B = (s0 + 1) % 4, C = (s0 + 2) % 4, D = (s0 + 3) % 4;
+      const ax = P[A * 2], az = P[A * 2 + 1], bx = P[B * 2], bz = P[B * 2 + 1], qx = P[C * 2], qz = P[C * 2 + 1], dx2 = P[D * 2], dz2 = P[D * 2 + 1];
+      const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
+      const W = Math.hypot(qx - bx, qz - bz), ins = Math.min(W * 0.5, LL * 0.5 - 0.1);
+      const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
+      const r1x = mx - ux * (LL * 0.5 - ins), r1z = mz - uz * (LL * 0.5 - ins), r2x = mx + ux * (LL * 0.5 - ins), r2z = mz + uz * (LL * 0.5 - ins);
+      const run = W * 0.5;
+      const face = (pts, ex, ez) => { // ex,ez: 바깥 수평 법선
+        const nl = Math.hypot(ex * hipRise, run, ez * hipRise), fnx = ex * hipRise / nl, fny = run / nl, fnz = ez * hipRise / nl;
+        const sh = 0.82 + 0.18 * fny;
+        const ids = pts.map(([x, y, z]) => wallB.v(x, y, z, fnx, fny, fnz, rc[0] * sh, rc[1] * sh, rc[2] * sh, 0.06, 0.06, noWallDetail));
+        wallB.tri(ids[0], ids[1], ids[2], fnx, fny, fnz);
+        if (ids.length === 4) wallB.tri(ids[0], ids[2], ids[3], fnx, fny, fnz);
+      };
+      const out = (x0e, z0e, x1e, z1e) => { let ex = z1e - z0e, ez = -(x1e - x0e); const l = Math.hypot(ex, ez); ex /= l; ez /= l; if (((x0e + x1e) * 0.5 - mx) * ex + ((z0e + z1e) * 0.5 - mz) * ez < 0) { ex = -ex; ez = -ez; } return [ex, ez]; };
+      let o1 = out(ax, az, bx, bz); face([[ax, top, az], [bx, top, bz], [r2x, ry, r2z], [r1x, ry, r1z]], o1[0], o1[1]);
+      o1 = out(qx, qz, dx2, dz2); face([[qx, top, qz], [dx2, top, dz2], [r1x, ry, r1z], [r2x, ry, r2z]], o1[0], o1[1]);
+      o1 = out(bx, bz, qx, qz); face([[bx, top, bz], [qx, top, qz], [r2x, ry, r2z]], o1[0], o1[1]);
+      o1 = out(dx2, dz2, ax, az); face([[dx2, top, dz2], [ax, top, az], [r1x, ry, r1z]], o1[0], o1[1]);
+    }
+
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top });
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise * 0.5 });
     }
   }
 
