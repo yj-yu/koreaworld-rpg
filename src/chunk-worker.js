@@ -291,6 +291,18 @@ function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0) {
   B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
 }
 
+// [BLDG-C] 옥상 난간(파라펫, 절차적 추정): 외벽 변 하나에 높이 1m·두께 0.15m 낮은 벽 — 바깥면(외벽 연장)·안쪽면 (변마다 독립 오프셋, 볼록 모서리는 겹쳐 닫힘)
+// G(지반 높이)가 주어지면 그 변을 따라 측면 외부 철제 계단 실루엣(절차적 추정): 지면→+3m(2층) 경사 난간 띠(높이 1m), 벽에서 0.9m 돌출 — 디딤 판은 worker 바이트 예산으로 생략
+function parapet(B, xi, zi, xj, zj, nx, nz, L, y, r, g, b, G) {
+  wq(B, xi, zi, xj, zj, y, y + 1, nx, nz, r, g, b);
+  wq(B, xi - nx * 0.15, zi - nz * 0.15, xj - nx * 0.15, zj - nz * 0.15, y, y + 1, -nx, -nz, r, g, b);
+  if (G && L > 5) {
+    const ux = (xj - xi) / L, uz = (zj - zi) / L, e = Math.min(L - 1, 5), Q = (t, o, h) => B.v(xi + ux * t + nx * o, G + h, zi + uz * t + nz * o, nx, 1, nz, 0.06, 0.06, 0.06, 0.06, 0.06, 2);
+    const c = Q(e, 0.9, 3), d = Q(1, 0.9, 0), h = Q(e, 0.9, 4);
+    B.tri(d, c, h, nx, 0, nz); B.tri(d, h, Q(1, 0.9, 1), nx, 0, nz);
+  }
+}
+
 // [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
 function insideWithMargin(P, n, x, z, m) {
   let inside = false, m2 = m * m;
@@ -555,6 +567,7 @@ function buildChunkMesh(buf, lod) {
       }
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
+    const para = detailFacade && !glass && !hipRise && (k === 2 || (k === 1 && h < 15)) && h >= 9 && h < 20; // [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
 
     let per = 0;
     for (let i = 0; i < n; i++) {
@@ -638,6 +651,8 @@ function buildChunkMesh(buf, lod) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
         const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, cr, cg, cb);
+        if (para) parapet(detB, xi, zi, xj, zj, nx, nz, L, top, cr, cg, cb, !per && lo === base && r2 < 0.25 && gi); // [BLDG-C] detB(근거리), 충돌·착지 높이(top) 불변 · 첫 변(상가 띠 없을 때) 25% 외부 계단
+        if (para && r < 0.3) for (let f = 1; f < rows; f++) { const V = (x, z) => detB.v(x, gc + (f + 0.8) * floorA, z, 0, -1, 0, cr, cg, cb, 0.06, 0.06), a = V(xi, zi), c = V(xj + nx * 0.3, zj + nz * 0.3); detB.tri(a, V(xj, zj), c, 0, -1, 0); detB.tri(a, c, V(xi + nx * 0.3, zi + nz * 0.3), 0, -1, 0); } // [BLDG-C] 창 위 0.3m 차양 띠(밑면만, 절차적 추정)
       }
       per += bays;
     }
