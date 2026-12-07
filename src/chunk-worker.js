@@ -5,6 +5,7 @@ import {
   BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
   ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle,
 } from './chunk-format.js';
+import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
 let G = null;
 let OV = null;
 let activeTile = null;
@@ -561,6 +562,7 @@ function buildChunkMesh(buf, lod) {
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
 
+    const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k !== 1 && k !== 2 && (glass || k === 3 || k === 7));
     let per = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -577,11 +579,11 @@ function buildChunkMesh(buf, lod) {
         if ((k !== 2 || onRoad(mx + nx * 4, mz + nz * 4, 2, 3) || onRoad(mx + nx * 10, mz + nz * 10, 2, 3) || rnd(Math.round(cx * 11), Math.round(cz * 11)) < 0.22) &&
           (onRoad(mx + nx * 4, mz + nz * 4, 2, 4) || onRoad(mx + nx * 10, mz + nz * 10, 2, 4) || onRoad(mx + nx * 16, mz + nz * 16, 1, 4))) {
           const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
-          const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
-          const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, vb);
-          const Bv = shopB.v(xj, base, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, vb);
-          const Cv = shopB.v(xj, st, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, 1);
-          const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, 1);
+          const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1 + lightV;
+          const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], u0, vb);
+          const Bv = shopB.v(xj, base, zj, nx, 0, nz, sc[0], sc[1], sc[2], u0 + sb, vb);
+          const Cv = shopB.v(xj, st, zj, nx, 0, nz, sc[0], sc[1], sc[2], u0 + sb, 1 + lightV);
+          const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], u0, 1 + lightV);
           shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
           lo = st;
         }
@@ -595,7 +597,7 @@ function buildChunkMesh(buf, lod) {
       const gj = W === wallB ? heightAt(xj, zj) : 0;
       // [T30] Near LOD 기본 건물: 상단 0.9m 무창 난간 띠(코핑) + 지면 접촉 음영 행 (정점색·추가 DC 0)
       const facadeTop = detailFacade ? top - COPING_H : top;
-      const vb = (lo - gc) / floorA, vt = (facadeTop - gc) / floorA;
+      const vb = (lo - gc) / floorA + lightV, vt = (facadeTop - gc) / floorA + lightV;
       const aoY = gc + AO_H;
       const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
       const fA = ao ? AO_BASE : 1;
@@ -604,7 +606,7 @@ function buildChunkMesh(buf, lod) {
       const Bv = pil ? -1 : W.v(xj, lo, zj, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uHi, vb, lo - gj);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const va = (aoY - gc) / floorA;
+        const va = (aoY - gc) / floorA + lightV;
         A2 = W.v(xi, aoY, zi, nx, 0, nz, r0, g0, b0, uLo, va, aoY - gi);
         B2 = W.v(xj, aoY, zj, nx, 0, nz, r0, g0, b0, uHi, va, aoY - gj);
         if (pil) {

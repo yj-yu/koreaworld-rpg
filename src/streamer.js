@@ -1,5 +1,6 @@
 // 3-Tier LOD 바이너리 청크 + 2-Tier 타일형 DEM 스트리머 + Web Worker 풀 + 프레임 예산 GPU 커밋 큐 + AbortController 선점
 import * as THREE from './three-ns.js';
+import { WINDOW_LIGHT_GLSL, WINDOW_LIGHT_RATES } from './night-windows.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
@@ -486,7 +487,7 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
 }
 
 // ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
-const _pxShared = { uNight: { value: 0.0 }, uFacadeFill: { value: 0 } };
+const _pxShared = { uNight: { value: 0.0 }, uFacadeFill: { value: 0 }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon } };
 
 export function setParallaxNight(v) {
   _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
@@ -495,12 +496,13 @@ export function setParallaxNight(v) {
 export function applyParallaxInterior(material, {
   roomScale = [0.5, 1.0],
   depth = 0.72,
-  cacheKey = 'seoul-parallax-glass-v1',
+  cacheKey = 'seoul-parallax-glass-t45',
 } = {}) {
   const uRS = { value: new THREE.Vector2(roomScale[0], roomScale[1]) };
   const uRD = { value: depth };
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindowRates = _pxShared.uWindowRates;
     shader.uniforms.uNight = _pxShared.uNight;
     shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     shader.uniforms.uRS = uRS;
@@ -510,11 +512,15 @@ export function applyParallaxInterior(material, {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPxW=(modelMatrix*vec4(transformed,1.)).xyz;vPxN=normalize(mat3(modelMatrix)*objectNormal);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+${WINDOW_LIGHT_GLSL}
 uniform float uNight,uRD,uFacadeFill;uniform vec2 uRS;varying vec3 vPxW,vPxN;
 float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifdef USE_MAP
 {
+ivec4 pxWindow=t45Cell(vMapUv);
+float il=t45Lit(pxWindow,pxWindow.w);
+totalEmissiveRadiance*=il;
 vec3 tf=vPxW-cameraPosition;float d2=dot(tf,tf);
 if(d2<122500.){
 float df=1.-smoothstep(57600.,122500.,d2);
@@ -534,7 +540,7 @@ vec3 r=vec3(dot(V,T),dot(V,B),-dot(V,N));
 float rx=abs(r.x)<1e-4?(r.x>=0.?1e-4:-1e-4):r.x;
 float ry=abs(r.y)<1e-4?(r.y>=0.?1e-4:-1e-4):r.y;
 float rz=max(.05,r.z);
-vec2 su=vMapUv*uRS,cid=floor(su),lu=fract(su);
+vec2 su=vec2(vMapUv.x,float(pxWindow.z)+fract(vMapUv.y))*uRS,cid=floor(su),lu=fract(su);
 float tx=((rx>0.?1.:0.)-lu.x)/rx,ty=((ry>0.?1.:0.)-lu.y)/ry,tz=uRD/rz;
 float th=min(min(tx,ty),tz);
 vec3 hp=vec3(lu.x+rx*th,lu.y+ry*th,rz*th);
@@ -551,7 +557,6 @@ rc=mix(vec3(.54,.56,.59),vec3(.64,.6,.54),h1)*mix(1.,.62,step(hp.y,.3));
 rc*=mix(.44,1.,smoothstep(0.,.22,min(hp.x,1.-hp.x))*.5+.5)*mix(.56,1.,smoothstep(0.,.18,min(hp.y,1.-hp.y)))*mix(1.,.5,dz);
 float bd=h3<.38?mix(.22,.72,fract(h3*7.3)):0.,ib=step(1.-bd,lu.y);
 if(ib>.5)rc=mix(rc,mix(vec3(.64,.66,.68),vec3(.7,.67,.61),h2)*(.86+.14*sin(lu.y*95.)),.85);
-float lp=mix(.2,.68,uNight),il=1.-smoothstep(lp-.08,lp+.08,h1);
 vec3 lt=mix(vec3(1.,.82,.6),vec3(.84,.92,1.),step(.48,h2));
 float om=1.-clamp(dot(N,-V),0.,1.),fr=om*om*om;
 diffuseColor.rgb=mix(diffuseColor.rgb,rc*mix(vec3(.38,.46,.54),vec3(.85,.9,.96),il*.5),pm*(1.-fr*.72));
@@ -712,11 +717,13 @@ function installTerrainDetail(mat) {
 function installWallDetail(mat, u) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
+    shader.uniforms.uWindowRates = _pxShared.uWindowRates;
     shader.uniforms.uNight = _pxShared.uNight;
     shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     r01InjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+${WINDOW_LIGHT_GLSL}
 ${R01_FRAG_COMMON}
 uniform float uNight, uFacadeFill;
 uniform float uR01Giwa;
@@ -740,11 +747,13 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
   float wFacade = ( 1.0 - step( 0.45, abs( r01Nw.y ) ) ) * ( 1.0 - max( r01Roof, r01Plinth ) );
   float wWinMask = 0.0;
   float wWh1 = 0.5, wWh2 = 0.5;
+  ivec4 wWindow = ivec4(0);
   vec2 wFu = vec2( 0.06, 0.5 );
   #ifdef USE_MAP
     if ( wFacade > 0.01 ) {
       wFu = fract( vMapUv );
-      vec2 wCell = floor( vMapUv );
+      wWindow = t45Cell( vMapUv );
+      vec2 wCell = vec2( wWindow.yz );
       vec2 wBld = floor( vR01W.xz * 0.065 );
       wWh1 = wHash( wCell + wBld * 1.73 );
       wWh2 = wHash( wCell * 1.91 + wBld * 0.61 + 17.3 );
@@ -808,22 +817,22 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   // Per-window residential warm vs office cool night light diversity; exclude giwa roofs & stone plinths
   if ( wFacade > 0.01 ) {
-    float litProb = mix( 0.18, 0.56, uNight );
-    float isLit = 1.0 - smoothstep( litProb - 0.06, litProb + 0.06, wWh1 );
+    float isLit = t45Lit( wWindow, wWindow.w );
     vec3 resWarm = mix( vec3( 1.0, 0.74, 0.42 ), vec3( 1.0, 0.90, 0.72 ), fract( wWh2 * 3.7 ) );
     vec3 offCool = vec3( 0.72, 0.88, 1.0 );
-    vec3 wTint = mix( resWarm, offCool, step( 0.66, wWh2 ) );
+    vec3 wTint = mix( resWarm, offCool, float( wWindow.w ) );
     totalEmissiveRadiance *= wTint * isLit * ( 0.45 + 0.85 * fract( wWh1 * 5.3 ) );
   }
   totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );
   totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
-  mat.customProgramCacheKey = () => 'r01-wall-detail-v2';
+  mat.customProgramCacheKey = () => 'r01-wall-detail-t45';
 }
 
 // ── Push 5: Desaturated Real Seoul Storefronts + Reflective Display Glass (0 extra DC) ──
 function installShopDetail(mat) {
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindowRates = _pxShared.uWindowRates;
     shader.uniforms.uNight = _pxShared.uNight;
     shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     shader.vertexShader = shader.vertexShader
@@ -831,6 +840,7 @@ function installShopDetail(mat) {
       .replace('#include <project_vertex>', '#include <project_vertex>\nvShW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vShN = normalize( mat3( modelMatrix ) * objectNormal );');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+${WINDOW_LIGHT_GLSL}
 uniform float uNight, uFacadeFill;
 varying vec3 vShW, vShN;
 float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }`)
@@ -882,10 +892,13 @@ float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p +
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   vec3 warmRetail = vec3( 1.0, 0.80, 0.50 ) * mix( 0.14 + 0.10 * shCove, 1.35, uNight );
   vec3 signGlow = vec3( 0.88, 0.86, 0.82 ) * mix( 0.04, 0.68, uNight );
+  #ifdef USE_MAP
+    warmRetail *= t45Lit( t45Cell( vMapUv ), 2 );
+  #endif
   totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );
   totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
-  mat.customProgramCacheKey = () => 'seoul-shop-detail-v1';
+  mat.customProgramCacheKey = () => 'seoul-shop-detail-t45';
 }
 
 // [SENTINEL-14c] 시가지·광장 지표 근거리 디테일: 정점색 groundMottle(40m+, 10m 격자)은 60m 안쪽에서 평탄해 보이므로
@@ -1474,7 +1487,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06,
       vertexColors: true, roughness: 0.18, metalness: 0.28,
       normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.25,
-    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-v1' }),
+    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-t45' }),
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
       emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05,
@@ -2811,6 +2824,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function setTod(preset) {
     setParallaxNight(preset?.nightFactor ?? 0);
+    _pxShared.uWindowRates.value = WINDOW_LIGHT_RATES[preset?.id] ?? WINDOW_LIGHT_RATES.noon;
     _pxShared.uFacadeFill.value = preset?.facadeFill ?? 0;
   }
 
