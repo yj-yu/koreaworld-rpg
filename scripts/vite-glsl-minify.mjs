@@ -10,7 +10,7 @@
 //     drop a placeholder (expression inside a comment), the literal is left untouched
 import { parseAst } from 'rolldown/parseAst';
 
-const GLSL_HINT = /(#include\s*<|#ifdef|#ifndef|#define|#endif|void main|uniform |varying |gl_FragColor|gl_Position|precision (?:high|medium|low)p)/;
+const GLSL_HINT = /(#include\s*<|#ifdef|#ifndef|#define|#endif|void main|uniform |varying |gl_FragColor|gl_Position|precision (?:high|medium|low)p|\b(?:vec[234]|mat[234]|float) [A-Za-z_]\w*\s*[=;,])/;
 const PH = i => `\u0001${i}\u0001`;
 const PH_RE = /\u0001(\d+)\u0001/g;
 
