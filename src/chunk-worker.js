@@ -577,10 +577,20 @@ function buildChunkMesh(buf, lod) {
         if (pil) {
           // [T38] 1층 필로티: 무창 단색 텍셀(0.06) + 어두운 톤 → 기둥 사이 빈 주차 공간처럼 보이게 (야간 발광 없음)
           const pr = PILOTI_COL[0] * shade, pg = PILOTI_COL[1] * shade, pb = PILOTI_COL[2] * shade;
+          // [T39] 기둥: 양끝 0.35m(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
           // detail=2: 셰이더 석재 기단(detail<1m) 제외 → 바닥까지 빈 공간
-          const P0 = W.v(xi, lo, zi, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2), P1 = W.v(xj, lo, zj, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2);
-          const P2 = W.v(xj, aoY, zj, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2), P3 = W.v(xi, aoY, zi, nx, 0, nz, pr, pg, pb, 0.06, 0.06, 2);
-          W.tri(P0, P1, P2, nx, 0, nz); W.tri(P0, P2, P3, nx, 0, nz);
+          const cw = 0.35, mid = L > 9 ? 0.25 : 0;
+          // 2.5m 미만 짧은 변(곡선 모서리 분할 등)은 통째로 기둥 → 꼭짓점마다 줄무늬 방지
+          const cuts = L < 2.5 ? [0, L] : mid ? [0, cw, L * 0.5 - mid, L * 0.5 + mid, L - cw, L] : [0, cw, L - cw, L];
+          const kr = r0 * 0.86, kg = g0 * 0.86, kb = b0 * 0.86;
+          for (let c = 0; c + 1 < cuts.length; c++) {
+            const t0 = cuts[c] / L, t1 = cuts[c + 1] / L, col = !(c & 1);
+            const R = col ? kr : pr, G = col ? kg : pg, Bc = col ? kb : pb;
+            const xa = xi + dx * t0, za = zi + dz * t0, xb = xi + dx * t1, zb = zi + dz * t1;
+            const P0 = W.v(xa, lo, za, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2), P1 = W.v(xb, lo, zb, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2);
+            const P2 = W.v(xb, aoY, zb, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2), P3 = W.v(xa, aoY, za, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2);
+            W.tri(P0, P1, P2, nx, 0, nz); W.tri(P0, P2, P3, nx, 0, nz);
+          }
         } else { W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz); }
       }
       const Cv = W.v(xj, facadeTop, zj, nx, 0, nz, r0, g0, b0, uHi, vt, facadeTop - gj);
