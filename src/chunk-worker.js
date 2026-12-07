@@ -631,7 +631,6 @@ function buildChunkMesh(buf, lod) {
           }
         }
       }
-      if (glass && h >= 20 && lo === base) wq(wallB, xi, zi, xj, zj, base, lo = gc + 7.6, nx, nz, ...COPING_GLASS.map(v => v * shade), 0); // [BLDG-A5x] 유리 타워(h≥20 — 플래그 유리 저층 제외) 상가 띠 없는 면 1~2층(층고 3.8×2) = 무창 석재 저층부(코핑 회색, detail 0 → 셰이더 화강석) — 절차적 추정
       const sideWall = slabW > 0 && abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25;
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const [r0, g0, b0] = wc.map(v => v * shade * sw);
@@ -641,14 +640,14 @@ function buildChunkMesh(buf, lod) {
       // [T30] Near LOD 기본 건물: 상단 0.9m 무창 난간 띠(코핑) + 지면 접촉 음영 행 (정점색·추가 DC 0)
       const aoY = gc + AO_H;
       const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
-      const fA = ao ? AO_BASE : 1;
+      const lb = ao && glass, fA = ao ? lb || AO_BASE : 1; // [BLDG-C53] 유리 타워(Near·상가 띠 없는 면 — A5x 7.6m 무창 석재 띠 대체) 1층 유리 로비: 지면 음영 분할(ao)을 재사용해 기단(base)~지면+1.8층(floorA) 한 칸, 아래 정점 v 1.26 → 창 텍스처 유리 구간(v .28~.77)이 큰 판 하나·위 0.03칸 테두리, 위 정점은 본 외벽과 공유(v 1.8 → 위층 창 줄과 이음), 색 = 본 외벽(shade 포함, 음영 배수 없음 — true = 1). Mid는 로비 없이 본 외벽이 기단부터(v 자연) — 절차적 추정
       const pil = ao && piloti; // 필로티면 하단 창문 정점 불필요
-      const wv = (j, y, f = 1) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, (y - gc) / floorA, y - (j ? gj : gi)); // [BLDG-A5] 외벽 정점 j=0 시작·1 끝 꼭짓점(f=1 곱은 값 동일)
-      const A = pil ? -1 : wv(0, lo, fA);
-      const Bv = pil ? -1 : wv(1, lo, fA);
+      const wv = (j, y, f = 1, v) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, v || (y - gc) / floorA, y - (j ? gj : gi)); // [BLDG-A5] 외벽 정점 j=0 시작·1 끝 꼭짓점(f=1 곱은 값 동일)
+      const A = pil ? -1 : wv(0, lo, fA, lb && 1.26);
+      const Bv = pil ? -1 : wv(1, lo, fA, lb && 1.26);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const y = pil ? gc + max(2.6, floorA * .77) : aoY; // [B36] 보 밑 = max(지면+2.6m, 1층 유리 위끝 v 0.77) — 층고 3.38m 넘는 면에서 보 아래 유리 띠가 드러나던 것(A5ao nit 2) 방지 · // [B35] 필로티 면은 위 외벽을 지면+2.6m부터(그 0.6m가 빈 칸 위 보 — 외벽 텍스처 v 0.81~1 = 창 위 벽, 유리 없음)
+        const y = pil ? gc + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY; // [B36] 보 밑 = max(지면+2.6m, 1층 유리 위끝 v 0.77) — 층고 3.38m 넘는 면에서 보 아래 유리 띠가 드러나던 것(A5ao nit 2) 방지 · // [B35] 필로티 면은 위 외벽을 지면+2.6m부터(그 0.6m가 빈 칸 위 보 — 외벽 텍스처 v 0.81~1 = 창 위 벽, 유리 없음)
         A2 = wv(0, y);
         B2 = wv(1, y);
         if (pil) {
