@@ -18,7 +18,6 @@ export const assetUrl = p => {
 
 let G = null;
 let OV = null;
-let legacyHT = null, legacyCV = null;
 const terrainDataCache = new Map(); // key -> decoded HDEM tile (LRU)
 const terrainDataByNum = new Map(); // signed integer key for Seoul tile coordinates
 const terrainNumberKey = (tx, tz) => tx * 65536 + tz;
@@ -49,22 +48,10 @@ function getCachedTerrainTile(x, z) {
 export function initTerrainOverview(grid, overviewBuf) {
   G = grid;
   OV = decodeTerrainOverview(overviewBuf);
-  legacyHT = null;
-  legacyCV = null;
   clearTerrainCaches();
 }
 
 export const getTerrainOverview = () => OV;
-
-export function initTerrainData(grid, heightBuf, coverBuf) {
-  G = grid;
-  OV = null;
-  const h16 = new Int16Array(heightBuf);
-  legacyHT = new Float32Array(h16.length);
-  for (let i = 0; i < h16.length; i++) legacyHT[i] = h16[i] / 10;
-  legacyCV = new Uint8Array(coverBuf);
-  clearTerrainCaches();
-}
 
 function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
   let fx = (x - x0) / cell, fz = (z - z0) / cell;
@@ -97,7 +84,6 @@ function readTerrainHeight(x, z, output, index) {
   }
   let height = 0;
   if (OV) height = sampleTriHeight(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
-  else if (legacyHT && G) height = sampleTriHeight(legacyHT, G.nx, G.nz, G.x0, G.z0, G.cell, x, z);
   if (output) {
     output[index] = height;
     return;
@@ -120,10 +106,6 @@ export function coverAt(x, z) {
   if (OV) {
     const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
     return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
-  }
-  if (legacyCV && G) {
-    const i = Math.round((x - G.x0) / G.cell), j = Math.round((z - G.z0) / G.cell);
-    return i < 0 || j < 0 || i >= G.nx || j >= G.nz ? 0 : legacyCV[j * G.nx + i];
   }
   return 0;
 }

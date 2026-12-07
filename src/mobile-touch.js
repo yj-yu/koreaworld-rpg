@@ -1,5 +1,6 @@
 // 모바일 터치 듀얼 조이스틱 + 상황별 액션 버튼 + 저사양 WebGL 자동 폴백 (T28)
 // Copy-First 출처: yj-yu/univ-rpg-template (campus-mobile.js · campus-mobile.css · player.js, SHA 216a896b177a0ddeb0066be68bc7038fb152e438)
+import './mobile-touch.css';
 
 const MOBILE_GPU_RE = /adreno|mali|powervr|xclipse|maleoon|apple gpu|videocore|tegra/i;
 const STICK_DEADZONE = 0.16;
@@ -126,115 +127,7 @@ export function createMobileTouch({
   }
 
   // ── 스타일 및 DOM 구축 ─────────────────────────────────────
-  const styleEl = document.createElement('style');
-  styleEl.textContent = `
-    body.mb-touch { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
-    body.mb-touch #keys { display: none !important; }
-    body.mb-touch #credit { display: none; }
-    body.mb-touch #jump { display: none; }
-    body.mb-port #mini { width: 136px; height: 136px; top: 58px; right: 12px; bottom: auto; }
-    body.mb-land #mini { width: 124px; height: 124px; top: 52px; right: 12px; bottom: auto; }
-    body.mb-port #hud { top: 58px; left: 12px; padding: 7px 11px; min-width: 170px; font-size: 12px; }
-    body.mb-port #hud .where { font-size: 15px; }
-    body.mb-land #hud { top: 52px; left: 12px; padding: 6px 10px; min-width: 160px; font-size: 11.5px; }
-    body.mb-touch #speed { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(152px + env(safe-area-inset-bottom, 0px)); font-size: 28px; }
-    body.mb-land #speed { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
-
-    #mb-root { position: fixed; inset: 0; pointer-events: none; z-index: 4; display: none; }
-    #mb-root.active { display: block; }
-    body:has(#loading:not([style*="display: none"])) #mb-root { display: none; }
-
-    /* 좌측 플로팅 터치 영역 + 가상 썸스틱 (이동) */
-    #mb-stickzone {
-      position: absolute; left: 0; bottom: 0; width: 44vw; height: 52vh;
-      pointer-events: auto; touch-action: none;
-    }
-    #mb-stick {
-      position: absolute;
-      left: calc(22px + env(safe-area-inset-left, 0px));
-      bottom: calc(26px + env(safe-area-inset-bottom, 0px));
-      width: 118px; height: 118px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(255,255,255,0.16), rgba(15,23,42,0.52));
-      border: 2px solid rgba(255,255,255,0.48);
-      box-shadow: 0 6px 20px rgba(0,0,0,0.38);
-      pointer-events: auto; touch-action: none;
-    }
-    #mb-stick.mb-float { transition: none; }
-    #mb-stick > i, #mb-look-stick > i {
-      position: absolute; left: 50%; top: 50%;
-      width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
-      background: rgba(255,255,255,0.88);
-      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
-      pointer-events: none;
-    }
-    #mb-stick-label, #mb-look-label {
-      position: absolute; width: 100%; bottom: -20px; left: 0;
-      text-align: center; font-size: 10.5px; font-weight: 700;
-      color: rgba(226,232,240,0.78); text-shadow: 0 1px 3px #000; pointer-events: none;
-    }
-
-    /* 우측 시점 드래그 존 + 우측 가상 썸스틱 (듀얼 조이스틱) */
-    #mb-look-zone {
-      position: absolute; right: 0; bottom: 0; width: 56vw; height: 74vh;
-      pointer-events: auto; touch-action: none;
-    }
-    #mb-look-stick {
-      position: absolute;
-      right: calc(24px + env(safe-area-inset-right, 0px));
-      bottom: calc(26px + env(safe-area-inset-bottom, 0px));
-      width: 106px; height: 106px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(96,165,250,0.18), rgba(15,23,42,0.52));
-      border: 2px solid rgba(147,197,253,0.52);
-      box-shadow: 0 6px 20px rgba(0,0,0,0.38);
-      pointer-events: auto; touch-action: none;
-    }
-    #mb-look-stick > i { width: 38px; height: 38px; margin: -19px 0 0 -19px; background: rgba(191,219,254,0.92); }
-
-    /* 우측 상황별 액션 버튼 클러스터 */
-    #mb-actions {
-      position: absolute;
-      right: calc(18px + env(safe-area-inset-right, 0px));
-      bottom: calc(148px + env(safe-area-inset-bottom, 0px));
-      display: grid; grid-template-columns: repeat(3, auto); gap: 7px;
-      justify-items: end; pointer-events: auto;
-    }
-    .mb-act-btn {
-      all: unset; box-sizing: border-box; cursor: pointer;
-      min-width: 68px; height: 44px; padding: 0 11px; border-radius: 13px;
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      background: rgba(15, 23, 42, 0.80); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.22);
-      color: #f8fafc; font-size: 12px; font-weight: 800;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-      touch-action: none; -webkit-tap-highlight-color: transparent;
-    }
-    .mb-act-btn:active, .mb-act-btn.held {
-      background: rgba(37, 99, 235, 0.90); border-color: #93c5fd; transform: scale(0.96);
-    }
-    .mb-act-btn.accent-car { background: rgba(225, 29, 72, 0.82); }
-    .mb-act-btn.accent-fly { background: rgba(22, 163, 74, 0.82); }
-    .mb-act-btn[hidden] { display: none !important; }
-
-    /* 하단 중앙 미니 퀵바 (지도 · 퀘스트 · 아바타) */
-    #mb-quick {
-      position: absolute; left: 50%; transform: translateX(-50%);
-      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-      display: flex; gap: 6px; pointer-events: auto;
-    }
-    .mb-qbtn {
-      all: unset; cursor: pointer; padding: 7px 11px; border-radius: 99px;
-      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255,255,255,0.18);
-      color: #e2e8f0; font-size: 11.5px; font-weight: 800;
-      touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-    }
-    .mb-qbtn:active { background: rgba(59,130,246,0.8); }
-
-    body.mb-land #mb-stick { width: 102px; height: 102px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-    body.mb-land #mb-look-stick { width: 94px; height: 94px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-    body.mb-land #mb-actions { bottom: calc(124px + env(safe-area-inset-bottom, 0px)); gap: 5px; }
-    body.mb-land .mb-act-btn { height: 38px; min-width: 62px; font-size: 11.5px; }
-  `;
-  document.head.appendChild(styleEl);
+  // 스타일: ./mobile-touch.css (청크와 함께 Vite가 로드)
 
   const rootEl = document.createElement('div');
   rootEl.id = 'mb-root';
@@ -736,7 +629,6 @@ export function createMobileTouch({
     if (topTouchBtn) topTouchBtn.removeEventListener('click', onTopBtn);
     document.body.classList.remove('mb-touch', 'mb-land', 'mb-port');
     rootEl.remove();
-    styleEl.remove();
   }
 
   return {
