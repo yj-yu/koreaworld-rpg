@@ -439,6 +439,7 @@ const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
 const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
 const PILOTI_COL = lin([0.3, 0.3, 0.31]); // [T38] 다세대 1층 필로티(빈 주차 공간) 톤 — 절차적 표현(추정)
 const PILOTI_P = 0.5;
+const BALC_H = 1.2, BALC_OUT = 0.2; // [T42] 판상형 아파트 발코니 난간 띠 높이·돌출 m (절차적 추정)
 const SLAB_ASPECT = 1.8;       // [T32] 판상형 아파트 판정 종횡비 (장축/단축)
 const ROOFTOP_TANK_P = 0.7;    // [T33] 저층 주거 옥상 물탱크 확률
 const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
@@ -599,6 +600,22 @@ function buildChunkMesh(buf, lod) {
       const Cv = W.v(xj, facadeTop, zj, nx, 0, nz, r0, g0, b0, uHi, vt, facadeTop - gj);
       const D = W.v(xi, facadeTop, zi, nx, 0, nz, r0, g0, b0, uLo, vt, facadeTop - gi);
       W.tri(A2, B2, Cv, nx, 0, nz); W.tri(A2, Cv, D, nx, 0, nz);
+      if (detailFacade && slabW > 0 && !sideWall && L >= 6) {
+        // [T42] 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
+        const br = Math.min(1, wc[0] * 0.3 + 0.62) * shade, bg = Math.min(1, wc[1] * 0.3 + 0.62) * shade, bb = Math.min(1, wc[2] * 0.3 + 0.6) * shade;
+        const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
+        for (let f = 1; f < rows; f++) {
+          const y0 = gc + f * floorA, y1 = y0 + BALC_H;
+          if (y1 > facadeTop - 0.2) break;
+          const a = wallB.v(xi + ox, y0, zi + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2), b = wallB.v(xj + ox, y0, zj + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2);
+          const c = wallB.v(xj + ox, y1, zj + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2), d = wallB.v(xi + ox, y1, zi + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2);
+          wallB.tri(a, b, c, nx, 0, nz); wallB.tri(a, c, d, nx, 0, nz);
+          // 밑면(그림자 받는 처마): 벽~돌출 끝
+          const e = wallB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = wallB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
+          const a2 = wallB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = wallB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
+          wallB.tri(e, b2, g, 0, -1, 0); wallB.tri(e, a2, b2, 0, -1, 0);
+        }
+      }
       if (detailFacade) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
         const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
