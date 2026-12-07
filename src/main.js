@@ -5,7 +5,7 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, pointInPoly, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, detectSeoulDistrict } from './districts.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, detectSeoulDistrict } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
@@ -62,10 +62,16 @@ const bootT0 = performance.now();
 let spawn;
 try {
   await step('서울 월드 매니페스트 불러오는 중…', 0.12);
-  manifest = await fetch(assetUrl('chunks/manifest.json')).then(r => {
-    if (!r.ok) throw new Error('manifest.json HTTP ' + r.status);
-    return r.json();
-  });
+  [manifest] = await Promise.all([
+    fetch(assetUrl('chunks/manifest.json')).then(r => {
+      if (!r.ok) throw new Error('manifest.json HTTP ' + r.status);
+      return r.json();
+    }),
+    fetch(SEOUL_DONGS_URL).then(r => {
+      if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
+      return r.json();
+    }).then(setSeoulDongs),
+  ]);
 
   await step('전역 지형 개요 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);
   const [overviewBuf, hlodBuf] = await Promise.all([
@@ -194,6 +200,7 @@ let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
+let busStopsReal = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -204,6 +211,7 @@ const landmarksProxy = {
   stats: () => (landmarksReal ? landmarksReal.stats() : { total: 0, nearVis: 0, farVis: 0 }),
   get: id => landmarksReal?.get?.(id) || null,
   ensureReady: () => ensureLandmarks(),
+  ensureNear: pos => landmarksReal?.ensureNear?.(pos) || Promise.resolve([]),
 };
 
 const fleetProxy = {
@@ -329,13 +337,17 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights }) => {
+    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops }) => {
       trafficReal = createTrafficManager({
         scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
       });
       streetlightsReal = createStreetlights({
         scene, manifest, heightAt, coverAt, streamer, coll,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      busStopsReal = createBusStops({
+        scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
       return trafficReal;
@@ -360,12 +372,20 @@ async function ensureWeather() {
 async function ensureSubway() {
   if (subwayReal) return subwayReal;
   if (!subwayPromise) {
-    subwayPromise = import('./subway.js').then(({ createSubwaySystem }) => {
+    // [SENTINEL-08] 역 테이블(JSON)과 모듈 청크를 병렬 수신
+    subwayPromise = Promise.all([
+      import('./subway.js'),
+      fetch('data/subway-stations.json').then(r => {
+        if (!r.ok) throw new Error('subway-stations.json HTTP ' + r.status);
+        return r.json();
+      }),
+    ]).then(([{ createSubwaySystem }, stationsRaw]) => {
       subwayReal = createSubwaySystem({
         scene, origin: manifest.origin, heightAt, sampleTerrainPair,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
+        stationsRaw,
       });
       mergeSubwayStations(subwayReal.stations);
       return subwayReal;
@@ -426,6 +446,8 @@ async function ensureLandmarks() {
         onToast: toast,
       });
       env?.syncLandmarks?.();
+      return landmarksReal.ensureNear(st.pos);
+    }).then(() => {
       landmarksReal.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0);
       return landmarksReal;
     });
@@ -633,6 +655,7 @@ async function teleport(x, z) {
     updateCamera(1 / 60);
   }
   await ensureLandmarks();
+  await landmarksReal?.ensureNear?.(st.pos); // [SENTINEL-08] 근접 히어로 빌더 청크 도착 대기
   landmarks.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0);
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
@@ -767,6 +790,7 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
   person.visible = false;
   updateCamera(1 / 60);
+  await landmarksReal?.ensureNear?.(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
   zeroHitch.updateLabels(labels, camera, true);
   if (typeof updateHud === 'function') updateHud(1);
@@ -786,6 +810,17 @@ function updateSunShadow(tx, ty, tz) {
   sun.position.set(sx + sunDir.x * 400, sy + sunDir.y * 400, sz + sunDir.z * 400);
 }
 
+function updateCameraFog(heightAboveGround) {
+  const alt = Math.max(0, heightAboveGround);
+  scene.fog.near = 950 + alt * 3;
+  scene.fog.far = 11500 + alt * 6;
+  const targetFar = Math.max(24000, alt * 10);
+  if (Math.abs(camera.far - targetFar) > 25) {
+    camera.far = targetFar;
+    camera.updateProjectionMatrix();
+  }
+}
+
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -797,6 +832,7 @@ function updateCamera(dt) {
     camera.lookAt(photo.x + fx, y + fy, photo.z + fz);
     sky.position.set(photo.x, 0, photo.z);
     updateSunShadow(photo.x, y, photo.z);
+    updateCameraFog(photo.eye);
     return;
   }
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
@@ -818,14 +854,7 @@ function updateCamera(dt) {
   sky.position.set(camera.position.x, 0, camera.position.z);
   updateSunShadow(st.pos.x, st.pos.y, st.pos.z);
 
-  const alt = Math.max(0, camera.position.y - heightAt(camera.position.x, camera.position.z));
-  scene.fog.near = 950 + alt * 3;
-  scene.fog.far = 11500 + alt * 6;
-  const targetFar = Math.max(24000, alt * 10);
-  if (Math.abs(camera.far - targetFar) > 25) {
-    camera.far = targetFar;
-    camera.updateProjectionMatrix();
-  }
+  updateCameraFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
 
 // HUD (서울 25개 자치구 동적 판별)
@@ -961,6 +990,7 @@ function loop() {
   landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
   streetlightsReal?.update(dt, st.pos, env.tod);
+  busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
@@ -986,6 +1016,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     zones.update(st.pos);
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
+    busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -1005,6 +1036,7 @@ window.__game = {
   get mobile() { return mobileReal || mobileProxy; },
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
+  get busStops() { return busStopsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,

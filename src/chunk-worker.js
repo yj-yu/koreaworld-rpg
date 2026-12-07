@@ -241,6 +241,7 @@ const LM_TREE_CLEAR = [
   [37.498196, 126.867048, 120], // A03 고척스카이돔 외곽·기단
   [37.518302, 127.115351, 42], // A04 세계평화의문 날개·통로·성화대
   [37.565032, 126.976549, 14], // A09 대한문 기단·계단
+  [37.56327, 126.98731, 30], [37.563566, 126.987093, 12], // A08 명동대성당 본당 · 정면 계단
   [37.566359, 126.97424, 36], [37.56589, 126.974222, 27], // A09 석조전 · 분수 정원
   [37.566364, 126.973742, 13], [37.566130, 126.973758, 13], [37.565896, 126.973763, 13], [37.565661, 126.973757, 13], // A09 덕수궁미술관(서관)
   [37.549394, 127.076324, 22], // A10 서울어린이대공원 정문 아치·포장 광장
@@ -367,15 +368,22 @@ function buildChunkMesh(buf, lod) {
       s += x * P[j * 2 + 1] - P[j * 2] * z;
     }
     cx /= n; cz /= n;
+    // Heungnyemun (OSM way 1203368739), visible through Gwanghwamun's arches.
+    // Keep the sourced footprint and collision, using the existing tiled-roof and solid atlas texels.
+    const palaceGate = ch.tx === -1 && ch.tz === -3 &&
+      Math.abs(cx + 98.6) < 2 && Math.abs(cz + 1160) < 2 &&
+      Math.abs(x1 - x0 - 21.9) < 1 && Math.abs(z1 - z0 - 16.2) < 1;
     const gc = heightAt(cx, cz);
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
     const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
-    const glass = !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    const glass = !palaceGate && !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
-    const wc = lin(pal[Math.floor(r * pal.length)]);
+    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
     const roofIdx = unpackRoofIndex(b.flags);
     let rc;
-    if (roofIdx > 0 && ROOF_PALETTE[roofIdx]) {
+    if (palaceGate) {
+      rc = lin([0.22, 0.23, 0.24]);
+    } else if (roofIdx > 0 && ROOF_PALETTE[roofIdx]) {
       const rp = ROOF_PALETTE[roofIdx];
       const tone = 0.93 + rnd(Math.round(cx * 7), Math.round(cz * 7)) * 0.14;
       rc = lin([
@@ -389,7 +397,7 @@ function buildChunkMesh(buf, lod) {
     const W = (glass && isNear) ? glassB : wallB;
     const bay = glass ? 1.6 : k === 1 ? 3.0 : k === 3 ? 3.6 : 3.3;
     const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
-    const shopOK = isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
+    const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
 
     let per = 0;
     for (let i = 0; i < n; i++) {
@@ -416,13 +424,14 @@ function buildChunkMesh(buf, lod) {
         }
       }
       const vb = (lo - gc) / floor, vt = (top - gc) / floor;
+      const uLo = palaceGate ? 0.06 : u0, uHi = palaceGate ? 0.06 : u1;
       // Interpolate the terrain baseline along the facade edge.
       const gi = W === wallB ? heightAt(xi, zi) : 0;
       const gj = W === wallB ? heightAt(xj, zj) : 0;
-      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, u0, vb, lo - gi);
-      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, u1, vb, lo - gj);
-      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, u1, vt, top - gj);
-      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, u0, vt, top - gi);
+      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, uLo, vb, lo - gi);
+      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, uHi, vb, lo - gj);
+      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, uHi, vt, top - gj);
+      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, uLo, vt, top - gi);
       W.tri(A, Bv, Cv, nx, 0, nz); W.tri(A, Cv, D, nx, 0, nz);
       per += bays;
     }
@@ -430,7 +439,7 @@ function buildChunkMesh(buf, lod) {
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
     const tris = earcut(P, null, 2);
     const o = wallB.p.length / 3;
-    const giwa = k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15);
+    const giwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
     for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06, giwa ? -noWallDetail : noWallDetail);
     for (let t = 0; t + 2 < tris.length; t += 3) {
       wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
@@ -517,7 +526,11 @@ function buildChunkMesh(buf, lod) {
     }
     if (P.length < 2) continue;
     const targetB = c === 8 ? waterB : roadB;
-    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[c]), 0, c === 8 ? 0 : 0.2);
+    // Assembly lawn footway (OSM 877227638) has no surveyed surface tag.
+    // Use the existing neutral walkway tint instead of the generic dirt-track tint.
+    const assemblyWalk = ch.tx === -12 && ch.tz === 7 && c === 7 &&
+      pts.every(([x, z]) => x >= -5545 && x <= -5503 && z >= 3886 && z <= 3901);
+    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[assemblyWalk ? 6 : c]), 0, c === 8 ? 0 : 0.2);
 
     if (!isNear || c > 4 || r.bridge) continue;
     const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8;
@@ -527,6 +540,7 @@ function buildChunkMesh(buf, lod) {
       else run.push(p);
     }
     if (run.length > 1) runs.push(run);
+    if (c === 1 || c === 2) r.sidewalkRuns = runs;
     for (const q of runs) {
       ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2, 1);
       ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2, 1);
@@ -666,7 +680,7 @@ function buildChunkMesh(buf, lod) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, bridge, pts }) => ({ c, w, bridge, pts })) : null;
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, bridge, pts, sidewalkRuns }) => ({ c, w, bridge, pts, sidewalkRuns })) : null;
 
   return {
     result: {

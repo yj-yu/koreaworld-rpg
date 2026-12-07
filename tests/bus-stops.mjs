@@ -1,0 +1,155 @@
+// R03 버스정류장 쉘터 배치 회귀 테스트 — 보도 안착 · 차도/건물 침범 0건 · 우측 보도 · 가로등 이격 · dispose
+// 사용: node tests/bus-stops.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { Scene } from 'three';
+import { segD } from '../src/props/streetlight-placement.js';
+import { placeBusStops, stopAnchors, SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT } from '../src/props/bus-stop-placement.js';
+import { createBusStops } from '../src/props/bus-stops.js';
+import { buildRoadGraph } from '../src/traffic/index.js';
+import { CHUNK_SIZE } from '../src/chunk-format.js';
+
+const footprint = p => {
+  const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), nx = Math.sin(p.yaw), nz = Math.cos(p.yaw), out = [];
+  const add = (u, v) => out.push([p.x + ux * u + nx * v, p.z + uz * u + nz * v]);
+  for (let i = 0; i <= 32; i++) {
+    const u = (SHELTER_LEN / 2 + 0.15) * (i / 16 - 1);
+    for (const v of [-SHELTER_DEPTH / 2 - 0.35, -0.6, 0, 0.6, SHELTER_DEPTH / 2 + 0.08]) add(u, v);
+  }
+  for (const u of [SIGN_DX - 0.31, SIGN_DX, SIGN_DX + 0.31]) {
+    for (const dv of [-0.065, 0, 0.065]) add(u, -SHELTER_DEPTH / 2 + SIGN_DV + dv);
+  }
+  return out;
+};
+// 차도 = c0~c5 (c6 보행자도로·c7 footway/sidewalk 은 보도 시설 공존 허용)
+const segsOf = roads => roads.filter(r => r.c <= 5).flatMap(r => r.pts.slice(1).map((b, i) => ({ w: r.w, ax: r.pts[i][0], az: r.pts[i][1], bx: b[0], bz: b[1] })));
+
+// 합성: 동서 간선(30m, 보도 4m) 중앙 교차로 컷 + 남북 이면도로
+const slope = (x, z) => 15 + 0.02 * x + 0.01 * z;
+const arterial = { c: 1, w: 30, pts: [[-200, 0], [200, 0]], sidewalkRuns: [[[-200, 0], [-24, 0]], [[24, 0], [200, 0]]] };
+const cross = { c: 4, w: 8, pts: [[0, -200], [0, 200]] };
+const roads = [arterial, cross];
+// 동행(+x) 정류장은 우측 법선 (−tz, tx) = (0, +1) 쪽 보도 / 서행(−x)은 z<0 쪽. 교차로 위 앵커는 미끄러뜨려야 한다.
+const anchors = [
+  { name: 'E', x: 80, z: 5, tx: 1, tz: 0 },
+  { name: 'W', x: -80, z: -5, tx: -1, tz: 0 },
+  { name: 'J', x: 14, z: 5, tx: 1, tz: 0 },
+  { name: 'far', x: 900, z: 0, tx: 1, tz: 0 },
+];
+const base = { anchors, roads, cx: 0, cz: 0, R: 300, heightAt: slope, coverAt: () => 0, isBlocked: () => false };
+const got = placeBusStops(base);
+assert.deepEqual(got.map(p => p.name), ['E', 'W', 'J']);
+const byName = Object.fromEntries(got.map(p => [p.name, p]));
+assert.ok(byName.E.z > 15 && byName.E.z < 19, `E on +z sidewalk: ${byName.E.z}`);
+assert.ok(byName.W.z < -15 && byName.W.z > -19, `W on −z sidewalk: ${byName.W.z}`);
+assert.ok(byName.J.x - SHELTER_LEN / 2 >= 24, `J slid past junction cut: ${byName.J.x}`);
+const synthSegs = segsOf(roads);
+for (const p of got) {
+  for (const [x, z] of footprint(p)) for (const s of synthSegs) assert.ok(segD(x, z, s)[0] >= s.w / 2, `${p.name} 차도 침범`);
+  // 로컬 −Z(승차면)가 차도 쪽: 정면 방향으로 1m 가면 도로 중심선에 가까워진다
+  const fz = p.z - Math.cos(p.yaw);
+  assert.ok(Math.abs(fz) < Math.abs(p.z), `${p.name} faces the road`);
+  const dy = p.y - SIDEWALK_LIFT[1];
+  assert.ok(dy <= slope(p.x, p.z) + 1e-9 && slope(p.x, p.z) - dy < 0.35, `${p.name} ground snap ${dy}`);
+}
+assert.equal(placeBusStops({ ...base, coverAt: () => 3 }).length, 0, 'water blocks');
+assert.equal(placeBusStops({ ...base, isBlocked: () => true }).length, 0, 'buildings block');
+assert.equal(placeBusStops({ ...base, heightAt: (x, z) => z * 0.5 }).length, 0, 'steep cross slope rejected');
+// 가로등 폴이 쉘터 자리에 있으면 다른 미끄럼 후보로 이동
+const lamp = { x: byName.E.x, z: byName.E.z };
+const moved = placeBusStops({ ...base, avoid: [lamp] }).find(p => p.name === 'E');
+assert.ok(moved && Math.abs(moved.x - byName.E.x) >= 4.75, 'shelter moves off a streetlight pole');
+const fasciaObstacle = (x, z) => Math.abs(x - 80) < 0.25 && z > 15.15 && z < 15.3;
+const clearFascia = placeBusStops({ ...base, isBlocked: fasciaObstacle }).find(p => p.name === 'E');
+assert.ok(clearFascia && !footprint(clearFascia).some(([x, z]) => fasciaObstacle(x, z)), 'front overhang clears obstacle');
+console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침범 0건, 교차로 컷 회피, 가로등 이격`);
+
+// 렌더 모듈: Draw Call 2(쉘터 + 광원 풀), TOD, dispose 1회
+{
+  const scene = new Scene();
+  let lowSpec = false;
+  const graph = { busStops: [{ name: 'E', edgeId: 0 }], edges: [{ pts: new Float32Array([0, 5, 200, 5]), cumLen: new Float32Array([0, 200]), stopS: 80 }] };
+  const stops = createBusStops({
+    scene, graph, manifest: { origin: { lat: 37.56, lon: 126.97, kx: 88000, kz: 111000 } },
+    heightAt: slope, coverAt: () => 0, isLowSpec: () => lowSpec,
+    streamer: { hasTerrainAt: () => true, roadWaysAround: () => roads, committedCount: 1 },
+    coll: { push: () => null }, streetlights: { lamps: [], version: 1 },
+  });
+  assert.equal(scene.children.length, 2, 'two InstancedMesh draw calls');
+  stops.update(1, { x: 0, z: 0 }, 'day');
+  assert.equal(stops.shelters.count, 1);
+  assert.equal(stops.pools.visible, false);
+  for (let i = 0; i < 10; i++) stops.update(1, { x: 0, z: 0 }, 'night');
+  assert.equal(stops.pools.visible, true);
+  assert.ok(stops.glow > 0.99);
+  lowSpec = true;
+  stops.update(1, { x: 0, z: 0 }, 'night');
+  assert.equal(stops.shelters.count, 1);
+  assert.equal(stops.pools.count, 0);
+  assert.equal(stops.pools.visible, false);
+  let released = 0;
+  for (const mesh of [stops.shelters, stops.pools]) for (const r of [mesh, mesh.geometry, mesh.material]) r.addEventListener('dispose', () => released++);
+  stops.dispose();
+  stops.dispose();
+  assert.equal(scene.children.length, 0);
+  assert.equal(released, 6, 'meshes, geometries and materials released exactly once');
+}
+
+// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로·건물 — 차도·건물 침범 0건
+{
+  const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
+  const graph = buildRoadGraph(manifest.mapRoads, manifest.places, manifest.zones);
+  const all = stopAnchors(graph);
+  assert.equal(all.length, graph.busStops.length);
+  assert.equal(all.length, 53, `expected 53 traffic bus stops, got ${all.length}`);
+  let built;
+  globalThis.self = { postMessage: message => { built = message; } };
+  await import('../src/chunk-worker.js');
+  const cache = new Map();
+  const chunk = (tx, tz) => {
+    const k = `${tx}_${tz}`;
+    if (!cache.has(k)) {
+      const f = `public/chunks/c_${k}.bin`;
+      if (!fs.existsSync(f)) cache.set(k, null);
+      else {
+        const b = fs.readFileSync(f);
+        self.onmessage({ data: { type: 'build', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), lod: 'near' } });
+        assert.equal(built.type, 'built', built.message);
+        cache.set(k, { roads: built.roadSegs, coll: built.coll });
+      }
+    }
+    return cache.get(k);
+  };
+  const pip = (x, z, f) => {
+    let c = false;
+    for (let i = 0, n = f.length / 2, j = n - 1; i < n; j = i++) {
+      const xi = f[i * 2], zi = f[i * 2 + 1], xj = f[j * 2], zj = f[j * 2 + 1];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  const placedAll = [];
+  for (const a of all) {
+    const tx0 = Math.floor(a.x / CHUNK_SIZE), tz0 = Math.floor(a.z / CHUNK_SIZE);
+    const ways = [], blds = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = chunk(tx0 + dx, tz0 + dz);
+      if (c) { ways.push(...c.roads); blds.push(...c.coll); }
+    }
+    const inBld = (x, z) => blds.some(b => x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && pip(x, z, b.pts));
+    const [p] = placeBusStops({ anchors: [a], roads: ways, cx: a.x, cz: a.z, R: 50, heightAt: () => 0, coverAt: () => 0, isBlocked: inBld });
+    if (!p) continue;
+    const rs = segsOf(ways);
+    let bad = 0;
+    for (const [x, z] of footprint(p)) {
+      if (rs.some(s => segD(x, z, s)[0] < s.w / 2)) bad++;
+      if (inBld(x, z)) bad++;
+    }
+    assert.equal(bad, 0, `${a.name}: 차도/건물 침범 ${bad}건`);
+    // 정류장 앵커(정차 지점)에서 56m 이내
+    assert.ok(Math.hypot(p.x - a.x, p.z - a.z) < 56, `${a.name}: shelter drifted ${Math.hypot(p.x - a.x, p.z - a.z).toFixed(1)}m`);
+    placedAll.push(p);
+  }
+  assert.ok(placedAll.length >= Math.ceil(all.length * 0.6), `only ${placedAll.length}/${all.length} stops placed on sidewalks`);
+  console.log(`[PASS] R03 bus stops real chunks: ${placedAll.length}/${all.length} 정류장 쉘터 보도 안착, 차도·건물 침범 0건`);
+}

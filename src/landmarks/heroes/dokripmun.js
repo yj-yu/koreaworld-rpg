@@ -1,0 +1,98 @@
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — dokripmun (src/landmarks/index.js에서 무변경 이전)
+import { DOKRIPMUN_SPEC } from '../index.js';
+
+export function buildDokripmun(A) {
+  const o = DOKRIPMUN_SPEC;
+  const W = o.W, D = o.D, hw = W * 0.5, hd = D * 0.5, pw = o.passW, ry = o.ry;
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  const P = (lx, lz) => [lx * cs + lz * sn, -lx * sn + lz * cs];
+  const box = (b, lx, y, lz, w, h, d, hex) => {
+    const [x, z] = P(lx, lz);
+    A.box(b, x, y, z, w, h, d, ry, hex);
+  };
+  // 수직 파사드 원판 부채꼴 (태극 문양): 로컬 lz 평면, s=+1 전면(+Z) / -1 후면(-Z) 법선
+  const vDisc = (bucket, lcx, cy, lz, r, t0, t1, segs, hex, s) => {
+    const g = A.b[bucket];
+    const [cr, cg, cb] = A.rgb(hex, 1.0);
+    const V = (lx, y) => { const [x, z] = P(lx, lz); return [x, y, z]; };
+    for (let i = 0; i < segs; i++) {
+      const a0 = t0 + (t1 - t0) * (i / segs), a1 = t0 + (t1 - t0) * ((i + 1) / segs);
+      g.pushTri(
+        ...V(s * lcx, cy),
+        ...V(s * (lcx + Math.cos(a0) * r), cy + Math.sin(a0) * r),
+        ...V(s * (lcx + Math.cos(a1) * r), cy + Math.sin(a1) * r),
+        cr, cg, cb,
+      );
+    }
+  };
+
+  // 1) 기단 둘레 장대석. 광장과 홍예 통로의 보행면은 기존 DEM을 따른다.
+  const phw = o.plinthW * 0.5;
+  for (const s of [-1, 1]) {
+    const cx = s * (pw * 0.5 + (phw - pw * 0.5) * 0.5);
+    box('stone', cx, -0.8, 0, phw - pw * 0.5, 1.15, o.plinthD, 0xc4beb2); // 통로 바닥 단차 0
+  }
+
+  // 2) 본체: 단일 반원 홍예문 석축 (-1.0m 스커트) + 이맛돌
+  A.archPortalWall(0, -1.0, 0, W, o.bodyTop + 1.0, D, ry, [{ x0: -pw * 0.5, x1: pw * 0.5, h: o.passH + 1.0 }], o.stoneHex, 0x1c1915);
+  // 홍예 둘레 아치석 테(전·후면 돌출 띠) + 홍예 천장 야간 조명
+  for (const s of [-1, 1]) {
+    box('stone', -pw * 0.5 - 0.35, 0.45, s * (hd + 0.06), 0.7, o.passH - pw * 0.5 - 0.45, 0.14, 0xe2dcd1);
+    box('stone', pw * 0.5 + 0.35, 0.45, s * (hd + 0.06), 0.7, o.passH - pw * 0.5 - 0.45, 0.14, 0xe2dcd1);
+  }
+  box('glow', 0, o.passH - 0.35, 0, 0.2, 0.16, D - 1.0, 0xffdcaa);
+
+  // 3) 모서리 우석(퀸) — 교대로 돌출된 화강석 블록 (전·후·측면)
+  for (let y = 0.45, k = 0; y < o.bodyTop - 0.5; y += 0.95, k++) {
+    const len = k % 2 ? 1.0 : 1.5;
+    for (const sx of [-1, 1]) {
+      box('stone', sx * (hw - len * 0.5 + 0.08), y, 0, len, 0.82, D + 0.16, 0xe0dacf);
+      box('stone', sx * (hw + 0.04), y, 0, 0.16, 0.82, D - 2 * len + 0.2, 0xe0dacf);
+    }
+  }
+
+  // 4) 돌림띠 코니스 (2단) + 치형 장식
+  const cY = o.bodyTop;
+  box('stone', 0, cY, 0, W + 0.5, o.corniceH * 0.45, D + 0.5, 0xe6e0d5);
+  box('stone', 0, cY + o.corniceH * 0.45, 0, W + 0.9, o.corniceH * 0.55, D + 0.9, 0xece6db);
+  for (const s of [-1, 1]) {
+    for (let x = -hw + 0.4; x <= hw - 0.3; x += 0.7) {
+      box('stone', x, cY - 0.32, s * (hd + 0.1), 0.32, 0.3, 0.2, 0xd2ccc0);
+    }
+  }
+
+  // 5) 상부 아틱 + 현판(전면 한글 · 후면 한자, 문자 미표현) + 좌우 태극 문양
+  const aY = cY + o.corniceH, aH = o.atticH;
+  box('stone', 0, aY, 0, W - 0.3, aH, D - 0.3, 0xd9d3c7);
+  const pz = hd - 0.15;
+  for (const s of [-1, 1]) {
+    box('stone', 0, aY + 0.45, s * (pz + 0.06), 4.6, 1.6, 0.12, 0xe8e2d7);   // 현판 테두리
+    box('accent', 0, aY + 0.6, s * (pz + 0.12), 4.1, 1.3, 0.06, 0x8c877e);  // 현판 바탕(음각 석재 톤)
+    for (const side of [-1, 1]) {
+      const lcx = side * 3.75, cyy = aY + 1.25, lz = s * (pz + 0.04);
+      vDisc('accent', lcx, cyy, lz, 0.78, 0, Math.PI * 2, 16, 0xf2efe8, s);     // 흰 바탕
+      vDisc('accent', lcx, cyy, lz + s * 0.02, 0.6, 0, Math.PI, 10, 0xb8322c, s);                         // 양(적)
+      vDisc('accent', lcx, cyy, lz + s * 0.02, 0.6, Math.PI, Math.PI * 2, 10, 0x1f4a8f, s);               // 음(청)
+      vDisc('accent', lcx - 0.3, cyy, lz + s * 0.04, 0.3, Math.PI, Math.PI * 2, 6, 0xb8322c, s);          // 태극 곡선
+      vDisc('accent', lcx + 0.3, cyy, lz + s * 0.04, 0.3, 0, Math.PI, 6, 0x1f4a8f, s);
+    }
+  }
+
+  // 6) 정상 갓돌 + 석조 난간 (동자주)
+  const tY = aY + aH;
+  box('stone', 0, tY, 0, W + 0.2, o.copingH * 0.5, D + 0.2, 0xe6e0d5);
+  for (const s of [-1, 1]) {
+    for (let x = -hw + 0.6; x <= hw - 0.5; x += 1.25) {
+      box('stone', x, tY + o.copingH * 0.5, s * (hd - 0.2), 0.28, o.copingH * 0.5, 0.28, 0xdcd6ca);
+    }
+  }
+
+  // 7) 영은문 주초 2기 (화강석 사각 기둥 + 주두)
+  for (const p of o.pillars) {
+    const [px, pz] = P(p.lx, p.lz), r = o.pillarR;
+    A.frustum('stone', px, -0.5, pz, r + 0.25, r + 0.25, r + 0.25, r + 0.25, 0.75, 10, ry, 0xc9c3b7);
+    A.frustum('stone', px, 0.25, pz, r * 0.82, r * 0.82, r * 0.78, r * 0.78, o.pillarH - 0.45, 10, ry, 0xd1cbbf, 0, 0, false, false);
+    A.frustum('stone', px, o.pillarH - 0.2, pz, r * 0.95, r * 0.95, r * 0.95, r * 0.95, 0.35, 10, ry, 0xe0dacf);
+  }
+
+}

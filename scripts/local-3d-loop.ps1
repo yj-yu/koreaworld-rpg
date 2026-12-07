@@ -99,8 +99,9 @@ while ($true) {
     if ($LASTEXITCODE -ne 0) { exit 1 }
     git merge --no-edit origin/main
     if ($LASTEXITCODE -ne 0) {
-        Write-Log "origin/main 병합 실패. 충돌이 있으면 해결 후 병합 커밋을 완료하세요." "Red"
-        exit 1
+        # 루프 정지 금지: 충돌 병합은 중단하고 이번 회차는 현재 브랜치 기준으로 진행 (main 통합은 오케스트레이터가 sw-integrate에서 처리)
+        Write-Log "origin/main 병합 충돌 -> merge --abort 후 현재 브랜치로 계속 진행 (통합은 오케스트레이터 담당)" "Yellow"
+        git merge --abort 2>&1 | Out-Null
     }
 
     # 남은 [ ] 작업 확인 (비어 있으면 종료하지 않고 클라우드 보충을 기다리며 대기)
@@ -188,6 +189,15 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
         if ($okBuild -and $okAudit -and $okPerf) {
             $taskId = if ($nextTaskLine -match "\*\*($TaskPrefix\d+)\*\*") { $Matches[1] } else { "R$Round" }
             $commitOk = $true
+            # Claude가 max-turns 등으로 큐 갱신 전에 종료해도 게이트 통과분은 [x] 처리 (같은 항목 재제작 방지)
+            $qp = Join-Path $RepoRoot $QueueFile
+            $qText = [System.IO.File]::ReadAllText($qp)
+            $qPat = "(?m)^- \[[ ~]\] (\*\*$taskId\*\*)"
+            if ([regex]::IsMatch($qText, $qPat)) {
+                $qText = [regex]::Replace($qText, $qPat, '- [x] $1')
+                [System.IO.File]::WriteAllText($qp, $qText, (New-Object System.Text.UTF8Encoding $false))
+                Write-Log "[Round $Round / $taskId] 큐 항목 자동 [x] 처리" "DarkGreen"
+            }
             if (git status --porcelain) {
                 git add -A
                 git commit -m "feat(3d-assets): [$taskId] 로컬 Claude+Codex 자동 루프 검증 통과"
