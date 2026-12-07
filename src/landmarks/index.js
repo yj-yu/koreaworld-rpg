@@ -33,6 +33,7 @@ const LANDMARK_DEM_Y = {
   'daehanmun': 37.45,   // A09 HDEM 타일 샘플 (OSM #377289797 대한문 면적 중심, 남·동측 +2~4m 경사 → 기단 기준 2.0m)
   'seokjojeon': 43.56,  // A09 HDEM 타일 샘플 (석조전 본체 중심, 본체 외곽 −1.8~+0.1m → −2.8m 스커트)
   'myeongdong-cathedral': 48.3, // A08 HDEM 타일 샘플 (청크 #138 외곽 중심 = 큐 좌표, 본당 범위 ±0.3m → −1.5m 스커트)
+  'hyperion': 4.73, // A07 HDEM 타일 샘플 (3동 중심, 타워별 dy +1.0/+1.3/+4.1m)
 };
 
 // 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 명시)
@@ -73,6 +74,8 @@ export const SEOUL_TOP15_META = [
   { id: 'seokjojeon', name: '덕수궁 석조전 · 분수 정원', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, r: 75, far: false, near: 1100, approxDims: true },
   // A08 명동대성당 — stone/heritage(스테인드글라스, 정점색 발광)/metal/dark/glow 5 calls, Near 1.1km
   { ...hero('myeongdong-cathedral'), r: 38, far: false, near: 1100, approxDims: true },
+  // A07 목동 하이페리온 — stone/glass/metal/glow/accent 5 calls + Far 1-call 스카이라인
+  { ...hero('hyperion'), r: 95, far: true, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -937,6 +940,11 @@ export const SEOKJOJEON_SPEC = {
 // 스테인드글라스는 heritage 버킷 정점색 + gateTimberMaterial(정점색 × 발광) 공유로 야간 채색 발광(신규 재질 0).
 export const MYEONGDONG_SPEC = { ry: -2.6245, nave: [-11, 11, 3, 28.6], tran: [-15.5, 15.5, -10.5, 3], choir: [-15.5, 15.5, -35.8, -10.5], tower: [-3.3, 4.1, 28.6, 36] };
 
+// ── A07 목동 현대하이페리온 A·B·C (양천구 목동) ─────────────────────────────
+// 타워 [cx, cz, 폭, 깊이, 높이, 지반 dy, ry]: OSM way #254298829(A 256m·69F) · #254298828(B 239m·63F) · #254298830(C 201m·54F) 외곽
+// 회전 직사각형 맞춤(ODbL), 원점 = 3동 중심 37.526986, 126.874855. 포디움 높이 · 세트백 비율 · 크라운 격자 · 커튼월 칸살은 사진 비례 추정(approxDims).
+export const HYPERION_TOWERS = [[52.6, -15.9, 41.6, 43.7, 256, 1.0, -0.196], [-18.3, -32.3, 41.4, 39.8, 239, 1.3, -0.175], [-35.1, 48.7, 36.9, 45.2, 201, 4.1, -0.183]];
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -947,6 +955,7 @@ const BUILDERS = {
   'daehanmun': () => import('./heroes/daehanmun.js').then(m => m.buildDaehanmun),
   'seokjojeon': () => import('./heroes/seokjojeon.js').then(m => m.buildSeokjojeon),
   'myeongdong-cathedral': () => import('./heroes/myeongdong-cathedral.js').then(m => m.buildMyeongdongCathedral),
+  'hyperion': () => import('./heroes/hyperion.js').then(m => m.buildHyperion),
   'seoul-forest': () => import('./heroes/seoul-forest.js').then(m => m.buildSeoulForest),
   'peace-gate': () => import('./heroes/peace-gate.js').then(m => m.buildPeaceGate),
   'botanic-greenhouse': () => import('./heroes/botanic-greenhouse.js').then(m => m.buildBotanicGreenhouse),
@@ -988,6 +997,8 @@ function buildFarSilhouette(id, mat) {
   } else if (id === 'parc1') {
     A.box('glass', -28, 0, 24, 34, 333, 34, -0.35, 0xc2d8ee);
     A.box('glass', 34, 0, -22, 30, 256, 30, -0.35, 0xc81e1e);
+  } else if (id === 'hyperion') {
+    for (const [cx, cz, w, d, h, dy, ry] of HYPERION_TOWERS) A.box('glass', cx, dy - 5, cz, w, h + 5, d, ry, 0x9db2c6);
   } else if (id === 'coex') {
     A.frustum('glass', 72, 0, 84, 28, 28, 13, 13, 228, 8, 0.32, 0x8eaac4);
   } else if (id === 'jamsil-stadium') {
@@ -1187,6 +1198,7 @@ function buildLandmarkFootprints(lm, gy) {
       makeRectFootprint(x + 102, z + 12, 22, 20, gy + 199),
     ];
   }
+  if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
   if (id === 'parc1') {
     return [
       makeRectFootprint(x - 28, z + 24, 18, 18, gy + 333),
