@@ -25,6 +25,7 @@ const BUDGET = {
   maxCoreGzipBytes: 300 * 1024,
   maxDrawCalls: 220,
   targetDrawCalls: 120,
+  maxMobileDrawCalls: 120,
   maxBootMs: 15000,
   maxFlightCommitMs: 2.7,
 };
@@ -316,15 +317,15 @@ polling = """
           && stats.commitQueueLen === 0 && stats.zeroHitch.signQueue === 0;
 """
 
-def open_game(browser):
-    page = browser.new_page(viewport={"width": 960, "height": 540})
+def open_game(browser, **options):
+    page = browser.new_page(**({"viewport": {"width": 960, "height": 540}} | options))
     page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(status=200, body="", content_type="text/css"))
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
     return page
 
-def load_game(page):
-    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+def load_game(page, query=""):
+    page.goto(url + query, wait_until="domcontentloaded", timeout=15000)
     page.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=25000)
 
 flight_scenario = """async () => {
@@ -371,6 +372,36 @@ def measure_flight(browser):
     try:
         load_game(page)
         return page.evaluate(flight_scenario)
+    finally:
+        page.close()
+
+def measure_mobile(browser):
+    page = open_game(browser, viewport={"width": 844, "height": 390},
+                     is_mobile=True, has_touch=True, device_scale_factor=2)
+    try:
+        load_game(page, "?touch=1&lowspec=1")
+        page.wait_for_function("() => __game.mobile.enabled && __game.mobile.lowSpecActive")
+        return page.evaluate("""async () => {
+            const g = window.__game;
+""" + polling + """
+            await g.ensureAll?.();
+            g.setMode('walk');
+            await g.teleport(0, 0);
+            g.tick(2, 1/60);
+            const stats = await waitFor(() => {
+              g.streamer.flushCommits(0);
+              const current = g.streamer.stats();
+              return streamingIdle(current) && current.near >= 4 && current.terrainLoaded >= 1 && current;
+            });
+            if (!stats) throw new Error('T50 City Hall mobile streaming did not settle: ' + JSON.stringify(g.streamer.stats()));
+            g.renderer.render(g.scene, g.camera);
+            return {
+              calls: g.renderer.info.render.calls, near: stats.near, mid: stats.mid,
+              viewport: [innerWidth, innerHeight], deviceDpr: devicePixelRatio,
+              renderDpr: g.renderer.getPixelRatio(), shadows: g.renderer.shadowMap.enabled,
+              lowSpec: g.mobile.lowSpecActive,
+            };
+        }""")
     finally:
         page.close()
 
@@ -906,9 +937,10 @@ with sync_playwright() as p:
     if first["commits"] > 0 and (first["overBudgetFrames"] == 1 or
             (first["overBudgetFrames"] == 0 and first["maxCommitMs"] > ${BUDGET.maxFlightCommitMs})):
         flight_attempts.append(measure_flight(browser))
+    mobile = measure_mobile(browser)
     browser.close()
     print(json.dumps({"bootMs": boot_ms, "bootJs": boot_js, "errors": errors,
-                      "flightAttempts": flight_attempts, **res}))
+                      "flightAttempts": flight_attempts, "mobile": mobile, **res}))
 `;
 
 try {
@@ -927,6 +959,14 @@ try {
   }
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
+  const mobile = report.mobile;
+  const mobileScene = `City Hall walk, ${mobile.viewport.join('x')}, near=${mobile.near}, mid=${mobile.mid}`;
+  assert.deepEqual(mobile.viewport, [844, 390], 'T50 mobile layout viewport mismatch');
+  assert.ok(mobile.lowSpec && mobile.deviceDpr === 2 && mobile.renderDpr === 1 && !mobile.shadows,
+    `T50 low-spec renderer state mismatch: ${JSON.stringify(mobile)}`);
+  assert.ok(Number.isInteger(mobile.calls) && mobile.calls > 0 && mobile.calls < BUDGET.maxMobileDrawCalls,
+    `T50 mobile draw calls: ${mobile.calls}, budget < ${BUDGET.maxMobileDrawCalls} (${mobileScene})`);
+  console.log(`  T50 mobile:  ${mobile.calls} draw calls (< ${BUDGET.maxMobileDrawCalls}, ${mobileScene}, lowspec, DPR 2 -> 1, shadows off)`);
   assert.ok(report.bootMs <= BUDGET.maxBootMs, `Boot time ${report.bootMs}ms exceeded ${BUDGET.maxBootMs}ms`);
   const eagerLazy = (report.bootJs || []).filter(f => /^(landmarks|avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f) || HERO_CHUNK_RE.test(f));
   assert.deepEqual(eagerLazy, [], `SENTINEL-05 lazy modules loaded eagerly at boot: ${eagerLazy.join(', ')}`);
@@ -1016,7 +1056,6 @@ try {
   assert.ok(report.whereGangnam.includes('강남구') && /동$/.test(report.whereGangnam), `SENTINEL-07 Gangnam HUD where invalid: ${report.whereGangnam}`);
   assert.ok(report.bigMapOpened && report.bigMapClosed, 'SENTINEL-07 big map toggle failed');
   assert.ok(report.vehCycleVisible && report.mobileVehSwitched && report.mobileQuestClickOk, 'T28 mobile touch controls/bindings check failed');
-
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (budget <= ${BUDGET.maxBootMs} ms, shader prewarm: ${report.prewarm.prewarmMs} ms)`);
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}, lotte: ${report.callsLotte}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
