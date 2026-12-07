@@ -726,6 +726,20 @@ function landedOnRoof(roof, ground) {
   toast(prev ? `🏙️ ${gu} 옥상 최고 기록 경신 ${prev}m → ${h}m` : `🏙️ 옥상 착지! ${gu} 첫 옥상 도장 (${h}m) · ${n}/25구`);
 }
 
+// [FUN-05] 옥상 연속 착지 콤보: 지면을 밟지 않고 '다른' 옥상(높이 0.25m+ 차이 또는 6m+ 떨어진 지점)에 연달아 착지할 때마다 +1
+const ROOF_HOP_KEY = 'seoulworld.roofhop.best.v1';
+let hopN = 0, hopY = NaN, hopX = 0, hopZ = 0, hopBest = null;
+function roofHop(roof) {
+  const x = st.pos.x, z = st.pos.z;
+  if (hopN && Math.abs(roof - hopY) < 0.25 && Math.hypot(x - hopX, z - hopZ) < 6) return;
+  hopY = roof; hopX = x; hopZ = z;
+  if (++hopN < 2) return;
+  if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
+  const rec = hopN > hopBest;
+  if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
+  toast(`🦘 옥상 연속 착지 ×${hopN}${rec && hopN >= 3 ? ' · 최고 기록!' : ''}`);
+}
+
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
 const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
 let roofRecords = null;
@@ -754,6 +768,7 @@ function updateWalk(dt) {
         st.pos.y = roof; st.vy = 0; st.onGround = true;
         fleet.stowParachute(true);
         person.position.copy(st.pos);
+        roofHop(roof);
         landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
       }
       return;
@@ -783,7 +798,8 @@ function updateWalk(dt) {
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof) landedOnRoof(roof, terrain);
+    if (wasAir && g === roof) { roofHop(roof); landedOnRoof(roof, terrain); }
+    if (g !== roof) { hopN = 0; hopY = NaN; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
   person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0);

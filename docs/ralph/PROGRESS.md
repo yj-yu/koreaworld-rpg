@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 07:23Z #34 FUN-05 pass | ~25m | DC 101(shot 95/avatar 118/campus 48/lotte 67)/Near9+Mid6(2624) | 재미 회차: 옥상 연속 착지 콤보(다른 옥상 연속 착지마다 +1, 최고 기록 저장, 지면 착지 시 초기화). 브라우저 검증(중구 70m→27m→12m 옥상 연속 낙하 ×2·×3 최고 기록, 지면 후 재착지 시 초기화). FUN-06·07 아이디어 추가. audit 0건, perf PASS, totalJS 358.0KB(여유 2.0KB). 비고: Bash 권한 확인 일시 오류로 점유 push가 구현 뒤로 밀림. 해 보는 법: 높이가 다른 기본 건물이 붙은 곳(예: 서울시청 주변) 옥상에서 Shift+W로 달려 옆 낮은 옥상으로 떨어지거나 Space로 건너뛰면 '🦘 옥상 연속 착지 ×N'이 뜨고, 땅에 내려오면 콤보가 끊김.
 - 2026-12-07 07:50Z #33 T36 pass | ~45m | DC 101(shot 96/avatar 120/campus 50/lotte 67)/Near9+Mid6(2624) | 유리 건물 무창 면 = 숨겨졌어야 할 HLOD 박스가 GPU에 남아 Near 건물을 덮은 것. HLOD 인스턴스 행렬 부분 업로드 → 전체 업로드로 수정, 금천 시점 커튼월·고층 창 복원. audit 0건, perf PASS, 감사 전 시점 경고 0, totalJS 357.8KB. (30분 초과했으나 원인 특정 직전이라 계속 진행)
 - 2026-12-07 07:04Z #32 T37 pass | ~35m | DC 101(shot 95/avatar 118/campus 48/lotte 67)/Near9+Mid6(2624) | shot() 건물 내부·화각 막힘 시 근처 트인 바깥 지점으로 자동 이동(movedOut 보고), 감사 경고 3→0. 재확인 결과 금천 유리 건물 무창 면은 카메라 문제와 별개로 남아 T36 재개. audit 0건, perf PASS, totalJS 357.8KB.
 - 2026-12-07 06:56Z #31 FUN-04 pass | ~20m | DC 101(shot 94/avatar 121/campus 50/lotte 67)/Near9+Mid6(2624) | 재미 회차(3회차 주기): 구 최고 옥상 칭호 획득 시 6초 360° 전망 회전 + 지명 라벨 확대 표시. 브라우저 검증(도봉구 85.6m 착지 → 2초 2.09rad·6초 후 정지). audit 0건, perf PASS, totalJS 357.6KB. 해 보는 법: 구 최고층 일반 건물 옥상(`public/data/roof-records.json`, 예: 도봉구 85.6m)에 처음 내리면 '👑 … — 360° 전망' 토스트와 함께 카메라가 한 바퀴 돌며 주변 지명 라벨이 보이고, WASD를 누르면 바로 멈춤.
