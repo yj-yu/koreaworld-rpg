@@ -130,7 +130,7 @@ export const gridIndex = (items, box) => run(gridSteps(items, box));
 //   rd = 길 색인 하나(c ≤ 9, 상자 ±(폭/2 + 0.3)): 쓰는 곳은 모두 hi(5·6)·다리 제외를 조회 인자로 줌 → 거리·등급 판정이 정확해 전 레이어별 색인(c ≤ 5·6, pad 0·0.3)과 결과 같음
 //   어느 레이어든 반경 밖(+2칸)으로 지우는 청크면 함께 지움(공용 입력은 재계산할 때만 쓰므로 지워져도 다시 만들 뿐)
 const NB = new Map();
-export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
+export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose, far }) {
   const useShop = target === 'shop';
   const mesh = new THREE.InstancedMesh(geometry, material, maxCount); // [BLDG-A5ag] mesh.name 제거(디버그 전용, 코드·테스트 사용처 없음 — totalJS)
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
@@ -171,11 +171,14 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   }
   const same = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);
 
-  function chunkItems(tx, tz, shops, rms) {
+  // [BLDG-A22] nr = far 옵션 레이어에서 청크 중심이 플레이어(재배치 위치)에서 far 안인지 — 서명 끝에 붙여 바뀌면 다시 계산, compute ctx.nr로 전달
+  //   far 없는 레이어는 늘 undefined(서명·출력 불변)
+  function chunkItems(tx, tz, shops, rms, nr) {
     const shop = shops?.get(`${tx},${tz}`) || null;
     if (useShop && !shop) return null; // 상가 띠 소품은 띠 있는 청크만
     const rm = rms.filter(({ boundingSphere: { center: { x, z }, radius: r } }) => x + r > tx * CS - 12 && x - r < tx * CS + CS + 12 && z + r > tz * CS - 12 && z - r < tz * CS + CS + 12);
     const k = `${tx},${tz}`, hit = cache.get(k), sig = signature(tx, tz, shop, rm);
+    sig.push(nr);
     // 서명 = shop + 칸당 4값(첫 길, 길 수, collider 배열, 지형) + rm — 중앙 칸(4번)의 길 수 = 18번, collider = 19번
     if (target === 'road' ? !sig[18] : target === 'coll' && !sig[19]?.length) return null;
     if (same(hit?.sig, sig)) return hit.items;
@@ -194,7 +197,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     let e = NB.get(k), r;
     if (!same(e?.s, s)) NB.set(k, e = { s, j: near(tx, tz) }); // [B26] 공용 3×3 입력
     while (!e.v) (r = e.j.next()).done ? e.v = r.value : yield;
-    return yield* compute({ tx, tz, own: roadsOf(tx, tz), coll: collOf(tx, tz), ...e.v, shop, H: heightAt, ter, rm }); // [BLDG-A5v] compute는 모두 생성기(apt-numbers도 생성기로)
+    return yield* compute({ tx, tz, own: roadsOf(tx, tz), coll: collOf(tx, tz), ...e.v, shop, H: heightAt, ter, rm, nr: sig.at(-1) }); // [BLDG-A5v] compute는 모두 생성기(apt-numbers도 생성기로)
   }
   function* near(tx, tz) { // [B26] 이웃 목록 복사·건물 격자·길 색인(단계마다 yield — 시간 분할)
     const roads = [], blds = [];
@@ -219,7 +222,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     }
     const t0 = Math.floor((x - radius) / CS), t1 = Math.floor((x + radius) / CS), u0 = Math.floor((z - radius) / CS), u1 = Math.floor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
-      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
+      for (const it of chunkItems(tx, tz, shops, rms, far && Math.hypot((tx + 0.5) * CS - x, (tz + 0.5) * CS - z) < far) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < (it.r || radius)) placed.push(it); // [B25·BLDG-A21] it.r: 항목별 반경(civic 담장)
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(','); /* [BLDG-A5ag] 문자열 대 수 비교는 수로 변환 — map(Number) 생략 */ if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // [B26] 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦 — 결과 같음)
     if (!full && !fresh) { placed = prev; return; }

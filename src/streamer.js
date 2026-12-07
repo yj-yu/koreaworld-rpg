@@ -780,12 +780,11 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.bx !== undefined && y < (b.rt ?? b.top - 3) || (b.ridge && y > slopeTop(b, p.x, p.z))) continue; // [BLDG-A12] 옥상 부속(bx: 파라펫 띠·물탱크·옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상·낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이) · [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘)
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.bx !== undefined && y < (b.rt ?? b.top - 3) || y > slopeTop(b, p.x, p.z)) continue; // [BLDG-A23] ridge 없으면 slopeTop = b.top(위 y > b.top에서 이미 거름) → b.ridge && 가드 뺌 // [BLDG-A12] 옥상 부속(bx: 파라펫 띠·물탱크·옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상·낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이) · [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘)
           const P = b.pts, n = P.length / 2;
-          let inside = false, best = Infinity, qx = 0, qz = 0;
+          let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0; // [BLDG-A23] 같은 교차 판정식 재사용
           for (let i = 0, j = n - 1; i < n; j = i++) {
             const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
-            if ((zi > p.z) !== (zj > p.z) && p.x < (xj - xi) * (p.z - zi) / (zj - zi) + xi) inside = !inside;
             const dx = xj - xi, dz = zj - zi, L = dx * dx + dz * dz;
             let t = L ? ((p.x - xi) * dx + (p.z - zi) * dz) / L : 0;
             t = Math.max(0, Math.min(1, t));
@@ -832,13 +831,7 @@ export class ChunkCollider {
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
         const top = slopeTop(b, x, z);
         if (top > y + step || top <= best || b.in && y < Infinity) continue; // [BLDG-A12] 파라펫 띠(in)는 보행 차단 전용 — 착지 후보에서 빼 옥상 본체에 착지(낙하로 띠 윗면 +1m에 서지 않음, A11 콤보 부풀림·도장 +1m 해소). 시야 가림 검사(y=∞)는 그대로
-        const P = b.pts, n = P.length / 2;
-        let inside = false;
-        for (let i = 0, j = n - 1; i < n; j = i++) {
-          const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
-          if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
-        }
-        if (inside) { best = top; this.lastRoof = b; }
+        if (pointInPoly(x, z, b.pts)) { best = top; this.lastRoof = b; } // [BLDG-A23] 같은 교차 판정식(위 pointInPoly) 재사용
       }
     }
     return best;
@@ -916,8 +909,7 @@ function buildHLODMesh(scene, blocks) {
     if (!list) return false;
 
     const arr = im.instanceMatrix.array;
-    let minIdx = blocks.length;
-    let maxIdx = -1;
+    let ch = false; // [BLDG-A23] 바뀐 블록 유무(전 minIdx·maxIdx는 이 판정에만 쓰였음 — idx는 늘 0..blocks.length−1이라 maxIdx ≥ minIdx ⇔ 하나라도 바뀜)
 
     for (let j = 0; j < list.length; j++) {
       const idx = list[j];
@@ -934,17 +926,16 @@ function buildHLODMesh(scene, blocks) {
         for (let e = 0; e < 12; e++) arr[o + e] = baseMatrices[o + e];
         maskedCount--;
       }
-      if (idx < minIdx) minIdx = idx;
-      if (idx > maxIdx) maxIdx = idx;
+      ch = true;
       if (!fullPending) im.instanceMatrix.addUpdateRange(o, 16);
     }
 
-    if (maxIdx >= minIdx) {
+    if (ch) {
       const a = im.instanceMatrix;
       if (!fullPending && a.updateRanges.length > 64) { a.clearUpdateRanges(); fullPending = true; } // [BLDG-C31] 범위가 많으면 전체 1회
       a.needsUpdate = true;
     }
-    return maxIdx >= minIdx;
+    return ch;
   }
 
   return {
