@@ -632,3 +632,94 @@ createStreetProps 옵션으로 흡수: `tint`(instanceColor 미리 할당 — si
 - 해시: `.agent-shots/road-hash.mjs`로 main(e3beb953) 워커와 비교, 2,624청크 건물 외 출력(도로·노면·물·선·도로 세그먼트·나무·지형 720타일) **IDENTICAL**.
 - 게이트: build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0(재생성 결과는 main판과 생성 시각만 다름 → main판 유지) · worker-geometry 기준선 "늘어난 유형·서명 없음" · perf PASS(worker 14.9KB, totalJS 374.3KB, DC 104, 삼각형 1,503,775, zero-hitch 0 leaks).
 - 병합 상태는 커밋하지 않고 git add까지(MERGE_HEAD 유지). 남은 사항: totalJS 여유 0.7KB, 가드 정의 변경은 BLOCKED(사용자 판단).
+
+## A5r BLOCKED 판단 자료 — totalJS 가드 선택지 ②(소품 지연 청크 별도 예산) 사실 정리(측정·문서만, 테스트 수정 없음)
+기준 c7aaa147. 빌드 gzip: totalJS **383,731B(374.7KB)** · 소품 지연 청크 `street-props-bundle-*.js` **10,840B(10.6KB)**(B17r 포함) · traffic 14,667B · bootJS 213,642B(208.6KB) · totalJS − 소품 청크 = 372,891B(364.2KB).
+
+### 1. 소품 번들이 부트 경로 밖인가 — **예(부트 JS 아님), 다만 시작 직후 무조건 받음**
+- 정적 import 없음. `index.html`의 modulepreload는 vendor-three·zero-hitch·districts·han-geo·BufferGeometryUtils·preload-helper뿐이고 소품 청크는 없음.
+- 받는 시점: `src/main.js:353` `import('./street-props-bundle.js')`는 `ensureTraffic()`(main.js:341) 안, **traffic 청크 import가 끝난 뒤(.then)** 순차로 실행됨.
+- 부르는 곳(조건):
+  - **시작 버튼 클릭**(`main.js:1115` onclick → `:1123 void ensureTraffic()`) — 사용자가 시작하면 항상 받음
+  - `ensureAll()`(:465, 테스트·도구용)
+  - 버스 탑승 `toggleBusRide`·`ensureReady`(:262·:265)
+- 로딩 화면(시작 버튼 전)과 첫 프레임 렌더에는 필요 없음. 소품은 생성 후 시간 분할 배치로 몇 프레임에 걸쳐 나타남.
+- perf의 bootJS 정의(`tests/perf-budget.mjs:206-208`: index·vendor-three·zero-hitch·districts·BufferGeometryUtils·chunk-worker)에도 들어가지 않음. 현재 lazy 165.6KB에 포함됨.
+
+### 2. 첫 화면 전송량(CLAUDE.md '초기 코어 + 첫 3×3 < 8MB')에 포함되는가 — **현재 가드 계산엔 미포함**
+- perf 가드 `tests/perf-budget.mjs:165-167`은 `manifest.stats.initialBootBytes`만 봄. 이 값은 `scripts/build-chunks.mjs:360-375`에서 **첫 3×3 청크 + 초기 지형 타일 + HLOD 바이트**로 계산되며 JS는 하나도 들어가지 않음(현재 1,068,915B = 1.07MB).
+- 실제 첫 플레이 전송으로 보면 소품 청크(10.6KB)는 시작 클릭 직후 traffic(14.3KB) 다음에 받으므로 '첫 화면 직후' 전송에 들어감. JS를 다 더해도 8MB 대비 무시할 크기(boot 208.6KB + traffic·소품 약 25KB)라 ②를 택해도 이 가드엔 영향 없음.
+
+### 3. landmark heroes 별도 예산 정의(`tests/perf-budget.mjs`)
+- `:221-227`: totalJS 가드 `TOTAL_JS_GUARD_KB = 375`(`:223`)
+  - 주석 `:221-222`: "부팅 경로는 bootJS·entry 가드가 지키므로 totalJS는 트리셰이킹 회귀만 잡는 여유 가드… 2026-12-07 M5B-1 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것"
+- `:228-246`([SENTINEL-08]):
+  - `HERO_CHUNK_RE`(:231): `src/landmarks/heroes/*.js` 파일명으로 청크 식별
+  - `MAX_HERO_CHUNK_KB = 6`(:232, 청크당)
+  - `MAX_HERO_LAZY_TOTAL_KB = 40`(:233, 합계)
+  - `MAX_LANDMARK_CORE_KB = 20`(:234, landmarks-* 공용 청크)
+  - assert :238-240·:245-246
+- **중요: heroes는 totalJS에서 빠지지 않음.** totalJsGzip(:196-202)은 모든 .js를 더하고, heroes·landmark core는 그 위에 **추가 하위 가드**를 둔 것. 그래서 ②를 'heroes와 같은 방식'으로만 하면(하위 가드 추가) totalJS 여유는 늘지 않음. 여유를 만들려면 **소품 청크를 totalJS 합에서 빼고 별도 상한을 두는 정의 변경**이 필요함.
+
+### 4. ②를 택할 때의 가드 정의 초안(diff 텍스트만 — 적용 안 함)
+```diff
+--- a/tests/perf-budget.mjs
++++ b/tests/perf-budget.mjs
+@@ (:196 근처)
+ const gzipMap = {};
+ let totalJsGzip = 0;
++// [②안] 거리 소품 지연 청크(시작 클릭 후 traffic 다음에 받음, 부트 경로 밖)는 totalJS 합에서 빼고 별도 상한으로 감시
++const PROPS_CHUNK_RE = /^street-props-bundle-[\w-]{8}\.js$/;
++const MAX_PROPS_LAZY_KB = 14; // 현재 10.6KB + 대기 수요 여유(값은 사용자 결정)
++let propsLazyGzip = 0;
+ const vendorJs = [];
+ for (const f of jsFiles) {
+   const gz = zlib.gzipSync(fs.readFileSync(path.join(assetsDir, f))).length;
+   gzipMap[f] = gz;
+-  totalJsGzip += gz;
++  if (PROPS_CHUNK_RE.test(f)) propsLazyGzip += gz; else totalJsGzip += gz;
+   if (f !== entryJs) vendorJs.push(`${f}=${(gz / 1024).toFixed(1)}KB`);
+ }
+@@ (:224 근처)
+ assert.ok(
+   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
+   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
+ );
++assert.ok(propsLazyGzip > 0, 'Missing street-props-bundle lazy chunk (props merged into boot path?)');
++assert.ok(propsLazyGzip < MAX_PROPS_LAZY_KB * 1024, `Street-props lazy chunk ${(propsLazyGzip / 1024).toFixed(1)} KB exceeded ${MAX_PROPS_LAZY_KB} KB`);
+@@ (:247 근처, lazy 집계·출력)
+-const lazyJsGzip = totalJsGzip - bootCoreGzip;
++const lazyJsGzip = totalJsGzip + propsLazyGzip - bootCoreGzip;
+ ...
+-  `... · total=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)`
++  `..., props=${(propsLazyGzip / 1024).toFixed(1)} KB (< ${MAX_PROPS_LAZY_KB} KB)] · total(소품 제외)=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)`
+```
+- 효과(현재 값): totalJS 374.7 → **364.2KB**(여유 0.3 → 10.8KB). 소품 청크는 10.6KB / 상한 14KB(가정치).
+- 주의:
+  - (a) `:222` 주석의 "오케스트레이터 승인 가드" 정의 자체를 바꾸는 것이라 사용자 승인이 필요함.
+  - (b) 소품 청크가 실수로 부트 경로로 합쳐지면 이름이 바뀌어 `propsLazyGzip > 0` 단언이 잡음(bootJS 300KB 가드도 함께 막음).
+  - (c) 다른 선택지와 비교: ① 375KB 상향, ③ 대기 패치 축소·보류. ②는 "트리셰이킹 회귀 감시"라는 totalJS 본래 목적은 유지하면서, 성장하는 소품만 따로 상한을 둠.
+
+## A5s 워커 여유 확보(건물 블록만, 출력 동일)
+기준 dcbe1a49(C19 포함, 워커 15,263B) → **15,126B(−137B, 가드 15,360 대비 여유 109 → 234B)**. 목표 −150B에는 13B 모자람(아래 "측정 방식"). C21(bc10bc9d, hlod.bin·recolor 스크립트) 이후 rebase 했고 워커는 변화 없음. recolor-hlod.mjs가 소스에서 읽는 GLASS·WALL·rnd는 건드리지 않음.
+
+### 변경(모두 `src/chunk-worker.js` 건물 블록과 건물 전용 보조, 도로·수목·교량·도봉산 승강장(T20) 코드는 그대로)
+| 변경 | 근거(같은 값) | gzip(개별 측정) |
+|---|---|---:|
+| 파라펫 윗면 정점 4개+삼각형 2개 → `quad(detB, …, 0,1,0, ...cc.map(v=>v*q))` | quad = 같은 정점 순서·uv .06·d 생략, 삼각형 (0,1,2)(0,2,3) | −27 |
+| 상가 차양 `awning()`(호출 1곳) 인라인 | 같은 식·같은 quad 두 번 | −22 |
+| 필로티 기둥 띠 좌표 `xi+dx*t` → `ep(t, 0)` | `+nx*0`은 같은 값(-0 차이 없음, 해시로 확인) | −11 |
+| 모임지붕 네 모서리 검사 for+ok 플래그 → `[0,1,2,3].every` (C19 조건 줄은 C19 판 그대로) | 첫 실패에서 멈춤, 같은 판정 | −11 |
+| 물탱크 충돌 4점 리터럴 → `rect4(px,pz,hs,hs,-1,0)` | 같은 모서리 순서·같은 덧셈 순서 | −10 |
+| 물탱크 네 모서리 여유 검사 → `rect4(…,1,0).every(…)` · `hs` 공용 | sz/2 = sz·0.5 정확히 같음 | −9, −5 |
+| 지붕색 if/else → 삼항 하나 | 해시 hr(7,7)은 순수 함수 | −9 |
+| `cop`·`copTone` 1회 사용 변수 인라인 | — | −6 |
+| 외벽색 `r0,g0,b0` → `wc.map(v=>v*shade*sw)` 구조 분해 · `oc` map · `gi,gj` 구조 분해 · `facadeTop` 건물당 1번 · rect4 화살표 · `{h,k,pts:P}=b` | 같은 곱셈 순서 | 각 −3~−5 |
+| (측정만, 미적용: gzip이 늘거나 0) 반올림 해시 `rr`, bbox 면적·짧은 변 변수, 첫 두 변 길이 E0/E1, 조건 변수 d2·lowRes, T2 삼각형 쌍, 모임지붕 꼭짓점 배열, slab Math.min(...), includes, `!!` 제거, cb 인라인 | 이미 반복 문자열이라 gzip이 압축 → 공용화가 이득 없거나 손해 | +9~0 |
+
+측정 방식: `.agent-shots/a5s-wsize.mjs`(rolldown+minify, vite 워커 빌드와 ±3B), `.agent-shots/a5s-try.py`(후보를 하나씩 적용해 gzip 차이). 중복 제거보다 "고유 코드를 기존 헬퍼(quad·rect4·ep·every) 호출로 바꾸기·1회 호출 함수 인라인"이 효과가 있었음. 남은 건물 블록은 대부분 고유 규칙이라 출력 동일 범위에선 추가 절감 여지가 작음.
+
+### 증명
+- `.agent-shots/a5s-hash.mjs`(worker-hash.mjs 파생, `all` = 전 청크): 2,624청크 × near·mid + 지형 타일 + 오류 경로 5,970줄 **완전 동일**(dcbe1a49 판 TOTAL 2f8da0a3 = 새 판 2f8da0a3. C19 이전 c7aaa147 기준으로도 5131cab0 동일).
+- `.agent-shots/road-hash.mjs`(건물 외 출력) IDENTICAL.
+- 게이트: build OK · audit buildingOverlap 0 / buildingOnRoadNonBridge 0 · worker-geometry 기준선 "늘어난 유형·서명 없음" · perf PASS(worker 14.8KB, totalJS 374.6KB, DC 104, 삼각형 1,503,775, zero-hitch 0 leaks).
