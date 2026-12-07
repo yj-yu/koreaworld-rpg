@@ -717,12 +717,30 @@ function landedOnRoof(roof, ground) {
   if (!roofStamps) {
     try { roofStamps = JSON.parse(localStorage.getItem(ROOF_STAMP_KEY) || '{}') || {}; } catch { roofStamps = {}; }
   }
+  checkRoofTitle(gu, rel);
   const prev = roofStamps[gu] || 0, h = Math.round(rel);
   if (h <= prev) return;
   roofStamps[gu] = h;
   try { localStorage.setItem(ROOF_STAMP_KEY, JSON.stringify(roofStamps)); } catch { /* 저장 불가 환경은 세션 내 기록만 */ }
   const n = Object.keys(roofStamps).length;
   toast(prev ? `🏙️ ${gu} 옥상 최고 기록 경신 ${prev}m → ${h}m` : `🏙️ 옥상 착지! ${gu} 첫 옥상 도장 (${h}m) · ${n}/25구`);
+}
+
+// [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
+const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
+let roofRecords = null;
+function checkRoofTitle(gu, rel) {
+  const x = st.pos.x, z = st.pos.z;
+  (roofRecords ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
+    const r = rec[gu];
+    if (!r || Math.abs(rel - r[0]) > 3 || Math.hypot(x - r[1], z - r[2]) > 40) return;
+    let got = {};
+    try { got = JSON.parse(localStorage.getItem(ROOF_TITLE_KEY) || '{}') || {}; } catch { got = {}; }
+    if (got[gu]) return;
+    got[gu] = 1;
+    try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
+    toast(`👑 ${gu} 최고 옥상 정복! (${Math.round(r[0])}m) · 칭호 ${Object.keys(got).length}/25`);
+  });
 }
 
 function updateWalk(dt) {
