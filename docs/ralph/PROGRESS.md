@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 07:47Z #42 T43 pass | ~15m | DC 102(shot 97/avatar 118/campus 50/lotte 67)/Near9+Mid6(2624) | 발코니 난간 띠를 탑상형 아파트까지 확대(대상 약 2배). tris +7.1%(1.257M), audit 0건, perf PASS, totalJS 358.4KB. **자기 회고(#38~#41)**: 4회 모두 pass, 게이트 실패 0. 기본 건물 양식(코어 옥탑·발코니)과 재미(물탱크) 모두 '첫 시도 → 촬영 → 조정' 루프로 1회 수정 내에 끝남. 번들 여유를 T41로 일부 회복. 위험: 삼각형 누적(T38~T43 합계 +11%) — 다음 기하 추가 전 Near 정점 예산을 정하거나 Mid 거리 근처 건물에서 디테일을 줄이는 LOD 단계 검토 필요. reviewer 훅 대기 계속.
 - 2026-12-07 07:44Z #41 T42 pass | ~20m | DC 101(shot 95/avatar 121/campus 50/lotte 67)/Near9+Mid6(2624) | 판상형 아파트 장변에 층별 발코니 난간 띠(목동 거리 시점 전후 확인). tris +1.5%, audit 0건, perf PASS, totalJS 358.4KB·worker 13.6KB.
 - 2026-12-07 07:42Z #40 FUN-07 pass | ~20m | DC 101(shot 96/avatar 120/campus 50/lotte 67)/Near9+Mid6(2624) | 재미 회차: 옥상 물탱크 정복(충돌·점프 착지·정복 수). 브라우저 검증(구로 옥상: 걸어서 막힘, 달리며 점프로 2개 연속 정복). 첫 시도는 탱크가 높아 점프로 못 올라 높이 조정. audit 0건, perf PASS, totalJS 358.2KB·worker 13.4KB. 해 보는 법: 저층 빌라 옥상(예: 구로 가리봉동)에 내려 하늘색·흰색 물탱크를 향해 Shift+W로 달리며 Space로 뛰면 탱크 위에 올라서고 '🛢️ 물탱크 정복! · n개째'가 뜸(옥상 콤보에도 +1).
 - 2026-12-07 07:39Z #39 T41 pass | ~15m | DC 101(shot 99/avatar 118/campus 50/lotte 67)/Near9+Mid6(2624) | earcut 구멍 처리 코드 제거로 worker 0.4KB·totalJS 0.4KB 확보, 전 건물 삼각화 동일성 검증. 첫 시도에서 outerLen 누락을 비교 테스트가 잡음(빌드는 통과했었음). audit 0건, perf PASS.
