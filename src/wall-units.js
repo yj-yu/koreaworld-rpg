@@ -9,7 +9,7 @@
 // 메시: 본체(0.8×0.6×0.3m) + 팬 그릴 판 + 철제 삼각 받침 2장 병합 InstancedMesh 1개(DC +1), 기본 MeshLambertMaterial(vertexColors), 셰이더 0
 // 워커 바이트 0. [B8] 배치는 생성기(건물마다 yield) — 공용부가 프레임당 3ms(저사양 2ms)까지만 진행해 큰 청크(원본 최대 13~15ms)도 여러 프레임에 나눔
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, roadIndex, mergeParts } from './street-props.js';
+import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts } from './street-props.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
@@ -18,8 +18,8 @@ export const UNIT = { W: 0.8, H: 0.6, D: 0.3, GAP: 0.05, FLOOR: 3.1, BAY: 3.3, C
 // 순수 배치 생성기(three 비의존). own: 이 청크 충돌체, near: 이웃 3×3 충돌체(침범 판정), roads: 이웃 3×3 roadSegs,
 // bAt: near 격자 조회(공용부가 줌, 없으면 만듦). return [{ x, y, z, yaw }] — y = 실외기 바닥, 로컬 +Z = 외벽 바깥 법선
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeUnitsSteps({ coll: own, roads, bAt, H: heightAt, ter: hasTerrain, maxCount = 4000 }) {
-  const on = yield* roadIndex(roads, 6); // [BLDG-A5j] 공용 길 격자(조회 여유 0 → 경계 상자 ±폭/2로 충분, 결과 같음)
+export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain, maxCount = 4000 }) {
+  // [B26] on = 공용 길 색인(ctx.rd, 조회마다 hi 5·6·다리 제외 — 전 roadIndex(roads, 6)과 결과 같음)
   const roadAt = (x, z, pad, maxC) => on(x, z, pad, maxC, 0, 1);
   const inOther = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
 

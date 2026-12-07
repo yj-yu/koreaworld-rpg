@@ -5,7 +5,7 @@
 // 메시: 병합 InstancedMesh 1개(DC +1), 대야는 per-instance morph로만 펼침(src/street-poles.js 변압기와 같은 방식), MeshLambertMaterial(vertexColors), 셰이더 0
 // 공용 src/street-props.js(target 'coll' + withShop, 생성기 compute로 시간 분할)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, roadIndex, mergeParts, groundIndex } from './street-props.js';
+import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, mergeParts, groundIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -14,8 +14,8 @@ export const POT = { STEP: 9, P: 0.35, TUB_P: 0.3, HMAX: 30, MIN_EDGE: 4, SHOP_P
 
 // 반환 [{ x, y, z, yaw, tub }] — 로컬 +Z = 벽 바깥, X = 벽 방향
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placePotsSteps({ coll: own, roads, bAt, shop, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
-  const rd = yield* roadIndex(roads, 6), on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(rm, heightAt, tx, tz); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
+export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
+  const on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(rm, heightAt, tx, tz); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
   // 상가 띠 면(출입구): shop 메시 사각형의 아래 두 정점 A·B
   const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Math.min(q.ax, q.bx) - 2, Math.min(q.az, q.bz) - 2, Math.max(q.ax, q.bx) + 2, Math.max(q.az, q.bz) + 2]); // [BLDG-A5j] 간판과 같은 면 해석
   const out = [];

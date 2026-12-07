@@ -10,7 +10,7 @@
 // 입력: Near 충돌체 건물 항목(워커가 [BLDG-A5i]로 싣는 용도 k) + 이 청크 roadSegs. 길·건물 판정은 워커처럼 이 청크 것만(25m 격자, 도로 경계 상자 ±폭/2 — 같은 식)
 // 근사: 채움·유리 플래그(BFLAG)는 충돌체에 없음 → 채움 아님, 유리는 높이·해시 규칙만(플래그 유리 빠짐). h는 옥상 − min(꼭짓점 지반 평균, 중심 지반)으로 복원(A5h와 같음)
 // 메시: 단위 상자(rooftop-props와 같은 지오메트리, 밑면 포함) InstancedMesh 1개(DC +1) + instanceColor, 반경 850m(저사양 520m, Near 반경)
-import { createStreetProps, pip, run, ring, edge, roadIndex, gridSteps } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge, roadIndex } from './street-props.js';
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
 const AC = lin([0.86, 0.86, 0.82]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
@@ -20,10 +20,13 @@ const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatM
 // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
 export const placeCivic = o => run(placeCivicSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeCivicSteps({ coll: list, own, H: heightAt }) {
+export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) {
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
-  const out = [], B = list.filter(b => b.k !== undefined), onRoad = yield* roadIndex(own, 7, 25), bg = yield* gridSteps(B, b => [b.x0, b.z0, b.x1, b.z1], 25);
-  const free = R => !R.some((x, i) => !(i & 1) && (onRoad(x, R[i + 1]) || bg(x, R[i + 1]).some(o => pip(x, R[i + 1], o.pts))));
+  const out = [], B = list.filter(b => b.k !== undefined), onRoad = yield* roadIndex(own, 7, 25);
+  // [BLDG-A20] 판·기둥 자리 검사(free)는 공용 3×3 입력으로(A5y nit 3: 이 청크 길·건물만 보던 탓에 경계 캐노피 82개가 이웃 청크 도로·건물 위)
+  //   rd = [B26] 공용 길 색인(c ≤ 9, 상자 ±(폭/2 + 0.3)) — hi 7로 전과 같은 등급(c ≤ 7), 조회 여유 0 · bAt = 이웃 3×3 건물 격자(부속·물탱크 제외)
+  //   현관 방향 검사(onRoad 여유 2m)는 워커 grid25와 맞춘 이 청크 색인 그대로
+  const free = R => !R.some((x, i) => !(i & 1) && (rd(x, R[i + 1], 0, 7) || bAt(x, R[i + 1]).some(o => pip(x, R[i + 1], o.pts))));
   const add = (x, y, z, w, h, d, col, ux = 1, uz = 0) => out.push({ x, y, z, yaw: Math.atan2(-uz, ux), s: [w, h, d], col });
   let nb = 0;
   for (const b of B) {

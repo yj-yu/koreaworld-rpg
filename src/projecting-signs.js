@@ -8,7 +8,7 @@
 // 워커 무수정: Near 청크의 shop 메시 정점·collider(byChunk)·roadSegs만 읽음.
 // [B7] 청크 캐시·상가 띠 메시 찾기·충돌체 색인·프레임당 1청크·InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치·지오메트리만
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, roadIndex, mergeParts, ring } from './street-props.js';
+import { createStreetProps, pip, hash, run, mergeParts, ring } from './street-props.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
@@ -19,9 +19,9 @@ export const PSIGN = { SHOP_H: 4.2, W: 0.6, T: 0.25, GAP: 0.15, H0: 1.5, H1: 3, 
 // [BLDG-A5j] 생성기(면 8개마다 yield — 공용 프레임 예산으로 분할). placeSigns = 끝까지 실행한 결과(같음)
 export const placeSigns = o => run(placeSignsSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, roads, bAt, H }) {
+export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, bAt, H }) {
   // 차도 가장자리 안쪽으로 pad 넘게 들어간 점(중심선 거리 < 폭/2 − pad, 다리 제외)
-  const rd = yield* roadIndex(roads, 5), overRoad = (x, z) => rd(x, z, -0.3, 5, 0, 1);
+  const overRoad = (x, z) => rd(x, z, -0.3, 5, 0, 1);
   const out = [];
   let k = 0;
   for (const f of faces) {

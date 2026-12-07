@@ -125,6 +125,11 @@ export const gridIndex = (items, box) => run(gridSteps(items, box));
 
 // [BLDG-A5j] material 기본 = vertexColors Lambert. write 기본: 항목에 s(크기)가 있으면 위치·yaw·크기 compose, 없으면 yaw 회전+위치,
 //   col이 있으면 instanceColor, morph(키 이름)를 주면 그 키가 참인 항목에 morph 0번 = 1(텍스처는 maxCount 행으로 미리 할당). alias: items 별칭 getter
+// [B26] 청크별 이웃 3×3 공용 입력 { roads, blds, bAt, rd } — 모든 소품 레이어가 나눠 씀(전에는 레이어마다 같은 목록·격자를 따로 만들고 길 색인도 4번).
+//   키 = 청크, 유효 = 레이어 서명의 3×3 부분(sig 1~36번: 칸마다 첫 길·길 수·collider 배열·지형)이 같을 때. 진행 중 작업도 공유(먼저 온 레이어가 진행, 나머지는 이어 받음)
+//   rd = 길 색인 하나(c ≤ 9, 상자 ±(폭/2 + 0.3)): 쓰는 곳은 모두 hi(5·6)·다리 제외를 조회 인자로 줌 → 거리·등급 판정이 정확해 전 레이어별 색인(c ≤ 5·6, pad 0·0.3)과 결과 같음
+//   어느 레이어든 반경 밖(+2칸)으로 지우는 청크면 함께 지움(공용 입력은 재계산할 때만 쓰므로 지워져도 다시 만들 뿐)
+const NB = new Map();
 export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, name, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
   const useShop = target === 'shop';
   const mesh = new THREE.InstancedMesh(geometry, material, maxCount);
@@ -179,7 +184,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (budget-- <= 0) { pending = true; return hit?.items || null; }
     // [B8] 진행 중 작업: 서명이 같으면 이어 가고, 바뀌었으면 새로 시작
     let job = hit?.job && same(hit.jobSig, sig) ? hit.job : null;
-    if (!job) { job = chunkJob(tx, tz, shop, rm); stats.jobs++; }
+    if (!job) { job = chunkJob(tx, tz, shop, rm, sig); stats.jobs++; }
     const t0 = performance.now();
     let r = {};
     while (performance.now() < deadline && !(r = job.next()).done); // [BLDG-A5j] 공용 마감이 지났으면 이번 프레임엔 진행 안 함
@@ -189,15 +194,22 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     return r.value;
   }
   // 실제 재계산하는 청크만 이웃 목록 복사·격자 구축(리뷰 nit 2), 단계마다 yield(시간 분할)
-  function* chunkJob(tx, tz, shop, rm) { // [B20] rm: 이 청크 ±12m에 닿는 도로 메시 geometry(groundIndex용) — [B20c] 서명과 같은 목록
-    const own = roadsOf(tx, tz), roads = [], blds = [];
+  function* chunkJob(tx, tz, shop, rm, sig) { // [B20] rm: 이 청크 ±12m에 닿는 도로 메시 geometry(groundIndex용) — [B20c] 서명과 같은 목록
+    const k = `${tx},${tz}`, s = sig.slice(1, 37);
+    let e = NB.get(k), r;
+    if (!same(e?.s, s)) NB.set(k, e = { s, j: near(tx, tz) }); // [B26] 공용 3×3 입력
+    while (!e.v) (r = e.j.next()).done ? e.v = r.value : yield;
+    return yield* compute({ tx, tz, own: roadsOf(tx, tz), coll: collOf(tx, tz), ...e.v, shop, H: heightAt, ter, rm }); // [BLDG-A5v] compute는 모두 생성기(apt-numbers도 생성기로)
+  }
+  function* near(tx, tz) { // [B26] 이웃 목록 복사·건물 격자·길 색인(단계마다 yield — 시간 분할)
+    const roads = [], blds = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       roads.push(...roadsOf(tx + dx, tz + dz)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank) blds.push(b);
       yield;
     }
     const bAt = yield* gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
     yield;
-    return yield* compute({ tx, tz, own, coll: collOf(tx, tz), roads, blds, bAt, shop, H: heightAt, ter, rm }); // [BLDG-A5v] compute는 모두 생성기(apt-numbers도 생성기로)
+    return { roads, blds, bAt, rd: yield* roadIndex(roads, 9, undefined, 0.3) };
   }
 
   // full: 이동·반경·커밋으로 인한 재배치. 아니면(분할 작업 이어 가기만) 끝난 청크가 없을 때 인스턴스 쓰기를 건너뜀
@@ -214,7 +226,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
       for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
     // 반경에서 멀어진 청크 캐시는 버림
-    for (const k of cache.keys()) { const [tx, tz] = k.split(',').map(Number); if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k); }
+    for (const k of cache.keys()) { const [tx, tz] = k.split(',').map(Number); if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // [B26] 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦 — 결과 같음)
     if (!full && !fresh) { placed = prev; return; }
     if (late() && !held) { held = due = pending = true; placed = prev; return; } // [BLDG-C14] 재리뷰3 nit 1: 마감 뒤 인스턴스 쓰기·onRebuild는 다음 프레임 첫머리로(연속 두 번은 미루지 않음 — 굶음 방지)
     held = false;

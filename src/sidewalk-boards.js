@@ -4,13 +4,13 @@
 // 공용 street-props(target 'shop'). InstancedMesh 1개, Lambert, 셰이더 0
 // [BLDG-A5k] 통합본 공용부에 맞춤(civic b3b6cd66과 같은 규칙): 공용 roadIndex(pad 0.3 — 상자 ±(폭/2+0.3)으로 civic 판 격자와 같음)·mergeParts·기본 write·공용 프레임 예산(생성기, 면 8개마다 yield)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, roadIndex, mergeParts, groundIndex } from './street-props.js';
+import { createStreetProps, pip, hash, run, mergeParts, groundIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 export const placeBoards = o => run(placeBoardsSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), roads, bAt, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
-  const on = yield* roadIndex(roads, 5, undefined, 0.3), gy = yield* groundIndex(rm, heightAt, tx, tz), out = []; // [B17] gy: 바닥 네 점 노면·보도 보정 최저값
+export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), rd: on, bAt, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
+  const gy = yield* groundIndex(rm, heightAt, tx, tz), out = []; // [B17] gy: 바닥 네 점 노면·보도 보정 최저값
   let k = 0;
   for (const f of faces) {
     if (++k % 8 === 0) yield;
