@@ -1484,3 +1484,33 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - **실브라우저**(`.agent-shots/a5af/count.py`, HEAD 빌드 대 최종 빌드): 3지점 전 항목·DC 같음. (−1033, −23)은 늘 흔들리는 지점이라 ±1~2(양방향).
 - **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(total 374.9KB, DC 104, 누수 0)
 - **여유**: 384,000 − 383,912 = **88B**. A5al 주차선(+97B)은 여전히 9B 부족. stats 제거(−74B)를 넣으면 들어감.
+
+## A5an 소품 공용 API stats·cache 제거(리드 승인, DECISIONS) + A5al 주차 구획선 합본
+기준 47fc90f5. main.js·streamer.js·chunk-worker 무접촉.
+
+### 변경(전체 staged)
+- **`src/street-props.js`**: 반환 api에서 `stats`(sliceMsMax·rebuildMsMax·jobs)와 `cache` 노출을 없앰.
+  - 측정용 `performance.now()` 두 곳(t0·T0)과 `stats.jobs++`도 함께 삭제. job 선택은 const 하나로 합침.
+  - 내부 `cache` Map은 그대로(청크 캐시 동작 불변). 별칭은 유지.
+  - 사용처 재확인: src·tests·scripts에서 소품 `.stats`·`.cache`를 읽는 곳 없음(남은 `.stats` 사용은 streamer·traffic·landmarks·manifest의 별개 API).
+- **`src/civic-props.js`**: `.agent-shots/a5al-integrate.patch` 적용(3-way, 충돌 없음). 단지 주차 구획선 3cm, maxCount 1600 → 4800. A5am의 법선 `sg*uz`는 유지.
+- **`.agent-shots/a5v-sched.mjs`**(도구, .gitignore 대상이라 커밋 밖 · 로컬 수정):
+  - `m.stats.jobs` 대신 도구가 compute를 감싸 모듈별 호출 수를 셈.
+  - 세는 시점이 바뀌어(일감 생성 → compute 진입) 해시 값이 A5an 이전 기록과 다름. 증명은 같은 도구로 HEAD·새 파일을 비교.
+
+### 바이트(vite 실측, gzip 합)
+| 단계 | totalJS | 여유 |
+|---|---:|---:|
+| 47fc90f5 | 383,912 | 88 |
+| stats·cache 제거 | 383,824 | 176(**−88B**, 예상 −77B) |
+| + A5al 주차선 | **383,919** | **81** |
+
+### 증명
+- **스케줄러**(수정 도구, 47fc90f5 street-props 대 새 파일): 3시나리오 출력 md5 같음 `b2eb23a8…`. 시간 분할·공용 3ms 마감·차례표 불변.
+- **배치**(`a5am-place.mjs all`, a5z0 = 47fc90f5): 2,624청크 중 7종 diff 0.
+  - civic만 38,536 → 69,315(+30,779 = A5al 구획선 수와 정확히 같음 → 기존 항목 유실 없음). 다른 청크는 1,053개(구획선이 있는 청크).
+- **지오메트리**(`a5ag-geo`): 7종 SAME. civic DIFF는 maxCount 4800(인스턴스 버퍼 크기) 때문.
+- **실브라우저**(A5am 최종 빌드 대 합본):
+  - civic만 늘어남: (0,0) 57→66, (−8250, 8750) 146→202, (−1033,−23) 126→146. (1180,−742)는 전 항목 같음.
+  - 다른 종은 같음. (−1033,−23)의 ±1은 늘 흔들리는 지점.
+- **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(total 374.9KB, DC 104, 누수 0).

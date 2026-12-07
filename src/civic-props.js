@@ -56,7 +56,11 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) {
       if (L < 12) continue;
       const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * uz, nz = -sg * ux, /* [BLDG-A5am] sg·dz/L = sg·uz(±1배라 비트 동일) */ qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
       if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9 — 워커 식, [BLDG-A5z] A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽 — 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
-        if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Math.min(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
+        if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Math.min(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
+          // [BLDG-A5ak] 단지 안 주차 구획선(B31 1위 중 구획선만, 절차적 추정 — 실제 주차장 배치 데이터 없음): 현관 칸(캐노피 자리, 약 24m 간격)마다 ±10m에 2.5m 간격 흰 선 9줄(8대),
+          //   벽 앞 3.5~8.5m(캐노피 끝 약 2.4m보다 바깥). 선 = civic 단위 상자 0.12 × 0.03 × 5m([BLDG-A5al] 10cm는 연석처럼 보여 3cm)(같은 메시·색 AC, DC 0)를 선마다 따로: 얇은 rect4 9점 + [BLDG-A5al] 옆 ±2.5m·길이 1/4 지점 rect4 9점(선 위 1/4 점 = 9점 사이 건물 모서리 7건, 옆 2.5m = V자 동 오목부에서 맞은편 변 캐노피(변 앞 ≤ 2.4m)와 겹치던 1건)이 차도(c ≤ 7) 밖·건물 밖이고
+          //   모서리 4점 + 중심 + 양끝 중점 7점의 지면 차 < 0.05m([BLDG-A5al] 0.1에서)일 때만(지형 삼각형이 선 가운데에서 꺾여도 뜨지 않게), 윗면 = 그 최고점 +2cm(밑면 −1cm) — 선마다 지면 높이를 따로 잡아 경사를 따라감
+          for (let e = -10; e <= 10; e += 2.5) { const R = rect4(px + ux * e + nx * 4.8, pz + uz * e + nz * 4.8, 0.06, 2.5, ux, uz), Y = [0, 2, 4, 6, 8, 14, 16].map(i => heightAt(R[i], R[i + 1])), y = Math.max(...Y); y - Math.min(...Y) < 0.05 && free(R) && free(rect4(R[8], R[9], 2.5, 1.25, ux, uz)) && add(R[8], y - 0.01, R[9], 0.12, 0.03, 5, AC, ux, uz); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
         continue;
       }
       if (!onRoad(qx + nx * 3, qz + nz * 3, 2) || !free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) continue;
@@ -80,7 +84,7 @@ export function createCivicProps(o) {
     on = want;
   };
   return createStreetProps({
-    ...o, geometry: buildGeometry(true), maxCount: 1600, radius: [850, 520], move: 80, target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
+    ...o, geometry: buildGeometry(true), maxCount: 4800, /* [BLDG-A5ak·A5al] 주차 구획선 몫 — 전 청크 최악 장면 추정 1,776(반경 안 청크 중심 합)~3,432(청크 반대각 여유 포함), 캐노피 등 기존만으로도 보수 추정 1,610이라 옛 1600은 잘릴 수 있음 */ radius: [850, 520], move: 80, target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
     compute: placeCivicSteps,
     onRebuild: sync,
     onDispose: () => sync([]), // [BLDG-A5v] 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리 — 순서 무관)

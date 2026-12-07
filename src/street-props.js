@@ -19,7 +19,7 @@
 // 분산: 재배치 한 번에 새 청크 compute는 1개, 남으면 다음 프레임에 이어서(pending). 그 1개도 이웃 목록·격자·compute(생성기면) 단계를
 //   프레임당 SLICE ms(기본 3, 저사양 2 — [BLDG-A5j] 모든 소품 모듈 합계)까지만 진행 — 끝나기 전엔 그 청크의 이전 결과(없으면 빈 것)를 씀
 // 재배치 조건: 반경 변경 · move(m) 이상 이동 · 청크 커밋 수 변화 후 0.5초
-// 반환: { mesh, update(dt, pos), items, cache, stats: { sliceMsMax, rebuildMsMax, jobs }, dispose(extra?) }
+// 반환: { mesh, update(dt, pos), items, dispose(extra?) } — [BLDG-A5an] 디버그용 stats·cache 노출 제거(DECISIONS, −77B)
 // 보조: pip(x, z, pts) · gridIndex(items, box) · hash(x, z) · key(i, j) · CELL(20) · CS(500)
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -149,7 +149,6 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
 
   const cache = new Map();
   let bx, bz, lastCommit, sinceRebuild = Infinity, radius = 0, disposed = false, placed = [], budget = 0, pending = false, deadline = 0, fresh = false, due = false, held = false;
-  const stats = { sliceMsMax: 0, rebuildMsMax: 0, jobs: 0 };
   const ter = (x, z) => streamer.hasTerrainAt(x, z);
   const roadsOf = (tx, tz) => [...streamer.roadWaysAround(tx * CS + CS / 2, tz * CS + CS / 2, 1)];
   const collOf = (tx, tz) => coll.byChunk?.get(`${tx},${tz}`) || [];
@@ -182,12 +181,9 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (same(hit?.sig, sig)) return hit.items;
     if (budget-- <= 0) { pending = true; return hit?.items || null; }
     // [B8] 진행 중 작업: 서명이 같으면 이어 가고, 바뀌었으면 새로 시작
-    let job = hit?.job && same(hit.jobSig, sig) ? hit.job : null;
-    if (!job) { job = chunkJob(tx, tz, shop, rm, sig); stats.jobs++; }
-    const t0 = performance.now();
+    const job = hit?.job && same(hit.jobSig, sig) ? hit.job : chunkJob(tx, tz, shop, rm, sig);
     let r = {};
     while (performance.now() < deadline && !(r = job.next()).done); // [BLDG-A5j] 공용 마감이 지났으면 이번 프레임엔 진행 안 함
-    stats.sliceMsMax = Math.max(stats.sliceMsMax, performance.now() - t0);
     if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, job, jobSig: sig }); return hit?.items || null; }
     cache.set(k, { sig, items: r.value }); fresh = true;
     return r.value;
@@ -213,7 +209,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
 
   // full: 이동·반경·커밋으로 인한 재배치. 아니면(분할 작업 이어 가기만) 끝난 청크가 없을 때 인스턴스 쓰기를 건너뜀
   function rebuild(x, z, full) {
-    const T0 = performance.now(), prev = placed;
+    const prev = placed;
     placed = []; budget = held ? 0 : 1; pending = false; // [BLDG-C14] 미뤄 둔 쓰기 프레임엔 새 청크 진행 없이 쓰기부터
     fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
     const shops = useShop || withShop ? new Map() : null, rms = []; // [B20c] 도로 메시 목록(ground 레이어만, 서명·rm 공용) · [BLDG-A5v] 상가 띠 Map과 한 번의 순회로(같은 순서·같은 조건)
@@ -237,7 +233,6 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     mesh.computeBoundingSphere();
     onRebuild?.(placed, x, z, radius);
     bx = x; bz = z;
-    stats.rebuildMsMax = Math.max(stats.rebuildMsMax, performance.now() - T0);
   }
 
   function update(dt, p) {
@@ -258,7 +253,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   }
 
   const api = {
-    mesh, update, cache, stats,
+    mesh, update,
     get items() { return placed; },
     dispose() {
       if (disposed) return;
