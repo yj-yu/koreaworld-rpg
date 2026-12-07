@@ -55,11 +55,11 @@ export function ring(P, H) {
   }
   return [cx / n, cz / n, s, n, gs, gmin];
 }
-// 길 세그먼트 격자(경계 상자 ±폭/2, c ≤ maxC, 칸 C m): 반환 on(x, z, d, hi, lo, noBridge) = c가 lo~hi인 길(noBridge면 다리 제외)의 중심선 거리 < 폭/2 + d
-export function* roadIndex(roads, maxC, C) {
+// 길 세그먼트 격자(경계 상자 ±(폭/2 + pad), c ≤ maxC, 칸 C m): 반환 on(x, z, d, hi, lo, noBridge) = c가 lo~hi인 길(noBridge면 다리 제외)의 중심선 거리 < 폭/2 + d
+export function* roadIndex(roads, maxC, C, pad = 0) { // [BLDG-A5k] pad: 조회 여유를 상자에도(입간판 +0.3m — civic 판과 같은 격자 판정)
   const segs = [];
   for (const r of roads) { if (r.c <= maxC && r.pts?.length > 1) for (let i = 1; i < r.pts.length; i++) segs.push([...r.pts[i - 1], ...r.pts[i], r.w / 2, r.c, r.bridge]); if (segs.length % 64 < 2) yield; }
-  const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw]) => [Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw], C);
+  const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw]) => [Math.min(ax, bx) - (hw + pad), Math.min(az, bz) - (hw + pad), Math.max(ax, bx) + (hw + pad), Math.max(az, bz) + (hw + pad)], C);
   return (x, z, d = 0, hi = 9, lo = 0, nb) => at(x, z).some(([ax, az, bx, bz, hw, c, br]) => c >= lo && c <= hi && !(nb && br) && segD(x, z, ax, az, bx, bz) < hw + d);
 }
 // 색 부품 [geometry, rgb, x, y, z] 목록 → 지오메트리 하나(비색인 부품이 있으면 전부 비색인). fold [k, x, y, z]: k번 부품부터 정점을 한 점으로 접고 morph 0번(상대값)이 펼친 위치

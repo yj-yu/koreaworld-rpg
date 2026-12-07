@@ -1,7 +1,9 @@
 // [BLDG-A5i] 교회 첨탑·학교/공공 현관 캐노피·국기 게양대 — 절차적 추정(실측 아님). 워커 [BLDG-B]·[BLDG-B3]·[BLDG-A5c] 블록(c2a5ce63, 워커 가드로 제거)을 메인 스레드 공용 API로 되살림
 // 규칙(원래 그대로):
 //   첨탑: 종교(k=5)·비채움·비유리·h 6~25m·해시 r2<0.6 → 중심~꼭짓점0 중간에 첫 변 방향 3.2m각 탑(높이 4+0.3h, 외벽 팔레트 색) + 십자가(세로 0.3×3.4, 가로 1.7×0.3)
-//        탑 자리는 지붕 변에서 2.3m 안(insideWithMargin). 원래 탑 충돌체(착지)는 생략 — 공용 API가 충돌체를 추가하지 않음(보고 참고)
+//        탑 자리는 지붕 변에서 2.3m 안(insideWithMargin). [재리뷰 important 1] 탑 충돌체(워커판과 같은 rect4 1.6m·상자 ±2.3m·top=탑 꼭대기)를
+//        소속 bx/bz를 단 옥상 부속으로 그 청크 충돌 목록(streamer ChunkCollider 배열)에 넣음 → roofAt 착지·보행 push 막힘, 지상 목록(_gNum)은 bx 제외 그대로.
+//        목록이 교체(청크 해제·재빌드)되면 함께 사라지고, 새 목록은 서명이 바뀌어 다시 계산·추가. 같은 목록 재계산 땐 spire 표시 항목을 먼저 지움
 //   캐노피: 학교·공공(k=4·7) 정면 — 외벽 루프 순서로 12m+ 변 중 처음으로 (변 중점 바깥 4.5m가 길 폭+2m 안) & 판 사각형(바깥 0.05m·반폭 2.5·반깊이 1.45)이
 //        도로·건물에 안 걸리는 변 중앙, 1층 층고선(지면 2.6m 이상)에 5×0.3×3m 판(밑면 포함). 비채움·h≥6·옥상−(최저 지반−1.2)>6일 때만(워커 detailFacade)
 //   게양대: 공공(k=7) 캐노피 옆(변 방향 3.3/4.4/5.5m, 외벽 3m 앞) 0.15m×9m 기둥 3본, 네 모서리가 도로·건물 밖일 때만, 밑면은 네 모서리 지반 최고점
@@ -22,6 +24,7 @@ export function* placeCivicSteps({ list, own, heightAt }) {
   const out = [], B = list.filter(b => b.k !== undefined), onRoad = yield* roadIndex(own, 7, 25), bg = yield* gridSteps(B, b => [b.x0, b.z0, b.x1, b.z1], 25);
   const free = R => !R.some((x, i) => !(i & 1) && (onRoad(x, R[i + 1]) || bg(x, R[i + 1]).some(o => pip(x, R[i + 1], o.pts))));
   const add = (x, y, z, w, h, d, col, ux = 1, uz = 0) => out.push({ x, y, z, yaw: Math.atan2(-uz, ux), s: [w, h, d], col });
+  out.coll = []; // 첨탑 충돌체(옥상 부속 형식)
   let nb = 0;
   for (const b of B) {
     const k = b.k;
@@ -36,6 +39,7 @@ export function* placeCivicSteps({ list, own, heightAt }) {
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
       add(tx, top, tz, 3.2, th, 3.2, W5[Math.floor(rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2)], ux, uz);
       add(tx, top + th, tz, 0.3, 3.4, 0.3, AC); add(tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC, ux, uz);
+      out.coll.push({ pts: rect4(tx, tz, 1.6, 1.6, ux, uz), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, bx: b.x0, bz: b.z0, spire: 1 });
       continue;
     }
     if (h < 6 || top - (gmin - 1.2) <= 6) continue; // 워커 detailFacade
@@ -55,5 +59,10 @@ export function* placeCivicSteps({ list, own, heightAt }) {
 
 export const createCivicProps = o => createStreetProps({
   ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 600, radius: [850, 520], move: 80, target: 'coll',
-  compute: ({ coll: list, own, H }) => placeCivicSteps({ list, own, heightAt: H }),
+  *compute({ coll: list, own, H }) {
+    const out = yield* placeCivicSteps({ list, own, heightAt: H });
+    for (let i = list.length; i--;) if (list[i].spire) list.splice(i, 1); // 같은 목록 재계산: 이전 탑 충돌체 제거
+    list.push(...out.coll); // byChunk·_byNum이 같은 배열을 공유 → 착지·보행 판정에 바로 반영(_gNum은 bx라 무관)
+    return out;
+  },
 });

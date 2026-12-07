@@ -4,12 +4,8 @@
 // 옥상 정보는 Near 충돌체만 읽음(워커 무수정):
 //   건물 항목(bx·tank 없음, ridge 없음 = 평지붕): pts·x0~z1·top → 중심(꼭짓점 평균)·부호 면적·건물 해시(워커 hr과 같은 식)는 그대로 복원
 //   옥상 부속(bx/bz = 소속 건물 x0/z0): 물탱크(tank) → 점유 원 [중심, 한 변], 옥탑방(top = 옥상+2.4) → [중심, 2.6], 파라펫 띠(top = 옥상+1)
-// 근사(워커에만 있는 정보): 용도 k=2(다세대)·높이 h·채움/기와 여부 → 평지붕(ridge 없음)·높이 6~20m(옥상 − min(꼭짓점 지반 평균, 중심 지반) = 워커 h 복원)·면적 40㎡+이고
-//   (a) 옥상 부속(물탱크·옥탑방·파라펫 띠)이 하나 이상 있거나 — 워커가 다세대·저층 아파트 평지붕에만 만듦
-//   (b) 부속이 없지만 건물 해시 hv(워커 hr(11,13)) ≥ 0.7(워커가 물탱크를 시도 안 함) 또는 hv < 0.7이어도 워커의 물탱크 검사가 실패하는 자리
-//       — 둘 다 "다세대인데 부속이 없을 수 있는" 경우라 포함(구분 불가). 물탱크가 들어갈 자리인데 없으면 대상 아님
-//   대표 12청크 검증(.agent-shots/a5h-check.mjs, 실제 k·h·채움·기와 조건과 비교): 원래 배치 100% 재현, 근사 배치의 78.5%가 원래 규칙과 일치(나머지는 다세대 아닌 평지붕에 놓인 것).
-//   빗나감(남는 21.5%): 6~20m 평지붕 상가·공공 등(b에서 섞임), 저층 아파트(k=1, h<15, a에서 섞임)
+// 대상: 충돌체 용도 k=2(다세대, 워커 [BLDG-A5i]가 실음)·평지붕(ridge 없음)·높이 6~20m(옥상 − min(꼭짓점 지반 평균, 중심 지반) = 워커 h 복원)·면적 40㎡+
+//   [재리뷰 important 4] 이전의 용도 추론(옥상 부속 유무·물탱크 시도 실패) 폴백은 제거. 남은 근사: 채움 플래그(충돌체에 없음)
 //   실외기 점유 원: 충돌체가 없어 워커와 같은 해시 규칙으로 다시 계산. 다른 건물 판정은 같은 청크가 아니라 이웃 3×3 충돌체 건물로(경계 근처에서 조금 더 엄격)
 // 메시: 단위 상자(밑면 없음, 윗면 0.8배 — 워커 box와 같은 음영) InstancedMesh 1개(DC +1) + instanceColor, 반경 450m(저사양 300m)
 import * as THREE from './three-ns.js';
@@ -57,14 +53,7 @@ export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
     const top = b.top, own = parts.get(b.x0 + ',' + b.z0) || [];
     const inR = (x, z, r) => [-r, 0, r].some(a => [-r, 0, r].some(c => bAt(x + a, z + c).some(o => o !== b && o.pts !== P && pip(x + a, z + c, o.pts))));
     if (info) { const I = info(b); if (!I || I.k !== 2 || I.fill || I.giwa || I.h < 6 || I.h >= 20) continue; }
-    else {
-      const h = top - Math.min(gs / n, heightAt(cx, cz)), hv = hr(11, 13);
-      if (h < 6 || h >= 20) continue;
-      if (!own.length && hv < 0.7) { // 워커가 물탱크를 시도했는데 없음 → 그 시도가 실패하는 자리면 다세대일 수 있음(포함), 성공할 자리면 대상 아님(워커 T33 물탱크 검사 그대로)
-        const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n), px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45, sz = 1.2 + hv * 0.8;
-        if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4) && [-1, 1].every(a => [-1, 1].every(c => insideWithMargin(P, n, px + a * sz / 2, pz + c * sz / 2, 0.25))) && !inR(px, pz, sz * 0.5)) continue;
-      }
-    }
+    else { const h = top - Math.min(gs / n, heightAt(cx, cz)); if (b.k !== 2 || h < 6 || h >= 20) continue; } // [재리뷰 important 4] 충돌체 용도 k=2(다세대)만 — 물탱크 시도 추론 폴백 제거
     // 점유 원: 중앙 코어 근사 · 물탱크 · 옥탑방 · 실외기(워커와 같은 순서)
     const O = [[cx, cz, Math.min(b.x1 - b.x0, b.z1 - b.z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, c, q]) => Math.hypot(x - a, z - c) > q + r);
     for (const p of own) if (p.tank) O.push([(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0]);

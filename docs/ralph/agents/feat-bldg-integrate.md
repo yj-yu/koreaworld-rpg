@@ -372,3 +372,82 @@ B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 �
 ### 남은 점
 - 마감 직전에 시작한 단계 하나가 길면 그 프레임이 최대 ~5ms까지 간다. 옥상 `inR` 9칸 조회나 실외기 건물 1동이 그런 예다. 더 줄이려면 단계를 잘게 나눠야 하는데, 해당 모듈의 yield 간격 조정이라 이번에는 하지 않았다.
 - 우선순위가 tick 순서라, 커밋 직후에는 뒤쪽 모듈(옥상·첨탑·화분)이 몇 프레임 늦게 채워진다. 측정상 수십 프레임 이내였다.
+
+## A5k civic B11 입간판 병합(공용 스케줄러·보조에 맞춤)
+
+- 2026-12-07 | `git merge --no-commit origin/feat/bldg-civic`(b3b6cd66 B11 + 문서 B10·B12) | build 0 · audit 0/0 · 기준선 exit 0 · perf: 1회차 `Avatar geometry leak: 119 -> 120` 실패, 재실행 2회 연속 exit 0(DC 101, zero-hitch 누수 0) — 지연 소품 청크 로딩 시점과 아바타 누수 측정 구간이 겹친 시점성 편차로 추정(재현 안 됨, 기록만) · totalJS 371.9KB(+0.3) · worker 14.9KB | 완료
+
+**충돌 해결:**
+- `src/alley-pots.js`: 통합본 판을 유지했다. segD는 공용 `street-props.js`에서 이미 export된다(civic 판의 `export const segD`는 버림).
+- `src/main.js`: bundle import 목록을 합쳤다(rooftop·civic·boards 모두).
+- `street-props-bundle.js`: 자동 병합, export 둘 다 유지.
+- civic의 street-props.js는 병합 범위에 없었다(civic은 B11에서 이 파일을 바꾸지 않음). 통합본 판 그대로다.
+
+**`src/sidewalk-boards.js` 정리:**
+- 규칙(해시 30%, 벽 1.1m 앞, 네 모서리·중심 판정, 색)은 그대로다.
+- `placeBoardsSteps` 생성기(면 8개마다 yield), 공용 `roadIndex(roads, 5, , 0.3)`, `mergeParts`, 기본 write(yaw+col), `alias: 'boards'`, ctx `H`·`ter`를 쓰도록 바꿨다.
+- 재질은 기본 vertexColors Lambert이고, 지오메트리에 흰색 color 속성을 붙여 렌더는 같다. 원래 판은 비색인 변환을 했고 지금은 색인 그대로지만, 삼각형은 같다.
+- **검증** `.agent-shots/a5k-place.mjs all`: civic 판 사본(`.agent-shots/a5k0/`)과 비교했다. 서울 2,624청크에서 입간판 **67,222 전부 동일**하고, 기존 6종도 그대로 동일하다.
+
+### 공용부 API 변경점(civic이 통합본 street-props.js를 다시 받을 때 — A5j·A5k 누적)
+- `createStreetProps`:
+  - `material` 생략 = vertexColors Lambert.
+  - `write` 생략 시: 항목 `s` → 위치·yaw·크기 compose, `s` 없음 → `makeRotationY(yaw)`+위치. `col` → setColorAt. `morph: '키'` → 그 키가 참이면 morph 0번 = 1(maxCount 행 미리 할당).
+  - `alias: '이름'`은 `items` 별칭 getter.
+  - `heightAt`을 받으면 compute ctx에 `H`(heightAt)와 `ter(x, z)`(지형 로딩)가 추가된다. 그래서 생성 함수는 `o => createStreetProps({ ...o, name, … })`로 쓰면 된다.
+- **공용 프레임 예산:** 모든 모듈 합계가 프레임당 3ms(저사양 2ms)다. 마감이 지나면 분할 단계·전체 재배치를 다음 프레임으로 미루고, 우선순위는 tick 호출 순서다. **compute는 생성기로 yield할 것** — 동기 compute는 한 단계라 끊을 수 없다(재리뷰 nit 2).
+- 새 export:
+  - `segD`(점–선분 거리)
+  - `run(gen)`
+  - `isBldg(b)`
+  - `ring(P, H?)` → [cx, cz, 면적×2, n, 지반 합, 최저 지반]
+  - `edge(P, i, n)` → [xi, zi, dx, dz, L, xj, zj]
+  - `roadIndex(roads, maxC, C?, pad?)` → `on(x, z, d, hi, lo, noBridge)`: 생성기, 상자 ±(폭/2+pad)
+  - `mergeParts([[geo, rgb, x, y, z]…], fold?)`
+  - `gridSteps(items, box, C?)`: 칸 크기 인자
+- alley-pots는 segD를 export하지 않는다. `street-props.js`에서 가져올 것.
+- 상수 객체(UNIT·PSIGN·POT·POLE·WIRE)는 export를 유지한다. 내부는 지역 const다.
+- 간판 항목에 `s: [1, h, 1]`이 추가됐다.
+
+## 재리뷰(bldg-integrate-recheck.md) important 1·4 — 이관 코드 수정
+
+- 2026-12-07 | `src/civic-props.js`·`src/rooftop-props.js` | build 0 · audit 0/0 · 기준선 exit 0 · perf exit 0(DC 101, zero-hitch 누수 0, totalJS 371.9KB) | 완료
+
+### important 1 첨탑 충돌체
+- 배치 때 워커판(c2a5ce63 `cb(rect4(tx,tz,1.6,1.6,u), tx, tz, 2.3, top+th)`)과 같은 충돌체를 만든다.
+  - 형태: pts 회전 사각형 반폭 1.6m, 상자 ±2.3m, top = 탑 꼭대기.
+  - 소속 표시 `bx/bz`(교회 x0/z0)와 `spire: 1`을 단다.
+- civic compute 끝에서 그 청크의 충돌 목록 배열(`coll.byChunk`·`_byNum`이 공유하는 streamer ChunkCollider 배열)에 넣는다.
+  - 지상 목록 `_gNum`은 setChunk 때 bx 제외 복사본이라 그대로다(A5f 규칙 유지).
+  - 청크 해제·재빌드로 목록이 바뀌면 함께 사라진다. 새 목록은 서명이 바뀌어 다시 계산·추가된다.
+  - 같은 목록을 재계산하면 `spire` 항목을 먼저 지운다. 탑 항목은 항상 배열 끝에 있어서, 다른 모듈의 진행 중 순회 위치를 밀지 않는다.
+- 다른 소품 모듈은 bx 항목을 이미 제외한다(blds·isBldg). 옥상 소품은 parts로 묶이지만 교회는 k≠2라 무관하다.
+- **재현 c_2_1 (1313.883, 753.450)** — 노드 `.agent-shots/recheck1.mjs`, 실제 ChunkCollider:
+
+  | | `roofAt(…, 200)` | 탑 중간 높이(62.65m) `push` | 지상 `push`(y 생략) |
+  |---|---|---|---|
+  | 전 | 58.944 | 충돌 없음 | — |
+  | 후 | **66.364** | **충돌(hit.b.top 66.364 = 탑)** | 탑 무시(bx 제외) |
+
+- **브라우저** `.agent-shots/recheck1-browser.py`:
+  - 게임에서 `roofAt` 66.364, 2,1 청크 목록에 탑 1개.
+  - ±200m 왕복 재배치 6회 뒤에도 1개(중복 없음), 목록 길이 465 그대로.
+  - 탑 위 80m에서 떨어뜨리면 **66.364m에 착지**.
+- 배치 결과는 그대로다(a5i-check 12청크 6/6·14/14·6/6).
+
+### important 4 옥상 화분 용도
+- 런타임 경로에서 충돌체 `b.k === 2`(다세대)만 대상으로 한다. 이전의 용도 추론 폴백(옥상 부속 유무·워커 물탱크 시도 실패 추정)은 삭제했다.
+- 남은 근사는 채움 플래그 1개뿐이다(충돌체에 없음).
+- **측정** `.agent-shots/a5h-check.mjs all`(실제 k·h·채움·기와 조건과 비교), 서울 2,624청크:
+
+  | | 근사 배치 | 원래 규칙 배치 | 일치 | 정밀도(근사 중 일치) | 재현율(원래 중 재현) |
+  |---|---|---|---|---|---|
+  | 전(폴백) | 227,259 | 190,611 | 190,545 | 83.8% | 100.0% |
+  | **후(k=2)** | **199,723** | 190,611 | 190,545 | **95.4%** | 100.0%(99.97%) |
+
+- c_0_0 (465.929, 187.367) k=3 상업 옥상의 화분은 사라졌다(근처 근사 배치 0).
+- 남은 4.6% 초과분: 채움(fill) 건물, 그리고 h 복원값이 경계(6·20m)에서 실제 h와 엇갈리는 경우.
+
+### nit 2(기록만)
+- 동기 compute 한 번은 중단할 수 없다는 지적은 A5j에서 공용 프레임 예산과 전봇대·간판·입간판 생성기화로 대부분 해소했다.
+- 남은 것: 생성기 한 단계(예: 옥상 4동, 실외기 1동)가 마감을 넘기면 그 단계는 끝까지 간다(측정 최대 ~5ms). 실기기 프레임 시간은 측정하지 않았다.

@@ -7,3 +7,4 @@ export { createWallUnits } from './wall-units.js';
 export { createRooftopProps } from './rooftop-props.js'; // [BLDG-A5h] 옥상 화분·대야·평상
 export { createCivicProps } from './civic-props.js'; // [BLDG-A5i] 교회 첨탑·현관 캐노피·국기 게양대
 export { createAlleyPots } from './alley-pots.js';
+export { createSidewalkBoards } from './sidewalk-boards.js';
