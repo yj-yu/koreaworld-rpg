@@ -313,9 +313,9 @@ function inLandmarkPlaza(x, z) {
 }
 
 // [T47] 단색 세로 사각면: (xa,za)→(xb,zb) 변을 y0~y1로 세움, 무창 텍셀(0.06). d 생략 시 버퍼 기본 detail
-function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d) {
-  const a = B.v(xa, y0, za, nx, 0, nz, r, g, b, 0.06, 0.06, d), c = B.v(xb, y0, zb, nx, 0, nz, r, g, b, 0.06, 0.06, d);
-  const e = B.v(xb, y1, zb, nx, 0, nz, r, g, b, 0.06, 0.06, d), f = B.v(xa, y1, za, nx, 0, nz, r, g, b, 0.06, 0.06, d);
+function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d, u1 = 0.06, v0 = 0.06, v1 = v0, u0 = 0.06) { // [T57] 선택 UV(u0..u1 × v0..v1)
+  const a = B.v(xa, y0, za, nx, 0, nz, r, g, b, u0, v0, d), c = B.v(xb, y0, zb, nx, 0, nz, r, g, b, u1, v0, d);
+  const e = B.v(xb, y1, zb, nx, 0, nz, r, g, b, u1, v1, d), f = B.v(xa, y1, za, nx, 0, nz, r, g, b, u0, v1, d);
   B.tri(a, c, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
 }
 
@@ -701,6 +701,11 @@ function buildChunkMesh(buf, lod) {
           lo = st;
         }
       }
+      if (k === 6 && isNear && !glass && !isFill && L >= 7 && street(xi + dx / 2 + nx * 6, zi + dz / 2 + nz * 6, 2)) {
+        // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 변 중앙 폭 ≤5m·높이 ≤4.2m 회색 0.3m 교차 톤 슬랫, detB(근거리 전용·추가 DC 0)
+        const mx = xi + dx / 2 + nx * 0.06, mz = zi + dz / 2 + nz * 0.06, w = Math.min(2.5 / L, 0.22), ya = heightAt(mx, mz), yb = ya + Math.min(4.2, h * 0.55);
+        for (let y = ya, t = 0.56; y < yb; y += 0.3, t = 1.06 - t) wq(detB, mx - dx * w, mz - dz * w, mx + dx * w, mz + dz * w, y, Math.min(y + 0.3, yb), nx, nz, t, t + 0.02, t + 0.04, 2);
+      }
       const sideWall = slabW > 0 && Math.abs(dx * slabAx + dz * slabAz) / L < 0.5 && L <= slabW * 1.25;
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const r0 = wc[0] * shade * sw, g0 = wc[1] * shade * sw, b0 = wc[2] * shade * sw;
@@ -752,6 +757,8 @@ function buildChunkMesh(buf, lod) {
           if (y1 > facadeTop - 0.2) break;
           if (y0 < ge) continue;
           wq(detB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
+          // [T57] 난간 위~윗층 슬래브 0.35m 아래 가로 유리 띠(확장 발코니 창, 절차적 추정) — glassB 재사용·창 칸 UV로 실내 시차
+          wq(glassB, xi + ox / 2, zi + oz / 2, xj + ox / 2, zj + oz / 2, y1, Math.min(y0 + floorA - 0.35, facadeTop), nx, nz, 0.78, 0.85, 0.92, undefined, Math.round(L / 1.6), 0.2, 0.96, 0);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
           const e = detB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = detB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           const a2 = detB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = detB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
