@@ -23,6 +23,20 @@ if (!fs.existsSync(IN_WORLD) || !fs.existsSync(IN_HEIGHT) || !fs.existsSync(IN_C
 
 const t0 = Date.now();
 const W = JSON.parse(fs.readFileSync(IN_WORLD, 'utf8'));
+const existingManifest = path.join(OUT_DIR, 'manifest.json');
+if (fs.existsSync(existingManifest)) {
+  const existing = JSON.parse(fs.readFileSync(existingManifest, 'utf8'));
+  const prior = existing.grid;
+  const grid = W.grid;
+  if (existing.stats?.districts === 25 && (
+    grid.x0 > prior.x0 || grid.z0 > prior.z0 ||
+    grid.x0 + (grid.nx - 1) * grid.cell < prior.x0 + (prior.nx - 1) * prior.cell ||
+    grid.z0 + (grid.nz - 1) * grid.cell < prior.z0 + (prior.nz - 1) * prior.cell
+  )) {
+    console.error(`The grid in ${IN_WORLD} does not cover the existing Seoul dataset. Use scripts/build-seoul-25gu.mjs with the full city sources.`);
+    process.exit(1);
+  }
+}
 const hRaw = fs.readFileSync(IN_HEIGHT);
 const cRaw = fs.readFileSync(IN_COVER);
 const H16 = new Int16Array(hRaw.buffer, hRaw.byteOffset, hRaw.byteLength / 2);

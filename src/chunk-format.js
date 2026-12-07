@@ -179,24 +179,41 @@ export function decodeChunk(buf) {
  * 원거리 HLOD 스카이라인 블록 인코더/디코더 (2.5km~15km 단일 draw call)
  * blocks: [{ cx, cz, w, d, h, r, g, b, kind }]
  */
+// [SENTINEL-11] 헤더 u16 flags bit0(HLOD_FLAG_YAW): kind 바이트 상위 5비트에 방위(0..π/2, 32단계) 패킹 — 회전 최소 외접 사각형 블록
+export const HLOD_FLAG_YAW = 1;
+const HLOD_YAW_STEPS = 32;
+export function normalizeHlodYaw(w, d, yaw) {
+  let a = yaw % Math.PI; if (a < 0) a += Math.PI;
+  if (a >= Math.PI / 2) { a -= Math.PI / 2; const t = w; w = d; d = t; }
+  let step = Math.round(a / (Math.PI / 2) * HLOD_YAW_STEPS);
+  if (step >= HLOD_YAW_STEPS) { step = 0; const t = w; w = d; d = t; }
+  return { w, d, step, yaw: step * (Math.PI / 2) / HLOD_YAW_STEPS };
+}
+
 export function encodeHLOD(blocks) {
+  const withYaw = blocks.some(b => b.yaw !== undefined);
   const buf = new ArrayBuffer(12 + blocks.length * 24);
   const dv = new DataView(buf);
   let o = 0;
   dv.setUint32(o, HLOD_MAGIC, true); o += 4;
   dv.setUint16(o, CHUNK_VERSION, true); o += 2;
-  dv.setUint16(o, 0, true); o += 2;
+  dv.setUint16(o, withYaw ? HLOD_FLAG_YAW : 0, true); o += 2;
   dv.setUint32(o, blocks.length, true); o += 4;
   for (const b of blocks) {
+    let w = b.w, d = b.d, kindByte = b.kind & 255;
+    if (withYaw) {
+      const n = normalizeHlodYaw(w, d, b.yaw || 0);
+      w = n.w; d = n.d; kindByte = (b.kind & 7) | (n.step << 3);
+    }
     dv.setFloat32(o, b.cx, true); o += 4;
     dv.setFloat32(o, b.cz, true); o += 4;
-    dv.setFloat32(o, b.w, true); o += 4;
-    dv.setFloat32(o, b.d, true); o += 4;
+    dv.setFloat32(o, w, true); o += 4;
+    dv.setFloat32(o, d, true); o += 4;
     dv.setFloat32(o, b.h, true); o += 4;
     dv.setUint8(o, b.r & 255); o += 1;
     dv.setUint8(o, b.g & 255); o += 1;
     dv.setUint8(o, b.b & 255); o += 1;
-    dv.setUint8(o, b.kind & 255); o += 1;
+    dv.setUint8(o, kindByte); o += 1;
   }
   return buf;
 }
@@ -205,6 +222,7 @@ export function decodeHLOD(buf) {
   const dv = new DataView(buf);
   let o = 0;
   if (dv.getUint32(o, true) !== HLOD_MAGIC) throw new Error('Invalid HLOD magic');
+  const withYaw = !!(dv.getUint16(6, true) & HLOD_FLAG_YAW);
   o += 8;
   const count = dv.getUint32(o, true); o += 4;
   const out = new Array(count);
@@ -217,8 +235,10 @@ export function decodeHLOD(buf) {
     const r = dv.getUint8(o); o += 1;
     const g = dv.getUint8(o); o += 1;
     const b = dv.getUint8(o); o += 1;
-    const kind = dv.getUint8(o); o += 1;
-    out[i] = { cx, cz, w, d, h, r, g, b, kind };
+    const kb = dv.getUint8(o); o += 1;
+    out[i] = withYaw
+      ? { cx, cz, w, d, h, r, g, b, kind: kb & 7, yaw: (kb >> 3) * (Math.PI / 2) / HLOD_YAW_STEPS }
+      : { cx, cz, w, d, h, r, g, b, kind: kb, yaw: 0 };
   }
   return out;
 }

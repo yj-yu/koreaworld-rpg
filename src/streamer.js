@@ -6,6 +6,7 @@ import {
   decodeTerrainTile, decodeTerrainOverview,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
+import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
@@ -381,18 +382,25 @@ uniform sampler2D tR01GranN;`)
 }
 
 // Apply granite only to sidewalk ribbons marked by the worker.
-function installRoadDetail(mat, u) {
+function installRoadDetail(mat, u, plazaOrigin = null) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     r01InjectVertex(shader);
+    if (plazaOrigin) shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
 uniform float uR01Walk;
+uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  float r01Walk = uR01Walk * vR01Detail;
+  ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
+  // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
+  float plazaMask = smoothstep(38.0, 44.0, plaza.x)
+    * (1.0 - smoothstep(100.0, 114.0, plaza.x))
+    * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));
+  float r01Walk = uR01Walk * plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
   vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
   vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
   if ( r01Walk > 0.001 ) {
@@ -407,7 +415,7 @@ uniform sampler2D tR01WalkN;`)
     normal = normalize( mix( normal, nv, r01Walk ) );
   }`);
   };
-  mat.customProgramCacheKey = () => 'r01-road-detail-v1';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -500,6 +508,9 @@ export class ChunkCollider {
 }
 
 // ── 원거리 HLOD 스카이라인 (2.5km~15km 단일 InstancedMesh + 활성 Near/Mid 청크 마스킹) ──
+// [SENTINEL-11] ① 블록은 회전 최소 외접 사각형(yaw)으로 배치(축정렬 AABB 대비 체적 ~2.1배 과대 → 실건물 감싸는 회색 프리즘 제거)
+//               ② 블록이 걸치는 모든 청크에 등록, 그중 하나라도 로드되면 숨김(참조 카운트) → 미로드 이웃 청크 블록이
+//                  로드된 청크 경계로 삐져나와 실건물을 덮던 잔류(창문 미표시 회색 박스 + 모서리 1열 창문) 제거
 function buildHLODMesh(scene, blocks) {
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -507,37 +518,52 @@ function buildHLODMesh(scene, blocks) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.04 });
   const im = new THREE.InstancedMesh(geo, mat, blocks.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0);
   const c = new THREE.Color();
   const byChunk = new Map();
+  const blockChunks = new Array(blocks.length);
+  const loadRefs = new Uint8Array(blocks.length);
   const masked = new Uint8Array(blocks.length);
   const chunkMasked = new Set();
   let maskedCount = 0;
+  const ckOf = (tx, tz) => (tx + 32768) * 65536 + (tz + 32768);
 
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
+    const yaw = b.yaw || 0;
     const y = heightAt(b.cx, b.cz) - 1.5;
     p.set(b.cx, y, b.cz); s.set(b.w, b.h + 1.5, b.d);
+    q.setFromAxisAngle(Y, -yaw);
     m4.compose(p, q, s);
     im.setMatrixAt(i, m4);
     c.setRGB(b.r / 255, b.g / 255, b.b / 255, THREE.SRGBColorSpace);
     im.setColorAt(i, c);
 
-    const tx = Math.floor(b.cx / CHUNK_SIZE);
-    const tz = Math.floor(b.cz / CHUNK_SIZE);
-    const ck = (tx + 32768) * 65536 + (tz + 32768);
-    let list = byChunk.get(ck);
-    if (!list) byChunk.set(ck, list = []);
-    list.push(i);
+    // 회전 사각형의 월드 AABB (0.5m 여유 축소: 경계 접촉만으로 이웃 청크에 등록되지 않게)
+    const cs = Math.abs(Math.cos(yaw)), sn = Math.abs(Math.sin(yaw));
+    const ex = Math.max(0, cs * b.w * 0.5 + sn * b.d * 0.5 - 0.5), ez = Math.max(0, sn * b.w * 0.5 + cs * b.d * 0.5 - 0.5);
+    const list = [];
+    for (let tx = Math.floor((b.cx - ex) / CHUNK_SIZE); tx <= Math.floor((b.cx + ex) / CHUNK_SIZE); tx++) {
+      for (let tz = Math.floor((b.cz - ez) / CHUNK_SIZE); tz <= Math.floor((b.cz + ez) / CHUNK_SIZE); tz++) {
+        const ck = ckOf(tx, tz);
+        list.push(ck);
+        let arr = byChunk.get(ck);
+        if (!arr) byChunk.set(ck, arr = []);
+        arr.push(i);
+      }
+    }
+    blockChunks[i] = list;
   }
   im.instanceMatrix.needsUpdate = true;
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  const baseMatrices = im.instanceMatrix.array.slice();
   im.frustumCulled = false;
   im.receiveShadow = false;
   im.castShadow = false;
   scene.add(im);
 
   function setChunkMasked(tx, tz, hide) {
-    const ck = (tx + 32768) * 65536 + (tz + 32768);
+    const ck = ckOf(tx, tz);
     const wantHide = !!hide;
     if (wantHide === chunkMasked.has(ck)) return false;
     if (wantHide) chunkMasked.add(ck);
@@ -546,25 +572,22 @@ function buildHLODMesh(scene, blocks) {
     if (!list) return false;
 
     const arr = im.instanceMatrix.array;
-    const targetFlag = wantHide ? 1 : 0;
     let minIdx = blocks.length;
     let maxIdx = -1;
 
     for (let j = 0; j < list.length; j++) {
       const idx = list[j];
-      if (masked[idx] === targetFlag) continue;
-      masked[idx] = targetFlag;
+      const before = loadRefs[idx];
+      loadRefs[idx] = wantHide ? before + 1 : Math.max(0, before - 1);
+      const flag = loadRefs[idx] > 0 ? 1 : 0;
+      if (masked[idx] === flag) continue;
+      masked[idx] = flag;
       const o = idx * 16;
-      if (wantHide) {
-        arr[o] = 0;
-        arr[o + 5] = 0;
-        arr[o + 10] = 0;
+      if (flag) {
+        for (let e = 0; e < 12; e++) if (e % 4 !== 3) arr[o + e] = 0;
         maskedCount++;
       } else {
-        const b = blocks[idx];
-        arr[o] = b.w;
-        arr[o + 5] = b.h + 1.5;
-        arr[o + 10] = b.d;
+        for (let e = 0; e < 12; e++) arr[o + e] = baseMatrices[o + e];
         maskedCount--;
       }
       if (idx < minIdx) minIdx = idx;
@@ -585,10 +608,11 @@ function buildHLODMesh(scene, blocks) {
   return {
     mesh: im,
     blocks,
+    blockChunks,
     mat,
     masked,
     setChunkMasked,
-    isChunkMasked: (tx, tz) => chunkMasked.has((tx + 32768) * 65536 + (tz + 32768)),
+    isChunkMasked: (tx, tz) => chunkMasked.has(ckOf(tx, tz)),
     get maskedCount() { return maskedCount; },
   };
 }
@@ -603,6 +627,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   terrainGroup.name = 'terrain-tiles';
   scene.add(terrainGroup);
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const station = SEOUL_HERO_LANDMARKS.find(lm => lm.id === 'seoul-station');
+  const stationOrigin = new THREE.Vector2(
+    (station.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
+    (SEOUL_ORIGIN.lat - station.lat) * SEOUL_ORIGIN.kz,
+  );
+  const plazaTerrainMat = terrainMat.clone();
 
   // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const mats = {
@@ -648,6 +678,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   installWallDetail(mats.wall, r01Wall);
   installRoadDetail(mats.road, r01Road);
+  installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   r01KeepHookOnClone(mats.wall);
   r01KeepHookOnClone(mats.road);
   const trunkBaseColor = mats.trunk.color.clone();
@@ -1203,7 +1234,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     const prev = terrainLoaded.get(key);
     const geo = makeTerrainGeo(built);
-    const mesh = new THREE.Mesh(geo, terrainMat);
+    const plazaTile = tx === Math.floor(stationOrigin.x / TERRAIN_TILE_SIZE)
+      && tz === Math.floor(stationOrigin.y / TERRAIN_TILE_SIZE);
+    const mesh = new THREE.Mesh(geo, plazaTile ? plazaTerrainMat : terrainMat);
     mesh.receiveShadow = shadowsEnabled;
     mesh.castShadow = false;
     terrainGroup.add(mesh);

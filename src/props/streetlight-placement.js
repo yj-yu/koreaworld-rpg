@@ -42,7 +42,7 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
   const grid = new Map(), lamps = [];
   const reach = R + 60;
   for (const { c, w, pts } of roads) {
-    if (c > 5) continue;
+    if (c > 7) continue;
     const margin = w / 2 + CROSS;
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i];

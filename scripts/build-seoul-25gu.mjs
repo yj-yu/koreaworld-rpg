@@ -9,6 +9,7 @@ import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 import { HAN_RIVER_SPINE } from '../src/hanriver.js';
+import { sliverReason, minAreaRect } from '../src/footprint-metrics.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';
 const OUT_DIR = path.resolve(process.env.SEOUL_CHUNKS_OUT || 'public/chunks');
@@ -411,7 +412,7 @@ async function main() {
   const rawBuildings = readJsonShards(path.join(CACHE_DIR, 'overture/buildings'));
   const bGrid = new Map();
   const namedBuildings = [];
-  let keptB = 0, droppedConflict = 0;
+  let keptB = 0, droppedConflict = 0, droppedSliver = 0;
 
   for (const b of rawBuildings) {
     if (b.ug) continue;
@@ -431,6 +432,13 @@ async function main() {
     }
     cx /= n; cz /= n;
     if (x1 - x0 > 320 || z1 - z0 > 320) continue;
+    // [SENTINEL-11] 퇴화 슬리버(최소 폭<2.5m·면적<12㎡·두께<1.25m·고세장비)는 겹침 판정 등록 전에 제외 → 실건물을 밀어내지 않음
+    {
+      const kind0 = mapBuildingKind(b.cls ?? b.class, b.sub ?? b.subtype);
+      const fl0 = Number(b.fl ?? b.num_floors ?? b.floors) || 0;
+      const h0 = Math.max(3.5, Math.min(560, Number(b.h ?? b.height) || (fl0 > 0 ? fl0 * 3.5 : (kind0 === 1 ? 42 : kind0 === 2 ? 9.5 : 14))));
+      if (sliverReason(pts, h0)) { droppedSliver++; continue; }
+    }
     if (inAnyCampus(cx, cz) || inAnyHeroLandmark(cx, cz, pts, x0, z0, x1, z1)) { droppedConflict++; continue; }
 
     // 차도 중심선 침범 검사 (세그먼트 1.5m 구간 샘플링)
@@ -489,7 +497,8 @@ async function main() {
 
     const [tx, tz] = chunkFmt.chunkCoords(cx, cz);
     const ch = getChunk(tx, tz);
-    ch.buildings.push({ h, k: kind, flags: 0, pts, cx, cz, w: x1 - x0, d: z1 - z0 });
+    const orect = minAreaRect(pts);
+    ch.buildings.push({ h, k: kind, flags: 0, pts, cx, cz, w: x1 - x0, d: z1 - z0, ow: orect.w, od: orect.d, yaw: orect.yaw });
     if (h > ch.maxH) ch.maxH = h;
     keptB++;
 
@@ -499,7 +508,7 @@ async function main() {
     }
   }
 
-  console.log(`[25gu] Kept ${keptB.toLocaleString()} clean buildings (dropped ${droppedConflict.toLocaleString()} conflicts/exclusions), ${totalR.toLocaleString()} road runs across ${chunks.size} chunks`);
+  console.log(`[25gu] Kept ${keptB.toLocaleString()} clean buildings (dropped ${droppedConflict.toLocaleString()} conflicts/exclusions, ${droppedSliver.toLocaleString()} slivers), ${totalR.toLocaleString()} road runs across ${chunks.size} chunks`);
 
   // 출력 디렉토리 재구축
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
@@ -948,8 +957,8 @@ async function main() {
     for (const b of ranked) {
       const rgb = KIND_HLOD_RGB[b.k] || KIND_HLOD_RGB[0];
       hlodBlocks.push({
-        cx: b.cx, cz: b.cz, w: Math.max(4, Math.min(120, b.w)), d: Math.max(4, Math.min(120, b.d)),
-        h: b.h, r: rgb[0], g: rgb[1], b: rgb[2], kind: b.k,
+        cx: b.cx, cz: b.cz, w: Math.max(4, Math.min(120, b.ow ?? b.w)), d: Math.max(4, Math.min(120, b.od ?? b.d)),
+        yaw: b.yaw ?? 0, h: b.h, r: rgb[0], g: rgb[1], b: rgb[2], kind: b.k,
       });
     }
   }

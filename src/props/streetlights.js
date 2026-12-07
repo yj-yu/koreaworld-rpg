@@ -126,14 +126,14 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), q = new THREE.Quaternion();
   let bx, bz, lastCommit;
   let sinceRebuild = Infinity, disposed = false, radius = 0;
-  const isBlocked = (x, z) => {
+  const isBlocked = (x, z, clearance = 0.45) => {
     if (!streamer.hasTerrainAt(x, z) ||
-        landmarks.some(l => inHeroLandmarkExclusion(l, x, z)) ||
+        landmarks.some(l => inHeroLandmarkExclusion(l, x, z, clearance)) ||
         campuses.some(poly => pointInPoly(x, z, poly)) ||
         gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
     probe.x = x;
     probe.z = z;
-    return !!coll.push(probe, 0.45);
+    return !!coll.push(probe, Math.max(0.45, clearance));
   };
 
   // 등기구 직하 노면에 DEM 경사(±2.5m 중앙차분) 정렬 → 경사로에서도 광원 풀이 지면에 밀착

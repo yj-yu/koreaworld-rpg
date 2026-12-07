@@ -207,7 +207,7 @@ assert.ok(
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 360KB 유지.
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 360KB 유지. (오케스트레이터 통합 기준값 — 개별 브랜치에서 낮추지 말 것)
 const TOTAL_JS_GUARD_KB = 360;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
@@ -423,12 +423,22 @@ with sync_playwright() as p:
           if (!hlod) return { ok: true, violations: 0, maskedVerified: 0, visibleVerified: 0 };
           const arr = hlod.mesh.instanceMatrix.array;
           let violations = 0, maskedVerified = 0, visibleVerified = 0;
+          let spillMasked = 0;
           for (let i = 0; i < hlod.blocks.length; i++) {
             const b = hlod.blocks[i];
             const tx = Math.floor(b.cx / 500), tz = Math.floor(b.cz / 500);
-            const isLoaded = g.streamer.isChunkLoaded(tx, tz);
+            // [SENTINEL-11] 블록이 걸친 청크 중 하나라도 로드되면 숨김 (자기 청크 + 경계 삐짐 마스킹)
+            const own = g.streamer.isChunkLoaded(tx, tz);
+            const cks = hlod.blockChunks ? hlod.blockChunks[i] : [(tx + 32768) * 65536 + (tz + 32768)];
+            let isLoaded = false;
+            for (const ck of cks) {
+              if (g.streamer.isChunkLoaded(Math.floor(ck / 65536) - 32768, (ck % 65536) - 32768)) { isLoaded = true; break; }
+            }
+            if (isLoaded && !own) spillMasked++;
             const o = i * 16;
-            const sx0 = arr[o], sy0 = arr[o + 5], sz0 = arr[o + 10];
+            const sx0 = Math.hypot(arr[o], arr[o + 1], arr[o + 2]);
+            const sy0 = Math.hypot(arr[o + 4], arr[o + 5], arr[o + 6]);
+            const sz0 = Math.hypot(arr[o + 8], arr[o + 9], arr[o + 10]);
             const isZero = sx0 === 0 && sy0 === 0 && sz0 === 0;
             if (isLoaded) {
               if (!isZero) violations++;
@@ -438,7 +448,7 @@ with sync_playwright() as p:
               else visibleVerified++;
             }
           }
-          return { ok: violations === 0, violations, maskedVerified, visibleVerified };
+          return { ok: violations === 0, violations, maskedVerified, visibleVerified, spillMasked };
         };
         const hlodSnuCheck = checkHlodMasking();
 
@@ -694,6 +704,28 @@ with sync_playwright() as p:
           gateChecks.push({ id, calls, visible, shared, meshes: meshes.length, buckets, walked });
         }
 
+        const greenhouse = g.landmarks.get('botanic-greenhouse');
+        const { kx } = g.manifest.origin;
+        await g.shot(greenhouse.lat, greenhouse.lon - 120 / kx, 90, 4, 4, 65, 0);
+        g.tick(2, 1/60);
+        g.renderer.render(g.scene, g.camera);
+        const greenhouseCalls = g.renderer.info.render.calls;
+        const greenhouseMeshes = greenhouse.nearGroup.children;
+        const greenhouseMaterials = new Set(greenhouseMeshes.map(mesh => mesh.material));
+        if (!greenhouse.nearGroup.visible || !greenhouse.demSynced ||
+            greenhouseMeshes.length !== 5 || greenhouseMaterials.size !== 5 ||
+            greenhouseMeshes.some(mesh => !Object.values(g.landmarks.mats).includes(mesh.material)) ||
+            greenhouseMeshes.filter(mesh => mesh.castShadow).length !== 1) {
+          throw new Error('Greenhouse visibility, terrain sync or material batching failed');
+        }
+        for (const mesh of greenhouseMeshes) {
+          mesh.geometry.computeBoundingBox();
+          if (mesh.geometry.boundingBox.max.y > greenhouse.h + 0.001) {
+            throw new Error('Greenhouse geometry exceeds its registered height');
+          }
+        }
+        g.endShot();
+
         const quests = await g.ensureQuests();
         const questGate = g.scene.getObjectByName('time-machine-gate');
         for (const [questId, landmarkId] of [
@@ -731,6 +763,7 @@ with sync_playwright() as p:
             lmCutOff,
             gwanghwamunWalked,
             gateChecks,
+            greenhouseCalls,
             tris: tris0,
             signMeshes,
             tod1, liveTod1, tod2, cutOn, cutOff, cutWallOn, cutWallOff, qMed, qHigh,
@@ -795,6 +828,7 @@ try {
   assert.ok(report.callsShot <= BUDGET.maxDrawCalls, `Shot draw calls ${report.callsShot} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsAvatar <= BUDGET.maxDrawCalls, `Avatar draw calls ${report.callsAvatar} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsLotte <= BUDGET.maxDrawCalls, `Lotte Tower draw calls ${report.callsLotte} exceeded budget ${BUDGET.maxDrawCalls}`);
+  assert.ok(report.greenhouseCalls < BUDGET.maxDrawCalls, `Greenhouse draw calls ${report.greenhouseCalls} exceeded budget`);
   assert.ok((report.lmStatsLotte?.total || 0) >= 15, `Expected >=15 Top Seoul hero landmarks, got ${report.lmStatsLotte?.total}`);
   assert.ok((report.lmStatsLotte?.nearVis || 0) >= 1, 'Expected Lotte Tower near hero landmark visible at Jamsil');
   assert.ok(report.lmCutOn && report.lmCutOff, 'T16 landmarks S-Map cutaway sync failed');
@@ -867,9 +901,10 @@ try {
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}, lotte: ${report.callsLotte}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
   console.log(`  T16 heroLM:  ${report.lmStatsLotte.total} landmarks OK (lotte calls=${report.callsLotte}, cutaway OK, gwanghwamun portal walkable=${report.gwanghwamunWalked})`);
   console.log(`  Hero gates:  ${report.gateChecks.map(gate => `${gate.id}=${gate.calls} calls, portal walkable`).join(' / ')}`);
+  console.log(`  Greenhouse:  ${report.greenhouseCalls} scene calls, five shared material buckets, DEM synced`);
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
-  console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (0 violations)`);
+  console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (spill ${report.hlodSnuCheck.spillMasked}, 0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (spill ${report.hlodCityCheck.spillMasked}, 0 violations)`);
   console.log(`  flight500:   maxCommitMs=${report.postFlightZH.maxCommitMs}ms, overBudget=${report.postFlightZH.overBudgetFrames}, skippedFastSigns=${report.flightZH.skippedFastSigns}`);
   console.log(`  subwaySnap:  50 stations roadViolations=${report.subwayRoadViolations}, CityHall chunkViolations=${report.cityHallChunkRoadViolations}`);
   console.log(`  hud960x540:  0 overlaps, where=(${report.whereCityHall} / ${report.whereGangnam}), bigMap OK`);
