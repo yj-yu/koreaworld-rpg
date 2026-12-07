@@ -611,7 +611,7 @@ function buildChunkMesh(buf, lod) {
       const Cv = wv(xj, facadeTop, zj, 1, uHi, vt, gj);
       const D = wv(xi, facadeTop, zi, 1, uLo, vt, gi);
       W.tri(A2, B2, Cv, nx, 0, nz); W.tri(A2, Cv, D, nx, 0, nz);
-      if (balc && !sideWall && L >= 6) {
+      if (balc && !sideWall && L >= 6 && [0, 0.2, 0.4, 0.6, 0.8, 1].every(t => (t = [xi + dx * t + nx * 0.25, zi + dz * t + nz * 0.25], !inB(...t) && !street(...t)))) { // [BLDG-A6] 띠 앞(0.25m) 양끝 포함 6점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
         const [br, bg, bb] = wc.map((v, i) => Math.min(1, v * 0.3 + (i > 1 ? 0.6 : 0.62)) * shade);
         const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
