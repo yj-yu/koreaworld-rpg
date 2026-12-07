@@ -580,12 +580,17 @@ function buildChunkMesh(buf, lod) {
         if (street(mx + nx * 4, mz + nz * 4, 2) || street(mx + nx * 10, mz + nz * 10, 2) || street(mx + nx * 16, mz + nz * 16, 1)) {
           const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
           const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
-          if (k === 6) sc.fill(0.2); // [T58] 공장 도로면 1층: 같은 셔터 텍스처를 무채색 회색으로 → 화물 셔터·출입구(절차적 추정)
+          // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 상가 재질(밤 발광) 대신 외벽 무창 텍셀(0.06, 야간 발광 맵 검정) 두 띠 — 회색 셔터판 + 밝은 간판대
+          if (k === 6) {
+            wq(wallB, xi, zi, xj, zj, base, st - 1.1, nx, nz, 0.2, 0.21, 0.22); wq(wallB, xi, zi, xj, zj, st - 1.1, st, nx, nz, 0.5, 0.5, 0.48);
+            // 셔터 칸 사이 기둥(상가 텍스처와 같은 약 4.5m 칸): 폭 0.36m 어두운 띠, 외벽에서 0.03m 띄워 깜박임 방지
+            for (let f = 1; f < sb; f++) { const a = f / sb - 0.18 / L, c = f / sb + 0.18 / L; wq(wallB, xi + dx * a + nx * 0.03, zi + dz * a + nz * 0.03, xi + dx * c + nx * 0.03, zi + dz * c + nz * 0.03, base, st - 1.1, nx, nz, 0.03, 0.03, 0.03); }
+          } else {
           const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, vb);
           const Bv = shopB.v(xj, base, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, vb);
           const Cv = shopB.v(xj, st, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, 1);
           const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, 1);
-          shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
+          shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz); }
           lo = st;
         }
       }
