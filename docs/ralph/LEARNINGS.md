@@ -33,3 +33,4 @@
 - **로컬 시각 감사 실행**: 시스템 python3에 playwright가 없으면 `/home/snupi/Work/.team/venv`(playwright 설치됨)로 `PYTHON=/home/snupi/Work/.team/venv/bin/python node scripts/audit-streetview.mjs --only=ddp --tods=0` / `node tests/perf-budget.mjs`. 브라우저는 `/usr/bin/google-chrome` 자동 사용.
 - **기본 건물 정점 예산 감각**: 근거리 9청크 최밀집 합계 외벽 변 ≈ 7.9만(전체 평균 7.2변/동). 변당 정점 +6이면 tris +16~18%, 실제 파라펫 지오메트리(변당 +12↑)는 과함 → 외벽 띠·음영은 행 분할+정점색으로. 힙은 `performance.memory`(`--enable-precise-memory-info`)로 재되 GC 시점 노이즈 ±20MB.
 - **번들 여유 3.4KB**: 2026-12-07 #22 기준 totalJS 356.6KB / 상한 360KB. 메인 번들에 기능을 더할 때는 지연 청크로 빼거나 기존 코드를 줄일 것. 플레이어 지면 판정을 바꿀 땐 `fleet/index.js`(낙하산은 지형만 인식)를 건드리지 말고 main.js `updateWalk`에서 `coll.roofAt()`으로 후처리하면 충돌이 적다.
+- **창문 없는 면 만들기**: 외벽 u를 0.06으로 고정하면(궁궐문·T32 측벽) 아틀라스 단색 열을 써서 v가 변해도 창문·야간 발광이 안 나온다 — 정점 추가 없이 면 단위 무창 처리. 시각 확인용 직접 촬영 스크립트는 `ensurePbrTextures()`와 랜드마크 지연 로드를 기다리지 않으면 무텍스처 회색 박스가 찍혀 오진하기 쉽다.

@@ -420,6 +420,7 @@ const COPING_TONE = 1.12;      // 벽색 대비 코핑 밝기
 const COPING_GLASS = lin([0.62, 0.64, 0.66]); // 커튼월 금속 코핑
 const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
 const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
+const SLAB_ASPECT = 1.8;       // [T32] 판상형 아파트 판정 종횡비 (장축/단축)
 
 function buildChunkMesh(buf, lod) {
   const isNear = lod === 'near';
@@ -486,6 +487,22 @@ function buildChunkMesh(buf, lod) {
     const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     const cop = glass ? COPING_GLASS : wc;
+    // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽
+    let slabAx = 0, slabAz = 0, slabW = 0;
+    if (k === 1 && h >= 15 && !glass && n >= 4) {
+      let bestL = 0;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, ex = P[j * 2] - P[i * 2], ez = P[j * 2 + 1] - P[i * 2 + 1], L = Math.hypot(ex, ez);
+        if (L > bestL) { bestL = L; slabAx = ex / L; slabAz = ez / L; }
+      }
+      let a0 = Infinity, a1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const x = P[i * 2], z = P[i * 2 + 1], a = x * slabAx + z * slabAz, w = -x * slabAz + z * slabAx;
+        if (a < a0) a0 = a; if (a > a1) a1 = a; if (w < w0) w0 = w; if (w > w1) w1 = w;
+      }
+      slabW = w1 - w0;
+      if (!(slabW > 4 && (a1 - a0) / slabW >= SLAB_ASPECT)) slabW = 0;
+    }
     const copTone = glass ? 1 : COPING_TONE;
 
     let per = 0;
@@ -496,7 +513,6 @@ function buildChunkMesh(buf, lod) {
       if (L < 0.05) continue;
       let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
       const shade = 0.9 + 0.1 * Math.abs(nx);
-      const r0 = wc[0] * shade, g0 = wc[1] * shade, b0 = wc[2] * shade;
       const bays = Math.max(1, Math.round(L / bay)), u0 = Math.round(per), u1 = u0 + bays;
       let lo = base;
       if (shopOK && L >= 3) {
@@ -512,7 +528,10 @@ function buildChunkMesh(buf, lod) {
           lo = st;
         }
       }
-      const uLo = palaceGate ? 0.06 : u0, uHi = palaceGate ? 0.06 : u1;
+      const sideWall = slabW > 0 && Math.abs(dx * slabAx + dz * slabAz) / L < 0.5 && L <= slabW * 1.25;
+      const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
+      const r0 = wc[0] * shade * sw, g0 = wc[1] * shade * sw, b0 = wc[2] * shade * sw;
+      const uLo = palaceGate || sideWall ? 0.06 : u0, uHi = palaceGate || sideWall ? 0.06 : u1;
       // Interpolate the terrain baseline along the facade edge.
       const gi = W === wallB ? heightAt(xi, zi) : 0;
       const gj = W === wallB ? heightAt(xj, zj) : 0;
