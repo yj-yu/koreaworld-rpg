@@ -854,8 +854,14 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   zeroHitch.updateLabels(labels, camera, true);
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
-  return { x: Math.round(x), z: Math.round(z), ground: +heightAt(x, z).toFixed(1) };
+  // [T34] 카메라 지점이 건물 풋프린트 안이거나 벽 0.3m 이내면 그 건물 벽이 후면 컬링돼 지붕·옥상 소품만 '부유'처럼 찍힌다 → 감사 경고 플래그
+  const ground = heightAt(x, z), eyeY = ground + eye;
+  _shotProbe.set(x, eyeY, z);
+  const wallHit = coll.push(_shotProbe, 0.3, eyeY); // 랜드마크 풋프린트(온실 내부 등 의도된 실내 시점)는 제외
+  const insideBuilding = coll.roofAt(x, z, Infinity) > eyeY || !!(wallHit && !wallHit.b?._landmark);
+  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding };
 }
+const _shotProbe = new THREE.Vector3();
 function endShot() {
   photo = null;
   if (Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }

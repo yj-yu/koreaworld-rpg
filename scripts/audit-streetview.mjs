@@ -409,6 +409,7 @@ with sync_playwright() as p:
                 "groundY": shot_info.get("ground", 0),
                 "x": shot_info.get("x", 0),
                 "z": shot_info.get("z", 0),
+                "insideBuilding": bool(shot_info.get("insideBuilding", False)),
                 "drawCalls": metrics["drawCalls"],
                 "triangles": metrics["triangles"],
                 "near": metrics["near"],
@@ -463,9 +464,12 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
     console.log(
       `${r.id.padEnd(15)} | ${r.district.padEnd(6)} | ${r.todName.padEnd(6)} | ${String(r.drawCalls).padStart(3)} | ` +
       `${String(r.near).padStart(3)}/${String(r.mid).padEnd(4)} | ${String(r.groundY).padStart(7)} | ` +
-      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}`
+      `${String(r.nearVis).padStart(7)} | ${String(r.consoleErrors).padStart(3)} | ${path.basename(r.file)} | ${r.where || ''}` +
+      (r.insideBuilding ? ' | ⚠ camera inside/against building (walls culled)' : '')
     );
   }
+  const inside = parsed.rows.filter(r => r.insideBuilding);
+  if (inside.length) console.log(`[T34] ${inside.length} shot(s) placed the camera inside or within 0.3m of a building: ${[...new Set(inside.map(r => r.id))].join(', ')} — move the viewpoint or use snap.`);
   console.log('--------------------------------------------------------------------------------------------');
   console.log(`Total console/page errors: ${parsed.errors.length}`);
   console.log(`Summary JSON: ${summaryPath}`);
