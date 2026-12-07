@@ -1410,6 +1410,39 @@ function disposeGroup(g) {
   disposeObject3D(g);
 }
 
+// [SENTINEL-08b] 커밋 → 다음 렌더에서 GPU로 올라갈 버퍼 바이트 (지오메트리 업로드 프레임당 상한 계산용)
+const PACK_KEYS = ['wall', 'det', 'glass', 'shop', 'road', 'water', 'line'];
+const ATTR_KEYS = ['pos', 'norm', 'col', 'uv', 'idx', 'detail'];
+function packBytes(pack) {
+  if (!pack) return 0;
+  let n = 0;
+  for (const k of ATTR_KEYS) n += pack[k]?.byteLength || 0;
+  return n;
+}
+export function uploadBytesOf(built) {
+  if (!built || built.empty) return 0;
+  if (built.pos) return packBytes(built); // 지형 타일
+  let n = 0;
+  for (const k of PACK_KEYS) n += packBytes(built[k]);
+  n += (built.trees0Mats?.byteLength || 0) + (built.trees1Mats?.byteLength || 0) + (built.trunkMats?.byteLength || 0);
+  return n;
+}
+// disposeObject3D와 동일한 소유 규칙으로 GPU 자원을 낱개로 분해 → 프레임 예산 안에서 1개씩 해제
+function collectDisposables(root, out) {
+  root.traverse(o => {
+    if (!o.isMesh && !o.isSprite) return;
+    if (!o.userData?.sharedGeo && o.geometry) out.push(o.geometry);
+    if (o.isInstancedMesh && typeof o.dispose === 'function') out.push(o);
+    if (o.userData?.ownMat && o.material) {
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m) continue;
+        for (const t of [m.map, m.emissiveMap, m.normalMap, m.roughnessMap, m.metalnessMap, m.alphaMap]) if (t) out.push(t);
+        out.push(m);
+      }
+    }
+  });
+}
+
 // ── 동적 청크 충돌기 (Near 청크 + 특화 구역) ──────────────
 // 매 프레임 push() 경로 Zero-GC: 문자열 키·배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
 // 서울 청크 좌표 범위에서 충돌하지 않는 작은 정수 키.
@@ -1941,7 +1974,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const SIGN_MAX_DIST = 520;
   const commitQueue = [];              // [{ kind: 'chunk'|'terrain', score, ... }]
   const signQueue = new Map();         // key -> { key, tx, tz, task }
+  let spikeLabel = null; // perf 계측 전용: 예산 초과 커밋을 performance.measure로 표시 (호출 경로 무관)
   let lastCommitMs = 0, maxCommitMs = 0, overBudgetFrames = 0, lastCommitted = 0, totalCommitted = 0;
+  // [SENTINEL-08b] 프레임당 신규 GPU 업로드 바이트 상한 (단일 항목이 상한보다 크면 그 프레임엔 그 1개만 커밋)
+  const MAX_UPLOAD_BYTES_PER_FRAME = 1.5 * 1024 * 1024;
+  let lastUploadBytes = 0, maxUploadBytes = 0, commitFrames = 0, deferredByBytes = 0, disposedItems = 0, overCapMultiFrames = 0;
+  const commitMsRing = new Float32Array(1024); // 커밋 프레임 소요 시간 (p95 산출용, 할당 0)
+  let commitMsCount = 0;
   let skippedFastSigns = 0;
   let lastPosX = 0, lastPosZ = 0, hasPos = false;
   let lastSpeed = 0, lastAltAbove = 0;
@@ -2212,7 +2251,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       else disposeGroup(target);
       return;
     }
-    pendingDisposals.push(target);
+    // 그룹은 지오메트리·인스턴스·소유 머티리얼/텍스처 단위로 쪼개 프레임당 시간 예산 안에서 낱개 해제
+    if (target.isObject3D) collectDisposables(target, pendingDisposals);
+    else pendingDisposals.push(target);
+  }
+  // 지연 해제 큐 즉시 비우기 (GPU 메모리 계측 직전·dispose 경로용)
+  function drainDisposals() {
+    while (pendingDisposals.length) disposeOne(pendingDisposals.pop());
+  }
+  function disposeOne(d) {
+    if (d.isObject3D && !d.isInstancedMesh) disposeGroup(d);
+    else d.dispose();
+    disposedItems++;
   }
 
   function cancelSignTask(key) {
@@ -2260,15 +2310,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const { key, meta, lod, built, signs, token } = entry;
     // 이미 다른 요청/언로드로 무효화된 경우 스킵 (immediate 요청은 중복 커밋만 회피)
     const current = isChunkFlightCurrent(key, lod, token);
-    if (!entry.immediate && !current) return;
-    if (entry.immediate && !current && loaded.get(key)?.lod === lod) return;
+    if (!entry.immediate && !current) return false;
+    if (entry.immediate && !current && loaded.get(key)?.lod === lod) return false;
     clearChunkFlight(key, token);
 
     if (!entry.immediate) {
       const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      if (lod === 'mid' && loaded.get(key)?.lod === 'near' && isPinned(cx, cz, lodCfg.evictR)) return;
-      if (hasPos && Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) return;
+      if (lod === 'mid' && loaded.get(key)?.lod === 'near' && isPinned(cx, cz, lodCfg.evictR)) return false;
+      if (hasPos && Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) return false;
     }
 
     cancelSignTask(key);
@@ -2312,19 +2362,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         }
       }
     }
+    return true;
   }
 
   function commitTerrainPayload(entry) {
     const { key, tx, tz, built, token } = entry;
     const current = isTerrainFlightCurrent(key, token);
-    if (!entry.immediate && !current) return;
-    if (entry.immediate && !current && terrainLoaded.has(key)) return;
+    if (!entry.immediate && !current) return false;
+    if (entry.immediate && !current && terrainLoaded.has(key)) return false;
     clearTerrainFlight(key, token);
-    if (built.empty) return;
+    if (built.empty) return false;
     if (!entry.immediate && hasPos) {
       const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
-      if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) return;
+      if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) return false;
     }
     const prev = terrainLoaded.get(key);
     const geo = makeTerrainGeo(built);
@@ -2339,10 +2390,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
     terrainLoaded.set(key, { key, tx, tz, mesh, lastUsed: performance.now(), wantedUpdate: 0 });
+    return true;
   }
 
-  function popNextCommitItem() {
-    if (commitQueue.length === 1) return commitQueue.pop();
+  function nextCommitIndex() {
     let bestIdx = 0;
     let bestScore = Infinity;
     for (let i = 0; i < commitQueue.length; i++) {
@@ -2350,6 +2401,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const s = (it.score ?? 0) - (it.kind === 'terrain' ? 50 : 0);
       if (s < bestScore) { bestScore = s; bestIdx = i; }
     }
+    return bestIdx;
+  }
+  function takeCommitItem(bestIdx) {
     const item = commitQueue[bestIdx];
     const last = commitQueue.pop();
     if (bestIdx < commitQueue.length) commitQueue[bestIdx] = last;
@@ -2383,31 +2437,32 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     let signAttached = false;
     let nearCommitted = false;
 
+    let frameBytes = 0;
     while (commitQueue.length) {
       if (committed > 0 && budgetMs > 0 && (nearCommitted || performance.now() - t0 >= budgetMs * 0.32)) break;
-      const item = popNextCommitItem();
-      if (item.kind === 'terrain') commitTerrainPayload(item);
+      const idx = commitQueue.length === 1 ? 0 : nextCommitIndex();
+      const bytes = commitQueue[idx].bytes || 0;
+      // 다음 렌더의 GPU 업로드량을 프레임당 상한으로 자른다 (첫 항목은 항상 허용해 기아 방지)
+      if (budgetMs > 0 && committed > 0 && frameBytes + bytes > MAX_UPLOAD_BYTES_PER_FRAME) { deferredByBytes++; break; }
+      const item = takeCommitItem(idx);
+      let applied;
+      if (item.kind === 'terrain') applied = commitTerrainPayload(item);
       else {
-        commitChunkPayload(item);
-        if (item.lod === 'near') nearCommitted = true;
+        applied = commitChunkPayload(item);
+        if (applied && item.lod === 'near') nearCommitted = true;
       }
+      if (applied) frameBytes += bytes;
       committed++;
       totalCommitted++;
       if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
     }
 
     if (budgetMs <= 0) {
-      while (pendingDisposals.length) {
-        const d = pendingDisposals.pop();
-        if (typeof d.dispose === 'function' && !d.isObject3D) d.dispose();
-        else disposeGroup(d);
-      }
+      while (pendingDisposals.length) disposeOne(pendingDisposals.pop());
     } else if (pendingDisposals.length && committed === 0) {
-      while (pendingDisposals.length && performance.now() - t0 < budgetMs * 0.45) {
-        const d = pendingDisposals.pop();
-        if (typeof d.dispose === 'function' && !d.isObject3D) d.dispose();
-        else disposeGroup(d);
-      }
+      // 낱개 자원 단위 해제: 최소 1개, 이후 예산 45% 소진 시 다음 프레임으로 이월
+      do disposeOne(pendingDisposals.pop());
+      while (pendingDisposals.length && performance.now() - t0 < budgetMs * 0.45);
     }
 
     // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행·청크 커밋 프레임 스킵)
@@ -2471,10 +2526,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     const elapsed = performance.now() - t0;
     lastCommitMs = +elapsed.toFixed(2);
+    if (spikeLabel && budgetMs > 0 && elapsed > budgetMs) performance.measure(spikeLabel, { start: t0, end: t0 + elapsed });
     lastCommitted = committed;
+    lastUploadBytes = frameBytes;
     if (budgetMs > 0 && budgetMs < 50 && (committed > 0 || signWorked)) {
       if (elapsed > maxCommitMs) maxCommitMs = lastCommitMs;
       if (elapsed > budgetMs * 1.5) overBudgetFrames++;
+      if (frameBytes > maxUploadBytes) maxUploadBytes = frameBytes;
+      if (committed > 1 && frameBytes > MAX_UPLOAD_BYTES_PER_FRAME) overCapMultiFrames++; // 설계상 0이어야 함
+      commitMsRing[commitMsCount++ & 1023] = elapsed;
+      commitFrames++;
     }
     if (committed > 0 || signAttached) {
       if (zeroHitch && lastCamera) zeroHitch.cullChunkDetails(loaded, lastCamera, SIGN_MAX_DIST);
@@ -2507,7 +2568,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           return;
         }
       }
-      const payload = { kind: 'terrain', key, tx, tz, built, immediate, token, score: item.score ?? item.dist ?? 0 };
+      const payload = { kind: 'terrain', key, tx, tz, built, immediate, token, score: item.score ?? item.dist ?? 0, bytes: uploadBytesOf(built) };
       if (immediate) commitTerrainPayload(payload);
       else commitQueue.push(payload);
     } catch (e) {
@@ -2558,7 +2619,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           return;
         }
       }
-      const payload = { kind: 'chunk', key, meta, lod, built, signs, immediate, token, score: item.score ?? item.dist ?? 0 };
+      const payload = { kind: 'chunk', key, meta, lod, built, signs, immediate, token, score: item.score ?? item.dist ?? 0, bytes: uploadBytesOf(built) };
       if (immediate) commitChunkPayload(payload);
       else commitQueue.push(payload);
     } catch (e) {
@@ -2735,7 +2796,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const cz = entry.tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
         terrainGroup.remove(entry.mesh);
-        entry.mesh.geometry.dispose();
+        deferDispose(entry.mesh.geometry); // [SENTINEL-08b] 프레임 예산 안 낱개 해제
         terrainLoaded.delete(key);
         terrainInFlight.delete(key);
       }
@@ -2788,7 +2849,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
         cancelSignTask(key);
         root.remove(entry.group);
-        disposeGroup(entry.group);
+        deferDispose(entry.group); // [SENTINEL-08b] 지오메트리·인스턴스 단위로 쪼개 flushCommits 예산 안에서 해제
         loaded.delete(key);
         if (hlod) hlod.setChunkMasked(entry.tx, entry.tz, false);
         collider.setChunk(key, null);
@@ -2928,6 +2989,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     maxCommitMs = 0;
     overBudgetFrames = 0;
     skippedFastSigns = 0;
+    lastUploadBytes = 0;
+    maxUploadBytes = 0;
+    commitFrames = 0;
+    deferredByBytes = 0;
+    disposedItems = 0;
+    overCapMultiFrames = 0;
+    commitMsCount = 0;
+  }
+
+  // 커밋 프레임 소요 시간 백분위 (최근 1024 프레임)
+  function commitPercentile(p) {
+    const n = Math.min(commitMsCount, 1024);
+    if (!n) return 0;
+    const a = Array.from(commitMsRing.subarray(0, n)).sort((x, y) => x - y);
+    return +a[Math.min(n - 1, Math.floor(p * n))].toFixed(2);
   }
 
   function stats() {
@@ -2959,6 +3035,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         lastCommitted,
         totalCommitted,
         skippedFastSigns,
+        lastUploadBytes,
+        maxUploadBytes,
+        maxUploadBytesCap: MAX_UPLOAD_BYTES_PER_FRAME,
+        commitFrames,
+        deferredByBytes,
+        overCapMultiFrames,
+        disposedItems,
+        pendingDisposals: pendingDisposals.length,
+        p95CommitMs: commitPercentile(0.95),
+        p50CommitMs: commitPercentile(0.5),
       },
     };
   }
@@ -3002,6 +3088,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
+    setSpikeLabel: label => { spikeLabel = label || null; }, // perf 고속 비행: 예산 초과 커밋 트레이스 표시
+    drainDisposals,
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
