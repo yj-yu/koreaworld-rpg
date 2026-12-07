@@ -562,15 +562,16 @@ function buildChunkMesh(buf, lod) {
     const glass = !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const roofIdx = unpackRoofIndex(b.flags);
-    // [BLDG-C36] 단층(h≤4m) 기와 팔레트(8 먹기와·15 갈색 기와) 다세대 k=2 외벽 = 흰 회벽 — 절차적 추정(실제 한옥 근거·외벽 재료 데이터 아님, C25 기와지붕 대상과 같은 지붕색 판정만으로 고름)
-    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : k === 2 && h <= 4 && (roofIdx === 8 || roofIdx === 15) ? [0.86, 0.84, 0.78] : pal[Math.floor(r * pal.length)]);
+    // [BLDG-C36·C36b] 한옥 기와지붕을 실제로 얹는 동(gw — 아래 C26b 형태 판정) 외벽 = 흰 회벽, 건물 해시 r로 0~5% 어둡게 변주 — 절차적 추정(실제 한옥 외벽 재료 데이터 아님, 지붕 형태 판정과 같은 대상만 골라 흰 벽·한옥 지붕을 일치)
+    const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
+    const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && Math.abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5; // [BLDG-C25·C26b] 한옥 지붕 판정(외벽색에 쓰려고 앞으로 옮김, 식 불변) — gA·gB OBB 반길이·반폭, |s| = 면적×2
+    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : gw ? [0.86, 0.84, 0.78].map(v => v - r * .05) : pal[Math.floor(r * pal.length)]);
     let rc = lin(palaceGate ? [0.22, 0.23, 0.24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = 0.93 + hr(7, 7) * 0.14) => Math.min(1, v * t)) : k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
     const W = (glass && isNear) ? glassB : wallB;
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
     const bay = glass || (k === 6 && h >= 12) ? 1.6 : k === 1 ? 3.0 : k === 4 ? 3.3 : (k === 3 ? 3.6 : 3.3) * (0.8 + 0.35 * hr(13, 13));
     const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
     const shopOK = !palaceGate && isNear && (h >= 6.5 || k === 3 && Math.abs(s) > 60) && k !== 1 && k !== 4 && k !== 5; // [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터) · [B38] 상업(k=3)은 1층도 · [B39] bbox 30㎡ 이하(매점·초소·부속 상자) 제외 · [BLDG-A5ax] bbox 대신 실면적 |s|/2 > 30(기운 동은 bbox가 최대 2배 — A5aw nit 4) — h ≥ 3 대신(1층 기본 3.5m라 h < 3 대상 0동, 출력상 −174동) — 길가 1층 상가 앞면, 띠 위끝은 아래 st에서 옥상 0.6m 아래로 제한(절차적 추정 · k=3에 미분류 기본값이 섞여 길가 창고·부속동에도 붙을 수 있음)
-    const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     // [T35] 외벽(코핑 제외) 높이를 정수 층으로 나눠 창문 줄이 맨 위에서 잘리지 않게 층고 보정 (±층고 절반 이내)
     const facadeTop = detailFacade ? top - COPING_H : top, facadeH = facadeTop - gc;
@@ -602,7 +603,7 @@ function buildChunkMesh(buf, lod) {
       const ux = dx / L, uz = dz / L, ep = (t, o) => [xi + dx * t + nx * o, zi + dz * t + nz * o]; // [BLDG-A5b] 변 위 t 지점에서 바깥 o m (nx,nz는 아래에서 확정 후 호출)
       let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
       const shade = 0.9 + 0.1 * Math.abs(nx);
-      const bays = Math.max(1, Math.round(L / bay)), u0 = Math.round(per), u1 = u0 + bays;
+      const bays = Math.max(1, Math.round(L / bay * (gw + 1))), u0 = Math.round(per), u1 = u0 + bays; // [BLDG-C37] 한옥 지붕 동(gw)은 칸 폭 절반·밀도 2배(반올림을 2배 뒤에 해 짧은 변도 0.5칸 조각 없이 정수 칸, 비대상은 ×1이라 불변) — 창살창 근사, 절차적 추정(실제 창호 근거 아님. 진짜 창살 무늬는 streamer 창 텍스처 몫)
       let lo = base;
       if (shopOK && L >= 3) {
         const mx = (xi + xj) * 0.5, mz = (zi + zj) * 0.5;
@@ -712,7 +713,6 @@ function buildChunkMesh(buf, lod) {
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
     // [BLDG-C25·C26b] 한옥 기와지붕 축소판(절차적 추정 — 형태·물매·처마 깊이 실측 아님): 기와색 저층(≤8m) k=2 중 풋프린트가 최장변 축 OBB(위 a0~w1)를 80% 이상 채우고 장축이 그 변 쪽·단변 3~10m
     //   → 아래 T44 모임지붕 블록이 OBB를 처마 0.6m만큼 키운 직사각형 위에 1단 우진각을 지음(2단 꺾임·팔작은 워커 가드 때문에 생략, C25·C26 보고 참고)
-    const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && Math.abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5; // gA·gB OBB 반길이·반폭, |s| = 면적×2
     if (!gw) { // 기와지붕이 평지붕판을 대신함
       const tris = earcut(P, null, 2);
       const o = cap(wallB, P, top, 1, rc, roofIsGiwa ? -noWallDetail : noWallDetail);
