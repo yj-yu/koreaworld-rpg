@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
-  decodeTerrainTile, decodeTerrainOverview,
+  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
@@ -128,10 +128,6 @@ function rnd(a, b) {
 }
 
 // ── 원거리 개요 지형 스커트 (단일 1 Draw Call, -1.5m 하강해 고해상도 타일과 Z-fighting 방지) ──
-const COVER_COL = [
-  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
-  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
-];
 
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
@@ -140,6 +136,7 @@ export function buildTerrainOverview(scene) {
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
   const DEPRESS = 1.5;
+  const gc = [0, 0, 0];
 
   let k = 0;
   for (let j = 0; j < nz; j++) {
@@ -156,9 +153,11 @@ export function buildTerrainOverview(scene) {
       const slope = Math.hypot(sx, sz) / (2 * cell);
       const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
       const jit = 0.94 + rnd(i, j) * 0.12;
-      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
+      gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2];
+      groundMottle(cv, x0 + i * cell, z0 + j * cell, gc);
+      col[k * 3] = (gc[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (gc[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (gc[2] * (1 - rock) + 0.58 * rock) * jit;
     }
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);

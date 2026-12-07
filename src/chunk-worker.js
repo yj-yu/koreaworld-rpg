@@ -3,7 +3,7 @@ import earcut from './earcut.js';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
   BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
-  ROOF_PALETTE, unpackRoofIndex,
+  ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle,
 } from './chunk-format.js';
 import { bboxTouchesHanBridges, splitPolylineOutsideHanWater } from './han-geo.js';
 
@@ -55,10 +55,7 @@ function rnd(a, b) {
   return (h >>> 0) / 4294967296;
 }
 
-const COVER_COL = [
-  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
-  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
-];
+const _gc = [0, 0, 0];
 
 function buildTerrainTileMesh(demBuf) {
   const tile = decodeTerrainTile(demBuf);
@@ -122,9 +119,11 @@ function buildTerrainTileMesh(demBuf) {
       const slope = Math.hypot(hR - hL, hD - hU) / (2 * cell);
       const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
       const jit = 0.92 + rnd(gi, gj) * 0.16;
-      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
-      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
+      _gc[0] = c[0]; _gc[1] = c[1]; _gc[2] = c[2];
+      groundMottle(cv, x, z, _gc);
+      col[k * 3] = (_gc[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (_gc[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (_gc[2] * (1 - rock) + 0.58 * rock) * jit;
     }
   }
 

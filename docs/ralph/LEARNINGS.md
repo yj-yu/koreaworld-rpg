@@ -29,3 +29,5 @@
 19. **T20 25개 구 전수 완결 (한강 27교량 방위각 · 제방하천 · 저수지 수면 · 김포공항/도시공원 피복)**:
     - `HAN_BRIDGES`는 `반포~강동` 구간에서 한강이 SW→NE로 흐르므로 교량이 SE→NW(`290°~339°`)여야 하는데 방위가 역전(`15°~30°`)되면 강을 가로지르지 않고 물길 따라 뻗는다 → 청크 `RFLAG_BRIDGE`와 강 양안 `C!==3` 건조지 착지 검증을 병행해야 한다.
     - `fix-dem-roads.mjs`의 지류 수계 복구 임계(`p25 > 12.0`)는 제방고 `10~11m`인 중하류 안양천(가산·오목교)을 놓쳐 7m 수직 절벽을 만든다 → `p25 > 9.0 && p10 > 8.0`(본류 160m 외곽) 조건과 `C===3` 고립 호수(`서서울호수공원` `27~36m` 경사 수면 등) 평탄화로 하천·호수 단차를 일괄 제거하고, `김포공항` 활주로·계류장은 `stampStrip`/`stampPlaza`로 비포장 수목을 배제하면서 8개 구 도시공원(`PARK_BOXES`)은 `20m` 콘크리트 팽창에서 보호한다.
+- **지형 정점색은 선형 RGB**: `COVER_COL` 0.60은 sRGB ~0.80으로 정오 햇빛에서 거의 흰색이 된다. 피복색은 `src/chunk-format.js` 한 곳(worker 타일·메인 개요 공유)에서 고치고, 얼룩은 타일 로컬 인덱스가 아닌 세계 좌표 노이즈로 넣어야 1000m 타일 경계 이음매가 안 생긴다.
+- **로컬 시각 감사 실행**: 시스템 python3에 playwright가 없으면 `/home/snupi/Work/.team/venv`(playwright 설치됨)로 `PYTHON=/home/snupi/Work/.team/venv/bin/python node scripts/audit-streetview.mjs --only=ddp --tods=0` / `node tests/perf-budget.mjs`. 브라우저는 `/usr/bin/google-chrome` 자동 사용.

@@ -237,6 +237,19 @@ class BucketGeo {
     this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, r, g, b, 0, 0, uMax, 0, uMax, vMax);
     this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, r, g, b, 0, 0, uMax, vMax, 0, vMax);
   }
+  // 정점별 법선·색 사각형 (곡면 셸 스무드 셰이딩용) — P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
+  pushQuadSmooth(P, N, C, uMax = 0, vMax = 0) {
+    const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2];
+    const vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-8) return;
+    const UV = [0, 0, uMax, 0, uMax, vMax, 0, vMax];
+    for (const t of [0, 1, 2, 0, 2, 3]) {
+      this.pos.push(P[t][0], P[t][1], P[t][2]);
+      this.nor.push(N[t][0], N[t][1], N[t][2]);
+      this.uv.push(UV[t * 2], UV[t * 2 + 1]);
+      this.col.push(C[t][0], C[t][1], C[t][2]);
+    }
+  }
   toGeometry() {
     if (!this.pos.length) return null;
     const geo = new THREE.BufferGeometry();
@@ -577,6 +590,19 @@ export class LandmarkAssembler {
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
+    // [SENTINEL-14a] 윗면 해석적 정점 법선(중앙차분) + 정점별 음영 → 삼각 패싯 대신 매끈한 알루미늄 곡면
+    const eps = 1e-3;
+    const nrm = (u, v) => {
+      const dydx = (hFn(u + eps, v) - hFn(u - eps, v)) / (2 * eps * lenX);
+      const dydz = (hFn(u, v + eps) - hFn(u, v - eps)) / (2 * eps * lenZ);
+      const il = 1 / Math.hypot(dydx, 1, dydz);
+      const lx = -dydx * il, lz = -dydz * il;
+      return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
+    };
+    const tc = (u, v) => {
+      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2);
+      return [rT * sh, gT * sh, bT * sh];
+    };
     for (let ix = 0; ix < segX; ix++) {
       const u0 = ix / segX - 0.5, u1 = (ix + 1) / segX - 0.5;
       for (let iz = 0; iz < segZ; iz++) {
@@ -586,8 +612,9 @@ export class LandmarkAssembler {
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
         const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
         const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
-        const sh = 0.96 + 0.06 * Math.cos((u0 + v0) * 3.2);
-        g.pushQuad(...t01, ...t11, ...t10, ...t00, rT * sh, gT * sh, bT * sh, uStep, vStep);
+        g.pushQuadSmooth([t01, t11, t10, t00],
+          [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
+          [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
         g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
         if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
         if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
