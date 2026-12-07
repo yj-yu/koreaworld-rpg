@@ -1580,3 +1580,67 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - **실브라우저**(`a5af/count.py`, A5an 빌드 대 이번): (−8250, 8750) civic 202 → 199. 나머지 3지점 전 항목 같음.
 - **totalJS**: 383,919 → **383,932(+13B)**, 여유 **68B**. 시험한 다른 표기 `e*e < (m/2-.1)**2`는 +4B 더 커서 버림.
 - **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(374.9KB, DC 104, 누수 0).
+
+## A5aq main 병합 현황 재측정(측정만, 코드·가드 무변경)
+기준: 통합본 bbd0a41c, origin/main **d15235da**(2026-12-08 fetch).
+임시 트리는 스크래치 worktree 2개(병합본 `--no-commit`, 순수 main)이고 측정 뒤 제거. 커밋·push 없음.
+부작용 하나: git rerere가 충돌 preimage 2건을 공용 `.git/rr-cache`에 기록함(내용 무해, 다음 같은 충돌 때 자동 해결 제안에 쓰임).
+
+### 1. 병합 상태
+- main은 e3beb953 뒤 **39커밋**, 통합본은 117커밋 앞섬 → **이제 fast-forward 불가**(A5t 때와 다름). 병합 커밋 필요.
+- **텍스트 충돌 2파일 38덩어리**:
+  - `src/chunk-worker.js` 36덩어리
+  - `src/streamer.js` 2덩어리(FUN-10 `b.ledge`와 A12 `b.in` 조건 — 둘 다 넣으면 됨)
+  - 나머지(main.js·audit 등)는 자동 병합.
+- 워커 충돌의 원인:
+  - main R08(f0b3f612, +252/−386)이 우리 A5 축약과 **같은 공용 함수들을 다르게 줄임**: 지형 보간 `bil`↔`triH`, 한강 `hanAt`↔`hitHan`, 25m 격자 `grid25`↔`addGrid/gKey`, `segDist`, 바운딩 구, pack, 메시지 처리.
+  - 도로 쪽 기능 변경: 보도 리본 이동, 교차로 판정 재작성, `street/mainSt` 색인 → `onRoad(x,z,pad,cls)`.
+  - 건물부(22~26)는 양쪽 기능이 섞임: FUN-06 `win`, FUN-10 `lb/lt` 디딤판, FUN-11 `pil`, 우리 `k·gw`·B14 등.
+- **마커 밖 의미 충돌 4건**(측정용 해결에서 발견):
+  1. `insideWithMargin` 꼬리를 우리 쪽 `return pointInPoly(...)`로 두면 main의 `pointInPoly = (…) => insideWithMargin(…, 0)`과 서로 불러 **무한 재귀**(전 청크 Maximum call stack) → main 형태 `return inside`로.
+  2. 우리 쪽이 지운 `const _gc = [0,0,0]`을 main 지형 코드가 씀 → 지형 타일 전부 `_gc is not defined` → 스트리밍이 끝나지 않음(perf 'Streaming did not settle') → 되살림.
+  3. 상가 띠의 `mainSt/street`가 main에서 없어짐 → `onRoad(…, 3/4)` 별칭.
+  4. `hanAt` → `inHanWater/bridgeSurfaceAt` 별칭.
+- 측정용 해결 규칙(정식 해결 아님):
+  - 공용·지형·도로 덩어리는 main 쪽, 건물 덩어리는 양쪽 합침, 위 4건 보정.
+  - 결과 파일: `.agent-shots/a5aq/chunk-worker.merged-measure.js`, `streamer.merged-measure.js`.
+- **병합 회귀(important, 정식 병합 때 처리 필요)**:
+  - FUN-10이 발코니 디딤판 충돌체(`ledge`, 4점 pts, k 없음)를 같은 `coll`에 넣음. 우리 소품 필터(`street-props.js` k(): `!tank && bx === undefined && pts.length >= 6`)를 통과해 **건물로 취급**됨.
+  - 실브라우저(HEAD 대 병합본) civic 감소: (−8250, 8750) 199→67, (−1033,−23) 146→97, (0,0) 66→60, (1180,−742) 49→46.
+    - 캐노피 판 rect4가 디딤판에 걸려 생략되고, 캐노피 if 안의 주차선도 같이 빠지는 것으로 추정(원인 미확정).
+  - 같은 지점에서 실외기 1,703→1,680, 화분 −1~5, 입간판 +1.
+  - 수정안: k()·bAt 건물 목록에 `!b.ledge` 추가(소품 공용부, 수 B).
+  - 우리 워커 검사 도구(`tests/worker-geometry-check.mjs`)도 같은 이유로 main에선 inBuilding 7.4M로 폭주 → `!c.ledge` 필터 필요(스크래치 사본에서만 넣고 측정).
+
+### 2. 측정(스크래치)
+| 항목 | 순수 main d15235da | 통합본 HEAD bbd0a41c | **병합본(측정용 해결)** | 가드(main 현재 / 원래) |
+|---|---:|---:|---:|---:|
+| totalJS gzip | 395,700B (386.4KB) | 383,932B (374.9KB) | **405,298B (395.8KB)** | 390KB 임시 / 375KB |
+| 워커 gzip | 15,436B (15.1KB) | 15,182B (14.8KB) | **16,024B (15.6KB)** | 16KB 임시 / 15KB |
+| bootJS / lazy | 213.2 / 173.2KB | 208.6 / 166.3KB | 212.1 / 183.7KB | boot < 300KB |
+| index(entry) | 41.8KB | — | 40.7KB | < 60KB |
+| 부트 데이터 | 1,043.9KB | 1,242.0KB | 1,242.0KB | |
+| DC | 107 | 104 | 107 | < 120 |
+| 삼각형 | 1,406,359 | 1,642,241 | 1,569,759 | |
+| zero-hitch geo/tex | 157/50 | 163/52 | 166/54(누수 0) | |
+| HLOD 블록 / streamedKB | 13,291 / 439.6 | 21,745 / 604.6 | 21,745 / 439.6 | |
+| audit 겹침·도로 위(비교량) | — | 0·0 | 0·0 | 0 |
+| 워커 검사 유형 총계(ledge 제외) | 기준선과 같음(inBuilding 6,667·lowOverRoad 1,138) | inBuilding 17·lowOverRoad 0 | **HEAD와 같음**(17·0, 오류 0) | 늘어난 유형 0 |
+| perf | PASS | PASS | totalJS 단언만 실패. 그 단언을 로그로 바꾼 스크래치 사본(`a5aq/perf-budget-aq.mjs`)으로 **나머지 전 항목 PASS** | |
+- 병합본 지형 타일 출력 = main과 같음(120타일 md5 `357c0ffa…`, `a5aq/terrain-hash.mjs`).
+- 순수 main도 이미 원래 가드 밖: totalJS 375KB +11,700B(11.4KB), 워커 15KB +76B.
+- 병합으로 더해지는 몫: totalJS +9,598B(병합본 − main), 워커 +588B.
+- 부트 데이터·HLOD 블록은 병합본이 통합본 청크 데이터를 씀.
+
+### 3. BLOCKED 선택지별 수치(병합본 기준)
+| 선택지 | 병합본 totalJS | 390KB 임시 가드 | 375KB 원래 가드 | 비고 |
+|---|---:|---|---|---|
+| 현재(아무것도 안 함) | 405,298B (395.8KB) | **−5,938B 실패** | −21,298B 실패 | |
+| ① 가드 상향 | 405,298B | 396KB면 여유 206B, **400KB면 여유 4,302B** | — | 워커도 16KB 임시 유지 필요(여유 360B). 15KB 복귀 시 −664B |
+| ② 소품 지연 청크 제외(별도 예산) | 394,285B (385.0KB) | 여유 5,075B 통과 | −10,285B 실패 | 소품 청크 street-props-bundle 11,013B(별도 상한 안: 12KB). main의 rooftop-props 지연 청크 2,333B는 미포함 |
+| ③ 교통 청크 합치기(A5ae) | 404,411B (395.0KB, −887B) | −5,051B 실패 | 실패 | tp-entry 1청크 25,495B. 단독으로는 부족 |
+| ②+③ | 합친 청크라 ② 정의가 흐려짐 | — | — | ③을 하면 ②는 "교통+소품" 청크 제외로 재정의 필요 |
+- 결론:
+  - 390KB 임시 가드 안에 들게 하는 것은 ② 하나뿐이고, ①은 396KB 이상이면 됨.
+  - 375KB 원래 가드는 어느 선택지로도 불가. main 단독이 이미 386.4KB라 JS-DIET 규모 감량이 필요.
+  - ③은 −0.9KB 보조 수단.
