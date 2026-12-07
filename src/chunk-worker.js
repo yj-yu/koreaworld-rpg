@@ -586,7 +586,7 @@ function buildChunkMesh(buf, lod) {
           lo = st;
         }
       }
-      if (k === 6 && isNear && !glass && !isFill && L >= 7 && street(xi + dx / 2 + nx * 6, zi + dz / 2 + nz * 6, 2)) {
+      if (k === 6 && isNear && !glass && !isFill && L >= 7 && onRoad(xi + dx / 2 + nx * 6, zi + dz / 2 + nz * 6, 2, 4)) {
         // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 변 중앙 폭 ≤5m·높이 ≤4.2m 회색 0.3m 교차 톤 슬랫, detB(근거리 전용·추가 DC 0)
         const mx = xi + dx / 2 + nx * 0.06, mz = zi + dz / 2 + nz * 0.06, w = Math.min(2.5 / L, 0.22), ya = heightAt(mx, mz), yb = ya + Math.min(4.2, h * 0.55);
         for (let y = ya, t = 0.56; y < yb; y += 0.3, t = 1.06 - t) wq(detB, mx - dx * w, mz - dz * w, mx + dx * w, mz + dz * w, y, Math.min(y + 0.3, yb), nx, nz, t, t + 0.02, t + 0.04, 2);
