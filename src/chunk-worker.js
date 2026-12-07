@@ -469,7 +469,9 @@ function buildChunkMesh(buf, lod) {
 
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) 다른 건물 안이면 생략
-  const bg = new Map(), inB = (x, z, S) => (bg.get(Math.floor(x / 25) * 1e5 + Math.floor(z / 25)) || []).some(Q => Q !== S && insideWithMargin(Q, Q.length >> 1, x, z, 0));
+  const bg = new Map(), inB = (x, z, S) => (bg.get(Math.floor(x / 25) * 1e5 + Math.floor(z / 25)) || []).some(Q => Q !== S && insideWithMargin(Q, Q.length >> 1, x, z));
+  // [BLDG-A8] 변 (xa,za)+(dx,dz)·t 앞을 2m 이하 간격·깊이 d/3·d 2줄로 찍어 건물 밖이고 차도(+p) 밖인지 — 발코니 띠·차양 공용
+  const clr = (xa, za, dx, dz, nx, nz, d, p, m = Math.ceil(Math.hypot(dx, dz) / 2)) => [...Array(m + 1).keys()].every(t => [0.1, d].every(o => (o = [xa + dx * t / m + nx * o, za + dz * t / m + nz * o], !inB(...o) && !street(...o, p))));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S))); // [BLDG-A7] 정사각 r 반폭 모서리·변 중점·중심
   if (isNear) for (const { pts: Q } of ch.buildings) {
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
@@ -593,11 +595,11 @@ function buildChunkMesh(buf, lod) {
           if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
             const ah = rnd(Math.round(mz * 3), Math.round(mx * 3)), w = Math.min(L * 0.6, 8), ux = dx / L, uz = dz / L, px = mx - nx * 0.6, pz = mz - nz * 0.6;
             // [BLDG-A3] 차양 끝선(양끝·중앙)이 차도 0.5m 안·어느 건물(자기·맞벽 이웃) 풋프린트 안이면 생략. 높이는 끝 지면 최고점 +2.4m(끝 밑면) 이상으로 올리되 shop 띠 위로 넘으면 생략
-            let ag = -1e9; const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
-            const aok = [[ax, az], [bx, bz], [mx, mz]].every(([x, z]) => (x += nx * ao, z += nz * ao, ag = Math.max(ag, heightAt(x, z)), !street(x, z, 0.5) && !inB(x, z))), ay = Math.max(st - 1.2, ag + 2.8);
+            const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
+            const aok = clr(ax, az, bx - ax, bz - az, nx, nz, ao, 0.5), ay = Math.max(st - 1.2, heightAt(ax + nx * ao, az + nz * ao) + 2.8, heightAt(bx + nx * ao, bz + nz * ao) + 2.8, heightAt(mx + nx * ao, mz + nz * ao) + 2.8); // [BLDG-A8] 차양 면 6×2점 검사
             if (ah < 0.7 && aok && ay < st) awning(detB, ax, az, bx, bz, nx, nz, ay, ao, sc);
             // [BLDG-A3] 간판: 판 네 모서리(다리 바깥 모서리 포함)가 지붕 안일 때만
-            if (h >= 12 && h < 26 && n < 6 && r2 > 0.8 && [-0.5, 0.5].every(a => [-0.1, 0.1].every(b => (b = [px + ux * w * a - uz * b, pz + uz * w * a + ux * b], insideWithMargin(P, n, ...b, 0) && !inB(...b, P))))) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
+            if (h >= 12 && h < 26 && n < 6 && r2 > 0.8 && [-0.5, 0.5].every(a => [-0.1, 0.1].every(b => (b = [px + ux * w * a - uz * b, pz + uz * w * a + ux * b], insideWithMargin(P, n, ...b) && !inB(...b, P))))) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
           }
         }
       }
@@ -642,7 +644,7 @@ function buildChunkMesh(buf, lod) {
       const Cv = W.v(xj, facadeTop, zj, nx, 0, nz, r0, g0, b0, uHi, vt, facadeTop - gj);
       const D = W.v(xi, facadeTop, zi, nx, 0, nz, r0, g0, b0, uLo, vt, facadeTop - gi);
       W.tri(A2, B2, Cv, nx, 0, nz); W.tri(A2, Cv, D, nx, 0, nz);
-      if (balc && !sideWall && L >= 6 && [0, 0.2, 0.4, 0.6, 0.8, 1].every(t => (t = [xi + dx * t + nx * 0.25, zi + dz * t + nz * 0.25], !inB(...t) && !street(...t)))) { // [BLDG-A6] 띠 앞(0.25m) 양끝 포함 6점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략
+      if (balc && !sideWall && L >= 6 && clr(xi, zi, dx, dz, nx, nz, 0.25)) { // [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
         const br = Math.min(1, wc[0] * 0.3 + 0.62) * shade, bg = Math.min(1, wc[1] * 0.3 + 0.62) * shade, bb = Math.min(1, wc[2] * 0.3 + 0.6) * shade;
         const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
