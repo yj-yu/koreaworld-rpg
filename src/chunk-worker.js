@@ -505,6 +505,10 @@ function buildChunkMesh(buf, lod) {
     const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     const cop = glass ? COPING_GLASS : wc;
+    // [T35] 외벽(코핑 제외) 높이를 정수 층으로 나눠 창문 줄이 맨 위에서 잘리지 않게 층고 보정 (±층고 절반 이내)
+    const facadeH = (detailFacade ? top - COPING_H : top) - gc;
+    const rows = Math.max(1, Math.round(facadeH / floor));
+    const floorA = facadeH > floor * 0.6 ? facadeH / rows : floor;
     // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽
     let slabAx = 0, slabAz = 0, slabW = 0;
     if (k === 1 && h >= 15 && !glass && n >= 4) {
@@ -555,7 +559,7 @@ function buildChunkMesh(buf, lod) {
       const gj = W === wallB ? heightAt(xj, zj) : 0;
       // [T30] Near LOD 기본 건물: 상단 0.9m 무창 난간 띠(코핑) + 지면 접촉 음영 행 (정점색·추가 DC 0)
       const facadeTop = detailFacade ? top - COPING_H : top;
-      const vb = (lo - gc) / floor, vt = (facadeTop - gc) / floor;
+      const vb = (lo - gc) / floorA, vt = (facadeTop - gc) / floorA;
       const aoY = gc + AO_H;
       const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
       const fA = ao ? AO_BASE : 1;
@@ -563,7 +567,7 @@ function buildChunkMesh(buf, lod) {
       const Bv = W.v(xj, lo, zj, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uHi, vb, lo - gj);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const va = (aoY - gc) / floor;
+        const va = (aoY - gc) / floorA;
         A2 = W.v(xi, aoY, zi, nx, 0, nz, r0, g0, b0, uLo, va, aoY - gi);
         B2 = W.v(xj, aoY, zj, nx, 0, nz, r0, g0, b0, uHi, va, aoY - gj);
         W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz);
