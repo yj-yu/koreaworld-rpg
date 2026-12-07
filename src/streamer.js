@@ -20,7 +20,8 @@ let G = null;
 let OV = null;
 let legacyHT = null, legacyCV = null;
 const terrainDataCache = new Map(); // key -> decoded HDEM tile (LRU)
-const terrainDataByNum = new Map(); // (tx + 32768) * 65536 + (tz + 32768) -> decoded HDEM tile (GC 0)
+const terrainDataByNum = new Map(); // signed integer key for Seoul tile coordinates
+const terrainNumberKey = (tx, tz) => tx * 65536 + tz;
 const MAX_TERRAIN_DATA_CACHE = 48;
 let lastTerrainTx = 1e9, lastTerrainTz = 1e9, lastTerrainTile = null;
 
@@ -36,7 +37,7 @@ function getCachedTerrainTile(x, z) {
   const tx = Math.floor(x / TERRAIN_TILE_SIZE);
   const tz = Math.floor(z / TERRAIN_TILE_SIZE);
   if (tx === lastTerrainTx && tz === lastTerrainTz) return lastTerrainTile;
-  const tile = terrainDataByNum.get((tx + 32768) * 65536 + (tz + 32768));
+  const tile = terrainDataByNum.get(terrainNumberKey(tx, tz));
   if (tile) {
     lastTerrainTx = tx;
     lastTerrainTz = tz;
@@ -75,6 +76,10 @@ function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
 }
 
 export function heightAt(x, z) {
+  return readTerrainHeight(x, z);
+}
+
+function readTerrainHeight(x, z, output, index) {
   const tile = getCachedTerrainTile(x, z);
   if (tile) {
     const fx = (x - tile.x0) / tile.cell, fz = (z - tile.z0) / tile.cell;
@@ -82,12 +87,28 @@ export function heightAt(x, z) {
       const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = tile.n;
       const H = tile.heights;
       const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
-      return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+      const height = u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+      if (output) {
+        output[index] = height;
+        return;
+      }
+      return height;
     }
   }
-  if (OV) return sampleTriHeight(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
-  if (legacyHT && G) return sampleTriHeight(legacyHT, G.nx, G.nz, G.x0, G.z0, G.cell, x, z);
-  return 0;
+  let height = 0;
+  if (OV) height = sampleTriHeight(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
+  else if (legacyHT && G) height = sampleTriHeight(legacyHT, G.nx, G.nz, G.x0, G.z0, G.cell, x, z);
+  if (output) {
+    output[index] = height;
+    return;
+  }
+  return height;
+}
+
+// In-place sampling. The first two slots become the heights of the two input XZ pairs.
+export function sampleTerrainPair(pair) {
+  readTerrainHeight(pair[0], pair[1], pair, 0);
+  readTerrainHeight(pair[2], pair[3], pair, 1);
 }
 
 export function coverAt(x, z) {
@@ -457,28 +478,39 @@ function disposeGroup(g) {
 }
 
 // ── 동적 청크 충돌기 (Near 청크 + 특화 구역) ──────────────
+// 매 프레임 push() 경로 Zero-GC: 문자열 키·배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
+// 서울 청크 좌표 범위에서 충돌하지 않는 작은 정수 키.
+const collNumKey = (tx, tz) => tx * 65536 + tz;
 export class ChunkCollider {
   constructor() {
     this.byChunk = new Map();
+    this._byNum = new Map();
+    this._lists = [];
+    this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
   }
   setChunk(key, list) {
-    if (list && list.length) this.byChunk.set(key, list);
-    else this.byChunk.delete(key);
+    const c = key.indexOf(',');
+    const nk = collNumKey(+key.slice(0, c), +key.slice(c + 1));
+    if (list && list.length) { this.byChunk.set(key, list); this._byNum.set(nk, list); }
+    else { this.byChunk.delete(key); this._byNum.delete(nk); }
   }
   addExtra(list) { this.extra.push(...list); }
   push(p, r, y = -Infinity) {
     let hit = null;
-    const [tx, tz] = chunkCoords(p.x, p.z);
+    const tx = Math.floor(p.x / CHUNK_SIZE), tz = Math.floor(p.z / CHUNK_SIZE);
+    const lists = this._lists;
+    lists.push(this.extra);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
+      if (list) lists.push(list);
+    }
     for (let it = 0; it < 3; it++) {
       let moved = false;
-      const lists = [this.extra];
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        const l = this.byChunk.get(chunkKey(tx + dx, tz + dz));
-        if (l) lists.push(l);
-      }
-      for (const list of lists) {
-        for (const b of list) {
+      for (let li = 0; li < lists.length; li++) {
+        const list = lists[li];
+        for (let bi = 0; bi < list.length; bi++) {
+          const b = list[bi];
           if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top) continue;
           const P = b.pts, n = P.length / 2;
           let inside = false, best = Infinity, qx = 0, qz = 0;
@@ -497,12 +529,14 @@ export class ChunkCollider {
             const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L;
             if (inside) { nx = -nx; nz = -nz; }
             p.x = qx + nx * (r + 0.01); p.z = qz + nz * (r + 0.01);
-            hit = { nx, nz, b }; moved = true;
+            hit = this._hit; hit.nx = nx; hit.nz = nz; hit.b = b; moved = true;
           }
         }
       }
       if (!moved) break;
     }
+    lists.length = 0;
+    this._hit.b = hit ? hit.b : null;
     return hit;
   }
 }
@@ -955,7 +989,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return decoded;
     }
     decoded = decodeTerrainTile(buf);
-    const numKey = (decoded.tx + 32768) * 65536 + (decoded.tz + 32768);
+    const numKey = terrainNumberKey(decoded.tx, decoded.tz);
     decoded._numKey = numKey;
     terrainDataCache.set(key, decoded);
     terrainDataByNum.set(numKey, decoded);

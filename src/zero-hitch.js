@@ -30,6 +30,7 @@ export function disposeObject3D(root) {
 
 export function createZeroHitch({ renderer, scene, camera }) {
   const _projMat = new THREE.Matrix4();
+  const _lastProjMat = new THREE.Matrix4();
   const _frustum = new THREE.Frustum();
   const _box = new THREE.Box3();
   const _minV = new THREE.Vector3();
@@ -46,9 +47,13 @@ export function createZeroHitch({ renderer, scene, camera }) {
     if (!cam) return;
     cam.updateMatrixWorld();
     _projMat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    _frustum.setFromProjectionMatrix(_projMat);
+    if (!frustumReady || !_lastProjMat.equals(_projMat)) {
+      _frustum.setFromProjectionMatrix(_projMat);
+      _lastProjMat.copy(_projMat);
+      frustumReady = true;
+    }
     _camPos.copy(cam.position);
-    frustumReady = true;
+    return _frustum;
   }
 
   function chunkInFrustum(tx, tz) {
@@ -311,20 +316,20 @@ export function createZeroHitch({ renderer, scene, camera }) {
     for (let i = 0; i < labels.length; i++) {
       const s = labels[i];
       s.visible = false;
-      const d = s.position.distanceTo(_camPos);
+      const distanceSquared = s.position.distanceToSquared(_camPos);
       const kind = s.userData?.kind;
       const maxD = kind === 'place' ? 2200 : kind === 'peak' ? 1800 : kind === 'campus' ? 2000 : 1200;
-      if (d > maxD || d < 30) continue;
+      if (distanceSquared > maxD * maxD || distanceSquared < 30 * 30) continue;
       if (!_frustum.containsPoint(s.position)) continue;
 
-      if (d < _topDists[cap - 1]) {
+      if (distanceSquared < _topDists[cap - 1]) {
         let posIdx = cap - 1;
-        while (posIdx > 0 && d < _topDists[posIdx - 1]) {
+        while (posIdx > 0 && distanceSquared < _topDists[posIdx - 1]) {
           _topDists[posIdx] = _topDists[posIdx - 1];
           _topLabels[posIdx] = _topLabels[posIdx - 1];
           posIdx--;
         }
-        _topDists[posIdx] = d;
+        _topDists[posIdx] = distanceSquared;
         _topLabels[posIdx] = s;
       }
     }
