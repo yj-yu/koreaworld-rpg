@@ -8,42 +8,38 @@
 // 워커 무수정: Near 청크의 shop 메시 정점·collider(byChunk)·roadSegs만 읽음.
 // [B7] 청크 캐시·상가 띠 메시 찾기·충돌체 색인·프레임당 1청크·InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치·지오메트리만
 import * as THREE from './three-ns.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createStreetProps, pip, hash, gridIndex } from './street-props.js';
+import { createStreetProps, pip, hash, gridIndex, run, roadIndex, mergeParts } from './street-props.js';
 
-export const PSIGN = { SHOP_H: 4.2, W: 0.6, T: 0.25, GAP: 0.15, H0: 1.5, H1: 3, CORNER: 0.9, MAX_H: 25, ROAD_PAD: 0.3, P: 0.7 };
+const PSIGN_SHOP_H = 4.2, PSIGN_W = 0.6, PSIGN_T = 0.25, PSIGN_GAP = 0.15, PSIGN_H0 = 1.5, PSIGN_H1 = 3, PSIGN_CORNER = 0.9, PSIGN_MAX_H = 25, PSIGN_ROAD_PAD = 0.3, PSIGN_P = 0.7;
+// [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
+export const PSIGN = { SHOP_H: PSIGN_SHOP_H, W: PSIGN_W, T: PSIGN_T, GAP: PSIGN_GAP, H0: PSIGN_H0, H1: PSIGN_H1, CORNER: PSIGN_CORNER, MAX_H: PSIGN_MAX_H, ROAD_PAD: PSIGN_ROAD_PAD, P: PSIGN_P };
 // 순수 배치(three 비의존, 노드 검사용)
 //  faces: [{ ax, az, bx, bz, gc, st, nx, nz, col:[r,g,b] }] (상가 띠 면), blds: 충돌체 건물({pts,x0,z0,x1,z1,top}), roads: roadSegs
 //  반환: [{ x, y, z, yaw, h, col }] — 로컬 +X = 벽 바깥 법선, y = 간판 밑면
-export function placeSigns({ faces, blds, roads, bAt = gridIndex(blds, b => [b.x0, b.z0, b.x1, b.z1]) }) {
-  const segs = [];
-  for (const r of roads) if (r.c <= 5 && !r.bridge && r.pts?.length > 1) for (let i = 1; i < r.pts.length; i++) {
-    const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], hw = r.w / 2;
-    segs.push({ ax, az, bx, bz, hw, box: [Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw] });
-  }
-  const rAt = gridIndex(segs, s => s.box);
-  // 차도 가장자리 안쪽으로 pad 넘게 들어간 점(중심선 거리 < 폭/2 − pad)
-  const overRoad = (x, z) => rAt(x, z).some(s => {
-    const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2));
-    return Math.hypot(x - s.ax - t * dx, z - s.az - t * dz) < s.hw - PSIGN.ROAD_PAD;
-  });
+// [BLDG-A5j] 생성기(면 8개마다 yield — 공용 프레임 예산으로 분할). placeSigns = 끝까지 실행한 결과(같음)
+export const placeSigns = o => run(placeSignsSteps(o));
+export function* placeSignsSteps({ faces, blds, roads, bAt = gridIndex(blds, b => [b.x0, b.z0, b.x1, b.z1]) }) {
+  // 차도 가장자리 안쪽으로 pad 넘게 들어간 점(중심선 거리 < 폭/2 − pad, 다리 제외)
+  const rd = yield* roadIndex(roads, 5), overRoad = (x, z) => rd(x, z, -PSIGN_ROAD_PAD, 5, 0, 1);
   const out = [];
+  let k = 0;
   for (const f of faces) {
+    if (++k % 8 === 0) yield;
     const L = Math.hypot(f.bx - f.ax, f.bz - f.az);
-    if (L < 2.5 || hash(f.ax * 3 + f.bx, f.az * 3 + f.bz) >= PSIGN.P) continue;
+    if (L < 2.5 || hash(f.ax * 3 + f.bx, f.az * 3 + f.bz) >= PSIGN_P) continue;
     const ux = (f.bx - f.ax) / L, uz = (f.bz - f.az) / L, mx = (f.ax + f.bx) / 2, mz = (f.az + f.bz) / 2;
     const own = bAt(mx - f.nx * 0.3, mz - f.nz * 0.3).find(b => pip(mx - f.nx * 0.3, mz - f.nz * 0.3, b.pts));
-    if (!own || own.top - f.gc > PSIGN.MAX_H) continue;
-    const hv = hash(mx, mz), h = PSIGN.H0 + (PSIGN.H1 - PSIGN.H0) * hv, y = f.st + 0.4;
+    if (!own || own.top - f.gc > PSIGN_MAX_H) continue;
+    const hv = hash(mx, mz), h = PSIGN_H0 + (PSIGN_H1 - PSIGN_H0) * hv, y = f.st + 0.4;
     if (y + h > own.top - 0.5) continue;
-    const a = hv < 0.5 ? PSIGN.CORNER : L - PSIGN.CORNER, px = f.ax + ux * a, pz = f.az + uz * a;
-    const o0 = PSIGN.GAP, o1 = PSIGN.GAP + PSIGN.W, t2 = PSIGN.T / 2;
+    const a = hv < 0.5 ? PSIGN_CORNER : L - PSIGN_CORNER, px = f.ax + ux * a, pz = f.az + uz * a;
+    const o0 = PSIGN_GAP, o1 = PSIGN_GAP + PSIGN_W, t2 = PSIGN_T / 2;
     // 간판 자리 바로 안쪽도 같은 건물이어야 함(모서리 근처에서 맞벽 이웃으로 넘어가는 경우 생략)
     if (!pip(px - f.nx * 0.3, pz - f.nz * 0.3, own.pts)) continue;
     const corners = [[o1, t2], [o1, -t2], [o0, t2], [o0, -t2], [(o0 + o1) / 2, 0]].map(([o, t]) => [px + f.nx * o + ux * t, pz + f.nz * o + uz * t]);
     if (corners.slice(0, 2).some(([x, z]) => overRoad(x, z))) continue;
     if (corners.some(([x, z]) => bAt(x, z).some(b => b !== own && b.top > y && pip(x, z, b.pts)))) continue;
-    out.push({ x: px, y, z: pz, yaw: Math.atan2(-f.nz, f.nx), h, col: f.col.map(c => c * 0.85) });
+    out.push({ x: px, y, z: pz, yaw: Math.atan2(-f.nz, f.nx), h, s: [1, h, 1], col: f.col.map(c => c * 0.85) });
   }
   return out;
 }
@@ -53,41 +49,25 @@ export function facesFromShop(geo) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, out = [];
   for (let v = 0; v + 3 < P.length / 3; v += 4) {
     const a = v * 3, d = (v + 3) * 3;
-    out.push({ ax: P[a], az: P[a + 2], bx: P[a + 3], bz: P[a + 5], gc: P[d + 1] - PSIGN.SHOP_H, st: P[d + 1], nx: N[a], nz: N[a + 2], col: [C[a], C[a + 1], C[a + 2]] });
+    out.push({ ax: P[a], az: P[a + 2], bx: P[a + 3], bz: P[a + 5], gc: P[d + 1] - PSIGN_SHOP_H, st: P[d + 1], nx: N[a], nz: N[a + 2], col: [C[a], C[a + 1], C[a + 2]] });
   }
   return out;
 }
 
 // 로컬: +X 벽 바깥, y 0~1(인스턴스 y 배율 = 판 높이), 판은 x 0.15~0.75 · z ±0.125, 위아래 철물은 벽(x 0)~판
 function buildSignGeometry() {
-  const parts = [];
-  const add = (g, x, y, z, rgb) => {
-    g.translate(x, y, z); g.deleteAttribute('uv');
-    const n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n * 3; i++) col[i] = rgb[i % 3];
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    parts.push(g);
-  };
-  add(new THREE.BoxGeometry(PSIGN.W, 1, PSIGN.T), PSIGN.GAP + PSIGN.W / 2, 0.5, 0, [1, 1, 1]);                  // 판(instanceColor로 색)
-  add(new THREE.BoxGeometry(PSIGN.W * 0.92, 0.94, PSIGN.T + 0.02), PSIGN.GAP + PSIGN.W / 2, 0.5, 0, [1.12, 1.12, 1.12]); // 앞뒤 면 밝은 판면(테두리 효과)
-  for (const y of [0.05, 0.95]) add(new THREE.BoxGeometry(PSIGN.GAP + 0.2, 0.04, 0.05), (PSIGN.GAP + 0.2) / 2, y, 0, [0.16, 0.16, 0.17]); // 철물
-  const merged = mergeGeometries(parts, false);
-  parts.forEach(g => g.dispose());
-  return merged;
+  const parts = [], add = (g, x, y, z, rgb) => parts.push([g, rgb, x, y, z]);
+  add(new THREE.BoxGeometry(PSIGN_W, 1, PSIGN_T), PSIGN_GAP + PSIGN_W / 2, 0.5, 0, [1, 1, 1]);                  // 판(instanceColor로 색)
+  add(new THREE.BoxGeometry(PSIGN_W * 0.92, 0.94, PSIGN_T + 0.02), PSIGN_GAP + PSIGN_W / 2, 0.5, 0, [1.12, 1.12, 1.12]); // 앞뒤 면 밝은 판면(테두리 효과)
+  for (const y of [0.05, 0.95]) add(new THREE.BoxGeometry(PSIGN_GAP + 0.2, 0.04, 0.05), (PSIGN_GAP + 0.2) / 2, y, 0, [0.16, 0.16, 0.17]); // 철물
+  return mergeParts(parts);
 }
 
-export function createProjectingSigns({ scene, streamer, coll, isLowSpec }) {
-  const maxCount = 1200;
-  const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scl = new THREE.Vector3(), color = new THREE.Color();
+export function createProjectingSigns(o) {
   const props = createStreetProps({
-    scene, streamer, coll, isLowSpec, name: 'projecting-signs', geometry: buildSignGeometry(),
-    material: new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [260, 180], move: 80, target: 'shop',
-    compute: ({ own, roads, blds, bAt, shop }) => placeSigns({ faces: facesFromShop(shop), blds, roads, bAt }),
-    write(s, i, mesh) {
-      mesh.setMatrixAt(i, matrix.compose(pos.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), scl.set(1, s.h, 1)));
-      mesh.setColorAt(i, color.setRGB(s.col[0], s.col[1], s.col[2]));
-    },
+    ...o, name: 'projecting-signs', geometry: buildSignGeometry(), alias: 'signs', maxCount: 1200, radius: [260, 180], move: 80, target: 'shop',
+    compute: ({ roads, blds, bAt, shop }) => placeSignsSteps({ faces: facesFromShop(shop), blds, roads, bAt }), // 항목 s = [1, h, 1](기본 write)
   });
-  props.mesh.setColorAt(0, color.setRGB(1, 1, 1)); // instanceColor 버퍼 미리 할당(maxCount)
-  return { mesh: props.mesh, update: props.update, get signs() { return props.items; }, dispose: () => props.dispose() };
+  props.mesh.setColorAt(0, new THREE.Color(1, 1, 1)); // instanceColor 버퍼 미리 할당(maxCount)
+  return props;
 }

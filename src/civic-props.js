@@ -8,37 +8,26 @@
 // 입력: Near 충돌체 건물 항목(워커가 [BLDG-A5i]로 싣는 용도 k) + 이 청크 roadSegs. 길·건물 판정은 워커처럼 이 청크 것만(25m 격자, 도로 경계 상자 ±폭/2 — 같은 식)
 // 근사: 채움·유리 플래그(BFLAG)는 충돌체에 없음 → 채움 아님, 유리는 높이·해시 규칙만(플래그 유리 빠짐). h는 옥상 − min(꼭짓점 지반 평균, 중심 지반)으로 복원(A5h와 같음)
 // 메시: 단위 상자(rooftop-props와 같은 지오메트리, 밑면 포함) InstancedMesh 1개(DC +1) + instanceColor, 반경 850m(저사양 520m, Near 반경)
-import * as THREE from './three-ns.js';
-import { createStreetProps, pip } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge, roadIndex, gridSteps } from './street-props.js';
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
 const AC = lin([0.86, 0.86, 0.82]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
 const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]);
-// 워커 grid25: 25m 칸에 경계 상자 등록, 칸 조회
-function grid25() {
-  const m = {}, K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
-  return { add(x0, z0, x1, z1, o) { for (let i = Math.floor(x0 / 25); i <= Math.floor(x1 / 25); i++) for (let j = Math.floor(z0 / 25); j <= Math.floor(z1 / 25); j++) (m[i * 100003 + j] ||= []).push(o); }, at: (x, z) => m[K(x, z)] || [] };
-}
 
 // 순수 배치(three 비의존). list: 이 청크 충돌체, own: 이 청크 roadSegs — 검증: .agent-shots/a5i-check.mjs(원래 워커 계측 사본과 위치 비교)
 // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
-export function placeCivic(o) { const it = placeCivicSteps(o); let r; while (!(r = it.next()).done); return r.value; }
+export const placeCivic = o => run(placeCivicSteps(o));
 export function* placeCivicSteps({ list, own, heightAt }) {
-  const rg = grid25(), bg = grid25(), out = [], B = list.filter(b => b.k !== undefined);
-  for (const r of own) if (r.c <= 7) { const hw = r.w * 0.5; for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i]; rg.add(Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw, [ax, az, bx, bz, hw]); } }
-  for (const b of B) bg.add(b.x0, b.z0, b.x1, b.z1, b.pts);
-  const onRoad = (x, z, pad = 0) => rg.at(x, z).some(([ax, az, bx, bz, hw]) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = Math.max(0, Math.min(1, L ? ((x - ax) * dx + (z - az) * dz) / L : 0)); return Math.hypot(x - ax - t * dx, z - az - t * dz) < hw + pad; });
-  const free = R => !R.some((x, i) => !(i & 1) && (onRoad(x, R[i + 1]) || bg.at(x, R[i + 1]).some(Q => pip(x, R[i + 1], Q))));
+  // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
+  const out = [], B = list.filter(b => b.k !== undefined), onRoad = yield* roadIndex(own, 7, 25), bg = yield* gridSteps(B, b => [b.x0, b.z0, b.x1, b.z1], 25);
+  const free = R => !R.some((x, i) => !(i & 1) && (onRoad(x, R[i + 1]) || bg(x, R[i + 1]).some(o => pip(x, R[i + 1], o.pts))));
   const add = (x, y, z, w, h, d, col, ux = 1, uz = 0) => out.push({ x, y, z, yaw: Math.atan2(-uz, ux), s: [w, h, d], col });
   let nb = 0;
   for (const b of B) {
     const k = b.k;
     if (k !== 4 && k !== 5 && k !== 7) continue;
     if (++nb % 4 === 0) yield;
-    const P = b.pts, n = P.length >> 1;
-    let cx = 0, cz = 0, s = 0, gs = 0, gmin = Infinity;
-    for (let i = 0; i < n; i++) { const x = P[i * 2], z = P[i * 2 + 1], j = (i + 1) % n, g = heightAt(x, z); cx += x; cz += z; gs += g; gmin = Math.min(gmin, g); s += x * P[j * 2 + 1] - P[j * 2] * z; }
-    cx /= n; cz /= n;
+    const P = b.pts, [cx, cz, s, n, gs, gmin] = ring(P, heightAt);
     const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
     const h = top - Math.min(gs / n, gc), glass = (k === 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
     if (k === 5) {
@@ -52,7 +41,7 @@ export function* placeCivicSteps({ list, own, heightAt }) {
     if (h < 6 || top - (gmin - 1.2) <= 6) continue; // 워커 detailFacade
     const floor = glass ? 3.8 : 3.6, fh = top - 0.9 - gc, fA = fh > floor * 0.6 ? fh / Math.max(1, Math.round(fh / floor)) : floor;
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi, L = Math.hypot(dx, dz);
+      const [xi, zi, dx, dz, L, xj, zj] = edge(P, i, n);
       if (L < 12) continue;
       const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * dz / L, nz = -sg * dx / L, qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
       if (!onRoad(qx + nx * 3, qz + nz * 3, 2) || !free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) continue;
@@ -64,15 +53,7 @@ export function* placeCivicSteps({ list, own, heightAt }) {
   return out;
 }
 
-export function createCivicProps({ scene, streamer, coll, heightAt, isLowSpec }) {
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
-  return createStreetProps({
-    scene, streamer, coll, isLowSpec, name: 'civic-props', geometry: buildGeometry(true),
-    material: new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount: 600, radius: [850, 520], move: 80, target: 'coll',
-    compute: ({ coll: list, own }) => placeCivicSteps({ list, own, heightAt }),
-    write(it, i, mesh) {
-      mesh.setMatrixAt(i, m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)));
-      mesh.setColorAt(i, c.setRGB(...it.col));
-    },
-  });
-}
+export const createCivicProps = o => createStreetProps({
+  ...o, name: 'civic-props', geometry: buildGeometry(true), maxCount: 600, radius: [850, 520], move: 80, target: 'coll',
+  compute: ({ coll: list, own, H }) => placeCivicSteps({ list, own, heightAt: H }),
+});

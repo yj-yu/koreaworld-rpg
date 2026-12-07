@@ -13,7 +13,7 @@
 //   실외기 점유 원: 충돌체가 없어 워커와 같은 해시 규칙으로 다시 계산. 다른 건물 판정은 같은 청크가 아니라 이웃 3×3 충돌체 건물로(경계 근처에서 조금 더 엄격)
 // 메시: 단위 상자(밑면 없음, 윗면 0.8배 — 워커 box와 같은 음영) InstancedMesh 1개(DC +1) + instanceColor, 반경 450m(저사양 300m)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge } from './street-props.js';
 
 export const lin = c => c.map(v => Math.pow(v, 2.2)); // [BLDG-A5i] civic-props와 공용
 const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
@@ -40,7 +40,7 @@ export function insideWithMargin(P, n, x, z, m) {
 //  list: 이 청크 충돌체 배열 · bAt(x,z): 이웃 3×3 건물 항목 격자 조회 · heightAt
 //  info(b): 선택 — 검증용 실제 {k, h, fill, giwa}(주면 근사 대신 원래 조건 사용)
 //  반환: [{ x, y, z, yaw, s:[w,h,d], col }] · 생성기(건물 4동마다 yield — 공용부 시간 분할), placeRooftop은 끝까지 돌린 동기판
-export function placeRooftop(o) { const it = placeRooftopSteps(o); let r; while (!(r = it.next()).done); return r.value; }
+export const placeRooftop = o => run(placeRooftopSteps(o));
 export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
   const parts = new Map();
   for (const b of list) if (b.bx !== undefined) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
@@ -49,14 +49,9 @@ export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
   for (const b of list) {
     if (b.bx !== undefined || b.tank || b.ridge) continue;
     if (++nb % 4 === 0) yield;
-    const P = b.pts, n = P.length >> 1;
-    if (n < 3) continue;
-    let cx = 0, cz = 0, s = 0, gs = 0;
-    for (let i = 0; i < n; i++) {
-      const x = P[i * 2], z = P[i * 2 + 1], j = (i + 1) % n;
-      cx += x; cz += z; gs += heightAt(x, z); s += x * P[j * 2 + 1] - P[j * 2] * z;
-    }
-    cx /= n; cz /= n;
+    const P = b.pts;
+    if (P.length < 6) continue;
+    const [cx, cz, s, n, gs] = ring(P, heightAt);
     const hr = (a, c) => rnd(Math.round(cx * a), Math.round(cz * c)), g = hr(41, 43);
     if (g >= 0.2 || Math.abs(s) * 0.5 < 40) continue;
     const top = b.top, own = parts.get(b.x0 + ',' + b.z0) || [];
@@ -78,7 +73,7 @@ export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
       const vj = Math.floor(hr(31, 37) * n), qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
       if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45) && fr(qx, qz, 0.6)) O.push([qx, qz, 0.6]);
     }
-    const e = Math.floor(g * 5 * n), f = (e + 1) % n, ax = P[e * 2], az = P[e * 2 + 1], dx = P[f * 2] - ax, dz = P[f * 2 + 1] - az, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+    const [ax, az, dx, dz, L] = edge(P, Math.floor(g * 5 * n), n), ux = dx / L, uz = dz / L;
     const D = s < 0 ? -1 : 1, yaw = Math.atan2(-uz, ux);
     const ok = (t, d, r) => { const x = ax + ux * t - uz * D * d, z = az + uz * t + ux * D * d; return insideWithMargin(P, n, x, z, r + 0.25) && !inR(x, z, r) && fr(x, z, r) && [x, z]; };
     for (let t = 1, i = 0, q; t < Math.min(L - 0.6, 6); t += 1.1, i++) if ((q = ok(t, 0.9, 0.5))) { const [w, h, d, col] = i === 3 ? TUB : POT; out.push({ x: q[0], y: top, z: q[1], yaw, s: [w, h, d], col }); }
@@ -90,33 +85,15 @@ export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
 
 // 단위 상자 y 0~1, 밑면 없음, 윗면 색 0.8(워커 box 음영)
 export function buildGeometry(bottom) { // [BLDG-A5i] bottom: 밑면 포함(캐노피 밑면, civic-props)
-  const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed();
-  g.deleteAttribute('uv');
-  // BoxGeometry 면 순서 +x,−x,+y,−y,+z,−z, 면당 정점 6(비색인)
-  const pos = g.attributes.position.array, nor = g.attributes.normal.array, keepP = [], keepN = [], col = [];
-  for (let f = 0; f < 6; f++) {
-    if (f === 3 && !bottom) continue;
-    for (let v = f * 6; v < f * 6 + 6; v++) { keepP.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); keepN.push(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]); const c = f === 2 ? 0.8 : 1; col.push(c, c, c); }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(keepP, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(keepN, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  // BoxGeometry 면 순서 +x,−x,+y,−y,+z,−z, 면당 정점 6(비색인) → 밑면(−y) = 실수 54~71, 윗면(+y, 색 0.8) = 36~53
+  const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed(), out = new THREE.BufferGeometry(), cut = a => bottom ? a : [...a.slice(0, 54), ...a.slice(72)];
+  for (const k of ['position', 'normal']) out.setAttribute(k, new THREE.Float32BufferAttribute(cut([...g.attributes[k].array]), 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(cut([...Array(108)].map((_, i) => i >= 36 && i < 54 ? 0.8 : 1)), 3));
   g.dispose();
   return out;
 }
 
-export function createRooftopProps({ scene, streamer, coll, heightAt, isLowSpec }) {
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
-  const props = createStreetProps({
-    scene, streamer, coll, isLowSpec, name: 'rooftop-props', geometry: buildGeometry(),
-    material: new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount: 2500, radius: [450, 300], move: 60, target: 'coll',
-    compute: ({ coll: list, bAt }) => placeRooftopSteps({ list, bAt, heightAt }),
-    write(it, i, mesh) {
-      mesh.setMatrixAt(i, m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)));
-      mesh.setColorAt(i, c.setRGB(...it.col));
-    },
-  });
-  props.mesh.castShadow = false;
-  return props;
-}
+export const createRooftopProps = o => createStreetProps({ // castShadow는 기본 false(원래 명시하던 줄 제거)
+  ...o, name: 'rooftop-props', geometry: buildGeometry(), maxCount: 2500, radius: [450, 300], move: 60, target: 'coll',
+  compute: ({ coll: list, bAt, H }) => placeRooftopSteps({ list, bAt, heightAt: H }),
+});
