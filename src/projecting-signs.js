@@ -81,7 +81,7 @@ export function createProjectingSigns({ scene, streamer, coll, isLowSpec }) {
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scl = new THREE.Vector3(), color = new THREE.Color();
   const props = createStreetProps({
     scene, streamer, coll, isLowSpec, name: 'projecting-signs', geometry: buildSignGeometry(),
-    material: new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [260, 180], move: 80, useShop: true,
+    material: new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [260, 180], move: 80, target: 'shop',
     compute: ({ own, roads, blds, bAt, shop }) => placeSigns({ faces: facesFromShop(shop), blds, roads, bAt }),
     write(s, i, mesh) {
       mesh.setMatrixAt(i, matrix.compose(pos.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.yaw), scl.set(1, s.h, 1)));

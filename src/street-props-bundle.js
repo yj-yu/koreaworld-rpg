@@ -3,3 +3,4 @@
 // 새 소품(T64 등)은 여기에 export 한 줄 추가하고, main.js는 이 파일 하나만 import
 export { createStreetPoles } from './street-poles.js';
 export { createProjectingSigns } from './projecting-signs.js';
+export { createWallUnits } from './wall-units.js';
