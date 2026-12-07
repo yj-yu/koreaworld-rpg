@@ -14,8 +14,8 @@ export const POT = { STEP: POT_STEP, P: POT_P, TUB_P: POT_TUB_P, HMAX: POT_HMAX,
 
 // 반환 [{ x, y, z, yaw, tub }] — 로컬 +Z = 벽 바깥, X = 벽 방향
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placePotsSteps({ coll: own, roads, bAt, shop, H: heightAt, ter: hasTerrain = () => true }) {
-  const rd = yield* roadIndex(roads, 6), on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(roads, heightAt); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
+export function* placePotsSteps({ coll: own, roads, bAt, shop, H: heightAt, ter: hasTerrain = () => true, rm, tx, tz }) {
+  const rd = yield* roadIndex(roads, 6), on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(rm, heightAt, tx, tz); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
   // 상가 띠 면(출입구): shop 메시 사각형의 아래 두 정점 A·B
   const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Math.min(q.ax, q.bx) - 2, Math.min(q.az, q.bz) - 2, Math.max(q.ax, q.bx) + 2, Math.max(q.az, q.bz) + 2]); // [BLDG-A5j] 간판과 같은 면 해석
   const out = [];

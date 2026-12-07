@@ -9,8 +9,8 @@ import { facesFromShop } from './projecting-signs.js';
 
 export const placeBoards = o => run(placeBoardsSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), roads, bAt, H: heightAt, ter: hasTerrain }) {
-  const on = yield* roadIndex(roads, 5, undefined, 0.3), gy = yield* groundIndex(roads, heightAt), out = []; // [B17] gy: 바닥 네 점 노면·보도 보정 최저값
+export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), roads, bAt, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
+  const on = yield* roadIndex(roads, 5, undefined, 0.3), gy = yield* groundIndex(rm, heightAt, tx, tz), out = []; // [B17] gy: 바닥 네 점 노면·보도 보정 최저값
   let k = 0;
   for (const f of faces) {
     if (++k % 8 === 0) yield;

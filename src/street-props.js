@@ -62,18 +62,14 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // [BLDG-A5k] pad: 조회 
   const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw]) => [Math.min(ax, bx) - (hw + pad), Math.min(az, bz) - (hw + pad), Math.max(ax, bx) + (hw + pad), Math.max(az, bz) + (hw + pad)], C);
   return (x, z, d = 0, hi = 9, lo = 0, nb) => at(x, z).some(([ax, az, bx, bz, hw, c, br]) => c >= lo && c <= hi && !(nb && br) && segD(x, z, ax, az, bx, bz) < hw + d);
 }
-// [B17] 지면 소품 바닥 높이(노면·보도 보정): 워커 ribbon과 같은 값 — 다리 아닌 길(c≤8) 반폭 안 = 지반 + ROAD_Y[c],
-//   c≤4 보도 띠(반폭 ~ 반폭 + 보도 폭 4/3/3/1.8m) 안 = + 0.15 더(겹치면 최댓값). 지반은 그 점과 중심선 수선의 발 중 높은 쪽(워커 ribbon이 가장자리를 중심선 높이까지 올림 — 횡경사 쪽 보도가 지반보다 뜸). 반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사·턱 걸침 → 생략)
-const ROAD_Y = [0.34, 0.32, 0.3, 0.28, 0.24, 0.22, 0.16, 0.14, 0.12];
-export function* groundIndex(roads, H) {
-  // 워커 교차로(nearJ)와 같은 판정: c≤4 비다리 길 꼭짓점(0.5m 반올림) 차수 ≥ 3 → 반경 최대 반폭 + 4m. 보도는 중심선 수선의 발이 교차로 밖일 때만(워커는 roadStep 간격으로 쪼갠 꼭짓점 단위로 끊음 — 그 간격 안 오차)
-  const nk = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2), node = new Map(), seen = new Set(), segs = [];
-  roads = roads.filter(r => !r.bridge && r.pts?.length > 1 && !seen.has(r = nk(...r.pts[0]) + nk(...r.pts.at(-1)) + r.c + r.pts.length) && seen.add(r));
-  for (const r of roads) if (r.c < 5) r.pts.forEach((p, i, A) => { const o = node.get(nk(...p)) || node.set(nk(...p), [0, 0, ...p]).get(nk(...p)); o[0] += (i > 0) + (i < A.length - 1); o[1] = Math.max(o[1], r.w / 2); });
-  const jAt = yield* gridSteps([...node.values()].filter(o => o[0] > 2), ([, R, x, z]) => [x - R - 4, z - R - 4, x + R + 4, z + R + 4]);
-  for (const r of roads) { for (let i = 1; i < r.pts.length; i++) segs.push([...r.pts[i - 1], ...r.pts[i], r.w / 2, r.c, r.c > 4 ? 0 : r.c > 3 ? 1.8 : r.c > 1 ? 3 : 4]); if (segs.length % 64 < 2) yield; }
-  const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw, , sw]) => [Math.min(ax, bx) - hw - sw, Math.min(az, bz) - hw - sw, Math.max(ax, bx) + hw + sw, Math.max(az, bz) + hw + sw]);
-  const g = (x, z) => at(x, z).reduce((m, [ax, az, bx, bz, hw, c, sw]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), px = ax + t * dx, pz = az + t * dz, d = Math.hypot(x - px, z - pz); return d < hw || d < hw + sw && !jAt(px, pz).some(([, R, jx, jz]) => Math.hypot(jx - px, jz - pz) < R + 4) ? Math.max(m, Math.max(H(x, z), H(px, pz)) + ROAD_Y[c] + (d < hw ? 0 : 0.15)) : m; }, H(x, z));
+// [B17·B20] 지면 소품 바닥 높이: 실제 워커 road 메시(노면·보도·연석, makeGeo가 CPU 배열 유지 — 추가 메모리 0) 삼각형 중 위에서 본 포함 최댓값,
+//   지형 + 3m 넘는 고가 상판 제외(경사 횡단면에서 중심선 높이로 들린 보도는 1~2m 위일 수 있음), 없으면 지형. G = 이웃 3×3 road geometry(ctx.rm), 이 청크 ±12m 삼각형만 색인
+//   반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사·턱 걸침 → 생략). [B20] 이전 B17은 중심선·DEM으로 보도를 다시 추정해 교차로 절단·c3/c4에서 어긋남(4차 재리뷰 important 1)
+export function* groundIndex(G, H, tx, tz) {
+  const T = [], x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24;
+  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; if (Math.max(P[a], P[b], P[c]) > x0 && Math.min(P[a], P[b], P[c]) < x1 && Math.max(P[a + 2], P[b + 2], P[c + 2]) > z0 && Math.min(P[a + 2], P[b + 2], P[c + 2]) < z1) T.push([P, a, b, c]); if (i % 3000 < 3) yield; } }
+  const at = yield* gridSteps(T, ([P, a, b, c]) => [Math.min(P[a], P[b], P[c]), Math.min(P[a + 2], P[b + 2], P[c + 2]), Math.max(P[a], P[b], P[c]), Math.max(P[a + 2], P[b + 2], P[c + 2])], 8);
+  const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, [P, a, b, c]) => { const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Math.max(m, y) : m; }, h);
   return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Math.min(...Y); return Math.max(...Y) - lo > 0.25 ? NaN : lo; };
 }
 // 색 부품 [geometry, rgb, x, y, z] 목록 → 지오메트리 하나(비색인 부품이 있으면 전부 비색인). fold [k, x, y, z]: k번 부품부터 정점을 한 점으로 접고 morph 0번(상대값)이 펼친 위치
@@ -203,7 +199,9 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     }
     const bAt = yield* gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
     yield;
-    const out = compute({ tx, tz, own, coll: collOf(tx, tz), roads, blds, bAt, shop, H: heightAt, ter });
+    const rm = []; // [B20] 이웃 3×3 road 메시 geometry(groundIndex용)
+    for (const g of streamer.root.children) for (const c of g.children) if (c.material === streamer.mats.road && c.geometry.boundingSphere) { const s = c.geometry.boundingSphere.center; if (Math.abs(Math.floor(s.x / CS) - tx) < 2 && Math.abs(Math.floor(s.z / CS) - tz) < 2) rm.push(c.geometry); }
+    const out = compute({ tx, tz, own, coll: collOf(tx, tz), roads, blds, bAt, shop, H: heightAt, ter, rm });
     return out && typeof out.next === 'function' ? yield* out : out;
   }
 
