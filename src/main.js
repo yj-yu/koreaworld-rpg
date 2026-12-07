@@ -205,6 +205,8 @@ let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let streetPolesReal = null; // [T59] 골목 전봇대
 let projSignsReal = null; // [T63] 돌출 간판
+let wallUnitsReal = null; // [T64·B8] 다세대 외벽 실외기
+let rooftopPropsReal = null; // [BLDG-A5h] 옥상 화분·대야·평상
 let busStopsReal = null;
 let univOnline = null;
 
@@ -351,10 +353,12 @@ async function ensureTraffic() {
         scene, manifest, heightAt, coverAt, streamer, coll,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
-      import('./street-props-bundle.js').then(({ createStreetPoles, createProjectingSigns }) => { // [B7] 거리 소품 지연 청크 1개
+      import('./street-props-bundle.js').then(({ createStreetPoles, createProjectingSigns, createWallUnits, createRooftopProps }) => { // [B7] 거리 소품 지연 청크 1개
         const isLowSpec = () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive;
         streetPolesReal = createStreetPoles({ scene, manifest, heightAt, streamer, coll, isLowSpec }); // [T59] 골목 전봇대(절차적 추정)
         projSignsReal = createProjectingSigns({ scene, streamer, coll, isLowSpec }); // [T63] 돌출 간판(절차적 추정)
+        wallUnitsReal = createWallUnits({ scene, heightAt, streamer, coll, isLowSpec }); // [T64·B8] 다세대 외벽 실외기(절차적 추정)
+        rooftopPropsReal = createRooftopProps({ scene, heightAt, streamer, coll, isLowSpec }); // [BLDG-A5h] 옥상 화분·대야·평상(절차적 추정, 워커 T61 이관)
       });
       busStopsReal = createBusStops({
         scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
@@ -1152,6 +1156,8 @@ function loop() {
   streetlightsReal?.update(dt, st.pos, env.tod);
   streetPolesReal?.update(dt, st.pos); // [T59]
   projSignsReal?.update(dt, st.pos); // [T63]
+  wallUnitsReal?.update(dt, st.pos); // [T64·B8]
+  rooftopPropsReal?.update(dt, st.pos); // [BLDG-A5h]
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
@@ -1180,6 +1186,8 @@ const tick = (n = 1, dt = 1 / 60) => {
     streetlightsReal?.update(dt, st.pos, env.tod);
     streetPolesReal?.update(dt, st.pos); // [T59]
     projSignsReal?.update(dt, st.pos); // [T63]
+    wallUnitsReal?.update(dt, st.pos); // [T64·B8]
+    rooftopPropsReal?.update(dt, st.pos); // [BLDG-A5h]
     busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
@@ -1202,6 +1210,8 @@ window.__game = {
   get streetlights() { return streetlightsReal; },
   get streetPoles() { return streetPolesReal; }, // [T59]
   get projSigns() { return projSignsReal; }, // [T63]
+  get wallUnits() { return wallUnitsReal; }, // [T64·B8]
+  get rooftopProps() { return rooftopPropsReal; }, // [BLDG-A5h]
   get busStops() { return busStopsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
