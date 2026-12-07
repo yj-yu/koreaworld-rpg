@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import glslTrim from './scripts/vite-glsl-trim.mjs'; // [BLDG-A2] GLSL 공백·주석 제거(동작 동일)
 
 const R2_SPLIT_DIRS = ['chunks', 'textures', 'zones', 'snu', 'avatar-assets'];
 
@@ -31,7 +32,7 @@ function splitR2AssetsPlugin() {
 
 export default {
   base: './',
-  plugins: [splitR2AssetsPlugin()],
+  plugins: [splitR2AssetsPlugin(), glslTrim()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,

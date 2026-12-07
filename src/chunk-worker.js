@@ -291,6 +291,12 @@ function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0) {
   B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
 }
 
+// [BLDG-A] 상가 1층 차양(어닝) — 절차적 추정(실측 아님, 상가 유무·색 미확인): 길가 shop 띠의 간판 아래(y)에서 o m 돌출, 끝 0.4m 처짐(윗면+밑면), 색은 그 면 간판색
+function awning(B, xa, za, xb, zb, nx, nz, y, o, c) {
+  const s = [[xa, y, za], [xb, y, zb], [xb + nx * o, y - 0.4, zb + nz * o], [xa + nx * o, y - 0.4, za + nz * o]];
+  for (const [n, f] of [[[nx * 0.4, o, nz * 0.4], 1], [[-nx * 0.4, -o, -nz * 0.4], 0.5]]) { const [a, b, e, g] = s.map(q => B.v(...q, ...n, ...c.map(v => v * f), 0.06, 0.06, 2)); B.tri(a, b, e, ...n); B.tri(a, e, g, ...n); }
+}
+
 // [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
 function insideWithMargin(P, n, x, z, m) {
   let inside = false, m2 = m * m;
@@ -463,6 +469,12 @@ function buildChunkMesh(buf, lod) {
   const coll = [];
 
   // ── 건물 ──
+  // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) 다른 건물 안이면 생략
+  const bg = new Map(), inB = (x, z, S) => (bg.get(Math.floor(x / 25) * 1e5 + Math.floor(z / 25)) || []).some(Q => Q !== S && insideWithMargin(Q, Q.length >> 1, x, z, 0));
+  if (isNear) for (const { pts: Q } of ch.buildings) {
+    const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
+    for (let i = Math.floor(Math.min(...X) / 25); i <= Math.max(...X) / 25; i++) for (let j = Math.floor(Math.min(...Z) / 25), k; j <= Math.max(...Z) / 25; j++) (bg.get(k = i * 1e5 + j) || bg.set(k, []).get(k)).push(Q);
+  }
   for (const b of ch.buildings) {
     const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
     const P = b.pts, n = P.length >> 1;
@@ -581,6 +593,15 @@ function buildChunkMesh(buf, lod) {
           const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, 1);
           shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
           lo = st;
+          if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
+            const ah = rnd(Math.round(mz * 3), Math.round(mx * 3)), w = Math.min(L * 0.6, 8), ux = dx / L, uz = dz / L, px = mx - nx * 0.6, pz = mz - nz * 0.6;
+            // [BLDG-A3] 차양 끝선(양끝·중앙)이 차도 0.5m 안·어느 건물(자기·맞벽 이웃) 풋프린트 안이면 생략. 높이는 끝 지면 최고점 +2.4m(끝 밑면) 이상으로 올리되 shop 띠 위로 넘으면 생략
+            let ag = -1e9; const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
+            const aok = [[ax, az], [bx, bz], [mx, mz]].every(([x, z]) => (x += nx * ao, z += nz * ao, ag = Math.max(ag, heightAt(x, z)), !street(x, z, 0.5) && !inB(x, z))), ay = Math.max(st - 1.2, ag + 2.8);
+            if (ah < 0.7 && aok && ay < st) awning(detB, ax, az, bx, bz, nx, nz, ay, ao, sc);
+            // [BLDG-A3] 간판: 판 네 모서리(다리 바깥 모서리 포함)가 지붕 안일 때만
+            if (h >= 12 && h < 26 && n < 6 && r2 > 0.8 && [-0.5, 0.5].every(a => [-0.1, 0.1].every(b => (b = [px + ux * w * a - uz * b, pz + uz * w * a + ux * b], insideWithMargin(P, n, ...b, 0) && !inB(...b, P))))) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
+          }
         }
       }
       const sideWall = slabW > 0 && Math.abs(dx * slabAx + dz * slabAz) / L < 0.5 && L <= slabW * 1.25;
