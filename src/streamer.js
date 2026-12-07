@@ -466,10 +466,10 @@ const collNumKey = (tx, tz) => tx * 65536 + tz;
 function slopeTop(b, x, z) {
   const r = b.ridge;
   if (!r) return b.top;
-  const dx = r[2] - r[0], dz = r[3] - r[1], L = dx * dx + dz * dz;
-  const t = L ? Math.max(0, Math.min(1, ((x - r[0]) * dx + (z - r[1]) * dz) / L)) : 0;
-  const d = Math.hypot(x - r[0] - t * dx, z - r[1] - t * dz);
-  return b.top - r[4] * Math.min(1, d / r[5]);
+  const dx = r[2] - r[0], dz = r[3] - r[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz; // [T52] 용마루 축 좌표
+  const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Math.max(0, -a, a - L) / r[6] : 0;
+  return b.top - r[4] * Math.min(1, Math.max(perp, end));
 }
 
 export class ChunkCollider {

@@ -681,7 +681,7 @@ function buildChunkMesh(buf, lod) {
             const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
             box(detB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
-            coll.push({ pts: [px - hs, pz - hs, px + hs, pz - hs, px + hs, pz + hs, px - hs, pz + hs], x0: px - hs, z0: pz - hs, x1: px + hs, z1: pz + hs, top: top + th, tank: 1 });
+            coll.push({ pts: [px - hs, pz - hs, px + hs, pz - hs, px + hs, pz + hs, px - hs, pz + hs], x0: px - hs, z0: pz - hs, x1: px + hs, z1: pz + hs, top: top + th, tank: 1, bx: x0, bz: z0 }); // [T52] bx,bz: 소속 건물 식별(콤보 판정)
           }
         }
         if (rnd(Math.round(cx * 23), Math.round(cz * 29)) < ROOFTOP_AC_P) {
@@ -703,7 +703,7 @@ function buildChunkMesh(buf, lod) {
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
       const r1x = mx - ux * (LL * 0.5 - ins), r1z = mz - uz * (LL * 0.5 - ins), r2x = mx + ux * (LL * 0.5 - ins), r2z = mz + uz * (LL * 0.5 - ins);
       const run = W * 0.5;
-      ridge = [r1x, r1z, r2x, r2z, hipRise, run]; // [T49] 충돌: 용마루 선분까지 거리로 경사면 높이
+      ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[rnd(Math.round(cx * 3), Math.round(cz * 3)) < 0.5 ? 0 : 1] : rc;
       const face = (pts, ex, ez, wall) => { // ex,ez: 바깥 수평 법선, wall: [T48] 수직 박공벽(외벽색)
         const nl = wall ? 1 : Math.hypot(ex * hipRise, run, ez * hipRise), fnx = wall ? ex : ex * hipRise / nl, fny = wall ? 0 : run / nl, fnz = wall ? ez : ez * hipRise / nl;

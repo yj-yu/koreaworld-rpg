@@ -735,9 +735,9 @@ function landedOnRoof(roof, ground) {
 const ROOF_HOP_KEY = 'seoulworld.roofhop.best.v1';
 let hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0;
 function roofHop(roof) {
-  // [T49] 같은 건물(그 위 물탱크 포함 — 풋프린트 겹침)로 다시 내려앉으면 콤보 아님
+  // [T49·T52] 같은 건물(그 위 물탱크 포함: tank.bx,bz = 소속 건물 x0,z0)로 다시 내려앉으면 콤보 아님 — 물탱크↔자기 옥상 왕복 누적 방지
   const b = coll.lastRoof, h = hopB;
-  if (hopN && b && h && b.x0 < h.x1 && b.x1 > h.x0 && b.z0 < h.z1 && b.z1 > h.z0) return;
+  if (hopN && b && h && (b.bx ?? b.x0) === (h.bx ?? h.x0) && (b.bz ?? b.z0) === (h.bz ?? h.z0)) return;
   if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
   hopY = roof; hopB = b;
   if (++hopN < 2) return;
@@ -920,11 +920,15 @@ function shotBlocked(x, z, eye) {
   return coll.roofAt(x, z, Infinity) > eyeY || !!(wallHit && !wallHit.b?._landmark);
 }
 function shotViewClear(x, z, eye, h, p = 0, fov = 65, D = 15) { // 실제 수평 화각 부채꼴 앞 D m 안에 눈높이보다 높은 건물이 없어야 '보이는' 시점
-  if (Math.abs(p) > 0.6) return true; // [T49] 크게 올려/내려 보는 시점은 수평 장애물 판정 무의미
-  const eyeY = heightAt(x, z) + eye, hf = Math.atan(Math.tan(fov * Math.PI / 360) * camera.aspect);
+  // [T52] 각 방향 시선(실제 pitch)의 높이보다 높은 지붕이 있으면 막힘, 시선이 지면 아래로 가면 그 방향 종료
+  const eyeY = heightAt(x, z) + eye, hf = Math.atan(Math.tan(fov * Math.PI / 360) * camera.aspect), tp = Math.tan(p);
   for (let k = -2; k <= 2; k++) {
     const a = h + k * hf * 0.5, fx = Math.sin(a), fz = -Math.cos(a);
-    for (let d = 3; d <= D; d += 3) if (coll.roofAt(x + fx * d, z + fz * d, Infinity) > eyeY) return false;
+    for (let d = 3; d <= D; d += 3) {
+      const px = x + fx * d, pz = z + fz * d, ry = eyeY + d * tp;
+      if (ry < heightAt(px, pz)) break;
+      if (coll.roofAt(px, pz, Infinity) > ry) return false;
+    }
   }
   return true;
 }
