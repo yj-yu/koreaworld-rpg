@@ -8,6 +8,7 @@ import {
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
+import { HAN_BRIDGE_PACKED } from './han-bridge-data.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -463,33 +464,225 @@ uniform sampler2D tR01GranN;`)
   mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
 }
 
-// Apply granite only to sidewalk ribbons marked by the worker.
+// [M5B-2 + R01] Photorealistic Korean road markings, Seoul blue bus/BRT lanes, crosswalk/arrow decals,
+// granite curbs/viaduct concrete & acoustic sound barriers + R01 granite sidewalk PBR (0 extra Draw Calls).
 function installRoadDetail(mat, u, plazaOrigin = null) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     r01InjectVertex(shader);
-    if (plazaOrigin) shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
+    if (plazaOrigin) {
+      shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
 uniform float uR01Walk;
 uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-  ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 plaza = vR01W.xz - uPlazaOrigin;
   // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
   float plazaMask = smoothstep(38.0, 44.0, plaza.x)
     * (1.0 - smoothstep(100.0, 114.0, plaza.x))
     * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));
-  float r01Walk = uR01Walk * plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
+  float r01Walk = uR01Walk * plazaMask;
   vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
   vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
   if ( r01Walk > 0.001 ) {
     float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
     diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
   }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if ( r01Walk > 0.001 ) {
+    vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
+    normal = normalize( mix( normal, nv, r01Walk ) );
+  }`);
+      return;
+    }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRdUv;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRdUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+${R01_FRAG_COMMON}
+varying vec2 vRdUv;
+uniform float uR01Walk;
+uniform sampler2D tR01WalkA;
+uniform sampler2D tR01WalkN;
+float rdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float rdArr(vec2 p,float k){
+  float m=0.0;
+  float st=(abs(p.x)<0.14&&p.y>1.25&&p.y<4.5)?1.0:0.0;
+  float hd=(p.y>=0.15&&p.y<=1.42&&abs(p.x)<(p.y-0.15)*0.44)?1.0:0.0;
+  if(k<0.5){m=max(st,hd);}
+  else if(k<1.5){
+    float s2=(abs(p.x)<0.14&&p.y>1.6&&p.y<4.5)?1.0:0.0;
+    float nk=(p.x<0.14&&p.x>-0.46&&abs(p.y-1.76)<0.14)?1.0:0.0;
+    float lh=(p.x>=-0.94&&p.x<=-0.34&&abs(p.y-1.76)<(p.x+0.94)*0.68)?1.0:0.0;
+    m=max(max(s2,nk),lh);
+  }else{
+    float rk=(p.x>-0.06&&p.x<0.46&&abs(p.y-2.32)<0.13)?1.0:0.0;
+    float rh=(p.x>=0.36&&p.x<=0.92&&abs(p.y-2.32)<(0.92-p.x)*0.68)?1.0:0.0;
+    m=max(max(st,hd),max(rk,rh));
+  }
+  return m;
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float rdDet = vR01Detail;
+  float rdRough = -1.0;
+  float rdAa = clamp(max(fwidth(vRdUv.x * 5.0), 0.015), 0.015, 0.16);
+  float isWalk = step(0.5, rdDet) * (1.0 - step(1.5, rdDet));
+  float r01Walk = uR01Walk * isWalk;
+  vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
+  vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
+  if ( r01Walk > 0.001 ) {
+    float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
+    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
+  } else if ( isWalk > 0.5 ) {
+    vec2 pg = abs(fract(vR01W.xz * 2.0) - 0.5);
+    float seam = smoothstep(0.45, 0.49, max(pg.x, pg.y));
+    diffuseColor.rgb = vColor.rgb * (0.96 - 0.14 * seam);
+    rdRough = 0.84;
+  } else if ( rdDet < -1.5 ) {
+    // Expressway viaduct translucent ribbed acoustic sound barrier with steel H-posts
+    float post = 1.0 - smoothstep(0.05, 0.09, abs(fract(vRdUv.y * 0.4) - 0.5) * 2.5);
+    float rib = 0.92 + 0.08 * sin(vR01W.y * 34.0);
+    float frame = step(0.92, vRdUv.x) + step(vRdUv.x, 0.08);
+    vec3 glassC = vColor.rgb * rib;
+    vec3 steelC = vec3(0.16, 0.18, 0.20);
+    diffuseColor.rgb = mix(glassC, steelC, clamp(post + frame, 0.0, 1.0));
+    rdRough = mix(0.24, 0.52, clamp(post + frame, 0.0, 1.0));
+  } else if ( rdDet < -0.5 ) {
+    // Granite curbs, viaduct concrete box-girders/piers/parapets, roundabout island
+    float gr = 0.96 + 0.08 * rdH(floor(vR01W.xz * 12.0) + floor(vR01W.y * 12.0) * 1.73);
+    float soffitLift = 1.0 + 0.65 * max(0.0, -normalize(vR01N).y);
+    diffuseColor.rgb = vColor.rgb * gr * soffitLift;
+    rdRough = 0.85;
+  } else if ( rdDet > 1.5 && rdDet < 2.5 ) {
+    // Intersection marking decal: zebra crosswalk + stop bar + directional arrows
+    float ac = vRdUv.x, al = vRdUv.y;
+    float hw = vColor.r * 30.0;
+    float ow = step(0.5, vColor.g);
+    float ha = step(0.5, vColor.b);
+    float pnt = 0.0;
+    if ( al >= 0.0 && al <= 3.6 && abs(ac) < hw - 0.52 ) {
+      pnt = max(pnt, step(0.46, fract((ac + hw) / 0.95)));
+    }
+    if ( ha > 0.5 && al >= 5.05 && al <= 5.52 ) {
+      float inSb = ow > 0.5 ? step(abs(ac), hw - 0.45) : (step(0.24, ac) * step(ac, hw - 0.45));
+      pnt = max(pnt, inSb);
+    }
+    if ( ha > 0.5 && al >= 7.0 && al <= 11.8 && hw >= 4.0 ) {
+      float x0 = ow > 0.5 ? -(hw - 0.5) : 0.2;
+      float x1 = hw - 0.5;
+      float span = max(2.2, x1 - x0);
+      if ( ac > x0 && ac < x1 ) {
+        float nl = max(1.0, floor(span / 3.15 + 0.35));
+        float lw = span / nl;
+        float li = floor((ac - x0) / lw);
+        float lx = (ac - x0) - (li + 0.5) * lw;
+        float ly = al - 7.0;
+        float ak = (nl >= 2.0 && li < 0.5) ? 1.0 : ((nl >= 3.0 && li > nl - 1.5) ? 2.0 : 0.0);
+        pnt = max(pnt, rdArr(vec2(lx, ly), ak));
+      }
+    }
+    if ( pnt < 0.5 ) discard;
+    float wear = 0.88 + 0.12 * rdH(floor(vR01W.xz * 6.0));
+    diffuseColor.rgb = vec3(0.68, 0.67, 0.63) * wear;
+    rdRough = 0.72;
+  } else if ( rdDet >= 9.5 ) {
+    // Multi-lane Korean road surface: weathered asphalt, tire wear, Seoul BLUE bus/BRT lane, yellow centerlines, white dashed dividers
+    float code = floor(rdDet + 0.5);
+    float flg = mod(code, 16.0);
+    float ow = step(0.5, mod(flg, 2.0));
+    float isBus = step(0.5, mod(floor(flg * 0.5), 2.0));
+    float isRbt = step(0.5, mod(floor(flg * 0.25), 2.0));
+    float isExp = step(0.5, floor(flg * 0.125));
+    float hw = floor(code / 16.0) * 0.1;
+    float ac = vRdUv.x * 5.0;
+    float al = vRdUv.y * 5.0;
+    float aa = rdAa;
+    float absA = abs(ac);
+    // Desaturated weathered Seoul charcoal asphalt + subtle aggregate
+    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.5));
+    vec3 col = diffuseColor.rgb * (0.78 * agg);
+    float curbAO = 1.0 - 0.14 * smoothstep(hw - 0.45, hw, absA);
+    col *= curbAO;
+    float isOne = max(ow, isRbt);
+    float sideW = max(2.2, hw - 0.5);
+    float useW = max(2.8, 2.0 * hw - 1.0);
+    float nL = isOne > 0.5 ? max(1.0, floor(useW / 3.2 + 0.35)) : max(1.0, floor(sideW / 3.15 + 0.35));
+    float lw = (isOne > 0.5 ? useW : sideW) / nL;
+    float xL = ac + hw - 0.5;
+    float laneF = isOne > 0.5 ? (xL / lw) : (absA / lw);
+    float laneI = floor(laneF);
+    float laneU = fract(laneF);
+    float inRoad = step(absA, hw - 0.45);
+    // Tire-track wear (two wheel paths per lane)
+    float wt = inRoad * (exp(-pow((laneU - 0.27) * 7.2, 2.0)) + exp(-pow((laneU - 0.73) * 7.2, 2.0)));
+    col *= (1.0 - 0.09 * wt);
+    rdRough = clamp(0.90 - 0.12 * wt, 0.72, 0.94);
+    // Seoul BLUE bus-only / central BRT lane (#1d4ed8 / #2563eb — zero red strip!)
+    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw);
+    float inBus = 0.0;
+    float blueLine = 0.0;
+    if ( busActive > 0.5 ) {
+      if ( ow > 0.5 ) {
+        inBus = step(0.16, xL) * step(xL, lw - 0.16);
+        float dB = abs(xL - lw);
+        blueLine = max(smoothstep(0.065 + aa, 0.065 - aa, abs(dB - 0.12)), smoothstep(0.065 + aa, 0.065 - aa, abs(dB + 0.12)));
+      } else {
+        inBus = step(0.32, absA) * step(absA, lw - 0.16);
+        float dB = abs(absA - lw);
+        blueLine = max(smoothstep(0.065 + aa, 0.065 - aa, abs(dB - 0.12)), smoothstep(0.065 + aa, 0.065 - aa, abs(dB + 0.12)));
+      }
+      col = mix(col, vec3(0.032, 0.11, 0.36) * agg * (1.0 - 0.08 * wt), inBus * 0.44);
+    }
+    // Yellow single/double centerlines & dual-carriageway median line (#e2b629 weathered)
+    float yMask = 0.0;
+    if ( isOne < 0.5 ) {
+      if ( nL >= 2.0 ) {
+        yMask = smoothstep(0.075 + aa, 0.075 - aa, abs(absA - 0.145));
+      } else if ( hw >= 3.2 ) {
+        yMask = smoothstep(0.08 + aa, 0.08 - aa, absA);
+      }
+    } else if ( isRbt < 0.5 && hw >= 6.5 ) {
+      yMask = smoothstep(0.085 + aa, 0.085 - aa, abs(ac + (hw - 0.52)));
+    }
+    // White solid outer edge lines
+    float wMask = 0.0;
+    if ( hw >= 3.0 ) {
+      wMask = max(wMask, smoothstep(0.085 + aa, 0.085 - aa, abs(ac - (hw - 0.52))));
+      if ( isOne < 0.5 || isRbt > 0.5 || hw < 6.5 ) {
+        wMask = max(wMask, smoothstep(0.085 + aa, 0.085 - aa, abs(ac + (hw - 0.52))));
+      }
+    }
+    // White dashed lane dividers (Korean 3m dash / 5m gap; 2m/2.4m on roundabouts)
+    if ( nL >= 2.0 && inRoad > 0.5 ) {
+      float nearest = floor(laneF + 0.5);
+      float isInner = step(0.5, nearest) * step(nearest, nL - 0.5);
+      float skipBusB = busActive * step(abs(nearest - 1.0), 0.1);
+      float dLn = abs(laneF - nearest) * lw;
+      float pitch = isRbt > 0.5 ? 4.4 : 8.0;
+      float duty = isRbt > 0.5 ? 0.45 : 0.375;
+      float dash = step(fract(al / pitch), duty);
+      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * smoothstep(0.075 + aa, 0.075 - aa, dLn));
+    }
+    float pWear = 0.90 + 0.10 * rdH(floor(vR01W.xz * 5.0));
+    col = mix(col, vec3(0.68, 0.67, 0.63) * pWear, wMask);
+    col = mix(col, vec3(0.72, 0.45, 0.03) * pWear, yMask);
+    col = mix(col, vec3(0.035, 0.16, 0.72) * pWear, blueLine);
+    float anyP = clamp(max(max(wMask, yMask), blueLine), 0.0, 1.0);
+    rdRough = mix(rdRough, 0.72, anyP);
+    diffuseColor.rgb = col;
+  } else if ( rdDet >= -0.5 && rdDet <= 0.5 ) {
+    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.0));
+    diffuseColor.rgb *= 0.80 * agg;
+  }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  if ( rdRough >= 0.0 ) roughnessFactor = rdRough;
   roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if ( r01Walk > 0.001 ) {
@@ -497,7 +690,7 @@ uniform sampler2D tR01WalkN;`)
     normal = normalize( mix( normal, nv, r01Walk ) );
   }`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'm5b2-road-detail-v2';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -961,8 +1154,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     // 각 워커에 경량 지형 개요(~30~125 KB)만 1회 전달
     const ovCopy = overviewBuf ? overviewBuf.slice(0) : null;
-    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy }, [ovCopy]);
-    else w.postMessage({ type: 'init', grid: manifest.grid });
+    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy, hanBridges: HAN_BRIDGE_PACKED }, [ovCopy]);
+    else w.postMessage({ type: 'init', grid: manifest.grid, hanBridges: HAN_BRIDGE_PACKED });
     workers.push(slot);
   }
   const workersReady = Promise.all(readyPromises);

@@ -145,3 +145,53 @@
   - 스크린샷은 시작 화면만 찍혀 판단에 쓰지 않음(수치 검사로 대체, 파일 삭제).
 - 측정 스크립트: `.agent-shots/merge-prep-lamps.mjs`(반복 평균·위치 해시 추가), `.agent-shots/a5f-bench.mjs`(`WORKER=` 로 main 사본 비교), `.agent-shots/a5f-browser.py`.
 - 주의: 비교 중 `_hit`가 공유 결과 객체라 push 두 번을 연달아 부르면 앞 결과가 덮인다(기존 동작, 문서화만). 검사 스크립트는 즉시 값 복사로 처리.
+
+## A5g origin/main(M5B-2) 병합 충돌 해결
+
+- 2026-12-07 10:46Z | origin/main e71a51d7 병합(충돌 10블록, `src/chunk-worker.js`) + 도로 코드 출력 동일 중복 제거 | build 0 · audit 0/0 · 기준선 `--all --baseline` exit 0(underground 9→9 · inBuilding 6667→40 · lowOverRoad 0 · flipped 0, 늘어난 유형 없음) · **perf exit 1: worker 15,800B > 가드 15,360B(+440B)** — 가드 수정 안 함, 기능 제거는 리드 결정 대기 | 전 청크 해시 | 진행(병합 해결·스테이징 완료, 워커 가드만 미달)
+
+**충돌 해결 원칙과 결과** (`git merge --no-commit origin/main` → `git add`, 커밋은 리드):
+| 블록 | 채택 |
+|---|---|
+| `box()` 윗면 | main의 `det` 전달·`det<0` 밑면(교각용) 유지. 두 면은 통합본 `quad()`로 냄(정점 순서·식 같음) |
+| `ribbon()` | main(M5B-2: 배열 y·`loc` uv·`segN`) |
+| `cap()` vs `extrude`·`rbtIsland`·`buildViaduct` | 둘 다 유지(통합본 `cap`은 건물 지붕·캐노피 전용) |
+| 교차로 수집·`nearJ` | main(교량·회전교차로 제외, `rbts` 판정) |
+| 도로 메시·보도·연석·고가·데칼, 횡단보도 | main 전부. 통합본의 `lineB`·`mk`·`zb` 축약은 main에서 그 코드가 사라져 함께 폐기 |
+| `streamer.js` | 자동 병합(main의 `hanBridges` 전달·도로 셰이더 + A5f 지상 충돌 목록 공존) |
+
+**도로 출력 동일 증명:** `.agent-shots/road-hash.mjs <A> <B> all`. 건물 버퍼(wall·glass·shop·det·coll·bs)를 뺀 모든 키(road·water·line·roadSegs·나무·나무 경계구 등)를 키별로 FNV 해시하고, 지형 타일 `buildTerrain`도 비교. 결과:
+- origin/main 워커 사본(`.agent-shots/worker-main2/`) vs 병합본: 2,624청크 × near·mid = 5,248빌드, 지형 720타일 **완전 동일**. 회전교차로 교통섬은 `coll`(건물 충돌체)과의 겹침을 검사하는데, 통합본은 충돌체가 많아도 결과가 같았다.
+- 중복 제거 후 재실행해도 **완전 동일**.
+- 건물 포함 전체 출력: 중복 제거 전 병합본 사본(`.agent-shots/worker-merge0/`)과 대표 12청크 near·mid·지형·오류 경로 전체 해시 `dd8020d` **동일**.
+
+**중복 제거(출력 동일, 15,981→15,800B, −181B)** — 전부 `[BLDG-A5g]` 주석:
+- 한강 `inHanWater`·`bridgeSurfaceAt` → `hanAt(x, z, br)` 하나(같은 식·순서)
+- 선분 길이 `sl(P, i)`(리본·단면·고가 4곳)
+- `ribbon` 좌우 모서리 `E(s)`, `extrude` 단면 끝 정점 `V()`
+- 교차로 40m 격자 → 통합본 `grid25()`(A5와 같은 근거)
+- 교통섬 원 위 점 `pt()`
+- 고가 연석·방음벽 `rail()`, 보도·연석 좌우 루프
+- 횡단보도 데칼 꼭짓점 `v(t, s, wv)`
+
+남은 도로 코드는 이미 조밀해 더 줄여도 수십 B 수준이다. 440B는 출력 동일 축약으로 메우기 어렵다.
+
+**크기 분해(같은 vite 빌드, zlib.gzipSync):** origin/main 단독 15,208B · 병합 전 통합본(c2a5ce63) 15,191B · 단순 병합 15,981B · 중복 제거 후 15,800B.
+
+### 제거 후보(제거 안 함 — 리드 결정용, 실측)
+B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 그 블록만 쓰는 헬퍼까지 지운 사본(`.agent-shots/a5g-var/*.js`)을 실제 vite 빌드해 측정. 각 행은 앞 행까지 누적.
+| 후보 | B6 순위·출처 | 사본 | 워커 B | 누적 절감 | 가드 대비 |
+|---|---|---|---:|---:|---:|
+| (현재) | — | — | 15,800 | — | +440 |
+| B 공공 국기 게양대 | 15 · civic | v1 | 15,726 | −74 | +366 |
+| + B 교회 첨탑(탑·십자가·충돌) | 19 · civic | v2 | 15,609 | −191 | +249 |
+| + B 학교·공공 캐노피(+`free`·`cano`) | 20 · civic | v3 | 15,434 | −366 | **+74(미달)** |
+| T61 옥상 화분·대야·평상만 | B6 이후 기능(표에 없음) · commercial | t61 | 15,574 | −226 | +214 |
+| 게양대 + 첨탑 + T61 | — | v2t61 | 15,388 | −412 | +28(미달) |
+| **게양대 + 첨탑 + 캐노피 + T61** | — | **v3t61** | **15,215** | **−585** | **−145(통과)** |
+
+- **perf 통과 사본 = `v3t61`**: 국기 게양대, 교회 첨탑, 학교·공공 캐노피(`free`·`cano` 포함), T61 옥상 화분·고무 대야·평상 블록을 뺀 것. 이 사본을 `src`에 잠시 넣어 실행한 perf는 exit 0: worker 14.9KB · DC 101 · 삼각형 1,197,459 · flight500 overBudget 0 · zero-hitch 누수 0. 실행 후 `src`는 중복 제거 병합본(15,800B)으로 복원했다.
+- B6 세 항목(게양대·첨탑·캐노피)만으로는 74B 모자란다. 다음 B6 하위는 18위 T33 실외기(main, B6 표 70B)라, 이를 더하면 대략 경계선이다(미측정). T61(가치 미평가, 226B)은 대안이다.
+- T61 제거 시 `O`·`fr` 점유 원 코드 일부가 죽은 코드로 남아 몇 B 더 줄일 여지가 있다.
+
+**재현:** `.agent-shots/a5g-size.sh`(빌드+워커 gzip), `.agent-shots/road-hash.mjs`, `.agent-shots/worker-hash.mjs`(이번에 `hanBridges` init 추가).
