@@ -17,6 +17,7 @@ import {
   heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
   setSeoulDongs, SEOUL_DONGS_URL, setSeoulDistrictBoundaries, SEOUL_DISTRICT_BOUNDARIES_URL,
 } from '../src/districts.js';
+import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 
@@ -220,8 +221,8 @@ assert.ok(
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06·R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET) · 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 390;
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드 375KB. ([JS-DIET] 2026-12-08 GLSL 리터럴 압축 + 정적 표 world-static.json 이전으로 376.5→≈369KB 감량 후 390→375 복귀 — 개별 브랜치에서 올리지 말 것)
+const TOTAL_JS_GUARD_KB = 375;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`

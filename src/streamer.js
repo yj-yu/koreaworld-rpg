@@ -1439,7 +1439,8 @@ function buildHLODMesh(scene, blocks) {
 }
 
 // ── 메인 스트리머 ─────────────────────────────────────────
-export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null) {
+// [JS-DIET] workerTables: public/data/world-static.json의 worker 팔레트·광장 표(부팅 시 main이 받아 전달) → 각 워커 init 메시지로 넘김
+export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, workerTables = null) {
   const root = new THREE.Group();
   root.name = 'chunk-streamer';
   scene.add(root);
@@ -1716,8 +1717,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     // 각 워커에 경량 지형 개요(~30~125 KB)만 1회 전달
     const ovCopy = overviewBuf ? overviewBuf.slice(0) : null;
-    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy, hanBridges: HAN_BRIDGE_PACKED }, [ovCopy]);
-    else w.postMessage({ type: 'init', grid: manifest.grid, hanBridges: HAN_BRIDGE_PACKED });
+    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy, hanBridges: HAN_BRIDGE_PACKED, tables: workerTables }, [ovCopy]);
+    else w.postMessage({ type: 'init', grid: manifest.grid, hanBridges: HAN_BRIDGE_PACKED, tables: workerTables });
     workers.push(slot);
   }
   const workersReady = Promise.all(readyPromises);

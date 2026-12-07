@@ -14,13 +14,25 @@ const GLSL_HINT = /(#include\s*<|#ifdef|#ifndef|#define|#endif|void main|uniform
 const PH = i => `\u0001${i}\u0001`;
 const PH_RE = /\u0001(\d+)\u0001/g;
 
-function minifyLine(l) {
-  l = l.replace(/^[ \t]+|[ \t]+$/g, '').replace(/[ \t]{2,}/g, ' ');
-  if (!l || l[0] === '#') return l;
+const cnt = (s, t) => s.split(t).length - 1;
+function tighten(l) {
   const tight = l.replace(/[ \t]*([=+\-*/<>!&|^%,;:?(){}[\]])[ \t]*/g, '$1');
-  const cnt = (s, t) => s.split(t).length - 1;
   if (cnt(tight, '--') !== cnt(l, '--') || cnt(tight, '++') !== cnt(l, '++')) return l;
   return tight;
+}
+
+function minifyLine(l) {
+  l = l.replace(/^[ \t]+|[ \t]+$/g, '').replace(/[ \t]{2,}/g, ' ');
+  if (!l) return l;
+  if (l[0] !== '#') return tighten(l);
+  // preprocessor: #if/#elif expressions are plain token streams → safe to tighten
+  let m = /^#[ \t]*(if|elif)[ \t]+(.*)$/.exec(l);
+  if (m) return `#${m[1]} ${tighten(m[2])}`;
+  // #define NAME[(params)] body — keep name, keep "no space before (" for function-like macros,
+  // keep exactly one space before the body (object-like vs function-like meaning preserved)
+  m = /^#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)]*\))?(?:[ \t]+(.*))?$/.exec(l);
+  if (m) return `#define ${m[1]}${m[2] ? tighten(m[2]) : ''}${m[3] ? ' ' + tighten(m[3]) : ''}`;
+  return l;
 }
 
 // text uses real '\n' newlines (template quasis) or the two-char escape "\n" (quoted strings)

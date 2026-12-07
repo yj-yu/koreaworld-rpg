@@ -5,12 +5,12 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
-import { createEnvironment } from './environment.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
+import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -56,6 +56,7 @@ const snapTexel = v => Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL;
 
 // ── 스트리밍 부팅 (2-Tier 타일형 DEM + 초기 3×3 청크 + HLOD) ─────
 let manifest, streamer, coll, map, zones, env, hanRiver;
+let worldStatic = null; // [JS-DIET] public/data/world-static.json (히어로 랜드마크·TOD·포토 스팟·워커 팔레트)
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -71,6 +72,15 @@ try {
       if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
       return r.json();
     }).then(setSeoulDongs),
+    fetch(WORLD_STATIC_URL).then(r => {
+      if (!r.ok) throw new Error('world-static.json HTTP ' + r.status);
+      return r.json();
+    }).then(j => {
+      worldStatic = j;
+      setSeoulHeroLandmarks(j.heroLandmarks);
+      setTodPresets(j.todPresets);
+      setHanBridgeNames(j.hanBridgeNames);
+    }),
     fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
       if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
       return r.json();
@@ -92,7 +102,7 @@ try {
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
   await step('Web Worker 스트리머 초기화 중…', 0.60);
-  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch);
+  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch, worldStatic.worker);
   coll = streamer.collider;
   for (const z of manifest.zones || []) coll.addExtra(zoneFootprints(z));
 
@@ -400,7 +410,8 @@ async function ensureSubway() {
 async function ensureQuests() {
   if (questsReal) return questsReal;
   if (!questsPromise) {
-    questsPromise = import('./quests/index.js').then(({ createQuestManager }) => {
+    questsPromise = import('./quests/index.js').then(({ createQuestManager, setPhotoSpots }) => {
+      setPhotoSpots(worldStatic.photoSpots);
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,

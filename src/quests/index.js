@@ -14,16 +14,13 @@ const ZONE_GU_CODE = {
   knsu: '11710',      // 송파구
 };
 
-const PHOTO_SPOTS = [
-  { id: 'snu-sha', name: "서울대학교 정문 ('샤')", gu: '관악구', lat: 37.4662, lon: 126.9482, tip: '관악캠퍼스의 상징 정문' },
-  { id: 'snu-stn', name: '서울대입구역 사거리', gu: '관악구', lat: 37.4812, lon: 126.9527, tip: '관악로 중앙버스차로·상권' },
-  { id: 'gwanak-peak', name: '관악산 연주대 정상', gu: '관악구', lat: 37.4450, lon: 126.9640, tip: '해발 629m 서울 남부 조망' },
-  { id: 'seoultech-gate', name: '서울과학기술대학교 정문', gu: '노원구', lat: 37.6302, lon: 127.0769, tip: '공릉동 캠퍼스·붕어방 산책로' },
-  { id: 'knsu-tower', name: '한국체육대학교 88기념탑', gu: '송파구', lat: 37.5198, lon: 127.1308, tip: '올림픽공원 인접 체육 요람' },
-  { id: 'namsan', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, tip: '서울 중심부 스카이라인' },
-  { id: 'gwanghwamun', name: '광화문 · 경복궁', gu: '종로구', lat: 37.5759, lon: 126.9769, tip: '조선 정궁과 육조거리의 중심' },
-  { id: 'lotte-tower', name: '잠실 롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, tip: '555m 한강 동부 초고층' },
-];
+// [JS-DIET] 포토 스팟 8곳 상세(이름·좌표·팁)는 public/data/world-static.json(photoSpots)으로 이전 —
+// main이 이 모듈을 지연 import한 뒤 createQuestManager 전에 setPhotoSpots()로 주입.
+let PHOTO_SPOTS = [];
+export function setPhotoSpots(list) {
+  PHOTO_SPOTS = Array.isArray(list) ? list : [];
+  return PHOTO_SPOTS;
+}
 
 const HANYANG_GATES = [
   { id: 'sungnyemun', landmarkId: 'sungnyemun', name: '숭례문 (남대문 · 1398)', gu: '중구', lat: 37.5599, lon: 126.9753, desc: '한양도성 정남문 · 국보 제1호 홍예문과 우진각 2층 누각' },

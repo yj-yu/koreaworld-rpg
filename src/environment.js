@@ -2,48 +2,13 @@
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 
-const TOD_PRESETS = [
-  {
-    id: 'noon', label: '☀️ 정오 (맑은 서울)',
-    phi: 46, theta: 36, exposure: 0.46,
-    turbidity: 3.0, rayleigh: 1.55, mie: 0.0038, mieG: 0.77,
-    fogColor: 0xbdcbd6, fogNear: 430, fogFar: 6600,
-    hemiSky: 0xd4e6ff, hemiGround: 0x726d66, hemiInt: 0.68,
-    sunColor: 0xfff3df, sunInt: 2.20,
-    envInt: 0.20, envGround: 0x4e4c48, nightFactor: 0.0,
-    wallGlow: 0.0, glassGlow: 0.04, shopGlow: 0.04,
-  },
-  {
-    id: 'sunset', label: '🌇 노을 (한강 골든아워)',
-    phi: 82, theta: 255, exposure: 0.47,
-    turbidity: 5.8, rayleigh: 2.2, mie: 0.0075, mieG: 0.82,
-    fogColor: 0xc3a493, fogNear: 320, fogFar: 5100,
-    hemiSky: 0xe2b69e, hemiGround: 0x594750, hemiInt: 0.76,
-    sunColor: 0xffa56c, sunInt: 2.25,
-    envInt: 0.36, envGround: 0x4a3a33, nightFactor: 0.48,
-    wallGlow: 0.32, glassGlow: 0.22, shopGlow: 0.52,
-  },
-  {
-    id: 'night', label: '🌃 야경 (서울의 밤)',
-    phi: 98, theta: 280, exposure: 0.42,
-    turbidity: 2.3, rayleigh: 0.5, mie: 0.0022,
-    fogColor: 0x1b2637, fogNear: 210, fogFar: 3600,
-    hemiSky: 0x657791, hemiGround: 0x353b48, hemiInt: 0.72,
-    sunColor: 0x9baecc, sunInt: 0.65, lightPhi: 64, groundFill: 0x3a414d, vegetationFill: 0x11182b, facadeFill: 0.012,
-    envInt: 0.38, envGround: 0x1a202c, nightFactor: 1.0,
-    wallGlow: 0.92, glassGlow: 0.72, shopGlow: 1.15,
-  },
-  {
-    id: 'morning', label: '🌅 아침 (출근길 서울)',
-    phi: 73, theta: 105, exposure: 0.46,
-    turbidity: 4.6, rayleigh: 1.85, mie: 0.0055,
-    fogColor: 0xc4cfd9, fogNear: 220, fogFar: 4800,
-    hemiSky: 0xf8dec8, hemiGround: 0x66625c, hemiInt: 0.62,
-    sunColor: 0xffdcb4, sunInt: 2.05,
-    envInt: 0.20, envGround: 0x4a4844, nightFactor: 0.15,
-    wallGlow: 0.04, glassGlow: 0.08, shopGlow: 0.12,
-  },
-];
+// [JS-DIET] 시간대(TOD) 프리셋 4종 상세 값은 public/data/world-static.json(todPresets)으로 이전 — 부팅 시 main이 setTodPresets()로 주입
+// (createEnvironment 호출 전). 색상 정수(0x…)는 JSON 10진 정수로 동일 값.
+let TOD_PRESETS = [];
+export function setTodPresets(list) {
+  TOD_PRESETS = Array.isArray(list) ? list : [];
+  return TOD_PRESETS;
+}
 
 const QUALITY_ORDER = ['high', 'med', 'low'];
 const QUALITY_LABEL = { high: '고화질', med: '중화질', low: '저화질' };

@@ -4,10 +4,18 @@
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { HAN_RIVER_SPINE, HAN_BRIDGES } from './han-bridges-src.js';
+import { HAN_RIVER_SPINE } from './han-bridges-src.js';
 import { HAN_BRIDGE_PROFILES, deckYAt } from './han-geo.js';
 
-export { HAN_RIVER_SPINE, HAN_BRIDGES };
+export { HAN_RIVER_SPINE };
+export { HAN_BRIDGES } from './han-bridges-src.js'; // 빌드 스크립트용 양단 좌표 — 브라우저 번들에선 미사용(트리셰이킹)
+// [JS-DIET] 교량 이름(HAN_BRIDGES[i][0], HAN_BRIDGE_PACKED와 같은 순서)만 브라우저에서 쓰므로 public/data/world-static.json(hanBridgeNames)으로
+// 부팅 시 setHanBridgeNames()로 주입(buildHanRiverSystem 호출 전). 순서 일치는 tests/han-bridges.mjs가 검증.
+let BRIDGE_NAMES = [];
+export function setHanBridgeNames(list) {
+  BRIDGE_NAMES = Array.isArray(list) ? list : [];
+  return BRIDGE_NAMES;
+}
 
 // [R09] 교량별 야간 경관 조명 색 (공개 야경 사진 기반 양식화 — 실제 연출 프로그램·색 순서는 추정, 철교 4개는 제외)
 const BRIDGE_LIGHT = {
@@ -204,7 +212,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   // [R09] 반사 대상 교량 (철교 제외): 축 원점·방향, 수면 구간(상판 수평부), 상판 반폭, 대표색
   const lit = [];
   HAN_BRIDGE_PROFILES.forEach((b, i) => {
-    const name = HAN_BRIDGES[i][0], U = b.decks[0];
+    const name = BRIDGE_NAMES[i], U = b.decks[0];
     if (RAIL.test(name)) return;
     const mid = (U.sa + U.sb) * 0.5, c = bridgeLightColor(name, mid, U.sB - U.sA);
     lit.push({ a: [b.x1, b.z1, b.ux, b.uz], b: [U.sa, U.sb, b.w * 0.5, BRIDGE_LIGHT[name] === 'rainbow' ? 1 : 0], c: [c.r, c.g, c.b] });
@@ -244,7 +252,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   };
 
   HAN_BRIDGE_PROFILES.forEach((b, bi) => {
-    const name = HAN_BRIDGES[bi][0], lights = !RAIL.test(name);
+    const name = BRIDGE_NAMES[bi], lights = !RAIL.test(name);
     const yaw = Math.atan2(b.ux, b.uz);
     const at = s => [b.x1 + b.ux * s, b.z1 + b.uz * s];
     const U = b.decks[0];
@@ -347,7 +355,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
 
   return {
     group,
-    bridgeCount: HAN_BRIDGES.length,
+    bridgeCount: BRIDGE_NAMES.length,
     litBridgeCount: lit.length,
     lightMesh,
     // LRU/씬 해제 경로: 병합 지오메트리 3종 + 재질 3종 VRAM 회수
