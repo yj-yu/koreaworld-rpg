@@ -556,7 +556,7 @@ function buildChunkMesh(buf, lod) {
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
 
-    let per = 0;
+    let per = 0, cano = k === 4 || k === 7; // [BLDG-B] cano: 학교·공공 현관 캐노피 1회
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
@@ -632,6 +632,14 @@ function buildChunkMesh(buf, lod) {
           const e = detB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = detB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           const a2 = detB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = detB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           detB.tri(e, b2, g, 0, -1, 0); detB.tri(e, a2, b2, 0, -1, 0);
+        }
+      }
+      if (cano && detailFacade && L >= 12) {
+        // [BLDG-B] 학교·공공 정면 현관 캐노피(절차적 추정 — 실측 아님): 도로(외벽 4.5m 앞 ±2m — 사이에 부속 건물 끼지 않게)에 바로 면한 12m+ 첫 변 중앙, 1층 층고선(지면 2.6m 이상) 돌출 판 5×3m
+        const qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
+        if (onRoad(qx + nx * 3, qz + nz * 3, 2)) { cano = 0; box(detB, qx, Math.max(gc + floorA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC_COL, dx / L, dz / L);
+          // [BLDG-B] 공공(k=7) 국기 게양대 3본(절차적 추정): 캐노피 옆(변 방향 3.3~5.5m) 외벽 3m 앞, 0.15m 기둥 9m
+          if (k > 4) for (let f = 3; f < 6; f++) box(detB, qx + dx / L * f * 1.1 + nx * 1.5, heightAt(qx, qz), qz + dz / L * f * 1.1 + nz * 1.5, 0.15, 9, 0.15, AC_COL);
         }
       }
       if (detailFacade) {
@@ -715,6 +723,15 @@ function buildChunkMesh(buf, lod) {
       o1 = out(qx, qz, dx2, dz2); face([[qx, top, qz], [dx2, top, dz2], [r1x, ry, r1z], [r2x, ry, r2z]], o1[0], o1[1]);
       o1 = out(bx, bz, qx, qz); face([[bx, top, bz], [qx, top, qz], [r2x, ry, r2z]], o1[0], o1[1], gable);
       o1 = out(dx2, dz2, ax, az); face([[dx2, top, dz2], [ax, top, az], [r1x, ry, r1z]], o1[0], o1[1], gable);
+    }
+
+    // [BLDG-B] 일반 교회 첨탑(절차적 추정 — 실측 아님): 소형 종교 건물(k=5) 일부(해시)만 중심~꼭짓점0 중간에 첫 변 방향 사각 탑(wallB 실루엣) + 근거리 십자가(detB)
+    if (k === 5 && !isFill && !glass && h >= 6 && h < 25 && r2 < 0.6) {
+      const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el; // 탑 3.2m각·높이 6~11m
+      if (insideWithMargin(P, n, tx, tz, 2)) {
+        box(wallB, tx, top, tz, 3.2, th, 3.2, wc, ux, uz);
+        if (isNear) { box(detB, tx, top + th, tz, 0.3, 3.4, 0.3, AC_COL); box(detB, tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC_COL, ux, uz); } // 십자가: 실외기 백색 재사용
+      }
     }
 
     if (isNear) {
