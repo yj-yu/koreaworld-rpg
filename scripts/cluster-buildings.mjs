@@ -1,0 +1,337 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BFLAG_FILL, CHUNK_VERSION, decodeChunk } from '../src/chunk-format.js';
+import { detectSeoulDistrict, setSeoulDistrictBoundaries } from '../src/districts.js';
+import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const chunkDir = path.join(root, 'public/chunks');
+const dataDir = path.join(root, 'public/data');
+const mapDir = path.join(dataDir, 'arch-map');
+const check = process.argv.includes('--check');
+assert.ok(process.argv.slice(2).every(arg => arg === '--check'), 'Usage: node scripts/cluster-buildings.mjs [--check]');
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const round = (n, decimals = 3) => Number(n.toFixed(decimals));
+const ratio = (a, b) => round(100 * a / b, 2);
+const kindNames = ['기타', '공동주택', '저층 주거', '상업·미분류', '교육', '종교', '산업', '공공·교통'];
+const floorHeight = [3.5, 3, 3, 3.5, 3.5, 3.5, 4.5, 3.5];
+const features = ['logHeight', 'logArea', 'logAspect', 'rectangularity', 'logVertices'];
+const dimensionTolerance = 0.15, shapeTolerance = 0.1;
+const minK = 16, maxK = 32;
+
+function random(seed) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+}
+
+// Seeded reservoir sampling keeps the training set independent of geography/file order.
+function sample(rows, limit, seed) {
+  const next = random(seed);
+  const result = rows.slice(0, limit);
+  for (let i = limit; i < rows.length; i++) {
+    const slot = Math.floor(next() * (i + 1));
+    if (slot < limit) result[slot] = rows[i];
+  }
+  return result;
+}
+
+function squared(a, b) {
+  let sum = 0;
+  for (let f = 0; f < features.length; f++) sum += (a[f] - b[f]) ** 2;
+  return sum;
+}
+
+function nearest(vector, centers) {
+  let label = 0, distance = squared(vector, centers[0]);
+  for (let i = 1; i < centers.length; i++) {
+    const d = squared(vector, centers[i]);
+    if (d < distance) { label = i; distance = d; }
+  }
+  return label;
+}
+
+function fit(train, previous, seed) {
+  const centers = previous ? previous.centers.slice() : [];
+  const next = random(seed);
+  if (!centers.length) {
+    centers.push(train[Math.floor(next() * train.length)].vector);
+  } else {
+    // Add a k-means++ seed to the previous solution to refine the same use group.
+    const weights = train.map(({ vector }) => squared(vector, centers[nearest(vector, centers)]));
+    let draw = next() * weights.reduce((sum, weight) => sum + weight, 0);
+    let i = 0;
+    while (i < weights.length - 1 && (draw -= weights[i]) > 0) i++;
+    centers.push(train[i].vector);
+  }
+  const labels = new Int16Array(train.length).fill(-1);
+  for (let iter = 0; iter < 45; iter++) {
+    const sums = centers.map(() => new Float64Array(features.length));
+    const counts = new Uint32Array(centers.length);
+    let changed = false;
+    for (let i = 0; i < train.length; i++) {
+      const { vector } = train[i];
+      const label = nearest(vector, centers);
+      changed ||= label !== labels[i];
+      labels[i] = label;
+      counts[label]++;
+      for (let f = 0; f < features.length; f++) sums[label][f] += vector[f];
+    }
+    if (!changed) break;
+    for (let c = 0; c < centers.length; c++) {
+      if (counts[c]) centers[c] = sums[c].map(v => v / counts[c]);
+    }
+  }
+  const mse = train.reduce((sum, { vector }) => sum + squared(vector, centers[nearest(vector, centers)]), 0) / train.length;
+  return { centers, mse };
+}
+
+function evaluateSilhouette(groups, allocation) {
+  let score = 0, population = 0;
+  for (const [g, group] of groups.entries()) {
+    const centers = group.models[allocation[g] - 1].centers;
+    population += group.rows.length;
+    if (centers.length < 2) continue;
+    const labels = group.validation.map(row => nearest(row.vector, centers));
+    const counts = new Uint32Array(centers.length);
+    labels.forEach(label => counts[label]++);
+    const sums = labels.map(() => new Float64Array(centers.length));
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const d = Math.sqrt(squared(group.validation[i].vector, group.validation[j].vector));
+        sums[i][labels[j]] += d;
+        sums[j][labels[i]] += d;
+      }
+    }
+    let local = 0;
+    for (const [i, label] of labels.entries()) {
+      if (counts[label] < 2) continue;
+      const a = sums[i][label] / (counts[label] - 1);
+      let b = Infinity;
+      for (let c = 0; c < centers.length; c++) {
+        if (c !== label && counts[c]) b = Math.min(b, sums[i][c] / counts[c]);
+      }
+      if (Number.isFinite(b) && Math.max(a, b) > 0) local += (b - a) / Math.max(a, b);
+    }
+    score += local / labels.length * group.rows.length;
+  }
+  return score / population;
+}
+
+function distribution(rows, key) {
+  const values = rows.map(row => row[key]).sort((a, b) => a - b);
+  const quantile = p => {
+    const i = p * (values.length - 1), lower = Math.floor(i);
+    return round(values[lower] + (values[Math.ceil(i)] - values[lower]) * (i - lower));
+  };
+  return { p10: quantile(0.1), p50: quantile(0.5), p90: quantile(0.9) };
+}
+
+function write(file, value) {
+  if (!check) {
+    fs.writeFileSync(file, value);
+    return;
+  }
+  const matches = typeof value === 'string'
+    ? fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') === value
+    : fs.readFileSync(file).equals(value);
+  assert.ok(matches, `Stale output: ${path.relative(root, file)}`);
+}
+
+const origin = JSON.parse(fs.readFileSync(path.join(chunkDir, 'manifest.json'), 'utf8')).origin;
+setSeoulDistrictBoundaries(JSON.parse(fs.readFileSync(path.join(dataDir, 'seoul-district-boundaries.json'), 'utf8')));
+const chunks = {};
+const groupsByKind = new Map();
+let total = 0, fills = 0, invalid = 0;
+for (const filename of fs.readdirSync(chunkDir).filter(name => /^c_-?\d+_-?\d+\.bin$/.test(name)).sort()) {
+  const bytes = fs.readFileSync(path.join(chunkDir, filename));
+  const chunk = decodeChunk(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  assert.equal(chunk.version, CHUNK_VERSION);
+  assert.equal(filename, `c_${chunk.tx}_${chunk.tz}.bin`);
+  chunks[filename] = { offset: total, count: chunk.buildings.length, chunkSha256: sha256(bytes) };
+  for (const [index, building] of chunk.buildings.entries()) {
+    if (building.flags & BFLAG_FILL) { fills++; continue; }
+    const { w: a, d: b, cx, cz } = minAreaRect(building.pts);
+    const w = Math.max(a, b), d = Math.min(a, b);
+    const area = polygonArea(building.pts), h = building.h, kind = building.k;
+    if (!(area > 0 && d > 0 && h > 0)) { invalid++; continue; }
+    const lat = origin.lat - cz / origin.kz, lon = origin.lon + cx / origin.kx;
+    const district = detectSeoulDistrict(lat, lon)?.name ?? '미분류';
+    const rectangularity = Math.min(1, area / (w * d)), vertices = building.pts.length / 2;
+    const floors = Math.max(1, Math.round(h / (floorHeight[kind] ?? 3.5)));
+    const vector = new Float64Array([Math.log(h), Math.log(area), Math.log(w / d), rectangularity, Math.log(vertices)]);
+    if (!groupsByKind.has(kind)) groupsByKind.set(kind, []);
+    groupsByKind.get(kind).push({ vector, w, d, h, area, rectangularity, vertices, floors, district, lat, lon, filename, index, offset: total + index });
+  }
+  total += chunk.buildings.length;
+}
+const eligible = total - fills - invalid;
+assert.ok(eligible > maxK, 'No usable full-city building data');
+console.log(`Decoded ${total} buildings in ${Object.keys(chunks).length} chunks (${eligible} clustered)`);
+
+// Global z-scores make feature weights and per-kind marginal inertia comparable.
+const means = new Float64Array(features.length), deviations = new Float64Array(features.length);
+for (const rows of groupsByKind.values()) for (const { vector } of rows) {
+  for (let f = 0; f < features.length; f++) means[f] += vector[f] / eligible;
+}
+for (const rows of groupsByKind.values()) for (const { vector } of rows) {
+  for (let f = 0; f < features.length; f++) deviations[f] += (vector[f] - means[f]) ** 2 / eligible;
+}
+for (let f = 0; f < features.length; f++) deviations[f] = Math.sqrt(deviations[f]) || 1;
+const groups = [...groupsByKind.entries()].sort(([a], [b]) => a - b).map(([kind, rows]) => {
+  for (const { vector } of rows) {
+    for (let f = 0; f < features.length; f++) vector[f] = (vector[f] - means[f]) / deviations[f];
+  }
+  const validation = sample(rows, Math.min(512, Math.max(1, Math.floor(rows.length / 5))), 181 + kind);
+  const heldOut = new Set(validation);
+  const train = sample(rows.filter(row => !heldOut.has(row)), 8192, 211 + kind);
+  if (!train.length) train.push(rows[0]);
+  const models = [fit(train, null, 257 + kind)];
+  return { kind, rows, train, validation, models };
+});
+assert.ok(groups.length <= minK);
+const allocation = groups.map(() => 1);
+const candidates = [];
+for (let k = groups.length; k <= maxK; k++) {
+  if (k >= minK) {
+    const inertia = groups.reduce((sum, group, i) => sum + group.models[allocation[i] - 1].mse * group.rows.length / eligible, 0);
+    candidates.push({ k, allocation: allocation.slice(), inertia, silhouette: evaluateSilhouette(groups, allocation) });
+  }
+  if (k === maxK) break;
+  let best = -1, gain = 0;
+  for (const [i, group] of groups.entries()) {
+    const count = allocation[i];
+    if (count >= group.train.length) continue;
+    const old = group.models[count - 1];
+    if (!group.models[count]) {
+      const trials = [1, 2, 3].map(seed => fit(group.train, old, 251 + 1949 * group.kind + 101 * count + 17 * seed));
+      group.models.push(trials.reduce((a, b) => a.mse <= b.mse ? a : b));
+    }
+    const improvement = (old.mse - group.models[count].mse) * group.rows.length;
+    if (improvement > gain) { best = i; gain = improvement; }
+  }
+  if (best === -1) break;
+  allocation[best]++;
+}
+assert.ok(candidates.length > 0, 'No distinct models in the candidate range');
+const first = candidates[0], last = candidates.at(-1);
+for (const candidate of candidates) {
+  // Height above the diagonal after normalizing the two axes of the elbow plot.
+  candidate.elbow = (first.inertia - candidate.inertia) / (first.inertia - last.inertia || 1)
+    - (candidate.k - first.k) / (last.k - first.k || 1);
+}
+const elbow = Math.max(...candidates.map(item => item.elbow));
+const selected = candidates.filter(item => item.elbow >= elbow - 0.02)
+  .sort((a, b) => b.silhouette - a.silhouette || a.k - b.k)[0];
+console.log(`Selected ${selected.k} archetypes (silhouette ${round(selected.silhouette)})`);
+
+const clusters = [];
+for (const [i, group] of groups.entries()) {
+  const centers = group.models[selected.allocation[i] - 1].centers;
+  const buckets = centers.map(center => ({ kind: group.kind, center, rows: [] }));
+  for (const row of group.rows) buckets[nearest(row.vector, centers)].rows.push(row);
+  assert.ok(buckets.every(bucket => bucket.rows.length), `Empty archetype for kind ${group.kind}`);
+  clusters.push(...buckets);
+}
+clusters.sort((a, b) => b.rows.length - a.rows.length || a.kind - b.kind);
+const assignments = new Uint8Array(total);
+const archetypes = clusters.map(({ kind, center, rows }, index) => {
+  const id = index + 1;
+  const stats = Object.fromEntries(['w', 'd', 'h', 'area', 'rectangularity', 'vertices', 'floors'].map(key => [key, distribution(rows, key)]));
+  const shape = stats.rectangularity.p50 < 0.8 ? '복합형'
+    : stats.w.p50 / stats.d.p50 >= 1.8 ? (kind === 1 ? '판상형' : '장방형') : '직사각형';
+  const floors = Math.round(stats.floors.p50);
+  const name = `${shape} ${kindNames[kind] ?? `용도 ${kind}`} ${floors}층형`;
+  const districts = {};
+  let dimensionMatches = 0, replacementCandidates = 0;
+  for (const row of rows) {
+    assignments[row.offset] = id;
+    districts[row.district] = (districts[row.district] ?? 0) + 1;
+    if (['w', 'd', 'h'].every(key => Math.abs(row[key] / stats[key].p50 - 1) <= dimensionTolerance)) {
+      dimensionMatches++;
+      if (Math.abs(row.rectangularity - stats.rectangularity.p50) <= shapeTolerance) replacementCandidates++;
+    }
+  }
+  const samples = [], coordinates = new Set();
+  const representatives = rows.map(row => ({ row, distance: squared(row.vector, center) }))
+    .sort((a, b) => a.distance - b.distance || a.row.offset - b.row.offset);
+  for (const { row } of representatives) {
+    const lat = round(row.lat, 7), lon = round(row.lon, 7), key = `${lat},${lon}`;
+    if (coordinates.has(key)) continue;
+    coordinates.add(key);
+    samples.push({ lat, lon, district: row.district, chunk: row.filename, index: row.index });
+    if (samples.length === 5) break;
+  }
+  return { id, name, kind, count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts, dimensionMatches, replacementCandidates, samples };
+});
+assert.equal(assignments.reduce((count, id) => count + Number(id !== 0), 0), eligible);
+const coverage = [...new Set([5, 10, 16, archetypes.length])].filter(n => n <= archetypes.length).map(n => {
+  const top = archetypes.slice(0, n);
+  const assigned = top.reduce((sum, row) => sum + row.count, 0);
+  const dimensions = top.reduce((sum, row) => sum + row.dimensionMatches, 0);
+  const possible = top.reduce((sum, row) => sum + row.replacementCandidates, 0);
+  return { n, assigned, assignedPercent: ratio(assigned, total), dimensions, dimensionPercent: ratio(dimensions, total), possible, possiblePercent: ratio(possible, total) };
+});
+const catalog = {
+  version: 1, total, eligible, fills, invalid, selectedK: selected.k,
+  features, means: Array.from(means), deviations: Array.from(deviations),
+  floorHeightMByKind: floorHeight, dimensionTolerance, rectangularityTolerance: shapeTolerance,
+  candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
+  allocationKinds: groups.map(group => group.kind), coverage, archetypes,
+};
+const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, replacementCandidates }) =>
+  `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${replacementCandidates} |`);
+const coverageRows = coverage.map(row =>
+  `| ${row.n} | ${row.assigned} (${row.assignedPercent}%) | ${row.dimensions} (${row.dimensionPercent}%) | ${row.possible} (${row.possiblePercent}%) |`);
+const modelRows = catalog.candidates.map(row =>
+  `| ${row.k}${row.k === selected.k ? ' ✓' : ''} | ${row.inertia} | ${row.silhouette} | ${row.elbow} |`);
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1)
+
+\`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
+500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 모든 비율의 분모는 전체 ${total}개 청크 레코드다.
+
+## 방법과 해석
+
+- 기존 코덱과 최소면적 외접 사각형을 사용했다. w는 긴 변, d는 짧은 변이다. 자치구는 사각형 중심을 경계 폴리곤으로 분류하고, 경계 밖은 기존 조회 함수의 최근접 판정을 따른다.
+- 원천 용도 코드 k를 먼저 분리하고, 로그 높이·면적·장단비·꼭짓점 수와 직사각형도를 전체 모집단에서 표준화해 용도별 k-means를 적용했다. 층수는 코드별 층고 가정으로 계산한 추정치다. 높이와 중복되므로 층수는 이름·통계에, 위치와 자치구는 표본·분포에만 사용했다.
+- 용도별 학습 표본은 최대 8,192개, 별도 평가 표본은 최대 512개다. 모집단 가중 평균 제곱거리 감소폭이 가장 큰 용도에 군집을 하나씩 배분했다. 16~32개 후보 가운데 정규화한 엘보 점수가 최고값에서 0.02 이내인 후보 중, 용도 내 평가 실루엣을 모집단 가중해 가장 높은 모델을 택했다.
+- 코드 3에는 상업과 원천 미분류 건물이 함께 들어간다. 이름은 형태와 추정 층수의 요약이며 건축물대장 용도나 설계 도면을 인증하지 않는다. 샘플 좌표는 군집 중심에 가까운 서로 다른 외접 사각형 중심이며, 원본 청크와 0부터 시작하는 건물 인덱스를 함께 기록했다.
+
+## 군집 결과
+
+| ID | 아키타입 | 용도 코드 | 건수 | 전체 비율 | 중앙 w × d × h (m) | 대체 후보 |
+| ---: | --- | ---: | ---: | ---: | --- | ---: |
+${rankRows.join('\n')}
+
+## 대체 후보 커버리지
+
+| 상위 N개 (군집 규모순) | 군집 배정 | 치수 기준 통과 | 치수·직사각형도 기준 통과 |
+| ---: | ---: | ---: | ---: |
+${coverageRows.join('\n')}
+
+- 1차 기준은 같은 용도 및 군집, 중앙 w/d/h 각각 ±15%, 직사각형도 차이 0.10 이하로 제안한다. 이 수치는 중앙 치수를 사용한 사전 선별 결과다.
+- ARCH-2/3에서는 실제 GLB의 바닥 윤곽과 회전 정합을 확인해 원본 풋프린트 대비 IoU 0.80 이상을 별도로 검증하고, 건물과 도로·캠퍼스·랜드마크 충돌, 지형과 바닥 높이, 진입부 및 실루엣을 검사한다. 모든 조건을 충족하지 못하면 기존 메시를 유지한다.
+
+## 모델 선택 진단
+
+| 군집 수 | 모집단 가중 평균 제곱거리 | 평가 실루엣 | 엘보 점수 |
+| ---: | ---: | ---: | ---: |
+${modelRows.join('\n')}
+
+## 데이터 읽기
+
+- \`public/data/building-archetypes.json\`은 군집별 건수·비율, w/d/h 및 기타 형상 지표의 p10/p50/p90, 자치구별 건수와 대표 샘플을 담는다. ID는 이번 입력과 생성 스크립트 버전에 종속된다.
+- \`public/data/arch-map/index.json\`은 각 청크 파일명의 SHA-256, 바이트 오프셋과 레코드 수를 제공한다. \`assignments.bin\`에서 해당 구간을 \`Uint8Array\`로 해석하면 \`decodeChunk().buildings\` 순서와 일치한다. ID 0은 미배정이다. 비어 있는 청크는 길이 0으로 기록한다. 같은 길이로 재생성된 청크도 건물 순서나 원본 해시가 다르면 매핑을 다시 생성한다.
+- 기존 청크 포맷과 런타임 로드 경로를 유지했다.
+`;
+if (!check) fs.mkdirSync(mapDir, { recursive: true });
+write(path.join(dataDir, 'building-archetypes.json'), JSON.stringify(catalog, null, 2) + '\n');
+write(path.join(mapDir, 'assignments.bin'), assignments);
+write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');
+write(path.join(root, 'docs/ralph/ARCHETYPES.md'), doc);
+console.log(check ? 'Reproduced all four outputs byte-for-byte' : 'Wrote archetype catalog, chunk maps and report');
