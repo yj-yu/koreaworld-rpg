@@ -987,7 +987,9 @@ export function pointInLocalPoly(x, z, P) {
 export const BOTANIC_SPEC = {
   segs: 48, ribs: 24,
   R0: 45.6, Rw: 48.6, Rrim: 50.0, oculusR: 7.0, // 기단 유리선 · 벽 상단(처마 안쪽) · 지붕 테(지름 100m) · 중앙 압축링
-  skirt: -2.6, plinthTop: 0.45, baseTop: 1.5,  // HDEM 중심 7.91, 외곽 6.5~9.5m → −2.6m 스커트
+  skirt: -2.6, plinthTop: 0.45, baseTop: 2.3,  // HDEM 중심 7.91, 외곽 6.5~9.5m → −2.6m 스커트
+  // [SENTINEL-14d] 내부 바닥: heightAt 1m 격자 실측 r≤47m 최대 +1.56m(북동 [45,−20]) — 0.45m 바닥을 최대 1.1m 뚫던 지형 위로 +0.19m 여유
+  floorTop: 1.75,
   rimY: 25.0, fascia: 1.7, dishC: 18.2, dishExp: 1.8, // 지붕 테 상단 25m → 중앙 18.2m 오목 곡면
   wallTiers: 6, truss: 1.7,
 };
