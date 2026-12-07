@@ -1274,7 +1274,7 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.ledge || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
           const P = b.pts, n = P.length / 2;
           let inside = false, best = Infinity, qx = 0, qz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -1314,7 +1314,9 @@ export class ChunkCollider {
       for (let bi = 0; bi < list.length; bi++) {
         const b = list[bi];
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
-        const top = slopeTop(b, x, z);
+        // [FUN-10] 발코니 디딤판: y+step 이하 가장 높은 층 난간 윗면 (카메라·차폐용 y=Infinity 질의는 제외)
+        if (b.ledge && (y === Infinity || y + step < b.lb)) continue;
+        const top = b.ledge ? Math.min(b.top, b.lb + Math.floor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
         if (top > y + step || top <= best) continue;
         const P = b.pts, n = P.length / 2;
         let inside = false;
