@@ -612,9 +612,9 @@ function buildChunkMesh(buf, lod) {
     const copTone = glass ? 1 : COPING_TONE;
     const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
     // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30%
-    let hipRise = 0;
+    let hipRise = 0; // [BLDG-C19] 모임지붕 판정을 Near·Mid 공통으로(Mid 조건 = detailFacade에서 isNear만 뺀 것) — Mid에도 같은 모임지붕을 지어 C16 !hipRise 색 판정과 지붕 형태가 LOD 사이에서 같아짐(4차 재리뷰 important 2, Mid 이음매 약 1.07만 동)
     const gable = k === 6 && !glass && isNear && !isFill && h >= 4 && h < 12 && n === 4; // [T48] 저층 공장 박공지붕
-    if (gable || (k === 2 && !glass && detailFacade && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
+    if (gable || (k === 2 && !glass && (detailFacade || !isNear && !isFill && !roofIsGiwa && top - base > 6) && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
       let ok = true;
       for (let i = 0; i < 4 && ok; i++) {
         const a = (i + 3) % 4, b = (i + 1) % 4;
