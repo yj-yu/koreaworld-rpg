@@ -812,7 +812,7 @@ function buildChunkMesh(buf, lod) {
 
 
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, k }); // [BLDG-A5i] k: 건물 용도(메인 스레드 소품 배치용, 지오메트리 무관)
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, k, gw }); // [BLDG-A5i] k: 건물 용도(메인 스레드 소품 배치용, 지오메트리 무관) · [BLDG-C33] gw: 한옥 기와지붕(main.js 한옥 지붕 밟기)
     }
   }
 

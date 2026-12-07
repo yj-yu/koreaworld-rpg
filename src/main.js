@@ -752,18 +752,19 @@ function roofHop(roof) {
 }
 
 // [FUN-07] 옥상 물탱크 정복: 처음 올라선 물탱크마다 1개(위치 키로 구분, 최대 500개 저장)
+// [BLDG-C33] 한옥 지붕 밟기: 기와 한옥 지붕(워커 gw)도 같은 규칙으로 따로 모음(seoulworld.giwa.v1) — 처음 밟은 한옥 지붕마다 1채
 const TANK_KEY = 'seoulworld.tanks.v1';
-let tanks = null;
+const stores = {};
 function tankCheck() {
-  const b = coll.lastRoof;
-  if (!b?.tank) return;
-  if (!tanks) tanks = loadStore(TANK_KEY, true);
+  const b = coll.lastRoof, g = b?.gw, K = g ? 'seoulworld.giwa.v1' : TANK_KEY, s = g ? '🏯 한옥 지붕' : '🛢️ 물탱크';
+  if (!b?.tank && !g) return;
+  const tanks = stores[K] ||= loadStore(K, true);
   const key = Math.round(b.x0) + ',' + Math.round(b.z0);
   if (tanks.includes(key)) return;
   tanks.push(key);
   if (tanks.length > 500) tanks.shift();
-  try { localStorage.setItem(TANK_KEY, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
-  toast(tanks.length % 10 ? `🛢️ 물탱크 정복! · ${tanks.length}개째` : `🛢️🎉 물탱크 ${tanks.length}개 돌파!`);
+  try { localStorage.setItem(K, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
+  toast(tanks.length % 10 ? `${s} 정복! · ${tanks.length}개째` : `${s} ${tanks.length}개 돌파! 🎉`);
 }
 
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
