@@ -268,10 +268,13 @@ function inLandmarkPlaza(x, z) {
   return false;
 }
 
-function box(B, cx, y, cz, w, h, d, c) {
-  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y1 = y + h;
-  const F = [[[x0, z1], [x1, z1], 0, 1], [[x1, z1], [x1, z0], 1, 0], [[x1, z0], [x0, z0], 0, -1], [[x0, z0], [x0, z1], -1, 0]];
-  for (const [[ax, az], [bx, bz], nx, nz] of F) {
+// (ux,uz): 폭 w 방향 단위 벡터(기본 x축). d는 그에 수직(v=(-uz,ux)) 방향 — [T40] 회전 옥탑용
+function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0) {
+  const vx = -uz, vz = ux, hw = w / 2, hd = d / 2, y1 = y + h;
+  const X = (a, b) => cx + a * ux + b * vx, Z = (a, b) => cz + a * uz + b * vz;
+  const F = [[-hw, hd, hw, hd, vx, vz], [hw, hd, hw, -hd, ux, uz], [hw, -hd, -hw, -hd, -vx, -vz], [-hw, -hd, -hw, hd, -ux, -uz]];
+  for (const [la, lb, ma, mb, nx, nz] of F) {
+    const ax = X(la, lb), az = Z(la, lb), bx = X(ma, mb), bz = Z(ma, mb);
     const a = B.v(ax, y, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
     const b = B.v(bx, y, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
     const e = B.v(bx, y1, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
@@ -279,10 +282,10 @@ function box(B, cx, y, cz, w, h, d, c) {
     B.tri(a, b, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
   }
   const g = c.map(v => v * 0.8);
-  const a = B.v(x0, y1, z0, 0, 1, 0, ...g, 0.06, 0.06);
-  const b = B.v(x1, y1, z0, 0, 1, 0, ...g, 0.06, 0.06);
-  const e = B.v(x1, y1, z1, 0, 1, 0, ...g, 0.06, 0.06);
-  const f = B.v(x0, y1, z1, 0, 1, 0, ...g, 0.06, 0.06);
+  const a = B.v(X(-hw, -hd), y1, Z(-hw, -hd), 0, 1, 0, ...g, 0.06, 0.06);
+  const b = B.v(X(hw, -hd), y1, Z(hw, -hd), 0, 1, 0, ...g, 0.06, 0.06);
+  const e = B.v(X(hw, hd), y1, Z(hw, hd), 0, 1, 0, ...g, 0.06, 0.06);
+  const f = B.v(X(-hw, hd), y1, Z(-hw, hd), 0, 1, 0, ...g, 0.06, 0.06);
   B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
 }
 
@@ -512,7 +515,7 @@ function buildChunkMesh(buf, lod) {
     const rows = Math.max(1, Math.round(facadeH / floor));
     const floorA = facadeH > floor * 0.6 ? facadeH / rows : floor;
     // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽
-    let slabAx = 0, slabAz = 0, slabW = 0;
+    let slabAx = 0, slabAz = 0, slabW = 0, slabA0 = 0, slabA1 = 0, slabWc = 0;
     if (k === 1 && h >= 15 && !glass && n >= 4) {
       let bestL = 0;
       for (let i = 0; i < n; i++) {
@@ -524,7 +527,7 @@ function buildChunkMesh(buf, lod) {
         const x = P[i * 2], z = P[i * 2 + 1], a = x * slabAx + z * slabAz, w = -x * slabAz + z * slabAx;
         if (a < a0) a0 = a; if (a > a1) a1 = a; if (w < w0) w0 = w; if (w > w1) w1 = w;
       }
-      slabW = w1 - w0;
+      slabW = w1 - w0; slabA0 = a0; slabA1 = a1; slabWc = (w0 + w1) * 0.5;
       if (!(slabW > 4 && (a1 - a0) / slabW >= SLAB_ASPECT)) slabW = 0;
     }
     const copTone = glass ? 1 : COPING_TONE;
@@ -619,8 +622,19 @@ function buildChunkMesh(buf, lod) {
 
     // Near LOD 옥탑 (파라펫·설비실 톤 대비)
     if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
-      const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
-      box(wallB, cx, top, cz, pw, 3, pw, [wc[0] * 0.88, wc[1] * 0.88, wc[2] * 0.90]);
+      const oc = [wc[0] * 0.88, wc[1] * 0.88, wc[2] * 0.90];
+      if (slabW > 0) {
+        // [T40] 판상형 아파트: 장축을 따라 약 24m마다 계단·승강기 코어 옥탑(장축 방향 회전 상자, 절차적 추정)
+        const len = slabA1 - slabA0, cores = Math.max(1, Math.round(len / 24)), cd = slabW * 0.55;
+        for (let c = 0; c < cores; c++) {
+          const a = slabA0 + len * (c + 0.5) / cores;
+          const ox = a * slabAx - slabWc * slabAz, oz = a * slabAz + slabWc * slabAx;
+          if (insideWithMargin(P, n, ox, oz, Math.min(3, cd * 0.5))) box(wallB, ox, top, oz, 6, 3.2, cd, oc, slabAx, slabAz);
+        }
+      } else {
+        const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
+        box(wallB, cx, top, cz, pw, 3, pw, oc);
+      }
     }
 
     // [T33] 저층 다세대·단독 평지붕 옥상 소품 (물탱크 · 실외기) — 장식용 결정론적 배치(실측 아님), Near LOD 전용
