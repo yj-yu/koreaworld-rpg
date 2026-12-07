@@ -106,7 +106,7 @@ Shelters use one instanced PBR draw call when visible. A second instanced pass d
 
 The district geometry uses Statistics Korea SGIS administrative-dong boundaries ([KOGL Type 1](https://www.kogl.or.kr/)), processed and distributed by [vuski/admdongkor under CC BY 4.0](https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/LICENSE-DATA). The [2026-07-01 GeoJSON](https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/ver20260701/HangJeongDong_ver20260701.geojson) has SHA-256 `c01ef44a0eb00978662ba7a6240ccb1da287fb52abd85104a1758969d391132f`.
 
-`scripts/pack-district-boundaries.py` dissolves the Seoul administrative-dong polygons into 25 districts, simplifies shared edges with a 0.00005° coverage tolerance and packs coordinates at a 0.00002° resolution. The generated rings retain the multipolygon and hole structure. The game uses these boundaries at HUD scale and retains its nearest-seed fallback outside the polygon coverage.
+`scripts/pack-district-boundaries.py` dissolves the Seoul administrative-dong polygons into 25 districts, simplifies shared edges with a 0.00005° coverage tolerance and packs coordinates at a 0.00002° resolution. The generated `public/data/seoul-district-boundaries.json` is fetched during boot. Its rings retain the multipolygon and hole structure. The game uses these boundaries at HUD scale and retains its nearest-seed fallback outside the polygon coverage.
 
 ## Dobongsan station platforms (T20a)
 

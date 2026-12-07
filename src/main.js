@@ -5,7 +5,7 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, detectSeoulDistrict } from './districts.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
@@ -71,6 +71,10 @@ try {
       if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
       return r.json();
     }).then(setSeoulDongs),
+    fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
+      if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
+      return r.json();
+    }).then(setSeoulDistrictBoundaries).catch(error => console.warn('Seoul district boundary fallback:', error)),
   ]);
 
   await step('전역 지형 개요 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);

@@ -1,5 +1,3 @@
-import { SEOUL_DISTRICT_RINGS } from './seoul-district-boundaries.js';
-
 // 서울특별시 25개 자치구 메타데이터 및 대표 스폰/랜드마크 좌표 (T07 전역 확장 기준)
 export const SEOUL_ORIGIN = {
   lat: 37.5665,
@@ -212,18 +210,23 @@ function decodeDistrictRing(encoded) {
   return ring;
 }
 
-const DISTRICT_POLYGONS = Object.entries(SEOUL_DISTRICT_RINGS).map(([name, polygons]) => ({
-  district: DISTRICT_BY_NAME.get(name),
-  polygons: polygons.map(encoded => {
-    const [outer, ...holes] = encoded.map(decodeDistrictRing);
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < outer.length; i += 2) {
-      minX = Math.min(minX, outer[i]); maxX = Math.max(maxX, outer[i]);
-      minY = Math.min(minY, outer[i + 1]); maxY = Math.max(maxY, outer[i + 1]);
-    }
-    return { outer, holes, minX, minY, maxX, maxY };
-  }),
-}));
+export const SEOUL_DISTRICT_BOUNDARIES_URL = 'data/seoul-district-boundaries.json';
+let districtPolygons = [];
+
+export function setSeoulDistrictBoundaries(rings) {
+  districtPolygons = SEOUL_DISTRICTS.map(district => ({
+    district,
+    polygons: rings[district.name].map(encoded => {
+      const [outer, ...holes] = encoded.map(decodeDistrictRing);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i < outer.length; i += 2) {
+        minX = Math.min(minX, outer[i]); maxX = Math.max(maxX, outer[i]);
+        minY = Math.min(minY, outer[i + 1]); maxY = Math.max(maxY, outer[i + 1]);
+      }
+      return { outer, holes, minX, minY, maxX, maxY };
+    }),
+  }));
+}
 
 function districtRingContains(x, y, ring) {
   let inside = false;
@@ -236,7 +239,7 @@ function districtRingContains(x, y, ring) {
 
 export function detectSeoulDistrict(lat, lon) {
   const x = (lon - 126.7) * 50_000, y = (lat - 37.4) * 50_000;
-  for (const { district, polygons } of DISTRICT_POLYGONS) {
+  for (const { district, polygons } of districtPolygons) {
     for (const { outer, holes, minX, minY, maxX, maxY } of polygons) {
       if (x < minX || x > maxX || y < minY || y > maxY) continue;
       if (districtRingContains(x, y, outer) && !holes.some(hole => districtRingContains(x, y, hole))) {

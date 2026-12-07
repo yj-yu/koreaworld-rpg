@@ -15,7 +15,7 @@ import {
 import {
   detectSeoulDistrict, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT,
   heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
-  setSeoulDongs, SEOUL_DONGS_URL,
+  setSeoulDongs, SEOUL_DONGS_URL, setSeoulDistrictBoundaries, SEOUL_DISTRICT_BOUNDARIES_URL,
 } from '../src/districts.js';
 
 const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
@@ -102,6 +102,11 @@ const BUDGET = {
   // [SENTINEL-08] 동 시드는 런타임과 동일하게 public/data JSON에서 주입
   const dongs = setSeoulDongs(JSON.parse(fs.readFileSync(path.join('public', SEOUL_DONGS_URL), 'utf8')));
   assert.equal(dongs.length, 184, 'seoul-dongs.json row count');
+  assert.equal(detectSeoulDistrict(37.5665, 126.9780)?.name, '중구', 'nearest seed is available before boundary load');
+  assert.equal(detectSeoulDistrict(NaN, NaN), null);
+  const rings = JSON.parse(fs.readFileSync(path.join('public', SEOUL_DISTRICT_BOUNDARIES_URL), 'utf8'));
+  assert.equal(Object.keys(rings).length, 25, 'Seoul district boundary count');
+  setSeoulDistrictBoundaries(rings);
   for (const [gu, lat, lon] of cases) {
     assert.equal(detectSeoulDistrict(lat, lon)?.name, gu, `detectSeoulDistrict(${lat}, ${lon}) should be ${gu}`);
   }
