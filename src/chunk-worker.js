@@ -592,7 +592,7 @@ function buildChunkMesh(buf, lod) {
     // [BLDG-C16] 저층 주거(k=2, 15m 미만 — 저층 아파트 규칙과 같은 경계, 정확히 15m인 839동 0.18% 제외) 평지붕 옥상 = 서울 주택가 녹색 우레탄 방수 — 정사영상 육안 추정(실측 아님) 60~70%:
     //   보정 팔레트(T14 calibrated-estimate)가 녹색(1·2)인 것 + 나머지 평지붕(3·5·6·7 — 저층 k=2 평지붕에 쓰이는 색은 이 6개뿐)의 해시 28% → 약 66%, 채도 낮은 2톤, 그 밖은 기존 색. 모임지붕·기와 제외
     if (k === 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(ROOF[roofIdx % 2 + 1]); // [BLDG-C44] 선택 해시 = r의 외벽색 칸(WALL[2] 9색 → floor(r × 9)) 안 소수부 r × 9 % 1 — 외벽색과 독립(B46: r 그대로면 색 0~2 녹색 84%·나머지 46% → 색마다 66%), 녹색 동 수 거의 같음(−0.08%). r2(B47 필로티)와 별개 · 톤은 보정 팔레트 번호 홀짝(1·3·5·7 → ROOF[2], 2·6 → ROOF[1]). 톤 = 기존 ROOF[1] 청록회 #5c856b · ROOF[2] 연두회 #6b947a(채도 0.31·0.28, 팔레트 1번 #2d6e57은 0.59)
-    const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && r < PILOTI_P;
+    const piloti = k === 2 && r2 < PILOTI_P && !glass && detailFacade && h >= 9 && h < 20; // [B47] 필로티 선택 해시 r → r2(외벽색 floor(r·9)과 같은 r을 쓰던 결합 제거 — 색 0~3 전부·5~8 전무이던 것이 색마다 약 50%. C44 녹색 옥상 r·9%1과도 다른 해시), 절차적 추정
     const para = detailFacade && !glass && !hipRise && (k === 2 || (k === 1 && h < 15)) && h >= 9 && h < 20; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
 
     let per = 0, sh = 0, q0 = DQ.length; // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수
@@ -795,10 +795,9 @@ function buildChunkMesh(buf, lod) {
       const s0 = gw || EL[0] >= EL[1] ? 0 : 1; // 장변 시작 꼭짓점
       const [ax, az, bx, bz, qx, qz, dx2, dz2] = [0, 1, 2, 3].flatMap(i => [Q[(s0 + i) % 4 * 2], Q[(s0 + i) % 4 * 2 + 1]]), yb = top - gw * .18; // [BLDG-C25·C26b] 기와는 처마선 Q·밑변 높이 yb(rect4 첫 변이 장변이라 s0=0)
       const Lx = bx - ax, Lz = bz - az, LL = hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
-      const W = hypot(qx - bx, qz - bz), ins = gable ? 0 : min(W * 0.5, LL * 0.5 - 0.1);
+      const W = hypot(qx - bx, qz - bz), run = W * 0.5, ins = gable ? 0 : min(run, LL * 0.5 - 0.1); // [B47] 출력 동일 축약: run을 ins 계산에 재사용(아래 별도 선언 제거)
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
       const hl = LL * 0.5 - ins, r1x = mx - ux * hl, r1z = mz - uz * hl, r2x = mx + ux * hl, r2z = mz + uz * hl; // [B44] 출력 동일 축약: 반 용마루 길이 hl 공통
-      const run = W * 0.5;
       ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[r < 0.5 ? 0 : 1] : rc;
       const face = (pts, wall, f = 1) => { // [ex,ez]: 밑변(pts 0→1)의 바깥 수평 법선, wall: [T48] 수직 박공벽(외벽색) · [BLDG-C26b] f=−1 뒷면(처마 밑면)
