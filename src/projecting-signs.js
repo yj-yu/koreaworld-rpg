@@ -38,6 +38,13 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     for (let j = 0, y; g < 0.5 && w > 1.5 && j < 1 + (g < 0.2); j++)
       if ((y = Math.max(f.st + 0.1, gc + Math.floor((f.st - gc + 1.55) / fh) * fh + 0.8) + j * fh) + 1 + g < T && [-w, w].every(e => { const x = mx + ux * e / 2, z = mz + uz * e / 2; return pip(x - f.nx * 0.3, z - f.nz * 0.3, own.pts) && !bAt(x, z).some(b => b !== own && b.top > y && pip(x + f.nx * 0.1, z + f.nz * 0.1, b.pts)); }))
         out.push({ x: mx - f.nz * 0.45 * sx - f.nx * 0.015, y, z: mz + f.nx * 0.45 * sx - f.nz * 0.015, yaw: Math.atan2(f.nx, f.nz), s: [sx, 1 + g, 0.4], col: f.col });
+    // [B32] 상가 칸 차양(B31 4위, 절차적 추정): 띠 칸(워커 띠 무늬와 같은 칸 폭 w = L/round(L/4.5)) 칸 가운데 앞 1m 해시 < 0.4만, 칸 폭 −0.6m·깊이 1.02m(판 0.6 × 1.7)·두께 0.4m 상자 차양을 띠 윗끝 −1.5m(윗면 = 간판대 바로 아래)에 — 얇은 판은 눈높이에서 선으로만 보여 두께를 줌
+    //   색 = 0.6 − 0.5 × 띠 색(선형, 채널마다) — 늘 띠와 다른 보색 계열(빨강 띠 → 청록, 아이보리 → 짙은 남색, 노랑 → 파랑, 파랑 → 황갈, 짙은 회색 → 밝은 회색)
+    //   워커 면 전체 차양(k=3)은 제거하고 이것으로 대체. 생략: 바깥 끝 가운데(X,Z)가 차도 안·어느 건물 안·지면 +2.3m가 차양 밑면보다 높음
+    //   같은 판 메시를 납작하게(로컬 X = 법선, 판 x 0.15~0.75 × 1.7 → 원점을 벽 안쪽 0.25m로(판 뒷면이 벽 앞 5mm) 옮겨 판 뒷면 = 벽, 철물은 벽 속)
+    for (let w = L / Math.round(L / 4.5), t = w / 2, X, Z; t < L; t += w)
+      hash(X = f.ax + ux * t + f.nx, Z = f.az + uz * t + f.nz) < 0.4 && !overRoad(X, Z) && H(X, Z) < f.st - 3.8 && !bAt(X, Z).some(b => pip(X, Z, b.pts)) &&
+        out.push({ x: X - f.nx * 1.25, y: f.st - 1.5, z: Z - f.nz * 1.25, yaw: Math.atan2(-f.nz, f.nx), s: [1.7, 0.4, w * 4 - 2.4], col: f.col.map(v => 0.6 - v * 0.5) });
     if (L < 2.5 || hash(f.ax * 3 + f.bx, f.az * 3 + f.bz) >= 0.7) continue;
     const hv = hash(mx, mz), h = 1.5 + (3 - 1.5) * hv, y = f.st + 0.4;
     if (y + h > T) continue;

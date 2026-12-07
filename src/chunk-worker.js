@@ -620,15 +620,9 @@ function buildChunkMesh(buf, lod) {
             wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...wc.map(v => v * shade), 0); // [B22] 그 아래 드러난 기초 = 외벽색 무창 석재 기단(detail 0 → 셰이더 화강석)
           }
           lo = st;
-          if (k === 3) { // [BLDG-A] 상업 길가 면: 면 해시 70% 차양(간판색) · 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
-            const ah = rR(mz * 3, mx * 3), w = Math.min(L * 0.6, 8), px = mx - nx * 0.6, pz = mz - nz * 0.6;
-            // [BLDG-A3] 차양 끝선(양끝·중앙)이 차도 0.5m 안·어느 건물(자기·맞벽 이웃) 풋프린트 안이면 생략. 높이는 끝 지면 최고점 +2.4m(끝 밑면) 이상으로 올리되 shop 띠 위로 넘으면 생략
-            const ao = 0.6 + ah * 0.43, ax = xi + ux * 0.4, az = zi + uz * 0.4, bx = xj - ux * 0.4, bz = zj - uz * 0.4;
-            const aok = clr(ax, az, bx - ax, bz - az, nx, nz, ao, 0.5), ay = Math.max(st - 1.2, ...[[ax, az], [bx, bz], [mx, mz]].map(([x, z]) => heightAt(x + nx * ao, z + nz * ao) + 2.8)); // [BLDG-A8] 차양 면 6×2점 검사
-            if (ah < 0.7 && aok && ay < st) { // [BLDG-A] 차양(어닝, 절차적 추정): 간판 아래 ay에서 ao m 돌출, 끝 0.4m 처짐(윗면+밑면), 색 = 그 면 간판색 · [BLDG-A5s] 함수 1회 호출이라 인라인
-              const s4 = [[ax, ay, az], [bx, ay, bz], [bx + nx * ao, ay - 0.4, bz + nz * ao], [ax + nx * ao, ay - 0.4, az + nz * ao]];
-              for (const [m, f] of [[[nx * 0.4, ao, nz * 0.4], 1], [[-nx * 0.4, -ao, -nz * 0.4], 0.5]]) quad(detB, s4, ...m, ...sc.map(v => v * f), 2);
-            }
+          if (k === 3) { // [BLDG-A] 상업 길가 면: 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정
+            const w = Math.min(L * 0.6, 8), px = mx - nx * 0.6, pz = mz - nz * 0.6;
+            // [B32] 면 전체 차양(간판색, k=3 면 70%) 제거 — 상가 칸 차양으로 대체(projecting-signs.js, 모든 상가 띠 면의 일부 칸·띠와 다른 색)
             // [BLDG-A3] 간판: 판 네 모서리(다리 바깥 모서리 포함)가 지붕 안일 때만
             if (h >= 12 && h < 26 && n < 6 && r2 > 0.8 && [-0.5, 0.5].every(a => [-0.1, 0.1].every(b => (b = [px + ux * w * a - uz * b, pz + uz * w * a + ux * b], insideWithMargin(P, n, ...b) && !inB(...b, P))))) { box(detB, px, top + 0.8, pz, w, 2.4, 0.2, sc, ux, uz); for (const f of [-0.4, 0.4]) box(detB, px + ux * w * f, top, pz + uz * w * f, 0.15, 0.8, 0.15, AC_COL); }
           }
