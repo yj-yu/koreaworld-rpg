@@ -1905,12 +1905,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return out;
   }
 
+  function setGroundFill(hex) {
+    mats.road.emissive.setHex(hex);
+    terrainMat.emissive.setHex(hex);
+    plazaTerrainMat.emissive.setHex(hex);
+  }
+
   return {
     root, terrainGroup, mats, hlod, collider,
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
   };

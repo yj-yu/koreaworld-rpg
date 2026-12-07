@@ -559,7 +559,7 @@ with sync_playwright() as p:
         let peakInFlight = 0;
         const maxAllowedInFlight = s0.maxActiveJobs || (s0.workers * 2);
         const drainChunkCycle = async (tx, tz) => {
-          g.teleport(tx, tz);
+          await g.teleport(tx, tz);
           g.zones.update(g.st.pos);
           peakInFlight = Math.max(peakInFlight, g.streamer.stats().inFlight);
           if (tx !== 0 || tz !== 0) await g.streamer.ensureInitial(tx, tz);

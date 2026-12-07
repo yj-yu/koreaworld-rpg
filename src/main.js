@@ -84,7 +84,7 @@ try {
 
   initTerrainOverview(manifest.grid, overviewBuf);
   await step('지형 스커트 · 한강 교량 27개 생성 중…', 0.50);
-  buildTerrainOverview(scene);
+  const terrainOverview = buildTerrainOverview(scene);
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
   await step('Web Worker 스트리머 초기화 중…', 0.60);
@@ -104,7 +104,7 @@ try {
   }, { origin: manifest.origin, coll, isCutaway: () => !!env?.cutaway });
 
   env = createEnvironment({
-    renderer, scene, sky, sun, sunDir, hemi, streamer,
+    renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial: terrainOverview?.mat,
     landmarks: {
       setTod: p => landmarksReal?.setTod?.(p),
       setCutaway: on => landmarksReal?.setCutaway?.(on),
@@ -988,7 +988,7 @@ function loop() {
   streamer.update(st.pos, velVec, false, camera);
   zones.update(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
-  hanRiver?.update(clock.elapsedTime, sunDir, env.tod);
+  hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod);
   streetlightsReal?.update(dt, st.pos, env.tod);
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);

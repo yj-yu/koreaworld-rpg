@@ -22,8 +22,8 @@ const TOD_PRESETS = [
     id: 'night', label: '🌃 야경 (서울의 밤)',
     phi: 98, theta: 280, exposure: 0.35,
     turbidity: 2.0, rayleigh: 0.4, mie: 0.002,
-    fogColor: 0x0b1220, hemiSky: 0x263b5e, hemiGround: 0x10141c, hemiInt: 0.65,
-    sunColor: 0x6b8cc7, sunInt: 0.55,
+    fogColor: 0x0b1220, hemiSky: 0x657791, hemiGround: 0x353b48, hemiInt: 0.85,
+    sunColor: 0x9baecc, sunInt: 0.72, lightPhi: 64, groundFill: 0x373d49,
     wallGlow: 0.95, glassGlow: 0.72, shopGlow: 1.15,
   },
   {
@@ -39,7 +39,7 @@ const TOD_PRESETS = [
 const QUALITY_ORDER = ['high', 'med', 'low'];
 const QUALITY_LABEL = { high: '고화질', med: '중화질', low: '저화질' };
 
-export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, landmarks = null, onToast }) {
+export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
   let todIndex = 0;
   let cutaway = false;
   let qualityIdx = 0;
@@ -50,6 +50,8 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.phi), THREE.MathUtils.degToRad(p.theta));
     const su = sky.material.uniforms;
     su.sunPosition.value.copy(sunDir);
+    // The sky keeps its below-horizon sun at night. Reuse the scene light for moonlight.
+    if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.lightPhi), THREE.MathUtils.degToRad(p.theta));
     su.turbidity.value = p.turbidity;
     su.rayleigh.value = p.rayleigh;
     su.mieCoefficient.value = p.mie;
@@ -61,6 +63,11 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     hemi.intensity = p.hemiInt;
     sun.color.setHex(p.sunColor);
     sun.intensity = p.sunInt;
+
+    // A small shadow-independent floor for ground surfaces preserves their night silhouettes.
+    const groundFill = p.groundFill ?? 0;
+    streamer?.setGroundFill?.(groundFill);
+    overviewMaterial?.emissive.setHex(groundFill);
 
     if (streamer?.mats) {
       streamer.mats.wall.emissiveIntensity = p.wallGlow;
