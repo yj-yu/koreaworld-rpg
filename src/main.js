@@ -1,4 +1,4 @@
-﻿// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
+// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
@@ -47,7 +47,7 @@ const sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.14;
 scene.add(sun, sun.target);
 
 // 그림자 맵 텍셀 스냅 단위 (280m / 2048 ≈ 0.1367m) — 그림자 울렁임(swimming) 제거
@@ -716,13 +716,18 @@ const _camFwd = new THREE.Vector3(0, 0, -1);
 const ROOF_STAMP_KEY = 'seoulworld.rooftops.v1';
 const ROOF_STAMP_MIN = 8;
 let roofStamps = null;
+// [T49] 저장 값이 유효한 JSON이어도 타입이 다르면 기본값(예: tanks에 {}가 저장된 경우)
+function loadStore(key, isArr) {
+  try { const v = JSON.parse(localStorage.getItem(key)); if (isArr ? Array.isArray(v) : v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* 손상 값은 무시 */ }
+  return isArr ? [] : {};
+}
 function landedOnRoof(roof, ground) {
   const rel = roof - ground;
   if (rel < ROOF_STAMP_MIN) return;
   const gu = detectDistrictName(st.pos.x, st.pos.z);
   if (!gu) return;
   if (!roofStamps) {
-    try { roofStamps = JSON.parse(localStorage.getItem(ROOF_STAMP_KEY) || '{}') || {}; } catch { roofStamps = {}; }
+    roofStamps = loadStore(ROOF_STAMP_KEY);
   }
   checkRoofTitle(gu, rel);
   const prev = roofStamps[gu] || 0, h = Math.round(rel);
@@ -735,12 +740,13 @@ function landedOnRoof(roof, ground) {
 
 // [FUN-05] 옥상 연속 착지 콤보: 지면을 밟지 않고 '다른' 옥상(높이 0.25m+ 차이 또는 6m+ 떨어진 지점)에 연달아 착지할 때마다 +1
 const ROOF_HOP_KEY = 'seoulworld.roofhop.best.v1';
-let hopN = 0, hopY = NaN, hopX = 0, hopZ = 0, hopBest = null, hopDrop = 0;
+let hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0;
 function roofHop(roof) {
-  const x = st.pos.x, z = st.pos.z;
-  if (hopN && Math.abs(roof - hopY) < 0.25 && Math.hypot(x - hopX, z - hopZ) < 6) return;
+  // [T49·T52] 같은 건물(그 위 물탱크 포함: tank.bx,bz = 소속 건물 x0,z0)로 다시 내려앉으면 콤보 아님 — 물탱크↔자기 옥상 왕복 누적 방지
+  const b = coll.lastRoof, h = hopB;
+  if (hopN && b && h && (b.bx ?? b.x0) === (h.bx ?? h.x0) && (b.bz ?? b.z0) === (h.bz ?? h.z0)) return;
   if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
-  hopY = roof; hopX = x; hopZ = z;
+  hopY = roof; hopB = b;
   if (++hopN < 2) return;
   if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
   const rec = hopN > hopBest;
@@ -754,7 +760,7 @@ let tanks = null;
 function tankCheck() {
   const b = coll.lastRoof;
   if (!b?.tank) return;
-  if (!tanks) { try { tanks = JSON.parse(localStorage.getItem(TANK_KEY) || '[]') || []; } catch { tanks = []; } }
+  if (!tanks) tanks = loadStore(TANK_KEY, true);
   const key = Math.round(b.x0) + ',' + Math.round(b.z0);
   if (tanks.includes(key)) return;
   tanks.push(key);
@@ -771,8 +777,7 @@ function checkRoofTitle(gu, rel) {
   (roofRecords ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
     const r = rec[gu];
     if (!r || Math.abs(rel - r[0]) > 3 || Math.hypot(x - r[1], z - r[2]) > 40) return;
-    let got = {};
-    try { got = JSON.parse(localStorage.getItem(ROOF_TITLE_KEY) || '{}') || {}; } catch { got = {}; }
+    const got = loadStore(ROOF_TITLE_KEY);
     if (got[gu]) return;
     got[gu] = 1;
     try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
@@ -794,7 +799,7 @@ function updateWalk(dt) {
         roofHop(roof);
         landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
         tankCheck();
-      }
+      } else if (!fleet.paraOpen) { hopN = 0; hopY = NaN; hopDrop = 0; } // [T49] 낙하산 지면 착지도 콤보 종료
       return;
     }
   }
@@ -899,8 +904,9 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   // [T34] 카메라 지점이 건물 풋프린트 안이거나 벽 0.3m 이내면 그 건물 벽이 후면 컬링돼 지붕·옥상 소품만 '부유'처럼 찍힌다 → 감사 경고 플래그
   // [T37] 감사 시점 좌표는 역 단위 근사치라 건물 안에 떨어질 수 있다 → 화각 앞이 트인 가장 가까운 바깥 지점(2~60m 나선 탐색)으로 옮기고 movedOut(m)로 보고
   let movedOut = 0;
-  if (shotBlocked(x, z, eye) || !shotViewClear(x, z, eye, photo.h)) {
-    const free = nearestFreeSpot(x, z, eye, photo.h);
+  // [T49] snap=0(정확한 대조 좌표)이면 건물 안일 때만 이동
+  if (shotBlocked(x, z, eye) || (snap && !shotViewClear(x, z, eye, photo.h, photo.p, fov))) {
+    const free = nearestFreeSpot(x, z, eye, photo.h, photo.p, fov);
     if (free) {
       movedOut = Math.round(Math.hypot(free.x - x, free.z - z));
       x = free.x; z = free.z;
@@ -920,20 +926,25 @@ function shotBlocked(x, z, eye) {
   const wallHit = coll.push(_shotProbe, 0.3, eyeY); // 랜드마크 풋프린트(온실 내부 등 의도된 실내 시점)는 제외
   return coll.roofAt(x, z, Infinity) > eyeY || !!(wallHit && !wallHit.b?._landmark);
 }
-function shotViewClear(x, z, eye, h, D = 15) { // 화각 ±40° 부채꼴 앞 D m 안에 건물 풋프린트가 없어야 '보이는' 시점
-  const eyeY = heightAt(x, z) + eye;
+function shotViewClear(x, z, eye, h, p = 0, fov = 65, D = 15) { // 실제 수평 화각 부채꼴 앞 D m 안에 눈높이보다 높은 건물이 없어야 '보이는' 시점
+  // [T52] 각 방향 시선(실제 pitch)의 높이보다 높은 지붕이 있으면 막힘, 시선이 지면 아래로 가면 그 방향 종료
+  const eyeY = heightAt(x, z) + eye, hf = Math.atan(Math.tan(fov * Math.PI / 360) * camera.aspect), tp = Math.tan(p);
   for (let k = -2; k <= 2; k++) {
-    const a = h + k * 0.35, fx = Math.sin(a), fz = -Math.cos(a);
-    for (let d = 3; d <= D; d += 3) if (coll.roofAt(x + fx * d, z + fz * d, Infinity) > eyeY) return false;
+    const a = h + k * hf * 0.5, fx = Math.sin(a), fz = -Math.cos(a);
+    for (let d = 3; d <= D; d += 3) {
+      const px = x + fx * d, pz = z + fz * d, ry = eyeY + d * tp;
+      if (ry < heightAt(px, pz)) break;
+      if (coll.roofAt(px, pz, Infinity) > ry) return false;
+    }
   }
   return true;
 }
-function nearestFreeSpot(x, z, eye, h) {
+function nearestFreeSpot(x, z, eye, h, p, fov) {
   for (let r = 2; r <= 60; r += 2) {
     const n = Math.max(8, Math.round(r * 1.6));
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-      if (!shotBlocked(px, pz, eye) && shotViewClear(px, pz, eye, h)) return { x: px, z: pz };
+      if (!shotBlocked(px, pz, eye) && shotViewClear(px, pz, eye, h, p, fov)) return { x: px, z: pz };
     }
   }
   return null;
@@ -954,8 +965,8 @@ function updateSunShadow(tx, ty, tz) {
 
 function updateCameraFog(heightAboveGround) {
   const alt = Math.max(0, heightAboveGround);
-  scene.fog.near = 950 + alt * 3;
-  scene.fog.far = 11500 + alt * 6;
+  scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5;
+  scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;
   const targetFar = Math.max(24000, alt * 10);
   if (Math.abs(camera.far - targetFar) > 25) {
     camera.far = targetFar;

@@ -219,8 +219,8 @@ assert.ok(
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 360KB 유지. (오케스트레이터 통합 기준값 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 360;
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 375KB 유지. (2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 375;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
@@ -417,6 +417,15 @@ with sync_playwright() as p:
         const qMed = g.env.setQuality('med');
         const qHigh = g.env.setQuality('high');
         g.env.applyTod(0);
+
+        // Sky-baked PMREMGenerator IBL 2-pass applyTod(0..3) GPU 무누수 검증
+        const hasEnvMap = !!g.scene.environment;
+        for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
+        g.renderer.render(g.scene, g.camera);
+        const memTod1 = { ...g.renderer.info.memory };
+        for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
+        g.renderer.render(g.scene, g.camera);
+        const memTod2 = { ...g.renderer.info.memory };
 
         // T22 차량 · 항공 플릿 17종 반복 교체 GPU 무누수 검증
         const allIds = g.fleet.order.slice();
@@ -865,6 +874,7 @@ with sync_playwright() as p:
             paraOpened,
             planeClimb: +(planeClimbY - gStart).toFixed(2),
             planeSpd: +planeSpd.toFixed(1),
+            hasEnvMap, memTod1, memTod2,
             memSwap1, memSwap2,
             memChunk1, memChunk2,
             avatarPresets, avatarParts, avatarWalkClip,
@@ -953,6 +963,9 @@ try {
   assert.ok(report.heliClimb > 2, `Heli failed to climb: ${report.heliClimb}m`);
   assert.ok(report.paraOpened, 'Parachute failed to auto-deploy on airborne aircraft bailout');
   assert.ok(report.planeSpd > 20 && report.planeClimb > 1, `Cessna failed takeoff: spd=${report.planeSpd}, climb=${report.planeClimb}m`);
+  assert.ok(report.hasEnvMap, 'Expected sky-baked PMREMGenerator scene.environment IBL');
+  assert.equal(report.memTod2.textures, report.memTod1.textures, `ToD PMREM texture leak: ${report.memTod1.textures} -> ${report.memTod2.textures}`);
+  assert.equal(report.memTod2.geometries, report.memTod1.geometries, `ToD PMREM geometry leak: ${report.memTod1.geometries} -> ${report.memTod2.geometries}`);
   assert.equal(report.memSwap2.geometries, report.memSwap1.geometries, `Fleet geometry leak: ${report.memSwap1.geometries} -> ${report.memSwap2.geometries}`);
   assert.equal(report.memSwap2.textures, report.memSwap1.textures, `Fleet texture leak: ${report.memSwap1.textures} -> ${report.memSwap2.textures}`);
   assert.ok(report.memChunk2.geometries <= report.memChunk1.geometries, `Chunk geometry leak: ${report.memChunk1.geometries} -> ${report.memChunk2.geometries}`);
@@ -1021,6 +1034,7 @@ try {
   console.log(`  preempt:     peakInFlight=${report.peakInFlight}/${report.maxAllowedInFlight}, postSettle inFlight=${report.postPreempt.inFlight}, CityHall near=${report.postPreempt.near}, aborted=${report.postPreempt.abortedFetches}`);
   console.log(`  crossShot:   City Hall -> SNU Station (~9.9km): near=${report.crossShotStats.near}, terrainLoaded=${report.crossShotStats.terrainLoaded}, ground=${report.crossShotInfo.ground}m`);
   console.log(`  zero-hitch:  geometries=${report.memChunk2.geometries}, textures=${report.memChunk2.textures} (0 leaks across fleet, chunk & avatar cycles)`);
+  console.log(`  skyIBL:      hasEnvMap=${report.hasEnvMap}, ToD mem1=(geo=${report.memTod1.geometries}, tex=${report.memTod1.textures}) -> mem2=(geo=${report.memTod2.geometries}, tex=${report.memTod2.textures}) (0 leaks)`);
   console.log(`  T17 campus:  ${report.zoneIds.length} zones OK (seoultech active, calls=${report.callsSeoultech})`);
   console.log(`  T21 avatar:  ${report.avatarPresets} presets / ${report.avatarParts} parts OK (clip=${report.avatarWalkClip}, wardrobe OK, 0 GPU leaks)`);
   console.log(`  T22 fleet:   17 vehicles/aircraft OK (heli +${report.heliClimb}m, cessna +${report.planeClimb}m @ ${report.planeSpd}m/s, parachute OK)`);

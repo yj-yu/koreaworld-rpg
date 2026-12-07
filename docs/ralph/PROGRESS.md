@@ -2,6 +2,11 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 09:04Z #54 T56 pass | ~10m | 발코니 띠 경사지 매몰 수정(검사 도구로 매몰 17→0). audit 0건, perf PASS.
+- 2026-12-07 09:03Z #53 T55 pass | ~10m | 창 간격 다양화(다세대·상업·공공 0.8~1.15배, 12m+ 공장 띠창), worker +32B. audit 0건, perf PASS. worker 가드 상향 시도는 자동 승인 거부 → BLOCKED(사용자 결정).
+- 2026-12-07 08:58Z #52 T53 pass | ~20m | DC 105(shot 101/avatar 120/campus 50/lotte 69) | 다세대 골목 1층 상가 띠 축소(감사 1위, 약 31.6만 동 대상)·벽돌색 비중 상향. 전후 비교컷으로 골목 주택가화·대로 상가 유지 확인. audit 0건, perf PASS, totalJS 359.4KB. 근거: 하위 에이전트 bldg-b 감사(feat/bldg-civic docs/ralph/agents/feat-bldg-civic.md).
+- 2026-12-07 08:43Z #51b T52 pass | ~15m | DC 105(shot 98/avatar 123/campus 50/lotte 69) | reviewer 재검토 important 3건 수정(모임지붕 끝면 평면식, 건물 식별 콤보, 실제 pitch 시선 판정). audit 0건, perf PASS, totalJS 359.4KB.
+- 2026-12-07 08:38Z #51 T49 pass | ~30m | DC 105(shot 98/avatar 123/campus 48/lotte 69)/Near9+Mid6(2624) | reviewer(Codex) 리뷰 important 6건 중 5건+nit 1건 수정(경사 지붕 착지·콤보 판정·낙하산 초기화·저장 값 검증·shot 시야 판정·det 거리), 1건(모바일 DC 게이트)은 정책이라 BLOCKED. audit 0건, perf PASS, totalJS 359.3KB. 병행: 하위 에이전트 bldg-a/b/c 브랜치 작업 중.
 - 2026-12-07 08:23Z #50 T48 pass | ~25m | DC 105(shot 99/avatar 123/campus 50/lotte 70)/Near9+Mid6(2624) | 저층 공장 박공지붕(1,290동, 강판 청색/회색 추정색), 성수 공장 밀집 청크 육안 확인. audit 0건, perf PASS, worker 14.2KB, totalJS 359.1KB.
 - 2026-12-07 08:14Z #49 FUN-13 pass | ~10m | DC 105(shot 101/avatar 124/campus 50/lotte 70)/Near9+Mid6(2624) | 재미 회차: 물탱크 점프대(한 줄 변경, 번들 증가 측정 불가 수준). 브라우저 검증: 구로 물탱크 위 점프 최고점 2.42m vs 일반 옥상 0.85m. audit 0건, perf PASS, totalJS 359.0KB. avatar 시나리오 DC 124는 실행 간 흔들림(121~124) 범위로 PASS. 해 보는 법: 다세대 옥상의 물탱크(FUN-07)에 올라가 스페이스를 누르면 평소의 세 배 가까이 솟아올라 옆 건물의 한 층 높은 옥상으로 건너갈 수 있음.
 - 2026-12-07 08:12Z #48 T46 pass | ~20m | DC 105(shot 101/avatar 121/campus 50/lotte 70)/Near9+Mid6(2624) | 기본 건물 근거리 디테일 LOD: 디테일 메시 분리·450m 거리 숨김, 삼각형 −8.5%. 목동 근거리 발코니 표시 확인. audit 0건, perf PASS, totalJS 359.0KB.
@@ -55,3 +60,5 @@
 - 2026-12-06 06:18Z #2 T08+repo pass | 8m | HanRiver GLSL + 27 Bridges (3 DrawCalls) | 독립 저장소 `yj-yu/seoulworld-rpg` 생성·이관, 한강 본류 실시간 물결/일몰/야경 반사 GLSL 셰이더 + 서울 한강 교량 27개 통합 3D(`src/hanriver.js`), 5개 구 한강 코리더 수집 오케스트레이터(`scripts/fetch-seoul-corridor.mjs`) 구축.
 - 2026-12-06 06:12Z #1 T12+T10 pass | 10m | DrawCalls 190(shot 117)/220 · Near 9 / Mid 36 · 1,946 real Korean signs (83 chunks) | 공공데이터포털 `storeListInDong`으로 관악구 실제 상가 20,112건 수집, 청크당 단일 Draw Call 한글 간판 아틀라스(`src/signs.js`, 야간 네온 점등) 통합, V-World 수집/SHP 일괄 임포터(`fetch-vworld.mjs`, `import-vworld-shp.mjs`) 및 서울 25개 구 레지스트리(`src/districts.js`) 구축.
 - 2026-12-06 05:58Z #0 T01~T06 pass | 15m | DrawCalls 184(shot 113)/220 · Near 9 / Mid 36 / 362 chunks · initial 3x3 88.3KB (streamed 333.1KB) · HLOD 3076 blocks | `real-world-reconstruction` & `add-city-rpg` 스킬 이식, `docs/ralph/` 체계 구축, 500m 바이너리 청크 스트리머 + Web Worker + 3-Tier LOD + S-Map 환경(시간대/야경/투명화/화질/F3 HUD) + Cloudflare Pages/R2 설정 + `tests/perf-budget.mjs` 실브라우저 통과.
+
+- 2026-12-07T09:45Z | 일반 건물 병렬 브랜치 진행: origin/feat/bldg-integrate(457eefae)에 main+commercial(A6·A7)+civic(T58·B5)+house(C3~C5) 병합·push. 워커 바이트 정리(A5·A5b, 전 청크 출력 해시 동일)로 perf 기준 15,320B(<15,360). 게이트 build·audit 0·perf PASS(DC 106). 검사 도구 기준선 모드(C4) 도입 — 통합본은 civic 계열 detail=10000 회귀(+28 매몰·+127 차도) 수정 중이라 main 병합 보류. commercial 브랜치는 main 기존 발코니·옥상 소품 결함을 관통 7,170→9·매몰 24,334→9·차도 4,381→5로 정리. 가치/바이트 표(B6)는 feat/bldg-civic docs/ralph/agents/feat-bldg-civic.md. 야간 감사 결과는 T62(재질 영역)로 넘김.
