@@ -10,7 +10,7 @@ import { createStreetProps, pip, hash, gridSteps } from './street-props.js';
 
 export const POT = { STEP: 9, P: 0.35, TUB_P: 0.3, HMAX: 30, MIN_EDGE: 4, SHOP_PAD: 1.5 };
 const isBuilding = b => !b.tank && b.bx === undefined && b.pts?.length >= 6;
-const segD = (x, z, ax, az, bx, bz) => {
+export const segD = (x, z, ax, az, bx, bz) => { // [B11] 보도 입간판에서 재사용
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
   return Math.hypot(x - ax - t * dx, z - az - t * dz);
 };

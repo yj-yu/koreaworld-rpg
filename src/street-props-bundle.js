@@ -5,3 +5,4 @@ export { createStreetPoles } from './street-poles.js';
 export { createProjectingSigns } from './projecting-signs.js';
 export { createWallUnits } from './wall-units.js';
 export { createAlleyPots } from './alley-pots.js';
+export { createSidewalkBoards } from './sidewalk-boards.js';
