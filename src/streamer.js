@@ -882,6 +882,48 @@ float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p +
   mat.customProgramCacheKey = () => 'seoul-shop-detail-v1';
 }
 
+// [SENTINEL-14c] 시가지·광장 지표 근거리 디테일: 정점색 groundMottle(40m+, 10m 격자)은 60m 안쪽에서 평탄해 보이므로
+// installRoadDetail과 같은 onBeforeCompile 주입으로 세계좌표 절차 디테일(6m 얼룩 · 1.4m 보수 패치/습윤 · 2.2m 균열망 · 0.2m 골재)을
+// 프래그먼트에서 곱한다. 저채도(시가지·바위/광장) 정점색에만 적용, 옥타브별 fwidth 페이드로 원거리 무변화 · 텍스처 0 · Draw Call 0.
+function installGroundDetail(mat) {
+  const prevHook = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevHook) prevHook.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGdW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vGdW;
+float gdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float gdN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(gdH(i),gdH(i+vec2(1.0,0.0)),f.x),mix(gdH(i+vec2(0.0,1.0)),gdH(i+vec2(1.0,1.0)),f.x),f.y);}
+float gdFade(float fw,float s){return 1.0-smoothstep(s*0.12,s*0.45,fw);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 gdC = diffuseColor.rgb;
+  float gdMx = max(gdC.r, max(gdC.g, gdC.b));
+  float gdUrban = 1.0 - smoothstep(0.145, 0.165, (gdMx - min(gdC.r, min(gdC.g, gdC.b))) / max(gdMx, 1e-3));
+  float gdPatch = 0.0;
+  if (gdUrban > 0.01) {
+    vec2 p = vGdW;
+    float fw = length(fwidth(p));
+    float k = mix(1.0, 0.86 + 0.24 * gdN(p / 6.0), gdFade(fw, 6.0));
+    gdPatch = smoothstep(0.66, 0.72, gdN(p / 1.4 + 17.0)) * gdFade(fw, 1.4);
+    k *= 1.0 - 0.13 * gdPatch;
+    // 균열: 도메인 왜곡 등치선까지의 화면 거리(px)로 폭 ~3cm 고정 · 원거리는 픽셀 커버리지로 자연 소멸
+    float cr = abs(gdN(p / 2.6 + 5.3 + (gdN(p * 1.3) - 0.5) * 0.35) - 0.5);
+    float crPx = cr / max(length(vec2(dFdx(cr), dFdy(cr))), 1e-5);
+    float crWpx = 0.03 / max(fw, 1e-4);
+    k *= 1.0 - 0.28 * (1.0 - smoothstep(crWpx * 0.5, crWpx * 0.5 + 1.0, crPx)) * min(crWpx, 1.0) * step(0.6, gdN(p / 15.0 + 2.0));
+    k *= mix(1.0, 0.95 + 0.1 * gdH(floor(p * 5.0)), gdFade(fw, 0.2));
+    diffuseColor.rgb *= mix(1.0, k, gdUrban);
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.78, gdPatch * gdUrban);`);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
+}
+
 // [M5B-2 + R01] Photorealistic Korean road markings, Seoul blue bus/BRT lanes, crosswalk/arrow decals,
 // granite curbs/viaduct concrete & acoustic sound barriers + R01 granite sidewalk PBR (0 extra Draw Calls).
 function installRoadDetail(mat, u, plazaOrigin = null) {
@@ -1379,6 +1421,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   );
   const plazaTerrainMat = terrainMat.clone();
   installTerrainDetail(terrainMat);
+  installGroundDetail(terrainMat); // [SENTINEL-14c] 근거리 지표 얼룩·균열 — R07 자연 지형 훅 뒤에 체이닝 (서울역 광장 클론은 영향 없음)
   r01KeepHookOnClone(terrainMat);
 
   const pineFoliageTex = foliagePineTexture();
