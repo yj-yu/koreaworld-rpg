@@ -113,7 +113,8 @@ export function makeSuit() {
 export function setThrust(g, k, t = 0) {
   const u = g.userData;
   if (!u?.flames) return;
-  for (const f of u.flames) {
+  for (let i = 0; i < u.flames.length; i++) {
+    const f = u.flames[i];
     f.visible = k > 0.02;
     const L = (0.25 + k * 1.3) * (0.9 + 0.1 * Math.sin(t * 40 + f.position.x * 50));
     f.scale.set(0.8 + k * 0.6, L, 0.8 + k * 0.6);

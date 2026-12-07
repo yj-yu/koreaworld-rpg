@@ -62,6 +62,13 @@ export const CGP_GATE_OUTLINE = [[-0.6,-18.5],[15,-11],[0.6,18.6],[-14.9,11]];
 // 보행교 1 북측 2.85m의 실측 수변 건물(청크 10,4 #1)은 보존. 호수 수면 안에는 청크 건물 0동이라 배제 불요.
 export const SEOUL_FOREST_BRIDGE_CORRIDOR = [[-54.6,29.7],[40.1,-17.3],[71.4,-22.6],[107.8,-41.3],[105,-46.7],[68.6,-28],[38.1,-21.4],[-56.6,25.5]];
 
+// A06 모델의 기단·회전 데크·경사 샤프트·하부 승강장을 감싸는 로컬 미터 외곽.
+const DREAM_FOREST_OUTLINE = [
+  [-10, 2.1], [-10, -28.5], [6.4, -28.5], [6.4, -44.1],
+  [16, -44.1], [16, -33.4], [13.1, -33.4], [13.1, -1.7],
+  [11.1, -1.7], [11.1, 6.1], [-5.6, 6.1], [-5.6, 2.1],
+];
+
 export const SEOUL_HERO_LANDMARKS = [
   { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555, exclusionRadius: 52 },
   { id: 'namsan-tower', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, h: 237, exclusionRadius: 52 },
@@ -94,6 +101,8 @@ export const SEOUL_HERO_LANDMARKS = [
   { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, exclusionRadius: 20, exclusionOutline: CGP_GATE_OUTLINE, exclusionScale: 1 },
   { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, exclusionRadius: 110, exclusionOutline: SEOUL_FOREST_BRIDGE_CORRIDOR, exclusionScale: 1 },
   { id: 'botanic-greenhouse', name: '서울식물원 온실', gu: '강서구', lat: 37.569385, lon: 126.835026, h: 25, exclusionRadius: 48 },
+  // A06 북서울꿈의숲 전망대: OSM viewpoint #3643648924 중심, 모델 외곽으로 청크 건물 교차 검사
+  { id: 'dream-forest-tower', name: '북서울꿈의숲 전망대', gu: '강북구', lat: 37.6201128, lon: 127.0386539, h: 49.7, exclusionRadius: 46, exclusionOutline: DREAM_FOREST_OUTLINE },
   { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
   { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
   // 중심 = OSM 외곽 회전 범위 중점, 배제 = 실제 외곽 다각형(+간판 3m 여유) · 건물은 꼭짓점 교차까지 검사

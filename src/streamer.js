@@ -486,7 +486,7 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
 }
 
 // ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
-const _pxShared = { uNight: { value: 0.0 } };
+const _pxShared = { uNight: { value: 0.0 }, uFacadeFill: { value: 0 } };
 
 export function setParallaxNight(v) {
   _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
@@ -495,13 +495,14 @@ export function setParallaxNight(v) {
 export function applyParallaxInterior(material, {
   roomScale = [0.5, 1.0],
   depth = 0.72,
-  cacheKey = 'seoul-parallax-glass-v1',
+  cacheKey = 'seoul-parallax-glass-v2',
 } = {}) {
   const uRS = { value: new THREE.Vector2(roomScale[0], roomScale[1]) };
   const uRD = { value: depth };
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     shader.uniforms.uRS = uRS;
     shader.uniforms.uRD = uRD;
     shader.vertexShader = shader.vertexShader
@@ -509,22 +510,97 @@ export function applyParallaxInterior(material, {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPxW=(modelMatrix*vec4(transformed,1.)).xyz;vPxN=normalize(mat3(modelMatrix)*objectNormal);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uNight,uRD;uniform vec2 uRS;varying vec3 vPxW,vPxN;
+uniform float uNight,uRD,uFacadeFill;uniform vec2 uRS;varying vec3 vPxW,vPxN;
 float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float gPm=0.,gRefuge=0.,gSpR=.44,gSpM=.36,gWm=0.;
+#ifdef USE_MAP
+{
+  vec3 gN=normalize(vPxN);
+  gWm=smoothstep(.35,.75,1.-abs(gN.y));
+  if(gWm>.01){
+    vec2 pu=fract(vMapUv*vec2(uRS.x*2.,uRS.y));
+    float fl=floor(vMapUv.y);
+    float fwX=fwidth(vMapUv.x);
+    float aa=1.-smoothstep(.10,.36,fwX);
+    vec3 bc=vec3(.35,.52,.72);
+    #ifdef USE_COLOR
+      bc=vColor.rgb;
+    #endif
+    vec3 chr=bc/max(bc.r+bc.g+bc.b,1e-4);
+    // 5 building-invariant Seoul curtain-wall tower archetypes (zero mid-wall seams)
+    int gs=chr.g>.35?1:chr.b>.49?4:chr.r>=.285?3:chr.r>=.25?2:0;
+    float rK=mod(float(gs)*2.,5.),rCad=12.+rK,r0=10.+rK;
+    gRefuge=step(r0,fl)*(1.-step(.5,mod(fl-r0,rCad)));
+    vec3 gV=normalize(cameraPosition-vPxW);
+    float gFr=pow(1.-clamp(dot(gN,gV),0.,1.),2.7);
+    float skyB=1.-uNight*.76;
+    if(gRefuge>.5){
+      float sl=.70+.30*sin(pu.y*56.)*aa;
+      float tr=clamp(step(pu.y,.10)+step(.90,pu.y)+step(pu.x,.05)+step(.95,pu.x),0.,1.);
+      diffuseColor.rgb=mix(vec3(.145,.165,.192)*sl,vec3(.24,.265,.30),tr)+vec3(.075,.10,.135)*gFr*skyB*sl;
+      gSpR=mix(.35,.28,tr);gSpM=mix(.58,.46,tr);gPm=0.;
+    }else{
+      float mm=1.,sm=1.,shd=1.;
+      vec3 spC=vec3(.11,.13,.16),glT=vec3(.12,.21,.32),skyT=vec3(.36,.52,.68);
+      if(gs==0){
+        // Blue-Steel Curtain-Wall + sleek anodized vertical aluminum fins
+        mm=smoothstep(.04,.08,pu.x)*smoothstep(.04,.08,1.-pu.x);
+        sm=smoothstep(.14,.18,pu.y)*smoothstep(.015,.04,1.-pu.y);
+        spC=mix(vec3(.07,.085,.105),vec3(.19,.22,.26),step(.92,pu.x)+step(pu.x,.08));
+        glT=vec3(.08,.16,.27);skyT=vec3(.34,.50,.68);gSpR=.38;gSpM=.48;
+      }else if(gs==1){
+        // Gangnam Horizontal Ribbon-Glass + refined silver-aluminum composite spandrel
+        mm=mix(1.,smoothstep(.012,.03,pu.x)*smoothstep(.012,.03,1.-pu.x),aa);
+        sm=smoothstep(.24,.27,pu.y)*smoothstep(.86,.83,pu.y);
+        shd=1.-.34*smoothstep(.76,.84,pu.y);
+        spC=vec3(.31,.34,.37)*(.92+.14*pu.y);
+        glT=vec3(.07,.16,.20);skyT=vec3(.30,.46,.54);gSpR=.42;gSpM=.28;
+      }else if(gs==2){
+        // Warm-Bronze / Charcoal Corporate Mega-Frame (bold piers every 2 bays)
+        float bp=abs(fract(vMapUv.x*.5)-.5);
+        float mega=1.-smoothstep(.41,.44,bp);
+        float sub=mix(1.,smoothstep(.018,.04,pu.x)*smoothstep(.018,.04,1.-pu.x),aa);
+        mm=mega*sub;
+        sm=smoothstep(.19,.23,pu.y)*smoothstep(.02,.05,1.-pu.y);
+        shd=1.-.26*smoothstep(.88,.96,pu.y);
+        spC=mix(vec3(.14,.115,.095),vec3(.07,.06,.052),step(.41,bp));
+        glT=vec3(.12,.11,.095);skyT=vec3(.46,.42,.36);gSpR=.40;gSpM=.38;
+      }else if(gs==3){
+        // Contemporary Silver-Steel Brise-Soleil / Louver Tower
+        float fin=mix(1.,smoothstep(.10,.20,fract(pu.x*2.)),aa*.82);
+        mm=smoothstep(.04,.08,pu.x)*smoothstep(.04,.08,1.-pu.x)*fin;
+        sm=smoothstep(.20,.24,pu.y)*smoothstep(.03,.06,1.-pu.y);
+        spC=vec3(.34,.36,.39)*(.92+.14*smoothstep(.0,.22,pu.y));
+        glT=vec3(.08,.11,.15);skyT=vec3(.42,.50,.58);gSpR=.34;gSpM=.50;
+      }else{
+        // Deep Cobalt Yeouido Unitized Structural Glass + every-3-floor accent band
+        float band3=1.-step(.5,mod(fl,3.));
+        mm=mix(1.,smoothstep(.015,.035,pu.x)*smoothstep(.015,.035,1.-pu.x),aa);
+        sm=smoothstep(mix(.12,.22,band3),mix(.15,.25,band3),pu.y)*smoothstep(.015,.035,1.-pu.y);
+        spC=mix(vec3(.05,.07,.11),vec3(.15,.19,.25),band3);
+        glT=vec3(.05,.10,.22);skyT=vec3(.28,.45,.68);gSpR=.36;gSpM=.45;
+      }
+      gPm=mm*sm*gWm;
+      vec3 gCol=mix(glT,skyT*skyB,clamp(.24+gFr*.72,0.,.92))*shd;
+      diffuseColor.rgb=mix(spC*(.92+.12*pxH(floor(vPxW.xz*.04)+fl*.1)),gCol,gPm);
+    }
+  }
+}
+#endif`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor=mix(roughnessFactor,mix(gSpR,.12,gPm),gWm);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+metalnessFactor=mix(metalnessFactor,mix(gSpM,.38,gPm),gWm);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifdef USE_MAP
 {
 vec3 tf=vPxW-cameraPosition;float d2=dot(tf,tf);
-if(d2<122500.){
+float pm=gPm*(1.-gRefuge);
+if(gRefuge>.5)totalEmissiveRadiance=vec3(0.);
+else if(d2<122500.&&pm>.001){
 float df=1.-smoothstep(57600.,122500.,d2);
 vec3 N=normalize(vPxN);
-float wm=smoothstep(.35,.75,1.-abs(N.y))*df;
-if(wm>.001){
-vec2 pu=fract(vMapUv*vec2(uRS.x*2.,uRS.y));
-float mm=smoothstep(.025,.055,pu.x)*smoothstep(.025,.055,1.-pu.x);
-float sm=smoothstep(.16,.21,pu.y)*smoothstep(.015,.04,1.-pu.y);
-float pm=mm*sm*wm;
-if(pm>.001){
 vec3 cr=cross(vec3(0.,1.,0.),N);
 vec3 T=length(cr)>1e-4?normalize(cr):vec3(1.,0.,0.);
 vec3 B=normalize(cross(N,T));
@@ -553,13 +629,16 @@ if(ib>.5)rc=mix(rc,mix(vec3(.64,.66,.68),vec3(.7,.67,.61),h2)*(.86+.14*sin(lu.y*
 float lp=mix(.2,.68,uNight),il=1.-smoothstep(lp-.08,lp+.08,h1);
 vec3 lt=mix(vec3(1.,.82,.6),vec3(.84,.92,1.),step(.48,h2));
 float om=1.-clamp(dot(N,-V),0.,1.),fr=om*om*om;
-diffuseColor.rgb=mix(diffuseColor.rgb,rc*mix(vec3(.38,.46,.54),vec3(.85,.9,.96),il*.5),pm*(1.-fr*.72));
-vec3 re=rc*lt*il*mix(.16,1.45,uNight)+lt*cl*il*mix(.12,1.1,uNight)*(1.-ib);
-totalEmissiveRadiance=mix(totalEmissiveRadiance,re,pm*(1.-fr*.45));
+float pmd=pm*df;
+diffuseColor.rgb=mix(diffuseColor.rgb,rc*mix(vec3(.34,.42,.50),vec3(.85,.9,.96),il*.5),pmd*(1.-fr*.72));
+vec3 re=rc*lt*il*mix(.14,1.45,uNight)+lt*cl*il*mix(.10,1.1,uNight)*(1.-ib);
+totalEmissiveRadiance=mix(totalEmissiveRadiance*pm,re,pmd*(1.-fr*.45));
+}else{
+totalEmissiveRadiance*=pm;
 }
-roughnessFactor=mix(max(roughnessFactor,.52),min(roughnessFactor,.16),pm);
-}}}
-#endif`);
+}
+#endif
+totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
   material.needsUpdate = true;
   return material;
@@ -711,11 +790,12 @@ function installWallDetail(mat, u) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     r01InjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
-uniform float uNight;
+uniform float uNight, uFacadeFill;
 uniform float uR01Giwa;
 uniform float uR01Granite;
 uniform sampler2D tR01GiwaA;
@@ -735,34 +815,131 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
   vec2 r01WallUv = vec2( dot( vR01W, r01WallT ), vR01W.y ) / ${R01_SCALE.granite.toFixed(2)};
   vec2 r01WallDx = dFdx( r01WallUv ), r01WallDy = dFdy( r01WallUv );
   float wFacade = ( 1.0 - step( 0.45, abs( r01Nw.y ) ) ) * ( 1.0 - max( r01Roof, r01Plinth ) );
-  float wWinMask = 0.0;
-  float wWh1 = 0.5, wWh2 = 0.5;
+  float wWinMask = 0.0, wWinSurf = 0.0, wRefuge = 0.0, wRoughW = 0.86, wMetalW = 0.03;
+  float wWh1 = 0.5, wWh2 = 0.5, wOfficeBias = 0.34;
+  int wArch = 1;
   vec2 wFu = vec2( 0.06, 0.5 );
   #ifdef USE_MAP
     if ( wFacade > 0.01 ) {
       wFu = fract( vMapUv );
       vec2 wCell = floor( vMapUv );
       vec2 wBld = floor( vR01W.xz * 0.065 );
+      float wU = dot( vR01W, r01WallT );
+      // Windowed facade quads have non-zero UV gradients; solid coping/piloti/balconies/sideWalls have constant UV (0.06)
+      wWinSurf = step( 1e-5, fwidth( vMapUv.x ) ) * step( 1e-5, fwidth( vMapUv.y ) );
       wWh1 = wHash( wCell + wBld * 1.73 );
       wWh2 = wHash( wCell * 1.91 + wBld * 0.61 + 17.3 );
-      float inBox = step( 0.188, wFu.x ) * step( wFu.x, 0.812 ) * step( 0.273, wFu.y ) * step( wFu.y, 0.766 );
-      float notMul = step( 0.020, abs( wFu.x - 0.5 ) ) * step( 0.015, abs( wFu.y - 0.623 ) );
-      wWinMask = inBox * notMul * wFacade;
-      if ( wWinMask > 0.5 ) {
-        vec3 wV = normalize( cameraPosition - vR01W );
-        float wFr = pow( 1.0 - clamp( dot( r01Nw, wV ), 0.0, 1.0 ), 3.0 );
-        // Per-window interior shade/curtain diversity + Fresnel daylight sky reflection
-        float blind = step( 0.64, wWh2 ) * smoothstep( 0.42, 0.75, wFu.y );
-        vec3 interior = mix( vec3( 0.035, 0.048, 0.064 ), vec3( 0.14, 0.15, 0.16 ), wWh1 * 0.55 + blind * 0.45 );
-        vec3 skyRefl = mix( vec3( 0.10, 0.15, 0.22 ), vec3( 0.34, 0.46, 0.60 ), wFr ) * ( 1.0 - uNight * 0.76 );
-        diffuseColor.rgb = mix( interior, skyRefl, clamp( 0.26 + wFr * 0.68, 0.0, 0.92 ) );
+      if ( wWinSurf > 0.5 ) {
+        vec3 baseC = vColor.rgb;
+        float rb = ( baseC.r - baseC.b ) / max( baseC.r + baseC.g + baseC.b, 1e-4 );
+        // 6 building-invariant Seoul architectural archetypes (zero mid-wall seams)
+        wArch = rb < -0.055 ? 0 : rb < 0.018 ? 5 : rb < 0.048 ? 3 : rb < 0.088 ? 1 : rb < 0.125 ? 2 : 4;
+        float aa = 1.0 - smoothstep( 0.10, 0.36, fwidth( vMapUv.x ) );
+        float fl = wCell.y;
+        float streak = 0.94 + 0.08 * wHash( vec2( floor( wU * 1.4 ), wBld.x ) );
+        float micro = 0.96 + 0.08 * wHash( floor( vec2( wU, vR01W.y ) * 5.5 ) );
+        float rK = wArch == 5 ? 4.0 : mod( float( wArch ) * 2.0 + 1.0, 5.0 );
+        float rCad = 12.0 + rK, r0 = 10.0 + rK;
+        float isRefuge = ( wArch != 3 && wArch != 4 )
+          ? step( r0, fl ) * ( 1.0 - step( 0.5, mod( fl - r0, rCad ) ) )
+          : 0.0;
+        vec3 wallC = baseC * streak * micro;
+        vec3 glBase = vec3( 0.04, 0.055, 0.075 ), skyTint = vec3( 0.34, 0.46, 0.60 );
+        float glMask = 0.0, shd = 1.0;
+
+        if ( isRefuge > 0.5 ) {
+          // Tall tower mechanical refuge floor louver band (피난안전구역, staggered 12..16 floors)
+          float slat = 0.70 + 0.30 * sin( wFu.y * 56.0 ) * aa;
+          float trim = clamp( step( wFu.y, 0.10 ) + step( 0.90, wFu.y ) + step( wFu.x, 0.05 ) + step( 0.95, wFu.x ), 0.0, 1.0 );
+          vec3 wVr = normalize( cameraPosition - vR01W );
+          float wFrr = pow( 1.0 - clamp( dot( r01Nw, wVr ), 0.0, 1.0 ), 2.6 );
+          wallC = mix( vec3( 0.145, 0.162, 0.186 ) * slat, vec3( 0.24, 0.26, 0.29 ), trim ) + vec3( 0.07, 0.095, 0.13 ) * wFrr * ( 1.0 - uNight * 0.76 ) * slat;
+          wRoughW = mix( 0.35, 0.28, trim ); wMetalW = mix( 0.56, 0.44, trim ); glMask = 0.0; wRefuge = aa;
+        } else if ( wArch == 0 ) {
+          // Archetype 0: Teheran-ro / Yeouido Curtain-Wall Tower + vertical anodized fins
+          float inG = step( 0.07, wFu.x ) * step( wFu.x, 0.93 ) * step( 0.16, wFu.y ) * step( wFu.y, 0.90 );
+          float notFin = step( 0.024, abs( wFu.x - 0.5 ) );
+          glMask = inG * mix( 1.0, notFin, aa );
+          float isFin = step( wFu.x, 0.07 ) + step( 0.93, wFu.x );
+          wallC = mix( vec3( 0.08, 0.10, 0.13 ), vec3( 0.17, 0.20, 0.24 ), clamp( isFin, 0.0, 1.0 ) ) * streak;
+          glBase = vec3( 0.045, 0.085, 0.135 ); skyTint = vec3( 0.32, 0.48, 0.66 );
+          wRoughW = 0.40; wMetalW = 0.42; wOfficeBias = 0.62;
+        } else if ( wArch == 1 ) {
+          // Archetype 1: Gwanghwamun / Euljiro Corporate Granite Pilaster HQ
+          float inG = step( 0.21, wFu.x ) * step( wFu.x, 0.79 ) * step( 0.23, wFu.y ) * step( wFu.y, 0.80 );
+          float notMul = mix( 1.0, step( 0.022, abs( wFu.x - 0.5 ) ) * step( 0.016, abs( wFu.y - 0.64 ) ), aa );
+          glMask = inG * notMul;
+          float ashlar = 1.0 - 0.12 * ( 1.0 - smoothstep( 0.02, 0.06, abs( fract( vR01W.y * 0.9 ) - 0.5 ) * 2.0 ) ) * aa;
+          float reveal = 1.0 - 0.28 * smoothstep( 0.78, 0.84, wFu.y ) * step( 0.18, wFu.x ) * step( wFu.x, 0.82 );
+          float spandrel = 0.92 + 0.10 * step( 0.82, wFu.y );
+          wallC = baseC * vec3( 0.96, 0.94, 0.90 ) * ashlar * reveal * spandrel * micro;
+          shd = 1.0 - 0.24 * smoothstep( 0.72, 0.80, wFu.y );
+          wRoughW = 0.74; wMetalW = 0.04; wOfficeBias = 0.58;
+        } else if ( wArch == 2 ) {
+          // Archetype 2: Gangnam Horizontal Ribbon-Window Office Tower
+          float inG = step( 0.24, wFu.y ) * step( wFu.y, 0.79 );
+          float notJoint = mix( 1.0, step( 0.022, wFu.x ) * step( wFu.x, 0.978 ) * step( 0.016, abs( wFu.x - 0.5 ) ), aa );
+          glMask = inG * notJoint;
+          shd = 1.0 - 0.34 * smoothstep( 0.71, 0.79, wFu.y );
+          float spHi = 0.94 + 0.10 * smoothstep( 0.0, 0.24, wFu.y );
+          wallC = mix( baseC * 0.78, vec3( 0.40, 0.39, 0.37 ), 0.35 ) * spHi * streak;
+          glBase = vec3( 0.04, 0.06, 0.08 ); skyTint = vec3( 0.36, 0.48, 0.60 );
+          wRoughW = 0.46; wMetalW = 0.22; wOfficeBias = 0.65;
+        } else if ( wArch == 3 ) {
+          // Archetype 3: Korean High-Rise Branded Apartment (래미안/자이/힐스테이트)
+          float inSlide = step( 0.12, wFu.x ) * step( wFu.x, 0.88 ) * step( 0.41, wFu.y ) * step( wFu.y, 0.82 );
+          float rail = step( 0.12, wFu.x ) * step( wFu.x, 0.88 ) * step( 0.16, wFu.y ) * step( wFu.y, 0.41 );
+          float notFrame = mix( 1.0, step( 0.018, abs( wFu.x - 0.37 ) ) * step( 0.018, abs( wFu.x - 0.63 ) ), aa );
+          glMask = inSlide * notFrame;
+          float cplxH = wHash( floor( vR01W.xz / 140.0 ) + 9.2 );
+          vec3 accCol = cplxH < 0.34 ? vec3( 0.11, 0.145, 0.20 ) : cplxH < 0.68 ? vec3( 0.24, 0.135, 0.095 ) : vec3( 0.15, 0.17, 0.14 );
+          float isBand = step( 3.0, vMapUv.y ) * ( 1.0 - step( 0.5, mod( fl, 5.0 ) ) ) * ( 1.0 - step( 0.16, wFu.y ) * step( wFu.y, 0.84 ) );
+          wallC = mix( baseC * vec3( 0.98, 0.97, 0.94 ) * micro, accCol, isBand * 0.72 );
+          if ( rail > 0.5 ) {
+            float louver = 0.86 + 0.14 * sin( wFu.x * 52.0 ) * aa;
+            wallC = mix( baseC * 0.64, vec3( 0.18, 0.21, 0.24 ), 0.38 ) * louver;
+          }
+          wRoughW = mix( 0.84, 0.44, rail ); wMetalW = mix( 0.02, 0.18, rail ); wOfficeBias = 0.12;
+        } else if ( wArch == 4 ) {
+          // Archetype 4: Modern Architectural Brick / Terracotta Mid-High-Rise
+          float inG = step( 0.24, wFu.x ) * step( wFu.x, 0.76 ) * step( 0.23, wFu.y ) * step( wFu.y, 0.79 );
+          float notMul = mix( 1.0, step( 0.022, abs( wFu.x - 0.5 ) ), aa );
+          glMask = inG * notMul;
+          float lintel = step( 0.20, wFu.x ) * step( wFu.x, 0.80 ) * step( 0.79, wFu.y ) * step( wFu.y, 0.87 );
+          float bRow = floor( vR01W.y * 6.5 );
+          vec2 bUv = vec2( wU * 2.2 + mod( bRow, 2.0 ) * 0.5, vR01W.y * 6.5 );
+          vec2 bf = fract( bUv );
+          float mortar = ( 1.0 - smoothstep( 0.04, 0.10, min( bf.x, 1.0 - bf.x ) ) * smoothstep( 0.06, 0.14, min( bf.y, 1.0 - bf.y ) ) ) * aa;
+          float bVar = 0.86 + 0.24 * wHash( floor( bUv ) );
+          vec3 brickC = mix( baseC * 0.82 * bVar, vec3( 0.24, 0.22, 0.20 ), mortar * 0.55 );
+          wallC = mix( brickC, vec3( 0.06, 0.065, 0.072 ), lintel );
+          wRoughW = mix( 0.90, 0.42, lintel ); wMetalW = mix( 0.02, 0.34, lintel ); wOfficeBias = 0.22;
+        } else {
+          // Archetype 5: Contemporary Silver-Steel Louver / Brise-Soleil Tower
+          float inG = step( 0.09, wFu.x ) * step( wFu.x, 0.91 ) * step( 0.20, wFu.y ) * step( wFu.y, 0.84 );
+          float fins = mix( 1.0, step( 0.14, fract( wFu.x * 3.0 ) ), aa * 0.85 );
+          glMask = inG * fins;
+          wallC = mix( vec3( 0.33, 0.35, 0.38 ), baseC * 0.75, 0.25 ) * ( 0.92 + 0.14 * smoothstep( 0.0, 0.22, wFu.y ) ) * streak;
+          glBase = vec3( 0.04, 0.06, 0.085 ); skyTint = vec3( 0.40, 0.50, 0.62 );
+          wRoughW = 0.40; wMetalW = 0.36; wOfficeBias = 0.55;
+        }
+
+        wWinMask = glMask * wFacade;
+        if ( wWinMask > 0.5 ) {
+          vec3 wV = normalize( cameraPosition - vR01W );
+          float wFr = pow( 1.0 - clamp( dot( r01Nw, wV ), 0.0, 1.0 ), 3.0 );
+          float blind = step( 0.64, wWh2 ) * smoothstep( 0.42, 0.75, wFu.y );
+          vec3 interior = mix( glBase, vec3( 0.14, 0.15, 0.16 ), wWh1 * 0.55 + blind * 0.45 );
+          vec3 skyRefl = mix( skyTint * 0.38, skyTint, wFr ) * ( 1.0 - uNight * 0.76 );
+          diffuseColor.rgb = mix( interior, skyRefl, clamp( 0.28 + wFr * 0.66, 0.0, 0.92 ) ) * shd;
+        } else {
+          diffuseColor.rgb = wallC;
+        }
       } else {
-        // Architectural concrete/brick micro-grain, subtle vertical rain-weathering & floor-slab contrast
-        float bldVar = 0.94 + 0.12 * wHash( wBld + 3.1 );
-        float streak = 0.93 + 0.09 * wHash( vec2( floor( dot( vR01W, r01WallT ) * 1.6 ), wBld.x ) );
-        float sillGrime = 1.0 - 0.10 * smoothstep( 0.24, 0.18, wFu.y ) * smoothstep( 0.04, 0.18, wFu.y ) * step( 0.14, wFu.x ) * step( wFu.x, 0.86 );
-        float micro = 0.96 + 0.08 * wHash( floor( vec2( dot( vR01W, r01WallT ), vR01W.y ) * 6.0 ) );
-        diffuseColor.rgb *= bldVar * streak * sillGrime * micro;
+        // Windowless architectural surfaces (T38 piloti, T30 coping, T42 balconies, T32 sideWalls, penthouses)
+        float bldVar = 0.95 + 0.10 * wHash( wBld + 3.1 );
+        float micro = 0.96 + 0.08 * wHash( floor( vec2( wU, vR01W.y ) * 6.0 ) );
+        diffuseColor.rgb *= bldVar * micro;
       }
     }
   #endif
@@ -776,19 +953,24 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
     diffuseColor.rgb = mix( diffuseColor.rgb, stone, r01Plinth );
   }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix( roughnessFactor, mix( 0.88, 0.11, wWinMask ), wFacade );
+  roughnessFactor = mix( roughnessFactor, mix( wRoughW, 0.11, wWinMask ), wFacade );
   roughnessFactor = mix( roughnessFactor, 0.80, r01Roof );
   roughnessFactor = mix( roughnessFactor, 0.58, r01Plinth );`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-  metalnessFactor = mix( metalnessFactor, mix( 0.02, 0.42, wWinMask ), wFacade );`)
+  metalnessFactor = mix( metalnessFactor, mix( wMetalW, 0.42, wWinMask ), wFacade );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  if ( wFacade > 0.01 && wWinMask < 0.5 ) {
-    // Crisp architectural relief along horizontal floor slab ledges, window sills & vertical panel seams
-    float nyBump = 0.0;
-    nyBump += ( smoothstep( 0.92, 0.96, wFu.y ) - smoothstep( 0.96, 1.0, wFu.y ) ) * 0.28;
-    nyBump -= ( smoothstep( 0.0, 0.05, wFu.y ) - smoothstep( 0.05, 0.09, wFu.y ) ) * 0.24;
-    nyBump += ( smoothstep( 0.21, 0.24, wFu.y ) - smoothstep( 0.24, 0.27, wFu.y ) ) * 0.34 * step( 0.14, wFu.x ) * step( wFu.x, 0.86 );
-    float nxBump = ( smoothstep( 0.0, 0.02, wFu.x ) - smoothstep( 0.02, 0.04, wFu.x ) ) * 0.18;
+  if ( wFacade > 0.01 && wWinSurf > 0.5 && wWinMask < 0.5 ) {
+    float nyBump = 0.0, nxBump = 0.0;
+    nyBump += ( smoothstep( 0.80, 0.84, wFu.y ) - smoothstep( 0.84, 0.88, wFu.y ) ) * 0.26;
+    nyBump -= ( smoothstep( 0.18, 0.22, wFu.y ) - smoothstep( 0.22, 0.26, wFu.y ) ) * 0.24;
+    if ( wRefuge > 0.01 ) nyBump += cos( wFu.y * 56.0 ) * 0.24 * wRefuge;
+    if ( wArch == 1 ) {
+      nxBump += ( smoothstep( 0.18, 0.21, wFu.x ) - smoothstep( 0.79, 0.82, wFu.x ) ) * 0.28;
+    } else if ( wArch == 0 || wArch == 5 ) {
+      nxBump += ( smoothstep( 0.0, 0.05, wFu.x ) - smoothstep( 0.95, 1.0, wFu.x ) ) * 0.24;
+    } else {
+      nxBump += ( smoothstep( 0.0, 0.02, wFu.x ) - smoothstep( 0.02, 0.04, wFu.x ) ) * 0.16;
+    }
     if ( abs( nxBump ) + abs( nyBump ) > 0.005 ) {
       vec3 wPert = normalize( r01Nw + r01WallT * nxBump + vec3( 0.0, 1.0, 0.0 ) * nyBump );
       normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( wPert, 0.0 ) ).xyz ), 0.65 ) );
@@ -803,30 +985,34 @@ float wHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p 
     normal = normalize( mix( normal, nv, r01Plinth ) );
   }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  // Per-window residential warm vs office cool night light diversity; exclude giwa roofs & stone plinths
-  if ( wFacade > 0.01 ) {
-    float litProb = mix( 0.18, 0.56, uNight );
-    float isLit = 1.0 - smoothstep( litProb - 0.06, litProb + 0.06, wWh1 );
+  // Archetype-accurate window glow at dusk/night; exclude refuge floors, pilasters, piloti, roofs & plinths
+  if ( wFacade > 0.01 && wWinSurf > 0.5 ) {
+    float litProb = mix( 0.18, 0.58, uNight );
+    float isLit = ( 1.0 - smoothstep( litProb - 0.06, litProb + 0.06, wWh1 ) ) * wWinMask;
     vec3 resWarm = mix( vec3( 1.0, 0.74, 0.42 ), vec3( 1.0, 0.90, 0.72 ), fract( wWh2 * 3.7 ) );
     vec3 offCool = vec3( 0.72, 0.88, 1.0 );
-    vec3 wTint = mix( resWarm, offCool, step( 0.66, wWh2 ) );
-    totalEmissiveRadiance *= wTint * isLit * ( 0.45 + 0.85 * fract( wWh1 * 5.3 ) );
+    vec3 wTint = mix( resWarm, offCool, step( 1.0 - wOfficeBias, wWh2 ) );
+    totalEmissiveRadiance = emissive * wTint * isLit * ( 0.45 + 0.85 * fract( wWh1 * 5.3 ) );
+  } else {
+    totalEmissiveRadiance = vec3( 0.0 );
   }
-  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
+  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );
+  totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
-  mat.customProgramCacheKey = () => 'r01-wall-detail-v2';
+  mat.customProgramCacheKey = () => 'r01-wall-detail-v3';
 }
 
 // ── Push 5: Desaturated Real Seoul Storefronts + Reflective Display Glass (0 extra DC) ──
 function installShopDetail(mat) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = _pxShared.uNight;
+    shader.uniforms.uFacadeFill = _pxShared.uFacadeFill;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vShW, vShN;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvShW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vShN = normalize( mat3( modelMatrix ) * objectNormal );');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uNight;
+uniform float uNight, uFacadeFill;
 varying vec3 vShW, vShN;
 float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p + 34.23 ); return fract( p.x * p.y ); }`)
       .replace('#include <color_fragment>', `
@@ -877,9 +1063,52 @@ float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p +
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   vec3 warmRetail = vec3( 1.0, 0.80, 0.50 ) * mix( 0.14 + 0.10 * shCove, 1.35, uNight );
   vec3 signGlow = vec3( 0.88, 0.86, 0.82 ) * mix( 0.04, 0.68, uNight );
-  totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );`);
+  totalEmissiveRadiance *= mix( signGlow, warmRetail, shGlass ) * ( 1.0 - shKick );
+  totalEmissiveRadiance = max(totalEmissiveRadiance, uFacadeFill * vec3(0.55, 0.72, 1.0));`);
   };
   mat.customProgramCacheKey = () => 'seoul-shop-detail-v1';
+}
+
+// [SENTINEL-14c] 시가지·광장 지표 근거리 디테일: 정점색 groundMottle(40m+, 10m 격자)은 60m 안쪽에서 평탄해 보이므로
+// installRoadDetail과 같은 onBeforeCompile 주입으로 세계좌표 절차 디테일(6m 얼룩 · 1.4m 보수 패치/습윤 · 2.2m 균열망 · 0.2m 골재)을
+// 프래그먼트에서 곱한다. 저채도(시가지·바위/광장) 정점색에만 적용, 옥타브별 fwidth 페이드로 원거리 무변화 · 텍스처 0 · Draw Call 0.
+function installGroundDetail(mat) {
+  const prevHook = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevHook) prevHook.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGdW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vGdW;
+float gdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float gdN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(gdH(i),gdH(i+vec2(1.0,0.0)),f.x),mix(gdH(i+vec2(0.0,1.0)),gdH(i+vec2(1.0,1.0)),f.x),f.y);}
+float gdFade(float fw,float s){return 1.0-smoothstep(s*0.12,s*0.45,fw);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 gdC = diffuseColor.rgb;
+  float gdMx = max(gdC.r, max(gdC.g, gdC.b));
+  float gdUrban = 1.0 - smoothstep(0.145, 0.165, (gdMx - min(gdC.r, min(gdC.g, gdC.b))) / max(gdMx, 1e-3));
+  float gdPatch = 0.0;
+  if (gdUrban > 0.01) {
+    vec2 p = vGdW;
+    float fw = length(fwidth(p));
+    float k = mix(1.0, 0.86 + 0.24 * gdN(p / 6.0), gdFade(fw, 6.0));
+    gdPatch = smoothstep(0.66, 0.72, gdN(p / 1.4 + 17.0)) * gdFade(fw, 1.4);
+    k *= 1.0 - 0.13 * gdPatch;
+    // 균열: 도메인 왜곡 등치선까지의 화면 거리(px)로 폭 ~3cm 고정 · 원거리는 픽셀 커버리지로 자연 소멸
+    float cr = abs(gdN(p / 2.6 + 5.3 + (gdN(p * 1.3) - 0.5) * 0.35) - 0.5);
+    float crPx = cr / max(length(vec2(dFdx(cr), dFdy(cr))), 1e-5);
+    float crWpx = 0.03 / max(fw, 1e-4);
+    k *= 1.0 - 0.28 * (1.0 - smoothstep(crWpx * 0.5, crWpx * 0.5 + 1.0, crPx)) * min(crWpx, 1.0) * step(0.6, gdN(p / 15.0 + 2.0));
+    k *= mix(1.0, 0.95 + 0.1 * gdH(floor(p * 5.0)), gdFade(fw, 0.2));
+    diffuseColor.rgb *= mix(1.0, k, gdUrban);
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.78, gdPatch * gdUrban);`);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
 }
 
 // [M5B-2 + R01] Photorealistic Korean road markings, Seoul blue bus/BRT lanes, crosswalk/arrow decals,
@@ -934,6 +1163,7 @@ uniform float uR01Walk;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;
 float rdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+float rdN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(rdH(i),rdH(i+vec2(1.,0.)),f.x),mix(rdH(i+vec2(0.,1.)),rdH(i+vec2(1.,1.)),f.x),f.y);}
 float rdArr(vec2 p,float k){
   float m=0.0;
   float st=(abs(p.x)<0.14&&p.y>1.25&&p.y<4.5)?1.0:0.0;
@@ -954,6 +1184,8 @@ float rdArr(vec2 p,float k){
       .replace('#include <color_fragment>', `#include <color_fragment>
   float rdDet = vR01Detail;
   float rdRough = -1.0;
+  float rdAsp = 0.0;
+  float rdWt = 0.0;
   float rdAa = clamp(max(fwidth(vRdUv.x * 5.0), 0.015), 0.015, 0.16);
   float isWalk = step(0.5, rdDet) * (1.0 - step(1.5, rdDet));
   float r01Walk = uR01Walk * isWalk;
@@ -968,32 +1200,37 @@ float rdArr(vec2 p,float k){
     diffuseColor.rgb = vColor.rgb * (0.96 - 0.14 * seam);
     rdRough = 0.84;
   } else if ( rdDet < -1.5 ) {
-    // Expressway viaduct translucent ribbed acoustic sound barrier with steel H-posts
     float post = 1.0 - smoothstep(0.05, 0.09, abs(fract(vRdUv.y * 0.4) - 0.5) * 2.5);
     float rib = 0.92 + 0.08 * sin(vR01W.y * 34.0);
     float frame = step(0.92, vRdUv.x) + step(vRdUv.x, 0.08);
-    vec3 glassC = vColor.rgb * rib;
-    vec3 steelC = vec3(0.16, 0.18, 0.20);
-    diffuseColor.rgb = mix(glassC, steelC, clamp(post + frame, 0.0, 1.0));
+    diffuseColor.rgb = mix(vColor.rgb * rib, vec3(0.16, 0.18, 0.20), clamp(post + frame, 0.0, 1.0));
     rdRough = mix(0.24, 0.52, clamp(post + frame, 0.0, 1.0));
   } else if ( rdDet < -0.5 ) {
-    // Granite curbs, viaduct concrete box-girders/piers/parapets, roundabout island
-    float gr = 0.96 + 0.08 * rdH(floor(vR01W.xz * 12.0) + floor(vR01W.y * 12.0) * 1.73);
-    float soffitLift = 1.0 + 0.65 * max(0.0, -normalize(vR01N).y);
-    diffuseColor.rgb = vColor.rgb * gr * soffitLift;
-    rdRough = 0.85;
+    // Granite curbs (1m Korean curbstone blocks + chamfer lip contrast) & viaduct concrete
+    float gr = 0.93 + 0.13 * rdN(vR01W.xz * 4.8 + vR01W.y * 6.5);
+    float joint = 1.0 - 0.14 * (1.0 - smoothstep(0.012, 0.032, abs(fract(vRdUv.y) - 0.5) * 2.0));
+    float ny = normalize(vR01N).y;
+    float chamfer = 1.0 + 0.10 * smoothstep(0.7, 0.98, ny) * smoothstep(0.0, 0.35, vRdUv.x);
+    float gutterAO = 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.35, vRdUv.x)) * (1.0 - abs(ny));
+    float soffitLift = 1.0 + 0.65 * max(0.0, -ny);
+    diffuseColor.rgb = vColor.rgb * gr * joint * chamfer * gutterAO * soffitLift;
+    rdRough = mix(0.84, 0.72, smoothstep(0.7, 0.98, ny));
   } else if ( rdDet > 1.5 && rdDet < 2.5 ) {
-    // Intersection marking decal: zebra crosswalk + stop bar + directional arrows
+    // Intersection marking decal: crisp anti-aliased zebra crosswalk + stop bar + directional arrows
     float ac = vRdUv.x, al = vRdUv.y;
     float hw = vColor.r * 30.0;
     float ow = step(0.5, vColor.g);
     float ha = step(0.5, vColor.b);
+    float aa = clamp(max(fwidth(ac), 0.016), 0.016, 0.11);
     float pnt = 0.0;
     if ( al >= 0.0 && al <= 3.6 && abs(ac) < hw - 0.52 ) {
-      pnt = max(pnt, step(0.46, fract((ac + hw) / 0.95)));
+      float zf = abs(fract((ac + hw) / 0.96) - 0.5);
+      float zEnd = smoothstep(0.0, 0.05, al) * smoothstep(3.6, 3.55, al);
+      pnt = max(pnt, (1.0 - smoothstep(0.24 - aa, 0.24 + aa, zf)) * zEnd);
     }
     if ( ha > 0.5 && al >= 5.05 && al <= 5.52 ) {
-      float inSb = ow > 0.5 ? step(abs(ac), hw - 0.45) : (step(0.24, ac) * step(ac, hw - 0.45));
+      float inSb = ow > 0.5 ? (1.0 - smoothstep(hw - 0.45 - aa, hw - 0.45 + aa, abs(ac)))
+                            : (smoothstep(0.24 - aa, 0.24 + aa, ac) * (1.0 - smoothstep(hw - 0.45 - aa, hw - 0.45 + aa, ac)));
       pnt = max(pnt, inSb);
     }
     if ( ha > 0.5 && al >= 7.0 && al <= 11.8 && hw >= 4.0 ) {
@@ -1010,12 +1247,12 @@ float rdArr(vec2 p,float k){
         pnt = max(pnt, rdArr(vec2(lx, ly), ak));
       }
     }
-    if ( pnt < 0.5 ) discard;
-    float wear = 0.88 + 0.12 * rdH(floor(vR01W.xz * 6.0));
-    diffuseColor.rgb = vec3(0.68, 0.67, 0.63) * wear;
-    rdRough = 0.72;
+    if ( pnt < 0.48 ) discard;
+    float wear = 0.84 + 0.12 * rdN(vR01W.xz * 1.3) + 0.06 * rdN(vR01W.xz * 6.5);
+    diffuseColor.rgb = vec3(0.67, 0.66, 0.62) * wear;
+    rdRough = 0.77 + 0.05 * (1.0 - wear);
   } else if ( rdDet >= 9.5 ) {
-    // Multi-lane Korean road surface: weathered asphalt, tire wear, Seoul BLUE bus/BRT lane, yellow centerlines, white dashed dividers
+    // [Push6] Multi-lane Korean road surface with smooth per-vertex junction clearance (vColor.g)
     float code = floor(rdDet + 0.5);
     float flg = mod(code, 16.0);
     float ow = step(0.5, mod(flg, 2.0));
@@ -1027,10 +1264,14 @@ float rdArr(vec2 p,float k){
     float al = vRdUv.y * 5.0;
     float aa = rdAa;
     float absA = abs(ac);
-    // Desaturated weathered Seoul charcoal asphalt + subtle aggregate
-    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.5));
-    vec3 col = diffuseColor.rgb * (0.78 * agg);
-    float curbAO = 1.0 - 0.14 * smoothstep(hw - 0.45, hw, absA);
+    float jDist = vColor.g * 24.0 - 6.0;
+    // Continuous multi-scale weathered Korean asphalt (zero grid aliasing at grazing angles)
+    float gFade = 1.0 - smoothstep(0.06, 0.28, length(fwidth(vR01W.xz)));
+    float mac = rdN(vR01W.xz * 0.14) * 0.65 + rdN(vR01W.xz * 0.52 + 7.1) * 0.35;
+    float grit = rdN(vR01W.xz * 3.0) * 0.55 + mix(0.5, rdN(vR01W.xz * 13.5 + 3.7), gFade) * 0.45;
+    float agg = (0.91 + 0.12 * mac) * (0.94 + 0.12 * grit);
+    vec3 col = vec3(0.95, 0.97, 1.03) * (vColor.r * 0.72 * agg);
+    float curbAO = 1.0 - 0.15 * smoothstep(hw - 0.55, hw, absA) * smoothstep(0.0, 2.0, jDist);
     col *= curbAO;
     float isOne = max(ow, isRbt);
     float sideW = max(2.2, hw - 0.5);
@@ -1039,69 +1280,75 @@ float rdArr(vec2 p,float k){
     float lw = (isOne > 0.5 ? useW : sideW) / nL;
     float xL = ac + hw - 0.5;
     float laneF = isOne > 0.5 ? (xL / lw) : (absA / lw);
-    float laneI = floor(laneF);
     float laneU = fract(laneF);
     float inRoad = step(absA, hw - 0.45);
-    // Tire-track wear (two wheel paths per lane)
-    float wt = inRoad * (exp(-pow((laneU - 0.27) * 7.2, 2.0)) + exp(-pow((laneU - 0.73) * 7.2, 2.0)));
-    col *= (1.0 - 0.09 * wt);
-    rdRough = clamp(0.90 - 0.12 * wt, 0.72, 0.94);
-    // Seoul BLUE bus-only / central BRT lane (#1d4ed8 / #2563eb — zero red strip!)
-    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw);
+    float wt = inRoad * (exp(-pow((laneU - 0.27) * 6.8, 2.0)) + exp(-pow((laneU - 0.73) * 6.8, 2.0))) * smoothstep(-1.0, 2.0, jDist);
+    float boxWear = (1.0 - smoothstep(0.0, 2.0, jDist)) * (0.35 + 0.35 * rdN(vR01W.xz * 0.45));
+    col *= (1.0 - 0.10 * wt - 0.05 * boxWear);
+    rdRough = clamp(0.92 - 0.20 * wt - 0.08 * boxWear + (grit - 0.5) * 0.06, 0.66, 0.95);
+    rdAsp = 1.0;
+    rdWt = max(wt, boxWear * 0.6);
+    // Clean junction marking termination envelopes (zero lines or blue triangles inside intersections)
+    float edgeF = isRbt > 0.5 ? 1.0 : smoothstep(0.6, 1.3, jDist);
+    float yF = isRbt > 0.5 ? 1.0 : smoothstep(4.3, 4.75, jDist);
+    float busF = isRbt > 0.5 ? 0.0 : smoothstep(4.6, 5.05, jDist);
+    float dashF = isRbt > 0.5 ? 1.0 : smoothstep(5.5, 5.95, jDist);
+    // Seoul BLUE bus-only / central BRT lane (weathered Korean cobalt thermoplastic)
+    float busActive = isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw) * busF;
     float inBus = 0.0;
     float blueLine = 0.0;
-    if ( busActive > 0.5 ) {
-      if ( ow > 0.5 ) {
-        inBus = step(0.16, xL) * step(xL, lw - 0.16);
-        float dB = abs(xL - lw);
-        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
-      } else {
-        inBus = step(0.32, absA) * step(absA, lw - 0.16);
-        float dB = abs(absA - lw);
-        blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12)));
-      }
-      col = mix(col, vec3(0.032, 0.11, 0.36) * agg * (1.0 - 0.08 * wt), inBus * 0.44);
+    if ( busActive > 0.01 ) {
+      float bRef = ow > 0.5 ? xL : absA;
+      inBus = smoothstep(ow > 0.5 ? 0.14 : 0.30, ow > 0.5 ? 0.20 : 0.36, bRef) * (1.0 - smoothstep(lw - 0.20, lw - 0.14, bRef));
+      float dB = abs(bRef - lw);
+      blueLine = max(1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB - 0.12)), 1.0 - smoothstep(0.065 - aa, 0.065 + aa, abs(dB + 0.12))) * busF;
+      col = mix(col, vec3(0.036, 0.105, 0.28) * agg * (1.0 - 0.10 * wt), inBus * 0.38 * busF);
     }
-    // Yellow single/double centerlines & dual-carriageway median line (#e2b629 weathered)
+    // Yellow single/double centerlines & dual-carriageway median line
     float yMask = 0.0;
     if ( isOne < 0.5 ) {
-      if ( nL >= 2.0 ) {
-        yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
-      } else if ( hw >= 3.2 ) {
-        yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
-      }
+      if ( nL >= 2.0 ) yMask = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, abs(absA - 0.145));
+      else if ( hw >= 3.2 ) yMask = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, absA);
     } else if ( isRbt < 0.5 && hw >= 6.5 ) {
       yMask = 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)));
     }
+    yMask *= yF;
     // White solid outer edge lines
     float wMask = 0.0;
     if ( hw >= 3.0 ) {
-      wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52))));
+      wMask = max(wMask, (1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac - (hw - 0.52)))) * edgeF);
       if ( isOne < 0.5 || isRbt > 0.5 || hw < 6.5 ) {
-        wMask = max(wMask, 1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52))));
+        wMask = max(wMask, (1.0 - smoothstep(0.085 - aa, 0.085 + aa, abs(ac + (hw - 0.52)))) * edgeF);
       }
     }
-    // White dashed lane dividers (Korean 3m dash / 5m gap; 2m/2.4m on roundabouts)
+    // White dashed lane dividers (Korean 3m dash / 5m gap + solid no-lane-change line before stop bar)
     if ( nL >= 2.0 && inRoad > 0.5 ) {
       float nearest = floor(laneF + 0.5);
       float isInner = step(0.5, nearest) * step(nearest, nL - 0.5);
-      float skipBusB = busActive * step(abs(nearest - 1.0), 0.1);
+      float skipBusB = step(0.5, isBus * (1.0 - isRbt) * (1.0 - isExp) * step(6.5, hw)) * step(abs(nearest - 1.0), 0.1);
       float dLn = abs(laneF - nearest) * lw;
       float pitch = isRbt > 0.5 ? 4.4 : 8.0;
       float duty = isRbt > 0.5 ? 0.45 : 0.375;
       float dash = step(fract(al / pitch), duty);
-      wMask = max(wMask, isInner * (1.0 - skipBusB) * dash * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
+      float appSolid = (1.0 - isRbt) * (1.0 - smoothstep(11.5, 13.5, jDist));
+      wMask = max(wMask, isInner * (1.0 - skipBusB) * max(dash, appSolid) * dashF * (1.0 - smoothstep(0.075 - aa, 0.075 + aa, dLn)));
     }
-    float pWear = 0.90 + 0.10 * rdH(floor(vR01W.xz * 5.0));
-    col = mix(col, vec3(0.68, 0.67, 0.63) * pWear, wMask);
-    col = mix(col, vec3(0.72, 0.45, 0.03) * pWear, yMask);
-    col = mix(col, vec3(0.035, 0.16, 0.72) * pWear, blueLine);
+    // Realistic paint wear & wheel-track patina
+    float pChip = 0.86 + 0.14 * grit - 0.11 * wt;
+    float pAlpha = 0.90 + 0.10 * smoothstep(0.25, 0.72, grit);
+    col = mix(col, vec3(0.66, 0.65, 0.61) * pChip, wMask * pAlpha);
+    col = mix(col, vec3(0.70, 0.44, 0.03) * pChip, yMask * pAlpha);
+    col = mix(col, vec3(0.045, 0.165, 0.56) * pChip, blueLine * pAlpha);
     float anyP = clamp(max(max(wMask, yMask), blueLine), 0.0, 1.0);
-    rdRough = mix(rdRough, 0.72, anyP);
+    rdRough = mix(rdRough, 0.77 + 0.05 * (1.0 - grit), anyP);
     diffuseColor.rgb = col;
   } else if ( rdDet >= -0.5 && rdDet <= 0.5 ) {
-    float agg = 0.94 + 0.10 * rdH(floor(vR01W.xz * 4.0));
-    diffuseColor.rgb *= 0.80 * agg;
+    float gFade = 1.0 - smoothstep(0.06, 0.28, length(fwidth(vR01W.xz)));
+    float mac = rdN(vR01W.xz * 0.16);
+    float grit = rdN(vR01W.xz * 3.0) * 0.55 + mix(0.5, rdN(vR01W.xz * 12.0 + 3.7), gFade) * 0.45;
+    diffuseColor.rgb *= (0.72 + 0.08 * mac) * (0.94 + 0.12 * grit);
+    rdRough = 0.88 + 0.06 * (grit - 0.5);
+    rdAsp = 0.7;
   }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   if ( rdRough >= 0.0 ) roughnessFactor = rdRough;
@@ -1110,9 +1357,19 @@ float rdArr(vec2 p,float k){
   if ( r01Walk > 0.001 ) {
     vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
     normal = normalize( mix( normal, nv, r01Walk ) );
+  } else if ( rdAsp > 0.1 ) {
+    float rdFade = ( 1.0 - smoothstep( 0.05, 0.25, length( fwidth( vR01W.xz ) ) ) ) * rdAsp * ( 1.0 - 0.5 * rdWt );
+    if ( rdFade > 0.01 ) {
+      vec2 ep = vR01W.xz * 6.5;
+      float h0 = rdN( ep );
+      float gx = rdN( ep + vec2( 0.18, 0.0 ) ) - h0;
+      float gz = rdN( ep + vec2( 0.0, 0.18 ) ) - h0;
+      vec3 pw = normalize( vec3( gx * 0.32 * rdFade, 1.0, gz * 0.32 * rdFade ) );
+      normal = normalize( mix( normal, normalize( ( viewMatrix * vec4( pw, 0.0 ) ).xyz ), 0.7 ) );
+    }
   }`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'm5b2-road-detail-v2';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'push6-road-detail-v2';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -1231,7 +1488,7 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.ledge || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
           const P = b.pts, n = P.length / 2;
           let inside = false, best = Infinity, qx = 0, qz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -1271,7 +1528,9 @@ export class ChunkCollider {
       for (let bi = 0; bi < list.length; bi++) {
         const b = list[bi];
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
-        const top = slopeTop(b, x, z);
+        // [FUN-10] 발코니 디딤판: y+step 이하 가장 높은 층 난간 윗면 (카메라·차폐용 y=Infinity 질의는 제외)
+        if (b.ledge && (y === Infinity || y + step < b.lb)) continue;
+        const top = b.ledge ? Math.min(b.top, b.lb + Math.floor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
         if (top > y + step || top <= best) continue;
         const P = b.pts, n = P.length / 2;
         let inside = false;
@@ -1412,6 +1671,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   );
   const plazaTerrainMat = terrainMat.clone();
   installTerrainDetail(terrainMat);
+  installGroundDetail(terrainMat); // [SENTINEL-14c] 근거리 지표 얼룩·균열 — R07 자연 지형 훅 뒤에 체이닝 (서울역 광장 클론은 영향 없음)
   r01KeepHookOnClone(terrainMat);
 
   const pineFoliageTex = foliagePineTexture();
@@ -1430,7 +1690,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06,
       vertexColors: true, roughness: 0.18, metalness: 0.28,
       normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.25,
-    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-v1' }),
+    }), { roomScale: [0.5, 1.0], depth: 0.72, cacheKey: 'seoul-parallax-glass-v2' }),
     shop: new THREE.MeshStandardMaterial({
       map: shopTexture(false), emissiveMap: shopTexture(true),
       emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05,
@@ -1685,6 +1945,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const chunkQueue = [];               // [{ key, meta, lod, score, dist }]
 
   const terrainTileSet = new Set(manifest.terrain?.tiles || []);
+  const terrainKeys = new Map();
+  for (const key of terrainTileSet) {
+    const comma = key.indexOf(',');
+    terrainKeys.set(terrainNumberKey(+key.slice(0, comma), +key.slice(comma + 1)), key);
+  }
+  const chunkKeys = new Map();
+  for (const key in manifest.chunks) {
+    const { tx, tz } = manifest.chunks[key];
+    chunkKeys.set(collNumKey(tx, tz), key);
+  }
   const terrainTemplate = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const terrainRawCache = new Map();   // key -> ArrayBuffer (LRU)
   const terrainFetching = new Map();   // key -> Promise<ArrayBuffer|null>
@@ -2073,9 +2343,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       deferDispose(prev.group, entry.immediate);
     }
     loaded.set(key, {
-      tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
+      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
       roadSegs: built.roadSegs || (prev?.roadSegs || null),
-      lastUsed: performance.now(),
+      lastUsed: performance.now(), wantedUpdate: 0,
     });
     if (hlod) hlod.setChunkMasked(meta.tx, meta.tz, true);
     if (lod === 'near') collider.setChunk(key, built.coll || []);
@@ -2119,7 +2389,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       terrainGroup.remove(prev.mesh);
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
-    terrainLoaded.set(key, { tx, tz, mesh, lastUsed: performance.now() });
+    terrainLoaded.set(key, { key, tx, tz, mesh, lastUsed: performance.now(), wantedUpdate: 0 });
     return true;
   }
 
@@ -2432,6 +2702,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   let lastUpdateT = -1;
+  let updateSerial = 0;
   function update(pos, vel = null, force = false, forwardOrCam = null) {
     // 3번째 인자로 forward/camera 객체가 직접 전달되는 호출 규약도 호환 지원
     if (typeof force === 'object' && force !== null) {
@@ -2441,8 +2712,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     let forward = forwardOrCam;
     if (forwardOrCam?.isCamera) {
       lastCamera = forwardOrCam;
-      forwardOrCam.getWorldDirection(_camDirScratch);
-      forward = _camDirScratch;
     }
 
     lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
@@ -2455,7 +2724,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const now = performance.now();
     if (!force && now - lastUpdateT < 160) return;
     lastUpdateT = now;
+    const wantedUpdate = ++updateSerial;
 
+    if (forwardOrCam?.isCamera) {
+      forwardOrCam.getWorldDirection(_camDirScratch);
+      forward = _camDirScratch;
+    }
     if (zeroHitch && lastCamera) {
       zeroHitch.updateFrustum(lastCamera);
       zeroHitch.cullChunkDetails(loaded, lastCamera, SIGN_MAX_DIST);
@@ -2463,7 +2737,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     // 저속/보행 시 근접 청크의 지연 상가 간판 큐 복구
     if (lastSpeed <= FAST_SIGN_SPEED_MS && lastAltAbove <= FAST_SIGN_ALT_M) {
-      for (const [k, entry] of loaded) {
+      for (const entry of loaded.values()) {
+        const k = entry.key;
         if (entry.lod !== 'near' || entry.signMesh || signQueue.has(k)) continue;
         const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
@@ -2487,29 +2762,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const lz = pos.z + (vel ? vel.z * 2.5 : 0);
 
     // 1) 1000m 타일형 DEM 스케줄링 & LRU 회수
-    const [pttx, pttz] = terrainTileCoords(pos.x, pos.z);
+    const pttx = Math.floor(pos.x / TERRAIN_TILE_SIZE), pttz = Math.floor(pos.z / TERRAIN_TILE_SIZE);
     const terrainLoadR = lodCfg.midR + 500;
     const terrainEvictR = lodCfg.evictR + 500;
     const tSpan = Math.ceil(terrainLoadR / TERRAIN_TILE_SIZE) + 1;
 
     terrainQueue.length = 0;
-    const wantedTerrain = new Set();
 
     for (let dz = -tSpan; dz <= tSpan; dz++) {
       for (let dx = -tSpan; dx <= tSpan; dx++) {
         const tx = pttx + dx, tz = pttz + dz;
-        const key = terrainTileKey(tx, tz);
-        if (!terrainTileSet.has(key)) continue;
+        const key = terrainKeys.get(terrainNumberKey(tx, tz));
+        if (key === undefined) continue;
         const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const dNow = Math.hypot(cx - pos.x, cz - pos.z);
         const dLook = Math.hypot(cx - lx, cz - lz);
         const dist = Math.min(dNow, dLook);
         if (dist > terrainLoadR) continue;
-        wantedTerrain.add(key);
-
         const cur = terrainLoaded.get(key);
-        if (cur) { cur.lastUsed = now; continue; }
+        if (cur) { cur.lastUsed = now; cur.wantedUpdate = wantedUpdate; continue; }
         if (terrainInFlight.has(key)) continue;
         const score = viewPriorityScore(dist, dNow, cx - pos.x, cz - pos.z, fwdX, fwdZ, hasFwd);
         terrainQueue.push({ key, tx, tz, score, dist });
@@ -2517,8 +2789,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     terrainQueue.sort((a, b) => a.score - b.score);
 
-    for (const [key, entry] of terrainLoaded) {
-      if (wantedTerrain.has(key)) continue;
+    for (const entry of terrainLoaded.values()) {
+      if (entry.wantedUpdate === wantedUpdate) continue;
+      const key = entry.key;
       const cx = entry.tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       const cz = entry.tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
@@ -2530,16 +2803,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     // 2) 500m 도시 청크 스케줄링 & LRU 회수
-    const [ptx, ptz] = chunkCoords(pos.x, pos.z);
+    const ptx = Math.floor(pos.x / CHUNK_SIZE), ptz = Math.floor(pos.z / CHUNK_SIZE);
     const span = Math.ceil(lodCfg.midR / CHUNK_SIZE) + 1;
 
     chunkQueue.length = 0;
-    const wanted = new Set();
 
     for (let dz = -span; dz <= span; dz++) {
       for (let dx = -span; dx <= span; dx++) {
         const tx = ptx + dx, tz = ptz + dz;
-        const key = chunkKey(tx, tz);
+        const key = chunkKeys.get(collNumKey(tx, tz));
+        if (key === undefined) continue;
         const meta = manifest.chunks[key];
         if (!meta) continue;
         const cx = tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
@@ -2550,11 +2823,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (dist > lodCfg.midR) continue;
 
         const targetLod = dist <= lodCfg.nearR ? 'near' : 'mid';
-        wanted.add(key);
-
         const cur = loaded.get(key);
         if (cur) {
           cur.lastUsed = now;
+          cur.wantedUpdate = wantedUpdate;
           if (cur.lod === targetLod) continue;
           if (cur.lod === 'near' && targetLod === 'mid' && isPinned(cx, cz, lodCfg.evictR)) continue;
         }
@@ -2569,8 +2841,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     pumpQueues();
 
     // 시야 반경 밖 청크 LRU 해제 (VRAM / 힙 누수 방지)
-    for (const [key, entry] of loaded) {
-      if (wanted.has(key)) continue;
+    for (const entry of loaded.values()) {
+      if (entry.wantedUpdate === wantedUpdate) continue;
+      const key = entry.key;
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
@@ -2807,6 +3080,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function setTod(preset) {
     setParallaxNight(preset?.nightFactor ?? 0);
+    _pxShared.uFacadeFill.value = preset?.facadeFill ?? 0;
   }
 
   return {

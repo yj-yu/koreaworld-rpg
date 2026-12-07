@@ -30,6 +30,7 @@ const LANDMARK_DEM_Y = {
   'cgp-gate': 23.64,    // A10 HDEM 타일 샘플 (OSM #416764452 정문 면적 중심, 외곽 -1.1~+2.0m 경사 → 요소별 로컬 지반 격자)
   'seoul-forest': 17.96, // A10 HDEM 타일 샘플 (보행교 중심선 위 큐 좌표, 호수 바닥 10.6m)
   'botanic-greenhouse': 7.91, // A05 HDEM 타일 샘플 (외곽 중심 7.91, 반경 52m 내 6.5~9.5 → -2.6m 스커트)
+  'dream-forest-tower': 72.2, // A06 HDEM 삼각 보간 중심 72.197m
   'daehanmun': 37.45,   // A09 HDEM 타일 샘플 (OSM #377289797 대한문 면적 중심, 남·동측 +2~4m 경사 → 기단 기준 2.0m)
   'seokjojeon': 43.56,  // A09 HDEM 타일 샘플 (석조전 본체 중심, 본체 외곽 −1.8~+0.1m → −2.8m 스커트)
   'myeongdong-cathedral': 48.3, // A08 HDEM 타일 샘플 (청크 #138 외곽 중심 = 큐 좌표, 본당 범위 ±0.3m → −1.5m 스커트)
@@ -69,6 +70,8 @@ export const SEOUL_TOP15_META = [
   { ...hero('seoul-forest'), r: 125, far: false, near: 1000, approxDims: true },
   // A05 서울식물원 온실 — 청크 원형 외곽(반경 45.6m) 중심, 지름 100m · 최고 25m 오목 접시 지붕, Near 1.2km (stone/glass/metal/accent/glow 5 calls)
   { ...hero('botanic-greenhouse'), r: 50, far: false, near: 1200, approxDims: true },
+  // A06 북서울꿈의숲 전망대 — OSM viewpoint #3643648924, 총고 49.7m(서울시 미디어허브), Near 1.4km (stone/glass/metal/accent/glow 5 calls) + Far 1 call
+  { ...hero('dream-forest-tower'), r: 46, far: true, near: 1400, approxDims: true },
   // A09 덕수궁 — 대한문(stone/heritage/accent/glow 4 calls) · 석조전+서관+분수 정원(stone/glass/metal/glow/dark 5 calls), Near 1.0/1.1km
   { ...hero('daehanmun'), r: 12, far: false, near: 1000, approxDims: true },
   { id: 'seokjojeon', name: '덕수궁 석조전 · 분수 정원', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, r: 75, far: false, near: 1100, approxDims: true },
@@ -663,7 +666,7 @@ export class LandmarkAssembler {
     g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95, uB, vB);
   }
   // 파라메트릭 곡면 셸 (DDP · 서울시청 웨이브 · COEX 웨이브 · KTX 역 지붕)
-  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null) {
+  curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null, panelled = false) {
     const g = this.b[bucket];
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
@@ -673,6 +676,26 @@ export class LandmarkAssembler {
     const uStep = (lenX / segX) / UV_METRIC;
     const vStep = (lenZ / segZ) / UV_METRIC;
     const th = (u, v) => (thickFn ? thickFn(u, v) : thick);
+    const stride = segZ + 1;
+    const surfaceNormals = height => Array.from({ length: (segX + 1) * stride }, (_, i) => {
+      const u = Math.floor(i / stride) / segX - 0.5, v = (i % stride) / segZ - 0.5;
+      const u0 = Math.max(-0.5, u - 0.5 / segX), u1 = Math.min(0.5, u + 0.5 / segX);
+      const v0 = Math.max(-0.5, v - 0.5 / segZ), v1 = Math.min(0.5, v + 0.5 / segZ);
+      const dx = (height(u0, v) - height(u1, v)) / ((u1 - u0) * lenX);
+      const dz = (height(u, v0) - height(u, v1)) / ((v1 - v0) * lenZ);
+      return new THREE.Vector3(dx * cs + dz * sn, 1, -dx * sn + dz * cs).normalize();
+    });
+    const roofNormals = panelled ? surfaceNormals(hFn) : null;
+    const soffitNormals = panelled ? surfaceNormals((u, v) => hFn(u, v) - th(u, v)) : null;
+    const panelNormal = new THREE.Vector3(), cornerNormal = new THREE.Vector3();
+    // Shared vertex normals remove the triangle seam while retaining each aluminum panel’s tilt.
+    const panelNormals = (normals, corners, side) => {
+      panelNormal.set(0, 0, 0);
+      for (const index of corners) panelNormal.add(normals[index]);
+      panelNormal.normalize();
+      return corners.map(index => cornerNormal.copy(normals[index]).lerp(panelNormal, 0.45)
+        .normalize().multiplyScalar(side).toArray());
+    };
     // [SENTINEL-14a] 윗면 해석적 정점 법선(중앙차분) + 정점별 음영 → 삼각 패싯 대신 매끈한 알루미늄 곡면
     const eps = 1e-3;
     const nrm = (u, v) => {
@@ -682,8 +705,9 @@ export class LandmarkAssembler {
       const lx = -dydx * il, lz = -dydz * il;
       return [lx * cs + lz * sn, il, -lx * sn + lz * cs];
     };
-    const tc = (u, v) => {
-      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2);
+    const soffitColors = Array(4).fill([rB, gB, bB]);
+    const tc = (u, v, tint = 0) => {
+      const sh = 0.96 + 0.06 * Math.cos((u + v) * 3.2) + tint;
       return [rT * sh, gT * sh, bT * sh];
     };
     for (let ix = 0; ix < segX; ix++) {
@@ -695,10 +719,20 @@ export class LandmarkAssembler {
         const t00 = pt(x0, y00, z0), t10 = pt(x1, y10, z0), t11 = pt(x1, y11, z1), t01 = pt(x0, y01, z1);
         const d00 = pt(x0, y00 - th(u0, v0), z0), d10 = pt(x1, y10 - th(u1, v0), z0);
         const d11 = pt(x1, y11 - th(u1, v1), z1), d01 = pt(x0, y01 - th(u0, v1), z1);
-        g.pushQuadSmooth([t01, t11, t10, t00],
-          [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
-          [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
-        g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+        if (panelled) {
+          const i00 = ix * stride + iz, i10 = i00 + stride;
+          const tint = ((ix * 3 + iz * 5) % 7 - 3) * 0.008;
+          g.pushQuadSmooth([t01, t11, t10, t00],
+            panelNormals(roofNormals, [i00 + 1, i10 + 1, i10, i00], 1),
+            [tc(u0, v1, tint), tc(u1, v1, tint), tc(u1, v0, tint), tc(u0, v0, tint)], uStep, vStep);
+          g.pushQuadSmooth([d00, d10, d11, d01],
+            panelNormals(soffitNormals, [i00, i10, i10 + 1, i00 + 1], -1), soffitColors, uStep, vStep);
+        } else {
+          g.pushQuadSmooth([t01, t11, t10, t00],
+            [nrm(u0, v1), nrm(u1, v1), nrm(u1, v0), nrm(u0, v0)],
+            [tc(u0, v1), tc(u1, v1), tc(u1, v0), tc(u0, v0)], uStep, vStep);
+          g.pushQuad(...d00, ...d10, ...d11, ...d01, rB, gB, bB, uStep, vStep);
+        }
         if (iz === 0) g.pushQuad(...d00, ...t00, ...t10, ...d10, rE, gE, bE, uStep, thick / UV_METRIC);
         if (iz === segZ - 1) g.pushQuad(...d11, ...t11, ...t01, ...d01, rE, gE, bE, uStep, thick / UV_METRIC);
         if (ix === 0) g.pushQuad(...d01, ...t01, ...t00, ...d00, rE, gE, bE, vStep, thick / UV_METRIC);
@@ -984,7 +1018,9 @@ export function pointInLocalPoly(x, z, P) {
 export const BOTANIC_SPEC = {
   segs: 48, ribs: 24,
   R0: 45.6, Rw: 48.6, Rrim: 50.0, oculusR: 7.0, // 기단 유리선 · 벽 상단(처마 안쪽) · 지붕 테(지름 100m) · 중앙 압축링
-  skirt: -2.6, plinthTop: 0.45, baseTop: 1.5,  // HDEM 중심 7.91, 외곽 6.5~9.5m → −2.6m 스커트
+  skirt: -2.6, plinthTop: 0.45, baseTop: 2.3,  // HDEM 중심 7.91, 외곽 6.5~9.5m → −2.6m 스커트
+  // [SENTINEL-14d] 내부 바닥: heightAt 1m 격자 실측 r≤47m 최대 +1.56m(북동 [45,−20]) — 0.45m 바닥을 최대 1.1m 뚫던 지형 위로 +0.19m 여유
+  floorTop: 1.75,
   rimY: 25.0, fascia: 1.7, dishC: 18.2, dishExp: 1.8, // 지붕 테 상단 25m → 중앙 18.2m 오목 곡면
   wallTiers: 6, truss: 1.7,
 };
@@ -1055,6 +1091,45 @@ export const MYEONGDONG_SPEC = { ry: -2.6245, nave: [-11, 11, 3, 28.6], tran: [-
 // 회전 직사각형 맞춤(ODbL), 원점 = 3동 중심 37.526986, 126.874855. 포디움 높이 · 세트백 비율 · 크라운 격자 · 커튼월 칸살은 사진 비례 추정(approxDims).
 export const HYPERION_TOWERS = [[52.6, -15.9, 41.6, 43.7, 256, 1.0, -0.196], [-18.3, -32.3, 41.4, 39.8, 239, 1.3, -0.175], [-35.1, 48.7, 36.9, 45.2, 201, 4.1, -0.183]];
 
+// ── A06 북서울꿈의숲 전망대 (강북구 번동 · 2009 개원) ─────────────────────────────────
+// 위치: OSM node #3643648924 (ODbL, tourism=viewpoint, name=꿈의숲 전망대) 37.6201128, 127.0386539. 큐 좌표(127.04145)는
+// 동측 247m 공원 녹지 사면(실측 건물·전망 시설 없음)이라 OSM 우선(A10 선례). 꿈의숲 아트센터(OSM #261331648) 남측 약 100m,
+// 남측 언덕 사면 하단의 평탄부(72.2m) — 북측(−Z) 주차장·아트센터 방향으로 경사 엘리베이터가 내려간다.
+// 실측: 총고 49.7m (서울시 미디어허브 2021.05.20), 주차장↔전망대 경사형 엘리베이터 · 전망층 아래층 카페(미디어허브 2019.08.21)만 확인.
+// 코어 기울기·캔틸레버 길이·층고·평면 치수·엘리베이터 경사(약 44°)·상층 비틀림 각은 외관 비례 근사치(approxDims).
+// Near 빌더는 heroes/dream-forest.js 지연 청크, 스펙·skewBox·Far 실루엣·충돌 풋프린트는 여기 유지(A07 하이페리온 패턴).
+export const DREAM_FOREST_SPEC = {
+  plinth: { x0: -5.5, x1: 11.0, z0: -5.0, z1: 6.0, top: 0.3, skirt: -3.2 },
+  core: { w: 6.4, d: 6.4, y0: 0.3, y1: 44.8, leanZ: -8.5 },          // 북측(−Z, 북한산·도봉산 조망) 사선 기울기 약 10.7°
+  deck1: { y0: 33.2, y1: 38.6, w: 14.0, z0: -21.0, z1: 2.0, ry: 0 },    // 하층 카페 (남 5.3m · 북 11.3m 캔틸레버)
+  deck2: { y0: 39.2, y1: 44.8, w: 15.0, z0: -27.5, z1: 0.5, ry: 0.16 }, // 상층 전망실 (북측 17.8m 캔틸레버, 북서 북한산 방향 비틈)
+  roofTop: 45.6, railTop: 46.8, mastTop: 49.7,
+  elev: { x: 11.2, w: 3.4, d: 4.2, z0: -38.0, y0: -0.5, z1: -4.0, y1: 33.2 }, // 경사 엘리베이터 샤프트 (수평 단면 3.4×4.2m)
+  lobby: { x: 11.2, w: 6.4, z0: -42.5, z1: -35.0, h: 3.6, skirt: -3.0 },     // 하부 승강장 기단 HDEM 70.03~71.59m
+  piers: [-27.0, -23.0, -15.5],
+};
+
+// 축정렬 수평 단면(w×d)을 유지한 채 하단 중심(bx,bz)→상단 중심(tx,tz)으로 기울어진 사선 평행육면체 (box()와 동일 감기 순서)
+export function skewBox(A, bucket, bx, bz, tx, tz, y0, y1, w, d, hex, bayW = 0, floorH = 0, capTop = true) {
+  const g = A.b[bucket], hx = w * 0.5, hz = d * 0.5;
+  const P = (cx, cz, y, sx, sz) => [cx + sx * hx, y, cz + sz * hz];
+  const p00 = P(bx, bz, y0, -1, -1), p10 = P(bx, bz, y0, 1, -1), p11 = P(bx, bz, y0, 1, 1), p01 = P(bx, bz, y0, -1, 1);
+  const q00 = P(tx, tz, y1, -1, -1), q10 = P(tx, tz, y1, 1, -1), q11 = P(tx, tz, y1, 1, 1), q01 = P(tx, tz, y1, -1, 1);
+  const L = Math.hypot(tx - bx, y1 - y0, tz - bz);
+  const uW = bayW > 0 ? w / (bayW * 4) : w / UV_METRIC, uD = bayW > 0 ? d / (bayW * 4) : d / UV_METRIC;
+  const vH = floorH > 0 ? L / (floorH * 4) : L / UV_METRIC;
+  const c = s => A.rgb(hex, s);
+  g.pushQuad(...p01, ...p11, ...q11, ...q01, ...c(1.0), uW, vH);
+  g.pushQuad(...p10, ...p00, ...q00, ...q10, ...c(0.94), uW, vH);
+  g.pushQuad(...p00, ...p01, ...q01, ...q00, ...c(0.89), uD, vH);
+  g.pushQuad(...p11, ...p10, ...q10, ...q11, ...c(0.92), uD, vH);
+  if (capTop) g.pushQuad(...q01, ...q11, ...q10, ...q00, ...c(1.05), w / UV_METRIC, d / UV_METRIC);
+}
+
+export function dreamForestElevatorY(el, z) {
+  return el.y0 + (el.y1 - el.y0) * (z - el.z0) / (el.z1 - el.z0);
+}
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -1069,6 +1144,7 @@ const BUILDERS = {
   'seoul-forest': () => import('./heroes/seoul-forest.js').then(m => m.buildSeoulForest),
   'peace-gate': () => import('./heroes/peace-gate.js').then(m => m.buildPeaceGate),
   'botanic-greenhouse': () => import('./heroes/botanic-greenhouse.js').then(m => m.buildBotanicGreenhouse),
+  'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1118,6 +1194,16 @@ function buildFarSilhouette(id, mat) {
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, o.wallK);
     A.polyPrism('glass', R, o.skirt, o.eaveY - o.skirt, 0xc6ccd3, false);
     A.polyDome('glass', R, o.eaveY, o.top - o.eaveY, o.apex[0], o.apex[1], 5, 0xc3cbd4, 0xeef2f6, o.expo);
+  } else if (id === 'dream-forest-tower') {
+    // A06: 사선 코어 + 2단 캔틸레버 매스 + 경사 엘리베이터 샤프트만 (1 call)
+    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, dk = o.deck2;
+    skewBox(A, 'glass', 0, 0, 0, co.leanZ, co.y0, co.y1, co.w, co.d, 0xc9c6bf);
+    for (const d of [o.deck1, dk]) {
+      A.box('glass', 0, d.y0 - 0.8, (d.z0 + d.z1) * 0.5, d.w, d.y1 - d.y0 + 0.8, d.z1 - d.z0, d.ry, 0xb7cfdf, 0, 0, true);
+    }
+    skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0, el.y1, el.w, el.d, 0xc3d8e6);
+    A.box('glass', 0, dk.y1, (dk.z0 + dk.z1) * 0.5, dk.w, o.roofTop - dk.y1, dk.z1 - dk.z0, dk.ry, 0xe4e7ea);
+    A.frustum('glass', 0, o.roofTop, co.leanZ, 0.3, 0.3, 0.1, 0.1, o.mastTop - o.roofTop, 4, 0, 0xd8dde2);
   } else if (id === 'worldcup') {
     A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
   } else {
@@ -1265,6 +1351,16 @@ function buildLandmarkFootprints(lm, gy) {
       out.push(rotPolyFootprint(x, z, kx - kk.w / 2 - 0.1, kx + kk.w / 2 + 0.1, kk.z - kk.d / 2 - 0.1, kk.z + kk.d / 2 + 0.1, o.ry, gy + kk.h + 0.6));
       out.push(rotPolyFootprint(x, z, Math.min(s * pl.x0, s * pl.x1), Math.max(s * pl.x0, s * pl.x1), -pl.d / 2, pl.d / 2, o.ry, gy + pl.h + 0.6));
     }
+    return out;
+  }
+  if (id === 'dream-forest-tower') {
+    // A06: 사선 코어 기단부 로비 · 경사 엘리베이터 하부 승강장 · 교각 3기만 충돌 (기단 광장 0.3m 단차는 보행)
+    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, lb = o.lobby;
+    const out = [
+      makeRectFootprint(x, z, co.w * 0.5 + 0.8, co.d * 0.5, gy + co.y1),
+      makeRectFootprint(x + lb.x, z + (lb.z0 + lb.z1) * 0.5, lb.w * 0.5, (lb.z1 - lb.z0) * 0.5, gy + el.y0 + lb.h + 0.35),
+    ];
+    for (const pz of o.piers) out.push(makeRectFootprint(x + el.x, z + pz, 0.45, 0.45, gy + dreamForestElevatorY(el, pz) - 1.1));
     return out;
   }
   // A10: 서울숲 보행교·호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
@@ -1496,7 +1592,7 @@ export function createLandmarkManager({
         if (e.id === 'peace-gate') {
           for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
         }
-        if (e.id === 'botanic-greenhouse') {
+        if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
           for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
         }
         e.nearLoaded = true;

@@ -37,9 +37,16 @@ function fixtureBlocked(x, z, rx, rz, isBlocked) {
   return false;
 }
 
-// 반환 램프: { x, z, y, yaw, c, hx, hz } — 로컬 +X(헤드 방향) = (cos yaw, −sin yaw) = 차도 쪽, (hx,hz) = 등기구 바로 아래 지점
-export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false }) {
-  const grid = new Map(), lamps = [];
+export function createStreetlightPlacementScratch() {
+  return { grid: new Map(), buckets: [], segments: [], fixtures: [], lamps: [] };
+}
+
+// With scratch supplied, the result and its fixtures are valid until the next call using that scratch.
+// 반환 램프: { x, z, y, yaw, c, hx, hz } — 로컬 +X(헤드 방향) = 차도 쪽, (hx,hz) = 등기구 바로 아래 지점
+export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false },
+  { grid, buckets, segments, fixtures, lamps } = createStreetlightPlacementScratch()) {
+  grid.clear();
+  let bucketCount = 0, segmentCount = 0, lampCount = 0;
   const reach = R + 60;
   for (const { c, w, pts } of roads) {
     if (c > 7) continue;
@@ -49,26 +56,45 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
       const x0 = Math.min(ax, bx) - margin, z0 = Math.min(az, bz) - margin;
       const x1 = Math.max(ax, bx) + margin, z1 = Math.max(az, bz) + margin;
       if (x0 > cx + reach || x1 < cx - reach || z0 > cz + reach || z1 < cz - reach) continue;
-      const segment = { w, ax, az, bx, bz };
+      const segment = segments[segmentCount] ?? (segments[segmentCount] = {});
+      segmentCount++;
+      segment.w = w; segment.ax = ax; segment.az = az;
+      segment.dx = bx - ax; segment.dz = bz - az;
+      segment.lengthSquared = segment.dx * segment.dx + segment.dz * segment.dz;
       for (let gi = Math.floor(x0 / CELL); gi <= Math.floor(x1 / CELL); gi++) {
         for (let gj = Math.floor(z0 / CELL); gj <= Math.floor(z1 / CELL); gj++) {
           const id = key(gi, gj);
-          const bucket = grid.get(id);
-          if (bucket) bucket.push(segment);
-          else grid.set(id, [segment]);
+          let bucket = grid.get(id);
+          if (!bucket) {
+            bucket = buckets[bucketCount] ?? (buckets[bucketCount] = { segments: [], count: 0 });
+            bucketCount++;
+            bucket.count = 0;
+            grid.set(id, bucket);
+          }
+          bucket.segments[bucket.count++] = segment;
         }
       }
     }
   }
   // 차도(폭/2 + PAD) 침범 금지, 교차 도로(평행 아님) 진입부 CROSS 이내 금지
   const clear = (x, z, tx, tz) => {
-    for (const s of grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
-      const [d, L2, dx, dz] = segD(x, z, s), hw = s.w / 2;
+    const bucket = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!bucket) return true;
+    for (let i = 0; i < bucket.count; i++) {
+      const { w, ax, az, dx, dz, lengthSquared: L2 } = bucket.segments[i];
+      const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+      const d = Math.hypot(x - ax - t * dx, z - az - t * dz), hw = w / 2;
       if (d < hw + PAD || (d < hw + CROSS && L2 > 1 && Math.abs(dx * tx + dz * tz) / Math.sqrt(L2) < 0.866)) return false;
     }
     return true;
   };
-  const crowded = (x, z) => lamps.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < GAP * GAP);
+  const crowded = (x, z) => {
+    for (let i = 0; i < lampCount; i++) {
+      const p = fixtures[i];
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 < GAP * GAP) return true;
+    }
+    return false;
+  };
   for (const { c, w, pts, bridge, sidewalkRuns } of roads) {
     if (bridge || (c !== 1 && c !== 2)) continue;
     const sp = SPACING[c], off = w / 2 + CURB;
@@ -82,24 +108,30 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
         const px = ax + tx * (next - s), pz = az + tz * (next - s);
         if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
         if ((requireSidewalk || sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
-        for (const side of c === 1 ? [1, -1] : [Math.round(next / sp) & 1 ? 1 : -1]) {
+        const firstSide = c === 1 || (Math.round(next / sp) & 1) ? 1 : -1;
+        for (let sideIndex = 0; sideIndex < (c === 1 ? 2 : 1); sideIndex++) {
+          const side = sideIndex === 0 ? firstSide : -firstSide;
           const rx = tz * side, rz = -tx * side;
           const x = px - rx * off, z = pz - rz * off;
           if (!clear(x, z, tx, tz) || coverAt(x, z) === 3 || crowded(x, z) ||
               fixtureBlocked(x, z, rx, rz, isBlocked)) {
             continue;
           }
-          lamps.push({
-            x, z, c,
-            y: heightAt(x, z) + (c === 1 ? 0.44 : 0.42),
-            yaw: Math.atan2(-rz, rx),
-            hx: x + rx * ARM, hz: z + rz * ARM,
-          });
-          if (lamps.length >= maxCount) return lamps;
+          const lamp = fixtures[lampCount] ?? (fixtures[lampCount] = {});
+          lamp.x = x; lamp.z = z; lamp.c = c;
+          lamp.y = heightAt(x, z) + (c === 1 ? 0.44 : 0.42);
+          lamp.yaw = Math.atan2(-rz, rx);
+          lamp.hx = x + rx * ARM; lamp.hz = z + rz * ARM;
+          lamps[lampCount++] = lamp;
+          if (lampCount >= maxCount) {
+            lamps.length = lampCount;
+            return lamps;
+          }
         }
       }
       s += L;
     }
   }
+  lamps.length = lampCount;
   return lamps;
 }

@@ -204,6 +204,7 @@ let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let busStopsReal = null;
+let rooftopsReal = null, rooftopsPromise = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -384,7 +385,7 @@ async function ensureSubway() {
       }),
     ]).then(([{ createSubwaySystem }, stationsRaw]) => {
       subwayReal = createSubwaySystem({
-        scene, origin: manifest.origin, heightAt,
+        scene, origin: manifest.origin, heightAt, sampleTerrainPair,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
@@ -458,9 +459,25 @@ async function ensureLandmarks() {
   return landmarksPromise;
 }
 
+async function ensureRooftops() {
+  if (rooftopsReal) return rooftopsReal;
+  if (!rooftopsPromise) {
+    rooftopsPromise = import('./props/rooftop-props.js').then(async ({ createRooftopProps }) => {
+      rooftopsReal = createRooftopProps({
+        scene, manifest, heightAt, streamer, coll,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      await rooftopsReal.readyPromise;
+      rooftopsReal.update(1, st.pos, env.tod);
+      return rooftopsReal;
+    });
+  }
+  return rooftopsPromise;
+}
+
 function ensureAll() {
   return Promise.all([
-    ensureFleet(), ensureAvatar(), ensureTraffic(),
+    ensureFleet(), ensureAvatar(), ensureTraffic(), ensureRooftops(),
     ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(), ensureLandmarks(),
   ]);
 }
@@ -789,7 +806,7 @@ function updateWalk(dt) {
         st.pos.y = roof; st.vy = 0; st.onGround = true;
         fleet.stowParachute(true);
         person.position.copy(st.pos);
-        roofHop(roof);
+        if (!coll.lastRoof?.ledge) roofHop(roof);
         landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
         tankCheck();
       } else if (!fleet.paraOpen) { hopN = 0; hopY = NaN; hopDrop = 0; } // [T49] 낙하산 지면 착지도 콤보 종료
@@ -817,11 +834,12 @@ function updateWalk(dt) {
   const g = roof > terrain ? roof : terrain;
   const wasAir = !st.onGround;
   // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m)
-  if (keys.has('Space') && st.onGround) { st.vy = g === roof && coll.lastRoof?.tank ? 10 : 6; st.onGround = false; }
+  // [FUN-10] 아파트 발코니 디딤판 띠(벽~0.6m) 안에서 3.6m 안쪽 위층 난간이 있으면 외벽 오르기 도약 12(최고점 3.6m)
+  if (keys.has('Space') && st.onGround) { st.vy = g === roof && coll.lastRoof?.tank ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 6; st.onGround = false; }
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); }
+    if (wasAir && g === roof && !coll.lastRoof?.ledge) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); }
     if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
@@ -1042,6 +1060,7 @@ function detectDistrictName(x, z) {
   return detectSeoulDistrict(lat, lon)?.name || null;
 }
 
+const shelV = new THREE.Vector3();
 function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
@@ -1060,7 +1079,13 @@ function updateHud(dt) {
   for (const b of namedB) {
     if (Math.abs(b[0] - x) < 28 && Math.abs(b[1] - z) < 28) { nearName = b[3]; break; }
   }
-  $('near').textContent = (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
+  // [FUN-11] 필로티 건물 1.2m 안 지면에 서 있으면 비·햇빛 피함 표시 (필로티는 입면 표현이라 내부 대신 면 앞 기준)
+  let shel = '';
+  if (st.mode === 'walk' && st.onGround && st.pos.y < heightAt(x, z) + 0.5 && coll.push(shelV.copy(st.pos), 1.2, st.pos.y + 0.5)?.b?.pil) {
+    const wm = weather.mode;
+    shel = wm === 'rain' ? '☂️ 비 피함 · ' : wm === 'snow' ? '☃️ 눈 피함 · ' : env.tod === 'night' ? '' : '⛱️ 햇빛 피함 · ';
+  }
+  $('near').textContent = shel + (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
   zeroHitch.updateLabels(labels, camera, !!photo, vistaT > 0 ? 10 : 8);
 }
@@ -1117,6 +1142,7 @@ $('start').onclick = () => {
   } catch {}
   void ensureSubway();
   void ensureTraffic();
+  void ensureRooftops();
   void ensureFleet();
   void ensureLandmarks();
   toast('📍 서울 25구 전역 개통 — U 지하철 · J 퀘스트·도감 · V 차고·항공 · N 날씨·바람길 · M 큰지도');
@@ -1141,9 +1167,10 @@ function loop() {
   streamer.update(st.pos, velVec, false, camera);
   zones.update(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
-  hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod);
+  hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
   busStopsReal?.update(dt, st.pos, env.tod);
+  rooftopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
@@ -1170,6 +1197,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
     busStopsReal?.update(dt, st.pos, env.tod);
+    rooftopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -1190,8 +1218,9 @@ window.__game = {
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
+  get rooftops() { return rooftopsReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

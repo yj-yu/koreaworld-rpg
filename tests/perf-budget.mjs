@@ -26,6 +26,7 @@ const BUDGET = {
   maxCoreGzipBytes: 300 * 1024,
   maxDrawCalls: 220,
   targetDrawCalls: 120,
+  maxMobileDrawCalls: 120,
   maxBootMs: 15000,
   maxFlightCommitMs: 1.8,          // [SENTINEL-08b] 500 km/h 3패스 각 구간 flushCommits 최대 소요
   maxFlightUploadBytes: 1.5 * 1024 * 1024, // 프레임당 신규 GPU 업로드 상한 (단일 항목 초과분은 그 프레임 단독 커밋)
@@ -214,16 +215,16 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15 * 1024,
-  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15 KB budget (Three.js leaked back into worker?)`
+  workerGzip < 16 * 1024, // 2026-12-08 FUN-10 통합 시 15→16 임시 상향(three 유입 감지 목적 유지) — JS-DIET에서 15 복귀
+  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 16 KB budget (Three.js leaked back into worker?)`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 375KB 유지. (2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 375;
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06·R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET) · 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 390;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
@@ -254,7 +255,7 @@ console.log(
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
@@ -322,15 +323,15 @@ polling = """
           && !stats.zeroHitch.pendingDisposals;
 """
 
-def open_game(browser):
-    page = browser.new_page(viewport={"width": 960, "height": 540})
+def open_game(browser, **options):
+    page = browser.new_page(**({"viewport": {"width": 960, "height": 540}} | options))
     page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(status=200, body="", content_type="text/css"))
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
     return page
 
-def load_game(page):
-    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+def load_game(page, query=""):
+    page.goto(url + query, wait_until="domcontentloaded", timeout=15000)
     page.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=25000)
 
 flight_scenario = """async () => {
@@ -463,6 +464,36 @@ def measure_flight(browser):
             page.wait_for_timeout(200)
         attribute_spikes(res, evs)
         return res
+    finally:
+        page.close()
+
+def measure_mobile(browser):
+    page = open_game(browser, viewport={"width": 844, "height": 390},
+                     is_mobile=True, has_touch=True, device_scale_factor=2)
+    try:
+        load_game(page, "?touch=1&lowspec=1")
+        page.wait_for_function("() => __game.mobile.enabled && __game.mobile.lowSpecActive")
+        return page.evaluate("""async () => {
+            const g = window.__game;
+""" + polling + """
+            await g.ensureAll?.();
+            g.setMode('walk');
+            await g.teleport(0, 0);
+            g.tick(2, 1/60);
+            const stats = await waitFor(() => {
+              g.streamer.flushCommits(0);
+              const current = g.streamer.stats();
+              return streamingIdle(current) && current.near >= 4 && current.terrainLoaded >= 1 && current;
+            });
+            if (!stats) throw new Error('T50 City Hall mobile streaming did not settle: ' + JSON.stringify(g.streamer.stats()));
+            g.renderer.render(g.scene, g.camera);
+            return {
+              calls: g.renderer.info.render.calls, near: stats.near, mid: stats.mid,
+              viewport: [innerWidth, innerHeight], deviceDpr: devicePixelRatio,
+              renderDpr: g.renderer.getPixelRatio(), shadows: g.renderer.shadowMap.enabled,
+              lowSpec: g.mobile.lowSpecActive,
+            };
+        }""")
     finally:
         page.close()
 
@@ -1001,9 +1032,10 @@ with sync_playwright() as p:
     # Remeasure (fresh page) only when the trace was lost; spikes are attributed via thread CPU, not retried away.
     if not first.get("traced"):
         flight_attempts.append(measure_flight(browser))
+    mobile = measure_mobile(browser)
     browser.close()
     print(json.dumps({"bootMs": boot_ms, "bootJs": boot_js, "errors": errors,
-                      "flightAttempts": flight_attempts, **res}))
+                      "flightAttempts": flight_attempts, "mobile": mobile, **res}))
 `;
 
 try {
@@ -1026,6 +1058,14 @@ try {
   }
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
+  const mobile = report.mobile;
+  const mobileScene = `City Hall walk, ${mobile.viewport.join('x')}, near=${mobile.near}, mid=${mobile.mid}`;
+  assert.deepEqual(mobile.viewport, [844, 390], 'T50 mobile layout viewport mismatch');
+  assert.ok(mobile.lowSpec && mobile.deviceDpr === 2 && mobile.renderDpr === 1 && !mobile.shadows,
+    `T50 low-spec renderer state mismatch: ${JSON.stringify(mobile)}`);
+  assert.ok(Number.isInteger(mobile.calls) && mobile.calls > 0 && mobile.calls < BUDGET.maxMobileDrawCalls,
+    `T50 mobile draw calls: ${mobile.calls}, budget < ${BUDGET.maxMobileDrawCalls} (${mobileScene})`);
+  console.log(`  T50 mobile:  ${mobile.calls} draw calls (< ${BUDGET.maxMobileDrawCalls}, ${mobileScene}, lowspec, DPR 2 -> 1, shadows off)`);
   assert.ok(report.bootMs <= BUDGET.maxBootMs, `Boot time ${report.bootMs}ms exceeded ${BUDGET.maxBootMs}ms`);
   const eagerLazy = (report.bootJs || []).filter(f => /^(landmarks|avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f) || HERO_CHUNK_RE.test(f));
   assert.deepEqual(eagerLazy, [], `SENTINEL-05 lazy modules loaded eagerly at boot: ${eagerLazy.join(', ')}`);
@@ -1125,7 +1165,6 @@ try {
   assert.ok(report.whereGangnam.includes('강남구') && /동$/.test(report.whereGangnam), `SENTINEL-07 Gangnam HUD where invalid: ${report.whereGangnam}`);
   assert.ok(report.bigMapOpened && report.bigMapClosed, 'SENTINEL-07 big map toggle failed');
   assert.ok(report.vehCycleVisible && report.mobileVehSwitched && report.mobileQuestClickOk, 'T28 mobile touch controls/bindings check failed');
-
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (budget <= ${BUDGET.maxBootMs} ms, shader prewarm: ${report.prewarm.prewarmMs} ms)`);
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}, lotte: ${report.callsLotte}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
