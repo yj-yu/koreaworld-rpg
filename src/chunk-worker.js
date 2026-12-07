@@ -647,7 +647,10 @@ function buildChunkMesh(buf, lod) {
           const px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45;
           const sz = 1.2 + hv * 0.8;
           if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4)) {
-            box(wallB, px, top, pz, sz, 1.0 + hv * 0.6, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
+            const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
+            box(wallB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
+            // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
+            coll.push({ pts: [px - hs, pz - hs, px + hs, pz - hs, px + hs, pz + hs, px - hs, pz + hs], x0: px - hs, z0: pz - hs, x1: px + hs, z1: pz + hs, top: top + th, tank: 1 });
           }
         }
         if (rnd(Math.round(cx * 23), Math.round(cz * 29)) < ROOFTOP_AC_P) {

@@ -740,6 +740,21 @@ function roofHop(roof) {
   toast(`🦘 옥상 연속 착지 ×${hopN}${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
 }
 
+// [FUN-07] 옥상 물탱크 정복: 처음 올라선 물탱크마다 1개(위치 키로 구분, 최대 500개 저장)
+const TANK_KEY = 'seoulworld.tanks.v1';
+let tanks = null;
+function tankCheck() {
+  const b = coll.lastRoof;
+  if (!b?.tank) return;
+  if (!tanks) { try { tanks = JSON.parse(localStorage.getItem(TANK_KEY) || '[]') || []; } catch { tanks = []; } }
+  const key = Math.round(b.x0) + ',' + Math.round(b.z0);
+  if (tanks.includes(key)) return;
+  tanks.push(key);
+  if (tanks.length > 500) tanks.shift();
+  try { localStorage.setItem(TANK_KEY, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
+  toast(`🛢️ 물탱크 정복! · ${tanks.length}개째`);
+}
+
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
 const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
 let roofRecords = null;
@@ -770,6 +785,7 @@ function updateWalk(dt) {
         person.position.copy(st.pos);
         roofHop(roof);
         landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
+        tankCheck();
       }
       return;
     }
@@ -798,7 +814,7 @@ function updateWalk(dt) {
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof) { roofHop(roof); landedOnRoof(roof, terrain); }
+    if (wasAir && g === roof) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); }
     if (g !== roof) { hopN = 0; hopY = NaN; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);

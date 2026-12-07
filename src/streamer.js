@@ -469,6 +469,7 @@ export class ChunkCollider {
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
+    this.lastRoof = null;
   }
   setChunk(key, list) {
     const c = key.indexOf(',');
@@ -525,6 +526,7 @@ export class ChunkCollider {
   roofAt(x, z, y, step = 0.6) {
     const tx = Math.floor(x / CHUNK_SIZE), tz = Math.floor(z / CHUNK_SIZE);
     let best = -Infinity;
+    this.lastRoof = null; // [FUN-07] 마지막으로 찾은 옥상 항목(물탱크 tank 플래그 확인용)
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
       if (!list) continue;
@@ -537,7 +539,7 @@ export class ChunkCollider {
           const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
           if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
         }
-        if (inside) best = b.top;
+        if (inside) { best = b.top; this.lastRoof = b; }
       }
     }
     return best;
