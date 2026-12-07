@@ -204,6 +204,7 @@ let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let streetPolesReal = null; // [T59] 골목 전봇대
+let projSignsReal = null; // [T63] 돌출 간판
 let busStopsReal = null;
 let univOnline = null;
 
@@ -353,6 +354,12 @@ async function ensureTraffic() {
       import('./street-poles.js').then(({ createStreetPoles }) => { // [T59] 골목 전봇대(절차적 추정) — 별도 지연 청크
         streetPolesReal = createStreetPoles({
           scene, manifest, heightAt, streamer, coll,
+          isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+        });
+      });
+      import('./projecting-signs.js').then(({ createProjectingSigns }) => { // [T63] 돌출 간판(절차적 추정) — 별도 지연 청크
+        projSignsReal = createProjectingSigns({
+          scene, heightAt, streamer, coll,
           isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
         });
       });
@@ -1151,6 +1158,7 @@ function loop() {
   hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod);
   streetlightsReal?.update(dt, st.pos, env.tod);
   streetPolesReal?.update(dt, st.pos); // [T59]
+  projSignsReal?.update(dt, st.pos); // [T63]
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
@@ -1178,6 +1186,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
     streetPolesReal?.update(dt, st.pos); // [T59]
+    projSignsReal?.update(dt, st.pos); // [T63]
     busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
@@ -1199,6 +1208,7 @@ window.__game = {
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
   get streetPoles() { return streetPolesReal; }, // [T59]
+  get projSigns() { return projSignsReal; }, // [T63]
   get busStops() { return busStopsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
