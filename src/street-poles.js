@@ -17,6 +17,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
 
 export const POLE = { H: 10, SPACING: 35, START: 17, EDGE: 1.2, JUNCTION: 8, TRANSFORMER_P: 0.25, CLS: [4, 5, 6] };
+// [T59b] 전선: 같은 길 다음 기둥(≤45m) 쌍, 완목 끝(±0.8m, 지상 9.3m) 2가닥, 처짐 = 경간 × 3%(현수선 포물선 근사), 6분할
+export const WIRE = { MAX: 45, ARM: 0.8, Y: POLE.H - 0.7, SAG: 0.03, SEG: 6 };
 const CELL = 20, key = (i, j) => i * 100003 + j;
 const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -63,7 +65,7 @@ export function placePoles({ roads, index = roads, cx = 0, cz = 0, R = Infinity,
   for (const r of roads) {
     if (!POLE.CLS.includes(r.c) || r.bridge || !r.pts || r.pts.length < 2) continue;
     const side = hash(r.pts[0][0], r.pts[0][1]) < 0.5 ? 1 : -1, off = r.w / 2 + POLE.EDGE;
-    let a = POLE.START;
+    let a = POLE.START, last = null; // [T59b] last: 이 길에서 직전에 선 기둥
     for (let i = 1; i < r.pts.length && out.length < maxCount; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.01) continue;
@@ -79,7 +81,9 @@ export function placePoles({ roads, index = roads, cx = 0, cz = 0, R = Infinity,
         const endNear = (ex, ez, s) => Math.hypot(ex - x, ez - z) < J && !(Math.abs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Math.hypot(e[0] - ex, e[1] - ez) < 0.5));
         if (near(qx, qz, J, s => s.r !== r && (Math.abs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
         if (isBlocked(x, z)) continue;
-        out.push({ x, y: heightAt(x, z), z, yaw: Math.atan2(-nz, nx), tr: hash(x, z) < POLE.TRANSFORMER_P });
+        const p = { x, y: heightAt(x, z), z, yaw: Math.atan2(-nz, nx), tr: hash(x, z) < POLE.TRANSFORMER_P };
+        if (last && Math.hypot(x - last.x, z - last.z) <= WIRE.MAX) p.prev = last; // [T59b] 전선 쌍(생략된 후보가 끼면 70m라 자동으로 끊김)
+        out.push(last = p);
       }
       a -= L;
     }
@@ -132,6 +136,17 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
   mesh.receiveShadow = true;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(mesh);
+  // [T59b] 전선: LineSegments 1개(기본 LineBasicMaterial, DC +1), 정점 버퍼는 최대치로 한 번 할당 후 drawRange로 개수 조절
+  const wirePos = new Float32Array(maxCount * WIRE.SEG * 12);
+  const wireGeo = new THREE.BufferGeometry();
+  wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePos, 3).setUsage(THREE.DynamicDrawUsage));
+  wireGeo.setDrawRange(0, 0);
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x1c1d1f });
+  const wires = new THREE.LineSegments(wireGeo, wireMat);
+  wires.name = 'street-pole-wires';
+  wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
+  scene.add(wires);
+  let wireN = 0;
 
   const matrix = new THREE.Matrix4(), morph = { morphTargetInfluences: [0] };
   // setMorphAt은 첫 호출 때 morph 텍스처를 그 순간의 count 행으로 만든다 → maxCount 행으로 한 번 미리 할당
@@ -172,6 +187,24 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
       gates.some(q => Math.abs(x - q.x) < 14 && Math.abs(z - q.z) < 6) ||
       (g.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(b => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4 && (pip(x, z, b.pts) || edge(x, z, b.pts)));
     const poles = placePoles({ roads: own, index: nb, heightAt, isBlocked });
+    // [T59b] 전선 정점(청크 캐시): 선 중점이 충돌체(건물·물탱크) 안이면 그 쌍 생략
+    //   + 지시보다 엄격히: 두 가닥 각 11점(1/12 간격) 중 그 지점 전선 높이보다 높은 충돌체 안에 든 점이 있으면 생략(전선 아래 낮은 건물은 허용)
+    const inColl = (x, z, y) => (g.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.top > y && pip(x, z, b.pts));
+    for (const p of poles) {
+      const q = p.prev;
+      if (!q) continue;
+      const sag = WIRE.SAG * Math.hypot(p.x - q.x, p.z - q.z), wy = t => q.y + (p.y - q.y) * t + WIRE.Y - sag * 4 * t * (1 - t);
+      if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity) || [-WIRE.ARM, WIRE.ARM].some(e => { const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, dx = p.x + Math.cos(p.yaw) * e - ax, dz = p.z - Math.sin(p.yaw) * e - az; for (let k = 1; k < 12; k++) if (inColl(ax + dx * k / 12, az + dz * k / 12, wy(k / 12))) return true; return false; })) continue;
+      const v = p.wire = new Float32Array(WIRE.SEG * 12);
+      let o = 0;
+      for (const e of [-WIRE.ARM, WIRE.ARM]) {
+        const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, ay = q.y + WIRE.Y;
+        const bx2 = p.x + Math.cos(p.yaw) * e, bz2 = p.z - Math.sin(p.yaw) * e, by = p.y + WIRE.Y;
+        for (let k = 0; k < WIRE.SEG; k++) for (const t of [k / WIRE.SEG, (k + 1) / WIRE.SEG]) {
+          v[o++] = ax + (bx2 - ax) * t; v[o++] = ay + (by - ay) * t - sag * 4 * t * (1 - t); v[o++] = az + (bz2 - az) * t;
+        }
+      }
+    }
     cache.set(`${tx},${tz}`, { own: own[0], sig, poles });
     return poles;
   }
@@ -189,6 +222,14 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
       mesh.setMorphAt(i, morph);
     });
     mesh.count = placed.length;
+    // [T59b] 이번 반경에 둘 다 놓인 쌍만 전선 복사
+    const on = new Set(placed);
+    wireN = 0;
+    for (const p of placed) if (p.wire && on.has(p.prev)) { wirePos.set(p.wire, wireN * p.wire.length); wireN++; }
+    wireGeo.setDrawRange(0, wireN * WIRE.SEG * 4);
+    wireGeo.attributes.position.addUpdateRange?.(0, wireN * WIRE.SEG * 12);
+    wireGeo.attributes.position.needsUpdate = true;
+    wireGeo.boundingSphere.center.set(x, heightAt(x, z), z); wireGeo.boundingSphere.radius = radius + 60;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.morphTexture) mesh.morphTexture.needsUpdate = true;
     mesh.computeBoundingSphere();
@@ -205,16 +246,20 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
       rebuild(p.x, p.z);
     }
     mesh.visible = mesh.count > 0;
+    wires.visible = wireN > 0;
   }
 
   return {
     mesh, update,
     get poles() { return placed; },
+    get wireCount() { return wireN; }, // [T59b] 전선 쌍 수(쌍당 2가닥)
+    wires,
     dispose() {
       if (disposed) return;
       disposed = true;
       scene.remove(mesh);
       mesh.dispose(); geo.dispose(); mat.dispose();
+      scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; // [T59b]
       placed = []; cache.clear();
     },
   };
