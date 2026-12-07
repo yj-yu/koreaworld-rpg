@@ -521,7 +521,7 @@ function buildChunkMesh(buf, lod) {
     const W = (glass && isNear) ? glassB : wallB;
     const bay = glass ? 1.6 : k === 1 ? 3.0 : k === 3 ? 3.6 : 3.3;
     const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
-    const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
+    const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5; // [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터)
     const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     const cop = glass ? COPING_GLASS : wc;
@@ -580,6 +580,7 @@ function buildChunkMesh(buf, lod) {
         if (street(mx + nx * 4, mz + nz * 4, 2) || street(mx + nx * 10, mz + nz * 10, 2) || street(mx + nx * 16, mz + nz * 16, 1)) {
           const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
           const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
+          if (k === 6) sc.fill(0.2); // [T58] 공장 도로면 1층: 같은 셔터 텍스처를 무채색 회색으로 → 화물 셔터·출입구(절차적 추정)
           const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, vb);
           const Bv = shopB.v(xj, base, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, vb);
           const Cv = shopB.v(xj, st, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, 1);
