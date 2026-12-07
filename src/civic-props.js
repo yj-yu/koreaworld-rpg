@@ -51,6 +51,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, nr }) 
     }
     if (h < 6 || top - (gmin - 1.2) <= 6) continue; // 워커 detailFacade
     const floor = k < 2 ? 2.9 : glass ? 3.8 : 3.6, fh = top - 0.9 - gc, fA = fh > floor * 0.6 ? fh / Math.max(1, Math.round(fh / floor)) : floor;
+    let D; // [BLDG-A5au] 학교·업무 현관 캐노피를 놓았음(전 break 대신 — 뒤 변도 담은 돎)
     for (let i = 0; i < n; i++) {
       const [xi, zi, dx, dz, L, xj, zj] = edge(P, i, n);
       if (L < 12) continue;
@@ -61,27 +62,26 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, nr }) 
       //   → 같은 건물 담끼리 안 겹침, 더 급한 오목은 아래 검사가 자기 건물로 거름 · 볼록 모서리는 빈 채), ≤ 4m 조각
       //   조각마다 기존 free(rect4) 9점 검사(길 c ≤ 7·이웃 3×3 건물 안) — 담 선 ±0.3m 띠라 몸체(0.19m)에서 길·건물까지 여유
       //   몸체 = 조각 중심 지반 − 0.6에서 높이 2.1(지상 ~1.5m, 4m 조각 안 경사 ±0.3m까지 매립·뜸 없음) · 색 W5(밝은 블록/적벽돌, 해시) · 충돌체 없음(보행 통과) · 대문 틈 없음 · 표시 반경 200m(항목 r)
-      const f = onRoad(qx + nx * 3, qz + nz * 3, 2);
-      if (nr && k < 5 && f) {
-        const W = L - 3.4, m = Math.ceil(W / 4), l = W / m;
-        for (let j = 0; j < m; j++) {
-          const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
-          if (free(rect4(wx, wz, l / 2, 0.3, ux, uz))) add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | 0], ux, uz, 200);
-        }
-      }
+      const f = onRoad(qx + nx * 3, qz + nz * 3, 2), T = []; // [BLDG-A5au] T: 이 변에 놓은 캐노피 [변 위 t, 반폭 + 0.5m](아파트 1.6+0.5 · 학교 2.5+0.5)
       if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9 — 워커 식, [BLDG-A5z] A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽 — 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
-        if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Math.min(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
+        if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Math.min(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
           // [BLDG-A5ak] 단지 안 주차 구획선(B31 1위 중 구획선만, 절차적 추정 — 실제 주차장 배치 데이터 없음): 현관 칸(캐노피 자리, 약 24m 간격)마다 ±10m에 2.5m 간격 흰 선 9줄(8대),
           //   벽 앞 3.5~8.5m(캐노피 끝 약 2.4m보다 바깥). 선 = civic 단위 상자 0.12 × 0.03 × 5m([BLDG-A5al] 10cm는 연석처럼 보여 3cm)(같은 메시·색 AC, DC 0)를 선마다 따로: 얇은 rect4 9점 + [BLDG-A5al] 옆 ±2.5m·길이 1/4 지점 rect4 9점(선 위 1/4 점 = 9점 사이 건물 모서리 7건, 옆 2.5m = V자 동 오목부에서 맞은편 변 캐노피(변 앞 ≤ 2.4m)와 겹치던 1건)이 차도(c ≤ 7) 밖·건물 밖이고
           //   [BLDG-A5ap] 선 범위 = 칸 중심 ±min(10, 칸 간격 m/2 − 1.25) — 이웃 칸 끝 선끼리 최소 한 칸(2.5m) 떨어짐. 예전 ±10은 칸 간격 m ≤ 22.5에서 이웃 칸 선과 0~2.4m로 붙거나 같은 자리에 두 번(A5ao nit). 리드 안 m/2 − 0.1은 0.2~2.4m 쌍 418건이 남아 1.25로
           //   모서리 4점 + 중심 + 양끝 중점 7점의 지면 차 < 0.05m([BLDG-A5al] 0.1에서)일 때만(지형 삼각형이 선 가운데에서 꺾여도 뜨지 않게), 윗면 = 그 최고점 +2cm(밑면 −1cm) — 선마다 지면 높이를 따로 잡아 경사를 따라감
           for (let e = -10; e <= 10; e += 2.5) if (Math.abs(e) <= m / 2 - 1.25) { const R = rect4(px + ux * e + nx * 4.8, pz + uz * e + nz * 4.8, 0.06, 2.5, ux, uz), Y = [0, 2, 4, 6, 8, 14, 16].map(i => heightAt(R[i], R[i + 1])), y = Math.max(...Y); y - Math.min(...Y) < 0.05 && free(R) && free(rect4(R[8], R[9], 2.5, 1.25, ux, uz)) && add(R[8], y - 0.01, R[9], 0.12, 0.03, 5, AC, ux, uz); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
-        continue;
+      } else if (!D && f && free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) {
+        add(qx, Math.max(gc + fA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC, ux, uz); T.push([L / 2, 3]); D = 1;
+        if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Math.max(...[0, 2, 4, 6].map(i => heightAt(R[i], R[i + 1]))), pz, 0.15, 9, 0.15, AC); }
       }
-      if (!f || !free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) continue;
-      add(qx, Math.max(gc + fA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC, ux, uz);
-      if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Math.max(...[0, 2, 4, 6].map(i => heightAt(R[i], R[i + 1]))), pz, 0.15, 9, 0.15, AC); }
-      break;
+      // [BLDG-A5au] 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important — 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
+      if (nr && k < 5 && f) {
+        const W = L - 3.4, m = Math.ceil(W / 4), l = W / m;
+        for (let j = 0; j < m; j++) {
+          const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
+          if (!T.some(([c, w]) => Math.abs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz))) add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | 0], ux, uz, 200);
+        }
+      }
     }
   }
   return out;
