@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 09:03Z #53 T55 pass | ~10m | 창 간격 다양화(다세대·상업·공공 0.8~1.15배, 12m+ 공장 띠창), worker +32B. audit 0건, perf PASS. worker 가드 상향 시도는 자동 승인 거부 → BLOCKED(사용자 결정).
 - 2026-12-07 08:58Z #52 T53 pass | ~20m | DC 105(shot 101/avatar 120/campus 50/lotte 69) | 다세대 골목 1층 상가 띠 축소(감사 1위, 약 31.6만 동 대상)·벽돌색 비중 상향. 전후 비교컷으로 골목 주택가화·대로 상가 유지 확인. audit 0건, perf PASS, totalJS 359.4KB. 근거: 하위 에이전트 bldg-b 감사(feat/bldg-civic docs/ralph/agents/feat-bldg-civic.md).
 - 2026-12-07 08:43Z #51b T52 pass | ~15m | DC 105(shot 98/avatar 123/campus 50/lotte 69) | reviewer 재검토 important 3건 수정(모임지붕 끝면 평면식, 건물 식별 콤보, 실제 pitch 시선 판정). audit 0건, perf PASS, totalJS 359.4KB.
 - 2026-12-07 08:38Z #51 T49 pass | ~30m | DC 105(shot 98/avatar 123/campus 48/lotte 69)/Near9+Mid6(2624) | reviewer(Codex) 리뷰 important 6건 중 5건+nit 1건 수정(경사 지붕 착지·콤보 판정·낙하산 초기화·저장 값 검증·shot 시야 판정·det 거리), 1건(모바일 DC 게이트)은 정책이라 BLOCKED. audit 0건, perf PASS, totalJS 359.3KB. 병행: 하위 에이전트 bldg-a/b/c 브랜치 작업 중.
