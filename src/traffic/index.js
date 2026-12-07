@@ -473,7 +473,8 @@ export function buildRoadGraph(mapRoads, places, zones) {
   return { nodes, edges, lights, busStops, edgeBuckets, BUCKET, cellKey, maskedHanEdges };
 }
 
-function sampleEdgeAt(edge, s, out) {
+function sampleEdgeAt(edge, motion, out) {
+  const s = motion[DISTANCE];
   const P = edge.pts, C = edge.cumLen, n = C.length;
   const clamped = s <= 0 ? 0 : s >= edge.totalLen ? edge.totalLen : s;
   let idx = 0;
@@ -487,10 +488,10 @@ function sampleEdgeAt(edge, s, out) {
   const ax = P[idx * 2], az = P[idx * 2 + 1];
   const bx = P[(idx + 1) * 2], bz = P[(idx + 1) * 2 + 1];
   const tx = (bx - ax) / seg, tz = (bz - az) / seg;
-  out.cx = ax + (bx - ax) * t;
-  out.cz = az + (bz - az) * t;
-  out.tx = tx;
-  out.tz = tz;
+  out[0] = ax + (bx - ax) * t;
+  out[1] = az + (bz - az) * t;
+  out[2] = tx;
+  out[3] = tz;
 }
 
 // 28초 신호 주기: 0~10.5s 녹색(0), 10.5~13s 황색(1), 13~28s 적색(2)
@@ -501,6 +502,17 @@ function signalPhaseState(light, simTime, axis) {
   if (local < 13.2) return 1; // YELLOW
   return 2;                   // RED
 }
+
+// Keep simulation doubles unboxed and preserve the diagnostic agents API.
+const AGENT_MOTION = ['s', 'speed', 'dwellT', 'stopCooldown', 'x', 'y', 'z', 'tx', 'tz', 'yaw', 'pitch'];
+const [DISTANCE, SPEED, DWELL, STOP_COOLDOWN, X, Y, Z, TX, TZ, YAW, PITCH] = AGENT_MOTION.map((_, index) => index);
+const PITCH_RISE = AGENT_MOTION.length;
+const MATRIX_PITCH = PITCH_RISE + 1, MATRIX_YAW = MATRIX_PITCH + 1;
+const motionFields = Object.fromEntries(AGENT_MOTION.map((name, index) => [name, {
+  enumerable: true,
+  get() { return this.motion[index]; },
+  set(value) { this.motion[index] = value; },
+}]));
 
 export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, st, onToast, onRideChange }) {
   const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
@@ -642,7 +654,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let i = 0; i < count; i++) {
       const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null;
       const route = routePool ? routePool[i % routePool.length] : null;
-      agents.push({
+      const motion = new Float64Array(MATRIX_YAW + 1);
+      motion[TZ] = 1;
+      motion[PITCH_RISE] = NaN;
+      motion[MATRIX_PITCH] = NaN;
+      motion[MATRIX_YAW] = NaN;
+      const agent = {
         kind,
         slot: i,
         isBus,
@@ -650,20 +667,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         lineName: route ? route.name : '',
         headwayMin: route ? route.headwayMin : 0,
         edge: null,
-        s: 0,
-        speed: 0,
         maxSpeed: isBus ? 11.5 : (13.0 + (i % 4) * 1.4),
-        dwellT: 0,
-        stopCooldown: 0,
-        x: 0,
-        y: 0,
-        z: 0,
-        tx: 0,
-        tz: 1,
-        yaw: 0,
-        pitch: 0,
         active: false,
-      });
+      };
+      Object.defineProperty(agent, 'motion', { value: motion });
+      Object.defineProperties(agent, motionFields);
+      agents.push(agent);
     }
   };
   addGroupAgents('blueBus', COUNTS.blueBus, true, 'blue');
@@ -674,7 +683,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   // 후보 도로 간선 검색 (스트리밍 버블 내부에서 무할당 샘플링)
   const _candEdges = [];
-  const _sampleOut = { cx: 0, cz: 0, tx: 0, tz: 1 };
+  const _sampleOut = new Float64Array(4);
   const terrainPair = new Float64Array(4);
   let simTime = 0;
   let ridingAgent = null;
@@ -727,20 +736,21 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const e = pickSpawnEdge(px, pz, ag.isBus, salt);
     if (!e) { ag.active = false; ag.edge = null; return; }
     ag.edge = e;
-    ag.s = e.totalLen * (0.15 + 0.65 * hashSeed(salt, e.id));
-    ag.speed = ag.maxSpeed * 0.6;
-    ag.dwellT = 0;
-    ag.stopCooldown = 5;
+    ag.motion[DISTANCE] = e.totalLen * (0.15 + 0.65 * hashSeed(salt, e.id));
+    ag.motion[SPEED] = ag.maxSpeed * 0.6;
+    ag.motion[DWELL] = 0;
+    ag.motion[STOP_COOLDOWN] = 5;
     ag.active = true;
-    sampleEdgeAt(e, ag.s, _sampleOut);
+    sampleEdgeAt(e, ag.motion, _sampleOut);
     const laneOff = Math.min(3.1, Math.max(1.2, e.width * 0.22));
-    ag.x = _sampleOut.cx - _sampleOut.tz * laneOff;
-    ag.z = _sampleOut.cz + _sampleOut.tx * laneOff;
-    ag.y = surfY(ag.edge, ag.x, ag.z);
-    ag.tx = _sampleOut.tx;
-    ag.tz = _sampleOut.tz;
-    ag.yaw = Math.atan2(ag.tx, ag.tz);
-    ag.pitch = 0;
+    ag.motion[X] = _sampleOut[0] - _sampleOut[3] * laneOff;
+    ag.motion[Z] = _sampleOut[1] + _sampleOut[2] * laneOff;
+    ag.motion[Y] = surfY(ag.edge, ag.motion[X], ag.motion[Z]);
+    ag.motion[TX] = _sampleOut[2];
+    ag.motion[TZ] = _sampleOut[3];
+    ag.motion[YAW] = Math.atan2(ag.motion[TX], ag.motion[TZ]);
+    ag.motion[PITCH] = 0;
+    ag.motion[PITCH_RISE] = NaN;
   }
 
   function chooseNextEdge(ag, cur) {
@@ -830,16 +840,30 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   function writeInstanceMatrix(ag) {
     const im = meshes[ag.kind];
+    const motion = ag.motion;
     if (!ag.active) {
+      motion[MATRIX_PITCH] = NaN;
+      motion[MATRIX_YAW] = NaN;
       _pos.set(0, -9999, 0);
       _q.identity();
       _m4.compose(_pos, _q, _zeroScale);
       im.setMatrixAt(ag.slot, _m4);
       return;
     }
-    _euler.set(ag.pitch, ag.yaw, 0);
+    const pitch = motion[PITCH], yaw = motion[YAW];
+    if (Object.is(pitch, motion[MATRIX_PITCH]) && Object.is(yaw, motion[MATRIX_YAW])) {
+      const offset = ag.slot * 16 + 12;
+      const matrix = im.instanceMatrix.array;
+      matrix[offset] = motion[X];
+      matrix[offset + 1] = motion[Y];
+      matrix[offset + 2] = motion[Z];
+      return;
+    }
+    motion[MATRIX_PITCH] = pitch;
+    motion[MATRIX_YAW] = yaw;
+    _euler.set(pitch, yaw, 0);
     _q.setFromEuler(_euler);
-    _pos.set(ag.x, ag.y, ag.z);
+    _pos.set(motion[X], motion[Y], motion[Z]);
     _m4.compose(_pos, _q, _scale);
     im.setMatrixAt(ag.slot, _m4);
   }
@@ -859,7 +883,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
       if (!ag.active || !ag.isBus) continue;
-      const d = Math.hypot(ag.x - pos.x, ag.z - pos.z);
+      const d = Math.hypot(ag.motion[X] - pos.x, ag.motion[Z] - pos.z);
       if (d < bd) { bd = d; best = { agent: ag, dist: d, lineNo: ag.lineNo, lineName: ag.lineName, headwayMin: ag.headwayMin }; }
     }
     return best;
@@ -870,7 +894,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ridingAgent) {
       const ag = ridingAgent;
       ridingAgent = null;
-      const gx = ag.x - ag.tz * 2.5, gz = ag.z + ag.tx * 2.5;
+      const gx = ag.motion[X] - ag.motion[TZ] * 2.5, gz = ag.motion[Z] + ag.motion[TX] * 2.5;
       st.pos.set(gx, surfY(ag.edge, gx, gz), gz);
       st.vy = 0;
       st.onGround = true;
@@ -896,12 +920,106 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   function obstacleSpeed(ag, ox, oz, radius, targetSpeed) {
-    const dx = ox - ag.x, dz = oz - ag.z;
+    const dx = ox - ag.motion[X], dz = oz - ag.motion[Z];
     const distanceSquared = dx * dx + dz * dz;
     if (distanceSquared >= radius * radius || distanceSquared <= 0.01) return targetSpeed;
     const distance = Math.sqrt(distanceSquared);
-    const forward = (dx * ag.tx + dz * ag.tz) / distance;
+    const forward = (dx * ag.motion[TX] + dz * ag.motion[TZ]) / distance;
     return forward > 0.65 ? Math.min(targetSpeed, distance < 6.5 ? 0 : (distance - 5) * 1.1) : targetSpeed;
+  }
+
+  function advanceAgentSpeed(ag, e, i, dt, px, pz, playerCarPos) {
+    let targetSpd = ag.maxSpeed;
+
+    // 1) 정류장 접근 정차 판정
+    if (ag.isBus && e.stopS > 0 && ag.motion[STOP_COOLDOWN] <= 0) {
+      const toStop = e.stopS - ag.motion[DISTANCE];
+      if (toStop >= 0 && toStop < 18) {
+        if (toStop < 1.8) {
+          ag.motion[DWELL] = 3.0;
+          ag.motion[STOP_COOLDOWN] = 28;
+          ag.motion[SPEED] = 0;
+          targetSpd = 0;
+          if (ag === ridingAgent) onToast?.(`🚏 ${e.stopName} 정차 (${ag.lineNo}번)`);
+        } else {
+          targetSpd = Math.min(targetSpd, Math.max(2.5, toStop * 0.6));
+        }
+      }
+    }
+
+    // 2) 교차로 적색/황색 신호 정지선 준수
+    if (e.endLight >= 0) {
+      const rem = e.totalLen - ag.motion[DISTANCE];
+      if (rem > 5 && rem < 28) {
+        const stCode = signalPhaseState(graph.lights[e.endLight], simTime, e.endAxis);
+        if (stCode !== 0) {
+          const stopDist = rem - 10;
+          if (stopDist <= 1.2) targetSpd = 0;
+          else targetSpd = Math.min(targetSpd, stopDist * 0.68);
+        }
+      }
+    }
+
+    // 3) 전방 플레이어/차량 충돌 회피
+    if (ag !== ridingAgent) {
+      targetSpd = obstacleSpeed(ag, px, pz, 13, targetSpd);
+      if (playerCarPos) targetSpd = obstacleSpeed(ag, playerCarPos.x, playerCarPos.z, 14, targetSpd);
+    }
+
+    // 4) 동일 간선 전방 AI 차량 추종 거리 유지
+    for (let j = 0; j < agents.length; j++) {
+      if (i === j) continue;
+      const o = agents[j];
+      if (!o.active || o.edge !== e) continue;
+      const gap = o.motion[DISTANCE] - ag.motion[DISTANCE];
+      const minGap = (ag.isBus || o.isBus) ? 14.5 : 10.5;
+      if (gap > 0 && gap < minGap + 8) {
+        if (gap < minGap) targetSpd = 0;
+        else targetSpd = Math.min(targetSpd, o.motion[SPEED]);
+      }
+    }
+
+    const accel = targetSpd < ag.motion[SPEED] ? 12 : 5.5;
+    ag.motion[SPEED] += (targetSpd - ag.motion[SPEED]) * Math.min(1, dt * accel);
+    if (ag.motion[SPEED] < 0.05 && targetSpd === 0) ag.motion[SPEED] = 0;
+    ag.motion[DISTANCE] += ag.motion[SPEED] * dt;
+
+  }
+
+  function updateAgentPose(ag) {
+    const motion = ag.motion;
+    const edge = ag.edge;
+    sampleEdgeAt(edge, motion, _sampleOut);
+    const laneOff = Math.min(3.1, Math.max(1.2, edge.width * 0.22));
+    const tx = _sampleOut[2], tz = _sampleOut[3];
+    const x = _sampleOut[0] - tz * laneOff;
+    const z = _sampleOut[1] + tx * laneOff;
+    motion[X] = x;
+    motion[Z] = z;
+    if (!Object.is(motion[TX], tx) || !Object.is(motion[TZ], tz)) {
+      motion[TX] = tx;
+      motion[TZ] = tz;
+      motion[YAW] = Math.atan2(tx, tz);
+    }
+
+    const aheadX = x + tx * 1.8, aheadZ = z + tz * 1.8;
+    if (sampleTerrainPair && !edge.bridge) {
+      terrainPair[0] = x; terrainPair[1] = z;
+      terrainPair[2] = aheadX; terrainPair[3] = aheadZ;
+      sampleTerrainPair(terrainPair);
+    } else {
+      terrainPair[0] = surfY(edge, x, z);
+      terrainPair[1] = surfY(edge, aheadX, aheadZ);
+    }
+    const y = terrainPair[0];
+    motion[Y] = y;
+    const rise = terrainPair[1] - y;
+    if (!Object.is(motion[PITCH_RISE], rise)) {
+      motion[PITCH_RISE] = rise;
+      motion[PITCH] = -Math.atan2(rise, 1.8);
+    }
+    writeInstanceMatrix(ag);
+
   }
 
   function update(dt, playerPos, playerCarPos) {
@@ -920,7 +1038,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
-      const dx = ag.x - px, dz = ag.z - pz;
+      const dx = ag.motion[X] - px, dz = ag.motion[Z] - pz;
       if (!ag.active || !ag.edge || dx * dx + dz * dz > 1350 * 1350) {
         if (ag !== ridingAgent) {
           spawnAgent(ag, px, pz, i + 1 + Math.floor(simTime));
@@ -930,111 +1048,39 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }
       if (!ag.active || !ag.edge) continue;
 
-      if (ag.stopCooldown > 0) ag.stopCooldown = Math.max(0, ag.stopCooldown - dt);
+      if (ag.motion[STOP_COOLDOWN] > 0) ag.motion[STOP_COOLDOWN] = Math.max(0, ag.motion[STOP_COOLDOWN] - dt);
 
       // 버스 정류장 정차 (3.0초)
-      if (ag.dwellT > 0) {
-        ag.dwellT = Math.max(0, ag.dwellT - dt);
-        ag.speed = 0;
+      if (ag.motion[DWELL] > 0) {
+        ag.motion[DWELL] = Math.max(0, ag.motion[DWELL] - dt);
+        ag.motion[SPEED] = 0;
         writeInstanceMatrix(ag);
         if (ag === ridingAgent && st) {
-          st.pos.set(ag.x, ag.y + 1.1, ag.z);
-          st.yaw = ag.yaw;
+          st.pos.set(ag.motion[X], ag.motion[Y] + 1.1, ag.motion[Z]);
+          st.yaw = ag.motion[YAW];
         }
         continue;
       }
 
       const e = ag.edge;
-      let targetSpd = ag.maxSpeed;
+      advanceAgentSpeed(ag, e, i, dt, px, pz, playerCarPos);
 
-      // 1) 정류장 접근 정차 판정
-      if (ag.isBus && e.stopS > 0 && ag.stopCooldown <= 0) {
-        const toStop = e.stopS - ag.s;
-        if (toStop >= 0 && toStop < 18) {
-          if (toStop < 1.8) {
-            ag.dwellT = 3.0;
-            ag.stopCooldown = 28;
-            ag.speed = 0;
-            targetSpd = 0;
-            if (ag === ridingAgent) onToast?.(`🚏 ${e.stopName} 정차 (${ag.lineNo}번)`);
-          } else {
-            targetSpd = Math.min(targetSpd, Math.max(2.5, toStop * 0.6));
-          }
-        }
-      }
-
-      // 2) 교차로 적색/황색 신호 정지선 준수
-      if (e.endLight >= 0) {
-        const rem = e.totalLen - ag.s;
-        if (rem > 5 && rem < 28) {
-          const stCode = signalPhaseState(graph.lights[e.endLight], simTime, e.endAxis);
-          if (stCode !== 0) {
-            const stopDist = rem - 10;
-            if (stopDist <= 1.2) targetSpd = 0;
-            else targetSpd = Math.min(targetSpd, stopDist * 0.68);
-          }
-        }
-      }
-
-      // 3) 전방 플레이어/차량 충돌 회피
-      if (ag !== ridingAgent) {
-        targetSpd = obstacleSpeed(ag, px, pz, 13, targetSpd);
-        if (playerCarPos) targetSpd = obstacleSpeed(ag, playerCarPos.x, playerCarPos.z, 14, targetSpd);
-      }
-
-      // 4) 동일 간선 전방 AI 차량 추종 거리 유지
-      for (let j = 0; j < agents.length; j++) {
-        if (i === j) continue;
-        const o = agents[j];
-        if (!o.active || o.edge !== e) continue;
-        const gap = o.s - ag.s;
-        const minGap = (ag.isBus || o.isBus) ? 14.5 : 10.5;
-        if (gap > 0 && gap < minGap + 8) {
-          if (gap < minGap) targetSpd = 0;
-          else targetSpd = Math.min(targetSpd, o.speed);
-        }
-      }
-
-      const accel = targetSpd < ag.speed ? 12 : 5.5;
-      ag.speed += (targetSpd - ag.speed) * Math.min(1, dt * accel);
-      if (ag.speed < 0.05 && targetSpd === 0) ag.speed = 0;
-      ag.s += ag.speed * dt;
-
-      if (ag.s >= e.totalLen) {
+      if (ag.motion[DISTANCE] >= e.totalLen) {
         const next = chooseNextEdge(ag, e);
         if (!next) {
           spawnAgent(ag, px, pz, i + Math.floor(simTime * 7));
         } else {
-          ag.s = Math.max(0, ag.s - e.totalLen);
+          ag.motion[DISTANCE] = Math.max(0, ag.motion[DISTANCE] - e.totalLen);
           ag.edge = next;
         }
       }
 
       if (!ag.edge) continue;
-      sampleEdgeAt(ag.edge, ag.s, _sampleOut);
-      const laneOff = Math.min(3.1, Math.max(1.2, ag.edge.width * 0.22));
-      ag.x = _sampleOut.cx - _sampleOut.tz * laneOff;
-      ag.z = _sampleOut.cz + _sampleOut.tx * laneOff;
-      ag.tx = _sampleOut.tx;
-      ag.tz = _sampleOut.tz;
-
-      const aheadX = ag.x + ag.tx * 1.8, aheadZ = ag.z + ag.tz * 1.8;
-      if (sampleTerrainPair && !ag.edge.bridge) {
-        terrainPair[0] = ag.x; terrainPair[1] = ag.z;
-        terrainPair[2] = aheadX; terrainPair[3] = aheadZ;
-        sampleTerrainPair(terrainPair);
-      } else {
-        terrainPair[0] = surfY(ag.edge, ag.x, ag.z);
-        terrainPair[1] = surfY(ag.edge, aheadX, aheadZ);
-      }
-      ag.y = terrainPair[0];
-      ag.yaw = Math.atan2(ag.tx, ag.tz);
-      ag.pitch = -Math.atan2(terrainPair[1] - ag.y, 1.8);
-      writeInstanceMatrix(ag);
+      updateAgentPose(ag);
 
       if (ag === ridingAgent && st) {
-        st.pos.set(ag.x, ag.y + 1.1, ag.z);
-        st.yaw = ag.yaw;
+        st.pos.set(ag.motion[X], ag.motion[Y] + 1.1, ag.motion[Z]);
+        st.yaw = ag.motion[YAW];
         st.vy = 0;
         st.onGround = true;
       }

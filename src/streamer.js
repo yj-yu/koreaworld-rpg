@@ -1701,6 +1701,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const chunkQueue = [];               // [{ key, meta, lod, score, dist }]
 
   const terrainTileSet = new Set(manifest.terrain?.tiles || []);
+  const terrainKeys = new Map();
+  for (const key of terrainTileSet) {
+    const comma = key.indexOf(',');
+    terrainKeys.set(terrainNumberKey(+key.slice(0, comma), +key.slice(comma + 1)), key);
+  }
+  const chunkKeys = new Map();
+  for (const key in manifest.chunks) {
+    const { tx, tz } = manifest.chunks[key];
+    chunkKeys.set(collNumKey(tx, tz), key);
+  }
   const terrainTemplate = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const terrainRawCache = new Map();   // key -> ArrayBuffer (LRU)
   const terrainFetching = new Map();   // key -> Promise<ArrayBuffer|null>
@@ -2072,9 +2082,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       deferDispose(prev.group, entry.immediate);
     }
     loaded.set(key, {
-      tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
+      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
       roadSegs: built.roadSegs || (prev?.roadSegs || null),
-      lastUsed: performance.now(),
+      lastUsed: performance.now(), wantedUpdate: 0,
     });
     if (hlod) hlod.setChunkMasked(meta.tx, meta.tz, true);
     if (lod === 'near') collider.setChunk(key, built.coll || []);
@@ -2117,7 +2127,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       terrainGroup.remove(prev.mesh);
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
-    terrainLoaded.set(key, { tx, tz, mesh, lastUsed: performance.now() });
+    terrainLoaded.set(key, { key, tx, tz, mesh, lastUsed: performance.now(), wantedUpdate: 0 });
   }
 
   function popNextCommitItem() {
@@ -2420,6 +2430,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   let lastUpdateT = -1;
+  let updateSerial = 0;
   function update(pos, vel = null, force = false, forwardOrCam = null) {
     // 3번째 인자로 forward/camera 객체가 직접 전달되는 호출 규약도 호환 지원
     if (typeof force === 'object' && force !== null) {
@@ -2429,8 +2440,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     let forward = forwardOrCam;
     if (forwardOrCam?.isCamera) {
       lastCamera = forwardOrCam;
-      forwardOrCam.getWorldDirection(_camDirScratch);
-      forward = _camDirScratch;
     }
 
     lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
@@ -2443,7 +2452,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const now = performance.now();
     if (!force && now - lastUpdateT < 160) return;
     lastUpdateT = now;
+    const wantedUpdate = ++updateSerial;
 
+    if (forwardOrCam?.isCamera) {
+      forwardOrCam.getWorldDirection(_camDirScratch);
+      forward = _camDirScratch;
+    }
     if (zeroHitch && lastCamera) {
       zeroHitch.updateFrustum(lastCamera);
       zeroHitch.cullChunkDetails(loaded, lastCamera, SIGN_MAX_DIST);
@@ -2451,7 +2465,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     // 저속/보행 시 근접 청크의 지연 상가 간판 큐 복구
     if (lastSpeed <= FAST_SIGN_SPEED_MS && lastAltAbove <= FAST_SIGN_ALT_M) {
-      for (const [k, entry] of loaded) {
+      for (const entry of loaded.values()) {
+        const k = entry.key;
         if (entry.lod !== 'near' || entry.signMesh || signQueue.has(k)) continue;
         const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
@@ -2475,29 +2490,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const lz = pos.z + (vel ? vel.z * 2.5 : 0);
 
     // 1) 1000m 타일형 DEM 스케줄링 & LRU 회수
-    const [pttx, pttz] = terrainTileCoords(pos.x, pos.z);
+    const pttx = Math.floor(pos.x / TERRAIN_TILE_SIZE), pttz = Math.floor(pos.z / TERRAIN_TILE_SIZE);
     const terrainLoadR = lodCfg.midR + 500;
     const terrainEvictR = lodCfg.evictR + 500;
     const tSpan = Math.ceil(terrainLoadR / TERRAIN_TILE_SIZE) + 1;
 
     terrainQueue.length = 0;
-    const wantedTerrain = new Set();
 
     for (let dz = -tSpan; dz <= tSpan; dz++) {
       for (let dx = -tSpan; dx <= tSpan; dx++) {
         const tx = pttx + dx, tz = pttz + dz;
-        const key = terrainTileKey(tx, tz);
-        if (!terrainTileSet.has(key)) continue;
+        const key = terrainKeys.get(terrainNumberKey(tx, tz));
+        if (key === undefined) continue;
         const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const dNow = Math.hypot(cx - pos.x, cz - pos.z);
         const dLook = Math.hypot(cx - lx, cz - lz);
         const dist = Math.min(dNow, dLook);
         if (dist > terrainLoadR) continue;
-        wantedTerrain.add(key);
-
         const cur = terrainLoaded.get(key);
-        if (cur) { cur.lastUsed = now; continue; }
+        if (cur) { cur.lastUsed = now; cur.wantedUpdate = wantedUpdate; continue; }
         if (terrainInFlight.has(key)) continue;
         const score = viewPriorityScore(dist, dNow, cx - pos.x, cz - pos.z, fwdX, fwdZ, hasFwd);
         terrainQueue.push({ key, tx, tz, score, dist });
@@ -2505,8 +2517,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     terrainQueue.sort((a, b) => a.score - b.score);
 
-    for (const [key, entry] of terrainLoaded) {
-      if (wantedTerrain.has(key)) continue;
+    for (const entry of terrainLoaded.values()) {
+      if (entry.wantedUpdate === wantedUpdate) continue;
+      const key = entry.key;
       const cx = entry.tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       const cz = entry.tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
@@ -2518,16 +2531,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     // 2) 500m 도시 청크 스케줄링 & LRU 회수
-    const [ptx, ptz] = chunkCoords(pos.x, pos.z);
+    const ptx = Math.floor(pos.x / CHUNK_SIZE), ptz = Math.floor(pos.z / CHUNK_SIZE);
     const span = Math.ceil(lodCfg.midR / CHUNK_SIZE) + 1;
 
     chunkQueue.length = 0;
-    const wanted = new Set();
 
     for (let dz = -span; dz <= span; dz++) {
       for (let dx = -span; dx <= span; dx++) {
         const tx = ptx + dx, tz = ptz + dz;
-        const key = chunkKey(tx, tz);
+        const key = chunkKeys.get(collNumKey(tx, tz));
+        if (key === undefined) continue;
         const meta = manifest.chunks[key];
         if (!meta) continue;
         const cx = tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
@@ -2538,11 +2551,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (dist > lodCfg.midR) continue;
 
         const targetLod = dist <= lodCfg.nearR ? 'near' : 'mid';
-        wanted.add(key);
-
         const cur = loaded.get(key);
         if (cur) {
           cur.lastUsed = now;
+          cur.wantedUpdate = wantedUpdate;
           if (cur.lod === targetLod) continue;
           if (cur.lod === 'near' && targetLod === 'mid' && isPinned(cx, cz, lodCfg.evictR)) continue;
         }
@@ -2557,8 +2569,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     pumpQueues();
 
     // 시야 반경 밖 청크 LRU 해제 (VRAM / 힙 누수 방지)
-    for (const [key, entry] of loaded) {
-      if (wanted.has(key)) continue;
+    for (const entry of loaded.values()) {
+      if (entry.wantedUpdate === wantedUpdate) continue;
+      const key = entry.key;
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
