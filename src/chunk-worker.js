@@ -414,6 +414,13 @@ function buildPlatformCanopy(B, P, z0, z1, ground, clearance, winding, coll, det
   }
 }
 
+// [T30] 기본 건물 외벽 디테일 상수 (Near LOD 전용)
+const COPING_H = 0.9;          // 옥상 난간(파라펫) 무창 띠 높이 m
+const COPING_TONE = 1.12;      // 벽색 대비 코핑 밝기
+const COPING_GLASS = lin([0.62, 0.64, 0.66]); // 커튼월 금속 코핑
+const AO_H = 3.2;              // 지면 접촉 음영 높이 m (지반 기준)
+const AO_BASE = 0.62;          // 외벽 하단 밝기 배수
+
 function buildChunkMesh(buf, lod) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
@@ -476,6 +483,10 @@ function buildChunkMesh(buf, lod) {
     const bay = glass ? 1.6 : k === 1 ? 3.0 : k === 3 ? 3.6 : 3.3;
     const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
     const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
+    const roofIsGiwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
+    const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
+    const cop = glass ? COPING_GLASS : wc;
+    const copTone = glass ? 1 : COPING_TONE;
 
     let per = 0;
     for (let i = 0; i < n; i++) {
@@ -501,23 +512,44 @@ function buildChunkMesh(buf, lod) {
           lo = st;
         }
       }
-      const vb = (lo - gc) / floor, vt = (top - gc) / floor;
       const uLo = palaceGate ? 0.06 : u0, uHi = palaceGate ? 0.06 : u1;
       // Interpolate the terrain baseline along the facade edge.
       const gi = W === wallB ? heightAt(xi, zi) : 0;
       const gj = W === wallB ? heightAt(xj, zj) : 0;
-      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, uLo, vb, lo - gi);
-      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, uHi, vb, lo - gj);
-      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, uHi, vt, top - gj);
-      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, uLo, vt, top - gi);
-      W.tri(A, Bv, Cv, nx, 0, nz); W.tri(A, Cv, D, nx, 0, nz);
+      // [T30] Near LOD 기본 건물: 상단 0.9m 무창 난간 띠(코핑) + 지면 접촉 음영 행 (정점색·추가 DC 0)
+      const facadeTop = detailFacade ? top - COPING_H : top;
+      const vb = (lo - gc) / floor, vt = (facadeTop - gc) / floor;
+      const aoY = gc + AO_H;
+      const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
+      const fA = ao ? AO_BASE : 1;
+      const A = W.v(xi, lo, zi, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uLo, vb, lo - gi);
+      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0 * fA, g0 * fA, b0 * fA, uHi, vb, lo - gj);
+      let A2 = A, B2 = Bv;
+      if (ao) {
+        const va = (aoY - gc) / floor;
+        A2 = W.v(xi, aoY, zi, nx, 0, nz, r0, g0, b0, uLo, va, aoY - gi);
+        B2 = W.v(xj, aoY, zj, nx, 0, nz, r0, g0, b0, uHi, va, aoY - gj);
+        W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz);
+      }
+      const Cv = W.v(xj, facadeTop, zj, nx, 0, nz, r0, g0, b0, uHi, vt, facadeTop - gj);
+      const D = W.v(xi, facadeTop, zi, nx, 0, nz, r0, g0, b0, uLo, vt, facadeTop - gi);
+      W.tri(A2, B2, Cv, nx, 0, nz); W.tri(A2, Cv, D, nx, 0, nz);
+      if (detailFacade) {
+        // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
+        const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
+        const E = wallB.v(xi, facadeTop, zi, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
+        const F = wallB.v(xj, facadeTop, zj, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
+        const G2 = wallB.v(xj, top, zj, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
+        const H2 = wallB.v(xi, top, zi, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
+        wallB.tri(E, F, G2, nx, 0, nz); wallB.tri(E, G2, H2, nx, 0, nz);
+      }
       per += bays;
     }
 
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
     const tris = earcut(P, null, 2);
     const o = wallB.p.length / 3;
-    const giwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
+    const giwa = roofIsGiwa;
     for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06, giwa ? -noWallDetail : noWallDetail);
     for (let t = 0; t + 2 < tris.length; t += 3) {
       wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
