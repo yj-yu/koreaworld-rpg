@@ -454,6 +454,7 @@ function buildChunkMesh(buf, lod) {
   const ch = decodeChunk(buf);
   const noWallDetail = 10000;
   const wallB = new GeoBuf(noWallDetail), glassB = new GeoBuf(), shopB = new GeoBuf();
+  const detB = new GeoBuf(noWallDetail); // [T46] 근거리 전용 디테일(발코니·코어 옥탑·물탱크·실외기) — 청크 거리로 숨김
   const roadB = new GeoBuf(0), waterB = new GeoBuf(), lineB = new GeoBuf();
   const street = isNear ? makeRoadIndex(ch.roads, 4) : null;
   const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
@@ -624,11 +625,11 @@ function buildChunkMesh(buf, lod) {
         for (let f = 1; f < rows; f++) {
           const y0 = gc + f * floorA, y1 = y0 + BALC_H;
           if (y1 > facadeTop - 0.2) break;
-          wq(wallB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
+          wq(detB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
-          const e = wallB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = wallB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
-          const a2 = wallB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = wallB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
-          wallB.tri(e, b2, g, 0, -1, 0); wallB.tri(e, a2, b2, 0, -1, 0);
+          const e = detB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = detB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
+          const a2 = detB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = detB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
+          detB.tri(e, b2, g, 0, -1, 0); detB.tri(e, a2, b2, 0, -1, 0);
         }
       }
       if (detailFacade) {
@@ -657,7 +658,7 @@ function buildChunkMesh(buf, lod) {
         for (let c = 0; c < cores; c++) {
           const a = slabA0 + len * (c + 0.5) / cores;
           const ox = a * slabAx - slabWc * slabAz, oz = a * slabAz + slabWc * slabAx;
-          if (insideWithMargin(P, n, ox, oz, Math.min(3, cd * 0.5))) box(wallB, ox, top, oz, 6, 3.2, cd, oc, slabAx, slabAz);
+          if (insideWithMargin(P, n, ox, oz, Math.min(3, cd * 0.5))) box(detB, ox, top, oz, 6, 3.2, cd, oc, slabAx, slabAz);
         }
       } else {
         const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
@@ -676,7 +677,7 @@ function buildChunkMesh(buf, lod) {
           const sz = 1.2 + hv * 0.8;
           if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4)) {
             const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
-            box(wallB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
+            box(detB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
             coll.push({ pts: [px - hs, pz - hs, px + hs, pz - hs, px + hs, pz + hs, px - hs, pz + hs], x0: px - hs, z0: pz - hs, x1: px + hs, z1: pz + hs, top: top + th, tank: 1 });
           }
@@ -684,7 +685,7 @@ function buildChunkMesh(buf, lod) {
         if (rnd(Math.round(cx * 23), Math.round(cz * 29)) < ROOFTOP_AC_P) {
           const vj = Math.floor(rnd(Math.round(cx * 31), Math.round(cz * 37)) * n);
           const qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
-          if (insideWithMargin(P, n, qx, qz, 0.8)) box(wallB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
+          if (insideWithMargin(P, n, qx, qz, 0.8)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
         }
       }
     }
@@ -948,6 +949,7 @@ function buildChunkMesh(buf, lod) {
     result: {
       tx: ch.tx, tz: ch.tz, lod,
       wall: wallB.pack(transfers),
+      det: detB.pack(transfers),
       glass: glassB.pack(transfers),
       shop: shopB.pack(transfers),
       road: roadB.pack(transfers),

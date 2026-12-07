@@ -947,6 +947,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       m.castShadow = m.receiveShadow = shadowsEnabled && isNear;
       g.add(m);
     }
+    if (built.det) { // [T46] 근거리 디테일: zero-hitch.cullChunkDetails가 청크 거리로 표시/숨김
+      const m = g.userData.det = new THREE.Mesh(makeGeo(built.det), mats.wall);
+      m.castShadow = m.receiveShadow = shadowsEnabled;
+      g.add(m);
+    }
     if (built.glass) {
       const m = new THREE.Mesh(makeGeo(built.glass), mats.glass);
       m.castShadow = m.receiveShadow = shadowsEnabled && isNear;

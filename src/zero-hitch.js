@@ -352,13 +352,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
     const cz = cam.position.z;
     const maxSq = signMaxDist * signMaxDist;
     for (const entry of loadedMap.values()) {
-      const signMesh = entry.signMesh;
-      if (!signMesh) continue;
-      const mx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      const mz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      const dx = mx - cx;
-      const dz = mz - cz;
-      signMesh.visible = (dx * dx + dz * dz) <= maxSq;
+      const dx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5 - cx;
+      const dz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5 - cz;
+      const d2 = dx * dx + dz * dz;
+      if (entry.signMesh) entry.signMesh.visible = d2 <= maxSq;
+      const det = entry.group?.userData.det; // [T46] 기본 건물 근거리 디테일(청크 중심 450m 이내)
+      if (det) det.visible = d2 <= 202500;
     }
   }
 
