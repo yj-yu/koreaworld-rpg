@@ -257,14 +257,9 @@ function awning(B, xa, za, xb, zb, nx, nz, y, o, c) {
 }
 
 // [BLDG-C] 옥상 난간(파라펫, 절차적 추정): 외벽 변 하나에 높이 1m·두께 0.15m 낮은 벽 — 바깥면(외벽 연장)·안쪽면 (변마다 독립 오프셋, 볼록 모서리는 겹쳐 닫힘)
-// C: 충돌체 목록 — 변마다 얇은 띠(top=옥상+1, bx/bz=소속 건물 식별)를 넣어 옥상 보행자가 테두리에서 막힘. 착지(roofAt step 0.6)는 띠를 옥상으로 고르지 않음
+// 충돌: 변마다 얇은 띠(top=옥상+1, bx/bz=소속 건물 식별)를 넣어 옥상 보행자가 테두리에서 막힘. 착지(roofAt step 0.6)는 띠를 옥상으로 고르지 않음
 // [BLDG-C3] 측면 외부 계단은 제거(리뷰 important 3: 차도·이웃 건물 침범 → 검사 코드 대비 worker 15KB 가드 여유 부족, 거리에서 잘 안 보여 우선순위 최하)
-function parapet(B, C, xi, zi, xj, zj, nx, nz, y, c, bx, bz) {
-  const ai = xi - nx * 0.15, ci = zi - nz * 0.15, aj = xj - nx * 0.15, cj = zj - nz * 0.15;
-  wq(B, xi, zi, xj, zj, y, y + 1, nx, nz, ...c);
-  wq(B, ai, ci, aj, cj, y, y + 1, -nx, -nz, ...c);
-  C.push({ pts: [xi, zi, xj, zj, aj, cj, ai, ci], x0: Math.min(xi, xj) - 0.2, z0: Math.min(zi, zj) - 0.2, x1: Math.max(xi, xj) + 0.2, z1: Math.max(zi, zj) + 0.2, top: y + 1, bx, bz });
-}
+// [BLDG-C7] 본체는 지연 배치(DQ) 클로저 안으로 옮김(인자 목록 바이트 절감) — 아래 외벽 변 루프의 [BLDG-C] 줄 참고
 
 // [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
 function insideWithMargin(P, n, x, z, m) {
@@ -540,9 +535,9 @@ function buildChunkMesh(buf, lod) {
       }
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && r < PILOTI_P;
-    const para = detailFacade && !glass && !hipRise && (k === 2 || (k === 1 && h < 15)) && h >= 9 && h < 20; // [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
+    const para = detailFacade && !glass && !hipRise && (k === 2 || (k === 1 && h < 15)) && h >= 9 && h < 20; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
 
-    let per = 0, cano = k === 4 || k === 7; // [BLDG-B] cano: 학교·공공 현관 캐노피 1회
+    let per = 0, cano = k === 4 || k === 7, sh = 0, q0 = DQ.length; // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
@@ -647,12 +642,21 @@ function buildChunkMesh(buf, lod) {
       }
       if (detailFacade) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
-        const cc = cop.map(v => Math.min(1, v * copTone) * shade);
+        const cc = cop.map(v => Math.min(1, v * copTone) * shade), [cr, cg, cb] = cc;
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, ...cc);
-        if (para) DQ.push([[0, .2, .4, .6, .8, 1].map(t => ep(t, -.05)), () => parapet(detB, coll, xi, zi, xj, zj, nx, nz, top, cc, x0, z0), top]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · [BLDG-C5] 변 6점(양끝 포함, 벽 0.05m 안쪽) 중 하나라도 이 옥상보다 높은 다른 건물 안이면 생략
+        if (para) L < 1.2 ? sh++ : DQ.push([[0, .2, .4, .6, .8, 1].map(t => ep(t, -.05)), () => {
+          // [BLDG-C] 파라펫 본체: 바깥면·안쪽면(0.15m 안쪽) + [BLDG-C7] 윗면 띠(틈 제거, 색 = 변 음영 걷어낸 코핑색 ×1.1 → 모든 변이 같은 색·높이·위 법선이라 볼록 모서리 겹침도 z-fighting이 안 보임) + 충돌 띠
+          const ai = xi - nx * 0.15, ci = zi - nz * 0.15, aj = xj - nx * 0.15, cj = zj - nz * 0.15, pts = [xi, zi, xj, zj, aj, cj, ai, ci], t1 = top + 1, q = 1.1 / shade;
+          wq(detB, xi, zi, xj, zj, top, t1, nx, nz, ...cc);
+          wq(detB, ai, ci, aj, cj, top, t1, -nx, -nz, ...cc);
+          const [a, c, e, f] = [0, 2, 4, 6].map(i => detB.v(pts[i], t1, pts[i + 1], 0, 1, 0, cr * q, cg * q, cb * q, 0.06, 0.06));
+          detB.tri(a, c, e, 0, 1, 0); detB.tri(a, e, f, 0, 1, 0);
+          coll.push({ pts, x0: Math.min(xi, xj) - 0.2, z0: Math.min(zi, zj) - 0.2, x1: Math.max(xi, xj) + 0.2, z1: Math.max(zi, zj) + 0.2, top: t1, bx: x0, bz: z0 });
+        }, top]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · [BLDG-C5] 변을 따라 6점(양끝 포함, 벽 0.05m 안쪽) 중 하나라도 이 옥상보다 높은 다른 건물 안(데이터 겹침·맞벽)이면 그 변 생략
       }
       per += bays;
     }
+    if (sh >= n * 0.4) DQ.length = q0; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 파라펫 전체 생략
 
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
     const tris = earcut(P, null, 2);
@@ -774,9 +778,9 @@ function buildChunkMesh(buf, lod) {
   }
 
   // [BLDG-C] 지연 배치 검사: 검사점이 어느 건물 풋프린트(소유 건물 포함) 안이면 생략 — Y(파라펫 윗면)가 있으면 그보다 높은 건물만. 건물 충돌체 25m 격자 색인(보조 띠 bx 제외)
-  const GI = grid25(); // [통합] 공용 25m 격자 재사용
-  for (const b of coll) if (!b.bx) GI.add(b.x0, b.z0, b.x1, b.z1, b);
-  for (const [T, f, Y] of DQ) if (!T.some(([x, z]) => GI.at(x, z).some(b => !(b.top <= Y) && pointInPoly(x, z, b.pts)))) f();
+  const GI = grid25(); // [통합] 공용 25m 격자 재사용 · [BLDG-C7] 옥상 부속 포함, 파라펫보다 높은 것만
+  for (const b of coll) GI.add(b.x0, b.z0, b.x1, b.z1, b);
+  for (const [T, f, Y] of DQ) if (!T.some(([x, z]) => GI.at(x, z).some(b => b.top > Y && pointInPoly(x, z, b.pts)))) f();
 
   // ── 길 · 노면 표시 ──
   // [SENTINEL-10] 한강 27개 교량 수면 회랑 위 평면 도로 띠(Overture/OSM 교량 way를 지형=수면 높이로 깐 중복) 마스킹
