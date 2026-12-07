@@ -10,6 +10,7 @@
 // 워커 바이트 0. [B8] 배치는 생성기(건물마다 yield) — 공용부가 프레임당 3ms(저사양 2ms)까지만 진행해 큰 청크(원본 최대 13~15ms)도 여러 프레임에 나눔
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts } from './street-props.js';
+import { rnd } from './rooftop-props.js'; // [BLDG-A5af] 워커 건물 해시(hr)와 같은 정수 해시
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
@@ -23,14 +24,16 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
   const roadAt = (x, z, pad, maxC) => on(x, z, pad, maxC, 0, 1);
   const inOther = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
 
-  const out = [];
+  const out = [], bars = []; // [BLDG-A5af] 방범창은 따로 모아 끝에 붙임 — 실외기 순서·청크 상한(maxCount, 실외기만 셈) 그대로
   for (const b of own) {
     if (!isBuilding(b) || out.length >= maxCount) continue;
     yield;
     const P = b.pts, [cx, cz, s, n] = ring(P);
     const area = Math.abs(s) / 2;
     if (area < 60 || area > 600 || !hasTerrain(cx, cz)) continue;
-    const gc = heightAt(cx, cz), hh = b.top - gc;
+    // [BLDG-A5af] 저층 방범창(B31 3위, 절차적 추정 — 실제 설치 여부 데이터 없음): Q = 다세대(k=2)면 워커 창 칸 목표 폭 3.3·(0.8 + 0.35·hr(13,13)), 아니면 false
+    //   (false면 L / Q = Infinity라 아래 칸 수 비교가 항상 거짓 — 따로 k 검사 안 함)
+    const gc = heightAt(cx, cz), hh = b.top - gc, Q = b.k === 2 && (2.64 + 1.155 * rnd(Math.round(cx * 13), Math.round(cz * 13)));
     if (!(hh >= 9 && hh < 20)) continue;
     const facadeH = b.top - 0.9 - gc, rows = Math.max(1, Math.round(facadeH / 3.1)), fh = facadeH / rows;
     if (fh < 2.4) continue;
@@ -48,6 +51,12 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
         if (facing && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠·차양 높이 피함
         for (let k = 0; k < bays && out.length < maxCount; k++) {
           const t = (k + 0.5) / bays * L, x = xi + ux * t, z = zi + uz * t;
+          // [BLDG-A5af] 2층(f=1) 창마다 세로 창살 판, 실외기 해시·검사 전에(실외기 유무와 무관). 조건:
+          //   · 워커 창 칸 수 = 실외기 칸 수(round(L/3.3))인 변만 → 칸 중심 = 워커 창 중심(창 폭 = 칸 × 0.656, 판 0.68배). 다르면 창과 어긋나므로 생략(정렬 96%, 표본 검사)
+          //   · 도로 쪽 면(facing) 제외 + 워커 상가 띠 판정과 같은 거리(앞 4·10·16m, c≤4, 여유 2m)에 길이 있으면 제외 → 상가 띠·창 간판(A5w) 면을 피함
+          //   · 높이: 실외기 층선(y = 층 바닥 + 0.05) + 층고 0.22 = 창 아래(유리 v 0.28~0.77), 판 높이 층고 × 0.5. 1층은 필로티(워커 50%) 판정 바이트 때문에 이번엔 제외
+          //   · s z = −1(거울): 이 항목에선 실외기 부품이 벽 속으로 접혀 안 보이고 창살(벽 뒤 −0.09 → 앞 +0.09)만 보임. 실외기 항목(s 없음)에선 창살이 벽 속
+          if (f < 2 && !facing && Math.round(L / Q) === bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); // [BLDG-A5af]
           if (hash(x * 1.7 + f, z * 1.3 - f) >= p) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝·중앙: 차도 위·다른 건물 안이면 생략
           const fx = x + nx * (0.05 + 0.3 + 0.1), fz = z + nz * (0.05 + 0.3 + 0.1), hw = 0.8 / 2 + 0.05;
@@ -58,7 +67,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       }
     }
   }
-  return out;
+  return out.concat(bars);
 }
 // 한 번에 끝까지(노드 검사용)
 export const placeUnits = opts => run(placeUnitsSteps(opts));
@@ -76,11 +85,14 @@ function buildUnitGeometry() {
     const tri = v => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; };
     add(tri([x, 0, 0, x, 0, GAP + D, x, -0.35, 0]), steel); add(tri([x, 0, 0, x, -0.35, 0, x, 0, GAP + D]), steel);
   }
+  // [BLDG-A5af] 방범창 세로 창살 12개(로컬 폭 1 × 높이 1, 인스턴스 크기로 창 크기). 벽 뒤 z = −0.09, 법선 −Z(scale z −1: 감기 방향은 +Z 그대로) —
+  //   방범창 항목의 거울 행렬(s z −1)이 위치를 벽 앞 +0.09로, 법선을 바깥으로 돌림(거울은 감기를 뒤집으므로 앞면이 바깥을 향함). 실외기와 한 메시라 DC 0
+  for (let i = 0; i < 12; i++) add(new THREE.PlaneGeometry(0.012, 1).scale(1, 1, -1).translate(i / 11 - 0.5, 0.5, -0.09), steel); // [BLDG-A5af]
   return mergeParts(parts);
 }
 
 export const createWallUnits = o => createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
-    ...o, name: 'wall-ac-units', geometry: buildUnitGeometry(), alias: 'units', maxCount: 2400,
+    ...o, name: 'wall-ac-units', geometry: buildUnitGeometry(), alias: 'units', maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow) · 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
   });
