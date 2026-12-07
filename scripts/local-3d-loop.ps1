@@ -99,9 +99,18 @@ while ($true) {
     if ($LASTEXITCODE -ne 0) { exit 1 }
     git merge --no-edit origin/main
     if ($LASTEXITCODE -ne 0) {
+        git rev-parse --verify --quiet MERGE_HEAD | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "origin/main 병합 실패. 작업 트리를 확인하세요." "Red"
+            exit 1
+        }
         # 루프 정지 금지: 충돌 병합은 중단하고 이번 회차는 현재 브랜치 기준으로 진행 (main 통합은 오케스트레이터가 sw-integrate에서 처리)
-        Write-Log "origin/main 병합 충돌 -> merge --abort 후 현재 브랜치로 계속 진행 (통합은 오케스트레이터 담당)" "Yellow"
-        git merge --abort 2>&1 | Out-Null
+        git merge --abort
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "origin/main 병합 중단 실패. 병합 상태를 확인하세요." "Red"
+            exit 1
+        }
+        Write-Log "origin/main 병합 충돌을 정리했습니다. 현재 브랜치로 계속 진행합니다." "Yellow"
     }
 
     # 남은 [ ] 작업 확인 (비어 있으면 종료하지 않고 클라우드 보충을 기다리며 대기)
@@ -118,6 +127,7 @@ while ($true) {
         continue
     }
     $nextTaskLine = ($pending | Select-Object -First 1).Line.Trim()
+    $taskId = [regex]::Match($nextTaskLine, "\*\*($TaskPrefix\d+)\*\*").Groups[1].Value
     Write-Log "다음 대상 작업: $nextTaskLine" "Yellow"
 
     $BeforeSha = (git rev-parse HEAD).Trim()
@@ -161,7 +171,16 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
 "@
         Write-Log "[2/3] Codex 레드팀 리뷰 시작..." "Cyan"
         codex exec --sandbox workspace-write $CodexPrompt
-        Write-Log "[2/3] Codex 종료 (exit=$LASTEXITCODE)" "DarkCyan"
+        $codexExit = $LASTEXITCODE
+        Write-Log "[2/3] Codex 종료 (exit=$codexExit)" "DarkCyan"
+        if ($codexExit -ne 0) {
+            Write-Log "[Round $Round / $taskId] 레드팀 리뷰 실패. 작업 트리를 보존하고 중단합니다." "Red"
+            exit 1
+        }
+        if (-not (Select-String -Path $queuePath -Pattern "^- \[x\] \*\*$taskId\*\*" -Quiet)) {
+            Write-Log "[Round $Round / $taskId] 큐에 완료 표시가 없습니다. 작업 트리를 보존하고 중단합니다." "Red"
+            exit 1
+        }
 
         # 3) 하드 검증 게이트 (모두 통과해야만 커밋·푸시)
         Write-Log "[3/3] 검증 게이트 실행 (build + audit-conflicts + perf)..." "Cyan"
@@ -187,17 +206,7 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
         Write-Log "게이트 결과: build=$okBuild, audit=$okAudit, perf=$okPerf" "Yellow"
 
         if ($okBuild -and $okAudit -and $okPerf) {
-            $taskId = if ($nextTaskLine -match "\*\*($TaskPrefix\d+)\*\*") { $Matches[1] } else { "R$Round" }
             $commitOk = $true
-            # Claude가 max-turns 등으로 큐 갱신 전에 종료해도 게이트 통과분은 [x] 처리 (같은 항목 재제작 방지)
-            $qp = Join-Path $RepoRoot $QueueFile
-            $qText = [System.IO.File]::ReadAllText($qp)
-            $qPat = "(?m)^- \[[ ~]\] (\*\*$taskId\*\*)"
-            if ([regex]::IsMatch($qText, $qPat)) {
-                $qText = [regex]::Replace($qText, $qPat, '- [x] $1')
-                [System.IO.File]::WriteAllText($qp, $qText, (New-Object System.Text.UTF8Encoding $false))
-                Write-Log "[Round $Round / $taskId] 큐 항목 자동 [x] 처리" "DarkGreen"
-            }
             if (git status --porcelain) {
                 git add -A
                 git commit -m "feat(3d-assets): [$taskId] 로컬 Claude+Codex 자동 루프 검증 통과"

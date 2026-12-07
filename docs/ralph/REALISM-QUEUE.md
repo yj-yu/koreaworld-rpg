@@ -37,6 +37,7 @@
 ---
 
 ## 진행 로그 (최신이 위)
+- 2026-12-07 | R03 | 기존 커밋 f436a861 구현(쉘터+BIS 병합 InstancedMesh 1 + 노을/야간 광원 풀 1 = 추가 Draw Call 2, 외부 에셋 0 B) 재검증 후 큐 반영. tests/bus-stops 실청크 32/53 정류장 보도 안착 차도·건물 침범 0건, build/audit(겹침 0)/perf(drawCalls 102, zero-hitch 누수 0) 통과.
 - 2026-12-07 | R02 | Near 워커의 실제 보도 구간에 가로등 배치. 암 전체 충돌 검사 및 DEM 경계·수면 광원 풀 제외. 합성 회귀 테스트와 시청·강남역·여의도 실청크 305기 차도·건물 침범 0건 확인.
 - 2026-12-07 | R01 | Poly Haven CC0 한옥 먹기와(grey_roof_tiles)·화강석 기단(granite_tile_03)·보도 화강판석(granite_tile)·느티나무 수피(japanese_zelkova_bark) 512² WebP 8장(+234.4 KiB < 300 KiB, SHA-256 재검증) `mats.wall`/`mats.road` onBeforeCompile + `mats.trunk` 맵 연결(추가 Draw Call 0, dispose 시 유니폼·틴트·normalScale 복원) · build/audit(겹침 0)/perf(drawCalls 107, zero-hitch 누수 0) 통과
 - 2026-12-06 | INIT | 극사실 PBR·거리/공원 소품 전용 2번 자동 루프 큐 생성 (`R01`~`R10`)
