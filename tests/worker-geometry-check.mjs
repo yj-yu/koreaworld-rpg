@@ -7,12 +7,12 @@
 //   node tests/worker-geometry-check.mjs --chunks c_0_0,c_1_1
 //   node tests/worker-geometry-check.mjs --ref origin/main   # 다른 브랜치 워커(git show로 .agent-shots/worker-<이름>/ 에 꺼냄, checkout 없음)
 //   node tests/worker-geometry-check.mjs --worker path/to/chunk-worker.js
-//   --report-only : 위반이 있어도 exit 0   --json : 마지막 줄에 요약 JSON
+//   --report-only : 위반이 있어도 exit 0   --json : 마지막 줄에 요약 JSON   --sig <문자열> : 대표 좌표를 그 서명만으로 거름
 //
 // 검사 (Near LOD):
 //   (1) underground : det 정점 y < 지형 높이 − 0.05m (워커와 같은 DEM 타일·개요 샘플 · 같은 보간식)
 //   (2) inBuilding  : det 삼각형 중심이 건물 풋프린트 안(변에서 0.05m 이상 안쪽)이고 그 건물 지붕(top) − 0.05m보다 낮음
-//                     · 풋프린트·top은 워커가 내보내는 충돌체(coll, 물탱크 tank:1 제외) 그대로 사용
+//                     · 풋프린트·top은 워커가 내보내는 충돌체(coll) 그대로 사용 — 물탱크(tank:1)·보조 충돌 띠(bx/bz 보유) 제외
 //                     · 자기 건물인지 구분할 정보가 출력에 없어 '같은 건물 벽 속으로 묻힘'(오목 외벽 관통)도 함께 잡힌다
 //   (3) lowOverRoad : det 정점이 차도(c≤4, 교량 제외) 폭 안이면서 지면 + 2.4m 미만
 //   (4) flippedNormal: det·wall 삼각형의 기하 법선(인덱스 순서)과 정점 법선 내적 < 0 (정점 하나라도)
@@ -37,6 +37,7 @@ const args = process.argv.slice(2);
 const flag = n => args.includes(n);
 const opt = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const reportOnly = flag('--report-only');
+const SIG_FILTER = opt('--sig'); // 표본(대표 좌표)을 서명 부분 문자열로 거름, 예: --sig 'detail=10000' (건수는 그대로)
 
 // ── 워커 소스 결정 (기본: 작업 트리 src/) ──
 function extractRef(ref) {
@@ -137,7 +138,7 @@ const sig = n => n ? `${n.buf} detail=${n.detail ?? '-'} ${n.col && Math.max(...
 function hit(type, chunk, x, y, z, note) {
   total[type]++;
   const k = sig(note); byTag[type].set(k, (byTag[type].get(k) || 0) + 1);
-  if (samples[type].length < MAX_SAMPLES) samples[type].push({ chunk, x: r2(x), y: r2(y), z: r2(z), ...(note || {}) });
+  if (samples[type].length < MAX_SAMPLES && (!SIG_FILTER || k.includes(SIG_FILTER))) samples[type].push({ chunk, x: r2(x), y: r2(y), z: r2(z), ...(note || {}) });
 }
 
 let chunks;
@@ -146,7 +147,7 @@ else if (opt('--chunks')) chunks = opt('--chunks').split(',').map(s => s.trim().
 else chunks = DEFAULT_CHUNKS;
 
 const t0 = Date.now();
-let built = 0, detTris = 0, wallTris = 0;
+let built = 0, detTris = 0, wallTris = 0, orphanVerts = 0;
 for (const name of chunks) {
   const file = path.join(CHUNK_DIR, name + '.bin');
   if (!fs.existsSync(file)) { console.warn(`[skip] ${name}: 파일 없음`); continue; }
@@ -160,7 +161,8 @@ for (const name of chunks) {
   built++;
   const heightAt = makeHeightAt(demBuf ? decodeTerrainTile(demBuf) : null);
 
-  const blds = (res.coll || []).filter(c => !c.tank && c.pts && c.pts.length >= 6);
+  // 건물 풋프린트만: 물탱크(tank)·충돌 전용 보조 항목(bx/bz로 소속 건물을 가리키는 항목, 예: [BLDG-C3] 파라펫 띠)은 제외
+  const blds = (res.coll || []).filter(c => !c.tank && c.bx === undefined && c.pts && c.pts.length >= 6);
   const bAt = gridIndex(blds, c => [c.x0, c.z0, c.x1, c.z1]);
   const roads = [];
   for (const r of ch.roads) {
@@ -184,11 +186,16 @@ for (const name of chunks) {
     if (isDet) {
       detTris += idx.length / 3;
       // (1)(3) 정점 단위 — 같은 정점 반복 보고 방지 위해 정점 인덱스로 1회
+      const used = new Uint8Array(pos.length / 3);
+      for (const i of idx) used[i] = 1;
+      let orphan = 0;
       for (let v = 0; v < pos.length / 3; v++) {
+        if (!used[v]) { orphan++; continue; } // 삼각형이 참조하지 않는 정점은 렌더되지 않음 → 검사 제외(건수는 orphanVerts로 따로 집계)
         const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], gnd = heightAt(x, z);
         if (y < gnd - EPS_UNDER) hit('underground', name, x, y, z, { below: r2(gnd - y), ...tag(v) });
         if (y < gnd + ROAD_CLEAR && onRoad(x, z)) hit('lowOverRoad', name, x, y, z, { clear: r2(y - gnd), ...tag(v) });
       }
+      orphanVerts += orphan;
     } else wallTris += idx.length / 3;
     for (let t = 0; t < idx.length; t += 3) {
       const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
@@ -215,12 +222,12 @@ for (const name of chunks) {
 const ms = Date.now() - t0;
 
 const label = opt('--ref') || (opt('--worker') ? path.relative(ROOT, workerPath) : 'working-tree');
-console.log(`[worker-geometry-check] ${label} · 청크 ${built}/${chunks.length} · det 삼각형 ${detTris.toLocaleString()} · wall 삼각형 ${wallTris.toLocaleString()} · ${(ms / 1000).toFixed(1)}s`);
+console.log(`[worker-geometry-check] ${label} · 청크 ${built}/${chunks.length} · det 삼각형 ${detTris.toLocaleString()} · wall 삼각형 ${wallTris.toLocaleString()} · det 미참조 정점 ${orphanVerts.toLocaleString()} · ${(ms / 1000).toFixed(1)}s`);
 for (const t of TYPES) {
   const tags = [...byTag[t]].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k}: ${v}`).join(' | ');
   console.log(`  ${t.padEnd(14)} ${String(total[t]).padStart(7)}${tags ? '   [' + tags + ']' : ''}`);
   for (const s of samples[t]) console.log(`      ${JSON.stringify(s)}`);
 }
-if (flag('--json')) console.log(JSON.stringify({ label, chunks: built, ms, detTris, wallTris, ...total }));
+if (flag('--json')) console.log(JSON.stringify({ label, chunks: built, ms, detTris, wallTris, orphanVerts, ...total }));
 const bad = TYPES.some(t => total[t] > 0);
 if (bad && !reportOnly) process.exitCode = 1;
