@@ -41,9 +41,11 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     // [B32] 상가 칸 차양(B31 4위, 절차적 추정): 띠 칸(워커 띠 무늬와 같은 칸 폭 w = L/round(L/4.5)) 칸 가운데 앞 1m 해시 < 0.4만, 칸 폭 −0.6m·깊이 1.02m(판 0.6 × 1.7)·두께 0.4m 상자 차양을 띠 윗끝 −1.5m(윗면 = 간판대 바로 아래)에 — 얇은 판은 눈높이에서 선으로만 보여 두께를 줌
     //   색 = 0.6 − 0.5 × 띠 색(선형, 채널마다) — 늘 띠와 다른 보색 계열(빨강 띠 → 청록, 아이보리 → 짙은 남색, 노랑 → 파랑, 파랑 → 황갈, 짙은 회색 → 밝은 회색)
     //   워커 면 전체 차양(k=3)은 제거하고 이것으로 대체. 생략: 바깥 끝 가운데(X,Z)가 차도 안·어느 건물 안·지면 +2.3m가 차양 밑면보다 높음
+    //   [BLDG-A5aj] 끝 검사(A5ai important 1 — 가운데 한 점만 보던 탓에 9.3%가 차도 위·건물 속): 가운데 + 양끝(실제 반폭 = 안쪽 면 상자 0.27 × z 배율 / 2 = 0.54w − 0.324, 명목보다 8% 넓음)의
+    //     바깥 끝(벽 앞 1.025m)·벽쪽 끝(벽 앞 0.1m) 4점 모두 차도 밖·어느 건물 밖일 때만(대체된 워커 차양의 [BLDG-A3]·[A8] 끝선 검사와 같은 취지)
     //   같은 판 메시를 납작하게(로컬 X = 법선, 판 x 0.15~0.75 × 1.7 → 원점을 벽 안쪽 0.25m로(판 뒷면이 벽 앞 5mm) 옮겨 판 뒷면 = 벽, 철물은 벽 속)
     for (let w = L / Math.round(L / 4.5), t = w / 2, X, Z; t < L; t += w)
-      hash(X = f.ax + ux * t + f.nx, Z = f.az + uz * t + f.nz) < 0.4 && !overRoad(X, Z) && H(X, Z) < f.st - 3.8 && !bAt(X, Z).some(b => pip(X, Z, b.pts)) &&
+      hash(X = f.ax + ux * t + f.nx, Z = f.az + uz * t + f.nz) < 0.4 && H(X, Z) < f.st - 3.8 && [[0, 0], [0.025, 1], [0.025, -1], [-0.9, 1], [-0.9, -1]].every(([o, e]) => { const x = X + f.nx * o + ux * e * (0.54 * w - 0.324), z = Z + f.nz * o + uz * e * (0.54 * w - 0.324); return !overRoad(x, z) && !bAt(x, z).some(b => pip(x, z, b.pts)); }) &&
         out.push({ x: X - f.nx * 1.25, y: f.st - 1.5, z: Z - f.nz * 1.25, yaw: Math.atan2(-f.nz, f.nx), s: [1.7, 0.4, w * 4 - 2.4], col: f.col.map(v => 0.6 - v * 0.5) });
     if (L < 2.5 || hash(f.ax * 3 + f.bx, f.az * 3 + f.bz) >= 0.7) continue;
     const hv = hash(mx, mz), h = 1.5 + (3 - 1.5) * hv, y = f.st + 0.4;
@@ -80,6 +82,8 @@ function buildSignGeometry() {
 }
 
 // [B29] 밤 발광(돌출 간판·창 시트): 상가 재질 map을 lightMap으로 — Lambert에서 lightMap 조도는 diffuse(인스턴스 색 포함)에 곱해져 자기 색으로 빛남(셰이더 패치 0, DC 0, 새 텍스처 0)
+//   [BLDG-A5aj] 전제(A5ai nit 3): uv 배열이 없으면 three는 Lambert에 기본값을 안 넣어 GPU 범용 attribute 마지막 값을 읽음 — 장면 ShaderMaterial(가로등·정류장·한강)이 남기는 값은 0·1뿐이고
+//     상가 텍스처가 RepeatWrapping(streamer.js shopTexture)이라 어느 쪽이든 같은 모서리 텍셀. 이 텍스처를 clamp로 바꾸거나 소수 기본값을 쓰는 재질을 넣으면 밤 간판 색이 바뀜
 //   간판 지오메트리에 uv가 없어 모든 화소가 uv(0,0)을 읽음 = 반복 감싸기 모서리 4텍셀 평균(위 흰 띠 2 + 아래 #3b4148 2 → 선형 약 0.52 중성 회색)
 //   세기 = 4s², s = 상가 재질 emissiveIntensity(environment가 프리셋 shopGlow로 설정: 낮 0.04 → 0.006(한 화소 단계 미만) · 새벽 0.12 · 노을 0.52 · 밤 1.15 → 5.3)
 export const createProjectingSigns = o => createStreetProps({
