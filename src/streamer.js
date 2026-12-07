@@ -1704,6 +1704,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const SIGN_MAX_DIST = 520;
   const commitQueue = [];              // [{ kind: 'chunk'|'terrain', score, ... }]
   const signQueue = new Map();         // key -> { key, tx, tz, task }
+  let spikeLabel = null; // perf 계측 전용: 예산 초과 커밋을 performance.measure로 표시 (호출 경로 무관)
   let lastCommitMs = 0, maxCommitMs = 0, overBudgetFrames = 0, lastCommitted = 0, totalCommitted = 0;
   // [SENTINEL-08b] 프레임당 신규 GPU 업로드 바이트 상한 (단일 항목이 상한보다 크면 그 프레임엔 그 1개만 커밋)
   const MAX_UPLOAD_BYTES_PER_FRAME = 1.5 * 1024 * 1024;
@@ -1984,6 +1985,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (target.isObject3D) collectDisposables(target, pendingDisposals);
     else pendingDisposals.push(target);
   }
+  // 지연 해제 큐 즉시 비우기 (GPU 메모리 계측 직전·dispose 경로용)
+  function drainDisposals() {
+    while (pendingDisposals.length) disposeOne(pendingDisposals.pop());
+  }
   function disposeOne(d) {
     if (d.isObject3D && !d.isInstancedMesh) disposeGroup(d);
     else d.dispose();
@@ -2251,6 +2256,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     const elapsed = performance.now() - t0;
     lastCommitMs = +elapsed.toFixed(2);
+    if (spikeLabel && budgetMs > 0 && elapsed > budgetMs) performance.measure(spikeLabel, { start: t0, end: t0 + elapsed });
     lastCommitted = committed;
     lastUploadBytes = frameBytes;
     if (budgetMs > 0 && budgetMs < 50 && (committed > 0 || signWorked)) {
@@ -2808,7 +2814,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
-    lastCommitMs: () => lastCommitMs, // 할당 없는 프레임별 커밋 계측 (perf 고속 비행 루프용)
+    setSpikeLabel: label => { spikeLabel = label || null; }, // perf 고속 비행: 예산 초과 커밋 트레이스 표시
+    drainDisposals,
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,

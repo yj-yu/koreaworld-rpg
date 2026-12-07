@@ -315,6 +315,8 @@ polling = """
           }
           return result;
         };
+        // [SENTINEL-08b] 청크 GPU 자원은 프레임 예산 안 지연 해제 → 계측 직전 큐를 비워 실누수만 집계
+        const memSnap = () => { window.__game?.streamer?.drainDisposals?.(); return { ...window.__game.renderer.info.memory }; };
         const streamingIdle = stats => stats.inFlight === 0 && stats.queued === 0
           && stats.commitQueueLen === 0 && stats.zeroHitch.signQueue === 0
           && !stats.zeroHitch.pendingDisposals;
@@ -344,7 +346,7 @@ flight_scenario = """async () => {
         });
         if (!start) throw new Error('Flight setup did not settle: ' + JSON.stringify(g.streamer.stats()));
         // [SENTINEL-08b] 500 km/h(140 m/s) 3패스 연속 비행: 시청 → 동 → 북 → 서, 구간당 600프레임(10 s, 실시간 페이싱)
-        // 지면 +120 m(옥상 충돌 없이 Near 스트리밍 반경 유지), 매 프레임 렌더로 업로드까지 실행
+        // 지면 +210 m(비행 충돌 판정 y<200 위 · Near 스트리밍 반경 900 m 안), 4프레임마다 렌더해 GPU 업로드까지 실행
         g.setMode('fly');
         g.st.camPitch = 0;
         g.keys.add('KeyW');
@@ -352,20 +354,17 @@ flight_scenario = """async () => {
         const legs = [];
         for (const yaw of [-Math.PI * 0.5, 0, Math.PI * 0.5]) {
           g.streamer.resetPerfCounters();
+          // 예산 초과 커밋(테스트 틱·게임 rAF 루프 어느 경로든)을 트레이스에 표시 → 스레드 CPU·GC로 귀속 분석
+          g.streamer.setSpikeLabel('commit-spike-' + legs.length);
           g.st.camYaw = yaw;
-          g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z) + 120;
+          g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z) + 210;
           const c0 = g.streamer.stats().zeroHitch.totalCommitted;
           const x0 = g.st.pos.x, z0 = g.st.pos.z;
           let maxSpeed = 0;
           for (let f = 0; f < 600; f++) {
             g.tick(1, 1/60);
-            const ms = g.streamer.lastCommitMs();
-            if (ms > ${BUDGET.maxFlightCommitMs}) {
-              // 예산 초과 프레임 표시 → 트레이스에서 스레드 CPU·GC로 귀속 분석
-              const e = performance.now();
-              performance.measure('commit-spike-' + legs.length, { start: e - ms - 0.05, end: e });
-            }
-            if (f % 4 === 0) g.renderer.render(g.scene, g.camera);
+            // 렌더(GPU 업로드)는 별도 태스크로 분리 → 스파이크 귀속 시 틱/커밋 CPU만 집계
+            if (f % 4 === 0) { await delay(0); g.renderer.render(g.scene, g.camera); }
             maxSpeed = Math.max(maxSpeed, g.st.flyVel.length());
             await delay(16);
           }
@@ -377,13 +376,16 @@ flight_scenario = """async () => {
             meters: Math.round(Math.hypot(g.st.pos.x - x0, g.st.pos.z - z0)), kmh: Math.round(maxSpeed * 3.6),
           });
         }
+        g.streamer.setSpikeLabel(null);
         g.keys.delete('KeyW');
         g.keys.delete('ShiftLeft');
         g.setMode('walk');
         g.st.flyVel.set(0, 0, 0);
         g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z);
+        // 계측 종료 후 정리: 착지 지점 간판 래스터화 등 잔여 작업은 예산 없이 소진 (drainChunkCycle과 동일)
         const settled = await waitFor(() => {
           g.tick(1, 1/60);
+          g.streamer.flushCommits(0);
           return streamingIdle(g.streamer.stats());
         });
         const stats = g.streamer.stats();
@@ -435,6 +437,9 @@ def attribute_spikes(res, evs):
             res["legs"][li]["spikes"].append({"wallMs": round(wall, 2), "taskCpuMs": None if cpu is None else round(cpu, 2),
                                               "gcMs": round(gc_ms, 2), "attributedMs": round(attributed, 2)})
     for leg in res["legs"]:
+        # 트레이스에 표시되지 않은 예산 초과(최대치와 맞는 창 없음)는 벽시계 그대로 귀속 (보수적)
+        if leg["maxCommitMs"] > ${BUDGET.maxFlightCommitMs} and not any(s["wallMs"] >= leg["maxCommitMs"] - 0.2 for s in leg["spikes"]):
+            leg["spikes"].append({"wallMs": leg["maxCommitMs"], "taskCpuMs": None, "gcMs": 0, "attributedMs": leg["maxCommitMs"]})
         att = [s["attributedMs"] for s in leg["spikes"]]
         within = leg["maxCommitMs"] if leg["maxCommitMs"] <= ${BUDGET.maxFlightCommitMs} else 0
         leg["maxCommitCpuMs"] = round(max(att + [within]), 2)
@@ -509,10 +514,10 @@ with sync_playwright() as p:
         const hasEnvMap = !!g.scene.environment;
         for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
         g.renderer.render(g.scene, g.camera);
-        const memTod1 = { ...g.renderer.info.memory };
+        const memTod1 = memSnap();
         for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
         g.renderer.render(g.scene, g.camera);
-        const memTod2 = { ...g.renderer.info.memory };
+        const memTod2 = memSnap();
 
         // T22 차량 · 항공 플릿 17종 반복 교체 GPU 무누수 검증
         const allIds = g.fleet.order.slice();
@@ -521,12 +526,12 @@ with sync_playwright() as p:
         g.fleet.stowParachute(true);
         g.fleet.selectVehicle('avante', true);
         g.renderer.render(g.scene, g.camera);
-        const memSwap1 = { ...g.renderer.info.memory };
+        const memSwap1 = memSnap();
 
         for (const id of allIds) g.fleet.selectVehicle(id, true);
         g.fleet.selectVehicle('avante', true);
         g.renderer.render(g.scene, g.camera);
-        const memSwap2 = { ...g.renderer.info.memory };
+        const memSwap2 = memSnap();
 
         // 경찰 경광등 토글 · 헬기 상승 · 공중 탈출 낙하산 · 세스나 이륙
         g.fleet.selectVehicle('ioniq5police', true);
@@ -583,7 +588,10 @@ with sync_playwright() as p:
         g.tick(4, 1/60);
         g.renderer.render(g.scene, g.camera);
         const callsAvatar = g.renderer.info.render.calls;
-        const memAvatar1 = { ...g.renderer.info.memory };
+        // [SENTINEL-08b] 업로드 예산 분할로 청크 커밋이 여러 프레임에 걸치므로, 아바타 계측 전 스트리밍을 정지 상태로 맞춤
+        const settleStreaming = () => waitFor(() => { g.streamer.flushCommits(0); return streamingIdle(g.streamer.stats()); });
+        await settleStreaming();
+        const memAvatar1 = memSnap();
 
         await g.avatar.apply({ preset: 'casual-f', face: 8, brow: 2, mouth: 3, cheek: 1, hair: 'f-soldier-head', colors: { top: '#1a5fb4', hair: '#1d1b1a' } }, false);
         await g.avatar.apply({ preset: 'office', face: 1, brow: 1, mouth: 1, cheek: 0 }, false);
@@ -591,7 +599,8 @@ with sync_playwright() as p:
         await g.avatar.apply({ preset: 'hoodie', face: 2, brow: 0, mouth: 1, cheek: 1 }, false);
         g.tick(4, 1/60);
         g.renderer.render(g.scene, g.camera);
-        const memAvatar2 = { ...g.renderer.info.memory };
+        await settleStreaming();
+        const memAvatar2 = memSnap();
 
         g.keys.add('KeyW');
         g.tick(8, 1/60);
@@ -830,7 +839,7 @@ with sync_playwright() as p:
         const chunkRoundTrip = async () => {
           await drainChunkCycle(0, 0);
           await drainChunkCycle(sx, sz);
-          return { ...g.renderer.info.memory };
+          return memSnap();
         };
         const memChunk1 = await chunkRoundTrip();
         const memChunk2 = await chunkRoundTrip();
