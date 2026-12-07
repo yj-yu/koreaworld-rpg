@@ -1,0 +1,1406 @@
+{
+  "gwanghwamun-noon": {
+    "before": {
+      "frame": {
+        "args": [
+          37.57505,
+          126.9769,
+          0,
+          2.2,
+          6,
+          58,
+          0
+        ],
+        "location": {
+          "x": -97,
+          "z": -949,
+          "ground": 36.1,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 95,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          -97.06111870461042,
+          38.3431632750167,
+          -948.6224999999571
+        ],
+        "exposure": 0.48
+      },
+      "mean_luminance_percent": 41.26592478434566,
+      "black_percent": 0.00043402777777777775,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        326572,
+        21513,
+        4079,
+        3208,
+        4833,
+        14889,
+        39518,
+        61821,
+        75205,
+        48831,
+        39552,
+        107160,
+        130720,
+        42423,
+        1276,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.57505,
+          126.9769,
+          0,
+          2.2,
+          6,
+          58,
+          0
+        ],
+        "location": {
+          "x": -97,
+          "z": -949,
+          "ground": 36.1,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 95,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          -97.06111870461042,
+          38.3431632750167,
+          -948.6224999999571
+        ],
+        "exposure": 0.46,
+        "control": {
+          "draws": 95,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 42.0715073858909,
+      "black_percent": 0.00043402777777777775,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        330662,
+        17632,
+        4078,
+        3363,
+        6739,
+        15626,
+        32027,
+        54005,
+        52386,
+        60547,
+        48768,
+        104589,
+        133972,
+        53884,
+        3322,
+        0
+      ]
+    }
+  },
+  "gwanghwamun-sunset": {
+    "before": {
+      "frame": {
+        "args": [
+          37.57505,
+          126.9769,
+          0,
+          2.2,
+          6,
+          58,
+          0
+        ],
+        "location": {
+          "x": -97,
+          "z": -949,
+          "ground": 36.1,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 97,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          -97.06111870461042,
+          38.3431632750167,
+          -948.6224999999571
+        ],
+        "exposure": 0.5
+      },
+      "mean_luminance_percent": 18.726817354487572,
+      "black_percent": 0.520290798611111,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        394935,
+        81570,
+        131427,
+        75457,
+        37318,
+        34242,
+        27431,
+        28063,
+        27194,
+        24514,
+        21927,
+        19349,
+        15143,
+        3030,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.57505,
+          126.9769,
+          0,
+          2.2,
+          6,
+          58,
+          0
+        ],
+        "location": {
+          "x": -97,
+          "z": -949,
+          "ground": 36.1,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 97,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          -97.06111870461042,
+          38.3431632750167,
+          -948.6224999999571
+        ],
+        "exposure": 0.47,
+        "control": {
+          "draws": 97,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 17.479635162466028,
+      "black_percent": 0.5201822916666667,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        406166,
+        86157,
+        90546,
+        99281,
+        52453,
+        33041,
+        28932,
+        35088,
+        29571,
+        25099,
+        18301,
+        14206,
+        2759,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "gwanghwamun-night": {
+    "before": {
+      "frame": {
+        "args": [
+          37.57505,
+          126.9769,
+          0,
+          2.2,
+          6,
+          58,
+          0
+        ],
+        "location": {
+          "x": -97,
+          "z": -949,
+          "ground": 36.1,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 98,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          -97.06111870461042,
+          38.3431632750167,
+          -948.6224999999571
+        ],
+        "exposure": 0.4
+      },
+      "mean_luminance_percent": 0.6643833241664965,
+      "black_percent": 50.48003472222222,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        915612,
+        1209,
+        1234,
+        2182,
+        1155,
+        157,
+        49,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.57505,
+          126.9769,
+          0,
+          2.2,
+          6,
+          58,
+          0
+        ],
+        "location": {
+          "x": -97,
+          "z": -949,
+          "ground": 36.1,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 98,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          -97.06111870461042,
+          38.3431632750167,
+          -948.6224999999571
+        ],
+        "exposure": 0.42,
+        "control": {
+          "draws": 98,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 0.923789241203738,
+      "black_percent": 0.7255859375,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        915542,
+        1089,
+        1213,
+        1682,
+        1852,
+        51,
+        151,
+        18,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "namsan-noon": {
+    "before": {
+      "frame": {
+        "args": [
+          37.549845,
+          126.987631,
+          18,
+          2.5,
+          28,
+          70,
+          0
+        ],
+        "location": {
+          "x": 850,
+          "z": 1848,
+          "ground": 211.5,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 120,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          849.814212953807,
+          213.96813548576966,
+          1847.8722500000097
+        ],
+        "exposure": 0.48
+      },
+      "mean_luminance_percent": 29.95493517128591,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        262810,
+        100730,
+        28788,
+        10833,
+        2548,
+        26784,
+        257279,
+        44289,
+        51704,
+        47892,
+        17157,
+        50090,
+        20680,
+        16,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.549845,
+          126.987631,
+          18,
+          2.5,
+          28,
+          70,
+          0
+        ],
+        "location": {
+          "x": 850,
+          "z": 1848,
+          "ground": 211.5,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 120,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          849.814212953807,
+          213.96813548576966,
+          1847.8722500000097
+        ],
+        "exposure": 0.46,
+        "control": {
+          "draws": 120,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 30.576447172919625,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        266459,
+        101232,
+        25851,
+        9923,
+        2250,
+        59035,
+        194579,
+        45331,
+        46703,
+        56831,
+        38420,
+        61951,
+        12199,
+        826,
+        10,
+        0
+      ]
+    }
+  },
+  "namsan-sunset": {
+    "before": {
+      "frame": {
+        "args": [
+          37.549845,
+          126.987631,
+          18,
+          2.5,
+          28,
+          70,
+          0
+        ],
+        "location": {
+          "x": 850,
+          "z": 1848,
+          "ground": 211.5,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 121,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          849.814212953807,
+          213.96813548576966,
+          1847.8722500000097
+        ],
+        "exposure": 0.5
+      },
+      "mean_luminance_percent": 7.690176849939674,
+      "black_percent": 0.5193142361111112,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0012345679012345679,
+      "luminance_histogram_16_bins": [
+        609228,
+        177255,
+        46383,
+        27018,
+        2459,
+        17491,
+        17454,
+        16658,
+        6036,
+        529,
+        890,
+        198,
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.549845,
+          126.987631,
+          18,
+          2.5,
+          28,
+          70,
+          0
+        ],
+        "location": {
+          "x": 850,
+          "z": 1848,
+          "ground": 211.5,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 121,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          849.814212953807,
+          213.96813548576966,
+          1847.8722500000097
+        ],
+        "exposure": 0.47,
+        "control": {
+          "draws": 121,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 6.611395803868168,
+      "black_percent": 0.4318576388888889,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0049382716049382715,
+      "luminance_histogram_16_bins": [
+        653929,
+        150723,
+        47774,
+        8477,
+        12606,
+        27706,
+        14666,
+        4318,
+        272,
+        442,
+        686,
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "namsan-night": {
+    "before": {
+      "frame": {
+        "args": [
+          37.549845,
+          126.987631,
+          18,
+          2.5,
+          28,
+          70,
+          0
+        ],
+        "location": {
+          "x": 850,
+          "z": 1848,
+          "ground": 211.5,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 120,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          849.814212953807,
+          213.96813548576966,
+          1847.8722500000097
+        ],
+        "exposure": 0.4
+      },
+      "mean_luminance_percent": 0.4382779643198433,
+      "black_percent": 52.43153211805556,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 9.029629629629628,
+      "luminance_histogram_16_bins": [
+        918869,
+        1488,
+        452,
+        415,
+        206,
+        100,
+        57,
+        13,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.549845,
+          126.987631,
+          18,
+          2.5,
+          28,
+          70,
+          0
+        ],
+        "location": {
+          "x": 850,
+          "z": 1848,
+          "ground": 211.5,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 120,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          849.814212953807,
+          213.96813548576966,
+          1847.8722500000097
+        ],
+        "exposure": 0.42,
+        "control": {
+          "draws": 120,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 0.6287942836798462,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        918259,
+        2053,
+        420,
+        393,
+        293,
+        38,
+        123,
+        8,
+        13,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "hangang-noon": {
+    "before": {
+      "frame": {
+        "args": [
+          37.5132,
+          126.9875,
+          285,
+          2.8,
+          3,
+          62,
+          0
+        ],
+        "location": {
+          "x": 838,
+          "z": 5914,
+          "ground": 3.2,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 68,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          838.2551160901736,
+          6.000000047683716,
+          5913.635000000014
+        ],
+        "exposure": 0.48
+      },
+      "mean_luminance_percent": 37.90011294779109,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        321942,
+        71699,
+        36708,
+        6449,
+        3587,
+        3151,
+        13531,
+        50949,
+        48269,
+        50078,
+        43149,
+        96893,
+        117629,
+        48143,
+        9423,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.5132,
+          126.9875,
+          285,
+          2.8,
+          3,
+          62,
+          0
+        ],
+        "location": {
+          "x": 838,
+          "z": 5914,
+          "ground": 3.2,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 68,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          838.2551160901736,
+          6.000000047683716,
+          5913.635000000014
+        ],
+        "exposure": 0.46,
+        "control": {
+          "draws": 68,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 39.57463215060951,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        237039,
+        134491,
+        59196,
+        6587,
+        3677,
+        3671,
+        10378,
+        27415,
+        48372,
+        48481,
+        51703,
+        94157,
+        124082,
+        57228,
+        15123,
+        0
+      ]
+    }
+  },
+  "hangang-sunset": {
+    "before": {
+      "frame": {
+        "args": [
+          37.5132,
+          126.9875,
+          285,
+          2.8,
+          3,
+          62,
+          0
+        ],
+        "location": {
+          "x": 838,
+          "z": 5914,
+          "ground": 3.2,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 68,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          838.2551160901736,
+          6.000000047683716,
+          5913.635000000014
+        ],
+        "exposure": 0.5
+      },
+      "mean_luminance_percent": 39.33765916471458,
+      "black_percent": 0.0,
+      "white_percent": 3.282443576388889,
+      "high_channel_clip_percent": 5.523220486111112,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        349467,
+        83386,
+        41274,
+        2403,
+        674,
+        2077,
+        1100,
+        18415,
+        42068,
+        57950,
+        46592,
+        42812,
+        46357,
+        43652,
+        45652,
+        97721
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.5132,
+          126.9875,
+          285,
+          2.8,
+          3,
+          62,
+          0
+        ],
+        "location": {
+          "x": 838,
+          "z": 5914,
+          "ground": 3.2,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 68,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          838.2551160901736,
+          6.000000047683716,
+          5913.635000000014
+        ],
+        "exposure": 0.47,
+        "control": {
+          "draws": 68,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 36.43939350195623,
+      "black_percent": 0.00010850694444444444,
+      "white_percent": 2.149305555555556,
+      "high_channel_clip_percent": 4.079861111111112,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        323311,
+        127671,
+        24560,
+        1403,
+        768,
+        1829,
+        23642,
+        45436,
+        48762,
+        60254,
+        49378,
+        45278,
+        35318,
+        31522,
+        31384,
+        71084
+      ]
+    }
+  },
+  "hangang-night": {
+    "before": {
+      "frame": {
+        "args": [
+          37.5132,
+          126.9875,
+          285,
+          2.8,
+          3,
+          62,
+          0
+        ],
+        "location": {
+          "x": 838,
+          "z": 5914,
+          "ground": 3.2,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 67,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          838.2551160901736,
+          6.000000047683716,
+          5913.635000000014
+        ],
+        "exposure": 0.4
+      },
+      "mean_luminance_percent": 2.529613277845087,
+      "black_percent": 48.17697482638889,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        775744,
+        131323,
+        6582,
+        2516,
+        4944,
+        491,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.5132,
+          126.9875,
+          285,
+          2.8,
+          3,
+          62,
+          0
+        ],
+        "location": {
+          "x": 838,
+          "z": 5914,
+          "ground": 3.2,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 67,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          838.2551160901736,
+          6.000000047683716,
+          5913.635000000014
+        ],
+        "exposure": 0.42,
+        "control": {
+          "draws": 67,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 2.3355250231523015,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        809328,
+        98281,
+        6570,
+        2317,
+        4364,
+        740,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "jamsil-noon": {
+    "before": {
+      "frame": {
+        "args": [
+          37.5152,
+          127.1011,
+          185,
+          2.2,
+          22,
+          65,
+          0
+        ],
+        "location": {
+          "x": 10862,
+          "z": 5692,
+          "ground": 19.8,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 100,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          10862.021556913412,
+          22.02933698382916,
+          5691.734999999742
+        ],
+        "exposure": 0.48
+      },
+      "mean_luminance_percent": 30.537069913393182,
+      "black_percent": 0.0,
+      "white_percent": 0.02126736111111111,
+      "high_channel_clip_percent": 1.2458767361111112,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        168397,
+        89480,
+        301914,
+        51624,
+        51698,
+        29742,
+        46159,
+        12403,
+        957,
+        592,
+        232,
+        121,
+        30,
+        8,
+        99970,
+        68273
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.5152,
+          127.1011,
+          185,
+          2.2,
+          22,
+          65,
+          0
+        ],
+        "location": {
+          "x": 10862,
+          "z": 5692,
+          "ground": 19.8,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 100,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          10862.021556913412,
+          22.02933698382916,
+          5691.734999999742
+        ],
+        "exposure": 0.46,
+        "control": {
+          "draws": 100,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 30.534628594716956,
+      "black_percent": 0.0,
+      "white_percent": 0.02126736111111111,
+      "high_channel_clip_percent": 0.02126736111111111,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        164622,
+        90454,
+        205731,
+        135116,
+        79398,
+        19630,
+        50574,
+        6113,
+        840,
+        494,
+        197,
+        164,
+        22,
+        376,
+        118388,
+        49481
+      ]
+    }
+  },
+  "jamsil-sunset": {
+    "before": {
+      "frame": {
+        "args": [
+          37.5152,
+          127.1011,
+          185,
+          2.2,
+          22,
+          65,
+          0
+        ],
+        "location": {
+          "x": 10862,
+          "z": 5692,
+          "ground": 19.8,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 101,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          10862.021556913412,
+          22.02933698382916,
+          5691.734999999742
+        ],
+        "exposure": 0.5
+      },
+      "mean_luminance_percent": 13.983556054383808,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        279230,
+        398076,
+        87276,
+        33629,
+        12252,
+        9543,
+        5517,
+        6128,
+        18823,
+        64464,
+        4318,
+        314,
+        344,
+        491,
+        1146,
+        49
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.5152,
+          127.1011,
+          185,
+          2.2,
+          22,
+          65,
+          0
+        ],
+        "location": {
+          "x": 10862,
+          "z": 5692,
+          "ground": 19.8,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 101,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          10862.021556913412,
+          22.02933698382916,
+          5691.734999999742
+        ],
+        "exposure": 0.47,
+        "control": {
+          "draws": 101,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 12.478513214656159,
+      "black_percent": 0.0,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.0,
+      "luminance_histogram_16_bins": [
+        388787,
+        313422,
+        89185,
+        16358,
+        11214,
+        6272,
+        6547,
+        19518,
+        62554,
+        5454,
+        361,
+        264,
+        333,
+        677,
+        654,
+        0
+      ]
+    }
+  },
+  "jamsil-night": {
+    "before": {
+      "frame": {
+        "args": [
+          37.5152,
+          127.1011,
+          185,
+          2.2,
+          22,
+          65,
+          0
+        ],
+        "location": {
+          "x": 10862,
+          "z": 5692,
+          "ground": 19.8,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 101,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          10862.021556913412,
+          22.02933698382916,
+          5691.734999999742
+        ],
+        "exposure": 0.4
+      },
+      "mean_luminance_percent": 3.239439230557658,
+      "black_percent": 18.527669270833332,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 1.778395061728395,
+      "luminance_histogram_16_bins": [
+        798313,
+        19554,
+        16352,
+        47091,
+        39087,
+        730,
+        135,
+        52,
+        126,
+        160,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "after": {
+      "frame": {
+        "args": [
+          37.5152,
+          127.1011,
+          185,
+          2.2,
+          22,
+          65,
+          0
+        ],
+        "location": {
+          "x": 10862,
+          "z": 5692,
+          "ground": 19.8,
+          "insideBuilding": false,
+          "movedOut": 0
+        },
+        "draws": 101,
+        "renders": 1,
+        "shadowPasses": 1,
+        "todRenders": 42,
+        "todShadows": 42,
+        "eye": [
+          10862.021556913412,
+          22.02933698382916,
+          5691.734999999742
+        ],
+        "exposure": 0.42,
+        "control": {
+          "draws": 101,
+          "renders": 1,
+          "shadowPasses": 1,
+          "todRenders": 42,
+          "todShadows": 42
+        }
+      },
+      "mean_luminance_percent": 3.518725484136563,
+      "black_percent": 0.20746527777777776,
+      "white_percent": 0.0,
+      "high_channel_clip_percent": 0.0,
+      "foreground_black_percent": 0.6851851851851852,
+      "luminance_histogram_16_bins": [
+        796597,
+        19231,
+        15407,
+        17636,
+        71193,
+        921,
+        191,
+        136,
+        30,
+        245,
+        13,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

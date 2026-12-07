@@ -5,31 +5,31 @@ import { Sky } from 'three/addons/objects/Sky.js';
 const TOD_PRESETS = [
   {
     id: 'noon', label: '☀️ 정오 (맑은 서울)',
-    phi: 46, theta: 36, exposure: 0.48,
-    turbidity: 3.4, rayleigh: 1.4, mie: 0.0042,
-    fogColor: 0xc4d2de, fogNear: 260, fogFar: 5800,
-    hemiSky: 0xd4e6ff, hemiGround: 0x726d66, hemiInt: 0.65,
+    phi: 46, theta: 36, exposure: 0.46,
+    turbidity: 3.0, rayleigh: 1.55, mie: 0.0038, mieG: 0.77,
+    fogColor: 0xbdcbd6, fogNear: 430, fogFar: 6600,
+    hemiSky: 0xd4e6ff, hemiGround: 0x726d66, hemiInt: 0.68,
     sunColor: 0xfff3df, sunInt: 2.20,
     envInt: 0.20, envGround: 0x4e4c48, nightFactor: 0.0,
     wallGlow: 0.0, glassGlow: 0.04, shopGlow: 0.04,
   },
   {
     id: 'sunset', label: '🌇 노을 (한강 골든아워)',
-    phi: 82, theta: 255, exposure: 0.50,
-    turbidity: 7.5, rayleigh: 2.6, mie: 0.011,
-    fogColor: 0xc89578, fogNear: 200, fogFar: 4400,
-    hemiSky: 0xf4b284, hemiGround: 0x52424a, hemiInt: 0.72,
-    sunColor: 0xff8d46, sunInt: 2.35,
+    phi: 82, theta: 255, exposure: 0.47,
+    turbidity: 5.8, rayleigh: 2.2, mie: 0.0075, mieG: 0.82,
+    fogColor: 0xc3a493, fogNear: 320, fogFar: 5100,
+    hemiSky: 0xe2b69e, hemiGround: 0x594750, hemiInt: 0.76,
+    sunColor: 0xffa56c, sunInt: 2.25,
     envInt: 0.36, envGround: 0x4a3a33, nightFactor: 0.48,
     wallGlow: 0.32, glassGlow: 0.22, shopGlow: 0.52,
   },
   {
     id: 'night', label: '🌃 야경 (서울의 밤)',
-    phi: 98, theta: 280, exposure: 0.40,
-    turbidity: 2.0, rayleigh: 0.4, mie: 0.002,
-    fogColor: 0x0b1220, fogNear: 160, fogFar: 3200,
+    phi: 98, theta: 280, exposure: 0.42,
+    turbidity: 2.3, rayleigh: 0.5, mie: 0.0022,
+    fogColor: 0x1b2637, fogNear: 210, fogFar: 3600,
     hemiSky: 0x657791, hemiGround: 0x353b48, hemiInt: 0.72,
-    sunColor: 0x9baecc, sunInt: 0.65, lightPhi: 64, groundFill: 0x373d49,
+    sunColor: 0x9baecc, sunInt: 0.65, lightPhi: 64, groundFill: 0x3a414d, vegetationFill: 0x11182b,
     envInt: 0.38, envGround: 0x1a202c, nightFactor: 1.0,
     wallGlow: 0.92, glassGlow: 0.72, shopGlow: 1.15,
   },
@@ -52,6 +52,19 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   let todIndex = 0;
   let cutaway = false;
   let qualityIdx = 0;
+
+  // Add the city's night skyglow before ACES in the existing visible-sky pass.
+  // Reflections keep their existing PMREM night dome and ground light floor.
+  const skyglow = { value: 0 };
+  sky.material.uniforms.uCitySkyglow = skyglow;
+  sky.material.fragmentShader = 'uniform float uCitySkyglow;\n' + sky.material.fragmentShader.replace(
+    '#include <tonemapping_fragment>',
+    `float horizonGlow = exp(-5.0 * max(direction.y, 0.0));
+    gl_FragColor.rgb += uCitySkyglow * mix(vec3(0.010, 0.016, 0.032), vec3(0.037, 0.044, 0.061), horizonGlow);
+    #include <tonemapping_fragment>`,
+  );
+  sky.material.needsUpdate = true;
+  const defaultMieG = sky.material.uniforms.mieDirectionalG.value;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
@@ -89,6 +102,8 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     su.turbidity.value = p.turbidity;
     su.rayleigh.value = p.rayleigh;
     su.mieCoefficient.value = p.mie;
+    su.mieDirectionalG.value = p.mieG ?? defaultMieG;
+    skyglow.value = p.nightFactor === 1 ? 1 : 0;
 
     // Sync envSky from su.sunPosition.value (never sunDir, which holds moonlight at night) & rebake PMREM leak-free
     const esu = envSky.material.uniforms;
@@ -124,6 +139,11 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     overviewMaterial?.emissive.setHex(groundFill);
 
     if (streamer?.mats) {
+      // Preserve foliage and trunk detail in shadow without adding another light.
+      const vegetationFill = p.vegetationFill ?? 0;
+      streamer.mats.tree0.emissive.setHex(vegetationFill);
+      streamer.mats.tree1.emissive.setHex(vegetationFill);
+      streamer.mats.trunk.emissive.setHex(vegetationFill);
       streamer.mats.wall.emissiveIntensity = p.wallGlow;
       streamer.mats.glass.emissiveIntensity = p.glassGlow;
       streamer.mats.shop.emissiveIntensity = p.shopGlow;
