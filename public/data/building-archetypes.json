@@ -38,6 +38,13 @@
   ],
   "dimensionTolerance": 0.15,
   "rectangularityTolerance": 0.1,
+  "parametricRule": {
+    "minRectangularity": 0.85,
+    "maxVertices": 6
+  },
+  "parametricCandidateCount": 351364,
+  "parametricPercentOfAll": 53.39,
+  "styleBasis": "designPriorByKindAndMedianFloorsNotMeasured",
   "candidates": [
     {
       "k": 16,
@@ -312,7 +319,9 @@
       "dimensions": 65667,
       "dimensionPercent": 9.98,
       "possible": 63425,
-      "possiblePercent": 9.64
+      "possiblePercent": 9.64,
+      "parametric": 185004,
+      "parametricPercent": 28.11
     },
     {
       "n": 10,
@@ -321,7 +330,9 @@
       "dimensions": 97269,
       "dimensionPercent": 14.78,
       "possible": 90990,
-      "possiblePercent": 13.83
+      "possiblePercent": 13.83,
+      "parametric": 323578,
+      "parametricPercent": 49.17
     },
     {
       "n": 16,
@@ -330,7 +341,9 @@
       "dimensions": 101138,
       "dimensionPercent": 15.37,
       "possible": 94130,
-      "possiblePercent": 14.3
+      "possiblePercent": 14.3,
+      "parametric": 342721,
+      "parametricPercent": 52.08
     },
     {
       "n": 20,
@@ -339,7 +352,9 @@
       "dimensions": 101462,
       "dimensionPercent": 15.42,
       "possible": 94359,
-      "possiblePercent": 14.34
+      "possiblePercent": 14.34,
+      "parametric": 351364,
+      "parametricPercent": 53.39
     }
   ],
   "archetypes": [
@@ -415,6 +430,21 @@
       },
       "dimensionMatches": 42467,
       "replacementCandidates": 41362,
+      "parametricCandidates": 54007,
+      "parametricPercentOfArchetype": 39.89,
+      "parametricPercentOfAll": 8.21,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.4822539,
@@ -525,6 +555,21 @@
       },
       "dimensionMatches": 11240,
       "replacementCandidates": 11107,
+      "parametricCandidates": 91358,
+      "parametricPercentOfArchetype": 99.62,
+      "parametricPercentOfAll": 13.88,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.638485,
@@ -635,6 +680,21 @@
       },
       "dimensionMatches": 5738,
       "replacementCandidates": 5532,
+      "parametricCandidates": 39630,
+      "parametricPercentOfArchetype": 73.42,
+      "parametricPercentOfAll": 6.02,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
       "samples": [
         {
           "lat": 37.6044923,
@@ -745,6 +805,21 @@
       },
       "dimensionMatches": 2870,
       "replacementCandidates": 2465,
+      "parametricCandidates": 9,
+      "parametricPercentOfArchetype": 0.02,
+      "parametricPercentOfAll": 0,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5540308,
@@ -855,6 +930,21 @@
       },
       "dimensionMatches": 3352,
       "replacementCandidates": 2959,
+      "parametricCandidates": 0,
+      "parametricPercentOfArchetype": 0,
+      "parametricPercentOfAll": 0,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5741878,
@@ -965,6 +1055,21 @@
       },
       "dimensionMatches": 6958,
       "replacementCandidates": 6310,
+      "parametricCandidates": 39329,
+      "parametricPercentOfArchetype": 93.26,
+      "parametricPercentOfAll": 5.98,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5931629,
@@ -1075,6 +1180,21 @@
       },
       "dimensionMatches": 13758,
       "replacementCandidates": 11265,
+      "parametricCandidates": 17622,
+      "parametricPercentOfArchetype": 42.07,
+      "parametricPercentOfAll": 2.68,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "gable",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.6757308,
@@ -1185,6 +1305,21 @@
       },
       "dimensionMatches": 4162,
       "replacementCandidates": 3876,
+      "parametricCandidates": 30420,
+      "parametricPercentOfArchetype": 76.68,
+      "parametricPercentOfAll": 4.62,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5088461,
@@ -1295,6 +1430,21 @@
       },
       "dimensionMatches": 4481,
       "replacementCandidates": 3965,
+      "parametricCandidates": 32063,
+      "parametricPercentOfArchetype": 88.49,
+      "parametricPercentOfAll": 4.87,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5034473,
@@ -1405,6 +1555,21 @@
       },
       "dimensionMatches": 2243,
       "replacementCandidates": 2149,
+      "parametricCandidates": 19140,
+      "parametricPercentOfArchetype": 76.95,
+      "parametricPercentOfAll": 2.91,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
       "samples": [
         {
           "lat": 37.572268,
@@ -1515,6 +1680,21 @@
       },
       "dimensionMatches": 530,
       "replacementCandidates": 396,
+      "parametricCandidates": 36,
+      "parametricPercentOfArchetype": 0.15,
+      "parametricPercentOfAll": 0.01,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
       "samples": [
         {
           "lat": 37.5518344,
@@ -1625,6 +1805,21 @@
       },
       "dimensionMatches": 368,
       "replacementCandidates": 223,
+      "parametricCandidates": 293,
+      "parametricPercentOfArchetype": 1.92,
+      "parametricPercentOfAll": 0.04,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
       "samples": [
         {
           "lat": 37.5066429,
@@ -1735,6 +1930,21 @@
       },
       "dimensionMatches": 344,
       "replacementCandidates": 294,
+      "parametricCandidates": 9608,
+      "parametricPercentOfArchetype": 70.24,
+      "parametricPercentOfAll": 1.46,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
       "samples": [
         {
           "lat": 37.4836728,
@@ -1845,6 +2055,21 @@
       },
       "dimensionMatches": 1656,
       "replacementCandidates": 1435,
+      "parametricCandidates": 6429,
+      "parametricPercentOfArchetype": 48.48,
+      "parametricPercentOfAll": 0.98,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.4929951,
@@ -1955,6 +2180,21 @@
       },
       "dimensionMatches": 707,
       "replacementCandidates": 578,
+      "parametricCandidates": 2777,
+      "parametricPercentOfArchetype": 29.4,
+      "parametricPercentOfAll": 0.42,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5871676,
@@ -2065,6 +2305,21 @@
       },
       "dimensionMatches": 264,
       "replacementCandidates": 214,
+      "parametricCandidates": 0,
+      "parametricPercentOfArchetype": 0,
+      "parametricPercentOfAll": 0,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5552932,
@@ -2175,6 +2430,21 @@
       },
       "dimensionMatches": 68,
       "replacementCandidates": 40,
+      "parametricCandidates": 2360,
+      "parametricPercentOfArchetype": 34.48,
+      "parametricPercentOfAll": 0.36,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.34,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D7D2C4",
+          "#BCAB97",
+          "#AE9D86",
+          "#A27463"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5239852,
@@ -2285,6 +2555,21 @@
       },
       "dimensionMatches": 90,
       "replacementCandidates": 68,
+      "parametricCandidates": 2228,
+      "parametricPercentOfArchetype": 40.44,
+      "parametricPercentOfAll": 0.34,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.36,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D8D7D1",
+          "#B6BDC0",
+          "#A6A196",
+          "#8D969C"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.4968356,
@@ -2395,6 +2680,21 @@
       },
       "dimensionMatches": 90,
       "replacementCandidates": 68,
+      "parametricCandidates": 3196,
+      "parametricPercentOfArchetype": 59,
+      "parametricPercentOfAll": 0.49,
+      "style": {
+        "floorHeightM": 4.5,
+        "windowToWallRatio": 0.16,
+        "roofType": "gable",
+        "facadePaletteSrgb": [
+          "#C5C8C7",
+          "#9BA7AE",
+          "#B8B3A6",
+          "#819199"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5418046,
@@ -2505,6 +2805,21 @@
       },
       "dimensionMatches": 76,
       "replacementCandidates": 53,
+      "parametricCandidates": 859,
+      "parametricPercentOfArchetype": 32.61,
+      "parametricPercentOfAll": 0.13,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.2,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#E0D4BB",
+          "#B8987D",
+          "#A86D58",
+          "#78756E"
+        ],
+        "groundFloorRetail": false
+      },
       "samples": [
         {
           "lat": 37.5908811,
