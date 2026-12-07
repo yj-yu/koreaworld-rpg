@@ -20,7 +20,7 @@ const K = { metal: 0, reflect: 1, bars: 2, grate: 3, leaf: 4 };
 const MAX = { bollards: 1600, fences: 900, fixtures: 1160 };
 const TREE_BASE_H = 8;
 
-function makeParts() {
+export function makeParts() {
   const parts = [];
   const add = (g, x, y, z, rgb, kind = K.metal, part = 0) => {
     g.translate(x, y, z);
@@ -105,7 +105,8 @@ function buildFixtureGeometry() {
   return merge();
 }
 
-function buildMaterial(uGlow) {
+// ext = { color, pbr, emissive } GLSL 확장 훅(R05 공원 소품이 같은 aKind/aType 배관을 재사용). 빈 훅이면 R04 셰이더와 동일.
+export function buildMaterial(uGlow, ext = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
   mat.onBeforeCompile = shader => {
     shader.uniforms.uGlow = uGlow;
@@ -133,10 +134,11 @@ varying float vKind;
 varying vec2 vPropUv;
 varying vec3 vPropPos;
 float isKind(float k) { return 1.0 - step(0.5, abs(vKind - k)); }`)
+      // 울타리 세로살: 패널 면을 2m당 22살로 절개(살 폭 ~3cm), 상하 2cm 띠는 남김
+      // 주철 보호판: 중앙 수간 구멍 + 방사 슬롯 + 동심 링 — 슬롯은 토양(어두움)이 보임
+      // 잎: 정점 위치 기반 저주파 명암으로 덩어리감
       .replace('#include <color_fragment>', `#include <color_fragment>
-// 울타리 세로살: 패널 면을 2m당 22살로 절개(살 폭 ~3cm), 상하 2cm 띠는 남김
 if (isKind(2.0) > 0.5 && fract(vPropUv.x * 22.0) > 0.34 && vPropUv.y > 0.03 && vPropUv.y < 0.97) discard;
-// 주철 보호판: 중앙 수간 구멍 + 방사 슬롯 + 동심 링 — 슬롯은 토양(어두움)이 보임
 if (isKind(3.0) > 0.5) {
   vec2 q = vPropPos.xz;
   float r = length(q);
@@ -146,16 +148,19 @@ if (isKind(3.0) > 0.5) {
   float slot = spokes * rings * step(r, 0.56);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.03), slot);
 }
-// 잎: 정점 위치 기반 저주파 명암으로 덩어리감
-if (isKind(4.0) > 0.5) diffuseColor.rgb *= 0.82 + 0.3 * sin(vPropPos.x * 5.1 + vPropPos.y * 3.7 + vPropPos.z * 4.3);`)
+if (isKind(4.0) > 0.5) diffuseColor.rgb *= 0.82 + 0.3 * sin(vPropPos.x * 5.1 + vPropPos.y * 3.7 + vPropPos.z * 4.3);
+${ext.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.3, isKind(1.0));
 roughnessFactor = mix(roughnessFactor, 0.85, isKind(3.0) + isKind(4.0));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor = mix(metalnessFactor, 0.0, isKind(4.0) + isKind(1.0));`)
+metalnessFactor = mix(metalnessFactor, 0.0, isKind(4.0) + isKind(1.0));
+${ext.pbr || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vColor.rgb * (0.9 * uGlow) * isKind(1.0);`);
+totalEmissiveRadiance += vColor.rgb * (0.9 * uGlow) * isKind(1.0);
+${ext.emissive || ''}`);
   };
+  mat.customProgramCacheKey = () => JSON.stringify(ext);
   return mat;
 }
 

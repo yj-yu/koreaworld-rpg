@@ -202,6 +202,7 @@ let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let busStopsReal = null;
 let sidewalkPropsReal = null;
+let parkPropsReal = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -338,7 +339,7 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops, createSidewalkProps }) => {
+    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops, createSidewalkProps, createParkProps }) => {
       trafficReal = createTrafficManager({
         scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
@@ -355,6 +356,11 @@ async function ensureTraffic() {
       sidewalkPropsReal = createSidewalkProps({
         scene, manifest, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal, busStops: busStopsReal,
         getHubs: () => subwayReal?.stations,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      // R05 공원 조경 소품: 6대 공원(OSM 외곽선) 내부 산책로 변 정자·벤치·공원등·안내판
+      parkPropsReal = createParkProps({
+        scene, manifest, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
       });
       return trafficReal;
@@ -1000,6 +1006,7 @@ function loop() {
   busStopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   sidewalkPropsReal?.update(dt, st.pos, env.tod);
+  parkPropsReal?.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
   quests?.update(dt);
@@ -1027,6 +1034,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     busStopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     sidewalkPropsReal?.update(dt, st.pos, env.tod);
+    parkPropsReal?.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
   }
@@ -1047,6 +1055,7 @@ window.__game = {
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
   get sidewalkProps() { return sidewalkPropsReal; },
+  get parkProps() { return parkPropsReal; },
   zones, streamer, env, hanRiver, map,
   ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,

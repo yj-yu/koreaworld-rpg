@@ -88,9 +88,9 @@ float bisHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.
       // 강화유리: 매끈한 저금속 반사 / 도장 프레임은 기본값
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, isKind(1.0));')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.15, isKind(1.0));')
+      // BIS: 48×8 앰버 LED 도트 매트릭스, 2줄(노선번호·도착 예정) 의사 문자열이 4초마다 갱신 (GLSL 주석은 번들에 남으므로 JS 주석으로)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (isKind(3.0) > 0.5) {
-  // BIS: 48×8 앰버 LED 도트 매트릭스, 2줄(노선번호·도착 예정) 의사 문자열이 4초마다 갱신
   vec2 g = vec2(vBisUv.x * 48.0, vBisUv.y * 8.0);
   vec2 cell = floor(g);
   float dotMask = 1.0 - smoothstep(0.22, 0.4, length(fract(g) - 0.5));
@@ -120,12 +120,12 @@ function buildPoolMaterial(uGlow) {
         #endif
         gl_Position = projectionMatrix * modelViewMatrix * p;
       }`,
+    // 직선 LED 라인 배광: 길이 방향은 넓게, 깊이 방향은 캐노피 밖으로 빠르게 감쇠
     fragmentShader: `
       uniform float uGlow;
       uniform vec3 uColor;
       varying vec2 vP;
       void main() {
-        // 직선 LED 라인 배광: 길이 방향은 넓게, 깊이 방향은 캐노피 밖으로 빠르게 감쇠
         float f = (1.0 - smoothstep(0.55, 1.0, abs(vP.x))) * (1.0 - smoothstep(0.25, 1.0, abs(vP.y)));
         if (f <= 0.0) discard;
         gl_FragColor = vec4(uColor * (0.3 * uGlow * f), 1.0);

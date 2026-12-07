@@ -27,16 +27,16 @@ const CANOPY_RING = Array.from({ length: 16 }, (_, i) => [
 ]);
 const key = (i, j) => i * 100003 + j;
 // 결정적 해시(지점 좌표 기반) — 리빌드마다 같은 코너에 같은 소품
-const hash = (x, z) => {
+export const hash = (x, z) => {
   const s = Math.sin(Math.round(x * 2) * 12.9898 + Math.round(z * 2) * 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
 
-// 차도(c0~c5) 세그먼트 격자 — c6 보행자도로·c7 footway 는 보도 시설과 공존 가능
-export function carriagewayIndex(roads, cx, cz, reach) {
+// 차도(c0~c5) 세그먼트 격자 — c6 보행자도로·c7 footway 는 보도 시설과 공존 가능 (R05 공원 소품은 maxCls=7 로 산책로까지 포함)
+export function carriagewayIndex(roads, cx, cz, reach, maxCls = 5) {
   const grid = new Map();
   for (const r of roads) {
-    if (r.c > 5) continue;
+    if (r.c > maxCls) continue;
     const m = r.w / 2 + 1;
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
@@ -95,7 +95,7 @@ function ribbonHeight(x, z, p, side) {
   return top;
 }
 
-function circleIndex(items = []) {
+export function circleIndex(items = []) {
   const buckets = new Map();
   let maxRadius = 0;
   const add = (x, z, r) => {
@@ -118,7 +118,7 @@ function circleIndex(items = []) {
 }
 
 // run 폴리라인을 호장 s 로 샘플 → 위치·접선
-function runSampler(run) {
+export function runSampler(run) {
   const cum = [0];
   for (let i = 1; i < run.length; i++) cum.push(cum[i - 1] + Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]));
   const len = cum.at(-1);

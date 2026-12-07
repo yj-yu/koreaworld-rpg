@@ -47,6 +47,7 @@ function buildPoleGeometry() {
   return merged;
 }
 
+// 노면 광원 풀: 역제곱 근사 핫스팟 + 부드러운 가장자리 감쇠 (배광 타원은 인스턴스 스케일)
 function buildPoolMaterial(uGlow) {
   return new THREE.ShaderMaterial({
     uniforms: { uGlow, uColor: { value: new THREE.Color().setRGB(LED[0], LED[1], LED[2]) } },
@@ -67,7 +68,6 @@ function buildPoolMaterial(uGlow) {
       void main() {
         float r = length(vP);
         if (r >= 1.0) discard;
-        // 역제곱 근사 핫스팟 + 부드러운 가장자리 감쇠 (배광 타원은 인스턴스 스케일)
         float f = (1.0 - smoothstep(0.0, 1.0, r)) * (0.55 + 0.45 / (1.0 + 9.0 * r * r));
         gl_FragColor = vec4(uColor * (0.34 * uGlow * f), 1.0);
         #include <tonemapping_fragment>

@@ -121,7 +121,8 @@ export function pointInPoly(x, z, flat) {
   return c;
 }
 
-function rnd(a, b) {
+// chunk-worker 와 동일한 격자 해시(R05 공원 소품이 Near 절차 수목 위치 재현에 재사용)
+export function rnd(a, b) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
   h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
@@ -312,11 +313,11 @@ const R01_VERT_BODY = /* glsl */`
   vR01Detail = surfaceDetail;
 }
 `;
+// r01PerturbView: 접선공간(nor_gl) 노멀 → 월드 TBN → 뷰공간 (GLSL 주석은 번들에 남으므로 JS 주석으로)
 const R01_FRAG_COMMON = /* glsl */`
 varying vec3 vR01W;
 varying vec3 vR01N;
 varying float vR01Detail;
-// 접선공간(nor_gl) 노멀 → 월드 TBN → 뷰공간
 vec3 r01PerturbView( vec3 tn, vec3 T, vec3 B, vec3 N, float strength ) {
   tn = tn * 2.0 - 1.0;
   tn.xy *= strength;
@@ -377,13 +378,14 @@ uniform sampler2D tR01GranN;`)
     vec3 nv = r01PerturbView( textureGrad( tR01GranN, r01WallUv, r01WallDx, r01WallDy ).xyz, r01WallT, vec3( 0.0, 1.0, 0.0 ), r01Nw, 1.0 );
     normal = normalize( mix( normal, nv, r01Plinth ) );
   }`)
+      // 석재 기단·기와는 야간 창문 발광 제외 (TOD applyTod 연동 유지)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  // 석재 기단·기와는 야간 창문 발광 제외 (TOD applyTod 연동 유지)
   totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
   };
   mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
 }
 
+// Plaza (Culture Station 284 faces east): fade the plaza paving before the surrounding streets.
 // Apply granite only to sidewalk ribbons marked by the worker.
 function installRoadDetail(mat, u, plazaOrigin = null) {
   mat.onBeforeCompile = (shader) => {
@@ -399,7 +401,6 @@ uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
-  // Culture Station 284 faces east. Fade the plaza paving before the surrounding streets.
   float plazaMask = smoothstep(38.0, 44.0, plaza.x)
     * (1.0 - smoothstep(100.0, 114.0, plaza.x))
     * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));

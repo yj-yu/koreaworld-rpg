@@ -107,3 +107,15 @@ Shelters use one instanced PBR draw call when visible. A second instanced pass d
 R04 uses original ISC-licensed geometry, vertex colors and shader-generated patterns for bollards, guard fences, fire hydrants and trees with grates. Illustrative placement uses the existing OpenStreetMap-derived (ODbL) Near-chunk sidewalk ribbons and subway station locations. Dimensions and spacing are estimates. The pack adds zero external model, image or texture files.
 
 The three instanced batches share one PBR material and use the rendered sidewalk triangles for ground contact.
+
+## Procedural park landscape furniture
+
+R05 uses original ISC-licensed geometry, vertex colors and shader-generated patterns for square-roofed Korean pavilions (사모정), park lamps, benches and park map signs. The roof tile ribs, dancheong band, wood grain, granite speckle and map face are procedural. The pack adds no external model, image or texture files.
+
+Props only appear inside six park outlines and are placed beside OpenStreetMap-derived (ODbL) Near-chunk footways and paths (c6/c7). They avoid the outline's outer 4 m, every road or path ribbon, water, buildings, hero landmark exclusions and the existing streetlights. They also avoid the procedural trees from the Near worker. Positions, spacing and dimensions are estimates, not surveyed.
+
+| File | Source | License | Format / size | SHA-256 |
+|---|---|---|---|---|
+| `public/data/seoul-parks.json` | OpenStreetMap `leisure=park` outer rings: 여의도공원 [way/682334253](https://www.openstreetmap.org/way/682334253), 서울숲 [relation/17338887](https://www.openstreetmap.org/relation/17338887), 올림픽공원 [relation/6185423](https://www.openstreetmap.org/relation/6185423), 보라매공원 [way/286555214](https://www.openstreetmap.org/way/286555214), 서울어린이대공원 [way/202365904](https://www.openstreetmap.org/way/202365904), 북서울꿈의숲 [way/485047329](https://www.openstreetmap.org/way/485047329). Retrieved 2026-12-07 through the Overpass API and the OSM API, then simplified with Douglas–Peucker at 5 m | ODbL 1.0, © OpenStreetMap contributors | JSON, 5,586 B (fetched lazily, 0 B of JS bundle) | `03dd68e8e99dcc5dbd176964ed4289c765847597b9b83356c5ef2da48b28bc11` |
+
+The three instanced batches (pavilions, lamps, benches and signs) share one PBR material that extends the R04 shader through hooks. Together they add at most three draw calls while near a park and none elsewhere. Lamp globes glow at dusk and at night. Shadow casting is off, so the shadow pass adds no draw calls. The eave shade is baked into the vertex colors instead.
