@@ -8,9 +8,9 @@ import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, roadIndex, mergeParts, groundIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
-const POT_STEP = 9, POT_P = 0.35, POT_TUB_P = 0.3, POT_HMAX = 30, POT_MIN_EDGE = 4, POT_SHOP_PAD = 1.5;
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
-export const POT = { STEP: POT_STEP, P: POT_P, TUB_P: POT_TUB_P, HMAX: POT_HMAX, MIN_EDGE: POT_MIN_EDGE, SHOP_PAD: POT_SHOP_PAD };
+// [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
+export const POT = { STEP: 9, P: 0.35, TUB_P: 0.3, HMAX: 30, MIN_EDGE: 4, SHOP_PAD: 1.5 };
 
 // 반환 [{ x, y, z, yaw, tub }] — 로컬 +Z = 벽 바깥, X = 벽 방향
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
@@ -22,24 +22,24 @@ export function* placePotsSteps({ coll: own, roads, bAt, shop, H: heightAt, ter:
   for (const b of own) {
     if (!isBuilding(b)) continue;
     const P = b.pts, [cx, cz, s, n] = ring(P);
-    if (!hasTerrain(cx, cz) || b.top - heightAt(cx, cz) >= POT_HMAX) continue;
+    if (!hasTerrain(cx, cz) || b.top - heightAt(cx, cz) >= 30) continue;
     for (let i = 0; i < n; i++) {
       yield; // 변마다(긴 변·많은 변 건물도 한 단계가 짧게)
       const [xi, zi, dx, dz, L] = edge(P, i, n);
-      if (L < POT_MIN_EDGE) continue;
+      if (L < 4) continue;
       const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = xi + dx / 2, mz = zi + dz / 2;
       if (!on(mx + nx * 3, mz + nz * 3, 4, 6) && !on(mx + nx * 6, mz + nz * 6, 4, 6)) continue;
-      for (let t = 2; t < L - 2; t += POT_STEP) {
+      for (let t = 2; t < L - 2; t += 9) {
         const h = hash(xi + ux * t, zi + uz * t);
-        if (h >= POT_P) continue;
+        if (h >= 0.35) continue;
         const off = 0.5 + h * 0.3, x = xi + ux * t + nx * off, z = zi + uz * t + nz * off; // 무리 중심(뒤 0.2m) → 뒷면이 벽에서 0.3~0.4m
         // 바닥 사각형(무리 X −1.1~1.4, Z −0.2~0.4)의 네 모서리·중심: 차도 노면·어느 건물(자기 건물 포함, 오목한 모서리) 안이면 생략
         //   로컬 X축 = makeRotationY(yaw)의 X = (nz, −nx) — 변 방향(ux)과 반대일 수 있음
         const ends = [[-1.1, -0.2], [1.4, -0.2], [-1.1, 0.4], [1.4, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
         if (ends.some(([qx, qz]) => on(qx, qz, 0, 5) || bAt(qx, qz).some(o => isBuilding(o) && pip(qx, qz, o.pts)))) continue;
         const y = gy(ends); // [B17] 무리 바닥 네 모서리·중심 최저(차 > 0.25m — 보도 턱 걸침·경사 — 면 생략)
-        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < POT_SHOP_PAD) || !hasTerrain(x, z) || y !== y) continue;
-        out.push({ x, y, z, yaw: Math.atan2(nx, nz), tub: h < POT_P * POT_TUB_P });
+        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < 1.5) || !hasTerrain(x, z) || y !== y) continue;
+        out.push({ x, y, z, yaw: Math.atan2(nx, nz), tub: h < 0.35 * 0.3 });
       }
     }
   }

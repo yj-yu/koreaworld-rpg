@@ -11,9 +11,9 @@
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, roadIndex, mergeParts } from './street-props.js';
 
-const UNIT_W = 0.8, UNIT_H = 0.6, UNIT_D = 0.3, UNIT_GAP = 0.05, UNIT_FLOOR = 3.1, UNIT_BAY = 3.3, UNIT_COPING = 0.9, UNIT_SHOP = 4.5, UNIT_HMIN = 9, UNIT_HMAX = 20, UNIT_AMIN = 60, UNIT_AMAX = 600, UNIT_P_ROAD = 0.55, UNIT_P_SIDE = 0.2, UNIT_MIN_EDGE = 2.5;
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
-export const UNIT = { W: UNIT_W, H: UNIT_H, D: UNIT_D, GAP: UNIT_GAP, FLOOR: UNIT_FLOOR, BAY: UNIT_BAY, COPING: UNIT_COPING, SHOP: UNIT_SHOP, HMIN: UNIT_HMIN, HMAX: UNIT_HMAX, AMIN: UNIT_AMIN, AMAX: UNIT_AMAX, P_ROAD: UNIT_P_ROAD, P_SIDE: UNIT_P_SIDE, MIN_EDGE: UNIT_MIN_EDGE };
+// [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
+export const UNIT = { W: 0.8, H: 0.6, D: 0.3, GAP: 0.05, FLOOR: 3.1, BAY: 3.3, COPING: 0.9, SHOP: 4.5, HMIN: 9, HMAX: 20, AMIN: 60, AMAX: 600, P_ROAD: 0.55, P_SIDE: 0.2, MIN_EDGE: 2.5 };
 
 // 순수 배치 생성기(three 비의존). own: 이 청크 충돌체, near: 이웃 3×3 충돌체(침범 판정), roads: 이웃 3×3 roadSegs,
 // bAt: near 격자 조회(공용부가 줌, 없으면 만듦). return [{ x, y, z, yaw }] — y = 실외기 바닥, 로컬 +Z = 외벽 바깥 법선
@@ -29,28 +29,28 @@ export function* placeUnitsSteps({ coll: own, roads, bAt, H: heightAt, ter: hasT
     yield;
     const P = b.pts, [cx, cz, s, n] = ring(P);
     const area = Math.abs(s) / 2;
-    if (area < UNIT_AMIN || area > UNIT_AMAX || !hasTerrain(cx, cz)) continue;
+    if (area < 60 || area > 600 || !hasTerrain(cx, cz)) continue;
     const gc = heightAt(cx, cz), hh = b.top - gc;
-    if (!(hh >= UNIT_HMIN && hh < UNIT_HMAX)) continue;
-    const facadeH = b.top - UNIT_COPING - gc, rows = Math.max(1, Math.round(facadeH / UNIT_FLOOR)), fh = facadeH / rows;
+    if (!(hh >= 9 && hh < 20)) continue;
+    const facadeH = b.top - 0.9 - gc, rows = Math.max(1, Math.round(facadeH / 3.1)), fh = facadeH / rows;
     if (fh < 2.4) continue;
     for (let i = 0; i < n && out.length < maxCount; i++) {
       const [xi, zi, dx, dz, L] = edge(P, i, n);
-      if (L < UNIT_MIN_EDGE) continue;
+      if (L < 2.5) continue;
       const ux = dx / L, uz = dz / L;
       let nx = uz, nz = -ux; if (s < 0) { nx = -nx; nz = -nz; } // 워커와 같은 바깥 법선
       const mx = xi + dx / 2, mz = zi + dz / 2;
       const facing = roadAt(mx + nx * 4, mz + nz * 4, 0, 6) || roadAt(mx + nx * 8, mz + nz * 8, 0, 6);
-      const p = facing ? UNIT_P_ROAD : UNIT_P_SIDE, bays = Math.max(1, Math.round(L / UNIT_BAY));
+      const p = facing ? 0.55 : 0.2, bays = Math.max(1, Math.round(L / 3.3));
       const yaw = Math.atan2(nx, nz);
       for (let f = 1; f < rows; f++) {
         const y = gc + f * fh + 0.05; // 본체 0.05~0.65m: 창 아래를 거의 가리지 않음
-        if (facing && y < gc + UNIT_SHOP) continue; // 도로 쪽 1층 상가 띠·차양 높이 피함
+        if (facing && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠·차양 높이 피함
         for (let k = 0; k < bays && out.length < maxCount; k++) {
           const t = (k + 0.5) / bays * L, x = xi + ux * t, z = zi + uz * t;
           if (hash(x * 1.7 + f, z * 1.3 - f) >= p) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝·중앙: 차도 위·다른 건물 안이면 생략
-          const fx = x + nx * (UNIT_GAP + UNIT_D + 0.1), fz = z + nz * (UNIT_GAP + UNIT_D + 0.1), hw = UNIT_W / 2 + 0.05;
+          const fx = x + nx * (0.05 + 0.3 + 0.1), fz = z + nz * (0.05 + 0.3 + 0.1), hw = 0.8 / 2 + 0.05;
           const pts = [[fx, fz], [fx - ux * hw, fz - uz * hw], [fx + ux * hw, fz + uz * hw]];
           if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b))) continue;
           out.push({ x, y, z, yaw });
@@ -67,20 +67,14 @@ export const placeUnits = opts => run(placeUnitsSteps(opts));
 function buildUnitGeometry() {
   const body = [0.72, 0.72, 0.66], grille = [0.16, 0.17, 0.18], steel = [0.22, 0.23, 0.24]; // 선형 색(lin(0.86..) 근사)
   const parts = [], add = (g, rgb) => parts.push([g, rgb]);
-  const W = UNIT_W, H = UNIT_H, D = UNIT_D, GAP = UNIT_GAP;
+  const W = 0.8, H = 0.6, D = 0.3, GAP = 0.05;
   add(new THREE.BoxGeometry(W, H, D).translate(0, H / 2, GAP + D / 2), body);
   add(new THREE.PlaneGeometry(0.42, 0.42).translate(-0.13, H / 2, GAP + D + 0.004), grille); // 팬 그릴(앞면 왼쪽)
   // 철제 삼각 받침: 벽(z=0) 위 0.35m 아래 꼭짓점 → 본체 밑면 앞끝, 양면(±X 법선) 각 1장
   for (const x of [-W / 2 + 0.08, W / 2 - 0.08]) {
-    const tri = (sx) => {
-      const g = new THREE.BufferGeometry();
-      const v = sx > 0 ? [x, 0, 0, x, 0, GAP + D, x, -0.35, 0] : [x, 0, 0, x, -0.35, 0, x, 0, GAP + D];
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([sx, 0, 0, sx, 0, 0, sx, 0, 0]), 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
-      return g;
-    };
-    add(tri(1), steel); add(tri(-1), steel);
+    // [BLDG-A19] 법선은 감기 방향으로 계산(+X 면·−X 면, 저장 값 ±1·0 비트 동일 — 정적 해시로 확인)
+    const tri = v => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; };
+    add(tri([x, 0, 0, x, 0, GAP + D, x, -0.35, 0]), steel); add(tri([x, 0, 0, x, -0.35, 0, x, 0, GAP + D]), steel);
   }
   return mergeParts(parts);
 }

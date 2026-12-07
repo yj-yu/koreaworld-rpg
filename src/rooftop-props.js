@@ -13,7 +13,7 @@ import { createStreetProps, pip, run, ring, edge, segD } from './street-props.js
 
 export const lin = c => c.map(v => Math.pow(v, 2.2)); // [BLDG-A5i] civic-props와 공용
 const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
-const AC_P = 0.35, CR = lin([0.76, 0.75, 0.72]); // [BLDG-A18] 크라운 색 // 워커 ROOFTOP_AC_P
+const CR = lin([0.76, 0.75, 0.72]); // [BLDG-A18] 크라운 색
 // 워커 rnd와 같은 정수 해시
 export function rnd(a, b) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
@@ -25,11 +25,11 @@ export const insideWithMargin = (P, n, x, z, m) => [...Array(n)].every((_, i) =>
 
 // 순수 배치(three 비의존, 노드 검사용)
 //  list: 이 청크 충돌체 배열 · bAt(x,z): 이웃 3×3 건물 항목 격자 조회 · heightAt
-//  info(b): 선택 — 검증용 실제 {k, h, fill, giwa}(주면 근사 대신 원래 조건 사용)
+//  [BLDG-A19] 도구 전용 info(b) 인자(검증용 실제 {k, h, fill, giwa}) 제거 — 공용부는 넘기지 않음(번들 바이트)
 //  반환: [{ x, y, z, yaw, s:[w,h,d], col }] · 생성기(건물 4동마다 yield — 공용부 시간 분할), placeRooftop은 끝까지 돌린 동기판
 export const placeRooftop = o => run(placeRooftopSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeRooftopSteps({ coll: list, bAt, H: heightAt, info }) {
+export function* placeRooftopSteps({ coll: list, bAt, H: heightAt }) {
   const parts = new Map();
   for (const b of list) if (b.bx !== undefined) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
   const out = [];
@@ -41,32 +41,32 @@ export function* placeRooftopSteps({ coll: list, bAt, H: heightAt, info }) {
     if (P.length < 6) continue;
     const [cx, cz, s, n, gs] = ring(P, heightAt);
     const hr = (a, c) => rnd(Math.round(cx * a), Math.round(cz * c)), g = hr(41, 43);
-    const top = b.top, own = parts.get(b.x0 + ',' + b.z0) || [];
+    const top = b.top, own = parts.get(b.x0 + ',' + b.z0) || [], h = top - Math.min(gs / n, heightAt(cx, cz));
     const inR = (x, z, r) => [-r, 0, r].some(a => [-r, 0, r].some(c => bAt(x + a, z + c).some(o => o !== b && o.pts !== P && pip(x + a, z + c, o.pts))));
     // [BLDG-A18] 고층 아파트(k=1, 평지붕, 옥상 − 지반 ≥ 60m ≈ 20층+) 옥상 크라운 — 절차적 추정: 변마다 지붕 변 0.4m 안쪽, 양끝 0.4m 줄인 높이 2.5m·두께 0.25m 루버 띠(외벽 k=1 팔레트보다 약간 어두운 단색)
     //   워커 옥상 코어(판상 장축 24m 간격 6m×폭 0.55배 · 박스 옥탑 = bbox 짧은 변 0.22배 정사각, 높이 3~3.2m)는 충돌체·데이터가 없어 피하지 않음 — 큰·기운 풋프린트에선 코어가 변까지 닿아 띠가 코어 상자 속을 지남(보고 참고) · 고층 k=1은 파라펫 없음(워커 para는 h<15) · 충돌체 없음(옥상 착지·보행 판정 불변, 띠는 보행 통과)
     //   띠 가운데 점이 풋프린트 0.1m 안 · 다른 건물 밖일 때만
-    if (b.k === 1 && b.top - Math.min(gs / n, heightAt(cx, cz)) >= 60) for (let i = 0, D = s < 0 ? -1 : 1; i < n; i++) {
+    if (b.k === 1 && h >= 60) for (let i = 0, D = s < 0 ? -1 : 1; i < n; i++) {
       const [ax, az, dx, dz, L] = edge(P, i, n), x = ax + dx / 2 - dz / L * D * 0.4, z = az + dz / 2 + dx / L * D * 0.4;
-      if (L > 2 && insideWithMargin(P, n, x, z, 0.1) && !inR(x, z, 0)) out.push({ x, y: b.top, z, yaw: Math.atan2(-dz, dx), s: [L - 0.8, 2.5, 0.25], col: CR });
+      if (L > 2 && insideWithMargin(P, n, x, z, 0.1) && !inR(x, z, 0)) out.push({ x, y: top, z, yaw: Math.atan2(-dz, dx), s: [L - 0.8, 2.5, 0.25], col: CR });
     }
     if (g >= 0.2 || Math.abs(s) * 0.5 < 40) continue; // [BLDG-A18] 크라운 뒤로 옮김(앞 const들은 부수효과 없음 → 기존 출력 같음)
-    if (info) { const I = info(b); if (!I || I.k !== 2 || I.fill || I.giwa || I.h < 6 || I.h >= 20) continue; }
-    else { const h = top - Math.min(gs / n, heightAt(cx, cz)); if (b.k !== 2 || h < 6 || h >= 20) continue; } // [재리뷰 important 4] 충돌체 용도 k=2(다세대)만 — 물탱크 시도 추론 폴백 제거
+    if (b.k !== 2 || h < 6 || h >= 20) continue; // [재리뷰 important 4] 충돌체 용도 k=2(다세대)만 — 물탱크 시도 추론 폴백 제거
     // 점유 원: 중앙 코어 근사 · 물탱크 · 옥탑방 · 실외기(워커와 같은 순서)
     const O = [[cx, cz, Math.min(b.x1 - b.x0, b.z1 - b.z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, c, q]) => Math.hypot(x - a, z - c) > q + r);
     for (const p of own) if (p.tank) O.push([(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0]);
     for (const p of own) if (!p.tank && Math.abs(p.top - top - 2.4) < 1e-6) O.push([p.x0 + 2.6, p.z0 + 2.6, 2.6]);
-    if (hr(23, 29) < AC_P) {
+    if (hr(23, 29) < 0.35) { // [BLDG-A19] 0.35 = 워커 ROOFTOP_AC_P(리터럴로)
       const vj = Math.floor(hr(31, 37) * n), qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
       if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45) && fr(qx, qz, 0.6)) O.push([qx, qz, 0.6]);
     }
     const [ax, az, dx, dz, L] = edge(P, Math.floor(g * 5 * n), n), ux = dx / L, uz = dz / L;
     const D = s < 0 ? -1 : 1, yaw = Math.atan2(-uz, ux);
     const ok = (t, d, r) => { const x = ax + ux * t - uz * D * d, z = az + uz * t + ux * D * d; return insideWithMargin(P, n, x, z, r + 0.25) && !inR(x, z, r) && fr(x, z, r) && [x, z]; };
-    for (let t = 1, i = 0, q; t < Math.min(L - 0.6, 6); t += 1.1, i++) if ((q = ok(t, 0.9, 0.5))) { const [w, h, d, col] = i === 3 ? TUB : POT; out.push({ x: q[0], y: top, z: q[1], yaw, s: [w, h, d], col }); }
-    const q = g < 0.1 && ok(L / 2, 2.4, 1.1);
-    if (q) out.push({ x: q[0], y: top, z: q[1], yaw, s: BENCH.slice(0, 3), col: BENCH[3] });
+    // [BLDG-A19] 화분·대야·평상 공용 push(q = ok 결과 또는 false)
+    const put = (q, [w, h, d, col]) => q && out.push({ x: q[0], y: top, z: q[1], yaw, s: [w, h, d], col });
+    for (let t = 1, i = 0; t < Math.min(L - 0.6, 6); t += 1.1, i++) put(ok(t, 0.9, 0.5), i === 3 ? TUB : POT);
+    put(g < 0.1 && ok(L / 2, 2.4, 1.1), BENCH);
   }
   return out;
 }
