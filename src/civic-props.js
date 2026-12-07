@@ -81,7 +81,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
         const W = L - 3.4, m = Math.ceil(W / 4 + Math.abs(heightAt(xj, zj) - heightAt(xi, zi)) / .6), l = W / m; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
         for (let j = 0; j < m; j++) {
           const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
-          if (!T.some(([c, w]) => Math.abs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
+          if (!T.some(([c, w]) => Math.abs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
         }
       }
     }
