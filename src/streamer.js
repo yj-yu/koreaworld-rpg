@@ -556,6 +556,7 @@ export class ChunkCollider {
   constructor() {
     this.byChunk = new Map();
     this._byNum = new Map();
+    this._gNum = new Map(); // [BLDG-A5f] 지상 판정용: 옥상 부속(bx 보유 — 파라펫 띠·물탱크·옥탑방) 뺀 목록
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
@@ -564,17 +565,19 @@ export class ChunkCollider {
   setChunk(key, list) {
     const c = key.indexOf(',');
     const nk = collNumKey(+key.slice(0, c), +key.slice(c + 1));
-    if (list && list.length) { this.byChunk.set(key, list); this._byNum.set(nk, list); }
-    else { this.byChunk.delete(key); this._byNum.delete(nk); }
+    if (list && list.length) { this.byChunk.set(key, list); this._byNum.set(nk, list); this._gNum.set(nk, list.filter(b => b.bx === undefined)); }
+    else { this.byChunk.delete(key); this._byNum.delete(nk); this._gNum.delete(nk); }
   }
   addExtra(list) { this.extra.push(...list); }
+  // [BLDG-A5f] y 생략(지상 배치·스폰·텔레포트·소품 isBlocked 프로브)은 옥상 부속(bx)을 건너뛴 목록으로 판정 — 옥상 부속은 소속 건물 풋프린트 안 지붕 위라
+  //   지상 결과는 건물 자체가 막는 것과 같고 탐색량만 줄어든다. y를 넘기는 보행·비행·차량 판정은 전체 목록(옥상 난간 막힘 유지)
   push(p, r, y = -Infinity) {
     let hit = null;
     const tx = Math.floor(p.x / CHUNK_SIZE), tz = Math.floor(p.z / CHUNK_SIZE);
-    const lists = this._lists;
+    const lists = this._lists, src = y === -Infinity ? this._gNum : this._byNum;
     lists.push(this.extra);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
+      const list = src.get(collNumKey(tx + dx, tz + dz));
       if (list) lists.push(list);
     }
     for (let it = 0; it < 3; it++) {
