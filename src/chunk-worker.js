@@ -268,18 +268,20 @@ function inLandmarkPlaza(x, z) {
   return false;
 }
 
+// [T47] 단색 세로 사각면: (xa,za)→(xb,zb) 변을 y0~y1로 세움, 무창 텍셀(0.06). d 생략 시 버퍼 기본 detail
+function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d) {
+  const a = B.v(xa, y0, za, nx, 0, nz, r, g, b, 0.06, 0.06, d), c = B.v(xb, y0, zb, nx, 0, nz, r, g, b, 0.06, 0.06, d);
+  const e = B.v(xb, y1, zb, nx, 0, nz, r, g, b, 0.06, 0.06, d), f = B.v(xa, y1, za, nx, 0, nz, r, g, b, 0.06, 0.06, d);
+  B.tri(a, c, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
+}
+
 // (ux,uz): 폭 w 방향 단위 벡터(기본 x축). d는 그에 수직(v=(-uz,ux)) 방향 — [T40] 회전 옥탑용
 function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0) {
   const vx = -uz, vz = ux, hw = w / 2, hd = d / 2, y1 = y + h;
   const X = (a, b) => cx + a * ux + b * vx, Z = (a, b) => cz + a * uz + b * vz;
   const F = [[-hw, hd, hw, hd, vx, vz], [hw, hd, hw, -hd, ux, uz], [hw, -hd, -hw, -hd, -vx, -vz], [-hw, -hd, -hw, hd, -ux, -uz]];
   for (const [la, lb, ma, mb, nx, nz] of F) {
-    const ax = X(la, lb), az = Z(la, lb), bx = X(ma, mb), bz = Z(ma, mb);
-    const a = B.v(ax, y, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
-    const b = B.v(bx, y, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
-    const e = B.v(bx, y1, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
-    const f = B.v(ax, y1, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
-    B.tri(a, b, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
+    wq(B, X(la, lb), Z(la, lb), X(ma, mb), Z(ma, mb), y, y1, nx, nz, c[0], c[1], c[2]);
   }
   const g = c.map(v => v * 0.8);
   const a = B.v(X(-hw, -hd), y1, Z(-hw, -hd), 0, 1, 0, ...g, 0.06, 0.06);
@@ -608,9 +610,7 @@ function buildChunkMesh(buf, lod) {
             const t0 = cuts[c] / L, t1 = cuts[c + 1] / L, col = !(c & 1);
             const R = col ? kr : pr, G = col ? kg : pg, Bc = col ? kb : pb;
             const xa = xi + dx * t0, za = zi + dz * t0, xb = xi + dx * t1, zb = zi + dz * t1;
-            const P0 = W.v(xa, lo, za, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2), P1 = W.v(xb, lo, zb, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2);
-            const P2 = W.v(xb, aoY, zb, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2), P3 = W.v(xa, aoY, za, nx, 0, nz, R, G, Bc, 0.06, 0.06, 2);
-            W.tri(P0, P1, P2, nx, 0, nz); W.tri(P0, P2, P3, nx, 0, nz);
+            wq(W, xa, za, xb, zb, lo, aoY, nx, nz, R, G, Bc, 2);
           }
         } else { W.tri(A, Bv, B2, nx, 0, nz); W.tri(A, B2, A2, nx, 0, nz); }
       }
@@ -624,9 +624,7 @@ function buildChunkMesh(buf, lod) {
         for (let f = 1; f < rows; f++) {
           const y0 = gc + f * floorA, y1 = y0 + BALC_H;
           if (y1 > facadeTop - 0.2) break;
-          const a = wallB.v(xi + ox, y0, zi + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2), b = wallB.v(xj + ox, y0, zj + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2);
-          const c = wallB.v(xj + ox, y1, zj + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2), d = wallB.v(xi + ox, y1, zi + oz, nx, 0, nz, br, bg, bb, 0.06, 0.06, 2);
-          wallB.tri(a, b, c, nx, 0, nz); wallB.tri(a, c, d, nx, 0, nz);
+          wq(wallB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
           const e = wallB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = wallB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           const a2 = wallB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = wallB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
@@ -636,11 +634,7 @@ function buildChunkMesh(buf, lod) {
       if (detailFacade) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
         const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
-        const E = wallB.v(xi, facadeTop, zi, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
-        const F = wallB.v(xj, facadeTop, zj, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
-        const G2 = wallB.v(xj, top, zj, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
-        const H2 = wallB.v(xi, top, zi, nx, 0, nz, cr, cg, cb, 0.06, 0.06);
-        wallB.tri(E, F, G2, nx, 0, nz); wallB.tri(E, G2, H2, nx, 0, nz);
+        wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, cr, cg, cb);
       }
       per += bays;
     }

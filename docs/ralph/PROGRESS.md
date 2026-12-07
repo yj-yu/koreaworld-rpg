@@ -2,6 +2,7 @@
 
 형식: `- YYYY-MM-DD HH:MMZ #회차 T번호 결과 | 소요분 | DrawCalls/Chunks/Streamed | 요약`
 
+- 2026-12-07 07:57Z #45 T47 pass | ~25m | DC 102(shot 97/avatar 120/campus 50/lotte 67)/Near9+Mid6(2624) | 워커 사각면 생성 공용화(출력 해시 동일 검증), worker −83B·totalJS 358.9KB. 리팩터로 얻는 여유가 미미해 totalJS 가드 재검토를 BLOCKED에 요청. audit 0건, perf PASS.
 - 2026-12-07 07:53Z #44 T44 pass | ~25m | DC 102(shot 95/avatar 118/campus 48/lotte 67)/Near9+Mid6(2624) | 직사각형 빌라 30%에 모임지붕(구로 항공 시점 확인). 야간 100% 점등 문제는 재질 영역이라 T45로 등록(REALISM 협의), 근거리 디테일 LOD는 T46 등록. 첫 빌드 괄호 오류 1회 수정. audit 0건, perf PASS, worker 14.1KB·totalJS 359.0KB(여유 1.0KB).
 - 2026-12-07 07:49Z #43 FUN-09 pass | ~15m | DC 102(shot 96/avatar 121/campus 48/lotte 67)/Near9+Mid6(2624) | 재미 회차: 물탱크 수집 목표감(퀘스트 창 `물탱크 n`, 10개 단위 돌파 토스트). FUN-10·11 아이디어 추가(FUN-10은 조작 변화가 커 IDEAS 검토 대상). 브라우저 검증(10번째 정복 시 '🛢️🎉 물탱크 10개 돌파!'·통계 반영). audit 0건, perf PASS, totalJS 358.5KB(여유 1.5KB). 해 보는 법: 빌라 옥상 물탱크를 계속 정복하다 10번째(20·30번째…)에 오르면 '🛢️🎉 물탱크 N개 돌파!', J로 퀘스트 창을 열면 통계에 '물탱크 n'.
 - 2026-12-07 07:47Z #42 T43 pass | ~15m | DC 102(shot 97/avatar 118/campus 50/lotte 67)/Near9+Mid6(2624) | 발코니 난간 띠를 탑상형 아파트까지 확대(대상 약 2배). tris +7.1%(1.257M), audit 0건, perf PASS, totalJS 358.4KB. **자기 회고(#38~#41)**: 4회 모두 pass, 게이트 실패 0. 기본 건물 양식(코어 옥탑·발코니)과 재미(물탱크) 모두 '첫 시도 → 촬영 → 조정' 루프로 1회 수정 내에 끝남. 번들 여유를 T41로 일부 회복. 위험: 삼각형 누적(T38~T43 합계 +11%) — 다음 기하 추가 전 Near 정점 예산을 정하거나 Mid 거리 근처 건물에서 디테일을 줄이는 LOD 단계 검토 필요. reviewer 훅 대기 계속.
