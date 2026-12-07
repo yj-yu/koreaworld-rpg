@@ -470,6 +470,7 @@ function buildChunkMesh(buf, lod) {
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) 다른 건물 안이면 생략
   const bg = new Map(), inB = (x, z, S) => (bg.get(Math.floor(x / 25) * 1e5 + Math.floor(z / 25)) || []).some(Q => Q !== S && insideWithMargin(Q, Q.length >> 1, x, z, 0));
+  const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S))); // [BLDG-A7] 정사각 r 반폭 모서리·변 중점·중심
   if (isNear) for (const { pts: Q } of ch.buildings) {
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
     for (let i = Math.floor(Math.min(...X) / 25); i <= Math.max(...X) / 25; i++) for (let j = Math.floor(Math.min(...Z) / 25), k; j <= Math.max(...Z) / 25; j++) (bg.get(k = i * 1e5 + j) || bg.set(k, []).get(k)).push(Q);
@@ -645,9 +646,11 @@ function buildChunkMesh(buf, lod) {
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
         const br = Math.min(1, wc[0] * 0.3 + 0.62) * shade, bg = Math.min(1, wc[1] * 0.3 + 0.62) * shade, bb = Math.min(1, wc[2] * 0.3 + 0.6) * shade;
         const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
+        const ge = Math.max(heightAt(xi + ox, zi + oz), heightAt(xj + ox, zj + oz)) + 2.2; // [T56] 경사지 오르막 쪽 지면 아래 층 띠 생략
         for (let f = 1; f < rows; f++) {
           const y0 = gc + f * floorA, y1 = y0 + BALC_H;
           if (y1 > facadeTop - 0.2) break;
+          if (y0 < ge) continue;
           wq(detB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
           const e = detB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = detB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
@@ -698,7 +701,7 @@ function buildChunkMesh(buf, lod) {
           const vi = Math.floor(rnd(Math.round(cz * 17), Math.round(cx * 19)) * n);
           const px = cx + (P[vi * 2] - cx) * 0.45, pz = cz + (P[vi * 2 + 1] - cz) * 0.45;
           const sz = 1.2 + hv * 0.8;
-          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4)) {
+          if (insideWithMargin(P, n, px, pz, sz * 0.5 + 0.4) && !inR(px, pz, sz * 0.5, P)) { // [BLDG-A7] 다른 건물(겹친·포함 풋프린트) 안이면 생략
             const th = 0.8 + hv * 0.4, hs = sz * 0.5; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
             box(detB, px, top, pz, sz, th, sz, TANK_COL[Math.floor(hv * 97) % TANK_COL.length]);
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
@@ -708,7 +711,7 @@ function buildChunkMesh(buf, lod) {
         if (rnd(Math.round(cx * 23), Math.round(cz * 29)) < ROOFTOP_AC_P) {
           const vj = Math.floor(rnd(Math.round(cx * 31), Math.round(cz * 37)) * n);
           const qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
-          if (insideWithMargin(P, n, qx, qz, 0.8)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
+          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL);
         }
       }
     }
