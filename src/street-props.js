@@ -148,40 +148,41 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   const ter = (x, z) => streamer.hasTerrainAt(x, z);
   const roadsOf = (tx, tz) => [...streamer.roadWaysAround(tx * CS + CS / 2, tz * CS + CS / 2, 1)];
   const collOf = (tx, tz) => coll.byChunk?.get(`${tx},${tz}`) || [];
-  // 근거리 청크 상가 띠 메시: root 아래 청크 그룹 중 mats.shop 메시(경계 구 중심 → 청크)
-  function shopMeshes() {
+  // 청크별 재질 mat 메시 geometry: root 아래 청크 그룹 중 mat 메시(경계 구 중심 → 청크) — 상가 띠(mats.shop)·[B20b] 도로(mats.road, Near·Mid 모두)
+  function meshes(mat) {
     const m = new Map();
-    for (const g of streamer.root.children) for (const c of g.children) if (c.isMesh && c.material === streamer.mats.shop && c.geometry.boundingSphere) {
+    for (const g of streamer.root.children) for (const c of g.children) if (c.isMesh && c.material === mat && c.geometry.boundingSphere) {
       const s = c.geometry.boundingSphere.center; m.set(`${Math.floor(s.x / CS)},${Math.floor(s.z / CS)}`, c.geometry);
     }
     return m;
   }
 
-  // [B7·리뷰 important 4] 서명: 이웃 3×3마다 (첫 roadSeg 객체, 길 수, collider 배열 객체, 지형 타일 로딩 여부) — 같은 개수로 교체돼도,
-  //   지형이 미로딩→로딩으로 바뀌어도(후보가 인접 타일에 놓일 수 있음) 다시 compute. 서명은 복사 없이 순회만(리뷰 nit 2)
-  function signature(tx, tz, shop) {
+  // [B7·리뷰 important 4] 서명: 이웃 3×3마다 (첫 roadSeg 객체, 길 수, collider 배열 객체, 지형 타일 로딩 여부, [B20b] 도로 메시 geometry) — 같은 개수로 교체돼도,
+  //   지형이 미로딩→로딩으로 바뀌어도(후보가 인접 타일에 놓일 수 있음) 다시 compute. [B20b] 5차 재리뷰 important 2: 이웃 Mid 도로 메시만 로드·교체·해제돼도
+  //   (roadSegs·collider는 Near 전용이라 그대로) groundIndex 바닥이 바뀌므로 geometry 객체(없으면 null)로 양방향 무효화. 서명은 복사 없이 순회만(리뷰 nit 2)
+  function signature(tx, tz, shop, rms) {
     const sig = [shop];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const cx = (tx + dx) * CS + CS / 2, cz = (tz + dz) * CS + CS / 2;
       let first = null, n = 0;
       for (const r of streamer.roadWaysAround(cx, cz, 1)) { if (!n) first = r; n++; }
-      sig.push(first, n, coll.byChunk?.get(`${tx + dx},${tz + dz}`) || null, !!streamer.hasTerrainAt(cx, cz));
+      sig.push(first, n, coll.byChunk?.get(`${tx + dx},${tz + dz}`) || null, !!streamer.hasTerrainAt(cx, cz), rms.get(`${tx + dx},${tz + dz}`) || null);
     }
     return sig;
   }
   const same = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);
 
-  function chunkItems(tx, tz, shops) {
+  function chunkItems(tx, tz, shops, rms) {
     const shop = shops?.get(`${tx},${tz}`) || null;
     if (useShop && !shop) return null; // 상가 띠 소품은 띠 있는 청크만
-    const k = `${tx},${tz}`, hit = cache.get(k), sig = signature(tx, tz, shop);
-    // 서명 = shop + 칸당 4값(첫 길, 길 수, collider 배열, 지형) — 중앙 칸(4번)의 길 수 = 18번, collider = 19번
-    if (target === 'road' ? !sig[18] : target === 'coll' && !sig[19]?.length) return null;
+    const k = `${tx},${tz}`, hit = cache.get(k), sig = signature(tx, tz, shop, rms);
+    // 서명 = shop + 칸당 5값(첫 길, 길 수, collider 배열, 지형, 도로 메시) — 중앙 칸(4번)의 길 수 = 22번, collider = 23번
+    if (target === 'road' ? !sig[22] : target === 'coll' && !sig[23]?.length) return null;
     if (same(hit?.sig, sig)) return hit.items;
     if (budget-- <= 0) { pending = true; return hit?.items || null; }
     // [B8] 진행 중 작업: 서명이 같으면 이어 가고, 바뀌었으면 새로 시작
     let job = hit?.job && same(hit.jobSig, sig) ? hit.job : null;
-    if (!job) { job = chunkJob(tx, tz, shop); stats.jobs++; }
+    if (!job) { job = chunkJob(tx, tz, shop, rms); stats.jobs++; }
     const t0 = performance.now();
     let r = {};
     while (performance.now() < deadline && !(r = job.next()).done); // [BLDG-A5j] 공용 마감이 지났으면 이번 프레임엔 진행 안 함
@@ -191,16 +192,14 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     return r.value;
   }
   // 실제 재계산하는 청크만 이웃 목록 복사·격자 구축(리뷰 nit 2), 단계마다 yield(시간 분할)
-  function* chunkJob(tx, tz, shop) {
-    const own = roadsOf(tx, tz), roads = [], blds = [];
+  function* chunkJob(tx, tz, shop, rms) {
+    const own = roadsOf(tx, tz), roads = [], blds = [], rm = []; // [B20] rm: 이웃 3×3 도로 메시 geometry(groundIndex용) — [B20b] 서명과 같은 맵에서
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      roads.push(...roadsOf(tx + dx, tz + dz)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank) blds.push(b);
+      roads.push(...roadsOf(tx + dx, tz + dz)); rms.has(`${tx + dx},${tz + dz}`) && rm.push(rms.get(`${tx + dx},${tz + dz}`)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank) blds.push(b);
       yield;
     }
     const bAt = yield* gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
     yield;
-    const rm = []; // [B20] 이웃 3×3 road 메시 geometry(groundIndex용)
-    for (const g of streamer.root.children) for (const c of g.children) if (c.material === streamer.mats.road && c.geometry.boundingSphere) { const s = c.geometry.boundingSphere.center; if (Math.abs(Math.floor(s.x / CS) - tx) < 2 && Math.abs(Math.floor(s.z / CS) - tz) < 2) rm.push(c.geometry); }
     const out = compute({ tx, tz, own, coll: collOf(tx, tz), roads, blds, bAt, shop, H: heightAt, ter, rm });
     return out && typeof out.next === 'function' ? yield* out : out;
   }
@@ -210,10 +209,10 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     const T0 = performance.now(), prev = placed;
     placed = []; budget = held ? 0 : 1; pending = false; // [BLDG-C14] 미뤄 둔 쓰기 프레임엔 새 청크 진행 없이 쓰기부터
     fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
-    const shops = useShop || withShop ? shopMeshes() : null;
+    const shops = useShop || withShop ? meshes(streamer.mats.shop) : null, rms = meshes(streamer.mats.road); // [B20b] 도로 메시 맵(서명·rm 공용)
     const t0 = Math.floor((x - radius) / CS), t1 = Math.floor((x + radius) / CS), u0 = Math.floor((z - radius) / CS), u1 = Math.floor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
-      for (const it of chunkItems(tx, tz, shops) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
+      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(',').map(Number); if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k); }
     if (!full && !fresh) { placed = prev; return; }
