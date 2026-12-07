@@ -561,8 +561,9 @@ function buildChunkMesh(buf, lod) {
     const r = hr(3, 3), r2 = rR(cz * 5, cx * 2);
     const glass = !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
-    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
     const roofIdx = unpackRoofIndex(b.flags);
+    // [BLDG-C36] 단층(h≤4m) 기와 팔레트(8 먹기와·15 갈색 기와) 다세대 k=2 외벽 = 흰 회벽 — 절차적 추정(실제 한옥 근거·외벽 재료 데이터 아님, C25 기와지붕 대상과 같은 지붕색 판정만으로 고름)
+    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : k === 2 && h <= 4 && (roofIdx === 8 || roofIdx === 15) ? [0.86, 0.84, 0.78] : pal[Math.floor(r * pal.length)]);
     let rc = lin(palaceGate ? [0.22, 0.23, 0.24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = 0.93 + hr(7, 7) * 0.14) => Math.min(1, v * t)) : k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
     const W = (glass && isNear) ? glassB : wallB;
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
