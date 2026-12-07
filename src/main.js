@@ -384,7 +384,7 @@ async function ensureSubway() {
       }),
     ]).then(([{ createSubwaySystem }, stationsRaw]) => {
       subwayReal = createSubwaySystem({
-        scene, origin: manifest.origin, heightAt,
+        scene, origin: manifest.origin, heightAt, sampleTerrainPair,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
