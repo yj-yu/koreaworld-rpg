@@ -496,7 +496,7 @@ function signalPhaseState(light, simTime, axis) {
   return 2;                   // RED
 }
 
-export function createTrafficManager({ scene, manifest, heightAt, st, onToast, onRideChange }) {
+export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, st, onToast, onRideChange }) {
   const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
   // [SENTINEL-10] 교량 간선은 지형 접합 상판 고도, 그 외는 DEM 지형 고도
   const surfY = (e, x, z) => (e?.bridge ? (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z)) : heightAt(x, z));
@@ -530,6 +530,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
     sedan: new THREE.InstancedMesh(geometries.sedan, trafficMat, COUNTS.sedan),
     suv: new THREE.InstancedMesh(geometries.suv, trafficMat, COUNTS.suv),
   };
+  const meshList = Object.values(meshes); // 고정 구성 → 매 프레임 Object.values 할당 제거
 
   for (const [k, im] of Object.entries(meshes)) {
     im.name = `traffic-${k}`;
@@ -606,11 +607,13 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
   // 후보 도로 간선 검색 (스트리밍 버블 내부에서 무할당 샘플링)
   const _candEdges = [];
   const _sampleOut = { cx: 0, cz: 0, tx: 0, tz: 1 };
+  const terrainPair = new Float64Array(4);
   let simTime = 0;
   let ridingAgent = null;
   let lightRefreshT = 0;
   let lastLightPx = NaN, lastLightPz = NaN;
-  const activeHeads = []; // { light, axis, x, y, z, yaw }
+  const activeHeads = Array.from({ length: MAX_HEADS }, () => ({ light: null, axis: 0 }));
+  let activeHeadCount = 0;
 
   function pickSpawnEdge(px, pz, wantBus, salt) {
     if (!graph.edges.length) return null;
@@ -628,8 +631,9 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
           if (e.totalLen < 22) continue;
           const mx = (e.pts[0] + e.pts[e.pts.length - 2]) * 0.5;
           const mz = (e.pts[1] + e.pts[e.pts.length - 1]) * 0.5;
-          const d = Math.hypot(mx - px, mz - pz);
-          if (d >= 75 && d <= 1050) _candEdges.push(e);
+          const dx = mx - px, dz = mz - pz;
+          const distanceSquared = dx * dx + dz * dz;
+          if (distanceSquared >= 75 * 75 && distanceSquared <= 1050 * 1050) _candEdges.push(e);
         }
       }
     }
@@ -690,7 +694,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
   }
 
   function refreshNearbyLights(px, pz) {
-    activeHeads.length = 0;
+    activeHeadCount = 0;
     const maxR = 600;
     let count = 0;
     for (let i = 0; i < graph.lights.length && count < 20; i++) {
@@ -699,14 +703,15 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       if (Math.abs(L.x - px) > maxR || Math.abs(L.z - pz) > maxR) continue;
       if (Math.hypot(L.x - px, L.z - pz) > maxR) continue;
       // 사전 검증된 차도 외곽 보도 좌표 L.heads에 신호등 지주 배치 (Zero-GC)
-      for (let hi = 0; hi < L.heads.length && activeHeads.length < MAX_HEADS; hi++) {
+      for (let hi = 0; hi < L.heads.length && activeHeadCount < MAX_HEADS; hi++) {
         const hd = L.heads[hi];
         const mx = hd.x;
         const mz = hd.z;
         const my = heightAt(mx, mz);
         const yaw = hd.yaw;
-        const headIdx = activeHeads.length;
-        activeHeads.push({ light: L, axis: hd.axis, x: mx, y: my, z: mz, yaw });
+        const headIdx = activeHeadCount++;
+        activeHeads[headIdx].light = L;
+        activeHeads[headIdx].axis = hd.axis;
 
         _euler.set(0, yaw, 0);
         _q.setFromEuler(_euler);
@@ -725,15 +730,15 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       }
       count++;
     }
-    poleMesh.count = activeHeads.length;
+    poleMesh.count = activeHeadCount;
     poleMesh.instanceMatrix.needsUpdate = true;
-    lampMesh.count = activeHeads.length * 3;
+    lampMesh.count = activeHeadCount * 3;
     lampMesh.instanceMatrix.needsUpdate = true;
   }
 
   function updateLightColors() {
-    if (!activeHeads.length) return;
-    for (let i = 0; i < activeHeads.length; i++) {
+    if (!activeHeadCount) return;
+    for (let i = 0; i < activeHeadCount; i++) {
       const h = activeHeads[i];
       const stCode = signalPhaseState(h.light, simTime, h.axis);
       lampMesh.setColorAt(i * 3 + 0, stCode === 2 ? _redBulb : _dimBulb);
@@ -764,7 +769,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       spawnAgent(agents[i], px, pz, i + 1);
       writeInstanceMatrix(agents[i]);
     }
-    for (const im of Object.values(meshes)) im.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < meshList.length; i++) meshList[i].instanceMatrix.needsUpdate = true;
     refreshNearbyLights(px, pz);
     updateLightColors();
   }
@@ -810,6 +815,15 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
     return true;
   }
 
+  function obstacleSpeed(ag, ox, oz, radius, targetSpeed) {
+    const dx = ox - ag.x, dz = oz - ag.z;
+    const distanceSquared = dx * dx + dz * dz;
+    if (distanceSquared >= radius * radius || distanceSquared <= 0.01) return targetSpeed;
+    const distance = Math.sqrt(distanceSquared);
+    const forward = (dx * ag.tx + dz * ag.tz) / distance;
+    return forward > 0.65 ? Math.min(targetSpeed, distance < 6.5 ? 0 : (distance - 5) * 1.1) : targetSpeed;
+  }
+
   function update(dt, playerPos, playerCarPos) {
     if (!graph.edges.length || !playerPos) return;
     simTime += dt;
@@ -826,7 +840,8 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
 
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
-      if (!ag.active || !ag.edge || Math.hypot(ag.x - px, ag.z - pz) > 1350) {
+      const dx = ag.x - px, dz = ag.z - pz;
+      if (!ag.active || !ag.edge || dx * dx + dz * dz > 1350 * 1350) {
         if (ag !== ridingAgent) {
           spawnAgent(ag, px, pz, i + 1 + Math.floor(simTime));
           writeInstanceMatrix(ag);
@@ -882,20 +897,9 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       }
 
       // 3) 전방 플레이어/차량 충돌 회피
-      const checkObstacle = (ox, oz, rad) => {
-        const dx = ox - ag.x, dz = oz - ag.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < rad * rad && d2 > 0.01) {
-          const d = Math.sqrt(d2);
-          const dot = (dx * ag.tx + dz * ag.tz) / d;
-          if (dot > 0.65) {
-            targetSpd = Math.min(targetSpd, d < 6.5 ? 0 : (d - 5) * 1.1);
-          }
-        }
-      };
       if (ag !== ridingAgent) {
-        checkObstacle(px, pz, 13);
-        if (playerCarPos) checkObstacle(playerCarPos.x, playerCarPos.z, 14);
+        targetSpd = obstacleSpeed(ag, px, pz, 13, targetSpd);
+        if (playerCarPos) targetSpd = obstacleSpeed(ag, playerCarPos.x, playerCarPos.z, 14, targetSpd);
       }
 
       // 4) 동일 간선 전방 AI 차량 추종 거리 유지
@@ -934,11 +938,18 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       ag.tx = _sampleOut.tx;
       ag.tz = _sampleOut.tz;
 
-      const y0 = surfY(ag.edge, ag.x, ag.z);
-      const yF = surfY(ag.edge, ag.x + ag.tx * 1.8, ag.z + ag.tz * 1.8);
-      ag.y = y0;
+      const aheadX = ag.x + ag.tx * 1.8, aheadZ = ag.z + ag.tz * 1.8;
+      if (sampleTerrainPair && !ag.edge.bridge) {
+        terrainPair[0] = ag.x; terrainPair[1] = ag.z;
+        terrainPair[2] = aheadX; terrainPair[3] = aheadZ;
+        sampleTerrainPair(terrainPair);
+      } else {
+        terrainPair[0] = surfY(ag.edge, ag.x, ag.z);
+        terrainPair[1] = surfY(ag.edge, aheadX, aheadZ);
+      }
+      ag.y = terrainPair[0];
       ag.yaw = Math.atan2(ag.tx, ag.tz);
-      ag.pitch = -Math.atan2(yF - y0, 1.8);
+      ag.pitch = -Math.atan2(terrainPair[1] - ag.y, 1.8);
       writeInstanceMatrix(ag);
 
       if (ag === ridingAgent && st) {
@@ -949,9 +960,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
       }
     }
 
-    for (const im of Object.values(meshes)) {
-      im.instanceMatrix.needsUpdate = true;
-    }
+    for (let i = 0; i < meshList.length; i++) meshList[i].instanceMatrix.needsUpdate = true;
   }
 
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
@@ -982,7 +991,7 @@ export function createTrafficManager({ scene, manifest, heightAt, st, onToast, o
         hanBridgeEdges: graph.edges.reduce((a, e) => a + (e.bridge ? 1 : 0), 0),
         hanMaskedEdges: graph.maskedHanEdges,
         lights: graph.lights.length,
-        activeLights: activeHeads.length >> 1,
+        activeLights: activeHeadCount >> 1,
         busStops: graph.busStops.length,
         activeBuses,
         activeCars,

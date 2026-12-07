@@ -2,7 +2,7 @@
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
-  assetUrl, initTerrainOverview, heightAt, coverAt, buildTerrainOverview,
+  assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, pointInPoly, bounds,
 } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, detectSeoulDistrict } from './districts.js';
@@ -331,7 +331,7 @@ async function ensureTraffic() {
   if (!trafficPromise) {
     trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights }) => {
       trafficReal = createTrafficManager({
-        scene, manifest, heightAt, st, onToast: toast,
+        scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
       });
       streetlightsReal = createStreetlights({

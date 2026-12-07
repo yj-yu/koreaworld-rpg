@@ -711,6 +711,8 @@ export function createSubwaySystem({
   promptEl.id = 'seoul-metro-prompt';
   promptEl.onclick = () => toggleModal(true);
   document.body.appendChild(promptEl);
+  promptEl.style.display = 'none';
+  let promptStation = null, promptShown = false;
 
   const modalEl = document.createElement('div');
   modalEl.id = 'seoul-metro-modal';
@@ -888,21 +890,26 @@ export function createSubwaySystem({
     }
 
     if (playerPos) {
-      let best = null, bd = Infinity;
+      let best = null, bestDistanceSquared = Infinity;
       for (let i = 0; i < stations.length; i++) {
         const s = stations[i];
-        const d0 = Math.hypot(s.x - playerPos.x, s.z - playerPos.z);
-        const d1 = Math.hypot(s.exitX - playerPos.x, s.exitZ - playerPos.z);
-        const d = d0 < d1 ? d0 : d1;
-        if (d < bd) { bd = d; best = s; }
+        const dx = s.x - playerPos.x, dz = s.z - playerPos.z;
+        const exitDx = s.exitX - playerPos.x, exitDz = s.exitZ - playerPos.z;
+        const distanceSquared = Math.min(dx * dx + dz * dz, exitDx * exitDx + exitDz * exitDz);
+        if (distanceSquared < bestDistanceSquared) { bestDistanceSquared = distanceSquared; best = s; }
       }
       nearestStation = best;
-      nearestDist = bd;
+      nearestDist = Math.sqrt(bestDistanceSquared);
 
-      if (best && bd < 45 && !modalOpen) {
-        promptEl.style.display = 'block';
-        promptEl.textContent = `🚇 ${best.name}역 (${best.lines.map(l => l === '신분당' ? l : l + '호선').join('·')}) — [G] 지하 승강장 투시 · [U] 광역 노선도 환승`;
-      } else {
+      if (best && bestDistanceSquared < 45 * 45 && !modalOpen) {
+        // 역이 바뀔 때만 문자열 생성·DOM 쓰기 (45m 내 매 프레임 문자열 할당 제거)
+        if (promptStation !== best) {
+          promptStation = best;
+          promptEl.textContent = `🚇 ${best.name}역 (${best.lines.map(l => l === '신분당' ? l : l + '호선').join('·')}) — [G] 지하 승강장 투시 · [U] 광역 노선도 환승`;
+        }
+        if (!promptShown) { promptShown = true; promptEl.style.display = 'block'; }
+      } else if (promptShown) {
+        promptShown = false;
         promptEl.style.display = 'none';
       }
     }

@@ -2864,20 +2864,23 @@ export function createLandmarkManager({
 
   function update(pos, camera = null, elapsed = 0) {
     if (!pos) return;
-    let hasFrustum = false;
+    let frustum = null;
     if (camera?.isCamera) {
-      camera.updateMatrixWorld();
-      _projMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      _frustum.setFromProjectionMatrix(_projMat);
-      hasFrustum = true;
+      if (zeroHitch) {
+        frustum = zeroHitch.updateFrustum(camera);
+      } else {
+        camera.updateMatrixWorld();
+        _projMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        frustum = _frustum.setFromProjectionMatrix(_projMat);
+      }
     }
 
     const px = pos.x, pz = pos.z;
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const dx = e.x - px, dz = e.z - pz;
-      const d = Math.hypot(dx, dz);
-      const isNear = d < e.nearRadius;
+      const distanceSquared = dx * dx + dz * dz;
+      const isNear = distanceSquared < e.nearRadius * e.nearRadius;
 
       if (isNear && !e.water && !e.demSynced && heightAt) {
         if (!hasTerrainAt || hasTerrainAt(e.x, e.z)) {
@@ -2895,15 +2898,16 @@ export function createLandmarkManager({
       }
 
       let inView = true;
-      if (hasFrustum) {
+      const isFar = !isNear && e.farMesh && distanceSquared < e.farRadius * e.farRadius;
+      if (frustum && (isNear || isFar)) {
         _sphere.center.set(e.x, e.y + e.h * 0.5, e.z);
         _sphere.radius = e.boundR;
-        inView = _frustum.intersectsSphere(_sphere);
+        inView = frustum.intersectsSphere(_sphere);
       }
 
       e.nearGroup.visible = isNear && inView;
       if (e.farMesh) {
-        e.farMesh.visible = !isNear && d < e.farRadius && inView;
+        e.farMesh.visible = isFar && inView;
       }
     }
   }
