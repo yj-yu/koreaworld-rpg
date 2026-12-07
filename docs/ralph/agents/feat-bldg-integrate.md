@@ -251,3 +251,56 @@ B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 �
 - 색은 MeshLambert 조명이라 워커 detB 셰이더와 미세하게 다를 수 있다. 눈으로 보기에 큰 차이는 없다.
 
 **재현:** `node .agent-shots/a5h-check.mjs [all|청크목록]`(`NEAR=x,z`·`WHY=x,z` 진단 옵션), `/home/snupi/Work/.team/venv/bin/python -I .agent-shots/a5h-shots.py dist '[[lat,lon,heading,eye,pitchDeg,"out.png"]]'`.
+
+## A5i 교회 첨탑·학교/공공 캐노피·국기 게양대 → 메인 스레드 공용 API로 복원
+
+- 2026-12-07 11:23Z | 워커 건물 충돌체에 용도 `k` 한 필드 추가 + `src/civic-props.js` 신규(`target:'coll'`, 생성기) + bundle export 한 줄 + `main.js` 생성·update·`__game.civicProps` | build 0 · audit 0/0 · 기준선 exit 0 · perf exit 0: DC 101 / 삼각형 1,197,459 / worker 14.9KB / totalJS 371.4KB · flight500 overBudget 0 · zero-hitch 누수 0 | 05-shop-eye 외 3컷 | 완료(첨탑 충돌체만 생략)
+
+**워커 변경:** `coll.push({ pts: P, …, ridge, k })` 한 곳.
+- worker gzip 15,215→15,217B(**+2B**).
+- 출력 지오메트리 불변: `EXCL=coll node .agent-shots/road-hash.mjs <변경 전 사본> src/chunk-worker.js all` → 2,624청크 × near·mid의 wall·det·glass·shop·road·water·line·나무·roadSegs와 지형 720타일 **완전 동일**. 충돌체 객체만 달라졌다.
+
+**원래 규칙 출처:** 리드가 말한 origin/feat/bldg-civic 워커(`.agent-shots/civic-src.js`)는 A5c 수정 전 판이다(캐노피 판 검사 0.1~2.9m, 게양대 밑면이 중심 지반). 그래서 통합본에서 A5c까지 반영된 마지막 워커 c2a5ce63(`.agent-shots/a5c-src.js`)의 [BLDG-B]·[BLDG-B3]·[BLDG-A5c] 블록을 그대로 옮겼다.
+- 길 판정: 워커처럼 이 청크 roadSegs만, 25m 격자에 경계 상자 ±폭/2.
+- 건물 판정: 이 청크 건물만, 자기 포함.
+- 변 순서·법선·중점·층고선 식은 부동소수까지 같게 맞췄다(`(xi+xj)/2`, `top-(gmin-1.2)`).
+
+**충돌체에서 복원:**
+- 중심·면적·해시 r·r2.
+- 첨탑 기준 옥상 = top − ridge 상승분.
+- h = 옥상 − min(꼭짓점 지반 평균, 중심 지반).
+
+**근사:**
+- 채움·유리 BFLAG는 충돌체에 없다. 채움 아님으로 두고, 유리는 높이·해시 규칙만 적용한다.
+
+**검증**(`.agent-shots/a5i-check.mjs`): 원래 워커 c2a5ce63 사본(`.agent-shots/worker-a5c/`)에 첨탑·캐노피·게양대 위치 기록만 넣은 계측판과, 이관본 배치를 위치(소수 3자리)·높이(1e-6)로 비교했다.
+
+| 범위 | 첨탑 원래/이관/일치 | 캐노피 | 게양대 |
+|---|---|---|---|
+| 대표 12청크 | 6 / 6 / 6 | 14 / 14 / 14 | 6 / 6 / 6 |
+| 서울 전체 2,624청크 | 920 / 927 / 920 | 2,116 / 2,116 / 2,116 | 2,133 / 2,133 / 2,133 |
+
+- 원래 배치는 전부 같은 위치·높이로 재현됐다.
+- 이관에만 있는 7개는 모두 첨탑(0.8%)이다. 채움·유리 플래그 건물로 추정한다(플래그가 충돌체에 없음).
+- compute: 노드 청크 평균 0.34ms·최대 16.6ms(생성기, 4동마다 yield).
+
+**생략·차이:**
+- **첨탑 충돌체(착지)는 생략.** 공용 API는 충돌체를 추가하는 경로가 없다. 충돌체 목록을 소품 모듈이 직접 고치면 streamer 소유 데이터를 건드리고, 재계산 때 중복된다. 탑 위 착지·옥상 보행 막힘이 원래보다 빠진다.
+- 탑 가시 거리: 원래는 wallB(Near·Mid, B6 표 ≤1,900m), 이관본은 Near 청크(850m·저사양 520m)만.
+- 색: MeshLambert 조명이라 워커 셰이더와 미세하게 다를 수 있다.
+
+**메시:** rooftop-props와 같은 단위 상자(이번에 밑면 포함 옵션 추가 — 캐노피 밑면) InstancedMesh 1개 + instanceColor, maxCount 600.
+- **DC +1:** 메시 표시/숨김 111/110 · 106/105 · 124/123 · 122/121.
+
+**totalJS:** 379,222→380,356B(**+1,134B ≤ 1,200B**). 지연 bundle 8,066→9,168B. `lin`·`insideWithMargin`·`rnd`·상자 지오메트리를 rooftop-props에서 공유했고, 검증용 `info` 경로를 빼서 35B를 더 줄였다. perf 표기 370.3→371.4KB.
+
+**재배치 비용:** 브라우저(헤드리스) `stats` sliceMsMax 1.8~6.1ms, rebuildMsMax 2.4~7.6ms. 같은 실행의 외벽 실외기는 3~10.6ms였다.
+
+**컷**(`.agent-shots/a5i-*.png`):
+- `a5i-05-shop-eye.png`(37.573193,126.991369, 166°, 눈높이 1.7m, pitch 2°, B2 감사 05번 눈높이 컷): 대로 끝 오른쪽 건물 위 첨탑과 십자가.
+- `a5i-civic9.png`(37.570047,126.977675, 180°, 25m, −27°): 공공 건물 현관 캐노피 + 보도 위 게양대 3본(원래 civic9 컷 설명과 같음).
+- `a5i-school6.png`(37.565363,126.992635, 270°, 6m): 학교 정면 1층 위 캐노피.
+- `a5i-spire.png`(37.566711,126.966287, 0°, 45m, −25°): 원래 첨탑 1번 확인 좌표지만 이 프레임에서는 첨탑을 식별하지 못했다(캐노피만 보임). 카메라 위치 보정(snap) 차이로 추정하며 미확인.
+- 컷 촬영은 free-spot 보정(snap 20)으로 했다. snap 0이면 벽 속에서 찍혀 다시 찍었다.
+
+**참고:** A5h 옥상 소품도 이제 충돌체의 k로 '다세대' 판정을 정확히 할 수 있다(정밀도 83.8% → 크게 개선 예상). 이번 과제 범위 밖이라 손대지 않았다.

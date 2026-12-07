@@ -15,7 +15,7 @@
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip } from './street-props.js';
 
-const lin = c => c.map(v => Math.pow(v, 2.2));
+export const lin = c => c.map(v => Math.pow(v, 2.2)); // [BLDG-A5i] civic-props와 공용
 const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
 const AC_P = 0.35; // 워커 ROOFTOP_AC_P
 // 워커 rnd와 같은 정수 해시
@@ -25,7 +25,7 @@ export function rnd(a, b) {
   return (h >>> 0) / 4294967296;
 }
 // 워커 insideWithMargin: 다각형 안이고 모든 변에서 m 이상
-function insideWithMargin(P, n, x, z, m) {
+export function insideWithMargin(P, n, x, z, m) {
   const m2 = m * m;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const xi = P[i * 2], zi = P[i * 2 + 1], dx = P[j * 2] - xi, dz = P[j * 2 + 1] - zi, L = dx * dx + dz * dz;
@@ -89,13 +89,13 @@ export function* placeRooftopSteps({ list, bAt, heightAt, info }) {
 }
 
 // 단위 상자 y 0~1, 밑면 없음, 윗면 색 0.8(워커 box 음영)
-function buildGeometry() {
+export function buildGeometry(bottom) { // [BLDG-A5i] bottom: 밑면 포함(캐노피 밑면, civic-props)
   const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed();
   g.deleteAttribute('uv');
   // BoxGeometry 면 순서 +x,−x,+y,−y,+z,−z, 면당 정점 6(비색인)
   const pos = g.attributes.position.array, nor = g.attributes.normal.array, keepP = [], keepN = [], col = [];
   for (let f = 0; f < 6; f++) {
-    if (f === 3) continue;
+    if (f === 3 && !bottom) continue;
     for (let v = f * 6; v < f * 6 + 6; v++) { keepP.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); keepN.push(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]); const c = f === 2 ? 0.8 : 1; col.push(c, c, c); }
   }
   const out = new THREE.BufferGeometry();
