@@ -1,0 +1,453 @@
+# feat/bldg-integrate — 통합 브랜치 작업 노트
+
+- 2026-12-07 09:28Z | [BLDG-A5] 워커 바이트 정리(출력 지오메트리 완전 동일) | worker gzip: `gzip -9c` 15,478→**14,883B** · perf-budget(zlib.gzipSync) 15,604→**15,000B**(가드 15,360B, 여유 360B) / DC 106(≤120) / 삼각형 1,146,845(변화 없음) / totalJS 359.4KB(<375) · build·audit(buildingOverlap 0, buildingOnRoadNonBridge 0)·perf exit 0 · wgc `--report-only`: underground 0 / inBuilding 58 / lowOverRoad 9 / flipped 0(정리 전과 같음) | 지오메트리 해시: 전체 2,624청크 × near/mid + DEM 타일 10개(buildTerrain) + 오류 경로, 결과 객체의 모든 typed array 바이트·키·스칼라 FNV → 정리 전 워커와 **전부 일치**(대표 12청크 TOTAL 379025f, 전체 TOTAL 3ce2bcd3) | 완료
+
+## 측정 방법 메모
+- 브리프의 15,478B는 `gzip -9c` 값. `tests/perf-budget.mjs` 가드는 `zlib.gzipSync`(기본 레벨)로 재며 같은 파일에서 약 120B 더 크게 나온다(정리 전 15,604B). 주거 브랜치(+약 300B)가 들어와도 가드 기준 약 15,300B < 15,360B.
+- 해시 도구: `.agent-shots/worker-hash.mjs <worker 경로> [청크,목록]`(git 제외 폴더). 정리 전 워커는 `git show HEAD:src/chunk-worker.js`로 꺼내 같은 폴더의 chunk-format/han-geo/earcut와 함께 비교.
+
+## 바꾼 것 (모두 `[BLDG-A5]` 태그, 기능 제거 없음)
+- `bil()`: 타일·개요 DEM 삼각 보간 공용(heightAt/sampleGridHeight 통합), `cvAt()`: 피복 조회 공용.
+- `quad()`: 무창 0.06 텍셀 3·4점 면 공용 → `wq`·`box` 윗면·차양(awning)·플랫폼 캐노피 옆면·모임/박공 지붕면이 사용. 정점 생성 순서와 삼각형 순서는 그대로(캐노피 밑면은 box보다 정점을 먼저 만드는 순서라 손대지 않음).
+- `grid25()`: 25m 격자 색인 공용 → 도로 색인(makeRoadIndex), [BLDG-A4] 건물 격자 inB, 교차로 nearJ(40m 격자 3×3 탐색 대체). [BLDG-B] `free()`도 전체 건물을 도는 대신 inB를 쓴다(같은 판정: 점을 담는 건물은 반드시 그 칸에 등록돼 있음). inB/간판 검사의 `insideWithMargin(…,0)`은 `pointInPoly`와 같은 값이라 교체, insideWithMargin 안의 교차 판정도 pointInPoly를 호출.
+- 건물 루프: `hr(a,b)` 중심 해시 공용(피로티·박공색은 같은 값인 `r` 재사용), `fr()` 외벽 앞 도로 샘플 공용, 외벽 정점 `wv()`, 상가 띠 정점 `sv()`, 발코니 밑면 `U()`, 코핑·발코니·지붕 톤 색 계산을 map으로.
+- 도로: ribbon 가장자리 정점 `E()`, 차선 `mk()`(여러 오프셋), 횡단보도·정지선 `zb()`, 보도 두 줄 반복문.
+- 나무 행렬 기록 `put()`, 지형 정점 `set()`, GeoBuf.pack 배열 변환, onmessage의 terrain/build 분기 통합(같은 메시지·같은 오류 형식).
+- 비교 대입 min/max를 `Math.min/max`로(경계·나무 bbox·슬래브 축).
+- `src/han-geo.js`: 어디서도 쓰지 않는 `HAN_MASK_BBOX` 계산에 `/* @__PURE__ */` 주석만 추가 → 워커 번들에서 죽은 코드 제거(-45B). 동작 변화 없음.
+
+## 판단·주의
+- 교차로 격자 교체는 `R+4 < 40m`일 때 기존과 같은 판정. 현재 전체 청크의 차도(c≤4) 최대 폭은 27m(R+4 ≤ 17.5m). 72m 넘는 도로가 생기면 기존 코드가 놓치던 교차로까지 잡는다(더 정확한 쪽).
+- `Math.min/max`는 −0/+0 동점에서만 비교 대입과 다를 수 있다(값은 같음). 해시 결과 실데이터 차이 없음.
+- 지형 색을 계산할 때 정점마다 작은 배열을 할당한다(타일당 약 1만 개). 측정 가능한 비용은 아니지만 필요하면 `_gc` 재사용으로 되돌릴 수 있다(+약 20B).
+- 시도했다가 되돌림(gzip이 오히려 커짐): LM_TREE_CLEAR 문자열 압축 표기(+30B), Math 별칭(-50B지만 파일 전체를 고쳐야 해 병합 충돌 위험), `free()`의 some 표기, 지형 범위 헬퍼, insideWithMargin의 n 인자 제거.
+
+- 2026-12-07 09:38Z | [BLDG-A5b] 병합(3c8be929) 뒤 워커 바이트 재정리(출력 완전 동일) | worker: perf-budget(zlib.gzipSync) 15,406→**15,266B**(−140B, 가드 15,360B·목표 ≤15,280B) · `gzip -9c` 15,298→15,150B / DC 106 / 삼각형 1,164,359(병합본과 같음) / totalJS 359.7KB · build·audit(buildingOverlap 0, buildingOnRoadNonBridge 0)·perf exit 0 · wgc `--report-only`: underground 0 / inBuilding 167 / lowOverRoad 0 / flipped 0 — 정리 전 병합본(3c8be929) 워커와 같은 수치(167은 detail=10000 면, 이번 변경과 무관) | 해시: 대표 12청크 TOTAL **2bd2edde**(리드 값과 같음), 전체 2,624청크 × near/mid + DEM 10타일 + 오류 경로 TOTAL cfd54a82 — 정리 전과 전부 일치 | 완료
+
+### A5b 변경 (모두 동작 동일)
+- 새로 들어온 코드: 파라펫 지연 배치 DQ를 검사점 1개 형식 `[x, z, f, Y]`로(항상 점 1개였음), 파라펫 색을 배열 하나로 넘김, 공장 셔터 기둥·[BLDG-A6] 발코니 6점 검사가 변 위 점 헬퍼 `ep(t, o)` 공유, 변 단위 `ux, uz`를 한 번만 계산(차양·간판·캐노피가 재계산하던 것).
+- `quad()`가 정점별 uv `[x, y, z, u, v]`를 선택적으로 받음 → 상가 1층 띠도 quad 사용. `cap()`: 다각형 수평 정점 추가 공용(지붕·도봉산 플랫폼 캐노피 위·아래판).
+- 외벽 정점 `wv(j, y, f)`: v 좌표 `(y − gc)/floorA`를 안에서 계산(vb·va·vt 상수 제거, 같은 식).
+- 나무 배치 검사 한 줄로(`inLandmarkPlaza`를 some으로, 건물 검사 `coll.some`), 한강 마스킹 도로 분기 통합.
+- 시도했다가 되돌림(gzip이 커짐): 모임지붕 꼭짓점 배열 공유(+22B), 용마루 반길이 변수(+3B).
+
+- 2026-12-07 09:50Z | [BLDG-A5c] civic 회귀 2항목 해소(공공 국기 게양대·현관 캐노피) | worker(zlib.gzipSync) 15,320→**15,318B**(순 −2B, 가드 15,360B) · `gzip -9c` 15,211→15,218B / DC 106 / 삼각형 1,164,359→1,164,319 / totalJS 359.7KB · build·audit(buildingOverlap 0, buildingOnRoadNonBridge 0)·perf exit 0 | `tests/worker-geometry-check.mjs --all --baseline`: underground `det detail=10000 colored` 37→**9**(기준선 9) · lowOverRoad `det detail=10000 colored` 127→**0**(기준선 0) · inBuilding `detail=10000 colored` 33→32 · 남은 회귀는 `inBuilding det detail=2 gray0.4 +5`(bldg-a 담당, 손대지 않음 → 그래서 exit 1) · 유형 총계 underground 9 / inBuilding 125 / lowOverRoad 0 / flipped 0 | 완료
+
+### A5c 원인과 조치
+- 서명 색 [0.72,0.72,0.65] = `AC_COL`(lin 0.86,0.86,0.82), detail 10000 = detB 박스. 표본 좌표가 0.15m 상자·1.1m 간격 → [BLDG-B] 공공(k=7) **국기 게양대**. 남은 9개(지면 위 2.1~2.4m, 두께 0.3m·윗면 0.8배 색) → [BLDG-B] **현관 캐노피**.
+- 게양대 underground: 밑면을 기둥 중심 지반 높이에 두어 경사지에서 오르막 쪽 모서리가 0.07~0.16m 묻힘 → 밑면을 네 모서리 지반 최고점으로(내리막 쪽은 몇 cm 뜰 수 있음, 밑면 없는 기둥이라 거의 안 보임).
+- 게양대 lowOverRoad: `free([px, pz])`가 중심점만 검사해 모서리(±0.075m)가 차도에 걸림 → `free(rect4(px, pz, 0.075, 0.075, 1, 0))` 네 모서리 검사.
+- 캐노피 lowOverRoad: 생략 검사 사각형이 외벽 0.1~2.9m 앞(반깊이 1.4m)인데 그린 판은 0~3.0m → 바깥 0.1m 띠가 차도 위로 → 검사 사각형을 0.05m 바깥으로 옮겨 반깊이 1.45m(외벽 0.1~3.0m 앞, 벽 쪽 0.1m 여유는 그대로).
+- 생략된 인스턴스(전체 청크 near): 게양대 ≈2,192→2,131(−2.8%), 캐노피 ≈2,158→2,111(−2.2%) — 기능 유지. 바뀐 출력은 near LOD 551청크뿐(mid·지형 불변).
+- 바이트 상쇄용 같은 출력 리팩터(기능 수정만 넣은 판과 전 청크 해시 일치 확인): makeRoadIndex 조회를 some으로, 나무 kind를 불리언으로, 피복별 나무 확률을 표로, 모임지붕 면 법선·색 분기를 배열 하나로.
+
+- 2026-12-07 09:58Z | [BLDG-A5d] origin/feat/bldg-commercial(bd550041, A8) 병합 충돌 해결 | worker(zlib.gzipSync) 해결 직후 15,377B → **15,330B**(가드 15,360B·목표 ≤15,330B) · `gzip -9c` 15,214B / DC 106 / 삼각형 1,164,207 / totalJS 359.7KB · build·audit(buildingOverlap 0, buildingOnRoadNonBridge 0)·perf exit 0 | `tests/worker-geometry-check.mjs --all --baseline` **exit 0**(늘어난 유형·서명 없음, `inBuilding det detail=2 gray0.4` +5 해소) · 총계 underground 9 / inBuilding 41 / lowOverRoad 0 / flipped 0 | 해시: 충돌 해결본과 바이트 축약본이 전체 2,624청크 × near/mid + DEM 10타일 + 오류 경로에서 일치(TOTAL 4700ee24) | 완료(`git add`까지, 커밋은 리드)
+
+### A5d 해결 내용
+- 충돌 1(건물 격자): 통합본의 `grid25()` 기반 `inB`(pointInPoly)를 유지하고 A8의 `clr()` 헬퍼를 그대로 추가(2m 이하 간격 × 깊이 0.1m·d 2줄, `inB`·`street` 사용). A8이 `insideWithMargin(…, x, z)`처럼 m을 생략한 것은 통합본 함수에서도 m²=NaN → 거리 조건 무시 → m=0과 같다(간판 검사 줄은 자동 병합).
+- 충돌 2(발코니 띠): A8의 `clr(xi, zi, dx, dz, nx, nz, 0.25)`를 사용(ep 6점 검사를 대체). clr 안의 좌표식 `xa + dx·t/m + nx·o`는 `ep()`와 부동소수점 결과가 달라 ep로 바꾸지 않음(A8 출력 보존).
+- 차양 `aok`·`ay`는 자동 병합됨. `ay`의 세 heightAt만 map으로 같은 값 축약. clr 주석의 'd/3'은 실제 코드(0.1m)에 맞게 고침.
+- 바이트 상쇄(출력 동일): grid25와 교차로 노드 표를 Map 대신 일반 객체로(정수 키 조회 전용 / "x,z" 문자열 키라 삽입 순 순회 유지 — 번들의 `/* @__PURE__ */ new Map` 주석과 get/set 제거, −34B), `free()` some 표기, 지형 인덱스 `idx.set`, 나무 크기·종류 식 정리, 교차로 반경 변수. 시도했다가 되돌림: insideWithMargin n 인자 제거(+2), 나무 높이 식(+3), 교차로 R의 map 표기(+1), 지형 인덱스 오프셋 직접 계산(+1).
+
+## main 병합 준비
+
+2026-12-07 10:20Z 작성 · 기준 `origin/main` 5ec2e66d ... `feat/bldg-integrate` a49b6a97(T59 전봇대 병합 포함) · 측정 스크립트 `.agent-shots/merge-prep-{measure,lamps,clone}.mjs`(git 제외 폴더, origin/main 워커 사본은 `.agent-shots/worker-main/`).
+
+### 1. diff 요약 (13파일, +1,476 / −441)
+| 파일 | 변경 | 기능 · 출처(브랜치 / 커밋) |
+|---|---|---|
+| `src/chunk-worker.js` | +~260 / −~260 | 아래 기능표 전부. 통합 정리 A5·A5b(출력 동일 축약), A5c(게양대·캐노피 수정), A5d(A8 충돌 해결, 병합 de54887a) |
+| `src/earcut.js` | −178 | z-order 해시 가속 경로 제거 — commercial `180c8185`(T60). 80정점 초과 다각형 252개 인덱스 동일 확인(커밋 노트). 현재 최대 368정점(c_3_3) |
+| `src/han-geo.js` | 1줄 | 미사용 `HAN_MASK_BBOX`에 `/* @__PURE__ */` — integrate A5 `aaae18e7` |
+| `scripts/vite-glsl-trim.mjs`, `vite.config.js` | +89 / 3줄 | 빌드 전용 GLSL 공백·주석 제거(totalJS −2.3KB) — commercial `d98a8386`(A2) |
+| `tests/worker-geometry-check.mjs`, `tests/worker-geometry-baseline.json` | +383 / +34 | 워커 지오메트리 자동 검사·기준선 회귀 게이트 — house `4a60d2bb`(C2)·`9a5e84db`(C4) |
+| `src/street-poles.js`, `src/main.js` | +221 / +10 | 골목 전봇대 1단계(기둥·완목·변압기) — civic `ab12f613`(T59) |
+| `docs/ralph/agents/*.md` | +~470 | 에이전트 노트 4개 |
+
+워커 기능표 (모두 Near LOD, `detB`/`wallB` 기존 버퍼 → DC 증가 0, 형태는 절차적 추정):
+| 기능 | 브랜치 | 커밋 |
+|---|---|---|
+| 상업 1층 차양, 옥상 간판 틀 | commercial | `a534ec1a` A → `76aa5ad8` A3(차도·경사·오목 외벽) → `d28e0212` A4(맞벽 이웃) → `bd550041` A8(`clr()` 2m×2줄 검사) |
+| 아파트 발코니 띠 침범·경사 정리, 옥상 소품 이웃 침범 | commercial | `4e8e17be` A6 · `9c7421a7` A7 · `bd550041` A8 |
+| 다세대 옥탑방(착지 충돌체) | commercial | `180c8185` T60 |
+| 교회 첨탑(충돌), 학교·공공 현관 캐노피, 국기 게양대 | civic | `b7e7131b` B → `d0802fb1` B3 → integrate `1fb17324` A5c(경사 매몰·차도 침범) |
+| 공장 도로면 1층 화물 셔터(야간 발광 없음) | civic | `c0f2cc10` T58 → `eded6d6d` B5 |
+| 다세대·저층 아파트 옥상 난간(파라펫, 변마다 충돌 띠), 물탱크 모서리 검사 | house | `2f00eea2` C → `6fdbd11d` C3(외부 계단·창 차양은 제거) → `c2067d6e` C5(이웃 벽 속 변 생략) |
+
+### 2. 성능 (perf-budget, 같은 기계에서 연속 실행)
+| 항목 | origin/main | integrate | 비고 |
+|---|---:|---:|---|
+| DC(perf 장면) | 106 | 106 | shot 99→100, avatar 123→125 |
+| 삼각형 | 1,143,619 | 1,165,623 | +1.9%(예산 +3% 이내) |
+| p99 | 1000ms | 1000ms | 헤드리스 렌더러 고정값 — 프레임 시간 근거로 못 씀. 실기기 측정 필요 |
+| bootMs | 1,808 | 2,343 | 단일 실행값, 변동 큼(예산 15,000) |
+| flight500 maxCommitMs | 0.2 | 0.2 | overBudget 0 |
+| worker gzip(가드 기준) | 14.3KB | 14.6KB | 가드 15KB |
+| totalJS | 361.3KB | 362.3KB | 가드 375KB |
+| perf·audit | exit 0 | exit 0 | audit buildingOverlap 0, buildingOnRoadNonBridge 0 |
+| 지오메트리 기준선 | — | exit 0 | 리드 확인(T60 병합 후); underground 9(=main) · lowOverRoad 0 · flipped 0 |
+
+### 3. 충돌체·삼각형 (대표 12청크 Near, `merge-prep-measure.mjs`)
+| 청크 | coll main→integ | 그중 파라펫 띠 | det 삼각형 main→integ | wall 삼각형 |
+|---|---:|---:|---:|---:|
+| c_0_0 | 215→328 | 114 | 240→1,148 | 9,821→9,835 |
+| c_-1_1 | 337→392 | 57 | 440→1,364 | 12,915→12,919 |
+| c_1_1 | 587→962 | 374 | 1,200→3,678 | 25,425→25,487 |
+| c_2_0 | 1,002→1,055 | 54 | 1,090→3,132 | 34,709→35,129 |
+| c_7_-1 | 1,556→2,680 | 1,128 | 10,874→14,810 | 49,807→49,949 |
+| c_-17_17 | 1,927→**5,082** | 3,163 | 7,122→20,484 | 55,566→55,578 |
+| c_15_-8 | 1,772→2,479 | 709 | 9,086→11,668 | 36,493→36,503 |
+| c_-10_19 | 758→1,881 | 1,125 | 3,824→8,480 | 25,562→25,572 |
+| c_-12_-10 | 1,026→3,390 | 2,366 | 10,830→19,976 | 39,593→39,593 |
+| c_-10_-13 | 1,372→4,378 | 3,012 | 6,988→19,114 | 50,912→50,916 |
+| c_14_5 | 550→666 | 117 | 1,220→2,278 | 15,938→16,952 |
+| c_-16_21 | 345→386 | 41 | 3,140→3,196 | 13,502→14,302 |
+| **합** | 11,447→**23,679**(×2.07) | 12,260 | 56,054→**109,328**(×1.95) | 370,243→372,735 |
+
+전체 2,624청크: coll 854,343→1,897,975(×2.2, 파라펫 띠 1,046,956 = 55%), 청크 최대 1,927→5,082(c_-17_17) · det 삼각형 10.51M→14.03M(+33%, 450m 밖 숨김) · wall +0.1%.
+
+### 4. 위험 지점
+1. **ChunkCollider.push/roofAt 선형 탐색 비용 (주의).** 둘 다 3×3 청크 목록을 bbox 거르기로 전부 훑는다. 12청크 각 3×3 이웃 총 충돌체 74,029→150,814. 무작위 4만 점 평균 `push(r=0.35, y=−∞)` 26.2→**61.9µs**, `roofAt(y=∞)` 16.6→**37.2µs**. 플레이어 프레임당 push 1~3회·roofAt 1~2회는 0.2ms 안팎이라 괜찮다. 문제는 **메인 스레드 일괄 호출**:
+   - 가로등 재배치(`placeStreetlights` → `isBlocked` → `coll.push`, 청크 커밋 뒤 0.5s마다 가능): 실제 배치 코드로 측정(`merge-prep-lamps.mjs`) c_7_-1 7.6→**16.9ms**(324회), c_-17_17 4.6→7.2ms, c_0_0 8.5→10.7ms. 배치 결과(가로등 수)는 같음. 16.9ms는 60fps 한 프레임을 넘는 끊김 후보. 버스정류장 배치(`isBlocked`)도 같은 경로.
+   - T59 `street-poles.js`는 `coll.byChunk`를 20m 격자로 다시 색인하며 띠 포함 전체를 순회 → 청크당 색인 비용도 띠 수에 비례.
+   - 완화안(main 병합 전 또는 직후, 워커 바이트 영향 없음): (a) 파라펫 띠를 건물 항목의 속성으로 합치거나 `push`가 `y=−∞` 호출에서 `bx` 띠를 건너뛰기(띠는 옥상 보행자 전용) — 지상 판정 결과는 그대로, (b) ChunkCollider에 청크별 격자 색인(streamer.js 충돌 코드, 재질·셰이더 영역 아님 — 담당 확인 필요).
+2. **워커 Near 빌드 시간·결과 전송.** 같은 청크 near 빌드(오프스레드) c_-17_17 23.6→51.1ms, c_-10_-13 24.5→40.2ms, c_7_-1 22.8→36.4ms(검사 헬퍼 inB·clr·grid 조회 증가). flight500 overBudget 0이라 스트리밍 예산 안이지만 고속 이동 시 Near 도착이 늦어질 수 있다. coll structuredClone(postMessage 근사) 1.48→3.30ms(c_-17_17), 메인 스레드 역직렬화 몫이 청크 커밋마다 붙는다.
+3. **det 삼각형 +33%(전 청크)·장면 +1.9%.** 450m 밖 자동 숨김이라 perf 장면 영향은 작다. 저사양(모바일 DC<120은 그대로)에서 다세대 밀집 구역(c_-17_17 det 7k→20k) 근접 시 정점 처리량 확인 필요.
+4. **경사지.** 기준선 검사기는 underground 9(main과 같음)·lowOverRoad 0. A5c로 게양대 밑면을 모서리 지반 최고점에 둬 내리막 쪽이 수 cm 뜰 수 있음(밑면 없는 0.15m 기둥). 발코니(A7·A8)·차양(A3·A8)은 지반 최고점 기준 생략/상향. 검사기는 `det` 버퍼만 보므로 `wallB`에 들어간 셔터·첨탑·옥탑은 이 검사 범위 밖 — 경사지 육안 확인 권장.
+5. **earcut 해시 경로 제거.** 큰 다각형에서 O(n²)이지만 현재 데이터 최대 368정점, 80정점 초과 207동(전 청크) — 커밋 노트상 시간 합 13→8ms. 향후 수천 정점 풋프린트가 들어오면 재검토.
+6. **충돌 띠의 게임플레이.** 파라펫 띠(top=옥상+1m)는 옥상 테두리에서 보행자를 막고 roofAt 착지 후보에서는 빠짐(step 0.6). 차량·카메라 프로브(`main.js:926` shot probe, fleet)는 y 조건으로 대부분 건너뜀 — 헬기·드론 저고도 옥상 비행 시 반응 확인 권장.
+
+### 5. 병합 권고
+- 기능·게이트(build·audit·perf·지오메트리 기준선)는 통과 — 병합 가능.
+- 다만 위험 1(가로등 재배치 16.9ms)은 체감 끊김 후보라, main 병합과 함께 완화안 (a)를 별도 작은 PR로 붙이거나 병합 후 첫 과제로 잡는 것을 권장. 실기기(데스크톱·모바일) p99를 c_-17_17·c_7_-1 근처에서 한 번 재는 것도 필요(헤드리스 p99는 1000ms 고정).
+
+## A5f 지상 판정 충돌 탐색 경감 (main 병합 전 위험 1 해소)
+
+- 2026-12-07 10:29Z | ChunkCollider 지상 판정 목록 분리 | build 0 · audit 0/0 · 기준선 `--all --baseline` exit 0(늘어난 유형·서명 없음, 워커 변경 없음) · perf exit 0: DC 106 / 삼각형 1,172,303(T61 병합분 포함) / worker 14.8KB / totalJS 362.6KB · flight500 overBudget 0 · zero-hitch 누수 0 | 대표 청크 c_7_-1, c_-17_17, c_0_0, c_-10_-13 | 완료
+
+**변경(`src/streamer.js` 충돌 코드만, +7/−4 줄; 재질·셰이더 무관):** 완화안 (a)를 택함. `setChunk`가 청크마다 옥상 부속(`bx` 보유 항목 — 파라펫 띠·물탱크·옥탑방·T61 옥상 소품 충돌체) 뺀 목록 `_gNum`을 함께 만든다. `push(p, r)`처럼 **y를 생략한 호출**(= y=−∞, 지상 판정)은 이 목록만 훑는다. 옥상 부속은 소속 건물 풋프린트 안 지붕 위에 있으므로, 지상 점은 어차피 건물 본체가 막는다. 그래서 결과는 같고 탐색량만 준다. y를 넘기는 호출(보행 `st.pos.y+0.5`, 비행, 촬영 프로브)과 `roofAt`은 전체 목록 그대로라 옥상 난간 막힘·착지가 유지된다. y 생략 호출: 가로등·버스정류장 `isBlocked`, 스폰·텔레포트·하차 위치 보정(`main.js` 601/633/646/657/1079/1081). 모두 지상 위치라 의미가 같다. 메모리는 청크당 배열 하나 추가(항목 객체 공유). (b) 격자 색인은 아래 수치상 불필요해 보류.
+
+**전후 측정(같은 작업 트리, `streamer.js`만 HEAD↔A5f 교체):**
+| 항목 | A5f 전 | A5f 후 | 참고 origin/main |
+|---|---:|---:|---:|
+| 가로등 재배치 c_7_-1 (`merge-prep-lamps.mjs`, 5회 평균) | 10.0ms (A5e 단발 16.9ms) | **5.1ms** | 7.6ms(A5e 단발) |
+| 가로등 재배치 c_-17_17 / c_-10_-13 / c_0_0 | 6.0 / 12.8 / 5.4ms | 1.9 / 3.1 / 3.7ms | — |
+| 가로등 배치 결과(개수·위치 FNV) | 46 `20a7382a` · 17 `5b4a1ba7` · 85 `fb71a9f1` · 33 `cd70603a` | **완전 동일** | — |
+| push y 생략(지상) µs, 12청크 3×3 무작위 4만 점 (`a5f-bench.mjs`) | 61.9 | **22.9** | 17.1 |
+| push y=40(보행) µs | ≈62 | 47.5(변경 없음, 띠 포함 유지) | 16.2 |
+| roofAt µs | 37.2 | 35.3(변경 없음) | 13.3 |
+
+- 보행 push·roofAt은 플레이어 프레임당 1~3회라 0.15ms 안팎이다. roofAt 반복 루프(`shotViewClear`·`nearestFreeSpot`)는 `__game.shot` 디버그 경로뿐이다. 그래서 (b) 격자 색인은 지금 필요 없다. 충돌체가 더 늘면 그때 ChunkCollider 내부 20m 격자로 진행.
+- **street-poles 색인 비용**(`chunkPoles`의 20m 격자, 3×3 이웃, 청크당 1회·프레임당 1청크 분산): 전체 목록 0.57ms, 옥상 부속 제외 시 0.37ms, main 데이터 0.36ms. 청크마다 한 번이고 예산 분산도 돼 있어 손대지 않았다. T59 `street-poles.js`는 civic 담당 파일이기도 하다. 원하면 `collOf`가 `bx` 항목을 거르면 된다(지상 판정이라 결과 동일 예상, 전봇대 위치 해시로 확인 필요).
+- **브라우저 확인**(`.agent-shots/a5f-browser.py`, 헤드리스 크롬, 실게임 `__game.tick`·`streamer.collider`), c_-17_17·c_7_-1 각각:
+  - 난간 6곳: 지붕 안 2.5m에서 바깥으로 3초 걷기. 12/12 지붕 안에 머묾, 최저 y = 옥상 높이(추락 0). 같은 띠 중점에서 보행 push는 띠에 맞고(12/12), 지상 push는 띠를 무시(12/12).
+  - 옥탑방 4곳·물탱크 4곳: 꼭대기 +3m에서 낙하 → 16/16 착지(top과 오차 < 5cm). pageErrors 0.
+  - 스크린샷은 시작 화면만 찍혀 판단에 쓰지 않음(수치 검사로 대체, 파일 삭제).
+- 측정 스크립트: `.agent-shots/merge-prep-lamps.mjs`(반복 평균·위치 해시 추가), `.agent-shots/a5f-bench.mjs`(`WORKER=` 로 main 사본 비교), `.agent-shots/a5f-browser.py`.
+- 주의: 비교 중 `_hit`가 공유 결과 객체라 push 두 번을 연달아 부르면 앞 결과가 덮인다(기존 동작, 문서화만). 검사 스크립트는 즉시 값 복사로 처리.
+
+## A5g origin/main(M5B-2) 병합 충돌 해결
+
+- 2026-12-07 10:46Z | origin/main e71a51d7 병합(충돌 10블록, `src/chunk-worker.js`) + 도로 코드 출력 동일 중복 제거 | build 0 · audit 0/0 · 기준선 `--all --baseline` exit 0(underground 9→9 · inBuilding 6667→40 · lowOverRoad 0 · flipped 0, 늘어난 유형 없음) · **perf exit 1: worker 15,800B > 가드 15,360B(+440B)** — 가드 수정 안 함, 기능 제거는 리드 결정 대기 | 전 청크 해시 | 진행(병합 해결·스테이징 완료, 워커 가드만 미달)
+
+**충돌 해결 원칙과 결과** (`git merge --no-commit origin/main` → `git add`, 커밋은 리드):
+| 블록 | 채택 |
+|---|---|
+| `box()` 윗면 | main의 `det` 전달·`det<0` 밑면(교각용) 유지. 두 면은 통합본 `quad()`로 냄(정점 순서·식 같음) |
+| `ribbon()` | main(M5B-2: 배열 y·`loc` uv·`segN`) |
+| `cap()` vs `extrude`·`rbtIsland`·`buildViaduct` | 둘 다 유지(통합본 `cap`은 건물 지붕·캐노피 전용) |
+| 교차로 수집·`nearJ` | main(교량·회전교차로 제외, `rbts` 판정) |
+| 도로 메시·보도·연석·고가·데칼, 횡단보도 | main 전부. 통합본의 `lineB`·`mk`·`zb` 축약은 main에서 그 코드가 사라져 함께 폐기 |
+| `streamer.js` | 자동 병합(main의 `hanBridges` 전달·도로 셰이더 + A5f 지상 충돌 목록 공존) |
+
+**도로 출력 동일 증명:** `.agent-shots/road-hash.mjs <A> <B> all`. 건물 버퍼(wall·glass·shop·det·coll·bs)를 뺀 모든 키(road·water·line·roadSegs·나무·나무 경계구 등)를 키별로 FNV 해시하고, 지형 타일 `buildTerrain`도 비교. 결과:
+- origin/main 워커 사본(`.agent-shots/worker-main2/`) vs 병합본: 2,624청크 × near·mid = 5,248빌드, 지형 720타일 **완전 동일**. 회전교차로 교통섬은 `coll`(건물 충돌체)과의 겹침을 검사하는데, 통합본은 충돌체가 많아도 결과가 같았다.
+- 중복 제거 후 재실행해도 **완전 동일**.
+- 건물 포함 전체 출력: 중복 제거 전 병합본 사본(`.agent-shots/worker-merge0/`)과 대표 12청크 near·mid·지형·오류 경로 전체 해시 `dd8020d` **동일**.
+
+**중복 제거(출력 동일, 15,981→15,800B, −181B)** — 전부 `[BLDG-A5g]` 주석:
+- 한강 `inHanWater`·`bridgeSurfaceAt` → `hanAt(x, z, br)` 하나(같은 식·순서)
+- 선분 길이 `sl(P, i)`(리본·단면·고가 4곳)
+- `ribbon` 좌우 모서리 `E(s)`, `extrude` 단면 끝 정점 `V()`
+- 교차로 40m 격자 → 통합본 `grid25()`(A5와 같은 근거)
+- 교통섬 원 위 점 `pt()`
+- 고가 연석·방음벽 `rail()`, 보도·연석 좌우 루프
+- 횡단보도 데칼 꼭짓점 `v(t, s, wv)`
+
+남은 도로 코드는 이미 조밀해 더 줄여도 수십 B 수준이다. 440B는 출력 동일 축약으로 메우기 어렵다.
+
+**크기 분해(같은 vite 빌드, zlib.gzipSync):** origin/main 단독 15,208B · 병합 전 통합본(c2a5ce63) 15,191B · 단순 병합 15,981B · 중복 제거 후 15,800B.
+
+### 제거 후보(제거 안 함 — 리드 결정용, 실측)
+B6 표 하위부터(파라펫 21위 제외), 현재 병합본에서 블록과 그 블록만 쓰는 헬퍼까지 지운 사본(`.agent-shots/a5g-var/*.js`)을 실제 vite 빌드해 측정. 각 행은 앞 행까지 누적.
+| 후보 | B6 순위·출처 | 사본 | 워커 B | 누적 절감 | 가드 대비 |
+|---|---|---|---:|---:|---:|
+| (현재) | — | — | 15,800 | — | +440 |
+| B 공공 국기 게양대 | 15 · civic | v1 | 15,726 | −74 | +366 |
+| + B 교회 첨탑(탑·십자가·충돌) | 19 · civic | v2 | 15,609 | −191 | +249 |
+| + B 학교·공공 캐노피(+`free`·`cano`) | 20 · civic | v3 | 15,434 | −366 | **+74(미달)** |
+| T61 옥상 화분·대야·평상만 | B6 이후 기능(표에 없음) · commercial | t61 | 15,574 | −226 | +214 |
+| 게양대 + 첨탑 + T61 | — | v2t61 | 15,388 | −412 | +28(미달) |
+| **게양대 + 첨탑 + 캐노피 + T61** | — | **v3t61** | **15,215** | **−585** | **−145(통과)** |
+
+- **perf 통과 사본 = `v3t61`**: 국기 게양대, 교회 첨탑, 학교·공공 캐노피(`free`·`cano` 포함), T61 옥상 화분·고무 대야·평상 블록을 뺀 것. 이 사본을 `src`에 잠시 넣어 실행한 perf는 exit 0: worker 14.9KB · DC 101 · 삼각형 1,197,459 · flight500 overBudget 0 · zero-hitch 누수 0. 실행 후 `src`는 중복 제거 병합본(15,800B)으로 복원했다.
+- B6 세 항목(게양대·첨탑·캐노피)만으로는 74B 모자란다. 다음 B6 하위는 18위 T33 실외기(main, B6 표 70B)라, 이를 더하면 대략 경계선이다(미측정). T61(가치 미평가, 226B)은 대안이다.
+- T61 제거 시 `O`·`fr` 점유 원 코드 일부가 죽은 코드로 남아 몇 B 더 줄일 여지가 있다.
+
+**재현:** `.agent-shots/a5g-size.sh`(빌드+워커 gzip), `.agent-shots/road-hash.mjs`, `.agent-shots/worker-hash.mjs`(이번에 `hanBridges` init 추가).
+
+## A5h T61 옥상 화분·고무 대야·평상 → 메인 스레드 공용 API 이관
+
+- 2026-12-07 11:09Z | `src/rooftop-props.js` 신규(street-props `target:'coll'`, 생성기 compute) + bundle export 한 줄 + `main.js` 생성·update·`__game.rooftopProps` | build 0 · audit 0/0 · 기준선 exit 0(워커 무수정) · perf exit 0: DC 101 / 삼각형 1,197,459 / worker 14.9KB / totalJS 370.3KB · flight500 overBudget 0 · zero-hitch 누수 0 | 공중 2컷(원래 T61 시점) | 완료(병합 대기: origin/feat/bldg-civic B8을 `--no-commit` 병합한 위에 작업, 충돌 없음)
+
+**병합:** 리드 지시대로 `git merge --no-commit origin/feat/bldg-civic`(B8: T64 외벽 실외기, street-props `target`·`ctx.coll`·생성기 compute·`stats`). 자동 병합, 충돌 0. bundle export는 기존 세 줄에 `createRooftopProps` 한 줄을 더함.
+
+**원래 규칙의 출처:** `git show aac33040:src/chunk-worker.js > .agent-shots/t61-src.js`(T61 블록). 지금 워커의 T33 물탱크·T60 옥탑방·실외기 규칙(A9 축약본)과 대조.
+
+**충돌체에서 그대로 복원되는 것(근사 없음):**
+- 건물 충돌체 `pts`·`x0~z1`·`top` → 꼭짓점 평균 중심 cx·cz, 부호 면적, 건물 해시 `hr`. 워커와 같은 정수 해시 `rnd`이고 순서도 같아 g·hv·실외기 해시가 일치.
+- 점유 원:
+  - 중앙 코어 근사: bbox 짧은 변 ×0.16+1. 원래도 근사식이라 동일.
+  - 물탱크: tank 충돌체 → 중심, 반경 = 한 변.
+  - 옥탑방: bx 항목 중 top = 옥상+2.4 → 중심 x0+2.6, 반경 2.6.
+  - 실외기: 충돌체가 없어 워커 해시 규칙(`hr(23,29)<0.35`, 꼭짓점 0.7 지점, 여백·이웃 검사)으로 다시 계산.
+- 화분·대야·평상 배치식: 변 선택, 0.9m·2.4m 안쪽, 1.1m 간격 최대 5개, 4번째 대야, g<0.1 평상, 반경+0.25 여백, 이웃 ±r 3×3점, 점유 원 검사. 원래 T61 그대로.
+
+**근사(워커에만 있는 정보: 용도 k·h·채움·기와):**
+- 평지붕(ridge 없음), h 6~20m, 면적 40㎡+.
+  - h = 옥상 − min(꼭짓점 지반 평균, 중심 지반)으로 워커 h를 복원(옥상이 '지반 최고+2.6' 하한에 걸린 건물만 다름).
+- 그리고 다음 중 하나:
+  - (a) 옥상 부속(물탱크·옥탑방·파라펫 띠)이 있음.
+  - (b) 부속이 없고 hv ≥ 0.7(워커가 물탱크를 시도하지 않음), 또는 hv < 0.7이지만 워커 물탱크 검사가 실패할 자리.
+  - 물탱크가 들어갈 자리인데 없으면 다세대가 아니므로 제외.
+- 이웃 건물 판정: 워커는 같은 청크 건물, 이관본은 이웃 3×3 충돌체 건물. 경계 근처에서 약간 더 엄격하다.
+
+**검증**(`.agent-shots/a5h-check.mjs`: 같은 배치 함수에 실제 k·h·채움·기와를 넣은 '원래 조건' 결과와 비교):
+
+| 범위 | 근사 배치 | 원래 조건 | 공통 | 원래 재현율 | 근사 정밀도 |
+|---|---:|---:|---:|---:|---:|
+| 대표 12청크 | 2,738 | 2,149 | 2,149 | 100% | 78.5% |
+| 서울 전체 2,624청크 | 227,259 | 190,611 | 190,545 | **100.0%** | **83.8%** |
+
+- 남는 16%는 다세대가 아닌 6~20m 평지붕(상가·공공 등, b에서 섞임)과 저층 아파트(k=1, h<15, a에서 섞임) 위 소품이다.
+- 첫 근사 (a)만 쓰면 12청크에서 재현율 72%·정밀도 99.8%였다. 원래 air1 컷의 평상 건물(k=2, h 7.6m, 부속 없음, hv 0.66)이 빠져 (b)를 추가했다.
+- (b)를 'hv≥0.7만'으로 두면 95%·82%였다.
+
+**메시·성능:**
+- 단위 상자(밑면 없음, 윗면 0.8배 음영 = 워커 `box`) InstancedMesh 1개 + instanceColor, MeshLambertMaterial(vertexColors), 셰이더 0.
+- 반경 450m(저사양 300m), maxCount 2500. 그림자 투사 끔.
+- **DC +1:** 같은 장면에서 메시 표시/숨김으로 렌더 호출 98/97 · 132/131 · 86/85 · 107/106.
+- **totalJS:** 377,790→379,222B(**+1,432B gzip**). 거의 전부 지연 청크 street-props-bundle(6,668→8,066B)이고 boot 영향 0. perf 표기 370.3KB(< 375KB).
+- **재배치 비용:**
+  - 노드 청크당 compute(생성기 전체): 12청크 평균 7.4ms·최대 12.6ms, 서울 전체 평균 2.4ms·최대 58.7ms. 건물 4동마다 yield라 공용부가 프레임당 3ms씩 나눔.
+  - 브라우저(헤드리스, 단독 실행) `stats`: sliceMsMax 3.2/2.9ms, rebuildMsMax 3.4/3.8ms. 같은 실행의 외벽 실외기는 7.6/3.0ms.
+  - 다른 측정과 동시에 돌린 실행에서는 5.5~8.6ms까지 나왔다(CPU 경합).
+- 공용 API 한계: `target:'coll'`은 충돌체가 있는 Near 청크만 계산하므로 Near 반경 밖(450m 안이라도)은 비어 있다. 원래 워커 detB도 Near 전용이라 같다.
+
+**공중 2컷**(원래 T61 컷 좌표, 눈높이 26m·pitch −40°, `.agent-shots/a5h-air1.png`·`a5h-air2.png`):
+- air1 (37.47830,126.92537 북향): 회색 지붕의 화분 줄 + 붉은 대야 + 평상. 원래 노트 설명과 같다. 근사 1차에서는 빠졌다가 (b) 보강 후 나타났다.
+- air2 (37.47809,126.92671 동향): 녹색 지붕의 평상 + 화분 2개와 뒤쪽 지붕의 화분 줄·대야가 원래 T61 컷과 같은 자리다. 실외기·물탱크와 겹침 없음.
+- 원래 air1 이미지는 다른 작업 트리에 있어 직접 비교는 air2만 했다(리드 지시로 다른 트리 파일은 읽지 않음).
+- 색은 MeshLambert 조명이라 워커 detB 셰이더와 미세하게 다를 수 있다. 눈으로 보기에 큰 차이는 없다.
+
+**재현:** `node .agent-shots/a5h-check.mjs [all|청크목록]`(`NEAR=x,z`·`WHY=x,z` 진단 옵션), `/home/snupi/Work/.team/venv/bin/python -I .agent-shots/a5h-shots.py dist '[[lat,lon,heading,eye,pitchDeg,"out.png"]]'`.
+
+## A5i 교회 첨탑·학교/공공 캐노피·국기 게양대 → 메인 스레드 공용 API로 복원
+
+- 2026-12-07 11:23Z | 워커 건물 충돌체에 용도 `k` 한 필드 추가 + `src/civic-props.js` 신규(`target:'coll'`, 생성기) + bundle export 한 줄 + `main.js` 생성·update·`__game.civicProps` | build 0 · audit 0/0 · 기준선 exit 0 · perf exit 0: DC 101 / 삼각형 1,197,459 / worker 14.9KB / totalJS 371.4KB · flight500 overBudget 0 · zero-hitch 누수 0 | 05-shop-eye 외 3컷 | 완료(첨탑 충돌체만 생략)
+
+**워커 변경:** `coll.push({ pts: P, …, ridge, k })` 한 곳.
+- worker gzip 15,215→15,217B(**+2B**).
+- 출력 지오메트리 불변: `EXCL=coll node .agent-shots/road-hash.mjs <변경 전 사본> src/chunk-worker.js all` → 2,624청크 × near·mid의 wall·det·glass·shop·road·water·line·나무·roadSegs와 지형 720타일 **완전 동일**. 충돌체 객체만 달라졌다.
+
+**원래 규칙 출처:** 리드가 말한 origin/feat/bldg-civic 워커(`.agent-shots/civic-src.js`)는 A5c 수정 전 판이다(캐노피 판 검사 0.1~2.9m, 게양대 밑면이 중심 지반). 그래서 통합본에서 A5c까지 반영된 마지막 워커 c2a5ce63(`.agent-shots/a5c-src.js`)의 [BLDG-B]·[BLDG-B3]·[BLDG-A5c] 블록을 그대로 옮겼다.
+- 길 판정: 워커처럼 이 청크 roadSegs만, 25m 격자에 경계 상자 ±폭/2.
+- 건물 판정: 이 청크 건물만, 자기 포함.
+- 변 순서·법선·중점·층고선 식은 부동소수까지 같게 맞췄다(`(xi+xj)/2`, `top-(gmin-1.2)`).
+
+**충돌체에서 복원:**
+- 중심·면적·해시 r·r2.
+- 첨탑 기준 옥상 = top − ridge 상승분.
+- h = 옥상 − min(꼭짓점 지반 평균, 중심 지반).
+
+**근사:**
+- 채움·유리 BFLAG는 충돌체에 없다. 채움 아님으로 두고, 유리는 높이·해시 규칙만 적용한다.
+
+**검증**(`.agent-shots/a5i-check.mjs`): 원래 워커 c2a5ce63 사본(`.agent-shots/worker-a5c/`)에 첨탑·캐노피·게양대 위치 기록만 넣은 계측판과, 이관본 배치를 위치(소수 3자리)·높이(1e-6)로 비교했다.
+
+| 범위 | 첨탑 원래/이관/일치 | 캐노피 | 게양대 |
+|---|---|---|---|
+| 대표 12청크 | 6 / 6 / 6 | 14 / 14 / 14 | 6 / 6 / 6 |
+| 서울 전체 2,624청크 | 920 / 927 / 920 | 2,116 / 2,116 / 2,116 | 2,133 / 2,133 / 2,133 |
+
+- 원래 배치는 전부 같은 위치·높이로 재현됐다.
+- 이관에만 있는 7개는 모두 첨탑(0.8%)이다. 채움·유리 플래그 건물로 추정한다(플래그가 충돌체에 없음).
+- compute: 노드 청크 평균 0.34ms·최대 16.6ms(생성기, 4동마다 yield).
+
+**생략·차이:**
+- **첨탑 충돌체(착지)는 생략.** 공용 API는 충돌체를 추가하는 경로가 없다. 충돌체 목록을 소품 모듈이 직접 고치면 streamer 소유 데이터를 건드리고, 재계산 때 중복된다. 탑 위 착지·옥상 보행 막힘이 원래보다 빠진다.
+- 탑 가시 거리: 원래는 wallB(Near·Mid, B6 표 ≤1,900m), 이관본은 Near 청크(850m·저사양 520m)만.
+- 색: MeshLambert 조명이라 워커 셰이더와 미세하게 다를 수 있다.
+
+**메시:** rooftop-props와 같은 단위 상자(이번에 밑면 포함 옵션 추가 — 캐노피 밑면) InstancedMesh 1개 + instanceColor, maxCount 600.
+- **DC +1:** 메시 표시/숨김 111/110 · 106/105 · 124/123 · 122/121.
+
+**totalJS:** 379,222→380,356B(**+1,134B ≤ 1,200B**). 지연 bundle 8,066→9,168B. `lin`·`insideWithMargin`·`rnd`·상자 지오메트리를 rooftop-props에서 공유했고, 검증용 `info` 경로를 빼서 35B를 더 줄였다. perf 표기 370.3→371.4KB.
+
+**재배치 비용:** 브라우저(헤드리스) `stats` sliceMsMax 1.8~6.1ms, rebuildMsMax 2.4~7.6ms. 같은 실행의 외벽 실외기는 3~10.6ms였다.
+
+**컷**(`.agent-shots/a5i-*.png`):
+- `a5i-05-shop-eye.png`(37.573193,126.991369, 166°, 눈높이 1.7m, pitch 2°, B2 감사 05번 눈높이 컷): 대로 끝 오른쪽 건물 위 첨탑과 십자가.
+- `a5i-civic9.png`(37.570047,126.977675, 180°, 25m, −27°): 공공 건물 현관 캐노피 + 보도 위 게양대 3본(원래 civic9 컷 설명과 같음).
+- `a5i-school6.png`(37.565363,126.992635, 270°, 6m): 학교 정면 1층 위 캐노피.
+- `a5i-spire.png`(37.566711,126.966287, 0°, 45m, −25°): 원래 첨탑 1번 확인 좌표지만 이 프레임에서는 첨탑을 식별하지 못했다(캐노피만 보임). 카메라 위치 보정(snap) 차이로 추정하며 미확인.
+- 컷 촬영은 free-spot 보정(snap 20)으로 했다. snap 0이면 벽 속에서 찍혀 다시 찍었다.
+
+**참고:** A5h 옥상 소품도 이제 충돌체의 k로 '다세대' 판정을 정확히 할 수 있다(정밀도 83.8% → 크게 개선 예상). 이번 과제 범위 밖이라 손대지 않았다.
+
+## A5j 메인 스레드 거리 소품 6종 누적 비용 측정 + 공용 프레임 예산 + 중복 공용화
+
+- 2026-12-07 | `src/street-props.js` 공용 스케줄러·공용 보조 + 6개 모듈(`street-poles`·`projecting-signs`·`wall-units`·`rooftop-props`·`civic-props`·`alley-pots`) 정리 | build 0 · audit 0/0 · 기준선 exit 0 · perf exit 0: DC 101 / worker 14.9KB / totalJS 371.6KB(372.6에서 −1.0) · flight500 overBudget 0 · zero-hitch 누수 0 | 배치·지오메트리 HEAD와 동일 | 완료
+- 원격 64fff5a8(A10·B10·C10, worker·streamer만)을 작업 중 `git pull --ff-only`로 받음. 겹침 없음(pull이 자동 stash 후 그대로 적용).
+
+### (1) 누적 비용 측정 — `.agent-shots/a5j-measure.py`
+- 방법: 6개 모듈의 `update`를 감싸 프레임마다 모듈별 ms를 기록했다. 실제 rAF처럼 tick 하나 = 태스크 하나가 되도록, tick 뒤에 마이크로태스크를 비웠다.
+- 시나리오:
+  - flight: perf flight500과 같은 경로(0,0에서 140m/s 동쪽), 180프레임.
+  - trip: 관악 −8250,8750 근방 ±250m 왕복(60m/s), 1800프레임.
+- 기록 항목: 커밋 후 프레임 수(sinceCommit), 힙(gc 후).
+- 헤드리스 swiftshader라 실행마다 편차가 있다. HEAD 빌드와 새 빌드를 번갈아 2회씩 돌렸다.
+
+| | flight 프레임 합계 최대 | flight p99 | flight p95 | trip 최대 | trip p99 | 힙(trip 끝, gc 후) |
+|---|---|---|---|---|---|---|
+| HEAD 1·2회 (모듈별 3ms 따로) | **12.5 / 10.2ms** | 7.9 / 6.3 | 3.4 / 4.4 | 3.3 / 3.2 | 0.1 / 0.1 | 151.2 / 151.0MB |
+| A5j 1·2회 (공용 3ms) | **5.1 / 3.7ms** | 3.4 / 3.2 | 3.1 / 3.0 | 3.1 / 3.3 | 3.0 / 3.0 | 150.8 / 151.0MB |
+
+**몰림:** HEAD는 3ms를 넘는 프레임이 전부 커밋 직후 40프레임 안에 몰렸다(9/9, 12/12). 커밋이 6개 모듈의 서명을 동시에 무효화해 같은 프레임에 6개가 각자 3ms 가까이 쓴다. 최악은 커밋 직후 1프레임에서 6개 합계 11.2ms였다(측정 초판).
+
+**A5j 후:**
+- 같은 프레임에 여럿이 돌아도 합계가 3ms 근처에서 멈춘다.
+- 남은 초과(최대 5.1ms)는 마감 직전에 시작한 한 단계가 길었던 경우다. 단계 길이 자체가 원인이다.
+- trip p99가 0.1→3.0ms로 오른 것은 일을 뒤로 미뤄 여러 프레임에 펴 바른 결과다. 최대는 같다.
+
+**힙:** 증가 없음. trip 시작 대비 끝이 오히려 낮다(gc 후 ~151MB). flight 직후 값은 흔들려서(164~198MB) 판단에서 제외했다.
+
+### 공용 스케줄러(리팩터)
+- 모듈 전체가 프레임당 **SLICE 3ms(저사양 2ms) 하나**를 나눠 쓴다.
+  - 그 프레임 첫 재배치가 마감 시각을 정하고, tick이 끝나면 마이크로태스크로 초기화한다. 그래서 main.js는 바꾸지 않았다.
+  - 마감이 지나면 그 프레임에는 분할 단계를 시작하지 않고, 이동·커밋으로 생긴 전체 재배치(`due`)도 다음 프레임으로 미룬다.
+  - 우선순위는 tick 호출 순서다: 전봇대 → 간판 → 실외기 → 옥상 → 첨탑 → 화분.
+- 동기 함수였던 전봇대 `placePoles`(+전선)·간판 `placeSigns`를 생성기로 바꿨다(길·면 8개마다 yield). 원래는 한 번에 최대 3~4ms 단일 단계였다.
+- 동기 이름(`placePoles`·`placeSigns`)은 `run()` 래퍼로 남겼다.
+
+### (2) totalJS 절감 — 중복 공용화
+- `street-props.js`에 공용 보조를 추가했다:
+  - `segD`(점–선분 거리, 원래 6곳)
+  - `roadIndex`(길 세그먼트 격자 + 노면 판정, 4곳 — civic은 워커와 같은 25m 칸으로)
+  - `ring`(중심·면적·지반 합/최저, 4곳)
+  - `edge`(변 값, 4곳)
+  - `run`(생성기 실행, 4곳)
+  - `isBldg`(2곳)
+  - `mergeParts`(색 부품 병합 + morph 접기, 4곳)
+  - `gridSteps` 칸 크기 인자
+  - `createStreetProps` 기본값: vertexColors Lambert 재질, 기본 write(s→compose / 아니면 yaw 회전 · col → instanceColor · `morph` 키 → morph 0번), `alias`(items 별칭: units·pots·signs·poles), ctx `H`·`ter`
+- 모듈별 정리:
+  - write·재질·래퍼 객체 제거. 생성 함수는 `o => createStreetProps({ ...o, … })` 형태로 바꿨다.
+  - civic `grid25` 삭제, rooftop 상자 지오메트리를 짧게, 화분의 상가 면 해석은 `facesFromShop`을 재사용.
+  - 상수 객체(UNIT·PSIGN·POT·POLE·WIRE)는 지역 const로 바꿔 최소화 때 숫자로 접히게 했다. 객체 export는 도구용으로 남겼고, 번들에서는 트리 셰이킹으로 빠진다.
+- 간판 항목에는 `s: [1, h, 1]`이 추가됐다(기본 write용). 값 자체는 같다.
+- **결과:** 지연 bundle gzip 10,321 → 9,184B(**−1,137B**, 스케줄러 증가분 포함). totalJS 381,536 → 380,506B(perf 372.6 → 371.6KB).
+
+### 결과 동일성 검증
+- **노드** `.agent-shots/a5j-place.mjs all`: HEAD 사본(`.agent-shots/a5j0/`)과 현재 src를 비교했다. 같은 입력(워커 build 3×3 roadSegs·충돌체·상가 띠)으로 6개 배치 함수 결과를 직렬화 해시로 대조했다. 서울 **2,624청크 × 6종 전부 동일**(차이 0):
+  - 전봇대 128,050
+  - 간판 155,840
+  - 실외기 1,976,823
+  - 옥상 208,786
+  - 첨탑/캐노피/게양대 6,842
+  - 화분 70,647
+- **브라우저** `.agent-shots/a5j-hash.py`: 4지점(0,0 · −8250,8750 · 1180,−742 · −1033,−23)에서 정착 후 6종 배치 해시와 InstancedMesh 지오메트리 해시(position·normal·color·morph)를 봤다. HEAD dist와 **완전 동일**하다.
+- civic `a5i-check.mjs`(원래 워커 계측판 대조) 12청크도 그대로 6/6·14/14·6/6이다.
+
+### 남은 점
+- 마감 직전에 시작한 단계 하나가 길면 그 프레임이 최대 ~5ms까지 간다. 옥상 `inR` 9칸 조회나 실외기 건물 1동이 그런 예다. 더 줄이려면 단계를 잘게 나눠야 하는데, 해당 모듈의 yield 간격 조정이라 이번에는 하지 않았다.
+- 우선순위가 tick 순서라, 커밋 직후에는 뒤쪽 모듈(옥상·첨탑·화분)이 몇 프레임 늦게 채워진다. 측정상 수십 프레임 이내였다.
+
+## A5k civic B11 입간판 병합(공용 스케줄러·보조에 맞춤)
+
+- 2026-12-07 | `git merge --no-commit origin/feat/bldg-civic`(b3b6cd66 B11 + 문서 B10·B12) | build 0 · audit 0/0 · 기준선 exit 0 · perf: 1회차 `Avatar geometry leak: 119 -> 120` 실패, 재실행 2회 연속 exit 0(DC 101, zero-hitch 누수 0) — 지연 소품 청크 로딩 시점과 아바타 누수 측정 구간이 겹친 시점성 편차로 추정(재현 안 됨, 기록만) · totalJS 371.9KB(+0.3) · worker 14.9KB | 완료
+
+**충돌 해결:**
+- `src/alley-pots.js`: 통합본 판을 유지했다. segD는 공용 `street-props.js`에서 이미 export된다(civic 판의 `export const segD`는 버림).
+- `src/main.js`: bundle import 목록을 합쳤다(rooftop·civic·boards 모두).
+- `street-props-bundle.js`: 자동 병합, export 둘 다 유지.
+- civic의 street-props.js는 병합 범위에 없었다(civic은 B11에서 이 파일을 바꾸지 않음). 통합본 판 그대로다.
+
+**`src/sidewalk-boards.js` 정리:**
+- 규칙(해시 30%, 벽 1.1m 앞, 네 모서리·중심 판정, 색)은 그대로다.
+- `placeBoardsSteps` 생성기(면 8개마다 yield), 공용 `roadIndex(roads, 5, , 0.3)`, `mergeParts`, 기본 write(yaw+col), `alias: 'boards'`, ctx `H`·`ter`를 쓰도록 바꿨다.
+- 재질은 기본 vertexColors Lambert이고, 지오메트리에 흰색 color 속성을 붙여 렌더는 같다. 원래 판은 비색인 변환을 했고 지금은 색인 그대로지만, 삼각형은 같다.
+- **검증** `.agent-shots/a5k-place.mjs all`: civic 판 사본(`.agent-shots/a5k0/`)과 비교했다. 서울 2,624청크에서 입간판 **67,222 전부 동일**하고, 기존 6종도 그대로 동일하다.
+
+### 공용부 API 변경점(civic이 통합본 street-props.js를 다시 받을 때 — A5j·A5k 누적)
+- `createStreetProps`:
+  - `material` 생략 = vertexColors Lambert.
+  - `write` 생략 시: 항목 `s` → 위치·yaw·크기 compose, `s` 없음 → `makeRotationY(yaw)`+위치. `col` → setColorAt. `morph: '키'` → 그 키가 참이면 morph 0번 = 1(maxCount 행 미리 할당).
+  - `alias: '이름'`은 `items` 별칭 getter.
+  - `heightAt`을 받으면 compute ctx에 `H`(heightAt)와 `ter(x, z)`(지형 로딩)가 추가된다. 그래서 생성 함수는 `o => createStreetProps({ ...o, name, … })`로 쓰면 된다.
+- **공용 프레임 예산:** 모든 모듈 합계가 프레임당 3ms(저사양 2ms)다. 마감이 지나면 분할 단계·전체 재배치를 다음 프레임으로 미루고, 우선순위는 tick 호출 순서다. **compute는 생성기로 yield할 것** — 동기 compute는 한 단계라 끊을 수 없다(재리뷰 nit 2).
+- 새 export:
+  - `segD`(점–선분 거리)
+  - `run(gen)`
+  - `isBldg(b)`
+  - `ring(P, H?)` → [cx, cz, 면적×2, n, 지반 합, 최저 지반]
+  - `edge(P, i, n)` → [xi, zi, dx, dz, L, xj, zj]
+  - `roadIndex(roads, maxC, C?, pad?)` → `on(x, z, d, hi, lo, noBridge)`: 생성기, 상자 ±(폭/2+pad)
+  - `mergeParts([[geo, rgb, x, y, z]…], fold?)`
+  - `gridSteps(items, box, C?)`: 칸 크기 인자
+- alley-pots는 segD를 export하지 않는다. `street-props.js`에서 가져올 것.
+- 상수 객체(UNIT·PSIGN·POT·POLE·WIRE)는 export를 유지한다. 내부는 지역 const다.
+- 간판 항목에 `s: [1, h, 1]`이 추가됐다.
+
+## 재리뷰(bldg-integrate-recheck.md) important 1·4 — 이관 코드 수정
+
+- 2026-12-07 | `src/civic-props.js`·`src/rooftop-props.js` | build 0 · audit 0/0 · 기준선 exit 0 · perf exit 0(DC 101, zero-hitch 누수 0, totalJS 371.9KB) | 완료
+
+### important 1 첨탑 충돌체
+- 배치 때 워커판(c2a5ce63 `cb(rect4(tx,tz,1.6,1.6,u), tx, tz, 2.3, top+th)`)과 같은 충돌체를 만든다.
+  - 형태: pts 회전 사각형 반폭 1.6m, 상자 ±2.3m, top = 탑 꼭대기.
+  - 소속 표시 `bx/bz`(교회 x0/z0)와 `spire: 1`을 단다.
+- civic compute 끝에서 그 청크의 충돌 목록 배열(`coll.byChunk`·`_byNum`이 공유하는 streamer ChunkCollider 배열)에 넣는다.
+  - 지상 목록 `_gNum`은 setChunk 때 bx 제외 복사본이라 그대로다(A5f 규칙 유지).
+  - 청크 해제·재빌드로 목록이 바뀌면 함께 사라진다. 새 목록은 서명이 바뀌어 다시 계산·추가된다.
+  - 같은 목록을 재계산하면 `spire` 항목을 먼저 지운다. 탑 항목은 항상 배열 끝에 있어서, 다른 모듈의 진행 중 순회 위치를 밀지 않는다.
+- 다른 소품 모듈은 bx 항목을 이미 제외한다(blds·isBldg). 옥상 소품은 parts로 묶이지만 교회는 k≠2라 무관하다.
+- **재현 c_2_1 (1313.883, 753.450)** — 노드 `.agent-shots/recheck1.mjs`, 실제 ChunkCollider:
+
+  | | `roofAt(…, 200)` | 탑 중간 높이(62.65m) `push` | 지상 `push`(y 생략) |
+  |---|---|---|---|
+  | 전 | 58.944 | 충돌 없음 | — |
+  | 후 | **66.364** | **충돌(hit.b.top 66.364 = 탑)** | 탑 무시(bx 제외) |
+
+- **브라우저** `.agent-shots/recheck1-browser.py`:
+  - 게임에서 `roofAt` 66.364, 2,1 청크 목록에 탑 1개.
+  - ±200m 왕복 재배치 6회 뒤에도 1개(중복 없음), 목록 길이 465 그대로.
+  - 탑 위 80m에서 떨어뜨리면 **66.364m에 착지**.
+- 배치 결과는 그대로다(a5i-check 12청크 6/6·14/14·6/6).
+
+### important 4 옥상 화분 용도
+- 런타임 경로에서 충돌체 `b.k === 2`(다세대)만 대상으로 한다. 이전의 용도 추론 폴백(옥상 부속 유무·워커 물탱크 시도 실패 추정)은 삭제했다.
+- 남은 근사는 채움 플래그 1개뿐이다(충돌체에 없음).
+- **측정** `.agent-shots/a5h-check.mjs all`(실제 k·h·채움·기와 조건과 비교), 서울 2,624청크:
+
+  | | 근사 배치 | 원래 규칙 배치 | 일치 | 정밀도(근사 중 일치) | 재현율(원래 중 재현) |
+  |---|---|---|---|---|---|
+  | 전(폴백) | 227,259 | 190,611 | 190,545 | 83.8% | 100.0% |
+  | **후(k=2)** | **199,723** | 190,611 | 190,545 | **95.4%** | 100.0%(99.97%) |
+
+- c_0_0 (465.929, 187.367) k=3 상업 옥상의 화분은 사라졌다(근처 근사 배치 0).
+- 남은 4.6% 초과분: 채움(fill) 건물, 그리고 h 복원값이 경계(6·20m)에서 실제 h와 엇갈리는 경우.
+
+### nit 2(기록만)
+- 동기 compute 한 번은 중단할 수 없다는 지적은 A5j에서 공용 프레임 예산과 전봇대·간판·입간판 생성기화로 대부분 해소했다.
+- 남은 것: 생성기 한 단계(예: 옥상 4동, 실외기 1동)가 마감을 넘기면 그 단계는 끝까지 간다(측정 최대 ~5ms). 실기기 프레임 시간은 측정하지 않았다.

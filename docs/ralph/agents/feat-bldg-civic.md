@@ -641,3 +641,16 @@
   - '동'이 폭 48px로 눌려 좁아 보임.
   - 밤 발광 없음.
   - 탑상형·기타 형태는 대상 아님(길이/폭 ≥ 2만).
+
+## B15 civic을 통합본 기반으로 맞춤(merge --no-commit, git add까지)
+- 2026-12-07 12:13Z | `git merge --no-commit --no-ff origin/feat/bldg-integrate`(head 4f73df29: 9253de4a A5k 입간판 공용 스케줄러 이관 + 4f73df29 B14 포함 확인 후) | build OK · audit 0/0 · perf-budget exit 0(DC 101, 누수 0, totalJS 372.7KB) · `tests/worker-geometry-check.mjs --baseline` exit 0(총계 underground 9·inBuilding 17·lowOverRoad 0·flippedNormal 0, 늘어난 유형 없음) | 잠실 37.520404,127.098905(공중 238°) | 병합 준비 완료(커밋은 리드)
+- 충돌: `src/main.js` 1곳(street-props-bundle import 구조 분해) — 통합본 목록(옥상·civic 소품 포함) + `createAptNumbers`. 그 밖은 자동 병합
+- 병합 후 `src/`는 통합본과 B13(`apt-numbers.js`, bundle export 1줄, main.js 태그 줄 4줄)만 다름. `street-props.js`·워커·streamer는 통합본과 동일
+- `apt-numbers.js` 통합본 공용부 정리(대기 중 `.agent-shots/b15/` 사본으로 미리 준비·검증):
+  - 공용 `isBldg`·`edge`·`ring`(부호 면적), 높이는 `ctx.H`. 다른 통합본 모듈처럼 옵션을 그대로 넘기고 `props`를 반환. 텍스처는 `dispose(extra)`로 해제
+  - 공용 `morph` 옵션은 대상 1개(0번)만이라 글자 11개 one-hot은 모듈 `write` 유지. 재질도 텍스처라 기본 재질 대신 지정
+  - 배치 동일: 합성 건물 400개(오목·역방향 포함, 980개)에서 civic판과 JSON 완전 일치, 실제 잠실 5×5 청크 235개 라벨 통계 동일
+- 바이트: B13이 통합본 위에서 전체 JS gzip **+773B**(civic 위 811B보다 작음 — 공용 보조 재사용)
+- perf: 사본 첫 실행 1회 `Avatar geometry leak: 121 -> 122` 실패, 재실행 2회·병합본 1회 통과. B13 없는 통합본도 geometries 151/152로 흔들려 측정 시점(지연 번들 생성 타이밍) 잡음으로 판단 — 재발하면 확인 필요
+- 촬영: `.agent-shots/b15/b15-jamsil-air.png`(통합본 사본 빌드, 112동·116동, civic 컷과 같음, DC +1)
+- 이후 civic 새 소품은 이 통합본 공용부(공용 프레임 예산·roadIndex·mergeParts·기본 write) 위에서 개발

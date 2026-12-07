@@ -13,18 +13,23 @@
 // Copy-First: 차단 판정(isBlocked)은 src/props/streetlights.js(R02) 구조를 따른다.
 // [B7] 청크별 캐시·3×3 무효화·충돌체 색인·프레임당 1청크·InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치·지오메트리·전선만
 import * as THREE from './three-ns.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
-import { createStreetProps, pip, hash, key, CELL } from './street-props.js';
+import { createStreetProps, pip, hash, key, CELL, segD, run, mergeParts } from './street-props.js';
 
-export const POLE = { H: 10, SPACING: 35, START: 17, EDGE: 1.2, JUNCTION: 8, TRANSFORMER_P: 0.25, CLS: [4, 5, 6] };
+const POLE_H = 10, POLE_SPACING = 35, POLE_START = 17, POLE_EDGE = 1.2, POLE_JUNCTION = 8, POLE_TRANSFORMER_P = 0.25, POLE_CLS = [4, 5, 6];
+// [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
+export const POLE = { H: POLE_H, SPACING: POLE_SPACING, START: POLE_START, EDGE: POLE_EDGE, JUNCTION: POLE_JUNCTION, TRANSFORMER_P: POLE_TRANSFORMER_P, CLS: POLE_CLS };
 // [T59b] 전선: 같은 길 다음 기둥(≤45m) 쌍, 완목 끝(±0.8m, 지상 9.3m) 2가닥, 처짐 = 경간 × 3%(현수선 포물선 근사), 6분할
-export const WIRE = { MAX: 45, ARM: 0.8, Y: POLE.H - 0.7, SAG: 0.03, SEG: 6 };
+const WIRE_MAX = 45, WIRE_ARM = 0.8, WIRE_Y = POLE_H - 0.7, WIRE_SAG = 0.03, WIRE_SEG = 6;
+// [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
+export const WIRE = { MAX: WIRE_MAX, ARM: WIRE_ARM, Y: WIRE_Y, SAG: WIRE_SAG, SEG: WIRE_SEG };
 
 // 순수 배치(three 비의존, 노드 검사용). roads: 전봇대를 세울 roadSegs({c,w,bridge,pts:[[x,z],…]}),
 // index: 노면·교차로 판정에 쓸 주변 길 전체(기본 roads — 런타임은 이웃 3×3 청크)
 // 반환: [{ x, y, z, yaw, tr }] — 로컬 +X(완목 방향) = 길 직각, tr = 변압기 여부
-export function placePoles({ roads, index = roads, cx = 0, cz = 0, R = Infinity, heightAt, isBlocked, maxCount = 2000 }) {
+// [BLDG-A5j] 생성기(길마다 yield — 공용 프레임 예산으로 분할). placePoles = 끝까지 실행한 결과(같음)
+export const placePoles = o => run(placePolesSteps(o));
+export function* placePolesSteps({ roads, index = roads, cx = 0, cz = 0, R = Infinity, heightAt, isBlocked, maxCount = 2000 }) {
   // 주변 길 세그먼트 20m 격자 색인 (노면 판정·교차로 판정)
   const grid = new Map(), segs = [];
   for (const r of index) {
@@ -46,33 +51,30 @@ export function placePoles({ roads, index = roads, cx = 0, cz = 0, R = Infinity,
         for (const s of grid.get(key(gi, gj)) || []) if (f(s)) return true;
     return false;
   };
-  const dist = (x, z, s) => {
-    const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz;
-    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2));
-    return Math.hypot(x - s.ax - t * dx, z - s.az - t * dz);
-  };
+  const dist = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz); // 길이 0.01m 미만 세그먼트는 빠져 있어 ||1과 무관
   const out = [];
   for (const r of roads) {
-    if (!POLE.CLS.includes(r.c) || r.bridge || !r.pts || r.pts.length < 2) continue;
-    const side = hash(r.pts[0][0], r.pts[0][1]) < 0.5 ? 1 : -1, off = r.w / 2 + POLE.EDGE;
-    let a = POLE.START, last = null; // [T59b] last: 이 길에서 직전에 선 기둥
+    yield;
+    if (!POLE_CLS.includes(r.c) || r.bridge || !r.pts || r.pts.length < 2) continue;
+    const side = hash(r.pts[0][0], r.pts[0][1]) < 0.5 ? 1 : -1, off = r.w / 2 + POLE_EDGE;
+    let a = POLE_START, last = null; // [T59b] last: 이 길에서 직전에 선 기둥
     for (let i = 1; i < r.pts.length && out.length < maxCount; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.01) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side;
-      for (; a < L; a += POLE.SPACING) {
+      for (; a < L; a += POLE_SPACING) {
         const qx = ax + ux * a, qz = az + uz * a, x = qx + nx * off, z = qz + nz * off;
         if (Math.hypot(x - cx, z - cz) > R) continue;
         // 노면 위(자기 길 포함 모든 길: 폭 절반 + 0.3m)
         if (near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3)) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
         //   — 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
-        const J = POLE.JUNCTION, ends = [r.pts[0], r.pts.at(-1)];
+        const J = POLE_JUNCTION, ends = [r.pts[0], r.pts.at(-1)];
         const endNear = (ex, ez, s) => Math.hypot(ex - x, ez - z) < J && !(Math.abs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Math.hypot(e[0] - ex, e[1] - ez) < 0.5));
         if (near(qx, qz, J, s => s.r !== r && (Math.abs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
         if (isBlocked(x, z)) continue;
-        const p = { x, y: heightAt(x, z), z, yaw: Math.atan2(-nz, nx), tr: hash(x, z) < POLE.TRANSFORMER_P };
-        if (last && Math.hypot(x - last.x, z - last.z) <= WIRE.MAX) p.prev = last; // [T59b] 전선 쌍(생략된 후보가 끼면 70m라 자동으로 끊김)
+        const p = { x, y: heightAt(x, z), z, yaw: Math.atan2(-nz, nx), tr: hash(x, z) < POLE_TRANSFORMER_P };
+        if (last && Math.hypot(x - last.x, z - last.z) <= WIRE_MAX) p.prev = last; // [T59b] 전선 쌍(생략된 후보가 끼면 70m라 자동으로 끊김)
         out.push(last = p);
       }
       a -= L;
@@ -84,57 +86,38 @@ export function placePoles({ roads, index = roads, cx = 0, cz = 0, R = Infinity,
 // 로컬: y=0 지반, +X = 완목(길 직각) 방향. 변압기는 −Z쪽(길 방향 옆) 7m 높이
 function buildPoleGeometry() {
   const concrete = [0.6, 0.6, 0.57], steel = [0.3, 0.31, 0.32], can = [0.42, 0.47, 0.45];
-  const parts = [];
-  const add = (g, x, y, z, rgb) => {
-    g.translate(x, y, z);
-    g.deleteAttribute('uv');
-    const n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n * 3; i++) col[i] = rgb[i % 3];
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    parts.push(g);
-  };
-  add(new THREE.CylinderGeometry(0.13, 0.19, POLE.H + 0.5, 8), 0, (POLE.H - 0.5) / 2, 0, concrete); // 0.5m 매립
-  add(new THREE.BoxGeometry(1.8, 0.1, 0.1), 0, POLE.H - 0.7, 0, steel);                              // 완목
-  add(new THREE.BoxGeometry(1.2, 0.08, 0.08), 0, POLE.H - 1.5, 0, steel);                            // 아래 완목
-  const tStart = parts.reduce((s, g) => s + g.attributes.position.count, 0);
+  const parts = [], add = (g, x, y, z, rgb) => parts.push([g, rgb, x, y, z]);
+  add(new THREE.CylinderGeometry(0.13, 0.19, POLE_H + 0.5, 8), 0, (POLE_H - 0.5) / 2, 0, concrete); // 0.5m 매립
+  add(new THREE.BoxGeometry(1.8, 0.1, 0.1), 0, POLE_H - 0.7, 0, steel);                              // 완목
+  add(new THREE.BoxGeometry(1.2, 0.08, 0.08), 0, POLE_H - 1.5, 0, steel);                            // 아래 완목
   add(new THREE.CylinderGeometry(0.28, 0.28, 1.0, 10), 0, 7, -0.48, can);                             // 변압기 통
-  const merged = mergeGeometries(parts, false);
-  parts.forEach(g => g.dispose());
-  // 변압기 정점: 기본 위치는 기둥 속 한 점으로 접고, morph 0번(상대값)이 펼친 위치
-  const pos = merged.attributes.position, delta = new Float32Array(pos.count * 3);
-  for (let i = tStart; i < pos.count; i++) {
-    delta[i * 3] = pos.getX(i); delta[i * 3 + 1] = pos.getY(i) - 7; delta[i * 3 + 2] = pos.getZ(i);
-    pos.setXYZ(i, 0, 7, 0);
-  }
-  merged.morphAttributes.position = [new THREE.BufferAttribute(delta, 3)];
-  merged.morphTargetsRelative = true;
-  return merged;
+  return mergeParts(parts, [3, 0, 7, 0]); // 변압기 정점(3번 부품): 기본 위치는 기둥 속 한 점으로 접고, morph 0번(상대값)이 펼친 위치
 }
 
 const edge = (x, z, P) => {
   for (let i = 0, j = P.length / 2 - 1; i < P.length / 2; j = i++) {
-    const ax = P[j * 2], az = P[j * 2 + 1], dx = P[i * 2] - ax, dz = P[i * 2 + 1] - az, L2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-    if (Math.hypot(x - ax - t * dx, z - az - t * dz) < 0.4) return true;
+    if (segD(x, z, P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1]) < 0.4) return true;
   }
   return false;
 };
 
 // [T59b] 전선 정점(청크 캐시): 선 중점이 충돌체 안이면 그 쌍 생략
 //   + 지시보다 엄격히: 두 가닥 각 11점(1/12 간격) 중 그 지점 전선 높이보다 높은 충돌체 안에 든 점이 있으면 생략(전선 아래 낮은 건물은 허용)
-function addWires(poles, bAt) {
+function* addWires(poles, bAt) {
   const inColl = (x, z, y) => bAt(x, z).some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.top > y && pip(x, z, b.pts));
+  let k = 0;
   for (const p of poles) {
+    if (++k % 16 === 0) yield;
     const q = p.prev;
     if (!q) continue;
-    const sag = WIRE.SAG * Math.hypot(p.x - q.x, p.z - q.z), wy = t => q.y + (p.y - q.y) * t + WIRE.Y - sag * 4 * t * (1 - t);
-    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity) || [-WIRE.ARM, WIRE.ARM].some(e => { const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, dx = p.x + Math.cos(p.yaw) * e - ax, dz = p.z - Math.sin(p.yaw) * e - az; for (let k = 1; k < 12; k++) if (inColl(ax + dx * k / 12, az + dz * k / 12, wy(k / 12))) return true; return false; })) continue;
-    const v = p.wire = new Float32Array(WIRE.SEG * 12);
+    const sag = WIRE_SAG * Math.hypot(p.x - q.x, p.z - q.z), wy = t => q.y + (p.y - q.y) * t + WIRE_Y - sag * 4 * t * (1 - t);
+    if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity) || [-WIRE_ARM, WIRE_ARM].some(e => { const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, dx = p.x + Math.cos(p.yaw) * e - ax, dz = p.z - Math.sin(p.yaw) * e - az; for (let k = 1; k < 12; k++) if (inColl(ax + dx * k / 12, az + dz * k / 12, wy(k / 12))) return true; return false; })) continue;
+    const v = p.wire = new Float32Array(WIRE_SEG * 12);
     let o = 0;
-    for (const e of [-WIRE.ARM, WIRE.ARM]) {
-      const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, ay = q.y + WIRE.Y;
-      const bx2 = p.x + Math.cos(p.yaw) * e, bz2 = p.z - Math.sin(p.yaw) * e, by = p.y + WIRE.Y;
-      for (let k = 0; k < WIRE.SEG; k++) for (const t of [k / WIRE.SEG, (k + 1) / WIRE.SEG]) {
+    for (const e of [-WIRE_ARM, WIRE_ARM]) {
+      const ax = q.x + Math.cos(q.yaw) * e, az = q.z - Math.sin(q.yaw) * e, ay = q.y + WIRE_Y;
+      const bx2 = p.x + Math.cos(p.yaw) * e, bz2 = p.z - Math.sin(p.yaw) * e, by = p.y + WIRE_Y;
+      for (let k = 0; k < WIRE_SEG; k++) for (const t of [k / WIRE_SEG, (k + 1) / WIRE_SEG]) {
         v[o++] = ax + (bx2 - ax) * t; v[o++] = ay + (by - ay) * t - sag * 4 * t * (1 - t); v[o++] = az + (bz2 - az) * t;
       }
     }
@@ -150,7 +133,7 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
   const campuses = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   // [T59b] 전선: LineSegments 1개(기본 LineBasicMaterial, DC +1), 정점 버퍼는 최대치로 한 번 할당 후 drawRange로 개수 조절
-  const wirePos = new Float32Array(maxCount * WIRE.SEG * 12);
+  const wirePos = new Float32Array(maxCount * WIRE_SEG * 12);
   const wireGeo = new THREE.BufferGeometry();
   wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePos, 3).setUsage(THREE.DynamicDrawUsage));
   wireGeo.setDrawRange(0, 0);
@@ -161,45 +144,33 @@ export function createStreetPoles({ scene, manifest, heightAt, streamer, coll, i
   wireGeo.boundingSphere = new THREE.Sphere(); // 재배치 때 반경 구로 직접 갱신(정점 순회 없음)
   scene.add(wires);
   let wireN = 0;
-  const matrix = new THREE.Matrix4(), morph = { morphTargetInfluences: [0] };
-
   const props = createStreetProps({
-    scene, streamer, coll, isLowSpec, name: 'street-poles', geometry: buildPoleGeometry(),
-    material: new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [320, 200], move: 90,
-    compute({ own, roads, bAt }) {
+    scene, streamer, coll, isLowSpec, name: 'street-poles', geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
+    *compute({ own, roads, bAt }) {
       // 충돌체(0.4m 여유로 안·가장자리 — streamer collider.push와 같은 반경)·지형·랜드마크·캠퍼스·궁궐 정문
       const isBlocked = (x, z) => !streamer.hasTerrainAt(x, z) ||
         landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.4)) ||
         campuses.some(p => pip(x, z, p)) ||
         gates.some(q => Math.abs(x - q.x) < 14 && Math.abs(z - q.z) < 6) ||
         bAt(x, z).some(b => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4 && (pip(x, z, b.pts) || edge(x, z, b.pts)));
-      return addWires(placePoles({ roads: own, index: roads, heightAt, isBlocked }), bAt);
-    },
-    write(p, i, mesh) {
-      mesh.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
-      morph.morphTargetInfluences[0] = p.tr ? 1 : 0;
-      mesh.setMorphAt(i, morph);
+      return yield* addWires(yield* placePolesSteps({ roads: own, index: roads, heightAt, isBlocked }), bAt);
     },
     onRebuild(placed, x, z, radius) { // [T59b] 이번 반경에 둘 다 놓인 쌍만 전선 복사
       const on = new Set(placed);
       wireN = 0;
       for (const p of placed) if (p.wire && on.has(p.prev)) { wirePos.set(p.wire, wireN * p.wire.length); wireN++; }
-      wireGeo.setDrawRange(0, wireN * WIRE.SEG * 4);
+      wireGeo.setDrawRange(0, wireN * WIRE_SEG * 4);
       if (wireN) { // 0개면 갱신 범위를 쌓지 않음(리뷰 nit 1: 숨긴 객체라 렌더러가 범위를 비우지 않음)
-        wireGeo.attributes.position.addUpdateRange?.(0, wireN * WIRE.SEG * 12);
+        wireGeo.attributes.position.addUpdateRange?.(0, wireN * WIRE_SEG * 12);
         wireGeo.attributes.position.needsUpdate = true;
       }
       wireGeo.boundingSphere.center.set(x, heightAt(x, z), z); wireGeo.boundingSphere.radius = radius + 60;
       wires.visible = wireN > 0;
     },
   });
-  // setMorphAt은 첫 호출 때 morph 텍스처를 그 순간의 count 행으로 만든다 → maxCount 행으로 한 번 미리 할당
-  props.mesh.count = maxCount; props.mesh.setMorphAt(0, morph); props.mesh.count = 0;
 
-  return {
-    mesh: props.mesh, update: props.update, wires,
-    get poles() { return props.items; },
-    get wireCount() { return wireN; }, // [T59b] 전선 쌍 수(쌍당 2가닥)
-    dispose: () => props.dispose(() => { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; }),
-  };
+  const d = props.dispose;
+  props.wires = wires;
+  props.dispose = () => d(() => { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; });
+  return Object.defineProperty(props, 'wireCount', { get: () => wireN }); // [T59b] 전선 쌍 수(쌍당 2가닥)
 }
