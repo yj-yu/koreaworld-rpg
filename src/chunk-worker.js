@@ -343,6 +343,77 @@ function pointInPoly(x, z, P) {
   return c;
 }
 
+// These three archive footprints trace Dobongsan's two Line 1 canopies
+// (OSM platforms 624700677–680) and the Line 7 platform hall (OSM 201236014).
+function dobongsanCanopy(x0, x1, z0, z1) {
+  if (z0 < -13765 || z1 > -13542 || z1 < -13566) return 0;
+  if (x0 >= 5988 && x1 <= 6026 && z1 - z0 > 215) return 4;
+  if (x0 >= 6017 && x1 <= 6080 && z1 - z0 > 160 && z1 - z0 < 166) return 6;
+  return 0;
+}
+
+function buildPlatformCanopy(B, P, z0, z1, ground, clearance, winding, coll, detailed) {
+  // Clearances are rendering estimates. The plan outline comes from the chunk.
+  const roofY = ground + clearance;
+  const thickness = 0.3;
+  const roofColor = lin(clearance === 4 ? [0.57, 0.62, 0.65] : [0.67, 0.72, 0.74]);
+  const n = P.length / 2;
+  const roof = B.p.length / 3;
+  for (let i = 0; i < n; i++) {
+    B.v(P[i * 2], roofY + thickness, P[i * 2 + 1], 0, 1, 0, ...roofColor, 0.06, 0.06);
+  }
+  const underside = B.p.length / 3;
+  for (let i = 0; i < n; i++) {
+    B.v(P[i * 2], roofY, P[i * 2 + 1], 0, -1, 0, ...roofColor, 0.06, 0.06);
+  }
+  const triangles = earcut(P, null, 2);
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+    B.tri(roof + a, roof + b, roof + c, 0, 1, 0);
+    B.tri(underside + a, underside + b, underside + c, 0, -1, 0);
+  }
+
+  const orientation = winding < 0 ? -1 : 1;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ax = P[i * 2], az = P[i * 2 + 1];
+    const bx = P[j * 2], bz = P[j * 2 + 1];
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 0.05) continue;
+    const nx = orientation * (bz - az) / length, nz = orientation * (ax - bx) / length;
+    const a = B.v(ax, roofY, az, nx, 0, nz, ...roofColor, 0.06, 0.06);
+    const b = B.v(bx, roofY, bz, nx, 0, nz, ...roofColor, 0.06, 0.06);
+    const c = B.v(bx, roofY + thickness, bz, nx, 0, nz, ...roofColor, 0.06, 0.06);
+    const d = B.v(ax, roofY + thickness, az, nx, 0, nz, ...roofColor, 0.06, 0.06);
+    B.tri(a, b, c, nx, 0, nz);
+    B.tri(a, c, d, nx, 0, nz);
+  }
+
+  const postColor = lin([0.72, 0.73, 0.73]);
+  for (let z = z0 + 8; z < z1 - 5; z += detailed ? 16 : 32) {
+    let left = Infinity, right = -Infinity;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const az = P[j * 2 + 1], bz = P[i * 2 + 1];
+      if ((az > z) === (bz > z)) continue;
+      const ax = P[j * 2], bx = P[i * 2];
+      const x = ax + (bx - ax) * (z - az) / (bz - az);
+      left = Math.min(left, x); right = Math.max(right, x);
+    }
+    if (right - left < 1) continue;
+    const wide = clearance === 6;
+    for (const fraction of wide ? [0.15, 0.85] : [0.5]) {
+      const x = left + (right - left) * fraction;
+      if (!pointInPoly(x, z, P)) continue;
+      const y = heightAt(x, z) - 0.2;
+      box(B, x, y, z, 0.4, roofY - y, 0.4, postColor);
+      if (detailed) {
+        const x0 = x - 0.2, x1 = x + 0.2, z0 = z - 0.2, z1 = z + 0.2;
+        coll.push({ pts: [x0, z0, x1, z0, x1, z1, x0, z1], x0, x1, z0, z1, top: roofY });
+      }
+    }
+  }
+}
+
 function buildChunkMesh(buf, lod) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
@@ -368,6 +439,13 @@ function buildChunkMesh(buf, lod) {
       s += x * P[j * 2 + 1] - P[j * 2] * z;
     }
     cx /= n; cz /= n;
+    if (ch.tx === 12 && ch.tz === -28) {
+      const clearance = dobongsanCanopy(x0, x1, z0, z1);
+      if (clearance) {
+        buildPlatformCanopy(wallB, P, z0, z1, gmax, clearance, s, coll, isNear);
+        continue;
+      }
+    }
     // Heungnyemun (OSM way 1203368739), visible through Gwanghwamun's arches.
     // Keep the sourced footprint and collision, using the existing tiled-roof and solid atlas texels.
     const palaceGate = ch.tx === -1 && ch.tz === -3 &&
