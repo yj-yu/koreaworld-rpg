@@ -102,7 +102,9 @@ export function* gridSteps(items, box, C = CELL) { // [BLDG-A5j] C: 칸 크기(c
 }
 // [BLDG-A5j] 공용 프레임 예산: 같은 프레임(한 번의 동기 tick)에 도는 모든 소품 모듈이 SLICE ms 하나를 나눠 씀(모듈마다 따로 3ms면 6종 합계가 18ms까지 감).
 //   첫 재배치가 마감 시각을 정하고, tick이 끝나면(마이크로태스크) 초기화. 마감이 지나면 새 분할 단계·전체 재배치는 다음 프레임으로(결과는 같고 시점만 늦음)
-const F = { end: 0 };
+const F = { end: 0, tok: 0, at: 0 };
+// [BLDG-C14] 굶음 방지(재리뷰3 important 4): 예산이 없어 못 돈 모듈이 F.tok(차례표)을 잡으면, 다음 프레임엔 그 모듈이 돌 때까지 다른 모듈은 시작하지 않음
+//   → 호출 순서가 고정이어도 기다리는 모듈들이 차례로 첫 예산을 받음(라운드로빈). 차례 주인이 1초 넘게 update되지 않으면(해제·호출 중단) 차례표 무효
 const frameEnd = ms => F.end || (queueMicrotask(() => { F.end = 0; }), F.end = performance.now() + ms);
 const late = () => F.end && performance.now() >= F.end;
 export const gridIndex = (items, box) => run(gridSteps(items, box));
@@ -126,7 +128,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   scene.add(mesh);
 
   const cache = new Map();
-  let bx, bz, lastCommit, sinceRebuild = Infinity, radius = 0, disposed = false, placed = [], budget = 0, pending = false, deadline = 0, fresh = false, due = false;
+  let bx, bz, lastCommit, sinceRebuild = Infinity, radius = 0, disposed = false, placed = [], budget = 0, pending = false, deadline = 0, fresh = false, due = false, held = false;
   const stats = { sliceMsMax: 0, rebuildMsMax: 0, jobs: 0 };
   const ter = (x, z) => streamer.hasTerrainAt(x, z);
   const roadsOf = (tx, tz) => [...streamer.roadWaysAround(tx * CS + CS / 2, tz * CS + CS / 2, 1)];
@@ -189,7 +191,8 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   // full: 이동·반경·커밋으로 인한 재배치. 아니면(분할 작업 이어 가기만) 끝난 청크가 없을 때 인스턴스 쓰기를 건너뜀
   function rebuild(x, z, full) {
     const T0 = performance.now(), prev = placed;
-    placed = []; budget = 1; pending = false; fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
+    placed = []; budget = held ? 0 : 1; pending = false; // [BLDG-C14] 미뤄 둔 쓰기 프레임엔 새 청크 진행 없이 쓰기부터
+    fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
     const shops = useShop || withShop ? shopMeshes() : null;
     const t0 = Math.floor((x - radius) / CS), t1 = Math.floor((x + radius) / CS), u0 = Math.floor((z - radius) / CS), u1 = Math.floor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
@@ -197,6 +200,8 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(',').map(Number); if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k); }
     if (!full && !fresh) { placed = prev; return; }
+    if (late() && !held) { held = due = pending = true; placed = prev; return; } // [BLDG-C14] 재리뷰3 nit 1: 마감 뒤 인스턴스 쓰기·onRebuild는 다음 프레임 첫머리로(연속 두 번은 미루지 않음 — 굶음 방지)
+    held = false;
     placed.forEach((it, i) => write(it, i, mesh));
     mesh.count = placed.length;
     mesh.instanceMatrix.needsUpdate = true;
@@ -214,11 +219,15 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     const commit = streamer.committedCount;
     sinceRebuild += dt;
     if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) { due = true; lastCommit = commit; sinceRebuild = 0; }
-    if ((pending || due) && !late()) { // [BLDG-A5j] 이 프레임 공용 예산을 다 썼으면 다음 프레임에
-      radius = nextRadius;
-      rebuild(p.x, p.z, due);
-      due = false;
-    }
+    const t = performance.now(); // [BLDG-C14] 차례표: 주인은 갱신, 남은 오래된 차례표는 무효
+    if (F.tok === api) F.at = t; else if (t - F.at > 1e3) F.tok = 0;
+    if (pending || due) {
+      if (!late() && (!F.tok || F.tok === api)) { // [BLDG-A5j] 이 프레임 공용 예산을 다 썼으면 다음 프레임에 · [BLDG-C14] 차례표가 남의 것이면 양보
+        F.tok = 0;
+        radius = nextRadius;
+        const d = due; due = false; rebuild(p.x, p.z, d); // [BLDG-C14] rebuild가 미룰 때 due를 다시 세울 수 있게 먼저 내림
+      } else F.tok ||= (F.at = t, api);
+    } else if (F.tok === api) F.tok = 0;
     mesh.visible = mesh.count > 0;
   }
 
@@ -227,7 +236,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     get items() { return placed; },
     dispose(extra) {
       if (disposed) return;
-      disposed = true;
+      disposed = true; if (F.tok === api) F.tok = 0; // [BLDG-C14]
       scene.remove(mesh); mesh.dispose(); geometry.dispose(); material.dispose();
       extra?.();
       placed = []; cache.clear();
