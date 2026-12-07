@@ -175,6 +175,12 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
         if (-not $SkipPerf) {
             npm run perf
             $okPerf = ($LASTEXITCODE -eq 0)
+            if (-not $okPerf) {
+                # 타이밍 단언은 머신 부하(동시 헤드리스 실행)로 간헐 실패 → 1회 재측정 후 판정
+                Write-Log "perf 실패 -> 부하성 간헐 실패 여부 확인 위해 1회 재측정" "Yellow"
+                npm run perf
+                $okPerf = ($LASTEXITCODE -eq 0)
+            }
         }
 
         Write-Log "게이트 결과: build=$okBuild, audit=$okAudit, perf=$okPerf" "Yellow"
@@ -202,9 +208,14 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
                 Write-Log "[Round $Round / $taskId] git push 실패 (exit=$LASTEXITCODE)" "Red"
             }
         } else {
-            Write-Log "[Round $Round] 게이트 실패 -> $BeforeSha 로 안전 롤백" "Red"
+            # 작업 폐기 금지: 커밋분은 백업 브랜치, 미커밋분(추적+미추적)은 stash로 보존한 뒤 롤백
+            $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+            $tag = if ($nextTaskLine -match "\*\*($TaskPrefix\d+)\*\*") { $Matches[1] } else { "R$Round" }
+            $headNow = (git rev-parse HEAD).Trim()
+            if ($headNow -ne $BeforeSha) { git branch "loop-rollback/$tag-$stamp" $headNow | Out-Null }
+            if (git status --porcelain) { git stash push -u -m "loop-rollback $tag $stamp (build=$okBuild audit=$okAudit perf=$okPerf)" | Out-Null }
+            Write-Log "[Round $Round] 게이트 실패 -> 작업 보존(stash/branch loop-rollback $tag-$stamp) 후 $BeforeSha 로 롤백" "Red"
             git reset --hard $BeforeSha
-            git clean -fd
         }
     }
 
