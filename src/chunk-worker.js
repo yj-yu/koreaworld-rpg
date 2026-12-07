@@ -450,6 +450,13 @@ const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
 const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스·청색 FRP·연녹·백색
 const AC_COL = lin([0.86, 0.86, 0.82]);
 
+// [BLDG-B] 중심 (x,z), 축 (ux,uz) 방향 반폭 a · 수직 반깊이 b 회전 사각형 꼭짓점 [x0,z0,…] (4점)
+function rect4(x, z, a, b, ux, uz) {
+  const R = [];
+  for (const [s, t] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) R.push(x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux);
+  return R;
+}
+
 function buildChunkMesh(buf, lod) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
@@ -460,6 +467,8 @@ function buildChunkMesh(buf, lod) {
   const street = isNear ? makeRoadIndex(ch.roads, 4) : null;
   const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
   const coll = [];
+  // [BLDG-B] 설치점이 모두 도로 밖이고 어느 건물 풋프린트(자기 포함)에도 안 들어가는지 — 캐노피·게양대 생략 판정
+  const free = R => { for (let i = 0; i < R.length; i += 2) if (onRoad(R[i], R[i + 1]) || ch.buildings.some(o => pointInPoly(R[i], R[i + 1], o.pts))) return 0; return 1; };
 
   // ── 건물 ──
   for (const b of ch.buildings) {
@@ -636,10 +645,13 @@ function buildChunkMesh(buf, lod) {
       }
       if (cano && detailFacade && L >= 12) {
         // [BLDG-B] 학교·공공 정면 현관 캐노피(절차적 추정 — 실측 아님): 도로(외벽 4.5m 앞 ±2m — 사이에 부속 건물 끼지 않게)에 바로 면한 12m+ 첫 변 중앙, 1층 층고선(지면 2.6m 이상) 돌출 판 5×3m
-        const qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5;
-        if (onRoad(qx + nx * 3, qz + nz * 3, 2)) { cano = 0; box(detB, qx, Math.max(gc + floorA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC_COL, dx / L, dz / L);
-          // [BLDG-B] 공공(k=7) 국기 게양대 3본(절차적 추정): 캐노피 옆(변 방향 3.3~5.5m) 외벽 3m 앞, 0.15m 기둥 9m
-          if (k > 4) for (let f = 3; f < 6; f++) box(detB, qx + dx / L * f * 1.1 + nx * 1.5, heightAt(qx, qz), qz + dz / L * f * 1.1 + nz * 1.5, 0.15, 9, 0.15, AC_COL);
+        //   판(외벽 0.1~2.9m 앞 사각형)이 도로·건물에 걸리면 생략하고 다음 변 시도. 밑면 사각형 별도(아래에서 보이게)
+        const qx = (xi + xj) / 2 + nx * 1.5, qz = (zi + zj) / 2 + nz * 1.5, ux = dx / L, uz = dz / L;
+        if (onRoad(qx + nx * 3, qz + nz * 3, 2) && free(rect4(qx, qz, 2.5, 1.4, ux, uz))) {
+          const cy = Math.max(gc + floorA, heightAt(qx, qz) + 2.6), R = rect4(qx, qz, 2.5, 1.5, ux, uz), q = [0, 2, 4, 6].map(i => detB.v(R[i], cy, R[i + 1], 0, -1, 0, ...AC_COL, 0.06, 0.06));
+          cano = 0; box(detB, qx, cy, qz, 5, 0.3, 3, AC_COL, ux, uz); detB.tri(q[0], q[1], q[2], 0, -1, 0); detB.tri(q[0], q[2], q[3], 0, -1, 0);
+          // [BLDG-B] 공공(k=7) 국기 게양대 3본(절차적 추정): 캐노피 옆(변 방향 3.3~5.5m) 외벽 3m 앞, 0.15m 기둥 9m — 도로·건물 위 기둥은 생략, 밑면은 제자리 지반
+          if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5; if (free([px, pz])) box(detB, px, heightAt(px, pz), pz, 0.15, 9, 0.15, AC_COL); }
         }
       }
       if (detailFacade) {
@@ -728,9 +740,13 @@ function buildChunkMesh(buf, lod) {
     // [BLDG-B] 일반 교회 첨탑(절차적 추정 — 실측 아님): 소형 종교 건물(k=5) 일부(해시)만 중심~꼭짓점0 중간에 첫 변 방향 사각 탑(wallB 실루엣) + 근거리 십자가(detB)
     if (k === 5 && !isFill && !glass && h >= 6 && h < 25 && r2 < 0.6) {
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, el = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el; // 탑 3.2m각·높이 6~11m
-      if (insideWithMargin(P, n, tx, tz, 2)) {
+      if (insideWithMargin(P, n, tx, tz, 2.3)) { // 회전 모서리(반대각선 2.26m)까지 지붕 안
         box(wallB, tx, top, tz, 3.2, th, 3.2, wc, ux, uz);
-        if (isNear) { box(detB, tx, top + th, tz, 0.3, 3.4, 0.3, AC_COL); box(detB, tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC_COL, ux, uz); } // 십자가: 실외기 백색 재사용
+        if (isNear) {
+          box(detB, tx, top + th, tz, 0.3, 3.4, 0.3, AC_COL); box(detB, tx, top + th + 2.1, tz, 1.7, 0.3, 0.3, AC_COL, ux, uz); // 십자가: 실외기 백색 재사용
+          // 탑 충돌체(물탱크와 같은 형식, bbox는 반대각선 2.26m 이상인 2.3m): 위에서 내려오면 탑 꼭대기 착지, 옥상에서 걸으면 막힘
+          coll.push({ pts: rect4(tx, tz, 1.6, 1.6, ux, uz), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th });
+        }
       }
     }
 
