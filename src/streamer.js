@@ -796,6 +796,16 @@ export class ChunkCollider {
             let nx = p.x - qx, nz = p.z - qz;
             const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L;
             if (inside) { nx = -nx; nz = -nz; }
+            // [BLDG-A10] 파라펫 띠(b.in, pts 0~3 외벽 변·4~7 안쪽 변): 외벽 선 안쪽(옥상 쪽)에 있는 점은 가까운 변과 무관하게 안쪽 변 너머 r+0.01로 —
+            //   달리기 0.45m/프레임(9m/s·dt≤50ms)으로 0.15m 띠에 들어가 외벽 변이 더 가까워져도, 안쪽 변 위에 정확히 놓여 법선이 0이어도 옥상 밖으로 나가지 않게.
+            //   외벽 선 바깥(지상·옆 건물 쪽) 점은 기존 처리. 모서리에서 두 띠가 겹쳐도 둘 다 안쪽으로 민다
+            if (b.in) {
+              const ix = P[4] + P[6] - P[0] - P[2], iz = P[5] + P[7] - P[1] - P[3], M = Math.hypot(ix, iz) || 1, ux = ix / M, uz = iz / M;
+              if ((p.x - P[0]) * ux + (p.z - P[1]) * uz >= 0) {
+                const s = (p.x - P[4]) * ux + (p.z - P[5]) * uz;
+                nx = ux; nz = uz; qx = p.x - s * ux; qz = p.z - s * uz;
+              }
+            }
             p.x = qx + nx * (r + 0.01); p.z = qz + nz * (r + 0.01);
             hit = this._hit; hit.nx = nx; hit.nz = nz; hit.b = b; moved = true;
           }

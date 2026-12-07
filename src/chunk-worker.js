@@ -527,7 +527,9 @@ function buildChunkMesh(buf, lod) {
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) S 아닌 건물 안인지(S 생략 시 모든 건물)
   const bg = grid25(), inB = (x, z, S) => bg.at(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
   // [BLDG-A8] 변 (xa,za)+(dx,dz)·t 앞을 2m 이하 간격·깊이 0.1m·d 2줄로 찍어 건물 밖이고 차도(+p) 밖인지 — 발코니 띠·차양 공용
-  const clr = (xa, za, dx, dz, nx, nz, d, p, m = Math.ceil(Math.hypot(dx, dz) / 2)) => [...Array(m + 1).keys()].every(t => [0.1, d].every(o => (o = [xa + dx * t / m + nx * o, za + dz * t / m + nz * o], !inB(...o) && !street(...o, p))));
+  // [BLDG-B10] e: 검사점을 변 양끝에서 e/(m+2e) 비율만큼 안쪽으로(발코니 띠만 .05 ≈ 0.05~0.1m) — 오목 모서리(직각)에서 끝점이 자기 날개 경계에 걸려
+  //   변 전체가 생략되던 결함(BLDG-C9 결함 2) 수정. 자기 건물은 그대로 검사해 예각 오목 모서리(띠가 날개를 뚫음)는 계속 생략, 차도는 패드 0.1m로 끝점 틈을 덮음
+  const clr = (xa, za, dx, dz, nx, nz, d, p, e = 0, m = Math.ceil(Math.hypot(dx, dz) / 2)) => [...Array(m + 1).keys()].every(t => [0.1, d].every(o => (o = [xa + dx * (t + e) / (m + e + e) + nx * o, za + dz * (t + e) / (m + e + e) + nz * o], !inB(...o) && !street(...o, p))));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S))); // [BLDG-A7] 정사각 r 반폭 모서리·변 중점·중심
   if (isNear) for (const { pts: Q } of ch.buildings) {
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
@@ -704,7 +706,7 @@ function buildChunkMesh(buf, lod) {
       const Cv = wv(1, facadeTop);
       const D = wv(0, facadeTop);
       W.tri(A2, B2, Cv, nx, 0, nz); W.tri(A2, Cv, D, nx, 0, nz);
-      if (balc && !sideWall && L >= 6 && clr(xi, zi, dx, dz, nx, nz, 0.25)) { // [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략
+      if (balc && !sideWall && L >= 6 && clr(xi, zi, dx, dz, nx, nz, 0.25, .1, .05)) { // [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략 · [BLDG-B10] 끝점 안쪽 .05·차도 패드 .1
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
         const [br, bg, bb] = wc.map((v, i) => Math.min(1, v * 0.3 + (i > 1 ? 0.6 : 0.62)) * shade);
         const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
@@ -724,14 +726,15 @@ function buildChunkMesh(buf, lod) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
         const cc = cop.map(v => Math.min(1, v * copTone) * shade), [cr, cg, cb] = cc;
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, ...cc);
-        if (para) L < 1.2 ? sh++ : DQ.push([[0, .2, .4, .6, .8, 1].map(t => ep(t, -.05)), () => {
+        const Q = [.99, .01].map(t => ep(t, -.15)); // [BLDG-A10] 충돌 띠 안쪽 두 모서리(변 99%·1% 지점, 시각 띠와 같은 0.15m 안쪽)
+        if (para) L < 1.2 ? sh++ : Q.every(q => pointInPoly(...q, P)) && DQ.push([[0, .2, .4, .6, .8, 1].map(t => ep(t, -.05)), () => { // [BLDG-A10] Q가 소유 풋프린트 안인 변만(바깥 두 모서리는 외벽 위 → 충돌 띠 네 꼭짓점 모두 지붕 안·위) — 오목·예각 꼭짓점의 지붕 밖 띠 방지(A5f 지상 목록 전제)
           // [BLDG-C] 파라펫 본체: 바깥면·안쪽면(0.15m 안쪽) + [BLDG-C7] 윗면 띠(틈 제거, 색 = 변 음영 걷어낸 코핑색 ×1.1 → 모든 변이 같은 색·높이·위 법선이라 볼록 모서리 겹침도 z-fighting이 안 보임) + 충돌 띠
-          const ai = xi - nx * 0.15, ci = zi - nz * 0.15, aj = xj - nx * 0.15, cj = zj - nz * 0.15, pts = [xi, zi, xj, zj, aj, cj, ai, ci], t1 = top + 1, q = 1.1 / shade;
-          wq(detB, xi, zi, xj, zj, top, t1, nx, nz, ...cc);
-          wq(detB, ai, ci, aj, cj, top, t1, -nx, -nz, ...cc);
+          const pts = [0, 1, 1, 0].flatMap((t, i) => ep(t, i < 2 ? .01 : -.15)), t1 = top + 1, q = 1.1 / shade; // [BLDG-C10] 바깥 변 0.01m 밖·안쪽 변 0.15m 안(이전 ai·aj와 같음)
+          wq(detB, ...pts.slice(0, 4), top - .1, t1, nx, nz, ...cc); // [BLDG-C10] 바깥면: 지붕판 가장자리와 같은 평면이던 것을 0.01m 밖으로(밑단 점선 = 지붕판 가장자리 깊이 동률 제거), 아랫변 top−0.1로 코핑과 겹침
+          wq(detB, ...pts.slice(4), top, t1, -nx, -nz, ...cc); // 안쪽면(꼭짓점 순서는 tri()가 법선으로 맞춤)
           const [a, c, e, f] = [0, 2, 4, 6].map(i => detB.v(pts[i], t1, pts[i + 1], 0, 1, 0, cr * q, cg * q, cb * q, 0.06, 0.06));
           detB.tri(a, c, e, 0, 1, 0); detB.tri(a, e, f, 0, 1, 0);
-          coll.push({ pts, x0: Math.min(xi, xj) - 0.2, z0: Math.min(zi, zj) - 0.2, x1: Math.max(xi, xj) + 0.2, z1: Math.max(zi, zj) + 0.2, top: t1, bx: x0, bz: z0 });
+          coll.push({ pts: [xi, zi, xj, zj, ...Q.flat()], x0, z0, x1, z1, top: t1, bx: x0, bz: z0, in: 1 }); // [BLDG-A10] 띠는 소유 풋프린트 안(위 검사)이라 소유 건물 bbox로 컬링 · in: 파라펫 띠 표시(pts 0~3 외벽 변, 4~7 안쪽 변) → streamer push가 띠 안 점을 항상 안쪽 변 너머로 민다
         }, top]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · [BLDG-C5] 변을 따라 6점(양끝 포함, 벽 0.05m 안쪽) 중 하나라도 이 옥상보다 높은 다른 건물 안(데이터 겹침·맞벽)이면 그 변 생략
       }
       per += bays;
