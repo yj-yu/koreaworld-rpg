@@ -9,7 +9,7 @@
 //       own   : 이 청크의 roadSegs  · coll : 이 청크 collider 원본 목록  · roads : 이웃 3×3 roadSegs(노면·교차로 판정용)
 //       blds  : 이웃 3×3 collider 건물 항목(옥상 부속 bx·물탱크 tank 제외 — 지상 배치 결과 불변을 해시로 확인)
 //       bAt(x, z) : blds 20m 격자 조회(경계 상자 ±0.4m로 넣음 → 0.4m 여유 판정도 한 칸 조회로 충분)
-//       shop  : target 'shop'일 때 이 청크 1층 상가 띠 메시 geometry(정점 A,B,C,D 4개씩 = 한 면), 없으면 null
+//       shop  : target 'shop' 또는 withShop일 때 이 청크 1층 상가 띠 메시 geometry(정점 A,B,C,D 4개씩 = 한 면), 없으면 null
 //   write(item, i, mesh) : 인스턴스 i에 행렬·색·morph를 씀(재배치 때 반경 안 항목마다)
 //   onRebuild(placed, x, z, radius) : 선택 — 인스턴스 외 부가 버퍼(예: 전선) 갱신
 //   항목은 { x, z, … } (반경 판정에 x·z 사용)
@@ -51,7 +51,7 @@ export function* gridSteps(items, box) {
 }
 export const gridIndex = (items, box) => { const it = gridSteps(items, box); let r; while (!(r = it.next()).done); return r.value; };
 
-export function createStreetProps({ scene, streamer, coll, isLowSpec, name, geometry, material, maxCount, radius: [R_HI, R_LO], move, target = 'road', compute, write, onRebuild }) {
+export function createStreetProps({ scene, streamer, coll, isLowSpec, name, geometry, material, maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop = false, compute, write, onRebuild }) {
   const useShop = target === 'shop';
   const mesh = new THREE.InstancedMesh(geometry, material, maxCount);
   mesh.name = name;
@@ -61,7 +61,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, name, geom
   scene.add(mesh);
 
   const cache = new Map();
-  let bx, bz, lastCommit, sinceRebuild = Infinity, radius = 0, disposed = false, placed = [], budget = 0, pending = false, deadline = 0;
+  let bx, bz, lastCommit, sinceRebuild = Infinity, radius = 0, disposed = false, placed = [], budget = 0, pending = false, deadline = 0, fresh = false;
   const stats = { sliceMsMax: 0, rebuildMsMax: 0, jobs: 0 };
   const roadsOf = (tx, tz) => [...streamer.roadWaysAround(tx * CS + CS / 2, tz * CS + CS / 2, 1)];
   const collOf = (tx, tz) => coll.byChunk?.get(`${tx},${tz}`) || [];
@@ -104,7 +104,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, name, geom
     do r = job.next(); while (!r.done && performance.now() < deadline);
     stats.sliceMsMax = Math.max(stats.sliceMsMax, performance.now() - t0);
     if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, job, jobSig: sig }); return hit?.items || null; }
-    cache.set(k, { sig, items: r.value });
+    cache.set(k, { sig, items: r.value }); fresh = true;
     return r.value;
   }
   // 실제 재계산하는 청크만 이웃 목록 복사·격자 구축(리뷰 nit 2), 단계마다 yield(시간 분할)
@@ -120,15 +120,17 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, name, geom
     return out && typeof out.next === 'function' ? yield* out : out;
   }
 
-  function rebuild(x, z) {
-    const T0 = performance.now();
-    placed = []; budget = 1; pending = false; deadline = T0 + (isLowSpec() ? 2 : 3);
-    const shops = useShop ? shopMeshes() : null;
+  // full: 이동·반경·커밋으로 인한 재배치. 아니면(분할 작업 이어 가기만) 끝난 청크가 없을 때 인스턴스 쓰기를 건너뜀
+  function rebuild(x, z, full) {
+    const T0 = performance.now(), prev = placed;
+    placed = []; budget = 1; pending = false; fresh = false; deadline = T0 + (isLowSpec() ? 2 : 3);
+    const shops = useShop || withShop ? shopMeshes() : null;
     const t0 = Math.floor((x - radius) / CS), t1 = Math.floor((x + radius) / CS), u0 = Math.floor((z - radius) / CS), u1 = Math.floor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
       for (const it of chunkItems(tx, tz, shops) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < radius) placed.push(it);
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(',').map(Number); if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k); }
+    if (!full && !fresh) { placed = prev; return; }
     placed.forEach((it, i) => write(it, i, mesh));
     mesh.count = placed.length;
     mesh.instanceMatrix.needsUpdate = true;
@@ -145,9 +147,11 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, name, geom
     const nextRadius = isLowSpec() ? R_LO : R_HI;
     const commit = streamer.committedCount;
     sinceRebuild += dt;
-    if (pending || nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) {
-      lastCommit = commit; sinceRebuild = 0; radius = nextRadius;
-      rebuild(p.x, p.z);
+    const full = nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5);
+    if (pending || full) {
+      if (full) { lastCommit = commit; sinceRebuild = 0; }
+      radius = nextRadius;
+      rebuild(p.x, p.z, full);
     }
     mesh.visible = mesh.count > 0;
   }
