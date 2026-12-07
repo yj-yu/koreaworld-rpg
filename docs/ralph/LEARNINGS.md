@@ -32,3 +32,4 @@
 - **지형 정점색은 선형 RGB**: `COVER_COL` 0.60은 sRGB ~0.80으로 정오 햇빛에서 거의 흰색이 된다. 피복색은 `src/chunk-format.js` 한 곳(worker 타일·메인 개요 공유)에서 고치고, 얼룩은 타일 로컬 인덱스가 아닌 세계 좌표 노이즈로 넣어야 1000m 타일 경계 이음매가 안 생긴다.
 - **로컬 시각 감사 실행**: 시스템 python3에 playwright가 없으면 `/home/snupi/Work/.team/venv`(playwright 설치됨)로 `PYTHON=/home/snupi/Work/.team/venv/bin/python node scripts/audit-streetview.mjs --only=ddp --tods=0` / `node tests/perf-budget.mjs`. 브라우저는 `/usr/bin/google-chrome` 자동 사용.
 - **기본 건물 정점 예산 감각**: 근거리 9청크 최밀집 합계 외벽 변 ≈ 7.9만(전체 평균 7.2변/동). 변당 정점 +6이면 tris +16~18%, 실제 파라펫 지오메트리(변당 +12↑)는 과함 → 외벽 띠·음영은 행 분할+정점색으로. 힙은 `performance.memory`(`--enable-precise-memory-info`)로 재되 GC 시점 노이즈 ±20MB.
+- **번들 여유 3.4KB**: 2026-12-07 #22 기준 totalJS 356.6KB / 상한 360KB. 메인 번들에 기능을 더할 때는 지연 청크로 빼거나 기존 코드를 줄일 것. 플레이어 지면 판정을 바꿀 땐 `fleet/index.js`(낙하산은 지형만 인식)를 건드리지 말고 main.js `updateWalk`에서 `coll.roofAt()`으로 후처리하면 충돌이 적다.

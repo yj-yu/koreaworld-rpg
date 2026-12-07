@@ -520,6 +520,28 @@ export class ChunkCollider {
     this._hit.b = hit ? hit.b : null;
     return hit;
   }
+  // [FUN-01] 옥상 착지: (x,z)를 포함하는 Near 청크 기본 건물 중 지붕(top)이 y+step 이하인 가장 높은 지붕 높이.
+  // 특화 구역·랜드마크(extra)는 실제 지붕 형상과 footprint top이 달라 제외. 없으면 -Infinity. Zero-GC.
+  roofAt(x, z, y, step = 0.6) {
+    const tx = Math.floor(x / CHUNK_SIZE), tz = Math.floor(z / CHUNK_SIZE);
+    let best = -Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
+      if (!list) continue;
+      for (let bi = 0; bi < list.length; bi++) {
+        const b = list[bi];
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.top > y + step || b.top <= best) continue;
+        const P = b.pts, n = P.length / 2;
+        let inside = false;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+          if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+        }
+        if (inside) best = b.top;
+      }
+    }
+    return best;
+  }
 }
 
 // ── 원거리 HLOD 스카이라인 (2.5km~15km 단일 InstancedMesh + 활성 Near/Mid 청크 마스킹) ──

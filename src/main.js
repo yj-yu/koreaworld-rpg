@@ -705,9 +705,40 @@ const _flyRight = new THREE.Vector3();
 const _flyWant = new THREE.Vector3();
 const _camFwd = new THREE.Vector3(0, 0, -1);
 
+// [FUN-01] 옥상 착지 도장: 기본 건물 옥상(지면 +8m 이상)에 처음 내려선 자치구마다 도장 + 최고 높이 기록
+const ROOF_STAMP_KEY = 'seoulworld.rooftops.v1';
+const ROOF_STAMP_MIN = 8;
+let roofStamps = null;
+function landedOnRoof(roof, ground) {
+  const rel = roof - ground;
+  if (rel < ROOF_STAMP_MIN) return;
+  const gu = detectDistrictName(st.pos.x, st.pos.z);
+  if (!gu) return;
+  if (!roofStamps) {
+    try { roofStamps = JSON.parse(localStorage.getItem(ROOF_STAMP_KEY) || '{}') || {}; } catch { roofStamps = {}; }
+  }
+  const prev = roofStamps[gu] || 0, h = Math.round(rel);
+  if (h <= prev) return;
+  roofStamps[gu] = h;
+  try { localStorage.setItem(ROOF_STAMP_KEY, JSON.stringify(roofStamps)); } catch { /* 저장 불가 환경은 세션 내 기록만 */ }
+  const n = Object.keys(roofStamps).length;
+  toast(prev ? `🏙️ ${gu} 옥상 최고 기록 경신 ${prev}m → ${h}m` : `🏙️ 옥상 착지! ${gu} 첫 옥상 도장 (${h}m) · ${n}/25구`);
+}
+
 function updateWalk(dt) {
-  if (fleet.paraOpen && fleet.updateParachuteMotion(person, keys, dt, velVec)) {
-    return;
+  if (fleet.paraOpen) {
+    const y0 = st.pos.y;
+    if (fleet.updateParachuteMotion(person, keys, dt, velVec)) {
+      // 낙하산 하강 중 기본 건물 옥상을 통과하면 그 자리에 착지 (fleet 모듈은 지형만 인식)
+      const roof = coll.roofAt(st.pos.x, st.pos.z, y0);
+      if (roof > -Infinity && st.pos.y <= roof) {
+        st.pos.y = roof; st.vy = 0; st.onGround = true;
+        fleet.stowParachute(true);
+        person.position.copy(st.pos);
+        landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
+      }
+      return;
+    }
   }
   const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -724,10 +755,17 @@ function updateWalk(dt) {
     st.walkPhase += dt * sp * 1.7;
   } else st.walkPhase *= 0.85;
   coll.push(st.pos, 0.35, st.pos.y + 0.5);
-  const g = heightAt(st.pos.x, st.pos.z);
+  const terrain = heightAt(st.pos.x, st.pos.z);
+  // 기본 건물 옥상도 지면으로 취급 (현재 발 높이 기준 0.6m 이내 단차까지 올라섬)
+  const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
+  const g = roof > terrain ? roof : terrain;
+  const wasAir = !st.onGround;
   if (keys.has('Space') && st.onGround) { st.vy = 6; st.onGround = false; }
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
-  if (st.pos.y <= g) { st.pos.y = g; st.vy = 0; st.onGround = true; }
+  if (st.pos.y <= g) {
+    st.pos.y = g; st.vy = 0; st.onGround = true;
+    if (wasAir && g === roof) landedOnRoof(roof, terrain);
+  } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
   person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0);
   const u = person.userData, s = Math.sin(st.walkPhase) * (moving ? (run ? 0.9 : 0.6) : 0);
