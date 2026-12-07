@@ -1089,3 +1089,73 @@ C30b는 이 사본에 임시 적용해 검사한 뒤 되돌림(작업 트리 깨
   - 빌드 순서: 청크 쓰기(946) → hlod 쓰기(968) → add-tall → recolor → manifest(1119)는 최종 파일 크기로. `(bytes − 12)/24` = encodeHLOD 형식.
   - audit `--fix` HLOD 동기화(audit-conflicts.mjs:387~)도 같은 1.0m·0.2m 판정이라 새 블록과 맞물림. audit을 돌려도 hlod.bin 해시 그대로(e0b91a10).
   - 게이트(C30b 적용 상태): build OK · audit 겹침 0·도로 위 0 · perf PASS(boot 1242.0KB, DC 104, 누수 0, HLOD 마스킹 검사 통과)
+
+## A5ac A5ab nit 5·1·3(기준 d5118054, C30b·B29 포함)
+- **nit 5(실외기 처마 상한): 철회 — A5ab의 측정 오류, 코드 변경 없음**
+  - 처마 상한(`y > b.top − 0.6 − ridge[4]`이면 그 층부터 생략, +15B)을 넣어도 전 청크 배치가 그대로였음. 실외기 diff 0.
+  - 소유 건물을 단 실외기 사본(`.agent-shots/a5z/wall-own.mjs`)으로 다시 잼:
+    - 모임·박공지붕 건물 소유 실외기 158,656개 중 처마 위 **0**
+    - 최소 여유 0.078m, ridge[4] 최대 3m
+    - 맨 윗줄 본체 윗면 = top − fh − 0.25이고, 층고 fh ≥ 2.4라 rise ≤ 3m면 처마를 넘지 못함
+  - A5ab의 "490개"는 도구가 실외기를 가장 가까운 모임지붕 건물 변에 붙인 탓. 실제로는 그 변과 맞닿은 이웃 평지붕 건물의 실외기라 문제없음.
+  - 바이트만 드는 무효 변경이라 넣지 않음. A5ab 보고의 nit 5는 이 절로 정정.
+- **nit 1**: `src/world.js:164` `SIGN`을 워커 B27 팔레트와 같게 + "buildBuildings 미사용" 주석
+  - 빌드 산출 JS가 바이트까지 같음(gzip 합 383,811B, 파일 해시 757f1990 전후 동일) → **0B**
+- **nit 3**: `scripts/build-seoul-25gu.mjs:969` C21b 주석 정정
+  - "크기 불변이라 manifest 그대로" → recolor는 색만 바꿈. 단 C30b add-tall이 블록을 더하므로 manifest는 최종 파일 크기로. `node --check` OK.
+- **배치**(`a5z-place all`, B26 공용 길 색인 `rd`를 도구 ctx에 추가, HEAD 사본 갱신): 8종 전부 2,624청크 diff 0. 이번 묶음은 소품 코드 변경 없음.
+- **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(totalJS 374.8KB, DC 104, 누수 0)
+
+## A5ad C31 리뷰 — HLOD instanceMatrix 부분 업로드(`bldg-house/.agent-shots/c31-hlod-partial-upload.patch`, streamer.js) · T36 회귀 중점
+**결론: important 0 · T36 회귀 없음(실 GPU 판독으로 확인).** 패치는 통합본 HEAD에 `patch --dry-run` 깨끗. 검사는 scratch 사본에서만 하고 이 작업 트리 streamer.js는 무변경.
+
+### T36 원인 판정
+- C31 주석의 원인 설명이 맞음. T36 이전 코드(8f7ff8d9^):
+  - `maxIdx − minIdx ≥ 128`이고 범위 < 32면 범위를 넣지도 비우지도 않고 needsUpdate만 올림.
+  - 그 결과 같은 프레임 앞 호출의 범위만 업로드되고, 이 구간의 숨김·복원이 GPU에 안 올라감.
+- three r187 `WebGLAttributes.updateBuffer`: 범위가 있으면 범위만 올림(정렬·인접 병합), 없으면 전체를 올림. 끝에 `clearUpdateRanges` + `onUploadCallback`(WebGLAttributes.js:151).
+- C31은 바뀐 블록마다 `addUpdateRange(o, 16)`(단위 = 원소, o = idx×16 맞음). 범위가 64개를 넘거나 전체 업로드가 예약돼 있으면(`fullPending`) 범위를 비우고 전체로 보냄. `fullPending`은 실제 업로드 콜백에서만 내림.
+  - 이 구조로 "범위 누락"(옛 원인)과 "전체 예약 뒤 범위 추가로 전체가 부분으로 바뀌는 경우"가 둘 다 막힘.
+
+### 실 GPU 검증(`.agent-shots/a5ad/gpu-hlod.py`, RTX 5090 ANGLE GL-EGL)
+- 방법
+  - `bufferData`를 가로채 HLOD instanceMatrix의 WebGL 버퍼를 식별.
+  - 메인 장면을 렌더할 때마다 `gl.getBufferSubData`로 GPU 버퍼 전체를 읽어 CPU 배열과 블록 단위로 비교.
+  - perf-budget의 hlodMasking 검사는 CPU 배열만 봐서 T36(GPU에만 옛 행렬)을 못 잡음.
+- 경로(13구간, 구간마다 240프레임)
+  - 시청 → 600m·1.2km 이동(청크 경계)
+  - 1.8km+ 순간이동 4회(preempt, 대량 해제·마스킹)
+  - 시청 재진입 4회(청크 LRU 해제 뒤 재적재, loadRefs 재계수)
+  - 3구간마다 프레임당 3m 연속 이동(경계 연속 통과)
+
+| 빌드 | 렌더 검사 | GPU≠CPU 프레임 | 어긋난 블록(누적) | 그중 "숨겨야 하는데 GPU에 보임" | 업로드 방식 |
+|---|---:|---:|---:|---:|---|
+| T36 이전 코드(양성 대조) | 4,415 | **2,538** | 188,477 | 161,971(한 프레임 최대 382블록) | 범위 |
+| HEAD(전체 업로드) | 4,488 | 0 | 0 | 0 | 전체 |
+| **C31** | 4,297~4,474 | **0** | **0** | **0** | 범위 195회 + 전체 13회(순간이동, 범위 최대 62개) |
+
+- 대조군이 T36 증상(숨긴 HLOD 박스가 GPU에 남아 Near 건물을 덮음)을 그대로 재현하므로 검사가 민감함.
+- C31은 범위 경로와 64 초과 → 전체 경로를 둘 다 지나면서 0건.
+
+### 경로별 점검
+- **마스킹 변경 경로**: `setChunkMasked` 호출부는 둘뿐(streamer.js:1599 적재 시 숨김, :2089 해제 시 복원).
+  - HLOD 행렬을 쓰는 다른 곳 없음(1274는 나무 InstancedMesh).
+  - 범위는 실제로 플래그가 바뀐 블록만(`masked[idx] === flag`면 continue 뒤).
+- **청크 재진입·LRU**: loadRefs 계수와 baseMatrices 복원은 무변경. 재진입 4회·해제 경로 모두 GPU 0건.
+- **dispose**: HLOD 메시는 세션 동안 유지(dispose 경로 없음, 기존과 같음). 클로저 변수 하나·콜백 하나라 누수 없음.
+  - 컨텍스트 복구 시 createBuffer(전체 bufferData) → onUpload → fullPending 해제로 정상.
+- **렌더러**: WebGLRenderer는 main.js:23 하나. 그림자·사진 촬영도 같은 렌더러라 업로드 주체 하나.
+- **perf(C31 적용 사본)**: PASS. totalJS 374.9KB(+약 0.1KB, 여유 약 0.1KB), DC 104, 누수 0, hlodMasking 0 violations.
+
+### nit
+1. **렌더러 하나 가정**
+   - 두 번째 WebGLRenderer가 같은 장면을 렌더하면, 그쪽 업로드 콜백이 메인 렌더러 업로드 전에 `fullPending`을 내림.
+   - 그 뒤 범위가 더해지면 메인은 부분만 올려 T36과 같은 누락이 생김.
+   - 지금은 해당 없음. 주석에 "렌더러 1개 전제" 한 줄을 권함.
+2. **three 버전 의존**
+   - `fullPending` 해제는 `updateBuffer`도 `onUploadCallback`을 부른다는 전제(r187 확인).
+   - 이 동작이 없는 버전이면 fullPending이 영구 true → 항상 전체 업로드. 안전한 방향(성능만 손해)이라 기록만.
+3. **첫 업로드 전 범위**
+   - 첫 렌더 전에 쌓인 범위는 createBuffer(전체 bufferData)가 비우지 않아 다음 갱신 때 한 번 더 올라감.
+   - 현재 값을 다시 올리는 것이라 정확성 문제 없음. 64 문턱 계산에만 섞임.
+4. **`onUpload`는 슬롯 하나**: 다른 코드가 `instanceMatrix.onUpload`를 다시 지정하면 해제가 끊김(→ 항상 전체, 안전 방향). 현재 지정처 없음.

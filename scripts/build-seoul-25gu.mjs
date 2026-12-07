@@ -966,7 +966,8 @@ async function main() {
 
   const hlodBuf = chunkFmt.encodeHLOD(hlodBlocks);
   fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
-  // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시·팔레트·절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). 크기 불변이라 아래 manifest 값은 그대로 맞음.
+  // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시·팔레트·절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). recolor는 색만 바꿈(블록 수·크기 불변)
+  //   — [BLDG-A5ac] 단 C30b의 hlod-add-tall이 그 앞에서 블록을 더하므로 manifest hlod 값은 hlodBuf가 아니라 최종 파일 크기(hlodFinalBytes)로 씀
   //   워커 팔레트·유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
   // [BLDG-C30b] 그 전에 h≥40m 건물을 블록으로 덧붙인다(청크당 상위 8동만이면 고층 단지가 Mid→HLOD 전환에서 듬성해짐, C30 측정).
   //   순서 고정: hlod-add-tall.mjs(블록 추가, 크기 바뀜) → recolor-hlod.mjs(색만). manifest의 hlod 크기는 아래에서 최종 파일로 잰다.
