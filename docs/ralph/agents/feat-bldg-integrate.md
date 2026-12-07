@@ -1159,3 +1159,45 @@ C30b는 이 사본에 임시 적용해 검사한 뒤 되돌림(작업 트리 깨
    - 첫 렌더 전에 쌓인 범위는 createBuffer(전체 bufferData)가 비우지 않아 다음 갱신 때 한 번 더 올라감.
    - 현재 값을 다시 올리는 것이라 정확성 문제 없음. 64 문턱 계산에만 섞임.
 4. **`onUpload`는 슬롯 하나**: 다른 코드가 `instanceMatrix.onUpload`를 다시 지정하면 해제가 끊김(→ 항상 전체, 안전 방향). 현재 지정처 없음.
+
+## A5ae 출력 동일 축약 2차 — 결과: 소품 지연 청크를 교통 청크와 합쳐 totalJS −922B(기준 eb8c79d7)
+### 변경
+- `src/tp-entry.js`(새, 코드 2줄): `export * from './traffic/index.js'` + `export { createAllStreetProps } from './street-props-bundle.js'`
+- `src/main.js` ensureTraffic 두 줄
+  - `import('./traffic/index.js')` → `import('./tp-entry.js')`(createAllStreetProps도 받음)
+  - 안쪽 `import('./street-props-bundle.js').then(...)` → `Promise.resolve().then(...)`. 소품 생성은 전처럼 이 콜백 뒤 마이크로태스크라 busStops 생성 뒤 순서 그대로.
+- `src/street-props-bundle.js`: 머리 주석 1줄. 소품 모듈·공용부(street-props.js)·교통 코드는 무변경.
+
+### 바이트(vite 실측 gzip 합)
+
+| | 전(HEAD) | 후 |
+|---|---:|---:|
+| totalJS | 383,856B | **382,934B(−922B)** · perf 표기 374.9 → **374.0KB** |
+| 청크 수 | 48 | 47 |
+| 교통 + 소품 지연 청크 | 14,666 + 10,895 = 25,561B | 24,685B(한 청크) |
+| index(부트) | 39,023B | 39,045B(+22B: 동적 import 경로 이름·mapDeps 차이) · 부트 정적 import 목록은 같음(vendor-three·districts·BGU·han-geo·zero-hitch·preload-helper) |
+
+### 조사(청크 경계 gzip 손해)
+- 소품 청크를 다른 청크와 이어 압축했을 때 공유되는 양:
+  - 교통 692B, index 317B, BufferGeometryUtils 183B, districts 30B
+  - 같은 three 사용 패턴(인스턴스 행렬·좌표 계산)이 많은 교통 청크와 가장 겹침. 글자 그대로 같은 40자 이상 조각은 435B뿐이라 통계적 공유임.
+- 소품 청크는 교통 import가 끝나자마자 곧바로 불리므로(같은 ensureTraffic 안) 로딩 시점 손해 없이 합칠 수 있음. fetch는 2번에서 1번으로 줄어듦.
+- 시도했다 버린 방법(vite.config codeSplitting 그룹, 실측):
+  - 그룹 이름 `traffic` 기본값: districts 등 공용 의존이 끌려 들어가 index가 교통 청크를 정적 import(부트 +수십 KB) → 불가
+  - `includeDependenciesRecursively: false`: rolldown이 교통을 둘로 나누고 81B 껍데기 청크를 남겨 **+225B** → 불가
+  - 진입점을 하나로 합치는 방법(위 변경)만 이득
+
+### 코드 축약 후보(A19 외 공용부, 적용 안 함, `.agent-shots/a5ae-cands.json`, rolldown 추정 gz)
+- 캐시 정리 `split(',')`에서 `map(Number)` 제거 −7B · edge·segD 기본 인자화 −3B·−2B · `ter = streamer.hasTerrainAt` −2B(this 의존 위험)
+- 서명에서 roadsOf 재사용은 **+5B**, 키 문자열 `+` 연결 +2B, needsUpdate 루프 −1B
+- 합쳐도 −15B 안팎이고 이번 −922B 옆에선 의미가 없어 보류. A19와 같은 "기존 헬퍼로 바꾸기" 여지는 공용부에 거의 남지 않음.
+
+### 증명
+- **배치·스케줄러**
+  - 소품 모듈과 공용부 코드가 무변경(`street-props.js`는 HEAD 사본 a5z0과 바이트 동일, 번들은 주석만).
+  - 그래서 a5v/a5z 배치 해시와 c14 스케줄러 모의는 입력이 같아 그대로임.
+- **실브라우저 개수**(`.agent-shots/a5u-count.py`, 4지점 × 소품 8종 + 전선)
+  - 3지점은 전 항목 같음.
+  - (−1033, −23)은 전봇대 56/57, 실외기 400/401이 실행마다 흔들림(HEAD 자체가 56·400 / 57·401 / 56·401). 같은 범위 안이라 차이 없음.
+- **게이트**: build OK · audit 겹침 0·도로 위 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS(boot 208.6KB, total 374.0KB, DC 105 — 실행마다 104~106, 누수 0) · tests/bus-stops·han-bridges(교통 index 직접 import) exit 0
+- **main 병합 위험**: main.js ensureTraffic의 교통 import 줄을 바꿈. main이 그 줄을 고치면 충돌이 단순하게 남(경로만 tp-entry로 바꾸면 됨). 교통 코드 자체는 무변경.
