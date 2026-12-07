@@ -709,16 +709,16 @@ function buildChunkMesh(buf, lod) {
       if (balc && !sideWall && L >= 6 && clr(xi, zi, dx, dz, nx, nz, 0.25, .1, .05)) { // [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략 · [BLDG-B10] 끝점 안쪽 .05·차도 패드 .1
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
         const [br, bg, bb] = wc.map((v, i) => Math.min(1, v * 0.3 + (i > 1 ? 0.6 : 0.62)) * shade);
-        const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
-        const ge = Math.max(heightAt(xi + ox, zi + oz), heightAt(xj + ox, zj + oz)) + 2.2; // [T56] 경사지 오르막 쪽 지면 아래 층 띠 생략
+        const q = .1 / L; // [BLDG-B14] q: 실제 띠 면 양끝을 0.1m씩 줄임(clr 검사점 안쪽 이동 .05·L/(m+.1) < 0.1m) — 오목 모서리에서 면 끝이 자기 날개 속에 들어가던 결함
+        const ge = Math.max(heightAt(...ep(0, BALC_OUT)), heightAt(...ep(1, BALC_OUT))) + 2.2; // [T56] 경사지 오르막 쪽 지면 아래 층 띠 생략
         for (let f = 1; f < rows; f++) {
           const y0 = gc + f * floorA, y1 = y0 + BALC_H;
           if (y1 > facadeTop - 0.2) break;
           if (y0 < ge) continue;
-          wq(detB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
+          wq(detB, ...ep(q, BALC_OUT), ...ep(1 - q, BALC_OUT), y0, y1, nx, nz, br, bg, bb, 2);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
           const U = (x, z) => detB.v(x, y0, z, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
-          const e = U(xi, zi), g = U(xj, zj), a2 = U(xi + ox, zi + oz), b2 = U(xj + ox, zj + oz);
+          const e = U(...ep(q, 0)), g = U(...ep(1 - q, 0)), a2 = U(...ep(q, BALC_OUT)), b2 = U(...ep(1 - q, BALC_OUT));
           detB.tri(e, b2, g, 0, -1, 0); detB.tri(e, a2, b2, 0, -1, 0);
         }
       }
