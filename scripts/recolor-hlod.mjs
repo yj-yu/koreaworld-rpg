@@ -19,6 +19,9 @@
  *   맞는 건물이 없는 블록(높이 ±0.6m · 중심 25m 안)은 원래 색을 유지하고 개수를 보고한다.
  *   다시 실행해도 결과가 같다(위치로만 건물을 찾으므로 입력 색과 무관).
  *
+ * [BLDG-C30b] 순서: node scripts/hlod-add-tall.mjs(h≥40m 블록 추가) → 이 스크립트. 블록을 더하면 이 스크립트를 다시 돌려야 새 블록이 칠해짐
+ *   (hlod-add-tall이 새 블록을 임시 회색 128로 넣음). 이 스크립트는 블록 수·크기를 바꾸지 않으므로 manifest는 hlod-add-tall이 맞춘 그대로.
+ *
  * 사용: node scripts/recolor-hlod.mjs            → public/chunks/hlod.bin 덮어쓰기
  *       node scripts/recolor-hlod.mjs --check    → 쓰지 않고 통계와 크기만 출력
  *       node scripts/recolor-hlod.mjs --out <경로>

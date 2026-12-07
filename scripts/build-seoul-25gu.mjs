@@ -968,7 +968,11 @@ async function main() {
   fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
   // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시·팔레트·절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). 크기 불변이라 아래 manifest 값은 그대로 맞음.
   //   워커 팔레트·유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
+  // [BLDG-C30b] 그 전에 h≥40m 건물을 블록으로 덧붙인다(청크당 상위 8동만이면 고층 단지가 Mid→HLOD 전환에서 듬성해짐, C30 측정).
+  //   순서 고정: hlod-add-tall.mjs(블록 추가, 크기 바뀜) → recolor-hlod.mjs(색만). manifest의 hlod 크기는 아래에서 최종 파일로 잰다.
+  execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'hlod-add-tall.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'recolor-hlod.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
+  const hlodFinalBytes = fs.statSync(path.join(OUT_DIR, 'hlod.bin')).size, hlodFinalBlocks = (hlodFinalBytes - 12) / 24; // [BLDG-C30b] 헤더 12B + 블록 24B
 
   // 25개 자치구 실제 상가 한글 간판 컴파일
   const SHOP_CAT = { food: 0, retail: 1, medical: 2, edu: 3, service: 4, etc: 5 };
@@ -1072,7 +1076,7 @@ async function main() {
   }
   const tileBytesEach = 16 + DEM_N * DEM_N * 3;
   const initialTerrainBytes = overviewBuf.byteLength + 4 * tileBytesEach;
-  const initialBootBytes = initial3x3Bytes + initialTerrainBytes + hlodBuf.byteLength;
+  const initialBootBytes = initial3x3Bytes + initialTerrainBytes + hlodFinalBytes;
 
   const manifest = {
     version: 1,
@@ -1092,7 +1096,7 @@ async function main() {
       template: 'chunks/height_{tx}_{tz}.bin',
       tiles: terrainTiles,
     },
-    hlod: { file: 'chunks/hlod.bin', blocks: hlodBlocks.length, bytes: hlodBuf.byteLength },
+    hlod: { file: 'chunks/hlod.bin', blocks: hlodFinalBlocks, bytes: hlodFinalBytes },
     places,
     namedBuildings,
     mapRoads,
@@ -1106,7 +1110,7 @@ async function main() {
       signs: totalSigns,
       signChunks,
       totalChunkBytes,
-      hlodBytes: hlodBuf.byteLength,
+      hlodBytes: hlodFinalBytes,
       terrainTiles: terrainTiles.length,
       terrainOverviewBytes: overviewBuf.byteLength,
       totalTerrainBytes,
