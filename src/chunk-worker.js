@@ -706,10 +706,15 @@ function buildChunkMesh(buf, lod) {
     // [BLDG-C24] 짧은 변도 파라펫을 그림(세기만 하고 생략하지 않음): 톱니 오목 모서리 틈(C13 zfB)·계단형 변 끝 0.2m 엇갈림(C13 zd)은 이 변이 비어서 생긴 것. C7 생략 이유였던 종이 지느러미는 C7 윗면 띠로 해소됨. 소유 검사(A12 표본·노치)는 그대로 거침
 
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
-    const tris = earcut(P, null, 2);
-    const o = cap(wallB, P, top, 1, rc, roofIsGiwa ? -noWallDetail : noWallDetail);
-    for (let t = 0; t + 2 < tris.length; t += 3) {
-      wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
+    // [BLDG-C25·C26b] 한옥 기와지붕 축소판(절차적 추정 — 형태·물매·처마 깊이 실측 아님): 기와색 저층(≤8m) k=2 중 풋프린트가 최장변 축 OBB(위 a0~w1)를 80% 이상 채우고 장축이 그 변 쪽·단변 3~10m
+    //   → 아래 T44 모임지붕 블록이 OBB를 처마 0.6m만큼 키운 직사각형 위에 1단 우진각을 지음(2단 꺾임·팔작은 워커 가드 때문에 생략, C25·C26 보고 참고)
+    const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && Math.abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5; // gA·gB OBB 반길이·반폭, |s| = 면적×2
+    if (!gw) { // 기와지붕이 평지붕판을 대신함
+      const tris = earcut(P, null, 2);
+      const o = cap(wallB, P, top, 1, rc, roofIsGiwa ? -noWallDetail : noWallDetail);
+      for (let t = 0; t + 2 < tris.length; t += 3) {
+        wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
+      }
     }
 
     // Near LOD 옥탑 (파라펫·설비실 톤 대비)
@@ -774,10 +779,14 @@ function buildChunkMesh(buf, lod) {
     }
 
     let ridge;
+    // [BLDG-C25·C26b] 기와: 처마선 Q(OBB 0.6m 밖, 벽 위 −0.18m)에서 용마루(top + 0.6·gB)까지 T44 모임 4면, 경사면만 기와 텍스처 + 같은 면 뒷면(처마 밑면, 지붕색 ×0.65·텍스처 없음 — 거리에서 올려다볼 때 지붕 속 비침 방지).
+    //   벽선 위 지붕 높이 = top + 0.13~0.16m(벽이 지붕을 뚫지 않음). 충돌·착지는 T44 ridge 경로(slopeTop: 용마루 top + hipRise에서 처마선까지 직선 — 처마가 벽 밖이라 벽선에서 실제 면보다 0.15m 안팎 높음)
+    const Q = gw ? rect4((a0 + gA) * ax - (w0 + gB) * az, (a0 + gA) * az + (w0 + gB) * ax, gA + .6, gB + .6, ax, az) : P;
+    if (gw) hipRise = gB * .6;
     if (hipRise) {
       // [T44] 모임지붕: 용마루는 장축 방향, 양끝은 45° 내림(평면상) — 4면(사다리꼴 2 + 삼각 2)
-      const s0 = EL[0] >= EL[1] ? 0 : 1; // 장변 시작 꼭짓점
-      const [ax, az, bx, bz, qx, qz, dx2, dz2] = [0, 1, 2, 3].flatMap(i => [P[(s0 + i) % 4 * 2], P[(s0 + i) % 4 * 2 + 1]]);
+      const s0 = gw || EL[0] >= EL[1] ? 0 : 1; // 장변 시작 꼭짓점
+      const [ax, az, bx, bz, qx, qz, dx2, dz2] = [0, 1, 2, 3].flatMap(i => [Q[(s0 + i) % 4 * 2], Q[(s0 + i) % 4 * 2 + 1]]), yb = top - gw * .18; // [BLDG-C25·C26b] 기와는 처마선 Q·밑변 높이 yb(rect4 첫 변이 장변이라 s0=0)
       const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const W = Math.hypot(qx - bx, qz - bz), ins = gable ? 0 : Math.min(W * 0.5, LL * 0.5 - 0.1);
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
@@ -785,17 +794,18 @@ function buildChunkMesh(buf, lod) {
       const run = W * 0.5;
       ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[r < 0.5 ? 0 : 1] : rc;
-      const face = (pts, wall) => { // [ex,ez]: 밑변(pts 0→1)의 바깥 수평 법선, wall: [T48] 수직 박공벽(외벽색)
+      const face = (pts, wall, f = 1) => { // [ex,ez]: 밑변(pts 0→1)의 바깥 수평 법선, wall: [T48] 수직 박공벽(외벽색) · [BLDG-C26b] f=−1 뒷면(처마 밑면)
         const [x0e, , z0e] = pts[0], [x1e, , z1e] = pts[1];
         let ex = z1e - z0e, ez = -(x1e - x0e); const l = Math.hypot(ex, ez); ex /= l; ez /= l; if (((x0e + x1e) * 0.5 - mx) * ex + ((z0e + z1e) * 0.5 - mz) * ez < 0) { ex = -ex; ez = -ez; }
-        const nl = Math.hypot(ex * hipRise, run, ez * hipRise), fy = run / nl;
+        const nl = Math.hypot(ex * hipRise, run, ez * hipRise) * f, fy = run / nl;
         const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, hc, 0.82 + 0.18 * fy];
-        quad(wallB, pts, fnx, fny, fnz, ...c.map(v => v * sh));
+        quad(wallB, pts, fnx, fny, fnz, ...c.map(v => v * sh), gw && f > 0 ? -noWallDetail : undefined); // [BLDG-C25] 기와 경사면만 기와 텍스처(R01)
+        gw && f > 0 && face(pts, 0, -1);
       };
-      face([[ax, top, az], [bx, top, bz], [r2x, ry, r2z], [r1x, ry, r1z]]);
-      face([[qx, top, qz], [dx2, top, dz2], [r1x, ry, r1z], [r2x, ry, r2z]]);
-      face([[bx, top, bz], [qx, top, qz], [r2x, ry, r2z]], gable);
-      face([[dx2, top, dz2], [ax, top, az], [r1x, ry, r1z]], gable);
+      face([[ax, yb, az], [bx, yb, bz], [r2x, ry, r2z], [r1x, ry, r1z]]);
+      face([[qx, yb, qz], [dx2, yb, dz2], [r1x, ry, r1z], [r2x, ry, r2z]]);
+      face([[bx, yb, bz], [qx, yb, qz], [r2x, ry, r2z]], gable);
+      face([[dx2, yb, dz2], [ax, yb, az], [r1x, ry, r1z]], gable);
     }
 
 
