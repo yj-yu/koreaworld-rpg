@@ -132,7 +132,7 @@ function compassArrow(dx, dz) {
 
 export function createQuestManager({
   scene, manifest, st, fleet, traffic, zones, online, env,
-  heightAt, assetUrl, teleport, onToast, renderNow, renderer,
+  heightAt, assetUrl, teleport, onToast, renderNow, renderer, getRoofProgress,
 }) {
   const origin = manifest.origin || { lat: 37.5665, lon: 126.9780, kx: 88255, kz: 110950 };
   const toXZ = (lat, lon) => [(lon - origin.lon) * origin.kx, -(lat - origin.lat) * origin.kz];
@@ -657,16 +657,8 @@ export function createQuestManager({
     const photoN = Object.keys(state.photos).length;
     const gateN = Object.keys(state.gates).length;
     const level = 1 + Math.floor(Math.sqrt(state.xp / 80));
-    // [FUN-02] main.js 옥상 착지 도장(seoulworld.rooftops.v1: {구 이름: 최고 높이 m}) 진행도
-    let roofs = {};
-    try { roofs = JSON.parse(localStorage.getItem('seoulworld.rooftops.v1') || '{}') || {}; } catch { roofs = {}; }
+    const { roofs, titles, hopBest, tankN } = getRoofProgress();
     const roofN = Object.keys(roofs).length;
-    let titles = {};
-    try { titles = JSON.parse(localStorage.getItem('seoulworld.rooftops.top.v1') || '{}') || {}; } catch { titles = {}; }
-    let hopBest = 0;
-    try { hopBest = +localStorage.getItem('seoulworld.roofhop.best.v1') || 0; } catch { hopBest = 0; }
-    let tankN = 0;
-    try { tankN = (JSON.parse(localStorage.getItem('seoulworld.tanks.v1') || '[]') || []).length; } catch { tankN = 0; }
     statsLine.textContent = `Lv.${level} · ${state.xp.toLocaleString()} XP · ₩${state.won.toLocaleString()} · 구 도감 ${visitedN}/25 · 옥상 ${roofN}/25${hopBest > 1 ? ` · 콤보 ×${hopBest}` : ''}${tankN ? ` · 물탱크 ${tankN}` : ''} · 사진 ${photoN}/${photoSpots.length} · 한양성문 ${gateN}/5`;
 
     for (const b of tabBtns) b.classList.toggle('active', b.dataset.qtab === activeTab);

@@ -3,6 +3,7 @@ import earcut from './earcut.js';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
   BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+  FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
   ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle,
 } from './chunk-format.js';
 let G = null;
@@ -675,6 +676,7 @@ function buildChunkMesh(buf, lod) {
       }
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
+    let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 
     let per = 0;
     for (let i = 0; i < n; i++) {
@@ -723,6 +725,7 @@ function buildChunkMesh(buf, lod) {
         A2 = W.v(xi, aoY, zi, nx, 0, nz, r0, g0, b0, uLo, va, aoY - gi);
         B2 = W.v(xj, aoY, zj, nx, 0, nz, r0, g0, b0, uHi, va, aoY - gj);
         if (pil) {
+          proceduralFacade |= FACADE_PILOTI;
           // [T38] 1층 필로티: 무창 단색 텍셀(0.06) + 어두운 톤 → 기둥 사이 빈 주차 공간처럼 보이게 (야간 발광 없음)
           const pr = PILOTI_COL[0] * shade, pg = PILOTI_COL[1] * shade, pb = PILOTI_COL[2] * shade;
           // [T39] 기둥: 양끝 0.35m(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
@@ -825,7 +828,11 @@ function buildChunkMesh(buf, lod) {
       const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const W = Math.hypot(qx - bx, qz - bz), ins = gable ? 0 : Math.min(W * 0.5, LL * 0.5 - 0.1);
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
-      const r1x = mx - ux * (LL * 0.5 - ins), r1z = mz - uz * (LL * 0.5 - ins), r2x = mx + ux * (LL * 0.5 - ins), r2z = mz + uz * (LL * 0.5 - ins);
+      // Each gable peak lies in its end wall, even on an almost rectangular footprint.
+      const r1x = gable ? (ax + dx2) * 0.5 : mx - ux * (LL * 0.5 - ins);
+      const r1z = gable ? (az + dz2) * 0.5 : mz - uz * (LL * 0.5 - ins);
+      const r2x = gable ? (bx + qx) * 0.5 : mx + ux * (LL * 0.5 - ins);
+      const r2z = gable ? (bz + qz) * 0.5 : mz + uz * (LL * 0.5 - ins);
       const run = W * 0.5;
       ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[rnd(Math.round(cx * 3), Math.round(cz * 3)) < 0.5 ? 0 : 1] : rc;
@@ -844,7 +851,7 @@ function buildChunkMesh(buf, lod) {
     }
 
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge });
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, proceduralFacade });
     }
   }
 

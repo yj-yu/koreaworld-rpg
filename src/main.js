@@ -404,6 +404,7 @@ async function ensureQuests() {
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,
+        getRoofProgress,
         renderNow: () => renderer.render(scene, camera), renderer,
       });
       return questsReal;
@@ -741,7 +742,7 @@ function roofHop(roof) {
   if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
   hopY = roof; hopB = b;
   if (++hopN < 2) return;
-  if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
+  hopBest ??= loadRoofHopBest();
   const rec = hopN > hopBest;
   if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
   toast(`🦘 옥상 연속 착지 ×${hopN} ↓${Math.round(hopDrop)}m${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
@@ -765,12 +766,27 @@ function tankCheck() {
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
 const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
 let roofRecords = null;
+let roofTitles = null;
+
+function loadRoofHopBest() {
+  try { return +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { return 0; }
+}
+
+function getRoofProgress() {
+  return {
+    roofs: roofStamps ??= loadStore(ROOF_STAMP_KEY),
+    titles: roofTitles ??= loadStore(ROOF_TITLE_KEY),
+    hopBest: hopBest ??= loadRoofHopBest(),
+    tankN: (tanks ??= loadStore(TANK_KEY, true)).length,
+  };
+}
+
 function checkRoofTitle(gu, rel) {
   const x = st.pos.x, z = st.pos.z;
   (roofRecords ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
     const r = rec[gu];
     if (!r || Math.abs(rel - r[0]) > 3 || Math.hypot(x - r[1], z - r[2]) > 40) return;
-    const got = loadStore(ROOF_TITLE_KEY);
+    const got = roofTitles ??= loadStore(ROOF_TITLE_KEY);
     if (got[gu]) return;
     got[gu] = 1;
     try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
