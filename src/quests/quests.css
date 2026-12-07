@@ -1,0 +1,28 @@
+/* [SENTINEL-08] src/quests/index.js injectStyles()의 #quest-styles 런타임 주입에서 정적 CSS로 이전 */
+#quest-hud { position: fixed; top: 50px; left: 264px; max-width: 300px; padding: 8px 13px; font-size: 12.5px; line-height: 1.45; display: none; z-index: 6; pointer-events: auto; }
+@media (max-width: 1120px), (max-height: 640px) {
+  #quest-hud { top: 44px; left: 220px; max-width: 260px; font-size: 12px; }
+}
+#quest-hud .qh-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 800; color: #fde68a; }
+#quest-hud .qh-body { color: #e2e8f0; margin-top: 2px; }
+#quest-hud .qh-acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#quest-hud button { all: unset; cursor: pointer; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; background: rgba(59,130,246,.35); border: 1px solid rgba(147,197,253,.4); color: #f8fafc; }
+#quest-hud button:hover { background: rgba(59,130,246,.7); }
+#quest-modal { position: fixed; inset: 0; background: rgba(8,10,14,.78); display: none; align-items: center; justify-content: center; z-index: 9; }
+#quest-modal .qpanel { width: min(760px, 94vw); max-height: 84vh; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+#quest-modal .qhdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+#quest-modal .qhdr h2 { margin: 0; font-size: 18px; font-weight: 900; }
+#quest-modal .qstats { font-size: 12.5px; color: #93c5fd; font-weight: 700; }
+#quest-modal .qtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+#quest-modal .qtabs button, #quest-modal .qclose { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.08); color: #cbd5e1; border: 1px solid rgba(255,255,255,.12); }
+#quest-modal .qtabs button.active { background: #2563eb; color: #fff; border-color: #60a5fa; }
+#quest-modal .qbody { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 9px; padding-right: 4px; }
+#quest-modal .qcard { padding: 11px 12px; border-radius: 11px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 6px; }
+#quest-modal .qcard.done { border-color: rgba(52,211,153,.45); background: rgba(16,185,129,.12); }
+#quest-modal .qcard b { font-size: 13.5px; color: #f8fafc; }
+#quest-modal .qcard small { font-size: 11.5px; color: #9fb0c2; line-height: 1.4; }
+#quest-modal .qcard .qbtn-row { display: flex; gap: 6px; margin-top: auto; flex-wrap: wrap; }
+#quest-modal .qcard button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; background: rgba(59,130,246,.32); border: 1px solid rgba(96,165,250,.4); color: #f1f5f9; }
+#quest-modal .qcard button:hover { background: rgba(37,99,235,.78); }
+#quest-modal .qthumb { width: 100%; height: 92px; object-fit: cover; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); }
+body.tm-era canvas#c { filter: sepia(.32) saturate(1.18) contrast(1.04); }

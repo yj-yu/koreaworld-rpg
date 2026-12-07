@@ -15,6 +15,7 @@ import {
 import {
   detectSeoulDistrict, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT,
   heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
+  setSeoulDongs, SEOUL_DONGS_URL,
 } from '../src/districts.js';
 
 const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
@@ -98,6 +99,9 @@ const BUDGET = {
     ['성북구', 37.621815, 127.047225], ['은평구', 37.5766, 126.9009], ['마포구', 37.5759, 126.8999], // 장월초·DMC 양쪽
     ['금천구', 37.4815, 126.8827], ['양천구', 37.5243, 126.8750], ['도봉구', 37.6531, 127.0477], ['강동구', 37.5386, 127.1236],
   ];
+  // [SENTINEL-08] 동 시드는 런타임과 동일하게 public/data JSON에서 주입
+  const dongs = setSeoulDongs(JSON.parse(fs.readFileSync(path.join('public', SEOUL_DONGS_URL), 'utf8')));
+  assert.equal(dongs.length, 184, 'seoul-dongs.json row count');
   for (const [gu, lat, lon] of cases) {
     assert.equal(detectSeoulDistrict(lat, lon)?.name, gu, `detectSeoulDistrict(${lat}, ${lon}) should be ${gu}`);
   }
@@ -215,6 +219,30 @@ const TOTAL_JS_GUARD_KB = 360;
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
+);
+// [SENTINEL-08] 부팅 경로 JS(boot) vs 지연 로드 청크(lazy) 분리 집계 — 히어로 랜드마크는 랜드마크별 lazy 청크로 개별 가드
+const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/heroes').filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
+// 히어로 id는 [a-z0-9-]만 사용 (정규식 이스케이프 불필요), 해시는 Vite 기본 8자
+const HERO_CHUNK_RE = new RegExp('^(' + HERO_CHUNK_IDS.join('|') + ')-[\\w-]{8}\\.js$');
+const MAX_HERO_CHUNK_KB = 6;       // 랜드마크 하나 근접 시 추가 전송 상한
+const MAX_HERO_LAZY_TOTAL_KB = 40; // 전 히어로 빌더 합계 (랜드마크 추가 회귀 감시)
+const MAX_LANDMARK_CORE_KB = 20;   // 매니저·실루엣·충돌 풋프린트 공용 청크
+const heroChunks = jsFiles.filter(f => HERO_CHUNK_RE.test(f));
+const landmarkCore = jsFiles.filter(f => /^landmarks-/.test(f));
+assert.ok(heroChunks.length >= 20, `Expected per-landmark lazy hero chunks (>=20), got ${heroChunks.length}`);
+for (const f of heroChunks) {
+  assert.ok(gzipMap[f] < MAX_HERO_CHUNK_KB * 1024, `Hero chunk ${f} gzip ${(gzipMap[f] / 1024).toFixed(1)} KB exceeded ${MAX_HERO_CHUNK_KB} KB`);
+}
+const heroLazyGzip = heroChunks.reduce((s, f) => s + gzipMap[f], 0);
+const landmarkCoreGzip = landmarkCore.reduce((s, f) => s + gzipMap[f], 0);
+const lazyJsGzip = totalJsGzip - bootCoreGzip;
+assert.ok(heroLazyGzip < MAX_HERO_LAZY_TOTAL_KB * 1024, `Hero lazy chunks total ${(heroLazyGzip / 1024).toFixed(1)} KB exceeded ${MAX_HERO_LAZY_TOTAL_KB} KB`);
+assert.ok(landmarkCoreGzip < MAX_LANDMARK_CORE_KB * 1024, `Landmark core chunk ${(landmarkCoreGzip / 1024).toFixed(1)} KB exceeded ${MAX_LANDMARK_CORE_KB} KB`);
+const heroMax = heroChunks.reduce((m, f) => (gzipMap[f] > (gzipMap[m] || 0) ? f : m), '');
+console.log(
+  `[PASS] JS split: boot=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB) · lazy=${(lazyJsGzip / 1024).toFixed(1)} KB ` +
+  `[landmark core=${(landmarkCoreGzip / 1024).toFixed(1)} KB (< ${MAX_LANDMARK_CORE_KB} KB), heroes ${heroChunks.length} chunks=${(heroLazyGzip / 1024).toFixed(1)} KB ` +
+  `(< ${MAX_HERO_LAZY_TOTAL_KB} KB, max ${heroMax}=${(gzipMap[heroMax] / 1024).toFixed(1)} KB < ${MAX_HERO_CHUNK_KB} KB)] · total=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)`
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
@@ -807,6 +835,8 @@ with sync_playwright() as p:
         }
 
         return {
+            heroNearLoaded: (g.landmarks?.entries || []).filter(e => e.nearLoaded).map(e => e.id),
+            heroNearTotal: (g.landmarks?.entries || []).length,
             stats: s0,
             perf: perf0,
             prewarm,
@@ -883,7 +913,7 @@ try {
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
   assert.ok(report.bootMs <= BUDGET.maxBootMs, `Boot time ${report.bootMs}ms exceeded ${BUDGET.maxBootMs}ms`);
-  const eagerLazy = (report.bootJs || []).filter(f => /^(landmarks|avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f));
+  const eagerLazy = (report.bootJs || []).filter(f => /^(landmarks|avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f) || HERO_CHUNK_RE.test(f));
   assert.deepEqual(eagerLazy, [], `SENTINEL-05 lazy modules loaded eagerly at boot: ${eagerLazy.join(', ')}`);
   assert.ok(report.prewarm?.prewarmed, 'Expected shader pre-warming at boot');
   assert.ok(report.stats.near >= 4, `Expected >=4 near chunks loaded, got ${report.stats.near}`);
@@ -893,6 +923,12 @@ try {
   assert.ok(report.callsAvatar <= BUDGET.maxDrawCalls, `Avatar draw calls ${report.callsAvatar} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.callsLotte <= BUDGET.maxDrawCalls, `Lotte Tower draw calls ${report.callsLotte} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.greenhouseCalls < BUDGET.maxDrawCalls, `Greenhouse draw calls ${report.greenhouseCalls} exceeded budget`);
+  // [SENTINEL-08] 히어로 빌더는 근접한 랜드마크만 내려받는다 (방문한 곳의 청크만 로드, 전체 일괄 로드 금지)
+  // (Resource Timing 버퍼는 250건 상한이라 청크·텍스처에 밀려 누락되므로 매니저의 nearLoaded 상태로 판정)
+  const heroLoaded = report.heroNearLoaded || [];
+  assert.ok(heroLoaded.includes('lotte-tower'), `lotte-tower hero builder not loaded on approach: ${heroLoaded.join(', ')}`);
+  assert.ok(heroLoaded.length < report.heroNearTotal, `All ${report.heroNearTotal} hero builders loaded — proximity lazy loading broken`);
+  console.log(`  T16 lazy heroes: ${heroLoaded.length}/${report.heroNearTotal} builders fetched during tour (${heroLoaded.join(', ')})`);
   assert.ok((report.lmStatsLotte?.total || 0) >= 15, `Expected >=15 Top Seoul hero landmarks, got ${report.lmStatsLotte?.total}`);
   assert.ok((report.lmStatsLotte?.nearVis || 0) >= 1, 'Expected Lotte Tower near hero landmark visible at Jamsil');
   assert.ok(report.lmCutOn && report.lmCutOff, 'T16 landmarks S-Map cutaway sync failed');

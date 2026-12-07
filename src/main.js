@@ -5,7 +5,7 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, detectSeoulDistrict } from './districts.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, detectSeoulDistrict } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
@@ -62,10 +62,16 @@ const bootT0 = performance.now();
 let spawn;
 try {
   await step('서울 월드 매니페스트 불러오는 중…', 0.12);
-  manifest = await fetch(assetUrl('chunks/manifest.json')).then(r => {
-    if (!r.ok) throw new Error('manifest.json HTTP ' + r.status);
-    return r.json();
-  });
+  [manifest] = await Promise.all([
+    fetch(assetUrl('chunks/manifest.json')).then(r => {
+      if (!r.ok) throw new Error('manifest.json HTTP ' + r.status);
+      return r.json();
+    }),
+    fetch(SEOUL_DONGS_URL).then(r => {
+      if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
+      return r.json();
+    }).then(setSeoulDongs),
+  ]);
 
   await step('전역 지형 개요 · 원거리 스카이라인(HLOD) 수신 중…', 0.35);
   const [overviewBuf, hlodBuf] = await Promise.all([
@@ -203,6 +209,7 @@ const landmarksProxy = {
   stats: () => (landmarksReal ? landmarksReal.stats() : { total: 0, nearVis: 0, farVis: 0 }),
   get: id => landmarksReal?.get?.(id) || null,
   ensureReady: () => ensureLandmarks(),
+  ensureNear: pos => landmarksReal?.ensureNear?.(pos) || Promise.resolve([]),
 };
 
 const fleetProxy = {
@@ -359,12 +366,20 @@ async function ensureWeather() {
 async function ensureSubway() {
   if (subwayReal) return subwayReal;
   if (!subwayPromise) {
-    subwayPromise = import('./subway.js').then(({ createSubwaySystem }) => {
+    // [SENTINEL-08] 역 테이블(JSON)과 모듈 청크를 병렬 수신
+    subwayPromise = Promise.all([
+      import('./subway.js'),
+      fetch('data/subway-stations.json').then(r => {
+        if (!r.ok) throw new Error('subway-stations.json HTTP ' + r.status);
+        return r.json();
+      }),
+    ]).then(([{ createSubwaySystem }, stationsRaw]) => {
       subwayReal = createSubwaySystem({
         scene, origin: manifest.origin, heightAt,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
+        stationsRaw,
       });
       mergeSubwayStations(subwayReal.stations);
       return subwayReal;
@@ -425,6 +440,8 @@ async function ensureLandmarks() {
         onToast: toast,
       });
       env?.syncLandmarks?.();
+      return landmarksReal.ensureNear(st.pos);
+    }).then(() => {
       landmarksReal.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0);
       return landmarksReal;
     });
@@ -632,6 +649,7 @@ async function teleport(x, z) {
     updateCamera(1 / 60);
   }
   await ensureLandmarks();
+  await landmarksReal?.ensureNear?.(st.pos); // [SENTINEL-08] 근접 히어로 빌더 청크 도착 대기
   landmarks.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0);
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
@@ -766,6 +784,7 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
   person.visible = false;
   updateCamera(1 / 60);
+  await landmarksReal?.ensureNear?.(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
   zeroHitch.updateLabels(labels, camera, true);
   if (typeof updateHud === 'function') updateHud(1);
