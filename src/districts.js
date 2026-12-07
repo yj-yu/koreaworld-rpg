@@ -289,6 +289,8 @@ export const SEOUL_HERO_LANDMARKS = [
   // A09 덕수궁: 대한문 = OSM #377289797 외곽(+1m) · 석조전 = 본체+서관(덕수궁미술관)+분수 정원 사각 회랑 (로컬 m, 중심 기준)
   { id: 'daehanmun', name: '덕수궁 대한문', gu: '중구', lat: 37.565032, lon: 126.976549, h: 10.6, exclusionRadius: 15, exclusionOutline: [[-4.2, -11.2], [8.2, -8.7], [4.2, 11.2], [-8.1, 8.8]] },
   { id: 'seokjojeon', name: '덕수궁 석조전', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, exclusionRadius: 100, exclusionOutline: [[-29.5, -18.3], [29, -18.3], [29, 97.9], [-53.2, 97.9], [-53.2, -8.0], [-29.5, -8.0]] },
+  // A08 명동대성당: 청크 #138 외곽 0.3~0.5m 내측(인접 실측 건물 보존), 세계축 m 오프셋
+  { id: 'myeongdong-cathedral', name: '명동대성당', gu: '중구', lat: 37.56327, lon: 126.98731, h: 47, exclusionRadius: 40, exclusionOutline: [[-5, -30], [-12.1, -27.1], [-15, -32.2], [-20.8, -28.9], [-17.8, -23.7], [-22.9, -18.7], [-10.6, 2.7], [-13.9, 5.7], [4.5, 38.1], [31.4, 22.8], [19.3, 1.3], [17.1, 2], [10.1, -9.9], [7.6, -8.5]] },
   { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, exclusionRadius: 20, exclusionOutline: CGP_GATE_OUTLINE, exclusionScale: 1 },
   { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, exclusionRadius: 110, exclusionOutline: SEOUL_FOREST_BRIDGE_CORRIDOR, exclusionScale: 1 },
   { id: 'botanic-greenhouse', name: '서울식물원 온실', gu: '강서구', lat: 37.569385, lon: 126.835026, h: 25, exclusionRadius: 48 },
