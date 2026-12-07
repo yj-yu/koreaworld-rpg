@@ -545,7 +545,7 @@ function buildChunkMesh(buf, lod) {
     const copTone = glass ? 1 : COPING_TONE;
     const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
     // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30%
-    let hipRise = 0;
+    let hipRise = 0, longSide = 0;
     const gable = k === 6 && !glass && isNear && !isFill && h >= 4 && h < 12 && n === 4; // [T48] 저층 공장 박공지붕
     if (gable || (k === 2 && !glass && detailFacade && h >= 9 && h < 20 && n === 4 && rnd(Math.round(cx * 5), Math.round(cz * 5)) < HIP_P)) {
       let ok = true;
@@ -557,6 +557,7 @@ function buildChunkMesh(buf, lod) {
       }
       if (ok) {
         const l0 = Math.hypot(P[2] - P[0], P[3] - P[1]), l1 = Math.hypot(P[4] - P[2], P[5] - P[3]);
+        longSide = l0 >= l1 ? 0 : 1;
         hipRise = gable ? Math.min(2, Math.min(l0, l1) * 0.15) : Math.min(2.4, Math.min(l0, l1) * 0.3);
       }
     }
@@ -707,17 +708,17 @@ function buildChunkMesh(buf, lod) {
     let ridge;
     if (hipRise) {
       // [T44] 모임지붕: 용마루는 장축 방향, 양끝은 45° 내림(평면상) — 4면(사다리꼴 2 + 삼각 2)
-      const s0 = Math.hypot(P[2] - P[0], P[3] - P[1]) >= Math.hypot(P[4] - P[2], P[5] - P[3]) ? 0 : 1; // 장변 시작 꼭짓점
-      const A = s0, B = (s0 + 1) % 4, C = (s0 + 2) % 4, D = (s0 + 3) % 4;
+      const A = longSide, B = A + 1, C = A + 2, D = (A + 3) % 4;
       const ax = P[A * 2], az = P[A * 2 + 1], bx = P[B * 2], bz = P[B * 2 + 1], qx = P[C * 2], qz = P[C * 2 + 1], dx2 = P[D * 2], dz2 = P[D * 2 + 1];
       const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const W = Math.hypot(qx - bx, qz - bz), ins = gable ? 0 : Math.min(W * 0.5, LL * 0.5 - 0.1);
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
       // Each gable peak lies in its end wall, even on an almost rectangular footprint.
-      const r1x = gable ? (ax + dx2) * 0.5 : mx - ux * (LL * 0.5 - ins);
-      const r1z = gable ? (az + dz2) * 0.5 : mz - uz * (LL * 0.5 - ins);
-      const r2x = gable ? (bx + qx) * 0.5 : mx + ux * (LL * 0.5 - ins);
-      const r2z = gable ? (bz + qz) * 0.5 : mz + uz * (LL * 0.5 - ins);
+      const halfRidge = LL * 0.5 - ins;
+      const r1x = gable ? (ax + dx2) * 0.5 : mx - ux * halfRidge;
+      const r1z = gable ? (az + dz2) * 0.5 : mz - uz * halfRidge;
+      const r2x = gable ? (bx + qx) * 0.5 : mx + ux * halfRidge;
+      const r2z = gable ? (bz + qz) * 0.5 : mz + uz * halfRidge;
       const run = W * 0.5;
       ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[rnd(Math.round(cx * 3), Math.round(cz * 3)) < 0.5 ? 0 : 1] : rc;
