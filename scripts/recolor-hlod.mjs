@@ -35,6 +35,10 @@ const args = process.argv.slice(2);
 const CHECK = args.includes('--check');
 const OUT = args.includes('--out') ? path.resolve(args[args.indexOf('--out') + 1]) : path.join(CD, 'hlod.bin');
 const MATCH_DH = 0.6, MATCH_R = 25;
+// [BLDG-C29] Mid 외벽은 창(어두운 유리)·면 음영이 섞여 평균이 외벽색보다 어둡다 → 창 없는 단색 HLOD 박스가 Mid→HLOD 전환(약 1.9km)에서 밝게 튐.
+//   GPU 같은 화면 high(Mid)/med(HLOD) 쌍(남산·북악·롯데타워 전망)에서 블록 정면 중앙 화소 Mid/HLOD 비 중앙값 ≈ 0.87(.agent-shots/c29) →
+//   일치한 블록 색(sRGB 바이트)에 HLOD_DIM을 곱한다. 일치 못 한 블록은 원래 색 유지(다시 실행해도 누적되지 않게).
+const HLOD_DIM = Number(process.env.HLOD_DIM || 0.86);
 
 // 워커 팔레트를 소스에서 읽는다(워커 모듈은 self.onmessage 의존이라 import하지 않음)
 const src = fs.readFileSync(path.join(ROOT, 'src/chunk-worker.js'), 'utf8');
@@ -47,7 +51,7 @@ const { GLASS, WALL } = new Function(`${cut('const GLASS = ', '\nconst ')}\n${cu
 if (!Array.isArray(GLASS) || !WALL[0]) throw new Error('워커 팔레트 형식이 예상과 다름');
 
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const toByte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+const toByte = v => Math.max(0, Math.min(255, Math.round(v * HLOD_DIM * 255)));
 
 const oldBuf = ab(path.join(CD, 'hlod.bin'));
 const blocks = decodeHLOD(oldBuf);
