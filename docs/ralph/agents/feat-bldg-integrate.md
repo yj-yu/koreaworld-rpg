@@ -2774,3 +2774,52 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - `stats()` 소비처: perf 게이트 `streamingIdle`(새 필드 안 읽음), HUD/디버그. `signFetching`은 근접 청크 수만큼 순회(촬영·stats 호출 때만).
 - morph `needsUpdate` 한 줄 공용부: 전봇대(`tr`, 1500행)·골목 화분(`tub`, 2000행)·동 번호(`mo` 11개, 800행) 세 레이어 모두 생성 직후 첫 렌더에 업로드(전엔 첫 배치 뒤). 텍스처 수·VRAM 총량은 같고 업로드 시점만 앞당김. 렌더 결과 불변(rebuild가 다시 needsUpdate).
 - 별건(A5by): 같은 계측에서 락 아래 비행은 cpuMax 0.6ms·스파이크 0(v1 fix-2). 이전 스파이크는 머신 부하 영향.
+
+## A5cb A5ca v3를 origin/main 5b6e7de2 기준으로 재작성 + 축약 짝 (사본, 커밋 안 함)
+
+5b6e7de2에는 v2만 들어 있다(`settled`·morph `needsUpdate` 없음). v2→v3 증분을 그대로 얹으면 totalJS +69B → 409,659B로 가드 초과(여유 10B). v3 루프를 줄이고 출력 동일 축약을 짝으로 붙였다.
+
+- 패치: `.agent-shots/a5ca/a5cb-v3-on-5b6e7de2.patch`. 5b6e7de2에 `git apply --check` 통과. main.js·streamer.js·street-props.js, +14/−21줄.
+- **v3 본체**(동작은 A5ca v3와 같음):
+  - `shot()` 정지 대기 루프를 짧게 씀. 6개 큐 개수의 합이 0인 상태를 연속 2회 보면 끝. 실제 경과 8초 상한, 반환 `settled: settled > 1`.
+  - `stats().zeroHitch.signFetching`.
+  - 전봇대 등 morph 텍스처 `needsUpdate`.
+- **축약 짝**(출력 동일): `stats()`에서 저장소 어디서도 안 읽는 필드 제거.
+  - 제거한 필드: `hlodMasked`, `hlodVisible`, `zeroHitch.maxUploadBytesCap`, `zeroHitch.p50CommitMs`, `activeJobs`, `zeroHitch.lastUploadBytes`.
+  - 읽는 곳이 없어 같이 지움: 변수 `lastUploadBytes`(대입·리셋만 있었음), HLOD `maskedCount` 카운터와 getter(위 두 필드만 썼음).
+  - 확인 범위: src·tests·scripts 전역 grep. stats 전체 객체는 테스트 오류 메시지 JSON과 `environment.js` `latestPerf.chunks`에만 쓰이고, 이 이름들을 읽는 곳은 없다.
+- 바이트(perf-static):
+
+  | | 값 |
+  |---|---:|
+  | 5b6e7de2 기준 | 409,590B |
+  | 패치 후 totalJS | 409,591B / 409,600B (여유 9B) |
+  | 부위별: v3 루프·반환 | +30B (v2 대비) |
+  | 부위별: signFetching | +21B |
+  | 부위별: needsUpdate | +6B |
+  | 부위별: 축약 | 약 −56B |
+  | 워커 | 15,702B (무변경) |
+
+  audit-conflicts 0. 워커 무변경.
+- 같은 판정·상수·변수를 공유하는 다른 기능: A5ca 목록과 같다. 추가로 HLOD `setChunkMasked`·`isChunkMasked`는 카운터만 빠지고 마스킹 동작은 무변경. perf 게이트가 읽는 stats 필드(`maxActiveJobs`·`terrainCached`·`abortedFetches`·`maxUploadBytes`·`p95CommitMs` 등)는 유지.
+- 전체 perf: 메인 스레드 런타임 변경이라 리드 push 배치에서 1회.
+
+## A5cc B71 짝 축약 — zero-hitch 죽은 코드 제거 −504B (기준 5b6e7de2 + A5cb, 사본, 커밋 안 함)
+
+- 패치: `.agent-shots/a5cc-shrink.patch`. `src/zero-hitch.js`만, −107줄. A5cb와 파일이 겹치지 않아 5b6e7de2에 단독으로도, A5cb와 함께도 `git apply --check` 통과.
+- 제거한 것:
+  - `zeroHitch.createCommitScheduler`(74줄, 옛 커밋 스케줄러 — 지금은 streamer `flushCommits`가 대신함), `zeroHitch.scoreChunk`, `zeroHitch.chunkInFrustum`(scoreChunk만 썼음).
+  - 이 셋만 쓰던 `_box`·`_minV`·`_maxV`.
+  - 반환 객체의 세 항목.
+- 출력 동일 근거:
+  - src·tests·scripts 전역 `grep -w` 결과, 세 이름은 zero-hitch.js 안의 정의·반환 객체에만 있다. 외부 호출, 구조분해, 테스트 사용 모두 없음.
+  - perf-budget이 zero-hitch를 언급하는 곳은 boot 청크 파일명 필터(212행)와 로그 문자열뿐이다. `zeroHitch.info`·`initTexture`·`prewarmShaders`·`updateLabels`·`cullChunkDetails`·`updateFrustum`·`disposeObject3D`·`createPlaceLabels`는 유지.
+  - `updateFrustum`이 계산하는 `_frustum`·`_camPos`는 라벨(updateLabels)이 계속 사용.
+- 바이트(perf-static): 5b6e7de2+A5cb 409,591B → **409,087B (−504B, 여유 513B)**. 워커 15,702B 무변경. audit-conflicts 0. 워커 무변경이라 worker-geometry 생략.
+- 같은 판정·상수·변수를 공유하는 다른 기능: `updateFrustum`/`_frustum`(라벨 시야 판정, streamer 2124행 호출)은 무변경. `CHUNK_SIZE`는 `cullChunkDetails`가 계속 사용. streamer의 자체 청크 점수·프레임 예산 커밋은 원래 이 함수들을 쓰지 않았다.
+- 검토했지만 넣지 않은 후보:
+  - streamer `disposePbrTextures`(외부 사용 0, 약 50줄): 금지 영역인 streamer 텍스처 코드라 제외. 리드 승인 시 추가 축약 가능.
+  - `arch()` 진단: ARCH 루프 영역이라 제외.
+  - `__game`의 미사용 멤버 16개(ensureFleet 등): 다른 에이전트 임시 스크립트·콘솔에서 쓸 수 있고 gzip 절감도 작아 제외.
+  - `isLowSpec` 람다 5중복 통합: 약 15B 예상, 보류.
+- 실수 기록: zero-hitch 단위 테스트를 찾으려던 루프가 `tests/perf-budget.mjs`를 perf-run.sh·락 없이 한 번 실행했다. 즉시 rc=1로 끝났고(브라우저 단계 전 종료로 보임) 남은 프로세스는 없다. 재실행하지 않았다.

@@ -140,7 +140,8 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (it.col) mesh.setColorAt(i, c.setRGB(...it.col));
     if (morph) { mo.morphTargetInfluences[0] = it[morph] ? 1 : 0; mesh.setMorphAt(i, mo); }
   };
-  if (morph) mesh.setMorphAt(0, mo); // count = maxCount인 지금 — setMorphAt은 첫 호출 때 그 순간 count 행으로 텍스처를 만든다
+  if (morph) mesh.setMorphAt(0, mo).morphTexture.needsUpdate = true; // count = maxCount인 지금 — setMorphAt은 첫 호출 때 그 순간 count 행으로 텍스처를 만든다
+  //   [BLDG-A5ca] needsUpdate: 새 DataTexture는 version 0이라 warm 첫 렌더에 올라가지 않고 첫 배치(rebuild) 뒤 렌더에 올라가 GPU 텍스처 수가 그때 +1(perf 아바타 54→55 간헐)
   mesh.count = 0;
   mesh.receiveShadow = shadow; // [BLDG-A5v] 실외기는 false
   if (col) mesh.setColorAt(0, c); // [BLDG-A5v] instanceColor 버퍼 maxCount로 미리 할당(간판·입간판, c = 흰색)
@@ -201,7 +202,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   function* near(tx, tz) { // [B26] 이웃 목록 복사·건물 격자·길 색인(단계마다 yield — 시간 분할)
     const roads = [], blds = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      roads.push(...roadsOf(tx + dx, tz + dz)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank && !b.ledge) blds.push(b); // [BLDG-A5bv] 병합: FUN-10 디딤판 제외(isBldg와 같음)
+      roads.push(...roadsOf(tx + dx, tz + dz)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank && !b.ledge) blds.push(...coll.quads(b)); /* [BLDG-A35b] 거르는 필드는 같은 건물 띠끼리 같아 묶음째 — 통과한(bx = 0) 묶인 띠는 예전 띠 항목들로 */ // [BLDG-A5bv] 병합: FUN-10 디딤판 제외(isBldg와 같음)
       yield;
     }
     const bAt = yield* gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);

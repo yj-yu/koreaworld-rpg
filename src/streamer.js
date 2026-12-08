@@ -115,6 +115,10 @@ export function coverAt(x, z) {
 
 export const bounds = () => ({ x0: G.x0, z0: G.z0, x1: G.x0 + (G.nx - 1) * G.cell, z1: G.z0 + (G.nz - 1) * G.cell });
 
+// [BLDG-A35b] 묶인 파라펫 띠(in, pts에 사각형 4점씩)를 예전 띠 항목들로 펼침 — 처음 쓸 때 한 번 펼쳐 그 객체에 캐시(q, 메인 스레드에서만: 워커→메인 복제는 묶인 채), 그 밖은 재사용 1칸 배열(할당 없음).
+//   펼친 항목은 예전 띠 객체와 필드·순서가 같아 push·roofAt 판정 본문과 다각형 소비자(지하철 역 여유·소품 건물 목록 — Q22 P2)가 예전 입력을 그대로 봄. 쓰는 쪽은 결과 배열을 곧바로 순회만(1칸 배열 재사용)
+const _one = [null];
+export const quadsOf = B => B.in ? B.q ||= Array.from({ length: B.pts.length / 8 }, (_, i) => ({ ...B, pts: B.pts.slice(i * 8, i * 8 + 8) })) : (_one[0] = B, _one);
 export function pointInPoly(x, z, flat) {
   let c = false; const n = flat.length / 2;
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -781,6 +785,7 @@ function slopeTop(b, x, z) {
 
 export class ChunkCollider {
   constructor() {
+    this.quads = quadsOf; // [BLDG-A35b] 소품 번들이 import 없이 쓰게(streetProps의 coll = 이 충돌체)
     this.byChunk = new Map();
     this._byNum = new Map();
     this._gNum = new Map(); // [BLDG-A5f] 지상 판정용: 옥상 부속(bx 보유 — 파라펫 띠·물탱크·옥탑방) 뺀 목록
@@ -814,8 +819,9 @@ export class ChunkCollider {
       for (let li = 0; li < lists.length; li++) {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
-          const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.ledge || b.bx !== undefined && y < (b.rt ?? b.top - 3) || y > slopeTop(b, p.x, p.z)) continue; // [BLDG-A23] ridge 없으면 slopeTop = b.top(위 y > b.top에서 이미 거름) → b.ridge && 가드 뺌 // [BLDG-A12] 옥상 부속(bx: 파라펫 띠·물탱크·옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상·낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이) · [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘)
+          const b0 = list[bi];
+          if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue; // [BLDG-A23] ridge 없으면 slopeTop = b0.top(위 y > b0.top에서 이미 거름) → b0.ridge && 가드 뺌 // [BLDG-A12] 옥상 부속(bx: 파라펫 띠·물탱크·옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상·낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이) · [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘) // [BLDG-A35b] 사전 검사 필드(bbox·top·ledge·bx·rt·slopeTop)는 같은 건물 띠끼리 같아 묶음째 거르고, 통과한 것만 펼침
+          for (const b of quadsOf(b0)) {
           const P = b.pts, n = P.length / 2;
           let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0; // [BLDG-A23] 같은 교차 판정식 재사용
           for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -844,6 +850,7 @@ export class ChunkCollider {
             p.x = qx + nx * (r + 0.01); p.z = qz + nz * (r + 0.01);
             hit = this._hit; hit.nx = nx; hit.nz = nz; hit.b = b; moved = true;
           }
+          }
         }
       }
       if (!moved) break;
@@ -868,7 +875,7 @@ export class ChunkCollider {
         if (b.ledge && (y === Infinity || y + step < b.lb)) continue;
         const top = b.ledge ? Mmin(b.top, b.lb + Mfloor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
         if (top > y + step || top <= best || b.in && y < Infinity) continue; // [BLDG-A12] 파라펫 띠(in)는 보행 차단 전용 — 착지 후보에서 빼 옥상 본체에 착지(낙하로 띠 윗면 +1m에 서지 않음, A11 콤보 부풀림·도장 +1m 해소). 시야 가림 검사(y=∞)는 그대로
-        if (pointInPoly(x, z, b.pts)) { best = top; this.lastRoof = b; } // [BLDG-A23] 같은 교차 판정식(위 pointInPoly) 재사용
+        for (const q of quadsOf(b)) if (pointInPoly(x, z, q.pts)) { best = top; this.lastRoof = q; break; } // [BLDG-A35b] 묶인 띠는 사각형마다(첫 일치 = 예전 첫 띠 항목, 같은 top이라 뒤 항목은 top <= best로 빠지던 것과 같음) // [BLDG-A23] 같은 교차 판정식(위 pointInPoly) 재사용
       }
     }
     return best;
@@ -893,7 +900,6 @@ function buildHLODMesh(scene, blocks) {
   const loadRefs = new Uint8Array(blocks.length);
   const masked = new Uint8Array(blocks.length);
   const chunkMasked = new Set();
-  let maskedCount = 0;
   const ckOf = (tx, tz) => (tx + 32768) * 65536 + (tz + 32768);
 
   for (let i = 0; i < blocks.length; i++) {
@@ -958,10 +964,8 @@ function buildHLODMesh(scene, blocks) {
       const o = idx * 16;
       if (flag) {
         for (let e = 0; e < 12; e++) if (e % 4 !== 3) arr[o + e] = 0;
-        maskedCount++;
       } else {
         for (let e = 0; e < 12; e++) arr[o + e] = baseMatrices[o + e];
-        maskedCount--;
       }
       ch = true;
       if (!fullPending) im.instanceMatrix.addUpdateRange(o, 16);
@@ -983,7 +987,6 @@ function buildHLODMesh(scene, blocks) {
     masked,
     setChunkMasked,
     isChunkMasked: (tx, tz) => chunkMasked.has(ckOf(tx, tz)),
-    get maskedCount() { return maskedCount; },
   };
 }
 
@@ -1355,7 +1358,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let lastCommitMs = 0, maxCommitMs = 0, overBudgetFrames = 0, lastCommitted = 0, totalCommitted = 0;
   // [SENTINEL-08b] 프레임당 신규 GPU 업로드 바이트 상한 (단일 항목이 상한보다 크면 그 프레임엔 그 1개만 커밋)
   const MAX_UPLOAD_BYTES_PER_FRAME = 1.5 * 1024 * 1024;
-  let lastUploadBytes = 0, maxUploadBytes = 0, commitFrames = 0, deferredByBytes = 0, disposedItems = 0, overCapMultiFrames = 0;
+  let maxUploadBytes = 0, commitFrames = 0, deferredByBytes = 0, disposedItems = 0, overCapMultiFrames = 0;
   const commitMsRing = new Float32Array(1024); // 커밋 프레임 소요 시간 (p95 산출용, 할당 0)
   let commitMsCount = 0;
   let skippedFastSigns = 0;
@@ -1912,7 +1915,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     lastCommitMs = +elapsed.toFixed(2);
     if (spikeLabel && budgetMs > 0 && elapsed > budgetMs) performance.measure(spikeLabel, { start: t0, end: t0 + elapsed });
     lastCommitted = committed;
-    lastUploadBytes = frameBytes;
     if (budgetMs > 0 && budgetMs < 50 && (committed > 0 || signWorked)) {
       if (elapsed > maxCommitMs) maxCommitMs = lastCommitMs;
       if (elapsed > budgetMs * 1.5) overBudgetFrames++;
@@ -2385,7 +2387,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     maxCommitMs = 0;
     overBudgetFrames = 0;
     skippedFastSigns = 0;
-    lastUploadBytes = 0;
     maxUploadBytes = 0;
     commitFrames = 0;
     deferredByBytes = 0;
@@ -2410,15 +2411,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       totalChunks: Object.keys(manifest.chunks).length,
       queued: chunkQueue.length + terrainQueue.length,
       inFlight: inFlight.size + terrainInFlight.size,
-      activeJobs,
       maxActiveJobs: MAX_ACTIVE_JOBS,
       commitQueueLen: commitQueue.length,
       abortedFetches,
       workers: poolSize,
       bytesFetched: totalBytesFetched,
       hlodBlocks: hlod ? hlod.blocks.length : 0,
-      hlodMasked: hlod ? hlod.maskedCount : 0,
-      hlodVisible: hlod ? (hlod.blocks.length - hlod.maskedCount) : 0,
       terrainLoaded: terrainLoaded.size,
       terrainCached: terrainDataCache.size,
       terrainTotal: terrainTileSet.size,
@@ -2431,16 +2429,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         lastCommitted,
         totalCommitted,
         skippedFastSigns,
-        lastUploadBytes,
         maxUploadBytes,
-        maxUploadBytesCap: MAX_UPLOAD_BYTES_PER_FRAME,
         commitFrames,
         deferredByBytes,
         overCapMultiFrames,
         disposedItems,
         pendingDisposals: pendingDisposals.length,
+        signFetching: [...loaded.values()].filter(e => e.signFetching).length, // [BLDG-A5ca] 다운로드 중인 지연 간판(shot 정지 조건)
         p95CommitMs: commitPercentile(0.95),
-        p50CommitMs: commitPercentile(0.5),
       },
     };
   }

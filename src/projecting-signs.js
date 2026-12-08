@@ -29,7 +29,7 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     const L = Math.hypot(f.bx - f.ax, f.bz - f.az);
     const ux = (f.bx - f.ax) / L, uz = (f.bz - f.az) / L, mx = (f.ax + f.bx) / 2, mz = (f.az + f.bz) / 2;
     const own = bAt(mx - f.nx * 0.3, mz - f.nz * 0.3).find(b => pip(mx - f.nx * 0.3, mz - f.nz * 0.3, b.pts));
-    if (!own || own.top - f.gc > 25) continue;
+    if (!own || own.k > 6 || own.top - f.gc > 25) continue; // [B68b] 공공(k=7) 상가 띠 면(main 유리 1층 복원, B68)엔 창 간판·차양·돌출 간판 없음 — main(de625302)엔 이 소품 자체가 없었고 9dce는 k=7 띠 제외
     const T = own.top - 0.5 - (own.ridge ? own.ridge[4] : 0); // [BLDG-A5aa] A5y nit 2: 간판·창 간판 윗끝 한계 = 처마 −0.5m(모임·박공지붕 top = 용마루 — civic-props와 같은 처마 식)
     // [BLDG-A5w] 2·3층 창 간판(B21 3위): 면 해시 g<0.5(50%)면 상가 띠 위 첫 층에 가로 색 시트, g<0.2면 그 위 층에도. 폭 min(L−2.4, 2+8g)m(면 가운데 — 모서리 돌출 간판 자리 비킴)·높이 1+g m
     //   층선은 실외기(wall-units)와 같은 격자(gc = 메인 스레드 H(꼭짓점 평균) — 워커 shop gc는 DEM 차이로 어긋남 · 층고 = (옥상−0.9−gc)/round(÷3.1)) — 시트 밑면 = max(상가 띠 위 st+0.1, 시트 최대 높이 안의 가장 높은 층선 L+0.8) — L의 실외기 띠(L+0.05~0.65) 위, 다음 층선 L+층고(≥2.4) 아래(시트 ≤1.5m)라 안 겹침, 위층은 층고씩
