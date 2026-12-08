@@ -133,3 +133,5 @@
 - [x] **[ARCH-7]** 잔여 아키타입 21~30 GLB 제작 및 Near/Mid 인스턴스 데이터 활성화. ARCH-4 안전 검사, ARCH-2b 공용 아틀라스 및 지붕 계약 검증. [생성 방법과 통과 동수](ARCHETYPES.md#arch-7-잔여-유형-glb와-인스턴스)
 
 - [x] **[ARCH-8]** 21m 이상 판상형·탑상형 아파트와 오피스 타워를 군집화하고, 전용 외벽·옥상 연출과 히어로 제외영역을 보호하는 Near/Mid 인스턴스 데이터를 생성했다. [모델 규격과 안전 검사 결과](ARCHETYPES.md#arch-8-고층-아파트오피스)
+
+- [~] (2026-12-08 23:01 +09:00 herdr-lead Codex, fix/win-paths) **[FIX-WIN]** 기존 Windows 체크아웃의 NPC JSON 무결성 검증 및 HLOD 재색칠 경로 수정.
