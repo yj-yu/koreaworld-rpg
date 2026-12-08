@@ -166,3 +166,26 @@ blender --background --python scripts/blender/gen_seoul_street_furniture.py
 blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
 ```
 
+## Blender 4.0.2 Seoul Residual Building Archetypes Pack (`public/models/arch/21.glb`–`30.glb`)
+
+Deterministic procedural building archetypes for `ARCH-6` residual clusters (`id: 21..30` in `public/data/building-archetypes.json`), generated headlessly in **Blender 4.0.2** under the repository's **ISC** license. All 10 GLBs share the single `arch_vc` material and existing `ARCH-2b` external `public/models/arch/atlas.png` (no new textures added; `1.glb`–`20.glb`, `atlas.png`, and `atlas.json` remain byte-identical). Each model enforces the `BatchedMesh` `ARCH-2/ARCH-3` contract: normalized `body` (`x, z ∈ [-0.5, 0.5]`, `y ∈ [0, 1]`, `bottomCenter`, long axis `+X`, front `+Z`), metric-height `roof` (`translation.y = 1`, `scaleY: false`), `maxFootprintOverhang = 0`, and `≤ 300` triangles, parsed at runtime by `src/glb-lite.js` (`parseGlbGeometries`). Silhouettes and rooftop features are illustrative Korean urban approximations, not building-register surveys.
+
+| Local File | Archetype & Key Architectural Features (`wallTile`) | Triangles (Body+Roof) | Size | SHA-256 | Generator Script & License |
+|---|---|---:|---:|---|---|
+| `public/models/arch/21.glb` | 직사각 외곽군 저층 주거 3층형 (`res-a`; granite plinth, recessed entry portal, 2F/3F stone string courses, 0.9 m parapet/coping + stair hatch + twin HVAC) | 194 (90+104) | 19,156 B (18.7 KiB) | `4c75f5adb8724f47b3d41094c92cd5bc68d2658e9f6bf9adba7f47aa5bc7ddb3` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/22.glb` | 직사각 외곽군 저층 주거 3층형 (`res-b`; recessed 1F piloti parking bay & 4 stone piers, side stair entry, balcony brow, 0.9 m parapet + sloped skylight + HVAC) | 196 (112+84) | 19,408 B (19.0 KiB) | `a1d4e27b547214d6e2767b703895ca33c70c0b8a5c5021c3815a4740a556774e` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/23.glb` | 직사각 외곽군 상업·미분류 3층형 (`office-ribbon`; 3-side recessed 1F shopfront arcade, signage fascia, corner pilasters, 0.9 m parapet + louver unit + twin HVAC) | 230 (128+102) | 22,264 B (21.7 KiB) | `006edf36760e484254fa25754a4b72b23b5d90cb7e2225d1f133eda1a361e990` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/24.glb` | 복합 외곽군 저층 주거 2층형 (`res-b`; 3.5% inset body for zero-overhang eaves, stone plinth & recessed porch, 2.0 m terracotta gable roof + rear chimney) | 114 (66+48) | 12,388 B (12.1 KiB) | `5f1f18178bd4fbcf72e15f4ce766456bd1742eba46e25739ec1176ea70e853ad` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/25.glb` | 직사각 외곽군 상업·미분류 4층형 (`office-grid`; 3-bay recessed stone 1F retail arcade, fascia, vertical pilasters & spandrels, 0.9 m parapet + twin HVAC enclosures) | 240 (156+84) | 23,120 B (22.6 KiB) | `7ace97c037c15d558291a5989267bee9106a436d79f47d9eea4667ade631f858` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/26.glb` | 장방형군 공동주택 13층형 (`apt`; 1F piloti + central lobby, 4-tier front/rear balcony slabs, side shear walls, 2.6 m twin elevator core penthouses w/ louvers) | 250 (142+108) | 23,984 B (23.4 KiB) | `c03b7f5b4ed6eb47cd199d273219513d4b4f7cadf7f9b21503abc12767d0ed87` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/27.glb` | 장방형군 교육 5층형 (`school`; recessed central portal, end stair frames, 4 horizontal classroom sunshade ledges, 0.9 m parapet + 2-row rooftop solar PV arrays + twin hatches) | 216 (114+102) | 21,368 B (20.9 KiB) | `89481fc143243d20100a519e5dfaa24a97133c9382c00eb5e78a7cf8022f25b5` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/28.glb` | 직사각 외곽군 공공·교통 3층형 (`office-grid`; 4-pier recessed civic colonnade, continuous stone pilasters & cornice, 0.9 m parapet + pyramid atrium skylight + louver unit) | 218 (136+82) | 21,388 B (20.9 KiB) | `b0650f92f4fab358c8ad8e94bc621a81f6ad5be6869df73cd80f92efd661b490` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/29.glb` | 직사각 외곽군 산업 2층형 (`industrial`; twin recessed roller-shutter loading bays w/ steel piers & metal visors, side entry, 2.0 m steel gable roof w/ clerestory ridge monitor) | 120 (98+22) | 12,976 B (12.7 KiB) | `cb27e5b813a196cd5add43ab0f5c34e6183cc86d9220f6f92a60298bfe4e29c7` | `scripts/blender/gen_arch_models.py` · ISC |
+| `public/models/arch/30.glb` | 직사각 외곽군 종교 4층형 (`church`; 2-story recessed sanctuary portal, vertical stone buttresses, bronze cross relief, 0.9 m stone parapet + central skylight lantern) | 216 (120+96) | 21,052 B (20.6 KiB) | `7e8083f90207d2ecd85c6c46f1e7c95a0778fb0970e7cf599cb0ef800b4b8c6b` | `scripts/blender/gen_arch_models.py` · ISC |
+
+**Residual Archetype Pack Total (`21.glb`–`30.glb`):** `197,104 B` (`192.5 KiB`, 10 GLBs, `114–250` tris each, `0` footprint overhang). Reproducible build command (Blender 4.0.2):
+```bash
+blender --background --factory-startup --python scripts/blender/gen_arch_models.py -- --ids 21-30
+```
+
+
