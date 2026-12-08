@@ -9,7 +9,7 @@
 // 메시: 본체(0.8×0.6×0.3m) + 팬 그릴 판 + 철제 삼각 받침 2장 병합 InstancedMesh 1개(DC +1), 기본 MeshLambertMaterial(vertexColors), 셰이더 0
 // 워커 바이트 0. [B8] 배치는 생성기(건물마다 yield) — 공용부가 프레임당 3ms(저사양 2ms)까지만 진행해 큰 청크(원본 최대 13~15ms)도 여러 프레임에 나눔
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts, Mmax, Mround, Mabs } from './street-props.js';
+import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts, Mmax, Mround, Mabs, Matan2 } from './street-props.js';
 import { rnd } from './rooftop-props.js'; // [BLDG-A5af] 워커 건물 해시(hr)와 같은 정수 해시
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -45,7 +45,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       const mx = xi + dx / 2, mz = zi + dz / 2;
       const facing = [4, 8].some(e => roadAt(mx + nx * e, mz + nz * e, 0, 6));
       const p = facing ? 0.55 : 0.2, bays = Mmax(1, Mround(L / 3.3));
-      const yaw = Math.atan2(nx, nz);
+      const yaw = Matan2(nx, nz);
       for (let f = 1; f < rows; f++) {
         const y = gc + f * fh + 0.05; // 본체 0.05~0.65m: 창 아래를 거의 가리지 않음
         if (facing && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠·차양 높이 피함

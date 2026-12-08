@@ -9,7 +9,7 @@
 //   실외기 점유 원: 충돌체가 없어 워커와 같은 해시 규칙으로 다시 계산. 다른 건물 판정은 같은 청크가 아니라 이웃 3×3 충돌체 건물로(경계 근처에서 조금 더 엄격)
 // 메시: 단위 상자(밑면 없음, 윗면 0.8배 — 워커 box와 같은 음영) InstancedMesh 1개(DC +1) + instanceColor, 반경 450m(저사양 300m)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, run, ring, edge, segD } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge, segD, Mhypot, Matan2, Mfloor } from './street-props.js';
 
 export const lin = c => c.map(v => Math.pow(v, 2.2)); // [BLDG-A5i] civic-props와 공용
 const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
@@ -48,20 +48,20 @@ export function* placeRooftopSteps({ coll: list, bAt, H: heightAt }) {
     //   띠 가운데 점이 풋프린트 0.1m 안 · 다른 건물 밖일 때만
     if (b.k === 1 && h >= 60) for (let i = 0; i < n; i++) {
       const [ax, az, dx, dz, L] = edge(P, i, n), x = ax + dx / 2 - dz / L * D * 0.4, z = az + dz / 2 + dx / L * D * 0.4;
-      if (L > 2 && insideWithMargin(P, n, x, z, 0.1) && !inR(x, z, 0)) out.push({ x, y: top, z, yaw: Math.atan2(-dz, dx), s: [L - 0.8, 2.5, 0.25], col: CR });
+      if (L > 2 && insideWithMargin(P, n, x, z, 0.1) && !inR(x, z, 0)) out.push({ x, y: top, z, yaw: Matan2(-dz, dx), s: [L - 0.8, 2.5, 0.25], col: CR });
     }
     if (g >= 0.2 || Math.abs(s) * 0.5 < 40) continue; // [BLDG-A18] 크라운 뒤로 옮김(앞 const들은 부수효과 없음 → 기존 출력 같음)
     if (b.k !== 2 || h < 6 || h >= 20) continue; // [재리뷰 important 4] 충돌체 용도 k=2(다세대)만 — 물탱크 시도 추론 폴백 제거
     // 점유 원: 중앙 코어 근사 · 물탱크 · 옥탑방 · 실외기(워커와 같은 순서)
-    const O = [[cx, cz, Math.min(b.x1 - b.x0, b.z1 - b.z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, c, q]) => Math.hypot(x - a, z - c) > q + r);
+    const O = [[cx, cz, Math.min(b.x1 - b.x0, b.z1 - b.z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, c, q]) => Mhypot(x - a, z - c) > q + r);
     for (const p of own) if (p.tank) O.push([(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0]);
     for (const p of own) if (!p.tank && Math.abs(p.top - top - 2.4) < 1e-6) O.push([p.x0 + 2.6, p.z0 + 2.6, 2.6]);
     if (hr(23, 29) < 0.35) { // [BLDG-A19] 0.35 = 워커 ROOFTOP_AC_P(리터럴로)
-      const vj = Math.floor(hr(31, 37) * n), qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
+      const vj = Mfloor(hr(31, 37) * n), qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
       if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45) && fr(qx, qz, 0.6)) O.push([qx, qz, 0.6]);
     }
-    const [ax, az, dx, dz, L] = edge(P, Math.floor(g * 5 * n), n), ux = dx / L, uz = dz / L;
-    const yaw = Math.atan2(-uz, ux);
+    const [ax, az, dx, dz, L] = edge(P, Mfloor(g * 5 * n), n), ux = dx / L, uz = dz / L;
+    const yaw = Matan2(-uz, ux);
     const ok = (t, d, r) => { const x = ax + ux * t - uz * D * d, z = az + uz * t + ux * D * d; return insideWithMargin(P, n, x, z, r + 0.25) && !inR(x, z, r) && fr(x, z, r) && [x, z]; };
     // [BLDG-A19] 화분·대야·평상 공용 push(q = ok 결과 또는 false)
     const put = (q, [w, h, d, col]) => q && out.push({ x: q[0], y: top, z: q[1], yaw, s: [w, h, d], col });
