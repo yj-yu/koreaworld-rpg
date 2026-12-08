@@ -12,6 +12,7 @@ import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
 import { loadGlbGeometries } from './glb-lite.js';
+import { createShellPool } from './shell-pool.js'; // [ARCH-3d]
 const { hypot: Mhypot, min: Mmin, floor: Mfloor, round: Mround } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
@@ -1174,6 +1175,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const _camDirScratch = new THREE.Vector3();
 
   const collider = new ChunkCollider();
+  // [ARCH-3d] 청크 셸(벽·디테일·유리·상가 띠·도로) 멀티 드로우 풀 — ?pool=0이면 기존 청크별 메시
+  const shell = /[?&]pool=0/.test(globalThis.location?.search || '') ? null : createShellPool(root, scene);
+  const shellFree = g => { for (const h of g.userData.shell || []) shell.free(h); };
   // [ARCH-3] ?arch=1: arch-inst 후보는 워커가 렌더 메시만 생략 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
   const ARCH_ON = /[?&]arch=1/.test(globalThis.location?.search || ''), archChunks = new Map();
   let archDirty = false, archMod = null;
@@ -1215,6 +1219,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const g = new THREE.Group(), near = built.lod === 'near', sh = shadowsEnabled;
     const add = (k, mat, cast, recv) => {
       if (!built[k]) return null;
+      if (shell) { // [ARCH-3d] 공유 멀티 드로우 풀로. 상가 띠·도로는 street-props가 읽는 비렌더 프록시 메시(layers 0), 나머지는 visible 프록시만
+        const ro = k === 'shop' || k === 'road', px = ro ? new THREE.Mesh(makeGeo(built[k]), mat) : new THREE.Object3D();
+        const h = shell.add(k === 'det' ? 'wall' : k, mat, !!recv, !!cast, built[k], px);
+        if (h) {
+          if (ro) px.layers.mask = 0;
+          (g.userData.shell ||= []).push(h);
+          g.add(px);
+          return px;
+        }
+      }
       const m = new THREE.Mesh(makeGeo(built[k]), mat);
       if (cast) m.castShadow = true;
       if (recv) m.receiveShadow = true;
@@ -1487,6 +1501,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     root.add(group);
     if (prev) {
       root.remove(prev.group);
+      if (shell) shellFree(prev.group);
       deferDispose(prev.group, entry.immediate);
     }
     loaded.set(key, {
@@ -1921,6 +1936,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (farUnpinned(cMid(entry.tx), cMid(entry.tz), lodCfg.evictR)) {
         cancelSignTask(key);
         root.remove(entry.group);
+        if (shell) shellFree(entry.group);
         deferDispose(entry.group); // [SENTINEL-08b] 지오메트리·인스턴스 단위로 쪼개 flushCommits 예산 안에서 해제
         loaded.delete(key);
         if (hlod) hlod.setChunkMasked(entry.tx, entry.tz, false);
@@ -2136,6 +2152,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   return {
     root, terrainGroup, mats, hlod, collider,
+    shell: () => shell?.stats() || null, // [ARCH-3d] 진단
     arch: () => ({ chunks: archChunks.size, ...(archMod?.stats() || { on: ARCH_ON }) }), // [ARCH-3] 진단
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
