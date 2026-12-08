@@ -393,6 +393,7 @@ function buildChunkMesh(buf, lod, skip) {
   // [BLDG-B] 설치점이 모두 도로 밖이고 어느 건물 풋프린트(자기 포함)에도 안 들어가는지 — 캐노피·게양대 생략 판정 ([BLDG-A5] 격자 inB 재사용, 결과 동일)
   for (const b of ch.buildings) {
     bIdx++;
+    // [BLDG-C77b] 출력 동일 축약(C77b 짝): 이 루프의 k(건물 용도, 디코더 getUint8 → 항상 수) 비교 === / !== → == / != · 아래 dobongsan ch.tx 비교·도로 c === 0(r.c 수, 두 곳)도 같은 이유 — 같은 타입이라 결과 같음, 전 청크 출력 해시 동일로 확인
     const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
     const P = b.pts, n = P.length >> 1;
     if (n < 3) continue;
@@ -428,49 +429,49 @@ function buildChunkMesh(buf, lod, skip) {
     const base = gmin - 1.2, top = max(min(gsum / n, gc) + h, gmax + 2.6);
     const r = hr(3, 3), r2 = rR(cz * 5, cx * 2);
     const ov = !palaceGate && !isFill && BLDG_COL.find(c => (cx - c[0]) ** 2 + (cz - c[1]) ** 2 < c[2]);
-    const glass = ov ? ov[12] === 4 : !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
+    const glass = ov ? ov[12] == 4 : !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const roofIdx = unpackRoofIndex(b.flags);
     // [BLDG-C36·C36b] 한옥 기와지붕을 실제로 얹는 동(gw — 아래 C26b 형태 판정) 외벽 = 흰 회벽, 건물 해시 r로 lin 전 sRGB에서 −0~0.05(선형 밝기 기준 최대 약 12% 어둡게 — (0.81/0.86)^2.2 ≈ 0.877, BLDG-A5bd) 변주 —절차적 추정(실제 한옥 외벽 재료 데이터 아님, 지붕 형태 판정과 같은 대상만 골라 흰 벽·한옥 지붕을 일치)
-    const roofIsGiwa = palaceGate || (k === 2 && 33025 >> roofIdx & 1); // [BLDG-A5be] roofIdx ∈ {0, 8, 15} 비트 마스크(1 + 2⁸ + 2¹⁵ = 33025, 출력 동일) — 전제: roofIdx < 32(시프트는 하위 5비트만 봄). 팔레트는 0~15뿐이고 전 청크 실측 1~15
+    const roofIsGiwa = palaceGate || (k == 2 && 33025 >> roofIdx & 1); // [BLDG-A5be] roofIdx ∈ {0, 8, 15} 비트 마스크(1 + 2⁸ + 2¹⁵ = 33025, 출력 동일) — 전제: roofIdx < 32(시프트는 하위 5비트만 봄). 팔레트는 0~15뿐이고 전 청크 실측 1~15
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5; // [BLDG-C25·C26b] 한옥 지붕 판정(외벽색에 쓰려고 앞으로 옮김, 식 불변) — gA·gB OBB 반길이·반폭, |s| = 면적×2
     // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
-    // 유리 커튼월·채움·흥례문·21m 이상(고층 외벽 셰이딩 경로 Push7 담당)은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
+    // ARCH v2는 감사한 고층만 마스크에 포함한다. 기존 전용 외벽·유리·랜드마크 veto도 유지한다.
     // [BLDG-A5bv·C60] 병합: 기와 한옥(gw)도 교체 제외(veto — 기와지붕·회벽 유지, 그래서 판정을 gw 계산 뒤로), 생략 경로 충돌체에도 k·gw(통합본 소품 isBldg·k 판정·한옥 지붕 콤보가 읽음)
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!ov && !glass && !palaceGate && !isFill && !gw && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
+      if (!ov && !glass && !palaceGate && !isFill && !gw) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
       veto.push(bIdx);
     }
     const tw = (hr(17, 19) - .5) * -.04, tv0 = .93 + r2 * .14, ac0 = ov && ov.slice(9, 12), dm = ov ? ov[13] : 0;
     const wc = ov ? ov.slice(3, 6) : lin(palaceGate ? [.47, .23, .17] : gw ? [.86, .84, .78].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => min(1, max(0, v * tv0 + (i - 1) * tw))));
     const ovDet = ov && ov[12] < 4 ? 5000 + ov[12] * 1000 : 0;
-    let rc = ov && ov[6] >= 0 ? ov.slice(6, 9) : lin(palaceGate ? [.22, .23, .24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = .93 + hr(7, 7) * .14) => min(1, v * t)) : k === 2 && r > .35 ? ROOF[1 + fl(rnd(round(cz), 7) * 2)] : ROOF[r > .7 ? 3 : 0]);
+    let rc = ov && ov[6] >= 0 ? ov.slice(6, 9) : lin(palaceGate ? [.22, .23, .24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = .93 + hr(7, 7) * .14) => min(1, v * t)) : k == 2 && r > .35 ? ROOF[1 + fl(rnd(round(cz), 7) * 2)] : ROOF[r > .7 ? 3 : 0]);
     const W = (glass && isNear) ? glassB : wallB;
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
-    const bay = glass || (k === 6 && h >= 12) ? 1.6 : k === 1 ? 3.0 : k === 4 ? 3.3 : (k === 3 ? 3.6 : 3.3) * (0.8 + 0.35 * hr(13, 13));
-    const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
-    const shopOK = !palaceGate && isNear && (h >= 6.5 || k === 3 && abs(s) > 60) && (k & 3) > 1; // [B68] 병합: main처럼 공공(k=7)도 길가 1층 유리 상가 띠(B43 제외 철회 — 병합본에서 main 1층 유리가 사라지던 회귀, C71b) · 허용 2·3·6·7 · [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터) · [B38] 상업(k=3)은 1층도 · [B39] bbox 30㎡ 이하(매점·초소·부속 상자) 제외 · [BLDG-A5ax] bbox 대신 실면적 |s|/2 > 30(기운 동은 bbox가 최대 2배 — A5aw nit 4) — h ≥ 3 대신(1층 기본 3.5m라 h < 3 대상 0동, 출력상 −174동) — 길가 1층 상가 앞면, 띠 위끝은 아래 st에서 옥상 0.6m 아래로 제한(절차적 추정 · k=3에 미분류 기본값이 섞여 길가 창고·부속동에도 붙을 수 있음) · [B43] 공공(k=7) 제외는 B68에서 철회((k & 3) > 1 = 1·4·5 제외, main과 같은 범위)
+    const bay = glass || (k == 6 && h >= 12) ? 1.6 : k == 1 ? 3.0 : k == 4 ? 3.3 : (k == 3 ? 3.6 : 3.3) * (0.8 + 0.35 * hr(13, 13));
+    const floor = glass ? 3.8 : k == 4 || k == 7 ? 3.6 : k == 1 ? 2.9 : 3.1;
+    const shopOK = !palaceGate && isNear && (h >= 6.5 || k == 3 && abs(s) > 60) && (k & 3) > 1; // [B68] 병합: main처럼 공공(k=7)도 길가 1층 유리 상가 띠(B43 제외 철회 — 병합본에서 main 1층 유리가 사라지던 회귀, C71b) · 허용 2·3·6·7 · [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터) · [B38] 상업(k=3)은 1층도 · [B39] bbox 30㎡ 이하(매점·초소·부속 상자) 제외 · [BLDG-A5ax] bbox 대신 실면적 |s|/2 > 30(기운 동은 bbox가 최대 2배 — A5aw nit 4) — h ≥ 3 대신(1층 기본 3.5m라 h < 3 대상 0동, 출력상 −174동) — 길가 1층 상가 앞면, 띠 위끝은 아래 st에서 옥상 0.6m 아래로 제한(절차적 추정 · k=3에 미분류 기본값이 섞여 길가 창고·부속동에도 붙을 수 있음) · [B43] 공공(k=7) 제외는 B68에서 철회((k & 3) > 1 = 1·4·5 제외, main과 같은 범위)
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     // [T35] 외벽(코핑 제외) 높이를 정수 층으로 나눠 창문 줄이 맨 위에서 잘리지 않게 층고 보정 (±층고 절반 이내)
     const facadeTop = detailFacade ? top - COPING_H : top, facadeH = facadeTop - gc;
     const rows = max(1, round(facadeH / floor));
     const floorA = k == 2 && h < 6 && facadeH < 3.96 && facadeH > 2.4 ? floor : facadeH > floor * 0.6 ? facadeH / rows : floor; // [BLDG-A5br] 경계 3.96·2.4(A5bq nit 1·2): 창 v 0.28~0.77·2층 유리 v 1.28 × 3.1 = 0.87~2.39m·3.968m — 외벽 2.4m 이하(창 위끝 잘림 9동)·3.96m 이상(2층 유리 ≤ 3.2cm 띠 346동)은 옛 층고 그대로 · [B52] 6m 미만 k=2 단층(외벽 4m 미만) 층고 = floor(3.1) 그대로 — 한 층을 외벽 높이(약 3.5m)로 늘려 창 1.72m·창턱 0.98m '상가 창'이던 것을 창 1.52m·창턱 0.87m 주택 창으로(4m 이상은 그대로: 지붕선에 잘린 2층 창 방지), 절차적 추정
     // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽
-    const slabW = k === 1 && h >= 15 && !glass && n >= 4 && w1 - w0 > 4 && (a1 - a0) / (w1 - w0) >= SLAB_ASPECT ? w1 - w0 : 0; // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽 · [BLDG-C26] 축·범위는 위 공용 계산
-    const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
+    const slabW = k == 1 && h >= 15 && !glass && n >= 4 && w1 - w0 > 4 && (a1 - a0) / (w1 - w0) >= SLAB_ASPECT ? w1 - w0 : 0; // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽 · [BLDG-C26] 축·범위는 위 공용 계산
+    const balc = detailFacade && k == 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
     // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30% · [BLDG-C26] Near(detailFacade)·Mid 조건 합침: h≥9 아래에서 detailFacade = isNear && (!isFill && !roofIsGiwa && top−base>6)라 두 갈래의 합 = 괄호 없는 공통 조건(같은 판정)
     let hipRise = 0; // [BLDG-C19] 모임지붕 판정을 Near·Mid 공통으로(Mid 조건 = detailFacade에서 isNear만 뺀 것) — Mid에도 같은 모임지붕을 지어 C16 !hipRise 색 판정과 지붕 형태가 LOD 사이에서 같아짐(4차 재리뷰 important 2, Mid 이음매 약 1.07만 동)
-    const gable = k === 6 && !glass && isNear && !isFill && h > 3 && h < 12 && n === 4; // [T48] 저층 공장 박공지붕 · [B41] 하한 4 → 3m 초과(1층 기본 3.5m 창고 포함, 절차적 추정 — '>= 3'과 같은 대상, 이 표기가 gzip −B)
-    if (gable || (k === 2 && !glass && !isFill && !roofIsGiwa && top - base > 6 && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
+    const gable = k == 6 && !glass && isNear && !isFill && h > 3 && h < 12 && n === 4; // [T48] 저층 공장 박공지붕 · [B41] 하한 4 → 3m 초과(1층 기본 3.5m 창고 포함, 절차적 추정 — '>= 3'과 같은 대상, 이 표기가 gzip −B)
+    if (gable || (k == 2 && !glass && !isFill && !roofIsGiwa && top - base > 6 && h >= 9 && h < 20 && n === 4 && hr(5, 5) < HIP_P)) {
       // [BLDG-A5s] 네 모서리 검사(every) · [BLDG-C26] 변 길이는 첫 루프 EL(같은 식), 모서리 i에서 변 i만 4m 검사(네 모서리가 네 변을 한 번씩 = 원래 두 변 검사와 같은 판정)
       if ([0, 1, 2, 3].every((i, _, A, a = (i + 3) % 4, b = (i + 1) % 4) => EL[i] >= 4 && abs((P[i * 2] - P[a * 2]) * (P[b * 2] - P[i * 2]) + (P[i * 2 + 1] - P[a * 2 + 1]) * (P[b * 2 + 1] - P[i * 2 + 1])) <= 0.17 * EL[a] * EL[i]))
         hipRise = min(gable ? 2 : 2.4, min(EL[0], EL[1]) * (gable ? 0.15 : 0.3)); // [B44] 출력 동일 축약: min(상한, 짧은 변 × 기울기) 한 식
     }
     // [BLDG-C16] 저층 주거(k=2, 15m 미만 — 저층 아파트 규칙과 같은 경계, 정확히 15m인 839동 0.18% 제외) 평지붕 옥상 = 서울 주택가 녹색 우레탄 방수 — 정사영상 육안 추정(실측 아님) 60~70%:
     //   보정 팔레트(T14 calibrated-estimate)가 녹색(1·2)인 것 + 나머지 평지붕(3·5·6·7 — 저층 k=2 평지붕에 쓰이는 색은 이 6개뿐)의 해시 28% → 약 66%, 채도 낮은 2톤, 그 밖은 기존 색. 모임지붕·기와 제외
-    if (k === 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(ROOF[roofIdx % 2 + 1]); // [BLDG-C44] 선택 해시 = r의 외벽색 칸(WALL[2] 9색 → floor(r × 9)) 안 소수부 r × 9 % 1 — 외벽색과 독립(유리 동은 GLASS 팔레트라 칸이 다르지만 28% 균등은 같음, A5bh nit 1)(B46: r 그대로면 색 0~2 녹색 84%·나머지 46% → 색마다 66%), 녹색 동 수 거의 같음(−0.08%). r2(B47 필로티)와 별개 · 톤은 보정 팔레트 번호 홀짝(1·3·5·7 → ROOF[2], 2·6 → ROOF[1]). 톤 = 기존 ROOF[1] 청록회 #5c856b · ROOF[2] 연두회 #6b947a(채도 0.31·0.28, 팔레트 1번 #2d6e57은 0.59)
-    const piloti = k === 2 && r2 < PILOTI_P && !glass && detailFacade && h >= 9 && h < 20; // [B47] 필로티 선택 해시 r → r2(외벽색 floor(r·9)과 같은 r을 쓰던 결합 제거 — 색 0~3 전부·5~8 전무이던 것이 색마다 약 50%. C44 녹색 옥상 r·9%1과도 다른 해시), 절차적 추정
-    const lr = !hipRise && (k === 2 || k === 1 && h < 15) && h < 20, para = detailFacade && !glass && lr && h >= 9; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
+    if (k == 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(ROOF[roofIdx % 2 + 1]); // [BLDG-C44] 선택 해시 = r의 외벽색 칸(WALL[2] 9색 → floor(r × 9)) 안 소수부 r × 9 % 1 — 외벽색과 독립(유리 동은 GLASS 팔레트라 칸이 다르지만 28% 균등은 같음, A5bh nit 1)(B46: r 그대로면 색 0~2 녹색 84%·나머지 46% → 색마다 66%), 녹색 동 수 거의 같음(−0.08%). r2(B47 필로티)와 별개 · 톤은 보정 팔레트 번호 홀짝(1·3·5·7 → ROOF[2], 2·6 → ROOF[1]). 톤 = 기존 ROOF[1] 청록회 #5c856b · ROOF[2] 연두회 #6b947a(채도 0.31·0.28, 팔레트 1번 #2d6e57은 0.59)
+    const piloti = k == 2 && r2 < PILOTI_P && !glass && detailFacade && h >= 9 && h < 20; // [B47] 필로티 선택 해시 r → r2(외벽색 floor(r·9)과 같은 r을 쓰던 결합 제거 — 색 0~3 전부·5~8 전무이던 것이 색마다 약 50%. C44 녹색 옥상 r·9%1과도 다른 해시), 절차적 추정
+    const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = detailFacade && !glass && lr && h >= 9; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
     let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k !== 1 && k !== 2 && (glass || k === 3 || k === 7));
@@ -483,26 +484,28 @@ function buildChunkMesh(buf, lod, skip) {
       const ux = dx / L, uz = dz / L, ep = (t, o) => [xi + dx * t + nx * o, zi + dz * t + nz * o]; // [BLDG-A5b] 변 위 t 지점에서 바깥 o m (nx,nz는 아래에서 확정 후 호출)
       let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
       const shade = 0.9 + 0.1 * abs(nx);
-      const bays = max(1, round(L / (k === 4 && nz < -.5 ? 1.6 : bay) * (gw + 1))), u0 = round(per), u1 = u0 + bays; // [BLDG-C37] 한옥 지붕 동(gw)은 칸 폭 절반·밀도 2배(반올림을 2배 뒤에 해 짧은 변도 0.5칸 조각 없이 정수 칸, 비대상은 ×1이라 불변) — 창살창 근사, 절차적 추정(실제 창호 근거 아님. 진짜 창살 무늬는 streamer 창 텍스처 몫) // [B44] 학교(k=4) 북향 면(nz < −0.5) = 복도 창 띠(창 간격 1.6m — 12m+ 공장 띠창과 같음) · '남향 교실·북측 복도' 배치 관행 절차적 추정(개별 학교 실측 아님)
+      const bays = max(1, round(L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1))), u0 = round(per), u1 = u0 + bays; // [BLDG-C37] 한옥 지붕 동(gw)은 칸 폭 절반·밀도 2배(반올림을 2배 뒤에 해 짧은 변도 0.5칸 조각 없이 정수 칸, 비대상은 ×1이라 불변) — 창살창 근사, 절차적 추정(실제 창호 근거 아님. 진짜 창살 무늬는 streamer 창 텍스처 몫) // [B44] 학교(k=4) 북향 면(nz < −0.5) = 복도 창 띠(창 간격 1.6m — 12m+ 공장 띠창과 같음) · '남향 교실·북측 복도' 배치 관행 절차적 추정(개별 학교 실측 아님)
       let lo = base;
-      if (shopOK && L >= 3) {
+      // [BLDG-C78] 면 역할(맞벽·4m 이내 좁은 측면, C76b·C77b 판정)을 상가 띠보다 먼저: 주택·다세대(k=2) 면이 이웃 벽 2~4m 앞이면 1층 상가 띠(유리·간판) 생략 — 이웃 벽을 마주 보는 가게 정면 결함(망원·신림·상계·북촌·성북·영등포 k=2 상가 면의 7~24%). 같은 pw가 아래 sideWall(무창)
+      const pw = k == 2 && [2, 4].some(o => inB(...ep(.25, o)) && inB(...ep(.75, o)));
+      if (shopOK && L >= 3 && !pw) {
         const mx = (xi + xj) * 0.5, mz = (zi + zj) * 0.5;
         // [T53] 다세대(k=2)는 c≤3 도로에 면하거나 건물 해시 22%만 상가 띠 — 골목 1층은 대부분 공동현관·필로티(절차적 추정)
         const fr = (f, d, p = 2) => f(mx + nx * d, mz + nz * d, p); // [BLDG-A5] 외벽 법선 앞 d m 도로 샘플
-        if ((k !== 2 || fr(mainSt, 4) || fr(mainSt, 10) || hr(11, 11) < 0.22) && (fr(street, 4) || fr(street, 10) || fr(street, 16, 1))) {
+        if ((k != 2 || fr(mainSt, 4) || fr(mainSt, 10) || hr(11, 11) < 0.22) && (fr(street, 4) || fr(street, 10) || fr(street, 16, 1))) {
           const sc = lin(SIGN[fl(rR(mx, mz) * SIGN.length)]);
           const st = min(gc + 4.2, top - .6, facadeTop), b0 = max(base, gc), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV; // [B22] 띠는 max(base, st − SHOP_H)부터(v ≥ 0 — 경사지에서 기초 벽에 띠 무늬가 한 번 더 나오던 텍스처 반복 결함) · [B38] st ≤ 옥상 − 0.6m(1층 상가 띠가 지붕을 뚫지 않게 — 기존 6.5m+ 건물은 경사지 19면만 해당) · [BLDG-A5ax] ≤ facadeTop도(detailFacade면 top − 0.9: 띠가 coping 띠·뒤집힌 외벽 0.3m와 겹쳐 깜빡이던 20면, A5aw nit 2 — h < 6은 facadeTop = top이라 같음)
           // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 상가 재질(밤 발광) 대신 외벽 무창 텍셀(0.06, 야간 발광 맵 검정) 두 띠 — 회색 셔터판 + 밝은 간판대
-          if (k === 6) {
+          if (k == 6) {
             wq(wallB, xi, zi, xj, zj, base, st - 1.1, nx, nz, 0.2, 0.21, 0.22); wq(wallB, xi, zi, xj, zj, st - 1.1, st, nx, nz, 0.5, 0.5, 0.48);
             // 셔터 칸 사이 기둥(상가 텍스처와 같은 약 4.5m 칸): 폭 0.36m 어두운 띠, 외벽에서 0.03m 띄워 깜박임 방지
             for (let f = 1; f < sb; f++) wq(wallB, ...ep(f / sb - 0.18 / L, 0.03), ...ep(f / sb + 0.18 / L, 0.03), base, st - 1.1, nx, nz, 0.03, 0.03, 0.03); // [B50] 출력 동일 축약: 셔터 기둥 a·c 변수 인라인
           } else {
-            quad(shopB, [[xi, b0, zi, 0, vb], [xj, b0, zj, sb, vb], [xj, st, zj, sb, 1 + lightV], [xi, st, zi, 0, 1 + lightV]], nx, 0, nz, ...sc);
+            quad(shopB, [[xi, b0, zi, u0, vb], [xj, b0, zj, u0 + sb, vb], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, 0, nz, ...sc);
             wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0);
           }
           lo = st;
-          if (k === 3 && h >= 12 && h < 26 && n < 6 && r2 > 0.8) { // [BLDG-A] 상업 길가 면: 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정 // [B50] 출력 동일 축약: 옥상 간판 틀 조건(h·n·r2)을 바깥 if로(w·px·pz는 순수 계산)
+          if (k == 3 && h >= 12 && h < 26 && n < 6 && r2 > 0.8) { // [BLDG-A] 상업 길가 면: 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정 // [B50] 출력 동일 축약: 옥상 간판 틀 조건(h·n·r2)을 바깥 if로(w·px·pz는 순수 계산)
             const w = min(L * 0.6, 8), px = mx - nx * 0.6, pz = mz - nz * 0.6;
             // [B32] 면 전체 차양(간판색, k=3 면 70%) 제거 — 상가 칸 차양으로 대체(projecting-signs.js, 모든 상가 띠 면의 일부 칸·띠와 다른 색)
             // [BLDG-A3] 간판: 판 네 모서리(다리 바깥 모서리 포함)가 지붕 안일 때만
@@ -511,7 +514,7 @@ function buildChunkMesh(buf, lod, skip) {
         }
       }
       // [BLDG-A5bv] 병합: main T58 공장 화물 셔터 슬랫(a4b2e78f)은 통합본 T58(c0f2cc10, 상가 띠 k=6 셔터 두 띠)과 같은 기능 중복이라 통합본 것만 유지(같은 면 겹침 방지)
-      const sideWall = k == 2 && inB(...ep(.25, 2)) && inB(...ep(.75, 2)) || slabW > 0 && abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25; // [BLDG-C76] 면 역할: 주택·다세대(k=2) 면 25·75% 지점 바깥 2m가 둘 다 이웃 건물 안 = 맞벽(이웃 벽 2m 이내) 옆면 → 무창 측벽 경로 재사용(창 텍셀 0.06·톤 0.94·창 수 제외). 기준은 ai-cx1 X29(475만 변, 25·50·75% 중 2점 이상 ≤2m = 맞벽 후보 k=2 20.1%)의 2점 근사 — 이격 거리·창 유무는 절차적 추정, 정면·뒷면은 그대로
+      const sideWall = pw || slabW > 0 && abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25; // [BLDG-C77b] 맞벽(2m, C76b) + 좁은 측면 중 이웃 4m 이내도 무창 — X29 좁은 측면(2~6m)의 약한 축소를 '적용 범위 4m'로(6m 전체·절반 창 덧판은 바이트로 보류). 4m만 보면 얇은 이웃을 지나쳐 C76b 맞벽 0.5~1.7%를 잃어 2·4m 둘 다 검사. 도로 낀 면(k=2의 0.3~1.3%)은 조건 생략(절차적 추정) // [BLDG-C76] 면 역할: 주택·다세대(k=2) 면 25·75% 지점 바깥 2m가 둘 다 이웃 건물 안 = 맞벽(이웃 벽 2m 이내) 옆면 → 무창 측벽 경로 재사용(창 텍셀 0.06·톤 0.94·창 수 제외). 기준은 ai-cx1 X29(475만 변, 25·50·75% 중 2점 이상 ≤2m = 맞벽 후보 k=2 20.1%)의 2점 근사 — 이격 거리·창 유무는 절차적 추정, 정면·뒷면은 그대로
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const [r0, g0, b0] = mul(wc, shade * sw);
       const uLo = palaceGate || sideWall ? 0.06 : u0, uHi = palaceGate || sideWall ? 0.06 : u1;
@@ -649,7 +652,7 @@ function buildChunkMesh(buf, lod, skip) {
         }
         // [T60] 옥탑방(절차적 추정 — 실측 아님): 평지붕 9m+ 다세대 중 물탱크 없는 건물(약 30%)의 꼭짓점 쪽 폭 3~4m·깊이 3m·높이 2.4m 방(외벽색 밝게) + 문(어두운 칸, 지붕 중심 쪽 면), 착지 충돌체(bx/bz 소속).
         //   방 모서리·변 중점·중심 9점이 지붕 변에서 0.3m(파라펫 0.15m + 여유) 안(꼭짓점 쪽 0.5→0.3 순으로 시도)·(중앙 옥탑 코어가 있으면) 코어와 떨어짐·9점이 다른 건물 밖일 때만, 실외기는 방과 3.2m 이상 떨어질 때만([T61] 점유 원 검사로 대체)
-        if (k === 2 && h >= 9 && hv >= .7) {
+        if (k == 2 && h >= 9 && hv >= .7) {
           const v = fl(hv * 7) % n, el = EL[0] || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
           for (const f of [0.5, 0.3]) {
             const [qx, qz] = tv(v, f), R = rect4(qx, qz, w / 2, 1.5, ux, uz); // [BLDG-A9] rect4: 같은 모서리 순서·같은 식

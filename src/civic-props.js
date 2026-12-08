@@ -24,8 +24,9 @@ export const placeCivic = o => run(placeCivicSteps(o));
 export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [] }) { // [BLDG-A5av] A22 nr(근처 청크만 담 계산) 제거 — 담은 항목 반경 200m로만 거름(배치 결과 같음, 바이트)
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
   const out = [], onRoad = yield* roadIndex(own, 7, 25);
+  // [B71e] 리뷰 Q24 P1: 경계 상자 = ±(a + b) — 회전 사각의 축방향 반경(|a·ux| + |b·uz| ≤ a + b)을 늘 덮음. 고정 ±3m는 회전 조회대(반 3.1 × 1.6)의 상판 끝을 잘라 roofAt·push가 놓침
   // [FUN-58] 충돌체 항목 공용(옥상 탑·골목 담): 회전 사각 a×b 반폭 풋프린트, 경계 상자 ±3m(탑 3.2m 정사각 대각 반 2.26·담 조각 반길이 ≤ 2 + 폭 0.3 안 — 사전 거르기만, 판정은 pts), top·bx(지상 목록 _gNum 제외 표시)·추가 키 e
-  const cb = (x, z, a, b, ux, uz, top, bx, e) => ({ sl: list, sc: { pts: rect4(x, z, a, b, ux, uz).slice(0, 4).flat(), x0: x - 3, z0: z - 3, x1: x + 3, z1: z + 3, top, bx, ...e } });
+  const cb = (x, z, a, b, ux, uz, top, bx, e) => ({ sl: list, sc: { pts: rect4(x, z, a, b, ux, uz).slice(0, 4).flat(), x0: x - (a += b), z0: z - a, x1: x + a, z1: z + a, top, bx, ...e } });
   // [BLDG-A20] 판·기둥 자리 검사(free)는 공용 3×3 입력으로(A5y nit 3: 이 청크 길·건물만 보던 탓에 경계 캐노피 82개가 이웃 청크 도로·건물 위)
   //   rd = [B26] 공용 길 색인(c ≤ 9, 상자 ±(폭/2 + 0.3)) — hi 7로 전과 같은 등급(c ≤ 7), 조회 여유 0 · bAt = 이웃 3×3 건물 격자(부속·물탱크 제외)
   //   현관 방향 검사(onRoad 여유 2m)는 워커 grid25와 맞춘 이 청크 색인 그대로
@@ -97,10 +98,15 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
   //   양끝 4m 안쪽 골대(기둥 0.12 × 2.44m, 간격 7.32 + 가로대 — 기둥 충돌체) · 학교 쪽 긴 변 3m 안쪽 가운데 조회대 6 × 1.2 × 3m(윗면 충돌체 — main 보행은
   //   지면 +1m 넘어야 roofAt을 보므로 1m 초과, 점프 최고 1.225m 상승 중 착지) · 반대쪽 긴 변 철봉(기둥 2 + 1.8m 봉). 골대·조회대·철봉 단위마다 전체 자리 free(길·건물 밖 — 반쪽 골대 없음)
   //   색 = 캐노피 AC·W5[0] 재사용, 같은 InstancedMesh(DC 0)
-  for (const [mx, mz, t, L, g] of pg) {
-    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D) => free(rect4(...at(p, k), w, D, ux, uz)), put = (p, k, w, h, D, c, y = 0, C) => { const [x, z] = at(p, k), G = heightAt(x, z); add(x, G + y, z, w, h, D, c, ux, uz, undefined, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
-    for (const p of [4 - L, L - 4]) if (F(p, 0, .1, 3.8)) { for (const k of [-3.66, 3.66]) put(p, k, .12, 2.44, .12, AC, 0, 1); put(p, 0, .12, .12, 7.44, AC, 2.44); }
-    F(0, g, 3, 1.5) && put(0, g, 6, 1.2, 3, W5[0], 0, 1); if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 14]) put(p - L, -g, .1, 1.9, .1, AC); put(13 - L, -g, 2, .05, .05, AC, 1.8); }
+  let Q;
+  for (const [mx, mz, t, L, g, n] of pg) {
+    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D, R = rect4(...at(p, k), w, D, ux, uz)) => free(R) && R.map(q => heightAt(...q)), put = (p, k, w, h, D, c, y = 0, C, T, G) => { const [x, z] = at(p, k); G ??= heightAt(x, z); T && (h = T - G); add(x, G + y, z, w, h, D, c, ux, uz, undefined, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
+    // [B73] 경사 보정(리뷰 Q24 P2): put의 G = 밑면 지반(생략 시 그 자리 heightAt, 0이면 y가 절대 높이) · T = 윗면 절대 높이(주면 높이 h = T − G)
+    //   F = 자리 free면 그 사각 rect4 9표본 지반 배열(아니면 false). 골대 = 두 기둥은 각자 지반에서 시작(묻힘·뜸 없음), 기둥 끝·가로대 = 골대 자리 사각(±3.8) 최고 지반 + 2.44 → 두 기둥 끝이 가로대에 닿음(낮은 쪽 기둥이 더 김)
+    for (const p of [4 - L, L - 4]) if (Q = F(p, 0, .1, 3.8)) { const M = Mmax(...Q) + 2.44; for (const k of [-3.66, 3.66]) put(p, k, .12, 0, .12, AC, 0, 1, M); put(p, 0, .12, .12, 7.44, AC, M, 0, 0, 0); }
+    // [B72] 조회대 옆 국기 게양대 3본 + 바깥 기둥 끝 깃발(흰 판 1.2 × 0.8m, 지면 8m) — 학교 고유 요소(B21 11 목동 학교 소견), 기둥은 공공 k=7 게양대와 같은 0.15×9m·간격 1.1m, 단위 전체 자리 free, 충돌체 없음 — 절차적 추정
+    // [B73] 조회대(행 6번째 n = 1이면 생략 — 빌드 단계에서 지반 범위 > 0.6m) = 밑면 9표본(네 모서리·중심·변 중점) 최저 지반, 윗면 = 최고 지반 + 1.2 → 어느 쪽에서 다가가도 발 지면 + 1m 문턱을 넘어 roofAt 착지, 내리막 쪽 뜸 없음
+    !n && (Q = F(0, g, 3, 1.5)) && put(0, g, 6, 0, 3, W5[0], 0, 1, Mmax(...Q) + 1.2, Mmin(...Q)); if (F(6.7, g, 1.8, .1)) { for (const p of [5, 6.1, 7.2]) put(p, g, .15, 9, .15, AC); put(7.9, g, 1.2, .8, .03, AC, 8); } if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 14]) put(p - L, -g, .1, 1.9, .1, AC); put(13 - L, -g, 2, .05, .05, AC, 1.8); }
   }
   return out;
 }

@@ -173,7 +173,7 @@ for (const [name, ref] of Object.entries(archive.chunks).sort(([, a], [, b]) => 
   assert.equal(chunk.readUInt32LE(0), CHUNK_MAGIC, name);
   assert.equal(chunk.readUInt16LE(4), CHUNK_VERSION, name);
   assert.equal(instance.toString('ascii', 0, 4), 'ARCH', name);
-  assert.equal(instance.readUInt16LE(4), 1, name);
+  assert.equal(instance.readUInt16LE(4), 2, name);
   assert.equal(instance.readUInt16LE(6), 48, name);
   assert.equal(instance.readInt16LE(8), tx, name);
   assert.equal(instance.readInt16LE(10), tz, name);
@@ -201,7 +201,7 @@ for (const [id, count] of residualCounts) {
   assert.equal(count, catalog.archetypes.find(a => a.id === id).activatedAdditional, 'residual archetype ' + id);
 }
 assert.deepEqual(catalog.instanceData, {
-  version: 1, path: 'data/arch-inst/{tx}_{tz}.bin', files: binaries.length,
+  version: 2, path: 'data/arch-inst/{tx}_{tz}.bin', files: binaries.length,
   records: recordCount, headerBytes: 48, recordBytes: 28, bytes: byteCount,
 });
 
@@ -251,7 +251,7 @@ try {
   const valid = await pool.prep({ tx, tz }, raw);
   assert.equal(valid.inst.length, instance.readUInt16LE(12) * 12);
   assert.notDeepEqual([...valid.inst.subarray(9, 12)], [Math.fround(.7), Math.fround(.7), Math.fround(.68)]);
-  for (const [offset, value] of [[6, 46], [14, instance.readUInt16LE(14) + 1], [74, 65535], [102, instance.readUInt16LE(74)]]) {
+  for (const [offset, value] of [[4, 1], [6, 46], [14, instance.readUInt16LE(14) + 1], [74, 65535], [102, instance.readUInt16LE(74)]]) {
     response = Buffer.from(instance);
     response.writeUInt16LE(value, offset);
     assert.equal(await pool.prep({ tx, tz }, raw), null, 'invalid ARCH field at byte ' + offset);

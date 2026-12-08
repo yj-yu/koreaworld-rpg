@@ -1,6 +1,7 @@
 // data/world.json + height.bin + cover.bin → public/chunks/manifest.json, c_{tx}_{tz}.bin, hlod.bin, terrain_overview.bin, height_{tx}_{tz}.bin
 // 서울 25개 구 전역 확장을 위해 단일 거대 JSON/DEM을 500m 바이너리 청크, 원거리 HLOD, 2-Tier 타일형 DEM으로 컴파일한다.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, encodeChunk, encodeHLOD,
@@ -418,6 +419,9 @@ const manifest = {
 
 const manifestJson = JSON.stringify(manifest);
 fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), manifestJson);
+// [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds·playgroundsMeta가 없음 → 이 빌드가 쓴 청크·지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
+// (fix-dem-roads가 학교 마사토를 보강하면 거기서 한 번 더 구움). 실패하면 빌드 실패 — 운동장 없는 manifest를 조용히 배포하지 않음
+execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-playgrounds.mjs'), '--dir', path.resolve(OUT_DIR)], { stdio: 'inherit' });
 
 console.log(
   `Built ${chunks.size} chunks (${totalB.toLocaleString()} buildings, ${totalR.toLocaleString()} road runs) in ${Date.now() - t0}ms\n` +
