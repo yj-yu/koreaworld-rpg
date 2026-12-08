@@ -6,6 +6,7 @@ import { createArchPool } from '../src/arch-instancing.js';
 import { CHUNK_MAGIC, CHUNK_VERSION } from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { setHanRiverData } from '../src/hanriver.js';
+import { setNpcTemplates } from '../src/npc/core.js';
 import { HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { createRooftopProps } from '../src/props/rooftop-props.js';
 import { ChunkCollider } from '../src/streamer.js';
@@ -39,6 +40,9 @@ const consumers = {
   'ddareungi-parks.json': ['src/props/rooftop-props.js'],
   'han-river.json': ['src/main.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
+  'npc/seoul-citizens.json': ['src/npc/index.js'],
+  'npc/templates.json': ['src/npc/index.js'],
+  'racing-circuits.json': ['src/racing/index.js'],
   'roof-records.json': ['src/main.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
@@ -66,7 +70,7 @@ for (const [path, source] of sources) {
 }
 assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
 const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length));
-assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), 'arch-map/index.json'].sort());
+assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), 'arch-map/index.json', 'npc/manifest.json'].sort());
 
 const world = json('world-static.json');
 assert.ok(object(world));
@@ -115,6 +119,33 @@ assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(l
 assert.ok(record(subway.routes, route => rows(route, text)));
 assert.ok(rows(subway.stations, s => labeled(s) && text(s.id) && Number.isFinite(s.depth) &&
   rows(s.lines, line => Object.hasOwn(subway.lines, line))));
+
+const racing = json('racing-circuits.json');
+const gate = value => object(value) && ['x', 'z', 'yaw', 'w'].every(key => Number.isFinite(value[key]));
+assert.equal(racing.version, 1);
+assert.ok(rows(racing.circuits, c => ['id', 'nameKo', 'nameEn', 'descKo', 'descEn', 'vehicle', 'difficulty'].every(key => text(c[key])) &&
+  ['recTod', 'lengthM', 'parSec'].every(key => Number.isFinite(c[key])) && gate(c.grid) &&
+  rows(c.checkpoints, gate) && c.checkpoints.length >= 2));
+assert.ok(record(racing.fx, f => rows(f.t, t => tuple(t, 7)) && rows(f.g, g => tuple(g, 7)) &&
+  tuple(f.b, 4) && Number.isFinite(f.z) && rows(f.n, n => tuple(n, 3))));
+
+const citizens = json('npc/seoul-citizens.json'), templates = json('npc/templates.json');
+assert.equal(citizens.schemaVersion, 'seoulsim.npc.v1');
+assert.ok(rows(citizens.citizens, c => text(c.uuid) && text(c.displayName) && districtNames.includes(c.districtShort)));
+assert.equal(citizens.count, citizens.citizens.length);
+assert.equal(templates.schemaVersion, 'seoulsim.templates.v1');
+assert.ok(object(templates.reg) && object(templates.re) && object(templates.ui?.dc) &&
+  rows(templates.ui.ir, entry => text(entry.id) && text(entry.label)) && rows(templates.ui.st, text) &&
+  rows(templates.ui.gl, pair => Array.isArray(pair) && pair.length === 2 && pair.every(text)) &&
+  rows(templates.soc?.tp, text));
+setNpcTemplates(templates); // Includes the regex compilation used by browser and Node consumers.
+const npcManifest = json('npc/manifest.json'); // generated provenance / offline inventory
+const citizenFile = npcManifest.files.citizens;
+assert.equal(citizenFile.path, 'public/data/npc/seoul-citizens.json');
+const citizenBytes = Buffer.from(read(citizenFile.path).toString().replace(/\r\n/g, '\n'));
+assert.equal(citizenFile.bytes, citizenBytes.length);
+assert.equal(citizenFile.sha256, hash(citizenBytes));
+assert.equal(citizenFile.citizenCount, citizens.count);
 
 const catalog = json('building-archetypes.json');
 assert.ok(rows(catalog.archetypes, a => Number.isInteger(a.id) && a.id > 0 && Number.isFinite(a.style.floorHeightM) &&
