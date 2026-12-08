@@ -2923,6 +2923,11 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   - 18행을 `import { rnd } from './streamer.js'; export { rnd };`로 바꾼다. 출력은 A42 전과 같고, 바이트는 몇 B 늘어난다(totalJS 여유 57B 안).
   - 또는 civic-props·wall-units가 `rnd`를 `./streamer.js`에서 직접 import하고, rooftop-props는 `import { rnd } from './streamer.js'`만 둔다.
 - 같은 판정·상수·변수를 공유하는 다른 기능: `rnd`를 쓰는 rooftop 계산(옥상 화분·대야·평상 등 `placeRooftopSteps` 전체), civic-props(정자·게양대 등)·wall-units(실외기·방범창 Q 해시)의 `rnd` import 경로. 같은 `export … from` 형식인 `fleet/index.js:9`·`traffic/index.js:5·7·8`은 로컬 사용이 없어 문제없다.
+- 수정 후 CI(9822171d 48111542128 · 1a552a0e 48112559481 · ede9640e 48114352616): **우리 원인 실패 없음.**
+  - `rnd` ReferenceError가 사라졌다.
+  - 7cf71915에서 한 번 났던 `Chunk geometry leak`(perf-budget.mjs:1116)도 세 실행 모두 통과했다. 실패 지점인 SENTINEL-08b(1143행)가 그 뒤에 있다.
+  - 세 실행 모두 기존 SENTINEL-08b로만 실패했다. 첫 다리 최대 0.5·4.8·7.5ms.
+- 감시 방식: `gh run watch` 셋을 동시에 돌리다 GitHub API 시간당 한도(계정 공유 5,000회)를 소진했다(17:23Z, 1분 뒤 리셋). 이후 5분 간격 단일 `gh run list`로 바꿨다.
 
 ## A5cg 리뷰 — ba164ce8(B73·C78·C79)·2344c5b6(B74·B75·C80b·C81b) BLDG diff, 버그 관점 (코드 수정 없음)
 
