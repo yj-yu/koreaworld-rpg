@@ -557,7 +557,6 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       meshes.forEach(m => m && (m.visible = !low && m.count > 0));
       coll.propObstacles = low ? null : obstacles;
     },
-    stats() { const c = meshes.map(m => m?.count || 0); return { counts: c, total: c.reduce((a, b) => a + b) }; },
     dispose() {
       if (disposed) return;
       disposed = 1; ready = 0;
