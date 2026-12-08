@@ -303,7 +303,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (!meshes[sl]) continue;
         for (const [x, z, yaw] of grp[gi]) {
           if (d2(x, z, px, pz) > 302500) continue;
-          const c = Math.cos(yaw), s = Math.sin(yaw);
+          const c = Mcos(yaw), s = Msin(yaw);
           const y0 = spanH([[x, z], ...rPts(x, z, c, -s, s, c, hw, hd)], .8, .65);
           if (y0 != null) put(sl, x, y0, z, yaw);
         }

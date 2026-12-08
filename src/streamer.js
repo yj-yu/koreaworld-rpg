@@ -318,11 +318,11 @@ function foliageBroadleafTexture() {
     }
     const drawLeaf = (cx, cy, ang, len, wid, tone) => {
       g.save(); g.translate(cx, cy); g.rotate(ang);
-      const l0 = Math.round(168 + tone * 76), l1 = Math.round(186 + tone * 64), l2 = Math.round(140 + tone * 58);
+      const l0 = Mround(168 + tone * 76), l1 = Mround(186 + tone * 64), l2 = Mround(140 + tone * 58);
       const grd = g.createLinearGradient(0, 0, len, 0);
       grd.addColorStop(0, `rgb(${l0 - 28},${l1 - 24},${l2 - 22})`);
       grd.addColorStop(0.6, `rgb(${l0},${l1},${l2})`);
-      grd.addColorStop(1, `rgb(${Math.min(255, l0 + 18)},${Math.min(255, l1 + 14)},${Math.min(255, l2 + 8)})`);
+      grd.addColorStop(1, `rgb(${Mmin(255, l0 + 18)},${Mmin(255, l1 + 14)},${Mmin(255, l2 + 8)})`);
       g.fillStyle = grd;
       g.beginPath(); g.moveTo(0, 0);
       for (const s of [-1, 1]) {
@@ -372,7 +372,7 @@ function foliagePineTexture() {
         for (let i = 0; i < nNeedles; i++) {
           const ang = (i / nNeedles) * MPI * 2 + prng() * 0.32, len = (pass ? 36 : 44) + prng() * 44;
           const tone = pass ? 0.50 + prng() * 0.48 : 0.14 + prng() * 0.35;
-          g.strokeStyle = `rgb(${Math.round(145 + tone * 82)},${Math.round(174 + tone * 74)},${Math.round(138 + tone * 64)})`;
+          g.strokeStyle = `rgb(${Mround(145 + tone * 82)},${Mround(174 + tone * 74)},${Mround(138 + tone * 64)})`;
           g.lineWidth = (pass ? 2.1 : 3.0) + prng() * (pass ? 1.1 : 1.4);
           const ma = ang + (prng() - 0.5) * 0.16;
           g.beginPath(); g.moveTo(hx, hy);
@@ -676,13 +676,13 @@ function slopeTop(b, x, z) {
   if (!r) return b.top;
   const dx = r[2] - r[0], dz = r[3] - r[1], L = Mhypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz; // [T52] 용마루 축 좌표
-  const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Math.max(0, -a, a - L) / r[6] : 0;
-  const e = Mmin(1, Math.max(perp, end)), h = L / 2, u = Math.abs(a - h), U = h + r[6];
+  const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Mmax(0, -a, a - L) / r[6] : 0;
+  const e = Mmin(1, Mmax(perp, end)), h = L / 2, u = Math.abs(a - h), U = h + r[6];
   if (!b.gw) return b.top - r[4] * e;
   // [BLDG-C87] 한옥(gw) 용마루 양성 띠(C86 워커: 폭 0.3m·윗면 용마루 + 0.2m, 위 어두운 마루 폭 0.22m·윗면 + 0.32m, 길이 용마루 + 0.3~0.4m) 위 착지 높이 +0.3m — 띠 속에 발이 잠기던 것
   // [BLDG-C91] 한옥 경사면 = 워커 C26b·C86 실제 삼각형: 처마선 Q 높이 top − 0.18(→ 기울기 rise + 0.18) + 귀솟음 0.3m 보간. 끝면(end > perp) 삼각형 2개는 0.3·perp,
   //   긴 면은 쪽마다 대각선 방향이 달라(quad a,m,c,p → 삼각형 a-m-c·a-c-p / m,e,o,c → m-e-o·m-o-c) 용마루 축 기준 부호(σ·(a − L/2), rect4 첫 변 a→b = 용마루 r1→r2 오른쪽 σ > 0)로 고름
-  return b.top - (r[4] + .18) * e + .3 * (end > perp ? perp : (qx * uz - qz * ux) * (a - h) < 0 ? Mmin(u / U, perp) : Math.max(0, u - h * (1 - perp)) / U) + (perp * r[5] < .15 && a > -.15 && a < L + .15 ? .3 : 0);
+  return b.top - (r[4] + .18) * e + .3 * (end > perp ? perp : (qx * uz - qz * ux) * (a - h) < 0 ? Mmin(u / U, perp) : Mmax(0, u - h * (1 - perp)) / U) + (perp * r[5] < .15 && a > -.15 && a < L + .15 ? .3 : 0);
 }
 
 export class ChunkCollider {
@@ -939,31 +939,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   installRoadDetail(mats.road, r01Road);
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
   [mats.wall, mats.shop, mats.road, mats.glass, mats.tree0, mats.tree1, plazaTerrainMat].forEach(r01KeepHookOnClone);
-  const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
   const pbrTextures = [pineFoliageTex, leafFoliageTex];
-  const pbrBindings = [
-    { mat: mats.tree0, slot: 'map', tex: pineFoliageTex },
-    { mat: mats.tree1, slot: 'map', tex: leafFoliageTex },
-  ];
-  zeroHitch?.initTexture?.(pineFoliageTex);
-  zeroHitch?.initTexture?.(leafFoliageTex);
-  const r01UniformBindings = [];
-  let pbrDisposed = false;
+  pbrTextures.forEach(t => zeroHitch?.initTexture?.(t)); // [BLDG-A41] 두 줄 → 같은 두 텍스처(pbrTextures 첫 두 항목, 이 시점 길이 2) 순서대로
   const pbrReadyPromise = Promise.all([
     'wall_rough', 'glass_rough', 'shop_rough', 'road_albedo', 'road_rough',
     'hanok_giwa_albedo', 'hanok_giwa_normal', 'granite_wall_albedo', 'granite_wall_normal',
     'sidewalk_granite_albedo', 'sidewalk_granite_normal', 'bark_albedo', 'bark_normal',
   ].map(n => loadPbrTexture(`textures/${n}.webp`, { srgb: n.endsWith('o'), repeatY: n[0] === 'b' ? 2.5 : 1 }))).then((loaded) => {
     const disp = (...a) => a.forEach(x => x?.dispose());
-    if (pbrDisposed) { disp(...loaded); return pbrTextures; }
     const [wr, gr, sr, ra, rr, giA, giN, grA, grN, wkA, wkN, bkA, bkN] = loaded;
     const bindPair = (u, flag, aKey, nKey, a, n) => {
       if (!a || !n) return disp(a, n);
       u[aKey].value = a; u[nKey].value = n; u[flag].value = 1;
       pbrTextures.push(a, n);
-      r01UniformBindings.push({ u, flag, aKey, nKey });
     };
     bindPair(r01Wall, 'uR01Giwa', 'tR01GiwaA', 'tR01GiwaN', giA, giN);
     bindPair(r01Wall, 'uR01Granite', 'tR01GranA', 'tR01GranN', grA, grN);
@@ -972,7 +962,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (!tex) return;
       mat[slot] = tex; mat.needsUpdate = true;
       pbrTextures.push(tex);
-      pbrBindings.push({ mat, slot, tex });
     };
     for (const [m, s, t] of [[mats.wall, 'roughnessMap', wr], [mats.glass, 'roughnessMap', gr], [mats.shop, 'roughnessMap', sr], [mats.road, 'map', ra], [mats.road, 'roughnessMap', rr]]) bind(m, s, t);
     if (bkA && bkN) {
@@ -1005,10 +994,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let treeGlbDone = false;
 
   const treeGlbReady = Promise.all(['pine', 'zelkova', 'ginkgo'].map(n => loadGlbGeometries(assetUrl(`models/tree-${n}.glb`)).catch(() => null))).then((glbs) => {
-    if (pbrDisposed) {
-      for (const glb of glbs) if (glb) Object.values(glb).forEach(g => g.dispose());
-      treeGlbDone = true; treeSwapList.length = 0; return;
-    }
     const oldSet = new Set();
     const swapSlot = (slot, geo) => { if (geo) { if (treeGeos[slot]) oldSet.add(treeGeos[slot]); treeGeos[slot] = geo; } };
     glbs.forEach((glb, i) => {
@@ -1025,22 +1010,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const ensurePbrTextures = () => Promise.all([pbrReadyPromise, treeGlbReady]).then(() => pbrTextures);
   const getPbrTextures = () => pbrTextures;
 
-  function disposePbrTextures() {
-    pbrDisposed = true;
-    for (const { mat, slot, tex } of pbrBindings) if (mat[slot] === tex) { mat[slot] = null; mat.needsUpdate = true; }
-    pbrBindings.length = 0;
-    // Clear custom sampler uniforms before disposing their textures.
-    for (const { u, flag, aKey, nKey } of r01UniformBindings) {
-      u[flag].value = 0;
-      u[aKey].value = null;
-      u[nKey].value = null;
-    }
-    r01UniformBindings.length = 0;
-    mats.trunk.color.copy(trunkBaseColor);
-    mats.trunk.normalScale.set(1, 1);
-    for (const tex of pbrTextures) tex.dispose();
-    pbrTextures.length = 0;
-  }
+  // [BLDG-A41] 저장소 어디서도 부르지 않던 disposePbrTextures(API 노출)와 그것만 쓰던 상태(pbrDisposed·pbrBindings·r01UniformBindings·trunkBaseColor)·분기 제거 — 해제를 부르는 곳이 없어 pbrDisposed는 늘 false였음(동작 동일)
 
   // 원거리 HLOD 스카이라인 (활성 청크가 없는 2.5km+ 원경 담당)
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
@@ -1369,7 +1339,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     return false;
   }
-  const distLast = (x, z) => Math.hypot(x - lastPosX, z - lastPosZ);
+  const distLast = (x, z) => Mhypot(x - lastPosX, z - lastPosZ);
   const farUnpinned = (cx, cz, r) => distLast(cx, cz) > r && !isPinned(cx, cz, r);
 
   function leastBusyWorker() {
@@ -1842,9 +1812,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const lx = pos.x + (vel ? vel.x * 2.5 : 0);
     const lz = pos.z + (vel ? vel.z * 2.5 : 0);
     const scoreOf = (cx, cz, lim) => {
-      const dx = cx - pos.x, dz = cz - pos.z, dNow = Math.hypot(dx, dz), dist = Math.min(dNow, Math.hypot(cx - lx, cz - lz));
+      const dx = cx - pos.x, dz = cz - pos.z, dNow = Mhypot(dx, dz), dist = Mmin(dNow, Mhypot(cx - lx, cz - lz));
       if (dist > lim) return null;
-      const dot = hasFwd && dNow >= 1 ? Mmax(0, Math.min(1, (dx * fwdX + dz * fwdZ) / Mmax(1, dNow))) : 0;
+      const dot = hasFwd && dNow >= 1 ? Mmax(0, Mmin(1, (dx * fwdX + dz * fwdZ) / Mmax(1, dNow))) : 0;
       return { dist, score: dist / (1 + 1.2 * dot) };
     };
 
@@ -2136,7 +2106,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   return {
-    root, terrainGroup, mats, hlod, collider,
+    root, mats, hlod, collider,
     arch: () => ({ chunks: archChunks.size, ...(archMod?.stats() || { on: ARCH_ON }) }), // [ARCH-3] 진단
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
@@ -2144,7 +2114,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     setSpikeLabel: label => { spikeLabel = label || null; }, // perf 고속 비행: 예산 초과 커밋 트레이스 표시
     drainDisposals,
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
-    ensurePbrTextures, getPbrTextures, disposePbrTextures,
+    ensurePbrTextures, getPbrTextures,
     resetPerfCounters, stats,
   };
 }
