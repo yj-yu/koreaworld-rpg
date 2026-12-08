@@ -769,7 +769,7 @@ const TERRAIN_NORM_BODY = (wVar) => /* glsl */`
   }
 `;
 
-function installTerrainDetail(mat) {
+export function installTerrainDetail(mat) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTrW, vTrN;')
@@ -1072,7 +1072,7 @@ float shHash( vec2 p ) { p = fract( p * vec2( 127.1, 311.7 ) ); p += dot( p, p +
 // [SENTINEL-14c] 시가지·광장 지표 근거리 디테일: 정점색 groundMottle(40m+, 10m 격자)은 60m 안쪽에서 평탄해 보이므로
 // installRoadDetail과 같은 onBeforeCompile 주입으로 세계좌표 절차 디테일(6m 얼룩 · 1.4m 보수 패치/습윤 · 2.2m 균열망 · 0.2m 골재)을
 // 프래그먼트에서 곱한다. 저채도(시가지·바위/광장) 정점색에만 적용, 옥타브별 fwidth 페이드로 원거리 무변화 · 텍스처 0 · Draw Call 0.
-function installGroundDetail(mat) {
+export function installGroundDetail(mat) {
   const prevHook = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     if (prevHook) prevHook.call(mat, shader, renderer);
@@ -1105,8 +1105,9 @@ float gdFade(float fw,float s){return 1.0-smoothstep(s*0.12,s*0.45,fw);}`)
     k *= mix(1.0, 0.95 + 0.1 * gdH(floor(p * 5.0)), gdFade(fw, 0.2));
     diffuseColor.rgb *= mix(1.0, k, gdUrban);
   }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor, 0.78, gdPatch * gdUrban);`);
+      // Apply wet patches after the R07 terrain roughness has been calculated.
+      .replace('#include <normal_fragment_begin>', `roughnessFactor = mix(roughnessFactor, 0.78, gdPatch * gdUrban);
+#include <normal_fragment_begin>`);
   };
   mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
 }
