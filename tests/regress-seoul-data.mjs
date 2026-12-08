@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import { createLandmarkManager } from '../src/landmarks/index.js';
 import {
   SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
-  detectSeoulDistrict, setSeoulDongs, setSeoulDistrictBoundaries,
+  WORLD_STATIC_URL, detectSeoulDistrict, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks,
 } from '../src/districts.js';
 
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -17,12 +16,13 @@ const seam = [37.46, 126.915];
 assert.equal(SEOUL_DONGS.length, 0);
 assert.equal(detectSeoulDistrict(...seam).name, '금천구');
 
-const assetPaths = ['chunks/manifest.json', SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
+const assetPaths = ['chunks/manifest.json', SEOUL_DONGS_URL, WORLD_STATIC_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
 async function loadBoot(failBoundaries = false) {
   const requested = [], warnings = [];
   const ctx = {
     manifest: undefined, assetUrl: path => path, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
-    setSeoulDongs, setSeoulDistrictBoundaries,
+    worldStatic: undefined, WORLD_STATIC_URL, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks,
+    setTodPresets() {}, setHanBridgeNames() {},
     console: { warn: (...args) => warnings.push(args) },
     fetch: async path => {
       requested.push(path);
@@ -31,7 +31,7 @@ async function loadBoot(failBoundaries = false) {
     },
   };
   const promise = runInNewContext('(async () => { ' + boot + ' })()', ctx);
-  assert.deepEqual(requested, assetPaths, 'all three JSON requests start before any completes');
+  assert.deepEqual(requested, assetPaths, 'all boot JSON requests start before any completes');
   await promise;
   assert.ok(ctx.manifest.grid);
   assert.equal(warnings.length, failBoundaries ? 1 : 0);
@@ -50,6 +50,7 @@ globalThis.document = { createElement: () => ({ getContext: () => canvasContext 
 const scene = { add() {}, remove() {} };
 let landmarks;
 try {
+  const { createLandmarkManager } = await import('../src/landmarks/index.js');
   landmarks = createLandmarkManager({ scene, heightAt: () => 0 });
   const forest = landmarks.get('dream-forest-tower'), hyperion = landmarks.get('hyperion');
   for (const entry of [forest, hyperion]) {

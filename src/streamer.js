@@ -684,8 +684,7 @@ export function installGroundDetail(mat) {
 varying vec2 vGdW;float gdH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}float gdN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(gdH(i),gdH(i+vec2(1.0,0.0)),f.x),mix(gdH(i+vec2(0.0,1.0)),gdH(i+vec2(1.0,1.0)),f.x),f.y);}float gdFade(float fw,float s){return 1.0-smoothstep(s*0.12,s*0.45,fw);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 gdC=diffuseColor.rgb;float gdMx=max(gdC.r,max(gdC.g,gdC.b));float gdUrban=1.0-smoothstep(0.145,0.165,(gdMx-min(gdC.r,min(gdC.g,gdC.b)))/max(gdMx,1e-3));float gdPatch=0.0;if(gdUrban>0.01){vec2 p=vGdW;float fw=length(fwidth(p));float k=mix(1.0,0.86+0.24*gdN(p/6.0),gdFade(fw,6.0));gdPatch=smoothstep(0.66,0.72,gdN(p/1.4+17.0))*gdFade(fw,1.4);k*=1.0-0.13*gdPatch;float cr=abs(gdN(p/2.6+5.3+(gdN(p*1.3)- 0.5)*0.35)- 0.5);float crPx=cr/max(length(vec2(dFdx(cr),dFdy(cr))),1e-5);float crWpx=0.03/max(fw,1e-4);k*=1.0-0.28*(1.0-smoothstep(crWpx*0.5,crWpx*0.5+1.0,crPx))*min(crWpx,1.0)*step(0.6,gdN(p/15.0+2.0));k*=mix(1.0,0.95+0.1*gdH(floor(p*5.0)),gdFade(fw,0.2));diffuseColor.rgb*=mix(1.0,k,gdUrban);}`)
-      // Apply wet patches after the R07 terrain roughness has been calculated.
-      .replace('#include <normal_fragment_begin>', `roughnessFactor = mix(roughnessFactor, 0.78, gdPatch * gdUrban);
+      .replace('#include <normal_fragment_begin>', `roughnessFactor=mix(roughnessFactor,0.78,gdPatch*gdUrban);
 #include <normal_fragment_begin>`);
   };
   mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
