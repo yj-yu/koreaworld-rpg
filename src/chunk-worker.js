@@ -561,7 +561,7 @@ function buildChunkMesh(buf, lod) {
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
 
-    let per = 0;
+    let per = 0, win = 0; // [FUN-06] win: 창 있는 외벽 칸 수(측벽 제외) — 야간 점등은 창별 균일 해시라 기대 점등 창 수 ∝ win×층
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
@@ -655,7 +655,7 @@ function buildChunkMesh(buf, lod) {
         const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, cr, cg, cb);
       }
-      per += bays;
+      per += bays; if (!sideWall && !palaceGate) win += bays;
     }
 
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
@@ -736,7 +736,7 @@ function buildChunkMesh(buf, lod) {
     }
 
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, pil: piloti }); // [FUN-11] pil: 필로티 건물
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, pil: piloti, win: win * rows }); // [FUN-11] pil: 필로티 · [FUN-06] win: 창 수
     }
   }
 
