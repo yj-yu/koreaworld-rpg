@@ -542,10 +542,10 @@ const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () =
 }
 
 const touchParams = new URLSearchParams(location.search);
+const isCoarseLow = touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 if (touchParams.get('npc') === '1') void ensureNpc();
-if (touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) {
-  void ensureMobile();
-}
+else if (!isCoarseLow && touchParams.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
+if (isCoarseLow) void ensureMobile();
 
 const keys = new Set();
 const triggerActionG = () => {
