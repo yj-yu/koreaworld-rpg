@@ -12,6 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
 const { HAN_BRIDGES, HAN_WATER_Y, HAN_DECK_CLEAR, HAN_LOWER_CLEAR } = await imp('src/han-bridges-src.js');
+await imp('scripts/lib/world-static.mjs'); // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 const { SEOUL_HERO_LANDMARKS: SEOUL_LANDMARKS } = await imp('src/districts.js').catch(() => ({}));
 
 const CH = path.join(ROOT, 'public/chunks');
