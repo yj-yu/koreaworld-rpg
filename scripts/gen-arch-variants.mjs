@@ -435,7 +435,7 @@ for (const arch of catalog.archetypes) {
     if (tris > maxTris) maxTris = tris;
     totalBytes += glb.length;
   }
-  arch.variants = 2;
+  arch.variants = Math.max(2, arch.variants | 0); // [ARCH-2c-merge] gen_arch_models.py의 _v3+ 변형 수를 줄이지 않음
   const pal = arch.style?.facadePaletteSrgb;
   if (Array.isArray(pal) && pal.length <= 4) {
     const extras = EXTRA_SWATCHES[arch.kind] || EXTRA_SWATCHES[2];

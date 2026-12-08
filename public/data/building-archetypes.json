@@ -790,7 +790,39 @@
           "index": 72
         }
       ],
-      "variants": 2
+      "variants": 4,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/1_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/1_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/1_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "1층 상가 + 옥탑 중앙",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 82
+        },
+        {
+          "v": 4,
+          "model": "models/arch/1_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "발코니 띠 + 실외기 3(옥탑 없음)",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 0.9,
+          "tris": 116
+        }
+      ]
     },
     {
       "id": 2,
@@ -920,7 +952,49 @@
           "index": 954
         }
       ],
-      "variants": 2
+      "variants": 5,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/2_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/2_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/2_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "필로티 대칭 배치",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 110
+        },
+        {
+          "v": 4,
+          "model": "models/arch/2_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "1층 상가(필로티 없음) + 옥탑 중앙",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 126
+        },
+        {
+          "v": 5,
+          "model": "models/arch/2_v5.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "발코니 띠 + 평지붕 옥탑 2",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 106
+        }
+      ]
     },
     {
       "id": 3,
@@ -1050,7 +1124,29 @@
           "index": 217
         }
       ],
-      "variants": 2
+      "variants": 3,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/3_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/3_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/3_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "주상복합(상가 3면 + 주거 상층)",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.8,
+          "tris": 122
+        }
+      ]
     },
     {
       "id": 4,
@@ -1180,7 +1276,39 @@
           "index": 443
         }
       ],
-      "variants": 2
+      "variants": 4,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/4_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/4_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/4_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "발코니 띠 4단 + 옥탑 2 뒤쪽",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 130
+        },
+        {
+          "v": 4,
+          "model": "models/arch/4_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "1층 상가 + 옥탑 1 + 실외기",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 114
+        }
+      ]
     },
     {
       "id": 5,
@@ -1310,7 +1438,39 @@
           "index": 178
         }
       ],
-      "variants": 2
+      "variants": 4,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/5_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/5_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/5_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "적갈 박공",
+          "wallTile": "res-b",
+          "roofType": "gable",
+          "roofH": 1.92,
+          "tris": 50
+        },
+        {
+          "v": 4,
+          "model": "models/arch/5_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "낮은 모임지붕 + 1층 상가",
+          "wallTile": "res-a",
+          "roofType": "hip",
+          "roofH": 1.4,
+          "tris": 32
+        }
+      ]
     },
     {
       "id": 6,
@@ -1440,7 +1600,19 @@
           "index": 34
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/6_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/6_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 7,
@@ -1570,7 +1742,19 @@
           "index": 720
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/7_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/7_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 8,
@@ -1700,7 +1884,19 @@
           "index": 430
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/8_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/8_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 9,
@@ -1830,7 +2026,19 @@
           "index": 118
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/9_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/9_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 10,
@@ -1960,7 +2168,19 @@
           "index": 267
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/10_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/10_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 11,
@@ -2090,7 +2310,19 @@
           "index": 156
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/11_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/11_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 12,
@@ -2220,7 +2452,19 @@
           "index": 503
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/12_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/12_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 13,
@@ -2350,7 +2594,19 @@
           "index": 33
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/13_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/13_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 14,
@@ -2480,7 +2736,19 @@
           "index": 133
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/14_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/14_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 15,
@@ -2610,7 +2878,19 @@
           "index": 117
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/15_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/15_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 16,
@@ -2740,7 +3020,19 @@
           "index": 400
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/16_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/16_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 17,
@@ -2870,7 +3162,19 @@
           "index": 226
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/17_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/17_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 18,
@@ -3000,7 +3304,19 @@
           "index": 448
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/18_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/18_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 19,
@@ -3130,7 +3446,19 @@
           "index": 92
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/19_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/19_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 20,
@@ -3260,7 +3588,19 @@
           "index": 434
         }
       ],
-      "variants": 2
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/20_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/20_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        }
+      ]
     },
     {
       "id": 21,
@@ -5288,5 +5628,10 @@
         "maxTriangles": 300
       }
     }
-  ]
+  ],
+  "variantSelect": {
+    "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
+    "pick": "src/arch-instancing.js: v = (imul(x·7 + z·13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "list": "archetypes[].variantList: v별 출처·설명(v1·v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
+  }
 }

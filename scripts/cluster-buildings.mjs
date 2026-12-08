@@ -16,9 +16,8 @@ const chunkDir = path.join(root, 'public/chunks');
 const dataDir = path.join(root, 'public/data');
 const catalogPath = path.join(dataDir, 'building-archetypes.json');
 // The model pipeline can add variants and reviewed palettes to primary types.
-const previousArchetypes = new Map(fs.existsSync(catalogPath)
-  ? JSON.parse(fs.readFileSync(catalogPath, 'utf8')).archetypes.map(a => [a.id, a])
-  : []);
+const previousCatalog = fs.existsSync(catalogPath) ? JSON.parse(fs.readFileSync(catalogPath, 'utf8')) : null;
+const previousArchetypes = new Map(previousCatalog ? previousCatalog.archetypes.map(a => [a.id, a]) : []);
 const mapDir = path.join(dataDir, 'arch-map');
 const instanceDir = path.join(dataDir, 'arch-inst');
 const instanceVersion = 2;
@@ -362,6 +361,8 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
     parametricPercentOfAll: ratio(parametricCandidates, total),
     style, samples,
     ...(previous?.kind === kind && previous.variants !== undefined ? { variants: previous.variants } : {}),
+    // [ARCH-2c] v별 출처 목록(gen_arch_models.py)도 보존
+    ...(previous?.kind === kind && previous.variantList ? { variantList: previous.variantList } : {}),
   };
 });
 assert.equal(assignments.reduce((count, id) => count + Number(id !== 0), 0), eligible);
@@ -764,6 +765,7 @@ for (const [source, { tx, tz, rows }] of instancesByChunk) {
 for (const file of fs.readdirSync(instanceDir)) {
   if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
 }
+if (previousCatalog?.variantSelect) catalog.variantSelect = previousCatalog.variantSelect; // [ARCH-2c] 변형 선택 규칙 설명 보존
 write(catalogPath, JSON.stringify(catalog, null, 2) + '\n');
 write(path.join(mapDir, 'assignments.bin'), assignments);
 write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');
