@@ -8,6 +8,7 @@ import { placeBusStops, stopAnchors, SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_D
 import { createBusStops } from '../src/props/bus-stops.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
+import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const footprint = p => {
   const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), nx = Math.sin(p.yaw), nz = Math.cos(p.yaw), out = [];

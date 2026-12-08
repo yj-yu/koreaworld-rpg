@@ -3,3 +3,4 @@
 audit/conflicts.json merge=ours
 
 /public/data/arch-map/assignments.bin binary
+/public/data/arch-inst/*.bin binary

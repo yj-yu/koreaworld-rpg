@@ -1,389 +1,342 @@
-// 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 3D (주간 3 · 노을/야간 4 Draw Calls)
-// [R09] 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠·노을 윤슬 강화(셰이더, 0 call), 저사양은 둘 다 생략
-// [SENTINEL-10] 교량은 src/han-bridge-data.js 지형 접합 프로파일(시점램프→수평상판→종점램프)로 스윕 생성
+// 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 실형상 3D (주간 3 · 노을/야간 5 Draw Calls)
+// [R09] 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠·노을 윤슬 강화(셰이더, 0 call)
+// [SENTINEL-10] src/han-bridge-data.js 지형 접합 프로파일 스윕 · [Push8] 27개 교량 고유 공학 구조(주탑·아치·트러스·복층·분수·차선)
 import * as THREE from './three-ns.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-
 import { HAN_RIVER_SPINE, HAN_BRIDGES } from './han-bridges-src.js';
 import { HAN_BRIDGE_PROFILES, deckYAt } from './han-geo.js';
 
 export { HAN_RIVER_SPINE, HAN_BRIDGES };
 
-// [R09] 교량별 야간 경관 조명 색 (공개 야경 사진 기반 양식화 — 실제 연출 프로그램·색 순서는 추정, 철교 4개는 제외)
-const BRIDGE_LIGHT = {
-  '반포대교': 'rainbow', '성수대교': [0xb06cff, 0x3fd6ff], '올림픽대교': [0xffd27a, 0xfff2d0], '가양대교': [0x3f9bff, 0x7cc4ff],
-  '동작대교': [0xffb45c, 0xffd79a], '한강대교': [0xffc46b, 0xffe2a8], '성산대교': [0x6fe3c8, 0xffffff], '방화대교': [0x4fd0ff, 0xffffff],
-  '월드컵대교': [0xffffff, 0x8fd0ff], '마포대교': [0xe8f2ff, 0x9cc8ff], '청담대교': [0x58e0a0, 0xc8ffe8], '잠실대교': [0xff8a5c, 0xffd0a0],
-  '영동대교': [0xff6fa8, 0xffc8dc], '동호대교': [0xffa64d, 0xffe0b0],
+// [R09] 교량 인덱스별 야간 경관 조명 색 (상·하위 12-bit RGB 쌍, 철교 1·6·10·20 제외, 13 반포=무지개)
+const BL = { 0: 0xf846df, 2: 0x39f7cf, 3: 0xfff8cf, 4: 0xfc78ed, 7: 0xf55fba, 8: 0xeff9cf, 11: 0xfc6fea, 12: 0xfb5fd9, 13: 1, 15: 0xfa4feb, 16: 0xb6f3df, 17: 0xf6afcd, 18: 0x5eacfe, 19: 0xf85fda, 21: 0xfd7ffd, 24: 0xdeffff };
+const c12 = h => ((h & 0xf00) * 0x1100) | ((h & 0xf0) * 0x110) | ((h & 0xf) * 0x11);
+const S = [1, -1], _lc = new THREE.Color(), _lc2 = new THREE.Color();
+const brCol = (bi, s, l) => {
+  const p = BL[bi];
+  return p === 1 ? _lc.setHSL((s / Math.max(1, l)) * 0.85 % 1, 0.9, 0.6)
+    : p ? _lc.setHex(c12(p >> 12)).lerp(_lc2.setHex(c12(p & 0xfff)), 0.5 + 0.5 * Math.sin(s * 0.02)) : _lc.setHex(0xffe3b0);
 };
-const RAIL = /철교$/;
-const _lc = new THREE.Color(), _lc2 = new THREE.Color();
-function bridgeLightColor(name, s, len) {
-  const p = BRIDGE_LIGHT[name];
-  if (p === 'rainbow') return _lc.setHSL((s / len) * 0.85 % 1, 0.9, 0.6);
-  if (p) return _lc.setHex(p[0]).lerp(_lc2.setHex(p[1]), 0.5 + 0.5 * Math.sin(s * 0.02));
-  return _lc.setHex(0xffe3b0);
-}
+const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const NV = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const mkGeo = (p, ix, n, c, u) => {
+  const g = new THREE.BufferGeometry();
+  [['position', p, 3], ['normal', n, 3], ['color', c, 3], ['uv', u, 2]].forEach(([k, v, s]) => v && g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)));
+  g.setIndex(ix); if (!n && !c && !u) g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+};
 
-function createWaterMaterial(lit) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
-      uWaterDeep: { value: new THREE.Color(0x163c58) },
-      uWaterShallow: { value: new THREE.Color(0x286487) },
-      uSkyTint: { value: new THREE.Color(0x9ec5e6) },
-      uSunColor: { value: new THREE.Color(0xfff1d6) },
-      uGlint: { value: 0.85 },   // 태양 윤슬 강도 (노을 강화)
-      uRefl: { value: 0 },        // 교량 조명 반사 (노을 0.5 · 야간 1 · 저사양/주간 0)
-      uBrA: { value: new Float32Array(lit.flatMap(l => l.a)) }, // vec4[NB] 평탄 배열: x1, z1, ux, uz
-      uBrB: { value: new Float32Array(lit.flatMap(l => l.b)) }, // 수면 구간 s0, s1, 반폭, 무지개 플래그
-      uBrC: { value: new Float32Array(lit.flatMap(l => l.c)) }, // vec3[NB] 대표색
-    },
-    defines: { NB: lit.length },
-    vertexShader: `
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform vec3 uSunDir;
-      uniform vec3 uWaterDeep;
-      uniform vec3 uWaterShallow;
-      uniform vec3 uSkyTint;
-      uniform vec3 uSunColor;
-      uniform float uGlint, uRefl;
-      uniform vec4 uBrA[NB];
-      uniform vec4 uBrB[NB];
-      uniform vec3 uBrC[NB];
-      varying vec3 vWorldPos;
-
-      void main() {
-        vec2 p = vWorldPos.xz * 0.045;
-        float w1 = sin(p.x * 1.7 + uTime * 1.15 + sin(p.y * 0.9)) * 0.5 + 0.5;
-        float w2 = cos(p.y * 2.3 - uTime * 0.92 + cos(p.x * 1.1)) * 0.5 + 0.5;
-        float wave = (w1 + w2) * 0.5;
-
-        vec3 N = normalize(vec3(
-          (w1 - 0.5) * 0.14,
-          1.0,
-          (w2 - 0.5) * 0.14
-        ));
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-        vec3 H = normalize(normalize(uSunDir) + V);
-        float spec = pow(max(dot(N, H), 0.0), 96.0);
-        // 넓은 윤슬 띠 (노을 저고도 태양 반사 기둥)
-        float glint = pow(max(dot(N, H), 0.0), 18.0) * smoothstep(0.35, 0.9, w1 * w2 + 0.4);
-
-        vec3 base = mix(uWaterDeep, uWaterShallow, wave * 0.45);
-        vec3 col = mix(base, uSkyTint, clamp(fresnel * (0.72 + uRefl * 0.18), 0.0, 0.86));
-        col += uSunColor * (spec * uGlint + glint * uGlint * 0.35);
-        if (uRefl > 0.0) {
-          // 교량 조명 반사: 난간등(16m 간격)마다 카메라 쪽으로 길게 늘어나는 물결 흔들림 기둥 (수면 구간만, 미분 기반 앤티에일리어싱)
-          vec2 cam = cameraPosition.xz;
-          vec3 acc = vec3(0.0);
-          for (int i = 0; i < NB; i++) {
-            vec2 o = uBrA[i].xy, u = uBrA[i].zw;
-            vec2 rel = vWorldPos.xz - o;
-            float s = dot(rel, u);
-            if (s < uBrB[i].x || s > uBrB[i].y) continue;
-            vec2 nrm = vec2(-u.y, u.x);
-            float lat = dot(rel, nrm), side = dot(cam - o, nrm);
-            float d = max(abs(lat) - uBrB[i].z, 0.0);
-            if (d > 160.0) continue;
-            float toward = step(0.0, lat * side);            // 카메라와 같은 쪽 수면만 길게
-            float L = mix(8.0, 22.0 + clamp(abs(side) * 0.1, 0.0, 90.0), toward);
-            float sp = (s + (w1 - w2) * 3.5) / 16.0;
-            float aa = clamp(fwidth(sp) * 1.5, 0.0, 1.0);
-            float pk = mix(pow(0.5 + 0.5 * cos(sp * 6.2832), 6.0), 0.25, aa);
-            float br = 0.5 + 0.5 * sin(d * 0.32 - uTime * 1.7 + w1 * 5.0);
-            br = mix(smoothstep(0.15, 0.85, br), 0.5, clamp(fwidth(d * 0.32) * 1.5, 0.0, 1.0));
-            vec3 c = uBrB[i].w > 0.5 ? clamp(abs(mod((s - uBrB[i].x) / (uBrB[i].y - uBrB[i].x) * 5.1 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0) : uBrC[i];
-            acc += c * exp(-d / L) * (0.3 + 0.7 * toward) * pk * (0.45 + 0.55 * br);
-          }
-          col += acc * uRefl * 2.2;
-        }
-        gl_FragColor = vec4(col, 0.96);
-      }
-    `,
-    transparent: true,
-    depthWrite: true,
-  });
-}
-
-function buildRiverGeometry(origin, waterY) {
-  const toX = lon => (lon - origin.lon) * origin.kx;
-  const toZ = lat => -(lat - origin.lat) * origin.kz;
-  const pts = HAN_RIVER_SPINE.map(([lat, lon, w]) => [toX(lon), toZ(lat), w]);
-  const pos = [], idx = [];
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-    let dx = b[0] - a[0], dz = b[1] - a[1];
-    const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-    const nx = -dz, nz = dx, hw = pts[i][2] * 0.5;
-    pos.push(pts[i][0] + nx * hw, waterY, pts[i][1] + nz * hw);
-    pos.push(pts[i][0] - nx * hw, waterY, pts[i][1] - nz * hw);
-    if (i > 0) {
-      const k = i * 2;
-      idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
+// 경량 직접 버퍼 빌더 — [quad, prism(균일/테이퍼 공용), toGeo]
+const Q4 = [[-1, 1], [1, 1], [1, -1], [-1, -1]], NG = v => [-v[0], -v[1], -v[2]];
+function mkBuf(hasUv, hasN) {
+  const p = [], n = hasN ? [] : 0, c = [], u = hasUv ? [] : 0, ix = [];
+  const q = (A, B, C, D, col, h, uv) => {
+    let N = NV(X([B[0] - A[0], B[1] - A[1], B[2] - A[2]], [D[0] - A[0], D[1] - A[1], D[2] - A[2]])), Q = [A, B, C, D], U = uv;
+    if (h && N[0] * h[0] + N[1] * h[1] + N[2] * h[2] < 0) {
+      Q = [A, D, C, B]; N = NG(N);
+      if (uv) U = [uv[0], uv[1], uv[6], uv[7], uv[4], uv[5], uv[2], uv[3]];
     }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  g.computeBoundingSphere();
-  return g;
-}
-
-function addOrientedBox(list, cx, cy, cz, w, h, d, yaw) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.rotateY(yaw);
-  g.translate(cx, cy, cz);
-  list.push(g);
-}
-
-// 교량 축(b.x1,z1 + u·s + n·lat)을 따라 상면 고도 knot [[s, yTop], ...]로 직사각 단면 스윕 (BoxGeometry와 병합 호환: position/normal/uv + index)
-function sweepSection(list, b, knots, halfW, thick, latOff = 0) {
-  const nx = -b.uz, nz = b.ux;
-  const pos = [], nor = [], uv = [], idx = [];
-  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3();
-  const quad = (A, B, Cc, Dd, hint) => {
-    _a.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
-    _b.set(Dd[0] - A[0], Dd[1] - A[1], Dd[2] - A[2]);
-    _n.crossVectors(_a, _b).normalize();
-    let q = [A, B, Cc, Dd];
-    if (_n.x * hint[0] + _n.y * hint[1] + _n.z * hint[2] < 0) { q = [A, Dd, Cc, B]; _n.negate(); }
-    const o = pos.length / 3;
-    for (const v of q) { pos.push(v[0], v[1], v[2]); nor.push(_n.x, _n.y, _n.z); uv.push((v[0] + v[2]) * 0.05, v[1] * 0.05); }
-    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255, o = p.length / 3;
+    for (let i = 0; i < 4; i++) {
+      p.push(...Q[i]); c.push(r, g, b);
+      if (n) n.push(...N);
+      if (u) u.push(U ? U[i * 2] : 0.025, U ? U[i * 2 + 1] : 0.025);
+    }
+    ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
   };
-  const corners = ([s, y]) => {
-    const cx = b.x1 + b.ux * s + nx * latOff, cz = b.z1 + b.uz * s + nz * latOff;
-    return {
-      lt: [cx + nx * halfW, y, cz + nz * halfW], rt: [cx - nx * halfW, y, cz - nz * halfW],
-      lb: [cx + nx * halfW, y - thick, cz + nz * halfW], rb: [cx - nx * halfW, y - thick, cz - nz * halfW],
-    };
+  const pr = (P0, P1, w0, h0, col, caps, up, w1 = w0, h1 = h0) => {
+    const dv = [P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2]], L = Math.hypot(...dv);
+    if (L < 1e-4) return;
+    const T = [dv[0] / L, dv[1] / L, dv[2] / L], R = NV(X(T, up || (Math.abs(T[1]) > 0.96 ? [1, 0, 0] : [0, 1, 0]))), U = X(R, T);
+    const rg = (P, hw, hh) => Q4.map(([a, b]) => [P[0] + R[0] * hw * a + U[0] * hh * b, P[1] + R[1] * hw * a + U[1] * hh * b, P[2] + R[2] * hw * a + U[2] * hh * b]);
+    const a = rg(P0, w0 * 0.5, h0 * 0.5), b = rg(P1, w1 * 0.5, h1 * 0.5), H = [U, R, NG(U), NG(R)];
+    for (let i = 0; i < 4; i++) q(a[i], b[i], b[(i + 1) & 3], a[(i + 1) & 3], col, H[i]);
+    if (caps) { q(a[0], a[1], a[2], a[3], col, NG(T)); q(b[0], b[3], b[2], b[1], col, T); }
   };
-  const K = knots.map(corners);
-  for (let i = 0; i + 1 < K.length; i++) {
-    const p = K[i], q = K[i + 1];
-    quad(p.lt, q.lt, q.rt, p.rt, [0, 1, 0]);
-    quad(p.lb, q.lb, q.rb, p.rb, [0, -1, 0]);
-    quad(p.lt, q.lt, q.lb, p.lb, [nx, 0, nz]);
-    quad(p.rt, q.rt, q.rb, p.rb, [-nx, 0, -nz]);
-  }
-  const s0 = K[0], s1 = K[K.length - 1];
-  quad(s0.lt, s0.rt, s0.rb, s0.lb, [-b.ux, 0, -b.uz]);
-  quad(s1.lt, s1.rt, s1.rb, s1.lb, [b.ux, 0, b.uz]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  list.push(g);
+  return [q, pr, () => p.length ? mkGeo(p, ix, n, c, u) : null];
 }
-
-const deckKnots = d => {
-  const k = [[d.sA, d.yA]];
-  if (d.sa > d.sA + 0.1) k.push([d.sa, d.D]);
-  if (d.sb > d.sa + 0.1) k.push([d.sb, d.D]);
-  if (d.sB > d.sb + 0.1) k.push([d.sB, d.yB]);
-  return k;
-};
 
 export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
-  const group = new THREE.Group();
-  group.name = 'han-river-system';
-
-  // [R09] 반사 대상 교량 (철교 제외): 축 원점·방향, 수면 구간(상판 수평부), 상판 반폭, 대표색
-  const lit = [];
-  HAN_BRIDGE_PROFILES.forEach((b, i) => {
-    const name = HAN_BRIDGES[i][0], U = b.decks[0];
-    if (RAIL.test(name)) return;
-    const mid = (U.sa + U.sb) * 0.5, c = bridgeLightColor(name, mid, U.sB - U.sA);
-    lit.push({ a: [b.x1, b.z1, b.ux, b.uz], b: [U.sa, U.sb, b.w * 0.5, BRIDGE_LIGHT[name] === 'rainbow' ? 1 : 0], c: [c.r, c.g, c.b] });
+  const group = new THREE.Group(); group.name = 'han-river-system';
+  const brA = [], brB = [], brC = [], isRail = i => (1 << i) & 0x100442;
+  HAN_BRIDGE_PROFILES.forEach((b, bi) => {
+    if (isRail(bi)) return;
+    const U = b.decks[0], c = brCol(bi, (U.sa + U.sb) * 0.5, U.sB - U.sA);
+    brA.push(b.x1, b.z1, b.ux, b.uz); brB.push(U.sa, U.sb, b.w * 0.5, BL[bi] === 1 ? 1 : 0); brC.push(c.r, c.g, c.b);
   });
+  const litN = brA.length / 4;
 
-  // 1) 한강 본류 실시간 물결 셰이더 (1 Draw Call)
-  const waterMat = createWaterMaterial(lit);
-  const riverMesh = new THREE.Mesh(buildRiverGeometry(origin, waterY), waterMat);
-  riverMesh.renderOrder = 1;
-  group.add(riverMesh);
+  // 1) 한강 본류 실시간 물결 셰이더 (3옥타브 회전 가치노이즈 풍파 + 양안 알파 페더링, 1 Draw Call)
+  const pts = HAN_RIVER_SPINE.map(([la, lo, w]) => [(lo - origin.lon) * origin.kx, -(la - origin.lat) * origin.kz, w]);
+  const rPos = [], rUv = [], rIdx = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const hw = pts[i][2] * 0.5;
+    rPos.push(pts[i][0] - dz * hw, waterY, pts[i][1] + dx * hw, pts[i][0] + dz * hw, waterY, pts[i][1] - dx * hw);
+    rUv.push(0, i, 1, i);
+    if (i > 0) { const k = i * 2; rIdx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+  }
+  const waterMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uF: { value: new THREE.Vector3(0, 0.85, 0) },
+      uL: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
+      uC: { value: [0x1d4b6a, 0x347194, 0xa8cee9, 0xfff3db].map(x => new THREE.Color(x)) },
+      uA: { value: new Float32Array(brA) }, uB: { value: new Float32Array(brB) }, uP: { value: new Float32Array(brC) },
+    },
+    defines: { NB: litN },
+    vertexShader: `varying vec3 vW;varying float vU;void main(){vU=uv.x;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader: `#define S smoothstep
+#define C(x) clamp(x,0.,1.)
+uniform vec3 uF,uL,uC[4],uP[NB];uniform vec4 uA[NB],uB[NB];varying vec3 vW;varying float vU;
+vec3 vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);vec4 j=mod(vec4(i,i+1.),289.),h=fract(sin(j.xzxz*127.1+j.yyww*311.7)*43758.5);float a=h.y-h.x,b=h.z-h.x,k=h.w-h.z-a;return vec3(h.x+a*u.x+(b+k*u.x)*u.y,6.*f*(1.-f)*vec2(a+k*u.y,b+k*u.x));}
+void main(){float t=uF.x,dm=length(cameraPosition-vW),a=.52;vec2 q=vW.xz*.085;vec3 w=vec3(0.);mat2 R=mat2(.8,-.6,.6,.8),M=mat2(1.);
+for(int i=0;i<3;i++){vec3 n=vn(q+vec2(t*(i==1?-.34:.38),t*(i==2?-.28:.24)));w+=vec3(n.x*a,(n.yz*M)*a);q=R*q*2.1+17.3;M=R*M*2.1;a*=.52;}
+float h=w.x*2.-.93;vec2 g=w.yz*exp(-dm*.0017);
+vec3 N=normalize(vec3(g.x*.25,1.,g.y*.25)),V=normalize(cameraPosition-vW),H=normalize(normalize(uL)+V);
+float fr=.05+.95*pow(1.-max(dot(N,V),0.),3.),nh=max(dot(N,H),0.);
+vec3 col=mix(mix(uC[0],uC[1],C(.5+.45*h)),uC[2],min(fr*(.82+uF.z*.12),.9))+uC[3]*uF.y*(pow(nh,110.)*1.15+pow(nh,20.)*.32*S(-.1,.65,h));
+if(uF.z>0.){vec2 cm=cameraPosition.xz;vec3 ac=vec3(0.);for(int i=0;i<NB;i++){vec2 o=uA[i].xy,u=uA[i].zw,rl=vW.xz-o;float s=dot(rl,u);if(s<uB[i].x||s>uB[i].y)continue;vec2 nm=vec2(-u.y,u.x);float lt=dot(rl,nm),sd=dot(cm-o,nm),d=max(abs(lt)-uB[i].z,0.);if(d>160.)continue;float tw=step(0.,lt*sd),L=mix(8.,22.+min(abs(sd)*.1,90.),tw),k=(s+g.x*7.+h*2.5)/16.,pk=mix(pow(.5+.5*cos(k*6.2832),4.5),.28,C(fwidth(k)*1.5)),br=mix(S(.18,.82,.5+.5*sin(d*.45-t*1.9+h*5.+g.y*5.)),.5,C(fwidth(d*.45)*1.5));vec3 c=uB[i].w>.5?C(abs(mod((s-uB[i].x)/(uB[i].y-uB[i].x)*5.1+vec3(0.,4.,2.),6.)-3.)-1.):uP[i];ac+=c*exp(-d/L)*(.3+.7*tw)*pk*(.45+.55*br);}col+=ac*uF.z*2.2;}
+gl_FragColor=vec4(col,.95*S(.008,.115,min(vU,1.-vU)+h*.006));}`,
+    transparent: true, depthWrite: false,
+  });
+  const riverMesh = new THREE.Mesh(mkGeo(rPos, rIdx, 0, 0, rUv), waterMat); riverMesh.renderOrder = 1; group.add(riverMesh);
 
-  // 2) 서울 한강 교량 27개 통합 메쉬 (상판·램프·교각 1 Draw Call + 난간 조명·아치·주탑 1 Draw Call)
-  //    ① 양단 램프: 10m DEM 접지점까지 5~13% 경사로 하강(언덕이면 사면 매입) → 공중 절단/언덕 단절 제거
-  //    ③ 세빛섬 등 수상 랜드마크와 평면 이격(shift)은 오프라인 빌더에서 보정·검증
-  const deckGeos = [];
-  const accentGeos = [];
-  const lightGeos = []; // [R09] 노을/야간 전용 경관 라인 조명 (정점색, 1 Draw Call)
-  const paint = (g, name, b, len) => {
-    const P = g.attributes.position, col = new Float32Array(P.count * 3);
-    for (let k = 0; k < P.count; k++) {
-      const c = bridgeLightColor(name, (P.getX(k) - b.x1) * b.ux + (P.getZ(k) - b.z1) * b.uz, len);
-      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
-    }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.deleteAttribute('uv'); g.deleteAttribute('normal');
-    lightGeos.push(g);
-  };
-  const lineGeo = (b, knots, halfW, thick, lat) => { const tmp = []; sweepSection(tmp, b, knots, halfW, thick, lat); return tmp[0]; };
-  const fine = knots => { // 무지개·색 그라데이션용 40m 세분
-    const out = [];
-    for (let i = 0; i + 1 < knots.length; i++) {
-      const [s0, y0] = knots[i], [s1, y1] = knots[i + 1], n = Math.max(1, Math.ceil((s1 - s0) / 40));
-      for (let k = 0; k < n; k++) out.push([s0 + (s1 - s0) * k / n, y0 + (y1 - y0) * k / n]);
-    }
-    out.push(knots[knots.length - 1]);
-    return out;
-  };
+  const C = 0x9ea4ac, CD = 0x7c828b, WD = 0x5d646d, W = 0xe0e6ee, ST = 0x52728a, DK = 0x484f58, GD = 0xd9a844;
+  const [Dq, Dp, Dg] = mkBuf(1, 1), [, Ap, Ag] = mkBuf(0, 1), [, Gp, Gg] = mkBuf(0, 0);
+  const as = (A, B, s, c) => Ap(A, B, s, s, c), gs = (A, B, s, c) => Gp(A, B, s, s, c);
+  const gl = (A, B, dy, c) => gs([A[0], A[1] + dy, A[2]], [B[0], B[1] + dy, B[2]], 0.25, c);
+  const oct = (pr, x, z, y0, y1, r, c) => { const s = r * 1.84; pr([x, y0, z], [x, y1, z], s, s, c, 1, [1, 0, 0]); pr([x, y0, z], [x, y1, z], s, s, c, 1, [0.7, 0, 0.7]); };
+  const run = (a, z, sp, fn) => { for (let s = a; s < z; s += sp) fn(s); };
+  let fountainGeo = null;
 
   HAN_BRIDGE_PROFILES.forEach((b, bi) => {
-    const name = HAN_BRIDGES[bi][0], lights = !RAIL.test(name);
-    const yaw = Math.atan2(b.ux, b.uz);
-    const at = s => [b.x1 + b.ux * s, b.z1 + b.uz * s];
-    const U = b.decks[0];
+    const rail = isRail(bi), lights = !rail, nx = -b.uz, nz = b.ux, ax = [b.ux, 0, b.uz];
+    const pt = (s, l, y) => [b.x1 + b.ux * s + nx * l, y, b.z1 + b.uz * s + nz * l];
+    const vp = (P, s, l, y0, y1, w0, h0, c, w1 = w0, h1 = h0) => P(pt(s, l, y0), pt(s, l, y1), w0, h0, c, 1, ax, w1, h1);
+    const U = b.decks[0], L = b.decks[1], sm = (U.sa + U.sb) * 0.5, span = Math.max(60, U.sb - U.sa);
+    const deckY = U.D, dBot = deckY - U.t, hw = U.w * 0.5, lenU = U.sB - U.sA, cS = bi === 23 ? 0xb0a99d : C;
+    const lc = s => brCol(bi, s, lenU).getHex();
+    const dk = d => [[d.sA, d.yA], ...(d.sa > d.sA + 0.1 ? [[d.sa, d.D]] : []), ...(d.sb > d.sa + 0.1 ? [[d.sb, d.D]] : []), ...(d.sB > d.sb + 0.1 ? [[d.sB, d.yB]] : [])];
+    const st = (P, K, w, t, l, c, dy = 0) => {
+      for (let i = 0; i + 1 < K.length; i++) P(pt(K[i][0], l, K[i][1] + dy - t * 0.5), pt(K[i + 1][0], l, K[i + 1][1] + dy - t * 0.5), w * 2, t, typeof c === 'function' ? c((K[i][0] + K[i + 1][0]) * 0.5) : c);
+    };
+    const railBed = (K, bw, bh, tr) => { if (bw) st(Dp, K, bw, bh, 0, DK, bh); [-tr, -tr * 0.5, tr * 0.5, tr].forEach(l => st(Ap, K, 0.12, 0.16, l, DK, bh + 0.16)); };
 
-    for (const d of b.decks) {
-      const knots = deckKnots(d);
-      // 상판 (상면 = 프로파일 고도, 차량 bridgeSurfaceAt과 동일)
-      sweepSection(deckGeos, b, knots, d.w * 0.5, d.t);
-      // 양측 방호 난간 + 야간 경관 조명 띠 (상판 위 0.9m, 노면은 비움)
-      const rk = knots.map(([s, y]) => [s, y + 0.9]);
-      sweepSection(accentGeos, b, rk, 0.3, 0.9, d.w * 0.5 - 0.3);
-      sweepSection(accentGeos, b, rk, 0.3, 0.9, -(d.w * 0.5 - 0.3));
-      if (lights) {
-        // 난간 상단 라인 조명 + 상판 외측 하단 띠 (수면 반사 원천), 양측
-        const len = d.sB - d.sA, fk = fine(knots);
-        for (const sgn of [1, -1]) {
-          paint(lineGeo(b, fk.map(([s, y]) => [s, y + 1.15]), 0.16, 0.32, sgn * (d.w * 0.5 - 0.3)), name, b, len);
-          paint(lineGeo(b, fk.map(([s, y]) => [s, y - 0.25]), 0.1, Math.min(0.9, d.t * 0.5), sgn * (d.w * 0.5 + 0.1)), name, b, len);
+    const arch = (s0, s1, hA, col, segs = 12, lean = 0, niel) => {
+      const l0 = hw - 0.7, rW = lean ? 1.5 : 1.2, rH = lean ? 1.8 : 1.4, mid = (s0 + s1) * 0.5;
+      const ap = (sg, t) => { const p = 4 * t * (1 - t); return pt(s0 + (s1 - s0) * t, sg * (l0 - lean * p), deckY + hA * p); };
+      for (const sg of S) {
+        for (let i = 0; i < segs; i++) {
+          const P0 = ap(sg, i / segs), P1 = ap(sg, (i + 1) / segs); Ap(P0, P1, rW, rH, col);
+          if (lights && i && i < segs - 1) gl(P0, P1, rH * 0.55, lc(mid));
+        }
+        const nH = Math.max(4, (s1 - s0) / 12 | 0);
+        for (let k = 1; k < nH; k++) {
+          const t = k / nH, s = s0 + (s1 - s0) * t, top = ap(sg, t);
+          if (niel) { if (k + 1 < nH) as(top, pt(s + 10, sg * l0, deckY), 0.2, W); if (k > 1) as(top, pt(s - 10, sg * l0, deckY), 0.2, W); }
+          else as(top, pt(s, sg * l0, deckY), 0.2, W);
         }
       }
+      for (let i = 2; i <= segs - 2; i += 2) {
+        const Lp = ap(1, i / segs), Rp = ap(-1, i / segs);
+        if (Lp[1] > deckY + 8.5) {
+          as(Lp, Rp, 0.7, col);
+          if (i + 2 <= segs - 2) { const Lp2 = ap(1, (i + 2) / segs), Rp2 = ap(-1, (i + 2) / segs); if (Lp2[1] > deckY + 8.5) { as(Lp, Rp2, 0.35, col); as(Rp, Lp2, 0.35, col); } }
+        }
+      }
+    };
 
-      // 교각: 수면·고수부지 구간 95m, 육상 램프 구간 40m 간격 (기초는 수면 아래 매입)
-      const pierW = d.w * 0.65;
-      const piers = [];
-      for (let s = d.sa + 20; s < d.sb - 10; s += 95) piers.push(s);
-      for (let s = d.sa - 40; s > d.sA + 12; s -= 40) piers.push(s);
-      for (let s = d.sb + 40; s < d.sB - 12; s += 40) piers.push(s);
-      for (const s of piers) {
-        const top = deckYAt(d, s) - d.t;
-        const bot = waterY - 2;
-        if (top - bot < 1) continue;
-        const [px, pz] = at(s);
-        addOrientedBox(deckGeos, px, (top + bot) * 0.5, pz, pierW, top - bot, 4.5, yaw);
+    const truss = (s0, s1, yB, yT, lat, col, bay = 14, ptls, litT) => {
+      const nB = Math.max(2, Math.round((s1 - s0) / bay)), ds = (s1 - s0) / nB;
+      for (const sg of S) {
+        for (let i = 0; i < nB; i++) {
+          const sa = s0 + i * ds, sb = sa + ds, T0 = pt(sa, sg * lat, yT(sa)), T1 = pt(sb, sg * lat, yT(sb)), B0 = pt(sa, sg * lat, yB), B1 = pt(sb, sg * lat, yB);
+          Ap(T0, T1, 0.9, 1, col); as(B0, B1, 0.85, col); as(B0, T0, 0.55, col); as(i & 1 ? T0 : B0, i & 1 ? B1 : T1, 0.5, col);
+          if (litT && lights) gl(T0, T1, 0.55, lc((sa + sb) * 0.5));
+        }
+        as(pt(s1, sg * lat, yB), pt(s1, sg * lat, yT(s1)), 0.6, col);
+      }
+      if (ptls) for (let i = 1; i < nB; i += 2) {
+        const s = s0 + i * ds, yt = yT(s), yt2 = i + 2 < nB ? yT(s + 2 * ds) : 0;
+        if (yt > yB + 6.5) { const Lp = pt(s, lat, yt); as(Lp, pt(s, -lat, yt), 0.6, col); if (yt2 > yB + 6.5) as(Lp, pt(s + 2 * ds, -lat, yt2), 0.35, col); }
+      }
+    };
+
+    const pier = (s, yT, pw, tw, ha = 0) => {
+      const bot = waterY - 4, h = yT - bot; if (h < 1.2) return;
+      const capH = Math.min(1.6, h * 0.18), wT = Math.min(yT - capH, waterY + 1.8), sB = Math.max(bot, wT - 0.1), sT = yT - capH;
+      if (wT > bot + 0.5) vp(Dp, s, 0, bot, wT, pw * 0.88, 5, WD, pw * 0.82, 4.4);
+      if (sT > sB + 0.4) {
+        if (tw) for (const sg of S) vp(Dp, s, sg * pw * 0.3, sB, sT, 3, 3.8, cS, 2.6, 3.2);
+        else vp(Dp, s, 0, sB, sT, pw * 0.55, 3.8, cS, pw * 0.65, 3.4);
+      }
+      vp(Dp, s, 0, sT, yT, pw * 0.7, 3.4, CD, pw * 0.94, 4.4);
+      if (ha > 0.2 && yT > waterY + 5) for (const sg of S) Dp(pt(s + sg * 14, 0, yT - 0.1), pt(s, 0, yT - ha * 0.5), pw * 0.86, 0.3, CD, 0, 0, pw * 0.86, ha);
+    };
+    const rPiers = (d, tw, ha) => { const f = s => pier(s, deckYAt(d, s) - d.t, d.w * 0.72, tw, ha); run(d.sA + 14, d.sa - 20, 42, f); run(d.sb + 40, d.sB - 12, 42, f); };
+
+    const hD = bi === 9 ? 2.4 : b.style === 'beam' && !rail ? 1.3 : 0.6;
+    b.decks.forEach((d, di) => {
+      const K = dk(d), dhw = d.w * 0.5, road = !rail && !(bi === 18 && di);
+      // 사다리꼴 박스거더 스윕 (상면=차선 아스팔트 UV, 경사 복부 + 하면)
+      const prof = [[dhw, 0], [-dhw, 0], [-dhw * 0.7, -d.t], [dhw * 0.7, -d.t]], cols = [road ? 0xffffff : DK, cS, CD, cS];
+      const R = K.map(([s, y]) => prof.map(([l, dy]) => pt(s, l, y + dy)));
+      for (let i = 0; i + 1 < R.length; i++) {
+        const v0 = K[i][0] / 20, v1 = K[i + 1][0] / 20;
+        for (let j = 0; j < 4; j++) {
+          const k = (j + 1) & 3;
+          Dq(R[i][j], R[i + 1][j], R[i + 1][k], R[i][k], cols[j], [nx * (prof[j][0] + prof[k][0]), prof[j][1] + prof[k][1] + d.t, nz * (prof[j][0] + prof[k][0])], road && !j ? [0.0625, v0, 0.0625, v1, 1, v1, 1, v0] : 0);
+        }
+      }
+      for (const [ri, dr] of [[0, -1], [R.length - 1, 1]]) Dq(R[ri][0], R[ri][1], R[ri][2], R[ri][3], cS, [b.ux * dr, 0, b.uz * dr]);
+
+      if (!road) railBed(K, 0, 0, 3.2);
+      for (const sg of S) { st(Ap, K, 0.25, 0.55, sg * (dhw - 0.25), cS, 0.55); st(Ap, K, 0.1, 0.15, sg * (dhw - 0.25), W, 1.15); }
+      if (road && !di && d.w >= 26 && bi !== 12 && bi !== 15) st(Ap, K, 0.28, 0.8, 0, C, 0.8);
+      if (lights && !di) run(d.sa + 18, d.sb - 14, 52, s => {
+        const y0 = deckYAt(d, s);
+        for (const sg of S) { const pl = sg * (dhw - 0.35), tp = pt(s, pl - sg * 2.2, y0 + 8.3); Ap(pt(s, pl, y0 + 0.5), pt(s, pl, y0 + 7.8), 0.22, 0.22, DK, 0, 0, 0.14, 0.14); as(pt(s, pl, y0 + 7.6), tp, 0.12, DK); Gp(tp, pt(s, pl - sg * 2.8, y0 + 8.2), 0.35, 0.2, 0xffedbc); }
+      });
+      if (lights && (!di || bi === 13)) {
+        const fk = []; for (let i = 0; i + 1 < K.length; i++) { const [s0, y0] = K[i], [s1, y1] = K[i + 1], n = Math.max(1, Math.ceil((s1 - s0) / 40)); for (let j = 0; j < n; j++) fk.push([s0 + (s1 - s0) * j / n, y0 + (y1 - y0) * j / n]); } fk.push(K[K.length - 1]);
+        for (const sg of S) { st(Gp, fk, 0.12, 0.2, sg * (dhw - 0.25), lc, 1.25); st(Gp, fk, 0.1, Math.min(0.75, d.t * 0.4), sg * (dhw + 0.1), lc, -0.25); }
+      }
+      if (!di && !L) { run(d.sa + 24, d.sb - 16, bi === 4 ? 120 : 88, s => pier(s, deckYAt(d, s) - d.t, d.w * 0.72, d.w >= 26, hD)); rPiers(d, d.w >= 26, hD); }
+    });
+
+    // 복층 교량: 13 반포·잠수교(+달빛무지개분수), 18 청담대교(+7호선 워렌 트러스)
+    if (L) {
+      rPiers(U, 1, 0.8);
+      if (bi === 13) {
+        run(L.sa + 14, L.sb - 10, 28, s => {
+          const yU = deckYAt(U, s) - U.t; pier(s, deckYAt(L, s) - L.t, L.w * 0.82, 1);
+          for (const sg of S) vp(Dp, s, sg * L.w * 0.36, L.D, yU, 2, 2.4, cS, 1.8, 2.2);
+          vp(Dp, s, 0, yU - 1.2, yU, L.w * 0.86, 2.2, CD, U.w * 0.86, 2.4);
+        });
+        const f0 = U.sa + 45, f1 = U.sb - 45, fp = [], fu = [], fi = [];
+        for (const sg of S) {
+          const bs = fp.length / 3;
+          for (let i = 0; i <= 44; i++) for (let j = 0; j <= 8; j++) {
+            const u = i / 44, t = j / 8, y0 = U.D - 0.7;
+            fp.push(...pt(f0 + (f1 - f0) * u, sg * (hw + 0.35 + 19 * t), y0 + 1.5 * t - (y0 - waterY + 1.5) * t * t)); fu.push(u, t);
+          }
+          for (let i = 0; i < 44; i++) for (let j = 0; j < 8; j++) { const a = bs + i * 9 + j; fi.push(a, a + 9, a + 1, a + 1, a + 9, a + 10); }
+        }
+        fountainGeo = mkGeo(fp, fi, 0, 0, fu);
+      } else {
+        const tl = L.w * 0.45; truss(L.sa + 6, L.sb - 6, L.D + 0.1, () => dBot - 0.1, tl, ST, 13);
+        run(L.sa + 18, L.sb - 14, 26, s => as(pt(s, tl, dBot - 0.3), pt(s, -tl, dBot - 0.3), 0.7, ST));
+        run(L.sa + 24, L.sb - 16, 68, s => pier(s, deckYAt(L, s) - L.t, L.w * 0.85, 1, 0.5));
       }
     }
 
-    // 상징 구조물 (사장교 주탑 / 아치 / 트러스) — 수면 구간 중앙 수평 상판 위
-    const sm = (U.sa + U.sb) * 0.5, span = Math.max(60, U.sb - U.sa);
-    const [mx, mz] = at(sm);
-    const deckY = U.D;
-    const w = b.w;
-    if (b.style === 'cable') {
-      // 올림픽대교·월드컵대교 주탑 실루엣
-      addOrientedBox(accentGeos, mx, deckY + 34, mz, 5.5, 68, 5.5, yaw);
-      addOrientedBox(accentGeos, mx, deckY + 52, mz, w * 0.9, 3.2, 4.0, yaw);
-      if (lights) { // 주탑 정수리 횃불 조명 + 주탑 수직 라인
-        const t = []; addOrientedBox(t, mx, deckY + 69.2, mz, 6.2, 2.4, 6.2, yaw);
-        addOrientedBox(t, mx, deckY + 34, mz, 5.8, 66, 0.3, yaw); paint(t[0], name, b, 1); paint(t[1], name, b, 1);
+    // 27개 교량 고유 상징 구조물
+    if (bi === 3) { // 월드컵대교: 78° 경사 96m 단일 주탑 + 비대칭 사장 케이블
+      const sp = U.sa + span * 0.57, H = 96, lS = -H / Math.tan(1.361);
+      vp(Dp, sp, 0, waterY - 4, waterY + 2.4, 12, 10, WD, 10, 8.5);
+      vp(Dp, sp, 0, waterY + 2.4, dBot, 9.5, 8, cS, 8, 7);
+      for (let i = 0; i < 6; i++) {
+        const t0 = i / 6, t1 = (i + 1) / 6;
+        Ap(pt(sp + lS * t0, 0, deckY - 1 + H * t0), pt(sp + lS * t1, 0, deckY - 1 + H * t1), 3.5 - 1.2 * t0, 5.8 - 2.8 * t0, W, 1, ax, 3.5 - 1.2 * t1, 5.8 - 2.8 * t1);
+        for (const sg of S) gs(pt(sp + lS * t0, sg * (1.8 - 0.5 * t0), deckY + H * t0), pt(sp + lS * t1, sg * (1.8 - 0.5 * t1), deckY + H * t1), 0.25, lc(sp));
       }
-    } else if (b.style === 'arch') {
-      // 방화·서강·한강·동작·성산대교 중앙 아치 실루엣
-      const al = Math.min(220, span * 0.28), off = al * 0.43;
-      addOrientedBox(accentGeos, mx, deckY + 18, mz, w * 0.92, 2.4, al, yaw);
-      addOrientedBox(accentGeos, mx + b.ux * off, deckY + 9, mz + b.uz * off, w * 0.92, 18, 3.2, yaw);
-      addOrientedBox(accentGeos, mx - b.ux * off, deckY + 9, mz - b.uz * off, w * 0.92, 18, 3.2, yaw);
-      if (lights) { const t = []; addOrientedBox(t, mx, deckY + 19.3, mz, w * 0.94, 0.25, al, yaw); paint(t[0], name, b, U.sB - U.sA); }
-    } else if (b.style === 'truss') {
-      addOrientedBox(accentGeos, mx, deckY + 10, mz, w * 0.86, 1.6, span * 0.55, yaw);
-      if (lights) { const t = []; addOrientedBox(t, mx, deckY + 10.9, mz, w * 0.88, 0.25, span * 0.55, yaw); paint(t[0], name, b, U.sB - U.sA); }
-    }
+      gs(pt(sp + lS, 0, deckY + H - 1), pt(sp + lS - 0.6, 0, deckY + H + 3), 1.4, 0xffffff);
+      for (const [cnt, dir, sL, t0, tS] of [[14, -1, 188, 0.42, 0.52], [10, 1, 102, 0.46, 0.46]]) for (let k = 0; k < cnt; k++) {
+        const f = k / (cnt - 1), t = t0 + f * tS, anc = pt(sp + lS * t, 0, deckY + H * t);
+        for (const sg of S) as(anc, pt(sp + dir * (26 + f * sL), sg * (hw - 0.8), deckY + 0.5), 0.25, W);
+      }
+    } else if (bi === 21) { // 올림픽대교: 88m 4각 성화 주탑 + 대칭 방사형 사장 케이블
+      vp(Dp, sm, 0, waterY - 4, waterY + 2.6, U.w + 9, 25, WD, U.w + 7, 22);
+      vp(Dp, sm, 0, waterY + 2.6, dBot, U.w + 6, 20, cS, U.w + 7, 22);
+      for (const sx of S) for (const sl of S) {
+        const Q = [pt(sm + sx * 13, sl * (hw + 2.6), deckY - 2), pt(sm + sx * 4.5, sl * 4.8, deckY + 30), pt(sm + sx * 2.2, sl * 2.4, deckY + 74), pt(sm + sx * 3.6, sl * 3.8, deckY + 82)], WW = [3.6, 2.8, 2.1, 1.5];
+        for (let i = 0; i < 3; i++) { Ap(Q[i], Q[i + 1], WW[i], WW[i], W, 1, 0, WW[i + 1], WW[i + 1]); if (i < 2) gs(Q[i], Q[i + 1], 0.25, 0xffdb85); }
+      }
+      vp(Ap, sm, 0, deckY + 72, deckY + 79, 7.8, 7.8, W, 9.8, 9.8);
+      vp(Ap, sm, 0, deckY + 79, deckY + 89, 6.2, 6.2, GD, 1.4, 1.4);
+      vp(Gp, sm, 0, deckY + 79.5, deckY + 90, 5.6, 5.6, 0xffe073, 1.6, 1.6);
+      for (const dir of S) for (let k = 0; k < 12; k++) {
+        const f = k / 11; for (const sg of S) as(pt(sm + dir * 2.2, sg * 2.6, deckY + 52 + f * 20), pt(sm + dir * (24 + f * 136), sg * (hw - 0.8), deckY + 0.5), 0.25, W);
+      }
+    } else if (bi === 0) { // 방화대교: 540m 오렌지레드 3경간 연속 아치 트러스
+      truss(sm - 270, sm + 270, deckY + 0.3, s => { const d = Math.abs(s - sm); return d <= 90 ? deckY + 16 + 32 * Math.cos(d / 90 * 1.57) : deckY + 6 + 10 * (0.5 + 0.5 * Math.cos(Math.min(1, (d - 90) / 180) * 3.14)); }, hw - 0.7, 0xc84628, 15, 1, 1);
+    } else if (bi === 4) { // 성산대교: 다경간 반달(초승달) 강철 아치 리브 + 방사형 브레이싱
+      const cl = dBot - waterY - 2, yl = p => waterY + 1.4 + cl * (p ** 0.72), yu = p => dBot - 4.2 + 3.2 * p;
+      run(U.sa + 24, U.sb - 132, 120, s0 => {
+        for (const sg of S) for (let i = 0; i < 12; i++) {
+          const t0 = i / 12, t1 = (i + 1) / 12, sa = s0 + 120 * t0, sb = s0 + 120 * t1, lt = sg * (hw - 1.2), p0 = 4 * t0 * (1 - t0), p1 = 4 * t1 * (1 - t1);
+          const L0 = pt(sa, lt, yl(p0)), L1 = pt(sb, lt, yl(p1)), U0 = pt(sa, lt, yu(p0)), U1 = pt(sb, lt, yu(p1));
+          Ap(L0, L1, 1, 1.1, W); Ap(U0, U1, 0.65, 0.7, W); as(L0, pt(sa, lt, dBot), 0.4, W); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, W); gl(L0, L1, -0.55, lc((sa + sb) * 0.5));
+        }
+      });
+    } else if (bi === 7) arch(sm - 78, sm + 78, 34, 0xbd262f, 16, 2.8, 1);
+    else if (bi === 5) { arch(sm - 122, sm, 24, W); arch(sm, sm + 122, 24, W); }
+    else if (bi === 24) arch(sm - 90, sm + 90, 36, W, 16, 3.4);
+    else if (bi === 11) for (const o of [-210, -70, 70, 210]) { if (sm + o - 66 > U.sa && sm + o + 66 < U.sb) arch(sm + o - 66, sm + o + 66, 22, W); }
+    else if (bi === 12) { // 동작대교: 6연속 아치 + 4호선 중앙트러스 + 남단 노을·구름카페
+      run(U.sa + 60, U.sb - 172, 132, s0 => arch(s0, s0 + 132, 20, ST));
+      railBed(dk(U), 4.4, 0.85, 2.4); truss(U.sa + 40, U.sb - 40, deckY + 0.9, () => deckY + 4.2, 4.4, ST, 14);
+      const sC = U.sa + 44;
+      for (const sg of S) {
+        const [cx, , cz] = pt(sC, sg * (hw + 5.2), 0);
+        for (const [P, y0, y1, r, c] of [[Dp, waterY - 4 - deckY, -1.5, 4, CD], [Dp, -1.5, 3.5, 5.5, cS], [Ap, 3.5, 11.8, 5.3, ST], [Ap, 11.8, 13.4, 6.5, W], [Gp, 4.6, 7.2, 5.5, 0xffc770], [Gp, 8.4, 10.6, 5.5, 0xffd68c]]) oct(P, cx, cz, deckY + y0, deckY + y1, r, c);
+        Dp(pt(sC, sg * hw, deckY + 0.4), pt(sC, sg * (hw + 4.5), deckY + 0.4), 3.6, 1.2, cS, 1);
+      }
+    } else if (bi === 16) truss(sm - 180, sm + 180, deckY + 0.3, s => { const d = Math.min(Math.abs(s - sm + 60), Math.abs(s - sm - 60)); return deckY + 7.5 + 10.5 * Math.exp(-d * d / 1450); }, hw - 0.7, 0x6ba699, 15, 1, 1);
+    else if (bi === 15) { railBed(dk(U), 5.4, 0.45, 2.8); truss(U.sa + 36, U.sb - 36, deckY + 0.5, () => deckY + 10.5, 5.5, ST, 15, 1, 1); }
+    else if (bi === 10) run(U.sa + 30, U.sb - 132, 112, s0 => truss(s0, s0 + 112, deckY + 0.2, s => deckY + 7.5 + 6.5 * Math.cos((s - s0 - 56) / 56 * 1.45), hw - 0.6, WD, 14, 1));
+    else if (bi === 6 || bi === 1) truss(U.sa + 26, U.sb - 26, deckY + 0.2, () => deckY + 10, hw - 0.6, bi === 6 ? ST : C, 15, 1);
+    else if (bi === 23) for (const sg of S) vp(Dp, sm, sg * (hw + 2.2), deckY - 1.2, deckY, 5, 26, cS, 5.2, 26);
   });
 
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x6f757c, roughness: 0.9, metalness: 0.08 });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: 0xd8dee6,
-    emissive: new THREE.Color(0xffe0a6),
-    emissiveIntensity: 0.05,
-    roughness: 0.45,
-    metalness: 0.3,
-  });
-
-  if (deckGeos.length) {
-    const mergedDeck = mergeGeometries(deckGeos);
-    for (const g of deckGeos) g.dispose();
-    const m = new THREE.Mesh(mergedDeck, deckMat);
-    m.receiveShadow = true;
-    group.add(m);
-  }
-  if (accentGeos.length) {
-    const mergedAccent = mergeGeometries(accentGeos);
-    for (const g of accentGeos) g.dispose();
-    const m = new THREE.Mesh(mergedAccent, accentMat);
-    group.add(m);
+  // 아스팔트·황색복선 중앙선·백색점선 차선·보도 절차 텍스처 (x<8 순백 = 정점색 콘크리트/교각 공용)
+  let deckTex = null;
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
+    const g = cv.getContext('2d');
+    for (const [c, w, xs] of [['#fff', 8, [0]], ['#bbc', 120, [8]], ['#3c414a', 100, [18]], ['#778', 1, [17, 118]], ['#eef', 2, [20, 114]], ['#f2bc2e', 2, [66, 69]]]) { g.fillStyle = c; xs.forEach(a => g.fillRect(a, 0, w, 256)); }
+    g.fillStyle = '#eef'; for (const a of [34, 50, 85, 101]) { g.fillRect(a, 16, 1.5, 96); g.fillRect(a, 144, 1.5, 96); }
+    deckTex = new THREE.CanvasTexture(cv);
+    deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping; deckTex.colorSpace = THREE.SRGBColorSpace; deckTex.anisotropy = 4;
   }
 
-  // [R09] 경관 라인 조명: 무광(MeshBasic) 정점색, 주간·저사양 visible=false → Draw Call 0
+  const deckMat = new THREE.MeshStandardMaterial({ map: deckTex, vertexColors: true, roughness: 0.88, metalness: 0.06 });
+  const accentMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color(0xffe4b8), emissiveIntensity: 0, roughness: 0.42, metalness: 0.36 });
   const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  let lightMesh = null;
-  if (lightGeos.length) {
-    const merged = mergeGeometries(lightGeos);
-    for (const g of lightGeos) g.dispose();
-    lightMesh = new THREE.Mesh(merged, lightMat);
-    lightMesh.name = 'han-bridge-lights';
-    lightMesh.visible = false;
-    lightMesh.castShadow = lightMesh.receiveShadow = false;
-    group.add(lightMesh);
-  }
+  const fountainMat = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uA: { value: 0.85 } },
+    vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `#define S smoothstep
+uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT*.05)*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);float m=S(.08,.78,v.y),s1=.5+.5*sin(v.x*310.+sin(v.y*8.)),s2=.5+.5*sin(v.x*137.-v.y*6.+uT*2.5),j=mix(.38+.62*s1*(.65+.35*s2),.74,m*.68),fl=.65+.35*sin(v.y*22.-uT*8.5+s2*2.),sp=S(.6,.88,v.y)*S(1.,.8,v.y);gl_FragColor=vec4(mix(rb*.85+.12,vec3(.92,.96,1.),sp*.42+m*.14)*(.62+fl*.32),uA*S(0.,.04,min(v.x,1.-v.x))*(S(0.,.08,v.y)*S(1.,.74,v.y)*j*(.52+.38*fl)+sp*.18));}`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
 
+  const dg = Dg(), ag = Ag(), gg = Gg();
+  if (dg) { const m = new THREE.Mesh(dg, deckMat); m.receiveShadow = true; group.add(m); }
+  if (ag) group.add(new THREE.Mesh(ag, accentMat));
+  let lightMesh = null, fountainMesh = null;
+  if (gg) { lightMesh = new THREE.Mesh(gg, lightMat); lightMesh.name = 'han-bridge-lights'; lightMesh.visible = false; group.add(lightMesh); }
+  if (fountainGeo) { fountainMesh = new THREE.Mesh(fountainGeo, fountainMat); fountainMesh.name = 'banpo-rainbow-fountain'; fountainMesh.visible = false; fountainMesh.renderOrder = 2; group.add(fountainMesh); }
   scene.add(group);
 
   return {
-    group,
-    bridgeCount: HAN_BRIDGES.length,
-    litBridgeCount: lit.length,
-    lightMesh,
-    // LRU/씬 해제 경로: 병합 지오메트리 3종 + 재질 3종 VRAM 회수
+    group, bridgeCount: HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh,
     dispose() {
       group.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
-      waterMat.dispose(); deckMat.dispose(); accentMat.dispose(); lightMat.dispose();
+      [deckTex, waterMat, deckMat, accentMat, lightMat, fountainMat].forEach(x => x?.dispose());
       scene.remove(group);
     },
     update(elapsed, sunDir, todId, lowSpec = false) {
-      waterMat.uniforms.uTime.value = elapsed;
-      // [R09] 저사양: 반사 루프·라인 조명 생략 / 노을 0.55 · 야간 1.0
-      const night = todId === 'night', dusk = todId === 'sunset';
-      const lv = lowSpec ? 0 : night ? 1 : dusk ? 0.55 : 0;
-      waterMat.uniforms.uRefl.value = lv;
-      waterMat.uniforms.uGlint.value = dusk ? 1.6 : night ? 0.6 : 0.85;
-      if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color.setScalar(night ? 1 : 0.7); }
-      if (sunDir) waterMat.uniforms.uSunDir.value.copy(sunDir);
-      if (todId === 'night') {
-        waterMat.uniforms.uWaterDeep.value.setHex(0x071324);
-        waterMat.uniforms.uWaterShallow.value.setHex(0x102542);
-        waterMat.uniforms.uSkyTint.value.setHex(0x1b3358);
-        waterMat.uniforms.uSunColor.value.setHex(0x7ca2e0);
-        accentMat.emissiveIntensity = 0.95;
-      } else if (todId === 'sunset') {
-        waterMat.uniforms.uWaterDeep.value.setHex(0x1d2d45);
-        waterMat.uniforms.uWaterShallow.value.setHex(0x4a4350);
-        waterMat.uniforms.uSkyTint.value.setHex(0xf2a06c);
-        waterMat.uniforms.uSunColor.value.setHex(0xff9c52);
-        accentMat.emissiveIntensity = 0.45;
-      } else {
-        waterMat.uniforms.uWaterDeep.value.setHex(0x163c58);
-        waterMat.uniforms.uWaterShallow.value.setHex(0x286487);
-        waterMat.uniforms.uSkyTint.value.setHex(0x9ec5e6);
-        waterMat.uniforms.uSunColor.value.setHex(0xfff1d6);
-        accentMat.emissiveIntensity = 0.05;
-      }
+      const u = waterMat.uniforms, night = todId === 'night', dusk = todId === 'sunset', lv = lowSpec ? 0 : night ? 1 : dusk ? 0.55 : 0;
+      u.uF.value.set(elapsed, dusk ? 1.6 : night ? 0.6 : 0.85, lv); fountainMat.uniforms.uT.value = elapsed;
+      if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color.setScalar(night ? 1 : 0.72); }
+      if (fountainMesh) { fountainMesh.visible = lv > 0; fountainMat.uniforms.uA.value = night ? 0.86 : 0.56; }
+      if (sunDir) u.uL.value.copy(sunDir);
+      const pal = night ? [0x071324, 0x102542, 0x1b3358, 0x7ca2e0, 0.14] : dusk ? [0x1d2d45, 0x4a4350, 0xf2a06c, 0xff9c52, 0.07] : [0x1d4b6a, 0x347194, 0xa8cee9, 0xfff3db, 0];
+      for (let i = 0; i < 4; i++) u.uC.value[i].setHex(pal[i]);
+      accentMat.emissiveIntensity = pal[4];
     },
   };
 }
+
+// [JS-DIET 호환] main.js가 world-static.json의 교량 이름을 넘기지만, Push8 구현은 HAN_BRIDGES 이름을 직접 사용하므로 무시한다.
+export function setHanBridgeNames() {}

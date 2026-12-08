@@ -180,24 +180,31 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     if (acc) c.speed += (boost ? spec.accel * 1.55 : spec.accel) * dt;
     if (brk) c.speed -= (c.speed > 0 ? spec.brake * 1.4 : spec.accel * 0.65) * dt;
     if (!acc && !brk) c.speed *= Math.pow(0.6, dt);
-    if (hand) c.speed *= Math.pow(0.15, dt);
+    const spd = Math.abs(c.speed), drifting = hand && spd > 9;
+    if (hand) c.speed *= Math.pow(drifting ? (acc ? 0.62 : 0.36) : 0.15, dt);
     c.speed -= slope * 9.8 * dt * 0.6;
     const top = boost ? spec.boostSpeed : spec.maxSpeed;
     c.speed = Math.max(-12, Math.min(top, c.speed));
 
-    c.steer += (steerIn * spec.steer - c.steer) * Math.min(1, dt * 6);
-    const turn = c.steer * c.speed / Math.max(3.0, spec.length * 0.85) / (1 + Math.abs(c.speed) / 28) * (hand ? 1.55 : 1);
+    c.steer += (steerIn * spec.steer - c.steer) * Math.min(1, dt * 7.5);
+    const tgtDrift = drifting ? THREE.MathUtils.clamp(c.steer * Math.min(1, spd / 24) * 0.56, -0.44, 0.44) : 0;
+    const dRate = drifting ? 6.5 : (steerIn * (c.drift || 0) < 0 ? 9.5 : 5.5);
+    c.drift = (c.drift || 0) + (tgtDrift - (c.drift || 0)) * Math.min(1, dt * dRate);
+    if (spd < 2) c.drift *= 0.8;
+    const turn = c.steer * c.speed / Math.max(3.0, spec.length * 0.85) / (1 + spd / 30) * (drifting ? 1.52 : hand ? 1.35 : 1);
     c.yaw += turn * dt;
-    c.pos.x += fx * c.speed * dt;
-    c.pos.z += fz * c.speed * dt;
-    velVec.set(fx * c.speed, 0, fz * c.speed);
+    const moveYaw = c.yaw - c.drift * 0.58, mx = -Math.sin(moveYaw), mz = -Math.cos(moveYaw);
+    c.pos.x += mx * c.speed * dt;
+    c.pos.z += mz * c.speed * dt;
+    velVec.set(mx * c.speed, 0, mz * c.speed);
 
     const radius = Math.max(1.1, Math.min(2.6, spec.width * 0.88));
     const hit = coll.push(c.pos, radius, c.pos.y + 0.6);
     if (hit) {
       const dot = fx * hit.nx + fz * hit.nz;
-      if (dot < -0.3 && Math.abs(c.speed) > 3) onToast?.('💥 쾅!');
+      if (dot < -0.3 && spd > 3) onToast?.('💥 쾅!');
       c.speed *= dot < -0.3 ? -0.25 : 0.9;
+      c.drift *= 0.3;
     }
     clampWorld(c.pos);
 
@@ -206,17 +213,23 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     const hB = heightAt(c.pos.x - fx * halfL, c.pos.z - fz * halfL);
     const hL = heightAt(c.pos.x - rx * halfW, c.pos.z - rz * halfW);
     const hR = heightAt(c.pos.x + rx * halfW, c.pos.z + rz * halfW);
-    c.pos.y = (hF + hB + hL + hR) * 0.25;
+    const tgtY = (hF + hB + hL + hR) * 0.25;
+    c.pos.y = Math.max(tgtY - 0.12, c.pos.y + (tgtY - c.pos.y) * Math.min(1, dt * 18));
+    const damp = Math.min(1, dt * 11);
+    c.pitch += (Math.atan2(hF - hB, halfL * 2) - c.pitch) * damp;
+    const lean = spec.kind === 'moto'
+      ? THREE.MathUtils.clamp(-c.steer * (c.speed / 24) * 0.65, -0.45, 0.45)
+      : THREE.MathUtils.clamp(-c.steer * Math.min(1, spd / 34) * 0.055 - c.drift * 0.08, -0.09, 0.09);
+    c.roll += (Math.atan2(hR - hL, halfW * 2) + lean - c.roll) * damp;
 
     vehicleRoot.position.copy(c.pos);
     vehicleRoot.rotation.set(0, 0, 0);
     vehicleRoot.rotateY(c.yaw);
-    vehicleRoot.rotateX(Math.atan2(hF - hB, halfL * 2));
-    const lean = spec.kind === 'moto' ? THREE.MathUtils.clamp(-c.steer * (c.speed / 24) * 0.65, -0.45, 0.45) : 0;
-    vehicleRoot.rotateZ(Math.atan2(hR - hL, halfW * 2) + lean);
+    vehicleRoot.rotateX(c.pitch);
+    vehicleRoot.rotateZ(c.roll);
 
     if (currentId === 'roadster' && activeModel) {
-      const liftPower = boost && Math.abs(c.speed) > 8 ? Math.min(1, Math.abs(c.speed) / 45) : 0;
+      const liftPower = boost && spd > 8 ? Math.min(1, spd / 45) : 0;
       FleetModels.thrust(activeModel, liftPower, boost && acc, dt);
     }
   }

@@ -1,0 +1,592 @@
+"""
+scripts/blender/gen_seoul_street_furniture.py — Blender 4.0.2 Headless Seoul Street Furniture & Ddareungi Pack (Push 11: R04 + R06)
+
+Generates 4 crisp, pedestrian-eye-level (1.65m) Seoul street-furniture & public-bike GLB assets
+(1:1 meters, Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
+  1. public/models/seoul-bollard-fence.glb — 3m Seoul Design pedestrian safety railing + twin granite/elastic bollards (< 25 KB, < 450 tris)
+  2. public/models/seoul-hydrant.glb       — Korean crimson curbside pillar fire hydrant with brass/silver nozzles (< 22 KB, < 450 tris)
+  3. public/models/seoul-tree-grate.glb    — 1.44m cast-iron & granite Seoul street-tree protective grate (< 18 KB, < 260 tris)
+  4. public/models/ddareungi-station.glb   — 5.2m Seoul Ddareungi bike rental station + kiosk + 3 docked green/white bikes (< 38 KB, < 750 tris)
+
+Conventions:
+  - Single merged mesh 'Asset' per GLB (1 InstancedMesh Draw Call per type)
+  - Local Z=0 = sidewalk top surface; burial skirts extend to Z=-0.20m..-0.30m (zero floating on slopes)
+  - Length along Blender X (parallel to road); front (road-facing) is Blender -Y (= Three.js +Z)
+  - Vertex colors (linear COLOR_0) calibrated for rooftop-props.js shader:
+      * Hydrant crimson linear (c.r - max(c.g,c.b) < 0.56 < 0.60): ZERO accidental red beacon glow
+      * Ddareungi emerald linear (c.g - max(c.r,c.b) < 0.36 < 0.50): ZERO accidental green beacon glow
+      * Reflective silver-white bands (sRGB 0.96, 0.97, 0.99 -> lin > 0.89 at Z=0.45..0.95): night glint rM
+      * Ddareungi kiosk LCD screen (sRGB 0.62, 0.95, 0.86 at Z=1.05..1.74): soft emerald-cyan night glow kM
+
+Usage:
+  /usr/bin/blender --background --python scripts/blender/gen_seoul_street_furniture.py
+"""
+import math
+import os
+import bpy
+import bmesh
+from mathutils import Vector, Matrix
+
+OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models"))
+os.makedirs(OUT_DIR, exist_ok=True)
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def srgb_to_linear(c):
+    if c <= 0.04045:
+        return c / 12.92
+    return ((c + 0.055) / 1.055) ** 2.4
+
+
+def make_pbr_material(name, roughness=0.45, metallic=0.35):
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Roughness"].default_value = roughness
+        bsdf.inputs["Metallic"].default_value = metallic
+        vc = nt.nodes.new("ShaderNodeVertexColor")
+        vc.layer_name = "Color"
+        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def add_part(bm, cmap, temp_bm, rgb, smooth=False):
+    vmap = {}
+    for v in temp_bm.verts:
+        nv = bm.verts.new(v.co)
+        vmap[v] = nv
+        cmap[nv] = rgb
+    for f in temp_bm.faces:
+        try:
+            nf = bm.faces.new([vmap[v] for v in f.verts])
+            nf.smooth = smooth
+        except ValueError:
+            pass
+    temp_bm.free()
+
+
+def make_box(sx, sy, sz, pos, rot=None, drop_bottom=False):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x *= sx
+        v.co.y *= sy
+        v.co.z *= sz
+    if drop_bottom:
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bot = [f for f in bm.faces if f.normal.z < -0.9]
+        if bot:
+            bmesh.ops.delete(bm, geom=bot, context='FACES_ONLY')
+    xf = Matrix.Translation(Vector(pos))
+    if rot is not None:
+        xf = xf @ rot.to_4x4()
+    bmesh.ops.transform(bm, matrix=xf, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def make_cyl(r_bot, r_top, depth, segs, pos, rot=None, cap=True, cap_bot=True):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(
+        bm, cap_ends=cap, cap_tris=False, segments=segs,
+        radius1=r_bot, radius2=r_top, depth=depth,
+    )
+    if cap and not cap_bot:
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bot = [f for f in bm.faces if f.normal.z < -0.9]
+        if bot:
+            bmesh.ops.delete(bm, geom=bot, context='FACES_ONLY')
+    xf = Matrix.Translation(Vector(pos))
+    if rot is not None:
+        xf = xf @ rot.to_4x4()
+    bmesh.ops.transform(bm, matrix=xf, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def make_strut(p0, p1, radius, segs=4, cap=False):
+    v0, v1 = Vector(p0), Vector(p1)
+    dv = v1 - v0
+    L = dv.length
+    mid = (v0 + v1) * 0.5
+    q = Vector((0, 0, 1)).rotation_difference(dv.normalized())
+    return make_cyl(radius, radius, L, segs, mid, rot=q.to_matrix(), cap=cap)
+
+
+def make_quad_xz(x0, x1, z0, z1, y, face_s):
+    """Single-sided outward quad on constant-Y plane facing +Y (face_s > 0) or -Y (face_s < 0)."""
+    bm = bmesh.new()
+    v0 = bm.verts.new((x0, y, z0))
+    v1 = bm.verts.new((x1, y, z0))
+    v2 = bm.verts.new((x1, y, z1))
+    v3 = bm.verts.new((x0, y, z1))
+    f = bm.faces.new((v0, v3, v2, v1) if face_s > 0 else (v0, v1, v2, v3))
+    f.normal_update()
+    if f.normal.y * face_s < 0:
+        f.normal_flip()
+    return bm
+
+
+def make_quad_xy(x0, x1, y0, y1, z):
+    """Single-sided upward quad on constant-Z plane facing +Z."""
+    bm = bmesh.new()
+    v0 = bm.verts.new((x0, y0, z))
+    v1 = bm.verts.new((x1, y0, z))
+    v2 = bm.verts.new((x1, y1, z))
+    v3 = bm.verts.new((x0, y1, z))
+    f = bm.faces.new((v0, v1, v2, v3))
+    f.normal_update()
+    if f.normal.z < 0:
+        f.normal_flip()
+    return bm
+
+
+def make_open_ring_x(profile, segs, pos, rbm, phase=0.0):
+    """Closed-loop strip along a circular wheel in the local Y-Z plane (axle along X).
+    profile = list of (x_off, radius) pairs defining consecutive open strips (p[k] -> p[k+1]).
+    """
+    bm = bmesh.new()
+    rings = []
+    for px_off, rad in profile:
+        ring = []
+        for i in range(segs):
+            a = phase + (2.0 * math.pi * i) / segs
+            v = Vector((px_off, math.cos(a) * rad, math.sin(a) * rad))
+            ring.append(bm.verts.new(v))
+        rings.append(ring)
+    for k in range(len(rings) - 1):
+        r0, r1 = rings[k], rings[k + 1]
+        for i in range(segs):
+            ni = (i + 1) % segs
+            bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
+    xf = Matrix.Translation(Vector(pos)) @ rbm.to_4x4()
+    bmesh.ops.transform(bm, matrix=xf, verts=bm.verts)
+    bm.normal_update()
+    return bm
+
+
+def make_spoke_blade_x(radius, half_w, angle, tilt, pos, rbm):
+    """Two-sided tilted thin metallic diameter spoke spanning -radius..+radius in Y-Z plane (4 tris)."""
+    bm = bmesh.new()
+    ca, sa = math.cos(angle), math.sin(angle)
+    ct, st = math.cos(tilt), math.sin(tilt)
+    # Direction along spoke in Y-Z: (0, ca, sa); perpendicular in Y-Z: (0, -sa, ca)
+    dy, dz = ca * radius, sa * radius
+    ox = st * half_w
+    oy = -sa * ct * half_w
+    oz = ca * ct * half_w
+    # Front and back faces slightly separated by 0.001m along normal for clean double-sided lighting
+    nx, ny, nz = ct * 0.0008, sa * st * 0.0008, -ca * st * 0.0008
+    for sgn in (1.0, -1.0):
+        v0 = bm.verts.new((sgn * nx - ox, -dy + sgn * ny - oy, -dz + sgn * nz - oz))
+        v1 = bm.verts.new((sgn * nx + ox, -dy + sgn * ny + oy, -dz + sgn * nz + oz))
+        v2 = bm.verts.new((sgn * nx + ox,  dy + sgn * ny + oy,  dz + sgn * nz + oz))
+        v3 = bm.verts.new((sgn * nx - ox,  dy + sgn * ny - oy,  dz + sgn * nz - oz))
+        f = bm.faces.new((v0, v1, v2, v3) if sgn > 0 else (v0, v3, v2, v1))
+        f.normal_update()
+    xf = Matrix.Translation(Vector(pos)) @ rbm.to_4x4()
+    bmesh.ops.transform(bm, matrix=xf, verts=bm.verts)
+    bm.normal_update()
+    return bm
+
+
+def make_hub_x(radius, half_x, pos, rbm):
+    """Compact 6-tri triangular-bipyramid central wheel hub along X."""
+    bm = bmesh.new()
+    vL = bm.verts.new((-half_x, 0.0, 0.0))
+    vR = bm.verts.new(( half_x, 0.0, 0.0))
+    ring = [bm.verts.new((0.0, math.cos(2.0 * math.pi * i / 3.0) * radius, math.sin(2.0 * math.pi * i / 3.0) * radius)) for i in range(3)]
+    for i in range(3):
+        ni = (i + 1) % 3
+        bm.faces.new((vR, ring[i], ring[ni]))
+        bm.faces.new((vL, ring[ni], ring[i]))
+    xf = Matrix.Translation(Vector(pos)) @ rbm.to_4x4()
+    bmesh.ops.transform(bm, matrix=xf, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def make_chamfer_curb_frame(outer_half, inner_half, z_bot, z_chamfer, z_top, bevel):
+    """Continuous square granite curb frame with -z_bot skirt and chamfered top lip (no bottom face)."""
+    bm = bmesh.new()
+    loops_spec = [
+        (outer_half, z_bot),
+        (outer_half, z_chamfer),
+        (outer_half - bevel, z_top),
+        (inner_half + bevel, z_top),
+        (inner_half, z_chamfer),
+        (inner_half, z_bot + 0.22),  # inner skirt drops cleanly below soil bed
+    ]
+    rings = []
+    for h, z in loops_spec:
+        rings.append([
+            bm.verts.new((-h, -h, z)),
+            bm.verts.new(( h, -h, z)),
+            bm.verts.new(( h,  h, z)),
+            bm.verts.new((-h,  h, z)),
+        ])
+    for k in range(len(rings) - 1):
+        r0, r1 = rings[k], rings[k + 1]
+        for i in range(4):
+            ni = (i + 1) % 4
+            bm.faces.new((r0[i], r0[ni], r1[ni], r1[i]))
+    bm.normal_update()
+    return bm
+
+
+def make_saddle(pos, rbm):
+    """Sleek tapered bicycle saddle wedge (6 tris, open bottom)."""
+    bm = bmesh.new()
+    # Narrow nose at +Y (toward handlebars), wider padded tail at -Y
+    v_nt = bm.verts.new((0.0,  0.125,  0.028))
+    v_nb = bm.verts.new((0.0,  0.115, -0.022))
+    v_tl = bm.verts.new((-0.072, -0.115,  0.032))
+    v_tr = bm.verts.new(( 0.072, -0.115,  0.032))
+    v_bl = bm.verts.new((-0.064, -0.110, -0.026))
+    v_br = bm.verts.new(( 0.064, -0.110, -0.026))
+    bm.faces.new((v_nt, v_tl, v_tr))            # top (1 tri)
+    bm.faces.new((v_nt, v_nb, v_bl, v_tl))      # left side (2 tris)
+    bm.faces.new((v_nt, v_tr, v_br, v_nb))      # right side (2 tris)
+    bm.faces.new((v_tl, v_bl, v_br, v_tr))      # rear tail (2 tris -> total 7 tris)
+    xf = Matrix.Translation(Vector(pos)) @ rbm.to_4x4()
+    bmesh.ops.transform(bm, matrix=xf, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35):
+    mesh = bpy.data.meshes.new("Asset")
+    bm.to_mesh(mesh)
+    col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
+    bm.verts.ensure_lookup_table()
+    idx_cols = [cmap.get(v, (0.5, 0.5, 0.5)) for v in bm.verts]
+    bm.free()
+
+    for vi, (r, g, b) in enumerate(idx_cols):
+        col_attr.data[vi].color = (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), 1.0)
+
+    mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new("Asset", mesh)
+    bpy.context.collection.objects.link(obj)
+
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+    out_path = os.path.join(OUT_DIR, filename)
+    bpy.ops.export_scene.gltf(
+        filepath=out_path,
+        export_format='GLB',
+        use_selection=True,
+        export_apply=True,
+        export_yup=True,
+        export_normals=True,
+        export_texcoords=False,
+        export_attributes=True,
+        export_materials='EXPORT',
+        export_lights=False,
+        export_cameras=False,
+    )
+
+    tris = sum(len(p.vertices) - 2 for p in mesh.polygons)
+    fsize = os.path.getsize(out_path)
+    print(f"[gen_seoul_street_furniture] {filename:26s} -> {tris:4d} tris, {fsize / 1024:5.1f} KB")
+    return tris, fsize
+
+
+# ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
+def build_seoul_bollard_fence():
+    clear_scene()
+    bm, cmap = bmesh.new(), {}
+
+    ANTHRACITE = (0.18, 0.20, 0.22)  # Seoul Design dark charcoal-gray steel
+    STEEL_MID  = (0.34, 0.37, 0.40)  # Flanges & lower rail accent
+    STEEL_TOP  = (0.58, 0.61, 0.64)  # Brushed top rail cap
+    GRANITE    = (0.64, 0.65, 0.63)  # Korean granite bollard body
+    RUBBER_CAP = (0.15, 0.16, 0.18)  # Shock-absorbing polyurethane cap & base collar
+    SAFETY_YLW = (0.90, 0.70, 0.12)  # Subtle yellow visibility accent ring
+    REFL_SILV  = (0.96, 0.97, 0.99)  # High-vis reflective silver band (night glint rM)
+
+    # Center 2.0m Seoul Design Pedestrian Safety Railing (x = -0.96 .. +0.96)
+    # 3 vertical steel posts with -0.30m burial skirt + cast-iron flange + reflective silver collar
+    for px in (-0.96, 0.0, 0.96):
+        add_part(bm, cmap, make_box(0.068, 0.068, 1.22, (px, 0.0, 0.31), drop_bottom=True), ANTHRACITE)
+        add_part(bm, cmap, make_box(0.135, 0.135, 0.042, (px, 0.0, 0.021), drop_bottom=True), STEEL_MID)
+        add_part(bm, cmap, make_box(0.075, 0.075, 0.072, (px, 0.0, 0.72), drop_bottom=True), REFL_SILV)
+
+    # Upper double-profile handrail (z = 0.89m) + brushed steel top strip + mid rail + lower kick rail
+    add_part(bm, cmap, make_box(2.04, 0.074, 0.052, (0.0, 0.0, 0.89)), ANTHRACITE)
+    add_part(bm, cmap, make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=True), STEEL_TOP)
+    add_part(bm, cmap, make_box(1.94, 0.046, 0.042, (0.0, 0.0, 0.56)), ANTHRACITE)
+    add_part(bm, cmap, make_box(1.94, 0.042, 0.036, (0.0, 0.0, 0.24)), STEEL_MID)
+
+    # 2 center-bay vertical accent mullions (sleek Seoul Design rhythm)
+    for bx in (-0.48, 0.48):
+        add_part(bm, cmap, make_box(0.030, 0.030, 0.64, (bx, 0.0, 0.56), drop_bottom=True), ANTHRACITE)
+
+    # 2 Flanking Korean Cylindrical Granite/Elastic Bollards (x = ±1.42m, standard 0.85m H, 0.15m D)
+    for bx in (-1.42, 1.42):
+        # Buried stem (-0.30..+0.02) + cast-iron base collar
+        add_part(bm, cmap, make_cyl(0.072, 0.072, 0.32, 6, (bx, 0.0, -0.14), cap=False), RUBBER_CAP, smooth=True)
+        add_part(bm, cmap, make_cyl(0.095, 0.088, 0.048, 8, (bx, 0.0, 0.024)), RUBBER_CAP, smooth=True)
+        # Main speckled Korean granite column (z = 0.04 .. 0.75m)
+        add_part(bm, cmap, make_cyl(0.075, 0.073, 0.71, 8, (bx, 0.0, 0.395), cap=False), GRANITE, smooth=True)
+        # High-vis silver reflective rings + amber-yellow safety ring
+        add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.61), cap=False), REFL_SILV, smooth=True)
+        add_part(bm, cmap, make_cyl(0.077, 0.077, 0.038, 8, (bx, 0.0, 0.66), cap=False), SAFETY_YLW, smooth=True)
+        add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.71), cap=False), REFL_SILV, smooth=True)
+        # Rounded shock-absorbing polyurethane dome cap (z = 0.75 .. 0.85m)
+        add_part(bm, cmap, make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80)), RUBBER_CAP, smooth=True)
+
+    return finalize_and_export("seoul-bollard-fence.glb", bm, cmap, roughness=0.46, metallic=0.38)
+
+
+# ── 2. Korean Curbside Fire Hydrant (한국형 지상식 소화전) ──────────────────────
+def build_seoul_hydrant():
+    clear_scene()
+    bm, cmap = bmesh.new(), {}
+
+    # Deep industrial Korean crimson: linear(0.68) - linear(0.10) = 0.41 < 0.60 (ZERO beacon glow!)
+    CRIMSON    = (0.68, 0.10, 0.10)  # Deep industrial fire-hydrant crimson enamel
+    CRIMSON_DK = (0.48, 0.07, 0.08)  # Cast-iron shadowed pedestal, ribs & shoulder collar
+    IRON_BASE  = (0.20, 0.21, 0.23)  # Weathered dark cast-iron base flange & bolts
+    IRON_BOLT  = (0.31, 0.33, 0.35)  # Subtle weathered metallic hex bolt lugs
+    AGED_BRASS = (0.58, 0.49, 0.30)  # Satin aged-brass side nozzle caps & pentagonal top nut
+    STEEL_CAP  = (0.68, 0.71, 0.74)  # Satin brushed aluminum/steel front 100mm steamer cap
+    CONCRETE   = (0.50, 0.50, 0.49)  # Buried concrete plinth skirt
+    REFL_SILV  = (0.96, 0.97, 0.99)  # High-vis reflective neck band (night glint rM)
+
+    # Buried concrete plinth (-0.25 .. +0.02m) + weathered dark cast-iron base flange
+    add_part(bm, cmap, make_cyl(0.165, 0.155, 0.27, 6, (0.0, 0.0, -0.115), cap=False), CONCRETE, smooth=True)
+    add_part(bm, cmap, make_cyl(0.184, 0.174, 0.056, 8, (0.0, 0.0, 0.028), cap_bot=False), IRON_BASE, smooth=True)
+
+    # Flanged dark-crimson lower base ring + flared pedestal
+    add_part(bm, cmap, make_cyl(0.152, 0.146, 0.044, 8, (0.0, 0.0, 0.078), cap_bot=False), CRIMSON_DK, smooth=True)
+    add_part(bm, cmap, make_cyl(0.132, 0.110, 0.14, 8, (0.0, 0.0, 0.170), cap=False), CRIMSON_DK, smooth=True)
+
+    # Main deep-crimson barrel (z = 0.24 .. 0.68m) + 4 vertical cast-iron reinforcing ribs
+    add_part(bm, cmap, make_cyl(0.110, 0.106, 0.44, 8, (0.0, 0.0, 0.46), cap=False), CRIMSON, smooth=True)
+    for k in range(4):
+        ang = math.radians(45 + k * 90)
+        rx, ry = math.cos(ang) * 0.106, math.sin(ang) * 0.106
+        add_part(bm, cmap, make_box(0.020, 0.020, 0.36, (rx, ry, 0.42), rot=Matrix.Rotation(ang, 3, 'Z'), drop_bottom=True), CRIMSON_DK)
+
+    # Reflective silver collar band around upper neck (z = 0.63m)
+    add_part(bm, cmap, make_cyl(0.112, 0.112, 0.042, 8, (0.0, 0.0, 0.63), cap=False), REFL_SILV, smooth=True)
+
+    # Upper bolted shoulder flange (z = 0.67 .. 0.72m) + 6 cast-iron collar bolts & 6 base flange bolts
+    add_part(bm, cmap, make_cyl(0.136, 0.132, 0.052, 8, (0.0, 0.0, 0.695), cap_bot=False), CRIMSON_DK, smooth=True)
+    for k in range(6):
+        ang = math.radians(k * 60 + 30)
+        ca, sa = math.cos(ang), math.sin(ang)
+        add_part(bm, cmap, make_cyl(0.015, 0.012, 0.022, 3, (ca * 0.160, sa * 0.160, 0.064), cap_bot=False), IRON_BOLT)
+        add_part(bm, cmap, make_cyl(0.013, 0.010, 0.020, 3, (ca * 0.122, sa * 0.122, 0.728), cap_bot=False), IRON_BOLT)
+
+    # Twin 65mm side discharge nozzles (±X at z = 0.54m) with satin aged-brass caps
+    rot_x = Matrix.Rotation(math.radians(90), 3, 'Y')
+    for sx in (-1.0, 1.0):
+        add_part(bm, cmap, make_cyl(0.049, 0.047, 0.11, 6, (sx * 0.124, 0.0, 0.54), rot=rot_x, cap=False), CRIMSON, smooth=True)
+        add_part(bm, cmap, make_cyl(0.055, 0.053, 0.040, 6, (sx * 0.184, 0.0, 0.54), rot=rot_x), AGED_BRASS, smooth=True)
+        add_part(bm, cmap, make_box(0.022, 0.026, 0.026, (sx * 0.210, 0.0, 0.54)), IRON_BASE)
+
+    # Front 100mm main steamer discharge nozzle (facing -Y = road side, z = 0.50m) with satin steel cap + aged-brass nut
+    rot_y = Matrix.Rotation(math.radians(90), 3, 'X')
+    add_part(bm, cmap, make_cyl(0.063, 0.061, 0.11, 6, (0.0, -0.124, 0.50), rot=rot_y, cap=False), CRIMSON, smooth=True)
+    add_part(bm, cmap, make_cyl(0.069, 0.067, 0.042, 6, (0.0, -0.184, 0.50), rot=rot_y), STEEL_CAP, smooth=True)
+    add_part(bm, cmap, make_box(0.032, 0.024, 0.032, (0.0, -0.212, 0.50)), AGED_BRASS)
+
+    # Domed bonnet cap (2-tier) + authentic satin aged-brass pentagonal operating nut (z = 0.72 .. 0.89m)
+    add_part(bm, cmap, make_cyl(0.116, 0.076, 0.068, 8, (0.0, 0.0, 0.754), cap_bot=False), CRIMSON, smooth=True)
+    add_part(bm, cmap, make_cyl(0.076, 0.038, 0.044, 8, (0.0, 0.0, 0.810), cap_bot=False), CRIMSON_DK, smooth=True)
+    add_part(bm, cmap, make_cyl(0.033, 0.029, 0.054, 5, (0.0, 0.0, 0.858), cap_bot=False), AGED_BRASS, smooth=False)
+
+    return finalize_and_export("seoul-hydrant.glb", bm, cmap, roughness=0.40, metallic=0.38)
+
+
+# ── 3. Seoul Cast-Iron & Granite Street-Tree Grate (가로수 보호판) ──────────────
+def build_seoul_tree_grate():
+    clear_scene()
+    bm, cmap = bmesh.new(), {}
+
+    GRANITE   = (0.66, 0.67, 0.65)  # Seoul pale-gray chamfered granite curb frame
+    CAST_IRON = (0.19, 0.21, 0.23)  # Crisp weathered dark cast-iron grate bars
+    IRON_EDGE = (0.28, 0.30, 0.33)  # Raised inner trunk collar & radial accent ribs
+    SOIL_BED  = (0.20, 0.16, 0.12)  # Dark recessed soil/mulch bed under grate
+
+    # Outer 1.44m x 1.44m chamfered granite curb frame (top z = +0.042m, outer skirt to -0.22m)
+    add_part(bm, cmap, make_chamfer_curb_frame(0.72, 0.61, -0.22, 0.030, 0.042, 0.016), GRANITE)
+
+    # Dark recessed soil/mulch inner bed at z = +0.022m (zero z-fighting with sidewalk!)
+    add_part(bm, cmap, make_quad_xy(-0.62, 0.62, -0.62, 0.62, 0.022), SOIL_BED)
+
+    # Outer dark cast-iron grate frame (1.20m x 1.20m, top at z = +0.034m, base embedded at +0.020m)
+    add_part(bm, cmap, make_box(1.20, 0.056, 0.014, (0.0,  0.572, 0.027), drop_bottom=True), CAST_IRON)
+    add_part(bm, cmap, make_box(1.20, 0.056, 0.014, (0.0, -0.572, 0.027), drop_bottom=True), CAST_IRON)
+    add_part(bm, cmap, make_box(0.056, 1.09, 0.014, ( 0.572, 0.0, 0.027), drop_bottom=True), CAST_IRON)
+    add_part(bm, cmap, make_box(0.056, 1.09, 0.014, (-0.572, 0.0, 0.027), drop_bottom=True), CAST_IRON)
+
+    # Concentric inner trunk cutout collar (0.52m x 0.52m opening, top at z = +0.036m)
+    add_part(bm, cmap, make_box(0.58, 0.052, 0.016, (0.0,  0.264, 0.028), drop_bottom=True), IRON_EDGE)
+    add_part(bm, cmap, make_box(0.58, 0.052, 0.016, (0.0, -0.264, 0.028), drop_bottom=True), IRON_EDGE)
+    add_part(bm, cmap, make_box(0.052, 0.48, 0.016, ( 0.264, 0.0, 0.028), drop_bottom=True), IRON_EDGE)
+    add_part(bm, cmap, make_box(0.052, 0.48, 0.016, (-0.264, 0.0, 0.028), drop_bottom=True), IRON_EDGE)
+
+    # Slotted cast-iron concentric & radial grating ribs (top at z = +0.034m)
+    for s in (-1.0, 1.0):
+        add_part(bm, cmap, make_box(0.88, 0.044, 0.014, (0.0, s * 0.425, 0.027), drop_bottom=True), CAST_IRON)
+        add_part(bm, cmap, make_box(0.044, 0.80, 0.014, (s * 0.425, 0.0, 0.027), drop_bottom=True), CAST_IRON)
+        add_part(bm, cmap, make_box(0.048, 0.28, 0.014, (0.0, s * 0.42, 0.027), drop_bottom=True), IRON_EDGE)
+        add_part(bm, cmap, make_box(0.28, 0.048, 0.014, (s * 0.42, 0.0, 0.027), drop_bottom=True), IRON_EDGE)
+
+    return finalize_and_export("seoul-tree-grate.glb", bm, cmap, roughness=0.66, metallic=0.24)
+
+
+# ── 4. Seoul Ddareungi Public Bike Rental Station (서울 따릉이 대여소 + 자전거 3대) ──
+def build_ddareungi_station():
+    clear_scene()
+    bm, cmap = bmesh.new(), {}
+
+    # Authentic Seoul Bike (따릉이) palette — emerald linear diff < 0.36 < 0.50 (no accidental green beacon!)
+    EMERALD    = (0.06, 0.66, 0.39)  # Iconic Seoul Ddareungi green (#0fa863); backlit at z=1.64..2.02 (hM)
+    EMERALD_LT = (0.14, 0.74, 0.47)  # Lighter mint-green front basket
+    PEARL_WHT  = (0.86, 0.88, 0.87)  # Kiosk pylon & step-through bike frame (lin < 0.75, no rM/hM glow!)
+    HDR_WHT    = (0.94, 0.97, 0.96)  # Backlit white Seoul Bike logo bar inside emerald header (hM)
+    STEEL_LT   = (0.68, 0.71, 0.74)  # Light-gray metallic tubular bike rack frame
+    STEEL_DK   = (0.32, 0.35, 0.38)  # Foundation skirt, wheel hubs, dark basket interior
+    TIRE_BLK   = (0.12, 0.13, 0.14)  # Open hollow rubber tires, black handlebars/grips, saddle, bezel
+    RIM_SILV   = (0.76, 0.79, 0.82)  # Crisp inner aluminum wheel rims & slim crossing spoke struts
+    LCD_CYAN   = (0.62, 0.95, 0.86)  # Kiosk LCD touchscreen & light bar (triggers soft night glow kM!)
+    LED_CYAN   = (0.42, 0.96, 0.82)  # Tiny glowing emerald-cyan LED dock status pips on lock heads (kM!)
+    REFL_SILV  = (0.96, 0.97, 0.99)  # Kiosk reflective safety trim strip (z=0.69..0.75, triggers rM)
+
+    # 1) Unified continuous base rail + -0.30m ground-penetration skirt (zero floating on slopes)
+    base_skirt = make_box(5.06, 0.24, 0.355, (0.02, 0.49, -0.1225), drop_bottom=True)
+    base_skirt.faces.ensure_lookup_table()
+    b_top = [f for f in base_skirt.faces if f.normal.z > 0.9]
+    if b_top:
+        bmesh.ops.delete(base_skirt, geom=b_top, context='FACES_ONLY')
+    add_part(bm, cmap, base_skirt, STEEL_DK)
+    add_part(bm, cmap, make_quad_xy(-2.51, 2.55, 0.37, 0.61, 0.055), STEEL_LT)
+    # Rear stainless horizontal tubular guard rail connecting all 5 docking stands
+    add_part(bm, cmap, make_strut((-1.65, 0.62, 0.62), (2.45, 0.62, 0.62), 0.024, segs=3, cap=False), STEEL_LT, smooth=True)
+
+    # 2) Iconic Seoul Ddareungi Pylon Kiosk (left end, x = -2.25, y = 0.36, facing -Y = road/pedestrian side)
+    kx, ky = -2.25, 0.36
+    # White pylon body (extends to -0.30m ground skirt, open top/bottom)
+    pylon = make_box(0.42, 0.24, 1.96, (kx, ky, 0.68), drop_bottom=True)
+    pylon.faces.ensure_lookup_table()
+    top_f = [f for f in pylon.faces if f.normal.z > 0.9]
+    if top_f:
+        bmesh.ops.delete(pylon, geom=top_f, context='FACES_ONLY')
+    add_part(bm, cmap, pylon, PEARL_WHT)
+    # Signature backlit emerald-green top header crown (z = 1.66 .. 1.96m) + reflective safety band
+    add_part(bm, cmap, make_box(0.44, 0.26, 0.30, (kx, ky, 1.81), drop_bottom=True), EMERALD)
+    add_part(bm, cmap, make_quad_xz(kx - 0.22, kx + 0.22, 0.69, 0.75, ky - 0.125, -1.0), REFL_SILV)
+    # Soft backlit white Seoul Bike badge on front & back of emerald header
+    for face_s in (-1.0, 1.0):
+        add_part(bm, cmap, make_quad_xz(kx - 0.15, kx + 0.15, 1.75, 1.87, ky + face_s * 0.135, face_s), HDR_WHT)
+    # Dark touchscreen bezel + glowing cyan-mint LCD screen face (z = 1.13 .. 1.53m, facing -Y front!)
+    add_part(bm, cmap, make_quad_xz(kx - 0.17, kx + 0.17, 1.09, 1.57, ky - 0.124, -1.0), TIRE_BLK)
+    add_part(bm, cmap, make_quad_xz(kx - 0.14, kx + 0.14, 1.13, 1.53, ky - 0.130, -1.0), LCD_CYAN)
+    # Subtle illuminated light bar right under header + emerald NFC tap reader pad
+    add_part(bm, cmap, make_quad_xz(kx - 0.18, kx + 0.18, 1.67, 1.71, ky - 0.135, -1.0), LCD_CYAN)
+    add_part(bm, cmap, make_quad_xz(kx - 0.12, kx + 0.12, 0.88, 1.02, ky - 0.126, -1.0), EMERALD)
+
+    # 3) 5 Metallic Docking Stands (x = -1.35, -0.45, +0.45, +1.35, +2.25 — 0.90m spacing) + LED dock-status pips!
+    slot_xs = (-1.35, -0.45, 0.45, 1.35, 2.25)
+    for sx in slot_xs:
+        add_part(bm, cmap, make_cyl(0.042, 0.040, 0.74, 3, (sx, 0.52, 0.40), cap=False), STEEL_LT, smooth=True)
+        add_part(bm, cmap, make_box(0.145, 0.165, 0.13, (sx, 0.49, 0.80), drop_bottom=True), EMERALD)
+        # Tiny glowing emerald-cyan LED dock-status pip on front (-Y) face of each lock head (z = 0.782..0.822m -> kM!)
+        add_part(bm, cmap, make_quad_xz(sx - 0.042, sx + 0.042, 0.782, 0.822, 0.404, -1.0), LED_CYAN)
+
+    # 4) 3 Detailed Seoul Ddareungi Green/White Step-Through Bicycles docked in slots 0, 1, and 3 (slots 2 & 4 open!)
+    docked = [(slot_xs[0], 0.03), (slot_xs[1], -0.025), (slot_xs[3], 0.02)]
+    wheel_segs = 10
+    wheel_phase = math.pi / wheel_segs  # bottom segment rests flat on sidewalk (z = 0)
+    wheel_z = 0.295 * math.cos(wheel_phase)  # = 0.2806m
+    # Sharp-split open hollow wheel profiles: outer black rubber tire + thin inner aluminum rim ring
+    tire_profile = [(-0.022, 0.252), (0.0, 0.295), (0.022, 0.252)]
+    rim_profile  = [(0.021, 0.252), (0.0, 0.222), (-0.021, 0.252)]
+
+    for bx, yaw_off in docked:
+        rbm = Matrix.Rotation(yaw_off, 3, 'Z')
+
+        def bpos(lx, ly, lz):
+            v = rbm @ Vector((lx, ly, lz))
+            return (bx + v.x, v.y, v.z)
+
+        # Front & Rear Open Hollow 10-Sided Wheels (tire + inner aluminum rim + 3 slim crossing spokes + hub)
+        for wy in (0.26, -0.68):
+            wc = bpos(0.0, wy, wheel_z)
+            add_part(bm, cmap, make_open_ring_x(tire_profile, wheel_segs, wc, rbm, wheel_phase), TIRE_BLK, smooth=True)
+            add_part(bm, cmap, make_open_ring_x(rim_profile,  wheel_segs, wc, rbm, wheel_phase), RIM_SILV, smooth=True)
+            for k in range(3):
+                ang = k * (math.pi / 3.0) + 0.22
+                add_part(bm, cmap, make_spoke_blade_x(0.226, 0.0065, ang, 0.42, wc, rbm), RIM_SILV)
+            add_part(bm, cmap, make_hub_x(0.036, 0.028, wc, rbm), STEEL_DK)
+
+        # Step-through white Ddareungi frame (smooth 3-seg tubes)
+        p_head_bot = bpos(0.0,  0.20, 0.58)
+        p_bb       = bpos(0.0, -0.22, 0.27)
+        p_seat_top = bpos(0.0, -0.34, 0.84)
+        p_rear_hub = bpos(0.0, -0.68, wheel_z)
+        p_front_hb = bpos(0.0,  0.26, wheel_z)
+        p_bar_mid  = bpos(0.0,  0.13, 0.96)
+
+        add_part(bm, cmap, make_strut(p_head_bot, p_bb, 0.025, 3), PEARL_WHT, smooth=True)
+        add_part(bm, cmap, make_strut(p_bb, p_seat_top, 0.023, 3), PEARL_WHT, smooth=True)
+        add_part(bm, cmap, make_strut(p_bb, p_rear_hub, 0.017, 3), PEARL_WHT, smooth=True)
+        add_part(bm, cmap, make_strut(bpos(0.0, -0.31, 0.68), p_rear_hub, 0.016, 3), PEARL_WHT, smooth=True)
+
+        # Signature emerald-green continuous fork + head tube + steerer stem
+        add_part(bm, cmap, make_strut(p_front_hb, p_bar_mid, 0.022, 3), EMERALD, smooth=True)
+
+        # Curved emerald rear mudguard over rear wheel (sleek 2-quad arched fender, upward +Z normals)
+        mg = bmesh.new()
+        mg_pts = [(-0.46, 0.575), (-0.68, 0.605), (-0.91, 0.545)]
+        mg_rows = [[mg.verts.new((-0.036, y, z)), mg.verts.new((0.036, y, z))] for y, z in mg_pts]
+        for k in range(2):
+            f = mg.faces.new((mg_rows[k][0], mg_rows[k + 1][0], mg_rows[k + 1][1], mg_rows[k][1]))
+            f.normal_update()
+            if f.normal.z < 0:
+                f.normal_flip()
+        bmesh.ops.transform(mg, matrix=Matrix.Translation(Vector((bx, 0.0, 0.0))) @ rbm.to_4x4(), verts=mg.verts)
+        mg.normal_update()
+        add_part(bm, cmap, mg, EMERALD)
+
+        # Iconic Seoul Ddareungi Emerald-Green Front Basket (open top walls + dark recessed interior quad)
+        bsk = make_box(0.32, 0.24, 0.21, bpos(0.0, 0.34, 0.80), rot=rbm, drop_bottom=True)
+        bsk.faces.ensure_lookup_table()
+        btop = [f for f in bsk.faces if f.normal.z > 0.9]
+        if btop:
+            bmesh.ops.delete(bsk, geom=btop, context='FACES_ONLY')
+        add_part(bm, cmap, bsk, EMERALD_LT)
+        qb = make_quad_xy(-0.155, 0.155, -0.115, 0.115, 0.0)
+        bmesh.ops.transform(qb, matrix=Matrix.Translation(Vector(bpos(0.0, 0.34, 0.892))) @ rbm.to_4x4(), verts=qb.verts)
+        add_part(bm, cmap, qb, STEEL_DK)
+
+        # Black handlebars/grips + sleek tapered black saddle
+        add_part(bm, cmap, make_strut(bpos(-0.27, 0.13, 0.96), bpos(0.27, 0.13, 0.96), 0.020, 3, cap=False), TIRE_BLK, smooth=True)
+        add_part(bm, cmap, make_saddle(bpos(0.0, -0.35, 0.875), rbm), TIRE_BLK)
+
+    return finalize_and_export("ddareungi-station.glb", bm, cmap, roughness=0.40, metallic=0.35)
+
+
+def main():
+    build_seoul_bollard_fence()
+    build_seoul_hydrant()
+    build_seoul_tree_grate()
+    build_ddareungi_station()
+
+
+if __name__ == "__main__":
+    main()

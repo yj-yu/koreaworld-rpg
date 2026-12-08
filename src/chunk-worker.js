@@ -1,11 +1,14 @@
 // Web Worker: 500m 바이너리 청크 & 1000m 타일형 DEM 오프스레드 지오메트리 빌더 (Zero-copy Transferable · 무의존 경량 코어)
 import earcut from './earcut.js';
 import {
-  CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
+  CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile,
   BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
-  ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle,
+  FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
+  unpackRoofIndex, COVER_COL, groundMottle,
 } from './chunk-format.js';
 import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
+// [JS-DIET-W] 옥상 팔레트는 chunk-format.js 단일 출처를 메인이 init 메시지로 전달 (워커 번들 중복 제거)
+let ROOF_PALETTE = [];
 let G = null;
 let OV = null;
 let activeTile = null;
@@ -176,44 +179,15 @@ const CONC = lin([0.58, 0.58, 0.56]);
 const BARR = lin([0.58, 0.70, 0.78]);
 const TURF = lin([0.23, 0.40, 0.19]);
 
-const LM_TREE_CLEAR = [
-  [37.5755, 126.9769, 105], // 광화문 · 월대 · 광화문광장
-  [37.5861, 126.9748, 110], // 청와대 본관 · 대정원
-  [37.5660, 126.9779, 115], // 서울시청 · 서울도서관 · 서울광장
-  [37.5664, 127.0090, 115], // DDP · 동대문역사문화공원 광장
-  [37.5112, 127.0606, 135], // 코엑스 · 트레이드타워 광장
-  [37.5512, 126.9882, 58],  // 남산서울타워 팔각광장
-  [37.5553, 126.9712, 100], // 서울역 · 문화역284 광장
-  [37.5318, 126.9142, 95],  // 국회의사당 앞마당
-  [37.5125, 127.1025, 85],  // 롯데월드타워 광장
-  [37.5159, 127.0728, 130], // 잠실주경기장
-  [37.5683, 126.8973, 130], // 서울월드컵경기장
-  [37.4791, 127.0118, 65],  // 예술의전당 오페라하우스
-  [37.55998, 126.97530, 40], // A01 숭례문 석축·복원 성곽 날개
-  [37.571153, 127.009639, 30], // A01 흥인지문 석축·옹성
-  [37.572402, 126.959533, 22], // A02 독립문 광장·영은문 주초
-  [37.498196, 126.867048, 120], // A03 고척스카이돔 외곽·기단
-  [37.518302, 127.115351, 42], // A04 세계평화의문 날개·통로·성화대
-  [37.565032, 126.976549, 14], // A09 대한문 기단·계단
-  [37.527129, 126.875451, 30], [37.527277, 126.874648, 30], [37.526547, 126.874457, 30], // A07 하이페리온 A·B·C 포디움
-  [37.56327, 126.98731, 30], [37.563566, 126.987093, 12], // A08 명동대성당 본당 · 정면 계단
-  [37.566359, 126.97424, 36], [37.56589, 126.974222, 27], // A09 석조전 · 분수 정원
-  [37.566364, 126.973742, 13], [37.566130, 126.973758, 13], [37.565896, 126.973763, 13], [37.565661, 126.973757, 13], // A09 덕수궁미술관(서관)
-  [37.549394, 127.076324, 22], // A10 서울어린이대공원 정문 아치·포장 광장
-  // A10 서울숲 보행교 2경간 데크 회랑 (숲 수목 보존 위해 반경 9m 원을 중심선 따라 연쇄)
-  [37.544175, 127.036919, 9], [37.544245, 127.037100, 9], [37.544317, 127.037281, 9], [37.544389, 127.037463, 9],
-  [37.544461, 127.037644, 9], [37.544527, 127.037814, 9], [37.544645, 127.038324, 9], [37.544724, 127.038517, 9],
-  [37.569385, 126.835026, 54], // A05 서울식물원 온실 지붕 테(지름 100m)·기단
-  [37.6202029, 127.0386539, 26], [37.6204192, 127.0387785, 11], // A06 북서울꿈의숲 전망대 기단·캔틸레버 / 경사 엘리베이터·승강장
-  [37.5838, 127.0575, 175], // 서울시립대 중앙 캠퍼스·도로
-  [37.6322, 127.0785, 175], // 서울과학기술대 중앙 캠퍼스·붕어방
-  [37.5195, 127.1311, 125], // 한국체대 본관·기념탑
-  [37.4602, 126.9522, 220], // 서울대 아크로폴리스·중앙도서관
-].map(([lat, lon, r]) => [
-  (lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
-  -(lat - 37.5665) * 110950,
-  r * r,
-]);
+// [JS-DIET-W] 랜드마크·광장·캠퍼스 수목 제외 원은 public/data/landmark-tree-clear.json으로 이전 — init 시 1회 로드(ready 전 완료, 빌드 결과 동일)
+let LM_TREE_CLEAR = [];
+const setTreeClear = d => {
+  LM_TREE_CLEAR = (d?.circles || []).map(([lat, lon, r]) => [
+    (lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
+    -(lat - 37.5665) * 110950,
+    r * r,
+  ]);
+};
 
 function inLandmarkPlaza(x, z) {
   for (let k = 0; k < LM_TREE_CLEAR.length; k++) {
@@ -225,9 +199,9 @@ function inLandmarkPlaza(x, z) {
 }
 
 // [T47] 단색 세로 사각면: (xa,za)→(xb,zb) 변을 y0~y1로 세움, 무창 텍셀(0.06). d 생략 시 버퍼 기본 detail
-function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d) {
-  const a = B.v(xa, y0, za, nx, 0, nz, r, g, b, 0.06, 0.06, d), c = B.v(xb, y0, zb, nx, 0, nz, r, g, b, 0.06, 0.06, d);
-  const e = B.v(xb, y1, zb, nx, 0, nz, r, g, b, 0.06, 0.06, d), f = B.v(xa, y1, za, nx, 0, nz, r, g, b, 0.06, 0.06, d);
+function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d, u1 = 0.06, v0 = 0.06, v1 = v0, u0 = 0.06) { // [T57] 선택 UV(u0..u1 × v0..v1)
+  const a = B.v(xa, y0, za, nx, 0, nz, r, g, b, u0, v0, d), c = B.v(xb, y0, zb, nx, 0, nz, r, g, b, u1, v0, d);
+  const e = B.v(xb, y1, zb, nx, 0, nz, r, g, b, u1, v1, d), f = B.v(xa, y1, za, nx, 0, nz, r, g, b, u0, v1, d);
   B.tri(a, c, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
 }
 
@@ -545,7 +519,7 @@ function buildChunkMesh(buf, lod) {
     const copTone = glass ? 1 : COPING_TONE;
     const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
     // [T44] 직사각형 다세대 모임지붕(절차적 추정): 4각·각 모서리 직각 근사·장단변 4m+일 때 해시 30%
-    let hipRise = 0;
+    let hipRise = 0, longSide = 0;
     const gable = k === 6 && !glass && isNear && !isFill && h >= 4 && h < 12 && n === 4; // [T48] 저층 공장 박공지붕
     if (gable || (k === 2 && !glass && detailFacade && h >= 9 && h < 20 && n === 4 && rnd(Math.round(cx * 5), Math.round(cz * 5)) < HIP_P)) {
       let ok = true;
@@ -557,10 +531,12 @@ function buildChunkMesh(buf, lod) {
       }
       if (ok) {
         const l0 = Math.hypot(P[2] - P[0], P[3] - P[1]), l1 = Math.hypot(P[4] - P[2], P[5] - P[3]);
+        longSide = l0 >= l1 ? 0 : 1;
         hipRise = gable ? Math.min(2, Math.min(l0, l1) * 0.15) : Math.min(2.4, Math.min(l0, l1) * 0.3);
       }
     }
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
+    let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k !== 1 && k !== 2 && (glass || k === 3 || k === 7));
     let per = 0, win = 0; // [FUN-06] Count the window bays for rooftop ranking.
@@ -588,6 +564,11 @@ function buildChunkMesh(buf, lod) {
           lo = st;
         }
       }
+      if (k === 6 && isNear && !glass && !isFill && L >= 7 && onRoad(xi + dx / 2 + nx * 6, zi + dz / 2 + nz * 6, 2, 4)) {
+        // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 변 중앙 폭 ≤5m·높이 ≤4.2m 회색 0.3m 교차 톤 슬랫, detB(근거리 전용·추가 DC 0)
+        const mx = xi + dx / 2 + nx * 0.06, mz = zi + dz / 2 + nz * 0.06, w = Math.min(2.5 / L, 0.22), ya = heightAt(mx, mz), yb = ya + Math.min(4.2, h * 0.55);
+        for (let y = ya, t = 0.56; y < yb; y += 0.3, t = 1.06 - t) wq(detB, mx - dx * w, mz - dz * w, mx + dx * w, mz + dz * w, y, Math.min(y + 0.3, yb), nx, nz, t, t + 0.02, t + 0.04, 2);
+      }
       const sideWall = slabW > 0 && Math.abs(dx * slabAx + dz * slabAz) / L < 0.5 && L <= slabW * 1.25;
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const r0 = wc[0] * shade * sw, g0 = wc[1] * shade * sw, b0 = wc[2] * shade * sw;
@@ -610,6 +591,7 @@ function buildChunkMesh(buf, lod) {
         A2 = W.v(xi, aoY, zi, nx, 0, nz, r0, g0, b0, uLo, va, aoY - gi);
         B2 = W.v(xj, aoY, zj, nx, 0, nz, r0, g0, b0, uHi, va, aoY - gj);
         if (pil) {
+          proceduralFacade |= FACADE_PILOTI;
           // [T38] 1층 필로티: 무창 단색 텍셀(0.06) + 어두운 톤 → 기둥 사이 빈 주차 공간처럼 보이게 (야간 발광 없음)
           const pr = PILOTI_COL[0] * shade, pg = PILOTI_COL[1] * shade, pb = PILOTI_COL[2] * shade;
           // [T39] 기둥: 양끝 0.35m(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
@@ -641,6 +623,8 @@ function buildChunkMesh(buf, lod) {
           if (y0 < ge) continue;
           lb ||= y1; lt = y1;
           wq(detB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
+          // [T57] 난간 위~윗층 슬래브 0.35m 아래 가로 유리 띠(확장 발코니 창, 절차적 추정) — glassB 재사용·창 칸 UV로 실내 시차
+          wq(glassB, xi + ox / 2, zi + oz / 2, xj + ox / 2, zj + oz / 2, y1, Math.min(y0 + floorA - 0.35, facadeTop), nx, nz, 0.78, 0.85, 0.92, undefined, Math.round(L / 1.6), 0.2, 0.96, 0);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
           const e = detB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = detB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           const a2 = detB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = detB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
@@ -713,13 +697,17 @@ function buildChunkMesh(buf, lod) {
     let ridge;
     if (hipRise) {
       // [T44] 모임지붕: 용마루는 장축 방향, 양끝은 45° 내림(평면상) — 4면(사다리꼴 2 + 삼각 2)
-      const s0 = Math.hypot(P[2] - P[0], P[3] - P[1]) >= Math.hypot(P[4] - P[2], P[5] - P[3]) ? 0 : 1; // 장변 시작 꼭짓점
-      const A = s0, B = (s0 + 1) % 4, C = (s0 + 2) % 4, D = (s0 + 3) % 4;
+      const A = longSide, B = A + 1, C = A + 2, D = (A + 3) % 4;
       const ax = P[A * 2], az = P[A * 2 + 1], bx = P[B * 2], bz = P[B * 2 + 1], qx = P[C * 2], qz = P[C * 2 + 1], dx2 = P[D * 2], dz2 = P[D * 2 + 1];
       const Lx = bx - ax, Lz = bz - az, LL = Math.hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const W = Math.hypot(qx - bx, qz - bz), ins = gable ? 0 : Math.min(W * 0.5, LL * 0.5 - 0.1);
       const mx = (ax + bx + qx + dx2) * 0.25, mz = (az + bz + qz + dz2) * 0.25, ry = top + hipRise;
-      const r1x = mx - ux * (LL * 0.5 - ins), r1z = mz - uz * (LL * 0.5 - ins), r2x = mx + ux * (LL * 0.5 - ins), r2z = mz + uz * (LL * 0.5 - ins);
+      // Each gable peak lies in its end wall, even on an almost rectangular footprint.
+      const halfRidge = LL * 0.5 - ins;
+      const r1x = gable ? (ax + dx2) * 0.5 : mx - ux * halfRidge;
+      const r1z = gable ? (az + dz2) * 0.5 : mz - uz * halfRidge;
+      const r2x = gable ? (bx + qx) * 0.5 : mx + ux * halfRidge;
+      const r2z = gable ? (bz + qz) * 0.5 : mz + uz * halfRidge;
       const run = W * 0.5;
       ridge = [r1x, r1z, r2x, r2z, hipRise, run, ins]; // [T49·T52] 충돌: 장변 경사(용마루 수직 거리/run)·끝면 경사(용마루 끝 너머 거리/ins) 중 큰 쪽 — 평면 지붕면과 일치
       const hc = gable ? GABLE_COL[rnd(Math.round(cx * 3), Math.round(cz * 3)) < 0.5 ? 0 : 1] : rc;
@@ -738,7 +726,7 @@ function buildChunkMesh(buf, lod) {
     }
 
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, pil: piloti, win: win * rows }); // [FUN-11] pil: 필로티 · [FUN-06] win: 창 수
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, proceduralFacade, pil: piloti, win: win * rows }); // [FUN-11] pil · [FUN-06] win · [T51] proceduralFacade
     }
   }
 
@@ -1003,9 +991,12 @@ function buildChunkMesh(buf, lod) {
 self.onmessage = ({ data: msg }) => {
   if (msg.type === 'init') {
     G = msg.grid;
-    if (msg.overviewBuf) OV = decodeTerrainOverview(msg.overviewBuf);
+    if (msg.overview) OV = msg.overview; // 메인 디코드 결과 { cell, x0, z0, nx, nz, heights, cover }
     if (msg.hanBridges) setHanBridges(msg.hanBridges);
-    self.postMessage({ type: 'ready' });
+    if (msg.roofPalette) ROOF_PALETTE = msg.roofPalette;
+    // 워커 위치(dev /src/·prod /assets/) 기준 ../data/ = 앱 루트 public/data
+    fetch(new URL('../data/landmark-tree-clear.json', self.location.href)).then(r => r.json()).then(setTreeClear, () => {})
+      .then(() => self.postMessage({ type: 'ready' }));
     return;
   }
   const isT = msg.type === 'buildTerrain';
