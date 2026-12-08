@@ -9,6 +9,11 @@ export const BFLAG_FILL = 1;
 export const BFLAG_GLASS = 2;
 export const BFLAG_ROOF_SHIFT = 2;
 export const BFLAG_ROOF_MASK = 0xFC; // bits 2..7 (6-bit palette index, 0 = legacy default)
+
+// Worker collision output: proceduralFacade is independent of encoded building flags.
+export const FACADE_PILOTI = 1;
+export const FACADE_GABLE = 2;
+export const FACADE_HIP = 4;
 export const RFLAG_BRIDGE = 1;
 export const RFLAG_ONEWAY = 2;
 export const RFLAG_BUSLANE = 4;
