@@ -198,6 +198,10 @@ export function createQuestManager({
   const hudEl = document.createElement('div');
   hudEl.id = 'quest-hud';
   hudEl.className = 'glass';
+  hudEl.innerHTML = '<div class="qh-top"><span></span><span></span></div><div class="qh-body"></div><div class="qh-acts"></div>';
+  const [hudTitle, hudDistance] = hudEl.querySelector('.qh-top').children;
+  const hudBody = hudEl.querySelector('.qh-body');
+  const hudActions = hudEl.querySelector('.qh-acts');
   document.body.appendChild(hudEl);
 
   const modalEl = document.createElement('div');
@@ -230,6 +234,7 @@ export function createQuestManager({
   let checkT = 0;
   let hudT = 0;
   let hudSig = '';
+  let hudActionMarkup = '';
 
   const statsLine = modalEl.querySelector('#q-stats-line');
   const bodyEl = modalEl.querySelector('#q-body');
@@ -290,7 +295,14 @@ export function createQuestManager({
     actionBtns += `<button type="button" data-qact="cancel">✖</button>`;
 
     hudEl.style.display = 'block';
-    hudEl.innerHTML = `<div class="qh-top"><span>${activeMission.title}</span><span>${distTxt}</span></div><div class="qh-body">${desc}</div><div class="qh-acts">${actionBtns}</div>`;
+    hudTitle.textContent = activeMission.title;
+    hudDistance.textContent = distTxt;
+    hudBody.innerHTML = desc;
+    // Keep focused or pressed buttons attached while distance and progress update.
+    if (hudActionMarkup !== actionBtns) {
+      hudActionMarkup = actionBtns;
+      hudActions.innerHTML = actionBtns;
+    }
   }
 
   hudEl.addEventListener('click', e => {
