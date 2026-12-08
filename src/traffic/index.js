@@ -6,7 +6,8 @@ export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
-import { assetUrl } from '../streamer.js';
+import { assetUrl, pointInPoly } from '../streamer.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // [SENTINEL-10] 교량 상판 판정 횡여유: 차선 오프셋(최대 3.1m)을 감안해 상판 반폭 + 1.5m 이내만 상판 주행 인정
 const BRIDGE_LAT_TOL = 1.5;
@@ -73,10 +74,7 @@ function buildSeoulBusGeometry(isGreen) {
     const target = new THREE.Color(isGreen ? 0x16803d : 0x1d4ed8);
     for (let i = 0; i < col.count; i++) {
       const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
-      // shuttle 원본 하단 파랑(0x304d8e) 패널만 서울 간선 블루 / 지선 그린으로 치환
-      if (b > r * 2.2 && b > g * 1.45) {
-        col.setXYZ(i, target.r, target.g, target.b);
-      }
+      if (b > r * 2.2 && b > g * 1.45) col.setXYZ(i, target.r, target.g, target.b);
     }
     col.needsUpdate = true;
   }
@@ -85,45 +83,23 @@ function buildSeoulBusGeometry(isGreen) {
 }
 
 function buildTrafficPoleGeometry() {
-  const parts = [];
-  const pushBox = (w, h, d, x, y, z, hex) => {
+  const parts = [
+    [0.22, 5.7, 0.22, 0, 2.85, 0, 0x2b313a],
+    [0.38, 0.35, 0.38, 0, 0.18, 0, 0x475569],
+    [3.7, 0.16, 0.16, 1.75, 5.45, 0, 0x333a45],
+    [1.55, 0.48, 0.28, 2.35, 5.45, -0.04, 0x181c22],
+  ].map(([w, h, d, x, y, z, hex]) => {
     const g = new THREE.BoxGeometry(w, h, d);
     g.translate(x, y, z);
-    const nonIdx = g.index ? g.toNonIndexed() : g;
-    if (g.index) g.dispose();
-    const n = nonIdx.attributes.position.count;
-    const arr = new Float32Array(n * 3);
+    g.deleteAttribute('uv');
+    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
     _col.setHex(hex);
-    for (let i = 0; i < n; i++) {
-      arr[i * 3] = _col.r; arr[i * 3 + 1] = _col.g; arr[i * 3 + 2] = _col.b;
-    }
-    nonIdx.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    nonIdx.deleteAttribute('uv');
-    parts.push(nonIdx);
-  };
-
-  pushBox(0.22, 5.7, 0.22, 0, 2.85, 0, 0x2b313a);      // 지주 기둥
-  pushBox(0.38, 0.35, 0.38, 0, 0.18, 0, 0x475569);    // 기단 칼라
-  pushBox(3.7, 0.16, 0.16, 1.75, 5.45, 0, 0x333a45);  // 캔틸레버 암 (+X 방향)
-  pushBox(1.55, 0.48, 0.28, 2.35, 5.45, -0.04, 0x181c22); // 3색 신호등 하우징 (-Z 전면)
-
-  let total = 0;
-  for (const p of parts) total += p.attributes.position.count;
-  const pos = new Float32Array(total * 3);
-  const nor = new Float32Array(total * 3);
-  const col = new Float32Array(total * 3);
-  let off = 0;
-  for (const p of parts) {
-    pos.set(p.attributes.position.array, off);
-    nor.set(p.attributes.normal.array, off);
-    col.set(p.attributes.color.array, off);
-    off += p.attributes.position.array.length;
-    p.dispose();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    for (let i = 0; i < n; i++) { arr[i * 3] = _col.r; arr[i * 3 + 1] = _col.g; arr[i * 3 + 2] = _col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return g;
+  });
+  const geo = mergeGeometries(parts, false);
+  parts.forEach(p => p.dispose());
   geo.computeBoundingSphere();
   return geo;
 }
@@ -254,11 +230,7 @@ export function buildRoadGraph(mapRoads, places, zones) {
     for (const zp of zonePolys) {
       if (x < zp.x0 || x > zp.x1 || z < zp.z0 || z > zp.z1) continue;
       const P = zp.P;
-      let inside = false;
-      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
-        if ((P[i + 1] > z) !== (P[j + 1] > z) && x < ((P[j] - P[i]) * (z - P[i + 1])) / ((P[j + 1] - P[i + 1]) || 1e-9) + P[i]) inside = !inside;
-      }
-      if (!inside) continue;
+      if (!pointInPoly(x, z, P)) continue;
       let minD2 = Infinity;
       for (let i = 0; i < P.length; i += 2) {
         const j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = dx * dx + dz * dz;
