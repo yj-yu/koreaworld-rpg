@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 388818,
+    "records": 396370,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11012856
+    "bytes": 11224312
   },
   "safetyAudit": {
     "checked": 351364,
@@ -650,8 +650,8 @@
     "additional": 165771,
     "shrunk": 74568,
     "additionalPercentagePoints": 25.19,
-    "combined": 388818,
-    "combinedPercent": 59.08
+    "combined": 396370,
+    "combinedPercent": 60.23
   },
   "tallCoverage": {
     "checked": 32317,
@@ -660,6 +660,28 @@
     "activated": 10720,
     "additionalPercentagePoints": 1.63,
     "legacyTall": 7800
+  },
+  "compoundCoverage": {
+    "residual": 269281,
+    "reasons": {
+      "fillOrInvalid": 0,
+      "protectedOrTall": 35568,
+      "tiny": 5976,
+      "steep": 28349,
+      "lShape": 98818,
+      "uShape": 300,
+      "otherConcave": 39550,
+      "safety": 53762,
+      "other": 6958
+    },
+    "safetyRejected": {
+      "road": 73718,
+      "landmark": 0,
+      "building": 17848
+    },
+    "accepted": 7552,
+    "activated": 7552,
+    "additionalPercentagePoints": 1.15
   },
   "archetypes": [
     {
@@ -5623,6 +5645,870 @@
           "material": "arch_vc",
           "atlas": "ARCH-2b",
           "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 39,
+      "name": "ㄱ자 복합형 39",
+      "kind": 2,
+      "status": "ready",
+      "count": 1213,
+      "safetyAccepted": 338,
+      "activatedAdditional": 338,
+      "stats": {
+        "w": {
+          "p10": 8.672,
+          "p50": 11.156,
+          "p90": 25.622
+        },
+        "d": {
+          "p10": 6.493,
+          "p50": 9.074,
+          "p90": 20.952
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 8.5,
+          "p90": 10.5
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 3,
+          "p90": 3
+        },
+        "area": {
+          "p10": 34.998,
+          "p50": 60.17,
+          "p90": 334.987
+        },
+        "rectangularity": {
+          "p10": 0.533,
+          "p50": 0.602,
+          "p90": 0.64
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 6,
+          "p90": 8
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.15000000000000002
+          ],
+          [
+            -0.15000000000000002,
+            -0.15000000000000002
+          ],
+          [
+            -0.15000000000000002,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 40,
+      "name": "ㄱ자 복합형 40",
+      "kind": 2,
+      "status": "ready",
+      "count": 12043,
+      "safetyAccepted": 4200,
+      "activatedAdditional": 4200,
+      "stats": {
+        "w": {
+          "p10": 7.838,
+          "p50": 10.57,
+          "p90": 19.4
+        },
+        "d": {
+          "p10": 5.981,
+          "p50": 8.7,
+          "p90": 14.477
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 7,
+          "p90": 10.5
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 2,
+          "p90": 3
+        },
+        "area": {
+          "p10": 35.239,
+          "p50": 66.364,
+          "p90": 200.663
+        },
+        "rectangularity": {
+          "p10": 0.672,
+          "p50": 0.733,
+          "p90": 0.777
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 6,
+          "p90": 9
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 41,
+      "name": "ㄱ자 복합형 41",
+      "kind": 2,
+      "status": "ready",
+      "count": 19058,
+      "safetyAccepted": 2826,
+      "activatedAdditional": 2826,
+      "stats": {
+        "w": {
+          "p10": 8.482,
+          "p50": 11.543,
+          "p90": 19.513
+        },
+        "d": {
+          "p10": 5.82,
+          "p50": 9.066,
+          "p90": 13.506
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 7,
+          "p90": 13.2
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 2,
+          "p90": 4
+        },
+        "area": {
+          "p10": 39.894,
+          "p50": 81.935,
+          "p90": 194.997
+        },
+        "rectangularity": {
+          "p10": 0.759,
+          "p50": 0.779,
+          "p90": 0.794
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 8,
+          "p90": 11
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.15000000000000002
+          ],
+          [
+            0.15000000000000002,
+            0.15000000000000002
+          ],
+          [
+            0.15000000000000002,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 42,
+      "name": "ㄱ자 복합형 42",
+      "kind": 3,
+      "status": "ready",
+      "count": 66504,
+      "safetyAccepted": 74,
+      "activatedAdditional": 74,
+      "stats": {
+        "w": {
+          "p10": 12.508,
+          "p50": 18.858,
+          "p90": 27.89
+        },
+        "d": {
+          "p10": 8.466,
+          "p50": 12.267,
+          "p90": 18.626
+        },
+        "h": {
+          "p10": 14.36,
+          "p50": 20.2,
+          "p90": 20.8
+        },
+        "floors": {
+          "p10": 4.3,
+          "p50": 6,
+          "p90": 6
+        },
+        "area": {
+          "p10": 111.59,
+          "p50": 213.923,
+          "p90": 475.816
+        },
+        "rectangularity": {
+          "p10": 0.799,
+          "p50": 0.92,
+          "p90": 0.968
+        },
+        "vertices": {
+          "p10": 7.3,
+          "p50": 9,
+          "p90": 16.4
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.25
+          ],
+          [
+            0.25,
+            0.25
+          ],
+          [
+            0.25,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 43,
+      "name": "ㄷ자 복합형 43",
+      "kind": 4,
+      "status": "ready",
+      "count": 3,
+      "safetyAccepted": 3,
+      "activatedAdditional": 3,
+      "stats": {
+        "w": {
+          "p10": 20.276,
+          "p50": 54.022,
+          "p90": 66.162
+        },
+        "d": {
+          "p10": 16.375,
+          "p50": 44.632,
+          "p90": 52.121
+        },
+        "h": {
+          "p10": 11.26,
+          "p50": 18.3,
+          "p90": 19.74
+        },
+        "floors": {
+          "p10": 3.4,
+          "p50": 5,
+          "p90": 5.8
+        },
+        "area": {
+          "p10": 358.438,
+          "p50": 1540.443,
+          "p90": 1739.017
+        },
+        "rectangularity": {
+          "p10": 0.537,
+          "p50": 0.571,
+          "p90": 0.578
+        },
+        "vertices": {
+          "p10": 8,
+          "p50": 8,
+          "p90": 19.2
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.34,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D7D2C4",
+          "#BCAB97",
+          "#AE9D86",
+          "#A27463"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.28,
+            0.5
+          ],
+          [
+            0.28,
+            -0.3
+          ],
+          [
+            -0.28,
+            -0.3
+          ],
+          [
+            -0.28,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 44,
+      "name": "ㄷ자 복합형 44",
+      "kind": 2,
+      "status": "ready",
+      "count": 4,
+      "safetyAccepted": 2,
+      "activatedAdditional": 2,
+      "stats": {
+        "w": {
+          "p10": 11.79,
+          "p50": 14.701,
+          "p90": 17.613
+        },
+        "d": {
+          "p10": 8.344,
+          "p50": 11.084,
+          "p90": 13.824
+        },
+        "h": {
+          "p10": 8.5,
+          "p50": 8.5,
+          "p90": 8.5
+        },
+        "floors": {
+          "p10": 3,
+          "p50": 3,
+          "p90": 3
+        },
+        "area": {
+          "p10": 60.92,
+          "p50": 99.563,
+          "p90": 138.206
+        },
+        "rectangularity": {
+          "p10": 0.561,
+          "p50": 0.58,
+          "p90": 0.6
+        },
+        "vertices": {
+          "p10": 8,
+          "p50": 8,
+          "p90": 8
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.28,
+            0.5
+          ],
+          [
+            0.28,
+            -0.2
+          ],
+          [
+            -0.28,
+            -0.2
+          ],
+          [
+            -0.28,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 45,
+      "name": "ㄷ자 복합형 45",
+      "kind": 2,
+      "status": "ready",
+      "count": 38,
+      "safetyAccepted": 18,
+      "activatedAdditional": 18,
+      "stats": {
+        "w": {
+          "p10": 9.193,
+          "p50": 12.346,
+          "p90": 36.438
+        },
+        "d": {
+          "p10": 5.571,
+          "p50": 8.259,
+          "p90": 20.581
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 6.05,
+          "p90": 9.5
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 1.5,
+          "p90": 3
+        },
+        "area": {
+          "p10": 37.364,
+          "p50": 74.552,
+          "p90": 513.417
+        },
+        "rectangularity": {
+          "p10": 0.633,
+          "p50": 0.677,
+          "p90": 0.732
+        },
+        "vertices": {
+          "p10": 8,
+          "p50": 8,
+          "p90": 12.3
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.28,
+            0.5
+          ],
+          [
+            0.28,
+            -0.09999999999999998
+          ],
+          [
+            -0.28,
+            -0.09999999999999998
+          ],
+          [
+            -0.28,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      }
+    },
+    {
+      "id": 46,
+      "name": "ㄷ자 복합형 46",
+      "kind": 2,
+      "status": "ready",
+      "count": 255,
+      "safetyAccepted": 91,
+      "activatedAdditional": 91,
+      "stats": {
+        "w": {
+          "p10": 9.708,
+          "p50": 12.256,
+          "p90": 21.531
+        },
+        "d": {
+          "p10": 5.699,
+          "p50": 7.991,
+          "p90": 12.602
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 3.5,
+          "p90": 9.5
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 1,
+          "p90": 3
+        },
+        "area": {
+          "p10": 43.648,
+          "p50": 73.485,
+          "p90": 220.651
+        },
+        "rectangularity": {
+          "p10": 0.707,
+          "p50": 0.767,
+          "p90": 0.794
+        },
+        "vertices": {
+          "p10": 8,
+          "p50": 8,
+          "p90": 9
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "modelSpec": {
+        "body": "compound",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "footprintXZ": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.28,
+            0.5
+          ],
+          [
+            0.28,
+            0.050000000000000044
+          ],
+          [
+            -0.28,
+            0.050000000000000044
+          ],
+          [
+            -0.28,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5
+          ]
+        ],
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "atlas": "ARCH-2b",
+          "material": "arch_vc",
           "maxFootprintOverhang": 0
         },
         "maxTriangles": 300
