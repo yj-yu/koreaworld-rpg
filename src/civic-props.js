@@ -24,6 +24,8 @@ export const placeCivic = o => run(placeCivicSteps(o));
 export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { // [BLDG-A5av] A22 nr(근처 청크만 담 계산) 제거 — 담은 항목 반경 200m로만 거름(배치 결과 같음, 바이트)
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
   const out = [], onRoad = yield* roadIndex(own, 7, 25);
+  // [FUN-58] 충돌체 항목 공용(옥상 탑·골목 담): 회전 사각 a×b 반폭 풋프린트, 경계 상자 ±3m(탑 3.2m 정사각 대각 반 2.26·담 조각 반길이 ≤ 2 + 폭 0.3 안 — 사전 거르기만, 판정은 pts), top·bx(지상 목록 _gNum 제외 표시)·추가 키 e
+  const cb = (x, z, a, b, ux, uz, top, bx, e) => ({ sl: list, sc: { pts: rect4(x, z, a, b, ux, uz).slice(0, 4).flat(), x0: x - 3, z0: z - 3, x1: x + 3, z1: z + 3, top, bx, ...e } });
   // [BLDG-A20] 판·기둥 자리 검사(free)는 공용 3×3 입력으로(A5y nit 3: 이 청크 길·건물만 보던 탓에 경계 캐노피 82개가 이웃 청크 도로·건물 위)
   //   rd = [B26] 공용 길 색인(c ≤ 9, 상자 ±(폭/2 + 0.3)) — hi 7로 전과 같은 등급(c ≤ 7), 조회 여유 0 · bAt = 이웃 3×3 건물 격자(부속·물탱크 제외)
   //   현관 방향 검사(onRoad 여유 2m)는 워커 grid25와 맞춘 이 청크 색인 그대로
@@ -41,7 +43,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
       if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, [, , ex, ez, el] = edge(P, 0, n), ux = ex / (el || 1), uz = ez / (el || 1);
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
-      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2 | 0], ux, uz, undefined, { sl: list, sc: { pts: rect4(tx, tz, 1.6, 1.6, ux, uz).slice(0, 4).flat(), x0: tx - 2.3, z0: tz - 2.3, x1: tx + 2.3, z1: tz + 2.3, top: top + th, rt: top, bx: b.x0, bz: b.z0 } });
+      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2 | 0], ux, uz, undefined, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
       // [BLDG-A19·A28] 두 속성 sl·sc는 add 마지막 인자(e)를 펼쳐 붙임 — 키 순서 …col → r → sl → sc로 예전 Object.assign(out.at(-1), …)과 같음(A28 −11B)
       // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
@@ -86,7 +88,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
         // [BLDG-A29] 통과 조각 자리 Q를 모았다가 놓음(k≠2는 그대로 전부 — 순서·값 같음, heightAt는 순수 함수). k=2 변은
         //   ① 2조각 이상 남을 때만(B51 W1 — 길·건물 검사에서 나머지가 빠진 외딴 1조각 생략) ② 변 경사(양끝 지면 차 a / 변 길이 L) < 25%일 때만
         //   (C55 S2 — 그보다 가파른 골목은 담이 아니라 축대·옹벽·계단, 단 0.6m 넘는 '벽돌 계단' 담 생략. C55 제안 27% = 최대 단 0.4m ÷ 판 1.5m, 바이트로 L / 4)
-        (k != 2 || a < L / 4 && Q[1]) && Q.map(([wx, wz]) => add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200));
+        (k != 2 || a < L / 4 && Q[1]) && Q.map(([wx, wz]) => add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200, cb(wx, wz, l / 2, .3, ux, uz, heightAt(wx, wz) + 1.5, wx))); // [FUN-58] 담 위 걷기 충돌체: 폭 0.6m(보이는 0.19m보다 넓게 — 서기 쉽게), 윗면 지면 + 1.5m, bx = 조각 중심 x(지상 목록 제외 → 차량·소품 isBlocked 무시, roofHop 조각 구분) — 놀이 규칙, 실물 근거 아님
       }
     }
   }
