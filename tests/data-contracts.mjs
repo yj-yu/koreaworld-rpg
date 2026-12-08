@@ -142,7 +142,7 @@ setNpcTemplates(templates); // Includes the regex compilation used by browser an
 const npcManifest = json('npc/manifest.json'); // generated provenance / offline inventory
 const citizenFile = npcManifest.files.citizens;
 assert.equal(citizenFile.path, 'public/data/npc/seoul-citizens.json');
-const citizenBytes = Buffer.from(read(citizenFile.path).toString().replace(/\r\n/g, '\n'));
+const citizenBytes = read(citizenFile.path);
 assert.equal(citizenFile.bytes, citizenBytes.length);
 assert.equal(citizenFile.sha256, hash(citizenBytes));
 assert.equal(citizenFile.citizenCount, citizens.count);
