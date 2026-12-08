@@ -66,7 +66,7 @@ for (const f of files) {
 // ── [B73] 지반 높이 = 런타임 streamer.heightAt과 같은 식(타일 삼각 보간, 타일 밖·없으면 개요) · 조회대 경사 범위 = 런타임 civic-props와 같은 자리
 //   (반올림한 행 값으로 rect4 9표본: 중심 (0, g), 반 3 × 1.5) 최고 − 최저. > 0.6m면 행 6번째 = 1 → 런타임이 조회대만 생략(골대·게양대·깃발·철봉 유지)
 //   (B73 조회대는 윗면 = 최고 지반 + 1.2라 경사 큰 자리에서 3.9m 상자가 됨 — 실제라면 계단·옹벽 자리)
-//   [B74] 스탠드도 같은 식: 중심 (−10, g) 반 5 × 1.2, 범위 > 0.6m 또는 피복 칸 밖이면 6번째 비트 2
+//   [B74] 스탠드도 같은 식: 중심 (−10, g) 반 5 × 1.2, 범위 > 0.3m([B76b] — 0.6m에서) 또는 피복 칸 밖이면 6번째 비트 2
 const tri = (H, nx, nz, x0, z0, cell, x, z) => {
   let fx = (x - x0) / cell, fz = (z - z0) / cell;
   fx = Math.min(Math.max(fx, 0), nx - 1.0001); fz = Math.min(Math.max(fz, 0), nz - 1.0001);
@@ -106,8 +106,8 @@ for (const f of files) {
     while (H > 7 && ![[-3, -1.5], [3, -1.5], [-3, 1.5], [3, 1.5], [7.9, 0], [12 - L, -2 * H], [14 - L, -2 * H]].every(([p, k]) => on(p, s * (H + k)))) H -= .5;
     if (!(L > 19 && H > 7)) continue;
     const row = [r2(mx), r2(mz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)];
-    // [B74] 6번째 = 생략 비트(0이면 생략): 1 = 조회대(B73, 지반 범위 > 0.6m) · 2 = 스탠드(지반 범위 > 0.6m 또는 네 모서리 중 하나라도 이 운동장 칸 밖)
-    const skip = (rangeAt(row, 0, 3, 1.5) > .6) | (rangeAt(row, -10, 5, 1.2) > .6 || ![-15, -5].every(p => on(p, s * H - 1.2) && on(p, s * H + 1.2))) << 1;
+    // [B74] 6번째 = 생략 비트(0이면 생략): 1 = 조회대(B73, 지반 범위 > 0.6m) · 2 = 스탠드([B76b] 지반 범위 > 0.3m — 맨 윗단(최고 지반 + 1.6) − 최저 지반 ≤ 1.9m < 옥상 착지 기록 2m — 또는 네 모서리 중 하나라도 이 운동장 칸 밖)
+    const skip = (rangeAt(row, 0, 3, 1.5) > .6) | (rangeAt(row, -10, 5, 1.2) > .3 || ![-15, -5].every(p => on(p, s * H - 1.2) && on(p, s * H + 1.2))) << 1;
     if (skip) row.push(skip);
     R.push(row);
   }
@@ -116,7 +116,7 @@ for (const f of files) {
 fp.update('overview:' + sha(OVB) + '\n');
 for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');
 const playgrounds = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
-const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.6 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
+const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.3 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
 
 if (CHECK) {
   const same = JSON.stringify(man.playgrounds) === JSON.stringify(playgrounds) && JSON.stringify(man.playgroundsMeta) === JSON.stringify(meta);

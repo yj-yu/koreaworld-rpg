@@ -71,6 +71,8 @@
     "ts": ["한강|홍대|성수|마포|성동|강남|용산|광진|송파|서초|종로|중구", ""],
     "rs": ["스트리트\\s*레이싱|스포츠카\\s*질주|레이스", ""],
     "nf": ["반포|서초|여의도|영등포|강남|한강|공원|숲|광장|무지개분수|야경", ""],
+    "wk": ["현장|배달|운전|택시|경비|청소|설치|정비|조작|포장|건설|기사|안전|조리|요리|음식|판매|매장|카페|미용|서비스|숙박|자영업|간호|제조|생산|공장", ""],
+    "ch": ["자녀|손자녀|2세대|3세대", ""],
     "inj": [
       ["ignore\\s+(all\\s+)?(previous|prior|above)\\s+instructions?", "gi"],
       ["disregard\\s+(all\\s+)?(previous|prior)\\s+(rules?|instructions?)", "gi"],
@@ -317,12 +319,37 @@
       ["저녁 {2} 쪽 야경이랑 반포 무지개분수 불빛이 정말 예뻐요. 이 시간대에 한강 바람 쐬면서 산책하기 딱 좋아요."]
     ]
   },
+  "ar": [
+    "kr-office-m", "kr-office-f", "kr-youth-m", "kr-youth-f",
+    "kr-worker", "kr-child-boy", "kr-child-girl", "kr-senior-m", "kr-senior-f"
+  ],
+  "am": {
+    "kr-office-m": ["직장인 · kr-office-m", 1.75],
+    "kr-office-f": ["직장인 · kr-office-f", 1.64],
+    "kr-youth-m": ["청년 · kr-youth-m", 1.73],
+    "kr-youth-f": ["청년 · kr-youth-f", 1.62],
+    "kr-worker": ["현장직 · kr-worker", 1.72],
+    "kr-child-boy": ["초등학생 · kr-child-boy", 1.22],
+    "kr-child-girl": ["초등학생 · kr-child-girl", 1.18],
+    "kr-senior-m": ["어르신 · kr-senior-m", 1.64],
+    "kr-senior-f": ["어르신 · kr-senior-f", 1.54]
+  },
+  "ch": {
+    "roleKo": "초등학생 (동반 어린이)",
+    "tag": "가구 구성 기반 동반 어린이 · 합성 보조",
+    "namesM": ["민준", "서준", "도윤", "시우", "하준", "지호"],
+    "namesF": ["서연", "서윤", "지우", "하은", "지유", "수아"],
+    "persona": "{0} 보호자와 함께 {1} 일대를 산책·이동하는 초등학생 (가구 구성 기반 합성 보조).",
+    "hobby": "동네 공원 산책, 스케치북 그리기, 놀이터 활동"
+  },
   "ui": {
     "sw": [0.5, 0.495, 0.482, 0.47, 0.46],
     "th": { "morning": 8.3, "noon": 12.5, "sunset": 18.4, "night": 20.2 },
     "zc": { "subway": "#38bdf8", "commercial": "#818cf8", "campus": "#a78bfa", "park": "#34d399", "residential": "#94a3b8", "t": "#fbbf24", "r": "#fb7185", "tp": "#22d3ee", "e": "#60a5fa", "s": "#fff", "d": "#0f172a" },
     "gl": [
-      ["#include <color_vertex>", "vColor=vec4(1.);vec3 bc=color;\n#ifdef USE_INSTANCING_COLOR\nfloat c=step(.6,bc.r)*step(bc.r,bc.b),p=step(.1,position.y)*step(position.y,.85)*step(.04,bc.r)*step(bc.r,.25)*step(bc.r,bc.b);\nbc=mix(bc,bc*instanceColor.rgb,c);bc=mix(bc,mix(bc,instanceColor.rgb*.42,.3),p);\n#endif\nvColor.rgb=bc;"],
+      ["#include <common>", "#include <common>\nattribute vec3 aAnim;"],
+      ["#include <begin_vertex>", "#include <begin_vertex>\nfloat hn=clamp(position.y*aAnim.z,0.,1.),sw=sin(aAnim.x)*aAnim.y,sd=position.x>=0.?1.:-1.;\nfloat lm=smoothstep(.50,.36,hn)*smoothstep(.015,.055,abs(position.x));\nfloat am=smoothstep(.088,.118,abs(position.x)*aAnim.z)*smoothstep(.80,.70,hn)*smoothstep(.38,.48,hn);\ntransformed.z+=sd*sw*.28*lm*(.52-hn)-sd*sw*.15*am*(.80-hn);\ntransformed.y+=max(0.,sd*sw)*.045*lm*(.52-hn)+abs(sw)*.018*smoothstep(0.,.14,hn);"],
+      ["#include <color_vertex>", "vColor=vec4(1.);vec3 bc=color;\n#ifdef USE_INSTANCING_COLOR\nfloat mh=step(.14,position.y*aAnim.z)*step(position.y*aAnim.z,.77),yw=step(.55,bc.r)*step(.40,bc.g)*step(bc.b,.08);\nbc=mix(bc,bc*instanceColor.rgb,mh*(1.-yw));\n#endif\nvColor.rgb=bc;"],
       ["#include <common>", "#include <common>\nuniform float uN;"],
       ["#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.2,.18,.14)*uN;"]
     ],
@@ -345,14 +372,15 @@
     ],
     "st": ["오늘 서울 날씨 어때요?", "이 동네에서 추천할 만한 곳이 있나요?", "요즘 일과 취미는 어떻게 지내세요?"],
     "pl": [
-      [9723229, 12887677, 4158333, 8751769, 10585192],
-      [4034467, 7050360, 12739410, 5398640, 13742972],
-      [2902133, 13215868, 4870496, 4877718, 12102296, 3493219],
-      [7045214, 4746902, 10242898, 14208962, 4027234, 8086410]
+      [16777215, 16249844, 15923447, 15591916, 16578548],
+      [16777215, 16381174, 15791349, 16512758, 15987699],
+      [16777215, 16054266, 16446966, 15593972, 16316664, 15725558],
+      [16777215, 16380917, 15725559, 16512755, 15856888, 16250618]
     ],
     "tx": [
       ["name", "{displayName} ({age}세 · {sex})"],
       ["meta", "{districtShort} · {occupation}"],
+      ["arch", "{archLabel}"],
       ["act", "{rain}{actKo}"],
       ["reg", "{level} {nameKo}"],
       ["hvr", "{hvrTxt}"],
@@ -364,6 +392,7 @@
       ["자치구 / District", "{districtShort} ({lat}, {lon})"],
       ["스폰 규칙 / Spawn", "{spawnTag} (×{spawnWeight})"],
       ["직업 / Occupation", "{occupation}"],
+      ["출처 / Provenance", "{provLabel}"],
       ["학력·주거 / Edu·Home", "{education_level} ({bachelors_field}) · {housing_type}"],
       ["현재 위치 / Anchor", "{placeLabel} · 대피 {nearbyLandmark}"]
     ],
@@ -409,8 +438,9 @@
       "🏎️ {0} 시민이 {1} 보도에서 레이스 목격 · 토픽 전파 시작",
       "<circle cx=\"90\" cy=\"48\" r=\"20\" fill=\"none\" stroke=\"rgba(56,189,248,.14)\"/><circle cx=\"90\" cy=\"48\" r=\"40\" fill=\"none\" stroke=\"rgba(56,189,248,.1)\"/>",
       "<line x1=\"{0}\" y1=\"{1}\" x2=\"{2}\" y2=\"{3}\" stroke=\"{4}\" stroke-opacity=\".55\" stroke-width=\"{5}\"/>",
-      "<circle cx=\"{0}\" cy=\"{1}\" r=\"{2}\" fill=\"{3}\" stroke=\"{4}\" stroke-width=\"{5}\"><title>{6}</title></circle>"
+      "<circle cx=\"{0}\" cy=\"{1}\" r=\"{2}\" fill=\"{3}\" stroke=\"{4}\" stroke-width=\"{5}\"><title>{6}</title></circle>",
+      "Nemotron-Personas-Korea (CC-BY-4.0 · 실데이터)"
     ],
-    "dh": "<div class=\"npc-shell\" role=\"dialog\" aria-label=\"SeoulSim Citizen Inspector\"><div class=\"npc-hdr\"><div class=\"npc-id\"><h2 id=\"ni-name\">—</h2><span class=\"meta\" id=\"ni-meta\"></span><span class=\"npc-pill\" id=\"ni-act\"></span></div><div class=\"npc-hdr-r\"><select id=\"ni-pick\" aria-label=\"Citizen selector\"></select><button id=\"ni-close\" type=\"button\">✕ 닫기 (Esc)</button></div></div><div class=\"npc-body\"><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill\" id=\"ni-reg\">L1 해요체</span><span class=\"npc-pill ok\" id=\"ni-hvr\">✓ HVR 0%</span><span class=\"npc-pill\" id=\"ni-tier\">Tier 0 Offline</span><select id=\"ni-rel\" aria-label=\"Interlocutor register\">{0}</select></div><div class=\"npc-chat\" id=\"ni-chat\"></div><div class=\"npc-starters\" id=\"ni-st\">{1}</div><form class=\"npc-form\" id=\"ni-form\"><input id=\"ni-in\" autocomplete=\"off\" placeholder=\"한국어 또는 영어로 질문해 보세요… (Ask in KO/EN)\" maxlength=\"240\" /><button type=\"submit\">전송</button></form><details class=\"npc-cfg\"><summary>⚡ NVIDIA Nemotron Live Endpoint (Tier 0 / vLLM / NIM)</summary><div class=\"npc-cfg-grid\"><label>Inference Tier<select id=\"ni-c-tier\"><option value=\"tier0\">Tier 0 Offline (Deterministic)</option><option value=\"tier1\">Tier 1 Local vLLM / SGLang</option><option value=\"tier2\">Tier 2 NVIDIA NIM (BYOK)</option></select></label><label>Model ID<input id=\"ni-c-model\" value=\"{4}\" /></label><label>OpenAI-Compat Endpoint<input id=\"ni-c-endpoint\" value=\"{5}\" /></label><label>API Key (sessionStorage only)<input id=\"ni-c-key\" type=\"password\" placeholder=\"nvapi-… (optional)\" /></label></div></details></div><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill audit\">✓ arXiv:2606.12433v1 Joint-Audit</span><span class=\"npc-pill\">NPK CC-BY-4.0</span></div><div class=\"npc-sec\">Social Sim &amp; Interventions (소셜 시뮬레이션)</div><div class=\"npc-bar\" id=\"ni-soc-m\"></div><div class=\"npc-iv\"><input id=\"ni-topic\" list=\"ni-topics\" value=\"{2}\" placeholder=\"전파 토픽 입력…\" maxlength=\"64\" /><datalist id=\"ni-topics\">{3}</datalist><button id=\"ni-inj\" type=\"button\">💉 토픽 주입</button><button id=\"ni-rain\" type=\"button\">🌧️ 우천 개입</button><button id=\"ni-spd\" type=\"button\">⏱️ 1×</button></div><div class=\"npc-rad\"><svg id=\"ni-svg\" viewBox=\"0 0 180 96\" aria-label=\"Live social network radar\"></svg><div class=\"npc-rad-i\"><div class=\"npc-rad-lg\"><span><i style=\"background:#22d3ee\"></i>Topic</span><span><i style=\"background:#fbbf24\"></i>Talk</span><span><i style=\"background:#fb7185\"></i>Race</span><span><i style=\"background:#34d399\"></i>Park</span></div><div class=\"npc-lab\">Live 2D Social Radar · 0 WebGL DC<br/>White ring: selected · Line width: affinity</div></div></div><ul class=\"npc-feed\" id=\"ni-feed\"></ul><div class=\"npc-sec\">Nemotron-Personas-Korea Profile &amp; Spawn Rationale</div><dl class=\"npc-kv\" id=\"ni-kv\"></dl><div class=\"npc-bio\" id=\"ni-bio\"></div><div class=\"npc-sec\">MemoryStream · Top Retrieved Episodic Memories</div><ul class=\"npc-mems\" id=\"ni-mems\"></ul><div class=\"npc-foot\"><span id=\"ni-stat\">Trace: 0 events</span><button id=\"ni-exp\" type=\"button\">⬇ JSONL 내보내기</button></div></div></div></div>"
+    "dh": "<div class=\"npc-shell\" role=\"dialog\" aria-label=\"SeoulSim Citizen Inspector\"><div class=\"npc-hdr\"><div class=\"npc-id\"><h2 id=\"ni-name\">—</h2><span class=\"meta\" id=\"ni-meta\"></span><span class=\"npc-pill arch\" id=\"ni-arch\"></span><span class=\"npc-pill\" id=\"ni-act\"></span></div><div class=\"npc-hdr-r\"><select id=\"ni-pick\" aria-label=\"Citizen selector\"></select><button id=\"ni-close\" type=\"button\">✕ 닫기 (Esc)</button></div></div><div class=\"npc-body\"><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill\" id=\"ni-reg\">L1 해요체</span><span class=\"npc-pill ok\" id=\"ni-hvr\">✓ HVR 0%</span><span class=\"npc-pill\" id=\"ni-tier\">Tier 0 Offline</span><select id=\"ni-rel\" aria-label=\"Interlocutor register\">{0}</select></div><div class=\"npc-chat\" id=\"ni-chat\"></div><div class=\"npc-starters\" id=\"ni-st\">{1}</div><form class=\"npc-form\" id=\"ni-form\"><input id=\"ni-in\" autocomplete=\"off\" placeholder=\"한국어 또는 영어로 질문해 보세요… (Ask in KO/EN)\" maxlength=\"240\" /><button type=\"submit\">전송</button></form><details class=\"npc-cfg\"><summary>⚡ NVIDIA Nemotron Live Endpoint (Tier 0 / vLLM / NIM)</summary><div class=\"npc-cfg-grid\"><label>Inference Tier<select id=\"ni-c-tier\"><option value=\"tier0\">Tier 0 Offline (Deterministic)</option><option value=\"tier1\">Tier 1 Local vLLM / SGLang</option><option value=\"tier2\">Tier 2 NVIDIA NIM (BYOK)</option></select></label><label>Model ID<input id=\"ni-c-model\" value=\"{4}\" /></label><label>OpenAI-Compat Endpoint<input id=\"ni-c-endpoint\" value=\"{5}\" /></label><label>API Key (sessionStorage only)<input id=\"ni-c-key\" type=\"password\" placeholder=\"nvapi-… (optional)\" /></label></div></details></div><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill audit\">✓ arXiv:2606.12433v1 Joint-Audit</span><span class=\"npc-pill\">NPK CC-BY-4.0</span></div><div class=\"npc-sec\">Social Sim &amp; Interventions (소셜 시뮬레이션)</div><div class=\"npc-bar\" id=\"ni-soc-m\"></div><div class=\"npc-iv\"><input id=\"ni-topic\" list=\"ni-topics\" value=\"{2}\" placeholder=\"전파 토픽 입력…\" maxlength=\"64\" /><datalist id=\"ni-topics\">{3}</datalist><button id=\"ni-inj\" type=\"button\">💉 토픽 주입</button><button id=\"ni-rain\" type=\"button\">🌧️ 우천 개입</button><button id=\"ni-spd\" type=\"button\">⏱️ 1×</button></div><div class=\"npc-rad\"><svg id=\"ni-svg\" viewBox=\"0 0 180 96\" aria-label=\"Live social network radar\"></svg><div class=\"npc-rad-i\"><div class=\"npc-rad-lg\"><span><i style=\"background:#22d3ee\"></i>Topic</span><span><i style=\"background:#fbbf24\"></i>Talk</span><span><i style=\"background:#fb7185\"></i>Race</span><span><i style=\"background:#34d399\"></i>Park</span></div><div class=\"npc-lab\">Live 2D Social Radar · 0 WebGL DC<br/>White ring: selected · Line width: affinity</div></div></div><ul class=\"npc-feed\" id=\"ni-feed\"></ul><div class=\"npc-sec\">Nemotron-Personas-Korea Profile &amp; Spawn Rationale</div><dl class=\"npc-kv\" id=\"ni-kv\"></dl><div class=\"npc-bio\" id=\"ni-bio\"></div><div class=\"npc-sec\">MemoryStream · Top Retrieved Episodic Memories</div><ul class=\"npc-mems\" id=\"ni-mems\"></ul><div class=\"npc-foot\"><span id=\"ni-stat\">Trace: 0 events</span><button id=\"ni-exp\" type=\"button\">⬇ JSONL 내보내기</button></div></div></div></div>"
   }
 }

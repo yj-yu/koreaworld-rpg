@@ -95,7 +95,7 @@ const env = { tod: 'night' };
 const { updateWalk } = runInNewContext(
   section('const NIGHT_KEY', '// [FUN-03] 구 최고층') +
   section('function updateWalk(', 'function updateFly(') + '\n({ updateWalk })', {
-    coll, st, fleet, env, keys: new Set(), heightAt: () => 0,
+    coll, st, fleet, env, keys: new Set(), heightAt: () => 0, coyoteT: 0, // [UI-gameplay] 코요테 점프 타이머
     velVec: { set() {} }, clampWorld() {}, setThrust() {}, performance: { now: () => 0 },
     person: {
       position: { copy() {} }, rotation: { set() {} },

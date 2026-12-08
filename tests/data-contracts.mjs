@@ -39,6 +39,7 @@ const consumers = {
   'building-colors.json': ['src/streamer.js'],
   'ddareungi-parks.json': ['src/props/rooftop-props.js'],
   'han-river.json': ['src/main.js'],
+  'hanriver-parks.json': ['src/props/rooftop-props.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
@@ -113,6 +114,7 @@ assert.ok(rows(buildingColors.buildings, b => location(b) && text(b.n) && Number
   (b.detail === undefined || (Array.isArray(b.detail) && b.detail.every(key => Object.hasOwn(buildingColors.details, key))))));
 assert.ok(rows(json('ddareungi-parks.json'), p => tuple(p, 2)));
 assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
+assert.ok(rows(json('hanriver-parks.json'), p => text(p.id) && text(p.name) && tuple(p.c, 2) && [p.r, p.g, p.k].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 
 const subway = json('subway-stations.json');
 assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));

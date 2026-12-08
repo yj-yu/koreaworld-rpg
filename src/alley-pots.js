@@ -17,7 +17,7 @@ export const POT = { STEP: 9, P: 0.35, TUB_P: 0.3, HMAX: 30, MIN_EDGE: 4, SHOP_P
 export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
   const on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(rm, heightAt, tx, tz); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
   // 상가 띠 면(출입구): shop 메시 사각형의 아래 두 정점 A·B
-  const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Mmin(q.ax, q.bx) - 2, Mmin(q.az, q.bz) - 2, Mmax(q.ax, q.bx) + 2, Mmax(q.az, q.bz) + 2]); // [BLDG-A5j] 간판과 같은 면 해석
+  const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Mmin(q.ax, q.bx) - 3, Mmin(q.az, q.bz) - 3, Mmax(q.ax, q.bx) + 3, Mmax(q.az, q.bz) + 3]); // [BLDG-A5j] 간판과 같은 면 해석
   const out = [];
   for (const b of own) {
     if (!isBuilding(b)) continue;
@@ -36,10 +36,11 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
         // 바닥 사각형(무리 X −1.1~1.4, Z −0.2~0.4)의 네 모서리·중심: 차도 노면·어느 건물(자기 건물 포함, 오목한 모서리) 안이면 생략
         //   로컬 X축 = makeRotationY(yaw)의 X = (nz, −nx) — 변 방향(ux)과 반대일 수 있음
         // [B75] 대야 무리(30%)는 바깥쪽에 종량제 봉투 더미(로컬 X 1.4~2.15)까지 → 그 무리만 바닥 사각형 X 끝을 2.2m로 넓혀 검사
+        // [B76b] 상가 띠 면 생략 거리도 X + 0.1(일반 1.5m 그대로 · 대야+봉투 2.3m, 리뷰 A5cg nit 2) — 면 격자 여유 2 → 3m(조회 후보만 넓힘)
         const tub = h < 0.35 * 0.3, X = tub ? 2.2 : 1.4, ends = [[-1.1, -0.2], [X, -0.2], [-1.1, 0.4], [X, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
         if (ends.some(([qx, qz]) => on(qx, qz, 0, 5) || bAt(qx, qz).some(o => isBuilding(o) && pip(qx, qz, o.pts)))) continue;
         const y = gy(ends); // [B17] 무리 바닥 네 모서리·중심 최저(차 > 0.25m — 보도 턱 걸침·경사 — 면 생략)
-        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < 1.5) || !hasTerrain(x, z) || y !== y) continue;
+        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < X + .1) || !hasTerrain(x, z) || y !== y) continue;
         out.push({ x, y, z, yaw: Matan2(nx, nz), tub });
       }
     }

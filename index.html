@@ -10,7 +10,7 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1218; font-family: Pretendard, system-ui, sans-serif; color: #fff; }
     canvas#c { display: block; width: 100%; height: 100%; }
-    .glass { background: rgba(14, 18, 24, .64); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; }
+    .glass { background: linear-gradient(160deg, rgba(16, 22, 34, .74), rgba(10, 14, 22, .66)); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.14); border-radius: 12px; box-shadow: 0 8px 26px rgba(0,0,0,.32); }
     #hud { position: fixed; top: 10px; left: 10px; padding: 8px 12px; width: 242px; max-width: 242px; font-size: 13px; line-height: 1.5; pointer-events: none; z-index: 5; }
     #hud .t { font-weight: 800; font-size: 14.5px; letter-spacing: -.2px; color: #93c5fd; }
     #hud .where { font-size: 17px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -19,16 +19,23 @@
     #perf { position: fixed; top: 118px; left: 10px; padding: 8px 11px; max-width: 242px; font-size: 11.5px; line-height: 1.5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #d1fae5; display: none; pointer-events: none; z-index: 5; }
     #speed { position: fixed; right: 246px; bottom: 18px; font-size: 32px; font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,.6); display: none; z-index: 5; }
     #speed small { font-size: 14px; font-weight: 600; margin-left: 4px; }
-    #mini { position: fixed; right: 14px; bottom: 14px; width: 220px; height: 220px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255,255,255,.7); box-shadow: 0 4px 18px rgba(0,0,0,.45); z-index: 5; }
+    #mini { position: fixed; right: 14px; bottom: 14px; width: 220px; height: 220px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255,255,255,.72); box-shadow: 0 6px 22px rgba(0,0,0,.48); z-index: 5; }
     #mini canvas { width: 100%; height: 100%; }
-    #keys { position: fixed; left: 10px; bottom: 10px; padding: 8px 12px; font-size: 12px; line-height: 1.6; color: #dbe3ea; z-index: 5; }
-    #keys b { display: inline-block; min-width: 20px; padding: 0 4px; margin-right: 3px; text-align: center; border-radius: 5px; background: rgba(255,255,255,.16); color: #fff; font-weight: 700; }
-    #bigmap { position: fixed; inset: 0; background: rgba(8,10,14,.82); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; z-index: 8; }
-    #bigmap canvas { max-width: 94vw; max-height: 84vh; border-radius: 10px; cursor: crosshair; box-shadow: 0 8px 40px rgba(0,0,0,.6); }
-    #bigmap .hint { font-size: 14px; color: #cbd5e1; }
+    #keys { position: fixed; left: 10px; bottom: 10px; padding: 8px 12px; font-size: 11.5px; line-height: 1.58; color: #dbe3ea; z-index: 5; }
+    #keys b { display: inline-block; min-width: 19px; padding: 0 4px; margin-right: 3px; text-align: center; border-radius: 5px; background: rgba(255,255,255,.16); color: #fff; font-weight: 700; }
+    #bigmap { position: fixed; inset: 0; background: rgba(8,10,14,.84); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; z-index: 8; }
+    #bigmap canvas { max-width: 94vw; max-height: 80vh; border-radius: 10px; cursor: crosshair; box-shadow: 0 8px 40px rgba(0,0,0,.6); }
+    #bigmap .hint { font-size: 13.5px; color: #cbd5e1; }
+    #map-search-bar { display: flex; gap: 6px; align-items: center; width: min(760px, 93vw); flex-wrap: wrap; justify-content: center; }
+    #map-search-bar input { flex: 1; min-width: 220px; padding: 7px 14px; border-radius: 99px; border: 1px solid rgba(255,255,255,.24); background: rgba(15,23,42,.88); color: #fff; font: 600 13px Pretendard, sans-serif; outline: none; }
+    #map-search-bar .mp-b { all: unset; cursor: pointer; padding: 6px 11px; border-radius: 99px; font: 700 12px Pretendard, sans-serif; white-space: nowrap; text-decoration: none; color: #fff; background: rgba(37,99,235,.55); border: 1px solid rgba(147,197,253,.5); }
+    #map-search-bar .mp-nv { background: rgba(3,199,90,.22); border-color: rgba(3,199,90,.55); color: #86efac; }
+    #map-search-bar .mp-kk { background: rgba(254,229,0,.18); border-color: rgba(254,229,0,.5); color: #fef08a; }
+    #map-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; width: 100%; min-height: 26px; }
+    #map-chips button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; background: rgba(59,130,246,.28); border: 1px solid rgba(147,197,253,.35); color: #e2e8f0; }
     #jump { position: fixed; top: 10px; right: 10px; padding: 7px; display: grid; grid-template-columns: repeat(2, auto); gap: 3px; font-size: 12.5px; max-height: calc(100vh - 310px); overflow: auto; z-index: 5; }
-    #jump button { all: unset; cursor: pointer; padding: 4px 9px; border-radius: 7px; color: #e5edf5; white-space: nowrap; }
-    #jump button:hover { background: rgba(255,255,255,.14); }
+    #jump button { all: unset; cursor: pointer; padding: 4px 9px; border-radius: 7px; color: #e5edf5; white-space: nowrap; transition: background .12s; }
+    #jump button:hover { background: rgba(96,165,250,.22); }
     #jump .h { grid-column: 1 / -1; font-weight: 800; padding: 2px 9px 4px; color: #9fb0c2; font-size: 11.5px; }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #1d2a3a, #0b0f15); z-index: 10; }
     #loading h1 { margin: 0; font-size: 40px; font-weight: 900; letter-spacing: -1px; }
@@ -37,23 +44,25 @@
     #bar i { display: block; height: 100%; width: 0; background: #60a5fa; transition: width .2s; }
     #start { all: unset; cursor: pointer; padding: 12px 34px; border-radius: 99px; background: #3b82f6; font-weight: 800; font-size: 17px; display: none; }
     #start:hover { background: #2563eb; }
-    #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 16px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 9; }
+    #toast { position: fixed; top: 20%; left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 15px; font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 14; }
     #credit { position: fixed; right: 14px; bottom: 240px; font-size: 10px; line-height: 1.3; color: rgba(255,255,255,.65); text-align: right; text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 5; }
-    #topbar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 6; white-space: nowrap; }
-    #topbar button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: #f1f5f9; background: rgba(14,18,24,.72); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.16); transition: background .15s; white-space: nowrap; }
-    #topbar button:hover { background: rgba(59,130,246,.75); }
+    #topbar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; z-index: 6; white-space: nowrap; }
+    #topbar button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; color: #f1f5f9; background: rgba(14,18,28,.74); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 4px 14px rgba(0,0,0,.28); transition: background .15s, border-color .15s, box-shadow .15s; white-space: nowrap; }
+    #topbar button:hover { background: rgba(59,130,246,.78); border-color: rgba(147,197,253,.65); box-shadow: 0 0 14px rgba(59,130,246,.38); }
+    #search-btn { background: rgba(37,99,235,.55) !important; border-color: rgba(125,211,252,.55) !important; }
+    #search-btn:hover { background: rgba(37,99,235,.88) !important; }
     @media (max-width: 1120px), (max-height: 640px) {
-      #hud { width: 200px; max-width: 200px; padding: 6px 9px; font-size: 11.5px; }
-      #hud .t { font-size: 13.5px; }
-      #hud .where { font-size: 14.5px; }
-      #perf { top: 102px; max-width: 200px; font-size: 10.5px; }
-      #topbar { gap: 4px; }
-      #topbar button { padding: 4px 7px; font-size: 10.5px; }
+      #hud { width: 174px; max-width: 174px; padding: 6px 8px; font-size: 11px; }
+      #hud .t { font-size: 12.5px; }
+      #hud .where { font-size: 13.5px; }
+      #perf { top: 96px; max-width: 174px; font-size: 10px; }
+      #topbar { gap: 2.5px; left: calc(50% - 4px); }
+      #topbar button { padding: 3px 5px; font-size: 9.5px; }
       #mini { width: 164px; height: 164px; right: 10px; bottom: 10px; }
       #credit { right: 10px; bottom: 180px; font-size: 9px; line-height: 1.25; max-width: 295px; }
-      #jump { max-height: calc(100vh - 285px); font-size: 11.5px; padding: 5px; gap: 2px; }
-      #jump button { padding: 3px 7px; }
-      #keys { font-size: 11px; padding: 5px 9px; line-height: 1.45; max-width: calc(100vw - 320px); }
+      #jump { max-height: calc(100vh - 285px); font-size: 10px; padding: 4px 5px; gap: 1.5px; }
+      #jump button { padding: 2.5px 5px; }
+      #keys { font-size: 10.5px; padding: 5px 9px; line-height: 1.45; max-width: calc(100vw - 320px); }
       #speed { right: 184px; bottom: 14px; font-size: 26px; }
     }
     #garage { position: fixed; inset: 0; background: rgba(8,10,14,.78); display: none; align-items: center; justify-content: center; z-index: 9; }
@@ -74,12 +83,13 @@
 <body>
   <canvas id="c"></canvas>
   <div id="topbar">
+    <button id="search-btn" title="장소·초성·네이버/카카오 지도 URL 검색 (/)">🔍 검색 (/)</button>
     <button id="fleet-btn">🚗 탈것 (V)</button>
     <button id="race-btn">🏁 레이싱 (Y)</button>
-    <button id="quest-btn">📜 퀘스트·도감 (J)</button>
+    <button id="quest-btn">📜 퀘스트 (J)</button>
     <button id="npc-btn">👥 AI 시민</button>
     <button id="net-btn">🌐 온라인 연결</button>
-    <button id="hub-btn">🧭 univ-rpg 허브</button>
+    <button id="hub-btn">🧭 허브</button>
   </div>
   <div id="hud" class="glass">
     <div class="t">서울 오픈월드 RPG</div>
@@ -92,14 +102,30 @@
   <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
   <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles · 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL)</div>
   <div id="keys" class="glass">
-    <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기·니트로 <b>Space</b>점프·드리프트</div>
-    <div><b>F</b>타기·내리기 <b>B</b>버스탑승 <b>V</b>차고·항공기 <b>Y</b>레이싱 <b>L</b>경광등 <b>P</b>낙하산 <b>G</b>슈트 비행 <b>M</b>지도 <b>K</b>복장</div>
-    <div><b>J</b>퀘스트·도감 <b>T</b>시간대·야경 <b>X</b>S-Map 투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
+    <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기·니트로 <b>Space</b>점프·드리프트 · <b>/</b>검색·지도URL</div>
+    <div><b>F</b>타기·내리기 <b>B</b>버스 <b>V</b>차고·항공 <b>Y</b>레이싱 <b>L</b>경광등 <b>P</b>낙하산 <b>G</b>비행 <b>M</b>지도 <b>K</b>복장</div>
+    <div><b>J</b>퀘스트·도감 <b>T</b>시간대·야경 <b>X</b>투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
   </div>
   <div id="jump" class="glass"></div>
   <div id="cross"></div>
   <div id="garage"><div class="panel glass"><div class="ghdr"><span>🚗 서울 차고 · 항공 플릿 (T22)</span><button id="garage-close">닫기 (V/Esc)</button></div><div class="g-list"></div></div></div>
-  <div id="bigmap"><canvas id="bigc"></canvas><div class="hint">원하는 곳을 누르면 그리로 이동해요 · M 또는 Esc로 닫기</div></div>
+  <div id="bigmap">
+    <div id="map-search-bar">
+      <input id="map-inp" type="search" placeholder="장소·초성(ㄱㄴㅇ, ㅅㅇㄷ) · 네이버/카카오 URL — Enter" />
+      <button id="map-sp" type="button" class="mp-b">🔍 검색 (/)</button>
+      <a id="map-nv" class="mp-b mp-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도</a>
+      <a id="map-kk" class="mp-b mp-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵</a>
+      <div id="map-chips"></div>
+    </div>
+    <canvas id="bigc"></canvas><div class="hint">원하는 곳을 누르면 그리로 이동해요 · M 또는 Esc로 닫기</div>
+  </div>
+  <div id="sw-srch" style="display:none" data-k="seoulworld_recent_tp_v1" data-f="subway-stations,seoul-parks,racing-circuits" data-oob="서울 권역(37.41~37.71, 126.75~127.20) 밖 좌표입니다" data-nom="https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=kr&viewbox=126.76,37.70,127.18,37.41&bounded=1&accept-language=ko&q="><div class="sw-card">
+    <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="장소·초성(ㄱㄴㅇ, ㅅㅇㄷ) 또는 네이버·카카오·구글 지도 URL / 좌표 붙여넣기" /><button id="sw-x" type="button">Esc</button></div>
+    <div class="sw-tabs"><button id="sw-t0" type="button" data-t="a" class="on">전체</button><button type="button" data-t="l">랜드마크</button><button type="button" data-t="s">지하철</button><button type="button" data-t="p">공원·한강</button><button type="button" data-t="u">대학</button></div>
+    <div class="sw-hint"><div>💡 네이버 지도 · 카카오맵 · 구글 지도 링크나 <code>37.5665, 126.9780</code> 붙여넣기 → 3D 순간이동</div><span id="sw-st">오프라인 즉시 검색</span></div>
+    <div class="sw-list" id="sw-list"></div>
+    <div class="sw-foot"><div class="sw-cur" id="sw-cur"></div><div class="sw-links"><a id="sw-nv" class="sw-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도에서 보기</a><a id="sw-kk" class="sw-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵에서 보기</a></div></div>
+  </div></div>
   <div id="toast" class="glass"></div>
   <div id="loading">
     <h1>서울 오픈월드 RPG</h1>
