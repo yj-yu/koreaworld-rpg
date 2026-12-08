@@ -23,11 +23,13 @@ export function buildDaehanmun(A) {
     for (let x = x0 + 0.15; x < x1 - 0.1; x += 0.3) box('heritage', x, D + 3.63, 0, 0.06, cTop - D - 3.85, 0.06, 0x9b2a20);
   }
   for (const lz of o.colZ) box('heritage', 0, cTop - 0.45, lz, o.colX[3] * 2 + 0.8, 0.45, 0.42, lz ? 0x2f6b55 : 0x8f2d22);
-  // 4) 정면 현판 (먹색 바탕 + 금색 테, 문자 미표현) + 지붕(A01 koreanRoof 공유)
-  box('heritage', 0, cTop - 0.15, o.colZ[2] + 0.45, 2.7, 1.25, 0.16, 0xb88e42);
-  box('accent', 0, cTop - 0.02, o.colZ[2] + 0.55, 2.3, 1.0, 0.1, 0x1f1b18);
+  // 4) 정면 현판 (옅은 바탕과 적갈색 테, 문자 미표현) + 지붕(A01 koreanRoof 공유)
+  box('heritage', 0, cTop - 0.15, o.colZ[2] + 0.45, 2.7, 1.25, 0.16, 0x78483f);
+  box('accent', 0, cTop - 0.02, o.colZ[2] + 0.55, 2.3, 1.0, 0.1, 0xcac1ad);
   A.koreanRoof(...V(0, cTop + 0.95, 0), o.roof.w, o.roof.d, o.roof.h, o.ry, 0x343a41, 0x255a45, 0x4f5761);
   // 5) 야간: 처마 밑 앞·뒤 조명 띠 + 기단 모서리 투광등 4기
-  for (const s of [-1, 1]) box('glow', 0, cTop - 0.25, s * (hd - 0.2), o.baseW - 1.0, 0.18, 0.18, 0xffd28a);
+  // 전면 조명 띠는 보행자 시점에서 현판을 가리지 않도록 현판 뒤에 둔다.
+  for (const z of [-(hd - 0.2), o.colZ[2] + 0.25])
+    box('glow', 0, cTop - 0.25, z, o.baseW - 1.0, 0.18, 0.18, 0xffd28a);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box('glow', sx * (hw - 0.5), D + 0.02, sz * (hd - 0.5), 0.35, 0.2, 0.35, 0xffe2b0);
 }
