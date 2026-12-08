@@ -61,7 +61,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
       scene.add(meshes[i] = im);
     }, () => {})),
-    getJ('data/subway-stations.json').then(a => a.forEach(s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); })),
+    getJ('data/subway-stations.json').then(a => (a.stations || a).forEach(s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); })),
     getJ('data/ddareungi-parks.json').then(a => a.forEach(([la, lo]) => bAnc.push([toX(lo), toZ(la), 1]))),
     getJ('data/seoul-parks.json').then(a => a.forEach(k => parks.push([toX(k.c[1]), toZ(k.c[0]), k.p.map(([la, lo, y]) => [toX(lo), toZ(la), y]), k.b.map(([la, lo, y]) => [toX(lo), toZ(la), y])]))),
   ]).then(() => { ready = !disposed; lastC = -1; });
