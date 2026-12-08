@@ -26,20 +26,34 @@ function clip(points, axis, limit, sign) {
   return result;
 }
 
-function overlaps(box, points, margin = 0) {
+function intersectionArea(box, points, margin = 0) {
   const local = [];
   for (let i = 0; i < points.length; i += 2) {
     const dx = points[i] - box.x, dz = points[i + 1] - box.z;
     local.push(dx * box.cos + dz * box.sin, -dx * box.sin + dz * box.cos);
   }
   const w = box.hw + margin, d = box.hd + margin;
-  return polygonArea(clip(clip(clip(clip(local, 0, w, 1), 0, -w, -1), 1, d, 1), 1, -d, -1)) > 1e-6;
+  return polygonArea(clip(clip(clip(clip(local, 0, w, 1), 0, -w, -1), 1, d, 1), 1, -d, -1));
 }
+
+const overlaps = (box, points, margin) => intersectionArea(box, points, margin) > 1e-6;
 
 function corners(x, z, cos, sin, hw, hd) {
   const ux = cos * hw, uz = sin * hw, vx = -sin * hd, vz = cos * hd;
   return [x - ux - vx, z - uz - vz, x + ux - vx, z + uz - vz,
     x + ux + vx, z + uz + vz, x - ux + vx, z - uz + vz];
+}
+
+function instanceBox(row) {
+  const x = Math.fround(row.x), z = Math.fround(row.z), yaw = Math.fround(row.yaw);
+  const cos = Math.cos(yaw), sin = Math.sin(yaw), hw = Math.fround(row.w) / 2, hd = Math.fround(row.d) / 2;
+  return { x, z, cos, sin, hw, hd };
+}
+
+export function instanceFootprintIoU(row, points, area) {
+  const box = instanceBox(row);
+  const common = intersectionArea(box, points);
+  return common / (area + 4 * box.hw * box.hd - common);
 }
 
 function hitsGrid(grid, box, ownId) {
@@ -83,8 +97,7 @@ export function createInstanceSafety(exclusions) {
   }
   function assess(row) {
     // Audit the exact Float32 transform stored in the generated file.
-    const x = Math.fround(row.x), z = Math.fround(row.z), yaw = Math.fround(row.yaw);
-    const cos = Math.cos(yaw), sin = Math.sin(yaw), hw = Math.fround(row.w) / 2, hd = Math.fround(row.d) / 2;
+    const { x, z, cos, sin, hw, hd } = instanceBox(row);
     const points = corners(x, z, cos, sin, hw, hd);
     const box = { x, z, cos, sin, hw, hd, ...bounds(points) };
     if (hitsGrid(roads, box, row.offset)) return 'road';
