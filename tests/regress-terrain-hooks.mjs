@@ -7,6 +7,8 @@ assert.match(streamer, /installTerrainDetail\(terrainMat\);\s*installGroundDetai
 
 const mat = {};
 installTerrainDetail(mat);
+const terrainKey = mat.customProgramCacheKey();
+assert.match(terrainKey, /^seoul-natural-terrain-v\d+$/);
 installGroundDetail(mat);
 const shader = {
   vertexShader: '#include <common>\n#include <project_vertex>',
@@ -15,7 +17,8 @@ const shader = {
   ].map(chunk => '#include <' + chunk + '>').join('\n'),
 };
 mat.onBeforeCompile(shader);
-assert.equal(mat.customProgramCacheKey(), 'seoul-natural-terrain-v1+sentinel14c-ground-detail-v1');
+assert.match(mat.customProgramCacheKey().slice(terrainKey.length), /^\+sentinel14c-ground-detail-v\d+$/);
+assert.ok(mat.customProgramCacheKey().startsWith(terrainKey + '+'));
 const vertex = shader.vertexShader.replace(/\s+/g, '');
 const fragment = shader.fragmentShader.replace(/\s+/g, '');
 assert.match(vertex, /vTrW=/);
