@@ -250,7 +250,7 @@ const inLandmarkPlaza = (x, z) => LM_TREE_CLEAR.some(c => (x - c[0]) * (x - c[0]
 function quad(B, V, nx, ny, nz, r, g, b, d) {
   const I = V.map(([x, y, z, u = 0.06, w = 0.06]) => B.v(x, y, z, nx, ny, nz, r, g, b, u, w, d)); // [BLDG-A5b] uv 생략 시 무창 텍셀
   B.tri(I[0], I[1], I[2], nx, ny, nz);
-  if (I[3] !== undefined) B.tri(I[0], I[2], I[3], nx, ny, nz);
+  if (V[3]) B.tri(I[0], I[2], I[3], nx, ny, nz); // [BLDG-A5bn] 4점 여부는 입력 V로(있으면 배열 — I[3] !== undefined와 같은 참거짓, −4B)
 }
 function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d) {
   quad(B, [[xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za]], nx, 0, nz, r, g, b, d);

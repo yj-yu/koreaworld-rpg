@@ -2484,3 +2484,11 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - **권고 묶음: w1 + c1 = −9B**(여유 15 → 24B). 둘 다 출력 동일·성능 차 무시 가능. 나머지 상단 도우미(box·wq·cap·extrude·ribbon·segN·makeRoadIndex·insideWithMargin·computePosBoundingSphere)는 이미 A5e~A5be 회차에서 축약돼 1~2B 이상 남는 후보를 못 찾음.
 - 같은 판정·상수 공유(회고 #56): `quad`는 box·wq·cap(box 안)·도봉산 캐노피·지붕 판 등 워커 전 무창 면 공용 — w1은 4점 여부 판정만 같은 의미로 바꿔 전 출력 해시 동일. `sync`는 civic 탑 충돌체 등록(onRebuild·onDispose) 전용 — 메시 출력 무관, 충돌 목록 내용·순서 같음(splice 대상·위치 동일).
 - 이번 회차 코드 변경 없음(측정 사본은 be-run 복원·a5be-mk 사본만, `git status` 깨끗).
+
+## A5bn A5bm w1 단독 반영 — `quad` 4점 판정 `V[3]`(출력 동일, −4B) (기준 0e1751cd = B50 899ae870 위)
+- `chunk-worker.js` `quad`: `if (I[3] !== undefined)` → `if (V[3])` + 주석. V[3]은 4점 입력일 때 배열(참), 3점이면 undefined — 같은 참거짓.
+- **바이트**: totalJS 383,949 → **383,945(−4B, 여유 55B)**, 워커 15,135 → 15,131. A5bm 측정(1f3d1794 기준)의 −8B보다 작은 건 B50(−36B, 같은 파일)이 먼저 들어와 gzip 문맥이 바뀐 탓 — 기준을 HEAD로 다시 잼.
+- **출력 동일(w1 단독)**: `.agent-shots/a5be-mk.py`로 old = HEAD 워커(diff로 HEAD와 같음 확인)·cur = 작업 트리(w1만) → `a5be-cmp.mjs` near 2,624청크 **raw 차이 0**(norm 0) · `a5be-cmp2.mjs` mid 2,624청크 **0** · DEM 869타일 **0**.
+- 게이트: build OK · audit buildingOverlap 0·buildingOnRoadNonBridge 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS.
+- 같은 판정 공유(회고 #56): `quad`는 `wq`(→ `box` 네 면)·`box` 위아래 판(`cap` 지역 함수)·지붕/캐노피 판 등 워커 무창 면 전부가 거침. 판정 의미가 같아 전 출력 해시 동일(위). 3점 호출(삼각 면)도 V 길이 3 → 두 번째 삼각형 없음, 전과 같음.
+- c1(civic `sync`)은 리드 지시대로 bldg-a A28 뒤 따로.
