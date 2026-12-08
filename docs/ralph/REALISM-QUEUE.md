@@ -28,7 +28,7 @@
 - [x] **R03** **서울 버스정류장 쉘터 + BIS 안내판 `InstancedMesh` (`src/props/bus-stops.js`)** — `src/traffic/index.js` 53개 정류장 좌표 연동, 보도 정렬 + 야간 조명, 추가 Draw Call `<= 2`
 - [x] **R04** **서울 보도 거리 소품 팩 (볼라드 · 안전펜스 · 소화전 · 가로수 보호판, `src/props/sidewalk-props.js`)** — 주요 교차로·지하철 출구 인근 보도 배치, 추가 Draw Call `<= 3`, 차도 침범 `0건`
 - [x] **R05** **서울 주요 공원 조경 소품 팩 (정자 · 벤치 · 공원등 · 안내판, `src/props/park-props.js`)** — 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲 내부 한정 `InstancedMesh`(추가 Draw Call `<= 3`)
-- [ ] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
+- [x] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
 - [ ] **R07** **건물 외벽·창문 PBR & 야간 조명 다변화 (`src/streamer.js`)** — 주거(난색)·오피스(백/청백)·1층 상가(포인트 조명) 창문 패턴 다양화 및 PBR 거칠기·반사 밸런스 개선(추가 Draw Call `0`)
 - [ ] **R08** **도로 노면 실사 디테일 고도화 (`src/streamer.js`)** — 횡단보도·정지선·버스전용차로 적색 포장·아스팔트 노멀 대비 강화(추가 Draw Call `0`)
 - [ ] **R09** **한강 교량 야간 경관조명 & 수변 물결 반사 강화 (`src/hanriver.js`)** — 반포·성수·올림픽·가양대교 등 야간 라인 조명 + 노을/야간 한강 수면 반사 셰이더 튜닝(추가 Draw Call `<= 2`)

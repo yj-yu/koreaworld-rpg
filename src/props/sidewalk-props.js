@@ -5,45 +5,16 @@
 //                인스턴스 속성 aType 과 정점 속성 aPart 가 다르면 정점을 원점으로 접어(퇴화 삼각형) 한 Draw Call 로 분기
 // 외부 텍스처/GLB 0 B (보호판 방사 슬롯·울타리 살은 절차 셰이더). 배치는 ./sidewalk-props-placement.js (three.js 비의존).
 import * as THREE from '../three-ns.js';
-import { InstancedBufferAttribute } from 'three';
-import { pointInPoly } from '../streamer.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeBlocker, instanced, typeAttribute, commit, disposeAll, glowStep, rebuildGate, makeParts, facilityAvoid } from './prop-kit.js';
 import { PANEL_LEN, GRATE_HALF, CANOPY_R, placeSidewalkProps } from './sidewalk-props-placement.js';
 
-export { placeSidewalkProps };
+export { placeSidewalkProps, makeParts };
 
-// 재귀반사 띠는 전조등·가로등 빛을 되돌려 보내므로 노을/야간에 은은하게 밝아진다(근사)
-const TOD_GLOW = { sunset: 0.6, night: 1 };
+// 재귀반사 띠는 전조등·가로등 빛을 되돌려 보내므로 노을/야간에 은은하게 밝아진다(근사, prop-kit TOD_GLOW)
 // 부재 종류(aKind): 0 도장 금속/일반, 1 재귀반사 띠, 2 울타리 세로살 면(절개), 3 주철 보호판(방사 슬롯), 4 수관(잎)
 const K = { metal: 0, reflect: 1, bars: 2, grate: 3, leaf: 4 };
 const MAX = { bollards: 1600, fences: 900, fixtures: 1160 };
 const TREE_BASE_H = 8;
-
-export function makeParts() {
-  const parts = [];
-  const add = (g, x, y, z, rgb, kind = K.metal, part = 0) => {
-    g.translate(x, y, z);
-    const n = g.attributes.position.count;
-    const col = new Float32Array(n * 3), kd = new Float32Array(n).fill(kind), pt = new Float32Array(n).fill(part);
-    for (let i = 0; i < n * 3; i++) col[i] = rgb[i % 3];
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aKind', new THREE.BufferAttribute(kd, 1));
-    g.setAttribute('aPart', new THREE.BufferAttribute(pt, 1));
-    if (!g.index) {
-      const indices = new Uint16Array(n);
-      for (let i = 0; i < n; i++) indices[i] = i;
-      g.setIndex(new THREE.BufferAttribute(indices, 1));
-    }
-    parts.push(g);
-  };
-  const merge = () => {
-    const m = mergeGeometries(parts, false);
-    parts.forEach(g => g.dispose());
-    return m;
-  };
-  return { add, merge };
-}
 
 // 로컬 y=0 = 보도 상면, 매립 스커트로 경사 보도에서도 뜨지 않음
 function buildBollardGeometry() {
@@ -108,6 +79,7 @@ function buildFixtureGeometry() {
 // ext = { color, pbr, emissive } GLSL 확장 훅(R05 공원 소품이 같은 aKind/aType 배관을 재사용). 빈 훅이면 R04 셰이더와 동일.
 export function buildMaterial(uGlow, ext = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
+  mat.defaultAttributeValues = { aType: [0] };
   mat.onBeforeCompile = shader => {
     shader.uniforms.uGlow = uGlow;
     shader.vertexShader = shader.vertexShader
@@ -168,67 +140,23 @@ export function createSidewalkProps({
   scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec,
   streetlights = null, busStops = null, getHubs = () => null,
 }) {
-  const { lat, lon, kx, kz } = manifest.origin;
-  const toX = value => (value - lon) * kx;
-  const toZ = value => (lat - value) * kz;
-  const landmarks = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
-  const campuses = (manifest.zones || []).map(zone => zone.poly).filter(poly => poly?.length >= 6);
-  const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   const uGlow = { value: 0 };
   const mat = buildMaterial(uGlow);
   const geos = [buildBollardGeometry(), buildFenceGeometry(), buildFixtureGeometry()];
-  const mk = (geo, cap, name) => {
-    const m = new THREE.InstancedMesh(geo, mat, cap);
-    m.name = name;
-    m.count = 0;
-    m.receiveShadow = true;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    scene.add(m);
-    return m;
-  };
+  const mk = (geo, cap, name) => instanced(scene, geo, mat, cap, name);
   const bollards = mk(geos[0], MAX.bollards, 'sidewalk-bollards');
   const fences = mk(geos[1], MAX.fences, 'sidewalk-fences');
   const fixtures = mk(geos[2], MAX.fixtures, 'sidewalk-fixtures');
-  const typeAttr = new InstancedBufferAttribute(new Float32Array(MAX.fixtures), 1);
-  typeAttr.setUsage(THREE.DynamicDrawUsage);
-  geos[2].setAttribute('aType', typeAttr);
+  const typeAttr = typeAttribute(geos[2], MAX.fixtures);
 
-  const matrix = new THREE.Matrix4(), probe = { x: 0, z: 0 };
+  const matrix = new THREE.Matrix4();
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  let bx, bz, lastCommit, lastLampVersion, lastStops;
-  const lastExits = [];
-  let sinceRebuild = Infinity, disposed = false, radius = 0;
+  const gate = rebuildGate(isLowSpec, [200, 340], 90, 1.5);
+  let disposed = false, version = 0;
   let placed = { bollards: [], fences: [], hydrants: [], trees: [] };
-  const isBlocked = (x, z) => {
-    if (!streamer.hasTerrainAt(x, z) ||
-        landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.3)) ||
-        campuses.some(poly => pointInPoly(x, z, poly)) ||
-        gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
-    probe.x = x;
-    probe.z = z;
-    return !!coll.push(probe, 0.3);
-  };
+  const isBlocked = makeBlocker(manifest, streamer, coll, 0.3);
 
-  // 기존 보도 시설: 가로등 폴, 버스 쉘터(차양 + 앞 승하차 구역 + 표지 폴), 지하철 출구 캐노피·토템
-  function collectAvoid(hubs) {
-    const avoid = [];
-    for (const l of streetlights?.lamps || []) avoid.push({ x: l.x, z: l.z, r: 0.3 });
-    for (const s of busStops?.stops || []) {
-      const ux = Math.cos(s.yaw), uz = -Math.sin(s.yaw), nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
-      for (let u = -4.5; u <= 6.01; u += 1.5) {
-        avoid.push({ x: s.x + ux * u, z: s.z + uz * u, r: 1.0 });
-        avoid.push({ x: s.x + ux * u - nx * 1.5, z: s.z + uz * u - nz * 1.5, r: 1.0 });
-      }
-      if (Number.isFinite(s.sx)) avoid.push({ x: s.sx, z: s.sz, r: 0.5 });
-    }
-    for (const h of hubs) {
-      if (Number.isFinite(h.exitX) && (h.exitX || h.exitZ)) avoid.push({ x: h.exitX, z: h.exitZ, r: 3.5 });
-      if (Number.isFinite(h.totemX) && (h.totemX || h.totemZ)) avoid.push({ x: h.totemX, z: h.totemZ, r: 0.6 });
-    }
-    return avoid;
-  }
-
-  function rebuild(x, z, hubsRaw) {
+  function rebuild(x, z, radius, hubsRaw) {
     const hubs = [];
     for (const h of hubsRaw) {
       if (Number.isFinite(h.x) && Number.isFinite(h.z)) hubs.push(h);
@@ -236,7 +164,7 @@ export function createSidewalkProps({
     }
     placed = placeSidewalkProps({
       roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius,
-      heightAt, coverAt, isBlocked, avoid: collectAvoid(hubsRaw), hubs,
+      heightAt, coverAt, isBlocked, avoid: facilityAvoid(streetlights, busStops, hubsRaw), hubs,
       max: { bollards: MAX.bollards, fences: MAX.fences, hydrants: 260, trees: MAX.fixtures - 260 },
     });
     placed.bollards.forEach((p, i) => bollards.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z)));
@@ -258,58 +186,31 @@ export function createSidewalkProps({
     fences.count = placed.fences.length;
     fixtures.count = n;
     typeAttr.needsUpdate = true;
-    for (const m of [bollards, fences, fixtures]) {
-      m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
-      m.visible = m.count > 0;
-    }
-    lastExits.length = 0;
-    for (const h of hubsRaw) lastExits.push(h.exitX, h.exitZ, h.totemX, h.totemZ);
-    bx = x;
-    bz = z;
+    commit([bollards, fences, fixtures]);
+    version++;
   }
 
   function update(dt, p, tod) {
     if (disposed || !p) return;
-    const nextRadius = isLowSpec() ? 200 : 340;
-    const commit = streamer.committedCount, lampVersion = streetlights?.version, stops = busStops?.stops;
     const hubs = getHubs() || [];
-    const exitsChanged = hubs.length * 4 !== lastExits.length || hubs.some((h, i) => {
-      const n = i * 4;
-      return h.exitX !== lastExits[n] || h.exitZ !== lastExits[n + 1] ||
-        h.totemX !== lastExits[n + 2] || h.totemZ !== lastExits[n + 3];
-    });
-    sinceRebuild += dt;
-    const moved = nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 90);
-    const dirty = lampVersion !== lastLampVersion || stops !== lastStops || exitsChanged || commit !== lastCommit;
-    if (moved || (dirty && sinceRebuild >= 1.5)) {
-      lastCommit = commit;
-      lastLampVersion = lampVersion;
-      lastStops = stops;
-      sinceRebuild = 0;
-      radius = nextRadius;
-      rebuild(p.x, p.z, hubs);
-    }
-    const target = TOD_GLOW[tod] || 0;
-    uGlow.value += (target - uGlow.value) * (1 - Math.exp(-1.5 * dt));
-    if (Math.abs(target - uGlow.value) < 1e-3) uGlow.value = target;
+    const keys = [streamer.committedCount, streetlights?.version, busStops?.stops];
+    for (const h of hubs) keys.push(h.exitX, h.exitZ, h.totemX, h.totemZ);
+    const r = gate.tick(dt, p, keys);
+    if (r) rebuild(p.x, p.z, r, hubs);
+    glowStep(uGlow, tod, dt);
   }
 
   return {
     bollards, fences, fixtures, update,
     get placed() { return placed; },
+    // R06 따릉이 등 후속 보도 시설이 소품 위치를 피하도록 배치 버전 공개
+    get version() { return version; },
     get glow() { return uGlow.value; },
     dispose() {
       if (disposed) return;
       disposed = true;
-      scene.remove(bollards, fences, fixtures);
-      for (const m of [bollards, fences, fixtures]) {
-        m.dispose();
-        m.count = 0;
-        m.visible = false;
-      }
-      geos.forEach(g => g.dispose());
-      mat.dispose();
+      disposeAll(scene, [bollards, fences, fixtures], [...geos, mat]);
+      version++;
       placed = { bollards: [], fences: [], hydrants: [], trees: [] };
     },
   };

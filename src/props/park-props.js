@@ -7,9 +7,8 @@
 // 배치는 ./park-props-placement.js (three.js 비의존). 그림자 투사는 끄고(추가 섀도 패스 Draw Call 0) 정자 마루·기둥 하부에
 // 처마 그늘 톤을 정점색으로 구워 넣는다.
 import * as THREE from '../three-ns.js';
-import { InstancedBufferAttribute } from 'three';
-import { pointInPoly, assetUrl } from '../streamer.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
+import { assetUrl } from '../streamer.js';
+import { makeBlocker, instanced, typeAttribute, commit, disposeAll, glowStep, rebuildGate } from './prop-kit.js';
 import { makeParts, buildMaterial } from './sidewalk-props.js';
 import { localParks, placeParkProps, proceduralTrunks, PAVILION_HALF, PAVILION_EAVE } from './park-props-placement.js';
 
@@ -155,57 +154,32 @@ diffuseColor.rgb=r5c;`,
 
 // parkData = seoul-parks.json 의 parks 배열(테스트 주입용). 생략 시 public/data/seoul-parks.json 을 지연 fetch, 도착 전까지 소품 0개.
 export function createParkProps({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null, parkData = null }) {
-  const { lat, lon, kx, kz } = manifest.origin;
-  const toX = value => (value - lon) * kx;
-  const toZ = value => (lat - value) * kz;
   let parks = parkData ? localParks(parkData, manifest.origin) : [];
-  const landmarks = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
-  const campuses = (manifest.zones || []).map(zone => zone.poly).filter(poly => poly?.length >= 6);
-  const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   const treeAt = proceduralTrunks(manifest.grid, coverAt);
   const uGlow = { value: 0 };
   const mat = buildMaterial(uGlow, EXT);
   const geos = [buildPavilionGeometry(), buildLampGeometry(), buildFurnitureGeometry()];
-  const mk = (geo, cap, name) => {
-    const m = new THREE.InstancedMesh(geo, mat, cap);
-    m.name = name;
-    m.count = 0;
-    m.visible = false;
-    m.receiveShadow = true;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    scene.add(m);
-    return m;
-  };
+  const mk = (geo, cap, name) => instanced(scene, geo, mat, cap, name);
   const pavilions = mk(geos[0], MAX.pavilions, 'park-pavilions');
   const lamps = mk(geos[1], MAX.lamps, 'park-lamps');
   const furniture = mk(geos[2], MAX.furniture, 'park-furniture');
-  const typeAttr = new InstancedBufferAttribute(new Float32Array(MAX.furniture), 1);
-  typeAttr.setUsage(THREE.DynamicDrawUsage);
-  geos[2].setAttribute('aType', typeAttr);
+  const typeAttr = typeAttribute(geos[2], MAX.furniture);
 
-  const matrix = new THREE.Matrix4(), probe = { x: 0, z: 0 };
-  let bx, bz, lastCommit, lastLampVersion;
-  let sinceRebuild = Infinity, disposed = false, radius = 0;
+  const matrix = new THREE.Matrix4();
+  const gate = rebuildGate(isLowSpec, [200, 360], 90, 1.5);
+  let disposed = false;
   let placed = { lamps: [], benches: [], signs: [], pavilions: [] };
-  const isBlocked = (x, z) => {
-    if (!streamer.hasTerrainAt(x, z) ||
-        landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.5)) ||
-        campuses.some(poly => pointInPoly(x, z, poly)) ||
-        gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
-    probe.x = x;
-    probe.z = z;
-    return !!coll.push(probe, 0.3);
-  };
+  const isBlocked = makeBlocker(manifest, streamer, coll, 0.5);
   if (!parkData) {
     fetch(assetUrl('data/seoul-parks.json')).then(r => r.json()).then(d => {
       if (disposed) return;
       parks = localParks(d.parks, manifest.origin);
-      bx = undefined;
+      gate.force();
     }).catch(() => {});
   }
   const nearPark = (x, z, r) => parks.some(p => x > p.x0 - r && x < p.x1 + r && z > p.z0 - r && z < p.z1 + r);
 
-  function rebuild(x, z) {
+  function rebuild(x, z, radius) {
     placed = nearPark(x, z, radius) ? placeParkProps({
       roads: streamer.roadWaysAround(x, z, radius + 40), parks, cx: x, cz: z, R: radius,
       heightAt, coverAt, isBlocked, treeAt,
@@ -225,32 +199,14 @@ export function createParkProps({ scene, manifest, heightAt, coverAt, streamer, 
     lamps.count = placed.lamps.length;
     furniture.count = n;
     typeAttr.needsUpdate = true;
-    for (const m of [pavilions, lamps, furniture]) {
-      m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
-      m.visible = m.count > 0;
-    }
-    bx = x;
-    bz = z;
+    commit([pavilions, lamps, furniture]);
   }
 
   function update(dt, p, tod) {
     if (disposed || !p) return;
-    const nextRadius = isLowSpec() ? 200 : 360;
-    const commit = streamer.committedCount, lampVersion = streetlights?.version;
-    sinceRebuild += dt;
-    const moved = nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 90);
-    const dirty = lampVersion !== lastLampVersion || commit !== lastCommit;
-    if (moved || (dirty && sinceRebuild >= 1.5)) {
-      lastCommit = commit;
-      lastLampVersion = lampVersion;
-      sinceRebuild = 0;
-      radius = nextRadius;
-      rebuild(p.x, p.z);
-    }
-    const target = TOD_GLOW[tod] || 0;
-    uGlow.value += (target - uGlow.value) * (1 - Math.exp(-1.5 * dt));
-    if (Math.abs(target - uGlow.value) < 1e-3) uGlow.value = target;
+    const r = gate.tick(dt, p, [streamer.committedCount, streetlights?.version]);
+    if (r) rebuild(p.x, p.z, r);
+    glowStep(uGlow, tod, dt, TOD_GLOW);
   }
 
   return {
@@ -261,14 +217,7 @@ export function createParkProps({ scene, manifest, heightAt, coverAt, streamer, 
     dispose() {
       if (disposed) return;
       disposed = true;
-      scene.remove(pavilions, lamps, furniture);
-      for (const m of [pavilions, lamps, furniture]) {
-        m.dispose();
-        m.count = 0;
-        m.visible = false;
-      }
-      geos.forEach(g => g.dispose());
-      mat.dispose();
+      disposeAll(scene, [pavilions, lamps, furniture], [...geos, mat]);
       placed = { lamps: [], benches: [], signs: [], pavilions: [] };
     },
   };

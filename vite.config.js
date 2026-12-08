@@ -29,9 +29,33 @@ function splitR2AssetsPlugin() {
   };
 }
 
+function compactThreeShaders() {
+  return {
+    name: 'compact-three-shaders',
+    apply: 'build',
+    transform(code, id) {
+      if (!id.replaceAll('\\', '/').endsWith('/node_modules/three/build/three.module.js')) return;
+      // Three ships the WebGL shader chunks as JSON-escaped string declarations.
+      return code.replace(/^var \w+ = ("(?:[^"\\]|\\.)*");$/gm, (declaration, literal) => {
+        const shader = JSON.parse(literal);
+        if (!shader.includes('\n')) return declaration;
+        const compact = shader.split('\n').map(line => {
+          const trimmed = line.trim();
+          // Preserve preprocessor lines and whitespace between adjacent operators.
+          return trimmed.startsWith('#') ? trimmed : trimmed
+            .replace(/\s*([,;()[\]{}])\s*/g, '$1')
+            .replace(/(?<=[\w.)\]])\s+(?=[+*/<>=?-])/g, '')
+            .replace(/(?<=[+*/<>=?-])\s+(?=[\w.(])/g, '');
+        }).filter(Boolean).join('\n');
+        return declaration.replace(literal, () => JSON.stringify(compact));
+      });
+    },
+  };
+}
+
 export default {
   base: './',
-  plugins: [splitR2AssetsPlugin()],
+  plugins: [splitR2AssetsPlugin(), compactThreeShaders()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,
@@ -39,7 +63,7 @@ export default {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'vendor-three', test: /node_modules[\\/]three[\\/](build|src)/ },
+            { name: 'vendor-three', test: /node_modules[\\/]three[\\/](?:build|src|examples[\\/]jsm[\\/]utils[\\/]BufferGeometryUtils\.js)/ },
           ],
         },
       },

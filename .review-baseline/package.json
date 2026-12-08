@@ -1,0 +1,42 @@
+{
+  "name": "seoulworld-rpg",
+  "version": "0.1.0",
+  "description": "Seoul World RPG — 서울 25개 자치구 전역 3D 오픈월드 RPG",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:pages-r2": "SPLIT_R2_ASSETS=1 vite build",
+    "deploy:r2": "node scripts/r2-deploy.mjs",
+    "deploy:r2:dry": "node scripts/r2-deploy.mjs --dry-run",
+    "preview": "vite preview",
+    "data": "node scripts/fetch-osm.mjs && node scripts/fetch-terrain.mjs && node scripts/fetch-overture.mjs && node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
+    "build-data": "node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
+    "build-chunks": "node scripts/build-chunks.mjs",
+    "fetch-corridor": "node scripts/fetch-seoul-corridor.mjs",
+    "fetch-vworld": "node scripts/fetch-vworld.mjs",
+    "import-vworld-shp": "node scripts/import-vworld-shp.mjs",
+    "fetch-shops": "node scripts/fetch-shops.mjs",
+    "fetch-seoul-open": "node scripts/fetch-seoul-open.mjs",
+    "check-apis": "node scripts/check-apis.mjs",
+    "perf": "node tests/perf-budget.mjs",
+    "test:han-bridges": "node tests/han-bridges.mjs",
+    "build-han-bridges": "node scripts/build-han-bridges.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "three": "^0.187.0",
+    "vite": "^8.4.1"
+  },
+  "devDependencies": {
+    "@duckdb/node-api": "^2.0.1-r.1",
+    "@gltf-transform/cli": "^4.5.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "gltfpack": "^0.24.0"
+  }
+}

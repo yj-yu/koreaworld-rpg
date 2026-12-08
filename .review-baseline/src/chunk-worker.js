@@ -1,0 +1,742 @@
+// Web Worker: 500m 바이너리 청크 & 1000m 타일형 DEM 오프스레드 지오메트리 빌더 (Zero-copy Transferable · 무의존 경량 코어)
+import earcut from './earcut.js';
+import {
+  CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
+  BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
+  ROOF_PALETTE, unpackRoofIndex,
+} from './chunk-format.js';
+import { bboxTouchesHanBridges, splitPolylineOutsideHanWater } from './han-geo.js';
+
+let G = null;
+let OV = null;
+let activeTile = null;
+
+function sampleGridHeight(grid, x, z) {
+  let fx = (x - grid.x0) / grid.cell;
+  let fz = (z - grid.z0) / grid.cell;
+  fx = Math.min(Math.max(fx, 0), grid.nx - 1.0001);
+  fz = Math.min(Math.max(fz, 0), grid.nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = grid.nx;
+  const H = grid.heights;
+  const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
+  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+}
+
+function heightAt(x, z) {
+  if (activeTile) {
+    const fx = (x - activeTile.x0) / activeTile.cell;
+    const fz = (z - activeTile.z0) / activeTile.cell;
+    if (fx >= 0 && fz >= 0 && fx <= activeTile.n - 1.0001 && fz <= activeTile.n - 1.0001) {
+      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = activeTile.n;
+      const H = activeTile.heights;
+      const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
+      return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+    }
+  }
+  return OV ? sampleGridHeight(OV, x, z) : 0;
+}
+
+function coverAt(x, z) {
+  if (activeTile) {
+    const i = Math.round((x - activeTile.x0) / activeTile.cell);
+    const j = Math.round((z - activeTile.z0) / activeTile.cell);
+    if (i >= 0 && j >= 0 && i < activeTile.n && j < activeTile.n) {
+      return activeTile.cover[j * activeTile.n + i];
+    }
+  }
+  if (!OV) return 0;
+  const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
+  return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
+}
+
+function rnd(a, b) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+const COVER_COL = [
+  [0.60, 0.59, 0.55], [0.25, 0.36, 0.20], [0.40, 0.55, 0.30], [0.30, 0.46, 0.58],
+  [0.62, 0.48, 0.36], [0.50, 0.55, 0.45], [0.55, 0.53, 0.50], [0.50, 0.53, 0.44],
+];
+
+function buildTerrainTileMesh(demBuf) {
+  const tile = decodeTerrainTile(demBuf);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = tile;
+  const steps = Math.round(TERRAIN_TILE_SIZE / cell); // 100
+  const baseX = tx * TERRAIN_TILE_SIZE;
+  const baseZ = tz * TERRAIN_TILE_SIZE;
+
+  // 세계 DEM 경계 안쪽으로만 클립해 경계 바깥 평평한 선반 방지
+  const gX0 = G ? G.x0 : baseX;
+  const gZ0 = G ? G.z0 : baseZ;
+  const gX1 = G ? G.x0 + (G.nx - 1) * (G.cell || 10) : baseX + TERRAIN_TILE_SIZE;
+  const gZ1 = G ? G.z0 + (G.nz - 1) * (G.cell || 10) : baseZ + TERRAIN_TILE_SIZE;
+
+  const iMin = Math.max(0, Math.round((gX0 - baseX) / cell));
+  const iMax = Math.min(steps, Math.round((gX1 - baseX) / cell));
+  const jMin = Math.max(0, Math.round((gZ0 - baseZ) / cell));
+  const jMax = Math.min(steps, Math.round((gZ1 - baseZ) / cell));
+
+  if (iMax <= iMin || jMax <= jMin) {
+    return { result: { tx, tz, empty: true }, transfers: [] };
+  }
+
+  const w = iMax - iMin;
+  const h = jMax - jMin;
+  const vCount = (w + 1) * (h + 1);
+  const pos = new Float32Array(vCount * 3);
+  const norm = new Float32Array(vCount * 3);
+  const col = new Float32Array(vCount * 3);
+
+  let k = 0;
+  for (let j = jMin; j <= jMax; j++) {
+    const lj = j + halo;
+    const z = baseZ + j * cell;
+    const gj = Math.round(z / cell);
+    for (let i = iMin; i <= iMax; i++, k++) {
+      const li = i + halo;
+      const x = baseX + i * cell;
+      const gi = Math.round(x / cell);
+      const q = lj * n + li;
+      const y = H[q];
+
+      pos[k * 3] = x;
+      pos[k * 3 + 1] = y;
+      pos[k * 3 + 2] = z;
+
+      // 2-셀 halo 이웃으로 경계 이음매 없는 중앙차분 노멀 계산
+      const hL = H[lj * n + Math.max(0, li - 1)];
+      const hR = H[lj * n + Math.min(n - 1, li + 1)];
+      const hU = H[Math.max(0, lj - 1) * n + li];
+      const hD = H[Math.min(n - 1, lj + 1) * n + li];
+      const ddx = (hR - hL) / (2 * cell);
+      const ddz = (hD - hU) / (2 * cell);
+      const invLen = 1 / Math.hypot(-ddx, 1, -ddz);
+      norm[k * 3] = -ddx * invLen;
+      norm[k * 3 + 1] = invLen;
+      norm[k * 3 + 2] = -ddz * invLen;
+
+      const cv = CV[q];
+      const c = COVER_COL[cv] || COVER_COL[0];
+      const slope = Math.hypot(hR - hL, hD - hU) / (2 * cell);
+      const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
+      const jit = 0.92 + rnd(gi, gj) * 0.16;
+      col[k * 3] = (c[0] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 1] = (c[1] * (1 - rock) + 0.58 * rock) * jit;
+      col[k * 3 + 2] = (c[2] * (1 - rock) + 0.58 * rock) * jit;
+    }
+  }
+
+  const idx = new Uint16Array(w * h * 6);
+  let p = 0;
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const a = j * (w + 1) + i;
+      const b = a + 1;
+      const c = a + w + 1;
+      const d = c + 1;
+      idx[p++] = a; idx[p++] = c; idx[p++] = b;
+      idx[p++] = b; idx[p++] = c; idx[p++] = d;
+    }
+  }
+
+  const bs = computePosBoundingSphere(pos);
+  return {
+    result: { tx, tz, empty: false, pos, norm, col, idx, bs },
+    transfers: [pos.buffer, norm.buffer, col.buffer, idx.buffer],
+  };
+}
+
+function computePosBoundingSphere(pos) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+  let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let k = 0; k < pos.length; k += 3) {
+    const x = pos[k], y = pos[k + 1], z = pos[k + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  if (x0 > x1) return [0, 0, 0, 0];
+  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+  let maxR2 = 0;
+  for (let k = 0; k < pos.length; k += 3) {
+    const dx = pos[k] - cx, dy = pos[k + 1] - cy, dz = pos[k + 2] - cz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > maxR2) maxR2 = d2;
+  }
+  return [cx, cy, cz, Math.sqrt(maxR2)];
+}
+
+class GeoBuf {
+  constructor(defaultDetail) {
+    this.p = []; this.n = []; this.c = []; this.uv = []; this.i = [];
+    this.detail = defaultDetail === undefined ? null : [];
+    this.defaultDetail = defaultDetail;
+  }
+  v(x, y, z, nx, ny, nz, r, g, b, u, w, detail = this.defaultDetail) {
+    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(r, g, b); this.uv.push(u, w);
+    this.detail?.push(detail);
+    return (this.p.length / 3) - 1;
+  }
+  tri(a, b, c, nx, ny, nz) {
+    const P = this.p;
+    const ax = P[b * 3] - P[a * 3], ay = P[b * 3 + 1] - P[a * 3 + 1], az = P[b * 3 + 2] - P[a * 3 + 2];
+    const bx = P[c * 3] - P[a * 3], by = P[c * 3 + 1] - P[a * 3 + 1], bz = P[c * 3 + 2] - P[a * 3 + 2];
+    const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+    if (cx * nx + cy * ny + cz * nz < 0) this.i.push(a, c, b); else this.i.push(a, b, c);
+  }
+  pack(transfers) {
+    if (!this.i.length) return null;
+    const pos = new Float32Array(this.p);
+    const norm = new Float32Array(this.n);
+    const col = new Float32Array(this.c);
+    const uv = new Float32Array(this.uv);
+    const idx = new Uint32Array(this.i);
+    const bs = computePosBoundingSphere(pos);
+    transfers.push(pos.buffer, norm.buffer, col.buffer, uv.buffer, idx.buffer);
+    const detail = this.detail && new Float32Array(this.detail);
+    if (detail) transfers.push(detail.buffer);
+    return { pos, norm, col, uv, idx, bs, detail };
+  }
+}
+
+const lin = c => c.map(v => Math.pow(v, 2.2));
+const GLASS = [[0.62, 0.74, 0.86], [0.55, 0.70, 0.74], [0.50, 0.54, 0.60], [0.78, 0.82, 0.86], [0.42, 0.56, 0.72]];
+const SIGN = [[0.85, 0.18, 0.16], [0.16, 0.38, 0.78], [0.12, 0.58, 0.32], [0.95, 0.72, 0.10], [0.95, 0.45, 0.12], [0.92, 0.92, 0.92], [0.55, 0.22, 0.55]];
+const SHOP_H = 4.2;
+const WALL = {
+  0: [[0.84, 0.82, 0.78], [0.76, 0.72, 0.66], [0.88, 0.86, 0.82]],
+  1: [[0.94, 0.93, 0.89], [0.90, 0.89, 0.86], [0.91, 0.88, 0.82], [0.86, 0.88, 0.90]],
+  2: [[0.72, 0.48, 0.39], [0.79, 0.60, 0.48], [0.84, 0.78, 0.69], [0.89, 0.86, 0.80], [0.68, 0.54, 0.47], [0.80, 0.72, 0.62]],
+  3: [[0.74, 0.78, 0.82], [0.84, 0.84, 0.84], [0.66, 0.72, 0.78], [0.88, 0.84, 0.77]],
+  4: [[0.72, 0.52, 0.44], [0.82, 0.80, 0.76], [0.76, 0.72, 0.66]],
+  5: [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]],
+  6: [[0.70, 0.74, 0.78], [0.78, 0.76, 0.70]],
+  7: [[0.86, 0.84, 0.80], [0.78, 0.80, 0.82]],
+};
+const ROOF = [[0.52, 0.52, 0.52], [0.36, 0.52, 0.42], [0.42, 0.58, 0.48], [0.60, 0.58, 0.55]];
+const ROAD_COL = [[0.36, 0.37, 0.39], [0.38, 0.39, 0.41], [0.40, 0.41, 0.43], [0.43, 0.44, 0.46], [0.48, 0.48, 0.49], [0.52, 0.51, 0.50], [0.62, 0.58, 0.54], [0.55, 0.45, 0.33], [0.22, 0.38, 0.48]];
+const ROAD_Y = [0.34, 0.32, 0.30, 0.28, 0.24, 0.22, 0.16, 0.14, 0.12];
+const SIDE = lin([0.66, 0.63, 0.60]);
+const WHITE = [0.86, 0.86, 0.86];
+const BUSRED = lin([0.62, 0.22, 0.20]);
+
+const LM_TREE_CLEAR = [
+  [37.5755, 126.9769, 105], // 광화문 · 월대 · 광화문광장
+  [37.5861, 126.9748, 110], // 청와대 본관 · 대정원
+  [37.5660, 126.9779, 115], // 서울시청 · 서울도서관 · 서울광장
+  [37.5664, 127.0090, 115], // DDP · 동대문역사문화공원 광장
+  [37.5112, 127.0606, 135], // 코엑스 · 트레이드타워 광장
+  [37.5512, 126.9882, 58],  // 남산서울타워 팔각광장
+  [37.5553, 126.9712, 100], // 서울역 · 문화역284 광장
+  [37.5318, 126.9142, 95],  // 국회의사당 앞마당
+  [37.5125, 127.1025, 85],  // 롯데월드타워 광장
+  [37.5159, 127.0728, 130], // 잠실주경기장
+  [37.5683, 126.8973, 130], // 서울월드컵경기장
+  [37.4791, 127.0118, 65],  // 예술의전당 오페라하우스
+  [37.55998, 126.97530, 40], // A01 숭례문 석축·복원 성곽 날개
+  [37.571153, 127.009639, 30], // A01 흥인지문 석축·옹성
+  [37.572402, 126.959533, 22], // A02 독립문 광장·영은문 주초
+  [37.498196, 126.867048, 120], // A03 고척스카이돔 외곽·기단
+  [37.518302, 127.115351, 42], // A04 세계평화의문 날개·통로·성화대
+  [37.565032, 126.976549, 14], // A09 대한문 기단·계단
+  [37.56327, 126.98731, 30], [37.563566, 126.987093, 12], // A08 명동대성당 본당 · 정면 계단
+  [37.566359, 126.97424, 36], [37.56589, 126.974222, 27], // A09 석조전 · 분수 정원
+  [37.566364, 126.973742, 13], [37.566130, 126.973758, 13], [37.565896, 126.973763, 13], [37.565661, 126.973757, 13], // A09 덕수궁미술관(서관)
+  [37.549394, 127.076324, 22], // A10 서울어린이대공원 정문 아치·포장 광장
+  // A10 서울숲 보행교 2경간 데크 회랑 (숲 수목 보존 위해 반경 9m 원을 중심선 따라 연쇄)
+  [37.544175, 127.036919, 9], [37.544245, 127.037100, 9], [37.544317, 127.037281, 9], [37.544389, 127.037463, 9],
+  [37.544461, 127.037644, 9], [37.544527, 127.037814, 9], [37.544645, 127.038324, 9], [37.544724, 127.038517, 9],
+  [37.569385, 126.835026, 54], // A05 서울식물원 온실 지붕 테(지름 100m)·기단
+  [37.5838, 127.0575, 175], // 서울시립대 중앙 캠퍼스·도로
+  [37.6322, 127.0785, 175], // 서울과학기술대 중앙 캠퍼스·붕어방
+  [37.5195, 127.1311, 125], // 한국체대 본관·기념탑
+  [37.4602, 126.9522, 220], // 서울대 아크로폴리스·중앙도서관
+].map(([lat, lon, r]) => [
+  (lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
+  -(lat - 37.5665) * 110950,
+  r * r,
+]);
+
+function inLandmarkPlaza(x, z) {
+  for (let k = 0; k < LM_TREE_CLEAR.length; k++) {
+    const c = LM_TREE_CLEAR[k];
+    const dx = x - c[0], dz = z - c[1];
+    if (dx * dx + dz * dz < c[2]) return true;
+  }
+  return false;
+}
+
+function box(B, cx, y, cz, w, h, d, c) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y1 = y + h;
+  const F = [[[x0, z1], [x1, z1], 0, 1], [[x1, z1], [x1, z0], 1, 0], [[x1, z0], [x0, z0], 0, -1], [[x0, z0], [x0, z1], -1, 0]];
+  for (const [[ax, az], [bx, bz], nx, nz] of F) {
+    const a = B.v(ax, y, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    const b = B.v(bx, y, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    const e = B.v(bx, y1, bz, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    const f = B.v(ax, y1, az, nx, 0, nz, c[0], c[1], c[2], 0.06, 0.06);
+    B.tri(a, b, e, nx, 0, nz); B.tri(a, e, f, nx, 0, nz);
+  }
+  const g = c.map(v => v * 0.8);
+  const a = B.v(x0, y1, z0, 0, 1, 0, ...g, 0.06, 0.06);
+  const b = B.v(x1, y1, z0, 0, 1, 0, ...g, 0.06, 0.06);
+  const e = B.v(x1, y1, z1, 0, 1, 0, ...g, 0.06, 0.06);
+  const f = B.v(x0, y1, z1, 0, 1, 0, ...g, 0.06, 0.06);
+  B.tri(a, b, e, 0, 1, 0); B.tri(a, e, f, 0, 1, 0);
+}
+
+function makeRoadIndex(roads, maxCls = 4) {
+  const S = 25, grid = new Map();
+  for (const r of roads) {
+    if (r.c > maxCls) continue;
+    const P = r.pts, hw = r.w * 0.5;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+      for (let gi = Math.floor((Math.min(ax, bx) - hw) / S); gi <= Math.floor((Math.max(ax, bx) + hw) / S); gi++)
+        for (let gj = Math.floor((Math.min(az, bz) - hw) / S); gj <= Math.floor((Math.max(az, bz) + hw) / S); gj++) {
+          const k = gi * 100003 + gj;
+          let a = grid.get(k); if (!a) grid.set(k, a = []);
+          a.push([ax, az, bx, bz, hw]);
+        }
+    }
+  }
+  return (x, z, pad = 0) => {
+    for (const [ax, az, bx, bz, hw] of grid.get(Math.floor(x / S) * 100003 + Math.floor(z / S)) || []) {
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+      let t = L ? ((x - ax) * dx + (z - az) * dz) / L : 0;
+      t = Math.max(0, Math.min(1, t));
+      if (Math.hypot(x - ax - t * dx, z - az - t * dz) < hw + pad) return true;
+    }
+    return false;
+  };
+}
+
+function ribbon(B, P, w, dy, col, off, uvScale = 0, detail = 0) {
+  const n = P.length, hw = w * 0.5;
+  let prev = -1;
+  for (let i = 0; i < n; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dz = b[1] - a[1];
+    const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const nx = -dz, nz = dx;
+    const lx = P[i][0] + nx * (off + hw), lz = P[i][1] + nz * (off + hw);
+    const rx = P[i][0] + nx * (off - hw), rz = P[i][1] + nz * (off - hw);
+    const lu = uvScale ? lx * uvScale : 0.06, lv = uvScale ? lz * uvScale : 0.06;
+    const ru = uvScale ? rx * uvScale : 0.06, rv = uvScale ? rz * uvScale : 0.06;
+    const l = B.v(lx, heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], col[1], col[2], lu, lv, detail);
+    const r = B.v(rx, heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], col[1], col[2], ru, rv, detail);
+    const cy = heightAt(P[i][0], P[i][1]) + dy;
+    const P3 = B.p, my = (P3[l * 3 + 1] + P3[r * 3 + 1]) * 0.5;
+    if (cy > my) { P3[l * 3 + 1] += cy - my; P3[r * 3 + 1] += cy - my; }
+    if (prev >= 0) { B.tri(prev, prev + 1, l, 0, 1, 0); B.tri(prev + 1, r, l, 0, 1, 0); }
+    prev = l;
+  }
+}
+
+function pointInPoly(x, z, P) {
+  let c = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+
+function buildChunkMesh(buf, lod) {
+  const isNear = lod === 'near';
+  const ch = decodeChunk(buf);
+  const noWallDetail = 10000;
+  const wallB = new GeoBuf(noWallDetail), glassB = new GeoBuf(), shopB = new GeoBuf();
+  const roadB = new GeoBuf(0), waterB = new GeoBuf(), lineB = new GeoBuf();
+  const street = isNear ? makeRoadIndex(ch.roads, 4) : null;
+  const onRoad = isNear ? makeRoadIndex(ch.roads, 7) : null;
+  const coll = [];
+
+  // ── 건물 ──
+  for (const b of ch.buildings) {
+    const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
+    const P = b.pts, n = P.length >> 1;
+    if (n < 3) continue;
+    let gmin = Infinity, gmax = -Infinity, gsum = 0, cx = 0, cz = 0, s = 0;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 2], z = P[i * 2 + 1], g = heightAt(x, z);
+      if (g < gmin) gmin = g; if (g > gmax) gmax = g; gsum += g; cx += x; cz += z;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      const j = (i + 1) % n;
+      s += x * P[j * 2 + 1] - P[j * 2] * z;
+    }
+    cx /= n; cz /= n;
+    // Heungnyemun (OSM way 1203368739), visible through Gwanghwamun's arches.
+    // Keep the sourced footprint and collision, using the existing tiled-roof and solid atlas texels.
+    const palaceGate = ch.tx === -1 && ch.tz === -3 &&
+      Math.abs(cx + 98.6) < 2 && Math.abs(cz + 1160) < 2 &&
+      Math.abs(x1 - x0 - 21.9) < 1 && Math.abs(z1 - z0 - 16.2) < 1;
+    const gc = heightAt(cx, cz);
+    const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
+    const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
+    const glass = !palaceGate && !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    const pal = glass ? GLASS : (WALL[k] || WALL[0]);
+    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
+    const roofIdx = unpackRoofIndex(b.flags);
+    let rc;
+    if (palaceGate) {
+      rc = lin([0.22, 0.23, 0.24]);
+    } else if (roofIdx > 0 && ROOF_PALETTE[roofIdx]) {
+      const rp = ROOF_PALETTE[roofIdx];
+      const tone = 0.93 + rnd(Math.round(cx * 7), Math.round(cz * 7)) * 0.14;
+      rc = lin([
+        Math.min(1, rp[0] * tone),
+        Math.min(1, rp[1] * tone),
+        Math.min(1, rp[2] * tone),
+      ]);
+    } else {
+      rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
+    }
+    const W = (glass && isNear) ? glassB : wallB;
+    const bay = glass ? 1.6 : k === 1 ? 3.0 : k === 3 ? 3.6 : 3.3;
+    const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
+    const shopOK = !palaceGate && isNear && h >= 6.5 && k !== 1 && k !== 4 && k !== 5 && k !== 6;
+
+    let per = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+      const dx = xj - xi, dz = zj - zi, L = Math.hypot(dx, dz);
+      if (L < 0.05) continue;
+      let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
+      const shade = 0.9 + 0.1 * Math.abs(nx);
+      const r0 = wc[0] * shade, g0 = wc[1] * shade, b0 = wc[2] * shade;
+      const bays = Math.max(1, Math.round(L / bay)), u0 = Math.round(per), u1 = u0 + bays;
+      let lo = base;
+      if (shopOK && L >= 3) {
+        const mx = (xi + xj) * 0.5, mz = (zi + zj) * 0.5;
+        if (street(mx + nx * 4, mz + nz * 4, 2) || street(mx + nx * 10, mz + nz * 10, 2) || street(mx + nx * 16, mz + nz * 16, 1)) {
+          const sc = lin(SIGN[Math.floor(rnd(Math.round(mx), Math.round(mz)) * SIGN.length)]);
+          const st = gc + SHOP_H, sb = Math.max(1, Math.round(L / 4.5)), vb = (base - st) / SHOP_H + 1;
+          const A = shopB.v(xi, base, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, vb);
+          const Bv = shopB.v(xj, base, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, vb);
+          const Cv = shopB.v(xj, st, zj, nx, 0, nz, sc[0], sc[1], sc[2], sb, 1);
+          const D = shopB.v(xi, st, zi, nx, 0, nz, sc[0], sc[1], sc[2], 0, 1);
+          shopB.tri(A, Bv, Cv, nx, 0, nz); shopB.tri(A, Cv, D, nx, 0, nz);
+          lo = st;
+        }
+      }
+      const vb = (lo - gc) / floor, vt = (top - gc) / floor;
+      const uLo = palaceGate ? 0.06 : u0, uHi = palaceGate ? 0.06 : u1;
+      // Interpolate the terrain baseline along the facade edge.
+      const gi = W === wallB ? heightAt(xi, zi) : 0;
+      const gj = W === wallB ? heightAt(xj, zj) : 0;
+      const A = W.v(xi, lo, zi, nx, 0, nz, r0, g0, b0, uLo, vb, lo - gi);
+      const Bv = W.v(xj, lo, zj, nx, 0, nz, r0, g0, b0, uHi, vb, lo - gj);
+      const Cv = W.v(xj, top, zj, nx, 0, nz, r0, g0, b0, uHi, vt, top - gj);
+      const D = W.v(xi, top, zi, nx, 0, nz, r0, g0, b0, uLo, vt, top - gi);
+      W.tri(A, Bv, Cv, nx, 0, nz); W.tri(A, Cv, D, nx, 0, nz);
+      per += bays;
+    }
+
+    // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
+    const tris = earcut(P, null, 2);
+    const o = wallB.p.length / 3;
+    const giwa = palaceGate || (k === 2 && (roofIdx === 0 || roofIdx === 8 || roofIdx === 15));
+    for (let i = 0; i < n; i++) wallB.v(P[i * 2], top, P[i * 2 + 1], 0, 1, 0, rc[0], rc[1], rc[2], 0.06, 0.06, giwa ? -noWallDetail : noWallDetail);
+    for (let t = 0; t + 2 < tris.length; t += 3) {
+      wallB.tri(o + tris[t], o + tris[t + 1], o + tris[t + 2], 0, 1, 0);
+    }
+
+    // Near LOD 옥탑 (파라펫·설비실 톤 대비)
+    if (isNear && !isFill && (x1 - x0) * (z1 - z0) > 250 && h > 12 && n >= 4) {
+      const pw = Math.min(x1 - x0, z1 - z0) * 0.22;
+      box(wallB, cx, top, cz, pw, 3, pw, [wc[0] * 0.88, wc[1] * 0.88, wc[2] * 0.90]);
+    }
+
+    if (isNear) {
+      coll.push({ pts: P, x0, z0, x1, z1, top });
+    }
+  }
+
+  // ── 길 · 노면 표시 ──
+  // [SENTINEL-10] 한강 27개 교량 수면 회랑 위 평면 도로 띠(Overture/OSM 교량 way를 지형=수면 높이로 깐 중복) 마스킹
+  //   → 수면 구간은 src/hanriver.js 지형 접합 상판만 렌더, 육상 접속부는 그대로 유지
+  const hcx0 = ch.tx * CHUNK_SIZE, hcz0 = ch.tz * CHUNK_SIZE;
+  const maskHan = bboxTouchesHanBridges(hcx0 - 20, hcz0 - 20, hcx0 + CHUNK_SIZE + 20, hcz0 + CHUNK_SIZE + 20);
+  const ways = [];
+  for (const r of ch.roads) {
+    const pts = [];
+    for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]);
+    const base = {
+      c: r.c, w: r.w,
+      bridge: !!(r.flags & RFLAG_BRIDGE),
+      oneway: !!(r.flags & RFLAG_ONEWAY),
+      bus: !!(r.flags & RFLAG_BUSLANE),
+    };
+    if (maskHan && r.c !== 8 && pts.length > 1) {
+      for (const run of splitPolylineOutsideHanWater(pts)) ways.push({ ...base, pts: run });
+    } else {
+      ways.push({ ...base, pts });
+    }
+  }
+
+  // 교차로 탐지 (Near LOD만)
+  let nearJ = () => false;
+  const junctions = [];
+  if (isNear) {
+    const nk = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+    const node = new Map();
+    ways.forEach((r, wi) => {
+      if (r.c > 4) return;
+      r.pts.forEach((p, i) => {
+        const k = nk(p[0], p[1]);
+        let o = node.get(k); if (!o) node.set(k, o = { x: p[0], z: p[1], arms: [] });
+        o.arms.push({ wi, i });
+      });
+    });
+    for (const o of node.values()) {
+      let deg = 0;
+      for (const { wi, i } of o.arms) deg += (i > 0) + (i < ways[wi].pts.length - 1);
+      if (deg < 3) continue;
+      o.R = 0;
+      for (const { wi } of o.arms) o.R = Math.max(o.R, ways[wi].w * 0.5);
+      junctions.push(o);
+    }
+    const jgrid = new Map(), JG = 40;
+    for (const j of junctions) {
+      const k = Math.floor(j.x / JG) * 100003 + Math.floor(j.z / JG);
+      (jgrid.get(k) || jgrid.set(k, []).get(k)).push(j);
+    }
+    nearJ = (x, z) => {
+      const gi = Math.floor(x / JG), gj = Math.floor(z / JG);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+        for (const j of jgrid.get((gi + a) * 100003 + gj + b) || [])
+          if (Math.hypot(j.x - x, j.z - z) < j.R + 4) return true;
+      return false;
+    };
+  }
+
+  const roadStep = isNear ? 3 : 12;
+  for (const r of ways) {
+    if (!isNear && r.c > 2 && r.c !== 8) continue;
+    const c = r.c, w = r.w, pts = r.pts;
+    const P = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
+      const m = Math.max(1, Math.ceil(L / roadStep));
+      for (let k = 1; k <= m; k++) P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]);
+    }
+    if (P.length < 2) continue;
+    const targetB = c === 8 ? waterB : roadB;
+    // Assembly lawn footway (OSM 877227638) has no surveyed surface tag.
+    // Use the existing neutral walkway tint instead of the generic dirt-track tint.
+    const assemblyWalk = ch.tx === -12 && ch.tz === 7 && c === 7 &&
+      pts.every(([x, z]) => x >= -5545 && x <= -5503 && z >= 3886 && z <= 3901);
+    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[assemblyWalk ? 6 : c]), 0, c === 8 ? 0 : 0.2);
+
+    if (!isNear || c > 4 || r.bridge) continue;
+    const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8;
+    const runs = []; let run = [];
+    for (const p of P) {
+      if (nearJ(p[0], p[1])) { if (run.length > 1) runs.push(run); run = []; }
+      else run.push(p);
+    }
+    if (run.length > 1) runs.push(run);
+    if (c === 1 || c === 2) {
+      r.sidewalkRuns = runs;
+      r.sidewalkOffsets = [];
+    }
+    for (const q of runs) {
+      if (r.sidewalkOffsets) r.sidewalkOffsets.push(roadB.p.length);
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, w / 2 + sw / 2, 0.2, 1);
+      ribbon(roadB, q, sw, ROAD_Y[c] + 0.12, SIDE, -(w / 2 + sw / 2), 0.2, 1);
+    }
+    if (c <= 3 && w >= 9) {
+      if (r.bus) for (const q of runs) {
+        if (r.oneway) ribbon(lineB, q, 3.1, ROAD_Y[c] + 0.02, BUSRED, -(w / 2 - 2.2));
+        else if (w >= 14) { ribbon(lineB, q, 3.1, ROAD_Y[c] + 0.02, BUSRED, 1.85); ribbon(lineB, q, 3.1, ROAD_Y[c] + 0.02, BUSRED, -1.85); }
+      }
+      for (const q of runs) {
+        if (!r.oneway) {
+          ribbon(lineB, q, 0.15, ROAD_Y[c] + 0.03, [0.85, 0.62, 0.05], 0.15);
+          ribbon(lineB, q, 0.15, ROAD_Y[c] + 0.03, [0.85, 0.62, 0.05], -0.15);
+        }
+        ribbon(lineB, q, 0.18, ROAD_Y[c] + 0.03, WHITE, w / 2 - 0.6);
+        ribbon(lineB, q, 0.18, ROAD_Y[c] + 0.03, WHITE, -(w / 2 - 0.6));
+      }
+      const offs = [];
+      if (r.oneway) {
+        const nl = Math.max(1, Math.round((w - 1.2) / 3.2)), lw = (w - 1.2) / nl;
+        for (let l = 1; l < nl; l++) offs.push(-(w / 2 - 0.6) + l * lw);
+      } else {
+        const lanes = Math.max(1, Math.floor((w / 2 - 0.6) / 3.2));
+        for (let l = 1; l < lanes; l++) offs.push(l * 3.2, -l * 3.2);
+      }
+      for (const o of offs)
+        for (let i = 0; i + 1 < P.length; i += 2)
+          if (!nearJ(P[i][0], P[i][1])) ribbon(lineB, [P[i], P[i + 1]], 0.15, ROAD_Y[c] + 0.03, WHITE, o);
+    }
+  }
+
+  // 횡단보도 & 정지선 (Near LOD)
+  if (isNear) {
+    for (const j of junctions) {
+      for (const { wi, i } of j.arms) {
+        const r = ways[wi]; if (r.w < 6 || r.bridge) continue;
+        for (const dir of [-1, 1]) {
+          const k = i + dir; if (k < 0 || k >= r.pts.length) continue;
+          let dx = r.pts[k][0] - j.x, dz = r.pts[k][1] - j.z;
+          const len = Math.hypot(dx, dz); if (len < j.R + 6) continue;
+          dx /= len; dz /= len; const nx = -dz, nz = dx, at = j.R + 3.5;
+          const qx = j.x + dx * at, qz = j.z + dz * at;
+          for (let o = -r.w / 2 + 0.6; o <= r.w / 2 - 0.6; o += 1.0) {
+            const cx = qx + nx * o, cz = qz + nz * o;
+            ribbon(lineB, [[cx - dx * 1.5, cz - dz * 1.5], [cx + dx * 1.5, cz + dz * 1.5]], 0.5, ROAD_Y[r.c] + 0.04, WHITE, 0);
+          }
+          const sx = j.x + dx * (at + 2.8), sz = j.z + dz * (at + 2.8), e = r.w / 2 - 0.3;
+          if (r.oneway) {
+            if (dir < 0) ribbon(lineB, [[sx + nx * e, sz + nz * e], [sx - nx * e, sz - nz * e]], 0.45, ROAD_Y[r.c] + 0.04, WHITE, 0);
+          } else if (r.w >= 9) {
+            ribbon(lineB, [[sx - nx * 0.3, sz - nz * 0.3], [sx - nx * e, sz - nz * e]], 0.45, ROAD_Y[r.c] + 0.04, WHITE, 0);
+          }
+        }
+      }
+    }
+  }
+
+  // ── 나무 (Near LOD, 청크 범위 내 10m 격자 샘플링) ──
+  const trees0 = [], trees1 = [];
+  if (isNear && (activeTile || OV)) {
+    const cell = G ? (G.cell || 10) : 10;
+    const cx0 = ch.tx * CHUNK_SIZE, cz0 = ch.tz * CHUNK_SIZE;
+    const gX0 = G ? G.x0 : cx0, gZ0 = G ? G.z0 : cz0;
+    const gNx = G ? G.nx : Math.ceil(CHUNK_SIZE / cell);
+    const gNz = G ? G.nz : Math.ceil(CHUNK_SIZE / cell);
+    const i0 = Math.max(0, Math.floor((cx0 - gX0) / cell));
+    const i1 = Math.min(gNx - 1, Math.floor((cx0 + CHUNK_SIZE - gX0) / cell));
+    const j0 = Math.max(0, Math.floor((cz0 - gZ0) / cell));
+    const j1 = Math.min(gNz - 1, Math.floor((cz0 + CHUNK_SIZE - gZ0) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const gx = gX0 + i * cell, gz = gZ0 + j * cell;
+      const cv = coverAt(gx, gz);
+      const r = rnd(i, j);
+      if (!(cv === 1 && r < 0.36 || cv === 2 && r < 0.12 || cv === 5 && r < 0.05)) continue;
+      const x = gx + (rnd(j, i) - 0.5) * 9;
+      const z = gz + (rnd(i + 7, j) - 0.5) * 9;
+      if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE) continue;
+      if (inLandmarkPlaza(x, z)) continue;
+      if (onRoad(x, z, 2.0)) continue;
+      let hitB = false;
+      for (const b of coll) {
+        if (x < b.x0 - 1.5 || x > b.x1 + 1.5 || z < b.z0 - 1.5 || z > b.z1 + 1.5) continue;
+        if (pointInPoly(x, z, b.pts)) { hitB = true; break; }
+      }
+      if (hitB) continue;
+      const y = heightAt(x, z);
+      if (y > 560 && rnd(i, j + 3) < 0.6) continue;
+      const kind = cv === 1 ? (rnd(i + 1, j) < 0.6 ? 0 : 1) : 1;
+      const hgt = cv === 1 ? 9 + rnd(i, j + 1) * 8 : 5 + rnd(i, j + 1) * 5;
+      const arr = kind ? trees1 : trees0;
+      arr.push(x, y - 0.6, z, hgt, kind ? hgt * 0.5 : hgt * 0.36, rnd(i + 2, j) * 6.28);
+    }
+  }
+
+  const transfers = [];
+  const n0 = trees0.length / 6;
+  const n1 = trees1.length / 6;
+  const totalTrees = n0 + n1;
+  let trees0Mats = null, trees1Mats = null, trunkMats = null, treeBs = null;
+  if (totalTrees > 0) {
+    trunkMats = new Float32Array(totalTrees * 16);
+    let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity;
+    let tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
+    const fillKind = (src, count, kind, trunkOffset) => {
+      if (!count) return null;
+      const mats = new Float32Array(count * 16);
+      for (let k = 0; k < count; k++) {
+        const o = k * 6;
+        const x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rad = src[o + 4], rot = src[o + 5];
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        const sy = kind ? h * 0.42 : h * 0.8;
+        const py = y + h * 0.25;
+        const m = k * 16;
+        mats[m] = c * rad; mats[m + 2] = -sn * rad; mats[m + 5] = sy;
+        mats[m + 8] = sn * rad; mats[m + 10] = c * rad;
+        mats[m + 12] = x; mats[m + 13] = py; mats[m + 14] = z; mats[m + 15] = 1;
+
+        const tm = (trunkOffset + k) * 16;
+        const tsy = h * 0.35;
+        trunkMats[tm] = c * 1.6; trunkMats[tm + 2] = -sn * 1.6; trunkMats[tm + 5] = tsy;
+        trunkMats[tm + 8] = sn * 1.6; trunkMats[tm + 10] = c * 1.6;
+        trunkMats[tm + 12] = x; trunkMats[tm + 13] = y; trunkMats[tm + 14] = z; trunkMats[tm + 15] = 1;
+
+        const pad = rad * 1.6 + 2;
+        if (x - pad < tx0) tx0 = x - pad; if (x + pad > tx1) tx1 = x + pad;
+        if (y < ty0) ty0 = y; if (y + h + 4 > ty1) ty1 = y + h + 4;
+        if (z - pad < tz0) tz0 = z - pad; if (z + pad > tz1) tz1 = z + pad;
+      }
+      transfers.push(mats.buffer);
+      return mats;
+    };
+    trees0Mats = fillKind(trees0, n0, 0, 0);
+    trees1Mats = fillKind(trees1, n1, 1, n0);
+    transfers.push(trunkMats.buffer);
+    const cx = (tx0 + tx1) * 0.5, cy = (ty0 + ty1) * 0.5, cz = (tz0 + tz1) * 0.5;
+    treeBs = [cx, cy, cz, Math.hypot(tx1 - cx, ty1 - cy, tz1 - cz)];
+  }
+
+  // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
+  const road = roadB.pack(transfers);
+  // Read the actual render triangles from the same transferred position buffer.
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, bridge, pts, sidewalkRuns, sidewalkOffsets }) => ({
+    c, w, bridge, pts, sidewalkRuns,
+    sidewalkSurfaces: sidewalkOffsets?.map((start, i) =>
+      road.pos.subarray(start, start + sidewalkRuns[i].length * 12)),
+  })) : null;
+
+  return {
+    result: {
+      tx: ch.tx, tz: ch.tz, lod,
+      wall: wallB.pack(transfers),
+      glass: glassB.pack(transfers),
+      shop: shopB.pack(transfers),
+      road,
+      water: waterB.pack(transfers),
+      line: lineB.pack(transfers),
+      trees0Mats, trees1Mats, trunkMats, treeBs,
+      coll: isNear ? coll : null,
+      roadSegs,
+    },
+    transfers,
+  };
+}
+
+self.onmessage = e => {
+  const msg = e.data;
+  if (msg.type === 'init') {
+    G = msg.grid;
+    if (msg.overviewBuf) {
+      OV = decodeTerrainOverview(msg.overviewBuf);
+    }
+    self.postMessage({ type: 'ready' });
+    return;
+  }
+  if (msg.type === 'buildTerrain') {
+    try {
+      const { result, transfers } = buildTerrainTileMesh(msg.demBuf);
+      self.postMessage({ type: 'builtTerrain', id: msg.id, key: msg.key, ...result }, transfers);
+    } catch (err) {
+      self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
+    }
+    return;
+  }
+  if (msg.type === 'build') {
+    try {
+      activeTile = msg.demBuf ? decodeTerrainTile(msg.demBuf) : null;
+      const { result, transfers } = buildChunkMesh(msg.buffer, msg.lod);
+      activeTile = null;
+      self.postMessage({ type: 'built', id: msg.id, key: msg.key, ...result }, transfers);
+    } catch (err) {
+      activeTile = null;
+      self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
+    }
+  }
+};

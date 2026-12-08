@@ -56,7 +56,7 @@ export function carriagewayIndex(roads, cx, cz, reach, maxCls = 5) {
 }
 
 // 보도 리본 위인지: 해당 도로 sidewalkRuns 세그먼트에 수선의 발이 내부로 떨어지고 횡거리가 보도 폭 안
-function inSidewalk(x, z, road, run) {
+export function inSidewalk(x, z, road, run) {
   const lo = road.w / 2 + 0.1, hi = road.w / 2 + SIDEWALK_W[road.c] - 0.1;
   {
     for (let i = 1; i < run.length; i++) {
@@ -83,7 +83,7 @@ function triangleHeight(x, z, p, a, b, c) {
   return p[a + 1] + u * (p[b + 1] - p[a + 1]) + v * (p[c + 1] - p[a + 1]);
 }
 
-function ribbonHeight(x, z, p, side) {
+export function ribbonHeight(x, z, p, side) {
   const half = p.length / 2, start = side === 1 ? 0 : half;
   let top = -Infinity;
   for (let i = start; i < start + half - 6; i += 6) {

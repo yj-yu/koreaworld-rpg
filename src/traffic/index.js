@@ -6,6 +6,7 @@ export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
 export { createSidewalkProps } from '../props/sidewalk-props.js';
 export { createParkProps } from '../props/park-props.js';
+export { createDdareungi } from '../props/ddareungi.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 
 // [SENTINEL-10] 교량 상판 판정 횡여유: 차선 오프셋(최대 3.1m)을 감안해 상판 반폭 + 1.5m 이내만 상판 주행 인정

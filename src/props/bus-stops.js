@@ -4,34 +4,23 @@
 //  2) pools    : 캐노피 하부 조명이 보도에 떨어지는 광원 풀(가산 혼합, DEM 경사 정렬) — 노을/야간에만 visible
 // 외부 텍스처/GLB 0 B. 배치는 ./bus-stop-placement.js (three.js 비의존).
 import * as THREE from '../three-ns.js';
-import { pointInPoly } from '../streamer.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeBlocker, instanced, commit, disposeAll, glowStep, rebuildGate, makeParts, poolGeometry, poolMaterial, poolAligner } from './prop-kit.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
 
 export { stopAnchors, placeBusStops };
 
-const TOD_GLOW = { sunset: 0.6, night: 1 };
 // 캐노피 하부 LED 라인(약 5000K, 선형)
 const CANOPY_LED = [1.0, 0.9, 0.78];
 // 부재 종류(aKind): 0 금속/도장, 1 강화유리, 2 캐노피 LED, 3 BIS LED 표시면, 4 백라이트 패널(광고·정류소명)
 const K = { frame: 0, glass: 1, led: 2, bis: 3, panel: 4 };
 const POOL_SCALE = [SHELTER_LEN * 0.45, SHELTER_DEPTH * 0.4];
-const POOL_SAMPLES = [-1, 0, 1];
+const POOL_GRID = [-1, 0, 1].flatMap(u => [-1, 0, 1].map(v => [u, v]));
 
 // 로컬 +X = 버스 진행 방향, −Z = 차도(승차면), +Z = 후면(건물 쪽), y=0 = 보도 상면
 function buildShelterGeometry() {
   const frame = [0.2, 0.21, 0.23], steel = [0.58, 0.6, 0.62], glass = [0.42, 0.5, 0.52];
   const roof = [0.15, 0.16, 0.18], navy = [0.04, 0.16, 0.42], white = [0.9, 0.91, 0.9];
-  const parts = [];
-  const add = (g, x, y, z, rgb, kind = K.frame) => {
-    g.translate(x, y, z);
-    const n = g.attributes.position.count, col = new Float32Array(n * 3), kd = new Float32Array(n).fill(kind);
-    for (let i = 0; i < n * 3; i++) col[i] = rgb[i % 3];
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aKind', new THREE.BufferAttribute(kd, 1));
-    parts.push(g);
-  };
+  const { add, merge } = makeParts();
   const H = 2.62, back = SHELTER_DEPTH / 2 - 0.12, front = -SHELTER_DEPTH / 2;
   // 후면 기둥 4개(−0.45m 매립 스커트) — 앞면은 캔틸레버로 개방(휠체어 승하차)
   for (const x of [-3.55, -1.2, 1.2, 3.55]) add(new THREE.BoxGeometry(0.1, H + 0.45, 0.1), x, (H - 0.45) / 2, back, frame);
@@ -64,9 +53,7 @@ function buildShelterGeometry() {
   add(new THREE.BoxGeometry(0.5, 0.16, 0.06), sx, 3.04, sz, white, K.panel);
   add(new THREE.BoxGeometry(0.62, 0.36, 0.12), sx, 2.28, sz, frame);
   add(new THREE.BoxGeometry(0.54, 0.26, 0.13), sx, 2.28, sz, [0.03, 0.025, 0.02], K.bis);
-  const merged = mergeGeometries(parts, false);
-  parts.forEach(g => g.dispose());
-  return merged;
+  return merge();
 }
 
 function buildShelterMaterial(uGlow, uTime) {
@@ -107,109 +94,32 @@ if (isKind(3.0) > 0.5) {
   return mat;
 }
 
-function buildPoolMaterial(uGlow) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uGlow, uColor: { value: new THREE.Color().setRGB(CANOPY_LED[0], CANOPY_LED[1], CANOPY_LED[2]) } },
-    vertexShader: `
-      varying vec2 vP;
-      void main() {
-        vP = position.xz;
-        vec4 p = vec4(position, 1.0);
-        #ifdef USE_INSTANCING
-          p = instanceMatrix * p;
-        #endif
-        gl_Position = projectionMatrix * modelViewMatrix * p;
-      }`,
-    // 직선 LED 라인 배광: 길이 방향은 넓게, 깊이 방향은 캐노피 밖으로 빠르게 감쇠
-    fragmentShader: `
-      uniform float uGlow;
-      uniform vec3 uColor;
-      varying vec2 vP;
-      void main() {
-        float f = (1.0 - smoothstep(0.55, 1.0, abs(vP.x))) * (1.0 - smoothstep(0.25, 1.0, abs(vP.y)));
-        if (f <= 0.0) discard;
-        gl_FragColor = vec4(uColor * (0.3 * uGlow * f), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-}
-
 export function createBusStops({ scene, manifest, graph, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null }) {
   const anchors = stopAnchors(graph);
   const maxCount = Math.max(1, anchors.length);
-  const { lat, lon, kx, kz } = manifest.origin;
-  const toX = value => (value - lon) * kx;
-  const toZ = value => (lat - value) * kz;
-  const landmarks = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
-  const campuses = (manifest.zones || []).map(zone => zone.poly).filter(poly => poly?.length >= 6);
-  const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   const uGlow = { value: 0 }, uTime = { value: 0 };
   const geo = buildShelterGeometry();
   const mat = buildShelterMaterial(uGlow, uTime);
-  const shelters = new THREE.InstancedMesh(geo, mat, maxCount);
-  shelters.name = 'bus-stops';
-  shelters.count = 0;
-  shelters.receiveShadow = true;
-  shelters.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  scene.add(shelters);
+  const shelters = instanced(scene, geo, mat, maxCount, 'bus-stops');
 
-  const poolGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-  poolGeo.deleteAttribute('uv');
-  poolGeo.deleteAttribute('normal');
-  const poolMat = buildPoolMaterial(uGlow);
-  const pools = new THREE.InstancedMesh(poolGeo, poolMat, maxCount);
-  pools.name = 'bus-stop-pools';
-  pools.count = 0;
+  const poolGeo = poolGeometry();
+  // 직선 LED 라인 배광: 길이 방향은 넓게, 깊이 방향은 캐노피 밖으로 빠르게 감쇠
+  const poolMat = poolMaterial(uGlow, CANOPY_LED, 0.3, 'float f=(1.-smoothstep(.55,1.,abs(vP.x)))*(1.-smoothstep(.25,1.,abs(vP.y)));if(f<=0.)discard;');
+  const pools = instanced(scene, poolGeo, poolMat, maxCount, 'bus-stop-pools');
   pools.renderOrder = 2;
-  pools.visible = false;
-  pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  scene.add(pools);
+  pools.receiveShadow = false;
 
-  const matrix = new THREE.Matrix4(), probe = { x: 0, z: 0 };
-  const up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
-  const sample = new THREE.Vector3();
-  const qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), q = new THREE.Quaternion();
-  let bx, bz, lastCommit, lastLampVersion, placed = [];
-  let sinceRebuild = Infinity, disposed = false, radius = 0;
-  const isBlocked = (x, z) => {
-    if (!streamer.hasTerrainAt(x, z) ||
-        landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.45)) ||
-        campuses.some(poly => pointInPoly(x, z, poly)) ||
-        gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
-    probe.x = x;
-    probe.z = z;
-    return !!coll.push(probe, 0.45);
-  };
+  const matrix = new THREE.Matrix4();
+  const align = poolAligner(streamer, heightAt, coverAt);
+  let placed = [], disposed = false;
+  // 가로등 버전 변화는 쿨다운 없이 즉시 리빌드(eager)
+  const gate = rebuildGate(isLowSpec, [280, 420], 110, 0.5, [1]);
+  const isBlocked = makeBlocker(manifest, streamer, coll, 0.45, () => 0.45);
 
-  // Keep the light within the checked shelter footprint and skip terrain breaks.
-  function poolMatrix(p) {
-    const e = 1, cx = p.x, cz = p.z;
-    if (!streamer.hasTerrainAt(cx + e, cz) || !streamer.hasTerrainAt(cx - e, cz) ||
-        !streamer.hasTerrainAt(cx, cz + e) || !streamer.hasTerrainAt(cx, cz - e)) return null;
-    const gx = (heightAt(cx + e, cz) - heightAt(cx - e, cz)) / (2 * e);
-    const gz = (heightAt(cx, cz + e) - heightAt(cx, cz - e)) / (2 * e);
-    nrm.set(-gx, 1, -gz).normalize();
-    qTilt.setFromUnitVectors(up, nrm);
-    qYaw.setFromAxisAngle(up, p.yaw);
-    q.multiplyQuaternions(qTilt, qYaw);
-    pos.set(cx, heightAt(cx, cz) + SIDEWALK_LIFT[p.c] + 0.03, cz);
-    for (const u of POOL_SAMPLES) for (const v of POOL_SAMPLES) {
-      sample.set(u * POOL_SCALE[0], 0, v * POOL_SCALE[1]).applyQuaternion(q).add(pos);
-      if (!streamer.hasTerrainAt(sample.x, sample.z) || coverAt(sample.x, sample.z) === 3 ||
-          Math.abs(sample.y - SIDEWALK_LIFT[p.c] - heightAt(sample.x, sample.z)) > 0.08) return null;
-    }
-    scl.set(POOL_SCALE[0], 1, POOL_SCALE[1]);
-    return matrix.compose(pos, q, scl);
-  }
+  // 쉘터 발자국 안에서만 풀을 깔고 지형 꺾임은 생략
+  const poolMatrix = p => align(matrix, p.x, p.z, p.yaw, 1, SIDEWALK_LIFT[p.c], 0.03, POOL_GRID, POOL_SCALE[0], POOL_SCALE[1], 0.08);
 
-  function rebuild(x, z, lowSpec) {
+  function rebuild(x, z, radius, lowSpec) {
     placed = placeBusStops({
       anchors, roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius,
       heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [],
@@ -222,34 +132,15 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     });
     shelters.count = placed.length;
     pools.count = poolCount;
-    shelters.instanceMatrix.needsUpdate = true;
-    pools.instanceMatrix.needsUpdate = true;
-    shelters.computeBoundingSphere();
-    pools.computeBoundingSphere();
-    bx = x;
-    bz = z;
+    commit([shelters, pools]);
   }
 
   function update(dt, p, tod) {
     if (disposed || !p) return;
-    const lowSpec = isLowSpec();
-    const nextRadius = lowSpec ? 280 : 420;
-    const commit = streamer.committedCount, lampVersion = streetlights?.version;
-    sinceRebuild += dt;
-    if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion ||
-        (commit !== lastCommit && sinceRebuild >= 0.5)) {
-      lastCommit = commit;
-      lastLampVersion = lampVersion;
-      sinceRebuild = 0;
-      radius = nextRadius;
-      rebuild(p.x, p.z, lowSpec);
-    }
+    const r = gate.tick(dt, p, [streamer.committedCount, streetlights?.version]);
+    if (r) rebuild(p.x, p.z, r, isLowSpec());
     uTime.value += dt;
-    const target = TOD_GLOW[tod] || 0;
-    uGlow.value += (target - uGlow.value) * (1 - Math.exp(-1.5 * dt));
-    if (Math.abs(target - uGlow.value) < 1e-3) uGlow.value = target;
-    shelters.visible = shelters.count > 0;
-    pools.visible = pools.count > 0 && uGlow.value > 0.01;
+    pools.visible = pools.count > 0 && glowStep(uGlow, tod, dt) > 0.01;
   }
 
   return {
@@ -260,15 +151,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     dispose() {
       if (disposed) return;
       disposed = true;
-      scene.remove(shelters, pools);
-      shelters.dispose();
-      pools.dispose();
-      geo.dispose();
-      poolGeo.dispose();
-      mat.dispose();
-      poolMat.dispose();
-      shelters.count = pools.count = 0;
-      shelters.visible = pools.visible = false;
+      disposeAll(scene, [shelters, pools], [geo, poolGeo, mat, poolMat]);
       placed = [];
     },
   };

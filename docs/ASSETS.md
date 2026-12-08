@@ -61,6 +61,10 @@ These illustrative surfaces use Poly Haven [CC0-1.0 assets](https://polyhaven.co
   - Height 24.1 m follows the published structure height of 24.111 m (ko.wikipedia: 김중업, completed 1988-09-12, 지하 1층 · 지상 4층). The following are **estimates** (`approxDims: true`): body height 10.5 m, wing profile (inner 14.2 m to tip 23.2 m plus 0.9 m eave curl), wing thickness, strut layout, passage ceiling height 11.4 m, dancheong palette, and the flame stand position (west axis, 30 m) and form. HDEM ground is 19.05 m at the centroid (east plaza 18.8 m, west approach 15.5 m), with a −4.8 m granite skirt and live `heightAt()` sync. The flame stand base sits at −3.55 m relative to the centroid.
   - `audit-conflicts --fix` removed only the gate's own chunk footprint (`c_24_10` #17) inside the 40 m exclusion. Collision uses two concave block polygons plus the flame plinth, so the central passage stays walkable (`tests/perf-budget.mjs` gate check).
 
+## Procedural bicycle stations
+
+R06 uses original ISC procedural meshes, vertex colors, and the sidewalk-prop shader. Station locations are illustrative placements on existing OpenStreetMap-derived sidewalks (ODbL), near subway exits and approximate Han River park entrances. Bicycle and rack dimensions are estimates. R06 adds no external models, images, or textures, so there are no new CC0 files or SHA-256 entries.
+
 ## Procedural streetlights
 
 R02 uses original procedural geometry and vertex colors under the project ISC license. Placement derives from existing detailed chunk roads based on OpenStreetMap (ODbL). Fixture dimensions and spacing are illustrative.

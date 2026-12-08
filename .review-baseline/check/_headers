@@ -1,0 +1,62 @@
+# Cloudflare Pages 정적 캐시 & 보안 헤더
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/chunks/c_*.bin
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/s_*.json
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/height_*.bin
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/terrain_overview.bin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/hlod.bin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/chunks/manifest.json
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+  Access-Control-Allow-Origin: *
+
+/data/*.bin
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/data/*.json
+  Cache-Control: public, max-age=86400, stale-while-revalidate=86400
+
+/snu/*.glb
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/avatar-assets/*.glb
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/avatar-assets/parts/*.glb
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/avatar-assets/manifest.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/zones/*.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Access-Control-Allow-Origin: *
+
+/zones/*.glb
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/textures/*
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *

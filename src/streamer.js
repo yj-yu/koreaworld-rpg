@@ -963,6 +963,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   }
 
+  let terrainRevision = 0;
   function cacheDecodedTerrainTile(key, buf) {
     let decoded = terrainDataCache.get(key);
     if (decoded) {
@@ -972,6 +973,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return decoded;
     }
     decoded = decodeTerrainTile(buf);
+    terrainRevision++;
     const numKey = terrainNumberKey(decoded.tx, decoded.tz);
     decoded._numKey = numKey;
     terrainDataCache.set(key, decoded);
@@ -1915,6 +1917,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
+    get terrainRevision() { return terrainRevision; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow,
     ensurePbrTextures, getPbrTextures, disposePbrTextures,
     resetPerfCounters, stats,
