@@ -139,4 +139,4 @@
 - [~] (2026-12-08 23:01 herdr-lead a06-claude, feat/arch-qa) **[ARCH-QA]** `?arch=1` 거리 시점 전후 비교(신림·창동·망원·상계·강남, `audit/shots/arch-qa/`)로 원 건물 대비 가장 어색한 아키타입 5개(스케일·지붕·창 패턴·색)를 골라 GLB/파라미터 수정.
 
 
-- [~] (2026-12-08 23:01 +09:00 herdr-lead Codex, fix/win-paths) **[FIX-WIN]** 기존 Windows 체크아웃의 NPC JSON 무결성 검증 및 HLOD 재색칠 경로 수정.
+- [x] (2026-12-08 23:01 +09:00 herdr-lead Codex, fix/win-paths) **[FIX-WIN]** 기존 Windows 체크아웃의 NPC JSON 무결성 검증 및 HLOD 재색칠 경로 수정.

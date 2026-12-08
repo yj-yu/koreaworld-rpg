@@ -87,9 +87,14 @@ const manifestData = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 await test('1a. seoul-citizens.json meets <180 KB budget & exact manifest SHA-256', () => {
   assert.ok(citizensBuf.length < 180 * 1024, `Expected < 184320 B, got ${citizensBuf.length} B`);
-  const actualSha = crypto.createHash('sha256').update(citizensBuf).digest('hex');
-  assert.equal(actualSha, manifestData.files.citizens.sha256, 'manifest SHA-256 mismatch');
-  assert.equal(citizensBuf.length, manifestData.files.citizens.bytes, 'manifest byte length mismatch');
+  const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  const { sha256: expectedSha, bytes: expectedBytes } = manifestData.files.citizens;
+  // Older Windows worktrees may still contain Git-converted CRLF bytes.
+  const bytes = sha256(citizensBuf) === expectedSha
+    ? citizensBuf
+    : Buffer.from(citizensBuf.toString('utf8').replaceAll('\r\n', '\n'));
+  assert.equal(sha256(bytes), expectedSha, 'manifest SHA-256 mismatch');
+  assert.equal(bytes.length, expectedBytes, 'manifest byte length mismatch');
   assert.equal(citizensData.count, 125);
   assert.equal(citizensData.citizens.length, 125);
 });

@@ -142,7 +142,9 @@ setNpcTemplates(templates); // Includes the regex compilation used by browser an
 const npcManifest = json('npc/manifest.json'); // generated provenance / offline inventory
 const citizenFile = npcManifest.files.citizens;
 assert.equal(citizenFile.path, 'public/data/npc/seoul-citizens.json');
-const citizenBytes = read(citizenFile.path);
+const citizenRaw = read(citizenFile.path);
+// [FIX-WIN] 예전 Windows 작업트리는 Git CRLF 변환 바이트를 가질 수 있다 — 매니페스트 해시와 다르면 LF로 되돌려 비교
+const citizenBytes = hash(citizenRaw) === citizenFile.sha256 ? citizenRaw : Buffer.from(citizenRaw.toString('utf8').replaceAll('\r\n', '\n'));
 assert.equal(citizenFile.bytes, citizenBytes.length);
 assert.equal(citizenFile.sha256, hash(citizenBytes));
 assert.equal(citizenFile.citizenCount, citizens.count);
