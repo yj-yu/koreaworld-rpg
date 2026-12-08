@@ -676,6 +676,7 @@ export class ChunkCollider {
   constructor() {
     this.byChunk = new Map();
     this._byNum = new Map();
+    this._gNum = new Map(); // [BLDG-A5f] 지상 판정용: 옥상 부속(bx 보유 — 파라펫 띠·물탱크·옥탑방) 뺀 목록
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
@@ -685,18 +686,20 @@ export class ChunkCollider {
   setChunk(key, list) {
     const c = key.indexOf(',');
     const nk = collNumKey(+key.slice(0, c), +key.slice(c + 1));
-    if (list && list.length) { this.byChunk.set(key, list); this._byNum.set(nk, list); }
-    else { this.byChunk.delete(key); this._byNum.delete(nk); }
+    if (list && list.length) { this.byChunk.set(key, list); this._byNum.set(nk, list); this._gNum.set(nk, list.filter(b => b.bx === undefined)); }
+    else { this.byChunk.delete(key); this._byNum.delete(nk); this._gNum.delete(nk); }
   }
   addExtra(list) { this.extra.push(...list); }
+  // [BLDG-A5f] y 생략(지상 배치·스폰·텔레포트·소품 isBlocked 프로브)은 옥상 부속(bx)을 건너뛴 목록으로 판정 — 옥상 부속은 소속 건물 풋프린트 안 지붕 위라
+  //   지상 결과는 건물 자체가 막는 것과 같고 탐색량만 줄어든다. y를 넘기는 보행·비행·차량 판정은 전체 목록(옥상 난간 막힘 유지)
   push(p, r, y = -Infinity) {
     let hit = null;
     const tx = Math.floor(p.x / CHUNK_SIZE), tz = Math.floor(p.z / CHUNK_SIZE);
-    const lists = this._lists;
+    const lists = this._lists, src = y === -Infinity ? this._gNum : this._byNum;
     lists.push(this.extra);
     if (this.propObstacles) lists.push(this.propObstacles);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
+      const list = src.get(collNumKey(tx + dx, tz + dz));
       if (list) lists.push(list);
     }
     for (let it = 0; it < 3; it++) {
@@ -705,12 +708,11 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b = list[bi];
-          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.ledge || (b.ridge && y > slopeTop(b, p.x, p.z))) continue;
+          if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || y > b.top || b.ledge || b.bx !== undefined && y < (b.rt ?? b.top - 3) || y > slopeTop(b, p.x, p.z)) continue; // [BLDG-A23] ridge 없으면 slopeTop = b.top(위 y > b.top에서 이미 거름) → b.ridge && 가드 뺌 // [BLDG-A12] 옥상 부속(bx: 파라펫 띠·물탱크·옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상·낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이) · [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘)
           const P = b.pts, n = P.length / 2;
-          let inside = false, best = Infinity, qx = 0, qz = 0;
+          let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0; // [BLDG-A23] 같은 교차 판정식 재사용
           for (let i = 0, j = n - 1; i < n; j = i++) {
             const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
-            if ((zi > p.z) !== (zj > p.z) && p.x < (xj - xi) * (p.z - zi) / (zj - zi) + xi) inside = !inside;
             const dx = xj - xi, dz = zj - zi, L = dx * dx + dz * dz;
             let t = L ? ((p.x - xi) * dx + (p.z - zi) * dz) / L : 0;
             t = Math.max(0, Math.min(1, t));
@@ -722,6 +724,16 @@ export class ChunkCollider {
             let nx = p.x - qx, nz = p.z - qz;
             const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L;
             if (inside) { nx = -nx; nz = -nz; }
+            // [BLDG-A10] 파라펫 띠(b.in, pts 0~3 외벽 변·4~7 안쪽 변): 외벽 선 안쪽(옥상 쪽)에 있는 점은 가까운 변과 무관하게 안쪽 변 너머 r+0.01로 —
+            //   달리기 0.45m/프레임(9m/s·dt≤50ms)으로 0.15m 띠에 들어가 외벽 변이 더 가까워져도, 안쪽 변 위에 정확히 놓여 법선이 0이어도 옥상 밖으로 나가지 않게.
+            //   외벽 선 바깥(지상·옆 건물 쪽) 점은 기존 처리. 모서리에서 두 띠가 겹쳐도 둘 다 안쪽으로 민다
+            if (b.in) {
+              const ix = P[4] + P[6] - P[0] - P[2], iz = P[5] + P[7] - P[1] - P[3], M = Math.hypot(ix, iz) || 1, ux = ix / M, uz = iz / M;
+              if ((p.x - P[0]) * ux + (p.z - P[1]) * uz >= 0) {
+                const s = (p.x - P[4]) * ux + (p.z - P[5]) * uz;
+                nx = ux; nz = uz; qx = p.x - s * ux; qz = p.z - s * uz;
+              }
+            }
             p.x = qx + nx * (r + 0.01); p.z = qz + nz * (r + 0.01);
             hit = this._hit; hit.nx = nx; hit.nz = nz; hit.b = b; moved = true;
           }
@@ -748,8 +760,8 @@ export class ChunkCollider {
         // [FUN-10] 발코니 디딤판: y+step 이하 가장 높은 층 난간 윗면 (카메라·차폐용 y=Infinity 질의는 제외)
         if (b.ledge && (y === Infinity || y + step < b.lb)) continue;
         const top = b.ledge ? Math.min(b.top, b.lb + Math.floor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
-        if (top > y + step || top <= best) continue;
-        if (pointInPoly(x, z, b.pts)) { best = top; this.lastRoof = b; }
+        if (top > y + step || top <= best || b.in && y < Infinity) continue; // [BLDG-A12] 파라펫 띠(in)는 보행 차단 전용 — 착지 후보에서 빼 옥상 본체에 착지(낙하로 띠 윗면 +1m에 서지 않음, A11 콤보 부풀림·도장 +1m 해소). 시야 가림 검사(y=∞)는 그대로
+        if (pointInPoly(x, z, b.pts)) { best = top; this.lastRoof = b; } // [BLDG-A23] 같은 교차 판정식(위 pointInPoly) 재사용
       }
     }
     return best;
@@ -806,6 +818,12 @@ function buildHLODMesh(scene, blocks) {
   im.instanceMatrix.needsUpdate = true;
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   const baseMatrices = im.instanceMatrix.array.slice();
+  // [BLDG-C31] 부분 업로드: 바뀐 블록마다 16 float 범위(three가 이웃 범위 병합). 한 프레임에 범위가 64개를 넘거나 이미 전체 업로드가
+  //   예약됐으면 전체로 — fullPending은 실제 업로드(onUpload)에서만 내림. T36 누락 원인 = 옛 코드가 큰 구간에서 범위도 안 넣고 비우지도 않아
+  //   같은 프레임 앞 호출의 범위만 올라가던 것(전체 예약 뒤 범위 추가도 같은 결과) → 이 플래그로 두 경우 모두 막음.
+  let fullPending = false;
+  //   전제(A5ad): 렌더러 1개·three r187이 업로드마다 onUpload 호출. 두 번째 렌더러가 같은 장면을 그리면 T36 재발 가능 — 그때는 전체 업로드로 되돌릴 것.
+  im.instanceMatrix.onUpload(() => { fullPending = false; });
   im.frustumCulled = false;
   im.receiveShadow = false;
   im.castShadow = false;
@@ -821,8 +839,7 @@ function buildHLODMesh(scene, blocks) {
     if (!list) return false;
 
     const arr = im.instanceMatrix.array;
-    let minIdx = blocks.length;
-    let maxIdx = -1;
+    let ch = false; // [BLDG-A23] 바뀐 블록 유무(전 minIdx·maxIdx는 이 판정에만 쓰였음 — idx는 늘 0..blocks.length−1이라 maxIdx ≥ minIdx ⇔ 하나라도 바뀜)
 
     for (let j = 0; j < list.length; j++) {
       const idx = list[j];
@@ -834,18 +851,16 @@ function buildHLODMesh(scene, blocks) {
       const o = idx * 16;
       for (let e = 0; e < 12; e++) if (!flag || e % 4 !== 3) arr[o + e] = flag ? 0 : baseMatrices[o + e];
       maskedCount += flag ? 1 : -1;
-      if (idx < minIdx) minIdx = idx;
-      if (idx > maxIdx) maxIdx = idx;
+      ch = true;
+      if (!fullPending) im.instanceMatrix.addUpdateRange(o, 16);
     }
 
-    if (maxIdx >= minIdx) {
-      // [T36] 부분 updateRange 업로드는 일부 경로에서 GPU 갱신이 누락돼(원인 미확정), 숨긴 HLOD 박스가 Near 실건물
-      //       (예: 금천 유리 커튼월 장변)을 덮어 '무창 단색 면'이 됐다 → 항상 전체 업로드. 버전 증가는 렌더당 1회만
-      //       업로드되므로 비용은 마스킹이 바뀐 프레임에 1회(13k×64B ≈ 0.85MB bufferSubData).
-      im.instanceMatrix.clearUpdateRanges();
-      im.instanceMatrix.needsUpdate = true;
+    if (ch) {
+      const a = im.instanceMatrix;
+      if (!fullPending && a.updateRanges.length > 64) { a.clearUpdateRanges(); fullPending = true; } // [BLDG-C31] 범위가 많으면 전체 1회
+      a.needsUpdate = true;
     }
-    return maxIdx >= minIdx;
+    return ch;
   }
 
   return {
