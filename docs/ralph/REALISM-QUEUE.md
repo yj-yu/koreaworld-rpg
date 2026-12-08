@@ -36,6 +36,18 @@
 
 ---
 
+## 극사실화 Wave 2 백로그 (`R11` ~ `R16`)
+> `TASKS.md`에서 재질/야간 영역으로 넘겨진 최우선 결함(`T45`, `T62`) + 거리/수변/날씨 실사 고도화. (`src/landmarks/` 미수정 유지)
+
+- [ ] **R11** **[T45/T62 최우선] 일반 시가지 야간 창문 패턴 다변화 & 노을 조기 점등 해소 (`src/streamer.js`)** — `origin/feat/t45-night-windows` 작업 검토·통합 포함, 100% 동일 점등 제거(창 단위 점등/소등 + 색온도 변주) 및 노을 시간대 점등 곡선 보정 (추가 Draw Call `0`)
+- [ ] **R12** **[T62 연계] 야간 1층 상가 간판 백화·외벽 윤곽 소실·유리 커튼월 과포화 교정 (`src/streamer.js` · `src/environment.js`)** — 상가 띠 발광 과다로 간판색이 지워지는 현상 제거, 야간 반구광/안개 하한 확보, 유리 커튼월 파랑 과포화 톤다운 (추가 Draw Call `0`)
+- [ ] **R13** **Blender GLB 서울 거리 디테일 Wave 2 (`src/props/`)** — 지하철 환풍구 그레이팅 · 도로 신호제어함 · 공중전화/우체통 · 노점/가판대(보도 스냅, 차도 침범 `0건`, 추가 Draw Call `<= 2`, 모바일 저사양 `0`)
+- [ ] **R14** **한강공원 수변 소품 팩 (`src/props/` · `public/data/han-river.json`)** — 여의도·반포·뚝섬·잠원 한강공원 수변 안전난간 · 그늘막 · 라면/편의점 부스 · 산책로 벤치 `InstancedMesh` (추가 Draw Call `<= 2`)
+- [ ] **R15** **날씨(비/눈) 표면 PBR 반응 고도화 (`src/weather.js` · `src/streamer.js`)** — 우천 시 아스팔트·보도 젖음(roughness 하향 + 야간 가로등/네온 반사 강화), 강설 시 옥상·지면 적설 셰이더 블렌딩 (추가 Draw Call `0`)
+- [ ] **R16** **전 25구 주간/노을/야간 3-TOD + 우천/강설 시각 회귀 감사 (`audit/r16/README.md`)** — `audit-streetview` 전후 비교 및 GPU `dispose()` 누수 0 최종 증명
+
+---
+
 ## 진행 로그 (최신이 위)
 - 2026-12-08 | R05 (10/10 완료) | [Push12] 서울 6대 공원 조경 소품(`park-pavilion.glb` 육각정 886 tris / 44.1 KiB: 지붕 경사면별 대칭 2열 수키와 리브·0.065m 회반죽 처마·따뜻한 소나무 서까래·무광 기와 `roughness ~0.79`, `park-bench-lamp.glb` 시더 벤치·청동 공원등·탐방 안내판 425 tris / 26.8 KiB: `wG` `vLY>=2.20` 누수 0% 및 ACES 야간 황금빛 앰버 발광) + 한국 아파트 문주(`apt-gate.glb` 354 tris / 25.4 KiB: 보도 높이 `SW_Y` 안착·`-0.55m` 스커트·화강석 화단+평탄 전정 회양목 생울타리·야간 전용 소핏 LED 코브) + 다세대 빌라/성수·홍대 적벽돌 로프트 현관(`villa-stair-entry.glb` 282 tris / 20.4 KiB: 난색 적벽돌·브러시드 알루미늄 우편함/도어·`<=28m` 주거/벽돌 풋프린트 필터·2층 계단실 유리 야간 발광) Blender 4.0.2 GLB 4종(`scripts/blender/gen_seoul_parks_and_entries.py`) 및 `public/data/seoul-parks.json` 연동(`docs/ASSETS.md` SHA-256/ISC 등재). HUD 제거 보행자 눈높이 4뷰+야간 검증 + `npm run build` / `audit-conflicts`(겹침 0) / `tests/han-bridges`·`bus-stops`·`streetlights` / `npm run perf` 전 항목 PASS (`entry 45.1 KB`, `worker 15.1 KB`, `bootJS 216.5 KB`, `totalJS 388.3 KB`, `bootMs 13023 ms`, desktop `DC 112` / T50 mobile `104`, `flight500 maxCommitMs 0.5 ms`, GPU 누수 0, 콘솔 에러 0)
 - 2026-12-07 | R04+R06 | [Push11] 서울 보도 거리 소품(안전펜스+볼라드 `420 tris / 20.1 KiB`, 주철 볼트 칼라·숙성 황동 노즐 지상식 소화전 `439 tris / 21.5 KiB`, 화강석 모따기 경계석+주철 가로수 보호판 `202 tris / 14.7 KiB`) 및 따릉이 대여소(`897 tris / 40.5 KiB`: 10각 개방형 중공 타이어·알루미늄 림·교차 스포크·허브, 백라이트 에메랄드 헤더/로고 바·시안 LCD·거치대 5구 LED 상태등) Blender 4.0.2 GLB 4종(`scripts/blender/gen_seoul_street_furniture.py`) 및 `public/data/ddareungi-parks.json`을 `src/props/rooftop-props.js` 통합 인스턴서에 연동(모바일 저사양 자동 숨김, `docs/ASSETS.md` SHA-256/ISC 등재). 시청역·테헤란로 주/야간 4뷰 보행자 눈높이 실사 폴리싱 검증 + `npm run build` / `audit-conflicts`(겹침 0) / `tests/bus-stops` & `tests/streetlights`(침범 0) / `npm run perf` 전 항목 PASS (`entry 45.1 KB`, `worker 15.1 KB`, `bootJS 216.5 KB`, `totalJS 388.8 KB`, `bootMs 14118 ms`, desktop `DC 108` / T50 mobile `104`, `flight500 maxCommitMs 0.3 ms`, GPU 누수 0, 콘솔 에러 0)

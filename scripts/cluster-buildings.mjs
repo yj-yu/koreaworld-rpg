@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BFLAG_FILL, CHUNK_VERSION, decodeChunk } from '../src/chunk-format.js';
-import { detectSeoulDistrict, SEOUL_HERO_LANDMARKS, setSeoulDistrictBoundaries } from '../src/districts.js';
+import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk } from '../src/chunk-format.js';
+import { detectSeoulDistrict, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
 import { heroConflictExclusions } from './lib/conflict-geometry.mjs';
-import { createInstanceSafety } from './lib/arch-instance-safety.mjs';
+import { createInstanceSafety, instanceFootprintIoU } from './lib/arch-instance-safety.mjs';
 import './lib/world-static.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -142,6 +142,24 @@ function evaluateSilhouette(groups, allocation) {
   return score / population;
 }
 
+function addCluster(groups, allocation, seedOffset = 0) {
+  let best = -1, gain = 0;
+  for (const [i, group] of groups.entries()) {
+    const count = allocation[i];
+    if (count >= group.train.length) continue;
+    const old = group.models[count - 1];
+    if (!group.models[count]) {
+      const trials = [1, 2, 3].map(seed => fit(group.train, old, seedOffset + 251 + 1949 * group.kind + 101 * count + 17 * seed));
+      group.models.push(trials.reduce((a, b) => a.mse <= b.mse ? a : b));
+    }
+    const improvement = (old.mse - group.models[count].mse) * group.rows.length;
+    if (improvement > gain) { best = i; gain = improvement; }
+  }
+  if (best === -1) return false;
+  allocation[best]++;
+  return true;
+}
+
 function distribution(rows, key) {
   const values = rows.map(row => row[key]).sort((a, b) => a - b);
   const quantile = p => {
@@ -234,7 +252,7 @@ for (const filename of fs.readdirSync(chunkDir).filter(name => /^c_-?\d+_-?\d+\.
     const yaw = (angle + (a < b ? Math.PI / 2 : 0) + Math.PI) % Math.PI;
     groupsByKind.get(kind).push({
       vector, w, d, h, area, rectangularity, vertices, floors, district, lat, lon,
-      x: cx, z: cz, yaw, filename, index, offset: total + index,
+      x: cx, z: cz, yaw, filename, index, offset: total + index, points: building.pts, flags: building.flags,
     });
   }
   total += chunk.buildings.length;
@@ -272,20 +290,7 @@ for (let k = groups.length; k <= maxK; k++) {
     candidates.push({ k, allocation: allocation.slice(), inertia, silhouette: evaluateSilhouette(groups, allocation) });
   }
   if (k === maxK) break;
-  let best = -1, gain = 0;
-  for (const [i, group] of groups.entries()) {
-    const count = allocation[i];
-    if (count >= group.train.length) continue;
-    const old = group.models[count - 1];
-    if (!group.models[count]) {
-      const trials = [1, 2, 3].map(seed => fit(group.train, old, 251 + 1949 * group.kind + 101 * count + 17 * seed));
-      group.models.push(trials.reduce((a, b) => a.mse <= b.mse ? a : b));
-    }
-    const improvement = (old.mse - group.models[count].mse) * group.rows.length;
-    if (improvement > gain) { best = i; gain = improvement; }
-  }
-  if (best === -1) break;
-  allocation[best]++;
+  if (!addCluster(groups, allocation)) break;
 }
 assert.ok(candidates.length > 0, 'No distinct models in the candidate range');
 const first = candidates[0], last = candidates.at(-1);
@@ -381,6 +386,103 @@ const instanceData = {
   records: instanceCount, headerBytes: instanceHeaderBytes, recordBytes: instanceRecordBytes,
   bytes: instancesByChunk.size * instanceHeaderBytes + instanceCount * instanceRecordBytes,
 };
+const active = new Uint8Array(total);
+for (const { rows } of instancesByChunk.values()) for (const row of rows) active[row.offset] = 1;
+const residualGroups = groups.map(group => {
+  const rows = group.rows.filter(row => !active[row.offset]);
+  const train = sample(rows, 8192, 1741 + group.kind);
+  return { kind: group.kind, rows, train, models: train.length ? [fit(train, null, 2801 + group.kind)] : [] };
+}).filter(group => group.rows.length);
+const residualAllocation = residualGroups.map(() => 1);
+assert.ok(residualGroups.length <= 10, 'Too many primary uses for ARCH-6');
+for (let k = residualGroups.length; k < 10 && addCluster(residualGroups, residualAllocation, 7919); k++) {
+  // Allocate to the residual use with the largest population-weighted MSE reduction.
+}
+const residualClusters = [];
+const residualRows = [];
+for (const [i, group] of residualGroups.entries()) {
+  const centers = group.models[residualAllocation[i] - 1].centers;
+  const buckets = centers.map(center => ({ kind: group.kind, center, rows: [], accepted: [] }));
+  for (const row of group.rows) {
+    const bucket = buckets[nearest(row.vector, centers)];
+    bucket.rows.push(row);
+    residualRows.push({ row, bucket });
+  }
+  residualClusters.push(...buckets.filter(bucket => bucket.rows.length));
+}
+
+const districtCoverage = Object.fromEntries(SEOUL_DISTRICTS.map(({ name }) =>
+  [name, { total: 0, active: 0, estimatedAdditional: 0 }]));
+for (const group of groups) for (const row of group.rows) {
+  const stat = districtCoverage[row.district] ??= { total: 0, active: 0, estimatedAdditional: 0 };
+  stat.total++;
+  stat.active += active[row.offset];
+}
+if (total !== eligible) (districtCoverage['미분류'] ??= { total: 0, active: 0, estimatedAdditional: 0 }).total += total - eligible;
+const minIoU = 0.8;
+const scales = [1, 0.975, 0.95, 0.925, 0.9];
+const transforms = scales.flatMap(w => scales.map(d => [w, d])).sort((a, b) => b[0] * b[1] - a[0] * a[1]);
+let additional = 0;
+residualRows.sort((a, b) => a.row.offset - b.row.offset);
+for (const { row, bucket } of residualRows) {
+  // Conservative ARCH-3 veto: exclude the whole 20m glass-hash band for uses 3/7.
+  const gate = row.filename === 'c_-1_-3.bin' && Math.abs(row.x + 98.6) < 4 && Math.abs(row.z + 1160) < 4;
+  if (gate || (row.flags & BFLAG_GLASS) || row.h >= 21 ||
+      (row.h >= 20 && (bucket.kind === 3 || bucket.kind === 7))) continue;
+  for (const [sx, sz] of transforms) {
+    const w = row.w * sx, d = row.d * sz;
+    const area = w * d;
+    if (Math.min(area, row.area) / Math.max(area, row.area) < minIoU - 1e-6) continue;
+    const transform = { x: row.x, z: row.z, yaw: row.yaw, w, d, offset: row.offset };
+    if (instanceFootprintIoU(transform, row.points, row.area) < minIoU || safety.assess(transform)) continue;
+    bucket.accepted.push({ row, w, d, h: row.h });
+    districtCoverage[row.district].estimatedAdditional++;
+    additional++;
+    break;
+  }
+}
+for (const stat of Object.values(districtCoverage)) {
+  stat.residual = stat.total - stat.active;
+  stat.activePercent = stat.total ? ratio(stat.active, stat.total) : 0;
+  stat.additionalPercentagePoints = stat.total ? ratio(stat.estimatedAdditional, stat.total) : 0;
+  stat.projectedPercent = stat.total ? ratio(stat.active + stat.estimatedAdditional, stat.total) : 0;
+}
+residualClusters.sort((a, b) => b.accepted.length - a.accepted.length || b.rows.length - a.rows.length || a.kind - b.kind);
+const proposals = residualClusters.map(({ kind, center, rows, accepted }, i) => {
+  const stats = Object.fromEntries(['w', 'd', 'h', 'floors', 'area', 'rectangularity', 'vertices'].map(key => [key, distribution(rows, key)]));
+  const coverage = accepted.length;
+  const fittedDimensions = coverage ? Object.fromEntries(['w', 'd', 'h'].map(key => [key, distribution(accepted, key)])) : null;
+  const style = estimateStyle(kind, stats);
+  const roofH = { flat: 0.9, gable: 2, rooftopPenthouse: 2.6 }[style.roofType];
+  const shape = stats.rectangularity.p50 < 0.8 ? '복합 외곽군'
+    : stats.w.p50 / stats.d.p50 >= 1.8 ? '장방형군' : '직사각 외곽군';
+  const name = `${shape} ${kindNames[kind] ?? `용도 ${kind}`} ${Math.round(stats.floors.p50)}층형`;
+  const sampleRows = coverage ? accepted.map(item => item.row) : rows;
+  const samples = sampleRows.map(row => ({ row, distance: squared(row.vector, center) }))
+    .sort((a, b) => a.distance - b.distance || a.row.offset - b.row.offset).slice(0, 5)
+    .map(({ row }) => ({ lat: round(row.lat, 7), lon: round(row.lon, 7), district: row.district, chunk: row.filename, index: row.index }));
+  return {
+    id: 21 + i, status: 'proposed', name, kind, count: rows.length, stats, fittedDimensions, style, samples,
+    modelSpec: {
+      body: 'rectangular', bodySize: [1, 1, 1], bodyOrigin: 'bottomCenter', longAxis: 'X', frontAxis: '+Z',
+      roof: { type: style.roofType, roofH, scaleY: false },
+      facade: { material: 'arch_vc', atlas: 'ARCH-2b', windows: 'atlas', maxFootprintOverhang: 0 },
+      maxTriangles: 300,
+    },
+    estimatedAdditional: coverage, estimatedAdditionalPercentOfAll: ratio(coverage, total),
+    estimatedAdditionalPercentOfResidual: ratio(coverage, total - instanceCount),
+  };
+});
+assert.equal(proposals.reduce((sum, item) => sum + item.count, 0), eligible - instanceCount);
+assert.equal(proposals.reduce((sum, item) => sum + item.estimatedAdditional, 0), additional);
+assert.equal(Object.values(districtCoverage).reduce((sum, item) => sum + item.total, 0), total);
+const proposalCoverage = {
+  residual: total - instanceCount, clustered: eligible - instanceCount, estimatedAdditional: additional,
+  additionalPercentagePoints: ratio(additional, total), residualPercent: ratio(additional, total - instanceCount),
+  projectedCount: instanceCount + additional, projectedPercent: ratio(instanceCount + additional, total),
+  minIoU, scales, districts: districtCoverage,
+};
+console.log(`ARCH-6: ${proposals.length} proposals, ${additional} estimated additional / ${total} buildings`);
 const catalog = {
   version: 1, total, eligible, fills, invalid, selectedK: selected.k,
   features, means: Array.from(means), deviations: Array.from(deviations),
@@ -392,7 +494,7 @@ const catalog = {
   safetyAudit,
   styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
   candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
-  allocationKinds: groups.map(group => group.kind), coverage, archetypes,
+  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, archetypes: [...archetypes, ...proposals],
 };
 const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, parametricCandidates, parametricPercentOfArchetype, parametricPercentOfAll }) =>
   `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${parametricCandidates} | ${parametricPercentOfArchetype.toFixed(2)}% | ${parametricPercentOfAll.toFixed(2)}% |`);
@@ -400,12 +502,19 @@ const coverageRows = coverage.map(row =>
   `| ${row.n} | ${row.assigned} (${row.assignedPercent.toFixed(2)}%) | ${row.possible} (${row.possiblePercent.toFixed(2)}%) | ${row.parametric} (${row.parametricPercent.toFixed(2)}%) |`);
 const modelRows = catalog.candidates.map(row =>
   `| ${row.k}${row.k === selected.k ? ' ✓' : ''} | ${row.inertia} | ${row.silhouette} | ${row.elbow} |`);
-// The model team owns ARCH-2; preserve that section when regenerating derived results.
+const proposalRows = proposals.map(a => {
+  const size = a.fittedDimensions ?? a.stats;
+  return `| ${a.id} | ${a.name} | ${a.count} | ${size.w.p50} × ${size.d.p50} × ${size.h.p50} | 직사각형 몸체 | ${a.style.roofType}, ${a.modelSpec.roof.roofH}m | ${a.style.floorHeightM}m / ${round(100 * a.style.windowToWallRatio)}% / ${a.style.groundFloorRetail ? '상가' : '일반'} | ${a.style.facadePaletteSrgb.join(' / ')} | ${a.estimatedAdditional} (${a.estimatedAdditionalPercentOfAll.toFixed(2)}%) |`;
+});
+const districtRows = Object.entries(districtCoverage).map(([name, row]) =>
+  `| ${name} | ${row.total} | ${row.active} (${row.activePercent.toFixed(2)}%) | ${row.residual} | ${row.estimatedAdditional} (+${row.additionalPercentagePoints.toFixed(2)}%p) | ${row.projectedPercent.toFixed(2)}% |`);
+// Preserve the model team's hand-authored sections when regenerating derived results.
 const reportPath = path.join(root, 'docs/ralph/ARCHETYPES.md');
-const modelSection = fs.existsSync(reportPath)
-  ? fs.readFileSync(reportPath, 'utf8').replaceAll('\r\n', '\n').match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0] ?? ''
-  : '';
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4)
+const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8').replaceAll('\r\n', '\n') : '';
+const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
+const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
+const engineSection = previousReport.match(/^## ARCH-3 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
 500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
@@ -452,7 +561,7 @@ ${modelRows.join('\n')}
 - \`public/data/arch-map/index.json\`은 각 청크 파일명의 SHA-256, 바이트 오프셋과 레코드 수를 제공한다. \`assignments.bin\`에서 해당 구간을 \`Uint8Array\`로 해석하면 \`decodeChunk().buildings\` 순서와 일치한다. ID 0은 미배정이다. 비어 있는 청크는 길이 0으로 기록한다. 같은 길이로 재생성된 청크도 건물 순서나 원본 해시가 다르면 매핑을 다시 생성한다.
 - 매핑의 ID는 아키타입 스타일을 가리킨다. 개별 건물의 대체 가능 여부는 원본 풋프린트와 위 기준으로 판정한다. 기존 청크 포맷과 런타임 로드 경로를 유지했다.
 
-${modelSection}## ARCH-1c 인스턴스 바이너리 v1
+${modelSection ? modelSection + '\n\n' : ''}## ARCH-1c 인스턴스 바이너리 v1
 
 \`public/data/arch-inst/{tx}_{tz}.bin\`은 원본 \`public/chunks/c_{tx}_{tz}.bin\`과 1:1 대응한다. 빈 청크나 후보가 없는 청크도 헤더를 갖는다. ${instanceData.files}개 파일, 안전성 감사 통과 ${instanceCount}개, 전체 ${instanceData.bytes}바이트다. 모든 수치는 리틀 엔디언이다.
 
@@ -487,6 +596,27 @@ ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직·버전·�
 - 검사 ${checked}동, 제외 ${excluded}동, 치수 축소 0동, 통과 ${instanceCount}동. 제외 사유는 도로 ${excludedByReason.road}동, 히어로 랜드마크 ${excludedByReason.landmark}동, 이웃 건물 ${excludedByReason.building}동이며, 한 후보에 처음 해당하는 사유만 센다.
 - 기존 충돌 감사의 30m 공간 인덱스와 도로 등급(c ≤ 4)·교량 제외 기준, 히어로 랜드마크 투영·제외영역 정의를 공유한다. 도로는 차도 전체 폭과 세그먼트 끝을 덮는 사각 회랑으로 검사하고, 랜드마크는 원 또는 외곽 다각형을 검사한다.
 - 파일에 저장되는 Float32 MBR의 평면을 청크 경계와 무관하게 검사한다. 원본 이웃과 앞서 통과한 대체 MBR을 모두 비교해 일부만 교체하는 경우도 고려한다. 유효 면적 교차는 원본의 기존 교차 여부와 관계없이 제외하며, 경계만 접하는 경우는 허용한다. GLB 돌출물과 지형 높이는 런타임 정합 검증 범위다.
+
+${atlasSection ? atlasSection + '\n\n' : ''}${engineSection ? engineSection + '\n\n' : ''}## ARCH-6 잔여 건물 아키타입 제안 (ID 21–30)
+
+ARCH-4 통과 ${instanceCount}동을 제외한 ${proposalCoverage.residual}동 중 유효 풋프린트 ${proposalCoverage.clustered}동을 기존 표준화 특성으로 용도별 재군집화했다. 용도마다 하나를 배분한 뒤 총 10개까지 모집단 가중 제곱거리 감소폭에 따라 추가하고, 예상 추가 동수로 순위를 정했다.
+
+추가 대체 후보는 ${additional}동으로 전체 대비 +${proposalCoverage.additionalPercentagePoints.toFixed(2)}%p, 잔여 대비 ${proposalCoverage.residualPercent.toFixed(2)}%다. 기존 통과분과 합한 예상 커버리지는 ${proposalCoverage.projectedCount}동(${proposalCoverage.projectedPercent.toFixed(2)}%)이다.
+
+- 원본 MBR 중심·yaw·h를 사용하고 w와 d 각각 90~100%를 2.5% 간격으로 시험했다. 원본 폴리곤과 IoU ≥ 0.80이고, 기존 통과 박스와 앞서 뽑힌 제안 박스를 포함한 ARCH-4 안전 검사를 통과한 최대 면적 후보만 센다.
+- 추가 후보 집계에는 ARCH-3의 21m 이상·유리 플래그·흥례문 제외를 적용했고, 유리 해시가 적용되는 높이 20~21m 미만 구간의 용도 3·7은 일괄 제외했다. 예상 합계의 기준선은 기존 ARCH-4 통과 건수다. GLB 제작 후 실제 지형과 시각 정합을 검증한다.
+- 모든 제안의 \`body\`는 바닥 중심 원점, +Y 위, X 긴 변, 앞면 +Z인 1×1×1 정규화 박스다. 몸체 스케일은 (w,h,d)다. \`roof\`의 지붕 높이는 미터 단위 설계값이며 y=h에 두고 (w,1,d)로 스케일한다. 몸체와 지붕은 평면 경계 안에 두며, 합계 300 삼각형 이하와 단일 \`arch_vc\` 머티리얼, ARCH-2b 공용 아틀라스를 적용한다.
+- 치수 표는 추가 후보가 있는 경우 적합 박스의 중앙값을 표시한다. 후보가 없으면 잔여 군집의 원본 중앙값을 표시한다. JSON에는 원본 분포와 적합 박스 분포(p10/p50/p90)를 따로 담았다. 모든 항목은 \`status: "proposed"\`이며 GLB·활성 인스턴스 배정은 이후 모델 제작 단계에서 다룬다.
+
+| ID | 아키타입 | 잔여 군집 동수 | 중앙 w×d×h (m) | 몸체 | 지붕형·높이 | 층고 / 창 비율 / 1층 | 외벽 sRGB 팔레트 | 추가 후보 (전체 비율) |
+| ---: | --- | ---: | --- | --- | --- | --- | --- | ---: |
+${proposalRows.join('\n')}
+
+### 자치구별 커버리지
+
+| 자치구 | 전체 | ARCH-4 통과 | 잔여 | 예상 추가 (구 내 증가폭) | 예상 합계 비율 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+${districtRows.join('\n')}
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });

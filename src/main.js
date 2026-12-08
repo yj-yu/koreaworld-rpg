@@ -221,6 +221,7 @@ let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
+let streetProps = []; // [B7·BLDG-A5o] 거리 소품 8종(전봇대·간판·실외기·옥상·첨탑·화분·입간판·동 번호, 지연 청크) — 순서 = update 순서 = 공용 프레임 예산 우선순위, __game getter는 번들이 붙임
 let busStopsReal = null;
 let rooftopsReal = null, rooftopsPromise = null;
 let univOnline = null;
@@ -367,6 +368,9 @@ async function ensureTraffic() {
       streetlightsReal = createStreetlights({
         scene, manifest, heightAt, coverAt, streamer, coll,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      import('./street-props-bundle.js').then(({ createAllStreetProps }) => { // [B7] 거리 소품 지연 청크 1개 — [BLDG-A5o] 생성·getter는 번들에서(totalJS 절감)
+        streetProps = createAllStreetProps({ scene, manifest, heightAt, streamer, coll, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive }, window.__game);
       });
       busStopsReal = createBusStops({
         scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
@@ -771,18 +775,19 @@ function roofHop(roof) {
 }
 
 // [FUN-07] 옥상 물탱크 정복: 처음 올라선 물탱크마다 1개(위치 키로 구분, 최대 500개 저장)
+// [BLDG-C33] 한옥 지붕 밟기: 기와 한옥 지붕(워커 gw)도 같은 규칙으로 따로 모음(seoulworld.giwa.v1) — 처음 밟은 한옥 지붕마다 1채
 const TANK_KEY = 'seoulworld.tanks.v1';
-let tanks = null;
+const stores = {};
 function tankCheck() {
-  const b = coll.lastRoof;
-  if (!b?.tank) return;
-  if (!tanks) tanks = loadStore(TANK_KEY, true);
+  const b = coll.lastRoof, g = b?.gw, K = g ? 'seoulworld.giwa.v1' : TANK_KEY, s = g ? '🏯 한옥 지붕' : '🛢️ 물탱크';
+  if (!b?.tank && !g) return;
+  const tanks = stores[K] ||= loadStore(K, true);
   const key = Math.round(b.x0) + ',' + Math.round(b.z0);
   if (tanks.includes(key)) return;
   tanks.push(key);
   if (tanks.length > 500) tanks.shift();
-  try { localStorage.setItem(TANK_KEY, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
-  toast(tanks.length % 10 ? `🛢️ 물탱크 정복! · ${tanks.length}개째` : `🛢️🎉 물탱크 ${tanks.length}개 돌파!`);
+  try { localStorage.setItem(K, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
+  toast(tanks.length % 10 ? `${s} 정복! · ${tanks.length}개째` : `${s} ${tanks.length}개 돌파! 🎉`);
 }
 
 // [FUN-06] 야경 명당: 밤 TOD에 근거리(Near 청크) 기본 건물 중 창 수(점등 창 기대값 비례)가 가장 많은 건물 옥상에 처음 오르면 도장
@@ -821,7 +826,7 @@ function getRoofProgress() {
     roofs: roofStamps ??= loadStore(ROOF_STAMP_KEY),
     titles: roofTitles ??= loadStore(ROOF_TITLE_KEY),
     hopBest: hopBest ??= loadRoofHopBest(),
-    tankN: (tanks ??= loadStore(TANK_KEY, true)).length,
+    tankN: (stores[TANK_KEY] ||= loadStore(TANK_KEY, true)).length, // [BLDG-A5bv] 병합: 통합본은 tanks 변수 대신 stores[키](C33 한옥과 공용)
   };
 }
 
@@ -874,13 +879,14 @@ function updateWalk(dt) {
   const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
   const g = roof > terrain ? roof : terrain;
   const wasAir = !st.onGround;
-  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m)
+  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m) · [BLDG-C39] 한옥 기와지붕(gw) 위도 같은 도약 — 북촌 지붕 건너뛰기(놀이 규칙, 실물 근거 아님)
   // [FUN-10] 아파트 발코니 디딤판 띠(벽~0.6m) 안에서 3.6m 안쪽 위층 난간이 있으면 외벽 오르기 도약 12(최고점 3.6m)
-  if (keys.has('Space') && st.onGround) { st.vy = g === roof && coll.lastRoof?.tank ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 6; st.onGround = false; }
+  // [FUN-58] 지면 점프 6 → 7(최고 0.9 → 1.225m — 1.5m 골목 담 윗면 착지 가능 최소 6.33 위)
+  if (keys.has('Space') && st.onGround) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 7; st.onGround = false; } // [BLDG-A5bv] 병합: 물탱크·gw 10 · FUN-10 디딤판 12 · 그 밖 FUN-58 7
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof) recordRoofLanding(roof, terrain);
+    if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain); // [FUN-58] 지면 2m 미만 착지(골목 담 1.5m)는 옥상 콤보·도장·물탱크·야경 판정 제외(담 조각 사이 점프 콤보 부풀리기 방지) — 콤보를 끊지도 않음 · [BLDG-A5bv] 병합: main recordRoofLanding으로
     if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
@@ -969,8 +975,20 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
       zeroHitch.updateLabels(labels, camera, true);
     }
   }
+  // [BLDG-A5ca] 대조 촬영은 스트리밍이 끝난 화면이어야 한다: ensureInitial은 시작 링만 기다려 중거리 청크·간판이 촬영 뒤 프레임에 커밋되면
+  //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
+  //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
+  //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  let settled = 0;
+  for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
+    streamer.update(st.pos, null, true, camera);
+    streamer.flushCommits(0);
+    const s = streamer.stats(), z = s.zeroHitch;
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    if (settled < 2) await new Promise(r => setTimeout(r, 50));
+  }
   const ground = heightAt(x, z);
-  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut };
+  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut, settled: settled > 1 };
 }
 function shotBlocked(x, z, eye) {
   const eyeY = heightAt(x, z) + eye;
@@ -1227,6 +1245,7 @@ function loop() {
   landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
+  for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
   busStopsReal?.update(dt, st.pos, env.tod);
   rooftopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
@@ -1254,6 +1273,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     zones.update(st.pos);
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
+    for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
     busStopsReal?.update(dt, st.pos, env.tod);
     rooftopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);

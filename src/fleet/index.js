@@ -213,7 +213,7 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     const hB = heightAt(c.pos.x - fx * halfL, c.pos.z - fz * halfL);
     const hL = heightAt(c.pos.x - rx * halfW, c.pos.z - rz * halfW);
     const hR = heightAt(c.pos.x + rx * halfW, c.pos.z + rz * halfW);
-    const tgtY = (hF + hB + hL + hR) * 0.25;
+    const tgtY = (hF + hB + hL + hR) * 0.25 + 0.09;
     c.pos.y = Math.max(tgtY - 0.12, c.pos.y + (tgtY - c.pos.y) * Math.min(1, dt * 18));
     const damp = Math.min(1, dt * 11);
     c.pitch += (Math.atan2(hF - hB, halfL * 2) - c.pitch) * damp;
