@@ -56,6 +56,21 @@ if (!Array.isArray(GLASS) || !WALL[0]) throw new Error('워커 팔레트 형식�
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const toByte = v => Math.max(0, Math.min(255, Math.round(v * HLOD_DIM * 255)));
 
+// 실측 건물색 레지스트리(public/data/building-colors.json) 반영 — 원거리 HLOD에서도 에그옐로우·교보타워 등 실제 외벽색 유지
+const bcPath = path.join(ROOT, 'public/data/building-colors.json');
+const BLDG_COL = fs.existsSync(bcPath)
+  ? (JSON.parse(fs.readFileSync(bcPath, 'utf8')).buildings || []).map(b => {
+      const rgb = [1, 3, 5].map(o => parseInt(b.wall.slice(o, o + 2), 16) / 255);
+      const rad = b.r || 18;
+      return [
+        (b.lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
+        -(b.lat - 37.5665) * 110950,
+        rad * rad,
+        rgb,
+      ];
+    })
+  : [];
+
 const oldBuf = ab(path.join(CD, 'hlod.bin'));
 const blocks = decodeHLOD(oldBuf);
 
@@ -78,7 +93,7 @@ function centers(tx, tz) {
   return v;
 }
 
-let matched = 0, unmatched = 0, changed = 0;
+let matched = 0, unmatched = 0, changed = 0, ovCount = 0;
 const out = blocks.map(b => {
   let best = null, bd = MATCH_R;
   for (const c of centers(Math.floor(b.cx / CHUNK_SIZE), Math.floor(b.cz / CHUNK_SIZE))) {
@@ -88,9 +103,20 @@ const out = blocks.map(b => {
   }
   if (!best) { unmatched++; return b; }
   matched++;
-  const o = best.o, glass = !(o.flags & BFLAG_FILL) && procGlass(o.flags, o.k, o.h, rnd(Math.round(best.cz * 5), Math.round(best.cx * 2))); // [BLDG-C21b] 워커 glass와 같은 판정(궁궐 문 예외는 h≥16 HLOD 대상 밖)
-  const pal = glass ? GLASS : (WALL[o.k] || WALL[0]);
-  const c = pal[Math.floor(rnd(Math.round(best.cx * 3), Math.round(best.cz * 3)) * pal.length)];
+  const o = best.o;
+  const ov = !(o.flags & BFLAG_FILL) && BLDG_COL.find(e => (best.cx - e[0]) ** 2 + (best.cz - e[1]) ** 2 < e[2]);
+  let c;
+  if (ov) {
+    ovCount++;
+    c = ov[3];
+  } else {
+    const r2 = rnd(Math.round(best.cz * 5), Math.round(best.cx * 2));
+    const glass = !(o.flags & BFLAG_FILL) && procGlass(o.flags, o.k, o.h, r2); // [BLDG-C21b] 워커 glass와 같은 판정(궁궐 문 예외는 h≥16 HLOD 대상 밖)
+    const pal = glass ? GLASS : (WALL[o.k] || WALL[0]);
+    const tw = (rnd(Math.round(best.cx * 17), Math.round(best.cz * 19)) - 0.5) * -0.04;
+    const tv0 = 0.93 + r2 * 0.14;
+    c = pal[Math.floor(rnd(Math.round(best.cx * 3), Math.round(best.cz * 3)) * pal.length)].map((v, i) => Math.min(1, Math.max(0, v * tv0 + (i - 1) * tw)));
+  }
   const nb = { ...b, r: toByte(c[0]), g: toByte(c[1]), b: toByte(c[2]) };
   if (nb.r !== b.r || nb.g !== b.g || nb.b !== b.b) changed++;
   return nb;
