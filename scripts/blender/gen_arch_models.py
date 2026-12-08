@@ -9,6 +9,8 @@ scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GL
     엔진은 (w, 1, d)로만 스케일하고 y = h에 놓는다. extras.roofH = 지붕 최고 높이(m), extras.scaleY = false.
   - 머티리얼 1개(정점색, 선형 RGB) 공유: 몸체는 밝은 중성색(인스턴스 외벽 팔레트 곱셈용), 기단·상가·지붕은 고정 톤.
   - 아키타입당 삼각형 ≤ 300.
+  - [ARCH-2c] 커버리지 상위 5개(ID 1~5)는 변형 3종씩 `<id>_v<k>.glb`(같은 아틀라스·머티리얼·계약)를 추가로 내고,
+    building-archetypes.json의 해당 아키타입에 `variants`(k = 0 기본 포함)와 최상위 `variantSelect`(건물 해시 선택 규칙)를 기록한다.
   - [ARCH-2b] 공용 창 패턴 아틀라스 `atlas.png`(1024², 4×4 셀) 1장을 20종이 공유한다. RGB = 주간 색(창틀·유리,
     벽은 흰색이라 정점색을 곱함), A = 야간 발광 마스크(0 = 벽, 0.5~1 = 창 유리, (A−0.5)×2 = 창별 난수).
     TEXCOORD_0은 패턴 셀 선택용: 면 네 모서리를 해당 셀의 안쪽 영역에 펼친다(미리보기·폴백).
@@ -17,7 +19,7 @@ scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GL
 치수·지붕형은 ARCH-1 군집 중앙값과 서울 저층 주거 일반 형태의 절차적 추정(실측 아님).
 
 Usage:
-  blender --background --factory-startup --python scripts/blender/gen_arch_models.py [-- --render out.png [--ids 1-8|9-20|3,5] [--night]]
+  blender --background --factory-startup --python scripts/blender/gen_arch_models.py [-- --render out.png [--ids 1-8|9-20|3,5] [--variants] [--night]]
 """
 import json
 import math
@@ -353,9 +355,9 @@ def entrance(m, x=0.0, wdt=0.22, z=0.30):
     m.quad((x - wdt * 0.35, -0.5005, 0.0), (x + wdt * 0.35, -0.5005, 0.0), (x + wdt * 0.35, -0.5005, z), (x - wdt * 0.35, -0.5005, z), SHOP, tile="door")
 
 
-def shopfront(m, z1=0.27):
+def shopfront(m, z1=0.27, faces=("s", "w", "e")):
     # 1층 상가 띠(앞면·좌우 면): 어두운 유리 면 + 간판 페시아(색은 셰이더/간판 시스템이 덮음)
-    for sides in ("s", "w", "e"):
+    for sides in faces:
         m.box(-0.5005, 0.5005, -0.5005, 0.5005, 0.0, z1, SHOP, top=False, sides=sides, tile="shop")
         m.box(-0.508, 0.508, -0.508, 0.508, z1, z1 + 0.05, FASCIA, top=False, bottom=True, sides=sides)
 
@@ -561,6 +563,130 @@ ARCHES = [
 ]
 
 
+# ── [ARCH-2c] 반복감 제거 변형 (커버리지 상위 5개 × 3종) ─────────────────
+def ac_units(m, spots):
+    """옥상 실외기·설비 박스(정규화 x,y 중심, 미터 높이)."""
+    for (cx, cy) in spots:
+        m.box(cx - 0.04, cx + 0.04, cy - 0.03, cy + 0.03, 0.08, 0.75, PENT)
+
+
+def billboard(m, x0, x1, y, h=3.2):
+    """옥상 간판 프레임(얇은 판 + 기둥 2) — 면 무늬는 solid, 색은 간판 시스템이 덮음."""
+    m.box(x0, x1, y - 0.006, y + 0.006, 1.2, h, FASCIA, top=True)
+    for x in (x0 + 0.03, x1 - 0.05):
+        m.box(x, x + 0.02, y - 0.004, y + 0.004, 0.0, 1.2, FRAME_DK, top=False)
+
+
+def v1_1(b, r):  # ID1 변형1: 옥탑 왼쪽 뒤 + 물탱크 2, 현관 왼쪽
+    body_common(b); entrance(b, x=-0.3)
+    return roof_flat(r, pent=[(-0.42, -0.12, 0.05, 0.42, 2.6)], tank=[(0.3, -0.25, 0.06, 1.2), (0.3, 0.25, 0.06, 1.2)])
+
+def v1_2(b, r):  # ID1 변형2: 1층 상가(근린생활) + 옥탑 중앙
+    body_common(b, plinth=0.02); shopfront(b, z1=0.36, faces=("s",)); entrance(b, x=0.38, wdt=0.12, z=0.36)
+    return roof_flat(r, pent=[(-0.15, 0.15, 0.0, 0.38, 2.6)])
+
+def v1_3(b, r):  # ID1 변형3: 발코니 띠 + 옥탑 없음, 실외기 3
+    body_common(b); balcony_bands(b, 3); entrance(b)
+    ac_units(r, [(-0.3, 0.3), (0.0, 0.3), (0.3, 0.3)])
+    return roof_flat(r)
+
+def v2_1(b, r):  # ID2 변형1: 필로티 대칭(현관 왼쪽, 옥탑 오른쪽, 탱크 왼쪽)
+    body_common(b, plinth=0.04)
+    b.quad((-0.42, -0.5006, 0.04), (0.42, -0.5006, 0.04), (0.42, -0.5006, 0.26), (-0.42, -0.5006, 0.26), SHOP)
+    entrance(b, x=-0.3, wdt=0.16, z=0.26)
+    return roof_flat(r, pent=[(0.12, 0.42, 0.05, 0.42, 2.6)], tank=[(-0.3, 0.25, 0.07, 1.3)])
+
+def v2_2(b, r):  # ID2 변형2: 필로티 대신 1층 상가 + 옥탑 중앙 + 탱크
+    body_common(b, plinth=0.02); shopfront(b, z1=0.3); entrance(b, x=0.38, wdt=0.12, z=0.3)
+    return roof_flat(r, pent=[(-0.15, 0.15, 0.05, 0.42, 2.6)], tank=[(0.32, 0.3, 0.06, 1.2)])
+
+def v2_3(b, r):  # ID2 변형3: 발코니 띠 + 옥탑 2
+    body_common(b); balcony_bands(b, 3); entrance(b, x=0.0, wdt=0.16)
+    return roof_flat(r, pent=[(-0.42, -0.2, 0.05, 0.42, 2.6), (0.2, 0.42, 0.05, 0.42, 2.6)])
+
+def v3_1(b, r):  # ID3 변형1: 앞면 상가 + 4면 층 띠, 커튼월 상층, 옥상 냉각탑
+    body_common(b, plinth=0.02); shopfront(b, z1=0.24, faces=("s",)); floor_bands(b, 4)
+    return roof_flat(r, parapet=1.1, tank=[(0.25, 0.2, 0.09, 2.2)], pent=[(-0.4, -0.15, 0.05, 0.4, 3.0)])
+
+def v3_2(b, r):  # ID3 변형2: 주상복합(상가 3면 + 주거 상층) + 옥탑 2 + 탱크
+    body_common(b, plinth=0.02); shopfront(b, z1=0.24)
+    return roof_flat(r, pent=[(-0.4, -0.2, 0.0, 0.4, 2.8), (0.2, 0.4, 0.0, 0.4, 2.8)], tank=[(0.0, 0.3, 0.06, 1.2)])
+
+def v3_3(b, r):  # ID3 변형3: 상가 없음(업무) + 현관, 두꺼운 파라펫 + 옥상 간판 프레임
+    body_common(b, plinth=0.03); entrance(b, x=0.0, wdt=0.2, z=0.2)
+    billboard(r, -0.35, 0.35, -0.3)
+    return max(roof_flat(r, parapet=1.4, pent=[(0.1, 0.4, 0.05, 0.42, 3.0)]), 3.2)
+
+def v4_1(b, r):  # ID4 변형1: 현관 중앙 1, 옥탑 1 중앙 + 탱크 2
+    body_common(b); entrance(b, x=0.0, wdt=0.16)
+    return roof_flat(r, pent=[(-0.12, 0.12, 0.0, 0.38, 2.6)], tank=[(-0.35, 0.25, 0.05, 1.2), (0.35, 0.25, 0.05, 1.2)])
+
+def v4_2(b, r):  # ID4 변형2: 발코니 띠 4단 + 옥탑 2 뒤쪽
+    body_common(b); balcony_bands(b, 4); entrance(b, x=-0.2, wdt=0.14); entrance(b, x=0.25, wdt=0.14)
+    return roof_flat(r, pent=[(-0.4, -0.18, 0.12, 0.45, 2.6), (0.18, 0.4, 0.12, 0.45, 2.6)])
+
+def v4_3(b, r):  # ID4 변형3: 1층 상가 + 옥탑 1 + 실외기
+    body_common(b, plinth=0.02); shopfront(b, z1=0.27); entrance(b, x=0.4, wdt=0.1, z=0.27)
+    ac_units(r, [(-0.3, -0.3), (-0.15, -0.3)])
+    return roof_flat(r, pent=[(0.1, 0.38, 0.0, 0.4, 2.6)])
+
+def v5_1(b, r):  # ID5 변형1: 적갈 박공
+    body_common(b); entrance(b, x=0.15)
+    return roof_gable(r, 1.8, col=TILE_RED)
+
+def v5_2(b, r):  # ID5 변형2: 평지붕 파라펫 + 옥탑, 발코니 띠
+    body_common(b); balcony_bands(b, 3); entrance(b, x=-0.15)
+    return roof_flat(r, pent=[(0.1, 0.4, 0.0, 0.4, 2.6)])
+
+def v5_3(b, r):  # ID5 변형3: 낮은 모임지붕 + 1층 상가
+    body_common(b, plinth=0.02); shopfront(b, z1=0.36, faces=("s",))
+    return roof_hip(r, 1.4)
+
+# (ID, k, 함수, roofType, 외벽 패턴(None = 기본), 설명)
+VARIANTS = [
+    (1, 1, v1_1, "flat-parapet", None, "옥탑 왼쪽 뒤 + 물탱크 2"),
+    (1, 2, v1_2, "flat-parapet", None, "1층 상가 + 옥탑 중앙"),
+    (1, 3, v1_3, "flat-parapet", "res-b", "발코니 띠 + 실외기 3(옥탑 없음)"),
+    (2, 1, v2_1, "flat-parapet", None, "필로티 대칭 배치"),
+    (2, 2, v2_2, "flat-parapet", "res-a", "1층 상가(필로티 없음) + 옥탑 중앙"),
+    (2, 3, v2_3, "flat-parapet", "res-a", "발코니 띠 + 옥탑 2"),
+    (3, 1, v3_1, "flat-parapet", "office-grid", "앞면 상가 + 층 띠 + 냉각탑"),
+    (3, 2, v3_2, "flat-parapet", "res-b", "주상복합(상가 3면 + 주거 상층)"),
+    (3, 3, v3_3, "flat-parapet", "office-ribbon", "상가 없음 + 옥상 간판 프레임"),
+    (4, 1, v4_1, "flat-parapet", None, "현관 1 + 옥탑 중앙 + 탱크 2"),
+    (4, 2, v4_2, "flat-parapet", "res-b", "발코니 띠 4단 + 옥탑 2 뒤쪽"),
+    (4, 3, v4_3, "flat-parapet", None, "1층 상가 + 옥탑 1 + 실외기"),
+    (5, 1, v5_1, "gable", None, "적갈 박공"),
+    (5, 2, v5_2, "flat-parapet", None, "평지붕 + 옥탑 + 발코니 띠"),
+    (5, 3, v5_3, "hip", "res-a", "낮은 모임지붕 + 1층 상가"),
+]
+VARIANT_SELECT = {
+    "key": "건물 해시 h = fnv1a32(`${tx}_${tz}_${index}`) (청크 좌표·청크 내 건물 순번)",
+    "rule": "variants[h % variants.length] — k = 0은 기본 모델(<id>.glb)",
+    "owner": "scripts/blender/gen_arch_models.py (ARCH-2c)",
+}
+
+
+def write_variants(stats, path):
+    """(정수 값은 JS JSON.stringify와 같게 정수로 기록 — cluster-buildings.mjs --check 바이트 일치)
+    building-archetypes.json의 해당 아키타입에 variants 목록과 최상위 variantSelect를 기록(나머지 필드 그대로)."""
+    with open(path, encoding="utf-8") as f:
+        cat = json.load(f)
+    by = {}
+    for s in stats:
+        by.setdefault(s["id"], []).append(s)
+    for a in cat["archetypes"]:
+        lst = sorted(by.get(a["id"], []), key=lambda s: s["k"])
+        if len(lst) <= 1:
+            a.pop("variants", None)
+            continue
+        a["variants"] = [{"k": s["k"], "model": "models/arch/" + s["file"], "wallTile": s["wallTile"], "roofType": s["roofType"],
+                          "roofH": (int(s["roofH"]) if float(s["roofH"]).is_integer() else s["roofH"]), "tris": s["tris"], "note": s["note"]} for s in lst]
+    cat["variantSelect"] = VARIANT_SELECT
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(cat, indent=2, ensure_ascii=False) + "\n")
+
+
 QUAD_ST = [(0, 0), (1, 0), (1, 1), (0, 1)]
 TRI_ST = [(0, 0), (1, 0), (0.5, 1)]
 
@@ -637,21 +763,25 @@ def attach_atlas(path, wall_tile):
         f.write(out)
 
 
-def build(aid, fn, kind):
+def build(aid, fn, kind, vk=0, wall=None, note="기본"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = make_material()
     b, r = Mesh(), Mesh()
     roof_h = fn(b, r)
     tris = b.tris() + r.tris()
-    assert tris <= TRI_MAX, f"arch {aid}: {tris} tris > {TRI_MAX}"
-    ob_b = to_object("body", b, mat, ARCH_WALL_TILE[aid])
+    assert tris <= TRI_MAX, f"arch {aid} v{vk}: {tris} tris > {TRI_MAX}"
+    wall = wall or ARCH_WALL_TILE[aid]
+    ob_b = to_object("body", b, mat, wall)
     ob_r = to_object("roof", r, mat)
     ob_r.location = (0, 0, 1.0)  # 몸체 상단 (export_yup → glTF y = 1)
     ob_r["roofH"] = round(roof_h, 3)
     ob_r["scaleY"] = False
     ob_r["roofType"] = kind
     ob_b["archetype"] = aid
-    path = os.path.join(OUT_DIR, f"{aid}.glb")
+    if vk:
+        ob_b["variant"] = vk
+    fname = f"{aid}.glb" if vk == 0 else f"{aid}_v{vk}.glb"
+    path = os.path.join(OUT_DIR, fname)
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_yup=True,
@@ -659,8 +789,8 @@ def build(aid, fn, kind):
         export_materials='EXPORT', export_extras=True, export_cameras=False,
         export_lights=False, export_animations=False, export_apply=False,
     )
-    attach_atlas(path, ARCH_WALL_TILE[aid])
-    return {"id": aid, "wallTile": ARCH_WALL_TILE[aid], "tris": tris, "bodyTris": b.tris(), "roofTris": r.tris(), "roofH": round(roof_h, 3),
+    attach_atlas(path, wall)
+    return {"id": aid, "k": vk, "file": fname, "note": note, "wallTile": wall, "tris": tris, "bodyTris": b.tris(), "roofTris": r.tris(), "roofH": round(roof_h, 3),
             "roofType": kind, "bytes": os.path.getsize(path)}
 
 
@@ -747,7 +877,7 @@ def render(out_png, stats, dims, night=False):
     for i, s in enumerate(stats):
         w, d, h = dims[s["id"]]
         gx, gy = (i % cols) * cell, (i // cols) * cell  # rows×4 격자, 각 칸 중심에 배치
-        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_DIR, f"{s['id']}.glb"))
+        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_DIR, s["file"]))
         for ob in list(bpy.context.selected_objects):
             if ob.type != 'MESH':
                 continue
@@ -773,9 +903,9 @@ def render(out_png, stats, dims, night=False):
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
     cam_d = bpy.data.cameras.new("cam"); cam_d.lens = 28
     cam = bpy.data.objects.new("cam", cam_d); bpy.context.collection.objects.link(cam)
-    cx, cy = (cols - 1) * cell / 2, (rows - 1) * cell / 2
+    cx, cy = (cols - 1) * cell / 2, (rows - 1) * cell / 2 - (0.45 * cell if rows > 3 else 0.0)
     pitch = math.radians(32.5 if rows <= 2 else 50.0)  # 3단 격자는 고층에 가리지 않게 더 내려다봄
-    dist = 1.04 * cols * cell
+    dist = 1.04 * cols * cell * (1.0 if rows <= 3 else rows / 3.4)  # 5단(변형 격자)은 뒤로 물러남
     cam.location = (cx, cy - dist * math.cos(pitch), dist * math.sin(pitch))
     cam.rotation_euler = (Vector((cx, cy, 4 * cell / 26)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
     sc.camera = cam
@@ -796,8 +926,16 @@ if __name__ == "__main__":
     print("ATLAS bytes", build_atlas(OUT_DIR))
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     stats = [build(aid, fn, kind) for aid, fn, kind in ARCHES]
-    for s in stats:
+    vstats = [build(aid, fn, kind, vk, wall, note) for aid, vk, fn, kind, wall, note in VARIANTS]
+    for s in stats + vstats:
         print("ARCH", s)
+    # 저장소 출력일 때만 카탈로그에 기록(ARCH_OUT 재현 검사 때는 출력 폴더에 사본)
+    cat_path = os.path.join(ROOT, "public", "data", "building-archetypes.json")
+    if os.environ.get("ARCH_OUT"):
+        import shutil
+        shutil.copy(cat_path, os.path.join(OUT_DIR, "building-archetypes.json"))
+        cat_path = os.path.join(OUT_DIR, "building-archetypes.json")
+    write_variants(stats + vstats, cat_path)
     if "--render" in argv:
         cat = json.load(open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8"))
         dims = {a["id"]: (a["stats"]["w"]["p50"], a["stats"]["d"]["p50"], a["stats"]["h"]["p50"]) for a in cat["archetypes"]}
@@ -805,4 +943,7 @@ if __name__ == "__main__":
         if "--ids" in argv:
             spec = argv[argv.index("--ids") + 1]
             ids = set(range(int(spec.split("-")[0]), int(spec.split("-")[1]) + 1)) if "-" in spec else {int(x) for x in spec.split(",")}
-        render(os.path.abspath(argv[argv.index("--render") + 1]), [s for s in stats if s["id"] in ids], dims, night="--night" in argv)
+        pick = [s for s in stats if s["id"] in ids]
+        if "--variants" in argv:  # 상위 5개: 행마다 기본 + 변형 3
+            pick = sorted([s for s in stats + vstats if s["id"] in ids and s["id"] <= 5], key=lambda s: (s["id"], s["k"]))
+        render(os.path.abspath(argv[argv.index("--render") + 1]), pick, dims, night="--night" in argv)

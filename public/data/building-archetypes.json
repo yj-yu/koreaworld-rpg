@@ -501,6 +501,44 @@
           "chunk": "c_-10_13.bin",
           "index": 72
         }
+      ],
+      "variants": [
+        {
+          "k": 0,
+          "model": "models/arch/1.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 76,
+          "note": "기본"
+        },
+        {
+          "k": 1,
+          "model": "models/arch/1_v1.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 140,
+          "note": "옥탑 왼쪽 뒤 + 물탱크 2"
+        },
+        {
+          "k": 2,
+          "model": "models/arch/1_v2.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 82,
+          "note": "1층 상가 + 옥탑 중앙"
+        },
+        {
+          "k": 3,
+          "model": "models/arch/1_v3.glb",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 0.9,
+          "tris": 116,
+          "note": "발코니 띠 + 실외기 3(옥탑 없음)"
+        }
       ]
     },
     {
@@ -625,6 +663,44 @@
           "district": "중랑구",
           "chunk": "c_19_-4.bin",
           "index": 954
+        }
+      ],
+      "variants": [
+        {
+          "k": 0,
+          "model": "models/arch/2.glb",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 110,
+          "note": "기본"
+        },
+        {
+          "k": 1,
+          "model": "models/arch/2_v1.glb",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 110,
+          "note": "필로티 대칭 배치"
+        },
+        {
+          "k": 2,
+          "model": "models/arch/2_v2.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 126,
+          "note": "1층 상가(필로티 없음) + 옥탑 중앙"
+        },
+        {
+          "k": 3,
+          "model": "models/arch/2_v3.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 106,
+          "note": "발코니 띠 + 옥탑 2"
         }
       ]
     },
@@ -751,6 +827,44 @@
           "chunk": "c_27_16.bin",
           "index": 217
         }
+      ],
+      "variants": [
+        {
+          "k": 0,
+          "model": "models/arch/3.glb",
+          "wallTile": "office-ribbon",
+          "roofType": "flat-parapet",
+          "roofH": 3,
+          "tris": 80,
+          "note": "기본"
+        },
+        {
+          "k": 1,
+          "model": "models/arch/3_v1.glb",
+          "wallTile": "office-grid",
+          "roofType": "flat-parapet",
+          "roofH": 3,
+          "tris": 136,
+          "note": "앞면 상가 + 층 띠 + 냉각탑"
+        },
+        {
+          "k": 2,
+          "model": "models/arch/3_v2.glb",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.8,
+          "tris": 122,
+          "note": "주상복합(상가 3면 + 주거 상층)"
+        },
+        {
+          "k": 3,
+          "model": "models/arch/3_v3.glb",
+          "wallTile": "office-ribbon",
+          "roofType": "flat-parapet",
+          "roofH": 3.2,
+          "tris": 102,
+          "note": "상가 없음 + 옥상 간판 프레임"
+        }
       ]
     },
     {
@@ -876,6 +990,44 @@
           "chunk": "c_-11_20.bin",
           "index": 443
         }
+      ],
+      "variants": [
+        {
+          "k": 0,
+          "model": "models/arch/4.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 100,
+          "note": "기본"
+        },
+        {
+          "k": 1,
+          "model": "models/arch/4_v1.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 140,
+          "note": "현관 1 + 옥탑 중앙 + 탱크 2"
+        },
+        {
+          "k": 2,
+          "model": "models/arch/4_v2.glb",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 130,
+          "note": "발코니 띠 4단 + 옥탑 2 뒤쪽"
+        },
+        {
+          "k": 3,
+          "model": "models/arch/4_v3.glb",
+          "wallTile": "res-a",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 114,
+          "note": "1층 상가 + 옥탑 1 + 실외기"
+        }
       ]
     },
     {
@@ -1000,6 +1152,44 @@
           "district": "중구",
           "chunk": "c_5_0.bin",
           "index": 178
+        }
+      ],
+      "variants": [
+        {
+          "k": 0,
+          "model": "models/arch/5.glb",
+          "wallTile": "res-b",
+          "roofType": "hip",
+          "roofH": 2,
+          "tris": 40,
+          "note": "기본"
+        },
+        {
+          "k": 1,
+          "model": "models/arch/5_v1.glb",
+          "wallTile": "res-b",
+          "roofType": "gable",
+          "roofH": 1.92,
+          "tris": 50,
+          "note": "적갈 박공"
+        },
+        {
+          "k": 2,
+          "model": "models/arch/5_v2.glb",
+          "wallTile": "res-b",
+          "roofType": "flat-parapet",
+          "roofH": 2.6,
+          "tris": 96,
+          "note": "평지붕 + 옥탑 + 발코니 띠"
+        },
+        {
+          "k": 3,
+          "model": "models/arch/5_v3.glb",
+          "wallTile": "res-a",
+          "roofType": "hip",
+          "roofH": 1.4,
+          "tris": 32,
+          "note": "낮은 모임지붕 + 1층 상가"
         }
       ]
     },
@@ -2878,5 +3068,10 @@
         }
       ]
     }
-  ]
+  ],
+  "variantSelect": {
+    "key": "건물 해시 h = fnv1a32(`${tx}_${tz}_${index}`) (청크 좌표·청크 내 건물 순번)",
+    "rule": "variants[h % variants.length] — k = 0은 기본 모델(<id>.glb)",
+    "owner": "scripts/blender/gen_arch_models.py (ARCH-2c)"
+  }
 }

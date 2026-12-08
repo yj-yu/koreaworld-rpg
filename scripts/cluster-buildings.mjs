@@ -501,6 +501,16 @@ for (const [source, { tx, tz, rows }] of instancesByChunk) {
 for (const file of fs.readdirSync(instanceDir)) {
   if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
 }
+// [ARCH-2c] variants·variantSelect는 scripts/blender/gen_arch_models.py가 소유한다. 재군집 때 같은 ID의 값을 그대로 보존.
+{
+  const prevFile = path.join(dataDir, 'building-archetypes.json');
+  if (fs.existsSync(prevFile)) {
+    const prev = JSON.parse(fs.readFileSync(prevFile, 'utf8'));
+    const byId = new Map((prev.archetypes || []).map(a => [a.id, a.variants]));
+    for (const a of catalog.archetypes) if (byId.get(a.id)) a.variants = byId.get(a.id);
+    if (prev.variantSelect) catalog.variantSelect = prev.variantSelect;
+  }
+}
 write(path.join(dataDir, 'building-archetypes.json'), JSON.stringify(catalog, null, 2) + '\n');
 write(path.join(mapDir, 'assignments.bin'), assignments);
 write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');
