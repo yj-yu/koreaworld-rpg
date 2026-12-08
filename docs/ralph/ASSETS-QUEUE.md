@@ -31,16 +31,16 @@
    - `npm run perf`
    - 전부 통과 후 이 파일의 완료 항목을 `[x]`로 바꾸고 하단 `진행 로그`에 1줄 추가.
 
-## 기구축 3D 자산 레지스트리 (중복 제작 금지)
-- **히어로 랜드마크 22거점 (`src/landmarks/index.js` · `SEOUL_HERO_LANDMARKS`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae`, `sungnyemun`, `heunginjimun`, `dokripmun`, `gocheok-dome`, `peace-gate`, `botanic-greenhouse`
-- **히어로 랜드마크 25거점 (`src/landmarks/index.js` · `SEOUL_HERO_LANDMARKS`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae`, `sungnyemun`, `heunginjimun`, `dokripmun`, `gocheok-dome`, `peace-gate`, `cgp-gate`, `seoul-forest`, `daehanmun`, `seokjojeon`
-- **특화 대학 캠퍼스 4곳 (`src/zones.js` · `public/zones/`)**: 서울대(`gwanak-rpg`), 서울과기대(`seoultech-rpg`), 서울시립대(`UOS-rpg`), 한체대(`knsu-rpg`)
-- **공용 3D 인프라**: 한강 27교량(`src/hanriver.js`), 지하철 50역 캐노피·승강장(`src/subway.js`), 한양도성 타임머신 홀로그램 성문(`src/quests/index.js` — 상시 실물 랜드마크 추가 시 타임머신 ON일 때 겹침 여부 확인), 아바타 84파츠(`src/avatar/index.js`), Poly Haven PBR 9장(`docs/ASSETS.md`)
+## 기구축 3D 자산 레지스트리 (중복 제작 금지 — `public/data/world-static.json` 기준 35거점)
+- **히어로 랜드마크 28모델 / 35거점 (`src/landmarks/heroes/*.js` · `public/data/world-static.json`)**: `lotte-tower`, `namsan-tower`, `63-building`, `ifc-parc1`, `parc1`, `gwanghwamun`, `ddp`, `seoul-station`, `assembly`, `city-hall`, `sac`, `coex`, `jamsil-stadium`, `sebit`, `worldcup`, `cheongwadae`, `sungnyemun`, `heunginjimun`, `dokripmun`, `gocheok-dome`, `peace-gate`, `botanic-greenhouse`, `dream-forest-tower`, `hyperion`, `myeongdong-cathedral`, `daehanmun`, `seokjojeon`, `cgp-gate`, `seoul-forest`, `gangnam-stn`, `hongdae`
+- **특화 대학 캠퍼스 4곳 (`src/zones.js` · `public/zones/`)**: 서울대(`snu` / `gwanak-rpg`), 서울과기대(`seoultech` / `seoultech-rpg`), 서울시립대(`uos` / `UOS-rpg`), 한체대(`knsu` / `knsu-rpg`)
+- **공용 3D 인프라**: 한강 27교량·야간조명(`src/hanriver.js`), 지하철 50역 캐노피·승강장(`src/subway.js`), 한양도성 타임머신 홀로그램 성문(`src/quests/index.js`), 아바타 84파츠(`src/avatar/index.js`), Blender GLB 거리/공원/따릉이/수목 소품(`src/props/`), Poly Haven PBR 17장(`docs/ASSETS.md`)
+- **중요 계약 (JS-DIET 이후)**: 새 히어로 랜드마크는 반드시 `src/landmarks/heroes/<id>.js` 지연 청크 모듈로 분리하고, 메타데이터는 `public/data/world-static.json`의 `heroLandmarks`에 등록한다.
 
 ---
 
-## Phase 1 — 서울 랜드마크 Tier 2 히어로 모델 확장 (`src/landmarks/index.js`)
-> 기존 Top 15(20거점)과 동일한 7-PBR-버킷(`stone/glass/metal/heritage/accent/glow/dark`) + 2-Tier LOD + Cutaway/TOD 연동 유지.
+## Phase 1 — 서울 랜드마크 Tier 2 히어로 모델 확장 (완료)
+> 기존 Top 15 + Tier 2(A01~A10) 28개 히어로 모델 구축 완료.
 
 - [x] **A01** **숭례문(남대문, 중구 `37.55998, 126.97530`) & 흥인지문(동대문, 종로구 `37.571153, 127.009639`)** — 홍예문 보행 통과, 석축 기단 + 2층 우진각/팔작 기와지붕 + 야간 경관조명 (`far: false`)
 - [x] **A02** **독립문 (서대문구 현저동 `37.57242, 126.95957`)** — 화강석 개선문 아치 보행 통과, 현판·태극기 장식, 독립공원 광장 정합 (`far: false`)
@@ -55,11 +55,27 @@
 
 ---
 
-## Phase 2 — CC0 오픈소스 PBR · 거리/공원 소품 확장 (`docs/ASSETS.md` 연동)
-- [x] **A11** **Poly Haven CC0 추가 PBR 맵 (기와/화강석/수피)** — 512×512 WebP(추가 총량 `< 300 KiB`), `docs/ASSETS.md` SHA-256 등재, `heritage`/`stone` 랜드마크 버킷에 무-DrawCall 증가 연결 — **중복 금지: REALISM R01(feat/auto-realism)로 이미 구현됨, 재제작하지 않음**
-- [x] **A12** **서울 보도 소품 CC0 인스턴싱 팩 (가로등 · 버스정류장 쉘터 · 볼라드)** — `InstancedMesh` 공유(추가 Draw Call `<= 4`), 보도 스냅(차도 침범 `0건`), 야간 가로등 발광 연동 — **중복 금지: 가로등은 REALISM R02(src/props/streetlights.js)로 이미 구현됨, 쉘터·볼라드만 필요 시 별도 항목으로 재등록**
-- [x] **A13** **공원 조경 소품 (정자 · 벤치 · 안내판 · 따릉이 거치대)** — 기존 주요 공원 구역 한정 `InstancedMesh` 배치 및 LOD 컬링 — **중복 금지: REALISM R05(공원 조경)·R06(따릉이)에서 담당, 재제작하지 않음**
-- [ ] **A14** **전체 신규 3D 에셋·랜드마크 주간/노을/야간 `__game.shot()` 시각 회귀 + `dispose()` 메모리 누수 최종 감사**
+## Phase 2 — CC0 오픈소스 PBR · 거리/공원 소품 확장 (REALISM 통합 완료)
+- [x] **A11** **Poly Haven CC0 추가 PBR 맵 (기와/화강석/수피)** — **REALISM R01로 구현 완료**
+- [x] **A12** **서울 보도 소품 CC0 인스턴싱 팩** — **REALISM R02/R03/R04로 구현 완료**
+- [x] **A13** **공원 조경 소품 & 따릉이 거치대** — **REALISM R05/R06으로 구현 완료**
+- [ ] **A14** **전체 신규 3D 에셋·랜드마크 주간/노을/야간 `__game.shot()` 시각 회귀 + `dispose()` 메모리 누수 최종 감사** *(참고: `origin/feat/auto-3d-assets-2` `19fd6392` 커밋 통합 대기)*
+
+---
+
+## Phase 3 — 서울 랜드마크 Tier 3 히어로 모델 확장 (`src/landmarks/heroes/<id>.js` 지연 청크 · `public/data/world-static.json`)
+> 각 항목은 기존 35거점과 150m 이상 이격된 신규 랜드마크. `heroes/<id>.js` 독립 파일로 구현해 다중 로컬 서버 병렬 작업 시 파일 충돌 최소화.
+
+- [ ] **A15** **국립중앙박물관 (용산구 용산동6가 `37.52398, 126.98047`)** — 거대 화강석 수평 매스 + 열린마당 통경축 보행 통과 + 거울못 수면 반사 + 야간 열주 조명 (`far: true`)
+- [ ] **A16** **전쟁기념관 (용산구 용산동1가 `37.53655, 126.97714`)** — 좌우 반원형 회랑 열주 + 평화의 광장 + 6·25 상징 조형탑 + 야간 투광 (`far: false`)
+- [ ] **A17** **창덕궁 돈화문 · 인정전 (종로구 와룡동 `37.57785, 126.99105`)** — 2층 목조 정문(보행 통과) + 2단 월대 위 중층 팔작지붕 정전 + 전통 처마 야간 조명 (`far: false`)
+- [ ] **A18** **보신각 (종로구 관철동 `37.56978, 126.98369`)** — 종로 사거리 중층 목조 종루 + 범종 조형 + 기단 계단 + 야간 경관조명 (`far: false`)
+- [ ] **A19** **올림픽체조경기장 KSPO DOME (송파구 방이동 `37.51910, 127.12741`)** — 원형 케이블 서스펜션 돔 지붕 + 외주 경사 스트럿 + 야간 링 LED (`far: true`)
+- [ ] **A20** **상암 DMC 누리꿈스퀘어 · MBC 신사옥 (마포구 상암동 `37.58118, 126.89066`)** — 디지털 미디어 유리 파사드 + 상부 스카이브리지 + 야간 미디어 발광 (`far: true`)
+- [ ] **A21** **도곡 타워팰리스 3차 G동 (강남구 도곡동 `37.48825, 127.05379`)** — 69층(264m) 강남 남부 대표 초고층 주거 타워 + 크라운 야간 조명 + 원거리 스카이라인 LOD (`far: true`)
+- [ ] **A22** **노들섬 복합문화공간 (용산구 이촌동 `37.51763, 126.95817`)** — 한강 중앙 잔디마당 + 라이브하우스·서점 목재/적벽돌 매스 + 수변 데크 야간 등 (`far: false`)
+- [ ] **A23** **성수 아크로서울포레스트 · 갤러리아포레 (성동구 성수동1가 `37.54463, 127.04372`)** — 서울숲 북측 초고층 4동 스카이라인 타워군 (`far: true`, `seoul-forest` 거울연못과 450m+ 이격)
+- [ ] **A24** **은평한옥마을 삼각산금암미술관 · 진관사 일주문 (은평구 진관동 `37.64102, 126.93836`)** — 북한산 자락 전통 한옥 누각·산문 + 야간 처마 등 (`far: false`)
 
 ---
 
