@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { RFLAG_BRIDGE } from '../src/chunk-format.js';
-import { createInstanceSafety } from '../scripts/lib/arch-instance-safety.mjs';
+import { createInstanceSafety, instanceFootprintIoU } from '../scripts/lib/arch-instance-safety.mjs';
 
 const candidate = (x, z, offset = 0, yaw = 0) => ({ x, z, offset, yaw, w: 4, d: 2 });
 const rectangle = (x0, z0, x1, z1) => [x0, z0, x1, z0, x1, z1, x0, z1];
@@ -36,4 +36,10 @@ assert.equal(buildings.assess(candidate(34, 0, 2)), null);
 const replacements = createInstanceSafety([]);
 assert.equal(replacements.assess(candidate(0, 0)), null);
 assert.equal(replacements.assess(candidate(3, 0, 1)), 'building');
+const full = rectangle(-2, -1, 2, 1);
+assert.equal(instanceFootprintIoU(candidate(0, 0), full, 8), 1);
+assert.equal(instanceFootprintIoU({ ...candidate(0, 0), w: 2, d: 1 }, full, 8), 0.25);
+assert.equal(instanceFootprintIoU(candidate(4, 0), full, 8), 0);
+const notched = [-2, -1, 2, -1, 2, 0, 0, 0, 0, 1, -2, 1];
+assert.equal(instanceFootprintIoU(candidate(0, 0), notched, 6), 0.75);
 console.log('[PASS] ARCH-4 road corridors, landmark perimeters and replacement overlap');
