@@ -488,8 +488,10 @@ const motionFields = Object.fromEntries(AGENT_MOTION.map((name, index) => [name,
 
 export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, st, onToast, onRideChange }) {
   const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
-  // [SENTINEL-10] 교량 간선은 지형 접합 상판 고도, 그 외는 DEM 지형 고도
-  const surfY = (e, x, z) => (e?.bridge ? (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z)) : heightAt(x, z));
+  // [SENTINEL-10] 교량 간선은 지형 접합 상판 고도, 일반 도로는 chunk-worker ROAD_Y 노면 고도에 차량 타이어 접지
+  const ROAD_SURF_Y = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090];
+  const roadLift = (e) => (e && !e.bridge ? (ROAD_SURF_Y[e.cls] ?? 0.10) : 0);
+  const surfY = (e, x, z) => (e?.bridge ? (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z)) : heightAt(x, z) + roadLift(e));
   const root = new THREE.Group();
   root.name = 'seoul-ai-traffic';
   scene.add(root);
@@ -498,6 +500,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     vertexColors: true,
     metalness: 0.17,
     roughness: 0.43,
+    side: THREE.DoubleSide,
   });
 
   const geometries = {
@@ -979,6 +982,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       terrainPair[0] = x; terrainPair[1] = z;
       terrainPair[2] = aheadX; terrainPair[3] = aheadZ;
       sampleTerrainPair(terrainPair);
+      const lift = roadLift(edge);
+      terrainPair[0] += lift;
+      terrainPair[1] += lift;
     } else {
       terrainPair[0] = surfY(edge, x, z);
       terrainPair[1] = surfY(edge, aheadX, aheadZ);

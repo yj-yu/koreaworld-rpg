@@ -9,8 +9,9 @@ scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GL
     엔진은 (w, 1, d)로만 스케일하고 y = h에 놓는다. extras.roofH = 지붕 최고 높이(m), extras.scaleY = false.
   - 머티리얼 1개(정점색, 선형 RGB) 공유: 몸체는 밝은 중성색(인스턴스 외벽 팔레트 곱셈용), 기단·상가·지붕은 고정 톤.
   - 아키타입당 삼각형 ≤ 300.
-  - [ARCH-2c] 커버리지 상위 5개(ID 1~5)는 변형 3종씩 `<id>_v<k>.glb`(같은 아틀라스·머티리얼·계약)를 추가로 내고,
-    building-archetypes.json의 해당 아키타입에 `variants`(k = 0 기본 포함)와 최상위 `variantSelect`(건물 해시 선택 규칙)를 기록한다.
+  - [ARCH-2c] 커버리지 상위 5개(ID 1~5)에 main 변형(_v1·_v2, gen-arch-variants.mjs)과 겹치지 않는 고유 변형을
+    `<id>_v3`부터 내고(같은 아틀라스·머티리얼·계약), building-archetypes.json에 정수 `variants`(엔진용 변형 수)·
+    `variantList`(v별 출처)·최상위 `variantSelect`를 기록한다.
   - [ARCH-2b] 공용 창 패턴 아틀라스 `atlas.png`(1024², 4×4 셀) 1장을 20종이 공유한다. RGB = 주간 색(창틀·유리,
     벽은 흰색이라 정점색을 곱함), A = 야간 발광 마스크(0 = 벽, 0.5~1 = 창 유리, (A−0.5)×2 = 창별 난수).
     TEXCOORD_0은 패턴 셀 선택용: 면 네 모서리를 해당 셀의 안쪽 영역에 펼친다(미리보기·폴백).
@@ -642,49 +643,56 @@ def v5_3(b, r):  # ID5 변형3: 낮은 모임지붕 + 1층 상가
     body_common(b, plinth=0.02); shopfront(b, z1=0.36, faces=("s",))
     return roof_hip(r, 1.4)
 
+# [ARCH-2c-merge] main 1a0b2f3a(scripts/gen-arch-variants.mjs)가 전 아키타입 _v1·_v2를 먼저 소유한다.
+# 여기서는 그 둘과 겹치지 않는 고유 변형만 _v3부터 이어 번호를 매긴다. 중복이라 버린 것(정의는 보존):
+#   1 옥탑+물탱크(main v1 penthouse-villa와 중복) · 3 앞면 상가+층 띠+냉각탑(main v1 commercial-crown)
+#   3 옥상 간판 프레임(main v2 commercial-sign) · 4 옥탑 중앙+탱크(main v1) · 5 평지붕+옥탑+발코니(main v1)
 # (ID, k, 함수, roofType, 외벽 패턴(None = 기본), 설명)
 VARIANTS = [
-    (1, 1, v1_1, "flat-parapet", None, "옥탑 왼쪽 뒤 + 물탱크 2"),
-    (1, 2, v1_2, "flat-parapet", None, "1층 상가 + 옥탑 중앙"),
-    (1, 3, v1_3, "flat-parapet", "res-b", "발코니 띠 + 실외기 3(옥탑 없음)"),
-    (2, 1, v2_1, "flat-parapet", None, "필로티 대칭 배치"),
-    (2, 2, v2_2, "flat-parapet", "res-a", "1층 상가(필로티 없음) + 옥탑 중앙"),
-    (2, 3, v2_3, "flat-parapet", "res-a", "발코니 띠 + 옥탑 2"),
-    (3, 1, v3_1, "flat-parapet", "office-grid", "앞면 상가 + 층 띠 + 냉각탑"),
-    (3, 2, v3_2, "flat-parapet", "res-b", "주상복합(상가 3면 + 주거 상층)"),
-    (3, 3, v3_3, "flat-parapet", "office-ribbon", "상가 없음 + 옥상 간판 프레임"),
-    (4, 1, v4_1, "flat-parapet", None, "현관 1 + 옥탑 중앙 + 탱크 2"),
-    (4, 2, v4_2, "flat-parapet", "res-b", "발코니 띠 4단 + 옥탑 2 뒤쪽"),
-    (4, 3, v4_3, "flat-parapet", None, "1층 상가 + 옥탑 1 + 실외기"),
-    (5, 1, v5_1, "gable", None, "적갈 박공"),
-    (5, 2, v5_2, "flat-parapet", None, "평지붕 + 옥탑 + 발코니 띠"),
-    (5, 3, v5_3, "hip", "res-a", "낮은 모임지붕 + 1층 상가"),
+    (1, 3, v1_2, "flat-parapet", None, "1층 상가 + 옥탑 중앙"),
+    (1, 4, v1_3, "flat-parapet", "res-b", "발코니 띠 + 실외기 3(옥탑 없음)"),
+    (2, 3, v2_1, "flat-parapet", None, "필로티 대칭 배치"),
+    (2, 4, v2_2, "flat-parapet", "res-a", "1층 상가(필로티 없음) + 옥탑 중앙"),
+    (2, 5, v2_3, "flat-parapet", "res-a", "발코니 띠 + 평지붕 옥탑 2"),
+    (3, 3, v3_2, "flat-parapet", "res-b", "주상복합(상가 3면 + 주거 상층)"),
+    (4, 3, v4_2, "flat-parapet", "res-b", "발코니 띠 4단 + 옥탑 2 뒤쪽"),
+    (4, 4, v4_3, "flat-parapet", None, "1층 상가 + 옥탑 1 + 실외기"),
+    (5, 3, v5_1, "gable", None, "적갈 박공"),
+    (5, 4, v5_3, "hip", "res-a", "낮은 모임지붕 + 1층 상가"),
 ]
+MAIN_VARIANTS = 2  # gen-arch-variants.mjs가 만드는 _v1·_v2
 VARIANT_SELECT = {
-    "key": "건물 해시 h = fnv1a32(`${tx}_${tz}_${index}`) (청크 좌표·청크 내 건물 순번)",
-    "rule": "variants[h % variants.length] — k = 0은 기본 모델(<id>.glb)",
-    "owner": "scripts/blender/gen_arch_models.py (ARCH-2c)",
+    "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
+    "pick": "src/arch-instancing.js: v = (imul(x·7 + z·13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "list": "archetypes[].variantList: v별 출처·설명(v1·v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)",
 }
 
 
 def write_variants(stats, path):
-    """(정수 값은 JS JSON.stringify와 같게 정수로 기록 — cluster-buildings.mjs --check 바이트 일치)
-    building-archetypes.json의 해당 아키타입에 variants 목록과 최상위 variantSelect를 기록(나머지 필드 그대로)."""
+    """building-archetypes.json: 정수 `variants`(엔진이 읽는 변형 수)를 main 값과 이 스크립트 변형 중 큰 쪽으로,
+    `variantList`(v별 출처·설명)와 최상위 `variantSelect`를 기록. 나머지 필드·main 필드는 그대로.
+    (정수 값은 JS JSON.stringify와 같게 정수로 기록 — cluster-buildings.mjs --check 바이트 일치)"""
     with open(path, encoding="utf-8") as f:
         cat = json.load(f)
-    by = {}
+    num = lambda x: int(x) if float(x).is_integer() else x
+    mine = {}
     for s in stats:
-        by.setdefault(s["id"], []).append(s)
+        if s["k"]:
+            mine.setdefault(s["id"], []).append(s)
     for a in cat["archetypes"]:
-        lst = sorted(by.get(a["id"], []), key=lambda s: s["k"])
-        if len(lst) <= 1:
-            a.pop("variants", None)
+        if a.get("status") == "proposed":
             continue
-        a["variants"] = [{"k": s["k"], "model": "models/arch/" + s["file"], "wallTile": s["wallTile"], "roofType": s["roofType"],
-                          "roofH": (int(s["roofH"]) if float(s["roofH"]).is_integer() else s["roofH"]), "tris": s["tris"], "note": s["note"]} for s in lst]
+        base = min(a["variants"], MAIN_VARIANTS) if isinstance(a.get("variants"), int) else 0  # main 변형 수(재실행에도 고정)
+        lst = [{"v": v, "model": f"models/arch/{a['id']}_v{v}.glb", "source": "scripts/gen-arch-variants.mjs"} for v in range(1, base + 1)]
+        for s in sorted(mine.get(a["id"], []), key=lambda s: s["k"]):
+            lst.append({"v": s["k"], "model": "models/arch/" + s["file"], "source": "scripts/blender/gen_arch_models.py",
+                        "note": s["note"], "wallTile": s["wallTile"], "roofType": s["roofType"], "roofH": num(s["roofH"]), "tris": s["tris"]})
+        a["variants"] = max([base] + [x["v"] for x in lst])
+        a["variantList"] = lst
     cat["variantSelect"] = VARIANT_SELECT
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(cat, indent=2, ensure_ascii=False) + "\n")
+
 
 
 QUAD_ST = [(0, 0), (1, 0), (1, 1), (0, 1)]
@@ -873,8 +881,10 @@ def render(out_png, stats, dims, night=False):
     mat = preview_material(night)
     cols = 4
     rows = (len(stats) + cols - 1) // cols
-    cell = max(26.0, 1.3 * max(max(dims[s["id"]][0], dims[s["id"]][1]) for s in stats))
+    cell = max(26.0, 1.3 * max(max(dims[s["id"]][0], dims[s["id"]][1]) for s in stats if s))
     for i, s in enumerate(stats):
+        if s is None:
+            continue
         w, d, h = dims[s["id"]]
         gx, gy = (i % cols) * cell, (i // cols) * cell  # rows×4 격자, 각 칸 중심에 배치
         bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_DIR, s["file"]))
@@ -945,5 +955,8 @@ if __name__ == "__main__":
             ids = set(range(int(spec.split("-")[0]), int(spec.split("-")[1]) + 1)) if "-" in spec else {int(x) for x in spec.split(",")}
         pick = [s for s in stats if s["id"] in ids]
         if "--variants" in argv:  # 상위 5개: 행마다 기본 + 변형 3
-            pick = sorted([s for s in stats + vstats if s["id"] in ids and s["id"] <= 5], key=lambda s: (s["id"], s["k"]))
+            pick = []
+            for aid in sorted(i for i in ids if i <= 5):  # 행 = ID, 칸 = 기본 + 고유 변형(빈 칸은 None으로 채워 4열 격자 유지)
+                row = sorted([s for s in stats + vstats if s["id"] == aid], key=lambda s: s["k"])
+                pick += row + [None] * (4 - len(row))
         render(os.path.abspath(argv[argv.index("--render") + 1]), pick, dims, night="--night" in argv)

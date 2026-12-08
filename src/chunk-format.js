@@ -43,6 +43,15 @@ export function packRoofFlags(baseFlags, roofIdx) {
   return (baseFlags & 0x03) | ((idx << BFLAG_ROOF_SHIFT) & BFLAG_ROOF_MASK);
 }
 
+// [BLDG-C21b] 워커(src/chunk-worker.js)와 HLOD 후처리(scripts/recolor-hlod.mjs)가 함께 쓰는 건물 해시·절차적 유리 판정 — 정의는 여기 한 곳(5차 재리뷰 important 1: 후처리가 BFLAG_GLASS만 보고 이 판정을 빠뜨려 HLOD 2,040블록 외벽색 불일치)
+export function rnd(a, b) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// 유리 외벽: 데이터 플래그 또는 용도·높이·두 번째 해시 r2 = rnd(round(cz·5), round(cx·2))(cx·cz = 풋프린트 꼭짓점 평균). 궁궐 문·fill 예외는 호출 쪽
+export const procGlass = (flags, k, h, r2) => !!(flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3);
+
 export function unpackRoofIndex(flags) {
   return (flags & BFLAG_ROOF_MASK) >>> BFLAG_ROOF_SHIFT;
 }
@@ -261,7 +270,7 @@ export const COVER_COL = [
   [0.25, 0.36, 0.20], // 1 숲
   [0.40, 0.55, 0.30], // 2 공원·잔디
   [0.30, 0.46, 0.58], // 3 물
-  [0.62, 0.48, 0.36], // 4 운동장 흙
+  [0.42, 0.28, 0.16], // 4 초·중·고 운동장 마사토 흙
   [0.50, 0.55, 0.45], // 5 캠퍼스
   [0.46, 0.45, 0.42], // 6 바위·광장
   [0.50, 0.53, 0.44], // 7 서울대
@@ -339,30 +348,23 @@ export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, height
   return buf;
 }
 
-export function decodeTerrainTile(buf) {
+// [BLDG-A9] DEM 타일·개요 공용: 같은 검사·같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT)·피복(복사본) — 워커 번들 절감, 값 동일
+function demBody(buf, H, magic, k, m, lenOf) {
   const dv = asDataView(buf);
-  if (dv.byteLength < 16) throw new Error('Invalid DEM tile: too short');
-  const magic = dv.getUint32(0, true);
-  if (magic !== DEM_MAGIC) throw new Error('Invalid DEM magic: ' + magic.toString(16));
+  if (dv.byteLength < H) throw new Error(`Invalid DEM ${k}: too short`);
+  const mg = dv.getUint32(0, true);
+  if (mg !== magic) throw new Error(`Invalid DEM${m} magic: ` + mg.toString(16));
   const version = dv.getUint16(4, true);
-  if (version !== CHUNK_VERSION) throw new Error('Unsupported DEM version: ' + version);
-  const tx = dv.getInt16(6, true);
-  const tz = dv.getInt16(8, true);
-  const cell = dv.getUint16(10, true);
-  const n = dv.getUint16(12, true);
-  const halo = dv.getUint16(14, true);
-  const len = n * n;
-  if (dv.byteLength < 16 + len * 3) throw new Error(`Truncated DEM tile: ${dv.byteLength} < ${16 + len * 3}`);
-
+  if (version !== CHUNK_VERSION) throw new Error(`Unsupported DEM${m} version: ` + version);
+  const len = lenOf(dv);
+  if (dv.byteLength < H + len * 3) throw new Error(`Truncated DEM ${k}: ${dv.byteLength} < ${H + len * 3}`);
   const heights = new Float32Array(len);
-  let o = 16;
-  for (let i = 0; i < len; i++, o += 2) {
-    heights[i] = dv.getInt16(o, true) / QUANT;
-  }
-  const cover = new Uint8Array(len);
-  const srcCover = new Uint8Array(dv.buffer, dv.byteOffset + 16 + len * 2, len);
-  cover.set(srcCover);
-
+  for (let i = 0; i < len; i++) heights[i] = dv.getInt16(H + i * 2, true) / QUANT;
+  return [dv, version, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
+}
+export function decodeTerrainTile(buf) {
+  const [dv, version, heights, cover] = demBody(buf, 16, DEM_MAGIC, 'tile', '', d => d.getUint16(12, true) * d.getUint16(12, true));
+  const tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), cell = dv.getUint16(10, true), n = dv.getUint16(12, true), halo = dv.getUint16(14, true);
   return {
     version, tx, tz, cell, n, halo,
     x0: tx * TERRAIN_TILE_SIZE - halo * cell,
@@ -401,28 +403,6 @@ export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) 
 }
 
 export function decodeTerrainOverview(buf) {
-  const dv = asDataView(buf);
-  if (dv.byteLength < 20) throw new Error('Invalid DEM overview: too short');
-  const magic = dv.getUint32(0, true);
-  if (magic !== DEM_OVERVIEW_MAGIC) throw new Error('Invalid DEM overview magic: ' + magic.toString(16));
-  const version = dv.getUint16(4, true);
-  if (version !== CHUNK_VERSION) throw new Error('Unsupported DEM overview version: ' + version);
-  const cell = dv.getUint16(6, true);
-  const x0 = dv.getFloat32(8, true);
-  const z0 = dv.getFloat32(12, true);
-  const nx = dv.getUint16(16, true);
-  const nz = dv.getUint16(18, true);
-  const len = nx * nz;
-  if (dv.byteLength < 20 + len * 3) throw new Error(`Truncated DEM overview: ${dv.byteLength} < ${20 + len * 3}`);
-
-  const heights = new Float32Array(len);
-  let o = 20;
-  for (let i = 0; i < len; i++, o += 2) {
-    heights[i] = dv.getInt16(o, true) / QUANT;
-  }
-  const cover = new Uint8Array(len);
-  const srcCover = new Uint8Array(dv.buffer, dv.byteOffset + 20 + len * 2, len);
-  cover.set(srcCover);
-
-  return { version, cell, x0, z0, nx, nz, heights, cover };
+  const [dv, version, heights, cover] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, 'overview', ' overview', d => d.getUint16(16, true) * d.getUint16(18, true));
+  return { version, cell: dv.getUint16(6, true), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: dv.getUint16(16, true), nz: dv.getUint16(18, true), heights, cover };
 }

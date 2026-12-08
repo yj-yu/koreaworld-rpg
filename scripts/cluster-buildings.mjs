@@ -631,13 +631,20 @@ for (const [source, { tx, tz, rows }] of instancesByChunk) {
 for (const file of fs.readdirSync(instanceDir)) {
   if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
 }
-// [ARCH-2c] variants·variantSelect는 scripts/blender/gen_arch_models.py가 소유한다. 재군집 때 같은 ID의 값을 그대로 보존.
+// [ARCH-2c] variants(정수, gen-arch-variants.mjs·gen_arch_models.py)·variantList·variantSelect 보존: 재군집 때 같은 ID 값을 그대로 유지.
 {
   const prevFile = path.join(dataDir, 'building-archetypes.json');
   if (fs.existsSync(prevFile)) {
     const prev = JSON.parse(fs.readFileSync(prevFile, 'utf8'));
-    const byId = new Map((prev.archetypes || []).map(a => [a.id, a.variants]));
-    for (const a of catalog.archetypes) if (byId.get(a.id)) a.variants = byId.get(a.id);
+    const byId = new Map((prev.archetypes || []).map(a => [a.id, a]));
+    for (const a of catalog.archetypes) {
+      const p = byId.get(a.id);
+      if (p?.variants !== undefined) a.variants = p.variants;
+      if (p?.variantList) a.variantList = p.variantList;
+      // gen-arch-variants.mjs가 덧붙인 외벽 팔레트 확장색(앞부분 = 군집 산출 팔레트 그대로일 때만)
+      const gp = a.style?.facadePaletteSrgb, pp = p?.style?.facadePaletteSrgb;
+      if (Array.isArray(gp) && Array.isArray(pp) && pp.length > gp.length && gp.every((c, i) => pp[i] === c)) a.style.facadePaletteSrgb = pp;
+    }
     if (prev.variantSelect) catalog.variantSelect = prev.variantSelect;
   }
 }

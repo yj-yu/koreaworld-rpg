@@ -150,37 +150,29 @@
 | 2,3 | `reserved-14` | 1.0×1.0 | — | 예약 |
 | 3,3 | `reserved-15` | 1.0×1.0 | — | 예약 |
 
-### ARCH-2c 반복감 제거 변형 (상위 5개 × 3종)
+### ARCH-2c 반복감 제거 변형 (main 변형 위에 고유 변형 추가)
 
-같은 생성 스크립트가 커버리지 상위 5개(ID 1~5)에 변형 3종씩 `public/models/arch/<id>_v<k>.glb`(k = 1~3)를 만든다. 기본 모델과 같은 계약(노드 `body`·`roof`, `extras.roofH`, 공용 아틀라스·머티리얼 1개, 삼각형 ≤ 300)을 따르며, 변형마다 옥탑·물탱크·실외기 위치, 발코니 띠 유무, 1층 상가 유무, 지붕형, 외벽 패턴(`extras.wallTile`)이 다르다.
+전 아키타입의 `_v1`·`_v2`는 main 1a0b2f3a의 `scripts/gen-arch-variants.mjs`가 만든다(외벽 부착 `detail` 노드, 지붕 실루엣 변형). ARCH-2c는 그 위에 커버리지 상위 5개(ID 1~5)의 고유 변형 10종을 `_v3`부터 이어 붙인다. 같은 생성 스크립트(`gen_arch_models.py`)로 만들며 기본 모델과 같은 계약(노드 `body`·`roof`, `extras.roofH`, 공용 아틀라스·머티리얼 1개, 삼각형 ≤ 300)을 따른다.
 
-- `public/data/building-archetypes.json`의 ID 1~5에 `variants`(k = 0 기본 포함 4개: `model`, `wallTile`, `roofType`, `roofH`, `tris`, `note`)가 있고, 최상위 `variantSelect`가 선택 규칙이다: 건물 해시 `h = fnv1a32("${tx}_${tz}_${index}")`, `variants[h % variants.length]`. `scripts/cluster-buildings.mjs`는 재군집 때 같은 ID의 `variants`·`variantSelect`를 보존한다.
-- 확인 렌더 `audit/shots/arch2/variants-top5.jpg`: 아래 행부터 ID 1~5, 각 행 왼쪽부터 기본·v1·v2·v3(군집 중앙 치수, 아틀라스 월드 반복).
+- 버린 중복 5종(main 변형과 같은 특징): ID 1 옥탑+물탱크(main v1 penthouse-villa), ID 3 앞면 상가+층 띠+냉각탑(main v1 commercial-crown), ID 3 옥상 간판 프레임(main v2 commercial-sign), ID 4 옥탑 중앙+탱크(main v1), ID 5 평지붕+옥탑+발코니 띠(main v1). 정의는 스크립트에 남겨 두었다.
+- `public/data/building-archetypes.json`: 정수 `variants`는 엔진(`src/arch-instancing.js`)이 읽는 기본형 외 변형 수다(ID 1·4·5 = 4, ID 2 = 5, ID 3 = 3, 나머지 2). `variantList`는 v별 모델·출처(v1·v2 = `gen-arch-variants.mjs`, v3+ = `gen_arch_models.py`)와 설명이고, 최상위 `variantSelect`는 선택 규칙 설명이다(엔진: 건물 위치 해시 `% (n + 1)`, 0 = 기본형).
+- 두 생성기는 서로의 값을 지우지 않는다: `gen-arch-variants.mjs`는 `variants`를 최소 2로 두되 이미 더 크면 유지하고, `cluster-buildings.mjs`는 재군집 때 `variants`·`variantList`·`variantSelect`를 보존한다.
+- 확인 렌더 `audit/shots/arch2/variants-top5.jpg`: 아래 행부터 ID 1~5, 각 행 왼쪽부터 기본·v3·v4(·v5). main의 v1·v2는 포함하지 않는다.
 
-| ID-k | 모델 | 변형 내용 | 외벽 패턴 | 지붕 (roofH m) | tris | GLB |
+| ID-v | 모델 | 변형 내용 | 외벽 패턴 | 지붕 (roofH m) | tris | GLB |
 | --- | --- | --- | --- | --- | ---: | ---: |
-| 1-0 | `1.glb` | 기본 | `res-a` | `flat-parapet` (2.6) | 76 | 9.4KB |
-| 1-1 | `1_v1.glb` | 옥탑 왼쪽 뒤 + 물탱크 2 | `res-a` | `flat-parapet` (2.6) | 140 | 15.8KB |
-| 1-2 | `1_v2.glb` | 1층 상가 + 옥탑 중앙 | `res-a` | `flat-parapet` (2.6) | 82 | 10.0KB |
-| 1-3 | `1_v3.glb` | 발코니 띠 + 실외기 3(옥탑 없음) | `res-b` | `flat-parapet` (0.9) | 116 | 13.1KB |
-| 2-0 | `2.glb` | 기본 | `res-b` | `flat-parapet` (2.6) | 110 | 12.8KB |
-| 2-1 | `2_v1.glb` | 필로티 대칭 배치 | `res-b` | `flat-parapet` (2.6) | 110 | 12.8KB |
-| 2-2 | `2_v2.glb` | 1층 상가(필로티 없음) + 옥탑 중앙 | `res-a` | `flat-parapet` (2.6) | 126 | 14.3KB |
-| 2-3 | `2_v3.glb` | 발코니 띠 + 옥탑 2 | `res-a` | `flat-parapet` (2.6) | 106 | 12.2KB |
-| 3-0 | `3.glb` | 기본 | `office-ribbon` | `flat-parapet` (3.0) | 80 | 9.8KB |
-| 3-1 | `3_v1.glb` | 앞면 상가 + 층 띠 + 냉각탑 | `office-grid` | `flat-parapet` (3.0) | 136 | 15.2KB |
-| 3-2 | `3_v2.glb` | 주상복합(상가 3면 + 주거 상층) | `res-b` | `flat-parapet` (2.8) | 122 | 13.9KB |
-| 3-3 | `3_v3.glb` | 상가 없음 + 옥상 간판 프레임 | `office-ribbon` | `flat-parapet` (3.2) | 102 | 11.8KB |
-| 4-0 | `4.glb` | 기본 | `res-a` | `flat-parapet` (2.6) | 100 | 11.6KB |
-| 4-1 | `4_v1.glb` | 현관 1 + 옥탑 중앙 + 탱크 2 | `res-a` | `flat-parapet` (2.6) | 140 | 15.8KB |
-| 4-2 | `4_v2.glb` | 발코니 띠 4단 + 옥탑 2 뒤쪽 | `res-b` | `flat-parapet` (2.6) | 130 | 14.4KB |
-| 4-3 | `4_v3.glb` | 1층 상가 + 옥탑 1 + 실외기 | `res-a` | `flat-parapet` (2.6) | 114 | 12.9KB |
-| 5-0 | `5.glb` | 기본 | `res-b` | `hip` (2.0) | 40 | 6.2KB |
-| 5-1 | `5_v1.glb` | 적갈 박공 | `res-b` | `gable` (1.92) | 50 | 7.2KB |
-| 5-2 | `5_v2.glb` | 평지붕 + 옥탑 + 발코니 띠 | `res-b` | `flat-parapet` (2.6) | 96 | 11.3KB |
-| 5-3 | `5_v3.glb` | 낮은 모임지붕 + 1층 상가 | `res-a` | `hip` (1.4) | 32 | 5.5KB |
+| 1-3 | `1_v3.glb` | 1층 상가 + 옥탑 중앙 | `res-a` | `flat-parapet` (2.6) | 82 | 10.0KB |
+| 1-4 | `1_v4.glb` | 발코니 띠 + 실외기 3(옥탑 없음) | `res-b` | `flat-parapet` (0.9) | 116 | 13.1KB |
+| 2-3 | `2_v3.glb` | 필로티 대칭 배치 | `res-b` | `flat-parapet` (2.6) | 110 | 12.8KB |
+| 2-4 | `2_v4.glb` | 1층 상가(필로티 없음) + 옥탑 중앙 | `res-a` | `flat-parapet` (2.6) | 126 | 14.3KB |
+| 2-5 | `2_v5.glb` | 발코니 띠 + 평지붕 옥탑 2 | `res-a` | `flat-parapet` (2.6) | 106 | 12.2KB |
+| 3-3 | `3_v3.glb` | 주상복합(상가 3면 + 주거 상층) | `res-b` | `flat-parapet` (2.8) | 122 | 13.9KB |
+| 4-3 | `4_v3.glb` | 발코니 띠 4단 + 옥탑 2 뒤쪽 | `res-b` | `flat-parapet` (2.6) | 130 | 14.4KB |
+| 4-4 | `4_v4.glb` | 1층 상가 + 옥탑 1 + 실외기 | `res-a` | `flat-parapet` (2.6) | 114 | 12.9KB |
+| 5-3 | `5_v3.glb` | 적갈 박공 | `res-b` | `gable` (1.92) | 50 | 7.2KB |
+| 5-4 | `5_v4.glb` | 낮은 모임지붕 + 1층 상가 | `res-a` | `hip` (1.4) | 32 | 5.5KB |
 
-변형 15종 합계 186.1KB, 삼각형 32~140개.
+고유 변형 10종 합계 116.2KB, 삼각형 32~126개.
 
 ## ARCH-1c 인스턴스 바이너리 v1
 

@@ -705,7 +705,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -746,42 +750,37 @@
           "index": 72
         }
       ],
-      "variants": [
+      "variants": 4,
+      "variantList": [
         {
-          "k": 0,
-          "model": "models/arch/1.glb",
-          "wallTile": "res-a",
-          "roofType": "flat-parapet",
-          "roofH": 2.6,
-          "tris": 76,
-          "note": "기본"
-        },
-        {
-          "k": 1,
+          "v": 1,
           "model": "models/arch/1_v1.glb",
-          "wallTile": "res-a",
-          "roofType": "flat-parapet",
-          "roofH": 2.6,
-          "tris": 140,
-          "note": "옥탑 왼쪽 뒤 + 물탱크 2"
+          "source": "scripts/gen-arch-variants.mjs"
         },
         {
-          "k": 2,
+          "v": 2,
           "model": "models/arch/1_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/1_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "1층 상가 + 옥탑 중앙",
           "wallTile": "res-a",
           "roofType": "flat-parapet",
           "roofH": 2.6,
-          "tris": 82,
-          "note": "1층 상가 + 옥탑 중앙"
+          "tris": 82
         },
         {
-          "k": 3,
-          "model": "models/arch/1_v3.glb",
+          "v": 4,
+          "model": "models/arch/1_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "발코니 띠 + 실외기 3(옥탑 없음)",
           "wallTile": "res-b",
           "roofType": "flat-parapet",
           "roofH": 0.9,
-          "tris": 116,
-          "note": "발코니 띠 + 실외기 3(옥탑 없음)"
+          "tris": 116
         }
       ]
     },
@@ -868,7 +867,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -909,42 +912,47 @@
           "index": 954
         }
       ],
-      "variants": [
+      "variants": 5,
+      "variantList": [
         {
-          "k": 0,
-          "model": "models/arch/2.glb",
-          "wallTile": "res-b",
-          "roofType": "flat-parapet",
-          "roofH": 2.6,
-          "tris": 110,
-          "note": "기본"
-        },
-        {
-          "k": 1,
+          "v": 1,
           "model": "models/arch/2_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/2_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/2_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "필로티 대칭 배치",
           "wallTile": "res-b",
           "roofType": "flat-parapet",
           "roofH": 2.6,
-          "tris": 110,
-          "note": "필로티 대칭 배치"
+          "tris": 110
         },
         {
-          "k": 2,
-          "model": "models/arch/2_v2.glb",
+          "v": 4,
+          "model": "models/arch/2_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "1층 상가(필로티 없음) + 옥탑 중앙",
           "wallTile": "res-a",
           "roofType": "flat-parapet",
           "roofH": 2.6,
-          "tris": 126,
-          "note": "1층 상가(필로티 없음) + 옥탑 중앙"
+          "tris": 126
         },
         {
-          "k": 3,
-          "model": "models/arch/2_v3.glb",
+          "v": 5,
+          "model": "models/arch/2_v5.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "발코니 띠 + 평지붕 옥탑 2",
           "wallTile": "res-a",
           "roofType": "flat-parapet",
           "roofH": 2.6,
-          "tris": 106,
-          "note": "발코니 띠 + 옥탑 2"
+          "tris": 106
         }
       ]
     },
@@ -1031,7 +1039,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -1072,42 +1084,27 @@
           "index": 217
         }
       ],
-      "variants": [
+      "variants": 3,
+      "variantList": [
         {
-          "k": 0,
-          "model": "models/arch/3.glb",
-          "wallTile": "office-ribbon",
-          "roofType": "flat-parapet",
-          "roofH": 3,
-          "tris": 80,
-          "note": "기본"
-        },
-        {
-          "k": 1,
+          "v": 1,
           "model": "models/arch/3_v1.glb",
-          "wallTile": "office-grid",
-          "roofType": "flat-parapet",
-          "roofH": 3,
-          "tris": 136,
-          "note": "앞면 상가 + 층 띠 + 냉각탑"
+          "source": "scripts/gen-arch-variants.mjs"
         },
         {
-          "k": 2,
+          "v": 2,
           "model": "models/arch/3_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/3_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "주상복합(상가 3면 + 주거 상층)",
           "wallTile": "res-b",
           "roofType": "flat-parapet",
           "roofH": 2.8,
-          "tris": 122,
-          "note": "주상복합(상가 3면 + 주거 상층)"
-        },
-        {
-          "k": 3,
-          "model": "models/arch/3_v3.glb",
-          "wallTile": "office-ribbon",
-          "roofType": "flat-parapet",
-          "roofH": 3.2,
-          "tris": 102,
-          "note": "상가 없음 + 옥상 간판 프레임"
+          "tris": 122
         }
       ]
     },
@@ -1194,7 +1191,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1235,42 +1236,37 @@
           "index": 443
         }
       ],
-      "variants": [
+      "variants": 4,
+      "variantList": [
         {
-          "k": 0,
-          "model": "models/arch/4.glb",
-          "wallTile": "res-a",
-          "roofType": "flat-parapet",
-          "roofH": 2.6,
-          "tris": 100,
-          "note": "기본"
-        },
-        {
-          "k": 1,
+          "v": 1,
           "model": "models/arch/4_v1.glb",
-          "wallTile": "res-a",
-          "roofType": "flat-parapet",
-          "roofH": 2.6,
-          "tris": 140,
-          "note": "현관 1 + 옥탑 중앙 + 탱크 2"
+          "source": "scripts/gen-arch-variants.mjs"
         },
         {
-          "k": 2,
+          "v": 2,
           "model": "models/arch/4_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/4_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "발코니 띠 4단 + 옥탑 2 뒤쪽",
           "wallTile": "res-b",
           "roofType": "flat-parapet",
           "roofH": 2.6,
-          "tris": 130,
-          "note": "발코니 띠 4단 + 옥탑 2 뒤쪽"
+          "tris": 130
         },
         {
-          "k": 3,
-          "model": "models/arch/4_v3.glb",
+          "v": 4,
+          "model": "models/arch/4_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "1층 상가 + 옥탑 1 + 실외기",
           "wallTile": "res-a",
           "roofType": "flat-parapet",
           "roofH": 2.6,
-          "tris": 114,
-          "note": "1층 상가 + 옥탑 1 + 실외기"
+          "tris": 114
         }
       ]
     },
@@ -1357,7 +1353,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1398,42 +1398,37 @@
           "index": 178
         }
       ],
-      "variants": [
+      "variants": 4,
+      "variantList": [
         {
-          "k": 0,
-          "model": "models/arch/5.glb",
-          "wallTile": "res-b",
-          "roofType": "hip",
-          "roofH": 2,
-          "tris": 40,
-          "note": "기본"
+          "v": 1,
+          "model": "models/arch/5_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         },
         {
-          "k": 1,
-          "model": "models/arch/5_v1.glb",
+          "v": 2,
+          "model": "models/arch/5_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 3,
+          "model": "models/arch/5_v3.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "적갈 박공",
           "wallTile": "res-b",
           "roofType": "gable",
           "roofH": 1.92,
-          "tris": 50,
-          "note": "적갈 박공"
+          "tris": 50
         },
         {
-          "k": 2,
-          "model": "models/arch/5_v2.glb",
-          "wallTile": "res-b",
-          "roofType": "flat-parapet",
-          "roofH": 2.6,
-          "tris": 96,
-          "note": "평지붕 + 옥탑 + 발코니 띠"
-        },
-        {
-          "k": 3,
-          "model": "models/arch/5_v3.glb",
+          "v": 4,
+          "model": "models/arch/5_v4.glb",
+          "source": "scripts/blender/gen_arch_models.py",
+          "note": "낮은 모임지붕 + 1층 상가",
           "wallTile": "res-a",
           "roofType": "hip",
           "roofH": 1.4,
-          "tris": 32,
-          "note": "낮은 모임지붕 + 1층 상가"
+          "tris": 32
         }
       ]
     },
@@ -1520,7 +1515,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1559,6 +1558,19 @@
           "district": "송파구",
           "chunk": "c_25_20.bin",
           "index": 34
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/6_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/6_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -1645,7 +1657,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1684,6 +1700,19 @@
           "district": "강북구",
           "chunk": "c_8_-16.bin",
           "index": 720
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/7_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/7_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -1770,7 +1799,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1809,6 +1842,19 @@
           "district": "강동구",
           "chunk": "c_28_7.bin",
           "index": 430
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/8_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/8_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -1895,7 +1941,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1934,6 +1984,19 @@
           "district": "용산구",
           "chunk": "c_2_10.bin",
           "index": 118
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/9_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/9_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2020,7 +2083,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2059,6 +2126,19 @@
           "district": "동대문구",
           "chunk": "c_14_-2.bin",
           "index": 267
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/10_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/10_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2145,7 +2225,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2184,6 +2268,19 @@
           "district": "중랑구",
           "chunk": "c_20_-8.bin",
           "index": 156
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/11_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/11_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2270,7 +2367,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2309,6 +2410,19 @@
           "district": "마포구",
           "chunk": "c_-11_2.bin",
           "index": 503
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/12_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/12_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2395,7 +2509,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2434,6 +2552,19 @@
           "district": "강동구",
           "chunk": "c_29_8.bin",
           "index": 33
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/13_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/13_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2520,7 +2651,11 @@
           "#E2DED4",
           "#C6B9A7",
           "#B9BFBD",
-          "#9C9388"
+          "#9C9388",
+          "#e5e2da",
+          "#d8dce2",
+          "#e8dfd2",
+          "#cfd4d8"
         ],
         "groundFloorRetail": false
       },
@@ -2559,6 +2694,19 @@
           "district": "서초구",
           "chunk": "c_12_21.bin",
           "index": 133
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/14_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/14_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2645,7 +2793,11 @@
           "#E2DED4",
           "#C6B9A7",
           "#B9BFBD",
-          "#9C9388"
+          "#9C9388",
+          "#e5e2da",
+          "#d8dce2",
+          "#e8dfd2",
+          "#cfd4d8"
         ],
         "groundFloorRetail": false
       },
@@ -2684,6 +2836,19 @@
           "district": "강서구",
           "chunk": "c_-19_3.bin",
           "index": 117
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/15_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/15_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2770,7 +2935,11 @@
           "#E2DED4",
           "#C6B9A7",
           "#B9BFBD",
-          "#9C9388"
+          "#9C9388",
+          "#e5e2da",
+          "#d8dce2",
+          "#e8dfd2",
+          "#cfd4d8"
         ],
         "groundFloorRetail": false
       },
@@ -2809,6 +2978,19 @@
           "district": "양천구",
           "chunk": "c_-25_10.bin",
           "index": 400
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/16_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/16_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -2895,7 +3077,11 @@
           "#D7D2C4",
           "#BCAB97",
           "#AE9D86",
-          "#A27463"
+          "#A27463",
+          "#c99e85",
+          "#d6cfc2",
+          "#b8876d",
+          "#c2b9a9"
         ],
         "groundFloorRetail": false
       },
@@ -2934,6 +3120,19 @@
           "district": "용산구",
           "chunk": "c_4_6.bin",
           "index": 226
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/17_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/17_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -3020,7 +3219,11 @@
           "#D8D7D1",
           "#B6BDC0",
           "#A6A196",
-          "#8D969C"
+          "#8D969C",
+          "#d6d0c4",
+          "#bcc4cc",
+          "#cfc9be",
+          "#b2bac4"
         ],
         "groundFloorRetail": false
       },
@@ -3059,6 +3262,19 @@
           "district": "은평구",
           "chunk": "c_-11_-11.bin",
           "index": 448
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/18_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/18_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -3145,7 +3361,11 @@
           "#C5C8C7",
           "#9BA7AE",
           "#B8B3A6",
-          "#819199"
+          "#819199",
+          "#b8c2cc",
+          "#c6c1b6",
+          "#9eaab6",
+          "#b5b2a8"
         ],
         "groundFloorRetail": false
       },
@@ -3184,6 +3404,19 @@
           "district": "노원구",
           "chunk": "c_14_-21.bin",
           "index": 92
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/19_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/19_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -3270,7 +3503,11 @@
           "#E0D4BB",
           "#B8987D",
           "#A86D58",
-          "#78756E"
+          "#78756E",
+          "#d9d2c4",
+          "#ba866f",
+          "#c9c2b6",
+          "#a87d68"
         ],
         "groundFloorRetail": false
       },
@@ -3309,6 +3546,19 @@
           "district": "동대문구",
           "chunk": "c_12_-3.bin",
           "index": 434
+        }
+      ],
+      "variants": 2,
+      "variantList": [
+        {
+          "v": 1,
+          "model": "models/arch/20_v1.glb",
+          "source": "scripts/gen-arch-variants.mjs"
+        },
+        {
+          "v": 2,
+          "model": "models/arch/20_v2.glb",
+          "source": "scripts/gen-arch-variants.mjs"
         }
       ]
     },
@@ -4674,8 +4924,8 @@
     }
   ],
   "variantSelect": {
-    "key": "건물 해시 h = fnv1a32(`${tx}_${tz}_${index}`) (청크 좌표·청크 내 건물 순번)",
-    "rule": "variants[h % variants.length] — k = 0은 기본 모델(<id>.glb)",
-    "owner": "scripts/blender/gen_arch_models.py (ARCH-2c)"
+    "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
+    "pick": "src/arch-instancing.js: v = (imul(x·7 + z·13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "list": "archetypes[].variantList: v별 출처·설명(v1·v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
   }
 }
