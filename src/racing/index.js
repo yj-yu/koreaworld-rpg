@@ -9,6 +9,7 @@ const fmtTime = s => {
   return `${p(Math.floor(m / 6e4))}:${p(Math.floor(m % 6e4 / 1e3))}.${p(m % 1e3, 3)}`;
 };
 const loadPBs = () => { try { const v = JSON.parse(localStorage.getItem(PB_KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+const savePBs = p => { try { localStorage.setItem(PB_KEY, JSON.stringify(p)); } catch {} };
 const $ = id => document.getElementById(id);
 const mkDiv = (id, h) => { const d = document.createElement('div'); d.id = id; if (h) d.innerHTML = h; document.body.appendChild(d); return d; };
 const mkQuads = qs => {
@@ -30,14 +31,14 @@ const mkMat = (color, op, add) => new THREE.MeshBasicMaterial({
 export function createRacingManager({ scene, st, env, streamer, heightAt, ensureFleet, setMode, teleport, assetUrl, onToast }) {
   let circuits, fxMap = {}, modalOpen = false, useRecTod = true, active = null, audioCtx;
   let raceRoot, carFx, nitroGrp, propMat, ribbonMat, trimMat, chevMat, podMats, tailMat, tailGlowMat;
-  let pylonIM, ribbonMesh, trimMesh, chevMesh, geos = [], mats = [], podMeshes = [];
+  let pylonIM, brakeIM, smokeIM, ribbonMesh, trimMesh, chevMesh, geos = [], mats = [], podMeshes = [], brakePts = [], smk = [], smkI = 0, smkT = 0;
   const uNight = { value: 0 }, _m4 = new THREE.Matrix4();
 
   const modalEl = mkDiv('rc-modal', `<div class="rc-card"><div class="rc-hdr"><div><h2>🏁 서울 스트리트 레이싱</h2><small>Seoul Street Racing</small></div><button class="rc-btn" id="rc-close">닫기 (Esc)</button></div><div class="rc-list" id="rc-list"></div><label class="rc-opt"><input type="checkbox" id="rc-tod-chk" checked /><span>추천 시간대 자동 적용 (Auto TOD)</span></label></div>`);
-  const hudEl = mkDiv('rc-hud', `<div id="rc-fx"></div><div id="rc-top"><div class="nm"><span id="rc-nk"></span><small id="rc-ne"></small></div><div id="rc-tm">00:00.000</div><div id="rc-cp"><span id="rc-cn">0/8</span><small id="rc-cd">0m</small></div><div id="rc-arr">▲</div><div id="rc-act"><button id="rc-r">↻ R</button><button id="rc-x">✕ Esc</button></div></div><div id="rc-tel"><div id="rc-sp-row"><div id="rc-spd">0<small>km/h</small></div><div id="rc-gear">G1</div></div><div class="rc-bar"><div id="rc-rpm-i"></div></div><div id="rc-nit-lbl"><span>NITRO [Shift/N]</span><span id="rc-np">100%</span></div><div class="rc-bar"><div id="rc-nit-i"></div></div><div id="rc-drf"><span id="rc-da"></span><span id="rc-ds"></span></div></div><div id="rc-ban"></div>`);
+  const hudEl = mkDiv('rc-hud', `<div id="rc-fx"></div><div id="rc-top"><div class="nm"><span id="rc-nk"></span><small id="rc-ne"></small></div><div id="rc-tm">00:00.000</div><div id="rc-cp"><span id="rc-cn">0/8</span><small id="rc-cd">0m</small></div><div id="rc-arr">▲</div><div id="rc-act"><button id="rc-r">↻ R</button><button id="rc-x">✕ Esc</button></div></div><div id="rc-dlt"></div><div id="rc-tel"><div id="rc-sp-row"><div id="rc-spd">0<small>km/h</small></div><div id="rc-gear">G1</div></div><div class="rc-bar"><div id="rc-rpm-i"></div></div><div id="rc-nit-lbl"><span>NITRO [Shift/N]</span><span id="rc-np">100%</span></div><div class="rc-bar"><div id="rc-nit-i"></div></div><div id="rc-drf"><span id="rc-da"></span><span id="rc-ds"></span></div></div><div id="rc-ban"></div>`);
   const finEl = mkDiv('rc-fin');
-  const [listEl, fxEl, telEl, nkEl, neEl, tmEl, cnEl, cdEl, arrEl, spdEl, gearEl, rpmEl, npEl, niEl, drfEl, daEl, dsEl, banEl] =
-    'rc-list,rc-fx,rc-tel,rc-nk,rc-ne,rc-tm,rc-cn,rc-cd,rc-arr,rc-spd,rc-gear,rc-rpm-i,rc-np,rc-nit-i,rc-drf,rc-da,rc-ds,rc-ban'.split(',').map($);
+  const [listEl, fxEl, telEl, nkEl, neEl, tmEl, cnEl, cdEl, arrEl, dltEl, spdEl, gearEl, rpmEl, npEl, niEl, drfEl, daEl, dsEl, banEl] =
+    'rc-list,rc-fx,rc-tel,rc-nk,rc-ne,rc-tm,rc-cn,rc-cd,rc-arr,rc-dlt,rc-spd,rc-gear,rc-rpm-i,rc-np,rc-nit-i,rc-drf,rc-da,rc-ds,rc-ban'.split(',').map($);
 
   $('rc-close').onclick = () => toggleModal(false);
   $('rc-tod-chk').onchange = e => { useRecTod = !!e.target.checked; };
@@ -58,6 +59,18 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
   const showBanner = (txt, sm = false, sec = 1.2) => {
     banEl.textContent = txt; banEl.className = sm ? 'sm' : ''; banEl.style.opacity = '1';
     if (active) active.banT = sec;
+  };
+
+  const recordSplit = cpIdx => {
+    const c = active.circuit, secT = active.elapsed - active.lastCpT;
+    active.lastCpT = active.elapsed;
+    const pbs = loadPBs(), sk = `${c.id}_s`, arr = Array.isArray(pbs[sk]) ? pbs[sk] : [], i = cpIdx - 1, prev = arr[i];
+    const ref = prev ?? (c.parSec || 55) / (c.checkpoints.length - 1), d = secT - ref;
+    if (prev == null || secT < prev) { arr[i] = +secT.toFixed(3); pbs[sk] = arr; savePBs(pbs); }
+    dltEl.textContent = `S${cpIdx} ${d <= 0 ? '-' : '+'}${Math.abs(d).toFixed(2)}s`;
+    dltEl.className = d <= 0 ? 'ok' : 'bad';
+    dltEl.style.opacity = '1';
+    active.dltT = 2.4;
   };
 
   const ensureCircuits = async () => {
@@ -90,11 +103,11 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
 
   function clearSceneProps() {
     raceRoot && scene.remove(raceRoot); carFx?.parent?.remove(carFx);
-    pylonIM?.dispose?.();
+    pylonIM?.dispose?.(); brakeIM?.dispose?.(); smokeIM?.dispose?.();
     for (const g of geos) g?.dispose?.();
     for (const m of mats) m?.dispose?.();
-    geos = []; mats = []; podMeshes = [];
-    raceRoot = carFx = pylonIM = propMat = ribbonMat = trimMat = chevMat = podMats = tailMat = tailGlowMat = ribbonMesh = trimMesh = chevMesh = nitroGrp = null;
+    geos = []; mats = []; podMeshes = []; brakePts = []; smk = []; smkI = smkT = 0;
+    raceRoot = carFx = pylonIM = brakeIM = smokeIM = propMat = ribbonMat = trimMat = chevMat = podMats = tailMat = tailGlowMat = ribbonMesh = trimMesh = chevMesh = nitroGrp = null;
   }
 
   function buildCarFx(fl) {
@@ -145,6 +158,11 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     }
     pylonIM.count = n; pylonIM.visible = n > 0; pylonIM.instanceMatrix.needsUpdate = true;
 
+    if (brakeIM && brakePts.length) {
+      brakePts.forEach((b, i) => { _m4.makeRotationY(b.yaw).setPosition(b.x, heightAt(b.x, b.z), b.z); brakeIM.setMatrixAt(i, _m4); });
+      brakeIM.instanceMatrix.needsUpdate = true;
+    }
+
     const cur = cps[idx];
     ribbonMesh.visible = trimMesh.visible = chevMesh.visible = !!cur;
     if (!cur) return;
@@ -163,9 +181,20 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
 
   async function spawnCircuitProps(circuit, fl) {
     clearSceneProps();
-    const [aM, pM] = await Promise.all([loadGlbGeometries(assetUrl('models/race-start-arch.glb')), loadGlbGeometries(assetUrl('models/race-checkpoint-pylon.glb'))]);
-    const aV = Object.values(aM), pV = Object.values(pM), archGeo = aV[0], pylonGeo = pV[0];
-    for (const g of [...aV.slice(1), ...pV.slice(1)]) g.dispose();
+    const cps = circuit.checkpoints;
+    for (let i = 1; i < cps.length; i++) {
+      const p = cps[i - 1], w = cps[i], dy = Math.atan2(Math.sin(w.yaw - p.yaw), Math.cos(w.yaw - p.yaw));
+      if (Math.abs(dy) <= 0.35) continue;
+      const sd = dy > 0 ? 1 : -1, fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw), rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw), hw = w.w * 0.5 + 1.05;
+      for (const bk of [8, 20]) brakePts.push({ x: w.x - fx * bk + rx * hw * sd, z: w.z - fz * bk + rz * hw * sd, yaw: w.yaw - sd * 0.14 });
+    }
+    const [aM, pM, bM] = await Promise.all([
+      loadGlbGeometries(assetUrl('models/race-start-arch.glb')),
+      loadGlbGeometries(assetUrl('models/race-checkpoint-pylon.glb')),
+      brakePts.length ? loadGlbGeometries(assetUrl('models/race-brake-board.glb')) : null,
+    ]);
+    const aV = Object.values(aM), pV = Object.values(pM), bV = bM ? Object.values(bM) : [], archGeo = aV[0], pylonGeo = pV[0], brakeGeo = bV[0];
+    for (const g of [...aV.slice(1), ...pV.slice(1), ...bV.slice(1)]) g.dispose();
 
     propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.46, envMapIntensity: 0.9 });
     propMat.onBeforeCompile = sh => {
@@ -175,7 +204,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     };
 
     raceRoot = new THREE.Group(); raceRoot.name = 'seoul-street-racing';
-    const cps = circuit.checkpoints, podGeo = new THREE.PlaneGeometry(0.56, 0.34);
+    const podGeo = new THREE.PlaneGeometry(0.56, 0.34);
     podMats = [0x14080a, 0xff1c2b, 0x10ff70].map(c => new THREE.MeshBasicMaterial({ color: c }));
 
     for (const [wp, withPods] of [[cps[0], true], [cps[cps.length - 1], false]]) {
@@ -188,6 +217,13 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     }
 
     pylonIM = new THREE.InstancedMesh(pylonGeo, propMat, 4); pylonIM.frustumCulled = false; raceRoot.add(pylonIM);
+    if (brakeGeo && brakePts.length) {
+      brakeIM = new THREE.InstancedMesh(brakeGeo, propMat, brakePts.length); brakeIM.frustumCulled = false; raceRoot.add(brakeIM); geos.push(brakeGeo);
+    }
+    const smokeGeo = new THREE.IcosahedronGeometry(0.42, 0), smokeMat = mkMat(0xe6edf5, 0.34);
+    smokeIM = new THREE.InstancedMesh(smokeGeo, smokeMat, 8); smokeIM.frustumCulled = false; smokeIM.count = 0; smokeIM.visible = false; raceRoot.add(smokeIM);
+    smk = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0 }));
+
     const ribbonGeo = new THREE.PlaneGeometry(1, 1.26); ribbonMat = mkMat(0x00e5ff, 0.36); ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
     const trimGeo = mkQuads([[[-0.5, 0.59, 0.01], [0.5, 0.59, 0.01], [0.5, 0.68, 0.01], [-0.5, 0.68, 0.01]], [[-0.5, -0.68, 0.01], [0.5, -0.68, 0.01], [0.5, -0.59, 0.01], [-0.5, -0.59, 0.01]]]);
     trimMat = mkMat(0xa5f3fc, 0.92); trimMesh = new THREE.Mesh(trimGeo, trimMat);
@@ -198,8 +234,8 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     }
     const chevGeo = mkQuads(cq); chevMat = mkMat(0x22f3ff, 0.78); chevMesh = new THREE.Mesh(chevGeo, chevMat);
     raceRoot.add(ribbonMesh, trimMesh, chevMesh);
-    geos.push(archGeo, pylonGeo, podGeo, ribbonGeo, trimGeo, chevGeo);
-    mats.push(propMat, ribbonMat, trimMat, chevMat, ...podMats);
+    geos.push(archGeo, pylonGeo, podGeo, smokeGeo, ribbonGeo, trimGeo, chevGeo);
+    mats.push(propMat, smokeMat, ribbonMat, trimMat, chevMat, ...podMats);
     scene.add(raceRoot);
     if (fl) buildCarFx(fl);
   }
@@ -227,11 +263,12 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     fl.root.position.copy(c.pos); fl.root.rotation.set(0, c.yaw, 0);
 
     await spawnCircuitProps(circuit, fl);
-    active = { circuit, phase: opts.skipCountdown ? 'race' : 'countdown', cdT: opts.skipCountdown ? 0 : 3, lastCd: 4, elapsed: 0, cpIdx: 1, peakKmh: 0, driftPts: 0, prevX: c.pos.x, prevZ: c.pos.z, prevSpd: 0, banT: 0, goFlashT: opts.skipCountdown ? 1.5 : 0 };
+    active = { circuit, phase: opts.skipCountdown ? 'race' : 'countdown', cdT: opts.skipCountdown ? 0 : 3, lastCd: 4, elapsed: 0, lastCpT: 0, cpIdx: 1, peakKmh: 0, driftPts: 0, prevX: c.pos.x, prevZ: c.pos.z, prevSpd: 0, banT: 0, dltT: 0, goFlashT: opts.skipCountdown ? 1.5 : 0 };
     updateGateVisuals(); setPods(opts.skipCountdown ? 5 : 2, !!opts.skipCountdown);
 
     nkEl.textContent = circuit.nameKo; neEl.textContent = circuit.nameEn;
     tmEl.textContent = '00:00.000'; cnEl.textContent = `1 / ${circuit.checkpoints.length - 1}`;
+    dltEl.style.opacity = '0';
     fxEl.style.display = 'none'; fxEl.style.opacity = '0'; fxEl.className = telEl.className = '';
     hudEl.style.display = 'block';
     for (const id of ['speed', 'jump', 'topbar']) { const el = $(id); if (el) el.style.display = 'none'; }
@@ -245,7 +282,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     if (!active) return;
     active.phase = 'finish'; st.car.raceLock = true;
     const c = active.circuit, total = active.elapsed, pbs = loadPBs(), prev = pbs[c.id], isNew = prev == null || total < prev;
-    if (isNew) { pbs[c.id] = +total.toFixed(3); try { localStorage.setItem(PB_KEY, JSON.stringify(pbs)); } catch {} }
+    if (isNew) { pbs[c.id] = +total.toFixed(3); savePBs(pbs); }
     [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, i === 3 ? 0.28 : 0.12), i * 110));
     const delta = prev != null ? `<span class="${total <= prev ? 'rc-ok' : 'rc-bad'}">${total <= prev ? '-' : '+'}${Math.abs(total - prev).toFixed(3)}s vs PB</span>` : `<span>Par ${fmtTime(c.parSec || 55)}</span>`;
     const nextC = circuits[(circuits.findIndex(x => x.id === c.id) + 1) % circuits.length];
@@ -260,7 +297,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
   function stopRace(silent = false) {
     const was = !!active; active = null; modalOpen = false;
     modalEl.style.display = finEl.style.display = hudEl.style.display = fxEl.style.display = 'none';
-    fxEl.style.opacity = '0'; fxEl.className = telEl.className = '';
+    dltEl.style.opacity = fxEl.style.opacity = '0'; fxEl.className = telEl.className = '';
     for (const id of ['jump', 'topbar']) { const el = $(id); if (el) el.style.display = ''; }
     const sp = $('speed'); if (sp && st.mode !== 'walk') sp.style.display = 'block';
     st.car.raceLock = st.car.raceMode = st.car.boosting = false;
@@ -273,6 +310,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     if (!active) return;
     uNight.value = todId === 'night' ? 1 : todId === 'sunset' ? 0.52 : todId === 'morning' ? 0.18 : 0;
     if (active.banT > 0 && (active.banT -= dt) <= 0) banEl.style.opacity = '0';
+    if (active.dltT > 0 && (active.dltT -= dt) <= 0) dltEl.style.opacity = '0';
     const now = performance.now(), pulse = 0.5 + 0.5 * Math.sin(now * 0.007);
     if (ribbonMat) ribbonMat.opacity = 0.28 + pulse * 0.24;
     if (trimMat) trimMat.opacity = 0.78 + pulse * 0.22;
@@ -296,11 +334,35 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
         const ax = active.prevX, az = active.prevZ, dx = c.pos.x - ax, dz = c.pos.z - az, l2 = dx * dx + dz * dz;
         const t = l2 > 1e-4 ? Math.max(0, Math.min(1, ((wp.x - ax) * dx + (wp.z - az) * dz) / l2)) : 1;
         if (Math.hypot(wp.x - (ax + dx * t), wp.z - (az + dz * t)) <= Math.max(12, wp.w * 0.72)) {
-          if (active.cpIdx >= cps.length - 1) finishRace();
-          else { const p = active.cpIdx++; updateGateVisuals(); showBanner(`CP ${p} · ${fmtTime(active.elapsed)}`, true, 1.35); beep(660, 0.08); setTimeout(() => beep(990, 0.12), 75); }
+          const p = active.cpIdx; recordSplit(p);
+          if (p >= cps.length - 1) finishRace();
+          else { active.cpIdx++; updateGateVisuals(); showBanner(`CP ${p} · ${fmtTime(active.elapsed)}`, true, 1.35); beep(660, 0.08); setTimeout(() => beep(990, 0.12), 75); }
         }
       }
       active.prevX = c.pos.x; active.prevZ = c.pos.z;
+    }
+
+    if (smokeIM) {
+      const kmhS = Math.abs(c.speed) * 3.6;
+      if (active.phase === 'race' && Math.abs(c.drift || 0) > 0.14 && kmhS > 45 && (smkT += dt) >= 0.055) {
+        smkT = 0;
+        const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+        for (const s of [-0.82, 0.82]) {
+          const p = smk[smkI++ & 7];
+          p.x = c.pos.x - fx * 1.45 + rx * s; p.y = c.pos.y + 0.24; p.z = c.pos.z - fz * 1.45 + rz * s;
+          p.vx = (Math.random() - 0.5) * 1.2 - fx * 1.4; p.vy = 1.1 + Math.random() * 0.45; p.vz = (Math.random() - 0.5) * 1.2 - fz * 1.4; p.a = 0.42;
+        }
+      }
+      let vn = 0;
+      for (const p of smk) {
+        if ((p.a -= dt) <= 0) continue;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        const u = 1 - p.a / 0.42, sc = (0.45 + u * 1.35) * Math.min(1, (1 - u) * 3.2);
+        _m4.makeScale(sc, sc * 0.72, sc).setPosition(p.x, p.y, p.z);
+        smokeIM.setMatrixAt(vn++, _m4);
+      }
+      smokeIM.count = vn; smokeIM.visible = vn > 0;
+      if (vn) smokeIM.instanceMatrix.needsUpdate = true;
     }
 
     if (tailMat && tailGlowMat) {

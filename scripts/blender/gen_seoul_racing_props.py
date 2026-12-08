@@ -1,10 +1,11 @@
 """
 scripts/blender/gen_seoul_racing_props.py — Blender 4.0.2 Headless Seoul Street Racing Circuit Props (Push 13)
 
-Generates 2 sleek, motorsport-grade, single-mesh vertex-colored (COLOR_0) 3D assets
+Generates 3 sleek, motorsport-grade, single-mesh vertex-colored (COLOR_0) 3D assets
 (1:1 meters, Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
   1. public/models/race-start-arch.glb       — Seoul Street Circuit Start/Finish Timing Arch (~16.4m span x ~6.85m tall, < 720 tris, < 38 KB)
   2. public/models/race-checkpoint-pylon.glb — Seoul Street Circuit Checkpoint Gate Pylon + Apex Curb (~1.2m x ~4.3m tall, < 420 tris, < 24 KB)
+  3. public/models/race-brake-board.glb      — FIA-Style Retro-Reflective Braking-Zone Distance Marker Board (~1.3m x ~2.16m tall, -0.35m skirt, < 260 tris, < 18 KB)
 
 All models:
   - Single merged mesh 'Asset' per GLB for minimal draw calls
@@ -468,10 +469,83 @@ def build_race_checkpoint_pylon():
     return finalize_and_export("race-checkpoint-pylon.glb", bm, cmap, roughness=0.35, metallic=0.45)
 
 
+# ── 3. FIA-Style Retro-Reflective Braking-Zone Marker Board ──────────────────
+# ~1.30m wide x ~2.16m tall, -0.35m concrete ballast skirt; outer-shoulder sharp-turn warning!
+# Front striped face is Blender -Y (= Three.js +Z, facing approaching racer!)
+def build_race_brake_board():
+    clear_scene()
+    bm, cmap = bmesh.new(), {}
+
+    CARBON_DK = (0.09, 0.11, 0.14)      # Matte dark-steel housing & bezel
+    STEEL     = (0.68, 0.72, 0.77)      # Brushed galvanized twin mounting legs
+    CONCRETE  = (0.54, 0.56, 0.54)      # Buried concrete ballast footing (-0.35m skirt)
+    WHITE     = (0.95, 0.96, 0.98)      # High-contrast retro-reflective white face
+    STRIPE_BK = (0.05, 0.06, 0.08)      # Deep FIA distance stripe black
+    AMBER_LED = (0.99, 0.74, 0.08)      # Glowing retro-reflective amber night strip
+    ALERT_RED = (0.98, 0.12, 0.14)      # Crisp motorsport brake-zone crimson accent
+
+    # Buried concrete ballast plinth (-0.35m .. +0.14m) so board never floats on Bukak/Namsan slopes
+    plinth_prof = [
+        (-0.62, -0.35),
+        (0.62, -0.35),
+        (0.62, 0.06),
+        (0.54, 0.14),
+        (-0.54, 0.14),
+        (-0.62, 0.06),
+    ]
+    add_part(bm, cmap, make_prism_y(-0.18, 0.18, plinth_prof), CONCRETE)
+
+    # Twin galvanized steel mounting legs + rear diagonal bracing struts
+    for sx in (-1.0, 1.0):
+        px = sx * 0.44
+        add_part(bm, cmap, make_box(0.075, 0.075, 1.92, (px, 0.04, 1.08)), STEEL)
+        add_part(bm, cmap, make_strut((px, 0.08, 1.56), (px, 0.34, 0.08), 0.028, 4), STEEL)
+        add_part(bm, cmap, make_box(0.14, 0.16, 0.06, (px, 0.34, 0.04)), CONCRETE)
+
+    # Main beveled board frame cabinet (1.30m wide x 1.24m tall, z = 0.76m .. 2.00m)
+    add_part(bm, cmap, make_box(1.30, 0.09, 1.24, (0.0, -0.02, 1.38)), CARBON_DK)
+
+    # Front approach face (-Y = Three.js +Z): crisp FIA white field + 3 diagonal black/amber stripes
+    y1, y2, y3 = -0.072, -0.080, -0.088
+    # White high-contrast reflective main plate (z = 0.96 .. 1.80)
+    add_part(bm, cmap, make_quad_xz(-0.60, 0.60, 0.96, 1.80, y1, -1.0), WHITE)
+
+    # Top glowing retro-reflective amber header strip (lights up vividly at night!)
+    add_part(bm, cmap, make_quad_xz(-0.60, 0.60, 1.83, 1.96, y2, -1.0), AMBER_LED)
+    # Bottom brake-alert crimson & amber hazard apron (z = 0.80 .. 0.93)
+    add_part(bm, cmap, make_quad_xz(-0.60, -0.22, 0.80, 0.93, y2, -1.0), AMBER_LED)
+    add_part(bm, cmap, make_quad_xz(-0.20, 0.20, 0.80, 0.93, y2, -1.0), ALERT_RED)
+    add_part(bm, cmap, make_quad_xz(0.22, 0.60, 0.80, 0.93, y2, -1.0), AMBER_LED)
+
+    # 3 bold FIA diagonal braking distance stripes (/// pattern, high contrast black + amber edge)
+    for k in range(3):
+        x0 = -0.46 + k * 0.33
+        pts = [(x0, 1.00), (x0 + 0.16, 1.00), (x0 + 0.32, 1.76), (x0 + 0.16, 1.76)]
+        # Split each parallelogram cleanly into 2 outward-facing triangles
+        add_part(bm, cmap, make_tri_xz([pts[0], pts[1], pts[2]], y2, -1.0), STRIPE_BK)
+        add_part(bm, cmap, make_tri_xz([pts[0], pts[2], pts[3]], y2, -1.0), STRIPE_BK)
+        # Thin glowing amber reflector edge ribbon along each stripe's leading edge
+        apts = [(x0 + 0.16, 1.00), (x0 + 0.21, 1.00), (x0 + 0.37, 1.76), (x0 + 0.32, 1.76)]
+        add_part(bm, cmap, make_tri_xz([apts[0], apts[1], apts[2]], y3, -1.0), AMBER_LED)
+        add_part(bm, cmap, make_tri_xz([apts[0], apts[2], apts[3]], y3, -1.0), AMBER_LED)
+
+    # Rear warning face (+Y): subtle dark graphite + amber reflector bar so back looks clean
+    add_part(bm, cmap, make_quad_xz(-0.56, 0.56, 1.83, 1.95, 0.032, 1.0), AMBER_LED)
+    add_part(bm, cmap, make_quad_xz(-0.56, 0.56, 0.82, 0.92, 0.032, 1.0), WHITE)
+
+    # Top twin retro-reflective amber corner marker beacons (z = 2.00 .. 2.15m)
+    for sx in (-1.0, 1.0):
+        add_part(bm, cmap, make_box(0.18, 0.11, 0.14, (sx * 0.46, -0.02, 2.07)), AMBER_LED)
+
+    return finalize_and_export("race-brake-board.glb", bm, cmap, roughness=0.32, metallic=0.35)
+
+
 def main():
     build_race_start_arch()
     build_race_checkpoint_pylon()
+    build_race_brake_board()
 
 
 if __name__ == "__main__":
     main()
+
