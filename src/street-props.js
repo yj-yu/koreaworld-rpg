@@ -23,11 +23,11 @@
 // 보조: pip(x, z, pts) · gridIndex(items, box) · hash(x, z) · key(i, j) · CELL(20) · CS(500)
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-export const { max: Mmax, min: Mmin, round: Mround, abs: Mabs } = Math; // [BLDG-A36b] Math 별칭 — 소품 번들 모듈 공용(같은 내장 함수, 번들 한 곳에서 한 번 — 출력 동일)
+export const { max: Mmax, min: Mmin, round: Mround, abs: Mabs, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math; // [BLDG-A36b] Math 별칭 — 소품 번들 모듈 공용(같은 내장 함수, 번들 한 곳에서 한 번 — 출력 동일)
 
 export const CELL = 20, CS = 500;
 export const key = (i, j) => i * 100003 + j;
-export const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
+export const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfloor(s); };
 
 export function pip(x, z, P) {
   let inside = false;
@@ -41,9 +41,9 @@ export function pip(x, z, P) {
 // [BLDG-A5j] 6개 소품 모듈 공용 보조(중복 제거, 식·연산 순서는 원래와 같음 — 배치 해시 동일 확인)
 //   segD: 점–선분 거리 · run: 생성기 끝까지 실행 · isBldg: 지상 건물 충돌체(옥상 부속·물탱크 제외)
 //   ring(P, H?): 다각형 [중심 x, z, 면적×2(부호), 꼭짓점 수, (H 주면) 꼭짓점 지반 합, 최저 지반]
-export const segD = (x, z, ax, az, bx, bz, dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))) => Math.hypot(x - ax - t * dx, z - az - t * dz);
+export const segD = (x, z, ax, az, bx, bz, dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))) => Mhypot(x - ax - t * dx, z - az - t * dz);
 // edge(P, i, n): i번 변 [xi, zi, dx, dz, 길이, xj, zj]
-export const edge = (P, i, n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi) => [xi, zi, dx, dz, Math.hypot(dx, dz), xj, zj];
+export const edge = (P, i, n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi) => [xi, zi, dx, dz, Mhypot(dx, dz), xj, zj];
 export const run = it => { let r; while (!(r = it.next()).done); return r.value; };
 export const isBldg = b => !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6; // [BLDG-A5bv] 병합: main FUN-10 발코니 디딤판(ledge, 4점·k 없음)은 건물 아님(A5aq 회귀 — 캐노피·주차선 등 생략되던 것)
 export function ring(P, H) {
@@ -105,11 +105,11 @@ export function* gridSteps(items, box, C = CELL) { // [BLDG-A5j] C: 칸 크기(c
   let n = 0;
   for (const it of items) {
     const [x0, z0, x1, z1] = box(it);
-    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++)
-      for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = key(i, j); (g.get(k) || g.set(k, []).get(k)).push(it); }
+    for (let i = Mfloor(x0 / C); i <= Mfloor(x1 / C); i++)
+      for (let j = Mfloor(z0 / C); j <= Mfloor(z1 / C); j++) { const k = key(i, j); (g.get(k) || g.set(k, []).get(k)).push(it); }
     if (++n % 256 === 0) yield;
   }
-  return (x, z) => g.get(key(Math.floor(x / C), Math.floor(z / C))) || [];
+  return (x, z) => g.get(key(Mfloor(x / C), Mfloor(z / C))) || [];
 }
 // [BLDG-A5j] 공용 프레임 예산: 같은 프레임(한 번의 동기 tick)에 도는 모든 소품 모듈이 SLICE ms 하나를 나눠 씀(모듈마다 따로 3ms면 6종 합계가 18ms까지 감).
 //   첫 재배치가 마감 시각을 정하고, tick이 끝나면(마이크로태스크) 초기화. 마감이 지나면 새 분할 단계·전체 재배치는 다음 프레임으로(결과는 같고 시점만 늦음)
@@ -217,12 +217,12 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     fresh = false; deadline = frameEnd(isLowSpec() ? 2 : 3);
     const shops = useShop || withShop ? new Map() : null, rms = []; // [B20c] 도로 메시 목록(ground 레이어만, 서명·rm 공용) · [BLDG-A5v] 상가 띠 Map과 한 번의 순회로(같은 순서·같은 조건)
     for (const g of streamer.root.children) for (const c of g.children) if (c.geometry?.boundingSphere) {
-      if (shops && c.isMesh && c.material === streamer.mats.shop) { const s = c.geometry.boundingSphere.center; shops.set(`${Math.floor(s.x / CS)},${Math.floor(s.z / CS)}`, c.geometry); }
+      if (shops && c.isMesh && c.material === streamer.mats.shop) { const s = c.geometry.boundingSphere.center; shops.set(`${Mfloor(s.x / CS)},${Mfloor(s.z / CS)}`, c.geometry); }
       if (ground && c.material === streamer.mats.road) rms.push(c.geometry);
     }
-    const t0 = Math.floor((x - radius) / CS), t1 = Math.floor((x + radius) / CS), u0 = Math.floor((z - radius) / CS), u1 = Math.floor((z + radius) / CS);
+    const t0 = Mfloor((x - radius) / CS), t1 = Mfloor((x + radius) / CS), u0 = Mfloor((z - radius) / CS), u1 = Mfloor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
-      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Math.hypot(it.x - x, it.z - z) < (it.r || radius)) placed.push(it); // [B25·BLDG-A21] it.r: 항목별 반경(civic 담장)
+      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius)) placed.push(it); // [B25·BLDG-A21] it.r: 항목별 반경(civic 담장)
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(','); /* [BLDG-A5ag] 문자열 대 수 비교는 수로 변환 — map(Number) 생략 */ if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // [B26] 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦 — 결과 같음)
     if (!full && !fresh) { placed = prev; return; }
@@ -243,7 +243,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     const nextRadius = isLowSpec() ? R_LO : R_HI;
     const commit = streamer.committedCount;
     sinceRebuild += dt;
-    if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) { due = true; lastCommit = commit; sinceRebuild = 0; }
+    if (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) { due = true; lastCommit = commit; sinceRebuild = 0; }
     const t = performance.now(); // [BLDG-C14] 차례표: 주인은 갱신, 남은 오래된 차례표는 무효
     if (F.tok === api || t - F.at > 1e3) F.tok = 0; // [BLDG-A5v] 주인은 먼저 내려놓고(못 돌면 아래에서 다시 잡음 — at 갱신 동일)
     if (pending || due) {
