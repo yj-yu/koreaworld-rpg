@@ -150,9 +150,37 @@ node scripts/run-npc-sim.mjs --seed 42 --district 강남구 --intervention festi
 ```
 - Measures exact `HVR`, `L0..L3` coverage, prompt-injection resilience, and persona-grounded spatial reference rate across models.
 
+### Exp-5: Demographic-Spatiotemporal Spawn Gravity & Emergent Social Simulation (`--mode social`)
+```bash
+# Gangnam-gu 24h clear vs rain shock (seed=42, deterministic SHA-256)
+node scripts/run-npc-sim.mjs --mode social --seed 42 --district 강남구 --hours 24 --out /tmp/seoulsim-social.jsonl
+node scripts/run-npc-sim.mjs --mode social --seed 42 --district 강남구 --hours 24 --intervention rain --out /tmp/seoulsim-social-rain.jsonl
+# City-wide 25-district social graph & multi-hop topic diffusion (125 citizens)
+node scripts/run-npc-sim.mjs --mode social --seed 42 --district all --hours 24 --topic "반포대교 무지개분수 야간쇼"
+```
+- **Observed Gangnam-gu (`seed=42`, 24h):** Clear achieves `8` social edges, `meanAffinity = 0.508`, `clusteringProxy = 0.667`, `30` encounters, `4` diffusion hops (`5/5 = 100%` reach), `npcToNpcHvr = 0.0%`, with zone distribution `subway 18.3% / commercial 60.4% / park 21.3%`. Under `--intervention rain`, `subway` share surges to **`50.4%`** while `park` drops to **`7.5%`** (`clusteringProxy = 0.789`, `npcToNpcHvr = 0.0%`).
+- **Observed 25-district Seoul (`seed=42`, 125 citizens, 24h):** `378` social edges, `meanAffinity = 0.408`, `clusteringProxy = 0.461`, `1,315` autonomous NPC-to-NPC encounters (`L0: 395`, `L1: 624`, `L2: 57`, `L3: 239`), `84` diffusion hops reaching `109 / 125 (87.2%)`, and strict **`npcToNpcHvr = 0.0%`**.
+
 ---
 
-## 7. 정직한 출처 구분 정책 / Honest Provenance Policy
+## 7. Phase 3: 인구·시공간 스폰 중력 & 창발 소셜 시뮬레이션 / Spawn Gravity & Social Simulation
+
+### 7.1 Demographic-Spatiotemporal Spawn Gravity (`computeSpawnWeight` & `selectSpawnRoster`)
+- Replaces uniform spawning with a Seoul Nemotron Sim gravity model coupling `(occupation, age, district, housing_type, personas)` with `(todHour, weather, zoneType, activeEvent)`:
+  - **Rush Commute (`07:30–09:30`):** Office/IT/finance citizens surge `2.4×` near subway/commercial avenues (`출근 러시 · 지하철권`); students surge `2.2×` near campuses (`출근 러시 · 캠퍼스권`).
+  - **Lunch Colleague Clusters (`11:45–13:30`):** Office & service citizens surge `2.1×` (`×1.25` in commercial zones) and group into **coordinated 2–3 person workplace colleague clusters** (`점심 동료 그룹`), placed `~2.5 m` side-by-side along sidewalks via `resolveSpot(..., lead)`.
+  - **Afternoon Neighborhood & Park Life (`14:00–17:00`):** Seniors (`age >= 60`), freelancers & villa residents cluster `2.0×` at parks & residential hubs (`오후 공원 · 동네 이웃`).
+  - **Evening Social & Leisure (`18:00–21:30`):** Citizens with matching `sports`/`arts`/`culinary` personas or trendy district ties surge `1.95×` (`×1.2` in non-residential hubs, `저녁 공원 소셜`).
+  - **Weather Shock (`rain` / `snow`):** Suppresses open parks/residential zones (`0.35×`) and surges covered subway shelters (`2.8×`, `우천 대피 · 역세권`).
+
+### 7.2 Autonomous Social Graph, Affinity Dynamics & Spatial Diffusion (`SocialEngine`)
+- **Initial Homophily Affinity (`computeAffinity(a, b) ∈ [-1, 1]`):** Deterministic symmetric baseline from shared district (`+0.24`), occupation category (`+0.20`), `bachelors_field` (`+0.16`), `housing_type` (`+0.06`), age gap (`+0.18 / +0.07 / -0.08`), persona token Jaccard (`≤ +0.32`), and deterministic pair jitter (`±0.09`).
+- **Autonomous Dyadic Encounters (`stepSocialTick`):** Nearby spawned citizens (`<= 4.5 m`, off cooldown, non-resting) pause in 3D, rotate face-to-face, exchange Korean social turns respecting `selectHonorificRegister(a, b)` (`L0..L3`, verified **`HVR = 0.0%`**), update edge `{ a, b, affinity, turns, lastHonorific, sharedTopics, lastTs }`, write episodic memories into **both** citizens' `MemoryStream`s, and probabilistically diffuse active topics (`p = clamp(0.45 + 0.4 * affinity, 0.2, 0.95)`).
+- **Zero-Extra-Draw-Call 3D Feedback & Research Controls (`src/npc/index.js`):** Reuses the existing `InstancedMesh` `instanceColor` & overhead `ringMesh` (`+0` Draw Calls) to pulse warm gold (`#fbbf24`) during active conversations and cyan (`#22d3ee`) for topic carriers, displays a live `#npc-ticker` bar on nearby encounters, and embeds **Live Metrics Strip + 3 One-Click Interventions (`💉 토픽 주입`, `🌧️ 우천 개입`, `⏱️ 배속 1×/10×/60×`) + Live Autonomous Feed + `seoulsim.social.v1` JSONL Export** inside the Research Inspector.
+
+---
+
+## 8. 정직한 출처 구분 정책 / Honest Provenance Policy
 
 `scripts/import-nemotron-personas.mjs` explicitly separates:
 - **`provenance: "hf-nemotron-personas-korea"`**: Imported directly from `nvidia/Nemotron-Personas-Korea` (`CC-BY-4.0`) with pinned HF commit SHA (`ada0f5b53a38bb5a30cce09358adde883c1ab63a` for the committed `public/data/npc/seoul-citizens.json`).

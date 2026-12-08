@@ -528,6 +528,9 @@ let quests = questsProxy;
 const mobile = mobileProxy;
 const landmarks = landmarksProxy;
 
+let npcReal = null, npcPromise = null;
+const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager({ scene, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, onToast: toast }); await npcReal.readyPromise; return npcReal; })));
+const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
 {
   const fb = $('fleet-btn');
   if (fb) fb.onclick = () => { ensureFleet().then(f => f.toggleGarage()); fb.blur(); };
@@ -535,9 +538,11 @@ const landmarks = landmarksProxy;
   if (rb) rb.onclick = () => { ensureRacing().then(r => r.toggleModal()); rb.blur(); };
   const qb = $('quest-btn');
   if (qb) qb.onclick = () => { ensureQuests().then(q => q.toggle()); qb.blur(); };
+  $('npc-btn')?.addEventListener('click', e => { openNpc(); e.currentTarget.blur(); });
 }
 
 const touchParams = new URLSearchParams(location.search);
+if (touchParams.get('npc') === '1') void ensureNpc();
 if (touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) {
   void ensureMobile();
 }
@@ -557,10 +562,12 @@ addEventListener('keydown', e => {
       if (map.bigOpen) map.toggleBig(st);
       if (quests?.open) quests.toggle(false);
       if (racingReal?.modalOpen) racingReal.toggleModal(false);
+      if (npcReal?.open) npcReal.closeDrawer();
     }
     return;
   }
   keys.add(e.code);
+  if (e.code === 'KeyE') { if (npcReal?.open) npcReal.closeDrawer(); else ensureNpc().then(n => n.interactNearest()); }
   if (e.code === 'KeyF') toggleCar();
   if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
@@ -598,6 +605,7 @@ addEventListener('keydown', e => {
     if (avatar.wardrobeOpen) avatar.toggleWardrobe(false);
     if (subway.modalOpen) subway.toggleModal(false);
     if (quests?.open) quests.toggle(false);
+    if (npcReal?.open) npcReal.closeDrawer();
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -606,7 +614,7 @@ addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !racingReal?.modalOpen) {
+  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !racingReal?.modalOpen && !npcReal?.open) {
     canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 });
@@ -1258,6 +1266,7 @@ function loop() {
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
   quests?.update(dt);
+  npcReal?.update(dt, st.pos, env.tod, weather.mode);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
@@ -1286,6 +1295,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
+    npcReal?.update(dt, st.pos, env.tod, weather.mode);
   }
   zeroHitch.updateLabels(labels, camera, !!photo, 8);
 };
@@ -1305,8 +1315,9 @@ window.__game = {
   get busStops() { return busStopsReal; },
   get rooftops() { return rooftopsReal; },
   get racing() { return racingReal; },
+  get npc() { return npcReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureNpc, openNpc, disposeNpc, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)),
   stopRace: silent => racingReal?.stopRace(silent) || false,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
