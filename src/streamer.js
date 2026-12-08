@@ -1177,8 +1177,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // [ARCH-3] ?arch=1: arch-inst 후보는 워커가 렌더 메시만 생략 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
   const ARCH_ON = /[?&]arch=1/.test(globalThis.location?.search || ''), archChunks = new Map();
   let archDirty = false, archMod = null;
-  const archP = ARCH_ON && import('./arch-instancing.js').then(m => (archMod = m.createArchPool({ root, mats, assetUrl, heightAt, shadows: () => shadowsEnabled, onModel: () => { archDirty = true; } })));
-  const archSet = (key, a) => { if (a ? archChunks.set(key, a) : archChunks.delete(key)) archDirty = true; };
+  const archP = ARCH_ON && import('./arch-instancing.js').then(m => (archMod = m.createArchPool({ root, mats, assetUrl, heightAt, shadows: () => shadowsEnabled }))).catch(() => null);
+  const archSet = (key, a) => { if (a?.length ? archChunks.set(key, a) : archChunks.delete(key)) archDirty = true; };
   let totalBytesFetched = 0;
   let shadowsEnabled = true;
 
@@ -1708,7 +1708,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (terrainTileSet.has(tKey) && !demRaw) { clearChunkFlight(key, token); return; }
       if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
       // [ARCH-3] 원본 버퍼 전송 전 arch-inst 검증(SHA-256) → 워커엔 렌더 생략 비트 마스크만
-      const am = ARCH_ON && await archP.then(m => m.prep(meta, raw)).catch(() => null);
+      const am = ARCH_ON && await archP.then(m => m?.prep(meta, raw)).catch(() => null);
+      if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
       const copy = raw.slice(0), demCopy = demRaw ? demRaw.slice(0) : null;
       const extraDemBufs = [dX, dZ, dXZ].filter(Boolean).map(ex => ex.slice(0));
       const transfers = demCopy ? [copy, demCopy, ...extraDemBufs] : [copy, ...extraDemBufs];

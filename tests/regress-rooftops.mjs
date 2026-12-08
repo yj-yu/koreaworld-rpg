@@ -41,7 +41,7 @@ try {
   entries = build('near');
   assert.equal(build('mid'), null);
   const tall = [
-    { h: 32, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
+    { h: 32, k: 4, flags: 0, pts: rect(20, 20, 18, 10) },
     { h: 35, k: 3, flags: BFLAG_GLASS, pts: rect(70, 20, 26, 16) },
   ];
   worker.onmessage({ data: {

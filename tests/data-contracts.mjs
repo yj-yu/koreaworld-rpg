@@ -245,6 +245,10 @@ try {
   let response = instance;
   globalThis.fetch = async url => {
     if (url === 'data/building-archetypes.json') return Response.json(catalog);
+    if (url.startsWith('models/arch/')) {
+      try { return new Response(read('public/' + url)); }
+      catch (error) { if (error.code === 'ENOENT') return new Response(null, { status: 404 }); throw error; }
+    }
     assert.equal(url, 'data/arch-inst/' + tx + '_' + tz + '.bin');
     return new Response(response);
   };
