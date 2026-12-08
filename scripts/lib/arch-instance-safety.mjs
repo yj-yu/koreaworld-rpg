@@ -11,7 +11,7 @@ function bounds(points) {
 }
 
 // Clip the obstacle in the instance's local coordinates. Shared edges have zero area.
-function clip(points, axis, limit, sign) {
+export function clip(points, axis, limit, sign) {
   const result = [];
   for (let i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
     const a = sign * (points[j + axis] - limit);
