@@ -14,7 +14,7 @@
  *   → L > 19·H > 7이면 소유 청크 키에 [중심 x, 중심 z, t, L, g] (g = ±H, 학교 동 중심이 주축의 + 쪽이면 +). 수치 반올림: 좌표·길이 0.01m, 각 1e-5 rad.
  *   피복 읽기 = 런타임 streamer.coverAt과 같은 식(10m 타일 반올림 색인, 타일 밖은 개요 격자).
  *
- * 출력: manifest.playgrounds = { "tx,tz": [[x, z, t, L, g], ...] }(운동장 있는 청크만, 키 정렬) · manifest.playgroundsMeta = 출처·추정·규칙·개수·입력 지문.
+ * 출력: manifest.playgrounds = { "tx,tz": [[x, z, t, L, g(, 1)], ...] }([B73] 6번째 1 = 조회대 생략 — 조회대 자리 지반 범위 > 0.6m)(운동장 있는 청크만, 키 정렬) · manifest.playgroundsMeta = 출처·추정·규칙·개수·입력 지문.
  *   결정적: 같은 입력(청크·지형 타일·개요) → 같은 바이트(시각 없음, 키 정렬, 고정 반올림). 다시 실행해도 같은 결과.
  *   입력 지문 = 청크 파일별 SHA + 개요 SHA + 읽은 타일별 SHA(없으면 'missing'), 키 정렬.
  *
@@ -63,6 +63,25 @@ for (const f of files) {
   if (L.length) SCH.set(c.tx + ',' + c.tz, L);
 }
 
+// ── [B73] 지반 높이 = 런타임 streamer.heightAt과 같은 식(타일 삼각 보간, 타일 밖·없으면 개요) · 조회대 경사 범위 = 런타임 civic-props와 같은 자리
+//   (반올림한 행 값으로 rect4 9표본: 중심 (0, g), 반 3 × 1.5) 최고 − 최저. > 0.6m면 행 6번째 = 1 → 런타임이 조회대만 생략(골대·게양대·깃발·철봉 유지)
+//   (B73 조회대는 윗면 = 최고 지반 + 1.2라 경사 큰 자리에서 3.9m 상자가 됨 — 실제라면 계단·옹벽 자리)
+const tri = (H, nx, nz, x0, z0, cell, x, z) => {
+  let fx = (x - x0) / cell, fz = (z - z0) / cell;
+  fx = Math.min(Math.max(fx, 0), nx - 1.0001); fz = Math.min(Math.max(fz, 0), nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
+  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+};
+const hAt = (x, z) => {
+  const T = tile(x, z);
+  return T && x >= T.x0 && z >= T.z0 && x <= T.x0 + (T.n - 1.0001) * T.cell && z <= T.z0 + (T.n - 1.0001) * T.cell ? tri(T.heights, T.n, T.n, T.x0, T.z0, T.cell, x, z) : tri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
+};
+const platRange = ([mx, mz, t, , g]) => {
+  const ux = Math.cos(t), uz = Math.sin(t), cx = mx - g * uz, cz = mz + g * ux;
+  const Q = [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => hAt(cx + a * 3 * ux - b * 1.5 * uz, cz + a * 3 * uz + b * 1.5 * ux));
+  return Math.max(...Q) - Math.min(...Q);
+};
+
 // ── [B71e] 전역 한 번 계산(리뷰 P2 경계 누락): 청크 파일 순서 → 그 청크 학교 동 기록 순서 → 씨앗 169 → 0, 방문 집합 V는 전역(한 운동장 = 한 번)
 //   소유 청크 = 그 운동장에 처음 닿은 학교 동의 청크(학교가 있는 청크는 반드시 manifest 목록·Near 충돌 배열이 있음 — 중심 청크가 빈 청크여서 빠지던 것 해소)
 //   반길이: 균일 직사각형 분산 = 반길이²/3 → L = √(3λ₁), λ₁ = (a + d + r)/2 (B71d는 2λ₁로 √2배 과대 — 리뷰 P2), H = √(3λ₂) − 3
@@ -83,14 +102,17 @@ for (const f of files) {
     let L = Math.sqrt(1.5 * (a + d + r)), H = Math.sqrt(1.5 * (a + d - r)) - 3;
     while (L > 19 && ![4 - L, L - 4].every(p => on(p, -3.66) && on(p, 3.66))) L -= .5;
     while (H > 7 && ![[-3, -1.5], [3, -1.5], [-3, 1.5], [3, 1.5], [7.9, 0], [12 - L, -2 * H], [14 - L, -2 * H]].every(([p, k]) => on(p, s * (H + k)))) H -= .5;
-    if (L > 19 && H > 7) R.push([r2(mx), r2(mz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)]);
+    if (!(L > 19 && H > 7)) continue;
+    const row = [r2(mx), r2(mz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)];
+    if (platRange(row) > .6) row.push(1);
+    R.push(row);
   }
   if (R.length) { out[key] = R; count += R.length; }
 }
 fp.update('overview:' + sha(OVB) + '\n');
 for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');
 const playgrounds = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
-const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
+const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B73: row[5] = 1 means no assembly platform (platform ground range > 0.6 m). B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
 
 if (CHECK) {
   const same = JSON.stringify(man.playgrounds) === JSON.stringify(playgrounds) && JSON.stringify(man.playgroundsMeta) === JSON.stringify(meta);
