@@ -2923,6 +2923,11 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   - 18행을 `import { rnd } from './streamer.js'; export { rnd };`로 바꾼다. 출력은 A42 전과 같고, 바이트는 몇 B 늘어난다(totalJS 여유 57B 안).
   - 또는 civic-props·wall-units가 `rnd`를 `./streamer.js`에서 직접 import하고, rooftop-props는 `import { rnd } from './streamer.js'`만 둔다.
 - 같은 판정·상수·변수를 공유하는 다른 기능: `rnd`를 쓰는 rooftop 계산(옥상 화분·대야·평상 등 `placeRooftopSteps` 전체), civic-props(정자·게양대 등)·wall-units(실외기·방범창 Q 해시)의 `rnd` import 경로. 같은 `export … from` 형식인 `fleet/index.js:9`·`traffic/index.js:5·7·8`은 로컬 사용이 없어 문제없다.
+- 수정 후 CI(9822171d 48111542128 · 1a552a0e 48112559481 · ede9640e 48114352616): **우리 원인 실패 없음.**
+  - `rnd` ReferenceError가 사라졌다.
+  - 7cf71915에서 한 번 났던 `Chunk geometry leak`(perf-budget.mjs:1116)도 세 실행 모두 통과했다. 실패 지점인 SENTINEL-08b(1143행)가 그 뒤에 있다.
+  - 세 실행 모두 기존 SENTINEL-08b로만 실패했다. 첫 다리 최대 0.5·4.8·7.5ms.
+- 감시 방식: `gh run watch` 셋을 동시에 돌리다 GitHub API 시간당 한도(계정 공유 5,000회)를 소진했다(17:23Z, 1분 뒤 리셋). 이후 5분 간격 단일 `gh run list`로 바꿨다.
 
 ## A5cg 리뷰 — ba164ce8(B73·C78·C79)·2344c5b6(B74·B75·C80b·C81b) BLDG diff, 버그 관점 (코드 수정 없음)
 
@@ -2974,3 +2979,46 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 | `streamer.js` 텍스처·지형 개요·시차 내부(`windowTexture`·`setParallaxNight` 등) | 캔버스·WebGL 필요 | 금지 영역(재질·셰이더·텍스처) — 목록만 |
 
 - 같은 판정·상수·변수를 공유하는 다른 기능: 이 목록은 검사 범위만 다루고 코드는 바꾸지 않아 출력 영향이 없다. smoke 도구는 `street-props.js`의 `run`·`gridSteps`·`roadIndex`를 런타임과 같은 방식으로 써서 색인을 만든다.
+
+## A5ci 출력 동일 축약 −58B (C98 +101B 자리 확보) — 패치 `.agent-shots/a5ci-shrink.patch`
+
+- 기준: f955265b(totalJS 409,512B, 여유 88B). 작업은 임시 worktree `/home/snupi/Work/seoulworld-rpg-wt/tmp-a5ci`에서 했고 끝난 뒤 `git worktree remove`로 지웠다. 이 트리의 src는 건드리지 않았다.
+- 결과: totalJS **409,454B(−58B, 여유 146B)**. C98 +101B를 넣어도 45B가 남는다. 워커 14,954B는 변화 없다(워커 파일 무수정). `git apply --check`가 f955265b에서 통과한다.
+- 내용(둘 다 디버그용 getter이고 읽는 곳이 없다):
+  1. `createStreetProps`의 `alias` 옵션과 `Object.defineProperty(api, alias, { get: () => placed })` 제거. 이 별칭은 `items` getter와 **같은 `placed` 배열**을 돌려줬다. 5개 모듈의 `alias: 'pots'·'boards'·'poles'·'units'·'signs'` 인자도 뺐다(alley-pots·sidewalk-boards·street-poles·wall-units·projecting-signs).
+  2. `street-poles.js`의 `Object.defineProperty(props, 'wireCount', …)` 제거 → `return props`.
+- 읽는 곳 확인: `src`·`tests`·`scripts`·`/home/snupi/Work/.team/tools`에서 `.pots/.boards/.poles/.units/.signs/.wireCount`와 `__game.<소품 이름>.<속성>`을 검색했다.
+  - 맞는 것은 `tests/streetlights.mjs`의 `lights.poles`(가로등 모듈의 다른 객체)와 regress-bldg-paths의 `mods.*` 모듈 이름뿐이다.
+  - 문서에는 옛 작업 기록(`__game.wallUnits` 등 객체 자체)만 있다.
+  - perf-budget·Python 프로브 문자열에도 없다.
+  - **콘솔에서 `__game.wallUnits.units` 같은 별칭을 쓰던 사람은 `__game.wallUnits.items`로 같은 배열을 얻는다.**
+- 검사(임시 worktree, 패치 적용 상태):
+  - perf:quick PASS. audit-conflicts rc 0(buildingOverlap 0, `audit/conflicts.json` 원복).
+  - regress-push-props·regress-rooftops PASS. regress-playgrounds OK(791곳·521청크). regress-bldg-paths PASS(같은 개수). streetlights PASS.
+  - smoke-bldg 30시드 오류 0, 배치 수가 축약 전과 완전히 같다(pots 292·numbers 12·civic 504·signs 1135·rooftop 507·boards 271·units 13948·poles 894).
+- 같은 판정·상수·변수를 공유하는 다른 기능:
+  - `createStreetProps`를 쓰는 8개 소품 레이어 전체. `items`·`mesh`·`update`·`dispose` API는 그대로라 main.js·`__game` 소비자에게는 별칭 속성만 사라진다.
+  - 전선(wires) 지오메트리·`wireN` 계산은 그대로다. `onRebuild`·`onDispose`가 계속 사용한다.
+- 33b26076(A47) 위 재측정: A47과 겹치지 않아 그대로 적용된다. totalJS 409,496 → 409,438B(−58B, 여유 104 → 162B). regress-bldg-paths PASS.
+
+## A5ci-b 배치 통합 자동화 `batch.sh` v2 (설치: `/home/snupi/Work/.team/tools/batch.sh`, 원본 `.agent-shots/batch-tool/batch.sh`, v1 백업 `batch.v1.sh`)
+
+- 사용: `bash /home/snupi/Work/.team/tools/batch.sh [--geom] [--perf] [--no-pull] [--keep] [--allow-staged-docs] [--log-dir=DIR] 패치…`. 패치 없이 부르면 dry-run이다.
+- 단계:
+  - ① 상태
+  - ② `git pull --rebase --autostash origin main`(`PULL_FROM`으로 바꿀 수 있음). 멈추면 해결하지 않고 그 상태로 끝낸다.
+  - ③ 3-way 적용·충돌 표식. a/ b/ 접두사 없는 패치는 '읽을 수 없음'으로 즉시 중단한다.
+  - ④ `npm run perf:quick`
+  - ⑤ perf-static: totalJS 여유 B, worker는 **CI 한도 15,360B 기준 여유**이고 넘으면 실패.
+  - ⑥ audit-conflicts(+`audit/conflicts.json` 원복)
+  - ⑦ `tests/regress-*.mjs` **전부**(지금 7개 — 요청의 6종 + regress-seoul-data. 모두 오프라인·1초 미만이고 새 회귀 파일은 자동 포함)
+  - ⑧ `build-playgrounds --check`
+  - ⑨ `--geom`: worker-geometry `--all --baseline`
+  - ⑩ `--perf`: perf-run.sh
+  - ⑪ 단계별 줄 + **마지막 한 줄 `BATCH OK|FAIL@단계 …`**
+- 실패하면 적용한 패치만 되돌린다(`git checkout HEAD -- 경로`). pull로 받은 커밋은 되돌리지 않는다. commit·push·reset·stash·rm은 하지 않는다.
+- dry-run(bldg-integrate, 깨끗한 33b26076, 6초 — vite 8 빌드 660ms):
+  `BATCH OK 33b26076 | 0 patch(es) | pull 33b26076->33b26076 | perf:quick OK | totalJS 409496B left 104 · worker 14954B CI-left 406 | audit OK | regress 7/7 | playgrounds OK | geom skip`
+  (첫 dry-run은 worker 여유를 로컬 가드 기준 918로 표시했다. CI 기준 406으로 고친 뒤 `--no-pull`로 다시 확인했다.)
+- 실패 경로 확인(`--no-pull`): 빌드를 깨는 1줄 패치 → `4 perf:quick FAIL` → 되돌림 1경로 → `BATCH FAIL@perf:quick … regress 6/7 (regress-bldg-paths)`. 끝난 뒤 트리는 깨끗했다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. 기존 v1 사용자는 ② pull과 ⑦·⑧이 추가되고, worker-geometry는 이제 `--geom`일 때만 돈다는 점이 다르다.

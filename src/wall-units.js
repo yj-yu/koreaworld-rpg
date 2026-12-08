@@ -29,7 +29,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
   for (const b of own) {
     if (!isBuilding(b) || out.length >= maxCount) continue;
     yield;
-    const P = b.pts, [cx, cz, s, n] = ring(P);
+    const P = b.pts, [cx, cz, s, n] = ring(P), D = s < 0 ? -1 : 1;
     if (Mabs(s) < 120 || Mabs(s) > 1200 || // [BLDG-A5ag] 면적 = |s|/2 비교를 2배로(÷2는 정확 — 같은 판정)
         !hasTerrain(cx, cz)) continue;
     // [BLDG-A5af] 저층 방범창(B31 3위, 절차적 추정 — 실제 설치 여부 데이터 없음): Q = 다세대(k=2)면 워커 창 칸 목표 폭 3.3·(0.8 + 0.35·hr(13,13)), 아니면 false
@@ -42,7 +42,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 2.5) continue;
       const ux = dx / L, uz = dz / L;
-      const D = s < 0 ? -1 : 1, nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
+      const nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
       const mx = xi + dx / 2, mz = zi + dz / 2;
       const facing = [4, 8].some(e => roadAt(mx + nx * e, mz + nz * e, 0, 6));
       const p = facing ? 0.55 : 0.2, bays = Mmax(1, Mround(L / 3.3));
@@ -64,7 +64,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
           if (f < 2 && !facing && !pw && Mround(L / Q) == bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); // [BLDG-A5af]
           if (hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝·중앙: 차도 위·다른 건물 안이면 생략
-          const fx = x + nx * (0.05 + 0.3 + 0.1), fz = z + nz * (0.05 + 0.3 + 0.1), hw = 0.8 / 2 + 0.05;
+          const fx = x + nx * 0.45, fz = z + nz * 0.45, hw = 0.8 / 2 + 0.05;
           const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);
           if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b))) continue;
           out.push({ x, y, z, yaw });
@@ -96,7 +96,7 @@ function buildUnitGeometry() {
 }
 
 export const createWallUnits = o => createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
-    ...o, geometry: buildUnitGeometry(), alias: 'units', maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
+    ...o, geometry: buildUnitGeometry(), maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow) · 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
   });

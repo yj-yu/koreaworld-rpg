@@ -196,4 +196,38 @@ try {
   globalThis.fetch = loadFetch;
 }
 
-console.log('[PASS] B83 BLDG prop paths —', JSON.stringify(counts), '| layers', JSON.stringify(live), '| B84 facade', JSON.stringify(facadeCounts));
+// ── ④ [BLDG-A48] 빌드 단계 배치(manifest.bake → rooftop-props FILES 슬롯 put): bake 없음 / 있음 두 번 돌려
+//   기존 슬롯 행렬·장애물 그대로(bake는 rebuild 끝에 덧붙음) · 반경 400m 안 행만 · 행렬 = RotationY(yaw)·Scale·위치(행 값) · 장애물 슬롯(11 소화전)은 장애물도 추가
+const bakeRows = { '0,0': [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2]], '2,0': [[14, 1300, 0, 240, 0]] };
+const bakeRun = async bake => {
+  const bScene = new THREE.Scene(), props = facade.createRooftopProps({
+    scene: bScene, coll: fColl, heightAt: HS, isLowSpec: () => false,
+    manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], ...(bake && { bake }) },
+    streamer: { committedCount: 1, roadSegsAround, *roadWaysAround(x, z, r) { yield* ways; }, root: fGroup, mats },
+  });
+  await props.readyPromise;
+  props.update(1, { x: 250, z: 250 }, 'day');
+  const snap = { mats: Object.fromEntries(bScene.children.filter(m => m.isInstancedMesh).map(m => [m.name, Array.from(m.instanceMatrix.array.subarray(0, m.count * 16))])), obs: JSON.stringify(fColl.propObstacles) };
+  props.dispose();
+  return snap;
+};
+globalThis.fetch = async path => path.endsWith('.glb') ? new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))) : Response.json([]);
+let bakeInfo;
+try {
+  const a = await bakeRun(null), b = await bakeRun(bakeRows), m4 = new THREE.Matrix4();
+  const want = r => Array.from(m4.makeRotationY(r[4]).scale(new THREE.Vector3(r[5] ?? 1, r[6] ?? 1, r[7] ?? 1)).setPosition(r[1], r[2], r[3]).elements, v => Math.fround(v));
+  for (const [name, arr] of Object.entries(a.mats)) {
+    const extra = { 'park-pavilion': [bakeRows['0,0'][0]], 'seoul-hydrant': [bakeRows['0,0'][1]] }[name] || [];
+    assert.deepEqual(b.mats[name].slice(0, arr.length), arr, `A48: bake keeps existing ${name} matrices`);
+    assert.equal(b.mats[name].length, arr.length + extra.length * 16, `A48: ${name} gets exactly the in-radius bake rows (400m 밖 행 제외)`);
+    extra.forEach((r, i) => assert.deepEqual(b.mats[name].slice(arr.length + i * 16, arr.length + i * 16 + 16), want(r), `A48: ${name} bake matrix = row`));
+  }
+  const oa = JSON.parse(a.obs) || [], ob = JSON.parse(b.obs) || [];
+  assert.deepEqual(ob.slice(0, oa.length), oa, 'A48: bake keeps existing prop obstacles');
+  assert.ok(ob.length > oa.length && Math.hypot(ob.at(-1).x0 - 255, ob.at(-1).z0 - 245) < 2, 'A48: obstacle slot (hydrant) bake row adds its obstacle');
+  bakeInfo = { pavilion: (b.mats['park-pavilion'].length - a.mats['park-pavilion'].length) / 16, hydrant: (b.mats['seoul-hydrant'].length - a.mats['seoul-hydrant'].length) / 16, obstacles: ob.length - oa.length };
+} finally {
+  globalThis.fetch = loadFetch;
+}
+
+console.log('[PASS] B83 BLDG prop paths —', JSON.stringify(counts), '| layers', JSON.stringify(live), '| B84 facade', JSON.stringify(facadeCounts), '| A48 bake', JSON.stringify(bakeInfo));

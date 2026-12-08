@@ -4,7 +4,7 @@ import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
-  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE,
+  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd,
 } from './chunk-format.js';
 import { WORKER_TABLES } from './worker-tables.js'; // [JS-DIET-5] 워커 상수 표 → init 전달
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
@@ -117,11 +117,8 @@ export function pointInPoly(x, z, flat) {
   return c;
 }
 
-export function rnd(a, b) {
-  let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
-  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
+// [BLDG-A46] rnd = chunk-format rnd(s 기본 0 → s·83492791 = 0, XOR 0은 그대로 — 본문 동일). 이 파일 안 사용처(지터)는 import 바인딩으로 씀(export {x} from 함정 회피)
+export { rnd };
 
 // ── 원거리 개요 지형 스커트 (단일 1 Draw Call, 로드된 10m 고해상도 타일 영역은 인덱스 마스킹으로 관통 원천 차단) ──
 let _overviewRef = null;

@@ -46,12 +46,11 @@ export function* placeRooftopSteps({ coll: list, bAt, H: heightAt }) {
       const [ax, az, dx, dz, L] = edge(P, i, n), x = ax + dx / 2 - dz / L * D * 0.4, z = az + dz / 2 + dx / L * D * 0.4;
       if (L > 2 && insideWithMargin(P, n, x, z, 0.1) && !inR(x, z, 0)) out.push({ x, y: top, z, yaw: Matan2(-dz, dx), s: [L - 0.8, 2.5, 0.25], col: CR });
     }
-    if (g >= 0.2 || Mabs(s) * 0.5 < 40) continue; // [BLDG-A18] 크라운 뒤로 옮김(앞 const들은 부수효과 없음 → 기존 출력 같음)
+    if (g >= 0.2 || Mabs(s) < 80) continue; // [BLDG-A18] 크라운 뒤로 옮김(앞 const들은 부수효과 없음 → 기존 출력 같음)
     if (b.k !== 2 || h < 6 || h >= 20) continue; // [재리뷰 important 4] 충돌체 용도 k=2(다세대)만 — 물탱크 시도 추론 폴백 제거
     // 점유 원: 중앙 코어 근사 · 물탱크 · 옥탑방 · 실외기(워커와 같은 순서)
     const O = [[cx, cz, Mmin(b.x1 - b.x0, b.z1 - b.z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, c, q]) => Mhypot(x - a, z - c) > q + r);
-    for (const p of own) if (p.tank) O.push([(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0]);
-    for (const p of own) if (!p.tank && Mabs(p.top - top - 2.4) < 1e-6) O.push([p.x0 + 2.6, p.z0 + 2.6, 2.6]);
+    for (const p of own) p.tank ? O.push([(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0]) : Mabs(p.top - top - 2.4) < 1e-6 && O.push([p.x0 + 2.6, p.z0 + 2.6, 2.6]);
     if (hr(23, 29) < 0.35) { // [BLDG-A19] 0.35 = 워커 ROOFTOP_AC_P(리터럴로)
       const vj = Mfloor(hr(31, 37) * n), qx = cx + (P[vj * 2] - cx) * 0.7, qz = cz + (P[vj * 2 + 1] - cz) * 0.7;
       if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45) && fr(qx, qz, 0.6)) O.push([qx, qz, 0.6]);

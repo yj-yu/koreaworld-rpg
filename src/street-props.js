@@ -125,13 +125,13 @@ const late = () => F.end && performance.now() >= F.end;
 export const gridIndex = (items, box) => run(gridSteps(items, box));
 
 // [BLDG-A5j] material 기본 = vertexColors Lambert. write 기본: 항목에 s(크기)가 있으면 위치·yaw·크기 compose, 없으면 yaw 회전+위치,
-//   col이 있으면 instanceColor, morph(키 이름)를 주면 그 키가 참인 항목에 morph 0번 = 1(텍스처는 maxCount 행으로 미리 할당). alias: items 별칭 getter
+//   col이 있으면 instanceColor, morph(키 이름)를 주면 그 키가 참인 항목에 morph 0번 = 1(텍스처는 maxCount 행으로 미리 할당). [BLDG-A5ci] alias(items와 같은 배열을 돌려주던 별칭 getter, 읽는 곳 없음) 제거 — 출력 동일 축약
 // [B26] 청크별 이웃 3×3 공용 입력 { roads, blds, bAt, rd } — 모든 소품 레이어가 나눠 씀(전에는 레이어마다 같은 목록·격자를 따로 만들고 길 색인도 4번).
 //   키 = 청크, 유효 = 레이어 서명의 3×3 부분(sig 1~36번: 칸마다 첫 길·길 수·collider 배열·지형)이 같을 때. 진행 중 작업도 공유(먼저 온 레이어가 진행, 나머지는 이어 받음)
 //   rd = 길 색인 하나(c ≤ 9, 상자 ±(폭/2 + 0.3)): 쓰는 곳은 모두 hi(5·6)·다리 제외를 조회 인자로 줌 → 거리·등급 판정이 정확해 전 레이어별 색인(c ≤ 5·6, pad 0·0.3)과 결과 같음
 //   어느 레이어든 반경 밖(+2칸)으로 지우는 청크면 함께 지움(공용 입력은 재계산할 때만 쓰므로 지워져도 다시 만들 뿐)
 const NB = new Map();
-export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, alias, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
+export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, compute, write, onRebuild, morph, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
   const useShop = target === 'shop';
   const mesh = new THREE.InstancedMesh(geometry, material, maxCount); // [BLDG-A5ag] mesh.name 제거(디버그 전용, 코드·테스트 사용처 없음 — totalJS)
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
@@ -266,6 +266,5 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
       placed = []; cache.clear();
     },
   };
-  if (alias) Object.defineProperty(api, alias, { get: () => placed });
   return api;
 }
