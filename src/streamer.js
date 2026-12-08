@@ -593,7 +593,7 @@ export function installGroundDetail(mat) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vGdW;${GLSL_N2.replaceAll('tr', 'gd')}float gdFade(float fw,float s){return 1.-smoothstep(s*.12,s*.45,fw);}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 gdC=diffuseColor.rgb;float gdMx=max(gdC.r,max(gdC.g,gdC.b)),gdU=1.-smoothstep(.145,.165,(gdMx-min(gdC.r,min(gdC.g,gdC.b)))/max(gdMx,1e-3)),gdP=0.;if(gdU>.01){vec2 p=vGdW;float fw=length(fwidth(p)),k=mix(1.,.86+.24*gdN(p/6.),gdFade(fw,6.));gdP=smoothstep(.66,.72,gdN(p/1.4+17.))*gdFade(fw,1.4);float cr=abs(gdN(p/2.6+5.3+(gdN(p*1.3)-.5)*.35)-.5),crW=.03/max(fw,1e-4);k*=(1.-.13*gdP)*(1.-.28*(1.-smoothstep(crW*.5,crW*.5+1.,cr/max(length(vec2(dFdx(cr),dFdy(cr))),1e-5)))*min(crW,1.)*step(.6,gdN(p/15.+2.)))*mix(1.,.95+.1*gdH(floor(p*5.)),gdFade(fw,.2));diffuseColor.rgb*=mix(1.,k,gdU);}')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.78,gdP*gdU);');
+      .replace('#include <normal_fragment_begin>', 'roughnessFactor=mix(roughnessFactor,.78,gdP*gdU);\n#include <normal_fragment_begin>'); // [QA-1] R07 지형 거칠기 뒤에 적용
   };
   mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
 }

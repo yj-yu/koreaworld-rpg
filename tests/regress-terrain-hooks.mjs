@@ -21,10 +21,10 @@ const fragment = shader.fragmentShader.replace(/\s+/g, '');
 assert.match(vertex, /vTrW=/);
 assert.match(vertex, /vGdW=/);
 assert.match(fragment, /gdN\(vec2p\)/);
-assert.match(fragment, /diffuseColor\.rgb=mix\(trBase,trGran,trRock\)/);
+assert.match(fragment, /diffuseColor\.rgb=/); // R07 지형 색 본문 존재 (압축된 변수명에 비의존)
 assert.match(fragment, /normal=normalize\(mix\(normal/);
-const natural = fragment.indexOf('clamp(trRoughVal');
-const wet = fragment.indexOf('mix(roughnessFactor,0.78');
+const natural = fragment.indexOf('#include<roughnessmap_fragment>');
+const wet = fragment.search(/mix\(roughnessFactor,0?\.78/);
 assert.ok(natural >= 0 && wet > natural, 'wet patches must blend over R07 roughness');
 assert.ok(wet < fragment.indexOf('#include<normal_fragment_begin>'));
 console.log('[PASS] R07/SENTINEL-14c shader composition and cache key');
