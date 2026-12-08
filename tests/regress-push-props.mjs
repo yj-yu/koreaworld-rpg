@@ -10,6 +10,7 @@ const fileGroups = [
   ['highway-gantry', 'curve-chevron', 'road-delineator'],
   ['seoul-bollard-fence', 'seoul-hydrant', 'seoul-tree-grate', 'ddareungi-station'],
   ['park-pavilion', 'park-bench-lamp', 'apt-gate', 'villa-stair-entry'],
+  ['seoul-convenience-front', 'seoul-rooftop-sign', 'seoul-subway-totem', 'seoul-crosswalk-shade'],
 ];
 const names = fileGroups.flat();
 const pts = [[-70, 0], [70, 0], [140, 40]];

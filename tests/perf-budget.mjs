@@ -260,6 +260,11 @@ console.log(
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
+if (process.argv.includes('--static-only')) {
+  console.log('[PASS] Quick pre-push performance checks (no browser run)');
+  process.exit(0);
+}
+
 // 4) dist/ 실브라우저 WebGL + Web Worker 스트리밍 검증
 const MIME = {
   '.html': 'text/html; charset=utf-8',

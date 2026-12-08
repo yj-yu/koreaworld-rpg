@@ -18,18 +18,23 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   let cutaway = false;
   let qualityIdx = 0;
 
-  // Add the city's night skyglow before ACES in the existing visible-sky pass.
-  // Reflections keep their existing PMREM night dome and ground light floor.
-  const skyglow = { value: 0 };
-  sky.material.uniforms.uCitySkyglow = skyglow;
-  sky.material.fragmentShader = 'uniform float uCitySkyglow;\n' + sky.material.fragmentShader.replace(
+  // City night skyglow & golden-hour/Rayleigh horizon coherence before ACES (0 extra DC).
+  const skyglow = { value: 0 }, hAmt = { value: 0.08 };
+  Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt });
+  sky.material.fragmentShader = 'uniform float uCitySkyglow,uHa;\n' + sky.material.fragmentShader.replace(
     '#include <tonemapping_fragment>',
-    `float horizonGlow = exp(-5.0 * max(direction.y, 0.0));
-    gl_FragColor.rgb += uCitySkyglow * mix(vec3(0.010, 0.016, 0.032), vec3(0.037, 0.044, 0.061), horizonGlow);
-    #include <tonemapping_fragment>`,
+    `float hg=exp(-4.8*max(direction.y,0.));vec3 sc=gl_FragColor.rgb+uCitySkyglow*mix(vec3(.011,.018,.036),vec3(.052,.048,.06),hg);
+gl_FragColor.rgb=mix(sc,max(sc*.65,mix(vec3(.62,.77,.91),vec3(.91,.56,.35),step(.15,uHa))),uHa*hg);
+#include <tonemapping_fragment>`,
   );
   sky.material.needsUpdate = true;
   const defaultMieG = sky.material.uniforms.mieDirectionalG.value;
+
+  const G = {
+    noon: [0, 2.46, 0xb8d9ff, 0, 0.64, 0.28, 0xc0d4e8, 0, 0, 0.08],
+    sunset: [0xff9b52, 2.65, 0x8d9ec8, 0x6c6066, 0.9, 0.44, 0xc69d8e, 0.5, 0.004, 0.22],
+    night: [0, 0.72, 0, 0, 0.76, 0.44],
+  };
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
@@ -37,20 +42,13 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   envSky.scale.setScalar(10);
   envScene.add(envSky);
 
-  const envGroundGeo = new THREE.PlaneGeometry(18, 18);
-  envGroundGeo.rotateX(-Math.PI / 2);
   const envGroundMat = new THREE.MeshBasicMaterial({ color: 0x4e4c48, side: THREE.DoubleSide });
-  const envGround = new THREE.Mesh(envGroundGeo, envGroundMat);
+  const envGround = new THREE.Mesh(new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), envGroundMat);
   envGround.position.y = -2;
-  envScene.add(envGround);
-
-  const envNightGeo = new THREE.SphereGeometry(4.2, 16, 12);
-  const envNightMat = new THREE.MeshBasicMaterial({
-    color: 0x1b2c4a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
-  });
-  const envNightDome = new THREE.Mesh(envNightGeo, envNightMat);
+  const envNightMat = new THREE.MeshBasicMaterial({ color: 0x1b2c4a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const envNightDome = new THREE.Mesh(new THREE.SphereGeometry(4.2, 16, 12), envNightMat);
   envNightDome.visible = false;
-  envScene.add(envNightDome);
+  envScene.add(envGround, envNightDome);
 
   let envRT = null;
   let disposed = false;
@@ -58,45 +56,36 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   function applyTod(idx) {
     if (disposed) return TOD_PRESETS[todIndex];
     todIndex = ((idx % TOD_PRESETS.length) + TOD_PRESETS.length) % TOD_PRESETS.length;
-    const p = TOD_PRESETS[todIndex];
+    const p = TOD_PRESETS[todIndex], g = G[p.id] || [];
     sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.phi), THREE.MathUtils.degToRad(p.theta));
     const su = sky.material.uniforms;
     su.sunPosition.value.copy(sunDir);
     // The sky keeps its below-horizon sun at night. Reuse the scene light for moonlight.
     if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.lightPhi), THREE.MathUtils.degToRad(p.theta));
-    su.turbidity.value = p.turbidity;
-    su.rayleigh.value = p.rayleigh;
-    su.mieCoefficient.value = p.mie;
-    su.mieDirectionalG.value = p.mieG ?? defaultMieG;
-    skyglow.value = p.nightFactor === 1 ? 1 : 0;
-
-    // Sync envSky from su.sunPosition.value (never sunDir, which holds moonlight at night) & rebake PMREM leak-free
+    // Sync sky & envSky from su.sunPosition.value (never sunDir, which holds moonlight at night) & rebake PMREM leak-free
     const esu = envSky.material.uniforms;
     esu.sunPosition.value.copy(su.sunPosition.value);
-    esu.turbidity.value = p.turbidity;
-    esu.rayleigh.value = p.rayleigh;
-    esu.mieCoefficient.value = p.mie;
-    esu.mieDirectionalG.value = su.mieDirectionalG.value;
+    for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defaultMieG]]) esu[k].value = su[k].value = v;
+    skyglow.value = p.nightFactor === 1 ? 1 : 0;
+    hAmt.value = g[9] || 0;
     envGroundMat.color.setHex(p.envGround);
     envNightDome.visible = p.nightFactor > 0.5;
     envNightMat.opacity = envNightDome.visible ? 0.55 * p.nightFactor : 0;
 
-    const nextRT = pmrem.fromScene(envScene, 0, 0.1, 100, { size: 128 });
-    const prevRT = envRT;
-    envRT = nextRT;
+    envRT?.dispose();
+    envRT = pmrem.fromScene(envScene, 0, 0.1, 100, { size: 128 });
     scene.environment = envRT.texture;
-    scene.environmentIntensity = p.envInt;
-    if (prevRT) prevRT.dispose();
+    scene.environmentIntensity = g[5] || p.envInt;
 
-    renderer.toneMappingExposure = p.exposure;
-    scene.fog.color.setHex(p.fogColor);
+    renderer.toneMappingExposure = g[7] || p.exposure;
+    scene.fog.color.setHex(g[6] || p.fogColor);
     scene.fog.near = p.fogNear;
     scene.fog.far = p.fogFar;
-    hemi.color.setHex(p.hemiSky);
-    hemi.groundColor.setHex(p.hemiGround);
-    hemi.intensity = p.hemiInt;
-    sun.color.setHex(p.sunColor);
-    sun.intensity = p.sunInt;
+    hemi.color.setHex(g[2] || p.hemiSky);
+    hemi.groundColor.setHex(g[3] || p.hemiGround);
+    hemi.intensity = g[4] || p.hemiInt;
+    sun.color.setHex(g[0] || p.sunColor);
+    sun.intensity = g[1] || p.sunInt;
 
     // A small shadow-independent floor for ground surfaces preserves their night silhouettes.
     const groundFill = p.groundFill ?? 0;
@@ -105,13 +94,11 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
 
     if (streamer?.mats) {
       // Preserve foliage and trunk detail in shadow without adding another light.
-      const vegetationFill = p.vegetationFill ?? 0;
-      streamer.mats.tree0.emissive.setHex(vegetationFill);
-      streamer.mats.tree1.emissive.setHex(vegetationFill);
-      streamer.mats.trunk.emissive.setHex(vegetationFill);
-      streamer.mats.wall.emissiveIntensity = p.wallGlow;
-      streamer.mats.glass.emissiveIntensity = p.glassGlow;
-      streamer.mats.shop.emissiveIntensity = p.shopGlow;
+      const m = streamer.mats, vf = p.vegetationFill ?? 0;
+      for (const k of ['tree0', 'tree1', 'trunk']) m[k].emissive.setHex(vf);
+      m.wall.emissiveIntensity = p.wallGlow;
+      m.glass.emissiveIntensity = p.glassGlow;
+      m.shop.emissiveIntensity = p.shopGlow;
       streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
     streamer?.setTod?.(p);
@@ -130,24 +117,11 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     cutaway = force != null ? !!force : !cutaway;
     const m = streamer?.mats;
     if (m) {
-      for (const k of ['wall', 'glass', 'shop']) {
-        const mat = m[k];
+      for (const [mat, op] of [[m.wall, 0.34], [m.glass, 0.34], [m.shop, 0.34], [streamer.hlod?.mat, 0.25]]) {
         if (!mat) continue;
-        if (mat.transparent !== cutaway) {
-          mat.transparent = cutaway;
-          mat.needsUpdate = true;
-        }
-        mat.opacity = cutaway ? 0.34 : 1.0;
+        if (mat.transparent !== cutaway) { mat.transparent = cutaway; mat.needsUpdate = true; }
+        mat.opacity = cutaway ? op : 1;
         mat.depthWrite = !cutaway;
-      }
-      if (streamer.hlod?.mat) {
-        const hm = streamer.hlod.mat;
-        if (hm.transparent !== cutaway) {
-          hm.transparent = cutaway;
-          hm.needsUpdate = true;
-        }
-        hm.opacity = cutaway ? 0.25 : 1.0;
-        hm.depthWrite = !cutaway;
       }
     }
     landmarks?.setCutaway?.(cutaway);
@@ -160,10 +134,8 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     const idx = QUALITY_ORDER.indexOf(level);
     qualityIdx = idx >= 0 ? idx : 0;
     const q = QUALITY_ORDER[qualityIdx];
-    const dprCap = q === 'high' ? 1.5 : q === 'med' ? 1.15 : 0.85;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-    renderer.shadowMap.enabled = q !== 'low';
-    sun.castShadow = q !== 'low';
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.5, 1.15, 0.85][qualityIdx]));
+    renderer.shadowMap.enabled = sun.castShadow = q !== 'low';
     const sm = q === 'high' ? 2048 : 1024;
     if (sun.shadow.mapSize.width !== sm) {
       sun.shadow.mapSize.set(sm, sm);
@@ -202,54 +174,29 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
 
   function computePercentiles() {
     const n = ftCount;
-    if (n === 0) return;
+    if (!n) return;
     let sum = 0;
-    for (let i = 0; i < n; i++) {
-      const v = frameTimes[i];
-      sortScratch[i] = v;
-      sum += v;
-    }
-    // Zero-GC 제자리 삽입 정렬 (n <= 120, < 0.01ms)
-    for (let i = 1; i < n; i++) {
-      const x = sortScratch[i];
-      let j = i - 1;
-      while (j >= 0 && sortScratch[j] > x) {
-        sortScratch[j + 1] = sortScratch[j];
-        j--;
-      }
-      sortScratch[j + 1] = x;
-    }
-    const avgMs = sum / n;
-    const p95 = sortScratch[Math.min(n - 1, Math.floor(n * 0.95))];
-    const p99 = sortScratch[Math.min(n - 1, Math.floor(n * 0.99))];
-    latestPerf.fps = avgMs > 0 ? Math.round(1000 / avgMs) : 0;
-    latestPerf.frameMs = +avgMs.toFixed(1);
-    latestPerf.avgMs = +avgMs.toFixed(1);
-    latestPerf.p95 = +p95.toFixed(1);
-    latestPerf.p99 = +p99.toFixed(1);
-    latestPerf.p99ms = +p99.toFixed(1);
+    for (let i = 0; i < n; i++) sum += (sortScratch[i] = frameTimes[i]);
+    sortScratch.subarray(0, n).sort();
+    const r = v => +v.toFixed(1), avgMs = sum / n, a = r(avgMs), p95 = r(sortScratch[Math.min(n - 1, (n * 0.95) | 0)]), p99 = r(sortScratch[Math.min(n - 1, (n * 0.99) | 0)]);
+    Object.assign(latestPerf, { fps: avgMs > 0 ? Math.round(1000 / avgMs) : 0, frameMs: a, avgMs: a, p95, p99, p99ms: p99 });
   }
 
   function refreshLiveTelemetry() {
-    const info = renderer.info.render;
-    const mem = renderer.info.memory;
-    latestPerf.calls = info.calls;
-    latestPerf.tris = info.triangles;
-    latestPerf.triangles = info.triangles;
-    latestPerf.geometries = mem.geometries;
-    latestPerf.textures = mem.textures;
-    latestPerf.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0;
-    latestPerf.quality = QUALITY_ORDER[qualityIdx];
-    latestPerf.tod = TOD_PRESETS[todIndex].id;
-    latestPerf.cutaway = cutaway;
-    latestPerf.chunks = streamer ? streamer.stats() : null;
+    const info = renderer.info.render, mem = renderer.info.memory;
+    Object.assign(latestPerf, {
+      calls: info.calls, tris: info.triangles, triangles: info.triangles,
+      geometries: mem.geometries, textures: mem.textures,
+      heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0,
+      quality: QUALITY_ORDER[qualityIdx], tod: TOD_PRESETS[todIndex].id, cutaway,
+      chunks: streamer ? streamer.stats() : null,
+    });
     if (ftCount > 0) computePercentiles();
     return latestPerf;
   }
 
   function recordFrame(dtSec) {
-    const ms = dtSec * 1000;
-    frameTimes[ftIdx] = ms;
+    frameTimes[ftIdx] = dtSec * 1000;
     ftIdx = (ftIdx + 1) % BUF_LEN;
     if (ftCount < BUF_LEN) ftCount++;
 
@@ -261,16 +208,15 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     refreshLiveTelemetry();
 
     if (perfVisible && hudEl) {
-      const cs = latestPerf.chunks;
-      const zh = cs?.zeroHitch;
+      const p = latestPerf, cs = p.chunks, zh = cs?.zeroHitch;
       hudEl.innerHTML =
-        `<b>⚡ PERF (F3)</b> · ${QUALITY_LABEL[latestPerf.quality]} · ${latestPerf.tod}<br>` +
-        `FPS: <b>${latestPerf.fps}</b> (p95 ${latestPerf.p95} · p99 ${latestPerf.p99} ms)<br>` +
-        `Draw Calls: <b>${latestPerf.calls}</b> / 220 (목표 ≤120) · Tris: ${(latestPerf.triangles / 1000).toFixed(0)}k<br>` +
+        `<b>⚡ PERF (F3)</b> · ${QUALITY_LABEL[p.quality]} · ${p.tod}<br>` +
+        `FPS: <b>${p.fps}</b> (p95 ${p.p95} · p99 ${p.p99} ms)<br>` +
+        `Draw Calls: <b>${p.calls}</b> / 220 (목표 ≤120) · Tris: ${(p.triangles / 1000).toFixed(0)}k<br>` +
         (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued}, C:${cs.commitQueueLen ?? 0}${zh ? ` ${zh.lastCommitMs}ms` : ''})<br>` +
               `DEM: ${cs.terrainLoaded ?? 0}/${cs.terrainTotal ?? 0} · Streamed: ${(cs.bytesFetched / 1024).toFixed(0)} KB · HLOD: ${cs.hlodBlocks}<br>` : '') +
-        `VRAM: geo=${latestPerf.geometries} tex=${latestPerf.textures}` +
-        (latestPerf.heapMB ? ` · Heap: ${latestPerf.heapMB} MB` : '');
+        `VRAM: geo=${p.geometries} tex=${p.textures}` +
+        (p.heapMB ? ` · Heap: ${p.heapMB} MB` : '');
     }
   }
 
@@ -283,12 +229,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
       envRT = null;
     }
     pmrem.dispose();
-    envSky.geometry?.dispose?.();
-    envSky.material?.dispose?.();
-    envGroundGeo.dispose();
-    envGroundMat.dispose();
-    envNightGeo.dispose();
-    envNightMat.dispose();
+    envScene.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
   }
 
   applyTod(0);

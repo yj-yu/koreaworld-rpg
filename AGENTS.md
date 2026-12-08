@@ -11,5 +11,6 @@
 npm run build-chunks   # 데이터 변경 시 500m 바이너리 청크 및 HLOD 재생성
 npm run build          # Vite 프로덕션 번들 빌드
 node scripts/audit-conflicts.mjs   # 건물·도로·캠퍼스 겹침 0건 확인
-npm run perf           # 실브라우저 WebGL + Web Worker 스트리밍 및 성능 예산 검증
+npm run perf:quick     # 푸시 직전에 한 번: 프로덕션 빌드 + 정적 전송·gzip 예산 검증
+npm run perf           # GitHub CI 전체 검증 또는 WebGL 성능 문제 진단 시
 ```

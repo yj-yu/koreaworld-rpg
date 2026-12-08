@@ -1,11 +1,12 @@
 // 통합 차량 · 항공 플릿 & 낙하산 매니저 (T22 — gwanak-rpg 플릿 + 경비행기 · 헬기 · 낙하산)
 import * as THREE from '../three-ns.js';
-import { FleetSpecs, FLEET_ORDER } from './specs.js';
+import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from './specs.js';
 import * as FleetModels from './models.js';
 import { createCessna, createHeli, createParachute, updateAircraft } from './aircraft.js';
 import { disposeObject3D } from '../zero-hitch.js';
 
-export { FleetSpecs, FLEET_ORDER };
+export { FleetSpecs, FLEET_ORDER, setFleetSpecs };
+export { loadFleetPack } from './models.js';
 
 export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onToast, onModeChange }) {
   const vehicleRoot = new THREE.Group();
@@ -166,24 +167,36 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car;
     const spec = FleetSpecs[currentId] || FleetSpecs.avante;
+    if (c.nitro == null) c.nitro = 1;
+    if (c.raceLock) {
+      c.speed = 0; c.drift = 0; c.boosting = false;
+      velVec.set(0, 0, 0);
+      vehicleRoot.position.copy(c.pos);
+      vehicleRoot.rotation.set(0, c.yaw, 0);
+      return;
+    }
     const acc = keys.has('KeyW') || keys.has('ArrowUp');
     const brk = keys.has('KeyS') || keys.has('ArrowDown');
     const steerIn = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
     const hand = keys.has('Space');
-    const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const wantBoost = keys.has('ShiftLeft') || keys.has('ShiftRight') || (c.raceMode && keys.has('KeyN'));
+    const boost = wantBoost && c.nitro > 0.03;
+    c.boosting = !!(boost && acc);
 
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
     const halfL = Math.max(1.0, spec.length * 0.38);
     const halfW = Math.max(0.4, spec.width * 0.45);
 
     const slope = (heightAt(c.pos.x + fx * 2, c.pos.z + fz * 2) - heightAt(c.pos.x - fx * 2, c.pos.z - fz * 2)) / 4;
-    if (acc) c.speed += (boost ? spec.accel * 1.55 : spec.accel) * dt;
+    if (acc) c.speed += (boost ? spec.accel * 1.98 : spec.accel) * dt;
     if (brk) c.speed -= (c.speed > 0 ? spec.brake * 1.4 : spec.accel * 0.65) * dt;
     if (!acc && !brk) c.speed *= Math.pow(0.6, dt);
     const spd = Math.abs(c.speed), drifting = hand && spd > 9;
+    if (c.boosting) c.nitro = Math.max(0, c.nitro - dt * 0.24);
+    else c.nitro = Math.min(1, c.nitro + dt * (drifting ? 0.24 : 0.14));
     if (hand) c.speed *= Math.pow(drifting ? (acc ? 0.62 : 0.36) : 0.15, dt);
     c.speed -= slope * 9.8 * dt * 0.6;
-    const top = boost ? spec.boostSpeed : spec.maxSpeed;
+    const top = boost ? spec.boostSpeed * 1.08 : spec.maxSpeed;
     c.speed = Math.max(-12, Math.min(top, c.speed));
 
     c.steer += (steerIn * spec.steer - c.steer) * Math.min(1, dt * 7.5);

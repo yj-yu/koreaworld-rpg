@@ -88,6 +88,9 @@ export function createMobileTouch({
     boostHeld = false;
     jumpHeld = false;
     descendHeld = false;
+    btnBoost.classList.remove('held');
+    btnJump.classList.remove('held');
+    btnDescend.classList.remove('held');
     for (const code of [...virtualKeys]) {
       keys?.delete(code);
     }
@@ -607,10 +610,14 @@ export function createMobileTouch({
     if (queryTouch == null) setEnabled(coarseQuery.matches, true);
   };
   const onBlur = () => clearVirtualInputs();
+  const onVisibilityChange = () => {
+    if (document.hidden) clearVirtualInputs();
+  };
   const onTopBtn = () => { toggle(); topTouchBtn?.blur(); };
 
   addEventListener('resize', onResize);
   addEventListener('blur', onBlur);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   coarseQuery.addEventListener?.('change', onCoarseChange);
   if (topTouchBtn) topTouchBtn.addEventListener('click', onTopBtn);
 
@@ -625,6 +632,7 @@ export function createMobileTouch({
     clearVirtualInputs();
     removeEventListener('resize', onResize);
     removeEventListener('blur', onBlur);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     coarseQuery.removeEventListener?.('change', onCoarseChange);
     if (topTouchBtn) topTouchBtn.removeEventListener('click', onTopBtn);
     document.body.classList.remove('mb-touch', 'mb-land', 'mb-port');
