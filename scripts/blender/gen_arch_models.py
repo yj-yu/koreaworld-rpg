@@ -235,13 +235,16 @@ def build_atlas(out_dir):
         + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
     with open(os.path.join(out_dir, "atlas.png"), "wb") as f:
         f.write(png)
+    catalogue_path = os.path.join(ROOT, "public", "data", "building-archetypes.json")
+    with open(catalogue_path, encoding="utf-8") as f:
+        tall_tiles = {a["id"]: tall_wall_tile(a) for a in json.load(f)["archetypes"] if 31 <= a["id"] <= 38}
     doc = {
         "image": "atlas.png", "size": ATLAS_PX, "grid": GRID, "cellPx": CELL, "padPx": PAD,
         "uvOrigin": "top-left (glTF)",
         "channels": {"rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색·인스턴스 팔레트 곱", "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"},
         "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2·padPx; atlasUV = ((cx·cellPx + padPx + s·inner) / size, (cy·cellPx + padPx + (1 − t)·inner) / size) — glTF 위→아래 v",
         "tiles": meta, "archWall": {**ARCH_WALL_TILE, **{
-            aid: tile for aid, tile in RESIDUAL_WALL_TILE.items()
+            aid: tile for aid, tile in {**RESIDUAL_WALL_TILE, **tall_tiles}.items()
             if os.path.isfile(os.path.join(out_dir, f"{aid}.glb"))
         }},
     }
@@ -672,14 +675,19 @@ def build(aid, fn, kind):
             "roofType": kind, "bytes": os.path.getsize(path)}
 
 
-def build_residual_models(catalog):
-    """ARCH-7 rectilinear models must stay within their ARCH-4 audited footprint."""
-    residual = [a for a in catalog["archetypes"] if 21 <= a["id"] <= 30]
-    assert [a["id"] for a in residual] == list(range(21, 31))
+def tall_wall_tile(arch):
+    return "office-grid" if arch["kind"] == 3 else "apt"
+
+
+def build_residual_models(catalog, tall=False):
+    """Keep both the rectilinear body and roof inside the audited perimeter."""
+    first, last = (31, 38) if tall else (21, 30)
+    residual = [a for a in catalog["archetypes"] if first <= a["id"] <= last]
+    assert residual
     for arch in residual:
         aid = arch["id"]
         style, spec = arch["style"], arch["modelSpec"]
-        ARCH_WALL_TILE[aid] = RESIDUAL_WALL_TILE[aid]
+        ARCH_WALL_TILE[aid] = tall_wall_tile(arch) if tall else RESIDUAL_WALL_TILE[aid]
         roof = spec["roof"]
 
         def geometry(body, top):
@@ -696,6 +704,13 @@ def build_residual_models(catalog):
             if roof["type"] == "gable":
                 return roof_gable(top, height_m - 0.12, over=0)
             if roof["type"] == "rooftopPenthouse":
+                if tall:
+                    form = arch["towerForm"]
+                    cores = [(-0.31, -0.16, -0.19, 0.19, height_m), (0.16, 0.31, -0.19, 0.19, height_m)] if form == 0 else [
+                        (-0.19, 0.19, -0.21, 0.21, height_m),
+                        (0.23, 0.40, -0.15, 0.15, 1.1 if form == 1 else 1.8),
+                    ]
+                    return roof_flat(top, parapet=1.0, pent=cores)
                 return roof_flat(top, pent=[(-0.23, 0.10, -0.17, 0.17, height_m)])
             assert roof["type"] == "flat", roof
             return roof_flat(top, parapet=height_m)
@@ -833,9 +848,9 @@ def render(out_png, stats, dims, night=False):
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if "--arch7" in argv:
+    if "--arch7" in argv or "--arch8" in argv:
         with open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8") as f:
-            stats = list(build_residual_models(json.load(f)))
+            stats = list(build_residual_models(json.load(f), tall="--arch8" in argv))
         # The shared image and existing GLBs are unchanged. Register the new wall tiles.
         atlas_path = os.path.join(OUT_DIR, "atlas.json")
         with open(atlas_path, encoding="utf-8") as f:

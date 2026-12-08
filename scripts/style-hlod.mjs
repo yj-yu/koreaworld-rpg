@@ -63,7 +63,7 @@ function candidates(chunk, bytes, file) {
   const sourceHash = sha256(bytes);
   const index = archive.chunks[file];
   assert.ok(index?.chunkSha256 === sourceHash.toString('hex') && index.count === chunk.buildings.length, `Stale archetype index: ${file}`);
-  assert.ok(data.toString('ascii', 0, 4) === 'ARCH' && data.readUInt16LE(4) === 1 &&
+  assert.ok(data.toString('ascii', 0, 4) === 'ARCH' && data.readUInt16LE(4) === 2 &&
     data.readUInt16LE(6) === 48 && data.readInt16LE(8) === chunk.tx && data.readInt16LE(10) === chunk.tz &&
     data.readUInt16LE(14) === chunk.buildings.length && data.subarray(16, 48).equals(sourceHash), `Stale instance file: ${file}`);
   assert.equal(data.length, 48 + 28 * data.readUInt16LE(12), file);

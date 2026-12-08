@@ -54,7 +54,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
       const r = await fetch(assetUrl(`data/arch-inst/${meta.tx}_${meta.tz}.bin`)).catch(() => null);
       if (!r?.ok) return null;
       const b = await r.arrayBuffer(), v = new DataView(b), n = b.byteLength >= 48 ? v.getUint16(12, true) : 0;
-      if (!n || v.getUint32(0) !== 0x41524348 || v.getUint16(4, true) !== 1 || v.getInt16(8, true) !== meta.tx || v.getInt16(10, true) !== meta.tz || b.byteLength !== 48 + 28 * n) return null;
+      if (!n || v.getUint32(0) !== 0x41524348 || v.getUint16(4, true) !== 2 || v.getInt16(8, true) !== meta.tx || v.getInt16(10, true) !== meta.tz || b.byteLength !== 48 + 28 * n) return null;
       const hs = new Uint8Array(await crypto.subtle.digest('SHA-256', raw)), hf = new Uint8Array(b, 16, 32);
       if (hs.some((x, i) => x !== hf[i])) return null;
       await styP;

@@ -5,13 +5,14 @@ const read = path => readFileSync(new URL(`../public/${path}`, import.meta.url))
 const catalog = JSON.parse(read('data/building-archetypes.json'));
 const atlas = JSON.parse(read('models/arch/atlas.json'));
 const models = catalog.archetypes.filter(a => a.id >= 21);
-assert.deepEqual(models.map(a => a.id), Array.from({ length: 10 }, (_, i) => i + 21));
+assert.deepEqual(models.map(a => a.id), Array.from({ length: 18 }, (_, i) => i + 21));
 const counts = new Map(models.map(a => [a.id, 0]));
 let records = 0;
 for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.url))) {
   if (!file.endsWith('.bin')) continue;
   const bytes = read(`data/arch-inst/${file}`);
   const count = bytes.readUInt16LE(12);
+  assert.equal(bytes.readUInt16LE(4), 2, file);
   assert.equal(bytes.length, 48 + 28 * count, file);
   let previous = -1;
   for (let offset = 48; offset < bytes.length; offset += 28) {
@@ -19,9 +20,9 @@ for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.
     const index = bytes.readUInt16LE(offset + 26);
     assert.ok(index > previous && index < bytes.readUInt16LE(14), file);
     previous = index;
+    assert.equal(bytes.readFloatLE(offset + 20) >= 21, id >= 31, file);
     if (counts.has(id)) {
       counts.set(id, counts.get(id) + 1);
-      assert.ok(bytes.readFloatLE(offset + 20) < 21, file);
       // T20a platform roofs are rendered before the worker consults the skip mask.
       if (file === '12_-28.bin') assert.ok(![21, 24, 26].includes(index), `Dobongsan canopy ${index}`);
     }
@@ -29,7 +30,7 @@ for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.
   records += count;
 }
 assert.equal(records, catalog.instanceData.records);
-assert.equal([...counts.values()].reduce((a, b) => a + b, 0), catalog.activation.additional);
+assert.equal([...counts.values()].reduce((a, b) => a + b, 0), catalog.activation.additional + catalog.tallCoverage.activated);
 
 for (const archetype of models) {
   const { id, modelSpec } = archetype;
@@ -66,4 +67,4 @@ for (const archetype of models) {
   }
   assert.ok(triangles > 0 && triangles <= 300, id);
 }
-console.log(`ARCH-7: validated ${models.length} GLBs and ${catalog.activation.additional} residual instance records`);
+console.log(`ARCH-7/8: validated ${models.length} GLBs and ${catalog.tallCoverage.activated} tall instance records`);
