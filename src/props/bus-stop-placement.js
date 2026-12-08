@@ -26,8 +26,8 @@ for (const u of [SIGN_DX - SIGN_HALF_LEN, SIGN_DX, SIGN_DX + SIGN_HALF_LEN]) {
 // 앵커에서 보도 컷(교차로)·장애물을 피해 도로 방향으로 미끄러뜨리는 후보 오프셋(m)
 // 차양 전체가 들어가는 보도 구간을 찾도록 1.5m 간격으로 최대 ±54m까지 탐색
 export const SLIDE = [0, ...Array.from({ length: 36 }, (_, i) => [-(i + 1) * 1.5, (i + 1) * 1.5]).flat()];
-// 보도 리본 상면 = chunk-worker ROAD_Y[c] + 0.12
-export const SIDEWALK_LIFT = { 1: 0.44, 2: 0.42 };
+// 보도 리본 상면 = chunk-worker ROAD_Y[c] + 0.13
+export const SIDEWALK_LIFT = { 1: 0.24, 2: 0.235 };
 const SIDEWALK_W = { 1: 4, 2: 3 };
 const ROAD_PAD = 0.2, AVOID_R = 0.8, MAX_DROP = 0.35, MIN_GAP = 12, CELL = 16;
 const key = (i, j) => i * 100003 + j;

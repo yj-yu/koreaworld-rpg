@@ -216,8 +216,8 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전 · 개요/옥상 팔레트 메인 전달)
-  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15 KB budget (Three.js leaked back into worker?)`
+  workerGzip < 15.5 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전 · 개요/옥상 팔레트 메인 전달) · [BLDG-A5bv] 15→15.5 KB(15,872B): 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
+  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget (Three.js leaked back into worker?)`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
@@ -225,7 +225,7 @@ assert.ok(
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
 // totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06·R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET) · 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 390;
+const TOTAL_JS_GUARD_KB = 400; // [BLDG-A5bv] 390→400: 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
@@ -256,7 +256,7 @@ console.log(
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15.5 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
