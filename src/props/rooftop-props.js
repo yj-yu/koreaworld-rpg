@@ -534,6 +534,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
+    // [BLDG-A48] 빌드 단계 배치(manifest.bake = { "tx,tz": [[slot, x, y, z, yaw, sx?, sy?, sz?], ...] }, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md):
+    //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
+    for (const r of Object.values(manifest.bake || {}).flat()) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
