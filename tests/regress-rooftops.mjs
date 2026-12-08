@@ -16,10 +16,11 @@ const worker = {
   },
 };
 const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];
+const pilotiX = 111; // This center selects piloti with the worker's current B47 hash.
 const buildings = [
   { h: 24, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
   { h: 24, k: 1, flags: 0, pts: rect(70, 20, 26, 16) },
-  { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(110, 20, 10, 10) },
+  { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(pilotiX, 20, 10, 10) },
 ];
 function build(lod) {
   worker.onmessage({ data: { type: 'build', lod, buffer: encodeChunk(0, 0, buildings, []) } });
@@ -48,7 +49,7 @@ const ledges = entries.filter(e => e.ledge);
 const lower = entries.find(e => e.win && e.x0 === 20 && e.z0 === 20);
 const winner = entries.find(e => e.win && e.x0 === 70 && e.z0 === 20);
 assert.ok(winner.win > lower.win && lower.win > 0);
-const piloti = entries.find(e => e.x0 === 110 && e.z0 === 20 && e.win);
+const piloti = entries.find(e => e.x0 === pilotiX && e.z0 === 20 && e.win);
 assert.equal(piloti?.pil, true);
 assert.equal(lower.pil, false);
 const ledge = ledges.find(e => e.x0 === 20 && e.z0 < 20 && e.z1 === 20);
