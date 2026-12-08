@@ -10,7 +10,7 @@ import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem, setHanBridgeNames } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -81,6 +81,10 @@ try {
       setTodPresets(j.todPresets);
       setHanBridgeNames(j.hanBridgeNames);
     }),
+    fetch(HAN_RIVER_URL).then(r => {
+      if (!r.ok) throw new Error('han-river.json HTTP ' + r.status);
+      return r.json();
+    }).then(setHanRiverData),
     fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
       if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
       return r.json();

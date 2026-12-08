@@ -16,13 +16,14 @@ const seam = [37.46, 126.915];
 assert.equal(SEOUL_DONGS.length, 0);
 assert.equal(detectSeoulDistrict(...seam).name, '금천구');
 
-const assetPaths = ['chunks/manifest.json', SEOUL_DONGS_URL, WORLD_STATIC_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
+const HAN_RIVER_URL = 'data/han-river.json'; // [JS-DIET-2] 한강 스파인·교량 데이터 부팅 병렬 로드
+const assetPaths = ['chunks/manifest.json', SEOUL_DONGS_URL, WORLD_STATIC_URL, HAN_RIVER_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
 async function loadBoot(failBoundaries = false) {
   const requested = [], warnings = [];
   const ctx = {
     manifest: undefined, assetUrl: path => path, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
     worldStatic: undefined, WORLD_STATIC_URL, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks,
-    setTodPresets() {}, setHanBridgeNames() {},
+    setTodPresets() {}, setHanBridgeNames() {}, HAN_RIVER_URL, setHanRiverData() {},
     console: { warn: (...args) => warnings.push(args) },
     fetch: async path => {
       requested.push(path);
