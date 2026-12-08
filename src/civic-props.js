@@ -36,8 +36,8 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
     if (++nb % 4 === 0) yield;
     const P = b.pts, [cx, cz, s, n, gs, gmin] = ring(P, heightAt);
     const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
-    const h = top - Math.min(gs / n, gc), glass = (k === 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
-    if (k === 5) {
+    const h = top - Math.min(gs / n, gc), glass = (k == 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
+    if (k == 5) {
       if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, [, , ex, ez, el] = edge(P, 0, n), ux = ex / (el || 1), uz = ez / (el || 1);
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
@@ -78,11 +78,15 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
       }
       // [BLDG-A5au] 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important — 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
       if (k < 5 && f) {
-        const W = L - 3.4, m = Math.ceil(W / 4 + Math.abs(heightAt(xj, zj) - heightAt(xi, zi)) / .6), l = W / m; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
+        const W = L - 3.4, a = Math.abs(heightAt(xj, zj) - heightAt(xi, zi)), m = Math.ceil(W / 4 + a / .6), l = W / m, Q = []; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
         for (let j = 0; j < m; j++) {
           const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
-          if (!T.some(([c, w]) => Math.abs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
+          if (!T.some(([c, w]) => Math.abs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
         }
+        // [BLDG-A29] 통과 조각 자리 Q를 모았다가 놓음(k≠2는 그대로 전부 — 순서·값 같음, heightAt는 순수 함수). k=2 변은
+        //   ① 2조각 이상 남을 때만(B51 W1 — 길·건물 검사에서 나머지가 빠진 외딴 1조각 생략) ② 변 경사(양끝 지면 차 a / 변 길이 L) < 25%일 때만
+        //   (C55 S2 — 그보다 가파른 골목은 담이 아니라 축대·옹벽·계단, 단 0.6m 넘는 '벽돌 계단' 담 생략. C55 제안 27% = 최대 단 0.4m ÷ 판 1.5m, 바이트로 L / 4)
+        (k != 2 || a < L / 4 && Q[1]) && Q.map(([wx, wz]) => add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200));
       }
     }
   }
