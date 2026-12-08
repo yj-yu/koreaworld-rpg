@@ -44,6 +44,15 @@
   },
   "parametricCandidateCount": 351364,
   "parametricPercentOfAll": 53.39,
+  "instanceData": {
+    "version": 1,
+    "path": "data/arch-inst/{tx}_{tz}.bin",
+    "files": 2624,
+    "records": 351364,
+    "headerBytes": 48,
+    "recordBytes": 28,
+    "bytes": 9964144
+  },
   "styleBasis": "designPriorByKindAndMedianFloorsNotMeasured",
   "candidates": [
     {

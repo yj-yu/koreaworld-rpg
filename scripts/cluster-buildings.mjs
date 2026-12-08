@@ -12,6 +12,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const chunkDir = path.join(root, 'public/chunks');
 const dataDir = path.join(root, 'public/data');
 const mapDir = path.join(dataDir, 'arch-map');
+const instanceDir = path.join(dataDir, 'arch-inst');
+const instanceVersion = 1;
+const instanceHeaderBytes = 48;
+const instanceRecordBytes = 28;
 const check = process.argv.includes('--check');
 assert.ok(process.argv.slice(2).every(arg => arg === '--check'), 'Usage: node scripts/cluster-buildings.mjs [--check]');
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -171,9 +175,35 @@ function write(file, value) {
   assert.ok(matches, `Stale output: ${path.relative(root, file)}`);
 }
 
+function encodeInstances(chunk, rows, assignments) {
+  rows.sort((a, b) => a.index - b.index);
+  const bytes = Buffer.alloc(instanceHeaderBytes + rows.length * instanceRecordBytes);
+  bytes.write('ARCH', 0, 'ascii');
+  bytes.writeUInt16LE(instanceVersion, 4);
+  bytes.writeUInt16LE(instanceHeaderBytes, 6);
+  bytes.writeInt16LE(chunk.tx, 8);
+  bytes.writeInt16LE(chunk.tz, 10);
+  bytes.writeUInt16LE(rows.length, 12);
+  bytes.writeUInt16LE(chunk.count, 14);
+  bytes.set(Buffer.from(chunk.chunkSha256, 'hex'), 16);
+  for (const [i, row] of rows.entries()) {
+    const start = instanceHeaderBytes + i * instanceRecordBytes;
+    bytes.writeFloatLE(row.x, start);
+    bytes.writeFloatLE(row.z, start + 4);
+    bytes.writeFloatLE(row.yaw, start + 8);
+    bytes.writeFloatLE(row.w, start + 12);
+    bytes.writeFloatLE(row.d, start + 16);
+    bytes.writeFloatLE(row.h, start + 20);
+    bytes.writeUInt16LE(assignments[row.offset], start + 24);
+    bytes.writeUInt16LE(row.index, start + 26);
+  }
+  return bytes;
+}
+
 const origin = JSON.parse(fs.readFileSync(path.join(chunkDir, 'manifest.json'), 'utf8')).origin;
 setSeoulDistrictBoundaries(JSON.parse(fs.readFileSync(path.join(dataDir, 'seoul-district-boundaries.json'), 'utf8')));
 const chunks = {};
+const instancesByChunk = new Map();
 const groupsByKind = new Map();
 let total = 0, fills = 0, invalid = 0;
 for (const filename of fs.readdirSync(chunkDir).filter(name => /^c_-?\d+_-?\d+\.bin$/.test(name)).sort()) {
@@ -182,9 +212,10 @@ for (const filename of fs.readdirSync(chunkDir).filter(name => /^c_-?\d+_-?\d+\.
   assert.equal(chunk.version, CHUNK_VERSION);
   assert.equal(filename, `c_${chunk.tx}_${chunk.tz}.bin`);
   chunks[filename] = { offset: total, count: chunk.buildings.length, chunkSha256: sha256(bytes) };
+  instancesByChunk.set(filename, { tx: chunk.tx, tz: chunk.tz, rows: [] });
   for (const [index, building] of chunk.buildings.entries()) {
     if (building.flags & BFLAG_FILL) { fills++; continue; }
-    const { w: a, d: b, cx, cz } = minAreaRect(building.pts);
+    const { w: a, d: b, cx, cz, yaw: angle } = minAreaRect(building.pts);
     const w = Math.max(a, b), d = Math.min(a, b);
     const area = polygonArea(building.pts), h = building.h, kind = building.k;
     if (!(area > 0 && d > 0 && h > 0)) { invalid++; continue; }
@@ -194,7 +225,12 @@ for (const filename of fs.readdirSync(chunkDir).filter(name => /^c_-?\d+_-?\d+\.
     const floors = Math.max(1, Math.round(h / (floorHeight[kind] ?? 3.5)));
     const vector = new Float64Array([Math.log(h), Math.log(area), Math.log(w / d), rectangularity, Math.log(vertices)]);
     if (!groupsByKind.has(kind)) groupsByKind.set(kind, []);
-    groupsByKind.get(kind).push({ vector, w, d, h, area, rectangularity, vertices, floors, district, lat, lon, filename, index, offset: total + index });
+    // Long local X axis, with the same +X toward +Z convention as the HLOD yaw.
+    const yaw = (angle + (a < b ? Math.PI / 2 : 0) + Math.PI) % Math.PI;
+    groupsByKind.get(kind).push({
+      vector, w, d, h, area, rectangularity, vertices, floors, district, lat, lon,
+      x: cx, z: cz, yaw, filename, index, offset: total + index,
+    });
   }
   total += chunk.buildings.length;
 }
@@ -282,6 +318,7 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
     districts[row.district] = (districts[row.district] ?? 0) + 1;
     if (row.rectangularity >= parametricRule.minRectangularity && row.vertices <= parametricRule.maxVertices) {
       parametricCandidates++;
+      instancesByChunk.get(row.filename).rows.push(row);
     }
     if (['w', 'd', 'h'].every(key => Math.abs(row[key] / stats[key].p50 - 1) <= dimensionTolerance)) {
       dimensionMatches++;
@@ -318,6 +355,13 @@ const coverage = [...new Set([5, 10, 16, archetypes.length])].filter(n => n <= a
     possible, possiblePercent: ratio(possible, total), parametric, parametricPercent: ratio(parametric, total),
   };
 });
+const instanceCount = coverage.at(-1).parametric;
+assert.equal([...instancesByChunk.values()].reduce((sum, chunk) => sum + chunk.rows.length, 0), instanceCount);
+const instanceData = {
+  version: instanceVersion, path: 'data/arch-inst/{tx}_{tz}.bin', files: instancesByChunk.size,
+  records: instanceCount, headerBytes: instanceHeaderBytes, recordBytes: instanceRecordBytes,
+  bytes: instancesByChunk.size * instanceHeaderBytes + instanceCount * instanceRecordBytes,
+};
 const catalog = {
   version: 1, total, eligible, fills, invalid, selectedK: selected.k,
   features, means: Array.from(means), deviations: Array.from(deviations),
@@ -325,6 +369,7 @@ const catalog = {
   parametricRule,
   parametricCandidateCount: coverage.at(-1).parametric,
   parametricPercentOfAll: coverage.at(-1).parametricPercent,
+  instanceData,
   styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
   candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
   allocationKinds: groups.map(group => group.kind), coverage, archetypes,
@@ -335,7 +380,7 @@ const coverageRows = coverage.map(row =>
   `| ${row.n} | ${row.assigned} (${row.assignedPercent.toFixed(2)}%) | ${row.possible} (${row.possiblePercent.toFixed(2)}%) | ${row.parametric} (${row.parametricPercent.toFixed(2)}%) |`);
 const modelRows = catalog.candidates.map(row =>
   `| ${row.k}${row.k === selected.k ? ' ✓' : ''} | ${row.inertia} | ${row.silhouette} | ${row.elbow} |`);
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b)
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
 500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
@@ -381,10 +426,52 @@ ${modelRows.join('\n')}
 - \`public/data/building-archetypes.json\`은 군집별 건수·비율, w/d/h 및 기타 형상 지표의 p10/p50/p90, 자치구별 건수와 대표 샘플을 담는다. ID는 이번 입력과 생성 스크립트 버전에 종속된다.
 - \`public/data/arch-map/index.json\`은 각 청크 파일명의 SHA-256, 바이트 오프셋과 레코드 수를 제공한다. \`assignments.bin\`에서 해당 구간을 \`Uint8Array\`로 해석하면 \`decodeChunk().buildings\` 순서와 일치한다. ID 0은 미배정이다. 비어 있는 청크는 길이 0으로 기록한다. 같은 길이로 재생성된 청크도 건물 순서나 원본 해시가 다르면 매핑을 다시 생성한다.
 - 매핑의 ID는 아키타입 스타일을 가리킨다. 개별 건물의 대체 가능 여부는 원본 풋프린트와 위 기준으로 판정한다. 기존 청크 포맷과 런타임 로드 경로를 유지했다.
+
+## ARCH-1c 인스턴스 바이너리 v1
+
+\`public/data/arch-inst/{tx}_{tz}.bin\`은 원본 \`public/chunks/c_{tx}_{tz}.bin\`과 1:1 대응한다. 빈 청크나 후보가 없는 청크도 헤더를 갖는다. ${instanceData.files}개 파일, 후보 ${instanceCount}개, 전체 ${instanceData.bytes}바이트다. 모든 수치는 리틀 엔디언이다.
+
+| 헤더 오프셋 | 타입 | 필드 |
+| ---: | --- | --- |
+| 0 | ASCII 4바이트 | 매직 \`ARCH\` |
+| 4 | Uint16 | 버전 1 |
+| 6 | Uint16 | 헤더 길이 48 |
+| 8, 10 | Int16 × 2 | 청크 tx, tz |
+| 12 | Uint16 | 인스턴스 레코드 수 |
+| 14 | Uint16 | 원본 청크 건물 수 |
+| 16 | Uint8 × 32 | 원본 SEOU 청크 전체 SHA-256 원시 바이트 |
+
+레코드는 48바이트 지점에서 시작하며 간격은 28바이트다. 0부터 시작하는 원본 건물 인덱스 순으로 정렬된다.
+
+| 레코드 오프셋 | 타입 | 필드 |
+| ---: | --- | --- |
+| 0, 4 | Float32 × 2 | x, z. 청크 로컬이 아닌 서울 월드 미터 단위 외접 사각형 중심 |
+| 8 | Float32 | yaw. +X에서 +Z 방향으로 잰 라디안. 외접 사각형의 긴 변 방향을 π 주기로 정규화 |
+| 12, 16, 20 | Float32 × 3 | w, d, h. 긴 변, 짧은 변, 원본 높이(미터) |
+| 24 | Uint16 | 카탈로그 아키타입 ID |
+| 26 | Uint16 | \`decodeChunk().buildings\` 원본 인덱스 |
+
+ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직·버전·좌표·길이(48 + 28 × 레코드 수)·원본 건물 수·SHA-256을 청크와 대조한다. SHA-256은 청크 버퍼를 워커로 전송하기 전에 계산한다. 월드 지반은 위치 (x, z)에서 기존 DEM으로 샘플링하며, 지반 로딩·정합 검증이 끝난 후보만 적용한다.
+
+- ARCH-2 GLB의 \`body\`는 바닥 중심 원점, +Y 위, 긴 변 +X 규약으로 (w, h, d) 스케일을 적용한다. \`roof\` 노드는 몸체 위 y = h에 두고 (w, 1, d)로 스케일해 미터 단위 지붕 높이를 유지한다. 두 노드의 Three.js +Y축 회전은 \`-yaw\`다. yaw는 장축 방향이며 180°로 대칭이다. GLB 앞면(+Z)과 실제 출입구나 상가 방향의 일치는 위치별로 따로 검증한다.
+
+메인 스레드는 모델·지반·원본·공간 검증을 통과해 **실제로 인스턴싱할** 인덱스만 비트 마스크에 설정한다. \`Uint8Array(Math.ceil(originalCount / 8))\`에서 원본 인덱스 \`i\`는 바이트 \`i >> 3\`의 비트 \`1 << (i & 7)\`다. 워커에는 마스크만 추가로 전달하며, 설정된 비트는 해당 건물의 렌더 메시만 건너뛴다. 충돌·기타 시뮬레이션 데이터와 특수 건물 경로는 유지한다. 파일을 사용할 수 없거나 판정에 실패하면 해당 비트를 0으로 두고 기존 메시를 렌더링한다. Far HLOD는 기존 경로를 사용한다.
 `;
-if (!check) fs.mkdirSync(mapDir, { recursive: true });
+if (!check) {
+  fs.mkdirSync(mapDir, { recursive: true });
+  fs.mkdirSync(instanceDir, { recursive: true });
+}
+const plannedFiles = new Set();
+for (const [source, { tx, tz, rows }] of instancesByChunk) {
+  const file = `${tx}_${tz}.bin`;
+  plannedFiles.add(file);
+  write(path.join(instanceDir, file), encodeInstances({ tx, tz, ...chunks[source] }, rows, assignments));
+}
+for (const file of fs.readdirSync(instanceDir)) {
+  if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
+}
 write(path.join(dataDir, 'building-archetypes.json'), JSON.stringify(catalog, null, 2) + '\n');
 write(path.join(mapDir, 'assignments.bin'), assignments);
 write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');
 write(path.join(root, 'docs/ralph/ARCHETYPES.md'), doc);
-console.log(check ? 'Reproduced all four outputs byte-for-byte' : 'Wrote archetype catalog, chunk maps and report');
+console.log(`${check ? 'Reproduced' : 'Wrote'} the catalog, chunk maps, report, and ${instanceData.files} instance files (${instanceData.bytes} bytes)`);
