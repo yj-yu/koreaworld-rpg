@@ -103,6 +103,13 @@ export const VIEWPOINTS = [
     fov: 60,
     snap: 0,
   },
+  // SENTINEL-14a: down-angled fixed views for foreground surface comparisons.
+  ...[
+    ['nowon-estate', '노원구', '하계동 단지', 37.63882, 127.06522, 95],
+    ['gangseo-estate', '강서구', '마곡동 단지', 37.56272, 126.82875, 105],
+    ['songpa-estate', '송파구', '문정동 단지', 37.48727, 127.12895, 120],
+  ].map(([id, district, name, lat, lon, bearing]) =>
+    ({ id, district, name, lat, lon, bearing, eyeH: 15, pitch: -34, fov: 62, snap: 0 })),
   {
     id: 'teheran-ro',
     district: '강남구',
@@ -114,6 +121,30 @@ export const VIEWPOINTS = [
     pitch: 8,
     fov: 50,
     snap: 15,
+  },
+  {
+    id: 'yeouido',
+    district: '영등포구',
+    name: '여의도 금융가 (여의대로)',
+    lat: 37.5218,
+    lon: 126.9242,
+    bearing: 28,
+    eyeH: 2.2,
+    pitch: 14,
+    fov: 60,
+    snap: 15,
+  },
+  {
+    id: 'teheran-ro-skyline',
+    district: '강남구',
+    name: '테헤란로 스카이라인·옥상 조망',
+    lat: 37.5015,
+    lon: 127.0396,
+    bearing: 68,
+    eyeH: 135,
+    pitch: -28,
+    fov: 58,
+    snap: 0,
   },
   {
     id: 'roundabout',

@@ -563,7 +563,7 @@ function buildChunkMesh(buf, lod) {
     const piloti = k === 2 && !glass && detailFacade && h >= 9 && h < 20 && rnd(Math.round(cx * 3), Math.round(cz * 3)) < PILOTI_P;
 
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k !== 1 && k !== 2 && (glass || k === 3 || k === 7));
-    let per = 0;
+    let per = 0, win = 0; // [FUN-06] Count the window bays for rooftop ranking.
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
@@ -634,15 +634,22 @@ function buildChunkMesh(buf, lod) {
         const br = Math.min(1, wc[0] * 0.3 + 0.62) * shade, bg = Math.min(1, wc[1] * 0.3 + 0.62) * shade, bb = Math.min(1, wc[2] * 0.3 + 0.6) * shade;
         const ox = nx * BALC_OUT, oz = nz * BALC_OUT;
         const ge = Math.max(heightAt(xi + ox, zi + oz), heightAt(xj + ox, zj + oz)) + 2.2; // [T56] 경사지 오르막 쪽 지면 아래 층 띠 생략
+        let lb = 0, lt = 0;
         for (let f = 1; f < rows; f++) {
           const y0 = gc + f * floorA, y1 = y0 + BALC_H;
           if (y1 > facadeTop - 0.2) break;
           if (y0 < ge) continue;
+          lb ||= y1; lt = y1;
           wq(detB, xi + ox, zi + oz, xj + ox, zj + oz, y0, y1, nx, nz, br, bg, bb, 2);
           // 밑면(그림자 받는 처마): 벽~돌출 끝
           const e = detB.v(xi, y0, zi, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), g = detB.v(xj, y0, zj, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           const a2 = detB.v(xi + ox, y0, zi + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2), b2 = detB.v(xj + ox, y0, zj + oz, 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 0.06, 0.06, 2);
           detB.tri(e, b2, g, 0, -1, 0); detB.tri(e, a2, b2, 0, -1, 0);
+        }
+        // [FUN-10] 난간 띠 윗면 디딤판: 벽~0.6m 띠, 층마다 lb + i·floorA (roofAt 착지 전용, push 미적용)
+        if (lb) {
+          const sx = nx * 0.6, sz = nz * 0.6;
+          coll.push({ pts: [xi, zi, xj, zj, xj + sx, zj + sz, xi + sx, zi + sz], x0: Math.min(xi, xj, xi + sx, xj + sx), x1: Math.max(xi, xj, xi + sx, xj + sx), z0: Math.min(zi, zj, zi + sz, zj + sz), z1: Math.max(zi, zj, zi + sz, zj + sz), top: lt, lb, ledge: floorA });
         }
       }
       if (detailFacade) {
@@ -650,7 +657,7 @@ function buildChunkMesh(buf, lod) {
         const cr = Math.min(1, cop[0] * copTone) * shade, cg = Math.min(1, cop[1] * copTone) * shade, cb = Math.min(1, cop[2] * copTone) * shade;
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, cr, cg, cb);
       }
-      per += bays;
+      per += bays; if (!sideWall && !palaceGate) win += bays;
     }
 
     // 지붕 삼각화 (직접 Float32Array earcut — Vector2 힙 할당 및 Three.js 의존 제거)
@@ -731,7 +738,7 @@ function buildChunkMesh(buf, lod) {
     }
 
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge });
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, pil: piloti, win: win * rows }); // [FUN-11] pil: 필로티 · [FUN-06] win: 창 수
     }
   }
 
