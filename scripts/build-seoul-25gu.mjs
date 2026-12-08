@@ -1123,6 +1123,9 @@ async function main() {
   };
 
   fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest));
+  // [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds·playgroundsMeta가 없음 → 이 빌드가 쓴 청크·지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
+  //   (fix-dem-roads가 학교 마사토를 보강하면 거기서 한 번 더 구움). 실패하면 빌드 실패 — 운동장 없는 manifest를 조용히 배포하지 않음
+  execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-playgrounds.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   console.log(
     `[25gu DONE] ${chunks.size} chunks | ${keptB.toLocaleString()} buildings | ${totalR.toLocaleString()} road runs | ${totalSigns.toLocaleString()} signs | boot ${(initialBootBytes / 1024).toFixed(1)} KB | ${((Date.now() - t0) / 1000).toFixed(1)}s`
   );
