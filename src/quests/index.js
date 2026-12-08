@@ -16,18 +16,12 @@ const ZONE_GU_CODE = {
 
 // [JS-DIET] 포토 스팟 8곳 상세(이름·좌표·팁)는 public/data/world-static.json(photoSpots)으로 이전 —
 // main이 이 모듈을 지연 import한 뒤 createQuestManager 전에 setPhotoSpots()로 주입.
-let PHOTO_SPOTS = [];
-export function setPhotoSpots(list) {
+let PHOTO_SPOTS = [], QUEST_STATIC = { gates: [], gateBoxes: [], jobs: [] };
+export function setPhotoSpots(list, qStatic) {
   PHOTO_SPOTS = Array.isArray(list) ? list : [];
+  if (qStatic) QUEST_STATIC = qStatic;
   return PHOTO_SPOTS;
 }
-
-const HANYANG_GATES = [
-  { id: 'sungnyemun', landmarkId: 'sungnyemun', name: '숭례문 (남대문 · 1398)', gu: '중구', lat: 37.5599, lon: 126.9753, desc: '한양도성 정남문 · 국보 제1호 홍예문과 우진각 2층 누각' },
-  { id: 'yukjo', landmarkId: 'gwanghwamun', name: '광화문 · 육조거리 (세종대로)', gu: '종로구', lat: 37.5759, lon: 126.9769, desc: '의정부와 이·호·예·병·형·공 육조 관아가 늘어서던 조선 행정의 심장' },
-  { id: 'heunginjimun', landmarkId: 'heunginjimun', name: '흥인지문 (동대문 · 1398)', gu: '종로구', lat: 37.5712, lon: 127.0095, desc: '도성 동쪽 방어를 위해 반원형 옹성을 두른 한양도성 동대문' },
-  ...TIME_MACHINE_RECONSTRUCTIONS,
-];
 
 function colorBox(w, h, d, x, y, z, hex) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -91,20 +85,7 @@ function buildBeaconMesh() {
 
 // S-Map 한양도성 타임머신 전용 3D 조선 성문(1 Draw Call)
 function buildJoseonGateMesh() {
-  const parts = [
-    colorBox(26, 6.2, 10, 0, 3.1, 0, 0xb8b0a2),         // 화강석 성벽 석축
-    colorBox(8.2, 6.2, 10.2, -8.8, 3.1, 0, 0xa89f90),   // 좌측 석축
-    colorBox(8.2, 6.2, 10.2, 8.8, 3.1, 0, 0xa89f90),    // 우측 석축
-    colorBox(6.8, 4.4, 10.4, 0, 2.2, 0, 0x241d17),      // 중앙 홍예문 통로 암영
-    colorBox(21.5, 0.65, 9.2, 0, 6.5, 0, 0xd8d1c5),     // 여장 기단
-    colorBox(17.8, 3.6, 6.8, 0, 8.5, 0, 0x8f2d22),      // 1층 누각 단청 주벽
-    colorBox(21.0, 0.85, 9.4, 0, 10.6, 0, 0x2a4538),    // 1층 처마 단청
-    colorBox(22.4, 1.35, 10.2, 0, 11.4, 0, 0x3b4048),   // 1층 기와 지붕
-    colorBox(14.2, 3.1, 5.4, 0, 13.4, 0, 0x8f2d22),     // 2층 누각
-    colorBox(17.4, 0.75, 7.6, 0, 15.1, 0, 0x2a4538),    // 2층 처마
-    colorBox(18.6, 1.5, 8.4, 0, 16.0, 0, 0x363b42),     // 상층 팔작기와 지붕
-    colorBox(12.0, 0.7, 2.2, 0, 17.0, 0, 0x4b525c),     // 용마루
-  ];
+  const parts = (QUEST_STATIC.gateBoxes || []).map(b => colorBox(...b));
   const merged = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   const mat = new THREE.MeshStandardMaterial({
@@ -156,7 +137,7 @@ export function createQuestManager({
     return { ...p, x, z };
   });
 
-  const gateSpots = HANYANG_GATES.map(g => {
+  const gateSpots = [...(QUEST_STATIC.gates || []), ...TIME_MACHINE_RECONSTRUCTIONS].map(g => {
     const landmark = SEOUL_HERO_LANDMARKS.find(l => l.id === (g.landmarkId ?? g.id));
     const { lat, lon } = landmark ?? g;
     const [x, z] = toXZ(lat, lon);
@@ -217,6 +198,10 @@ export function createQuestManager({
   const hudEl = document.createElement('div');
   hudEl.id = 'quest-hud';
   hudEl.className = 'glass';
+  hudEl.innerHTML = '<div class="qh-top"><span></span><span></span></div><div class="qh-body"></div><div class="qh-acts"></div>';
+  const [hudTitle, hudDistance] = hudEl.querySelector('.qh-top').children;
+  const hudBody = hudEl.querySelector('.qh-body');
+  const hudActions = hudEl.querySelector('.qh-acts');
   document.body.appendChild(hudEl);
 
   const modalEl = document.createElement('div');
@@ -249,6 +234,7 @@ export function createQuestManager({
   let checkT = 0;
   let hudT = 0;
   let hudSig = '';
+  let hudActionMarkup = '';
 
   const statsLine = modalEl.querySelector('#q-stats-line');
   const bodyEl = modalEl.querySelector('#q-body');
@@ -309,7 +295,14 @@ export function createQuestManager({
     actionBtns += `<button type="button" data-qact="cancel">✖</button>`;
 
     hudEl.style.display = 'block';
-    hudEl.innerHTML = `<div class="qh-top"><span>${activeMission.title}</span><span>${distTxt}</span></div><div class="qh-body">${desc}</div><div class="qh-acts">${actionBtns}</div>`;
+    hudTitle.textContent = activeMission.title;
+    hudDistance.textContent = distTxt;
+    hudBody.innerHTML = desc;
+    // Keep focused or pressed buttons attached while distance and progress update.
+    if (hudActionMarkup !== actionBtns) {
+      hudActionMarkup = actionBtns;
+      hudActions.innerHTML = actionBtns;
+    }
   }
 
   hudEl.addEventListener('click', e => {
@@ -662,31 +655,11 @@ export function createQuestManager({
     bodyEl.replaceChildren();
 
     if (activeTab === 'jobs') {
-      const jobs = [
-        {
-          id: 'taxi',
-          title: `🚕 서울 모범택시 (완료 ${state.jobsDone.taxi || 0}회)`,
-          desc: '실제 역·동네를 연결하는 승객 픽업 & 미터기 요금 운행 미션',
-          btn: '택시 콜 받기',
-        },
-        {
-          id: 'delivery',
-          title: `🛵 우리동네 상가 배달 (완료 ${state.jobsDone.delivery || 0}회)`,
-          desc: '서울 전역 실제 한글 상가에서 주문 픽업 후 주변 건물로 신속 배달',
-          btn: '배달 콜 수락',
-        },
-        {
-          id: 'bus',
-          title: `🚌 시내버스 노선 승무 (완료 ${state.jobsDone.bus || 0}회)`,
-          desc: 'T23 서울 AI 간선·지선버스(B키 탑승) 또는 셔틀로 정류장 순회',
-          btn: '노선 투어 시작',
-        },
-      ];
-      for (const j of jobs) {
+      for (const [id, title, desc, btn] of QUEST_STATIC.jobs || []) {
         const card = document.createElement('div');
         card.className = 'qcard';
-        card.innerHTML = `<b>${j.title}</b><small>${j.desc}</small><div class="qbtn-row"><button type="button">${j.btn}</button></div>`;
-        card.querySelector('button').onclick = () => startJob(j.id);
+        card.innerHTML = `<b>${title} (완료 ${state.jobsDone[id] || 0}회)</b><small>${desc}</small><div class="qbtn-row"><button type="button">${btn}</button></div>`;
+        card.querySelector('button').onclick = () => startJob(id);
         bodyEl.appendChild(card);
       }
     } else if (activeTab === 'codex') {

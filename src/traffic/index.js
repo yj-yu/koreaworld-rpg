@@ -1,7 +1,9 @@
 // 서울시 버스 노선·배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동 (T23)
 // Copy-First: yj-yu/gwanak-rpg 플릿(src/fleet/models.js parkedGeometry) 계승 + InstancedMesh 7 Draw Calls + Zero-GC 핫루프
 import * as THREE from '../three-ns.js';
-import { parkedGeometry } from '../fleet/models.js';
+import { parkedGeometry, loadTrafficPack } from '../fleet/models.js';
+export { setFleetSpecs } from '../fleet/specs.js';
+export { loadTrafficPack };
 export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
@@ -27,24 +29,7 @@ function classifyHanEdge(pts) {
   return crosses ? 'bridge' : 'land';
 }
 
-const SEOUL_BUS_LINES = {
-  blue: [
-    { no: '150', name: '도봉산↔시흥대로', headwayMin: 6 },
-    { no: '501', name: '서울대↔종로2가', headwayMin: 7 },
-    { no: '506', name: '서림동↔을지로', headwayMin: 8 },
-    { no: '461', name: '장지↔여의도', headwayMin: 9 },
-    { no: '152', name: '수유↔경인교대', headwayMin: 7 },
-    { no: '740', name: '덕은↔삼성역', headwayMin: 8 },
-  ],
-  green: [
-    { no: '5511', name: '서울대↔중앙대', headwayMin: 5 },
-    { no: '5513', name: '서울대↔신림', headwayMin: 6 },
-    { no: '5515', name: '대학동↔신림역', headwayMin: 7 },
-    { no: '6515', name: '양천↔경인교대', headwayMin: 6 },
-    { no: '5528', name: '가산↔사당', headwayMin: 8 },
-    { no: '5516', name: '사당↔신림', headwayMin: 7 },
-  ],
-};
+let SEOUL_BUS_LINES = { blue: [], green: [] };
 
 const CAR_PALETTE = [0xf4f6f8, 0xcbd5e1, 0x64748b, 0x334155, 0x1e3a8a, 0x991b1b, 0x0f766e, 0xe2e8f0];
 
@@ -486,7 +471,8 @@ const motionFields = Object.fromEntries(AGENT_MOTION.map((name, index) => [name,
   set(value) { this.motion[index] = value; },
 }]));
 
-export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, st, onToast, onRideChange }) {
+export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, st, onToast, onRideChange, busLines }) {
+  if (busLines) SEOUL_BUS_LINES = busLines;
   const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
   // [SENTINEL-10] 교량 간선은 지형 접합 상판 고도, 일반 도로는 chunk-worker ROAD_Y 노면 고도에 차량 타이어 접지
   const ROAD_SURF_Y = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090];
