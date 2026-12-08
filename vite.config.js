@@ -30,6 +30,10 @@ function splitR2AssetsPlugin() {
   };
 }
 
+// [JS-DIET-5] 워커 최종 번들의 /* @__PURE__ */ 등 주석 표지 제거 — 번들·압축이 끝난 뒤라 트리셰이킹 힌트로서 역할이 없음(실행 의미 동일).
+// 라이선스 주석(legal)은 유지. 메인 번들은 적용 시 vendor-three gzip이 오히려 +138B라 제외.
+const OUTPUT_COMMENTS = { legal: true, annotation: false, jsdoc: false };
+
 export default {
   base: './',
   plugins: [splitR2AssetsPlugin(), glslMinifyPlugin()],
@@ -48,5 +52,7 @@ export default {
       },
     },
   },
+  // [JS-DIET-5] 웹 워커(chunk-worker) 번들 전용 주석 정책
+  worker: { rolldownOptions: { output: { comments: OUTPUT_COMMENTS } } },
   server: { port: 5199 },
 };

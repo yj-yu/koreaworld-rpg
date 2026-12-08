@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { BFLAG_GLASS, encodeChunk, packRoofFlags } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
+import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let message;
 let signalReady;
@@ -35,7 +36,7 @@ globalThis.fetch = async url => {
 };
 try {
   await import('../src/chunk-worker.js');
-  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 } } });
+  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, tables: WORKER_TABLES } });
   await ready;
   entries = build('near');
   assert.equal(build('mid'), null);

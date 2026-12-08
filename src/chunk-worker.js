@@ -141,25 +141,9 @@ class GeoBuf {
 }
 
 const lin = c => c.map(v => v ** 2.2), mul = (c, k) => c.map(v => v * k);
-const pal = s => s.split(' ').map(x => [+x.slice(0, 2) / 100, +x.slice(2, 4) / 100, +x.slice(4) / 100]);
-const GLASS = pal('627486 557074 505460 788286 425672');
-const SIGN = pal('851816 163878 125832 957210 959386 929292 323336');
-const WALL = [
-  '848278 767266 888682',
-  '949389 908986 918882 868890',
-  '664031 796048 847869 898680 685447 918983 563024 624033 685038',
-  '747882 848484 667278 888477',
-  '725244 828076 767266',
-  '888682 745344',
-  '707478 787670',
-  '868480 788082',
-].map(pal);
-const ROOF = pal('525252 365242 425848 605855');
-const ROAD_COL = pal('363739 383941 404143 434446 484849 525150 625854 554533 223848');
-const ROAD_Y = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090, 0.075, 0.065, 0.060];
-const [SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, AC_COL] = pal('666360 747370 585856 587078 234019 626466 303031 868682').map(lin);
-const GABLE_COL = pal('304052 444546').map(lin);
-const TANK_COL = pal('788082 254570 456550 254570 888885').map(lin);
+// [JS-DIET-5] 외벽·유리·간판·지붕·도로 팔레트와 노면 높이 표는 src/worker-tables.js 단일 출처 — 메인(streamer)이 init 메시지 tables로 전달(워커 번들 제외)
+let GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL;
+// [BLDG-A23] 1층 상가 띠 높이 SHOP_H = 4.2m — 아래 사용처에 숫자로 직접(출력 동일, 바이트 절감)
 
 let LM_TREE_CLEAR = [];
 const inLandmarkPlaza = (x, z) => LM_TREE_CLEAR.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
@@ -973,6 +957,7 @@ self.onmessage = ({ data: m }) => {
     G = m.grid;
     OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
     BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
+    if (m.tables) [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL] = m.tables; // [JS-DIET-5] worker-tables.js
     return self.postMessage({ type: 'ready' });
   }
   const isT = m.type === 'buildTerrain';
