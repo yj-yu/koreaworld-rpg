@@ -252,10 +252,10 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
-    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR]) => {
+    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR], q) => {
       if (!meshes[slot] || meshes[slot].count >= 200) return;
       const segs = allSegs.filter(s => Mabs((s.ax + s.bx) * .5 - cx) < 55 && Mabs((s.az + s.bz) * .5 - cz) < 55);
-      let best, bestSc = 1e9;
+      let best, bestSc = 1e9, sz;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], ex = P[j * 2] - ax, ez = P[j * 2 + 1] - az, L = Mhypot(ex, ez);
         if (L < minE) continue;
@@ -263,21 +263,25 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         let nx = ez / L, nz = -ex / L;
         if (pointInPoly(mx + nx * .4, mz + nz * .4, P)) { nx = -nx; nz = -nz; }
         const fx = mx + nx * dep, fz = mz + nz * dep, wx = nz * hw, wz = nx * hw;
-        if (coverAt(fx, fz) === 3 || !far(avoid, fx, fz, 5.5) || !far(bikes, fx, fz, 4.5)) continue;
+        // [BLDG-C81b] hit(d): 변 중점에서 바깥 d m, 좌우 ±hw 세 점 중 건물 안이 있나 — 원래 앞 가림 검사(d = dep, 같은 식·같은 순서 → 결과 동일)를 현관 깊이 탐침과 공용
+        const hit = d => [-1, 0, 1].some(k => coll.roofAt(mx + nx * d - wx * k, mz + nz * d + wz * k, 1e9) > -1e8);
+        if (coverAt(fx, fz) === 3 || !far(avoid, fx, fz, 5.5) || !far(bikes, fx, fz, 4.5) || hit(dep)) continue;
         let minR = 99;
-        for (let k = -1; k <= 1; k++) if (coll.roofAt(fx - wx * k, fz + wz * k, 1e9) > -1e8) { minR = 1e9; break; }
-        if (minR > 99) continue;
+        // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b·C77b — 25·75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관·편의점 정면·차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리·맞벽면끼리 순서는 그대로
+        const pw = q && [2, 4].some(o => [.25, .75].every(t => coll.roofAt(ax + ex * t + nx * o, az + ez * t + nz * o, 1e9) > -1e8));
         for (const s of segs) {
           const d0 = rd(mx, mz, s), d1 = rd(fx, fz, s);
           if (d0 < dep + .55 || d1 < .55 || rd(fx - wx, fz + wz, s) < .55 || rd(fx + wx, fz - wz, s) < .55) { minR = 1e9; break; }
           if (d1 < minR && d1 < d0) minR = d1;
         }
-        const sc = minR < 28 ? minR : 40 - Mmin(L, 30);
+        const sc = (minR < 28 ? minR : 40 - Mmin(L, 30)) + (pw ? 99 : 0);
         if (minR > maxR || sc >= bestSc) continue;
         const hL = heightAt(mx - wx, mz + wz), hR = heightAt(mx + wx, mz - wz);
-        if (Mabs(hL - hR) <= 1) { bestSc = sc; best = [mx, Mmin(heightAt(mx, mz), heightAt(fx, fz), hL, hR), mz, Math.atan2(nx, nz)]; }
+        // [BLDG-C81b] 절차적 추정: 빌라 현관(slot 17, 깊이 1.29m 모델 — 캐노피·디딤단 포함) 앞 이웃 벽이 가까우면 깊이(로컬 z)만 줄여 통로 0.9m 이상 남김(최소 0.5배).
+        //   1.55m부터 0.1m씩 hit, 처음 닿는 d에서 이웃 벽까지 ≥ d − 0.1 → 배율 (d − 1)/1.29. 1.55m에서 바로 닿으면(0.5배로도 통로 부족) 그대로 1배, 2.25m까지 안 닿으면 d = 2.35 → min 1배
+        if (Mabs(hL - hR) <= 1) { let d = 1.55; if (slot == 17) while (d < 2.3 && !hit(d)) d += .1; bestSc = sc; sz = d > 1.6 ? Mmin(1, (d - 1) / 1.29) : 1; best = [mx, Mmin(heightAt(mx, mz), heightAt(fx, fz), hL, hR), mz, Math.atan2(nx, nz)]; }
       }
-      best && put(slot, ...best);
+      best && put(slot, ...best, 1, 1, sz);
     };
 
     // [BLDG-C74] 병합: 통합본 충돌체 목록엔 파라펫 띠(in)·옥상 부속(옥탑방·물탱크 등 — 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복·200개 상한 선점하지 않음
@@ -304,10 +308,10 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const inBuk = cx > -1200 && cx < 1700 && cz > -2500 && cz < -450;
 
       if (d < 260) {
-        if (h >= 28 && !b.pil) placeFacade(P, n, cx, cz, hv < .28 ? FAC[4] : FAC[0]);
-        else if (h >= 8 && h < 28 && !b.pil && hv < .72) placeFacade(P, n, cx, cz, hv < .36 ? FAC[4] : FAC[1]);
-        else if (h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk)) placeFacade(P, n, cx, cz, FAC[3]);
-        else if (h < 8 && hv < .62 && inBuk) placeFacade(P, n, cx, cz, FAC[2]);
+        if (h >= 28 && !b.pil) placeFacade(P, n, cx, cz, hv < .28 ? FAC[4] : FAC[0], b.k == 2);
+        else if (h >= 8 && h < 28 && !b.pil && hv < .72) placeFacade(P, n, cx, cz, hv < .36 ? FAC[4] : FAC[1], b.k == 2);
+        else if (h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk)) placeFacade(P, n, cx, cz, FAC[3], b.k == 2);
+        else if (h < 8 && hv < .62 && inBuk) placeFacade(P, n, cx, cz, FAC[2], b.k == 2);
       }
 
       if (b.ridge || h < 22) continue;
