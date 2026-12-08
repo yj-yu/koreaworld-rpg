@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 401330,
+    "records": 401328,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11363192
+    "bytes": 11363136
   },
   "safetyAudit": {
     "checked": 351364,
@@ -3763,7 +3763,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 72166,
+      "activatedAdditional": 72165,
       "estimatedAdditional": 72166,
       "estimatedAdditionalPercentOfAll": 10.97,
       "estimatedAdditionalPercentOfResidual": 16.48
