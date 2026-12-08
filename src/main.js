@@ -10,7 +10,7 @@ import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData, HAN_BRIDGES } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -531,7 +531,15 @@ const landmarks = landmarksProxy;
 let npcReal = null, npcPromise = null;
 const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager({ scene, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, onToast: toast }); await npcReal.readyPromise; return npcReal; })));
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
+let searchReal = null, searchPromise = null;
+const ensureSearch = () => (searchReal ? Promise.resolve(searchReal) : (searchPromise ||= import('./search/index.js').then(({ createSearchManager }) => (
+  searchReal = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges: HAN_BRIDGES, map })
+))));
+const openSearch = q => ensureSearch().then(s => s.openModal(q));
+const searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
+map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
 {
+  $('search-btn')?.addEventListener('click', e => { openSearch(); e.currentTarget.blur(); });
   const fb = $('fleet-btn');
   if (fb) fb.onclick = () => { ensureFleet().then(f => f.toggleGarage()); fb.blur(); };
   const rb = $('race-btn');
@@ -542,12 +550,13 @@ const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () =
 }
 
 const touchParams = new URLSearchParams(location.search);
+const isCoarseLow = touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 if (touchParams.get('npc') === '1') void ensureNpc();
-if (touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) {
-  void ensureMobile();
-}
+else if (!isCoarseLow && touchParams.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
+if (isCoarseLow) void ensureMobile();
 
 const keys = new Set();
+let coyoteT = 0;
 const triggerActionG = () => {
   if (st.mode === 'walk' && subway.interactAtEntrance(st.pos)) return;
   setMode(st.mode === 'fly' ? 'walk' : 'fly');
@@ -558,6 +567,7 @@ addEventListener('keydown', e => {
   if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
     if (e.code === 'Escape') {
       document.activeElement.blur();
+      if (searchReal?.open) searchReal.close();
       if (subway.modalOpen) subway.toggleModal(false);
       if (map.bigOpen) map.toggleBig(st);
       if (quests?.open) quests.toggle(false);
@@ -565,6 +575,9 @@ addEventListener('keydown', e => {
       if (npcReal?.open) npcReal.closeDrawer();
     }
     return;
+  }
+  if ((e.key === '/' || e.code === 'Slash') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault(); openSearch(); return;
   }
   keys.add(e.code);
   if (e.code === 'KeyE') { if (npcReal?.open) npcReal.closeDrawer(); else ensureNpc().then(n => n.interactNearest()); }
@@ -584,7 +597,7 @@ addEventListener('keydown', e => {
       else if (!fleetReal) ensureFleet().then(f => { if (!f.deployParachute(person)) toast('🪂 고도 6m 이상 공중에서 펼칠 수 있어요'); });
     }
   }
-  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && !fleet.paraOpen && st.vy < -2) {
+  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) {
     fleet.deployParachute(person);
   }
   if (e.code === 'KeyG') triggerActionG();
@@ -599,6 +612,7 @@ addEventListener('keydown', e => {
   if (e.code === 'F3') { e.preventDefault(); env.togglePerf(); }
   if (e.code === 'KeyH') $('keys').style.display = $('keys').style.display === 'none' ? '' : 'none';
   if (e.code === 'Escape') {
+    if (searchReal?.open) searchReal.close();
     racingReal?.handleKey(e.code);
     if (fleet.garageOpen) fleet.toggleGarage(false);
     if (map.bigOpen) map.toggleBig(st);
@@ -614,7 +628,7 @@ addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !racingReal?.modalOpen && !npcReal?.open) {
+  if (!document.pointerLockElement && !searchReal?.open && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !racingReal?.modalOpen && !npcReal?.open) {
     canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 });
@@ -733,7 +747,22 @@ async function teleport(x, z) {
   if (typeof updateHud === 'function') updateHud(1);
   map.drawMini(st, camera, true);
 }
-map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
+async function safeTeleport(x, z, label, lat, lon) {
+  tmp.set(x, 0, z); clampWorld(tmp);
+  await teleport(tmp.x, tmp.z);
+  if (st.mode !== 'fly') {
+    const g = heightAt(st.pos.x, st.pos.z), roof = coll.roofAt(st.pos.x, st.pos.z, Infinity);
+    if (roof > g + 0.5) {
+      const r = streamer.nearestRoad(st.pos.x, st.pos.z, 45);
+      if (r) st.pos.set(r.x, heightAt(r.x, r.z), r.z); else st.pos.y = roof;
+    }
+    if (coverAt(st.pos.x, st.pos.z) === 3 && st.pos.y < 4.2) st.pos.y = 4.2;
+    person.position.copy(st.pos); updateCamera(1 / 60);
+  }
+  const O = manifest.origin;
+  toast(`📍 ${label || '이동 완료'} (${(lat ?? (O.lat - st.pos.z / O.kz)).toFixed(4)}, ${(lon ?? (O.lon + st.pos.x / O.kx)).toFixed(4)})`);
+}
+map.onPick = (x, z) => { safeTeleport(x, z); };
 
 // 바로 가기 (서울 25개 구 핵심 거점 & 4대 대학 캠퍼스)
 {
@@ -904,13 +933,14 @@ function updateWalk(dt) {
   const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
   const g = roof > terrain ? roof : terrain;
   const wasAir = !st.onGround;
+  coyoteT = st.onGround ? 0.12 : Math.max(0, coyoteT - dt);
   // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m) · [BLDG-C39] 한옥 기와지붕(gw) 위도 같은 도약 — 북촌 지붕 건너뛰기(놀이 규칙, 실물 근거 아님)
   // [FUN-10] 아파트 발코니 디딤판 띠(벽~0.6m) 안에서 3.6m 안쪽 위층 난간이 있으면 외벽 오르기 도약 12(최고점 3.6m)
-  // [FUN-58] 지면 점프 6 → 7(최고 0.9 → 1.225m — 1.5m 골목 담 윗면 착지 가능 최소 6.33 위)
-  if (keys.has('Space') && st.onGround) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 7; st.onGround = false; } // [BLDG-A5bv] 병합: 물탱크·gw 10 · FUN-10 디딤판 12 · 그 밖 FUN-58 7
+  // [FUN-58] 지면 점프 6 → 7(최고 0.9 → 1.225m — 1.5m 골목 담 윗면 착지 가능 최소 6.33 위) · 120ms 코요테 타임
+  if (keys.has('Space') && (st.onGround || coyoteT > 0)) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 7; st.onGround = false; coyoteT = 0; } // [BLDG-A5bv] 병합: 물탱크·gw 10 · FUN-10 디딤판 12 · 그 밖 FUN-58 7
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
-    st.pos.y = g; st.vy = 0; st.onGround = true;
+    st.pos.y = g; st.vy = 0; st.onGround = true; coyoteT = 0.12;
     if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain); // [FUN-58] 지면 2m 미만 착지(골목 담 1.5m)는 옥상 콤보·도장·물탱크·야경 판정 제외(담 조각 사이 점프 콤보 부풀리기 방지) — 콤보를 끊지도 않음 · [BLDG-A5bv] 병합: main recordRoofLanding으로
     if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
@@ -1094,15 +1124,15 @@ function updateCamera(dt) {
     const tgtPitch = 0.22 + (drivingCar ? THREE.MathUtils.clamp(-(st.car.pitch || 0) * 0.45, -0.08, 0.10) : 0);
     st.camPitch += (tgtPitch - st.camPitch) * Math.min(1, dt * 2.2);
   }
-  if (drivingCar) {
-    const kmh = Math.abs(st.car.speed) * 3.6;
-    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14 + (st.car.boosting ? 5 : 0);
-    if (Math.abs(camera.fov - tgtFov) > 0.02) {
-      camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 4.5);
-      camera.updateProjectionMatrix();
-    }
-  } else if (Math.abs(camera.fov - 65) > 1e-3) {
-    camera.fov = 65; camera.updateProjectionMatrix();
+  const sprinting = st.mode === 'walk' && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && velVec.lengthSq() > 16;
+  const tgtFov = drivingCar
+    ? 65 + THREE.MathUtils.clamp((Math.abs(st.car.speed) * 3.6 - 55) / 125, 0, 1) * 14 + (st.car.boosting ? 5 : 0)
+    : sprinting ? 69.5 : 65;
+  if (Math.abs(camera.fov - tgtFov) > 0.02) {
+    camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * (drivingCar ? 4.5 : 7));
+    camera.updateProjectionMatrix();
+  } else if (camera.fov !== tgtFov) {
+    camera.fov = tgtFov; camera.updateProjectionMatrix();
   }
   // [FUN-04] 구 최고 옥상 칭호 직후 6초 360° 전망 회전 (이동 키 입력 시 즉시 종료)
   if (vistaT > 0) {
@@ -1328,8 +1358,9 @@ window.__game = {
   get rooftops() { return rooftopsReal; },
   get racing() { return racingReal; },
   get npc() { return npcReal; },
+  get search() { return searchReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureNpc, openNpc, disposeNpc, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureNpc, openNpc, disposeNpc, ensureSearch, openSearch, searchTeleport, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)),
   stopRace: silent => racingReal?.stopRace(silent) || false,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,

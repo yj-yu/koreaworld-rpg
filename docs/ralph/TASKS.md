@@ -1,5 +1,7 @@
 # Seoul World RPG 백로그 (Week 1 ~ Week 5+)
 
+- [~] (2026-12-08 23:56 herdr-lead s13, feat/qa-4) **[QA-4]** ARCH 런타임 회귀 테스트: 청크 해제, GLB 실패 시 원 셸 유지, 충돌·옥상 착지 정합, 저사양 동작.
+
 표기: `[ ]` 대기 · `[~]` 진행 중 · `[x]` 완료 · `[!]` 블로커(API 키/근거 대기)
 
 ## 🚨 [SENTINEL] 15:55Z Red-Team 엔진·시각 감사 최우선 수정 (회귀·성능·시각)
@@ -142,4 +144,4 @@
 
 - [x] (2026-12-08 23:01 +09:00 herdr-lead Codex, fix/win-paths) **[FIX-WIN]** 기존 Windows 체크아웃의 NPC JSON 무결성 검증 및 HLOD 재색칠 경로 수정.
 
-- [~] (2026-12-08 23:49 +09:00 herdr-lead Codex, feat/arch-9) **[ARCH-9]** 잔여 건물 원인 분석 및 복합 풋프린트 아키타입.
+- [x] (2026-12-08 23:49 +09:00 herdr-lead Codex, feat/arch-9) **[ARCH-9]** 잔여 건물 원인 분석 및 복합 풋프린트 아키타입.

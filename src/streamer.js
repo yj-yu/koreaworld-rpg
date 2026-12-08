@@ -677,7 +677,8 @@ function slopeTop(b, x, z) {
   const dx = r[2] - r[0], dz = r[3] - r[1], L = Mhypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz; // [T52] 용마루 축 좌표
   const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Math.max(0, -a, a - L) / r[6] : 0;
-  return b.top - r[4] * Mmin(1, Math.max(perp, end));
+  // [BLDG-C87] 한옥(gw) 용마루 양성 띠(C86 워커: 폭 0.3m·윗면 용마루 + 0.2m, 위 어두운 마루 폭 0.22m·윗면 + 0.32m, 길이 용마루 + 0.3~0.4m) 위 착지 높이 +0.3m — 띠 속에 발이 잠기던 것. 띠 밖 경사면은 그대로
+  return b.top - r[4] * Mmin(1, Math.max(perp, end)) + (b.gw && perp * r[5] < .15 && a > -.15 && a < L + .15 ? .3 : 0);
 }
 
 export class ChunkCollider {
