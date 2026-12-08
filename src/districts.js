@@ -6,33 +6,19 @@ export const SEOUL_ORIGIN = {
   kz: 110950,
 };
 
-export const SEOUL_DISTRICTS = [
-  { code: '11620', name: '관악구', en: 'Gwanak-gu', lat: 37.4784, lon: 126.9516, bbox: [37.432, 126.894, 37.498, 126.993], status: 'enriched' },
-  { code: '11680', name: '강남구', en: 'Gangnam-gu', lat: 37.5172, lon: 127.0473, bbox: [37.460, 127.026, 37.535, 127.120], status: 'enriched' },
-  { code: '11650', name: '서초구', en: 'Seocho-gu', lat: 37.4837, lon: 127.0324, bbox: [37.425, 126.975, 37.515, 127.058], status: 'enriched' },
-  { code: '11710', name: '송파구', en: 'Songpa-gu', lat: 37.5145, lon: 127.1059, bbox: [37.465, 127.065, 37.542, 127.165], status: 'enriched' },
-  { code: '11560', name: '영등포구', en: 'Yeongdeungpo-gu', lat: 37.5264, lon: 126.8963, bbox: [37.485, 126.875, 37.555, 126.950], status: 'enriched' },
-  { code: '11170', name: '용산구', en: 'Yongsan-gu', lat: 37.5326, lon: 126.9905, bbox: [37.508, 126.945, 37.556, 127.018], status: 'enriched' },
-  { code: '11110', name: '종로구', en: 'Jongno-gu', lat: 37.5730, lon: 126.9794, bbox: [37.5688, 126.950, 37.632, 127.022], status: 'enriched' },
-  { code: '11140', name: '중구', en: 'Jung-gu', lat: 37.5641, lon: 126.9979, bbox: [37.548, 126.960, 37.569, 127.025], status: 'enriched' },
-  { code: '11440', name: '마포구', en: 'Mapo-gu', lat: 37.5663, lon: 126.9018, bbox: [37.535, 126.865, 37.588, 126.965], status: 'enriched' },
-  { code: '11200', name: '성동구', en: 'Seongdong-gu', lat: 37.5633, lon: 127.0371, bbox: [37.534, 127.008, 37.575, 127.072], status: 'enriched' },
-  { code: '11590', name: '동작구', en: 'Dongjak-gu', lat: 37.5124, lon: 126.9393, bbox: [37.478, 126.905, 37.518, 126.985], status: 'enriched' },
-  { code: '11215', name: '광진구', en: 'Gwangjin-gu', lat: 37.5385, lon: 127.0823, bbox: [37.522, 127.055, 37.572, 127.115], status: 'enriched' },
-  { code: '11230', name: '동대문구', en: 'Dongdaemun-gu', lat: 37.5744, lon: 127.0396, bbox: [37.560, 127.022, 37.608, 127.078], status: 'enriched' },
-  { code: '11350', name: '노원구', en: 'Nowon-gu', lat: 37.6542, lon: 127.0568, bbox: [37.615, 127.042, 37.695, 127.105], status: 'enriched' },
-  { code: '11410', name: '서대문구', en: 'Seodaemun-gu', lat: 37.5791, lon: 126.9368, bbox: [37.555, 126.905, 37.605, 126.970], status: 'enriched' },
-  { code: '11290', name: '성북구', en: 'Seongbuk-gu', lat: 37.5894, lon: 127.0167, bbox: [37.575, 126.980, 37.628, 127.068], status: 'enriched' },
-  { code: '11500', name: '강서구', en: 'Gangseo-gu', lat: 37.5510, lon: 126.8495, bbox: [37.528, 126.765, 37.595, 126.885], status: 'enriched' },
-  { code: '11530', name: '구로구', en: 'Guro-gu', lat: 37.4954, lon: 126.8874, bbox: [37.475, 126.820, 37.515, 126.905], status: 'enriched' },
-  { code: '11545', name: '금천구', en: 'Geumcheon-gu', lat: 37.4569, lon: 126.8955, bbox: [37.435, 126.875, 37.488, 126.925], status: 'enriched' },
-  { code: '11470', name: '양천구', en: 'Yangcheon-gu', lat: 37.5169, lon: 126.8664, bbox: [37.500, 126.825, 37.548, 126.888], status: 'enriched' },
-  { code: '11380', name: '은평구', en: 'Eunpyeong-gu', lat: 37.6027, lon: 126.9291, bbox: [37.578, 126.888, 37.652, 126.968], status: 'enriched' },
-  { code: '11305', name: '강북구', en: 'Gangbuk-gu', lat: 37.6396, lon: 127.0257, bbox: [37.610, 126.982, 37.668, 127.050], status: 'enriched' },
-  { code: '11320', name: '도봉구', en: 'Dobong-gu', lat: 37.6688, lon: 127.0471, bbox: [37.640, 127.015, 37.700, 127.062], status: 'enriched' },
-  { code: '11260', name: '중랑구', en: 'Jungnang-gu', lat: 37.6066, lon: 127.0927, bbox: [37.572, 127.072, 37.624, 127.118], status: 'enriched' },
-  { code: '11740', name: '강동구', en: 'Gangdong-gu', lat: 37.5301, lon: 127.1238, bbox: [37.515, 127.115, 37.575, 127.185], status: 'enriched' },
-];
+// [JS-DIET-3] 25개 자치구 메타(code·name·en·lat·lon·bbox·status)는 public/data/world-static.json `districts`로 이전 —
+// 부팅 시 setSeoulDistricts()로 주입(ES live binding), 노드 스크립트·테스트는 scripts/lib/world-static.mjs가 동기 주입.
+export let SEOUL_DISTRICTS = [];
+// [JS-DIET-3] 히어로 랜드마크 HDEM 사전 샘플 지반 고도 (world-static.json landmarkDemY, 근거 주석은 커밋 이력 참조)
+export let LANDMARK_DEM_Y = {};
+export function setLandmarkDemY(o) { LANDMARK_DEM_Y = o || {}; return LANDMARK_DEM_Y; }
+export function setSeoulDistricts(list) {
+  SEOUL_DISTRICTS = Array.isArray(list) ? list : [];
+  DISTRICT_BY_NAME = new Map(SEOUL_DISTRICTS.map(d => [d.name, d]));
+  rebuildDistrictSeeds();
+  rebuildDistrictPolygons();
+  return SEOUL_DISTRICTS;
+}
 
 // 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD · 미니맵 · 초성 검색 보강)
 // [SENTINEL-08] 184행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
@@ -176,7 +162,7 @@ function rebuildDistrictSeeds() {
   ];
 }
 rebuildDistrictSeeds();
-const DISTRICT_BY_NAME = new Map(SEOUL_DISTRICTS.map(d => [d.name, d]));
+let DISTRICT_BY_NAME = new Map();
 
 // Encoded ring coordinates are delta-varints in 2e-5 degree units.
 function decodeDistrictRing(encoded) {
@@ -200,8 +186,16 @@ function decodeDistrictRing(encoded) {
 
 export const SEOUL_DISTRICT_BOUNDARIES_URL = 'data/seoul-district-boundaries.json';
 let districtPolygons = [];
+let districtRings = null; // 경계 JSON과 world-static(districts)은 병렬 도착 — 늦게 온 쪽에서 다각형 재구성
 
 export function setSeoulDistrictBoundaries(rings) {
+  districtRings = rings;
+  rebuildDistrictPolygons();
+}
+
+function rebuildDistrictPolygons() {
+  if (!districtRings) return;
+  const rings = districtRings;
   districtPolygons = SEOUL_DISTRICTS.map(district => ({
     district,
     polygons: rings[district.name].map(encoded => {

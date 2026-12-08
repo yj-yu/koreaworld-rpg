@@ -402,8 +402,10 @@ const modelRows = catalog.candidates.map(row =>
   `| ${row.k}${row.k === selected.k ? ' ✓' : ''} | ${row.inertia} | ${row.silhouette} | ${row.elbow} |`);
 // The model team owns ARCH-2; preserve that section when regenerating derived results.
 const reportPath = path.join(root, 'docs/ralph/ARCHETYPES.md');
+// ARCH-2(모델·아틀라스·변형)·ARCH-3(인스턴싱) 섹션은 다른 작업이 손으로 관리한다 — 순서대로 모두 보존(끝 공백 정규화).
 const modelSection = fs.existsSync(reportPath)
-  ? fs.readFileSync(reportPath, 'utf8').replaceAll('\r\n', '\n').match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0] ?? ''
+  ? [...fs.readFileSync(reportPath, 'utf8').replaceAll('\r\n', '\n').matchAll(/^## ARCH-[23](?![0-9]).*\n[\s\S]*?(?=^## |$(?![\s\S]))/gm)]
+    .map(m => m[0].replace(/\n*$/, '\n\n')).join('')
   : '';
 const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4)
 
