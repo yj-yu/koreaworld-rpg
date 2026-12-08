@@ -5,35 +5,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_ORIGIN } from './districts.js';
 import { pointInPoly as pipFlat } from './streamer.js';
 
-export const SEOUL_METRO_LINES = {
-  '1': { id: '1', name: '1호선', color: '#0052A4' },
-  '2': { id: '2', name: '2호선', color: '#00A84D' },
-  '3': { id: '3', name: '3호선', color: '#EF7C1C' },
-  '4': { id: '4', name: '4호선', color: '#00A4E3' },
-  '5': { id: '5', name: '5호선', color: '#996CAC' },
-  '6': { id: '6', name: '6호선', color: '#CD7C2F' },
-  '7': { id: '7', name: '7호선', color: '#747F00' },
-  '8': { id: '8', name: '8호선', color: '#E6186C' },
-  '9': { id: '9', name: '9호선', color: '#BDB092' },
-  '신분당': { id: '신분당', name: '신분당선', color: '#D4003B' },
-};
+// [JS-DIET-3] 노선 메타·다이어그램 연결 순서는 public/data/subway-stations.json {stations, lines, routes}로 이전 — createSubwaySystem()이 주입
+export let SEOUL_METRO_LINES = {};
 
 // 서울 25개 자치구 전역을 커버하는 50개 핵심 역 (실제 WGS84 좌표 · 심도 m · 환승 노선)
 // [SENTINEL-08] 상수 테이블은 public/data/subway-stations.json으로 이전 — main.js ensureSubway()가 모듈 청크와 병렬로 받아 stationsRaw로 주입.
 
 // 노선별 다이어그램 연결 순서 (SVG 노선도 렌더링용)
-const LINE_ROUTES = {
-  '1': ['창동', '회기', '청량리', '종로3가', '시청', '서울역', '용산', '노량진', '가산디지털단지'],
-  '2': ['시청', '동대문역사문화공원', '왕십리', '성수', '건대입구', '잠실', '종합운동장', '삼성', '선릉', '강남', '교대', '사당', '서울대입구', '신림', '구로디지털단지', '영등포구청', '당산', '합정', '홍대입구', '신촌', '시청'],
-  '3': ['연신내', '불광', '독립문', '종로3가', '고속터미널', '교대', '양재'],
-  '4': ['창동', '노원', '수유', '길음', '성신여대입구', '동대문역사문화공원', '명동', '서울역', '용산', '사당'],
-  '5': ['김포공항', '목동', '영등포구청', '여의도', '광화문', '종로3가', '동대문역사문화공원', '왕십리', '천호', '올림픽공원'],
-  '6': ['연신내', '불광', '디지털미디어시티', '합정', '이태원', '태릉입구'],
-  '7': ['노원', '태릉입구', '중화', '어린이대공원', '건대입구', '고속터미널', '가산디지털단지'],
-  '8': ['천호', '잠실'],
-  '9': ['김포공항', '마곡나루', '당산', '여의도', '노량진', '고속터미널', '종합운동장', '올림픽공원'],
-  '신분당': ['강남', '양재'],
-};
+let LINE_ROUTES = {};
 
 const CHOSEONG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
 function toChoseong(str) {
@@ -145,6 +124,12 @@ export function createSubwaySystem({
   root.name = 'seoul-metro-network';
   scene.add(root);
 
+  // stationsRaw: subway-stations.json {stations, lines, routes} (구형 배열도 허용)
+  if (!Array.isArray(stationsRaw)) {
+    SEOUL_METRO_LINES = stationsRaw.lines || {};
+    LINE_ROUTES = stationsRaw.routes || {};
+    stationsRaw = stationsRaw.stations || [];
+  }
   const stations = stationsRaw.map((s, index) => ({
     ...s,
     index,
