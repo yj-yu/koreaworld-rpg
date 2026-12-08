@@ -2870,3 +2870,9 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
     | arch-3 | −6492, 4302 | 44 | +4.0m |
 
     카메라는 군집 남쪽 2.75km·서쪽 0.6km, eye 180m, pitch −4°, fov 60, heading 12.3°, snap 0이다. 군집이 near/mid 반경 2400m 밖이라 HLOD로 보인다. 바뀐 블록은 시내에 고르게 퍼져 있다(1km 칸당 최대 50개).
+- 3e8e7332 재확인(재생성 안 함, 리드 요청).
+  - `hlod.bin`은 변화 없음(md5 87649e75…).
+  - 스타일 입력은 바뀌었다. ARCH 루프 `9ea4801f`·`1f7875d4`에서 잔여 아키타입 10종(21~30)이 활성화됐다: `building-archetypes.json`, `models/arch/21~30.glb`·`atlas.json`, `style-hlod.mjs`(잔여 아키타입 허용 `residual`), `chunk-format.js`, manifest.
+  - `style-hlod --check`는 여전히 실패(stale).
+  - 지금 재적용하면 **4,349블록**이 바뀐다(3b601657 때 3,833 → +516). 평균 RGB 차 29.8/26.7/20.2, 높이는 평균 +3.61m·최대 11.4m.
+  - 결과: `.agent-shots/a5cd/hlod-restyled-3b601657.bin`과 before/after 빌드는 옛 입력 기준이다. 채택이 결정되면 3e8e7332(또는 그때 main)에서 다시 생성해야 한다. gpu-a 대조는 같은 종류의 변화라 판단 근거로는 유효하지만, 새로 추가되는 516블록은 컷에 없다.
