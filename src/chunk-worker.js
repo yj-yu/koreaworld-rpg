@@ -436,10 +436,10 @@ function buildChunkMesh(buf, lod, skip) {
     const roofIsGiwa = palaceGate || (k == 2 && 33025 >> roofIdx & 1); // [BLDG-A5be] roofIdx ∈ {0, 8, 15} 비트 마스크(1 + 2⁸ + 2¹⁵ = 33025, 출력 동일) — 전제: roofIdx < 32(시프트는 하위 5비트만 봄). 팔레트는 0~15뿐이고 전 청크 실측 1~15
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5; // [BLDG-C25·C26b] 한옥 지붕 판정(외벽색에 쓰려고 앞으로 옮김, 식 불변) — gA·gB OBB 반길이·반폭, |s| = 면적×2
     // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
-    // 유리 커튼월·채움·흥례문·21m 이상(고층 외벽 셰이딩 경로 Push7 담당)은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
+    // ARCH v2는 감사한 고층만 마스크에 포함한다. 기존 전용 외벽·유리·랜드마크 veto도 유지한다.
     // [BLDG-A5bv·C60] 병합: 기와 한옥(gw)도 교체 제외(veto — 기와지붕·회벽 유지, 그래서 판정을 gw 계산 뒤로), 생략 경로 충돌체에도 k·gw(통합본 소품 isBldg·k 판정·한옥 지붕 콤보가 읽음)
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!ov && !glass && !palaceGate && !isFill && !gw && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
+      if (!ov && !glass && !palaceGate && !isFill && !gw) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
       veto.push(bIdx);
     }
     const tw = (hr(17, 19) - .5) * -.04, tv0 = .93 + r2 * .14, ac0 = ov && ov.slice(9, 12), dm = ov ? ov[13] : 0;
