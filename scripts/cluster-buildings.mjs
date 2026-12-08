@@ -19,6 +19,18 @@ const round = (n, decimals = 3) => Number(n.toFixed(decimals));
 const ratio = (a, b) => round(100 * a / b, 2);
 const kindNames = ['기타', '공동주택', '저층 주거', '상업·미분류', '교육', '종교', '산업', '공공·교통'];
 const floorHeight = [3.5, 3, 3, 3.5, 3.5, 3.5, 4.5, 3.5];
+const parametricRule = { minRectangularity: 0.85, maxVertices: 6 };
+// sRGB material swatches and glazing priors for asset design, not measured facade data.
+const facadeStyles = [
+  [0.25, ['#D6D0C5', '#BDB4A7', '#A29C93', '#84888A']],
+  [0.32, ['#E2DED4', '#C6B9A7', '#B9BFBD', '#9C9388']],
+  [0.25, ['#D9CBB8', '#B47965', '#BFBCB2', '#A09D91']],
+  [0.46, ['#D0CEC5', '#B1B9BC', '#827D76', '#8C6556']],
+  [0.34, ['#D7D2C4', '#BCAB97', '#AE9D86', '#A27463']],
+  [0.20, ['#E0D4BB', '#B8987D', '#A86D58', '#78756E']],
+  [0.16, ['#C5C8C7', '#9BA7AE', '#B8B3A6', '#819199']],
+  [0.36, ['#D8D7D1', '#B6BDC0', '#A6A196', '#8D969C']],
+];
 const features = ['logHeight', 'logArea', 'logAspect', 'rectangularity', 'logVertices'];
 const dimensionTolerance = 0.15, shapeTolerance = 0.1;
 const minK = 16, maxK = 32;
@@ -130,6 +142,22 @@ function distribution(rows, key) {
     return round(values[lower] + (values[Math.ceil(i)] - values[lower]) * (i - lower));
   };
   return { p10: quantile(0.1), p50: quantile(0.5), p90: quantile(0.9) };
+}
+
+function estimateStyle(kind, stats) {
+  const [windowToWallRatio, facadePaletteSrgb] = facadeStyles[kind] ?? facadeStyles[0];
+  const floors = stats.floors.p50;
+  let roofType = 'flat';
+  if ((kind === 2 && floors <= 2) || (kind === 6 && floors <= 2)) roofType = 'gable';
+  if ((kind === 1 && floors >= 10) || (kind === 2 && floors >= 4) ||
+      (kind === 3 && floors >= 5)) roofType = 'rooftopPenthouse';
+  return {
+    floorHeightM: floorHeight[kind] ?? floorHeight[0],
+    windowToWallRatio,
+    roofType,
+    facadePaletteSrgb,
+    groundFloorRetail: kind === 3 && stats.h.p50 >= 6.5,
+  };
 }
 
 function write(file, value) {
@@ -248,10 +276,13 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
   const floors = Math.round(stats.floors.p50);
   const name = `${shape} ${kindNames[kind] ?? `용도 ${kind}`} ${floors}층형`;
   const districts = {};
-  let dimensionMatches = 0, replacementCandidates = 0;
+  let dimensionMatches = 0, replacementCandidates = 0, parametricCandidates = 0;
   for (const row of rows) {
     assignments[row.offset] = id;
     districts[row.district] = (districts[row.district] ?? 0) + 1;
+    if (row.rectangularity >= parametricRule.minRectangularity && row.vertices <= parametricRule.maxVertices) {
+      parametricCandidates++;
+    }
     if (['w', 'd', 'h'].every(key => Math.abs(row[key] / stats[key].p50 - 1) <= dimensionTolerance)) {
       dimensionMatches++;
       if (Math.abs(row.rectangularity - stats.rectangularity.p50) <= shapeTolerance) replacementCandidates++;
@@ -267,7 +298,13 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
     samples.push({ lat, lon, district: row.district, chunk: row.filename, index: row.index });
     if (samples.length === 5) break;
   }
-  return { id, name, kind, count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts, dimensionMatches, replacementCandidates, samples };
+  return {
+    id, name, kind, count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts,
+    dimensionMatches, replacementCandidates, parametricCandidates,
+    parametricPercentOfArchetype: ratio(parametricCandidates, rows.length),
+    parametricPercentOfAll: ratio(parametricCandidates, total),
+    style: estimateStyle(kind, stats), samples,
+  };
 });
 assert.equal(assignments.reduce((count, id) => count + Number(id !== 0), 0), eligible);
 const coverage = [...new Set([5, 10, 16, archetypes.length])].filter(n => n <= archetypes.length).map(n => {
@@ -275,25 +312,33 @@ const coverage = [...new Set([5, 10, 16, archetypes.length])].filter(n => n <= a
   const assigned = top.reduce((sum, row) => sum + row.count, 0);
   const dimensions = top.reduce((sum, row) => sum + row.dimensionMatches, 0);
   const possible = top.reduce((sum, row) => sum + row.replacementCandidates, 0);
-  return { n, assigned, assignedPercent: ratio(assigned, total), dimensions, dimensionPercent: ratio(dimensions, total), possible, possiblePercent: ratio(possible, total) };
+  const parametric = top.reduce((sum, row) => sum + row.parametricCandidates, 0);
+  return {
+    n, assigned, assignedPercent: ratio(assigned, total), dimensions, dimensionPercent: ratio(dimensions, total),
+    possible, possiblePercent: ratio(possible, total), parametric, parametricPercent: ratio(parametric, total),
+  };
 });
 const catalog = {
   version: 1, total, eligible, fills, invalid, selectedK: selected.k,
   features, means: Array.from(means), deviations: Array.from(deviations),
   floorHeightMByKind: floorHeight, dimensionTolerance, rectangularityTolerance: shapeTolerance,
+  parametricRule,
+  parametricCandidateCount: coverage.at(-1).parametric,
+  parametricPercentOfAll: coverage.at(-1).parametricPercent,
+  styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
   candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
   allocationKinds: groups.map(group => group.kind), coverage, archetypes,
 };
-const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, replacementCandidates }) =>
-  `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${replacementCandidates} |`);
+const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, parametricCandidates, parametricPercentOfArchetype, parametricPercentOfAll }) =>
+  `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${parametricCandidates} | ${parametricPercentOfArchetype.toFixed(2)}% | ${parametricPercentOfAll.toFixed(2)}% |`);
 const coverageRows = coverage.map(row =>
-  `| ${row.n} | ${row.assigned} (${row.assignedPercent}%) | ${row.dimensions} (${row.dimensionPercent}%) | ${row.possible} (${row.possiblePercent}%) |`);
+  `| ${row.n} | ${row.assigned} (${row.assignedPercent.toFixed(2)}%) | ${row.possible} (${row.possiblePercent.toFixed(2)}%) | ${row.parametric} (${row.parametricPercent.toFixed(2)}%) |`);
 const modelRows = catalog.candidates.map(row =>
   `| ${row.k}${row.k === selected.k ? ' ✓' : ''} | ${row.inertia} | ${row.silhouette} | ${row.elbow} |`);
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1)
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
-500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 모든 비율의 분모는 전체 ${total}개 청크 레코드다.
+500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
 
 ## 방법과 해석
 
@@ -304,18 +349,26 @@ const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1)
 
 ## 군집 결과
 
-| ID | 아키타입 | 용도 코드 | 건수 | 전체 비율 | 중앙 w × d × h (m) | 대체 후보 |
-| ---: | --- | ---: | ---: | ---: | --- | ---: |
+| ID | 아키타입 | 용도 코드 | 건수 | 전체 비율 | 중앙 w × d × h (m) | 파라메트릭 후보 | 군집 내 비율 | 전체 기여율 |
+| ---: | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
 ${rankRows.join('\n')}
 
 ## 대체 후보 커버리지
 
-| 상위 N개 (군집 규모순) | 군집 배정 | 치수 기준 통과 | 치수·직사각형도 기준 통과 |
+| 상위 N개 (군집 규모순) | 군집 배정 | 기존 고정 치수 후보 | 파라메트릭 후보 |
 | ---: | ---: | ---: | ---: |
 ${coverageRows.join('\n')}
 
-- 1차 기준은 같은 용도 및 군집, 중앙 w/d/h 각각 ±15%, 직사각형도 차이 0.10 이하로 제안한다. 이 수치는 중앙 치수를 사용한 사전 선별 결과다.
+- 파라메트릭 모델은 건물마다 w·d·h를 독립 스케일한다. 배정된 군집 안에서 원본 풋프린트 직사각형도(면적/최소면적 외접 사각형 면적) ≥ ${parametricRule.minRectangularity}, 원본 꼭짓점 수 ≤ ${parametricRule.maxVertices}를 모두 만족하면 후보로 센다. 분류와 후보 계산에는 반올림 전 값을 사용한다.
+- 기존 고정 치수 후보는 중앙 w/d/h 각각 ±15% 및 중앙 직사각형도 차이 0.10 이하로 집계해 비교용으로 남겼다.
 - ARCH-2/3에서는 실제 GLB의 바닥 윤곽과 회전 정합을 확인해 원본 풋프린트 대비 IoU 0.80 이상을 별도로 검증하고, 건물과 도로·캠퍼스·랜드마크 충돌, 지형과 바닥 높이, 진입부 및 실루엣을 검사한다. 모든 조건을 충족하지 못하면 기존 메시를 유지한다.
+
+## 스타일 파라미터 계약
+
+- 각 아키타입의 \`style.floorHeightM\`는 월드 미터 단위의 명목 층고다. 아키타입 제작과 셰이더는 실제 건물 높이에 맞춰 층 반복 수를 정할 때 이 값을 기준으로 사용한다.
+- \`windowToWallRatio\`는 창 면적 ÷ 외벽 면적의 설계 기본값(0~1)이다. \`facadePaletteSrgb\`는 안정적으로 선택할 수 있는 순서 있는 sRGB #RRGGBB 색상 4개다. 팔레트 인덱스 0이 기본색이다.
+- \`roofType\`은 \`flat\`(평지붕), \`gable\`(박공), \`rooftopPenthouse\`(평지붕+옥탑) 중 하나다. 저층 주거·산업의 2층 이하 중앙값에는 박공을, 10층 이상 공동주택·4층 이상 저층 주거·5층 이상 상업군에는 옥탑을 기본 형태로 제안했다.
+- \`groundFloorRetail\`은 스타일이 1층 상가 입면을 권장하는지 나타낸다. 용도 3의 중앙 높이가 6.5m 이상일 때만 켠다. 층고·창 비율·지붕·외벽 색·상가 여부는 관측 속성이 아니라 용도 코드와 중앙 층수·높이를 바탕으로 제안한 제작 기본값이다. 특히 용도 3에 포함된 미분류 건물의 개별 상가 여부는 이 값으로 확정할 수 없다.
 
 ## 모델 선택 진단
 
@@ -327,7 +380,7 @@ ${modelRows.join('\n')}
 
 - \`public/data/building-archetypes.json\`은 군집별 건수·비율, w/d/h 및 기타 형상 지표의 p10/p50/p90, 자치구별 건수와 대표 샘플을 담는다. ID는 이번 입력과 생성 스크립트 버전에 종속된다.
 - \`public/data/arch-map/index.json\`은 각 청크 파일명의 SHA-256, 바이트 오프셋과 레코드 수를 제공한다. \`assignments.bin\`에서 해당 구간을 \`Uint8Array\`로 해석하면 \`decodeChunk().buildings\` 순서와 일치한다. ID 0은 미배정이다. 비어 있는 청크는 길이 0으로 기록한다. 같은 길이로 재생성된 청크도 건물 순서나 원본 해시가 다르면 매핑을 다시 생성한다.
-- 기존 청크 포맷과 런타임 로드 경로를 유지했다.
+- 매핑의 ID는 아키타입 스타일을 가리킨다. 개별 건물의 대체 가능 여부는 원본 풋프린트와 위 기준으로 판정한다. 기존 청크 포맷과 런타임 로드 경로를 유지했다.
 `;
 if (!check) fs.mkdirSync(mapDir, { recursive: true });
 write(path.join(dataDir, 'building-archetypes.json'), JSON.stringify(catalog, null, 2) + '\n');
