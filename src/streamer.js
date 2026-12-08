@@ -8,7 +8,7 @@ import {
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
-import { HAN_BRIDGE_PACKED } from './han-bridge-data.js';
+import { HAN_BRIDGE_PACKED } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
 import { loadGlbGeometries } from './glb-lite.js';
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');

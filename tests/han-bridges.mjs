@@ -8,8 +8,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
-const { HAN_BRIDGE_PROFILES, deckYAt, bridgeSurfaceAt, inHanBridgeWaterCorridor, splitPolylineOutsideHanWater, bboxTouchesHanBridges } = await imp('src/han-geo.js');
-const { HAN_BRIDGES } = await imp('src/han-bridges-src.js');
+const HG = await imp('src/han-geo.js');
+const SRC = await imp('src/han-bridges-src.js');
+// [JS-DIET-2] 런타임 데이터 public/data/han-river.json — 노드 원천(han-bridges-src.js)과 스파인·교량 표 일치 검증 후 주입
+const HAN_RIVER = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
+assert.deepEqual(HAN_RIVER.spine, SRC.HAN_RIVER_SPINE, 'han-river.json spine must match src/han-bridges-src.js');
+assert.deepEqual(HAN_RIVER.bridges, SRC.HAN_BRIDGES, 'han-river.json bridges must match src/han-bridges-src.js');
+assert.equal(HAN_RIVER.packed.length, SRC.HAN_BRIDGES.length, 'han-river.json packed profile per bridge');
+HG.setHanBridgePacked(HAN_RIVER.packed);
+const { HAN_BRIDGE_PROFILES, deckYAt, bridgeSurfaceAt, inHanBridgeWaterCorridor, splitPolylineOutsideHanWater, bboxTouchesHanBridges } = HG;
+const { HAN_BRIDGES } = SRC;
 // [JS-DIET] 브라우저는 교량 이름을 public/data/world-static.json(hanBridgeNames)에서 받는다 — 원본 표와 순서·이름 일치 검증
 assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8')).hanBridgeNames, HAN_BRIDGES.map(b => b[0]), 'world-static hanBridgeNames must match HAN_BRIDGES order');
 const AUDIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'audit/han-bridges.json'), 'utf8'));
