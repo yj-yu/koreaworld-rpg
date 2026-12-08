@@ -189,71 +189,44 @@ export function buildTerrain(scene) {
 }
 
 // ── 공유 프로시저럴 텍스처 & 야간 발광 맵 ───────────────────
-function windowTexture(nightGlow = false) {
+// R07: 야간 발광 맵은 무채색(창유리 마스크 겸 PBR 거칠기 마스크) — 색온도·점등률은 셰이더(R07_*)에서 창 단위로 결정.
+// 각 명령: [fillStyle, x, y, w, h] 또는 [[y0, c0, y1, c1, x1?, c2?], x, y, w, h](그라디언트, c2 있으면 c1은 중간 색)
+function canvasTexture(ops) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
-  if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffd996'; g.fillRect(24, 32, 36, 56);
-    g.fillStyle = '#ffe8b8'; g.fillRect(68, 32, 36, 56);
-  } else {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-    const grd = g.createLinearGradient(0, 30, 0, 96);
-    grd.addColorStop(0, '#5d7286'); grd.addColorStop(1, '#3a4856');
-    g.fillStyle = grd; g.fillRect(22, 30, 84, 62);
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(22, 30, 84, 8);
-    g.fillStyle = '#e6e6e6'; g.fillRect(62, 30, 4, 62);
-    g.fillStyle = '#d0d0d0'; g.fillRect(16, 92, 96, 6);
+  for (const [f, x, y, w, h] of ops) {
+    if (Array.isArray(f)) {
+      const grd = g.createLinearGradient(0, f[0], f[4] ?? 0, f[2]);
+      grd.addColorStop(0, f[1]); grd.addColorStop(f[5] ? 0.5 : 1, f[3]);
+      if (f[5]) grd.addColorStop(1, f[5]);
+      g.fillStyle = grd;
+    } else g.fillStyle = f;
+    g.fillRect(x, y, w, h);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
-
-function glassTexture(nightGlow = false) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#9ecbff'; g.fillRect(8, 12, 112, 86);
-  } else {
-    const grd = g.createLinearGradient(0, 0, 128, 128);
-    grd.addColorStop(0, '#c9dbe8'); grd.addColorStop(0.5, '#8fa9bf'); grd.addColorStop(1, '#b4c8d8');
-    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, 0, 128, 10);
-    g.fillStyle = '#e8edf0'; g.fillRect(0, 0, 3, 128); g.fillRect(125, 0, 3, 128);
-    g.fillStyle = '#6d7f8e'; g.fillRect(0, 108, 128, 20);
-    g.fillStyle = '#dfe5ea'; g.fillRect(0, 106, 128, 3);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-function shopTexture(nightGlow = false) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  if (nightGlow) {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff'; g.fillRect(4, 3, 120, 28);
-    g.fillStyle = '#ffe5b0'; g.fillRect(10, 44, 108, 74);
-  } else {
-    g.fillStyle = '#3b4148'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 34);
-    g.fillStyle = 'rgba(0,0,0,.55)'; for (let i = 0; i < 4; i++) g.fillRect(18 + i * 24, 10, 16, 14);
-    const grd = g.createLinearGradient(0, 40, 0, 124);
-    grd.addColorStop(0, '#2a3a48'); grd.addColorStop(1, '#55697a');
-    g.fillStyle = grd; g.fillRect(6, 40, 116, 84);
-    g.fillStyle = 'rgba(255,236,200,.35)'; g.fillRect(6, 40, 116, 30);
-    g.fillStyle = '#3b4148'; g.fillRect(62, 40, 4, 84);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
+const BLACK = ['#000', 0, 0, 128, 128];
+const TEX_OPS = {
+  window: [
+    ['#fff', 0, 0, 128, 128], [[30, '#5d7286', 96, '#3a4856'], 22, 30, 84, 62],
+    ['rgba(255,255,255,.18)', 22, 30, 84, 8], ['#e6e6e6', 62, 30, 4, 62], ['#d0d0d0', 16, 92, 96, 6],
+  ],
+  windowN: [BLACK, ['#fff4e4', 24, 32, 36, 56], ['#fff', 68, 32, 36, 56]],
+  glass: [
+    [[0, '#c9dbe8', 128, '#8fa9bf', 128, '#b4c8d8'], 0, 0, 128, 128], ['rgba(255,255,255,.25)', 0, 0, 128, 10],
+    ['#e8edf0', 0, 0, 3, 128], ['#e8edf0', 125, 0, 3, 128], ['#6d7f8e', 0, 108, 128, 20], ['#dfe5ea', 0, 106, 128, 3],
+  ],
+  glassN: [BLACK, ['#fff', 8, 12, 112, 86]],
+  shop: [
+    ['#3b4148', 0, 0, 128, 128], ['#fff', 0, 0, 128, 34],
+    ...[0, 1, 2, 3].map(i => ['rgba(0,0,0,.55)', 18 + i * 24, 10, 16, 14]),
+    [[40, '#2a3a48', 124, '#55697a'], 6, 40, 116, 84], ['rgba(255,236,200,.35)', 6, 40, 116, 30], ['#3b4148', 62, 40, 4, 84],
+  ],
+  shopN: [BLACK, ['#fff', 4, 3, 120, 28], ['#fff', 10, 44, 108, 74]],
+};
 
 // ── Poly Haven CC0 PBR 텍스처 비동기 로더 (실패 시 무에러 프로시저럴 폴백) ──
 function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, anisotropy = 8 } = {}) {
@@ -303,14 +276,14 @@ varying float vR01Detail;
 `;
 const R01_VERT_BODY = /* glsl */`
 {
-  vec4 r01p = vec4( transformed, 1.0 );
-  #ifdef USE_INSTANCING
-    r01p = instanceMatrix * r01p;
-  #endif
-  r01p = modelMatrix * r01p;
-  vR01W = r01p.xyz;
-  vR01N = normalize( mat3( modelMatrix ) * objectNormal );
-  vR01Detail = surfaceDetail;
+vec4 r01p=vec4(transformed,1.);
+#ifdef USE_INSTANCING
+r01p=instanceMatrix*r01p;
+#endif
+r01p=modelMatrix*r01p;
+vR01W=r01p.xyz;
+vR01N=normalize(mat3(modelMatrix)*objectNormal);
+vR01Detail=surfaceDetail;
 }
 `;
 // r01PerturbView: 접선공간(nor_gl) 노멀 → 월드 TBN → 뷰공간 (GLSL 주석은 번들에 남으므로 JS 주석으로)
@@ -318,28 +291,62 @@ const R01_FRAG_COMMON = /* glsl */`
 varying vec3 vR01W;
 varying vec3 vR01N;
 varying float vR01Detail;
-vec3 r01PerturbView( vec3 tn, vec3 T, vec3 B, vec3 N, float strength ) {
-  tn = tn * 2.0 - 1.0;
-  tn.xy *= strength;
-  vec3 nw = normalize( T * tn.x + B * tn.y + N * tn.z );
-  return normalize( ( viewMatrix * vec4( nw, 0.0 ) ).xyz );
+vec3 r01PerturbView(vec3 tn,vec3 T,vec3 B,vec3 N,float strength){
+tn=tn*2.-1.;
+tn.xy*=strength;
+vec3 nw=normalize(T*tn.x+B*tn.y+N*tn.z);
+return normalize((viewMatrix*vec4(nw,0.)).xyz);
 }
 `;
 
 function r01InjectVertex(shader) {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${R01_VERT_DECL}`)
-    .replace('#include <project_vertex>', `#include <project_vertex>\n${R01_VERT_BODY}`);
+    .replace('#include <common>', `#include <common>
+${R01_VERT_DECL}`)
+    .replace('#include <project_vertex>', `#include <project_vertex>
+${R01_VERT_BODY}`);
+}
+
+// ── R07 건물 외벽·창문 PBR & 야간 조명 다변화 (기존 wall/glass/shop 공유 재질 훅 → 추가 Mesh·Draw Call 0) ──
+// 워커 UV는 창 1칸 = 1 UV(가로 bay · 세로 층)이므로 floor(uv)가 창 ID. 같은 bay 번호가 이웃 건물에 반복되지 않도록
+// 입면 평면 거리의 7m 구간을 시드로 섞는다.
+// 발광 맵 텍셀(무채색 창유리 마스크)은 PBR 유리 거칠기 마스크로도 재사용(추가 텍스처 0).
+// Three.js의 emissive 균일값에는 TOD가 갱신하는 emissiveIntensity가 반영된다.
+const R07_FRAG = /* glsl */`
+float r07H(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+float r07Seed(){return floor(dot(normalize(vR01N).xz,vR01W.xz)/7.+.5);}
+`;
+// 주거·일반 외벽: 창별 색온도와 시간대에 따른 점등률
+const R07_WALL = /* glsl */`{
+float h=r07H(vec3(floor(vEmissiveMapUv),r07Seed()));
+vec3 tint=mix(vec3(1.,.68,.36),vec3(.62,.78,1.),step(.8,fract(h*13.7)));
+totalEmissiveRadiance*=tint*step(h,mix(.18,.6,smoothstep(.2,.9,emissive.b)));
+}`;
+
+// R07 공통 설치(wall/glass/shop): R01 버텍스 varying 재사용(유리·상가 지오메트리엔 surfaceDetail이 없어 상수 0으로 읽힘 — 미사용).
+// m = 창유리 마스크 비중. gr은 유리 거칠기, fr은 기본 거칠기 GLSL 표현식.
+// extra = 재질별 선행 셰이더 패치(외벽 R01 기와·석재).
+function installFacadeLights(mat, u, body, m, gr, fr, key, extra = (f) => f) {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    r01InjectVertex(shader);
+    shader.fragmentShader = extra(shader.fragmentShader)
+      .replace('#include <common>', `#include <common>
+${R01_FRAG_COMMON}${R07_FRAG}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+vec3 r07Emissive=texture2D(emissiveMap,vEmissiveMapUv).rgb;
+roughnessFactor=mix(${fr},${gr},r07Emissive.g*${m});`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance*=r07Emissive;
+${body}`);
+  };
+  mat.customProgramCacheKey = () => key;
 }
 
 // The worker identifies giwa roofs and measures plinth height above the terrain.
 function installWallDetail(mat, u) {
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, u);
-    r01InjectVertex(shader);
-    shader.fragmentShader = shader.fragmentShader
+  // R07: 외벽 창유리 광택(기와·석재 기단 제외) + 주거 창 점등 다변화
+  installFacadeLights(mat, u, R07_WALL, '(1.-max(r01Roof,r01Plinth))', 0.14, 'roughnessFactor', 'r07-wall-v1', (f) => f
       .replace('#include <common>', `#include <common>
-${R01_FRAG_COMMON}
 uniform float uR01Giwa;
 uniform float uR01Granite;
 uniform sampler2D tR01GiwaA;
@@ -347,42 +354,40 @@ uniform sampler2D tR01GiwaN;
 uniform sampler2D tR01GranA;
 uniform sampler2D tR01GranN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  vec3 r01Nw = normalize( vR01N );
-  float r01Roof = uR01Giwa * ( 1.0 - step( -5000.0, vR01Detail ) );
-  float r01BandAA = clamp( fwidth( vR01Detail ), 1e-4, 0.25 );
-  float r01Plinth = uR01Granite * ( 1.0 - step( 0.3, abs( r01Nw.y ) ) )
-    * ( 1.0 - smoothstep( 1.0 - r01BandAA, 1.0 + r01BandAA, vR01Detail ) );
-  vec2 r01RoofUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.giwa.toFixed(2)};
-  vec2 r01RoofDx = dFdx( r01RoofUv ), r01RoofDy = dFdy( r01RoofUv );
-  vec3 r01WallT = normalize( cross( vec3( 0.0, 1.0, 0.0 ), r01Nw ) + vec3( 1e-5, 0.0, 0.0 ) );
-  vec2 r01WallUv = vec2( dot( vR01W, r01WallT ), vR01W.y ) / ${R01_SCALE.granite.toFixed(2)};
-  vec2 r01WallDx = dFdx( r01WallUv ), r01WallDy = dFdy( r01WallUv );
-  if ( r01Roof > 0.001 ) {
-    float g = textureGrad( tR01GiwaA, r01RoofUv, r01RoofDx, r01RoofDy ).r / ${R01_MEAN.giwa};
-    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * g, r01Roof );
-  }
-  if ( r01Plinth > 0.001 ) {
-    vec3 gr = textureGrad( tR01GranA, r01WallUv, r01WallDx, r01WallDy ).rgb / ${R01_MEAN.granite};
-    vec3 stone = gr * mix( vec3( 0.23, 0.225, 0.22 ), vColor.rgb * 0.62, 0.25 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, stone, r01Plinth );
-  }`)
+vec3 r01Nw=normalize(vR01N);
+float r01Roof=uR01Giwa*(1.-step(-5000.,vR01Detail));
+float r01BandAA=clamp(fwidth(vR01Detail),1e-4,.25);
+float r01Plinth=uR01Granite*(1.-step(.3,abs(r01Nw.y)))
+*(1.-smoothstep(1.-r01BandAA,1.+r01BandAA,vR01Detail));
+vec2 r01RoofUv=vec2(vR01W.x,-vR01W.z)/${R01_SCALE.giwa.toFixed(2)};
+vec2 r01RoofDx=dFdx(r01RoofUv),r01RoofDy=dFdy(r01RoofUv);
+vec3 r01WallT=normalize(cross(vec3(0.,1.,0.),r01Nw)+vec3(1e-5,0.,0.));
+vec2 r01WallUv=vec2(dot(vR01W,r01WallT),vR01W.y)/${R01_SCALE.granite.toFixed(2)};
+vec2 r01WallDx=dFdx(r01WallUv),r01WallDy=dFdy(r01WallUv);
+if(r01Roof>.001){
+float g=textureGrad(tR01GiwaA,r01RoofUv,r01RoofDx,r01RoofDy).r/${R01_MEAN.giwa};
+diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*g,r01Roof);
+}
+if(r01Plinth>.001){
+vec3 gr=textureGrad(tR01GranA,r01WallUv,r01WallDx,r01WallDy).rgb/${R01_MEAN.granite};
+vec3 stone=gr*mix(vec3(.23,.225,.22),vColor.rgb*.62,.25);
+diffuseColor.rgb=mix(diffuseColor.rgb,stone,r01Plinth);
+}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix( roughnessFactor, 0.80, r01Roof );
-  roughnessFactor = mix( roughnessFactor, 0.58, r01Plinth );`)
+roughnessFactor=mix(roughnessFactor,.80,r01Roof);
+roughnessFactor=mix(roughnessFactor,.58,r01Plinth);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  if ( r01Roof > 0.001 ) {
-    vec3 nv = r01PerturbView( textureGrad( tR01GiwaN, r01RoofUv, r01RoofDx, r01RoofDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
-    normal = normalize( mix( normal, nv, r01Roof ) );
-  }
-  if ( r01Plinth > 0.001 ) {
-    vec3 nv = r01PerturbView( textureGrad( tR01GranN, r01WallUv, r01WallDx, r01WallDy ).xyz, r01WallT, vec3( 0.0, 1.0, 0.0 ), r01Nw, 1.0 );
-    normal = normalize( mix( normal, nv, r01Plinth ) );
-  }`)
+if(r01Roof>.001){
+vec3 nv=r01PerturbView(textureGrad(tR01GiwaN,r01RoofUv,r01RoofDx,r01RoofDy).xyz,vec3(1.,0.,0.),vec3(0.,0.,-1.),vec3(0.,1.,0.),1.);
+normal=normalize(mix(normal,nv,r01Roof));
+}
+if(r01Plinth>.001){
+vec3 nv=r01PerturbView(textureGrad(tR01GranN,r01WallUv,r01WallDx,r01WallDy).xyz,r01WallT,vec3(0.,1.,0.),r01Nw,1.);
+normal=normalize(mix(normal,nv,r01Plinth));
+}`)
       // 석재 기단·기와는 야간 창문 발광 제외 (TOD applyTod 연동 유지)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance *= 1.0 - max( r01Roof, r01Plinth );`);
-  };
-  mat.customProgramCacheKey = () => 'r01-wall-detail-v1';
+totalEmissiveRadiance*=1.-max(r01Roof,r01Plinth);`));
 }
 
 // Plaza (Culture Station 284 faces east): fade the plaza paving before the surrounding streets.
@@ -400,24 +405,24 @@ uniform vec2 uPlazaOrigin;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-  ${plazaOrigin ? `vec2 plaza = vR01W.xz - uPlazaOrigin;
-  float plazaMask = smoothstep(38.0, 44.0, plaza.x)
-    * (1.0 - smoothstep(100.0, 114.0, plaza.x))
-    * (1.0 - smoothstep(33.0, 43.0, abs(plaza.y)));
-  float r01Walk = uR01Walk * plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
-  vec2 r01WalkUv = vec2( vR01W.x, -vR01W.z ) / ${R01_SCALE.walk.toFixed(2)};
-  vec2 r01WalkDx = dFdx( r01WalkUv ), r01WalkDy = dFdy( r01WalkUv );
-  if ( r01Walk > 0.001 ) {
-    float w = textureGrad( tR01WalkA, r01WalkUv, r01WalkDx, r01WalkDy ).r / ${R01_MEAN.walk};
-    diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * w, r01Walk );
-  }`)
+${plazaOrigin ? `vec2 plaza=vR01W.xz-uPlazaOrigin;
+float plazaMask=smoothstep(38.,44.,plaza.x)
+*(1.-smoothstep(100.,114.,plaza.x))
+*(1.-smoothstep(33.,43.,abs(plaza.y)));
+float r01Walk=uR01Walk*plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
+vec2 r01WalkUv=vec2(vR01W.x,-vR01W.z)/${R01_SCALE.walk.toFixed(2)};
+vec2 r01WalkDx=dFdx(r01WalkUv),r01WalkDy=dFdy(r01WalkUv);
+if(r01Walk>.001){
+float w=textureGrad(tR01WalkA,r01WalkUv,r01WalkDx,r01WalkDy).r/${R01_MEAN.walk};
+diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*w,r01Walk);
+}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix( roughnessFactor, 0.82, r01Walk );`)
+roughnessFactor=mix(roughnessFactor,.82,r01Walk);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  if ( r01Walk > 0.001 ) {
-    vec3 nv = r01PerturbView( textureGrad( tR01WalkN, r01WalkUv, r01WalkDx, r01WalkDy ).xyz, vec3( 1.0, 0.0, 0.0 ), vec3( 0.0, 0.0, -1.0 ), vec3( 0.0, 1.0, 0.0 ), 1.0 );
-    normal = normalize( mix( normal, nv, r01Walk ) );
-  }`);
+if(r01Walk>.001){
+vec3 nv=r01PerturbView(textureGrad(tR01WalkN,r01WalkUv,r01WalkDx,r01WalkDy).xyz,vec3(1.,0.,0.),vec3(0.,0.,-1.),vec3(0.,1.,0.),1.);
+normal=normalize(mix(normal,nv,r01Walk));
+}`);
   };
   mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
 }
@@ -654,20 +659,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const mats = {
     wall: new THREE.MeshStandardMaterial({
-      map: windowTexture(false), emissiveMap: windowTexture(true),
-      emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0,
+      map: canvasTexture(TEX_OPS.window), emissiveMap: canvasTexture(TEX_OPS.windowN),
+      emissive: new THREE.Color(0xffffff), emissiveIntensity: 0,
       vertexColors: true, roughness: 0.95, metalness: 0.03,
       normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.75,
     }),
     glass: new THREE.MeshStandardMaterial({
-      map: glassTexture(false), emissiveMap: glassTexture(true),
+      map: canvasTexture(TEX_OPS.glass), emissiveMap: canvasTexture(TEX_OPS.glassN),
       emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.08,
       vertexColors: true, roughness: 0.26, metalness: 0.24,
       normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.15,
     }),
     shop: new THREE.MeshStandardMaterial({
-      map: shopTexture(false), emissiveMap: shopTexture(true),
-      emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.06,
+      map: canvasTexture(TEX_OPS.shop), emissiveMap: canvasTexture(TEX_OPS.shopN),
+      emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.06,
       vertexColors: true, roughness: 0.78, metalness: 0.06,
       normalScale: new THREE.Vector2(0.65, 0.65), envMapIntensity: 0.85,
     }),
@@ -696,8 +701,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   installWallDetail(mats.wall, r01Wall);
   installRoadDetail(mats.road, r01Road);
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
-  r01KeepHookOnClone(mats.wall);
-  r01KeepHookOnClone(mats.road);
+  // R07 거칠기: 커튼월 유리 0.06, 멀리언·스팬드럴은 기본 거칠기의 1.8배, 쇼윈도 0.08.
+  installFacadeLights(mats.glass, {},
+    'totalEmissiveRadiance*=mix(1.,step(.5,r07H(vec3(floor(vEmissiveMapUv.y),r07Seed(),5.))),smoothstep(.12,.48,emissive.b));',
+    '1.', 0.06, 'roughnessFactor*1.8', 'r07-glass-v1');
+  installFacadeLights(mats.shop, {}, 'totalEmissiveRadiance*=mix(vec3(1.,.76,.5),vColor.rgb,step(.72,fract(vEmissiveMapUv.y)));',
+    'step(fract(vEmissiveMapUv.y),.7)', 0.08, 'roughnessFactor', 'r07-shop-v1');
+  for (const m of [mats.wall, mats.road, mats.glass, mats.shop]) r01KeepHookOnClone(m);
   const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)

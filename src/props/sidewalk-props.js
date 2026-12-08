@@ -93,11 +93,11 @@ varying float vKind;
 varying vec2 vPropUv;
 varying vec3 vPropPos;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vKind = aKind;
-vPropUv = uv;
-vPropPos = position;
+vKind=aKind;
+vPropUv=uv;
+vPropPos=position;
 #ifdef USE_INSTANCING
-if (abs(aPart - aType) > 0.5) transformed = vec3(0.0);
+if(abs(aPart-aType)>.5)transformed=vec3(0.);
 #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -105,31 +105,31 @@ uniform float uGlow;
 varying float vKind;
 varying vec2 vPropUv;
 varying vec3 vPropPos;
-float isKind(float k) { return 1.0 - step(0.5, abs(vKind - k)); }`)
+float isKind(float k){return 1.-step(.5,abs(vKind-k));}`)
       // 울타리 세로살: 패널 면을 2m당 22살로 절개(살 폭 ~3cm), 상하 2cm 띠는 남김
       // 주철 보호판: 중앙 수간 구멍 + 방사 슬롯 + 동심 링 — 슬롯은 토양(어두움)이 보임
       // 잎: 정점 위치 기반 저주파 명암으로 덩어리감
       .replace('#include <color_fragment>', `#include <color_fragment>
-if (isKind(2.0) > 0.5 && fract(vPropUv.x * 22.0) > 0.34 && vPropUv.y > 0.03 && vPropUv.y < 0.97) discard;
-if (isKind(3.0) > 0.5) {
-  vec2 q = vPropPos.xz;
-  float r = length(q);
-  if (r < 0.2) discard;
-  float spokes = step(0.55, fract(atan(q.y, q.x) * 3.8197));
-  float rings = step(0.22, fract(r * 14.0));
-  float slot = spokes * rings * step(r, 0.56);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.04, 0.03), slot);
+if(isKind(2.)>.5&&fract(vPropUv.x*22.)>.34&&vPropUv.y>.03&&vPropUv.y<.97)discard;
+if(isKind(3.)>.5){
+vec2 q=vPropPos.xz;
+float r=length(q);
+if(r<.2)discard;
+float spokes=step(.55,fract(atan(q.y,q.x)*3.8197));
+float rings=step(.22,fract(r*14.));
+float slot=spokes*rings*step(r,.56);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.04,.03),slot);
 }
-if (isKind(4.0) > 0.5) diffuseColor.rgb *= 0.82 + 0.3 * sin(vPropPos.x * 5.1 + vPropPos.y * 3.7 + vPropPos.z * 4.3);
+if(isKind(4.)>.5)diffuseColor.rgb*=.82+.3*sin(vPropPos.x*5.1+vPropPos.y*3.7+vPropPos.z*4.3);
 ${ext.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.3, isKind(1.0));
-roughnessFactor = mix(roughnessFactor, 0.85, isKind(3.0) + isKind(4.0));`)
+roughnessFactor=mix(roughnessFactor,.3,isKind(1.));
+roughnessFactor=mix(roughnessFactor,.85,isKind(3.)+isKind(4.));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor = mix(metalnessFactor, 0.0, isKind(4.0) + isKind(1.0));
+metalnessFactor=mix(metalnessFactor,0.,isKind(4.)+isKind(1.));
 ${ext.pbr || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vColor.rgb * (0.9 * uGlow) * isKind(1.0);
+totalEmissiveRadiance+=vColor.rgb*(.9*uGlow)*isKind(1.);
 ${ext.emissive || ''}`);
   };
   mat.customProgramCacheKey = () => JSON.stringify(ext);

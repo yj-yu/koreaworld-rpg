@@ -70,25 +70,25 @@ uniform float uGlow;
 uniform float uTime;
 varying float vKind;
 varying vec2 vBisUv;
-float isKind(float k) { return 1.0 - step(0.5, abs(vKind - k)); }
-float bisHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
+float isKind(float k){return 1.-step(.5,abs(vKind-k));}
+float bisHash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
       // 강화유리: 매끈한 저금속 반사 / 도장 프레임은 기본값
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, isKind(1.0));')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.15, isKind(1.0));')
       // BIS: 48×8 앰버 LED 도트 매트릭스, 2줄(노선번호·도착 예정) 의사 문자열이 4초마다 갱신 (GLSL 주석은 번들에 남으므로 JS 주석으로)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (isKind(3.0) > 0.5) {
-  vec2 g = vec2(vBisUv.x * 48.0, vBisUv.y * 8.0);
-  vec2 cell = floor(g);
-  float dotMask = 1.0 - smoothstep(0.22, 0.4, length(fract(g) - 0.5));
-  float line = step(0.5, cell.y) * step(cell.y, 3.5) + step(4.5, cell.y) * step(cell.y, 6.5);
-  float gap = step(4.5, mod(cell.x, 6.0));
-  float lit = step(0.42, bisHash(cell + floor(uTime * 0.25) * vec2(7.0, 3.0))) * dotMask * line * (1.0 - gap);
-  vec3 bisCol = mix(vec3(1.0, 0.18, 0.04), vec3(1.0, 0.56, 0.06), step(4.5, cell.y));
-  totalEmissiveRadiance += bisCol * lit * (1.1 + 1.6 * uGlow);
+if(isKind(3.)>.5){
+vec2 g=vec2(vBisUv.x*48.,vBisUv.y*8.);
+vec2 cell=floor(g);
+float dotMask=1.-smoothstep(.22,.4,length(fract(g)-.5));
+float line=step(.5,cell.y)*step(cell.y,3.5)+step(4.5,cell.y)*step(cell.y,6.5);
+float gap=step(4.5,mod(cell.x,6.));
+float lit=step(.42,bisHash(cell+floor(uTime*.25)*vec2(7.,3.)))*dotMask*line*(1.-gap);
+vec3 bisCol=mix(vec3(1.,.18,.04),vec3(1.,.56,.06),step(4.5,cell.y));
+totalEmissiveRadiance+=bisCol*lit*(1.1+1.6*uGlow);
 }
-  totalEmissiveRadiance += vec3(${CANOPY_LED.map(v => (v * 6).toFixed(2)).join(', ')}) * uGlow * isKind(2.0);
-  totalEmissiveRadiance += vColor.rgb * (0.08 + 1.35 * uGlow) * isKind(4.0);
+totalEmissiveRadiance+=vec3(${CANOPY_LED.map(v => (v * 6).toFixed(2)).join(', ')})*uGlow*isKind(2.);
+totalEmissiveRadiance+=vColor.rgb*(.08+1.35*uGlow)*isKind(4.);
 `);
   };
   return mat;

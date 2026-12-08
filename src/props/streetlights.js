@@ -42,7 +42,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     shader.uniforms.uGlow = uGlow;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uGlow;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(${LED.map(v => (v * 9).toFixed(2)).join(', ')}) * step(0.08, vColor.b - vColor.r) * uGlow;`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(${LED.map(v => (v * 9).toFixed(2)).join(', ')})*step(.08,vColor.b-vColor.r)*uGlow;`);
   };
 
   const poles = instanced(scene, geo, mat, maxCount, 'streetlights');
