@@ -43,6 +43,8 @@ import {
   applyWorldEvents,
   getNpcTemplates,
   fmtTpl,
+  pickCitizenArchetype,
+  expandMultiGenRoster,
 } from '../src/npc/core.js';
 
 import {
@@ -645,6 +647,86 @@ await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchm
   const mini = await runBenchmarkSuite({ seeds: 2, district: '강남구', write: false });
   assert.equal(mini.report.exp1.runs.length, 2);
   assert.equal(mini.report.exp4.hvr, 0);
+});
+
+// ---------------------------------------------------------------------------
+// 9. Wave 4: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
+// ---------------------------------------------------------------------------
+await test('9a. All 9 public/models/citizens/kr-*.glb & manifest.json pass GLB header, budget, SHA-256 & CC0 checks', () => {
+  const packManifestPath = path.join(ROOT, 'public/models/citizens/manifest.json');
+  assert.ok(fs.existsSync(packManifestPath), 'public/models/citizens/manifest.json must exist');
+  const pack = JSON.parse(fs.readFileSync(packManifestPath, 'utf8'));
+  assert.equal(pack.license, 'CC0-1.0');
+  assert.equal(pack.archetypes.length, 9);
+
+  const expectedIds = [
+    'kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f',
+    'kr-worker', 'kr-child-boy', 'kr-child-girl', 'kr-senior-m', 'kr-senior-f',
+  ];
+  assert.deepEqual(pack.archetypes.map(a => a.id), expectedIds);
+
+  for (const a of pack.archetypes) {
+    const glbPath = path.join(ROOT, 'public', a.file);
+    assert.ok(fs.existsSync(glbPath), `Missing GLB ${a.file}`);
+    const buf = fs.readFileSync(glbPath);
+    assert.equal(buf.readUInt32LE(0), 0x46546c67, `${a.file} invalid glTF magic`);
+    assert.equal(buf.readUInt32LE(4), 2, `${a.file} must be glTF v2`);
+    assert.equal(buf.length, a.bytes, `${a.file} byte length mismatch`);
+    assert.ok(buf.length <= 45 * 1024, `${a.file} exceeds 45 KB budget (${buf.length} B)`);
+    assert.ok(a.tris >= 1200 && a.tris <= 3200, `${a.file} tris out of 1200..3200 range (${a.tris})`);
+    const sha = crypto.createHash('sha256').update(buf).digest('hex');
+    assert.equal(sha, a.sha256, `${a.file} SHA-256 mismatch`);
+    assert.equal(a.license, 'CC0-1.0');
+    assert.ok(Array.isArray(a.quaterniusSourceParts) && a.quaterniusSourceParts.length === 4);
+    for (const part of a.quaterniusSourceParts) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'public/avatar-assets/parts', part)), `Missing Quaternius source part ${part}`);
+    }
+  }
+});
+
+await test('9b. pickCitizenArchetype hits all 9 buckets & daytime multiGen roster spawns kids + seniors + adults with HVR=0%', async () => {
+  const dayRes = selectSpawnRoster(citizensData.citizens, {
+    todHour: 13.0, weather: 'clear', centerLat: 37.5262, centerLon: 126.9221, limit: 24, multiGen: true, seed: 2026,
+  });
+  assert.equal(dayRes.roster.length, 24);
+  const buckets = new Set(dayRes.roster.map(r => pickCitizenArchetype(r.npc)));
+  for (const id of ['kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f', 'kr-worker', 'kr-child-boy', 'kr-child-girl', 'kr-senior-m', 'kr-senior-f']) {
+    assert.ok(buckets.has(id), `Daytime multiGen roster missing archetype ${id} (got ${[...buckets].join(', ')})`);
+  }
+  const kids = dayRes.roster.filter(r => r.npc.syntheticChildCompanion);
+  assert.ok(kids.length >= 2 && kids.length <= 4, `Expected 2..4 daytime family children, got ${kids.length}`);
+  for (const k of kids) {
+    assert.ok(k.npc.age >= 7 && k.npc.age <= 11);
+    assert.ok(k.npc.guardianUuid && dayRes.roster.some(r => r.npc.uuid === k.npc.guardianUuid));
+    assert.equal(k.npc.roleKo, '초등학생 (동반 어린이)');
+  }
+
+  // Night & rain rosters should NOT spawn synthetic daytime elementary children
+  const nightRes = selectSpawnRoster(citizensData.citizens, {
+    todHour: 21.0, weather: 'clear', centerLat: 37.5665, centerLon: 126.978, limit: 24, multiGen: true, seed: 2026,
+  });
+  assert.equal(nightRes.roster.filter(r => r.npc.syntheticChildCompanion).length, 0);
+  assert.ok(typeof expandMultiGenRoster === 'function');
+
+  // Verify HVR = 0.0% for dialogues involving synthetic child companions & seniors
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(99);
+  for (const k of kids) {
+    for (const inter of [
+      { age: 35, familiarity: 0.15, relation: 'stranger', setting: 'street' },
+      { age: 74, familiarity: 0.1, relation: 'stranger', setting: 'elder_respect' },
+    ]) {
+      const rep = await bridge.generateDialogue({
+        npc: k.npc,
+        interlocutor: inter,
+        worldCtx: { todHour: 13.0, weather: 'clear', setting: inter.setting, placeLabel: '여의도공원', nearbyLandmark: '여의나루역' },
+        memories: [],
+        userUtterance: '오늘 공원 산책 어때요?',
+        rng,
+      });
+      assert.equal(rep.compliance.compliant, true, `Child dialogue HVR violation: ${rep.reply}`);
+    }
+  }
 });
 
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);
