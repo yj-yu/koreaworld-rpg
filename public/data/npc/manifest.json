@@ -1,0 +1,343 @@
+{
+  "schemaVersion": "seoulsim.npc.manifest.v1",
+  "generatedBy": "scripts/import-nemotron-personas.mjs",
+  "seed": 2026,
+  "perDistrict": 5,
+  "auditFilterEnabled": true,
+  "provenance": {
+    "sourceType": "hf-nemotron-personas-korea",
+    "dataset": "nvidia/Nemotron-Personas-Korea",
+    "license": "CC-BY-4.0",
+    "hfRevision": "ada0f5b53a38bb5a30cce09358adde883c1ab63a",
+    "inputBasename": "npk-seoul-raw.jsonl",
+    "inputRowCount": 600,
+    "note": "Imported from real nvidia/Nemotron-Personas-Korea rows (CC-BY-4.0), filtered via arXiv:2606.12433v1 joint-distribution audit gate, and spatially grounded to Seoul 25-gu WGS84 anchors."
+  },
+  "files": {
+    "citizens": {
+      "path": "public/data/npc/seoul-citizens.json",
+      "bytes": 176481,
+      "sha256": "6731170df10bb52a039d488ce152f25ba1e812afdf24795e425ef2c594be27f3",
+      "citizenCount": 125
+    }
+  },
+  "jointAudit": {
+    "methodology": "arXiv:2606.12433v1 (\"Marginal Alignment Does Not Guarantee Joint-Distribution Fidelity\")",
+    "rawInputAudit": {
+      "passed": false,
+      "totalRecords": 600,
+      "validRecords": 594,
+      "failedRecordCount": 6,
+      "violationRate": 0.01,
+      "gateViolationCounts": {
+        "schema": 0,
+        "military_sex_age": 0,
+        "bachelors_occupation": 6
+      },
+      "districtCoverage": {
+        "covered": 25,
+        "total": 25,
+        "counts": {
+          "종로구": 24,
+          "중구": 24,
+          "용산구": 24,
+          "성동구": 24,
+          "광진구": 24,
+          "동대문구": 24,
+          "중랑구": 24,
+          "성북구": 24,
+          "강북구": 24,
+          "도봉구": 24,
+          "노원구": 24,
+          "은평구": 24,
+          "서대문구": 24,
+          "마포구": 24,
+          "양천구": 24,
+          "강서구": 24,
+          "구로구": 24,
+          "금천구": 24,
+          "영등포구": 24,
+          "동작구": 24,
+          "관악구": 24,
+          "서초구": 24,
+          "강남구": 24,
+          "송파구": 24,
+          "강동구": 24
+        },
+        "marginalTvdVsKosis": 0.1273,
+        "postStratifiedTvdVsKosis": 0,
+        "postStratificationWeights": {
+          "종로구": 0.375,
+          "중구": 0.325,
+          "용산구": 0.565,
+          "성동구": 0.7425,
+          "광진구": 0.9025,
+          "동대문구": 0.9175,
+          "중랑구": 1.0125,
+          "성북구": 1.1425,
+          "강북구": 0.765,
+          "도봉구": 0.815,
+          "노원구": 1.33,
+          "은평구": 1.24,
+          "서대문구": 0.82,
+          "마포구": 0.9725,
+          "양천구": 1.155,
+          "강서구": 1.495,
+          "구로구": 1.055,
+          "금천구": 0.6175,
+          "영등포구": 1.0075,
+          "동작구": 1.015,
+          "관악구": 1.2825,
+          "서초구": 1.085,
+          "강남구": 1.4675,
+          "송파구": 1.7425,
+          "강동구": 1.1525
+        }
+      },
+      "sexOccupationDiagnostic": {
+        "cohortFemaleShare": 0.4683,
+        "kosisSeoulFemaleShare": 0.514,
+        "weightedL1Divergence": 0.0713,
+        "bucketFemaleShareVariance": 0.0253,
+        "parityFlatteningWarning": false,
+        "extremeSexSkewWarning": false,
+        "severeDivergenceWarning": false,
+        "buckets": [
+          {
+            "id": "transport_security_trades",
+            "label": "운전·경비·건설·기계",
+            "refFemaleShare": 0.14,
+            "male": 35,
+            "female": 17,
+            "total": 52,
+            "obsFemaleShare": 0.3269
+          },
+          {
+            "id": "stem_it_engineering",
+            "label": "IT·공학·연구",
+            "refFemaleShare": 0.27,
+            "male": 27,
+            "female": 10,
+            "total": 37,
+            "obsFemaleShare": 0.2703
+          },
+          {
+            "id": "office_management_finance",
+            "label": "사무·경영·회계·행정",
+            "refFemaleShare": 0.49,
+            "male": 70,
+            "female": 49,
+            "total": 119,
+            "obsFemaleShare": 0.4118
+          },
+          {
+            "id": "service_retail_culinary",
+            "label": "서비스·판매·음식·청소",
+            "refFemaleShare": 0.61,
+            "male": 25,
+            "female": 37,
+            "total": 62,
+            "obsFemaleShare": 0.5968
+          },
+          {
+            "id": "health_education_care",
+            "label": "보건·의료·교육·돌봄",
+            "refFemaleShare": 0.72,
+            "male": 5,
+            "female": 11,
+            "total": 16,
+            "obsFemaleShare": 0.6875
+          }
+        ]
+      },
+      "failedSample": [
+        {
+          "index": 7,
+          "uuid": "0200660ed895423983b193e12c34056a",
+          "violations": [
+            {
+              "gate": "bachelors_occupation",
+              "code": "pharmacist_degree_mismatch",
+              "detail": "약사 requires 보건·복지/자연과학·수학 (got edu=4년제 대학교, field=공학·제조·건설)"
+            }
+          ]
+        },
+        {
+          "index": 20,
+          "uuid": "0613bd870f6748d699591c2967bd5834",
+          "violations": [
+            {
+              "gate": "bachelors_occupation",
+              "code": "nurse_degree_mismatch",
+              "detail": "전문 간호사 requires nursing/보건·복지 (got edu=4년제 대학교, field=교육)"
+            }
+          ]
+        },
+        {
+          "index": 294,
+          "uuid": "01886c0fc1b249ceb2263beac40ac656",
+          "violations": [
+            {
+              "gate": "bachelors_occupation",
+              "code": "teacher_education_mismatch",
+              "detail": "과학 교사 requires 4-year university+ (got edu=고등학교)"
+            }
+          ]
+        },
+        {
+          "index": 300,
+          "uuid": "02f414b4564d4ad390e0e95cda0e2e60",
+          "violations": [
+            {
+              "gate": "bachelors_occupation",
+              "code": "pharmacist_degree_mismatch",
+              "detail": "약사 requires 보건·복지/자연과학·수학 (got edu=4년제 대학교, field=공학·제조·건설)"
+            }
+          ]
+        },
+        {
+          "index": 307,
+          "uuid": "0462a6b6ac174f91be235d94a6853a50",
+          "violations": [
+            {
+              "gate": "bachelors_occupation",
+              "code": "legal_degree_mismatch",
+              "detail": "변호사 requires law/related degree (got edu=대학원, field=정보통신기술)"
+            }
+          ]
+        },
+        {
+          "index": 319,
+          "uuid": "034b67f190964f0782e8b4864924bf5c",
+          "violations": [
+            {
+              "gate": "bachelors_occupation",
+              "code": "medical_degree_mismatch",
+              "detail": "내과 전문 의사 requires 보건·복지 degree (got edu=4년제 대학교, field=예술·인문)"
+            }
+          ]
+        }
+      ]
+    },
+    "auditedCohortAudit": {
+      "passed": true,
+      "totalRecords": 125,
+      "validRecords": 125,
+      "failedRecordCount": 0,
+      "violationRate": 0,
+      "gateViolationCounts": {
+        "schema": 0,
+        "military_sex_age": 0,
+        "bachelors_occupation": 0
+      },
+      "districtCoverage": {
+        "covered": 25,
+        "total": 25,
+        "counts": {
+          "종로구": 5,
+          "중구": 5,
+          "용산구": 5,
+          "성동구": 5,
+          "광진구": 5,
+          "동대문구": 5,
+          "중랑구": 5,
+          "성북구": 5,
+          "강북구": 5,
+          "도봉구": 5,
+          "노원구": 5,
+          "은평구": 5,
+          "서대문구": 5,
+          "마포구": 5,
+          "양천구": 5,
+          "강서구": 5,
+          "구로구": 5,
+          "금천구": 5,
+          "영등포구": 5,
+          "동작구": 5,
+          "관악구": 5,
+          "서초구": 5,
+          "강남구": 5,
+          "송파구": 5,
+          "강동구": 5
+        },
+        "marginalTvdVsKosis": 0.1273,
+        "postStratifiedTvdVsKosis": 0,
+        "postStratificationWeights": {
+          "종로구": 0.375,
+          "중구": 0.325,
+          "용산구": 0.565,
+          "성동구": 0.7425,
+          "광진구": 0.9025,
+          "동대문구": 0.9175,
+          "중랑구": 1.0125,
+          "성북구": 1.1425,
+          "강북구": 0.765,
+          "도봉구": 0.815,
+          "노원구": 1.33,
+          "은평구": 1.24,
+          "서대문구": 0.82,
+          "마포구": 0.9725,
+          "양천구": 1.155,
+          "강서구": 1.495,
+          "구로구": 1.055,
+          "금천구": 0.6175,
+          "영등포구": 1.0075,
+          "동작구": 1.015,
+          "관악구": 1.2825,
+          "서초구": 1.085,
+          "강남구": 1.4675,
+          "송파구": 1.7425,
+          "강동구": 1.1525
+        }
+      },
+      "sexOccupationDiagnostic": {
+        "cohortFemaleShare": 0.456,
+        "kosisSeoulFemaleShare": 0.514,
+        "weightedL1Divergence": 0.1665,
+        "bucketFemaleShareVariance": 0.0268,
+        "parityFlatteningWarning": false,
+        "extremeSexSkewWarning": false,
+        "severeDivergenceWarning": false,
+        "buckets": [
+          {
+            "id": "transport_security_trades",
+            "label": "운전·경비·건설·기계",
+            "refFemaleShare": 0.14,
+            "male": 3,
+            "female": 4,
+            "total": 7,
+            "obsFemaleShare": 0.5714
+          },
+          {
+            "id": "stem_it_engineering",
+            "label": "IT·공학·연구",
+            "refFemaleShare": 0.27,
+            "male": 7,
+            "female": 1,
+            "total": 8,
+            "obsFemaleShare": 0.125
+          },
+          {
+            "id": "office_management_finance",
+            "label": "사무·경영·회계·행정",
+            "refFemaleShare": 0.49,
+            "male": 14,
+            "female": 9,
+            "total": 23,
+            "obsFemaleShare": 0.3913
+          },
+          {
+            "id": "service_retail_culinary",
+            "label": "서비스·판매·음식·청소",
+            "refFemaleShare": 0.61,
+            "male": 6,
+            "female": 5,
+            "total": 11,
+            "obsFemaleShare": 0.4545
+          }
+        ]
+      },
+      "failedSample": []
+    }
+  }
+}
