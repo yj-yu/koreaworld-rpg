@@ -91,6 +91,6 @@ function buildSignGeometry() {
 //   간판 지오메트리에 uv가 없어 모든 화소가 uv(0,0)을 읽음 = 반복 감싸기 모서리 4텍셀 평균(위 흰 띠 2 + 아래 #3b4148 2 → 선형 약 0.52 중성 회색)
 //   세기 = 4s², s = 상가 재질 emissiveIntensity(environment가 프리셋 shopGlow로 설정: 낮 0.04 → 0.006(한 화소 단계 미만) · 새벽 0.12 · 노을 0.52 · 밤 1.15 → 5.3)
 export const createProjectingSigns = o => createStreetProps({
-    ...o, material: Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), geometry: buildSignGeometry(), alias: 'signs', maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
+    ...o, material: Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });

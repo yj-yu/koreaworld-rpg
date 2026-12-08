@@ -96,7 +96,7 @@ function buildUnitGeometry() {
 }
 
 export const createWallUnits = o => createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
-    ...o, geometry: buildUnitGeometry(), alias: 'units', maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
+    ...o, geometry: buildUnitGeometry(), maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow) · 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
   });

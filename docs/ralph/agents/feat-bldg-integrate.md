@@ -2999,3 +2999,26 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - 같은 판정·상수·변수를 공유하는 다른 기능:
   - `createStreetProps`를 쓰는 8개 소품 레이어 전체. `items`·`mesh`·`update`·`dispose` API는 그대로라 main.js·`__game` 소비자에게는 별칭 속성만 사라진다.
   - 전선(wires) 지오메트리·`wireN` 계산은 그대로다. `onRebuild`·`onDispose`가 계속 사용한다.
+- 33b26076(A47) 위 재측정: A47과 겹치지 않아 그대로 적용된다. totalJS 409,496 → 409,438B(−58B, 여유 104 → 162B). regress-bldg-paths PASS.
+
+## A5ci-b 배치 통합 자동화 `batch.sh` v2 (설치: `/home/snupi/Work/.team/tools/batch.sh`, 원본 `.agent-shots/batch-tool/batch.sh`, v1 백업 `batch.v1.sh`)
+
+- 사용: `bash /home/snupi/Work/.team/tools/batch.sh [--geom] [--perf] [--no-pull] [--keep] [--allow-staged-docs] [--log-dir=DIR] 패치…`. 패치 없이 부르면 dry-run이다.
+- 단계:
+  - ① 상태
+  - ② `git pull --rebase --autostash origin main`(`PULL_FROM`으로 바꿀 수 있음). 멈추면 해결하지 않고 그 상태로 끝낸다.
+  - ③ 3-way 적용·충돌 표식. a/ b/ 접두사 없는 패치는 '읽을 수 없음'으로 즉시 중단한다.
+  - ④ `npm run perf:quick`
+  - ⑤ perf-static: totalJS 여유 B, worker는 **CI 한도 15,360B 기준 여유**이고 넘으면 실패.
+  - ⑥ audit-conflicts(+`audit/conflicts.json` 원복)
+  - ⑦ `tests/regress-*.mjs` **전부**(지금 7개 — 요청의 6종 + regress-seoul-data. 모두 오프라인·1초 미만이고 새 회귀 파일은 자동 포함)
+  - ⑧ `build-playgrounds --check`
+  - ⑨ `--geom`: worker-geometry `--all --baseline`
+  - ⑩ `--perf`: perf-run.sh
+  - ⑪ 단계별 줄 + **마지막 한 줄 `BATCH OK|FAIL@단계 …`**
+- 실패하면 적용한 패치만 되돌린다(`git checkout HEAD -- 경로`). pull로 받은 커밋은 되돌리지 않는다. commit·push·reset·stash·rm은 하지 않는다.
+- dry-run(bldg-integrate, 깨끗한 33b26076, 6초 — vite 8 빌드 660ms):
+  `BATCH OK 33b26076 | 0 patch(es) | pull 33b26076->33b26076 | perf:quick OK | totalJS 409496B left 104 · worker 14954B CI-left 406 | audit OK | regress 7/7 | playgrounds OK | geom skip`
+  (첫 dry-run은 worker 여유를 로컬 가드 기준 918로 표시했다. CI 기준 406으로 고친 뒤 `--no-pull`로 다시 확인했다.)
+- 실패 경로 확인(`--no-pull`): 빌드를 깨는 1줄 패치 → `4 perf:quick FAIL` → 되돌림 1경로 → `BATCH FAIL@perf:quick … regress 6/7 (regress-bldg-paths)`. 끝난 뒤 트리는 깨끗했다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. 기존 v1 사용자는 ② pull과 ⑦·⑧이 추가되고, worker-geometry는 이제 `--geom`일 때만 돈다는 점이 다르다.
