@@ -434,7 +434,7 @@ const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
 const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스·청색 FRP·연녹·백색
 const AC_COL = lin([0.86, 0.86, 0.82]);
 
-function buildChunkMesh(buf, lod, archIds) {
+function buildChunkMesh(buf, lod, skip) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
   const noWallDetail = 10000;
@@ -464,8 +464,7 @@ function buildChunkMesh(buf, lod, archIds) {
       if (s[8] <= mc && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad) return true;
     return false;
   };
-  const coll = [], inst = []; // [ARCH-3] inst: 아키타입 인스턴스 12f (x,y,z,ux,uz,w,d,h,id,r,g,b)
-  if (archIds?.length !== ch.buildings.length) archIds = null; // 매핑 길이 불일치(청크 재생성) → 기존 메시
+  const coll = [], veto = [];
   let bIdx = -1;
 
   // ── 건물 ──
@@ -500,6 +499,12 @@ function buildChunkMesh(buf, lod, archIds) {
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
     const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
     const glass = !palaceGate && !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
+    // 유리 커튼월·채움·흥례문은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
+    if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
+      if (!glass && !palaceGate && !isFill) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top }); continue; }
+      veto.push(bIdx);
+    }
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
     const roofIdx = unpackRoofIndex(b.flags);
@@ -516,28 +521,6 @@ function buildChunkMesh(buf, lod, archIds) {
       ]);
     } else {
       rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
-    }
-    // [ARCH-3] 아키타입 매핑 + ARCHETYPES.md 파라메트릭 기준(직사각형도 = 면적/최소 외접 사각형 ≥ 0.85, 꼭짓점 ≤ 6) → 메시 대신 MBR 인스턴스 변환만 반환
-    // (긴 변 w = 모델 x축 계약, 충돌 박스는 원 폴리곤 유지)
-    if (archIds?.[bIdx] && n <= 6 && !glass && !palaceGate && !isFill) {
-      let best = Infinity, M = null;
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n, ex = P[j * 2] - P[i * 2], ez = P[j * 2 + 1] - P[i * 2 + 1], L = Math.hypot(ex, ez);
-        if (L < 0.5) continue;
-        const ux = ex / L, uz = ez / L;
-        let a0 = Infinity, a1 = -Infinity, w0 = Infinity, w1 = -Infinity;
-        for (let q = 0; q < n; q++) {
-          const a = P[q * 2] * ux + P[q * 2 + 1] * uz, w = P[q * 2 + 1] * ux - P[q * 2] * uz;
-          if (a < a0) a0 = a; if (a > a1) a1 = a; if (w < w0) w0 = w; if (w > w1) w1 = w;
-        }
-        if ((a1 - a0) * (w1 - w0) < best) { best = (a1 - a0) * (w1 - w0); M = [ux, uz, (a0 + a1) / 2, (w0 + w1) / 2, a1 - a0, w1 - w0]; }
-      }
-      if (M && Math.abs(s) * 0.5 >= 0.85 * best) {
-        const [ux, uz, ac, wm, w, d] = M, sw = w < d;
-        inst.push(ac * ux - wm * uz, base, ac * uz + wm * ux, sw ? -uz : ux, sw ? ux : uz, sw ? d : w, sw ? w : d, top - base, archIds[bIdx], wc[0], wc[1], wc[2]);
-        if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top });
-        continue;
-      }
     }
     const W = (glass && isNear) ? glassB : wallB;
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
@@ -1000,8 +983,6 @@ function buildChunkMesh(buf, lod, archIds) {
   }
 
   const transfers = [];
-  const arch = inst.length ? new Float32Array(inst) : null;
-  if (arch) transfers.push(arch.buffer);
   let trees0Mats = null, trees1Mats = null, treeBs = null;
   if (trees0.length + trees1.length > 0) {
     let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity, tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
@@ -1034,7 +1015,7 @@ function buildChunkMesh(buf, lod, archIds) {
       tx: ch.tx, tz: ch.tz, lod,
       wall: wallB.pack(transfers), det: detB.pack(transfers), glass: glassB.pack(transfers),
       shop: shopB.pack(transfers), road: roadB.pack(transfers), water: waterB.pack(transfers),
-      line: null, arch, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
+      line: null, archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
   };

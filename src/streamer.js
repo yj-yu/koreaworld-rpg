@@ -1395,10 +1395,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const _camDirScratch = new THREE.Vector3();
 
   const collider = new ChunkCollider();
-  // [ARCH-3] ?arch=1: 매핑 직사각형 건물은 워커가 인스턴스 변환만 반환 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
+  // [ARCH-3] ?arch=1: arch-inst 후보는 워커가 렌더 메시만 생략 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
   const ARCH_ON = /[?&]arch=1/.test(globalThis.location?.search || ''), archChunks = new Map();
   let archDirty = false, archMod = null;
-  const archP = ARCH_ON && import('./arch-instancing.js').then(m => (archMod = m.createArchPool({ root, mats, assetUrl, shadows: () => shadowsEnabled, onModel: () => { archDirty = true; } })));
+  const archP = ARCH_ON && import('./arch-instancing.js').then(m => (archMod = m.createArchPool({ root, mats, assetUrl, heightAt, shadows: () => shadowsEnabled, onModel: () => { archDirty = true; } })));
   const archSet = (key, a) => { if (a ? archChunks.set(key, a) : archChunks.delete(key)) archDirty = true; };
   let totalBytesFetched = 0;
   let shadowsEnabled = true;
@@ -2002,11 +2002,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const ttx = Math.floor(meta.tx / 2), ttz = Math.floor(meta.tz / 2);
       const tKey = terrainTileKey(ttx, ttz);
       const skipSignFetch = !immediate && (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M);
-      const [raw, demRaw, signs, archIds] = await Promise.all([
+      const [raw, demRaw, signs] = await Promise.all([
         fetchRaw(key, meta, !immediate),
         fetchTerrainRaw(ttx, ttz, !immediate),
         (lod === 'near' && !skipSignFetch) ? fetchSigns(key, meta, !immediate) : Promise.resolve(null),
-        ARCH_ON && archP.then(m => m.slice(meta.file)),
       ]);
       // 10m DEM 타일이 존재하나 fetch가 중단(aborted)된 경우 저해상도 80m 개요 폴백 금지
       if (terrainTileSet.has(tKey) && !demRaw) {
@@ -2014,17 +2013,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         return;
       }
       if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
+      // [ARCH-3] 원본 버퍼 전송 전 arch-inst 검증(SHA-256) → 워커엔 렌더 생략 비트 마스크만
+      const am = ARCH_ON && await archP.then(m => m.prep(meta, raw)).catch(() => null);
       const slot = leastBusyWorker();
       slot.busy++;
       const id = nextJobId++;
       const copy = raw.slice(0);
       const demCopy = demRaw ? demRaw.slice(0) : null;
       const transfers = demCopy ? [copy, demCopy] : [copy];
-      if (archIds) transfers.push(archIds.buffer);
+      if (am) transfers.push(am.mask.buffer);
       const built = await new Promise((resolve, reject) => {
         pendingJobs.set(id, { resolve, reject });
-        slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy, demBuf: demCopy, arch: archIds }, transfers);
+        slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy, demBuf: demCopy, arch: am?.mask }, transfers);
       });
+      if (am) built.arch = built.archVeto ? am.drop(built.archVeto) : am.inst;
       if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
       if (!immediate && hasPos) {
         const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
