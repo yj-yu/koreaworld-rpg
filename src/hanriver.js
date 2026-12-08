@@ -337,3 +337,6 @@ uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT
     },
   };
 }
+
+// [JS-DIET 호환] main.js가 world-static.json의 교량 이름을 넘기지만, Push8 구현은 HAN_BRIDGES 이름을 직접 사용하므로 무시한다.
+export function setHanBridgeNames() {}

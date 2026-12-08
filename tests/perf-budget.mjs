@@ -18,6 +18,7 @@ import {
   heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
   setSeoulDongs, SEOUL_DONGS_URL, setSeoulDistrictBoundaries, SEOUL_DISTRICT_BOUNDARIES_URL,
 } from '../src/districts.js';
+import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 
