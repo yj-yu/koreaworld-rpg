@@ -36,6 +36,12 @@ import {
   buildNemotronSystemPrompt,
   NemotronBridge,
   mulberry32,
+  computeSpawnWeight,
+  selectSpawnRoster,
+  computeAffinity,
+  SocialEngine,
+  getNpcTemplates,
+  fmtTpl,
 } from '../src/npc/core.js';
 
 import {
@@ -406,6 +412,135 @@ await test('6d. 24h activity scheduler reacts to rain and festival interventions
   assert.equal(rainShelter.activity, 'rain_shelter');
   assert.equal(rainShelter.shelterSeeking, true);
   assert.ok(rainShelter.speedMps > clearPark.speedMps);
+});
+
+// ---------------------------------------------------------------------------
+// 7. Phase 3: Demographic-Spatiotemporal Spawn Rules & Emergent Social Sim
+// ---------------------------------------------------------------------------
+await test('7a. All Phase 3 social dialogue templates (L0..L3) achieve strict HVR = 0.0%', () => {
+  const T = getNpcTemplates();
+  let checked = 0;
+  for (const [lvl, buckets] of Object.entries(T.soc.ln)) {
+    for (const arr of Object.values(buckets)) {
+      for (const tpl of arr) {
+        const line = fmtTpl(tpl, ['반포대교 무지개분수 야간쇼', '강남역 사거리', '강남구', '점심 무렵']);
+        const cp = evaluateHonorificCompliance(line, lvl);
+        assert.equal(cp.compliant, true, `HVR violation on ${lvl}: "${line}" -> ${JSON.stringify(cp)}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked >= 16);
+});
+
+await test('7b. Spawn weights & roster shift by TOD (rush/lunch/afternoon/evening) and rain shock', () => {
+  const office = { ...citizensData.citizens[0], age: 34, occupation: '소프트웨어 개발자', districtShort: '강남구', housing_type: '아파트' };
+  const senior = { ...citizensData.citizens[0], uuid: 'sen-1', age: 68, occupation: '은퇴', districtShort: '강남구', housing_type: '다세대주택' };
+  const student = { ...citizensData.citizens[0], uuid: 'stu-1', age: 22, occupation: '대학생', districtShort: '관악구', housing_type: '다세대주택' };
+
+  const rushOff = computeSpawnWeight(office, { todHour: 8.5, weather: 'clear', zoneType: 'subway' });
+  const rushStu = computeSpawnWeight(student, { todHour: 8.5, weather: 'clear', zoneType: 'campus' });
+  const rushSen = computeSpawnWeight(senior, { todHour: 8.5, weather: 'clear', zoneType: 'subway' });
+  assert.ok(rushOff.weight >= 2.3 && rushOff.weight > rushSen.weight * 2);
+  assert.ok(rushStu.weight >= 2.1);
+  assert.equal(rushOff.spawnTag, '출근 러시 · 지하철권');
+
+  const aftSen = computeSpawnWeight(senior, { todHour: 15.0, weather: 'clear', zoneType: 'park' });
+  const aftOff = computeSpawnWeight(office, { todHour: 15.0, weather: 'clear', zoneType: 'park' });
+  assert.ok(aftSen.weight >= 1.9 && aftSen.weight > aftOff.weight * 2);
+
+  const rainOpen = computeSpawnWeight(senior, { todHour: 15.0, weather: 'rain', zoneType: 'park' });
+  const rainCov = computeSpawnWeight(senior, { todHour: 15.0, weather: 'rain', zoneType: 'subway' });
+  assert.ok(rainOpen.weight < aftSen.weight * 0.5, 'Rain must suppress open park spawn (0.35x)');
+  assert.ok(rainCov.weight > aftSen.weight * 2.0, 'Rain must surge subway shelter spawn (2.8x)');
+  assert.equal(rainCov.spawnTag, '우천 대피 · 역세권');
+
+  const rRush = selectSpawnRoster(citizensData.citizens, { todHour: 8.5, weather: 'clear', limit: 32, seed: 42 });
+  const rLunch = selectSpawnRoster(citizensData.citizens, { todHour: 12.5, weather: 'clear', limit: 32, seed: 42 });
+  const rAft = selectSpawnRoster(citizensData.citizens, { todHour: 15.5, weather: 'clear', limit: 32, seed: 42 });
+  const rEve = selectSpawnRoster(citizensData.citizens, { todHour: 19.5, weather: 'clear', limit: 32, seed: 42 });
+  const rRain = selectSpawnRoster(citizensData.citizens, { todHour: 15.5, weather: 'rain', limit: 32, seed: 42 });
+
+  assert.equal(rRush.regime, 'rush');
+  assert.equal(rLunch.regime, 'lunch');
+  assert.equal(rAft.regime, 'afternoon');
+  assert.equal(rEve.regime, 'evening');
+  assert.equal(rRain.regime, 'rain');
+  assert.ok(rLunch.stats.clusterCount > 0, 'Lunch regime must form coordinated 2-3 person colleague clusters');
+  assert.ok(rAft.stats.seniorShare > rRush.stats.seniorShare, 'Afternoon should increase senior share vs rush');
+  assert.ok(rRain.stats.coveredShare > rAft.stats.coveredShare + 0.3, 'Rain shock must increase subway/covered share');
+});
+
+await test('7c. computeAffinity is deterministic, bounded [-1, 1], symmetric & homophily-sensitive', () => {
+  const a = citizensData.citizens[0];
+  const sameProfile = { ...a, uuid: 'peer-same' };
+  const diffProfile = {
+    ...a, uuid: 'peer-diff', districtShort: '도봉구', district: '서울-도봉구',
+    age: a.age >= 50 ? 21 : 72, occupation: a.occupation === '대학생' ? '은퇴' : '대학생',
+    bachelors_field: '예술·인문', housing_type: '주택 이외',
+    sports_persona: '없음', arts_persona: '없음', culinary_persona: '없음', hobbies_and_interests: '독서',
+  };
+  const s1 = computeAffinity(a, sameProfile);
+  const s2 = computeAffinity(sameProfile, a);
+  const sDiff = computeAffinity(a, diffProfile);
+  assert.equal(s1, s2, 'Affinity must be symmetric');
+  assert.ok(s1 >= -1 && s1 <= 1 && sDiff >= -1 && sDiff <= 1);
+  assert.ok(s1 > sDiff + 0.25, `Matching demographics (${s1}) must exceed mismatched (${sDiff})`);
+});
+
+await test('7d. SocialEngine autonomous encounters build graph, grow affinity, write memories, diffuse topics & keep HVR=0%', () => {
+  const gangnam = citizensData.citizens.filter(c => c.districtShort === '강남구');
+  assert.ok(gangnam.length >= 4);
+  const mems = new Map(gangnam.map(c => [c.uuid, new MemoryStream({ maxMemories: 40 })]));
+  const agents = gangnam.slice(0, 4).map((npc, i) => ({
+    npc, x: i * 1.8, z: 0, lat: npc.anchors.work.lat, lon: npc.anchors.work.lon,
+    activity: 'lunch_local', placeLabel: '강남 테헤란로 오피스', talkT: 0,
+  }));
+  const engine = new SocialEngine({ seed: 2026 });
+  const initAff = computeAffinity(agents[0].npc, agents[1].npc);
+  const inj = engine.injectTopic(agents[0].npc, '반포대교 무지개분수 야간쇼', {
+    now: 100, memory: mems.get(agents[0].npc.uuid), place: '강남 테헤란로 오피스',
+  });
+  assert.equal(inj.type, 'topic_inject');
+
+  let totalEnc = 0;
+  for (let t = 1; t <= 6; t++) {
+    const res = engine.stepSocialTick({
+      agents, now: t * 30, maxDistM: 4.5, cooldownSec: 20, maxPairs: 2,
+      todHour: 12.5, weather: 'clear', getMemory: n => mems.get(n.uuid),
+    });
+    totalEnc += res.encounters.length;
+  }
+  const metrics = engine.getMetrics(agents.map(a => a.npc.uuid));
+  assert.ok(totalEnc >= 4 && metrics.edges >= 2, `Expected encounters & edges, got ${JSON.stringify(metrics)}`);
+  assert.equal(metrics.npcToNpcHvr, 0, 'NPC-to-NPC HVR must be 0.0%');
+  assert.ok(metrics.diffusionReached > 1, `Expected topic diffusion beyond seed, got ${metrics.diffusionReached}`);
+
+  const e01 = engine.getEdge(agents[0].npc, agents[1].npc);
+  assert.ok(e01.affinity > initAff, `Affinity should increase after encounter (${initAff} -> ${e01.affinity})`);
+  assert.ok(mems.get(agents[0].npc.uuid).size() >= 2 && mems.get(agents[1].npc.uuid).size() >= 1,
+    'Both speaker and listener must record encounter memories');
+});
+
+await test('7e. Headless --mode social CLI is 100% deterministic, shifts zones in rain & achieves HVR = 0.0%', async () => {
+  const tmp1 = path.join(os.tmpdir(), 'seoulsim-social-det-1.jsonl');
+  const tmp2 = path.join(os.tmpdir(), 'seoulsim-social-det-2.jsonl');
+  const r1 = await runSimulation({ mode: 'social', seed: 42, district: '강남구', hours: 24, topic: '반포대교 무지개분수 야간쇼', outPath: tmp1 });
+  const r2 = await runSimulation({ mode: 'social', seed: 42, district: '강남구', hours: 24, topic: '반포대교 무지개분수 야간쇼', outPath: tmp2 });
+  const rRain = await runSimulation({ mode: 'social', seed: 42, district: '강남구', hours: 24, intervention: 'rain', topic: '강남역 폭우 지연' });
+
+  assert.equal(r1.summary.determinismHash, r2.summary.determinismHash);
+  assert.equal(fs.readFileSync(tmp1, 'utf8'), fs.readFileSync(tmp2, 'utf8'));
+  assert.equal(r1.summary.schemaVersion, 'seoulsim.social.v1');
+  assert.equal(r1.summary.npcToNpcHvr, 0);
+  assert.equal(rRain.summary.npcToNpcHvr, 0);
+  assert.ok(r1.summary.edges > 0 && r1.summary.clusteringProxy > 0);
+  assert.ok(r1.summary.diffusionReachedCount > r1.summary.diffusionSeedCount);
+  assert.ok(Array.isArray(r1.summary.diffusionCurve) && r1.summary.diffusionCurve.length >= 4);
+  assert.ok(rRain.summary.spawnZoneShares.subway > r1.summary.spawnZoneShares.subway + 0.2,
+    `Expected rain subway share (${rRain.summary.spawnZoneShares.subway}) > clear (${r1.summary.spawnZoneShares.subway})`);
+  fs.unlinkSync(tmp1);
+  fs.unlinkSync(tmp2);
 });
 
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);

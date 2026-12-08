@@ -160,3 +160,83 @@ Allowed `activity` values: `home_rest`, `commute_transit`, `work_focus`, `lunch_
 
 ### 3.4 `type: "summary"` (Final Line — Reproducibility & Quantitative Metrics)
 Contains `seed`, `district`, `intervention`, `tier`, `hours`, `stepMin`, `agentCount`, `tickCount`, `dialogueCount`, `hvr`, `registerDistribution` (`L0..L3`), `activityDistribution`, `shelterStepCount`, `daytimeAgentSteps`, `shelterShiftRate`, `diffusionSeedCount`, `diffusionReachedCount`, `diffusionReach`, `diffusionEvents`, `uniqueMemories`, `totalMemories`, `totalDistanceKm`, and `determinismHash` (SHA-256 hex of the full trace excluding wall-clock timestamps).
+
+---
+
+## 4. Phase 3 Social Simulation Trace Schema (`seoulsim.social.v1`)
+
+Emitted by both the browser Research Inspector (`⬇ JSONL 내보내기`) and the headless benchmark runner (`node scripts/run-npc-sim.mjs --mode social --topic "..."`). Static schema key tables and templates live in `public/data/npc/templates.json`.
+
+### 4.1 `type: "spawn_shift"` (Regime / Weather Spawn Transition)
+```json
+{
+  "type": "spawn_shift",
+  "schemaVersion": "seoulsim.social.v1",
+  "fromRegime": "rush",
+  "toRegime": "lunch",
+  "modeLabel": "점심 동료",
+  "weather": "clear",
+  "todHour": 12.5,
+  "activeCount": 4,
+  "total": 4,
+  "byZone": { "subway": 0, "commercial": 4, "campus": 0, "park": 0, "residential": 0 },
+  "coveredShare": 1,
+  "seniorShare": 0.25,
+  "officeShare": 1,
+  "clusterCount": 1
+}
+```
+
+### 4.2 `type: "topic_inject"` (Research Intervention Seed)
+```json
+{
+  "type": "topic_inject",
+  "uuid": "032aaa2b5ddd4bb89431d3e7fcb480fe",
+  "name": "박병도",
+  "district": "송파구",
+  "topic": "반포대교 무지개분수 야간쇼",
+  "place": "강남 테헤란로 오피스"
+}
+```
+
+### 4.3 `type: "social_encounter"` (Autonomous NPC-to-NPC Dialogue Turn)
+```json
+{
+  "type": "social_encounter",
+  "schemaVersion": "seoulsim.social.v1",
+  "speakerUuid": "032aaa2b5ddd4bb89431d3e7fcb480fe",
+  "listenerUuid": "0620ceb98c66436998493e1b6f4bf6c3",
+  "aName": "박병도",
+  "bName": "심점옥",
+  "expectedRegister": "L3",
+  "detectedRegister": "L3",
+  "compliant": true,
+  "affinity": 0.42,
+  "turns": 1,
+  "topic": "반포대교 무지개분수 야간쇼",
+  "diffused": true,
+  "distanceM": 2.26,
+  "place": "강남 테헤란로 오피스",
+  "weather": "clear",
+  "reply": "어르신, 오늘 송파구에 반포대교 무지개분수 야간쇼 이야기가 퍼지고 있습니다. 발걸음 조심하시길 바랍니다."
+}
+```
+
+### 4.4 `type: "diffusion_hop"` (Probabilistic Spatial Topic Spread)
+```json
+{
+  "type": "diffusion_hop",
+  "schemaVersion": "seoulsim.social.v1",
+  "fromUuid": "032aaa2b5ddd4bb89431d3e7fcb480fe",
+  "toUuid": "0620ceb98c66436998493e1b6f4bf6c3",
+  "fromName": "박병도",
+  "toName": "심점옥",
+  "topic": "반포대교 무지개분수 야간쇼",
+  "prob": 0.618,
+  "affinity": 0.34,
+  "place": "강남 테헤란로 오피스"
+}
+```
+
+### 4.5 `type: "social_graph_snapshot"` (Exported Graph & Metrics Summary)
+Contains `schemaVersion: "seoulsim.social.v1"`, `edges` (array of `{ a, b, aName, bName, affinity, turns, lastHonorific, sharedTopics, lastTs }`), `meanAffinity`, `clusteringProxy`, `encounters`, `diffusionHops`, `activeTopic`, `diffusionReached`, `diffusionTotal`, `diffusionRate`, and `npcToNpcHvr`. In `--mode social`, the final `summary` line additionally records `spawnByZone`, `spawnZoneShares`, `regimeCounts`, `diffusionCurve`, `registerDistribution`, and `determinismHash`.

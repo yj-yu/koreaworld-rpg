@@ -129,7 +129,43 @@
 }
 .npc-foot button:hover { background: rgba(16, 185, 129, .4); }
 
+#npc-ticker {
+  position: fixed; left: 50%; bottom: 126px; transform: translateX(-50%) translateY(6px);
+  max-width: min(680px, 92vw); padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 700;
+  color: #fef3c7; background: rgba(15, 23, 42, .86); backdrop-filter: blur(10px);
+  border: 1px solid rgba(251, 191, 36, .55); box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  z-index: 7; pointer-events: none; opacity: 0; transition: opacity .22s, transform .22s;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#npc-ticker.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.npc-iv { display: flex; gap: 5px; align-items: center; }
+.npc-iv input {
+  flex: 1; min-width: 0; background: rgba(15, 23, 42, .88); border: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 7px; padding: 4px 8px; color: #f8fafc; font-size: 11px; outline: none;
+}
+.npc-iv input:focus { border-color: #38bdf8; }
+.npc-iv button {
+  all: unset; cursor: pointer; padding: 4px 8px; border-radius: 7px; font-size: 11px; font-weight: 700;
+  white-space: nowrap; background: rgba(56, 189, 248, .16); border: 1px solid rgba(56, 189, 248, .4); color: #bae6fd;
+}
+.npc-iv button:hover { background: rgba(56, 189, 248, .32); }
+.npc-iv button.on { background: rgba(245, 158, 11, .28); border-color: rgba(251, 191, 36, .65); color: #fde68a; }
+
+.npc-feed {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px;
+  max-height: 118px; overflow-y: auto;
+}
+.npc-feed li {
+  font-size: 10.5px; line-height: 1.32; padding: 4px 7px; border-radius: 7px;
+  background: rgba(15, 23, 42, .62); border: 1px solid rgba(251, 191, 36, .2); color: #e2e8f0;
+}
+.npc-feed li.empty { color: #94a3b8; border-color: rgba(148, 163, 184, .14); }
+.npc-feed b { color: #fde68a; font-weight: 700; }
+.npc-feed .rf { color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+
 @media (max-width: 780px) {
   .npc-body { grid-template-columns: 1fr; overflow: auto; }
   .npc-pane + .npc-pane { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); }
 }
+
