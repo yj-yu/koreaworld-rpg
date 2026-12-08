@@ -1,6 +1,6 @@
 // First-generation IONIQ 5 patrol car. Dimensions and wheelbase in metres.
 // Side and hood markings follow the Korean patrol livery; each door carries its own print.
-import * as THREE from '../three-ns.js';
+import * as THREE from '../../../src/three-ns.js';
 import { fleetExtra } from './details.js';
 const T = THREE;
 const white=0xedeeed,pearl=0xd9dfe1,blue=0x1759cd,yellow=0xffce32;

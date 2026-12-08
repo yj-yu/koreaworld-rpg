@@ -325,9 +325,9 @@ const mobileProxy = {
 async function ensureFleet() {
   if (fleetReal) return fleetReal;
   if (!fleetPromise) {
-    fleetPromise = import('./fleet/index.js').then(({ createFleetManager, setFleetSpecs, setFleetDetails }) => {
+    fleetPromise = import('./fleet/index.js').then(async ({ createFleetManager, setFleetSpecs, loadFleetPack }) => {
       setFleetSpecs(worldStatic.fleetSpecs);
-      setFleetDetails(worldStatic.fleetDetails);
+      await loadFleetPack(assetUrl('models/fleet-pack.fmb'));
       fleetReal = createFleetManager({
         scene, st, coll, heightAt, clampWorld, onToast: toast,
         onModeChange: act => { if (act === 'summon') toggleCar(true); },
@@ -362,9 +362,9 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops, setFleetSpecs, setFleetDetails }) => {
+    trafficPromise = import('./traffic/index.js').then(async ({ createTrafficManager, createStreetlights, createBusStops, setFleetSpecs, loadTrafficPack }) => {
       setFleetSpecs(worldStatic.fleetSpecs);
-      setFleetDetails(worldStatic.fleetDetails);
+      await loadTrafficPack(assetUrl('models/traffic-pack.fmb'));
       trafficReal = createTrafficManager({
         scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },

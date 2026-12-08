@@ -1,12 +1,12 @@
 // 통합 차량 · 항공 플릿 & 낙하산 매니저 (T22 — gwanak-rpg 플릿 + 경비행기 · 헬기 · 낙하산)
 import * as THREE from '../three-ns.js';
 import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from './specs.js';
-import { setFleetDetails } from './details.js';
 import * as FleetModels from './models.js';
 import { createCessna, createHeli, createParachute, updateAircraft } from './aircraft.js';
 import { disposeObject3D } from '../zero-hitch.js';
 
-export { FleetSpecs, FLEET_ORDER, setFleetSpecs, setFleetDetails };
+export { FleetSpecs, FLEET_ORDER, setFleetSpecs };
+export { loadFleetPack } from './models.js';
 
 export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onToast, onModeChange }) {
   const vehicleRoot = new THREE.Group();
