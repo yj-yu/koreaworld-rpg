@@ -117,7 +117,7 @@ export function pointInPoly(x, z, flat) {
   return c;
 }
 
-function rnd(a, b) {
+export function rnd(a, b) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
   h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;

@@ -258,7 +258,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       for (const [ix, iz] of [[s.ax, s.az], [s.bx, s.bz]]) {
         const id2 = d2(ix, iz, px, pz);
         if (id2 > 48400) continue;
-        const cr = allSegs.find(o => o !== s && o.w >= 6 && Mabs((o.ax + o.bx) * .5 - ix) < 55 && Mabs((o.az + o.bz) * .5 - iz) < 55 && segD(ix, iz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 6 && Mabs((tx * (o.bx - o.ax) + tz * (o.bz - o.az)) / (Mhypot(o.bx - o.ax, o.bz - o.az) || 1)) < .55);
+        const cr = allSegs.find(o => o != s && o.w >= 6 && Mabs((o.ax + o.bx) * .5 - ix) < 55 && Mabs((o.az + o.bz) * .5 - iz) < 55 && segD(ix, iz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 6 && Mabs((tx * (o.bx - o.ax) + tz * (o.bz - o.az)) / (Mhypot(o.bx - o.ax, o.bz - o.az) || 1)) < .55);
         if (!cr) continue;
         let hit = 0, bHit = 0;
         for (const s1 of [1, -1]) for (const s2 of [1, -1]) {
@@ -342,7 +342,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         // [BLDG-C85] 한옥 대문(slot 6, 모델 바깥 깊이 0.91m — 처마)도 같은 깊이 탐침: 앞 1.55~2.25m에 이웃 벽이면 깊이 (d − 1)/1.29배(대문엔 보수적 — 통로 ≥ 0.9m 넘게 남음)
         // [BLDG-C92] 절차적 추정: 한옥 대문(slot 6, 모델 y −0.45 기초 ~ 3.68) 바닥 = min(6점 최고, 6점 최저 + 0.4) — 예전 4점 최저는 북촌 경사지에서 오르막 쪽이 0.3m 넘게 묻힘 37%(793/2,145). 앞 귀 2점 추가로 기초(0.45) 아래 뜸 ≤ 0.09m. 다른 슬롯은 같은 4점 최저(출력 같음)
         // [BLDG-C93] 빌라 현관(17, 기초 −0.40)과 다세대 편의점·차양 후보(cs — 대부분 현관으로 바뀜)도 같은 방식 + 0.35: 신림 0.3m 넘게 묻힘 680 → 197 · 뜸 ≤ 0.08(cs 0.16). o = 0이면 min(최고, 최저) = 최저(출력 같음)
-        if (Mabs(hL - hR) <= 1) { let d = 1.55; if (slot == 17 || cs || slot == 6) while (d < 2.3 && !hit(d)) d += .1; bestSc = sc; sz = d > 1.6 ? Mmin(1, (d - 1) / 1.29) : 1; const S = [heightAt(mx, mz), heightAt(fx, fz), hL, hR], o = slot == 6 ? .4 : slot == 17 || cs ? .35 : 0; o && S.push(heightAt(fx - wx, fz + wz), heightAt(fx + wx, fz - wz)); best = [mx, Mmin(Mmax(...S), Mmin(...S) + o), mz, Matan2(nx, nz)]; }
+        // [BLDG-C94] 나머지 입면 슬롯도 모델 기초 깊이(glb y 최저)에 맞춘 여유: 캐노피 4(−0.25) .2 · 비다세대 차양 5(−0.20) .15 · 편의점 18(−0.40) .35 — 6점 항상(o > 0, 표에 없는 17·18은 .35, cs도 .35). 성북 차양 >0.3m 묻힘 103 → 64 · 뜸 ≤ 0.06
+        if (Mabs(hL - hR) <= 1) { let d = 1.55; if (slot == 17 || cs || slot == 6) while (d < 2.3 && !hit(d)) d += .1; bestSc = sc; sz = d > 1.6 ? Mmin(1, (d - 1) / 1.29) : 1; const S = [heightAt(mx, mz), heightAt(fx, fz), hL, hR, heightAt(fx - wx, fz + wz), heightAt(fx + wx, fz - wz)], o = cs ? .35 : [.2, .15, .4][slot - 4] || .35; best = [mx, Mmin(Mmax(...S), Mmin(...S) + o), mz, Matan2(nx, nz)]; }
       }
       // [BLDG-C82] (다세대 편의점 정면 후보도 위 깊이 탐침 — 현관으로 바뀌면 같은 축소, 상가 띠 면에 남는 편의점(깊이 1.21m ≤ 1.29)도 통로 0.9m 보장) 다세대(q) 편의점 정면(slot 18)을 고른 면에 워커 상가 띠가 없으면(주거 벽) 같은 자리에 빌라 현관(17)으로 — 현관은 폭 1.85 < 2.75·깊이 1.29 ≤ 앞 검사 1.3m라 같은 가림·도로 검사 안. 깊이 축소(C81b)는 slot 17로 고른 경우만
       best && put(cs && !sh.has(Mround(best[0] * 5) * 1e6 + Mround(best[2] * 5)) ? 17 : slot, ...best, 1, 1, sz);
