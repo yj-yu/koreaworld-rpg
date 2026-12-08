@@ -29,11 +29,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_FILL, CHUNK_SIZE, rnd, procGlass } from '../src/chunk-format.js';
 import { GLASS, WALL } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 팔레트 단일 출처(워커는 init 메시지로 받음)
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CD = process.argv.includes('--dir') ? path.resolve(process.argv[process.argv.indexOf('--dir') + 1]) : path.join(ROOT, 'public/chunks');
 const args = process.argv.slice(2);
 const CHECK = args.includes('--check');
