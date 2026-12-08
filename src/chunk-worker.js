@@ -407,7 +407,7 @@ const ROOFTOP_AC_P = 0.35;     // [T33] 옥상 실외기 확률
 const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스·청색 FRP·연녹·백색
 const AC_COL = lin([0.86, 0.86, 0.82]);
 
-function buildChunkMesh(buf, lod) {
+function buildChunkMesh(buf, lod, skip) {
   const isNear = lod === 'near';
   const ch = decodeChunk(buf);
   const noWallDetail = 10000;
@@ -437,10 +437,12 @@ function buildChunkMesh(buf, lod) {
       if (s[8] <= mc && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad) return true;
     return false;
   };
-  const coll = [];
+  const coll = [], veto = [];
+  let bIdx = -1;
 
   // ── 건물 ──
   for (const b of ch.buildings) {
+    bIdx++;
     const h = b.h, k = b.k, isFill = !!(b.flags & BFLAG_FILL);
     const P = b.pts, n = P.length >> 1;
     if (n < 3) continue;
@@ -470,6 +472,12 @@ function buildChunkMesh(buf, lod) {
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
     const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
     const glass = !palaceGate && !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
+    // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
+    // 유리 커튼월·채움·흥례문·21m 이상(고층 외벽 셰이딩 경로 Push7 담당)은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
+    if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
+      if (!glass && !palaceGate && !isFill && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top }); continue; }
+      veto.push(bIdx);
+    }
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : pal[Math.floor(r * pal.length)]);
     const roofIdx = unpackRoofIndex(b.flags);
@@ -980,7 +988,7 @@ function buildChunkMesh(buf, lod) {
       tx: ch.tx, tz: ch.tz, lod,
       wall: wallB.pack(transfers), det: detB.pack(transfers), glass: glassB.pack(transfers),
       shop: shopB.pack(transfers), road: roadB.pack(transfers), water: waterB.pack(transfers),
-      line: null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
+      line: null, archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
   };
@@ -1001,7 +1009,7 @@ self.onmessage = ({ data: msg }) => {
   if (!isT && msg.type !== 'build') return;
   try {
     activeTile = !isT && msg.demBuf ? decodeTerrainTile(msg.demBuf) : null;
-    const { result, transfers } = isT ? buildTerrainTileMesh(msg.demBuf) : buildChunkMesh(msg.buffer, msg.lod);
+    const { result, transfers } = isT ? buildTerrainTileMesh(msg.demBuf) : buildChunkMesh(msg.buffer, msg.lod, msg.arch);
     activeTile = null;
     self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: msg.id, key: msg.key, ...result }, transfers);
   } catch (err) {
