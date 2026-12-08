@@ -68,7 +68,10 @@ async function createChecker(workerPath, sigFilter) {
   const ovFile = path.join(ROOT, 'public', manifest.terrain?.overview || 'chunks/terrain_overview.bin');
   const ovBuf = fs.existsSync(ovFile) ? ab(ovFile) : null;
   const OV = ovBuf ? decodeTerrainOverview(ovBuf) : null;
-  send({ type: 'init', grid: manifest.grid, overview: OV, roofPalette: ROOF_PALETTE }); // [BLDG-A5bv] 병합: main JS-DIET-W 계약(개요는 메인이 디코드해 전달, 옥상 팔레트도 init으로)
+  // [JS-DIET-5] 워커 상수 표는 같은 폴더 worker-tables.js(있는 버전만)에서 init으로 — 이전 ref 워커는 표를 내장
+  const tablesFile = path.join(workerDir, 'worker-tables.js');
+  const tables = fs.existsSync(tablesFile) ? (await import(pathToFileURL(tablesFile).href)).WORKER_TABLES : undefined;
+  send({ type: 'init', grid: manifest.grid, overview: OV, roofPalette: ROOF_PALETTE, tables }); // [BLDG-A5bv] 병합: main JS-DIET-W 계약(개요는 메인이 디코드해 전달, 옥상 팔레트도 init으로)
   const tileTpl = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const tileCache = new Map(); // 같은 1000m DEM 타일(청크 2×2)을 다시 읽고 디코딩하지 않게
 
@@ -252,12 +255,14 @@ async function main() {
     const name = ref.replace(/^origin\//, '').replace(/[^\w.-]+/g, '-');
     const dir = path.join(ROOT, '.agent-shots', `worker-${name}`);
     fs.mkdirSync(dir, { recursive: true });
-    const todo = ['chunk-worker.js'], seen = new Set();
+    const todo = ['chunk-worker.js', 'worker-tables.js'], seen = new Set(); // [JS-DIET-5] 상수 표(워커가 import하지 않음 — 있으면 함께 꺼냄)
     while (todo.length) {
       const f = todo.pop();
       if (seen.has(f)) continue;
       seen.add(f);
-      const src = execFileSync('git', ['show', `${ref}:src/${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+      let src;
+      try { src = execFileSync('git', ['show', `${ref}:src/${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }); }
+      catch (e) { if (f === 'worker-tables.js') { fs.rmSync(path.join(dir, f), { force: true }); continue; } throw e; } // 표 분리 이전 ref
       fs.writeFileSync(path.join(dir, f), src);
       for (const m of src.matchAll(/from\s+['"]\.\/([\w./-]+\.js)['"]/g)) todo.push(m[1]);
     }

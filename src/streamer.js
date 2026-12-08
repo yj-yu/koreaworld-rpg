@@ -6,6 +6,7 @@ import {
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
   decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE,
 } from './chunk-format.js';
+import { WORKER_TABLES } from './worker-tables.js'; // [JS-DIET-5] 워커 상수 표 → init 전달
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
@@ -1318,7 +1319,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   });
   initDataP.then(({ bldgColors, treeClear }) => {
     for (const slot of workers) {
-      slot.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges, roofPalette: ROOF_PALETTE, bldgColors, treeClear });
+      slot.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables: WORKER_TABLES });
     }
   });
   const workersReady = Promise.all(readyPromises);

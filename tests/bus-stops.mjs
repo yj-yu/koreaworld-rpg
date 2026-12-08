@@ -8,6 +8,7 @@ import { placeBusStops, stopAnchors, SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_D
 import { createBusStops } from '../src/props/bus-stops.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
+import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 import '../scripts/lib/han-river.mjs'; // [JS-DIET-2] 한강 교량 프로파일 ← public/data/han-river.json
 
@@ -107,6 +108,7 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   let built;
   globalThis.self = { postMessage: message => { built = message; } };
   await import('../src/chunk-worker.js');
+  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
   const cache = new Map();
   const chunk = (tx, tz) => {
     const k = `${tx}_${tz}`;

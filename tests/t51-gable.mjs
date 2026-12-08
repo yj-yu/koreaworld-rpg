@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { encodeChunk, FACADE_GABLE } from '../src/chunk-format.js';
+import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let result;
 globalThis.self = { postMessage: message => { result = message; } };
 await import('../src/chunk-worker.js');
+self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
 
 const pts = [10, 10, 30, 10, 29.7, 16, 10.4, 16];
 self.onmessage({ data: {
