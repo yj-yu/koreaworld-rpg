@@ -4,8 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setSeoulHeroLandmarks, WORLD_STATIC_URL } from '../../src/districts.js';
+import { setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, WORLD_STATIC_URL } from '../../src/districts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const WORLD_STATIC = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', WORLD_STATIC_URL), 'utf8'));
+setSeoulDistricts(WORLD_STATIC.districts); // [JS-DIET-3] SEOUL_DISTRICTS
+setLandmarkDemY(WORLD_STATIC.landmarkDemY); // [JS-DIET-3] 랜드마크 지반 고도
 setSeoulHeroLandmarks(WORLD_STATIC.heroLandmarks);
