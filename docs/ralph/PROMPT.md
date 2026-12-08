@@ -25,11 +25,11 @@
 - **근거 우선**: 실제 건물 높이·외벽·차선·랜드마크는 공공 API(V-World/건축물대장/서울 T-GIS/상가정보) 또는 브라우저로 확인한 S-Map/로드뷰를 근거로 삼습니다. API 키나 자료가 없으면 짐작으로 실측인 척 만들지 말고 `[!] (근거/키 대기)`로 기록하고 다음 가능한 태스크로 넘어갑니다.
 - **Copy-First**: 기존 `gwanak-rpg`, `seoultech-rpg`, `UOS-rpg`, `univ-rpg-template`, `rpg-core`의 검증된 자산·스킬을 우선 재사용합니다.
 
-## 3. 필수 검증 게이트 (커밋 전)
-1. `npm run build` — Vite 프로덕션 번들 무오류 확인
-2. `node scripts/build-chunks.mjs` (데이터/포맷 변경 시) — 바이너리 청크 & HLOD 재생성
+## 3. 필수 검증 게이트 (푸시 전)
+1. `node scripts/build-chunks.mjs` (데이터/포맷 변경 시) — 바이너리 청크 & HLOD 재생성
+2. `npm run perf:quick` — 푸시 직전에 Vite 프로덕션 빌드와 정적 성능 예산을 한 번 검증
 3. `node scripts/audit-conflicts.mjs` — 건물/도로/캠퍼스 겹침 0건 확인
-4. `node tests/perf-budget.mjs` — 실제 브라우저 부팅, 콘솔 에러 0건, Web Worker 청크 스트리밍, Draw Calls·메모리·`__game.shot()` 통과 확인
+4. 전체 WebGL 검증은 GitHub CI에서 실행.
 5. 3회 수정 후에도 실패하면 변경을 되돌리고 `TASKS.md`에 `[!]` + 실패 원인을 기록합니다.
 
 ## 4. 기록 · 커밋 · 자기 회고
