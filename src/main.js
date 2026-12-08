@@ -10,6 +10,7 @@ import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
+import { setFleetData } from './fleet/specs.js'; // [JS-DIET-4] 플릿 제원·차체 표 ← world-static.json fleet
 import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
@@ -78,6 +79,7 @@ try {
     }).then(j => {
       worldStatic = j;
       setSeoulDistricts(j.districts);
+      setFleetData(j.fleet);
       setLandmarkDemY(j.landmarkDemY);
       setSeoulHeroLandmarks(j.heroLandmarks);
       setTodPresets(j.todPresets);
@@ -710,24 +712,8 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 {
   const J = $('jump');
   J.innerHTML = '<div class="h">서울 전역 바로 가기</div>';
-  const pick = [
-    ['광화문·경복궁', null, 126.9769, 37.5735],
-    ['서울시청', null, 126.9780, 37.5662],
-    ['강남역·테헤란로', null, 127.0276, 37.4979],
-    ['여의도·IFC', null, 126.9255, 37.5248],
-    ['잠실 롯데타워', null, 127.1025, 37.5125],
-    ['남산서울타워', null, 126.9882, 37.5512],
-    ['홍대입구', null, 126.9245, 37.5572],
-    ['동대문 DDP', null, 127.0092, 37.5665],
-    ['서울역', null, 126.9707, 37.5547],
-    ['성수·서울숲', null, 127.0445, 37.5446],
-    ['반포 한강공원', null, 126.9960, 37.5105],
-    ['서울대입구역', '서울대입구'],
-    ['서울대(샤정문)', null, 126.9483, 37.4666],
-    ['서울과기대(노원)', null, 127.0769, 37.6302],
-    ['서울시립대(동대문)', null, 127.0554, 37.5834],
-    ['한국체대(송파)', null, 127.1316, 37.5177],
-  ];
+  // [JS-DIET-4] [라벨, 매니페스트 장소명|null, lon, lat] 16곳은 world-static.json jumpPoints
+  const pick = worldStatic.jumpPoints;
   for (const [label, name, lon, lat] of pick) {
     let x, z;
     if (name) { const p = manifest.places.find(q => q.name === name); if (!p) continue; x = p.x; z = p.z; }

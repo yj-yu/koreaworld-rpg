@@ -1,32 +1,22 @@
 // Authored in metres, ground at y=0, nose towards +Z. One vertex-colour mesh per moving assembly.
 // Station values below describe the silhouette from tail to nose in half-lengths.
 import * as THREE from '../three-ns.js';
-import { FleetSpecs as specs } from './specs.js';
+import { FleetSpecs as specs, FLEET_PROFILES } from './specs.js';
 import * as FleetRoadster from './roadster.js';
 import * as FleetDetails from './details.js';
 import * as FleetPoliceModel from './police-model.js';
-const T = THREE;
 const zShuttle = u => 10 * ((u - 1) / 1022 - 0.5);
 const FleetShuttle = { gates: [[zShuttle(910), zShuttle(989)], [zShuttle(442), zShuttle(551)]], sill: 2.98 - (251 - 1) / 254 * (2.98 - 0.35), lintel: 2.98 - (39 - 1) / 254 * (2.98 - 0.35), share: () => {} };
 const trim=0x20252b, glass=0x405e70, windowEdge=0x212e39, chrome=0xb7c4c9, lamp=0xe8faff, red=0xdd323c;
-const profiles={
-  // finish, belt height, rear window base, rear roof edge, crown, front roof edge, windshield base,
-  // front/rear axle position, tyre radius, width at roof and bonnet tip height.
-  avante:[0x445eac,.67,-.76,-.43,-.09,.21,.62,.62,-.59,.343,.755,.52],
-  tucson:[0xb9afa1,.69,-.91,-.71,-.25,.29,.65,.64,-.62,.377,.80,.62],
-  grandeur:[0x583638,.63,-.80,-.47,-.09,.18,.56,.63,-.58,.355,.79,.56],
-  ray:[0x97b5aa,.57,-.96,-.88,-.20,.42,.74,.67,-.62,.276,.90,.49],
-  sorento:[0x637078,.67,-.96,-.78,-.19,.22,.55,.63,-.61,.39,.83,.62],
-  sonata:[0xb0bbc4,.655,-.83,-.43,-.14,.17,.59,.60,-.57,.35,.77,.50],
-  ioniq5police:[0xedeeed,.647,-.932,-.650,-.090,.188,.554,.6472,-.6472,.371,.784,.524],
-  bongo:[0xe1e4e2,.60,.22,.25,.47,.70,.93,.63,-.58,.325,.85,.51]
-};
+// [JS-DIET-4] 세단·SUV 실루엣 프로파일 표는 world-static.json fleet.profiles (specs.js FLEET_PROFILES live binding)
+// 항목: finish, belt height, rear window base, rear roof edge, crown, front roof edge, windshield base,
+// front/rear axle position, tyre radius, width at roof and bonnet tip height.
 const white=0xe5e9ec;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const colorCache=new Map();
-function rgb(n){if(!colorCache.has(n))colorCache.set(n,new T.Color(n));return colorCache.get(n);}
-const laminatedGlass=new T.MeshPhongMaterial({vertexColors:true,specular:0x7896a7,shininess:76,transparent:true,opacity:.73,depthWrite:false,side:T.DoubleSide});
-const surface=new T.MeshStandardMaterial({vertexColors:true,metalness:.17,roughness:.43,side:T.DoubleSide});
+function rgb(n){if(!colorCache.has(n))colorCache.set(n,new THREE.Color(n));return colorCache.get(n);}
+const laminatedGlass=new THREE.MeshPhongMaterial({vertexColors:true,specular:0x7896a7,shininess:76,transparent:true,opacity:.73,depthWrite:false,side:THREE.DoubleSide});
+const surface=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.17,roughness:.43,side:THREE.DoubleSide});
 const cache=new Map(),parkedCache=new Map(), localRigs=new WeakMap();
 // Positions can be rounded on emission. Keep colors in double precision until
 // each builder finishes tinting its panels and glass.
@@ -59,19 +49,19 @@ function loft(s,col,rings,cap=true){
   }
 }
 function beam(s,col,a,b,w){
-  const u=new T.Vector3(...a),v=new T.Vector3(...b),axis=v.clone().sub(u).normalize();
-  const n=new T.Vector3().crossVectors(axis,Math.abs(axis.y)>.92?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize().multiplyScalar(w/2);
-  const m=new T.Vector3().crossVectors(axis,n);
+  const u=new THREE.Vector3(...a),v=new THREE.Vector3(...b),axis=v.clone().sub(u).normalize();
+  const n=new THREE.Vector3().crossVectors(axis,Math.abs(axis.y)>.92?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0)).normalize().multiplyScalar(w/2);
+  const m=new THREE.Vector3().crossVectors(axis,n);
   const ring=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>p.clone().addScaledVector(n,i).addScaledVector(m,j).toArray());
   loft(s,col,[ring(u),ring(v)]);
 }
 function geometry(s){
-  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(s.p.subarray(0,s.c.length),3));g.setAttribute("color",new T.Float32BufferAttribute(s.c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(s.p.subarray(0,s.c.length),3));g.setAttribute("color",new THREE.Float32BufferAttribute(s.c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
 function part(g,name,s,pivot=[0,0,0]){
   if(!s.c.length)return null;
   const geom=geometry(s);geom.translate(-pivot[0],-pivot[1],-pivot[2]);
-  const mesh=new T.Mesh(geom,surface);mesh.position.fromArray(pivot);mesh.name=name;mesh.castShadow=(name==="body");mesh.receiveShadow=true;g.add(mesh);return mesh;
+  const mesh=new THREE.Mesh(geom,surface);mesh.position.fromArray(pivot);mesh.name=name;mesh.castShadow=(name==="body");mesh.receiveShadow=true;g.add(mesh);return mesh;
 }
 // A recessed rim and separate tread shoulder preserve the tyre profile without individual lug meshes.
 function wheel(s,x,y,z,r,thick,side,style){
@@ -142,7 +132,7 @@ function seatList(id,spec,H,W,L){
   });
 }
 function shell(id,g,finish,spec){
-  const [base,belt,tail,back,crown,front,hood,frontAxle,rearAxle,R,roofWidth,tip]=profiles[id];
+  const [base,belt,tail,back,crown,front,hood,frontAxle,rearAxle,R,roofWidth,tip]=FLEET_PROFILES[id];
   const L=spec.length/2,W=spec.width/2,H=id==="bongo"?2.0:spec.height,B=H*belt;
   const col=finish??base,s=shape(),windscreen=shape(),slots=seatList(id,spec,H,W,L);
   g.userData.wheelContact={front:frontAxle*L,rear:rearAxle*L,track:2*(W-.091)};
@@ -737,7 +727,7 @@ function paintNormals(model){
         }
       }
     }
-    g.setAttribute("normal",new T.BufferAttribute(dst,3));
+    g.setAttribute("normal",new THREE.BufferAttribute(dst,3));
   }
 }
 // Keep the patrol, doors and beacons usable while the detailed exterior downloads.
@@ -746,7 +736,7 @@ let loadingPolice=false,retryDelay=1000;
 function template(id,finish){
   const spec=specs[id];if(!spec)throw new RangeError("Unknown campus vehicle "+id);
   const key=id+":"+(id===policeID?"default":finish??"default");let root=cache.get(key);if(root)return root;
-  root=new T.Group();root.name=id;root.userData.fleetId=id;
+  root=new THREE.Group();root.name=id;root.userData.fleetId=id;
   let slots;
   if(id==="shuttle")slots=shuttle(root,spec,finish);
   else if(id==="pcx")slots=scooter(root,spec,finish);
@@ -781,7 +771,7 @@ function create(id,finish,batchDoors=false){
 }
 function parkedGeometry(id,finish){
   const key=id+":"+(id===policeID?"default":finish??"default");if(parkedCache.has(key))return parkedCache.get(key);
-  const model=template(id,finish),meshes=[],v=new T.Vector3(),rotation=new T.Matrix3();
+  const model=template(id,finish),meshes=[],v=new THREE.Vector3(),rotation=new THREE.Matrix3();
   let count=0;
   model.updateMatrixWorld();
   model.traverseVisible(o=>{
@@ -804,13 +794,13 @@ function parkedGeometry(id,finish){
       normals[offset]=v.x;normals[offset+1]=v.y;normals[offset+2]=v.z;
     }
   }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute("position",new T.BufferAttribute(positions,3));geo.setAttribute("color",new T.BufferAttribute(colors,3));
-  geo.setAttribute("normal",new T.BufferAttribute(normals,3));geo.computeBoundingSphere();
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.BufferAttribute(positions,3));geo.setAttribute("color",new THREE.BufferAttribute(colors,3));
+  geo.setAttribute("normal",new THREE.BufferAttribute(normals,3));geo.computeBoundingSphere();
   parkedCache.set(key,geo);return geo;
 }
 function parked(id,finish){
-  const m=new T.Mesh(parkedGeometry(id,finish),surface);m.name=id;m.userData.fleetId=id;m.castShadow=true;m.receiveShadow=true;return m;
+  const m=new THREE.Mesh(parkedGeometry(id,finish),surface);m.name=id;m.userData.fleetId=id;m.castShadow=true;m.receiveShadow=true;return m;
 }
 function rig(root){
   if(!root)return null;
@@ -838,8 +828,8 @@ function doorKey(root,index){
 }
 // A dihedral hinge rotates about a fixed, tilted pin at the foot of the A-pillar.
 const wingAxes={
-  cybercab:[1,-1].map(side=>new T.Vector3(.71,-side*.58,side*.13).normalize()),
-  roadster:[1,-1].map(side=>new T.Vector3(.91,-side*.46,side*.15).normalize())
+  cybercab:[1,-1].map(side=>new THREE.Vector3(.71,-side*.58,side*.13).normalize()),
+  roadster:[1,-1].map(side=>new THREE.Vector3(.91,-side*.46,side*.15).normalize())
 };
 function door(root,index,fraction){
   const r=rig(root);if(!r)return;const f=clamp(fraction);
@@ -864,17 +854,17 @@ function door(root,index,fraction){
   }else p.rotation.y=-side*f*1.12;
 }
 function seat(root,index=0){
-  const r=rig(root),p=r?.model.userData.seats[index];return p?new T.Vector3(...p):null;
+  const r=rig(root),p=r?.model.userData.seats[index];return p?new THREE.Vector3(...p):null;
 }
 function entry(root,index=0){
   const r=rig(root);if(!r)return null;
   const spec=specs[r.id],w=spec.width/2;
-  if(r.id==="shuttle"){const [a,b]=FleetShuttle.gates[index>=10?1:0];return new T.Vector3(-1.47,.29,(a+b)/2);}
-  if(r.id==="pcx")return new T.Vector3(w+.21,0,index?-.30:.11);
+  if(r.id==="shuttle"){const [a,b]=FleetShuttle.gates[index>=10?1:0];return new THREE.Vector3(-1.47,.29,(a+b)/2);}
+  if(r.id==="pcx")return new THREE.Vector3(w+.21,0,index?-.30:.11);
   const p=r.parts.get("door-"+doorIndex(r.id,index));if(!p)return null;
-  if(p.userData.mode==="butterfly")return new T.Vector3(p.userData.side*(w+.33),0,seat(root,index).z);
+  if(p.userData.mode==="butterfly")return new THREE.Vector3(p.userData.side*(w+.33),0,seat(root,index).z);
   const hinge=p.userData.rest||template(r.id).getObjectByName(p.name).position.toArray();
-  return new T.Vector3(p.userData.side*(w+.24),0,hinge[2]-(r.id==="bongo"?.52:.61));
+  return new THREE.Vector3(p.userData.side*(w+.24),0,hinge[2]-(r.id==="bongo"?.52:.61));
 }
 function roof(root,fraction){
   const r=rig(root),p=r?.parts.get("soft-top");if(!p)return;
@@ -909,7 +899,7 @@ function occupant(root,index,visible){
     if(!occupantModels.has(typ)){
       const s=shape();human(s,0,0,0,index,r.id==="pcx");occupantModels.set(typ,geometry(s));
     }
-    m=new T.Mesh(occupantModels.get(typ),surface);m.name=key;m.position.copy(p);m.castShadow=true;m.userData.pillion=true;
+    m=new THREE.Mesh(occupantModels.get(typ),surface);m.name=key;m.position.copy(p);m.castShadow=true;m.userData.pillion=true;
     r.model.add(m);r.parts.set(key,m);
   }
   if(m)m.visible=!!visible;
