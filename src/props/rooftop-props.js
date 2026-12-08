@@ -4,12 +4,13 @@ import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry'.split(',');
-const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28]];
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade'.split(',');
+const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
 const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
 const PAV_PTS = [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]];
+const SHADE_PTS = [[0, 0], [1.65, 0], [-1.65, 0], [0, 1.65], [0, -1.65]];
 // Local GLB coordinates: center X/Z, half width/depth and top height (Blender generators).
 const OBSTACLES = {
   7: [[-10.5, 0, .41, .62, 7.62], [10.5, 0, .41, .62, 7.62]],
@@ -18,6 +19,8 @@ const OBSTACLES = {
   11: [[0, 0, .18, .18, .9]],
   13: [[.02, -.53, 2.53, .13, .65], [-2.25, -.36, .22, .14, 1.96]],
   15: [[-.28, -.05, .9, .3, .88], [1.06, -.1, .15, .15, 2.79]],
+  20: [[0, 0, .25, .18, 4.42]],
+  21: [[0, 0, .44, .44, 3.05]],
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
@@ -53,7 +56,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;')
       .replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nvec3 c=vColor.rgb;float s=clamp((c.b-c.r)*6.,0.,1.),e=.15+1.65*uN;roughnessFactor=.8-.6*s;metalnessFactor=.1+.5*s;float sg=step(6.2,vLY),wS=step(.75,min(c.r,min(c.g,c.b))),gS=step(.08,c.g)*step(c.r,.03),bS=step(.3,c.b)*step(c.r,.05),aS=step(.45,c.r)*step(.12,c.g)*step(c.b,.05),fy=clamp((vLY-6.25)/2.55,0.,1.),fl=.62+.52*pow(fy,1.25),sM=sg*min(1.,wS+gS+bS+aS),cM=step(.8,vLY)*step(vLY,2.2)*step(.75,c.r)*step(.38,c.g)*step(c.b,.025),dM=step(.7,vLY)*step(vLY,1.6)*step(.75,c.r)*step(.06,c.g)*step(c.g,.22)*step(c.b,.02),rM=step(.45,vLY)*step(vLY,.95)*step(.88,min(c.r,min(c.g,c.b))),kM=step(.74,vLY)*step(vLY,1.8)*step(.78,c.g)*step(.6,c.b)*step(c.r,.48),hM=step(1.64,vLY)*step(vLY,2.02)*(1.55*step(.3,c.g)*step(.08,c.b)*step(c.r,.05)+.52*step(.85,min(c.r,min(c.g,c.b)))),wG=step(2.2,vLY)*step(vLY,5.25)*step(.86,c.r)*step(.68,c.g)*step(.26,c.b)*step(c.b,.48);totalEmissiveRadiance+=(vec3(4.8,.2,.1)*step(.6,c.r-max(c.g,c.b))+vec3(.2,2.,.5)*step(.5,c.g-max(c.r,c.b))+vec3(2.8,2.,1.)*step(.9,min(c.r,c.g))*step(c.b,.7))*e+vec3(.45,1.15,.92)*kM*(.22+1.15*uN)+(c*fl*mix(vec3(1.85,1.95,1.8),vec3(1.25,1.22,1.12),wS)*mix(vec3(1.),vec3(1.06,1.03,.94),fy)*sM+c*(.72*cM+.58*dM+hM)+vec3(.75,.82,.95)*rM+mix(vec3(3.6,1.88,.42),vec3(1.75,1.34,.74),step(2.75,vLY))*wG)*uN;');
+        '#include <emissivemap_fragment>\nvec3 c=vColor.rgb;float s=clamp((c.b-c.r)*6.,0.,1.),e=.15+1.65*uN;roughnessFactor=.8-.6*s;metalnessFactor=.1+.5*s;float sg=step(6.2,vLY),wS=step(.75,min(c.r,min(c.g,c.b))),gS=step(.08,c.g)*step(c.r,.03),bS=step(.3,c.b)*step(c.r,.05),aS=step(.45,c.r)*step(.12,c.g)*step(c.b,.05),fy=clamp((vLY-6.25)/2.55,0.,1.),fl=.62+.52*pow(fy,1.25),sM=sg*min(1.,wS+gS+bS+aS),cM=step(.8,vLY)*step(vLY,2.2)*step(.75,c.r)*step(.38,c.g)*step(c.b,.025),dM=step(.7,vLY)*step(vLY,1.6)*step(.75,c.r)*step(.06,c.g)*step(c.g,.22)*step(c.b,.02),rM=step(.45,vLY)*step(vLY,.95)*step(.88,min(c.r,min(c.g,c.b))),kM=step(.74,vLY)*step(vLY,1.8)*step(.78,c.g)*step(.6,c.b)*step(c.r,.48),hM=step(1.64,vLY)*step(vLY,2.02)*(1.55*step(.3,c.g)*step(.08,c.b)*step(c.r,.05)+.52*step(.85,min(c.r,min(c.g,c.b)))),wG=step(2.2,vLY)*step(vLY,5.25)*step(.86,c.r)*step(.68,c.g)*step(.26,c.b)*step(c.b,.48),uL=step(1.55,vLY)*step(vLY,5.65)*(step(.48,c.b)*step(.48,c.g)*step(c.r,.15)+step(.7,c.r)*step(.22,c.b)*step(c.g,.25)+step(.88,c.r)*step(.44,c.g)*step(c.g,.65)*step(.1,c.b)*step(c.b,.24)+step(.94,c.b)*step(.8,c.r)),uI=step(.45,vLY)*step(vLY,2.55)*step(.86,c.r)*step(.74,c.g)*step(c.g,.86)*step(.52,c.b)*step(c.b,.68);totalEmissiveRadiance+=(vec3(4.8,.2,.1)*step(.6,c.r-max(c.g,c.b))+vec3(.2,2.,.5)*step(.5,c.g-max(c.r,c.b))+vec3(2.8,2.,1.)*step(.9,min(c.r,c.g))*step(c.b,.7))*e+vec3(.45,1.15,.92)*kM*(.22+1.15*uN)+(c*fl*mix(vec3(1.85,1.95,1.8),vec3(1.25,1.22,1.12),wS)*mix(vec3(1.),vec3(1.06,1.03,.94),fy)*sM+c*(.72*cM+.58*dM+hM)+vec3(.75,.82,.95)*rM+mix(vec3(3.6,1.88,.42),vec3(1.75,1.34,.74),step(2.75,vLY))*wG+c*1.85*min(1.,uL)+vec3(1.45,1.25,.88)*uI)*uN;');
   };
 
   const meshes = Array(FILES.length).fill(null);
@@ -178,6 +181,60 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
+    // Track B: 서울 지하철역 폴사인 (slot 20) + 간선 교차로 대형 그늘막 (slot 21)
+    const totems = [], shades = [];
+    if (meshes[20]) for (const [ax, az] of subXY) {
+      if (d2(ax, az, px, pz) > 102400 || !far(totems, ax, az, 26)) continue;
+      const near = allSegs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < 110).sort((a, b) => a[0] - b[0]);
+      let ok = 0;
+      for (let ni = 0; ni < Math.min(20, near.length) && !ok; ni++) {
+        const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
+        if (L < 6) continue;
+        const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0;
+        for (const sd of [1, -1]) {
+          const nx = tz * sd, nz = -tx * sd;
+          for (const ex of [1.35, 2.05, 2.85, 3.85, 5.0]) {
+            for (const al of [0, 8, -8, 16, -16, 26, -26, 38, -38, 52, -52]) {
+              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
+              if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8) || !far(totems, cx, cz, 26)) continue;
+              const y0 = spanH([[cx, cz], [cx + nx * .42, cz + nz * .42], [cx - nx * .42, cz - nz * .42]], .5, .45);
+              if (y0 != null) { put(20, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(tx, tz)); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
+            }
+            if (ok) break;
+          }
+          if (ok) break;
+        }
+      }
+      if (!ok) for (let r = 10; r <= 50 && !ok; r += 8) for (let k = 0; k < 12; k++) {
+        const a = k * .5236, cx = ax + Math.cos(a) * r, cz = az + Math.sin(a) * r;
+        if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8)) continue;
+        const y0 = spanH([[cx, cz], [cx + .4, cz], [cx - .4, cz]], .5, .45);
+        if (y0 != null) { put(20, cx, y0 + .46, cz, a); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
+      }
+    }
+    if (meshes[21]) for (const s of allSegs) {
+      if (meshes[21].count >= 200) break;
+      if (s.c > 2 || s.w < 14 || d2((s.ax + s.bx) * .5, (s.az + s.bz) * .5, px, pz) > 62500) continue;
+      const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
+      if (L < 8) continue;
+      const tx = dx / L, tz = dz / L, nx = tz, nz = -tx;
+      for (const [ix, iz] of [[s.ax, s.az], [s.bx, s.bz]]) {
+        if (d2(ix, iz, px, pz) > 48400) continue;
+        const cr = allSegs.find(o => o !== s && o.w >= 6 && Math.abs((o.ax + o.bx) * .5 - ix) < 55 && Math.abs((o.az + o.bz) * .5 - iz) < 55 && segD(ix, iz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 6 && Math.abs((tx * (o.bx - o.ax) + tz * (o.bz - o.az)) / (Math.hypot(o.bx - o.ax, o.bz - o.az) || 1)) < .55);
+        if (!cr) continue;
+        let hit = 0;
+        for (const s1 of [1, -1]) for (const s2 of [1, -1]) {
+          if (hit >= 2) break;
+          for (const ex of [2.45, 3.05, 2.05]) {
+            const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex);
+            if (!far(shades, cx, cz, 24) || !far(avoid, cx, cz, 7) || !far(bikes, cx, cz, 6)) continue;
+            const y0 = spanH(SHADE_PTS.map(([u, v]) => [cx + u, cz + v]), .45, .45);
+            if (y0 != null) { put(21, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
+          }
+        }
+      }
+    }
+
     // R05: 서울 6대 주요 공원 조경 소품 (육각정 정자 + 목재 벤치·청동 공원등·안내판)
     for (const [cx, cz, pavs, benches] of parks) {
       if (d2(cx, cz, px, pz) > 360000) continue;
@@ -245,8 +302,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const inBuk = cx > -1200 && cx < 1700 && cz > -2500 && cz < -450;
 
       if (d < 260) {
-        if (h >= 28 && !b.pil) placeFacade(P, n, cx, cz, FAC[0]);
-        else if (h >= 8 && h <= 25 && !b.pil && hv < (h > 18 ? .65 : .52)) placeFacade(P, n, cx, cz, FAC[1]);
+        if (h >= 28 && !b.pil) placeFacade(P, n, cx, cz, hv < .28 ? FAC[4] : FAC[0]);
+        else if (h >= 8 && h < 28 && !b.pil && hv < .72) placeFacade(P, n, cx, cz, hv < .36 ? FAC[4] : FAC[1]);
         else if (h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk)) placeFacade(P, n, cx, cz, FAC[3]);
         else if (h < 8 && hv < .62 && inBuk) placeFacade(P, n, cx, cz, FAC[2]);
       }
@@ -262,8 +319,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const yaw = Math.atan2(-uz, ux);
 
       if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
-        // 한국 아파트 단지 정문 문주 (apt-gate, slot 16): 도로변 진입 공터 배치, >=45m 간격
-        if (d < 340 && h >= 24 && !b.pil && meshes[16]?.count < 200 && far(gates, cx, cz, 32)) {
+        // 한국 아파트 단지 정문 문주 (apt-gate, slot 16): 도심 역사핵 외부 주거·단지 도로변 배치, >=45m 간격
+        if (d < 340 && h >= 24 && !b.pil && d2(cx, cz, 0, 0) > 810000 && meshes[16]?.count < 200 && far(gates, cx, cz, 32)) {
           let bestS = null, bestD = 52;
           for (const s of allSegs) {
             if (s.w < 8 || Math.abs((s.ax + s.bx) * .5 - cx) > 75 || Math.abs((s.az + s.bz) * .5 - cz) > 75) continue;
@@ -295,6 +352,15 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (inRect(P, cx, cz, ux, uz, 10 * sX, 5 * sZ, 0)) {
           put(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ); continue;
         }
+      }
+      if (d < 640 && h <= 65 && vS >= 8 && uS >= 12 && !b.pil && !(cx > -550 && cx < 420 && cz > -950 && cz < 400) && meshes[19]?.count < 200 && (h < 34 ? hv < .45 : hv >= .72)) {
+        const rs = clamp(uS * .046, .85, 1.32);
+        let ry = yaw, fx = Math.sin(ry), fz = Math.cos(ry);
+        const ns = allSegs.find(s => s.w >= 10 && Math.abs((s.ax + s.bx) * .5 - cx) < 70 && Math.abs((s.az + s.bz) * .5 - cz) < 70);
+        if (ns && ((ns.ax + ns.bx) * .5 - cx) * fx + ((ns.az + ns.bz) * .5 - cz) * fz < 0) { ry += Math.PI; fx = -fx; fz = -fz; }
+        const off = Math.max(0, vS * .5 - 2.3 * rs), sx = cx + fx * off, sz = cz + fz * off;
+        if (inRect(P, sx, sz, ux, uz, 4.8 * rs, 1.75 * rs, 0)) { put(19, sx, b.top, sz, ry, rs, rs, rs); continue; }
+        if (inRect(P, cx, cz, ux, uz, 4.8 * rs, 1.9 * rs, 1)) { put(19, cx, b.top, cz, ry, rs, rs, rs); continue; }
       }
       if (h < 34 || vS < 14) continue;
       const s = clamp(vS * .058, .85, 2.1);
