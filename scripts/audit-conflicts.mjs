@@ -7,10 +7,10 @@ import path from 'node:path';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey,
   encodeChunk, decodeChunk, encodeHLOD, decodeHLOD, HLOD_FLAG_YAW,
-  RFLAG_BRIDGE,
 } from '../src/chunk-format.js';
 import { sliverReason, minAreaRect, SLIVER_RULES } from '../src/footprint-metrics.js';
-import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
+import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
+import { CONFLICT_CELL_M, conflictCellKey, heroConflictExclusions, indexConflictBounds, isAuditedRoad, isBridgeRoad } from './lib/conflict-geometry.mjs';
 import './lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const FIX = process.argv.includes('--fix');
@@ -88,24 +88,12 @@ async function auditChunks() {
   };
 
   // 히어로 랜드마크 배제 반경 (원 또는 회전 타원)
-  const lmExclusions = (SEOUL_HERO_LANDMARKS || [])
-    .filter(l => !l.zone)
-    .map(l => heroLandmarkExclusion(l, lon => (lon - origin.lon) * origin.kx, lat => -(lat - origin.lat) * origin.kz));
+  const lmExclusions = heroConflictExclusions(origin, SEOUL_HERO_LANDMARKS);
 
   // 1) 모든 청크 디코딩 및 전역 30m 공간 해시 구축
-  const G = 30;
+  const G = CONFLICT_CELL_M;
   const grid = new Map();
-  const gKey = (i, j) => i * 100003 + j;
-  const addGrid = (o, x0, z0, x1, z1) => {
-    for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) {
-      for (let j = Math.floor(z0 / G); j <= Math.floor(z1 / G); j++) {
-        const k = gKey(i, j);
-        let arr = grid.get(k);
-        if (!arr) grid.set(k, arr = []);
-        arr.push(o);
-      }
-    }
-  };
+  const gKey = conflictCellKey;
 
   const B = [];
   let totalRoads = 0;
@@ -127,7 +115,7 @@ async function auditChunks() {
       const n = P.length / 2;
       const rec = { id: B.length, ck, bi, h: b.h, k: b.k, flags: b.flags, P, x0, z0, x1, z1, cx: cx / n, cz: cz / n, A: area(P) };
       B.push(rec);
-      addGrid(rec, x0, z0, x1, z1);
+      indexConflictBounds(grid, rec);
     }
   }
 
@@ -160,8 +148,8 @@ async function auditChunks() {
   for (const { ck, dec } of decodedByKey.values()) {
     for (let ri = 0; ri < dec.roads.length; ri++) {
       const r = dec.roads[ri];
-      if (r.c > 4) continue;
-      const isBridge = !!(r.flags & RFLAG_BRIDGE);
+      if (!isAuditedRoad(r)) continue;
+      const isBridge = isBridgeRoad(r);
       const P = r.pts;
       for (let k = 0; k + 3 < P.length; k += 2) {
         const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];

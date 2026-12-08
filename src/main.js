@@ -10,7 +10,7 @@ import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem, setHanBridgeNames } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -81,6 +81,10 @@ try {
       setTodPresets(j.todPresets);
       setHanBridgeNames(j.hanBridgeNames);
     }),
+    fetch(HAN_RIVER_URL).then(r => {
+      if (!r.ok) throw new Error('han-river.json HTTP ' + r.status);
+      return r.json();
+    }).then(setHanRiverData),
     fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
       if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
       return r.json();
@@ -795,15 +799,24 @@ function tankCheck() {
 
 // [FUN-06] 야경 명당: 밤 TOD에 근거리(Near 청크) 기본 건물 중 창 수(점등 창 기대값 비례)가 가장 많은 건물 옥상에 처음 오르면 도장
 const NIGHT_KEY = 'seoulworld.nightspot.v1';
+let nightStamps = null;
 function nightSpot() {
   const b = coll.lastRoof;
   if (env.tod !== 'night' || !b?.win) return;
   for (const l of coll.byChunk.values()) for (const e of l) if (e.win > b.win) return;
-  const got = loadStore(NIGHT_KEY, true), key = Math.round(b.x0) + ',' + Math.round(b.z0);
+  const got = (nightStamps ||= loadStore(NIGHT_KEY, true)), key = Math.round(b.x0) + ',' + Math.round(b.z0);
   if (got.includes(key)) return;
   got.push(key);
   try { localStorage.setItem(NIGHT_KEY, JSON.stringify(got)); } catch { /* 세션 내 기록만 */ }
   toast(`🌃 야경 명당! 주변에서 창이 가장 많은 건물 (창 ${b.win}칸) · 도장 ${got.length}개`);
+}
+
+function recordRoofLanding(roof, terrain) {
+  if (coll.lastRoof?.ledge) return;
+  roofHop(roof);
+  landedOnRoof(roof, terrain);
+  tankCheck();
+  nightSpot();
 }
 
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
@@ -848,9 +861,7 @@ function updateWalk(dt) {
         st.pos.y = roof; st.vy = 0; st.onGround = true;
         fleet.stowParachute(true);
         person.position.copy(st.pos);
-        if (!coll.lastRoof?.ledge) roofHop(roof);
-        landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
-        tankCheck(); nightSpot();
+        recordRoofLanding(roof, heightAt(st.pos.x, st.pos.z));
       } else if (!fleet.paraOpen) { hopN = 0; hopY = NaN; hopDrop = 0; } // [T49] 낙하산 지면 착지도 콤보 종료
       return;
     }
@@ -881,7 +892,7 @@ function updateWalk(dt) {
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof && !coll.lastRoof?.ledge) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); nightSpot(); }
+    if (wasAir && g === roof) recordRoofLanding(roof, terrain);
     if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);

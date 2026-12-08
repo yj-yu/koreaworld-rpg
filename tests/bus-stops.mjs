@@ -9,6 +9,7 @@ import { createBusStops } from '../src/props/bus-stops.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
 import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
+import '../scripts/lib/han-river.mjs'; // [JS-DIET-2] 한강 교량 프로파일 ← public/data/han-river.json
 
 const footprint = p => {
   const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), nx = Math.sin(p.yaw), nz = Math.cos(p.yaw), out = [];

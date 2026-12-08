@@ -48,10 +48,21 @@
     "version": 1,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 351364,
+    "records": 220127,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 9964144
+    "bytes": 6289508
+  },
+  "safetyAudit": {
+    "checked": 351364,
+    "excluded": 131237,
+    "shrunk": 0,
+    "accepted": 220127,
+    "excludedByReason": {
+      "road": 101234,
+      "landmark": 1,
+      "building": 30002
+    }
   },
   "styleBasis": "designPriorByKindAndMedianFloorsNotMeasured",
   "candidates": [

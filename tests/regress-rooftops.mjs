@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { encodeChunk, packRoofFlags } from '../src/chunk-format.js';
+import { ChunkCollider } from '../src/streamer.js';
+
+let message;
+let signalReady;
+const ready = new Promise(resolve => { signalReady = resolve; });
+const worker = {
+  location: { href: 'https://example.test/src/chunk-worker.js' },
+  postMessage(value) {
+    message = value;
+    if (value.type === 'ready') signalReady();
+  },
+};
+const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];
+const buildings = [
+  { h: 24, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
+  { h: 24, k: 1, flags: 0, pts: rect(70, 20, 26, 16) },
+  { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(110, 20, 10, 10) },
+];
+function build(lod) {
+  worker.onmessage({ data: { type: 'build', lod, buffer: encodeChunk(0, 0, buildings, []) } });
+  assert.equal(message.type, 'built', message.message);
+  return message.coll;
+}
+let entries;
+const originalFetch = globalThis.fetch;
+globalThis.self = worker;
+globalThis.fetch = async url => {
+  assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
+  return { json: async () => ({ circles: [] }) };
+};
+try {
+  await import('../src/chunk-worker.js');
+  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 } } });
+  await ready;
+  entries = build('near');
+  assert.equal(build('mid'), null);
+} finally {
+  delete globalThis.self;
+  globalThis.fetch = originalFetch;
+}
+
+const ledges = entries.filter(e => e.ledge);
+const lower = entries.find(e => e.win && e.x0 === 20 && e.z0 === 20);
+const winner = entries.find(e => e.win && e.x0 === 70 && e.z0 === 20);
+assert.ok(winner.win > lower.win && lower.win > 0);
+const piloti = entries.find(e => e.x0 === 110 && e.z0 === 20 && e.win);
+assert.equal(piloti?.pil, true);
+assert.equal(lower.pil, false);
+const ledge = ledges.find(e => e.x0 === 20 && e.z0 < 20 && e.z1 === 20);
+assert.ok(ledge?.ledge > 0 && Number.isFinite(ledge.lb) && ledge.top > ledge.lb);
+assert.equal(ledge.win, undefined);
+assert.equal(ledge.pil, undefined);
+
+const coll = new ChunkCollider();
+coll.setChunk('0,0', entries);
+const x = (ledge.x0 + ledge.x1) / 2, z = (ledge.z0 + ledge.z1) / 2;
+assert.equal(coll.roofAt(x, z, Infinity), -Infinity);
+assert.equal(coll.roofAt(x, z, ledge.lb - 0.7), -Infinity);
+assert.equal(coll.roofAt(x, z, ledge.lb), ledge.lb);
+assert.equal(coll.lastRoof, ledge);
+assert.equal(coll.roofAt(x, z, ledge.lb + ledge.ledge), ledge.lb + ledge.ledge);
+
+// Execute the real landing functions with a minimal player and no DOM or renderer.
+const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+function section(start, end) {
+  const from = main.indexOf(start), to = main.indexOf(end, from);
+  assert.ok(from >= 0 && to > from, start);
+  return main.slice(from, to);
+}
+const awards = [], toasts = [];
+const st = { pos: { x, y: 0, z }, vy: -4, onGround: false, yaw: 0, walkPhase: 0 };
+const fleet = {
+  paraOpen: false,
+  updateParachuteMotion() { st.pos.y -= 1; return true; },
+  stowParachute() { this.paraOpen = false; },
+};
+const limb = () => ({ rotation: {} });
+const env = { tod: 'night' };
+const { updateWalk } = runInNewContext(
+  section('const NIGHT_KEY', '// [FUN-03] 구 최고층') +
+  section('function updateWalk(', 'function updateFly(') + '\n({ updateWalk })', {
+    coll, st, fleet, env, keys: new Set(), heightAt: () => 0,
+    velVec: { set() {} }, clampWorld() {}, setThrust() {}, performance: { now: () => 0 },
+    person: {
+      position: { copy() {} }, rotation: { set() {} },
+      userData: { la: limb(), ra: limb(), ll: limb(), rl: limb() },
+    },
+    roofHop: () => awards.push('combo'),
+    landedOnRoof: () => awards.push('stamp'),
+    tankCheck: () => awards.push('tank'),
+    loadStore: () => [],
+    localStorage: { setItem() { throw new Error('storage denied'); } },
+    toast: msg => toasts.push(msg),
+  });
+
+function land(px, pz, top, parachute) {
+  fleet.paraOpen = parachute;
+  Object.assign(st.pos, { x: px, y: top + 0.1, z: pz });
+  Object.assign(st, { onGround: false, vy: -4 });
+  updateWalk(0.1);
+  assert.equal(st.pos.y, top);
+  assert.equal(st.onGround, true);
+  assert.equal(fleet.paraOpen, false);
+}
+for (const parachute of [false, true]) {
+  land(x, z, ledge.lb, parachute);
+  assert.deepEqual(awards, []);
+  assert.deepEqual(toasts, []);
+}
+land(22, 22, lower.top, false);
+assert.deepEqual(awards, ['combo', 'stamp', 'tank']);
+assert.equal(toasts.length, 0, 'a brighter roof is still nearby');
+env.tod = 'noon';
+land(72, 22, winner.top, false);
+assert.equal(toasts.length, 0, 'daytime does not award a night stamp');
+env.tod = 'night';
+land(72, 22, winner.top, true);
+land(72, 22, winner.top, false);
+assert.equal(toasts.length, 1, 'even without persistence, the stamp is awarded only once');
+assert.match(toasts[0], /야경 명당/);
+console.log('[PASS] FUN-06/10/11 worker collision metadata and roof landings');
