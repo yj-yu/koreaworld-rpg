@@ -43,6 +43,15 @@ export function packRoofFlags(baseFlags, roofIdx) {
   return (baseFlags & 0x03) | ((idx << BFLAG_ROOF_SHIFT) & BFLAG_ROOF_MASK);
 }
 
+// [BLDG-C21b] 워커(src/chunk-worker.js)와 HLOD 후처리(scripts/recolor-hlod.mjs)가 함께 쓰는 건물 해시·절차적 유리 판정 — 정의는 여기 한 곳(5차 재리뷰 important 1: 후처리가 BFLAG_GLASS만 보고 이 판정을 빠뜨려 HLOD 2,040블록 외벽색 불일치)
+export function rnd(a, b, s = 0) {
+  let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
+  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+// 유리 외벽: 데이터 플래그 또는 용도·높이·두 번째 해시 r2 = rnd(round(cz·5), round(cx·2))(cx·cz = 풋프린트 꼭짓점 평균). 궁궐 문·fill 예외는 호출 쪽
+export const procGlass = (flags, k, h, r2) => !!(flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3);
+
 export function unpackRoofIndex(flags) {
   return (flags & BFLAG_ROOF_MASK) >>> BFLAG_ROOF_SHIFT;
 }
@@ -137,45 +146,23 @@ export function encodeChunk(tx, tz, buildings, roads) {
 export function decodeChunk(buf) {
   const dv = new DataView(buf);
   let o = 0;
-  const magic = dv.getUint32(o, true); o += 4;
+  const u16 = () => (o += 2, dv.getUint16(o - 2, true));
+  const i16 = () => (o += 2, dv.getInt16(o - 2, true));
+  const u8 = () => dv.getUint8(o++);
+  const magic = dv.getUint32(0, true); o = 4;
   if (magic !== CHUNK_MAGIC) throw new Error('Invalid chunk magic: ' + magic.toString(16));
-  const version = dv.getUint16(o, true); o += 2;
-  const tx = dv.getInt16(o, true); o += 2;
-  const tz = dv.getInt16(o, true); o += 2;
-  const bCount = dv.getUint16(o, true); o += 2;
-  const rCount = dv.getUint16(o, true); o += 2;
+  const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
   o += 6; // reserved + flags
 
-  const [ox, oz] = chunkOrigin(tx, tz);
-  const invQ = 1 / QUANT;
+  const [ox, oz] = chunkOrigin(tx, tz), invQ = 1 / QUANT;
+  const rdPts = () => {
+    const n = u16() * 2, pts = new Float32Array(n);
+    for (let j = 0; j < n; j += 2) { pts[j] = ox + i16() * invQ; pts[j + 1] = oz + i16() * invQ; }
+    return pts;
+  };
 
-  const buildings = new Array(bCount);
-  for (let i = 0; i < bCount; i++) {
-    const h = dv.getUint16(o, true) * 0.1; o += 2;
-    const k = dv.getUint8(o); o += 1;
-    const flags = dv.getUint8(o); o += 1;
-    const nPts = dv.getUint16(o, true); o += 2;
-    const pts = new Float32Array(nPts * 2);
-    for (let j = 0; j < nPts * 2; j += 2) {
-      pts[j] = ox + dv.getInt16(o, true) * invQ; o += 2;
-      pts[j + 1] = oz + dv.getInt16(o, true) * invQ; o += 2;
-    }
-    buildings[i] = { h, k, flags, pts };
-  }
-
-  const roads = new Array(rCount);
-  for (let i = 0; i < rCount; i++) {
-    const c = dv.getUint8(o); o += 1;
-    const flags = dv.getUint8(o); o += 1;
-    const w = dv.getUint16(o, true) * 0.1; o += 2;
-    const nPts = dv.getUint16(o, true); o += 2;
-    const pts = new Float32Array(nPts * 2);
-    for (let j = 0; j < nPts * 2; j += 2) {
-      pts[j] = ox + dv.getInt16(o, true) * invQ; o += 2;
-      pts[j + 1] = oz + dv.getInt16(o, true) * invQ; o += 2;
-    }
-    roads[i] = { c, flags, w, pts };
-  }
+  const buildings = Array.from({ length: bCount }, () => ({ h: u16() * 0.1, k: u8(), flags: u8(), pts: rdPts() }));
+  const roads = Array.from({ length: rCount }, () => ({ c: u8(), flags: u8(), w: u16() * 0.1, pts: rdPts() }));
 
   return { version, tx, tz, buildings, roads };
 }
@@ -261,38 +248,29 @@ export const COVER_COL = [
   [0.25, 0.36, 0.20], // 1 숲
   [0.40, 0.55, 0.30], // 2 공원·잔디
   [0.30, 0.46, 0.58], // 3 물
-  [0.62, 0.48, 0.36], // 4 운동장 흙
+  [0.42, 0.28, 0.16], // 4 초·중·고 운동장 마사토 흙
   [0.50, 0.55, 0.45], // 5 캠퍼스
   [0.46, 0.45, 0.42], // 6 바위·광장
   [0.50, 0.53, 0.44], // 7 서울대
 ];
 
-function latticeHash(a, b, s) {
-  let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
-  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
 function valueNoise(x, z, cell, s) {
-  const fx = x / cell, fz = z / cell;
-  const i = Math.floor(fx), j = Math.floor(fz);
+  const fx = x / cell, fz = z / cell, i = Math.floor(fx), j = Math.floor(fz);
   let u = fx - i, v = fz - j;
   u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
-  const a = latticeHash(i, j, s), b = latticeHash(i + 1, j, s);
-  const c = latticeHash(i, j + 1, s), d = latticeHash(i + 1, j + 1, s);
-  return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+  const a = rnd(i, j, s), ab = a + (rnd(i + 1, j, s) - a) * u, c = rnd(i, j + 1, s);
+  return ab + (c + (rnd(i + 1, j + 1, s) - c) * u - ab) * v;
 }
 
 // 시가지·광장 피복에만 세계 좌표 기반(타일 경계 연속) 얼룩을 곱한다. out=[r,g,b] 덮어쓰기.
 // 밝기 0.84~1.06 (40m+110m 두 옥타브) + 일부 구역 잡초 녹색 기운(최대 22%).
 export function groundMottle(cv, x, z, out) {
   if (cv !== 0 && cv !== 6) return out;
-  const n = valueNoise(x, z, 40, 1) * 0.65 + valueNoise(x, z, 110, 2) * 0.35;
-  const k = 0.84 + n * 0.22;
-  const weed = Math.max(0, valueNoise(x, z, 60, 3) - 0.62) * (cv === 0 ? 0.58 : 0.25);
-  out[0] = (out[0] * (1 - weed) + 0.33 * weed) * k;
-  out[1] = (out[1] * (1 - weed) + 0.40 * weed) * k;
-  out[2] = (out[2] * (1 - weed) + 0.26 * weed) * k;
+  const k = 0.84 + (valueNoise(x, z, 40, 1) * 0.65 + valueNoise(x, z, 110, 2) * 0.35) * 0.22;
+  const w = Math.max(0, valueNoise(x, z, 60, 3) - 0.62) * (cv === 0 ? 0.58 : 0.25), m = 1 - w;
+  out[0] = (out[0] * m + 0.33 * w) * k;
+  out[1] = (out[1] * m + 0.40 * w) * k;
+  out[2] = (out[2] * m + 0.26 * w) * k;
   return out;
 }
 
@@ -339,36 +317,24 @@ export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, height
   return buf;
 }
 
-export function decodeTerrainTile(buf) {
+// [BLDG-A9] DEM 타일·개요 공용: 같은 검사·같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT)·피복(복사본) — 워커 번들 절감, 값 동일
+function demBody(buf, H, magic, k, m, lenOf) {
   const dv = asDataView(buf);
-  if (dv.byteLength < 16) throw new Error('Invalid DEM tile: too short');
-  const magic = dv.getUint32(0, true);
-  if (magic !== DEM_MAGIC) throw new Error('Invalid DEM magic: ' + magic.toString(16));
+  if (dv.byteLength < H) throw new Error(`Invalid DEM ${k}: too short`);
+  const mg = dv.getUint32(0, true);
+  if (mg !== magic) throw new Error(`Invalid DEM${m} magic: ` + mg.toString(16));
   const version = dv.getUint16(4, true);
-  if (version !== CHUNK_VERSION) throw new Error('Unsupported DEM version: ' + version);
-  const tx = dv.getInt16(6, true);
-  const tz = dv.getInt16(8, true);
-  const cell = dv.getUint16(10, true);
-  const n = dv.getUint16(12, true);
-  const halo = dv.getUint16(14, true);
-  const len = n * n;
-  if (dv.byteLength < 16 + len * 3) throw new Error(`Truncated DEM tile: ${dv.byteLength} < ${16 + len * 3}`);
-
+  if (version !== CHUNK_VERSION) throw new Error(`Unsupported DEM${m} version: ` + version);
+  const len = lenOf(dv);
+  if (dv.byteLength < H + len * 3) throw new Error(`Truncated DEM ${k}: ${dv.byteLength} < ${H + len * 3}`);
   const heights = new Float32Array(len);
-  let o = 16;
-  for (let i = 0; i < len; i++, o += 2) {
-    heights[i] = dv.getInt16(o, true) / QUANT;
-  }
-  const cover = new Uint8Array(len);
-  const srcCover = new Uint8Array(dv.buffer, dv.byteOffset + 16 + len * 2, len);
-  cover.set(srcCover);
-
-  return {
-    version, tx, tz, cell, n, halo,
-    x0: tx * TERRAIN_TILE_SIZE - halo * cell,
-    z0: tz * TERRAIN_TILE_SIZE - halo * cell,
-    heights, cover,
-  };
+  for (let i = 0; i < len; i++) heights[i] = dv.getInt16(H + i * 2, true) / QUANT;
+  return [dv, version, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
+}
+export function decodeTerrainTile(buf) {
+  const [dv, version, heights, cover] = demBody(buf, 16, DEM_MAGIC, 'tile', '', d => d.getUint16(12, true) ** 2);
+  const tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), cell = dv.getUint16(10, true), n = dv.getUint16(12, true), halo = dv.getUint16(14, true);
+  return { version, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
 }
 
 /**
@@ -401,28 +367,6 @@ export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) 
 }
 
 export function decodeTerrainOverview(buf) {
-  const dv = asDataView(buf);
-  if (dv.byteLength < 20) throw new Error('Invalid DEM overview: too short');
-  const magic = dv.getUint32(0, true);
-  if (magic !== DEM_OVERVIEW_MAGIC) throw new Error('Invalid DEM overview magic: ' + magic.toString(16));
-  const version = dv.getUint16(4, true);
-  if (version !== CHUNK_VERSION) throw new Error('Unsupported DEM overview version: ' + version);
-  const cell = dv.getUint16(6, true);
-  const x0 = dv.getFloat32(8, true);
-  const z0 = dv.getFloat32(12, true);
-  const nx = dv.getUint16(16, true);
-  const nz = dv.getUint16(18, true);
-  const len = nx * nz;
-  if (dv.byteLength < 20 + len * 3) throw new Error(`Truncated DEM overview: ${dv.byteLength} < ${20 + len * 3}`);
-
-  const heights = new Float32Array(len);
-  let o = 20;
-  for (let i = 0; i < len; i++, o += 2) {
-    heights[i] = dv.getInt16(o, true) / QUANT;
-  }
-  const cover = new Uint8Array(len);
-  const srcCover = new Uint8Array(dv.buffer, dv.byteOffset + 20 + len * 2, len);
-  cover.set(srcCover);
-
-  return { version, cell, x0, z0, nx, nz, heights, cover };
+  const [dv, version, heights, cover] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, 'overview', ' overview', d => d.getUint16(16, true) * d.getUint16(18, true));
+  return { version, cell: dv.getUint16(6, true), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: dv.getUint16(16, true), nz: dv.getUint16(18, true), heights, cover };
 }

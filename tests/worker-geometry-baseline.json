@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "tool": "tests/worker-geometry-check.mjs",
+  "worker": "origin/main (991ded2d)",
+  "generatedAt": "2026-12-07T09:28:05.167Z",
+  "chunkSet": "all",
+  "chunks": 2624,
+  "detTris": 10512340,
+  "wallTris": 31241390,
+  "orphanVerts": 0,
+  "totals": {
+    "underground": 9,
+    "inBuilding": 6667,
+    "lowOverRoad": 1138,
+    "flippedNormal": 0
+  },
+  "bySig": {
+    "underground": {
+      "det detail=10000 colored": 9
+    },
+    "inBuilding": {
+      "det detail=10000 colored": 516,
+      "det detail=2 colored": 4724,
+      "det detail=2 gray0.5": 730,
+      "det detail=2 gray0.8": 697
+    },
+    "lowOverRoad": {
+      "det detail=2 colored": 829,
+      "det detail=2 gray0.5": 222,
+      "det detail=2 gray0.8": 87
+    },
+    "flippedNormal": {}
+  }
+}

@@ -26,7 +26,7 @@ const roofs = {
   gable: [111, 87, 74],
   rooftopPenthouse: [153, 153, 150],
 };
-const styles = new Map(catalog.archetypes.map(archetype => {
+const styles = new Map(catalog.archetypes.filter(archetype => archetype.status !== 'proposed').map(archetype => {
   const { roofType, facadePaletteSrgb } = archetype.style;
   const swatch = facadePaletteSrgb[0];
   assert.ok(/^#[a-f\d]{6}$/i.test(swatch) && roofs[roofType], `Invalid style for archetype ${archetype.id}`);
@@ -37,7 +37,8 @@ const styles = new Map(catalog.archetypes.map(archetype => {
   const roof = nodes.find(node => node.name === 'roof');
   assert.ok(roof?.translation?.[1] === 1 && roof.extras?.scaleY === false &&
     Number.isFinite(roof.extras.roofH) && roof.extras.roofH >= 0, `Invalid roof contract for ${archetype.id}`);
-  return [archetype.id, { kind: archetype.kind, facade: Buffer.from(swatch.slice(1), 'hex'), roof: roofs[roofType], height: roof.extras.roofH }];
+  return [archetype.id, { kind: archetype.kind, residual: archetype.status === 'ready' && archetype.activatedAdditional > 0,
+    facade: Buffer.from(swatch.slice(1), 'hex'), roof: roofs[roofType], height: roof.extras.roofH }];
 }));
 
 const source = read(manifest.hlod.file);
@@ -70,8 +71,9 @@ function candidates(chunk, bytes, file) {
   let previous = -1;
   for (let offset = 48; offset < data.length; offset += 28) {
     const id = data.readUInt16LE(offset + 24), i = data.readUInt16LE(offset + 26);
-    assert.ok(i > previous && i < ids.length && styles.get(id)?.kind === chunk.buildings[i].k &&
-      assignments[index.offset + i] === id, `Invalid instance record: ${file}:${i}`);
+    const style = styles.get(id), primary = assignments[index.offset + i];
+    assert.ok(i > previous && i < ids.length && style?.kind === chunk.buildings[i].k &&
+      (primary === id || (style.residual && styles.get(primary)?.kind === style.kind)), `Invalid instance record: ${file}:${i}`);
     ids[i] = id;
     previous = i;
   }

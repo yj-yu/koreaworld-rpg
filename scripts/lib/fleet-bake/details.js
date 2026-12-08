@@ -1,22 +1,18 @@
 // Longitudinal body sections measured in metres vertically. From the tail to the nose,
 // each section gives its width, shoulder height, centreline height and upper body width.
 // The panels on either side of each door aperture use the same sections as the moving door.
-import * as THREE from '../three-ns.js';
+import * as THREE from '../../../src/three-ns.js';
 import * as FleetRoadster from './roadster.js';
-const models={
-  modely:{paint:0xd7e0e6,axles:[-.62,.59],tire:.365,sill:.21,glass:[-.91,.54],doors:[-.63,-.08,.47],
-    sections:[[-1,.80,.88,.98,.77],[-.91,.94,1.04,1.14,.82],[-.75,1,1.08,1.32,.80],[-.58,.99,1.09,1.46,.77],[-.36,.98,1.09,1.57,.75],[-.13,.97,1.07,1.625,.74],[.06,.97,1.04,1.59,.74],[.25,.98,1.01,1.43,.76],[.54,1,.94,1.015,.88],[.74,.97,.90,.96,.76],[.90,.90,.81,.85,.72],[1,.79,.71,.73,.70]]},
-  cybertruck:{paint:0xa7adb2,axles:[-.63,.65],tire:.45,sill:.34,glass:[-.56,.72],doors:[-.52,-.045,.53],
-    sections:[[-1,.92,1.16,1.18,.91],[-.93,1,1.22,1.24,.91],[-.58,1,1.27,1.44,.86],[-.19,1,1.30,1.67,.79],[.08,1,1.31,1.79,.77],[.72,1,1.19,1.20,.89],[.94,.99,1.105,1.112,.93],[1,.95,1.075,1.08,.94]]},
-  // Flight-equipped second generation revealed in October 2026. The nose has a straight
-  // leading edge, raised front fenders, an uninterrupted visor and a high, squared-off tail.
-  roadster:{paint:0xe7e9e8,axles:[-.64,.61],tire:.355,sill:.13,glass:[-.68,.51],doors:[-.56,0,.42],
-    sections:[[-1,.85,.77,.78,.72],[-.93,.97,.82,.82,.77],[-.74,1,.85,.88,.73],[-.55,.995,.84,.99,.70],[-.36,.97,.82,1.115,.66],[-.19,.95,.80,1.16,.65],[.025,.94,.79,1.14,.66],[.23,.96,.765,1.04,.71],[.51,1,.775,.82,.83],[.66,1,.79,.74,.73],[.81,.975,.685,.65,.75],[.94,.91,.555,.55,.76],[1,.795,.49,.49,.76]]},
-  cybercab:{paint:0xc29b60,axles:[-.61,.61],tire:.34,sill:.19,glass:[-.73,.58],doors:[-.50,0,.45],
-    sections:[[-1,.80,.75,.79,.76],[-.89,.95,.86,.91,.74],[-.70,.99,.98,1.025,.72],[-.48,.995,1,1.20,.73],[-.23,.99,.98,1.37,.73],[-.01,.98,.94,1.405,.72],[.16,.98,.90,1.33,.75],[.38,1,.84,1.08,.78],[.60,1,.77,.83,.84],[.78,.96,.71,.75,.80],[.94,.86,.65,.67,.76],[1,.77,.635,.64,.72]]},
-  sl63:{paint:0xa5adb2,axles:[-.64,.59],tire:.348,sill:.145,glass:[-.65,.26],doors:[-.49,0,.26],
-    sections:[[-1,.76,.71,.74,.69],[-.90,.94,.84,.86,.68],[-.72,1,.885,.89,.65],[-.59,.99,.87,1.01,.63],[-.44,.96,.85,1.205,.65],[-.23,.94,.82,1.35,.67],[-.07,.94,.80,1.36,.71],[.045,.95,.805,1.27,.73],[.26,.98,.82,.885,.81],[.46,1,.845,.86,.70],[.63,1,.83,.79,.73],[.81,.93,.74,.73,.75],[.94,.83,.66,.65,.73],[1,.72,.605,.62,.70]]}
-};
+const models = {};
+export const fleetExtra = { profiles: {}, policeSections: [] };
+export function setFleetDetails(m) {
+  if (!m) return;
+  for (const [k, v] of Object.entries(m)) {
+    if (k === '_profiles') Object.assign(fleetExtra.profiles, v);
+    else if (k === '_policeSections') fleetExtra.policeSections = v;
+    else models[k] = v;
+  }
+}
 const shadeCache=new Map();
 function shade(color,k){
  const key=color+":"+k;if(shadeCache.has(key))return shadeCache.get(key);

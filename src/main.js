@@ -219,8 +219,10 @@ let questsReal = null, questsPromise = null;
 let mobileReal = null, mobilePromise = null;
 let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
+let streetProps = []; // [B7·BLDG-A5o] 거리 소품 8종(전봇대·간판·실외기·옥상·첨탑·화분·입간판·동 번호, 지연 청크) — 순서 = update 순서 = 공용 프레임 예산 우선순위, __game getter는 번들이 붙임
 let busStopsReal = null;
 let rooftopsReal = null, rooftopsPromise = null;
+let racingReal = null, racingPromise = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -323,7 +325,9 @@ const mobileProxy = {
 async function ensureFleet() {
   if (fleetReal) return fleetReal;
   if (!fleetPromise) {
-    fleetPromise = import('./fleet/index.js').then(({ createFleetManager }) => {
+    fleetPromise = import('./fleet/index.js').then(async ({ createFleetManager, setFleetSpecs, loadFleetPack }) => {
+      setFleetSpecs(worldStatic.fleetSpecs);
+      await loadFleetPack(assetUrl('models/fleet-pack.fmb'));
       fleetReal = createFleetManager({
         scene, st, coll, heightAt, clampWorld, onToast: toast,
         onModeChange: act => { if (act === 'summon') toggleCar(true); },
@@ -339,7 +343,8 @@ async function ensureFleet() {
 async function ensureAvatar() {
   if (avatarReal) return avatarReal;
   if (!avatarPromise) {
-    avatarPromise = import('./avatar/index.js').then(({ createAvatarManager }) => {
+    avatarPromise = import('./avatar/index.js').then(({ createAvatarManager, setAvatarUi }) => {
+      setAvatarUi(worldStatic.avatarUi);
       avatarReal = createAvatarManager({
         st, camera, coll, skins,
         getPerson: () => person,
@@ -357,14 +362,19 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops }) => {
+    trafficPromise = import('./traffic/index.js').then(async ({ createTrafficManager, createStreetlights, createBusStops, setFleetSpecs, loadTrafficPack }) => {
+      setFleetSpecs(worldStatic.fleetSpecs);
+      await loadTrafficPack(assetUrl('models/traffic-pack.fmb'));
       trafficReal = createTrafficManager({
-        scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast,
+        scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
       });
       streetlightsReal = createStreetlights({
         scene, manifest, heightAt, coverAt, streamer, coll,
         isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      import('./street-props-bundle.js').then(({ createAllStreetProps }) => { // [B7] 거리 소품 지연 청크 1개 — [BLDG-A5o] 생성·getter는 번들에서(totalJS 절감)
+        streetProps = createAllStreetProps({ scene, manifest, heightAt, streamer, coll, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive }, window.__game);
       });
       busStopsReal = createBusStops({
         scene, manifest, graph: trafficReal.graph, heightAt, coverAt, streamer, coll, streetlights: streetlightsReal,
@@ -418,7 +428,7 @@ async function ensureQuests() {
   if (questsReal) return questsReal;
   if (!questsPromise) {
     questsPromise = import('./quests/index.js').then(({ createQuestManager, setPhotoSpots }) => {
-      setPhotoSpots(worldStatic.photoSpots);
+      setPhotoSpots(worldStatic.photoSpots, worldStatic.questStatic);
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,
@@ -493,6 +503,15 @@ async function ensureRooftops() {
   return rooftopsPromise;
 }
 
+async function ensureRacing() {
+  if (racingReal) return racingReal;
+  return (racingPromise ||= import('./racing/index.js').then(({ createRacingManager }) => (
+    racingReal = createRacingManager({
+      scene, st, env, streamer, heightAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast,
+    })
+  )));
+}
+
 function ensureAll() {
   return Promise.all([
     ensureFleet(), ensureAvatar(), ensureTraffic(), ensureRooftops(),
@@ -509,14 +528,21 @@ let quests = questsProxy;
 const mobile = mobileProxy;
 const landmarks = landmarksProxy;
 
+let npcReal = null, npcPromise = null;
+const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager({ scene, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, onToast: toast }); await npcReal.readyPromise; return npcReal; })));
+const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
 {
   const fb = $('fleet-btn');
   if (fb) fb.onclick = () => { ensureFleet().then(f => f.toggleGarage()); fb.blur(); };
+  const rb = $('race-btn');
+  if (rb) rb.onclick = () => { ensureRacing().then(r => r.toggleModal()); rb.blur(); };
   const qb = $('quest-btn');
   if (qb) qb.onclick = () => { ensureQuests().then(q => q.toggle()); qb.blur(); };
+  $('npc-btn')?.addEventListener('click', e => { openNpc(); e.currentTarget.blur(); });
 }
 
 const touchParams = new URLSearchParams(location.search);
+if (touchParams.get('npc') === '1') void ensureNpc();
 if (touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) {
   void ensureMobile();
 }
@@ -535,16 +561,21 @@ addEventListener('keydown', e => {
       if (subway.modalOpen) subway.toggleModal(false);
       if (map.bigOpen) map.toggleBig(st);
       if (quests?.open) quests.toggle(false);
+      if (racingReal?.modalOpen) racingReal.toggleModal(false);
+      if (npcReal?.open) npcReal.closeDrawer();
     }
     return;
   }
   keys.add(e.code);
+  if (e.code === 'KeyE') { if (npcReal?.open) npcReal.closeDrawer(); else ensureNpc().then(n => n.interactNearest()); }
   if (e.code === 'KeyF') toggleCar();
   if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
+  if (e.code === 'KeyY') ensureRacing().then(r => r.toggleModal());
+  if (e.code === 'KeyR' && racingReal?.handleKey(e.code)) return;
   if (e.code === 'KeyU') subway.toggleModal();
   if (e.code === 'KeyJ') quests.toggle();
-  if (e.code === 'KeyN') weather.cycleWeather();
+  if (e.code === 'KeyN' && !st.car.raceMode) weather.cycleWeather();
   if (e.code === 'KeyL') fleet.toggleSiren();
   if (e.code === 'KeyP') {
     if (st.mode === 'walk') {
@@ -568,11 +599,13 @@ addEventListener('keydown', e => {
   if (e.code === 'F3') { e.preventDefault(); env.togglePerf(); }
   if (e.code === 'KeyH') $('keys').style.display = $('keys').style.display === 'none' ? '' : 'none';
   if (e.code === 'Escape') {
+    racingReal?.handleKey(e.code);
     if (fleet.garageOpen) fleet.toggleGarage(false);
     if (map.bigOpen) map.toggleBig(st);
     if (avatar.wardrobeOpen) avatar.toggleWardrobe(false);
     if (subway.modalOpen) subway.toggleModal(false);
     if (quests?.open) quests.toggle(false);
+    if (npcReal?.open) npcReal.closeDrawer();
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -581,7 +614,7 @@ addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open) {
+  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !racingReal?.modalOpen && !npcReal?.open) {
     canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 });
@@ -706,25 +739,7 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 {
   const J = $('jump');
   J.innerHTML = '<div class="h">서울 전역 바로 가기</div>';
-  const pick = [
-    ['광화문·경복궁', null, 126.9769, 37.5735],
-    ['서울시청', null, 126.9780, 37.5662],
-    ['강남역·테헤란로', null, 127.0276, 37.4979],
-    ['여의도·IFC', null, 126.9255, 37.5248],
-    ['잠실 롯데타워', null, 127.1025, 37.5125],
-    ['남산서울타워', null, 126.9882, 37.5512],
-    ['홍대입구', null, 126.9245, 37.5572],
-    ['동대문 DDP', null, 127.0092, 37.5665],
-    ['서울역', null, 126.9707, 37.5547],
-    ['성수·서울숲', null, 127.0445, 37.5446],
-    ['반포 한강공원', null, 126.9960, 37.5105],
-    ['서울대입구역', '서울대입구'],
-    ['서울대(샤정문)', null, 126.9483, 37.4666],
-    ['서울과기대(노원)', null, 127.0769, 37.6302],
-    ['서울시립대(동대문)', null, 127.0554, 37.5834],
-    ['한국체대(송파)', null, 127.1316, 37.5177],
-  ];
-  for (const [label, name, lon, lat] of pick) {
+  for (const [label, name, lon, lat] of worldStatic.jumpSpots || []) {
     let x, z;
     if (name) { const p = manifest.places.find(q => q.name === name); if (!p) continue; x = p.x; z = p.z; }
     else { x = (lon - manifest.origin.lon) * manifest.origin.kx; z = -(lat - manifest.origin.lat) * manifest.origin.kz; }
@@ -785,18 +800,19 @@ function roofHop(roof) {
 }
 
 // [FUN-07] 옥상 물탱크 정복: 처음 올라선 물탱크마다 1개(위치 키로 구분, 최대 500개 저장)
+// [BLDG-C33] 한옥 지붕 밟기: 기와 한옥 지붕(워커 gw)도 같은 규칙으로 따로 모음(seoulworld.giwa.v1) — 처음 밟은 한옥 지붕마다 1채
 const TANK_KEY = 'seoulworld.tanks.v1';
-let tanks = null;
+const stores = {};
 function tankCheck() {
-  const b = coll.lastRoof;
-  if (!b?.tank) return;
-  if (!tanks) tanks = loadStore(TANK_KEY, true);
+  const b = coll.lastRoof, g = b?.gw, K = g ? 'seoulworld.giwa.v1' : TANK_KEY, s = g ? '🏯 한옥 지붕' : '🛢️ 물탱크';
+  if (!b?.tank && !g) return;
+  const tanks = stores[K] ||= loadStore(K, true);
   const key = Math.round(b.x0) + ',' + Math.round(b.z0);
   if (tanks.includes(key)) return;
   tanks.push(key);
   if (tanks.length > 500) tanks.shift();
-  try { localStorage.setItem(TANK_KEY, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
-  toast(tanks.length % 10 ? `🛢️ 물탱크 정복! · ${tanks.length}개째` : `🛢️🎉 물탱크 ${tanks.length}개 돌파!`);
+  try { localStorage.setItem(K, JSON.stringify(tanks)); } catch { /* 세션 내 기록만 */ }
+  toast(tanks.length % 10 ? `${s} 정복! · ${tanks.length}개째` : `${s} ${tanks.length}개 돌파! 🎉`);
 }
 
 // [FUN-06] 야경 명당: 밤 TOD에 근거리(Near 청크) 기본 건물 중 창 수(점등 창 기대값 비례)가 가장 많은 건물 옥상에 처음 오르면 도장
@@ -835,7 +851,7 @@ function getRoofProgress() {
     roofs: roofStamps ??= loadStore(ROOF_STAMP_KEY),
     titles: roofTitles ??= loadStore(ROOF_TITLE_KEY),
     hopBest: hopBest ??= loadRoofHopBest(),
-    tankN: (tanks ??= loadStore(TANK_KEY, true)).length,
+    tankN: (stores[TANK_KEY] ||= loadStore(TANK_KEY, true)).length, // [BLDG-A5bv] 병합: 통합본은 tanks 변수 대신 stores[키](C33 한옥과 공용)
   };
 }
 
@@ -888,13 +904,14 @@ function updateWalk(dt) {
   const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
   const g = roof > terrain ? roof : terrain;
   const wasAir = !st.onGround;
-  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m)
+  // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m) · [BLDG-C39] 한옥 기와지붕(gw) 위도 같은 도약 — 북촌 지붕 건너뛰기(놀이 규칙, 실물 근거 아님)
   // [FUN-10] 아파트 발코니 디딤판 띠(벽~0.6m) 안에서 3.6m 안쪽 위층 난간이 있으면 외벽 오르기 도약 12(최고점 3.6m)
-  if (keys.has('Space') && st.onGround) { st.vy = g === roof && coll.lastRoof?.tank ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 6; st.onGround = false; }
+  // [FUN-58] 지면 점프 6 → 7(최고 0.9 → 1.225m — 1.5m 골목 담 윗면 착지 가능 최소 6.33 위)
+  if (keys.has('Space') && st.onGround) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 7; st.onGround = false; } // [BLDG-A5bv] 병합: 물탱크·gw 10 · FUN-10 디딤판 12 · 그 밖 FUN-58 7
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof) recordRoofLanding(roof, terrain);
+    if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain); // [FUN-58] 지면 2m 미만 착지(골목 담 1.5m)는 옥상 콤보·도장·물탱크·야경 판정 제외(담 조각 사이 점프 콤보 부풀리기 방지) — 콤보를 끊지도 않음 · [BLDG-A5bv] 병합: main recordRoofLanding으로
     if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
@@ -983,8 +1000,20 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
       zeroHitch.updateLabels(labels, camera, true);
     }
   }
+  // [BLDG-A5ca] 대조 촬영은 스트리밍이 끝난 화면이어야 한다: ensureInitial은 시작 링만 기다려 중거리 청크·간판이 촬영 뒤 프레임에 커밋되면
+  //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
+  //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
+  //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  let settled = 0;
+  for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
+    streamer.update(st.pos, null, true, camera);
+    streamer.flushCommits(0);
+    const s = streamer.stats(), z = s.zeroHitch;
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    if (settled < 2) await new Promise(r => setTimeout(r, 50));
+  }
   const ground = heightAt(x, z);
-  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut };
+  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut, settled: settled > 1 };
 }
 function shotBlocked(x, z, eye) {
   const eyeY = heightAt(x, z) + eye;
@@ -1067,7 +1096,7 @@ function updateCamera(dt) {
   }
   if (drivingCar) {
     const kmh = Math.abs(st.car.speed) * 3.6;
-    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14;
+    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14 + (st.car.boosting ? 5 : 0);
     if (Math.abs(camera.fov - tgtFov) > 0.02) {
       camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 4.5);
       camera.updateProjectionMatrix();
@@ -1232,6 +1261,7 @@ function loop() {
   if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
   else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec);
+  racingReal?.update(dt, env.tod);
   traffic.update(dt, st.pos, st.car.pos);
   avatar.update(dt, st, fleet, velVec);
   if (st.mode === 'drive') $('spd').textContent = Math.abs(Math.round(st.car.speed * 3.6));
@@ -1241,12 +1271,14 @@ function loop() {
   landmarks.update(st.pos, camera, clock.elapsedTime);
   hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
+  for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
   busStopsReal?.update(dt, st.pos, env.tod);
   rooftopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
   quests?.update(dt);
+  npcReal?.update(dt, st.pos, env.tod, weather.mode);
   updateHud(dt);
   map.drawMini(st, camera);
   renderer.render(scene, camera);
@@ -1261,6 +1293,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
     else if (st.mode === 'fly') updateFly(dt);
     fleet.update(dt, keys, velVec);
+    racingReal?.update(dt, env.tod);
     traffic.update(dt, st.pos, st.car.pos);
     avatar.update(dt, st, fleet, velVec);
     updateCamera(dt);
@@ -1268,11 +1301,13 @@ const tick = (n = 1, dt = 1 / 60) => {
     zones.update(st.pos);
     landmarks.update(st.pos, camera, clock.elapsedTime);
     streetlightsReal?.update(dt, st.pos, env.tod);
+    for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
     busStopsReal?.update(dt, st.pos, env.tod);
     rooftopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
+    npcReal?.update(dt, st.pos, env.tod, weather.mode);
   }
   zeroHitch.updateLabels(labels, camera, !!photo, 8);
 };
@@ -1291,8 +1326,12 @@ window.__game = {
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
   get rooftops() { return rooftopsReal; },
+  get racing() { return racingReal; },
+  get npc() { return npcReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureNpc, openNpc, disposeNpc, ensureAll,
+  startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)),
+  stopRace: silent => racingReal?.stopRace(silent) || false,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

@@ -280,10 +280,12 @@ export function makeMap(manifest) {
   let lastPaint = 0, lastX = NaN, lastZ = NaN, lastYaw = NaN, lastCamYaw = NaN, lastMode = '';
   let fanGrad = null;
   let paintStamp = 0;
+  let bigX, bigZ, bigCarX, bigCarZ;
 
   const api = {
     bigOpen: false, onPick: null,
     drawMini(st, _cam = null, force = false) {
+      if (api.bigOpen) api.drawBig(st, force);
       const now = performance.now();
       const moved =
         Math.abs(st.pos.x - lastX) > 0.35 ||
@@ -292,8 +294,8 @@ export function makeMap(manifest) {
         Math.abs(st.camYaw - lastCamYaw) > 0.012 ||
         st.mode !== lastMode;
 
-      // 40ms(25Hz) 이내이거나 정지 상태면 리페인트를 완전히 생략
-      if (!force && !api.bigOpen && (!moved || now - lastPaint < 40) && now - lastPaint < 250) return;
+      // 큰 지도가 열려도 미니맵은 최대 25Hz로 갱신한다.
+      if (!force && (!moved || now - lastPaint < 40) && now - lastPaint < 250) return;
       lastPaint = now;
       lastX = st.pos.x; lastZ = st.pos.z; lastYaw = st.yaw; lastCamYaw = st.camYaw; lastMode = st.mode;
 
@@ -429,18 +431,26 @@ export function makeMap(manifest) {
 
       mg.fillStyle = '#c81e3c'; mg.font = 'bold 24px Pretendard, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
       mg.fillText('N', halfR, 20);
-      if (api.bigOpen) api.drawBig(st);
     },
     toggleBig(st) {
       api.bigOpen = !api.bigOpen; wrap.style.display = api.bigOpen ? 'flex' : 'none';
       if (api.bigOpen) {
         if (document.pointerLockElement) document.exitPointerLock();
         big.width = W; big.height = H;
+        bigX = undefined;
         if (st) api.drawBig(st);
         if (searchInput) { searchInput.inp.value = ''; searchInput.renderChips(); setTimeout(() => searchInput.inp.focus(), 20); }
       }
     },
-    drawBig(st) {
+    drawBig(st, force = false) {
+      if (st) {
+        const { x, z } = st.pos;
+        const { x: carX, z: carZ } = st.car.pos;
+        if (!force && x === bigX && z === bigZ && carX === bigCarX && carZ === bigCarZ) return;
+        bigX = x; bigZ = z; bigCarX = carX; bigCarZ = carZ;
+      } else {
+        bigX = undefined;
+      }
       bg.drawImage(ensureBigBase(), 0, 0);
       if (!st) return;
       bg.fillStyle = '#2563eb'; bg.strokeStyle = '#fff'; bg.lineWidth = 5;
