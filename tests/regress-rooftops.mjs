@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { encodeChunk, packRoofFlags } from '../src/chunk-format.js';
+import { BFLAG_GLASS, encodeChunk, packRoofFlags } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
+import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let message;
 let signalReady;
@@ -35,10 +36,20 @@ globalThis.fetch = async url => {
 };
 try {
   await import('../src/chunk-worker.js');
-  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 } } });
+  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, tables: WORKER_TABLES } });
   await ready;
   entries = build('near');
   assert.equal(build('mid'), null);
+  const tall = [
+    { h: 32, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
+    { h: 35, k: 3, flags: BFLAG_GLASS, pts: rect(70, 20, 26, 16) },
+  ];
+  worker.onmessage({ data: {
+    type: 'build', lod: 'near', buffer: encodeChunk(0, 0, tall, []), arch: Uint8Array.of(3),
+  } });
+  assert.equal(message.type, 'built', message.message);
+  assert.deepEqual(Array.from(message.archVeto), [1], 'Keep the dedicated glass path');
+  assert.ok(message.coll.some(e => e.x0 === 20 && e.z0 === 20), 'Keep tall instance ground collisions');
 } finally {
   delete globalThis.self;
   globalThis.fetch = originalFetch;

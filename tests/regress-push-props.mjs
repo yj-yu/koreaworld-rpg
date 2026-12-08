@@ -11,6 +11,7 @@ const fileGroups = [
   ['seoul-bollard-fence', 'seoul-hydrant', 'seoul-tree-grate', 'ddareungi-station'],
   ['park-pavilion', 'park-bench-lamp', 'apt-gate', 'villa-stair-entry'],
   ['seoul-convenience-front', 'seoul-rooftop-sign', 'seoul-subway-totem', 'seoul-crosswalk-shade'],
+  ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-vent-grate', 'seoul-signal-box', 'seoul-postbox'],
 ];
 const names = fileGroups.flat();
 const pts = [[-70, 0], [70, 0], [140, 40]];
@@ -65,6 +66,13 @@ try {
   assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), 'guardrail blocks movement');
   assert.ok(scene.getObjectByName('park-bench-lamp').visible);
   assert.ok(coll.push({ x: -.28, z: 59.9 }, .3, .5), 'park bench blocks movement');
+  for (const name of ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-postbox']) {
+    const m = scene.getObjectByName(name);
+    assert.ok(m.count > 0 && m.visible, `${name} should place on sidewalk`);
+    m.getMatrixAt(0, matrix);
+    origin.set(0, 0, 0).applyMatrix4(matrix);
+    assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), `${name} blocks movement`);
+  }
   for (let i = 0; i < 4; i++) props.update(1, { x: 170 * (i % 2), z: 0 }, 'night');
   assert.equal(scene.children.length, names.length, 'rebuild reuses instance batches');
   assert.ok(scene.children.every(mesh => mesh.count <= 200 && mesh.visible === (mesh.count > 0)));

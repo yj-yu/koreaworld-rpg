@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk } from '../src/chunk-format.js';
+import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk, procGlass, rnd } from '../src/chunk-format.js';
 import { detectSeoulDistrict, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
 import { heroConflictExclusions } from './lib/conflict-geometry.mjs';
@@ -16,12 +16,11 @@ const chunkDir = path.join(root, 'public/chunks');
 const dataDir = path.join(root, 'public/data');
 const catalogPath = path.join(dataDir, 'building-archetypes.json');
 // The model pipeline can add variants and reviewed palettes to primary types.
-const previousArchetypes = new Map(fs.existsSync(catalogPath)
-  ? JSON.parse(fs.readFileSync(catalogPath, 'utf8')).archetypes.map(a => [a.id, a])
-  : []);
+const previousCatalog = fs.existsSync(catalogPath) ? JSON.parse(fs.readFileSync(catalogPath, 'utf8')) : null;
+const previousArchetypes = new Map(previousCatalog ? previousCatalog.archetypes.map(a => [a.id, a]) : []);
 const mapDir = path.join(dataDir, 'arch-map');
 const instanceDir = path.join(dataDir, 'arch-inst');
-const instanceVersion = 1;
+const instanceVersion = 2;
 const instanceHeaderBytes = 48;
 const instanceRecordBytes = 28;
 const check = process.argv.includes('--check');
@@ -362,6 +361,8 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
     parametricPercentOfAll: ratio(parametricCandidates, total),
     style, samples,
     ...(previous?.kind === kind && previous.variants !== undefined ? { variants: previous.variants } : {}),
+    // [ARCH-2c] v별 출처 목록(gen_arch_models.py)도 보존
+    ...(previous?.kind === kind && previous.variantList ? { variantList: previous.variantList } : {}),
   };
 });
 assert.equal(assignments.reduce((count, id) => count + Number(id !== 0), 0), eligible);
@@ -428,6 +429,18 @@ if (total !== eligible) (districtCoverage['미분류'] ??= { total: 0, active: 0
 const minIoU = 0.8;
 const scales = [1, 0.975, 0.95, 0.925, 0.9];
 const transforms = scales.flatMap(w => scales.map(d => [w, d])).sort((a, b) => b[0] * b[1] - a[0] * a[1]);
+function fitInstance(row) {
+  for (const [sx, sz] of transforms) {
+    const w = row.w * sx, d = row.d * sz;
+    const area = w * d;
+    if (Math.min(area, row.area) / Math.max(area, row.area) < minIoU - 1e-6) continue;
+    const transform = { x: row.x, z: row.z, yaw: row.yaw, w, d, offset: row.offset };
+    if (instanceFootprintIoU(transform, row.points, row.area) >= minIoU && !safety.assess(transform)) {
+      return { row, w, d, h: row.h };
+    }
+  }
+  return null;
+}
 function isDobongsanCanopy(row) {
   if (row.filename !== 'c_12_-28.bin') return false;
   // The worker renders these T20a platform roofs before looking at the skip mask.
@@ -444,17 +457,11 @@ for (const { row, bucket } of residualRows) {
   const gate = row.filename === 'c_-1_-3.bin' && Math.abs(row.x + 98.6) < 4 && Math.abs(row.z + 1160) < 4;
   if (gate || isDobongsanCanopy(row) || (row.flags & BFLAG_GLASS) || row.h >= 21 ||
       (row.h >= 20 && (bucket.kind === 3 || bucket.kind === 7))) continue;
-  for (const [sx, sz] of transforms) {
-    const w = row.w * sx, d = row.d * sz;
-    const area = w * d;
-    if (Math.min(area, row.area) / Math.max(area, row.area) < minIoU - 1e-6) continue;
-    const transform = { x: row.x, z: row.z, yaw: row.yaw, w, d, offset: row.offset };
-    if (instanceFootprintIoU(transform, row.points, row.area) < minIoU || safety.assess(transform)) continue;
-    bucket.accepted.push({ row, w, d, h: row.h });
-    districtCoverage[row.district].estimatedAdditional++;
-    additional++;
-    break;
-  }
+  const instance = fitInstance(row);
+  if (!instance) continue;
+  bucket.accepted.push(instance);
+  districtCoverage[row.district].estimatedAdditional++;
+  additional++;
 }
 for (const stat of Object.values(districtCoverage)) {
   stat.residual = stat.total - stat.active;
@@ -509,9 +516,78 @@ const proposalCoverage = {
   projectedCount: instanceCount + additional, projectedPercent: ratio(instanceCount + additional, total),
   minIoU, scales, districts: districtCoverage,
 };
+// v2 only carries tall records from the ARCH-8 fitting pass. Previous tall
+// records were vetoed by the worker and remain in the ARCH-4 historical tally.
+let legacyTall = 0;
+for (const chunk of instancesByChunk.values()) {
+  chunk.rows = chunk.rows.filter(row => {
+    if (row.h < 21) return true;
+    legacyTall++;
+    return false;
+  });
+}
+const measured = JSON.parse(fs.readFileSync(path.join(dataDir, 'building-colors.json'), 'utf8')).buildings.map(b => ({
+  x: (b.lon - origin.lon) * origin.kx, z: (origin.lat - b.lat) * origin.kz, r: b.r || 18,
+}));
+const tallGroups = ['판상형 아파트', '탑상형 아파트', '오피스 타워'].map(name => ({ name, rows: [] }));
+let tallChecked = 0, tallProtected = 0;
+for (const group of groups) for (const row of group.rows) {
+  if (row.h < 21 || (group.kind !== 1 && group.kind !== 3)) continue;
+  tallChecked++;
+  let cx = 0, cz = 0;
+  for (let i = 0; i < row.points.length; i += 2) {
+    cx += row.points[i]; cz += row.points[i + 1];
+  }
+  cx /= row.vertices; cz /= row.vertices;
+  if ((group.kind === 1 && row.h >= 60) || isDobongsanCanopy(row) ||
+      procGlass(row.flags, group.kind, row.h, rnd(Math.round(cz * 5), Math.round(cx * 2))) ||
+      measured.some(b => (cx - b.x) ** 2 + (cz - b.z) ** 2 < b.r ** 2)) {
+    tallProtected++;
+    continue;
+  }
+  tallGroups[group.kind === 3 ? 2 : Number(row.w / row.d < 1.8)].rows.push(row);
+}
+let tallActivated = 0, tallAccepted = 0, nextTallId = 31;
+const tallArchetypes = [];
+for (const [index, { name, rows }] of tallGroups.entries()) {
+  if (!rows.length) continue;
+  const train = sample(rows, 8192, 9239 + index);
+  const k = Math.min(index === 2 ? 2 : 3, train.length);
+  let model = null;
+  for (let i = 0; i < k; i++) model = fit(train, model, 9413 + index * 3 + i);
+  const { centers } = model;
+  const buckets = centers.map(() => []);
+  for (const row of rows) buckets[nearest(row.vector, centers)].push(row);
+  for (const bucket of buckets.filter(items => items.length).sort((a, b) => b.length - a.length)) {
+    const id = nextTallId++, kind = index === 2 ? 3 : 1;
+    const accepted = bucket.sort((a, b) => a.offset - b.offset).map(fitInstance).filter(Boolean);
+    const stats = Object.fromEntries(['w', 'd', 'h', 'floors', 'area', 'rectangularity', 'vertices'].map(key => [key, distribution(bucket, key)]));
+    const style = { ...estimateStyle(kind, stats), roofType: 'rooftopPenthouse' };
+    const ready = fs.existsSync(path.join(root, 'public/models/arch', `${id}.glb`));
+    tallAccepted += accepted.length;
+    if (ready) for (const { row, w, d, h } of accepted) {
+      instancesByChunk.get(row.filename).rows.push({ ...row, w, d, h, archId: id });
+      tallActivated++;
+    }
+    tallArchetypes.push({
+      id, kind, status: ready ? 'ready' : 'proposed', towerForm: index,
+      name: `${name} ${Math.round(stats.floors.p50)}층형 (${round(stats.w.p50, 1)}×${round(stats.d.p50, 1)}m)`,
+      count: bucket.length, stats, style, activatedAdditional: ready ? accepted.length : 0, safetyAccepted: accepted.length,
+      modelSpec: {
+        body: 'rectangular', bodySize: [1, 1, 1], bodyOrigin: 'bottomCenter', longAxis: 'X', frontAxis: '+Z',
+        roof: { type: style.roofType, roofH: index === 2 ? 3.2 : 2.8, scaleY: false },
+        facade: { material: 'arch_vc', atlas: 'ARCH-2b', windows: 'atlas', maxFootprintOverhang: 0 },
+        maxTriangles: 300,
+      },
+    });
+  }
+}
+const tallCoverage = { checked: tallChecked, protected: tallProtected, accepted: tallAccepted, activated: tallActivated,
+  additionalPercentagePoints: ratio(tallActivated, total), legacyTall };
 const activation = {
   additional: activated, shrunk, additionalPercentagePoints: ratio(activated, total),
-  combined: instanceCount + activated, combinedPercent: ratio(instanceCount + activated, total),
+  combined: instanceCount - legacyTall + activated + tallActivated,
+  combinedPercent: ratio(instanceCount - legacyTall + activated + tallActivated, total),
 };
 const instanceData = {
   version: instanceVersion, path: 'data/arch-inst/{tx}_{tz}.bin', files: instancesByChunk.size,
@@ -530,7 +606,8 @@ const catalog = {
   safetyAudit,
   styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
   candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
-  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, activation, archetypes: [...archetypes, ...proposals],
+  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, activation, tallCoverage,
+  archetypes: [...archetypes, ...proposals, ...tallArchetypes],
 };
 const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, parametricCandidates, parametricPercentOfArchetype, parametricPercentOfAll }) =>
   `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${parametricCandidates} | ${parametricPercentOfArchetype.toFixed(2)}% | ${parametricPercentOfAll.toFixed(2)}% |`);
@@ -550,7 +627,7 @@ const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, '
 const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const engineSection = previousReport.match(/^## ARCH-3 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7)
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7 · ARCH-8)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
 500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
@@ -604,7 +681,7 @@ ${modelSection ? modelSection + '\n\n' : ''}## ARCH-1c 인스턴스 바이너리
 | 헤더 오프셋 | 타입 | 필드 |
 | ---: | --- | --- |
 | 0 | ASCII 4바이트 | 매직 \`ARCH\` |
-| 4 | Uint16 | 버전 1 |
+| 4 | Uint16 | 버전 2 |
 | 6 | Uint16 | 헤더 길이 48 |
 | 8, 10 | Int16 × 2 | 청크 tx, tz |
 | 12 | Uint16 | 인스턴스 레코드 수 |
@@ -658,7 +735,21 @@ ${districtRows.join('\n')}
 
 \`blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_arch_models.py -- --arch7\`로 21~30번 모델을 만든 후 \`node scripts/cluster-buildings.mjs\`를 실행한다. 공용 아틀라스 UV를 쓰는 몸체와 지붕은 안전성 감사에 사용한 박스 경계 안에 들어간다. 모델 파일이 있는 유형을 \`ready\`로 표시하고 검사를 통과한 변환을 인스턴스 파일에 저장한다. 원본 군집 지도는 ARCH-1 분류를 보존한다.
 
-신규 저장 ${activated}동(+${activation.additionalPercentagePoints.toFixed(2)}%p), 이 중 w 또는 d 축소 ${shrunk}동. 기존분을 합친 인스턴스 파일에는 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%)이 들어간다. 실제 렌더링은 \`?arch=1\`의 Near/Mid 범위와 워커 제외 조건을 따른다.
+신규 저장 ${activated}동(+${activation.additionalPercentagePoints.toFixed(2)}%p), 이 중 w 또는 d 축소 ${shrunk}동. 실제 렌더링은 \`?arch=1\`의 Near/Mid 범위와 워커 제외 조건을 따른다.
+
+## ARCH-8 고층 아파트·오피스
+
+21m 이상 공동주택(k=1)·상업/미분류(k=3) ${tallChecked}동을 확인했다. 공동주택은 MBR 장단비 1.8을 기준으로 판상형·탑상형을 나눴다. 용도와 형상별로 기존 표준화 특성을 사용해 판상형 3개, 탑상형 3개, 오피스 2개까지 군집화했다. 오피스는 원본 용도 분류로 추정했다.
+
+실측 외벽색 지정 동, 유리 커튼월, 전용 플랫폼, 옥상 크라운 대상 60m 이상 공동주택 등 ${tallProtected}동을 군집 대상에서 제외했다. 나머지는 히어로 제외영역·도로·이웃 건물 충돌과 풋프린트 IoU ≥ 0.80을 감사했다. 통과 ${tallAccepted}동 중 모델이 있는 ${tallActivated}동을 저장했다(+${tallCoverage.additionalPercentagePoints.toFixed(2)}%p). 인스턴스 파일 총 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
+
+버전 2는 버전 1에서 워커가 일괄 거부하던 고층 ${legacyTall}개 레코드를 걷어내고 새로 검증한 31~38번만 고층 후보로 저장한다. 본체는 정규화 1×1×1, 지붕과 옥탑은 분리된 지붕 노드에 담아 높이를 미터 단위로 유지한다.
+
+생성 순서는 \`node scripts/cluster-buildings.mjs\`, \`blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_arch_models.py -- --arch8\`, \`node scripts/cluster-buildings.mjs\`이다.
+
+| ID | 유형 | 군집 동수 | 중앙 w×d×h (m) | 안전 통과 | 저장 |
+| ---: | --- | ---: | --- | ---: | ---: |
+${tallArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.stats.w.p50} × ${a.stats.d.p50} × ${a.stats.h.p50} | ${a.safetyAccepted} | ${a.activatedAdditional} |`).join('\n')}
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });
@@ -674,6 +765,7 @@ for (const [source, { tx, tz, rows }] of instancesByChunk) {
 for (const file of fs.readdirSync(instanceDir)) {
   if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
 }
+if (previousCatalog?.variantSelect) catalog.variantSelect = previousCatalog.variantSelect; // [ARCH-2c] 변형 선택 규칙 설명 보존
 write(catalogPath, JSON.stringify(catalog, null, 2) + '\n');
 write(path.join(mapDir, 'assignments.bin'), assignments);
 write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');

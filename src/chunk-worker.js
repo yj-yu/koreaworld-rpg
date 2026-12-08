@@ -141,25 +141,9 @@ class GeoBuf {
 }
 
 const lin = c => c.map(v => v ** 2.2), mul = (c, k) => c.map(v => v * k);
-const pal = s => s.split(' ').map(x => [+x.slice(0, 2) / 100, +x.slice(2, 4) / 100, +x.slice(4) / 100]);
-const GLASS = pal('627486 557074 505460 788286 425672');
-const SIGN = pal('851816 163878 125832 957210 959386 929292 323336');
-const WALL = [
-  '848278 767266 888682',
-  '949389 908986 918882 868890',
-  '664031 796048 847869 898680 685447 918983 563024 624033 685038',
-  '747882 848484 667278 888477',
-  '725244 828076 767266',
-  '888682 745344',
-  '707478 787670',
-  '868480 788082',
-].map(pal);
-const ROOF = pal('525252 365242 425848 605855');
-const ROAD_COL = pal('363739 383941 404143 434446 484849 525150 625854 554533 223848');
-const ROAD_Y = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090, 0.075, 0.065, 0.060];
-const [SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, AC_COL] = pal('666360 747370 585856 587078 234019 626466 303031 868682').map(lin);
-const GABLE_COL = pal('304052 444546').map(lin);
-const TANK_COL = pal('788082 254570 456550 254570 888885').map(lin);
+// [JS-DIET-5] 외벽·유리·간판·지붕·도로 팔레트와 노면 높이 표는 src/worker-tables.js 단일 출처 — 메인(streamer)이 init 메시지 tables로 전달(워커 번들 제외)
+let GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL;
+// [BLDG-A23] 1층 상가 띠 높이 SHOP_H = 4.2m — 아래 사용처에 숫자로 직접(출력 동일, 바이트 절감)
 
 let LM_TREE_CLEAR = [];
 const inLandmarkPlaza = (x, z) => LM_TREE_CLEAR.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
@@ -436,10 +420,10 @@ function buildChunkMesh(buf, lod, skip) {
     const roofIsGiwa = palaceGate || (k == 2 && 33025 >> roofIdx & 1); // [BLDG-A5be] roofIdx ∈ {0, 8, 15} 비트 마스크(1 + 2⁸ + 2¹⁵ = 33025, 출력 동일) — 전제: roofIdx < 32(시프트는 하위 5비트만 봄). 팔레트는 0~15뿐이고 전 청크 실측 1~15
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5; // [BLDG-C25·C26b] 한옥 지붕 판정(외벽색에 쓰려고 앞으로 옮김, 식 불변) — gA·gB OBB 반길이·반폭, |s| = 면적×2
     // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
-    // 유리 커튼월·채움·흥례문·21m 이상(고층 외벽 셰이딩 경로 Push7 담당)은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
+    // ARCH v2는 감사한 고층만 마스크에 포함한다. 기존 전용 외벽·유리·랜드마크 veto도 유지한다.
     // [BLDG-A5bv·C60] 병합: 기와 한옥(gw)도 교체 제외(veto — 기와지붕·회벽 유지, 그래서 판정을 gw 계산 뒤로), 생략 경로 충돌체에도 k·gw(통합본 소품 isBldg·k 판정·한옥 지붕 콤보가 읽음)
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!ov && !glass && !palaceGate && !isFill && !gw && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
+      if (!ov && !glass && !palaceGate && !isFill && !gw) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
       veto.push(bIdx);
     }
     const tw = (hr(17, 19) - .5) * -.04, tv0 = .93 + r2 * .14, ac0 = ov && ov.slice(9, 12), dm = ov ? ov[13] : 0;
@@ -978,6 +962,7 @@ self.onmessage = ({ data: m }) => {
     G = m.grid;
     OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
     BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
+    if (m.tables) [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL] = m.tables; // [JS-DIET-5] worker-tables.js
     return self.postMessage({ type: 'ready' });
   }
   const isT = m.type === 'buildTerrain';
