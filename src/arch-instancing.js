@@ -1,8 +1,10 @@
 // [ARCH-3] 건물 아키타입 인스턴싱 (?arch=1 전용 지연 청크). ARCHETYPES.md ARCH-1c 계약:
 // public/data/arch-inst/{tx}_{tz}.bin(매직·버전·좌표·길이·청크 SHA-256 검증) → 인스턴스(12f: x,y,z,ux,uz,w,d,h,id,r,g,b) + 워커용 비트 마스크(설정 비트 = 렌더 메시만 생략).
-// 아키타입별 InstancedMesh 풀 1개(= DC 1). 모델 public/models/arch/<id>.glb(ARCH-2: body 바닥 1×1·높이 0..1 + roof 세로 미터 고정 y=h), 로드 전·실패 시 박스.
+// [ARCH-3b] 전 아키타입·변형을 BatchedMesh 1개(멀티 드로우 = DC 1, 그림자 패스 +1)로 그림. 모델 public/models/arch/<id>.glb 와 ARCH-2c 변형 <id>_v<k>.glb
+// (building-archetypes.json archetypes[].variants: 개수 또는 배열, 건물 인덱스 해시로 선택). ARCH-2: body 바닥 1×1·높이 0..1 + roof 세로 미터 고정 y=h, 로드 전·실패 시 기본형→박스.
 // 창·층은 셰이더에서 월드 좌표로 타일링(칸 3.3m · 층고 = 아키타입 style.floorHeightM) → 비균등 스케일에도 창 비율 유지. 외벽색 = style.facadePaletteSrgb(건물 인덱스 해시).
 import * as THREE from './three-ns.js';
+import { BatchedMesh } from 'three';
 import { loadGlbGeometries } from './glb-lite.js';
 
 function geo(parts, fh = 3) {
@@ -28,7 +30,7 @@ function geo(parts, fh = 3) {
 
 const VERT = /* glsl */`
 { vec3 aN = normalize( ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz ); vR01N = aN;
-  mat4 aM = modelMatrix * instanceMatrix; vec3 aW = ( aM * vec4( transformed, 1.0 ) ).xyz;
+  mat4 aM = modelMatrix * AM; vec3 aW = ( aM * vec4( transformed, 1.0 ) ).xyz; vR01W = aW;
   vec2 aUv = aArch.x > 0.5 || abs( aN.y ) > 0.5 ? vec2( 0.06 ) : vec2( dot( aW.xz, vec2( -aN.z, aN.x ) ) / 3.3, ( aW.y - aM[3].y - 1.2 ) / aArch.y );
   vMapUv = aUv;
   #ifdef USE_EMISSIVEMAP
@@ -42,10 +44,10 @@ const NL = String.fromCharCode(10);
 const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
 
 export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onModel }) {
-  const pools = new Map(), models = new Map(), sty = [];
-  let mat = null, box = null;
+  const models = new Map(), gid = new Map(), sty = [], nvar = [], ids = [], m4 = new THREE.Matrix4(), col = new THREE.Color();
+  let mat = null, bm = null, vcap = 0, shown = 0;
   const wall = mats.wall;
-  const styP = fetch(assetUrl('data/building-archetypes.json')).then(r => r.json()).then(j => { for (const a of j.archetypes) sty[a.id] = a.style; }).catch(() => {});
+  const styP = fetch(assetUrl('data/building-archetypes.json')).then(r => r.json()).then(j => { for (const a of j.archetypes) { sty[a.id] = a.style; nvar[a.id] = Array.isArray(a.variants) ? a.variants.length : a.variants | 0; } }).catch(() => {});
   return {
     // 청크 원본 버퍼(raw)를 워커로 넘기기 전에 호출. 파일 없음·검증 실패 → null(기존 메시)
     async prep(meta, raw) {
@@ -82,49 +84,63 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
         mat.onBeforeCompile = (s, r) => {
           ob?.call(mat, s, r);
           s.vertexShader = s.vertexShader
-            .replace('#include <common>', '#include <common>' + NL + 'attribute vec2 aArch;')
-            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + NL + 'if ( aArch.x > 0.5 ) objectNormal.y *= length( instanceMatrix[1].xyz );')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'if ( aArch.x > 0.5 ) transformed.y = 1.0 + transformed.y / length( instanceMatrix[1].xyz );')
+            .replace('#include <common>', '#include <common>' + NL + 'attribute vec2 aArch;' + NL + '#ifdef USE_BATCHING' + NL + '#define AM batchingMatrix' + NL + '#else' + NL + '#define AM instanceMatrix' + NL + '#endif')
+            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + NL + 'if ( aArch.x > 0.5 ) objectNormal.y *= length( AM[1].xyz );')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'if ( aArch.x > 0.5 ) transformed.y = 1.0 + transformed.y / length( AM[1].xyz );')
             .replace('#include <fog_vertex>', '#include <fog_vertex>' + NL + VERT);
         };
-        mat.customProgramCacheKey = () => 'arch3-inst-v3';
+        mat.customProgramCacheKey = () => 'arch3-batch-v4';
       }
-      const byKind = new Map();
+      const want = [];
+      const geoOf = key => { // 지오메트리 지연 로드 → BatchedMesh 지오메트리 ID(없으면 undefined)
+        if (!models.has(key)) {
+          models.set(key, null);
+          const id = parseInt(key);
+          (key === 'box' ? Promise.resolve({ body: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0) }) : loadGlbGeometries(assetUrl(`models/arch/${key}.glb`)))
+            .then(g => { if (g.body) { models.set(key, geo([[g.body, 0], [g.roof, 1]], sty[id]?.floorHeightM)); onModel(); } }).catch(() => {});
+        }
+        const G = models.get(key);
+        if (G && !gid.has(key) && bm) {
+          const nv = G.attributes.position.count;
+          if (nv > bm.unusedVertexCount) bm.setGeometrySize(vcap = Math.max(vcap * 2, vcap - bm.unusedVertexCount + nv), 0);
+          gid.set(key, bm.addGeometry(G));
+        }
+        return gid.get(key);
+      };
       for (const a of chunks.values()) for (let o = 0; o < a.length; o += 12) {
-        const id = a[o + 8];
         if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 네 모서리 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
           const x = a[o], z = a[o + 2], ux = a[o + 3] * a[o + 5] / 2, uz = a[o + 4] * a[o + 5] / 2, vx = -a[o + 4] * a[o + 6] / 2, vz = a[o + 3] * a[o + 6] / 2;
           const g = Math.min(heightAt(x + ux + vx, z + uz + vz), heightAt(x + ux - vx, z + uz - vz), heightAt(x - ux + vx, z - uz + vz), heightAt(x - ux - vx, z - uz - vz)) - 1.2;
           a[o + 7] += heightAt(x, z) - g; a[o + 1] = g;
         }
-        if (!models.has(id)) {
-          models.set(id, null);
-          loadGlbGeometries(assetUrl(`models/arch/${id}.glb`)).then(g => { if (g.body) { models.set(id, geo([[g.body, 0], [g.roof, 1]], sty[id]?.floorHeightM)); onModel(); } }).catch(() => {});
-        }
-        const k = models.get(id) ? id : 0;
-        (byKind.get(k) || byKind.set(k, []).get(k)).push(a, o);
+        want.push(a, o);
       }
-      for (const [k, im] of pools) if (!byKind.has(k)) im.visible = false;
-      for (const [k, list] of byKind) {
-        const n = list.length / 2;
-        let im = pools.get(k);
-        if (!im || im.instanceMatrix.count < n) {
-          if (im) { root.remove(im); im.dispose(); }
-          const cap = Math.ceil(n * 1.3) + 64;
-          im = new THREE.InstancedMesh(k ? models.get(k) : (box ||= geo([[new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 0]])), mat, cap);
-          im.instanceColor = new im.instanceMatrix.constructor(new Float32Array(cap * 3), 3); // InstancedBufferAttribute (three-ns 미노출)
-          im.frustumCulled = false; im.castShadow = im.receiveShadow = shadows();
-          root.add(im); pools.set(k, im);
-        }
-        const M = im.instanceMatrix.array, C = im.instanceColor.array;
-        for (let i = 0; i < n; i++) {
-          const a = list[i * 2], o = list[i * 2 + 1], ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
-          M.set([ux * w, 0, uz * w, 0, 0, a[o + 7], 0, 0, -uz * d, 0, ux * d, 0, a[o], a[o + 1], a[o + 2], 1], i * 16);
-          C.set(a.subarray(o + 9, o + 12), i * 3);
-        }
-        im.count = n; im.visible = n > 0;
-        im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+      if (!bm) {
+        vcap = 16384;
+        bm = new BatchedMesh(Math.ceil(want.length / 2 * 1.3) + 256, vcap, 0, mat);
+        bm.frustumCulled = false; bm.sortObjects = false; // 개체별 절두체 컬링(perObjectFrustumCulled)은 유지
+        bm.castShadow = bm.receiveShadow = shadows();
+        root.add(bm);
       }
+      const n = want.length / 2;
+      if (n > bm.maxInstanceCount) bm.setInstanceCount(Math.ceil(n * 1.3) + 256);
+      const box = geoOf('box');
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        const a = want[i * 2], o = want[i * 2 + 1], id = a[o + 8], nv = nvar[id] | 0;
+        const v = nv ? (Math.imul(a[o] * 7 + a[o + 2] * 13 | 0, 2654435761) >>> 16) % (nv + 1) : 0; // 0 = 기본형
+        let g = v ? geoOf(`${id}_v${v}`) : undefined;
+        if (g === undefined) g = geoOf(`${id}`);
+        if (g === undefined) g = box;
+        if (g === undefined) continue;
+        if (k >= ids.length) ids.push(bm.addInstance(g)); else { bm.setGeometryIdAt(ids[k], g); bm.setVisibleAt(ids[k], true); }
+        const ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
+        bm.setMatrixAt(ids[k], m4.set(ux * w, 0, -uz * d, a[o], 0, a[o + 7], 0, a[o + 1], uz * w, 0, ux * d, a[o + 2], 0, 0, 0, 1));
+        bm.setColorAt(ids[k], col.setRGB(a[o + 9], a[o + 10], a[o + 11]));
+        k++;
+      }
+      for (let i = k; i < ids.length; i++) bm.setVisibleAt(ids[i], false);
+      shown = k; bm.visible = k > 0;
     },
     sync() { // TOD 창 발광·투명화·PBR 거칠기 동기화
       if (!mat) return;
@@ -132,8 +148,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
       if (mat.roughnessMap !== wall.roughnessMap) { mat.roughnessMap = wall.roughnessMap; mat.needsUpdate = true; }
     },
     stats() {
-      const v = [...pools].filter(([, m]) => m.visible);
-      return { on: true, pools: v.length, models: v.filter(([k]) => k).length, inst: v.reduce((t, [, m]) => t + m.count, 0) };
+      return { on: true, pools: bm?.visible ? 1 : 0, models: [...gid.keys()].filter(k => k !== 'box').length, inst: shown };
     },
   };
 }
