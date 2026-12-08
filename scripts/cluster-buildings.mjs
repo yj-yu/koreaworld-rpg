@@ -618,6 +618,7 @@ const compoundReasons = {
   lShape: 0, uShape: 0, otherConcave: 0, safety: 0, other: 0,
 };
 const compoundSafety = { road: 0, landmark: 0, building: 0 };
+const compoundRetries = [];
 const compoundBuckets = new Map(compoundModels.map(model => [model.id, { model, candidates: 0, accepted: [] }]));
 for (const group of groups) for (const row of group.rows) {
   if (assigned[row.offset]) continue;
@@ -655,9 +656,21 @@ for (const group of groups) for (const row of group.rows) {
   bucket.candidates++;
   // Audit the enclosing Float32 MBR. This conservatively reserves the notch too.
   const reason = safety.assess(instance);
-  if (reason) { compoundSafety[reason]++; continue; }
+  if (reason) {
+    compoundSafety[reason]++;
+    compoundRetries.push({ bucket, instance, row, kind: group.kind, reason });
+    continue;
+  }
   bucket.accepted.push({ instance, row, kind: group.kind });
 }
+const recoveredByReason = { road: 0, landmark: 0, building: 0 };
+for (const { bucket, instance, row, kind, reason } of compoundRetries) {
+  // Keep every ARCH-9 approval. Rejected models reserve only their occupied footprint.
+  if (safety.assess(instance, bucket.model.rectangles)) continue;
+  bucket.accepted.push({ instance, row, kind });
+  recoveredByReason[reason]++;
+}
+const recovered = Object.values(recoveredByReason).reduce((sum, count) => sum + count, 0);
 const compoundArchetypes = [];
 let compoundActivated = 0, compoundAccepted = 0;
 for (const { model, candidates, accepted } of compoundBuckets.values()) {
@@ -688,7 +701,8 @@ for (const { model, candidates, accepted } of compoundBuckets.values()) {
 const previousRecords = instanceCount - legacyTall + activated + tallActivated;
 const residual = total - previousRecords;
 assert.equal(Object.values(compoundReasons).reduce((sum, n) => sum + n, 0), residual);
-const compoundCoverage = { residual, reasons: compoundReasons, safetyRejected: compoundSafety,
+const compoundCoverage = { residual, reasons: compoundReasons, boundingBoxRejected: compoundSafety,
+  recovered, recoveredByReason, additionalPercentagePointsFromRecovery: ratio(recovered, total),
   accepted: compoundAccepted, activated: compoundActivated, additionalPercentagePoints: ratio(compoundActivated, total) };
 console.log('ARCH-9', compoundCoverage);
 const activation = {
@@ -734,7 +748,7 @@ const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, '
 const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const engineSection = previousReport.match(/^## ARCH-3 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7 · ARCH-8 · ARCH-9)
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7 · ARCH-8 · ARCH-9 · ARCH-10)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
 500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
@@ -874,13 +888,19 @@ ${tallArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.stats.w.p50}
 | 이전 안전 검사 탈락(위 분류 제외) | ${compoundReasons.safety} |
 | 기타(볼록 외곽 포함) | ${compoundReasons.other} |
 
-정규화 모델 전체를 감싸는 Float32 MBR에 ARCH-4 검사를 적용했다. 모델의 빈 부분까지 검사 범위에 들어가므로, 도로 ${compoundSafety.road}동·랜드마크 ${compoundSafety.landmark}동·이웃 ${compoundSafety.building}동은 후보에서 제외했다. 신규 통과 ${compoundAccepted}동, 저장 ${compoundActivated}동(+${compoundCoverage.additionalPercentagePoints.toFixed(2)}%p). 파일 기준 총 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
+정규화 모델 전체를 감싸는 Float32 MBR에 ARCH-4 검사를 적용했을 때 도로 ${compoundSafety.road}동·랜드마크 ${compoundSafety.landmark}동·이웃 ${compoundSafety.building}동이 탈락했다. 이 검사를 통과한 ${compoundAccepted - recovered}동은 보존했다.
 
 | ID | 정규화 모델 | 형상 일치 | 안전 통과 | 저장 |
 | ---: | --- | ---: | ---: | ---: |
 ${compoundArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.safetyAccepted} | ${a.activatedAdditional} |`).join('\n')}
 
 생성 순서는 \`node scripts/cluster-buildings.mjs\`, \`blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_arch_models.py -- --arch9\`, \`node scripts/cluster-buildings.mjs\`이다.
+
+## ARCH-10 복합형 안전 검사 정밀화
+
+MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3개 사각형으로 재검사했다. 모든 사각형이 기존 도로 폭·랜드마크 여유·원본 이웃·앞서 승인한 인스턴스와 겹치지 않을 때만 저장한다. 각 사각형에 같은 Float32 변환을 적용하고 전체가 통과한 뒤 한꺼번에 색인한다.
+
+추가 통과 ${recovered}동(+${compoundCoverage.additionalPercentagePointsFromRecovery.toFixed(2)}%p). 최초 탈락 원인별 회복은 도로 ${recoveredByReason.road}동·랜드마크 ${recoveredByReason.landmark}동·이웃 ${recoveredByReason.building}동이다. 복합형 합계 ${compoundActivated}동, 전체 아카이브 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });

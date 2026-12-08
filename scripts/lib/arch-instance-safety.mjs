@@ -95,12 +95,9 @@ export function createInstanceSafety(exclusions) {
       indexConflictBounds(roads, { points, ...bounds(points) });
     }
   }
-  function assess(row) {
-    // Audit the exact Float32 transform stored in the generated file.
-    const { x, z, cos, sin, hw, hd } = instanceBox(row);
-    const points = corners(x, z, cos, sin, hw, hd);
-    const box = { x, z, cos, sin, hw, hd, ...bounds(points) };
-    if (hitsGrid(roads, box, row.offset)) return 'road';
+  function obstruction(box, id) {
+    const { x, z, cos, sin, hw, hd } = box;
+    if (hitsGrid(roads, box, id)) return 'road';
     for (const ex of landmarks) {
       if (ex.x1 <= box.x0 || ex.x0 >= box.x1 || ex.z1 <= box.z0 || ex.z0 >= box.z1) continue;
       if (ex.poly) {
@@ -112,8 +109,23 @@ export function createInstanceSafety(exclusions) {
         if (u * u + v * v < ex.radius ** 2) return 'landmark';
       }
     }
-    if (hitsGrid(buildings, box, row.offset)) return 'building';
-    addBuilding(points, row.offset);
+    if (hitsGrid(buildings, box, id)) return 'building';
+    return null;
+  }
+  function assess(row, rectangles = [[0, 1, 0, 1]]) {
+    // Use the archived Float32 transform, then map each occupied rectangle into world space.
+    const { x, z, cos, sin, hw, hd } = instanceBox(row);
+    const accepted = [];
+    for (const [x0, x1, z0, z1] of rectangles) {
+      const dx = (x0 + x1 - 1) * hw, dz = (z0 + z1 - 1) * hd;
+      const bx = x + dx * cos - dz * sin, bz = z + dx * sin + dz * cos;
+      const bw = (x1 - x0) * hw, bd = (z1 - z0) * hd;
+      const points = corners(bx, bz, cos, sin, bw, bd);
+      const reason = obstruction({ x: bx, z: bz, cos, sin, hw: bw, hd: bd, ...bounds(points) }, row.offset);
+      if (reason) return reason;
+      accepted.push(points);
+    }
+    for (const points of accepted) addBuilding(points, row.offset);
     return null;
   }
   return { addBuilding, addRoad, assess };
