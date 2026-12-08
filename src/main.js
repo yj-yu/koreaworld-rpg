@@ -1000,8 +1000,20 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
       zeroHitch.updateLabels(labels, camera, true);
     }
   }
+  // [BLDG-A5ca] 대조 촬영은 스트리밍이 끝난 화면이어야 한다: ensureInitial은 시작 링만 기다려 중거리 청크·간판이 촬영 뒤 프레임에 커밋되면
+  //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
+  //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
+  //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  let settled = 0;
+  for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
+    streamer.update(st.pos, null, true, camera);
+    streamer.flushCommits(0);
+    const s = streamer.stats(), z = s.zeroHitch;
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    if (settled < 2) await new Promise(r => setTimeout(r, 50));
+  }
   const ground = heightAt(x, z);
-  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut };
+  return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut, settled: settled > 1 };
 }
 function shotBlocked(x, z, eye) {
   const eyeY = heightAt(x, z) + eye;

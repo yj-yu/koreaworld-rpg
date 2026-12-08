@@ -2746,3 +2746,80 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 | 10 c65 | bldg-c | 외형 변경(한옥 골목 면 무창) | gw 동만 변경, Mid 불변(onRoad 없음), 컷 |
 | 11 a33 | bldg-a | 외형 변경(한옥 기와 담·1조각 담 허용) + a31 합본 | civic 항목 변화가 gw 동 주변만인지(4지점 이상 항목 집합 비교), 새 담 조각 충돌체에 `w`·`bx = b` 들어가는지, 기와 띠 지붕선·도로 침범 0 |
 - 공통: 적용 후 perf 게이트(상향 가드 기준), 바이트(예상 total 약 408,959B·워커 15,788B)는 통합 브랜치에서 리드가 재측정.
+
+## A5ca perf 'Avatar geometry/texture leak' 간헐 실패 — 원인 2개 특정 + v3 패치 (기준 main e693789d = c34946f2와 src 동일, 커밋 안 함)
+
+**결론: 아바타 누수 아님. 두 스냅샷 사이에 "이미 있던 것이 처음 GPU에 올라가는" 시점 차이 2종.** `renderer.info.memory`는 geometry를 첫 렌더 때, 텍스처를 첫 업로드 때 센다. 테스트(수정 안 함)는 렌더 → settleStreaming → memAvatar1 → 아바타 4회 → tick(4)·렌더 → memAvatar2 순서.
+
+계측 방법: 게이트 사본(`.agent-shots/a5ca/perf-a5ca.mjs`, 테스트 원본 무변경)에서 memAvatar1 직후 `addEventListener('dispose')`를 가로채 두 스냅샷 사이 처음 등록된 geometry/텍스처와 소유 객체를 출력.
+
+| 원인 | 증거(실패 회차) | 기전 | 수정 |
+|---|---|---|---|
+| ① geometry 146→148 | 추가 2개 = `Mesh < Group < chunk-streamer`(정점 22,796·948, Mid 청크 벽+1). shot 직후 inFlight 8·queued 24, 아바타 렌더 때 8·19·4 | `shot()`이 시작 링만 기다리고 끝남 → 아바타 구간의 settleStreaming이 청크 수십 개 커밋, 그중 시야 안 것이 렌더 없이 memAvatar1을 지나 다음 렌더에 등록 | `shot()` 끝에 스트리밍 정지 대기 |
+| ② texture 54→55 | 추가 = 2×1500 DataTexture, 소유 = 전봇대 InstancedMesh(`Mesh < Scene`, count 7, 스냅샷1에 이미 존재). 아바타 뼈 텍스처 16×16 9개는 새 9개 등록·옛 9개 해제로 상쇄 | `setMorphAt(0)`이 만든 morph DataTexture는 version 0 → warm 첫 렌더에 바인딩만 되고 업로드 안 됨. 첫 배치(rebuild, 프레임 예산) 때 `needsUpdate` → 그 뒤 렌더에서 첫 업로드(+1). 배치가 스냅샷 사이에 끝나면 실패 | 생성 직후 `needsUpdate = true`(warm 첫 렌더에 업로드 — A5o 의도대로) |
+
+경과: v1(대기 조건 3큐) → geometry 해결, texture 2/3 실패. v2(+signQueue·pendingDisposals, 리드 배치 perf 중) → texture 1/3 실패. 계측 5회 중 실패 회차에서 범인 = 전봇대 morph 텍스처(간판 캔버스 아님).
+
+**최종 v3 패치**
+- `.agent-shots/a5ca/a5ca-shot-settle-v3.patch`: 깨끗한 c34946f2에 적용. 내용:
+  - `src/main.js` `shot()`: 끝에 정지 대기를 넣음. 매 반복 `streamer.update(강제)`(지연 간판 복구 요청은 update에서만 나감) → `flushCommits(0)`. inFlight·queued·commitQueueLen·signQueue·pendingDisposals·signFetching 모두 0을 연속 2회 보면 끝. 실제 경과 8초 상한(`performance.now`), 상한에 걸리면 반환값에 `settled: false`. Q23 P1·P2 반영.
+  - `src/streamer.js` `stats().zeroHitch.signFetching`: 다운로드 중 지연 간판 수.
+  - `src/street-props.js:142` `setMorphAt(0, mo).morphTexture.needsUpdate = true`.
+- `.agent-shots/a5ca/a5ca-v2-to-v3.patch`: v2가 이미 들어간 현재 작업 트리용 증분. `git apply --check` 통과.
+- perf-static(같은 계산): totalJS 409,059 / 409,600B(여유 541B, v3 전체 +약 280B), 워커 15,795B(무변경), entry 43,818B, bootJS 219,287B. audit-conflicts 0. 워커 무변경이라 worker-geometry 생략.
+- 전체 perf: 정책에 따라 리드 push 배치 1회. v3 자체는 계측 사본으로 아직 안 돌림 — 그 1회가 텍스처로 떨어지면 재확인.
+
+**같은 판정·상수·변수를 공유하는 다른 기능**
+- `__game.shot()` 호출처: `scripts/audit-streetview.mjs`(거리뷰 대조 — 촬영당 최대 8초 늘 수 있음, 대신 미완 스트리밍 촬영 없음), perf 게이트의 세스나 이륙·거리뷰 촬영 단계(draw call 측정 `callsShot` — v1에서 124, 상한 220), CLAUDE.md §4 콘솔 사용. 반환값 필드 `settled` 추가(기존 필드 불변).
+- `stats()` 소비처: perf 게이트 `streamingIdle`(새 필드 안 읽음), HUD/디버그. `signFetching`은 근접 청크 수만큼 순회(촬영·stats 호출 때만).
+- morph `needsUpdate` 한 줄 공용부: 전봇대(`tr`, 1500행)·골목 화분(`tub`, 2000행)·동 번호(`mo` 11개, 800행) 세 레이어 모두 생성 직후 첫 렌더에 업로드(전엔 첫 배치 뒤). 텍스처 수·VRAM 총량은 같고 업로드 시점만 앞당김. 렌더 결과 불변(rebuild가 다시 needsUpdate).
+- 별건(A5by): 같은 계측에서 락 아래 비행은 cpuMax 0.6ms·스파이크 0(v1 fix-2). 이전 스파이크는 머신 부하 영향.
+
+## A5cb A5ca v3를 origin/main 5b6e7de2 기준으로 재작성 + 축약 짝 (사본, 커밋 안 함)
+
+5b6e7de2에는 v2만 들어 있다(`settled`·morph `needsUpdate` 없음). v2→v3 증분을 그대로 얹으면 totalJS +69B → 409,659B로 가드 초과(여유 10B). v3 루프를 줄이고 출력 동일 축약을 짝으로 붙였다.
+
+- 패치: `.agent-shots/a5ca/a5cb-v3-on-5b6e7de2.patch`. 5b6e7de2에 `git apply --check` 통과. main.js·streamer.js·street-props.js, +14/−21줄.
+- **v3 본체**(동작은 A5ca v3와 같음):
+  - `shot()` 정지 대기 루프를 짧게 씀. 6개 큐 개수의 합이 0인 상태를 연속 2회 보면 끝. 실제 경과 8초 상한, 반환 `settled: settled > 1`.
+  - `stats().zeroHitch.signFetching`.
+  - 전봇대 등 morph 텍스처 `needsUpdate`.
+- **축약 짝**(출력 동일): `stats()`에서 저장소 어디서도 안 읽는 필드 제거.
+  - 제거한 필드: `hlodMasked`, `hlodVisible`, `zeroHitch.maxUploadBytesCap`, `zeroHitch.p50CommitMs`, `activeJobs`, `zeroHitch.lastUploadBytes`.
+  - 읽는 곳이 없어 같이 지움: 변수 `lastUploadBytes`(대입·리셋만 있었음), HLOD `maskedCount` 카운터와 getter(위 두 필드만 썼음).
+  - 확인 범위: src·tests·scripts 전역 grep. stats 전체 객체는 테스트 오류 메시지 JSON과 `environment.js` `latestPerf.chunks`에만 쓰이고, 이 이름들을 읽는 곳은 없다.
+- 바이트(perf-static):
+
+  | | 값 |
+  |---|---:|
+  | 5b6e7de2 기준 | 409,590B |
+  | 패치 후 totalJS | 409,591B / 409,600B (여유 9B) |
+  | 부위별: v3 루프·반환 | +30B (v2 대비) |
+  | 부위별: signFetching | +21B |
+  | 부위별: needsUpdate | +6B |
+  | 부위별: 축약 | 약 −56B |
+  | 워커 | 15,702B (무변경) |
+
+  audit-conflicts 0. 워커 무변경.
+- 같은 판정·상수·변수를 공유하는 다른 기능: A5ca 목록과 같다. 추가로 HLOD `setChunkMasked`·`isChunkMasked`는 카운터만 빠지고 마스킹 동작은 무변경. perf 게이트가 읽는 stats 필드(`maxActiveJobs`·`terrainCached`·`abortedFetches`·`maxUploadBytes`·`p95CommitMs` 등)는 유지.
+- 전체 perf: 메인 스레드 런타임 변경이라 리드 push 배치에서 1회.
+
+## A5cc B71 짝 축약 — zero-hitch 죽은 코드 제거 −504B (기준 5b6e7de2 + A5cb, 사본, 커밋 안 함)
+
+- 패치: `.agent-shots/a5cc-shrink.patch`. `src/zero-hitch.js`만, −107줄. A5cb와 파일이 겹치지 않아 5b6e7de2에 단독으로도, A5cb와 함께도 `git apply --check` 통과.
+- 제거한 것:
+  - `zeroHitch.createCommitScheduler`(74줄, 옛 커밋 스케줄러 — 지금은 streamer `flushCommits`가 대신함), `zeroHitch.scoreChunk`, `zeroHitch.chunkInFrustum`(scoreChunk만 썼음).
+  - 이 셋만 쓰던 `_box`·`_minV`·`_maxV`.
+  - 반환 객체의 세 항목.
+- 출력 동일 근거:
+  - src·tests·scripts 전역 `grep -w` 결과, 세 이름은 zero-hitch.js 안의 정의·반환 객체에만 있다. 외부 호출, 구조분해, 테스트 사용 모두 없음.
+  - perf-budget이 zero-hitch를 언급하는 곳은 boot 청크 파일명 필터(212행)와 로그 문자열뿐이다. `zeroHitch.info`·`initTexture`·`prewarmShaders`·`updateLabels`·`cullChunkDetails`·`updateFrustum`·`disposeObject3D`·`createPlaceLabels`는 유지.
+  - `updateFrustum`이 계산하는 `_frustum`·`_camPos`는 라벨(updateLabels)이 계속 사용.
+- 바이트(perf-static): 5b6e7de2+A5cb 409,591B → **409,087B (−504B, 여유 513B)**. 워커 15,702B 무변경. audit-conflicts 0. 워커 무변경이라 worker-geometry 생략.
+- 같은 판정·상수·변수를 공유하는 다른 기능: `updateFrustum`/`_frustum`(라벨 시야 판정, streamer 2124행 호출)은 무변경. `CHUNK_SIZE`는 `cullChunkDetails`가 계속 사용. streamer의 자체 청크 점수·프레임 예산 커밋은 원래 이 함수들을 쓰지 않았다.
+- 검토했지만 넣지 않은 후보:
+  - streamer `disposePbrTextures`(외부 사용 0, 약 50줄): 금지 영역인 streamer 텍스처 코드라 제외. 리드 승인 시 추가 축약 가능.
+  - `arch()` 진단: ARCH 루프 영역이라 제외.
+  - `__game`의 미사용 멤버 16개(ensureFleet 등): 다른 에이전트 임시 스크립트·콘솔에서 쓸 수 있고 gzip 절감도 작아 제외.
+  - `isLowSpec` 람다 5중복 통합: 약 15B 예상, 보류.
+- 실수 기록: zero-hitch 단위 테스트를 찾으려던 루프가 `tests/perf-budget.mjs`를 perf-run.sh·락 없이 한 번 실행했다. 즉시 rc=1로 끝났고(브라우저 단계 전 종료로 보임) 남은 프로세스는 없다. 재실행하지 않았다.

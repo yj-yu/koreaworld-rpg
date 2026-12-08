@@ -61,7 +61,10 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
       const mask = new Uint8Array(Math.ceil(v.getUint16(14, true) / 8)), inst = new Float32Array(n * 12), bis = new Uint16Array(n);
       for (let k = 0; k < n; k++) {
         const o = 48 + k * 28, id = v.getUint16(o + 24, true), bi = v.getUint16(o + 26, true), yaw = v.getFloat32(o + 8, true);
-        const pal = sty[id]?.facadePaletteSrgb, c = pal ? SRGB(pal[(Math.imul(bi + 1, 2654435761) >>> 28) % pal.length]) : [0.7, 0.7, 0.68];
+        const h1 = Math.imul(bi + 1, 2654435761) >>> 0, h2 = Math.imul(bi + 17, 2246822519) >>> 0;
+        const pal = sty[id]?.facadePaletteSrgb, base = pal ? SRGB(pal[(h1 >>> 24) % pal.length]) : [0.7, 0.7, 0.68];
+        const lum = 0.88 + ((h2 & 0xff) / 255) * 0.24, warm = (((h2 >>> 8) & 0xff) / 255 - 0.5) * 0.07;
+        const c = [Math.min(1, Math.max(0.02, base[0] * lum * (1 + warm))), Math.min(1, Math.max(0.02, base[1] * lum)), Math.min(1, Math.max(0.02, base[2] * lum * (1 - warm)))];
         mask[bi >> 3] |= 1 << (bi & 7); bis[k] = bi;
         // y = NaN: 지반(DEM)은 청크 커밋 뒤 flush에서 샘플링
         inst.set([v.getFloat32(o, true), NaN, v.getFloat32(o + 4, true), Math.cos(yaw), Math.sin(yaw), v.getFloat32(o + 12, true), v.getFloat32(o + 16, true), v.getFloat32(o + 20, true), id, ...c], k * 12);
@@ -77,11 +80,11 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
           ob?.call(mat, s, r);
           s.vertexShader = s.vertexShader
             .replace('#include <common>', '#include <common>' + NL + 'attribute vec2 aArch;' + NL + '#ifdef USE_BATCHING' + NL + '#define AM batchingMatrix' + NL + '#else' + NL + '#define AM instanceMatrix' + NL + '#endif')
-            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + NL + 'if ( aArch.x > 0.5 ) objectNormal.y *= length( AM[1].xyz );')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'if ( aArch.x > 0.5 ) transformed.y = 1.0 + transformed.y / length( AM[1].xyz );')
+            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + NL + 'if ( aArch.x > 0.5 && aArch.x < 1.5 ) objectNormal.y *= length( AM[1].xyz );')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'if ( aArch.x > 0.5 && aArch.x < 1.5 ) transformed.y = 1.0 + transformed.y / length( AM[1].xyz );')
             .replace('#include <fog_vertex>', '#include <fog_vertex>' + NL + VERT);
         };
-        mat.customProgramCacheKey = () => 'arch3-batch-v4';
+        mat.customProgramCacheKey = () => 'arch3-batch-v5';
       }
       const want = [];
       const geoOf = key => { // 지오메트리 지연 로드 → BatchedMesh 지오메트리 ID(없으면 undefined)
@@ -89,7 +92,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
           models.set(key, null);
           const id = parseInt(key);
           (key === 'box' ? Promise.resolve({ body: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0) }) : loadGlbGeometries(assetUrl(`models/arch/${key}.glb`)))
-            .then(g => { if (g.body) { models.set(key, geo([[g.body, 0], [g.roof, 1]], sty[id]?.floorHeightM)); onModel(); } }).catch(() => {});
+            .then(g => { if (g.body) { models.set(key, geo([[g.body, 0], [g.roof, 1], [g.detail, 2]], sty[id]?.floorHeightM)); onModel(); } }).catch(() => {});
         }
         const G = models.get(key);
         if (G && !gid.has(key) && bm) {

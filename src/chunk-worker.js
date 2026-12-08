@@ -6,39 +6,34 @@ import {
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
   unpackRoofIndex, COVER_COL, groundMottle, rnd, procGlass, // [BLDG-C21b] rnd·procGlass는 chunk-format 공용(HLOD 후처리와 같은 판정) · [BLDG-A5bv] 병합: ROOF_PALETTE는 main JS-DIET-W대로 init 메시지로
 } from './chunk-format.js';
-const { min, max, hypot, round, abs, floor, ceil, cos, sin, atan2, PI } = Math;
-const clamp = (v, a, b) => max(a, min(b, v));
+const { min, max, hypot, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos, atan2, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)); // [BLDG-A36b] sin·cos 추가(같은 내장 함수) // [BLDG-A5be] Math 별칭(출력 동일, gzip 절감 — floor는 지역 변수 floor와 겹쳐 fl 사용). 이 파일에서 min·max·hypot·round·abs·fl·ceil을 지역 이름으로 쓰지 말 것
 // [JS-DIET-W] 옥상 팔레트는 chunk-format.js 단일 출처를 메인이 init 메시지로 전달 (워커 번들 중복 제거)
 let ROOF_PALETTE = [];
+let BLDG_COL = [];
 let G = null;
 let OV = null;
 let activeTiles = [];
 let hanBR = [];
 
-function setHanBridges(packed) {
-  hanBR = (packed || []).map(a => {
-    const [, w, x1, z1, ux, uz, sw0, sw1] = a;
-    let s0 = sw0, s1 = sw1;
-    for (let i = 8; i + 6 < a.length; i += 7) { s0 = min(s0, a[i + 1]); s1 = max(s1, a[i + 5]); }
-    const hw = w * 0.5 + 80, xs = [], zs = [];
-    for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s - uz * o); zs.push(z1 + uz * s + ux * o); }
-    return [min(...xs), max(...xs), min(...zs), max(...zs), w * 0.5, x1, z1, ux, uz, sw0 - 5, sw1 + 5, s0, s1];
-  });
+function bboxTouchesHanBridges(x0, z0, x1, z1) {
+  for (const b of hanBR) if (!(x1 < b.x0 || x0 > b.x1b || z1 < b.z0 || z0 > b.z1b)) return true;
+  return false;
 }
-const bboxTouchesHanBridges = (x0, z0, x1, z1) => hanBR.some(b => !(x1 < b[0] || x0 > b[1] || z1 < b[2] || z0 > b[3]));
 function hitHan(x, z, water, tol) {
-  return hanBR.some(([x0, x1b, z0, z1b, hw, x1, z1, ux, uz, w0, w1, s0, s1]) => {
-    if (x < x0 || x > x1b || z < z0 || z > z1b) return false;
-    const px = x - x1, pz = z - z1, s = px * ux + pz * uz;
-    return s >= (water ? w0 : s0) && s <= (water ? w1 : s1) && abs(pz * ux - px * uz) <= hw + tol;
-  });
+  for (const b of hanBR) {
+    if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b) continue;
+    const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz;
+    if (s >= (water ? b.sw0 - 5 : b.s0) && s <= (water ? b.sw1 + 5 : b.s1) && abs(px * b.nx + pz * b.nz) <= b.w * 0.5 + tol) return true;
+  }
+  return false;
 }
-function splitPolylineOutsideHanWater(pts) {
+const inHanWater = (x, z) => hitHan(x, z, 1, 80);
+function splitPolylineOutsideHanWater(pts, step = 8) {
   const runs = []; let run = [];
-  const push = (x, z) => { if (hitHan(x, z, 1, 80)) { if (run.length > 1) runs.push(run); run = []; } else run.push([x, z]); };
-  push(...pts[0]);
+  const push = (x, z) => { if (inHanWater(x, z)) { if (run.length > 1) runs.push(run); run = []; } else run.push([x, z]); };
+  push(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], m = max(1, ceil(hypot(bx - ax, bz - az) / 8));
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], m = max(1, ceil(hypot(bx - ax, bz - az) / step));
     for (let k = 1; k <= m; k++) push(ax + (bx - ax) * k / m, az + (bz - az) * k / m);
   }
   if (run.length > 1) runs.push(run);
@@ -46,7 +41,7 @@ function splitPolylineOutsideHanWater(pts) {
 }
 
 function triH(H, n, fx, fz) {
-  const i = floor(fx), j = floor(fz), u = fx - i, v = fz - j;
+  const i = fl(fx), j = fl(fz), u = fx - i, v = fz - j;
   const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
   return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
 }
@@ -132,8 +127,8 @@ class GeoBuf {
     const P = this.p, i = a * 3, j = b * 3, k = c * 3;
     const ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2];
     const bx = P[k] - P[i], by = P[k + 1] - P[i + 1], bz = P[k + 2] - P[i + 2];
-    const flip = (ay * bz - az * by) * nx + (az * bx - ax * bz) * ny + (ax * by - ay * bx) * nz < 0;
-    this.i.push(a, flip ? c : b, flip ? b : c);
+    const f = (ay * bz - az * by) * nx + (az * bx - ax * bz) * ny + (ax * by - ay * bx) * nz < 0;
+    this.i.push(a, f ? c : b, f ? b : c);
   }
   q(a, b, c, d, nx, ny, nz) { this.tri(a, b, c, nx, ny, nz); this.tri(a, c, d, nx, ny, nz); }
   pack(transfers) {
@@ -144,14 +139,14 @@ class GeoBuf {
   }
 }
 
-const lin = c => c.map(v => v ** 2.2);
+const lin = c => c.map(v => v ** 2.2), mul = (c, k) => c.map(v => v * k);
 const pal = s => s.split(' ').map(x => [+x.slice(0, 2) / 100, +x.slice(2, 4) / 100, +x.slice(4) / 100]);
 const GLASS = pal('627486 557074 505460 788286 425672');
 const SIGN = pal('851816 163878 125832 957210 959386 929292 323336');
 const WALL = [
   '848278 767266 888682',
   '949389 908986 918882 868890',
-  '664031 796048 847869 898680 685447 918880 563024 624033 685038',
+  '664031 796048 847869 898680 685447 918983 563024 624033 685038',
   '747882 848484 667278 888477',
   '725244 828076 767266',
   '888682 745344',
@@ -165,16 +160,7 @@ const [SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, AC_COL] = pal('66
 const GABLE_COL = pal('304052 444546').map(lin);
 const TANK_COL = pal('788082 254570 456550 254570 888885').map(lin);
 
-// [JS-DIET-W] 랜드마크·광장·캠퍼스 수목 제외 원은 public/data/landmark-tree-clear.json으로 이전 — init 시 1회 로드(ready 전 완료, 빌드 결과 동일)
 let LM_TREE_CLEAR = [];
-const setTreeClear = d => {
-  LM_TREE_CLEAR = (d?.circles || []).map(([lat, lon, r]) => [
-    (lon - 126.9780) * (111320 * cos(37.5665 * PI / 180)),
-    -(lat - 37.5665) * 110950,
-    r * r,
-  ]);
-};
-
 const inLandmarkPlaza = (x, z) => LM_TREE_CLEAR.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
 
 // [T47] 단색 세로 사각면: (xa,za)→(xb,zb) 변을 y0~y1로 세움, 무창 텍셀(0.06). d 생략 시 버퍼 기본 detail
@@ -183,21 +169,24 @@ function quad(B, V, nx, ny, nz, r, g, b, d) {
   const I = V.map(([x, y, z, u, w]) => B.v(x, y, z, nx, ny, nz, r, g, b, u, w, d));
   if (V[3]) B.q(I[0], I[1], I[2], I[3], nx, ny, nz); else B.tri(I[0], I[1], I[2], nx, ny, nz);
 }
-function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d, u1, v0, v1 = v0, u0) { // [T57] 선택 UV(u0..u1 × v0..v1)
-  const a = B.v(xa, y0, za, nx, 0, nz, r, g, b, u0, v0, d), c = B.v(xb, y0, zb, nx, 0, nz, r, g, b, u1, v0, d);
-  B.q(a, c, B.v(xb, y1, zb, nx, 0, nz, r, g, b, u1, v1, d), B.v(xa, y1, za, nx, 0, nz, r, g, b, u0, v1, d), nx, 0, nz);
+function wq(B, xa, za, xb, zb, y0, y1, nx, nz, r, g, b, d, u1, v0, v1 = v0, u0) {
+  B.q(B.v(xa, y0, za, nx, 0, nz, r, g, b, u0, v0, d), B.v(xb, y0, zb, nx, 0, nz, r, g, b, u1, v0, d), B.v(xb, y1, zb, nx, 0, nz, r, g, b, u1, v1, d), B.v(xa, y1, za, nx, 0, nz, r, g, b, u0, v1, d), nx, 0, nz);
 }
-
-// (ux,uz): 폭 w 방향 단위 벡터(기본 x축). d는 그에 수직(v=(-uz,ux)) 방향 — [T40] 회전 옥탑·[M5B-2] 교각 공용
 function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0, det) {
   const vx = -uz, vz = ux, hw = w / 2, hd = d / 2, y1 = y + h;
   const X = (a, b) => cx + a * ux + b * vx, Z = (a, b) => cz + a * uz + b * vz;
   for (const [la, lb, ma, mb, nx, nz] of [[-hw, hd, hw, hd, vx, vz], [hw, hd, hw, -hd, ux, uz], [hw, -hd, -hw, -hd, -vx, -vz], [-hw, -hd, -hw, hd, -ux, -uz]])
-    wq(B, X(la, lb), Z(la, lb), X(ma, mb), Z(ma, mb), y, y1, nx, nz, c[0], c[1], c[2], det);
-  const cp = (cy, ny, f) => quad(B, [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [X(a, b), cy, Z(a, b)]), 0, ny, 0, ...c.map(v => v * f), det);
+    wq(B, X(la, lb), Z(la, lb), X(ma, mb), Z(ma, mb), y, y1, nx, nz, ...c, det);
+  const cp = (cy, ny, f) => quad(B, [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [X(a, b), cy, Z(a, b)]), 0, ny, 0, ...mul(c, f), det);
   cp(y1, 1, 0.8);
   if (det < 0) cp(y, -1, 0.56);
 }
+
+
+// [BLDG-C] 옥상 난간(파라펫, 절차적 추정): 외벽 변 하나에 높이 1m·두께 0.15m 낮은 벽 — 바깥면(외벽 연장)·안쪽면 (변마다 독립 오프셋, 볼록 모서리는 겹쳐 닫힘)
+// 충돌: 변마다 얇은 띠(top=옥상+1, bx/bz=소속 건물 식별)를 넣어 옥상 보행자가 테두리에서 막힘. 착지(roofAt step 0.6)는 띠를 옥상으로 고르지 않음
+// [BLDG-C3] 측면 외부 계단은 제거(리뷰 important 3: 차도·이웃 건물 침범 → 검사 코드 대비 worker 15KB 가드 여유 부족, 거리에서 잘 안 보여 우선순위 최하)
+// [BLDG-C7] 본체는 지연 배치(DQ) 클로저 안으로 옮김(인자 목록 바이트 절감) — 아래 외벽 변 루프의 [BLDG-C] 줄 참고
 
 // [T33] 점 (x,z)가 다각형 안이고 모든 변에서 m 이상 떨어져 있는지
 function insideWithMargin(P, n, x, z, m) {
@@ -207,18 +196,18 @@ function insideWithMargin(P, n, x, z, m) {
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
     if (segDist(x, z, xi, zi, xj, zj) < m) return false;
   }
-  return inside;
+  return inside; // [BLDG-A5bv] 병합: main 형태(main은 pointInPoly = insideWithMargin(…, 0) — 통합본 꼬리 pointInPoly 호출은 무한 재귀, A5aq 보정 1)
 }
 
-// [BLDG-A5] 25m 격자 색인 공용(도로 선분·건물 풋프린트): a(ax,az,bx,bz,item,pad) 후 g(x,z) → 그 칸 항목 배열(삽입 순)
+// [BLDG-A5] 25m 격자 색인 공용(도로 선분·건물 풋프린트): add(bbox, item) 후 at(x,z) → 그 칸 항목 배열(삽입 순)
 function grid25() {
-  const m = {}, f = x => floor(x / 25);
+  const m = {}, f = x => fl(x / 25);
   return {
-    a(ax, az, bx, bz, o, p = 0) {
+    add(ax, az, bx, bz, o, p = 0) {
       for (let i = f(min(ax, bx) - p); i <= f(max(ax, bx) + p); i++)
         for (let j = f(min(az, bz) - p); j <= f(max(az, bz) + p); j++) (m[i * 100003 + j] ||= []).push(o);
     },
-    g: (x, z) => m[f(x) * 100003 + f(z)] || [],
+    at: (x, z) => m[f(x) * 100003 + f(z)] || [],
   };
 }
 
@@ -229,7 +218,9 @@ function segDist(x, z, ax, az, bx, bz) {
   return hypot(x - ax - t * dx, z - az - t * dz);
 }
 
-const sl = (P, i) => hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+const yAt = (Y, i, x, z) => Array.isArray(Y) ? Y[i] : heightAt(x, z) + Y;
+
+const sl = (P, i) => hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); // [BLDG-A5g] 폴리라인 i번째 선분 길이(도로 리본·단면·고가 공용)
 function segN(P, i) {
   const a = P[i ? i - 1 : 0], b = P[i + 1 < P.length ? i + 1 : i];
   const dx = b[0] - a[0], dz = b[1] - a[1], L = hypot(dx, dz) || 1;
@@ -242,26 +233,19 @@ function ribbon(B, P, w, dy, col, off, uvS = 0, det = 0, loc = false, jFn = null
   let prev = -1, arc = 0;
   for (let i = 0; i < P.length; i++) {
     if (i) arc += sl(P, i);
-    const [nx, nz] = segN(P, i), [px, pz] = P[i];
-    let row0 = -1;
+    const [nx, nz] = segN(P, i), [px, pz] = P[i], row0 = B.p.length / 3;
     for (let k = 0; k <= cols; k++) {
-      const frac = 1 - 2 * k / cols, d = off + hw * frac;
-      const vx = px + nx * d, vz = pz + nz * d;
-      const gV = jFn ? jFn(vx, vz, i) : (det >= 10 ? 1 : col[1]);
-      const u = loc ? (det === 1 ? (1 + frac * (uvS > 0 ? 1 : -1)) * hw : hw * frac * uvS) : (uvS ? vx * uvS : 0.06);
-      const v = loc ? arc * abs(uvS) : (uvS ? vz * uvS : 0.06);
-      const vi = B.v(vx, arrY ? dy[i] : heightAt(vx, vz) + dy, vz, 0, 1, 0, col[0], gV, col[2], u, v, det);
-      if (k === 0) row0 = vi;
+      const frac = 1 - 2 * k / cols, d = off + hw * frac, vx = px + nx * d, vz = pz + nz * d;
+      B.v(vx, yAt(dy, i, vx, vz), vz, 0, 1, 0, col[0], jFn ? jFn(vx, vz, i) : det >= 10 ? 1 : col[1], col[2],
+        loc ? det === 1 ? (1 + frac * (uvS > 0 ? 1 : -1)) * hw : hw * frac * uvS : uvS ? vx * uvS : 0.06,
+        loc ? arc * abs(uvS) : uvS ? vz * uvS : 0.06, det);
     }
-    if (prev >= 0) for (let k = 0; k < cols; k++) {
-      const a = prev + k, c = row0 + k;
-      B.q(a + 1, c + 1, c, a, 0, 1, 0);
-    }
+    if (prev >= 0) for (let k = 0; k < cols; k++) B.q(prev + k + 1, row0 + k + 1, row0 + k, prev + k, 0, 1, 0);
     prev = row0;
   }
 }
 
-// [BLDG-A5b] 다각형 P 꼭짓점을 높이 y 수평 삼각판(법선 ±y, 무창 텍셀)으로 추가 — 지붕·캐노피 판 공용
+// [BLDG-A5b] 다각형 P 꼭짓점을 높이 y 수평 정점(법선 ±y, 무창 텍셀)으로 추가하고 첫 정점 번호 반환 — 지붕·캐노피 판 공용
 function cap(B, P, y, ny, c, d, T = earcut(P, null, 2)) {
   const o = B.p.length / 3;
   for (let i = 0; i < P.length >> 1; i++) B.v(P[i * 2], y, P[i * 2 + 1], 0, ny, 0, ...c, 0.06, 0.06, d);
@@ -270,31 +254,31 @@ function cap(B, P, y, ny, c, d, T = earcut(P, null, 2)) {
 }
 
 function extrude(B, P, ys, prof, col, det = -1) {
-  const arrY = Array.isArray(ys);
   for (let e = 0; e + 1 < prof.length; e++) {
     const [oa, ya] = prof[e], [ob, yb] = prof[e + 1];
     const dO = ob - oa, dY = yb - ya, pl = hypot(dO, dY) || 1, no = -dY / pl, ny = dO / pl;
     let prev = -1, arc = 0;
     for (let i = 0; i < P.length; i++) {
       if (i) arc += sl(P, i);
-      const [nx, nz] = segN(P, i), [px, pz] = P[i];
+      const [nx, nz] = segN(P, i), px = P[i][0], pz = P[i][1];
       const fnx = nx * no, fnz = nz * no, sh = 0.72 + 0.16 * ny + 0.10 * abs(fnx);
-      const V = (o, y, u) => { const x = px + nx * o, z = pz + nz * o; return B.v(x, (arrY ? ys[i] : heightAt(x, z) + ys) + y, z, fnx, ny, fnz, ...col.map(v => v * sh), u, arc, det); };
+      const V = (o, y, u) => { const x = px + nx * o, z = pz + nz * o; return B.v(x, yAt(ys, i, x, z) + y, z, fnx, ny, fnz, ...mul(col, sh), u, arc, det); }; // [BLDG-A5g] 단면 두 끝 정점 · main: 끝점별 지면 높이
       const va = V(oa, ya, 0), vb = V(ob, yb, 1);
-      if (prev >= 0) B.q(prev + 1, vb, va, prev, fnx, ny, fnz);
+      if (prev >= 0) B.q(prev, prev + 1, vb, va, fnx, ny, fnz);
       prev = va;
     }
   }
 }
 
 function rbtIsland(B, cx, cz, r0, roadY) {
-  const r1 = max(0.8, r0 - 0.55), cs = [...Array(33)].map((_, i) => { const a = i * 6.283185 / 32; return [cos(a), sin(a)]; });
-  extrude(B, cs.map(([c, s]) => [cx + c * r0, cz + s * r0]), roadY, [[0, 0], [0.05, 0.23], [0.55, 0.25]], CURB);
+  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [], pt = (i, r, a = i * 6.283185 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r]; // [BLDG-A36] 링 점 공용(같은 각도식, X24 7위)
+  for (let i = 0; i <= N; i++) ring.push(pt(i, r0));
+  extrude(B, ring, roadY, [[0, 0], [0.05, 0.23], [0.55, 0.25]], CURB);
   const ctr = B.v(cx, heightAt(cx, cz) + roadY + min(0.85, 0.38 + r1 * 0.04), cz, 0, 1, 0, ...TURF, 0.06, 0.06, -1);
   let prev = -1;
-  for (const [c, s] of cs) {
-    const x = cx + c * r1, z = cz + s * r1;
-    const v = B.v(x, heightAt(x, z) + roadY + 0.24, z, 0, 1, 0, ...TURF.map(v => v * 0.88), 0.06, 0.06, -1);
+  for (let i = 0; i <= N; i++) {
+    const [x, z] = pt(i, r1);
+    const v = B.v(x, heightAt(x, z) + roadY + 0.24, z, 0, 1, 0, ...mul(TURF, 0.88), 0.06, 0.06, -1);
     if (prev >= 0) B.tri(ctr, v, prev, 0, 1, 0);
     prev = v;
   }
@@ -302,6 +286,7 @@ function rbtIsland(B, cx, cz, r0, roadY) {
 
 function buildViaduct(B, P, ys, w, c, isNear, onGround) {
   const hw = w * 0.5, bw = hw * 0.64;
+  // [BLDG-A5g] 양쪽 가장자리 두께 t 벽(y0~y1) 공용 — 연석·방음벽 같은 식·같은 순서
   const rail = (P, ys, t, y0, y1, col, d) => { for (const s of [1, -1]) { const a = s > 0 ? hw - t : -hw, b = s > 0 ? hw : -(hw - t); extrude(B, P, ys, [[a, y0], [a, y1], [b, y1], [b, y0]], col, d); } };
   extrude(B, P, ys, [[hw, 0], [hw, -0.48], [bw, -1.38], [-bw, -1.38], [-hw, -0.48], [-hw, 0]], CONC);
   rail(P, ys, 0.36, 0, 0.98, CURB);
@@ -309,7 +294,7 @@ function buildViaduct(B, P, ys, w, c, isNear, onGround) {
   if (c === 0) {
     const sp = [], sy = [];
     for (let i = 0; i < P.length; i++) if (ys[i] - heightAt(...P[i]) > 2.6) { sp.push(P[i]); sy.push(ys[i]); }
-    if (sp.length >= 2) rail(sp, sy, 0.1, 0.98, 3.05, BARR, -2);
+    if (sp.length > 1) rail(sp, sy, 0.1, 0.98, 3.05, BARR, -2);
   }
   let acc = 0, nextP = 18;
   for (let i = 1; i + 1 < P.length; i++) {
@@ -331,7 +316,6 @@ function buildViaduct(B, P, ys, w, c, isNear, onGround) {
 
 const pointInPoly = (x, z, P) => insideWithMargin(P, P.length >> 1, x, z, 0);
 
-// Dobongsan Line 1 canopies & Line 7 platform hall
 function buildPlatformCanopy(B, P, z0, z1, ground, clearance, winding, coll, detailed) {
   const roofY = ground + clearance, rc = lin(clearance === 4 ? [0.57, 0.62, 0.65] : [0.67, 0.72, 0.74]), n = P.length >> 1;
   const T = cap(B, P, roofY + 0.3, 1, rc); cap(B, P, roofY, -1, rc, undefined, T);
@@ -360,7 +344,6 @@ function buildPlatformCanopy(B, P, z0, z1, ground, clearance, winding, coll, det
   }
 }
 
-// [T30] 기본 건물 외벽 디테일 상수 (Near LOD 전용)
 const COPING_H = 0.9, COPING_TONE = 1.12, AO_H = 3.2, AO_BASE = 0.62, PILOTI_P = 0.5, HIP_P = 0.3, BALC_H = 1.2, SLAB_ASPECT = 1.8, ROOFTOP_AC_P = 0.35;
 
 // [BLDG-B] 중심 (x,z), 축 (ux,uz) 방향 반폭 a · 수직 반깊이 b 회전 사각형 꼭짓점 [x0,z0,…] (4점)
@@ -379,20 +362,20 @@ function buildChunkMesh(buf, lod, skip) {
   for (const r of ch.roads) {
     const pts = [], f = r.flags;
     for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]);
-    const base = { c: r.c, w: r.w, br: !!(f & RFLAG_BRIDGE), o: !!(f & RFLAG_ONEWAY), u: !!(f & RFLAG_BUSLANE) };
+    const base = { c: r.c, w: r.w, b: !!(f & RFLAG_BRIDGE), o: !!(f & RFLAG_ONEWAY), u: !!(f & RFLAG_BUSLANE) };
     if (maskHan && r.c !== 8 && pts.length > 1) for (const run of splitPolylineOutsideHanWater(pts)) ways.push({ ...base, pts: run });
     else ways.push({ ...base, pts });
   }
   if (isNear) ways.forEach((r, wi) => {
     if (r.c > 7) return;
-    const P = r.pts, hw = r.w * 0.5, pad = hw + (r.c <= 4 && !r.br ? 14 : 2);
+    const P = r.pts, hw = r.w * 0.5, pad = hw + (r.c <= 4 && !r.b ? 14 : 2);
     for (let i = 0; i + 1 < P.length; i++) {
       const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L = hypot(dx, dz) || 1;
-      gndG.a(ax, az, bx, bz, [ax, az, bx, bz, hw, dx / L, dz / L, wi, r.c, r.br ? 1 : 0], pad);
+      gndG.add(ax, az, bx, bz, [ax, az, bx, bz, hw, dx / L, dz / L, wi, r.c, r.b ? 1 : 0], pad);
     }
   });
   const onRoad = (x, z, pad = 0, mc = 7, skip = -2) =>
-    gndG.g(x, z).some(s => s[8] <= mc && (skip < -1 || !s[9] && s[7] !== skip) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
+    gndG.at(x, z).some(s => s[8] <= mc && (skip < -1 || !s[9] && s[7] !== skip) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
   const coll = [], veto = [];
   let bIdx = -1;
   const DQ = []; // [BLDG-C] 지연 배치(파라펫): [검사점 [x,z] 목록, 생성 함수, 높이 조건 Y] — 모든 건물 충돌체가 모인 뒤 검사
@@ -400,11 +383,11 @@ function buildChunkMesh(buf, lod, skip) {
 
   // ── 건물 ──
   // [BLDG-A4] 건물 풋프린트 25m 격자 — 차양 끝·간판 모서리가 (맞벽 이웃 포함) S 아닌 건물 안인지(S 생략 시 모든 건물)
-  const bg = grid25(), inB = (x, z, S) => bg.g(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
+  const bg = grid25(), inB = (x, z, S) => bg.at(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S))); // [BLDG-A7] 정사각 r 반폭 모서리·변 중점·중심
   if (isNear) for (const { pts: Q } of ch.buildings) {
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
-    bg.a(min(...X), min(...Z), max(...X), max(...Z), Q);
+    bg.add(min(...X), min(...Z), max(...X), max(...Z), Q);
   }
   // [BLDG-B] 설치점이 모두 도로 밖이고 어느 건물 풋프린트(자기 포함)에도 안 들어가는지 — 캐노피·게양대 생략 판정 ([BLDG-A5] 격자 inB 재사용, 결과 동일)
   for (const b of ch.buildings) {
@@ -443,7 +426,8 @@ function buildChunkMesh(buf, lod, skip) {
     const gc = heightAt(cx, cz);
     const base = gmin - 1.2, top = max(min(gsum / n, gc) + h, gmax + 2.6);
     const r = hr(3, 3), r2 = rR(cz * 5, cx * 2);
-    const glass = !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
+    const ov = !palaceGate && !isFill && BLDG_COL.find(c => (cx - c[0]) ** 2 + (cz - c[1]) ** 2 < c[2]);
+    const glass = ov ? ov[12] === 4 : !palaceGate && !isFill && procGlass(b.flags, k, h, r2);
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const roofIdx = unpackRoofIndex(b.flags);
     // [BLDG-C36·C36b] 한옥 기와지붕을 실제로 얹는 동(gw — 아래 C26b 형태 판정) 외벽 = 흰 회벽, 건물 해시 r로 lin 전 sRGB에서 −0~0.05(선형 밝기 기준 최대 약 12% 어둡게 — (0.81/0.86)^2.2 ≈ 0.877, BLDG-A5bd) 변주 —절차적 추정(실제 한옥 외벽 재료 데이터 아님, 지붕 형태 판정과 같은 대상만 골라 흰 벽·한옥 지붕을 일치)
@@ -453,21 +437,23 @@ function buildChunkMesh(buf, lod, skip) {
     // 유리 커튼월·채움·흥례문·21m 이상(고층 외벽 셰이딩 경로 Push7 담당)은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
     // [BLDG-A5bv·C60] 병합: 기와 한옥(gw)도 교체 제외(veto — 기와지붕·회벽 유지, 그래서 판정을 gw 계산 뒤로), 생략 경로 충돌체에도 k·gw(통합본 소품 isBldg·k 판정·한옥 지붕 콤보가 읽음)
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!glass && !palaceGate && !isFill && !gw && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
+      if (!ov && !glass && !palaceGate && !isFill && !gw && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
       veto.push(bIdx);
     }
-    const wc = lin(palaceGate ? [0.47, 0.23, 0.17] : gw ? [0.86, 0.84, 0.78].map(v => v - r * .05) : pal[floor(r * pal.length)]);
-    let rc = lin(palaceGate ? [0.22, 0.23, 0.24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = 0.93 + hr(7, 7) * 0.14) => min(1, v * t)) : k === 2 && r > 0.35 ? ROOF[1 + floor(rnd(round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
+    const tw = (hr(17, 19) - .5) * -.04, tv0 = .93 + r2 * .14, ac0 = ov && ov.slice(9, 12), dm = ov ? ov[13] : 0;
+    const wc = ov ? ov.slice(3, 6) : lin(palaceGate ? [.47, .23, .17] : gw ? [.86, .84, .78].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => min(1, max(0, v * tv0 + (i - 1) * tw))));
+    const ovDet = ov && ov[12] < 4 ? 5000 + ov[12] * 1000 : 0;
+    let rc = ov && ov[6] >= 0 ? ov.slice(6, 9) : lin(palaceGate ? [.22, .23, .24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = .93 + hr(7, 7) * .14) => min(1, v * t)) : k === 2 && r > .35 ? ROOF[1 + fl(rnd(round(cz), 7) * 2)] : ROOF[r > .7 ? 3 : 0]);
     const W = (glass && isNear) ? glassB : wallB;
     // [T55] 창 간격: 다세대·상업·공공은 건물 해시 0.8~1.15배(같은 리듬 반복 완화), 12m+ 공장은 1.6m 띠창 — 절차적 추정
     const bay = glass || (k === 6 && h >= 12) ? 1.6 : k === 1 ? 3.0 : k === 4 ? 3.3 : (k === 3 ? 3.6 : 3.3) * (0.8 + 0.35 * hr(13, 13));
-    const flH = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
-    const shopOK = !palaceGate && isNear && (h >= 6.5 || k === 3 && abs(s) > 60) && k < 7 && (k & 3) > 1; // [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터) · [B38] 상업(k=3)은 1층도 · [B39] bbox 30㎡ 이하(매점·초소·부속 상자) 제외 · [BLDG-A5ax] bbox 대신 실면적 |s|/2 > 30(기운 동은 bbox가 최대 2배 — A5aw nit 4) — h ≥ 3 대신(1층 기본 3.5m라 h < 3 대상 0동, 출력상 −174동) — 길가 1층 상가 앞면, 띠 위끝은 아래 st에서 옥상 0.6m 아래로 제한(절차적 추정 · k=3에 미분류 기본값이 섞여 길가 창고·부속동에도 붙을 수 있음) · [B43] 공공(k=7) 제외 — 허용 2·3·6만(k < 7 && (k & 3) > 1 — 1·4·5 제외와 같은 뜻 + 7, 이 표기가 gzip −1B). 관공서 1층 상가 띠 없음(절차적 추정 · k=7에 병원·역이 섞여 그 1층 상가도 빠짐)
+    const floor = glass ? 3.8 : k === 4 || k === 7 ? 3.6 : k === 1 ? 2.9 : 3.1;
+    const shopOK = !palaceGate && isNear && (h >= 6.5 || k === 3 && abs(s) > 60) && (k & 3) > 1; // [B68] 병합: main처럼 공공(k=7)도 길가 1층 유리 상가 띠(B43 제외 철회 — 병합본에서 main 1층 유리가 사라지던 회귀, C71b) · 허용 2·3·6·7 · [T58] k=6 공장도 도로면 1층 띠(회색 화물 셔터) · [B38] 상업(k=3)은 1층도 · [B39] bbox 30㎡ 이하(매점·초소·부속 상자) 제외 · [BLDG-A5ax] bbox 대신 실면적 |s|/2 > 30(기운 동은 bbox가 최대 2배 — A5aw nit 4) — h ≥ 3 대신(1층 기본 3.5m라 h < 3 대상 0동, 출력상 −174동) — 길가 1층 상가 앞면, 띠 위끝은 아래 st에서 옥상 0.6m 아래로 제한(절차적 추정 · k=3에 미분류 기본값이 섞여 길가 창고·부속동에도 붙을 수 있음) · [B43] 공공(k=7) 제외는 B68에서 철회((k & 3) > 1 = 1·4·5 제외, main과 같은 범위)
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6;
     // [T35] 외벽(코핑 제외) 높이를 정수 층으로 나눠 창문 줄이 맨 위에서 잘리지 않게 층고 보정 (±층고 절반 이내)
     const facadeTop = detailFacade ? top - COPING_H : top, facadeH = facadeTop - gc;
-    const rows = max(1, round(facadeH / flH));
-    const floorA = k == 2 && h < 6 && facadeH < 3.96 && facadeH > 2.4 ? flH : facadeH > flH * 0.6 ? facadeH / rows : flH; // [BLDG-A5br] 경계 3.96·2.4(A5bq nit 1·2): 창 v 0.28~0.77·2층 유리 v 1.28 × 3.1 = 0.87~2.39m·3.968m — 외벽 2.4m 이하(창 위끝 잘림 9동)·3.96m 이상(2층 유리 ≤ 3.2cm 띠 346동)은 옛 층고 그대로 · [B52] 6m 미만 k=2 단층(외벽 4m 미만) 층고 = floor(3.1) 그대로 — 한 층을 외벽 높이(약 3.5m)로 늘려 창 1.72m·창턱 0.98m '상가 창'이던 것을 창 1.52m·창턱 0.87m 주택 창으로(4m 이상은 그대로: 지붕선에 잘린 2층 창 방지), 절차적 추정
+    const rows = max(1, round(facadeH / floor));
+    const floorA = k == 2 && h < 6 && facadeH < 3.96 && facadeH > 2.4 ? floor : facadeH > floor * 0.6 ? facadeH / rows : floor; // [BLDG-A5br] 경계 3.96·2.4(A5bq nit 1·2): 창 v 0.28~0.77·2층 유리 v 1.28 × 3.1 = 0.87~2.39m·3.968m — 외벽 2.4m 이하(창 위끝 잘림 9동)·3.96m 이상(2층 유리 ≤ 3.2cm 띠 346동)은 옛 층고 그대로 · [B52] 6m 미만 k=2 단층(외벽 4m 미만) 층고 = floor(3.1) 그대로 — 한 층을 외벽 높이(약 3.5m)로 늘려 창 1.72m·창턱 0.98m '상가 창'이던 것을 창 1.52m·창턱 0.87m 주택 창으로(4m 이상은 그대로: 지붕선에 잘린 2층 창 방지), 절차적 추정
     // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽
     const slabW = k === 1 && h >= 15 && !glass && n >= 4 && w1 - w0 > 4 && (a1 - a0) / (w1 - w0) >= SLAB_ASPECT ? w1 - w0 : 0; // [T32] 판상형 아파트 측벽: 풋프린트 장축(최장변 방향) 종횡비 ≥ 1.8이면 장축에 수직인 짧은 변은 무창 측벽 · [BLDG-C26] 축·범위는 위 공용 계산
     const balc = detailFacade && k === 1 && h >= 15 && !glass; // [T43] 판상형(slabW>0) 포함 15m+ 아파트 전체
@@ -486,7 +472,7 @@ function buildChunkMesh(buf, lod, skip) {
     const lr = !hipRise && (k === 2 || k === 1 && h < 15) && h < 20, para = detailFacade && !glass && lr && h >= 9; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
     let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 
-    let per = 0, win = 0, sh = 0, q0 = DQ.length; // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수 · [FUN-06] win: 창 있는 외벽 칸 수(측벽 제외) — 야간 점등은 창별 균일 해시라 기대 점등 창 수 ∝ win×층
+    let per = 0, win = 0, sh = 0, q0 = DQ.length, PG; // [BLDG-A35b] PG: 이 건물의 묶인 파라펫 띠 항목(DQ 콜백이 건물별로 캡처 — 건물 고유 식별) // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수 · [FUN-06] win: 창 있는 외벽 칸 수(측벽 제외) — 야간 점등은 창별 균일 해시라 기대 점등 창 수 ∝ win×층
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
@@ -502,7 +488,7 @@ function buildChunkMesh(buf, lod, skip) {
         // [T53] 다세대(k=2)는 c≤3 도로에 면하거나 건물 해시 22%만 상가 띠 — 골목 1층은 대부분 공동현관·필로티(절차적 추정)
         const fr = (f, d, p = 2) => f(mx + nx * d, mz + nz * d, p); // [BLDG-A5] 외벽 법선 앞 d m 도로 샘플
         if ((k !== 2 || fr(mainSt, 4) || fr(mainSt, 10) || hr(11, 11) < 0.22) && (fr(street, 4) || fr(street, 10) || fr(street, 16, 1))) {
-          const sc = lin(SIGN[floor(rR(mx, mz) * SIGN.length)]);
+          const sc = lin(SIGN[fl(rR(mx, mz) * SIGN.length)]);
           const st = min(gc + 4.2, top - .6, facadeTop), b0 = max(base, gc), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1; // [B22] 띠는 max(base, st − SHOP_H)부터(v ≥ 0 — 경사지에서 기초 벽에 띠 무늬가 한 번 더 나오던 텍스처 반복 결함) · [B38] st ≤ 옥상 − 0.6m(1층 상가 띠가 지붕을 뚫지 않게 — 기존 6.5m+ 건물은 경사지 19면만 해당) · [BLDG-A5ax] ≤ facadeTop도(detailFacade면 top − 0.9: 띠가 coping 띠·뒤집힌 외벽 0.3m와 겹쳐 깜빡이던 20면, A5aw nit 2 — h < 6은 facadeTop = top이라 같음)
           // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 상가 재질(밤 발광) 대신 외벽 무창 텍셀(0.06, 야간 발광 맵 검정) 두 띠 — 회색 셔터판 + 밝은 간판대
           if (k === 6) {
@@ -510,8 +496,8 @@ function buildChunkMesh(buf, lod, skip) {
             // 셔터 칸 사이 기둥(상가 텍스처와 같은 약 4.5m 칸): 폭 0.36m 어두운 띠, 외벽에서 0.03m 띄워 깜박임 방지
             for (let f = 1; f < sb; f++) wq(wallB, ...ep(f / sb - 0.18 / L, 0.03), ...ep(f / sb + 0.18 / L, 0.03), base, st - 1.1, nx, nz, 0.03, 0.03, 0.03); // [B50] 출력 동일 축약: 셔터 기둥 a·c 변수 인라인
           } else {
-            wq(shopB, xi, zi, xj, zj, b0, st, nx, nz, ...sc, undefined, sb, vb, 1, 0);
-            wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...wc.map(v => v * shade), 0); // [B22] 그 아래 드러난 기초 = 외벽색 무창 석재 기단(detail 0 → 셰이더 화강석)
+            quad(shopB, [[xi, b0, zi, 0, vb], [xj, b0, zj, sb, vb], [xj, st, zj, sb, 1], [xi, st, zi, 0, 1]], nx, 0, nz, ...sc);
+            wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0); // [B22] 그 아래 드러난 기초 = 외벽색 무창 석재 기단(detail 0 → 셰이더 화강석)
           }
           lo = st;
           if (k === 3 && h >= 12 && h < 26 && n < 6 && r2 > 0.8) { // [BLDG-A] 상업 길가 면: 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정 // [B50] 출력 동일 축약: 옥상 간판 틀 조건(h·n·r2)을 바깥 if로(w·px·pz는 순수 계산)
@@ -523,9 +509,9 @@ function buildChunkMesh(buf, lod, skip) {
         }
       }
       // [BLDG-A5bv] 병합: main T58 공장 화물 셔터 슬랫(a4b2e78f)은 통합본 T58(c0f2cc10, 상가 띠 k=6 셔터 두 띠)과 같은 기능 중복이라 통합본 것만 유지(같은 면 겹침 방지)
-      const sideWall = slabW > 0 && abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25;
+      const sideWall = k == 2 && inB(...ep(.25, 2)) && inB(...ep(.75, 2)) || slabW > 0 && abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25; // [BLDG-C76] 면 역할: 주택·다세대(k=2) 면 25·75% 지점 바깥 2m가 둘 다 이웃 건물 안 = 맞벽(이웃 벽 2m 이내) 옆면 → 무창 측벽 경로 재사용(창 텍셀 0.06·톤 0.94·창 수 제외). 기준은 ai-cx1 X29(475만 변, 25·50·75% 중 2점 이상 ≤2m = 맞벽 후보 k=2 20.1%)의 2점 근사 — 이격 거리·창 유무는 절차적 추정, 정면·뒷면은 그대로
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
-      const [r0, g0, b0] = wc.map(v => v * shade * sw);
+      const [r0, g0, b0] = mul(wc, shade * sw);
       const uLo = palaceGate || sideWall ? 0.06 : u0, uHi = palaceGate || sideWall ? 0.06 : u1;
       // Interpolate the terrain baseline along the facade edge.
       const [gi, gj] = W === wallB ? [heightAt(xi, zi), heightAt(xj, zj)] : [0, 0];
@@ -534,7 +520,7 @@ function buildChunkMesh(buf, lod, skip) {
       const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
       const lb = ao && glass && h >= 20, fA = ao ? lb || AO_BASE : 1; // [BLDG-A5bl] h ≥ 20 가드(A5x와 같은 범위 — 외벽 1줄 저층 유리면 로비 위끝 gc + 1.8·floorA가 facadeTop을 넘어 위 외벽이 뒤집힘, A5bk nit 4 · 현재 데이터 해당 0면) · [BLDG-C53] 유리 타워(Near·상가 띠 없는 면 — A5x 7.6m 무창 석재 띠 대체) 1층 유리 로비: 지면 음영 분할(ao)을 재사용해 기단(base)~지면+1.8층(floorA) 한 칸, 아래 정점 v 1.26 → 창 텍스처 유리 구간(v .28~.77)이 큰 판 하나·위 0.03칸 테두리, 위 정점은 본 외벽과 공유(v 1.8 → 위층 창 줄과 이음), 색 = 본 외벽(shade 포함, 음영 배수 없음 — true = 1). Mid는 로비 없이 본 외벽이 기단부터(v 자연) — 절차적 추정
       const pil = ao && piloti; // 필로티면 하단 창문 정점 불필요
-      const wv = (j, y, f = 1) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, f === true ? 1.26 : (y - gc) / floorA, y - (j ? gj : gi)); // [BLDG-A5] 외벽 정점 j=0 시작·1 끝 꼭짓점(f=1 곱은 값 동일)
+      const wv = (j, y, f = 1) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, f === true ? 1.26 : (y - gc) / floorA, ovDet || (y - (j ? gj : gi))); // [BLDG-A5] 외벽 정점 j=0 시작·1 끝 꼭짓점(f=1 곱은 값 동일)
       const A = pil ? -1 : wv(0, lo, fA);
       const Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;
@@ -545,14 +531,14 @@ function buildChunkMesh(buf, lod, skip) {
         if (pil) {
           proceduralFacade |= FACADE_PILOTI;
           // [T38] 1층 필로티: 무창 단색 텍셀(0.06) + 어두운 톤 → 기둥 사이 빈 주차 공간처럼 보이게 (야간 발광 없음)
-          const pc = PILOTI_COL.map(v => v * shade);
+          const pc = mul(PILOTI_COL, shade);
           // [T39] 기둥: 양끝 cw(인접 변과 합쳐 모서리 기둥) + 9m 넘는 변은 중간 0.5m 벽색 기둥 사이 빈 공간
           // detail=2: 셰이더 석재 기단(detail<1m) 제외 → 바닥까지 빈 공간
           // [B35] cw 0.35 → PILOTI_D(0.8): 모서리 기둥 폭 = 후퇴 깊이 → 직각 모서리에서 이웃 면 후퇴 공간끼리 겹치지 않음(이웃 면 측면·후퇴면이 지느러미처럼 튀어나오던 것 방지)
           
           // 2.5m 미만 짧은 변(곡선 모서리 분할 등)은 통째로 기둥 → 꼭짓점마다 줄무늬 방지
           const cuts = L < 2.5 ? [L] : L > 9 ? [.8, L * 0.5 - 0.25, L * 0.5 + 0.25, L - .8, L] : [.8, L - .8, L]; // [B44] 출력 동일 축약: cw·mid 변수 제거(숫자 직접, L*0.5±0.25 같은 식) // [B50] 출력 동일 축약: 앞 0 생략 — 아래 루프가 a = 앞 칸 e(처음 0), e = cuts[c]/L, 마지막 L/L = 1에서 멈춤(칸 수·c 홀짝 같음)
-          const kc = [r0, g0, b0].map(v => v * 0.86);
+          const kc = mul([r0, g0, b0], 0.86);
           // [B35] 기둥 사이 빈 칸: PILOTI_D m 안으로 들인 어두운 후퇴면 + 양옆 기둥 측면 → 열린 주차층으로 읽힘. 기둥·평면 칸은 보 밑(지면+2.6m)까지
           //   후퇴면·측면은 외벽 위끝까지 세움(보 위는 건물 속이라 안 보임) — 보 밑으로 올려다봐도 천장 대신 어두운 후퇴면이 막아 건물 속이 비치지 않음(천장면 없이, 벽 0.6m 안까지 다가가야 틈)
           //   보(위 외벽 0.6m): 2층 방범창(A5af) 항목의 벽 속에 접힌 받침(벽 뒤 0.35m 안, 낮은 층고에서 지면+2.9m까지 내려옴)이 빈 칸에 드러나지 않게(벽 1.2m 안에서 올려다볼 때만)
@@ -566,22 +552,21 @@ function buildChunkMesh(buf, lod, skip) {
         } else W.q(A, Bv, B2, A2, nx, 0, nz);
       }
       W.q(A2, B2, wv(1, facadeTop), wv(0, facadeTop), nx, 0, nz);
-      if (balc && !sideWall && L >= 6 && (m => [...Array(m + 1).keys()].every(t => [0.1, 0.25].every(o => (o = ep((t + .05) / (m + .05 + .05), o), !inB(...o) && !street(...o, .1)))))(ceil(L / 2))) { // [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략 · [BLDG-B10] 끝점 안쪽 .05·차도 패드 .1
+      if (balc && !sideWall && L >= 6 && (m => [...Array(m + 1).keys()].every(t => [0.1, 0.25].every(o => !inB(...ep((.05 + t * (L - .1) / m) / L, o)))))(ceil(L * 2))) { // [BLDG-C75b] 검사점 0.5m 간격·양끝 0.05m(옛 2m 간격·끝 .05/(m+.1)칸 안쪽): 되살린 길가 면 띠 끝이 표본 사이로 이웃 건물에 들어가던 것(c_10_−23 (5204, −11351)) 차단 · [BLDG-A6·A8] 띠 앞 6×2점이 건물(자기·맞벽 이웃) 안이거나 차도 위면 그 변 생략 · [BLDG-C75] 차도 조건 삭제: 도로 폭이 외벽선까지 닿는 길가 아파트 면(상계 86.7m 면 등)이 통째로 발코니·유리 띠를 잃어 밤에 민벽 창만 보이던 병합 회귀(main은 이 검사 없음) — 차도 위 낮은 띠는 아래 ge(+2.5m)가 막음 · [BLDG-B10] 끝점 안쪽 .05·차도 패드 .1 // [B50] 출력 동일 축약: 단일 호출 clr(옛 [BLDG-B]) 인라인 — m = ceil(L/2)(L = hypot(dx, dz) 같은 값), (t+.05)/(m+.05+.05)·[0.1, 0.25]·차도 패드 .1 그대로
         // [T42·T43] 판상형·탑상형 아파트: 2층부터 층마다 난간 띠(앞면 + 밑면) — 아래 창 절반을 가려 발코니 입면처럼
-        const [br, bg, bb] = wc.map((v, i) => min(1, v * 0.3 + (i > 1 ? 0.6 : 0.62)) * shade);
-        const q = .1 / L; // [BLDG-B14] q: 실제 띠 면 양끝을 0.1m씩 줄임(발코니 검사점 안쪽 이동 .05·L/(m+.1) < 0.1m)
-        const ge = max(heightAt(...ep(0, .2)), heightAt(...ep(1, .2))) + 2.2; // [T56] 경사지 오르막 쪽 지면 아래 층 띠 생략
+        const bc = wc.map((v, i) => min(1, v * 0.3 + (i > 1 ? 0.6 : 0.62)) * shade), bu = mul(bc, 0.6); // [BLDG-C76] 출력 동일 축약: 띠색 br·bg·bb 세 이름 → 배열 bc·밑면색 bu(= ×0.6, 옛 U 안 곱셈과 같은 값)
+        const q = .1 / L; // [BLDG-B14] q: 실제 띠 면 양끝을 0.1m씩 줄임(발코니 검사점 안쪽 이동 .05·L/(m+.1) < 0.1m — [BLDG-A8·B10] 검사는 B50부터 위 if 조건에 인라인: 변 앞 2m 이하 간격·깊이 0.1·0.25m 2줄이 건물 밖·차도(패드 .1) 밖, 끝점 안쪽 .05로 오목 모서리 자기 날개 회피) — 오목 모서리에서 면 끝이 자기 날개 속에 들어가던 결함
+        const ge = max(...[...Array(ceil(L / 2) + 1).keys()].map(t => (t = ep(t / ceil(L / 2), .2), heightAt(...t) + (street(...t, .1) ? 2.5 : 2.2)))); // [BLDG-C75b] 띠 앞 0.2m 지면을 양끝만이 아니라 2m 간격 전 구간에서 보고, 그 점이 차도(패드 .1)면 + 2.5(lowOverRoad 2.4 + 보간 0.1), 아니면 T56 원래 + 2.2 — 중간 차도 여유 보장 + 차도 없는 오르막 면 최하단 띠·FUN-10 디딤판 손실(C75 [2.2, 2.5)m) 복원 // [T56] 경사지 오르막 쪽 지면 아래 층 띠 생략 · [BLDG-C75] 2.2 → 2.5: 위 차도 조건 대신 띠·밑면을 앞 지면 + 2.5m 위로(geometry-check lowOverRoad 기준 2.4 + 지형 보간 여유 0.1)
         let lb = 0, lt = 0;
         for (let f = 1; f < rows; f++) {
           const y0 = gc + f * floorA, y1 = y0 + BALC_H;
           if (y1 > facadeTop - 0.2) break;
           if (y0 < ge) continue;
           lb ||= y1; lt = y1;
-          wq(detB, ...ep(q, .2), ...ep(1 - q, .2), y0, y1, nx, nz, br, bg, bb, 2);
+          wq(detB, ...ep(q, .2), ...ep(1 - q, .2), y0, y1, nx, nz, ...bc, 2);
           // [T57] 난간 위~윗층 슬래브 0.35m 아래 가로 유리 띠(확장 발코니 창, 절차적 추정) — glassB 재사용·창 칸 UV로 실내 시차
           wq(glassB, ...ep(0, .1), ...ep(1, .1), y1, min(y0 + floorA - 0.35, facadeTop), nx, nz, 0.78, 0.85, 0.92, undefined, round(L / 1.6), 0.2, 0.96, 0);
-          // 밑면(그림자 받는 처마): 벽~돌출 끝
-          quad(detB, [ep(q, 0), ep(1 - q, 0), ep(1 - q, .2), ep(q, .2)].map(([x, z]) => [x, y0, z]), 0, -1, 0, br * 0.6, bg * 0.6, bb * 0.6, 2);
+          quad(detB, [ep(q, 0), ep(1 - q, 0), ep(1 - q, .2), ep(q, .2)].map(([x, z]) => [x, y0, z]), 0, -1, 0, ...bu, 2);
         }
         // [FUN-10] 난간 띠 윗면 디딤판: 벽~0.6m 띠, 층마다 lb + i·floorA (roofAt 착지 전용, push 미적용)
         if (lb) {
@@ -591,19 +576,31 @@ function buildChunkMesh(buf, lod, skip) {
       }
       if (detailFacade) {
         // 코핑 띠: 지붕과 같은 단색 아틀라스 텍셀(0.06) → 창문 패턴 없이 벽색보다 약간 밝은 마감 띠
-        const cc = (glass ? COPING_GLASS : wc).map(v => min(1, v * (glass ? 1 : COPING_TONE)) * shade);
+        const cc = (dm & 1 ? ac0 : glass ? COPING_GLASS : wc).map(v => min(1, v * (glass || ov ? 1 : COPING_TONE)) * shade);
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, ...cc);
+        if (dm) {
+          const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => wq(wallB, ...ep(a, o), ...ep(b, o), y0, y1, nx, nz, ...ac);
+          if (dm & 1) ew(0, 1, 0, top, top + 1.35);
+          if (dm & 2 && h >= 18 && L >= 4) for (const f of [.38, .74]) { const y = gc + facadeH * f; if (y > gc + 5 && y + 1.1 < facadeTop) ew(0, 1, .05, y, y + 1.05); }
+          if (dm & 4 && L >= 6) { const w = .55 / L, y = max(lo, gc + 4.2); for (const a of [0, 1 - w]) ew(a, a + w, .05, y, top); }
+        }
         const Q = [.99, .01].map(t => ep(t, -.15)); // [BLDG-A10] 충돌 띠 안쪽 두 모서리(변 99%·1% 지점, 시각 띠와 같은 0.15m 안쪽)
         if (para) L < 1.2 && sh++, [.01, .25, .5, .75, .99].every(t => [-.01, -.15].every(o => pointInPoly(...ep(t, o), P))) && P.every((v, i, _, d = (xi - v) * nx + (zi - P[i + 1]) * nz, t = (v - xi) * ux + (P[i + 1] - zi) * uz) => i & 1 || d < 1e-3 || d > .15 || t < 0 || t > L) && DQ.push([[0, .2, .4, .6, .8, 1].map(t => ep(t, -.05)), () => { // [BLDG-A12] 띠 내부 표본(길이 1·25·50·75·99% × 폭 0.01·0.15m 안쪽) 10점이 모두 소유 풋프린트 안이고 소유 꼭짓점이 띠(변 안쪽 0~0.15m, 변 길이 범위) 안에 하나도 없는 변만(재리뷰 c_3_5: 안쪽 두 모서리만으로는 변 끝 가는 노치를 못 거름, 표본만으로는 표본 사이 노치 꼭짓점을 못 거름) · [BLDG-A10] Q가 소유 풋프린트 안인 변만(바깥 두 모서리는 외벽 위 → 충돌 띠 네 꼭짓점 모두 지붕 안·위) — 오목·예각 꼭짓점의 지붕 밖 띠 방지(A5f 지상 목록 전제)
           // [BLDG-C] 파라펫 본체: 바깥면·안쪽면(0.15m 안쪽) + [BLDG-C7] 윗면 띠(틈 제거, 색 = 변 음영 걷어낸 코핑색 ×1.1 → 모든 변이 같은 색·높이·위 법선이라 볼록 모서리 겹침도 z-fighting이 안 보임) + 충돌 띠
           const pts = [0, 1, 1, 0].flatMap((t, i) => ep(t, i < 2 ? .01 : -.15)), t1 = top + 1, q = 1.1 / shade; // [BLDG-C10] 바깥 변 0.01m 밖·안쪽 변 0.15m 안(이전 ai·aj와 같음)
           wq(detB, ...pts.slice(0, 4), top - .1, t1, nx, nz, ...cc); // [BLDG-C10] 바깥면: 지붕판 가장자리와 같은 평면이던 것을 0.01m 밖으로(밑단 점선 = 지붕판 가장자리 깊이 동률 제거), 아랫변 top−0.1로 코핑과 겹침
           wq(detB, ...pts.slice(4), top, t1, -nx, -nz, ...cc); // 안쪽면(꼭짓점 순서는 tri()가 법선으로 맞춤)
-          quad(detB, [0, 2, 4, 6].map(i => [pts[i], t1, pts[i + 1]]), 0, 1, 0, ...cc.map(v => v * q));
-          coll.push({ pts: [xi, zi, xj, zj, ...Q.flat()], x0, z0, x1, z1, top: t1, bx: x0, bz: z0, in: 1 }); // [BLDG-A10] 띠는 소유 풋프린트 안(위 검사)이라 소유 건물 bbox로 컬링 · in: 파라펫 띠 표시(pts 0~3 외벽 변, 4~7 안쪽 변) → streamer push가 띠 안 점을 항상 안쪽 변 너머로 민다
+          quad(detB, [0, 2, 4, 6].map(i => [pts[i], t1, pts[i + 1]]), 0, 1, 0, ...mul(cc, q));
+          PG ? PG.pts.push(xi, zi, xj, zj, ...Q.flat()) : coll.push(PG = { pts: [xi, zi, xj, zj, ...Q.flat()], x0, z0, x1, z1, top: t1, bx: x0, bz: z0, in: 1 }); // [BLDG-A35·A35b] 이 건물의 띠는 첫 띠 항목 pts에 4점씩 이어 붙임(충돌체 객체 수 ↓). 묶음 기준 = 건물별로 캡처한 PG(A35의 bx·bz 비교는 AABB 최솟값이 같은 다른 건물을 합치던 P1 — Q22). DQ가 건물 순서라 항목 자리·띠 순서 그대로 // [BLDG-A10] 띠는 소유 풋프린트 안(위 검사)이라 소유 건물 bbox로 컬링 · in: 파라펫 띠 표시(pts 0~3 외벽 변, 4~7 안쪽 변) → streamer push가 띠 안 점을 항상 안쪽 변 너머로 민다
         }, top]); // [BLDG-C] detB(근거리), 옥상 착지 높이(top) 불변 · [BLDG-C5] 변을 따라 6점(양끝 포함, 벽 0.05m 안쪽) 중 하나라도 이 옥상보다 높은 다른 건물 안(데이터 겹침·맞벽)이면 그 변 생략
       }
       per += bays; if (!sideWall && !palaceGate) win += bays;
+    }
+    if (isNear && dm & 8 && insideWithMargin(P, n, cx, cz, 4)) {
+      const w = min(bM * .44, 14);
+      box(detB, cx, top + .7, cz, w, 2.2, .55, wc, ax, az);
+      box(detB, cx, top + 2.9, cz, w + .4, .35, .75, ac0, ax, az);
+      for (const f of [-.35, .35]) box(detB, cx + ax * w * f, top, cz + az * w * f, .3, .7, .3, ac0);
     }
     if (sh >= n * 0.4) DQ.length = q0; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 파라펫 전체 생략
     // [BLDG-C24] 짧은 변도 파라펫을 그림(세기만 하고 생략하지 않음): 톱니 오목 모서리 틈(C13 zfB)·계단형 변 끝 0.2m 엇갈림(C13 zd)은 이 변이 비어서 생긴 것. C7 생략 이유였던 종이 지느러미는 C7 윗면 띠로 해소됨. 소유 검사(A12 표본·노치)는 그대로 거침
@@ -637,12 +634,12 @@ function buildChunkMesh(buf, lod, skip) {
         const hv = hr(11, 13);
         const O = [[cx, cz, bM * 0.16 + 1]], fr = (x, z, r) => O.every(([a, b, q]) => hypot(x - a, z - b) > q + r); // [T61] 옥상 점유 원 [x,z,반경](중앙 코어·물탱크·옥탑방·실외기)과 반경 r 원이 안 겹치는지
         if (hv < .7) {
-          const vi = floor(rR(cz * 17, cx * 19) * n);
+          const vi = fl(rR(cz * 17, cx * 19) * n);
           const [px, pz] = tv(vi, 0.45);
           const sz = 1.2 + hv * 0.8, hs = sz * 0.5;
           if (insideWithMargin(P, n, px, pz, hs + 0.4) && rect4(px, pz, hs, hs, 1, 0).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.25)) && !inR(px, pz, hs, P)) { // [BLDG-A7] 다른 건물 안이면 생략 · [BLDG-C] 네 모서리가 파라펫 안쪽선(0.15m)+0.1m 안
             const th = 0.8 + hv * 0.4; // 0.8~1.08m: 점프(정점 0.9m)로 올라설 수 있는 높이
-            box(detB, px, top, pz, sz, th, sz, TANK_COL[floor(hv * 97) % TANK_COL.length]);
+            box(detB, px, top, pz, sz, th, sz, TANK_COL[fl(hv * 97) % TANK_COL.length]);
             O.push([px, pz, sz]); // [T61]
             // [FUN-07] 물탱크도 충돌·착지 대상(점프로 올라설 수 있음) — tank 플래그로 구분
             cb(rect4(px, pz, hs, hs, -1, 0), px, pz, hs, top + th, { tank: 1 }); // [T52] bx,bz: 소속 건물 식별(콤보 판정)
@@ -651,7 +648,7 @@ function buildChunkMesh(buf, lod, skip) {
         // [T60] 옥탑방(절차적 추정 — 실측 아님): 평지붕 9m+ 다세대 중 물탱크 없는 건물(약 30%)의 꼭짓점 쪽 폭 3~4m·깊이 3m·높이 2.4m 방(외벽색 밝게) + 문(어두운 칸, 지붕 중심 쪽 면), 착지 충돌체(bx/bz 소속).
         //   방 모서리·변 중점·중심 9점이 지붕 변에서 0.3m(파라펫 0.15m + 여유) 안(꼭짓점 쪽 0.5→0.3 순으로 시도)·(중앙 옥탑 코어가 있으면) 코어와 떨어짐·9점이 다른 건물 밖일 때만, 실외기는 방과 3.2m 이상 떨어질 때만([T61] 점유 원 검사로 대체)
         if (k === 2 && h >= 9 && hv >= .7) {
-          const v = floor(hv * 7) % n, el = EL[0] || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
+          const v = fl(hv * 7) % n, el = EL[0] || 1, ux = (P[2] - P[0]) / el, uz = (P[3] - P[1]) / el, w = 3 + (hv - 0.7) * 3.3;
           for (const f of [0.5, 0.3]) {
             const [qx, qz] = tv(v, f), R = rect4(qx, qz, w / 2, 1.5, ux, uz); // [BLDG-A9] rect4: 같은 모서리 순서·같은 식
             if ([w / 2, 0].every(a => [1.5, 0].every(b => rect4(qx, qz, a, b, ux, uz).every((x, i, A) => i & 1 || insideWithMargin(P, n, x, A[i + 1], 0.3) && !inB(x, A[i + 1], P)))) && (!core || hypot(qx - cx, qz - cz) > 2.6 + bM * 0.16)) { // [BLDG-A5bb] 코어 유무 = 아래 옥탑 코어와 같은 변수(A5ba important: 손 복제 h <= 12가 B41 h ≥ 12와 어긋나 12.0m 동 옥탑방 76개가 코어와 겹침)
@@ -665,10 +662,12 @@ function buildChunkMesh(buf, lod, skip) {
           }
         }
         if (hr(23, 29) < ROOFTOP_AC_P) {
-          const vj = floor(hr(31, 37) * n);
+          const vj = fl(hr(31, 37) * n);
           const [qx, qz] = tv(vj, 0.7);
-          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && fr(qx, qz, 0.6) && O.push([qx, qz, 0.6])) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL); // [T61] 점유 원(옥탑방·물탱크·코어) 밖일 때만, O.push(길이>0)는 늘 참
+          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && fr(qx, qz, 0.6)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL); // [T61] 점유 원(옥탑방·물탱크·코어) 밖일 때만, O.push(길이>0)는 늘 참
         }
+        // [T61] 옥상 화분 줄·고무 대야 텃밭·평상(절차적 추정 — 실측 아님): 다세대 약 20%의 지붕 변 하나를 따라 0.9m 안쪽에 1.1m 간격 최대 5개 녹색 화분(4번째는 붉은 고무 대야, 삼각형 예산),
+        //   그중 절반은 그 변 가운데 2.4m 안쪽에 평상(1.8×1.2×0.45m). detB·충돌체 없음. 각 소품은 지붕 변에서 자기 반경+0.25m 안(파라펫 여유)·다른 건물 밖(±r 3×3점)·점유 원 O 밖일 때만
       }
     }
 
@@ -693,11 +692,13 @@ function buildChunkMesh(buf, lod, skip) {
         let ex = z1e - z0e, ez = -(x1e - x0e); const l = hypot(ex, ez); ex /= l; ez /= l; if (((x0e + x1e) * 0.5 - mx) * ex + ((z0e + z1e) * 0.5 - mz) * ez < 0) { ex = -ex; ez = -ez; }
         const nl = hypot(ex * hipRise, run, ez * hipRise) * f, fy = run / nl;
         const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, hc, 0.82 + 0.18 * fy];
-        quad(wallB, pts, fnx, fny, fnz, ...c.map(v => v * sh), gw && f > 0 ? -noWallDetail : undefined); // [BLDG-C25] 기와 경사면만 기와 텍스처(R01)
+        quad(wallB, pts, fnx, fny, fnz, ...mul(c, sh), gw && f > 0 ? -noWallDetail : undefined); // [BLDG-C25] 기와 경사면만 기와 텍스처(R01)
         gw && f > 0 && face(pts, 0, -1);
       };
-      const p0 = [ax, yb, az], p1 = [bx, yb, bz], p2 = [qx, yb, qz], p3 = [dx2, yb, dz2], r1 = [r1x, ry, r1z], r2 = [r2x, ry, r2z];
-      face([p0, p1, r2, r1]); face([p2, p3, r1, r2]); face([p1, p2, r2], gable); face([p3, p0, r1], gable);
+      face([[ax, yb, az], [bx, yb, bz], [r2x, ry, r2z], [r1x, ry, r1z]]);
+      face([[qx, yb, qz], [dx2, yb, dz2], [r1x, ry, r1z], [r2x, ry, r2z]]);
+      face([[bx, yb, bz], [qx, yb, qz], [r2x, ry, r2z]], gable);
+      face([[dx2, yb, dz2], [ax, yb, az], [r1x, ry, r1z]], gable);
     }
 
 
@@ -708,8 +709,8 @@ function buildChunkMesh(buf, lod, skip) {
 
   // [BLDG-C] 지연 배치 검사: 검사점이 어느 건물 풋프린트(소유 건물 포함) 안이면 생략 — Y(파라펫 윗면)가 있으면 그보다 높은 건물만. 건물 충돌체 25m 격자 색인(보조 띠 bx 제외)
   const GI = grid25(); // [통합] 공용 25m 격자 재사용 · [BLDG-C7] 옥상 부속 포함, 파라펫보다 높은 것만
-  for (const b of coll) GI.a(b.x0, b.z0, b.x1, b.z1, b);
-  for (const [T, f, Y] of DQ) if (!T.some(([x, z]) => GI.g(x, z).some(b => b.top > Y && pointInPoly(x, z, b.pts)))) f();
+  for (const b of coll) GI.add(b.x0, b.z0, b.x1, b.z1, b);
+  for (const [T, f, Y] of DQ) if (!T.some(([x, z]) => GI.at(x, z).some(b => b.top > Y && pointInPoly(x, z, b.pts)))) f();
 
   // ── 길 · 노면 표시 ──
   // [M5B-2] 회전교차로(단일·다중 일방 루프) 탐지 & 중앙 교통섬
@@ -723,7 +724,7 @@ function buildChunkMesh(buf, lod, skip) {
     for (const [x, z] of pts) { const d = hypot(x - cx, z - cz); rMin = min(rMin, d); rMax = max(rMax, d); rSum += d; }
     const rAvg = rSum / n, inR = rAvg - w * 0.5;
     if (rAvg < 7 || rAvg > 55 || rMin / (rMax || 1) < 0.72) return;
-    for (const r of list) { r.b = [cx, cz]; rbtSeen.add(r); }
+    for (const r of list) { r.t = [cx, cz]; rbtSeen.add(r); }
     rbts.push([cx, cz, rAvg + w * 0.5 + 2]);
     if (isNear && inR >= 2.2 && !coll.some(b => cx + inR + 1.2 >= b.x0 && cx - inR - 1.2 <= b.x1 && cz + inR + 1.2 >= b.z0 && cz - inR - 1.2 <= b.z1))
       rbtIsland(roadB, cx, cz, inR, ROAD_Y[0] + 0.02);
@@ -731,8 +732,8 @@ function buildChunkMesh(buf, lod, skip) {
   const oe = isNear ? {} : null;
   for (const r of ways) {
     const P = r.pts, n = P.length;
-    if (r.br || n < 2) continue;
-    if (r.c <= 5 && n >= 6 && hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 20) { tryRbt(P, [r]); if (r.b) continue; }
+    if (r.b || n < 2) continue;
+    if (r.c <= 5 && n >= 6 && hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 20) { tryRbt(P, [r]); if (r.t) continue; }
     if (oe && r.c <= 4 && r.o) {
       const k0 = sk(...P[0], 0.5), k1 = sk(...P[n - 1], 0.5);
       if (k0 !== k1) (oe[k0] ||= []).push([r, k1]);
@@ -753,21 +754,19 @@ function buildChunkMesh(buf, lod, skip) {
     }
   }
 
-  // [M5B-2] 육상 고가도로 연속성 맵 (한강 교량은 hanriver.js 전담)
   const brEnds = {};
-  const isLandBr = r => r.br && r.c <= 5 && r.pts.length > 1 && !hitHan(...r.pts[r.pts.length >> 1], 0, 12);
+  const isLandBr = r => r.b && r.c <= 5 && r.pts.length > 1 && !hitHan(...r.pts[r.pts.length >> 1], 0, 12);
   for (const r of ways) if (isLandBr(r)) for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) {
     const k = sk(...p, 0.25); brEnds[k] = (brEnds[k] || 0) + 1;
   }
 
-  // [Push6] 지상 도로 교차로·보도 절단 판정 (단일 gndG/GI 공간 인덱스 공유, 추가 DC 0)
-  const hitsBldg = (x, z) => GI.g(x, z).some(b => pointInPoly(x, z, b.pts));
-  const junctions = [];
-  const hitsOther = (x, z, pad, skipWi) => onRoad(x, z, pad, 4, skipWi);
+  // [Push6] 지상 도로 교차로·보도 절단 판정 (단일 gndG/bldgG 공간 인덱스 공유, 추가 DC 0)
+  const hitsBldg = (x, z) => GI.at(x, z).some(b => pointInPoly(x, z, b.pts));
+  const junctions = [], hitsOther = (x, z, pad, skipWi) => onRoad(x, z, pad, 4, skipWi);
   const jAt = (x, z, wi, ux, uz) => {
     let d = 18;
     for (const [rx, rz, rr] of rbts) d = min(d, hypot(rx - x, rz - z) - rr);
-    for (const s of gndG.g(x, z)) {
+    for (const s of gndG.at(x, z)) {
       if (s[9] || s[8] > 4 || s[7] === wi) continue;
       const sd = segDist(x, z, s[0], s[1], s[2], s[3]);
       if (abs(ux * s[5] + uz * s[6]) < 0.85) d = min(d, sd - (s[4] + 1.5));
@@ -778,9 +777,7 @@ function buildChunkMesh(buf, lod, skip) {
   if (isNear) {
     const node = {};
     ways.forEach((r, wi) => {
-      if (r.c <= 4 && !r.br && !r.b) r.pts.forEach((p, i) => {
-        (node[sk(...p, 2)] ||= [p[0], p[1], []])[2].push([wi, i]);
-      });
+      if (r.c <= 4 && !r.b && !r.t) r.pts.forEach((p, i) => (node[sk(...p, 2)] ||= [p[0], p[1], []])[2].push([wi, i]));
     });
     for (const k in node) {
       const o = node[k], dirs = []; let maxHW = 0;
@@ -811,25 +808,25 @@ function buildChunkMesh(buf, lod, skip) {
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], segL = hypot(bx - ax, bz - az);
       wayLen += segL;
-      const m = max(1, ceil(segL / (r.b ? 2.2 : roadStep)));
-      if (r.b && m > 1) {
-        const [rcx, rcz] = r.b, a0 = atan2(az - rcz, ax - rcx), r0 = hypot(ax - rcx, az - rcz), r1 = hypot(bx - rcx, bz - rcz);
+      const m = max(1, ceil(segL / (r.t ? 2.2 : roadStep)));
+      if (r.t && m > 1) {
+        const [rcx, rcz] = r.t, a0 = atan2(az - rcz, ax - rcx), r0 = hypot(ax - rcx, az - rcz), r1 = hypot(bx - rcx, bz - rcz);
         let da = atan2(bz - rcz, bx - rcx) - a0;
         if (da > PI) da -= 6.283185; else if (da < -PI) da += 6.283185;
-        for (let k = 1; k <= m; k++) { const t = k / m, ang = a0 + da * t, rad = r0 + (r1 - r0) * t; P.push([rcx + cos(ang) * rad, rcz + sin(ang) * rad]); }
+        for (let k = 1; k <= m; k++) { const t = k / m, ang = a0 + da * t, rad = r0 + (r1 - r0) * t; P.push([rcx + Mcos(ang) * rad, rcz + Msin(ang) * rad]); }
       } else for (let k = 1; k <= m; k++) P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]);
     }
     if (P.length < 2) continue;
     const assemblyWalk = ch.tx === -12 && ch.tz === 7 && c === 7 && pts.every(([x, z]) => x >= -5545 && x <= -5503 && z >= 3886 && z <= 3901);
     const rCol = lin(ROAD_COL[assemblyWalk ? 6 : c]);
-    const rFlg = (r.o ? 1 : 0) | (((r.u && c > 0) || (c === 1 && w >= 17.5 && !r.br && !r.b)) ? 2 : 0) | (r.b ? 4 : 0) | ((c === 0 || r.br) ? 8 : 0);
-    const rCode = (c <= 4 && w >= 5 && c !== 8) ? (clamp(round(w * 5), 10, 200) * 16 + rFlg) : 0;
-    const ry = r.y = r.b ? ROAD_Y[0] + 0.02 : ROAD_Y[c] + (c <= 5 ? min(0.0025, wayLen * 0.00003) + ((wi * 7) & 15) * 0.00035 : 0);
+    const rFlg = (r.o ? 1 : 0) | (((r.u && c > 0) || (c === 1 && w >= 17.5 && !r.b && !r.t)) ? 2 : 0) | (r.t ? 4 : 0) | ((c === 0 || r.b) ? 8 : 0);
+    const rCode = (c <= 4 && w >= 5) ? (max(10, min(200, round(w * 5))) * 16 + rFlg) : 0;
+    const ry = r.y = r.t ? ROAD_Y[0] + 0.02 : ROAD_Y[c] + (c <= 5 ? min(0.0025, wayLen * 0.00003) + ((wi * 7) & 15) * 0.00035 : 0);
 
     if (isLandBr(r)) {
       let tot = 0; const dist = [0];
       for (let i = 1; i < P.length; i++) dist.push(tot += sl(P, i));
-      const cont = ([x, z]) => x < hcx0 + 22 || x > hcx0 + 478 || z < hcz0 + 22 || z > hcz0 + 478 || (brEnds[sk(x, z, 0.25)] || 0) >= 2;
+      const cont = p => p[0] < hcx0 + 22 || p[0] > hcx0 + 478 || p[1] < hcz0 + 22 || p[1] > hcz0 + 478 || (brEnds[sk(...p, 0.25)] || 0) >= 2;
       const c0 = cont(P[0]), c1 = cont(P[P.length - 1]);
       if (tot >= 22 || c0 || c1) {
         const deckH = c === 0 ? 7.8 : c <= 2 ? 6.8 : 5.8, rampL = min(42, tot * 0.36), g = P.map(([x, z]) => heightAt(x, z));
@@ -841,33 +838,31 @@ function buildChunkMesh(buf, lod, skip) {
       }
     }
 
-    if (isNear && c <= 4 && !r.br && !r.b) {
-      const norms = P.map((_, i) => segN(P, i)), jN = (x, z, i) => jAt(x, z, wi, norms[i][1], -norms[i][0]);
-      const jc = P.map(([px, pz], i) => jN(px, pz, i));
-      const jFn = rCode ? (ex, ez, i) => clamp((min(jc[i], jN(ex, ez, i)) + 6) / 24, 0, 1) : null;
+    if (isNear && c <= 4 && !r.b && !r.t) {
+      const norms = P.map((_, i) => segN(P, i));
+      const jc = P.map(([px, pz], i) => jAt(px, pz, wi, norms[i][1], -norms[i][0]));
+      const jFn = rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : null;
       ribbon(roadB, P, w, ry, rCol, 0, 0.2, rCode, true, jFn);
-      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [], curbP = [[hw, -0.02], [hw + 0.04, 0.13], [hw + 0.24, 0.135]];
+      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
         let q = [], qLen = 0, qW = 0;
         const flush = () => {
           if (q.length > 1 && qLen >= 3) {
             ribbon(roadB, q, qW, ry + 0.13, SIDE, s * (hw + qW * 0.5), s, 1, true);
-            extrude(roadB, q, ry, s > 0 ? curbP : curbP.map(([o, y]) => [-o, y]).reverse(), CURB);
+            const e = [[hw, -0.02], [hw + 0.04, 0.13], [hw + 0.24, 0.135]];
+            extrude(roadB, q, ry, s > 0 ? e : e.reverse().map(([a, b]) => [-a, b]), CURB);
             if ((c === 1 || c === 2) && s > 0 && qW === swFull) runs.push(q);
           }
-          q = []; qLen = 0; qW = 0;
+          q = []; qLen = qW = 0;
         };
         for (let i = 0; i < P.length; i++) {
-          const [px, pz] = P[i], [nx, nz] = norms[i];
-          const pt = d => [px + nx * s * d, pz + nz * s * d];
+          const [px, pz] = P[i], [nx, nz] = norms[i], ux = nz, uz = -nx, pt = d => [px + nx * s * d, pz + nz * s * d];
           let wOk = 0;
-          if (jc[i] >= 1 && !hitsOther(...pt(hw + 0.35), 0.15, wi)) {
-            for (const sw of swFull > 1.8 ? [swFull, 1.8] : [swFull]) {
-              const mp = pt(hw + sw * 0.5), op = pt(hw + sw);
-              if ([mp, op].every(([a, b]) => !hitsOther(a, b, 0.35, wi) && jN(a, b, i) >= 0.5) && !hitsBldg(...op)) { wOk = sw; break; }
-            }
+          if (jc[i] >= 1 && !hitsOther(...pt(hw + 0.35), 0.15, wi)) for (const sw of cands) {
+            const m = pt(hw + sw * 0.5), o = pt(hw + sw);
+            if (!hitsOther(...m, 0.35, wi) && !hitsOther(...o, 0.35, wi) && jAt(...m, wi, ux, uz) >= 0.5 && jAt(...o, wi, ux, uz) >= 0.5 && !hitsBldg(...o)) { wOk = sw; break; }
           }
-          if (wOk > 0) {
+          if (wOk) {
             if (qW && qW !== wOk) flush();
             qW = wOk;
             if (q.length) qLen += hypot(px - q[q.length - 1][0], pz - q[q.length - 1][1]);
@@ -876,13 +871,13 @@ function buildChunkMesh(buf, lod, skip) {
         }
         flush();
       }
-      if (runs.length) r.sr = runs;
+      if (runs.length) r.s = runs;
     } else ribbon(c === 8 ? waterB : roadB, P, w, ry, rCol, 0, c === 8 ? 0 : 0.2, (isNear || c <= 2) ? rCode : 0, c !== 8);
   }
 
   // [M5B-2 + Push6] 교차로 횡단보도·정지선·방향 화살표 데칼 (지형 추종 4×3 분할 그리드, 0 추가 DC)
   if (isNear) for (const [jx, jz, arms, dirs, maxHW] of junctions) for (const [wi, i] of arms) {
-    const r = ways[wi]; if (r.w < 6 || r.br || r.b) continue;
+    const r = ways[wi]; if (r.w < 6 || r.b || r.t) continue;
     for (const dir of [-1, 1]) {
       const k = i + dir; if (k < 0 || k >= r.pts.length) continue;
       let dx = r.pts[k][0] - jx, dz = r.pts[k][1] - jz;
@@ -894,7 +889,7 @@ function buildChunkMesh(buf, lod, skip) {
       const rx = dz, rz = -dx, hw = r.w * 0.5, dy = (r.y || ROAD_Y[r.c]) + 0.022;
       const p0x = jx + dx * at, p0z = jz + dz * at, mx = p0x + dx * 1.8, mz = p0z + dz * 1.8;
       if (hitsOther(mx, mz, 0.4, wi) || jAt(mx, mz, wi, dx, dz) < 0.2) continue;
-      const ha = (!r.o || dir < 0) && dLen >= 6 && jAt(p0x + dx * 7.5, p0z + dz * 7.5, wi, dx, dz) >= 4 ? 1 : 0;
+      const ha = (!r.o || dir < 0) && dLen >= 6 && jAt(p0x + dx * 7.5, p0z + dz * 7.5, wi, dx, dz) >= 4.0 ? 1 : 0;
       const nxC = hw > 7 ? 4 : 2, nzC = 3, owF = r.o ? 1 : 0, base = roadB.p.length / 3;
       for (let iz = 0; iz <= nzC; iz++) {
         const wv = dLen * iz / nzC;
@@ -916,7 +911,7 @@ function buildChunkMesh(buf, lod, skip) {
   const trees0 = [], trees1 = [];
   if (isNear && (activeTiles.length || OV)) {
     const cell = G?.cell || 10, defN = ceil(CHUNK_SIZE / cell), gX0 = G ? G.x0 : hcx0, gZ0 = G ? G.z0 : hcz0;
-    const rg = (c0, g0, gn) => [max(0, floor((c0 - g0) / cell)), min(gn - 1, floor((c0 + CHUNK_SIZE - g0) / cell))];
+    const rg = (c0, g0, gn) => [max(0, fl((c0 - g0) / cell)), min(gn - 1, fl((c0 + CHUNK_SIZE - g0) / cell))];
     const [i0, i1] = rg(hcx0, gX0, G ? G.nx : defN), [j0, j1] = rg(hcz0, gZ0, G ? G.nz : defN);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = coverAt(gx, gz);
@@ -940,7 +935,7 @@ function buildChunkMesh(buf, lod, skip) {
       const mats = new Float32Array(count * 16);
       for (let k = 0; k < count; k++) {
         const o = k * 5, x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rot = src[o + 4];
-        const c = cos(rot) * h, sn = sin(rot) * h, m = k * 16, pad = h * 0.65 + 2;
+        const c = Mcos(rot) * h, sn = Msin(rot) * h, m = k * 16, pad = h * 0.65 + 2;
         mats[m] = c; mats[m + 2] = -sn; mats[m + 5] = h; mats[m + 8] = sn; mats[m + 10] = c;
         mats[m + 12] = x; mats[m + 13] = y; mats[m + 14] = z; mats[m + 15] = 1;
         tx0 = min(tx0, x - pad); tx1 = max(tx1, x + pad);
@@ -956,7 +951,7 @@ function buildChunkMesh(buf, lod, skip) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, br: bridge, pts, sr: sidewalkRuns }) => ({ c, w, bridge, pts, sidewalkRuns })) : null;
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, s: sidewalkRuns }) => ({ c, w, bridge, pts, sidewalkRuns })) : null;
 
   return {
     result: {
@@ -968,24 +963,20 @@ function buildChunkMesh(buf, lod, skip) {
   };
 }
 
-self.onmessage = ({ data: msg }) => {
-  if (msg.type === 'init') {
-    G = msg.grid;
-    if (msg.overview) OV = msg.overview; // 메인 디코드 결과 { cell, x0, z0, nx, nz, heights, cover }
-    if (msg.hanBridges) setHanBridges(msg.hanBridges);
-    if (msg.roofPalette) ROOF_PALETTE = msg.roofPalette;
-    // 워커 위치(dev /src/·prod /assets/) 기준 ../data/ = 앱 루트 public/data
-    fetch(new URL('../data/landmark-tree-clear.json', self.location.href)).then(r => r.json()).then(setTreeClear, () => {})
-      .then(() => self.postMessage({ type: 'ready' }));
-    return;
+self.onmessage = ({ data: m }) => {
+  if (m.type === 'init') {
+    G = m.grid;
+    OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
+    BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
+    return self.postMessage({ type: 'ready' });
   }
-  const isT = msg.type === 'buildTerrain';
-  if (!isT && msg.type !== 'build') return;
+  const isT = m.type === 'buildTerrain';
+  if (!isT && m.type !== 'build') return;
   try {
-    activeTiles = isT ? [] : [msg.demBuf, ...(msg.extraDemBufs || [])].filter(Boolean).map(decodeTerrainTile);
-    const { result, transfers } = isT ? buildTerrainTileMesh(msg.demBuf) : buildChunkMesh(msg.buffer, msg.lod, msg.arch);
-    self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: msg.id, key: msg.key, ...result }, transfers);
+    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(decodeTerrainTile);
+    const { result, transfers } = isT ? buildTerrainTileMesh(m.demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
+    self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: m.id, key: m.key, ...result }, transfers);
   } catch (err) {
-    self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
+    self.postMessage({ type: 'error', id: m.id, key: m.key, message: err.message });
   } finally { activeTiles = []; }
 };
