@@ -61,7 +61,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
           //   · 도로 쪽 면(facing) 제외 + 워커 상가 띠 판정과 같은 거리(앞 4·10·16m, c≤4, 여유 2m)에 길이 있으면 제외 → 상가 띠·창 간판(A5w) 면을 피함
           //   · 높이: 실외기 층선(y = 층 바닥 + 0.05) + 층고 0.22 = 창 아래(유리 v 0.28~0.77), 판 높이 층고 × 0.5. 1층은 필로티(워커 50%) 판정 바이트 때문에 이번엔 제외
           //   · s z = −1(거울): 이 항목에선 실외기 부품이 벽 속으로 접혀 안 보이고 창살(벽 뒤 −0.09 → 앞 +0.09)만 보임. 실외기 항목(s 없음)에선 창살이 벽 속
-          if (f < 2 && !facing && !pw && Mround(L / Q) === bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); // [BLDG-A5af]
+          if (f < 2 && !facing && !pw && Mround(L / Q) == bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); // [BLDG-A5af]
           if (hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝·중앙: 차도 위·다른 건물 안이면 생략
           const fx = x + nx * (0.05 + 0.3 + 0.1), fz = z + nz * (0.05 + 0.3 + 0.1), hw = 0.8 / 2 + 0.05;
