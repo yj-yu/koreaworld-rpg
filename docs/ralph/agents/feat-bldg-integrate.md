@@ -2908,6 +2908,21 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   - d97fe6e0(48085824685, origin/main 병합): 첫 다리 최대 2.9ms.
   - d72c298e(48087291965, 다른 루프의 arch-9 병합): 첫 다리 최대 4.7ms.
   - 0dd9f881(48088265416, 우리 A38b·B76b·C82~C87): 첫 다리 최대 2.1ms, p95 1.8ms. 워커 14.4KB로 15KB 미만이다.
+- 추가 결과(다음 다섯):
+  - 214adf43(48095007127, korean-character-pack 병합): SENTINEL-08b 실패, 최대 3.2ms.
+  - 85d32f37(48096721426, auto-3d-assets-2 병합): SENTINEL-08b 실패, 최대 2.7ms.
+  - 7cf71915(48099687574, 우리 B80 보류·rooftops stats() 제거): **다른 판정** `Chunk geometry leak: 170 -> 171`(perf-budget.mjs:1116). 한 번만 났다. A5ca의 '첫 렌더 시점' 계수 흔들림과 같은 종류인지는 미확인이다. 다음 두 실행은 이 판정 전에 멈춰 재현 여부를 알 수 없다.
+  - **1471db90(48100778562, 우리 A42·A40·B80·C94b)·24863c5c(48104548505, 이를 포함한 병합): 실제 런타임 오류.** perf 단계 Playwright `page.evaluate`가 `ReferenceError: rnd is not defined`로 중단됐다.
+
+### A5cf-1 [important] A42 `rnd` 재수출이 로컬 바인딩을 만들지 않음 — 1471db90 런타임 오류
+- 위치: `src/rooftop-props.js:18`. A42가 `export function rnd(…)`를 `export { rnd } from './streamer.js'`로 바꿨다.
+- 원인: `export … from`은 재수출만 하고 이 모듈 안에 `rnd` 이름을 만들지 않는다. 같은 파일 39행 `placeRooftopSteps`의 `hr = (a, c) => rnd(…)`가 호출될 때 ReferenceError가 난다. 이 파일에서 import하는 `civic-props.js:14`·`wall-units.js:13`은 정상이다(모듈 밖 import는 재수출로 해결됨).
+- 재현(로컬, 1471db90): `import('src/rooftop-props.js')` 후 `placeRooftop({ coll: [b], bAt: () => [b], H: () => 0 })`(b = 12m 사각 건물, top 15) → `ReferenceError: rnd is not defined`. 스크립트: `/tmp/claude-1000/s/311455680839/scratchpad/rnd-repro.mjs`.
+- 로컬 게이트가 못 잡은 이유: build는 통과한다(번들러가 잡지 않음). regress-push-props·data-contracts는 `src/props/rooftop-props.js`(다른 파일)만 import하고, `src/rooftop-props.js`의 `placeRooftopSteps`를 부르는 테스트가 없다. 브라우저 perf에서만 드러난다.
+- 수정안(리드·작성자 판단, 내가 코드는 고치지 않음):
+  - 18행을 `import { rnd } from './streamer.js'; export { rnd };`로 바꾼다. 출력은 A42 전과 같고, 바이트는 몇 B 늘어난다(totalJS 여유 57B 안).
+  - 또는 civic-props·wall-units가 `rnd`를 `./streamer.js`에서 직접 import하고, rooftop-props는 `import { rnd } from './streamer.js'`만 둔다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: `rnd`를 쓰는 rooftop 계산(옥상 화분·대야·평상 등 `placeRooftopSteps` 전체), civic-props(정자·게양대 등)·wall-units(실외기·방범창 Q 해시)의 `rnd` import 경로. 같은 `export … from` 형식인 `fleet/index.js:9`·`traffic/index.js:5·7·8`은 로컬 사용이 없어 문제없다.
 
 ## A5cg 리뷰 — ba164ce8(B73·C78·C79)·2344c5b6(B74·B75·C80b·C81b) BLDG diff, 버그 관점 (코드 수정 없음)
 
@@ -2928,3 +2943,34 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - B74 스탠드는 골대(|k| ≤ 3.8, |g| > 7)·조회대(p 0±3)·게양대(p 5~7.9)와 겹치지 않는다.
 - C81b `hit(dep)`는 옛 앞 가림 루프와 같은 점·순서다. `sz`는 `best`와 함께만 정해져 `undefined`가 생기지 않는다. `put` 기본값(sx·sy·sz = 1) 호환.
 - NaN: alley-pots `y !== y` 검사 유지. 스탠드·조회대 `Mmax`/`Mmin(...Q)`는 F가 free일 때만 배열이라 빈 배열이 없다.
+
+## A5ch 로컬 게이트가 못 잡는 BLDG 경로 목록 (코드 수정 없음 · 24863c5c + 리드 A5cf-1 수정 작업본 기준)
+
+방법:
+- 브라우저를 쓰지 않는 node 테스트 17개(perf-budget·asset-audit 제외, worker-geometry-check는 기본 청크 범위)를 `NODE_V8_COVERAGE`로 돌렸다. 모두 rc=0이다.
+- 프로세스별 커버리지를 합쳐 `[BLDG` 표식이 있는 `src` 파일마다 '한 번도 불리지 않은 이름 있는 함수'를 뽑았다.
+- 도구: `.agent-shots/a5ch/cov-report.mjs`(gitignore 폴더).
+
+### 1. 어떤 node 테스트도 로드하지 않는 메인 스레드 BLDG 모듈 (A5cf-1과 같은 사각지대)
+`src/alley-pots.js` · `src/apt-numbers.js` · `src/civic-props.js` · `src/projecting-signs.js` · `src/rooftop-props.js` · `src/sidewalk-boards.js` · `src/street-poles.js` · `src/street-props.js` · `src/street-props-bundle.js` · `src/wall-units.js` (그리고 `main.js`·`world.js`·`subway.js`)
+- regress-push-props·data-contracts가 import하는 것은 `src/props/rooftop-props.js`(다른 파일)이고, 거기서 이 모듈들로 가는 경로가 없다. regress-rooftops·regress-playgrounds는 워커·빌드 스크립트 쪽만 검사한다.
+- 결과: 위 모듈의 배치 계산(`place*Steps`)에서 나는 ReferenceError·TypeError·NaN은 build를 통과하고, CI 브라우저 perf에서만 드러난다. 그 사이 push될 수 있다.
+
+### 2. 보강 도구(제안): `.agent-shots/a5ch/smoke-bldg.mjs`
+- `node .agent-shots/a5ch/smoke-bldg.mjs $PWD [시드 수=20]`. 가짜 청크(0,0)를 만든다: 골목 c5·큰길 c2·c4 세로길, 그 양쪽에 k 1·2·3·4·6·7·9, 높이 4~45m, 간격 0.2~8m, 오목형 20%, 필로티·한옥(gw)·박공 지붕 일부. 경사 지형, 도로 메시(groundIndex용), 상가 띠 사각, 운동장 한 행(생략 비트 0~3)을 넣는다.
+- 이 위에서 7개 모듈의 `place*Steps`와 `placePoles`를 끝까지 돌리고 예외를 모은다. three는 지오메트리 객체만 쓰고 브라우저는 필요 없다. 30시드에 약 수 초 걸린다.
+- 검증:
+  - 1471db90의 `src`(git archive)에서 돌리면 `rooftop: ReferenceError: rnd is not defined @ rooftop-props.js:39` ×30으로 **A5cf-1을 잡는다.**
+  - 현재 작업본(리드 수정 포함)에서는 오류 0이다. 30시드 출력 수: pots 292 · numbers 12 · civic 504 · signs 1135 · rooftop 507 · boards 271 · units 13948 · poles 894.
+- 테스트 파일로 넣을지(예: `tests/smoke-bldg-props.mjs`), perf:quick·batch.sh 단계에 붙일지는 리드 결정이다. 테스트·가드 추가는 내 권한 밖이라 넣지 않았다.
+
+### 3. 보강 도구로도 여전히 안 불리는 경로 (남은 사각지대)
+| 경로 | 왜 안 불리나 | 위험 |
+|---|---|---|
+| 각 모듈 `create*`(createAlleyPots·createCivicProps·createWallUnits·createProjectingSigns·createSidewalkBoards·createAptNumbers·createStreetPoles·createRooftopProps(src/)·createStreetProps) + `build*Geometry`(buildPotGeometry·buildSignGeometry·buildUnitGeometry·rooftop buildGeometry)·`mergeParts` | scene·streamer·청크 스케줄러(`warm`·`gridIndex`·`frameEnd`·`late`)가 있어야 함 | 높음: B75 봉투처럼 지오메트리 부품 추가가 여기에 들어가며, C82가 mock streamer(`root`)에서 터진 곳도 이 층이다 |
+| `src/props/rooftop-props.js` `placeFacade`(C80b·C81b 빌라 현관 면 역할·깊이 축소)·`inRect` | regress-push-props의 가짜 세계에 플레이어 260m 안의 h ≥ 6.5 건물이 없음 | 중간: A5cg에서 리뷰한 C80b·C81b가 실행 검사 없이 push됨 |
+| `src/chunk-worker.js` `buildPlatformCanopy` | 청크 12,−28 특정 승강장만(404·405행 좌표 조건), 기본 청크 목록에 없음 | 낮음: `--all` 기준선에는 들어감 |
+| `src/chunk-worker.js` `ew`(576행, `dm` 외벽 장식 띠) | 기본 청크 범위에 해당 동이 없음. batch.sh ⑥의 `--all --baseline`에서는 실행됨 | 낮음 |
+| `streamer.js` 텍스처·지형 개요·시차 내부(`windowTexture`·`setParallaxNight` 등) | 캔버스·WebGL 필요 | 금지 영역(재질·셰이더·텍스처) — 목록만 |
+
+- 같은 판정·상수·변수를 공유하는 다른 기능: 이 목록은 검사 범위만 다루고 코드는 바꾸지 않아 출력 영향이 없다. smoke 도구는 `street-props.js`의 `run`·`gridSteps`·`roadIndex`를 런타임과 같은 방식으로 써서 색인을 만든다.

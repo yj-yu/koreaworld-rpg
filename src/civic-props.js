@@ -41,10 +41,10 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
     const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Mround(cz * 5), Mround(cx * 2));
     const h = top - Mmin(gs / n, gc), glass = (k == 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
     if (k == 5) {
-      if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
+      if (h < 6 || h >= 25 || r2 >= 0.6) continue;
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, [, , ex, ez, el] = edge(P, 0, n), ux = ex / (el || 1), uz = ez / (el || 1);
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
-      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Mround(cx * 3), Mround(cz * 3)) * 2 | 0], ux, uz, undefined, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
+      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Mround(cx * 3), Mround(cz * 3)) * 2 | 0], ux, uz, 0, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
       // [BLDG-A19·A28] 두 속성 sl·sc는 add 마지막 인자(e)를 펼쳐 붙임 — 키 순서 …col → r → sl → sc로 예전 Object.assign(out.at(-1), …)과 같음(A28 −11B)
       // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
@@ -68,11 +68,12 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
       const f = onRoad(qx + nx * 3, qz + nz * 3, 2), T = []; // [BLDG-A5au] T: 이 변에 놓은 캐노피 [변 위 t, 반폭 + 0.5m](아파트 1.6+0.5 · 학교 2.5+0.5)
       if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9 — 워커 식, [BLDG-A5z] A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽 — 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
         // [B78] 단지 어린이 놀이터(B31 1위 '단지 안이 빈 회색 평면', 절차적 추정 — 실제 놀이터 위치 데이터 없음): 판상형 동 남향(법선 +z) 30m+ 장변, 동 해시 50%
+        //   [B81] 자리 검사 9점 → 18점(바깥 10 × 8m + 안쪽 5 × 4m 9점 — 표본 사이로 길·건물이 지나가 기구가 길 위에 서던 것, 지반 차도 18점)
         //   변 중점 바깥 12m 중심 10 × 8m 자리가 free(길·건물 밖, 9점)이고 9점 지반 차 < 0.3m([B79] 0.1에서)일 때 한 세트(밑 = 최고 지반 Y, 모래 판은 최저 지반 l − 0.1 ~ Y + 0.02 — 안 뜨고, 기구는 판 위):
         //   모래 판 10 × 8m(두께 = 지반 차 + 0.12) · 미끄럼틀 탑 1.6m각, 윗면 = 최저 지반 + 1.5([B79] 어느 쪽 지면에서도 + 1.2 ~ 1.5m — 지면 + 1m 문턱 넘고 점프 착지 가능, 옥상 기록 2m 아래) + 내려가는 판(0.7m) · 그네 틀(기둥 2·가로대, 의자 생략 — 바이트)
         //   색 = 모래 SD · 노랑 YL(새 상수) · 벽돌 W5[1] · AC, 같은 civic 메시 DC 0, 반경 200m
         //   [B80] 같은 판 위 빈 구석에 정자(마루 3 × 0.4 × 3m · 기둥 4 · 지붕 3.6m 판, 충돌체 없음 — 마루는 밟고 지나감) + 벤치 2(판 바깥쪽 가장자리, 그네 반대편) — 판 자리 검사를 같이 씀(새 검사 없음)
-        if (L >= 30 && nz > .5 && r2 < .5) { const cx = (xi + xj) / 2 + nx * 12, cz = (zi + zj) / 2 + nz * 12, Q = rect4(cx, cz, 5, 4, ux, uz), H = Q.map(q => heightAt(...q)), Y = Mmax(...H), l = Mmin(...H);
+        if (L >= 30 && nz > .5 && r2 < .5) { const cx = (xi + xj) / 2 + nx * 12, cz = (zi + zj) / 2 + nz * 12, Q = [...rect4(cx, cz, 5, 4, ux, uz), ...rect4(cx, cz, 2.5, 2, ux, uz)], H = Q.map(q => heightAt(...q)), Y = Mmax(...H), l = Mmin(...H);
           if (Y - l < .3 && free(Q)) for (const [w, h, d, o, e, c = YL, y = 0, C] of [[10, Y - l + .12, 8, 0, 0, SD, l - Y - .1], [1.6, l - Y + 1.5, 1.6, -3, 1, YL, 0, 1], [1.4, .7, 1.6, -1.5, 1, W5[1]], [.12, 2.4, .12, 1.5, -1, AC], [.12, 2.4, .12, 4.5, -1, AC], [3.2, .12, .12, 3, -1, YL, 2.4], [3, .4, 3, -3.3, -2.4, W5[1]], [.15, 2.2, .15, -4.6, -3.7, W5[1], .4], [.15, 2.2, .15, -2, -3.7, W5[1], .4], [.15, 2.2, .15, -4.6, -1.1, W5[1], .4], [.15, 2.2, .15, -2, -1.1, W5[1], .4], [3.6, .15, 3.6, -3.3, -2.4, CK, 2.6], [1.4, .42, .4, 2, 3.3, W5[1]], [1.4, .42, .4, 4, 3.3, W5[1]]]) { const x = cx + ux * o + nx * e, z = cz + uz * o + nz * e; add(x, Y + y, z, w, h, d, c, ux, uz, 200, C && cb(x, z, .9, .9, ux, uz, l + 1.5, x)); } }
         if (L >= 20 && nz < -0.5) for (let m = L / Mround(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Mmin(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
           // [BLDG-A5ak] 단지 안 주차 구획선(B31 1위 중 구획선만, 절차적 추정 — 실제 주차장 배치 데이터 없음): 현관 칸(캐노피 자리, 약 24m 간격)마다 ±10m에 2.5m 간격 흰 선 9줄(8대),
@@ -116,7 +117,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
   //   색 = 캐노피 AC·W5[0] 재사용, 같은 InstancedMesh(DC 0)
   let Q;
   for (const [mx, mz, t, L, g, n] of pg) {
-    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D, R = rect4(...at(p, k), w, D, ux, uz)) => free(R) && R.map(q => heightAt(...q)), put = (p, k, w, h, D, c, y = 0, C, T, G) => { const [x, z] = at(p, k); G ??= heightAt(x, z); T && (h = T - G); add(x, G + y, z, w, h, D, c, ux, uz, undefined, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
+    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D, R = rect4(...at(p, k), w, D, ux, uz)) => free(R) && R.map(q => heightAt(...q)), put = (p, k, w, h, D, c, y = 0, C, T, G) => { const [x, z] = at(p, k); G ??= heightAt(x, z); T && (h = T - G); add(x, G + y, z, w, h, D, c, ux, uz, 0, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
     // [B73] 경사 보정(리뷰 Q24 P2): put의 G = 밑면 지반(생략 시 그 자리 heightAt, 0이면 y가 절대 높이) · T = 윗면 절대 높이(주면 높이 h = T − G)
     //   F = 자리 free면 그 사각 rect4 9표본 지반 배열(아니면 false). 골대 = 두 기둥은 각자 지반에서 시작(묻힘·뜸 없음), 기둥 끝·가로대 = 골대 자리 사각(±3.8) 최고 지반 + 2.44 → 두 기둥 끝이 가로대에 닿음(낮은 쪽 기둥이 더 김)
     for (const p of [4 - L, L - 4]) if (Q = F(p, 0, .1, 3.8)) { const M = Mmax(...Q) + 2.44; for (const k of [-3.66, 3.66]) put(p, k, .12, 0, .12, AC, 0, 1, M); put(p, 0, .12, .12, 7.44, AC, M, 0, 0, 0); }

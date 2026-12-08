@@ -36,7 +36,7 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     //   같은 판 메시를 로컬 Z=벽 법선으로 납작하게(깊이 0.4배 → 판 앞면 벽에서 3.5cm, 밝은 판면이 안쪽 테두리처럼 보임, 철물은 벽 속). 색 = 그 면 상가 띠 색. 양끝이 자기 건물 앞이고 더 높은 이웃 밖일 때만
     const g = hash(mx * 3, mz * 3), w = Mmin(L - 2.4, 2 + g * 8), sx = w / 0.6, [cx, cz] = ring(own.pts), gc = H(cx, cz), fa = own.top - 0.9 - gc, fh = fa / Mmax(1, Mround(fa / 3.1));
     // [BLDG-A39·A40] 워커 2~4층 가로 간판(A37, 충돌체 sg = 간판 단 변 번호) 면의 창 간판은 맨 아래 가로 간판 밑면(워커 지반 + 1.8층)보다 위로 올라가면 생략 — 가로 간판 우선, 간판끼리 겹침 0
-    //   면 = 변 시작점(상가 띠 사각형 첫 정점 = 워커 P[i], Float32라 1cm 허용) · 워커 지반 = 띠 윗끝 f.st − 4.2(메인 H와 DEM이 달라 1m 넘게 어긋나기도 함. 띠 윗끝이 옥상 상한에 걸린 면은 지반이 낮게 잡혀 더 보수적)
+    //   면 = 변 시작점(상가 띠 사각형 첫 정점 = 워커 P[i], Float32라 1cm 허용) · 워커 지반 = 띠 윗끝 f.st − 4.2(워커 gc를 그대로 — 메인 gc는 표본점이 달라 같지 않음. [A44 정정] A40 때 적은 'DEM 차이 1m 넘게'는 빌드 밖 heightAt이 개요 지형만 읽은 측정 오류. 띠 윗끝이 옥상 상한에 걸린 면은 지반이 낮게 잡혀 더 보수적)
     //   층 높이 = 워커 식(옥상 − 코핑 − 지반) / round(÷3.1), 워커 detailFacade(코핑 0.9 유무)를 여기서 모르므로 두 경우 중 낮은 쪽 — A39(면 통째 생략) 대비 창 간판 9,123장 되살림
     for (let j = 0, y; g < 0.5 && w > 1.5 && j < 1 + (g < 0.2); j++)
       if ((y = Mmax(f.st + 0.1, gc + Mfloor((f.st - gc + 1.55) / fh) * fh + 0.8) + j * fh) + 1 + g < T && !([0, 0.9].some(c => y + 1 + g > f.st - 4.2 + 1.8 * (c = own.top - c - f.st + 4.2) / Mmax(1, Mround(c / 3.1))) && own.sg?.some(i => Mhypot(own.pts[i * 2] - f.ax, own.pts[i * 2 + 1] - f.az) < 0.01)) && [-w, w].every(e => { const x = mx + ux * e / 2, z = mz + uz * e / 2; return pip(x - f.nx * 0.3, z - f.nz * 0.3, own.pts) && !bAt(x, z).some(b => b !== own && b.top > y && pip(x + f.nx * 0.1, z + f.nz * 0.1, b.pts)); }))
