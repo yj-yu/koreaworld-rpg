@@ -29,7 +29,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
   for (const b of own) {
     if (!isBuilding(b) || out.length >= maxCount) continue;
     yield;
-    const P = b.pts, [cx, cz, s, n] = ring(P);
+    const P = b.pts, [cx, cz, s, n] = ring(P), D = s < 0 ? -1 : 1;
     if (Mabs(s) < 120 || Mabs(s) > 1200 || // [BLDG-A5ag] 면적 = |s|/2 비교를 2배로(÷2는 정확 — 같은 판정)
         !hasTerrain(cx, cz)) continue;
     // [BLDG-A5af] 저층 방범창(B31 3위, 절차적 추정 — 실제 설치 여부 데이터 없음): Q = 다세대(k=2)면 워커 창 칸 목표 폭 3.3·(0.8 + 0.35·hr(13,13)), 아니면 false
@@ -42,7 +42,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 2.5) continue;
       const ux = dx / L, uz = dz / L;
-      const D = s < 0 ? -1 : 1, nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
+      const nx = D * uz, nz = -D * ux; // 워커와 같은 바깥 법선
       const mx = xi + dx / 2, mz = zi + dz / 2;
       const facing = [4, 8].some(e => roadAt(mx + nx * e, mz + nz * e, 0, 6));
       const p = facing ? 0.55 : 0.2, bays = Mmax(1, Mround(L / 3.3));
