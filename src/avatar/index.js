@@ -10,61 +10,15 @@ const SKIN_PREF_KEY = 'seoulworld.skin.v1';
 const PARTS = ['head', 'top', 'legs', 'feet'];
 const COLORS = ['hair', 'top', 'bottom', 'shoes', 'skin'];
 const COLOR_OF_PART = { head: 'hair', top: 'top', legs: 'bottom', feet: 'shoes' };
-const SLOT_LABEL = { head: '얼굴·모자', top: '상의', legs: '하의', feet: '신발' };
-const COLOR_LABEL = { hair: '머리 색', top: '상의 색', bottom: '하의 색', shoes: '신발 색', skin: '피부 색' };
-
-const SWATCH = {
-  hair: ['#1d1b1a', '#3a2618', '#4a3b33', '#6b4426', '#6a2d3a', '#b18a53', '#d9c27a', '#8a8a8a', '#b2443a', '#5a6fb5'],
-  top: ['#f2f2f2', '#2b2f36', '#1a5fb4', '#2f7d5b', '#c0392b', '#e9a23b', '#8e5ab5', '#d47fa6'],
-  bottom: ['#1f2430', '#344b5e', '#5d5a52', '#7a6a55', '#d8d2c4', '#3c4a3a', '#6b2d2d', '#9aa7b8'],
-  shoes: ['#f2f2f2', '#1d1d1d', '#6b4426', '#c0392b', '#1a5fb4', '#7a7a7a', '#e9a23b', '#2f7d5b'],
-  skin: ['#f6d7bd', '#f1c9a5', '#e0b48d', '#cead87', '#b98d66', '#9c7150', '#7a5238', '#5b3a28'],
-};
-
-const LOCK_LEGS = new Set([
-  'm-casualhoodie', 'm-beach', 'f-punk', 'f-adventurer',
-  'f-scifi', 'f-medieval', 'f-witch', 'f-soldier',
-]);
-
-const HAIR_TARGETS = new Set([
-  'm-casualhoodie-head', 'm-casual2-head', 'm-suit-head', 'm-beach-head',
-  'm-adventurer-head', 'm-king-head', 'f-casual-head', 'f-suit-head',
-  'f-adventurer-head', 'f-scifi-head', 'f-soldier-head', 'f-witch-head',
-]);
-
-const HAIR_STYLES = [
-  ['m-casualhoodie-head', '짧은 곱슬'],
-  ['m-casual2-head', '보송 곱슬'],
-  ['m-suit-head', '옆 가르마'],
-  ['m-beach-head', '삐죽 머리'],
-  ['m-adventurer-head', '덥수룩 머리'],
-  ['f-casual-head', '단발'],
-  ['f-suit-head', '옆 단발'],
-  ['f-adventurer-head', '묶은 머리'],
-  ['f-soldier-head', '긴 생머리'],
-  ['f-scifi-head', '넘긴 머리'],
-];
-
-const FACES = [
-  '원래 눈', '또렷한 눈', '반짝 눈', '일자눈', '웃는 눈',
-  '점 눈', '윙크', '졸린 눈', '고양이 눈', '강아지 눈',
-  '속눈썹', '까만 눈동자', '파란 눈동자', '초록 눈동자', '놀란 눈',
-];
-const BROWS = ['원래 눈썹', '일자 눈썹', '둥근 눈썹', '짙은 눈썹', '처진 눈썹', '올라간 눈썹'];
-const MOUTHS = ['입 없음', '미소', '고양이 입', '활짝 웃음', '오 입', '메롱', '뾰로통', '일자 입'];
-const CHEEKS = ['맨 볼', '볼터치', '주근깨', '점'];
-
-const EYE_CFG = {
-  1: { w: 0.19, h: 0.225, iris: 0x6b4128, r: 0.145 },
-  2: { w: 0.21, h: 0.26, iris: 0x6b4128, r: 0.175, blush: 1, shine: 1.2 },
-  8: { w: 0.21, h: 0.17, iris: 0x6b4128, r: 0.135, tilt: 0.28, lash: 1 },
-  9: { w: 0.20, h: 0.235, iris: 0x6b4128, r: 0.16, tilt: -0.22 },
-  10: { w: 0.19, h: 0.225, iris: 0x6b4128, r: 0.145, lash: 1, lower: 1 },
-  11: { w: 0.19, h: 0.225, iris: 0x2b2220, r: 0.155 },
-  12: { w: 0.19, h: 0.225, iris: 0x3f7fc4, r: 0.145 },
-  13: { w: 0.19, h: 0.225, iris: 0x3f8f62, r: 0.145 },
-  14: { w: 0.22, h: 0.27, iris: 0x6b4128, r: 0.09, shine: 0.7 },
-};
+let SLOT_LABEL = {}, COLOR_LABEL = {}, SWATCH = {}, LOCK_LEGS = new Set(), HAIR_TARGETS = new Set();
+let HAIR_STYLES = [], FACES = [], BROWS = [], MOUTHS = [], CHEEKS = [], EYE_CFG = {};
+export function setAvatarUi(u) {
+  if (!u) return;
+  SLOT_LABEL = u.slotLabel || {}; COLOR_LABEL = u.colorLabel || {}; SWATCH = u.swatch || {};
+  LOCK_LEGS = new Set(u.lockLegs || []); HAIR_TARGETS = new Set(u.hairTargets || []);
+  HAIR_STYLES = u.hairStyles || []; FACES = u.faces || []; BROWS = u.brows || [];
+  MOUTHS = u.mouths || []; CHEEKS = u.cheeks || []; EYE_CFG = u.eyeCfg || {};
+}
 
 const PROP_RULES = [
   [/^Head$/, new THREE.Vector3(1.24, 1.24, 1.24)],

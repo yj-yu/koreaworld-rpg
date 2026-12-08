@@ -18,7 +18,7 @@
 - **시크릿 금지**: `VWORLD_API_KEY`, `DATA_GO_KR_API_KEY`, `SEOUL_OPEN_API_KEY`, Cloudflare 토큰 등을 커밋·로그·클라이언트 번들에 절대 포함하지 않습니다.
 
 ## 3. 극한 성능 예산 (Performance Budget)
-매 PR·회차마다 `npm run build` + `node scripts/audit-conflicts.mjs` + `node tests/perf-budget.mjs`로 검증합니다.
+구현 중에는 변경한 기능을 집중 검증합니다. 푸시 직전에 `npm run perf:quick`으로 프로덕션 빌드와 전송·gzip 예산을 확인하고, 충돌 영향이 있는 변경은 `node scripts/audit-conflicts.mjs`를 추가로 실행합니다. 전체 브라우저 성능 검사(`npm run perf`)는 GitHub CI와 WebGL 성능 문제 진단에 사용합니다.
 
 | 항목 | 데스크톱 상한 | 모바일 상한 |
 |---|---:|---:|

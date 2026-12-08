@@ -1,10 +1,18 @@
 // Longitudinal body sections measured in metres vertically. From the tail to the nose,
 // each section gives its width, shoulder height, centreline height and upper body width.
 // The panels on either side of each door aperture use the same sections as the moving door.
-import * as THREE from '../three-ns.js';
+import * as THREE from '../../../src/three-ns.js';
 import * as FleetRoadster from './roadster.js';
-import { FLEET_BODIES as models } from './specs.js';
-// [JS-DIET-4] 차체 단면 표(modely·cybertruck·roadster·cybercab·sl63)는 world-static.json fleet.bodies (specs.js FLEET_BODIES)
+const models = {};
+export const fleetExtra = { profiles: {}, policeSections: [] };
+export function setFleetDetails(m) {
+  if (!m) return;
+  for (const [k, v] of Object.entries(m)) {
+    if (k === '_profiles') Object.assign(fleetExtra.profiles, v);
+    else if (k === '_policeSections') fleetExtra.policeSections = v;
+    else models[k] = v;
+  }
+}
 const shadeCache=new Map();
 function shade(color,k){
  const key=color+":"+k;if(shadeCache.has(key))return shadeCache.get(key);
