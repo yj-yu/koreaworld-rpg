@@ -3,9 +3,12 @@
 //      → throw 없음 · 배열 비어 있지 않음 · 좌표(x·y·z)가 모두 유한수(NaN 배치도 잡음)
 //   ② 런타임 생성 층(A5ch 3번 '높음'): street-props-bundle의 createAllStreetProps로 8개 create* + build*Geometry를 가짜 scene·streamer·collider 위에서
 //      update 프레임을 돌려 각 레이어 items가 채워지는지, dispose가 throw 없이 끝나는지
+//   ③ [B84] src/props/rooftop-props.js 입면 소품(현관 17·대문 6·차양 5·캐노피 4·편의점 18 — C81b~C96 깊이 탐침·경사 보정·상가 띠 판정)을
+//      mock streamer(root 없음 / root·mats.shop 있음) 두 가지로 update → throw 없음 · 슬롯마다 배치 > 0 · 행렬·장애물 좌표 유한수
 //   A5cf-1(A42 rnd 재수출이 rooftop-props.js 안 바인딩을 만들지 않던 오류, 1471db90)은 ①의 rooftop에서 ReferenceError로 실패한다.
 //   런타임 코드는 건드리지 않음(테스트만). 브라우저·WebGL·실제 청크 파일 불필요.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { encodeChunk } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
@@ -36,6 +39,12 @@ const buildings = [
   ...[150, 180, 210, 240].map(z => ({ h: 9, k: 2, flags: 0, pts: rect(232, z, 12, 16) })),
 ];
 const H = () => 0;
+// [B84] 북촌 범위(rooftop-props inBuk: x −1200~1700, z −2500~−450) 청크(0,−2)의 낮은 다세대(h < 8) — 한옥 대문(slot 6) 경로
+const bukRoads = [{ c: 5, w: 6, pts: [10, -750, 490, -750] }];
+// [B84] 입면 소품 청크(1,0): 길에서 8m 물러선 중층(h 14 — 캐노피 4·차양 5)·고층(h 40 — 길 c4 옆 줄에서 캐노피 4·편의점 18), x마다 해시(hv)가 달라 슬롯이 갈림
+const facRoads = [{ c: 2, w: 20, pts: [510, 100, 990, 100] }, { c: 4, w: 10, pts: [510, 300, 990, 300] }];
+const facBuildings = [520, 555, 590, 625, 660, 695, 730, 765, 800, 835, 870, 905, 940].flatMap((x, i) => [{ h: 14, k: 3, flags: 0, pts: rect(x, 118, 30, 16) }, { h: 40, k: 1, flags: 0, pts: rect(x + (i % 3) * 2, 175, 30, 16) }, { h: [12, 22, 40][i % 3], k: 3, flags: 0, pts: rect(x, 313, 30, 14) }]);
+const bukBuildings = [20, 40, 60, 80, 100, 120, 140, 160, 180, 200].flatMap(x => [{ h: 6, k: 2, flags: 0, pts: rect(x, -743, 16, 12) }, { h: 7, k: 2, flags: 0, pts: rect(x + 3, -771, 14, 14) }]);
 
 // ── 워커로 청크 빌드(regress-rooftops와 같은 방식) ──
 let message, signalReady;
@@ -44,7 +53,7 @@ const worker = { location: { href: 'https://example.test/src/chunk-worker.js' },
 const originalFetch = globalThis.fetch;
 globalThis.self = worker;
 globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
-let built;
+let built, buk, fac;
 try {
   await import('../src/chunk-worker.js');
   worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, tables: WORKER_TABLES } });
@@ -52,6 +61,12 @@ try {
   worker.onmessage({ data: { type: 'build', lod: 'near', buffer: encodeChunk(0, 0, buildings, roads) } });
   assert.equal(message.type, 'built', message.message);
   built = message;
+  worker.onmessage({ data: { type: 'build', lod: 'near', buffer: encodeChunk(0, -2, bukBuildings, bukRoads) } });
+  assert.equal(message.type, 'built', message.message);
+  buk = message;
+  worker.onmessage({ data: { type: 'build', lod: 'near', buffer: encodeChunk(1, 0, facBuildings, facRoads) } });
+  assert.equal(message.type, 'built', message.message);
+  fac = message;
 } finally {
   delete globalThis.self;
   globalThis.fetch = originalFetch;
@@ -134,4 +149,51 @@ assert.deepEqual(emptyLayers, [], 'every runtime layer places items');
 for (const l of layers) l.dispose();
 assert.equal(scene.children.length, 0, 'dispose removes every mesh');
 
-console.log('[PASS] B83 BLDG prop paths —', JSON.stringify(counts), '| layers', JSON.stringify(live));
+// ── ③ [B84] src/props/rooftop-props.js 입면 소품: 가짜 collider(두 청크) + streamer 두 가지(root 없음 / 있음) ──
+const facade = await import('../src/props/rooftop-props.js');
+// 지면 기복 ±0.25m — C92~C94 경사 보정(6점 최고·최저 바닥)이 평지와 다른 값으로 돌게(워커 청크는 평지로 빌드해 건물 높이 h = 지붕 − 지면이 거의 그대로)
+const HS = (x, z) => 0.15 * Math.sin(x / 5) + 0.1 * Math.cos(z / 4);
+const SLOTS = { 4: 'building-glass-canopy', 5: 'commercial-awning', 6: 'hanok-gate', 17: 'villa-stair-entry', 18: 'seoul-convenience-front' };
+const ways = [...own, ...buk.roadSegs, ...fac.roadSegs];
+// streamer.js roadSegsAround와 같은 식(길 → 구간, 등급·상자 거름)
+const roadSegsAround = (x, z, maxR = 80, maxCls = 5) => ways.filter(s => s.c <= maxCls).flatMap(s => s.pts.slice(1).map((b, i) => [s.pts[i], b]).filter(([[ax, az], [bx, bz]]) => !(Math.min(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Math.min(az, bz) > z + maxR || Math.max(az, bz) < z - maxR)).map(([[ax, az], [bx, bz]]) => ({ c: s.c, w: s.w, ax, az, bx, bz })));
+const fColl = new ChunkCollider();
+fColl.setChunk('0,0', built.coll);
+fColl.setChunk('0,-2', buk.coll);
+fColl.setChunk('1,0', fac.coll);
+const fGroup = new THREE.Group();
+fGroup.add(new THREE.Mesh(shopGeo, mats.shop));
+for (const c of [buk, fac]) if (c.shop) fGroup.add(new THREE.Mesh(makeGeo(c.shop), mats.shop));
+const loadFetch = globalThis.fetch;
+globalThis.fetch = async path => path.endsWith('.glb') ? new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))) : Response.json([]);
+const facadeCounts = {};
+try {
+  for (const [label, extra] of [['noRoot', {}], ['root', { root: fGroup, mats }]]) {
+    const fScene = new THREE.Scene();
+    const props = facade.createRooftopProps({
+      scene: fScene, coll: fColl, heightAt: HS, isLowSpec: () => false,
+      manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [] },
+      streamer: { committedCount: 1, roadSegsAround, *roadWaysAround(x, z, r) { yield* ways; }, ...extra },
+    });
+    await props.readyPromise;
+    const got = facadeCounts[label] = {};
+    for (const p of [{ x: 250, z: 250 }, { x: 110, z: -750 }, { x: 730, z: 200 }]) {
+      props.update(1, p, 'day');
+      for (const [slot, name] of Object.entries(SLOTS)) {
+        const m = fScene.getObjectByName(name);
+        assert.ok(m, `${label}: facade mesh ${name} loaded`);
+        assert.ok(Array.from(m.instanceMatrix.array.subarray(0, m.count * 16)).every(Number.isFinite), `${label}: finite ${name} matrices`);
+        got[slot] = (got[slot] || 0) + m.count;
+      }
+      assert.ok((fColl.propObstacles || []).every(o => o.pts.every(Number.isFinite) && Number.isFinite(o.top)), `${label}: finite prop obstacles`);
+    }
+    const missing = Object.keys(SLOTS).filter(k => !got[k]).map(k => SLOTS[k]);
+    assert.deepEqual(missing, [], `${label}: every facade slot places at least once`);
+    props.dispose();
+    assert.equal(fColl.propObstacles, null, `${label}: dispose clears prop obstacles`);
+  }
+} finally {
+  globalThis.fetch = loadFetch;
+}
+
+console.log('[PASS] B83 BLDG prop paths —', JSON.stringify(counts), '| layers', JSON.stringify(live), '| B84 facade', JSON.stringify(facadeCounts));
