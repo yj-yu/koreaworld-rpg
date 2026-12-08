@@ -768,6 +768,7 @@ export class ChunkCollider {
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
+    this.propObstacles = null;
     this.lastRoof = null;
   }
   setChunk(key, list) {
@@ -782,6 +783,7 @@ export class ChunkCollider {
     const tx = Math.floor(p.x / CHUNK_SIZE), tz = Math.floor(p.z / CHUNK_SIZE);
     const lists = this._lists;
     lists.push(this.extra);
+    if (this.propObstacles) lists.push(this.propObstacles);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const list = this._byNum.get(collNumKey(tx + dx, tz + dz));
       if (list) lists.push(list);
