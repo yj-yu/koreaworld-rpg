@@ -5,7 +5,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
@@ -22,6 +22,12 @@ const OBSTACLES = {
   15: [[-.28, -.05, .9, .3, .88], [1.06, -.1, .15, .15, 2.79]],
   20: [[0, 0, .25, .18, 4.42]],
   21: [[0, 0, .44, .44, 3.05]],
+  22: [[0, 0, .88, .38, .85]],
+  23: [[0, .01, .7, .31, 1.84]],
+  24: [[0, 0, .67, .31, .78]],
+  25: [[0, 0, 1.21, .56, .85]],
+  26: [[0, 0, .35, .27, 1.39]],
+  27: [[0, 0, .24, .26, 1.28]],
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
@@ -182,19 +188,24 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
-    // Track B: 서울 지하철역 폴사인 (slot 20) + 간선 교차로 대형 그늘막 (slot 21)
-    const totems = [], shades = [];
-    if (meshes[20]) for (const [ax, az] of subXY) {
-      if (d2(ax, az, px, pz) > 102400 || !far(totems, ax, az, 26)) continue;
+    // Track B + R13: 지하철역 폴사인(20)·환풍구(25)·자전거거치대(22) + 교차로 그늘막(21)·신호제어함(26)
+    const totems = [], shades = [], racks = [], lockers = [], planters = [], vents = [], sboxes = [], posts = [];
+    const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [
+      [cx - tx * u - nx * v, cz - tz * u - nz * v], [cx + tx * u - nx * v, cz + tz * u - nz * v],
+      [cx - tx * u + nx * v, cz - tz * u + nz * v], [cx + tx * u + nx * v, cz + tz * u + nz * v],
+    ];
+    if (meshes[20] || meshes[22] || meshes[25]) for (const [ax, az] of subXY) {
+      const sd2 = d2(ax, az, px, pz);
+      if (sd2 > 102400) continue;
       const near = allSegs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < 110).sort((a, b) => a[0] - b[0]);
-      let ok = 0;
-      for (let ni = 0; ni < Math.min(20, near.length) && !ok; ni++) {
-        const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
+      let ok = !(meshes[20] && far(totems, ax, az, 26)), vHit = 0, rHit = 0;
+      for (let ni = 0; ni < Mmin(20, near.length) && (!ok || (sd2 <= 62500 && (vHit < 2 || !rHit))); ni++) {
+        const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Mhypot(dx, dz);
         if (L < 6) continue;
         const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0;
         for (const sd of [1, -1]) {
           const nx = tz * sd, nz = -tx * sd;
-          for (const ex of [1.35, 2.05, 2.85, 3.85, 5.0]) {
+          if (!ok) for (const ex of [1.35, 2.05, 2.85, 3.85, 5.0]) {
             for (const al of [0, 8, -8, 16, -16, 26, -26, 38, -38, 52, -52]) {
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8) || !far(totems, cx, cz, 26)) continue;
@@ -203,7 +214,24 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             }
             if (ok) break;
           }
-          if (ok) break;
+          if (sd2 <= 62500 && s.w >= 8 && meshes[25]?.count < 200 && vHit < 2) for (const ex of [1.95, 2.75, 3.55]) {
+            for (const al of [12, -12, 24, -24, 36, -36]) {
+              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
+              if (!far(avoid, cx, cz, 5.2) || !far(bikes, cx, cz, 5) || !far(vents, cx, cz, 16)) continue;
+              const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, 1.22, .58), .45, .4);
+              if (y0 != null) { put(25, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); vents.push([cx, cz]); avoid.push([cx, cz]); vHit++; break; }
+            }
+            if (vHit >= 2) break;
+          }
+          if (sd2 <= 57600 && meshes[22]?.count < 200 && !rHit) for (const ex of [1.65, 2.35, 3.05]) {
+            for (const al of [18, -18, 30, -30, 8, -8]) {
+              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
+              if (!far(avoid, cx, cz, 4.8) || !far(bikes, cx, cz, 5) || !far(racks, cx, cz, 28)) continue;
+              const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .9, .4), .42, .14);
+              if (y0 != null) { put(22, cx, y0 + (SW_Y[s.c] || 0) - .01, cz, Math.atan2(-nx, -nz)); racks.push([cx, cz]); avoid.push([cx, cz]); rHit = 1; break; }
+            }
+            if (rHit) break;
+          }
         }
       }
       if (!ok) for (let r = 10; r <= 50 && !ok; r += 8) for (let k = 0; k < 12; k++) {
@@ -213,24 +241,29 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (y0 != null) { put(20, cx, y0 + .46, cz, a); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
       }
     }
-    if (meshes[21]) for (const s of allSegs) {
-      if (meshes[21].count >= 200) break;
-      if (s.c > 2 || s.w < 14 || d2((s.ax + s.bx) * .5, (s.az + s.bz) * .5, px, pz) > 62500) continue;
-      const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
+    if (meshes[21] || meshes[26]) for (const s of allSegs) {
+      if (s.c > 2 || s.w < 12 || d2((s.ax + s.bx) * .5, (s.az + s.bz) * .5, px, pz) > 62500) continue;
+      const dx = s.bx - s.ax, dz = s.bz - s.az, L = Mhypot(dx, dz);
       if (L < 8) continue;
       const tx = dx / L, tz = dz / L, nx = tz, nz = -tx;
       for (const [ix, iz] of [[s.ax, s.az], [s.bx, s.bz]]) {
-        if (d2(ix, iz, px, pz) > 48400) continue;
-        const cr = allSegs.find(o => o !== s && o.w >= 6 && Math.abs((o.ax + o.bx) * .5 - ix) < 55 && Math.abs((o.az + o.bz) * .5 - iz) < 55 && segD(ix, iz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 6 && Math.abs((tx * (o.bx - o.ax) + tz * (o.bz - o.az)) / (Math.hypot(o.bx - o.ax, o.bz - o.az) || 1)) < .55);
+        const id2 = d2(ix, iz, px, pz);
+        if (id2 > 48400) continue;
+        const cr = allSegs.find(o => o !== s && o.w >= 6 && Mabs((o.ax + o.bx) * .5 - ix) < 55 && Mabs((o.az + o.bz) * .5 - iz) < 55 && segD(ix, iz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 6 && Mabs((tx * (o.bx - o.ax) + tz * (o.bz - o.az)) / (Mhypot(o.bx - o.ax, o.bz - o.az) || 1)) < .55);
         if (!cr) continue;
-        let hit = 0;
+        let hit = 0, bHit = 0;
         for (const s1 of [1, -1]) for (const s2 of [1, -1]) {
-          if (hit >= 2) break;
-          for (const ex of [2.45, 3.05, 2.05]) {
+          if (s.w >= 14 && hit < 2 && meshes[21]?.count < 200) for (const ex of [2.45, 3.05, 2.05]) {
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex);
             if (!far(shades, cx, cz, 24) || !far(avoid, cx, cz, 7) || !far(bikes, cx, cz, 6)) continue;
             const y0 = spanH(SHADE_PTS.map(([u, v]) => [cx + u, cz + v]), .45, .45);
             if (y0 != null) { put(21, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
+          }
+          if (!bHit && id2 <= 44100 && meshes[26]?.count < 200) for (const ex of [1.55, 2.2, 2.9]) {
+            const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex + 2.2), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex + 2.2);
+            if (!far(sboxes, cx, cz, 28) || !far(avoid, cx, cz, 4.2) || !far(bikes, cx, cz, 4.5)) continue;
+            const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .38, .3), .45, .38);
+            if (y0 != null) { put(26, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx * s1, -nz * s1)); sboxes.push([cx, cz]); avoid.push([cx, cz]); bHit = 1; break; }
           }
         }
       }
@@ -386,8 +419,14 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
           return Mabs((o.ax + o.bx) * .5 - mx) < 48 && Mabs((o.az + o.bz) * .5 - mz) < 48 && Mabs((tx * odx + tz * odz) / oL) < .72 && segD(mx, mz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 11;
         })) { put(7, mx, Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), mz, Math.atan2(tx, tz), (w.w + 2.4) / 21, 1, 1); gantries.push([mx, mz]); }
       }
-      if (w.w >= 10) {
+      {
         let acc = 0, nF = 11, nH = 28, nG = 14;
+        const kit = [
+          [24, planters, 14, 99, 40000, 24, 34, 22, 2.05, .68, .33, .14, -.01, 1],
+          [27, posts, 8, 99, 44100, 34, 86, 75, 1.25, .28, .28, .35, 0, 0],
+          [23, lockers, 7, 24, 40000, 22, 74, 55, w.w >= 14 ? 2.25 : 1.45, .72, .34, .14, -.01, 0],
+          [22, racks, 10, 99, 40000, 46, 78, 48, 1.65, .9, .4, .14, -.01, 0],
+        ];
         for (let i = 0; i + 1 < P.length; i++) {
           const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L = Mhypot(dx, dz);
           if (L < 3) continue;
@@ -402,7 +441,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               if (y0 != null) { put(10, fx, y0 + lift, fz, Math.atan2(-nx, -nz)); fences.push([fx, fz]); }
             }
           }
-          if (meshes[11]?.count < 200) for (; nH <= acc + L; nH += 78) {
+          if (w.w >= 10 && meshes[11]?.count < 200) for (; nH <= acc + L; nH += 78) {
             const qx = ax + tx * (nH - acc), qz = az + tz * (nH - acc);
             if (d2(qx, qz, px, pz) > 48400) continue;
             const s = (((qx * .1 + qz * .1) | 0) & 1) ? 1 : -1, nx = tz * s, nz = -tx * s, hx = qx + nx * (hw + 1.05), hz = qz + nz * (hw + 1.05);
@@ -418,6 +457,17 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               if (!far(grates, gx, gz, 17) || !far(bikes, gx, gz, 4.5) || !far(hyds, gx, gz, 2.2) || !far(fences, gx, gz, 2.2) || !far(gates, gx, gz, 6) || !far(avoid, gx, gz, 5.5)) continue;
               const y0 = spanH(GR_PTS.map(([u, v]) => [gx + tx * u + nx * v, gz + tz * u + nz * v]), .34, .14, 1);
               if (y0 != null) { put(12, gx, y0 + lift, gz, Math.atan2(-nx, -nz)); grates.push([gx, gz]); }
+            }
+          }
+          for (const k of kit) if (w.w >= k[2] && w.w <= k[3] && meshes[k[0]]?.count < 200) for (; k[5] <= acc + L; k[5] += k[6]) {
+            const qx = ax + tx * (k[5] - acc), qz = az + tz * (k[5] - acc);
+            if (d2(qx, qz, px, pz) > k[4]) continue;
+            const sd0 = (((qx * .1 + qz * .1 + k[0]) | 0) & 1) ? 1 : -1;
+            for (const s of [sd0, -sd0]) {
+              const nx = tz * s, nz = -tx * s, cx = qx + nx * (hw + k[8]), cz = qz + nz * (hw + k[8]);
+              if (!far(k[1], cx, cz, k[7]) || !far(avoid, cx, cz, 4.5) || !far(bikes, cx, cz, 4.5) || !far(fences, cx, cz, 2.2) || !far(hyds, cx, cz, 2.5) || !far(grates, cx, cz, 2.2) || !far(gates, cx, cz, 5.5)) continue;
+              const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, k[9], k[10]), .42, k[11]);
+              if (y0 != null) { put(k[0], cx, y0 + lift + k[12], cz, Math.atan2(-nx, -nz)); k[1].push([cx, cz]); avoid.push([cx, cz]); if (!k[13]) break; }
             }
           }
           acc += L;
