@@ -6,9 +6,9 @@ export function buildDokripmun(A) {
   const W = o.W, D = o.D, hw = W * 0.5, hd = D * 0.5, pw = o.passW, ry = o.ry;
   const cs = Math.cos(ry), sn = Math.sin(ry);
   const P = (lx, lz) => [lx * cs + lz * sn, -lx * sn + lz * cs];
-  const box = (b, lx, y, lz, w, h, d, hex) => {
+  const box = (b, lx, y, lz, w, h, d, hex, capBottom = false) => {
     const [x, z] = P(lx, lz);
-    A.box(b, x, y, z, w, h, d, ry, hex);
+    A.box(b, x, y, z, w, h, d, ry, hex, 0, 0, capBottom);
   };
   // 수직 파사드 원판 부채꼴 (태극 문양): 로컬 lz 평면, s=+1 전면(+Z) / -1 후면(-Z) 법선
   const vDisc = (bucket, lcx, cy, lz, r, t0, t1, segs, hex, s) => {
@@ -78,12 +78,26 @@ export function buildDokripmun(A) {
     }
   }
 
-  // 6) 정상 갓돌 + 석조 난간 (동자주)
+  // 6) 전·후면 석조 난간. 동자주 윤곽은 공개 사진을 참고한 근사치다.
   const tY = aY + aH;
-  box('stone', 0, tY, 0, W + 0.2, o.copingH * 0.5, D + 0.2, 0xe6e0d5);
+  const sillH = 0.12, railH = 0.12;
+  const balusterH = o.copingH - sillH - railH;
+  const balusterCount = 16;
+  const balusterSpan = W - 1.4;
+  const profile = [[0, 0.13], [0.28, 0.16], [0.73, 0.09], [1, 0.115]];
+  box('stone', 0, tY, 0, W + 0.2, sillH, D + 0.2, 0xe6e0d5);
   for (const s of [-1, 1]) {
-    for (let x = -hw + 0.6; x <= hw - 0.5; x += 1.25) {
-      box('stone', x, tY + o.copingH * 0.5, s * (hd - 0.2), 0.28, o.copingH * 0.5, 0.28, 0xdcd6ca);
+    const lz = s * (hd - 0.2);
+    box('stone', 0, tY + sillH + balusterH, lz, balusterSpan + 0.4, railH, 0.34, 0xe6e0d5, true);
+    for (let i = 0; i < balusterCount; i++) {
+      const lx = balusterSpan * (i / (balusterCount - 1) - 0.5);
+      const [x, z] = P(lx, lz);
+      for (let j = 1; j < profile.length; j++) {
+        const [y0, r0] = profile[j - 1];
+        const [y1, r1] = profile[j];
+        A.frustum('stone', x, tY + sillH + y0 * balusterH, z, r0, r0, r1, r1,
+          (y1 - y0) * balusterH, 6, ry, 0xdcd6ca, 0, 0, false);
+      }
     }
   }
 
