@@ -3,7 +3,7 @@ import { assetUrl } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
-  setNpcTemplates, getNpcTemplates, fmtTpl, fmtClk, fmtA, npcRe, selectSpawnRoster, computeSpawnWeight, SocialEngine, cl, mkO, mkE,
+  setNpcTemplates, fmtTpl, fmtClk, fmtA, npcRe, selectSpawnRoster, computeSpawnWeight, SocialEngine, applyWorldEvents, cl, mkO, mkE,
 } from './core.js';
 import './npc.css';
 
@@ -26,7 +26,7 @@ export function createNpcManager({
 
   let cMat, cGeo, cMesh, citizens = [], active = [], nearest = null, sel = null, open = false, ready = false, disposed = false;
   let lastPX = 1e9, lastPZ = 1e9, lastKey = '', hadSegs = 0, recheckT = 0, simT = 0;
-  let ui, relMode = 'adult', cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, tickT = 0, lastRegime = '', spawnInfo = null;
+  let T, ui, relMode = 'adult', cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, tickT = 0, lastRegime = '', spawnInfo = null;
 
   const social = new SocialEngine({ seed: 2026 }), memMap = new Map(), chatMap = new Map(), traceLog = [], hvr = [0, 0];
   const o3 = new THREE.Object3D(), tmpCol = new THREE.Color(), accCol = new THREE.Color();
@@ -52,7 +52,7 @@ export function createNpcManager({
   const ctxFor = n => {
     const h = effH(), w = effW(), ag = active.find(a => a.npc.uuid === n.uuid);
     const sw = ag || computeSpawnWeight(n, { todHour: h, weather: w, activeEvent: social.activeTopic }), tg = sw.target;
-    return mkO(14, [todOf(), h, w, getNpcTemplates()?.sp.ra[sw.regime] || 'social_chat', tg.label, n.anchors.shelter.label || tg.label, sw.spawnTag, sw.weight, +(ag ? oLat - ag.z / kz : tg.lat).toFixed(4), +(ag ? oLon + ag.x / kx : tg.lon).toFixed(4)]);
+    return mkO(14, [todOf(), h, w, ag?.activity || T?.sp.ra[sw.regime] || 'social_chat', tg.label, n.anchors.shelter.label || tg.label, sw.spawnTag, sw.weight, +(ag ? oLat - ag.z / kz : tg.lat).toFixed(4), +(ag ? oLon + ag.x / kx : tg.lon).toFixed(4)]);
   };
   const interFor = n => { const p = ui.ir.find(x => x.id === relMode) || ui.ir[0]; return { ...p, age: p.age ?? n.age }; };
 
@@ -61,12 +61,26 @@ export function createNpcManager({
     mkEl('a', { href: u, download: ui.f[18] }).click(); setTimeout(() => URL.revokeObjectURL(u), 1e3); onToast?.(f(3, [traceLog.length + 1]));
   };
 
+  function renderGraph() {
+    const svg = el('svg'); if (!svg || !active.length) return;
+    const xs = active.map(a => a.x), zs = active.map(a => a.z), x0 = min(...xs), z0 = min(...zs), dx = max(1, max(...xs) - x0), dz = max(1, max(...zs) - z0), pos = new Map(), at = social.activeTopic, C = ui.zc;
+    let out = ui.f[26];
+    for (const a of active) pos.set(a.npc.uuid, [+(14 + (a.x - x0) / dx * 152).toFixed(1), +(12 + (a.z - z0) / dz * 72).toFixed(1), a]);
+    for (const e of social.edges.values()) { const p = pos.get(e.a), q = pos.get(e.b); if (p && q) out += f(27, [p[0], p[1], q[0], q[1], e.sharedTopics?.length ? C.tp : C.e, (0.7 + cl((e.affinity + 1) * 0.9, 0, 1.8)).toFixed(1)]); }
+    for (const [u, [px, py, a]] of pos) {
+      const s = sel?.uuid === u, c = a.talkT > 0 ? C.t : a.specT > 0 ? C.r : at && social.hasTopic(u, at) ? C.tp : (C[a.zone] || C.residential);
+      out += f(28, [px, py, s ? 4.4 : 3.1, c, s ? C.s : C.d, s ? 1.4 : 0.8, esc(a.npc.displayName)]);
+    }
+    svg.innerHTML = out;
+  }
+
   function renderSoc() {
     if (!ui || !open) return;
     const m = social.getMetrics(actIds()), sp = el('spd');
-    H('soc-m', f(23, [spawnInfo?.modeLabel || '', fmtClk(effH()), active.length, m.edges, m.diffusionReached, m.diffusionTotal || active.length, fmtA(m.meanAffinity), (m.npcToNpcHvr * 100).toFixed(1)]));
+    H('soc-m', f(23, [spawnInfo?.modeLabel || '', fmtClk(effH()), active.length, m.edges, m.diffusionReached, m.diffusionTotal || active.length, m.clusteringProxy.toFixed(2), fmtA(m.meanAffinity), (m.npcToNpcHvr * 100).toFixed(1)]));
     H('feed', social.feed.length ? social.feed.slice(0, 4).map(e => f(8, encV(e))).join('') : ui.f[9]);
     el('rain').classList.toggle('on', rainShock); sp.textContent = `⏱️ ${speedMult}×`; sp.classList.toggle('on', speedMult > 1);
+    renderGraph();
   }
 
   function render(q = '', ctxIn) {
@@ -83,13 +97,13 @@ export function createNpcManager({
   }
 
   const injectTopic = raw => {
-    const n = sel || nearest?.npc || active[0]?.npc, txt = (raw || getNpcTemplates()?.soc.tp[0] || '').trim();
+    const n = sel || nearest?.npc || active[0]?.npc, txt = (raw || T?.soc.tp[0] || '').trim();
     const c = n && txt && ctxFor(n), ev = c && social.injectTopic(n, txt, { now: Date.now(), memory: getMem(n), lat: c.lat, lon: c.lon, place: c.placeLabel });
     if (!ev) return null;
     pushTrace(ev); onToast?.(f(4, [n.displayName, ev.topic])); stepSocialNow(8); open && render(ev.topic); return ev;
   };
   const toggleRainShock = v => { rainShock = typeof v == 'boolean' ? v : !rainShock; st?.pos && refreshActive(st.pos.x, st.pos.z, todOf(), effW()); onToast?.(f(5, [rainShock ? 'ON' : 'OFF'])); open && render(); return rainShock; };
-  const setSpeed = m => { speedMult = m === 60 ? 60 : m === 10 ? 10 : 1; simClockH = speedMult > 1 ? (simClockH ?? (ui?.th[todOf()] ?? 12.5)) : null; renderSoc(); return speedMult; };
+  const setSpeed = m => { speedMult = m === 60 ? 60 : m === 10 ? 10 : 1; simClockH = speedMult > 1 ? effH() : null; renderSoc(); return speedMult; };
 
   function stepSocialNow(maxDistM = 4.5, cooldownSec = 14) {
     if (!ready || active.length < 2) return [];
@@ -104,7 +118,7 @@ export function createNpcManager({
   }
 
   drawerEl.onclick = ({ target: t }) => {
-    const fn = { 'ni-close': closeDrawer, 'ni-exp': exportJsonl, 'ni-inj': () => injectTopic(el('topic')?.value), 'ni-rain': toggleRainShock, 'ni-spd': () => setSpeed(speedMult === 1 ? 10 : speedMult === 10 ? 60 : 1) }[t.id];
+    const fn = { 'ni-close': closeDrawer, 'ni-exp': exportJsonl, 'ni-inj': () => injectTopic(el('topic')?.value), 'ni-rain': toggleRainShock, 'ni-spd': () => setSpeed(speedMult < 10 ? 10 : speedMult < 60 ? 60 : 1) }[t.id];
     if (t === drawerEl) closeDrawer(); else if (fn) fn(); else if (t.tagName === 'BUTTON' && t.closest('#ni-st')) void sendUtterance(t.textContent);
   };
   drawerEl.onchange = ({ target: { id, value: v } }) => {
@@ -121,8 +135,9 @@ export function createNpcManager({
     if (!sel || disposed) return;
     const n = sel, c = ctxFor(n), ir = interFor(n), ms = getMem(n), msgs = chatMap.get(n.uuid) || [];
     msgs.push({ r: 1, t: text }); chatMap.set(n.uuid, msgs); render(text, c);
+    const evObj = T.soc.we.slice(2).includes(c.activity) ? { name: social.activeTopic || c.placeLabel, type: c.activity } : social.activeTopic ? { name: social.activeTopic, type: 'festival' } : null;
     const res = await new NemotronBridge({ ...cfg, apiKey: getKey() }).generateDialogue({
-      npc: n, interlocutor: ir, worldCtx: { ...c, setting: ir.setting, event: social.activeTopic ? { name: social.activeTopic, type: 'festival' } : null },
+      npc: n, interlocutor: ir, worldCtx: { ...c, setting: ir.setting, event: evObj },
       memories: ms.retrieve({ query: text, now: Date.now(), lat: c.lat, lon: c.lon, topK: 4 }), userUtterance: text,
     });
     if (disposed) return;
@@ -130,7 +145,7 @@ export function createNpcManager({
     hvr[0]++; hvr[1] += !cp.compliant;
     ms.add({ text: f(17, [text.slice(0, 48), res.reply.slice(0, 56)]), timestamp: Date.now(), importance: 0.86, lat: c.lat, lon: c.lon, tags: [c.placeLabel, h.level] });
     msgs.push({ t: res.reply, g: f(16, [h.level, h.nameKo, cp.compliant ? ui.f[20] : '⚠ ' + cp.violation, tierUsed, fallbackUsed ? ui.f[21] : '']) });
-    pushTrace({ ...c, ...mkO(13, [getNpcTemplates().soc.ev[5], n.uuid, n.districtShort, tierUsed, fallbackUsed, h.level, cp.detectedLevel, cp.compliant, injectionDetected]) });
+    pushTrace({ ...c, ...mkO(13, [T.soc.ev[5], n.uuid, n.districtShort, tierUsed, fallbackUsed, h.level, cp.detectedLevel, cp.compliant, injectionDetected]) });
     render(text, c);
   }
 
@@ -143,7 +158,7 @@ export function createNpcManager({
     const top = [t, ...active.map(a => a.npc), ...citizens].filter(c => !seen.has(c.uuid) && seen.add(c.uuid)).slice(0, 24);
     H('pick', top.map(c => f(12, [c.uuid, esc(c.displayName), c.districtShort, active.some(a => a.npc.uuid === c.uuid) ? ' · 인근' : ''])).join(''));
     open = true; drawerEl.classList.add('open'); promptEl.style.display = 'none';
-    pushTrace({ type: getNpcTemplates().soc.ev[6], uuid: t.uuid, district: t.districtShort, tod: todOf() }); selectCitizen(t); return true;
+    pushTrace({ type: T.soc.ev[6], uuid: t.uuid, district: t.districtShort, tod: todOf() }); selectCitizen(t); return true;
   }
   const closeDrawer = () => { open = false; drawerEl.classList.remove('open'); };
 
@@ -169,7 +184,7 @@ export function createNpcManager({
     if (!ready || disposed) return;
     const h = effH(), wKey = effW(wMode), segs = streamer.roadSegsAround?.(px, pz, 400, 5) || [], prevM = new Map(active.map(a => [a.npc.uuid, a]));
     const res = spawnInfo = selectSpawnRoster(citizens, { todHour: h, weather: wKey, zoneType: 'auto', activeEvent: social.activeTopic, centerLat: +(oLat - pz / kz).toFixed(6), centerLon: +(oLon + px / kx).toFixed(6), radiusM: VIEW_R, limit: MAX_VIS, seed: 2026 });
-    const next = [], placed = [], leads = new Map(), hsSeg = +(segs.length > 0), T = getNpcTemplates();
+    const next = [], placed = [], leads = new Map(), hsSeg = +(segs.length > 0);
     for (const r of res.roster) {
       const { npc, target } = r, prev = prevM.get(npc.uuid);
       let ag;
@@ -196,18 +211,26 @@ export function createNpcManager({
     uN.value = tod === 'night' || h >= 19.5 ? 1 : tod === 'sunset' || h >= 17.5 ? 0.35 : 0;
     if ((recheckT += dt) > 2 && !hadSegs || key !== lastKey || hy(px - lastPX, pz - lastPZ) > 35) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
     simT += dt; socClk += sdt; if ((socAcc += sdt) >= 1.2) { socAcc = 0; stepSocialNow(); }
+    if ((evAcc += dt) >= 0.45 && active.length) {
+      evAcc = 0;
+      const car = (st || globalThis.__game)?.car, wevs = applyWorldEvents(active, { carPos: car?.pos, carSpeedKmh: Math.abs(car?.speed || 0) * 3.6, raceMode: !!car?.raceMode, todHour: h, weather: wKey, now: socClk }, social, { getMemory: getMem, wallNow: Date.now() });
+      if (wevs.length) { wevs.forEach(pushTrace); const re = wevs.find(e => e.eventType === T.soc.we[2]); if (re) { onToast?.(f(25, [re.name, re.place])); stepSocialNow(8, 6); } open && render(); }
+    }
     if (tickT > 0 && (tickT -= dt) <= 0) tickerEl.classList.remove('show');
 
     let vis = 0, bestA = null, bestD = Infinity, talkA = null, talkD = 36, at = social.activeTopic, sn6 = sin(simT * 6);
-    const acc = a => (a.talkT > 0 ? 0xfbbf24 : at && social.hasTopic(a.npc.uuid, at) ? 0x22d3ee : 0);
+    const acc = a => (a.talkT > 0 ? 0xfbbf24 : a.specT > 0 ? 0xfb7185 : at && social.hasTopic(a.npc.uuid, at) ? 0x22d3ee : 0);
     for (let i = 0; i < active.length && vis < MAX_VIS; i++) {
-      const a = active[i], dp = hy(a.x - px, a.z - pz); if (a.talkT > 0) a.talkT = max(0, a.talkT - dt);
+      const a = active[i], dp = hy(a.x - px, a.z - pz);
+      if (a.talkT > 0) a.talkT = max(0, a.talkT - dt);
+      if (a.specT > 0) a.specT = max(0, a.specT - dt);
       const tx = a.d > 0 ? a.x1 : a.x0, tz = a.d > 0 ? a.z1 : a.z0, rem = hy(tx - a.x, tz - a.z);
-      const nc = a.talkT > 0 && a.w, tk = open && sel?.uuid === a.npc.uuid, ps = nc || tk || dp < 3.6;
+      const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = open && sel?.uuid === a.npc.uuid, ps = nc || spc || tk || dp < 3.6;
       let mv = false, lx = 0, lz = 0, lk = 0;
       if (!ps && rem > 0.35) { const stp = min(rem, a.spd * 0.85 * dt); lx = (tx - a.x) / rem; lz = (tz - a.z) / rem; a.x += lx * stp; a.z += lz * stp; a.p += dt * 5.8; mv = true; lk = 6; }
       else if (!ps && hy(a.x1 - a.x0, a.z1 - a.z0) > 1) a.d = -a.d;
       else if (nc) { lx = a.w.x - a.x; lz = a.w.z - a.z; lk = 7; }
+      else if (spc) { lx = a.specX - a.x; lz = a.specZ - a.z; lk = 8; }
       else if (dp < 6 || tk) { lx = px - a.x; lz = pz - a.z; lk = 5; }
       if (lk) turn(a, lx, lz, min(1, dt * lk));
 
@@ -240,7 +263,7 @@ export function createNpcManager({
   const getJ = p => fetch(p).then(r => { if (!r.ok) throw Error(p); return r.json(); });
   const readyPromise = Promise.all([loadGlbGeometries(assetUrl('models/seoul-citizen.glb')), getJ('data/npc/seoul-citizens.json'), getJ('data/npc/templates.json')]).then(([geoms, data, tpl]) => {
     const [g, ...rest] = Object.values(geoms); rest.forEach(x => x.dispose()); if (disposed) { g?.dispose(); return; }
-    setNpcTemplates(tpl); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
+    setNpcTemplates(T = tpl); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
     drawerEl.innerHTML = fmtTpl(ui.dh, [ui.ir.map(x => f(13, [x.id, x.label])).join(''), ui.st.map(s => f(14, [s])).join(''), esc(topics[0] || ''), topics.map(t => `<option value="${esc(t)}"></option>`).join(''), cfg.model, cfg.endpoint]);
     el('c-key').value = getKey();
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.04 });
