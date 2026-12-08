@@ -6,7 +6,7 @@ import {
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
   unpackRoofIndex, COVER_COL, groundMottle, rnd, procGlass, // [BLDG-C21b] rnd·procGlass는 chunk-format 공용(HLOD 후처리와 같은 판정) · [BLDG-A5bv] 병합: ROOF_PALETTE는 main JS-DIET-W대로 init 메시지로
 } from './chunk-format.js';
-const { min, max, hypot, round, abs, floor: fl, ceil } = Math; // [BLDG-A5be] Math 별칭(출력 동일, gzip 절감 — floor는 지역 변수 floor와 겹쳐 fl 사용). 이 파일에서 min·max·hypot·round·abs·fl·ceil을 지역 이름으로 쓰지 말 것
+const { min, max, hypot, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos } = Math; // [BLDG-A36b] sin·cos 추가(같은 내장 함수) // [BLDG-A5be] Math 별칭(출력 동일, gzip 절감 — floor는 지역 변수 floor와 겹쳐 fl 사용). 이 파일에서 min·max·hypot·round·abs·fl·ceil을 지역 이름으로 쓰지 말 것
 // [JS-DIET-W] 옥상 팔레트는 chunk-format.js 단일 출처를 메인이 init 메시지로 전달 (워커 번들 중복 제거)
 let ROOF_PALETTE = [];
 let BLDG_COL = [];
@@ -234,6 +234,7 @@ function segDist(x, z, ax, az, bx, bz) {
   return hypot(x - ax - t * dx, z - az - t * dz);
 }
 
+const yAt = (Y, i, x, z) => Array.isArray(Y) ? Y[i] : heightAt(x, z) + Y; // [BLDG-A36b] 배열 높이 y[i] / 스칼라는 지면 + y — ribbon·extrude 공용(같은 식, X24 5위)
 const gKey = (x, z, s) => fl(x / s) * 100003 + fl(z / s);
 function addGrid(g, s, ax, az, bx, bz, pad, item) {
   for (let gi = fl((min(ax, bx) - pad) / s); gi <= fl((max(ax, bx) + pad) / s); gi++)
@@ -257,15 +258,14 @@ function ribbon(B, P, w, dy, col, off, uvS = 0, det = 0, loc = false, jFn = null
   for (let i = 0; i < P.length; i++) {
     if (i) arc += sl(P, i);
     const [nx, nz] = segN(P, i), px = P[i][0], pz = P[i][1];
-    let row0 = -1;
+    const row0 = B.p.length / 3; // [BLDG-A36] 행 첫 정점 번호(B.v가 정점 하나씩 붙임, X24 6위)
     for (let k = 0; k <= cols; k++) {
       const frac = 1 - 2 * k / cols, d = off + hw * frac;
       const vx = px + nx * d, vz = pz + nz * d;
       const gV = jFn ? jFn(vx, vz, i) : (det >= 10 ? 1 : col[1]);
       const u = loc ? (det === 1 ? (1 + frac * (uvS > 0 ? 1 : -1)) * hw : hw * frac * uvS) : (uvS ? vx * uvS : 0.06);
       const v = loc ? arc * abs(uvS) : (uvS ? vz * uvS : 0.06);
-      const vi = B.v(vx, arrY ? dy[i] : heightAt(vx, vz) + dy, vz, 0, 1, 0, col[0], gV, col[2], u, v, det);
-      if (k === 0) row0 = vi;
+      B.v(vx, yAt(dy, i, vx, vz), vz, 0, 1, 0, col[0], gV, col[2], u, v, det);
     }
     if (prev >= 0) for (let k = 0; k < cols; k++) {
       const a = prev + k, b = a + 1, c = row0 + k, d2 = c + 1;
@@ -283,7 +283,6 @@ function cap(B, P, y, ny, c, d) {
 }
 
 function extrude(B, P, ys, prof, col, det = -1) {
-  const arrY = Array.isArray(ys);
   for (let e = 0; e + 1 < prof.length; e++) {
     const [oa, ya] = prof[e], [ob, yb] = prof[e + 1];
     const dO = ob - oa, dY = yb - ya, pl = hypot(dO, dY) || 1, no = -dY / pl, ny = dO / pl;
@@ -292,7 +291,7 @@ function extrude(B, P, ys, prof, col, det = -1) {
       if (i) arc += sl(P, i);
       const [nx, nz] = segN(P, i), px = P[i][0], pz = P[i][1];
       const fnx = nx * no, fnz = nz * no, sh = 0.72 + 0.16 * ny + 0.10 * abs(fnx);
-      const V = (o, y, u) => { const x = px + nx * o, z = pz + nz * o; return B.v(x, (arrY ? ys[i] : heightAt(x, z) + ys) + y, z, fnx, ny, fnz, ...col.map(v => v * sh), u, arc, det); }; // [BLDG-A5g] 단면 두 끝 정점 · main: 끝점별 지면 높이
+      const V = (o, y, u) => { const x = px + nx * o, z = pz + nz * o; return B.v(x, yAt(ys, i, x, z) + y, z, fnx, ny, fnz, ...col.map(v => v * sh), u, arc, det); }; // [BLDG-A5g] 단면 두 끝 정점 · main: 끝점별 지면 높이
       const va = V(oa, ya, 0), vb = V(ob, yb, 1);
       if (prev >= 0) { B.tri(prev, prev + 1, va, fnx, ny, fnz); B.tri(prev + 1, vb, va, fnx, ny, fnz); }
       prev = va;
@@ -301,13 +300,13 @@ function extrude(B, P, ys, prof, col, det = -1) {
 }
 
 function rbtIsland(B, cx, cz, r0, roadY) {
-  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [];
-  for (let i = 0; i <= N; i++) { const a = i * 6.283185 / N; ring.push([cx + Math.cos(a) * r0, cz + Math.sin(a) * r0]); }
+  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [], pt = (i, r, a = i * 6.283185 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r]; // [BLDG-A36] 링 점 공용(같은 각도식, X24 7위)
+  for (let i = 0; i <= N; i++) ring.push(pt(i, r0));
   extrude(B, ring, roadY, [[0, 0], [0.05, 0.23], [0.55, 0.25]], CURB);
-  const ctr = B.v(cx, heightAt(cx, cz) + roadY + min(0.85, 0.38 + r1 * 0.04), cz, 0, 1, 0, TURF[0], TURF[1], TURF[2], 0.06, 0.06, -1);
+  const ctr = B.v(cx, heightAt(cx, cz) + roadY + min(0.85, 0.38 + r1 * 0.04), cz, 0, 1, 0, ...TURF, 0.06, 0.06, -1);
   let prev = -1;
   for (let i = 0; i <= N; i++) {
-    const a = i * 6.283185 / N, x = cx + Math.cos(a) * r1, z = cz + Math.sin(a) * r1;
+    const [x, z] = pt(i, r1);
     const v = B.v(x, heightAt(x, z) + roadY + 0.24, z, 0, 1, 0, TURF[0] * 0.88, TURF[1] * 0.88, TURF[2] * 0.88, 0.06, 0.06, -1);
     if (prev >= 0) B.tri(ctr, v, prev, 0, 1, 0);
     prev = v;
@@ -355,8 +354,7 @@ function dobongsanCanopy(x0, x1, z0, z1) {
 
 function buildPlatformCanopy(B, P, z0, z1, ground, clearance, winding, coll, detailed) {
   const roofY = ground + clearance, rc = lin(clearance === 4 ? [0.57, 0.62, 0.65] : [0.67, 0.72, 0.74]), n = P.length >> 1;
-  const roof = B.p.length / 3;
-  for (const [dy, ny] of [[0.3, 1], [0, -1]]) for (let i = 0; i < n; i++) B.v(P[i * 2], roofY + dy, P[i * 2 + 1], 0, ny, 0, ...rc, 0.06, 0.06);
+  const roof = cap(B, P, roofY + 0.3, 1, rc); cap(B, P, roofY + 0, -1, rc); // [BLDG-A36] 윗면·밑면 정점을 공용 cap으로(같은 값·순서, X24 3위)
   const tris = earcut(P, null, 2);
   for (let i = 0; i < tris.length; i += 3) {
     const a = tris[i], b = tris[i + 1], c = tris[i + 2];
@@ -737,7 +735,7 @@ function buildChunkMesh(buf, lod, skip) {
         if (hr(23, 29) < ROOFTOP_AC_P) {
           const vj = fl(hr(31, 37) * n);
           const [qx, qz] = tv(vj, 0.7);
-          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && fr(qx, qz, 0.6) && O.push([qx, qz, 0.6])) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL); // [T61] 점유 원(옥탑방·물탱크·코어) 밖일 때만, O.push(길이>0)는 늘 참
+          if (insideWithMargin(P, n, qx, qz, 0.8) && !inR(qx, qz, 0.45, P) && fr(qx, qz, 0.6)) box(detB, qx, top, qz, 0.9, 0.65, 0.45, AC_COL); // [T61] 점유 원(옥탑방·물탱크·코어) 밖일 때만, O.push(길이>0)는 늘 참
         }
         // [T61] 옥상 화분 줄·고무 대야 텃밭·평상(절차적 추정 — 실측 아님): 다세대 약 20%의 지붕 변 하나를 따라 0.9m 안쪽에 1.1m 간격 최대 5개 녹색 화분(4번째는 붉은 고무 대야, 삼각형 예산),
         //   그중 절반은 그 변 가운데 2.4m 안쪽에 평상(1.8×1.2×0.45m). detB·충돌체 없음. 각 소품은 지붕 변에서 자기 반경+0.25m 안(파라펫 여유)·다른 건물 밖(±r 3×3점)·점유 원 O 밖일 때만
@@ -904,14 +902,14 @@ function buildChunkMesh(buf, lod, skip) {
         const [rcx, rcz] = r.rbt, a0 = Math.atan2(az - rcz, ax - rcx), r0 = hypot(ax - rcx, az - rcz), r1 = hypot(bx - rcx, bz - rcz);
         let da = Math.atan2(bz - rcz, bx - rcx) - a0;
         if (da > Math.PI) da -= 6.283185; else if (da < -Math.PI) da += 6.283185;
-        for (let k = 1; k <= m; k++) { const t = k / m, ang = a0 + da * t, rad = r0 + (r1 - r0) * t; P.push([rcx + Math.cos(ang) * rad, rcz + Math.sin(ang) * rad]); }
+        for (let k = 1; k <= m; k++) { const t = k / m, ang = a0 + da * t, rad = r0 + (r1 - r0) * t; P.push([rcx + Mcos(ang) * rad, rcz + Msin(ang) * rad]); }
       } else for (let k = 1; k <= m; k++) P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]);
     }
     if (P.length < 2) continue;
     const assemblyWalk = ch.tx === -12 && ch.tz === 7 && c === 7 && pts.every(([x, z]) => x >= -5545 && x <= -5503 && z >= 3886 && z <= 3901);
     const rCol = lin(ROAD_COL[assemblyWalk ? 6 : c]);
     const rFlg = (r.oneway ? 1 : 0) | (((r.bus && c > 0) || (c === 1 && w >= 17.5 && !r.bridge && !r.rbt)) ? 2 : 0) | (r.rbt ? 4 : 0) | ((c === 0 || r.bridge) ? 8 : 0);
-    const rCode = (c <= 4 && w >= 5 && c !== 8) ? (max(10, min(200, round(w * 5))) * 16 + rFlg) : 0;
+    const rCode = (c <= 4 && w >= 5) ? (max(10, min(200, round(w * 5))) * 16 + rFlg) : 0;
     const ry = r.ry = r.rbt ? ROAD_Y[0] + 0.02 : ROAD_Y[c] + (c <= 5 ? min(0.0025, wayLen * 0.00003) + ((wi * 7) & 15) * 0.00035 : 0);
 
     if (isLandBr(r)) {
@@ -1040,7 +1038,7 @@ function buildChunkMesh(buf, lod, skip) {
       const mats = new Float32Array(count * 16);
       for (let k = 0; k < count; k++) {
         const o = k * 5, x = src[o], y = src[o + 1], z = src[o + 2], h = src[o + 3], rot = src[o + 4];
-        const c = Math.cos(rot) * h, sn = Math.sin(rot) * h, m = k * 16, pad = h * 0.65 + 2;
+        const c = Mcos(rot) * h, sn = Msin(rot) * h, m = k * 16, pad = h * 0.65 + 2;
         mats[m] = c; mats[m + 2] = -sn; mats[m + 5] = h; mats[m + 8] = sn; mats[m + 10] = c;
         mats[m + 12] = x; mats[m + 13] = y; mats[m + 14] = z; mats[m + 15] = 1;
         tx0 = min(tx0, x - pad); tx1 = max(tx1, x + pad);

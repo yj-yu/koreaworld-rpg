@@ -2746,3 +2746,31 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 | 10 c65 | bldg-c | 외형 변경(한옥 골목 면 무창) | gw 동만 변경, Mid 불변(onRoad 없음), 컷 |
 | 11 a33 | bldg-a | 외형 변경(한옥 기와 담·1조각 담 허용) + a31 합본 | civic 항목 변화가 gw 동 주변만인지(4지점 이상 항목 집합 비교), 새 담 조각 충돌체에 `w`·`bx = b` 들어가는지, 기와 띠 지붕선·도로 침범 0 |
 - 공통: 적용 후 perf 게이트(상향 가드 기준), 바이트(예상 total 약 408,959B·워커 15,788B)는 통합 브랜치에서 리드가 재측정.
+
+## A5ca perf 'Avatar geometry/texture leak' 간헐 실패 — 원인 2개 특정 + v3 패치 (기준 main e693789d = c34946f2와 src 동일, 커밋 안 함)
+
+**결론: 아바타 누수 아님. 두 스냅샷 사이에 "이미 있던 것이 처음 GPU에 올라가는" 시점 차이 2종.** `renderer.info.memory`는 geometry를 첫 렌더 때, 텍스처를 첫 업로드 때 센다. 테스트(수정 안 함)는 렌더 → settleStreaming → memAvatar1 → 아바타 4회 → tick(4)·렌더 → memAvatar2 순서.
+
+계측 방법: 게이트 사본(`.agent-shots/a5ca/perf-a5ca.mjs`, 테스트 원본 무변경)에서 memAvatar1 직후 `addEventListener('dispose')`를 가로채 두 스냅샷 사이 처음 등록된 geometry/텍스처와 소유 객체를 출력.
+
+| 원인 | 증거(실패 회차) | 기전 | 수정 |
+|---|---|---|---|
+| ① geometry 146→148 | 추가 2개 = `Mesh < Group < chunk-streamer`(정점 22,796·948, Mid 청크 벽+1). shot 직후 inFlight 8·queued 24, 아바타 렌더 때 8·19·4 | `shot()`이 시작 링만 기다리고 끝남 → 아바타 구간의 settleStreaming이 청크 수십 개 커밋, 그중 시야 안 것이 렌더 없이 memAvatar1을 지나 다음 렌더에 등록 | `shot()` 끝에 스트리밍 정지 대기 |
+| ② texture 54→55 | 추가 = 2×1500 DataTexture, 소유 = 전봇대 InstancedMesh(`Mesh < Scene`, count 7, 스냅샷1에 이미 존재). 아바타 뼈 텍스처 16×16 9개는 새 9개 등록·옛 9개 해제로 상쇄 | `setMorphAt(0)`이 만든 morph DataTexture는 version 0 → warm 첫 렌더에 바인딩만 되고 업로드 안 됨. 첫 배치(rebuild, 프레임 예산) 때 `needsUpdate` → 그 뒤 렌더에서 첫 업로드(+1). 배치가 스냅샷 사이에 끝나면 실패 | 생성 직후 `needsUpdate = true`(warm 첫 렌더에 업로드 — A5o 의도대로) |
+
+경과: v1(대기 조건 3큐) → geometry 해결, texture 2/3 실패. v2(+signQueue·pendingDisposals, 리드 배치 perf 중) → texture 1/3 실패. 계측 5회 중 실패 회차에서 범인 = 전봇대 morph 텍스처(간판 캔버스 아님).
+
+**최종 v3 패치**
+- `.agent-shots/a5ca/a5ca-shot-settle-v3.patch`: 깨끗한 c34946f2에 적용. 내용:
+  - `src/main.js` `shot()`: 끝에 정지 대기를 넣음. 매 반복 `streamer.update(강제)`(지연 간판 복구 요청은 update에서만 나감) → `flushCommits(0)`. inFlight·queued·commitQueueLen·signQueue·pendingDisposals·signFetching 모두 0을 연속 2회 보면 끝. 실제 경과 8초 상한(`performance.now`), 상한에 걸리면 반환값에 `settled: false`. Q23 P1·P2 반영.
+  - `src/streamer.js` `stats().zeroHitch.signFetching`: 다운로드 중 지연 간판 수.
+  - `src/street-props.js:142` `setMorphAt(0, mo).morphTexture.needsUpdate = true`.
+- `.agent-shots/a5ca/a5ca-v2-to-v3.patch`: v2가 이미 들어간 현재 작업 트리용 증분. `git apply --check` 통과.
+- perf-static(같은 계산): totalJS 409,059 / 409,600B(여유 541B, v3 전체 +약 280B), 워커 15,795B(무변경), entry 43,818B, bootJS 219,287B. audit-conflicts 0. 워커 무변경이라 worker-geometry 생략.
+- 전체 perf: 정책에 따라 리드 push 배치 1회. v3 자체는 계측 사본으로 아직 안 돌림 — 그 1회가 텍스처로 떨어지면 재확인.
+
+**같은 판정·상수·변수를 공유하는 다른 기능**
+- `__game.shot()` 호출처: `scripts/audit-streetview.mjs`(거리뷰 대조 — 촬영당 최대 8초 늘 수 있음, 대신 미완 스트리밍 촬영 없음), perf 게이트의 세스나 이륙·거리뷰 촬영 단계(draw call 측정 `callsShot` — v1에서 124, 상한 220), CLAUDE.md §4 콘솔 사용. 반환값 필드 `settled` 추가(기존 필드 불변).
+- `stats()` 소비처: perf 게이트 `streamingIdle`(새 필드 안 읽음), HUD/디버그. `signFetching`은 근접 청크 수만큼 순회(촬영·stats 호출 때만).
+- morph `needsUpdate` 한 줄 공용부: 전봇대(`tr`, 1500행)·골목 화분(`tub`, 2000행)·동 번호(`mo` 11개, 800행) 세 레이어 모두 생성 직후 첫 렌더에 업로드(전엔 첫 배치 뒤). 텍스처 수·VRAM 총량은 같고 업로드 시점만 앞당김. 렌더 결과 불변(rebuild가 다시 needsUpdate).
+- 별건(A5by): 같은 계측에서 락 아래 비행은 cpuMax 0.6ms·스파이크 0(v1 fix-2). 이전 스파이크는 머신 부하 영향.

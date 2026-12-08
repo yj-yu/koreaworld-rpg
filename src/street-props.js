@@ -23,6 +23,7 @@
 // 보조: pip(x, z, pts) · gridIndex(items, box) · hash(x, z) · key(i, j) · CELL(20) · CS(500)
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+export const { max: Mmax, min: Mmin, round: Mround, abs: Mabs } = Math; // [BLDG-A36b] Math 별칭 — 소품 번들 모듈 공용(같은 내장 함수, 번들 한 곳에서 한 번 — 출력 동일)
 
 export const CELL = 20, CS = 500;
 export const key = (i, j) => i * 100003 + j;
@@ -40,7 +41,7 @@ export function pip(x, z, P) {
 // [BLDG-A5j] 6개 소품 모듈 공용 보조(중복 제거, 식·연산 순서는 원래와 같음 — 배치 해시 동일 확인)
 //   segD: 점–선분 거리 · run: 생성기 끝까지 실행 · isBldg: 지상 건물 충돌체(옥상 부속·물탱크 제외)
 //   ring(P, H?): 다각형 [중심 x, z, 면적×2(부호), 꼭짓점 수, (H 주면) 꼭짓점 지반 합, 최저 지반]
-export const segD = (x, z, ax, az, bx, bz, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))) => Math.hypot(x - ax - t * dx, z - az - t * dz);
+export const segD = (x, z, ax, az, bx, bz, dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))) => Math.hypot(x - ax - t * dx, z - az - t * dz);
 // edge(P, i, n): i번 변 [xi, zi, dx, dz, 길이, xj, zj]
 export const edge = (P, i, n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi) => [xi, zi, dx, dz, Math.hypot(dx, dz), xj, zj];
 export const run = it => { let r; while (!(r = it.next()).done); return r.value; };
@@ -51,7 +52,7 @@ export function ring(P, H) {
   for (let i = 0; i < n; i++) {
     const x = P[i * 2], z = P[i * 2 + 1], j = (i + 1) % n;
     cx += x; cz += z; s += x * P[j * 2 + 1] - P[j * 2] * z;
-    if (H) { const g = H(x, z); gs += g; gmin = Math.min(gmin, g); }
+    if (H) { const g = H(x, z); gs += g; gmin = Mmin(gmin, g); }
   }
   return [cx / n, cz / n, s, n, gs, gmin];
 }
@@ -59,7 +60,7 @@ export function ring(P, H) {
 export function* roadIndex(roads, maxC, C, pad = 0) { // [BLDG-A5k] pad: 조회 여유를 상자에도(입간판 +0.3m — civic 판과 같은 격자 판정)
   const segs = [];
   for (const r of roads) { if (r.c <= maxC && r.pts?.length > 1) for (let i = 1; i < r.pts.length; i++) segs.push([...r.pts[i - 1], ...r.pts[i], r.w / 2, r.c, r.bridge]); if (segs.length % 64 < 2) yield; }
-  const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw]) => [Math.min(ax, bx) - (hw + pad), Math.min(az, bz) - (hw + pad), Math.max(ax, bx) + (hw + pad), Math.max(az, bz) + (hw + pad)], C);
+  const at = yield* gridSteps(segs, ([ax, az, bx, bz, hw]) => [Mmin(ax, bx) - (hw + pad), Mmin(az, bz) - (hw + pad), Mmax(ax, bx) + (hw + pad), Mmax(az, bz) + (hw + pad)], C);
   return (x, z, d = 0, hi = 9, lo = 0, nb) => at(x, z).some(([ax, az, bx, bz, hw, c, br]) => c >= lo && c <= hi && !(nb && br) && segD(x, z, ax, az, bx, bz) < hw + d);
 }
 // [B17·B20] 지면 소품 바닥 높이: 실제 워커 road 메시(노면·보도·연석, makeGeo가 CPU 배열 유지 — 추가 메모리 0) 삼각형 중 위에서 본 포함 최댓값,
@@ -67,10 +68,10 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // [BLDG-A5k] pad: 조회 
 //   반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사·턱 걸침 → 생략). [B20] 이전 B17은 중심선·DEM으로 보도를 다시 추정해 교차로 절단·c3/c4에서 어긋남(4차 재리뷰 important 1)
 export function* groundIndex(G, H, tx, tz) {
   const T = [], x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24;
-  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, B = [Math.min(P[a], P[b], P[c]), Math.min(P[a + 2], P[b + 2], P[c + 2]), Math.max(P[a], P[b], P[c]), Math.max(P[a + 2], P[b + 2], P[c + 2])]; if (B[2] > x0 && B[0] < x1 && B[3] > z0 && B[1] < z1) T.push([P, a, b, c, B]); if (i % 3000 < 3) yield; } }
+  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, B = [Mmin(P[a], P[b], P[c]), Mmin(P[a + 2], P[b + 2], P[c + 2]), Mmax(P[a], P[b], P[c]), Mmax(P[a + 2], P[b + 2], P[c + 2])]; if (B[2] > x0 && B[0] < x1 && B[3] > z0 && B[1] < z1) T.push([P, a, b, c, B]); if (i % 3000 < 3) yield; } }
   const at = yield* gridSteps(T, t => t[4], 8);
-  const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, [P, a, b, c]) => { const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Math.max(m, y) : m; }, h);
-  return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Math.min(...Y); return Math.max(...Y) - lo > 0.25 ? NaN : lo; };
+  const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, [P, a, b, c]) => { const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Mmax(m, y) : m; }, h);
+  return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Mmin(...Y); return Mmax(...Y) - lo > 0.25 ? NaN : lo; };
 }
 // 색 부품 [geometry, rgb, x, y, z] 목록 → 지오메트리 하나(비색인 부품이 있으면 전부 비색인). fold [k, x, y, z]: k번 부품부터 정점을 한 점으로 접고 morph 0번(상대값)이 펼친 위치
 export function mergeParts(parts, fold) {

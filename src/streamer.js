@@ -10,6 +10,7 @@ import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
 import { loadGlbGeometries } from './glb-lite.js';
+const { hypot: Mhypot, min: Mmin, floor: Mfloor, round: Mround } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -35,8 +36,8 @@ function clearTerrainCaches() {
 }
 
 function getCachedTerrainTile(x, z) {
-  const tx = Math.floor(x / TERRAIN_TILE_SIZE);
-  const tz = Math.floor(z / TERRAIN_TILE_SIZE);
+  const tx = Mfloor(x / TERRAIN_TILE_SIZE);
+  const tz = Mfloor(z / TERRAIN_TILE_SIZE);
   if (tx === lastTerrainTx && tz === lastTerrainTz) return lastTerrainTile;
   const tile = terrainDataByNum.get(terrainNumberKey(tx, tz));
   if (tile) {
@@ -57,9 +58,9 @@ export const getTerrainOverview = () => OV;
 
 function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
   let fx = (x - x0) / cell, fz = (z - z0) / cell;
-  fx = Math.min(Math.max(fx, 0), nx - 1.0001);
-  fz = Math.min(Math.max(fz, 0), nz - 1.0001);
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  fx = Mmin(Math.max(fx, 0), nx - 1.0001);
+  fz = Mmin(Math.max(fz, 0), nz - 1.0001);
+  const i = Mfloor(fx), j = Mfloor(fz), u = fx - i, v = fz - j;
   const ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
   return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
 }
@@ -73,7 +74,7 @@ function readTerrainHeight(x, z, output, index) {
   if (tile) {
     const fx = (x - tile.x0) / tile.cell, fz = (z - tile.z0) / tile.cell;
     if (fx >= 0 && fz >= 0 && fx <= tile.n - 1.0001 && fz <= tile.n - 1.0001) {
-      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = tile.n;
+      const i = Mfloor(fx), j = Mfloor(fz), u = fx - i, v = fz - j, n = tile.n;
       const H = tile.heights;
       const ha = H[j * n + i], hb = H[j * n + i + 1], hc = H[(j + 1) * n + i], hd = H[(j + 1) * n + i + 1];
       const height = u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
@@ -102,11 +103,11 @@ export function sampleTerrainPair(pair) {
 export function coverAt(x, z) {
   const tile = getCachedTerrainTile(x, z);
   if (tile) {
-    const i = Math.round((x - tile.x0) / tile.cell), j = Math.round((z - tile.z0) / tile.cell);
+    const i = Mround((x - tile.x0) / tile.cell), j = Mround((z - tile.z0) / tile.cell);
     if (i >= 0 && j >= 0 && i < tile.n && j < tile.n) return tile.cover[j * tile.n + i];
   }
   if (OV) {
-    const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
+    const i = Mround((x - OV.x0) / OV.cell), j = Mround((z - OV.z0) / OV.cell);
     return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
   }
   return 0;
@@ -139,10 +140,10 @@ function setOverviewTileMasked(tx, tz, masked) {
   if (masked ? ov.masked.has(k) : !ov.masked.has(k)) return;
   masked ? ov.masked.add(k) : ov.masked.delete(k);
   const { idx, baseIdx, nx, nz, x0, z0, cell, idxAttr } = ov;
-  const i0 = Math.max(0, Math.round((tx * TERRAIN_TILE_SIZE - x0) / cell));
-  const i1 = Math.min(nx - 1, Math.round(((tx + 1) * TERRAIN_TILE_SIZE - x0) / cell));
-  const j0 = Math.max(0, Math.round((tz * TERRAIN_TILE_SIZE - z0) / cell));
-  const j1 = Math.min(nz - 1, Math.round(((tz + 1) * TERRAIN_TILE_SIZE - z0) / cell));
+  const i0 = Math.max(0, Mround((tx * TERRAIN_TILE_SIZE - x0) / cell));
+  const i1 = Mmin(nx - 1, Mround(((tx + 1) * TERRAIN_TILE_SIZE - x0) / cell));
+  const j0 = Math.max(0, Mround((tz * TERRAIN_TILE_SIZE - z0) / cell));
+  const j1 = Mmin(nz - 1, Mround(((tz + 1) * TERRAIN_TILE_SIZE - z0) / cell));
   for (let j = j0; j < j1; j++) {
     const row = (j * (nx - 1) + i0) * 6, len = (i1 - i0) * 6;
     if (masked) idx.fill(0, row, row + len);
@@ -171,10 +172,10 @@ export function buildTerrainOverview(scene) {
       pos[k * 3 + 2] = z0 + j * cell;
       const cv = CV[q];
       const c = COVER_COL[cv] || COVER_COL[0];
-      const sx = H[j * nx + Math.min(i + 1, nx - 1)] - H[j * nx + Math.max(i - 1, 0)];
-      const sz = H[Math.min(j + 1, nz - 1) * nx + i] - H[Math.max(j - 1, 0) * nx + i];
-      const slope = Math.hypot(sx, sz) / (2 * cell);
-      const rock = cv === 1 ? Math.max(0, Math.min(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
+      const sx = H[j * nx + Mmin(i + 1, nx - 1)] - H[j * nx + Math.max(i - 1, 0)];
+      const sz = H[Mmin(j + 1, nz - 1) * nx + i] - H[Math.max(j - 1, 0) * nx + i];
+      const slope = Mhypot(sx, sz) / (2 * cell);
+      const rock = cv === 1 ? Math.max(0, Mmin(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
       const jit = 0.94 + rnd(i, j) * 0.12;
       gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2];
       groundMottle(cv, x0 + i * cell, z0 + j * cell, gc);
@@ -326,13 +327,13 @@ function foliageBroadleafTexture() {
     g.save();
     g.translate(cx, cy);
     g.rotate(ang);
-    const l0 = Math.round(168 + tone * 76);
-    const l1 = Math.round(186 + tone * 64);
-    const l2 = Math.round(140 + tone * 58);
+    const l0 = Mround(168 + tone * 76);
+    const l1 = Mround(186 + tone * 64);
+    const l2 = Mround(140 + tone * 58);
     const grd = g.createLinearGradient(0, 0, len, 0);
     grd.addColorStop(0, `rgb(${l0 - 28},${l1 - 24},${l2 - 22})`);
     grd.addColorStop(0.6, `rgb(${l0},${l1},${l2})`);
-    grd.addColorStop(1, `rgb(${Math.min(255, l0 + 18)},${Math.min(255, l1 + 14)},${Math.min(255, l2 + 8)})`);
+    grd.addColorStop(1, `rgb(${Mmin(255, l0 + 18)},${Mmin(255, l1 + 14)},${Mmin(255, l2 + 8)})`);
     g.fillStyle = grd;
     g.beginPath();
     g.moveTo(0, 0);
@@ -421,9 +422,9 @@ function foliagePineTexture() {
         const ang = (i / nNeedles) * Math.PI * 2 + prng() * 0.32;
         const len = (pass === 0 ? 44 : 36) + prng() * 44;
         const tone = pass === 0 ? (0.14 + prng() * 0.35) : (0.50 + prng() * 0.48);
-        const r = Math.round(145 + tone * 82);
-        const gv = Math.round(174 + tone * 74);
-        const b = Math.round(138 + tone * 64);
+        const r = Mround(145 + tone * 82);
+        const gv = Mround(174 + tone * 74);
+        const b = Mround(138 + tone * 64);
         g.strokeStyle = `rgb(${r},${gv},${b})`;
         g.lineWidth = pass === 0 ? (3.0 + prng() * 1.4) : (2.1 + prng() * 1.1);
         const ex = hx + Math.cos(ang) * len;
@@ -478,7 +479,7 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
 const _pxShared = { uNight: { value: 0.0 }, uFacadeFill: { value: 0 } };
 
 export function setParallaxNight(v) {
-  _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+  _pxShared.uNight.value = Number.isFinite(v) ? Math.max(0, Mmin(1, v)) : 0;
 }
 
 export function applyParallaxInterior(material, {
@@ -772,10 +773,10 @@ const collNumKey = (tx, tz) => tx * 65536 + tz;
 function slopeTop(b, x, z) {
   const r = b.ridge;
   if (!r) return b.top;
-  const dx = r[2] - r[0], dz = r[3] - r[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const dx = r[2] - r[0], dz = r[3] - r[1], L = Mhypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz; // [T52] 용마루 축 좌표
   const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Math.max(0, -a, a - L) / r[6] : 0;
-  return b.top - r[4] * Math.min(1, Math.max(perp, end));
+  return b.top - r[4] * Mmin(1, Math.max(perp, end));
 }
 
 export class ChunkCollider {
@@ -800,7 +801,7 @@ export class ChunkCollider {
   //   지상 결과는 건물 자체가 막는 것과 같고 탐색량만 줄어든다. y를 넘기는 보행·비행·차량 판정은 전체 목록(옥상 난간 막힘 유지)
   push(p, r, y = -Infinity) {
     let hit = null;
-    const tx = Math.floor(p.x / CHUNK_SIZE), tz = Math.floor(p.z / CHUNK_SIZE);
+    const tx = Mfloor(p.x / CHUNK_SIZE), tz = Mfloor(p.z / CHUNK_SIZE);
     const lists = this._lists, src = y === -Infinity ? this._gNum : this._byNum;
     lists.push(this.extra);
     if (this.propObstacles) lists.push(this.propObstacles);
@@ -821,20 +822,20 @@ export class ChunkCollider {
             const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
             const dx = xj - xi, dz = zj - zi, L = dx * dx + dz * dz;
             let t = L ? ((p.x - xi) * dx + (p.z - zi) * dz) / L : 0;
-            t = Math.max(0, Math.min(1, t));
+            t = Math.max(0, Mmin(1, t));
             const cx = xi + t * dx, cz = zi + t * dz, d = (p.x - cx) ** 2 + (p.z - cz) ** 2;
             if (d < best) { best = d; qx = cx; qz = cz; }
           }
           best = Math.sqrt(best);
           if (inside || best < r) {
             let nx = p.x - qx, nz = p.z - qz;
-            const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L;
+            const L = Mhypot(nx, nz) || 1; nx /= L; nz /= L;
             if (inside) { nx = -nx; nz = -nz; }
             // [BLDG-A10] 파라펫 띠(b.in, pts 0~3 외벽 변·4~7 안쪽 변): 외벽 선 안쪽(옥상 쪽)에 있는 점은 가까운 변과 무관하게 안쪽 변 너머 r+0.01로 —
             //   달리기 0.45m/프레임(9m/s·dt≤50ms)으로 0.15m 띠에 들어가 외벽 변이 더 가까워져도, 안쪽 변 위에 정확히 놓여 법선이 0이어도 옥상 밖으로 나가지 않게.
             //   외벽 선 바깥(지상·옆 건물 쪽) 점은 기존 처리. 모서리에서 두 띠가 겹쳐도 둘 다 안쪽으로 민다
             if (b.in) {
-              const ix = P[4] + P[6] - P[0] - P[2], iz = P[5] + P[7] - P[1] - P[3], M = Math.hypot(ix, iz) || 1, ux = ix / M, uz = iz / M;
+              const ix = P[4] + P[6] - P[0] - P[2], iz = P[5] + P[7] - P[1] - P[3], M = Mhypot(ix, iz) || 1, ux = ix / M, uz = iz / M;
               if ((p.x - P[0]) * ux + (p.z - P[1]) * uz >= 0) {
                 const s = (p.x - P[4]) * ux + (p.z - P[5]) * uz;
                 nx = ux; nz = uz; qx = p.x - s * ux; qz = p.z - s * uz;
@@ -854,7 +855,7 @@ export class ChunkCollider {
   // [FUN-01] 옥상 착지: (x,z)를 포함하는 Near 청크 기본 건물 중 지붕(top)이 y+step 이하인 가장 높은 지붕 높이.
   // 특화 구역·랜드마크(extra)는 실제 지붕 형상과 footprint top이 달라 제외. 없으면 -Infinity. Zero-GC.
   roofAt(x, z, y, step = 0.6) {
-    const tx = Math.floor(x / CHUNK_SIZE), tz = Math.floor(z / CHUNK_SIZE);
+    const tx = Mfloor(x / CHUNK_SIZE), tz = Mfloor(z / CHUNK_SIZE);
     let best = -Infinity;
     this.lastRoof = null; // [FUN-07] 마지막으로 찾은 옥상 항목(물탱크 tank 플래그 확인용)
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
@@ -865,7 +866,7 @@ export class ChunkCollider {
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
         // [FUN-10] 발코니 디딤판: y+step 이하 가장 높은 층 난간 윗면 (카메라·차폐용 y=Infinity 질의는 제외)
         if (b.ledge && (y === Infinity || y + step < b.lb)) continue;
-        const top = b.ledge ? Math.min(b.top, b.lb + Math.floor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
+        const top = b.ledge ? Mmin(b.top, b.lb + Mfloor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
         if (top > y + step || top <= best || b.in && y < Infinity) continue; // [BLDG-A12] 파라펫 띠(in)는 보행 차단 전용 — 착지 후보에서 빼 옥상 본체에 착지(낙하로 띠 윗면 +1m에 서지 않음, A11 콤보 부풀림·도장 +1m 해소). 시야 가림 검사(y=∞)는 그대로
         if (pointInPoly(x, z, b.pts)) { best = top; this.lastRoof = b; } // [BLDG-A23] 같은 교차 판정식(위 pointInPoly) 재사용
       }
@@ -910,8 +911,8 @@ function buildHLODMesh(scene, blocks) {
     const cs = Math.abs(Math.cos(yaw)), sn = Math.abs(Math.sin(yaw));
     const ex = Math.max(0, cs * b.w * 0.5 + sn * b.d * 0.5 - 0.5), ez = Math.max(0, sn * b.w * 0.5 + cs * b.d * 0.5 - 0.5);
     const list = [];
-    for (let tx = Math.floor((b.cx - ex) / CHUNK_SIZE); tx <= Math.floor((b.cx + ex) / CHUNK_SIZE); tx++) {
-      for (let tz = Math.floor((b.cz - ez) / CHUNK_SIZE); tz <= Math.floor((b.cz + ez) / CHUNK_SIZE); tz++) {
+    for (let tx = Mfloor((b.cx - ex) / CHUNK_SIZE); tx <= Mfloor((b.cx + ex) / CHUNK_SIZE); tx++) {
+      for (let tz = Mfloor((b.cz - ez) / CHUNK_SIZE); tz <= Mfloor((b.cz + ez) / CHUNK_SIZE); tz++) {
         const ck = ckOf(tx, tz);
         list.push(ck);
         let arr = byChunk.get(ck);
@@ -1234,7 +1235,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
 
   // Web Worker 풀 (CPU 코어에 맞춰 2~4개)
-  const poolSize = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 2)));
+  const poolSize = Math.max(2, Mmin(4, (navigator.hardwareConcurrency || 2)));
   const workers = [];
   const pendingJobs = new Map();
   let nextJobId = 1;
@@ -1305,7 +1306,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (let i = 8; i + 6 < a.length; i += 7) { if (a[i + 1] < s0) s0 = a[i + 1]; if (a[i + 5] > s1) s1 = a[i + 5]; }
     const hw = w * 0.5 + 80, xs = [], zs = [];
     for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
-    return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, x0: Math.min(...xs), x1b: Math.max(...xs), z0: Math.min(...zs), z1b: Math.max(...zs) };
+    return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, x0: Mmin(...xs), x1b: Math.max(...xs), z0: Mmin(...zs), z1b: Math.max(...zs) };
   });
   initDataP.then(({ bldgColors, treeClear }) => {
     for (const slot of workers) {
@@ -1315,7 +1316,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const workersReady = Promise.all(readyPromises);
 
   // 청크 & 타일형 DEM 상태 & 캐시
-  const loaded = new Map();            // key -> { tx, tz, lod, group, roadSegs, lastUsed }
+  const loaded = new Map();            // key -> { tx, tz, lod, group, roadSegs } · [BLDG-A36b] 읽는 곳 없던 lastUsed 기록 제거(X30 8위)
   const rawCache = new Map();          // key -> ArrayBuffer (LRU)
   const inFlight = new Map();          // key -> { lod, token }
   const chunkQueue = [];               // [{ key, meta, lod, score, dist }]
@@ -1334,7 +1335,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainTemplate = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const terrainRawCache = new Map();   // key -> ArrayBuffer (LRU)
   const terrainFetching = new Map();   // key -> Promise<ArrayBuffer|null>
-  const terrainLoaded = new Map();     // key -> { tx, tz, mesh, lastUsed }
+  const terrainLoaded = new Map();     // key -> { tx, tz, mesh }
   const terrainInFlight = new Map();   // key -> token
   const terrainQueue = [];             // [{ key, tx, tz, score, dist }]
   let nextFlightToken = 1;
@@ -1597,7 +1598,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function isPinned(cx, cz, radius) {
     for (const pin of initialPins) {
-      if (Math.hypot(cx - pin.x, cz - pin.z) <= radius) return true;
+      if (Mhypot(cx - pin.x, cz - pin.z) <= radius) return true;
     }
     return false;
   }
@@ -1665,26 +1666,26 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const entry = loaded.get(key);
     if (!entry || entry.lod !== 'near' || entry.signMesh) return;
     const task = createSignChunkTask(signs, heightAt, signGlowIntensity);
-    if (!task) { entry.pendingSigns = null; return; }
+    if (!task) { entry.ps = null; return; }
     signQueue.set(key, { key, tx, tz, task });
   }
 
   function requestDeferredSigns(key, entry) {
-    if (entry.signFetching || !entry.meta?.sFile) return;
-    entry.signFetching = true;
+    if (entry.sf || !entry.meta?.sFile) return;
+    entry.sf = true;
     fetchSigns(key, entry.meta, true).then(signs => {
-      entry.signFetching = false;
+      entry.sf = false;
       const cur = loaded.get(key);
       if (!cur || cur !== entry || cur.lod !== 'near' || cur.signMesh) return;
-      cur.pendingSigns = signs;
+      cur.ps = signs;
       if (signs?.length && lastSpeed <= FAST_SIGN_SPEED_MS && lastAltAbove <= FAST_SIGN_ALT_M) {
         const cx = cur.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = cur.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        if (!hasPos || Math.hypot(cx - lastPosX, cz - lastPosZ) <= 560) {
+        if (!hasPos || Mhypot(cx - lastPosX, cz - lastPosZ) <= 560) {
           enqueueSignTask(key, cur.tx, cur.tz, signs);
         }
       }
-    }).catch(() => { entry.signFetching = false; });
+    }).catch(() => { entry.sf = false; });
   }
 
   function commitChunkPayload(entry) {
@@ -1699,7 +1700,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       if (lod === 'mid' && loaded.get(key)?.lod === 'near' && isPinned(cx, cz, lodCfg.evictR)) return false;
-      if (hasPos && Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) return false;
+      if (hasPos && Mhypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) return false;
     }
 
     cancelSignTask(key);
@@ -1724,9 +1725,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       deferDispose(prev.group, entry.immediate);
     }
     loaded.set(key, {
-      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, pendingSigns, signFetching: false,
+      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, ps: pendingSigns, sf: false, /* [BLDG-A36b] 내부 레코드 필드 ps(지연 간판)·sf(간판 요청 중)·wu(마지막 원함 갱신 번호) — 이 파일 안에서만 읽음(X30 5위) */
       roadSegs: built.roadSegs || (prev?.roadSegs || null),
-      lastUsed: performance.now(), wantedUpdate: 0,
+      wu: 0,
     });
     if (hlod) hlod.setChunkMasked(meta.tx, meta.tz, true);
     if (lod === 'near') collider.setChunk(key, built.coll || []);
@@ -1739,7 +1740,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       } else if (pendingSigns?.length) {
         const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        if (!hasPos || Math.hypot(cx - lastPosX, cz - lastPosZ) <= 560) {
+        if (!hasPos || Mhypot(cx - lastPosX, cz - lastPosZ) <= 560) {
           enqueueSignTask(key, meta.tx, meta.tz, pendingSigns);
         }
       }
@@ -1757,12 +1758,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!entry.immediate && hasPos) {
       const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
-      if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) return false;
+      if (Mhypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) return false;
     }
     const prev = terrainLoaded.get(key);
     const geo = makeTerrainGeo(built);
-    const plazaTile = tx === Math.floor(stationOrigin.x / TERRAIN_TILE_SIZE)
-      && tz === Math.floor(stationOrigin.y / TERRAIN_TILE_SIZE);
+    const plazaTile = tx === Mfloor(stationOrigin.x / TERRAIN_TILE_SIZE)
+      && tz === Mfloor(stationOrigin.y / TERRAIN_TILE_SIZE);
     const mesh = new THREE.Mesh(geo, plazaTile ? plazaTerrainMat : terrainMat);
     mesh.receiveShadow = shadowsEnabled;
     mesh.castShadow = false;
@@ -1771,7 +1772,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       terrainGroup.remove(prev.mesh);
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
-    terrainLoaded.set(key, { key, tx, tz, mesh, lastUsed: performance.now(), wantedUpdate: 0 });
+    terrainLoaded.set(key, { key, tx, tz, mesh, wu: 0 });
     setOverviewTileMasked(tx, tz, true);
     return true;
   }
@@ -1800,7 +1801,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const [k, job] of signQueue) {
       const cx = job.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = job.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      const d = hasPos ? Math.hypot(cx - lastPosX, cz - lastPosZ) : 0;
+      const d = hasPos ? Mhypot(cx - lastPosX, cz - lastPosZ) : 0;
       if (d < bestDist) { bestDist = d; bestKey = k; bestJob = job; }
     }
     return bestJob ? { key: bestKey, job: bestJob, dist: bestDist } : null;
@@ -1869,7 +1870,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
             zeroHitch?.initTexture?.(mesh.material?.map);
             entry.group.add(mesh);
             entry.signMesh = mesh;
-            entry.pendingSigns = null;
+            entry.ps = null;
             signAttached = true;
             cancelSignTask(sk);
             continue;
@@ -1880,7 +1881,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
               zeroHitch?.initTexture?.(mesh.material?.map);
               entry.group.add(mesh);
               entry.signMesh = mesh;
-              entry.pendingSigns = null;
+              entry.ps = null;
               signAttached = true;
               break;
             }
@@ -1893,7 +1894,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
             zeroHitch?.initTexture?.(mesh.material?.map);
             entry.group.add(mesh);
             entry.signMesh = mesh;
-            entry.pendingSigns = null;
+            entry.ps = null;
             signAttached = true;
             cancelSignTask(sk);
             break;
@@ -1946,7 +1947,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (!immediate && hasPos) {
         const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
-        if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) {
+        if (Mhypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR + 500 && !isPinned(cx, cz, lodCfg.evictR + 500)) {
           clearTerrainFlight(key, token);
           return;
         }
@@ -1969,7 +1970,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const { key, meta, lod } = item;
     try {
       await workersReady;
-      const ttx = Math.floor(meta.tx / 2), ttz = Math.floor(meta.tz / 2);
+      const ttx = Mfloor(meta.tx / 2), ttz = Mfloor(meta.tz / 2);
       const tKey = terrainTileKey(ttx, ttz);
       const ndx = (meta.tx & 1) ? 1 : -1, ndz = (meta.tz & 1) ? 1 : -1;
       const skipSignFetch = !immediate && (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M);
@@ -2007,7 +2008,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (!immediate && hasPos) {
         const cx = meta.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = meta.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        if (Math.hypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
+        if (Mhypot(cx - lastPosX, cz - lastPosZ) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
           clearChunkFlight(key, token);
           return;
         }
@@ -2057,7 +2058,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function preempt(x, z) {
     const cutoff = lodCfg.evictR;
     for (const [id, entry] of activeControllers) {
-      if (Math.hypot(entry.cx - x, entry.cz - z) > cutoff && !isPinned(entry.cx, entry.cz, cutoff + 500)) {
+      if (Mhypot(entry.cx - x, entry.cz - z) > cutoff && !isPinned(entry.cx, entry.cz, cutoff + 500)) {
         entry.ctrl.abort();
         activeControllers.delete(id);
         abortedFetches++;
@@ -2071,7 +2072,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (it.immediate) continue;
       const cx = it.kind === 'terrain' ? it.tx * TERRAIN_TILE_SIZE + 500 : it.meta.tx * CHUNK_SIZE + 250;
       const cz = it.kind === 'terrain' ? it.tz * TERRAIN_TILE_SIZE + 500 : it.meta.tz * CHUNK_SIZE + 250;
-      if (Math.hypot(cx - x, cz - z) > cutoff + 500 && !isPinned(cx, cz, cutoff + 500)) {
+      if (Mhypot(cx - x, cz - z) > cutoff + 500 && !isPinned(cx, cz, cutoff + 500)) {
         if (it.kind === 'terrain') clearTerrainFlight(it.key, it.token);
         else clearChunkFlight(it.key, it.token);
         commitQueue.splice(i, 1);
@@ -2080,7 +2081,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const [k, job] of signQueue) {
       const cx = job.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = job.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      if (Math.hypot(cx - x, cz - z) > 580) {
+      if (Mhypot(cx - x, cz - z) > 580) {
         cancelSignTask(k);
       }
     }
@@ -2089,7 +2090,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function viewPriorityScore(dist, dNow, dx, dz, fwdX, fwdZ, hasFwd) {
     if (!hasFwd || dNow < 1) return dist;
-    const dot = Math.max(0, Math.min(1, (dx * fwdX + dz * fwdZ) / Math.max(1, dNow))); // 0..1
+    const dot = Math.max(0, Mmin(1, (dx * fwdX + dz * fwdZ) / Math.max(1, dNow))); // 0..1
     // 전방 시야 콘(dot > 0) 타일에 최대 2.2x 우선순위 가중 (낮을수록 우선)
     return dist / (1 + 1.2 * dot);
   }
@@ -2109,7 +2110,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
-    lastSpeed = vel ? Math.hypot(vel.x || 0, vel.y || 0, vel.z || 0) : 0;
+    lastSpeed = vel ? Mhypot(vel.x || 0, vel.y || 0, vel.z || 0) : 0;
     lastAltAbove = pos.y - heightAt(pos.x, pos.z);
 
     // 매 프레임 1.8ms 예산 내로 완료된 워커 지오메트리를 점진적으로 GPU 커밋 (히치 제로)
@@ -2136,19 +2137,19 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (entry.lod !== 'near' || entry.signMesh || signQueue.has(k)) continue;
         const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        if (Math.hypot(cx - pos.x, cz - pos.z) > 540) continue;
-        if (entry.pendingSigns?.length) enqueueSignTask(k, entry.tx, entry.tz, entry.pendingSigns);
-        else if (entry.meta?.sFile && !entry.signFetching) requestDeferredSigns(k, entry);
+        if (Mhypot(cx - pos.x, cz - pos.z) > 540) continue;
+        if (entry.ps?.length) enqueueSignTask(k, entry.tx, entry.tz, entry.ps);
+        else if (entry.meta?.sFile && !entry.sf) requestDeferredSigns(k, entry);
       }
     }
 
     // 전방 시야 방향 + 이동 속도 벡터 결합
     let fwdX = 0, fwdZ = 0, hasFwd = false;
     if (forward) {
-      const fl = Math.hypot(forward.x || 0, forward.z || 0);
+      const fl = Mhypot(forward.x || 0, forward.z || 0);
       if (fl > 1e-3) { fwdX = forward.x / fl; fwdZ = forward.z / fl; hasFwd = true; }
     } else if (vel) {
-      const vl = Math.hypot(vel.x || 0, vel.z || 0);
+      const vl = Mhypot(vel.x || 0, vel.z || 0);
       if (vl > 1) { fwdX = vel.x / vl; fwdZ = vel.z / vl; hasFwd = true; }
     }
 
@@ -2156,7 +2157,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const lz = pos.z + (vel ? vel.z * 2.5 : 0);
 
     // 1) 1000m 타일형 DEM 스케줄링 & LRU 회수
-    const pttx = Math.floor(pos.x / TERRAIN_TILE_SIZE), pttz = Math.floor(pos.z / TERRAIN_TILE_SIZE);
+    const pttx = Mfloor(pos.x / TERRAIN_TILE_SIZE), pttz = Mfloor(pos.z / TERRAIN_TILE_SIZE);
     const terrainLoadR = lodCfg.midR + 500;
     const terrainEvictR = lodCfg.evictR + 500;
     const tSpan = Math.ceil(terrainLoadR / TERRAIN_TILE_SIZE) + 1;
@@ -2170,12 +2171,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (key === undefined) continue;
         const cx = tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
         const cz = tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
-        const dNow = Math.hypot(cx - pos.x, cz - pos.z);
-        const dLook = Math.hypot(cx - lx, cz - lz);
-        const dist = Math.min(dNow, dLook);
+        const dNow = Mhypot(cx - pos.x, cz - pos.z);
+        const dLook = Mhypot(cx - lx, cz - lz);
+        const dist = Mmin(dNow, dLook);
         if (dist > terrainLoadR) continue;
         const cur = terrainLoaded.get(key);
-        if (cur) { cur.lastUsed = now; cur.wantedUpdate = wantedUpdate; continue; }
+        if (cur) { cur.wu = wantedUpdate; continue; }
         if (terrainInFlight.has(key)) continue;
         const score = viewPriorityScore(dist, dNow, cx - pos.x, cz - pos.z, fwdX, fwdZ, hasFwd);
         terrainQueue.push({ key, tx, tz, score, dist });
@@ -2184,11 +2185,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     terrainQueue.sort((a, b) => a.score - b.score);
 
     for (const entry of terrainLoaded.values()) {
-      if (entry.wantedUpdate === wantedUpdate) continue;
+      if (entry.wu === wantedUpdate) continue;
       const key = entry.key;
       const cx = entry.tx * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
       const cz = entry.tz * TERRAIN_TILE_SIZE + TERRAIN_TILE_SIZE * 0.5;
-      if (Math.hypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
+      if (Mhypot(cx - pos.x, cz - pos.z) > terrainEvictR && !isPinned(cx, cz, terrainEvictR)) {
         terrainGroup.remove(entry.mesh);
         deferDispose(entry.mesh.geometry); // [SENTINEL-08b] 프레임 예산 안 낱개 해제
         terrainLoaded.delete(key);
@@ -2198,7 +2199,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     // 2) 500m 도시 청크 스케줄링 & LRU 회수
-    const ptx = Math.floor(pos.x / CHUNK_SIZE), ptz = Math.floor(pos.z / CHUNK_SIZE);
+    const ptx = Mfloor(pos.x / CHUNK_SIZE), ptz = Mfloor(pos.z / CHUNK_SIZE);
     const span = Math.ceil(lodCfg.midR / CHUNK_SIZE) + 1;
 
     chunkQueue.length = 0;
@@ -2212,16 +2213,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (!meta) continue;
         const cx = tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
         const cz = tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        const dNow = Math.hypot(cx - pos.x, cz - pos.z);
-        const dLook = Math.hypot(cx - lx, cz - lz);
-        const dist = Math.min(dNow, dLook);
+        const dNow = Mhypot(cx - pos.x, cz - pos.z);
+        const dLook = Mhypot(cx - lx, cz - lz);
+        const dist = Mmin(dNow, dLook);
         if (dist > lodCfg.midR) continue;
 
         const targetLod = dist <= lodCfg.nearR ? 'near' : 'mid';
         const cur = loaded.get(key);
         if (cur) {
-          cur.lastUsed = now;
-          cur.wantedUpdate = wantedUpdate;
+          cur.wu = wantedUpdate;
           if (cur.lod === targetLod) continue;
           if (cur.lod === 'near' && targetLod === 'mid' && isPinned(cx, cz, lodCfg.evictR)) continue;
         }
@@ -2237,11 +2237,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
     // 시야 반경 밖 청크 LRU 해제 (VRAM / 힙 누수 방지)
     for (const entry of loaded.values()) {
-      if (entry.wantedUpdate === wantedUpdate) continue;
+      if (entry.wu === wantedUpdate) continue;
       const key = entry.key;
       const cx = entry.tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
       const cz = entry.tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-      if (Math.hypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
+      if (Mhypot(cx - pos.x, cz - pos.z) > lodCfg.evictR && !isPinned(cx, cz, lodCfg.evictR)) {
         cancelSignTask(key);
         root.remove(entry.group);
         deferDispose(entry.group); // [SENTINEL-08b] 지오메트리·인스턴스 단위로 쪼개 flushCommits 예산 안에서 해제
@@ -2260,7 +2260,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     initialPins.add(pin);
     try {
       await workersReady;
-      if (hasPos && Math.hypot(x - lastPosX, z - lastPosZ) > lodCfg.evictR) {
+      if (hasPos && Mhypot(x - lastPosX, z - lastPosZ) > lodCfg.evictR) {
         preempt(x, z);
       }
       lastPosX = x; lastPosZ = z; hasPos = true;
@@ -2274,14 +2274,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const cx = stx + dx, cz = stz + dz;
-        const ttx = Math.floor(cx / 2), ttz = Math.floor(cz / 2);
+        const ttx = Mfloor(cx / 2), ttz = Mfloor(cz / 2);
         const tKey = terrainTileKey(ttx, ttz);
         if (terrainTileSet.has(tKey) && !seenT.has(tKey)) {
           seenT.add(tKey);
           if (!terrainLoaded.has(tKey)) {
             const token = nextFlightToken++;
             terrainInFlight.set(tKey, token);
-            tJobs.push({ key: tKey, tx: ttx, tz: ttz, token, dist: Math.hypot(ttx * 1000 + 500 - x, ttz * 1000 + 500 - z) });
+            tJobs.push({ key: tKey, tx: ttx, tz: ttz, token, dist: Mhypot(ttx * 1000 + 500 - x, ttz * 1000 + 500 - z) });
           }
         }
         const key = chunkKey(cx, cz);
@@ -2293,7 +2293,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (inFlight.get(key)?.lod === 'mid') inFlight.delete(key);
           if (!cur.signMesh && meta.sFile) {
             signHydrates.push((async () => {
-              const signs = cur.pendingSigns || await fetchSigns(key, meta, false);
+              const signs = cur.ps || await fetchSigns(key, meta, false);
               if (loaded.get(key) === cur && !cur.signMesh && signs?.length) {
                 cancelSignTask(key);
                 const sm = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
@@ -2301,7 +2301,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
                   zeroHitch?.initTexture?.(sm.material?.map);
                   cur.group.add(sm);
                   cur.signMesh = sm;
-                  cur.pendingSigns = null;
+                  cur.ps = null;
                 }
               }
             })());
@@ -2310,7 +2310,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         }
         const token = nextFlightToken++;
         inFlight.set(key, { lod: 'near', token, immediate: true });
-        cJobs.push({ key, meta, lod: 'near', token, dist: Math.hypot(dx, dz) });
+        cJobs.push({ key, meta, lod: 'near', token, dist: Mhypot(dx, dz) });
       }
 
       // 3×3 즉시 로드 대상 키의 잔여 백그라운드 큐/커밋 엔트리 정리 (mid 다운그레이드 클로버 방지)
@@ -2360,11 +2360,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const P = s.pts;
         for (let i = 0; i + 1 < P.length; i++) {
           const [ax, az] = P[i], [bx, bz] = P[i + 1];
-          if (Math.min(ax, bx) > x + bd || Math.max(ax, bx) < x - bd || Math.min(az, bz) > z + bd || Math.max(az, bz) < z - bd) continue;
+          if (Mmin(ax, bx) > x + bd || Math.max(ax, bx) < x - bd || Mmin(az, bz) > z + bd || Math.max(az, bz) < z - bd) continue;
           const dx2 = bx - ax, dz2 = bz - az, L = dx2 * dx2 + dz2 * dz2;
           let t = L ? ((x - ax) * dx2 + (z - az) * dz2) / L : 0;
-          t = Math.max(0, Math.min(1, t));
-          const d = Math.hypot(x - ax - t * dx2, z - az - t * dz2);
+          t = Math.max(0, Mmin(1, t));
+          const d = Mhypot(x - ax - t * dx2, z - az - t * dz2);
           if (d < bd) { bd = d; const l = Math.sqrt(L) || 1; best = { x: ax + t * dx2, z: az + t * dz2, dx: dx2 / l, dz: dz2 / l, w: s.w }; }
         }
       }
@@ -2396,10 +2396,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   // 커밋 프레임 소요 시간 백분위 (최근 1024 프레임)
   function commitPercentile(p) {
-    const n = Math.min(commitMsCount, 1024);
+    const n = Mmin(commitMsCount, 1024);
     if (!n) return 0;
     const a = Array.from(commitMsRing.subarray(0, n)).sort((x, y) => x - y);
-    return +a[Math.min(n - 1, Math.floor(p * n))].toFixed(2);
+    return +a[Mmin(n - 1, Mfloor(p * n))].toFixed(2);
   }
 
   function stats() {
@@ -2461,7 +2461,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const P = s.pts;
       for (let i = 0; i + 1 < P.length; i++) {
         const [ax, az] = P[i], [bx, bz] = P[i + 1];
-        if (Math.min(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Math.min(az, bz) > z + maxR || Math.max(az, bz) < z - maxR) continue;
+        if (Mmin(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Mmin(az, bz) > z + maxR || Math.max(az, bz) < z - maxR) continue;
         out.push({ c: s.c, w: s.w, ax, az, bx, bz });
       }
     }

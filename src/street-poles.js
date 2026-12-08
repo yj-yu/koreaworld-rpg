@@ -14,7 +14,7 @@
 // [B7] 청크별 캐시·3×3 무효화·충돌체 색인·프레임당 1청크·InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치·지오메트리·전선만
 import * as THREE from './three-ns.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
-import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm } from './street-props.js';
+import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm, Mmax, Mmin, Mabs } from './street-props.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
@@ -40,7 +40,7 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
     }
   }
   // [BLDG-A5o] 공용 gridSteps(같은 20m 칸·같은 경계 상자 ±폭/2·같은 등록 순서) — 칸 (gi, gj) 조회는 at(gi·CELL, gj·CELL)
-  const at = yield* gridSteps(segs, s => [Math.min(s.ax, s.bx) - s.hw, Math.min(s.az, s.bz) - s.hw, Math.max(s.ax, s.bx) + s.hw, Math.max(s.az, s.bz) + s.hw]);
+  const at = yield* gridSteps(segs, s => [Mmin(s.ax, s.bx) - s.hw, Mmin(s.az, s.bz) - s.hw, Mmax(s.ax, s.bx) + s.hw, Mmax(s.az, s.bz) + s.hw]);
   const near = (x, z, d, f) => {
     for (let gi = Math.floor((x - d) / CELL); gi <= Math.floor((x + d) / CELL); gi++)
       for (let gj = Math.floor((z - d) / CELL); gj <= Math.floor((z + d) / CELL); gj++)
@@ -65,8 +65,8 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
         //   — 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
         const J = 8;
-        const endNear = (ex, ez, s) => Math.hypot(ex - x, ez - z) < J && !(Math.abs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Math.hypot(e[0] - ex, e[1] - ez) < 0.5));
-        if (near(qx, qz, J, s => s.r !== r && (Math.abs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
+        const endNear = (ex, ez, s) => Math.hypot(ex - x, ez - z) < J && !(Mabs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Math.hypot(e[0] - ex, e[1] - ez) < 0.5));
+        if (near(qx, qz, J, s => s.r !== r && (Mabs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
         if (isBlocked(x, z)) continue;
         const p = { x, y: heightAt(x, z), z, yaw: Math.atan2(-nz, nx), tr: hash(x, z) < 0.25 };
         if (last && Math.hypot(x - last.x, z - last.z) <= 45) p.prev = last; // [T59b] 전선 쌍(생략된 후보가 끼면 70m라 자동으로 끊김)
@@ -142,7 +142,7 @@ export function createStreetPoles(o) { // [BLDG-A5ag] o를 공용부에 그대�
       const isBlocked = (x, z) => !ter(x, z) ||
         landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.4)) ||
         campuses.some(p => pip(x, z, p)) ||
-        gates.some(q => Math.abs(x - q.x) < 14 && Math.abs(z - q.z) < 6) ||
+        gates.some(q => Mabs(x - q.x) < 14 && Mabs(z - q.z) < 6) ||
         bAt(x, z).some(b => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4 && (pip(x, z, b.pts) || edge(x, z, b.pts)));
       return yield* addWires(yield* placePolesSteps({ roads: own, index: roads, heightAt, isBlocked }), bAt);
     },

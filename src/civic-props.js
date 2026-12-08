@@ -10,7 +10,7 @@
 // 입력: Near 충돌체 건물 항목(워커가 [BLDG-A5i]로 싣는 용도 k) + 이 청크 roadSegs. 길·건물 판정은 워커처럼 이 청크 것만(25m 격자, 도로 경계 상자 ±폭/2 — 같은 식)
 // 근사: 채움·유리 플래그(BFLAG)는 충돌체에 없음 → 채움 아님, 유리는 높이·해시 규칙만(플래그 유리 빠짐). h는 옥상 − min(꼭짓점 지반 평균, 중심 지반)으로 복원(A5h와 같음)
 // 메시: 단위 상자(rooftop-props와 같은 지오메트리, 밑면 포함) InstancedMesh 1개(DC +1) + instanceColor, 반경 850m(저사양 520m, Near 반경)
-import { createStreetProps, pip, run, ring, edge, roadIndex } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge, roadIndex, Mmax, Mmin, Mround, Mabs } from './street-props.js';
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
 const AC = lin([0.86, 0.86, 0.82]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
@@ -37,13 +37,13 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
     if (!(182 >> k & 1)) continue; // k = 1(아파트, [B23])·2([BLDG-A26] 단독주택 담만)·4·5·7
     if (++nb % 4 === 0) yield;
     const P = b.pts, [cx, cz, s, n, gs, gmin] = ring(P, heightAt);
-    const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
-    const h = top - Math.min(gs / n, gc), glass = (k == 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
+    const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Mround(cz * 5), Mround(cx * 2));
+    const h = top - Mmin(gs / n, gc), glass = (k == 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
     if (k == 5) {
       if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, [, , ex, ez, el] = edge(P, 0, n), ux = ex / (el || 1), uz = ez / (el || 1);
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
-      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Math.round(cx * 3), Math.round(cz * 3)) * 2 | 0], ux, uz, undefined, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
+      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Mround(cx * 3), Mround(cz * 3)) * 2 | 0], ux, uz, undefined, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
       // [BLDG-A19·A28] 두 속성 sl·sc는 add 마지막 인자(e)를 펼쳐 붙임 — 키 순서 …col → r → sl → sc로 예전 Object.assign(out.at(-1), …)과 같음(A28 −11B)
       // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
@@ -52,7 +52,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
       continue;
     }
     if (k == 2 ? h >= 6.5 : h < 6 || top - (gmin - 1.2) <= 6) continue; // 워커 detailFacade · [BLDG-A26·C40·C41] k=2는 h < 6.5만(civic h ≥ 워커 h라 워커 shopOK(h ≥ 6.5) 상가 띠 동·필로티(h 9~20) 동은 빠짐 — 워커 임계 바뀌면 같이)
-    const floor = k < 2 ? 2.9 : glass ? 3.8 : 3.6, fh = top - 0.9 - gc, fA = fh > floor * 0.6 ? fh / Math.max(1, Math.round(fh / floor)) : floor;
+    const floor = k < 2 ? 2.9 : glass ? 3.8 : 3.6, fh = top - 0.9 - gc, fA = fh > floor * 0.6 ? fh / Mmax(1, Mround(fh / floor)) : floor;
     let D; // [BLDG-A5au] 학교·업무 현관 캐노피를 놓았음(전 break 대신 — 뒤 변도 담은 돎)
     for (let i = 0; i < n; i++) {
       const [xi, zi, dx, dz, L, xj, zj] = edge(P, i, n);
@@ -66,24 +66,24 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
       //   몸체 = 조각 중심 지반 − 0.6에서 높이 2.1(지상 ~1.5m, 4m 조각 안 경사 ±0.3m까지 매립·뜸 없음) · 색 W5(밝은 블록/적벽돌, 해시) · 충돌체 없음(보행 통과) · 대문 틈 없음 · 표시 반경 200m(항목 r)
       const f = onRoad(qx + nx * 3, qz + nz * 3, 2), T = []; // [BLDG-A5au] T: 이 변에 놓은 캐노피 [변 위 t, 반폭 + 0.5m](아파트 1.6+0.5 · 학교 2.5+0.5)
       if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9 — 워커 식, [BLDG-A5z] A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽 — 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
-        if (L >= 20 && nz < -0.5) for (let m = L / Math.round(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Math.min(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
+        if (L >= 20 && nz < -0.5) for (let m = L / Mround(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Mmin(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
           // [BLDG-A5ak] 단지 안 주차 구획선(B31 1위 중 구획선만, 절차적 추정 — 실제 주차장 배치 데이터 없음): 현관 칸(캐노피 자리, 약 24m 간격)마다 ±10m에 2.5m 간격 흰 선 9줄(8대),
           //   벽 앞 3.5~8.5m(캐노피 끝 약 2.4m보다 바깥). 선 = civic 단위 상자 0.12 × 0.03 × 5m([BLDG-A5al] 10cm는 연석처럼 보여 3cm)(같은 메시·색 AC, DC 0)를 선마다 따로: 얇은 rect4 9점 + [BLDG-A5al] 옆 ±2.5m·길이 1/4 지점 rect4 9점(선 위 1/4 점 = 9점 사이 건물 모서리 7건, 옆 2.5m = V자 동 오목부에서 맞은편 변 캐노피(변 앞 ≤ 2.4m)와 겹치던 1건)이 차도(c ≤ 7) 밖·건물 밖이고
           //   [BLDG-A5ap] 선 범위 = 칸 중심 ±min(10, 칸 간격 m/2 − 1.25) — 이웃 칸 끝 선끼리 최소 한 칸(2.5m) 떨어짐. 예전 ±10은 칸 간격 m ≤ 22.5에서 이웃 칸 선과 0~2.4m로 붙거나 같은 자리에 두 번(A5ao nit). 리드 안 m/2 − 0.1은 0.2~2.4m 쌍 418건이 남아 1.25로
           //   [BLDG-A5bg] 이 칸에 캐노피를 놓았으면(T, A5au 담과 같은 판정) 캐노피 반폭 + 0.5m(2.1m) 안 선은 생략 — 현관 앞(기둥 ±1.4m 사이)으로 지나가던 가운데 선(e = 0)만 해당, 칸 5m 비움(C45 4번)
           //   [BLDG-A5bf·A5bi] 선은 항목 반경 r 200m(담과 같음, A5bf 300 → A5bi 200): Near 가장자리 청크 계산 때 이웃 Mid 청크의 길·건물이 색인에 없어 선이 차도에 놓이던 일시 현상(C43) 회피 + 먼 선 인스턴스 절약. 배치는 마지막 재배치 지점 기준이라 플레이어 기준 최대 r + move 80 = 280m, + 청크 반대각 354 + 도로 넘침 약 40 = 674m < med nearR 680(high 850도 보장) — low(520)는 반경으로 못 막음(C43 안 1 몫). 캐노피는 대상 아님. (참고: A5bf 실측 침범 거리 — 수정 전 빌드 high 786m·med 428~786m·low 506~517m, 반경 근거가 아님)
           //   모서리 4점 + 중심 + 양끝 중점 7점의 지면 차 < 0.05m([BLDG-A5al] 0.1에서)일 때만(지형 삼각형이 선 가운데에서 꺾여도 뜨지 않게), 윗면 = 그 최고점 +2cm(밑면 −1cm) — 선마다 지면 높이를 따로 잡아 경사를 따라감
-          for (let e = -10; e <= 10; e += 2.5) if (Math.abs(e) <= m / 2 - 1.25 && !T.some(([c, w]) => Math.abs(t + e - c) < w)) { const R = rect4(px + ux * e + nx * 4.8, pz + uz * e + nz * 4.8, 0.06, 2.5, ux, uz), Y = [0, 1, 2, 3, 4, 7, 8].map(i => heightAt(...R[i])), y = Math.max(...Y); y - Math.min(...Y) < 0.05 && free(R) && free(rect4(...R[4], 2.5, 1.25, ux, uz)) && add(R[4][0], y - 0.01, R[4][1], 0.12, 0.03, 5, AC, ux, uz, 200); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
+          for (let e = -10; e <= 10; e += 2.5) if (Mabs(e) <= m / 2 - 1.25 && !T.some(([c, w]) => Mabs(t + e - c) < w)) { const R = rect4(px + ux * e + nx * 4.8, pz + uz * e + nz * 4.8, 0.06, 2.5, ux, uz), Y = [0, 1, 2, 3, 4, 7, 8].map(i => heightAt(...R[i])), y = Mmax(...Y); y - Mmin(...Y) < 0.05 && free(R) && free(rect4(...R[4], 2.5, 1.25, ux, uz)) && add(R[4][0], y - 0.01, R[4][1], 0.12, 0.03, 5, AC, ux, uz, 200); } } // [B23b] 판 3.2×0.4×2.4m + 앞 모서리 기둥 2개(0.3m각, 판 중심 지반 − 0.8m부터 3.4m — 경사로 기둥 자리 지반이 낮아도 뜨지 않게, 지반 표본 생략으로 바이트 절약)
       } else if (k > 2 && !D && f && free(rect4(qx + nx * 0.05, qz + nz * 0.05, 2.5, 1.45, ux, uz))) { // [BLDG-A26] k=2는 캐노피 없음(k=4·5·7 그대로)
-        add(qx, Math.max(gc + fA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC, ux, uz); T.push([L / 2, 3]); D = 1;
-        if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Math.max(...R.slice(0, 4).map(p => heightAt(...p))), pz, 0.15, 9, 0.15, AC); }
+        add(qx, Mmax(gc + fA, heightAt(qx, qz) + 2.6), qz, 5, 0.3, 3, AC, ux, uz); T.push([L / 2, 3]); D = 1;
+        if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Mmax(...R.slice(0, 4).map(p => heightAt(...p))), pz, 0.15, 9, 0.15, AC); }
       }
       // [BLDG-A5au] 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important — 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
       if (k < 5 && f) {
-        const W = L - 3.4, a = Math.abs(heightAt(xj, zj) - heightAt(xi, zi)), m = Math.ceil(W / 4 + a / .6), l = W / m, Q = []; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
+        const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), m = Math.ceil(W / 4 + a / .6), l = W / m, Q = []; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
         for (let j = 0; j < m; j++) {
           const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
-          if (!T.some(([c, w]) => Math.abs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
+          if (!T.some(([c, w]) => Mabs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
         }
         // [BLDG-A29] 통과 조각 자리 Q를 모았다가 놓음(k≠2는 그대로 전부 — 순서·값 같음, heightAt는 순수 함수). k=2 변은
         //   ① 2조각 이상 남을 때만(B51 W1 — 길·건물 검사에서 나머지가 빠진 외딴 1조각 생략) ② 변 경사(양끝 지면 차 a / 변 길이 L) < 25%일 때만
