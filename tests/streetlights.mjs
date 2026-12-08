@@ -6,6 +6,7 @@ import { Scene } from 'three';
 import { placeStreetlights, segD, PAD, ARM, GAP, SPACING } from '../src/props/streetlight-placement.js';
 import { createStreetlights } from '../src/props/streetlights.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
+import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 // 600m 격자: c=1 간선(30m) 2개 교차 + c=2 보조간선(20m) + c=4 이면도로(8m) + c=1 교량
 const roads = [

@@ -5,7 +5,15 @@ import { encodeChunk, packRoofFlags } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
 
 let message;
-const worker = { postMessage: value => { message = value; } };
+let signalReady;
+const ready = new Promise(resolve => { signalReady = resolve; });
+const worker = {
+  location: { href: 'https://example.test/src/chunk-worker.js' },
+  postMessage(value) {
+    message = value;
+    if (value.type === 'ready') signalReady();
+  },
+};
 const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];
 const buildings = [
   { h: 24, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
@@ -18,14 +26,21 @@ function build(lod) {
   return message.coll;
 }
 let entries;
+const originalFetch = globalThis.fetch;
 globalThis.self = worker;
+globalThis.fetch = async url => {
+  assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
+  return { json: async () => ({ circles: [] }) };
+};
 try {
   await import('../src/chunk-worker.js');
   worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 } } });
+  await ready;
   entries = build('near');
   assert.equal(build('mid'), null);
 } finally {
   delete globalThis.self;
+  globalThis.fetch = originalFetch;
 }
 
 const ledges = entries.filter(e => e.ledge);

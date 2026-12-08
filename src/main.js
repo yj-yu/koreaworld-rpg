@@ -5,12 +5,12 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
-import { createEnvironment } from './environment.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
+import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -56,6 +56,7 @@ const snapTexel = v => Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL;
 
 // ── 스트리밍 부팅 (2-Tier 타일형 DEM + 초기 3×3 청크 + HLOD) ─────
 let manifest, streamer, coll, map, zones, env, hanRiver;
+let worldStatic = null; // [JS-DIET] public/data/world-static.json (히어로 랜드마크·TOD·포토 스팟·워커 팔레트)
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -71,6 +72,15 @@ try {
       if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
       return r.json();
     }).then(setSeoulDongs),
+    fetch(WORLD_STATIC_URL).then(r => {
+      if (!r.ok) throw new Error('world-static.json HTTP ' + r.status);
+      return r.json();
+    }).then(j => {
+      worldStatic = j;
+      setSeoulHeroLandmarks(j.heroLandmarks);
+      setTodPresets(j.todPresets);
+      setHanBridgeNames(j.hanBridgeNames);
+    }),
     fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
       if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
       return r.json();
@@ -401,10 +411,12 @@ async function ensureSubway() {
 async function ensureQuests() {
   if (questsReal) return questsReal;
   if (!questsPromise) {
-    questsPromise = import('./quests/index.js').then(({ createQuestManager }) => {
+    questsPromise = import('./quests/index.js').then(({ createQuestManager, setPhotoSpots }) => {
+      setPhotoSpots(worldStatic.photoSpots);
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,
+        getRoofProgress,
         renderNow: () => renderer.render(scene, camera), renderer,
       });
       return questsReal;
@@ -599,6 +611,7 @@ function setMode(m) {
   let bailedOut = false;
   if (st.mode === 'drive') {
     const c = st.car;
+    c.drift = 0;
     const g = heightAt(c.pos.x, c.pos.z);
     if (fleet.isAircraft && c.pos.y > g + 6) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.5, c.pos.y - 1.5, c.pos.z + Math.sin(c.yaw) * 2.5);
@@ -610,6 +623,7 @@ function setMode(m) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
       coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
     }
+    if (m !== 'drive' && Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }
   }
   if (m === 'fly') { st.flyVel.set(0, 0, 0); st.pos.y += 3; st.camDist = Math.max(st.camDist, 12); toast('🕊 날기 — Space 위로, C 아래로, Shift 빠르게'); }
   if (m === 'walk') {
@@ -758,7 +772,7 @@ function roofHop(roof) {
   if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
   hopY = roof; hopB = b;
   if (++hopN < 2) return;
-  if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
+  hopBest ??= loadRoofHopBest();
   const rec = hopN > hopBest;
   if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
   toast(`🦘 옥상 연속 착지 ×${hopN} ↓${Math.round(hopDrop)}m${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
@@ -804,12 +818,27 @@ function recordRoofLanding(roof, terrain) {
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
 const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
 let roofRecords = null;
+let roofTitles = null;
+
+function loadRoofHopBest() {
+  try { return +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { return 0; }
+}
+
+function getRoofProgress() {
+  return {
+    roofs: roofStamps ??= loadStore(ROOF_STAMP_KEY),
+    titles: roofTitles ??= loadStore(ROOF_TITLE_KEY),
+    hopBest: hopBest ??= loadRoofHopBest(),
+    tankN: (tanks ??= loadStore(TANK_KEY, true)).length,
+  };
+}
+
 function checkRoofTitle(gu, rel) {
   const x = st.pos.x, z = st.pos.z;
   (roofRecords ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
     const r = rec[gu];
     if (!r || Math.abs(rel - r[0]) > 3 || Math.hypot(x - r[1], z - r[2]) > 40) return;
-    const got = loadStore(ROOF_TITLE_KEY);
+    const got = roofTitles ??= loadStore(ROOF_TITLE_KEY);
     if (got[gu]) return;
     got[gu] = 1;
     try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
@@ -1007,7 +1036,7 @@ function updateCameraFog(heightAboveGround) {
 
 const VISTA_S = 6;
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-let vistaT = 0;
+let vistaT = 0, camSmoothY = NaN;
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -1022,17 +1051,34 @@ function updateCamera(dt) {
     updateCameraFog(photo.eye);
     return;
   }
+  const drivingCar = st.mode === 'drive' && !fleet.isAircraft;
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
-    let d = st.car.yaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    st.camYaw += d * Math.min(1, dt * 2.5);
-    st.camPitch += (0.22 - st.camPitch) * Math.min(1, dt * 1.5);
+    const leadYaw = st.car.yaw - (drivingCar ? (st.car.drift || 0) * 0.42 : 0);
+    let d = leadYaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    st.camYaw += d * Math.min(1, dt * (drivingCar ? 3.2 : 2.5));
+    const tgtPitch = 0.22 + (drivingCar ? THREE.MathUtils.clamp(-(st.car.pitch || 0) * 0.45, -0.08, 0.10) : 0);
+    st.camPitch += (tgtPitch - st.camPitch) * Math.min(1, dt * 2.2);
+  }
+  if (drivingCar) {
+    const kmh = Math.abs(st.car.speed) * 3.6;
+    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14;
+    if (Math.abs(camera.fov - tgtFov) > 0.02) {
+      camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 4.5);
+      camera.updateProjectionMatrix();
+    }
+  } else if (Math.abs(camera.fov - 65) > 1e-3) {
+    camera.fov = 65; camera.updateProjectionMatrix();
   }
   // [FUN-04] 구 최고 옥상 칭호 직후 6초 360° 전망 회전 (이동 키 입력 시 즉시 종료)
   if (vistaT > 0) {
     vistaT = MOVE_KEYS.some(k => keys.has(k)) ? 0 : vistaT - dt;
     st.camYaw += dt * Math.PI * 2 / VISTA_S;
   }
-  const target = tmp.copy(st.pos); target.y += st.mode === 'drive' ? 1.8 : 1.6;
+  const target = tmp.copy(st.pos);
+  const rawY = st.pos.y + (st.mode === 'drive' ? 1.8 : 1.6);
+  camSmoothY = drivingCar && Number.isFinite(camSmoothY) && Math.abs(rawY - camSmoothY) < 12
+    ? camSmoothY + (rawY - camSmoothY) * Math.min(1, dt * 11) : rawY;
+  target.y = camSmoothY;
   const d = st.camDist;
   const cp = Math.cos(st.camPitch);
   const camX = target.x + Math.sin(st.camYaw) * cp * d;

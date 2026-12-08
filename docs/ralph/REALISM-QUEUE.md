@@ -26,9 +26,9 @@
 - [x] **R01** **Poly Haven CC0 추가 실사 PBR 맵 팩 (한옥 기와 · 화강석 · 보도 화강암 · 수피)** — `public/textures/` 512×512 WebP(추가 `< 300 KiB`), `docs/ASSETS.md` SHA-256/CC0 등재, `src/streamer.js` 연결(추가 Draw Call `0`)
 - [x] **R02** **서울 보도 가로등 + 야간 발광 `InstancedMesh` (`src/props/streetlights.js`)** — 주요 간선도로 보도 스냅(차도 침범 `0건`), TOD 노을/야간 점등 연동, 추가 Draw Call `<= 2`, `dispose()` 완비
 - [x] **R03** **서울 버스정류장 쉘터 + BIS 안내판 `InstancedMesh` (`src/props/bus-stops.js`)** — `src/traffic/index.js` 53개 정류장 좌표 연동, 보도 정렬 + 야간 조명, 추가 Draw Call `<= 2`
-- [ ] **R04** **서울 보도 거리 소품 팩 (볼라드 · 안전펜스 · 소화전 · 가로수 보호판, `src/props/sidewalk-props.js`)** — 주요 교차로·지하철 출구 인근 보도 배치, 추가 Draw Call `<= 3`, 차도 침범 `0건`
+- [x] **R04** **서울 보도 거리 소품 팩 (볼라드 · 안전펜스 · 소화전 · 가로수 보호판, `src/props/rooftop-props.js` 통합 인스턴서)** — 주요 교차로·지하철 출구·간선도로 보도 배치 (`seoul-bollard-fence.glb` 420 tris / 20.1 KiB, `seoul-hydrant.glb` 439 tris / 21.5 KiB, `seoul-tree-grate.glb` 202 tris / 14.7 KiB), 추가 Draw Call `<= 3` (저사양/모바일 `0`), 차도 침범 `0건`
 - [ ] **R05** **서울 주요 공원 조경 소품 팩 (정자 · 벤치 · 공원등 · 안내판, `src/props/park-props.js`)** — 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲 내부 한정 `InstancedMesh`(추가 Draw Call `<= 3`)
-- [ ] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
+- [x] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/rooftop-props.js` · `public/data/ddareungi-parks.json`)** — 50개 지하철역 출구·12개 한강/서울공원 진입로 보도 스냅 (`ddareungi-station.glb` 897 tris / 40.5 KiB: 10각 개방형 스포크 휠·알루미늄 림·야간 백라이트 키오스크 헤더/LCD/거치대 LED), 추가 Draw Call `<= 1` (저사양/모바일 `0`)
 - [x] **R07** **건물 외벽·창문 PBR & 야간 조명 다변화 (`src/streamer.js`)** — 주거(난색)·오피스(백/청백)·1층 상가(포인트 조명) 창문 패턴 다양화 및 PBR 거칠기·반사 밸런스 개선(추가 Draw Call `0`)
 - [x] **R08** **도로 노면 실사 디테일 고도화 (`src/streamer.js` · `src/chunk-worker.js`)** — [Push6] 교차로 보도·연석 코너 절단, 회전교차로 다중 세그먼트 루프·중앙 교통섬 복원, 교차로 내부 청색 버스전용차로/차선 정리, 우선순위 Y-오프셋 Z-파이팅 해소, C¹ fwidth 감쇠 아스팔트 노멀·마모·안티앨리어싱 횡단보도(추가 Draw Call `0`)
 - [x] **R09** **한강 교량 야간 경관조명 & 수변 물결 반사 강화 (`src/hanriver.js`)** — 반포·성수·올림픽·가양대교 등 야간 라인 조명 + 노을/야간 한강 수면 반사 셰이더 튜닝(추가 Draw Call `<= 2`)
@@ -37,6 +37,7 @@
 ---
 
 ## 진행 로그 (최신이 위)
+- 2026-12-07 | R04+R06 | [Push11] 서울 보도 거리 소품(안전펜스+볼라드 `420 tris / 20.1 KiB`, 주철 볼트 칼라·숙성 황동 노즐 지상식 소화전 `439 tris / 21.5 KiB`, 화강석 모따기 경계석+주철 가로수 보호판 `202 tris / 14.7 KiB`) 및 따릉이 대여소(`897 tris / 40.5 KiB`: 10각 개방형 중공 타이어·알루미늄 림·교차 스포크·허브, 백라이트 에메랄드 헤더/로고 바·시안 LCD·거치대 5구 LED 상태등) Blender 4.0.2 GLB 4종(`scripts/blender/gen_seoul_street_furniture.py`) 및 `public/data/ddareungi-parks.json`을 `src/props/rooftop-props.js` 통합 인스턴서에 연동(모바일 저사양 자동 숨김, `docs/ASSETS.md` SHA-256/ISC 등재). 시청역·테헤란로 주/야간 4뷰 보행자 눈높이 실사 폴리싱 검증 + `npm run build` / `audit-conflicts`(겹침 0) / `tests/bus-stops` & `tests/streetlights`(침범 0) / `npm run perf` 전 항목 PASS (`entry 45.1 KB`, `worker 15.1 KB`, `bootJS 216.5 KB`, `totalJS 388.8 KB`, `bootMs 14118 ms`, desktop `DC 108` / T50 mobile `104`, `flight500 maxCommitMs 0.3 ms`, GPU 누수 0, 콘솔 에러 0)
 - 2026-12-07 | R09 | 한강 교량 야간 경관조명 & 수면 반사(`src/hanriver.js`): 철교 4개를 뺀 23개 교량에 난간 상단 라인 조명과 상판 외측 띠를 깔고, 사장교 주탑 수직 라인·횃불, 아치·트러스 상현 띠를 더했다. 색은 반포 무지개, 성수 보라·청록, 올림픽 금색, 가양 청색 등이며 공개 야경 사진을 바탕으로 양식화한 추정이다. 정점색 MeshBasic 병합 메쉬 1개로, 노을·야간에만 보이므로 주간 +0, 야간 +1 Draw Call이다. 수면 셰이더(추가 call 0)에는 교량별 난간등 16m 간격 반사 기둥을 넣었다. 기둥은 카메라 쪽으로 길게 늘어나고 물결에 흔들리며, fwidth로 앤티에일리어싱하고 반포는 셰이더 무지개를 쓴다. 노을 윤슬은 넓은 띠로 1.6배 강화했다. 저사양(`?lowspec=1`·모바일 lowSpec)은 반사 루프와 라인 조명을 모두 생략하고, dispose는 lightMat까지 회수한다. 노을·야간 4교량 전후 비교 16장은 `audit/shots/r09/`에, 기록은 `audit/streetview.md` R09에 있다. build·audit(겹침 0)·tests(han-bridges·bus-stops·streetlights)·perf PASS (drawCalls 101, total 354.3/360KB)
 
 - 2026-12-07 | R07 | Push 5 AAA 극사실화: 알파 컷아웃 잎사귀·솔잎 카드 및 뿌리 contact AO 수목 3종 GLB(`693/563/686 tris`, `docs/ASSETS.md` SHA-256 갱신), 자연 지형·암벽 PBR, 유리 반사 외벽·실사 1층 상가(내부 깊이/수직 유리 반사) 및 광화문 화강석 마름돌 셰이더(추가 Draw Call `0`) · build(`worker 14.7 KB`, `bootJS 210.2 KB`, `totalJS 372.9 KB`)/audit(겹침 0)/perf(`DC 99`, `maxCommitMs 1.6 ms`, 누수 0, 콘솔 에러 0) 및 4-스팟 거리뷰 검증 통과

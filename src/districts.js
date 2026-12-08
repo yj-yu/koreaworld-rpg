@@ -69,49 +69,28 @@ const DREAM_FOREST_OUTLINE = [
   [11.1, -1.7], [11.1, 6.1], [-5.6, 6.1], [-5.6, 2.1],
 ];
 
-export const SEOUL_HERO_LANDMARKS = [
-  { id: 'lotte-tower', name: '롯데월드타워', gu: '송파구', lat: 37.5125, lon: 127.1025, h: 555, exclusionRadius: 52 },
-  { id: 'namsan-tower', name: '남산서울타워', gu: '용산구', lat: 37.5512, lon: 126.9882, h: 237, exclusionRadius: 52 },
-  { id: '63-building', name: '63빌딩', gu: '영등포구', lat: 37.5194, lon: 126.9403, h: 249, exclusionRadius: 48 },
-  { id: 'ifc-parc1', name: '여의도 IFC', gu: '영등포구', lat: 37.5254, lon: 126.9255, h: 284, exclusionRadius: 108 },
-  { id: 'parc1', name: '파크원(Parc1)·더현대서울', gu: '영등포구', lat: 37.5257, lon: 126.9286, h: 333, exclusionRadius: 82 },
-  { id: 'gwanghwamun', name: '광화문 · 경복궁', gu: '종로구', lat: 37.5759, lon: 126.9769, h: 22, exclusionRadius: 52 },
-  { id: 'ddp', name: '동대문디자인플라자(DDP)', gu: '중구', lat: 37.5665, lon: 127.0092, h: 29, exclusionRadius: 52 },
-  // 동쪽 광장의 중복 청크 건물 두 동은 중심에서 약 74m와 83m에 있다.
-  { id: 'seoul-station', name: '서울역', gu: '용산구', lat: 37.5553, lon: 126.9708, h: 30, exclusionRadius: 85 },
-  { id: 'assembly', name: '국회의사당', gu: '영등포구', lat: 37.5318, lon: 126.9142, h: 58, exclusionRadius: 65 },
-  { id: 'city-hall', name: '서울시청 · 서울도서관', gu: '중구', lat: 37.5665, lon: 126.9779, h: 68, exclusionRadius: 42 },
-  { id: 'sac', name: '예술의전당', gu: '서초구', lat: 37.4791, lon: 127.0118, h: 46, exclusionRadius: 45 },
-  { id: 'coex', name: '코엑스 · 트레이드타워', gu: '강남구', lat: 37.5110, lon: 127.0601, h: 228, exclusionRadius: 118 },
-  { id: 'jamsil-stadium', name: '잠실올림픽주경기장', gu: '송파구', lat: 37.5159, lon: 127.0728, h: 42, exclusionRadius: 60 },
-  { id: 'sebit', name: '세빛섬', gu: '서초구', lat: 37.5121, lon: 126.9953, h: 24, exclusionRadius: 80 },
-  { id: 'worldcup', name: '서울월드컵경기장', gu: '마포구', lat: 37.5683, lon: 126.8973, h: 52, exclusionRadius: 60 },
-  { id: 'cheongwadae', name: '청와대 본관', gu: '종로구', lat: 37.5866, lon: 126.9748, h: 22, exclusionRadius: 60 },
-  { id: 'sungnyemun', name: '숭례문(남대문)', gu: '중구', lat: 37.55998, lon: 126.97530, h: 22, exclusionRadius: 30 },
-  { id: 'heunginjimun', name: '흥인지문(동대문)', gu: '종로구', lat: 37.571153, lon: 127.009639, h: 21, exclusionRadius: 26 },
-  { id: 'dokripmun', name: '독립문', gu: '서대문구', lat: 37.572402, lon: 126.959533, h: 14.3, exclusionRadius: 22 },
-  { id: 'peace-gate', name: '올림픽공원 세계평화의문', gu: '송파구', lat: 37.518302, lon: 127.115351, h: 24.1, exclusionRadius: 40 },
-  // A09 덕수궁: 대한문 = OSM #377289797 외곽(+1m) · 석조전 = 본체+서관(덕수궁미술관)+분수 정원 사각 회랑 (로컬 m, 중심 기준)
-  { id: 'daehanmun', name: '덕수궁 대한문', gu: '중구', lat: 37.565032, lon: 126.976549, h: 10.6, exclusionRadius: 15, exclusionOutline: [[-4.2, -11.2], [8.2, -8.7], [4.2, 11.2], [-8.1, 8.8]] },
-  { id: 'seokjojeon', name: '덕수궁 석조전', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, exclusionRadius: 100, exclusionOutline: [[-29.5, -18.3], [29, -18.3], [29, 97.9], [-53.2, 97.9], [-53.2, -8.0], [-29.5, -8.0]] },
-  // A08 명동대성당: 청크 #138 외곽 0.3~0.5m 내측(인접 실측 건물 보존), 세계축 m 오프셋
-  { id: 'myeongdong-cathedral', name: '명동대성당', gu: '중구', lat: 37.56327, lon: 126.98731, h: 47, exclusionRadius: 40, exclusionOutline: [[-5, -30], [-12.1, -27.1], [-15, -32.2], [-20.8, -28.9], [-17.8, -23.7], [-22.9, -18.7], [-10.6, 2.7], [-13.9, 5.7], [4.5, 38.1], [31.4, 22.8], [19.3, 1.3], [17.1, 2], [10.1, -9.9], [7.6, -8.5]] },
-  // A07 목동 하이페리온: 3동 타워 오목 외곽(동측 포디움 c_-19_8 #0 보존), 세계축 m 오프셋
-  { id: 'hyperion', name: '목동 현대하이페리온', gu: '양천구', lat: 37.526986, lon: 126.874855, h: 256, exclusionRadius: 100, exclusionOutline: [[-44.8, -57.8], [79.2, -44.8], [71.2, 11.2], [-4.8, 9.2], [-9.8, 26.2], [-18.8, 76.2], [-59.8, 70.2]] },
-  { id: 'cgp-gate', name: '서울어린이대공원 정문', gu: '광진구', lat: 37.549394, lon: 127.076324, h: 13.0, exclusionRadius: 20, exclusionOutline: CGP_GATE_OUTLINE, exclusionScale: 1 },
-  { id: 'seoul-forest', name: '서울숲 거울연못·보행교', gu: '성동구', lat: 37.54438, lon: 127.03744, h: 6, exclusionRadius: 110, exclusionOutline: SEOUL_FOREST_BRIDGE_CORRIDOR, exclusionScale: 1 },
-  { id: 'botanic-greenhouse', name: '서울식물원 온실', gu: '강서구', lat: 37.569385, lon: 126.835026, h: 25, exclusionRadius: 48 },
-  // A06 북서울꿈의숲 전망대: OSM viewpoint #3643648924 중심, 모델 외곽으로 청크 건물 교차 검사
-  { id: 'dream-forest-tower', name: '북서울꿈의숲 전망대', gu: '강북구', lat: 37.6201128, lon: 127.0386539, h: 49.7, exclusionRadius: 46, exclusionOutline: DREAM_FOREST_OUTLINE },
-  { id: 'gangnam-stn', name: '강남역 사거리', gu: '강남구', lat: 37.4979, lon: 127.0276, h: 120, exclusionRadius: 52 },
-  { id: 'hongdae', name: '홍대입구', gu: '마포구', lat: 37.5572, lon: 126.9245, h: 45, exclusionRadius: 52 },
-  // 중심 = OSM 외곽 회전 범위 중점, 배제 = 실제 외곽 다각형(+간판 3m 여유) · 건물은 꼭짓점 교차까지 검사
-  { id: 'gocheok-dome', name: '고척스카이돔', gu: '구로구', lat: 37.498196, lon: 126.867048, h: 67.5, exclusionRadius: 120, exclusionPoly: GOCHEOK_DOME_FOOTPRINT, exclusionMargin: 3 },
-  { id: 'snu', name: '서울대학교 관악캠퍼스', gu: '관악구', lat: 37.4600, lon: 126.9515, h: 35, zone: 'gwanak-rpg' },
-  { id: 'seoultech', name: '서울과학기술대학교', gu: '노원구', lat: 37.6317, lon: 127.0775, h: 30, zone: 'seoultech-rpg' },
-  { id: 'uos', name: '서울시립대학교', gu: '동대문구', lat: 37.5838, lon: 127.0588, h: 30, zone: 'UOS-rpg' },
-  { id: 'knsu', name: '한국체육대학교', gu: '송파구', lat: 37.5194, lon: 127.1310, h: 28, zone: 'knsu-rpg' },
-];
+// [JS-DIET] 히어로 랜드마크 35행 상세 테이블(id·이름·구·좌표·높이·배제 반경)은 public/data/world-static.json(heroLandmarks)으로 이전.
+// 부팅 시 매니페스트와 병렬로 받아 setSeoulHeroLandmarks()로 주입(ES live binding — SEOUL_DONGS와 같은 방식).
+// Node 스크립트·테스트는 scripts/lib/world-static.mjs의 loadWorldStatic()으로 같은 JSON을 동기 주입.
+// exclusionOutline·exclusionPoly의 "@이름" 표식은 위 외곽 상수(동일 객체)로 복원한다.
+export const WORLD_STATIC_URL = 'data/world-static.json';
+export let SEOUL_HERO_LANDMARKS = [];
+const HERO_SHAPE_REFS = { CGP_GATE_OUTLINE, SEOUL_FOREST_BRIDGE_CORRIDOR, DREAM_FOREST_OUTLINE, GOCHEOK_DOME_FOOTPRINT };
+export function setSeoulHeroLandmarks(list) {
+  SEOUL_HERO_LANDMARKS = (Array.isArray(list) ? list : []).map(l => {
+    const o = { ...l };
+    for (const k in o) {
+      if (typeof o[k] === 'string' && o[k][0] === '@') {
+        const ref = HERO_SHAPE_REFS[o[k].slice(1)];
+        if (!ref) throw new Error(`world-static heroLandmarks: unknown shape ref ${o[k]} (${o.id})`);
+        o[k] = ref;
+      }
+    }
+    return o;
+  });
+  rebuildDistrictSeeds();
+  return SEOUL_HERO_LANDMARKS;
+}
 
 // 히어로 랜드마크 배제 영역 (원 r 또는 실측 외곽 다각형 poly) — audit-conflicts·build-chunks·build-seoul-25gu 공용
 export function heroLandmarkExclusion(l, toX, toZ) {

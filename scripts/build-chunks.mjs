@@ -9,6 +9,7 @@ import {
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
 } from '../src/chunk-format.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
+import './lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const DATA_DIR = fs.existsSync('data/world.json') ? 'data' : 'public/data';
 const IN_WORLD = path.join(DATA_DIR, 'world.json');

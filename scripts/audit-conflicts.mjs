@@ -11,6 +11,7 @@ import {
 } from '../src/chunk-format.js';
 import { sliverReason, minAreaRect, SLIVER_RULES } from '../src/footprint-metrics.js';
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
+import './lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const FIX = process.argv.includes('--fix');
 const FORCE_WORLD_JSON = process.argv.includes('--world-json');

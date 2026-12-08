@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // [SENTINEL-10] 한강 27개 교량 지형 접합 · 수면 중복 도로/AI 경로 마스킹 · 세빛섬 이격 회귀 검증
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,6 +10,8 @@ const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
 const { HAN_BRIDGE_PROFILES, deckYAt, bridgeSurfaceAt, inHanBridgeWaterCorridor, splitPolylineOutsideHanWater, bboxTouchesHanBridges } = await imp('src/han-geo.js');
 const { HAN_BRIDGES } = await imp('src/han-bridges-src.js');
+// [JS-DIET] 브라우저는 교량 이름을 public/data/world-static.json(hanBridgeNames)에서 받는다 — 원본 표와 순서·이름 일치 검증
+assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8')).hanBridgeNames, HAN_BRIDGES.map(b => b[0]), 'world-static hanBridgeNames must match HAN_BRIDGES order');
 const AUDIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'audit/han-bridges.json'), 'utf8'));
 HAN_BRIDGE_PROFILES.forEach((b, i) => { b.name = HAN_BRIDGES[i][0]; b.decks.forEach((d, k) => Object.assign(d, { abutA: AUDIT.bridges[i].decks[k].abutA, abutB: AUDIT.bridges[i].decks[k].abutB })); });
 const CH = path.join(ROOT, 'public/chunks');
