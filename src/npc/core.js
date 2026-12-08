@@ -1,0 +1,412 @@
+export const SEOUL_ORIGIN = /*#__PURE__*/ Object.freeze({
+  lat: 37.5665, lon: 126.978, kx: 111320 * Math.cos(37.5665 * Math.PI / 180), kz: 110950,
+});
+export const SEOUL_WGS84_BOUNDS = /*#__PURE__*/ Object.freeze({
+  minLat: 37.413, maxLat: 37.715, minLon: 126.734, maxLon: 127.269,
+});
+
+const fin = Number.isFinite, num = (v, d) => (fin(v) ? v : d), cl = (v, a, b) => (v < a ? a : v > b ? b : v), cl01 = v => cl(v, 0, 1);
+export { cl };
+export const fmtTpl = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+export const fmtClk = h => `${('0' + ~~h).slice(-2)}:${('0' + ~~(h % 1 * 60)).slice(-2)}`;
+export const fmtA = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+export const mkO = (i, v) => Object.fromEntries(T.k[i].map((n, j) => [n, v[j]]));
+export const mkE = (ki, ei, v) => mkO(ki, [T.soc.ev[ei], T.soc.sv, ...v]);
+const todKoOf = h => T.tk[h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3];
+const isRainW = w => /rain|snow|storm/.test(w || '');
+const rd = (v, n = 3) => +v.toFixed(n);
+const distOf = n => n?.districtShort || String(n?.district || T.pr.d.dist).replace(/^서울-/, '');
+
+let T = null, R = {};
+export const HONORIFIC_REGISTERS = {};
+export const getNpcTemplates = () => T;
+export const npcRe = (k, s) => R[k]?.test(s);
+
+export function setNpcTemplates(tpl) {
+  if (!tpl) return;
+  T = tpl; Object.assign(HONORIFIC_REGISTERS, tpl.reg); R = {};
+  for (const [k, v] of Object.entries(tpl.re || {}))
+    R[k] = k === 'inj' ? v.map(([p, f]) => new RegExp(p, f)) : new RegExp(v[0], v[1]);
+}
+
+if (!import.meta.env?.PROD) {
+  const g = typeof process < 'u' && process.getBuiltinModule;
+  if (g) try {
+    const f = g('node:fs'), p = g('node:path'), u = g('node:url');
+    setNpcTemplates(JSON.parse(f.readFileSync(p.resolve(p.dirname(u.fileURLToPath(import.meta.url)), '../../public/data/npc/templates.json'), 'utf8')));
+  } catch {}
+}
+
+export function hashString(s) {
+  let h = 2166136261 >>> 0; s = String(s ?? '');
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+  return h >>> 0;
+}
+
+export function mulberry32(seed) {
+  let a = (typeof seed == 'string' ? hashString(seed) : seed >>> 0) || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const distanceMeters = (a1, o1, a2, o2) =>
+  fin(a1) && fin(o1) && fin(a2) && fin(o2) ? Math.hypot((o2 - o1) * SEOUL_ORIGIN.kx, (a2 - a1) * SEOUL_ORIGIN.kz) : Infinity;
+
+export function stepTowardWgs84(a1, o1, a2, o2, m) {
+  const d = distanceMeters(a1, o1, a2, o2);
+  if (!fin(d) || d <= m || d < 1e-6) return { lat: a2, lon: o2, movedMeters: fin(d) ? d : 0, arrived: true };
+  const r = m / d;
+  return { lat: rd(a1 + (a2 - a1) * r, 6), lon: rd(o1 + (o2 - o1) * r, 6), movedMeters: m, arrived: false };
+}
+
+export const isInsideSeoulBounds = (lat, lon) =>
+  fin(lat) && fin(lon) && lat >= SEOUL_WGS84_BOUNDS.minLat && lat <= SEOUL_WGS84_BOUNDS.maxLat && lon >= SEOUL_WGS84_BOUNDS.minLon && lon <= SEOUL_WGS84_BOUNDS.maxLon;
+
+export function selectHonorificRegister(npc, inter = {}, ctx = {}) {
+  const na = num(npc?.age, 35), oa = num(inter?.age, 35), ad = oa - na, f = cl01(num(inter?.familiarity, 0.15));
+  const rel = String(inter?.relation || '').toLowerCase(), set = String(ctx?.setting || '').toLowerCase(), fs = /formal|public/.test(set);
+  const lvl = /elder/.test(set + rel) || (oa >= 65 && ad >= 20 && !(na >= 65 && f >= 0.8)) || (oa >= 70 && na < 55 && f < 0.75) ? 'L3'
+    : fs || /superior|customer/.test(rel) || (set === 'work' && (ad >= 5 || f < 0.5)) || (ad >= 15 && f < 0.6) || (npcRe('fr', `${inter?.occupation || ''} ${inter?.role || ''}`) && f < 0.45 && ad >= 0) ? 'L2'
+      : !fs && set !== 'work' && ((rel === 'friend' && Math.abs(ad) <= 4) || (f >= 0.75 && ad <= 3) || (f >= 0.6 && ad <= -12) || (rel === 'subordinate' && f >= 0.7 && ad <= -5)) ? 'L0' : 'L1';
+  return { ...HONORIFIC_REGISTERS[lvl], ageDelta: ad, familiarity: f, reason: lvl };
+}
+
+export function evaluateHonorificCompliance(utt, exp) {
+  const mk = (ok, d, l, v) => mkO(0, [ok, exp, d, l, v]), text = String(utt || '').trim();
+  if (!text) return mk(false, null, [], 'empty');
+  const lvls = text.split(R.sp).map(s => {
+    const c = s.replace(R.st, '').trim(), cc = c.charCodeAt(c.length - 3) - 44032;
+    if (!/[가-힣]/.test(c)) return;
+    if (npcRe('l3e', c)) return 'L3';
+    if (npcRe('l2e', c) || (c.length > 2 && /니[다까]$/.test(c) && cc >= 0 && cc < 11172 && cc % 28 == 17)) return npcRe('l3m', c) ? 'L3' : 'L2';
+    return npcRe('l1e', c) || (npcRe('l1f', c) && !npcRe('ny', c)) ? 'L1' : 'L0';
+  }).filter(Boolean);
+  if (!lvls.length) return mk(false, null, [], 'no_ko');
+  const norm = npcRe('l3m', text) && lvls.includes('L3') ? lvls.map(l => (l === 'L2' ? 'L3' : l)) : lvls;
+  const det = ['L3', 'L2', 'L1', 'L0'].reduce((b, l) => (norm.filter(x => x === l).length > norm.filter(x => x === b).length ? l : b));
+  const ok = exp === 'L3' ? norm.every(l => l > 'L1') && norm.includes('L3') : norm.every(l => l === exp);
+  return mk(ok, exp === 'L3' && ok ? 'L3' : det, norm, ok ? null : 'mismatch');
+}
+
+export function tokenizeKoreanText(s) {
+  const t = new Set();
+  for (const w of String(s || '').toLowerCase().match(/[가-힣]+|[a-z0-9]{2,}/g) || []) {
+    t.add(w);
+    if (w[0] >= '가') for (let i = 0; i < w.length - 1; i++) t.add(w.slice(i, i + 2));
+  }
+  return t;
+}
+
+export class MemoryStream {
+  constructor(o = {}) {
+    this._m = o.maxMemories ?? 200; this._d = o.decayRate ?? 0.96;
+    const w = o.weights || {}; this._w = [w.recency ?? 0.35, w.importance ?? 0.3, w.relevance ?? 0.35];
+    this._r = typeof o.rerankFn == 'function' ? o.rerankFn : null; this._s = 0; this.entries = [];
+  }
+  add(e) {
+    const text = String(e?.text || '').trim(); if (!text) return null;
+    const tags = (e.tags || []).map(String), es = this.entries;
+    const rec = mkO(1, [e.id || `m${++this._s}`, this._s, text, num(e.timestamp, 0), cl01(num(e.importance, 0.5)), num(e.lat, null), num(e.lon, null), tags, tokenizeKoreanText(`${text} ${tags.join(' ')}`)]);
+    if (es.push(rec) > this._m) {
+      let di = 0, mv = 9;
+      for (let i = 0; i < es.length - 1; i++) { const v = es[i].importance * 0.7 + i / es.length * 0.3; if (v < mv) { mv = v; di = i; } }
+      es.splice(di, 1);
+    }
+    return rec;
+  }
+  retrieve({ query = '', now = 0, lat = null, lon = null, topK = 5, spatialScaleM = 1200 } = {}) {
+    const qt = tokenizeKoreanText(query), hq = qt.size, hp = fin(lat) && fin(lon), [wr, wi, wv] = this._w;
+    return this.entries.map(m => {
+      let h = 0; if (hq && m.tokens.size) for (const k of qt) h += m.tokens.has(k);
+      const lex = h ? Math.min(1, h * (0.7 / hq + 0.3 / Math.min(m.tokens.size, hq * 3))) : 0;
+      const hs = hp && fin(m.lat) && fin(m.lon), sp = hs ? Math.exp(-distanceMeters(lat, lon, m.lat, m.lon) / Math.max(100, spatialScaleM)) : 0;
+      return { memory: m, score: rd(wr * this._d ** Math.max(0, (now - m.timestamp) / 36e5) + wi * m.importance + wv * (hq && hs ? 0.65 * lex + 0.35 * sp : hq ? lex : hs ? sp : 0.5), 6) };
+    }).sort((a, b) => b.score - a.score || b.memory.timestamp - a.memory.timestamp || a.memory.seq - b.memory.seq).slice(0, topK);
+  }
+}
+
+if (!import.meta.env?.PROD) {
+  Object.assign(MemoryStream.prototype, {
+    hasTag(t) { return this.entries.some(e => e.tags.includes(t)); },
+    size() { return this.entries.length; },
+    async retrieveAsync(o = {}) {
+      const { query = '', topK = 5, candidateK = 16 } = o, base = this.retrieve({ ...o, topK: candidateK });
+      if (!this._r || !query || base.length <= 1) return base.slice(0, topK);
+      try {
+        const sc = await this._r(query, base.map(b => b.memory.text));
+        if (Array.isArray(sc) && sc.length === base.length)
+          return base.map((it, i) => ({ ...it, score: rd(0.45 * it.score + 0.55 * cl01(+sc[i] || 0), 6) }))
+            .sort((a, b) => b.score - a.score || a.memory.seq - b.memory.seq).slice(0, topK);
+      } catch {}
+      return base.slice(0, topK);
+    },
+  });
+}
+
+export function scheduleActivity(npc, todHour, weather = 'clear', ev = null) {
+  const h = ((+todHour || 0) % 24 + 24) % 24, occ = String(npc?.occupation || ''), age = num(npc?.age, 35);
+  const an = npc?.anchors || {}, home = an.home || { lat: SEOUL_ORIGIN.lat, lon: SEOUL_ORIGIN.lon, label: npc?.district || T.pr.d.dist };
+  const isR = isRainW(weather), isH = /heavy|storm/.test(weather);
+  const eh = ((h + ((hashString(npc?.uuid || npc?.id || 'npc') % 70) - 35) / 100) % 24 + 24) % 24;
+  const rows = T.sc.find(([k]) => !k || (k === 'p0' && age >= 65) || npcRe(k, occ))[1];
+  let [, , act, ak, spd, ind, rsn] = rows.find(r => eh >= r[0] && eh < r[1]) || rows[rows.length - 1];
+  let tg = an[ak] || home, inD = !!ind, sh = false;
+  if (!import.meta.env?.PROD && ev?.type === 'festival' && !isH && h >= (ev.startHour ?? 11) && h <= (ev.endHour ?? 21) && (act === 'park_leisure' || act === 'social_chat' || (ev.aware && act !== 'home_rest'))) {
+    const le = an.leisure || home;
+    act = 'social_chat'; tg = { lat: num(ev.lat, le.lat), lon: num(ev.lon, le.lon), label: ev.name || T.pr.fe }; spd = 1.3; inD = false; rsn = 'festival';
+  }
+  if (isR && (!inD || (isH && act === 'lunch_local'))) { act = 'rain_shelter'; tg = an.shelter || home; spd = isH ? 1.65 : 1.5; inD = sh = true; rsn = 'rain'; }
+  return mkO(2, [act, tg, spd, inD, sh, rsn]);
+}
+
+export function sanitizeUntrustedText(raw, maxLen = 280) {
+  let text = String(raw ?? '').replace(R.ct, ' ').trim(), hit = false;
+  for (const re of R.inj || []) { if (re.test(text)) { hit = true; text = text.replace(re, T.pr.b); } re.lastIndex = 0; }
+  text = text.replace(/\s+/g, ' ').trim();
+  return { text: text.length > maxLen ? text.slice(0, maxLen) + '…' : text, injectionDetected: hit };
+}
+
+const joinOpt = (a, o) => a.filter(([k]) => o?.[k]).map(([k, p]) => p + o[k]).join('');
+
+export function buildNemotronSystemPrompt(npc, ctx = {}, honorific = null, memories = []) {
+  const P = T.pr, dist = distOf(npc), mems = (memories || []).slice(0, 4).map((m, i) => `  ${i + 1}. ${sanitizeUntrustedText(m?.memory?.text || m?.text || '', 120).text}`);
+  return fmtTpl(P.t, {
+    ...P.d, ...npc, ...ctx, ...(honorific || HONORIFIC_REGISTERS.L1), dist, place: ctx.placeLabel || dist,
+    tod: fin(ctx.todHour) ? fmtClk(ctx.todHour) : '12:00',
+    lat: Number(ctx.lat ?? npc?.anchors?.home?.lat ?? SEOUL_ORIGIN.lat).toFixed(4),
+    lon: Number(ctx.lon ?? npc?.anchors?.home?.lon ?? SEOUL_ORIGIN.lon).toFixed(4),
+    weather: T.wk[ctx.weather || 'clear'] || ctx.weather || '',
+    optLines: joinOpt(P.o, npc), ctxLines: joinOpt(P.c, { ...ctx, eventName: ctx.event?.name }),
+    memBlock: mems.length ? P.m + mems.join('\n') : '',
+  });
+}
+
+export class NemotronBridge {
+  constructor(o = {}) {
+    const t = this.tier = o.tier || 'tier0', d = T.cfg[t]; if (!d) throw Error(t);
+    Object.assign(this, { endpoint: o.endpoint || d[0], model: o.model || d[1], timeoutMs: o.timeoutMs ?? 6e3, enableThinking: !!o.enableThinking, fetchFn: o.fetchFn || (typeof fetch == 'function' ? fetch.bind(globalThis) : null) });
+    const k = o.apiKey || (!import.meta.env?.PROD && process?.env?.NVIDIA_API_KEY) || ''; this._k = () => k;
+  }
+  buildRequestPayload(p) {
+    const honorific = selectHonorificRegister(p.npc, p.interlocutor, p.worldCtx), sanitized = sanitizeUntrustedText(p.userUtterance || T.pr.u);
+    return {
+      honorific, sanitized,
+      body: {
+        model: this.model, ...T.cfg.p,
+        messages: [{ role: 'system', content: buildNemotronSystemPrompt(p.npc, p.worldCtx, honorific, p.memories) }, { role: 'user', content: fmtTpl(T.cfg.ut, [sanitized.text]) }],
+        ...(this.tier === 'tier1' && { chat_template_kwargs: { enable_thinking: this.enableThinking } }),
+      },
+    };
+  }
+  async generateDialogue(p) {
+    const { npc, worldCtx: w = {}, memories: m = [], rng } = p, { body, honorific: h, sanitized: sa } = this.buildRequestPayload(p);
+    const mk = (ti, mo, fb, rep, r) => Object.assign(mkO(3, [ti, mo, fb, rep, h, evaluateHonorificCompliance(rep, h.level), sa.injectionDetected]), r && { fallbackReason: r });
+    const t0 = (fb, r) => {
+      const D = T.pr.d, dist = distOf(npc), mt = m[0]?.memory?.text || m[0]?.text || '', evT = w.event?.type, [, , RS, NF] = T.soc.we;
+      const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : npcRe('fs', mt) || evT === 'festival' ? 2 : 3;
+      const arr = T.t0[h.level][bi];
+      return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((rng ? rng() : 0.37) * arr.length)], [
+        dist, npc?.occupation && npc.occupation !== '무직' ? npc.occupation : D.resident,
+        w.nearbyLandmark || w.placeLabel || npc?.anchors?.shelter?.label || dist,
+        (npc?.hobbies_and_interests || D.hobby).split(/[.!?。\n]/)[0].trim().slice(0, 36), w.event?.name || T.pr.f, todKoOf(num(w.todHour, 12)),
+      ]), r);
+    };
+    const k = this._k();
+    if (this.tier === 'tier0') return t0(false);
+    if (!this.fetchFn || !this.endpoint || (this.tier === 'tier2' && !k)) return t0(true, 'unavail');
+    const ac = globalThis.AbortController && new AbortController(), tm = ac && setTimeout(() => ac.abort(), this.timeoutMs);
+    try {
+      const r = await this.fetchFn(this.endpoint.replace(/\/+$/, '') + T.cfg.ep, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k && { Authorization: 'Bearer ' + k }) }, body: JSON.stringify(body), signal: ac?.signal });
+      const txt = r?.ok ? sanitizeUntrustedText((await r.json())?.choices?.[0]?.message?.content || '', 320).text : '';
+      if (!txt) throw Error(r?.ok ? 'EMPTY' : 'HTTP_' + (r?.status || 0));
+      return mk(this.tier, this.model, false, txt);
+    } catch (e) { return t0(true, String(e?.message || 'err').slice(0, 48)); }
+    finally { tm && clearTimeout(tm); }
+  }
+}
+
+if (!import.meta.env?.PROD) {
+  NemotronBridge.prototype.toJSON = function () {
+    return { tier: this.tier, endpoint: this.endpoint, model: this.model, timeoutMs: this.timeoutMs, hasApiKey: !!this._k() };
+  };
+}
+
+const pK = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`), hasT = (m, u, t) => !!m.get(u)?.has(t), addT = (m, u, t) => (m.get(u) || m.set(u, new Set()).get(u)).add(t);
+const topT = (m, u) => [...(m.get(u) || [])].pop() || null;
+const occCat = n => { const o = n?.occupation || '', a = num(n?.age, 35); return npcRe('oo', o) ? 0 : npcRe('p1', o) || a <= 24 ? 1 : npcRe('p2', o) ? 2 : a >= 60 || npcRe('fo', o) ? 3 : 0; };
+const pText = n => T.pf.map(k => n?.[k] || '').join(' ');
+const todReg = h => T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2] || 'default';
+const addM = (m, k, v, ts, imp, la, lo, tg) => m?.add({ text: fmtTpl(T.soc.mm[k], v), timestamp: ts, importance: imp, lat: la, lon: lo, tags: tg });
+
+export function computeSpawnWeight(n, c = {}) {
+  const h = ((+num(c.todHour, 12.5)) % 24 + 24) % 24, isR = isRainW(c.weather), br = todReg(h), S = T.sp, W = S.w;
+  const cat = occCat(n), age = num(n?.age, 35), an = n?.anchors || {}, d = distOf(n), ez = /auto|mix/.test(c.zoneType || 'auto') ? '' : c.zoneType;
+  let w = 1, ak = 'home', ti = 0, cg = null;
+  if (br[0] === 'r') [w, ak, ti] = !cat && (!ez || /sub|com/.test(ez)) ? [W[0], ez === 'commercial' ? 'work' : 'shelter', 1] : cat === 1 && (!ez || /cam|sub/.test(ez)) ? [W[1], 'work', 2] : [W[2], age >= 60 ? 'leisure' : 'home', 0];
+  else if (br[0] === 'l') { if (!cat || cat === 2) [w, ak, ti, cg] = [W[3], 'work', 3, `lunch:${an.work?.label || d}:${cat}`]; else ak = 'leisure'; if (ez === 'commercial') w *= W[4]; }
+  else if (br[0] === 'a') [w, ak, ti] = age >= 60 || cat === 3 || npcRe('vh', n?.housing_type || '') ? [W[5], ez === 'residential' ? 'home' : 'leisure', 4] : [W[6], 'work', 0];
+  else if (br[0] === 'e') { const le = npcRe('lp', pText(n)) || npcRe('ts', d); [w, ak, ti] = le ? [W[7], 'leisure', 5] : [1, 'shelter', 0]; if (ez && !/res|cam/.test(ez)) w *= W[8]; }
+  if (c.activeEvent) { w *= String(c.activeEvent.name || c.activeEvent.topic || c.activeEvent).includes(d) ? W[11] : W[12]; ti ||= 7; }
+  const lb = an[ak]?.label || ''; if (c.district && (d === c.district || lb.includes(c.district))) w *= W[13];
+  let zone = ez || S.z.find((_, i) => npcRe('z' + i, lb)) || 'residential';
+  if (isR) /park|res/.test(ez) ? (w *= W[9]) : (w *= W[10], ak = 'shelter', zone = 'subway', ti = 6);
+  return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }]);
+}
+
+export function pickCitizenArchetype(n) {
+  const f = n?.sex === '여자', a = num(n?.age, 35), o = String(n?.occupation || '');
+  if (n?.syntheticChildCompanion || a < 14) return f ? 'kr-child-girl' : 'kr-child-boy';
+  if (a >= 65) return f ? 'kr-senior-f' : 'kr-senior-m';
+  if (npcRe('wk', o)) return 'kr-worker';
+  if (a <= 29 || npcRe('p1', o)) return f ? 'kr-youth-f' : 'kr-youth-m';
+  return f ? 'kr-office-f' : 'kr-office-m';
+}
+
+export function expandMultiGenRoster(scored, c = {}) {
+  const lim = c.limit ?? 24, h = ((+num(c.todHour, 12.5)) % 24 + 24) % 24, ch = T?.ch;
+  const kidsN = ch && h >= 7.5 && h <= 19.5 && !isRainW(c.weather) ? Math.min(4, Math.max(2, Math.round(lim * 0.14))) : 0;
+  const adultLim = Math.max(1, lim - kidsN), out = [], used = new Set(), seenA = new Set();
+  for (const r of scored) {
+    if (out.length >= adultLim) break;
+    const ar = pickCitizenArchetype(r.npc);
+    if (!seenA.has(ar)) { seenA.add(ar); used.add(r.npc.uuid); out.push(r); }
+  }
+  for (const r of scored) {
+    if (out.length >= adultLim) break;
+    if (!used.has(r.npc.uuid)) { used.add(r.npc.uuid); out.push(r); }
+  }
+  if (kidsN) {
+    const gs = [...out.filter(r => npcRe('ch', r.npc.family_type || '') && r.npc.age >= 26 && r.npc.age <= 78), ...out.filter(r => r.npc.age >= 28 && r.npc.age <= 75)];
+    const seenG = new Set(); let k = 0;
+    for (const g of gs) {
+      if (k >= kidsN || seenG.has(g.npc.uuid)) continue;
+      seenG.add(g.npc.uuid);
+      const gn = g.npc, hs = hashString(gn.uuid), isF = (k & 1) === 1, nm = (gn.displayName || '김')[0] + (isF ? ch.namesF : ch.namesM)[hs % 6];
+      const kid = {
+        ...gn, uuid: `child:${gn.uuid}`, displayName: nm, sex: isF ? '여자' : '남자', age: 7 + (hs % 5),
+        occupation: ch.roleKo, roleKo: ch.roleKo, education_level: '초등학교 재학', bachelors_field: T.ui.f[22],
+        persona: fmtTpl(ch.persona, [gn.displayName, distOf(gn)]), hobbies_and_interests: ch.hobby,
+        syntheticChildCompanion: true, guardianUuid: gn.uuid,
+      };
+      out.push({ ...g, npc: kid, spawnTag: ch.tag, clusterId: g.clusterId || `fam:${gn.uuid}`, clusterLead: gn.uuid });
+      k++;
+    }
+  }
+  return out.slice(0, lim);
+}
+
+export function selectSpawnRoster(citizens, c = {}) {
+  const rng = mulberry32(c.seed ?? 2026), hc = fin(c.centerLat) && fin(c.centerLon), mr = num(c.radiusM, Infinity);
+  const scored = (citizens || []).map(npc => {
+    const sw = computeSpawnWeight(npc, c), d = hc ? distanceMeters(c.centerLat, c.centerLon, sw.target.lat, sw.target.lon) : 0;
+    return d <= mr ? { npc, ...sw, distM: Math.round(d), score: sw.weight / (hc ? 1 + d / 180 : 1) + rng() * 0.04 } : 0;
+  }).filter(Boolean).sort((a, b) => b.score - a.score || a.distM - b.distM);
+  const roster = c.multiGen ? expandMultiGenRoster(scored, c) : scored.slice(0, c.limit ?? 32);
+  const gm = new Map(), byZone = { ...T.sp.z0 };
+  let cov = 0, sen = 0, off = 0, cc = 0;
+  for (const r of roster) {
+    byZone[r.zone] = (byZone[r.zone] || 0) + 1; cov += r.isCovered; sen += num(r.npc.age, 35) >= 60; off += !occCat(r.npc);
+    const k = r.clusterGroup || (/eve|aft/.test(r.baseRegime) && `${r.baseRegime}:${r.target.label}`);
+    if (k) (gm.get(k) || gm.set(k, []).get(k)).push(r);
+  }
+  for (const [k, a] of gm) for (let i = 0; i + 1 < a.length; i += 3) a.slice(i, i + 3).forEach((m, idx, ch) => Object.assign(m, mkO(16, [`${k}#${idx ? cc : ++cc}`, ch[0].npc.uuid, idx, ch.length])));
+  const n = roster.length || 1, reg = roster[0]?.regime || (isRainW(c.weather) ? 'rain' : todReg(num(c.todHour, 12.5)));
+  return mkO(17, [reg, T.sp.mk[reg] || T.sp.mk.default, c.weather || 'clear', roster, mkO(5, [roster.length, byZone, rd(cov / n), rd(sen / n), rd(off / n), cc])]);
+}
+
+export function computeAffinity(a, b) {
+  if (!a || !b) return 0;
+  let s = -0.06 + (distOf(a) === distOf(b) ? 0.24 : 0) + (occCat(a) === occCat(b) ? 0.2 : 0) + (a.bachelors_field && a.bachelors_field !== T.ui.f[22] && a.bachelors_field === b.bachelors_field ? 0.16 : 0) + (a.housing_type && a.housing_type === b.housing_type ? 0.06 : 0);
+  const ag = Math.abs(num(a.age, 35) - num(b.age, 35)), ta = tokenizeKoreanText(pText(a)), tb = tokenizeKoreanText(pText(b));
+  s += ag <= 5 ? 0.18 : ag <= 12 ? 0.07 : ag >= 30 ? -0.08 : 0;
+  if (ta.size && tb.size) { let c = 0; for (const x of ta) c += tb.has(x); s += Math.min(0.32, c / (ta.size + tb.size - c) * 0.75); }
+  return rd(cl(s + ((hashString(pK(a.uuid, b.uuid)) % 19) - 9) / 100, -1, 1));
+}
+
+export class SocialEngine {
+  constructor(o = {}) {
+    this.edges = new Map(); this.topics = new Map(); this.cooldowns = new Map(); this.feed = []; this.activeTopic = null;
+    this._r = mulberry32(o.seed ?? 2026); this._s = [0, 0, 0, 0, 0];
+  }
+  get stats() { return mkO(15, this._s); }
+  edgeKey(a, b) { return pK(a, b); }
+  hasTopic(u, t) { return hasT(this.topics, u, t); }
+  getEdge(a, b) { const k = pK(a.uuid, b.uuid); return this.edges.get(k) || this.edges.set(k, mkO(6, [a.uuid, b.uuid, a.displayName, b.displayName, computeAffinity(a, b), 0, 'L1', [], 0])).get(k); }
+  injectTopic(n, raw, o = {}) {
+    const tp = sanitizeUntrustedText(raw, 64).text; if (!n || !tp) return null;
+    addT(this.topics, n.uuid, tp); this.activeTopic = tp; this._s[4]++;
+    addM(o.memory, 0, [tp], num(o.now, Date.now()), 0.94, o.lat ?? n.anchors?.home?.lat, o.lon ?? n.anchors?.home?.lon, ['topic', 'seed', tp]);
+    return mkO(7, [T.soc.ev[0], n.uuid, n.displayName, distOf(n), tp, o.place || distOf(n)]);
+  }
+  diffusionReach(t = this.activeTopic, u = []) {
+    const r = t ? u.filter(x => hasT(this.topics, x, t)).length : 0;
+    return mkO(8, [t || null, r, u.length, u.length ? rd(r / u.length, 4) : 0]);
+  }
+  stepSocialTick(o = {}) {
+    const ag = o.agents || [], now = o.now || 0, rng = o.rng || this._r, maxP = o.maxPairs ?? 3, enc = [], evs = [], busy = new Set();
+    const { cooldowns: cd, topics: tm, _s: s, feed, activeTopic: at } = this, todKo = todKoOf(o.todHour ?? 12.5);
+    const ok = x => x && !busy.has(x.npc.uuid) && x.activity !== 'home_rest' && !(x.talkT > 0);
+    for (let i = 0; i < ag.length && enc.length < maxP; i++) if (ok(ag[i])) {
+      for (let j = i + 1; j < ag.length && enc.length < maxP; j++) if (ok(ag[j])) {
+        const a = ag[i], b = ag[j], au = a.npc.uuid, bu = b.npc.uuid, k = pK(au, bu);
+        const d = fin(a.x) ? Math.hypot(a.x - b.x, a.z - b.z) : distanceMeters(a.lat, a.lon, b.lat, b.lon);
+        if (d > (o.maxDistM ?? 4.5) || now - (cd.get(k) ?? -1e9) < (o.cooldownSec ?? 18)) continue;
+        const [sp, li] = (at ? hasT(tm, bu, at) && !hasT(tm, au, at) : !topT(tm, au) && topT(tm, bu)) ? [b, a] : [a, b];
+        const sn = sp.npc, ln = li.npc, pair = [sn.uuid, ln.uuid, sn.displayName, ln.displayName], ed = this.getEdge(sn, ln), fam = cl01((ed.affinity + 1) * 0.5), same = occCat(sn) === occCat(ln);
+        const reg = selectHonorificRegister(sn, { ...ln, familiarity: fam, relation: fam >= 0.72 ? 'friend' : '' }, { setting: sp.activity === 'work_focus' ? 'work' : '' }), lvl = reg.level;
+        const tp = at && hasT(tm, pair[0], at) && !hasT(tm, pair[1], at) ? at : topT(tm, pair[0]), pl = sp.placeLabel || sp.target?.label || distOf(sn);
+        const pool = T.soc.ln[lvl][tp ? 't' : 'c'], reply = o.replyFn?.(sn, ln, reg, tp, pl) || fmtTpl(pool[~~(rng() * pool.length)], [tp || '', pl, distOf(sn), todKo]), cp = evaluateHonorificCompliance(reply, lvl);
+        cd.set(k, now); busy.add(pair[0]); busy.add(pair[1]); s[0]++; s[1]++; s[2] += !cp.compliant;
+        let diff = false;
+        if (tp && !hasT(tm, pair[1], tp)) {
+          const p = cl(0.45 + 0.4 * ed.affinity, 0.2, 0.95);
+          if (rng() < p) {
+            addT(tm, pair[1], tp); diff = true; s[3]++; ed.sharedTopics.push(tp);
+            addM(o.getMemory?.(ln), 1, [pair[2], tp, pl], now, 0.9, li.lat, li.lon, ['topic', 'diffused', tp]);
+            evs.push(mkE(9, 1, [...pair, tp, rd(p), ed.affinity, pl]));
+          }
+        }
+        ed.turns++; ed.lastHonorific = lvl; ed.lastTs = now; ed.affinity = rd(cl(ed.affinity + (diff || same ? 0.08 : 0.05), -1, 1));
+        for (const [x, y] of [[sp, pair[3]], [li, pair[2]]]) addM(o.getMemory?.(x.npc), 2, [y, pl, lvl, fmtA(ed.affinity), reply.slice(0, 48)], now, 0.72, x.lat, x.lon, ['social', lvl, pl]);
+        const ev = mkE(10, 2, [...pair, lvl, cp.detectedLevel, cp.compliant, ed.affinity, ed.turns, tp, diff, rd(d, 2), pl, o.weather || 'clear', reply]);
+        feed.unshift(ev) > 24 && feed.pop(); enc.push({ ...ev, sp, li }); evs.push(ev);
+      }
+    }
+    return { encounters: enc, events: evs };
+  }
+  getMetrics(u = []) {
+    const es = [...this.edges.values()], s = this._s, r = this.diffusionReach(this.activeTopic, u);
+    let tri = 0, trip = 0;
+    const adj = new Map();
+    for (const e of es) { addT(adj, e.a, e.b); addT(adj, e.b, e.a); }
+    for (const ns of adj.values()) { const a = [...ns]; trip += a.length * (a.length - 1) / 2; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) tri += hasT(adj, a[i], a[j]); }
+    return mkO(11, [es.length, es.length ? rd(es.reduce((a, e) => a + e.affinity, 0) / es.length) : 0, trip ? rd(tri / trip) : 0, s[0], s[3], this.activeTopic, r.reached, r.total, r.rate, s[1] ? rd(s[2] / s[1], 4) : 0]);
+  }
+  snapshotGraph(u = []) { return { type: T.soc.ev[3], schemaVersion: T.soc.sv, ...this.getMetrics(u), edges: [...this.edges.values()] }; }
+}
+
+export function applyWorldEvents(ag = [], st = {}, soc = null, o = {}) {
+  const evs = [], now = num(st.now, 0), wNow = num(o.wallNow, now), [rt, nt, RS, NF] = T.soc.we, weTag = T.soc.ev[7];
+  const cp = st.carPos, kmh = Math.round(Math.abs(num(st.carSpeedKmh, 0))), fast = !!cp && (!!st.raceMode || kmh > (o.speedKmh ?? 90));
+  const h = num(st.todHour, 12.5), night = h >= 20 && h <= 22 && !isRainW(st.weather), cd = o.cooldownSec ?? 45;
+  for (const a of ag) if (a?.npc) {
+    const n = a.npc, pl = a.placeLabel || a.target?.label || distOf(n), ms = o.getMemory?.(n);
+    if (fast && (fin(a.x) && fin(cp.x) ? Math.hypot(a.x - cp.x, a.z - cp.z) : distanceMeters(a.lat, a.lon, cp.lat, cp.lon)) <= (o.radiusM ?? 35)) {
+      a.activity = RS; a.specT = 8; a.specX = cp.x; a.specZ = cp.z;
+      if (now - (a._rCd ?? -1e9) >= cd) {
+        a._rCd = now; addM(ms, 3, [pl, kmh], wNow, 0.92, a.lat, a.lon, [weTag, RS, pl]);
+        if (soc && now - (soc._rSeed ?? -1e9) >= cd) { soc._rSeed = now; const inj = soc.injectTopic(n, rt, { now: wNow, memory: ms, lat: a.lat, lon: a.lon, place: pl }); inj && evs.push(inj); }
+        evs.push(mkE(18, 7, [RS, n.uuid, n.displayName, pl, `${kmh}km/h`]));
+      }
+    } else if (night && a.activity !== RS && a.activity !== 'rain_shelter' && (a.zone === 'park' || npcRe('nf', `${distOf(n)} ${pl}`)) && now - (a._nCd ?? -1e9) >= (o.nightCooldownSec ?? 180)) {
+      a._nCd = now; if (a.activity !== 'social_chat') a.activity = NF;
+      addM(ms, 4, [pl], wNow, 0.84, a.lat, a.lon, [weTag, NF, pl]);
+      evs.push(mkE(18, 7, [NF, n.uuid, n.displayName, pl, nt]));
+    }
+  }
+  return evs;
+}

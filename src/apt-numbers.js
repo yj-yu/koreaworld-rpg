@@ -6,7 +6,7 @@
 // [B15] 통합본 공용부(BLDG-A5j) 위로: 공용 isBldg·edge·ring·ctx.H, 다른 모듈처럼 옵션 그대로 넘기고 props 반환
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createStreetProps, pip, hash, isBldg, edge, ring, run } from './street-props.js';
+import { createStreetProps, pip, hash, isBldg, edge, ring, run, Mmax, Mmin, Mabs, Matan2 } from './street-props.js';
 
 const G = 11;
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
@@ -18,13 +18,13 @@ export function* placeNumbersSteps({ coll: own, bAt, H: heightAt }) {
     const P = b.pts, [, , s, n] = ring(P), E = [];
     let L = 0, u;
     for (let i = 0; i < n; i++) { const e = edge(P, i, n); E.push(e); if (e[4] > L) { L = e[4]; u = e; } }
-    const ux = u[2] / L, uz = u[3] / L, pa = E.map(e => e[0] * ux + e[1] * uz), pw = E.map(e => e[1] * ux - e[0] * uz), lo = Math.min(...pa), hi = Math.max(...pa), W = Math.max(...pw) - Math.min(...pw);
+    const ux = u[2] / L, uz = u[3] / L, pa = E.map(e => e[0] * ux + e[1] * uz), pw = E.map(e => e[1] * ux - e[0] * uz), lo = Mmin(...pa), hi = Mmax(...pa), W = Mmax(...pw) - Mmin(...pw);
     if (hi - lo < 2 * W || W < 8 || W > 25) continue;
     const num = 101 + (hash(b.x0, b.z0) * 20 | 0), y = b.top - 4.8;
     for (const [x0, z0, dx, dz, l] of E) {
       const mx = x0 + dx / 2, mz = z0 + dz / 2, sg = s < 0 ? -1 : 1, nx = dz / l * sg, nz = -dx / l * sg;
-      if (l < 10 || Math.abs(dx * ux + dz * uz) > 0.35 * l || bAt(mx + nx * 3, mz + nz * 3).some(o => o !== b && o.top > y && pip(mx + nx * 3, mz + nz * 3, o.pts))) continue;
-      [...String(num), 10].forEach((g, k, D) => { const o = (k - D.length / 2 + 0.5) * 1.7; out.push({ x: mx + nx * 0.08 + nz * o, y, z: mz + nz * 0.08 - nx * o, yaw: Math.atan2(nx, nz), g: +g }); });
+      if (l < 10 || Mabs(dx * ux + dz * uz) > 0.35 * l || bAt(mx + nx * 3, mz + nz * 3).some(o => o !== b && o.top > y && pip(mx + nx * 3, mz + nz * 3, o.pts))) continue;
+      [...String(num), 10].forEach((g, k, D) => { const o = (k - D.length / 2 + 0.5) * 1.7; out.push({ x: mx + nx * 0.08 + nz * o, y, z: mz + nz * 0.08 - nx * o, yaw: Matan2(nx, nz), g: +g }); });
     }
   }
   return out;

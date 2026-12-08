@@ -5,12 +5,12 @@
  * 왜: build-seoul-25gu.mjs가 HLOD 블록을 용도별 단색(KIND_HLOD_RGB, 저층 주거 = 베이지)으로 구워서,
  *     Mid(워커가 건물별 외벽 팔레트로 칠함) → HLOD 전환(약 1.9km)에서 색이 단색으로 바뀌었다.
  *     이 스크립트는 각 HLOD 블록을 같은 청크의 원래 건물과 맞추고, 워커 Near/Mid와 같은 해시·팔레트로
- *     외벽색을 구한다(src/chunk-worker.js: wc = pal[floor(r · pal.length)], r = rnd(round(cx·3), round(cz·3)),
+ *     외벽색을 구한다(src/chunk-worker.js·worker-tables.js: wc = pal[floor(r · pal.length)], r = rnd(round(cx·3), round(cz·3)),
  *     cx·cz = 꼭짓점 평균, 유리는 GLASS, 나머지는 WALL[k] || WALL[0]).
  *   [BLDG-C21b] 유리 판정·해시는 워커와 같은 src/chunk-format.js의 procGlass·rnd를 import한다(데이터 플래그 + 용도·높이·
  *     두 번째 해시 r2의 절차적 유리, fill 제외). C21판은 BFLAG_GLASS만 봐서 2,040블록(15.3%) 외벽색이 워커와 달랐음(5차 재리뷰 important 1).
  *
- * ⚠ 워커 팔레트(src/chunk-worker.js의 GLASS · WALL)나 해시를 바꾸면 이 스크립트를 다시 실행해야 한다.
+ * ⚠ 워커 팔레트(src/worker-tables.js의 GLASS · WALL)나 해시를 바꾸면 이 스크립트를 다시 실행해야 한다.
  *   팔레트는 워커 소스에서 읽으므로 스크립트 수정은 필요 없다.
  *
  * 바뀌는 것: hlod.bin 각 블록의 RGB 3바이트뿐. 위치·크기·높이·용도·회전과 블록 수·순서는 그대로라
@@ -29,10 +29,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_FILL, CHUNK_SIZE, rnd, procGlass } from '../src/chunk-format.js';
+import { GLASS, WALL } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 팔레트 단일 출처(워커는 init 메시지로 받음)
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CD = process.argv.includes('--dir') ? path.resolve(process.argv[process.argv.indexOf('--dir') + 1]) : path.join(ROOT, 'public/chunks');
 const args = process.argv.slice(2);
 const CHECK = args.includes('--check');
@@ -43,14 +45,6 @@ const MATCH_DH = 0.6, MATCH_R = 25;
 //   일치한 블록 색(sRGB 바이트)에 HLOD_DIM을 곱한다. 일치 못 한 블록은 원래 색 유지(다시 실행해도 누적되지 않게).
 const HLOD_DIM = Number(process.env.HLOD_DIM || 0.86);
 
-// 워커 팔레트를 소스에서 읽는다(워커 모듈은 self.onmessage 의존이라 import하지 않음)
-const src = fs.readFileSync(path.join(ROOT, 'src/chunk-worker.js'), 'utf8');
-const cut = (a, b) => {
-  const i = src.indexOf(a), j = src.indexOf(b, i);
-  if (i < 0 || j < 0) throw new Error(`워커 팔레트 위치를 찾지 못함: ${a}`);
-  return src.slice(i, j);
-};
-const { GLASS, WALL } = new Function(`${cut('const GLASS = ', '\nconst ')}\n${cut('const WALL = ', '\n};') + '\n};'}\nreturn { GLASS, WALL };`)();
 if (!Array.isArray(GLASS) || !WALL[0]) throw new Error('워커 팔레트 형식이 예상과 다름');
 
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };

@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * build-playgrounds.mjs — [BLDG-B71] 학교 운동장(골대 2·조회대·철봉) 자리를 빌드 단계에서 계산해 manifest.playgrounds에 싣는다.
+ *   런타임(civic-props.js)은 이 표만 읽어 배치(길·건물 free 검사·지면 높이·충돌체는 런타임 그대로) — 채우기·주축 계산 JS를 번들에서 뺌(totalJS −258B).
+ *
+ * estimated: true — 절차적 추정. 골대·조회대·철봉 위치 데이터 없음. 운동장 = 지형 피복 4(초·중·고 마사토, fix-dem-roads 2a-school),
+ *   학교 = 청크 건물 용도 k=4. 결과는 '이런 자리에 있을 법함'이지 실측이 아니다.
+ *
+ * 규칙([B71e] 전역 한 번 — B71d의 청크마다 3×3 계산을 대체, 리뷰 Q24):
+ *   청크 파일 순서 → 그 청크 학교 동(k=4, 꼭짓점 3+) 기록 순서로, 동 bbox 중심을 10m로 반올림한 점 ±60m 13×13 격자 씨앗(169 → 0 순)에서
+ *   피복 4 칸을 4방향 채우기(전역 방문 집합 — 한 운동장은 한 번, 먼저 닿은 학교가 '학교 쪽'과 소유 청크를 정함)
+ *   → 12칸 이상 → 칸 분포 2차 모멘트로 주축 각 t, 반길이 L = √(3λ₁), 반폭 − 3 = H = √(3λ₂) − 3 (균일 직사각형 분산 = 반길이²/3)
+ *   → 런타임 배치 자리가 이 운동장 칸 안일 때까지 L(골대 기둥) → H(조회대 모서리·게양대 끝·반대쪽 철봉 두 기둥) 순으로 0.5m씩 줄임
+ *   → L > 19·H > 7이면 소유 청크 키에 [중심 x, 중심 z, t, L, g] (g = ±H, 학교 동 중심이 주축의 + 쪽이면 +). 수치 반올림: 좌표·길이 0.01m, 각 1e-5 rad.
+ *   피복 읽기 = 런타임 streamer.coverAt과 같은 식(10m 타일 반올림 색인, 타일 밖은 개요 격자).
+ *
+ * 출력: manifest.playgrounds = { "tx,tz": [[x, z, t, L, g(, n)], ...] }([B73·B74] 6번째 n = 생략 비트: 1 조회대 · 2 스탠드 — 지반 범위 > 0.6m, 스탠드는 피복 칸 밖도)(운동장 있는 청크만, 키 정렬) · manifest.playgroundsMeta = 출처·추정·규칙·개수·입력 지문.
+ *   결정적: 같은 입력(청크·지형 타일·개요) → 같은 바이트(시각 없음, 키 정렬, 고정 반올림). 다시 실행해도 같은 결과.
+ *   입력 지문 = 청크 파일별 SHA + 개요 SHA + 읽은 타일별 SHA(없으면 'missing'), 키 정렬.
+ *
+ * 사용: node scripts/build-playgrounds.mjs [--dir <청크 폴더>] [--check]
+ *   --dir: 그 폴더의 c_*.bin·manifest.json, 지형은 manifest.terrain 경로를 그 폴더의 부모(public 역할) 기준으로 읽음(build-seoul-25gu SEOUL_CHUNKS_OUT용)
+ *   --check: 쓰지 않고 현재 manifest와 비교, 다르면 exit 1
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords } from '../src/chunk-format.js';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const argv = process.argv.slice(2), ai = argv.indexOf('--dir'), CHECK = argv.includes('--check');
+const DIR = ai >= 0 ? path.resolve(argv[ai + 1]) : path.join(ROOT, 'public/chunks'), PUB = path.dirname(DIR);
+const MAN = path.join(DIR, 'manifest.json'), man = JSON.parse(fs.readFileSync(MAN, 'utf8'));
+const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const fp = crypto.createHash('sha256');
+
+// ── 피복(런타임 coverAt과 같은 식)
+// [B71e] 리뷰 P2: 지문에 경로 문자열만이 아니라 개요·읽은 타일의 내용 SHA(없는 타일은 'missing')를 정렬해 넣음 → 피복만 바뀌어도 --check가 잡음
+const sha = b => crypto.createHash('sha256').update(new Uint8Array(b)).digest('hex'), OVB = buf(path.join(PUB, man.terrain.overview));
+const OV = decodeTerrainOverview(OVB), TL = new Map(), TH = new Map();
+const tile = (x, z) => {
+  const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz;
+  if (!TL.has(k)) { const f = path.join(PUB, man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)), b = fs.existsSync(f) ? buf(f) : null; TL.set(k, b && decodeTerrainTile(b)); TH.set(k, b ? sha(b) : 'missing'); }
+  return TL.get(k);
+};
+const coverAt = (x, z) => {
+  const t = tile(x, z);
+  if (t) { const i = Math.round((x - t.x0) / t.cell), j = Math.round((z - t.z0) / t.cell); if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.cover[j * t.n + i]; }
+  const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
+  return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
+};
+
+// ── 청크별 학교 동(기록 순서, 동 bbox = Float32 꼭짓점 min/max — 워커 충돌체 x0..z1과 같은 값)
+const files = Object.values(man.chunks).map(c => c.file).sort(), SCH = new Map();
+for (const f of files) {
+  const b = fs.readFileSync(path.join(DIR, f)); fp.update(f + ':' + crypto.createHash('sha256').update(b).digest('hex') + '\n');
+  const c = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), L = [];
+  for (const { k, pts } of c.buildings) if (k === 4 && pts.length >= 6) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
+    L.push({ x0, z0, x1, z1 });
+  }
+  if (L.length) SCH.set(c.tx + ',' + c.tz, L);
+}
+
+// ── [B73] 지반 높이 = 런타임 streamer.heightAt과 같은 식(타일 삼각 보간, 타일 밖·없으면 개요) · 조회대 경사 범위 = 런타임 civic-props와 같은 자리
+//   (반올림한 행 값으로 rect4 9표본: 중심 (0, g), 반 3 × 1.5) 최고 − 최저. > 0.6m면 행 6번째 = 1 → 런타임이 조회대만 생략(골대·게양대·깃발·철봉 유지)
+//   (B73 조회대는 윗면 = 최고 지반 + 1.2라 경사 큰 자리에서 3.9m 상자가 됨 — 실제라면 계단·옹벽 자리)
+//   [B74] 스탠드도 같은 식: 중심 (−10, g) 반 5 × 1.2, 범위 > 0.3m([B76b] — 0.6m에서) 또는 피복 칸 밖이면 6번째 비트 2
+const tri = (H, nx, nz, x0, z0, cell, x, z) => {
+  let fx = (x - x0) / cell, fz = (z - z0) / cell;
+  fx = Math.min(Math.max(fx, 0), nx - 1.0001); fz = Math.min(Math.max(fz, 0), nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
+  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+};
+const hAt = (x, z) => {
+  const T = tile(x, z);
+  return T && x >= T.x0 && z >= T.z0 && x <= T.x0 + (T.n - 1.0001) * T.cell && z <= T.z0 + (T.n - 1.0001) * T.cell ? tri(T.heights, T.n, T.n, T.x0, T.z0, T.cell, x, z) : tri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
+};
+// [B74] 일반화: 행의 (p, g) 중심·반 a × b 사각 rect4 9표본 지반 범위 — 조회대 (0, g, 3, 1.5) · 스탠드 (−10, g, 5, 1.2)
+const rangeAt = ([mx, mz, t, , g], p, a, b) => {
+  const ux = Math.cos(t), uz = Math.sin(t), cx = mx + p * ux - g * uz, cz = mz + p * uz + g * ux;
+  const Q = [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([s, q]) => hAt(cx + s * a * ux - q * b * uz, cz + s * a * uz + q * b * ux));
+  return Math.max(...Q) - Math.min(...Q);
+};
+
+// ── [B71e] 전역 한 번 계산(리뷰 P2 경계 누락): 청크 파일 순서 → 그 청크 학교 동 기록 순서 → 씨앗 169 → 0, 방문 집합 V는 전역(한 운동장 = 한 번)
+//   소유 청크 = 그 운동장에 처음 닿은 학교 동의 청크(학교가 있는 청크는 반드시 manifest 목록·Near 충돌 배열이 있음 — 중심 청크가 빈 청크여서 빠지던 것 해소)
+//   반길이: 균일 직사각형 분산 = 반길이²/3 → L = √(3λ₁), λ₁ = (a + d + r)/2 (B71d는 2λ₁로 √2배 과대 — 리뷰 P2), H = √(3λ₂) − 3
+//   배치 자리 검사(리뷰 P2 운동장 밖 배치): 런타임 civic-props와 같은 자리(골대 ±(L−4) 양 기둥·조회대 네 모서리·게양대 끝 7.9·철봉 12~14)가
+//   이 운동장 칸(10m 격자 반올림)에 다 들어갈 때까지 L → H(철봉은 −g 쪽이라 H로 함께) 순으로 0.5m씩 줄임 → L ≤ 19 또는 H ≤ 7이면 버림. 런타임 바이트 0
+const r2 = v => Math.round(v * 100) / 100, out = {}, V = new Set(), c10 = v => Math.round(v / 10) * 10;
+let count = 0;
+for (const f of files) {
+  const [, tx, tz] = f.slice(0, -4).split('_').map(Number), key = tx + ',' + tz, R = [];
+  for (const b of SCH.get(key) || []) for (let i = 169; i--;) {
+    const C = [[Math.round((b.x0 + b.x1) / 20 + i % 13 - 6) * 10, Math.round((b.z0 + b.z1) / 20 + (i / 13 | 0) - 6) * 10]], Y = new Set();
+    let mx = 0, mz = 0, a = 0, d = 0, e = 0;
+    for (const [x, z] of C) if (!V.has(x + ',' + z) && coverAt(x, z) == 4) V.add(x + ',' + z), Y.add(x + ',' + z), mx += x, mz += z, a += x * x, d += z * z, e += x * z, C.push([x + 10, z], [x - 10, z], [x, z + 10], [x, z - 10]);
+    const n = Y.size; if (n < 12) continue; mx /= n; mz /= n;
+    a = a / n - mx * mx; d = d / n - mz * mz; e = e / n - mx * mz;
+    const t = Math.atan2(2 * e, a - d) / 2, ux = Math.cos(t), uz = Math.sin(t), r = Math.hypot(a - d, 2 * e), s = ((b.z0 + b.z1) / 2 - mz) * ux > ((b.x0 + b.x1) / 2 - mx) * uz ? 1 : -1;
+    const on = (p, k) => Y.has(c10(mx + p * ux - k * uz) + ',' + c10(mz + p * uz + k * ux));
+    let L = Math.sqrt(1.5 * (a + d + r)), H = Math.sqrt(1.5 * (a + d - r)) - 3;
+    while (L > 19 && ![4 - L, L - 4].every(p => on(p, -3.66) && on(p, 3.66))) L -= .5;
+    while (H > 7 && ![[-3, -1.5], [3, -1.5], [-3, 1.5], [3, 1.5], [7.9, 0], [12 - L, -2 * H], [14 - L, -2 * H]].every(([p, k]) => on(p, s * (H + k)))) H -= .5;
+    if (!(L > 19 && H > 7)) continue;
+    const row = [r2(mx), r2(mz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)];
+    // [B74] 6번째 = 생략 비트(0이면 생략): 1 = 조회대(B73, 지반 범위 > 0.6m) · 2 = 스탠드([B76b] 지반 범위 > 0.3m — 맨 윗단(최고 지반 + 1.6) − 최저 지반 ≤ 1.9m < 옥상 착지 기록 2m — 또는 네 모서리 중 하나라도 이 운동장 칸 밖)
+    const skip = (rangeAt(row, 0, 3, 1.5) > .6) | (rangeAt(row, -10, 5, 1.2) > .3 || ![-15, -5].every(p => on(p, s * H - 1.2) && on(p, s * H + 1.2))) << 1;
+    if (skip) row.push(skip);
+    R.push(row);
+  }
+  if (R.length) { out[key] = R; count += R.length; }
+}
+fp.update('overview:' + sha(OVB) + '\n');
+for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');
+const playgrounds = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
+const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.3 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
+
+if (CHECK) {
+  const same = JSON.stringify(man.playgrounds) === JSON.stringify(playgrounds) && JSON.stringify(man.playgroundsMeta) === JSON.stringify(meta);
+  console.log(`[build-playgrounds] --check: 운동장 ${count}곳 · ${Object.keys(playgrounds).length}청크 · manifest ${same ? '일치' : '불일치'} · estimated`);
+  process.exit(same ? 0 : 1);
+}
+man.playgrounds = playgrounds; man.playgroundsMeta = meta;
+const t = MAN + '.pgtmp'; fs.writeFileSync(t, JSON.stringify(man)); fs.renameSync(t, MAN);
+console.log(`[build-playgrounds] 운동장 ${count}곳 · ${Object.keys(playgrounds).length}청크 → manifest.playgrounds · estimated`);

@@ -9,6 +9,9 @@ scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GL
     엔진은 (w, 1, d)로만 스케일하고 y = h에 놓는다. extras.roofH = 지붕 최고 높이(m), extras.scaleY = false.
   - 머티리얼 1개(정점색, 선형 RGB) 공유: 몸체는 밝은 중성색(인스턴스 외벽 팔레트 곱셈용), 기단·상가·지붕은 고정 톤.
   - 아키타입당 삼각형 ≤ 300.
+  - [ARCH-2c] 커버리지 상위 5개(ID 1~5)에 main 변형(_v1·_v2, gen-arch-variants.mjs)과 겹치지 않는 고유 변형을
+    `<id>_v3`부터 내고(같은 아틀라스·머티리얼·계약), building-archetypes.json에 정수 `variants`(엔진용 변형 수)·
+    `variantList`(v별 출처)·최상위 `variantSelect`를 기록한다.
   - [ARCH-2b] 공용 창 패턴 아틀라스 `atlas.png`(1024², 4×4 셀) 1장을 20종이 공유한다. RGB = 주간 색(창틀·유리,
     벽은 흰색이라 정점색을 곱함), A = 야간 발광 마스크(0 = 벽, 0.5~1 = 창 유리, (A−0.5)×2 = 창별 난수).
     TEXCOORD_0은 패턴 셀 선택용: 면 네 모서리를 해당 셀의 안쪽 영역에 펼친다(미리보기·폴백).
@@ -17,7 +20,8 @@ scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GL
 치수·지붕형은 ARCH-1 군집 중앙값과 서울 저층 주거 일반 형태의 절차적 추정(실측 아님).
 
 Usage:
-  blender --background --factory-startup --python scripts/blender/gen_arch_models.py [-- --render out.png [--ids 1-8|9-20|3,5] [--night]]
+  blender --background --factory-startup --python scripts/blender/gen_arch_models.py [-- --render out.png [--ids 1-8|9-20|3,5] [--variants] [--night]]
+  blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_arch_models.py -- --arch7
 """
 import json
 import math
@@ -207,6 +211,10 @@ ARCH_WALL_TILE = {
     9: "res-a", 10: "office-ribbon", 11: "office-ribbon", 12: "office-grid", 13: "office-ribbon", 14: "apt",
     15: "apt", 16: "apt", 17: "school", 18: "office-grid", 19: "industrial", 20: "church",
 }
+RESIDUAL_WALL_TILE = {
+    21: "res-a", 22: "res-b", 23: "office-grid", 24: "res-b", 25: "office-grid",
+    26: "apt", 27: "school", 28: "office-ribbon", 29: "industrial", 30: "church",
+}
 
 
 def build_atlas(out_dir):
@@ -230,12 +238,19 @@ def build_atlas(out_dir):
         + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
     with open(os.path.join(out_dir, "atlas.png"), "wb") as f:
         f.write(png)
+    catalogue_path = os.path.join(ROOT, "public", "data", "building-archetypes.json")
+    with open(catalogue_path, encoding="utf-8") as f:
+        extra_tiles = {a["id"]: ("res-b" if a["id"] >= 39 else tall_wall_tile(a))
+                       for a in json.load(f)["archetypes"] if 31 <= a["id"] <= 46}
     doc = {
         "image": "atlas.png", "size": ATLAS_PX, "grid": GRID, "cellPx": CELL, "padPx": PAD,
         "uvOrigin": "top-left (glTF)",
         "channels": {"rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색·인스턴스 팔레트 곱", "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"},
         "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2·padPx; atlasUV = ((cx·cellPx + padPx + s·inner) / size, (cy·cellPx + padPx + (1 − t)·inner) / size) — glTF 위→아래 v",
-        "tiles": meta, "archWall": ARCH_WALL_TILE,
+        "tiles": meta, "archWall": {**ARCH_WALL_TILE, **{
+            aid: tile for aid, tile in {**RESIDUAL_WALL_TILE, **extra_tiles}.items()
+            if os.path.isfile(os.path.join(out_dir, f"{aid}.glb"))
+        }},
     }
     with open(os.path.join(out_dir, "atlas.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(doc, f, ensure_ascii=False, indent=1)
@@ -353,9 +368,9 @@ def entrance(m, x=0.0, wdt=0.22, z=0.30):
     m.quad((x - wdt * 0.35, -0.5005, 0.0), (x + wdt * 0.35, -0.5005, 0.0), (x + wdt * 0.35, -0.5005, z), (x - wdt * 0.35, -0.5005, z), SHOP, tile="door")
 
 
-def shopfront(m, z1=0.27):
+def shopfront(m, z1=0.27, faces=("s", "w", "e")):
     # 1층 상가 띠(앞면·좌우 면): 어두운 유리 면 + 간판 페시아(색은 셰이더/간판 시스템이 덮음)
-    for sides in ("s", "w", "e"):
+    for sides in faces:
         m.box(-0.5005, 0.5005, -0.5005, 0.5005, 0.0, z1, SHOP, top=False, sides=sides, tile="shop")
         m.box(-0.508, 0.508, -0.508, 0.508, z1, z1 + 0.05, FASCIA, top=False, bottom=True, sides=sides)
 
@@ -561,6 +576,139 @@ ARCHES = [
 ]
 
 
+# ── [ARCH-2c] 반복감 제거 변형 (커버리지 상위 5개 × 3종) ─────────────────
+def ac_units(m, spots):
+    """옥상 실외기·설비 박스(정규화 x,y 중심, 미터 높이)."""
+    for (cx, cy) in spots:
+        m.box(cx - 0.04, cx + 0.04, cy - 0.03, cy + 0.03, 0.08, 0.75, PENT)
+
+
+def billboard(m, x0, x1, y, h=3.2):
+    """옥상 간판 프레임(얇은 판 + 기둥 2) — 면 무늬는 solid, 색은 간판 시스템이 덮음."""
+    m.box(x0, x1, y - 0.006, y + 0.006, 1.2, h, FASCIA, top=True)
+    for x in (x0 + 0.03, x1 - 0.05):
+        m.box(x, x + 0.02, y - 0.004, y + 0.004, 0.0, 1.2, FRAME_DK, top=False)
+
+
+def v1_1(b, r):  # ID1 변형1: 옥탑 왼쪽 뒤 + 물탱크 2, 현관 왼쪽
+    body_common(b); entrance(b, x=-0.3)
+    return roof_flat(r, pent=[(-0.42, -0.12, 0.05, 0.42, 2.6)], tank=[(0.3, -0.25, 0.06, 1.2), (0.3, 0.25, 0.06, 1.2)])
+
+def v1_2(b, r):  # ID1 변형2: 1층 상가(근린생활) + 옥탑 중앙
+    body_common(b, plinth=0.02); shopfront(b, z1=0.36, faces=("s",)); entrance(b, x=0.38, wdt=0.12, z=0.36)
+    return roof_flat(r, pent=[(-0.15, 0.15, 0.0, 0.38, 2.6)])
+
+def v1_3(b, r):  # ID1 변형3: 발코니 띠 + 옥탑 없음, 실외기 3
+    body_common(b); balcony_bands(b, 3); entrance(b)
+    ac_units(r, [(-0.3, 0.3), (0.0, 0.3), (0.3, 0.3)])
+    return roof_flat(r)
+
+def v2_1(b, r):  # ID2 변형1: 필로티 대칭(현관 왼쪽, 옥탑 오른쪽, 탱크 왼쪽)
+    body_common(b, plinth=0.04)
+    b.quad((-0.42, -0.5006, 0.04), (0.42, -0.5006, 0.04), (0.42, -0.5006, 0.26), (-0.42, -0.5006, 0.26), SHOP)
+    entrance(b, x=-0.3, wdt=0.16, z=0.26)
+    return roof_flat(r, pent=[(0.12, 0.42, 0.05, 0.42, 2.6)], tank=[(-0.3, 0.25, 0.07, 1.3)])
+
+def v2_2(b, r):  # ID2 변형2: 필로티 대신 1층 상가 + 옥탑 중앙 + 탱크
+    body_common(b, plinth=0.02); shopfront(b, z1=0.3); entrance(b, x=0.38, wdt=0.12, z=0.3)
+    return roof_flat(r, pent=[(-0.15, 0.15, 0.05, 0.42, 2.6)], tank=[(0.32, 0.3, 0.06, 1.2)])
+
+def v2_3(b, r):  # ID2 변형3: 발코니 띠 + 옥탑 2
+    body_common(b); balcony_bands(b, 3); entrance(b, x=0.0, wdt=0.16)
+    return roof_flat(r, pent=[(-0.42, -0.2, 0.05, 0.42, 2.6), (0.2, 0.42, 0.05, 0.42, 2.6)])
+
+def v3_1(b, r):  # ID3 변형1: 앞면 상가 + 4면 층 띠, 커튼월 상층, 옥상 냉각탑
+    body_common(b, plinth=0.02); shopfront(b, z1=0.24, faces=("s",)); floor_bands(b, 4)
+    return roof_flat(r, parapet=1.1, tank=[(0.25, 0.2, 0.09, 2.2)], pent=[(-0.4, -0.15, 0.05, 0.4, 3.0)])
+
+def v3_2(b, r):  # ID3 변형2: 주상복합(상가 3면 + 주거 상층) + 옥탑 2 + 탱크
+    body_common(b, plinth=0.02); shopfront(b, z1=0.24)
+    return roof_flat(r, pent=[(-0.4, -0.2, 0.0, 0.4, 2.8), (0.2, 0.4, 0.0, 0.4, 2.8)], tank=[(0.0, 0.3, 0.06, 1.2)])
+
+def v3_3(b, r):  # ID3 변형3: 상가 없음(업무) + 현관, 두꺼운 파라펫 + 옥상 간판 프레임
+    body_common(b, plinth=0.03); entrance(b, x=0.0, wdt=0.2, z=0.2)
+    billboard(r, -0.35, 0.35, -0.3)
+    return max(roof_flat(r, parapet=1.4, pent=[(0.1, 0.4, 0.05, 0.42, 3.0)]), 3.2)
+
+def v4_1(b, r):  # ID4 변형1: 현관 중앙 1, 옥탑 1 중앙 + 탱크 2
+    body_common(b); entrance(b, x=0.0, wdt=0.16)
+    return roof_flat(r, pent=[(-0.12, 0.12, 0.0, 0.38, 2.6)], tank=[(-0.35, 0.25, 0.05, 1.2), (0.35, 0.25, 0.05, 1.2)])
+
+def v4_2(b, r):  # ID4 변형2: 발코니 띠 4단 + 옥탑 2 뒤쪽
+    body_common(b); balcony_bands(b, 4); entrance(b, x=-0.2, wdt=0.14); entrance(b, x=0.25, wdt=0.14)
+    return roof_flat(r, pent=[(-0.4, -0.18, 0.12, 0.45, 2.6), (0.18, 0.4, 0.12, 0.45, 2.6)])
+
+def v4_3(b, r):  # ID4 변형3: 1층 상가 + 옥탑 1 + 실외기
+    body_common(b, plinth=0.02); shopfront(b, z1=0.27); entrance(b, x=0.4, wdt=0.1, z=0.27)
+    ac_units(r, [(-0.3, -0.3), (-0.15, -0.3)])
+    return roof_flat(r, pent=[(0.1, 0.38, 0.0, 0.4, 2.6)])
+
+def v5_1(b, r):  # ID5 변형1: 적갈 박공
+    body_common(b); entrance(b, x=0.15)
+    return roof_gable(r, 1.8, col=TILE_RED)
+
+def v5_2(b, r):  # ID5 변형2: 평지붕 파라펫 + 옥탑, 발코니 띠
+    body_common(b); balcony_bands(b, 3); entrance(b, x=-0.15)
+    return roof_flat(r, pent=[(0.1, 0.4, 0.0, 0.4, 2.6)])
+
+def v5_3(b, r):  # ID5 변형3: 낮은 모임지붕 + 1층 상가
+    body_common(b, plinth=0.02); shopfront(b, z1=0.36, faces=("s",))
+    return roof_hip(r, 1.4)
+
+# [ARCH-2c-merge] main 1a0b2f3a(scripts/gen-arch-variants.mjs)가 전 아키타입 _v1·_v2를 먼저 소유한다.
+# 여기서는 그 둘과 겹치지 않는 고유 변형만 _v3부터 이어 번호를 매긴다. 중복이라 버린 것(정의는 보존):
+#   1 옥탑+물탱크(main v1 penthouse-villa와 중복) · 3 앞면 상가+층 띠+냉각탑(main v1 commercial-crown)
+#   3 옥상 간판 프레임(main v2 commercial-sign) · 4 옥탑 중앙+탱크(main v1) · 5 평지붕+옥탑+발코니(main v1)
+# (ID, k, 함수, roofType, 외벽 패턴(None = 기본), 설명)
+VARIANTS = [
+    (1, 3, v1_2, "flat-parapet", None, "1층 상가 + 옥탑 중앙"),
+    (1, 4, v1_3, "flat-parapet", "res-b", "발코니 띠 + 실외기 3(옥탑 없음)"),
+    (2, 3, v2_1, "flat-parapet", None, "필로티 대칭 배치"),
+    (2, 4, v2_2, "flat-parapet", "res-a", "1층 상가(필로티 없음) + 옥탑 중앙"),
+    (2, 5, v2_3, "flat-parapet", "res-a", "발코니 띠 + 평지붕 옥탑 2"),
+    (3, 3, v3_2, "flat-parapet", "res-b", "주상복합(상가 3면 + 주거 상층)"),
+    (4, 3, v4_2, "flat-parapet", "res-b", "발코니 띠 4단 + 옥탑 2 뒤쪽"),
+    (4, 4, v4_3, "flat-parapet", None, "1층 상가 + 옥탑 1 + 실외기"),
+    (5, 3, v5_1, "gable", None, "적갈 박공"),
+    (5, 4, v5_3, "hip", "res-a", "낮은 모임지붕 + 1층 상가"),
+]
+MAIN_VARIANTS = 2  # gen-arch-variants.mjs가 만드는 _v1·_v2
+VARIANT_SELECT = {
+    "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
+    "pick": "src/arch-instancing.js: v = (imul(x·7 + z·13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "list": "archetypes[].variantList: v별 출처·설명(v1·v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)",
+}
+
+
+def write_variants(stats, path):
+    """building-archetypes.json: 정수 `variants`(엔진이 읽는 변형 수)를 main 값과 이 스크립트 변형 중 큰 쪽으로,
+    `variantList`(v별 출처·설명)와 최상위 `variantSelect`를 기록. 나머지 필드·main 필드는 그대로.
+    (정수 값은 JS JSON.stringify와 같게 정수로 기록 — cluster-buildings.mjs --check 바이트 일치)"""
+    with open(path, encoding="utf-8") as f:
+        cat = json.load(f)
+    num = lambda x: int(x) if float(x).is_integer() else x
+    mine = {}
+    for s in stats:
+        if s["k"]:
+            mine.setdefault(s["id"], []).append(s)
+    for a in cat["archetypes"]:
+        if a.get("status") == "proposed":
+            continue
+        if not isinstance(a.get("variants"), int) and a["id"] not in mine:
+            continue  # 변형이 없는 아키타입(예: ARCH-7 잔여 21~30)은 그대로
+        base = min(a["variants"], MAIN_VARIANTS) if isinstance(a.get("variants"), int) else 0  # main 변형 수(재실행에도 고정)
+        lst = [{"v": v, "model": f"models/arch/{a['id']}_v{v}.glb", "source": "scripts/gen-arch-variants.mjs"} for v in range(1, base + 1)]
+        for s in sorted(mine.get(a["id"], []), key=lambda s: s["k"]):
+            lst.append({"v": s["k"], "model": "models/arch/" + s["file"], "source": "scripts/blender/gen_arch_models.py",
+                        "note": s["note"], "wallTile": s["wallTile"], "roofType": s["roofType"], "roofH": num(s["roofH"]), "tris": s["tris"]})
+        a["variants"] = max([base] + [x["v"] for x in lst])
+        a["variantList"] = lst
+    cat["variantSelect"] = VARIANT_SELECT
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(cat, indent=2, ensure_ascii=False) + "\n")
+
+
+
 QUAD_ST = [(0, 0), (1, 0), (1, 1), (0, 1)]
 TRI_ST = [(0, 0), (1, 0), (0.5, 1)]
 
@@ -637,21 +785,25 @@ def attach_atlas(path, wall_tile):
         f.write(out)
 
 
-def build(aid, fn, kind):
+def build(aid, fn, kind, vk=0, wall=None, note="기본"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = make_material()
     b, r = Mesh(), Mesh()
     roof_h = fn(b, r)
     tris = b.tris() + r.tris()
-    assert tris <= TRI_MAX, f"arch {aid}: {tris} tris > {TRI_MAX}"
-    ob_b = to_object("body", b, mat, ARCH_WALL_TILE[aid])
+    assert tris <= TRI_MAX, f"arch {aid} v{vk}: {tris} tris > {TRI_MAX}"
+    wall = wall or ARCH_WALL_TILE[aid]
+    ob_b = to_object("body", b, mat, wall)
     ob_r = to_object("roof", r, mat)
     ob_r.location = (0, 0, 1.0)  # 몸체 상단 (export_yup → glTF y = 1)
     ob_r["roofH"] = round(roof_h, 3)
     ob_r["scaleY"] = False
     ob_r["roofType"] = kind
     ob_b["archetype"] = aid
-    path = os.path.join(OUT_DIR, f"{aid}.glb")
+    if vk:
+        ob_b["variant"] = vk
+    fname = f"{aid}.glb" if vk == 0 else f"{aid}_v{vk}.glb"
+    path = os.path.join(OUT_DIR, fname)
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_yup=True,
@@ -659,9 +811,73 @@ def build(aid, fn, kind):
         export_materials='EXPORT', export_extras=True, export_cameras=False,
         export_lights=False, export_animations=False, export_apply=False,
     )
-    attach_atlas(path, ARCH_WALL_TILE[aid])
-    return {"id": aid, "wallTile": ARCH_WALL_TILE[aid], "tris": tris, "bodyTris": b.tris(), "roofTris": r.tris(), "roofH": round(roof_h, 3),
+    attach_atlas(path, wall)
+    return {"id": aid, "k": vk, "file": fname, "note": note, "wallTile": wall, "tris": tris, "bodyTris": b.tris(), "roofTris": r.tris(), "roofH": round(roof_h, 3),
             "roofType": kind, "bytes": os.path.getsize(path)}
+
+
+def tall_wall_tile(arch):
+    return "office-grid" if arch["kind"] == 3 else "apt"
+
+
+def build_residual_models(catalog, tall=False):
+    """Keep both the rectilinear body and roof inside the audited perimeter."""
+    first, last = (31, 38) if tall else (21, 30)
+    residual = [a for a in catalog["archetypes"] if first <= a["id"] <= last]
+    assert residual
+    for arch in residual:
+        aid = arch["id"]
+        style, spec = arch["style"], arch["modelSpec"]
+        ARCH_WALL_TILE[aid] = tall_wall_tile(arch) if tall else RESIDUAL_WALL_TILE[aid]
+        roof = spec["roof"]
+
+        def geometry(body, top):
+            size = arch.get("fittedDimensions") or arch["stats"]
+            height = size["h"]["p50"]
+            band = min(0.45, style["floorHeightM"] / height) if style["groundFloorRetail"] else 0.06
+            body.walls(band, 1.0, WALL)
+            if style["groundFloorRetail"]:
+                body.box(-0.5, 0.5, -0.5, 0.5, 0.0, band, SHOP, top=False, sides="swe", tile="shop")
+                body.box(-0.5, 0.5, -0.5, 0.5, 0.0, band, PLINTH, top=False, sides="n")
+            else:
+                body.walls(0.0, band, PLINTH)
+            body.box(-0.5, 0.5, -0.5, 0.5, 0.999, 1.0, SLAB, top=True, sides="")
+            height_m = roof["roofH"]
+            if roof["type"] == "gable":
+                return roof_gable(top, height_m - 0.12, over=0)
+            if roof["type"] == "rooftopPenthouse":
+                if tall:
+                    form = arch["towerForm"]
+                    hx = min(0.18, 3.0 / size["w"]["p50"])
+                    hz = min(0.26, 3.5 / size["d"]["p50"])
+                    centers = (-0.23, 0.23) if form == 0 else (0.0,)
+                    cores = [(cx - hx, cx + hx, -hz, hz, height_m) for cx in centers]
+                    if form != 0:
+                        cores.append((0.23, 0.40, -0.15, 0.15, 1.1 if form == 1 else 1.8))
+                    return roof_flat(top, parapet=1.0, pent=cores)
+                return roof_flat(top, pent=[(-0.23, 0.10, -0.17, 0.17, height_m)])
+            assert roof["type"] == "flat", roof
+            return roof_flat(top, parapet=height_m)
+
+        yield build(aid, geometry, roof["type"])
+
+
+def build_compound_models(catalog):
+    for arch in catalog["archetypes"]:
+        aid = arch["id"]
+        if not 39 <= aid <= 46:
+            continue
+        spec = arch["modelSpec"]
+        # Convert glTF XZ into Blender XY while keeping the polygon counterclockwise.
+        points = [(x, -z) for x, z in reversed(spec["footprintXZ"])]
+
+        def geometry(body, roof):
+            poly_walls(body, points, 0.0, 0.06, PLINTH, uv=False)
+            poly_walls(body, points, 0.06, 1.0, WALL)
+            poly_cap(body, points, 1.0, SLAB)
+            return roof_flat_poly(roof, points, parapet=spec["roof"]["roofH"])
+
+        yield build(aid, geometry, "flat", wall="res-b")
 
 
 def preview_material(night):
@@ -743,11 +959,13 @@ def render(out_png, stats, dims, night=False):
     mat = preview_material(night)
     cols = 4
     rows = (len(stats) + cols - 1) // cols
-    cell = max(26.0, 1.3 * max(max(dims[s["id"]][0], dims[s["id"]][1]) for s in stats))
+    cell = max(26.0, 1.3 * max(max(dims[s["id"]][0], dims[s["id"]][1]) for s in stats if s))
     for i, s in enumerate(stats):
+        if s is None:
+            continue
         w, d, h = dims[s["id"]]
         gx, gy = (i % cols) * cell, (i // cols) * cell  # rows×4 격자, 각 칸 중심에 배치
-        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_DIR, f"{s['id']}.glb"))
+        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_DIR, s["file"]))
         for ob in list(bpy.context.selected_objects):
             if ob.type != 'MESH':
                 continue
@@ -773,9 +991,9 @@ def render(out_png, stats, dims, night=False):
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
     cam_d = bpy.data.cameras.new("cam"); cam_d.lens = 28
     cam = bpy.data.objects.new("cam", cam_d); bpy.context.collection.objects.link(cam)
-    cx, cy = (cols - 1) * cell / 2, (rows - 1) * cell / 2
+    cx, cy = (cols - 1) * cell / 2, (rows - 1) * cell / 2 - (0.45 * cell if rows > 3 else 0.0)
     pitch = math.radians(32.5 if rows <= 2 else 50.0)  # 3단 격자는 고층에 가리지 않게 더 내려다봄
-    dist = 1.04 * cols * cell
+    dist = 1.04 * cols * cell * (1.0 if rows <= 3 else rows / 3.4)  # 5단(변형 격자)은 뒤로 물러남
     cam.location = (cx, cy - dist * math.cos(pitch), dist * math.sin(pitch))
     cam.rotation_euler = (Vector((cx, cy, 4 * cell / 26)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
     sc.camera = cam
@@ -793,11 +1011,35 @@ def render(out_png, stats, dims, night=False):
 
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
-    print("ATLAS bytes", build_atlas(OUT_DIR))
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    stats = [build(aid, fn, kind) for aid, fn, kind in ARCHES]
-    for s in stats:
+    if {"--arch7", "--arch8", "--arch9"}.intersection(argv):
+        with open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8") as f:
+            catalogue = json.load(f)
+        stats = list(build_compound_models(catalogue) if "--arch9" in argv else
+                     build_residual_models(catalogue, tall="--arch8" in argv))
+        vstats = []
+        # The shared image and existing GLBs are unchanged. Register the new wall tiles.
+        atlas_path = os.path.join(OUT_DIR, "atlas.json")
+        with open(atlas_path, encoding="utf-8") as f:
+            atlas = json.load(f)
+        atlas["archWall"].update({str(s["id"]): s["wallTile"] for s in stats})
+        with open(atlas_path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(atlas, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+    else:
+        print("ATLAS bytes", build_atlas(OUT_DIR))
+        stats = [build(aid, fn, kind) for aid, fn, kind in ARCHES]
+        vstats = [build(aid, fn, kind, vk, wall, note) for aid, vk, fn, kind, wall, note in VARIANTS]
+    for s in stats + vstats:
         print("ARCH", s)
+    # 저장소 출력일 때만 카탈로그에 기록(ARCH_OUT 재현 검사 때는 출력 폴더에 사본). --arch7은 변형을 건드리지 않음
+    cat_path = os.path.join(ROOT, "public", "data", "building-archetypes.json")
+    if os.environ.get("ARCH_OUT"):
+        import shutil
+        shutil.copy(cat_path, os.path.join(OUT_DIR, "building-archetypes.json"))
+        cat_path = os.path.join(OUT_DIR, "building-archetypes.json")
+    if vstats:
+        write_variants(stats + vstats, cat_path)
     if "--render" in argv:
         cat = json.load(open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8"))
         dims = {a["id"]: (a["stats"]["w"]["p50"], a["stats"]["d"]["p50"], a["stats"]["h"]["p50"]) for a in cat["archetypes"]}
@@ -805,4 +1047,10 @@ if __name__ == "__main__":
         if "--ids" in argv:
             spec = argv[argv.index("--ids") + 1]
             ids = set(range(int(spec.split("-")[0]), int(spec.split("-")[1]) + 1)) if "-" in spec else {int(x) for x in spec.split(",")}
-        render(os.path.abspath(argv[argv.index("--render") + 1]), [s for s in stats if s["id"] in ids], dims, night="--night" in argv)
+        pick = [s for s in stats if s["id"] in ids]
+        if "--variants" in argv:  # 상위 5개: 행마다 기본 + 변형 3
+            pick = []
+            for aid in sorted(i for i in ids if i <= 5):  # 행 = ID, 칸 = 기본 + 고유 변형(빈 칸은 None으로 채워 4열 격자 유지)
+                row = sorted([s for s in stats + vstats if s["id"] == aid], key=lambda s: s["k"])
+                pick += row + [None] * (4 - len(row))
+        render(os.path.abspath(argv[argv.index("--render") + 1]), pick, dims, night="--night" in argv)

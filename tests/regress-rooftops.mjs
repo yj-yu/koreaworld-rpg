@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { encodeChunk, packRoofFlags } from '../src/chunk-format.js';
+import { BFLAG_GLASS, encodeChunk, packRoofFlags } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
+import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let message;
 let signalReady;
@@ -15,10 +16,11 @@ const worker = {
   },
 };
 const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];
+const pilotiX = 111; // This center selects piloti with the worker's current B47 hash.
 const buildings = [
   { h: 24, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
   { h: 24, k: 1, flags: 0, pts: rect(70, 20, 26, 16) },
-  { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(110, 20, 10, 10) },
+  { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(pilotiX, 20, 10, 10) },
 ];
 function build(lod) {
   worker.onmessage({ data: { type: 'build', lod, buffer: encodeChunk(0, 0, buildings, []) } });
@@ -34,10 +36,20 @@ globalThis.fetch = async url => {
 };
 try {
   await import('../src/chunk-worker.js');
-  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 } } });
+  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, tables: WORKER_TABLES } });
   await ready;
   entries = build('near');
   assert.equal(build('mid'), null);
+  const tall = [
+    { h: 32, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
+    { h: 35, k: 3, flags: BFLAG_GLASS, pts: rect(70, 20, 26, 16) },
+  ];
+  worker.onmessage({ data: {
+    type: 'build', lod: 'near', buffer: encodeChunk(0, 0, tall, []), arch: Uint8Array.of(3),
+  } });
+  assert.equal(message.type, 'built', message.message);
+  assert.deepEqual(Array.from(message.archVeto), [1], 'Keep the dedicated glass path');
+  assert.ok(message.coll.some(e => e.x0 === 20 && e.z0 === 20), 'Keep tall instance ground collisions');
 } finally {
   delete globalThis.self;
   globalThis.fetch = originalFetch;
@@ -47,7 +59,7 @@ const ledges = entries.filter(e => e.ledge);
 const lower = entries.find(e => e.win && e.x0 === 20 && e.z0 === 20);
 const winner = entries.find(e => e.win && e.x0 === 70 && e.z0 === 20);
 assert.ok(winner.win > lower.win && lower.win > 0);
-const piloti = entries.find(e => e.x0 === 110 && e.z0 === 20 && e.win);
+const piloti = entries.find(e => e.x0 === pilotiX && e.z0 === 20 && e.win);
 assert.equal(piloti?.pil, true);
 assert.equal(lower.pil, false);
 const ledge = ledges.find(e => e.x0 === 20 && e.z0 < 20 && e.z1 === 20);
@@ -83,7 +95,7 @@ const env = { tod: 'night' };
 const { updateWalk } = runInNewContext(
   section('const NIGHT_KEY', '// [FUN-03] 구 최고층') +
   section('function updateWalk(', 'function updateFly(') + '\n({ updateWalk })', {
-    coll, st, fleet, env, keys: new Set(), heightAt: () => 0,
+    coll, st, fleet, env, keys: new Set(), heightAt: () => 0, coyoteT: 0, // [UI-gameplay] 코요테 점프 타이머
     velVec: { set() {} }, clampWorld() {}, setThrust() {}, performance: { now: () => 0 },
     person: {
       position: { copy() {} }, rotation: { set() {} },

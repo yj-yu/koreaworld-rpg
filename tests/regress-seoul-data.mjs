@@ -27,7 +27,7 @@ async function loadBoot(failBoundaries = false) {
   const ctx = {
     manifest: undefined, assetUrl: path => path, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
     worldStatic: undefined, WORLD_STATIC_URL, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY,
-    setTodPresets() {}, setHanBridgeNames() {}, HAN_RIVER_URL, setHanRiverData() {},
+    setTodPresets() {}, setHanBridgeNames() {}, setFleetData() {}, HAN_RIVER_URL, setHanRiverData() {},
     console: { warn: (...args) => warnings.push(args) },
     fetch: async path => {
       requested.push(path);

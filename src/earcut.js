@@ -3,330 +3,130 @@
 // https://github.com/mapbox/earcut/tree/v3.0.2 (ISC License)
 // [T41] 구멍 처리 함수(eliminateHoles·eliminateHole·findHoleBridge·sectorContainsSector·compareXYSlope·getLeftmost) 제거 — 워커는 earcut(P, null, 2)만 호출
 
-export default function earcut(data, holeIndices, dim = 2) {
+const { min, max } = Math;
 
-    // [T41] 워커 전용 경량판: 구멍(holeIndices) 미지원 — 넘겨도 무시하고 바깥 고리만 삼각화
-    let outerNode = linkedList(data); // [BLDG-A·T61] 워커 전용: 시작 0·끝 data.length·dim 2·시계 방향 고정 인자 제거(출력 동일)
+export default function earcut(data) {
+    let outerNode = linkedList(data);
     const triangles = [];
-
-    if (!outerNode || outerNode.next === outerNode.prev) return triangles;
-
-    // [BLDG-A·T60] z-order 해시(80정점 초과 다각형 가속) 제거 — 같은 귀 판정·같은 순서(출력 동일), 워커 바이트 절감
+    if (!outerNode || outerNode.n === outerNode.p) return triangles;
     earcutLinked(outerNode, triangles, 0);
-
     return triangles;
 }
 
-// create a circular doubly linked list from polygon points in the specified winding order
 function linkedList(data) {
     let last;
-
     if (signedArea(data, 0, data.length, 2) > 0) {
         for (let i = 0; i < data.length; i += 2) last = insertNode(i / 2, data[i], data[i + 1], last);
     } else {
         for (let i = data.length - 2; i >= 0; i -= 2) last = insertNode(i / 2, data[i], data[i + 1], last);
     }
-
-    if (last && equals(last, last.next)) {
+    if (last && equals(last, last.n)) {
         removeNode(last);
-        last = last.next;
+        last = last.n;
     }
-
     return last;
 }
 
-// eliminate colinear or duplicate points
 function filterPoints(start, end) {
     if (!start) return start;
     if (!end) end = start;
-
-    let p = start,
-        again;
+    let p = start, again;
     do {
         again = false;
-
-        if (equals(p, p.next) || area(p.prev, p, p.next) === 0) { // [BLDG-A·T61] steiner 점 없음(구멍 미지원)
+        if (equals(p, p.n) || area(p.p, p, p.n) === 0) {
             removeNode(p);
-            p = end = p.prev;
-            if (p === p.next) break;
+            p = end = p.p;
+            if (p === p.n) break;
             again = true;
-
-        } else {
-            p = p.next;
-        }
+        } else p = p.n;
     } while (again || p !== end);
-
     return end;
 }
 
-// main ear slicing loop which triangulates a polygon (given as a linked list)
 function earcutLinked(ear, triangles, pass) {
     if (!ear) return;
-
-
     let stop = ear;
-
-    // iterate through ears, slicing them one by one
-    while (ear.prev !== ear.next) {
-        const prev = ear.prev;
-        const next = ear.next;
-
+    while (ear.p !== ear.n) {
+        const prev = ear.p, next = ear.n;
         if (isEar(ear)) {
-            triangles.push(prev.i, ear.i, next.i); // cut off the triangle
-
+            triangles.push(prev.i, ear.i, next.i);
             removeNode(ear);
-
-            // skipping the next vertex leads to less sliver triangles
-            ear = next.next;
-            stop = next.next;
-
+            ear = stop = next.n;
             continue;
         }
-
         ear = next;
-
-        // if we looped through the whole remaining polygon and can't find any more ears
         if (ear === stop) {
-            // try filtering points and slicing again
-            if (!pass) {
-                earcutLinked(filterPoints(ear), triangles, 1);
-
-            // if this didn't work, try curing all small self-intersections locally
-            } else if (pass === 1) {
-                ear = cureLocalIntersections(filterPoints(ear), triangles);
-                earcutLinked(ear, triangles, 2);
-
-            // as a last resort, try splitting the remaining polygon into two
-            } else if (pass === 2) {
-                splitEarcut(ear, triangles);
+            if (!pass) earcutLinked(filterPoints(ear), triangles, 1);
+            else if (pass === 1) earcutLinked(cureLocalIntersections(filterPoints(ear), triangles), triangles, 2);
+            else { // [BLDG-A38b] pass 2: 원본 splitEarcut(대각선 분할) 대신 — 남은 고리가 바른 방향(귀와 같은 감김, 부채꼴 넓이 합 < 0)이면 부채꼴로 채워 삼각형이 사라지지 않게, 뒤집힌 고리(앞 단계 cure 삼각형이 이미 덮은 접힌 자투리)는 원본처럼 버림
+                // 근거: 서울 전 청크(near·mid)에서 pass 2 도달 348회 = 전부 3~4점 뒤집힌 고리(부채꼴로 채우면 350개 전부 기존 삼각형과 겹침), 원본 분할 성공 0회 → 지금 데이터 출력 동일(해시 6,117)
+                let A = 0, p = ear;
+                do A += area(ear, p, p.n), p = p.n; while (p !== ear);
+                if (A < 0) for (p = ear.n; p.n !== ear; p = p.n) triangles.push(ear.i, p.i, p.n.i);
             }
-
             break;
         }
     }
 }
 
-// check whether a polygon node forms a valid ear with adjacent nodes
 function isEar(ear) {
-    const a = ear.prev,
-        b = ear,
-        c = ear.next;
-
-    if (area(a, b, c) >= 0) return false; // reflex, can't be an ear
-
-    // now make sure we don't have other points inside the potential ear
+    const a = ear.p, b = ear, c = ear.n;
+    if (area(a, b, c) >= 0) return false;
     const ax = a.x, bx = b.x, cx = c.x, ay = a.y, by = b.y, cy = c.y;
-
-    // triangle bbox
-    const x0 = Math.min(ax, bx, cx),
-        y0 = Math.min(ay, by, cy),
-        x1 = Math.max(ax, bx, cx),
-        y1 = Math.max(ay, by, cy);
-
-    let p = c.next;
+    const x0 = min(ax, bx, cx), y0 = min(ay, by, cy), x1 = max(ax, bx, cx), y1 = max(ay, by, cy);
+    let p = c.n;
     while (p !== a) {
         if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 &&
-            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) &&
-            area(p.prev, p, p.next) >= 0) return false;
-        p = p.next;
+            !(ax === p.x && ay === p.y) &&
+            (cx - p.x) * (ay - p.y) >= (ax - p.x) * (cy - p.y) &&
+            (ax - p.x) * (by - p.y) >= (bx - p.x) * (ay - p.y) &&
+            (bx - p.x) * (cy - p.y) >= (cx - p.x) * (by - p.y) &&
+            area(p.p, p, p.n) >= 0) return false;
+        p = p.n;
     }
-
     return true;
 }
 
-// go through all polygon nodes and cure small local self-intersections
 function cureLocalIntersections(start, triangles) {
     let p = start;
     do {
-        const a = p.prev,
-            b = p.next.next;
-
-        if (!equals(a, b) && intersects(a, p, p.next, b) && locallyInside(a, b) && locallyInside(b, a)) {
-
+        const a = p.p, b = p.n.n;
+        if (!equals(a, b) && intersects(a, p, p.n, b) && locallyInside(a, b) && locallyInside(b, a)) {
             triangles.push(a.i, p.i, b.i);
-
-            // remove two nodes involved
             removeNode(p);
-            removeNode(p.next);
-
+            removeNode(p.n);
             p = start = b;
         }
-        p = p.next;
+        p = p.n;
     } while (p !== start);
-
     return filterPoints(p);
 }
 
-// try splitting polygon into two and triangulate them independently
-function splitEarcut(start, triangles) {
-    // look for a valid diagonal that divides the polygon into two
-    let a = start;
-    do {
-        let b = a.next.next;
-        while (b !== a.prev) {
-            if (a.i !== b.i && isValidDiagonal(a, b)) {
-                // split the polygon in two by the diagonal
-                let c = splitPolygon(a, b);
+const area = (p, q, r) => (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
+const equals = (a, b) => a.x === b.x && a.y === b.y;
+const sign = n => n > 0 ? 1 : n < 0 ? -1 : 0;
+const onSegment = (p, q, r) => q.x <= max(p.x, r.x) && q.x >= min(p.x, r.x) && q.y <= max(p.y, r.y) && q.y >= min(p.y, r.y);
 
-                // filter colinear points around the cuts
-                a = filterPoints(a, a.next);
-                c = filterPoints(c, c.next);
-
-                // run earcut on each half
-                earcutLinked(a, triangles, 0);
-                earcutLinked(c, triangles, 0);
-                return;
-            }
-            b = b.next;
-        }
-        a = a.next;
-    } while (a !== start);
-}
-
-function pointInTriangle(ax, ay, bx, by, cx, cy, px, py) {
-    return (cx - px) * (ay - py) >= (ax - px) * (cy - py) &&
-           (ax - px) * (by - py) >= (bx - px) * (ay - py) &&
-           (bx - px) * (cy - py) >= (cx - px) * (by - py);
-}
-
-// check if a point lies within a convex triangle but false if its equal to the first point of the triangle
-function pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, px, py) {
-    return !(ax === px && ay === py) && pointInTriangle(ax, ay, bx, by, cx, cy, px, py);
-}
-
-// check if a diagonal between two polygon nodes is valid (lies in polygon interior)
-function isValidDiagonal(a, b) {
-    return a.next.i !== b.i && a.prev.i !== b.i && !intersectsPolygon(a, b) && // doesn't intersect other edges
-           (locallyInside(a, b) && locallyInside(b, a) && middleInside(a, b) && // locally visible
-            (area(a.prev, a, b.prev) || area(a, b.prev, b)) || // does not create opposite-facing sectors
-            equals(a, b) && area(a.prev, a, a.next) > 0 && area(b.prev, b, b.next) > 0); // special zero-length case
-}
-
-// signed area of a triangle
-function area(p, q, r) {
-    return (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
-}
-
-// check if two points are equal
-function equals(p1, p2) {
-    return p1.x === p2.x && p1.y === p2.y;
-}
-
-// check if two segments intersect
 function intersects(p1, q1, p2, q2) {
-    const o1 = sign(area(p1, q1, p2));
-    const o2 = sign(area(p1, q1, q2));
-    const o3 = sign(area(p2, q2, p1));
-    const o4 = sign(area(p2, q2, q1));
-
-    if (o1 !== o2 && o3 !== o4) return true; // general case
-
-    if (o1 === 0 && onSegment(p1, p2, q1)) return true; // p1, q1 and p2 are collinear and p2 lies on p1q1
-    if (o2 === 0 && onSegment(p1, q2, q1)) return true; // p1, q1 and q2 are collinear and q2 lies on p1q1
-    if (o3 === 0 && onSegment(p2, p1, q2)) return true; // p2, q2 and p1 are collinear and p1 lies on p2q2
-    if (o4 === 0 && onSegment(p2, q1, q2)) return true; // p2, q2 and q1 are collinear and q1 lies on p2q2
-
-    return false;
+    const o1 = sign(area(p1, q1, p2)), o2 = sign(area(p1, q1, q2)), o3 = sign(area(p2, q2, p1)), o4 = sign(area(p2, q2, q1));
+    return (o1 !== o2 && o3 !== o4) ||
+        (!o1 && onSegment(p1, p2, q1)) || (!o2 && onSegment(p1, q2, q1)) ||
+        (!o3 && onSegment(p2, p1, q2)) || (!o4 && onSegment(p2, q1, q2));
 }
 
-// for collinear points p, q, r, check if point q lies on segment pr
-function onSegment(p, q, r) {
-    return q.x <= Math.max(p.x, r.x) && q.x >= Math.min(p.x, r.x) && q.y <= Math.max(p.y, r.y) && q.y >= Math.min(p.y, r.y);
-}
+const locallyInside = (a, b) => area(a.p, a, a.n) < 0 ?
+    area(a, b, a.n) >= 0 && area(a, a.p, b) >= 0 :
+    area(a, b, a.p) < 0 || area(a, a.n, b) < 0;
 
-function sign(num) {
-    return num > 0 ? 1 : num < 0 ? -1 : 0;
-}
-
-// check if a polygon diagonal intersects any polygon segments
-function intersectsPolygon(a, b) {
-    let p = a;
-    do {
-        if (p.i !== a.i && p.next.i !== a.i && p.i !== b.i && p.next.i !== b.i &&
-                intersects(p, p.next, a, b)) return true;
-        p = p.next;
-    } while (p !== a);
-
-    return false;
-}
-
-// check if a polygon diagonal is locally inside the polygon
-function locallyInside(a, b) {
-    return area(a.prev, a, a.next) < 0 ?
-        area(a, b, a.next) >= 0 && area(a, a.prev, b) >= 0 :
-        area(a, b, a.prev) < 0 || area(a, a.next, b) < 0;
-}
-
-// check if the middle point of a polygon diagonal is inside the polygon
-function middleInside(a, b) {
-    let p = a;
-    let inside = false;
-    const px = (a.x + b.x) / 2;
-    const py = (a.y + b.y) / 2;
-    do {
-        if (((p.y > py) !== (p.next.y > py)) && p.next.y !== p.y &&
-                (px < (p.next.x - p.x) * (py - p.y) / (p.next.y - p.y) + p.x))
-            inside = !inside;
-        p = p.next;
-    } while (p !== a);
-
-    return inside;
-}
-
-// link two polygon vertices with a bridge; if the vertices belong to the same ring, it splits polygon into two;
-// if one belongs to the outer ring and another to a hole, it merges it into a single ring
-function splitPolygon(a, b) {
-    const a2 = createNode(a.i, a.x, a.y),
-        b2 = createNode(b.i, b.x, b.y),
-        an = a.next,
-        bp = b.prev;
-
-    a.next = b;
-    b.prev = a;
-
-    a2.next = an;
-    an.prev = a2;
-
-    b2.next = a2;
-    a2.prev = b2;
-
-    bp.next = b2;
-    b2.prev = bp;
-
-    return b2;
-}
-
-// create a node and optionally link it with previous one (in a circular doubly linked list)
 function insertNode(i, x, y, last) {
     const p = createNode(i, x, y);
-
-    if (!last) {
-        p.prev = p;
-        p.next = p;
-
-    } else {
-        p.next = last.next;
-        p.prev = last;
-        last.next.prev = p;
-        last.next = p;
-    }
+    if (!last) p.p = p.n = p;
+    else { p.n = last.n; p.p = last; last.n.p = p; last.n = p; }
     return p;
 }
 
-function removeNode(p) {
-    p.next.prev = p.prev;
-    p.prev.next = p.next;
-
-}
-
-function createNode(i, x, y) {
-    return {
-        i, // vertex index in coordinates array
-        x, y, // vertex coordinates
-        prev: null, // previous and next vertex nodes in a polygon ring
-        next: null
-    };
-}
+const removeNode = p => { p.n.p = p.p; p.p.n = p.n; };
+const createNode = (i, x, y) => ({ i, x, y, p: null, n: null });
 
 // return a percentage difference between the polygon area and its triangulation area;
 // used to verify correctness of triangulation

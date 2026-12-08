@@ -37,7 +37,9 @@ const styles = new Map(catalog.archetypes.filter(archetype => archetype.status !
   const roof = nodes.find(node => node.name === 'roof');
   assert.ok(roof?.translation?.[1] === 1 && roof.extras?.scaleY === false &&
     Number.isFinite(roof.extras.roofH) && roof.extras.roofH >= 0, `Invalid roof contract for ${archetype.id}`);
-  return [archetype.id, { kind: archetype.kind, facade: Buffer.from(swatch.slice(1), 'hex'), roof: roofs[roofType], height: roof.extras.roofH }];
+  return [archetype.id, { kind: archetype.kind, compound: archetype.modelSpec?.body === 'compound',
+    residual: archetype.status === 'ready' && archetype.activatedAdditional > 0,
+    facade: Buffer.from(swatch.slice(1), 'hex'), roof: roofs[roofType], height: roof.extras.roofH }];
 }));
 
 const source = read(manifest.hlod.file);
@@ -62,7 +64,7 @@ function candidates(chunk, bytes, file) {
   const sourceHash = sha256(bytes);
   const index = archive.chunks[file];
   assert.ok(index?.chunkSha256 === sourceHash.toString('hex') && index.count === chunk.buildings.length, `Stale archetype index: ${file}`);
-  assert.ok(data.toString('ascii', 0, 4) === 'ARCH' && data.readUInt16LE(4) === 1 &&
+  assert.ok(data.toString('ascii', 0, 4) === 'ARCH' && data.readUInt16LE(4) === 2 &&
     data.readUInt16LE(6) === 48 && data.readInt16LE(8) === chunk.tx && data.readInt16LE(10) === chunk.tz &&
     data.readUInt16LE(14) === chunk.buildings.length && data.subarray(16, 48).equals(sourceHash), `Stale instance file: ${file}`);
   assert.equal(data.length, 48 + 28 * data.readUInt16LE(12), file);
@@ -70,8 +72,10 @@ function candidates(chunk, bytes, file) {
   let previous = -1;
   for (let offset = 48; offset < data.length; offset += 28) {
     const id = data.readUInt16LE(offset + 24), i = data.readUInt16LE(offset + 26);
-    assert.ok(i > previous && i < ids.length && styles.get(id)?.kind === chunk.buildings[i].k &&
-      assignments[index.offset + i] === id, `Invalid instance record: ${file}:${i}`);
+    const style = styles.get(id), primary = assignments[index.offset + i];
+    assert.ok(i > previous && i < ids.length && style &&
+      (style.compound ? styles.get(primary)?.kind === chunk.buildings[i].k : style.kind === chunk.buildings[i].k) &&
+      (primary === id || (style.residual && (style.compound || styles.get(primary)?.kind === style.kind))), `Invalid instance record: ${file}:${i}`);
     ids[i] = id;
     previous = i;
   }

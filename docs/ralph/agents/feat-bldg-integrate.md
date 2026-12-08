@@ -2746,3 +2746,231 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 | 10 c65 | bldg-c | 외형 변경(한옥 골목 면 무창) | gw 동만 변경, Mid 불변(onRoad 없음), 컷 |
 | 11 a33 | bldg-a | 외형 변경(한옥 기와 담·1조각 담 허용) + a31 합본 | civic 항목 변화가 gw 동 주변만인지(4지점 이상 항목 집합 비교), 새 담 조각 충돌체에 `w`·`bx = b` 들어가는지, 기와 띠 지붕선·도로 침범 0 |
 - 공통: 적용 후 perf 게이트(상향 가드 기준), 바이트(예상 total 약 408,959B·워커 15,788B)는 통합 브랜치에서 리드가 재측정.
+
+## A5ca perf 'Avatar geometry/texture leak' 간헐 실패 — 원인 2개 특정 + v3 패치 (기준 main e693789d = c34946f2와 src 동일, 커밋 안 함)
+
+**결론: 아바타 누수 아님. 두 스냅샷 사이에 "이미 있던 것이 처음 GPU에 올라가는" 시점 차이 2종.** `renderer.info.memory`는 geometry를 첫 렌더 때, 텍스처를 첫 업로드 때 센다. 테스트(수정 안 함)는 렌더 → settleStreaming → memAvatar1 → 아바타 4회 → tick(4)·렌더 → memAvatar2 순서.
+
+계측 방법: 게이트 사본(`.agent-shots/a5ca/perf-a5ca.mjs`, 테스트 원본 무변경)에서 memAvatar1 직후 `addEventListener('dispose')`를 가로채 두 스냅샷 사이 처음 등록된 geometry/텍스처와 소유 객체를 출력.
+
+| 원인 | 증거(실패 회차) | 기전 | 수정 |
+|---|---|---|---|
+| ① geometry 146→148 | 추가 2개 = `Mesh < Group < chunk-streamer`(정점 22,796·948, Mid 청크 벽+1). shot 직후 inFlight 8·queued 24, 아바타 렌더 때 8·19·4 | `shot()`이 시작 링만 기다리고 끝남 → 아바타 구간의 settleStreaming이 청크 수십 개 커밋, 그중 시야 안 것이 렌더 없이 memAvatar1을 지나 다음 렌더에 등록 | `shot()` 끝에 스트리밍 정지 대기 |
+| ② texture 54→55 | 추가 = 2×1500 DataTexture, 소유 = 전봇대 InstancedMesh(`Mesh < Scene`, count 7, 스냅샷1에 이미 존재). 아바타 뼈 텍스처 16×16 9개는 새 9개 등록·옛 9개 해제로 상쇄 | `setMorphAt(0)`이 만든 morph DataTexture는 version 0 → warm 첫 렌더에 바인딩만 되고 업로드 안 됨. 첫 배치(rebuild, 프레임 예산) 때 `needsUpdate` → 그 뒤 렌더에서 첫 업로드(+1). 배치가 스냅샷 사이에 끝나면 실패 | 생성 직후 `needsUpdate = true`(warm 첫 렌더에 업로드 — A5o 의도대로) |
+
+경과: v1(대기 조건 3큐) → geometry 해결, texture 2/3 실패. v2(+signQueue·pendingDisposals, 리드 배치 perf 중) → texture 1/3 실패. 계측 5회 중 실패 회차에서 범인 = 전봇대 morph 텍스처(간판 캔버스 아님).
+
+**최종 v3 패치**
+- `.agent-shots/a5ca/a5ca-shot-settle-v3.patch`: 깨끗한 c34946f2에 적용. 내용:
+  - `src/main.js` `shot()`: 끝에 정지 대기를 넣음. 매 반복 `streamer.update(강제)`(지연 간판 복구 요청은 update에서만 나감) → `flushCommits(0)`. inFlight·queued·commitQueueLen·signQueue·pendingDisposals·signFetching 모두 0을 연속 2회 보면 끝. 실제 경과 8초 상한(`performance.now`), 상한에 걸리면 반환값에 `settled: false`. Q23 P1·P2 반영.
+  - `src/streamer.js` `stats().zeroHitch.signFetching`: 다운로드 중 지연 간판 수.
+  - `src/street-props.js:142` `setMorphAt(0, mo).morphTexture.needsUpdate = true`.
+- `.agent-shots/a5ca/a5ca-v2-to-v3.patch`: v2가 이미 들어간 현재 작업 트리용 증분. `git apply --check` 통과.
+- perf-static(같은 계산): totalJS 409,059 / 409,600B(여유 541B, v3 전체 +약 280B), 워커 15,795B(무변경), entry 43,818B, bootJS 219,287B. audit-conflicts 0. 워커 무변경이라 worker-geometry 생략.
+- 전체 perf: 정책에 따라 리드 push 배치 1회. v3 자체는 계측 사본으로 아직 안 돌림 — 그 1회가 텍스처로 떨어지면 재확인.
+
+**같은 판정·상수·변수를 공유하는 다른 기능**
+- `__game.shot()` 호출처: `scripts/audit-streetview.mjs`(거리뷰 대조 — 촬영당 최대 8초 늘 수 있음, 대신 미완 스트리밍 촬영 없음), perf 게이트의 세스나 이륙·거리뷰 촬영 단계(draw call 측정 `callsShot` — v1에서 124, 상한 220), CLAUDE.md §4 콘솔 사용. 반환값 필드 `settled` 추가(기존 필드 불변).
+- `stats()` 소비처: perf 게이트 `streamingIdle`(새 필드 안 읽음), HUD/디버그. `signFetching`은 근접 청크 수만큼 순회(촬영·stats 호출 때만).
+- morph `needsUpdate` 한 줄 공용부: 전봇대(`tr`, 1500행)·골목 화분(`tub`, 2000행)·동 번호(`mo` 11개, 800행) 세 레이어 모두 생성 직후 첫 렌더에 업로드(전엔 첫 배치 뒤). 텍스처 수·VRAM 총량은 같고 업로드 시점만 앞당김. 렌더 결과 불변(rebuild가 다시 needsUpdate).
+- 별건(A5by): 같은 계측에서 락 아래 비행은 cpuMax 0.6ms·스파이크 0(v1 fix-2). 이전 스파이크는 머신 부하 영향.
+
+## A5cb A5ca v3를 origin/main 5b6e7de2 기준으로 재작성 + 축약 짝 (사본, 커밋 안 함)
+
+5b6e7de2에는 v2만 들어 있다(`settled`·morph `needsUpdate` 없음). v2→v3 증분을 그대로 얹으면 totalJS +69B → 409,659B로 가드 초과(여유 10B). v3 루프를 줄이고 출력 동일 축약을 짝으로 붙였다.
+
+- 패치: `.agent-shots/a5ca/a5cb-v3-on-5b6e7de2.patch`. 5b6e7de2에 `git apply --check` 통과. main.js·streamer.js·street-props.js, +14/−21줄.
+- **v3 본체**(동작은 A5ca v3와 같음):
+  - `shot()` 정지 대기 루프를 짧게 씀. 6개 큐 개수의 합이 0인 상태를 연속 2회 보면 끝. 실제 경과 8초 상한, 반환 `settled: settled > 1`.
+  - `stats().zeroHitch.signFetching`.
+  - 전봇대 등 morph 텍스처 `needsUpdate`.
+- **축약 짝**(출력 동일): `stats()`에서 저장소 어디서도 안 읽는 필드 제거.
+  - 제거한 필드: `hlodMasked`, `hlodVisible`, `zeroHitch.maxUploadBytesCap`, `zeroHitch.p50CommitMs`, `activeJobs`, `zeroHitch.lastUploadBytes`.
+  - 읽는 곳이 없어 같이 지움: 변수 `lastUploadBytes`(대입·리셋만 있었음), HLOD `maskedCount` 카운터와 getter(위 두 필드만 썼음).
+  - 확인 범위: src·tests·scripts 전역 grep. stats 전체 객체는 테스트 오류 메시지 JSON과 `environment.js` `latestPerf.chunks`에만 쓰이고, 이 이름들을 읽는 곳은 없다.
+- 바이트(perf-static):
+
+  | | 값 |
+  |---|---:|
+  | 5b6e7de2 기준 | 409,590B |
+  | 패치 후 totalJS | 409,591B / 409,600B (여유 9B) |
+  | 부위별: v3 루프·반환 | +30B (v2 대비) |
+  | 부위별: signFetching | +21B |
+  | 부위별: needsUpdate | +6B |
+  | 부위별: 축약 | 약 −56B |
+  | 워커 | 15,702B (무변경) |
+
+  audit-conflicts 0. 워커 무변경.
+- 같은 판정·상수·변수를 공유하는 다른 기능: A5ca 목록과 같다. 추가로 HLOD `setChunkMasked`·`isChunkMasked`는 카운터만 빠지고 마스킹 동작은 무변경. perf 게이트가 읽는 stats 필드(`maxActiveJobs`·`terrainCached`·`abortedFetches`·`maxUploadBytes`·`p95CommitMs` 등)는 유지.
+- 전체 perf: 메인 스레드 런타임 변경이라 리드 push 배치에서 1회.
+
+## A5cc B71 짝 축약 — zero-hitch 죽은 코드 제거 −504B (기준 5b6e7de2 + A5cb, 사본, 커밋 안 함)
+
+- 패치: `.agent-shots/a5cc-shrink.patch`. `src/zero-hitch.js`만, −107줄. A5cb와 파일이 겹치지 않아 5b6e7de2에 단독으로도, A5cb와 함께도 `git apply --check` 통과.
+- 제거한 것:
+  - `zeroHitch.createCommitScheduler`(74줄, 옛 커밋 스케줄러 — 지금은 streamer `flushCommits`가 대신함), `zeroHitch.scoreChunk`, `zeroHitch.chunkInFrustum`(scoreChunk만 썼음).
+  - 이 셋만 쓰던 `_box`·`_minV`·`_maxV`.
+  - 반환 객체의 세 항목.
+- 출력 동일 근거:
+  - src·tests·scripts 전역 `grep -w` 결과, 세 이름은 zero-hitch.js 안의 정의·반환 객체에만 있다. 외부 호출, 구조분해, 테스트 사용 모두 없음.
+  - perf-budget이 zero-hitch를 언급하는 곳은 boot 청크 파일명 필터(212행)와 로그 문자열뿐이다. `zeroHitch.info`·`initTexture`·`prewarmShaders`·`updateLabels`·`cullChunkDetails`·`updateFrustum`·`disposeObject3D`·`createPlaceLabels`는 유지.
+  - `updateFrustum`이 계산하는 `_frustum`·`_camPos`는 라벨(updateLabels)이 계속 사용.
+- 바이트(perf-static): 5b6e7de2+A5cb 409,591B → **409,087B (−504B, 여유 513B)**. 워커 15,702B 무변경. audit-conflicts 0. 워커 무변경이라 worker-geometry 생략.
+- 같은 판정·상수·변수를 공유하는 다른 기능: `updateFrustum`/`_frustum`(라벨 시야 판정, streamer 2124행 호출)은 무변경. `CHUNK_SIZE`는 `cullChunkDetails`가 계속 사용. streamer의 자체 청크 점수·프레임 예산 커밋은 원래 이 함수들을 쓰지 않았다.
+- 검토했지만 넣지 않은 후보:
+  - streamer `disposePbrTextures`(외부 사용 0, 약 50줄): 금지 영역인 streamer 텍스처 코드라 제외. 리드 승인 시 추가 축약 가능.
+  - `arch()` 진단: ARCH 루프 영역이라 제외.
+  - `__game`의 미사용 멤버 16개(ensureFleet 등): 다른 에이전트 임시 스크립트·콘솔에서 쓸 수 있고 gzip 절감도 작아 제외.
+  - `isLowSpec` 람다 5중복 통합: 약 15B 예상, 보류.
+- 실수 기록: zero-hitch 단위 테스트를 찾으려던 루프가 `tests/perf-budget.mjs`를 perf-run.sh·락 없이 한 번 실행했다. 즉시 rc=1로 끝났고(브라우저 단계 전 종료로 보임) 남은 프로세스는 없다. 재실행하지 않았다.
+
+## A5cd main의 기존 실패 2건 원인 (기준 ac01bc96, 임시 작업트리, 커밋 안 함) — 둘 다 병합에서 생긴 것, 리드 결정 필요
+
+### ① `tests/regress-rooftops.mjs` 51행 `assert.equal(piloti?.pil, true)` — 원인 = 코드(B47 해시 변경과 main QA-1 테스트의 병합 조합)
+- 테스트(main `06fd86ad` QA-1)는 고정 좌표의 k=2·12m 건물 하나(중심 115,25)가 필로티로 뽑힌다고 가정한다. 필로티 선택은 해시라서, 해시가 바뀌면 다른 건물이 뽑힌다.
+- 우리 B47(`9729d539`)이 필로티 해시를 `r → r2`로 바꿨다. 외벽색 floor(r·9)과의 결합을 없애려는 변경이었다. main에는 B47이 없어서 통과했고, 병합(5e0ba290) 이후 실패한다.
+- 실증(ac01bc96 사본): 필로티 줄의 `r2`만 `r`로 되돌리면 rc=0, HEAD는 rc=1.
+- `r2`는 필로티만 쓰지 않는다. `procGlass`(유리 판정)·`tv0`(톤)·상업 길가 면(`r2 > 0.8`)과 공유하므로 `r2` 자체를 바꾸면 안 된다.
+- 리드 결정지:
+  - (A) B47의 필로티 해시만 되돌림. `.agent-shots/a5cd/optA-revert-b47-piloti.patch`, 1줄, 워커 +1B(여유 139B). 테스트는 통과하지만 B46이 발견한 필로티↔외벽색 결합이 돌아오고, 시내 필로티 선택이 B47 이전으로 바뀐다(출력 변경).
+  - (B) B47 유지 + 테스트 픽스처 수정. 고정 건물 대신 필로티가 뽑히는 건물을 찾게 하는 방식이며, 테스트 수정이라 사용자 승인이 필요하다.
+  - (C) 픽스처가 뽑히도록 다른 해시를 고르는 방법: 테스트에 맞춘 조정이라 권하지 않는다.
+  - 권고: (B). B47의 의도(색 분리)를 지키고, 테스트가 특정 해시값에 묶인 결함을 고친다.
+
+### ② `scripts/style-hlod.mjs --check` 'HLOD styling is stale' — 원인 = 데이터(C60 결정의 결과)
+- 시점: 입력 파일(hlod.bin·아키타입 카탈로그·arch-map·models/arch·스크립트·manifest)이 바뀐 first-parent 커밋을 모두 검사했다.
+
+  | 커밋 | 결과 | 비고 |
+  |---|---|---|
+  | main de625302 | 통과 | |
+  | 5e0ba290 (병합) | 실패 | 처음 실패 |
+  | b55d7e50 | 실패 | |
+  | 1a0b2f3a (다른 루프의 아키타입 40종) | 실패 | |
+
+- 병합에서 C60 결정에 따라 hlod.bin을 우리 것(21,745블록, C29·C30b 재굽기)으로 채택했고, main의 ARCH-1b 스타일 스크립트는 다시 적용하지 않았다. 그래서 스크립트 기준으로는 stale이다.
+- 재적용 영향(ac01bc96 사본에서 실행):
+  - 21,745블록 중 아키타입 블록 **3,833개**(17.6%)가 바뀐다. 나머지 17,912개는 변화 0.
+  - 평균 RGB 차 30/26/19, 높이는 평균 +3.9m·최대 11.4m(아키타입 지붕 높이 반영).
+  - 파일 크기는 같다(521,892B). 재적용 후 `--check` 통과.
+- 리드 결정지:
+  - (A) 재적용 채택. 결과 파일은 `.agent-shots/a5cd/hlod-restyled.bin`(md5 6c8544e8…, 현재 87649e75…). ARCH 치환 건물의 Mid 아키타입 GLB와 원거리 블록의 색·지붕 높이가 맞아서 Mid→Far 팝이 줄 것으로 예상하지만 촬영 대조는 하지 않았다. C29 HLOD_DIM 색 맞춤은 이 3,833개에서 아키타입 견본색으로 덮인다.
+  - (B) C60 결정 유지. `--check`는 기존 실패로 남는다(스크립트는 테스트가 아니라 내가 고치지 않음).
+  - 권고: 원거리 한 컷 대조(gpu-a, 아키타입 밀집 지역) 뒤 (A). 대조 없이 넣는다면 원거리 외관 변경으로 DECISIONS에 기록.
+- 같은 판정·상수·변수를 공유하는 다른 기능: ①의 `r2` 공유처는 위에 적었고, (A)는 필로티 줄만 바꾼다. ②는 hlod.bin 데이터만 바꾸며 코드는 무변경이다. HLOD를 읽는 곳은 streamer HLOD 마스킹(블록 순서·개수 불변이라 영향 없음)과 C31 부분 업로드 범위다.
+- 검증 범위: node 테스트·스크립트만 돌렸다. 빌드는 (A)①의 perf-static 측정 1회. 브라우저와 perf는 돌리지 않았다. 임시 작업트리 2개는 정리했다.
+- 리드 결정 후속: ①은 사용자 승인 필요로 BLOCKED, 손대지 않음. ②는 대조 후 결정하기로 해 대조 재료를 3b601657 기준으로 준비했다(gpu-a 전달용).
+  - 재적용 결과는 ac01bc96 때와 같다(md5 6c8544e8…, 3,833블록). 파일은 `.agent-shots/a5cd/hlod-restyled-3b601657.bin`.
+  - `.agent-shots/a5cd/before`·`after`: 3b601657 빌드 두 개. `diff -rq`로 확인한 차이는 `chunks/hlod.bin` 하나뿐이다.
+  - `.agent-shots/a5cd/shots.json`: 바뀐 블록이 가장 많은 1km 칸 중 서로 4km 이상 떨어진 3곳을 골랐다.
+
+    | 시점 | 군집 중심 (x, z) | 바뀐 블록 | 평균 높이 변화 |
+    |---|---|---:|---:|
+    | arch-1 | 3327, −5443 | 50 | +4.3m |
+    | arch-2 | 4471, 7571 | 47 | +3.2m |
+    | arch-3 | −6492, 4302 | 44 | +4.0m |
+
+    카메라는 군집 남쪽 2.75km·서쪽 0.6km, eye 180m, pitch −4°, fov 60, heading 12.3°, snap 0이다. 군집이 near/mid 반경 2400m 밖이라 HLOD로 보인다. 바뀐 블록은 시내에 고르게 퍼져 있다(1km 칸당 최대 50개).
+- 3e8e7332 재확인(재생성 안 함, 리드 요청).
+  - `hlod.bin`은 변화 없음(md5 87649e75…).
+  - 스타일 입력은 바뀌었다. ARCH 루프 `9ea4801f`·`1f7875d4`에서 잔여 아키타입 10종(21~30)이 활성화됐다: `building-archetypes.json`, `models/arch/21~30.glb`·`atlas.json`, `style-hlod.mjs`(잔여 아키타입 허용 `residual`), `chunk-format.js`, manifest.
+  - `style-hlod --check`는 여전히 실패(stale).
+  - 지금 재적용하면 **4,349블록**이 바뀐다(3b601657 때 3,833 → +516). 평균 RGB 차 29.8/26.7/20.2, 높이는 평균 +3.61m·최대 11.4m.
+  - 결과: `.agent-shots/a5cd/hlod-restyled-3b601657.bin`과 before/after 빌드는 옛 입력 기준이다. 채택이 결정되면 3e8e7332(또는 그때 main)에서 다시 생성해야 한다. gpu-a 대조는 같은 종류의 변화라 판단 근거로는 유효하지만, 새로 추가되는 516블록은 컷에 없다.
+- 리드 결정: ②는 ARCH 루프 몫으로 보류(입력이 계속 바뀜).
+
+## A5cf GitHub 'Quality Gate CI' 실패 원인 판정 (감시만 — 코드 수정·재실행·push 없음)
+
+**결론:** main CI의 마지막 통과는 695472d0(01:46)이다. 그 뒤 실패는 원인이 둘이다.
+- 하나는 **우리 병합의 워커 증가**다. 이미 해소됐다.
+- 다른 하나는 **CI 러너에서 SENTINEL-08b 비행 1.8ms 판정**이다. 우리 병합 전 main에서도 실패했고, 지금도 남아 있다.
+
+| 구간(커밋) | 실패 단계 | 수치 | 판정 |
+|---|---|---|---|
+| 1051516d·63694013·de625302 (01:51~03:46, 우리 병합 전 main: qa-2·arch-cluster·도로 수정) | 브라우저 perf·SENTINEL-08b | 비행 최대 5.3·2.1ms 등, 워커 14.8~15.0KB(통과) | 우리 것 아님 — main 자체 |
+| 85b17e90·e693789d(07:31, 우리 병합) ~ 1b8f5da0·…·ac01bc96·3b601657·db648756·dd9b2876(arch-cluster 병합) | 번들 단계 `chunk-worker JS >= 15KB gzip` | 워커 15.3~15.4KB | **우리 병합 원인** — 로컬 가드는 사용자 승인으로 15.5KB로 올렸지만 CI 워크플로의 <15KB는 그대로였다. 이 단계에서 멈춰 뒤의 perf는 실행되지 않음 |
+| 3e8e7332 (48070478702) | 브라우저 perf·SENTINEL-08b | 워커 **14.9KB(통과)**, 비행 다리 2.3·1.5·3.0ms(스파이크 taskCpu 6.46ms, gc 0) | 병합 전 main과 같은 유형. 러너 부하 성격의 한 태스크 CPU 스파이크 |
+| 48069111308 (dd9b2876) | 워커 15.4KB | — | 직전 실행과 같은 워커 원인. 3e8e7332의 비행 실패와는 원인이 다름 |
+
+- 근거: 각 실행의 `gh run view --log-failed`. 번들 단계 로그 `{ entryKB, workerKB, bootKB, initMB }`와 Assertion 줄로 판정.
+- 남은 일:
+  - SENTINEL-08b는 A5by 계측상 커밋 단계 자체 비용이 작다(병합본 다리당 2.5~3ms 합). 실패 프레임은 단일 태스크 CPU 스파이크라 CI 러너 성능에 좌우된다. 로컬 락 아래에서는 0.6ms·스파이크 0이었다.
+  - 코드로 줄일지, CI 판정(재시도·러너)을 바꿀지는 리드·사용자 결정이다. 테스트·가드 수정은 금지라 손대지 않았다.
+- 진행 중이라 결과가 나오면 추가할 실행: ba164ce8(48073243785), 5f997ee6, c65281df, f75649f3, 2344c5b6(48079337440).
+- 추가 결과: b3fedcaf(48075460373, 다른 루프의 arch-cluster 병합)도 SENTINEL-08b로 실패했다. 첫 다리 최대 14.8ms. 같은 유형이고 우리 배치와 무관하다.
+- 추가 결과: 5f997ee6(48073712745, origin/main 병합)도 SENTINEL-08b로 실패했다. 첫 다리 최대 4.3ms. 같은 유형이다.
+- 추가 결과(나머지 넷):
+  - ba164ce8(48073243785): SENTINEL-08b로 실패. 첫 다리 최대 0.9ms이고, 1.8ms 초과는 뒤 다리에서 났다.
+  - **c65281df(48076343204): 통과.** 695472d0 이후 첫 통과다. 다른 루프의 arch-models 병합이고, 우리 B73·C78·C79가 들어간 ba164ce8 이후 커밋이다.
+  - f75649f3(48078508700): SENTINEL-08b로 실패. 첫 다리 최대 7.3ms, p95 3ms.
+  - 2344c5b6(48079337440, 우리 B74·B75·C80b·C81b): SENTINEL-08b로 실패. 첫 다리 최대 3.2ms.
+- 판정: 워커 원인은 해소됐다. 남은 실패는 모두 같은 비행 판정이다. 같은 계열 커밋(c65281df)이 통과하고 바로 다음 병합(f75649f3)이 7.3ms로 실패하는 것으로 보아, 코드 차이보다 러너 부하에 좌우되는 간헐 실패로 본다(통과·실패가 섞임).
+- 추가 결과(다음 셋, 모두 SENTINEL-08b 실패 — 다른 단계는 전부 통과):
+  - d97fe6e0(48085824685, origin/main 병합): 첫 다리 최대 2.9ms.
+  - d72c298e(48087291965, 다른 루프의 arch-9 병합): 첫 다리 최대 4.7ms.
+  - 0dd9f881(48088265416, 우리 A38b·B76b·C82~C87): 첫 다리 최대 2.1ms, p95 1.8ms. 워커 14.4KB로 15KB 미만이다.
+- 추가 결과(다음 다섯):
+  - 214adf43(48095007127, korean-character-pack 병합): SENTINEL-08b 실패, 최대 3.2ms.
+  - 85d32f37(48096721426, auto-3d-assets-2 병합): SENTINEL-08b 실패, 최대 2.7ms.
+  - 7cf71915(48099687574, 우리 B80 보류·rooftops stats() 제거): **다른 판정** `Chunk geometry leak: 170 -> 171`(perf-budget.mjs:1116). 한 번만 났다. A5ca의 '첫 렌더 시점' 계수 흔들림과 같은 종류인지는 미확인이다. 다음 두 실행은 이 판정 전에 멈춰 재현 여부를 알 수 없다.
+  - **1471db90(48100778562, 우리 A42·A40·B80·C94b)·24863c5c(48104548505, 이를 포함한 병합): 실제 런타임 오류.** perf 단계 Playwright `page.evaluate`가 `ReferenceError: rnd is not defined`로 중단됐다.
+
+### A5cf-1 [important] A42 `rnd` 재수출이 로컬 바인딩을 만들지 않음 — 1471db90 런타임 오류
+- 위치: `src/rooftop-props.js:18`. A42가 `export function rnd(…)`를 `export { rnd } from './streamer.js'`로 바꿨다.
+- 원인: `export … from`은 재수출만 하고 이 모듈 안에 `rnd` 이름을 만들지 않는다. 같은 파일 39행 `placeRooftopSteps`의 `hr = (a, c) => rnd(…)`가 호출될 때 ReferenceError가 난다. 이 파일에서 import하는 `civic-props.js:14`·`wall-units.js:13`은 정상이다(모듈 밖 import는 재수출로 해결됨).
+- 재현(로컬, 1471db90): `import('src/rooftop-props.js')` 후 `placeRooftop({ coll: [b], bAt: () => [b], H: () => 0 })`(b = 12m 사각 건물, top 15) → `ReferenceError: rnd is not defined`. 스크립트: `/tmp/claude-1000/s/311455680839/scratchpad/rnd-repro.mjs`.
+- 로컬 게이트가 못 잡은 이유: build는 통과한다(번들러가 잡지 않음). regress-push-props·data-contracts는 `src/props/rooftop-props.js`(다른 파일)만 import하고, `src/rooftop-props.js`의 `placeRooftopSteps`를 부르는 테스트가 없다. 브라우저 perf에서만 드러난다.
+- 수정안(리드·작성자 판단, 내가 코드는 고치지 않음):
+  - 18행을 `import { rnd } from './streamer.js'; export { rnd };`로 바꾼다. 출력은 A42 전과 같고, 바이트는 몇 B 늘어난다(totalJS 여유 57B 안).
+  - 또는 civic-props·wall-units가 `rnd`를 `./streamer.js`에서 직접 import하고, rooftop-props는 `import { rnd } from './streamer.js'`만 둔다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: `rnd`를 쓰는 rooftop 계산(옥상 화분·대야·평상 등 `placeRooftopSteps` 전체), civic-props(정자·게양대 등)·wall-units(실외기·방범창 Q 해시)의 `rnd` import 경로. 같은 `export … from` 형식인 `fleet/index.js:9`·`traffic/index.js:5·7·8`은 로컬 사용이 없어 문제없다.
+
+## A5cg 리뷰 — ba164ce8(B73·C78·C79)·2344c5b6(B74·B75·C80b·C81b) BLDG diff, 버그 관점 (코드 수정 없음)
+
+범위: `git show ba164ce8`·`git show 2344c5b6`의 `src/chunk-worker.js`·`civic-props.js`·`alley-pots.js`·`props/rooftop-props.js`·`wall-units.js`·`scripts/build-playgrounds.mjs`.
+결론: **important 없음, nit 3 + pre_existing 1.** 실행 재현이 아니라 코드 경로 추론이다(아래 재현 조건 참고).
+
+| # | 등급 | 위치 | 결함 | 재현 조건 |
+|---|---|---|---|---|
+| 1 | nit | `civic-props.js` B74 스탠드 + `main.js:914` | 주석은 "최고 단 1.8m < 옥상 착지 기록 2m"라고 한다. 하지만 윗면 = 9표본 **최고** 지반 + 1.8이고, 빌드 허용 지반 범위는 0.6m까지다. 그래서 낮은 쪽에서 `roof − terrain`이 최대 2.4m가 되어 `> 2`를 넘는다 → 스탠드 3단 착지가 옥상 착지로 기록된다(콤보·도장·물탱크·야경 판정) | 스탠드 자리 지반 범위가 0.2~0.6m인 운동장에서, 지반이 낮은 끝 쪽 2단에서 3단으로 점프 착지(`wasAir` 참). 2·3단 사이는 0.3m라 걸어 오르면 기록되지 않고, 점프 착지일 때만 |
+| 2 | nit | `alley-pots.js` B75 | 종량제 봉투 더미는 무리 중심에서 로컬 X 1.65~2.15m까지 나간다. 바닥 검사는 X 2.2로 넓혔지만, 상가 띠(출입구) 생략 검사 `sAt(x, z)… segD < 1.5`는 중심 기준 1.5m 그대로다. 원래 무리 끝 1.4m에 맞춘 여유라, 대야 무리에서는 봉투가 상가 띠 앞에 놓일 수 있다 | 같은 외벽에서 상가 띠 선분이 대야 무리 중심으로부터 1.5~2.2m 떨어진 경우(봉투 쪽 +X 방향) |
+| 3 | nit | `props/rooftop-props.js` C80b `pw` | 주석은 "워커 무창 측벽과 같은 판정"이라고 한다. 하지만 탐침이 `coll.roofAt`(모든 충돌체: 골목 담 `w`, 정류장 캐노피, 소품 충돌체 등)이고, 워커 `inB`는 같은 청크의 건물 풋프린트만 본다. 이웃 건물이 아닌 담·캐노피가 2·4m 점에 걸리면, 워커가 창을 그린 면도 +99점으로 밀린다. 현관 수는 그대로이고 다른 면으로 옮겨질 뿐이라 영향은 작다 | 다세대 외벽에서 25%·75% 지점 바깥 2m(또는 4m)가 둘 다 담 충돌체(두께 0.19m) 안인 경우 — 담 선이 외벽에서 1.9~2.1m(또는 3.9~4.1m)일 때 |
+| 4 | pre_existing | `main.js` 낙하산 착지(882행) | 낙하산 착지 경로는 `recordRoofLanding`에 `> 2` 문턱이 없다(914행 일반 착지에만 있음). B73 조회대(윗면 지반 + 1.2~1.8)·B74 스탠드는 새로 생긴 착지 가능 상자라, 낙하산으로 내리면 옥상 착지로 기록된다 | 낙하산 하강 중 학교 조회대·스탠드 위를 통과. 담·캐노피 등 기존 충돌체도 같다(기존 동작) |
+
+확인했고 문제 없는 것(같은 판정을 공유하는 기능 포함):
+- C78·C79 `pw`(워커 `inB`·`ep` 정의가 사용보다 앞섬, 468·371행)·`sideWall` 재사용: 출력이 C77b와 같다.
+- wall-units `inAny` 범위: 3×3 이웃이라 워커보다 넓다(주석대로 창 있는 면에서 방범창이 빠질 수는 있어도 빈 벽에 남지는 않음). 워커 `inB`에만 있고 메인 충돌체에 없는 건 정류장 캐노피 동(405행 `continue`)뿐 — 드물어 제외.
+- B73·B74 빌드 `rangeAt` 중심·축이 런타임 `at(p, k)`·`rect4` 9표본과 같다. 비트 연산 우선순위(`a | (b) << 1`) 정상. 옛 행(6번째 없음)은 `n & 1`·`n & 2`가 0이라 배치한다.
+- B74 스탠드는 골대(|k| ≤ 3.8, |g| > 7)·조회대(p 0±3)·게양대(p 5~7.9)와 겹치지 않는다.
+- C81b `hit(dep)`는 옛 앞 가림 루프와 같은 점·순서다. `sz`는 `best`와 함께만 정해져 `undefined`가 생기지 않는다. `put` 기본값(sx·sy·sz = 1) 호환.
+- NaN: alley-pots `y !== y` 검사 유지. 스탠드·조회대 `Mmax`/`Mmin(...Q)`는 F가 free일 때만 배열이라 빈 배열이 없다.
+
+## A5ch 로컬 게이트가 못 잡는 BLDG 경로 목록 (코드 수정 없음 · 24863c5c + 리드 A5cf-1 수정 작업본 기준)
+
+방법:
+- 브라우저를 쓰지 않는 node 테스트 17개(perf-budget·asset-audit 제외, worker-geometry-check는 기본 청크 범위)를 `NODE_V8_COVERAGE`로 돌렸다. 모두 rc=0이다.
+- 프로세스별 커버리지를 합쳐 `[BLDG` 표식이 있는 `src` 파일마다 '한 번도 불리지 않은 이름 있는 함수'를 뽑았다.
+- 도구: `.agent-shots/a5ch/cov-report.mjs`(gitignore 폴더).
+
+### 1. 어떤 node 테스트도 로드하지 않는 메인 스레드 BLDG 모듈 (A5cf-1과 같은 사각지대)
+`src/alley-pots.js` · `src/apt-numbers.js` · `src/civic-props.js` · `src/projecting-signs.js` · `src/rooftop-props.js` · `src/sidewalk-boards.js` · `src/street-poles.js` · `src/street-props.js` · `src/street-props-bundle.js` · `src/wall-units.js` (그리고 `main.js`·`world.js`·`subway.js`)
+- regress-push-props·data-contracts가 import하는 것은 `src/props/rooftop-props.js`(다른 파일)이고, 거기서 이 모듈들로 가는 경로가 없다. regress-rooftops·regress-playgrounds는 워커·빌드 스크립트 쪽만 검사한다.
+- 결과: 위 모듈의 배치 계산(`place*Steps`)에서 나는 ReferenceError·TypeError·NaN은 build를 통과하고, CI 브라우저 perf에서만 드러난다. 그 사이 push될 수 있다.
+
+### 2. 보강 도구(제안): `.agent-shots/a5ch/smoke-bldg.mjs`
+- `node .agent-shots/a5ch/smoke-bldg.mjs $PWD [시드 수=20]`. 가짜 청크(0,0)를 만든다: 골목 c5·큰길 c2·c4 세로길, 그 양쪽에 k 1·2·3·4·6·7·9, 높이 4~45m, 간격 0.2~8m, 오목형 20%, 필로티·한옥(gw)·박공 지붕 일부. 경사 지형, 도로 메시(groundIndex용), 상가 띠 사각, 운동장 한 행(생략 비트 0~3)을 넣는다.
+- 이 위에서 7개 모듈의 `place*Steps`와 `placePoles`를 끝까지 돌리고 예외를 모은다. three는 지오메트리 객체만 쓰고 브라우저는 필요 없다. 30시드에 약 수 초 걸린다.
+- 검증:
+  - 1471db90의 `src`(git archive)에서 돌리면 `rooftop: ReferenceError: rnd is not defined @ rooftop-props.js:39` ×30으로 **A5cf-1을 잡는다.**
+  - 현재 작업본(리드 수정 포함)에서는 오류 0이다. 30시드 출력 수: pots 292 · numbers 12 · civic 504 · signs 1135 · rooftop 507 · boards 271 · units 13948 · poles 894.
+- 테스트 파일로 넣을지(예: `tests/smoke-bldg-props.mjs`), perf:quick·batch.sh 단계에 붙일지는 리드 결정이다. 테스트·가드 추가는 내 권한 밖이라 넣지 않았다.
+
+### 3. 보강 도구로도 여전히 안 불리는 경로 (남은 사각지대)
+| 경로 | 왜 안 불리나 | 위험 |
+|---|---|---|
+| 각 모듈 `create*`(createAlleyPots·createCivicProps·createWallUnits·createProjectingSigns·createSidewalkBoards·createAptNumbers·createStreetPoles·createRooftopProps(src/)·createStreetProps) + `build*Geometry`(buildPotGeometry·buildSignGeometry·buildUnitGeometry·rooftop buildGeometry)·`mergeParts` | scene·streamer·청크 스케줄러(`warm`·`gridIndex`·`frameEnd`·`late`)가 있어야 함 | 높음: B75 봉투처럼 지오메트리 부품 추가가 여기에 들어가며, C82가 mock streamer(`root`)에서 터진 곳도 이 층이다 |
+| `src/props/rooftop-props.js` `placeFacade`(C80b·C81b 빌라 현관 면 역할·깊이 축소)·`inRect` | regress-push-props의 가짜 세계에 플레이어 260m 안의 h ≥ 6.5 건물이 없음 | 중간: A5cg에서 리뷰한 C80b·C81b가 실행 검사 없이 push됨 |
+| `src/chunk-worker.js` `buildPlatformCanopy` | 청크 12,−28 특정 승강장만(404·405행 좌표 조건), 기본 청크 목록에 없음 | 낮음: `--all` 기준선에는 들어감 |
+| `src/chunk-worker.js` `ew`(576행, `dm` 외벽 장식 띠) | 기본 청크 범위에 해당 동이 없음. batch.sh ⑥의 `--all --baseline`에서는 실행됨 | 낮음 |
+| `streamer.js` 텍스처·지형 개요·시차 내부(`windowTexture`·`setParallaxNight` 등) | 캔버스·WebGL 필요 | 금지 영역(재질·셰이더·텍스처) — 목록만 |
+
+- 같은 판정·상수·변수를 공유하는 다른 기능: 이 목록은 검사 범위만 다루고 코드는 바꾸지 않아 출력 영향이 없다. smoke 도구는 `street-props.js`의 `run`·`gridSteps`·`roadIndex`를 런타임과 같은 방식으로 써서 색인을 만든다.

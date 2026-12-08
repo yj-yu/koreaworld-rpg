@@ -260,6 +260,11 @@ console.log(
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
+if (process.argv.includes('--static-only')) {
+  console.log('[PASS] Quick pre-push performance checks (no browser run)');
+  process.exit(0);
+}
+
 // 4) dist/ 실브라우저 WebGL + Web Worker 스트리밍 검증
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -977,7 +982,7 @@ with sync_playwright() as p:
         }
 
         return {
-            heroNearLoaded: (g.landmarks?.entries || []).filter(e => e.nearLoaded).map(e => e.id),
+            heroNearLoaded: (g.landmarks?.entries || []).filter(e => e.nearLoaded || e.nearFetched).map(e => e.id),
             heroNearTotal: (g.landmarks?.entries || []).length,
             stats: s0,
             perf: perf0,
@@ -1079,7 +1084,7 @@ try {
   assert.ok(report.callsLotte <= BUDGET.maxDrawCalls, `Lotte Tower draw calls ${report.callsLotte} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.greenhouseCalls < BUDGET.maxDrawCalls, `Greenhouse draw calls ${report.greenhouseCalls} exceeded budget`);
   // [SENTINEL-08] 히어로 빌더는 근접한 랜드마크만 내려받는다 (방문한 곳의 청크만 로드, 전체 일괄 로드 금지)
-  // (Resource Timing 버퍼는 250건 상한이라 청크·텍스처에 밀려 누락되므로 매니저의 nearLoaded 상태로 판정)
+  // (Resource Timing 버퍼는 250건 상한이라 청크·텍스처에 밀려 누락되므로 매니저의 nearLoaded·nearFetched(A14 LRU 해제 후에도 유지) 상태로 판정)
   const heroLoaded = report.heroNearLoaded || [];
   assert.ok(heroLoaded.includes('lotte-tower'), `lotte-tower hero builder not loaded on approach: ${heroLoaded.join(', ')}`);
   assert.ok(heroLoaded.length < report.heroNearTotal, `All ${report.heroNearTotal} hero builders loaded — proximity lazy loading broken`);
@@ -1113,7 +1118,8 @@ try {
   assert.ok(report.avatarPresets >= 8 && report.avatarParts >= 80, `Expected >=8 presets and >=80 parts, got ${report.avatarPresets}/${report.avatarParts}`);
   assert.ok(report.avatarWalkClip === 'walk' || report.avatarWalkClip === 'run', `Expected walk/run clip, got ${report.avatarWalkClip}`);
   assert.ok(report.wardrobeOpened && report.wardrobeClosed, 'Avatar wardrobe toggle failed');
-  assert.equal(report.memAvatar2.geometries, report.memAvatar1.geometries, `Avatar geometry leak: ${report.memAvatar1.geometries} -> ${report.memAvatar2.geometries}`);
+  // 월드 스트리밍도 이 카운터에 반영되므로 감소는 누수로 간주하지 않는다.
+  assert.ok(report.memAvatar2.geometries <= report.memAvatar1.geometries, `Geometry growth during avatar swaps: ${report.memAvatar1.geometries} -> ${report.memAvatar2.geometries}`);
   assert.equal(report.memAvatar2.textures, report.memAvatar1.textures, `Avatar texture leak: ${report.memAvatar1.textures} -> ${report.memAvatar2.textures}`);
   assert.ok(report.trafficStats.activeBuses >= 6 && report.trafficStats.activeCars >= 10 && report.trafficStats.lights >= 10, `T23 traffic insufficient: ${JSON.stringify(report.trafficStats)}`);
   assert.ok(report.maxTrafficMove > 2, `T23 traffic vehicles did not move: max=${report.maxTrafficMove}m`);

@@ -32,9 +32,6 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const _projMat = new THREE.Matrix4();
   const _lastProjMat = new THREE.Matrix4();
   const _frustum = new THREE.Frustum();
-  const _box = new THREE.Box3();
-  const _minV = new THREE.Vector3();
-  const _maxV = new THREE.Vector3();
   const _camPos = new THREE.Vector3();
   let frustumReady = false;
 
@@ -54,107 +51,6 @@ export function createZeroHitch({ renderer, scene, camera }) {
     }
     _camPos.copy(cam.position);
     return _frustum;
-  }
-
-  function chunkInFrustum(tx, tz) {
-    if (!frustumReady) return true;
-    const x0 = tx * CHUNK_SIZE;
-    const z0 = tz * CHUNK_SIZE;
-    _minV.set(x0, -80, z0);
-    _maxV.set(x0 + CHUNK_SIZE, 680, z0 + CHUNK_SIZE);
-    _box.set(_minV, _maxV);
-    return _frustum.intersectsBox(_box);
-  }
-
-  function scoreChunk(tx, tz, pos, vel, dNow, dLook) {
-    const dist = dNow < dLook ? dNow : dLook;
-    const inFrustum = chunkInFrustum(tx, tz);
-    let aheadBoost = 0;
-    if (vel) {
-      const spd = Math.hypot(vel.x, vel.z);
-      if (spd > 0.5) {
-        const cx = tx * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        const cz = tz * CHUNK_SIZE + CHUNK_SIZE * 0.5;
-        const dx = cx - pos.x;
-        const dz = cz - pos.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const dot = (dx * vel.x + dz * vel.z) / (len * spd);
-        if (dot > 0) aheadBoost = dot * Math.min(280, spd * 6);
-      }
-    }
-    const priority = dist - (inFrustum ? 420 : 0) - aheadBoost;
-    return { dist, inFrustum, priority };
-  }
-
-  function createCommitScheduler(commitFn, defaultBudgetMs = 1.8) {
-    const pending = new Map();
-    let lastCommitMs = 0;
-    let lastCommitted = 0;
-    let totalCommitted = 0;
-    let overBudgetFrames = 0;
-
-    function enqueue(item) {
-      pending.set(item.key, item);
-    }
-
-    function cancel(key) {
-      pending.delete(key);
-    }
-
-    function clear() {
-      pending.clear();
-    }
-
-    function flush(budgetMs = defaultBudgetMs) {
-      if (pending.size === 0) {
-        lastCommitMs = 0;
-        lastCommitted = 0;
-        return 0;
-      }
-      const t0 = performance.now();
-      let committed = 0;
-      while (pending.size > 0) {
-        let bestKey = null;
-        let bestItem = null;
-        let bestPri = Infinity;
-        for (const [k, item] of pending) {
-          if (item.priority < bestPri) {
-            bestPri = item.priority;
-            bestKey = k;
-            bestItem = item;
-          }
-        }
-        if (!bestItem) break;
-        pending.delete(bestKey);
-        commitFn(bestItem);
-        committed++;
-        totalCommitted++;
-        const elapsed = performance.now() - t0;
-        if (elapsed >= budgetMs) {
-          if (elapsed > budgetMs * 1.5 && budgetMs < 100) overBudgetFrames++;
-          break;
-        }
-      }
-      lastCommitMs = +(performance.now() - t0).toFixed(2);
-      lastCommitted = committed;
-      return committed;
-    }
-
-    return {
-      enqueue,
-      cancel,
-      clear,
-      flush,
-      stats() {
-        return {
-          commitQueue: pending.size,
-          lastCommitMs,
-          lastCommitted,
-          totalCommitted,
-          overBudgetFrames,
-        };
-      },
-    };
   }
 
   let prewarmMs = 0;
@@ -369,9 +265,6 @@ export function createZeroHitch({ renderer, scene, camera }) {
 
   return {
     updateFrustum,
-    chunkInFrustum,
-    scoreChunk,
-    createCommitScheduler,
     prewarmShaders,
     initTexture,
     createPlaceLabels,

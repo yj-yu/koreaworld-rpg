@@ -42,4 +42,17 @@ assert.equal(instanceFootprintIoU({ ...candidate(0, 0), w: 2, d: 1 }, full, 8), 
 assert.equal(instanceFootprintIoU(candidate(4, 0), full, 8), 0);
 const notched = [-2, -1, 2, -1, 2, 0, 0, 0, 0, 1, -2, 1];
 assert.equal(instanceFootprintIoU(candidate(0, 0), notched, 6), 0.75);
+// The upper-right notch is empty. A rejected piece must leave the index unchanged.
+const pieces = [[0, 1, 0, 0.5], [0, 0.5, 0.5, 1]];
+const notchRoad = { c: 4, w: 0.2, flags: 0, pts: [0.5, 0.5, 1.5, 0.5] };
+const compound = createInstanceSafety([]);
+compound.addRoad(notchRoad);
+assert.equal(compound.assess(candidate(0, 0)), 'road');
+assert.equal(compound.assess(candidate(0, 0), pieces), null);
+assert.equal(compound.assess({ ...candidate(-1, 0.5, 1), w: 0.5, d: 0.5 }), 'building');
+assert.equal(compound.assess({ ...candidate(1, 0.8, 2), w: 0.5, d: 0.2 }), null);
+const atomic = createInstanceSafety([]);
+atomic.addBuilding(rectangle(-1.5, 0.4, -0.5, 0.7), 3);
+assert.equal(atomic.assess(candidate(0, 0), pieces), 'building');
+assert.equal(atomic.assess({ ...candidate(1, -0.5, 4), w: 0.5, d: 0.5 }), null);
 console.log('[PASS] ARCH-4 road corridors, landmark perimeters and replacement overlap');

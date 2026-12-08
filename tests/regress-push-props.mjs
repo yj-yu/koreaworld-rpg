@@ -10,6 +10,9 @@ const fileGroups = [
   ['highway-gantry', 'curve-chevron', 'road-delineator'],
   ['seoul-bollard-fence', 'seoul-hydrant', 'seoul-tree-grate', 'ddareungi-station'],
   ['park-pavilion', 'park-bench-lamp', 'apt-gate', 'villa-stair-entry'],
+  ['seoul-convenience-front', 'seoul-rooftop-sign', 'seoul-subway-totem', 'seoul-crosswalk-shade'],
+  ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-vent-grate', 'seoul-signal-box', 'seoul-postbox'],
+  ['hanriver-railing', 'hanriver-shade-pergola', 'hanriver-ramen-kiosk'],
 ];
 const names = fileGroups.flat();
 const pts = [[-70, 0], [70, 0], [140, 40]];
@@ -35,6 +38,11 @@ try {
       const { lat, lon, kz } = manifest.origin;
       const center = [lat - 60 / kz, lon];
       return Response.json([{ c: center, p: [], b: [[...center, 0]] }]);
+    }
+    if (path === 'data/hanriver-parks.json') {
+      const { lat, lon, kx, kz } = manifest.origin;
+      const pt = (x, z, yaw = 0) => [lat - z / kz, lon + x / kx, yaw];
+      return Response.json([{ id: 'test-han', name: '테스트 한강공원', c: [lat + 60 / kz, lon], r: [pt(-20, -60)], g: [pt(0, -60)], k: [pt(20, -60)] }]);
     }
     if (path.endsWith('.glb')) {
       const data = await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url));
@@ -64,6 +72,13 @@ try {
   assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), 'guardrail blocks movement');
   assert.ok(scene.getObjectByName('park-bench-lamp').visible);
   assert.ok(coll.push({ x: -.28, z: 59.9 }, .3, .5), 'park bench blocks movement');
+  for (const name of ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-postbox', 'hanriver-railing', 'hanriver-shade-pergola', 'hanriver-ramen-kiosk']) {
+    const m = scene.getObjectByName(name);
+    assert.ok(m.count > 0 && m.visible, `${name} should place cleanly`);
+    m.getMatrixAt(0, matrix);
+    origin.set(0, 0, 0).applyMatrix4(matrix);
+    assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), `${name} blocks movement`);
+  }
   for (let i = 0; i < 4; i++) props.update(1, { x: 170 * (i % 2), z: 0 }, 'night');
   assert.equal(scene.children.length, names.length, 'rebuild reuses instance batches');
   assert.ok(scene.children.every(mesh => mesh.count <= 200 && mesh.visible === (mesh.count > 0)));
