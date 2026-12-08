@@ -221,6 +221,7 @@ let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let busStopsReal = null;
 let rooftopsReal = null, rooftopsPromise = null;
+let racingReal = null, racingPromise = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -323,7 +324,9 @@ const mobileProxy = {
 async function ensureFleet() {
   if (fleetReal) return fleetReal;
   if (!fleetPromise) {
-    fleetPromise = import('./fleet/index.js').then(({ createFleetManager }) => {
+    fleetPromise = import('./fleet/index.js').then(({ createFleetManager, setFleetSpecs, setFleetDetails }) => {
+      setFleetSpecs(worldStatic.fleetSpecs);
+      setFleetDetails(worldStatic.fleetDetails);
       fleetReal = createFleetManager({
         scene, st, coll, heightAt, clampWorld, onToast: toast,
         onModeChange: act => { if (act === 'summon') toggleCar(true); },
@@ -339,7 +342,8 @@ async function ensureFleet() {
 async function ensureAvatar() {
   if (avatarReal) return avatarReal;
   if (!avatarPromise) {
-    avatarPromise = import('./avatar/index.js').then(({ createAvatarManager }) => {
+    avatarPromise = import('./avatar/index.js').then(({ createAvatarManager, setAvatarUi }) => {
+      setAvatarUi(worldStatic.avatarUi);
       avatarReal = createAvatarManager({
         st, camera, coll, skins,
         getPerson: () => person,
@@ -357,9 +361,11 @@ async function ensureAvatar() {
 async function ensureTraffic() {
   if (trafficReal) return trafficReal;
   if (!trafficPromise) {
-    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops }) => {
+    trafficPromise = import('./traffic/index.js').then(({ createTrafficManager, createStreetlights, createBusStops, setFleetSpecs, setFleetDetails }) => {
+      setFleetSpecs(worldStatic.fleetSpecs);
+      setFleetDetails(worldStatic.fleetDetails);
       trafficReal = createTrafficManager({
-        scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast,
+        scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
       });
       streetlightsReal = createStreetlights({
@@ -418,7 +424,7 @@ async function ensureQuests() {
   if (questsReal) return questsReal;
   if (!questsPromise) {
     questsPromise = import('./quests/index.js').then(({ createQuestManager, setPhotoSpots }) => {
-      setPhotoSpots(worldStatic.photoSpots);
+      setPhotoSpots(worldStatic.photoSpots, worldStatic.questStatic);
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,
@@ -493,6 +499,15 @@ async function ensureRooftops() {
   return rooftopsPromise;
 }
 
+async function ensureRacing() {
+  if (racingReal) return racingReal;
+  return (racingPromise ||= import('./racing/index.js').then(({ createRacingManager }) => (
+    racingReal = createRacingManager({
+      scene, st, env, streamer, heightAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast,
+    })
+  )));
+}
+
 function ensureAll() {
   return Promise.all([
     ensureFleet(), ensureAvatar(), ensureTraffic(), ensureRooftops(),
@@ -512,6 +527,8 @@ const landmarks = landmarksProxy;
 {
   const fb = $('fleet-btn');
   if (fb) fb.onclick = () => { ensureFleet().then(f => f.toggleGarage()); fb.blur(); };
+  const rb = $('race-btn');
+  if (rb) rb.onclick = () => { ensureRacing().then(r => r.toggleModal()); rb.blur(); };
   const qb = $('quest-btn');
   if (qb) qb.onclick = () => { ensureQuests().then(q => q.toggle()); qb.blur(); };
 }
@@ -535,6 +552,7 @@ addEventListener('keydown', e => {
       if (subway.modalOpen) subway.toggleModal(false);
       if (map.bigOpen) map.toggleBig(st);
       if (quests?.open) quests.toggle(false);
+      if (racingReal?.modalOpen) racingReal.toggleModal(false);
     }
     return;
   }
@@ -542,9 +560,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleCar();
   if (e.code === 'KeyB') traffic.toggleBusRide();
   if (e.code === 'KeyV') fleet.toggleGarage();
+  if (e.code === 'KeyY') ensureRacing().then(r => r.toggleModal());
+  if (e.code === 'KeyR' && racingReal?.handleKey(e.code)) return;
   if (e.code === 'KeyU') subway.toggleModal();
   if (e.code === 'KeyJ') quests.toggle();
-  if (e.code === 'KeyN') weather.cycleWeather();
+  if (e.code === 'KeyN' && !st.car.raceMode) weather.cycleWeather();
   if (e.code === 'KeyL') fleet.toggleSiren();
   if (e.code === 'KeyP') {
     if (st.mode === 'walk') {
@@ -568,6 +588,7 @@ addEventListener('keydown', e => {
   if (e.code === 'F3') { e.preventDefault(); env.togglePerf(); }
   if (e.code === 'KeyH') $('keys').style.display = $('keys').style.display === 'none' ? '' : 'none';
   if (e.code === 'Escape') {
+    racingReal?.handleKey(e.code);
     if (fleet.garageOpen) fleet.toggleGarage(false);
     if (map.bigOpen) map.toggleBig(st);
     if (avatar.wardrobeOpen) avatar.toggleWardrobe(false);
@@ -581,7 +602,7 @@ addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open) {
+  if (!document.pointerLockElement && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !racingReal?.modalOpen) {
     canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 });
@@ -706,25 +727,7 @@ map.onPick = (x, z) => { teleport(x, z); toast('📍 이동했어요'); };
 {
   const J = $('jump');
   J.innerHTML = '<div class="h">서울 전역 바로 가기</div>';
-  const pick = [
-    ['광화문·경복궁', null, 126.9769, 37.5735],
-    ['서울시청', null, 126.9780, 37.5662],
-    ['강남역·테헤란로', null, 127.0276, 37.4979],
-    ['여의도·IFC', null, 126.9255, 37.5248],
-    ['잠실 롯데타워', null, 127.1025, 37.5125],
-    ['남산서울타워', null, 126.9882, 37.5512],
-    ['홍대입구', null, 126.9245, 37.5572],
-    ['동대문 DDP', null, 127.0092, 37.5665],
-    ['서울역', null, 126.9707, 37.5547],
-    ['성수·서울숲', null, 127.0445, 37.5446],
-    ['반포 한강공원', null, 126.9960, 37.5105],
-    ['서울대입구역', '서울대입구'],
-    ['서울대(샤정문)', null, 126.9483, 37.4666],
-    ['서울과기대(노원)', null, 127.0769, 37.6302],
-    ['서울시립대(동대문)', null, 127.0554, 37.5834],
-    ['한국체대(송파)', null, 127.1316, 37.5177],
-  ];
-  for (const [label, name, lon, lat] of pick) {
+  for (const [label, name, lon, lat] of worldStatic.jumpSpots || []) {
     let x, z;
     if (name) { const p = manifest.places.find(q => q.name === name); if (!p) continue; x = p.x; z = p.z; }
     else { x = (lon - manifest.origin.lon) * manifest.origin.kx; z = -(lat - manifest.origin.lat) * manifest.origin.kz; }
@@ -1067,7 +1070,7 @@ function updateCamera(dt) {
   }
   if (drivingCar) {
     const kmh = Math.abs(st.car.speed) * 3.6;
-    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14;
+    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14 + (st.car.boosting ? 5 : 0);
     if (Math.abs(camera.fov - tgtFov) > 0.02) {
       camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 4.5);
       camera.updateProjectionMatrix();
@@ -1232,6 +1235,7 @@ function loop() {
   if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
   else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec);
+  racingReal?.update(dt, env.tod);
   traffic.update(dt, st.pos, st.car.pos);
   avatar.update(dt, st, fleet, velVec);
   if (st.mode === 'drive') $('spd').textContent = Math.abs(Math.round(st.car.speed * 3.6));
@@ -1261,6 +1265,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     if (st.mode === 'walk' && !traffic.riding) updateWalk(dt);
     else if (st.mode === 'fly') updateFly(dt);
     fleet.update(dt, keys, velVec);
+    racingReal?.update(dt, env.tod);
     traffic.update(dt, st.pos, st.car.pos);
     avatar.update(dt, st, fleet, velVec);
     updateCamera(dt);
@@ -1291,8 +1296,11 @@ window.__game = {
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
   get rooftops() { return rooftopsReal; },
+  get racing() { return racingReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureAll,
+  startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)),
+  stopRace: silent => racingReal?.stopRace(silent) || false,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

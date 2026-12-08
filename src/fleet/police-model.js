@@ -1,6 +1,7 @@
 // First-generation IONIQ 5 patrol car. Dimensions and wheelbase in metres.
 // Side and hood markings follow the Korean patrol livery; each door carries its own print.
 import * as THREE from '../three-ns.js';
+import { fleetExtra } from './details.js';
 const T = THREE;
 const white=0xedeeed,pearl=0xd9dfe1,blue=0x1759cd,yellow=0xffce32;
 const black=0x20252b,glass=0x43576a,chrome=0xabb1b4,silver=0x8e9599,red=0xde333d;
@@ -42,14 +43,7 @@ function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
   const L=spec.length/2,W=spec.width/2,R=.371,body=shape(),windows=shape(),axles=[-1.50,1.50];
   const slots=seatList(spec.id,spec,spec.height,W,L),doors=[];
   root.userData.wheelContact={front:1.50,rear:-1.50,track:1.66};
-  // z, outer mid-body width, shoulder height, glass/roof centre height and roof half-width.
-  const sections=[
-    [-L,.82,.968,.983,.69],[-2.16,.899,1.018,1.095,.77],[-1.85,.937,1.047,1.365,.746],
-    [-1.52,.945,1.052,1.551,.737],[-1.22,.942,1.052,1.592,.733],[-.68,.936,1.048,1.604,.746],
-    [-.08,.935,1.039,1.604,.750],[.40,.936,1.029,1.575,.744],[.66,.937,1.022,1.477,.727],
-    [1.00,.941,1.008,1.252,.758],[1.28,.945,.993,1.047,.816],[1.62,.941,.950,1.006,.825],
-    [1.98,.920,.900,.952,.803],[2.20,.891,.868,.903,.77],[L,.82,.833,.852,.74]
-  ];
+  const sections = fleetExtra.policeSections.map(([z, ...r]) => [z === -99 ? -L : z === 99 ? L : z, ...r]);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   function section(z){
     let i=1;while(i<sections.length-1&&z>sections[i][0])i++;

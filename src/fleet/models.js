@@ -9,18 +9,7 @@ const T = THREE;
 const zShuttle = u => 10 * ((u - 1) / 1022 - 0.5);
 const FleetShuttle = { gates: [[zShuttle(910), zShuttle(989)], [zShuttle(442), zShuttle(551)]], sill: 2.98 - (251 - 1) / 254 * (2.98 - 0.35), lintel: 2.98 - (39 - 1) / 254 * (2.98 - 0.35), share: () => {} };
 const trim=0x20252b, glass=0x405e70, windowEdge=0x212e39, chrome=0xb7c4c9, lamp=0xe8faff, red=0xdd323c;
-const profiles={
-  // finish, belt height, rear window base, rear roof edge, crown, front roof edge, windshield base,
-  // front/rear axle position, tyre radius, width at roof and bonnet tip height.
-  avante:[0x445eac,.67,-.76,-.43,-.09,.21,.62,.62,-.59,.343,.755,.52],
-  tucson:[0xb9afa1,.69,-.91,-.71,-.25,.29,.65,.64,-.62,.377,.80,.62],
-  grandeur:[0x583638,.63,-.80,-.47,-.09,.18,.56,.63,-.58,.355,.79,.56],
-  ray:[0x97b5aa,.57,-.96,-.88,-.20,.42,.74,.67,-.62,.276,.90,.49],
-  sorento:[0x637078,.67,-.96,-.78,-.19,.22,.55,.63,-.61,.39,.83,.62],
-  sonata:[0xb0bbc4,.655,-.83,-.43,-.14,.17,.59,.60,-.57,.35,.77,.50],
-  ioniq5police:[0xedeeed,.647,-.932,-.650,-.090,.188,.554,.6472,-.6472,.371,.784,.524],
-  bongo:[0xe1e4e2,.60,.22,.25,.47,.70,.93,.63,-.58,.325,.85,.51]
-};
+const profiles = FleetDetails.fleetExtra.profiles;
 const white=0xe5e9ec;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const colorCache=new Map();
