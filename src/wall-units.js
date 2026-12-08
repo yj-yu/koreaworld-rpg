@@ -9,7 +9,7 @@
 // 메시: 본체(0.8×0.6×0.3m) + 팬 그릴 판 + 철제 삼각 받침 2장 병합 InstancedMesh 1개(DC +1), 기본 MeshLambertMaterial(vertexColors), 셰이더 0
 // 워커 바이트 0. [B8] 배치는 생성기(건물마다 yield) — 공용부가 프레임당 3ms(저사양 2ms)까지만 진행해 큰 청크(원본 최대 13~15ms)도 여러 프레임에 나눔
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts, Mmax, Mround, Mabs, Matan2 } from './street-props.js';
+import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts, Mmax, Mround, Mabs, Matan2, Mmin } from './street-props.js';
 import { rnd } from './rooftop-props.js'; // [BLDG-A5af] 워커 건물 해시(hr)와 같은 정수 해시
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -49,6 +49,8 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
       // [BLDG-C79] 워커 면 역할(C76b·C77b)과 같은 판정: 다세대 면 25·75% 두 점 바깥 2m 또는 4m가 건물 안이면 워커가 무창 측벽으로 그림 → 그 면엔 방범창 생략(빈 벽에 뜬 창살 방지). 실외기는 측벽에도 흔해 그대로. 이 판정은 청크 경계 너머 이웃도 봐 워커(같은 청크 건물만)보다 넓음 — 창 있는 면에서 방범창이 빠질 수는 있어도 빈 벽에 남지는 않음
       const pw = Q && [2, 4].some(o => [.25, .75].every(t => inAny(xi + dx * t + nx * o, zi + dz * t + nz * o)));
       const yaw = Matan2(nx, nz);
+      // [BLDG-A37e] 워커 2~4층 가로 간판(A37, 면 가운데 최대 12m·변 끝 1.6m 안쪽, 층선 2~4 ±0.2층) 단 면(b.sg) — 그 폭(+실외기 반폭 0.45m) 안 층선 2~5 실외기 생략(간판 관통 방지, 간판 우선 — 워커 층 격자가 여기와 최대 1.1m 어긋나는 동이 있어 5까지: 전 청크 후보 칸 기준 간판과 겹침 203,763 → 0)
+      const sw = b.sg?.includes(i) && Mmin(6, L / 2 - 1.6) + 0.45;
       for (let f = 1; f < rows; f++) {
         const y = gc + f * fh + 0.05; // 본체 0.05~0.65m: 창 아래를 거의 가리지 않음
         if (facing && y < gc + 4.5) continue; // 도로 쪽 1층 상가 띠·차양 높이 피함
@@ -60,7 +62,7 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
           //   · 높이: 실외기 층선(y = 층 바닥 + 0.05) + 층고 0.22 = 창 아래(유리 v 0.28~0.77), 판 높이 층고 × 0.5. 1층은 필로티(워커 50%) 판정 바이트 때문에 이번엔 제외
           //   · s z = −1(거울): 이 항목에선 실외기 부품이 벽 속으로 접혀 안 보이고 창살(벽 뒤 −0.09 → 앞 +0.09)만 보임. 실외기 항목(s 없음)에선 창살이 벽 속
           if (f < 2 && !facing && !pw && Mround(L / Q) === bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); // [BLDG-A5af]
-          if (hash(x * 1.7 + f, z * 1.3 - f) >= p) continue;
+          if (hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝·중앙: 차도 위·다른 건물 안이면 생략
           const fx = x + nx * (0.05 + 0.3 + 0.1), fz = z + nz * (0.05 + 0.3 + 0.1), hw = 0.8 / 2 + 0.05;
           const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);

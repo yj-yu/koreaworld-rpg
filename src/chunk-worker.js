@@ -460,7 +460,7 @@ function buildChunkMesh(buf, lod, skip) {
     let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k != 1 && k != 2 && (glass || k == 3 || k == 7));
-    let per = 0, win = 0, sh = 0, q0 = DQ.length, PG; // [BLDG-A35b] PG: 이 건물의 묶인 파라펫 띠 항목(DQ 콜백이 건물별로 캡처 — 건물 고유 식별) // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수 · [FUN-06] win: 창 있는 외벽 칸 수(측벽 제외) — 야간 점등은 창별 균일 해시라 기대 점등 창 수 ∝ win×층
+    let per = 0, win = 0, sh = 0, q0 = DQ.length, PG, SG; // [BLDG-A35b] PG: 이 건물의 묶인 파라펫 띠 항목(DQ 콜백이 건물별로 캡처 — 건물 고유 식별) // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수 · [FUN-06] win: 창 있는 외벽 칸 수(측벽 제외) — 야간 점등은 창별 균일 해시라 기대 점등 창 수 ∝ win×층
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
@@ -487,6 +487,10 @@ function buildChunkMesh(buf, lod, skip) {
             for (let f = 1; f < sb; f++) wq(wallB, ...ep(f / sb - 0.18 / L, 0.03), ...ep(f / sb + 0.18 / L, 0.03), base, st - 1.1, nx, nz, 0.03, 0.03, 0.03); // [B50] 출력 동일 축약: 셔터 기둥 a·c 변수 인라인
           } else {
             quad(shopB, [[xi, b0, zi, u0, vb], [xj, b0, zj, u0 + sb, vb], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, 0, nz, ...sc);
+            // [BLDG-A39] 유리 커튼월(glass) 면엔 가로 간판 없음(gpu-a 명동 1 소견) — 비유리 저층 동(포디움 풋프린트가 따로면 그 동 포함)은 그대로. '4층 이하 유리는 허용'(rows < 5, +8B)은 전 청크 유리 면 11,760·판 35,249 중 해당 0이라 뺌(출력 같음)
+            // [BLDG-A37e] 색: 1층 띠 색 번호에서 1~6칸 건너뛰어(mod 7) 위아래 같은 색 연속 없음 · 글자 줄: 바탕이 밝으면(SIGN 3·4·5 = 노랑·아이보리·흰, c % 6 > 2 — worker-tables SIGN 순서에 묶임, 바꾸면 여기도) 짙은 회색(6), 아니면 아이보리 · 줄 길이 판 폭 35~80%, 좌·가운데·우 정렬(해시) · SG: 간판 단 면 번호 → 충돌체 sg(wall-units 실외기 배제)
+            // [BLDG-A37·A37d] 상업(k=3) 길가 면 2~4층 가로형 간판(절차적 추정 — 상호·실제 위치·글자 미사용): 건물 해시 r2 < 0.5인 동(옥상 간판틀 r2 > 0.8과 배타)의 1층 상가 띠 면마다, 위층 창 띠 사이 무창 벽(층 높이 floorA 기준 v 0.8~1.2, 창 v 0.28~0.77)에 판 한 장씩(f + 1 < rows). [A37d] 층마다 해시로 SIGN 팔레트 색, 좌우 끝을 각각 남은 반폭의 0~40% 안쪽으로(폭·위치가 층마다 다름), 판 가운데 높이 0.06층 아이보리(SIGN[4]) 가는 줄(글자 자리 — 판 폭 70%, 판보다 1cm 앞). 판 범위는 면 양끝 1.6m 이상 비운 최대 12m(돌출간판 0.9m 모서리 자리) 안, 벽에서 0.1m(detB — Near 디테일, 판·줄 정점 4씩). 그 범위의 판 앞 0.15m 선 48등분 49점이 모두 건물 밖일 때만(정확 교차 검사로 걸침 0장 확인), 판 밑면이 판 양끝·가운데 바로 앞(0.1m) 지면 + 2.6m 위일 때만(경사지 매몰·차도 위 낮은 판 방지 — 풋프린트 최고 지면 gmax 기준은 길가 성토에서 1곳 2.32m가 남아 바꿈)
+            let sa = max(1.6 / L, .5 - 6 / L), c = fl(rR(mx, mz) * 7); if (k == 3 && L > 5.2 && r2 < .5 && !glass && ![...Array(49).keys()].some(q => inB(...ep(sa + (1 - 2 * sa) * q / 48, .15))) && (SG ||= []).push(i)) for (let f = 1; f < 4 && f < rows - 1; f++) { const y = gc + (f + .8) * floorA, h = rR(mx * f, mz) * 7, a = sa + h % 1 * (.2 - sa * .4), b = 1 - sa - rR(mz, mx * f) * (.2 - sa * .4), D = b - a, g = rR(mz * f, mx) * 3, w = D * (.35 + g % 1 * .45), e = a + D * .1 + (D * .8 - w) * fl(g) / 2; y > max(...[a, b, (a + b) / 2].map(t => heightAt(...ep(t, .1)))) + 2.6 && wq(detB, ...ep(a, .1), ...ep(b, .1), y, y + .4 * floorA, nx, nz, ...lin(SIGN[c = (c + 1 + fl(h) % 6) % 7])) + wq(detB, ...ep(e, .11), ...ep(e + w, .11), y + .17 * floorA, y + .23 * floorA, nx, nz, ...lin(SIGN[c % 6 > 2 ? 6 : 4])); }
             wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0);
           }
           lo = st;
@@ -699,7 +703,7 @@ function buildChunkMesh(buf, lod, skip) {
 
 
     if (isNear) {
-      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, k, gw, proceduralFacade, pil: piloti, win: win * rows }); // [BLDG-A5i] k: 건물 용도(메인 스레드 소품 배치용) · [BLDG-C33] gw: 한옥 기와지붕(main.js 한옥 지붕 밟기) · [FUN-11] pil · [FUN-06] win · [T51] proceduralFacade
+      coll.push({ pts: P, x0, z0, x1, z1, top: top + hipRise, ridge, k, gw, proceduralFacade, pil: piloti, win: win * rows, sg: SG }); // [BLDG-A5i] k: 건물 용도(메인 스레드 소품 배치용) · [BLDG-C33] gw: 한옥 기와지붕(main.js 한옥 지붕 밟기) · [FUN-11] pil · [FUN-06] win · [T51] proceduralFacade
     }
   }
 
@@ -953,7 +957,7 @@ function buildChunkMesh(buf, lod, skip) {
     result: {
       tx: ch.tx, tz: ch.tz, lod,
       wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road: pk(roadB), water: pk(waterB),
-      line: null, archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
+      archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
   };

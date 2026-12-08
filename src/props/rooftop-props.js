@@ -3,7 +3,7 @@ import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
-const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
+const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
 const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
@@ -184,7 +184,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, 36)) continue;
               const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
-              if (y0 != null) { put(13, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
+              if (y0 != null) { put(13, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
             }
             if (ok) break;
           }
@@ -219,7 +219,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8) || !far(totems, cx, cz, 26)) continue;
               const y0 = spanH([[cx, cz], [cx + nx * .42, cz + nz * .42], [cx - nx * .42, cz - nz * .42]], .5, .45);
-              if (y0 != null) { put(20, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(tx, tz)); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
+              if (y0 != null) { put(20, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(tx, tz)); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
             }
             if (ok) break;
           }
@@ -228,7 +228,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 5.2) || !far(bikes, cx, cz, 5) || !far(vents, cx, cz, 16)) continue;
               const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, 1.22, .58), .45, .4);
-              if (y0 != null) { put(25, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); vents.push([cx, cz]); avoid.push([cx, cz]); vHit++; break; }
+              if (y0 != null) { put(25, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx, -nz)); vents.push([cx, cz]); avoid.push([cx, cz]); vHit++; break; }
             }
             if (vHit >= 2) break;
           }
@@ -237,7 +237,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 4.8) || !far(bikes, cx, cz, 5) || !far(racks, cx, cz, 28)) continue;
               const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .9, .4), .42, .14);
-              if (y0 != null) { put(22, cx, y0 + (SW_Y[s.c] || 0) - .01, cz, Math.atan2(-nx, -nz)); racks.push([cx, cz]); avoid.push([cx, cz]); rHit = 1; break; }
+              if (y0 != null) { put(22, cx, y0 + (SW_Y[s.c] || 0) - .01, cz, Matan2(-nx, -nz)); racks.push([cx, cz]); avoid.push([cx, cz]); rHit = 1; break; }
             }
             if (rHit) break;
           }
@@ -266,13 +266,13 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex);
             if (!far(shades, cx, cz, 24) || !far(avoid, cx, cz, 7) || !far(bikes, cx, cz, 6)) continue;
             const y0 = spanH(SHADE_PTS.map(([u, v]) => [cx + u, cz + v]), .45, .45);
-            if (y0 != null) { put(21, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
+            if (y0 != null) { put(21, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
           }
           if (!bHit && id2 <= 44100 && meshes[26]?.count < 200) for (const ex of [1.55, 2.2, 2.9]) {
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex + 2.2), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex + 2.2);
             if (!far(sboxes, cx, cz, 28) || !far(avoid, cx, cz, 4.2) || !far(bikes, cx, cz, 4.5)) continue;
             const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .38, .3), .45, .38);
-            if (y0 != null) { put(26, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx * s1, -nz * s1)); sboxes.push([cx, cz]); avoid.push([cx, cz]); bHit = 1; break; }
+            if (y0 != null) { put(26, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx * s1, -nz * s1)); sboxes.push([cx, cz]); avoid.push([cx, cz]); bHit = 1; break; }
           }
         }
       }
@@ -340,7 +340,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         // [BLDG-C81b] 절차적 추정: 빌라 현관(slot 17, 깊이 1.29m 모델 — 캐노피·디딤단 포함) 앞 이웃 벽이 가까우면 깊이(로컬 z)만 줄여 통로 0.9m 이상 남김(최소 0.5배).
         //   1.55m부터 0.1m씩 hit, 처음 닿는 d에서 이웃 벽까지 ≥ d − 0.1 → 배율 (d − 1)/1.29. 1.55m에서 바로 닿으면(0.5배로도 통로 부족) 그대로 1배, 2.25m까지 안 닿으면 d = 2.35 → min 1배
         // [BLDG-C85] 한옥 대문(slot 6, 모델 바깥 깊이 0.91m — 처마)도 같은 깊이 탐침: 앞 1.55~2.25m에 이웃 벽이면 깊이 (d − 1)/1.29배(대문엔 보수적 — 통로 ≥ 0.9m 넘게 남음)
-        if (Mabs(hL - hR) <= 1) { let d = 1.55; if (slot == 17 || cs || slot == 6) while (d < 2.3 && !hit(d)) d += .1; bestSc = sc; sz = d > 1.6 ? Mmin(1, (d - 1) / 1.29) : 1; best = [mx, Mmin(heightAt(mx, mz), heightAt(fx, fz), hL, hR), mz, Math.atan2(nx, nz)]; }
+        // [BLDG-C92] 절차적 추정: 한옥 대문(slot 6, 모델 y −0.45 기초 ~ 3.68) 바닥 = min(6점 최고, 6점 최저 + 0.4) — 예전 4점 최저는 북촌 경사지에서 오르막 쪽이 0.3m 넘게 묻힘 37%(793/2,145). 앞 귀 2점 추가로 기초(0.45) 아래 뜸 ≤ 0.09m. 다른 슬롯은 같은 4점 최저(출력 같음)
+        // [BLDG-C93] 빌라 현관(17, 기초 −0.40)과 다세대 편의점·차양 후보(cs — 대부분 현관으로 바뀜)도 같은 방식 + 0.35: 신림 0.3m 넘게 묻힘 680 → 197 · 뜸 ≤ 0.08(cs 0.16). o = 0이면 min(최고, 최저) = 최저(출력 같음)
+        if (Mabs(hL - hR) <= 1) { let d = 1.55; if (slot == 17 || cs || slot == 6) while (d < 2.3 && !hit(d)) d += .1; bestSc = sc; sz = d > 1.6 ? Mmin(1, (d - 1) / 1.29) : 1; const S = [heightAt(mx, mz), heightAt(fx, fz), hL, hR], o = slot == 6 ? .4 : slot == 17 || cs ? .35 : 0; o && S.push(heightAt(fx - wx, fz + wz), heightAt(fx + wx, fz - wz)); best = [mx, Mmin(Mmax(...S), Mmin(...S) + o), mz, Matan2(nx, nz)]; }
       }
       // [BLDG-C82] (다세대 편의점 정면 후보도 위 깊이 탐침 — 현관으로 바뀌면 같은 축소, 상가 띠 면에 남는 편의점(깊이 1.21m ≤ 1.29)도 통로 0.9m 보장) 다세대(q) 편의점 정면(slot 18)을 고른 면에 워커 상가 띠가 없으면(주거 벽) 같은 자리에 빌라 현관(17)으로 — 현관은 폭 1.85 < 2.75·깊이 1.29 ≤ 앞 검사 1.3m라 같은 가림·도로 검사 안. 깊이 축소(C81b)는 slot 17로 고른 경우만
       best && put(cs && !sh.has(Mround(best[0] * 5) * 1e6 + Mround(best[2] * 5)) ? 17 : slot, ...best, 1, 1, sz);
@@ -384,7 +386,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
       let uS = u1 - u0, vS = v1 - v0;
       if (vS > uS) { [uS, vS] = [vS, uS]; [ux, uz] = [-uz, ux]; }
-      const yaw = Math.atan2(-uz, ux);
+      const yaw = Matan2(-uz, ux);
 
       if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
         // 한국 아파트 단지 정문 문주 (apt-gate, slot 16): 도심 역사핵 외부 주거·단지 도로변 배치, >=45m 간격
@@ -409,7 +411,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
                   if (!far(gates, gx, gz, 45) || !far(avoid, gx, gz, 9.5) || !far(bikes, gx, gz, 7.5)) continue;
                   const pts = [-3.85, 0, 3.85].flatMap(u => [-.95, .95].map(v => [gx + tx * u + nx * v, gz + tz * u + nz * v]));
                   const y0 = spanH(pts, .85, .55);
-                  if (y0 != null) { put(16, gx, y0 + (ex <= (bestS.c <= 1 ? 4.5 : 3.5) ? (SW_Y[bestS.c] || 0) : 0), gz, Math.atan2(-nx, -nz)); gates.push([gx, gz]); placed = 1; break; }
+                  if (y0 != null) { put(16, gx, y0 + (ex <= (bestS.c <= 1 ? 4.5 : 3.5) ? (SW_Y[bestS.c] || 0) : 0), gz, Matan2(-nx, -nz)); gates.push([gx, gz]); placed = 1; break; }
                 }
                 if (placed) break;
               }
@@ -450,7 +452,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (!allSegs.some(o => {
           const odx = o.bx - o.ax, odz = o.bz - o.az, oL = Mhypot(odx, odz) || 1;
           return Mabs((o.ax + o.bx) * .5 - mx) < 48 && Mabs((o.az + o.bz) * .5 - mz) < 48 && Mabs((tx * odx + tz * odz) / oL) < .72 && segD(mx, mz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 11;
-        })) { put(7, mx, Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), mz, Math.atan2(tx, tz), (w.w + 2.4) / 21, 1, 1); gantries.push([mx, mz]); }
+        })) { put(7, mx, Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), mz, Matan2(tx, tz), (w.w + 2.4) / 21, 1, 1); gantries.push([mx, mz]); }
       }
       {
         let acc = 0, nF = 11, nH = 28, nG = 14;
@@ -471,7 +473,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const nx = tz * s, nz = -tx * s, fx = qx + nx * (hw + .55), fz = qz + nz * (hw + .55);
               if (!far(fences, fx, fz, 15) || !far(bikes, fx, fz, 4.5) || !far(gates, fx, fz, 6) || !far(avoid, fx, fz, 5.5)) continue;
               const y0 = spanH([[fx, fz], [fx - tx * 1.55, fz - tz * 1.55], [fx + tx * 1.55, fz + tz * 1.55]], .38, .55);
-              if (y0 != null) { put(10, fx, y0 + lift, fz, Math.atan2(-nx, -nz)); fences.push([fx, fz]); }
+              if (y0 != null) { put(10, fx, y0 + lift, fz, Matan2(-nx, -nz)); fences.push([fx, fz]); }
             }
           }
           if (w.w >= 10 && meshes[11]?.count < 200) for (; nH <= acc + L; nH += 78) {
@@ -479,7 +481,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             if (d2(qx, qz, px, pz) > 48400) continue;
             const s = (((qx * .1 + qz * .1) | 0) & 1) ? 1 : -1, nx = tz * s, nz = -tx * s, hx = qx + nx * (hw + 1.05), hz = qz + nz * (hw + 1.05);
             if (far(hyds, hx, hz, 70) && far(bikes, hx, hz, 4.2) && far(fences, hx, hz, 2.2) && far(gates, hx, hz, 5.5) && far(avoid, hx, hz, 5.5) && !blk(hx, hz, 2) && clearR(hx, hz, .62)) {
-              put(11, hx, heightAt(hx, hz) + lift, hz, Math.atan2(-nx, -nz)); hyds.push([hx, hz]);
+              put(11, hx, heightAt(hx, hz) + lift, hz, Matan2(-nx, -nz)); hyds.push([hx, hz]);
             }
           }
           if (w.w >= 14 && meshes[12]?.count < 200) for (; nG <= acc + L; nG += 20) {
@@ -489,7 +491,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const nx = tz * s, nz = -tx * s, gx = qx + nx * (hw + 1.45), gz = qz + nz * (hw + 1.45);
               if (!far(grates, gx, gz, 17) || !far(bikes, gx, gz, 4.5) || !far(hyds, gx, gz, 2.2) || !far(fences, gx, gz, 2.2) || !far(gates, gx, gz, 6) || !far(avoid, gx, gz, 5.5)) continue;
               const y0 = spanH(GR_PTS.map(([u, v]) => [gx + tx * u + nx * v, gz + tz * u + nz * v]), .34, .14, 1);
-              if (y0 != null) { put(12, gx, y0 + lift, gz, Math.atan2(-nx, -nz)); grates.push([gx, gz]); }
+              if (y0 != null) { put(12, gx, y0 + lift, gz, Matan2(-nx, -nz)); grates.push([gx, gz]); }
             }
           }
           for (const k of kit) if (w.w >= k[2] && w.w <= k[3] && meshes[k[0]]?.count < 200) for (; k[5] <= acc + L; k[5] += k[6]) {
@@ -500,7 +502,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const nx = tz * s, nz = -tx * s, cx = qx + nx * (hw + k[8]), cz = qz + nz * (hw + k[8]);
               if (!far(k[1], cx, cz, k[7]) || !far(avoid, cx, cz, 4.5) || !far(bikes, cx, cz, 4.5) || !far(fences, cx, cz, 2.2) || !far(hyds, cx, cz, 2.5) || !far(grates, cx, cz, 2.2) || !far(gates, cx, cz, 5.5)) continue;
               const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, k[9], k[10]), .42, k[11]);
-              if (y0 != null) { put(k[0], cx, y0 + lift + k[12], cz, Math.atan2(-nx, -nz)); k[1].push([cx, cz]); avoid.push([cx, cz]); if (!k[13]) break; }
+              if (y0 != null) { put(k[0], cx, y0 + lift + k[12], cz, Matan2(-nx, -nz)); k[1].push([cx, cz]); avoid.push([cx, cz]); if (!k[13]) break; }
             }
           }
           acc += L;
@@ -520,7 +522,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         ox /= oL; oz /= oL;
         const cx = x1 + ox * (hw + 1), cz = z1 + oz * (hw + 1);
         if (meshes[8]?.count < 200 && far(chevs, cx, cz, 12) && clearR(cx, cz, .65)) {
-          put(8, cx, heightAt(cx, cz), cz, Math.atan2(ux * .78 + vx * .22, uz * .78 + vz * .22)); chevs.push([cx, cz]);
+          put(8, cx, heightAt(cx, cz), cz, Matan2(ux * .78 + vx * .22, uz * .78 + vz * .22)); chevs.push([cx, cz]);
         }
         if (w.w >= 10 && meshes[9]?.count < 200 && lB >= 6.5) {
           const mx = (x1 + x2) * .5, mz = (z1 + z2) * .5, bx = (x2 - x1) / lB, bz = (z2 - z1) / lB;
@@ -528,7 +530,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
           if (rx * ox + rz * oz < 0) { rx = -rx; rz = -rz; }
           const gx = mx + rx * (hw + .85), gz = mz + rz * (hw + .85);
           if (far(rails, gx, gz, 6.4) && clearR(gx, gz, .55) && clearR(gx - bx * 2.8, gz - bz * 2.8, .55) && clearR(gx + bx * 2.8, gz + bz * 2.8, .55)) {
-            put(9, gx, Mmin(heightAt(gx, gz), heightAt(gx - bx * 2.8, gz - bz * 2.8), heightAt(gx + bx * 2.8, gz + bz * 2.8)), gz, Math.atan2(-rx, -rz)); rails.push([gx, gz]);
+            put(9, gx, Mmin(heightAt(gx, gz), heightAt(gx - bx * 2.8, gz - bz * 2.8), heightAt(gx + bx * 2.8, gz + bz * 2.8)), gz, Matan2(-rx, -rz)); rails.push([gx, gz]);
           }
         }
       }
