@@ -1,10 +1,12 @@
 // Web Worker: 500m 바이너리 청크 & 1000m 타일형 DEM 오프스레드 지오메트리 빌더 (Zero-copy Transferable · 무의존 경량 코어)
 import earcut from './earcut.js';
 import {
-  CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview,
+  CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeChunk, decodeTerrainTile,
   BFLAG_FILL, BFLAG_GLASS, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
-  ROOF_PALETTE, unpackRoofIndex, COVER_COL, groundMottle,
+  unpackRoofIndex, COVER_COL, groundMottle,
 } from './chunk-format.js';
+// [JS-DIET-W] 옥상 팔레트는 chunk-format.js 단일 출처를 메인이 init 메시지로 전달 (워커 번들 중복 제거)
+let ROOF_PALETTE = [];
 let G = null;
 let OV = null;
 let activeTile = null;
@@ -175,44 +177,15 @@ const CONC = lin([0.58, 0.58, 0.56]);
 const BARR = lin([0.58, 0.70, 0.78]);
 const TURF = lin([0.23, 0.40, 0.19]);
 
-const LM_TREE_CLEAR = [
-  [37.5755, 126.9769, 105], // 광화문 · 월대 · 광화문광장
-  [37.5861, 126.9748, 110], // 청와대 본관 · 대정원
-  [37.5660, 126.9779, 115], // 서울시청 · 서울도서관 · 서울광장
-  [37.5664, 127.0090, 115], // DDP · 동대문역사문화공원 광장
-  [37.5112, 127.0606, 135], // 코엑스 · 트레이드타워 광장
-  [37.5512, 126.9882, 58],  // 남산서울타워 팔각광장
-  [37.5553, 126.9712, 100], // 서울역 · 문화역284 광장
-  [37.5318, 126.9142, 95],  // 국회의사당 앞마당
-  [37.5125, 127.1025, 85],  // 롯데월드타워 광장
-  [37.5159, 127.0728, 130], // 잠실주경기장
-  [37.5683, 126.8973, 130], // 서울월드컵경기장
-  [37.4791, 127.0118, 65],  // 예술의전당 오페라하우스
-  [37.55998, 126.97530, 40], // A01 숭례문 석축·복원 성곽 날개
-  [37.571153, 127.009639, 30], // A01 흥인지문 석축·옹성
-  [37.572402, 126.959533, 22], // A02 독립문 광장·영은문 주초
-  [37.498196, 126.867048, 120], // A03 고척스카이돔 외곽·기단
-  [37.518302, 127.115351, 42], // A04 세계평화의문 날개·통로·성화대
-  [37.565032, 126.976549, 14], // A09 대한문 기단·계단
-  [37.527129, 126.875451, 30], [37.527277, 126.874648, 30], [37.526547, 126.874457, 30], // A07 하이페리온 A·B·C 포디움
-  [37.56327, 126.98731, 30], [37.563566, 126.987093, 12], // A08 명동대성당 본당 · 정면 계단
-  [37.566359, 126.97424, 36], [37.56589, 126.974222, 27], // A09 석조전 · 분수 정원
-  [37.566364, 126.973742, 13], [37.566130, 126.973758, 13], [37.565896, 126.973763, 13], [37.565661, 126.973757, 13], // A09 덕수궁미술관(서관)
-  [37.549394, 127.076324, 22], // A10 서울어린이대공원 정문 아치·포장 광장
-  // A10 서울숲 보행교 2경간 데크 회랑 (숲 수목 보존 위해 반경 9m 원을 중심선 따라 연쇄)
-  [37.544175, 127.036919, 9], [37.544245, 127.037100, 9], [37.544317, 127.037281, 9], [37.544389, 127.037463, 9],
-  [37.544461, 127.037644, 9], [37.544527, 127.037814, 9], [37.544645, 127.038324, 9], [37.544724, 127.038517, 9],
-  [37.569385, 126.835026, 54], // A05 서울식물원 온실 지붕 테(지름 100m)·기단
-  [37.6202029, 127.0386539, 26], [37.6204192, 127.0387785, 11], // A06 북서울꿈의숲 전망대 기단·캔틸레버 / 경사 엘리베이터·승강장
-  [37.5838, 127.0575, 175], // 서울시립대 중앙 캠퍼스·도로
-  [37.6322, 127.0785, 175], // 서울과학기술대 중앙 캠퍼스·붕어방
-  [37.5195, 127.1311, 125], // 한국체대 본관·기념탑
-  [37.4602, 126.9522, 220], // 서울대 아크로폴리스·중앙도서관
-].map(([lat, lon, r]) => [
-  (lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
-  -(lat - 37.5665) * 110950,
-  r * r,
-]);
+// [JS-DIET-W] 랜드마크·광장·캠퍼스 수목 제외 원은 public/data/landmark-tree-clear.json으로 이전 — init 시 1회 로드(ready 전 완료, 빌드 결과 동일)
+let LM_TREE_CLEAR = [];
+const setTreeClear = d => {
+  LM_TREE_CLEAR = (d?.circles || []).map(([lat, lon, r]) => [
+    (lon - 126.9780) * (111320 * Math.cos(37.5665 * Math.PI / 180)),
+    -(lat - 37.5665) * 110950,
+    r * r,
+  ]);
+};
 
 function inLandmarkPlaza(x, z) {
   for (let k = 0; k < LM_TREE_CLEAR.length; k++) {
@@ -1001,9 +974,12 @@ function buildChunkMesh(buf, lod) {
 self.onmessage = ({ data: msg }) => {
   if (msg.type === 'init') {
     G = msg.grid;
-    if (msg.overviewBuf) OV = decodeTerrainOverview(msg.overviewBuf);
+    if (msg.overview) OV = msg.overview; // 메인 디코드 결과 { cell, x0, z0, nx, nz, heights, cover }
     if (msg.hanBridges) setHanBridges(msg.hanBridges);
-    self.postMessage({ type: 'ready' });
+    if (msg.roofPalette) ROOF_PALETTE = msg.roofPalette;
+    // 워커 위치(dev /src/·prod /assets/) 기준 ../data/ = 앱 루트 public/data
+    fetch(new URL('../data/landmark-tree-clear.json', self.location.href)).then(r => r.json()).then(setTreeClear, () => {})
+      .then(() => self.postMessage({ type: 'ready' }));
     return;
   }
   const isT = msg.type === 'buildTerrain';

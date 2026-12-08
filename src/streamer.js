@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
-  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle,
+  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
@@ -1897,10 +1897,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         pumpQueues();
       }
     });
-    // 각 워커에 경량 지형 개요(~30~125 KB)만 1회 전달
-    const ovCopy = overviewBuf ? overviewBuf.slice(0) : null;
-    if (ovCopy) w.postMessage({ type: 'init', grid: manifest.grid, overviewBuf: ovCopy, hanBridges: HAN_BRIDGE_PACKED }, [ovCopy]);
-    else w.postMessage({ type: 'init', grid: manifest.grid, hanBridges: HAN_BRIDGE_PACKED });
+    // 각 워커에 경량 지형 개요 1회 전달 — [JS-DIET-W] 메인이 이미 디코드한 개요(OV)를 구조화 복제로 넘겨 워커 디코더 제거
+    w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: HAN_BRIDGE_PACKED, roofPalette: ROOF_PALETTE });
     workers.push(slot);
   }
   const workersReady = Promise.all(readyPromises);

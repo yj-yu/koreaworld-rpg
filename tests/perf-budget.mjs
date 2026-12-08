@@ -212,8 +212,8 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 16 * 1024, // 2026-12-08 FUN-10 통합 시 15→16 임시 상향(three 유입 감지 목적 유지) — JS-DIET에서 15 복귀
-  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 16 KB budget (Three.js leaked back into worker?)`
+  workerGzip < 15 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전 · 개요/옥상 팔레트 메인 전달)
+  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15 KB budget (Three.js leaked back into worker?)`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
@@ -252,7 +252,7 @@ console.log(
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
