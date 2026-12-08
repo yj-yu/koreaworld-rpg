@@ -36,12 +36,15 @@ const facadeStyles = [
   [0.25, ['#D6D0C5', '#BDB4A7', '#A29C93', '#84888A']],
   [0.32, ['#E2DED4', '#C6B9A7', '#B9BFBD', '#9C9388']],
   [0.25, ['#D9CBB8', '#B47965', '#BFBCB2', '#A09D91']],
-  [0.46, ['#D0CEC5', '#B1B9BC', '#827D76', '#8C6556']],
+  [0.46, ['#D0CEC5', '#B1B9BC', '#A9A69E', '#A8806C']], // [ARCH-QA] #827D76 → #A9A69E, #8C6556 → #A8806C: 공유 벽 셰이딩에서 숯색·암갈 벽돌 상자로 보임
   [0.34, ['#D7D2C4', '#BCAB97', '#AE9D86', '#A27463']],
   [0.20, ['#E0D4BB', '#B8987D', '#A86D58', '#78756E']],
   [0.16, ['#C5C8C7', '#9BA7AE', '#B8B3A6', '#819199']],
   [0.36, ['#D8D7D1', '#B6BDC0', '#A6A196', '#8D969C']],
 ];
+// [ARCH-QA] 보존 팔레트의 교체 색(위 표와 같이), 오피스 타워(벽돌 제외 — 원 건물은 백색·회색 판넬·유리, 추정 스와치)
+const paletteQa = { '#827D76': '#A9A69E', '#8C6556': '#A8806C' };
+const towerPalette = ['#D0CEC5', '#B1B9BC', '#C9CFD4', '#DCDAD3'];
 const features = ['logHeight', 'logArea', 'logAspect', 'rectangularity', 'logVertices'];
 const dimensionTolerance = 0.15, shapeTolerance = 0.1;
 const minK = 16, maxK = 32;
@@ -352,7 +355,7 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
   const style = estimateStyle(kind, stats);
   const previous = previousArchetypes.get(id);
   if (previous?.kind === kind && previous.variants !== undefined) {
-    style.facadePaletteSrgb = previous.style.facadePaletteSrgb;
+    style.facadePaletteSrgb = previous.style.facadePaletteSrgb.map(h => paletteQa[h] ?? h);
   }
   return {
     id, name, kind, count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts,
@@ -562,7 +565,7 @@ for (const [index, { name, rows }] of tallGroups.entries()) {
     const id = nextTallId++, kind = index === 2 ? 3 : 1;
     const accepted = bucket.sort((a, b) => a.offset - b.offset).map(fitInstance).filter(Boolean);
     const stats = Object.fromEntries(['w', 'd', 'h', 'floors', 'area', 'rectangularity', 'vertices'].map(key => [key, distribution(bucket, key)]));
-    const style = { ...estimateStyle(kind, stats), roofType: 'rooftopPenthouse' };
+    const style = { ...estimateStyle(kind, stats), roofType: 'rooftopPenthouse', ...(index === 2 ? { facadePaletteSrgb: towerPalette } : {}) };
     const ready = fs.existsSync(path.join(root, 'public/models/arch', `${id}.glb`));
     tallAccepted += accepted.length;
     if (ready) for (const { row, w, d, h } of accepted) {
