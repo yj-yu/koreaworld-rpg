@@ -516,8 +516,9 @@ function buildChunkMesh(buf, lod, archIds) {
     } else {
       rc = lin(k === 2 && r > 0.35 ? ROOF[1 + Math.floor(rnd(Math.round(cz), 7) * 2)] : ROOF[r > 0.7 ? 3 : 0]);
     }
-    // [ARCH-3] 아키타입 매핑 + 직사각형도(면적/최소 외접 사각형) ≥ 0.9 → 메시 대신 MBR 인스턴스 변환만 반환 (충돌 박스는 원 폴리곤 유지)
-    if (archIds?.[bIdx] && !glass && !palaceGate && !isFill) {
+    // [ARCH-3] 아키타입 매핑 + ARCHETYPES.md 파라메트릭 기준(직사각형도 = 면적/최소 외접 사각형 ≥ 0.85, 꼭짓점 ≤ 6) → 메시 대신 MBR 인스턴스 변환만 반환
+    // (긴 변 w = 모델 x축 계약, 충돌 박스는 원 폴리곤 유지)
+    if (archIds?.[bIdx] && n <= 6 && !glass && !palaceGate && !isFill) {
       let best = Infinity, M = null;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ex = P[j * 2] - P[i * 2], ez = P[j * 2 + 1] - P[i * 2 + 1], L = Math.hypot(ex, ez);
@@ -530,9 +531,9 @@ function buildChunkMesh(buf, lod, archIds) {
         }
         if ((a1 - a0) * (w1 - w0) < best) { best = (a1 - a0) * (w1 - w0); M = [ux, uz, (a0 + a1) / 2, (w0 + w1) / 2, a1 - a0, w1 - w0]; }
       }
-      if (M && Math.abs(s) * 0.5 >= 0.9 * best) {
-        const [ux, uz, ac, wm, w, d] = M;
-        inst.push(ac * ux - wm * uz, base, ac * uz + wm * ux, ux, uz, w, d, top - base, archIds[bIdx], wc[0], wc[1], wc[2]);
+      if (M && Math.abs(s) * 0.5 >= 0.85 * best) {
+        const [ux, uz, ac, wm, w, d] = M, sw = w < d;
+        inst.push(ac * ux - wm * uz, base, ac * uz + wm * ux, sw ? -uz : ux, sw ? ux : uz, sw ? d : w, sw ? w : d, top - base, archIds[bIdx], wc[0], wc[1], wc[2]);
         if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top });
         continue;
       }

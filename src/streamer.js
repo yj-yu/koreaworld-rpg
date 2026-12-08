@@ -2063,7 +2063,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       forwardOrCam = force;
       force = false;
     }
-    if (archMod) { if (archDirty) { archDirty = false; archMod.flush(archChunks); } archMod.sync(); }
+    if (archMod) try { if (archDirty) { archDirty = false; archMod.flush(archChunks); } archMod.sync(); } catch (e) { archMod = null; console.warn('[ARCH-3]', e); } // 실패 시 인스턴싱만 중단
     let forward = forwardOrCam;
     if (forwardOrCam?.isCamera) {
       lastCamera = forwardOrCam;

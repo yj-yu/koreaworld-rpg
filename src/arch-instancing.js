@@ -1,7 +1,7 @@
 // [ARCH-3] 건물 아키타입 인스턴싱 (?arch=1 전용 지연 청크).
 // 청크 워커가 넘긴 인스턴스(12f: x,y,z,ux,uz,w,d,h,id,r,g,b)를 아키타입별 InstancedMesh 풀 1개(= DC 1)로 그린다.
 // 모델: public/models/arch/<id>.glb (ARCH-2, 노드 body 바닥 1×1·높이 0..1 + roof 세로 미터 고정 y=h).
-// 모델이 없는 ID는 절차적 플레이스홀더(박스 / 7·19 박공). 창·층은 셰이더에서 월드 좌표로 타일링(층고 3m·칸 3.3m) → 비균등 스케일에도 창 비율 유지.
+// 모델이 없는 ID(현재 9~20)는 절차적 박스 플레이스홀더. 창·층은 셰이더에서 월드 좌표로 타일링(층고 3m·칸 3.3m) → 비균등 스케일에도 창 비율 유지.
 import * as THREE from './three-ns.js';
 import { loadGlbGeometries } from './glb-lite.js';
 
@@ -26,14 +26,6 @@ function geo(parts) {
   return G;
 }
 
-function placeholder(gable) {
-  const p = [...new THREE.BoxGeometry(1, gable ? 0.8 : 1, 1).translate(0, gable ? 0.4 : 0.5, 0).toNonIndexed().attributes.position.array];
-  if (gable) p.push(-.5, .8, .5, .5, .8, .5, .5, 1, 0, -.5, .8, .5, .5, 1, 0, -.5, 1, 0, .5, .8, -.5, -.5, .8, -.5, -.5, 1, 0, .5, .8, -.5, -.5, 1, 0, .5, 1, 0,
-    .5, .8, .5, .5, .8, -.5, .5, 1, 0, -.5, .8, -.5, -.5, .8, .5, -.5, 1, 0);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  return geo([[g, 0]]);
-}
 
 const VERT = /* glsl */`
 { vec3 aN = normalize( ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz ); vR01N = aN;
@@ -49,8 +41,8 @@ const VERT = /* glsl */`
 }`;
 
 export function createArchPool({ root, mats, assetUrl, shadows, onModel }) {
-  const pools = new Map(), models = new Map(), ph = {};
-  let mapP = null, mat = null;
+  const pools = new Map(), models = new Map();
+  let mapP = null, mat = null, box = null;
   const wall = mats.wall;
   return {
     slice(file) {
@@ -78,7 +70,7 @@ export function createArchPool({ root, mats, assetUrl, shadows, onModel }) {
           models.set(id, null);
           loadGlbGeometries(assetUrl(`models/arch/${id}.glb`)).then(g => { if (g.body) { models.set(id, geo([[g.body, 0], [g.roof, 1]])); onModel(); } }).catch(() => {});
         }
-        const k = models.get(id) ? id : id === 7 || id === 19 ? 'g' : 'b';
+        const k = models.get(id) ? id : 0;
         (byKind.get(k) || byKind.set(k, []).get(k)).push(a, o);
       }
       for (const [k, im] of pools) if (!byKind.has(k)) im.visible = false;
@@ -88,8 +80,8 @@ export function createArchPool({ root, mats, assetUrl, shadows, onModel }) {
         if (!im || im.instanceMatrix.count < n) {
           if (im) { root.remove(im); im.dispose(); }
           const cap = Math.ceil(n * 1.3) + 64;
-          im = new THREE.InstancedMesh(typeof k === 'number' ? models.get(k) : (ph[k] ||= placeholder(k === 'g')), mat, cap);
-          im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+          im = new THREE.InstancedMesh(k ? models.get(k) : (box ||= geo([[new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 0]])), mat, cap);
+          im.instanceColor = new im.instanceMatrix.constructor(new Float32Array(cap * 3), 3); // InstancedBufferAttribute (three-ns 미노출)
           im.frustumCulled = false; im.castShadow = im.receiveShadow = shadows();
           root.add(im); pools.set(k, im);
         }
@@ -110,7 +102,7 @@ export function createArchPool({ root, mats, assetUrl, shadows, onModel }) {
     },
     stats() {
       const v = [...pools].filter(([, m]) => m.visible);
-      return { on: true, pools: v.length, models: v.filter(([k]) => typeof k === 'number').length, inst: v.reduce((t, [, m]) => t + m.count, 0) };
+      return { on: true, pools: v.length, models: v.filter(([k]) => k).length, inst: v.reduce((t, [, m]) => t + m.count, 0) };
     },
   };
 }
