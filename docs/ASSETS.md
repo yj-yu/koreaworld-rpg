@@ -166,3 +166,11 @@ blender --background --python scripts/blender/gen_seoul_street_furniture.py
 blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
 ```
 
+## SeoulSim Korean NPC Cohort & Research Manifest (`public/data/npc/`)
+
+The SeoulSim Phase 1 Korean citizen cohort (`public/data/npc/seoul-citizens.json`, `125` citizens = `5` per district across all `25` Seoul autonomous districts) is derived directly from **[NVIDIA `Nemotron-Personas-Korea`](https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea)** published under **[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)** (pinned Hugging Face commit `ada0f5b53a38bb5a30cce09358adde883c1ab63a`, shard `data/train-00000-of-00009.parquet`, `600` raw Seoul rows filtered via the `arXiv:2606.12433v1` joint-distribution audit gate — removing `6` raw `bachelors_field × occupation` violations before deterministic stratified sampling with `--seed 2026`). Every citizen preserves its original NPK UUID and 23-column Korean schema (compactly summarized to stay strictly `< 180 KB` raw) and is spatially grounded to real WGS84 coordinates using `public/data/seoul-dongs.json`, `public/data/seoul-district-boundaries.json` (SGIS / KOGL Type 1), `public/data/subway-stations.json`, and `public/data/seoul-parks.json`. For offline environments without Hugging Face access, `scripts/import-nemotron-personas.mjs --mode schema-seed` generates a separate ISC-licensed schema-compatible seed cohort explicitly tagged `provenance: "offline-schema-seed"`.
+
+| Local File | Role & Contents | Size | SHA-256 | Source & License |
+|---|---|---:|---|---|
+| `public/data/npc/seoul-citizens.json` | 125 joint-audited Seoul citizens (5/gu × 25 gu, 23 NPK columns + polygon-verified `home`/`work`/`leisure`/`shelter` WGS84 anchors) | 176,481 B (172.3 KiB) | `6731170df10bb52a039d488ce152f25ba1e812afdf24795e425ef2c594be27f3` | `nvidia/Nemotron-Personas-Korea` (`ada0f5b53a38bb5a30cce09358adde883c1ab63a`) · CC-BY-4.0 (spatial anchors: ISC/ODbL/KOGL Type 1) |
+| `public/data/npc/manifest.json` | Provenance record, SHA-256 checksums, KOSIS 25-gu TVD & Horvitz-Thompson post-stratification weights, and raw vs audited `arXiv:2606.12433v1` joint-distribution audit reports | 10,420 B (10.2 KiB) | `e465b95578e340707db1b1a497523be7e3c4d5b7831439f8128453162bd7ebd0` | `scripts/import-nemotron-personas.mjs` · ISC |
