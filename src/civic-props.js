@@ -96,7 +96,7 @@ export function createCivicProps(o) {
   const sync = items => {
     const want = new Map();
     for (const it of items) if (it.sc) want.set(it.sc, it.sl);
-    for (const [c, l] of on) if (want.get(c) !== l) { const i = l.indexOf(c); if (i >= 0) l.splice(i, 1); }
+    for (const [c, l] of on) if (want.get(c) !== l && l.includes(c)) l.splice(l.indexOf(c), 1); // [BLDG-A5bp] 같은 동작(있으면 그 자리 1개 제거)
     for (const [c, l] of want) if (!l.includes(c)) l.push(c);
     on = want;
   };

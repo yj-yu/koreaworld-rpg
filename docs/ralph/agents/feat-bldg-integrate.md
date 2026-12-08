@@ -2515,3 +2515,13 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - cuts·PILOTI 칸: 필로티 빈 칸 후퇴(B36 insideWithMargin 0.7)·기둥 측면 — 같은 a·e를 그대로 받음 → 해시 동일로 확인.
 - 발코니 검사점: 띠(B14 q = .1/L 끝 줄임)는 검사와 별개 식 — 불변. `inB`·`street`는 차양·간판 등과 공유하나 호출 인자 같음.
 - 간판 틀 조건(h 12~26·n < 6·r2 > 0.8): r2는 워커 B47 필로티 선택과 같은 변수지만 읽기만(civic A26 담의 r2는 같은 식의 별도 변수).
+
+## A5bp A5bo nit 1 옛 clr 주석 정리(0B) + A5bm c1 civic 충돌체 목록 정리(−4B) (기준 a4764872 = A28 d9a71843 위)
+- **nit 1**(`chunk-worker.js`): `inR` 위에 고아로 남은 [BLDG-A8]·[BLDG-B10] `clr` 설명 3줄 삭제. 발코니 띠 `q` 줄의 "clr 검사점"을 "발코니 검사점 … — [BLDG-A8·B10] 검사는 B50부터 위 if 조건에 인라인: 변 앞 2m 이하 간격·깊이 0.1·0.25m 2줄이 건물 밖·차도(패드 .1) 밖, 끝점 안쪽 .05로 오목 모서리 자기 날개 회피"로(지운 설명의 요지를 사용처로 옮김).
+  - 빌드된 워커 파일 **바이트 동일**(md5 a325efb5e520, HEAD와 같음) — 주석만이라 해시 증명 대신 산출물 동일로 확인.
+- **c1**(`civic-props.js` 99줄 `createCivicProps`의 `sync`): `if (want.get(c) !== l) { const i = l.indexOf(c); if (i >= 0) l.splice(i, 1); }` → `if (want.get(c) !== l && l.includes(c)) l.splice(l.indexOf(c), 1)` + 주석.
+  - bldg-a A29(담 루프, 80줄대)와 겹치지 않음 — `placeCivicSteps` 밖 래퍼 함수, 담 루프 줄 미접촉.
+  - **바이트**: totalJS 383,915 → **383,911(−4B, 여유 89B)**, 워커 15,131 그대로. (A5bm 때 1f3d1794 기준 −1B였는데 A28 축약 뒤 gzip 문맥이 바뀌어 −4B.)
+  - **동등성**: 배치 결과(compute)와 무관한 충돌체 등록 목록 정리라 청크 해시 대상 아님 → `.agent-shots/a5bp-sync.mjs`로 옛/새 정리 줄을 무작위 2,000회 × 40단계(충돌체 12·목록 3, 다른 경로가 넣은 중복 포함) 돌려 목록 상태 **불일치 0**. 의미: 있으면 첫 위치 1개 제거 — 같음(indexOf가 한 번 더 도는 것만 다름, 목록은 장면 탑 수 수준이라 무시 가능).
+- 게이트: build OK · audit buildingOverlap 0·buildingOnRoadNonBridge 0 · 워커 기준선 "늘어난 유형·서명 없음" · perf PASS.
+- 같은 판정 공유(회고 #56): `sync`는 civic 탑 충돌체의 onRebuild·onDispose 두 경로만(src에 다른 sync 정의 없음, grep) — 두 경로 모두 같은 함수라 함께 같은 동작. 워커 주석 정리는 출력 무관.
