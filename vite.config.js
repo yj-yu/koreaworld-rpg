@@ -73,7 +73,7 @@ export default {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'vendor-three', test: /node_modules[\\/]three[\\/](?:build|src|examples[\\/]jsm[\\/]utils[\\/]BufferGeometryUtils\.js)/ },
+            { name: 'vendor-three', test: /node_modules[\\/]three[\\/](?:build|src|examples[\\/]jsm[\\/](?:loaders|utils))/ },
           ],
         },
       },

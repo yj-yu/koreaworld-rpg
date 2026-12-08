@@ -1,4 +1,4 @@
-﻿// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
+// 서울 오픈월드 RPG — 500m 바이너리 청크 · 2-Tier 타일형 DEM · Web Worker · 3-Tier LOD · S-Map 환경 · T22 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
@@ -421,7 +421,7 @@ async function ensureQuests() {
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,
-        renderNow: () => renderer.render(scene, camera), renderer,
+        renderNow: () => env.render(camera), renderer,
       });
       return questsReal;
     });
@@ -832,8 +832,9 @@ function updateSunShadow(tx, ty, tz) {
 
 function updateCameraFog(heightAboveGround) {
   const alt = Math.max(0, heightAboveGround);
-  scene.fog.near = 950 + alt * 3;
-  scene.fog.far = 11500 + alt * 6;
+  const visibilityScale = env.visibilityScale;
+  scene.fog.near = (950 + alt * 3) * visibilityScale;
+  scene.fog.far = (11500 + alt * 6) * visibilityScale;
   const targetFar = Math.max(24000, alt * 10);
   if (Math.abs(camera.far - targetFar) > 25) {
     camera.far = targetFar;
@@ -1020,7 +1021,7 @@ function loop() {
   quests?.update(dt);
   updateHud(dt);
   map.drawMini(st, camera);
-  renderer.render(scene, camera);
+  env.render(camera);
   env.recordFrame(frameDt);
   frames++; if ((fpsT += frameDt) > 1) { window.__fps = frames / fpsT; frames = 0; fpsT = 0; }
 }

@@ -1,36 +1,47 @@
 // S-Map 영감 환경 컨트롤러: 시간대(아침·정오·노을·야경) · 건물 투명화(Cutaway) · 화질(저/중/고) · F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
 
+// R10 극사실 색감 최종 캘리브레이션 (ACES Filmic: three는 노출/0.6 배율 → exposure 0.6 = 기준 1.0)
+// g = Sky mieDirectionalG(태양 주변 미 산란 헤일로), cloud = Sky 운량, vis = 원경 연무 시정 배율(main.js 고도 보정 거리 × vis),
+// haze = 원경 연무(대기 원근) 목표색 — 남산(263m) 서북향 헤드리스 렌더에서 Sky 지평선 휘도와 원경 지형 휘도를 실측해 맞춤
+//   (정오 247/229 · 노을 142,125,122 ↔ 147,119,109 · 야간 스카이글로 ↔ 연무, 스카이라인이 하늘과 띠 없이 녹아듦).
+//   fogColor 원값은 zones.js 캠퍼스 야간 키·weather.js 미세먼지 lerp 기준이므로 렌더 직전 (haze−fogColor)만 더하고 직후 뺀다.
+// glow = 야간 지평선 광공해 스카이글로(나트륨·LED 혼합 주황 회갈색, Sky 셰이더 선형 휘도 가산),
+// moon = 야간 방향광(월광) 천정각/방위각 — 태양이 지평선 아래(phi 98°)일 때 지면 아래에서 비추던 역광 그림자 제거.
 const TOD_PRESETS = [
   {
     id: 'noon', label: '☀️ 정오 (맑은 서울)',
     phi: 50, theta: 195, exposure: 0.60,
-    turbidity: 3.8, rayleigh: 1.35, mie: 0.004,
-    fogColor: 0xb7c7d6, hemiSky: 0xd4e6ff, hemiGround: 0x8a8478, hemiInt: 1.5,
+    turbidity: 4.2, rayleigh: 1.25, mie: 0.0045, g: 0.8, cloud: 0.32,
+    fogColor: 0xb7c7d6, haze: 0xe0e8f0, vis: 1,
+    hemiSky: 0xd4e6ff, hemiGround: 0x8a8478, hemiInt: 1.45,
     sunColor: 0xfff3de, sunInt: 3.25,
     wallGlow: 0.0, glassGlow: 0.06, shopGlow: 0.05,
   },
   {
     id: 'sunset', label: '🌇 노을 (한강 골든아워)',
-    phi: 82, theta: 255, exposure: 0.50,
-    turbidity: 8.5, rayleigh: 2.8, mie: 0.012,
-    fogColor: 0xd49c7a, hemiSky: 0xffb98a, hemiGround: 0x624d52, hemiInt: 1.05,
-    sunColor: 0xff9248, sunInt: 2.6,
+    phi: 87, theta: 255, exposure: 0.52,
+    turbidity: 10, rayleigh: 3.2, mie: 0.008, g: 0.9, cloud: 0.42,
+    fogColor: 0xd49c7a, haze: 0xb28f80, vis: 0.82,
+    hemiSky: 0xffb98a, hemiGround: 0x624d52, hemiInt: 1.1,
+    sunColor: 0xff9248, sunInt: 2.45,
     wallGlow: 0.35, glassGlow: 0.25, shopGlow: 0.55,
   },
   {
     id: 'night', label: '🌃 야경 (서울의 밤)',
-    phi: 98, theta: 280, exposure: 0.35,
-    turbidity: 2.0, rayleigh: 0.4, mie: 0.002,
-    fogColor: 0x0b1220, hemiSky: 0x263b5e, hemiGround: 0x10141c, hemiInt: 0.65,
-    sunColor: 0x6b8cc7, sunInt: 0.55,
+    phi: 98, theta: 280, exposure: 0.42, moon: [52, 150],
+    turbidity: 2.2, rayleigh: 0.5, mie: 0.0025, g: 0.76, cloud: 0.25,
+    fogColor: 0x0b1220, haze: 0x2a252c, vis: 1.25, glow: [0.18, 0.13, 0.12],
+    hemiSky: 0x2b3550, hemiGround: 0x1c1814, hemiInt: 0.7,
+    sunColor: 0x8fa8d8, sunInt: 0.35,
     wallGlow: 0.95, glassGlow: 0.72, shopGlow: 1.15,
   },
   {
     id: 'morning', label: '🌅 아침 (출근길 서울)',
-    phi: 74, theta: 105, exposure: 0.55,
-    turbidity: 5.0, rayleigh: 1.9, mie: 0.006,
-    fogColor: 0xc7d2de, hemiSky: 0xffe4cc, hemiGround: 0x767066, hemiInt: 1.3,
+    phi: 74, theta: 105, exposure: 0.56,
+    turbidity: 5.5, rayleigh: 1.9, mie: 0.006, g: 0.82, cloud: 0.3,
+    fogColor: 0xc7d2de, vis: 0.75,
+    hemiSky: 0xffe4cc, hemiGround: 0x767066, hemiInt: 1.3,
     sunColor: 0xffdfb8, sunInt: 2.85,
     wallGlow: 0.05, glassGlow: 0.1, shopGlow: 0.15,
   },
@@ -44,18 +55,42 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   let cutaway = false;
   let qualityIdx = 0;
 
+  const hazeD = new THREE.Color(), fogBeforeRender = new THREE.Color();
+  const glowU = { value: new THREE.Vector3() };
+  function render(camera) {
+    const color = scene.fog.color;
+    fogBeforeRender.copy(color);
+    color.add(hazeD);
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      color.copy(fogBeforeRender);
+    }
+  }
+  sky.material.onBeforeCompile = (s) => {
+    s.uniforms.uGlow = glowU;
+    s.fragmentShader = 'uniform vec3 uGlow;\n' + s.fragmentShader.replace('#include <tonemapping_fragment>',
+      'gl_FragColor.rgb+=uGlow*exp(-9.*abs(direction.y));\n#include <tonemapping_fragment>');
+  };
+  sky.material.needsUpdate = true;
+
   function applyTod(idx) {
     todIndex = ((idx % TOD_PRESETS.length) + TOD_PRESETS.length) % TOD_PRESETS.length;
-    const p = TOD_PRESETS[todIndex];
-    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(p.phi), THREE.MathUtils.degToRad(p.theta));
+    const p = TOD_PRESETS[todIndex], rad = THREE.MathUtils.degToRad;
+    sunDir.setFromSphericalCoords(1, rad(p.phi), rad(p.theta));
     const su = sky.material.uniforms;
     su.sunPosition.value.copy(sunDir);
+    if (p.moon) sunDir.setFromSphericalCoords(1, rad(p.moon[0]), rad(p.moon[1]));
     su.turbidity.value = p.turbidity;
     su.rayleigh.value = p.rayleigh;
     su.mieCoefficient.value = p.mie;
+    su.mieDirectionalG.value = p.g;
+    su.cloudCoverage.value = p.cloud;
+    glowU.value.fromArray(p.glow || [0, 0, 0]);
 
     renderer.toneMappingExposure = p.exposure;
     scene.fog.color.setHex(p.fogColor);
+    hazeD.setHex(p.haze ?? p.fogColor).sub(scene.fog.color);
     hemi.color.setHex(p.hemiSky);
     hemi.groundColor.setHex(p.hemiGround);
     hemi.intensity = p.hemiInt;
@@ -230,12 +265,13 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   applyTod(0);
   return {
     applyTod, cycleTod, toggleCutaway, setQuality, cycleQuality,
-    togglePerf, recordFrame,
+    togglePerf, recordFrame, render,
     syncLandmarks: () => {
       landmarks?.setTod?.(TOD_PRESETS[todIndex]);
       landmarks?.setCutaway?.(cutaway);
     },
     get tod() { return TOD_PRESETS[todIndex].id; },
+    get visibilityScale() { return TOD_PRESETS[todIndex].vis; },
     get perf() { return refreshLiveTelemetry(); },
     get cutaway() { return cutaway; },
   };
