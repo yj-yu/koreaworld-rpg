@@ -989,6 +989,15 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
       zeroHitch.updateLabels(labels, camera, true);
     }
   }
+  // [BLDG-A5ca] 대조 촬영은 스트리밍이 끝난 화면이어야 한다: ensureInitial은 시작 링만 기다려 중거리 청크·간판 텍스처가 촬영 뒤 프레임에 커밋되면
+  //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
+  //   → 최대 약 8초 동안 워커·커밋 큐·간판 래스터화 큐·지연 해제까지 비운다(perf-budget streamingIdle과 같은 정지 조건)
+  for (let i = 0; i < 160; i++) {
+    streamer.flushCommits(0);
+    const s = streamer.stats();
+    if (!s.inFlight && !s.queued && !s.commitQueueLen && !s.zeroHitch.signQueue && !s.zeroHitch.pendingDisposals) break;
+    await new Promise(r => setTimeout(r, 50));
+  }
   const ground = heightAt(x, z);
   return { x: Math.round(x), z: Math.round(z), ground: +ground.toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut };
 }
