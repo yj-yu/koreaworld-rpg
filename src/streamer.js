@@ -129,7 +129,27 @@ function rnd(a, b) {
   return (h >>> 0) / 4294967296;
 }
 
-// ── 원거리 개요 지형 스커트 (단일 1 Draw Call, -1.5m 하강해 고해상도 타일과 Z-fighting 방지) ──
+// ── 원거리 개요 지형 스커트 (단일 1 Draw Call, 로드된 10m 고해상도 타일 영역은 인덱스 마스킹으로 관통 원천 차단) ──
+let _overviewRef = null;
+
+function setOverviewTileMasked(tx, tz, masked) {
+  const ov = _overviewRef;
+  if (!ov) return;
+  const k = terrainNumberKey(tx, tz);
+  if (masked ? ov.masked.has(k) : !ov.masked.has(k)) return;
+  masked ? ov.masked.add(k) : ov.masked.delete(k);
+  const { idx, baseIdx, nx, nz, x0, z0, cell, idxAttr } = ov;
+  const i0 = Math.max(0, Math.round((tx * TERRAIN_TILE_SIZE - x0) / cell));
+  const i1 = Math.min(nx - 1, Math.round(((tx + 1) * TERRAIN_TILE_SIZE - x0) / cell));
+  const j0 = Math.max(0, Math.round((tz * TERRAIN_TILE_SIZE - z0) / cell));
+  const j1 = Math.min(nz - 1, Math.round(((tz + 1) * TERRAIN_TILE_SIZE - z0) / cell));
+  for (let j = j0; j < j1; j++) {
+    const row = (j * (nx - 1) + i0) * 6, len = (i1 - i0) * 6;
+    if (masked) idx.fill(0, row, row + len);
+    else idx.set(baseIdx.subarray(row, row + len), row);
+  }
+  idxAttr.needsUpdate = true;
+}
 
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
@@ -172,16 +192,19 @@ export function buildTerrainOverview(scene) {
       idx[p++] = b; idx[p++] = c; idx[p++] = d;
     }
   }
+  const baseIdx = idx.slice();
+  const idxAttr = new THREE.BufferAttribute(idx, 1);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.setIndex(idxAttr);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terrain-overview-skirt';
   mesh.receiveShadow = false;
   mesh.castShadow = false;
   scene.add(mesh);
+  _overviewRef = { idx, baseIdx, idxAttr, nx, nz, x0, z0, cell, masked: new Set() };
   return { mesh, mat };
 }
 
@@ -531,7 +554,7 @@ function installFoliageDetail(mat) {
 }
 
 const TERRAIN_FRAG_COMMON = `${GLSL_N2}float trFbm(vec2 p){return .55*trN(p)+.3*trN(p*2.13+7.1)+.15*trN(p*4.47+19.3);}`;
-const TERRAIN_COLOR_BODY = (w, n) => `vec3 trNw=normalize(${n});float trGreen=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),trWater=clamp((vColor.b-vColor.g)*8.,0.,1.),trUrban=(1.-trGreen)*(1.-trWater),trMac=trFbm(${w}.xz*.032),trMes=trFbm(${w}.xz*.18+31.7),trMic=trN(${w}.xz*1.45)*.62+trN(${w}.xz*4.2+13.1)*.38,trLawn=smoothstep(.37,.54,vColor.g);vec3 trNatG=mix(vec3(.048,.056,.028),vec3(.072,.13,.04),clamp(trMac*.82+trMes*.48,0.,1.));trNatG=mix(trNatG,vec3(.138,.2,.062),smoothstep(.36,.76,trMac*.64+trMes*.36+trLawn*.34));trNatG=mix(trNatG,vec3(.118,.088,.046),smoothstep(.6,.86,trMes)*(1.-trLawn*.7)*.52)*(.78+.42*trMic);vec3 trBase=mix(mix(diffuseColor.rgb,trNatG,trGreen),diffuseColor.rgb*(.85+.15*trMac)*(.9+.2*trMic),trUrban);float trRock=max(smoothstep(.9,.72,trNw.y+(trMac-.5)*.07)*(1.-trWater),smoothstep(.945,.86,trNw.y)*smoothstep(.58,.78,trMac)*trGreen*.65),trStrata=.5+.5*sin(${w}.y*1.15+trFbm(${w}.xz*.09)*5.2),trCrack=smoothstep(.04,.18,abs(trN(${w}.xz*.28+vec2(${w}.y*.14,-${w}.y*.11))-.5));diffuseColor.rgb=mix(trBase,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),trStrata*.64+trMic*.36)*(.66+.34*trCrack),trRock);`;
+const TERRAIN_COLOR_BODY = (w, n) => `vec3 trNw=normalize(${n});float trGreen=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),trWater=clamp((vColor.b-vColor.g)*8.,0.,1.),trField=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)*(1.-trGreen)*(1.-trWater),trUrban=(1.-trGreen)*(1.-trWater)*(1.-trField),trMac=trFbm(${w}.xz*.032),trMes=trFbm(${w}.xz*.18+31.7),trMic=trN(${w}.xz*1.45)*.62+trN(${w}.xz*4.2+13.1)*.38,trLawn=smoothstep(.37,.54,vColor.g);vec3 trNatG=mix(vec3(.048,.056,.028),vec3(.072,.13,.04),clamp(trMac*.82+trMes*.48,0.,1.));trNatG=mix(trNatG,vec3(.138,.2,.062),smoothstep(.36,.76,trMac*.64+trMes*.36+trLawn*.34));trNatG=mix(trNatG,vec3(.118,.088,.046),smoothstep(.6,.86,trMes)*(1.-trLawn*.7)*.52)*(.78+.42*trMic);vec3 trBase=mix(mix(diffuseColor.rgb,trNatG,trGreen),diffuseColor.rgb*(.85+.15*trMac)*(.9+.2*trMic),trUrban);trBase=mix(trBase,diffuseColor.rgb*(.92+.14*trMac)*(.94+.12*trMic),trField);float trRock=max(max(smoothstep(.9,.72,trNw.y+(trMac-.5)*.07)*(1.-trUrban),smoothstep(.74,.58,trNw.y+(trMac-.5)*.05)*trUrban)*(1.-trWater)*(1.-trField),smoothstep(.945,.86,trNw.y)*smoothstep(.58,.78,trMac)*trGreen*.65),trStrata=.5+.5*sin(${w}.y*1.15+trFbm(${w}.xz*.09)*5.2),trCrack=smoothstep(.04,.18,abs(trN(${w}.xz*.28+vec2(${w}.y*.14,-${w}.y*.11))-.5));diffuseColor.rgb=mix(trBase,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),trStrata*.64+trMic*.36)*(.66+.34*trCrack),trRock);`;
 const TERRAIN_ROUGH_BODY = 'roughnessFactor=mix(roughnessFactor,clamp(mix(.94-.09*trMic,.79+.15*(1.-trCrack),trRock),.76,.98),1.-trWater);';
 const TERRAIN_NORM_BODY = (w) => `{vec3 d=${w}-cameraPosition;float d2=dot(d,d);if(d2<102400.&&trWater<.5){float f=(1.-smoothstep(25600.,102400.,d2))*(1.-trWater),h0=trN(${w}.xz*.55)*.55+trN(${w}.xz*1.75)*.45,hx=trN((${w}.xz+vec2(.35,0.))*.55)*.55+trN((${w}.xz+vec2(.35,0.))*1.75)*.45,hz=trN((${w}.xz+vec2(0.,.35))*.55)*.55+trN((${w}.xz+vec2(0.,.35))*1.75)*.45,ba=mix(mix(.18,.32,trGreen),.68,trRock)*f;normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(trNw+vec3((h0-hx)*ba,0.,(h0-hz)*ba)),0.)).xyz),f*.75));}}`;
 
@@ -546,7 +569,7 @@ export function installTerrainDetail(mat) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${TERRAIN_ROUGH_BODY}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TERRAIN_NORM_BODY('vTrW')}`);
   };
-  mat.customProgramCacheKey = () => 'seoul-natural-terrain-v1';
+  mat.customProgramCacheKey = () => 'seoul-natural-terrain-v2';
 }
 
 function installWallDetail(mat, u) {
@@ -629,8 +652,7 @@ float rdDet=vR01Detail,rdRough=-1.,rdAsp=0.,rdWt=0.,rdAa=clamp(max(fwidth(vRdUv.
 vec3 rdStud=vec3(0.);
 float isWalk=step(.5,rdDet)*(1.-step(1.5,rdDet)),r01Walk=uR01Walk*isWalk;
 vec2 r01WalkUv=vec2(vR01W.x,-vR01W.z)/${R01_SCALE.walk.toFixed(2)},r01WalkDx=dFdx(r01WalkUv),r01WalkDy=dFdy(r01WalkUv);
-if(r01Walk>.001){float w=textureGrad(tR01WalkA,r01WalkUv,r01WalkDx,r01WalkDy).r/${R01_MEAN.walk};diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*w,r01Walk);}
-else if(isWalk>.5){vec2 pg=abs(fract(vR01W.xz*2.)-.5);diffuseColor.rgb=vColor.rgb*(.96-.14*smoothstep(.45,.49,max(pg.x,pg.y)));rdRough=.84;}
+if(isWalk>.5){float cw=vRdUv.x,cl=vRdUv.y,wf=clamp(length(fwidth(vRdUv)),.004,.22);vec2 bUv=vec2(cw*2.5,cl*2.5);bUv.x+=mod(floor(bUv.y),2.)*.5;vec2 bf=abs(fract(bUv)-.5);float bVar=.94+.10*rdH(floor(bUv)),bJoint=(1.-smoothstep(.45-wf*.6,.49,max(bf.x,bf.y)))*(1.-smoothstep(.05,.18,wf));vec3 wCol=vColor.rgb*bVar*(1.-.16*(1.-bJoint));if(r01Walk>.001){float w=textureGrad(tR01WalkA,r01WalkUv,r01WalkDx,r01WalkDy).r/${R01_MEAN.walk};wCol=mix(wCol,vColor.rgb*w*bVar,r01Walk*.72);}float isEdge=1.-smoothstep(.20,.24,cw);wCol=mix(wCol,vec3(.44,.43,.40)*(.95+.08*rdN(vR01W.xz*3.)),isEdge);float isTac=smoothstep(.40,.43,cw)*(1.-smoothstep(.70,.73,cw));if(isTac>.01){vec2 tf=fract(vec2((cw-.42)/.30,cl/.30));float rib=.88+.18*smoothstep(.35,.65,sin(tf.x*25.13)),tJ=smoothstep(.04,.09,min(min(tf.x,1.-tf.x),min(tf.y,1.-tf.y)));wCol=mix(wCol,vec3(.56,.38,.035)*rib*(.82+.18*tJ),isTac);}diffuseColor.rgb=wCol;rdRough=mix(.84,.72,isEdge);}
 else if(rdDet<-1.5){float pf=clamp(1.-smoothstep(.05,.09,abs(fract(vRdUv.y*.4)-.5)*2.5)+step(.92,vRdUv.x)+step(vRdUv.x,.08),0.,1.);diffuseColor.rgb=mix(vColor.rgb*(.92+.08*sin(vR01W.y*34.)),vec3(.16,.18,.20),pf);rdRough=mix(.24,.52,pf);}
 else if(rdDet<-.5){float gr=.93+.13*rdN(vR01W.xz*4.8+vR01W.y*6.5),jt=1.-.14*(1.-smoothstep(.012,.032,abs(fract(vRdUv.y)-.5)*2.)),ny=normalize(vR01N).y;diffuseColor.rgb=vColor.rgb*gr*jt*(1.+.10*smoothstep(.7,.98,ny)*smoothstep(0.,.35,vRdUv.x))*(1.-.16*(1.-smoothstep(0.,.35,vRdUv.x))*(1.-abs(ny)))*(1.+.65*max(0.,-ny));rdRough=mix(.84,.72,smoothstep(.7,.98,ny));}
 else if(rdDet>1.5&&rdDet<2.5){float ac=vRdUv.x,al=vRdUv.y,hw=vColor.r*30.,ow=step(.5,vColor.g),ha=step(.5,vColor.b),aa=clamp(max(fwidth(ac),.016),.016,.11),pnt=0.;if(al>=0.&&al<=3.6&&abs(ac)<hw-.52){float zf=abs(fract((ac+hw)/.96)-.5);pnt=max(pnt,(1.-smoothstep(.24-aa,.24+aa,zf))*smoothstep(0.,.05,al)*smoothstep(3.6,3.55,al));}if(ha>.5&&al>=5.05&&al<=5.52){pnt=max(pnt,ow>.5?(1.-smoothstep(hw-.45-aa,hw-.45+aa,abs(ac))):(smoothstep(.24-aa,.24+aa,ac)*(1.-smoothstep(hw-.45-aa,hw-.45+aa,ac))));}if(ha>.5&&al>=7.&&al<=11.8&&hw>=4.){float x0=ow>.5?-(hw-.5):.2,x1=hw-.5,sp=max(2.2,x1-x0);if(ac>x0&&ac<x1){float nl=max(1.,floor(sp/3.15+.35)),lw=sp/nl,li=floor((ac-x0)/lw),ak=(nl>=2.&&li<.5)?1.:((nl>=3.&&li>nl-1.5)?2.:0.);pnt=max(pnt,rdArr(vec2((ac-x0)-(li+.5)*lw,al-7.),ak));}}if(pnt<.48)discard;float wr=.84+.12*rdN(vR01W.xz*1.3)+.06*rdN(vR01W.xz*6.5);diffuseColor.rgb=vec3(.67,.66,.62)*wr;rdRough=.77+.05*(1.-wr);}
@@ -668,7 +690,7 @@ if(r01Walk>.001){vec3 nv=r01PerturbView(textureGrad(tR01WalkN,r01WalkUv,r01WalkD
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance+=rdStud*smoothstep(.12,.65,uRoadNight)*1.45;`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'push10-road-detail-v1';
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'push10-road-detail-v2';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -1704,6 +1726,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
     terrainLoaded.set(key, { key, tx, tz, mesh, lastUsed: performance.now(), wantedUpdate: 0 });
+    setOverviewTileMasked(tx, tz, true);
     return true;
   }
 
@@ -1902,10 +1925,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       await workersReady;
       const ttx = Math.floor(meta.tx / 2), ttz = Math.floor(meta.tz / 2);
       const tKey = terrainTileKey(ttx, ttz);
+      const ndx = (meta.tx & 1) ? 1 : -1, ndz = (meta.tz & 1) ? 1 : -1;
       const skipSignFetch = !immediate && (lastSpeed > FAST_SIGN_SPEED_MS || lastAltAbove > FAST_SIGN_ALT_M);
-      const [raw, demRaw, signs] = await Promise.all([
+      const [raw, demRaw, dX, dZ, dXZ, signs] = await Promise.all([
         fetchRaw(key, meta, !immediate),
         fetchTerrainRaw(ttx, ttz, !immediate),
+        fetchTerrainRaw(ttx + ndx, ttz, !immediate),
+        fetchTerrainRaw(ttx, ttz + ndz, !immediate),
+        fetchTerrainRaw(ttx + ndx, ttz + ndz, !immediate),
         (lod === 'near' && !skipSignFetch) ? fetchSigns(key, meta, !immediate) : Promise.resolve(null),
       ]);
       // 10m DEM 타일이 존재하나 fetch가 중단(aborted)된 경우 저해상도 80m 개요 폴백 금지
@@ -1921,11 +1948,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const id = nextJobId++;
       const copy = raw.slice(0);
       const demCopy = demRaw ? demRaw.slice(0) : null;
-      const transfers = demCopy ? [copy, demCopy] : [copy];
+      const extraDemBufs = [];
+      for (const ex of [dX, dZ, dXZ]) if (ex) extraDemBufs.push(ex.slice(0));
+      const transfers = demCopy ? [copy, demCopy, ...extraDemBufs] : [copy, ...extraDemBufs];
       if (am) transfers.push(am.mask.buffer);
       const built = await new Promise((resolve, reject) => {
         pendingJobs.set(id, { resolve, reject });
-        slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy, demBuf: demCopy, arch: am?.mask }, transfers);
+        slot.w.postMessage({ type: 'build', id, key, lod, buffer: copy, demBuf: demCopy, extraDemBufs, arch: am?.mask }, transfers);
       });
       if (am) built.arch = built.archVeto ? am.drop(built.archVeto) : am.inst;
       if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
@@ -2118,6 +2147,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         deferDispose(entry.mesh.geometry); // [SENTINEL-08b] 프레임 예산 안 낱개 해제
         terrainLoaded.delete(key);
         terrainInFlight.delete(key);
+        setOverviewTileMasked(entry.tx, entry.tz, false);
       }
     }
 

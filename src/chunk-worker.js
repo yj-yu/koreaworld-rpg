@@ -11,7 +11,7 @@ const { min, max, hypot, round, abs } = Math; // [BLDG-A5be] Math 별칭(출력 
 let ROOF_PALETTE = [];
 let G = null;
 let OV = null;
-let activeTile = null;
+let activeTiles = [];
 let hanBR = [];
 
 function setHanBridges(packed) {
@@ -57,8 +57,8 @@ function triH(H, n, fx, fz) {
 }
 
 function heightAt(x, z) {
-  const t = activeTile;
-  if (t) {
+  for (let k = 0; k < activeTiles.length; k++) {
+    const t = activeTiles[k];
     const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell;
     if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) return triH(t.heights, t.n, fx, fz);
   }
@@ -67,7 +67,8 @@ function heightAt(x, z) {
 }
 
 function coverAt(x, z) {
-  for (const t of activeTile ? [activeTile, OV] : [OV]) {
+  for (let k = 0; k <= activeTiles.length; k++) {
+    const t = k < activeTiles.length ? activeTiles[k] : OV;
     if (!t) continue;
     const i = Math.round((x - t.x0) / t.cell), j = Math.round((z - t.z0) / t.cell), nx = t.n || t.nx, nz = t.n || t.nz;
     if (i >= 0 && j >= 0 && i < nx && j < nz) return t.cover[j * nx + i];
@@ -168,7 +169,7 @@ const WALL = {
 };
 const ROOF = [[0.52, 0.52, 0.52], [0.36, 0.52, 0.42], [0.42, 0.58, 0.48], [0.60, 0.58, 0.55]];
 const ROAD_COL = [[0.36, 0.37, 0.39], [0.38, 0.39, 0.41], [0.40, 0.41, 0.43], [0.43, 0.44, 0.46], [0.48, 0.48, 0.49], [0.52, 0.51, 0.50], [0.62, 0.58, 0.54], [0.55, 0.45, 0.33], [0.22, 0.38, 0.48]];
-const ROAD_Y = [0.348, 0.345, 0.332, 0.320, 0.310, 0.305, 0.220, 0.160, 0.120];
+const ROAD_Y = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090, 0.075, 0.065, 0.060];
 const SIDE = lin([0.66, 0.63, 0.60]);
 const CURB = lin([0.74, 0.73, 0.70]);
 const CONC = lin([0.58, 0.58, 0.56]);
@@ -268,22 +269,26 @@ function segN(P, i) {
 
 function ribbon(B, P, w, dy, col, off, uvS = 0, det = 0, loc = false, jFn = null) {
   const hw = w * 0.5, arrY = Array.isArray(dy);
+  const cols = arrY ? 1 : (w > 16 ? 4 : w > 7 ? 2 : 1);
   let prev = -1, arc = 0;
   for (let i = 0; i < P.length; i++) {
     if (i) arc += sl(P, i);
     const [nx, nz] = segN(P, i), px = P[i][0], pz = P[i][1];
-    const lx = px + nx * (off + hw), lz = pz + nz * (off + hw);
-    const rx = px + nx * (off - hw), rz = pz + nz * (off - hw);
-    const gL = jFn ? jFn(lx, lz, i) : (det >= 10 ? 1 : col[1]);
-    const gR = jFn ? jFn(rx, rz, i) : (det >= 10 ? 1 : col[1]);
-    const l = B.v(lx, arrY ? dy[i] : heightAt(lx, lz) + dy, lz, 0, 1, 0, col[0], gL, col[2], loc ? hw * uvS : (uvS ? lx * uvS : 0.06), loc ? arc * uvS : (uvS ? lz * uvS : 0.06), det);
-    const r = B.v(rx, arrY ? dy[i] : heightAt(rx, rz) + dy, rz, 0, 1, 0, col[0], gR, col[2], loc ? -hw * uvS : (uvS ? rx * uvS : 0.06), loc ? arc * uvS : (uvS ? rz * uvS : 0.06), det);
-    if (!arrY) {
-      const cy = heightAt(px, pz) + dy, P3 = B.p, my = (P3[l * 3 + 1] + P3[r * 3 + 1]) * 0.5;
-      if (cy > my) { P3[l * 3 + 1] += cy - my; P3[r * 3 + 1] += cy - my; }
+    let row0 = -1;
+    for (let k = 0; k <= cols; k++) {
+      const frac = 1 - 2 * k / cols, d = off + hw * frac;
+      const vx = px + nx * d, vz = pz + nz * d;
+      const gV = jFn ? jFn(vx, vz, i) : (det >= 10 ? 1 : col[1]);
+      const u = loc ? (det === 1 ? (1 + frac * (uvS > 0 ? 1 : -1)) * hw : hw * frac * uvS) : (uvS ? vx * uvS : 0.06);
+      const v = loc ? arc * Math.abs(uvS) : (uvS ? vz * uvS : 0.06);
+      const vi = B.v(vx, arrY ? dy[i] : heightAt(vx, vz) + dy, vz, 0, 1, 0, col[0], gV, col[2], u, v, det);
+      if (k === 0) row0 = vi;
     }
-    if (prev >= 0) { B.tri(prev, prev + 1, l, 0, 1, 0); B.tri(prev + 1, r, l, 0, 1, 0); }
-    prev = l;
+    if (prev >= 0) for (let k = 0; k < cols; k++) {
+      const a = prev + k, b = a + 1, c = row0 + k, d2 = c + 1;
+      B.tri(a, b, c, 0, 1, 0); B.tri(b, d2, c, 0, 1, 0);
+    }
+    prev = row0;
   }
 }
 
@@ -304,8 +309,7 @@ function extrude(B, P, ys, prof, col, det = -1) {
       if (i) arc += sl(P, i);
       const [nx, nz] = segN(P, i), px = P[i][0], pz = P[i][1];
       const fnx = nx * no, fnz = nz * no, sh = 0.72 + 0.16 * ny + 0.10 * abs(fnx);
-      const by = arrY ? ys[i] : heightAt(px, pz) + ys;
-      const V = (o, y, u) => B.v(px + nx * o, by + y, pz + nz * o, fnx, ny, fnz, ...col.map(v => v * sh), u, arc, det); // [BLDG-A5g] 단면 두 끝 정점
+      const V = (o, y, u) => { const x = px + nx * o, z = pz + nz * o; return B.v(x, (arrY ? ys[i] : heightAt(x, z) + ys) + y, z, fnx, ny, fnz, ...col.map(v => v * sh), u, arc, det); }; // [BLDG-A5g] 단면 두 끝 정점 · main: 끝점별 지면 높이
       const va = V(oa, ya, 0), vb = V(ob, yb, 1);
       if (prev >= 0) { B.tri(prev, prev + 1, va, fnx, ny, fnz); B.tri(prev + 1, vb, va, fnx, ny, fnz); }
       prev = va;
@@ -833,7 +837,14 @@ function buildChunkMesh(buf, lod, skip) {
     const k = bk(p[0], p[1]); brEnds.set(k, (brEnds.get(k) || 0) + 1);
   }
 
-  // [Push6] 지상 도로 교차로·보도 절단 판정 (단일 gndG 공간 인덱스 공유, 추가 DC 0)
+  // [Push6] 지상 도로 교차로·보도 절단 판정 (단일 gndG/bldgG 공간 인덱스 공유, 추가 DC 0)
+  const bldgG = new Map();
+  if (isNear) for (const b of coll) addGrid(bldgG, GS, b.x0, b.z0, b.x1, b.z1, 1.5, b);
+  const hitsBldg = (x, z, pad = 0.2) => {
+    for (const b of bldgG.get(gKey(x, z, GS)) || [])
+      if (x >= b.x0 - pad && x <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad && pointInPoly(x, z, b.pts)) return true;
+    return false;
+  };
   const junctions = [];
   const hitsOther = (x, z, pad, skipWi) => {
     for (const s of gndG.get(gKey(x, z, GS)) || [])
@@ -925,22 +936,34 @@ function buildChunkMesh(buf, lod, skip) {
       const jc = P.map(([px, pz], i) => jAt(px, pz, wi, norms[i][1], -norms[i][0]));
       const jFn = rCode ? (ex, ez, i) => Math.max(0, Math.min(1, (Math.min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24)) : null;
       ribbon(roadB, P, w, ry, rCol, 0, 0.2, rCode, true, jFn);
-      const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [];
+      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [];
       for (const s of [1, -1]) {
-        let q = [], qLen = 0;
+        let q = [], qLen = 0, qW = 0;
         const flush = () => {
           if (q.length > 1 && qLen >= 3) {
-            ribbon(roadB, q, sw, ry + 0.15, SIDE, s * (hw + sw * 0.5), 0.2, 1);
-            extrude(roadB, q, ry, s > 0 ? [[hw, 0], [hw + 0.04, 0.155], [hw + 0.24, 0.16]] : [[-hw - 0.24, 0.16], [-hw - 0.04, 0.155], [-hw, 0]], CURB);
-            if ((c === 1 || c === 2) && s > 0) runs.push(q);
+            ribbon(roadB, q, qW, ry + 0.13, SIDE, s * (hw + qW * 0.5), s, 1, true);
+            extrude(roadB, q, ry, s > 0 ? [[hw, -0.02], [hw + 0.04, 0.13], [hw + 0.24, 0.135]] : [[-hw - 0.24, 0.135], [-hw - 0.04, 0.13], [-hw, -0.02]], CURB);
+            if ((c === 1 || c === 2) && s > 0 && qW === swFull) runs.push(q);
           }
-          q = []; qLen = 0;
+          q = []; qLen = 0; qW = 0;
         };
         for (let i = 0; i < P.length; i++) {
           const [px, pz] = P[i], [nx, nz] = norms[i], ux = nz, uz = -nx;
           const pt = d => [px + nx * s * d, pz + nz * s * d];
-          const [cx, cz] = pt(hw + 0.35), [mx, mz] = pt(hw + sw * 0.5), [ox, oz] = pt(hw + sw);
-          if (jc[i] >= 1 && !hitsOther(cx, cz, 0.15, wi) && !hitsOther(mx, mz, 0.35, wi) && !hitsOther(ox, oz, 0.35, wi) && jAt(mx, mz, wi, ux, uz) >= 0.5 && jAt(ox, oz, wi, ux, uz) >= 0.5) {
+          const [cx, cz] = pt(hw + 0.35);
+          let wOk = 0;
+          if (jc[i] >= 1 && !hitsOther(cx, cz, 0.15, wi)) {
+            const cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
+            for (const sw of cands) {
+              const [mx, mz] = pt(hw + sw * 0.5), [ox, oz] = pt(hw + sw);
+              if (!hitsOther(mx, mz, 0.35, wi) && !hitsOther(ox, oz, 0.35, wi) && jAt(mx, mz, wi, ux, uz) >= 0.5 && jAt(ox, oz, wi, ux, uz) >= 0.5 && !hitsBldg(ox, oz)) {
+                wOk = sw; break;
+              }
+            }
+          }
+          if (wOk > 0) {
+            if (qW && qW !== wOk) flush();
+            qW = wOk;
             if (q.length) qLen += Math.hypot(px - q[q.length - 1][0], pz - q[q.length - 1][1]);
             q.push(P[i]);
           } else flush();
@@ -951,7 +974,7 @@ function buildChunkMesh(buf, lod, skip) {
     } else ribbon(c === 8 ? waterB : roadB, P, w, ry, rCol, 0, c === 8 ? 0 : 0.2, (isNear || c <= 2) ? rCode : 0, c !== 8);
   }
 
-  // [M5B-2 + Push6] 교차로 횡단보도·정지선·방향 화살표 데칼 쿼드 (mats.road 병합 0 추가 DC, 겹침 가드)
+  // [M5B-2 + Push6] 교차로 횡단보도·정지선·방향 화살표 데칼 (지형 추종 4×3 분할 그리드, 0 추가 DC)
   if (isNear) for (const j of junctions) for (const { wi, i } of j.arms) {
     const r = ways[wi]; if (r.w < 6 || r.bridge || r.rbt) continue;
     for (const dir of [-1, 1]) {
@@ -966,17 +989,26 @@ function buildChunkMesh(buf, lod, skip) {
       const p0x = j.x + dx * at, p0z = j.z + dz * at, mx = p0x + dx * 1.8, mz = p0z + dz * 1.8;
       if (hitsOther(mx, mz, 0.4, wi) || jAt(mx, mz, wi, dx, dz) < 0.2) continue;
       const ha = (!r.oneway || dir < 0) && dLen >= 6 && jAt(p0x + dx * 7.5, p0z + dz * 7.5, wi, dx, dz) >= 4.0 ? 1 : 0;
-      const p1x = j.x + dx * (at + dLen), p1z = j.z + dz * (at + dLen);
-      const v = (x, z, u, wv) => roadB.v(x, heightAt(x, z) + dy, z, 0, 1, 0, hw / 30, r.oneway ? 1 : 0, ha, u, wv, 2);
-      const a = v(p0x - rx * hw, p0z - rz * hw, -hw, 0), b = v(p0x + rx * hw, p0z + rz * hw, hw, 0);
-      const c2 = v(p1x + rx * hw, p1z + rz * hw, hw, dLen), d = v(p1x - rx * hw, p1z - rz * hw, -hw, dLen);
-      roadB.tri(a, b, c2, 0, 1, 0); roadB.tri(a, c2, d, 0, 1, 0);
+      const nxC = hw > 7 ? 4 : 2, nzC = 3, owF = r.oneway ? 1 : 0, base = roadB.p.length / 3;
+      for (let iz = 0; iz <= nzC; iz++) {
+        const wv = dLen * iz / nzC;
+        for (let ix = 0; ix <= nxC; ix++) {
+          const u = -hw + 2 * hw * ix / nxC;
+          const vx = p0x + dx * wv + rx * u, vz = p0z + dz * wv + rz * u;
+          roadB.v(vx, heightAt(vx, vz) + dy, vz, 0, 1, 0, hw / 30, owF, ha, u, wv, 2);
+        }
+      }
+      const stC = nxC + 1;
+      for (let iz = 0; iz < nzC; iz++) for (let ix = 0; ix < nxC; ix++) {
+        const a = base + iz * stC + ix, b = a + 1, c2 = a + stC, d = c2 + 1;
+        roadB.tri(a, b, d, 0, 1, 0); roadB.tri(a, d, c2, 0, 1, 0);
+      }
     }
   }
 
   // ── 나무 (Near LOD, 청크 범위 내 10m 격자 샘플링) ──
   const trees0 = [], trees1 = [];
-  if (isNear && (activeTile || OV)) {
+  if (isNear && (activeTiles.length || OV)) {
     const cell = G ? (G.cell || 10) : 10;
     const cx0 = ch.tx * CHUNK_SIZE, cz0 = ch.tz * CHUNK_SIZE;
     const gX0 = G ? G.x0 : cx0, gZ0 = G ? G.z0 : cz0;
@@ -992,7 +1024,7 @@ function buildChunkMesh(buf, lod, skip) {
       const x = gx + (rnd(j, i) - 0.5) * 9;
       const z = gz + (rnd(i + 7, j) - 0.5) * 9;
       if (x < cx0 || x >= cx0 + CHUNK_SIZE || z < cz0 || z >= cz0 + CHUNK_SIZE) continue;
-      if (inLandmarkPlaza(x, z) || onRoad(x, z, 2) || coll.some(b => x >= b.x0 - 1.5 && x <= b.x1 + 1.5 && z >= b.z0 - 1.5 && z <= b.z1 + 1.5 && pointInPoly(x, z, b.pts))) continue;
+      if (inLandmarkPlaza(x, z) || onRoad(x, z, 2) || hitsBldg(x, z, 1.5)) continue;
       const y = heightAt(x, z);
       if (y > 560 && rnd(i, j + 3) < 0.6) continue;
       const arr = (cv === 1 && rnd(i + 1, j) < 0.55) ? trees0 : trees1;
@@ -1053,12 +1085,12 @@ self.onmessage = ({ data: msg }) => {
   const isT = msg.type === 'buildTerrain';
   if (!isT && msg.type !== 'build') return;
   try {
-    activeTile = !isT && msg.demBuf ? decodeTerrainTile(msg.demBuf) : null;
+    activeTiles = isT ? [] : [msg.demBuf, ...(msg.extraDemBufs || [])].filter(Boolean).map(decodeTerrainTile);
     const { result, transfers } = isT ? buildTerrainTileMesh(msg.demBuf) : buildChunkMesh(msg.buffer, msg.lod, msg.arch);
-    activeTile = null;
+    activeTiles = [];
     self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: msg.id, key: msg.key, ...result }, transfers);
   } catch (err) {
-    activeTile = null;
+    activeTiles = [];
     self.postMessage({ type: 'error', id: msg.id, key: msg.key, message: err.message });
   }
 };
