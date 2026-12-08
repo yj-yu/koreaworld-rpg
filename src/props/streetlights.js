@@ -18,8 +18,8 @@ const LENS = [0.84, 0.9, 0.97];
 const LED = [1.0, 0.82, 0.64];
 // 노면 광원 풀 반경 [횡(차도 방향), 종(도로 방향)] — 간선(c=1)은 10m 폴·넓은 배광
 const POOL = { 1: [7.5, 10], 2: [6.5, 8.5] };
-// chunk-worker ROAD_Y[c] + 보도 0.12 + 0.06 여유 — 차도·보도 리본 위에 얹힘 (c=1: 0.50, c=2: 0.48)
-const POOL_LIFT = { 1: 0.5, 2: 0.48 };
+// chunk-worker ROAD_Y[c] + 보도 0.13 + 0.05 여유 — 차도·보도 리본 위에 얹힘 (c=1: 0.29, c=2: 0.285)
+const POOL_LIFT = { 1: 0.29, 2: 0.285 };
 const POOL_EDGE = Array.from({ length: 8 }, (_, i) => {
   const angle = i * Math.PI / 4;
   return [Math.cos(angle), Math.sin(angle)];
