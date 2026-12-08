@@ -35,6 +35,8 @@ export default {
   plugins: [splitR2AssetsPlugin(), glslMinifyPlugin()],
   build: {
     target: 'es2022',
+    // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원 — 폴리필(index 청크 ~1KB) 미포함
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 900,
     rolldownOptions: {
       output: {

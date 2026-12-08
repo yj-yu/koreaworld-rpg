@@ -1,7 +1,6 @@
 // First-generation IONIQ 5 patrol car. Dimensions and wheelbase in metres.
 // Side and hood markings follow the Korean patrol livery; each door carries its own print.
 import * as THREE from '../three-ns.js';
-const T = THREE;
 const white=0xedeeed,pearl=0xd9dfe1,blue=0x1759cd,yellow=0xffce32;
 const black=0x20252b,glass=0x43576a,chrome=0xabb1b4,silver=0x8e9599,red=0xde333d;
 let printMaterial;
@@ -34,8 +33,8 @@ function markings(){
   c.fillStyle="#fff";c.textAlign="center";c.font="bold 19px Arial";c.fillText("POLICE",0,67);c.restore();
   c.fillStyle="#16347e";c.textAlign="center";c.font="900 77px Arial, sans-serif";c.fillText("POLICE",610,99);
   c.font='900 96px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';c.fillText("경찰",610,226);
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  printMaterial=new T.MeshStandardMaterial({map,roughness:.59,alphaTest:.16,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  printMaterial=new THREE.MeshStandardMaterial({map,roughness:.59,alphaTest:.16,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   return printMaterial;
 }
 function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
@@ -269,7 +268,7 @@ function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
       quad(beacon,litColor,a,b,c,d);
     }
     const flare=part(root,dir>0?"patrol-red":"patrol-blue",beacon);
-    flare.material=new T.MeshBasicMaterial({color:litColor,side:T.DoubleSide,toneMapped:false});
+    flare.material=new THREE.MeshBasicMaterial({color:litColor,side:THREE.DoubleSide,toneMapped:false});
     flare.visible=false;flare.castShadow=false;
   }
   const speaker=(j,rad,z)=>[rad*Math.cos(j*Math.PI/7),1.740+rad*Math.sin(j*Math.PI/7),z];
@@ -280,7 +279,7 @@ function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
     tri(body,chrome,speaker(j,.033,.166),speaker(j+1,.033,.166),[0,1.74,.191]);
   }
   const shell=part(root,"body",body),panes=part(root,"windscreen",windows);
-  panes.material=new T.MeshPhysicalMaterial({color:0x51768b,roughness:.21,metalness:.09,transparent:true,opacity:.73,depthWrite:false,side:T.DoubleSide});
+  panes.material=new THREE.MeshPhysicalMaterial({color:0x51768b,roughness:.21,metalness:.09,transparent:true,opacity:.73,depthWrite:false,side:THREE.DoubleSide});
   function print(parent,patches){
     const pos=[],uv=[];
     for(const [a,b,c,d,rect] of patches){
@@ -289,8 +288,8 @@ function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
         pos.push(p[0]-parent.position.x,p[1]-parent.position.y,p[2]-parent.position.z);uv.push(u/1024,1-v/512);
       }
     }
-    const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();
-    const mesh=new T.Mesh(g,markings());mesh.name="patrol-print";parent.add(mesh);
+    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+    const mesh=new THREE.Mesh(g,markings());mesh.name="patrol-print";parent.add(mesh);
   }
   const badge=[16,8,241,244],ko=[492,130,722,240],en=[457,32,763,112];
   for(const d of doors){
