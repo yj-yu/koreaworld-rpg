@@ -473,9 +473,9 @@ function buildChunkMesh(buf, lod, skip) {
     const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
     const glass = !palaceGate && !isFill && (!!(b.flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
     // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
-    // 유리 커튼월·채움·흥례문은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
+    // 유리 커튼월·채움·흥례문·21m 이상(고층 외벽 셰이딩 경로 Push7 담당)은 기존 메시를 유지하고 veto로 돌려보내 메인이 해당 인스턴스를 뺀다.
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!glass && !palaceGate && !isFill) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top }); continue; }
+      if (!glass && !palaceGate && !isFill && h < 21) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top }); continue; }
       veto.push(bIdx);
     }
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
