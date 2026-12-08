@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { createArchPool } from '../src/arch-instancing.js';
 import { CHUNK_MAGIC, CHUNK_VERSION } from '../src/chunk-format.js';
-import { setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
+import { SEOUL_ORIGIN, setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { setHanRiverData } from '../src/hanriver.js';
 import { HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { createRooftopProps } from '../src/props/rooftop-props.js';
@@ -21,6 +22,7 @@ const record = (value, check) => object(value) && rows(Object.values(value), che
 const location = value => object(value) && Number.isFinite(value.lat) && Number.isFinite(value.lon);
 const labeled = value => location(value) && text(value.name) && text(value.gu);
 const hash = value => createHash('sha256').update(value).digest('hex');
+const color = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 
 function files(dir, extensions) {
   return readdirSync(new URL(dir + '/', root), { withFileTypes: true }).flatMap(entry => {
@@ -33,9 +35,10 @@ function files(dir, extensions) {
 // is world.js: its monolithic source is generated into data/, outside public/.
 const consumers = {
   'building-archetypes.json': ['src/arch-instancing.js'],
+  'building-colors.json': ['src/streamer.js'],
   'ddareungi-parks.json': ['src/props/rooftop-props.js'],
   'han-river.json': ['src/main.js'],
-  'landmark-tree-clear.json': ['src/chunk-worker.js'],
+  'landmark-tree-clear.json': ['src/streamer.js'],
   'roof-records.json': ['src/main.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
@@ -97,6 +100,13 @@ setHanRiverData(han);
 assert.equal(HAN_BRIDGE_PROFILES.length, han.bridges.length);
 const treeClear = json('landmark-tree-clear.json');
 assert.ok(rows(treeClear.circles, c => Array.isArray(c) && tuple(c.slice(0, 3), 3) && c[2] > 0));
+const buildingColors = json('building-colors.json');
+assert.equal(buildingColors.version, 1);
+assert.ok(record(buildingColors.styles, text) && record(buildingColors.details, text));
+assert.ok(rows(buildingColors.buildings, b => location(b) && text(b.n) && Number.isFinite(b.r) && color(b.wall) &&
+  (b.roof === undefined || color(b.roof)) && (b.accent === undefined || color(b.accent)) &&
+  Object.hasOwn(buildingColors.styles, b.style) &&
+  (b.detail === undefined || (Array.isArray(b.detail) && b.detail.every(key => Object.hasOwn(buildingColors.details, key))))));
 assert.ok(rows(json('ddareungi-parks.json'), p => tuple(p, 2)));
 assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 
@@ -162,18 +172,35 @@ assert.deepEqual(catalog.instanceData, {
 const originalFetch = globalThis.fetch;
 let props;
 try {
-  const worker = { location: { href: 'https://example.test/assets/chunk-worker.js' } };
-  globalThis.self = worker;
+  const source = read('src/streamer.js').toString();
+  const start = source.indexOf('const initDataP ='), end = source.indexOf('const readyPromises', start);
+  assert.ok(start >= 0 && end > start, 'streamer worker init data loader');
+  const loadWorkerData = fixtures => runInNewContext(source.slice(start, end) + '\ninitDataP', {
+    SEOUL_ORIGIN, assetUrl: path => path,
+    fetch: async path => {
+      assert.ok(Object.hasOwn(fixtures, path), path);
+      return Response.json(fixtures[path]);
+    },
+  });
+  const packed = await loadWorkerData({
+    'data/building-colors.json': buildingColors,
+    'data/landmark-tree-clear.json': treeClear,
+  });
+  assert.equal(packed.bldgColors.length, buildingColors.buildings.length);
+  assert.equal(packed.treeClear.length, treeClear.circles.length);
+  assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
+  assert.ok(packed.treeClear.every(row => tuple(row, 3)));
+  const fallback = await loadWorkerData({
+    'data/building-colors.json': { buildings: {} },
+    'data/landmark-tree-clear.json': { circles: {} },
+  });
+  assert.equal(fallback.bldgColors.length, 0);
+  assert.equal(fallback.treeClear.length, 0);
+  let ready;
+  globalThis.self = { postMessage: message => { ready = message; } };
   await import('../src/chunk-worker.js');
-  for (const data of [treeClear, { circles: {} }]) {
-    const ready = new Promise(resolve => { worker.postMessage = resolve; });
-    globalThis.fetch = async url => {
-      assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
-      return Response.json(data);
-    };
-    worker.onmessage({ data: { type: 'init', grid: {} } });
-    assert.deepEqual(await ready, { type: 'ready' });
-  }
+  self.onmessage({ data: { type: 'init', grid: {}, ...packed } });
+  assert.deepEqual(ready, { type: 'ready' });
 
   const { tx, tz, instance, chunk } = sample;
   let response = instance;

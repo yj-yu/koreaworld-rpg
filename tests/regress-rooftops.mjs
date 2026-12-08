@@ -1,24 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { encodeChunk, packRoofFlags } from '../src/chunk-format.js';
+import { encodeChunk, FACADE_PILOTI, packRoofFlags, ROOF_PALETTE } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
 
 let message;
-let signalReady;
-const ready = new Promise(resolve => { signalReady = resolve; });
-const worker = {
-  location: { href: 'https://example.test/src/chunk-worker.js' },
-  postMessage(value) {
-    message = value;
-    if (value.type === 'ready') signalReady();
-  },
-};
+const worker = { postMessage(value) { message = value; } };
 const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];
 const buildings = [
   { h: 24, k: 1, flags: 0, pts: rect(20, 20, 18, 10) },
   { h: 24, k: 1, flags: 0, pts: rect(70, 20, 26, 16) },
   { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(110, 20, 10, 10) },
+  // The B47 two-coordinate hash selects the x=150 villa and skips x=110.
+  { h: 12, k: 2, flags: packRoofFlags(0, 3), pts: rect(150, 20, 10, 10) },
 ];
 function build(lod) {
   worker.onmessage({ data: { type: 'build', lod, buffer: encodeChunk(0, 0, buildings, []) } });
@@ -26,29 +20,25 @@ function build(lod) {
   return message.coll;
 }
 let entries;
-const originalFetch = globalThis.fetch;
 globalThis.self = worker;
-globalThis.fetch = async url => {
-  assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
-  return Response.json({ circles: [] });
-};
 try {
   await import('../src/chunk-worker.js');
-  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 } } });
-  await ready;
+  worker.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, roofPalette: ROOF_PALETTE, treeClear: [] } });
+  assert.equal(message.type, 'ready');
   entries = build('near');
   assert.equal(build('mid'), null);
 } finally {
   delete globalThis.self;
-  globalThis.fetch = originalFetch;
 }
 
 const ledges = entries.filter(e => e.ledge);
 const lower = entries.find(e => e.win && e.x0 === 20 && e.z0 === 20);
 const winner = entries.find(e => e.win && e.x0 === 70 && e.z0 === 20);
 assert.ok(winner.win > lower.win && lower.win > 0);
-const piloti = entries.find(e => e.x0 === 110 && e.z0 === 20 && e.win);
+const piloti = entries.find(e => e.x0 === 150 && e.z0 === 20 && e.win);
 assert.equal(piloti?.pil, true);
+assert.ok(piloti.proceduralFacade & FACADE_PILOTI);
+assert.equal(entries.find(e => e.x0 === 110 && e.z0 === 20 && e.win)?.pil, false);
 assert.equal(lower.pil, false);
 const ledge = ledges.find(e => e.x0 === 20 && e.z0 < 20 && e.z1 === 20);
 assert.ok(ledge?.ledge > 0 && Number.isFinite(ledge.lb) && ledge.top > ledge.lb);

@@ -18,6 +18,7 @@
  */
 
 import fs from 'fs';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import {
   RFLAG_BRIDGE,
@@ -34,6 +35,7 @@ import { HAN_RIVER_SPINE } from '../src/han-bridges-src.js';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CHUNK_DIR = path.join(ROOT, 'public/chunks');
 const DRY_RUN = process.argv.includes('--dry-run');
+const COVER_ONLY = process.argv.includes('--cover-only');
 
 function toAB(buf) {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -170,9 +172,10 @@ function main() {
   console.log(`[dem-fix] Global grid ${nx}x${nz} (${tiles.length} tiles, ${(Date.now() - t0)}ms)`);
 
   // ── 1) 고지대 우물형 수계 싱크홀 복구 (c === 3 && H <= 4.5m && 인접 비수계 최저 > 14m) ──
+  const queue = new Int32Array(totalCells);
+  if (!COVER_ONLY) {
   const visited = new Uint8Array(totalCells);
   const sinkMask = new Uint8Array(totalCells);
-  const queue = new Int32Array(totalCells);
   let sinkComps = 0, sinkCells = 0, riverComps = 0, riverCells = 0;
 
   for (let start = 0; start < totalCells; start++) {
@@ -404,6 +407,7 @@ function main() {
     }
     console.log(`[dem-fix] Leveled tilted upland park lakes: ${flatPonds} ponds (${flatPondCells} cells)`);
   }
+  }
 
   // ── 2) 모든 청크 도로(c<=4 + c===6 광장) + 건물(b.pts 기반) UrbanMask/TallMask 산출 & 토지피복 C[q] 복원 ──
   const R = new Float32Array(totalCells).fill(Infinity);
@@ -411,11 +415,24 @@ function main() {
   const TallMask = new Uint8Array(totalCells);
   const UrbanMask = new Uint8Array(totalCells);
   const DirectBldgMask = new Uint8Array(totalCells);
+  const SchoolBldgMask = new Uint8Array(totalCells);
   const PlazaMask = new Uint8Array(totalCells);
   const PedMask = new Uint8Array(totalCells);
   const ParkPreserveMask = new Uint8Array(totalCells);
+  // 4개 전용 캠퍼스 존(zones.js/GLB 전용 구역)은 초·중·고 운동장 자동 분류에서 제외
+  const UNIV_EXCL = [
+    [37.4598, 126.9519, 620], // 서울대
+    [37.6317, 127.0775, 360], // 서울과기대
+    [37.5838, 127.0588, 340], // 서울시립대
+    [37.5194, 127.1310, 260], // 한국체대
+  ].map(([lat, lon, r]) => [
+    (lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
+    -(lat - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz,
+    r * r,
+  ]);
+  const inUnivExcl = (x, z) => UNIV_EXCL.some(([ux, uz, r2]) => (x - ux) ** 2 + (z - uz) ** 2 < r2);
   const chunkFiles = fs.readdirSync(CHUNK_DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f));
-  let roadCount = 0, tallCount = 0;
+  let roadCount = 0, tallCount = 0, schoolBldgCount = 0;
 
   for (const f of chunkFiles) {
     const ch = decodeChunk(toAB(fs.readFileSync(path.join(CHUNK_DIR, f))));
@@ -435,8 +452,13 @@ function main() {
       const di1 = Math.min(nx - 1, Math.ceil((x1 + 1 - minX) / CELL));
       const dj0 = Math.max(0, Math.floor((z0 - 1 - minZ) / CELL));
       const dj1 = Math.min(nz - 1, Math.ceil((z1 + 1 - minZ) / CELL));
-      for (let j = dj0; j <= dj1; j++) for (let i = di0; i <= di1; i++) DirectBldgMask[j * nx + i] = 1;
       const bw = x1 - x0, bd = z1 - z0;
+      const isSchool = b.k === 4 && bw * bd >= 180 && b.h <= 32 && !inUnivExcl((x0 + x1) * 0.5, (z0 + z1) * 0.5);
+      if (isSchool) schoolBldgCount++;
+      for (let j = dj0; j <= dj1; j++) for (let i = di0; i <= di1; i++) {
+        DirectBldgMask[j * nx + i] = 1;
+        if (isSchool) SchoolBldgMask[j * nx + i] = 1;
+      }
       const bPad = (bw * bd < 250 && b.h < 12) ? 4 : (b.h >= 15 || bw * bd >= 500) ? 16 : 9;
       const ui0 = Math.max(0, Math.floor((x0 - bPad - minX) / CELL));
       const ui1 = Math.min(nx - 1, Math.ceil((x1 + bPad - minX) / CELL));
@@ -663,18 +685,19 @@ function main() {
     }
   }
 
-  // 전역 토지 피복 재분류: 0=시가·광장(무수목), 1=산림(36% 수목), 2=저지대 공원·녹지(12% 수목), 3=수계
+  // 전역 토지 피복 재분류: 0=시가·광장(무수목), 1=산림(36% 수목), 2=저지대 공원·녹지(12% 수목), 3=수계, 4=초·중·고 운동장(마사토)
   // 고도 > 105m 자연 산 정상부(북한산·관악산·남산 사면)는 도로(RUrban<=8) 또는 정상 광장(PlazaMask) 외 산림 보호
-  const coverCounts = [0, 0, 0, 0];
+  const coverCounts = [0, 0, 0, 0, 0];
   for (let j = 0; j < nz; j++) {
     const jU = Math.max(0, j - 1), jD = Math.min(nz - 1, j + 1);
     for (let i = 0; i < nx; i++) {
       const q = j * nx + i;
       if (!Valid[q]) continue;
-      if (C[q] === 3 || C[q] >= 4) {
+      if (C[q] === 3 || C[q] >= 5) {
         if (C[q] < 4) coverCounts[C[q]]++;
         continue;
       }
+      if (C[q] === 4) C[q] = 0;
       const iL = Math.max(0, i - 1), iR = Math.min(nx - 1, i + 1);
       const ddx = (H[j * nx + iR] - H[j * nx + iL]) / (2 * CELL);
       const ddz = (H[jD * nx + i] - H[jU * nx + i]) / (2 * CELL);
@@ -689,90 +712,183 @@ function main() {
       coverCounts[C[q]]++;
     }
   }
-  console.log(`[dem-fix] Cover classified: urban=${coverCounts[0]}, forest=${coverCounts[1]}, park=${coverCounts[2]}, water=${coverCounts[3]}`);
 
-  // 2a-0) 도심 도로·대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수 — 산림·수계 보호
+  // 2a-school) 초·중·고 학교 건물(b.k===4) 인접 평탄 개활지 운동장 자동 분류 (cv=4, 마사토 흙 + 무수목)
   {
-    const cleanSrc = new Float32Array(totalCells);
-    for (let q = 0; q < totalCells; q++) cleanSrc[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? -1e6 : H[q];
-    const closed2 = morphClosing2D(cleanSrc, nx, nz, 2);
-    for (let q = 0; q < totalCells; q++) {
-      if (Valid[q] && C[q] === 0 && closed2[q] > -1000 && closed2[q] - H[q] > 4.0) H[q] = closed2[q] - 1.0;
+    const YardCand = new Uint8Array(totalCells);
+    const NearSchool = new Uint8Array(totalCells);
+    // 1) 학교 건물 외곽에서 평탄 개활지 후보 마킹 (도로·건물·광장·대형공원·수계·급경사 제외)
+    for (let j = 1; j + 1 < nz; j++) {
+      for (let i = 1; i + 1 < nx; i++) {
+        const q = j * nx + i;
+        if (!Valid[q] || DirectBldgMask[q] || PlazaMask[q] || ParkPreserveMask[q] || C[q] === 3 || C[q] === 1 || C[q] >= 5) continue;
+        if (RUrban[q] <= 3.0 || H[q] > 115) continue;
+        const ddx = (H[q + 1] - H[q - 1]) / (2 * CELL);
+        const ddz = (H[q + nx] - H[q - nx]) / (2 * CELL);
+        if (Math.hypot(ddx, ddz) > 0.12) continue;
+        YardCand[q] = 1;
+      }
     }
-  }
-
-  // 2a) Morphological Opening (r=90m 도로용 + r=160m 고층용 + r=240m 저지대 메가블록용)
-  //     수계(C===3), 산림(C===1)은 침식 기준에서 제외해 강물·자연산 지형이 깎이지 않게 함
-  const maskedForErode = new Float32Array(totalCells);
-  for (let q = 0; q < totalCells; q++) {
-    maskedForErode[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? 1e6 : H[q];
-  }
-  const open90 = morphOpening2D(maskedForErode, nx, nz, 9);
-  const open160 = morphOpening2D(maskedForErode, nx, nz, 16);
-  const open240 = morphOpening2D(maskedForErode, nx, nz, 24);
-
-  // 고층 빌딩 밀집지·도로 위 양(+)의 SRTM 건물 반사 혹 제거 (고지대 산능선 보호: open160 < 75m 제한)
-  let spikeCells = 0, maxSpikeDrop = 0;
-  for (let q = 0; q < totalCells; q++) {
-    if (!Valid[q] || C[q] === 3 || C[q] === 1) continue;
-    const inRoad = R[q] <= 30;
-    const inUrban = TallMask[q] === 1 || C[q] === 0 || RUrban[q] <= 24;
-
-    let nextH = H[q];
-    if (inRoad || inUrban) {
-      let targetBase = open90[q];
-      if (Number.isFinite(open160[q]) && open160[q] < 75 && H[q] - open160[q] > 4.5) {
-        targetBase = open160[q];
+    // 2) 학교 건물로부터 최대 70m(7셀) 거리까지 BFS로 도달 가능한 후보만 유지
+    const distS = new Int8Array(totalCells).fill(-1);
+    let qh = 0, qt = 0;
+    for (let q = 0; q < totalCells; q++) {
+      if (SchoolBldgMask[q]) { distS[q] = 0; queue[qt++] = q; }
+    }
+    while (qh < qt) {
+      const q = queue[qh++];
+      const d = distS[q];
+      if (d >= 7) continue;
+      const gi = q % nx, gj = (q / nx) | 0;
+      const nbrs = [gi > 0 ? q - 1 : -1, gi + 1 < nx ? q + 1 : -1, gj > 0 ? q - nx : -1, gj + 1 < nz ? q + nx : -1];
+      for (const nq of nbrs) {
+        if (nq < 0 || distS[nq] !== -1 || !YardCand[nq]) continue;
+        distS[nq] = d + 1;
+        NearSchool[nq] = 1;
+        queue[qt++] = nq;
       }
-      // 한강 저지대 평야(<28m) 내 COEX/GBC·여의도·잠실급 메가블록 반사 혹만 r=240m로 추가 평탄화 (자연 언덕 보호)
-      if (C[q] === 0 && Number.isFinite(open240[q]) && open240[q] < 28 && H[q] - open240[q] > 5.5) {
-        targetBase = Math.min(targetBase, open240[q]);
-      }
-      if (Number.isFinite(targetBase) && targetBase < 120) {
-        const excess = nextH - targetBase;
-        const thresh = inRoad ? 2.5 : 3.2;
-        if (excess > thresh) {
-          const w = inRoad ? (R[q] <= 8 ? 1.0 : Math.max(0.85, 1 - (R[q] - 8) / 22 * 0.15)) : 0.94;
-          nextH -= (excess - (inRoad ? 1.5 : 1.8)) * w;
+    }
+    // 3) 연결 요소 분석: 8~190셀(800~19,000m²), 내부 코어 >= 2셀(좁은 골목 제외), bbox 충실도 >= 0.35, 학교 인접 >= 2셀
+    const visS = new Uint8Array(totalCells);
+    let yardCount = 0, yardCells = 0;
+    const sampleYards = [];
+    const gwanakYards = [];
+    for (let start = 0; start < totalCells; start++) {
+      if (!NearSchool[start] || visS[start]) continue;
+      qh = 0; qt = 0;
+      queue[qt++] = start;
+      visS[start] = 1;
+      const comp = [];
+      let minI = nx, maxI = 0, minJ = nz, maxJ = 0, touchSchool = 0, sumI = 0, sumJ = 0;
+      while (qh < qt) {
+        const q = queue[qh++];
+        comp.push(q);
+        const gi = q % nx, gj = (q / nx) | 0;
+        if (gi < minI) minI = gi; if (gi > maxI) maxI = gi;
+        if (gj < minJ) minJ = gj; if (gj > maxJ) maxJ = gj;
+        sumI += gi; sumJ += gj;
+        if (distS[q] === 1) touchSchool++;
+        const nbrs = [gi > 0 ? q - 1 : -1, gi + 1 < nx ? q + 1 : -1, gj > 0 ? q - nx : -1, gj + 1 < nz ? q + nx : -1];
+        for (const nq of nbrs) {
+          if (nq >= 0 && NearSchool[nq] && !visS[nq]) { visS[nq] = 1; queue[qt++] = nq; }
         }
       }
-    } else if (Number.isFinite(open160[q]) && open160[q] < 75) {
-      // 도로·건물 마스킹 바깥 광장/단지 공터에 남은 +9m 이상 대형 DSM 돌출 혹도 경계 단차 없이 복원
-      const excess160 = nextH - open160[q];
-      if (excess160 > 9.0) {
-        nextH -= (excess160 - 4.0) * 0.9;
+      if (comp.length < 8 || comp.length > 190 || touchSchool < 2) continue;
+      const fill = comp.length / ((maxI - minI + 1) * (maxJ - minJ + 1));
+      if (fill < 0.35) continue;
+      let coreCells = 0;
+      for (const q of comp) {
+        const gi = q % nx, gj = (q / nx) | 0;
+        if (gi > 0 && gi + 1 < nx && gj > 0 && gj + 1 < nz &&
+            NearSchool[q - 1] && NearSchool[q + 1] && NearSchool[q - nx] && NearSchool[q + nx]) coreCells++;
+      }
+      if (coreCells < 2) continue;
+      for (const q of comp) {
+        coverCounts[C[q]]--;
+        C[q] = 4;
+        coverCounts[4]++;
+      }
+      yardCount++;
+      yardCells += comp.length;
+      const cx = minX + (sumI / comp.length) * CELL;
+      const cz = minZ + (sumJ / comp.length) * CELL;
+      const lat = SEOUL_ORIGIN.lat - cz / SEOUL_ORIGIN.kz;
+      const lon = SEOUL_ORIGIN.lon + cx / SEOUL_ORIGIN.kx;
+      if (sampleYards.length < 8) sampleYards.push(`${lat.toFixed(4)},${lon.toFixed(4)}(${comp.length * 100}m²)`);
+      if (lat >= 37.468 && lat <= 37.492 && lon >= 126.925 && lon <= 126.970 && gwanakYards.length < 6) {
+        gwanakYards.push(`${lat.toFixed(4)},${lon.toFixed(4)}(${comp.length * 100}m²)`);
+      }
+    }
+    console.log(`[dem-fix] School playgrounds (cv=4): ${yardCount} yards (${yardCells} cells, from ${schoolBldgCount} school bldgs)`);
+    console.log(`[dem-fix]   samples: ${sampleYards.slice(0, 6).join(' | ')}`);
+    console.log(`[dem-fix]   Gwanak/SNU nearby: ${gwanakYards.join(' | ')}`);
+  }
+  console.log(`[dem-fix] Cover classified: urban=${coverCounts[0]}, forest=${coverCounts[1]}, park=${coverCounts[2]}, water=${coverCounts[3]}, playground=${coverCounts[4]}`);
+
+  if (!COVER_ONLY) {
+    // 2a-0) 도심 도로·대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수 — 산림·수계 보호
+    {
+      const cleanSrc = new Float32Array(totalCells);
+      for (let q = 0; q < totalCells; q++) cleanSrc[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? -1e6 : H[q];
+      const closed2 = morphClosing2D(cleanSrc, nx, nz, 2);
+      for (let q = 0; q < totalCells; q++) {
+        if (Valid[q] && C[q] === 0 && closed2[q] > -1000 && closed2[q] - H[q] > 4.0) H[q] = closed2[q] - 1.0;
       }
     }
 
-    const drop = H[q] - nextH;
-    if (drop > 0.5) spikeCells++;
-    if (drop > maxSpikeDrop) maxSpikeDrop = drop;
-    H[q] = nextH;
-  }
-  console.log(`[dem-fix] DSM opening despike: ${spikeCells} urban/road cells >0.5m (max drop ${maxSpikeDrop.toFixed(1)}m)`);
-
-  // 2b) 주요 도로(R <= 6m, C !== 3 && C !== 7) 가우시안 2회 분리 평균(≈ 80m 반경) + 22m 주변 블렌드
-  const S = new Float32Array(totalCells);
-  const N = new Float32Array(totalCells);
-  for (let q = 0; q < totalCells; q++) {
-    if (Valid[q] && R[q] <= 6 && C[q] !== 3 && C[q] !== 7) {
-      S[q] = H[q];
-      N[q] = 1;
+    // 2a) Morphological Opening (r=90m 도로용 + r=160m 고층용 + r=240m 저지대 메가블록용)
+    //     수계(C===3), 산림(C===1)은 침식 기준에서 제외해 강물·자연산 지형이 깎이지 않게 함
+    const maskedForErode = new Float32Array(totalCells);
+    for (let q = 0; q < totalCells; q++) {
+      maskedForErode[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? 1e6 : H[q];
     }
+    const open90 = morphOpening2D(maskedForErode, nx, nz, 9);
+    const open160 = morphOpening2D(maskedForErode, nx, nz, 16);
+    const open240 = morphOpening2D(maskedForErode, nx, nz, 24);
+
+    // 고층 빌딩 밀집지·도로 위 양(+)의 SRTM 건물 반사 혹 제거 (고지대 산능선 보호: open160 < 75m 제한)
+    let spikeCells = 0, maxSpikeDrop = 0;
+    for (let q = 0; q < totalCells; q++) {
+      if (!Valid[q] || C[q] === 3 || C[q] === 1) continue;
+      const inRoad = R[q] <= 30;
+      const inUrban = TallMask[q] === 1 || C[q] === 0 || RUrban[q] <= 24;
+
+      let nextH = H[q];
+      if (inRoad || inUrban) {
+        let targetBase = open90[q];
+        if (Number.isFinite(open160[q]) && open160[q] < 75 && H[q] - open160[q] > 4.5) {
+          targetBase = open160[q];
+        }
+        // 한강 저지대 평야(<28m) 내 COEX/GBC·여의도·잠실급 메가블록 반사 혹만 r=240m로 추가 평탄화 (자연 언덕 보호)
+        if (C[q] === 0 && Number.isFinite(open240[q]) && open240[q] < 28 && H[q] - open240[q] > 5.5) {
+          targetBase = Math.min(targetBase, open240[q]);
+        }
+        if (Number.isFinite(targetBase) && targetBase < 120) {
+          const excess = nextH - targetBase;
+          const thresh = inRoad ? 2.5 : 3.2;
+          if (excess > thresh) {
+            const w = inRoad ? (R[q] <= 8 ? 1.0 : Math.max(0.85, 1 - (R[q] - 8) / 22 * 0.15)) : 0.94;
+            nextH -= (excess - (inRoad ? 1.5 : 1.8)) * w;
+          }
+        }
+      } else if (Number.isFinite(open160[q]) && open160[q] < 75) {
+        // 도로·건물 마스킹 바깥 광장/단지 공터에 남은 +9m 이상 대형 DSM 돌출 혹도 경계 단차 없이 복원
+        const excess160 = nextH - open160[q];
+        if (excess160 > 9.0) {
+          nextH -= (excess160 - 4.0) * 0.9;
+        }
+      }
+
+      const drop = H[q] - nextH;
+      if (drop > 0.5) spikeCells++;
+      if (drop > maxSpikeDrop) maxSpikeDrop = drop;
+      H[q] = nextH;
+    }
+    console.log(`[dem-fix] DSM opening despike: ${spikeCells} urban/road cells >0.5m (max drop ${maxSpikeDrop.toFixed(1)}m)`);
+
+    // 2b) 주요 도로(R <= 6m, C !== 3 && C !== 7) 가우시안 2회 분리 평균(≈ 80m 반경) + 22m 주변 블렌드
+    const S = new Float32Array(totalCells);
+    const N = new Float32Array(totalCells);
+    for (let q = 0; q < totalCells; q++) {
+      if (Valid[q] && R[q] <= 6 && C[q] !== 3 && C[q] !== 7) {
+        S[q] = H[q];
+        N[q] = 1;
+      }
+    }
+    const s1 = boxBlur2D(boxBlur2D(S, nx, nz, 4), nx, nz, 4);
+    const n1 = boxBlur2D(boxBlur2D(N, nx, nz, 4), nx, nz, 4);
+    let roadSmoothed = 0, maxRoadDelta = 0;
+    for (let q = 0; q < totalCells; q++) {
+      if (!Valid[q] || R[q] > 28 || C[q] === 3 || C[q] === 7 || n1[q] < 1) continue;
+      const target = s1[q] / n1[q];
+      const w = R[q] <= 6 ? 1.0 : 1.0 - (R[q] - 6) / 22;
+      const d = (target - H[q]) * w;
+      H[q] += d;
+      if (Math.abs(d) > 0.5) roadSmoothed++;
+      if (Math.abs(d) > maxRoadDelta) maxRoadDelta = Math.abs(d);
+    }
+    console.log(`[dem-fix] Road grade smooth: ${roadSmoothed} cells >0.5m (max ${maxRoadDelta.toFixed(1)}m)`);
   }
-  const s1 = boxBlur2D(boxBlur2D(S, nx, nz, 4), nx, nz, 4);
-  const n1 = boxBlur2D(boxBlur2D(N, nx, nz, 4), nx, nz, 4);
-  let roadSmoothed = 0, maxRoadDelta = 0;
-  for (let q = 0; q < totalCells; q++) {
-    if (!Valid[q] || R[q] > 28 || C[q] === 3 || C[q] === 7 || n1[q] < 1) continue;
-    const target = s1[q] / n1[q];
-    const w = R[q] <= 6 ? 1.0 : 1.0 - (R[q] - 6) / 22;
-    const d = (target - H[q]) * w;
-    H[q] += d;
-    if (Math.abs(d) > 0.5) roadSmoothed++;
-    if (Math.abs(d) > maxRoadDelta) maxRoadDelta = Math.abs(d);
-  }
-  console.log(`[dem-fix] Road grade smooth: ${roadSmoothed} cells >0.5m (max ${maxRoadDelta.toFixed(1)}m)`);
 
   // 샘플 진단 출력 (SEOUL_ORIGIN.kz = 110950 일치)
   const KX = SEOUL_ORIGIN.kx, KZ = SEOUL_ORIGIN.kz;
@@ -886,6 +1002,8 @@ function main() {
   fs.writeFileSync(ovPath, ovOut);
 
   console.log(`[dem-fix DONE] Updated ${updatedTiles}/${tiles.length} DEM tiles + terrain_overview.bin in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  // [BLDG-B71] 운동장 표(manifest.playgrounds)는 피복 4(위 2a-school)에서 계산 → 피복을 바꾼 뒤 다시 굽는다(결정적, 학교 골대·조회대·철봉 자리 — 절차적 추정)
+  execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'build-playgrounds.mjs'), '--dir', CHUNK_DIR], { stdio: 'inherit' });
 }
 
 main();

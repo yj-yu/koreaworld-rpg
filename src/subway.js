@@ -3,7 +3,7 @@
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_ORIGIN } from './districts.js';
-import { pointInPoly as pipFlat } from './streamer.js';
+import { pointInPoly as pipFlat, quadsOf } from './streamer.js';
 
 // [JS-DIET-3] 노선 메타·다이어그램 연결 순서는 public/data/subway-stations.json {stations, lines, routes}로 이전 — createSubwaySystem()이 주입
 export let SEOUL_METRO_LINES = {};
@@ -232,10 +232,9 @@ export function createSubwaySystem({
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const list = streamer.collider.byChunk.get((stx + dx) + ',' + (stz + dz));
         if (!list) continue;
-        for (let i = 0; i < list.length; i++) {
-          const b = list[i];
+        for (const b of list) { // [BLDG-A35b] bbox는 같은 건물 띠끼리 같아 묶음째 거르고, 통과한 묶인 파라펫 띠는 예전 띠 항목들로(꼭짓점 여유 1.9·1.2m 검사 그대로 — Q22 P2)
           if (b.x1 < st.x - 80 || b.x0 > st.x + 80 || b.z1 < st.z - 80 || b.z0 > st.z + 80) continue;
-          bldgs.push(b);
+          bldgs.push(...quadsOf(b));
         }
       }
     }

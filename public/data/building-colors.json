@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "note": "Real-world Seoul building exterior color, cladding style, and attachable architectural detail registry. Coordinates match chunk building centroids.",
+  "styles": {
+    "panel": "Modern colored aluminum/composite panel cladding (preserves vivid true wall color)",
+    "stone": "Architectural granite/limestone cladding (preserves true warm/cool stone color)",
+    "brick": "Architectural terracotta/brick masonry (preserves rich brick color)",
+    "glass": "Tinted glass curtain wall"
+  },
+  "details": {
+    "crown": "Rooftop architectural crown/parapet fascia in accent color",
+    "band": "Horizontal mechanical/accent spandrel stripes in accent color",
+    "fins": "Vertical corner/facade architectural pilasters in accent color",
+    "sign": "Rooftop architectural signboard/logo frame"
+  },
+  "buildings": [
+    {
+      "n": "에그옐로우 (서울대입구역)",
+      "lat": 37.48094,
+      "lon": 126.95214,
+      "r": 18,
+      "wall": "#f2c22e",
+      "roof": "#8c9096",
+      "accent": "#2d3540",
+      "style": "panel",
+      "detail": ["crown", "band", "fins", "sign"]
+    },
+    {
+      "n": "관악구청",
+      "lat": 37.47814,
+      "lon": 126.95166,
+      "r": 22,
+      "wall": "#cfc7ba",
+      "roof": "#7c8085",
+      "accent": "#586069",
+      "style": "stone",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "강남 교보타워",
+      "lat": 37.50379,
+      "lon": 127.02413,
+      "r": 22,
+      "wall": "#a44a36",
+      "roof": "#694135",
+      "accent": "#46261e",
+      "style": "brick",
+      "detail": ["crown", "band", "fins"]
+    },
+    {
+      "n": "신촌 현대백화점 유플렉스",
+      "lat": 37.55634,
+      "lon": 126.93725,
+      "r": 16,
+      "wall": "#c83834",
+      "roof": "#6d7178",
+      "accent": "#262b33",
+      "style": "panel",
+      "detail": ["crown", "band", "sign"]
+    },
+    {
+      "n": "신촌 현대백화점 본관",
+      "lat": 37.55614,
+      "lon": 126.93589,
+      "r": 22,
+      "wall": "#d8d1c5",
+      "roof": "#82868b",
+      "accent": "#5a5752",
+      "style": "stone",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "서울스퀘어",
+      "lat": 37.55545,
+      "lon": 126.97407,
+      "r": 24,
+      "wall": "#965840",
+      "roof": "#6b5a52",
+      "accent": "#3b2c25",
+      "style": "panel",
+      "detail": ["crown", "band", "fins"]
+    },
+    {
+      "n": "강남 파이낸스센터 (GFC)",
+      "lat": 37.49998,
+      "lon": 127.03653,
+      "r": 24,
+      "wall": "#786250",
+      "roof": "#5c534b",
+      "accent": "#3a312b",
+      "style": "stone",
+      "detail": ["crown", "fins"]
+    },
+    {
+      "n": "종로타워",
+      "lat": 37.57073,
+      "lon": 126.98365,
+      "r": 20,
+      "wall": "#96abbd",
+      "roof": "#7a8996",
+      "accent": "#334252",
+      "style": "panel",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "광화문 흥국생명빌딩",
+      "lat": 37.56962,
+      "lon": 126.97206,
+      "r": 20,
+      "wall": "#8e4f3e",
+      "roof": "#66554e",
+      "accent": "#3d2a24",
+      "style": "stone",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "여의도 LG트윈타워",
+      "lat": 37.52766,
+      "lon": 126.92855,
+      "r": 22,
+      "wall": "#a0b3c4",
+      "roof": "#788591",
+      "accent": "#324354",
+      "style": "panel",
+      "detail": ["crown", "band", "fins"]
+    },
+    {
+      "n": "명동 눈스퀘어",
+      "lat": 37.56343,
+      "lon": 126.98306,
+      "r": 20,
+      "wall": "#e6e3dc",
+      "roof": "#8e9196",
+      "accent": "#2c343e",
+      "style": "panel",
+      "detail": ["crown", "band", "sign"]
+    },
+    {
+      "n": "명동 롯데영플라자",
+      "lat": 37.56356,
+      "lon": 126.98171,
+      "r": 18,
+      "wall": "#d1684e",
+      "roof": "#7c7975",
+      "accent": "#362b28",
+      "style": "panel",
+      "detail": ["crown", "sign"]
+    },
+    {
+      "n": "동대문 두타몰",
+      "lat": 37.56872,
+      "lon": 127.00866,
+      "r": 18,
+      "wall": "#dde3ea",
+      "roof": "#7f8892",
+      "accent": "#28589c",
+      "style": "panel",
+      "detail": ["crown", "band", "sign"]
+    },
+    {
+      "n": "동대문 밀리오레",
+      "lat": 37.56874,
+      "lon": 127.00765,
+      "r": 20,
+      "wall": "#e8c86e",
+      "roof": "#888378",
+      "accent": "#3a3832",
+      "style": "panel",
+      "detail": ["crown", "band", "sign"]
+    },
+    {
+      "n": "강남 삼성 서초사옥",
+      "lat": 37.49669,
+      "lon": 127.02678,
+      "r": 24,
+      "wall": "#6a88a8",
+      "roof": "#5c6d7e",
+      "accent": "#2a3b4e",
+      "style": "panel",
+      "detail": ["crown", "fins"]
+    },
+    {
+      "n": "홍대입구 AK플라자",
+      "lat": 37.55727,
+      "lon": 126.9251,
+      "r": 20,
+      "wall": "#deb868",
+      "roof": "#837d72",
+      "accent": "#35332f",
+      "style": "panel",
+      "detail": ["crown", "band", "sign"]
+    },
+    {
+      "n": "건대 롯데백화점 스타시티",
+      "lat": 37.5391,
+      "lon": 127.07146,
+      "r": 24,
+      "wall": "#e2cfa6",
+      "roof": "#898478",
+      "accent": "#4d4539",
+      "style": "panel",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "잠실 롯데백화점",
+      "lat": 37.51087,
+      "lon": 127.09843,
+      "r": 28,
+      "wall": "#dfd2ba",
+      "roof": "#8b857b",
+      "accent": "#5c5244",
+      "style": "stone",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "압구정 갤러리아 명품관 WEST",
+      "lat": 37.52847,
+      "lon": 127.04025,
+      "r": 24,
+      "wall": "#ebd9ad",
+      "roof": "#8a857a",
+      "accent": "#4a4337",
+      "style": "panel",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "영등포 타임스퀘어",
+      "lat": 37.51749,
+      "lon": 126.90384,
+      "r": 28,
+      "wall": "#e0b776",
+      "roof": "#867f73",
+      "accent": "#473c30",
+      "style": "panel",
+      "detail": ["crown", "band"]
+    },
+    {
+      "n": "을지로 페럼타워",
+      "lat": 37.56647,
+      "lon": 126.98507,
+      "r": 18,
+      "wall": "#b8c3ce",
+      "roof": "#78808a",
+      "accent": "#2d3845",
+      "style": "panel",
+      "detail": ["crown", "fins"]
+    },
+    {
+      "n": "광화문 KT빌딩",
+      "lat": 37.57216,
+      "lon": 126.97787,
+      "r": 20,
+      "wall": "#c4ccd4",
+      "roof": "#7c848c",
+      "accent": "#323b45",
+      "style": "panel",
+      "detail": ["crown", "band"]
+    }
+  ]
+}
