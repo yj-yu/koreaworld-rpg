@@ -157,12 +157,15 @@ The GLB models listed in this section are original deterministic procedural 3D a
 | `public/models/seoul-rooftop-sign.glb` | 강남·명동·종로 옥상 대형 LED 전광판 (`Asset`; `9.5 × 5.75 m`, `-0.35 m` steel footing skirts, galvanized space-frame truss columns/braces, maintenance catwalk & safety railing, recessed matte-black aluminum bezel with high-contrast cyan/coral/amber/white LED display panel glowing at dusk/night via `uL`, mounted near street-facing commercial rooftops `22..65 m`) | 382 | 24,456 B (23.9 KiB) | `01410e6f2714ff0cc08d341955d9b6459ab00842d748a05c3360fcd86435d2c3` | `scripts/blender/gen_seoul_urban_details.py` · ISC |
 | `public/models/seoul-subway-totem.glb` | 서울 지하철역 조명 폴사인 (`Asset`; `0.86 × 4.42 m`, `-0.35 m` charcoal-granite anchor plinth, brushed-silver & anthracite rectangular totem column, double-sided backlit white & Seoul Metro blue-green circular transit header + lower directional wayfinding panel (`uL`, `uN`-only); sidewalk-snapped beside Seoul's 50 subway stations) | 220 | 15,056 B (14.7 KiB) | `f3c0807c4175d9f14a6c52bb5c468e78bba7aaafabd5375bb780e0229cb08922` | `scripts/blender/gen_seoul_urban_details.py` · ISC |
 | `public/models/seoul-crosswalk-shade.glb` | 서울 횡단보도 대형 그늘막 쉼터 (`Asset`; `3.4 m` octagonal span × `3.08 m` tall, `-0.35 m` charcoal-granite octagonal ballast base, dark powder-coated mast with retro-reflective silver safety collar (`rM`), 8 radial brushed-aluminum canopy ribs & stretcher struts, taut two-tone navy octagonal sunshade canopy with cream valance & vented double-tier wind-cap; placed on wide arterial `>= 14 m` intersection corners) | 434 | 21,588 B (21.1 KiB) | `f6c4c88e1daff2d822807e8bca27b5aaf7c98f7dc0befb0aa22e04ca3f3344a2` | `scripts/blender/gen_seoul_urban_details.py` · ISC |
+| `public/models/seoul-vent-grate.glb` | 서울 지하철 보도 환풍구 그레이팅 (`Asset`; `2.42 × 1.12 × 0.85 m`, `-0.35 m` charcoal-granite burial plinth, honed pale-gray granite curb with horizontal reveal groove & chamfered coping, 10 pitched dark-steel louver slats + twin galvanized bearing bars over recessed air-shaft cavity, yellow/silver/black reflective corner collars (`rM` only); sidewalk-snapped near subway stations) | 270 | 20,088 B (19.6 KiB) | `bcd68cb214ce14f24a1aa39a1f8bc6651c9d5a0ab1b60a23a45e2941abe12c30` | `scripts/blender/gen_seoul_r13_props.py` · ISC |
+| `public/models/seoul-signal-box.glb` | 서울 교차로 신호제어함 (`Asset`; `0.70 × 0.53 × 1.39 m`, `-0.30 m` precast concrete burial plinth, light-gray powder-coated steel cabinet with sloped rain hood, recessed service door, dual 4-slat louver banks, Korean traffic navy/white ID nameplate, stainless T-handle & yellow/black lower hazard stripe; `0` night emissive triggers; placed on arterial intersection corners) | 218 | 14,656 B (14.3 KiB) | `7554c7a28c3a28ba71b3126a7c652e4b1e4f104ad7d521db16f50756bb4e897a` | `scripts/blender/gen_seoul_r13_props.py` · ISC |
+| `public/models/seoul-postbox.glb` | 한국 빨간 우체통 (`Asset`; `0.48 × 0.48 × 1.28 m`, `-0.30 m` concrete footing & charcoal-steel pedestal, Korea Post crimson body with rounded barrel-vault cap, twin angled rain-hood mail slots with stainless flaps, white/navy/gold stripe trim & collection schedule card; `0` night emissive triggers; sidewalk-snapped on arterial/collector corridors) | 258 | 14,900 B (14.6 KiB) | `5ef7f7cfc287fcd5f1544a628301d5504f6a920b0f850e20b520709be095c84f` | `scripts/blender/gen_seoul_r13_props.py` · ISC |
 
 - **Ddareungi Park Entrance Anchors (`public/data/ddareungi-parks.json`)**: `229 B` · SHA-256 `79801d473429294e77b37a41c541c32721fe86500901e524469219de28b81e86` · ISC. Illustrative WGS84 `[lat, lon]` anchor coordinates for 12 major Han River & Seoul park entrances (Yeouido, Banpo, Ttukseom, Nanji, Jamsil, Ichon, Yanghwa, Gwangnaru, Mangwon, Jamwon, Seonyudo, Seoul Forest), combined at runtime with `public/data/subway-stations.json` and sidewalk-snapped with road/building/bus-stop/metro clearance checks (`0` carriageway intrusions).
 - **Seoul 6 Major Parks Landscaping Layout (`public/data/seoul-parks.json`)**: `2,317 B` · SHA-256 `28061a7914646c521ffb833ed87a5f08960859e6c6a102fa57b7b9729e2a941d` · ISC. Illustrative interior lawn WGS84 `[lat, lon, yaw]` anchors for `park-pavilion.glb` (2 pavilions each, 12 total) and `park-bench-lamp.glb` (10 sets each, 60 total) across Seoul's 6 major parks (여의도공원, 서울숲, 올림픽공원, 보라매공원, 어린이대공원, 북서울꿈의숲), runtime-validated with terrain slope, road, building, and hero-landmark exclusion checks (`0` overlaps).
 - **Seoul Real-Road Street Racing Circuits (`public/data/racing-circuits.json`)**: `3,362 B` · SHA-256 `0e9410b371830c198ea6cb96c8ffa7fda5a9bb772fab08fe6f98706ed03b4137` · ISC (road centerlines derived from existing OpenStreetMap-based chunk roads, ODbL). Defines 3 Seoul real-road street racing circuits (`teheran-sprint`, `namsan-touge`, `hanriver-banpo`) with grid starts, road-aligned checkpoint waypoints, headings, lane widths, recommended TOD, default sports vehicles, and vehicle racing taillight/exhaust FX anchor specs; lazy-fetched only when the player opens the racing modal (`Y`) or starts a race.
 
-**Total GLB models:** `841,984 B` (`822.3 KiB`, 28 GLBs, incl. `103,196 B` / `100.8 KiB` rooftop pack + `137,584 B` / `134.4 KiB` Push 9 building-type architectural pack + `77,468 B` / `75.7 KiB` Push 10 road-racing infrastructure pack + `99,132 B` / `96.8 KiB` Push 11 R04/R06 street-furniture & Ddareungi pack + `119,516 B` / `116.7 KiB` Push 12 R05 Seoul parks & apartment/villa entry pack + `54,084 B` / `52.8 KiB` Push 13 Seoul street-racing start/checkpoint pack + `95,748 B` / `93.5 KiB` Track B Seoul urban details pack). Reproducible build commands (Blender 4.0.2):
+**Total GLB models:** `891,628 B` (`870.7 KiB`, 31 GLBs, incl. `103,196 B` / `100.8 KiB` rooftop pack + `137,584 B` / `134.4 KiB` Push 9 building-type architectural pack + `77,468 B` / `75.7 KiB` Push 10 road-racing infrastructure pack + `99,132 B` / `96.8 KiB` Push 11 R04/R06 street-furniture & Ddareungi pack + `119,516 B` / `116.7 KiB` Push 12 R05 Seoul parks & apartment/villa entry pack + `54,084 B` / `52.8 KiB` Push 13 Seoul street-racing start/checkpoint pack + `95,748 B` / `93.5 KiB` Track B Seoul urban details pack + `49,644 B` / `48.5 KiB` Wave 2 R13 street details pack). Reproducible build commands (Blender 4.0.2):
 ```bash
 blender --background --python scripts/blender/gen_seoul_trees.py
 blender --background --python scripts/blender/gen_seoul_signal.py
@@ -173,6 +176,7 @@ blender --background --python scripts/blender/gen_seoul_street_furniture.py
 blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
 blender --background --python scripts/blender/gen_seoul_racing_props.py
 blender --background --python scripts/blender/gen_seoul_urban_details.py
+blender --background --python scripts/blender/gen_seoul_r13_props.py
 ```
 
 ## Blender 4.0.2 Seoul Residual Building Archetypes Pack (`public/models/arch/21.glb`–`30.glb`)
@@ -219,13 +223,13 @@ Indexed & quantized (`Int16` 0.5 mm positions, `Int8` normals, `Uint8` sRGB vert
 
 ## Seoul street prop kit
 
-These original, texture-free props are illustrative designs released under ISC. Each GLB uses meters, a Y-up ground origin, a single geometry primitive, and baked vertex colors compatible with `src/glb-lite.js`. The props are available for placement and have no live map placements yet.
+These original, texture-free props are illustrative designs released under ISC. Each GLB uses meters, a Y-up ground origin, a single geometry primitive, and baked vertex colors compatible with `src/glb-lite.js`. As of R13, all three props have live sidewalk placements and collision footprints via `src/props/rooftop-props.js` (`0` carriageway/building intrusions, `0` DC in mobile low-spec mode, `0` night shader emissive triggers).
 
-| File | Design | Triangles | Bytes |
-|---|---|---:|---:|
-| `public/models/bike-rack.glb` | Three galvanized hoops with visibility collars | 752 | 53,288 |
-| `public/models/parcel-locker.glb` | Outdoor locker with a rain cap and terminal | 892 | 67,472 |
-| `public/models/sedge-planter.glb` | Precast concrete planter with four sedge tufts | 308 | 24,920 |
+| File | Design | Triangles | Bytes | SHA-256 |
+|---|---|---:|---:|---|
+| `public/models/bike-rack.glb` | Three galvanized hoops with visibility collars | 752 | 53,288 | `1e5dc3022413ba76ae232b6732fea5ac9ced2d48cdadbcf0b9fa0fbc8de0c078` |
+| `public/models/parcel-locker.glb` | Outdoor locker with a rain cap and terminal | 892 | 67,472 | `21dec691756dbc7ce8c02609c028880937ed2630dacc8cf786187112e5487f49` |
+| `public/models/sedge-planter.glb` | Precast concrete planter with four sedge tufts | 308 | 24,920 | `a7b27d05d6d215ca822e484e8dd9e6ac12e5ac0eaec73d7dbc3097e296c2bccd` |
 
 Rebuild with Blender 5.3.
 
