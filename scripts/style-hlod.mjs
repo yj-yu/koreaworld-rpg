@@ -26,7 +26,7 @@ const roofs = {
   gable: [111, 87, 74],
   rooftopPenthouse: [153, 153, 150],
 };
-const styles = new Map(catalog.archetypes.map(archetype => {
+const styles = new Map(catalog.archetypes.filter(archetype => archetype.status !== 'proposed').map(archetype => {
   const { roofType, facadePaletteSrgb } = archetype.style;
   const swatch = facadePaletteSrgb[0];
   assert.ok(/^#[a-f\d]{6}$/i.test(swatch) && roofs[roofType], `Invalid style for archetype ${archetype.id}`);
