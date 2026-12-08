@@ -691,7 +691,8 @@ def build_residual_models(catalog, tall=False):
         roof = spec["roof"]
 
         def geometry(body, top):
-            height = (arch["fittedDimensions"] or arch["stats"])["h"]["p50"]
+            size = arch.get("fittedDimensions") or arch["stats"]
+            height = size["h"]["p50"]
             band = min(0.45, style["floorHeightM"] / height) if style["groundFloorRetail"] else 0.06
             body.walls(band, 1.0, WALL)
             if style["groundFloorRetail"]:
@@ -706,10 +707,12 @@ def build_residual_models(catalog, tall=False):
             if roof["type"] == "rooftopPenthouse":
                 if tall:
                     form = arch["towerForm"]
-                    cores = [(-0.31, -0.16, -0.19, 0.19, height_m), (0.16, 0.31, -0.19, 0.19, height_m)] if form == 0 else [
-                        (-0.19, 0.19, -0.21, 0.21, height_m),
-                        (0.23, 0.40, -0.15, 0.15, 1.1 if form == 1 else 1.8),
-                    ]
+                    hx = min(0.18, 3.0 / size["w"]["p50"])
+                    hz = min(0.26, 3.5 / size["d"]["p50"])
+                    centers = (-0.23, 0.23) if form == 0 else (0.0,)
+                    cores = [(cx - hx, cx + hx, -hz, hz, height_m) for cx in centers]
+                    if form != 0:
+                        cores.append((0.23, 0.40, -0.15, 0.15, 1.1 if form == 1 else 1.8))
                     return roof_flat(top, parapet=1.0, pent=cores)
                 return roof_flat(top, pent=[(-0.23, 0.10, -0.17, 0.17, height_m)])
             assert roof["type"] == "flat", roof

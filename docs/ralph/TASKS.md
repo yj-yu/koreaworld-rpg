@@ -130,3 +130,5 @@
 - [x] (herdr-lead a10, feat/arch-instancing) **[ARCH-3b]** `?arch=1` Draw Call 회수(2026-12-08). 아키타입별 InstancedMesh 16~17개 대신 `THREE.BatchedMesh` 1개(멀티 드로우, 메인 1 + 그림자 1 DC)로 바꿨다. 20개 아키타입 GLB와 ARCH-2c 변형 `<id>_v<k>.glb`(`building-archetypes.json` `archetypes[].variants` 개수·배열, 위치 해시로 선택; 변형 미존재·로드 전엔 기본형→박스 폴백)를 지오메트리 슬롯으로 넣는다. 개체별 절두체 컬링은 켜고 정렬은 껐다. 셰이더는 `AM` 매크로(batchingMatrix/instanceMatrix)로 지붕 세로 고정·월드 창 격자·vR01W를 맞췄다. 헤드리스(swiftshader, 스크래치 하네스) DC arch=0→1: 신림 중거리 91→86, 근거리 98→99(+1, 그림자 패스, 측정 편차 ±2 범위), 창동 82→81. ARCH-3 1차의 +28~31이 −5~+1로 줄었다. 삼각형 1.42M→1.35M(신림 중거리), 오류 없음. 번들: 총 JS 383.4→387.9KB(+4.5KB, BatchedMesh가 vendor-three에 포함, 지연 청크 2.5KB) < 390KB. 워커 14.78KB 그대로. ARCH-2c 변형 파일은 main에 아직 없어 로더 경로만 넣었다.
 
 - [x] **[ARCH-7]** 잔여 아키타입 21~30 GLB 제작 및 Near/Mid 인스턴스 데이터 활성화. ARCH-4 안전 검사, ARCH-2b 공용 아틀라스 및 지붕 계약 검증. [생성 방법과 통과 동수](ARCHETYPES.md#arch-7-잔여-유형-glb와-인스턴스)
+
+- [x] **[ARCH-8]** 21m 이상 판상형·탑상형 아파트와 오피스 타워를 군집화하고, 전용 외벽·옥상 연출과 히어로 제외영역을 보호하는 Near/Mid 인스턴스 데이터를 생성했다. [모델 규격과 안전 검사 결과](ARCHETYPES.md#arch-8-고층-아파트오피스)

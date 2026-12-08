@@ -569,7 +569,8 @@ for (const [index, { name, rows }] of tallGroups.entries()) {
       tallActivated++;
     }
     tallArchetypes.push({
-      id, kind, status: ready ? 'ready' : 'proposed', towerForm: index, name: `${name} ${Math.round(stats.floors.p50)}층형`,
+      id, kind, status: ready ? 'ready' : 'proposed', towerForm: index,
+      name: `${name} ${Math.round(stats.floors.p50)}층형 (${round(stats.w.p50, 1)}×${round(stats.d.p50, 1)}m)`,
       count: bucket.length, stats, style, activatedAdditional: ready ? accepted.length : 0, safetyAccepted: accepted.length,
       modelSpec: {
         body: 'rectangular', bodySize: [1, 1, 1], bodyOrigin: 'bottomCenter', longAxis: 'X', frontAxis: '+Z',
