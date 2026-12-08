@@ -5,7 +5,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
@@ -28,6 +28,9 @@ const OBSTACLES = {
   25: [[0, 0, 1.21, .56, .85]],
   26: [[0, 0, .35, .27, 1.39]],
   27: [[0, 0, .24, .26, 1.28]],
+  28: [[0, 0, 2.42, .22, 1.08]],
+  29: [[0, 0, 1.08, .98, .86], [-1.88, -1.38, .12, .12, 2.85], [1.88, -1.38, .12, .12, 2.85], [-1.88, 1.38, .12, .12, 2.85], [1.88, 1.38, .12, .12, 2.85]],
+  30: [[-.6, -.3, 1.72, .96, 3.15], [1.68, -.15, .58, .86, 1.05]],
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
@@ -51,7 +54,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const bAnc = [], subXY = [], parks = [];
+  const bAnc = [], subXY = [], parks = [], hanParks = [];
 
   const uN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
@@ -96,6 +99,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     getJ('data/subway-stations.json', s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); }),
     getJ('data/ddareungi-parks.json', ([la, lo]) => bAnc.push([toX(lo), toZ(la), 1])),
     getJ('data/seoul-parks.json', k => parks.push([toX(k.c[1]), toZ(k.c[0]), k.p.map(([la, lo, y]) => [toX(lo), toZ(la), y]), k.b.map(([la, lo, y]) => [toX(lo), toZ(la), y])])),
+    getJ('data/hanriver-parks.json', k => hanParks.push([toX(k.c[1]), toZ(k.c[0]), [k.r, k.g, k.k].map(a => a.map(([la, lo, y]) => [toX(lo), toZ(la), y]))])),
   ]).then(() => { ready = !disposed; lastC = -1; });
 
   const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
@@ -282,6 +286,22 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         const c = Math.cos(yaw), s = Math.sin(yaw);
         const y0 = spanH([[x, z], [x + c * 1.5, z - s * 1.5], [x - c * 1.5, z + s * 1.5]], 1.0, .55);
         if (y0 != null) put(15, x, y0, z, yaw);
+      }
+    }
+
+    // R14: 한강공원 수변 소품 (안전난간·그늘막 파고라·라면 매점)
+    const HR = [[28, 2.4, .3], [29, 2.1, 1.6], [30, 2.4, 1.4]];
+    for (const [cx, cz, grp] of hanParks) {
+      if (d2(cx, cz, px, pz) > 810000) continue;
+      for (let gi = 0; gi < 3; gi++) {
+        const [sl, hw, hd] = HR[gi];
+        if (!meshes[sl]) continue;
+        for (const [x, z, yaw] of grp[gi]) {
+          if (d2(x, z, px, pz) > 302500) continue;
+          const c = Math.cos(yaw), s = Math.sin(yaw);
+          const y0 = spanH([[x, z], ...rPts(x, z, c, -s, s, c, hw, hd)], .8, .65);
+          if (y0 != null) put(sl, x, y0, z, yaw);
+        }
       }
     }
 
