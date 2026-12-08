@@ -125,7 +125,7 @@ The worker uses the existing footprints for lightweight roofs and open supports 
 
 ## Blender 4.0.2 Urban Trees, Traffic Signal Gantry, Rooftops, Building, Road-Racing, Street-Furniture/Ddareungi & Parks/Entries Pack (`public/models/`)
 
-All GLB models in `public/models/` are original deterministic procedural 3D assets generated headlessly in **Blender 4.0.2** under the repository's **ISC** license (no third-party models, logos, or copyrighted textures embedded). At runtime they are parsed via the zero-dependency `src/glb-lite.js` binary reader (no `GLTFLoader` boot overhead) and instanced through `src/streamer.js` (shared chunk `InstancedMesh`, bark borrows the Poly Haven CC0 `bark_*` maps above), `src/traffic/index.js` (cantilevered signal gantry + 6-lens GLSL phase shader, 0 extra draw calls), and `src/props/rooftop-props.js` (lazy-loaded Seoul rooftop + facade + road-racing + sidewalk furniture, Ddareungi, park landscaping & apartment/villa entry instancer: frustum-culled `InstancedMesh` slots with per-pixel matte clay/fabric vs reflective glass/steel PBR modulation, TOD night emissive beacons/soffit LEDs, golden-amber park lanterns & warm-white soffit/stair-core window glow (`wG`, `uN`-only), overhead-floodlit highway gantry signboards, retro-reflective chevron/delineator/bollard sheen, and backlit Ddareungi kiosk header/LCD/dock-status LEDs; `0` DC in mobile low-spec mode). Dimensions and architectural/botanical/roadway silhouettes are illustrative Korean urban approximations, not laser scans.
+The GLB models listed in this section are original deterministic procedural 3D assets generated headlessly in **Blender 4.0.2** under the repository's **ISC** license (no third-party models, logos, or copyrighted textures embedded). At runtime they are parsed via the zero-dependency `src/glb-lite.js` binary reader (no `GLTFLoader` boot overhead) and instanced through `src/streamer.js` (shared chunk `InstancedMesh`, bark borrows the Poly Haven CC0 `bark_*` maps above), `src/traffic/index.js` (cantilevered signal gantry + 6-lens GLSL phase shader, 0 extra draw calls), and `src/props/rooftop-props.js` (lazy-loaded Seoul rooftop + facade + road-racing + sidewalk furniture, Ddareungi, park landscaping & apartment/villa entry instancer: frustum-culled `InstancedMesh` slots with per-pixel matte clay/fabric vs reflective glass/steel PBR modulation, TOD night emissive beacons/soffit LEDs, golden-amber park lanterns & warm-white soffit/stair-core window glow (`wG`, `uN`-only), overhead-floodlit highway gantry signboards, retro-reflective chevron/delineator/bollard sheen, and backlit Ddareungi kiosk header/LCD/dock-status LEDs; `0` DC in mobile low-spec mode). Dimensions and architectural/botanical/roadway silhouettes are illustrative Korean urban approximations, not laser scans.
 
 | Local File | Role & Sub-Meshes | Triangles | Size | SHA-256 | Generator Script & License |
 |---|---|---:|---:|---|---|
@@ -216,3 +216,21 @@ Indexed & quantized (`Int16` 0.5 mm positions, `Int8` normals, `Uint8` sRGB vert
 |---|---|---:|---|---|
 | `public/models/fleet-pack.fmb` | All 15 ground fleet vehicles (`avante`, `grandeur`, `ioniq5police`, `roadster`, `shuttle`, `pcx`, `sonata`, `tucson`, `sorento`, `ray`, `bongo`, `modely`, `cybertruck`, `cybercab`, `sl63`) with full sub-mesh hierarchy, door pivots, police sirens/decals, and roadster active aero/thrusters | 1,357,144 B (1,325.3 KiB / 573.2 KiB gz) | `38894e4301c2e1da6586abe85ac18a3de4835cf8acf2226dff67c5a19b0a1396` | `node scripts/bake-fleet-models.mjs` (`scripts/lib/fleet-bake/`, MIT) |
 | `public/models/traffic-pack.fmb` | 4 AI traffic parked geometries (`shuttle`, `sonata` taxi `0xf97316`, `avante` sedan `0xf2f4f7`, `tucson` SUV `0xf2f4f7`) | 301,932 B (294.9 KiB / 132.5 KiB gz) | `9e0e12f0374fc124e35ea10d8b79c3e2a741d1f4db31f07873fef7adc7e491a6` | `node scripts/bake-fleet-models.mjs` (`scripts/lib/fleet-bake/`, MIT) |
+
+## Seoul street prop kit
+
+These original, texture-free props are illustrative designs released under ISC. Each GLB uses meters, a Y-up ground origin, a single geometry primitive, and baked vertex colors compatible with `src/glb-lite.js`. The props are available for placement and have no live map placements yet.
+
+| File | Design | Triangles | Bytes |
+|---|---|---:|---:|
+| `public/models/bike-rack.glb` | Three galvanized hoops with visibility collars | 752 | 53,288 |
+| `public/models/parcel-locker.glb` | Outdoor locker with a rain cap and terminal | 892 | 67,472 |
+| `public/models/sedge-planter.glb` | Precast concrete planter with four sedge tufts | 308 | 24,920 |
+
+Rebuild with Blender 5.3.
+
+```sh
+blender -b -P scripts/blender/gen_seoul_street_prop_kit.py
+```
+
+Append `-- --preview-dir /path/to/preview` to save the editable studio scene and render a preview.
