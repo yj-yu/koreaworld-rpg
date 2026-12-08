@@ -222,9 +222,10 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       best && put(slot, ...best);
     };
 
+    // [BLDG-C74] 병합: 통합본 충돌체 목록엔 파라펫 띠(in)·옥상 부속(옥탑방·물탱크 등 — 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복·200개 상한 선점하지 않음
     for (const list of coll.byChunk.values()) for (const b of list) {
       const P = b.pts;
-      if (b.tank || b.ledge || !P || P.length < 6 || Math.abs(P[0] - px) > 880 || Math.abs(P[1] - pz) > 880) continue;
+      if (b.tank || b.ledge || b.bx !== undefined || !P || P.length < 6 || Math.abs(P[0] - px) > 880 || Math.abs(P[1] - pz) > 880) continue;
       const n = P.length >> 1;
       let cx = 0, cz = 0, bestL = 0, ux = 1, uz = 0;
       for (let i = 0; i < n; i++) {
