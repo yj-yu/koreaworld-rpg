@@ -425,7 +425,8 @@ const catalog = JSON.parse(fs.readFileSync(CAT_PATH, 'utf8'));
 let generated = 0, maxTris = 0, totalBytes = 0;
 
 for (const arch of catalog.archetypes) {
-  if (arch.status === 'proposed') continue;
+  // Existing variants can extend beyond the box audited for residual models.
+  if (arch.status === 'proposed' || arch.modelSpec?.facade?.maxFootprintOverhang === 0) continue;
   for (const v of [1, 2]) {
     const { glb, tris } = buildVariant(arch, v);
     const outPath = path.join(ARCH_DIR, `${arch.id}_v${v}.glb`);

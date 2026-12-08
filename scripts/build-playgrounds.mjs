@@ -6,15 +6,17 @@
  * estimated: true — 절차적 추정. 골대·조회대·철봉 위치 데이터 없음. 운동장 = 지형 피복 4(초·중·고 마사토, fix-dem-roads 2a-school),
  *   학교 = 청크 건물 용도 k=4. 결과는 '이런 자리에 있을 법함'이지 실측이 아니다.
  *
- * 규칙(B71 런타임 시제품과 같은 계산 — 청크마다):
- *   이웃 3×3 청크(z 바깥·x 안 순서)의 학교 동(k=4, 꼭짓점 3+)을 청크 기록 순서대로, 동 bbox 중심을 10m로 반올림한 점 ±60m 13×13 격자 씨앗(169 → 0 순)에서
- *   피복 4 칸을 4방향 채우기(청크 계산 안에서 한 번 방문한 칸은 다시 안 씀 — 먼저 닿은 학교가 그 운동장의 '학교 쪽'을 정함)
- *   → 12칸 이상·칸 평균(중심)이 이 청크 안인 운동장만(청크 경계 중복 0) → 칸 분포 2차 모멘트로 주축 각 t, 반길이 L = √(3λ₁), 반폭 − 3 = H = √(3λ₂) − 3
- *   → L > 19·H > 7일 때 [중심 x, 중심 z, t, L, g] (g = ±H, 학교 동 중심이 주축의 + 쪽이면 +). 수치 반올림: 좌표·길이 0.01m, 각 1e-5 rad.
+ * 규칙([B71e] 전역 한 번 — B71d의 청크마다 3×3 계산을 대체, 리뷰 Q24):
+ *   청크 파일 순서 → 그 청크 학교 동(k=4, 꼭짓점 3+) 기록 순서로, 동 bbox 중심을 10m로 반올림한 점 ±60m 13×13 격자 씨앗(169 → 0 순)에서
+ *   피복 4 칸을 4방향 채우기(전역 방문 집합 — 한 운동장은 한 번, 먼저 닿은 학교가 '학교 쪽'과 소유 청크를 정함)
+ *   → 12칸 이상 → 칸 분포 2차 모멘트로 주축 각 t, 반길이 L = √(3λ₁), 반폭 − 3 = H = √(3λ₂) − 3 (균일 직사각형 분산 = 반길이²/3)
+ *   → 런타임 배치 자리가 이 운동장 칸 안일 때까지 L(골대 기둥) → H(조회대 모서리·게양대 끝·반대쪽 철봉 두 기둥) 순으로 0.5m씩 줄임
+ *   → L > 19·H > 7이면 소유 청크 키에 [중심 x, 중심 z, t, L, g] (g = ±H, 학교 동 중심이 주축의 + 쪽이면 +). 수치 반올림: 좌표·길이 0.01m, 각 1e-5 rad.
  *   피복 읽기 = 런타임 streamer.coverAt과 같은 식(10m 타일 반올림 색인, 타일 밖은 개요 격자).
  *
  * 출력: manifest.playgrounds = { "tx,tz": [[x, z, t, L, g], ...] }(운동장 있는 청크만, 키 정렬) · manifest.playgroundsMeta = 출처·추정·규칙·개수·입력 지문.
  *   결정적: 같은 입력(청크·지형 타일·개요) → 같은 바이트(시각 없음, 키 정렬, 고정 반올림). 다시 실행해도 같은 결과.
+ *   입력 지문 = 청크 파일별 SHA + 개요 SHA + 읽은 타일별 SHA(없으면 'missing'), 키 정렬.
  *
  * 사용: node scripts/build-playgrounds.mjs [--dir <청크 폴더>] [--check]
  *   --dir: 그 폴더의 c_*.bin·manifest.json, 지형은 manifest.terrain 경로를 그 폴더의 부모(public 역할) 기준으로 읽음(build-seoul-25gu SEOUL_CHUNKS_OUT용)
@@ -33,10 +35,12 @@ const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOff
 const fp = crypto.createHash('sha256');
 
 // ── 피복(런타임 coverAt과 같은 식)
-const OV = decodeTerrainOverview(buf(path.join(PUB, man.terrain.overview))), TL = new Map();
+// [B71e] 리뷰 P2: 지문에 경로 문자열만이 아니라 개요·읽은 타일의 내용 SHA(없는 타일은 'missing')를 정렬해 넣음 → 피복만 바뀌어도 --check가 잡음
+const sha = b => crypto.createHash('sha256').update(new Uint8Array(b)).digest('hex'), OVB = buf(path.join(PUB, man.terrain.overview));
+const OV = decodeTerrainOverview(OVB), TL = new Map(), TH = new Map();
 const tile = (x, z) => {
   const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz;
-  if (!TL.has(k)) { const f = path.join(PUB, man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); TL.set(k, fs.existsSync(f) ? decodeTerrainTile(buf(f)) : null); }
+  if (!TL.has(k)) { const f = path.join(PUB, man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)), b = fs.existsSync(f) ? buf(f) : null; TL.set(k, b && decodeTerrainTile(b)); TH.set(k, b ? sha(b) : 'missing'); }
   return TL.get(k);
 };
 const coverAt = (x, z) => {
@@ -58,31 +62,35 @@ for (const f of files) {
   }
   if (L.length) SCH.set(c.tx + ',' + c.tz, L);
 }
-for (const k of ['overview', 'template']) fp.update(k + ':' + man.terrain[k] + '\n');
 
-// ── 청크마다 B71 계산
-const r2 = v => Math.round(v * 100) / 100, out = {};
+// ── [B71e] 전역 한 번 계산(리뷰 P2 경계 누락): 청크 파일 순서 → 그 청크 학교 동 기록 순서 → 씨앗 169 → 0, 방문 집합 V는 전역(한 운동장 = 한 번)
+//   소유 청크 = 그 운동장에 처음 닿은 학교 동의 청크(학교가 있는 청크는 반드시 manifest 목록·Near 충돌 배열이 있음 — 중심 청크가 빈 청크여서 빠지던 것 해소)
+//   반길이: 균일 직사각형 분산 = 반길이²/3 → L = √(3λ₁), λ₁ = (a + d + r)/2 (B71d는 2λ₁로 √2배 과대 — 리뷰 P2), H = √(3λ₂) − 3
+//   배치 자리 검사(리뷰 P2 운동장 밖 배치): 런타임 civic-props와 같은 자리(골대 ±(L−4) 양 기둥·조회대 네 모서리·게양대 끝 7.9·철봉 12~14)가
+//   이 운동장 칸(10m 격자 반올림)에 다 들어갈 때까지 L → H(철봉은 −g 쪽이라 H로 함께) 순으로 0.5m씩 줄임 → L ≤ 19 또는 H ≤ 7이면 버림. 런타임 바이트 0
+const r2 = v => Math.round(v * 100) / 100, out = {}, V = new Set(), c10 = v => Math.round(v / 10) * 10;
 let count = 0;
 for (const f of files) {
-  const [, tx, tz] = f.slice(0, -4).split('_').map(Number), blds = [];
-  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) blds.push(...(SCH.get((tx + dx) + ',' + (tz + dz)) || []));
-  if (!blds.length) continue;
-  const V = new Set(), R = [];
-  for (const b of blds) for (let i = 169; i--;) {
-    const C = [[Math.round((b.x0 + b.x1) / 20 + i % 13 - 6) * 10, Math.round((b.z0 + b.z1) / 20 + (i / 13 | 0) - 6) * 10]], Y = [];
+  const [, tx, tz] = f.slice(0, -4).split('_').map(Number), key = tx + ',' + tz, R = [];
+  for (const b of SCH.get(key) || []) for (let i = 169; i--;) {
+    const C = [[Math.round((b.x0 + b.x1) / 20 + i % 13 - 6) * 10, Math.round((b.z0 + b.z1) / 20 + (i / 13 | 0) - 6) * 10]], Y = new Set();
     let mx = 0, mz = 0, a = 0, d = 0, e = 0;
-    for (const [x, z] of C) if (!V.has(x + ',' + z) && coverAt(x, z) == 4) V.add(x + ',' + z), Y.push([x, z]), mx += x, mz += z, a += x * x, d += z * z, e += x * z, C.push([x + 10, z], [x - 10, z], [x, z + 10], [x, z - 10]);
-    const n = Y.length; if (!n) continue; mx /= n; mz /= n;
-    if (n < 12 || Math.floor(mx / 500) - tx || Math.floor(mz / 500) - tz) continue;
+    for (const [x, z] of C) if (!V.has(x + ',' + z) && coverAt(x, z) == 4) V.add(x + ',' + z), Y.add(x + ',' + z), mx += x, mz += z, a += x * x, d += z * z, e += x * z, C.push([x + 10, z], [x - 10, z], [x, z + 10], [x, z - 10]);
+    const n = Y.size; if (n < 12) continue; mx /= n; mz /= n;
     a = a / n - mx * mx; d = d / n - mz * mz; e = e / n - mx * mz;
-    const t = Math.atan2(2 * e, a - d) / 2, ux = Math.cos(t), uz = Math.sin(t), r = Math.hypot(a - d, 2 * e), L = Math.sqrt(3 * (a + d + r)), H = Math.sqrt(3 * (a + d - r)) - 3;
-    const g = ((b.z0 + b.z1) / 2 - mz) * ux > ((b.x0 + b.x1) / 2 - mx) * uz ? H : -H;
-    if (L > 19 && H > 7) R.push([r2(mx), r2(mz), Math.round(t * 1e5) / 1e5, r2(L), r2(g)]);
+    const t = Math.atan2(2 * e, a - d) / 2, ux = Math.cos(t), uz = Math.sin(t), r = Math.hypot(a - d, 2 * e), s = ((b.z0 + b.z1) / 2 - mz) * ux > ((b.x0 + b.x1) / 2 - mx) * uz ? 1 : -1;
+    const on = (p, k) => Y.has(c10(mx + p * ux - k * uz) + ',' + c10(mz + p * uz + k * ux));
+    let L = Math.sqrt(1.5 * (a + d + r)), H = Math.sqrt(1.5 * (a + d - r)) - 3;
+    while (L > 19 && ![4 - L, L - 4].every(p => on(p, -3.66) && on(p, 3.66))) L -= .5;
+    while (H > 7 && ![[-3, -1.5], [3, -1.5], [-3, 1.5], [3, 1.5], [7.9, 0], [12 - L, -2 * H], [14 - L, -2 * H]].every(([p, k]) => on(p, s * (H + k)))) H -= .5;
+    if (L > 19 && H > 7) R.push([r2(mx), r2(mz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)]);
   }
-  if (R.length) { out[tx + ',' + tz] = R; count += R.length; }
+  if (R.length) { out[key] = R; count += R.length; }
 }
+fp.update('overview:' + sha(OVB) + '\n');
+for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');
 const playgrounds = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
-const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'goals x2, assembly platform, pull-up bar at playground ends/long sides (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
+const meta = { estimated: true, source: 'BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data', rule: 'B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)', count, inputSha256: fp.digest('hex') };
 
 if (CHECK) {
   const same = JSON.stringify(man.playgrounds) === JSON.stringify(playgrounds) && JSON.stringify(man.playgroundsMeta) === JSON.stringify(meta);

@@ -98,12 +98,12 @@ uniform vec3 uF,uL,uC[4],uP[NB];uniform vec4 uA[NB],uB[NB];varying vec3 vW;varyi
 vec3 vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);vec4 j=mod(vec4(i,i+1.),289.),h=fract(sin(j.xzxz*127.1+j.yyww*311.7)*43758.5);float a=h.y-h.x,b=h.z-h.x,k=h.w-h.z-a;return vec3(h.x+a*u.x+(b+k*u.x)*u.y,6.*f*(1.-f)*vec2(a+k*u.y,b+k*u.x));}
 void main(){float t=uF.x,dm=length(cameraPosition-vW),a=.52;vec2 q=vW.xz*.085;vec3 w=vec3(0.);mat2 R=mat2(.8,-.6,.6,.8),M=mat2(1.);
 for(int i=0;i<3;i++){vec3 n=vn(q+vec2(t*(i==1?-.34:.38),t*(i==2?-.28:.24)));w+=vec3(n.x*a,(n.yz*M)*a);q=R*q*2.1+17.3;M=R*M*2.1;a*=.52;}
-float h=w.x*2.-.93;vec2 g=w.yz*exp(-dm*.0017);
-vec3 N=normalize(vec3(g.x*.25,1.,g.y*.25)),V=normalize(cameraPosition-vW),H=normalize(normalize(uL)+V);
-float fr=.05+.95*pow(1.-max(dot(N,V),0.),3.),nh=max(dot(N,H),0.);
-vec3 col=mix(mix(uC[0],uC[1],C(.5+.45*h)),uC[2],min(fr*(.82+uF.z*.12),.9))+uC[3]*uF.y*(pow(nh,110.)*1.15+pow(nh,20.)*.32*S(-.1,.65,h));
+float h=w.x*2.-.93,spk=vn(vW.xz*.55+vec2(t*.9,-t*.65)).x,de=exp(-dm*.0017),ea=S(.004,.046,min(vU,1.-vU)+h*.004),wb=1.-ea;vec2 g=w.yz*de;
+vec3 N=normalize(vec3(g.x*.25,1.,g.y*.25)),N2=normalize(N+vec3((spk-.5)*.22*de,0.,h*.14)),V=normalize(cameraPosition-vW),H=normalize(normalize(uL)+V);
+float fr=.04+.96*pow(1.-max(dot(N,V),0.),3.4),nh=max(dot(N,H),0.),nh2=max(dot(N2,H),0.);
+vec3 col=mix(mix(uC[0],uC[1],C(.5+.45*h)),uC[2],min(fr*(.74+uF.z*.12),.84))*mix(1.,.5,wb)+uC[3]*uF.y*(pow(nh2,240.)*(1.7+2.3*S(.42,.86,spk))+pow(nh,38.)*.52*S(.05,.72,h+spk*.32)+pow(nh,9.)*.15*(.35+.65*fr))*(1.-wb*.65);
 if(uF.z>0.){vec2 cm=cameraPosition.xz;vec3 ac=vec3(0.);for(int i=0;i<NB;i++){vec2 o=uA[i].xy,u=uA[i].zw,rl=vW.xz-o;float s=dot(rl,u);if(s<uB[i].x||s>uB[i].y)continue;vec2 nm=vec2(-u.y,u.x);float lt=dot(rl,nm),sd=dot(cm-o,nm),d=max(abs(lt)-uB[i].z,0.);if(d>160.)continue;float tw=step(0.,lt*sd),L=mix(8.,22.+min(abs(sd)*.1,90.),tw),k=(s+g.x*7.+h*2.5)/16.,pk=mix(pow(.5+.5*cos(k*6.2832),4.5),.28,C(fwidth(k)*1.5)),br=mix(S(.18,.82,.5+.5*sin(d*.45-t*1.9+h*5.+g.y*5.)),.5,C(fwidth(d*.45)*1.5));vec3 c=uB[i].w>.5?C(abs(mod((s-uB[i].x)/(uB[i].y-uB[i].x)*5.1+vec3(0.,4.,2.),6.)-3.)-1.):uP[i];ac+=c*exp(-d/L)*(.3+.7*tw)*pk*(.45+.55*br);}col+=ac*uF.z*2.2;}
-gl_FragColor=vec4(col,.95*S(.008,.115,min(vU,1.-vU)+h*.006));}`,
+gl_FragColor=vec4(col,.96*ea);}`,
     transparent: true, depthWrite: false,
   });
   const riverMesh = new THREE.Mesh(mkGeo(rPos, rIdx, 0, 0, rUv), waterMat); riverMesh.renderOrder = 1; group.add(riverMesh);
@@ -239,17 +239,17 @@ gl_FragColor=vec4(col,.95*S(.008,.115,min(vU,1.-vU)+h*.006));}`,
 
     // 27개 교량 고유 상징 구조물
     if (bi === 3) { // 월드컵대교: 78° 경사 96m 단일 주탑 + 비대칭 사장 케이블
-      const sp = U.sa + span * 0.57, H = 96, lS = -H / Math.tan(1.361);
+      const sp = U.sa + span * 0.57, H = 96, lS = -H / Math.tan(1.361), wp = (t, l = 0, dy = 0) => pt(sp + lS * t, l, deckY + H * t + dy);
       vp(Dp, sp, 0, waterY - 4, waterY + 2.4, 12, 10, WD, 10, 8.5);
       vp(Dp, sp, 0, waterY + 2.4, dBot, 9.5, 8, cS, 8, 7);
       for (let i = 0; i < 6; i++) {
         const t0 = i / 6, t1 = (i + 1) / 6;
-        Ap(pt(sp + lS * t0, 0, deckY - 1 + H * t0), pt(sp + lS * t1, 0, deckY - 1 + H * t1), 3.5 - 1.2 * t0, 5.8 - 2.8 * t0, W, 1, ax, 3.5 - 1.2 * t1, 5.8 - 2.8 * t1);
-        for (const sg of S) gs(pt(sp + lS * t0, sg * (1.8 - 0.5 * t0), deckY + H * t0), pt(sp + lS * t1, sg * (1.8 - 0.5 * t1), deckY + H * t1), 0.25, lc(sp));
+        Ap(wp(t0, 0, -1), wp(t1, 0, -1), 3.5 - 1.2 * t0, 5.8 - 2.8 * t0, W, 1, ax, 3.5 - 1.2 * t1, 5.8 - 2.8 * t1);
+        for (const sg of S) gs(wp(t0, sg * (1.8 - 0.5 * t0)), wp(t1, sg * (1.8 - 0.5 * t1)), 0.25, lc(sp));
       }
-      gs(pt(sp + lS, 0, deckY + H - 1), pt(sp + lS - 0.6, 0, deckY + H + 3), 1.4, 0xffffff);
+      gs(wp(1, 0, -1), pt(sp + lS - 0.6, 0, deckY + H + 3), 1.4, 0xffffff);
       for (const [cnt, dir, sL, t0, tS] of [[14, -1, 188, 0.42, 0.52], [10, 1, 102, 0.46, 0.46]]) for (let k = 0; k < cnt; k++) {
-        const f = k / (cnt - 1), t = t0 + f * tS, anc = pt(sp + lS * t, 0, deckY + H * t);
+        const f = k / (cnt - 1), anc = wp(t0 + f * tS);
         for (const sg of S) as(anc, pt(sp + dir * (26 + f * sL), sg * (hw - 0.8), deckY + 0.5), 0.25, W);
       }
     } else if (bi === 21) { // 올림픽대교: 88m 4각 성화 주탑 + 대칭 방사형 사장 케이블
@@ -314,16 +314,15 @@ gl_FragColor=vec4(col,.95*S(.008,.115,min(vU,1.-vU)+h*.006));}`,
     uniforms: { uT: { value: 0 }, uA: { value: 0.85 } },
     vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `#define S smoothstep
-uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT*.05)*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);float m=S(.08,.78,v.y),s1=.5+.5*sin(v.x*310.+sin(v.y*8.)),s2=.5+.5*sin(v.x*137.-v.y*6.+uT*2.5),j=mix(.38+.62*s1*(.65+.35*s2),.74,m*.68),fl=.65+.35*sin(v.y*22.-uT*8.5+s2*2.),sp=S(.6,.88,v.y)*S(1.,.8,v.y);gl_FragColor=vec4(mix(rb*.85+.12,vec3(.92,.96,1.),sp*.42+m*.14)*(.62+fl*.32),uA*S(0.,.04,min(v.x,1.-v.x))*(S(0.,.08,v.y)*S(1.,.74,v.y)*j*(.52+.38*fl)+sp*.18));}`,
+uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT*.05)*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);float m=S(.08,.78,v.y),s1=.5+.5*sin(v.x*310.+sin(v.y*8.)),s2=.5+.5*sin(v.x*137.-v.y*6.+uT*2.5),j=mix(.38+.62*s1*(.65+.35*s2),.74,m*.68),fl=.65+.35*sin(v.y*22.-uT*8.5+s2*2.),sp=S(.6,.88,v.y)*(1.-S(.8,1.,v.y));gl_FragColor=vec4(mix(rb*.85+.12,vec3(.92,.96,1.),sp*.42+m*.14)*(.62+fl*.32),uA*S(0.,.04,min(v.x,1.-v.x))*(S(0.,.08,v.y)*(1.-S(.74,1.,v.y))*j*(.52+.38*fl)+sp*.18));}`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   });
 
-  const dg = Dg(), ag = Ag(), gg = Gg();
-  if (dg) { const m = new THREE.Mesh(dg, deckMat); m.receiveShadow = true; group.add(m); }
-  if (ag) group.add(new THREE.Mesh(ag, accentMat));
-  let lightMesh = null, fountainMesh = null;
-  if (gg) { lightMesh = new THREE.Mesh(gg, lightMat); lightMesh.name = 'han-bridge-lights'; lightMesh.visible = false; group.add(lightMesh); }
-  if (fountainGeo) { fountainMesh = new THREE.Mesh(fountainGeo, fountainMat); fountainMesh.name = 'banpo-rainbow-fountain'; fountainMesh.visible = false; fountainMesh.renderOrder = 2; group.add(fountainMesh); }
+  const addM = (g, m, o) => { if (!g) return null; const x = Object.assign(new THREE.Mesh(g, m), o); group.add(x); return x; };
+  addM(Dg(), deckMat, { receiveShadow: true });
+  addM(Ag(), accentMat);
+  const lightMesh = addM(Gg(), lightMat, { name: 'han-bridge-lights', visible: false });
+  const fountainMesh = addM(fountainGeo, fountainMat, { name: 'banpo-rainbow-fountain', visible: false, renderOrder: 2 });
   scene.add(group);
 
   let disposed = false;
@@ -338,11 +337,11 @@ uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT
     },
     update(elapsed, sunDir, todId, lowSpec = false) {
       const u = waterMat.uniforms, night = todId === 'night', dusk = todId === 'sunset', lv = lowSpec ? 0 : night ? 1 : dusk ? 0.55 : 0;
-      u.uF.value.set(elapsed, dusk ? 1.6 : night ? 0.6 : 0.85, lv); fountainMat.uniforms.uT.value = elapsed;
+      u.uF.value.set(elapsed, dusk ? 1.85 : night ? 0.6 : 1.05, lv); fountainMat.uniforms.uT.value = elapsed;
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color.setScalar(night ? 1 : 0.72); }
       if (fountainMesh) { fountainMesh.visible = lv > 0; fountainMat.uniforms.uA.value = night ? 0.86 : 0.56; }
       if (sunDir) u.uL.value.copy(sunDir);
-      const pal = night ? [0x071324, 0x102542, 0x1b3358, 0x7ca2e0, 0.14] : dusk ? [0x1d2d45, 0x4a4350, 0xf2a06c, 0xff9c52, 0.07] : [0x1d4b6a, 0x347194, 0xa8cee9, 0xfff3db, 0];
+      const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x112036, 0x203752, 0xa8827a, 0xffd280, 0.08] : [0x153e59, 0x275d7d, 0x8ab8dc, 0xfff7e2, 0];
       for (let i = 0; i < 4; i++) u.uC.value[i].setHex(pal[i]);
       accentMat.emissiveIntensity = pal[4];
     },

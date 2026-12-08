@@ -48,10 +48,10 @@
     "version": 1,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 220127,
+    "records": 385898,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 6289508
+    "bytes": 10931096
   },
   "safetyAudit": {
     "checked": 351364,
@@ -380,10 +380,10 @@
   "proposalCoverage": {
     "residual": 437972,
     "clustered": 437972,
-    "estimatedAdditional": 165773,
+    "estimatedAdditional": 165771,
     "additionalPercentagePoints": 25.19,
     "residualPercent": 37.85,
-    "projectedCount": 385900,
+    "projectedCount": 385898,
     "projectedPercent": 58.64,
     "minIoU": 0.8,
     "scales": [
@@ -401,7 +401,8 @@
         "residual": 21274,
         "activePercent": 39.1,
         "additionalPercentagePoints": 29.18,
-        "projectedPercent": 68.29
+        "projectedPercent": 68.29,
+        "activatedAdditional": 10195
       },
       "강남구": {
         "total": 28056,
@@ -410,7 +411,8 @@
         "residual": 16260,
         "activePercent": 42.04,
         "additionalPercentagePoints": 30.71,
-        "projectedPercent": 72.75
+        "projectedPercent": 72.75,
+        "activatedAdditional": 8615
       },
       "서초구": {
         "total": 23791,
@@ -419,7 +421,8 @@
         "residual": 14135,
         "activePercent": 40.59,
         "additionalPercentagePoints": 28.57,
-        "projectedPercent": 69.16
+        "projectedPercent": 69.16,
+        "activatedAdditional": 6797
       },
       "송파구": {
         "total": 26873,
@@ -428,7 +431,8 @@
         "residual": 14812,
         "activePercent": 44.88,
         "additionalPercentagePoints": 21.22,
-        "projectedPercent": 66.1
+        "projectedPercent": 66.1,
+        "activatedAdditional": 5702
       },
       "영등포구": {
         "total": 26628,
@@ -437,7 +441,8 @@
         "residual": 18266,
         "activePercent": 31.4,
         "additionalPercentagePoints": 25.51,
-        "projectedPercent": 56.92
+        "projectedPercent": 56.92,
+        "activatedAdditional": 6794
       },
       "용산구": {
         "total": 27003,
@@ -446,7 +451,8 @@
         "residual": 18682,
         "activePercent": 30.82,
         "additionalPercentagePoints": 24.94,
-        "projectedPercent": 55.75
+        "projectedPercent": 55.75,
+        "activatedAdditional": 6734
       },
       "종로구": {
         "total": 28099,
@@ -455,7 +461,8 @@
         "residual": 19104,
         "activePercent": 32.01,
         "additionalPercentagePoints": 24.14,
-        "projectedPercent": 56.16
+        "projectedPercent": 56.16,
+        "activatedAdditional": 6784
       },
       "중구": {
         "total": 18869,
@@ -464,7 +471,8 @@
         "residual": 15067,
         "activePercent": 20.15,
         "additionalPercentagePoints": 24.89,
-        "projectedPercent": 45.04
+        "projectedPercent": 45.04,
+        "activatedAdditional": 4696
       },
       "마포구": {
         "total": 27331,
@@ -473,7 +481,8 @@
         "residual": 17558,
         "activePercent": 35.76,
         "additionalPercentagePoints": 25.11,
-        "projectedPercent": 60.87
+        "projectedPercent": 60.87,
+        "activatedAdditional": 6864
       },
       "성동구": {
         "total": 23061,
@@ -482,7 +491,8 @@
         "residual": 14806,
         "activePercent": 35.8,
         "additionalPercentagePoints": 17.65,
-        "projectedPercent": 53.45
+        "projectedPercent": 53.45,
+        "activatedAdditional": 4070
       },
       "동작구": {
         "total": 28700,
@@ -491,7 +501,8 @@
         "residual": 20157,
         "activePercent": 29.77,
         "additionalPercentagePoints": 38.05,
-        "projectedPercent": 67.81
+        "projectedPercent": 67.81,
+        "activatedAdditional": 10919
       },
       "광진구": {
         "total": 26193,
@@ -500,7 +511,8 @@
         "residual": 19512,
         "activePercent": 25.51,
         "additionalPercentagePoints": 32.78,
-        "projectedPercent": 58.28
+        "projectedPercent": 58.28,
+        "activatedAdditional": 8585
       },
       "동대문구": {
         "total": 35379,
@@ -509,7 +521,8 @@
         "residual": 23565,
         "activePercent": 33.39,
         "additionalPercentagePoints": 19.13,
-        "projectedPercent": 52.52
+        "projectedPercent": 52.52,
+        "activatedAdditional": 6767
       },
       "노원구": {
         "total": 18832,
@@ -518,7 +531,8 @@
         "residual": 12146,
         "activePercent": 35.5,
         "additionalPercentagePoints": 19.25,
-        "projectedPercent": 54.75
+        "projectedPercent": 54.75,
+        "activatedAdditional": 3625
       },
       "서대문구": {
         "total": 25803,
@@ -527,7 +541,8 @@
         "residual": 20008,
         "activePercent": 22.46,
         "additionalPercentagePoints": 27.56,
-        "projectedPercent": 50.02
+        "projectedPercent": 50.02,
+        "activatedAdditional": 7112
       },
       "성북구": {
         "total": 38216,
@@ -536,7 +551,8 @@
         "residual": 26620,
         "activePercent": 30.34,
         "additionalPercentagePoints": 19.65,
-        "projectedPercent": 50
+        "projectedPercent": 50,
+        "activatedAdditional": 7511
       },
       "강서구": {
         "total": 29545,
@@ -545,7 +561,8 @@
         "residual": 17598,
         "activePercent": 40.44,
         "additionalPercentagePoints": 28.7,
-        "projectedPercent": 69.14
+        "projectedPercent": 69.14,
+        "activatedAdditional": 8479
       },
       "구로구": {
         "total": 24318,
@@ -554,7 +571,8 @@
         "residual": 16240,
         "activePercent": 33.22,
         "additionalPercentagePoints": 24.37,
-        "projectedPercent": 57.59
+        "projectedPercent": 57.59,
+        "activatedAdditional": 5927
       },
       "금천구": {
         "total": 16048,
@@ -563,7 +581,8 @@
         "residual": 11556,
         "activePercent": 27.99,
         "additionalPercentagePoints": 33.09,
-        "projectedPercent": 61.09
+        "projectedPercent": 61.09,
+        "activatedAdditional": 5311
       },
       "양천구": {
         "total": 19554,
@@ -572,7 +591,8 @@
         "residual": 12300,
         "activePercent": 37.1,
         "additionalPercentagePoints": 30.69,
-        "projectedPercent": 67.79
+        "projectedPercent": 67.79,
+        "activatedAdditional": 6001
       },
       "은평구": {
         "total": 32624,
@@ -581,7 +601,8 @@
         "residual": 23640,
         "activePercent": 27.54,
         "additionalPercentagePoints": 25.87,
-        "projectedPercent": 53.41
+        "projectedPercent": 53.41,
+        "activatedAdditional": 8441
       },
       "강북구": {
         "total": 28880,
@@ -590,16 +611,18 @@
         "residual": 21804,
         "activePercent": 24.5,
         "additionalPercentagePoints": 18.16,
-        "projectedPercent": 42.66
+        "projectedPercent": 42.66,
+        "activatedAdditional": 5245
       },
       "도봉구": {
         "total": 18015,
         "active": 6145,
-        "estimatedAdditional": 3758,
+        "estimatedAdditional": 3756,
         "residual": 11870,
         "activePercent": 34.11,
-        "additionalPercentagePoints": 20.86,
-        "projectedPercent": 54.97
+        "additionalPercentagePoints": 20.85,
+        "projectedPercent": 54.96,
+        "activatedAdditional": 3756
       },
       "중랑구": {
         "total": 30138,
@@ -608,7 +631,8 @@
         "residual": 17564,
         "activePercent": 41.72,
         "additionalPercentagePoints": 20.74,
-        "projectedPercent": 62.46
+        "projectedPercent": 62.46,
+        "activatedAdditional": 6250
       },
       "강동구": {
         "total": 21209,
@@ -617,9 +641,17 @@
         "residual": 13428,
         "activePercent": 36.69,
         "additionalPercentagePoints": 21.65,
-        "projectedPercent": 58.33
+        "projectedPercent": 58.33,
+        "activatedAdditional": 4591
       }
     }
+  },
+  "activation": {
+    "additional": 165771,
+    "shrunk": 74568,
+    "additionalPercentagePoints": 25.19,
+    "combined": 385898,
+    "combinedPercent": 58.64
   },
   "archetypes": [
     {
@@ -3564,7 +3596,7 @@
     },
     {
       "id": 21,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 저층 주거 3층형",
       "kind": 2,
       "count": 127613,
@@ -3694,13 +3726,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 72166,
       "estimatedAdditional": 72166,
       "estimatedAdditionalPercentOfAll": 10.97,
       "estimatedAdditionalPercentOfResidual": 16.48
     },
     {
       "id": 22,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 저층 주거 3층형",
       "kind": 2,
       "count": 105301,
@@ -3830,13 +3863,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 36164,
       "estimatedAdditional": 36164,
       "estimatedAdditionalPercentOfAll": 5.5,
       "estimatedAdditionalPercentOfResidual": 8.26
     },
     {
       "id": 23,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 상업·미분류 3층형",
       "kind": 3,
       "count": 58942,
@@ -3966,13 +4000,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 23052,
       "estimatedAdditional": 23052,
       "estimatedAdditionalPercentOfAll": 3.5,
       "estimatedAdditionalPercentOfResidual": 5.26
     },
     {
       "id": 24,
-      "status": "proposed",
+      "status": "ready",
       "name": "복합 외곽군 저층 주거 2층형",
       "kind": 2,
       "count": 77751,
@@ -4102,13 +4137,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 16837,
       "estimatedAdditional": 16837,
       "estimatedAdditionalPercentOfAll": 2.56,
       "estimatedAdditionalPercentOfResidual": 3.84
     },
     {
       "id": 25,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 상업·미분류 4층형",
       "kind": 3,
       "count": 29790,
@@ -4152,16 +4188,16 @@
       "fittedDimensions": {
         "w": {
           "p10": 14.64,
-          "p50": 23.037,
-          "p90": 49.493
+          "p50": 23.034,
+          "p90": 49.47
         },
         "d": {
-          "p10": 9.128,
+          "p10": 9.13,
           "p50": 13.113,
-          "p90": 22.017
+          "p90": 22.018
         },
         "h": {
-          "p10": 9.09,
+          "p10": 9.07,
           "p50": 13.8,
           "p90": 18.1
         }
@@ -4238,13 +4274,14 @@
         },
         "maxTriangles": 300
       },
-      "estimatedAdditional": 8260,
-      "estimatedAdditionalPercentOfAll": 1.26,
+      "activatedAdditional": 8258,
+      "estimatedAdditional": 8258,
+      "estimatedAdditionalPercentOfAll": 1.25,
       "estimatedAdditionalPercentOfResidual": 1.89
     },
     {
       "id": 26,
-      "status": "proposed",
+      "status": "ready",
       "name": "장방형군 공동주택 13층형",
       "kind": 1,
       "count": 24289,
@@ -4374,13 +4411,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 4383,
       "estimatedAdditional": 4383,
       "estimatedAdditionalPercentOfAll": 0.67,
       "estimatedAdditionalPercentOfResidual": 1
     },
     {
       "id": 27,
-      "status": "proposed",
+      "status": "ready",
       "name": "장방형군 교육 5층형",
       "kind": 4,
       "count": 5027,
@@ -4510,13 +4548,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 1520,
       "estimatedAdditional": 1520,
       "estimatedAdditionalPercentOfAll": 0.23,
       "estimatedAdditionalPercentOfResidual": 0.35
     },
     {
       "id": 28,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 공공·교통 3층형",
       "kind": 7,
       "count": 3835,
@@ -4646,13 +4685,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 1421,
       "estimatedAdditional": 1421,
       "estimatedAdditionalPercentOfAll": 0.22,
       "estimatedAdditionalPercentOfResidual": 0.32
     },
     {
       "id": 29,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 산업 2층형",
       "kind": 6,
       "count": 3427,
@@ -4782,13 +4822,14 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 1237,
       "estimatedAdditional": 1237,
       "estimatedAdditionalPercentOfAll": 0.19,
       "estimatedAdditionalPercentOfResidual": 0.28
     },
     {
       "id": 30,
-      "status": "proposed",
+      "status": "ready",
       "name": "직사각 외곽군 종교 4층형",
       "kind": 5,
       "count": 1997,
@@ -4918,6 +4959,7 @@
         },
         "maxTriangles": 300
       },
+      "activatedAdditional": 733,
       "estimatedAdditional": 733,
       "estimatedAdditionalPercentOfAll": 0.11,
       "estimatedAdditionalPercentOfResidual": 0.17

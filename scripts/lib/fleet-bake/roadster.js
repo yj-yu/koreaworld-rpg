@@ -1,6 +1,6 @@
 // Rocket demonstration car: the active rear wing and ground-effect air system
 // are separate assemblies from the ten cold-gas outlets that propel the car.
-import * as THREE from '../three-ns.js';
+import * as THREE from '../../../src/three-ns.js';
 const rigs=new WeakMap();
 function addLiftFans(root,{shape,tri,quad,beam,part},{onSkin,W,L}){
   const wing=shape(),stands=shape(),duct=shape(),seal=shape(),rotor=shape();

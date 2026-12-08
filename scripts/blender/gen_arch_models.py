@@ -21,6 +21,7 @@ scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GL
 
 Usage:
   blender --background --factory-startup --python scripts/blender/gen_arch_models.py [-- --render out.png [--ids 1-8|9-20|3,5] [--variants] [--night]]
+  blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_arch_models.py -- --arch7
 """
 import json
 import math
@@ -210,6 +211,10 @@ ARCH_WALL_TILE = {
     9: "res-a", 10: "office-ribbon", 11: "office-ribbon", 12: "office-grid", 13: "office-ribbon", 14: "apt",
     15: "apt", 16: "apt", 17: "school", 18: "office-grid", 19: "industrial", 20: "church",
 }
+RESIDUAL_WALL_TILE = {
+    21: "res-a", 22: "res-b", 23: "office-grid", 24: "res-b", 25: "office-grid",
+    26: "apt", 27: "school", 28: "office-ribbon", 29: "industrial", 30: "church",
+}
 
 
 def build_atlas(out_dir):
@@ -238,7 +243,10 @@ def build_atlas(out_dir):
         "uvOrigin": "top-left (glTF)",
         "channels": {"rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색·인스턴스 팔레트 곱", "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"},
         "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2·padPx; atlasUV = ((cx·cellPx + padPx + s·inner) / size, (cy·cellPx + padPx + (1 − t)·inner) / size) — glTF 위→아래 v",
-        "tiles": meta, "archWall": ARCH_WALL_TILE,
+        "tiles": meta, "archWall": {**ARCH_WALL_TILE, **{
+            aid: tile for aid, tile in RESIDUAL_WALL_TILE.items()
+            if os.path.isfile(os.path.join(out_dir, f"{aid}.glb"))
+        }},
     }
     with open(os.path.join(out_dir, "atlas.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(doc, f, ensure_ascii=False, indent=1)
@@ -682,6 +690,8 @@ def write_variants(stats, path):
     for a in cat["archetypes"]:
         if a.get("status") == "proposed":
             continue
+        if not isinstance(a.get("variants"), int) and a["id"] not in mine:
+            continue  # 변형이 없는 아키타입(예: ARCH-7 잔여 21~30)은 그대로
         base = min(a["variants"], MAIN_VARIANTS) if isinstance(a.get("variants"), int) else 0  # main 변형 수(재실행에도 고정)
         lst = [{"v": v, "model": f"models/arch/{a['id']}_v{v}.glb", "source": "scripts/gen-arch-variants.mjs"} for v in range(1, base + 1)]
         for s in sorted(mine.get(a["id"], []), key=lambda s: s["k"]):
@@ -800,6 +810,37 @@ def build(aid, fn, kind, vk=0, wall=None, note="기본"):
     attach_atlas(path, wall)
     return {"id": aid, "k": vk, "file": fname, "note": note, "wallTile": wall, "tris": tris, "bodyTris": b.tris(), "roofTris": r.tris(), "roofH": round(roof_h, 3),
             "roofType": kind, "bytes": os.path.getsize(path)}
+
+
+def build_residual_models(catalog):
+    """ARCH-7 rectilinear models must stay within their ARCH-4 audited footprint."""
+    residual = [a for a in catalog["archetypes"] if 21 <= a["id"] <= 30]
+    assert [a["id"] for a in residual] == list(range(21, 31))
+    for arch in residual:
+        aid = arch["id"]
+        style, spec = arch["style"], arch["modelSpec"]
+        ARCH_WALL_TILE[aid] = RESIDUAL_WALL_TILE[aid]
+        roof = spec["roof"]
+
+        def geometry(body, top):
+            height = (arch["fittedDimensions"] or arch["stats"])["h"]["p50"]
+            band = min(0.45, style["floorHeightM"] / height) if style["groundFloorRetail"] else 0.06
+            body.walls(band, 1.0, WALL)
+            if style["groundFloorRetail"]:
+                body.box(-0.5, 0.5, -0.5, 0.5, 0.0, band, SHOP, top=False, sides="swe", tile="shop")
+                body.box(-0.5, 0.5, -0.5, 0.5, 0.0, band, PLINTH, top=False, sides="n")
+            else:
+                body.walls(0.0, band, PLINTH)
+            body.box(-0.5, 0.5, -0.5, 0.5, 0.999, 1.0, SLAB, top=True, sides="")
+            height_m = roof["roofH"]
+            if roof["type"] == "gable":
+                return roof_gable(top, height_m - 0.12, over=0)
+            if roof["type"] == "rooftopPenthouse":
+                return roof_flat(top, pent=[(-0.23, 0.10, -0.17, 0.17, height_m)])
+            assert roof["type"] == "flat", roof
+            return roof_flat(top, parapet=height_m)
+
+        yield build(aid, geometry, roof["type"])
 
 
 def preview_material(night):
@@ -933,19 +974,33 @@ def render(out_png, stats, dims, night=False):
 
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
-    print("ATLAS bytes", build_atlas(OUT_DIR))
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    stats = [build(aid, fn, kind) for aid, fn, kind in ARCHES]
-    vstats = [build(aid, fn, kind, vk, wall, note) for aid, vk, fn, kind, wall, note in VARIANTS]
+    if "--arch7" in argv:
+        with open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8") as f:
+            stats = list(build_residual_models(json.load(f)))
+        vstats = []
+        # The shared image and existing GLBs are unchanged. Register the new wall tiles.
+        atlas_path = os.path.join(OUT_DIR, "atlas.json")
+        with open(atlas_path, encoding="utf-8") as f:
+            atlas = json.load(f)
+        atlas["archWall"].update({str(s["id"]): s["wallTile"] for s in stats})
+        with open(atlas_path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(atlas, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+    else:
+        print("ATLAS bytes", build_atlas(OUT_DIR))
+        stats = [build(aid, fn, kind) for aid, fn, kind in ARCHES]
+        vstats = [build(aid, fn, kind, vk, wall, note) for aid, vk, fn, kind, wall, note in VARIANTS]
     for s in stats + vstats:
         print("ARCH", s)
-    # 저장소 출력일 때만 카탈로그에 기록(ARCH_OUT 재현 검사 때는 출력 폴더에 사본)
+    # 저장소 출력일 때만 카탈로그에 기록(ARCH_OUT 재현 검사 때는 출력 폴더에 사본). --arch7은 변형을 건드리지 않음
     cat_path = os.path.join(ROOT, "public", "data", "building-archetypes.json")
     if os.environ.get("ARCH_OUT"):
         import shutil
         shutil.copy(cat_path, os.path.join(OUT_DIR, "building-archetypes.json"))
         cat_path = os.path.join(OUT_DIR, "building-archetypes.json")
-    write_variants(stats + vstats, cat_path)
+    if vstats:
+        write_variants(stats + vstats, cat_path)
     if "--render" in argv:
         cat = json.load(open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8"))
         dims = {a["id"]: (a["stats"]["w"]["p50"], a["stats"]["d"]["p50"], a["stats"]["h"]["p50"]) for a in cat["archetypes"]}
