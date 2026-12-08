@@ -1,4 +1,4 @@
-// [B9] 골목 담장 앞 화분 줄 · 스티로폼 텃밭 상자 · 빨간 고무 대야 — 절차적 추정(실측 아님: 실제 위치·유무 데이터 없음)
+// [B9] 골목 담장 앞 화분 줄 · 스티로폼 텃밭 상자 · 빨간 고무 대야([B75] + 종량제 봉투 더미) — 절차적 추정(실측 아님: 실제 위치·유무 데이터 없음)
 // 배치: Near 청크 collider 건물(옥상 − 지반 30m 미만, 물탱크·파라펫 제외)의 외벽 변 중 바깥 3m 또는 6m 지점이 주거 골목(c4~c6) 노면인 면에서
 //   9m 간격 후보마다 해시 35%, 벽에서 0.3~0.4m 띄워(뒷면 기준, 화분·상자 앞면 ≤ 0.8m, 대야 앞면 ≤ 1.0m) 한 무리(화분 3 + 텃밭 상자, 30%는 대야 추가)
 //   생략: 변 4m 미만 · 무리 바닥 네 모서리·중심이 차도(c≤5) 노면 안 또는 건물 풋프린트 안 · 상가 띠(출입구) 면 1.5m 안 · 지형 미로딩
@@ -35,11 +35,12 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
         const off = 0.5 + h * 0.3, x = xi + ux * t + nx * off, z = zi + uz * t + nz * off; // 무리 중심(뒤 0.2m) → 뒷면이 벽에서 0.3~0.4m
         // 바닥 사각형(무리 X −1.1~1.4, Z −0.2~0.4)의 네 모서리·중심: 차도 노면·어느 건물(자기 건물 포함, 오목한 모서리) 안이면 생략
         //   로컬 X축 = makeRotationY(yaw)의 X = (nz, −nx) — 변 방향(ux)과 반대일 수 있음
-        const ends = [[-1.1, -0.2], [1.4, -0.2], [-1.1, 0.4], [1.4, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
+        // [B75] 대야 무리(30%)는 바깥쪽에 종량제 봉투 더미(로컬 X 1.4~2.15)까지 → 그 무리만 바닥 사각형 X 끝을 2.2m로 넓혀 검사
+        const tub = h < 0.35 * 0.3, X = tub ? 2.2 : 1.4, ends = [[-1.1, -0.2], [X, -0.2], [-1.1, 0.4], [X, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
         if (ends.some(([qx, qz]) => on(qx, qz, 0, 5) || bAt(qx, qz).some(o => isBuilding(o) && pip(qx, qz, o.pts)))) continue;
         const y = gy(ends); // [B17] 무리 바닥 네 모서리·중심 최저(차 > 0.25m — 보도 턱 걸침·경사 — 면 생략)
         if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < 1.5) || !hasTerrain(x, z) || y !== y) continue;
-        out.push({ x, y, z, yaw: Matan2(nx, nz), tub: h < 0.35 * 0.3 });
+        out.push({ x, y, z, yaw: Matan2(nx, nz), tub });
       }
     }
   }
@@ -57,6 +58,8 @@ function buildPotGeometry() {
   add(new THREE.BoxGeometry(0.54, 0.12, 0.32), 0.4, 0.32, 0, leaf2);                               // 상추·고추 이랑
   add(new THREE.CylinderGeometry(0.34, 0.29, 0.3, 8, 1, true), 1.05, 0.15, 0.05, [0.72, 0.06, 0.05]); // 빨간 고무 대야
   add(new THREE.CircleGeometry(0.32, 8).rotateX(-Math.PI / 2), 1.05, 0.24, 0.05, [0.2, 0.22, 0.24]);  // 고인 물
+  // [B75] 종량제 봉투 더미(B31 5위 '골목이 텅 빔', 절차적 추정 — 실제 배출 위치·봉투 색 데이터 없음): 흰 봉투 2 + 연노랑 1, 대야와 같은 morph 묶음(대야 무리에만)
+  [[1.65, 0.2, 0.22, 0.9], [1.95, 0.18, 0.2, 0.86], [1.8, 0.42, 0.17, 0.78]].forEach(([x, y, r, w]) => add(new THREE.IcosahedronGeometry(r), x, y, 0.08, [w, w, w * (x > 1.7 && y < .3 ? .7 : .95)]));
   return mergeParts(parts, [8, 0.4, 0.1, 0]); // 대야(8번 부품부터)는 상자 속 한 점으로 접음
 }
 

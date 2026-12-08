@@ -1057,7 +1057,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
     const sm = { panel: 1, stone: 2, brick: 3, glass: 4 };
     const dm = { crown: 1, band: 2, fins: 4, sign: 8 };
-    const bldgColors = (bc?.buildings || []).map(b => {
+    const bldgColors = (Array.isArray(bc?.buildings) ? bc.buildings : []).map(b => {
       const wc = hex(b.wall) || [0.7, 0.7, 0.68];
       const rc = hex(b.roof) || [-1, 0, 0];
       const ac = hex(b.accent) || wc.map(v => v * 0.42);
@@ -1075,7 +1075,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         m,
       ];
     });
-    const treeClear = (tc?.circles || []).map(([lat, lon, r]) => [
+    const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([lat, lon, r]) => [
       (lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
       (SEOUL_ORIGIN.lat - lat) * SEOUL_ORIGIN.kz,
       r * r,

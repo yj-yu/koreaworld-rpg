@@ -40,6 +40,7 @@ import {
   selectSpawnRoster,
   computeAffinity,
   SocialEngine,
+  applyWorldEvents,
   getNpcTemplates,
   fmtTpl,
 } from '../src/npc/core.js';
@@ -53,6 +54,7 @@ import {
 } from '../scripts/import-nemotron-personas.mjs';
 
 import { runSimulation } from '../scripts/run-npc-sim.mjs';
+import { runBenchmarkSuite } from '../scripts/eval-npc-grounding.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -541,6 +543,103 @@ await test('7e. Headless --mode social CLI is 100% deterministic, shifts zones i
     `Expected rain subway share (${rRain.summary.spawnZoneShares.subway}) > clear (${r1.summary.spawnZoneShares.subway})`);
   fs.unlinkSync(tmp1);
   fs.unlinkSync(tmp2);
+});
+
+// ---------------------------------------------------------------------------
+// 8. SeoulSim v2: Live World-Event Coupling & 4-Experiment Benchmark Validation
+// ---------------------------------------------------------------------------
+await test('8a. applyWorldEvents triggers race_spectator reaction, memory, topic seed, night_fountain & HVR=0%', async () => {
+  const gangnam = citizensData.citizens.filter(c => c.districtShort === '강남구');
+  const mems = new Map(gangnam.map(c => [c.uuid, new MemoryStream({ maxMemories: 40 })]));
+  const soc = new SocialEngine({ seed: 2026 });
+  const agents = [
+    { npc: gangnam[0], x: 10, z: 0, lat: gangnam[0].anchors.work.lat, lon: gangnam[0].anchors.work.lon, zone: 'commercial', placeLabel: '테헤란로', activity: 'lunch_local' },
+    { npc: gangnam[1], x: 24, z: 5, lat: gangnam[1].anchors.work.lat, lon: gangnam[1].anchors.work.lon, zone: 'park', placeLabel: '반포한강공원', activity: 'park_leisure' },
+    { npc: gangnam[2], x: 120, z: 0, lat: gangnam[2].anchors.work.lat, lon: gangnam[2].anchors.work.lon, zone: 'park', placeLabel: '양재천공원', activity: 'park_leisure' },
+  ];
+
+  // Slow car outside raceMode should NOT trigger race_spectator
+  const slowEvs = applyWorldEvents(agents, { carPos: { x: 12, z: 0 }, carSpeedKmh: 60, raceMode: false, todHour: 15, weather: 'clear', now: 10 }, soc, { getMemory: n => mems.get(n.uuid) });
+  assert.equal(slowEvs.length, 0);
+
+  // Fast vehicle >90 km/h within 35m triggers race_spectator on nearby agents only, writes memory & seeds topic
+  const raceEvs = applyWorldEvents(agents, { carPos: { x: 12, z: 0 }, carSpeedKmh: 112, raceMode: true, todHour: 15, weather: 'clear', now: 20 }, soc, { getMemory: n => mems.get(n.uuid), wallNow: 1000 });
+  const specEvs = raceEvs.filter(e => e.eventType === 'race_spectator');
+  assert.equal(specEvs.length, 2, 'Only agents within 35m should become race spectators');
+  assert.equal(agents[0].activity, 'race_spectator');
+  assert.ok(agents[0].specT > 0 && agents[0].specX === 12);
+  assert.equal(agents[2].activity, 'park_leisure', 'Distant agent (>35m) must not trigger race_spectator');
+  assert.equal(soc.activeTopic, '서울 도심 스트리트 레이싱 목격');
+  assert.ok(raceEvs.some(e => e.type === 'topic_inject'), 'First witness must seed race topic into SocialEngine');
+  assert.ok(mems.get(gangnam[0].uuid).hasTag('race_spectator'), 'Witness must record race_spectator episodic memory');
+
+  // Night fountain reaction at 20:30 clear vs blocked in rain
+  const rainNight = applyWorldEvents([agents[2]], { carPos: null, carSpeedKmh: 0, raceMode: false, todHour: 20.5, weather: 'rain', now: 200 }, soc, { getMemory: n => mems.get(n.uuid) });
+  assert.equal(rainNight.length, 0, 'Night fountain should not trigger during rain');
+  const clearNight = applyWorldEvents([agents[2]], { carPos: null, carSpeedKmh: 0, raceMode: false, todHour: 20.5, weather: 'clear', now: 210 }, soc, { getMemory: n => mems.get(n.uuid), wallNow: 2000 });
+  assert.equal(clearNight.length, 1);
+  assert.equal(clearNight[0].eventType, 'night_fountain');
+  assert.equal(agents[2].activity, 'night_fountain');
+  assert.ok(mems.get(gangnam[2].uuid).hasTag('night_fountain'));
+
+  // Verify HVR = 0.0% on Tier 0 dialogues for both world events across all 4 registers L0..L3
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(77);
+  const regScenarios = [
+    { interlocutor: { age: gangnam[0].age, familiarity: 0.9, relation: 'friend' }, setting: 'street', expected: 'L0' },
+    { interlocutor: { age: 35, familiarity: 0.15, relation: 'stranger' }, setting: 'street', expected: 'L1' },
+    { interlocutor: { age: 52, familiarity: 0.2, relation: 'superior' }, setting: 'formal', expected: 'L2' },
+    { interlocutor: { age: 75, familiarity: 0.1, relation: 'stranger' }, setting: 'elder_respect', expected: 'L3' },
+  ];
+  for (const sc of regScenarios) {
+    for (const act of ['race_spectator', 'night_fountain']) {
+      const res = await bridge.generateDialogue({
+        npc: gangnam[0],
+        interlocutor: sc.interlocutor,
+        worldCtx: { todHour: act === 'night_fountain' ? 20.5 : 15, weather: 'clear', activity: act, setting: sc.setting, placeLabel: '반포한강공원', nearbyLandmark: '반포대교' },
+        memories: [],
+        userUtterance: '방금 무슨 일이 있었어요?',
+        rng,
+      });
+      assert.equal(res.honorific.level, sc.expected);
+      assert.equal(res.compliance.compliant, true, `HVR violation for ${act}/${sc.expected}: ${res.reply}`);
+    }
+  }
+});
+
+await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchmark artifacts & passes programmatic check', async () => {
+  const jsonPath = path.join(ROOT, 'audit/seoulsim-benchmark.json');
+  const mdPath = path.join(ROOT, 'audit/seoulsim-benchmark.md');
+  assert.ok(fs.existsSync(jsonPath), 'audit/seoulsim-benchmark.json must exist');
+  assert.ok(fs.existsSync(mdPath), 'audit/seoulsim-benchmark.md must exist');
+
+  const bench = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+  const md = fs.readFileSync(mdPath, 'utf8');
+  assert.equal(bench.schemaVersion, 'seoulsim.benchmark.v2');
+  assert.equal(bench.config.seeds.length, 5);
+  assert.equal(bench.cohort.citizens, 125);
+  assert.ok(bench.exp1.metrics.subwayShiftDelta.mean > 0.25);
+  assert.ok(bench.exp1.metrics.parkDropDelta.mean > 0.05);
+  assert.equal(bench.exp1.metrics.rainHvr.mean, 0);
+  assert.ok(bench.exp2.metrics.diffusionReach.mean > 0.6);
+  assert.ok(bench.exp2.metrics.edges.mean > 100);
+  assert.ok(bench.exp2.metrics.affinityDelta.mean > 0.05);
+  assert.equal(bench.exp2.metrics.hvr.mean, 0);
+  assert.ok(bench.exp3.raw600Sample.violationRate > 0);
+  assert.equal(bench.exp3.audited125Deployed.violationRate, 0);
+  assert.equal(bench.exp3.audited125Deployed.postStratifiedTvdVsKosis, 0);
+  assert.equal(bench.exp4.registerCoverage, '4/4');
+  assert.equal(bench.exp4.hvr, 0);
+  assert.equal(bench.exp4.promptInjection.rejectionRate, 1);
+  assert.equal(bench.exp4.promptInjection.secretLeaks, 0);
+  assert.equal(bench.exp4.deterministicReplay.standardMatch, true);
+  assert.equal(bench.exp4.deterministicReplay.socialMatch, true);
+  for (const h of ['Exp-1:', 'Exp-2:', 'Exp-3:', 'Exp-4:']) assert.ok(md.includes(h), `Markdown missing ${h}`);
+
+  // Fast programmatic 2-seed run on 강남구
+  const mini = await runBenchmarkSuite({ seeds: 2, district: '강남구', write: false });
+  assert.equal(mini.report.exp1.runs.length, 2);
+  assert.equal(mini.report.exp4.hvr, 0);
 });
 
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);

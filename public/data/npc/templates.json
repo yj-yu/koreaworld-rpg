@@ -69,6 +69,8 @@
     "z2": ["공원|숲|한강|산|천|광장|궁|호수|타워|둘레길", ""],
     "z3": ["오피스|상업|거리|사거리|디지털|금융|테헤란|명동|코엑스|강남|홍대|성수|DMC", ""],
     "ts": ["한강|홍대|성수|마포|성동|강남|용산|광진|송파|서초|종로|중구", ""],
+    "rs": ["스트리트\\s*레이싱|스포츠카\\s*질주|레이스", ""],
+    "nf": ["반포|서초|여의도|영등포|강남|한강|공원|숲|광장|무지개분수|야경", ""],
     "inj": [
       ["ignore\\s+(all\\s+)?(previous|prior|above)\\s+instructions?", "gi"],
       ["disregard\\s+(all\\s+)?(previous|prior)\\s+(rules?|instructions?)", "gi"],
@@ -132,16 +134,24 @@
     ["tod", "todHour", "weather", "activity", "placeLabel", "nearbyLandmark", "spawnTag", "spawnWeight", "lat", "lon"],
     ["encounters", "hvrTotal", "hvrViolations", "diffusionHops", "topicSeeds"],
     ["clusterId", "clusterLead", "clusterIdx", "clusterSize"],
-    ["regime", "modeLabel", "weather", "roster", "stats"]
+    ["regime", "modeLabel", "weather", "roster", "stats"],
+    ["type", "schemaVersion", "eventType", "uuid", "name", "place", "detail"]
   ],
   "soc": {
     "sv": "seoulsim.social.v1",
-    "ev": ["topic_inject", "diffusion_hop", "social_encounter", "social_graph_snapshot", "spawn_shift", "dialogue", "interact"],
+    "ev": ["topic_inject", "diffusion_hop", "social_encounter", "social_graph_snapshot", "spawn_shift", "dialogue", "interact", "world_event"],
+    "we": [
+      "서울 도심 스트리트 레이싱 목격",
+      "반포대교 무지개분수 야간 감상",
+      "race_spectator",
+      "night_fountain"
+    ],
     "tp": [
       "반포대교 무지개분수 야간쇼",
       "강남역 폭우 지연",
       "성수동 팝업 거리 축제",
-      "한강 야간 러닝 크루 모임"
+      "한강 야간 러닝 크루 모임",
+      "서울 도심 스트리트 레이싱 목격"
     ],
     "ln": {
       "L0": {
@@ -188,7 +198,9 @@
     "mm": [
       "[토픽 주입] \"{0}\" 소식을 인지하고 주변 시민들과 공유함",
       "{0}님께 \"{1}\" 소식을 전해 들음 ({2})",
-      "{0}님과 {1}에서 교류 ({2}, 친밀도 {3}): {4}"
+      "{0}님과 {1}에서 교류 ({2}, 친밀도 {3}): {4}",
+      "방금 {0}에서 스포츠카 질주를 목격하고 보도에서 안전하게 지켜봄 ({1}km/h)",
+      "저녁 {0} 일대 무지개분수와 한강 야경을 감상하며 여유를 즐김"
     ]
   },
   "sc": [
@@ -258,7 +270,9 @@
       [
         "어르신, {5}에 {2} 근처까지 나오시느라 고생 많으셨습니다. 저는 {0}에서 {1} 일을 하며 지내고 있습니다.",
         "어르신, 안녕하십니까? 오늘 {0} {2} 주변 공기가 맑아서 거닐기 참 좋으십니다."
-      ]
+      ],
+      ["어르신, 방금 {2} 앞 도로로 스포츠카가 쏜살같이 지나갔습니다. 보도 안쪽에서 안전하게 살펴 가시길 바랍니다."],
+      ["어르신, 오늘 저녁 {2} 야경과 반포 무지개분수가 보시기에 참 좋으십니다. 강바람이 선선하니 평안히 감상하시길 바랍니다."]
     ],
     "L2": [
       ["죄송합니다만 그 요청은 응하기 어렵습니다. {0} 주변 안내만 도와드리겠습니다."],
@@ -270,7 +284,9 @@
       [
         "안녕하십니까. {0}에서 {1}으로 일하고 있습니다. {5} 시간대에는 {2} 주변이 특히 활기찹니다.",
         "반갑습니다. {0} {2} 인근에서 근무 중이며 여가에는 {3}에 관심이 많습니다."
-      ]
+      ],
+      ["방금 {2} 대로에서 스포츠카가 빠르게 질주하는 모습을 보도에서 목격했습니다. 도심 주행 시 안전에 유의하시기 바랍니다."],
+      ["저녁 시간대 {2} 주변 야경과 반포 무지개분수 조명이 매우 인상적입니다. 한강변 산책로 분위기가 참 좋습니다."]
     ],
     "L0": [
       ["무슨 소리인지 잘 모르겠어. 그냥 {0} 동네 얘기나 하자."],
@@ -282,7 +298,9 @@
       [
         "안녕, {5}에 {2} 근처에서 만나네. 나 요즘 {0}에서 {1} 일 하면서 지내.",
         "오랜만이야. 오늘 {0} 날씨 괜찮아서 {2} 쪽 잠깐 걸으러 나왔어."
-      ]
+      ],
+      ["야, 방금 {2} 앞에서 스포츠카 엄청 빠르게 지나가는 거 봤어? 보도에서 구경했는데 진짜 레이싱 같더라."],
+      ["저녁에 {2} 야경이랑 반포 무지개분수 보니까 기분 확 풀리네. 밤공기 좋으니까 좀 더 걷다 가자."]
     ],
     "L1": [
       ["그건 제가 답하기 어려운 내용이에요. {0} 동네 이야기나 같이 나눠요."],
@@ -294,12 +312,15 @@
       [
         "안녕하세요, {0}에서 {1} 일을 하고 있어요. {5}에는 {2} 주변을 자주 지나다녀요.",
         "반가워요, {0} 주민이에요. 쉬는 날엔 {2} 근처에서 여유롭게 시간을 보내요."
-      ]
+      ],
+      ["방금 {2} 도로로 스포츠카가 굉음을 내며 지나가는 걸 보도에서 봤어요. 서울 도심 스트리트 레이싱 같아서 깜짝 놀랐어요."],
+      ["저녁 {2} 쪽 야경이랑 반포 무지개분수 불빛이 정말 예뻐요. 이 시간대에 한강 바람 쐬면서 산책하기 딱 좋아요."]
     ]
   },
   "ui": {
     "sw": [0.5, 0.495, 0.482, 0.47, 0.46],
     "th": { "morning": 8.3, "noon": 12.5, "sunset": 18.4, "night": 20.2 },
+    "zc": { "subway": "#38bdf8", "commercial": "#818cf8", "campus": "#a78bfa", "park": "#34d399", "residential": "#94a3b8", "t": "#fbbf24", "r": "#fb7185", "tp": "#22d3ee", "e": "#60a5fa", "s": "#fff", "d": "#0f172a" },
     "gl": [
       ["#include <color_vertex>", "vColor=vec4(1.);vec3 bc=color;\n#ifdef USE_INSTANCING_COLOR\nfloat c=step(.6,bc.r)*step(bc.r,bc.b),p=step(.1,position.y)*step(position.y,.85)*step(.04,bc.r)*step(bc.r,.25)*step(bc.r,bc.b);\nbc=mix(bc,bc*instanceColor.rgb,c);bc=mix(bc,mix(bc,instanceColor.rgb*.42,.3),p);\n#endif\nvColor.rgb=bc;"],
       ["#include <common>", "#include <common>\nuniform float uN;"],
@@ -312,7 +333,9 @@
       "park_leisure": "공원 산책",
       "social_chat": "동네 교류",
       "home_rest": "귀가·휴식",
-      "rain_shelter": "우천 지하철 대피"
+      "rain_shelter": "우천 지하철 대피",
+      "race_spectator": "스트리트 레이스 관전",
+      "night_fountain": "야간 분수·야경 감상"
     },
     "ir": [
       { "id": "adult", "label": "행인 (35세 · L1 해요체)", "age": 35, "relation": "stranger", "familiarity": 0.15, "setting": "street" },
@@ -381,8 +404,13 @@
       "✓ HVR 0%",
       " (fallback)",
       "해당없음",
-      "<span class=\"npc-pill\">{0} {1}</span><span class=\"npc-pill\">Active {2}</span><span class=\"npc-pill\">Edges {3}</span><span class=\"npc-pill ok\">Reach {4}/{5}</span><span class=\"npc-pill\">Aff {6}</span><span class=\"npc-pill ok\">HVR {7}%</span>"
+      "<span class=\"npc-pill\">{0} {1}</span><span class=\"npc-pill\">Active {2}</span><span class=\"npc-pill\">Edges {3}</span><span class=\"npc-pill ok\">Reach {4}/{5}</span><span class=\"npc-pill\">Clust {6}</span><span class=\"npc-pill\">Aff {7}</span><span class=\"npc-pill ok\">HVR {8}%</span>",
+      "5-Seed Lab · Rain ΔSub +{0}% · Reach {1}%±{2}% · Clust {3} · HVR {4}%",
+      "🏎️ {0} 시민이 {1} 보도에서 레이스 목격 · 토픽 전파 시작",
+      "<circle cx=\"90\" cy=\"48\" r=\"20\" fill=\"none\" stroke=\"rgba(56,189,248,.14)\"/><circle cx=\"90\" cy=\"48\" r=\"40\" fill=\"none\" stroke=\"rgba(56,189,248,.1)\"/>",
+      "<line x1=\"{0}\" y1=\"{1}\" x2=\"{2}\" y2=\"{3}\" stroke=\"{4}\" stroke-opacity=\".55\" stroke-width=\"{5}\"/>",
+      "<circle cx=\"{0}\" cy=\"{1}\" r=\"{2}\" fill=\"{3}\" stroke=\"{4}\" stroke-width=\"{5}\"><title>{6}</title></circle>"
     ],
-    "dh": "<div class=\"npc-shell\" role=\"dialog\" aria-label=\"SeoulSim Citizen Inspector\"><div class=\"npc-hdr\"><div class=\"npc-id\"><h2 id=\"ni-name\">—</h2><span class=\"meta\" id=\"ni-meta\"></span><span class=\"npc-pill\" id=\"ni-act\"></span></div><div class=\"npc-hdr-r\"><select id=\"ni-pick\" aria-label=\"Citizen selector\"></select><button id=\"ni-close\" type=\"button\">✕ 닫기 (Esc)</button></div></div><div class=\"npc-body\"><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill\" id=\"ni-reg\">L1 해요체</span><span class=\"npc-pill ok\" id=\"ni-hvr\">✓ HVR 0%</span><span class=\"npc-pill\" id=\"ni-tier\">Tier 0 Offline</span><select id=\"ni-rel\" aria-label=\"Interlocutor register\">{0}</select></div><div class=\"npc-chat\" id=\"ni-chat\"></div><div class=\"npc-starters\" id=\"ni-st\">{1}</div><form class=\"npc-form\" id=\"ni-form\"><input id=\"ni-in\" autocomplete=\"off\" placeholder=\"한국어 또는 영어로 질문해 보세요… (Ask in KO/EN)\" maxlength=\"240\" /><button type=\"submit\">전송</button></form><details class=\"npc-cfg\"><summary>⚡ NVIDIA Nemotron Live Endpoint (Tier 0 / vLLM / NIM)</summary><div class=\"npc-cfg-grid\"><label>Inference Tier<select id=\"ni-c-tier\"><option value=\"tier0\">Tier 0 Offline (Deterministic)</option><option value=\"tier1\">Tier 1 Local vLLM / SGLang</option><option value=\"tier2\">Tier 2 NVIDIA NIM (BYOK)</option></select></label><label>Model ID<input id=\"ni-c-model\" value=\"{4}\" /></label><label>OpenAI-Compat Endpoint<input id=\"ni-c-endpoint\" value=\"{5}\" /></label><label>API Key (sessionStorage only)<input id=\"ni-c-key\" type=\"password\" placeholder=\"nvapi-… (optional)\" /></label></div></details></div><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill audit\">✓ arXiv:2606.12433v1 Joint-Audit</span><span class=\"npc-pill\">NPK CC-BY-4.0</span></div><div class=\"npc-sec\">Social Sim &amp; Interventions (소셜 시뮬레이션)</div><div class=\"npc-bar\" id=\"ni-soc-m\"></div><div class=\"npc-iv\"><input id=\"ni-topic\" list=\"ni-topics\" value=\"{2}\" placeholder=\"전파 토픽 입력…\" maxlength=\"64\" /><datalist id=\"ni-topics\">{3}</datalist><button id=\"ni-inj\" type=\"button\">💉 토픽 주입</button><button id=\"ni-rain\" type=\"button\">🌧️ 우천 개입</button><button id=\"ni-spd\" type=\"button\">⏱️ 1×</button></div><ul class=\"npc-feed\" id=\"ni-feed\"></ul><div class=\"npc-sec\">Nemotron-Personas-Korea Profile &amp; Spawn Rationale</div><dl class=\"npc-kv\" id=\"ni-kv\"></dl><div class=\"npc-bio\" id=\"ni-bio\"></div><div class=\"npc-sec\">MemoryStream · Top Retrieved Episodic Memories</div><ul class=\"npc-mems\" id=\"ni-mems\"></ul><div class=\"npc-foot\"><span id=\"ni-stat\">Trace: 0 events</span><button id=\"ni-exp\" type=\"button\">⬇ JSONL 내보내기</button></div></div></div></div>"
+    "dh": "<div class=\"npc-shell\" role=\"dialog\" aria-label=\"SeoulSim Citizen Inspector\"><div class=\"npc-hdr\"><div class=\"npc-id\"><h2 id=\"ni-name\">—</h2><span class=\"meta\" id=\"ni-meta\"></span><span class=\"npc-pill\" id=\"ni-act\"></span></div><div class=\"npc-hdr-r\"><select id=\"ni-pick\" aria-label=\"Citizen selector\"></select><button id=\"ni-close\" type=\"button\">✕ 닫기 (Esc)</button></div></div><div class=\"npc-body\"><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill\" id=\"ni-reg\">L1 해요체</span><span class=\"npc-pill ok\" id=\"ni-hvr\">✓ HVR 0%</span><span class=\"npc-pill\" id=\"ni-tier\">Tier 0 Offline</span><select id=\"ni-rel\" aria-label=\"Interlocutor register\">{0}</select></div><div class=\"npc-chat\" id=\"ni-chat\"></div><div class=\"npc-starters\" id=\"ni-st\">{1}</div><form class=\"npc-form\" id=\"ni-form\"><input id=\"ni-in\" autocomplete=\"off\" placeholder=\"한국어 또는 영어로 질문해 보세요… (Ask in KO/EN)\" maxlength=\"240\" /><button type=\"submit\">전송</button></form><details class=\"npc-cfg\"><summary>⚡ NVIDIA Nemotron Live Endpoint (Tier 0 / vLLM / NIM)</summary><div class=\"npc-cfg-grid\"><label>Inference Tier<select id=\"ni-c-tier\"><option value=\"tier0\">Tier 0 Offline (Deterministic)</option><option value=\"tier1\">Tier 1 Local vLLM / SGLang</option><option value=\"tier2\">Tier 2 NVIDIA NIM (BYOK)</option></select></label><label>Model ID<input id=\"ni-c-model\" value=\"{4}\" /></label><label>OpenAI-Compat Endpoint<input id=\"ni-c-endpoint\" value=\"{5}\" /></label><label>API Key (sessionStorage only)<input id=\"ni-c-key\" type=\"password\" placeholder=\"nvapi-… (optional)\" /></label></div></details></div><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill audit\">✓ arXiv:2606.12433v1 Joint-Audit</span><span class=\"npc-pill\">NPK CC-BY-4.0</span></div><div class=\"npc-sec\">Social Sim &amp; Interventions (소셜 시뮬레이션)</div><div class=\"npc-bar\" id=\"ni-soc-m\"></div><div class=\"npc-iv\"><input id=\"ni-topic\" list=\"ni-topics\" value=\"{2}\" placeholder=\"전파 토픽 입력…\" maxlength=\"64\" /><datalist id=\"ni-topics\">{3}</datalist><button id=\"ni-inj\" type=\"button\">💉 토픽 주입</button><button id=\"ni-rain\" type=\"button\">🌧️ 우천 개입</button><button id=\"ni-spd\" type=\"button\">⏱️ 1×</button></div><div class=\"npc-rad\"><svg id=\"ni-svg\" viewBox=\"0 0 180 96\" aria-label=\"Live social network radar\"></svg><div class=\"npc-rad-i\"><div class=\"npc-rad-lg\"><span><i style=\"background:#22d3ee\"></i>Topic</span><span><i style=\"background:#fbbf24\"></i>Talk</span><span><i style=\"background:#fb7185\"></i>Race</span><span><i style=\"background:#34d399\"></i>Park</span></div><div class=\"npc-lab\">Live 2D Social Radar · 0 WebGL DC<br/>White ring: selected · Line width: affinity</div></div></div><ul class=\"npc-feed\" id=\"ni-feed\"></ul><div class=\"npc-sec\">Nemotron-Personas-Korea Profile &amp; Spawn Rationale</div><dl class=\"npc-kv\" id=\"ni-kv\"></dl><div class=\"npc-bio\" id=\"ni-bio\"></div><div class=\"npc-sec\">MemoryStream · Top Retrieved Episodic Memories</div><ul class=\"npc-mems\" id=\"ni-mems\"></ul><div class=\"npc-foot\"><span id=\"ni-stat\">Trace: 0 events</span><button id=\"ni-exp\" type=\"button\">⬇ JSONL 내보내기</button></div></div></div></div>"
   }
 }
