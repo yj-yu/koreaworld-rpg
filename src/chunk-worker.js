@@ -530,7 +530,8 @@ function buildChunkMesh(buf, lod) {
     // Use the existing neutral walkway tint instead of the generic dirt-track tint.
     const assemblyWalk = ch.tx === -12 && ch.tz === 7 && c === 7 &&
       pts.every(([x, z]) => x >= -5545 && x <= -5503 && z >= 3886 && z <= 3901);
-    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[assemblyWalk ? 6 : c]), 0, c === 8 ? 0 : 0.2);
+    // surfaceDetail: -1 for paths, 0 for asphalt, 1 for paved sidewalk ribbons.
+    ribbon(targetB, P, w, ROAD_Y[c], lin(ROAD_COL[assemblyWalk ? 6 : c]), 0, c === 8 ? 0 : 0.2, c === 6 || c === 7 ? -1 : 0);
 
     if (!isNear || c > 4 || r.bridge) continue;
     const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8;

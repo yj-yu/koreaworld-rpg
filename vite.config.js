@@ -29,25 +29,35 @@ function splitR2AssetsPlugin() {
   };
 }
 
+// Strip GLSL line comments and redundant whitespace; preprocessor lines keep their own line.
+function compactGlsl(shader) {
+  return shader.split('\n').map(line => {
+    const trimmed = line.trim();
+    // Preserve preprocessor lines and whitespace between adjacent operators.
+    return trimmed.startsWith('#') ? trimmed : trimmed
+      .replace(/\/\/.*$/, '').trim()
+      .replace(/\s*([,;()[\]{}])\s*/g, '$1')
+      .replace(/(?<=[\w.)\]])\s+(?=[+*/<>=?-])/g, '')
+      .replace(/(?<=[+*/<>=?-])\s+(?=[\w.(])/g, '');
+  }).filter(Boolean).join('\n');
+}
+
 function compactThreeShaders() {
   return {
     name: 'compact-three-shaders',
     apply: 'build',
     transform(code, id) {
-      if (!id.replaceAll('\\', '/').endsWith('/node_modules/three/build/three.module.js')) return;
+      const file = id.replaceAll('\\', '/');
+      // R08: three/addons Sky.js ships ~9 KB of tab-indented, commented /* glsl */ template literals (no ${} interpolation).
+      if (file.endsWith('/node_modules/three/examples/jsm/objects/Sky.js')) {
+        return code.replace(/\/\* glsl \*\/`([^`$]*)`/g, (m, shader) => '`' + compactGlsl(shader) + '`');
+      }
+      if (!file.endsWith('/node_modules/three/build/three.module.js')) return;
       // Three ships the WebGL shader chunks as JSON-escaped string declarations.
       return code.replace(/^var \w+ = ("(?:[^"\\]|\\.)*");$/gm, (declaration, literal) => {
         const shader = JSON.parse(literal);
         if (!shader.includes('\n')) return declaration;
-        const compact = shader.split('\n').map(line => {
-          const trimmed = line.trim();
-          // Preserve preprocessor lines and whitespace between adjacent operators.
-          return trimmed.startsWith('#') ? trimmed : trimmed
-            .replace(/\s*([,;()[\]{}])\s*/g, '$1')
-            .replace(/(?<=[\w.)\]])\s+(?=[+*/<>=?-])/g, '')
-            .replace(/(?<=[+*/<>=?-])\s+(?=[\w.(])/g, '');
-        }).filter(Boolean).join('\n');
-        return declaration.replace(literal, () => JSON.stringify(compact));
+        return declaration.replace(literal, () => JSON.stringify(compactGlsl(shader)));
       });
     },
   };

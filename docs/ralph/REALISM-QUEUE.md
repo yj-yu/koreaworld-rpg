@@ -30,13 +30,14 @@
 - [x] **R05** **서울 주요 공원 조경 소품 팩 (정자 · 벤치 · 공원등 · 안내판, `src/props/park-props.js`)** — 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲 내부 한정 `InstancedMesh`(추가 Draw Call `<= 3`)
 - [x] **R06** **따릉이 대여소 거치대 + 녹색 자전거 `InstancedMesh` (`src/props/ddareungi.js`)** — 50개 지하철역 출구·한강공원 진입로 보도 스냅(추가 Draw Call `<= 2`)
 - [x] **R07** **건물 외벽·창문 PBR & 야간 조명 다변화 (`src/streamer.js`)** — 주거(난색)·오피스(백/청백)·1층 상가(포인트 조명) 창문 패턴 다양화 및 PBR 거칠기·반사 밸런스 개선(추가 Draw Call `0`)
-- [ ] **R08** **도로 노면 실사 디테일 고도화 (`src/streamer.js`)** — 횡단보도·정지선·버스전용차로 적색 포장·아스팔트 노멀 대비 강화(추가 Draw Call `0`)
+- [x] **R08** **도로 노면 실사 디테일 고도화 (`src/streamer.js`)** — 횡단보도·정지선·버스전용차로 적색 포장·아스팔트 노멀 대비 강화(추가 Draw Call `0`)
 - [ ] **R09** **한강 교량 야간 경관조명 & 수변 물결 반사 강화 (`src/hanriver.js`)** — 반포·성수·올림픽·가양대교 등 야간 라인 조명 + 노을/야간 한강 수면 반사 셰이더 튜닝(추가 Draw Call `<= 2`)
 - [ ] **R10** **대기 산란 · ACES 톤매핑 · 3-TOD(주간/노을/야간) 극사실 색감 최종 캘리브레이션 (`src/environment.js`)** — 서울 스카이라인 원경 연무·노을/야간 광량 밸런스 + `npm run perf` 전 항목 통과 확인
 
 ---
 
 ## 진행 로그 (최신이 위)
+- 2026-12-08 | R08 | 기존 공유 재질 훅만 확장(추가 Draw Call 0, 외부 에셋 0 B): `mats.road` 차도에 Poly Haven asphalt_02 노멀(기등재 `road_normal.webp`)을 월드 UV·지형 법선 TBN으로 연결 + 32m 주기 저주파 알베도 얼룩, `mats.line`(횡단보도·정지선·차선·버스전용차로) Basic→Standard 전환으로 그림자 수신·야간 소등, 아스팔트 알베도 공유 도막 박리 마모, BUSRED 적색 미끄럼방지 포장 고거칠기 골재 질감, 노을/야간 TOD 유리알 재귀반사(30m 감쇠). dispose 시 유니폼·텍스처 해제, setQuality 그림자 동기화, `compactGlsl`로 Sky.js 셰이더 압축해 번들 예산 확보 · build/audit(겹침 0)/perf(drawCalls 106, totalJS 359.2 KB < 360, zero-hitch 누수 0) 통과.
 - 2026-12-08 | R05 | 6대 공원(OSM leisure=park 외곽선 → `public/data/seoul-parks.json` 지연 fetch, ODbL·SHA-256 등재) 내부 c6/c7 산책로 변 사모정 정자·공원등(노을/야간 글로브 점등)·벤치·교차점 안내판 `src/props/park-props.js` InstancedMesh 3(추가 Draw Call ≤ 3, 공원 밖 0, 그림자 투사 0, 외부 텍스처/GLB 0 B, R04 셰이더 확장 훅 재사용). 외곽 4m·리본·수면·건물·랜드마크·절차 수목 회피 · 실청크 6개 공원 정자 75/공원등 2071/벤치 1484/안내판 139 침범 0건 · build/audit(겹침 0)/perf(drawCalls 104, totalJS 359.9 KB < 360, zero-hitch 누수 0) 통과. 번들 예산 확보 위해 R02~R04·streamer GLSL 주석을 JS 주석으로 이동.
 - 2026-12-07 | R03 | 기존 커밋 f436a861 구현(쉘터+BIS 병합 InstancedMesh 1 + 노을/야간 광원 풀 1 = 추가 Draw Call 2, 외부 에셋 0 B) 재검증 후 큐 반영. tests/bus-stops 실청크 32/53 정류장 보도 안착 차도·건물 침범 0건, build/audit(겹침 0)/perf(drawCalls 102, zero-hitch 누수 0) 통과.
 - 2026-12-07 | R02 | Near 워커의 실제 보도 구간에 가로등 배치. 암 전체 충돌 검사 및 DEM 경계·수면 광원 풀 제외. 합성 회귀 테스트와 시청·강남역·여의도 실청크 305기 차도·건물 침범 0건 확인.

@@ -266,6 +266,8 @@ function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, aniso
 // Show the original material while detail images load.
 // 각 알베도의 선형 평균 휘도(오프라인 측정)로 나눠 detail 배율로 쓰므로 청크 정점색(데이터 팔레트) 톤은 보존된다.
 const R01_MEAN = { giwa: 0.1128, granite: 0.1091, walk: 0.0764 };
+// Mean red channel of road_albedo.webp after sRGB decoding.
+const ROAD_ALBEDO_MEAN = 0.6515;
 const R01_SCALE = { giwa: 3.0, granite: 1.8, walk: 2.3 }; // Poly Haven 원본 실측 타일 크기(m)
 
 const R01_VERT_DECL = /* glsl */`
@@ -400,8 +402,9 @@ function installRoadDetail(mat, u, plazaOrigin = null) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${R01_FRAG_COMMON}
-uniform float uR01Walk;
+uniform float uR01Walk,uR08N;
 uniform vec2 uPlazaOrigin;
+uniform sampler2D tR08N;
 uniform sampler2D tR01WalkA;
 uniform sampler2D tR01WalkN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -409,22 +412,70 @@ ${plazaOrigin ? `vec2 plaza=vR01W.xz-uPlazaOrigin;
 float plazaMask=smoothstep(38.,44.,plaza.x)
 *(1.-smoothstep(100.,114.,plaza.x))
 *(1.-smoothstep(33.,43.,abs(plaza.y)));
-float r01Walk=uR01Walk*plazaMask;` : 'float r01Walk = uR01Walk * vR01Detail;'}
+float r01Walk=uR01Walk*plazaMask;` : 'float r01Walk=uR01Walk*max(0.,vR01Detail);'}
 vec2 r01WalkUv=vec2(vR01W.x,-vR01W.z)/${R01_SCALE.walk.toFixed(2)};
 vec2 r01WalkDx=dFdx(r01WalkUv),r01WalkDy=dFdy(r01WalkUv);
 if(r01Walk>.001){
 float w=textureGrad(tR01WalkA,r01WalkUv,r01WalkDx,r01WalkDy).r/${R01_MEAN.walk};
 diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*w,r01Walk);
-}`)
+}
+${plazaOrigin ? '' : `
+#ifdef USE_MAP
+vec2 r08MacroUv=vR01W.xz*.031;
+vec2 r08MacroDx=dFdx(r08MacroUv),r08MacroDy=dFdy(r08MacroUv);
+if(abs(vR01Detail)<.5){
+float r08M=textureGrad(map,r08MacroUv,r08MacroDx,r08MacroDy).r/${ROAD_ALBEDO_MEAN};
+diffuseColor.rgb*=clamp(r08M*r08M,.72,1.25);
+}
+#endif
+vec2 r08NormalUv=vR01W.xz*.2;
+vec2 r08NormalDx=dFdx(r08NormalUv),r08NormalDy=dFdy(r08NormalUv);`}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor=mix(roughnessFactor,.82,r01Walk);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if(r01Walk>.001){
 vec3 nv=r01PerturbView(textureGrad(tR01WalkN,r01WalkUv,r01WalkDx,r01WalkDy).xyz,vec3(1.,0.,0.),vec3(0.,0.,-1.),vec3(0.,1.,0.),1.);
 normal=normalize(mix(normal,nv,r01Walk));
+}${plazaOrigin ? '' : `
+vec3 r08Surface=cross(dFdx(vR01W),dFdy(vR01W));
+if(uR08N>0.&&abs(vR01Detail)<.5&&r08Surface.y!=0.){
+vec3 n=normalize(r08Surface*sign(r08Surface.y));
+vec3 t=normalize(vec3(n.y,-n.x,0.));
+normal=r01PerturbView(textureGrad(tR08N,r08NormalUv,r08NormalDx,r08NormalDy).xyz,t,cross(t,n),n,1.4);
+}`}`);
+  };
+  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r08-road-detail-v1';
+}
+
+// ── R08 노면 표시(횡단보도·정지선·차선·버스전용차로) 공유 mats.line 훅 → 추가 Mesh·Draw Call 0 ──
+// 워커 lineB는 청크당 1 Mesh. 정점색으로 종류 판별(버스 BUSRED g≈.04, 황색·백색 g>.6).
+// 마모: 차도와 같은 월드 UV(x·0.2)로 아스팔트 알베도를 읽어 골재가 드러나는 도막 박리 + 저주파 마모 얼룩.
+// 버스전용차로: 적색 미끄럼방지 포장 골재 질감·고거칠기(마모 적음). 차선 도료: 유리알 재귀반사(야간 TOD, 카메라 근거리 감쇠).
+function installLineDetail(mat, u) {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    r01InjectVertex(shader);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vR01W;
+uniform sampler2D tR08A;
+uniform float uR08Wear,uR08Glow;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float r8b=1.-step(.2,vColor.g),r8w=0.;
+if(uR08Wear>0.){
+float r8f=texture2D(tR08A,vR01W.xz*.2).r/${ROAD_ALBEDO_MEAN};
+float r8m=texture2D(tR08A,vR01W.xz*.037).r/${ROAD_ALBEDO_MEAN};
+r8w=(1.-.7*r8b)*smoothstep(1.02,1.3,r8m*.6+r8f*.4);
+diffuseColor.rgb=mix(diffuseColor.rgb*mix(.9+.1*r8f,.6+.4*r8f,r8b),vec3(.12)*r8f,r8w*.85);
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor=mix(mix(.5,.88,r8b),.93,r8w);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if(uR08Glow>0.&&r8b<.5){
+totalEmissiveRadiance+=diffuseColor.rgb*uR08Glow*(1.-r8w)*exp(-length(vR01W-cameraPosition)/30.);
 }`);
   };
-  mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'r01-road-detail-v1';
+  mat.customProgramCacheKey = () => 'r08-line-v1';
 }
 
 // clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
@@ -682,7 +733,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     }),
     water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
-    line: new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
+    // R08: 무광 Basic → PBR(그림자 수신·야간 소등, 유리알 재귀반사는 installLineDetail)
+    line: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
     tree0: new THREE.MeshStandardMaterial({ color: 0x3b6334, roughness: 1, flatShading: true }),
     tree1: new THREE.MeshStandardMaterial({ color: 0x4e7a3d, roughness: 1, flatShading: true }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 1 }),
@@ -695,19 +747,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     tR01GranA: { value: null }, tR01GranN: { value: null },
   };
   const r01Road = {
-    uR01Walk: { value: 0 },
+    uR01Walk: { value: 0 }, uR08N: { value: 0 }, tR08N: { value: null },
     tR01WalkA: { value: null }, tR01WalkN: { value: null },
   };
   installWallDetail(mats.wall, r01Wall);
   installRoadDetail(mats.road, r01Road);
   installRoadDetail(plazaTerrainMat, r01Road, stationOrigin);
+  const r08Line = { tR08A: { value: null }, uR08Wear: { value: 0 }, uR08Glow: { value: 0 } };
+  installLineDetail(mats.line, r08Line);
   // R07 거칠기: 커튼월 유리 0.06, 멀리언·스팬드럴은 기본 거칠기의 1.8배, 쇼윈도 0.08.
   installFacadeLights(mats.glass, {},
     'totalEmissiveRadiance*=mix(1.,step(.5,r07H(vec3(floor(vEmissiveMapUv.y),r07Seed(),5.))),smoothstep(.12,.48,emissive.b));',
     '1.', 0.06, 'roughnessFactor*1.8', 'r07-glass-v1');
   installFacadeLights(mats.shop, {}, 'totalEmissiveRadiance*=mix(vec3(1.,.76,.5),vColor.rgb,step(.72,fract(vEmissiveMapUv.y)));',
     'step(fract(vEmissiveMapUv.y),.7)', 0.08, 'roughnessFactor', 'r07-shop-v1');
-  for (const m of [mats.wall, mats.road, mats.glass, mats.shop]) r01KeepHookOnClone(m);
+  for (const m of [mats.wall, mats.road, mats.glass, mats.shop, mats.line]) r01KeepHookOnClone(m);
   const trunkBaseColor = mats.trunk.color.clone();
 
   // Poly Haven CC0 PBR 아틀라스 백그라운드 로드 (실패 시 무에러 프로시저럴 폴백 유지)
@@ -721,6 +775,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     loadPbrTexture('textures/shop_rough.webp', { repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/road_albedo.webp', { srgb: true, repeatX: 1, repeatY: 1 }),
     loadPbrTexture('textures/road_rough.webp', { repeatX: 1, repeatY: 1 }),
+    loadPbrTexture('textures/road_normal.webp'),
     // R01: 한옥 먹기와 · 화강석 기단 · 보도 화강판석 · 느티나무 수피 (512² WebP, 합계 234.4 KiB)
     loadPbrTexture('textures/hanok_giwa_albedo.webp', { srgb: true }),
     loadPbrTexture('textures/hanok_giwa_normal.webp'),
@@ -737,7 +792,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
       return pbrTextures;
     }
-    const [wr, gr, sr, ra, rr, giA, giN, grA, grN, wkA, wkN, bkA, bkN] = loaded;
+    const [wr, gr, sr, ra, rr, rn, giA, giN, grA, grN, wkA, wkN, bkA, bkN] = loaded;
     // R01 셰이더 유니폼 바인딩: 알베도·노멀 한 쌍이 모두 로드된 경우에만 토글 ON (부분 실패 시 해당 기능만 무에러 OFF)
     const bindPair = (u, flag, aKey, nKey, a, n) => {
       if (!a || !n) {
@@ -772,6 +827,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bind(mats.shop, 'roughnessMap', sr);
     bind(mats.road, 'map', ra);
     bind(mats.road, 'roughnessMap', rr);
+    // R08 노면 표시 마모 샘플러(차도 알베도 공유 — 추가 텍스처 0)
+    r08Line.tR08A.value = ra;
+    r08Line.uR08Wear.value = ra ? 1 : 0;
+    // R08 아스팔트 노멀: 월드 UV 그라디언트와 고정 TBN으로 1회 샘플.
+    if (rn) {
+      r01Road.tR08N.value = rn; r01Road.uR08N.value = 1;
+      pbrTextures.push(rn);
+      r01UniformBindings.push({ u: r01Road, flag: 'uR08N', aKey: 'tR08N', nKey: 'tR08N' });
+    }
     if (bkA && bkN) {
       bind(mats.trunk, 'map', bkA);
       bind(mats.trunk, 'normalMap', bkN);
@@ -807,6 +871,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       u[nKey].value = null;
     }
     r01UniformBindings.length = 0;
+    r08Line.uR08Wear.value = 0;
+    r08Line.tR08A.value = null;
     mats.trunk.color.copy(trunkBaseColor);
     mats.trunk.normalScale.set(1, 1);
     for (const tex of pbrTextures) tex.dispose();
@@ -955,7 +1021,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       g.add(new THREE.Mesh(makeGeo(built.water), mats.water));
     }
     if (built.line) {
-      g.add(new THREE.Mesh(makeGeo(built.line), mats.line));
+      const m = new THREE.Mesh(makeGeo(built.line), mats.line);
+      m.receiveShadow = shadowsEnabled && isNear;
+      g.add(m);
     }
     if (built.trunkMats) attachTreesInstanced(g, built);
     return g;
@@ -1099,6 +1167,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   function setSignGlow(v) {
     signGlowIntensity = v;
+    // R08: TOD 노을·야간에만 노면 도료 재귀반사 (정오 0)
+    r08Line.uR08Glow.value = Math.max(0, v - 0.3) * 0.25;
     root.traverse(o => {
       if (o.isMesh && o.userData.isSign && o.material) {
         o.material.emissiveIntensity = v;
@@ -1854,6 +1924,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function setQuality(level) {
     lodCfg = LOD_PRESETS[level] || LOD_PRESETS.high;
     shadowsEnabled = level !== 'low';
+    for (const entry of loaded.values()) {
+      for (const child of entry.group.children) {
+        if (child.material === mats.line) child.receiveShadow = shadowsEnabled && entry.lod === 'near';
+      }
+    }
     for (const entry of terrainLoaded.values()) {
       entry.mesh.receiveShadow = shadowsEnabled;
     }
