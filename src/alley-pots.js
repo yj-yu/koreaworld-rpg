@@ -27,7 +27,7 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
       yield; // 변마다(긴 변·많은 변 건물도 한 단계가 짧게)
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 4) continue;
-      const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = xi + dx / 2, mz = zi + dz / 2;
+      const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * uz, nz = -sg * ux, mx = xi + dx / 2, mz = zi + dz / 2;
       if (![3, 6].some(e => on(mx + nx * e, mz + nz * e, 4, 6))) continue;
       for (let t = 2; t < L - 2; t += 9) {
         const h = hash(xi + ux * t, zi + uz * t);
