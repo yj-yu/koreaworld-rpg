@@ -1382,25 +1382,6 @@ function r01KeepHookOnClone(mat) {
   };
 }
 
-// [ARCH-3] 아키타입 인스턴싱 (?arch=1): 정규화 모델(바닥 1×1 중심 원점·높이 0..1)을 MBR(w,d,yaw)·높이로 비균등 스케일.
-// 모델 public/models/arch/<id>.glb(ARCH-2)가 없으면 절차적 플레이스홀더(박스 / 7·19는 박공 지붕). 창·층은 셰이더에서 월드 좌표로 타일링.
-function archAttrs(G) {
-  if (!G.attributes.normal) G.computeVertexNormals();
-  const N = G.attributes.normal.array, n = N.length / 3, c = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.fill(N[i * 3 + 1] > 0.5 ? 0.8 : 1, i * 3, i * 3 + 3); // 지붕면 = 벽색 × 0.8 (추정)
-  if (!G.attributes.color) G.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  G.setAttribute('surfaceDetail', new THREE.BufferAttribute(new Float32Array(n).fill(1e4), 1));
-  return G;
-}
-function archPlaceholder(gable) {
-  const p = [...new THREE.BoxGeometry(1, gable ? 0.8 : 1, 1).translate(0, gable ? 0.4 : 0.5, 0).toNonIndexed().attributes.position.array];
-  if (gable) p.push(-.5, .8, .5, .5, .8, .5, .5, 1, 0, -.5, .8, .5, .5, 1, 0, -.5, 1, 0, .5, .8, -.5, -.5, .8, -.5, -.5, 1, 0, .5, .8, -.5, -.5, 1, 0, .5, 1, 0,
-    .5, .8, .5, .5, .8, -.5, .5, 1, 0, -.5, .8, -.5, -.5, .8, .5, -.5, 1, 0);
-  const G = new THREE.BufferGeometry();
-  G.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  return archAttrs(G);
-}
-
 function makeGeo(pack) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pack.pos, 3));
@@ -1968,67 +1949,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const _camDirScratch = new THREE.Vector3();
 
   const collider = new ChunkCollider();
-  // [ARCH-3] 청크별 인스턴스(12f) → 아키타입(모델 미보유 시 플레이스홀더 종류)별 InstancedMesh 풀 1개 = DC 1
-  const ARCH_ON = /[?&]arch=1/.test(globalThis.location?.search || '');
-  const archChunks = new Map(), archPools = new Map(), archGlb = new Map(), archPh = {};
-  let archDirty = false, archMat = null, archMapP = null;
-  const archSlice = file => (archMapP ||= Promise.all(['data/arch-map/index.json', 'data/arch-map/assignments.bin'].map((u, i) => fetch(assetUrl(u)).then(r => (i ? r.arrayBuffer() : r.json()))))
-    .catch(() => null)).then(m => { const e = m?.[0].chunks[file]; return e ? new Uint8Array(m[1], e.offset, e.count).slice() : null; });
+  // [ARCH-3] ?arch=1: 매핑 직사각형 건물은 워커가 인스턴스 변환만 반환 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
+  const ARCH_ON = /[?&]arch=1/.test(globalThis.location?.search || ''), archChunks = new Map();
+  let archDirty = false, archMod = null;
+  const archP = ARCH_ON && import('./arch-instancing.js').then(m => (archMod = m.createArchPool({ root, mats, assetUrl, shadows: () => shadowsEnabled, onModel: () => { archDirty = true; } })));
   const archSet = (key, a) => { if (a ? archChunks.set(key, a) : archChunks.delete(key)) archDirty = true; };
-  function archFlush() {
-    archDirty = false;
-    if (!archMat) {
-      archMat = mats.wall.clone();
-      const ob = archMat.onBeforeCompile;
-      archMat.onBeforeCompile = (s, r) => {
-        ob.call(archMat, s, r);
-        s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
-{ mat4 aM = modelMatrix * instanceMatrix; vec3 aN = normalize( mat3( aM ) * objectNormal ); vR01N = aN;
-  vec3 aW = ( aM * vec4( transformed, 1.0 ) ).xyz;
-  vec2 aUv = abs( aN.y ) > 0.5 ? vec2( 0.06 ) : vec2( dot( aW.xz, vec2( -aN.z, aN.x ) ) / 3.3, ( aW.y - aM[3].y - 1.2 ) / 3.0 );
-  vMapUv = aUv;
-  #ifdef USE_EMISSIVEMAP
-  vEmissiveMapUv = aUv;
-  #endif
-  #ifdef USE_ROUGHNESSMAP
-  vRoughnessMapUv = aUv;
-  #endif
-}`);
-      };
-      archMat.customProgramCacheKey = () => 'arch3-inst-v1';
-    }
-    const byKind = new Map();
-    for (const a of archChunks.values()) for (let o = 0; o < a.length; o += 12) {
-      const id = a[o + 8];
-      if (!archGlb.has(id)) {
-        archGlb.set(id, null);
-        loadGlbGeometries(assetUrl(`models/arch/${id}.glb`)).then(gs => { const g = Object.values(gs)[0]; if (g) { archGlb.set(id, archAttrs(g)); archDirty = true; } }).catch(() => {});
-      }
-      const k = archGlb.get(id) ? id : id === 7 || id === 19 ? 'g' : 'b';
-      (byKind.get(k) || byKind.set(k, []).get(k)).push(a, o);
-    }
-    for (const [k, im] of archPools) if (!byKind.has(k)) im.visible = false;
-    for (const [k, list] of byKind) {
-      const n = list.length / 2;
-      let im = archPools.get(k);
-      if (!im || im.instanceMatrix.count < n) {
-        if (im) { root.remove(im); im.dispose(); }
-        const cap = Math.ceil(n * 1.3) + 64;
-        im = new THREE.InstancedMesh(typeof k === 'number' ? archGlb.get(k) : (archPh[k] ||= archPlaceholder(k === 'g')), archMat, cap);
-        im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-        im.frustumCulled = false; im.castShadow = im.receiveShadow = shadowsEnabled;
-        root.add(im); archPools.set(k, im);
-      }
-      const M = im.instanceMatrix.array, C = im.instanceColor.array;
-      for (let i = 0; i < n; i++) {
-        const a = list[i * 2], o = list[i * 2 + 1], m = i * 16, ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
-        M.set([ux * w, 0, uz * w, 0, 0, a[o + 7], 0, 0, -uz * d, 0, ux * d, 0, a[o], a[o + 1], a[o + 2], 1], m);
-        C.set(a.subarray(o + 9, o + 12), i * 3);
-      }
-      im.count = n; im.visible = n > 0;
-      im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
-    }
-  }
   let totalBytesFetched = 0;
   let shadowsEnabled = true;
 
@@ -2613,7 +2538,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         fetchRaw(key, meta, !immediate),
         fetchTerrainRaw(ttx, ttz, !immediate),
         (lod === 'near' && !skipSignFetch) ? fetchSigns(key, meta, !immediate) : Promise.resolve(null),
-        ARCH_ON && archSlice(meta.file),
+        ARCH_ON && archP.then(m => m.slice(meta.file)),
       ]);
       // 10m DEM 타일이 존재하나 fetch가 중단(aborted)된 경우 저해상도 80m 개요 폴백 금지
       if (terrainTileSet.has(tKey) && !demRaw) {
@@ -2731,12 +2656,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       forwardOrCam = force;
       force = false;
     }
-    if (archDirty) archFlush();
-    if (archMat) { // 공유 벽 재질(TOD 창 발광·투명화·PBR 거칠기) 상태를 인스턴스 재질에 동기화
-      const w = mats.wall;
-      archMat.emissiveIntensity = w.emissiveIntensity; archMat.opacity = w.opacity; archMat.transparent = w.transparent; archMat.depthWrite = w.depthWrite;
-      if (archMat.roughnessMap !== w.roughnessMap) { archMat.roughnessMap = w.roughnessMap; archMat.needsUpdate = true; }
-    }
+    if (archMod) { if (archDirty) { archDirty = false; archMod.flush(archChunks); } archMod.sync(); }
     let forward = forwardOrCam;
     if (forwardOrCam?.isCamera) {
       lastCamera = forwardOrCam;
@@ -3089,7 +3009,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   return {
     root, terrainGroup, mats, hlod, collider,
-    arch: () => ({ on: ARCH_ON, chunks: archChunks.size, inst: [...archPools.values()].reduce((t, m) => t + (m.visible ? m.count : 0), 0), pools: [...archPools.values()].filter(m => m.visible).length }), // [ARCH-3] 진단
+    arch: () => ({ chunks: archChunks.size, ...(archMod?.stats() || { on: ARCH_ON }) }), // [ARCH-3] 진단
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     get committedCount() { return totalCommitted; },
