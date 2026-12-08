@@ -6,6 +6,7 @@ import {
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
   unpackRoofIndex, COVER_COL, groundMottle, rnd, procGlass, // [BLDG-C21b] rnd·procGlass는 chunk-format 공용(HLOD 후처리와 같은 판정) · [BLDG-A5bv] 병합: ROOF_PALETTE는 main JS-DIET-W대로 init 메시지로
 } from './chunk-format.js';
+import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
 const { min, max, hypot, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos, atan2, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)); // [BLDG-A36b] sin·cos 추가(같은 내장 함수) // [BLDG-A5be] Math 별칭(출력 동일, gzip 절감 — floor는 지역 변수 floor와 겹쳐 fl 사용). 이 파일에서 min·max·hypot·round·abs·fl·ceil을 지역 이름으로 쓰지 말 것
 // [JS-DIET-W] 옥상 팔레트는 chunk-format.js 단일 출처를 메인이 init 메시지로 전달 (워커 번들 중복 제거)
 let ROOF_PALETTE = [];
@@ -472,6 +473,7 @@ function buildChunkMesh(buf, lod, skip) {
     const lr = !hipRise && (k === 2 || k === 1 && h < 15) && h < 20, para = detailFacade && !glass && lr && h >= 9; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
     let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 
+    const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k !== 1 && k !== 2 && (glass || k === 3 || k === 7));
     let per = 0, win = 0, sh = 0, q0 = DQ.length, PG; // [BLDG-A35b] PG: 이 건물의 묶인 파라펫 띠 항목(DQ 콜백이 건물별로 캡처 — 건물 고유 식별) // [BLDG-B] cano: 학교·공공 현관 캐노피 1회 · [BLDG-C7] sh 짧은 변 수 · [FUN-06] win: 창 있는 외벽 칸 수(측벽 제외) — 야간 점등은 창별 균일 해시라 기대 점등 창 수 ∝ win×층
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -489,15 +491,15 @@ function buildChunkMesh(buf, lod, skip) {
         const fr = (f, d, p = 2) => f(mx + nx * d, mz + nz * d, p); // [BLDG-A5] 외벽 법선 앞 d m 도로 샘플
         if ((k !== 2 || fr(mainSt, 4) || fr(mainSt, 10) || hr(11, 11) < 0.22) && (fr(street, 4) || fr(street, 10) || fr(street, 16, 1))) {
           const sc = lin(SIGN[fl(rR(mx, mz) * SIGN.length)]);
-          const st = min(gc + 4.2, top - .6, facadeTop), b0 = max(base, gc), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1; // [B22] 띠는 max(base, st − SHOP_H)부터(v ≥ 0 — 경사지에서 기초 벽에 띠 무늬가 한 번 더 나오던 텍스처 반복 결함) · [B38] st ≤ 옥상 − 0.6m(1층 상가 띠가 지붕을 뚫지 않게 — 기존 6.5m+ 건물은 경사지 19면만 해당) · [BLDG-A5ax] ≤ facadeTop도(detailFacade면 top − 0.9: 띠가 coping 띠·뒤집힌 외벽 0.3m와 겹쳐 깜빡이던 20면, A5aw nit 2 — h < 6은 facadeTop = top이라 같음)
+          const st = min(gc + 4.2, top - .6, facadeTop), b0 = max(base, gc), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV; // [B22] 띠는 max(base, st − SHOP_H)부터(v ≥ 0 — 경사지에서 기초 벽에 띠 무늬가 한 번 더 나오던 텍스처 반복 결함) · [B38] st ≤ 옥상 − 0.6m(1층 상가 띠가 지붕을 뚫지 않게 — 기존 6.5m+ 건물은 경사지 19면만 해당) · [BLDG-A5ax] ≤ facadeTop도(detailFacade면 top − 0.9: 띠가 coping 띠·뒤집힌 외벽 0.3m와 겹쳐 깜빡이던 20면, A5aw nit 2 — h < 6은 facadeTop = top이라 같음)
           // [T58] 공장 도로면 1층 화물 셔터(절차적 추정): 상가 재질(밤 발광) 대신 외벽 무창 텍셀(0.06, 야간 발광 맵 검정) 두 띠 — 회색 셔터판 + 밝은 간판대
           if (k === 6) {
             wq(wallB, xi, zi, xj, zj, base, st - 1.1, nx, nz, 0.2, 0.21, 0.22); wq(wallB, xi, zi, xj, zj, st - 1.1, st, nx, nz, 0.5, 0.5, 0.48);
             // 셔터 칸 사이 기둥(상가 텍스처와 같은 약 4.5m 칸): 폭 0.36m 어두운 띠, 외벽에서 0.03m 띄워 깜박임 방지
             for (let f = 1; f < sb; f++) wq(wallB, ...ep(f / sb - 0.18 / L, 0.03), ...ep(f / sb + 0.18 / L, 0.03), base, st - 1.1, nx, nz, 0.03, 0.03, 0.03); // [B50] 출력 동일 축약: 셔터 기둥 a·c 변수 인라인
           } else {
-            quad(shopB, [[xi, b0, zi, 0, vb], [xj, b0, zj, sb, vb], [xj, st, zj, sb, 1], [xi, st, zi, 0, 1]], nx, 0, nz, ...sc);
-            wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0); // [B22] 그 아래 드러난 기초 = 외벽색 무창 석재 기단(detail 0 → 셰이더 화강석)
+            quad(shopB, [[xi, b0, zi, 0, vb], [xj, b0, zj, sb, vb], [xj, st, zj, sb, 1 + lightV], [xi, st, zi, 0, 1 + lightV]], nx, 0, nz, ...sc);
+            wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0);
           }
           lo = st;
           if (k === 3 && h >= 12 && h < 26 && n < 6 && r2 > 0.8) { // [BLDG-A] 상업 길가 면: 4~8층·≤5각 외곽 20%는 길가 면마다 옥상 가장자리 간판 틀(철골 다리 2 + 무창 단색 판) — 절차적 추정 // [B50] 출력 동일 축약: 옥상 간판 틀 조건(h·n·r2)을 바깥 if로(w·px·pz는 순수 계산)
@@ -520,7 +522,7 @@ function buildChunkMesh(buf, lod, skip) {
       const ao = detailFacade && lo === base && aoY < facadeTop - 0.5;
       const lb = ao && glass && h >= 20, fA = ao ? lb || AO_BASE : 1; // [BLDG-A5bl] h ≥ 20 가드(A5x와 같은 범위 — 외벽 1줄 저층 유리면 로비 위끝 gc + 1.8·floorA가 facadeTop을 넘어 위 외벽이 뒤집힘, A5bk nit 4 · 현재 데이터 해당 0면) · [BLDG-C53] 유리 타워(Near·상가 띠 없는 면 — A5x 7.6m 무창 석재 띠 대체) 1층 유리 로비: 지면 음영 분할(ao)을 재사용해 기단(base)~지면+1.8층(floorA) 한 칸, 아래 정점 v 1.26 → 창 텍스처 유리 구간(v .28~.77)이 큰 판 하나·위 0.03칸 테두리, 위 정점은 본 외벽과 공유(v 1.8 → 위층 창 줄과 이음), 색 = 본 외벽(shade 포함, 음영 배수 없음 — true = 1). Mid는 로비 없이 본 외벽이 기단부터(v 자연) — 절차적 추정
       const pil = ao && piloti; // 필로티면 하단 창문 정점 불필요
-      const wv = (j, y, f = 1) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, f === true ? 1.26 : (y - gc) / floorA, ovDet || (y - (j ? gj : gi))); // [BLDG-A5] 외벽 정점 j=0 시작·1 끝 꼭짓점(f=1 곱은 값 동일)
+      const wv = (j, y, f = 1) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, (f === true ? 1.26 : (y - gc) / floorA) + lightV, ovDet || (y - (j ? gj : gi))); // [BLDG-A5] 외벽 정점 j=0 시작·1 끝 꼭짓점(f=1 곱은 값 동일)
       const A = pil ? -1 : wv(0, lo, fA);
       const Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;

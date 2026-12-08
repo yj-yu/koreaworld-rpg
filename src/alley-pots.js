@@ -5,7 +5,7 @@
 // 메시: 병합 InstancedMesh 1개(DC +1), 대야는 per-instance morph로만 펼침(src/street-poles.js 변압기와 같은 방식), MeshLambertMaterial(vertexColors), 셰이더 0
 // 공용 src/street-props.js(target 'coll' + withShop, 생성기 compute로 시간 분할)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, mergeParts, groundIndex, Mmax, Mmin } from './street-props.js';
+import { createStreetProps, pip, hash, gridSteps, segD, isBldg as isBuilding, ring, edge, mergeParts, groundIndex, Mmax, Mmin, Matan2 } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구·검사용 export(번들에서 안 쓰이면 제거됨)
@@ -39,7 +39,7 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
         if (ends.some(([qx, qz]) => on(qx, qz, 0, 5) || bAt(qx, qz).some(o => isBuilding(o) && pip(qx, qz, o.pts)))) continue;
         const y = gy(ends); // [B17] 무리 바닥 네 모서리·중심 최저(차 > 0.25m — 보도 턱 걸침·경사 — 면 생략)
         if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < 1.5) || !hasTerrain(x, z) || y !== y) continue;
-        out.push({ x, y, z, yaw: Math.atan2(nx, nz), tub: h < 0.35 * 0.3 });
+        out.push({ x, y, z, yaw: Matan2(nx, nz), tub: h < 0.35 * 0.3 });
       }
     }
   }

@@ -4,7 +4,7 @@
 // 공용 street-props(target 'shop'). InstancedMesh 1개, Lambert, 셰이더 0
 // [BLDG-A5k] 통합본 공용부에 맞춤(civic b3b6cd66과 같은 규칙): 공용 roadIndex(pad 0.3 — 상자 ±(폭/2+0.3)으로 civic 판 격자와 같음)·mergeParts·기본 write·공용 프레임 예산(생성기, 면 8개마다 yield)
 import * as THREE from './three-ns.js';
-import { createStreetProps, pip, hash, run, mergeParts, groundIndex } from './street-props.js';
+import { createStreetProps, pip, hash, run, mergeParts, groundIndex, Matan2 } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 export const placeBoards = o => run(placeBoardsSteps(o));
@@ -19,7 +19,7 @@ export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), rd: on, b
     const t = 0.2 + h * 2, x = f.ax + (f.bx - f.ax) * t + f.nx * 1.1, z = f.az + (f.bz - f.az) * t + f.nz * 1.1;
     const P = [[-.3, -.25], [.3, -.25], [-.3, .25], [.3, .25], [0, 0]].map(([o, w]) => [x - f.nz * o + f.nx * w, z + f.nx * o + f.nz * w]), y = gy(P);
     if (P.some(([px, pz]) => on(px, pz, 0.3, 5, 0, 1) || bAt(px, pz).some(b => pip(px, pz, b.pts))) || !hasTerrain(x, z) || y !== y) continue; // [B17] 네 점 바닥 차 > 0.25m(경사)면 생략
-    out.push({ x, y, z, yaw: Math.atan2(f.nx, f.nz), col: f.col });
+    out.push({ x, y, z, yaw: Matan2(f.nx, f.nz), col: f.col });
   }
   return out;
 }
