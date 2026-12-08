@@ -30,7 +30,7 @@ const originalFetch = globalThis.fetch;
 globalThis.self = worker;
 globalThis.fetch = async url => {
   assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
-  return { json: async () => ({ circles: [] }) };
+  return Response.json({ circles: [] });
 };
 try {
   await import('../src/chunk-worker.js');

@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createArchPool } from '../src/arch-instancing.js';
+import { CHUNK_MAGIC, CHUNK_VERSION } from '../src/chunk-format.js';
+import { setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
+import { setHanRiverData } from '../src/hanriver.js';
+import { HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
+import { createRooftopProps } from '../src/props/rooftop-props.js';
+import { ChunkCollider } from '../src/streamer.js';
+import { Scene } from '../src/three-ns.js';
+
+const root = new URL('../', import.meta.url);
+const read = path => readFileSync(new URL(path, root));
+const json = name => JSON.parse(read('public/data/' + name));
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const text = value => typeof value === 'string' && value.length > 0;
+const rows = (value, check) => Array.isArray(value) && value.length > 0 && value.every(check);
+const tuple = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+const record = (value, check) => object(value) && rows(Object.values(value), check);
+const location = value => object(value) && Number.isFinite(value.lat) && Number.isFinite(value.lon);
+const labeled = value => location(value) && text(value.name) && text(value.gu);
+const hash = value => createHash('sha256').update(value).digest('hex');
+
+function files(dir, extensions) {
+  return readdirSync(new URL(dir + '/', root), { withFileTypes: true }).flatMap(entry => {
+    const path = dir + '/' + entry.name;
+    return entry.isDirectory() ? files(path, extensions) : extensions.test(entry.name) ? [path] : [];
+  });
+}
+
+// Fetch entry points, including imports of shared URL constants. The only archived reader
+// is world.js: its monolithic source is generated into data/, outside public/.
+const consumers = {
+  'building-archetypes.json': ['src/arch-instancing.js'],
+  'ddareungi-parks.json': ['src/props/rooftop-props.js'],
+  'han-river.json': ['src/main.js'],
+  'landmark-tree-clear.json': ['src/chunk-worker.js'],
+  'roof-records.json': ['src/main.js'],
+  'seoul-district-boundaries.json': ['src/main.js'],
+  'seoul-dongs.json': ['src/main.js'],
+  'seoul-parks.json': ['src/props/rooftop-props.js'],
+  'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
+  'world-static.json': ['src/main.js'],
+  'world.json': ['src/world.js'],
+};
+const sources = files('src', /\.(?:js|mjs)$/).map(path => [
+  path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
+]);
+const urls = new Map();
+for (const [, source] of sources) {
+  for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);
+}
+const observed = new Map();
+for (const [path, source] of sources) {
+  const calls = /\b(?:fetch|getJ|assetUrl)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)?data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
+  for (const [, direct, symbol] of source.matchAll(calls)) {
+    const file = direct || urls.get(symbol);
+    if (!file) continue;
+    if (!observed.has(file)) observed.set(file, new Set());
+    observed.get(file).add(path);
+  }
+}
+assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
+const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length));
+assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), 'arch-map/index.json'].sort());
+
+const world = json('world-static.json');
+assert.ok(object(world));
+assert.ok(rows(world.districts, d => location(d) && text(d.name) && text(d.code) && text(d.en) && tuple(d.bbox, 4)));
+const districtNames = world.districts.map(d => d.name).sort();
+assert.ok(rows(world.heroLandmarks, h => labeled(h) && text(h.id) && Number.isFinite(h.h) &&
+  (h.exclusionRadius === undefined || Number.isFinite(h.exclusionRadius))));
+assert.ok(rows(world.photoSpots, p => labeled(p) && text(p.id) && text(p.tip)));
+assert.ok(rows(world.todPresets, p => text(p.id) && text(p.label) && ['phi', 'theta', 'exposure', 'nightFactor'].every(key => Number.isFinite(p[key]))));
+assert.ok(rows(world.hanBridgeNames, text));
+assert.ok(record(world.landmarkDemY, Number.isFinite));
+
+const dongs = json('seoul-dongs.json');
+assert.ok(rows(dongs, d => labeled(d) && districtNames.includes(d.gu)));
+const boundaries = json('seoul-district-boundaries.json');
+assert.ok(record(boundaries, polygons => rows(polygons, polygon => rows(polygon, text))));
+assert.deepEqual(Object.keys(boundaries).sort(), districtNames);
+setSeoulDistricts(world.districts);
+setSeoulDistrictBoundaries(boundaries);
+const roofs = json('roof-records.json');
+assert.ok(record(roofs, roof => tuple(roof, 3) && roof[0] > 0));
+assert.deepEqual(Object.keys(roofs).sort(), districtNames);
+
+const han = json('han-river.json');
+assert.ok(rows(han.spine, point => tuple(point, 3)));
+assert.ok(rows(han.bridges, bridge => bridge.length === 7 && text(bridge[0]) && tuple(bridge.slice(1, 6), 5) && text(bridge[6])));
+assert.deepEqual(han.bridges.map(bridge => bridge[0]), world.hanBridgeNames);
+assert.ok(rows(han.packed, p => [15, 22].includes(p.length) && tuple(p, p.length)));
+assert.equal(han.packed.length, han.bridges.length);
+setHanRiverData(han);
+assert.equal(HAN_BRIDGE_PROFILES.length, han.bridges.length);
+const treeClear = json('landmark-tree-clear.json');
+assert.ok(rows(treeClear.circles, c => Array.isArray(c) && tuple(c.slice(0, 3), 3) && c[2] > 0));
+assert.ok(rows(json('ddareungi-parks.json'), p => tuple(p, 2)));
+assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
+
+const subway = json('subway-stations.json');
+assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));
+assert.ok(record(subway.routes, route => rows(route, text)));
+assert.ok(rows(subway.stations, s => labeled(s) && text(s.id) && Number.isFinite(s.depth) &&
+  rows(s.lines, line => Object.hasOwn(subway.lines, line))));
+
+const catalog = json('building-archetypes.json');
+assert.ok(rows(catalog.archetypes, a => Number.isInteger(a.id) && a.id > 0 && Number.isFinite(a.style.floorHeightM) &&
+  rows(a.style.facadePaletteSrgb, color => /^#[\da-f]{6}$/i.test(color))));
+const ids = new Set(catalog.archetypes.map(a => a.id));
+assert.equal(ids.size, catalog.archetypes.length);
+
+const archive = json('arch-map/index.json'); // offline consumer: scripts/style-hlod.mjs
+const assignments = read('public/data/arch-map/assignments.bin');
+assert.equal(archive.version, 1);
+assert.equal(archive.chunkVersion, CHUNK_VERSION);
+assert.equal(archive.total, assignments.length);
+assert.equal(archive.sha256, hash(assignments));
+const binaries = files('public/data/arch-inst', /\.bin$/);
+const binaryNames = binaries.map(path => path.split('/').at(-1));
+assert.deepEqual(binaryNames.sort(), Object.keys(archive.chunks).map(name => name.slice(2)).sort());
+let sample, recordCount = 0, byteCount = 0, assignmentOffset = 0;
+for (const [name, ref] of Object.entries(archive.chunks).sort(([, a], [, b]) => a.offset - b.offset || a.count - b.count)) {
+  const [tx, tz] = name.slice(2, -4).split('_').map(Number);
+  const chunk = read('public/chunks/' + name);
+  const instance = read('public/data/arch-inst/' + name.slice(2));
+  assert.equal(ref.offset, assignmentOffset, name);
+  assignmentOffset += ref.count;
+  assert.equal(chunk.readUInt32LE(0), CHUNK_MAGIC, name);
+  assert.equal(chunk.readUInt16LE(4), CHUNK_VERSION, name);
+  assert.equal(instance.toString('ascii', 0, 4), 'ARCH', name);
+  assert.equal(instance.readUInt16LE(4), 1, name);
+  assert.equal(instance.readUInt16LE(6), 48, name);
+  assert.equal(instance.readInt16LE(8), tx, name);
+  assert.equal(instance.readInt16LE(10), tz, name);
+  const n = instance.readUInt16LE(12), count = instance.readUInt16LE(14);
+  assert.equal(instance.length, 48 + 28 * n, name);
+  assert.equal(count, chunk.readUInt16LE(10), name);
+  assert.equal(count, ref.count, name);
+  assert.equal(instance.toString('hex', 16, 48), ref.chunkSha256, name);
+  assert.equal(ref.chunkSha256, hash(chunk), name);
+  let previous = -1;
+  for (let offset = 48; offset < instance.length; offset += 28) {
+    const id = instance.readUInt16LE(offset + 24), building = instance.readUInt16LE(offset + 26);
+    assert.ok(building > previous && building < count && ids.has(id), name);
+    assert.equal(assignments[ref.offset + building], id, name);
+    previous = building;
+  }
+  recordCount += n;
+  byteCount += instance.length;
+  if (!sample && n >= 2) sample = { tx, tz, instance, chunk };
+}
+assert.equal(assignmentOffset, assignments.length);
+assert.deepEqual(catalog.instanceData, {
+  version: 1, path: 'data/arch-inst/{tx}_{tz}.bin', files: binaries.length,
+  records: recordCount, headerBytes: 48, recordBytes: 28, bytes: byteCount,
+});
+
+// Feed real deployed data through the runtime paths which can otherwise silently fall back.
+const originalFetch = globalThis.fetch;
+let props;
+try {
+  const worker = { location: { href: 'https://example.test/assets/chunk-worker.js' } };
+  globalThis.self = worker;
+  await import('../src/chunk-worker.js');
+  for (const data of [treeClear, { circles: {} }]) {
+    const ready = new Promise(resolve => { worker.postMessage = resolve; });
+    globalThis.fetch = async url => {
+      assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
+      return Response.json(data);
+    };
+    worker.onmessage({ data: { type: 'init', grid: {} } });
+    assert.deepEqual(await ready, { type: 'ready' });
+  }
+
+  const { tx, tz, instance, chunk } = sample;
+  let response = instance;
+  globalThis.fetch = async url => {
+    if (url === 'data/building-archetypes.json') return Response.json(catalog);
+    assert.equal(url, 'data/arch-inst/' + tx + '_' + tz + '.bin');
+    return new Response(response);
+  };
+  const pool = createArchPool({ mats: {}, assetUrl: path => path });
+  const raw = Uint8Array.from(chunk).buffer;
+  const valid = await pool.prep({ tx, tz }, raw);
+  assert.equal(valid.inst.length, instance.readUInt16LE(12) * 12);
+  assert.notDeepEqual([...valid.inst.subarray(9, 12)], [Math.fround(.7), Math.fround(.7), Math.fround(.68)]);
+  for (const [offset, value] of [[6, 46], [14, instance.readUInt16LE(14) + 1], [74, 65535], [102, instance.readUInt16LE(74)]]) {
+    response = Buffer.from(instance);
+    response.writeUInt16LE(value, offset);
+    assert.equal(await pool.prep({ tx, tz }, raw), null, 'invalid ARCH field at byte ' + offset);
+  }
+
+  const station = subway.stations.find(s => s.name === '가산디지털단지');
+  assert.ok(station);
+  const scene = new Scene();
+  globalThis.fetch = async url => {
+    if (url === 'data/subway-stations.json') return Response.json(subway);
+    if (url.endsWith('/ddareungi-station.glb')) return new Response(read('public/models/ddareungi-station.glb'));
+    return new Response(null, { status: 404 });
+  };
+  props = createRooftopProps({
+    scene, manifest: { origin: { lat: station.lat, lon: station.lon, kx: 88000, kz: 111000 } },
+    heightAt: () => 0, coll: new ChunkCollider(),
+    streamer: { committedCount: 1, roadSegsAround: () => [{ ax: -100, az: 0, bx: 100, bz: 0, c: 1, w: 8 }] },
+  });
+  await props.readyPromise;
+  props.update(1, { x: 0, z: 0 }, 'noon');
+  assert.ok(scene.getObjectByName('ddareungi-station')?.count > 0, 'subway station JSON must seed bike placement');
+} finally {
+  props?.dispose();
+  delete globalThis.self;
+  globalThis.fetch = originalFetch;
+}
+console.log('[PASS] ' + publicJson.length + ' JSON contracts and ' + binaries.length + ' ARCH instance headers');

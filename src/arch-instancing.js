@@ -52,13 +52,21 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
       const r = await fetch(assetUrl(`data/arch-inst/${meta.tx}_${meta.tz}.bin`)).catch(() => null);
       if (!r?.ok) return null;
       const b = await r.arrayBuffer(), v = new DataView(b), n = b.byteLength >= 48 ? v.getUint16(12, true) : 0;
-      if (!n || v.getUint32(0) !== 0x41524348 || v.getUint16(4, true) !== 1 || v.getInt16(8, true) !== meta.tx || v.getInt16(10, true) !== meta.tz || b.byteLength !== 48 + 28 * n) return null;
+      if (!n || raw.byteLength < 12 || v.getUint32(0) !== 0x41524348 ||
+          v.getUint16(4, true) !== 1 || v.getUint16(6, true) !== 48 ||
+          v.getInt16(8, true) !== meta.tx || v.getInt16(10, true) !== meta.tz ||
+          b.byteLength !== 48 + 28 * n) return null;
+      const buildingCount = v.getUint16(14, true);
+      if (buildingCount !== new DataView(raw).getUint16(10, true) || n > buildingCount) return null;
       const hs = new Uint8Array(await crypto.subtle.digest('SHA-256', raw)), hf = new Uint8Array(b, 16, 32);
       if (hs.some((x, i) => x !== hf[i])) return null;
       await styP;
-      const mask = new Uint8Array(Math.ceil(v.getUint16(14, true) / 8)), inst = new Float32Array(n * 12), bis = new Uint16Array(n);
+      const mask = new Uint8Array(Math.ceil(buildingCount / 8)), inst = new Float32Array(n * 12), bis = new Uint16Array(n);
+      let previous = -1;
       for (let k = 0; k < n; k++) {
         const o = 48 + k * 28, id = v.getUint16(o + 24, true), bi = v.getUint16(o + 26, true), yaw = v.getFloat32(o + 8, true);
+        if (bi <= previous || bi >= buildingCount) return null;
+        previous = bi;
         const pal = sty[id]?.facadePaletteSrgb, c = pal ? SRGB(pal[(Math.imul(bi + 1, 2654435761) >>> 28) % pal.length]) : [0.7, 0.7, 0.68];
         mask[bi >> 3] |= 1 << (bi & 7); bis[k] = bi;
         // y = NaN: 지반(DEM)은 청크 커밋 뒤 flush에서 샘플링

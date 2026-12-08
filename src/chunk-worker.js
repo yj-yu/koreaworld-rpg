@@ -1001,7 +1001,8 @@ self.onmessage = ({ data: msg }) => {
     if (msg.hanBridges) setHanBridges(msg.hanBridges);
     if (msg.roofPalette) ROOF_PALETTE = msg.roofPalette;
     // 워커 위치(dev /src/·prod /assets/) 기준 ../data/ = 앱 루트 public/data
-    fetch(new URL('../data/landmark-tree-clear.json', self.location.href)).then(r => r.json()).then(setTreeClear, () => {})
+    fetch(new URL('../data/landmark-tree-clear.json', self.location.href))
+      .then(r => r.ok ? r.json() : null).then(setTreeClear).catch(() => setTreeClear(null))
       .then(() => self.postMessage({ type: 'ready' }));
     return;
   }
