@@ -121,6 +121,7 @@ assert.ok(rows(catalog.archetypes, a => Number.isInteger(a.id) && a.id > 0 && Nu
   rows(a.style.facadePaletteSrgb, color => /^#[\da-f]{6}$/i.test(color))));
 const ids = new Set(catalog.archetypes.map(a => a.id));
 assert.equal(ids.size, catalog.archetypes.length);
+const residualCounts = new Map(catalog.archetypes.filter(a => a.activatedAdditional > 0).map(a => [a.id, 0]));
 
 const archive = json('arch-map/index.json'); // offline consumer: scripts/style-hlod.mjs
 const assignments = read('public/data/arch-map/assignments.bin');
@@ -155,7 +156,9 @@ for (const [name, ref] of Object.entries(archive.chunks).sort(([, a], [, b]) => 
   for (let offset = 48; offset < instance.length; offset += 28) {
     const id = instance.readUInt16LE(offset + 24), building = instance.readUInt16LE(offset + 26);
     assert.ok(building > previous && building < count && ids.has(id), name);
-    assert.equal(assignments[ref.offset + building], id, name);
+    // ARCH-7 appends residual IDs to arch-inst without rewriting the original clustering archive.
+    if (residualCounts.has(id)) residualCounts.set(id, residualCounts.get(id) + 1);
+    else assert.equal(assignments[ref.offset + building], id, name);
     previous = building;
   }
   recordCount += n;
@@ -163,6 +166,9 @@ for (const [name, ref] of Object.entries(archive.chunks).sort(([, a], [, b]) => 
   if (!sample && n >= 2) sample = { tx, tz, instance, chunk };
 }
 assert.equal(assignmentOffset, assignments.length);
+for (const [id, count] of residualCounts) {
+  assert.equal(count, catalog.archetypes.find(a => a.id === id).activatedAdditional, 'residual archetype ' + id);
+}
 assert.deepEqual(catalog.instanceData, {
   version: 1, path: 'data/arch-inst/{tx}_{tz}.bin', files: binaries.length,
   records: recordCount, headerBytes: 48, recordBytes: 28, bytes: byteCount,
