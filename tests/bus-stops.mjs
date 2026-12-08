@@ -8,7 +8,7 @@ import { placeBusStops, stopAnchors, SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_D
 import { createBusStops } from '../src/props/bus-stops.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
-import { WORLD_STATIC } from '../scripts/lib/world-static.mjs'; // [JS-DIET] 히어로 랜드마크 주입 + 워커 init 표
+import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const footprint = p => {
   const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), nx = Math.sin(p.yaw), nz = Math.cos(p.yaw), out = [];
@@ -106,7 +106,6 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   let built;
   globalThis.self = { postMessage: message => { built = message; } };
   await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', grid: null, tables: WORLD_STATIC.worker } }); // [JS-DIET] 팔레트·광장 표 (메인 init과 동일)
   const cache = new Map();
   const chunk = (tx, tz) => {
     const k = `${tx}_${tz}`;

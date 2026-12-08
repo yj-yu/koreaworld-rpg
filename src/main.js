@@ -102,7 +102,7 @@ try {
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
 
   await step('Web Worker 스트리머 초기화 중…', 0.60);
-  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch, worldStatic.worker);
+  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch);
   coll = streamer.collider;
   for (const z of manifest.zones || []) coll.addExtra(zoneFootprints(z));
 
