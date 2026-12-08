@@ -465,7 +465,7 @@ async function ensureLandmarks() {
   if (!landmarksPromise) {
     landmarksPromise = Promise.all([
       import('./landmarks/index.js'),
-      streamer.ensurePbrTextures?.() || Promise.resolve(),
+      streamer.ensurePbrTextures(), // [BLDG-A37] 늘 정의된 메서드·늘 Promise 반환 — ?.·|| Promise.resolve() 제거(동작 동일)
     ]).then(([{ createLandmarkManager }]) => {
       landmarksReal = createLandmarkManager({
         scene,
@@ -1235,16 +1235,16 @@ function updateHud(dt) {
 
 // 셰이더 사전 컴파일 + 공용 PBR/아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거 + Cutaway 변형 예열)
 await step('WebGL 셰이더·PBR 텍스처 사전 워밍업 중…', 0.96);
-await streamer.ensurePbrTextures?.();
+await streamer.ensurePbrTextures(); // [BLDG-A37] 늘 정의된 스트리머 메서드(createChunkStreamer 반환) — ?.·|| [] 제거(동작 동일)
 const campusAssets = zones.sharedAssets?.();
 zeroHitch.prewarmShaders([
   streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
-  streamer.mats.road, streamer.mats.water, streamer.mats.line,
+  streamer.mats.road, streamer.mats.water,
   streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
   streamer.hlod?.mat, campusAssets?.bldgMat,
 ], [
   ...labelAtlasTextures,
-  ...streamer.getPbrTextures?.() || [],
+  ...streamer.getPbrTextures(),
   streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
   streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
   streamer.mats.shop.map, streamer.mats.shop.emissiveMap,

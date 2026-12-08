@@ -35,8 +35,11 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     //   층선은 실외기(wall-units)와 같은 격자(gc = 메인 스레드 H(꼭짓점 평균) — 워커 shop gc는 DEM 차이로 어긋남 · 층고 = (옥상−0.9−gc)/round(÷3.1)) — 시트 밑면 = max(상가 띠 위 st+0.1, 시트 최대 높이 안의 가장 높은 층선 L+0.8) — L의 실외기 띠(L+0.05~0.65) 위, 다음 층선 L+층고(≥2.4) 아래(시트 ≤1.5m)라 안 겹침, 위층은 층고씩
     //   같은 판 메시를 로컬 Z=벽 법선으로 납작하게(깊이 0.4배 → 판 앞면 벽에서 3.5cm, 밝은 판면이 안쪽 테두리처럼 보임, 철물은 벽 속). 색 = 그 면 상가 띠 색. 양끝이 자기 건물 앞이고 더 높은 이웃 밖일 때만
     const g = hash(mx * 3, mz * 3), w = Mmin(L - 2.4, 2 + g * 8), sx = w / 0.6, [cx, cz] = ring(own.pts), gc = H(cx, cz), fa = own.top - 0.9 - gc, fh = fa / Mmax(1, Mround(fa / 3.1));
+    // [BLDG-A39·A40] 워커 2~4층 가로 간판(A37, 충돌체 sg = 간판 단 변 번호) 면의 창 간판은 맨 아래 가로 간판 밑면(워커 지반 + 1.8층)보다 위로 올라가면 생략 — 가로 간판 우선, 간판끼리 겹침 0
+    //   면 = 변 시작점(상가 띠 사각형 첫 정점 = 워커 P[i], Float32라 1cm 허용) · 워커 지반 = 띠 윗끝 f.st − 4.2(메인 H와 DEM이 달라 1m 넘게 어긋나기도 함. 띠 윗끝이 옥상 상한에 걸린 면은 지반이 낮게 잡혀 더 보수적)
+    //   층 높이 = 워커 식(옥상 − 코핑 − 지반) / round(÷3.1), 워커 detailFacade(코핑 0.9 유무)를 여기서 모르므로 두 경우 중 낮은 쪽 — A39(면 통째 생략) 대비 창 간판 9,123장 되살림
     for (let j = 0, y; g < 0.5 && w > 1.5 && j < 1 + (g < 0.2); j++)
-      if ((y = Mmax(f.st + 0.1, gc + Mfloor((f.st - gc + 1.55) / fh) * fh + 0.8) + j * fh) + 1 + g < T && [-w, w].every(e => { const x = mx + ux * e / 2, z = mz + uz * e / 2; return pip(x - f.nx * 0.3, z - f.nz * 0.3, own.pts) && !bAt(x, z).some(b => b !== own && b.top > y && pip(x + f.nx * 0.1, z + f.nz * 0.1, b.pts)); }))
+      if ((y = Mmax(f.st + 0.1, gc + Mfloor((f.st - gc + 1.55) / fh) * fh + 0.8) + j * fh) + 1 + g < T && !([0, 0.9].some(c => y + 1 + g > f.st - 4.2 + 1.8 * (c = own.top - c - f.st + 4.2) / Mmax(1, Mround(c / 3.1))) && own.sg?.some(i => Mhypot(own.pts[i * 2] - f.ax, own.pts[i * 2 + 1] - f.az) < 0.01)) && [-w, w].every(e => { const x = mx + ux * e / 2, z = mz + uz * e / 2; return pip(x - f.nx * 0.3, z - f.nz * 0.3, own.pts) && !bAt(x, z).some(b => b !== own && b.top > y && pip(x + f.nx * 0.1, z + f.nz * 0.1, b.pts)); }))
         out.push({ x: mx - f.nz * 0.45 * sx - f.nx * 0.015, y, z: mz + f.nx * 0.45 * sx - f.nz * 0.015, yaw: Matan2(f.nx, f.nz), s: [sx, 1 + g, 0.4], col: f.col });
     // [B32] 상가 칸 차양(B31 4위, 절차적 추정): 띠 칸(워커 띠 무늬와 같은 칸 폭 w = L/round(L/4.5)) 칸 가운데 앞 1m 해시 < 0.4만, 칸 폭 −0.6m·깊이 1.02m(판 0.6 × 1.7)·두께 0.4m 상자 차양을 띠 윗끝 −1.5m(윗면 = 간판대 바로 아래)에 — 얇은 판은 눈높이에서 선으로만 보여 두께를 줌
     //   색 = 0.6 − 0.5 × 띠 색(선형, 채널마다) — 늘 띠와 다른 보색 계열(빨강 띠 → 청록, 아이보리 → 짙은 남색, 노랑 → 파랑, 파랑 → 황갈, 짙은 회색 → 밝은 회색)
