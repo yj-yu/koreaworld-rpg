@@ -326,9 +326,12 @@ uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT
   if (fountainGeo) { fountainMesh = new THREE.Mesh(fountainGeo, fountainMat); fountainMesh.name = 'banpo-rainbow-fountain'; fountainMesh.visible = false; fountainMesh.renderOrder = 2; group.add(fountainMesh); }
   scene.add(group);
 
+  let disposed = false;
   return {
     group, bridgeCount: HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh,
     dispose() {
+      if (disposed) return;
+      disposed = true;
       group.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
       [deckTex, waterMat, deckMat, accentMat, lightMat, fountainMat].forEach(x => x?.dispose());
       scene.remove(group);

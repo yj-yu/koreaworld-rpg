@@ -10,6 +10,15 @@ const SW_Y = [.5, .495, .482, .47, .46];
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
 const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
 const PAV_PTS = [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]];
+// Local GLB coordinates: center X/Z, half width/depth and top height (Blender generators).
+const OBSTACLES = {
+  7: [[-10.5, 0, .41, .62, 7.62], [10.5, 0, .41, .62, 7.62]],
+  9: [[0, 0, 3, .15, .8]],
+  10: [[0, 0, 1.03, .07, .93], [-1.42, 0, .095, .095, .85], [1.42, 0, .095, .095, .85]],
+  11: [[0, 0, .18, .18, .9]],
+  13: [[.02, -.53, 2.53, .13, .65], [-2.25, -.36, .22, .14, 1.96]],
+  15: [[-.28, -.05, .9, .3, .88], [1.06, -.1, .15, .15, 2.79]],
+};
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
 const segD = (x, z, a, b, c, d) => {
@@ -48,31 +57,60 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   };
 
   const meshes = Array(FILES.length).fill(null);
+  const obstacles = [];
   let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
-  const getJ = u => fetch(u).then(r => r.ok ? r.json() : [], () => []);
+  const getJ = async (url, apply) => {
+    try {
+      const response = await fetch(url);
+      if (response.ok && !disposed) {
+        const rows = await response.json();
+        if (!disposed && Array.isArray(rows)) rows.forEach(apply);
+      }
+    } catch (error) {
+      if (!disposed) console.warn('[rooftop props] optional data load failed', url, error);
+    }
+  };
   const readyPromise = Promise.all([
     ...FILES.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
-      const g = l && Object.values(l)[0];
+      const [g, ...unused] = Object.values(l);
+      unused.forEach(geometry => geometry.dispose());
       if (!g) return;
       if (disposed) return g.dispose();
       const im = new THREE.InstancedMesh(g, mat, 200);
       im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
       scene.add(meshes[i] = im);
     }, () => {})),
-    getJ('data/subway-stations.json').then(a => a.forEach(s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); })),
-    getJ('data/ddareungi-parks.json').then(a => a.forEach(([la, lo]) => bAnc.push([toX(lo), toZ(la), 1]))),
-    getJ('data/seoul-parks.json').then(a => a.forEach(k => parks.push([toX(k.c[1]), toZ(k.c[0]), k.p.map(([la, lo, y]) => [toX(lo), toZ(la), y]), k.b.map(([la, lo, y]) => [toX(lo), toZ(la), y])]))),
+    getJ('data/subway-stations.json', s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); }),
+    getJ('data/ddareungi-parks.json', ([la, lo]) => bAnc.push([toX(lo), toZ(la), 1])),
+    getJ('data/seoul-parks.json', k => parks.push([toX(k.c[1]), toZ(k.c[0]), k.p.map(([la, lo, y]) => [toX(lo), toZ(la), y]), k.b.map(([la, lo, y]) => [toX(lo), toZ(la), y])])),
   ]).then(() => { ready = !disposed; lastC = -1; });
 
   const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
     const m = meshes[i];
-    m && m.count < 200 && m.setMatrixAt(m.count++, m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z));
+    if (!m || m.count >= 200) return;
+    m.setMatrixAt(m.count++, m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z));
+    const boxes = OBSTACLES[i];
+    if (!boxes) return;
+    const e = m4.elements;
+    for (const [cx, cz, hx, hz, h] of boxes) {
+      const pts = [];
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = 0; k < 4; k++) {
+        const u = cx + (k === 0 || k === 3 ? -hx : hx), v = cz + (k < 2 ? -hz : hz);
+        const wx = x + e[0] * u + e[8] * v, wz = z + e[2] * u + e[10] * v;
+        pts.push(wx, wz);
+        x0 = Math.min(x0, wx); x1 = Math.max(x1, wx);
+        z0 = Math.min(z0, wz); z1 = Math.max(z1, wz);
+      }
+      obstacles.push({ pts, x0, x1, z0, z1, top: y + h * sy });
+    }
   };
 
   function rebuild(px, pz) {
     if (!ready) return;
+    obstacles.length = 0;
     meshes.forEach(m => m && (m.count = 0));
     const seen = new Set();
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
@@ -363,11 +401,14 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         uN.value = tod === 'night' ? 1 : tod === 'sunset' ? .65 : 0;
       }
       meshes.forEach(m => m && (m.visible = !low && m.count > 0));
+      coll.propObstacles = low ? null : obstacles;
     },
     stats() { const c = meshes.map(m => m?.count || 0); return { counts: c, total: c.reduce((a, b) => a + b) }; },
     dispose() {
       if (disposed) return;
       disposed = 1; ready = 0;
+      if (coll.propObstacles === obstacles) coll.propObstacles = null;
+      obstacles.length = 0;
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
       mat.dispose();
     },
