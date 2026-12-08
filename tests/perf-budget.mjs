@@ -982,7 +982,7 @@ with sync_playwright() as p:
         }
 
         return {
-            heroNearLoaded: (g.landmarks?.entries || []).filter(e => e.nearLoaded).map(e => e.id),
+            heroNearLoaded: (g.landmarks?.entries || []).filter(e => e.nearLoaded || e.nearFetched).map(e => e.id),
             heroNearTotal: (g.landmarks?.entries || []).length,
             stats: s0,
             perf: perf0,
@@ -1084,7 +1084,7 @@ try {
   assert.ok(report.callsLotte <= BUDGET.maxDrawCalls, `Lotte Tower draw calls ${report.callsLotte} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.greenhouseCalls < BUDGET.maxDrawCalls, `Greenhouse draw calls ${report.greenhouseCalls} exceeded budget`);
   // [SENTINEL-08] 히어로 빌더는 근접한 랜드마크만 내려받는다 (방문한 곳의 청크만 로드, 전체 일괄 로드 금지)
-  // (Resource Timing 버퍼는 250건 상한이라 청크·텍스처에 밀려 누락되므로 매니저의 nearLoaded 상태로 판정)
+  // (Resource Timing 버퍼는 250건 상한이라 청크·텍스처에 밀려 누락되므로 매니저의 nearLoaded·nearFetched(A14 LRU 해제 후에도 유지) 상태로 판정)
   const heroLoaded = report.heroNearLoaded || [];
   assert.ok(heroLoaded.includes('lotte-tower'), `lotte-tower hero builder not loaded on approach: ${heroLoaded.join(', ')}`);
   assert.ok(heroLoaded.length < report.heroNearTotal, `All ${report.heroNearTotal} hero builders loaded — proximity lazy loading broken`);
