@@ -206,7 +206,9 @@ export class NemotronBridge {
     const { npc, worldCtx: w = {}, memories: m = [], rng } = p, { body, honorific: h, sanitized: sa } = this.buildRequestPayload(p);
     const mk = (ti, mo, fb, rep, r) => Object.assign(mkO(3, [ti, mo, fb, rep, h, evaluateHonorificCompliance(rep, h.level), sa.injectionDetected]), r && { fallbackReason: r });
     const t0 = (fb, r) => {
-      const D = T.pr.d, dist = distOf(npc), arr = T.t0[h.level][sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : (npcRe('fs', m[0]?.memory?.text || m[0]?.text || '') || w.event?.type === 'festival') ? 2 : 3];
+      const D = T.pr.d, dist = distOf(npc), mt = m[0]?.memory?.text || m[0]?.text || '', evT = w.event?.type, [, , RS, NF] = T.soc.we;
+      const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : npcRe('fs', mt) || evT === 'festival' ? 2 : 3;
+      const arr = T.t0[h.level][bi];
       return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((rng ? rng() : 0.37) * arr.length)], [
         dist, npc?.occupation && npc.occupation !== '무직' ? npc.occupation : D.resident,
         w.nearbyLandmark || w.placeLabel || npc?.anchors?.shelter?.label || dist,
@@ -255,12 +257,55 @@ export function computeSpawnWeight(n, c = {}) {
   return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }]);
 }
 
+export function pickCitizenArchetype(n) {
+  const f = n?.sex === '여자', a = num(n?.age, 35), o = String(n?.occupation || '');
+  if (n?.syntheticChildCompanion || a < 14) return f ? 'kr-child-girl' : 'kr-child-boy';
+  if (a >= 65) return f ? 'kr-senior-f' : 'kr-senior-m';
+  if (npcRe('wk', o)) return 'kr-worker';
+  if (a <= 29 || npcRe('p1', o)) return f ? 'kr-youth-f' : 'kr-youth-m';
+  return f ? 'kr-office-f' : 'kr-office-m';
+}
+
+export function expandMultiGenRoster(scored, c = {}) {
+  const lim = c.limit ?? 24, h = ((+num(c.todHour, 12.5)) % 24 + 24) % 24, ch = T?.ch;
+  const kidsN = ch && h >= 7.5 && h <= 19.5 && !isRainW(c.weather) ? Math.min(4, Math.max(2, Math.round(lim * 0.14))) : 0;
+  const adultLim = Math.max(1, lim - kidsN), out = [], used = new Set(), seenA = new Set();
+  for (const r of scored) {
+    if (out.length >= adultLim) break;
+    const ar = pickCitizenArchetype(r.npc);
+    if (!seenA.has(ar)) { seenA.add(ar); used.add(r.npc.uuid); out.push(r); }
+  }
+  for (const r of scored) {
+    if (out.length >= adultLim) break;
+    if (!used.has(r.npc.uuid)) { used.add(r.npc.uuid); out.push(r); }
+  }
+  if (kidsN) {
+    const gs = [...out.filter(r => npcRe('ch', r.npc.family_type || '') && r.npc.age >= 26 && r.npc.age <= 78), ...out.filter(r => r.npc.age >= 28 && r.npc.age <= 75)];
+    const seenG = new Set(); let k = 0;
+    for (const g of gs) {
+      if (k >= kidsN || seenG.has(g.npc.uuid)) continue;
+      seenG.add(g.npc.uuid);
+      const gn = g.npc, hs = hashString(gn.uuid), isF = (k & 1) === 1, nm = (gn.displayName || '김')[0] + (isF ? ch.namesF : ch.namesM)[hs % 6];
+      const kid = {
+        ...gn, uuid: `child:${gn.uuid}`, displayName: nm, sex: isF ? '여자' : '남자', age: 7 + (hs % 5),
+        occupation: ch.roleKo, roleKo: ch.roleKo, education_level: '초등학교 재학', bachelors_field: T.ui.f[22],
+        persona: fmtTpl(ch.persona, [gn.displayName, distOf(gn)]), hobbies_and_interests: ch.hobby,
+        syntheticChildCompanion: true, guardianUuid: gn.uuid,
+      };
+      out.push({ ...g, npc: kid, spawnTag: ch.tag, clusterId: g.clusterId || `fam:${gn.uuid}`, clusterLead: gn.uuid });
+      k++;
+    }
+  }
+  return out.slice(0, lim);
+}
+
 export function selectSpawnRoster(citizens, c = {}) {
   const rng = mulberry32(c.seed ?? 2026), hc = fin(c.centerLat) && fin(c.centerLon), mr = num(c.radiusM, Infinity);
-  const roster = (citizens || []).map(npc => {
+  const scored = (citizens || []).map(npc => {
     const sw = computeSpawnWeight(npc, c), d = hc ? distanceMeters(c.centerLat, c.centerLon, sw.target.lat, sw.target.lon) : 0;
     return d <= mr ? { npc, ...sw, distM: Math.round(d), score: sw.weight / (hc ? 1 + d / 180 : 1) + rng() * 0.04 } : 0;
-  }).filter(Boolean).sort((a, b) => b.score - a.score || a.distM - b.distM).slice(0, c.limit ?? 32);
+  }).filter(Boolean).sort((a, b) => b.score - a.score || a.distM - b.distM);
+  const roster = c.multiGen ? expandMultiGenRoster(scored, c) : scored.slice(0, c.limit ?? 32);
   const gm = new Map(), byZone = { ...T.sp.z0 };
   let cov = 0, sen = 0, off = 0, cc = 0;
   for (const r of roster) {
@@ -336,12 +381,32 @@ export class SocialEngine {
   getMetrics(u = []) {
     const es = [...this.edges.values()], s = this._s, r = this.diffusionReach(this.activeTopic, u);
     let tri = 0, trip = 0;
-    if (!import.meta.env?.PROD) {
-      const adj = new Map();
-      for (const e of es) { addT(adj, e.a, e.b); addT(adj, e.b, e.a); }
-      for (const ns of adj.values()) { const a = [...ns]; trip += a.length * (a.length - 1) / 2; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) tri += hasT(adj, a[i], a[j]); }
-    }
+    const adj = new Map();
+    for (const e of es) { addT(adj, e.a, e.b); addT(adj, e.b, e.a); }
+    for (const ns of adj.values()) { const a = [...ns]; trip += a.length * (a.length - 1) / 2; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) tri += hasT(adj, a[i], a[j]); }
     return mkO(11, [es.length, es.length ? rd(es.reduce((a, e) => a + e.affinity, 0) / es.length) : 0, trip ? rd(tri / trip) : 0, s[0], s[3], this.activeTopic, r.reached, r.total, r.rate, s[1] ? rd(s[2] / s[1], 4) : 0]);
   }
   snapshotGraph(u = []) { return { type: T.soc.ev[3], schemaVersion: T.soc.sv, ...this.getMetrics(u), edges: [...this.edges.values()] }; }
+}
+
+export function applyWorldEvents(ag = [], st = {}, soc = null, o = {}) {
+  const evs = [], now = num(st.now, 0), wNow = num(o.wallNow, now), [rt, nt, RS, NF] = T.soc.we, weTag = T.soc.ev[7];
+  const cp = st.carPos, kmh = Math.round(Math.abs(num(st.carSpeedKmh, 0))), fast = !!cp && (!!st.raceMode || kmh > (o.speedKmh ?? 90));
+  const h = num(st.todHour, 12.5), night = h >= 20 && h <= 22 && !isRainW(st.weather), cd = o.cooldownSec ?? 45;
+  for (const a of ag) if (a?.npc) {
+    const n = a.npc, pl = a.placeLabel || a.target?.label || distOf(n), ms = o.getMemory?.(n);
+    if (fast && (fin(a.x) && fin(cp.x) ? Math.hypot(a.x - cp.x, a.z - cp.z) : distanceMeters(a.lat, a.lon, cp.lat, cp.lon)) <= (o.radiusM ?? 35)) {
+      a.activity = RS; a.specT = 8; a.specX = cp.x; a.specZ = cp.z;
+      if (now - (a._rCd ?? -1e9) >= cd) {
+        a._rCd = now; addM(ms, 3, [pl, kmh], wNow, 0.92, a.lat, a.lon, [weTag, RS, pl]);
+        if (soc && now - (soc._rSeed ?? -1e9) >= cd) { soc._rSeed = now; const inj = soc.injectTopic(n, rt, { now: wNow, memory: ms, lat: a.lat, lon: a.lon, place: pl }); inj && evs.push(inj); }
+        evs.push(mkE(18, 7, [RS, n.uuid, n.displayName, pl, `${kmh}km/h`]));
+      }
+    } else if (night && a.activity !== RS && a.activity !== 'rain_shelter' && (a.zone === 'park' || npcRe('nf', `${distOf(n)} ${pl}`)) && now - (a._nCd ?? -1e9) >= (o.nightCooldownSec ?? 180)) {
+      a._nCd = now; if (a.activity !== 'social_chat') a.activity = NF;
+      addM(ms, 4, [pl], wNow, 0.84, a.lat, a.lon, [weTag, NF, pl]);
+      evs.push(mkE(18, 7, [NF, n.uuid, n.displayName, pl, nt]));
+    }
+  }
+  return evs;
 }

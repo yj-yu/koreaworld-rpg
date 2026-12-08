@@ -58,7 +58,12 @@ function earcutLinked(ear, triangles, pass) {
         if (ear === stop) {
             if (!pass) earcutLinked(filterPoints(ear), triangles, 1);
             else if (pass === 1) earcutLinked(cureLocalIntersections(filterPoints(ear), triangles), triangles, 2);
-            else if (pass === 2) splitEarcut(ear, triangles);
+            else { // [BLDG-A38b] pass 2: 원본 splitEarcut(대각선 분할) 대신 — 남은 고리가 바른 방향(귀와 같은 감김, 부채꼴 넓이 합 < 0)이면 부채꼴로 채워 삼각형이 사라지지 않게, 뒤집힌 고리(앞 단계 cure 삼각형이 이미 덮은 접힌 자투리)는 원본처럼 버림
+                // 근거: 서울 전 청크(near·mid)에서 pass 2 도달 348회 = 전부 3~4점 뒤집힌 고리(부채꼴로 채우면 350개 전부 기존 삼각형과 겹침), 원본 분할 성공 0회 → 지금 데이터 출력 동일(해시 6,117)
+                let A = 0, p = ear;
+                do A += area(ear, p, p.n), p = p.n; while (p !== ear);
+                if (A < 0) for (p = ear.n; p.n !== ear; p = p.n) triangles.push(ear.i, p.i, p.n.i);
+            }
             break;
         }
     }
@@ -97,32 +102,6 @@ function cureLocalIntersections(start, triangles) {
     return filterPoints(p);
 }
 
-function splitEarcut(start, triangles) {
-    let a = start;
-    do {
-        let b = a.n.n;
-        while (b !== a.p) {
-            if (a.i !== b.i && isValidDiagonal(a, b)) {
-                let c = splitPolygon(a, b);
-                a = filterPoints(a, a.n);
-                c = filterPoints(c, c.n);
-                earcutLinked(a, triangles, 0);
-                earcutLinked(c, triangles, 0);
-                return;
-            }
-            b = b.n;
-        }
-        a = a.n;
-    } while (a !== start);
-}
-
-function isValidDiagonal(a, b) {
-    return a.n.i !== b.i && a.p.i !== b.i && !intersectsPolygon(a, b) &&
-           (locallyInside(a, b) && locallyInside(b, a) && middleInside(a, b) &&
-            (area(a.p, a, b.p) || area(a, b.p, b)) ||
-            equals(a, b) && area(a.p, a, a.n) > 0 && area(b.p, b, b.n) > 0);
-}
-
 const area = (p, q, r) => (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
 const equals = (a, b) => a.x === b.x && a.y === b.y;
 const sign = n => n > 0 ? 1 : n < 0 ? -1 : 0;
@@ -135,38 +114,9 @@ function intersects(p1, q1, p2, q2) {
         (!o3 && onSegment(p2, p1, q2)) || (!o4 && onSegment(p2, q1, q2));
 }
 
-function intersectsPolygon(a, b) {
-    let p = a;
-    do {
-        if (p.i !== a.i && p.n.i !== a.i && p.i !== b.i && p.n.i !== b.i && intersects(p, p.n, a, b)) return true;
-        p = p.n;
-    } while (p !== a);
-    return false;
-}
-
 const locallyInside = (a, b) => area(a.p, a, a.n) < 0 ?
     area(a, b, a.n) >= 0 && area(a, a.p, b) >= 0 :
     area(a, b, a.p) < 0 || area(a, a.n, b) < 0;
-
-function middleInside(a, b) {
-    let p = a, inside = false;
-    const px = (a.x + b.x) / 2, py = (a.y + b.y) / 2;
-    do {
-        if (((p.y > py) !== (p.n.y > py)) && p.n.y !== p.y &&
-                (px < (p.n.x - p.x) * (py - p.y) / (p.n.y - p.y) + p.x)) inside = !inside;
-        p = p.n;
-    } while (p !== a);
-    return inside;
-}
-
-function splitPolygon(a, b) {
-    const a2 = createNode(a.i, a.x, a.y), b2 = createNode(b.i, b.x, b.y), an = a.n, bp = b.p;
-    a.n = b; b.p = a;
-    a2.n = an; an.p = a2;
-    b2.n = a2; a2.p = b2;
-    bp.n = b2; b2.p = bp;
-    return b2;
-}
 
 function insertNode(i, x, y, last) {
     const p = createNode(i, x, y);
