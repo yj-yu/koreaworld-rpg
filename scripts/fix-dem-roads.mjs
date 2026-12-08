@@ -28,7 +28,8 @@ import {
   encodeTerrainOverview,
 } from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS } from '../src/districts.js';
-import { HAN_RIVER_SPINE } from '../src/hanriver.js';
+import './lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
+import { HAN_RIVER_SPINE } from '../src/han-bridges-src.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CHUNK_DIR = path.join(ROOT, 'public/chunks');

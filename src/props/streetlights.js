@@ -6,7 +6,7 @@ import * as THREE from '../three-ns.js';
 import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { POLE_H, ARM, HEAD_HALF_WIDTH, placeStreetlights } from './streetlight-placement.js';
+import { POLE_H, ARM, HEAD_HALF_WIDTH, createStreetlightPlacementScratch, placeStreetlights } from './streetlight-placement.js';
 
 export { placeStreetlights };
 
@@ -50,29 +50,8 @@ function buildPoleGeometry() {
 function buildPoolMaterial(uGlow) {
   return new THREE.ShaderMaterial({
     uniforms: { uGlow, uColor: { value: new THREE.Color().setRGB(LED[0], LED[1], LED[2]) } },
-    vertexShader: `
-      varying vec2 vP;
-      void main() {
-        vP = position.xz;
-        vec4 p = vec4(position, 1.0);
-        #ifdef USE_INSTANCING
-          p = instanceMatrix * p;
-        #endif
-        gl_Position = projectionMatrix * modelViewMatrix * p;
-      }`,
-    fragmentShader: `
-      uniform float uGlow;
-      uniform vec3 uColor;
-      varying vec2 vP;
-      void main() {
-        float r = length(vP);
-        if (r >= 1.0) discard;
-        // 역제곱 근사 핫스팟 + 부드러운 가장자리 감쇠 (배광 타원은 인스턴스 스케일)
-        float f = (1.0 - smoothstep(0.0, 1.0, r)) * (0.55 + 0.45 / (1.0 + 9.0 * r * r));
-        gl_FragColor = vec4(uColor * (0.34 * uGlow * f), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
+    vertexShader: 'varying vec2 vP;void main(){vP=position.xz;vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p;}',
+    fragmentShader: 'uniform float uGlow;uniform vec3 uColor;varying vec2 vP;void main(){float r=length(vP);if(r>=1.)discard;float f=(1.-smoothstep(0.,1.,r))*(.55+.45/(1.+9.*r*r));gl_FragColor=vec4(uColor*(.34*uGlow*f),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -82,16 +61,59 @@ function buildPoolMaterial(uGlow) {
   });
 }
 
-export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec }) {
-  const maxCount = 600;
+export function createPropBlocker({ manifest, streamer, coll }) {
   const { lat, lon, kx, kz } = manifest.origin;
-  const toX = value => (value - lon) * kx;
-  const toZ = value => (lat - value) * kz;
-  const landmarks = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
-  const campuses = (manifest.zones || []).map(zone => zone.poly).filter(poly => poly?.length >= 6);
+  const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
+  const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
+  const camps = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
-  const geo = buildPoleGeometry();
-  const uGlow = { value: 0 };
+  const probe = { x: 0, z: 0 };
+  return (x, z, c = 0.45) => {
+    if (!streamer.hasTerrainAt(x, z) || lms.some(l => inHeroLandmarkExclusion(l, x, z, c)) ||
+        camps.some(p => pointInPoly(x, z, p)) || gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
+    probe.x = x; probe.z = z;
+    return !!coll.push(probe, Math.max(0.45, c));
+  };
+}
+
+export function createTiltPool({ streamer, heightAt, coverAt }) {
+  const m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3();
+  const pos = new THREE.Vector3(), scl = new THREE.Vector3(), smp = new THREE.Vector3();
+  const qT = new THREE.Quaternion(), qY = new THREE.Quaternion(), q = new THREE.Quaternion();
+  return (x, z, yaw, e, lift, rx, rz, pts, tol, dy = 0) => {
+    if (!streamer.hasTerrainAt(x + e, z) || !streamer.hasTerrainAt(x - e, z) ||
+        !streamer.hasTerrainAt(x, z + e) || !streamer.hasTerrainAt(x, z - e)) return null;
+    nrm.set(-(heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), 1, -(heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e)).normalize();
+    qT.setFromUnitVectors(up, nrm);
+    qY.setFromAxisAngle(up, yaw);
+    q.multiplyQuaternions(qT, qY);
+    pos.set(x, heightAt(x, z) + lift + dy, z);
+    for (const [u, v] of pts) {
+      smp.set(u * rx, 0, v * rz).applyQuaternion(q).add(pos);
+      if (!streamer.hasTerrainAt(smp.x, smp.z) || coverAt(smp.x, smp.z) === 3 ||
+          Math.abs(smp.y - lift - heightAt(smp.x, smp.z)) > tol) return null;
+    }
+    return m.compose(pos, q, scl.set(rx, 1, rz));
+  };
+}
+
+export function stepTodGlow(uGlow, tod, dt) {
+  const t = TOD_GLOW[tod] || 0;
+  uGlow.value += (t - uGlow.value) * (1 - Math.exp(-1.5 * dt));
+  if (Math.abs(t - uGlow.value) < 1e-3) uGlow.value = t;
+}
+
+export function makePoolMesh(maxCount, poolMat, name) {
+  const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  const im = new THREE.InstancedMesh(g, poolMat, maxCount);
+  im.name = name; im.count = 0; im.renderOrder = 2; im.visible = false;
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return { poolGeo: g, pools: im };
+}
+
+export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec }) {
+  const maxCount = 600, geo = buildPoleGeometry(), uGlow = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.55 });
   mat.onBeforeCompile = shader => {
     shader.uniforms.uGlow = uGlow;
@@ -99,110 +121,45 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       .replace('#include <common>', '#include <common>\nuniform float uGlow;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(${LED.map(v => (v * 9).toFixed(2)).join(', ')}) * step(0.08, vColor.b - vColor.r) * uGlow;`);
   };
-
   const poles = new THREE.InstancedMesh(geo, mat, maxCount);
-  poles.name = 'streetlights';
-  poles.count = 0;
-  poles.receiveShadow = true;
+  poles.name = 'streetlights'; poles.count = 0; poles.receiveShadow = true;
   poles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  scene.add(poles);
-
-  const poolGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-  poolGeo.deleteAttribute('uv');
-  poolGeo.deleteAttribute('normal');
   const poolMat = buildPoolMaterial(uGlow);
-  const pools = new THREE.InstancedMesh(poolGeo, poolMat, maxCount);
-  pools.name = 'streetlight-pools';
-  pools.count = 0;
-  pools.renderOrder = 2;
+  const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'streetlight-pools');
   pools.frustumCulled = true;
-  pools.visible = false;
-  pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  scene.add(pools);
+  scene.add(poles, pools);
 
-  const matrix = new THREE.Matrix4(), probe = { x: 0, z: 0 };
-  const up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
-  const sample = new THREE.Vector3();
-  const qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), q = new THREE.Quaternion();
-  let bx, bz, lastCommit;
-  let sinceRebuild = Infinity, disposed = false, radius = 0;
-  // R03 버스정류장 등 후속 보도 시설이 폴 위치를 피하도록 최근 배치·버전 공개
-  let placedLamps = [], version = 0;
-  const isBlocked = (x, z, clearance = 0.45) => {
-    if (!streamer.hasTerrainAt(x, z) ||
-        landmarks.some(l => inHeroLandmarkExclusion(l, x, z, clearance)) ||
-        campuses.some(poly => pointInPoly(x, z, poly)) ||
-        gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;
-    probe.x = x;
-    probe.z = z;
-    return !!coll.push(probe, Math.max(0.45, clearance));
-  };
-
-  // 등기구 직하 노면에 DEM 경사(±2.5m 중앙차분) 정렬 → 경사로에서도 광원 풀이 지면에 밀착
-  function poolMatrix(p) {
-    const e = 2.5, hx = p.hx, hz = p.hz;
-    if (!streamer.hasTerrainAt(hx + e, hz) || !streamer.hasTerrainAt(hx - e, hz) ||
-        !streamer.hasTerrainAt(hx, hz + e) || !streamer.hasTerrainAt(hx, hz - e)) return null;
-    const gx = (heightAt(hx + e, hz) - heightAt(hx - e, hz)) / (2 * e);
-    const gz = (heightAt(hx, hz + e) - heightAt(hx, hz - e)) / (2 * e);
-    nrm.set(-gx, 1, -gz).normalize();
-    qTilt.setFromUnitVectors(up, nrm);
-    qYaw.setFromAxisAngle(up, p.yaw);
-    q.multiplyQuaternions(qTilt, qYaw);
-    const [rx, rz] = POOL[p.c];
-    pos.set(hx, heightAt(hx, hz) + POOL_LIFT[p.c], hz);
-    // A single plane cannot follow a DEM break. Skip pools that would visibly
-    // float or cut through the ground, or extend onto missing terrain or water.
-    for (const [u, v] of POOL_EDGE) {
-      sample.set(u * rx, 0, v * rz).applyQuaternion(q).add(pos);
-      if (!streamer.hasTerrainAt(sample.x, sample.z) || coverAt(sample.x, sample.z) === 3 ||
-          Math.abs(sample.y - POOL_LIFT[p.c] - heightAt(sample.x, sample.z)) > 0.16) return null;
-    }
-    scl.set(rx, 1, rz);
-    return matrix.compose(pos, q, scl);
-  }
+  const matrix = new THREE.Matrix4(), placementScratch = createStreetlightPlacementScratch();
+  const isBlocked = createPropBlocker({ manifest, streamer, coll });
+  const tiltPool = createTiltPool({ streamer, heightAt, coverAt });
+  let bx, bz, lastCommit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0;
 
   function rebuild(x, z) {
     const lamps = placeStreetlights({
       roads: [...streamer.roadWaysAround(x, z, radius + 60)], cx: x, cz: z, R: radius,
       maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true,
-    });
+    }, placementScratch);
     let poolCount = 0;
     lamps.forEach((p, i) => {
       poles.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
-      const pool = poolMatrix(p);
-      if (pool) pools.setMatrixAt(poolCount++, pool);
+      const [rx, rz] = POOL[p.c];
+      const pm = tiltPool(p.hx, p.hz, p.yaw, 2.5, POOL_LIFT[p.c], rx, rz, POOL_EDGE, 0.16);
+      if (pm) pools.setMatrixAt(poolCount++, pm);
     });
-    poles.count = lamps.length;
-    placedLamps = lamps;
-    version++;
-    pools.count = poolCount;
-    poles.instanceMatrix.needsUpdate = true;
-    pools.instanceMatrix.needsUpdate = true;
-    poles.computeBoundingSphere();
-    pools.computeBoundingSphere();
-    bx = x;
-    bz = z;
+    poles.count = lamps.length; placedLamps = lamps; version++; pools.count = poolCount;
+    poles.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
+    poles.computeBoundingSphere(); pools.computeBoundingSphere();
+    bx = x; bz = z;
   }
 
   function update(dt, p, tod) {
     if (disposed || !p) return;
-    const lowSpec = isLowSpec();
-    const nextRadius = lowSpec ? 280 : 420;
-    const commit = streamer.committedCount;
+    const nextRadius = isLowSpec() ? 280 : 420, commit = streamer.committedCount;
     sinceRebuild += dt;
-    if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) ||
-        (commit !== lastCommit && sinceRebuild >= 0.5)) {
-      lastCommit = commit;
-      sinceRebuild = 0;
-      radius = nextRadius;
-      rebuild(p.x, p.z);
+    if (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5)) {
+      lastCommit = commit; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z);
     }
-    // TOD 전환 시 약 0.7초의 시정수로 밝기를 전환한다.
-    const target = TOD_GLOW[tod] || 0;
-    const k = 1 - Math.exp(-1.5 * dt);
-    uGlow.value += (target - uGlow.value) * k;
-    if (Math.abs(target - uGlow.value) < 1e-3) uGlow.value = target;
+    stepTodGlow(uGlow, tod, dt);
     poles.visible = poles.count > 0;
     pools.visible = pools.count > 0 && uGlow.value > 0.01;
   }
@@ -216,16 +173,9 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       if (disposed) return;
       disposed = true;
       scene.remove(poles, pools);
-      poles.dispose();
-      pools.dispose();
-      geo.dispose();
-      poolGeo.dispose();
-      mat.dispose();
-      poolMat.dispose();
-      poles.count = pools.count = 0;
-      poles.visible = pools.visible = false;
-      placedLamps = [];
-      version++;
+      poles.dispose(); pools.dispose(); geo.dispose(); poolGeo.dispose(); mat.dispose(); poolMat.dispose();
+      poles.count = pools.count = 0; poles.visible = pools.visible = false;
+      placedLamps = []; version++;
     },
   };
 }

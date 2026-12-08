@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import os from 'node:os';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import {
@@ -17,6 +18,7 @@ import {
   heroLandmarkExclusion, inHeroLandmarkExclusion, heroLandmarkHitsBuilding,
   setSeoulDongs, SEOUL_DONGS_URL, setSeoulDistrictBoundaries, SEOUL_DISTRICT_BOUNDARIES_URL,
 } from '../src/districts.js';
+import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 
@@ -25,8 +27,11 @@ const BUDGET = {
   maxCoreGzipBytes: 300 * 1024,
   maxDrawCalls: 220,
   targetDrawCalls: 120,
+  maxMobileDrawCalls: 120,
   maxBootMs: 15000,
-  maxFlightCommitMs: 2.7,
+  maxFlightCommitMs: 1.8,          // [SENTINEL-08b] 500 km/h 3패스 각 구간 flushCommits 최대 소요
+  maxFlightUploadBytes: 1.5 * 1024 * 1024, // 프레임당 신규 GPU 업로드 상한 (단일 항목 초과분은 그 프레임 단독 커밋)
+  minFlightLegMeters: 1000,
 };
 
 // 1) 바이너리 청크 · HLOD · 2-Tier DEM(HDEM/HDEO) 코덱 단위 검증
@@ -211,16 +216,16 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15 * 1024,
-  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15 KB budget (Three.js leaked back into worker?)`
+  workerGzip < 15.5 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전 · 개요/옥상 팔레트 메인 전달) · [BLDG-A5bv] 15→15.5 KB(15,872B): 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
+  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget (Three.js leaked back into worker?)`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 375KB 유지. (2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 375;
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06·R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET) · 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 400; // [BLDG-A5bv] 390→400: 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
@@ -251,7 +256,7 @@ console.log(
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15.5 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
@@ -312,19 +317,22 @@ polling = """
           }
           return result;
         };
+        // [SENTINEL-08b] 청크 GPU 자원은 프레임 예산 안 지연 해제 → 계측 직전 큐를 비워 실누수만 집계
+        const memSnap = () => { window.__game?.streamer?.drainDisposals?.(); return { ...window.__game.renderer.info.memory }; };
         const streamingIdle = stats => stats.inFlight === 0 && stats.queued === 0
-          && stats.commitQueueLen === 0 && stats.zeroHitch.signQueue === 0;
+          && stats.commitQueueLen === 0 && stats.zeroHitch.signQueue === 0
+          && !stats.zeroHitch.pendingDisposals;
 """
 
-def open_game(browser):
-    page = browser.new_page(viewport={"width": 960, "height": 540})
+def open_game(browser, **options):
+    page = browser.new_page(**({"viewport": {"width": 960, "height": 540}} | options))
     page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(status=200, body="", content_type="text/css"))
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
     return page
 
-def load_game(page):
-    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+def load_game(page, query=""):
+    page.goto(url + query, wait_until="domcontentloaded", timeout=15000)
     page.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=25000)
 
 flight_scenario = """async () => {
@@ -339,38 +347,154 @@ flight_scenario = """async () => {
           return streamingIdle(stats) && stats;
         });
         if (!start) throw new Error('Flight setup did not settle: ' + JSON.stringify(g.streamer.stats()));
-        g.streamer.resetPerfCounters();
+        // [SENTINEL-08b] 500 km/h(140 m/s) 3패스 연속 비행: 시청 → 동 → 북 → 서, 구간당 600프레임(10 s, 실시간 페이싱)
+        // 지면 +210 m(비행 충돌 판정 y<200 위 · Near 스트리밍 반경 900 m 안), 4프레임마다 렌더해 GPU 업로드까지 실행
         g.setMode('fly');
-        g.st.camYaw = -Math.PI * 0.5;
-        g.st.camPitch = 0.04;
-        g.st.flyVel.set(140, 0, 0);
+        g.st.camPitch = 0;
         g.keys.add('KeyW');
         g.keys.add('ShiftLeft');
-        for (let step = 0; step < 36; step++) {
-          g.tick(5, 1/60);
-          if (step === 17 || step === 35) g.renderer.render(g.scene, g.camera);
-          await delay(30);
+        const legs = [];
+        for (const yaw of [-Math.PI * 0.5, 0, Math.PI * 0.5]) {
+          g.streamer.resetPerfCounters();
+          // 예산 초과 커밋(테스트 틱·게임 rAF 루프 어느 경로든)을 트레이스에 표시 → 스레드 CPU·GC로 귀속 분석
+          g.streamer.setSpikeLabel('commit-spike-' + legs.length);
+          g.st.camYaw = yaw;
+          g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z) + 210;
+          const c0 = g.streamer.stats().zeroHitch.totalCommitted;
+          const x0 = g.st.pos.x, z0 = g.st.pos.z;
+          let maxSpeed = 0;
+          for (let f = 0; f < 600; f++) {
+            g.tick(1, 1/60);
+            // 렌더(GPU 업로드)는 별도 태스크로 분리 → 스파이크 귀속 시 틱/커밋 CPU만 집계
+            if (f % 4 === 0) { await delay(0); g.renderer.render(g.scene, g.camera); }
+            maxSpeed = Math.max(maxSpeed, g.st.flyVel.length());
+            await delay(16);
+          }
+          const z = g.streamer.stats().zeroHitch;
+          legs.push({
+            maxCommitMs: z.maxCommitMs, p95CommitMs: z.p95CommitMs, overBudgetFrames: z.overBudgetFrames,
+            commitFrames: z.commitFrames, commits: z.totalCommitted - c0, maxUploadBytes: z.maxUploadBytes,
+            deferredByBytes: z.deferredByBytes, overCapMultiFrames: z.overCapMultiFrames, disposedItems: z.disposedItems, skippedFastSigns: z.skippedFastSigns,
+            meters: Math.round(Math.hypot(g.st.pos.x - x0, g.st.pos.z - z0)), kmh: Math.round(maxSpeed * 3.6),
+          });
         }
+        g.streamer.setSpikeLabel(null);
         g.keys.delete('KeyW');
         g.keys.delete('ShiftLeft');
         g.setMode('walk');
         g.st.flyVel.set(0, 0, 0);
         g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z);
+        // 계측 종료 후 정리: 착지 지점 간판 래스터화 등 잔여 작업은 예산 없이 소진 (drainChunkCycle과 동일)
         const settled = await waitFor(() => {
           g.tick(1, 1/60);
+          g.streamer.flushCommits(0);
           return streamingIdle(g.streamer.stats());
         });
         const stats = g.streamer.stats();
         if (!settled) throw new Error('Flight streaming did not settle: ' + JSON.stringify(stats));
-        return { ...stats.zeroHitch, commits: stats.zeroHitch.totalCommitted - start.zeroHitch.totalCommitted };
+        const worst = legs.reduce((m, l) => Math.max(m, l.maxCommitMs), 0);
+        return { legs, maxCommitMs: worst, overBudgetFrames: legs.reduce((s, l) => s + l.overBudgetFrames, 0),
+                 commits: legs.reduce((s, l) => s + l.commits, 0), pendingDisposals: stats.zeroHitch.pendingDisposals };
     }"""
 
+def union_ms(iv, a, b):
+    # 구간 [a, b]와 겹치는 interval 합집합 길이 (us -> ms)
+    cl = sorted((max(x, a), min(y, b)) for x, y in iv if y > a and x < b)
+    tot, cur = 0, None
+    for x, y in cl:
+        if cur is None or x > cur[1]:
+            if cur: tot += cur[1] - cur[0]
+            cur = [x, y]
+        else:
+            cur[1] = max(cur[1], y)
+    if cur: tot += cur[1] - cur[0]
+    return tot / 1000
+
+def attribute_spikes(res, evs):
+    # [SENTINEL-08b] 예산 초과 프레임의 벽시계 시간 중 실제 메인 스레드 CPU(tdur)만 커밋 비용으로 귀속.
+    # 공유 머신의 OS 선점(디스케줄)·메인 스레드 GC 시간은 제외, 근거가 없으면 벽시계 그대로(보수적).
+    opened, wins = {}, []
+    for e in sorted((e for e in evs if str(e.get("name", "")).startswith("commit-spike-")), key=lambda e: e["ts"]):
+        k = json.dumps(e.get("id", e.get("id2")), sort_keys=True) + e["name"]
+        if e.get("ph") in ("b", "B"):
+            opened[k] = e
+        elif e.get("ph") in ("e", "E") and k in opened:
+            s0 = opened.pop(k)
+            wins.append((int(e["name"].rsplit("-", 1)[1]), s0["ts"], e["ts"], s0.get("tid")))
+    xs = [e for e in evs if e.get("ph") == "X" and "dur" in e]
+    for leg in res["legs"]:
+        leg["spikes"] = []
+    for li, a, b, tid in wins:
+        wall = (b - a) / 1000
+        enc = sorted((e for e in xs if e.get("tid") == tid and "tdur" in e and e["ts"] <= a and e["ts"] + e["dur"] >= b), key=lambda e: e["dur"])
+        gc_iv = [(e["ts"], e["ts"] + e["dur"]) for e in xs if e.get("tid") == tid and ("GC" in e["name"] or "Scavenge" in e["name"])]
+        gc_ms = union_ms(gc_iv, a, b)
+        if enc:
+            task = enc[0]
+            cpu = max(0.0, task["tdur"] / 1000 - union_ms(gc_iv, task["ts"], task["ts"] + task["dur"]))
+            attributed = min(wall, cpu)
+        else:
+            cpu, attributed = None, wall
+        if 0 <= li < len(res["legs"]):
+            res["legs"][li]["spikes"].append({"wallMs": round(wall, 2), "taskCpuMs": None if cpu is None else round(cpu, 2),
+                                              "gcMs": round(gc_ms, 2), "attributedMs": round(attributed, 2)})
+    for leg in res["legs"]:
+        # 트레이스에 표시되지 않은 예산 초과(최대치와 맞는 창 없음)는 벽시계 그대로 귀속 (보수적)
+        if leg["maxCommitMs"] > ${BUDGET.maxFlightCommitMs} and not any(s["wallMs"] >= leg["maxCommitMs"] - 0.2 for s in leg["spikes"]):
+            leg["spikes"].append({"wallMs": leg["maxCommitMs"], "taskCpuMs": None, "gcMs": 0, "attributedMs": leg["maxCommitMs"]})
+        att = [s["attributedMs"] for s in leg["spikes"]]
+        within = leg["maxCommitMs"] if leg["maxCommitMs"] <= ${BUDGET.maxFlightCommitMs} else 0
+        leg["maxCommitCpuMs"] = round(max(att + [within]), 2)
+    res["maxCommitCpuMs"] = max(l["maxCommitCpuMs"] for l in res["legs"])
+    res["traced"] = len(xs) > 0
+
 def measure_flight(browser):
-    # Each pass starts from the same route with fresh worker and chunk caches.
+    # Fresh worker and chunk caches; CDP trace (thread CPU + V8 GC) to attribute over-budget frames.
     page = open_game(browser)
     try:
         load_game(page)
-        return page.evaluate(flight_scenario)
+        cdp = page.context.new_cdp_session(page)
+        evs, done = [], []
+        cdp.on("Tracing.dataCollected", lambda d: evs.extend(d["value"]))
+        cdp.on("Tracing.tracingComplete", lambda d: done.append(1))
+        cdp.send("Tracing.start", {"categories": "blink.user_timing,toplevel,v8,disabled-by-default-v8.gc", "transferMode": "ReportEvents"})
+        res = page.evaluate(flight_scenario)
+        cdp.send("Tracing.end")
+        t_end = time.time()
+        while not done and time.time() - t_end < 60:
+            page.wait_for_timeout(200)
+        attribute_spikes(res, evs)
+        return res
+    finally:
+        page.close()
+
+def measure_mobile(browser):
+    page = open_game(browser, viewport={"width": 844, "height": 390},
+                     is_mobile=True, has_touch=True, device_scale_factor=2)
+    try:
+        load_game(page, "?touch=1&lowspec=1")
+        page.wait_for_function("() => __game.mobile.enabled && __game.mobile.lowSpecActive")
+        return page.evaluate("""async () => {
+            const g = window.__game;
+""" + polling + """
+            await g.ensureAll?.();
+            g.setMode('walk');
+            await g.teleport(0, 0);
+            g.tick(2, 1/60);
+            const stats = await waitFor(() => {
+              g.streamer.flushCommits(0);
+              const current = g.streamer.stats();
+              return streamingIdle(current) && current.near >= 4 && current.terrainLoaded >= 1 && current;
+            });
+            if (!stats) throw new Error('T50 City Hall mobile streaming did not settle: ' + JSON.stringify(g.streamer.stats()));
+            g.renderer.render(g.scene, g.camera);
+            return {
+              calls: g.renderer.info.render.calls, near: stats.near, mid: stats.mid,
+              viewport: [innerWidth, innerHeight], deviceDpr: devicePixelRatio,
+              renderDpr: g.renderer.getPixelRatio(), shadows: g.renderer.shadowMap.enabled,
+              lowSpec: g.mobile.lowSpecActive,
+            };
+        }""")
     finally:
         page.close()
 
@@ -422,10 +546,10 @@ with sync_playwright() as p:
         const hasEnvMap = !!g.scene.environment;
         for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
         g.renderer.render(g.scene, g.camera);
-        const memTod1 = { ...g.renderer.info.memory };
+        const memTod1 = memSnap();
         for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
         g.renderer.render(g.scene, g.camera);
-        const memTod2 = { ...g.renderer.info.memory };
+        const memTod2 = memSnap();
 
         // T22 차량 · 항공 플릿 17종 반복 교체 GPU 무누수 검증
         const allIds = g.fleet.order.slice();
@@ -434,12 +558,12 @@ with sync_playwright() as p:
         g.fleet.stowParachute(true);
         g.fleet.selectVehicle('avante', true);
         g.renderer.render(g.scene, g.camera);
-        const memSwap1 = { ...g.renderer.info.memory };
+        const memSwap1 = memSnap();
 
         for (const id of allIds) g.fleet.selectVehicle(id, true);
         g.fleet.selectVehicle('avante', true);
         g.renderer.render(g.scene, g.camera);
-        const memSwap2 = { ...g.renderer.info.memory };
+        const memSwap2 = memSnap();
 
         // 경찰 경광등 토글 · 헬기 상승 · 공중 탈출 낙하산 · 세스나 이륙
         g.fleet.selectVehicle('ioniq5police', true);
@@ -496,7 +620,10 @@ with sync_playwright() as p:
         g.tick(4, 1/60);
         g.renderer.render(g.scene, g.camera);
         const callsAvatar = g.renderer.info.render.calls;
-        const memAvatar1 = { ...g.renderer.info.memory };
+        // [SENTINEL-08b] 업로드 예산 분할로 청크 커밋이 여러 프레임에 걸치므로, 아바타 계측 전 스트리밍을 정지 상태로 맞춤
+        const settleStreaming = () => waitFor(() => { g.streamer.flushCommits(0); return streamingIdle(g.streamer.stats()); });
+        await settleStreaming();
+        const memAvatar1 = memSnap();
 
         await g.avatar.apply({ preset: 'casual-f', face: 8, brow: 2, mouth: 3, cheek: 1, hair: 'f-soldier-head', colors: { top: '#1a5fb4', hair: '#1d1b1a' } }, false);
         await g.avatar.apply({ preset: 'office', face: 1, brow: 1, mouth: 1, cheek: 0 }, false);
@@ -504,7 +631,8 @@ with sync_playwright() as p:
         await g.avatar.apply({ preset: 'hoodie', face: 2, brow: 0, mouth: 1, cheek: 1 }, false);
         g.tick(4, 1/60);
         g.renderer.render(g.scene, g.camera);
-        const memAvatar2 = { ...g.renderer.info.memory };
+        await settleStreaming();
+        const memAvatar2 = memSnap();
 
         g.keys.add('KeyW');
         g.tick(8, 1/60);
@@ -743,7 +871,7 @@ with sync_playwright() as p:
         const chunkRoundTrip = async () => {
           await drainChunkCycle(0, 0);
           await drainChunkCycle(sx, sz);
-          return { ...g.renderer.info.memory };
+          return memSnap();
         };
         const memChunk1 = await chunkRoundTrip();
         const memChunk2 = await chunkRoundTrip();
@@ -902,18 +1030,22 @@ with sync_playwright() as p:
     page.close()
     first = measure_flight(browser)
     flight_attempts = [first]
-    # Remeasure only one isolated over-budget frame, never a sustained spike.
-    if first["commits"] > 0 and (first["overBudgetFrames"] == 1 or
-            (first["overBudgetFrames"] == 0 and first["maxCommitMs"] > ${BUDGET.maxFlightCommitMs})):
+    # Remeasure (fresh page) only when the trace was lost; spikes are attributed via thread CPU, not retried away.
+    if not first.get("traced"):
         flight_attempts.append(measure_flight(browser))
+    mobile = measure_mobile(browser)
     browser.close()
     print(json.dumps({"bootMs": boot_ms, "bootJs": boot_js, "errors": errors,
-                      "flightAttempts": flight_attempts, **res}))
+                      "flightAttempts": flight_attempts, "mobile": mobile, **res}))
 `;
 
 try {
   const out = await new Promise((resolve, reject) => {
-    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // Windows 명령줄 32K 상한(ENAMETOOLONG) 회피: 스크립트를 임시 파일로 실행
+    const pyFile = path.join(os.tmpdir(), `seoulworld-perf-${process.pid}.py`);
+    fs.writeFileSync(pyFile, pyScript);
+    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [pyFile, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    child.on('close', () => fs.rmSync(pyFile, { force: true }));
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
@@ -927,6 +1059,14 @@ try {
   }
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
+  const mobile = report.mobile;
+  const mobileScene = `City Hall walk, ${mobile.viewport.join('x')}, near=${mobile.near}, mid=${mobile.mid}`;
+  assert.deepEqual(mobile.viewport, [844, 390], 'T50 mobile layout viewport mismatch');
+  assert.ok(mobile.lowSpec && mobile.deviceDpr === 2 && mobile.renderDpr === 1 && !mobile.shadows,
+    `T50 low-spec renderer state mismatch: ${JSON.stringify(mobile)}`);
+  assert.ok(Number.isInteger(mobile.calls) && mobile.calls > 0 && mobile.calls < BUDGET.maxMobileDrawCalls,
+    `T50 mobile draw calls: ${mobile.calls}, budget < ${BUDGET.maxMobileDrawCalls} (${mobileScene})`);
+  console.log(`  T50 mobile:  ${mobile.calls} draw calls (< ${BUDGET.maxMobileDrawCalls}, ${mobileScene}, lowspec, DPR 2 -> 1, shadows off)`);
   assert.ok(report.bootMs <= BUDGET.maxBootMs, `Boot time ${report.bootMs}ms exceeded ${BUDGET.maxBootMs}ms`);
   const eagerLazy = (report.bootJs || []).filter(f => /^(landmarks|avatar|quests|fleet|models|traffic|subway|weather|mobile-touch|GLTFLoader|meshopt_)/.test(f) || HERO_CHUNK_RE.test(f));
   assert.deepEqual(eagerLazy, [], `SENTINEL-05 lazy modules loaded eagerly at boot: ${eagerLazy.join(', ')}`);
@@ -994,8 +1134,18 @@ try {
   const flight = report.flightAttempts.at(-1);
   assert.ok(report.flightAttempts.every(attempt => attempt.commits > 0),
     `SENTINEL-04 flight did not exercise streaming commits: ${JSON.stringify(report.flightAttempts)}`);
-  assert.ok(flight.overBudgetFrames === 0 && flight.maxCommitMs <= BUDGET.maxFlightCommitMs,
-    `SENTINEL-04 500km/h flight exceeded the commit budget: ${JSON.stringify(report.flightAttempts)}`);
+  assert.ok(flight.traced, 'SENTINEL-08b flight trace (thread CPU / GC attribution) was not captured');
+  assert.ok(flight.maxCommitCpuMs <= BUDGET.maxFlightCommitMs,
+    `SENTINEL-08b 500km/h 3-pass flight commit cost exceeded ${BUDGET.maxFlightCommitMs} ms: ${JSON.stringify(flight.legs)}`);
+  for (const [i, leg] of flight.legs.entries()) {
+    assert.ok(leg.meters >= BUDGET.minFlightLegMeters && leg.kmh >= 495,
+      `SENTINEL-08b flight leg ${i + 1} did not fly 500km/h over ${BUDGET.minFlightLegMeters} m: ${JSON.stringify(leg)}`);
+    assert.ok(leg.commits > 0, `SENTINEL-08b flight leg ${i + 1} exercised no streaming commits: ${JSON.stringify(leg)}`);
+    assert.ok(leg.p95CommitMs <= BUDGET.maxFlightCommitMs, `SENTINEL-08b flight leg ${i + 1} p95 commit ${leg.p95CommitMs} ms > ${BUDGET.maxFlightCommitMs} ms`);
+    assert.equal(leg.overCapMultiFrames, 0,
+      `SENTINEL-08b flight leg ${i + 1} batched commits past the ${BUDGET.maxFlightUploadBytes} B/frame upload cap: ${JSON.stringify(leg)}`);
+  }
+  assert.equal(flight.pendingDisposals, 0, 'SENTINEL-08b deferred GPU disposals leaked after flight settle');
   assert.ok(report.crossShotStats.near >= 4, `Cross-district shot() dropped near chunks: got ${report.crossShotStats.near}`);
   assert.ok(report.crossShotStats.terrainLoaded >= 1, `Cross-district shot() dropped terrain DEM tiles: got ${report.crossShotStats.terrainLoaded}`);
   assert.ok(typeof report.crossShotInfo?.ground === 'number', `Cross-district shot() invalid ground height: ${report.crossShotInfo?.ground}`);
@@ -1016,7 +1166,6 @@ try {
   assert.ok(report.whereGangnam.includes('강남구') && /동$/.test(report.whereGangnam), `SENTINEL-07 Gangnam HUD where invalid: ${report.whereGangnam}`);
   assert.ok(report.bigMapOpened && report.bigMapClosed, 'SENTINEL-07 big map toggle failed');
   assert.ok(report.vehCycleVisible && report.mobileVehSwitched && report.mobileQuestClickOk, 'T28 mobile touch controls/bindings check failed');
-
   console.log('[PASS] Headless Chromium WebGL + Web Worker Streaming:');
   console.log(`  bootMs:      ${report.bootMs} ms (budget <= ${BUDGET.maxBootMs} ms, shader prewarm: ${report.prewarm.prewarmMs} ms)`);
   console.log(`  drawCalls:   ${report.calls} (shot: ${report.callsShot}, avatar: ${report.callsAvatar}, campus: ${report.callsSeoultech}, lotte: ${report.callsLotte}) / target <= ${BUDGET.targetDrawCalls} / hard cap ${BUDGET.maxDrawCalls}`);
@@ -1026,8 +1175,10 @@ try {
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (spill ${report.hlodSnuCheck.spillMasked}, 0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (spill ${report.hlodCityCheck.spillMasked}, 0 violations)`);
-  console.log(`  flight500:   ${report.flightAttempts.map(({ maxCommitMs, overBudgetFrames, commits, skippedFastSigns }, i) =>
-    `pass ${i + 1}: maxCommitMs=${maxCommitMs}ms, overBudget=${overBudgetFrames}, commits=${commits}, skippedFastSigns=${skippedFastSigns}`).join(' | ')}`);
+  console.log(`  flight500:   ${report.flightAttempts.map((a, i) => `attempt ${i + 1}: ` + a.legs.map((l, j) =>
+    `leg${j + 1} ${l.meters}m@${l.kmh}km/h cpuMax=${l.maxCommitCpuMs}ms (wallMax=${l.maxCommitMs}ms, ${l.spikes.length} spikes: ` +
+    `${l.spikes.map(sp => `${sp.wallMs}->${sp.attributedMs}${sp.gcMs ? ' gc' + sp.gcMs : ''}`).join('/') || '-'}) p95=${l.p95CommitMs}ms ` +
+    `commits=${l.commits} upMax=${(l.maxUploadBytes / 1048576).toFixed(2)}MB deferred=${l.deferredByBytes} disposed=${l.disposedItems}`).join(', ')).join(' | ')}`);
   console.log(`  subwaySnap:  50 stations roadViolations=${report.subwayRoadViolations}, CityHall chunkViolations=${report.cityHallChunkRoadViolations}`);
   console.log(`  hud960x540:  0 overlaps, where=(${report.whereCityHall} / ${report.whereGangnam}), bigMap OK`);
   console.log(`  terrainDEM:  loaded=${report.stats.terrainLoaded}/${report.stats.terrainTotal} (cached=${report.stats.terrainCached}, commitQ=${report.stats.commitQueueLen})`);

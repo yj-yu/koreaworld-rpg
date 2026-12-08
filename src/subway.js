@@ -3,36 +3,16 @@
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_ORIGIN } from './districts.js';
+import { pointInPoly as pipFlat } from './streamer.js';
 
-export const SEOUL_METRO_LINES = {
-  '1': { id: '1', name: '1호선', color: '#0052A4' },
-  '2': { id: '2', name: '2호선', color: '#00A84D' },
-  '3': { id: '3', name: '3호선', color: '#EF7C1C' },
-  '4': { id: '4', name: '4호선', color: '#00A4E3' },
-  '5': { id: '5', name: '5호선', color: '#996CAC' },
-  '6': { id: '6', name: '6호선', color: '#CD7C2F' },
-  '7': { id: '7', name: '7호선', color: '#747F00' },
-  '8': { id: '8', name: '8호선', color: '#E6186C' },
-  '9': { id: '9', name: '9호선', color: '#BDB092' },
-  '신분당': { id: '신분당', name: '신분당선', color: '#D4003B' },
-};
+// [JS-DIET-3] 노선 메타·다이어그램 연결 순서는 public/data/subway-stations.json {stations, lines, routes}로 이전 — createSubwaySystem()이 주입
+export let SEOUL_METRO_LINES = {};
 
 // 서울 25개 자치구 전역을 커버하는 50개 핵심 역 (실제 WGS84 좌표 · 심도 m · 환승 노선)
 // [SENTINEL-08] 상수 테이블은 public/data/subway-stations.json으로 이전 — main.js ensureSubway()가 모듈 청크와 병렬로 받아 stationsRaw로 주입.
 
 // 노선별 다이어그램 연결 순서 (SVG 노선도 렌더링용)
-const LINE_ROUTES = {
-  '1': ['창동', '회기', '청량리', '종로3가', '시청', '서울역', '용산', '노량진', '가산디지털단지'],
-  '2': ['시청', '동대문역사문화공원', '왕십리', '성수', '건대입구', '잠실', '종합운동장', '삼성', '선릉', '강남', '교대', '사당', '서울대입구', '신림', '구로디지털단지', '영등포구청', '당산', '합정', '홍대입구', '신촌', '시청'],
-  '3': ['연신내', '불광', '독립문', '종로3가', '고속터미널', '교대', '양재'],
-  '4': ['창동', '노원', '수유', '길음', '성신여대입구', '동대문역사문화공원', '명동', '서울역', '용산', '사당'],
-  '5': ['김포공항', '목동', '영등포구청', '여의도', '광화문', '종로3가', '동대문역사문화공원', '왕십리', '천호', '올림픽공원'],
-  '6': ['연신내', '불광', '디지털미디어시티', '합정', '이태원', '태릉입구'],
-  '7': ['노원', '태릉입구', '중화', '어린이대공원', '건대입구', '고속터미널', '가산디지털단지'],
-  '8': ['천호', '잠실'],
-  '9': ['김포공항', '마곡나루', '당산', '여의도', '노량진', '고속터미널', '종합운동장', '올림픽공원'],
-  '신분당': ['강남', '양재'],
-};
+let LINE_ROUTES = {};
 
 const CHOSEONG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
 function toChoseong(str) {
@@ -77,92 +57,45 @@ function coloredBox(w, h, d, x, y, z, hex, rx = 0, ry = 0, rz = 0) {
   return g;
 }
 
-function buildCanopyGeometry() {
-  const parts = [
-    // 좌·우 화강암 연석 난간
-    coloredBox(0.26, 0.95, 5.6, -1.72, 0.48, 0, 0x94a3b8),
-    coloredBox(0.26, 0.95, 5.6, 1.72, 0.48, 0, 0x94a3b8),
-    coloredBox(3.70, 0.95, 0.26, 0, 0.48, 2.68, 0x94a3b8),
-    // 계단 내려가는 어두운 개구부 블록
-    coloredBox(3.16, 0.14, 5.2, 0, 0.08, 0.05, 0x0f172a),
-    // 서울교통공사 다크 차콜 철골 기둥 6개
-    coloredBox(0.14, 2.55, 0.14, -1.72, 1.28, -2.55, 0x1e293b),
-    coloredBox(0.14, 2.55, 0.14, 1.72, 1.28, -2.55, 0x1e293b),
-    coloredBox(0.14, 2.55, 0.14, -1.72, 1.28, 0.0, 0x1e293b),
-    coloredBox(0.14, 2.55, 0.14, 1.72, 1.28, 0.0, 0x1e293b),
-    coloredBox(0.14, 2.40, 0.14, -1.72, 1.20, 2.55, 0x1e293b),
-    coloredBox(0.14, 2.40, 0.14, 1.72, 1.20, 2.55, 0x1e293b),
-    // 아치형 유리 지붕 + 전면 역명 헤더 바
-    coloredBox(3.86, 0.16, 5.85, 0, 2.58, 0, 0x38bdf8),
-    coloredBox(3.96, 0.34, 0.22, 0, 2.52, -2.86, 0x0f172a),
-  ];
+function mergeBoxes(specs) {
+  const parts = specs.map(a => coloredBox(...a));
   const merged = mergeGeometries(parts, false);
   for (const p of parts) p.dispose();
   merged.computeBoundingSphere();
   return merged;
 }
 
-function buildTotemGeometry() {
-  // 흰색/그레이 혼합을 써서 InstancedMesh instanceColor(노선 고유색)가 선명히 곱해지도록 구성
-  const parts = [
-    coloredBox(0.22, 3.8, 0.22, 0, 1.9, 0, 0xdbeafe),
-    coloredBox(0.82, 0.82, 0.28, 0, 4.15, 0, 0xffffff),
-    coloredBox(0.92, 0.22, 0.32, 0, 3.55, 0, 0xffffff),
-  ];
-  const merged = mergeGeometries(parts, false);
-  for (const p of parts) p.dispose();
-  merged.computeBoundingSphere();
-  return merged;
-}
+const buildCanopyGeometry = () => mergeBoxes([
+  [0.26, 0.95, 5.6, -1.72, 0.48, 0, 0x94a3b8], [0.26, 0.95, 5.6, 1.72, 0.48, 0, 0x94a3b8], [3.7, 0.95, 0.26, 0, 0.48, 2.68, 0x94a3b8],
+  [3.16, 0.14, 5.2, 0, 0.08, 0.05, 0x0f172a],
+  ...[-2.55, 0, 2.55].flatMap((z, i) => [-1.72, 1.72].map(x => [0.14, i < 2 ? 2.55 : 2.4, 0.14, x, i < 2 ? 1.28 : 1.2, z, 0x1e293b])),
+  [3.86, 0.16, 5.85, 0, 2.58, 0, 0x38bdf8], [3.96, 0.34, 0.22, 0, 2.52, -2.86, 0x0f172a],
+]);
 
-function buildPlatformShellGeometry() {
-  const parts = [
-    // 지하 역사 바닥 및 궤도 도상 (폭 18m × 길이 48m)
-    coloredBox(18.0, 0.4, 48.0, 0, -0.2, 0, 0x0f172a),
-    coloredBox(18.0, 5.2, 0.35, -8.85, 2.6, 0, 0x1e293b), // 서측 벽 (낮은 단면 투시용 높이)
-    coloredBox(0.35, 3.2, 48.0, -8.85, 1.6, 0, 0x1e293b),
-    coloredBox(0.35, 3.2, 48.0, 8.85, 1.6, 0, 0x1e293b),
-    // 상·하행 레일 4줄
-    coloredBox(0.14, 0.14, 46.0, -5.8, 0.1, 0, 0x94a3b8),
-    coloredBox(0.14, 0.14, 46.0, -4.3, 0.1, 0, 0x94a3b8),
-    coloredBox(0.14, 0.14, 46.0, 4.3, 0.1, 0, 0x94a3b8),
-    coloredBox(0.14, 0.14, 46.0, 5.8, 0.1, 0, 0x94a3b8),
-    // 중앙 섬식 승강장 (폭 6.8m × 높이 1.1m × 길이 44m)
-    coloredBox(6.8, 1.1, 44.0, 0, 0.55, 0, 0xe2e8f0),
-    // 승강장 노란 안전 점자블록 2줄
-    coloredBox(0.28, 0.04, 43.2, -3.05, 1.12, 0, 0xfacc15),
-    coloredBox(0.28, 0.04, 43.2, 3.05, 1.12, 0, 0xfacc15),
-    // PSD 스크린도어 프레임 (좌·우)
-    coloredBox(0.12, 2.15, 42.0, -3.32, 2.18, 0, 0x7dd3fc),
-    coloredBox(0.12, 2.15, 42.0, 3.32, 2.18, 0, 0x7dd3fc),
-    // 중앙 대합실 계단 및 천장 조명 바
-    coloredBox(2.6, 4.5, 6.5, 0, 3.2, 12.0, 0xcbd5e1, -0.45, 0, 0),
-    coloredBox(1.2, 0.12, 38.0, 0, 4.6, 0, 0xfef3c7),
-  ];
-  const merged = mergeGeometries(parts, false);
-  for (const p of parts) p.dispose();
-  merged.computeBoundingSphere();
-  return merged;
-}
+const buildTotemGeometry = () => mergeBoxes([
+  [0.22, 3.8, 0.22, 0, 1.9, 0, 0xdbeafe], [0.82, 0.82, 0.28, 0, 4.15, 0, 0xffffff], [0.92, 0.22, 0.32, 0, 3.55, 0, 0xffffff],
+]);
 
-function buildSubwayTrainGeometry() {
-  const parts = [];
-  // 4량 편성 전동차 (총연장 약 31m, 각 차량 7.4m)
-  for (let car = 0; car < 4; car++) {
-    const cz = -11.7 + car * 7.8;
-    parts.push(coloredBox(2.75, 2.85, 7.45, 0, 1.65, cz, 0xe5e7eb)); // 스테인리스 차체
-    parts.push(coloredBox(2.81, 0.34, 7.47, 0, 1.85, cz, 0xffffff)); // 노선 띠 (재질/조명 틴트)
-    parts.push(coloredBox(2.83, 0.68, 5.80, 0, 2.15, cz, 0xfef9c3)); // 밝은 객실 창문
-    parts.push(coloredBox(2.40, 0.35, 6.80, 0, 0.32, cz, 0x1f2937)); // 대차 하부
-  }
-  // 전·후면 전조등
-  parts.push(coloredBox(1.9, 0.22, 0.12, 0, 1.25, -15.48, 0xffffff));
-  parts.push(coloredBox(1.9, 0.22, 0.12, 0, 1.25, 15.48, 0xff3b30));
-  const merged = mergeGeometries(parts, false);
-  for (const p of parts) p.dispose();
-  merged.computeBoundingSphere();
-  return merged;
-}
+const buildPlatformShellGeometry = () => mergeBoxes([
+  [18, 0.4, 48, 0, -0.2, 0, 0x0f172a], [18, 5.2, 0.35, -8.85, 2.6, 0, 0x1e293b],
+  [0.35, 3.2, 48, -8.85, 1.6, 0, 0x1e293b], [0.35, 3.2, 48, 8.85, 1.6, 0, 0x1e293b],
+  ...[-5.8, -4.3, 4.3, 5.8].map(x => [0.14, 0.14, 46, x, 0.1, 0, 0x94a3b8]),
+  [6.8, 1.1, 44, 0, 0.55, 0, 0xe2e8f0],
+  [-3.05, 3.05].map(x => [0.28, 0.04, 43.2, x, 1.12, 0, 0xfacc15]),
+  [-3.32, 3.32].map(x => [0.12, 2.15, 42, x, 2.18, 0, 0x7dd3fc]),
+  [2.6, 4.5, 6.5, 0, 3.2, 12, 0xcbd5e1, -0.45, 0, 0], [1.2, 0.12, 38, 0, 4.6, 0, 0xfef3c7],
+].flatMap(x => Array.isArray(x[0]) ? x : [x]));
+
+const buildSubwayTrainGeometry = () => mergeBoxes([
+  ...[0, 1, 2, 3].flatMap(c => {
+    const z = -11.7 + c * 7.8;
+    return [
+      [2.75, 2.85, 7.45, 0, 1.65, z, 0xe5e7eb], [2.81, 0.34, 7.47, 0, 1.85, z, 0xffffff],
+      [2.83, 0.68, 5.8, 0, 2.15, z, 0xfef9c3], [2.4, 0.35, 6.8, 0, 0.32, z, 0x1f2937],
+    ];
+  }),
+  [1.9, 0.22, 0.12, 0, 1.25, -15.48, 0xffffff], [1.9, 0.22, 0.12, 0, 1.25, 15.48, 0xff3b30],
+]);
 
 const _yAxis = new THREE.Vector3(0, 1, 0);
 
@@ -175,19 +108,11 @@ function ptSegInfo(px, pz, ax, az, bx, bz) {
   return { d: Math.hypot(px - cx, pz - cz), cx, cz, dx: dx / len, dz: dz / len };
 }
 
-function pipFlat(x, z, P) {
-  let c = false;
-  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
-    const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-9) + xi) c = !c;
-  }
-  return c;
-}
-
 export function createSubwaySystem({
   scene,
   origin = SEOUL_ORIGIN,
   heightAt,
+  sampleTerrainPair,
   mapRoads = null,
   streamer = null,
   onTeleport,
@@ -199,6 +124,12 @@ export function createSubwaySystem({
   root.name = 'seoul-metro-network';
   scene.add(root);
 
+  // stationsRaw: subway-stations.json {stations, lines, routes} (구형 배열도 허용)
+  if (!Array.isArray(stationsRaw)) {
+    SEOUL_METRO_LINES = stationsRaw.lines || {};
+    LINE_ROUTES = stationsRaw.routes || {};
+    stationsRaw = stationsRaw.stations || [];
+  }
   const stations = stationsRaw.map((s, index) => ({
     ...s,
     index,
@@ -422,6 +353,7 @@ export function createSubwaySystem({
     if (totemMesh.instanceColor) totemMesh.instanceColor.needsUpdate = true;
   }
 
+  const stationHeights = new Float64Array(4);
   function refreshHeights() {
     let changed = false;
     for (let i = 0; i < stations.length; i++) {
@@ -435,8 +367,15 @@ export function createSubwaySystem({
           resnapped = true;
         }
       }
-      const ny = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
-      const nty = heightAt ? heightAt(st.totemX, st.totemZ) : st.totemY;
+      if (sampleTerrainPair) {
+        stationHeights[0] = st.exitX; stationHeights[1] = st.exitZ;
+        stationHeights[2] = st.totemX; stationHeights[3] = st.totemZ;
+        sampleTerrainPair(stationHeights);
+      } else {
+        stationHeights[0] = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
+        stationHeights[1] = heightAt ? heightAt(st.totemX, st.totemZ) : st.totemY;
+      }
+      const ny = stationHeights[0], nty = stationHeights[1];
       if (resnapped || Math.abs(ny - st.y) > 0.04 || Math.abs(nty - st.totemY) > 0.04) {
         st.y = ny;
         st.totemY = nty;
@@ -494,14 +433,8 @@ export function createSubwaySystem({
     depthWrite: false,
   });
   // 양면 배너 뒷면 좌우 반전 방지 (SENTINEL-12): 뒷면(!gl_FrontFacing)에서 U 반전 샘플링, Draw Call 증가 0
-  bannerMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#ifdef USE_MAP
-        vec2 bannerUv = gl_FrontFacing ? vMapUv : vec2(1.0 - vMapUv.x, vMapUv.y);
-        diffuseColor *= texture2D( map, bannerUv );
-      #endif`
-    );
+  bannerMat.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor*=texture2D(map,gl_FrontFacing?vMapUv:vec2(1.-vMapUv.x,vMapUv.y));\n#endif');
   };
   bannerMat.customProgramCacheKey = () => 'subway-banner-unmirror';
   const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
@@ -598,63 +531,7 @@ export function createSubwaySystem({
 
   // ── 동적 UI (인접 프롬프트 배지 + 인터랙티브 서울 지하철 노선도 모달) ──
   const styleEl = document.createElement('style');
-  styleEl.textContent = `
-    #seoul-metro-prompt {
-      position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
-      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
-      background: rgba(10, 16, 28, 0.88); color: #f8fafc;
-      border: 1.5px solid rgba(56, 189, 248, 0.55); backdrop-filter: blur(10px);
-      box-shadow: 0 6px 24px rgba(0,0,0,0.45); z-index: 7; display: none; cursor: pointer;
-      white-space: nowrap; max-width: calc(100vw - 440px); overflow: hidden; text-overflow: ellipsis;
-    }
-    @media (max-height: 640px), (max-width: 1100px) {
-      #seoul-metro-prompt { bottom: 86px; font-size: 12px; padding: 6px 13px; max-width: calc(100vw - 380px); }
-    }
-    #seoul-metro-modal {
-      position: fixed; inset: 0; background: rgba(6, 10, 18, 0.84);
-      backdrop-filter: blur(10px); z-index: 12; display: none;
-      align-items: center; justify-content: center; padding: 18px;
-    }
-    .sm-card {
-      width: min(1040px, 95vw); max-height: 88vh; display: flex; flex-direction: column;
-      background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(148, 163, 184, 0.24);
-      border-radius: 18px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.65);
-    }
-    .sm-head {
-      padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid rgba(148,163,184,0.16); gap: 10px; flex-wrap: wrap;
-    }
-    .sm-title { font-size: 17px; font-weight: 800; color: #f8fafc; }
-    .sm-lines {
-      padding: 10px 18px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
-      border-bottom: 1px solid rgba(148,163,184,0.14); background: rgba(9, 14, 26, 0.55);
-    }
-    .sm-pill {
-      all: unset; cursor: pointer; padding: 4px 11px; border-radius: 999px;
-      font-size: 12px; font-weight: 800; color: #fff; opacity: 0.78; transition: transform .12s, opacity .12s;
-    }
-    .sm-pill:hover, .sm-pill.on { opacity: 1; transform: translateY(-1px); box-shadow: 0 0 0 2px #fff; }
-    .sm-search {
-      margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(15,23,42,0.9); color: #fff; font-size: 13px; min-width: 210px; outline: none;
-    }
-    .sm-body { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 380px; overflow: hidden; }
-    @media (max-width: 820px) { .sm-body { grid-template-columns: 1fr; } }
-    .sm-svg-wrap { padding: 12px; background: #090e1a; display: flex; align-items: center; justify-content: center; border-right: 1px solid rgba(148,163,184,0.14); }
-    .sm-list { overflow-y: auto; max-height: 62vh; padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; }
-    .sm-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 9px 12px; border-radius: 10px; background: rgba(30, 41, 59, 0.65);
-      border: 1px solid rgba(148,163,184,0.14);
-    }
-    .sm-row:hover { background: rgba(51, 65, 85, 0.8); }
-    .sm-btn {
-      all: unset; cursor: pointer; padding: 5px 11px; border-radius: 7px;
-      font-size: 12px; font-weight: 700; background: #2563eb; color: #fff; white-space: nowrap;
-    }
-    .sm-btn.sub { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; }
-    .sm-btn:hover { filter: brightness(1.12); }
-  `;
+  styleEl.textContent = '#seoul-metro-prompt{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;background:rgba(10,16,28,.88);color:#f8fafc;border:1.5px solid rgba(56,189,248,.55);backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:7;display:none;cursor:pointer;white-space:nowrap;max-width:calc(100vw - 440px);overflow:hidden;text-overflow:ellipsis}@media(max-height:640px),(max-width:1100px){#seoul-metro-prompt{bottom:86px;font-size:12px;padding:6px 13px;max-width:calc(100vw - 380px)}}#seoul-metro-modal{position:fixed;inset:0;background:rgba(6,10,18,.84);backdrop-filter:blur(10px);z-index:12;display:none;align-items:center;justify-content:center;padding:18px}.sm-card{width:min(1040px,95vw);max-height:88vh;display:flex;flex-direction:column;background:rgba(15,23,42,.95);border:1px solid rgba(148,163,184,.24);border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.65)}.sm-head{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,.16);gap:10px;flex-wrap:wrap}.sm-title{font-size:17px;font-weight:800;color:#f8fafc}.sm-lines{padding:10px 18px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-bottom:1px solid rgba(148,163,184,.14);background:rgba(9,14,26,.55)}.sm-pill{all:unset;cursor:pointer;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;opacity:.78;transition:transform .12s,opacity .12s}.sm-pill:hover,.sm-pill.on{opacity:1;transform:translateY(-1px);box-shadow:0 0 0 2px #fff}.sm-search{margin-left:auto;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(15,23,42,.9);color:#fff;font-size:13px;min-width:210px;outline:none}.sm-body{display:grid;grid-template-columns:1.15fr 1fr;min-height:380px;overflow:hidden}@media(max-width:820px){.sm-body{grid-template-columns:1fr}}.sm-svg-wrap{padding:12px;background:#090e1a;display:flex;align-items:center;justify-content:center;border-right:1px solid rgba(148,163,184,.14)}.sm-list{overflow-y:auto;max-height:62vh;padding:10px 14px;display:flex;flex-direction:column;gap:7px}.sm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:10px;background:rgba(30,41,59,.65);border:1px solid rgba(148,163,184,.14)}.sm-row:hover{background:rgba(51,65,85,.8)}.sm-btn{all:unset;cursor:pointer;padding:5px 11px;border-radius:7px;font-size:12px;font-weight:700;background:#2563eb;color:#fff;white-space:nowrap}.sm-btn.sub{background:rgba(148,163,184,.22);color:#e2e8f0}.sm-btn:hover{filter:brightness(1.12)}';
   document.head.appendChild(styleEl);
 
   const promptEl = document.createElement('div');
@@ -666,25 +543,7 @@ export function createSubwaySystem({
 
   const modalEl = document.createElement('div');
   modalEl.id = 'seoul-metro-modal';
-  modalEl.innerHTML = `
-    <div class="sm-card">
-      <div class="sm-head">
-        <div>
-          <div class="sm-title">🚇 서울 도시철도 1~9호선 · 신분당선 광역 환승망</div>
-          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">서울 25개 자치구 전역 50개 핵심역 빠른 열차 이동 및 S-Map 지하 승강장 투시</div>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button class="sm-btn sub" id="sm-cutaway-btn">🔍 현재역 승강장 투시</button>
-          <button class="sm-btn sub" id="sm-close-btn">✕ 닫기 (U / Esc)</button>
-        </div>
-      </div>
-      <div class="sm-lines" id="sm-lines"></div>
-      <div class="sm-body">
-        <div class="sm-svg-wrap"><svg id="sm-svg" viewBox="0 0 560 440" style="width:100%;max-height:56vh;"></svg></div>
-        <div class="sm-list" id="sm-list"></div>
-      </div>
-    </div>
-  `;
+  modalEl.innerHTML = '<div class="sm-card"><div class="sm-head"><div><div class="sm-title">🚇 서울 도시철도 1~9호선 · 신분당선 광역 환승망</div><div style="font-size:12px;color:#94a3b8;margin-top:2px;">서울 25개 자치구 전역 50개 핵심역 빠른 열차 이동 및 S-Map 지하 승강장 투시</div></div><div style="display:flex;gap:8px;"><button class="sm-btn sub" id="sm-cutaway-btn">🔍 현재역 승강장 투시</button><button class="sm-btn sub" id="sm-close-btn">✕ 닫기 (U / Esc)</button></div></div><div class="sm-lines" id="sm-lines"></div><div class="sm-body"><div class="sm-svg-wrap"><svg id="sm-svg" viewBox="0 0 560 440" style="width:100%;max-height:56vh;"></svg></div><div class="sm-list" id="sm-list"></div></div></div>';
   document.body.appendChild(modalEl);
 
   const linesBar = modalEl.querySelector('#sm-lines');

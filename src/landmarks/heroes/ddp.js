@@ -11,7 +11,7 @@ export function buildDdp(A) {
   }, 0xd8dfe6, (u, v) => {
     const edge = Math.min(1, u * u * 3.6 + v * v * 3.6);
     return 11.5 - edge * 8.2;
-  });
+  }, true);
   // 동측 살림터 유선형 알루미늄 셸
   A.curvedShell('metal', 28, 2.2, 8, 58, 40, 11, 28, 20, ry, (u, v) => {
     const r2 = Math.min(1, u * u * 3.2 + v * v * 3.5);
@@ -19,11 +19,11 @@ export function buildDdp(A) {
   }, 0xcfd7e0, (u, v) => {
     const edge = Math.min(1, u * u * 3.6 + v * v * 3.6);
     return 10.5 - edge * 7.5;
-  });
+  }, true);
   // 중앙 배움터 연결 캔틸레버 브리지 셸 + 리세스 리본 유리창
   A.curvedShell('metal', 2, 9.5, 1, 44, 24, 4.5, 20, 12, ry, (u, v) => {
     return (1 - Math.min(1, v * v * 3.4)) * 7.5 + Math.sin(u * 3.2) * 1.4;
-  }, 0xe0e6ec, (_u, v) => 4.2 - Math.min(1, v * v * 3.4) * 2.4);
+  }, 0xe0e6ec, (_u, v) => 4.2 - Math.min(1, v * v * 3.4) * 2.4, true);
   A.box('glass', 2, 2.5, 2, 76, 8.2, 24, ry, 0x6286a8, 3.0, 3.6);
   A.box('dark', -24, 1.5, 12, 34, 4.6, 5.5, ry, 0x1b222c);
   // 유선형 야간 LED 코브 라이트 (언더컷 처마·광장 곡선 띠에 밀착)

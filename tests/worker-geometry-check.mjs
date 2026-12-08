@@ -57,9 +57,9 @@ const r2 = v => Math.round(v * 100) / 100;
 async function createChecker(workerPath, sigFilter) {
   const workerDir = path.dirname(workerPath);
   // 디코더는 워커와 같은 폴더의 chunk-format.js(그 브랜치 버전)를 쓴다
-  const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE } = await import(pathToFileURL(path.join(workerDir, 'chunk-format.js')).href);
+  const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, ROOF_PALETTE } = await import(pathToFileURL(path.join(workerDir, 'chunk-format.js')).href);
   let lastMsg = null;
-  globalThis.self = { postMessage: m => { lastMsg = m; } };
+  globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(workerPath).href } }; // [BLDG-A5bv] 병합: main 워커 init이 self.location 기준 데이터 fetch(노드 file: fetch 실패는 워커가 무시)
   await import(pathToFileURL(workerPath).href);
   const send = msg => { lastMsg = null; self.onmessage({ data: msg }); return lastMsg; };
 
@@ -67,8 +67,8 @@ async function createChecker(workerPath, sigFilter) {
   const ab = file => { const b = fs.readFileSync(file); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const ovFile = path.join(ROOT, 'public', manifest.terrain?.overview || 'chunks/terrain_overview.bin');
   const ovBuf = fs.existsSync(ovFile) ? ab(ovFile) : null;
-  send({ type: 'init', grid: manifest.grid, overviewBuf: ovBuf ? ovBuf.slice(0) : undefined });
   const OV = ovBuf ? decodeTerrainOverview(ovBuf) : null;
+  send({ type: 'init', grid: manifest.grid, overview: OV, roofPalette: ROOF_PALETTE }); // [BLDG-A5bv] 병합: main JS-DIET-W 계약(개요는 메인이 디코드해 전달, 옥상 팔레트도 init으로)
   const tileTpl = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const tileCache = new Map(); // 같은 1000m DEM 타일(청크 2×2)을 다시 읽고 디코딩하지 않게
 
@@ -157,7 +157,7 @@ async function createChecker(workerPath, sigFilter) {
     const heightAt = tc.heightAt;
 
     // 건물 풋프린트만: 물탱크(tank)·충돌 전용 보조 항목(bx/bz로 소속 건물을 가리키는 항목, 예: [BLDG-C3] 파라펫 띠)은 제외
-    const blds = (res.coll || []).filter(c => !c.tank && c.bx === undefined && c.pts && c.pts.length >= 6);
+    const blds = (res.coll || []).filter(c => !c.tank && !c.ledge && c.bx === undefined && c.pts && c.pts.length >= 6); // [BLDG-A5bv] 병합: FUN-10 디딤판 제외(가드 값 무변경)
     const bAt = gridIndex(blds, c => [c.x0, c.z0, c.x1, c.z1]);
     const roads = [];
     for (const r of ch.roads) {

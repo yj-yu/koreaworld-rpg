@@ -1,0 +1,4486 @@
+{
+  "version": 1,
+  "total": 658099,
+  "eligible": 658099,
+  "fills": 0,
+  "invalid": 0,
+  "selectedK": 20,
+  "features": [
+    "logHeight",
+    "logArea",
+    "logAspect",
+    "rectangularity",
+    "logVertices"
+  ],
+  "means": [
+    2.216100720749891,
+    4.617727401332016,
+    0.40994181935042545,
+    0.8913565353731473,
+    1.8415497462960237
+  ],
+  "deviations": [
+    0.5397689421421958,
+    0.838103404425842,
+    0.34373646294171595,
+    0.10468842247134723,
+    0.466123617107474
+  ],
+  "floorHeightMByKind": [
+    3.5,
+    3,
+    3,
+    3.5,
+    3.5,
+    3.5,
+    4.5,
+    3.5
+  ],
+  "dimensionTolerance": 0.15,
+  "rectangularityTolerance": 0.1,
+  "parametricRule": {
+    "minRectangularity": 0.85,
+    "maxVertices": 6
+  },
+  "parametricCandidateCount": 351364,
+  "parametricPercentOfAll": 53.39,
+  "instanceData": {
+    "version": 1,
+    "path": "data/arch-inst/{tx}_{tz}.bin",
+    "files": 2624,
+    "records": 220127,
+    "headerBytes": 48,
+    "recordBytes": 28,
+    "bytes": 6289508
+  },
+  "safetyAudit": {
+    "checked": 351364,
+    "excluded": 131237,
+    "shrunk": 0,
+    "accepted": 220127,
+    "excludedByReason": {
+      "road": 101234,
+      "landmark": 1,
+      "building": 30002
+    }
+  },
+  "styleBasis": "designPriorByKindAndMedianFloorsNotMeasured",
+  "candidates": [
+    {
+      "k": 16,
+      "allocation": [
+        2,
+        6,
+        4,
+        1,
+        1,
+        1,
+        1
+      ],
+      "inertia": 2.299922,
+      "silhouette": 0.19669,
+      "elbow": 0
+    },
+    {
+      "k": 17,
+      "allocation": [
+        2,
+        7,
+        4,
+        1,
+        1,
+        1,
+        1
+      ],
+      "inertia": 2.20901,
+      "silhouette": 0.20932,
+      "elbow": 0.058678
+    },
+    {
+      "k": 18,
+      "allocation": [
+        3,
+        7,
+        4,
+        1,
+        1,
+        1,
+        1
+      ],
+      "inertia": 2.127452,
+      "silhouette": 0.209548,
+      "elbow": 0.104887
+    },
+    {
+      "k": 19,
+      "allocation": [
+        3,
+        7,
+        5,
+        1,
+        1,
+        1,
+        1
+      ],
+      "inertia": 2.068121,
+      "silhouette": 0.206347,
+      "elbow": 0.121471
+    },
+    {
+      "k": 20,
+      "allocation": [
+        3,
+        8,
+        5,
+        1,
+        1,
+        1,
+        1
+      ],
+      "inertia": 2.008791,
+      "silhouette": 0.199027,
+      "elbow": 0.138053
+    },
+    {
+      "k": 21,
+      "allocation": [
+        3,
+        9,
+        5,
+        1,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.959164,
+      "silhouette": 0.186424,
+      "elbow": 0.141701
+    },
+    {
+      "k": 22,
+      "allocation": [
+        3,
+        9,
+        5,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.913194,
+      "silhouette": 0.189894,
+      "elbow": 0.140476
+    },
+    {
+      "k": 23,
+      "allocation": [
+        3,
+        9,
+        6,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.869906,
+      "silhouette": 0.183947,
+      "elbow": 0.135674
+    },
+    {
+      "k": 24,
+      "allocation": [
+        3,
+        10,
+        6,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.827106,
+      "silhouette": 0.188841,
+      "elbow": 0.130223
+    },
+    {
+      "k": 25,
+      "allocation": [
+        3,
+        11,
+        6,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.781503,
+      "silhouette": 0.186256,
+      "elbow": 0.128508
+    },
+    {
+      "k": 26,
+      "allocation": [
+        4,
+        11,
+        6,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.739311,
+      "silhouette": 0.185242,
+      "elbow": 0.122246
+    },
+    {
+      "k": 27,
+      "allocation": [
+        4,
+        12,
+        6,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.699243,
+      "silhouette": 0.185615,
+      "elbow": 0.113153
+    },
+    {
+      "k": 28,
+      "allocation": [
+        4,
+        13,
+        6,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.663668,
+      "silhouette": 0.192393,
+      "elbow": 0.098072
+    },
+    {
+      "k": 29,
+      "allocation": [
+        4,
+        13,
+        7,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.632157,
+      "silhouette": 0.19268,
+      "elbow": 0.077573
+    },
+    {
+      "k": 30,
+      "allocation": [
+        5,
+        13,
+        7,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.603177,
+      "silhouette": 0.191357,
+      "elbow": 0.053702
+    },
+    {
+      "k": 31,
+      "allocation": [
+        5,
+        14,
+        7,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.576151,
+      "silhouette": 0.193382,
+      "elbow": 0.027225
+    },
+    {
+      "k": 32,
+      "allocation": [
+        5,
+        15,
+        7,
+        2,
+        1,
+        1,
+        1
+      ],
+      "inertia": 1.549686,
+      "silhouette": 0.196485,
+      "elbow": 0
+    }
+  ],
+  "allocationKinds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "coverage": [
+    {
+      "n": 5,
+      "assigned": 368609,
+      "assignedPercent": 56.01,
+      "dimensions": 65667,
+      "dimensionPercent": 9.98,
+      "possible": 63425,
+      "possiblePercent": 9.64,
+      "parametric": 185004,
+      "parametricPercent": 28.11
+    },
+    {
+      "n": 10,
+      "assigned": 553449,
+      "assignedPercent": 84.1,
+      "dimensions": 97269,
+      "dimensionPercent": 14.78,
+      "possible": 90990,
+      "possiblePercent": 13.83,
+      "parametric": 323578,
+      "parametricPercent": 49.17
+    },
+    {
+      "n": 16,
+      "assigned": 637694,
+      "assignedPercent": 96.9,
+      "dimensions": 101138,
+      "dimensionPercent": 15.37,
+      "possible": 94130,
+      "possiblePercent": 14.3,
+      "parametric": 342721,
+      "parametricPercent": 52.08
+    },
+    {
+      "n": 20,
+      "assigned": 658099,
+      "assignedPercent": 100,
+      "dimensions": 101462,
+      "dimensionPercent": 15.42,
+      "possible": 94359,
+      "possiblePercent": 14.34,
+      "parametric": 351364,
+      "parametricPercent": 53.39
+    }
+  ],
+  "proposalCoverage": {
+    "residual": 437972,
+    "clustered": 437972,
+    "estimatedAdditional": 165773,
+    "additionalPercentagePoints": 25.19,
+    "residualPercent": 37.85,
+    "projectedCount": 385900,
+    "projectedPercent": 58.64,
+    "minIoU": 0.8,
+    "scales": [
+      1,
+      0.975,
+      0.95,
+      0.925,
+      0.9
+    ],
+    "districts": {
+      "관악구": {
+        "total": 34934,
+        "active": 13660,
+        "estimatedAdditional": 10195,
+        "residual": 21274,
+        "activePercent": 39.1,
+        "additionalPercentagePoints": 29.18,
+        "projectedPercent": 68.29
+      },
+      "강남구": {
+        "total": 28056,
+        "active": 11796,
+        "estimatedAdditional": 8615,
+        "residual": 16260,
+        "activePercent": 42.04,
+        "additionalPercentagePoints": 30.71,
+        "projectedPercent": 72.75
+      },
+      "서초구": {
+        "total": 23791,
+        "active": 9656,
+        "estimatedAdditional": 6797,
+        "residual": 14135,
+        "activePercent": 40.59,
+        "additionalPercentagePoints": 28.57,
+        "projectedPercent": 69.16
+      },
+      "송파구": {
+        "total": 26873,
+        "active": 12061,
+        "estimatedAdditional": 5702,
+        "residual": 14812,
+        "activePercent": 44.88,
+        "additionalPercentagePoints": 21.22,
+        "projectedPercent": 66.1
+      },
+      "영등포구": {
+        "total": 26628,
+        "active": 8362,
+        "estimatedAdditional": 6794,
+        "residual": 18266,
+        "activePercent": 31.4,
+        "additionalPercentagePoints": 25.51,
+        "projectedPercent": 56.92
+      },
+      "용산구": {
+        "total": 27003,
+        "active": 8321,
+        "estimatedAdditional": 6734,
+        "residual": 18682,
+        "activePercent": 30.82,
+        "additionalPercentagePoints": 24.94,
+        "projectedPercent": 55.75
+      },
+      "종로구": {
+        "total": 28099,
+        "active": 8995,
+        "estimatedAdditional": 6784,
+        "residual": 19104,
+        "activePercent": 32.01,
+        "additionalPercentagePoints": 24.14,
+        "projectedPercent": 56.16
+      },
+      "중구": {
+        "total": 18869,
+        "active": 3802,
+        "estimatedAdditional": 4696,
+        "residual": 15067,
+        "activePercent": 20.15,
+        "additionalPercentagePoints": 24.89,
+        "projectedPercent": 45.04
+      },
+      "마포구": {
+        "total": 27331,
+        "active": 9773,
+        "estimatedAdditional": 6864,
+        "residual": 17558,
+        "activePercent": 35.76,
+        "additionalPercentagePoints": 25.11,
+        "projectedPercent": 60.87
+      },
+      "성동구": {
+        "total": 23061,
+        "active": 8255,
+        "estimatedAdditional": 4070,
+        "residual": 14806,
+        "activePercent": 35.8,
+        "additionalPercentagePoints": 17.65,
+        "projectedPercent": 53.45
+      },
+      "동작구": {
+        "total": 28700,
+        "active": 8543,
+        "estimatedAdditional": 10919,
+        "residual": 20157,
+        "activePercent": 29.77,
+        "additionalPercentagePoints": 38.05,
+        "projectedPercent": 67.81
+      },
+      "광진구": {
+        "total": 26193,
+        "active": 6681,
+        "estimatedAdditional": 8585,
+        "residual": 19512,
+        "activePercent": 25.51,
+        "additionalPercentagePoints": 32.78,
+        "projectedPercent": 58.28
+      },
+      "동대문구": {
+        "total": 35379,
+        "active": 11814,
+        "estimatedAdditional": 6767,
+        "residual": 23565,
+        "activePercent": 33.39,
+        "additionalPercentagePoints": 19.13,
+        "projectedPercent": 52.52
+      },
+      "노원구": {
+        "total": 18832,
+        "active": 6686,
+        "estimatedAdditional": 3625,
+        "residual": 12146,
+        "activePercent": 35.5,
+        "additionalPercentagePoints": 19.25,
+        "projectedPercent": 54.75
+      },
+      "서대문구": {
+        "total": 25803,
+        "active": 5795,
+        "estimatedAdditional": 7112,
+        "residual": 20008,
+        "activePercent": 22.46,
+        "additionalPercentagePoints": 27.56,
+        "projectedPercent": 50.02
+      },
+      "성북구": {
+        "total": 38216,
+        "active": 11596,
+        "estimatedAdditional": 7511,
+        "residual": 26620,
+        "activePercent": 30.34,
+        "additionalPercentagePoints": 19.65,
+        "projectedPercent": 50
+      },
+      "강서구": {
+        "total": 29545,
+        "active": 11947,
+        "estimatedAdditional": 8479,
+        "residual": 17598,
+        "activePercent": 40.44,
+        "additionalPercentagePoints": 28.7,
+        "projectedPercent": 69.14
+      },
+      "구로구": {
+        "total": 24318,
+        "active": 8078,
+        "estimatedAdditional": 5927,
+        "residual": 16240,
+        "activePercent": 33.22,
+        "additionalPercentagePoints": 24.37,
+        "projectedPercent": 57.59
+      },
+      "금천구": {
+        "total": 16048,
+        "active": 4492,
+        "estimatedAdditional": 5311,
+        "residual": 11556,
+        "activePercent": 27.99,
+        "additionalPercentagePoints": 33.09,
+        "projectedPercent": 61.09
+      },
+      "양천구": {
+        "total": 19554,
+        "active": 7254,
+        "estimatedAdditional": 6001,
+        "residual": 12300,
+        "activePercent": 37.1,
+        "additionalPercentagePoints": 30.69,
+        "projectedPercent": 67.79
+      },
+      "은평구": {
+        "total": 32624,
+        "active": 8984,
+        "estimatedAdditional": 8441,
+        "residual": 23640,
+        "activePercent": 27.54,
+        "additionalPercentagePoints": 25.87,
+        "projectedPercent": 53.41
+      },
+      "강북구": {
+        "total": 28880,
+        "active": 7076,
+        "estimatedAdditional": 5245,
+        "residual": 21804,
+        "activePercent": 24.5,
+        "additionalPercentagePoints": 18.16,
+        "projectedPercent": 42.66
+      },
+      "도봉구": {
+        "total": 18015,
+        "active": 6145,
+        "estimatedAdditional": 3758,
+        "residual": 11870,
+        "activePercent": 34.11,
+        "additionalPercentagePoints": 20.86,
+        "projectedPercent": 54.97
+      },
+      "중랑구": {
+        "total": 30138,
+        "active": 12574,
+        "estimatedAdditional": 6250,
+        "residual": 17564,
+        "activePercent": 41.72,
+        "additionalPercentagePoints": 20.74,
+        "projectedPercent": 62.46
+      },
+      "강동구": {
+        "total": 21209,
+        "active": 7781,
+        "estimatedAdditional": 4591,
+        "residual": 13428,
+        "activePercent": 36.69,
+        "additionalPercentagePoints": 21.65,
+        "projectedPercent": 58.33
+      }
+    }
+  },
+  "archetypes": [
+    {
+      "id": 1,
+      "name": "직사각형 저층 주거 3층형",
+      "kind": 2,
+      "count": 135403,
+      "percentOfAll": 20.57,
+      "stats": {
+        "w": {
+          "p10": 9.188,
+          "p50": 11.367,
+          "p90": 14.216
+        },
+        "d": {
+          "p10": 7.227,
+          "p50": 9.094,
+          "p90": 11.189
+        },
+        "h": {
+          "p10": 7,
+          "p50": 7.5,
+          "p90": 11.7
+        },
+        "area": {
+          "p10": 62.966,
+          "p50": 93.187,
+          "p90": 135.888
+        },
+        "rectangularity": {
+          "p10": 0.837,
+          "p50": 0.908,
+          "p90": 0.957
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 7,
+          "p90": 9
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 4
+        }
+      },
+      "districts": {
+        "서대문구": 5980,
+        "은평구": 7595,
+        "마포구": 4453,
+        "영등포구": 6131,
+        "동작구": 8564,
+        "관악구": 10402,
+        "금천구": 5500,
+        "구로구": 6009,
+        "양천구": 4771,
+        "강서구": 5934,
+        "종로구": 3287,
+        "중구": 1956,
+        "용산구": 4738,
+        "성북구": 5721,
+        "서초구": 3613,
+        "성동구": 3879,
+        "강북구": 6301,
+        "도봉구": 3539,
+        "동대문구": 5566,
+        "강남구": 3372,
+        "노원구": 2229,
+        "광진구": 8967,
+        "중랑구": 7301,
+        "송파구": 4133,
+        "강동구": 5462
+      },
+      "dimensionMatches": 42467,
+      "replacementCandidates": 41362,
+      "parametricCandidates": 54007,
+      "parametricPercentOfArchetype": 39.89,
+      "parametricPercentOfAll": 8.21,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.4822539,
+          "lon": 126.9622357,
+          "district": "관악구",
+          "chunk": "c_-3_18.bin",
+          "index": 48
+        },
+        {
+          "lat": 37.4868441,
+          "lon": 126.9201305,
+          "district": "관악구",
+          "chunk": "c_-11_17.bin",
+          "index": 203
+        },
+        {
+          "lat": 37.5610341,
+          "lon": 126.9503158,
+          "district": "서대문구",
+          "chunk": "c_-5_1.bin",
+          "index": 118
+        },
+        {
+          "lat": 37.4672074,
+          "lon": 126.9070212,
+          "district": "금천구",
+          "chunk": "c_-13_22.bin",
+          "index": 20
+        },
+        {
+          "lat": 37.5074644,
+          "lon": 126.9217597,
+          "district": "영등포구",
+          "chunk": "c_-10_13.bin",
+          "index": 72
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "직사각형 저층 주거 3층형",
+      "kind": 2,
+      "count": 91706,
+      "percentOfAll": 13.93,
+      "stats": {
+        "w": {
+          "p10": 9.101,
+          "p50": 11.72,
+          "p90": 15.524
+        },
+        "d": {
+          "p10": 6.935,
+          "p50": 8.761,
+          "p90": 11.395
+        },
+        "h": {
+          "p10": 7,
+          "p50": 9.5,
+          "p90": 14
+        },
+        "area": {
+          "p10": 64.115,
+          "p50": 99.197,
+          "p90": 165.188
+        },
+        "rectangularity": {
+          "p10": 0.941,
+          "p50": 0.975,
+          "p90": 0.993
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 4,
+          "p90": 5
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 5
+        }
+      },
+      "districts": {
+        "서대문구": 2602,
+        "은평구": 4793,
+        "마포구": 3956,
+        "영등포구": 2735,
+        "동작구": 2868,
+        "관악구": 5860,
+        "금천구": 1472,
+        "구로구": 2997,
+        "양천구": 3297,
+        "강서구": 4460,
+        "종로구": 2134,
+        "중구": 1068,
+        "강북구": 5261,
+        "용산구": 2265,
+        "성북구": 5331,
+        "서초구": 3068,
+        "성동구": 3011,
+        "도봉구": 3518,
+        "동대문구": 4773,
+        "강남구": 3904,
+        "노원구": 1900,
+        "광진구": 3655,
+        "중랑구": 6375,
+        "송파구": 6455,
+        "강동구": 3948
+      },
+      "dimensionMatches": 11240,
+      "replacementCandidates": 11107,
+      "parametricCandidates": 91358,
+      "parametricPercentOfArchetype": 99.62,
+      "parametricPercentOfAll": 13.88,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.638485,
+          "lon": 127.0352239,
+          "district": "도봉구",
+          "chunk": "c_10_-16.bin",
+          "index": 960
+        },
+        {
+          "lat": 37.5694653,
+          "lon": 126.9324399,
+          "district": "서대문구",
+          "chunk": "c_-9_-1.bin",
+          "index": 20
+        },
+        {
+          "lat": 37.6632796,
+          "lon": 127.0376159,
+          "district": "도봉구",
+          "chunk": "c_10_-22.bin",
+          "index": 484
+        },
+        {
+          "lat": 37.6666106,
+          "lon": 127.0365241,
+          "district": "도봉구",
+          "chunk": "c_10_-23.bin",
+          "index": 394
+        },
+        {
+          "lat": 37.5810336,
+          "lon": 127.0877953,
+          "district": "중랑구",
+          "chunk": "c_19_-4.bin",
+          "index": 954
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "직사각형 상업·미분류 4층형",
+      "kind": 3,
+      "count": 53976,
+      "percentOfAll": 8.2,
+      "stats": {
+        "w": {
+          "p10": 10.155,
+          "p50": 13.79,
+          "p90": 20.281
+        },
+        "d": {
+          "p10": 7.543,
+          "p50": 10.14,
+          "p90": 14.682
+        },
+        "h": {
+          "p10": 10.5,
+          "p50": 14,
+          "p90": 20.8
+        },
+        "area": {
+          "p10": 76.845,
+          "p50": 130.598,
+          "p90": 267.839
+        },
+        "rectangularity": {
+          "p10": 0.881,
+          "p50": 0.956,
+          "p90": 0.989
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 5,
+          "p90": 8
+        },
+        "floors": {
+          "p10": 3,
+          "p50": 4,
+          "p90": 6
+        }
+      },
+      "districts": {
+        "서대문구": 1487,
+        "은평구": 1862,
+        "마포구": 3272,
+        "영등포구": 2600,
+        "동작구": 1417,
+        "관악구": 3349,
+        "금천구": 967,
+        "구로구": 1294,
+        "양천구": 1416,
+        "강서구": 2002,
+        "종로구": 2064,
+        "중구": 1997,
+        "용산구": 1418,
+        "성북구": 2225,
+        "서초구": 3341,
+        "성동구": 1759,
+        "강북구": 1643,
+        "도봉구": 1164,
+        "동대문구": 2696,
+        "강남구": 5725,
+        "노원구": 1079,
+        "광진구": 2222,
+        "중랑구": 2176,
+        "송파구": 3029,
+        "강동구": 1772
+      },
+      "dimensionMatches": 5738,
+      "replacementCandidates": 5532,
+      "parametricCandidates": 39630,
+      "parametricPercentOfArchetype": 73.42,
+      "parametricPercentOfAll": 6.02,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.6044923,
+          "lon": 127.0153346,
+          "district": "성북구",
+          "chunk": "c_6_-9.bin",
+          "index": 381
+        },
+        {
+          "lat": 37.4975629,
+          "lon": 127.1219223,
+          "district": "송파구",
+          "chunk": "c_25_15.bin",
+          "index": 62
+        },
+        {
+          "lat": 37.5065689,
+          "lon": 127.0831242,
+          "district": "송파구",
+          "chunk": "c_18_13.bin",
+          "index": 161
+        },
+        {
+          "lat": 37.565502,
+          "lon": 127.070653,
+          "district": "동대문구",
+          "chunk": "c_16_0.bin",
+          "index": 53
+        },
+        {
+          "lat": 37.490259,
+          "lon": 127.134123,
+          "district": "송파구",
+          "chunk": "c_27_16.bin",
+          "index": 217
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "직사각형 저층 주거 4층형",
+      "kind": 2,
+      "count": 45311,
+      "percentOfAll": 6.89,
+      "stats": {
+        "w": {
+          "p10": 11.69,
+          "p50": 15.458,
+          "p90": 23.426
+        },
+        "d": {
+          "p10": 8.009,
+          "p50": 10.65,
+          "p90": 14.991
+        },
+        "h": {
+          "p10": 7,
+          "p50": 10.5,
+          "p90": 14.7
+        },
+        "area": {
+          "p10": 85.156,
+          "p50": 137.992,
+          "p90": 256.01
+        },
+        "rectangularity": {
+          "p10": 0.726,
+          "p50": 0.842,
+          "p90": 0.93
+        },
+        "vertices": {
+          "p10": 9,
+          "p50": 12,
+          "p90": 20
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 4,
+          "p90": 5
+        }
+      },
+      "districts": {
+        "서대문구": 3098,
+        "은평구": 3567,
+        "마포구": 1835,
+        "영등포구": 1538,
+        "동작구": 3678,
+        "관악구": 2199,
+        "금천구": 1650,
+        "구로구": 1724,
+        "양천구": 1405,
+        "강서구": 2406,
+        "종로구": 1759,
+        "중구": 1081,
+        "용산구": 2315,
+        "성북구": 1831,
+        "서초구": 1946,
+        "성동구": 587,
+        "강북구": 1660,
+        "도봉구": 857,
+        "동대문구": 654,
+        "강남구": 2201,
+        "노원구": 939,
+        "광진구": 3048,
+        "중랑구": 1071,
+        "송파구": 1058,
+        "강동구": 1204
+      },
+      "dimensionMatches": 2870,
+      "replacementCandidates": 2465,
+      "parametricCandidates": 9,
+      "parametricPercentOfArchetype": 0.02,
+      "parametricPercentOfAll": 0,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5540308,
+          "lon": 126.9603941,
+          "district": "마포구",
+          "chunk": "c_-4_2.bin",
+          "index": 419
+        },
+        {
+          "lat": 37.4886281,
+          "lon": 126.9098895,
+          "district": "동작구",
+          "chunk": "c_-13_17.bin",
+          "index": 107
+        },
+        {
+          "lat": 37.5803737,
+          "lon": 126.908914,
+          "district": "서대문구",
+          "chunk": "c_-13_-4.bin",
+          "index": 352
+        },
+        {
+          "lat": 37.5498395,
+          "lon": 126.9483738,
+          "district": "마포구",
+          "chunk": "c_-6_3.bin",
+          "index": 246
+        },
+        {
+          "lat": 37.473457,
+          "lon": 126.9204494,
+          "district": "관악구",
+          "chunk": "c_-11_20.bin",
+          "index": 443
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "복합형 저층 주거 3층형",
+      "kind": 2,
+      "count": 42213,
+      "percentOfAll": 6.41,
+      "stats": {
+        "w": {
+          "p10": 7.134,
+          "p50": 10.626,
+          "p90": 15.533
+        },
+        "d": {
+          "p10": 4.892,
+          "p50": 7.825,
+          "p90": 11.046
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 8.5,
+          "p90": 9
+        },
+        "area": {
+          "p10": 25.23,
+          "p50": 58.27,
+          "p90": 108.793
+        },
+        "rectangularity": {
+          "p10": 0.59,
+          "p50": 0.712,
+          "p90": 0.785
+        },
+        "vertices": {
+          "p10": 5,
+          "p50": 6,
+          "p90": 10
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 3,
+          "p90": 3
+        }
+      },
+      "districts": {
+        "서대문구": 2325,
+        "은평구": 1311,
+        "마포구": 1855,
+        "영등포구": 1758,
+        "동작구": 1995,
+        "관악구": 1601,
+        "금천구": 593,
+        "구로구": 1326,
+        "양천구": 447,
+        "강서구": 800,
+        "종로구": 3135,
+        "중구": 2051,
+        "용산구": 2515,
+        "성북구": 4158,
+        "서초구": 539,
+        "성동구": 2284,
+        "강북구": 2354,
+        "도봉구": 976,
+        "동대문구": 3741,
+        "강남구": 490,
+        "노원구": 1780,
+        "광진구": 943,
+        "중랑구": 1892,
+        "송파구": 573,
+        "강동구": 771
+      },
+      "dimensionMatches": 3352,
+      "replacementCandidates": 2959,
+      "parametricCandidates": 0,
+      "parametricPercentOfArchetype": 0,
+      "parametricPercentOfAll": 0,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5741878,
+          "lon": 126.9619503,
+          "district": "종로구",
+          "chunk": "c_-3_-2.bin",
+          "index": 636
+        },
+        {
+          "lat": 37.5979969,
+          "lon": 127.1012755,
+          "district": "중랑구",
+          "chunk": "c_21_-7.bin",
+          "index": 150
+        },
+        {
+          "lat": 37.5983319,
+          "lon": 127.030403,
+          "district": "성북구",
+          "chunk": "c_9_-8.bin",
+          "index": 81
+        },
+        {
+          "lat": 37.4849994,
+          "lon": 126.8203658,
+          "district": "구로구",
+          "chunk": "c_-28_18.bin",
+          "index": 31
+        },
+        {
+          "lat": 37.5631425,
+          "lon": 127.0093588,
+          "district": "중구",
+          "chunk": "c_5_0.bin",
+          "index": 178
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "직사각형 저층 주거 3층형",
+      "kind": 2,
+      "count": 42173,
+      "percentOfAll": 6.41,
+      "stats": {
+        "w": {
+          "p10": 4.374,
+          "p50": 6.1,
+          "p90": 8.222
+        },
+        "d": {
+          "p10": 3.4,
+          "p50": 4.754,
+          "p90": 6.685
+        },
+        "h": {
+          "p10": 7,
+          "p50": 8.5,
+          "p90": 8.7
+        },
+        "area": {
+          "p10": 14.361,
+          "p50": 27.089,
+          "p90": 50.15
+        },
+        "rectangularity": {
+          "p10": 0.878,
+          "p50": 0.956,
+          "p90": 0.986
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 4,
+          "p90": 5
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 3
+        }
+      },
+      "districts": {
+        "서대문구": 1788,
+        "은평구": 1402,
+        "마포구": 1760,
+        "영등포구": 1457,
+        "동작구": 1652,
+        "관악구": 1818,
+        "금천구": 601,
+        "구로구": 1312,
+        "양천구": 985,
+        "강서구": 1466,
+        "종로구": 2229,
+        "중구": 1574,
+        "용산구": 2203,
+        "성북구": 3657,
+        "서초구": 1252,
+        "성동구": 2165,
+        "강북구": 1870,
+        "도봉구": 913,
+        "동대문구": 3543,
+        "강남구": 1343,
+        "노원구": 2329,
+        "광진구": 787,
+        "중랑구": 1983,
+        "송파구": 1238,
+        "강동구": 846
+      },
+      "dimensionMatches": 6958,
+      "replacementCandidates": 6310,
+      "parametricCandidates": 39329,
+      "parametricPercentOfArchetype": 93.26,
+      "parametricPercentOfAll": 5.98,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5931629,
+          "lon": 126.9962332,
+          "district": "성북구",
+          "chunk": "c_3_-6.bin",
+          "index": 432
+        },
+        {
+          "lat": 37.5342428,
+          "lon": 126.9668888,
+          "district": "용산구",
+          "chunk": "c_-2_7.bin",
+          "index": 49
+        },
+        {
+          "lat": 37.6418119,
+          "lon": 127.0841228,
+          "district": "노원구",
+          "chunk": "c_18_-17.bin",
+          "index": 494
+        },
+        {
+          "lat": 37.5985852,
+          "lon": 127.0967898,
+          "district": "중랑구",
+          "chunk": "c_20_-8.bin",
+          "index": 246
+        },
+        {
+          "lat": 37.4761933,
+          "lon": 127.1215004,
+          "district": "송파구",
+          "chunk": "c_25_20.bin",
+          "index": 34
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "직사각형 저층 주거 1층형",
+      "kind": 2,
+      "count": 41892,
+      "percentOfAll": 6.37,
+      "stats": {
+        "w": {
+          "p10": 8.22,
+          "p50": 10.656,
+          "p90": 13.591
+        },
+        "d": {
+          "p10": 5.913,
+          "p50": 8.28,
+          "p90": 10.409
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 3.5,
+          "p90": 3.5
+        },
+        "area": {
+          "p10": 44.716,
+          "p50": 76.234,
+          "p90": 115.891
+        },
+        "rectangularity": {
+          "p10": 0.772,
+          "p50": 0.871,
+          "p90": 0.966
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 6,
+          "p90": 8
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 1,
+          "p90": 1
+        }
+      },
+      "districts": {
+        "서대문구": 1573,
+        "은평구": 2949,
+        "마포구": 1283,
+        "영등포구": 1167,
+        "동작구": 1949,
+        "관악구": 1699,
+        "금천구": 316,
+        "구로구": 1316,
+        "양천구": 686,
+        "강서구": 1748,
+        "종로구": 3167,
+        "중구": 1163,
+        "용산구": 1998,
+        "성북구": 4809,
+        "서초구": 610,
+        "성동구": 1290,
+        "강북구": 3254,
+        "도봉구": 1796,
+        "동대문구": 4238,
+        "강남구": 246,
+        "노원구": 864,
+        "광진구": 776,
+        "중랑구": 2218,
+        "송파구": 341,
+        "강동구": 436
+      },
+      "dimensionMatches": 13758,
+      "replacementCandidates": 11265,
+      "parametricCandidates": 17622,
+      "parametricPercentOfArchetype": 42.07,
+      "parametricPercentOfAll": 2.68,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "gable",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.6757308,
+          "lon": 127.0484836,
+          "district": "도봉구",
+          "chunk": "c_12_-25.bin",
+          "index": 194
+        },
+        {
+          "lat": 37.5810287,
+          "lon": 127.0520441,
+          "district": "동대문구",
+          "chunk": "c_13_-4.bin",
+          "index": 751
+        },
+        {
+          "lat": 37.6135219,
+          "lon": 126.9049098,
+          "district": "은평구",
+          "chunk": "c_-13_-11.bin",
+          "index": 292
+        },
+        {
+          "lat": 37.5292231,
+          "lon": 127.0048355,
+          "district": "용산구",
+          "chunk": "c_4_8.bin",
+          "index": 160
+        },
+        {
+          "lat": 37.6364113,
+          "lon": 127.0257958,
+          "district": "강북구",
+          "chunk": "c_8_-16.bin",
+          "index": 720
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "장방형 저층 주거 3층형",
+      "kind": 2,
+      "count": 39669,
+      "percentOfAll": 6.03,
+      "stats": {
+        "w": {
+          "p10": 14.316,
+          "p50": 18.281,
+          "p90": 30.091
+        },
+        "d": {
+          "p10": 5.923,
+          "p50": 8.048,
+          "p90": 10.981
+        },
+        "h": {
+          "p10": 7,
+          "p50": 9.9,
+          "p90": 14.3
+        },
+        "area": {
+          "p10": 86.154,
+          "p50": 140.215,
+          "p90": 288.998
+        },
+        "rectangularity": {
+          "p10": 0.892,
+          "p50": 0.967,
+          "p90": 0.993
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 5,
+          "p90": 8
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 5
+        }
+      },
+      "districts": {
+        "서대문구": 1330,
+        "은평구": 2203,
+        "마포구": 1469,
+        "영등포구": 1217,
+        "동작구": 1357,
+        "관악구": 2248,
+        "금천구": 1221,
+        "구로구": 2037,
+        "양천구": 1723,
+        "강서구": 2495,
+        "종로구": 1072,
+        "중구": 581,
+        "용산구": 1454,
+        "서초구": 2363,
+        "성동구": 1072,
+        "성북구": 1711,
+        "강북구": 1513,
+        "도봉구": 1302,
+        "동대문구": 1325,
+        "강남구": 1738,
+        "노원구": 1066,
+        "광진구": 1430,
+        "중랑구": 1515,
+        "송파구": 2630,
+        "강동구": 1597
+      },
+      "dimensionMatches": 4162,
+      "replacementCandidates": 3876,
+      "parametricCandidates": 30420,
+      "parametricPercentOfArchetype": 76.68,
+      "parametricPercentOfAll": 4.62,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5088461,
+          "lon": 127.0421871,
+          "district": "강남구",
+          "chunk": "c_11_12.bin",
+          "index": 93
+        },
+        {
+          "lat": 37.5893522,
+          "lon": 127.0297659,
+          "district": "성북구",
+          "chunk": "c_9_-6.bin",
+          "index": 71
+        },
+        {
+          "lat": 37.6022448,
+          "lon": 127.031488,
+          "district": "성북구",
+          "chunk": "c_9_-8.bin",
+          "index": 242
+        },
+        {
+          "lat": 37.47348,
+          "lon": 126.9121213,
+          "district": "관악구",
+          "chunk": "c_-12_20.bin",
+          "index": 10
+        },
+        {
+          "lat": 37.5330354,
+          "lon": 127.1372794,
+          "district": "강동구",
+          "chunk": "c_28_7.bin",
+          "index": 430
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "장방형 저층 주거 3층형",
+      "kind": 2,
+      "count": 36233,
+      "percentOfAll": 5.51,
+      "stats": {
+        "w": {
+          "p10": 6.144,
+          "p50": 9.498,
+          "p90": 13.101
+        },
+        "d": {
+          "p10": 2.801,
+          "p50": 3.941,
+          "p90": 5.603
+        },
+        "h": {
+          "p10": 7,
+          "p50": 8.5,
+          "p90": 8.5
+        },
+        "area": {
+          "p10": 17.176,
+          "p50": 35.844,
+          "p90": 63.002
+        },
+        "rectangularity": {
+          "p10": 0.855,
+          "p50": 0.954,
+          "p90": 0.986
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 4,
+          "p90": 6
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 3
+        }
+      },
+      "districts": {
+        "서대문구": 1532,
+        "은평구": 1224,
+        "마포구": 1442,
+        "영등포구": 1536,
+        "동작구": 1367,
+        "관악구": 1491,
+        "금천구": 450,
+        "구로구": 1464,
+        "양천구": 693,
+        "강서구": 1533,
+        "종로구": 2062,
+        "중구": 1371,
+        "용산구": 2324,
+        "성북구": 2929,
+        "서초구": 950,
+        "성동구": 2066,
+        "강북구": 1543,
+        "도봉구": 826,
+        "동대문구": 2712,
+        "강남구": 987,
+        "노원구": 1878,
+        "광진구": 579,
+        "중랑구": 1370,
+        "송파구": 1159,
+        "강동구": 745
+      },
+      "dimensionMatches": 4481,
+      "replacementCandidates": 3965,
+      "parametricCandidates": 32063,
+      "parametricPercentOfArchetype": 88.49,
+      "parametricPercentOfAll": 4.87,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5034473,
+          "lon": 126.8959548,
+          "district": "영등포구",
+          "chunk": "c_-15_13.bin",
+          "index": 236
+        },
+        {
+          "lat": 37.6059601,
+          "lon": 126.9356092,
+          "district": "은평구",
+          "chunk": "c_-8_-9.bin",
+          "index": 116
+        },
+        {
+          "lat": 37.4830825,
+          "lon": 127.0641021,
+          "district": "강남구",
+          "chunk": "c_15_18.bin",
+          "index": 28
+        },
+        {
+          "lat": 37.552328,
+          "lon": 126.8400991,
+          "district": "강서구",
+          "chunk": "c_-25_3.bin",
+          "index": 197
+        },
+        {
+          "lat": 37.5194145,
+          "lon": 126.9918681,
+          "district": "용산구",
+          "chunk": "c_2_10.bin",
+          "index": 118
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "직사각형 상업·미분류 2층형",
+      "kind": 3,
+      "count": 24873,
+      "percentOfAll": 3.78,
+      "stats": {
+        "w": {
+          "p10": 7.801,
+          "p50": 11.191,
+          "p90": 16.041
+        },
+        "d": {
+          "p10": 5.021,
+          "p50": 7.823,
+          "p90": 10.959
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 6.7,
+          "p90": 8
+        },
+        "area": {
+          "p10": 38.914,
+          "p50": 80.849,
+          "p90": 152.803
+        },
+        "rectangularity": {
+          "p10": 0.847,
+          "p50": 0.943,
+          "p90": 0.986
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 4,
+          "p90": 8
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 2,
+          "p90": 2
+        }
+      },
+      "districts": {
+        "서대문구": 854,
+        "은평구": 868,
+        "마포구": 1325,
+        "영등포구": 1580,
+        "동작구": 639,
+        "관악구": 641,
+        "금천구": 357,
+        "구로구": 744,
+        "양천구": 493,
+        "강서구": 841,
+        "종로구": 2527,
+        "중구": 1930,
+        "용산구": 1743,
+        "서초구": 637,
+        "성동구": 1122,
+        "성북구": 1470,
+        "강북구": 862,
+        "도봉구": 554,
+        "동대문구": 2080,
+        "강남구": 857,
+        "노원구": 518,
+        "광진구": 516,
+        "중랑구": 751,
+        "송파구": 550,
+        "강동구": 414
+      },
+      "dimensionMatches": 2243,
+      "replacementCandidates": 2149,
+      "parametricCandidates": 19140,
+      "parametricPercentOfArchetype": 76.95,
+      "parametricPercentOfAll": 2.91,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.572268,
+          "lon": 126.8195983,
+          "district": "강서구",
+          "chunk": "c_-28_-2.bin",
+          "index": 86
+        },
+        {
+          "lat": 37.5647732,
+          "lon": 127.0125359,
+          "district": "중구",
+          "chunk": "c_6_0.bin",
+          "index": 403
+        },
+        {
+          "lat": 37.477148,
+          "lon": 126.9159311,
+          "district": "관악구",
+          "chunk": "c_-11_19.bin",
+          "index": 296
+        },
+        {
+          "lat": 37.5517613,
+          "lon": 126.9680229,
+          "district": "용산구",
+          "chunk": "c_-2_3.bin",
+          "index": 303
+        },
+        {
+          "lat": 37.5732045,
+          "lon": 127.0580821,
+          "district": "동대문구",
+          "chunk": "c_14_-2.bin",
+          "index": 267
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "복합형 상업·미분류 3층형",
+      "kind": 3,
+      "count": 23528,
+      "percentOfAll": 3.58,
+      "stats": {
+        "w": {
+          "p10": 10.066,
+          "p50": 14.576,
+          "p90": 23.701
+        },
+        "d": {
+          "p10": 7.243,
+          "p50": 10.605,
+          "p90": 16.353
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 9,
+          "p90": 14
+        },
+        "area": {
+          "p10": 57.377,
+          "p50": 117.651,
+          "p90": 259.145
+        },
+        "rectangularity": {
+          "p10": 0.623,
+          "p50": 0.763,
+          "p90": 0.853
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 8,
+          "p90": 12
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 3,
+          "p90": 4
+        }
+      },
+      "districts": {
+        "서대문구": 879,
+        "은평구": 711,
+        "마포구": 1438,
+        "영등포구": 1198,
+        "동작구": 840,
+        "관악구": 870,
+        "금천구": 450,
+        "구로구": 738,
+        "양천구": 479,
+        "강서구": 733,
+        "종로구": 2214,
+        "중구": 1625,
+        "용산구": 1368,
+        "서초구": 668,
+        "성동구": 937,
+        "성북구": 1201,
+        "강북구": 745,
+        "도봉구": 451,
+        "동대문구": 1435,
+        "강남구": 1139,
+        "노원구": 565,
+        "광진구": 802,
+        "중랑구": 817,
+        "송파구": 659,
+        "강동구": 566
+      },
+      "dimensionMatches": 530,
+      "replacementCandidates": 396,
+      "parametricCandidates": 36,
+      "parametricPercentOfArchetype": 0.15,
+      "parametricPercentOfAll": 0.01,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.5518344,
+          "lon": 127.071365,
+          "district": "광진구",
+          "chunk": "c_16_3.bin",
+          "index": 496
+        },
+        {
+          "lat": 37.5786051,
+          "lon": 126.814706,
+          "district": "강서구",
+          "chunk": "c_-29_-3.bin",
+          "index": 132
+        },
+        {
+          "lat": 37.4876726,
+          "lon": 127.122723,
+          "district": "송파구",
+          "chunk": "c_25_17.bin",
+          "index": 276
+        },
+        {
+          "lat": 37.4794564,
+          "lon": 126.9805358,
+          "district": "동작구",
+          "chunk": "c_0_19.bin",
+          "index": 196
+        },
+        {
+          "lat": 37.5991356,
+          "lon": 127.0951951,
+          "district": "중랑구",
+          "chunk": "c_20_-8.bin",
+          "index": 156
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "직사각형 상업·미분류 5층형",
+      "kind": 3,
+      "count": 15287,
+      "percentOfAll": 2.32,
+      "stats": {
+        "w": {
+          "p10": 16.825,
+          "p50": 27.405,
+          "p90": 55.48
+        },
+        "d": {
+          "p10": 11,
+          "p50": 17.367,
+          "p90": 33.26
+        },
+        "h": {
+          "p10": 12,
+          "p50": 18.3,
+          "p90": 47.1
+        },
+        "area": {
+          "p10": 168.486,
+          "p50": 384.463,
+          "p90": 1318.44
+        },
+        "rectangularity": {
+          "p10": 0.651,
+          "p50": 0.832,
+          "p90": 0.945
+        },
+        "vertices": {
+          "p10": 8,
+          "p50": 13,
+          "p90": 25
+        },
+        "floors": {
+          "p10": 3,
+          "p50": 5,
+          "p90": 13
+        }
+      },
+      "districts": {
+        "서대문구": 460,
+        "은평구": 533,
+        "마포구": 824,
+        "영등포구": 945,
+        "동작구": 468,
+        "관악구": 528,
+        "금천구": 399,
+        "구로구": 626,
+        "양천구": 461,
+        "강서구": 755,
+        "종로구": 571,
+        "중구": 926,
+        "용산구": 638,
+        "서초구": 1243,
+        "성동구": 285,
+        "성북구": 375,
+        "강북구": 223,
+        "도봉구": 222,
+        "동대문구": 401,
+        "강남구": 2146,
+        "노원구": 405,
+        "광진구": 496,
+        "중랑구": 248,
+        "송파구": 700,
+        "강동구": 409
+      },
+      "dimensionMatches": 368,
+      "replacementCandidates": 223,
+      "parametricCandidates": 293,
+      "parametricPercentOfArchetype": 1.92,
+      "parametricPercentOfAll": 0.04,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.5066429,
+          "lon": 127.0328347,
+          "district": "강남구",
+          "chunk": "c_9_13.bin",
+          "index": 24
+        },
+        {
+          "lat": 37.5427235,
+          "lon": 126.9467158,
+          "district": "마포구",
+          "chunk": "c_-6_5.bin",
+          "index": 226
+        },
+        {
+          "lat": 37.5625469,
+          "lon": 127.0069947,
+          "district": "중구",
+          "chunk": "c_5_0.bin",
+          "index": 30
+        },
+        {
+          "lat": 37.5581852,
+          "lon": 126.839126,
+          "district": "강서구",
+          "chunk": "c_-25_1.bin",
+          "index": 104
+        },
+        {
+          "lat": 37.5573816,
+          "lon": 126.9193697,
+          "district": "마포구",
+          "chunk": "c_-11_2.bin",
+          "index": 503
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "장방형 상업·미분류 3층형",
+      "kind": 3,
+      "count": 13678,
+      "percentOfAll": 2.08,
+      "stats": {
+        "w": {
+          "p10": 17.197,
+          "p50": 27.233,
+          "p90": 51.101
+        },
+        "d": {
+          "p10": 5.882,
+          "p50": 9.196,
+          "p90": 14.901
+        },
+        "h": {
+          "p10": 7,
+          "p50": 10.5,
+          "p90": 16.9
+        },
+        "area": {
+          "p10": 99.916,
+          "p50": 246.1,
+          "p90": 619.339
+        },
+        "rectangularity": {
+          "p10": 0.85,
+          "p50": 0.963,
+          "p90": 0.993
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 5,
+          "p90": 9
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 5
+        }
+      },
+      "districts": {
+        "서대문구": 342,
+        "은평구": 372,
+        "마포구": 513,
+        "영등포구": 695,
+        "동작구": 373,
+        "관악구": 399,
+        "금천구": 367,
+        "구로구": 623,
+        "양천구": 400,
+        "강서구": 790,
+        "종로구": 526,
+        "중구": 541,
+        "용산구": 786,
+        "서초구": 1303,
+        "성동구": 564,
+        "성북구": 510,
+        "강북구": 334,
+        "도봉구": 324,
+        "동대문구": 590,
+        "강남구": 837,
+        "노원구": 427,
+        "광진구": 376,
+        "중랑구": 484,
+        "송파구": 803,
+        "강동구": 399
+      },
+      "dimensionMatches": 344,
+      "replacementCandidates": 294,
+      "parametricCandidates": 9608,
+      "parametricPercentOfArchetype": 70.24,
+      "parametricPercentOfAll": 1.46,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.4836728,
+          "lon": 126.9270798,
+          "district": "관악구",
+          "chunk": "c_-9_18.bin",
+          "index": 482
+        },
+        {
+          "lat": 37.6279482,
+          "lon": 126.9772087,
+          "district": "종로구",
+          "chunk": "c_-1_-14.bin",
+          "index": 2
+        },
+        {
+          "lat": 37.5945754,
+          "lon": 126.9909665,
+          "district": "성북구",
+          "chunk": "c_2_-7.bin",
+          "index": 205
+        },
+        {
+          "lat": 37.5888432,
+          "lon": 127.0937133,
+          "district": "중랑구",
+          "chunk": "c_20_-5.bin",
+          "index": 778
+        },
+        {
+          "lat": 37.5290245,
+          "lon": 127.1446857,
+          "district": "강동구",
+          "chunk": "c_29_8.bin",
+          "index": 33
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "직사각형 공동주택 6층형",
+      "kind": 1,
+      "count": 13260,
+      "percentOfAll": 2.01,
+      "stats": {
+        "w": {
+          "p10": 11.446,
+          "p50": 17.884,
+          "p90": 27.401
+        },
+        "d": {
+          "p10": 7.544,
+          "p50": 11.204,
+          "p90": 16.721
+        },
+        "h": {
+          "p10": 9.5,
+          "p50": 18.1,
+          "p90": 39.6
+        },
+        "area": {
+          "p10": 92.669,
+          "p50": 184.91,
+          "p90": 383.027
+        },
+        "rectangularity": {
+          "p10": 0.819,
+          "p50": 0.96,
+          "p90": 0.994
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 6,
+          "p90": 14
+        },
+        "floors": {
+          "p10": 3,
+          "p50": 6,
+          "p90": 13
+        }
+      },
+      "districts": {
+        "은평구": 1594,
+        "서대문구": 283,
+        "마포구": 449,
+        "영등포구": 430,
+        "동작구": 325,
+        "관악구": 597,
+        "금천구": 375,
+        "구로구": 448,
+        "양천구": 519,
+        "강서구": 1096,
+        "종로구": 88,
+        "용산구": 128,
+        "중구": 79,
+        "서초구": 443,
+        "성동구": 202,
+        "성북구": 575,
+        "강북구": 399,
+        "도봉구": 387,
+        "동대문구": 251,
+        "강남구": 521,
+        "노원구": 547,
+        "광진구": 602,
+        "중랑구": 751,
+        "송파구": 1212,
+        "강동구": 959
+      },
+      "dimensionMatches": 1656,
+      "replacementCandidates": 1435,
+      "parametricCandidates": 6429,
+      "parametricPercentOfArchetype": 48.48,
+      "parametricPercentOfAll": 0.98,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.4929951,
+          "lon": 126.8958327,
+          "district": "영등포구",
+          "chunk": "c_-15_16.bin",
+          "index": 356
+        },
+        {
+          "lat": 37.5641694,
+          "lon": 126.9138004,
+          "district": "마포구",
+          "chunk": "c_-12_0.bin",
+          "index": 131
+        },
+        {
+          "lat": 37.5648477,
+          "lon": 127.03397,
+          "district": "성동구",
+          "chunk": "c_9_0.bin",
+          "index": 633
+        },
+        {
+          "lat": 37.5322705,
+          "lon": 127.1291512,
+          "district": "강동구",
+          "chunk": "c_26_7.bin",
+          "index": 581
+        },
+        {
+          "lat": 37.4716713,
+          "lon": 127.0500048,
+          "district": "서초구",
+          "chunk": "c_12_21.bin",
+          "index": 133
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "판상형 공동주택 15층형",
+      "kind": 1,
+      "count": 9444,
+      "percentOfAll": 1.44,
+      "stats": {
+        "w": {
+          "p10": 34.056,
+          "p50": 50.492,
+          "p90": 80.159
+        },
+        "d": {
+          "p10": 10.781,
+          "p50": 13.077,
+          "p90": 16.371
+        },
+        "h": {
+          "p10": 17.5,
+          "p50": 45.5,
+          "p90": 64.8
+        },
+        "area": {
+          "p10": 387.918,
+          "p50": 601.338,
+          "p90": 979.616
+        },
+        "rectangularity": {
+          "p10": 0.76,
+          "p50": 0.925,
+          "p90": 0.993
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 12,
+          "p90": 33
+        },
+        "floors": {
+          "p10": 6,
+          "p50": 15,
+          "p90": 22
+        }
+      },
+      "districts": {
+        "은평구": 228,
+        "서대문구": 234,
+        "마포구": 304,
+        "영등포구": 423,
+        "동작구": 295,
+        "관악구": 267,
+        "금천구": 147,
+        "구로구": 407,
+        "양천구": 617,
+        "강서구": 596,
+        "종로구": 47,
+        "용산구": 225,
+        "중구": 77,
+        "서초구": 484,
+        "성동구": 288,
+        "성북구": 424,
+        "강북구": 192,
+        "도봉구": 392,
+        "동대문구": 247,
+        "강남구": 1099,
+        "노원구": 815,
+        "광진구": 147,
+        "중랑구": 237,
+        "송파구": 744,
+        "강동구": 508
+      },
+      "dimensionMatches": 707,
+      "replacementCandidates": 578,
+      "parametricCandidates": 2777,
+      "parametricPercentOfArchetype": 29.4,
+      "parametricPercentOfAll": 0.42,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5871676,
+          "lon": 127.0841898,
+          "district": "중랑구",
+          "chunk": "c_18_-5.bin",
+          "index": 938
+        },
+        {
+          "lat": 37.5989302,
+          "lon": 126.9056571,
+          "district": "은평구",
+          "chunk": "c_-13_-8.bin",
+          "index": 468
+        },
+        {
+          "lat": 37.5425507,
+          "lon": 126.8318208,
+          "district": "강서구",
+          "chunk": "c_-26_5.bin",
+          "index": 598
+        },
+        {
+          "lat": 37.4857016,
+          "lon": 127.1258932,
+          "district": "송파구",
+          "chunk": "c_26_17.bin",
+          "index": 303
+        },
+        {
+          "lat": 37.5487808,
+          "lon": 126.8741785,
+          "district": "강서구",
+          "chunk": "c_-19_3.bin",
+          "index": 117
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "복합형 공동주택 15층형",
+      "kind": 1,
+      "count": 9048,
+      "percentOfAll": 1.37,
+      "stats": {
+        "w": {
+          "p10": 25.319,
+          "p50": 42.941,
+          "p90": 70.994
+        },
+        "d": {
+          "p10": 16.086,
+          "p50": 27.145,
+          "p90": 43.335
+        },
+        "h": {
+          "p10": 21.4,
+          "p50": 46,
+          "p90": 72.6
+        },
+        "area": {
+          "p10": 343.835,
+          "p50": 673.168,
+          "p90": 1161.38
+        },
+        "rectangularity": {
+          "p10": 0.396,
+          "p50": 0.59,
+          "p90": 0.772
+        },
+        "vertices": {
+          "p10": 9,
+          "p50": 20,
+          "p90": 44
+        },
+        "floors": {
+          "p10": 7,
+          "p50": 15,
+          "p90": 24
+        }
+      },
+      "districts": {
+        "서대문구": 325,
+        "은평구": 606,
+        "마포구": 455,
+        "영등포구": 279,
+        "동작구": 308,
+        "관악구": 268,
+        "금천구": 141,
+        "구로구": 353,
+        "양천구": 449,
+        "강서구": 622,
+        "종로구": 59,
+        "용산구": 182,
+        "중구": 88,
+        "서초구": 551,
+        "성북구": 374,
+        "강북구": 182,
+        "도봉구": 251,
+        "동대문구": 283,
+        "성동구": 292,
+        "강남구": 532,
+        "노원구": 638,
+        "광진구": 195,
+        "중랑구": 326,
+        "송파구": 700,
+        "강동구": 589
+      },
+      "dimensionMatches": 264,
+      "replacementCandidates": 214,
+      "parametricCandidates": 0,
+      "parametricPercentOfArchetype": 0,
+      "parametricPercentOfAll": 0,
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5552932,
+          "lon": 126.871943,
+          "district": "강서구",
+          "chunk": "c_-19_2.bin",
+          "index": 76
+        },
+        {
+          "lat": 37.6446566,
+          "lon": 126.9235193,
+          "district": "은평구",
+          "chunk": "c_-10_-18.bin",
+          "index": 46
+        },
+        {
+          "lat": 37.6799521,
+          "lon": 127.0571183,
+          "district": "노원구",
+          "chunk": "c_13_-26.bin",
+          "index": 101
+        },
+        {
+          "lat": 37.6139144,
+          "lon": 127.0254213,
+          "district": "강북구",
+          "chunk": "c_8_-11.bin",
+          "index": 524
+        },
+        {
+          "lat": 37.5203857,
+          "lon": 126.8392106,
+          "district": "양천구",
+          "chunk": "c_-25_10.bin",
+          "index": 400
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "장방형 교육 4층형",
+      "kind": 4,
+      "count": 6844,
+      "percentOfAll": 1.04,
+      "stats": {
+        "w": {
+          "p10": 11.494,
+          "p50": 32.872,
+          "p90": 92.275
+        },
+        "d": {
+          "p10": 5.761,
+          "p50": 16.611,
+          "p90": 45.95
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 14.8,
+          "p90": 24.7
+        },
+        "area": {
+          "p10": 64.527,
+          "p50": 489.742,
+          "p90": 1935.407
+        },
+        "rectangularity": {
+          "p10": 0.527,
+          "p50": 0.878,
+          "p90": 0.986
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 9,
+          "p90": 28
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 4,
+          "p90": 7
+        }
+      },
+      "districts": {
+        "은평구": 311,
+        "서대문구": 341,
+        "마포구": 266,
+        "영등포구": 202,
+        "동작구": 278,
+        "관악구": 342,
+        "금천구": 155,
+        "구로구": 154,
+        "양천구": 305,
+        "강서구": 307,
+        "중구": 231,
+        "종로구": 348,
+        "용산구": 217,
+        "성동구": 213,
+        "성북구": 370,
+        "강북구": 185,
+        "도봉구": 136,
+        "동대문구": 319,
+        "강남구": 397,
+        "서초구": 338,
+        "노원구": 400,
+        "광진구": 305,
+        "중랑구": 178,
+        "송파구": 358,
+        "강동구": 188
+      },
+      "dimensionMatches": 68,
+      "replacementCandidates": 40,
+      "parametricCandidates": 2360,
+      "parametricPercentOfArchetype": 34.48,
+      "parametricPercentOfAll": 0.36,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.34,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D7D2C4",
+          "#BCAB97",
+          "#AE9D86",
+          "#A27463"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5239852,
+          "lon": 126.8646301,
+          "district": "양천구",
+          "chunk": "c_-21_9.bin",
+          "index": 356
+        },
+        {
+          "lat": 37.6010313,
+          "lon": 127.0812103,
+          "district": "중랑구",
+          "chunk": "c_18_-8.bin",
+          "index": 602
+        },
+        {
+          "lat": 37.5456953,
+          "lon": 126.8375962,
+          "district": "강서구",
+          "chunk": "c_-25_4.bin",
+          "index": 305
+        },
+        {
+          "lat": 37.6323136,
+          "lon": 127.0565721,
+          "district": "노원구",
+          "chunk": "c_13_-15.bin",
+          "index": 42
+        },
+        {
+          "lat": 37.5388086,
+          "lon": 127.0057893,
+          "district": "용산구",
+          "chunk": "c_4_6.bin",
+          "index": 226
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "직사각형 공공·교통 3층형",
+      "kind": 7,
+      "count": 5510,
+      "percentOfAll": 0.84,
+      "stats": {
+        "w": {
+          "p10": 10.283,
+          "p50": 18.98,
+          "p90": 50.297
+        },
+        "d": {
+          "p10": 6.9,
+          "p50": 12.286,
+          "p90": 29.05
+        },
+        "h": {
+          "p10": 4.2,
+          "p50": 10.5,
+          "p90": 24.4
+        },
+        "area": {
+          "p10": 68.735,
+          "p50": 203.78,
+          "p90": 1060.812
+        },
+        "rectangularity": {
+          "p10": 0.693,
+          "p50": 0.902,
+          "p90": 0.987
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 8,
+          "p90": 18
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 3,
+          "p90": 7
+        }
+      },
+      "districts": {
+        "서대문구": 214,
+        "은평구": 263,
+        "마포구": 176,
+        "영등포구": 213,
+        "동작구": 156,
+        "관악구": 189,
+        "금천구": 148,
+        "구로구": 180,
+        "양천구": 198,
+        "강서구": 392,
+        "종로구": 501,
+        "중구": 152,
+        "용산구": 204,
+        "서초구": 194,
+        "성동구": 135,
+        "성북구": 225,
+        "강북구": 176,
+        "도봉구": 151,
+        "동대문구": 192,
+        "강남구": 302,
+        "노원구": 231,
+        "광진구": 203,
+        "중랑구": 226,
+        "송파구": 273,
+        "강동구": 216
+      },
+      "dimensionMatches": 90,
+      "replacementCandidates": 68,
+      "parametricCandidates": 2228,
+      "parametricPercentOfArchetype": 40.44,
+      "parametricPercentOfAll": 0.34,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.36,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D8D7D1",
+          "#B6BDC0",
+          "#A6A196",
+          "#8D969C"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.4968356,
+          "lon": 126.8290398,
+          "district": "구로구",
+          "chunk": "c_-27_15.bin",
+          "index": 189
+        },
+        {
+          "lat": 37.5669886,
+          "lon": 126.9275365,
+          "district": "서대문구",
+          "chunk": "c_-9_-1.bin",
+          "index": 577
+        },
+        {
+          "lat": 37.5637363,
+          "lon": 126.9935626,
+          "district": "중구",
+          "chunk": "c_2_0.bin",
+          "index": 539
+        },
+        {
+          "lat": 37.6415041,
+          "lon": 127.0141593,
+          "district": "강북구",
+          "chunk": "c_6_-17.bin",
+          "index": 173
+        },
+        {
+          "lat": 37.612383,
+          "lon": 126.9184044,
+          "district": "은평구",
+          "chunk": "c_-11_-11.bin",
+          "index": 448
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "장방형 산업 2층형",
+      "kind": 6,
+      "count": 5417,
+      "percentOfAll": 0.82,
+      "stats": {
+        "w": {
+          "p10": 9.7,
+          "p50": 20.716,
+          "p90": 48.523
+        },
+        "d": {
+          "p10": 5.701,
+          "p50": 11.34,
+          "p90": 27.568
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 7,
+          "p90": 18.5
+        },
+        "area": {
+          "p10": 53.133,
+          "p50": 213.361,
+          "p90": 1014.296
+        },
+        "rectangularity": {
+          "p10": 0.71,
+          "p50": 0.949,
+          "p90": 0.991
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 6,
+          "p90": 12
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 2,
+          "p90": 4
+        }
+      },
+      "districts": {
+        "은평구": 103,
+        "서대문구": 51,
+        "마포구": 134,
+        "영등포구": 439,
+        "동작구": 47,
+        "관악구": 55,
+        "금천구": 684,
+        "구로구": 479,
+        "양천구": 101,
+        "강서구": 439,
+        "종로구": 185,
+        "중구": 289,
+        "용산구": 176,
+        "서초구": 156,
+        "성동구": 842,
+        "성북구": 92,
+        "강북구": 67,
+        "도봉구": 167,
+        "동대문구": 214,
+        "강남구": 123,
+        "노원구": 111,
+        "광진구": 66,
+        "중랑구": 127,
+        "송파구": 170,
+        "강동구": 100
+      },
+      "dimensionMatches": 90,
+      "replacementCandidates": 68,
+      "parametricCandidates": 3196,
+      "parametricPercentOfArchetype": 59,
+      "parametricPercentOfAll": 0.49,
+      "style": {
+        "floorHeightM": 4.5,
+        "windowToWallRatio": 0.16,
+        "roofType": "gable",
+        "facadePaletteSrgb": [
+          "#C5C8C7",
+          "#9BA7AE",
+          "#B8B3A6",
+          "#819199"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5418046,
+          "lon": 127.0599529,
+          "district": "성동구",
+          "chunk": "c_14_5.bin",
+          "index": 193
+        },
+        {
+          "lat": 37.4663103,
+          "lon": 126.8914205,
+          "district": "금천구",
+          "chunk": "c_-16_22.bin",
+          "index": 68
+        },
+        {
+          "lat": 37.6148914,
+          "lon": 127.0527433,
+          "district": "성북구",
+          "chunk": "c_13_-11.bin",
+          "index": 315
+        },
+        {
+          "lat": 37.6595974,
+          "lon": 127.0441463,
+          "district": "도봉구",
+          "chunk": "c_11_-21.bin",
+          "index": 66
+        },
+        {
+          "lat": 37.659058,
+          "lon": 127.0628004,
+          "district": "노원구",
+          "chunk": "c_14_-21.bin",
+          "index": 92
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "직사각형 종교 4층형",
+      "kind": 5,
+      "count": 2634,
+      "percentOfAll": 0.4,
+      "stats": {
+        "w": {
+          "p10": 13.107,
+          "p50": 24.59,
+          "p90": 42.896
+        },
+        "d": {
+          "p10": 8.548,
+          "p50": 15.529,
+          "p90": 27.925
+        },
+        "h": {
+          "p10": 4.3,
+          "p50": 13.3,
+          "p90": 24.7
+        },
+        "area": {
+          "p10": 107.546,
+          "p50": 326.688,
+          "p90": 858.06
+        },
+        "rectangularity": {
+          "p10": 0.682,
+          "p50": 0.884,
+          "p90": 0.983
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 8,
+          "p90": 22
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 4,
+          "p90": 7
+        }
+      },
+      "districts": {
+        "서대문구": 105,
+        "은평구": 129,
+        "마포구": 122,
+        "영등포구": 85,
+        "동작구": 124,
+        "관악구": 111,
+        "금천구": 55,
+        "구로구": 87,
+        "양천구": 109,
+        "강서구": 130,
+        "종로구": 124,
+        "중구": 89,
+        "용산구": 106,
+        "서초구": 92,
+        "성동구": 68,
+        "성북구": 228,
+        "강북구": 116,
+        "도봉구": 89,
+        "동대문구": 119,
+        "강남구": 97,
+        "노원구": 111,
+        "광진구": 78,
+        "중랑구": 92,
+        "송파구": 88,
+        "강동구": 80
+      },
+      "dimensionMatches": 76,
+      "replacementCandidates": 53,
+      "parametricCandidates": 859,
+      "parametricPercentOfArchetype": 32.61,
+      "parametricPercentOfAll": 0.13,
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.2,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#E0D4BB",
+          "#B8987D",
+          "#A86D58",
+          "#78756E"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5908811,
+          "lon": 127.0020834,
+          "district": "성북구",
+          "chunk": "c_4_-6.bin",
+          "index": 899
+        },
+        {
+          "lat": 37.4880493,
+          "lon": 126.9791885,
+          "district": "동작구",
+          "chunk": "c_0_17.bin",
+          "index": 242
+        },
+        {
+          "lat": 37.5930377,
+          "lon": 127.085609,
+          "district": "중랑구",
+          "chunk": "c_18_-6.bin",
+          "index": 575
+        },
+        {
+          "lat": 37.5982513,
+          "lon": 127.0374401,
+          "district": "성북구",
+          "chunk": "c_10_-8.bin",
+          "index": 179
+        },
+        {
+          "lat": 37.5776159,
+          "lon": 127.0492295,
+          "district": "동대문구",
+          "chunk": "c_12_-3.bin",
+          "index": 434
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "status": "proposed",
+      "name": "직사각 외곽군 저층 주거 3층형",
+      "kind": 2,
+      "count": 127613,
+      "stats": {
+        "w": {
+          "p10": 10.148,
+          "p50": 13.027,
+          "p90": 19.576
+        },
+        "d": {
+          "p10": 7.7,
+          "p50": 9.807,
+          "p90": 12.898
+        },
+        "h": {
+          "p10": 7,
+          "p50": 8.5,
+          "p90": 14
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 5
+        },
+        "area": {
+          "p10": 74.57,
+          "p50": 112.346,
+          "p90": 200.649
+        },
+        "rectangularity": {
+          "p10": 0.792,
+          "p50": 0.887,
+          "p90": 0.951
+        },
+        "vertices": {
+          "p10": 7,
+          "p50": 9,
+          "p90": 14
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 9.975,
+          "p50": 12.759,
+          "p90": 18.616
+        },
+        "d": {
+          "p10": 7.605,
+          "p50": 9.618,
+          "p90": 12.29
+        },
+        "h": {
+          "p10": 7,
+          "p50": 8.5,
+          "p90": 14
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5461083,
+          "lon": 126.8492938,
+          "district": "강서구",
+          "chunk": "c_-23_4.bin",
+          "index": 84
+        },
+        {
+          "lat": 37.5072557,
+          "lon": 126.9373809,
+          "district": "동작구",
+          "chunk": "c_-8_13.bin",
+          "index": 112
+        },
+        {
+          "lat": 37.4942338,
+          "lon": 126.8807648,
+          "district": "구로구",
+          "chunk": "c_-18_16.bin",
+          "index": 292
+        },
+        {
+          "lat": 37.4751434,
+          "lon": 126.9547793,
+          "district": "관악구",
+          "chunk": "c_-5_20.bin",
+          "index": 119
+        },
+        {
+          "lat": 37.5605546,
+          "lon": 127.0865759,
+          "district": "광진구",
+          "chunk": "c_19_1.bin",
+          "index": 763
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 72166,
+      "estimatedAdditionalPercentOfAll": 10.97,
+      "estimatedAdditionalPercentOfResidual": 16.48
+    },
+    {
+      "id": 22,
+      "status": "proposed",
+      "name": "직사각 외곽군 저층 주거 3층형",
+      "kind": 2,
+      "count": 105301,
+      "stats": {
+        "w": {
+          "p10": 7.311,
+          "p50": 10.939,
+          "p90": 16.205
+        },
+        "d": {
+          "p10": 4.289,
+          "p50": 7.761,
+          "p90": 10.266
+        },
+        "h": {
+          "p10": 7,
+          "p50": 8.5,
+          "p90": 12.8
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 4
+        },
+        "area": {
+          "p10": 31.629,
+          "p50": 80.294,
+          "p90": 144.938
+        },
+        "rectangularity": {
+          "p10": 0.883,
+          "p50": 0.953,
+          "p90": 0.988
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 4,
+          "p90": 6
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 6.53,
+          "p50": 10.823,
+          "p90": 16.669
+        },
+        "d": {
+          "p10": 3.834,
+          "p50": 7.343,
+          "p90": 10.18
+        },
+        "h": {
+          "p10": 7,
+          "p50": 8.5,
+          "p90": 13
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.4881216,
+          "lon": 126.968849,
+          "district": "동작구",
+          "chunk": "c_-2_17.bin",
+          "index": 60
+        },
+        {
+          "lat": 37.5645554,
+          "lon": 127.027844,
+          "district": "성동구",
+          "chunk": "c_8_0.bin",
+          "index": 656
+        },
+        {
+          "lat": 37.5545383,
+          "lon": 126.8365186,
+          "district": "강서구",
+          "chunk": "c_-25_2.bin",
+          "index": 132
+        },
+        {
+          "lat": 37.5312109,
+          "lon": 127.0011332,
+          "district": "용산구",
+          "chunk": "c_4_7.bin",
+          "index": 967
+        },
+        {
+          "lat": 37.578647,
+          "lon": 127.0493686,
+          "district": "동대문구",
+          "chunk": "c_12_-3.bin",
+          "index": 832
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 36164,
+      "estimatedAdditionalPercentOfAll": 5.5,
+      "estimatedAdditionalPercentOfResidual": 8.26
+    },
+    {
+      "id": 23,
+      "status": "proposed",
+      "name": "직사각 외곽군 상업·미분류 3층형",
+      "kind": 3,
+      "count": 58942,
+      "stats": {
+        "w": {
+          "p10": 9.313,
+          "p50": 12.916,
+          "p90": 19.5
+        },
+        "d": {
+          "p10": 6.338,
+          "p50": 9.252,
+          "p90": 12.88
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 10.2,
+          "p90": 15.5
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 3,
+          "p90": 4
+        },
+        "area": {
+          "p10": 54.7,
+          "p50": 105.815,
+          "p90": 206.434
+        },
+        "rectangularity": {
+          "p10": 0.747,
+          "p50": 0.905,
+          "p90": 0.979
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 6,
+          "p90": 9
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 9.399,
+          "p50": 13.054,
+          "p90": 20.053
+        },
+        "d": {
+          "p10": 6.462,
+          "p50": 9.378,
+          "p90": 12.875
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 10.5,
+          "p90": 15.7
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.4807726,
+          "lon": 126.8912851,
+          "district": "구로구",
+          "chunk": "c_-16_19.bin",
+          "index": 55
+        },
+        {
+          "lat": 37.5445687,
+          "lon": 126.9362715,
+          "district": "마포구",
+          "chunk": "c_-8_4.bin",
+          "index": 318
+        },
+        {
+          "lat": 37.5468602,
+          "lon": 126.9326575,
+          "district": "마포구",
+          "chunk": "c_-9_4.bin",
+          "index": 0
+        },
+        {
+          "lat": 37.5015172,
+          "lon": 127.1384486,
+          "district": "송파구",
+          "chunk": "c_28_14.bin",
+          "index": 245
+        },
+        {
+          "lat": 37.5427574,
+          "lon": 127.0165513,
+          "district": "성동구",
+          "chunk": "c_6_5.bin",
+          "index": 211
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 23052,
+      "estimatedAdditionalPercentOfAll": 3.5,
+      "estimatedAdditionalPercentOfResidual": 5.26
+    },
+    {
+      "id": 24,
+      "status": "proposed",
+      "name": "복합 외곽군 저층 주거 2층형",
+      "kind": 2,
+      "count": 77751,
+      "stats": {
+        "w": {
+          "p10": 7.273,
+          "p50": 10.508,
+          "p90": 14.6
+        },
+        "d": {
+          "p10": 4.889,
+          "p50": 8.01,
+          "p90": 10.706
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 7,
+          "p90": 8.5
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 2,
+          "p90": 3
+        },
+        "area": {
+          "p10": 27.28,
+          "p50": 64.077,
+          "p90": 107.448
+        },
+        "rectangularity": {
+          "p10": 0.631,
+          "p50": 0.766,
+          "p90": 0.848
+        },
+        "vertices": {
+          "p10": 5,
+          "p50": 6,
+          "p90": 10
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 6.208,
+          "p50": 9.946,
+          "p90": 12.625
+        },
+        "d": {
+          "p10": 4.627,
+          "p50": 7.631,
+          "p90": 9.982
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 3.5,
+          "p90": 8.5
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
+        "roofType": "gable",
+        "facadePaletteSrgb": [
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5887347,
+          "lon": 126.9938283,
+          "district": "종로구",
+          "chunk": "c_2_-5.bin",
+          "index": 50
+        },
+        {
+          "lat": 37.5321823,
+          "lon": 127.0015741,
+          "district": "용산구",
+          "chunk": "c_4_7.bin",
+          "index": 724
+        },
+        {
+          "lat": 37.5607564,
+          "lon": 127.0446985,
+          "district": "성동구",
+          "chunk": "c_11_1.bin",
+          "index": 80
+        },
+        {
+          "lat": 37.5297102,
+          "lon": 127.0060616,
+          "district": "용산구",
+          "chunk": "c_4_8.bin",
+          "index": 43
+        },
+        {
+          "lat": 37.552779,
+          "lon": 127.1350051,
+          "district": "강동구",
+          "chunk": "c_27_3.bin",
+          "index": 19
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "gable",
+          "roofH": 2,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 16837,
+      "estimatedAdditionalPercentOfAll": 2.56,
+      "estimatedAdditionalPercentOfResidual": 3.84
+    },
+    {
+      "id": 25,
+      "status": "proposed",
+      "name": "직사각 외곽군 상업·미분류 4층형",
+      "kind": 3,
+      "count": 29790,
+      "stats": {
+        "w": {
+          "p10": 15.127,
+          "p50": 23.712,
+          "p90": 49.316
+        },
+        "d": {
+          "p10": 9.589,
+          "p50": 14.569,
+          "p90": 26.594
+        },
+        "h": {
+          "p10": 8.8,
+          "p50": 15.1,
+          "p90": 32.6
+        },
+        "floors": {
+          "p10": 3,
+          "p50": 4,
+          "p90": 9
+        },
+        "area": {
+          "p10": 132.234,
+          "p50": 276.741,
+          "p90": 897.131
+        },
+        "rectangularity": {
+          "p10": 0.636,
+          "p50": 0.827,
+          "p90": 0.953
+        },
+        "vertices": {
+          "p10": 7,
+          "p50": 10,
+          "p90": 20
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 14.64,
+          "p50": 23.037,
+          "p90": 49.493
+        },
+        "d": {
+          "p10": 9.128,
+          "p50": 13.113,
+          "p90": 22.017
+        },
+        "h": {
+          "p10": 9.09,
+          "p50": 13.8,
+          "p90": 18.1
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.46,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D0CEC5",
+          "#B1B9BC",
+          "#827D76",
+          "#8C6556"
+        ],
+        "groundFloorRetail": true
+      },
+      "samples": [
+        {
+          "lat": 37.5683192,
+          "lon": 127.0513991,
+          "district": "동대문구",
+          "chunk": "c_12_-1.bin",
+          "index": 489
+        },
+        {
+          "lat": 37.4967106,
+          "lon": 127.1523934,
+          "district": "송파구",
+          "chunk": "c_30_15.bin",
+          "index": 541
+        },
+        {
+          "lat": 37.5619993,
+          "lon": 127.0589168,
+          "district": "성동구",
+          "chunk": "c_14_0.bin",
+          "index": 2
+        },
+        {
+          "lat": 37.6189281,
+          "lon": 127.0279465,
+          "district": "강북구",
+          "chunk": "c_8_-12.bin",
+          "index": 400
+        },
+        {
+          "lat": 37.5792962,
+          "lon": 127.0229174,
+          "district": "성북구",
+          "chunk": "c_7_-3.bin",
+          "index": 1008
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 8260,
+      "estimatedAdditionalPercentOfAll": 1.26,
+      "estimatedAdditionalPercentOfResidual": 1.89
+    },
+    {
+      "id": 26,
+      "status": "proposed",
+      "name": "장방형군 공동주택 13층형",
+      "kind": 1,
+      "count": 24289,
+      "stats": {
+        "w": {
+          "p10": 15.407,
+          "p50": 35.269,
+          "p90": 69.392
+        },
+        "d": {
+          "p10": 9.695,
+          "p50": 15.018,
+          "p90": 34.25
+        },
+        "h": {
+          "p10": 16.7,
+          "p50": 37.6,
+          "p90": 63.5
+        },
+        "floors": {
+          "p10": 6,
+          "p50": 13,
+          "p90": 21
+        },
+        "area": {
+          "p10": 145.864,
+          "p50": 489.46,
+          "p90": 989.435
+        },
+        "rectangularity": {
+          "p10": 0.487,
+          "p50": 0.819,
+          "p90": 0.972
+        },
+        "vertices": {
+          "p10": 7,
+          "p50": 14,
+          "p90": 36
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 12.778,
+          "p50": 18.209,
+          "p90": 42.089
+        },
+        "d": {
+          "p10": 8.001,
+          "p50": 11.112,
+          "p90": 15.702
+        },
+        "h": {
+          "p10": 13.6,
+          "p50": 17.5,
+          "p90": 19.7
+        }
+      },
+      "style": {
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.32,
+        "roofType": "rooftopPenthouse",
+        "facadePaletteSrgb": [
+          "#E2DED4",
+          "#C6B9A7",
+          "#B9BFBD",
+          "#9C9388"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5251212,
+          "lon": 126.8625996,
+          "district": "양천구",
+          "chunk": "c_-21_9.bin",
+          "index": 160
+        },
+        {
+          "lat": 37.4922972,
+          "lon": 126.9864509,
+          "district": "서초구",
+          "chunk": "c_1_16.bin",
+          "index": 285
+        },
+        {
+          "lat": 37.5329547,
+          "lon": 127.1400335,
+          "district": "강동구",
+          "chunk": "c_28_7.bin",
+          "index": 118
+        },
+        {
+          "lat": 37.4747718,
+          "lon": 127.0365534,
+          "district": "서초구",
+          "chunk": "c_10_20.bin",
+          "index": 83
+        },
+        {
+          "lat": 37.5567041,
+          "lon": 127.1367669,
+          "district": "강동구",
+          "chunk": "c_28_2.bin",
+          "index": 105
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "rooftopPenthouse",
+          "roofH": 2.6,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 4383,
+      "estimatedAdditionalPercentOfAll": 0.67,
+      "estimatedAdditionalPercentOfResidual": 1
+    },
+    {
+      "id": 27,
+      "status": "proposed",
+      "name": "장방형군 교육 5층형",
+      "kind": 4,
+      "count": 5027,
+      "stats": {
+        "w": {
+          "p10": 15.486,
+          "p50": 42.095,
+          "p90": 99.268
+        },
+        "d": {
+          "p10": 9.512,
+          "p50": 19.33,
+          "p90": 52.319
+        },
+        "h": {
+          "p10": 7,
+          "p50": 15.9,
+          "p90": 25.6
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 5,
+          "p90": 7
+        },
+        "area": {
+          "p10": 134.854,
+          "p50": 714.891,
+          "p90": 2177.996
+        },
+        "rectangularity": {
+          "p10": 0.478,
+          "p50": 0.8,
+          "p90": 0.963
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 12,
+          "p90": 32
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 12.795,
+          "p50": 30.391,
+          "p90": 60.655
+        },
+        "d": {
+          "p10": 7.464,
+          "p50": 14.938,
+          "p90": 27.244
+        },
+        "h": {
+          "p10": 4,
+          "p50": 13.8,
+          "p90": 19
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.34,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D7D2C4",
+          "#BCAB97",
+          "#AE9D86",
+          "#A27463"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.4769967,
+          "lon": 126.9672269,
+          "district": "관악구",
+          "chunk": "c_-2_19.bin",
+          "index": 406
+        },
+        {
+          "lat": 37.6224246,
+          "lon": 127.0855955,
+          "district": "노원구",
+          "chunk": "c_18_-13.bin",
+          "index": 205
+        },
+        {
+          "lat": 37.5501423,
+          "lon": 127.0727245,
+          "district": "광진구",
+          "chunk": "c_16_3.bin",
+          "index": 520
+        },
+        {
+          "lat": 37.5398531,
+          "lon": 127.004958,
+          "district": "용산구",
+          "chunk": "c_4_5.bin",
+          "index": 75
+        },
+        {
+          "lat": 37.5349022,
+          "lon": 127.008429,
+          "district": "용산구",
+          "chunk": "c_5_7.bin",
+          "index": 90
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 1520,
+      "estimatedAdditionalPercentOfAll": 0.23,
+      "estimatedAdditionalPercentOfResidual": 0.35
+    },
+    {
+      "id": 28,
+      "status": "proposed",
+      "name": "직사각 외곽군 공공·교통 3층형",
+      "kind": 7,
+      "count": 3835,
+      "stats": {
+        "w": {
+          "p10": 11.315,
+          "p50": 21.006,
+          "p90": 55.584
+        },
+        "d": {
+          "p10": 7.707,
+          "p50": 13.608,
+          "p90": 32.451
+        },
+        "h": {
+          "p10": 6.5,
+          "p50": 11.1,
+          "p90": 26.26
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 3,
+          "p90": 7.6
+        },
+        "area": {
+          "p10": 81.823,
+          "p50": 237.386,
+          "p90": 1284.165
+        },
+        "rectangularity": {
+          "p10": 0.65,
+          "p50": 0.843,
+          "p90": 0.965
+        },
+        "vertices": {
+          "p10": 5,
+          "p50": 10,
+          "p90": 22
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 10.064,
+          "p50": 17.293,
+          "p90": 41.391
+        },
+        "d": {
+          "p10": 6.925,
+          "p50": 11.712,
+          "p90": 22.8
+        },
+        "h": {
+          "p10": 5.7,
+          "p50": 9.6,
+          "p90": 16.6
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.36,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#D8D7D1",
+          "#B6BDC0",
+          "#A6A196",
+          "#8D969C"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.6056698,
+          "lon": 127.0379534,
+          "district": "성북구",
+          "chunk": "c_10_-9.bin",
+          "index": 585
+        },
+        {
+          "lat": 37.4769499,
+          "lon": 126.934171,
+          "district": "관악구",
+          "chunk": "c_-8_19.bin",
+          "index": 422
+        },
+        {
+          "lat": 37.4917702,
+          "lon": 127.1556614,
+          "district": "송파구",
+          "chunk": "c_31_16.bin",
+          "index": 370
+        },
+        {
+          "lat": 37.474094,
+          "lon": 126.9580413,
+          "district": "관악구",
+          "chunk": "c_-4_20.bin",
+          "index": 161
+        },
+        {
+          "lat": 37.5857968,
+          "lon": 126.8995336,
+          "district": "은평구",
+          "chunk": "c_-14_-5.bin",
+          "index": 30
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 1421,
+      "estimatedAdditionalPercentOfAll": 0.22,
+      "estimatedAdditionalPercentOfResidual": 0.32
+    },
+    {
+      "id": 29,
+      "status": "proposed",
+      "name": "직사각 외곽군 산업 2층형",
+      "kind": 6,
+      "count": 3427,
+      "stats": {
+        "w": {
+          "p10": 10.625,
+          "p50": 22.786,
+          "p90": 55.938
+        },
+        "d": {
+          "p10": 6.632,
+          "p50": 12.822,
+          "p90": 32.422
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 7.2,
+          "p90": 21.68
+        },
+        "floors": {
+          "p10": 1,
+          "p50": 2,
+          "p90": 5
+        },
+        "area": {
+          "p10": 66.105,
+          "p50": 248.843,
+          "p90": 1360.9
+        },
+        "rectangularity": {
+          "p10": 0.661,
+          "p50": 0.887,
+          "p90": 0.983
+        },
+        "vertices": {
+          "p10": 4,
+          "p50": 7,
+          "p90": 14
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 10.028,
+          "p50": 20.722,
+          "p90": 42.109
+        },
+        "d": {
+          "p10": 6.331,
+          "p50": 11.017,
+          "p90": 21.37
+        },
+        "h": {
+          "p10": 3.5,
+          "p50": 7,
+          "p90": 14
+        }
+      },
+      "style": {
+        "floorHeightM": 4.5,
+        "windowToWallRatio": 0.16,
+        "roofType": "gable",
+        "facadePaletteSrgb": [
+          "#C5C8C7",
+          "#9BA7AE",
+          "#B8B3A6",
+          "#819199"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.5152842,
+          "lon": 126.8865653,
+          "district": "영등포구",
+          "chunk": "c_-17_11.bin",
+          "index": 45
+        },
+        {
+          "lat": 37.4723089,
+          "lon": 126.8877679,
+          "district": "금천구",
+          "chunk": "c_-16_20.bin",
+          "index": 272
+        },
+        {
+          "lat": 37.4570058,
+          "lon": 126.8979981,
+          "district": "금천구",
+          "chunk": "c_-15_24.bin",
+          "index": 23
+        },
+        {
+          "lat": 37.5477261,
+          "lon": 127.0533151,
+          "district": "성동구",
+          "chunk": "c_13_4.bin",
+          "index": 161
+        },
+        {
+          "lat": 37.556604,
+          "lon": 126.8695778,
+          "district": "강서구",
+          "chunk": "c_-20_2.bin",
+          "index": 13
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "gable",
+          "roofH": 2,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 1237,
+      "estimatedAdditionalPercentOfAll": 0.19,
+      "estimatedAdditionalPercentOfResidual": 0.28
+    },
+    {
+      "id": 30,
+      "status": "proposed",
+      "name": "직사각 외곽군 종교 4층형",
+      "kind": 5,
+      "count": 1997,
+      "stats": {
+        "w": {
+          "p10": 16.027,
+          "p50": 26.918,
+          "p90": 45.405
+        },
+        "d": {
+          "p10": 10.259,
+          "p50": 17.055,
+          "p90": 29.678
+        },
+        "h": {
+          "p10": 7,
+          "p50": 14,
+          "p90": 25.7
+        },
+        "floors": {
+          "p10": 2,
+          "p50": 4,
+          "p90": 7
+        },
+        "area": {
+          "p10": 148.86,
+          "p50": 376.118,
+          "p90": 927.103
+        },
+        "rectangularity": {
+          "p10": 0.659,
+          "p50": 0.834,
+          "p90": 0.957
+        },
+        "vertices": {
+          "p10": 6,
+          "p50": 10,
+          "p90": 25
+        }
+      },
+      "fittedDimensions": {
+        "w": {
+          "p10": 14.124,
+          "p50": 23.771,
+          "p90": 36.525
+        },
+        "d": {
+          "p10": 9.446,
+          "p50": 14.492,
+          "p90": 22.622
+        },
+        "h": {
+          "p10": 5.7,
+          "p50": 12,
+          "p90": 19
+        }
+      },
+      "style": {
+        "floorHeightM": 3.5,
+        "windowToWallRatio": 0.2,
+        "roofType": "flat",
+        "facadePaletteSrgb": [
+          "#E0D4BB",
+          "#B8987D",
+          "#A86D58",
+          "#78756E"
+        ],
+        "groundFloorRetail": false
+      },
+      "samples": [
+        {
+          "lat": 37.4893066,
+          "lon": 126.8775693,
+          "district": "구로구",
+          "chunk": "c_-18_17.bin",
+          "index": 150
+        },
+        {
+          "lat": 37.5567089,
+          "lon": 126.9789185,
+          "district": "중구",
+          "chunk": "c_0_2.bin",
+          "index": 28
+        },
+        {
+          "lat": 37.6158382,
+          "lon": 126.9054255,
+          "district": "은평구",
+          "chunk": "c_-13_-11.bin",
+          "index": 108
+        },
+        {
+          "lat": 37.5466208,
+          "lon": 127.0710524,
+          "district": "광진구",
+          "chunk": "c_16_4.bin",
+          "index": 647
+        },
+        {
+          "lat": 37.6118664,
+          "lon": 126.9670766,
+          "district": "종로구",
+          "chunk": "c_-2_-11.bin",
+          "index": 16
+        }
+      ],
+      "modelSpec": {
+        "body": "rectangular",
+        "bodySize": [
+          1,
+          1,
+          1
+        ],
+        "bodyOrigin": "bottomCenter",
+        "longAxis": "X",
+        "frontAxis": "+Z",
+        "roof": {
+          "type": "flat",
+          "roofH": 0.9,
+          "scaleY": false
+        },
+        "facade": {
+          "material": "arch_vc",
+          "atlas": "ARCH-2b",
+          "windows": "atlas",
+          "maxFootprintOverhang": 0
+        },
+        "maxTriangles": 300
+      },
+      "estimatedAdditional": 733,
+      "estimatedAdditionalPercentOfAll": 0.11,
+      "estimatedAdditionalPercentOfResidual": 0.17
+    }
+  ]
+}

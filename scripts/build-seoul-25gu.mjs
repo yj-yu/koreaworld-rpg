@@ -9,7 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { PNG } from 'pngjs';
 import * as chunkFmt from '../src/chunk-format.js';
 import { SEOUL_ORIGIN, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
-import { HAN_RIVER_SPINE } from '../src/hanriver.js';
+import './lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
+import { HAN_RIVER_SPINE } from '../src/han-bridges-src.js';
 import { sliverReason, minAreaRect } from '../src/footprint-metrics.js';
 
 const CACHE_DIR = process.env.SEOUL_CACHE_DIR || '/home/antigravity/seoul-data-cache';

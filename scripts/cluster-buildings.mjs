@@ -1,0 +1,638 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk } from '../src/chunk-format.js';
+import { detectSeoulDistrict, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, setSeoulDistrictBoundaries } from '../src/districts.js';
+import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
+import { heroConflictExclusions } from './lib/conflict-geometry.mjs';
+import { createInstanceSafety, instanceFootprintIoU } from './lib/arch-instance-safety.mjs';
+import './lib/world-static.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const chunkDir = path.join(root, 'public/chunks');
+const dataDir = path.join(root, 'public/data');
+const mapDir = path.join(dataDir, 'arch-map');
+const instanceDir = path.join(dataDir, 'arch-inst');
+const instanceVersion = 1;
+const instanceHeaderBytes = 48;
+const instanceRecordBytes = 28;
+const check = process.argv.includes('--check');
+assert.ok(process.argv.slice(2).every(arg => arg === '--check'), 'Usage: node scripts/cluster-buildings.mjs [--check]');
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const round = (n, decimals = 3) => Number(n.toFixed(decimals));
+const ratio = (a, b) => round(100 * a / b, 2);
+const kindNames = ['기타', '공동주택', '저층 주거', '상업·미분류', '교육', '종교', '산업', '공공·교통'];
+const floorHeight = [3.5, 3, 3, 3.5, 3.5, 3.5, 4.5, 3.5];
+const parametricRule = { minRectangularity: 0.85, maxVertices: 6 };
+// sRGB material swatches and glazing priors for asset design, not measured facade data.
+const facadeStyles = [
+  [0.25, ['#D6D0C5', '#BDB4A7', '#A29C93', '#84888A']],
+  [0.32, ['#E2DED4', '#C6B9A7', '#B9BFBD', '#9C9388']],
+  [0.25, ['#D9CBB8', '#B47965', '#BFBCB2', '#A09D91']],
+  [0.46, ['#D0CEC5', '#B1B9BC', '#827D76', '#8C6556']],
+  [0.34, ['#D7D2C4', '#BCAB97', '#AE9D86', '#A27463']],
+  [0.20, ['#E0D4BB', '#B8987D', '#A86D58', '#78756E']],
+  [0.16, ['#C5C8C7', '#9BA7AE', '#B8B3A6', '#819199']],
+  [0.36, ['#D8D7D1', '#B6BDC0', '#A6A196', '#8D969C']],
+];
+const features = ['logHeight', 'logArea', 'logAspect', 'rectangularity', 'logVertices'];
+const dimensionTolerance = 0.15, shapeTolerance = 0.1;
+const minK = 16, maxK = 32;
+
+function random(seed) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+}
+
+// Seeded reservoir sampling keeps the training set independent of geography/file order.
+function sample(rows, limit, seed) {
+  const next = random(seed);
+  const result = rows.slice(0, limit);
+  for (let i = limit; i < rows.length; i++) {
+    const slot = Math.floor(next() * (i + 1));
+    if (slot < limit) result[slot] = rows[i];
+  }
+  return result;
+}
+
+function squared(a, b) {
+  let sum = 0;
+  for (let f = 0; f < features.length; f++) sum += (a[f] - b[f]) ** 2;
+  return sum;
+}
+
+function nearest(vector, centers) {
+  let label = 0, distance = squared(vector, centers[0]);
+  for (let i = 1; i < centers.length; i++) {
+    const d = squared(vector, centers[i]);
+    if (d < distance) { label = i; distance = d; }
+  }
+  return label;
+}
+
+function fit(train, previous, seed) {
+  const centers = previous ? previous.centers.slice() : [];
+  const next = random(seed);
+  if (!centers.length) {
+    centers.push(train[Math.floor(next() * train.length)].vector);
+  } else {
+    // Add a k-means++ seed to the previous solution to refine the same use group.
+    const weights = train.map(({ vector }) => squared(vector, centers[nearest(vector, centers)]));
+    let draw = next() * weights.reduce((sum, weight) => sum + weight, 0);
+    let i = 0;
+    while (i < weights.length - 1 && (draw -= weights[i]) > 0) i++;
+    centers.push(train[i].vector);
+  }
+  const labels = new Int16Array(train.length).fill(-1);
+  for (let iter = 0; iter < 45; iter++) {
+    const sums = centers.map(() => new Float64Array(features.length));
+    const counts = new Uint32Array(centers.length);
+    let changed = false;
+    for (let i = 0; i < train.length; i++) {
+      const { vector } = train[i];
+      const label = nearest(vector, centers);
+      changed ||= label !== labels[i];
+      labels[i] = label;
+      counts[label]++;
+      for (let f = 0; f < features.length; f++) sums[label][f] += vector[f];
+    }
+    if (!changed) break;
+    for (let c = 0; c < centers.length; c++) {
+      if (counts[c]) centers[c] = sums[c].map(v => v / counts[c]);
+    }
+  }
+  const mse = train.reduce((sum, { vector }) => sum + squared(vector, centers[nearest(vector, centers)]), 0) / train.length;
+  return { centers, mse };
+}
+
+function evaluateSilhouette(groups, allocation) {
+  let score = 0, population = 0;
+  for (const [g, group] of groups.entries()) {
+    const centers = group.models[allocation[g] - 1].centers;
+    population += group.rows.length;
+    if (centers.length < 2) continue;
+    const labels = group.validation.map(row => nearest(row.vector, centers));
+    const counts = new Uint32Array(centers.length);
+    labels.forEach(label => counts[label]++);
+    const sums = labels.map(() => new Float64Array(centers.length));
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const d = Math.sqrt(squared(group.validation[i].vector, group.validation[j].vector));
+        sums[i][labels[j]] += d;
+        sums[j][labels[i]] += d;
+      }
+    }
+    let local = 0;
+    for (const [i, label] of labels.entries()) {
+      if (counts[label] < 2) continue;
+      const a = sums[i][label] / (counts[label] - 1);
+      let b = Infinity;
+      for (let c = 0; c < centers.length; c++) {
+        if (c !== label && counts[c]) b = Math.min(b, sums[i][c] / counts[c]);
+      }
+      if (Number.isFinite(b) && Math.max(a, b) > 0) local += (b - a) / Math.max(a, b);
+    }
+    score += local / labels.length * group.rows.length;
+  }
+  return score / population;
+}
+
+function addCluster(groups, allocation, seedOffset = 0) {
+  let best = -1, gain = 0;
+  for (const [i, group] of groups.entries()) {
+    const count = allocation[i];
+    if (count >= group.train.length) continue;
+    const old = group.models[count - 1];
+    if (!group.models[count]) {
+      const trials = [1, 2, 3].map(seed => fit(group.train, old, seedOffset + 251 + 1949 * group.kind + 101 * count + 17 * seed));
+      group.models.push(trials.reduce((a, b) => a.mse <= b.mse ? a : b));
+    }
+    const improvement = (old.mse - group.models[count].mse) * group.rows.length;
+    if (improvement > gain) { best = i; gain = improvement; }
+  }
+  if (best === -1) return false;
+  allocation[best]++;
+  return true;
+}
+
+function distribution(rows, key) {
+  const values = rows.map(row => row[key]).sort((a, b) => a - b);
+  const quantile = p => {
+    const i = p * (values.length - 1), lower = Math.floor(i);
+    return round(values[lower] + (values[Math.ceil(i)] - values[lower]) * (i - lower));
+  };
+  return { p10: quantile(0.1), p50: quantile(0.5), p90: quantile(0.9) };
+}
+
+function estimateStyle(kind, stats) {
+  const [windowToWallRatio, facadePaletteSrgb] = facadeStyles[kind] ?? facadeStyles[0];
+  const floors = stats.floors.p50;
+  let roofType = 'flat';
+  if ((kind === 2 && floors <= 2) || (kind === 6 && floors <= 2)) roofType = 'gable';
+  if ((kind === 1 && floors >= 10) || (kind === 2 && floors >= 4) ||
+      (kind === 3 && floors >= 5)) roofType = 'rooftopPenthouse';
+  return {
+    floorHeightM: floorHeight[kind] ?? floorHeight[0],
+    windowToWallRatio,
+    roofType,
+    facadePaletteSrgb,
+    groundFloorRetail: kind === 3 && stats.h.p50 >= 6.5,
+  };
+}
+
+function write(file, value) {
+  if (!check) {
+    fs.writeFileSync(file, value);
+    return;
+  }
+  const matches = typeof value === 'string'
+    ? fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') === value
+    : fs.readFileSync(file).equals(value);
+  assert.ok(matches, `Stale output: ${path.relative(root, file)}`);
+}
+
+function encodeInstances(chunk, rows, assignments) {
+  const bytes = Buffer.alloc(instanceHeaderBytes + rows.length * instanceRecordBytes);
+  bytes.write('ARCH', 0, 'ascii');
+  bytes.writeUInt16LE(instanceVersion, 4);
+  bytes.writeUInt16LE(instanceHeaderBytes, 6);
+  bytes.writeInt16LE(chunk.tx, 8);
+  bytes.writeInt16LE(chunk.tz, 10);
+  bytes.writeUInt16LE(rows.length, 12);
+  bytes.writeUInt16LE(chunk.count, 14);
+  bytes.set(Buffer.from(chunk.chunkSha256, 'hex'), 16);
+  for (const [i, row] of rows.entries()) {
+    const start = instanceHeaderBytes + i * instanceRecordBytes;
+    bytes.writeFloatLE(row.x, start);
+    bytes.writeFloatLE(row.z, start + 4);
+    bytes.writeFloatLE(row.yaw, start + 8);
+    bytes.writeFloatLE(row.w, start + 12);
+    bytes.writeFloatLE(row.d, start + 16);
+    bytes.writeFloatLE(row.h, start + 20);
+    bytes.writeUInt16LE(assignments[row.offset], start + 24);
+    bytes.writeUInt16LE(row.index, start + 26);
+  }
+  return bytes;
+}
+
+const origin = JSON.parse(fs.readFileSync(path.join(chunkDir, 'manifest.json'), 'utf8')).origin;
+const safety = createInstanceSafety(heroConflictExclusions(origin, SEOUL_HERO_LANDMARKS));
+setSeoulDistrictBoundaries(JSON.parse(fs.readFileSync(path.join(dataDir, 'seoul-district-boundaries.json'), 'utf8')));
+const chunks = {};
+const instancesByChunk = new Map();
+const groupsByKind = new Map();
+let total = 0, fills = 0, invalid = 0;
+for (const filename of fs.readdirSync(chunkDir).filter(name => /^c_-?\d+_-?\d+\.bin$/.test(name)).sort()) {
+  const bytes = fs.readFileSync(path.join(chunkDir, filename));
+  const chunk = decodeChunk(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  assert.equal(chunk.version, CHUNK_VERSION);
+  assert.equal(filename, `c_${chunk.tx}_${chunk.tz}.bin`);
+  chunks[filename] = { offset: total, count: chunk.buildings.length, chunkSha256: sha256(bytes) };
+  instancesByChunk.set(filename, { tx: chunk.tx, tz: chunk.tz, rows: [] });
+  for (const road of chunk.roads) safety.addRoad(road);
+  for (const [index, building] of chunk.buildings.entries()) {
+    if (building.flags & BFLAG_FILL) { fills++; continue; }
+    if (building.pts.length >= 6) safety.addBuilding(building.pts, total + index);
+    const { w: a, d: b, cx, cz, yaw: angle } = minAreaRect(building.pts);
+    const w = Math.max(a, b), d = Math.min(a, b);
+    const area = polygonArea(building.pts), h = building.h, kind = building.k;
+    if (!(area > 0 && d > 0 && h > 0)) { invalid++; continue; }
+    const lat = origin.lat - cz / origin.kz, lon = origin.lon + cx / origin.kx;
+    const district = detectSeoulDistrict(lat, lon)?.name ?? '미분류';
+    const rectangularity = Math.min(1, area / (w * d)), vertices = building.pts.length / 2;
+    const floors = Math.max(1, Math.round(h / (floorHeight[kind] ?? 3.5)));
+    const vector = new Float64Array([Math.log(h), Math.log(area), Math.log(w / d), rectangularity, Math.log(vertices)]);
+    if (!groupsByKind.has(kind)) groupsByKind.set(kind, []);
+    // Long local X axis, with the same +X toward +Z convention as the HLOD yaw.
+    const yaw = (angle + (a < b ? Math.PI / 2 : 0) + Math.PI) % Math.PI;
+    groupsByKind.get(kind).push({
+      vector, w, d, h, area, rectangularity, vertices, floors, district, lat, lon,
+      x: cx, z: cz, yaw, filename, index, offset: total + index, points: building.pts, flags: building.flags,
+    });
+  }
+  total += chunk.buildings.length;
+}
+const eligible = total - fills - invalid;
+assert.ok(eligible > maxK, 'No usable full-city building data');
+console.log(`Decoded ${total} buildings in ${Object.keys(chunks).length} chunks (${eligible} clustered)`);
+
+// Global z-scores make feature weights and per-kind marginal inertia comparable.
+const means = new Float64Array(features.length), deviations = new Float64Array(features.length);
+for (const rows of groupsByKind.values()) for (const { vector } of rows) {
+  for (let f = 0; f < features.length; f++) means[f] += vector[f] / eligible;
+}
+for (const rows of groupsByKind.values()) for (const { vector } of rows) {
+  for (let f = 0; f < features.length; f++) deviations[f] += (vector[f] - means[f]) ** 2 / eligible;
+}
+for (let f = 0; f < features.length; f++) deviations[f] = Math.sqrt(deviations[f]) || 1;
+const groups = [...groupsByKind.entries()].sort(([a], [b]) => a - b).map(([kind, rows]) => {
+  for (const { vector } of rows) {
+    for (let f = 0; f < features.length; f++) vector[f] = (vector[f] - means[f]) / deviations[f];
+  }
+  const validation = sample(rows, Math.min(512, Math.max(1, Math.floor(rows.length / 5))), 181 + kind);
+  const heldOut = new Set(validation);
+  const train = sample(rows.filter(row => !heldOut.has(row)), 8192, 211 + kind);
+  if (!train.length) train.push(rows[0]);
+  const models = [fit(train, null, 257 + kind)];
+  return { kind, rows, train, validation, models };
+});
+assert.ok(groups.length <= minK);
+const allocation = groups.map(() => 1);
+const candidates = [];
+for (let k = groups.length; k <= maxK; k++) {
+  if (k >= minK) {
+    const inertia = groups.reduce((sum, group, i) => sum + group.models[allocation[i] - 1].mse * group.rows.length / eligible, 0);
+    candidates.push({ k, allocation: allocation.slice(), inertia, silhouette: evaluateSilhouette(groups, allocation) });
+  }
+  if (k === maxK) break;
+  if (!addCluster(groups, allocation)) break;
+}
+assert.ok(candidates.length > 0, 'No distinct models in the candidate range');
+const first = candidates[0], last = candidates.at(-1);
+for (const candidate of candidates) {
+  // Height above the diagonal after normalizing the two axes of the elbow plot.
+  candidate.elbow = (first.inertia - candidate.inertia) / (first.inertia - last.inertia || 1)
+    - (candidate.k - first.k) / (last.k - first.k || 1);
+}
+const elbow = Math.max(...candidates.map(item => item.elbow));
+const selected = candidates.filter(item => item.elbow >= elbow - 0.02)
+  .sort((a, b) => b.silhouette - a.silhouette || a.k - b.k)[0];
+console.log(`Selected ${selected.k} archetypes (silhouette ${round(selected.silhouette)})`);
+
+const clusters = [];
+for (const [i, group] of groups.entries()) {
+  const centers = group.models[selected.allocation[i] - 1].centers;
+  const buckets = centers.map(center => ({ kind: group.kind, center, rows: [] }));
+  for (const row of group.rows) buckets[nearest(row.vector, centers)].rows.push(row);
+  assert.ok(buckets.every(bucket => bucket.rows.length), `Empty archetype for kind ${group.kind}`);
+  clusters.push(...buckets);
+}
+clusters.sort((a, b) => b.rows.length - a.rows.length || a.kind - b.kind);
+const assignments = new Uint8Array(total);
+const archetypes = clusters.map(({ kind, center, rows }, index) => {
+  const id = index + 1;
+  const stats = Object.fromEntries(['w', 'd', 'h', 'area', 'rectangularity', 'vertices', 'floors'].map(key => [key, distribution(rows, key)]));
+  const shape = stats.rectangularity.p50 < 0.8 ? '복합형'
+    : stats.w.p50 / stats.d.p50 >= 1.8 ? (kind === 1 ? '판상형' : '장방형') : '직사각형';
+  const floors = Math.round(stats.floors.p50);
+  const name = `${shape} ${kindNames[kind] ?? `용도 ${kind}`} ${floors}층형`;
+  const districts = {};
+  let dimensionMatches = 0, replacementCandidates = 0, parametricCandidates = 0;
+  for (const row of rows) {
+    assignments[row.offset] = id;
+    districts[row.district] = (districts[row.district] ?? 0) + 1;
+    if (row.rectangularity >= parametricRule.minRectangularity && row.vertices <= parametricRule.maxVertices) {
+      parametricCandidates++;
+      instancesByChunk.get(row.filename).rows.push(row);
+    }
+    if (['w', 'd', 'h'].every(key => Math.abs(row[key] / stats[key].p50 - 1) <= dimensionTolerance)) {
+      dimensionMatches++;
+      if (Math.abs(row.rectangularity - stats.rectangularity.p50) <= shapeTolerance) replacementCandidates++;
+    }
+  }
+  const samples = [], coordinates = new Set();
+  const representatives = rows.map(row => ({ row, distance: squared(row.vector, center) }))
+    .sort((a, b) => a.distance - b.distance || a.row.offset - b.row.offset);
+  for (const { row } of representatives) {
+    const lat = round(row.lat, 7), lon = round(row.lon, 7), key = `${lat},${lon}`;
+    if (coordinates.has(key)) continue;
+    coordinates.add(key);
+    samples.push({ lat, lon, district: row.district, chunk: row.filename, index: row.index });
+    if (samples.length === 5) break;
+  }
+  return {
+    id, name, kind, count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts,
+    dimensionMatches, replacementCandidates, parametricCandidates,
+    parametricPercentOfArchetype: ratio(parametricCandidates, rows.length),
+    parametricPercentOfAll: ratio(parametricCandidates, total),
+    style: estimateStyle(kind, stats), samples,
+  };
+});
+assert.equal(assignments.reduce((count, id) => count + Number(id !== 0), 0), eligible);
+const coverage = [...new Set([5, 10, 16, archetypes.length])].filter(n => n <= archetypes.length).map(n => {
+  const top = archetypes.slice(0, n);
+  const assigned = top.reduce((sum, row) => sum + row.count, 0);
+  const dimensions = top.reduce((sum, row) => sum + row.dimensionMatches, 0);
+  const possible = top.reduce((sum, row) => sum + row.replacementCandidates, 0);
+  const parametric = top.reduce((sum, row) => sum + row.parametricCandidates, 0);
+  return {
+    n, assigned, assignedPercent: ratio(assigned, total), dimensions, dimensionPercent: ratio(dimensions, total),
+    possible, possiblePercent: ratio(possible, total), parametric, parametricPercent: ratio(parametric, total),
+  };
+});
+const excludedByReason = { road: 0, landmark: 0, building: 0 };
+let instanceCount = 0, checked = 0;
+for (const chunk of instancesByChunk.values()) {
+  chunk.rows.sort((a, b) => a.index - b.index);
+  chunk.rows = chunk.rows.filter(row => {
+    checked++;
+    const reason = safety.assess(row);
+    if (reason) excludedByReason[reason]++;
+    return !reason;
+  });
+  instanceCount += chunk.rows.length;
+}
+const excluded = Object.values(excludedByReason).reduce((sum, count) => sum + count, 0);
+assert.equal(checked, coverage.at(-1).parametric);
+assert.equal(instanceCount + excluded, checked);
+const safetyAudit = { checked, excluded, shrunk: 0, accepted: instanceCount, excludedByReason };
+const instanceData = {
+  version: instanceVersion, path: 'data/arch-inst/{tx}_{tz}.bin', files: instancesByChunk.size,
+  records: instanceCount, headerBytes: instanceHeaderBytes, recordBytes: instanceRecordBytes,
+  bytes: instancesByChunk.size * instanceHeaderBytes + instanceCount * instanceRecordBytes,
+};
+const active = new Uint8Array(total);
+for (const { rows } of instancesByChunk.values()) for (const row of rows) active[row.offset] = 1;
+const residualGroups = groups.map(group => {
+  const rows = group.rows.filter(row => !active[row.offset]);
+  const train = sample(rows, 8192, 1741 + group.kind);
+  return { kind: group.kind, rows, train, models: train.length ? [fit(train, null, 2801 + group.kind)] : [] };
+}).filter(group => group.rows.length);
+const residualAllocation = residualGroups.map(() => 1);
+assert.ok(residualGroups.length <= 10, 'Too many primary uses for ARCH-6');
+for (let k = residualGroups.length; k < 10 && addCluster(residualGroups, residualAllocation, 7919); k++) {
+  // Allocate to the residual use with the largest population-weighted MSE reduction.
+}
+const residualClusters = [];
+const residualRows = [];
+for (const [i, group] of residualGroups.entries()) {
+  const centers = group.models[residualAllocation[i] - 1].centers;
+  const buckets = centers.map(center => ({ kind: group.kind, center, rows: [], accepted: [] }));
+  for (const row of group.rows) {
+    const bucket = buckets[nearest(row.vector, centers)];
+    bucket.rows.push(row);
+    residualRows.push({ row, bucket });
+  }
+  residualClusters.push(...buckets.filter(bucket => bucket.rows.length));
+}
+
+const districtCoverage = Object.fromEntries(SEOUL_DISTRICTS.map(({ name }) =>
+  [name, { total: 0, active: 0, estimatedAdditional: 0 }]));
+for (const group of groups) for (const row of group.rows) {
+  const stat = districtCoverage[row.district] ??= { total: 0, active: 0, estimatedAdditional: 0 };
+  stat.total++;
+  stat.active += active[row.offset];
+}
+if (total !== eligible) (districtCoverage['미분류'] ??= { total: 0, active: 0, estimatedAdditional: 0 }).total += total - eligible;
+const minIoU = 0.8;
+const scales = [1, 0.975, 0.95, 0.925, 0.9];
+const transforms = scales.flatMap(w => scales.map(d => [w, d])).sort((a, b) => b[0] * b[1] - a[0] * a[1]);
+let additional = 0;
+residualRows.sort((a, b) => a.row.offset - b.row.offset);
+for (const { row, bucket } of residualRows) {
+  // Conservative ARCH-3 veto: exclude the whole 20m glass-hash band for uses 3/7.
+  const gate = row.filename === 'c_-1_-3.bin' && Math.abs(row.x + 98.6) < 4 && Math.abs(row.z + 1160) < 4;
+  if (gate || (row.flags & BFLAG_GLASS) || row.h >= 21 ||
+      (row.h >= 20 && (bucket.kind === 3 || bucket.kind === 7))) continue;
+  for (const [sx, sz] of transforms) {
+    const w = row.w * sx, d = row.d * sz;
+    const area = w * d;
+    if (Math.min(area, row.area) / Math.max(area, row.area) < minIoU - 1e-6) continue;
+    const transform = { x: row.x, z: row.z, yaw: row.yaw, w, d, offset: row.offset };
+    if (instanceFootprintIoU(transform, row.points, row.area) < minIoU || safety.assess(transform)) continue;
+    bucket.accepted.push({ row, w, d, h: row.h });
+    districtCoverage[row.district].estimatedAdditional++;
+    additional++;
+    break;
+  }
+}
+for (const stat of Object.values(districtCoverage)) {
+  stat.residual = stat.total - stat.active;
+  stat.activePercent = stat.total ? ratio(stat.active, stat.total) : 0;
+  stat.additionalPercentagePoints = stat.total ? ratio(stat.estimatedAdditional, stat.total) : 0;
+  stat.projectedPercent = stat.total ? ratio(stat.active + stat.estimatedAdditional, stat.total) : 0;
+}
+residualClusters.sort((a, b) => b.accepted.length - a.accepted.length || b.rows.length - a.rows.length || a.kind - b.kind);
+const proposals = residualClusters.map(({ kind, center, rows, accepted }, i) => {
+  const stats = Object.fromEntries(['w', 'd', 'h', 'floors', 'area', 'rectangularity', 'vertices'].map(key => [key, distribution(rows, key)]));
+  const coverage = accepted.length;
+  const fittedDimensions = coverage ? Object.fromEntries(['w', 'd', 'h'].map(key => [key, distribution(accepted, key)])) : null;
+  const style = estimateStyle(kind, stats);
+  const roofH = { flat: 0.9, gable: 2, rooftopPenthouse: 2.6 }[style.roofType];
+  const shape = stats.rectangularity.p50 < 0.8 ? '복합 외곽군'
+    : stats.w.p50 / stats.d.p50 >= 1.8 ? '장방형군' : '직사각 외곽군';
+  const name = `${shape} ${kindNames[kind] ?? `용도 ${kind}`} ${Math.round(stats.floors.p50)}층형`;
+  const sampleRows = coverage ? accepted.map(item => item.row) : rows;
+  const samples = sampleRows.map(row => ({ row, distance: squared(row.vector, center) }))
+    .sort((a, b) => a.distance - b.distance || a.row.offset - b.row.offset).slice(0, 5)
+    .map(({ row }) => ({ lat: round(row.lat, 7), lon: round(row.lon, 7), district: row.district, chunk: row.filename, index: row.index }));
+  return {
+    id: 21 + i, status: 'proposed', name, kind, count: rows.length, stats, fittedDimensions, style, samples,
+    modelSpec: {
+      body: 'rectangular', bodySize: [1, 1, 1], bodyOrigin: 'bottomCenter', longAxis: 'X', frontAxis: '+Z',
+      roof: { type: style.roofType, roofH, scaleY: false },
+      facade: { material: 'arch_vc', atlas: 'ARCH-2b', windows: 'atlas', maxFootprintOverhang: 0 },
+      maxTriangles: 300,
+    },
+    estimatedAdditional: coverage, estimatedAdditionalPercentOfAll: ratio(coverage, total),
+    estimatedAdditionalPercentOfResidual: ratio(coverage, total - instanceCount),
+  };
+});
+assert.equal(proposals.reduce((sum, item) => sum + item.count, 0), eligible - instanceCount);
+assert.equal(proposals.reduce((sum, item) => sum + item.estimatedAdditional, 0), additional);
+assert.equal(Object.values(districtCoverage).reduce((sum, item) => sum + item.total, 0), total);
+const proposalCoverage = {
+  residual: total - instanceCount, clustered: eligible - instanceCount, estimatedAdditional: additional,
+  additionalPercentagePoints: ratio(additional, total), residualPercent: ratio(additional, total - instanceCount),
+  projectedCount: instanceCount + additional, projectedPercent: ratio(instanceCount + additional, total),
+  minIoU, scales, districts: districtCoverage,
+};
+console.log(`ARCH-6: ${proposals.length} proposals, ${additional} estimated additional / ${total} buildings`);
+const catalog = {
+  version: 1, total, eligible, fills, invalid, selectedK: selected.k,
+  features, means: Array.from(means), deviations: Array.from(deviations),
+  floorHeightMByKind: floorHeight, dimensionTolerance, rectangularityTolerance: shapeTolerance,
+  parametricRule,
+  parametricCandidateCount: checked,
+  parametricPercentOfAll: coverage.at(-1).parametricPercent,
+  instanceData,
+  safetyAudit,
+  styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
+  candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
+  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, archetypes: [...archetypes, ...proposals],
+};
+const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, parametricCandidates, parametricPercentOfArchetype, parametricPercentOfAll }) =>
+  `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${parametricCandidates} | ${parametricPercentOfArchetype.toFixed(2)}% | ${parametricPercentOfAll.toFixed(2)}% |`);
+const coverageRows = coverage.map(row =>
+  `| ${row.n} | ${row.assigned} (${row.assignedPercent.toFixed(2)}%) | ${row.possible} (${row.possiblePercent.toFixed(2)}%) | ${row.parametric} (${row.parametricPercent.toFixed(2)}%) |`);
+const modelRows = catalog.candidates.map(row =>
+  `| ${row.k}${row.k === selected.k ? ' ✓' : ''} | ${row.inertia} | ${row.silhouette} | ${row.elbow} |`);
+const proposalRows = proposals.map(a => {
+  const size = a.fittedDimensions ?? a.stats;
+  return `| ${a.id} | ${a.name} | ${a.count} | ${size.w.p50} × ${size.d.p50} × ${size.h.p50} | 직사각형 몸체 | ${a.style.roofType}, ${a.modelSpec.roof.roofH}m | ${a.style.floorHeightM}m / ${round(100 * a.style.windowToWallRatio)}% / ${a.style.groundFloorRetail ? '상가' : '일반'} | ${a.style.facadePaletteSrgb.join(' / ')} | ${a.estimatedAdditional} (${a.estimatedAdditionalPercentOfAll.toFixed(2)}%) |`;
+});
+const districtRows = Object.entries(districtCoverage).map(([name, row]) =>
+  `| ${name} | ${row.total} | ${row.active} (${row.activePercent.toFixed(2)}%) | ${row.residual} | ${row.estimatedAdditional} (+${row.additionalPercentagePoints.toFixed(2)}%p) | ${row.projectedPercent.toFixed(2)}% |`);
+// Preserve the model team's hand-authored sections when regenerating derived results.
+const reportPath = path.join(root, 'docs/ralph/ARCHETYPES.md');
+const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8').replaceAll('\r\n', '\n') : '';
+const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
+const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
+const engineSection = previousReport.match(/^## ARCH-3 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6)
+
+\`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
+500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
+
+## 방법과 해석
+
+- 기존 코덱과 최소면적 외접 사각형을 사용했다. w는 긴 변, d는 짧은 변이다. 자치구는 사각형 중심을 경계 폴리곤으로 분류하고, 경계 밖은 기존 조회 함수의 최근접 판정을 따른다.
+- 원천 용도 코드 k를 먼저 분리하고, 로그 높이·면적·장단비·꼭짓점 수와 직사각형도를 전체 모집단에서 표준화해 용도별 k-means를 적용했다. 층수는 코드별 층고 가정으로 계산한 추정치다. 높이와 중복되므로 층수는 이름·통계에, 위치와 자치구는 표본·분포에만 사용했다.
+- 용도별 학습 표본은 최대 8,192개, 별도 평가 표본은 최대 512개다. 모집단 가중 평균 제곱거리 감소폭이 가장 큰 용도에 군집을 하나씩 배분했다. 16~32개 후보 가운데 정규화한 엘보 점수가 최고값에서 0.02 이내인 후보 중, 용도 내 평가 실루엣을 모집단 가중해 가장 높은 모델을 택했다.
+- 코드 3에는 상업과 원천 미분류 건물이 함께 들어간다. 이름은 형태와 추정 층수의 요약이며 건축물대장 용도나 설계 도면을 인증하지 않는다. 샘플 좌표는 군집 중심에 가까운 서로 다른 외접 사각형 중심이며, 원본 청크와 0부터 시작하는 건물 인덱스를 함께 기록했다.
+
+## 군집 결과
+
+| ID | 아키타입 | 용도 코드 | 건수 | 전체 비율 | 중앙 w × d × h (m) | 파라메트릭 후보 | 군집 내 비율 | 전체 기여율 |
+| ---: | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+${rankRows.join('\n')}
+
+## 대체 후보 커버리지
+
+| 상위 N개 (군집 규모순) | 군집 배정 | 기존 고정 치수 후보 | 파라메트릭 후보 |
+| ---: | ---: | ---: | ---: |
+${coverageRows.join('\n')}
+
+- 파라메트릭 모델은 건물마다 w·d·h를 독립 스케일한다. 배정된 군집 안에서 원본 풋프린트 직사각형도(면적/최소면적 외접 사각형 면적) ≥ ${parametricRule.minRectangularity}, 원본 꼭짓점 수 ≤ ${parametricRule.maxVertices}를 모두 만족하면 후보로 센다. 분류와 후보 계산에는 반올림 전 값을 사용한다.
+- 기존 고정 치수 후보는 중앙 w/d/h 각각 ±15% 및 중앙 직사각형도 차이 0.10 이하로 집계해 비교용으로 남겼다.
+- ARCH-2/3에서는 실제 GLB의 바닥 윤곽과 회전 정합을 확인해 원본 풋프린트 대비 IoU 0.80 이상을 별도로 검증하고, 건물과 도로·캠퍼스·랜드마크 충돌, 지형과 바닥 높이, 진입부 및 실루엣을 검사한다. 모든 조건을 충족하지 못하면 기존 메시를 유지한다.
+
+## 스타일 파라미터 계약
+
+- 각 아키타입의 \`style.floorHeightM\`는 월드 미터 단위의 명목 층고다. 아키타입 제작과 셰이더는 실제 건물 높이에 맞춰 층 반복 수를 정할 때 이 값을 기준으로 사용한다.
+- \`windowToWallRatio\`는 창 면적 ÷ 외벽 면적의 설계 기본값(0~1)이다. \`facadePaletteSrgb\`는 안정적으로 선택할 수 있는 순서 있는 sRGB #RRGGBB 색상 4개다. 팔레트 인덱스 0이 기본색이다.
+- \`roofType\`은 \`flat\`(평지붕), \`gable\`(박공), \`rooftopPenthouse\`(평지붕+옥탑) 중 하나다. 저층 주거·산업의 2층 이하 중앙값에는 박공을, 10층 이상 공동주택·4층 이상 저층 주거·5층 이상 상업군에는 옥탑을 기본 형태로 제안했다.
+- \`groundFloorRetail\`은 스타일이 1층 상가 입면을 권장하는지 나타낸다. 용도 3의 중앙 높이가 6.5m 이상일 때만 켠다. 층고·창 비율·지붕·외벽 색·상가 여부는 관측 속성이 아니라 용도 코드와 중앙 층수·높이를 바탕으로 제안한 제작 기본값이다. 특히 용도 3에 포함된 미분류 건물의 개별 상가 여부는 이 값으로 확정할 수 없다.
+
+## 모델 선택 진단
+
+| 군집 수 | 모집단 가중 평균 제곱거리 | 평가 실루엣 | 엘보 점수 |
+| ---: | ---: | ---: | ---: |
+${modelRows.join('\n')}
+
+## 데이터 읽기
+
+- \`public/data/building-archetypes.json\`은 군집별 건수·비율, w/d/h 및 기타 형상 지표의 p10/p50/p90, 자치구별 건수와 대표 샘플을 담는다. ID는 이번 입력과 생성 스크립트 버전에 종속된다.
+- \`public/data/arch-map/index.json\`은 각 청크 파일명의 SHA-256, 바이트 오프셋과 레코드 수를 제공한다. \`assignments.bin\`에서 해당 구간을 \`Uint8Array\`로 해석하면 \`decodeChunk().buildings\` 순서와 일치한다. ID 0은 미배정이다. 비어 있는 청크는 길이 0으로 기록한다. 같은 길이로 재생성된 청크도 건물 순서나 원본 해시가 다르면 매핑을 다시 생성한다.
+- 매핑의 ID는 아키타입 스타일을 가리킨다. 개별 건물의 대체 가능 여부는 원본 풋프린트와 위 기준으로 판정한다. 기존 청크 포맷과 런타임 로드 경로를 유지했다.
+
+${modelSection ? modelSection + '\n\n' : ''}## ARCH-1c 인스턴스 바이너리 v1
+
+\`public/data/arch-inst/{tx}_{tz}.bin\`은 원본 \`public/chunks/c_{tx}_{tz}.bin\`과 1:1 대응한다. 빈 청크나 후보가 없는 청크도 헤더를 갖는다. ${instanceData.files}개 파일, 안전성 감사 통과 ${instanceCount}개, 전체 ${instanceData.bytes}바이트다. 모든 수치는 리틀 엔디언이다.
+
+| 헤더 오프셋 | 타입 | 필드 |
+| ---: | --- | --- |
+| 0 | ASCII 4바이트 | 매직 \`ARCH\` |
+| 4 | Uint16 | 버전 1 |
+| 6 | Uint16 | 헤더 길이 48 |
+| 8, 10 | Int16 × 2 | 청크 tx, tz |
+| 12 | Uint16 | 인스턴스 레코드 수 |
+| 14 | Uint16 | 원본 청크 건물 수 |
+| 16 | Uint8 × 32 | 원본 SEOU 청크 전체 SHA-256 원시 바이트 |
+
+레코드는 48바이트 지점에서 시작하며 간격은 28바이트다. 0부터 시작하는 원본 건물 인덱스 순으로 정렬된다.
+
+| 레코드 오프셋 | 타입 | 필드 |
+| ---: | --- | --- |
+| 0, 4 | Float32 × 2 | x, z. 청크 로컬이 아닌 서울 월드 미터 단위 외접 사각형 중심 |
+| 8 | Float32 | yaw. +X에서 +Z 방향으로 잰 라디안. 외접 사각형의 긴 변 방향을 π 주기로 정규화 |
+| 12, 16, 20 | Float32 × 3 | w, d, h. 긴 변, 짧은 변, 원본 높이(미터) |
+| 24 | Uint16 | 카탈로그 아키타입 ID |
+| 26 | Uint16 | \`decodeChunk().buildings\` 원본 인덱스 |
+
+ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직·버전·좌표·길이(48 + 28 × 레코드 수)·원본 건물 수·SHA-256을 청크와 대조한다. SHA-256은 청크 버퍼를 워커로 전송하기 전에 계산한다. 월드 지반은 위치 (x, z)에서 기존 DEM으로 샘플링하며, 지반 로딩·정합 검증이 끝난 후보만 적용한다.
+
+- ARCH-2 GLB의 \`body\`는 바닥 중심 원점, +Y 위, 긴 변 +X 규약으로 (w, h, d) 스케일을 적용한다. \`roof\` 노드는 몸체 위 y = h에 두고 (w, 1, d)로 스케일해 미터 단위 지붕 높이를 유지한다. 두 노드의 Three.js +Y축 회전은 \`-yaw\`다. yaw는 장축 방향이며 180°로 대칭이다. GLB 앞면(+Z)과 실제 출입구나 상가 방향의 일치는 위치별로 따로 검증한다.
+
+메인 스레드는 모델·지반·원본·공간 검증을 통과해 **실제로 인스턴싱할** 인덱스만 비트 마스크에 설정한다. \`Uint8Array(Math.ceil(originalCount / 8))\`에서 원본 인덱스 \`i\`는 바이트 \`i >> 3\`의 비트 \`1 << (i & 7)\`다. 워커에는 마스크만 추가로 전달하며, 설정된 비트는 해당 건물의 렌더 메시만 건너뛴다. 충돌·기타 시뮬레이션 데이터와 특수 건물 경로는 유지한다. 파일을 사용할 수 없거나 판정에 실패하면 해당 비트를 0으로 두고 기존 메시를 렌더링한다. Far HLOD는 기존 경로를 사용한다.
+
+## ARCH-4 대체 안전성 감사
+
+- 검사 ${checked}동, 제외 ${excluded}동, 치수 축소 0동, 통과 ${instanceCount}동. 제외 사유는 도로 ${excludedByReason.road}동, 히어로 랜드마크 ${excludedByReason.landmark}동, 이웃 건물 ${excludedByReason.building}동이며, 한 후보에 처음 해당하는 사유만 센다.
+- 기존 충돌 감사의 30m 공간 인덱스와 도로 등급(c ≤ 4)·교량 제외 기준, 히어로 랜드마크 투영·제외영역 정의를 공유한다. 도로는 차도 전체 폭과 세그먼트 끝을 덮는 사각 회랑으로 검사하고, 랜드마크는 원 또는 외곽 다각형을 검사한다.
+- 파일에 저장되는 Float32 MBR의 평면을 청크 경계와 무관하게 검사한다. 원본 이웃과 앞서 통과한 대체 MBR을 모두 비교해 일부만 교체하는 경우도 고려한다. 유효 면적 교차는 원본의 기존 교차 여부와 관계없이 제외하며, 경계만 접하는 경우는 허용한다. GLB 돌출물과 지형 높이는 런타임 정합 검증 범위다.
+
+${atlasSection ? atlasSection + '\n\n' : ''}${engineSection ? engineSection + '\n\n' : ''}## ARCH-6 잔여 건물 아키타입 제안 (ID 21–30)
+
+ARCH-4 통과 ${instanceCount}동을 제외한 ${proposalCoverage.residual}동 중 유효 풋프린트 ${proposalCoverage.clustered}동을 기존 표준화 특성으로 용도별 재군집화했다. 용도마다 하나를 배분한 뒤 총 10개까지 모집단 가중 제곱거리 감소폭에 따라 추가하고, 예상 추가 동수로 순위를 정했다.
+
+추가 대체 후보는 ${additional}동으로 전체 대비 +${proposalCoverage.additionalPercentagePoints.toFixed(2)}%p, 잔여 대비 ${proposalCoverage.residualPercent.toFixed(2)}%다. 기존 통과분과 합한 예상 커버리지는 ${proposalCoverage.projectedCount}동(${proposalCoverage.projectedPercent.toFixed(2)}%)이다.
+
+- 원본 MBR 중심·yaw·h를 사용하고 w와 d 각각 90~100%를 2.5% 간격으로 시험했다. 원본 폴리곤과 IoU ≥ 0.80이고, 기존 통과 박스와 앞서 뽑힌 제안 박스를 포함한 ARCH-4 안전 검사를 통과한 최대 면적 후보만 센다.
+- 추가 후보 집계에는 ARCH-3의 21m 이상·유리 플래그·흥례문 제외를 적용했고, 유리 해시가 적용되는 높이 20~21m 미만 구간의 용도 3·7은 일괄 제외했다. 예상 합계의 기준선은 기존 ARCH-4 통과 건수다. GLB 제작 후 실제 지형과 시각 정합을 검증한다.
+- 모든 제안의 \`body\`는 바닥 중심 원점, +Y 위, X 긴 변, 앞면 +Z인 1×1×1 정규화 박스다. 몸체 스케일은 (w,h,d)다. \`roof\`의 지붕 높이는 미터 단위 설계값이며 y=h에 두고 (w,1,d)로 스케일한다. 몸체와 지붕은 평면 경계 안에 두며, 합계 300 삼각형 이하와 단일 \`arch_vc\` 머티리얼, ARCH-2b 공용 아틀라스를 적용한다.
+- 치수 표는 추가 후보가 있는 경우 적합 박스의 중앙값을 표시한다. 후보가 없으면 잔여 군집의 원본 중앙값을 표시한다. JSON에는 원본 분포와 적합 박스 분포(p10/p50/p90)를 따로 담았다. 모든 항목은 \`status: "proposed"\`이며 GLB·활성 인스턴스 배정은 이후 모델 제작 단계에서 다룬다.
+
+| ID | 아키타입 | 잔여 군집 동수 | 중앙 w×d×h (m) | 몸체 | 지붕형·높이 | 층고 / 창 비율 / 1층 | 외벽 sRGB 팔레트 | 추가 후보 (전체 비율) |
+| ---: | --- | ---: | --- | --- | --- | --- | --- | ---: |
+${proposalRows.join('\n')}
+
+### 자치구별 커버리지
+
+| 자치구 | 전체 | ARCH-4 통과 | 잔여 | 예상 추가 (구 내 증가폭) | 예상 합계 비율 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+${districtRows.join('\n')}
+`;
+if (!check) {
+  fs.mkdirSync(mapDir, { recursive: true });
+  fs.mkdirSync(instanceDir, { recursive: true });
+}
+const plannedFiles = new Set();
+for (const [source, { tx, tz, rows }] of instancesByChunk) {
+  const file = `${tx}_${tz}.bin`;
+  plannedFiles.add(file);
+  write(path.join(instanceDir, file), encodeInstances({ tx, tz, ...chunks[source] }, rows, assignments));
+}
+for (const file of fs.readdirSync(instanceDir)) {
+  if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
+}
+write(path.join(dataDir, 'building-archetypes.json'), JSON.stringify(catalog, null, 2) + '\n');
+write(path.join(mapDir, 'assignments.bin'), assignments);
+write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');
+write(reportPath, doc);
+console.log(`${check ? 'Reproduced' : 'Wrote'} the catalog, chunk maps, report, and ${instanceData.files} instance files (${instanceData.bytes} bytes)`);

@@ -2627,3 +2627,72 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - `bx`: streamer `_gNum` 필터·push의 옥상 부속 높이 조건(`y < rt ?? top − 3` — 담은 top − 3이 지면 아래라 항상 막힘)·roofHop 같은 건물 판정.
 - 점프식(main 825줄): 물탱크·gw 10과 같은 줄 — 그쪽 불변. 착지 if(829줄): 낙하산 착지 경로(794줄)는 별도라 콤보 제외 미적용(낙하산으로 담에 내릴 일은 드묾, 기록).
 - 지면 2m 조건: landedOnRoof(8m 이상만 도장)·tankCheck(물탱크·gw)도 함께 건너뜀 — 지면 2m 미만 물탱크 0(C), gw 지면 1.825m 이하 0(A). 1.825~2m gw는 미계측.
+
+## A5bv main(63694013) 병합 충돌 해결 (기준 HEAD 9dce86f0, 커밋 전·스테이징까지)
+
+### 해결 결과
+- UU 6개 모두 해결·`git add`. 미병합 경로 0, 작업 트리 미스테이징 변경 0. 커밋·reset·merge --abort·push 안 함.
+- **chunk-worker.js**(56덩어리): `.agent-shots/a5bv/resolve-worker.py`(diff3 입력) + 사후 보정. 공용·지형·도로 덩어리는 main, 건물 덩어리는 양쪽 합침.
+  - main 살림: ARCH-3 `buildChunkMesh(buf, lod, skip)`·veto·`archVeto`, JS-DIET-W(`ROOF_PALETTE`는 init 수신), FACADE_PILOTI/GABLE/HIP·`proceduralFacade`, FUN-06 `win`·FUN-10 `ledge`(lb·lt)·FUN-11 `pil`, T57 발코니 유리 띠, 박공 용마루 끝 보정(우리 `hl`과 합침), 도로 `ways`/`onRoad` 격자.
+  - 우리 것 유지: 상가 띠 지오메트리(B22·B38·B43, 밑변·위끝·shopOK), 담·파라펫·옥상 부속 충돌체, 한옥 gw 판정 등 건물 덩어리 전부.
+  - main T58 공장 슬랫(a4b2e78f)은 **뺌**: 우리 T58(c0f2cc10, k=6 셔터 두 띠)과 같은 기능이고 같은 면에 겹침. 주석으로 기록. → B60 ③ 현황 참고.
+  - 충돌체 필드: main(`proceduralFacade`·`pil`·`win`)과 우리(`k`·`gw`) 모두 유지. `coll.push({ pts, x0, z0, x1, z1, top: top + hipRise, ridge, k, gw, proceduralFacade, pil, win: win * rows })`.
+- **C60 반영**(bldg-c): ① ARCH skip 경로 충돌체에 `k`·`gw` 추가 ② skip 판정을 `gw` 계산 뒤로 옮기고 기와 한옥(`gw`)은 교체 제외(veto) ③ 상가 띠 동 제외는 하지 않음 ④ hlod.bin은 HEAD 것.
+- **streamer.js**(2): push에 main `b.ledge` 건너뜀 + 우리 `bx`/`rt` 조건. roofAt에 main 디딤판 착지 높이식 + 우리 `b.in && y < Infinity` 제외·`pointInPoly` 재사용. 셰이더·재질 영역은 main과 바이트 동일(우리 쪽 변경 없음 — installShopDetail 포함).
+- **main.js**(2): 점프 `물탱크·gw 10 · FUN-10 디딤판 12 · 그 외 7(FUN-58)`. 착지는 main `recordRoofLanding`(ledge면 return) + FUN-58 `roof − terrain > 2` 조건.
+- **han-geo.js**(1): main(JS-DIET-2 han-river.json 주입 구조).
+- **vite.config.js**: main `glslMinifyPlugin` 하나만. 바이트(total/worker): main만 408,015/15,619 · 우리 glslTrim만 410,361/15,619 · 둘 다 408,015/15,619 → glslTrim은 효과 0이라 빼고, 참조가 문서뿐인 `scripts/vite-glsl-trim.mjs`도 `git rm`(지시 외 판단 — 남기려면 `git restore --staged --worktree`로 되돌리면 됨).
+- **hlod.bin**: HEAD(C21~C30b, 21,745블록, md5 c5eb65d1…)로. 참고: main `scripts/style-hlod.mjs`가 우리 블록 위에도 돈다(21,745 전부 단일 매치·3,833블록 아키타입 색·지붕 높이 적용, 재실행 `--check` 통과) — C60 ④에 따라 적용 안 함, 나중에 원하면 `node scripts/style-hlod.mjs` 한 번이면 재생성 가능.
+
+### 마커 밖 의미 충돌 보정(A5aq 4건 + 추가 발견)
+1. `insideWithMargin` 끝 `return pointInPoly(…)` — main은 `pointInPoly = insideWithMargin(…, 0)`이라 **무한 재귀**(전 청크 워커 예외 "Maximum call stack size exceeded"). main 형태 `return inside`로.
+2. main T57 유리 띠의 `ox / 2`(main BALC_OUT 변수) — 통합본엔 `ox` 없음(전 청크 "ox is not defined"). `nx * .1`(= 0.2/2)로.
+3. `street`/`mainSt` → main `onRoad(x, z, p, 4|3)` 별칭(우리 `makeRoadIndex` 제거). **출력 영향 있음** → 아래 상가 해시.
+4. `hanAt` → `inHanWater`/`hitHan`, 쓰이지 않는 `cvAt` 삭제, `_gc` 선언 복원.
+5. (추가) main.js `getRoofProgress`의 `tanks ??=` — 통합본은 `stores[키]`(C33)라 미정의 → quests 패널 토글 시 ReferenceError(perf 실브라우저에서 발견). `stores[TANK_KEY] ||= loadStore(…)`로.
+- FUN-10 ledge 제외: `street-props.js` `isBldg`·이웃 `blds`(bAt 격자) 필터, `tests/worker-geometry-check.mjs` 건물 필터에 `!ledge`.
+- `tests/worker-geometry-check.mjs` init을 main 계약으로(`self.location`, 메인 디코드 overview, `roofPalette`) — 가드 값 무변경.
+- 검증 도구: `.agent-shots/a5bv/undef.mjs`(rolldown parseAst 스코프 인식 미정의 식별자 검사 — `tanks` 되돌린 사본에서 검출 확인) → 병합 src 전 파일 clean(streamer `meta`는 import.meta 오탐).
+
+### 게이트
+- `npm run build` OK.
+- `audit-conflicts`: buildingOverlap 0 · buildingOnRoadNonBridge 0.
+- `worker-geometry-check --all --baseline`(C60 반영본): rc 0, 오류 청크 0, underground 9→9 · inBuilding 6667→17 · lowOverRoad 1138→0 · flippedNormal 0, 늘어난 유형·서명 없음.
+- perf: 가드 상향(사용자 승인 2026-12-08) 반영 — totalJS 390→400KB, 워커 15→15.5KB(15,872B), 주석 '임시 — JS-DIET 때 복귀'. 다른 가드 무변경. 병합본 totalJS 408,030B(398.5KB) · 워커 15,618B(15.3KB) / main 386.8KB·14.8KB. 재현 결과는 아래 "perf 재현".
+
+### 실브라우저
+- **civic 4지점**(A5aq 지점, high, `.agent-shots/a5bf/ex.py`): HEAD 대 병합본 **항목 집합 완전 동일** — (−8250,8750) 163=163 · (−1033,−23) 144=144 · (0,0) 65=65 · (1180,−742) 71=71. A5aq 측정 병합의 199→67 등 회귀 해소(ledge 필터).
+- **야간 Mid 창 조명**(C63): `.agent-shots/a5bv/night/cmp-0-t2.png`·`cmp-1-t2.png`(위 main·가운데 HEAD·아래 병합). 병합본은 main과 같은 **창별 조명**, HEAD의 평평한 주황 발광은 사라짐(셰이더가 main과 동일).
+- **주간 거리**(`.agent-shots/a5bv/day/cmp-{0,1,2}-t0.png`): main 쪽 유리 1층 상가·볼라드·화분·벽돌 텍스처·아키타입 건물과 우리 쪽 돌출 간판·차양·실외기·상가 띠(아키타입 교체 안 된 동)·담이 함께 보임. 아키타입으로 교체된 동은 우리 상가 띠가 없음(C60 ③ "ARCH 몫"대로).
+
+### B60 확인(bldg-b)
+- ① installShopDetail: main 것(streamer 셰이더 영역 main과 바이트 동일).
+- ② 상가 띠 지오메트리 코드: 우리 것(shopB 호출부 HEAD와 동일).
+- ③ k=6 셔터 이중: **이 병합본엔 이중 없음** — main T58 슬랫을 해결 단계에서 뺐음(위). B61로 정리할 계획이면 이미 정리된 상태. main 슬랫을 되살려 "그대로"로 맞추길 원하면 알려 주면 됨.
+- **상가 메시 해시**(near 전 청크, HEAD 워커·HEAD 계약 대 병합 워커·main 계약, `.agent-shots/a5bv/shop-cmp.mjs`): 2,321청크 중 **2,219 동일 · 102 다름**(빈 청크 303 제외). 다른 청크는 상가 띠 1면 정도 많음(예: c_−10_−9 정점 4944→4956).
+  - 원인 확정: 보정 3(`street`/`mainSt`를 main `onRoad`로) — main `ways`(한강 수면 밖으로 쪼갠 도로) 기반 격자라 우리 `makeRoadIndex(ch.roads)`와 도로변 판정이 조금 다름. 사본에서 `makeRoadIndex`를 되살리면 **2,321청크 전부 동일**.
+  - 측정한 선택지: (a) 그대로(main 도로 목록 기준, 0B) (b) `makeRoadIndex` 복원으로 HEAD와 해시 동일 — 워커 +176B, totalJS +174B.
+  - **리드 결정: (a) main `onRoad` 그대로, 102청크 상가 띠 변화 수용**(DECISIONS 기록은 리드). (b)는 사본 측정만 했고 src에는 적용 안 함.
+
+### 같은 판정·상수·변수를 공유하는 다른 기능(회고 #56)
+- `onRoad`(보정 3): main 도로변 판정 사용처 전부(main 기능) + 우리 상가 띠 `fr(street|mainSt)` — 우리 쪽 출력만 바뀜(상가 102청크). `shopOK` 이하 띠 지오메트리 식은 불변.
+- `isBldg`·`blds`(ledge 제외): 소품 레이어 전부(alley-pots·wall-units·apt-numbers·civic 등) — civic 4지점 HEAD와 동일 확인, ledge는 main에만 있던 충돌체라 HEAD 출력과 같아지는 방향.
+- `insideWithMargin`/`pointInPoly`: 옥탑방·실외기·파라펫·streamer 충돌(push·roofAt) — 식 동일(main 형태), worker-geometry-check 증가 0.
+- ARCH skip(C60): veto 늘어남(기와 한옥은 인스턴스 대신 기존 메시) — 메인 arch-instancing이 veto 동을 뺌. skip 경로 충돌체 `k`·`gw`는 소품 isBldg·k 판정·콤보가 읽음(gw는 이 경로에서 늘 false).
+- 점프식·착지식: 물탱크·gw 10(우리)·디딤판 12(main)·지면 7(FUN-58) 한 줄, `recordRoofLanding`의 ledge return(main)과 지면 2m 조건(우리)이 같은 호출에 겹침.
+- `getRoofProgress.tankN`: quests 패널 — `stores[TANK_KEY]`는 tankCheck와 같은 캐시를 공유(값 동일).
+
+### perf 재현 (실제 `tests/perf-budget.mjs`, 상향 가드, swiftshader 같은 환경·순차 실행)
+| 회차 | 병합본 | main 63694013 |
+|---|---|---|
+| 1 | FAIL Avatar geometry leak 146→148 | PASS |
+| 2 | FAIL Avatar geometry leak 145→147 | FAIL SENTINEL-08b flight commit 5.1ms > 1.8ms |
+| 3 | **PASS(전 항목)** | PASS |
+- 그 전 계측 사본 실행(바이트 단언만 로그로 바꾼 사본 7회) 포함 병합본 누계: Avatar +2 실패 6회, SENTINEL-08b 실패 2회(2.3ms·4.6ms), 스트리밍 정지 1회(tanks 수정 전).
+- 병합본 PASS 회차 수치: boot 6,508ms · drawCalls 118(shot 112·avatar 139·campus 50·lotte 69 / 목표 ≤120·상한 220) · T50 모바일 104(<120) · triangles 1,876,474 · zero-hitch geo 178/tex 55 · flight500 leg1 cpuMax 1.8ms(p95 0.8)·leg2 0.4ms · totalJS 398.5KB(<400) · 워커 15.3KB(<15.5) · bootJS 213.8KB · entry 42.7KB. main: drawCalls 117 · flight cpuMax 0.5~0.7ms · geo 169/tex 51.
+- **SENTINEL-08b 판단**: main 자체도 3회 중 1회 실패(5.1ms) → 타이밍 단언이 이 환경(swiftshader·CPU 공유)에서 흔들림. 병합본은 커밋 부하가 조금 큼(PASS 회차 leg1 1.8ms 대 main 0.5~0.7ms — 병합본 near 청크 메시·버퍼가 더 많음: geo 178 대 169). 병합 회귀라기보다 경계 근처 노이즈 + 병합본 여유 축소.
+- **Avatar geometry +2 원인 확정**(계측 사본 `.agent-shots/a5bv/perf-budget-bv.mjs`, `addEventListener('dispose')` 훅으로 첫 GPU 업로드 추적): 두 스냅샷 사이 업로드 3건 = **스냅샷 1 시점에 이미 장면에 있던 청크 메시 2개**(`Mesh<Group<chunk-streamer`, 정점 22,796·768, 속성 position·surfaceDetail·normal·color·uv — near 청크 벽·상가류) + 아바타 얼굴 교체 1(나간 얼굴과 상쇄). 스냅샷 사이 장면 집합 변화는 얼굴 1개뿐, 카메라 위치 동일, 새로 시야에 든 메시 0, 일시 생성·제거(transient) 0.
+  - 즉 **누수가 아니라 계측 순서 문제**: `settleStreaming()`의 `flushCommits(0)`가 청크를 장면에 넣은 직후 렌더 없이 `memSnap()` → `renderer.info.memory.geometries`는 GPU에 올라간 것만 세므로, 아직 한 번도 그려지지 않은 새 청크 메시가 다음 렌더(아바타 2회차)에서 처음 올라가며 +N. 통과 회차는 스냅샷 1 직전 settle에서 커밋이 없었던 경우. main도 같은 경로지만 3/3 통과 — 병합본은 청크당 메시·SENTINEL-08b 업로드 분할 커밋이 더 생겨 겹칠 확률이 높음(추정).
+  - 테스트 수정 안 함(지시). 참고로 고친다면 스냅샷 전 `renderer.render` 1회(또는 settle 뒤 1프레임) — 리드 판단.
+- 도구: `.agent-shots/a5bv/perf-repro.sh`, 로그 `/tmp/claude-1000/s/311455680839/scratchpad/rep-{bv,main}-{1,2,3}.log`·`rep-inst.log`.
+- 실브라우저 컷(civic·야간·주간)은 GPU 모드 공지 전이라 swiftshader로 촬영.

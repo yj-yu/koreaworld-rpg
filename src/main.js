@@ -5,12 +5,12 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, bounds,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
-import { createEnvironment } from './environment.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
+import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -56,6 +56,7 @@ const snapTexel = v => Math.round(v / SHADOW_TEXEL) * SHADOW_TEXEL;
 
 // ── 스트리밍 부팅 (2-Tier 타일형 DEM + 초기 3×3 청크 + HLOD) ─────
 let manifest, streamer, coll, map, zones, env, hanRiver;
+let worldStatic = null; // [JS-DIET] public/data/world-static.json (히어로 랜드마크·TOD·포토 스팟·워커 팔레트)
 const step = async (msg, v) => { $('lmsg').textContent = msg; setP(v); await nextFrame(); };
 const bootT0 = performance.now();
 
@@ -71,6 +72,21 @@ try {
       if (!r.ok) throw new Error('seoul-dongs.json HTTP ' + r.status);
       return r.json();
     }).then(setSeoulDongs),
+    fetch(WORLD_STATIC_URL).then(r => {
+      if (!r.ok) throw new Error('world-static.json HTTP ' + r.status);
+      return r.json();
+    }).then(j => {
+      worldStatic = j;
+      setSeoulDistricts(j.districts);
+      setLandmarkDemY(j.landmarkDemY);
+      setSeoulHeroLandmarks(j.heroLandmarks);
+      setTodPresets(j.todPresets);
+      setHanBridgeNames(j.hanBridgeNames);
+    }),
+    fetch(HAN_RIVER_URL).then(r => {
+      if (!r.ok) throw new Error('han-river.json HTTP ' + r.status);
+      return r.json();
+    }).then(setHanRiverData),
     fetch(SEOUL_DISTRICT_BOUNDARIES_URL).then(r => {
       if (!r.ok) throw new Error('seoul-district-boundaries.json HTTP ' + r.status);
       return r.json();
@@ -205,6 +221,7 @@ let landmarksReal = null, landmarksPromise = null;
 let streetlightsReal = null;
 let streetProps = []; // [B7·BLDG-A5o] 거리 소품 8종(전봇대·간판·실외기·옥상·첨탑·화분·입간판·동 번호, 지연 청크) — 순서 = update 순서 = 공용 프레임 예산 우선순위, __game getter는 번들이 붙임
 let busStopsReal = null;
+let rooftopsReal = null, rooftopsPromise = null;
 let univOnline = null;
 
 const landmarksProxy = {
@@ -388,7 +405,7 @@ async function ensureSubway() {
       }),
     ]).then(([{ createSubwaySystem }, stationsRaw]) => {
       subwayReal = createSubwaySystem({
-        scene, origin: manifest.origin, heightAt,
+        scene, origin: manifest.origin, heightAt, sampleTerrainPair,
         mapRoads: manifest.mapRoads, streamer,
         onTeleport: (x, z) => teleport(x, z),
         onToast: toast,
@@ -404,10 +421,12 @@ async function ensureSubway() {
 async function ensureQuests() {
   if (questsReal) return questsReal;
   if (!questsPromise) {
-    questsPromise = import('./quests/index.js').then(({ createQuestManager }) => {
+    questsPromise = import('./quests/index.js').then(({ createQuestManager, setPhotoSpots }) => {
+      setPhotoSpots(worldStatic.photoSpots);
       questsReal = createQuestManager({
         scene, manifest, st, fleet: fleetProxy, traffic: trafficProxy, zones, online: univOnline, env,
         heightAt, assetUrl, teleport, onToast: toast,
+        getRoofProgress,
         renderNow: () => renderer.render(scene, camera), renderer,
       });
       return questsReal;
@@ -462,9 +481,25 @@ async function ensureLandmarks() {
   return landmarksPromise;
 }
 
+async function ensureRooftops() {
+  if (rooftopsReal) return rooftopsReal;
+  if (!rooftopsPromise) {
+    rooftopsPromise = import('./props/rooftop-props.js').then(async ({ createRooftopProps }) => {
+      rooftopsReal = createRooftopProps({
+        scene, manifest, heightAt, streamer, coll,
+        isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive,
+      });
+      await rooftopsReal.readyPromise;
+      rooftopsReal.update(1, st.pos, env.tod);
+      return rooftopsReal;
+    });
+  }
+  return rooftopsPromise;
+}
+
 function ensureAll() {
   return Promise.all([
-    ensureFleet(), ensureAvatar(), ensureTraffic(),
+    ensureFleet(), ensureAvatar(), ensureTraffic(), ensureRooftops(),
     ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(), ensureLandmarks(),
   ]);
 }
@@ -586,6 +621,7 @@ function setMode(m) {
   let bailedOut = false;
   if (st.mode === 'drive') {
     const c = st.car;
+    c.drift = 0;
     const g = heightAt(c.pos.x, c.pos.z);
     if (fleet.isAircraft && c.pos.y > g + 6) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.5, c.pos.y - 1.5, c.pos.z + Math.sin(c.yaw) * 2.5);
@@ -597,6 +633,7 @@ function setMode(m) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
       coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
     }
+    if (m !== 'drive' && Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }
   }
   if (m === 'fly') { st.flyVel.set(0, 0, 0); st.pos.y += 3; st.camDist = Math.max(st.camDist, 12); toast('🕊 날기 — Space 위로, C 아래로, Shift 빠르게'); }
   if (m === 'walk') {
@@ -745,7 +782,7 @@ function roofHop(roof) {
   if (hopY > roof) hopDrop += hopY - roof; // [FUN-12] 옥상→옥상 누적 낙차
   hopY = roof; hopB = b;
   if (++hopN < 2) return;
-  if (hopBest === null) { try { hopBest = +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { hopBest = 0; } }
+  hopBest ??= loadRoofHopBest();
   const rec = hopN > hopBest;
   if (rec) { hopBest = hopN; try { localStorage.setItem(ROOF_HOP_KEY, String(hopN)); } catch { /* 세션 내 기록만 */ } }
   toast(`🦘 옥상 연속 착지 ×${hopN} ↓${Math.round(hopDrop)}m${rec ? (hopN >= 3 ? ' · 최고 기록!' : '') : ` (최고 ×${hopBest})`}`);
@@ -767,15 +804,52 @@ function tankCheck() {
   toast(tanks.length % 10 ? `${s} 정복! · ${tanks.length}개째` : `${s} ${tanks.length}개 돌파! 🎉`);
 }
 
+// [FUN-06] 야경 명당: 밤 TOD에 근거리(Near 청크) 기본 건물 중 창 수(점등 창 기대값 비례)가 가장 많은 건물 옥상에 처음 오르면 도장
+const NIGHT_KEY = 'seoulworld.nightspot.v1';
+let nightStamps = null;
+function nightSpot() {
+  const b = coll.lastRoof;
+  if (env.tod !== 'night' || !b?.win) return;
+  for (const l of coll.byChunk.values()) for (const e of l) if (e.win > b.win) return;
+  const got = (nightStamps ||= loadStore(NIGHT_KEY, true)), key = Math.round(b.x0) + ',' + Math.round(b.z0);
+  if (got.includes(key)) return;
+  got.push(key);
+  try { localStorage.setItem(NIGHT_KEY, JSON.stringify(got)); } catch { /* 세션 내 기록만 */ }
+  toast(`🌃 야경 명당! 주변에서 창이 가장 많은 건물 (창 ${b.win}칸) · 도장 ${got.length}개`);
+}
+
+function recordRoofLanding(roof, terrain) {
+  if (coll.lastRoof?.ledge) return;
+  roofHop(roof);
+  landedOnRoof(roof, terrain);
+  tankCheck();
+  nightSpot();
+}
+
 // [FUN-03] 구 최고층 기본 건물 옥상 칭호 (public/data/roof-records.json — scripts/build-roof-records.mjs 생성, 첫 착지 때 1회 지연 로드)
 const ROOF_TITLE_KEY = 'seoulworld.rooftops.top.v1';
 let roofRecords = null;
+let roofTitles = null;
+
+function loadRoofHopBest() {
+  try { return +localStorage.getItem(ROOF_HOP_KEY) || 0; } catch { return 0; }
+}
+
+function getRoofProgress() {
+  return {
+    roofs: roofStamps ??= loadStore(ROOF_STAMP_KEY),
+    titles: roofTitles ??= loadStore(ROOF_TITLE_KEY),
+    hopBest: hopBest ??= loadRoofHopBest(),
+    tankN: (stores[TANK_KEY] ||= loadStore(TANK_KEY, true)).length, // [BLDG-A5bv] 병합: 통합본은 tanks 변수 대신 stores[키](C33 한옥과 공용)
+  };
+}
+
 function checkRoofTitle(gu, rel) {
   const x = st.pos.x, z = st.pos.z;
   (roofRecords ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
     const r = rec[gu];
     if (!r || Math.abs(rel - r[0]) > 3 || Math.hypot(x - r[1], z - r[2]) > 40) return;
-    const got = loadStore(ROOF_TITLE_KEY);
+    const got = roofTitles ??= loadStore(ROOF_TITLE_KEY);
     if (got[gu]) return;
     got[gu] = 1;
     try { localStorage.setItem(ROOF_TITLE_KEY, JSON.stringify(got)); } catch { /* 세션 내 표시만 */ }
@@ -794,9 +868,7 @@ function updateWalk(dt) {
         st.pos.y = roof; st.vy = 0; st.onGround = true;
         fleet.stowParachute(true);
         person.position.copy(st.pos);
-        roofHop(roof);
-        landedOnRoof(roof, heightAt(st.pos.x, st.pos.z));
-        tankCheck();
+        recordRoofLanding(roof, heightAt(st.pos.x, st.pos.z));
       } else if (!fleet.paraOpen) { hopN = 0; hopY = NaN; hopDrop = 0; } // [T49] 낙하산 지면 착지도 콤보 종료
       return;
     }
@@ -822,12 +894,13 @@ function updateWalk(dt) {
   const g = roof > terrain ? roof : terrain;
   const wasAir = !st.onGround;
   // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m) · [BLDG-C39] 한옥 기와지붕(gw) 위도 같은 도약 — 북촌 지붕 건너뛰기(놀이 규칙, 실물 근거 아님)
+  // [FUN-10] 아파트 발코니 디딤판 띠(벽~0.6m) 안에서 3.6m 안쪽 위층 난간이 있으면 외벽 오르기 도약 12(최고점 3.6m)
   // [FUN-58] 지면 점프 6 → 7(최고 0.9 → 1.225m — 1.5m 골목 담 윗면 착지 가능 최소 6.33 위)
-  if (keys.has('Space') && st.onGround) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : 7; st.onGround = false; }
+  if (keys.has('Space') && st.onGround) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 7; st.onGround = false; } // [BLDG-A5bv] 병합: 물탱크·gw 10 · FUN-10 디딤판 12 · 그 밖 FUN-58 7
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true;
-    if (wasAir && g === roof && roof - terrain > 2) { roofHop(roof); landedOnRoof(roof, terrain); tankCheck(); } // [FUN-58] 지면 2m 미만 착지(골목 담 1.5m)는 옥상 콤보·도장·물탱크 판정 제외(담 조각 사이 점프 콤보 부풀리기 방지) — 콤보를 끊지도 않음
+    if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain); // [FUN-58] 지면 2m 미만 착지(골목 담 1.5m)는 옥상 콤보·도장·물탱크·야경 판정 제외(담 조각 사이 점프 콤보 부풀리기 방지) — 콤보를 끊지도 않음 · [BLDG-A5bv] 병합: main recordRoofLanding으로
     if (g !== roof) { hopN = 0; hopY = NaN; hopDrop = 0; }
   } else if (st.onGround && st.vy <= 0 && st.pos.y > g + 0.3) st.onGround = false;
   clampWorld(st.pos);
@@ -975,7 +1048,7 @@ function updateCameraFog(heightAboveGround) {
 
 const VISTA_S = 6;
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-let vistaT = 0;
+let vistaT = 0, camSmoothY = NaN;
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -990,17 +1063,34 @@ function updateCamera(dt) {
     updateCameraFog(photo.eye);
     return;
   }
+  const drivingCar = st.mode === 'drive' && !fleet.isAircraft;
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
-    let d = st.car.yaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    st.camYaw += d * Math.min(1, dt * 2.5);
-    st.camPitch += (0.22 - st.camPitch) * Math.min(1, dt * 1.5);
+    const leadYaw = st.car.yaw - (drivingCar ? (st.car.drift || 0) * 0.42 : 0);
+    let d = leadYaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    st.camYaw += d * Math.min(1, dt * (drivingCar ? 3.2 : 2.5));
+    const tgtPitch = 0.22 + (drivingCar ? THREE.MathUtils.clamp(-(st.car.pitch || 0) * 0.45, -0.08, 0.10) : 0);
+    st.camPitch += (tgtPitch - st.camPitch) * Math.min(1, dt * 2.2);
+  }
+  if (drivingCar) {
+    const kmh = Math.abs(st.car.speed) * 3.6;
+    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14;
+    if (Math.abs(camera.fov - tgtFov) > 0.02) {
+      camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 4.5);
+      camera.updateProjectionMatrix();
+    }
+  } else if (Math.abs(camera.fov - 65) > 1e-3) {
+    camera.fov = 65; camera.updateProjectionMatrix();
   }
   // [FUN-04] 구 최고 옥상 칭호 직후 6초 360° 전망 회전 (이동 키 입력 시 즉시 종료)
   if (vistaT > 0) {
     vistaT = MOVE_KEYS.some(k => keys.has(k)) ? 0 : vistaT - dt;
     st.camYaw += dt * Math.PI * 2 / VISTA_S;
   }
-  const target = tmp.copy(st.pos); target.y += st.mode === 'drive' ? 1.8 : 1.6;
+  const target = tmp.copy(st.pos);
+  const rawY = st.pos.y + (st.mode === 'drive' ? 1.8 : 1.6);
+  camSmoothY = drivingCar && Number.isFinite(camSmoothY) && Math.abs(rawY - camSmoothY) < 12
+    ? camSmoothY + (rawY - camSmoothY) * Math.min(1, dt * 11) : rawY;
+  target.y = camSmoothY;
   const d = st.camDist;
   const cp = Math.cos(st.camPitch);
   const camX = target.x + Math.sin(st.camYaw) * cp * d;
@@ -1048,6 +1138,7 @@ function detectDistrictName(x, z) {
   return detectSeoulDistrict(lat, lon)?.name || null;
 }
 
+const shelV = new THREE.Vector3();
 function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
@@ -1066,7 +1157,13 @@ function updateHud(dt) {
   for (const b of namedB) {
     if (Math.abs(b[0] - x) < 28 && Math.abs(b[1] - z) < 28) { nearName = b[3]; break; }
   }
-  $('near').textContent = (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
+  // [FUN-11] 필로티 건물 1.2m 안 지면에 서 있으면 비·햇빛 피함 표시 (필로티는 입면 표현이라 내부 대신 면 앞 기준)
+  let shel = '';
+  if (st.mode === 'walk' && st.onGround && st.pos.y < heightAt(x, z) + 0.5 && coll.push(shelV.copy(st.pos), 1.2, st.pos.y + 0.5)?.b?.pil) {
+    const wm = weather.mode;
+    shel = wm === 'rain' ? '☂️ 비 피함 · ' : wm === 'snow' ? '☃️ 눈 피함 · ' : env.tod === 'night' ? '' : '⛱️ 햇빛 피함 · ';
+  }
+  $('near').textContent = shel + (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
   zeroHitch.updateLabels(labels, camera, !!photo, vistaT > 0 ? 10 : 8);
 }
@@ -1123,6 +1220,7 @@ $('start').onclick = () => {
   } catch {}
   void ensureSubway();
   void ensureTraffic();
+  void ensureRooftops();
   void ensureFleet();
   void ensureLandmarks();
   toast('📍 서울 25구 전역 개통 — U 지하철 · J 퀘스트·도감 · V 차고·항공 · N 날씨·바람길 · M 큰지도');
@@ -1147,10 +1245,11 @@ function loop() {
   streamer.update(st.pos, velVec, false, camera);
   zones.update(st.pos);
   landmarks.update(st.pos, camera, clock.elapsedTime);
-  hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod);
+  hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, touchParams.get('lowspec') === '1' || mobileProxy.lowSpecActive);
   streetlightsReal?.update(dt, st.pos, env.tod);
   for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
   busStopsReal?.update(dt, st.pos, env.tod);
+  rooftopsReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   univOnline.update(dt);
@@ -1178,6 +1277,7 @@ const tick = (n = 1, dt = 1 / 60) => {
     streetlightsReal?.update(dt, st.pos, env.tod);
     for (const p of streetProps) p.update(dt, st.pos); // [B7·BLDG-A5o] 거리 소품 8종(순서 유지)
     busStopsReal?.update(dt, st.pos, env.tod);
+    rooftopsReal?.update(dt, st.pos, env.tod);
     subway.update(dt, st.pos, env.tod);
     weather.update(dt, st.pos, env.tod);
     quests?.update(dt);
@@ -1198,8 +1298,9 @@ window.__game = {
   get landmarks() { return landmarksReal || landmarksProxy; },
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
+  get rooftops() { return rooftopsReal; },
   zones, streamer, env, hanRiver, map,
-  ensureFleet, ensureAvatar, ensureTraffic, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
+  ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureAll,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
   teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,

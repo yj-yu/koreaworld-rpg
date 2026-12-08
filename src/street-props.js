@@ -44,7 +44,7 @@ export const segD = (x, z, ax, az, bx, bz, dx = bx - ax, dz = bz - az, t = Math.
 // edge(P, i, n): i번 변 [xi, zi, dx, dz, 길이, xj, zj]
 export const edge = (P, i, n, j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], dx = xj - xi, dz = zj - zi) => [xi, zi, dx, dz, Math.hypot(dx, dz), xj, zj];
 export const run = it => { let r; while (!(r = it.next()).done); return r.value; };
-export const isBldg = b => !b.tank && b.bx === undefined && b.pts?.length >= 6;
+export const isBldg = b => !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6; // [BLDG-A5bv] 병합: main FUN-10 발코니 디딤판(ledge, 4점·k 없음)은 건물 아님(A5aq 회귀 — 캐노피·주차선 등 생략되던 것)
 export function ring(P, H) {
   const n = P.length >> 1;
   let cx = 0, cz = 0, s = 0, gs = 0, gmin = Infinity;
@@ -200,7 +200,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   function* near(tx, tz) { // [B26] 이웃 목록 복사·건물 격자·길 색인(단계마다 yield — 시간 분할)
     const roads = [], blds = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      roads.push(...roadsOf(tx + dx, tz + dz)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank) blds.push(b);
+      roads.push(...roadsOf(tx + dx, tz + dz)); for (const b of collOf(tx + dx, tz + dz)) if (!b.bx && !b.tank && !b.ledge) blds.push(b); // [BLDG-A5bv] 병합: FUN-10 디딤판 제외(isBldg와 같음)
       yield;
     }
     const bAt = yield* gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
