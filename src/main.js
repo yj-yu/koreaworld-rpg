@@ -600,6 +600,7 @@ function setMode(m) {
   let bailedOut = false;
   if (st.mode === 'drive') {
     const c = st.car;
+    c.drift = 0;
     const g = heightAt(c.pos.x, c.pos.z);
     if (fleet.isAircraft && c.pos.y > g + 6) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.5, c.pos.y - 1.5, c.pos.z + Math.sin(c.yaw) * 2.5);
@@ -611,6 +612,7 @@ function setMode(m) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
       coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
     }
+    if (m !== 'drive' && Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }
   }
   if (m === 'fly') { st.flyVel.set(0, 0, 0); st.pos.y += 3; st.camDist = Math.max(st.camDist, 12); toast('🕊 날기 — Space 위로, C 아래로, Shift 빠르게'); }
   if (m === 'walk') {
@@ -1016,7 +1018,7 @@ function updateCameraFog(heightAboveGround) {
 
 const VISTA_S = 6;
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-let vistaT = 0;
+let vistaT = 0, camSmoothY = NaN;
 function updateCamera(dt) {
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye;
@@ -1031,17 +1033,34 @@ function updateCamera(dt) {
     updateCameraFog(photo.eye);
     return;
   }
+  const drivingCar = st.mode === 'drive' && !fleet.isAircraft;
   if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
-    let d = st.car.yaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-    st.camYaw += d * Math.min(1, dt * 2.5);
-    st.camPitch += (0.22 - st.camPitch) * Math.min(1, dt * 1.5);
+    const leadYaw = st.car.yaw - (drivingCar ? (st.car.drift || 0) * 0.42 : 0);
+    let d = leadYaw - st.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    st.camYaw += d * Math.min(1, dt * (drivingCar ? 3.2 : 2.5));
+    const tgtPitch = 0.22 + (drivingCar ? THREE.MathUtils.clamp(-(st.car.pitch || 0) * 0.45, -0.08, 0.10) : 0);
+    st.camPitch += (tgtPitch - st.camPitch) * Math.min(1, dt * 2.2);
+  }
+  if (drivingCar) {
+    const kmh = Math.abs(st.car.speed) * 3.6;
+    const tgtFov = 65 + THREE.MathUtils.clamp((kmh - 55) / 125, 0, 1) * 14;
+    if (Math.abs(camera.fov - tgtFov) > 0.02) {
+      camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 4.5);
+      camera.updateProjectionMatrix();
+    }
+  } else if (Math.abs(camera.fov - 65) > 1e-3) {
+    camera.fov = 65; camera.updateProjectionMatrix();
   }
   // [FUN-04] 구 최고 옥상 칭호 직후 6초 360° 전망 회전 (이동 키 입력 시 즉시 종료)
   if (vistaT > 0) {
     vistaT = MOVE_KEYS.some(k => keys.has(k)) ? 0 : vistaT - dt;
     st.camYaw += dt * Math.PI * 2 / VISTA_S;
   }
-  const target = tmp.copy(st.pos); target.y += st.mode === 'drive' ? 1.8 : 1.6;
+  const target = tmp.copy(st.pos);
+  const rawY = st.pos.y + (st.mode === 'drive' ? 1.8 : 1.6);
+  camSmoothY = drivingCar && Number.isFinite(camSmoothY) && Math.abs(rawY - camSmoothY) < 12
+    ? camSmoothY + (rawY - camSmoothY) * Math.min(1, dt * 11) : rawY;
+  target.y = camSmoothY;
   const d = st.camDist;
   const cp = Math.cos(st.camPitch);
   const camX = target.x + Math.sin(st.camYaw) * cp * d;

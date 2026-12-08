@@ -1,12 +1,16 @@
-// Push 7 + Push 9: 서울 옥상(헬리패드·HVAC·크라운·아파트 경사지붕) + 입면(오피스 유리 캐노피·상가 어닝·한옥 솟을대문) 통합 인스턴서
+// Push 7 + Push 9 + Push 10 + Push 11 (R04/R06): 서울 옥상·입면·도로 레이싱·보도 소품·따릉이 통합 인스턴서
 import * as THREE from '../three-ns.js';
-import { assetUrl, pointInPoly } from '../streamer.js';
+import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99]];
+const SW_Y = [.5, .495, .482, .47, .46];
+const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
+const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
 const segD = (x, z, a, b, c, d) => {
   const dx = c - a, dz = d - b, L = dx * dx + dz * dz, t = L ? clamp(((x - a) * dx + (z - b) * dz) / L, 0, 1) : 0;
   return Math.hypot(x - a - t * dx, z - b - t * dz);
@@ -24,31 +28,41 @@ const inRect = (P, cx, cz, ux, uz, hx, hz, edge) => {
 
 export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSpec }) {
   const { lat, lon, kx, kz } = manifest.origin;
-  const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, v => (v - lon) * kx, v => (lat - v) * kz));
+  const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
+  const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
+  const bAnc = [], subXY = [];
 
   const uN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uN = uN;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vLY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY=position.y;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uN;')
+      .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;')
       .replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nvec3 c=vColor.rgb;float s=clamp((c.b-c.r)*6.,0.,1.),e=.15+1.65*uN;roughnessFactor=.8-.6*s;metalnessFactor=.1+.5*s;totalEmissiveRadiance+=(vec3(4.8,.2,.1)*step(.6,c.r-max(c.g,c.b))+vec3(.2,2.,.5)*step(.5,c.g-max(c.r,c.b))+vec3(2.8,2.,1.)*step(.9,min(c.r,c.g))*step(c.b,.7))*e;');
+        '#include <emissivemap_fragment>\nvec3 c=vColor.rgb;float s=clamp((c.b-c.r)*6.,0.,1.),e=.15+1.65*uN;roughnessFactor=.8-.6*s;metalnessFactor=.1+.5*s;float sg=step(6.2,vLY),wS=step(.75,min(c.r,min(c.g,c.b))),gS=step(.08,c.g)*step(c.r,.03),bS=step(.3,c.b)*step(c.r,.05),aS=step(.45,c.r)*step(.12,c.g)*step(c.b,.05),fy=clamp((vLY-6.25)/2.55,0.,1.),fl=.62+.52*pow(fy,1.25),sM=sg*min(1.,wS+gS+bS+aS),cM=step(.8,vLY)*step(vLY,2.2)*step(.75,c.r)*step(.38,c.g)*step(c.b,.025),dM=step(.7,vLY)*step(vLY,1.6)*step(.75,c.r)*step(.06,c.g)*step(c.g,.22)*step(c.b,.02),rM=step(.45,vLY)*step(vLY,.95)*step(.88,min(c.r,min(c.g,c.b))),kM=step(.74,vLY)*step(vLY,1.8)*step(.78,c.g)*step(.6,c.b)*step(c.r,.48),hM=step(1.64,vLY)*step(vLY,2.02)*(1.55*step(.3,c.g)*step(.08,c.b)*step(c.r,.05)+.52*step(.85,min(c.r,min(c.g,c.b))));totalEmissiveRadiance+=(vec3(4.8,.2,.1)*step(.6,c.r-max(c.g,c.b))+vec3(.2,2.,.5)*step(.5,c.g-max(c.r,c.b))+vec3(2.8,2.,1.)*step(.9,min(c.r,c.g))*step(c.b,.7))*e+vec3(.45,1.15,.92)*kM*(.22+1.15*uN)+(c*fl*mix(vec3(1.85,1.95,1.8),vec3(1.25,1.22,1.12),wS)*mix(vec3(1.),vec3(1.06,1.03,.94),fy)*sM+c*(.72*cM+.58*dM+hM)+vec3(.75,.82,.95)*rM)*uN;');
   };
 
-  const meshes = Array(7).fill(null);
-  let ready = 0, disposed = 0, lastC = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
+  const meshes = Array(FILES.length).fill(null);
+  let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
-  const readyPromise = Promise.all(FILES.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
-    const g = l && Object.values(l)[0];
-    if (!g) return;
-    if (disposed) return g.dispose();
-    const im = new THREE.InstancedMesh(g, mat, 200);
-    im.count = 0; im.frustumCulled = im.visible = false;
-    scene.add(meshes[i] = im);
-  }, () => {}))).then(() => { ready = !disposed; lastC = -1; });
+  const getJ = u => fetch(u).then(r => r.ok ? r.json() : [], () => []);
+  const readyPromise = Promise.all([
+    ...FILES.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
+      const g = l && Object.values(l)[0];
+      if (!g) return;
+      if (disposed) return g.dispose();
+      const im = new THREE.InstancedMesh(g, mat, 200);
+      im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
+      scene.add(meshes[i] = im);
+    }, () => {})),
+    getJ('data/subway-stations.json').then(a => a.forEach(s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); })),
+    getJ('data/ddareungi-parks.json').then(a => a.forEach(([la, lo]) => bAnc.push([toX(lo), toZ(la), 1]))),
+  ]).then(() => { ready = !disposed; lastC = -1; });
 
   const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
     const m = meshes[i];
@@ -60,15 +74,29 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     meshes.forEach(m => m && (m.count = 0));
     const seen = new Set();
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
-
-    const allSegs = streamer.roadSegsAround?.(px, pz, 290, 5) || [];
+    const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
+    const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
+    const clearR = (x, z, pad, skip = null) => {
+      if (coll.roofAt(x, z, 1e9) > -1e8 || coverAt(x, z) === 3) return 0;
+      for (const s of allSegs) {
+        if (s === skip || Math.abs((s.ax + s.bx) * .5 - x) > 90 || Math.abs((s.az + s.bz) * .5 - z) > 90) continue;
+        if (rd(x, z, s) < pad) return 0;
+      }
+      return 1;
+    };
+    const spanH = (pts, pad, lim, useHi) => {
+      let lo = 1e9, hi = -1e9;
+      for (const [x, z] of pts) {
+        if (!clearR(x, z, pad) || blk(x, z, 2)) return null;
+        const y = heightAt(x, z);
+        if (y < lo) lo = y;
+        if (y > hi) hi = y;
+      }
+      return hi - lo <= lim ? (useHi ? hi : lo) : null;
+    };
     const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR]) => {
       if (!meshes[slot] || meshes[slot].count >= 200) return;
-      const segs = [];
-      for (let i = 0; i < allSegs.length; i++) {
-        const s = allSegs[i];
-        if (Math.abs((s.ax + s.bx) * .5 - cx) < 55 && Math.abs((s.az + s.bz) * .5 - cz) < 55) segs.push(s);
-      }
+      const segs = allSegs.filter(s => Math.abs((s.ax + s.bx) * .5 - cx) < 55 && Math.abs((s.az + s.bz) * .5 - cz) < 55);
       let best, bestSc = 1e9;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], ex = P[j * 2] - ax, ez = P[j * 2 + 1] - az, L = Math.hypot(ex, ez);
@@ -107,9 +135,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const d = Math.hypot(cx - px, cz - pz);
       if (d > 850) continue;
       const bk = (cx | 0) * 1e5 + (cz | 0);
-      if (seen.has(bk)) continue;
+      if (seen.has(bk) || blk(cx, cz)) continue;
       seen.add(bk);
-      if (lms.some(l => inHeroLandmarkExclusion(l, cx, cz, 8)) || zones.some(p => pointInPoly(cx, cz, p))) continue;
 
       const h = b.top - heightAt(cx, cz);
       if (h < 2.6) continue;
@@ -134,8 +161,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
         const sX = clamp(uS * .032, .7, 2.2), sZ = clamp(vS * .064, .6, 1.5);
         if (inRect(P, cx, cz, ux, uz, 10 * sX, 5 * sZ, 0)) {
-          put(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ);
-          continue;
+          put(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ); continue;
         }
       }
       if (h < 34 || vS < 14) continue;
@@ -145,7 +171,128 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
           cx, b.top, cz, yaw + (hv * 4 | 0) * 1.57, s, clamp(.85 + s * .2, .95, 1.22), s);
     }
 
-    meshes.forEach(m => m && (m.instanceMatrix.needsUpdate = true));
+    const gantries = [], chevs = [], rails = [], bikes = [], fences = [], hyds = [], grates = [], avoid = [];
+    const addIM = im => {
+      if (!im?.isInstancedMesh) return;
+      for (let a = im.instanceMatrix.array, i = 0; i < im.count; i++) {
+        const x = a[i * 16 + 12], z = a[i * 16 + 14];
+        if (d2(x, z, px, pz) < 160000) avoid.push([x, z]);
+      }
+    };
+    addIM(scene.getObjectByName('bus-stops'));
+    scene.getObjectByName('seoul-metro-network')?.children.forEach(addIM);
+    const far = (arr, x, z, r) => !arr.some(([a, b]) => d2(a, b, x, z) < r * r);
+    const bikePts = (cx, cz, tx, tz, nx, nz) => [-2.55, 0, 2.55].flatMap(u => [-.68, 1.02].map(v => [cx + tx * u - nx * v, cz + tz * u - nz * v]));
+
+    if (meshes[13]) for (const [ax, az, isPark] of bAnc) {
+      if (d2(ax, az, px, pz) > 102400 || !far(bikes, ax, az, 36)) continue;
+      const near = allSegs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < 95).sort((a, b) => a[0] - b[0]);
+      let ok = 0;
+      for (let ni = 0; ni < Math.min(14, near.length) && !ok; ni++) {
+        const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
+        if (L < 6) continue;
+        const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0;
+        for (const sd of [1, -1]) {
+          const nx = tz * sd, nz = -tx * sd;
+          for (const ex of [1.85, 2.35, 1.45, 2.95]) {
+            for (const al of SLIDE) {
+              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
+              if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, 36)) continue;
+              const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
+              if (y0 != null) { put(13, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
+            }
+            if (ok) break;
+          }
+          if (ok) break;
+        }
+      }
+      if (!ok && isPark) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
+        const a = k * .7854, cx = ax + Math.cos(a) * r, cz = az + Math.sin(a) * r, y0 = spanH(bikePts(cx, cz, 1, 0, 0, -1), .32, .45);
+        if (y0 != null && far(avoid, cx, cz, 9.5)) { put(13, cx, y0, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
+      }
+    }
+
+    for (const w of streamer.roadWaysAround?.(px, pz, 380) || []) {
+      if (w.bridge || w.c > 3 || w.w < 7 || !w.pts || w.pts.length < 2) continue;
+      const P = w.pts, hw = w.w * .5, lift = SW_Y[w.c] || 0;
+      if (w.w >= 16 && meshes[7]?.count < 200) for (let i = 0; i + 1 < P.length; i++) {
+        const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+        if (L < 38) continue;
+        const mx = (ax + bx) * .5, mz = (az + bz) * .5;
+        if (d2(mx, mz, px, pz) > 144400 || !far(gantries, mx, mz, 260) || blk(mx, mz, 12)) continue;
+        const tx = dx / L, tz = dz / L, nx = tz, nz = -tx, leg = hw + 1.2, l1x = mx + nx * leg, l1z = mz + nz * leg, l2x = mx - nx * leg, l2z = mz - nz * leg;
+        if (!clearR(l1x, l1z, .65) || !clearR(l2x, l2z, .65)) continue;
+        if (!allSegs.some(o => {
+          const odx = o.bx - o.ax, odz = o.bz - o.az, oL = Math.hypot(odx, odz) || 1;
+          return Math.abs((o.ax + o.bx) * .5 - mx) < 48 && Math.abs((o.az + o.bz) * .5 - mz) < 48 && Math.abs((tx * odx + tz * odz) / oL) < .72 && segD(mx, mz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 11;
+        })) { put(7, mx, Math.min(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), mz, Math.atan2(tx, tz), (w.w + 2.4) / 21, 1, 1); gantries.push([mx, mz]); }
+      }
+      if (w.w >= 10) {
+        let acc = 0, nF = 11, nH = 28, nG = 14;
+        for (let i = 0; i + 1 < P.length; i++) {
+          const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+          if (L < 3) continue;
+          const tx = dx / L, tz = dz / L;
+          if (w.w >= 14 && meshes[10]?.count < 200) for (; nF <= acc + L; nF += 22) {
+            const qx = ax + tx * (nF - acc), qz = az + tz * (nF - acc);
+            if (d2(qx, qz, px, pz) > 48400 || (nF - acc > 18 && acc + L - nF > 18 && ((qx + qz) & 1) && far(subXY, qx, qz, 65))) continue;
+            for (const s of [1, -1]) {
+              const nx = tz * s, nz = -tx * s, fx = qx + nx * (hw + .55), fz = qz + nz * (hw + .55);
+              if (!far(fences, fx, fz, 15) || !far(bikes, fx, fz, 4.5) || !far(avoid, fx, fz, 5.5)) continue;
+              const y0 = spanH([[fx, fz], [fx - tx * 1.55, fz - tz * 1.55], [fx + tx * 1.55, fz + tz * 1.55]], .38, .55);
+              if (y0 != null) { put(10, fx, y0 + lift, fz, Math.atan2(-nx, -nz)); fences.push([fx, fz]); }
+            }
+          }
+          if (meshes[11]?.count < 200) for (; nH <= acc + L; nH += 78) {
+            const qx = ax + tx * (nH - acc), qz = az + tz * (nH - acc);
+            if (d2(qx, qz, px, pz) > 48400) continue;
+            const s = (((qx * .1 + qz * .1) | 0) & 1) ? 1 : -1, nx = tz * s, nz = -tx * s, hx = qx + nx * (hw + 1.05), hz = qz + nz * (hw + 1.05);
+            if (far(hyds, hx, hz, 70) && far(bikes, hx, hz, 4.2) && far(fences, hx, hz, 2.2) && far(avoid, hx, hz, 5.5) && !blk(hx, hz, 2) && clearR(hx, hz, .62)) {
+              put(11, hx, heightAt(hx, hz) + lift, hz, Math.atan2(-nx, -nz)); hyds.push([hx, hz]);
+            }
+          }
+          if (w.w >= 14 && meshes[12]?.count < 200) for (; nG <= acc + L; nG += 20) {
+            const qx = ax + tx * (nG - acc), qz = az + tz * (nG - acc);
+            if (d2(qx, qz, px, pz) > 40000) continue;
+            for (const s of [1, -1]) {
+              const nx = tz * s, nz = -tx * s, gx = qx + nx * (hw + 1.45), gz = qz + nz * (hw + 1.45);
+              if (!far(grates, gx, gz, 17) || !far(bikes, gx, gz, 4.5) || !far(hyds, gx, gz, 2.2) || !far(fences, gx, gz, 2.2) || !far(avoid, gx, gz, 5.5)) continue;
+              const y0 = spanH(GR_PTS.map(([u, v]) => [gx + tx * u + nx * v, gz + tz * u + nz * v]), .34, .14, 1);
+              if (y0 != null) { put(12, gx, y0 + lift, gz, Math.atan2(-nx, -nz)); grates.push([gx, gz]); }
+            }
+          }
+          acc += L;
+        }
+      }
+      for (let i = 1; i + 1 < P.length; i++) {
+        const [x0, z0] = P[i - 1], [x1, z1] = P[i], [x2, z2] = P[i + 1];
+        if (d2(x1, z1, px, pz) > 57600) continue;
+        const aX = x1 - x0, aZ = z1 - z0, bX = x2 - x1, bZ = z2 - z1, lA = Math.hypot(aX, aZ), lB = Math.hypot(bX, bZ);
+        if (lA < 4 || lB < 4) continue;
+        let ux = aX / lA, uz = aZ / lA, vx = bX / lB, vz = bZ / lB;
+        const deg = Math.acos(clamp(ux * vx + uz * vz, -1, 1)) * 57.2958;
+        if (deg < (w.w >= 10 ? 12 : 20) || deg > 85) continue;
+        if (ux * vz - uz * vx > 0) { const tx = ux, tz = uz; ux = -vx; uz = -vz; vx = -tx; vz = -tz; }
+        let ox = -(uz + vz), oz = ux + vx;
+        const oL = Math.hypot(ox, oz) || 1;
+        ox /= oL; oz /= oL;
+        const cx = x1 + ox * (hw + 1), cz = z1 + oz * (hw + 1);
+        if (meshes[8]?.count < 200 && far(chevs, cx, cz, 12) && clearR(cx, cz, .65)) {
+          put(8, cx, heightAt(cx, cz), cz, Math.atan2(ux * .78 + vx * .22, uz * .78 + vz * .22)); chevs.push([cx, cz]);
+        }
+        if (w.w >= 10 && meshes[9]?.count < 200 && lB >= 6.5) {
+          const mx = (x1 + x2) * .5, mz = (z1 + z2) * .5, bx = (x2 - x1) / lB, bz = (z2 - z1) / lB;
+          let rx = -bz, rz = bx;
+          if (rx * ox + rz * oz < 0) { rx = -rx; rz = -rz; }
+          const gx = mx + rx * (hw + .85), gz = mz + rz * (hw + .85);
+          if (far(rails, gx, gz, 6.4) && clearR(gx, gz, .55) && clearR(gx - bx * 2.8, gz - bz * 2.8, .55) && clearR(gx + bx * 2.8, gz + bz * 2.8, .55)) {
+            put(9, gx, Math.min(heightAt(gx, gz), heightAt(gx - bx * 2.8, gz - bz * 2.8), heightAt(gx + bx * 2.8, gz + bz * 2.8)), gz, Math.atan2(-rx, -rz)); rails.push([gx, gz]);
+          }
+        }
+      }
+    }
+
+    meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
 
@@ -156,9 +303,10 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const low = isLowSpec?.();
       if (!low) {
         const c = streamer.committedCount;
+        const av = (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
         dtSum += dt;
-        if (dtSum > .75 && (c !== lastC || Math.hypot(p.x - lastX, p.z - lastZ) > 140)) {
-          lastC = c; dtSum = 0; rebuild(p.x, p.z);
+        if (dtSum > .75 && (c !== lastC || av !== lastA || Math.hypot(p.x - lastX, p.z - lastZ) > 140)) {
+          lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z);
         }
         uN.value = tod === 'night' ? 1 : tod === 'sunset' ? .65 : 0;
       }
