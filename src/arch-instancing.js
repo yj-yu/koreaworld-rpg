@@ -1,10 +1,11 @@
 // [ARCH-3] 건물 아키타입 인스턴싱 (?arch=1 전용 지연 청크). ARCHETYPES.md ARCH-1c 계약:
 // public/data/arch-inst/{tx}_{tz}.bin(매직·버전·좌표·길이·청크 SHA-256 검증) → 인스턴스(12f: x,y,z,ux,uz,w,d,h,id,r,g,b) + 워커용 비트 마스크(설정 비트 = 렌더 메시만 생략).
-// [ARCH-3b] 전 아키타입·변형을 BatchedMesh 1개(멀티 드로우 = DC 1, 그림자 패스 +1)로 그림. 모델 public/models/arch/<id>.glb 와 ARCH-2c 변형 <id>_v<k>.glb
+// [ARCH-3b/3c] 전 아키타입·변형을 멀티 드로우 메시 1개(DC 1, 그림자 패스 +1, 절두체 안 청크가 없으면 0)로 그림.
+// 3c: three BatchedMesh(부팅 vendor-three +4.4KB) 대신 렌더러의 isBatchedMesh 경로(batchingTexture·batchingIdTexture·batchingColorTexture + WEBGL_multi_draw)를 직접 채우는 경량 구현 — 청크 단위 절두체 컬링. 모델 public/models/arch/<id>.glb 와 ARCH-2c 변형 <id>_v<k>.glb
 // (building-archetypes.json archetypes[].variants: 개수 또는 배열, 건물 인덱스 해시로 선택). ARCH-2: body 바닥 1×1·높이 0..1 + roof 세로 미터 고정 y=h, 로드 전·실패 시 기본형→박스.
 // 창·층은 셰이더에서 월드 좌표로 타일링(칸 3.3m · 층고 = 아키타입 style.floorHeightM) → 비균등 스케일에도 창 비율 유지. 외벽색 = style.facadePaletteSrgb(건물 인덱스 해시).
 import * as THREE from './three-ns.js';
-import { BatchedMesh } from 'three';
+import { DataTexture, RGBAFormat, FloatType, RedIntegerFormat, UnsignedIntType } from 'three';
 import { loadGlbGeometries } from './glb-lite.js';
 
 function geo(parts, fh = 3) {
@@ -41,11 +42,34 @@ const VERT = /* glsl */`
   #endif
 }`;
 const NL = String.fromCharCode(10);
+const ATTR = [['position', 3], ['normal', 3], ['color', 3], ['aArch', 2], ['surfaceDetail', 1]];
+// per 텍셀/항목: 행렬 4(행 경계에 걸치지 않게 폭 4의 배수), 색 1(RGBA), ID 1(R32UI)
+const tex = (n, per, int) => {
+  let s = Math.ceil(Math.sqrt(n * per));
+  if (per === 4) s = Math.max(4, Math.ceil(s / 4) * 4);
+  const t = int ? new DataTexture(new Uint32Array(s * s), s, s, RedIntegerFormat, UnsignedIntType) : new DataTexture(new Float32Array(s * s * 4).fill(1), s, s, RGBAFormat, FloatType);
+  t.needsUpdate = true;
+  return t;
+};
 const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
 
 export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onModel }) {
-  const models = new Map(), gid = new Map(), sty = [], nvar = [], ids = [], m4 = new THREE.Matrix4(), col = new THREE.Color();
-  let mat = null, bm = null, vcap = 0, shown = 0;
+  const models = new Map(), ranges = new Map(), sty = [], nvar = [], cb = [], fr = new THREE.Frustum(), pm = new THREE.Matrix4();
+  let mat = null, mesh = null, mver = 0, gver = -1, cap = 0, shown = 0, iS, iC, sp, mT, cT, idT, starts, counts;
+  const draw = cam => { // 카메라(주·그림자)별 가시 청크의 인스턴스만 드로우 목록에 — 0이면 렌더러가 DC를 내지 않음
+    if (!idT) return;
+    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(mesh.matrixWorld));
+    const ids = idT.image.data;
+    let k = 0;
+    const P = fr.planes;
+    for (const c of cb) if (fr.intersectsBox(c.box)) for (let i = c.a; i < c.b; i++) { // 청크 박스 → 인스턴스 구 컬링
+      const q = i * 4, x = sp[q], y = sp[q + 1], z = sp[q + 2], r = -sp[q + 3];
+      let j = 0;
+      for (; j < 6; j++) { const n = P[j].normal; if (n.x * x + n.y * y + n.z * z + P[j].constant < r) break; }
+      if (j === 6) { starts[k] = iS[i]; counts[k] = iC[i]; ids[k++] = i; }
+    }
+    mesh._multiDrawCount = k; idT.needsUpdate = true;
+  };
   const wall = mats.wall;
   const styP = fetch(assetUrl('data/building-archetypes.json')).then(r => r.json()).then(j => { for (const a of j.archetypes) { sty[a.id] = a.style; nvar[a.id] = Array.isArray(a.variants) ? a.variants.length : a.variants | 0; } }).catch(() => {});
   return {
@@ -84,58 +108,74 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
             .replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'if ( aArch.x > 0.5 && aArch.x < 1.5 ) transformed.y = 1.0 + transformed.y / length( AM[1].xyz );')
             .replace('#include <fog_vertex>', '#include <fog_vertex>' + NL + VERT);
         };
-        mat.customProgramCacheKey = () => 'arch3-batch-v5';
+        mat.customProgramCacheKey = () => 'arch3-batch-v6';
       }
-      const want = [];
-      const geoOf = key => { // 지오메트리 지연 로드 → BatchedMesh 지오메트리 ID(없으면 undefined)
+      const geoOf = key => { // 지오메트리 지연 로드 → 병합 지오메트리 안 [시작, 정점 수](없으면 undefined)
         if (!models.has(key)) {
           models.set(key, null);
-          const id = parseInt(key);
           (key === 'box' ? Promise.resolve({ body: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0) }) : loadGlbGeometries(assetUrl(`models/arch/${key}.glb`)))
-            .then(g => { if (g.body) { models.set(key, geo([[g.body, 0], [g.roof, 1], [g.detail, 2]], sty[id]?.floorHeightM)); onModel(); } }).catch(() => {});
+            .then(g => { if (g.body) { models.set(key, geo([[g.body, 0], [g.roof, 1], [g.detail, 2]], sty[parseInt(key)]?.floorHeightM)); mver++; onModel(); } }).catch(() => {});
         }
-        const G = models.get(key);
-        if (G && !gid.has(key) && bm) {
-          const nv = G.attributes.position.count;
-          if (nv > bm.unusedVertexCount) bm.setGeometrySize(vcap = Math.max(vcap * 2, vcap - bm.unusedVertexCount + nv), 0);
-          gid.set(key, bm.addGeometry(G));
-        }
-        return gid.get(key);
+        return ranges.get(key);
       };
-      for (const a of chunks.values()) for (let o = 0; o < a.length; o += 12) {
-        if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 네 모서리 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
-          const x = a[o], z = a[o + 2], ux = a[o + 3] * a[o + 5] / 2, uz = a[o + 4] * a[o + 5] / 2, vx = -a[o + 4] * a[o + 6] / 2, vz = a[o + 3] * a[o + 6] / 2;
-          const g = Math.min(heightAt(x + ux + vx, z + uz + vz), heightAt(x + ux - vx, z + uz - vz), heightAt(x - ux + vx, z - uz + vz), heightAt(x - ux - vx, z - uz - vz)) - 1.2;
-          a[o + 7] += heightAt(x, z) - g; a[o + 1] = g;
+      geoOf('box');
+      if (gver !== mver) { // 모델 추가 시 전 아키타입·변형을 한 지오메트리로 재병합(시작 직후 수십 회 이내)
+        gver = mver; ranges.clear();
+        let nv = 0;
+        for (const [k, G] of models) if (G) { ranges.set(k, [nv, G.attributes.position.count]); nv += G.attributes.position.count; }
+        const M = new THREE.BufferGeometry();
+        for (const [name, sz] of ATTR) {
+          const A = new Float32Array(nv * sz);
+          for (const [k, [st]] of ranges) A.set(models.get(k).attributes[name].array, st * sz);
+          M.setAttribute(name, new THREE.Float32BufferAttribute(A, sz));
         }
-        want.push(a, o);
+        if (mesh) { mesh.geometry.dispose(); mesh.geometry = M; } else {
+          mesh = new THREE.Mesh(M, mat);
+          mesh.isBatchedMesh = true; mesh.frustumCulled = false; mesh.visible = false; mesh.raycast = () => {};
+          mesh.castShadow = mesh.receiveShadow = shadows();
+          mesh.onBeforeRender = (r, s, cam) => draw(cam);
+          mesh.onBeforeShadow = (r, o, cam, sc) => draw(sc);
+          root.add(mesh);
+        }
       }
-      if (!bm) {
-        vcap = 16384;
-        bm = new BatchedMesh(Math.ceil(want.length / 2 * 1.3) + 256, vcap, 0, mat);
-        bm.frustumCulled = false; bm.sortObjects = false; // 개체별 절두체 컬링(perObjectFrustumCulled)은 유지
-        bm.castShadow = bm.receiveShadow = shadows();
-        root.add(bm);
+      if (!ranges.size) return;
+      let N = 0;
+      for (const a of chunks.values()) N += a.length / 12;
+      if (N > cap) {
+        cap = Math.ceil(N * 1.3) + 256;
+        for (const t of [mT, cT, idT]) t?.dispose();
+        mesh._matricesTexture = mT = tex(cap, 4); mesh._colorsTexture = cT = tex(cap, 1); mesh._indirectTexture = idT = tex(cap, 1, 1);
+        mesh._multiDrawStarts = starts = new Int32Array(cap); mesh._multiDrawCounts = counts = new Int32Array(cap);
+        iS = new Int32Array(cap); iC = new Int32Array(cap); sp = new Float32Array(cap * 4);
       }
-      const n = want.length / 2;
-      if (n > bm.maxInstanceCount) bm.setInstanceCount(Math.ceil(n * 1.3) + 256);
-      const box = geoOf('box');
-      let k = 0;
-      for (let i = 0; i < n; i++) {
-        const a = want[i * 2], o = want[i * 2 + 1], id = a[o + 8], nv = nvar[id] | 0;
-        const v = nv ? (Math.imul(a[o] * 7 + a[o + 2] * 13 | 0, 2654435761) >>> 16) % (nv + 1) : 0; // 0 = 기본형
-        let g = v ? geoOf(`${id}_v${v}`) : undefined;
-        if (g === undefined) g = geoOf(`${id}`);
-        if (g === undefined) g = box;
-        if (g === undefined) continue;
-        if (k >= ids.length) ids.push(bm.addInstance(g)); else { bm.setGeometryIdAt(ids[k], g); bm.setVisibleAt(ids[k], true); }
-        const ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
-        bm.setMatrixAt(ids[k], m4.set(ux * w, 0, -uz * d, a[o], 0, a[o + 7], 0, a[o + 1], uz * w, 0, ux * d, a[o + 2], 0, 0, 0, 1));
-        bm.setColorAt(ids[k], col.setRGB(a[o + 9], a[o + 10], a[o + 11]));
-        k++;
+      const MD = mT.image.data, CD = cT.image.data;
+      let i = 0;
+      cb.length = 0;
+      for (const a of chunks.values()) {
+        const box = new THREE.Box3(), first = i;
+        for (let o = 0; o < a.length; o += 12) {
+          const x = a[o], z = a[o + 2], ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
+          if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 네 모서리 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
+            const px = ux * w / 2, pz = uz * w / 2, qx = -uz * d / 2, qz = ux * d / 2;
+            const g = Math.min(heightAt(x + px + qx, z + pz + qz), heightAt(x + px - qx, z + pz - qz), heightAt(x - px + qx, z - pz + qz), heightAt(x - px - qx, z - pz - qz)) - 1.2;
+            a[o + 7] += heightAt(x, z) - g; a[o + 1] = g;
+          }
+          const id = a[o + 8], nv = nvar[id] | 0;
+          const v = nv ? (Math.imul(x * 7 + z * 13 | 0, 2654435761) >>> 16) % (nv + 1) : 0; // 0 = 기본형
+          const r = (v && geoOf(`${id}_v${v}`)) || geoOf(`${id}`) || ranges.get('box');
+          iS[i] = r[0]; iC[i] = r[1];
+          MD.set([ux * w, 0, uz * w, 0, 0, a[o + 7], 0, 0, -uz * d, 0, ux * d, 0, x, a[o + 1], z, 1], i * 16);
+          CD.set(a.subarray(o + 9, o + 12), i * 4);
+          const rr = Math.hypot(w, d) / 2 + 4; // + 지붕(roofH) 여유
+          const lo = box.min, hi = box.max, y0 = a[o + 1];
+          sp.set([x, y0 + a[o + 7] / 2, z, Math.hypot(rr, a[o + 7] / 2 + 4)], i * 4);
+          lo.set(Math.min(lo.x, x - rr), Math.min(lo.y, y0), Math.min(lo.z, z - rr));
+          hi.set(Math.max(hi.x, x + rr), Math.max(hi.y, y0 + a[o + 7] + 4), Math.max(hi.z, z + rr));
+          i++;
+        }
+        if (i > first) cb.push({ box, a: first, b: i });
       }
-      for (let i = k; i < ids.length; i++) bm.setVisibleAt(ids[i], false);
-      shown = k; bm.visible = k > 0;
+      shown = i; mT.needsUpdate = cT.needsUpdate = true; mesh.visible = i > 0;
     },
     sync() { // TOD 창 발광·투명화·PBR 거칠기 동기화
       if (!mat) return;
@@ -143,7 +183,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
       if (mat.roughnessMap !== wall.roughnessMap) { mat.roughnessMap = wall.roughnessMap; mat.needsUpdate = true; }
     },
     stats() {
-      return { on: true, pools: bm?.visible ? 1 : 0, models: [...gid.keys()].filter(k => k !== 'box').length, inst: shown };
+      return { on: true, pools: mesh?.visible ? 1 : 0, models: [...ranges.keys()].filter(k => k !== 'box').length, inst: shown };
     },
   };
 }
