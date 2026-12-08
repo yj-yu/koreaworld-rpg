@@ -1,41 +1,11 @@
 // T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
 import * as THREE from '../three-ns.js';
-import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE } from '../districts.js';
+import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
 // 10m DEM 타일 사전 샘플링 기준 지반 고도 (m) — 근접 진입 시 실시간 heightAt()로 자동 정밀 동기화
-const LANDMARK_DEM_Y = {
-  'lotte-tower': 24.0,
-  'namsan-tower': 260.3,
-  '63-building': 26.2,
-  'ifc-parc1': 13.5,
-  'parc1': 20.6,
-  'gwanghwamun': 37.6,
-  'ddp': 24.9,
-  'seoul-station': 30.0,
-  'assembly': 50.2,
-  'city-hall': 39.6,
-  'sac': 76.6,
-  'coex': 30.8,
-  'jamsil-stadium': 42.5,
-  'sebit': 5.5,
-  'worldcup': 15.2,
-  'cheongwadae': 78.5,
-  'sungnyemun': 46.0,   // A01 HDEM 타일 샘플 (±24m 범위 44.2~46.5)
-  'heunginjimun': 28.3, // A01 HDEM 중심 보간값
-  'dokripmun': 53.7,    // A02 HDEM 타일 샘플 (OSM 외곽 중심, ±10m 범위 53.4~54.2)
-  'gocheok-dome': 12.0, // A03 HDEM 타일 샘플 (OSM 외곽 중심 11.95, 외곽 11.1~17.5 · 내부 8.8~17.4 → -9m 스커트)
-  'peace-gate': 19.05,  // A04 HDEM 타일 샘플 (외곽 중심 19.05, 동측 광장 18.8 · 서측 진입부 15.5 → -4.8m 스커트)
-  'cgp-gate': 23.64,    // A10 HDEM 타일 샘플 (OSM #416764452 정문 면적 중심, 외곽 -1.1~+2.0m 경사 → 요소별 로컬 지반 격자)
-  'seoul-forest': 17.96, // A10 HDEM 타일 샘플 (보행교 중심선 위 큐 좌표, 호수 바닥 10.6m)
-  'botanic-greenhouse': 7.91, // A05 HDEM 타일 샘플 (외곽 중심 7.91, 반경 52m 내 6.5~9.5 → -2.6m 스커트)
-  'dream-forest-tower': 72.2, // A06 HDEM 삼각 보간 중심 72.197m
-  'daehanmun': 37.45,   // A09 HDEM 타일 샘플 (OSM #377289797 대한문 면적 중심, 남·동측 +2~4m 경사 → 기단 기준 2.0m)
-  'seokjojeon': 43.56,  // A09 HDEM 타일 샘플 (석조전 본체 중심, 본체 외곽 −1.8~+0.1m → −2.8m 스커트)
-  'myeongdong-cathedral': 48.3, // A08 HDEM 타일 샘플 (청크 #138 외곽 중심 = 큐 좌표, 본당 범위 ±0.3m → −1.5m 스커트)
-  'hyperion': 4.73, // A07 HDEM 타일 샘플 (3동 중심, 타워별 dy +1.0/+1.3/+4.1m)
-};
+// [JS-DIET-3] 표(랜드마크별 HDEM 샘플값·근거)는 public/data/world-static.json `landmarkDemY` — districts.js LANDMARK_DEM_Y live binding
 
 // 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 명시)
 const hero = id => SEOUL_HERO_LANDMARKS.find(l => l.id === id);

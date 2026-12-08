@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import {
   SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
-  WORLD_STATIC_URL, detectSeoulDistrict, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks,
+  WORLD_STATIC_URL, detectSeoulDistrict, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY,
 } from '../src/districts.js';
 
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -13,6 +13,10 @@ const end = main.indexOf(']);', start);
 assert.ok(start !== -1 && end > start);
 const boot = main.slice(start, end + 3);
 const seam = [37.46, 126.915];
+// [JS-DIET-3] 자치구 메타는 world-static.json에서 주입 — 동·경계 로드 전 최근접 시드 폴백 검증을 위해 먼저 주입
+assert.equal(SEOUL_DISTRICTS.length, 0);
+setSeoulDistricts(JSON.parse(readFileSync(new URL('../public/' + WORLD_STATIC_URL, import.meta.url), 'utf8')).districts);
+assert.equal(SEOUL_DISTRICTS.length, 25);
 assert.equal(SEOUL_DONGS.length, 0);
 assert.equal(detectSeoulDistrict(...seam).name, '금천구');
 
@@ -22,7 +26,7 @@ async function loadBoot(failBoundaries = false) {
   const requested = [], warnings = [];
   const ctx = {
     manifest: undefined, assetUrl: path => path, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
-    worldStatic: undefined, WORLD_STATIC_URL, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks,
+    worldStatic: undefined, WORLD_STATIC_URL, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY,
     setTodPresets() {}, setHanBridgeNames() {}, HAN_RIVER_URL, setHanRiverData() {},
     console: { warn: (...args) => warnings.push(args) },
     fetch: async path => {
