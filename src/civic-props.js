@@ -10,7 +10,7 @@
 // 입력: Near 충돌체 건물 항목(워커가 [BLDG-A5i]로 싣는 용도 k) + 이 청크 roadSegs. 길·건물 판정은 워커처럼 이 청크 것만(25m 격자, 도로 경계 상자 ±폭/2 — 같은 식)
 // 근사: 채움·유리 플래그(BFLAG)는 충돌체에 없음 → 채움 아님, 유리는 높이·해시 규칙만(플래그 유리 빠짐). h는 옥상 − min(꼭짓점 지반 평균, 중심 지반)으로 복원(A5h와 같음)
 // 메시: 단위 상자(rooftop-props와 같은 지오메트리, 밑면 포함) InstancedMesh 1개(DC +1) + instanceColor, 반경 850m(저사양 520m, Near 반경)
-import { createStreetProps, pip, run, ring, edge, roadIndex, Mmax, Mmin, Mround, Mabs } from './street-props.js';
+import { createStreetProps, pip, run, ring, edge, roadIndex, Mmax, Mmin, Mround, Mabs, Matan2 } from './street-props.js';
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
 const AC = lin([0.86, 0.86, 0.82]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
@@ -21,7 +21,7 @@ const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0
 // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
 export const placeCivic = o => run(placeCivicSteps(o));
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll·blds·H·ter) → compute에 함수 그대로
-export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { // [BLDG-A5av] A22 nr(근처 청크만 담 계산) 제거 — 담은 항목 반경 200m로만 거름(배치 결과 같음, 바이트)
+export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [] }) { // [BLDG-A5av] A22 nr(근처 청크만 담 계산) 제거 — 담은 항목 반경 200m로만 거름(배치 결과 같음, 바이트)
   // 워커 grid25와 같은 25m 칸·경계 상자(도로 ±폭/2 — 여유 2m 조회도 워커처럼 이 상자로만)
   const out = [], onRoad = yield* roadIndex(own, 7, 25);
   // [FUN-58] 충돌체 항목 공용(옥상 탑·골목 담): 회전 사각 a×b 반폭 풋프린트, 경계 상자 ±3m(탑 3.2m 정사각 대각 반 2.26·담 조각 반길이 ≤ 2 + 폭 0.3 안 — 사전 거르기만, 판정은 pts), top·bx(지상 목록 _gNum 제외 표시)·추가 키 e
@@ -30,7 +30,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
   //   rd = [B26] 공용 길 색인(c ≤ 9, 상자 ±(폭/2 + 0.3)) — hi 7로 전과 같은 등급(c ≤ 7), 조회 여유 0 · bAt = 이웃 3×3 건물 격자(부속·물탱크 제외)
   //   현관 방향 검사(onRoad 여유 2m)는 워커 grid25와 맞춘 이 청크 색인 그대로
   const inB = (x, z) => bAt(x, z).some(o => pip(x, z, o.pts)), free = R => !R.some(([x, z]) => rd(x, z, 0, 7) || inB(x, z)); // [BLDG-A26] inB: free 건물 검사와 k=2 앞쪽 탐침 공용(free 판정 같음)
-  const add = (x, y, z, w, h, d, col, ux = 1, uz = 0, r, e) => out.push({ x, y, z, yaw: Math.atan2(-uz, ux), s: [w, h, d], col, r, ...e }); // [B25] r: 항목별 설치 반경(담장 200m, 없으면 레이어 반경 — undefined 키는 다른 항목 배치·JSON 무관)
+  const add = (x, y, z, w, h, d, col, ux = 1, uz = 0, r, e) => out.push({ x, y, z, yaw: Matan2(-uz, ux), s: [w, h, d], col, r, ...e }); // [B25] r: 항목별 설치 반경(담장 200m, 없으면 레이어 반경 — undefined 키는 다른 항목 배치·JSON 무관)
   let nb = 0;
   for (const b of list) { // [BLDG-A21] k 없는 항목(부속·물탱크·탑 충돌체)은 아래 178 >> undefined & 1 = 0으로 빠짐 → 전 B 필터와 같음(nb는 그 뒤에서 셈)
     const k = b.k;
@@ -92,6 +92,16 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt }) { //
       }
     }
   }
+  // [B71] 학교 운동장 축구 골대 2·조회대·철봉 [FUN] (절차적 추정 — 골대·조회대 위치 데이터 없음). 운동장 표 pg = manifest.playgrounds[청크]
+  //   (scripts/build-playgrounds.mjs가 빌드 단계에서 계산: 학교 k=4 + 지형 피복 4 채우기 → 중심·주축 각 t·반길이 L·조회대 쪽 g = ±(반폭 − 3), 중심이 이 청크인 것만 — 경계 중복 0)
+  //   양끝 4m 안쪽 골대(기둥 0.12 × 2.44m, 간격 7.32 + 가로대 — 기둥 충돌체) · 학교 쪽 긴 변 3m 안쪽 가운데 조회대 6 × 1.2 × 3m(윗면 충돌체 — main 보행은
+  //   지면 +1m 넘어야 roofAt을 보므로 1m 초과, 점프 최고 1.225m 상승 중 착지) · 반대쪽 긴 변 철봉(기둥 2 + 1.8m 봉). 골대·조회대·철봉 단위마다 전체 자리 free(길·건물 밖 — 반쪽 골대 없음)
+  //   색 = 캐노피 AC·W5[0] 재사용, 같은 InstancedMesh(DC 0)
+  for (const [mx, mz, t, L, g] of pg) {
+    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D) => free(rect4(...at(p, k), w, D, ux, uz)), put = (p, k, w, h, D, c, y = 0, C) => { const [x, z] = at(p, k), G = heightAt(x, z); add(x, G + y, z, w, h, D, c, ux, uz, undefined, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
+    for (const p of [4 - L, L - 4]) if (F(p, 0, .1, 3.8)) { for (const k of [-3.66, 3.66]) put(p, k, .12, 2.44, .12, AC, 0, 1); put(p, 0, .12, .12, 7.44, AC, 2.44); }
+    F(0, g, 3, 1.5) && put(0, g, 6, 1.2, 3, W5[0], 0, 1); if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 14]) put(p - L, -g, .1, 1.9, .1, AC); put(13 - L, -g, 2, .05, .05, AC, 1.8); }
+  }
   return out;
 }
 
@@ -108,7 +118,7 @@ export function createCivicProps(o) {
   };
   return createStreetProps({
     ...o, geometry: buildGeometry(true), maxCount: 4800, /* [BLDG-A5ak·A5al] 주차 구획선 몫 — 전 청크 최악 장면 추정 1,776(반경 안 청크 중심 합)~3,432(청크 반대각 여유 포함), 캐노피 등 기존만으로도 보수 추정 1,610이라 옛 1600은 잘릴 수 있음 */ radius: [850, 520], move: 80, /* [BLDG-A22] 담장 표시 200m + 청크 반대각 354m */ target: 'coll', // [B23b] 아파트 캐노피(판+기둥 = 3개) 수용 — 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
-    compute: placeCivicSteps,
+    compute: c => placeCivicSteps({ ...c, pg: o.manifest.playgrounds?.[c.tx + ',' + c.tz] }), // [B71] 운동장 표(빌드 단계)
     onRebuild: sync,
     onDispose: () => sync([]), // [BLDG-A5v] 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리 — 순서 무관)
   });
