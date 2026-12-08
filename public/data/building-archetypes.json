@@ -737,7 +737,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -777,7 +781,8 @@
           "chunk": "c_-10_13.bin",
           "index": 72
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 2,
@@ -862,7 +867,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -902,7 +911,8 @@
           "chunk": "c_19_-4.bin",
           "index": 954
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 3,
@@ -987,7 +997,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -1027,7 +1041,8 @@
           "chunk": "c_27_16.bin",
           "index": 217
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 4,
@@ -1112,7 +1127,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1152,7 +1171,8 @@
           "chunk": "c_-11_20.bin",
           "index": 443
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 5,
@@ -1237,7 +1257,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1277,7 +1301,8 @@
           "chunk": "c_5_0.bin",
           "index": 178
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 6,
@@ -1362,7 +1387,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1402,7 +1431,8 @@
           "chunk": "c_25_20.bin",
           "index": 34
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 7,
@@ -1487,7 +1517,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1527,7 +1561,8 @@
           "chunk": "c_8_-16.bin",
           "index": 720
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 8,
@@ -1612,7 +1647,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1652,7 +1691,8 @@
           "chunk": "c_28_7.bin",
           "index": 430
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 9,
@@ -1737,7 +1777,11 @@
           "#D9CBB8",
           "#B47965",
           "#BFBCB2",
-          "#A09D91"
+          "#A09D91",
+          "#c9a98e",
+          "#b3765c",
+          "#d8cbb8",
+          "#a05d47"
         ],
         "groundFloorRetail": false
       },
@@ -1777,7 +1821,8 @@
           "chunk": "c_2_10.bin",
           "index": 118
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 10,
@@ -1862,7 +1907,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -1902,7 +1951,8 @@
           "chunk": "c_14_-2.bin",
           "index": 267
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 11,
@@ -1987,7 +2037,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2027,7 +2081,8 @@
           "chunk": "c_20_-8.bin",
           "index": 156
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 12,
@@ -2112,7 +2167,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2152,7 +2211,8 @@
           "chunk": "c_-11_2.bin",
           "index": 503
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 13,
@@ -2237,7 +2297,11 @@
           "#D0CEC5",
           "#B1B9BC",
           "#827D76",
-          "#8C6556"
+          "#8C6556",
+          "#cfd5dc",
+          "#dfd5c3",
+          "#aebbc8",
+          "#c6b49e"
         ],
         "groundFloorRetail": true
       },
@@ -2277,7 +2341,8 @@
           "chunk": "c_29_8.bin",
           "index": 33
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 14,
@@ -2362,7 +2427,11 @@
           "#E2DED4",
           "#C6B9A7",
           "#B9BFBD",
-          "#9C9388"
+          "#9C9388",
+          "#e5e2da",
+          "#d8dce2",
+          "#e8dfd2",
+          "#cfd4d8"
         ],
         "groundFloorRetail": false
       },
@@ -2402,7 +2471,8 @@
           "chunk": "c_12_21.bin",
           "index": 133
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 15,
@@ -2487,7 +2557,11 @@
           "#E2DED4",
           "#C6B9A7",
           "#B9BFBD",
-          "#9C9388"
+          "#9C9388",
+          "#e5e2da",
+          "#d8dce2",
+          "#e8dfd2",
+          "#cfd4d8"
         ],
         "groundFloorRetail": false
       },
@@ -2527,7 +2601,8 @@
           "chunk": "c_-19_3.bin",
           "index": 117
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 16,
@@ -2612,7 +2687,11 @@
           "#E2DED4",
           "#C6B9A7",
           "#B9BFBD",
-          "#9C9388"
+          "#9C9388",
+          "#e5e2da",
+          "#d8dce2",
+          "#e8dfd2",
+          "#cfd4d8"
         ],
         "groundFloorRetail": false
       },
@@ -2652,7 +2731,8 @@
           "chunk": "c_-25_10.bin",
           "index": 400
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 17,
@@ -2737,7 +2817,11 @@
           "#D7D2C4",
           "#BCAB97",
           "#AE9D86",
-          "#A27463"
+          "#A27463",
+          "#c99e85",
+          "#d6cfc2",
+          "#b8876d",
+          "#c2b9a9"
         ],
         "groundFloorRetail": false
       },
@@ -2777,7 +2861,8 @@
           "chunk": "c_4_6.bin",
           "index": 226
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 18,
@@ -2862,7 +2947,11 @@
           "#D8D7D1",
           "#B6BDC0",
           "#A6A196",
-          "#8D969C"
+          "#8D969C",
+          "#d6d0c4",
+          "#bcc4cc",
+          "#cfc9be",
+          "#b2bac4"
         ],
         "groundFloorRetail": false
       },
@@ -2902,7 +2991,8 @@
           "chunk": "c_-11_-11.bin",
           "index": 448
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 19,
@@ -2987,7 +3077,11 @@
           "#C5C8C7",
           "#9BA7AE",
           "#B8B3A6",
-          "#819199"
+          "#819199",
+          "#b8c2cc",
+          "#c6c1b6",
+          "#9eaab6",
+          "#b5b2a8"
         ],
         "groundFloorRetail": false
       },
@@ -3027,7 +3121,8 @@
           "chunk": "c_14_-21.bin",
           "index": 92
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 20,
@@ -3112,7 +3207,11 @@
           "#E0D4BB",
           "#B8987D",
           "#A86D58",
-          "#78756E"
+          "#78756E",
+          "#d9d2c4",
+          "#ba866f",
+          "#c9c2b6",
+          "#a87d68"
         ],
         "groundFloorRetail": false
       },
@@ -3152,7 +3251,8 @@
           "chunk": "c_12_-3.bin",
           "index": 434
         }
-      ]
+      ],
+      "variants": 2
     },
     {
       "id": 21,
