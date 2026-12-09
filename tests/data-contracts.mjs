@@ -271,7 +271,9 @@ try {
   globalThis.fetch = async url => {
     if (url === 'data/subway-stations.json') return Response.json(subway);
     // [BLDG-C103] 대여소는 빌드 단계 배치 — 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
-    if (url.endsWith('chunks/bake.json')) return Response.json([[13, 3, 0, 4, 0]]);
+    // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
+    if (url.endsWith('chunks/bake-tiles.json')) return Response.json(['0_0']);
+    if (url.endsWith('chunks/bake_0_0.json')) return Response.json([[13, 3, 0, 4, 0]]);
     if (url.endsWith('/ddareungi-station.glb')) return new Response(read('public/models/ddareungi-station.glb'));
     return new Response(null, { status: 404 });
   };
@@ -282,6 +284,7 @@ try {
   });
   await props.readyPromise;
   props.update(1, { x: 0, z: 0 }, 'noon');
+  await new Promise(r => setTimeout(r, 20)); props.update(1, { x: 0, z: 0 }, 'noon'); // [A51] bake 타일 도착 뒤 다시 rebuild
   assert.ok(scene.getObjectByName('ddareungi-station')?.count > 0, 'bake.json bike rows must seed bike placement');
   const bikeAt = scene.getObjectByName('ddareungi-station').instanceMatrix.array;
   assert.deepEqual([bikeAt[12], bikeAt[14]], [3, 4], 'bike station sits at its bake row');

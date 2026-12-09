@@ -67,12 +67,21 @@ export function bakeSlot(name, rows, { dir, check = argv.includes('--check') } =
   // 다른 슬롯의 예전 행도 지금 정밀도로 다시 반올림(같은 bakeRow — 이미 반올림된 행이면 그대로)
   const bake = [...old.filter(r => r[0] !== slot).map(r => bakeRow(r[0], r.slice(1))), ...rows.map(row => bakeRow(slot, row))].sort(cmp);
   const used = Math.max(-1, ...bake.map(r => r[0])), meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot).length;
-  const same = !legacy && JSON.stringify(rd(DATA)) === JSON.stringify(bake) && JSON.stringify(rd(META)) === JSON.stringify(meta);
+  // [BLDG-A51] 런타임은 1km 타일(DEM 지형 타일과 같은 격자 ⌊x/1000⌋_⌊z/1000⌋)마다 bake_{tx}_{tz}.json만 받음(플레이어 400m 안에 걸치는 타일) — 행 있는 타일 키 목록 bake-tiles.json을 먼저 받아
+  //   빈 타일은 요청하지 않음(404 0). bake.json은 빌드 원본(다음 굽기·trim-school-cover 등 도구가 읽음, 런타임은 안 받음). 타일 행 = bake.json 순서 그대로 나눔
+  const D = path.dirname(MAN), IDX = path.join(D, 'bake-tiles.json'), T = new Map();
+  for (const r of bake) { const k = Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3); (T.get(k) || T.set(k, []).get(k)).push(r); }
+  const keys = [...T.keys()].sort(), stale = fs.readdirSync(D).filter(f => /^bake_-?\d+_-?\d+\.json$/.test(f) && !T.has(f.slice(5, -5)));
+  const same = !legacy && JSON.stringify(rd(DATA)) === JSON.stringify(bake) && JSON.stringify(rd(META)) === JSON.stringify(meta)
+    && !stale.length && JSON.stringify(rd(IDX)) === JSON.stringify(keys) && keys.every(k => JSON.stringify(rd(path.join(D, `bake_${k}.json`))) === JSON.stringify(T.get(k)));
   if (same) { console.log(`[bake] ${name}(slot ${slot}) ${n}행 — 변화 없음`); return { slot, n, changed: false }; }
-  if (check) { console.error(`[bake] --check: ${name}(slot ${slot}) chunks/bake.json이 다름 — node 해당 bake 스크립트로 다시 구울 것`); process.exit(1); }
+  if (check) { console.error(`[bake] --check: ${name}(slot ${slot}) chunks/bake.json·bake-tiles.json·bake_{tx}_{tz}.json이 다름 — node 해당 bake 스크립트로 다시 구울 것`); process.exit(1); }
   const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
   put(DATA, bake); put(META, meta);
+  for (const f of stale) fs.unlinkSync(path.join(D, f));
+  for (const k of keys) put(path.join(D, `bake_${k}.json`), T.get(k));
+  put(IDX, keys);
   if (legacy) { delete man.bake; delete man.bakeMeta; put(MAN, man); }
-  console.log(`[bake] ${name}(slot ${slot}) ${n}행 · 전체 ${bake.length}행 · chunks/bake.json ${JSON.stringify(bake).length}B${legacy ? ' · manifest.bake 옮겨 지움' : ''}`);
+  console.log(`[bake] ${name}(slot ${slot}) ${n}행 · 전체 ${bake.length}행 · chunks/bake.json ${JSON.stringify(bake).length}B · 1km 타일 ${keys.length}개${legacy ? ' · manifest.bake 옮겨 지움' : ''}`);
   return { slot, n, changed: true };
 }

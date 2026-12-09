@@ -5,7 +5,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard,school-clock-tower,alley-bags-3,alley-bags-2'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
@@ -29,6 +29,7 @@ const OBSTACLES = {
   28: [[0, 0, 2.42, .22, 1.08]],
   29: [[0, 0, 1.08, .98, .86], [-1.88, -1.38, .12, .12, 2.85], [1.88, -1.38, .12, .12, 2.85], [-1.88, 1.38, .12, .12, 2.85], [1.88, 1.38, .12, .12, 2.85]],
   30: [[-.6, -.3, 1.72, .96, 3.15], [1.68, -.15, .58, .86, 1.05]],
+  32: [[0, 0, 1.4, 1.4, 5.9]], // [BLDG-A52] 학교 시계탑(bake) 몸통 — GLB 로컬(반폭 1.79 중 1.4, 행 축척 0.56배 → 약 0.8m)
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
@@ -68,7 +69,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   };
 
   const meshes = Array(FILES.length).fill(null);
-  const obstacles = [], bk = []; // [BLDG-A50] bk: 빌드 단계 배치 행(chunks/bake.json)
+  const obstacles = [], bk = [], ix = new Set(); // [BLDG-A50] bk: 빌드 단계 배치 행 · [BLDG-A51] ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
   let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
@@ -98,7 +99,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       scene.add(meshes[i] = im);
     }, () => {})),
     // [BLDG-A50] 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?] — 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl — rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
-    getJ(assetUrl('chunks/bake.json'), r => bk.push(r)),
+    // [BLDG-A51] 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음) — 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
+    getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
     getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
   ]).then(() => { ready = !disposed; lastC = -1; });
 
@@ -472,6 +474,10 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
     // [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md, A50 별도 파일):
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
+    // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받고(ix에서 지움), 도착하면 lastC로 다음 update에 다시 rebuild.
+    //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
+    //   (첫 rebuild는 타일 도착 전이라 bake 행·far(bikes) 없이 한 번 그리고, 도착 뒤 rebuild가 덮어씀)
+    for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((px + a) / 1e3) + '_' + Math.floor((pz + c) / 1e3); ix.delete(k) && getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => lastC = -1); }
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
