@@ -703,11 +703,12 @@ export class LandmarkAssembler {
   }
 }
 
-// [JS-DIET-7] 히어로 스펙 테이블 13종은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼·값 동일)
+// [JS-DIET-7] 히어로 스펙 테이블 16종은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼·값 동일)
 export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
   DREAM_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
+  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC,
 } = LM.specs;
 
 export function peaceGateBlockPts(s, inset = 0) {
@@ -791,6 +792,7 @@ export function dreamForestElevatorY(el, z) {
   return el.y0 + (el.y1 - el.y0) * (z - el.z0) / (el.z1 - el.z0);
 }
 
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -808,6 +810,9 @@ const BUILDERS = {
   'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
   'national-museum': () => import('./heroes/national-museum.js').then(m => m.buildNationalMuseum),
   'bosingak': () => import('./heroes/bosingak.js').then(m => m.buildBosingak),
+  'war-memorial': () => import('./heroes/war-memorial.js').then(m => m.buildWarMemorial),
+  'changdeokgung-donhwamun': () => import('./heroes/changdeokgung.js').then(m => m.buildDonhwamun),
+  'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -989,6 +994,32 @@ function buildLandmarkFootprints(lm, gy) {
     // A18: 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
     const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
+  }
+  if (id === 'war-memorial') {
+    // A16: 평화의 광장을 완전 보행 개방하고 본관·북측 별관·좌우 회랑 날개·6·25 조형탑 기단만 충돌 처리
+    const o = WAR_MEMORIAL_SPEC;
+    return [
+      rotPolyFootprint(x, z, -76, 76, -90, 2, o.ry, gy + h),
+      rotPolyFootprint(x, z, -18, 18, -123, -90, o.ry, gy + 24),
+      rotPolyFootprint(x, z, -73, -62, -2, 101, o.ry, gy + 12),
+      rotPolyFootprint(x, z, 62, 73, -2, 101, o.ry, gy + 12),
+      rotPolyFootprint(x, z, -7.5, 7.5, 76.5, 91.5, o.ry, gy + 19),
+    ];
+  }
+  if (id === 'changdeokgung-donhwamun') {
+    // A17-1: 돈화문 중앙 3칸 통로(lx=-6.4..+6.4) 보행 통과 개방 · 좌우 외곽 기단 및 내부 원기둥만 분할 충돌
+    const o = DONHWAMUN_SPEC;
+    const out = [
+      rotPolyFootprint(x, z, -12.8, -6.4, -6.2, 6.2, o.ry, gy + h),
+      rotPolyFootprint(x, z, 6.4, 12.8, -6.2, 6.2, o.ry, gy + h),
+    ];
+    for (const lx of [-2.2, 2.2]) for (const lz of o.c1z) out.push(rotPolyFootprint(x, z, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, o.ry, gy + 5.2));
+    return out;
+  }
+  if (id === 'changdeokgung') {
+    // A17-2: 인정전 2단 월대 회전 폴리곤 충돌 (남측 조정·품계석 어도는 보행 개방)
+    const o = INJEONGJEON_SPEC;
+    return [rotPolyFootprint(x, z, -17.0, 17.0, -14.0, 14.0, o.ry, gy + h)];
   }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
