@@ -57,6 +57,22 @@ def bridge(mesh, first, second, smooth):
 
 def add_duct(mesh, colors):
     previous = ring(mesh, colors, 0, 0.043, 0, 0.073, STEEL)
+
+    # Form the slip joint directly in the riser skin so the raised bead
+    # and overlap have no coplanar sleeve faces.
+    for z, radius, color, smooth in (
+        (0.114, 0.073, STEEL, True),
+        (0.114, 0.080, LINER, False),
+        (0.117, 0.083, HEM, False),
+        (0.124, 0.083, HEM, True),
+        (0.128, 0.078, STEEL, False),
+        (0.157, 0.078, STEEL, True),
+        (0.160, 0.073, STEEL, False),
+    ):
+        current = ring(mesh, colors, 0, z, 0, radius, color)
+        bridge(mesh, previous, current, smooth)
+        previous = current
+
     for step in range(BEND_STEPS + 1):
         angle = math.pi * step / BEND_STEPS
         x = BEND_RADIUS * (1 - math.cos(angle))

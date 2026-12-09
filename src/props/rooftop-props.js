@@ -91,7 +91,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
       getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
       getJ('data/seoul-markets.json', k => [k.a, k.m, k.s].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([40 + gi, toX(lo), toZ(la), y])))),
-      getJ('data/seoul-community-props.json', k => [k.f, k.w, k.p, k.d, k.b, k.t].forEach((a, gi) => a?.forEach(([la, lo, y]) => streams.push([43 + gi, toX(lo), toZ(la), y])))),
+      getJ('data/seoul-community-props.json', k => meta.ck?.forEach((c, gi) => k[c]?.forEach(([la, lo, y, o = 0]) => streams.push([43 + gi, toX(lo), toZ(la), y, o])))),
     ]);
     ready = !disposed; lastC = -1;
   })();
@@ -449,10 +449,10 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯,장애물,결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
     // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56] — 아래 update 첫머리)
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
-    for (const [sl, x, z, yaw] of streams) {
+    for (const [sl, x, z, yaw, o = 0] of streams) {
       if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
-      const r = sl == 38 ? 2.2 : sl == 41 ? .35 : sl == 42 ? .65 : sl > 42 ? (sl == 45 ? .8 : .45) : 1.4, c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
-      put(sl, x, sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25), z, yaw);
+      const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
+      put(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
     }
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
