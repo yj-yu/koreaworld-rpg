@@ -155,6 +155,7 @@
 - [x] (2026-12-09 herdr-lead t20, fix/arch-qa3) **[ARCH-QA3]** 불투명 아키타입 외벽이 고정 0.30m 근평면에서 잘리는 조건을 투영 테스트로 재현했다. 인스턴스 외벽 가까이에서만 카메라 근평면을 줄이고, 멀어지면 원래 값으로 복원한다.
 - [x] (2026-12-09 22:16 herdr-lead a06-claude, feat/arch-cov) **[ARCH-COV]** 아키타입 커버리지 약 60% → 66% 이상: 미커버 상위 건물군(높이,용도,평면) 집계, 상위 3~5개 군 아키타입 모델,변형 추가, arch-inst,카탈로그 재생성(겹침 0, filter-compound-kinds --check). → 69.55%(457690동): 미커버 67%가 원본이 이미 걸친 도로 포장 때문에 빠져 도로 규칙을 "원본 밖 새 침범만 제외"로 바꾸고(새 모델 불필요), 군집 중심 고정으로 재생성해도 ID 1~38 유지. `scripts/arch-coverage-report.mjs` 추가.
 - [x] (2026-12-10 00:29 herdr-lead a06-claude, fix/arch-qa6) **[ARCH-QA6]** audit/arch-vqa.md #5(a3 정면 회색 ㄷ자 프레임이 벽면 밖으로 돌출), #12(a10 최상층 창 띠가 처마와 겹침): 아키타입 모델 기하와 변형 수정. → 원인은 상업 변형 3_v2(핀,띠 돌출)와 10_v1(상단 코니스). gen-arch-variants.mjs 수정 후 상업 변형 10개 재생성, 인스턴스 재생성 불필요.
+- [x] (2026-12-10 01:03 herdr-lead a06-claude, perf/mobile-dc) **[MOBILE-DC]** 모바일 프로필(저해상도, 낮은 LOD) 장면 Draw Call < 120: 5개 구 대표 지점 헤드리스 1개 측정, 초과 지점 원인(소품, 표지, 인스턴스 분할) 축소, 전후 수치표. → 5개 지점 x 기본/arch=1 x 지상/150m 모두 < 120(최대 72, 종로 종각). 초과 없어 코드 변경 없음, 측정 스크립트 scripts/mobile-dc-probe.py, 표 audit/mobile-dc.md.
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.
 - [x] (2026-12-09 22:18 +09:00 herdr-lead s13, feat/js-diet-8) **[JS-DIET-8]** 근접 빌더 40개를 지역별 지연 청크 7개로 묶고, 교통 기능의 지연 진입점을 공유하며, Three.js 원본 ESM으로 번들링했다. 병합 기준 `5b1a81cd` 대비 총 JS gzip 399.97 → 393.90 KB(−6.07 KB), 최대 지역 청크 5.3 KB. 정적 성능 검증과 대상 Node 테스트 33개 통과.
