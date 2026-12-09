@@ -39,9 +39,9 @@ def add_rail(mesh, colors, start, end, width):
     add_part(mesh, colors, rail, COATED_STEEL)
 
 
-def add_slat(mesh, colors, dims, position, color, rotation=None):
+def add_slat(mesh, colors, dims, position, color, rotation=None, *, chamfer=0.004):
     slat = make_box(*dims, position, rotation)
-    bmesh.ops.bevel(slat, geom=list(slat.edges), offset=0.004, segments=1, affect='EDGES')
+    bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer, segments=1, affect='EDGES')
     add_part(mesh, colors, slat, color)
 
 
@@ -75,13 +75,26 @@ def main():
         add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
         add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
         add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
+        # The grip seats 2 mm into the tube and leaves steel visible at the back joint.
+        add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
+                 WOOD[2], chamfer=0.006)
 
     # Tie the rear legs together below the seat, clear of the slat gaps.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
 
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
-    for y, color in zip((-0.183, -0.061, 0.061, 0.183), WOOD):
-        add_slat(mesh, colors, (1.80, 0.105, 0.033), (0, y, 0.446), color)
+    seat_center_z = 0.446
+    seat_thickness = 0.033
+    seat_surface_z = seat_center_z + seat_thickness / 2
+    for y, head_y, color in zip((-0.183, -0.061, 0.061, 0.183),
+                                (-0.206, -0.061, 0.061, 0.183), WOOD):
+        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color)
+        for x in (-0.67, 0.67):
+            # Each head sits over a support rail, with its open base buried in wood.
+            # Move the front pair toward the leading edge to clear the armrest posts.
+            head = make_cyl(0.009, 0.007, 0.003, 8, (x, head_y, seat_surface_z + 0.0005),
+                            cap_bot=False)
+            add_part(mesh, colors, head, FASTENER)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
     for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
         # Set the rear of each slat into the inclined steel back post.
