@@ -308,3 +308,11 @@ Merged from `origin/art/local-assets` (`06e60f91`), `origin/art/illustrative-ass
 | `public/models/seoul-wheel-stop-illustrative.glb` | 116 | 9,640 B | 0.75×0.1×0.16 (`0..0.1`) | `1414077e0cb57a44a8a28d1044f177f58a440d41d9b419b7cb3ed53c9080dec3` | `scripts/blender/gen_illustrative_wheel_stop.py` · ISC | Unplaced illustrative prop (glb-lite OK) |
 | `public/models/villa-stair-entry-illustrative-folded-canopy.glb` | 290 | 23,708 B | 3.54×6×1.49 (`-0.4..5.6`) | `233bd1272f35109984429195744888c71b3298b182e17e74094bc49d9ff0eaaf` | `scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy` · ISC | Unplaced candidate (rooftop-props.js L96 rod patch tuned to baseline) |
 | `public/models/yeouido-phone-booth.glb` | 604 | 43,228 B | 0.88×2.2×0.84 (`0..2.2`) | `22a4753a1faeb3d9d859ce0a7e0e8bd64b458492972a36f01b2f50bf281182df` | `scripts/blender/gen_yeouido_phone_booth.py` · ISC | Unplaced (Yeouido CC BY-SA 4.0 photo-referenced ISC booth; glb-lite OK) |
+
+### Unplaced alley condenser
+
+| Local file | Tris | Size | Bounds (W×H×D) | SHA-256 | Generator and license |
+|---|---:|---:|---|---|---|
+| `public/models/seoul-alley-condenser-illustrative.glb` | 615 | 44,604 B | 0.76 × 0.54 × 0.37 m | `d8ded4f567b008cb1b841865fd4fe46fb741b5318c6f9533295b8a25c9ced28c` | `scripts/blender/gen_illustrative_alley_condenser.py` · ISC |
+
+Original procedural geometry, one opaque vertex-color material, zero textures. The GLB is illustrative and unplaced. [Evidence and verification](ralph/agents/local-realism-20261209T033904Z.md)
