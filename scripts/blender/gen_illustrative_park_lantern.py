@@ -49,7 +49,9 @@ def main():
     add_part(mesh, colors, make_hex_ring(0.059, 0.059, 2.663, 2.708,
                                          cap_bot=True, hollow_inner=0.039), COATED_METAL)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.62, metallic=0.12,
+    # The visible paint and frosted diffuser are both rough dielectric surfaces.
+    # Share one material to keep the lantern in one mesh primitive.
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.82, metallic=0.0,
                         illustrative=True)
 
 

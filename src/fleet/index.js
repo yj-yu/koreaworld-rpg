@@ -8,7 +8,8 @@ import { disposeObject3D } from '../zero-hitch.js';
 export { FleetSpecs, FLEET_ORDER, setFleetSpecs };
 export { loadFleetPack } from './models.js';
 
-export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onToast, onModeChange }) {
+export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, onToast, onModeChange }) {
+  const sAt = surfaceAt || heightAt;
   const vehicleRoot = new THREE.Group();
   vehicleRoot.name = 'player-vehicle';
   scene.add(vehicleRoot);
@@ -53,7 +54,7 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     c.pitch = 0;
     c.roll = 0;
     c.vy = 0;
-    const g = heightAt(c.pos.x, c.pos.z);
+    const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAircraft(id) || c.pos.y < g) c.pos.y = g;
     vehicleRoot.position.copy(c.pos);
     vehicleRoot.rotation.set(0, c.yaw, 0);
@@ -94,7 +95,7 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
 
   function deployParachute(person, force = false) {
     if (paraOpen) return true;
-    const altAbove = st.pos.y - heightAt(st.pos.x, st.pos.z);
+    const altAbove = st.pos.y - sAt(st.pos.x, st.pos.z, st.pos.y);
     if (!force && (st.onGround || altAbove < 5.5)) return false;
     if (!paraMesh) {
       paraMesh = createParachute();
@@ -117,7 +118,7 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
 
   function updateParachuteMotion(person, keys, dt, velVec) {
     if (!paraOpen) return false;
-    const g = heightAt(st.pos.x, st.pos.z);
+    const g = sAt(st.pos.x, st.pos.z, st.pos.y);
     const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -187,7 +188,9 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     const halfL = Math.max(1.0, spec.length * 0.38);
     const halfW = Math.max(0.4, spec.width * 0.45);
 
-    const slope = (heightAt(c.pos.x + fx * 2, c.pos.z + fz * 2) - heightAt(c.pos.x - fx * 2, c.pos.z - fz * 2)) / 4;
+    const cy = c.pos.y;
+    const hSf = sAt(c.pos.x + fx * 2, c.pos.z + fz * 2, cy), hSb = sAt(c.pos.x - fx * 2, c.pos.z - fz * 2, cy);
+    const slope = Math.abs(hSf - hSb) < 3.5 ? (hSf - hSb) / 4 : 0;
     if (acc) c.speed += (boost ? spec.accel * 1.98 : spec.accel) * dt;
     if (brk) c.speed -= (c.speed > 0 ? spec.brake * 1.4 : spec.accel * 0.65) * dt;
     if (!acc && !brk) c.speed *= Math.pow(0.6, dt);
@@ -209,7 +212,6 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     const moveYaw = c.yaw - c.drift * 0.58, mx = -Math.sin(moveYaw), mz = -Math.cos(moveYaw);
     c.pos.x += mx * c.speed * dt;
     c.pos.z += mz * c.speed * dt;
-    velVec.set(mx * c.speed, 0, mz * c.speed);
 
     const radius = Math.max(1.1, Math.min(2.6, spec.width * 0.88));
     const hit = coll.push(c.pos, radius, c.pos.y + 0.6);
@@ -222,12 +224,17 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
     clampWorld(c.pos);
 
     const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
-    const hF = heightAt(c.pos.x + fx * halfL, c.pos.z + fz * halfL);
-    const hB = heightAt(c.pos.x - fx * halfL, c.pos.z - fz * halfL);
-    const hL = heightAt(c.pos.x - rx * halfW, c.pos.z - rz * halfW);
-    const hR = heightAt(c.pos.x + rx * halfW, c.pos.z + rz * halfW);
-    const tgtY = (hF + hB + hL + hR) * 0.25 + 0.09;
-    c.pos.y = Math.max(tgtY - 0.12, c.pos.y + (tgtY - c.pos.y) * Math.min(1, dt * 18));
+    const hC = sAt(c.pos.x, c.pos.z, cy), wy = (dx, dz) => { const h = sAt(c.pos.x + dx, c.pos.z + dz, cy); return Math.abs(h - hC) > 2 ? hC : h; };
+    const hF = wy(fx * halfL, fz * halfL), hB = wy(-fx * halfL, -fz * halfL), hL = wy(-rx * halfW, -rz * halfW), hR = wy(rx * halfW, rz * halfW);
+    const tgtY = (hF + hB + hL + hR) * 0.25 + (hC > heightAt(c.pos.x, c.pos.z) + 0.35 ? 0.01 : 0.09);
+    if (c.pos.y > tgtY + 0.25) {
+      c.vy = (c.vy || 0) - 22 * dt;
+      if ((c.pos.y += c.vy * dt) <= tgtY) { c.pos.y = tgtY; c.vy = 0; }
+    } else {
+      c.vy = 0;
+      c.pos.y = Math.max(tgtY - 0.12, c.pos.y + (tgtY - c.pos.y) * Math.min(1, dt * 18));
+    }
+    velVec.set(mx * c.speed, c.vy || 0, mz * c.speed);
     const damp = Math.min(1, dt * 11);
     c.pitch += (Math.atan2(hF - hB, halfL * 2) - c.pitch) * damp;
     const lean = spec.kind === 'moto'
@@ -254,7 +261,7 @@ export function createFleetManager({ scene, st, coll, heightAt, clampWorld, onTo
       return;
     }
     if (isAircraft(currentId) && activeModel) {
-      updateAircraft(vehicleRoot, currentId, st.car, keys, dt, heightAt, clampWorld, velVec);
+      updateAircraft(vehicleRoot, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y), clampWorld, velVec);
     } else {
       updateGroundVehicle(dt, keys, velVec);
     }

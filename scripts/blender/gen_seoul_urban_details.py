@@ -25,6 +25,7 @@ Usage:
 """
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
@@ -163,7 +164,7 @@ def make_disc_ring_xz(cx, cz, y, r_in, r_out, segs, face_s):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.48, metallic=0.25):
+def finalize_and_export(filename, bm, cmap, roughness=0.48, metallic=0.25, *, illustrative=False):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -178,6 +179,9 @@ def finalize_and_export(filename, bm, cmap, roughness=0.48, metallic=0.25):
     mesh.materials.append(mat)
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
+    if illustrative:
+        obj["provenance"] = "illustrative"
+        obj["placement"] = "unplaced"
 
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
@@ -197,6 +201,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.48, metallic=0.25):
         export_lights=False,
         export_cameras=False,
         export_animations=False,
+        export_extras=illustrative,
     )
     tris = sum(len(p.vertices) - 2 for p in mesh.polygons)
     fsize = os.path.getsize(out_path)
@@ -457,7 +462,7 @@ def build_seoul_subway_totem():
 
 # ── 4. Seoul Giant Crosswalk Sunshade Canopy (횡단보도 대형 그늘막 쉼터) ────────
 # 3.40m octagonal span (R = 1.70m) x 3.08m tall, -0.35m granite ballast skirt.
-def build_seoul_crosswalk_shade():
+def build_seoul_crosswalk_shade(*, finished_hem=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -560,6 +565,9 @@ def build_seoul_crosswalk_shade():
             fi.normal_update()
             if fi.normal.x * mx + fi.normal.y * my > 0:
                 fi.normal_flip()
+            if finished_hem and z_lo == val_bot_z:
+                # Return the lower fabric edge across the gap between the two skins.
+                vb.faces.new((o0, i0, i1, o1))
             add_part(bm, cmap, vb, vcol)
 
     # 5) Vented Double-Tier Upper Wind-Cap Crown + Brushed-Aluminum Top Finial (Z = 2.86 .. 3.08m)
@@ -567,10 +575,14 @@ def build_seoul_crosswalk_shade():
     add_part(bm, cmap, make_cyl(0.51, 0.49, 0.032, 8, (0.0, 0.0, 2.885), cap=False), CREAM_TRIM)
     add_part(bm, cmap, make_cyl(0.052, 0.024, 0.08, 6, (0.0, 0.0, 3.05), cap_bot=False), RIB_ALUM, smooth=True)
 
-    return finalize_and_export("seoul-crosswalk-shade.glb", bm, cmap, roughness=0.58, metallic=0.18)
+    filename = "seoul-crosswalk-shade-illustrative-hem.glb" if finished_hem else "seoul-crosswalk-shade.glb"
+    return finalize_and_export(filename, bm, cmap, roughness=0.58, metallic=0.18, illustrative=finished_hem)
 
 
 def main():
+    if "--" in sys.argv and sys.argv[sys.argv.index("--") + 1:] == ["--illustrative-shade-hem"]:
+        build_seoul_crosswalk_shade(finished_hem=True)
+        return
     build_seoul_convenience_front()
     build_seoul_rooftop_sign()
     build_seoul_subway_totem()
