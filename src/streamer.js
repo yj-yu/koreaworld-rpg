@@ -365,11 +365,22 @@ export class ChunkCollider {
   _sc(x, z, fn) { for (const cl of this._rc(x, z)) for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y === y) fn(y, cl, S[i]); } }
   roadAt(x, z, maxY = Infinity, refY = Infinity) {
     let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
-    this._sc(x, z, y => { if (y <= maxY) best = pickY(best, y, refY); }); return best;
+    for (const { p, s } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
+      const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
+      if (y <= maxY) best = pickY(best, y, refY);
+    }
+    return best;
   }
   sidewalkAt(x, z, maxD = 1) {
     let best = -Infinity;
-    this._sc(x, z, (y, cl, s0) => { const dt = cl.d?.[s0 / 3]; if (dt >= 1 && dt <= maxD && y > best) best = y; }); return best;
+    for (const { p, s, d } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
+      const a = s[i], dt = d?.[a / 3];
+      if (dt >= 1 && dt <= maxD) {
+        const y = triHitY(p, a, s[i + 1], s[i + 2], x, z);
+        if (y > best) best = y;
+      }
+    }
+    return best;
   }
   surfaceAt(x, z, refY = Infinity, step = 1.6) { return pickY(heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY); }
   roadCeilAt(x, z, y0, y1) {
