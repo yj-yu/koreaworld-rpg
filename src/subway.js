@@ -41,25 +41,60 @@ const _scale = new THREE.Vector3(1, 1, 1);
 const _col = new THREE.Color();
 const _yAxis = new THREE.Vector3(0, 1, 0);
 
-function mergeBoxes(specs) {
+function colorGeo(raw, hex) {
+  const g = raw.index ? raw.toNonIndexed() : raw;
+  if (g !== raw) raw.dispose();
+  const cnt = g.attributes.position.count, arr = new Float32Array(cnt * 3);
+  _col.setHex(hex, THREE.SRGBColorSpace);
+  for (let i = 0; i < cnt; i++) { arr[i * 3] = _col.r; arr[i * 3 + 1] = _col.g; arr[i * 3 + 2] = _col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+
+function mergeBoxes(specs, extra = []) {
   const parts = specs.map(([w, h, d, x, y, z, hex, rx = 0, ry = 0, rz = 0]) => {
-    const raw = new THREE.BoxGeometry(w, h, d);
-    const g = raw.index ? raw.toNonIndexed() : raw;
-    if (g !== raw) raw.dispose();
+    const g = colorGeo(new THREE.BoxGeometry(w, h, d), hex);
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
     if (rz) g.rotateZ(rz);
     g.translate(x, y, z);
-    const cnt = g.attributes.position.count, arr = new Float32Array(cnt * 3);
-    _col.setHex(hex, THREE.SRGBColorSpace);
-    for (let i = 0; i < cnt; i++) { arr[i * 3] = _col.r; arr[i * 3 + 1] = _col.g; arr[i * 3 + 2] = _col.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     return g;
-  });
+  }).concat(extra);
   const merged = mergeGeometries(parts, false);
   for (const p of parts) p.dispose();
   merged.computeBoundingSphere();
   return merged;
+}
+
+function patchSh(src, pairs) {
+  for (const [k, v] of pairs) {
+    const tag = `#include <${k}>`;
+    src = src.replace(tag, (k === 'color_vertex' || k === 'map_fragment') ? v : `${tag}\n${v}`);
+  }
+  return src;
+}
+
+function makeBadgeTex() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#f00';
+  c.fillRect(0, 0, 256, 256);
+  c.strokeStyle = c.fillStyle = '#fff';
+  c.lineWidth = 10;
+  c.beginPath(); c.arc(128, 128, 114, 0, PI * 2); c.stroke();
+  c.beginPath(); c.roundRect(96, 48, 64, 58, 14); c.fill();
+  c.fillStyle = '#f00';
+  c.beginPath(); c.roundRect(105, 58, 46, 24, 5); c.fill();
+  c.beginPath(); c.arc(111, 95, 5.5, 0, PI * 2); c.arc(145, 95, 5.5, 0, PI * 2); c.fill();
+  c.lineWidth = 6; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(106, 111); c.lineTo(95, 124); c.moveTo(150, 111); c.lineTo(161, 124); c.stroke();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '900 48px ' + META.banner.f; c.fillText('지하철', 128, 162);
+  c.font = '800 20px ' + META.banner.f; c.fillText('METRO', 128, 204);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function ptSegInfo(px, pz, ax, az, bx, bz) {
@@ -90,18 +125,48 @@ export function createSubwaySystem({
     primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || '#00A84D',
   }));
 
-  // 1) 지상 출구 캐노피 + 노선 폴대 InstancedMesh (50개 역 합산 단 2 Draw Calls)
-  const canopyGeo = mergeBoxes(META.geo.canopy);
-  const canopyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 });
-  const canopyMesh = new THREE.InstancedMesh(canopyGeo, canopyMat, stations.length);
-  canopyMesh.frustumCulled = canopyMesh.castShadow = false;
-  canopyMesh.receiveShadow = true;
+  // 1) 지상 출구 건축 PBR 캐노피·유리·노선 폴대·원형 배지 InstancedMesh (50개 역 합산 단 4 Draw Calls)
+  const uNight = { value: 0 }, SH = META.sh;
+  const wireMat = (mat, vP, fP, key, extraU) => {
+    mat.onBeforeCompile = s => {
+      s.uniforms.uNight = uNight;
+      if (extraU) Object.assign(s.uniforms, extraU);
+      s.vertexShader = patchSh(s.vertexShader, vP);
+      s.fragmentShader = patchSh(s.fragmentShader, fP);
+    };
+    mat.customProgramCacheKey = () => key;
+    return mat;
+  };
+  const mkInst = (geo, mat, recv = false) => {
+    const m = new THREE.InstancedMesh(geo, mat, stations.length);
+    m.frustumCulled = m.castShadow = false;
+    m.receiveShadow = recv;
+    return m;
+  };
 
-  const totemGeo = mergeBoxes(META.geo.totem);
-  const totemMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color(0x223344), emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.2 });
-  const totemMesh = new THREE.InstancedMesh(totemGeo, totemMat, stations.length);
-  totemMesh.frustumCulled = totemMesh.castShadow = false;
-  root.add(canopyMesh, totemMesh);
+  const canopyGeo = mergeBoxes(META.geo.canopy);
+  const canopyMat = wireMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.3 }), SH.subV, SH.subF, 'subway-pbr-v1', { uWell: { value: 1 } });
+  const canopyMesh = mkInst(canopyGeo, canopyMat, true);
+
+  const glassGeo = mergeBoxes(META.geo.glass);
+  const glassMat = wireMat(new THREE.MeshStandardMaterial({ color: 0x627788, roughness: 0.16, metalness: 0.36, transparent: true, opacity: 0.44, depthWrite: false, side: THREE.DoubleSide }), SH.glV, SH.glF, 'subway-glass-v1');
+  const glassMesh = mkInst(glassGeo, glassMat);
+
+  const bezel = colorGeo(new THREE.CylinderGeometry(0.35, 0.35, 0.11, 20), 0x1b212a);
+  bezel.rotateX(PI * 0.5); bezel.translate(0, 3.66, 0);
+  const totemGeo = mergeBoxes(META.geo.totem, [bezel]);
+  const totemMat = wireMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.45 }), SH.subV, SH.subF, 'subway-pbr-v1', { uWell: { value: 0 } });
+  const totemMesh = mkInst(totemGeo, totemMat);
+
+  const fDisc = new THREE.CircleGeometry(0.305, 20), bDisc = new THREE.CircleGeometry(0.305, 20);
+  fDisc.translate(0, 3.66, 0.059); bDisc.rotateY(PI); bDisc.translate(0, 3.66, -0.059);
+  const badgeGeo = mergeGeometries([fDisc, bDisc], false);
+  fDisc.dispose(); bDisc.dispose(); badgeGeo.computeBoundingSphere();
+  const badgeTex = makeBadgeTex();
+  const badgeMat = wireMat(new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.3, metalness: 0.08 }), SH.bdV, SH.bdF, 'subway-badge-v1');
+  const badgeMesh = mkInst(badgeGeo, badgeMat);
+
+  root.add(canopyMesh, glassMesh, totemMesh, badgeMesh);
 
   function indexMapRoadsForStations() {
     for (const s of stations) s.nearMapSegs.length = 0;
@@ -200,10 +265,17 @@ export function createSubwaySystem({
     _quat.setFromAxisAngle(_yAxis, st.exitYaw);
     _scale.set(1, 1, 1);
     _pos.set(st.exitX, st.y, st.exitZ);
-    canopyMesh.setMatrixAt(st.index, _m4.compose(_pos, _quat, _scale));
+    _m4.compose(_pos, _quat, _scale);
+    canopyMesh.setMatrixAt(st.index, _m4);
+    glassMesh.setMatrixAt(st.index, _m4);
+    _col.setStyle(st.primaryColor, THREE.SRGBColorSpace);
+    canopyMesh.setColorAt(st.index, _col);
     _pos.set(st.totemX, st.totemY, st.totemZ);
-    totemMesh.setMatrixAt(st.index, _m4.compose(_pos, _quat, _scale));
-    totemMesh.setColorAt(st.index, _col.setStyle(st.primaryColor, THREE.SRGBColorSpace));
+    _m4.compose(_pos, _quat, _scale);
+    totemMesh.setMatrixAt(st.index, _m4);
+    badgeMesh.setMatrixAt(st.index, _m4);
+    totemMesh.setColorAt(st.index, _col);
+    badgeMesh.setColorAt(st.index, _col);
   }
 
   function projectAllStations(newOrigin = curOrigin) {
@@ -220,8 +292,10 @@ export function createSubwaySystem({
       st.totemY = heightAt ? heightAt(st.totemX, st.totemZ) : st.y;
       updateStationInstance(st);
     }
-    canopyMesh.instanceMatrix.needsUpdate = totemMesh.instanceMatrix.needsUpdate = true;
-    if (totemMesh.instanceColor) totemMesh.instanceColor.needsUpdate = true;
+    for (const m of [canopyMesh, glassMesh, totemMesh, badgeMesh]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
   }
 
   const stationHeights = new Float64Array(4);
@@ -246,7 +320,7 @@ export function createSubwaySystem({
         st.y = ny; st.totemY = nty; updateStationInstance(st); changed = true;
       }
     }
-    if (changed) canopyMesh.instanceMatrix.needsUpdate = totemMesh.instanceMatrix.needsUpdate = true;
+    if (changed) for (const m of [canopyMesh, glassMesh, totemMesh, badgeMesh]) m.instanceMatrix.needsUpdate = true;
     return changed;
   }
 
@@ -425,7 +499,7 @@ export function createSubwaySystem({
       heightTimer = 0;
       refreshHeights();
     }
-    if (todId) totemMat.emissiveIntensity = todId === 'night' ? 0.95 : todId === 'sunset' ? 0.55 : 0.25;
+    if (todId) uNight.value = todId === 'night' ? 1 : todId === 'sunset' ? 0.42 : todId === 'morning' ? 0.08 : 0;
     if (playerPos) {
       let best = null, bestD2 = Infinity;
       for (const s of stations) {
@@ -453,7 +527,7 @@ export function createSubwaySystem({
 
   function dispose() {
     scene.remove(root);
-    for (const o of [canopyMesh, canopyGeo, canopyMat, totemMesh, totemGeo, totemMat, platformGeo, platformMat, trainGeo, trainMat, bannerGeo, bannerTex, bannerMat]) o.dispose();
+    for (const o of [canopyMesh, canopyGeo, canopyMat, glassMesh, glassGeo, glassMat, totemMesh, totemGeo, totemMat, badgeMesh, badgeGeo, badgeTex, badgeMat, platformGeo, platformMat, trainGeo, trainMat, bannerGeo, bannerTex, bannerMat]) o.dispose();
     promptEl.remove();
     modalEl.remove();
   }
