@@ -108,7 +108,8 @@ def main():
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.67, metallic=0.0,
+    # A shared satin finish for sealed timber and coated hardware keeps one primitive.
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.55, metallic=0.0,
                         illustrative=True)
 
 
