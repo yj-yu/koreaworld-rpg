@@ -21,6 +21,7 @@ FILENAME = "seoul-curb-inlet-illustrative.glb"
 IRON = (0.31, 0.33, 0.34)
 POCKET = (0.10, 0.11, 0.12)
 CORNER_CUT = 0.012
+GRATE_THROAT_HALF_X = 0.266
 
 
 def add_cast_profile(mesh, colors, profile, *, closed_ring=False):
@@ -70,13 +71,18 @@ def main():
         (0.277, 0.141, -0.003, IRON),
         (0.276, 0.140, -0.002, IRON),
         (0.267, 0.130, -0.002, IRON),
-        (0.266, 0.129, -0.003, IRON),
-        (0.266, 0.129, -0.026, IRON),
+        (GRATE_THROAT_HALF_X, 0.129, -0.003, IRON),
+        (GRATE_THROAT_HALF_X, 0.129, -0.026, IRON),
     ), closed_ring=True)
-    # Bar ends enter the grate rim while the 19 mm slots stay open.
-    for index in range(12):
-        center_x = (index - 5.5) * 0.045
-        bar = make_box(0.026, 0.268, 0.022, (center_x, 0, -0.014))
+    # Give the two end slots the same clear width as the eleven inner slots.
+    # Bar ends still enter the rim along its long sides.
+    bar_count = 12
+    bar_width = 0.026
+    clear_width = (2 * GRATE_THROAT_HALF_X - bar_count * bar_width) / (bar_count + 1)
+    pitch = bar_width + clear_width
+    for index in range(bar_count):
+        center_x = -GRATE_THROAT_HALF_X + clear_width + bar_width / 2 + index * pitch
+        bar = make_box(bar_width, 0.268, 0.022, (center_x, 0, -0.014))
         bmesh.ops.bevel(bar, geom=list(bar.edges), offset=0.002, segments=1,
                         affect="EDGES")
         add_part(mesh, colors, bar, IRON)
