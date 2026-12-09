@@ -1,6 +1,7 @@
 """Generate an original, unplaced Seoul park rain shelter.
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
+Pass -- --folded-eave to export the unplaced variant instead.
 """
 import math
 import sys
@@ -15,6 +16,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-rain-shelter-illustrative.glb"
+FOLDED_EAVE_FILENAME = "park-rain-shelter-illustrative-folded-eave.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -115,7 +117,7 @@ def make_downspout():
     return part
 
 
-def main():
+def main(folded_eave=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -149,6 +151,16 @@ def main():
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
         box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
 
+    if folded_eave:
+        # High eave flashing laps the panel face and returns beneath it.
+        # The kicked edge creates a shadow line along the path-facing fascia.
+        flashing = (
+            (-0.986, 2.689), (-0.999, 2.689), (-1.002, 2.629),
+            (-1.012, 2.617), (-1.009, 2.613), (-0.997, 2.622),
+            (-0.994, 2.627), (-0.986, 2.630),
+        )
+        add_part(mesh, colors, extrude_eave_profile(flashing, half_span=1.648), SEAM)
+
     add_part(mesh, colors, make_gutter(), FRAME)
 
     # Apron caps the cut panel edge and ends in a downward fold over
@@ -167,9 +179,11 @@ def main():
     for z in (0.55, 1.91):
         box((0.046, 0.204, 0.035), (1.32, 0.905, z), FRAME)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.78, metallic=0.12,
+    filename = FOLDED_EAVE_FILENAME if folded_eave else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(folded_eave="--folded-eave" in args)
