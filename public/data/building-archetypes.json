@@ -1043,7 +1043,7 @@
     },
     {
       "id": 3,
-      "name": "직사각형 상업·미분류 4층형",
+      "name": "직사각형 상업,미분류 4층형",
       "kind": 3,
       "center": [
         0.78899,
@@ -2136,7 +2136,7 @@
     },
     {
       "id": 10,
-      "name": "직사각형 상업·미분류 2층형",
+      "name": "직사각형 상업,미분류 2층형",
       "kind": 3,
       "center": [
         -0.984139,
@@ -2285,7 +2285,7 @@
     },
     {
       "id": 11,
-      "name": "복합형 상업·미분류 3층형",
+      "name": "복합형 상업,미분류 3층형",
       "kind": 3,
       "center": [
         -0.161961,
@@ -2434,7 +2434,7 @@
     },
     {
       "id": 12,
-      "name": "직사각형 상업·미분류 5층형",
+      "name": "직사각형 상업,미분류 5층형",
       "kind": 3,
       "center": [
         1.478151,
@@ -2583,7 +2583,7 @@
     },
     {
       "id": 13,
-      "name": "장방형 상업·미분류 3층형",
+      "name": "장방형 상업,미분류 3층형",
       "kind": 3,
       "center": [
         0.264617,
@@ -3328,7 +3328,7 @@
     },
     {
       "id": 18,
-      "name": "직사각형 공공·교통 3층형",
+      "name": "직사각형 공공,교통 3층형",
       "kind": 7,
       "center": [
         0.294971,
@@ -4064,7 +4064,7 @@
     {
       "id": 23,
       "status": "ready",
-      "name": "직사각 외곽군 상업·미분류 3층형",
+      "name": "직사각 외곽군 상업,미분류 3층형",
       "kind": 3,
       "center": [
         -0.015327,
@@ -4352,7 +4352,7 @@
     {
       "id": 25,
       "status": "ready",
-      "name": "직사각 외곽군 상업·미분류 4층형",
+      "name": "직사각 외곽군 상업,미분류 4층형",
       "kind": 3,
       "center": [
         0.684933,
@@ -4784,7 +4784,7 @@
     {
       "id": 28,
       "status": "ready",
-      "name": "직사각 외곽군 공공·교통 3층형",
+      "name": "직사각 외곽군 공공,교통 3층형",
       "kind": 7,
       "center": [
         0.063935,
@@ -6792,7 +6792,7 @@
   ],
   "variantSelect": {
     "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
-    "pick": "src/arch-instancing.js: v = (imul(x·7 + z·13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
-    "list": "archetypes[].variantList: v별 출처·설명(v1·v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
+    "pick": "src/arch-instancing.js: v = (imul(x,7 + z,13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "list": "archetypes[].variantList: v별 출처,설명(v1,v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
   }
 }

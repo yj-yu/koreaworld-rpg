@@ -39,7 +39,7 @@ export function createNpcManager(
 
   const [promptEl, tickerEl, drawerEl, bub, pillEl] = ['prompt', 'ticker', 'drawer', '', 'pill'].map((s, i) => mkEl(i && i < 3 ? 'div' : 'button', s ? { id: 'npc-' + s } : { className: 'npc-bub' }));
   const setOpen = v => (open = v, cls(drawerEl, 'open', v), cls(pillEl, 'on', v));
-  const syncPill = v => { if (cls(pillEl, 'show', v)) { const t = `${esc(curGu || T.pr.d.dist)} · 시민 ${active.length + crowd.length} <kbd>N</kbd>`; if (t !== pillEl._t) pillEl.innerHTML = pillEl._t = t; } };
+  const syncPill = v => { if (cls(pillEl, 'show', v)) { const t = `${esc(curGu || T.pr.d.dist)}, 시민 ${active.length + crowd.length} <kbd>N</kbd>`; if (t !== pillEl._t) pillEl.innerHTML = pillEl._t = t; } };
   const toggleOpen = () => (open ? closeDrawer() : openDrawer());
   bub.onclick = () => bub._u && openDrawer(bub._u);
   promptEl.onclick = () => interactNearest();
@@ -97,7 +97,7 @@ export function createNpcManager(
     if (!ui || !open) return;
     if (sel) {
       const n = sel, c = ctxIn || ctxFor(n), ir = interFor(n), r = selectHonorificRegister(n, ir, ir), pf = pAff.get(n.uuid) || 0, rb = el('ride'), sb = el('spot'), kd = isKid(n);
-      const om = occOf(n), hb = npkTrait(n).join(' · '), ll = n.anchors.leisure?.label || c.placeLabel;
+      const om = occOf(n), hb = npkTrait(n).join(', '), ll = n.anchors.leisure?.label || c.placeLabel;
       const D2 = { ...n, ...c, ...r, om, hb, ll, rb: kd ? T.ch.tag : ui.rd.rel[pf >= 0.5 ? 2 : pf > 0.08 ? 1 : 0], hl: n.anchors.home.label, rn: c.weather === 'rain' ? '☔ ' : '', ak: ui.ak[c.activity] || c.activity, hv: hvr[1] ? `⚠ ${rd(hvr[1] / hvr[0] * 100, 1)}%` : ui.f[20], tr: ui.tr[cfg.tier], st: statTxt() };
       D2.bio = fmtTpl(ui.bio[kd ? 0 : noOcc(n) ? 2 : 1], D2);
       for (const [k, t] of ui.tx) el(k).textContent = fmtTpl(t, D2);

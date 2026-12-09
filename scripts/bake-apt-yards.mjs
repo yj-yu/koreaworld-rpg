@@ -12,6 +12,6 @@ import { bakeSlot } from './bake-props.mjs';
 import { aptYardRows } from './lib/apt-yards.mjs';
 
 const { play, bike, stat } = await aptYardRows();
-console.log('[B97]', Object.entries(stat).sort().map(([k, v]) => `${k} ${v}`).join(' · '));
+console.log('[B97]', Object.entries(stat).sort().map(([k, v]) => `${k} ${v}`).join(', '));
 bakeSlot('apt-playground', play);
 bakeSlot('bike-rack', bike);

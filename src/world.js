@@ -1,4 +1,4 @@
-// 관악구 세계: 지형 · 건물 · 길 · 나무 · 충돌
+// 관악구 세계: 지형, 건물, 길, 나무, 충돌
 import * as THREE from 'three';
 
 export const CHUNK = 500;
@@ -18,7 +18,7 @@ export async function loadData(onProgress) {
   return w;
 }
 
-// 지형 메쉬와 똑같은 삼각형으로 높이 읽기 (길·사람이 땅을 뚫지 않게)
+// 지형 메쉬와 똑같은 삼각형으로 높이 읽기 (길,사람이 땅을 뚫지 않게)
 export function heightAt(x, z) {
   let fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
   fx = Math.min(Math.max(fx, 0), G.nx - 1.0001); fz = Math.min(Math.max(fz, 0), G.nz - 1.0001);
@@ -40,9 +40,9 @@ export function rnd(a, b) {
 
 // ── 지형 ─────────────────────────────────────────────
 const COVER_COL = [
-  [0.60, 0.59, 0.55], // 시가지 (보도·마당)
+  [0.60, 0.59, 0.55], // 시가지 (보도,마당)
   [0.25, 0.36, 0.20], // 숲
-  [0.40, 0.55, 0.30], // 공원·잔디
+  [0.40, 0.55, 0.30], // 공원,잔디
   [0.30, 0.46, 0.58], // 물
   [0.62, 0.48, 0.36], // 운동장 흙
   [0.50, 0.55, 0.45], // 캠퍼스
@@ -62,7 +62,7 @@ export function buildTerrain(scene) {
       const gi = ci + i, gj = cj + j, y = HT[gj * n + gi];
       pos[k * 3] = G.x0 + gi * G.cell; pos[k * 3 + 1] = y; pos[k * 3 + 2] = G.z0 + gj * G.cell;
       const c = COVER_COL[CV[gj * n + gi]] || COVER_COL[0];
-      // 비탈·높이로 색 섞기 (높은 바위 능선은 밝게)
+      // 비탈,높이로 색 섞기 (높은 바위 능선은 밝게)
       const sx = HT[gj * n + Math.min(gi + 1, n - 1)] - HT[gj * n + Math.max(gi - 1, 0)];
       const sz = HT[Math.min(gj + 1, G.nz - 1) * n + gi] - HT[Math.max(gj - 1, 0) * n + gi];
       const slope = Math.hypot(sx, sz) / (2 * G.cell);
@@ -129,7 +129,7 @@ function windowTexture() {
   t.anisotropy = 8;
   return t;
 }
-// 유리 커튼월: 칸마다 가는 세로 멀리언, 층마다 스팬드럴 띠 (거리뷰: 서울대입구역·신림역 사거리의 업무·상가 고층)
+// 유리 커튼월: 칸마다 가는 세로 멀리언, 층마다 스팬드럴 띠 (거리뷰: 서울대입구역,신림역 사거리의 업무,상가 고층)
 function glassTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -205,7 +205,7 @@ export function buildBuildings(scene, world) {
     const gc = heightAt(cx, cz);
     const base = gmin - 1.2, top = Math.max(Math.min(gsum / n, gc) + h, gmax + 2.6);
     const r = rnd(Math.round(cx * 3), Math.round(cz * 3)), r2 = rnd(Math.round(cz * 5), Math.round(cx * 2));
-    // 겉모습: 업무·상가 고층과 아파트 아닌 40 m 넘는 건물은 대개 유리 커튼월
+    // 겉모습: 업무,상가 고층과 아파트 아닌 40 m 넘는 건물은 대개 유리 커튼월
     const glass = !isFill && ((k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3));
     const pal = glass ? GLASS : (WALL[k] || WALL[0]);
     const wc = lin(pal[Math.floor(r * pal.length)]);
@@ -287,7 +287,7 @@ export function buildRoads(scene, world) {
   const water = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   const lineMat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
   const chunks = new Map(), wchunks = new Map(), lchunks = new Map();
-  const segs = []; // 미니맵·차 길 찾기용
+  const segs = []; // 미니맵,차 길 찾기용
   // 교차로: 차도(동네길 이상) 두 개 넘게 만나는 점. 횡단보도를 긋고, 보도는 교차로 안에서 끊는다
   const ways = [];
   for (const a of world.r) { const pts = []; for (let i = 3; i + 1 < a.length; i += 2) pts.push([a[i], a[i + 1]]); ways.push({ c: a[0], w: a[1], bridge: a[2] & 1, oneway: !!(a[2] & 2), pts }); }
@@ -324,7 +324,7 @@ export function buildRoads(scene, world) {
     ribbon(B, P, w, ROAD_Y[c], lin(ROAD_COL[c]), 0);
     if (c > 4 || r.bridge) return;
     let L = lchunks.get(key); if (!L) lchunks.set(key, L = new GeoBuf());
-    // 보도: 차도(동네길 이상) 양옆, 교차로 안에서는 끊는다 (거리뷰: 서울대입구역·신림역 큰길은 3~5 m 보도)
+    // 보도: 차도(동네길 이상) 양옆, 교차로 안에서는 끊는다 (거리뷰: 서울대입구역,신림역 큰길은 3~5 m 보도)
     const sw = c <= 1 ? 4 : c <= 3 ? 3 : 1.8;
     const runs = []; let run = [];
     for (const p of P) { if (nearJ(p[0], p[1])) { if (run.length > 1) runs.push(run); run = []; } else run.push(p); }
@@ -401,7 +401,7 @@ function ribbon(B, P, w, dy, col, off) {
 }
 
 // ── 나무 ─────────────────────────────────────────────
-// 길 찾기 격자: 나무·소품이 차도 위에 서지 않게
+// 길 찾기 격자: 나무,소품이 차도 위에 서지 않게
 export function roadIndex(segs) {
   const G = 25, grid = new Map();
   for (const s of segs) {
@@ -436,7 +436,7 @@ export function buildTrees(scene, coll, onRoad) {
     const r = rnd(i, j);
     if (!(cv === 1 && r < 0.36 || cv === 2 && r < 0.12 || cv === 5 && r < 0.05)) continue;
     const x = G.x0 + i * G.cell + (rnd(j, i) - 0.5) * 9, z = G.z0 + j * G.cell + (rnd(i + 7, j) - 0.5) * 9;
-    if (coll && coll.push({ x, z }, 1.5) || onRoad && onRoad(x, z, 1.2)) continue; // 건물 안·차도 위엔 심지 않는다
+    if (coll && coll.push({ x, z }, 1.5) || onRoad && onRoad(x, z, 1.2)) continue; // 건물 안,차도 위엔 심지 않는다
     const y = heightAt(x, z);
     if (y > 560 && rnd(i, j + 3) < 0.6) continue; // 정상 바위
     const kind = cv === 1 ? (rnd(i + 1, j) < 0.6 ? 0 : 1) : 1;

@@ -177,40 +177,40 @@ export function auditRecordJoints(rec) {
 
   // Gate B2: bachelors_field x occupation licensed/regulated conditional coherence
   if (/(의사|한의사)/.test(occ) && !/간호|수의/.test(occ)) {
-    if (!COLLEGE_PLUS_EDU.has(edu) || field !== '보건·복지') {
+    if (!COLLEGE_PLUS_EDU.has(edu) || field !== '보건,복지') {
       violations.push({
         gate: 'bachelors_occupation',
         code: 'medical_degree_mismatch',
-        detail: `${occ} requires 보건·복지 degree (got edu=${edu}, field=${field})`,
+        detail: `${occ} requires 보건,복지 degree (got edu=${edu}, field=${field})`,
       });
     }
   } else if (/수의사/.test(occ)) {
-    if (!COLLEGE_PLUS_EDU.has(edu) || (field !== '농림어업·수의학' && field !== '보건·복지')) {
+    if (!COLLEGE_PLUS_EDU.has(edu) || (field !== '농림어업,수의학' && field !== '보건,복지')) {
       violations.push({
         gate: 'bachelors_occupation',
         code: 'vet_degree_mismatch',
-        detail: `${occ} requires 농림어업·수의학 (got edu=${edu}, field=${field})`,
+        detail: `${occ} requires 농림어업,수의학 (got edu=${edu}, field=${field})`,
       });
     }
   } else if (/(약사|한약사)/.test(occ)) {
-    if (!COLLEGE_PLUS_EDU.has(edu) || (field !== '보건·복지' && field !== '자연과학·수학')) {
+    if (!COLLEGE_PLUS_EDU.has(edu) || (field !== '보건,복지' && field !== '자연과학,수학')) {
       violations.push({
         gate: 'bachelors_occupation',
         code: 'pharmacist_degree_mismatch',
-        detail: `${occ} requires 보건·복지/자연과학·수학 (got edu=${edu}, field=${field})`,
+        detail: `${occ} requires 보건,복지/자연과학,수학 (got edu=${edu}, field=${field})`,
       });
     }
   } else if (/간호사/.test(occ) && !/조무사/.test(occ)) {
-    if (NON_COLLEGE_EDU.has(edu) || (COLLEGE_PLUS_EDU.has(edu) && field !== '보건·복지')) {
+    if (NON_COLLEGE_EDU.has(edu) || (COLLEGE_PLUS_EDU.has(edu) && field !== '보건,복지')) {
       violations.push({
         gate: 'bachelors_occupation',
         code: 'nurse_degree_mismatch',
-        detail: `${occ} requires nursing/보건·복지 (got edu=${edu}, field=${field})`,
+        detail: `${occ} requires nursing/보건,복지 (got edu=${edu}, field=${field})`,
       });
     }
   } else if (/(판사|검사|변호사)/.test(occ)) {
-    const allowedLawFields = new Set(['경영·행정·법', '사회과학·언론', '예술·인문']);
-    if (!COLLEGE_PLUS_EDU.has(edu) || (edu === '4년제 대학교' && field !== '경영·행정·법') || (edu === '대학원' && !allowedLawFields.has(field))) {
+    const allowedLawFields = new Set(['경영,행정,법', '사회과학,언론', '예술,인문']);
+    if (!COLLEGE_PLUS_EDU.has(edu) || (edu === '4년제 대학교' && field !== '경영,행정,법') || (edu === '대학원' && !allowedLawFields.has(field))) {
       violations.push({
         gate: 'bachelors_occupation',
         code: 'legal_degree_mismatch',
@@ -243,11 +243,11 @@ export function auditRecordJoints(rec) {
 
 // KSCO-derived occupational buckets & KOSIS reference female shares for sex x occupation diagnostic
 const OCCUPATION_SEX_BUCKETS = [
-  { id: 'transport_security_trades', label: '운전·경비·건설·기계', re: /(운전|경비|건설|배관|전기공|목공|지게차|용접|정비|장교|부사관)/, refFemaleShare: 0.14 },
-  { id: 'stem_it_engineering', label: 'IT·공학·연구', re: /(소프트웨어|개발|데이터|프로그래머|엔지니어|시스템|네트워크|연구원|안전원|건축|토목)/, refFemaleShare: 0.27 },
-  { id: 'office_management_finance', label: '사무·경영·회계·행정', re: /(사무원|컨설턴트|마케팅|조사|임원|비서|회계|세무|금융|행정|기획|영업|변호사)/, refFemaleShare: 0.49 },
-  { id: 'service_retail_culinary', label: '서비스·판매·음식·청소', re: /(판매|음식|조리|요리|카페|청소|상담|서비스|미용|숙박|바리스타)/, refFemaleShare: 0.61 },
-  { id: 'health_education_care', label: '보건·의료·교육·돌봄', re: /(간호|의사|치과|약사|교사|교수|보육|복지|치료|위생)/, refFemaleShare: 0.72 },
+  { id: 'transport_security_trades', label: '운전,경비,건설,기계', re: /(운전|경비|건설|배관|전기공|목공|지게차|용접|정비|장교|부사관)/, refFemaleShare: 0.14 },
+  { id: 'stem_it_engineering', label: 'IT,공학,연구', re: /(소프트웨어|개발|데이터|프로그래머|엔지니어|시스템|네트워크|연구원|안전원|건축|토목)/, refFemaleShare: 0.27 },
+  { id: 'office_management_finance', label: '사무,경영,회계,행정', re: /(사무원|컨설턴트|마케팅|조사|임원|비서|회계|세무|금융|행정|기획|영업|변호사)/, refFemaleShare: 0.49 },
+  { id: 'service_retail_culinary', label: '서비스,판매,음식,청소', re: /(판매|음식|조리|요리|카페|청소|상담|서비스|미용|숙박|바리스타)/, refFemaleShare: 0.61 },
+  { id: 'health_education_care', label: '보건,의료,교육,돌봄', re: /(간호|의사|치과|약사|교사|교수|보육|복지|치료|위생)/, refFemaleShare: 0.72 },
 ];
 
 function bucketOccupation(occ) {
@@ -444,13 +444,13 @@ const WORK_HUB_GROUPS = {
   ],
   public_law: [
     { label: '광화문 행정타운', gu: '종로구', lat: 37.5716, lon: 126.9766 },
-    { label: '서울시청 · 을지로 업무지구', gu: '중구', lat: 37.5657, lon: 126.9771 },
+    { label: '서울시청, 을지로 업무지구', gu: '중구', lat: 37.5657, lon: 126.9771 },
     { label: '서초 법조타운', gu: '서초구', lat: 37.4934, lon: 127.0141 },
   ],
   culture_media: [
     { label: '성수동 크리에이티브 지구', gu: '성동구', lat: 37.5446, lon: 127.0560 },
-    { label: '홍대·합정 문화상권', gu: '마포구', lat: 37.5572, lon: 126.9245 },
-    { label: '잠실·송파 상업지구', gu: '송파구', lat: 37.5133, lon: 127.1001 },
+    { label: '홍대,합정 문화상권', gu: '마포구', lat: 37.5572, lon: 126.9245 },
+    { label: '잠실,송파 상업지구', gu: '송파구', lat: 37.5133, lon: 127.1001 },
   ],
 };
 
@@ -623,18 +623,18 @@ function packCitizenRecord(raw, ref, rng, idx) {
 // ---------------------------------------------------------------------------
 
 const SEED_ARCHETYPES = [
-  { sex: '남자', ageRange: [26, 39], occ: '소프트웨어 개발자', edu: '4년제 대학교', field: '정보통신기술', mil: '비현역', housing: '오피스텔', hobby: '한강 야간 러닝과 기계식 키보드 조립', culinary: '성수동 스페셜티 커피와 점심 국밥', sports: '주 3회 한강변 5km 조깅', arts: '인디 밴드 공연과 미니멀 건축 사진', travel: '강릉·속초 주말 기차 여행', career: '대규모 분산 AI 서비스 아키텍트로 성장' },
-  { sex: '여자', ageRange: [28, 44], occ: '마케팅 전문가', edu: '4년제 대학교', field: '경영·행정·법', mil: '비현역', housing: '아파트', hobby: '전시회 관람과 필라테스', culinary: '제철 브런치와 전통 찻집 탐방', sports: '퇴근 후 필라테스와 주말 등산', arts: '현대미술관 기획전과 디자인 서적 수집', travel: '제주 올레길과 교토 골목 산책', career: '로컬 브랜드 전략 총괄 디렉터 목표' },
-  { sex: '여자', ageRange: [34, 52], occ: '일반 간호사', edu: '4년제 대학교', field: '보건·복지', mil: '비현역', housing: '아파트', hobby: '베란다 식물 가꾸기와 요가', culinary: '담백한 한식 반찬과 직접 내린 핸드드립', sports: '주말 근린공원 파워워킹', arts: '클래식 라디오 청취와 수채화 드로잉', travel: '남해·통영 조용한 바닷가 휴양', career: '지역사회 통합돌봄 전문 간호 역량 강화' },
-  { sex: '남자', ageRange: [45, 62], occ: '시설 경비원', edu: '고등학교', field: '해당없음', mil: '비현역', housing: '다세대주택', hobby: '북한산·관악산 둘레길 산행과 바둑', culinary: '전통시장 순대국밥과 따뜻한 보리차', sports: '새벽 공원 맨손체조와 배드민턴', arts: '7080 가요와 역사 다큐멘터리 시청', travel: '전국 사찰과 온천 당일 여행', career: '안전하고 정돈된 주거 단지를 지키는 성실한 근무' },
-  { sex: '여자', ageRange: [65, 78], occ: '무직', edu: '중학교', field: '해당없음', mil: '비현역', housing: '아파트', hobby: '동네 복지관 합창단과 장보기', culinary: '직접 담근 계절 김치와 된장찌개', sports: '아침 동네 공원 산책과 스트레칭', arts: '전통 민요와 주말 드라마 감상', travel: '가족과 함께하는 온양·설악 나들이', career: '건강한 노후와 이웃들과의 따뜻한 교류' },
-  { sex: '남자', ageRange: [30, 48], occ: '회계 사무원', edu: '4년제 대학교', field: '경영·행정·법', mil: '비현역', housing: '아파트', hobby: '경제 팟캐스트 청취와 주말 자전거 라이딩', culinary: '을지로 노포 냉면과 깔끔한 일식 정식', sports: '한강 자전거도로 20km 라이딩', arts: '재즈 음반 감상과 고전 영화', travel: '전주 한옥마을과 경주 역사 답사', career: '재무 리스크 관리 전문가 자격 취득' },
-  { sex: '여자', ageRange: [21, 27], occ: '대학생', edu: '고등학교', field: '해당없음', mil: '비현역', housing: '원룸', hobby: '필름 카메라 출사와 독립서점 탐방', culinary: '가성비 좋은 학식과 동네 베이커리', sports: '캠퍼스 러닝 크루와 클라이밍', arts: '독립영화제 관람과 일러스트 그리기', travel: '부산·여수 내일로 기차 여행', career: '도시 데이터 분석 및 공공 디자인 분야 진출' },
+  { sex: '남자', ageRange: [26, 39], occ: '소프트웨어 개발자', edu: '4년제 대학교', field: '정보통신기술', mil: '비현역', housing: '오피스텔', hobby: '한강 야간 러닝과 기계식 키보드 조립', culinary: '성수동 스페셜티 커피와 점심 국밥', sports: '주 3회 한강변 5km 조깅', arts: '인디 밴드 공연과 미니멀 건축 사진', travel: '강릉,속초 주말 기차 여행', career: '대규모 분산 AI 서비스 아키텍트로 성장' },
+  { sex: '여자', ageRange: [28, 44], occ: '마케팅 전문가', edu: '4년제 대학교', field: '경영,행정,법', mil: '비현역', housing: '아파트', hobby: '전시회 관람과 필라테스', culinary: '제철 브런치와 전통 찻집 탐방', sports: '퇴근 후 필라테스와 주말 등산', arts: '현대미술관 기획전과 디자인 서적 수집', travel: '제주 올레길과 교토 골목 산책', career: '로컬 브랜드 전략 총괄 디렉터 목표' },
+  { sex: '여자', ageRange: [34, 52], occ: '일반 간호사', edu: '4년제 대학교', field: '보건,복지', mil: '비현역', housing: '아파트', hobby: '베란다 식물 가꾸기와 요가', culinary: '담백한 한식 반찬과 직접 내린 핸드드립', sports: '주말 근린공원 파워워킹', arts: '클래식 라디오 청취와 수채화 드로잉', travel: '남해,통영 조용한 바닷가 휴양', career: '지역사회 통합돌봄 전문 간호 역량 강화' },
+  { sex: '남자', ageRange: [45, 62], occ: '시설 경비원', edu: '고등학교', field: '해당없음', mil: '비현역', housing: '다세대주택', hobby: '북한산,관악산 둘레길 산행과 바둑', culinary: '전통시장 순대국밥과 따뜻한 보리차', sports: '새벽 공원 맨손체조와 배드민턴', arts: '7080 가요와 역사 다큐멘터리 시청', travel: '전국 사찰과 온천 당일 여행', career: '안전하고 정돈된 주거 단지를 지키는 성실한 근무' },
+  { sex: '여자', ageRange: [65, 78], occ: '무직', edu: '중학교', field: '해당없음', mil: '비현역', housing: '아파트', hobby: '동네 복지관 합창단과 장보기', culinary: '직접 담근 계절 김치와 된장찌개', sports: '아침 동네 공원 산책과 스트레칭', arts: '전통 민요와 주말 드라마 감상', travel: '가족과 함께하는 온양,설악 나들이', career: '건강한 노후와 이웃들과의 따뜻한 교류' },
+  { sex: '남자', ageRange: [30, 48], occ: '회계 사무원', edu: '4년제 대학교', field: '경영,행정,법', mil: '비현역', housing: '아파트', hobby: '경제 팟캐스트 청취와 주말 자전거 라이딩', culinary: '을지로 노포 냉면과 깔끔한 일식 정식', sports: '한강 자전거도로 20km 라이딩', arts: '재즈 음반 감상과 고전 영화', travel: '전주 한옥마을과 경주 역사 답사', career: '재무 리스크 관리 전문가 자격 취득' },
+  { sex: '여자', ageRange: [21, 27], occ: '대학생', edu: '고등학교', field: '해당없음', mil: '비현역', housing: '원룸', hobby: '필름 카메라 출사와 독립서점 탐방', culinary: '가성비 좋은 학식과 동네 베이커리', sports: '캠퍼스 러닝 크루와 클라이밍', arts: '독립영화제 관람과 일러스트 그리기', travel: '부산,여수 내일로 기차 여행', career: '도시 데이터 분석 및 공공 디자인 분야 진출' },
   { sex: '남자', ageRange: [36, 54], occ: '한식 조리사', edu: '2~3년제 전문대학', field: '해당없음', mil: '비현역', housing: '다세대주택', hobby: '전통시장 제철 식재료 탐방과 낚시', culinary: '직접 육수를 우린 곰탕과 계절 나물', sports: '이른 아침 동네 산책과 족구', arts: '도자기 식기 수집과 음식 에세이 읽기', travel: '전라도 남도 미식 기행', career: '지역 주민에게 사랑받는 정직한 한식당 운영' },
-  { sex: '여자', ageRange: [40, 56], occ: '치과 일반 의사', edu: '대학원', field: '보건·복지', mil: '비현역', housing: '아파트', hobby: '실내악 연주회 관람과 테니스', culinary: '지중해식 샐러드와 깔끔한 한정식', sports: '주말 아침 실내 테니스', arts: '예술의전당 교향악 축제 정기 관람', travel: '강원도 숲속 힐링 리조트', career: '환자 중심의 예방 치의학 진료 정착' },
-  { sex: '남자', ageRange: [29, 43], occ: '육군 장교', edu: '4년제 대학교', field: '경영·행정·법', mil: '현역', housing: '아파트', hobby: '체력 단련과 군사 역사서 독서', culinary: '든든한 제육볶음과 갈비탕', sports: '매일 아침 5km 구보와 웨이트 트레이닝', arts: '전쟁사 다큐멘터리와 오케스트라 행진곡', travel: 'DMZ 안보 관광과 백두대간 종주', career: '국가 안보와 부대원 복지를 책임지는 지휘관' },
-  { sex: '여자', ageRange: [32, 49], occ: '중등학교 교사', edu: '4년제 대학교', field: '교육', mil: '비현역', housing: '아파트', hobby: '독서 모임과 주말 도심 산책', culinary: '분식집 떡볶이와 조용한 동네 백반', sports: '퇴근 후 수영과 주말 걷기', arts: '한국 현대소설과 대학로 연극 관람', travel: '안동·부여 문화유산 답사', career: '학생들의 사고력을 키우는 참여형 수업 연구' },
-  { sex: '남자', ageRange: [52, 68], occ: '승용차 및 승합차 운전원', edu: '고등학교', field: '해당없음', mil: '비현역', housing: '연립주택', hobby: '서울 골목길 맛집 기록과 프로야구 시청', culinary: '기사식당 돼지불백과 따끈한 해장국', sports: '고척돔·잠실야구장 직관과 공원 걷기', arts: '라디오 시사 프로그램과 트로트 애청', travel: '춘천·양평 드라이브', career: '무사고 안전 운행과 친절한 시민 수송' },
+  { sex: '여자', ageRange: [40, 56], occ: '치과 일반 의사', edu: '대학원', field: '보건,복지', mil: '비현역', housing: '아파트', hobby: '실내악 연주회 관람과 테니스', culinary: '지중해식 샐러드와 깔끔한 한정식', sports: '주말 아침 실내 테니스', arts: '예술의전당 교향악 축제 정기 관람', travel: '강원도 숲속 힐링 리조트', career: '환자 중심의 예방 치의학 진료 정착' },
+  { sex: '남자', ageRange: [29, 43], occ: '육군 장교', edu: '4년제 대학교', field: '경영,행정,법', mil: '현역', housing: '아파트', hobby: '체력 단련과 군사 역사서 독서', culinary: '든든한 제육볶음과 갈비탕', sports: '매일 아침 5km 구보와 웨이트 트레이닝', arts: '전쟁사 다큐멘터리와 오케스트라 행진곡', travel: 'DMZ 안보 관광과 백두대간 종주', career: '국가 안보와 부대원 복지를 책임지는 지휘관' },
+  { sex: '여자', ageRange: [32, 49], occ: '중등학교 교사', edu: '4년제 대학교', field: '교육', mil: '비현역', housing: '아파트', hobby: '독서 모임과 주말 도심 산책', culinary: '분식집 떡볶이와 조용한 동네 백반', sports: '퇴근 후 수영과 주말 걷기', arts: '한국 현대소설과 대학로 연극 관람', travel: '안동,부여 문화유산 답사', career: '학생들의 사고력을 키우는 참여형 수업 연구' },
+  { sex: '남자', ageRange: [52, 68], occ: '승용차 및 승합차 운전원', edu: '고등학교', field: '해당없음', mil: '비현역', housing: '연립주택', hobby: '서울 골목길 맛집 기록과 프로야구 시청', culinary: '기사식당 돼지불백과 따끈한 해장국', sports: '고척돔,잠실야구장 직관과 공원 걷기', arts: '라디오 시사 프로그램과 트로트 애청', travel: '춘천,양평 드라이브', career: '무사고 안전 운행과 친절한 시민 수송' },
 ];
 
 export function generateSchemaSeedRecords({ seed = 2026, perDistrict = 5 } = {}) {
@@ -655,7 +655,7 @@ export function generateSchemaSeedRecords({ seed = 2026, perDistrict = 5 } = {})
       const name = surnames[(seq * 7 + dIdx) % surnames.length] +
         (arch.sex === '여자' ? femaleNames[(seq * 5 + k) % femaleNames.length] : maleNames[(seq * 5 + k) % maleNames.length]);
       const marital = age < 30 ? '미혼' : age >= 70 && rng() < 0.35 ? '사별' : rng() < 0.72 ? '배우자있음' : '미혼';
-      const familyType = marital === '미혼' ? '1인가구' : age >= 65 ? '배우자와 거주' : '배우자·자녀와 거주';
+      const familyType = marital === '미혼' ? '1인가구' : age >= 65 ? '배우자와 거주' : '배우자,자녀와 거주';
       const uuidHash = crypto.createHash('sha256').update(`seoulsim-seed-${seed}-${gu}-${k}`).digest('hex').slice(0, 32);
 
       rows.push({

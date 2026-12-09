@@ -518,7 +518,7 @@ ARCHETYPES = [
     },
     {
         "id": "kr-youth-m",
-        "labelKo": "청년·대학생 (남)",
+        "labelKo": "청년,대학생 (남)",
         "labelEn": "Youth / Student (M)",
         "gender": "m",
         "heightM": 1.73,
@@ -536,7 +536,7 @@ ARCHETYPES = [
     },
     {
         "id": "kr-youth-f",
-        "labelKo": "청년·대학생 (여)",
+        "labelKo": "청년,대학생 (여)",
         "labelEn": "Youth / Student (F)",
         "gender": "f",
         "heightM": 1.62,
@@ -551,7 +551,7 @@ ARCHETYPES = [
     },
     {
         "id": "kr-worker",
-        "labelKo": "현장·서비스직",
+        "labelKo": "현장,서비스직",
         "labelEn": "Field / Service Worker",
         "gender": "m",
         "heightM": 1.72,
@@ -567,7 +567,7 @@ ARCHETYPES = [
     },
     {
         "id": "kr-child-boy",
-        "labelKo": "어린이·초등 (남)",
+        "labelKo": "어린이,초등 (남)",
         "labelEn": "Elementary Boy",
         "gender": "m",
         "heightM": 1.22,
@@ -585,7 +585,7 @@ ARCHETYPES = [
     },
     {
         "id": "kr-child-girl",
-        "labelKo": "어린이·초등 (여)",
+        "labelKo": "어린이,초등 (여)",
         "labelEn": "Elementary Girl",
         "gender": "f",
         "heightM": 1.18,

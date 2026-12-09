@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// [ARCH-COV] 아키타입 미커버 건물군 집계: 청크 건물 중 arch-inst 레코드가 없는 동을 용도·높이·평면·도로 접촉으로 묶어 상위 군을 보고한다.
-// 도로 접촉 = 원본 건물의 최소 외접 사각형(MBR)이 ARCH-4 도로 포장 폭(전폭·사각 끝)과 겹침 — 인스턴스 MBR도 같은 검사로 탈락한다.
+// [ARCH-COV] 아키타입 미커버 건물군 집계: 청크 건물 중 arch-inst 레코드가 없는 동을 용도,높이,평면,도로 접촉으로 묶어 상위 군을 보고한다.
+// 도로 접촉 = 원본 건물의 최소 외접 사각형(MBR)이 ARCH-4 도로 포장 폭(전폭,사각 끝)과 겹침 — 인스턴스 MBR도 같은 검사로 탈락한다.
 // 사용: node scripts/arch-coverage-report.mjs [--json out.json]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { isConcave } from './lib/compound-footprints.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const chunkDir = path.join(root, 'public/chunks'), instDir = path.join(root, 'public/data/arch-inst');
-const kindNames = ['기타', '공동주택', '저층 주거', '상업·미분류', '교육', '종교', '산업', '공공·교통'];
+const kindNames = ['기타', '공동주택', '저층 주거', '상업,미분류', '교육', '종교', '산업', '공공,교통'];
 const hBucket = h => h < 6 ? '<6m' : h < 12 ? '6-12m' : h < 21 ? '12-21m' : '21m+';
 
 const roadsOnly = createInstanceSafety([]);
@@ -48,7 +48,7 @@ for (const r of rows) {
 const groups = new Map();
 for (const r of rows) {
   const key = r.fill ? '채움(fill)' : [kindNames[r.k] ?? `k${r.k}`, hBucket(r.h),
-    r.rect >= 0.85 && r.v <= 6 ? '직사각' : r.concave ? '오목' : '기타 평면', r.road ? '도로 접촉' : '도로 비접촉'].join(' · ');
+    r.rect >= 0.85 && r.v <= 6 ? '직사각' : r.concave ? '오목' : '기타 평면', r.road ? '도로 접촉' : '도로 비접촉'].join(', ');
   const g = groups.get(key) ?? { key, n: 0, area: 0, h: [] };
   g.n++; g.area += r.area || 0; if (r.h) g.h.push(r.h);
   groups.set(key, g);

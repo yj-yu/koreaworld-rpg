@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt } from './world.js';
 
 export function snuFootprints(snu) {
-  // 충돌·이름표용 건물 바닥 (city 좌표)
+  // 충돌,이름표용 건물 바닥 (city 좌표)
   const out = [];
   for (const a of snu.b) {
     const h = a[0], name = a[1], n = (a.length - 2) / 2;
@@ -18,7 +18,7 @@ export function snuFootprints(snu) {
   return out;
 }
 
-// 나무·풀 카드: 내보낼 때 잘라 내기(alphaTest)가 빠졌다. 그림에 투명한 곳이 있으면 다시 켠다
+// 나무,풀 카드: 내보낼 때 잘라 내기(alphaTest)가 빠졌다. 그림에 투명한 곳이 있으면 다시 켠다
 const alphaOf = new WeakMap();
 function hasAlpha(img) {
   if (alphaOf.has(img)) return alphaOf.get(img);
@@ -115,7 +115,7 @@ export function makeSnu(scene, snu, onProgress) {
         for (const sc of g.scenes) {
           sc.traverse(o => {
             if (!o.isMesh) return;
-            // 게임 안내용 표시는 빼고, 그림을 잃은 나무 카드는 같은 자리·크기의 입체 나무로
+            // 게임 안내용 표시는 빼고, 그림을 잃은 나무 카드는 같은 자리,크기의 입체 나무로
             if (/quest-navigation/.test(o.name)) { o.visible = false; return; }
             const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
             if (o.isInstancedMesh && m0.alphaTest > 0 && !m0.map && o.geometry.attributes.position.count <= 8) { cardToTree(o); return; }

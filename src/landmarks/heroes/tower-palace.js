@@ -1,4 +1,4 @@
-// [A21] 도곡 타워팰리스 3차 G동 (강남구 도곡동 · 69층 264m · 3날개 Y형 트레포일 초고층 주거타워 + 테이퍼 계단식 크라운 + 수직 메탈 챔퍼 핀 + 야간 크라운 조명 · 4버킷 공유)
+// [A21] 도곡 타워팰리스 3차 G동 (강남구 도곡동, 69층 264m, 3날개 Y형 트레포일 초고층 주거타워 + 테이퍼 계단식 크라운 + 수직 메탈 챔퍼 핀 + 야간 크라운 조명, 4버킷 공유)
 import { TOWER_PALACE_SPEC, localFrame } from '../index.js';
 
 export function buildTowerPalace(A) {
@@ -11,7 +11,7 @@ export function buildTowerPalace(A) {
   A.frustum('glass', 0, 6.2, 0, 16.4, 16.4, 15.2, 15.2, 228, 6, -o.a0, 0x8ea8c0, 3.0, 3.5);
   A.frustum('glass', 0, 234.2, 0, 13.8, 13.8, 11.4, 11.4, 21.8, 6, -o.a0, 0xa0bbd4, 3.0, 3.5);
 
-  // 2) 3날개 트레포일(Y형 120° 대칭 · OSM c_13_17 #35 방위 정합) 본체 + 계단식 테라스 세트백 + 수직 메탈 핀
+  // 2) 3날개 트레포일(Y형 120° 대칭, OSM c_13_17 #35 방위 정합) 본체 + 계단식 테라스 세트백 + 수직 메탈 핀
   for (let k = 0; k < 3; k++) {
     const ang = o.a0 + (k * PI2) / 3;
     const { box } = localFrame(A, -ang);
@@ -34,7 +34,7 @@ export function buildTowerPalace(A) {
       box('metal', cx, y1 - 0.55, 0, len + 2.2, 0.75, w + 0.7, 0xb8c0c8);
       if (y1 >= 166) box('glow', cx + 0.5, y1 + 0.12, 0, len + 1.6, 0.45, w + 0.4, 0xffe2a2);
     }
-    // 피난층·설비층 수평 루버 밴드
+    // 피난층,설비층 수평 루버 밴드
     for (const fy of [62, 118]) box('metal', 18.5, fy, 0, 38.2, 1.1, 16.8, 0x808c98);
     // 최상부 크라운 수직 조명 핀
     box('glow', 17.8, 234, 0, 0.55, 21.5, 0.55, 0xffd888);

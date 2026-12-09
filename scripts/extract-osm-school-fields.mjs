@@ -23,7 +23,7 @@
  *     - Bounding boxes of amenity=school, university and college polygons.
  *   eduPts: [[x, z], ...]
  *     - Nodes tagged amenity=school, university or college.
- *   World coordinates use the manifest.origin formula (x = (lon − lon0)·kx, z = (lat0 − lat)·kz).
+ *   World coordinates use the manifest.origin formula (x = (lon − lon0),kx, z = (lat0 − lat),kz).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -127,4 +127,4 @@ const out = {
   eduPts: eduPts.map(p => p.map(r1)).sort(cmp),
 };
 fs.writeFileSync(OUT, JSON.stringify(out) + '\n');
-console.log(`[osm-school-fields] fields ${F.length} · edu ${out.edu.length} · eduPts ${out.eduPts.length} → ${path.relative(ROOT, OUT)}`);
+console.log(`[osm-school-fields] fields ${F.length}, edu ${out.edu.length}, eduPts ${out.eduPts.length} → ${path.relative(ROOT, OUT)}`);

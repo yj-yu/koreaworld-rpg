@@ -1,5 +1,5 @@
 ## 요약 (Summary)
-<!-- 어떤 동네 명소·건물색·캠퍼스·기능을 추가하거나 수정했는지 간단히 적어 주세요. -->
+<!-- 어떤 동네 명소,건물색,캠퍼스,기능을 추가하거나 수정했는지 간단히 적어 주세요. -->
 
 ## 기여 트랙 (Contribution Track)
 - [ ] **Track 1/2 — 월드 데이터 기여** (`contributions/{places,buildings}/<id>.json` + `npm run contrib:build`)

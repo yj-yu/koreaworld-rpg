@@ -2,8 +2,8 @@
 
 This delivery is one unplaced, illustrative street prop. It uses original geometry and a texture-free palette under ISC. The assigned branch's R13 entry already marks the earlier street-prop pack complete. This booth is a separate addition for the lead's integration.
 
-- Asset · [yeouido-phone-booth.glb](../../../public/models/yeouido-phone-booth.glb)
-- Generator · [gen_yeouido_phone_booth.py](../../../scripts/blender/gen_yeouido_phone_booth.py)
+- Asset, [yeouido-phone-booth.glb](../../../public/models/yeouido-phone-booth.glb)
+- Generator, [gen_yeouido_phone_booth.py](../../../scripts/blender/gen_yeouido_phone_booth.py)
 
 ## Viewpoint evidence
 

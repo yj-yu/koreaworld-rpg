@@ -2,7 +2,7 @@
 scripts/blender/gen_market_alley_props.py — Blender 4.0.2 Headless Seoul Traditional Markets & Alley Street Props (R19)
 SPDX-License-Identifier: ISC
 
-Generates 3 iconic Seoul traditional market & alley GLB assets (광장·남대문·통인·망원·경동시장):
+Generates 3 iconic Seoul traditional market & alley GLB assets (광장,남대문,통인,망원,경동시장):
   1. public/models/market-stall-awning.glb — Traditional Korean market stall with crimson-cream striped
      tarpaulin awning, brushed galvanized steel pipe frame, wooden counter & colorful stacked produce crates,
      -0.35 m buried skirt, warm tungsten under-awning hanging bulbs (wG) & backlit menu board (uI)

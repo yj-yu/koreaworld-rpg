@@ -16,8 +16,8 @@
   "files": {
     "citizens": {
       "path": "public/data/npc/seoul-citizens.json",
-      "bytes": 176481,
-      "sha256": "6731170df10bb52a039d488ce152f25ba1e812afdf24795e425ef2c594be27f3",
+      "bytes": 176354,
+      "sha256": "bff9570737f3503b3c0795034c73be791c8181c21188b2ea98bcb05b2f6952c9",
       "citizenCount": 125
     }
   },
@@ -105,7 +105,7 @@
         "buckets": [
           {
             "id": "transport_security_trades",
-            "label": "운전·경비·건설·기계",
+            "label": "운전,경비,건설,기계",
             "refFemaleShare": 0.14,
             "male": 35,
             "female": 17,
@@ -114,7 +114,7 @@
           },
           {
             "id": "stem_it_engineering",
-            "label": "IT·공학·연구",
+            "label": "IT,공학,연구",
             "refFemaleShare": 0.27,
             "male": 27,
             "female": 10,
@@ -123,7 +123,7 @@
           },
           {
             "id": "office_management_finance",
-            "label": "사무·경영·회계·행정",
+            "label": "사무,경영,회계,행정",
             "refFemaleShare": 0.49,
             "male": 70,
             "female": 49,
@@ -132,7 +132,7 @@
           },
           {
             "id": "service_retail_culinary",
-            "label": "서비스·판매·음식·청소",
+            "label": "서비스,판매,음식,청소",
             "refFemaleShare": 0.61,
             "male": 25,
             "female": 37,
@@ -141,7 +141,7 @@
           },
           {
             "id": "health_education_care",
-            "label": "보건·의료·교육·돌봄",
+            "label": "보건,의료,교육,돌봄",
             "refFemaleShare": 0.72,
             "male": 5,
             "female": 11,
@@ -158,7 +158,7 @@
             {
               "gate": "bachelors_occupation",
               "code": "pharmacist_degree_mismatch",
-              "detail": "약사 requires 보건·복지/자연과학·수학 (got edu=4년제 대학교, field=공학·제조·건설)"
+              "detail": "약사 requires 보건,복지/자연과학,수학 (got edu=4년제 대학교, field=공학,제조,건설)"
             }
           ]
         },
@@ -169,7 +169,7 @@
             {
               "gate": "bachelors_occupation",
               "code": "nurse_degree_mismatch",
-              "detail": "전문 간호사 requires nursing/보건·복지 (got edu=4년제 대학교, field=교육)"
+              "detail": "전문 간호사 requires nursing/보건,복지 (got edu=4년제 대학교, field=교육)"
             }
           ]
         },
@@ -191,7 +191,7 @@
             {
               "gate": "bachelors_occupation",
               "code": "pharmacist_degree_mismatch",
-              "detail": "약사 requires 보건·복지/자연과학·수학 (got edu=4년제 대학교, field=공학·제조·건설)"
+              "detail": "약사 requires 보건,복지/자연과학,수학 (got edu=4년제 대학교, field=공학,제조,건설)"
             }
           ]
         },
@@ -213,7 +213,7 @@
             {
               "gate": "bachelors_occupation",
               "code": "medical_degree_mismatch",
-              "detail": "내과 전문 의사 requires 보건·복지 degree (got edu=4년제 대학교, field=예술·인문)"
+              "detail": "내과 전문 의사 requires 보건,복지 degree (got edu=4년제 대학교, field=예술,인문)"
             }
           ]
         }
@@ -301,7 +301,7 @@
         "buckets": [
           {
             "id": "transport_security_trades",
-            "label": "운전·경비·건설·기계",
+            "label": "운전,경비,건설,기계",
             "refFemaleShare": 0.14,
             "male": 3,
             "female": 4,
@@ -310,7 +310,7 @@
           },
           {
             "id": "stem_it_engineering",
-            "label": "IT·공학·연구",
+            "label": "IT,공학,연구",
             "refFemaleShare": 0.27,
             "male": 7,
             "female": 1,
@@ -319,7 +319,7 @@
           },
           {
             "id": "office_management_finance",
-            "label": "사무·경영·회계·행정",
+            "label": "사무,경영,회계,행정",
             "refFemaleShare": 0.49,
             "male": 14,
             "female": 9,
@@ -328,7 +328,7 @@
           },
           {
             "id": "service_retail_culinary",
-            "label": "서비스·판매·음식·청소",
+            "label": "서비스,판매,음식,청소",
             "refFemaleShare": 0.61,
             "male": 6,
             "female": 5,

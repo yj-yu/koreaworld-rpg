@@ -12,7 +12,7 @@ import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
 import { loadGlbGeometries } from './glb-lite.js';
 import { createShellPool } from './shell-pool.js'; // [ARCH-3d]
-const { hypot: Mhypot, min: Mmin, floor: Mfloor, round: Mround, max: Mmax, PI: MPI, sin: Msin, cos: Mcos, abs: Mabs } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감) · [BLDG-A37] max·PI 추가(조합 실측)
+const { hypot: Mhypot, min: Mmin, floor: Mfloor, round: Mround, max: Mmax, PI: MPI, sin: Msin, cos: Mcos, abs: Mabs } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수,상수 — 출력 동일, gzip 절감), [BLDG-A37] max*PI 추가(조합 실측)
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => {
@@ -111,7 +111,7 @@ export function coverAt(x, z) {
 export const bounds = () => ({ x0: G.x0, z0: G.z0, x1: G.x0 + (G.nx - 1) * G.cell, z1: G.z0 + (G.nz - 1) * G.cell });
 
 // [BLDG-A35b] 묶인 파라펫 띠(in, pts에 사각형 4점씩)를 예전 띠 항목들로 펼침 — 처음 쓸 때 한 번 펼쳐 그 객체에 캐시(q, 메인 스레드에서만: 워커→메인 복제는 묶인 채), 그 밖은 재사용 1칸 배열(할당 없음).
-//   펼친 항목은 예전 띠 객체와 필드·순서가 같아 push·roofAt 판정 본문과 다각형 소비자(지하철 역 여유·소품 건물 목록 — Q22 P2)가 예전 입력을 그대로 봄. 쓰는 쪽은 결과 배열을 곧바로 순회만(1칸 배열 재사용)
+//   펼친 항목은 예전 띠 객체와 필드,순서가 같아 push,roofAt 판정 본문과 다각형 소비자(지하철 역 여유,소품 건물 목록 — Q22 P2)가 예전 입력을 그대로 봄. 쓰는 쪽은 결과 배열을 곧바로 순회만(1칸 배열 재사용)
 const _one = [null];
 export const quadsOf = B => B.in ? B.q ||= Array.from({ length: B.pts.length / 8 }, (_, i) => ({ ...B, pts: B.pts.slice(i * 8, i * 8 + 8) })) : (_one[0] = B, _one);
 export function pointInPoly(x, z, flat) {
@@ -123,7 +123,7 @@ export function pointInPoly(x, z, flat) {
   return c;
 }
 
-// [BLDG-A46] rnd = chunk-format rnd(s 기본 0 → s·83492791 = 0, XOR 0은 그대로 — 본문 동일). 이 파일 안 사용처(지터)는 import 바인딩으로 씀(export {x} from 함정 회피)
+// [BLDG-A46] rnd = chunk-format rnd(s 기본 0 → s,83492791 = 0, XOR 0은 그대로 — 본문 동일). 이 파일 안 사용처(지터)는 import 바인딩으로 씀(export {x} from 함정 회피)
 export { rnd };
 
 // ── 원거리 개요 지형 스커트 (단일 1 Draw Call, 로드된 10m 고해상도 타일 영역은 인덱스 마스킹으로 관통 원천 차단) ──
@@ -474,7 +474,7 @@ function makeGeo(pack) {
 const makeTerrainGeo = makeGeo, disposeGroup = disposeObject3D;
 
 // [SENTINEL-08b] 커밋 → 다음 렌더에서 GPU로 올라갈 버퍼 바이트 (지오메트리 업로드 프레임당 상한 계산용)
-const PACK_KEYS = ['wall', 'det', 'glass', 'shop', 'road']; // [BLDG-A37] 워커가 늘 null로 보내던 line·water 경로 제거(재질·메시 추가·예열 포함 — 생산자 0)
+const PACK_KEYS = ['wall', 'det', 'glass', 'shop', 'road']; // [BLDG-A37] 워커가 늘 null로 보내던 line,water 경로 제거(재질,메시 추가,예열 포함 — 생산자 0)
 const ATTR_KEYS = ['pos', 'norm', 'col', 'uv', 'idx', 'detail'];
 function packBytes(pack) {
   if (!pack) return 0;
@@ -507,10 +507,10 @@ function collectDisposables(root, out) {
 }
 
 // ── 동적 청크 충돌기 (Near 청크 + 특화 구역) ──────────────
-// 매 프레임 push() 경로 Zero-GC: 문자열 키·배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
+// 매 프레임 push() 경로 Zero-GC: 문자열 키,배열 할당 없이 숫자 키로 3×3 이웃 청크 조회
 // 서울 청크 좌표 범위에서 충돌하지 않는 작은 정수 키.
 const collNumKey = (tx, tz) => tx * 65536 + tz;
-// [T49] 모임·박공지붕 충돌체: top=용마루 높이, ridge=[r1x,r1z,r2x,r2z,rise,halfW] → 용마루 선분 거리로 경사면 높이(처마=top-rise)
+// [T49] 모임,박공지붕 충돌체: top=용마루 높이, ridge=[r1x,r1z,r2x,r2z,rise,halfW] → 용마루 선분 거리로 경사면 높이(처마=top-rise)
 function slopeTop(b, x, z) {
   const r = b.ridge;
   if (!r) return b.top;
@@ -519,9 +519,9 @@ function slopeTop(b, x, z) {
   const perp = Math.abs(qx * uz - qz * ux) / r[5], end = r[6] ? Mmax(0, -a, a - L) / r[6] : 0;
   const e = Mmin(1, Mmax(perp, end)), h = L / 2, u = Math.abs(a - h), U = h + r[6];
   if (!b.gw) return b.top - r[4] * e;
-  // [BLDG-C87] 한옥(gw) 용마루 양성 띠(C86 워커: 폭 0.3m·윗면 용마루 + 0.2m, 위 어두운 마루 폭 0.22m·윗면 + 0.32m, 길이 용마루 + 0.3~0.4m) 위 착지 높이 +0.3m — 띠 속에 발이 잠기던 것
-  // [BLDG-C91] 한옥 경사면 = 워커 C26b·C86 실제 삼각형: 처마선 Q 높이 top − 0.18(→ 기울기 rise + 0.18) + 귀솟음 0.3m 보간. 끝면(end > perp) 삼각형 2개는 0.3·perp,
-  //   긴 면은 쪽마다 대각선 방향이 달라(quad a,m,c,p → 삼각형 a-m-c·a-c-p / m,e,o,c → m-e-o·m-o-c) 용마루 축 기준 부호(σ·(a − L/2), rect4 첫 변 a→b = 용마루 r1→r2 오른쪽 σ > 0)로 고름
+  // [BLDG-C87] 한옥(gw) 용마루 양성 띠(C86 워커: 폭 0.3m,윗면 용마루 + 0.2m, 위 어두운 마루 폭 0.22m,윗면 + 0.32m, 길이 용마루 + 0.3~0.4m) 위 착지 높이 +0.3m — 띠 속에 발이 잠기던 것
+  // [BLDG-C91] 한옥 경사면 = 워커 C26b,C86 실제 삼각형: 처마선 Q 높이 top − 0.18(→ 기울기 rise + 0.18) + 귀솟음 0.3m 보간. 끝면(end > perp) 삼각형 2개는 0.3,perp,
+  //   긴 면은 쪽마다 대각선 방향이 달라(quad a,m,c,p → 삼각형 a-m-c*a-c-p / m,e,o,c → m-e-o*m-o-c) 용마루 축 기준 부호(σ,(a − L/2), rect4 첫 변 a→b = 용마루 r1→r2 오른쪽 σ > 0)로 고름
   return b.top - (r[4] + .18) * e + .3 * (end > perp ? perp : (qx * uz - qz * ux) * (a - h) < 0 ? Mmin(u / U, perp) : Mmax(0, u - h * (1 - perp)) / U) + (perp * r[5] < .15 && a > -.15 && a < L + .15 ? .3 : 0);
 }
 
@@ -541,7 +541,7 @@ export class ChunkCollider {
     this.quads = quadsOf; // [BLDG-A35b] 소품 번들이 import 없이 쓰게(streetProps의 coll = 이 충돌체)
     this.byChunk = new Map();
     this._byNum = new Map();
-    this._gNum = new Map(); // [BLDG-A5f] 지상 판정용: 옥상 부속(bx 보유 — 파라펫 띠·물탱크·옥탑방) 뺀 목록
+    this._gNum = new Map(); // [BLDG-A5f] 지상 판정용: 옥상 부속(bx 보유 — 파라펫 띠,물탱크,옥탑방) 뺀 목록
     this._rPack = new Map();
     this._rGrid = new Map();
     this._rCells = [];
@@ -643,8 +643,8 @@ export class ChunkCollider {
     return best;
   }
   addExtra(list) { this.extra.push(...list); }
-  // [BLDG-A5f] y 생략(지상 배치·스폰·텔레포트·소품 isBlocked 프로브)은 옥상 부속(bx)을 건너뛴 목록으로 판정 — 옥상 부속은 소속 건물 풋프린트 안 지붕 위라
-  //   지상 결과는 건물 자체가 막는 것과 같고 탐색량만 줄어든다. y를 넘기는 보행·비행·차량 판정은 전체 목록(옥상 난간 막힘 유지)
+  // [BLDG-A5f] y 생략(지상 배치,스폰,텔레포트,소품 isBlocked 프로브)은 옥상 부속(bx)을 건너뛴 목록으로 판정 — 옥상 부속은 소속 건물 풋프린트 안 지붕 위라
+  //   지상 결과는 건물 자체가 막는 것과 같고 탐색량만 줄어든다. y를 넘기는 보행,비행,차량 판정은 전체 목록(옥상 난간 막힘 유지)
   push(p, r, y = -Infinity) {
     let hit = null;
     const tx = Mfloor(p.x / CHUNK_SIZE), tz = Mfloor(p.z / CHUNK_SIZE);
@@ -666,7 +666,7 @@ export class ChunkCollider {
         const list = lists[li];
         for (let bi = 0; bi < list.length; bi++) {
           const b0 = list[bi];
-          if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue; // [BLDG-A23] ridge 없으면 slopeTop = b0.top(위 y > b0.top에서 이미 거름) → b0.ridge && 가드 뺌 // [BLDG-A12] 옥상 부속(bx: 파라펫 띠·물탱크·옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상·낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이) · [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘) // [BLDG-A35b] 사전 검사 필드(bbox·top·ledge·bx·rt·slopeTop)는 같은 건물 띠끼리 같아 묶음째 거르고, 통과한 것만 펼침
+          if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue; // [BLDG-A23] ridge 없으면 slopeTop = b0.top(위 y > b0.top에서 이미 거름) → b0.ridge && 가드 뺌 // [BLDG-A12] 옥상 부속(bx: 파라펫 띠,물탱크,옥탑방, 전 청크 실측 높이 ≤ 2.4m)은 top−3 아래 높이 호출(= 소유 옥상 아래: 지상,낮은 y)에선 건너뜀 → y 생략(지상 목록, A5f)과 같은 결과. 옥상 위 보행(y = 발+0.5)은 그대로 막힘 (재리뷰 c_3_5: 오목 모서리 이웃 변 띠가 한 번 더 밀어 1.3cm 차이), [BLDG-A14] 소유 옥상 높이 rt가 있는 부속(첨탑 7m+)은 top−3 대신 rt 아래에서만 건너뜀(옥상 보행 y = 옥상+0.5에서 탑 하부 막힘) // [BLDG-A35b] 사전 검사 필드(bbox,top,ledge,bx*rt,slopeTop)는 같은 건물 띠끼리 같아 묶음째 거르고, 통과한 것만 펼침
           for (const b of quadsOf(b0)) {
           const P = b.pts, n = P.length / 2;
           let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0; // [BLDG-A23] 같은 교차 판정식 재사용
@@ -683,9 +683,9 @@ export class ChunkCollider {
             let nx = p.x - qx, nz = p.z - qz;
             const L = Mhypot(nx, nz) || 1; nx /= L; nz /= L;
             if (inside) { nx = -nx; nz = -nz; }
-            // [BLDG-A10] 파라펫 띠(b.in, pts 0~3 외벽 변·4~7 안쪽 변): 외벽 선 안쪽(옥상 쪽)에 있는 점은 가까운 변과 무관하게 안쪽 변 너머 r+0.01로 —
-            //   달리기 0.45m/프레임(9m/s·dt≤50ms)으로 0.15m 띠에 들어가 외벽 변이 더 가까워져도, 안쪽 변 위에 정확히 놓여 법선이 0이어도 옥상 밖으로 나가지 않게.
-            //   외벽 선 바깥(지상·옆 건물 쪽) 점은 기존 처리. 모서리에서 두 띠가 겹쳐도 둘 다 안쪽으로 민다
+            // [BLDG-A10] 파라펫 띠(b.in, pts 0~3 외벽 변,4~7 안쪽 변): 외벽 선 안쪽(옥상 쪽)에 있는 점은 가까운 변과 무관하게 안쪽 변 너머 r+0.01로 —
+            //   달리기 0.45m/프레임(9m/s*dt≤50ms)으로 0.15m 띠에 들어가 외벽 변이 더 가까워져도, 안쪽 변 위에 정확히 놓여 법선이 0이어도 옥상 밖으로 나가지 않게.
+            //   외벽 선 바깥(지상,옆 건물 쪽) 점은 기존 처리. 모서리에서 두 띠가 겹쳐도 둘 다 안쪽으로 민다
             if (b.in) {
               const ix = P[4] + P[6] - P[0] - P[2], iz = P[5] + P[7] - P[1] - P[3], M = Mhypot(ix, iz) || 1, ux = ix / M, uz = iz / M;
               if ((p.x - P[0]) * ux + (p.z - P[1]) * uz >= 0) {
@@ -725,7 +725,7 @@ export class ChunkCollider {
     return hit;
   }
   // [FUN-01] 옥상 착지: (x,z)를 포함하는 Near 청크 기본 건물 중 지붕(top)이 y+step 이하인 가장 높은 지붕 높이.
-  // 특화 구역·랜드마크(extra)는 실제 지붕 형상과 footprint top이 달라 제외. 없으면 -Infinity. Zero-GC.
+  // 특화 구역,랜드마크(extra)는 실제 지붕 형상과 footprint top이 달라 제외. 없으면 -Infinity. Zero-GC.
   roofAt(x, z, y, step = 0.6) {
     const tx = Mfloor(x / CHUNK_SIZE), tz = Mfloor(z / CHUNK_SIZE);
     let best = -Infinity;
@@ -736,10 +736,10 @@ export class ChunkCollider {
       for (let bi = 0; bi < list.length; bi++) {
         const b = list[bi];
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
-        // [FUN-10] 발코니 디딤판: y+step 이하 가장 높은 층 난간 윗면 (카메라·차폐용 y=Infinity 질의는 제외)
+        // [FUN-10] 발코니 디딤판: y+step 이하 가장 높은 층 난간 윗면 (카메라,차폐용 y=Infinity 질의는 제외)
         if (b.ledge && (y === Infinity || y + step < b.lb)) continue;
         const top = b.ledge ? Mmin(b.top, b.lb + Mfloor((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
-        if (top > y + step || top <= best || b.in && y < Infinity) continue; // [BLDG-A12] 파라펫 띠(in)는 보행 차단 전용 — 착지 후보에서 빼 옥상 본체에 착지(낙하로 띠 윗면 +1m에 서지 않음, A11 콤보 부풀림·도장 +1m 해소). 시야 가림 검사(y=∞)는 그대로
+        if (top > y + step || top <= best || b.in && y < Infinity) continue; // [BLDG-A12] 파라펫 띠(in)는 보행 차단 전용 — 착지 후보에서 빼 옥상 본체에 착지(낙하로 띠 윗면 +1m에 서지 않음, A11 콤보 부풀림,도장 +1m 해소). 시야 가림 검사(y=∞)는 그대로
         for (const q of quadsOf(b)) if (pointInPoly(x, z, q.pts)) { best = top; this.lastRoof = q; break; } // [BLDG-A35b] 묶인 띠는 사각형마다(첫 일치 = 예전 첫 띠 항목, 같은 top이라 뒤 항목은 top <= best로 빠지던 것과 같음) // [BLDG-A23] 같은 교차 판정식(위 pointInPoly) 재사용
       }
     }
@@ -800,7 +800,7 @@ function buildHLODMesh(scene, blocks) {
   //   예약됐으면 전체로 — fullPending은 실제 업로드(onUpload)에서만 내림. T36 누락 원인 = 옛 코드가 큰 구간에서 범위도 안 넣고 비우지도 않아
   //   같은 프레임 앞 호출의 범위만 올라가던 것(전체 예약 뒤 범위 추가도 같은 결과) → 이 플래그로 두 경우 모두 막음.
   let fullPending = false;
-  //   전제(A5ad): 렌더러 1개·three r187이 업로드마다 onUpload 호출. 두 번째 렌더러가 같은 장면을 그리면 T36 재발 가능 — 그때는 전체 업로드로 되돌릴 것.
+  //   전제(A5ad): 렌더러 1개,three r187이 업로드마다 onUpload 호출. 두 번째 렌더러가 같은 장면을 그리면 T36 재발 가능 — 그때는 전체 업로드로 되돌릴 것.
   im.instanceMatrix.onUpload(() => { fullPending = false; });
   im.frustumCulled = false;
   im.receiveShadow = false;
@@ -817,7 +817,7 @@ function buildHLODMesh(scene, blocks) {
     if (!list) return false;
 
     const arr = im.instanceMatrix.array;
-    let ch = false; // [BLDG-A23] 바뀐 블록 유무(전 minIdx·maxIdx는 이 판정에만 쓰였음 — idx는 늘 0..blocks.length−1이라 maxIdx ≥ minIdx ⇔ 하나라도 바뀜)
+    let ch = false; // [BLDG-A23] 바뀐 블록 유무(전 minIdx,maxIdx는 이 판정에만 쓰였음 — idx는 늘 0..blocks.length−1이라 maxIdx ≥ minIdx ⇔ 하나라도 바뀜)
 
     for (let j = 0; j < list.length; j++) {
       const idx = list[j];
@@ -845,7 +845,7 @@ function buildHLODMesh(scene, blocks) {
     blocks,
     blockChunks,
     mat,
-    setChunkMasked, // [BLDG-A37] 저장소 어디서도 안 읽던 masked·isChunkMasked 노출 제거(perf 게이트는 mesh·blocks·blockChunks만 읽음)
+    setChunkMasked, // [BLDG-A37] 저장소 어디서도 안 읽던 masked,isChunkMasked 노출 제거(perf 게이트는 mesh,blocks,blockChunks만 읽음)
   };
 }
 
@@ -866,13 +866,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   );
   const plazaTerrainMat = terrainMat.clone();
   installTerrainDetail(terrainMat);
-  installGroundDetail(terrainMat); // [SENTINEL-14c] 근거리 지표 얼룩·균열 — R07 자연 지형 훅 뒤에 체이닝 (서울역 광장 클론은 영향 없음)
+  installGroundDetail(terrainMat); // [SENTINEL-14c] 근거리 지표 얼룩,균열 — R07 자연 지형 훅 뒤에 체이닝 (서울역 광장 클론은 영향 없음)
   r01KeepHookOnClone(terrainMat);
 
   const pineFoliageTex = foliagePineTexture();
   const leafFoliageTex = foliageBroadleafTexture();
 
-  // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
+  // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문, S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), v2 = n => new THREE.Vector2(n, n);
   const mats = {
     wall: std({ map: recipeTex('w0'), emissiveMap: recipeTex('w1'), emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0, roughness: 0.90, metalness: 0.03, normalScale: v2(0.55), envMapIntensity: 0.78 }),
@@ -936,7 +936,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return pbrTextures;
   }).catch(() => pbrTextures);
 
-  // Blender 4.0.2 자연 가로수·공원수 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
+  // Blender 4.0.2 자연 가로수,공원수 공용 지오메트리 (청크 언로드 시 dispose 방지용 sharedGeo)
   const withVcol = (g, r, gv, b) => {
     const n = g.attributes.position.count;
     const c = new Float32Array(n * 3);
@@ -972,7 +972,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const ensurePbrTextures = () => Promise.all([pbrReadyPromise, treeGlbReady]).then(() => pbrTextures);
   const getPbrTextures = () => pbrTextures;
 
-  // [BLDG-A41] 저장소 어디서도 부르지 않던 disposePbrTextures(API 노출)와 그것만 쓰던 상태(pbrDisposed·pbrBindings·r01UniformBindings·trunkBaseColor)·분기 제거 — 해제를 부르는 곳이 없어 pbrDisposed는 늘 false였음(동작 동일)
+  // [BLDG-A41] 저장소 어디서도 부르지 않던 disposePbrTextures(API 노출)와 그것만 쓰던 상태(pbrDisposed,pbrBindings,r01UniformBindings,trunkBaseColor),분기 제거 — 해제를 부르는 곳이 없어 pbrDisposed는 늘 false였음(동작 동일)
 
   // 원거리 HLOD 스카이라인 (활성 청크가 없는 2.5km+ 원경 담당)
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
@@ -983,7 +983,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const pendingJobs = new Map();
   let nextJobId = 1;
 
-  // 실측·커뮤니티 건물 외벽색·마감 스타일·부착 디테일 & 수목 제외 원 (메인에서 1회 병렬 로드 후 워커 init으로 전달)
+  // 실측,커뮤니티 건물 외벽색,마감 스타일,부착 디테일 & 수목 제외 원 (메인에서 1회 병렬 로드 후 워커 init으로 전달)
   const initDataP = Promise.all([
     fetch(assetUrl('data/building-colors.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
     fetch(assetUrl('data/landmark-tree-clear.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
@@ -1043,7 +1043,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     workers.push(slot);
   }
-  // 각 워커에 경량 지형 개요·한강교량 bbox·실측 건물색·수목 제외 원 1회 전달 — [JS-DIET-W] 메인이 디코드·변환한 데이터를 구조화 복제로 넘겨 워커 크기 절감
+  // 각 워커에 경량 지형 개요,한강교량 bbox,실측 건물색,수목 제외 원 1회 전달 — [JS-DIET-W] 메인이 디코드,변환한 데이터를 구조화 복제로 넘겨 워커 크기 절감
   const hanBridges = (HAN_BRIDGE_PACKED || []).map(a => {
     const [, w, x1, z1, ux, uz, sw0, sw1] = a, nx = -uz, nz = ux;
     let s0 = sw0, s1 = sw1;
@@ -1063,7 +1063,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const workersReady = Promise.all(readyPromises);
 
   // 청크 & 타일형 DEM 상태 & 캐시
-  const loaded = new Map();            // key -> { tx, tz, lod, group, roadSegs } · [BLDG-A36b] 읽는 곳 없던 lastUsed 기록 제거(X30 8위)
+  const loaded = new Map();            // key -> { tx, tz, lod, group, roadSegs }, [BLDG-A36b] 읽는 곳 없던 lastUsed 기록 제거(X30 8위)
   const rawCache = new Map();          // key -> ArrayBuffer (LRU)
   const inFlight = new Map();          // key -> { lod, token }
   const chunkQueue = [];               // [{ key, meta, lod, score, dist }]
@@ -1112,7 +1112,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const _camDirScratch = new THREE.Vector3();
 
   const collider = new ChunkCollider();
-  // [ARCH-3d] 청크 셸(벽·디테일·유리·상가 띠·도로) 멀티 드로우 풀 — ?pool=0이면 기존 청크별 메시
+  // [ARCH-3d] 청크 셸(벽,디테일,유리,상가 띠,도로) 멀티 드로우 풀 — ?pool=0이면 기존 청크별 메시
   const QS = globalThis.location?.search || '', shell = /[?&]pool=0/.test(QS) ? null : createShellPool(root, scene);
   const shellFree = g => { for (const h of g.userData.shell || []) shell.free(h); }; // shell 없으면 userData.shell도 없음
   // [ARCH-3] ?arch=1: arch-inst 후보는 워커가 렌더 메시만 생략 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
@@ -1156,7 +1156,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const g = new THREE.Group(), near = built.lod === 'near', sh = shadowsEnabled;
     const add = (k, mat, cast, recv) => {
       if (!built[k]) return null;
-      if (shell) { // [ARCH-3d] 공유 멀티 드로우 풀로. 상가 띠·도로는 street-props가 읽는 비렌더 프록시 메시(layers 0), 나머지는 visible 프록시만
+      if (shell) { // [ARCH-3d] 공유 멀티 드로우 풀로. 상가 띠,도로는 street-props가 읽는 비렌더 프록시 메시(layers 0), 나머지는 visible 프록시만
         const ro = k === 'shop' || k === 'road', px = ro ? new THREE.Mesh(makeGeo(built[k]), mat) : new THREE.Object3D();
         const h = shell.add(k === 'det' ? 'wall' : k, mat, !!recv, cast, built[k], px);
         if (h) return px.layers.mask = 0, (g.userData.shell ||= []).push(h), g.add(px), px;
@@ -1388,11 +1388,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       else disposeGroup(target);
       return;
     }
-    // 그룹은 지오메트리·인스턴스·소유 머티리얼/텍스처 단위로 쪼개 프레임당 시간 예산 안에서 낱개 해제
+    // 그룹은 지오메트리,인스턴스,소유 머티리얼/텍스처 단위로 쪼개 프레임당 시간 예산 안에서 낱개 해제
     if (target.isObject3D) collectDisposables(target, pendingDisposals);
     else pendingDisposals.push(target);
   }
-  // 지연 해제 큐 즉시 비우기 (GPU 메모리 계측 직전·dispose 경로용)
+  // 지연 해제 큐 즉시 비우기 (GPU 메모리 계측 직전,dispose 경로용)
   function drainDisposals() {
     while (pendingDisposals.length) disposeOne(pendingDisposals.pop());
   }
@@ -1498,7 +1498,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     if (deferDet) pendingDets++;
     loaded.set(key, {
-      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, ps: pendingSigns, sf: false, pd: deferDet ? built.det : null, /* [BLDG-A36b] 내부 레코드 필드 ps(지연 간판)·sf(간판 요청 중)·pd(고속 비행 지연 det)·wu(마지막 원함 갱신 번호) */
+      key, tx: meta.tx, tz: meta.tz, meta, lod, group, signMesh, ps: pendingSigns, sf: false, pd: deferDet ? built.det : null, /* [BLDG-A36b] 내부 레코드 필드 ps(지연 간판),sf(간판 요청 중),pd(고속 비행 지연 det),wu(마지막 원함 갱신 번호) */
       roadSegs: built.roadSegs || (prev?.roadSegs || null),
       wu: 0,
     });
@@ -1524,15 +1524,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.empty) return false;
     if (!entry.immediate && hasPos && farUnpinned(cMid(tx, TERRAIN_TILE_SIZE), cMid(tz, TERRAIN_TILE_SIZE), lodCfg.evictR + 500)) return false;
     const prev = terrainLoaded.get(key);
-    const geo = makeTerrainGeo(built);
     const plazaTile = tx === Mfloor(stationOrigin.x / TERRAIN_TILE_SIZE)
-      && tz === Mfloor(stationOrigin.y / TERRAIN_TILE_SIZE);
-    const mesh = new THREE.Mesh(geo, plazaTile ? plazaTerrainMat : terrainMat);
+      && tz === Mfloor(stationOrigin.y / TERRAIN_TILE_SIZE), mat = plazaTile ? plazaTerrainMat : terrainMat;
+    // [ARCH-3e] 지형 타일도 셸 풀(타일당 DC → 페이지당 1). 저품질은 그림자맵 자체가 꺼지므로 recv=1 고정과 동일, entry.mesh는 visible 프록시
+    const px = shell && new THREE.Object3D(), h = px && shell.add(plazaTile ? 'plaza' : 'terrain', mat, 1, 0, built, px);
+    const mesh = h ? px : new THREE.Mesh(makeTerrainGeo(built), mat);
+    if (h) mesh.userData.shell = [h];
     mesh.receiveShadow = shadowsEnabled;
     mesh.castShadow = false;
     terrainGroup.add(mesh);
     if (prev) {
       terrainGroup.remove(prev.mesh);
+      shellFree(prev.mesh);
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
     terrainLoaded.set(key, { key, tx, tz, mesh, wu: 0 });
@@ -1622,7 +1625,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
     }
 
-    // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행·청크 커밋 프레임 스킵)
+    // 잔여 프레임 예산 내 상가 간판 2D 래스터화/텍스처 업로드 분할 실행 (고속 비행,청크 커밋 프레임 스킵)
     if (canProcessSigns && (budgetMs <= 0 || (committed === 0 && !commitQueue.length && performance.now() - t0 < budgetMs * 0.4))) {
       const deadline = budgetMs > 0 ? t0 + budgetMs * 0.78 : Infinity;
       while (signQueue.size > 0) {
@@ -1898,6 +1901,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (entry.wu === wantedUpdate) continue;
       if (farUnpinned(cMid(entry.tx, TERRAIN_TILE_SIZE), cMid(entry.tz, TERRAIN_TILE_SIZE), terrainEvictR)) {
         terrainGroup.remove(entry.mesh);
+        shellFree(entry.mesh);
         deferDispose(entry.mesh.geometry); // [SENTINEL-08b] 프레임 예산 안 낱개 해제
         terrainLoaded.delete(entry.key);
         terrainInFlight.delete(entry.key);
@@ -1952,7 +1956,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (entry.pd) { entry.pd = null; pendingDets = Mmax(0, pendingDets - 1); }
         root.remove(entry.group);
         shellFree(entry.group);
-        deferDispose(entry.group); // [SENTINEL-08b] 지오메트리·인스턴스 단위로 쪼개 flushCommits 예산 안에서 해제
+        deferDispose(entry.group); // [SENTINEL-08b] 지오메트리,인스턴스 단위로 쪼개 flushCommits 예산 안에서 해제
         loaded.delete(key);
         if (hlod) hlod.setChunkMasked(entry.tx, entry.tz, false);
         collider.setChunk(key, null);

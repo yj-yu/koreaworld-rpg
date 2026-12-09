@@ -2,6 +2,7 @@
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
 """
+import math
 import sys
 from pathlib import Path
 
@@ -72,6 +73,48 @@ def make_gutter():
     return part
 
 
+def make_downspout():
+    part = bmesh.new()
+    bend_radius = 0.09
+    bend_start = 0.245
+    bend_angle = math.radians(75)
+    sections = [(1.03, 2.355, 0.0)]
+    for step in range(6):
+        angle = bend_angle * step / 5
+        sections.append((1.03 + bend_radius * (1 - math.cos(angle)),
+                         bend_start - bend_radius * math.sin(angle), angle))
+    y, z, angle = sections[-1]
+    # A short, downward-facing outlet projects beyond the rear footing.
+    sections.append((y + 0.085 * math.sin(angle), z - 0.085 * math.cos(angle), angle))
+
+    sides = 12
+
+    def make_wall(radius):
+        return [
+            [part.verts.new((
+                1.32 + radius * math.cos(theta),
+                y + radius * math.sin(theta) * math.cos(angle),
+                z + radius * math.sin(theta) * math.sin(angle),
+            )) for theta in (math.tau * side / sides for side in range(sides))]
+            for y, z, angle in sections
+        ]
+
+    def bridge(first, second):
+        for side in range(sides):
+            following = (side + 1) % sides
+            part.faces.new((first[side], first[following], second[following], second[side]))
+
+    outer = make_wall(0.034)
+    inner = make_wall(0.031)
+    for rings in (outer, inner[::-1]):
+        for first, second in zip(rings, rings[1:]):
+            bridge(first, second)
+    bridge(inner[0], outer[0])
+    bridge(outer[-1], inner[-1])
+    bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+    return part
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -120,8 +163,7 @@ def main():
         box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
 
     # An outlet drops beside a rear post, with two ties back to the frame.
-    add_part(mesh, colors, make_cyl(0.034, 0.034, 2.18, 12, (1.32, 1.03, 1.265)),
-             FRAME, smooth=True)
+    add_part(mesh, colors, make_downspout(), FRAME, smooth=True)
     for z in (0.55, 1.91):
         box((0.046, 0.204, 0.035), (1.32, 0.905, z), FRAME)
 

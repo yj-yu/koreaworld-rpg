@@ -36,7 +36,7 @@ function files(dir, extensions) {
 
 // Fetch entry points, including imports of shared URL constants. The only archived reader
 // is world.js: its monolithic source is generated into data/, outside public/.
-// [BLDG-C103] 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소·공원·한강공원)
+// [BLDG-C103] 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소,공원,한강공원)
 const buildConsumers = {
   'ddareungi-parks.json': ['scripts/bake-bike-parks.mjs'],
   'hanriver-parks.json': ['scripts/bake-bike-parks.mjs'],

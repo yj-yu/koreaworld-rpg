@@ -48,7 +48,7 @@ function buildFestivalEvent(agents, district) {
   const anchor = agents[0].npc.anchors?.leisure || agents[0].npc.anchors?.shelter || agents[0].npc.anchors?.home;
   const label = anchor?.label
     ? `${anchor.label} 거리 축제`
-    : '서울 한강·도심 거리 축제';
+    : '서울 한강,도심 거리 축제';
   return {
     type: 'festival',
     name: label,

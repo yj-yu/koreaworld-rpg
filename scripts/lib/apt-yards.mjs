@@ -38,7 +38,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CD = path.join(ROOT, 'public/chunks');
 const listChunks = () => fs.readdirSync(CD).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(2, -4).split('_').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 // slots this lib writes (their old bake rows are ignored as obstacles — no feedback between runs): playgrounds and racks (bake-apt-yards),
-// [BLDG-B98] park-pavilion · park-bench-lamp (bake-bike-parks hook — the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
+// [BLDG-B98] park-pavilion, park-bench-lamp (bake-bike-parks hook — the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
 const OWN = ['apt-playground', 'bike-rack', 'park-pavilion', 'park-bench-lamp'];
 
 export async function aptYardRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6, os.cpus().length)) } = {}) {
@@ -104,7 +104,7 @@ if (!isMainThread) {
   const bakeF = path.join(CD, 'bake.json');
   for (const r of fs.existsSync(bakeF) ? JSON.parse(fs.readFileSync(bakeF, 'utf8')) : []) if (!own.has(r[0])) { const k = Math.floor(r[1] / CS) + ',' + Math.floor(r[3] / CS); (BK.get(k) || BK.set(k, []).get(k)).push(r); }
   const inChunk = (x, z, tx, tz) => Math.floor(x / CS) === tx && Math.floor(z / CS) === tz;
-  // oriented boxes: centre, unit axis u (local X), half sizes a (along u) · b
+  // oriented boxes: centre, unit axis u (local X), half sizes a (along u), b
   const obb = (x, z, ux, uz, a, b) => ({ x, z, u: [ux, uz], a, b });
   const ov = (A, B) => { for (const ax of [A.u, [-A.u[1], A.u[0]], B.u, [-B.u[1], B.u[0]]]) { const r = o => o.a * Math.abs(o.u[0] * ax[0] + o.u[1] * ax[1]) + o.b * Math.abs(-o.u[1] * ax[0] + o.u[0] * ax[1]); if (Math.abs((A.x - B.x) * ax[0] + (A.z - B.z) * ax[1]) > r(A) + r(B)) return false; } return true; };
   const grid = (x, z, ux, uz, a, b, st) => { const out = [], na = Math.max(1, Math.ceil(2 * a / st)), nb = Math.max(1, Math.ceil(2 * b / st)); for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) { const s = -a + 2 * a * i / na, t = -b + 2 * b * j / nb; out.push([x + s * ux - t * uz, z + s * uz + t * ux]); } return out; };
@@ -220,7 +220,7 @@ if (!isMainThread) {
       bump('bike:canopy');
       for (const s of [2.8, -2.8]) if (tryRack(x + ux * s - nx * .3, z + uz * s - nz * .3, ux, uz, 'estimated')) break;
     }
-    // [BLDG-B98] apartment benches · pavilions (OSM points)
+    // [BLDG-B98] apartment benches, pavilions (OSM points)
     const aptNear = (x, z) => blds.some(q => q.k === 1 && x > q.x0 - 30 && x < q.x1 + 30 && z > q.z0 - 30 && z < q.z1 + 30);
     const wallDir = (x, z) => { let bd = 15, u = [1, 0]; for (const q of blds) { if (x < q.x0 - 15 || x > q.x1 + 15 || z < q.z0 - 15 || z > q.z1 + 15) continue; const p = q.pts; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = sp.segD(x, z, p[i], p[i + 1], p[j], p[j + 1]); if (d < bd) { const L = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]); if (L > .5) { bd = d; u = [(p[j] - p[i]) / L, (p[j + 1] - p[i + 1]) / L]; } } } } return u; };
     const furn = [];

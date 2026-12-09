@@ -100,7 +100,9 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     contributor: 'oss-tester',
     license: 'CC0-1.0',
   }).some(e => /GLB missing/.test(e)));
-  console.log('[PASS] 3. Validator guardrails block overseas coords, phone/URL leaks, bad colors, & missing GLBs');
+  // Reject middle dot (U+00B7) anywhere in contribution fields
+  assert.ok(validateContribution({ ...validBase, name: '중간점\u00b7금지' }).some(e => /comma/.test(e)));
+  console.log('[PASS] 3. Validator guardrails block overseas coords, phone/URL leaks, bad colors, middle dots, & missing GLBs');
 }
 
 // 4. CLI Scaffolder from KakaoMap / Naver Map URLs & Auto-Region Detection
@@ -132,6 +134,29 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   });
   assert.equal(seoulDoc.region, '서울 관악구');
   console.log('[PASS] 4. Map URL scaffolder parses KakaoMap & Naver EPSG:3857 URLs and auto-detects Seoul/regional districts');
+}
+
+// 5. Repository-Wide No-Middle-Dot (U+00B7) Regression Guard
+{
+  const MIDDLE_DOT = '\u00b7';
+  const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml', '.css', '.txt']);
+  const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist']);
+  const offenders = [];
+
+  function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (!SKIP_DIRS.has(ent.name)) walk(full);
+      } else if (ent.isFile() && (TEXT_EXTS.has(path.extname(ent.name).toLowerCase()) || ent.name === 'LICENSE')) {
+        const txt = fs.readFileSync(full, 'utf8');
+        if (txt.includes(MIDDLE_DOT)) offenders.push(path.relative(ROOT, full));
+      }
+    }
+  }
+  walk(ROOT);
+  assert.deepEqual(offenders, [], `Found forbidden U+00B7 middle dot in: ${offenders.slice(0, 10).join(', ')}`);
+  console.log('[PASS] 5. Zero U+00B7 middle-dot characters across all repository text files');
 }
 
 console.log('=== ALL OPEN-SOURCE COMMUNITY PIPELINE TESTS PASSED ===');

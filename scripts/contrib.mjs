@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 오픈소스 월드 기여 검증·컴파일·스캐폴딩 CLI (contributions/** -> public/data/community.json)
+// 오픈소스 월드 기여 검증,컴파일,스캐폴딩 CLI (contributions/** -> public/data/community.json)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,9 @@ export function validateContribution(doc, opts = {}) {
   const errors = [];
   const { expectedType = null, expectedId = null, publicDir = PUBLIC_DIR } = opts;
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return ['Document must be a JSON object'];
+  if (JSON.stringify(doc).includes('\u00b7')) {
+    errors.push('Use comma (,) instead of middle dot (U+00B7) in contribution text fields');
+  }
 
   const type = doc.type;
   if (!['place', 'building', 'zone'].includes(type)) errors.push(`type must be place | building | zone (got ${type})`);
@@ -306,10 +309,10 @@ export function scaffoldContribution(args) {
     lat = parsed.lat; lon = parsed.lon;
   }
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inKorea(lat, lon)) {
-    throw new Error('--lat/--lon 또는 --url(네이버·카카오·구글 지도 링크)로 대한민국 좌표를 지정해 주세요.');
+    throw new Error('--lat/--lon 또는 --url(네이버,카카오,구글 지도 링크)로 대한민국 좌표를 지정해 주세요.');
   }
   const id = String(args.id || '').trim().toLowerCase();
-  if (!ID_RE.test(id)) throw new Error(`--id "${id}" 형식이 올바르지 않습니다 (영문 소문자·숫자·하이픈 2~48자).`);
+  if (!ID_RE.test(id)) throw new Error(`--id "${id}" 형식이 올바르지 않습니다 (영문 소문자,숫자,하이픈 2~48자).`);
   const name = String(args.name || id).trim();
   const region = String(args.region || detectRegionAuto(lat, lon)).trim();
   const contributor = String(args.contributor || 'community').replace(/^@/, '');
@@ -384,7 +387,7 @@ function runCli() {
     }
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n');
-    console.log(`[NEW] contributions/${folder}/${doc.id}.json 생성 완료 (${doc.region} · ${doc.lat}, ${doc.lon})`);
+    console.log(`[NEW] contributions/${folder}/${doc.id}.json 생성 완료 (${doc.region}, ${doc.lat}, ${doc.lon})`);
     return;
   }
 
@@ -409,7 +412,7 @@ function runCli() {
       const merged = { version: 1, zones: [...baseZones, ...zones] };
       fs.writeFileSync(ZONES_INDEX, JSON.stringify(merged, null, 2) + '\n');
     }
-    console.log(`[PASS] public/data/community.json 컴파일 완료 (명소 ${registry.stats.places} · 건물색 ${registry.stats.buildings} · 특화구역 ${registry.stats.zones} · 기여자 ${registry.stats.contributors}명)`);
+    console.log(`[PASS] public/data/community.json 컴파일 완료 (명소 ${registry.stats.places}, 건물색 ${registry.stats.buildings}, 특화구역 ${registry.stats.zones}, 기여자 ${registry.stats.contributors}명)`);
     return;
   }
 
@@ -425,7 +428,7 @@ function runCli() {
         process.exit(1);
       }
     }
-    console.log(`[PASS] 커뮤니티 기여 ${items.length}건 스키마·좌표·안전성·라이선스 검증 완료`);
+    console.log(`[PASS] 커뮤니티 기여 ${items.length}건 스키마,좌표,안전성,라이선스 검증 완료`);
     return;
   }
 

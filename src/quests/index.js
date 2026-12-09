@@ -1,4 +1,4 @@
-// T25 RPG 핵심 루프: 25개 구 탐험 도감 · 택시/배달/버스 직업 퀘스트 · 사진 미션 · S-Map 한양도성/육조거리 타임머신
+// T25 RPG 핵심 루프: 25개 구 탐험 도감, 택시/배달/버스 직업 퀘스트, 사진 미션, S-Map 한양도성/육조거리 타임머신
 // Zero-Hitch 준수: 동적 지연 청크, 유휴 시 0 Draw Calls / 활성 시 <= 2 Draw Calls, 프레임당 GC 0건, GPU 무누수
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -360,13 +360,13 @@ export function createQuestManager({
         const roofTag = (roofs[d.name] ? fmt(Q.codex.roofDone, { h: roofs[d.name] }) : Q.codex.roofNone) + (titles[d.name] ? ' 👑' : '');
         addCard(got, `${got ? '✅' : '⬜'} ${d.name} (${d.en})`, tag + roofTag, [[Q.btn.go, async () => {
           toggle(false); await teleport(d.tx, d.tz); visitDistrictAt(d.tx, d.tz);
-          onToast?.(fmt(Q.warpToast, { n: d.name, l: d.landmark ? ' · ' + d.landmark : '' }));
+          onToast?.(fmt(Q.warpToast, { n: d.name, l: d.landmark ? ', ' + d.landmark : '' }));
         }]]);
       }
     } else if (activeTab === 'photos') {
       for (const p of photoSpots) {
         const got = !!state.photos[p.id], thumb = photoThumbs.get(p.id);
-        addCard(got, `${got ? '📸' : '⬜'} ${p.name}`, `${p.gu} · ${p.tip}`, [
+        addCard(got, `${got ? '📸' : '⬜'} ${p.name}`, `${p.gu}, ${p.tip}`, [
           [Q.btn.go, async () => { startPhoto(p.id); await teleport(p.x + 18, p.z + 18); }],
           [Q.btn.mis, () => startPhoto(p.id)],
         ], thumb ? `<img class="qthumb" src="${thumb}" alt="${p.name}" />` : '');
@@ -375,7 +375,7 @@ export function createQuestManager({
       addCard(tmEraOn, Q.era.title, Q.era.desc, [[tmEraOn ? Q.btn.eraOn : Q.btn.eraOff, () => toggleTimeMachineEra()]]);
       for (const g of gateSpots) {
         const got = !!state.gates[g.id];
-        addCard(got, `${got ? '🏯' : '⬜'} ${g.name}`, `${g.gu} · ${g.desc}`, [[Q.btn.warp, async () => { startTimeMachine(g.id); await teleport(g.x + 18, g.z + 24); }]]);
+        addCard(got, `${got ? '🏯' : '⬜'} ${g.name}`, `${g.gu}, ${g.desc}`, [[Q.btn.warp, async () => { startTimeMachine(g.id); await teleport(g.x + 18, g.z + 24); }]]);
       }
     }
   }

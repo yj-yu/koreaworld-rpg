@@ -79,7 +79,7 @@
     {
       "id": "kr-youth-m",
       "file": "models/citizens/kr-youth-m.glb",
-      "labelKo": "청년·대학생 (남)",
+      "labelKo": "청년,대학생 (남)",
       "labelEn": "Youth / Student (M)",
       "heightM": 1.73,
       "tris": 1257,
@@ -97,7 +97,7 @@
     {
       "id": "kr-youth-f",
       "file": "models/citizens/kr-youth-f.glb",
-      "labelKo": "청년·대학생 (여)",
+      "labelKo": "청년,대학생 (여)",
       "labelEn": "Youth / Student (F)",
       "heightM": 1.62,
       "tris": 1256,
@@ -115,7 +115,7 @@
     {
       "id": "kr-worker",
       "file": "models/citizens/kr-worker.glb",
-      "labelKo": "현장·서비스직",
+      "labelKo": "현장,서비스직",
       "labelEn": "Field / Service Worker",
       "heightM": 1.72,
       "tris": 1235,
@@ -133,7 +133,7 @@
     {
       "id": "kr-child-boy",
       "file": "models/citizens/kr-child-boy.glb",
-      "labelKo": "어린이·초등 (남)",
+      "labelKo": "어린이,초등 (남)",
       "labelEn": "Elementary Boy",
       "heightM": 1.22,
       "tris": 1258,
@@ -151,7 +151,7 @@
     {
       "id": "kr-child-girl",
       "file": "models/citizens/kr-child-girl.glb",
-      "labelKo": "어린이·초등 (여)",
+      "labelKo": "어린이,초등 (여)",
       "labelEn": "Elementary Girl",
       "heightM": 1.18,
       "tris": 1257,

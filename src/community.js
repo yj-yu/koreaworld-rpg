@@ -45,10 +45,10 @@ export function createCommunityManager({ manifest, st, streamer, map, teleport, 
 
   const renderShowcase = () => {
     const cm = streamer.getCommunity?.() || { places: [], stats: {} }, s = cm.stats || {};
-    $('oss-stat').textContent = `명소 ${cm.places?.length || 0} · 건물색 ${s.buildings || 0} · 특화구역 ${s.zones || 4}`;
+    $('oss-stat').textContent = `명소 ${cm.places?.length || 0}, 건물색 ${s.buildings || 0}, 특화구역 ${s.zones || 4}`;
     $('oss-list').innerHTML = (cm.places || []).map((p, i) => (
       `<div class="ocard"><b><i style="background:${p.wall || '#60a5fa'}"></i>${p.n}</b>` +
-      `<small>${p.reg} · 🤝 @${p.by}</small><p>${p.desc || (p.sign ? `3D 간판: ${p.sign}` : '')}</p>` +
+      `<small>${p.reg}, 🤝 @${p.by}</small><p>${p.desc || (p.sign ? `3D 간판: ${p.sign}` : '')}</p>` +
       `<button type="button" class="obtn" data-go="${i}">📍 3D 이동</button></div>`
     )).join('');
   };

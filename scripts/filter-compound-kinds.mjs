@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// [ARCH-QA2] 복합형(ㄱ·ㄷ자 39~46) 인스턴스 중 원본 용도가 저층 주거(k=2)가 아닌 레코드를 arch-inst에서 걸러 낸다.
-// 복합형 모델·팔레트는 저층 주거용이라 상가·업무 건물(약 3200동, 12m 이상 상가 다수)이 주거 외벽으로 바뀌어 보였다
+// [ARCH-QA2] 복합형(ㄱ,ㄷ자 39~46) 인스턴스 중 원본 용도가 저층 주거(k=2)가 아닌 레코드를 arch-inst에서 걸러 낸다.
+// 복합형 모델,팔레트는 저층 주거용이라 상가,업무 건물(약 3200동, 12m 이상 상가 다수)이 주거 외벽으로 바뀌어 보였다
 // (상계 17.5m 상가 → 40, 목동 12m 업무 → 41). 걸러진 건물은 워커가 원본 메시로 그린다.
 // cluster-buildings.mjs에도 같은 규칙(group.kind !== 2)을 넣었지만, main의 청크가 랜드마크 병합 뒤 카탈로그보다 새로워
 // 전체 재생성은 ID 1~20을 재배열한다 → 그 재생성 전까지는 이 스크립트로 기존 파일만 거른다(멱등, 리드 지시 ARCH-QA2 1안).
@@ -18,7 +18,7 @@ const chunkDir = path.join(root, 'public/chunks');
 const check = process.argv.includes('--check');
 const HEADER = 48, RECORD = 28, FIRST = 39, LAST = 46, RESIDENTIAL = 2;
 
-// 청크 레이아웃(src/chunk-format.js decodeChunk): 헤더 20B(magic·version·tx·tz·건물 수@10·도로 수·예약 6), 건물마다 h u16 · k u8 · flags u8 · 점 수 u16 · 점(i16×2)
+// 청크 레이아웃(src/chunk-format.js decodeChunk): 헤더 20B(magic,version,tx*tz,건물 수@10,도로 수,예약 6), 건물마다 h u16, k u8, flags u8, 점 수 u16, 점(i16×2)
 function buildingKinds(buf) {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), n = dv.getUint16(10, true), kinds = new Uint8Array(n);
   let o = 20;
@@ -62,8 +62,8 @@ for (const name of fs.readdirSync(instDir).filter(f => f.endsWith('.bin')).sort(
   // 레코드가 모두 빠지면 엔진은 n=0 파일을 거부(원본 메시)하므로 파일 자체를 지운다
   if (keep.length) fs.writeFileSync(file, out); else fs.rmSync(file);
 }
-// 카탈로그의 인스턴스 집계(instanceData, 39~46 safetyAccepted·activatedAdditional, compoundCoverage)를 남은 파일에 맞춤
-// (tests/arch-residual-models·data-contracts가 파일과 대조). 걸러 낸 누적 수는 compoundCoverage.nonResidentialFiltered.
+// 카탈로그의 인스턴스 집계(instanceData, 39~46 safetyAccepted,activatedAdditional, compoundCoverage)를 남은 파일에 맞춤
+// (tests/arch-residual-models,data-contracts가 파일과 대조). 걸러 낸 누적 수는 compoundCoverage.nonResidentialFiltered.
 const catalogPath = path.join(root, 'public/data/building-archetypes.json');
 const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
 const counts = new Map();
@@ -93,4 +93,4 @@ Object.assign(catalog.instanceData, { files: binFiles, records, bytes });
 const text = JSON.stringify(catalog, null, 2) + '\n';
 if (check) assert.equal(fs.readFileSync(catalogPath, 'utf8').replaceAll('\r\n', '\n'), text, 'Stale output: public/data/building-archetypes.json');
 else fs.writeFileSync(catalogPath, text);
-console.log(`[filter-compound-kinds] ${check ? 'checked' : 'filtered'} ${files} files · changed ${changed} · removed ${removed} ${JSON.stringify(byId)} · stale-hash skipped ${skippedStale} · compound ${compound} · records ${records}`);
+console.log(`[filter-compound-kinds] ${check ? 'checked' : 'filtered'} ${files} files, changed ${changed}, removed ${removed} ${JSON.stringify(byId)}, stale-hash skipped ${skippedStale}, compound ${compound}, records ${records}`);

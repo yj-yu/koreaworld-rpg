@@ -1,4 +1,4 @@
-// Web Worker: 500m 바이너리 청크 오프스레드 지오메트리 빌더 (Zero-copy Transferable · 무의존 경량 코어)
+// Web Worker: 500m 바이너리 청크 오프스레드 지오메트리 빌더 (Zero-copy Transferable, 무의존 경량 코어)
 import earcut from './earcut.js';
 import {
   CHUNK_SIZE, decodeChunk, decodeTerrainTile,

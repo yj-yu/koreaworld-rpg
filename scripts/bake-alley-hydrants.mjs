@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * bake-alley-hydrants.mjs — [BLDG-A49] 상가 골목 지상 소화전(seoul-hydrant, rooftop-props FILES 슬롯 11)을 빌드 단계에서 public/chunks/bake.json(A48·A50 형식)에 굽는다.
+ * bake-alley-hydrants.mjs — [BLDG-A49] 상가 골목 지상 소화전(seoul-hydrant, rooftop-props FILES 슬롯 11)을 빌드 단계에서 public/chunks/bake.json(A48,A50 형식)에 굽는다.
  *   런타임 소화전(rooftop-props rebuild)은 큰길(c ≤ 3, 폭 ≥ 7m) 보도에만 놓여 상가 골목엔 없었다 — 이 스크립트는 골목만.
  *
  * estimated: true — 절차적 추정. 실제 소화전 위치 데이터는 쓰지 않음(서울시 소방용수시설 공공데이터는 API 키 필요 — 미사용).
- *   간격 근거: 소방기본법 시행규칙 별표 3(소방용수시설 설치기준) — 주거·상업·공업지역은 소방대상물과 수평거리 100m 이하.
+ *   간격 근거: 소방기본법 시행규칙 별표 3(소방용수시설 설치기준) — 주거,상업,공업지역은 소방대상물과 수평거리 100m 이하.
  *   → 골목을 따라 서로 120m 이상 떨어뜨려(한 줄 위 어느 점이든 가장 가까운 소화전까지 60m 안팎) 놓는 '있을 법한 자리'일 뿐 실측 아님.
  *
- * 규칙(결정적: 청크 파일 이름순 → 청크 안 도로 순서 → 선 따라 4m 걸음 → 왼쪽·오른쪽):
- *   골목 = 도로 등급 c 5·6, 교량 아님. 후보 = 중심선에서 반폭 + 0.35m 바깥(골목 가장자리, 보도 없음 → 지면 높이 그대로)
- *   ① 상가: 후보 8m 안에 상업(k=3) 건물 외곽선  ② 어느 건물 안도 아니고 외곽선에서 2.2m 이상(골목 화분·입간판 자리 비킴 — A49 계수: 0.3m일 때 1m 안 겹침 13, 1.6m일 때 2, 2.2m일 때 아래 보고)
- *   ③ 모든 도로(자기 포함) 차도 가장자리에서 0.3m 이상  ④ 특화 구역(manifest.zones)·히어로 랜드마크 밖
+ * 규칙(결정적: 청크 파일 이름순 → 청크 안 도로 순서 → 선 따라 4m 걸음 → 왼쪽,오른쪽):
+ *   골목 = 도로 등급 c 5,6, 교량 아님. 후보 = 중심선에서 반폭 + 0.35m 바깥(골목 가장자리, 보도 없음 → 지면 높이 그대로)
+ *   ① 상가: 후보 8m 안에 상업(k=3) 건물 외곽선  ② 어느 건물 안도 아니고 외곽선에서 2.2m 이상(골목 화분,입간판 자리 비킴 — A49 계수: 0.3m일 때 1m 안 겹침 13, 1.6m일 때 2, 2.2m일 때 아래 보고)
+ *   ③ 모든 도로(자기 포함) 차도 가장자리에서 0.3m 이상  ④ 특화 구역(manifest.zones),히어로 랜드마크 밖
  *   ⑤ 지반: 후보와 ±0.3m 네 점 높이 차 ≤ 0.3m  ⑥ 이미 구운 소화전과 120m 이상
  *   방향 = 골목 쪽을 봄(런타임 소화전과 같은 yaw = atan2(−nx, −nz), n = 골목 → 소화전).
  * 사용: node scripts/bake-alley-hydrants.mjs [--dir <청크 폴더>] [--check]
@@ -29,7 +29,7 @@ const pip = (x, z, P) => { let c = false; for (let i = 0, n = P.length / 2, j = 
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
 const edgeD = (x, z, P) => { let d = Infinity; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) d = Math.min(d, segD(x, z, P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1])); return d; };
 
-// 격자 색인(50m): 건물(bbox)·도로 선분
+// 격자 색인(50m): 건물(bbox),도로 선분
 const grid = new Map(), add = (x0, z0, x1, z1, it) => { for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(z0 / G); j <= Math.floor(z1 / G); j++) { const k = i + ',' + j; (grid.get(k) || grid.set(k, []).get(k)).push(it); } };
 const near = (x, z) => grid.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || [];
 const files = fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).sort(), alleys = [];
@@ -64,5 +64,5 @@ for (const r of alleys) {
 // 런타임 상한(슬롯당 200, 반경 400m) 확인: 100m 격자 점마다 400m 안 구운 소화전 수 최대
 let peak = 0; const bin = new Map(); for (const [x, , z] of rows) { const k = Math.floor(x / 100) + ',' + Math.floor(z / 100); bin.set(k, (bin.get(k) || 0) + 1); }
 for (const k of bin.keys()) { const [i, j] = k.split(',').map(Number); let n = 0; for (let a = -4; a <= 4; a++) for (let c = -4; c <= 4; c++) if (a * a + c * c <= 20) n += bin.get((i + a) + ',' + (j + c)) || 0; peak = Math.max(peak, n); }
-console.log(`[alley-hydrants] 골목 ${alleys.length}개 → 소화전 ${rows.length}개 · 400m 원 안 최대 약 ${peak}개(슬롯 상한 200, 큰길 런타임 소화전과 공유)`);
+console.log(`[alley-hydrants] 골목 ${alleys.length}개 → 소화전 ${rows.length}개, 400m 원 안 최대 약 ${peak}개(슬롯 상한 200, 큰길 런타임 소화전과 공유)`);
 bakeSlot('seoul-hydrant', rows, { dir: DIR });

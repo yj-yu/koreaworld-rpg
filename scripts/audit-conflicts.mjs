@@ -1,6 +1,6 @@
 // 25개 구 실청크(public/chunks/c_*.bin, 70만+ 동) 및 레거시 world.json 무충돌 감사기
 // 점검: (1) 건물끼리 중심 중첩, (2) 차도(c<=4, 비고가) 1.5m 세그먼트 관통, (3) 4대 캠퍼스 침범, (4) 히어로 랜드마크 배제 반경 침범,
-//       (5) [SENTINEL-11] 퇴화 슬리버(최소 폭<2.5m·면적<12㎡·두께<1.25m·고세장비) (6) HLOD 회전 사각형 정합
+//       (5) [SENTINEL-11] 퇴화 슬리버(최소 폭<2.5m,면적<12㎡,두께<1.25m,고세장비) (6) HLOD 회전 사각형 정합
 // 사용: node scripts/audit-conflicts.mjs [--fix] [--world-json]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -200,7 +200,7 @@ async function auditChunks() {
     }
   }
 
-  // 4b) [SENTINEL-11] 퇴화 슬리버 (Overture/청크 경계 클리핑 파편: 종이장 벽판·바늘 기둥) — 근거: 풋프린트 형상만으로 판정, 추정 보정 없이 제거 대상으로 분류
+  // 4b) [SENTINEL-11] 퇴화 슬리버 (Overture/청크 경계 클리핑 파편: 종이장 벽판,바늘 기둥) — 근거: 풋프린트 형상만으로 판정, 추정 보정 없이 제거 대상으로 분류
   const sl = [];
   const slByReason = {};
   for (const b of B) {

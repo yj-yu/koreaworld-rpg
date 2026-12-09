@@ -1,11 +1,11 @@
-// [A24] 은평한옥마을 삼각산금암미술관 · 진관사 일주문 (은평구 진관동 · 북한산 경사 추종 화강석 기단 + 2층 전통 한옥 미술관 누각 + 보행 통과 일주문 + 야간 처마·석등 조명)
+// [A24] 은평한옥마을 삼각산금암미술관, 진관사 일주문 (은평구 진관동, 북한산 경사 추종 화강석 기단 + 2층 전통 한옥 미술관 누각 + 보행 통과 일주문 + 야간 처마,석등 조명)
 import { EUNPYEONG_HANOK_SPEC, localFrame } from '../index.js';
 
 export function buildEunpyeongHanok(A) {
   const o = EUNPYEONG_HANOK_SPEC, cx = o.cx, mz = o.mz, gz = o.gz;
   const { V, box, boxes, col, stairs } = localFrame(A, o.ry);
 
-  // 1) 북한산 자락 HDEM 경사 정합 화강석 기단·옹벽·중정·담장·별채·일주문 상부 + 진입 계단
+  // 1) 북한산 자락 HDEM 경사 정합 화강석 기단,옹벽,중정,담장,별채,일주문 상부 + 진입 계단
   boxes(o.plinth);
   stairs(cx - 2.3, cx + 2.3, 12.2, 1, 2.35, 1.85, 0.45, 0xd4cdc0);
   stairs(cx - 2.6, cx + 2.6, 4.2, -1, 1.85, 1.55, 0.45, 0xd4cdc0);
@@ -51,7 +51,7 @@ export function buildEunpyeongHanok(A) {
   A.koreanRoof(...V(cx, y2T + 0.58, mz), 15.2, 10.6, 3.35, o.ry, 0x2b3138, 0x5e3c26, 0x4f5862);
   A.koreanRoof(...V(cx + 6.6, 5.15, 5.5), 6.4, 7.2, 1.85, o.ry, 0x30363e, 0x6c452c, 0x4d5560);
 
-  // 3) 진관사 일주문 기둥·활주·석등 + 곡선 팔작 기와지붕 (중앙 4.4m 보행 통과 개방)
+  // 3) 진관사 일주문 기둥,활주,석등 + 곡선 팔작 기와지붕 (중앙 4.4m 보행 통과 개방)
   const gy = 2.35, gh = 4.35;
   for (const s of [-1, 1]) {
     const px = cx + s * 2.55, lx = cx + s * 3.85;

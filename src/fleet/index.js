@@ -1,4 +1,4 @@
-// 통합 차량 · 항공 플릿 & 낙하산 매니저 (T22)
+// 통합 차량, 항공 플릿 & 낙하산 매니저 (T22)
 import * as THREE from '../three-ns.js';
 import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from './specs.js';
 import * as FleetModels from './models.js';
@@ -47,7 +47,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     if (paraMesh.parent !== person) person.add(paraMesh);
     paraMesh.visible = paraOpen = true;
     st.vy = max(st.vy, -4.5);
-    onToast?.('🪂 낙하산 전개! (WASD 활공 · Space/P 접기)');
+    onToast?.('🪂 낙하산 전개! (WASD 활공, Space/P 접기)');
     return true;
   }
 

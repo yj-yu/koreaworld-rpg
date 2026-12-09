@@ -1,4 +1,4 @@
-// [A17] 창덕궁 돈화문 · 인정전 ([JS-DIET-8] 스펙 테이블·공용 col/boxes 활용)
+// [A17] 창덕궁 돈화문, 인정전 ([JS-DIET-8] 스펙 테이블,공용 col/boxes 활용)
 import { DONHWAMUN_SPEC, INJEONGJEON_SPEC, localFrame } from '../index.js';
 
 export function buildDonhwamun(A) {

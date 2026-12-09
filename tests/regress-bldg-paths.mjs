@@ -1,12 +1,12 @@
-// [B83] BLDG 메인 스레드 소품 경로 스모크 회귀 — 어떤 node 테스트도 로드하지 않던 모듈(A5ch 1번 목록)을 가짜 건물·가짜 streamer로 한 번씩 실행
-//   ① 배치 함수 직접 호출: rooftop(placeRooftop·placeRooftopSteps)·civic·wall-units·projecting-signs·alley-pots·sidewalk-boards·apt-numbers·street-poles
-//      → throw 없음 · 배열 비어 있지 않음 · 좌표(x·y·z)가 모두 유한수(NaN 배치도 잡음)
-//   ② 런타임 생성 층(A5ch 3번 '높음'): street-props-bundle의 createAllStreetProps로 8개 create* + build*Geometry를 가짜 scene·streamer·collider 위에서
+// [B83] BLDG 메인 스레드 소품 경로 스모크 회귀 — 어떤 node 테스트도 로드하지 않던 모듈(A5ch 1번 목록)을 가짜 건물,가짜 streamer로 한 번씩 실행
+//   ① 배치 함수 직접 호출: rooftop(placeRooftop,placeRooftopSteps),civic,wall-units,projecting-signs,alley-pots,sidewalk-boards,apt-numbers,street-poles
+//      → throw 없음, 배열 비어 있지 않음, 좌표(x*y,z)가 모두 유한수(NaN 배치도 잡음)
+//   ② 런타임 생성 층(A5ch 3번 '높음'): street-props-bundle의 createAllStreetProps로 8개 create* + build*Geometry를 가짜 scene,streamer,collider 위에서
 //      update 프레임을 돌려 각 레이어 items가 채워지는지, dispose가 throw 없이 끝나는지
-//   ③ [B84] src/props/rooftop-props.js 입면 소품(현관 17·대문 6·차양 5·캐노피 4·편의점 18 — C81b~C96 깊이 탐침·경사 보정·상가 띠 판정)을
-//      mock streamer(root 없음 / root·mats.shop 있음) 두 가지로 update → throw 없음 · 슬롯마다 배치 > 0 · 행렬·장애물 좌표 유한수
+//   ③ [B84] src/props/rooftop-props.js 입면 소품(현관 17,대문 6,차양 5,캐노피 4,편의점 18 — C81b~C96 깊이 탐침,경사 보정,상가 띠 판정)을
+//      mock streamer(root 없음 / root,mats.shop 있음) 두 가지로 update → throw 없음, 슬롯마다 배치 > 0, 행렬,장애물 좌표 유한수
 //   A5cf-1(A42 rnd 재수출이 rooftop-props.js 안 바인딩을 만들지 않던 오류, 1471db90)은 ①의 rooftop에서 ReferenceError로 실패한다.
-//   런타임 코드는 건드리지 않음(테스트만). 브라우저·WebGL·실제 청크 파일 불필요.
+//   런타임 코드는 건드리지 않음(테스트만). 브라우저,WebGL,실제 청크 파일 불필요.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
@@ -15,7 +15,7 @@ import { ChunkCollider } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
-// ── 가짜 청크(0,0): 큰길 c2 · 길 c4 · 골목 c5 · 세로 골목 c6, 그 옆에 아파트·빌라·상가·학교·교회·공공 건물 ──
+// ── 가짜 청크(0,0): 큰길 c2, 길 c4, 골목 c5, 세로 골목 c6, 그 옆에 아파트,빌라,상가,학교,교회,공공 건물 ──
 const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];
 const roads = [
   { c: 2, w: 20, pts: [10, 100, 490, 100] },
@@ -24,16 +24,16 @@ const roads = [
   { c: 6, w: 4, pts: [250, 110, 250, 390] },
 ];
 const buildings = [
-  // 큰길(z = 100) 북쪽 상가(k=3) — 상가 띠·돌출 간판·입간판·실외기
+  // 큰길(z = 100) 북쪽 상가(k=3) — 상가 띠,돌출 간판,입간판,실외기
   ...[20, 45, 70, 95, 120].map(x => ({ h: 14, k: 3, flags: 0, pts: rect(x, 113, 20, 14) })),
-  // 큰길 남쪽 아파트 판상(k=1) — 남향·북향 장변(캐노피·주차선·단지 놀이터·동 번호)
+  // 큰길 남쪽 아파트 판상(k=1) — 남향,북향 장변(캐노피,주차선,단지 놀이터,동 번호)
   { h: 45, k: 1, flags: 0, pts: rect(150, 40, 60, 14) },
-  // 길(z = 250) 남쪽 학교(k=4) — 캐노피·담·시계·교문, 운동장은 아래 manifest.playgrounds
+  // 길(z = 250) 남쪽 학교(k=4) — 캐노피,담,시계,교문, 운동장은 아래 manifest.playgrounds
   { h: 16, k: 4, flags: 0, pts: rect(300, 200, 70, 18) },
-  // 길(z = 250) 북쪽 공공(k=7) — 캐노피·게양대 · 교회(k=5) — 첨탑
+  // 길(z = 250) 북쪽 공공(k=7) — 캐노피,게양대, 교회(k=5) — 첨탑
   { h: 18, k: 7, flags: 0, pts: rect(300, 262, 40, 20) },
   { h: 12, k: 5, flags: 0, pts: rect(360, 262, 18, 14) },
-  // 골목(z = 400)·세로 골목 양옆 빌라(k=2) — 화분·대야·옥상 소품
+  // 골목(z = 400),세로 골목 양옆 빌라(k=2) — 화분,대야,옥상 소품
   ...[20, 40, 60, 80, 100, 130, 160].map(x => ({ h: 10, k: 2, flags: 0, pts: rect(x, 405, 16, 12) })),
   ...[20, 40, 60, 80, 100, 130, 160].map(x => ({ h: 10, k: 2, flags: 0, pts: rect(x, 383, 16, 12) })),
   ...[150, 180, 210, 240, 270].map(z => ({ h: 9, k: 2, flags: 0, pts: rect(254, z, 12, 16) })),
@@ -42,7 +42,7 @@ const buildings = [
 const H = () => 0;
 // [B84] 북촌 범위(rooftop-props inBuk: x −1200~1700, z −2500~−450) 청크(0,−2)의 낮은 다세대(h < 8) — 한옥 대문(slot 6) 경로
 const bukRoads = [{ c: 5, w: 6, pts: [10, -750, 490, -750] }];
-// [B84] 입면 소품 청크(1,0): 길에서 8m 물러선 중층(h 14 — 캐노피 4·차양 5)·고층(h 40 — 길 c4 옆 줄에서 캐노피 4·편의점 18), x마다 해시(hv)가 달라 슬롯이 갈림
+// [B84] 입면 소품 청크(1,0): 길에서 8m 물러선 중층(h 14 — 캐노피 4,차양 5),고층(h 40 — 길 c4 옆 줄에서 캐노피 4,편의점 18), x마다 해시(hv)가 달라 슬롯이 갈림
 const facRoads = [{ c: 2, w: 20, pts: [510, 100, 990, 100] }, { c: 4, w: 10, pts: [510, 300, 990, 300] }];
 const facBuildings = [520, 555, 590, 625, 660, 695, 730, 765, 800, 835, 870, 905, 940].flatMap((x, i) => [{ h: 14, k: 3, flags: 0, pts: rect(x, 118, 30, 16) }, { h: 40, k: 1, flags: 0, pts: rect(x + (i % 3) * 2, 175, 30, 16) }, { h: [12, 22, 40][i % 3], k: 3, flags: 0, pts: rect(x, 313, 30, 14) }]);
 const bukBuildings = [20, 40, 60, 80, 100, 120, 140, 160, 180, 200].flatMap(x => [{ h: 6, k: 2, flags: 0, pts: rect(x, -743, 16, 12) }, { h: 7, k: 2, flags: 0, pts: rect(x + 3, -771, 14, 14) }]);
@@ -89,7 +89,7 @@ const mods = {
   apt: await import('../src/apt-numbers.js'), poles: await import('../src/street-poles.js'),
 };
 
-// ── ① 배치 함수 직접 호출(공용부 near()와 같은 입력: 이웃 목록·건물 격자·길 색인) ──
+// ── ① 배치 함수 직접 호출(공용부 near()와 같은 입력: 이웃 목록,건물 격자,길 색인) ──
 const coll = new ChunkCollider();
 coll.setChunk('0,0', built.coll);
 const own = built.roadSegs, blds = built.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => coll.quads(b));
@@ -121,7 +121,7 @@ for (const [k, f] of Object.entries(calls)) {
 }
 assert.deepEqual(errors, [], 'placement functions');
 
-// ── ② 런타임 생성 층: 가짜 scene·streamer(root·mats·roadWaysAround·hasTerrainAt)·collider로 8개 레이어를 update ──
+// ── ② 런타임 생성 층: 가짜 scene,streamer(root,mats,roadWaysAround,hasTerrainAt),collider로 8개 레이어를 update ──
 const { createAllStreetProps } = await import('../src/street-props-bundle.js');
 const mats = { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() };
 const group = new THREE.Group();
@@ -152,11 +152,11 @@ assert.equal(scene.children.length, 0, 'dispose removes every mesh');
 
 // ── ③ [B84] src/props/rooftop-props.js 입면 소품: 가짜 collider(두 청크) + streamer 두 가지(root 없음 / 있음) ──
 const facade = await import('../src/props/rooftop-props.js');
-// 지면 기복 ±0.25m — C92~C94 경사 보정(6점 최고·최저 바닥)이 평지와 다른 값으로 돌게(워커 청크는 평지로 빌드해 건물 높이 h = 지붕 − 지면이 거의 그대로)
+// 지면 기복 ±0.25m — C92~C94 경사 보정(6점 최고,최저 바닥)이 평지와 다른 값으로 돌게(워커 청크는 평지로 빌드해 건물 높이 h = 지붕 − 지면이 거의 그대로)
 const HS = (x, z) => 0.15 * Math.sin(x / 5) + 0.1 * Math.cos(z / 4);
 const SLOTS = { 4: 'building-glass-canopy', 5: 'commercial-awning', 6: 'hanok-gate', 17: 'villa-stair-entry', 18: 'seoul-convenience-front' };
 const ways = [...own, ...buk.roadSegs, ...fac.roadSegs];
-// streamer.js roadSegsAround와 같은 식(길 → 구간, 등급·상자 거름)
+// streamer.js roadSegsAround와 같은 식(길 → 구간, 등급,상자 거름)
 const roadSegsAround = (x, z, maxR = 80, maxCls = 5) => ways.filter(s => s.c <= maxCls).flatMap(s => s.pts.slice(1).map((b, i) => [s.pts[i], b]).filter(([[ax, az], [bx, bz]]) => !(Math.min(ax, bx) > x + maxR || Math.max(ax, bx) < x - maxR || Math.min(az, bz) > z + maxR || Math.max(az, bz) < z - maxR)).map(([[ax, az], [bx, bz]]) => ({ c: s.c, w: s.w, ax, az, bx, bz })));
 const fColl = new ChunkCollider();
 fColl.setChunk('0,0', built.coll);
@@ -198,9 +198,9 @@ try {
   globalThis.fetch = loadFetch;
 }
 
-// ── ④ [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행 → rooftop-props FILES 슬롯 put): bake 빈 파일 / 행 있음 / 받기 실패 세 번 돌려
+// ── ④ [BLDG-A48,A50] 빌드 단계 배치(chunks/bake.json 행 → rooftop-props FILES 슬롯 put): bake 빈 파일 / 행 있음 / 받기 실패 세 번 돌려
 //   [A50] 행은 부팅 manifest가 아니라 별도 파일(fetch) — 실패하면 조용히 무시하고 기존 배치 그대로
-//   기존 슬롯 행렬·장애물 그대로(bake는 rebuild 끝에 덧붙음) · 반경 400m 안 행만 · 행렬 = RotationY(yaw)·Scale·위치(행 값) · 장애물 슬롯(11 소화전)은 장애물도 추가
+//   기존 슬롯 행렬,장애물 그대로(bake는 rebuild 끝에 덧붙음), 반경 400m 안 행만, 행렬 = RotationY(yaw),Scale,위치(행 값), 장애물 슬롯(11 소화전)은 장애물도 추가
 //   [BLDG-A51] 런타임은 행 있는 1km 타일 키 목록(chunks/bake-tiles.json) → 400m가 걸치는 타일 bake_{tx}_{tz}.json만 받음(비동기 — 도착 뒤 update 한 번 더). 아래 픽스처가 bakeRows를 타일로 나눠 줌
 //   [A51] 4번째 행: 받은 타일(0_0) 안이지만 400m 밖(650m) — 반경 판정이 타일 안에서도 도는지
 const bakeRows = [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2], [14, 1300, 0, 240, 0], [14, 900, 0, 240, 0]];
@@ -224,7 +224,7 @@ try {
   const warn = console.warn; console.warn = () => {};
   const a = await bakeRun(null), b = await bakeRun(bakeRows), f = await bakeRun('fail'), m4 = new THREE.Matrix4();
   console.warn = warn;
-  assert.deepEqual(f, a, 'A50·A51: bake tile fetch failure is ignored (same as empty — existing placements and obstacles unchanged)');
+  assert.deepEqual(f, a, 'A50,A51: bake tile fetch failure is ignored (same as empty — existing placements and obstacles unchanged)');
   const want = r => Array.from(m4.makeRotationY(r[4]).scale(new THREE.Vector3(r[5] ?? 1, r[6] ?? 1, r[7] ?? 1)).setPosition(r[1], r[2], r[3]).elements, v => Math.fround(v));
   for (const [name, arr] of Object.entries(a.mats)) {
     const extra = { 'park-pavilion': [bakeRows[0]], 'seoul-hydrant': [bakeRows[1]] }[name] || [];
