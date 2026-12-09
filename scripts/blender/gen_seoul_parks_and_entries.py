@@ -12,6 +12,7 @@ Blender (x, y, z) -> Three.js (x, z, -y)):
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
   blender --background --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-rafters
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-tile-ends
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
@@ -294,7 +295,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illus
 
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
-def build_park_pavilion(exposed_rafters=False):
+def build_park_pavilion(exposed_rafters=False, tile_ends=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -447,6 +448,8 @@ def build_park_pavilion(exposed_rafters=False):
                 (rx * 0.24, ry * 0.24, 4.02),
             ]
             add_part(bm, cmap, make_roof_ridge_rib(rib_pts, hw=0.044, rh=0.056), GIWA_RIDGE, smooth=True)
+        if tile_ends:
+            add_pavilion_tile_ends(bm, cmap, a0, a1, roof_tiers[0])
 
     # 6) Carved Rooftop Lotus Finial (절병통, z = 4.00 .. 4.46m)
     add_part(bm, cmap, make_cyl(0.30, 0.24, 0.10, 6, (0, 0, 4.04), cap_bot=False), GIWA_RIDGE)
@@ -454,7 +457,27 @@ def build_park_pavilion(exposed_rafters=False):
     add_part(bm, cmap, make_cyl(0.19, 0.05, 0.20, 6, (0, 0, 4.34), cap_bot=False), FINIAL_STN, smooth=True)
 
     filename = "park-pavilion-illustrative-rafters.glb" if exposed_rafters else "park-pavilion.glb"
-    return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06, illustrative=exposed_rafters)
+    if tile_ends:
+        filename = "park-pavilion-illustrative-tile-ends.glb"
+    return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
+                               illustrative=exposed_rafters or tile_ends)
+
+
+def add_pavilion_tile_ends(bm, cmap, a0, a1, eave):
+    radius, height, lift = eave
+    start = Vector((math.cos(a0), math.sin(a0), 0)) * radius
+    end = Vector((math.cos(a1), math.sin(a1), 0)) * radius
+    outward = (start + end).normalized()
+    rotation = outward.to_track_quat("Z", "Y").to_matrix()
+    # The backs seat into the roof and fascia. Tile centers follow the
+    # upturned eave and line up with both existing ribs at thirds of each bay.
+    for index in range(1, 9):
+        fraction = index / 9
+        center = start.lerp(end, fraction) - outward * 0.026
+        center.z = height + lift * abs(2 * fraction - 1) + 0.014
+        clay = (0.25, 0.245, 0.238) if index in (3, 6) else (0.22, 0.218, 0.214)
+        add_part(bm, cmap, make_cyl(0.070, 0.058, 0.104, 8, center, rot=rotation,
+                                   cap_bot=False), clay)
 
 
 def add_pavilion_rafter_tails(bm, cmap, soffit):
@@ -728,9 +751,12 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if args == ["--illustrative-rafters"]:
         build_park_pavilion(exposed_rafters=True)
+    elif args == ["--illustrative-tile-ends"]:
+        build_park_pavilion(exposed_rafters=True, tile_ends=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
         main()
     else:
-        raise SystemExit("Expected --illustrative-rafters, --illustrative-villa-canopy or no arguments")
+        raise SystemExit("Expected --illustrative-rafters, --illustrative-tile-ends, "
+                         "--illustrative-villa-canopy or no arguments")
