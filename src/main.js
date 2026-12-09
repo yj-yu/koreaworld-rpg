@@ -27,7 +27,8 @@ renderer.toneMappingExposure = 0.56;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 24000);
+const CAMERA_NEAR = 0.3;
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, CAMERA_NEAR, 24000);
 const zeroHitch = createZeroHitch({ renderer, scene, camera });
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -824,6 +825,11 @@ function updateSunShadow(tx, ty, tz) {
 }
 
 function updateCameraFog(heightAboveGround) {
+  const near = streamer?.archNear(camera, CAMERA_NEAR) ?? CAMERA_NEAR;
+  if (camera.near !== near) {
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
   const alt = Math.max(0, heightAboveGround);
   scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5;
   scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;

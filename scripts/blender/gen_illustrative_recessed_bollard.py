@@ -19,10 +19,11 @@ FILENAME = "seoul-bollard-illustrative-recessed.glb"
 # in close views.
 SIDES = 20
 SLEEVE = (0.24, 0.25, 0.26)
-DUSTED_SLEEVE = (0.34, 0.33, 0.31)
+# Keep surface wear close to the dark gray of the molded sleeve.
+DUSTED_SLEEVE = (0.28, 0.28, 0.27)
 DUST_BASE_HEIGHT = 0.047
 DUST_FADE_HEIGHT = 0.19
-RUB_TINT = (0.38, 0.38, 0.37)
+RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)

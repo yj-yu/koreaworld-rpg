@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 398373,
+    "records": 398372,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11280396
+    "bytes": 11280368
   },
   "safetyAudit": {
     "checked": 351364,
