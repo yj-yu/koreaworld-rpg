@@ -2,6 +2,7 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_trail_sign.py
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -20,7 +21,9 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-trail-sign-illustrative-recessed.glb"
+RIMMED_FILENAME = "park-trail-sign-illustrative-retaining-rim.glb"
 METAL = (0.24, 0.27, 0.25)
+RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
 HEADER = (0.17, 0.35, 0.27)
 PAPER = (0.84, 0.84, 0.74)
@@ -92,7 +95,29 @@ def add_map(mesh, colors, side):
     field(-0.161, -0.058, 0.941, 0.953, 0.031, TRAIL)
 
 
+def make_retaining_rim(side):
+    rim = bmesh.new()
+    # The outer edge seats into the timber opening. The inner return
+    # overlaps the printed panel by 10 mm while clearing the graphics.
+    rings = []
+    for inset, depth in ((-0.001, 0.028), (-0.001, 0.035), (0.001, 0.037),
+                         (0.008, 0.037), (0.010, 0.035), (0.010, 0.028)):
+        x = 0.264 - inset
+        bottom, top = 0.907 + inset, 1.395 - inset
+        rings.append([rim.verts.new((px, side * depth, z))
+                      for px, z in ((-x, bottom), (x, bottom), (x, top), (-x, top))])
+    for outer, inner in zip(rings, rings[1:] + rings[:1]):
+        for corner in range(4):
+            following = (corner + 1) % 4
+            rim.faces.new((outer[corner], outer[following], inner[following], inner[corner]))
+    bmesh.ops.recalc_face_normals(rim, faces=list(rim.faces))
+    return rim
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--retaining-rim", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -108,8 +133,11 @@ def main():
     add_part(mesh, colors, make_box(0.528, 0.058, 0.488, (0, 0, 1.151)), METAL)
     for side in (-1, 1):
         add_map(mesh, colors, side)
+        if args.retaining_rim:
+            add_part(mesh, colors, make_retaining_rim(side), RIM)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.81, metallic=0.0,
+    filename = RIMMED_FILENAME if args.retaining_rim else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True)
 
 
