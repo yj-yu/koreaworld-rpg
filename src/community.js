@@ -95,13 +95,8 @@ export function createCommunityManager({ manifest, st, streamer, map, teleport, 
       const [x, z] = xz(d.lat ?? d.origin[1], d.lon ?? d.origin[0]);
       setOpen(false); teleport(x, z, `🤝 ${d.name}`, d.lat, d.lon);
     } else if (id === 'oss-gh') {
-      const u = new URL(`${REPO}/issues/new`);
-      u.searchParams.set('template', 'world_contribution.yml');
-      u.searchParams.set('title', `[월드기여] ${d.region} — ${d.name}`);
-      u.searchParams.set('region', d.region);
-      u.searchParams.set('coords', `${lat}, ${lon}`);
-      u.searchParams.set('payload', txt);
-      window.open(u.toString(), '_blank', 'noopener');
+      const q = new URLSearchParams({ template: 'world_contribution.yml', title: `[월드기여] ${d.region} — ${d.name}`, region: d.region, coords: `${lat}, ${lon}`, payload: txt });
+      window.open(`${REPO}/issues/new?${q}`, '_blank', 'noopener');
     }
   };
 
