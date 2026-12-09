@@ -8,9 +8,7 @@ const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin
 const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
-const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
 const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
-const PAV_PTS = [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]];
 const SHADE_PTS = [[0, 0], [1.65, 0], [-1.65, 0], [0, 1.65], [0, -1.65]];
 // Local GLB coordinates: center X/Z, half width/depth and top height (Blender generators).
 const OBSTACLES = {
@@ -54,7 +52,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const bAnc = [], subXY = [], parks = [], hanParks = [];
+  const subXY = [];
 
   const uN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
@@ -101,10 +99,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     }, () => {})),
     // [BLDG-A50] 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?] — 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl — rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
     getJ(assetUrl('chunks/bake.json'), r => bk.push(r)),
-    getJ('data/subway-stations.json', s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); }),
-    getJ('data/ddareungi-parks.json', ([la, lo]) => bAnc.push([toX(lo), toZ(la), 1])),
-    getJ('data/seoul-parks.json', k => parks.push([toX(k.c[1]), toZ(k.c[0]), k.p.map(([la, lo, y]) => [toX(lo), toZ(la), y]), k.b.map(([la, lo, y]) => [toX(lo), toZ(la), y])])),
-    getJ('data/hanriver-parks.json', k => hanParks.push([toX(k.c[1]), toZ(k.c[0]), [k.r, k.g, k.k].map(a => a.map(([la, lo, y]) => [toX(lo), toZ(la), y]))])),
+    getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
   ]).then(() => { ready = !disposed; lastC = -1; });
 
   const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
@@ -157,7 +152,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       return hi - lo <= lim ? (useHi ? hi : lo) : null;
     };
 
-    const gantries = [], chevs = [], rails = [], bikes = [], fences = [], hyds = [], grates = [], gates = [], avoid = [];
+    // [BLDG-C103] 따릉이 대여소(13)·공원(14·15)·한강공원(28~30) 배치는 빌드 단계로(scripts/bake-bike-parks.mjs → chunks/bake.json 행). 대여소 자리는 아래 소품들의 far(bikes) 간격 판정에 그대로 씀(옛 런타임 R06 결과와 같은 자리)
+    const gantries = [], chevs = [], rails = [], bikes = bk.filter(r => r[0] == 13).map(r => [r[1], r[3]]), fences = [], hyds = [], grates = [], gates = [], avoid = [];
     const addIM = im => {
       if (!im?.isInstancedMesh) return;
       for (let a = im.instanceMatrix.array, i = 0; i < im.count; i++) {
@@ -168,36 +164,6 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     addIM(scene.getObjectByName('bus-stops'));
     scene.getObjectByName('seoul-metro-network')?.children.forEach(addIM);
     const far = (arr, x, z, r) => !arr.some(([a, b]) => d2(a, b, x, z) < r * r);
-    const bikePts = (cx, cz, tx, tz, nx, nz) => [-2.55, 0, 2.55].flatMap(u => [-.68, 1.02].map(v => [cx + tx * u - nx * v, cz + tz * u - nz * v]));
-
-    // R06: 따릉이 대여소 (지하철역 출구 + 공원 진입로 보도 스냅)
-    if (meshes[13]) for (const [ax, az, isPark] of bAnc) {
-      if (d2(ax, az, px, pz) > 102400 || !far(bikes, ax, az, 36)) continue;
-      const near = allSegs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < 95).sort((a, b) => a[0] - b[0]);
-      let ok = 0;
-      for (let ni = 0; ni < Mmin(14, near.length) && !ok; ni++) {
-        const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Mhypot(dx, dz);
-        if (L < 6) continue;
-        const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0;
-        for (const sd of [1, -1]) {
-          const nx = tz * sd, nz = -tx * sd;
-          for (const ex of [1.85, 2.35, 1.45, 2.95]) {
-            for (const al of SLIDE) {
-              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-              if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, 36)) continue;
-              const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
-              if (y0 != null) { put(13, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
-            }
-            if (ok) break;
-          }
-          if (ok) break;
-        }
-      }
-      if (!ok && isPark) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
-        const a = k * .7854, cx = ax + Mcos(a) * r, cz = az + Msin(a) * r, y0 = spanH(bikePts(cx, cz, 1, 0, 0, -1), .32, .45);
-        if (y0 != null && far(avoid, cx, cz, 9.5)) { put(13, cx, y0, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
-      }
-    }
 
     // Track B + R13: 지하철역 폴사인(20)·환풍구(25)·자전거거치대(22) + 교차로 그늘막(21)·신호제어함(26)
     const totems = [], shades = [], racks = [], lockers = [], planters = [], vents = [], sboxes = [], posts = [];
@@ -276,38 +242,6 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .38, .3), .45, .38);
             if (y0 != null) { put(26, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx * s1, -nz * s1)); sboxes.push([cx, cz]); avoid.push([cx, cz]); bHit = 1; break; }
           }
-        }
-      }
-    }
-
-    // R05: 서울 6대 주요 공원 조경 소품 (육각정 정자 + 목재 벤치·청동 공원등·안내판)
-    for (const [cx, cz, pavs, benches] of parks) {
-      if (d2(cx, cz, px, pz) > 360000) continue;
-      if (meshes[14]) for (const [x, z, yaw] of pavs) {
-        if (d2(x, z, px, pz) > 202500) continue;
-        const y0 = spanH(PAV_PTS.map(([u, v]) => [x + u, z + v]), 1.5, .75);
-        if (y0 != null) put(14, x, y0, z, yaw);
-      }
-      if (meshes[15]) for (const [x, z, yaw] of benches) {
-        if (d2(x, z, px, pz) > 202500) continue;
-        const c = Mcos(yaw), s = Msin(yaw);
-        const y0 = spanH([[x, z], [x + c * 1.5, z - s * 1.5], [x - c * 1.5, z + s * 1.5]], 1.0, .55);
-        if (y0 != null) put(15, x, y0, z, yaw);
-      }
-    }
-
-    // R14: 한강공원 수변 소품 (안전난간·그늘막 파고라·라면 매점)
-    const HR = [[28, 2.4, .3], [29, 2.1, 1.6], [30, 2.4, 1.4]];
-    for (const [cx, cz, grp] of hanParks) {
-      if (d2(cx, cz, px, pz) > 810000) continue;
-      for (let gi = 0; gi < 3; gi++) {
-        const [sl, hw, hd] = HR[gi];
-        if (!meshes[sl]) continue;
-        for (const [x, z, yaw] of grp[gi]) {
-          if (d2(x, z, px, pz) > 302500) continue;
-          const c = Mcos(yaw), s = Msin(yaw);
-          const y0 = spanH([[x, z], ...rPts(x, z, c, -s, s, c, hw, hd)], .8, .65);
-          if (y0 != null) put(sl, x, y0, z, yaw);
         }
       }
     }

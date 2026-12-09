@@ -34,17 +34,10 @@ let props, pending;
 try {
   console.warn = (...args) => warnings.push(args);
   globalThis.fetch = async path => {
-    if (path === 'data/ddareungi-parks.json') return new Response('{ invalid JSON');
-    if (path === 'data/seoul-parks.json') {
-      const { lat, lon, kz } = manifest.origin;
-      const center = [lat - 60 / kz, lon];
-      return Response.json([{ c: center, p: [], b: [[...center, 0]] }]);
-    }
-    if (path === 'data/hanriver-parks.json') {
-      const { lat, lon, kx, kz } = manifest.origin;
-      const pt = (x, z, yaw = 0) => [lat - z / kz, lon + x / kx, yaw];
-      return Response.json([{ id: 'test-han', name: '테스트 한강공원', c: [lat + 60 / kz, lon], r: [pt(-20, -60)], g: [pt(0, -60)], k: [pt(20, -60)] }]);
-    }
+    // [BLDG-C103] 공원 벤치(15)·한강공원 난간·파고라·매점(28~30)은 빌드 단계 배치(scripts/bake-bike-parks.mjs) — 옛 데이터 목(seoul-parks·hanriver-parks)과 같은 자리를 bake 행으로
+    // [BLDG-C103] 깨진 JSON 격리(경고 1건) 경로: 옛 ddareungi-parks.json 로드가 런타임에서 빠져, 런타임이 계속 받는 subway-stations.json으로 같은 실패를 줌
+    if (path === 'data/subway-stations.json') return new Response('{ invalid JSON');
+    if (path.endsWith('chunks/bake.json')) return Response.json([[15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0]]);
     if (path.endsWith('.glb')) {
       const data = await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url));
       return new Response(data);

@@ -507,9 +507,10 @@ function buildChunkMesh(buf, lod, skip) {
       const sideWall = pw || slabW > 0 && abs(dx * ax + dz * az) / L < 0.5 && L <= slabW * 1.25; // [BLDG-C77b] 맞벽(2m, C76b) + 좁은 측면 중 이웃 4m 이내도 무창 — X29 좁은 측면(2~6m)의 약한 축소를 '적용 범위 4m'로(6m 전체·절반 창 덧판은 바이트로 보류). 4m만 보면 얇은 이웃을 지나쳐 C76b 맞벽 0.5~1.7%를 잃어 2·4m 둘 다 검사. 도로 낀 면(k=2의 0.3~1.3%)은 조건 생략(절차적 추정) // [BLDG-C76] 면 역할: 주택·다세대(k=2) 면 25·75% 지점 바깥 2m가 둘 다 이웃 건물 안 = 맞벽(이웃 벽 2m 이내) 옆면 → 무창 측벽 경로 재사용(창 텍셀 0.06·톤 0.94·창 수 제외). 기준은 ai-cx1 X29(475만 변, 25·50·75% 중 2점 이상 ≤2m = 맞벽 후보 k=2 20.1%)의 2점 근사 — 이격 거리·창 유무는 절차적 추정, 정면·뒷면은 그대로
       const sw = sideWall ? 0.94 : 1; // 무창 측벽은 벽색보다 약간 어둡게 (평면 단색 판 구분)
       const [r0, g0, b0] = mul(wc, shade * sw);
-      const uLo = palaceGate || sideWall ? 0.06 : u0, uHi = palaceGate || sideWall ? 0.06 : u1;
+      // [BLDG-C105] 절차적 추정: 벽돌색 무창 측벽(셰이더 wArch 4 판정과 같은 (r − b)/합 ≥ 1/8)은 u를 −0.06 → 0.06으로 변하게 — 셰이더 입면 분기(fwidth(u) > 0)에 들어가 월드 좌표 벽돌 줄눈이 그려짐, fract(u)가 0.07 ~ 0.93 밖이라 유리는 안 생김(맞벽·좁은 측면 민무늬 갈색)
+      const uLo = palaceGate || sideWall ? sideWall && r0 - b0 > (r0 + g0 + b0) / 8 ? -.06 : 0.06 : u0, uHi = palaceGate || sideWall ? 0.06 : u1;
       // Interpolate the terrain baseline along the facade edge.
-      const [gi, gj] = W == wallB ? [heightAt(xi, zi), heightAt(xj, zj)] : [0, 0];
+      const [gi, gj] = W == wallB ? [heightAt(xi, zi), heightAt(xj, zj)] : [0, 0], gL = min(gi, gj) || gc; // [BLDG-C100] 면 낮은 끝 지면(유리 면 0 → gc): 필로티 보 밑
       // [T30] Near LOD 기본 건물: 상단 0.9m 무창 난간 띠(코핑) + 지면 접촉 음영 행 (정점색·추가 DC 0)
       const aoY = gc + AO_H;
       const ao = detailFacade && lo == base && aoY < facadeTop - 0.5;
@@ -520,7 +521,8 @@ function buildChunkMesh(buf, lod, skip) {
       const Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const y = pil ? gc + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY; // [B36] 보 밑 = max(지면+2.6m, 1층 유리 위끝 v 0.77) — 층고 3.38m 넘는 면에서 보 아래 유리 띠가 드러나던 것(A5ao nit 2) 방지 · // [B35] 필로티 면은 위 외벽을 지면+2.6m부터(그 0.6m가 빈 칸 위 보 — 외벽 텍스처 v 0.81~1 = 창 위 벽, 유리 없음)
+        // [BLDG-C100] 필로티 보 밑 = 면 낮은 끝 지면 gL + max(2.6m, 1층 유리 위끝) — 옛 동 중심 gc 기준은 경사지 골목 쪽에 6m 높이 검은 후퇴면(중구 c_4_3 #253, gpu-a survey1)
+        const y = pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY; // [B36] 보 밑 = max(지면+2.6m, 1층 유리 위끝 v 0.77) — 층고 3.38m 넘는 면에서 보 아래 유리 띠가 드러나던 것(A5ao nit 2) 방지 · // [B35] 필로티 면은 위 외벽을 지면+2.6m부터(그 0.6m가 빈 칸 위 보 — 외벽 텍스처 v 0.81~1 = 창 위 벽, 유리 없음)
         A2 = wv(0, y);
         B2 = wv(1, y);
         if (pil) {
