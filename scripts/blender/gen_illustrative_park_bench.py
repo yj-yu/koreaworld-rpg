@@ -39,6 +39,7 @@ FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
 SOCKET_FLOOR = (0.15, 0.15, 0.15)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
+WASHER = (0.34, 0.35, 0.35)
 
 
 def add_rail(mesh, colors, start, end, width):
@@ -126,7 +127,7 @@ def add_seat_fastener(mesh, colors, x, y, surface_z):
         colors[mesh.verts[index]] = SOCKET_FLOOR
 
 
-def add_back_fastener(mesh, colors, slat_center, rotation, x):
+def add_back_fastener(mesh, colors, slat_center, rotation, x, *, seat_washer):
     head = bmesh.new()
     bmesh.ops.create_cone(head, cap_ends=True, segments=8,
                           radius1=0.0085, radius2=0.0065, depth=0.004)
@@ -140,8 +141,17 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
 
     # Align the rear cap nut with the front head. The post's rear face
     # is about 49 mm behind the slat center along this axis.
-    rear_center = Vector(slat_center) + rotation @ Vector((x, 0.0515, 0))
     rear_orientation = rotation @ Matrix.Rotation(-math.pi / 2, 3, 'X')
+    rear_offset = 0.0515
+    if seat_washer:
+        # The washer straddles the post face and its center is hidden by
+        # the cap nut. Embed the open nut base 1 mm into the washer.
+        washer_center = Vector(slat_center) + rotation @ Vector((x, 0.050, 0))
+        washer = make_cyl(0.016, 0.016, 0.004, 12, washer_center,
+                          rot=rear_orientation, cap_bot=False)
+        add_part(mesh, colors, washer, WASHER)
+        rear_offset = 0.055
+    rear_center = Vector(slat_center) + rotation @ Vector((x, rear_offset, 0))
     nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
                    rot=rear_orientation, cap_bot=False)
     add_part(mesh, colors, nut, ANCHOR_HEAD)
@@ -262,7 +272,8 @@ def main():
         add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation,
                  chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
-            add_back_fastener(mesh, colors, center, back_rotation, x)
+            add_back_fastener(mesh, colors, center, back_rotation, x,
+                              seat_washer=args.armrest_caps)
 
     export_bench(mesh, colors, CAPPED_FILENAME if args.armrest_caps else FILENAME)
 
