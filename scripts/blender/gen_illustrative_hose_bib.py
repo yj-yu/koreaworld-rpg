@@ -17,6 +17,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "seoul-hose-bib-illustrative.glb"
 BRASS = (0.62, 0.45, 0.27)
 HANDLE = (0.39, 0.17, 0.14)
+FASTENER = (0.37, 0.38, 0.37)
 AXIS_Y = -0.080
 SIDES = 16
 
@@ -48,6 +49,14 @@ def main():
     stem = make_cyl(0.008, 0.008, 0.020, 8, (0, AXIS_Y, 0.035))
     for part in (flange, inlet, body, nut, stem):
         add_part(mesh, colors, part, BRASS)
+
+    # Set each chamfered head into the flange face at y = -0.008.
+    # The pair straddles the inlet without widening the mounting plate.
+    for x in (-0.023, 0.023):
+        seat = make_cyl(0.0063, 0.0063, 0.002, 12, (x, -0.008, 0), wall_axis)
+        head = make_cyl(0.0052, 0.0043, 0.003, 6, (x, -0.010, 0), wall_axis)
+        add_part(mesh, colors, seat, FASTENER)
+        add_part(mesh, colors, head, FASTENER)
 
     # The casting closes the recess above this sleeve. Narrow exterior ribs
     # suggest a hose coupling at game scale.
