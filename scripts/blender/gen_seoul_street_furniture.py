@@ -23,6 +23,7 @@ Usage:
 """
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
@@ -261,7 +262,7 @@ def make_saddle(pos, rbm):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35):
+def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, illustrative=False):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -276,6 +277,9 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35):
     mesh.materials.append(mat)
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
+    if illustrative:
+        obj["illustrative"] = True
+        obj["placement"] = "unplaced"
 
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
@@ -294,6 +298,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35):
         export_materials='EXPORT',
         export_lights=False,
         export_cameras=False,
+        export_extras=illustrative,
     )
 
     tris = sum(len(p.vertices) - 2 for p in mesh.polygons)
@@ -350,7 +355,26 @@ def build_seoul_bollard_fence():
 
 
 # ── 2. Korean Curbside Fire Hydrant (한국형 지상식 소화전) ──────────────────────
-def build_seoul_hydrant():
+def make_curved_bonnet():
+    # Estimated casting profile in meters. Keep the shoulder and nut interfaces.
+    profile = ((0.116, 0.720), (0.111, 0.743), (0.093, 0.775),
+               (0.064, 0.811), (0.038, 0.832))
+    segments = 8
+    bonnet = bmesh.new()
+    rings = [
+        [bonnet.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
+         for angle in (math.tau * i / segments for i in range(segments))]
+        for radius, height in profile
+    ]
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(segments):
+            j = (i + 1) % segments
+            bonnet.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    bonnet.faces.new(rings[-1])
+    return bonnet
+
+
+def build_seoul_hydrant(*, curved_bonnet=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -404,11 +428,16 @@ def build_seoul_hydrant():
     add_part(bm, cmap, make_box(0.032, 0.024, 0.032, (0.0, -0.212, 0.50)), AGED_BRASS)
 
     # Domed bonnet cap (2-tier) + authentic satin aged-brass pentagonal operating nut (z = 0.72 .. 0.89m)
-    add_part(bm, cmap, make_cyl(0.116, 0.076, 0.068, 8, (0.0, 0.0, 0.754), cap_bot=False), CRIMSON, smooth=True)
-    add_part(bm, cmap, make_cyl(0.076, 0.038, 0.044, 8, (0.0, 0.0, 0.810), cap_bot=False), CRIMSON_DK, smooth=True)
+    if curved_bonnet:
+        add_part(bm, cmap, make_curved_bonnet(), CRIMSON, smooth=True)
+    else:
+        add_part(bm, cmap, make_cyl(0.116, 0.076, 0.068, 8, (0.0, 0.0, 0.754), cap_bot=False), CRIMSON, smooth=True)
+        add_part(bm, cmap, make_cyl(0.076, 0.038, 0.044, 8, (0.0, 0.0, 0.810), cap_bot=False), CRIMSON_DK, smooth=True)
     add_part(bm, cmap, make_cyl(0.033, 0.029, 0.054, 5, (0.0, 0.0, 0.858), cap_bot=False), AGED_BRASS, smooth=False)
 
-    return finalize_and_export("seoul-hydrant.glb", bm, cmap, roughness=0.40, metallic=0.38)
+    filename = "seoul-hydrant-illustrative-curved-bonnet.glb" if curved_bonnet else "seoul-hydrant.glb"
+    return finalize_and_export(filename, bm, cmap, roughness=0.40, metallic=0.38,
+                               illustrative=curved_bonnet)
 
 
 # ── 3. Seoul Cast-Iron & Granite Street-Tree Grate (가로수 보호판) ──────────────
@@ -582,6 +611,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-curved-bonnet" in sys.argv:
+        build_seoul_hydrant(curved_bonnet=True)
+        return
     build_seoul_bollard_fence()
     build_seoul_hydrant()
     build_seoul_tree_grate()

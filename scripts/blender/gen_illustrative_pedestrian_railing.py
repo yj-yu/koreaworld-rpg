@@ -47,7 +47,9 @@ def main():
         # A lighter powder coat makes the handrail readable in dim light.
         add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
                 HANDRAIL, 0.006, axis=0)
-        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232), RAIL)
+        # Ease the exposed length while keeping the ends seated in the sleeves.
+        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232),
+                RAIL, 0.003, axis=0)
 
         # Sleeve blocks bridge each rail end to the post. The thinner
         # pickets penetrate the two rails so grazing views show no gaps.
