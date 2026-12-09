@@ -1,5 +1,5 @@
-// Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 + Wave 22 Batch 4 Local-Assets Live Promotion audit & runtime test
-// Verifies all 40 promoted Korean Blender GLBs (slots 43..82: 6 Wave 16 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4),
+// Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 + Wave 22 Batch 4 + Wave 23 Batch 5 Local-Assets Live Promotion audit & runtime test
+// Verifies all 52 promoted Korean Blender GLBs (slots 43..94: 6 Wave 16 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4 + 12 Batch 5),
 // valid GLB headers, shader day/night emissive hygiene, real-chunk/HDEM/building/wall-contact/
 // road/bridge/landmark/water/slope/existing-prop 0-conflict audit, runtime instancing &
 // collision obstacles, low-spec 0 DC hiding, and dispose() 0 GPU leaks.
@@ -76,12 +76,27 @@ const BATCH4 = [
   { slot: 82, key: 'M', file: 'park-scoreboard-illustrative', hx: 0.33, hz: 0.14, rS: 0.32, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
 ];
 
-const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3, ...BATCH4];
+const BATCH5 = [
+  { slot: 83, key: 'O',  file: 'seoul-onggi-illustrative',                  hx: 0.28, hz: 0.28,  rS: 0.28, expectPB: false, maxTris: 1700, minY: -0.005, maxSlope: 0.06,  mode: 'ground' },
+  { slot: 84, key: 'E',  file: 'seoul-eave-rain-chain-illustrative',        hx: 0.05, hz: 0.06,  rS: 0.06, expectPB: false, maxTris: 5400, minY: -1.91,  maxSlope: 0.12,  mode: 'wall',        backZ: 0.06, frontZ: 0.06 },
+  { slot: 85, key: 'A',  file: 'seoul-rainwater-hopper-illustrative',       hx: 0.15, hz: 0.11,  rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.12,  mode: 'wall',        backZ: 0,    frontZ: 0.22, flipZ: true },
+  { slot: 86, key: 'Z',  file: 'seoul-splash-block-illustrative',           hx: 0.14, hz: 0.58,  rS: 0.14, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0,    frontZ: 0.58 },
+  { slot: 87, key: 'V',  file: 'seoul-wall-weep-illustrative',              hx: 0.14, hz: 0.055, rS: 0.14, expectPB: false, maxTris: 1600, minY: -0.145, maxSlope: 0.12,  mode: 'wall',        backZ: 0.10, frontZ: 0.01 },
+  { slot: 88, key: 'X',  file: 'seoul-dock-bumper-illustrative',            hx: 0.26, hz: 0.06,  rS: 0.26, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.12,  mode: 'wall',        backZ: 0,    frontZ: 0.12 },
+  { slot: 89, key: 'I',  file: 'seoul-curb-inlet-illustrative',             hx: 0.32, hz: 0.18,  rS: 0.32, expectPB: false, maxTris: 1600, minY: -0.085, maxSlope: 0.025, mode: 'ground' },
+  { slot: 90, key: 'Q',  file: 'seoul-curb-ramp-illustrative',              hx: 0.30, hz: 0.18,  rS: 0.30, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'ground' },
+  { slot: 91, key: 'N',  file: 'seoul-trench-drain-illustrative',           hx: 0.52, hz: 0.11,  rS: 0.52, expectPB: false, maxTris: 1600, minY: -0.115, maxSlope: 0.025, mode: 'ground' },
+  { slot: 92, key: 'Y',  file: 'seoul-tactile-warning-tile-illustrative',   hx: 0.15, hz: 0.15,  rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.045, maxSlope: 0.025, mode: 'ground' },
+  { slot: 93, key: 'J',  file: 'seoul-tactile-directional-tile-illustrative', hx: 0.15, hz: 0.15, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.045, maxSlope: 0.025, mode: 'ground' },
+  { slot: 94, key: 'S5', file: 'seoul-stream-stepping-stone-illustrative',  hx: 0.45, hz: 0.34,  rS: 0.45, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'ground' },
+];
 
-// ── 1. Meta slots 43..82, GLB binary headers & shader emissive audit ──
+const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3, ...BATCH4, ...BATCH5];
+
+// ── 1. Meta slots 43..94, GLB binary headers & shader emissive audit ──
 const meta = readJson('public/data/rooftop-props-meta.json');
 assert.deepEqual(meta.ck, PROMOTED.map(p => p.key), 'rooftop-props-meta.json ck must match promoted keys');
-assert.equal(meta.cr.length, 45, 'rooftop-props-meta.json cr must cover slots 38..82');
+assert.equal(meta.cr.length, 57, 'rooftop-props-meta.json cr must cover slots 38..94');
 for (const p of PROMOTED) {
   assert.equal(meta.files[p.slot], p.file, `slot ${p.slot} must map to ${p.file}`);
   assert.equal(meta.cr[p.slot - 38], p.rS, `slot ${p.slot} cr must match ${p.rS}`);
@@ -177,13 +192,16 @@ const wave16Total = WAVE16.reduce((a, p) => a + counts[p.key], 0);
 const batch2Total = BATCH2.reduce((a, p) => a + counts[p.key], 0);
 const batch3Total = BATCH3.reduce((a, p) => a + counts[p.key], 0);
 const batch4Total = BATCH4.reduce((a, p) => a + counts[p.key], 0);
-const totalAll = wave16Total + batch2Total + batch3Total + batch4Total;
+const batch5Total = BATCH5.reduce((a, p) => a + counts[p.key], 0);
+const totalAll = wave16Total + batch2Total + batch3Total + batch4Total + batch5Total;
 assert.equal(wave16Total, 85, `Wave 16 instances=${wave16Total} must remain intact at 85`);
 assert.equal(batch2Total, 151, `Batch 2 instances=${batch2Total} must remain intact at 151`);
 assert.equal(batch3Total, 188, `Batch 3 instances=${batch3Total} must remain intact at 188`);
-assert.ok(batch4Total >= 168 && batch4Total <= 200, `Batch 4 instances=${batch4Total} must be within 168..200`);
+assert.equal(batch4Total, 180, `Batch 4 instances=${batch4Total} must remain intact at 180`);
+assert.ok(batch5Total >= 168 && batch5Total <= 200, `Batch 5 instances=${batch5Total} must be within 168..200`);
 for (const p of PROMOTED) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
 for (const p of BATCH4) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of BATCH5) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 5 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 
 const man = readJson('public/chunks/manifest.json');
 const { lat: LAT, lon: LON, kx, kz } = man.origin;
@@ -280,6 +298,7 @@ for (const [, la, lo] of MOUNTAIN_DECKS) existingPts.push([toX(lo), toZ(la), 5.0
 
 const hasTree = proceduralTrunks(man.grid, coverAt);
 const BATCH4_KEY_SET = new Set(BATCH4.map(p => p.key));
+const BATCH5_KEY_SET = new Set(BATCH5.map(p => p.key));
 const CORNER_LOCAL_PTS = [
   [0, 0],
   [0.08, 0],
@@ -291,9 +310,13 @@ const CORNER_LOCAL_PTS = [
 const inTrack2Exclusion = (la, lo) =>
   (la >= 37.570 && la <= 37.574 && lo >= 126.974 && lo <= 126.979) ||
   (la >= 37.527 && la <= 37.529 && lo >= 127.039 && lo <= 127.041);
+const inWave23Exclusion = (la, lo) =>
+  inTrack2Exclusion(la, lo) ||
+  (la >= 37.514 && la <= 37.517 && lo >= 127.056 && lo <= 127.059) ||
+  (la >= 37.550 && la <= 37.552 && lo >= 126.920 && lo <= 126.922);
 
 let bldgHits = 0, wallFloatHits = 0, roadHits = 0, bridgeHits = 0, lmHits = 0, zoneHits = 0;
-let waterHits = 0, propHits = 0, treeHits = 0, slopeHits = 0, floatHits = 0, selfHits = 0, track2Hits = 0;
+let waterHits = 0, propHits = 0, treeHits = 0, slopeHits = 0, floatHits = 0, selfHits = 0, track2Hits = 0, track1Hits = 0;
 const placed = [];
 
 for (const site of community) {
@@ -301,6 +324,7 @@ for (const site of community) {
     for (const entry of site[spec.key] || []) {
       const [la, lo, yaw] = entry;
       if (BATCH4_KEY_SET.has(spec.key) && inTrack2Exclusion(la, lo)) track2Hits++;
+      if (BATCH5_KEY_SET.has(spec.key) && inWave23Exclusion(la, lo)) track1Hits++;
       const x = toX(lo), z = toZ(la);
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const isWall = spec.mode === 'wall';
@@ -308,22 +332,36 @@ for (const site of community) {
       const isCorner = spec.mode === 'corner';
       const hasWallContact = isWall || isWallGround || isCorner;
       const backZ = isWallGround ? spec.backZ : spec.hz;
-      const pts = isCorner ? CORNER_LOCAL_PTS.map(([lx, lz]) => [
-        x + lx * cos + lz * sin,
-        z - lx * sin + lz * cos,
-      ]) : isWall ? [
-        [x, z],
-        [x + spec.hx * cos + 0.01 * sin, z - spec.hx * sin + 0.01 * cos],
-        [x - spec.hx * cos + 0.01 * sin, z + spec.hx * sin + 0.01 * cos],
-        [x + spec.hx * cos + (2 * spec.hz) * sin, z - spec.hx * sin + (2 * spec.hz) * cos],
-        [x - spec.hx * cos + (2 * spec.hz) * sin, z + spec.hx * sin + (2 * spec.hz) * cos],
-      ] : [
-        [x, z],
-        [x + spec.hx * cos + spec.hz * sin, z - spec.hx * sin + spec.hz * cos],
-        [x - spec.hx * cos + spec.hz * sin, z + spec.hx * sin + spec.hz * cos],
-        [x + spec.hx * cos - backZ * sin, z - spec.hx * sin - backZ * cos],
-        [x - spec.hx * cos - backZ * sin, z + spec.hx * sin - backZ * cos],
-      ];
+      let pts;
+      if (isCorner) {
+        pts = CORNER_LOCAL_PTS.map(([lx, lz]) => [x + lx * cos + lz * sin, z - lx * sin + lz * cos]);
+      } else if ((isWall || isWallGround) && spec.frontZ !== undefined) {
+        const zBack = spec.flipZ ? 0 : -(spec.backZ || 0);
+        const zFront = spec.flipZ ? -spec.frontZ : spec.frontZ;
+        pts = [
+          [x, z],
+          [x + spec.hx * cos + zBack * sin, z - spec.hx * sin + zBack * cos],
+          [x - spec.hx * cos + zBack * sin, z + spec.hx * sin + zBack * cos],
+          [x + spec.hx * cos + zFront * sin, z - spec.hx * sin + zFront * cos],
+          [x - spec.hx * cos + zFront * sin, z + spec.hx * sin + zFront * cos],
+        ];
+      } else if (isWall) {
+        pts = [
+          [x, z],
+          [x + spec.hx * cos + 0.01 * sin, z - spec.hx * sin + 0.01 * cos],
+          [x - spec.hx * cos + 0.01 * sin, z + spec.hx * sin + 0.01 * cos],
+          [x + spec.hx * cos + (2 * spec.hz) * sin, z - spec.hx * sin + (2 * spec.hz) * cos],
+          [x - spec.hx * cos + (2 * spec.hz) * sin, z + spec.hx * sin + (2 * spec.hz) * cos],
+        ];
+      } else {
+        pts = [
+          [x, z],
+          [x + spec.hx * cos + spec.hz * sin, z - spec.hx * sin + spec.hz * cos],
+          [x - spec.hx * cos + spec.hz * sin, z + spec.hx * sin + spec.hz * cos],
+          [x + spec.hx * cos - backZ * sin, z - spec.hx * sin - backZ * cos],
+          [x - spec.hx * cos - backZ * sin, z + spec.hx * sin - backZ * cos],
+        ];
+      }
       const hs = pts.map(([px, pz]) => heightAt(px, pz));
       const minH = Math.min(...hs), maxH = Math.max(...hs);
       if (maxH - minH > spec.maxSlope) slopeHits++;
@@ -348,8 +386,10 @@ for (const site of community) {
       // Wall-mounted, wall-flush ground, and corner props must sit strictly outside a host building facade within 0.04m
       let hostBldg = null;
       if (hasWallContact) {
-        const contactX = isWallGround ? x - spec.backZ * sin : x;
-        const contactZ = isWallGround ? z - spec.backZ * cos : z;
+        const dir = spec.flipZ ? -1 : 1;
+        const cBack = (isWallGround || spec.frontZ !== undefined) ? (spec.backZ || 0) : 0;
+        const contactX = x - cBack * dir * sin;
+        const contactZ = z - cBack * dir * cos;
         let bestHostD = Infinity;
         for (let cx = Math.floor((contactX - 40) / 500); cx <= Math.floor((contactX + 40) / 500); cx++) {
           for (let cz = Math.floor((contactZ - 40) / 500); cz <= Math.floor((contactZ + 40) / 500); cz++) {
@@ -411,6 +451,7 @@ assert.equal(slopeHits, 0, `steep slope violations=${slopeHits}`);
 assert.equal(floatHits, 0, `zero-skirt corner float violations=${floatHits}`);
 assert.equal(selfHits, 0, `self-overlaps=${selfHits}`);
 assert.equal(track2Hits, 0, `Track 2 exclusion zone intrusions=${track2Hits}`);
+assert.equal(track1Hits, 0, `Wave 23 Track 1 A51-A53 exclusion zone intrusions=${track1Hits}`);
 
 // ── 3. Live createRooftopProps runtime placement, obstacles, lowspec 0 DC & dispose() 0 GPU leaks ──
 const scene = new THREE.Scene();
@@ -434,7 +475,7 @@ try {
   const meshes = PROMOTED.map(p => scene.getObjectByName(p.file));
   for (let i = 0; i < PROMOTED.length; i++) assert.ok(meshes[i], `InstancedMesh ${PROMOTED[i].file} must exist`);
 
-  // Check Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 + Wave 22 Batch 4 sites live
+  // Check Wave 16 + Batch 2 + Batch 3 + Batch 4 + Batch 5 sites live
   const checkSite = (id, keys) => {
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);
@@ -447,18 +488,20 @@ try {
       assert.ok(coll.push({ x: toX(lo), z: toZ(la) }, 0.3, 0.5), `${p.file} obstacle must block movement at ${id}`);
     }
   };
-  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D', 'L', 'M']);
-  checkSite('yeouido-plaza', ['t', 'b', 'r', 'h', 'P', 'W', 'U']);
+  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D', 'L', 'M', 'Q', 'S5']);
+  checkSite('yeouido-plaza', ['t', 'b', 'r', 'h', 'P', 'W', 'U', 'I', 'Q', 'Y', 'J']);
   checkSite('namsan-trail', ['d', 'g', 'r', 'y', 'T']);
-  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q', 'U']);
-  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U']);
-  checkSite('seongsu-alley', ['F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U']);
-  checkSite('gangnam-plaza', ['P', 'G', 'W', 'U']);
-  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D', 'L', 'T', 'M']);
-  checkSite('cheonggyecheon', ['z', 'B', 'D', 'L']);
-  checkSite('yangjaecheon', ['y', 'z', 'B', 'D', 'L']);
+  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q', 'U', 'O', 'X', 'I', 'N']);
+  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'A', 'Z', 'X', 'I', 'Q', 'N', 'Y', 'J']);
+  checkSite('seongsu-alley', ['F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'E', 'A', 'Z', 'X', 'I', 'Q', 'N', 'Y', 'J']);
+  checkSite('gangnam-plaza', ['P', 'G', 'W', 'U', 'X', 'I', 'Q', 'N', 'Y', 'J']);
+  checkSite('bukchon-slope', ['O', 'E', 'A', 'Z', 'V']);
+  checkSite('ikseon-alley', ['O', 'E', 'A', 'Z', 'V', 'N']);
+  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D', 'L', 'T', 'M', 'Q', 'N', 'Y', 'J', 'S5']);
+  checkSite('cheonggyecheon', ['z', 'B', 'D', 'L', 'N', 'S5']);
+  checkSite('yangjaecheon', ['y', 'z', 'B', 'D', 'L', 'S5']);
 
-  // Low-spec mode must hide all 40 meshes (0 DC) and clear obstacles
+  // Low-spec mode must hide all 52 meshes (0 DC) and clear obstacles
   low = true;
   props.update(1, { x: toX(126.9222), z: toZ(37.5262) }, 'night');
   for (const m of meshes) assert.equal(m.visible, false, `lowspec hides ${m.name} (0 DC)`);
@@ -478,4 +521,4 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log(`[PASS] Wave 16+20+21+22 promoted 40 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} + Batch 4=${batch4Total} [F=${counts.F}, S=${counts.S}, K=${counts.K}, H=${counts.H}, R=${counts.R}, P=${counts.P}, G=${counts.G}, W=${counts.W}, U=${counts.U}, L=${counts.L}, T=${counts.T}, M=${counts.M}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);
+console.log(`[PASS] Wave 16+20+21+22+23 promoted 52 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} + Batch 4=${batch4Total} + Batch 5=${batch5Total} [O=${counts.O}, E=${counts.E}, A=${counts.A}, Z=${counts.Z}, V=${counts.V}, X=${counts.X}, I=${counts.I}, Q=${counts.Q}, N=${counts.N}, Y=${counts.Y}, J=${counts.J}, S5=${counts.S5}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);
