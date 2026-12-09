@@ -1,8 +1,7 @@
 import { detectSeoulDistrictStrict } from './districts.js';
 import { axes, fmt, ldJ, svJ as svS } from './streamer.js';
 import { setThrust } from './suit.js';
-
-const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, atan2: Mat, PI } = Math;
+import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 
 export function createWalking(
   [coll, st, fleet, env, keys, velVec],
@@ -12,8 +11,13 @@ export function createWalking(
   const P = st.pos;
   let coyoteT = 0;
   let roofStamps = null, hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0, nightStamps = null, roofRecs = null, roofTitles = null;
-  const stores = {}, ldS = (k, arr) => { const v = ldJ(k); return (arr ? Array.isArray(v) : v && typeof v === 'object' && !Array.isArray(v)) ? v : (arr ? [] : {}); };
-  const ldHB = () => +ldJ(LSK[1], 0) || 0;
+  const stores = {};
+  const ldS = (k, arr) => {
+    const v = ldJ(k);
+    if (arr) return Array.isArray(v) ? v : [];
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  };
+  const loadHop = () => (hopBest ??= +ldJ(LSK[1], 0) || 0);
   const endHop = () => { hopN = hopDrop = 0; hopY = NaN; };
 
   function recordRoofLanding(roof, terrain) {
@@ -22,7 +26,7 @@ export function createWalking(
       if (hopY > roof) hopDrop += hopY - roof;
       hopY = roof; hopB = b;
       if (++hopN >= 2) {
-        hopBest ??= ldHB(); const rec = hopN > hopBest;
+        const rec = hopN > loadHop();
         if (rec) { hopBest = hopN; svS(LSK[1], String(hopN)); }
         toast(fmt(T[12], { n: hopN, d: Mr(hopDrop) }) + (rec ? (hopN >= 3 ? T[13] : '') : fmt(T[14], { b: hopBest })));
       }
@@ -54,7 +58,7 @@ export function createWalking(
     }
   }
 
-  const getRoofProgress = () => ({ roofs: (roofStamps ??= ldS(LSK[0])), titles: (roofTitles ??= ldS(LSK[4])), hopBest: (hopBest ??= ldHB()), tankN: (stores[LSK[2]] ||= ldS(LSK[2], 1)).length });
+  const getRoofProgress = () => ({ roofs: (roofStamps ??= ldS(LSK[0])), titles: (roofTitles ??= ldS(LSK[4])), hopBest: loadHop(), tankN: (stores[LSK[2]] ||= ldS(LSK[2], 1)).length });
 
   function updateWalk(dt) {
     const person = getPerson();
