@@ -1,7 +1,7 @@
 """Generate an original, unplaced Seoul park rain shelter.
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
-Pass -- --folded-eave to export the unplaced variant instead.
+Pass -- --folded-eave or -- --rake-trim to export an unplaced variant.
 """
 import math
 import sys
@@ -17,6 +17,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "park-rain-shelter-illustrative.glb"
 FOLDED_EAVE_FILENAME = "park-rain-shelter-illustrative-folded-eave.glb"
+RAKE_TRIM_FILENAME = "park-rain-shelter-illustrative-rake-trim.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -40,6 +41,21 @@ def extrude_eave_profile(profile, half_span=1.65):
         part.faces.new((left[index], right[index], right[following], left[following]))
     part.faces.new(left)
     part.faces.new(right[::-1])
+    bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+    return part
+
+
+def make_rake_trim(side):
+    # A top lap, vertical fascia and kicked lower hem cover the panel edge.
+    profile = (
+        (1.610, 0.038), (1.661, 0.038), (1.661, -0.038),
+        (1.666, -0.046), (1.661, -0.049), (1.655, -0.040),
+        (1.655, 0.030), (1.610, 0.030),
+    )
+    part = extrude_eave_profile(profile, half_span=0.988)
+    for vertex in part.verts:
+        depth, width, height = vertex.co
+        vertex.co = (side * width, depth, ROOF_CENTER + height - ROOF_SLOPE * depth)
     bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
     return part
 
@@ -117,7 +133,7 @@ def make_downspout():
     return part
 
 
-def main(folded_eave=False):
+def main(folded_eave=False, rake_trim=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -151,7 +167,7 @@ def main(folded_eave=False):
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
         box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
 
-    if folded_eave:
+    if folded_eave or rake_trim:
         # High eave flashing laps the panel face and returns beneath it.
         # The kicked edge creates a shadow line along the path-facing fascia.
         flashing = (
@@ -160,6 +176,10 @@ def main(folded_eave=False):
             (-0.994, 2.627), (-0.986, 2.630),
         )
         add_part(mesh, colors, extrude_eave_profile(flashing, half_span=1.648), SEAM)
+
+    if rake_trim:
+        for side in (-1, 1):
+            add_part(mesh, colors, make_rake_trim(side), SEAM)
 
     add_part(mesh, colors, make_gutter(), FRAME)
 
@@ -180,10 +200,12 @@ def main(folded_eave=False):
         box((0.046, 0.204, 0.035), (1.32, 0.905, z), FRAME)
 
     filename = FOLDED_EAVE_FILENAME if folded_eave else FILENAME
+    if rake_trim:
+        filename = RAKE_TRIM_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(folded_eave="--folded-eave" in args)
+    main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args)
