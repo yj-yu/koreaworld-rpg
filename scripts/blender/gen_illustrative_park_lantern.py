@@ -37,6 +37,48 @@ BASE_PROFILE = (
 )
 
 
+def add_access_cover(mesh, colors, shaft):
+    """Seat a clipped-corner cover on the path-facing facet of the taper."""
+    shaft.normal_update()
+    face = min(shaft.faces, key=lambda side: side.normal.y)
+    bottom_left, bottom_right, top_left, top_right = sorted(
+        (vert.co for vert in face.verts), key=lambda point: (point.z, point.x)
+    )
+    tangent = (bottom_right - bottom_left).normalized()
+    bottom = (bottom_left + bottom_right) / 2
+    top = (top_left + top_right) / 2
+    outward = face.normal.copy()
+
+    def ring(part, width, height, offset):
+        half_width, half_height = width / 2, height / 2
+        clip = 0.005
+        outline = (
+            (-half_width + clip, -half_height), (half_width - clip, -half_height),
+            (half_width, -half_height + clip), (half_width, half_height - clip),
+            (half_width - clip, half_height), (-half_width + clip, half_height),
+            (-half_width, half_height - clip), (-half_width, -half_height + clip),
+        )
+        points = []
+        for across, up in outline:
+            height_fraction = (0.43 + up - bottom.z) / (top.z - bottom.z)
+            center = bottom.lerp(top, height_fraction)
+            points.append(part.verts.new(center + tangent * across + outward * offset))
+        return points
+
+    edge = bmesh.new()
+    # Sink the back edge slightly into the shaft so the cover seats cleanly.
+    lower = ring(edge, 0.026, 0.130, -0.001)
+    upper = ring(edge, 0.022, 0.126, 0.003)
+    for i in range(len(lower)):
+        next_i = (i + 1) % len(lower)
+        edge.faces.new((lower[i], lower[next_i], upper[next_i], upper[i]))
+    add_part(mesh, colors, edge, GASKET)
+
+    panel = bmesh.new()
+    panel.faces.new(ring(panel, 0.022, 0.126, 0.003))
+    add_part(mesh, colors, panel, (0.29, 0.30, 0.31))
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -48,8 +90,9 @@ def main():
         section = make_cyl(lower_radius, upper_radius, top - bottom, 12,
                            (0, 0, (top + bottom) / 2), cap=False)
         add_part(mesh, colors, section, color, smooth=True)
-    add_part(mesh, colors, make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False),
-             COATED_METAL, smooth=True)
+    shaft = make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False)
+    add_access_cover(mesh, colors, shaft)
+    add_part(mesh, colors, shaft, COATED_METAL, smooth=True)
     add_part(mesh, colors, make_cyl(0.038, 0.052, 0.18, 12, (0, 0, 2.63), cap=False),
              COATED_METAL, smooth=True)
 

@@ -37,6 +37,37 @@ def extrude_eave_profile(profile, half_span=1.65):
     return part
 
 
+def make_gutter():
+    part = bmesh.new()
+
+    def ring(half_span, inner_y, outer_y, inner_z, outer_z):
+        return [
+            part.verts.new((x, y, z))
+            for x, y, z in (
+                (-half_span, inner_y, inner_z), (half_span, inner_y, inner_z),
+                (half_span, outer_y, outer_z), (-half_span, outer_y, outer_z),
+            )
+        ]
+
+    # Trace the cross section from the outside floor, across the rim, and
+    # down to the channel floor. The short rim faces close the end walls
+    # without separate caps sharing a plane with the trough.
+    rings = [
+        ring(1.650, 0.965, 1.100, 2.350, 2.350),
+        ring(1.650, 0.965, 1.100, 2.383, 2.423),
+        ring(1.638, 0.978, 1.087, 2.383, 2.423),
+        ring(1.638, 0.978, 1.087, 2.363, 2.363),
+    ]
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            part.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    part.faces.new(rings[0][::-1])
+    part.faces.new(rings[-1])
+    part.normal_update()
+    return part
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -62,12 +93,7 @@ def main():
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
         box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
 
-    # Folded channel. Its inner wall sits under the low eave.
-    gutter = (
-        (0.965, 2.383), (0.965, 2.350), (1.100, 2.350), (1.100, 2.423),
-        (1.087, 2.423), (1.087, 2.363), (0.978, 2.363), (0.978, 2.383),
-    )
-    add_part(mesh, colors, extrude_eave_profile(gutter), FRAME)
+    add_part(mesh, colors, make_gutter(), FRAME)
 
     # Apron caps the cut panel edge and ends in a downward fold over
     # the open channel. Inset its ends from the roof and gutter end caps.
@@ -79,8 +105,6 @@ def main():
     add_part(mesh, colors, extrude_eave_profile(apron, half_span=1.645), SEAM)
     for x in (-1.32, 0, 1.32):
         box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
-    for x in (-1.644, 1.644):
-        box((0.012, 0.11, 0.056), (x, 1.032, 2.389), FRAME)
 
     # An outlet drops beside a rear post, with two ties back to the frame.
     add_part(mesh, colors, make_cyl(0.034, 0.034, 2.18, 12, (1.32, 1.03, 1.265)),

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +58,32 @@ def cabinet(mesh, colors):
         colors[mesh.verts[i]] = color
 
 
+def rain_cap():
+    """Extrude the pitched cap and its folded front drip lip as one piece."""
+    profile = (
+        (-0.084, 0.009), (0.084, 0.009), (0.084, -0.009),
+        (-0.079, -0.009), (-0.079, -0.021), (-0.084, -0.021),
+    )
+    pitch = Matrix.Rotation(math.radians(5), 3, 'X')
+    cap = bmesh.new()
+    ends = []
+    for x in (-0.147, 0.147):
+        end = []
+        for y, z in profile:
+            vertex = pitch @ Vector((x, y, z))
+            vertex.y -= 0.017
+            vertex.z += 1.200
+            end.append(cap.verts.new(vertex))
+        ends.append(end)
+        cap.faces.new(end)
+    left, right = ends
+    for index in range(len(profile)):
+        previous = index - 1
+        cap.faces.new((left[previous], left[index], right[index], right[previous]))
+    bmesh.ops.recalc_face_normals(cap, faces=list(cap.faces))
+    return cap
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -71,9 +97,7 @@ def main():
             add_part(mesh, colors, head, (0.51, 0.53, 0.50))
 
     cabinet(mesh, colors)
-    # Pitch the rain cap down toward the front.
-    pitch = Matrix.Rotation(math.radians(5), 3, 'X')
-    add_part(mesh, colors, make_box(0.294, 0.168, 0.018, (0, -0.017, 1.200), pitch), GREEN)
+    add_part(mesh, colors, rain_cap(), GREEN)
 
     tab = Matrix.Rotation(math.radians(-14), 3, 'X')
     add_part(mesh, colors, make_box(0.056, 0.003, 0.042, (0.009, -0.076, 1.005), tab),

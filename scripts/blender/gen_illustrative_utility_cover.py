@@ -23,22 +23,32 @@ TREAD = (0.37, 0.35, 0.32)
 
 
 def add_lid_with_key_recess(mesh, colors, rim):
-    # One blind lifting pocket in the center of the lid. A cast-in taper
-    # catches light at the lip and leaves a dark floor 12 mm below grade.
+    # Round the cast corners and keep the draft continuous down to the blind floor.
     corners = ((1, 1), (-1, 1), (-1, -1), (1, -1))
-    lip = [mesh.verts.new((x * 0.026, y * 0.013, 0.0)) for x, y in corners]
-    floor = [mesh.verts.new((x * 0.023, y * 0.010, -0.012)) for x, y in corners]
-    colors.update(dict.fromkeys(lip, LID))
-    colors.update(dict.fromkeys(floor, SEAM))
+    profiles = []
+    for half_x, half_y, radius, z, color in (
+        (0.026, 0.013, 0.007, 0.0, LID),
+        (0.023, 0.010, 0.004, -0.012, SEAM),
+    ):
+        ring = []
+        for quadrant, (sign_x, sign_y) in enumerate(corners):
+            for step in range(4):
+                angle = math.pi * (quadrant / 2 + step / 6)
+                x = sign_x * (half_x - radius) + radius * math.cos(angle)
+                y = sign_y * (half_y - radius) + radius * math.sin(angle)
+                vertex = mesh.verts.new((x, y, z))
+                colors[vertex] = color
+                ring.append(vertex)
+        profiles.append(ring)
+    lip, floor = profiles
 
-    quarter = SEGMENTS // 4
-    for side in range(4):
-        next_side = (side + 1) % 4
-        # Start the outer arc at 45 degrees to match the first lip corner.
-        start = SEGMENTS // 8 + quarter * side
-        arc = [rim[index % SEGMENTS] for index in range(start, start + quarter + 1)]
-        mesh.faces.new([*arc, lip[next_side], lip[side]])
-        mesh.faces.new((lip[side], lip[next_side], floor[next_side], floor[side]))
+    stride = SEGMENTS // len(lip)
+    for index in range(len(lip)):
+        adjacent = (index + 1) % len(lip)
+        start = index * stride
+        arc = [rim[i % SEGMENTS] for i in range(start, start + stride + 1)]
+        mesh.faces.new([*arc, lip[adjacent], lip[index]])
+        mesh.faces.new((lip[index], lip[adjacent], floor[adjacent], floor[index]))
     mesh.faces.new(floor)
 
 
