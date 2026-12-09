@@ -43,6 +43,7 @@ import {
   applyWorldEvents,
   getNpcTemplates,
   fmtTpl,
+  npkTrait,
   pickCitizenArchetype,
   expandMultiGenRoster,
 } from '../src/npc/core.js';
@@ -730,17 +731,31 @@ await test('9b. pickCitizenArchetype hits all 9 buckets & daytime multiGen roste
 });
 
 // ---------------------------------------------------------------------------
-// 10. Natural Spoken Seoul Korean (qr/ql buckets, spkTp humanizer) & Sidewalk Grounding
+// 10. Natural Spoken Seoul Korean (npkTrait 100%, qr/ql buckets, spkTp humanizer) & Sidewalk Grounding
 // ---------------------------------------------------------------------------
-await test('10. Spoken Korean recommendation/daily-life intents, topic humanizer & grounded sidewalk heights pass HVR=0%', async () => {
+await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bios/utterances, topic humanizer & sidewalk heights pass HVR=0%', async () => {
   const T = getNpcTemplates();
   assert.deepEqual(T.ui.sw, [0.245, 0.24, 0.235, 0.23, 0.225], 'Sidewalk offsets must match ROAD_Y + 0.13m');
   assert.ok(T.soc.tm['서울 도심 스트리트 레이싱 목격'] && !T.soc.tm['서울 도심 스트리트 레이싱 목격'].includes('목격'),
     'Stiff headline topic keys must map to natural spoken Korean');
+  assert.ok(T.soc.tm['동네 숨은 산책·맛집 명소 입소문'], 'Local spot discovery topic must map to spoken Korean');
 
   const bridge = new NemotronBridge({ tier: 'tier0' });
   const rng = mulberry32(2026);
   for (const npc of citizensData.citizens) {
+    const traits = npkTrait(npc);
+    assert.ok(traits.length >= 1 && traits.every(t => t && !t.includes('…')),
+      `Truncated or empty NPK trait on ${npc.uuid}: ${JSON.stringify(traits)}`);
+    assert.notEqual(traits[0], T.pr.d.hobby, `Citizen ${npc.uuid} fell back to generic hobby instead of NPK lifestyle rules`);
+    const bio = fmtTpl(T.ui.bio[npc.occupation === '무직' ? 2 : 1], {
+      ...npc,
+      om: npc.occupation === '무직' ? T.ui.rd.res : npc.occupation,
+      hb: traits.join(' · '),
+      ll: npc.anchors.leisure.label,
+      hl: npc.anchors.home.label,
+    });
+    assert.ok(bio.length >= 24 && !bio.includes('…') && !bio.includes('무직'), `Broken bio for ${npc.uuid}: ${bio}`);
+
     for (const [inter, expected] of [
       [{ age: npc.age, familiarity: 0.9, relation: 'friend', setting: 'street' }, 'L0'],
       [{ age: npc.age, familiarity: 0.15, relation: 'stranger', setting: 'street' }, 'L1'],
@@ -758,6 +773,7 @@ await test('10. Spoken Korean recommendation/daily-life intents, topic humanizer
         });
         assert.equal(res.honorific.level, expected);
         assert.equal(res.compliance.compliant, true, `HVR violation on ${npc.uuid}/${expected} ("${q}"): ${res.reply}`);
+        assert.ok(!res.reply.includes('…'), `Truncated ellipsis leaked into reply on ${npc.uuid}/${expected}: ${res.reply}`);
         assert.ok(!/올립니다|시옵소서/.test(res.reply), `Archaic phrasing found: ${res.reply}`);
       }
     }
