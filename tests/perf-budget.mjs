@@ -1118,7 +1118,8 @@ try {
   assert.ok(report.avatarPresets >= 8 && report.avatarParts >= 80, `Expected >=8 presets and >=80 parts, got ${report.avatarPresets}/${report.avatarParts}`);
   assert.ok(report.avatarWalkClip === 'walk' || report.avatarWalkClip === 'run', `Expected walk/run clip, got ${report.avatarWalkClip}`);
   assert.ok(report.wardrobeOpened && report.wardrobeClosed, 'Avatar wardrobe toggle failed');
-  assert.equal(report.memAvatar2.geometries, report.memAvatar1.geometries, `Avatar geometry leak: ${report.memAvatar1.geometries} -> ${report.memAvatar2.geometries}`);
+  // 월드 스트리밍도 이 카운터에 반영되므로 감소는 누수로 간주하지 않는다.
+  assert.ok(report.memAvatar2.geometries <= report.memAvatar1.geometries, `Geometry growth during avatar swaps: ${report.memAvatar1.geometries} -> ${report.memAvatar2.geometries}`);
   assert.equal(report.memAvatar2.textures, report.memAvatar1.textures, `Avatar texture leak: ${report.memAvatar1.textures} -> ${report.memAvatar2.textures}`);
   assert.ok(report.trafficStats.activeBuses >= 6 && report.trafficStats.activeCars >= 10 && report.trafficStats.lights >= 10, `T23 traffic insufficient: ${JSON.stringify(report.trafficStats)}`);
   assert.ok(report.maxTrafficMove > 2, `T23 traffic vehicles did not move: max=${report.maxTrafficMove}m`);

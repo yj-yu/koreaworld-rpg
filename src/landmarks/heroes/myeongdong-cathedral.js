@@ -71,7 +71,8 @@ export function buildMyeongdongCathedral(A) {
     box('stone', lx, 24.6, lz, ax === 'x' ? 0.24 : 1.3, 0.6, ax === 'x' ? 1.3 : 0.24, GR);
   }
   for (const s of [-1, 1]) lancet(s * 7.6, nz1 + 0.02, 3, 1.6, 5.4, 'z', s + 1);
-  A.frustum('metal', ...V(tc, 26, (wz0 + wz1) / 2), tw * 0.5, tw * 0.5, 0.08, 0.08, 19, 8, ry + Math.PI / 8, 0x4c5157);
+  // 2019·2024 정면 사진의 녹회색 첨탑 (근사 색상).
+  A.frustum('metal', ...V(tc, 26, (wz0 + wz1) / 2), tw * 0.5, tw * 0.5, 0.08, 0.08, 19, 8, ry + Math.PI / 8, 0x718776);
   box('metal', tc, 45, (wz0 + wz1) / 2, 0.22, 2.0, 0.22, 0xc9a54a);
   box('metal', tc, 46.2, (wz0 + wz1) / 2, 1.1, 0.2, 0.22, 0xc9a54a);
   // 5) 야간: 정면·측면 상향 투광 + 정문 · 종루 조명

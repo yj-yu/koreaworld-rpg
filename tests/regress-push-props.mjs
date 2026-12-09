@@ -12,6 +12,8 @@ const fileGroups = [
   ['park-pavilion', 'park-bench-lamp', 'apt-gate', 'villa-stair-entry'],
   ['seoul-convenience-front', 'seoul-rooftop-sign', 'seoul-subway-totem', 'seoul-crosswalk-shade'],
   ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-vent-grate', 'seoul-signal-box', 'seoul-postbox'],
+  ['hanriver-railing', 'hanriver-shade-pergola', 'hanriver-ramen-kiosk'],
+  ['school-yard', 'school-clock-tower', 'alley-bags-3', 'alley-bags-2'],
 ];
 const names = fileGroups.flat();
 const pts = [[-70, 0], [70, 0], [140, 40]];
@@ -27,17 +29,19 @@ const opts = {
   streamer: { committedCount: 1, roadSegsAround: () => roadSegs, roadWaysAround: () => [road] },
 };
 const originalFetch = globalThis.fetch, originalWarn = console.warn;
+const bakeRows = [[15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0]], tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 const warnings = [];
 let props, pending;
 try {
   console.warn = (...args) => warnings.push(args);
   globalThis.fetch = async path => {
-    if (path === 'data/ddareungi-parks.json') return new Response('{ invalid JSON');
-    if (path === 'data/seoul-parks.json') {
-      const { lat, lon, kz } = manifest.origin;
-      const center = [lat - 60 / kz, lon];
-      return Response.json([{ c: center, p: [], b: [[...center, 0]] }]);
-    }
+    // [BLDG-C103] 공원 벤치(15)·한강공원 난간·파고라·매점(28~30)은 빌드 단계 배치(scripts/bake-bike-parks.mjs) — 옛 데이터 목(seoul-parks·hanriver-parks)과 같은 자리를 bake 행으로
+    // [BLDG-C103] 깨진 JSON 격리(경고 1건) 경로: 옛 ddareungi-parks.json 로드가 런타임에서 빠져, 런타임이 계속 받는 subway-stations.json으로 같은 실패를 줌
+    if (path === 'data/subway-stations.json') return new Response('{ invalid JSON');
+    // [BLDG-A51] 런타임은 bake 행을 1km 타일로 받음: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_{tx}_{tz}.json — 같은 행을 타일로 나눠 줌
+    if (path.endsWith('chunks/bake-tiles.json')) return Response.json([...new Set(bakeRows.map(tileOf))]);
+    const tile = path.match(/chunks\/bake_(-?\d+_-?\d+)\.json$/);
+    if (tile) return Response.json(bakeRows.filter(r => tileOf(r) === tile[1]));
     if (path.endsWith('.glb')) {
       const data = await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url));
       return new Response(data);
@@ -55,6 +59,7 @@ try {
   }
 
   props.update(1, camera, 'night');
+  await new Promise(r => setTimeout(r, 20)); props.update(1, camera, 'night'); // [A51] bake 타일 도착 뒤 다시 rebuild
   const gantry = scene.getObjectByName('highway-gantry');
   const guardrail = scene.getObjectByName('road-delineator');
   assert.ok(gantry.count > 0 && guardrail.count > 0);
@@ -66,9 +71,9 @@ try {
   assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), 'guardrail blocks movement');
   assert.ok(scene.getObjectByName('park-bench-lamp').visible);
   assert.ok(coll.push({ x: -.28, z: 59.9 }, .3, .5), 'park bench blocks movement');
-  for (const name of ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-postbox']) {
+  for (const name of ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-postbox', 'hanriver-railing', 'hanriver-shade-pergola', 'hanriver-ramen-kiosk']) {
     const m = scene.getObjectByName(name);
-    assert.ok(m.count > 0 && m.visible, `${name} should place on sidewalk`);
+    assert.ok(m.count > 0 && m.visible, `${name} should place cleanly`);
     m.getMatrixAt(0, matrix);
     origin.set(0, 0, 0).applyMatrix4(matrix);
     assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), `${name} blocks movement`);

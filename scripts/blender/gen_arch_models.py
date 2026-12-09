@@ -240,14 +240,15 @@ def build_atlas(out_dir):
         f.write(png)
     catalogue_path = os.path.join(ROOT, "public", "data", "building-archetypes.json")
     with open(catalogue_path, encoding="utf-8") as f:
-        tall_tiles = {a["id"]: tall_wall_tile(a) for a in json.load(f)["archetypes"] if 31 <= a["id"] <= 38}
+        extra_tiles = {a["id"]: ("res-b" if a["id"] >= 39 else tall_wall_tile(a))
+                       for a in json.load(f)["archetypes"] if 31 <= a["id"] <= 46}
     doc = {
         "image": "atlas.png", "size": ATLAS_PX, "grid": GRID, "cellPx": CELL, "padPx": PAD,
         "uvOrigin": "top-left (glTF)",
         "channels": {"rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색·인스턴스 팔레트 곱", "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"},
         "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2·padPx; atlasUV = ((cx·cellPx + padPx + s·inner) / size, (cy·cellPx + padPx + (1 − t)·inner) / size) — glTF 위→아래 v",
         "tiles": meta, "archWall": {**ARCH_WALL_TILE, **{
-            aid: tile for aid, tile in {**RESIDUAL_WALL_TILE, **tall_tiles}.items()
+            aid: tile for aid, tile in {**RESIDUAL_WALL_TILE, **extra_tiles}.items()
             if os.path.isfile(os.path.join(out_dir, f"{aid}.glb"))
         }},
     }
@@ -861,6 +862,24 @@ def build_residual_models(catalog, tall=False):
         yield build(aid, geometry, roof["type"])
 
 
+def build_compound_models(catalog):
+    for arch in catalog["archetypes"]:
+        aid = arch["id"]
+        if not 39 <= aid <= 46:
+            continue
+        spec = arch["modelSpec"]
+        # Convert glTF XZ into Blender XY while keeping the polygon counterclockwise.
+        points = [(x, -z) for x, z in reversed(spec["footprintXZ"])]
+
+        def geometry(body, roof):
+            poly_walls(body, points, 0.0, 0.06, PLINTH, uv=False)
+            poly_walls(body, points, 0.06, 1.0, WALL)
+            poly_cap(body, points, 1.0, SLAB)
+            return roof_flat_poly(roof, points, parapet=spec["roof"]["roofH"])
+
+        yield build(aid, geometry, "flat", wall="res-b")
+
+
 def preview_material(night):
     """ARCH-3 셰이더 계약 흉내(확인 렌더 전용): cell = floor(uv×4), 벽 가로·높이(m)를 타일 실치수로 fract 반복,
     RGB × 정점색, 야간은 A ≥ 0.5(창 유리)이고 fract(반복 칸 해시 + 창별 난수) > 0.45인 창만 발광."""
@@ -993,9 +1012,11 @@ def render(out_png, stats, dims, night=False):
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if "--arch7" in argv or "--arch8" in argv:
+    if {"--arch7", "--arch8", "--arch9"}.intersection(argv):
         with open(os.path.join(ROOT, "public", "data", "building-archetypes.json"), encoding="utf-8") as f:
-            stats = list(build_residual_models(json.load(f), tall="--arch8" in argv))
+            catalogue = json.load(f)
+        stats = list(build_compound_models(catalogue) if "--arch9" in argv else
+                     build_residual_models(catalogue, tall="--arch8" in argv))
         vstats = []
         # The shared image and existing GLBs are unchanged. Register the new wall tiles.
         atlas_path = os.path.join(OUT_DIR, "atlas.json")

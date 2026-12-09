@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "seoulsim.citizens.pack.v1",
+  "license": "CC0-1.0",
+  "sourceAttribution": "Quaternius Ultimate Modular Characters (CC0-1.0, public/avatar-assets/parts/) assembled & adapted for SeoulSim Korean multi-demographic pedestrians",
+  "generator": "scripts/blender/build_korean_citizens.py",
+  "archetypes": [
+    {
+      "id": "kr-office-m",
+      "file": "models/citizens/kr-office-m.glb",
+      "labelKo": "직장인 (남)",
+      "labelEn": "Office Worker (M)",
+      "heightM": 1.75,
+      "tris": 1358,
+      "bytes": 35488,
+      "sha256": "2e1d17815eb9eb71fbf58e75ac1f84cfa8c1add7dd5a0bf5628cab614971e790",
+      "quaterniusSourceParts": [
+        "m-suit-head.glb",
+        "m-suit-top.glb",
+        "m-suit-legs.glb",
+        "m-suit-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-office-f",
+      "file": "models/citizens/kr-office-f.glb",
+      "labelKo": "직장인 (여)",
+      "labelEn": "Office Worker (F)",
+      "heightM": 1.64,
+      "tris": 1358,
+      "bytes": 35456,
+      "sha256": "d72afdeb2acca33151e2333dc4608990b93c90e1f7512383883fcacc20154892",
+      "quaterniusSourceParts": [
+        "f-suit-head.glb",
+        "f-suit-top.glb",
+        "f-suit-legs.glb",
+        "f-suit-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-youth-m",
+      "file": "models/citizens/kr-youth-m.glb",
+      "labelKo": "청년·대학생 (남)",
+      "labelEn": "Youth / Student (M)",
+      "heightM": 1.73,
+      "tris": 1357,
+      "bytes": 34812,
+      "sha256": "940c54c14195ecf8b815694d0fcc8f3ff04d181a2ee51c08f45325a275bb4d0c",
+      "quaterniusSourceParts": [
+        "m-casualhoodie-head.glb",
+        "m-casualhoodie-top.glb",
+        "m-casual2-legs.glb",
+        "m-casualhoodie-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-youth-f",
+      "file": "models/citizens/kr-youth-f.glb",
+      "labelKo": "청년·대학생 (여)",
+      "labelEn": "Youth / Student (F)",
+      "heightM": 1.62,
+      "tris": 1358,
+      "bytes": 35004,
+      "sha256": "7bace6dd754d46c2f080c5fc20d7c5f3a844fa15c056265836fdbaa9a8787e79",
+      "quaterniusSourceParts": [
+        "f-casual-head.glb",
+        "f-casual-top.glb",
+        "f-casual-legs.glb",
+        "f-casual-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-worker",
+      "file": "models/citizens/kr-worker.glb",
+      "labelKo": "현장·서비스직",
+      "labelEn": "Field / Service Worker",
+      "heightM": 1.72,
+      "tris": 1357,
+      "bytes": 38460,
+      "sha256": "800b96136f60f5f181fb08dc56d8a5bb7f4e8dc2a5cfeb9474d14f681fd6f4a1",
+      "quaterniusSourceParts": [
+        "m-suit-head.glb",
+        "m-worker-top.glb",
+        "m-worker-legs.glb",
+        "m-worker-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-child-boy",
+      "file": "models/citizens/kr-child-boy.glb",
+      "labelKo": "어린이·초등 (남)",
+      "labelEn": "Elementary Boy",
+      "heightM": 1.22,
+      "tris": 1357,
+      "bytes": 35008,
+      "sha256": "df660eb9c2592223cf54fb0300181cda19e46690d5ff44e1c903751b1a5e2ab7",
+      "quaterniusSourceParts": [
+        "m-casualhoodie-head.glb",
+        "m-casualhoodie-top.glb",
+        "m-casual2-legs.glb",
+        "m-casualhoodie-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-child-girl",
+      "file": "models/citizens/kr-child-girl.glb",
+      "labelKo": "어린이·초등 (여)",
+      "labelEn": "Elementary Girl",
+      "heightM": 1.18,
+      "tris": 1357,
+      "bytes": 35808,
+      "sha256": "8f4fa55280e8e4a2987b0c62332bbe5f88739fe065cad7ec3b6e9d335434b2da",
+      "quaterniusSourceParts": [
+        "f-casual-head.glb",
+        "f-casual-top.glb",
+        "f-formal-legs.glb",
+        "f-casual-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-senior-m",
+      "file": "models/citizens/kr-senior-m.glb",
+      "labelKo": "어르신 (남)",
+      "labelEn": "Senior (M)",
+      "heightM": 1.64,
+      "tris": 1357,
+      "bytes": 36988,
+      "sha256": "f62fe06e2123401e9d6019e62f91df38bc4015d19ef67897fdc03bd016741316",
+      "quaterniusSourceParts": [
+        "m-suit-head.glb",
+        "m-worker-top.glb",
+        "m-casual2-legs.glb",
+        "m-farmer-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kr-senior-f",
+      "file": "models/citizens/kr-senior-f.glb",
+      "labelKo": "어르신 (여)",
+      "labelEn": "Senior (F)",
+      "heightM": 1.54,
+      "tris": 1355,
+      "bytes": 35088,
+      "sha256": "697dfbd4c72eea3c42a54e9e31b78a0fb2f4fbcf1536113818fd38c6df762dbb",
+      "quaterniusSourceParts": [
+        "f-casual-head.glb",
+        "f-casual-top.glb",
+        "f-suit-legs.glb",
+        "f-casual-feet.glb"
+      ],
+      "license": "CC0-1.0"
+    }
+  ]
+}

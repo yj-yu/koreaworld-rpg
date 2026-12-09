@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { parseGlbGeometries } from '../src/glb-lite.js';
+import { compoundModels, fitCompound } from '../scripts/lib/compound-footprints.mjs';
+import { clip } from '../scripts/lib/arch-instance-safety.mjs';
+import { polygonArea } from '../src/footprint-metrics.js';
 
 const read = path => readFileSync(new URL(`../public/${path}`, import.meta.url));
 const catalog = JSON.parse(read('data/building-archetypes.json'));
 const atlas = JSON.parse(read('models/arch/atlas.json'));
 const models = catalog.archetypes.filter(a => a.id >= 21);
-assert.deepEqual(models.map(a => a.id), Array.from({ length: 18 }, (_, i) => i + 21));
+assert.deepEqual(models.slice(0, 18).map(a => a.id), Array.from({ length: 18 }, (_, i) => i + 21));
+assert.ok(models.length > 18 && models.length <= 26);
 const counts = new Map(models.map(a => [a.id, 0]));
 let records = 0;
 for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.url))) {
@@ -20,7 +25,7 @@ for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.
     const index = bytes.readUInt16LE(offset + 26);
     assert.ok(index > previous && index < bytes.readUInt16LE(14), file);
     previous = index;
-    assert.equal(bytes.readFloatLE(offset + 20) >= 21, id >= 31, file);
+    assert.equal(bytes.readFloatLE(offset + 20) >= 21, id >= 31 && id <= 38, file);
     if (counts.has(id)) {
       counts.set(id, counts.get(id) + 1);
       // T20a platform roofs are rendered before the worker consults the skip mask.
@@ -30,7 +35,8 @@ for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.
   records += count;
 }
 assert.equal(records, catalog.instanceData.records);
-assert.equal([...counts.values()].reduce((a, b) => a + b, 0), catalog.activation.additional + catalog.tallCoverage.activated);
+assert.equal([...counts.values()].reduce((a, b) => a + b, 0),
+  catalog.activation.additional + catalog.tallCoverage.activated + catalog.compoundCoverage.activated);
 
 for (const archetype of models) {
   const { id, modelSpec } = archetype;
@@ -67,5 +73,31 @@ for (const archetype of models) {
     triangles += model.accessors[primitive.indices].count / 3;
   }
   assert.ok(triangles > 0 && triangles <= 300, id);
+  if (id >= 39) {
+    const template = compoundModels.find(a => a.id === id);
+    assert.deepEqual(modelSpec.footprintXZ, template.outline);
+    const { body, roof: roofMesh } = parseGlbGeometries(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+    for (const mesh of [body, roofMesh]) {
+      const vertices = mesh.attributes.position, indices = mesh.index.array;
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = indices.subarray(i, i + 3);
+        const x = (vertices.getX(a) + vertices.getX(b) + vertices.getX(c)) / 3 + 0.5;
+        const z = (vertices.getZ(a) + vertices.getZ(b) + vertices.getZ(c)) / 3 + 0.5;
+        assert.ok(template.rectangles.some(([x0, x1, z0, z1]) =>
+          x >= x0 - 1e-6 && x <= x1 + 1e-6 && z >= z0 - 1e-6 && z <= z1 + 1e-6),
+        `Model ${id} has a triangle outside the intended compound footprint`);
+        const triangle = [a, b, c].flatMap(v => [vertices.getX(v) + 0.5, vertices.getZ(v) + 0.5]);
+        const auditedArea = template.rectangles.reduce((sum, [x0, x1, z0, z1]) =>
+          sum + polygonArea(clip(clip(clip(clip(triangle, 0, x1, 1), 0, x0, -1), 1, z1, 1), 1, z0, -1)), 0);
+        assert.ok(Math.abs(auditedArea - polygonArea(triangle)) < 1e-7, `Model ${id} projects geometry beyond the audited pieces`);
+      }
+    }
+  }
 }
-console.log(`ARCH-7/8: validated ${models.length} GLBs and ${catalog.tallCoverage.activated} tall instance records`);
+for (const template of compoundModels) {
+  // Rotate the building by 90 degrees relative to the MBR's first axis.
+  const points = template.outline.flatMap(([x, z]) => [100 - z * 12, 200 + x * 8]);
+  const row = { x: 100, z: 200, yaw: 0, w: 12, d: 8, points, area: 96 * template.area };
+  assert.equal(fitCompound(row)?.archId, template.id);
+}
+console.log(`ARCH-7/8/9: validated ${models.length} GLBs and ${catalog.compoundCoverage.activated} compound instances`);

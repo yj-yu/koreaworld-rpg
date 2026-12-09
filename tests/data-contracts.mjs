@@ -34,10 +34,16 @@ function files(dir, extensions) {
 
 // Fetch entry points, including imports of shared URL constants. The only archived reader
 // is world.js: its monolithic source is generated into data/, outside public/.
+// [BLDG-C103] 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소·공원·한강공원)
+const buildConsumers = {
+  'ddareungi-parks.json': ['scripts/bake-bike-parks.mjs'],
+  'hanriver-parks.json': ['scripts/bake-bike-parks.mjs'],
+  'seoul-parks.json': ['scripts/bake-bike-parks.mjs', 'scripts/import-nemotron-personas.mjs'],
+};
+for (const [file, paths] of Object.entries(buildConsumers)) for (const path of paths) assert.ok(read(path).toString().includes(`${file}'`), `${path} must read data/${file}`);
 const consumers = {
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/streamer.js'],
-  'ddareungi-parks.json': ['src/props/rooftop-props.js'],
   'han-river.json': ['src/main.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
@@ -47,7 +53,6 @@ const consumers = {
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
-  'seoul-parks.json': ['src/props/rooftop-props.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
   'world-static.json': ['src/main.js'],
   'world.json': ['src/world.js'],
@@ -71,7 +76,7 @@ for (const [path, source] of sources) {
 }
 assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
 const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length));
-assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), 'arch-map/index.json', 'npc/manifest.json'].sort());
+assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), ...Object.keys(buildConsumers), 'arch-map/index.json', 'npc/manifest.json'].sort());
 
 const world = json('world-static.json');
 assert.ok(object(world));
@@ -117,6 +122,7 @@ const parkBoundaries = json('seoul-park-boundaries.json');
 assert.match(parkBoundaries.license, /ODbL/);
 assert.ok(rows(parkBoundaries.parks, park => rows(park.rings, ring => ring.length >= 3 && rows(ring, point => tuple(point, 2)))));
 assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
+assert.ok(rows(json('hanriver-parks.json'), p => text(p.id) && text(p.name) && tuple(p.c, 2) && [p.r, p.g, p.k].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 
 const subway = json('subway-stations.json');
 assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));
@@ -268,6 +274,10 @@ try {
   const scene = new Scene();
   globalThis.fetch = async url => {
     if (url === 'data/subway-stations.json') return Response.json(subway);
+    // [BLDG-C103] 대여소는 빌드 단계 배치 — 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
+    // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
+    if (url.endsWith('chunks/bake-tiles.json')) return Response.json(['0_0']);
+    if (url.endsWith('chunks/bake_0_0.json')) return Response.json([[13, 3, 0, 4, 0]]);
     if (url.endsWith('/ddareungi-station.glb')) return new Response(read('public/models/ddareungi-station.glb'));
     return new Response(null, { status: 404 });
   };
@@ -278,7 +288,10 @@ try {
   });
   await props.readyPromise;
   props.update(1, { x: 0, z: 0 }, 'noon');
-  assert.ok(scene.getObjectByName('ddareungi-station')?.count > 0, 'subway station JSON must seed bike placement');
+  await new Promise(r => setTimeout(r, 20)); props.update(1, { x: 0, z: 0 }, 'noon'); // [A51] bake 타일 도착 뒤 다시 rebuild
+  assert.ok(scene.getObjectByName('ddareungi-station')?.count > 0, 'bake.json bike rows must seed bike placement');
+  const bikeAt = scene.getObjectByName('ddareungi-station').instanceMatrix.array;
+  assert.deepEqual([bikeAt[12], bikeAt[14]], [3, 4], 'bike station sits at its bake row');
 } finally {
   props?.dispose();
   delete globalThis.self;
