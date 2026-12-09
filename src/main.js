@@ -157,7 +157,7 @@ function clampWorld(p) {
   p.z = Math.min(WORLD_BOUNDS.z1 - 5, Math.max(WORLD_BOUNDS.z0 + 5, p.z));
 }
 function surfaceAt(x, z, curY = Infinity, maxStep = 2.8) {
-  return Math.max(heightAt(x, z), streamer?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity, hanRiver?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity);
+  return Math.max(heightAt(x, z), coll?.roadAt?.(x, z, curY + maxStep) ?? -Infinity, streamer?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity, hanRiver?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity);
 }
 
 // ── 캐릭터 · 차량/항공 플릿 ───────────────────────────────
@@ -373,7 +373,7 @@ async function ensureTraffic() {
       setFleetSpecs(worldStatic.fleetSpecs);
       await loadTrafficPack(assetUrl('models/traffic-pack.fmb'));
       trafficReal = createTrafficManager({
-        scene, manifest, heightAt, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines,
+        scene, manifest, heightAt, sampleTerrainPair, coll, st, onToast: toast, busLines: worldStatic.busLines,
         onRideChange: riding => { person.visible = !riding && st.mode !== 'drive'; },
       });
       streetlightsReal = createStreetlights({
@@ -912,13 +912,15 @@ function updateWalk(dt) {
   if (fleet.paraOpen) {
     const y0 = st.pos.y;
     if (fleet.updateParachuteMotion(person, keys, dt, velVec)) {
-      // 낙하산 하강 중 기본 건물 옥상을 통과하면 그 자리에 착지 (fleet 모듈은 지형만 인식)
+      // 낙하산 하강 중 기본 건물 옥상이나 고가도로·교량 상판을 통과하면 그 자리에 착지
       const roof = coll.roofAt(st.pos.x, st.pos.z, y0);
-      if (roof > -Infinity && st.pos.y <= roof) {
-        st.pos.y = roof; st.vy = 0; st.onGround = true;
+      const road = coll.roadAt ? coll.roadAt(st.pos.x, st.pos.z, y0 + 0.6) : -Infinity;
+      const top = roof > road ? roof : road;
+      if (top > -Infinity && st.pos.y <= top) {
+        st.pos.y = top; st.vy = 0; st.onGround = true;
         fleet.stowParachute(true);
         person.position.copy(st.pos);
-        recordRoofLanding(roof, heightAt(st.pos.x, st.pos.z));
+        if (top === roof) recordRoofLanding(roof, heightAt(st.pos.x, st.pos.z));
       } else if (!fleet.paraOpen) { hopN = 0; hopY = NaN; hopDrop = 0; } // [T49] 낙하산 지면 착지도 콤보 종료
       return;
     }
@@ -939,7 +941,8 @@ function updateWalk(dt) {
   } else st.walkPhase *= 0.85;
   coll.push(st.pos, 0.35, st.pos.y + 0.5);
   const terrain = heightAt(st.pos.x, st.pos.z);
-  const deck = typeof surfaceAt === 'function' ? surfaceAt(st.pos.x, st.pos.z, st.pos.y, 1.2) : terrain;
+  const road = coll.roadAt ? coll.roadAt(st.pos.x, st.pos.z, st.pos.y + 0.85) : -Infinity;
+  const deck = Math.max(road, typeof surfaceAt === 'function' ? surfaceAt(st.pos.x, st.pos.z, st.pos.y, 1.2) : terrain);
   // 기본 건물 옥상도 지면으로 취급 (현재 발 높이 기준 0.6m 이내 단차까지 올라섬)
   const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
   const g = roof > deck ? roof : deck;
@@ -949,7 +952,12 @@ function updateWalk(dt) {
   // [FUN-10] 아파트 발코니 디딤판 띠(벽~0.6m) 안에서 3.6m 안쪽 위층 난간이 있으면 외벽 오르기 도약 12(최고점 3.6m)
   // [FUN-58] 지면 점프 6 → 7(최고 0.9 → 1.225m — 1.5m 골목 담 윗면 착지 가능 최소 6.33 위) · 120ms 코요테 타임
   if (keys.has('Space') && (st.onGround || coyoteT > 0)) { st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(st.pos.x, st.pos.z, st.pos.y + 3.6) > st.pos.y + 0.5 && coll.lastRoof.ledge ? 12 : 7; st.onGround = false; coyoteT = 0; } // [BLDG-A5bv] 병합: 물탱크·gw 10 · FUN-10 디딤판 12 · 그 밖 FUN-58 7
+  const prevY = st.pos.y;
   st.vy -= 20 * dt; st.pos.y += st.vy * dt;
+  if (st.vy > 0 && coll.roadCeilAt) {
+    const ceil = coll.roadCeilAt(st.pos.x, st.pos.z, prevY, st.pos.y + 1.7);
+    if (st.pos.y + 1.7 > ceil) { st.pos.y = Math.max(g, ceil - 1.7); st.vy = 0; }
+  }
   if (st.pos.y <= g) {
     st.pos.y = g; st.vy = 0; st.onGround = true; coyoteT = 0.12;
     if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain); // [FUN-58] 지면 2m 미만 착지(골목 담 1.5m)는 옥상 콤보·도장·물탱크·야경 판정 제외(담 조각 사이 점프 콤보 부풀리기 방지) — 콤보를 끊지도 않음 · [BLDG-A5bv] 병합: main recordRoofLanding으로
@@ -973,10 +981,13 @@ function updateFly(dt) {
   _flyWant.set(0, upd, 0).addScaledVector(_flyDir, fwd).addScaledVector(_flyRight, side);
   if (_flyWant.lengthSq() > 0) _flyWant.normalize().multiplyScalar(sp);
   st.flyVel.lerp(_flyWant, Math.min(1, dt * 3));
+  const prevY = st.pos.y;
   st.pos.addScaledVector(st.flyVel, dt);
   velVec.copy(st.flyVel);
-  const g = heightAt(st.pos.x, st.pos.z);
-  if (st.pos.y < g + 1) st.pos.y = g + 1;
+  const g = surfaceAt(st.pos.x, st.pos.z, prevY, 1.2);
+  if (st.pos.y < g + 1) { st.pos.y = g + 1; if (st.flyVel.y < 0) st.flyVel.y = 0; }
+  const ceil = coll.roadCeilAt(st.pos.x, st.pos.z, prevY - 1, st.pos.y + 0.8);
+  if (st.pos.y + 0.8 > ceil) { st.pos.y = Math.max(g + 1, ceil - 0.8); if (st.flyVel.y > 0) st.flyVel.y = 0; }
   if (st.pos.y < 200) coll.push(st.pos, 0.6, st.pos.y);
   st.pos.y = Math.min(st.pos.y, 2500);
   clampWorld(st.pos);
@@ -1164,7 +1175,7 @@ function updateCamera(dt) {
   const camY = target.y + Math.sin(st.camPitch) * d;
   const camZ = target.z + Math.cos(st.camYaw) * cp * d;
   camera.position.set(camX, camY, camZ);
-  const g = heightAt(camera.position.x, camera.position.z) + 0.8;
+  const g = surfaceAt(camera.position.x, camera.position.z, st.pos.y, 1.5) + 0.8;
   if (camera.position.y < g) camera.position.y = g;
   camera.lookAt(target);
   _camFwd.set(target.x - camera.position.x, 0, target.z - camera.position.z);

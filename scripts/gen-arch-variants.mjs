@@ -291,9 +291,14 @@ function buildVariant(arch, variant) {
       addBand(detail, 0.25, 0.03, 0.012, C.trimWarm);
       addAwning(detail, 0.23, 0.045, 0.48, 0.032, 1, id % 3 === 0 ? C.awningB : id % 3 === 1 ? C.awningA : C.awningC);
     } else {
-      roofType = id % 2 ? 'mansard-villa' : 'gable-villa';
+      // [ARCH-QA] 폭 8m 미만 협소 다세대(ID 6)는 경사 지붕 대신 평지붕 + 물탱크 — 6m 폭 위 박공·맨사드는 뾰족 지붕 단독주택처럼 보임
+      const narrow = arch.stats?.w?.p50 < 8;
+      roofType = narrow ? 'flat-tank-villa' : id % 2 ? 'mansard-villa' : 'gable-villa';
       const tileCol = id % 3 === 0 ? C.tileRed : id % 3 === 1 ? C.tileSlate : C.tileBrown;
-      if (id % 2) {
+      if (narrow) {
+        roof.parapetRoof(0.9, 0.05, C.roofGrey, C.parapet);
+        roof.box(-0.3, 0.02, -0.25, 0.05, 1.3, 0.1, id % 4 === 1 ? C.tankBlue : C.tankSteel);
+      } else if (id % 2) {
         roof.hipped(-0.5, -0.5, 0.5, 0.5, 0, 1.85, 0.15, 0.15, tileCol, C.roofGrey);
         // Rooftop water tank tucked behind mansard ridge
         roof.box(-0.14, 1.85, -0.14, 0.14, 2.75, 0.14, id % 4 === 1 ? C.tankBlue : C.tankSteel);
@@ -407,6 +412,16 @@ function buildVariant(arch, variant) {
     }
   }
 
+  // [ARCH-QA] 저층 주거 지붕 높이 상한 = 중앙 높이 × 0.43 (단층 ID 7: 3.5m 위 2.35~2.75m 지붕 → 1.5m, 추정)
+  const cap = kind === 2 && arch.stats?.h?.p50 ? 0.43 * arch.stats.h.p50 : Infinity, top = roof.maxY();
+  if (top > cap) {
+    const k = cap / top;
+    for (let i = 0; i < roof.pos.length; i += 3) {
+      roof.pos[i + 1] *= k; // 법선은 역스케일(경사면 기울기 보존)
+      const nx = roof.norm[i], ny = roof.norm[i + 1] / k, nz = roof.norm[i + 2], l = Math.hypot(nx, ny, nz);
+      roof.norm[i] = nx / l; roof.norm[i + 1] = ny / l; roof.norm[i + 2] = nz / l;
+    }
+  }
   return packGlb(id, variant, body, roof, detail, roofType);
 }
 

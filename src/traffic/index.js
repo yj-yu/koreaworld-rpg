@@ -309,7 +309,7 @@ function signalPhaseState(light, simTime, axis) {
   return local < 10.5 ? 0 : local < 13.2 ? 1 : 2;
 }
 
-export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, st, onToast, onRideChange, busLines }) {
+export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coll, st, onToast, onRideChange, busLines }) {
   if (busLines) SEOUL_BUS_LINES = busLines;
   const TM = getTrafficMeta();
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
@@ -317,7 +317,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
   const ROAD_SURF_Y = TM.roadY || [];
   const roadLift = e => (e && !e.bridge ? (ROAD_SURF_Y[e.cls] ?? 0.1) : 0);
-  const surfY = (e, x, z) => (e?.bridge ? (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z)) : heightAt(x, z) + roadLift(e));
+  const surfY = (e, x, z, refY = Infinity) => {
+    if (e?.bridge) return bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z);
+    const rd = coll ? coll.roadAt(x, z, refY + 2.4) : -Infinity;
+    return rd > -1e8 ? rd : heightAt(x, z) + roadLift(e);
+  };
   const root = new THREE.Group();
   root.name = 'seoul-ai-traffic';
   scene.add(root);
@@ -568,7 +572,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     m[DISTANCE] += m[SPEED] * dt;
   }
 
-  function updateAgentPose(ag) {
+  function updateAgentPose(ag, near = false) {
     const m = ag.motion, edge = ag.edge;
     sampleEdgeAt(edge, m, _sampleOut);
     const laneOff = Mmin(3.1, Mmax(1.2, edge.width * 0.22)), tx = _sampleOut[2], tz = _sampleOut[3];
@@ -576,11 +580,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     m[X] = x; m[Z] = z;
     if (!Object.is(m[TX], tx) || !Object.is(m[TZ], tz)) { m[TX] = tx; m[TZ] = tz; m[YAW] = Matan2(tx, tz); }
     const aheadX = x + tx * 1.8, aheadZ = z + tz * 1.8;
-    if (sampleTerrainPair && !edge.bridge) {
+    if (sampleTerrainPair && !edge.bridge && !(coll && near)) {
       terrainPair[0] = x; terrainPair[1] = z; terrainPair[2] = aheadX; terrainPair[3] = aheadZ;
       sampleTerrainPair(terrainPair);
       const lift = roadLift(edge); terrainPair[0] += lift; terrainPair[1] += lift;
-    } else { terrainPair[0] = surfY(edge, x, z); terrainPair[1] = surfY(edge, aheadX, aheadZ); }
+    } else { terrainPair[0] = surfY(edge, x, z, m[Y] || Infinity); terrainPair[1] = surfY(edge, aheadX, aheadZ, terrainPair[0]); }
     m[Y] = terrainPair[0];
     const rise = terrainPair[1] - m[Y];
     if (!Object.is(m[PITCH_RISE], rise)) { m[PITCH_RISE] = rise; m[PITCH] = -Matan2(rise, 1.8); }
@@ -597,8 +601,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       updateLightColors();
     }
     for (let i = 0; i < agents.length; i++) {
-      const ag = agents[i], m = ag.motion;
-      if (!ag.active || !ag.edge || (m[X] - px) ** 2 + (m[Z] - pz) ** 2 > 1822500) {
+      const ag = agents[i], m = ag.motion, d2 = (m[X] - px) ** 2 + (m[Z] - pz) ** 2;
+      if (!ag.active || !ag.edge || d2 > 1822500) {
         if (ag !== ridingAgent) { spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime)); writeInstanceMatrix(ag); continue; }
       }
       if (!ag.active || !ag.edge) continue;
@@ -616,7 +620,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         else { m[DISTANCE] = Mmax(0, m[DISTANCE] - e.totalLen); ag.edge = next; }
       }
       if (!ag.edge) continue;
-      updateAgentPose(ag);
+      updateAgentPose(ag, d2 < 144400);
       if (ag === ridingAgent && st) { st.pos.set(m[X], m[Y] + 1.1, m[Z]); st.yaw = m[YAW]; st.vy = 0; st.onGround = true; }
     }
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;

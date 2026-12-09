@@ -417,6 +417,26 @@ def bm_tote(palm_pos, main_hex, strap_hex, prefix, w=0.10, d=0.28, h=0.27):
     return objs
 
 
+def bm_office_tote(palm_pos, main_hex, strap_hex, prefix, w=0.082, d=0.24, h=0.23):
+    """Single structured leather office tote tightly grasped in right palm -> Wrist.R (kept un-decimated)."""
+    objs = []
+    hx, hy, hz = palm_pos[0] - 0.008, palm_pos[1] + 0.014, palm_pos[2] - 0.138
+    top_z = hz + h * 0.5
+    grip_x = palm_pos[0] - 0.004
+    grip_z = palm_pos[2] + 0.036
+    post_h = max(0.05, grip_z - top_z + 0.016)
+    post_z = top_z + post_h * 0.5 - 0.012
+    # Main tapered structured tote body
+    objs.append(add_bm_mesh(f"{prefix}_ToteBody", bm_box(w, d, h, (hx, hy, hz), taper_top=1.08), main_hex, bone_name="Wrist.R", smooth=False))
+    # Subtle brass/gold clasp on outer face
+    objs.append(add_bm_mesh(f"{prefix}_ToteClasp", bm_box(0.010, 0.042, 0.024, (hx - w * 0.52, hy, hz + h * 0.24)), "#c9a85c", bone_name="Wrist.R", smooth=False))
+    # Clean U-shaped arched handle: two side posts rising from tote rim + top grip seated directly inside right palm
+    for sy in (-0.052, 0.052):
+        objs.append(add_bm_mesh(f"{prefix}_TotePost_{'F' if sy < 0 else 'B'}", bm_box(0.020, 0.018, post_h, (grip_x, hy + sy, post_z)), strap_hex, bone_name="Wrist.R", smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_ToteGrip", bm_box(0.024, 0.124, 0.020, (grip_x, hy, grip_z)), strap_hex, bone_name="Wrist.R", smooth=False))
+    return objs
+
+
 def bm_cane(palm_pos, wood_hex, tip_hex, prefix):
     """Wooden walking cane from right hand cleanly to floor clearance -> Wrist.R."""
     objs = []
@@ -493,6 +513,7 @@ ARCHETYPES = [
         },
         "pose": {"style": "adult", "right_arm_damp": 0.25},
         "accessories": ["office_tote"],
+        "norm_xy": (-0.0087412000, -0.1465971991),
         "target_tris": 1260,
     },
     {
@@ -807,11 +828,12 @@ def build_archetype(spec, rig):
     # Ground height of feet in bind pose before normalization (for cane sizing)
     bind_zmin = min(v.co.z for o in all_objs for v in o.data.vertices)
 
+    post_decimate_objs = []
     for acc in spec.get("accessories", []):
         if acc == "briefcase":
             all_objs.extend(bm_briefcase(palm_r, "#2a201b", "#181310", aid))
         elif acc == "office_tote":
-            all_objs.extend(bm_tote(palm_r, "#5a3c2e", "#3b261c", aid, w=0.095, d=0.27, h=0.25))
+            post_decimate_objs.extend(bm_office_tote(palm_r, "#5a3c2e", "#3b261c", aid))
         elif acc == "commuter_backpack":
             all_objs.extend(bm_backpack(chest_p, 0.27, 0.125, 0.37, "#242830", "#383f4d", "#1c1f26", aid))
         elif acc == "eco_bag":
@@ -841,7 +863,7 @@ def build_archetype(spec, rig):
         elif acc == "market_tote":
             all_objs.extend(bm_tote(palm_r, "#6d4862", "#4c3245", aid, w=0.115, d=0.27, h=0.25))
 
-    # Join all objects into ONE single mesh (Blender automatically merges vertex groups by name!)
+    # Join body objects into ONE single mesh (Blender automatically merges vertex groups by name!)
     bpy.ops.object.select_all(action='DESELECT')
     for o in all_objs:
         o.select_set(True)
@@ -869,15 +891,25 @@ def build_archetype(spec, rig):
     zs = [v.co.z for v in me.vertices]
     zmin, zmax = min(zs), max(zs)
     sc = spec["heightM"] / max(0.01, zmax - zmin)
-    cx = (min(xs) + max(xs)) * 0.5
-    cy = (min(ys) + max(ys)) * 0.5
+    if "norm_xy" in spec:
+        cx, cy = spec["norm_xy"]
+    else:
+        cx = (min(xs) + max(xs)) * 0.5
+        cy = (min(ys) + max(ys)) * 0.5
     T_norm = Matrix.Scale(sc, 4) @ Matrix.Translation((-cx, -cy, -zmin))
     me.transform(T_norm)
 
-    # Decimate with material-boundary preservation (Blender interpolates vertex_groups automatically!)
+    # Reserve exact triangle budget for post-decimate crisp accessories (e.g. office tote + U-handle)
+    post_tris = 0
+    for po in post_decimate_objs:
+        po.data.transform(T_norm)
+        po.data.calc_loop_triangles()
+        post_tris += len(po.data.loop_triangles)
+
+    # Decimate body with material-boundary preservation (Blender interpolates vertex_groups automatically!)
     me.calc_loop_triangles()
     cur_tris = len(me.loop_triangles)
-    target_tris = spec.get("target_tris", 1260)
+    target_tris = max(400, spec.get("target_tris", 1260) - post_tris)
     if cur_tris > target_tris:
         dec = obj.modifiers.new("Decimate", 'DECIMATE')
         dec.decimate_type = 'COLLAPSE'
@@ -885,6 +917,16 @@ def build_archetype(spec, rig):
         dec.delimit = {'MATERIAL'}
         dec.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=dec.name)
+
+    # Join crisp non-decimated accessories AFTER body decimation
+    if post_decimate_objs:
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.select_set(True)
+        for po in post_decimate_objs:
+            po.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.join()
+        obj = bpy.context.view_layer.objects.active
 
     # Re-ground exact z_min = 0.000 after decimation and fold into T_norm!
     me = obj.data
@@ -1162,14 +1204,48 @@ def render_walk_cycle_sheet(manifest_items, bones_bin_path, out_png):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     walk_sheet_path = None
+    only_id = None
     for i, a in enumerate(argv):
         if a == "--walk-sheet" and i + 1 < len(argv):
             walk_sheet_path = argv[i + 1]
+        elif a == "--only" and i + 1 < len(argv):
+            only_id = argv[i + 1]
 
     rigs = {
         "m": GltfAnimRig(os.path.join(AVATAR_DIR, "anims-m.glb")),
         "f": GltfAnimRig(os.path.join(AVATAR_DIR, "anims-f.glb")),
     }
+
+    mpath = os.path.join(OUT_DIR, "manifest.json")
+    bones_path = os.path.join(OUT_DIR, "walk-bones.bin")
+
+    if only_id:
+        idx = next((i for i, s in enumerate(ARCHETYPES) if s["id"] == only_id), None)
+        assert idx is not None, f"Unknown archetype: {only_id}"
+        spec = ARCHETYPES[idx]
+        meta, arch_mats = build_archetype(spec, rigs[spec["gender"]])
+        # Verify bone matrices match existing walk-bones.bin slice closely (no pivot drift)
+        with open(bones_path, "rb") as fp:
+            raw = fp.read()
+        vals = struct.unpack(f"<{len(raw)//2}h", raw)
+        max_lsb_diff = 0
+        for fi, f_mats in enumerate(arch_mats):
+            for bi, m in enumerate(f_mats):
+                base = ((idx * TOTAL_FRAMES + fi) * NUM_BONES + bi) * 12
+                for r in range(3):
+                    for c in range(4):
+                        q = max(-32767, min(32767, int(round(m[r][c] * QUANT_SCALE))))
+                        max_lsb_diff = max(max_lsb_diff, abs(q - vals[base + r * 4 + c]))
+        print(f"[build_korean_citizens] --only {only_id}: max walk-bones.bin Int16 diff = {max_lsb_diff} LSB ({max_lsb_diff/QUANT_SCALE*1000:.2f} mm)")
+        assert max_lsb_diff <= 10, f"walk-bones.bin drift too large ({max_lsb_diff} LSB)!"
+        with open(mpath, "r", encoding="utf-8") as fp:
+            manifest = json.load(fp)
+        manifest["archetypes"][idx] = meta
+        with open(mpath, "w", encoding="utf-8") as fp:
+            json.dump(manifest, fp, ensure_ascii=False, indent=2)
+            fp.write("\n")
+        print(f"[build_korean_citizens] Updated ONLY {only_id} in {mpath}")
+        return
 
     items = []
     all_arch_mats = []
@@ -1178,7 +1254,6 @@ def main():
         items.append(meta)
         all_arch_mats.append(arch_mats)
 
-    bones_path = os.path.join(OUT_DIR, "walk-bones.bin")
     bones_bytes, bones_sha = write_walk_bones_bin(all_arch_mats, bones_path)
 
     manifest = {
