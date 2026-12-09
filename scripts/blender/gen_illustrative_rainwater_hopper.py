@@ -9,11 +9,12 @@ import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_cyl
 
 
 def rectangle(width, depth, corner):
@@ -31,7 +32,33 @@ def circle(radius):
     return [(radius * math.cos(a), radius * math.sin(a)) for a in angles]
 
 
-def main():
+def add_wall_lugs(mesh, colors):
+    # Plan section of the offset strap: a wall pad, a jog, and a short
+    # return that lands inside the outer back sheet, clear of the basin.
+    outline = [
+        (0.120, 0.017), (0.120, 0.014), (0.130, 0.014),
+        (0.143, 0.000), (0.180, 0.000), (0.180, 0.003),
+        (0.144, 0.003), (0.131, 0.017),
+    ]
+    bolt_axis = Matrix.Rotation(-math.pi / 2, 3, "X")
+    for side in (-1, 1):
+        lug = bmesh.new()
+        low, high = [
+            [lug.verts.new((side * x, y, z)) for x, y in outline]
+            for z in (0.228, 0.252)
+        ]
+        lug.faces.new(low)
+        lug.faces.new(high)
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            lug.faces.new((low[i], low[j], high[j], high[i]))
+        add_part(mesh, colors, lug, (0.43, 0.46, 0.48))
+        head = make_cyl(0.006, 0.005, 0.004, 6,
+                        (side * 0.163, 0.0045, 0.240), rot=bolt_axis)
+        add_part(mesh, colors, head, (0.61, 0.63, 0.64))
+
+
+def main(wall_lugs=False):
     clear_scene()
     mesh = bmesh.new()
     colors = {}
@@ -67,12 +94,17 @@ def main():
             j = (i + 1) % len(ring)
             mesh.faces.new((ring[i], ring[j], next_ring[j], next_ring[i]))
 
+    filename = "seoul-rainwater-hopper-illustrative.glb"
+    if wall_lugs:
+        add_wall_lugs(mesh, colors)
+        filename = "seoul-rainwater-hopper-illustrative-wall-lugs.glb"
+
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-    # A single closed sheet shell can still have an open passage at each end.
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
-    finalize_and_export("seoul-rainwater-hopper-illustrative.glb", mesh, colors,
+    finalize_and_export(filename, mesh, colors,
                         roughness=0.52, metallic=0.55, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(wall_lugs="--wall-lugs" in args)
