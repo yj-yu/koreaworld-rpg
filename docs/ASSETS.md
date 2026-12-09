@@ -347,6 +347,14 @@ Merged from `origin/art/local-assets` (`06e60f91`), `origin/art/illustrative-ass
 
 Original procedural geometry, one opaque vertex-color material, zero textures. Both GLBs are illustrative and unplaced. [Condenser evidence and verification](ralph/agents/local-realism-20261209T033904Z.md)
 
+### Unplaced service courtyard hose reel
+
+| Local file | Triangles | Size | Bounds (W × H × D) | SHA-256 | Generator and license |
+|---|---:|---:|---|---|---|
+| `public/models/seoul-hose-reel-illustrative.glb` | 2,028 | 80,768 B | 0.361 × 0.390 × 0.366 m | `d1e0e7ea04efa4aa08d551f29a1cc1c33da9aa37036f40ac11d02883954784d2` | `scripts/blender/gen_illustrative_hose_reel.py`, ISC |
+
+Original Blender 5.3 study with a wound hose, crank and wall brackets. One opaque vertex-color material, zero textures. [Evidence and verification](ralph/agents/local-realism-20261209T175010Z.md)
+
 ## Zero-JS GLB Hero Landmarks (`public/models/heroes/`, A25 ~ A40)
 
 Starting with **A25** (`src/landmarks/index.js`), any landmark registered in `public/data/landmarks-meta.json` with a `glb` field (`"models/heroes/<id>.glb"`, plus optional `ry`, `scale`, `yOff`, `emissiveNight`, and JSON-declared `coll` boxes/polygons) is loaded lazily on Near approach via Three.js `GLTFLoader` (reusing the existing lazy `GLTFLoader` bundle chunk with **0 B** new dependencies and **+0 B JS** per additional hero landmark). Loaded GLBs auto-sync to live HDEM via `heightAt()`, modulate night emissive materials (`/emissive|glow/i` or non-black `emissive`) with TOD (`0.0` at noon, `0.55×` at sunset, `1.0×` at night; matte stone/roof materials stay non-glowing), support S-Map Cutaway, and release every geometry, material, and texture through the A14 LRU `clearNear()` / `dispose()` path (`0` undisposed GPU resources verified across 2 LRU cycles). GLBs are quantized with `gltfpack -kn -km -ke` (`KHR_mesh_quantization` + `KHR_materials_emissive_strength`, preserving `COLOR_0` and material names without requiring a Meshopt WASM decoder).
