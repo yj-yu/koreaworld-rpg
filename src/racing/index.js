@@ -28,7 +28,9 @@ const mkMat = (color, op, add) => new THREE.MeshBasicMaterial({
   ...(add ? { blending: THREE.AdditiveBlending } : {}),
 });
 
-export function createRacingManager({ scene, st, env, streamer, heightAt, ensureFleet, setMode, teleport, assetUrl, onToast }) {
+export function createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast }) {
+  const sAt = (x, z) => (surfaceAt || heightAt)(x, z, Infinity);
+  const edgeY = (x, z, cx, cz) => { const y = sAt(x, z), cy = sAt(cx, cz); return y < cy - 1.5 ? cy : y; };
   let circuits, fxMap = {}, modalOpen = false, useRecTod = true, active = null, audioCtx;
   let raceRoot, carFx, nitroGrp, propMat, ribbonMat, trimMat, chevMat, podMats, tailMat, tailGlowMat;
   let pylonIM, brakeIM, smokeIM, ribbonMesh, trimMesh, chevMesh, geos = [], mats = [], podMeshes = [], brakePts = [], smk = [], smkI = 0, smkT = 0;
@@ -152,28 +154,28 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
       const wp = cps[k], rx = Math.cos(wp.yaw), rz = -Math.sin(wp.yaw), hw = wp.w * 0.5 + 0.78;
       for (const sd of [-1, 1]) {
         const px = wp.x + rx * hw * sd, pz = wp.z + rz * hw * sd;
-        _m4.makeRotationY(wp.yaw).setPosition(px, heightAt(px, pz), pz);
+        _m4.makeRotationY(wp.yaw).setPosition(px, edgeY(px, pz, wp.x, wp.z), pz);
         pylonIM.setMatrixAt(n++, _m4);
       }
     }
     pylonIM.count = n; pylonIM.visible = n > 0; pylonIM.instanceMatrix.needsUpdate = true;
 
     if (brakeIM && brakePts.length) {
-      brakePts.forEach((b, i) => { _m4.makeRotationY(b.yaw).setPosition(b.x, heightAt(b.x, b.z), b.z); brakeIM.setMatrixAt(i, _m4); });
+      brakePts.forEach((b, i) => { _m4.makeRotationY(b.yaw).setPosition(b.x, edgeY(b.x, b.z, b.cx, b.cz), b.z); brakeIM.setMatrixAt(i, _m4); });
       brakeIM.instanceMatrix.needsUpdate = true;
     }
 
     const cur = cps[idx];
     ribbonMesh.visible = trimMesh.visible = chevMesh.visible = !!cur;
     if (!cur) return;
-    const cy = heightAt(cur.x, cur.z), fin = idx === cps.length - 1, gy = cy + (fin ? 5.15 : 3.68), gw = cur.w + 1.2;
+    const cy = sAt(cur.x, cur.z), fin = idx === cps.length - 1, gy = cy + (fin ? 5.15 : 3.68), gw = cur.w + 1.2;
     for (const m of [ribbonMesh, trimMesh]) { m.position.set(cur.x, gy, cur.z); m.rotation.set(0, cur.yaw, 0); m.scale.set(gw, 1, 1); }
     ribbonMat.color.setHex(fin ? 0xfacc15 : 0x00e5ff);
     trimMat.color.setHex(fin ? 0xfef08a : 0xa5f3fc);
     const fx = -Math.sin(cur.yaw), fz = -Math.cos(cur.yaw);
     chevMesh.position.set(cur.x, cy + 0.24, cur.z);
     chevMesh.rotation.order = 'YXZ';
-    chevMesh.rotation.set(Math.atan2(heightAt(cur.x + fx * 6, cur.z + fz * 6) - heightAt(cur.x - fx * 6, cur.z - fz * 6), 12), cur.yaw, 0);
+    chevMesh.rotation.set(Math.atan2(sAt(cur.x + fx * 6, cur.z + fz * 6) - sAt(cur.x - fx * 6, cur.z - fz * 6), 12), cur.yaw, 0);
     chevMat.color.setHex(fin ? 0xfde047 : 0x22f3ff);
   }
 
@@ -186,7 +188,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
       const p = cps[i - 1], w = cps[i], dy = Math.atan2(Math.sin(w.yaw - p.yaw), Math.cos(w.yaw - p.yaw));
       if (Math.abs(dy) <= 0.35) continue;
       const sd = dy > 0 ? 1 : -1, fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw), rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw), hw = w.w * 0.5 + 1.05;
-      for (const bk of [8, 20]) brakePts.push({ x: w.x - fx * bk + rx * hw * sd, z: w.z - fz * bk + rz * hw * sd, yaw: w.yaw - sd * 0.14 });
+      for (const bk of [8, 20]) brakePts.push({ x: w.x - fx * bk + rx * hw * sd, z: w.z - fz * bk + rz * hw * sd, cx: w.x - fx * bk, cz: w.z - fz * bk, yaw: w.yaw - sd * 0.14 });
     }
     const [aM, pM, bM] = await Promise.all([
       loadGlbGeometries(assetUrl('models/race-start-arch.glb')),
@@ -210,7 +212,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
     for (const [wp, withPods] of [[cps[0], true], [cps[cps.length - 1], false]]) {
       const m = new THREE.Mesh(archGeo, propMat), sx = Math.max(0.95, Math.min(1.24, (wp.w + 2) / 16.4));
       const rx = Math.cos(wp.yaw) * 8.1 * sx, rz = -Math.sin(wp.yaw) * 8.1 * sx;
-      const yC = heightAt(wp.x, wp.z), yS = Math.min(heightAt(wp.x - rx, wp.z - rz), heightAt(wp.x + rx, wp.z + rz));
+      const yC = sAt(wp.x, wp.z), yS = Math.min(sAt(wp.x - rx, wp.z - rz), sAt(wp.x + rx, wp.z + rz));
       m.position.set(wp.x, Math.min(yC, Math.max(yC - 0.35, yS)), wp.z);
       m.rotation.set(0, wp.yaw, 0); m.scale.set(sx, 1, 1); raceRoot.add(m);
       if (withPods) for (let i = 0; i < 5; i++) { const pm = new THREE.Mesh(podGeo, podMats[0]); pm.position.set((i - 2) * 1.18, 5.25, 0.56); m.add(pm); podMeshes.push(pm); }
@@ -256,7 +258,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, ensure
 
     const c = st.car;
     c.id = targetVeh; c.vy = c.speed = c.steer = c.pitch = c.roll = c.drift = 0;
-    c.pos.set(circuit.grid.x, heightAt(circuit.grid.x, circuit.grid.z), circuit.grid.z);
+    c.pos.set(circuit.grid.x, sAt(circuit.grid.x, circuit.grid.z) + 0.01, circuit.grid.z);
     c.yaw = circuit.grid.yaw; c.nitro = 1; c.boosting = false; c.raceMode = true; c.raceLock = !opts.skipCountdown;
     setMode('drive');
     st.pos.copy(c.pos); st.yaw = c.yaw + Math.PI; st.camYaw = c.yaw; st.camPitch = 0.2; st.camDist = 10.8; st.lastMouse = 0;
