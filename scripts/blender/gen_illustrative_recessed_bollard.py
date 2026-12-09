@@ -23,6 +23,7 @@ COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
+UPPER_BAND_SHOULDER = 0.724
 
 # Height and radius in meters. The narrow sloped shoulders frame an inset
 # visibility band. The upper rings approximate an elliptical crown, tangent
@@ -31,13 +32,18 @@ PROFILE = (
     (-0.30, 0.066, COLLAR),
     (0.0, 0.092, COLLAR),
     (0.022, 0.088, COLLAR),
-    (0.036, 0.076, SLEEVE),
+    # A shallow annular seam separates the sleeve from its flared socket.
+    # The seam stays above grade so the pavement cannot hide it.
+    (0.034, 0.078, COLLAR),
+    (0.037, 0.071, COLLAR),
+    (0.043, 0.071, COLLAR),
+    (0.047, 0.074, SLEEVE),
     (0.636, 0.074, SLEEVE),
     (0.644, 0.070, COLLAR),
     (BAND_BOTTOM, 0.070, BAND),
     (BAND_TOP, 0.070, BAND),
     (0.716, 0.070, COLLAR),
-    (0.724, 0.074, SLEEVE),
+    (UPPER_BAND_SHOULDER, 0.074, SLEEVE),
     (0.817, 0.074, SLEEVE),
     (0.830, 0.072, SLEEVE),
     (0.840, 0.065, SLEEVE),
@@ -72,7 +78,9 @@ def main():
 
     # Keep the groove and collar shoulders crisp without faceting the sleeve.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
-    for ring in rings[1:10]:
+    for (height, _, _), ring in zip(PROFILE, rings):
+        if not 0.0 <= height <= UPPER_BAND_SHOULDER:
+            continue
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
 
