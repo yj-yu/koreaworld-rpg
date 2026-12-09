@@ -19,6 +19,8 @@ FILENAME = "seoul-bollard-illustrative-recessed.glb"
 # in close views.
 SIDES = 20
 SLEEVE = (0.24, 0.25, 0.26)
+DUSTED_SLEEVE = (0.34, 0.33, 0.31)
+DUST_FADE_HEIGHT = 0.19
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
@@ -43,8 +45,10 @@ PROFILE = (
     (0.034, 0.078, COLLAR),
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
-    (0.047, 0.083, SLEEVE),
-    # Keep the molded sleeve uniform between the socket and the upper seam.
+    # Fade a pavement dust tint into the sleeve over the lowest 143 mm.
+    # The fade ring follows the existing cylinder and adds no silhouette detail.
+    (0.047, 0.083, DUSTED_SLEEVE),
+    (DUST_FADE_HEIGHT, 0.083, SLEEVE),
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
     (0.565, 0.083, SLEEVE),
@@ -109,6 +113,7 @@ def main():
         sleeve_seam = (
             0.0 <= height <= UPPER_BAND_SHOULDER
             and height not in SOCKET_SHOULDER_HEIGHTS
+            and height != DUST_FADE_HEIGHT
         )
         # Stop the groove wall normals from spilling onto the flat crown.
         groove_lip = radius in CROWN_GROOVE_LIP_RADII

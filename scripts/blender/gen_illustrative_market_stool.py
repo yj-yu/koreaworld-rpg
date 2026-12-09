@@ -47,21 +47,25 @@ def molded_shell():
         level(0.150, 0.424),
         level(0.145, 0.429),
         level(0.138, HEIGHT),
-        level(0.021, HEIGHT),
-        level(0.017, 0.427),
-        level(0.017, 0.425),
-        level(0.021, 0.422),
+        # The seat drops gently toward the grip. Follow the drop on the
+        # underside so the section stays thick enough around the opening.
+        level(0.099, 0.428),
+        level(0.045, 0.426),
+        level(0.021, 0.426),
+        level(0.017, 0.423),
+        level(0.017, 0.421),
+        level(0.021, 0.418),
+        level(0.045, 0.418),
         level(0.135, 0.422),
         level(0.142, 0.410),
         ring([radius - WALL for radius in foot_radii], foot_heights),
     ]
-    flat_strips = (5, 9, len(rings) - 1)  # Seat, underside, and foot edges.
     for index, lower in enumerate(rings):
         upper = rings[(index + 1) % len(rings)]
         for i in range(segments):
             j = (i + 1) % segments
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
-            face.smooth = index not in flat_strips
+            face.smooth = index != len(rings) - 1
 
     # Split the normals where the thin underside edge meets the skirt.
     for i in range(segments):

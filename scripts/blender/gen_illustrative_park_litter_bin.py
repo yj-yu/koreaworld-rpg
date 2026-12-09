@@ -58,8 +58,31 @@ def make_shell():
 
 
 def make_lid():
-    mesh = make_box(0.60, 0.46, 0.043, (0, 0, 1.0185))
-    bmesh.ops.bevel(mesh, geom=list(mesh.edges), offset=0.006, segments=1, affect="EDGES")
+    mesh = bmesh.new()
+
+    def perimeter(half_width, half_depth, z):
+        return [
+            mesh.verts.new((x, y, z))
+            for x, y in ((-half_width, -half_depth), (half_width, -half_depth),
+                         (half_width, half_depth), (-half_width, half_depth))
+        ]
+
+    # Keep the overhang and break its lower edge with a narrow return.
+    underside = perimeter(0.294, 0.224, 0.997)
+    lower_edge = perimeter(0.300, 0.230, 1.003)
+    eave = perimeter(0.300, 0.230, 1.010)
+    join_loops(mesh, underside, lower_edge)
+    join_loops(mesh, lower_edge, eave)
+    mesh.faces.new(underside)
+
+    # A shallow ridge pitches the cap outward on all four sides.
+    left = mesh.verts.new((-0.19, 0, 1.04))
+    right = mesh.verts.new((0.19, 0, 1.04))
+    mesh.faces.new((eave[0], eave[1], right, left))
+    mesh.faces.new((eave[1], eave[2], right))
+    mesh.faces.new((eave[2], eave[3], left, right))
+    mesh.faces.new((eave[3], eave[0], left))
+    bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
     return mesh
 
 

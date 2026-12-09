@@ -25,8 +25,16 @@ FASTENER = (0.40, 0.41, 0.42)
 VISIBILITY_TAB = (0.78, 0.74, 0.57)
 
 
-def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
+def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=1.0):
     part = make_box(*size, center)
+    if top_scale != 1.0:
+        for vertex in part.verts:
+            if vertex.co.z > center[2]:
+                for horizontal_axis in (0, 1):
+                    origin = center[horizontal_axis]
+                    vertex.co[horizontal_axis] = origin + (
+                        vertex.co[horizontal_axis] - origin
+                    ) * top_scale
     if bevel:
         edges = [edge for edge in part.edges
                  if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
@@ -71,13 +79,15 @@ def main():
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     for x in (-POST_SPACING, 0, POST_SPACING):
-        # The buried post passes through a low, eased cover at pavement level.
+        # The buried post passes through a low cover at pavement level.
         add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
                 POST, 0.004, axis=2)
         # A slip-over cap closes the post. Its overhang and lower edge
         # create a seam while keeping the original top elevation.
         add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
-        add_box(mesh, colors, (0.127, 0.127, 0.036), (x, 0, 0.018), FITTING, 0.004)
+        # A tapered cover finishes the pavement joint over the buried anchor.
+        add_box(mesh, colors, (0.127, 0.127, 0.022), (x, 0, 0.011),
+                FITTING, 0.002, top_scale=0.69)
 
     for x in (-POST_SPACING, POST_SPACING):
         add_visibility_tab(mesh, colors, x)

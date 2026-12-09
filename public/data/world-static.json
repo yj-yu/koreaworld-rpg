@@ -1666,6 +1666,60 @@
           -51.62
         ]
       ]
+    },
+    {
+      "id": "amorepacific-hq",
+      "name": "아모레퍼시픽 본사",
+      "gu": "용산구",
+      "lat": 37.528817,
+      "lon": 126.968488,
+      "h": 110,
+      "exclusionRadius": 68,
+      "exclusionOutline": [
+        [
+          -9.24,
+          -64.75
+        ],
+        [
+          63.65,
+          -9.45
+        ],
+        [
+          7.57,
+          64.48
+        ],
+        [
+          -65.33,
+          9.18
+        ]
+      ]
+    },
+    {
+      "id": "hyeonchungtap",
+      "name": "국립서울현충원 현충탑",
+      "gu": "동작구",
+      "lat": 37.500646,
+      "lon": 126.972732,
+      "h": 43,
+      "exclusionRadius": 46,
+      "exclusionOutline": [
+        [
+          -0.18,
+          -50
+        ],
+        [
+          47.95,
+          -14.17
+        ],
+        [
+          12.12,
+          33.96
+        ],
+        [
+          -36.01,
+          -1.87
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -1917,7 +1971,9 @@
     "posco-center": 33.37,
     "supreme-court": 43.53,
     "asan-medical": 18.92,
-    "gimpo-airport": 15.9
+    "gimpo-airport": 15.9,
+    "amorepacific-hq": 18.4,
+    "hyeonchungtap": 22.8
   },
   "jumpSpots": [
     [
