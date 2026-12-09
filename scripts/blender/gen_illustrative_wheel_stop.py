@@ -2,6 +2,7 @@
 
 blender -b --python-exit-code 1 --python scripts/blender/gen_illustrative_wheel_stop.py
 """
+import math
 import sys
 from pathlib import Path
 
@@ -21,13 +22,34 @@ SHOULDER_Z = 0.018
 TOP_Z = 0.096
 SHOULDER_Y = 0.078
 TOP_Y = 0.032
+TOP_X = 0.329
+WELL_FLOOR = 0.082
+ANCHOR_X = 0.115
+
+
+def add_mounting_well(body, top_vertex, left, right, center):
+    # The rectangular deck cell meets an octagonal lip, throat, and floor.
+    perimeter = ((right, 0), (right, TOP_Y), (center, TOP_Y), (left, TOP_Y),
+                 (left, 0), (left, -TOP_Y), (center, -TOP_Y), (right, -TOP_Y))
+    outer = [top_vertex(x, y) for x, y in perimeter]
+    rings = [outer]
+    for radius, z in ((0.024, TOP_Z), (0.020, TOP_Z - 0.004), (0.020, WELL_FLOOR)):
+        rings.append([
+            body.verts.new((center + radius * math.cos(i * math.tau / 8),
+                            radius * math.sin(i * math.tau / 8), z))
+            for i in range(8)
+        ])
+    for outside, inside in zip(rings, rings[1:]):
+        for i in range(8):
+            j = (i + 1) % 8
+            body.faces.new((outside[i], outside[j], inside[j], inside[i]))
+    body.faces.new(rings[-1])
 
 
 def molded_body():
     body = bmesh.new()
     rings = []
-    for x, y, z in ((0.375, 0.080, 0), (0.371, SHOULDER_Y, SHOULDER_Z),
-                    (0.329, TOP_Y, TOP_Z)):
+    for x, y, z in ((0.375, 0.080, 0), (0.371, SHOULDER_Y, SHOULDER_Z)):
         rings.append([body.verts.new((sx * x, sy * y, z))
                       for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
     for lower, upper in zip(rings, rings[1:]):
@@ -35,7 +57,27 @@ def molded_body():
             j = (i + 1) % 4
             body.faces.new((lower[i], lower[j], upper[j], upper[i]))
     body.faces.new(tuple(reversed(rings[0])))
-    body.faces.new(rings[-1])
+
+    deck = {}
+
+    def top_vertex(x, y):
+        if (x, y) not in deck:
+            deck[x, y] = body.verts.new((x, y, TOP_Z))
+        return deck[x, y]
+
+    add_mounting_well(body, top_vertex, -TOP_X, 0, -ANCHOR_X)
+    add_mounting_well(body, top_vertex, 0, TOP_X, ANCHOR_X)
+    # Connect the side slopes to the same deck vertices, without T-junctions.
+    edges = (
+        sorted((x, y) for x, y in deck if y == -TOP_Y),
+        sorted((x, y) for x, y in deck if x == TOP_X),
+        sorted(((x, y) for x, y in deck if y == TOP_Y), reverse=True),
+        sorted(((x, y) for x, y in deck if x == -TOP_X), reverse=True),
+    )
+    for i, edge in enumerate(edges):
+        shoulder = rings[-1]
+        lower = (shoulder[i], shoulder[(i + 1) % 4])
+        body.faces.new(lower + tuple(deck[point] for point in reversed(edge)))
     bmesh.ops.recalc_face_normals(body, faces=list(body.faces))
     return body
 
@@ -60,11 +102,11 @@ def main():
         for side in (-1, 1):
             add_part(mesh, colors, visibility_panel(x, side), AMBER)
 
-    for x in (-0.115, 0.115):
+    for x in (-ANCHOR_X, ANCHOR_X):
         add_part(mesh, colors, make_cyl(0.016, 0.016, 0.002, 10,
-                                       (x, 0, TOP_Z + 0.001), cap_bot=False), WASHER)
+                                       (x, 0, WELL_FLOOR + 0.001), cap_bot=False), WASHER)
         add_part(mesh, colors, make_cyl(0.009, 0.008, 0.002, 6,
-                                       (x, 0, TOP_Z + 0.003), cap_bot=False), FASTENER)
+                                       (x, 0, WELL_FLOOR + 0.003), cap_bot=False), FASTENER)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.8, metallic=0,
                         illustrative=True)
