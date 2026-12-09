@@ -1,5 +1,5 @@
-// Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 Local-Assets Live Promotion audit & runtime test
-// Verifies all 28 promoted Korean Blender GLBs (slots 43..70: 6 Wave 16 + 10 Batch 2 + 12 Batch 3),
+// Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 + Wave 22 Batch 4 Local-Assets Live Promotion audit & runtime test
+// Verifies all 40 promoted Korean Blender GLBs (slots 43..82: 6 Wave 16 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4),
 // valid GLB headers, shader day/night emissive hygiene, real-chunk/HDEM/building/wall-contact/
 // road/bridge/landmark/water/slope/existing-prop 0-conflict audit, runtime instancing &
 // collision obstacles, low-spec 0 DC hiding, and dispose() 0 GPU leaks.
@@ -61,12 +61,27 @@ const BATCH3 = [
   { slot: 70, key: 'D', file: 'park-bag-dispenser-illustrative', hx: 0.16, hz: 0.14, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
 ];
 
-const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3];
+const BATCH4 = [
+  { slot: 71, key: 'F', file: 'seoul-facade-downspout-illustrative', hx: 0.08, hz: 0.12, rS: 0.10, expectPB: false, maxTris: 1600, minY: 0.10, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 72, key: 'S', file: 'seoul-alley-service-box-illustrative', hx: 0.19, hz: 0.09, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 73, key: 'K', file: 'seoul-alley-conduit-illustrative', hx: 0.36, hz: 0.04, rS: 0.20, expectPB: false, maxTris: 1600, minY: -0.27, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 74, key: 'H', file: 'seoul-hose-bib-illustrative', hx: 0.05, hz: 0.06, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.05, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 75, key: 'R', file: 'seoul-hose-reel-illustrative', hx: 0.23, hz: 0.19, rS: 0.22, expectPB: false, maxTris: 2100, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 76, key: 'P', file: 'seoul-parking-hoop-illustrative', hx: 0.44, hz: 0.08, rS: 0.43, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 77, key: 'G', file: 'seoul-parking-corner-guard-illustrative', hx: 0.09, hz: 0.09, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'corner' },
+  { slot: 78, key: 'W', file: 'seoul-wheel-stop-illustrative', hx: 0.38, hz: 0.09, rS: 0.37, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 79, key: 'U', file: 'seoul-utility-cover-illustrative', hx: 0.36, hz: 0.36, rS: 0.36, expectPB: false, maxTris: 2300, minY: -0.06, maxSlope: 0.025, mode: 'ground' },
+  { slot: 80, key: 'L', file: 'seoul-stream-path-light-illustrative', hx: 0.11, hz: 0.12, rS: 0.11, expectPB: false, maxTris: 1600, minY: -0.08, maxSlope: 0.06, mode: 'ground' },
+  { slot: 81, key: 'T', file: 'seoul-trail-rope-barrier-illustrative', hx: 0.82, hz: 0.07, rS: 0.80, expectPB: false, maxTris: 1600, minY: -0.19, maxSlope: 0.06, mode: 'ground' },
+  { slot: 82, key: 'M', file: 'park-scoreboard-illustrative', hx: 0.33, hz: 0.14, rS: 0.32, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+];
 
-// ── 1. Meta slots 43..70, GLB binary headers & shader emissive audit ──
+const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3, ...BATCH4];
+
+// ── 1. Meta slots 43..82, GLB binary headers & shader emissive audit ──
 const meta = readJson('public/data/rooftop-props-meta.json');
 assert.deepEqual(meta.ck, PROMOTED.map(p => p.key), 'rooftop-props-meta.json ck must match promoted keys');
-assert.equal(meta.cr.length, 33, 'rooftop-props-meta.json cr must cover slots 38..70');
+assert.equal(meta.cr.length, 45, 'rooftop-props-meta.json cr must cover slots 38..82');
 for (const p of PROMOTED) {
   assert.equal(meta.files[p.slot], p.file, `slot ${p.slot} must map to ${p.file}`);
   assert.equal(meta.cr[p.slot - 38], p.rS, `slot ${p.slot} cr must match ${p.rS}`);
@@ -161,12 +176,14 @@ for (const s of community) for (const k of Object.keys(counts)) counts[k] += (s[
 const wave16Total = WAVE16.reduce((a, p) => a + counts[p.key], 0);
 const batch2Total = BATCH2.reduce((a, p) => a + counts[p.key], 0);
 const batch3Total = BATCH3.reduce((a, p) => a + counts[p.key], 0);
-const totalAll = wave16Total + batch2Total + batch3Total;
+const batch4Total = BATCH4.reduce((a, p) => a + counts[p.key], 0);
+const totalAll = wave16Total + batch2Total + batch3Total + batch4Total;
 assert.equal(wave16Total, 85, `Wave 16 instances=${wave16Total} must remain intact at 85`);
 assert.equal(batch2Total, 151, `Batch 2 instances=${batch2Total} must remain intact at 151`);
-assert.ok(batch3Total >= 144 && batch3Total <= 220, `Batch 3 instances=${batch3Total} must be within 144..220`);
+assert.equal(batch3Total, 188, `Batch 3 instances=${batch3Total} must remain intact at 188`);
+assert.ok(batch4Total >= 168 && batch4Total <= 200, `Batch 4 instances=${batch4Total} must be within 168..200`);
 for (const p of PROMOTED) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
-for (const p of BATCH3) assert.ok(counts[p.key] >= 12 && counts[p.key] <= 18, `Batch 3 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 12..18`);
+for (const p of BATCH4) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 
 const man = readJson('public/chunks/manifest.json');
 const { lat: LAT, lon: LON, kx, kz } = man.origin;
@@ -262,21 +279,39 @@ for (const [la, lo] of readJson('public/data/ddareungi-parks.json')) existingPts
 for (const [, la, lo] of MOUNTAIN_DECKS) existingPts.push([toX(lo), toZ(la), 5.0]);
 
 const hasTree = proceduralTrunks(man.grid, coverAt);
+const BATCH4_KEY_SET = new Set(BATCH4.map(p => p.key));
+const CORNER_LOCAL_PTS = [
+  [0, 0],
+  [0.08, 0],
+  [0.08, 0.022],
+  [0, -0.08],
+  [-0.022, -0.08],
+  [-0.022, 0.022],
+];
+const inTrack2Exclusion = (la, lo) =>
+  (la >= 37.570 && la <= 37.574 && lo >= 126.974 && lo <= 126.979) ||
+  (la >= 37.527 && la <= 37.529 && lo >= 127.039 && lo <= 127.041);
+
 let bldgHits = 0, wallFloatHits = 0, roadHits = 0, bridgeHits = 0, lmHits = 0, zoneHits = 0;
-let waterHits = 0, propHits = 0, treeHits = 0, slopeHits = 0, floatHits = 0, selfHits = 0;
+let waterHits = 0, propHits = 0, treeHits = 0, slopeHits = 0, floatHits = 0, selfHits = 0, track2Hits = 0;
 const placed = [];
 
 for (const site of community) {
   for (const spec of PROMOTED) {
     for (const entry of site[spec.key] || []) {
       const [la, lo, yaw] = entry;
+      if (BATCH4_KEY_SET.has(spec.key) && inTrack2Exclusion(la, lo)) track2Hits++;
       const x = toX(lo), z = toZ(la);
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const isWall = spec.mode === 'wall';
       const isWallGround = spec.mode === 'wall-ground';
-      const hasWallContact = isWall || isWallGround;
+      const isCorner = spec.mode === 'corner';
+      const hasWallContact = isWall || isWallGround || isCorner;
       const backZ = isWallGround ? spec.backZ : spec.hz;
-      const pts = isWall ? [
+      const pts = isCorner ? CORNER_LOCAL_PTS.map(([lx, lz]) => [
+        x + lx * cos + lz * sin,
+        z - lx * sin + lz * cos,
+      ]) : isWall ? [
         [x, z],
         [x + spec.hx * cos + 0.01 * sin, z - spec.hx * sin + 0.01 * cos],
         [x - spec.hx * cos + 0.01 * sin, z + spec.hx * sin + 0.01 * cos],
@@ -296,6 +331,7 @@ for (const site of community) {
         const h0 = heightAt(x, z), h1 = heightAt(x + cos * spec.rS, z - sin * spec.rS), h2 = heightAt(x - cos * spec.rS, z + sin * spec.rS);
         const yPlaced = Math.min(h0, h1, h2) - 0.015;
         if (yPlaced > minH + 0.005) floatHits++;
+        if (spec.mode === 'ground' && (entry[3] || 0) !== 0 && (yPlaced + entry[3] + Math.min(0, spec.minY)) > minH + 0.005) floatHits++;
       }
       const treeRad = spec.key === 's' || hasWallContact ? 2.4 : spec.mode === 'curb' || spec.mode === 'sidewalk' ? 2.7 : 3.0;
       if (hasTree(x, z, treeRad)) treeHits++;
@@ -309,7 +345,7 @@ for (const site of community) {
       }
       placed.push([x, z, spec.key]);
 
-      // Wall-mounted and wall-flush ground props must sit strictly outside a host building facade within 0.04m
+      // Wall-mounted, wall-flush ground, and corner props must sit strictly outside a host building facade within 0.04m
       let hostBldg = null;
       if (hasWallContact) {
         const contactX = isWallGround ? x - spec.backZ * sin : x;
@@ -374,6 +410,7 @@ assert.equal(treeHits, 0, `procedural tree trunk overlaps=${treeHits}`);
 assert.equal(slopeHits, 0, `steep slope violations=${slopeHits}`);
 assert.equal(floatHits, 0, `zero-skirt corner float violations=${floatHits}`);
 assert.equal(selfHits, 0, `self-overlaps=${selfHits}`);
+assert.equal(track2Hits, 0, `Track 2 exclusion zone intrusions=${track2Hits}`);
 
 // ── 3. Live createRooftopProps runtime placement, obstacles, lowspec 0 DC & dispose() 0 GPU leaks ──
 const scene = new THREE.Scene();
@@ -397,7 +434,7 @@ try {
   const meshes = PROMOTED.map(p => scene.getObjectByName(p.file));
   for (let i = 0; i < PROMOTED.length; i++) assert.ok(meshes[i], `InstancedMesh ${PROMOTED[i].file} must exist`);
 
-  // Check Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 sites live
+  // Check Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 + Wave 22 Batch 4 sites live
   const checkSite = (id, keys) => {
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);
@@ -410,16 +447,18 @@ try {
       assert.ok(coll.push({ x: toX(lo), z: toZ(la) }, 0.3, 0.5), `${p.file} obstacle must block movement at ${id}`);
     }
   };
-  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D']);
-  checkSite('yeouido-plaza', ['t', 'b', 'r', 'h']);
-  checkSite('namsan-trail', ['d', 'g', 'r', 'y']);
-  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q']);
-  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q']);
-  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D']);
-  checkSite('cheonggyecheon', ['z', 'B', 'D']);
-  checkSite('yangjaecheon', ['y', 'z', 'B', 'D']);
+  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D', 'L', 'M']);
+  checkSite('yeouido-plaza', ['t', 'b', 'r', 'h', 'P', 'W', 'U']);
+  checkSite('namsan-trail', ['d', 'g', 'r', 'y', 'T']);
+  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q', 'U']);
+  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U']);
+  checkSite('seongsu-alley', ['F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U']);
+  checkSite('gangnam-plaza', ['P', 'G', 'W', 'U']);
+  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D', 'L', 'T', 'M']);
+  checkSite('cheonggyecheon', ['z', 'B', 'D', 'L']);
+  checkSite('yangjaecheon', ['y', 'z', 'B', 'D', 'L']);
 
-  // Low-spec mode must hide all 28 meshes (0 DC) and clear obstacles
+  // Low-spec mode must hide all 40 meshes (0 DC) and clear obstacles
   low = true;
   props.update(1, { x: toX(126.9222), z: toZ(37.5262) }, 'night');
   for (const m of meshes) assert.equal(m.visible, false, `lowspec hides ${m.name} (0 DC)`);
@@ -439,4 +478,4 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log(`[PASS] Wave 16+20+21 promoted 28 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} [k=${counts.k}, C=${counts.C}, v=${counts.v}, q=${counts.q}, x=${counts.x}, i=${counts.i}, m=${counts.m}, j=${counts.j}, y=${counts.y}, z=${counts.z}, B=${counts.B}, D=${counts.D}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);
+console.log(`[PASS] Wave 16+20+21+22 promoted 40 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} + Batch 4=${batch4Total} [F=${counts.F}, S=${counts.S}, K=${counts.K}, H=${counts.H}, R=${counts.R}, P=${counts.P}, G=${counts.G}, W=${counts.W}, U=${counts.U}, L=${counts.L}, T=${counts.T}, M=${counts.M}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);

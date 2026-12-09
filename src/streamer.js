@@ -609,44 +609,58 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   };
 
-  function assemble(built, skipDet = false) {
+  function* assemble(built, skipDet, sliced) {
     const g = new THREE.Group(), near = built.lod === 'near', sh = shEn, sn = sh && near;
-    const add = (k, mat, cs, rs) => {
+    function* add(k, mat, cs, rs) {
       if (!built[k]) return null;
       if (shell) {
         const ro = k === 'shop' || k === 'road', px = ro ? new THREE.Mesh(makeGeo(built[k]), mat) : new THREE.Object3D();
-        const h = shell.add(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px);
-        if (h) return px.layers.mask = 0, (g.userData.shell ||= []).push(h), g.add(px), px;
+        px.visible = false; g.add(px);
+        const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px, sliced);
+        if (h) return px.layers.mask = 0, (g.userData.shell ||= []).push(h), px;
+        if (ro) { px.visible = true; px.castShadow = !!cs; px.receiveShadow = !!rs; return px; }
+        g.remove(px);
       }
       const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = !!cs; m.receiveShadow = !!rs; g.add(m); return m;
-    };
-    add('wall', mats.wall, sn, sn);
-    if (!skipDet) { const d = add('det', mats.wall, sh, sh); if (d) g.userData.det = d; }
-    add('glass', mats.glass, sn, sn);
-    const sp = add('shop', mats.shop, 0, sh); if (sp) g.userData.shopGeo = sp.geometry;
-    add('road', mats.road, 0, sn);
-    if (built.trees0Mats || built.trees1Mats) {
-      const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
-      for (const [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
-        if (!arr?.length) continue;
-        if (shell) {
-          let p = tPools.get(sl);
-          if (!p) {
-            const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
-            im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-            if (!tGlbDone) tSwap.push({ im, sl });
-            root.add(im); tPools.set(sl, p = { im, hs: new Set() });
-          }
-          const h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
-          p.hs.add(h); p.d = 1; (g.userData.shell ||= []).push(h);
-          continue;
-        }
-        const im = new THREE.InstancedMesh(tGeos[sl], m, arr.length >> 4); im.userData.sharedGeo = true; im.instanceMatrix.array.set(arr); im.instanceMatrix.needsUpdate = true; im.receiveShadow = rs;
-        if (built.treeBs) im.boundingSphere = mkBs(built.treeBs); else im.computeBoundingSphere();
-        if (!tGlbDone) tSwap.push({ im, sl }); g.add(im);
-      }
     }
-    return g;
+    let complete = false;
+    try {
+      yield* add('wall', mats.wall, sn, sn);
+      if (sliced && built.wall) yield;
+      if (!skipDet && built.det) { g.userData.det = yield* add('det', mats.wall, sh, sh); if (sliced) yield; }
+      yield* add('glass', mats.glass, sn, sn);
+      if (sliced && built.glass) yield;
+      const sp = yield* add('shop', mats.shop, 0, sh); if (sp) g.userData.shopGeo = sp.geometry;
+      if (sliced && sp) yield;
+      yield* add('road', mats.road, 0, sn);
+      if (sliced && built.road) yield;
+      if (built.trees0Mats || built.trees1Mats) {
+        const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
+        for (const [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
+          if (!arr?.length) continue;
+          if (shell) {
+            let p = tPools.get(sl);
+            if (!p) {
+              const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
+              im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+              if (!tGlbDone) tSwap.push({ im, sl });
+              root.add(im); tPools.set(sl, p = { im, hs: new Set() });
+            }
+            const h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
+            p.hs.add(h); p.d = 1; (g.userData.shell ||= []).push(h);
+            continue;
+          }
+          const im = new THREE.InstancedMesh(tGeos[sl], m, arr.length >> 4); im.userData.sharedGeo = true; im.instanceMatrix.array.set(arr); im.instanceMatrix.needsUpdate = true; im.receiveShadow = rs;
+          if (built.treeBs) im.boundingSphere = mkBs(built.treeBs); else im.computeBoundingSphere();
+          if (!tGlbDone) tSwap.push({ im, sl }); g.add(im);
+        }
+      }
+      for (const range of g.userData.shell || []) if (range.vis) range.vis.visible = true;
+      complete = true;
+      return g;
+    } finally {
+      if (!complete) { shellFree(g); defDisp(g, false); }
+    }
   }
 
   function cacheTD(k, buf) {
@@ -728,12 +742,25 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }).catch(() => { e.sf = false; });
   };
 
-  function cmtChunk(e) {
+  // A queued job keeps its iterator and token until its replacement is ready.
+  const resumeCommit = (it, deadline) => {
+    let step;
+    do step = it.prep.next(); while (!step.done && performance.now() < deadline);
+    return step;
+  };
+  const dropCommit = it => it.prep?.return();
+
+  function cmtChunk(e, deadline = Infinity) {
     const { k, m, lod, b, sg, tk, i } = e, cur = cCur(k, lod, tk);
     if (!i && !cur) return false; if (i && !cur && loaded.get(k)?.lod === lod) return false;
-    cClr(k, tk); const cx = cMid(m.tx), cz = cMid(m.tz);
-    if (!i && ((lod === 'mid' && loaded.get(k)?.lod === 'near' && isPin(cx, cz, lodCfg.evictR)) || (hasP && farUnp(cx, cz, lodCfg.evictR)))) return false;
-    cancelSign(k); const prev = loaded.get(k), fast = !i && isFast(), defD = fast && lod === 'near' && !!b.det, group = assemble(b, defD);
+    const cx = cMid(m.tx), cz = cMid(m.tz);
+    if (!i && ((lod === 'mid' && loaded.get(k)?.lod === 'near' && isPin(cx, cz, lodCfg.evictR)) || (hasP && farUnp(cx, cz, lodCfg.evictR)))) { cClr(k, tk); return false; }
+    const fast = !i && isFast();
+    if (!e.prep) { e.deferDet = fast && lod === 'near' && !!b.det; e.prep = assemble(b, e.deferDet, deadline !== Infinity); }
+    const step = resumeCommit(e, deadline);
+    if (!step.done) return null;
+    cClr(k, tk); cancelSign(k);
+    const prev = loaded.get(k), defD = e.deferDet, group = step.value;
     let signMesh = null, ps = null;
     if (lod === 'near') {
       if ((m.sFile || commSignsMap.has(k)) && sg === null) ps = undefined;
@@ -756,14 +783,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     e._dd = defD ? pkBytes(b.det) : 0; return true;
   }
 
-  function cmtTerr(e) {
+  function cmtTerr(e, deadline = Infinity) {
     const { k, tx, tz, b, tk, i } = e, cur = tCur(k, tk);
     if (!i && !cur) return false; if (i && !cur && tLoaded.has(k)) return false;
-    tClr(k, tk); if (b.empty || (!i && hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500))) return false;
-    const prev = tLoaded.get(k), plazaTile = tx === Mf(stnO.x / TERRAIN_TILE_SIZE) && tz === Mf(stnO.y / TERRAIN_TILE_SIZE), mat = plazaTile ? plazaMat : terrainMat;
-    const px = shell && new THREE.Object3D(), h = px && shell.add(plazaTile ? 'plaza' : 'terrain', mat, 1, 0, b, px);
-    const mesh = h ? px : new THREE.Mesh(makeGeo(b), mat);
-    if (h) mesh.userData.shell = [h];
+    if (b.empty || (!i && hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500))) { tClr(k, tk); return false; }
+    const plazaTile = tx === Mf(stnO.x / TERRAIN_TILE_SIZE) && tz === Mf(stnO.y / TERRAIN_TILE_SIZE), mat = plazaTile ? plazaMat : terrainMat;
+    let mesh;
+    if (shell) {
+      if (!e.prep) e.prep = shell.prepare(plazaTile ? 'plaza' : 'terrain', mat, 1, 0, b, new THREE.Object3D(), deadline !== Infinity);
+      const step = resumeCommit(e, deadline);
+      if (!step.done) return null;
+      if (step.value) { mesh = step.value.vis; mesh.userData.shell = [step.value]; }
+    }
+    tClr(k, tk);
+    const prev = tLoaded.get(k);
+    mesh ||= new THREE.Mesh(makeGeo(b), mat);
     mesh.receiveShadow = shEn; mesh.castShadow = false; tGrp.add(mesh);
     if (prev) { tGrp.remove(prev.mesh); shellFree(prev.mesh); defDisp(prev.mesh.geometry, i); }
     tLoaded.set(k, { key: k, tx, tz, mesh, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
@@ -772,20 +806,24 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function flushCommits(budget = 1.8) {
     const fast = budget > 0 && isFast(), canS = !fast && signQ.size > 0, canD = !fast && pDets > 0;
     if (!cmtQ.length && !canS && !canD && !pDisp.length) { P[0] = lCmt = 0; return 0; }
-    const t0 = performance.now(); let cmt = 0, sw = false, sa = false, nearC = false, fB = 0;
+    const t0 = performance.now(); let cmt = 0, sw = false, sa = false, nearC = false, fB = 0, preparing = false;
+    const deadline = budget > 0 ? t0 + budget * .65 : Infinity;
     while (cmtQ.length) {
       if (cmt > 0 && budget > 0 && (nearC || fast || performance.now() - t0 >= budget * .32)) break;
       let bi = 0, bs = Infinity;
       for (let i = 0; i < cmtQ.length; i++) { const s = (cmtQ[i].s ?? 0) - (cmtQ[i].t ? 50 : 0); if (s < bs) { bs = s; bi = i; } }
       const by = cmtQ[bi].y || 0;
       if (budget > 0 && cmt > 0 && fB + by > MAX_UP) { P[6]++; break; }
-      const it = cmtQ[bi], last = cmtQ.pop(); if (bi < cmtQ.length) cmtQ[bi] = last;
-      if (it.t ? cmtTerr(it) : cmtChunk(it)) { fB += Mx(0, by - (it._dd || 0)); if (!it.t && it.lod === 'near') nearC = true; }
+      const it = cmtQ[bi], result = it.t ? cmtTerr(it, deadline) : cmtChunk(it, deadline);
+      if (result === null) { preparing = true; break; }
+      const last = cmtQ.pop(); if (bi < cmtQ.length) cmtQ[bi] = last;
+      if (!result) dropCommit(it);
+      if (result) { fB += Mx(0, by - (it._dd || 0)); if (!it.t && it.lod === 'near') nearC = true; }
       cmt++; totCmt++;
       if (budget > 0 && performance.now() - t0 >= budget) break;
     }
     if (budget <= 0) drainDisposals();
-    else if (pDisp.length && !cmt) { if (fast) disp1(pDisp.pop()); else do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35); }
+    else if (pDisp.length && !cmt && !preparing) { if (fast) disp1(pDisp.pop()); else do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35); }
     const idleOk = budget <= 0 || (!cmt && !cmtQ.length && performance.now() - t0 < budget * .4);
     if (canD && idleOk) {
       for (const r of loaded.values()) if (r.pd) {
@@ -811,7 +849,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const el = performance.now() - t0; P[0] = +el.toFixed(2);
     if (spLbl && budget > 0 && el > budget) performance.measure(spLbl, { start: t0, end: t0 + el });
     lCmt = cmt;
-    if (budget > 0 && budget < 50 && (cmt || sw)) {
+    if (budget > 0 && budget < 50 && (cmt || sw || preparing)) {
       if (el > P[1]) P[1] = P[0]; if (el > budget * 1.5) P[2]++; if (fB > P[4]) P[4] = fB;
       if (cmt > 1 && fB > MAX_UP) P[8]++;
       cMsRing[P[9]++ & 1023] = el; P[5]++;
@@ -876,7 +914,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     cQ.length = tQ.length = 0;
     for (let i = cmtQ.length - 1; i >= 0; i--) {
       const it = cmtQ[i]; if (it.i) continue;
-      if (farUnp(it.t ? tMid(it.tx) : cMid(it.m.tx), it.t ? tMid(it.tz) : cMid(it.m.tz), cut + 500)) { (it.t ? tClr : cClr)(it.k, it.tk); cmtQ.splice(i, 1); }
+      if (farUnp(it.t ? tMid(it.tx) : cMid(it.m.tx), it.t ? tMid(it.tz) : cMid(it.m.tz), cut + 500)) { (it.t ? tClr : cClr)(it.k, it.tk); dropCommit(it); cmtQ.splice(i, 1); }
     }
     for (const [k, j] of signQ) if (distL(cMid(j.tx), cMid(j.tz)) > 580) cancelSign(k);
   }
@@ -968,7 +1006,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       });
       const prQ = (q, s) => { for (let i = q.length - 1; i >= 0; i--) if (s.has(q[i].k)) q.splice(i, 1); };
       prQ(tQ, seenT); prQ(cQ, cKs);
-      for (let i = cmtQ.length - 1; i >= 0; i--) { const it = cmtQ[i]; if (!it.i && (it.t ? seenT : cKs).has(it.k)) { (it.t ? tClr : cClr)(it.k, it.tk); cmtQ.splice(i, 1); } }
+      for (let i = cmtQ.length - 1; i >= 0; i--) { const it = cmtQ[i]; if (!it.i && (it.t ? seenT : cKs).has(it.k)) { (it.t ? tClr : cClr)(it.k, it.tk); dropCommit(it); cmtQ.splice(i, 1); } }
       tJ.sort((a, b) => a.d - b.d); cJ.sort((a, b) => a.d - b.d);
       const tot = Mx(1, tJ.length + cJ.length); let done = 0;
       await Promise.all(tJ.map(j => runTJ(j, true).then(() => onP?.(++done / tot))));
