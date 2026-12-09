@@ -85,6 +85,22 @@ try {
   mesh.onBeforeRender(null, null, cam);
   assert.equal(mesh._multiDrawCount, 1);
 
+  // The camera can clear the source polygon and still graze a replacement wall.
+  assert.equal(mesh.material.transparent, false);
+  assert.equal(mesh.material.depthWrite, true);
+  cam.near = 0.3;
+  cam.position.set(25, 2, 28.15);
+  cam.lookAt(25, 2, 24);
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+  const face = cam.position.clone().set(25, 2, 28);
+  assert.ok(face.clone().project(cam).z < -1, 'default near plane clips an opaque façade');
+  cam.near = pool.cameraNear(cam, 0.3);
+  cam.updateProjectionMatrix();
+  assert.ok(face.clone().project(cam).z > -1, 'close façade survives the adaptive near plane');
+  cam.position.z = 38;
+  assert.equal(pool.cameraNear(cam, 0.3), 0.3, 'normal depth precision returns away from the façade');
+
   high = false;
   pool.sync();
   assert.equal(mesh.castShadow, false);

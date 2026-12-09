@@ -2209,6 +2209,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   return {
     root, mats, hlod, collider,
+    archNear: (camera, normalNear) => archMod?.cameraNear(camera, normalNear) ?? normalNear,
     arch: () => ({ chunks: archChunks.size, ...(archMod?.stats() || { on: ARCH_ON }) }), // [ARCH-3] 진단
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),

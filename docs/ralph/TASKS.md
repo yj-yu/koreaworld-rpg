@@ -149,6 +149,6 @@
 
 - [x] (2026-12-09 01:21 +09:00 herdr-lead Codex, feat/arch-10) **[ARCH-10]** 잔여 건물 안전 검사 정밀화 및 커버리지 확대.
 - [x] (2026-12-09 herdr-lead a06-claude, feat/arch-qa2) **[ARCH-QA2]** `?arch=1` 상계·목동·잠실·여의도 거리·중거리·원거리 비교(`audit/shots/arch-qa2/`): 고층 31~38은 큰 차이 없음, 가장 어색한 ㄱ자 복합형 40·41·42(39·43·45·46 포함)가 상가·업무 건물을 주거 외벽으로 바꾸던 용도 불일치 수정 — 비주거 2930개 레코드를 `scripts/filter-compound-kinds.mjs`로 걸러 원본 메시 유지, `cluster-buildings.mjs`에 같은 규칙(전체 재생성은 ID 1~20 재배열 문제로 보류, 리드 1안). 근접 인스턴스 반투명은 ARCH-3 엔진 과제로 ARCHETYPES.md에 기록.
-- [~] (2026-12-09 herdr-lead t20, fix/arch-qa3) **[ARCH-QA3]** 아키타입 건물 카메라 근접 반투명 원인 규명 및 회귀 검증.
+- [x] (2026-12-09 herdr-lead t20, fix/arch-qa3) **[ARCH-QA3]** 불투명 아키타입 외벽이 고정 0.30m 근평면에서 잘리는 조건을 투영 테스트로 재현했다. 인스턴스 외벽 가까이에서만 카메라 근평면을 줄이고, 멀어지면 원래 값으로 복원한다.
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.

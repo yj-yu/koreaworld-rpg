@@ -180,6 +180,29 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       }
       shown = i; mT.needsUpdate = cT.needsUpdate = true; mesh.visible = i > 0;
     },
+    cameraNear(camera, normalNear) {
+      if (!mesh?.visible) return normalNear;
+      const p = camera.position;
+      // Keep the entire near-plane rectangle in front of a grazing façade.
+      const t = Math.tan(camera.fov * Math.PI / 360) / camera.zoom;
+      const span = Math.hypot(1, t, t * camera.aspect);
+      const limit = normalNear * span;
+      let clearance = limit;
+      const matrices = mT.image.data;
+      for (const chunk of cb) {
+        if (chunk.box.distanceToPoint(p) >= clearance) continue;
+        for (let i = chunk.a * 16; i < chunk.b * 16; i += 16) {
+          const x = p.x - matrices[i + 12], y = p.y - matrices[i + 13], z = p.z - matrices[i + 14];
+          const a = matrices[i], b = matrices[i + 2], c = matrices[i + 8], d = matrices[i + 10];
+          const w = Math.hypot(a, b), depth = Math.hypot(c, d);
+          const dx = Math.abs((x * a + z * b) / w) - w * 0.5;
+          const dz = Math.abs((x * c + z * d) / depth) - depth * 0.5;
+          const dy = Math.max(-y, y - matrices[i + 5]);
+          clearance = Math.min(clearance, Math.hypot(Math.max(0, dx), Math.max(0, dy), Math.max(0, dz)));
+        }
+      }
+      return clearance === limit ? normalNear : Math.max(0.06, clearance / span);
+    },
     sync() { // TOD 창 발광·투명화·PBR 거칠기 동기화
       if (!mat) return;
       mesh.castShadow = mesh.receiveShadow = shadows();
