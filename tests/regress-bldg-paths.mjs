@@ -196,13 +196,15 @@ try {
   globalThis.fetch = loadFetch;
 }
 
-// ── ④ [BLDG-A48] 빌드 단계 배치(manifest.bake → rooftop-props FILES 슬롯 put): bake 없음 / 있음 두 번 돌려
+// ── ④ [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행 → rooftop-props FILES 슬롯 put): bake 빈 파일 / 행 있음 / 받기 실패 세 번 돌려
+//   [A50] 행은 부팅 manifest가 아니라 별도 파일(fetch) — 실패하면 조용히 무시하고 기존 배치 그대로
 //   기존 슬롯 행렬·장애물 그대로(bake는 rebuild 끝에 덧붙음) · 반경 400m 안 행만 · 행렬 = RotationY(yaw)·Scale·위치(행 값) · 장애물 슬롯(11 소화전)은 장애물도 추가
-const bakeRows = { '0,0': [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2]], '2,0': [[14, 1300, 0, 240, 0]] };
+const bakeRows = [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2], [14, 1300, 0, 240, 0]];
 const bakeRun = async bake => {
+  globalThis.fetch = async path => { if (path.endsWith('.glb')) return new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))); if (path.endsWith('bake.json') && bake === 'fail') throw new Error('offline'); return Response.json(path.endsWith('bake.json') && bake ? bake : []); };
   const bScene = new THREE.Scene(), props = facade.createRooftopProps({
     scene: bScene, coll: fColl, heightAt: HS, isLowSpec: () => false,
-    manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], ...(bake && { bake }) },
+    manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], bake: { '0,0': bakeRows } }, // [A50] 예전 manifest.bake 키는 런타임이 읽지 않음(남아 있어도 그리지 않아야)
     streamer: { committedCount: 1, roadSegsAround, *roadWaysAround(x, z, r) { yield* ways; }, root: fGroup, mats },
   });
   await props.readyPromise;
@@ -211,13 +213,15 @@ const bakeRun = async bake => {
   props.dispose();
   return snap;
 };
-globalThis.fetch = async path => path.endsWith('.glb') ? new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))) : Response.json([]);
 let bakeInfo;
 try {
-  const a = await bakeRun(null), b = await bakeRun(bakeRows), m4 = new THREE.Matrix4();
+  const warn = console.warn; console.warn = () => {};
+  const a = await bakeRun(null), b = await bakeRun(bakeRows), f = await bakeRun('fail'), m4 = new THREE.Matrix4();
+  console.warn = warn;
+  assert.deepEqual(f, a, 'A50: bake.json fetch failure is ignored (same as empty — existing placements and obstacles unchanged)');
   const want = r => Array.from(m4.makeRotationY(r[4]).scale(new THREE.Vector3(r[5] ?? 1, r[6] ?? 1, r[7] ?? 1)).setPosition(r[1], r[2], r[3]).elements, v => Math.fround(v));
   for (const [name, arr] of Object.entries(a.mats)) {
-    const extra = { 'park-pavilion': [bakeRows['0,0'][0]], 'seoul-hydrant': [bakeRows['0,0'][1]] }[name] || [];
+    const extra = { 'park-pavilion': [bakeRows[0]], 'seoul-hydrant': [bakeRows[1]] }[name] || [];
     assert.deepEqual(b.mats[name].slice(0, arr.length), arr, `A48: bake keeps existing ${name} matrices`);
     assert.equal(b.mats[name].length, arr.length + extra.length * 16, `A48: ${name} gets exactly the in-radius bake rows (400m 밖 행 제외)`);
     extra.forEach((r, i) => assert.deepEqual(b.mats[name].slice(arr.length + i * 16, arr.length + i * 16 + 16), want(r), `A48: ${name} bake matrix = row`));

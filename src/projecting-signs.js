@@ -14,7 +14,7 @@ import { createStreetProps, pip, hash, run, mergeParts, ring, Mmax, Mmin, Mround
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값·연산 순서 같아 결과 비트 동일) — 아래 객체가 이름·값 표(도구·문서용, 번들에선 tree-shake로 빠짐)
 export const PSIGN = { SHOP_H: 4.2, W: 0.6, T: 0.25, GAP: 0.15, H0: 1.5, H1: 3, CORNER: 0.9, MAX_H: 25, ROAD_PAD: 0.3, P: 0.7 };
 // 순수 배치(three 비의존, 노드 검사용)
-//  faces: [{ ax, az, bx, bz, gc, st, nx, nz, col:[r,g,b] }] (상가 띠 면), blds: 충돌체 건물({pts,x0,z0,x1,z1,top}), roads: roadSegs
+//  faces: [{ ax, az, bx, bz, st, nx, nz, col:[r,g,b] }] (상가 띠 면), blds: 충돌체 건물({pts,x0,z0,x1,z1,top}), roads: roadSegs
 //  반환: [{ x, y, z, yaw, h, col }] — 로컬 +X = 벽 바깥 법선, y = 간판 밑면
 // [BLDG-A5j] 생성기(면 8개마다 yield — 공용 프레임 예산으로 분할). placeSigns = 끝까지 실행한 결과(같음)
 export const placeSigns = o => run(placeSignsSteps(o));
@@ -29,7 +29,7 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     const L = Mhypot(f.bx - f.ax, f.bz - f.az);
     const ux = (f.bx - f.ax) / L, uz = (f.bz - f.az) / L, mx = (f.ax + f.bx) / 2, mz = (f.az + f.bz) / 2;
     const own = bAt(mx - f.nx * 0.3, mz - f.nz * 0.3).find(b => pip(mx - f.nx * 0.3, mz - f.nz * 0.3, b.pts));
-    if (!own || own.k > 6 || own.top - f.gc > 25) continue; // [B68b] 공공(k=7) 상가 띠 면(main 유리 1층 복원, B68)엔 창 간판·차양·돌출 간판 없음 — main(de625302)엔 이 소품 자체가 없었고 9dce는 k=7 띠 제외
+    if (!own || own.k > 6 || own.top - f.st > 20.8) continue; // [B68b] 공공(k=7) 상가 띠 면(main 유리 1층 복원, B68)엔 창 간판·차양·돌출 간판 없음 — main(de625302)엔 이 소품 자체가 없었고 9dce는 k=7 띠 제외
     const T = own.top - 0.5 - (own.ridge ? own.ridge[4] : 0); // [BLDG-A5aa] A5y nit 2: 간판·창 간판 윗끝 한계 = 처마 −0.5m(모임·박공지붕 top = 용마루 — civic-props와 같은 처마 식)
     // [BLDG-A5w] 2·3층 창 간판(B21 3위): 면 해시 g<0.5(50%)면 상가 띠 위 첫 층에 가로 색 시트, g<0.2면 그 위 층에도. 폭 min(L−2.4, 2+8g)m(면 가운데 — 모서리 돌출 간판 자리 비킴)·높이 1+g m
     //   층선은 실외기(wall-units)와 같은 격자(gc = 메인 스레드 H(꼭짓점 평균) — 워커 shop gc는 DEM 차이로 어긋남 · 층고 = (옥상−0.9−gc)/round(÷3.1)) — 시트 밑면 = max(상가 띠 위 st+0.1, 시트 최대 높이 안의 가장 높은 층선 L+0.8) — L의 실외기 띠(L+0.05~0.65) 위, 다음 층선 L+층고(≥2.4) 아래(시트 ≤1.5m)라 안 겹침, 위층은 층고씩
@@ -69,8 +69,9 @@ export function facesFromShop(geo) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, out = [];
   for (let v = 0; v + 3 < P.length / 3; v += 4) {
     const a = v * 3, d = (v + 3) * 3;
+    // [B87] Removed the gc field (−6B): the B68b filter used to test top − gc > 25 with gc = st − 4.2; it now tests top − st > 20.8 directly. The note below explains why gc was only an approximation.
     // [BLDG-A5ax] gc = st − 4.2는 근사: 워커 st = min(gc + 4.2, top − 0.6, facadeTop)(B38)라 상한 걸린 저층 면은 실제 gc보다 최대 약 3.7m 낮음 — 지금은 top − gc > 25 거르기에만 써서 영향 없음, 지반 높이로 쓰지 말 것(A5aw nit 1)
-    out.push({ ax: P[a], az: P[a + 2], bx: P[a + 3], bz: P[a + 5], gc: P[d + 1] - 4.2, st: P[d + 1], nx: N[a], nz: N[a + 2], col: [C[a], C[a + 1], C[a + 2]] });
+    out.push({ ax: P[a], az: P[a + 2], bx: P[a + 3], bz: P[a + 5], st: P[d + 1], nx: N[a], nz: N[a + 2], col: [C[a], C[a + 1], C[a + 2]] });
   }
   return out;
 }

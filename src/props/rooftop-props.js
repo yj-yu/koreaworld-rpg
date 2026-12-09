@@ -5,7 +5,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
@@ -70,7 +70,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   };
 
   const meshes = Array(FILES.length).fill(null);
-  const obstacles = [];
+  const obstacles = [], bk = []; // [BLDG-A50] bk: 빌드 단계 배치 행(chunks/bake.json)
   let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
@@ -99,6 +99,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
       scene.add(meshes[i] = im);
     }, () => {})),
+    // [BLDG-A50] 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?] — 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl — rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
+    getJ(assetUrl('chunks/bake.json'), r => bk.push(r)),
     getJ('data/subway-stations.json', s => { const x = toX(s.lon), z = toZ(s.lat); subXY.push([x, z]); bAnc.push([x, z, 0]); }),
     getJ('data/ddareungi-parks.json', ([la, lo]) => bAnc.push([toX(lo), toZ(la), 1])),
     getJ('data/seoul-parks.json', k => parks.push([toX(k.c[1]), toZ(k.c[0]), k.p.map(([la, lo, y]) => [toX(lo), toZ(la), y]), k.b.map(([la, lo, y]) => [toX(lo), toZ(la), y])])),
@@ -534,9 +536,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
-    // [BLDG-A48] 빌드 단계 배치(manifest.bake = { "tx,tz": [[slot, x, y, z, yaw, sx?, sy?, sz?], ...] }, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md):
+    // [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md, A50 별도 파일):
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
-    for (const r of Object.values(manifest.bake || {}).flat()) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
+    for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }

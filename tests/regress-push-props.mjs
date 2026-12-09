@@ -13,6 +13,7 @@ const fileGroups = [
   ['seoul-convenience-front', 'seoul-rooftop-sign', 'seoul-subway-totem', 'seoul-crosswalk-shade'],
   ['bike-rack', 'parcel-locker', 'sedge-planter', 'seoul-vent-grate', 'seoul-signal-box', 'seoul-postbox'],
   ['hanriver-railing', 'hanriver-shade-pergola', 'hanriver-ramen-kiosk'],
+  ['school-yard'],
 ];
 const names = fileGroups.flat();
 const pts = [[-70, 0], [70, 0], [140, 40]];

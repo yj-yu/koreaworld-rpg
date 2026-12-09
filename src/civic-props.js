@@ -13,7 +13,7 @@
 import { createStreetProps, pip, run, ring, edge, roadIndex, Mmax, Mmin, Mround, Mabs, Matan2 } from './street-props.js';
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
-const AC = lin([0.86, 0.86, 0.82]), CK = lin([0.12, 0.12, 0.13]), SD = lin([0.76, 0.66, 0.48]), YL = lin([0.95, 0.72, 0.12]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
+const AC = lin([0.86, 0.86, 0.82]), WH = [1, 1, 1], CK = lin([0.12, 0.12, 0.13]), SD = lin([0.76, 0.66, 0.48]), YL = lin([0.95, 0.72, 0.12]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
 // [BLDG-A21] 모서리 4점 뒤에 중심·변 중점 4점(free 표본 — 모서리 사이로 지나는 좁은 골목·작은 건물), 탑 충돌 다각형은 앞 4점(slice(0, 8))
 const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]); // [BLDG-A28] 점 쌍 배열(예전 평탄 배열 — 값·순서 같음, 쓰는 곳은 free·탑 충돌 다각형·구획선 높이 표본·게양대)
 
@@ -120,14 +120,16 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
     const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D, R = rect4(...at(p, k), w, D, ux, uz)) => free(R) && R.map(q => heightAt(...q)), put = (p, k, w, h, D, c, y = 0, C, T, G) => { const [x, z] = at(p, k); G ??= heightAt(x, z); T && (h = T - G); add(x, G + y, z, w, h, D, c, ux, uz, 0, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
     // [B73] 경사 보정(리뷰 Q24 P2): put의 G = 밑면 지반(생략 시 그 자리 heightAt, 0이면 y가 절대 높이) · T = 윗면 절대 높이(주면 높이 h = T − G)
     //   F = 자리 free면 그 사각 rect4 9표본 지반 배열(아니면 false). 골대 = 두 기둥은 각자 지반에서 시작(묻힘·뜸 없음), 기둥 끝·가로대 = 골대 자리 사각(±3.8) 최고 지반 + 2.44 → 두 기둥 끝이 가로대에 닿음(낮은 쪽 기둥이 더 김)
-    for (const p of [4 - L, L - 4]) if (Q = F(p, 0, .1, 3.8)) { const M = Mmax(...Q) + 2.44; for (const k of [-3.66, 3.66]) put(p, k, .12, 0, .12, AC, 0, 1, M); put(p, 0, .12, .12, 7.44, AC, M, 0, 0, 0); }
+    // [B87] gpu-a school1 ④: goals were thin light grey and hard to see. Now white (WH, linear 1) with 0.2 m posts and crossbar (7.52 so it covers both posts).
+    //   Pull-up bar: 3 yellow posts (YL) 2.3 m tall + 2 bars (1.6 / 2.2 m, two heights), inside the same free zone (13 − L, ±1.1) and the same build-playgrounds positions 12–14
+    for (const p of [4 - L, L - 4]) if (Q = F(p, 0, .1, 3.8)) { const M = Mmax(...Q) + 2.44; for (const k of [-3.66, 3.66]) put(p, k, .2, 0, .2, WH, 0, 1, M); put(p, 0, .2, .2, 7.52, WH, M, 0, 0, 0); }
     // [B72] 조회대 옆 국기 게양대 3본 + 바깥 기둥 끝 깃발(흰 판 1.2 × 0.8m, 지면 8m) — 학교 고유 요소(B21 11 목동 학교 소견), 기둥은 공공 k=7 게양대와 같은 0.15×9m·간격 1.1m, 단위 전체 자리 free, 충돌체 없음 — 절차적 추정
     // [B74] 스탠드(계단식 관람석, 절차적 추정): 조회대 쪽 긴 변 게양대 반대편 p = −15 … −5, 0.8m 깊이 3단(안쪽 → 바깥으로 오름, 충돌체)
     //   윗면 = 9표본 최고 지반 + 1.2 · 1.4 · 1.6(B73 조회대와 같은 방식 — 첫 단은 점프로 착지, 다음 단은 0.2m라 보행 push(발 + 0.5) 아래 → 걸어 오름)
     //   · 밑면 = 최저 지반 · n & 2(빌드: 지반 범위 > 0.3m·피복 칸 밖)면 생략 → [B76b] 맨 윗단 − 가장 낮은 지반 ≤ 1.6 + 0.3 = 1.9m < 옥상 착지 기록 2m(리뷰 A5cg nit 1)
     if (!(n & 2) && (Q = F(-10, g, 5, 1.2))) for (const i of [0, 1, 2]) put(-10, g + (i - 1) * (g > 0 ? .8 : -.8), 10, 0, .8, W5[0], 0, 1, Mmax(...Q) + 1.2 + i * .2, Mmin(...Q));
     // [B73] 조회대(행 6번째 n & 1이면 생략 — 빌드 단계에서 지반 범위 > 0.6m) = 밑면 9표본(네 모서리·중심·변 중점) 최저 지반, 윗면 = 최고 지반 + 1.2 → 어느 쪽에서 다가가도 발 지면 + 1m 문턱을 넘어 roofAt 착지, 내리막 쪽 뜸 없음
-    n & 1 || (Q = F(0, g, 3, 1.5)) && put(0, g, 6, 0, 3, W5[0], 0, 1, Mmax(...Q) + 1.2, Mmin(...Q)); if (F(6.7, g, 1.8, .1)) { for (const p of [5, 6.1, 7.2]) put(p, g, .15, 9, .15, AC); put(7.9, g, 1.2, .8, .03, AC, 8); } if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 14]) put(p - L, -g, .1, 1.9, .1, AC); put(13 - L, -g, 2, .05, .05, AC, 1.8); }
+    n & 1 || (Q = F(0, g, 3, 1.5)) && put(0, g, 6, 0, 3, W5[0], 0, 1, Mmax(...Q) + 1.2, Mmin(...Q)); if (F(6.7, g, 1.8, .1)) { for (const p of [5, 6.1, 7.2]) put(p, g, .15, 9, .15, AC); put(7.9, g, 1.2, .8, .03, AC, 8); } if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 13, 14]) put(p - L, -g, .12, 2.3, .12, YL); for (const p of [0, 1]) put(12.5 + p - L, -g, 1.1, .07, .07, AC, 1.6 + p * .6); }
   }
   return out;
 }

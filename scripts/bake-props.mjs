@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
- * bake-props.mjs — [BLDG-A48] 빌드 단계 배치(bake) 공용 도우미. 형식: manifest.bake = { "tx,tz": [[slot, x, y, z, yaw, sx?, sy?, sz?], ...] }
+ * bake-props.mjs — [BLDG-A48·A50] 빌드 단계 배치(bake) 공용 도우미.
+ *   [A50] 행은 부팅 manifest가 아니라 청크 폴더의 bake.json(public/chunks/bake.json — 런타임 assetUrl('chunks/bake.json'), 행 배열, 청크 키 순 — 나중에 청크별 파일로 쪼갤 수 있게)에, FILES 이름표는 청크 폴더의 bake-meta.json(빌드 전용 — 런타임은 안 받음, public/data 계약 목록 밖).
+ *   정밀도: x·y·z 0.1m, yaw 0.01rad, 축척 0.01. 예전 manifest.bake·bakeMeta가 있으면 처음 실행 때 옮기고 manifest에서 지움.
+ *   행 형식: [slot, x, y, z, yaw, sx?, sy?, sz?]
  *   런타임(src/props/rooftop-props.js rebuild 끝)은 반경 400m 안 행을 FILES 슬롯 InstancedMesh에 put만 한다 — 배치 판정은 여기(번들 0B).
  *   행렬 = RotationY(yaw)·Scale(sx, sy, sz), 위치 (x, y, z). y = 절대 높이(heightAt — 런타임 streamer.heightAt과 같은 식).
  *
@@ -8,8 +11,8 @@
  *   import { bakeSlot, heightAt } from './bake-props.mjs';
  *   bakeSlot('school-yard', rows);   // rows = [[x, y, z, yaw, sx?, sy?, sz?], ...] — 그 슬롯 행만 교체, 다른 슬롯 행은 그대로
  *   옵션: { dir: 청크 폴더(기본 public/chunks), check: true(쓰지 않고 비교, 다르면 exit 1) } — 명령줄 --dir·--check도 읽음
- * 결정적: 반올림 고정(좌표·높이·축척 0.01, yaw 0.001), 청크 키·행 정렬, 시각 없음 → 같은 입력이면 같은 바이트.
- * slot 번호 = FILES(src/props/rooftop-props.js) 안 이름 순서. manifest.bakeMeta.names에 구울 때의 FILES를 적고, 다음 실행에서
+ * 결정적: 반올림 고정(좌표·높이 0.1, yaw 0.01, 축척 0.01), 청크 키(⌊x/500⌋, ⌊z/500⌋)·행 정렬, 시각 없음 → 같은 입력이면 같은 바이트.
+ * slot 번호 = FILES(src/props/rooftop-props.js) 안 이름 순서. 청크 폴더 bake-meta.json names에 구울 때의 FILES를 적고, 다음 실행에서
  *   기존 행이 가리키는 이름이 지금 FILES와 다르면 실패(FILES는 끝에만 추가할 것).
  */
 import fs from 'node:fs';
@@ -18,7 +21,7 @@ import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords } from '../
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2), ai = argv.indexOf('--dir');
-const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 export const FILES = fs.readFileSync(path.join(ROOT, 'src/props/rooftop-props.js'), 'utf8').match(/const FILES = '([^']+)'/)[1].split(',');
 
 const ctx = dir => {
@@ -47,7 +50,7 @@ export function heightAt(x, z, dir) {
 
 // 행 하나 → [slot, x, y, z, yaw, sx, sy, sz](뒤쪽 축척 1은 생략)
 export const bakeRow = (slot, [x, y, z, yaw, sx = 1, sy = 1, sz = 1]) => {
-  const r = [slot, r2(x), r2(y), r2(z), r3(yaw), r2(sx), r2(sy), r2(sz)];
+  const r = [slot, r1(x), r1(y), r1(z), r2(yaw), r2(sx), r2(sy), r2(sz)];
   while (r.length > 5 && r[r.length - 1] === 1) r.pop();
   return r;
 };
@@ -55,20 +58,21 @@ export const bakeRow = (slot, [x, y, z, yaw, sx = 1, sy = 1, sz = 1]) => {
 export function bakeSlot(name, rows, { dir, check = argv.includes('--check') } = {}) {
   const slot = FILES.indexOf(name);
   if (slot < 0) throw new Error(`[bake] FILES에 '${name}' 없음 — src/props/rooftop-props.js FILES 끝에 추가`);
-  const { MAN } = ctx(dir), man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500;
-  const old = man.bake || {}, names = man.bakeMeta?.names || FILES;
-  for (const list of Object.values(old)) for (const r of list) if (names[r[0]] !== FILES[r[0]]) throw new Error(`[bake] slot ${r[0]}: 구울 때 '${names[r[0]]}', 지금 FILES '${FILES[r[0]]}' — FILES 순서가 바뀜(끝에만 추가), 모든 bake 스크립트 다시 실행`);
-  const by = {};
-  for (const [k, list] of Object.entries(old)) { const keep = list.filter(r => r[0] !== slot); if (keep.length) by[k] = keep; }
-  for (const row of rows) { const r = bakeRow(slot, row), k = Math.floor(r[1] / size) + ',' + Math.floor(r[3] / size); (by[k] ||= []).push(r); }
-  const bake = {};
-  for (const k of Object.keys(by).sort()) bake[k] = by[k].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[3] - b[3] || a[2] - b[2] || a[4] - b[4]);
-  const used = Math.max(-1, ...Object.values(bake).flat().map(r => r[0])), meta = { names: FILES.slice(0, used + 1) };
-  const n = Object.values(bake).reduce((s, l) => s + l.filter(r => r[0] === slot).length, 0);
-  if (JSON.stringify(man.bake) === JSON.stringify(bake) && JSON.stringify(man.bakeMeta) === JSON.stringify(meta)) { console.log(`[bake] ${name}(slot ${slot}) ${n}행 — 변화 없음`); return { slot, n, changed: false }; }
-  if (check) { console.error(`[bake] --check: ${name}(slot ${slot}) manifest.bake가 다름 — node 해당 bake 스크립트로 다시 구울 것`); process.exit(1); }
-  man.bake = bake; man.bakeMeta = meta;
-  const t = MAN + '.baketmp'; fs.writeFileSync(t, JSON.stringify(man)); fs.renameSync(t, MAN);
-  console.log(`[bake] ${name}(slot ${slot}) ${n}행 · ${Object.keys(bake).length}청크 · bake ${JSON.stringify(bake).length}B`);
+  const { PUB, MAN } = ctx(dir), man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500;
+  const DATA = path.join(path.dirname(MAN), 'bake.json'), META = path.join(path.dirname(MAN), 'bake-meta.json'), rd = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+  // [A50] 옮기기: 예전 manifest.bake(청크 키 → 행)·bakeMeta가 있으면 그것이 기존 행 — 쓰기 때 manifest에서 지움
+  const legacy = !!man.bake, old = legacy ? Object.values(man.bake).flat() : rd(DATA) || [], names = (legacy ? man.bakeMeta : rd(META))?.names || FILES;
+  for (const r of old) if (names[r[0]] !== FILES[r[0]]) throw new Error(`[bake] slot ${r[0]}: 구울 때 '${names[r[0]]}', 지금 FILES '${FILES[r[0]]}' — FILES 순서가 바뀜(끝에만 추가), 모든 bake 스크립트 다시 실행`);
+  const key = r => [Math.floor(r[1] / size), Math.floor(r[3] / size)], cmp = (a, b) => { const [ax, az] = key(a), [bx, bz] = key(b); return ax - bx || az - bz || a[0] - b[0] || a[1] - b[1] || a[3] - b[3] || a[2] - b[2] || a[4] - b[4]; };
+  // 다른 슬롯의 예전 행도 지금 정밀도로 다시 반올림(같은 bakeRow — 이미 반올림된 행이면 그대로)
+  const bake = [...old.filter(r => r[0] !== slot).map(r => bakeRow(r[0], r.slice(1))), ...rows.map(row => bakeRow(slot, row))].sort(cmp);
+  const used = Math.max(-1, ...bake.map(r => r[0])), meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot).length;
+  const same = !legacy && JSON.stringify(rd(DATA)) === JSON.stringify(bake) && JSON.stringify(rd(META)) === JSON.stringify(meta);
+  if (same) { console.log(`[bake] ${name}(slot ${slot}) ${n}행 — 변화 없음`); return { slot, n, changed: false }; }
+  if (check) { console.error(`[bake] --check: ${name}(slot ${slot}) chunks/bake.json이 다름 — node 해당 bake 스크립트로 다시 구울 것`); process.exit(1); }
+  const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
+  put(DATA, bake); put(META, meta);
+  if (legacy) { delete man.bake; delete man.bakeMeta; put(MAN, man); }
+  console.log(`[bake] ${name}(slot ${slot}) ${n}행 · 전체 ${bake.length}행 · chunks/bake.json ${JSON.stringify(bake).length}B${legacy ? ' · manifest.bake 옮겨 지움' : ''}`);
   return { slot, n, changed: true };
 }
