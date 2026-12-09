@@ -357,7 +357,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
         if (Math.hypot(wp.x - (ax + dx * t), wp.z - (az + dz * t)) <= Math.max(12, wp.w * 0.72)) {
           const p = active.cpIdx; recordSplit(p);
           if (p >= cps.length - 1) finishRace();
-          else { active.cpIdx++; updateGateVisuals(); showBanner(`CP ${p} · ${fmtTime(active.elapsed)}`, true, 1.35); beep(660, 0.08); setTimeout(() => beep(990, 0.12), 75); }
+          else { active.cpIdx++; updateGateVisuals(); showBanner(`CP ${p}, ${fmtTime(active.elapsed)}`, true, 1.35); beep(660, 0.08); setTimeout(() => beep(990, 0.12), 75); }
         }
       }
       active.prevX = c.pos.x; active.prevZ = c.pos.z;

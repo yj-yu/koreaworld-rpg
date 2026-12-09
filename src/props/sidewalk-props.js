@@ -1,9 +1,9 @@
-// R04 서울 보도 거리 소품 팩 — 주요 교차로 코너·지하철역(출구) 인근 보도 스냅, 추가 Draw Call ≤ 3
+// R04 서울 보도 거리 소품 팩 — 주요 교차로 코너,지하철역(출구) 인근 보도 스냅, 추가 Draw Call ≤ 3
 //  1) bollards : 차량진입 억제용 볼라드(차콜 강관 + 반구 캡 + 재귀반사 띠) — 횡단보도 진입부 1.5m 간격 3기
-//  2) fences   : 보행자 방호울타리 2m 패널(포스트·상하 레일·세로살 절개 셰이더 + 반사 명판) — 코너 뒤 연석선
+//  2) fences   : 보행자 방호울타리 2m 패널(포스트,상하 레일,세로살 절개 셰이더 + 반사 명판) — 코너 뒤 연석선
 //  3) fixtures : 지상식 소화전 + 가로수(은행나무) 보호판 — 한 InstancedMesh 에 두 형상을 병합하고
 //                인스턴스 속성 aType 과 정점 속성 aPart 가 다르면 정점을 원점으로 접어(퇴화 삼각형) 한 Draw Call 로 분기
-// 외부 텍스처/GLB 0 B (보호판 방사 슬롯·울타리 살은 절차 셰이더). 배치는 ./sidewalk-props-placement.js (three.js 비의존).
+// 외부 텍스처/GLB 0 B (보호판 방사 슬롯,울타리 살은 절차 셰이더). 배치는 ./sidewalk-props-placement.js (three.js 비의존).
 import * as THREE from '../three-ns.js';
 import { IcosahedronGeometry } from 'three';
 import { makeBlocker, instanced, typeAttribute, commit, disposeAll, glowStep, rebuildGate, makeParts, facilityAvoid } from './prop-kit.js';
@@ -11,7 +11,7 @@ import { PANEL_LEN, GRATE_HALF, CANOPY_R, placeSidewalkProps } from './sidewalk-
 
 export { placeSidewalkProps, makeParts };
 
-// 재귀반사 띠는 전조등·가로등 빛을 되돌려 보내므로 노을/야간에 은은하게 밝아진다(근사, prop-kit TOD_GLOW)
+// 재귀반사 띠는 전조등,가로등 빛을 되돌려 보내므로 노을/야간에 은은하게 밝아진다(근사, prop-kit TOD_GLOW)
 // 부재 종류(aKind): 0 도장 금속/일반, 1 재귀반사 띠, 2 울타리 세로살 면(절개), 3 주철 보호판(방사 슬롯), 4 수관(잎)
 const K = { metal: 0, reflect: 1, bars: 2, grate: 3, leaf: 4 };
 const MAX = { bollards: 1600, fences: 900, fixtures: 1160 };

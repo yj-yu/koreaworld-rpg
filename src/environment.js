@@ -1,4 +1,4 @@
-// S-Map 환경 컨트롤러: 시간대 · 건물 투명화 · 화질 · F3 Zero-GC 성능 계측
+// S-Map 환경 컨트롤러: 시간대, 건물 투명화, 화질, F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 
@@ -86,7 +86,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
       mat.opacity = cutaway ? op : 1; mat.depthWrite = !cutaway;
     }
     landmarks?.setCutaway?.(cutaway);
-    onToast?.(cutaway ? '🔍 S-Map 투명화 ON (도로·구조 투시)' : '🏢 S-Map 투명화 OFF');
+    onToast?.(cutaway ? '🔍 S-Map 투명화 ON (도로,구조 투시)' : '🏢 S-Map 투명화 OFF');
     return cutaway;
   }
 
@@ -132,9 +132,9 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     lastHud = now; computePct(); refreshPerf();
     if (perfVis && hudEl) {
       const cs = P.chunks, zh = cs?.zeroHitch;
-      hudEl.innerHTML = `<b>⚡ PERF (F3)</b> · ${QL[P.quality]} · ${P.tod}<br>FPS: <b>${P.fps}</b> (p95 ${P.p95} · p99 ${P.p99} ms)<br>Draw Calls: <b>${P.calls}</b> / 220 (목표 ≤120) · Tris: ${(P.triangles / 1e3).toFixed(0)}k<br>`
-        + (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued}, C:${cs.commitQueueLen ?? 0}${zh ? ` ${zh.lastCommitMs}ms` : ''})<br>DEM: ${cs.terrainLoaded ?? 0}/${cs.terrainTotal ?? 0} · Streamed: ${(cs.bytesFetched / 1024).toFixed(0)} KB · HLOD: ${cs.hlodBlocks}<br>` : '')
-        + `VRAM: geo=${P.geometries} tex=${P.textures}` + (P.heapMB ? ` · Heap: ${P.heapMB} MB` : '');
+      hudEl.innerHTML = `<b>⚡ PERF (F3)</b>, ${QL[P.quality]}, ${P.tod}<br>FPS: <b>${P.fps}</b> (p95 ${P.p95}, p99 ${P.p99} ms)<br>Draw Calls: <b>${P.calls}</b> / 220 (목표 ≤120), Tris: ${(P.triangles / 1e3).toFixed(0)}k<br>`
+        + (cs ? `Chunks: N:${cs.near} M:${cs.mid} / ${cs.totalChunks} (Q:${cs.queued}, C:${cs.commitQueueLen ?? 0}${zh ? ` ${zh.lastCommitMs}ms` : ''})<br>DEM: ${cs.terrainLoaded ?? 0}/${cs.terrainTotal ?? 0}, Streamed: ${(cs.bytesFetched / 1024).toFixed(0)} KB, HLOD: ${cs.hlodBlocks}<br>` : '')
+        + `VRAM: geo=${P.geometries} tex=${P.textures}` + (P.heapMB ? `, Heap: ${P.heapMB} MB` : '');
     }
   }
 

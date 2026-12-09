@@ -1,7 +1,7 @@
 """
 scripts/blender/gen_hero_gyeonghuigung.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
-A26 Gyeonghuigung Palace Complex (경희궁 흥화문 · 숭정전, Jongno-gu Sinmunno 2-ga, 37.57128, 126.96821)
+A26 Gyeonghuigung Palace Complex (경희궁 흥화문, 숭정전, Jongno-gu Sinmunno 2-ga, 37.57128, 126.96821)
 Zero-JS GLB Hero Asset (`public/models/heroes/gyeonghuigung.glb`) loaded via A25 GLTFLoader pipeline.
 
 Architecture (local Three.js frame rotated by ry = +0.56264 rad matching OSM footprints c_-2_-2 #224 & c_-2_-1 #8):
@@ -11,7 +11,7 @@ Architecture (local Three.js frame rotated by ry = +0.56264 rad matching OSM foo
       3-tier dancheong bracket frieze, gold-framed royal ink plaque (no text), sweeping curved hip-and-gable
       paljak-jibung (팔작지붕) charcoal giwa roof with upturned corners, sukiwa ribs, exposed rafters, and
       night _emissive eaves/passage/lantern lighting.
-  - Royal Courtyard (조정 · 어도 · 품계석, lz=-7.0..+29.5):
+  - Royal Courtyard (조정, 어도, 품계석, lz=-7.0..+29.5):
       HDEM-hugging stepped granite flagstones, raised central royal walkway (어도) with curbstones,
       and 6 pairs of carved granite court rank stones (품계석).
   - Sungjeongjeon Throne Hall (숭정전, center lx=-2.1, lz=-21.3):

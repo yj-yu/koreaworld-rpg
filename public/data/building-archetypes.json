@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 398373,
+    "records": 398372,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11280396
+    "bytes": 11280368
   },
   "safetyAudit": {
     "checked": 351364,
@@ -1028,7 +1028,7 @@
     },
     {
       "id": 3,
-      "name": "직사각형 상업·미분류 4층형",
+      "name": "직사각형 상업,미분류 4층형",
       "kind": 3,
       "count": 53976,
       "percentOfAll": 8.2,
@@ -2072,7 +2072,7 @@
     },
     {
       "id": 10,
-      "name": "직사각형 상업·미분류 2층형",
+      "name": "직사각형 상업,미분류 2층형",
       "kind": 3,
       "count": 24871,
       "percentOfAll": 3.78,
@@ -2214,7 +2214,7 @@
     },
     {
       "id": 11,
-      "name": "복합형 상업·미분류 3층형",
+      "name": "복합형 상업,미분류 3층형",
       "kind": 3,
       "count": 23528,
       "percentOfAll": 3.58,
@@ -2356,7 +2356,7 @@
     },
     {
       "id": 12,
-      "name": "직사각형 상업·미분류 5층형",
+      "name": "직사각형 상업,미분류 5층형",
       "kind": 3,
       "count": 15281,
       "percentOfAll": 2.32,
@@ -2498,7 +2498,7 @@
     },
     {
       "id": 13,
-      "name": "장방형 상업·미분류 3층형",
+      "name": "장방형 상업,미분류 3층형",
       "kind": 3,
       "count": 13677,
       "percentOfAll": 2.08,
@@ -3208,7 +3208,7 @@
     },
     {
       "id": 18,
-      "name": "직사각형 공공·교통 3층형",
+      "name": "직사각형 공공,교통 3층형",
       "kind": 7,
       "count": 5508,
       "percentOfAll": 0.84,
@@ -3909,7 +3909,7 @@
     {
       "id": 23,
       "status": "ready",
-      "name": "직사각 외곽군 상업·미분류 3층형",
+      "name": "직사각 외곽군 상업,미분류 3층형",
       "kind": 3,
       "count": 58942,
       "stats": {
@@ -4183,7 +4183,7 @@
     {
       "id": 25,
       "status": "ready",
-      "name": "직사각 외곽군 상업·미분류 4층형",
+      "name": "직사각 외곽군 상업,미분류 4층형",
       "kind": 3,
       "count": 29790,
       "stats": {
@@ -4594,7 +4594,7 @@
     {
       "id": 28,
       "status": "ready",
-      "name": "직사각 외곽군 공공·교통 3층형",
+      "name": "직사각 외곽군 공공,교통 3층형",
       "kind": 7,
       "count": 3835,
       "stats": {
@@ -6525,7 +6525,7 @@
   ],
   "variantSelect": {
     "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
-    "pick": "src/arch-instancing.js: v = (imul(x·7 + z·13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
-    "list": "archetypes[].variantList: v별 출처·설명(v1·v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
+    "pick": "src/arch-instancing.js: v = (imul(x,7 + z,13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "list": "archetypes[].variantList: v별 출처,설명(v1,v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
   }
 }

@@ -32,7 +32,7 @@ const CAMPUSES = [
     ],
     monuments: [
       { kind: 'snu_sha_gate', name: '서울대학교 정문 (샤)', x: -228.0, z: -468.0, ry: 0.12 },
-      { kind: 'memorial_419', name: '4·19 학생혁명 기념탑', x: -123.0, z: -9.0, ry: 0.4 },
+      { kind: 'memorial_419', name: '4.19 학생혁명 기념탑', x: -123.0, z: -9.0, ry: 0.4 },
       { kind: 'pond_deck', name: '자하연 수변데크', x: 81.5, z: 138.0, ry: -0.68 },
     ],
   },
@@ -219,7 +219,7 @@ async function main() {
       });
     }
 
-    // 2. 캠퍼스 내부 도로 · 보행로 추출
+    // 2. 캠퍼스 내부 도로, 보행로 추출
     const roadClassMap = {
       primary: [1, 14], secondary: [2, 11], tertiary: [3, 9],
       residential: [4, 7], busway: [3, 8.5], service: [5, 5.6],
@@ -247,7 +247,7 @@ async function main() {
       flush();
     }
 
-    // 3. 캠퍼스 수변(자하연·붕어방 등) · 잔디광장 · 운동장 추출
+    // 3. 캠퍼스 수변(자하연,붕어방 등), 잔디광장, 운동장 추출
     const areas = [];
     const keepAreaTypes = new Set(['water', 'fountain', 'grass', 'meadow', 'park', 'garden', 'square', 'pitch', 'track', 'stadium']);
     for (const a of raw.a || []) {
@@ -261,7 +261,7 @@ async function main() {
       areas.push({ t: a.t, n: a.n || '', p: flat });
     }
 
-    // 관악로~정문(샤) 진입로·광장 연결 보완 (국도 차도와 정문 광장 무단절 접합)
+    // 관악로~정문(샤) 진입로,광장 연결 보완 (국도 차도와 정문 광장 무단절 접합)
     if (cfg.id === 'snu') {
       roads.push(
         [1, 14, -224.5, -534.4, -231, -508, -228, -468, -230.2, -423.9],

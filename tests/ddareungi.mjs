@@ -1,5 +1,5 @@
 import { WORKER_TABLES } from '../src/worker-tables.js';
-// R06 따릉이 대여소 회귀 테스트 — 보도 안착 · 차도/건물 침범 0건 · R04 소품/기존 시설 이격 · Draw Call 2 · TOD · dispose
+// R06 따릉이 대여소 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, R04 소품/기존 시설 이격, Draw Call 2, TOD, dispose
 // 사용: node tests/ddareungi.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import { createDdareungi } from '../src/props/ddareungi.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
-// 자전거 지면 발자국(바퀴 접지선 + 핸들 폭) / 거치대·표지 점
+// 자전거 지면 발자국(바퀴 접지선 + 핸들 폭) / 거치대,표지 점
 const footprint = (kind, p) => {
   if (kind !== 'bikes') return [[p.x, p.z]];
   const fx = Math.cos(p.yaw), fz = -Math.sin(p.yaw), out = [];
@@ -57,7 +57,7 @@ for (let i = 0; i < got.bikes.length; i++) for (let j = i + 1; j < got.bikes.len
 assert.equal(placeDdareungi({ ...base, coverAt: () => 3 }).stations, 0, 'water blocks');
 assert.equal(placeDdareungi({ ...base, isBlocked: () => true }).stations, 0, 'buildings block');
 assert.equal(placeDdareungi({ ...base, anchors: [{ x: 0, z: 0, snap: 5 }] }).stations, 0, 'snap radius');
-// 기존 시설·R04 소품 회피: 가로수 보호판 열 사이로 미끄러져 들어감
+// 기존 시설,R04 소품 회피: 가로수 보호판 열 사이로 미끄러져 들어감
 const r04 = placeSidewalkProps({ roads, cx: 0, cz: 0, R: 300, heightAt: slope, coverAt: () => 0, isBlocked: () => false });
 const avoid = r04.trees.map(t => ({ x: t.x, z: t.z, r: GRATE_HALF * 1.45 })).concat(r04.bollards.map(b => ({ x: b.x, z: b.z, r: 0.2 })));
 const av = placeDdareungi({ ...base, avoid });
@@ -65,7 +65,7 @@ assert.ok(av.stations >= 2, `stations with R04 avoid ${av.stations}`);
 for (const a of avoid) for (const k of KINDS) for (const p of av[k]) {
   for (const [x, z] of footprint(k, p)) assert.ok(Math.hypot(x - a.x, z - a.z) >= a.r - 1e-6, `${k} hits R04 prop`);
 }
-console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations · docks ${got.docks.length} · bikes ${got.bikes.length}, 차도 침범 0건, 보도 안착·지면 밀착·R04 이격 OK (R04 회피 ${av.stations}곳)`);
+console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${got.docks.length}, bikes ${got.bikes.length}, 차도 침범 0건, 보도 안착,지면 밀착,R04 이격 OK (R04 회피 ${av.stations}곳)`);
 
 // 렌더 모듈: Draw Call 2, 인스턴스 타입 분기, TOD, dispose 1회
 {
@@ -125,7 +125,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations · docks $
   console.log('[PASS] R06 ddareungi render: Draw Call 2 (racks+signs / bikes), aType 분기, R04 버전 연동 리빌드, TOD 점등, dispose 누수 0');
 }
 
-// 실데이터: 50개 지하철역 + 11개 한강공원 진입로 주변 3×3 Near 청크(OSM ODbL) 도로·건물 — 차도·건물 침범 0건
+// 실데이터: 50개 지하철역 + 11개 한강공원 진입로 주변 3×3 Near 청크(OSM ODbL) 도로,건물 — 차도,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const stations = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations;
@@ -193,5 +193,5 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations · docks $
     if (got.stations) st.han ? hanOk++ : subwayOk++;
   }
   assert.ok(subwayOk >= 30, `only ${subwayOk}/${stations.length} subway stations got a ddareungi station`);
-  console.log(`[PASS] R06 ddareungi real chunks: 지하철 ${subwayOk}/${stations.length}역 · 한강공원 진입로 ${hanOk}/${HANGANG_GATES.length} — docks ${totals.docks} · bikes ${totals.bikes} · signs ${totals.signs}, 차도·건물·R04 소품 침범 0건`);
+  console.log(`[PASS] R06 ddareungi real chunks: 지하철 ${subwayOk}/${stations.length}역, 한강공원 진입로 ${hanOk}/${HANGANG_GATES.length} — docks ${totals.docks}, bikes ${totals.bikes}, signs ${totals.signs}, 차도,건물,R04 소품 침범 0건`);
 }

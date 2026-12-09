@@ -1,7 +1,7 @@
 """
 scripts/blender/gen_hero_jogyesa.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
-A37 Jogyesa Temple Daeungjeon & Lotus Lantern Courtyard (조계사 대웅전 · 연등 마당 · 팔각십층석탑,
+A37 Jogyesa Temple Daeungjeon & Lotus Lantern Courtyard (조계사 대웅전, 연등 마당, 팔각십층석탑,
 Jongno-gu Gyeonji-dong, 37.573885, 126.981813)
 Zero-JS GLB Hero Asset (`public/models/heroes/jogyesa.glb`) loaded via A25 GLTFLoader pipeline (`+0 B JS`).
 
@@ -555,7 +555,7 @@ def build_octagonal_stupa(stone, timber, em_hall, cx, cz):
                        cap_top=True, cap_bot=False, smooth=False, rot=rot)
         y_cur += eave_h
 
-    # Gilded-bronze sangnyun spire finial (상륜부: 노반 · 복발 · 보륜 · 보주)
+    # Gilded-bronze sangnyun spire finial (상륜부: 노반, 복발, 보륜, 보주)
     timber.cylinder(cx, y_cur, cz, 0.44, 0.34, 0.28, 6, GOLD_FINIAL, 1.05, cap_top=True, smooth=True)
     timber.cylinder(cx, y_cur + 0.28, cz, 0.22, 0.06, 1.15, 6, GOLD_FINIAL, 1.10, cap_top=True, smooth=True)
     timber.cylinder(cx, y_cur + 0.65, cz, 0.26, 0.26, 0.14, 6, GOLD_FINIAL, 1.08, cap_top=True, smooth=True)

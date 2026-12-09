@@ -1,8 +1,8 @@
-// R05 서울 주요 공원 조경 소품 배치 — 순수 함수(streamer 의 pointInPoly·rnd 해시만 재사용).
-// 대상: 여의도·서울숲·올림픽·보라매·어린이대공원·북서울꿈의숲(public/data/seoul-park-boundaries.json, OSM leisure=park 외곽선) 내부 한정.
-// 입력 도로는 렌더된 Near 청크(OSM ODbL)의 보행로(c6 footway/pedestrian/cycleway)·산책로(c7 path/track/steps) 폴리라인이며,
-// 소품은 그 산책로 리본 바깥 가장자리(잔디·흙 지반)에 지형 밀착으로 선다.
-// 치수·간격은 서울시 공원 시설물 일반 규격(공원등 4m 폴·25m 내외 간격, 2인용 벤치 1.8m, 안내판 1.2×0.9m,
+// R05 서울 주요 공원 조경 소품 배치 — 순수 함수(streamer 의 pointInPoly,rnd 해시만 재사용).
+// 대상: 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲(public/data/seoul-park-boundaries.json, OSM leisure=park 외곽선) 내부 한정.
+// 입력 도로는 렌더된 Near 청크(OSM ODbL)의 보행로(c6 footway/pedestrian/cycleway),산책로(c7 path/track/steps) 폴리라인이며,
+// 소품은 그 산책로 리본 바깥 가장자리(잔디,흙 지반)에 지형 밀착으로 선다.
+// 치수,간격은 서울시 공원 시설물 일반 규격(공원등 4m 폴,25m 내외 간격, 2인용 벤치 1.8m, 안내판 1.2×0.9m,
 // 사모정 정자 4.2m 마루)을 참고한 예시값이며 개별 공원 실측 배치가 아닌 추정 배치다.
 import { segD } from './streetlight-placement.js';
 import { pointInPoly } from '../streamer.js';
@@ -28,7 +28,7 @@ export function localParks(parks, { lat, lon, kx, kz }) {
   });
 }
 
-// 공원 내부 판정 — 외곽선에서 margin(m) 안쪽만 허용(경계 담장·차도 쪽 배치 방지)
+// 공원 내부 판정 — 외곽선에서 margin(m) 안쪽만 허용(경계 담장,차도 쪽 배치 방지)
 export function parkIndex(parks, margin = 4) {
   const edgeD = (x, z, r) => {
     let d = Infinity;
@@ -46,8 +46,8 @@ export function parkIndex(parks, margin = 4) {
   };
 }
 
-// chunk-worker 의 Near 절차 수목(10m 격자 · cover 1 숲 36% / 2 공원 12% / 5 5%)과 같은 해시를 재현해 수간 위치를 얻는다.
-// 도로·건물 제외 조건은 생략(상위 집합) → 소품이 수간을 관통하지 않도록 보수적으로 피한다.
+// chunk-worker 의 Near 절차 수목(10m 격자, cover 1 숲 36% / 2 공원 12% / 5 5%)과 같은 해시를 재현해 수간 위치를 얻는다.
+// 도로,건물 제외 조건은 생략(상위 집합) → 소품이 수간을 관통하지 않도록 보수적으로 피한다.
 export function proceduralTrunks(grid, coverAt) {
   if (!grid) return () => false;
   const { x0, z0, cell = 10 } = grid;
@@ -65,7 +65,7 @@ export function proceduralTrunks(grid, coverAt) {
   };
 }
 
-// 소품 로컬 좌표계: +X = 산책로 진행 방향, +Z = 산책로 쪽(벤치 앉는 면·안내판 판면·정자 정면이 길을 바라봄)
+// 소품 로컬 좌표계: +X = 산책로 진행 방향, +Z = 산책로 쪽(벤치 앉는 면,안내판 판면,정자 정면이 길을 바라봄)
 const rect = (hx, hz, n = 2) => {
   const out = [];
   for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++) out.push([hx * (2 * a / n - 1), hz * (2 * b / n - 1)]);
@@ -88,10 +88,10 @@ export function placeParkProps({
   const out = { lamps: [], benches: [], signs: [], pavilions: [] };
   const inPark = parkIndex(parks);
   const near = Array.from(roads);
-  // c0~c7 전 등급 리본(차도·산책로) 위에는 어떤 소품 발자국도 올라가지 않는다
+  // c0~c7 전 등급 리본(차도,산책로) 위에는 어떤 소품 발자국도 올라가지 않는다
   const onAnyWay = carriagewayIndex(near, cx, cz, R + 40, 7);
   const taken = circleIndex(), avoided = circleIndex(avoid), signs = circleIndex(), pavs = circleIndex();
-  // 발자국 전부: 반경 안 · 같은 공원 내부 · 리본 밖 · 수면/건물/랜드마크/기존 시설 밖, 경사 허용 이내 → 최저 지반 높이
+  // 발자국 전부: 반경 안, 같은 공원 내부, 리본 밖, 수면/건물/랜드마크/기존 시설 밖, 경사 허용 이내 → 최저 지반 높이
   const ground = (pts, grade, park) => {
     let lo = Infinity, hi = -Infinity;
     for (const [x, z] of pts) {
@@ -146,7 +146,7 @@ export function placeParkProps({
       if (S.len < 8 || (ends.get(ek(pt[0], pt[1])) || 0) < 3 || signs.hits(pt[0], pt[1], SIGN_MIN_GAP / 2)) continue;
       if (place('signs', s0, [[0, 1], [0, -1]], SIGN_V, 0.85, 1, GRADE)) signs.add(pt[0], pt[1], SIGN_MIN_GAP / 2);
     }
-    // 정자: 산책로 변 잔디·흙 위 130m 간격(정자끼리 150m 이격), 정면이 길을 향함, 절차 수목 수관(1.5×반폭) 회피
+    // 정자: 산책로 변 잔디,흙 위 130m 간격(정자끼리 150m 이격), 정면이 길을 향함, 절차 수목 수관(1.5×반폭) 회피
     if (S.len > 20) {
       for (let s = 10 + seed * 60; s < S.len - 10; s += PAVILION_SPACING) {
         place('pavilions', s, [[0, -1], [0, 1]], PAVILION_V, PAVILION_EAVE * Math.SQRT2, PAVILION_EAVE * Math.SQRT2 + 0.4, PAVILION_GRADE, PAVILION_GAP);

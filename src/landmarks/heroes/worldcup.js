@@ -56,7 +56,7 @@ function addPitchLines(A, y) {
 }
 
 export function buildWorldCup(A) {
-  // 서울월드컵경기장 — 한국 전통 방패연 · 소반형 인장막 지붕 + 16개 마스트
+  // 서울월드컵경기장 — 한국 전통 방패연, 소반형 인장막 지붕 + 16개 마스트
   A.frustum('stone', 0, -6, 0, 102, 92, 102, 92, 14, 16, 0, 0xcac8c2, 0, 0, true, false);
   A.ringShell('stone', 0, 8, 0, 74, 100, 92, 106, 18, 16, 0.90, 0, 0xdcdad2);
   // 녹색 천연잔디 피치

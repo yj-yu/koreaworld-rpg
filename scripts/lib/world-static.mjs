@@ -1,4 +1,4 @@
-// [JS-DIET] Node(스크립트·테스트)용 동기 주입: 브라우저는 부팅 시 fetch로 받는 public/data/world-static.json을
+// [JS-DIET] Node(스크립트,테스트)용 동기 주입: 브라우저는 부팅 시 fetch로 받는 public/data/world-static.json을
 // 디스크에서 바로 읽어 src/districts.js의 SEOUL_HERO_LANDMARKS live binding을 채운다.
 // 사용: SEOUL_HERO_LANDMARKS를 쓰는 스크립트/테스트에서 `import './lib/world-static.mjs'`(경로는 위치에 맞게)를 districts import 다음에 둔다.
 import fs from 'node:fs';

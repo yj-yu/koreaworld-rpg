@@ -1,9 +1,9 @@
-// R21: 서울 5대 산악(북한산·남산·관악산·도봉산·인왕산) 목재 전망데크 & 이정표 인스턴서
+// R21: 서울 5대 산악(북한산,남산,관악산,도봉산,인왕산) 목재 전망데크 & 이정표 인스턴서
 import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetUrl } from '../streamer.js';
 
-// [mountainIdx, lat, lon, yawRad] — 0:북한산 1:남산 2:관악산 3:도봉산 4:인왕산 (HDEM·건물·도로·랜드마크 전수 감사, 겹침 0)
+// [mountainIdx, lat, lon, yawRad] — 0:북한산 1:남산 2:관악산 3:도봉산 4:인왕산 (HDEM,건물,도로,랜드마크 전수 감사, 겹침 0)
 export const MOUNTAIN_DECKS = [
   [0, 37.65840, 126.97857, 1.893],  // 북한산 백운대
   [0, 37.62080, 126.98520, 2.141],  // 북한산 보국문 능선

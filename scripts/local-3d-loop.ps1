@@ -5,7 +5,7 @@
 .DESCRIPTION
     전용 브랜치(기본: feat/auto-3d-assets)에서 docs/ralph/ASSETS-QUEUE.md의 [ ] 항목을
     1회차당 1건씩 Claude Code가 구현 -> Codex가 레드팀 리뷰/수정 ->
-    npm run build + audit-conflicts + npm run perf 게이트 전부 통과 시에만 커밋·푸시합니다.
+    npm run build + audit-conflicts + npm run perf 게이트 전부 통과 시에만 커밋,푸시합니다.
 
 .EXAMPLE
     # 1회만 테스트 실행 (권장 첫 실행)
@@ -150,9 +150,9 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
     } else {
         # 2) Codex: 독립 레드팀 리뷰 및 결함 직접 수정
         $CodexPrompt = @"
-현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋·중복·성능·라이선스 관점으로 레드팀 리뷰하라.
+현재 저장소의 변경 사항(git diff 및 $BeforeSha..HEAD)을 3D 에셋,중복,성능,라이선스 관점으로 레드팀 리뷰하라.
 점검 항목:
-1. 기구축 랜드마크(SEOUL_HERO_LANDMARKS)·캠퍼스(src/zones.js)·타임머신 성문·기존 청크 건물과의 중복/겹침 여부
+1. 기구축 랜드마크(SEOUL_HERO_LANDMARKS),캠퍼스(src/zones.js),타임머신 성문,기존 청크 건물과의 중복/겹침 여부
 2. Draw Calls 증가(7-PBR-버킷 공유 위반, 불필요한 개별 Mesh/Material 생성)
 3. geometry/material/texture.dispose() 누락으로 인한 메모리 누수
 4. 좌표/높이 오류, 지면 부양/파묻힘
@@ -163,7 +163,7 @@ CLAUDE.md, docs/ASSETS.md, $QueueFile 를 읽고 최상위 대기 항목 1건만
         codex exec --sandbox workspace-write $CodexPrompt
         Write-Log "[2/3] Codex 종료 (exit=$LASTEXITCODE)" "DarkCyan"
 
-        # 3) 하드 검증 게이트 (모두 통과해야만 커밋·푸시)
+        # 3) 하드 검증 게이트 (모두 통과해야만 커밋,푸시)
         Write-Log "[3/3] 검증 게이트 실행 (build + audit-conflicts + perf)..." "Cyan"
 
         npm run build

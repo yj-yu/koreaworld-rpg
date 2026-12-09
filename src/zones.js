@@ -168,7 +168,7 @@ function addMonument(col, m, wx, wz, y0, colors) {
     [[0, .28, 0, 16.4, .56, 4.4, 0xcfcac0], [0, .64, 0, 14.8, .24, 3.4, 0xe2ded5], [-5.4, .7 + H * .5, 0, T, H, D, st], [3.8, .7 + H * .5, 0, T, H, D, st],
       [-.6, .7 + H - T * .5, 0, 10.6, T, D, st], [-3.1, 1.55, 0, 5.4, T * .82, D * .92, sd], [-2.45, .7 + H * .48, 0, T * .88, dL, D * .92, st, -t],
       [-.15, .7 + H * .48, 0, T * .88, dL, D * .92, sd, t], [5.25, .7 + H * .64, 0, 2.4, T * .82, D * .9, st], [5.25, .7 + H * .44, 0, 2.4, T * .82, D * .9, st]].forEach(r => bx(...r));
-    return { plateText: '서울대학교 · SEOUL NATIONAL UNIVERSITY', plateW: 6.4, plateH: .75, px: wx, py: y0 + 1.25, pz: wz, ry };
+    return { plateText: '서울대학교, SEOUL NATIONAL UNIVERSITY', plateW: 6.4, plateH: .75, px: wx, py: y0 + 1.25, pz: wz, ry };
   }
   if (k === 'memorial_419') [[0, .25, 0, 6.2, .5, 6.2, 0xc4bdb0], [0, .65, 0, 4.4, .4, 4.4, 0xd4cec2], [-.65, 5.8, 0, .88, 10.2, .88, 0xd8d2c6], [.65, 5.8, 0, .88, 10.2, .88, 0xd8d2c6], [0, 11.2, 0, 1.6, .9, 1.2, 0x8c6d46]].forEach(r => bx(...r));
   else if (k === 'pond_deck') { bx(0, .35, 0, 7.6, .24, 3.8, 0x8b623f); bx(0, .92, 1.82, 7.6, .12, .12, 0x523924); }

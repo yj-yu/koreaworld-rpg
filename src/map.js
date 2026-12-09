@@ -1,4 +1,4 @@
-// 미니맵 · 다중 스케일 큰 지도 ([서울 · 수도권 · 전국] + Zero-Hitch 지형 크롭 + 실시간 스트리밍 도로/라벨 + 초성 검색)
+// 미니맵, 다중 스케일 큰 지도 ([서울, 수도권, 전국] + Zero-Hitch 지형 크롭 + 실시간 스트리밍 도로/라벨 + 초성 검색)
 import { bounds, coverAt, getTerrainOverview, KOREA_WORLD_BOUNDS } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_HERO_LANDMARKS } from './districts.js';
 
@@ -89,7 +89,7 @@ export function makeMap(manifest, streamer = null) {
 
   function syncCommunity() {
     for (const p of streamer?.getCommunity?.()?.places || []) {
-      const [x, z] = toXZ(p.lat, p.lon), s = `${p.reg} · 🤝@${p.by}`;
+      const [x, z] = toXZ(p.lat, p.lon), s = `${p.reg}, 🤝@${p.by}`;
       if (!poolSeen.has(p.n)) addLbl({ x, z, text: '🤝 ' + p.n, kind: 'landmark', pri: 1 });
       addPool({ label: `🤝 ${p.n}`, key: `${p.n} ${p.reg} ${p.by}`, n: p.n, s, c: p.cat || 'l', x, z });
     }
@@ -109,7 +109,7 @@ export function makeMap(manifest, streamer = null) {
       for (const p of krPlaces) {
         const ico = p.kind === 'l' ? '★ ' : p.kind === 's' ? '🚄 ' : p.kind === 'p' ? '⛰ ' : '📍 ';
         addPool({ label: ico + p.name, key: `${p.name} ${p.sub}`, n: p.name, s: p.sub, c: p.kind, x: p.x, z: p.z });
-        addLbl({ x: p.x, z: p.z, text: (p.kind === 'p' ? '▲ ' : p.kind === 'l' ? '★ ' : '') + p.name.split('·')[0], kind: p.kind === 'l' ? 'landmark' : p.kind === 's' ? 'station' : p.kind === 'p' ? 'peak' : 'place', pri: p.kind === 'l' ? 1 : 2 });
+        addLbl({ x: p.x, z: p.z, text: (p.kind === 'p' ? '▲ ' : p.kind === 'l' ? '★ ' : '') + p.name.split(',')[0].trim(), kind: p.kind === 'l' ? 'landmark' : p.kind === 's' ? 'station' : p.kind === 'p' ? 'peak' : 'place', pri: p.kind === 'l' ? 1 : 2 });
       }
       for (const r of krRegions) {
         const full = `${r.sido} ${r.sigungu}`;
@@ -191,7 +191,7 @@ export function makeMap(manifest, streamer = null) {
       };
       tryLabel(X(0), Z(0), '★ 서울', '#fef08a', 'rgba(15,23,42,.92)', sc === 'korea' ? 14 : 16, 900);
       for (const p of krPlaces) if (inBox(MB, p.x, p.z)) {
-        const short = p.name.split('·')[0];
+        const short = p.name.split(',')[0].trim();
         const col = p.kind === 'l' ? '#fde047' : p.kind === 's' ? '#bfdbfe' : p.kind === 'p' ? '#bbf7d0' : '#f8fafc';
         tryLabel(X(p.x), Z(p.z), (p.kind === 'l' ? '★ ' : p.kind === 'p' ? '▲ ' : '') + short, col, 'rgba(15,23,42,.88)', sc === 'korea' ? 11 : 12, 800);
       }
@@ -245,7 +245,7 @@ export function makeMap(manifest, streamer = null) {
       if (e.key === 'Escape') api.toggleBig();
       else if (e.key === 'Enter') {
         const q = inp.value.trim(), m = renderChips()[0];
-        if (m && !/https?:|naver|kakao|google|@|,/i.test(q)) { api.toggleBig(); api.onPick?.(m.x, m.z); } else if (q) api.onSearch?.(q);
+        if (m && !/https?:|naver|kakao|google|@|\d\s*,/i.test(q)) { api.toggleBig(); api.onPick?.(m.x, m.z); } else if (q) api.onSearch?.(q);
       }
     };
     inp.onkeyup = e => e.stopPropagation(); inp.oninput = renderChips;

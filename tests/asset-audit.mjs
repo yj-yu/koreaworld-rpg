@@ -1,31 +1,33 @@
 #!/usr/bin/env node
-// [A14] 전체 신규 3D 에셋·히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
+// [A14] 전체 신규 3D 에셋,히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
 //
-// 사용: npm run build && node tests/asset-audit.mjs [--out=<dir>] [--only=lotte-tower,ddp] [--no-shots]
+// 사용: npm run build && node tests/asset-audit.mjs [--out=<dir>] [--only=lotte-tower,ddp] [--shots]
 //
-// 검사 항목 (히어로 랜드마크 전체 · SEOUL_TOP15_META 순회)
-//   1) 시각 회귀: 랜드마크마다 자동 항공 사선 시점으로 __game.shot() → TOD 0/1/2(주간·노을·야간) 렌더
-//      - Near 그룹 로드·가시, Draw Calls < 220, 빈 화면(휘도 표준편차) 금지, 콘솔/페이지 오류 0
+// 검사 항목 (히어로 랜드마크 전체, SEOUL_TOP15_META 순회)
+//   1) 시각 회귀: 랜드마크마다 자동 항공 사선 시점으로 __game.shot() → TOD 0/1/2(주간,노을,야간) 렌더
+//      - Near 그룹 로드,가시, Draw Calls < 220, 빈 화면(휘도 표준편차) 금지, 콘솔/페이지 오류 0
 //      - 야간 평균 휘도 < 주간, glow 버킷 야간 발광 > 주간 (TOD 연동)
 //      - 스크린샷은 저장소 밖(기본 OS 임시 폴더)에만 저장
 //   2) 공유 재질: 히어로 메시는 7-PBR 버킷(+heritage 파생 2종)만 사용, 랜드마크당 메시 ≤ 7
 //   3) 지반 밀착: demSynced 후 nearGroup.y ≈ heightAt(x,z) (수상 세빛섬 제외), 지오메트리 최저점 ≤ 지반+0.3m
 //   4) 누수 감사: 방문한 모든 히어로 지오메트리에 dispose 리스너 부착 → 원격 지점으로 이동 시 LRU 해제로
-//      두 순회의 프리페치까지 전부 dispose · nearResident 0 · 재방문 시 재조립 정상
-//   5) 최종 해제: landmarks.dispose() 시 공유 재질 전부 dispose + 루트 분리, 가로등·버스정류장 소품 dispose 후 메모리 비증가
+//      두 순회의 프리페치까지 전부 dispose, nearResident 0, 재방문 시 재조립 정상
+//   5) 최종 해제: landmarks.dispose() 시 공유 재질 전부 dispose + 루트 분리, 가로등,버스정류장 소품 dispose 후 메모리 비증가
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 
 const DIST = path.resolve('dist');
 const MAX_DRAW_CALLS = 220;
+const AUDIT_TIMEOUT_MS = 380_000;
 
-const opts = { out: path.join(os.tmpdir(), 'seoulworld-a14'), only: null, shots: true };
+const opts = { out: path.join(os.tmpdir(), 'seoulworld-a14'), only: null, shots: false };
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--out=')) opts.out = path.resolve(arg.slice(6));
   else if (arg.startsWith('--only=')) opts.only = arg.slice(7).split(',').map(s => s.trim()).filter(Boolean);
+  else if (arg === '--shots') opts.shots = true;
   else if (arg === '--no-shots') opts.shots = false;
 }
 const outRelative = path.relative(path.resolve('.'), opts.out);
@@ -138,11 +140,16 @@ RENDER = """(tod) => {
   for (const mesh of e.nearGroup.children) delete mesh.onBeforeRender;
   const gl = g.renderer.getContext();
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-  const px = new Uint8Array(4);
+  // One readback from the same framebuffer replaces 713 GPU sync points.
+  const size = w * h * 4;
+  if (window.__a14Pixels?.length !== size) window.__a14Pixels = new Uint8Array(size);
+  const px = window.__a14Pixels;
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  if (gl.isContextLost()) throw new Error('WebGL context lost during asset audit');
   let sum = 0, sum2 = 0, n = 0;
   for (let j = 1; j < 24; j++) for (let i = 1; i < 32; i++) {
-    gl.readPixels(Math.floor(w * i / 32), Math.floor(h * j / 24), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const Y = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2];
+    const p = 4 * (Math.floor(h * j / 24) * w + Math.floor(w * i / 32));
+    const Y = 0.2126 * px[p] + 0.7152 * px[p + 1] + 0.0722 * px[p + 2];
     sum += Y; sum2 += Y * Y; n++;
   }
   const mean = sum / n;
@@ -194,7 +201,7 @@ LEAK = """async (ids) => {
   const st2 = lm.stats();
   const undisposed2 = tracked.filter(r => !r.disposed).map(r => r.id);
 
-  // 최종 dispose 감사: 소품(가로등·버스정류장) → 랜드마크 매니저
+  // 최종 dispose 감사: 소품(가로등,버스정류장) → 랜드마크 매니저
   const props = [];
   for (const key of ['streetlights', 'busStops']) {
     const p = g[key];
@@ -274,6 +281,7 @@ with sync_playwright() as p:
     if not ids or len(ids) != len(set(ids)):
         raise ValueError("Expected a non-empty landmark inventory with unique IDs")
     for hid in ids:
+        print("render: " + hid, file=sys.stderr, flush=True)
         before = len(errors)
         info = page.evaluate(VISIT, hid)
         page.evaluate("(id) => { window.__a14cur = id; }", hid)
@@ -289,6 +297,7 @@ with sync_playwright() as p:
         info["errors"] = errors[before:]
         rows.append(info)
     page.evaluate("() => window.__game.env.applyTod(0)")
+    print("disposal and revisit", file=sys.stderr, flush=True)
     leak = page.evaluate(LEAK, ids)
     browser.close()
 
@@ -298,16 +307,39 @@ print(json.dumps({"rows": rows, "leak": leak, "errors": errors}, ensure_ascii=Fa
 let report;
 try {
   const out = await new Promise((resolve, reject) => {
-    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, cfg], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const windows = process.platform === 'win32';
+    const child = spawn(process.env.PYTHON || (windows ? 'python' : 'python3'), ['-c', pyScript, cfg], {
+      detached: !windows, stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let stdout = '', stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (!child.pid) return;
+      if (windows) {
+        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], error => {
+          if (error) child.kill('SIGKILL');
+        });
+      } else {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch (error) {
+          if (error.code !== 'ESRCH') child.kill('SIGKILL');
+        }
+      }
+    }, AUDIT_TIMEOUT_MS);
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
-    child.on('error', reject);
-    child.on('close', code => (code === 0 ? resolve(stdout) : reject(new Error(`playwright exited ${code}: ${stderr || stdout}`))));
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (timedOut) reject(new Error(`Asset audit exceeded ${AUDIT_TIMEOUT_MS / 1000}s: ${stderr.trim()}`));
+      else if (code === 0) resolve(stdout);
+      else reject(new Error(`playwright exited ${code}: ${stderr || stdout}`));
+    });
   });
   report = JSON.parse(out.trim().split('\n').pop());
 } finally {
   server.close();
+  server.closeAllConnections();
 }
 fs.writeFileSync(path.join(opts.out, 'a14-summary.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...report }, null, 2));
 
@@ -335,7 +367,7 @@ for (const r of report.rows) {
   }
   // 최고점의 Y 범위를 검사한다. 구와 전체 모델의 교차 여부는 이 검사로 판정하지 않는다.
   check(r.maxY <= r.h * 0.5 + r.boundR, `${r.id}: geometry maxY ${r.maxY} exceeds vertical culling bound (h ${r.h}, boundR ${r.boundR})`);
-  // 등록 높이(h) 대비 초과는 실측 근거 없이 데이터를 바꾸지 않고 경고로만 보고 (첨탑·기단 포함 여부 차이)
+  // 등록 높이(h) 대비 초과는 실측 근거 없이 데이터를 바꾸지 않고 경고로만 보고 (첨탑,기단 포함 여부 차이)
   if (r.maxY > r.h * 1.05 + 1) warns.push(`${r.id}: model top ${r.maxY} m > registered h ${r.h} m (registry height unverified)`);
   for (const x of t) {
     check(x.visible, `${r.id} ${TOD[x.tod]}: hero not visible in shot`);
@@ -352,8 +384,8 @@ const L = report.leak;
 console.log('\n[A14] dispose() leak audit');
 console.log(`  remote gap beyond evict radius: ${L.minGap} m`);
 console.log(`  tracked hero geometries: ${L.firstTourCount} → ${L.trackedTotal}, undisposed after LRU eviction: ${L.undisposed1.length} / ${L.undisposed2.length}`);
-console.log(`  stats after tour 1: resident=${L.st1.nearResident} evictions=${L.st1.evictions} · after tour 2: resident=${L.st2.nearResident} evictions=${L.st2.evictions}`);
-console.log(`  renderer memory @remote: tour1 geo=${L.mem1.geometries} tex=${L.mem1.textures} · tour2 geo=${L.mem2.geometries} tex=${L.mem2.textures}`);
+console.log(`  stats after tour 1: resident=${L.st1.nearResident} evictions=${L.st1.evictions}, after tour 2: resident=${L.st2.nearResident} evictions=${L.st2.evictions}`);
+console.log(`  renderer memory @remote: tour1 geo=${L.mem1.geometries} tex=${L.mem1.textures}, tour2 geo=${L.mem2.geometries} tex=${L.mem2.textures}`);
 for (const p of L.props) {
   console.log(`  ${p.key}: ${p.present ? `geo ${p.before.geometries}→${p.after.geometries}, tex ${p.before.textures}→${p.after.textures}` : 'not present'}`);
 }
@@ -380,7 +412,7 @@ if (warns.length) {
   console.log('\n[WARN] registry height review (non-blocking):');
   for (const w of warns) console.log(' -', w);
 }
-console.log(`\nScreenshots + summary: ${opts.out}`);
+console.log(`\n${opts.shots ? 'Screenshots + summary' : 'Summary'}: ${opts.out}`);
 if (fails.length) {
   console.error(`\n[FAIL] A14 asset audit: ${fails.length} issue(s)`);
   for (const f of fails) console.error(' -', f);

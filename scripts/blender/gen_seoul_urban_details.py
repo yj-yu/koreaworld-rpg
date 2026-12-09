@@ -209,7 +209,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.48, metallic=0.25, *, il
     return tris, fsize
 
 
-# ── 1. Korean 24h Convenience Store / Corner Cafe Streetfront (한국 편의점·카페 1층 전면) ──
+# ── 1. Korean 24h Convenience Store / Corner Cafe Streetfront (한국 편의점,카페 1층 전면) ──
 # 5.40m wide (X: -2.70..+2.70) x 3.42m tall (Z: -0.40..+3.42), max overhang 1.22m (Blender -Y = Three.js +Z).
 def build_seoul_convenience_front():
     clear_scene()

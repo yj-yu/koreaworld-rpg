@@ -6,7 +6,7 @@
    - 오프라인 데이터 파이프라인용 공공 API 키(`VWORLD_API_KEY`, `DATA_GO_KR_API_KEY`, `SEOUL_OPEN_API_KEY`)는 로컬 `.env`에만 보관하며 `.gitignore`로 제외됩니다.
    - 인게임 선택형 LLM(NVIDIA NIM 등) 키는 브라우저 `sessionStorage`에만 일시 보관되며 외부 telemetry 서버로 전송되지 않습니다.
 2. **프롬프트 인젝션 및 XSS 방어**:
-   - 모든 사용자 입력·커뮤니티 기여 텍스트·외부 지도 URL은 DOM 렌더링 시 HTML 이스케이프 처리되며, `src/npc/core.js`의 프롬프트 인젝션 필터(`tests/npc-sim.mjs` 5a/5b)로 검증됩니다.
+   - 모든 사용자 입력,커뮤니티 기여 텍스트,외부 지도 URL은 DOM 렌더링 시 HTML 이스케이프 처리되며, `src/npc/core.js`의 프롬프트 인젝션 필터(`tests/npc-sim.mjs` 5a/5b)로 검증됩니다.
    - `npm run contrib:check`는 기여 JSON 내 스크립트/외부 URL/연락처 삽입 및 비정상 바이너리 GLB 헤더를 CI 단계에서 차단합니다.
 
 ## 취약점 제보 방법 (Reporting a Vulnerability)

@@ -1,4 +1,4 @@
-// R02 가로등 보도 스냅 회귀 테스트 — 차도 침범 0건 · 교차로 진입부 회피 · 교량 제외 · 간격/상한
+// R02 가로등 보도 스냅 회귀 테스트 — 차도 침범 0건, 교차로 진입부 회피, 교량 제외, 간격/상한
 // 사용: node tests/streetlights.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -48,7 +48,7 @@ assert.ok(!lamps.some(p => Math.abs(p.z + 220) < 13 + 0.9 + 0.5 && Math.abs(p.x)
 for (let i = 0; i < lamps.length; i++) for (let j = i + 1; j < lamps.length; j++) {
   assert.ok(Math.hypot(lamps[i].x - lamps[j].x, lamps[i].z - lamps[j].z) >= GAP - 1e-6, 'lamp spacing');
 }
-// 상한 · 차단 콜백
+// 상한, 차단 콜백
 assert.equal(placeStreetlights({ roads, cx: 0, cz: 0, R: 420, maxCount: 7, heightAt: slope, coverAt: () => 0, isBlocked: () => false }).length, 7);
 assert.equal(placeStreetlights({ roads, cx: 0, cz: 0, R: 420, maxCount: 600, heightAt: slope, coverAt: () => 3, isBlocked: () => false }).length, 0, 'water cover blocks');
 assert.equal(placeStreetlights({ roads, cx: 0, cz: 0, R: 420, maxCount: 600, heightAt: slope, coverAt: () => 0, isBlocked: () => true }).length, 0, 'isBlocked blocks');
@@ -82,7 +82,7 @@ lights.dispose();
 assert.equal(scene.children.length, 0);
 assert.equal(released, 6, 'both meshes, geometries and materials are released exactly once');
 
-// 실데이터: 시청 · 강남역 · 여의도 3×3 Near 청크 도로(OSM ODbL) + 건물 외곽 — 차도·건물 침범 0건
+// 실데이터: 시청, 강남역, 여의도 3×3 Near 청크 도로(OSM ODbL) + 건물 외곽 — 차도,건물 침범 0건
 {
   let built;
   globalThis.self = { postMessage: message => { built = message; } };
@@ -131,5 +131,5 @@ assert.equal(released, 6, 'both meshes, geometries and materials are released ex
     total += got.length;
     console.log(`  ${name}: ${got.length} lamps (roads ${ways.length}, buildings ${blds.length}) 침범 0건`);
   }
-  console.log(`[PASS] R02 streetlights real chunks: ${total} lamps, 차도·건물 침범 0건`);
+  console.log(`[PASS] R02 streetlights real chunks: ${total} lamps, 차도,건물 침범 0건`);
 }
