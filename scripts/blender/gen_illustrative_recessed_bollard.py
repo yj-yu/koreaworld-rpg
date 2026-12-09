@@ -117,8 +117,9 @@ def split_band_joint(mesh, lower, upper):
     for start, end, edge in zip(starts, ends, edges):
         fraction = BAND_JOINT_WIDTH / (end.co - start.co).length
         segment, vertex = bmesh.utils.edge_split(edge, start, fraction)
-        segment.smooth = False
-        edge.smooth = False
+        # Keep the bevel shading continuous through the color-only tape joint.
+        segment.smooth = True
+        edge.smooth = True
         joint_ends.append(vertex)
     other, _ = bmesh.utils.face_split(face, *joint_ends)
     return face if starts[0] in face.verts else other
