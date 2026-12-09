@@ -1,4 +1,7 @@
-"""Generate original, unplaced Seoul park exercise bars (ISC)."""
+"""Generate original, unplaced Seoul park exercise bars (ISC).
+
+Pass -- formed-feet after the Blender script argument to export the variant.
+"""
 from math import cos, pi, sin
 from pathlib import Path
 import sys
@@ -17,6 +20,7 @@ GRIP_Z = 1.23
 STEEL = (0.66, 0.69, 0.68)
 POST = (0.20, 0.34, 0.29)
 FOOT = (0.25, 0.29, 0.27)
+SEAM = (0.16, 0.19, 0.18)
 
 
 def grip_tube(y):
@@ -48,19 +52,58 @@ def grip_tube(y):
     return tube
 
 
-def main():
+def add_formed_foot(mesh, colors, x, y):
+    """Model a rolled ground lip, recessed joint and pressed cover shoulder."""
+    profile = (
+        (0.000, 0.074, FOOT),
+        (0.005, 0.074, FOOT),
+        (0.008, 0.067, SEAM),
+        (0.011, 0.067, SEAM),
+        (0.014, 0.072, FOOT),
+        (0.029, 0.069, FOOT),
+        (0.036, 0.060, FOOT),
+    )
+    rings = []
+    for height, radius, color in profile:
+        ring = [
+            mesh.verts.new((x + radius * cos(i * pi / 6),
+                            y + radius * sin(i * pi / 6), height))
+            for i in range(12)
+        ]
+        rings.append(ring)
+        colors.update(dict.fromkeys(ring, color))
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(len(lower)):
+            j = (i + 1) % len(lower)
+            face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+            face.smooth = True
+            # Keep each profile break sharp while smoothing around the post.
+            mesh.edges.get((lower[i], lower[j])).smooth = False
+    mesh.faces.new(list(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+
+
+def main(formed_feet=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for y in (-0.29, 0.29):
         add_part(mesh, colors, grip_tube(y), STEEL, smooth=True)
         for x in (-POST_X, POST_X):
-            add_part(mesh, colors, make_cyl(0.074, 0.064, 0.036, 12, (x, y, 0.018)), FOOT)
-            add_part(mesh, colors, make_cyl(0.044, 0.044, 1.103, 12, (x, y, 0.5825)),
+            if formed_feet:
+                add_formed_foot(mesh, colors, x, y)
+            else:
+                add_part(mesh, colors, make_cyl(0.074, 0.064, 0.036, 12, (x, y, 0.018)), FOOT)
+            add_part(mesh, colors, make_cyl(0.044, 0.044, 1.103, 12, (x, y, 0.5825),
+                                          cap_bot=not formed_feet),
                      POST, smooth=True)
 
-    finalize_and_export("park-parallel-bars-illustrative.glb", mesh, colors,
+    suffix = "-formed-feet" if formed_feet else ""
+    finalize_and_export(f"park-parallel-bars-illustrative{suffix}.glb", mesh, colors,
                         roughness=0.46, metallic=0.30, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if script_args not in ([], ["formed-feet"]):
+        raise SystemExit("Use -- formed-feet to export the unplaced variant.")
+    main(formed_feet=bool(script_args))
