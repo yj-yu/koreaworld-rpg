@@ -77,6 +77,9 @@ def main():
     add_part(mesh, colors, rim, HANDLE)
     hub = make_cyl(0.011, 0.010, 0.010, 12, (0, AXIS_Y, 0.046))
     add_part(mesh, colors, hub, HANDLE)
+    # Seat the tapered hex head 0.5 mm into the painted wheel hub.
+    screw_head = make_cyl(0.0065, 0.0055, 0.003, 6, (0, AXIS_Y, 0.052))
+    add_part(mesh, colors, screw_head, (0.60, 0.61, 0.60))
     for i in range(3):
         angle = i * 2 * pi / 3
         spoke = make_strut((0, AXIS_Y, 0.045),

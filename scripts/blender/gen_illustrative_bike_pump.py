@@ -1,4 +1,4 @@
-"""Generate an original, unplaced Seoul public bicycle pump in Blender."""
+"""Generate the Seoul bicycle pump or its unplaced molded-grip variant."""
 
 from math import cos, sin, tau
 from pathlib import Path
@@ -54,7 +54,34 @@ def make_hose():
     return mesh
 
 
+def make_grip(side):
+    """Molded sleeve with a rounded outer end and a raised inner flange."""
+    mesh = bmesh.new()
+    sides = 12
+    profile = (
+        (0.035, 0.016), (0.039, 0.019), (0.046, 0.019),
+        (0.053, 0.0165), (0.138, 0.0165), (0.146, 0.015),
+        (0.150, 0.011),
+    )
+    rings = [
+        [mesh.verts.new((side * x, radius * cos(tau * i / sides),
+                         1.022 + radius * sin(tau * i / sides)))
+         for i in range(sides)]
+        for x, radius in profile
+    ]
+    mesh.faces.new(rings[0])
+    for inner, outer in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            mesh.faces.new((inner[i], inner[j], outer[j], outer[i]))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    molded_grips = "--illustrative-molded-grips" in args
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, make_box(0.24, 0.20, 0.022, (0, 0, 0.011)), (0.24, 0.27, 0.28))
@@ -68,8 +95,11 @@ def main():
     add_part(mesh, colors, make_strut((-0.137, 0, 1.022), (0.137, 0, 1.022),
                                      0.012, segs=12, cap=True), STEEL)
     for side in (-1, 1):
-        add_part(mesh, colors, make_strut((side * 0.035, 0, 1.022), (side * 0.15, 0, 1.022),
-                                         0.019, segs=12, cap=True), DARK)
+        if molded_grips:
+            add_part(mesh, colors, make_grip(side), DARK, smooth=True)
+        else:
+            add_part(mesh, colors, make_strut((side * 0.035, 0, 1.022), (side * 0.15, 0, 1.022),
+                                             0.019, segs=12, cap=True), DARK)
 
     add_part(mesh, colors, make_box(0.044, 0.027, 0.045, (-0.047, HOSE_Y, 0.285)), DARK)
     add_part(mesh, colors, make_strut((-0.052, HOSE_Y, 0.292), (-0.087, HOSE_Y, 0.265),
@@ -80,7 +110,8 @@ def main():
                                      0.013, segs=8, cap=True), STEEL)
     add_part(mesh, colors, make_box(0.024, 0.017, 0.009, (-0.084, HOSE_Y, 0.731)), DARK)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.55, metallic=0.20,
+    filename = "seoul-bike-pump-illustrative-molded-grips.glb" if molded_grips else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.55, metallic=0.20,
                         illustrative=True)
 
 
