@@ -25,7 +25,19 @@ export function buildBosingak(A) {
   // 기단 가장자리 전통 석조 난간대 (전면 계단 개구부 제외)
   for (const sx of [-1, 1]) {
     box('stone', sx * (o.baseW * 0.5 - 0.35), D, 0, 0.36, 0.72, o.baseD - 0.8, 0xd4cdc0);
-    box('stone', sx * 7.8, D, hz - 0.35, 5.2, 0.72, 0.36, 0xd4cdc0);
+    // The front stone balustrade has open bays and waisted supports.
+    // Profiles and spacing are visual estimates within the existing span.
+    const railZ = hz - 0.35;
+    box('stone', sx * 7.8, D, railZ, 5.2, 0.12, 0.36, 0xc5beb0);
+    box('stone', sx * 7.8, D + 0.56, railZ, 5.2, 0.16, 0.36, 0xd4cdc0);
+    for (const lx of [5.38, 10.22]) {
+      box('stone', sx * lx, D + 0.12, railZ, 0.36, 0.44, 0.36, 0xcac3b7);
+    }
+    for (let i = 1; i <= 7; i++) {
+      const [x, , z] = V(sx * (5.38 + i * 0.605), 0, railZ);
+      A.frustum('stone', x, D + 0.12, z, 0.24, 0.18, 0.11, 0.10, 0.22, 4, o.ry, 0xcac3b7, 0, 0, false);
+      A.frustum('stone', x, D + 0.34, z, 0.11, 0.10, 0.24, 0.18, 0.22, 4, o.ry, 0xd0c9bd, 0, 0, false);
+    }
   }
   box('stone', -6.8, D, -(hz - 0.35), 7.2, 0.72, 0.36, 0xd4cdc0);
   box('stone', 6.8, D, -(hz - 0.35), 7.2, 0.72, 0.36, 0xd4cdc0);

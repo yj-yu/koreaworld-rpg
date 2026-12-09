@@ -19,6 +19,7 @@ POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
 RAIL = (0.29, 0.30, 0.31)
+HANDRAIL = (0.43, 0.44, 0.45)
 FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
 
@@ -43,8 +44,12 @@ def main():
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
-        add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875), RAIL, 0.006, axis=0)
-        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232), RAIL)
+        # A lighter powder coat makes the handrail readable in dim light.
+        add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
+                HANDRAIL, 0.006, axis=0)
+        # Ease the exposed length while keeping the ends seated in the sleeves.
+        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232),
+                RAIL, 0.003, axis=0)
 
         # Sleeve blocks bridge each rail end to the post. The thinner
         # pickets penetrate the two rails so grazing views show no gaps.

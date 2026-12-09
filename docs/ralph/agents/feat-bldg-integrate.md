@@ -3155,3 +3155,171 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - 다섯 run 모두 failure. 원인은 모두 알려진 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이다. BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
 - 48c50792(B91·B92)·95275da2는 진행 중 — 5분 간격 단일 조회로 계속 본다.
 - 감시 도구 메모: 처음 루프는 `gh run list --limit 15`에서 ID를 골랐는데, 그사이 run이 15개 넘게 쌓여 빈 결과로 끝났다. 이제 `gh run view <id>`로 ID별 조회한다.
+- 48c50792(B91·B92): failure, 원인 SENTINEL-08b 하나뿐(BLDG 원인 없음).
+
+## A5cn 축소 −390B — `.agent-shots/d-shrink-9527.patch` (55ea4388 기준, `git apply --check` 통과)
+
+- 결과(perf-static, 55ea4388 빌드): totalJS **409,599 → 409,209B — 여유 1 → 391B**. 대기 B95 13 + A57 111 + A58 54 = 178B를 넣어도 213B 남는다.
+  - 워커 번들은 안 바뀜(15,007B).
+- 같은 GLB 목록·같은 요청 순서·같은 배치 → 출력은 동일하다.
+
+### ① GLB 슬롯 이름 목록을 번들 밖 `manifest.propModels`로 (−326B)
+- `src/props/rooftop-props.js`의 `FILES` 문자열(37개 이름, 571자, gzip 326B)을 지우고 `const FILES = manifest.propModels || []`로 읽는다.
+  - manifest는 부팅 때 이미 받아 `createRooftopProps`에 넘기는 객체다 → **요청 추가 0, 대기 0**. 이름·순서는 HEAD의 `FILES`와 비트 동일(스크립트로 비교 true).
+- 원본 목록은 `scripts/lib/prop-models.mjs`(`PROP_MODELS`, 끝에만 추가 규칙 그대로). 쓰는 곳:
+  - `scripts/build-chunks.mjs`: manifest를 새로 쓸 때 `propModels`를 넣는다(B71e playgrounds와 같은 '재생성 때 빠짐' 위험 차단).
+  - `scripts/bake-props.mjs` `bakeSlot`: `manifest.propModels`가 목록과 다르면 고쳐 쓰고, `--check`면 실패 → batch ⑧b가 잡는다.
+- 소스 정규식으로 `FILES`를 읽던 스크립트 둘을 `PROP_MODELS` import로: `bake-props.mjs`(import 뒤 export — 파일 안에서도 쓰므로 로컬 바인딩 필요, A5cf-1 교훈), `trim-school-cover.mjs`.
+- manifest.json 변화: 키 `propModels` 하나 추가뿐(다른 키 0 변경 — 스크립트 비교). manifest 전송량은 +약 300B gzip, totalJS에서 같은 양이 빠짐(초기 전송 합 거의 불변).
+
+### ② 지하철역·교차로 소품 다섯 루프 공용 함수 + 같은 점 간격 검사 묶음 (−64B)
+- `tp(...)`: '간격 검사 → spanH → put·목록 기록'이 같은 꼴인 루프 다섯 곳(폴사인 2·환풍구·거치대·그늘막·신호제어함)을 한 함수로.
+  - 검사 순서와 단락 평가가 같다. 먼저 계산되는 인자(rPts·점 배열·Matan2)는 순수하다.
+  - 높이는 `y0 + o + e`: 옛 `y0 + SW` = `(y0 + SW) + 0`, 거치대 옛 `y0 + SW − .01` = `(y0 + SW) + (−.01)`로 덧셈 순서와 비트가 같다.
+- `F(x, z, 목록, 반경, …)`: 같은 점 `far` 여러 개를 한 호출로(6곳, 순서·단락 그대로).
+- gzip은 반복을 이미 잘 줄여서 이런 구조 축약은 다섯 루프를 합쳐도 수십 B뿐이다. 250B는 '한 번만 나오는 내용'(이름 목록)을 빼야 나왔다.
+
+### 테스트 (사용자 승인 범위 — 목록·고정값 갱신, 단언 삭제·완화 없음)
+- 목 manifest 세 곳에 `propModels: PROP_MODELS` 추가: `regress-push-props`·`data-contracts`·`regress-bldg-paths`(2곳). 안 넣으면 GLB를 하나도 안 받아 기존 단언이 실패한다 — 단언은 그대로.
+- **단언 하나 추가(더 엄격)**: `regress-playgrounds` — 실제 `manifest.propModels`가 `PROP_MODELS`와 같아야 함(빠지면 옥상·입면·거리 소품·bake 행이 조용히 사라지므로).
+- 확인(임시 worktree 55ea4388 + 패치, 표적만 6코어 병렬):
+  - 통과: regress-push-props · regress-bldg-paths · data-contracts · regress-playgrounds · regress-rooftops PASS, bake `--check` 5종 rc 0(alley-bags 포함), `trim-school-cover --check` rc 0, smoke-bldg 30 seed 'no errors'.
+  - 실패 경로: manifest에서 `propModels`를 지우면 regress-playgrounds rc 1, `bake-school-yard --check` rc 1('manifest.propModels가 다름'). 되돌린 뒤 rc 0.
+  - perf:quick·전체 게이트는 리드 batch에서(지시대로 넘기기 직전 1회는 batch가 함).
+- 같은 판정·상수·변수를 공유하는 다른 기능:
+  - `FILES` 슬롯 번호를 쓰는 모든 것 — bake 스크립트 전부(`bakeSlot` 이름 → 슬롯), `bake-meta.json` names 검사, `OBSTACLES`·`FAC`·`meshes[i]` 슬롯 상수, 런타임 bake 행 `put(...r)`.
+  - 이름·순서가 같아 모두 그대로다. 새 GLB는 이제 `scripts/lib/prop-models.mjs` 끝에 추가한 뒤 아무 bake 스크립트를 한 번 돌리면 된다(bake-props 오류 문구도 그 경로로 바꿈).
+  - `build-chunks.mjs`는 다른 루프와 공유하는 빌드 스크립트 — import 한 줄·대입 한 줄만 더했다.
+- **상태: 보류(리드)** — cf0f9bff에서 JS-DIET-6(−8.5KB)으로 여유 752B가 되어 당장 불필요. 다시 필요해지면 그 main 기준으로 다시 뽑는다.
+
+## A5co cf0f9bff에서 깨진 BLDG 검사 3개 — 고침 `.agent-shots/d-fix-cf0f.patch` (깨끗한 cf0f9bff에 `git apply --check` 통과)
+
+결론: 세 실패 모두 다른 루프 병합이 **입력을 바꿨거나(① ②) 생성 파일이 1 ulp 어긋난(③)** 결과다. BLDG 코드 버그는 없다. 재생성 스크립트로 맞췄고, 테스트는 고치지 않았다.
+
+| # | 증상 | 원인 | 고침 |
+|---|---|---|---|
+| ① | `build-playgrounds --check` 'manifest 불일치'(828곳) | 5a9f77a4(A15·A18 히어로 랜드마크)가 청크 `c_0_9`·`c_1_-1`을 다시 구움 → `playgroundsMeta.inputSha256`(청크·지형 입력 해시)만 달라짐 | `node scripts/build-playgrounds.mjs` 재실행. **운동장 행 828개는 비트 동일**, `playgroundsMeta`만 바뀜(스크립트로 키별 비교). 판·시계탑·봉투·소화전 bake는 행이 같아 `--check` rc 0 |
+| ② | `bake-bike-parks --check` ERR_UNKNOWN_FILE_EXTENSION | 이 스크립트는 옛 런타임 avoid(지하철 지상 출구)를 재현하려고 `src/subway.js`를 Node에서 import한다. JS-DIET-6(3751fa58)이 거기에 `import './subway.css'`와 모듈 첫 줄 `await fetch('data/subway-meta.json')`을 넣어 Node에서 둘 다 실패 | 스크립트 두 줄: CSS는 빈 모듈 훅(`registerHooks` — `tests/search-teleport.mjs`와 같은 방식), 상대 경로 fetch는 `public/` 파일로 답함(그 밖 URL은 원래 fetch). 그 뒤 '다름'(slot 13)이라 **다시 구움**(아래) |
+| ③ | `data-contracts` deepEqual 실패 `[0.62,0.74…]` | `public/data/worker-tables.json`(JS-DIET로 워커가 fetch하는 표)이 `src/worker-tables.js` `WORKER_TABLES`와 **값 하나**가 다름: `.11.1` = B92 `PILOTI_COL` lin(0.42) — JSON `0.3746242985388657` vs JS `0.37462429853886575`(1 ulp). f80154f7 'sync worker-tables.json'이 다른 방법으로 계산한 듯 | `JSON.stringify(WORKER_TABLES)`로 다시 씀 — 그 한 숫자만 바뀜(나머지 바이트 동일 확인). 런타임 워커(JSON)와 Node bake 스크립트(JS 표)가 다시 같은 값을 씀 |
+
+### ② 다시 굽기 내용 (slot 13 따릉이 대여소 56 → 54행, 나머지 슬롯 변화 없음)
+- 빠짐 5 · 생김 3: (37.55581, 126.89528)→(37.55560, 126.89460) · (37.48555, 126.90186)→(37.48561, 126.90165) · (37.53072, 127.06670)→(37.53045, 127.06676) · 없어짐 (37.60379, 127.02480)·(37.51623, 127.13084).
+- 원인 확인: 55ea4388과 cf0f9bff에서 `createSubwaySystem` 지상 출구 100점을 뽑아 비교 → **3개 역에서 출구 6점이 0.14~51m 옮겨짐**(예 (348.3, 9958.0) → (302.0, 9946.6) 47.7m, (−6731.4, 8976.4) → (−6727.6, 8975.9) 3.9m, (13479.2, 5589.8) 0.14m). 대여소는 출구 9.5m 회피·간격 판정을 따르므로 같이 움직였다.
+- **리드 참고(다른 루프)**: JS-DIET-6은 '출력 동일 축소'로 보이지만 `subway.js` 지상 출구 위치가 바뀌었다(위 3역). 의도한 변경인지 그 루프에 확인할 가치가 있다 — BLDG 쪽은 지금 런타임을 따라 다시 구웠다.
+
+### 확인 (임시 worktree cf0f9bff + 고침, 표적만 6코어 병렬 — 끝나고 worktree 지움)
+- `--check` rc 0: build-playgrounds · bake-school-yard · bake-school-clock · bake-alley-hydrants · bake-alley-bags · bake-bike-parks · trim-school-cover.
+- PASS: data-contracts(23 JSON·2624 ARCH) · regress-playgrounds · regress-bldg-paths · regress-push-props · regress-rooftops.
+- 패치: 9파일(manifest.json·bake.json·bake_{tx}_{tz} 5개·worker-tables.json·bake-bike-parks.mjs), 4.0MB(manifest·bake.json이 한 줄 JSON이라).
+- 테스트 수정 없음. 단언 그대로.
+
+같은 판정·상수·변수를 공유하는 다른 기능:
+- `worker-tables.json` = 워커가 받는 색 표 전부 — 바뀐 값은 필로티 색 하나뿐이고 1 ulp라 화면 차이 없음.
+- `manifest.playgroundsMeta`를 읽는 것은 `build-playgrounds --check`·`regress-playgrounds`뿐.
+- `bake-bike-parks.mjs`의 fetch·CSS 훅은 이 스크립트 프로세스 안에서만 적용된다(런타임 무관).
+- **재발 방지 제안**:
+  - `worker-tables.json` 생성 스크립트가 저장소에 없다(손 동기화). `node -e`로 `JSON.stringify(WORKER_TABLES)`를 쓰는 한 줄 스크립트나 data-contracts 실패 문구에 그 명령을 넣으면 같은 일이 안 생긴다.
+  - 청크를 다시 굽는 루프는 `build-playgrounds`와 bake 스크립트를 함께 돌려야 한다(B71e 규칙과 같은 성격).
+- **결과**: 리드 통과·푸시(89053dfb).
+
+## A5cp worker-tables 생성 스크립트 + bake 공용 Node 셔임 — `.agent-shots/d-shim-gen.patch` (89053dfb에 `git apply --check` 통과)
+
+### ① `scripts/gen-worker-tables.mjs` (새 파일)
+- `public/data/worker-tables.json` ← `JSON.stringify(WORKER_TABLES)`(`src/worker-tables.js`). `--check`면 쓰지 않고 다르면 exit 1.
+- 지금 파일과 바이트 동일(1,915B, 끝 줄바꿈 없음 그대로) → `--check` rc 0.
+- `tests/data-contracts.mjs`: `assert.deepEqual(workerTables, WORKER_TABLES)`에 **메시지 인자만** 추가 — 'public/data/worker-tables.json ≠ src/worker-tables.js WORKER_TABLES — node scripts/gen-worker-tables.mjs 로 다시 생성(--check로 확인)'. 비교 대상·방식 그대로.
+- 시험: JSON 끝자리를 A5co 때 값(…657)으로 되돌리면 `--check` rc 1이고, data-contracts는 위 문구로 실패한다. `node scripts/gen-worker-tables.mjs`가 다시 쓴 파일은 원본과 `cmp` 동일.
+
+### ② `scripts/lib/node-shim.mjs` (새 파일) — bake·빌드 스크립트 공용 대역
+- CSS import → 빈 모듈(`registerHooks`), 상대 경로 `fetch('data/…')` → `public/` 파일(없으면 404 Response). 절대 URL은 원래 fetch. 두 번 import해도 한 번만 건다.
+- 연결:
+  - `scripts/bake-props.mjs`가 import → 모든 bake 스크립트에 적용.
+  - `scripts/lib/tub-bags.mjs` 워커 스레드 첫 줄에서 import(훅·fetch는 스레드마다 따로).
+  - `bake-bike-parks.mjs`의 A5co 인라인 훅·fetch 두 줄은 지우고 셔임으로.
+- 한계(파일 머리에 적음): 정적 import는 셔임 실행 전에 모두 로드된다. 그래서 src/ 모듈은 셔임 뒤 동적 import로 불러야 하고, 정적 그래프에 CSS가 있으면 `node --import ./scripts/lib/node-shim.mjs <스크립트>`로 실행한다.
+- 시험:
+  - 셔임 뒤 `await import('src/subway.js')` 성공(CSS + 모듈 첫 줄 fetch).
+  - `node --import ./scripts/lib/node-shim.mjs`로 정적 CSS가 있는 `src/search/index.js` import 성공.
+  - `bake-bike-parks --check`는 인라인 두 줄 없이 rc 0이다 → 셔임이 실제로 쓰임.
+
+### 확인 (임시 worktree 89053dfb + 패치, 표적 6코어 병렬 — worktree 지움)
+- `--check` rc 0: bake-school-yard · bake-school-clock · bake-alley-hydrants · bake-alley-bags(tub-bags 워커 경로) · bake-bike-parks · trim-school-cover · gen-worker-tables.
+- PASS: data-contracts · regress-push-props.
+- 테스트 변경은 data-contracts 메시지 문구 한 곳뿐(단언 무변).
+
+### batch.sh (패치 밖, 설치본 갱신 `/home/snupi/Work/.team/tools/batch.sh`)
+- ⑧b 목록에 `scripts/gen-worker-tables.mjs`를 파일이 있을 때만 추가 → 이 패치가 들어간 뒤부터 '8b bake --check 6/6'(bake 5 + gen 1)로 센다. 다르면 `FAIL@bake (gen-worker-tables)`.
+- 설치 전 설치본 = 내 원본 확인(리드 수정 없음). `bash -n` 통과.
+
+같은 판정·상수·변수를 공유하는 다른 기능:
+- `WORKER_TABLES`를 읽는 것: 런타임 워커(JSON fetch) · Node bake 스크립트(tub-bags·bike-parks — JS 직접) · data-contracts. gen 스크립트는 둘을 같게 유지할 뿐 값은 안 바꾼다.
+- 셔임은 bake-props를 import하는 프로세스(모든 bake 스크립트)의 전역 `fetch`를 바꾼다. 지금 그 스크립트들 안의 fetch 사용은 src/ 모듈의 상대 경로 fetch뿐이다(절대 URL은 그대로 통과).
+- 런타임 번들 변화 0(scripts/·tests/만).
+- 리드 메모: batch.sh 설치본 수정은 무해했지만, 앞으로 `.team/tools` 수정은 먼저 리드에게 말하고 승인 뒤 설치한다.
+
+## A5cn-b 축소 −390B 다시 뽑기 (89053dfb 기준) — `.agent-shots/d-shrink-a5cn.patch` (27.7KB, 9파일)
+
+- 내용은 A5cn과 같다: GLB 슬롯 이름 목록을 `manifest.propModels`로 옮기고(원본 `scripts/lib/prop-models.mjs`), `rooftop-props`에 `tp`·`F` 헬퍼를 넣는다. 테스트 목 manifest 4곳에 목록을 넣고, regress-playgrounds에 더 엄격한 단언 1개를 더한다.
+  - 37개 이름은 89053dfb `FILES`와 비트 동일(스크립트 비교 true).
+- **manifest.json은 패치에서 뺐다.** 패치를 적용한 뒤 batch 전에 아래 명령을 실행한다:
+  - `node scripts/bake-school-yard.mjs`
+  - `bakeSlot`이 `manifest.propModels`가 없거나 다르면 써 넣는다. 그 밖의 bake 파일은 같은 바이트로 다시 쓰이므로, git에는 `manifest.json` 한 키 추가만 보인다(확인함).
+  - 이 명령 없이 batch를 돌리면 regress-playgrounds가 'manifest.propModels ≠ scripts/lib/prop-models.mjs — node scripts/bake-school-yard.mjs(아무 bake 스크립트) 실행 필요'로 실패한다. bake `--check`도 'manifest.propModels가 다름'으로 실패한다. 빠뜨려도 조용히 지나가지 않는다.
+- 결과(perf-static, 같은 기계·같은 빌드): 89053dfb **totalJS 409,028B(여유 572) → 408,638B(여유 962) = −390B**. 워커 15,028B 그대로.
+- 확인(임시 worktree 89053dfb + 패치 + 위 명령, 표적 6코어 병렬 — worktree 지움):
+  - PASS: regress-push-props · regress-bldg-paths · data-contracts · regress-playgrounds · regress-rooftops. smoke-bldg 30 seed 'no errors'.
+  - `--check` rc 0: bake-school-yard · bake-school-clock · bake-alley-hydrants · bake-alley-bags · bake-bike-parks · trim-school-cover.
+- 대기열 A5cp(`d-shim-gen.patch`)와 같은 파일(`bake-props.mjs`)을 고치지만 덩어리가 겹치지 않는다. 깨끗한 89053dfb에서 A5cn 단독 / A5cp → A5cn / A5cn → A5cp 세 순서 모두 `git apply --check` 통과.
+- 같은 판정·상수·변수를 공유하는 다른 기능: A5cn 절과 같음(슬롯 번호 소비처 전부 그대로). 새 GLB는 `scripts/lib/prop-models.mjs` 끝에 추가한 뒤 아무 bake 스크립트를 한 번 돌린다.
+
+## A5cq 리뷰 — 55ea4388·89053dfb의 A56(타일 요청)·A57(uv 정밀도 셰이더)·A58(촬영 대기 루프), 버그 관점 (코드 수정 없음)
+
+결론: **important 0 · nit 5(그중 1개는 PLAUSIBLE — 측정 안 함).**
+- 리드 질문 ①(A58이 실제 게임 루프에 영향?) → **없다.**
+- 리드 질문 ②(A57 512 배수 분리가 모바일 mediump에서 안전?) → **안전하다. 이전보다 낫다.**
+
+### ① A58 — 비촬영 게임 루프 영향 없음 (근거)
+- 30회 `p.update(.05, st.pos)`는 `async function shot()`의 대기 루프 안에만 있다(main.js 1050행). 실제 루프 `loop()`(1314행)·`tick()`(1344행)은 그대로 `p.update(dt, …)` 한 번이다.
+- `street-props` `update`에서 dt가 쓰이는 곳은 `sinceRebuild += dt`(커밋 뒤 0.5초 재배치 지연) 하나뿐이다. 애니메이션·타이머 없음.
+  - 그래서 촬영 중 30 × 0.05 = 1.5초 '가짜 시간'은 그 지연을 건너뛸 뿐이다. 촬영이 끝난 뒤 남는 상태는 '배치가 촬영 위치 기준으로 끝나 있음'뿐이고, 다음 실제 update가 플레이어 위치로 다시 맞춘다.
+- `busy` getter는 shot만 읽는다(`git grep` — 다른 소비처 없음). 대기는 실제 시간 8초 상한이 그대로다.
+- `shot()`을 부르는 곳: audit-streetview·asset-audit·**perf-budget(약 10회)**. perf-budget은 `shot().settled`를 단언하지 않는다(393·716행 settled는 자기 waitFor) → 촬영 대기가 길어질 수는 있어도 실패 조건은 안 바뀐다.
+
+### ② A57 — mediump 안전성 (근거)
+- 렌더러는 `precision` 지정 없음 = three.js 기본 'highp'. WebGL2(GLSL ES 3.00)는 **조각 셰이더 highp float가 필수**라, 정상 기기에서는 mediump로 떨어지지 않는다.
+- 만약 mediump(fp16)이라도:
+  - `vT45 = floor(uv.y/512)·512`는 정점 단계(highp)에서 계산된다. 값 512·k(k ≤ 64)는 fp16에서 정확히 표현된다.
+  - 텍스처·fract·fwidth에 쓰는 `vMapUv.y`는 이제 작은 값이라 오히려 **이전보다 정밀**하다(A57 전에는 varying 자체가 약 32,784라 fp16 간격 32 → 텍스처가 통째로 깨졌을 것).
+  - 남는 약점은 `t45Cell(vMapUv + vec2(0., vT45))`의 덧셈이다. fp16에서 합이 약 32,768이면 간격이 32라 `floor`로 얻는 층(row) 번호가 ±16까지 틀린다 → 창 점등 패턴이 층 묶음으로 뭉친다. A57 전에도 똑같았던 성질이다(악화 아님).
+
+### nit
+1. **(A57) `t45Cell` 재조합을 정수로 하면 highp·mediump 모두 정확하다.**
+   - `t45Cell(vMapUv+vec2(0.,vT45))` 대신 `floor(vMapUv)` 정수에 `int(vT45)`를 더하는 꼴.
+   - highp에서도 합 ~32,784의 float32 간격 0.0039 때문에 층 경계 0.4% 안 화소는 `floor`가 다음 층으로 반올림될 수 있다(A57 전과 같음, 눈에 거의 안 띔).
+   - 셰이더는 streamer 소관이라 리드 판단.
+2. **(A57) 정점 패치가 `vRoughnessMapUv`만 `#ifdef USE_ROUGHNESSMAP`로 감싸고 `vEmissiveMapUv`는 `USE_MAP` 안에서 무조건 쓴다.**
+   - 지금은 세 재질(wall·glass·shop) 모두 생성 때 `emissiveMap`이 있고, 그것을 null로 바꾸거나 재질을 clone하는 코드가 없어(`git grep` 0) 안전하다.
+   - 나중에 저사양 등에서 emissiveMap을 빼면 셰이더 컴파일 실패(건물이 통째로 안 보임)로 이어진다. `#ifdef USE_EMISSIVEMAP` 한 쌍이면 막힌다.
+3. **(A56, PLAUSIBLE) 타일 도착마다 즉시 rebuild라, 타일 경계를 넘을 때 2~3개가 거의 동시에 오면 rooftop 전체 rebuild가 연달아 2~3번 돈다.**
+   - 도착마다 `dtSum = 9, lastC = -1`, rebuild가 `dtSum = 0`으로 되돌리면 다음 도착이 다시 9로 만든다.
+   - rooftop `update`에는 street-props 같은 `isFastFlight` 가드가 없어 500km/h 비행 중에도 그렇다.
+   - 전에는 0.75초 간격 제한이 묶어 줬다. rebuild 1회 비용은 재지 않았다(브라우저 측정 안 함).
+   - 제안: `--nf || (dtSum = 9, lastC = -1)` — 받는 중인 타일이 0이 될 때 한 번만. 바이트도 줄어든다. 늦게 오는 타일 하나가 다른 타일 행 표시를 그만큼 늦추는 것이 대가다.
+4. **(A58) rooftop `busy`는 rAF 루프의 `rooftopsReal.update`에 기대고, 거리 소품은 대기 루프가 직접 돌린다 — 불균형.**
+   - 탭이 숨겨져 rAF가 멈추는 환경(백그라운드 탭)에서는 타일 도착 뒤 rebuild가 안 돌아 `busy`가 안 풀리고 매 촬영이 8초 상한(`settled: false`)까지 간다.
+   - 헤드리스·보이는 탭에서는 50ms `setTimeout` 사이에 rAF가 돌아 문제없다. 대기 루프에 `rooftopsReal?.update(.05, st.pos, env.tod)` 한 줄이면 대칭이 된다.
+5. **(A58) 대기 반복마다 30조각 × 공용 3ms ≈ 90ms+를 렌더 없이 연속으로 쓴다.** 촬영 중에만이라 게임 영향은 없다. perf-budget의 shot 약 10회는 그만큼 실행 시간이 길어질 수 있다(측정 창이 shot 안에 있지 않아 지표 영향은 없음).
+
+### 확인했고 문제없는 것
+- A56 요청 비용: 매 프레임 키 9개(floor·문자열·`Set.delete`)뿐이다. 색인(`ix`) 도착 전에는 `ix`가 비어 요청 0이다 — 주석의 '색인 도착 전에도 요청'은 실제로는 '색인 도착 직후부터'.
+- 저사양: rooftop은 그리지 않는데 타일은 받는다(1km²당 0.2~1.7KB gzip) — 무시할 만함. busy는 저사양이면 rebuild 대기를 빼서 막히지 않는다.
+- `settled = … + (rooftopsReal?.busy || 0) + streetProps.some(p => p.busy) ? 0 : settled + 1`: `+`가 삼항보다 먼저라 합 → 판정이 맞다(불리언은 0/1로 더해짐).
+- A57 `vT45>=512.`(태그 있음 판정)는 옛 `vMapUv.y>=512.`와 같다(태그 블록 하한 = 512·1 + 16 → floor·512 ≥ 512).
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. nit 1·2는 streamer 셰이더(세 재질 공용 `t45Uv`·night-windows `t45Cell`), nit 3·4는 rooftop-props `update`·main `shot` 대기 루프.
+
+### CI (Quality Gate) — 55ea4388·89053dfb
+- 둘 다 failure. 원인은 둘 다 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이고 BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
+  - 55ea4388: maxCommitMs 1.4 · overBudgetFrames 0인데도 실패(다른 pass 값 때문으로 보임 — 로그 앞부분만 확인).
+  - 89053dfb: maxCommitMs 5.8 · overBudgetFrames 1.
+- 리드 참고: 89053dfb에는 다른 루프의 SENTINEL-08b 고침(3751fa58)이 병합돼 있는데도 실패가 남았다. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.

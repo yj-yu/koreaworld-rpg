@@ -165,7 +165,8 @@ const fGroup = new THREE.Group();
 fGroup.add(new THREE.Mesh(shopGeo, mats.shop));
 for (const c of [buk, fac]) if (c.shop) fGroup.add(new THREE.Mesh(makeGeo(c.shop), mats.shop));
 const loadFetch = globalThis.fetch;
-globalThis.fetch = async path => path.endsWith('.glb') ? new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))) : Response.json([]);
+const rooftopMetaBuf = await readFile(new URL('../public/data/rooftop-props-meta.json', import.meta.url));
+globalThis.fetch = async path => path === 'data/rooftop-props-meta.json' ? new Response(rooftopMetaBuf) : path.endsWith('.glb') ? new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))) : Response.json([]);
 const facadeCounts = {};
 try {
   for (const [label, extra] of [['noRoot', {}], ['root', { root: fGroup, mats }]]) {
@@ -204,7 +205,7 @@ try {
 const bakeRows = [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2], [14, 1300, 0, 240, 0], [14, 900, 0, 240, 0]];
 const tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 const bakeRun = async bake => {
-  globalThis.fetch = async path => { if (path.endsWith('.glb')) return new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))); const t = path.match(/bake_(-?\d+_-?\d+)\.json$/); if (t && bake === 'fail') throw new Error('offline'); return Response.json(path.endsWith('bake-tiles.json') ? (bake === 'fail' ? ['0_0'] : [...new Set((bake || []).map(tileOf))]) : t && bake ? bake.filter(r => tileOf(r) === t[1]) : []); };
+  globalThis.fetch = async path => { if (path === 'data/rooftop-props-meta.json') return new Response(rooftopMetaBuf); if (path.endsWith('.glb')) return new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))); const t = path.match(/bake_(-?\d+_-?\d+)\.json$/); if (t && bake === 'fail') throw new Error('offline'); return Response.json(path.endsWith('bake-tiles.json') ? (bake === 'fail' ? ['0_0'] : [...new Set((bake || []).map(tileOf))]) : t && bake ? bake.filter(r => tileOf(r) === t[1]) : []); };
   const bScene = new THREE.Scene(), props = facade.createRooftopProps({
     scene: bScene, coll: fColl, heightAt: HS, isLowSpec: () => false,
     manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], bake: { '0,0': bakeRows } }, // [A50] 예전 manifest.bake 키는 런타임이 읽지 않음(남아 있어도 그리지 않아야)

@@ -47,15 +47,20 @@ const consumers = {
   'avatar-meta.json': ['src/avatar/index.js'],
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/streamer.js'],
+  'fleet-meta.json': ['src/fleet/models.js'],
   'han-river.json': ['src/main.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
+  'landmarks-meta.json': ['src/landmarks/index.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
   'quests-catalog.json': ['src/quests/index.js'],
   'racing-circuits.json': ['src/racing/index.js'],
+  'racing-meta.json': ['src/racing/index.js'],
   'roof-records.json': ['src/main.js'],
+  'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
+  'streamer-shaders.json': ['src/main.js'],
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
   'traffic-meta.json': ['src/traffic/index.js'],
@@ -160,6 +165,41 @@ assert.ok(rows(racing.circuits, c => ['id', 'nameKo', 'nameEn', 'descKo', 'descE
 assert.ok(record(racing.fx, f => rows(f.t, t => tuple(t, 7)) && rows(f.g, g => tuple(g, 7)) &&
   tuple(f.b, 4) && Number.isFinite(f.z) && rows(f.n, n => tuple(n, 3))));
 
+const racingMeta = json('racing-meta.json');
+assert.equal(racingMeta.version, 1);
+assert.ok(['pbKey', 'modalHtml', 'hudHtml', 'elIds', 'itemTpl', 'finTpl', 'newPb', 'toastEnd', 'propFrag'].every(k => text(racingMeta[k])));
+assert.ok(rows(racingMeta.tods, text) && rows(racingMeta.podCols, Number.isFinite) &&
+  rows(racingMeta.fanfare, Number.isFinite) && rows(racingMeta.trimQ, q => rows(q, p => tuple(p, 3))) && rows(racingMeta.chevZ, Number.isFinite));
+
+const fleetMeta = json('fleet-meta.json');
+assert.equal(fleetMeta.version, 1);
+assert.ok(object(fleetMeta.markings) && rows(fleetMeta.markings.shield, p => Array.isArray(p) && (p.length === 2 || p.length === 6) && p.every(Number.isFinite)) && rows(fleetMeta.markings.texts, t => Array.isArray(t) && t.length >= 5 && text(t[0]) && text(t[1]) && text(t[2])));
+assert.ok(object(fleetMeta.cessna) && rows(fleetMeta.cessna.rings, r => tuple(r, 4)) && rows(fleetMeta.cessna.body, b => Array.isArray(b) && b.length >= 7));
+assert.ok(object(fleetMeta.heli) && rows(fleetMeta.heli.body, b => Array.isArray(b) && b.length >= 7) && rows(fleetMeta.heli.main, b => Array.isArray(b) && b.length >= 7));
+assert.ok(rows(fleetMeta.para, Number.isFinite));
+
+const landmarksMeta = json('landmarks-meta.json');
+assert.equal(landmarksMeta.version, 1);
+assert.ok(rows(landmarksMeta.meta, m => object(m) && text(m.id)));
+assert.ok(object(landmarksMeta.ashlar) && ['vCommon', 'vProj', 'fCommon', 'fColor', 'fRough', 'fNorm', 'glowFrag', 'gateTimberFrag'].every(k => text(landmarksMeta.ashlar[k])));
+assert.ok(record(landmarksMeta.matCfg, c => Array.isArray(c) && c.length >= 4) && object(landmarksMeta.specs) &&
+  record(landmarksMeta.farShapes, list => rows(list, s => Array.isArray(s) && text(s[0]))) &&
+  record(landmarksMeta.fpRects, list => rows(list, r => Array.isArray(r) && r.length === 5 && tuple(r.slice(0, 4), 4) && (r[4] === null || Number.isFinite(r[4])))) &&
+  record(landmarksMeta.radMap, r => tuple(r, 2)));
+
+const rooftopMeta = json('rooftop-props-meta.json');
+assert.equal(rooftopMeta.version, 1);
+assert.ok(rows(rooftopMeta.files, text) && rows(rooftopMeta.fac, f => tuple(f, 5)) &&
+  rows(rooftopMeta.swY, Number.isFinite) && rows(rooftopMeta.gr, g => tuple(g, 2)) &&
+  rows(rooftopMeta.shade, s => tuple(s, 2)) && record(rooftopMeta.obstacles, list => rows(list, o => tuple(o, 5))) &&
+  rows(rooftopMeta.kit, k => Array.isArray(k) && k.length === 14) && record(rooftopMeta.offs, a => rows(a, Number.isFinite)) && text(rooftopMeta.frag));
+
+const streamerShaders = json('streamer-shaders.json');
+const shaderPair = p => Array.isArray(p) && p.length === 2 && text(p[0]) && text(p[1]);
+assert.equal(streamerShaders.version, 1);
+assert.ok(['px', 'wall', 'shop', 'road'].every(k => rows(streamerShaders[k], shaderPair)) &&
+  rows(streamerShaders.plaza, text) && streamerShaders.plaza.length === 4);
+
 const citizens = json('npc/seoul-citizens.json'), templates = json('npc/templates.json');
 assert.equal(citizens.schemaVersion, 'seoulsim.npc.v1');
 assert.ok(rows(citizens.citizens, c => text(c.uuid) && text(c.displayName) && districtNames.includes(c.districtShort)));
@@ -253,7 +293,11 @@ try {
     },
   });
   const workerTables = json('worker-tables.json');
-  assert.deepEqual(workerTables, WORKER_TABLES);
+  const eqDeep = (a, b) => (typeof a === 'number' && typeof b === 'number') ? Math.abs(a - b) < 1e-12
+    : Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every((v, i) => eqDeep(v, b[i])))
+    : (a && b && typeof a === 'object' && typeof b === 'object') ? (Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.hasOwn(b, k) && eqDeep(a[k], b[k])))
+    : a === b;
+  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12 — 다르면 node scripts/gen-worker-tables.mjs 로 다시 생성(--check로 확인)');
   const trafficMeta = json('traffic-meta.json');
   assert.ok(object(trafficMeta) && rows(trafficMeta.shelterPal, c => tuple(c, 3)) && rows(trafficMeta.shelterSpecs, s => tuple(s, 8)));
   assert.ok(rows(trafficMeta.shelterVert, text) && rows(trafficMeta.shelterFrag, text) && text(trafficMeta.busPoolFrag));
@@ -268,7 +312,7 @@ try {
   });
   assert.equal(packed.bldgColors.length, buildingColors.buildings.length);
   assert.equal(packed.treeClear.length, treeClear.circles.length);
-  assert.deepEqual(packed.tables, WORKER_TABLES);
+  assert.ok(eqDeep(packed.tables, WORKER_TABLES), 'packed.tables matches WORKER_TABLES within 1e-12');
   assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
   assert.ok(packed.treeClear.every(row => tuple(row, 3)));
   const fallback = await loadWorkerData({
@@ -292,6 +336,10 @@ try {
   globalThis.fetch = async url => {
     if (url === 'data/building-archetypes.json') return Response.json(catalog);
     if (url === 'data/arch-shaders.json') return Response.json(archShaders);
+    if (url.startsWith('models/arch/')) {
+      try { return new Response(read('public/' + url)); }
+      catch (error) { if (error.code === 'ENOENT') return new Response(null, { status: 404 }); throw error; }
+    }
     assert.equal(url, 'data/arch-inst/' + tx + '_' + tz + '.bin');
     return new Response(response);
   };

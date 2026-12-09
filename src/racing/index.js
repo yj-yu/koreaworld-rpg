@@ -3,7 +3,12 @@ import * as THREE from '../three-ns.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import './racing.css';
 
-const PB_KEY = 'seoulworld_race_pb_v1';
+const RM = await fetch('data/racing-meta.json').then(r => {
+  if (!r.ok) throw new Error('racing-meta.json HTTP ' + r.status);
+  return r.json();
+});
+const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const PB_KEY = RM.pbKey;
 const fmtTime = s => {
   const m = Math.max(0, Math.round(s * 1e3)), p = (v, n = 2) => String(v).padStart(n, '0');
   return `${p(Math.floor(m / 6e4))}:${p(Math.floor(m % 6e4 / 1e3))}.${p(m % 1e3, 3)}`;
@@ -36,11 +41,11 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   let pylonIM, brakeIM, smokeIM, ribbonMesh, trimMesh, chevMesh, geos = [], mats = [], podMeshes = [], brakePts = [], smk = [], smkI = 0, smkT = 0;
   const uNight = { value: 0 }, _m4 = new THREE.Matrix4();
 
-  const modalEl = mkDiv('rc-modal', `<div class="rc-card"><div class="rc-hdr"><div><h2>🏁 서울 스트리트 레이싱</h2><small>Seoul Street Racing</small></div><button class="rc-btn" id="rc-close">닫기 (Esc)</button></div><div class="rc-list" id="rc-list"></div><label class="rc-opt"><input type="checkbox" id="rc-tod-chk" checked /><span>추천 시간대 자동 적용 (Auto TOD)</span></label></div>`);
-  const hudEl = mkDiv('rc-hud', `<div id="rc-fx"></div><div id="rc-top"><div class="nm"><span id="rc-nk"></span><small id="rc-ne"></small></div><div id="rc-tm">00:00.000</div><div id="rc-cp"><span id="rc-cn">0/8</span><small id="rc-cd">0m</small></div><div id="rc-arr">▲</div><div id="rc-act"><button id="rc-r">↻ R</button><button id="rc-x">✕ Esc</button></div></div><div id="rc-dlt"></div><div id="rc-tel"><div id="rc-sp-row"><div id="rc-spd">0<small>km/h</small></div><div id="rc-gear">G1</div></div><div class="rc-bar"><div id="rc-rpm-i"></div></div><div id="rc-nit-lbl"><span>NITRO [Shift/N]</span><span id="rc-np">100%</span></div><div class="rc-bar"><div id="rc-nit-i"></div></div><div id="rc-drf"><span id="rc-da"></span><span id="rc-ds"></span></div></div><div id="rc-ban"></div>`);
+  const modalEl = mkDiv('rc-modal', RM.modalHtml);
+  const hudEl = mkDiv('rc-hud', RM.hudHtml);
   const finEl = mkDiv('rc-fin');
   const [listEl, fxEl, telEl, nkEl, neEl, tmEl, cnEl, cdEl, arrEl, dltEl, spdEl, gearEl, rpmEl, npEl, niEl, drfEl, daEl, dsEl, banEl] =
-    'rc-list,rc-fx,rc-tel,rc-nk,rc-ne,rc-tm,rc-cn,rc-cd,rc-arr,rc-dlt,rc-spd,rc-gear,rc-rpm-i,rc-np,rc-nit-i,rc-drf,rc-da,rc-ds,rc-ban'.split(',').map($);
+    RM.elIds.split(',').map($);
 
   $('rc-close').onclick = () => toggleModal(false);
   $('rc-tod-chk').onchange = e => { useRecTod = !!e.target.checked; };
@@ -88,12 +93,16 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     modalOpen = force != null ? !!force : !modalOpen;
     if (modalOpen) {
       await ensureCircuits();
-      const pbs = loadPBs(), tods = ['☀️ 정오', '🌇 노을', '🌃 야경', '🌅 아침'];
+      const pbs = loadPBs();
       listEl.innerHTML = '';
       for (const c of circuits) {
         const pb = pbs[c.id], div = document.createElement('div');
         div.className = 'rc-item';
-        div.innerHTML = `<div><b>${c.nameKo}</b><span class="en">${c.nameEn}</span><p>${c.descKo}<br/>${c.descEn}</p><div class="rc-meta"><span>📏 ${(c.lengthM / 1e3).toFixed(2)}km</span><span>🚩 ${c.checkpoints.length - 1}</span><span>${tods[c.recTod] || ''}</span><span>${c.difficulty}</span><span class="pb">🏆 ${pb != null ? fmtTime(pb) : '—'}</span></div></div><button class="rc-btn pri">▶ 출발<br/>START</button>`;
+        div.innerHTML = fmt(RM.itemTpl, {
+          nameKo: c.nameKo, nameEn: c.nameEn, descKo: c.descKo, descEn: c.descEn,
+          km: (c.lengthM / 1e3).toFixed(2), cps: c.checkpoints.length - 1, tod: RM.tods[c.recTod] || '',
+          diff: c.difficulty, pb: pb != null ? fmtTime(pb) : '—',
+        });
         div.querySelector('button').onclick = () => { toggleModal(false); void startRace(c.id); };
         listEl.appendChild(div);
       }
@@ -202,12 +211,12 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     propMat.onBeforeCompile = sh => {
       sh.uniforms.uN = uNight;
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uN;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 c=vColor.rgb;totalEmissiveRadiance+=(vec3(.08,1.55,2.05)*step(.55,c.b)*step(.55,c.g)*step(c.r,.25)+vec3(2.2,.16,.16)*step(.6,c.r)*step(c.g,.14)*step(c.b,.14)+vec3(2.1,1.2,.12)*step(.68,c.r)*step(.32,c.g)*step(c.b,.08))*(.55+1.65*uN);`);
+        .replace('#include <emissivemap_fragment>', RM.propFrag);
     };
 
     raceRoot = new THREE.Group(); raceRoot.name = 'seoul-street-racing';
     const podGeo = new THREE.PlaneGeometry(0.56, 0.34);
-    podMats = [0x14080a, 0xff1c2b, 0x10ff70].map(c => new THREE.MeshBasicMaterial({ color: c }));
+    podMats = RM.podCols.map(c => new THREE.MeshBasicMaterial({ color: c }));
 
     for (const [wp, withPods] of [[cps[0], true], [cps[cps.length - 1], false]]) {
       const m = new THREE.Mesh(archGeo, propMat), sx = Math.max(0.95, Math.min(1.24, (wp.w + 2) / 16.4));
@@ -227,10 +236,10 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     smk = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0 }));
 
     const ribbonGeo = new THREE.PlaneGeometry(1, 1.26); ribbonMat = mkMat(0x00e5ff, 0.36); ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
-    const trimGeo = mkQuads([[[-0.5, 0.59, 0.01], [0.5, 0.59, 0.01], [0.5, 0.68, 0.01], [-0.5, 0.68, 0.01]], [[-0.5, -0.68, 0.01], [0.5, -0.68, 0.01], [0.5, -0.59, 0.01], [-0.5, -0.59, 0.01]]]);
+    const trimGeo = mkQuads(RM.trimQ);
     trimMat = mkMat(0xa5f3fc, 0.92); trimMesh = new THREE.Mesh(trimGeo, trimMat);
     const cq = [];
-    for (const zo of [0, 4.4, 8.8]) {
+    for (const zo of RM.chevZ) {
       cq.push([[-3.1, 0, zo + 1.1], [-1.95, 0, zo + 1.1], [0, 0, zo - 0.65], [0, 0, zo - 2.1]]);
       cq.push([[1.95, 0, zo + 1.1], [3.1, 0, zo + 1.1], [0, 0, zo - 2.1], [0, 0, zo - 0.65]]);
     }
@@ -285,10 +294,13 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     active.phase = 'finish'; st.car.raceLock = true;
     const c = active.circuit, total = active.elapsed, pbs = loadPBs(), prev = pbs[c.id], isNew = prev == null || total < prev;
     if (isNew) { pbs[c.id] = +total.toFixed(3); savePBs(pbs); }
-    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, i === 3 ? 0.28 : 0.12), i * 110));
+    RM.fanfare.forEach((f, i) => setTimeout(() => beep(f, i === 3 ? 0.28 : 0.12), i * 110));
     const delta = prev != null ? `<span class="${total <= prev ? 'rc-ok' : 'rc-bad'}">${total <= prev ? '-' : '+'}${Math.abs(total - prev).toFixed(3)}s vs PB</span>` : `<span>Par ${fmtTime(c.parSec || 55)}</span>`;
     const nextC = circuits[(circuits.findIndex(x => x.id === c.id) + 1) % circuits.length];
-    finEl.innerHTML = `<div class="rc-card"><div class="rc-hdr"><div><h2>🏁 완주 — ${c.nameKo}</h2><small>${c.nameEn}</small></div>${isNew ? '<span class="rc-rec">🏆 NEW PB</span>' : ''}</div><div class="rc-stat"><div><span>TIME</span><b>${fmtTime(total)}</b><small>${delta}</small></div><div><span>TOP</span><b>${Math.round(active.peakKmh)} km/h</b></div><div><span>DRIFT</span><b>${Math.round(active.driftPts)}</b></div></div><div class="rc-fbtn"><button class="rc-btn" id="rc-f-r">↻ R</button><button class="rc-btn pri" id="rc-f-n">⏭ ${nextC.nameKo}</button><button class="rc-btn red" id="rc-f-x">✕ Esc</button></div></div>`;
+    finEl.innerHTML = fmt(RM.finTpl, {
+      nameKo: c.nameKo, nameEn: c.nameEn, rec: isNew ? RM.newPb : '',
+      time: fmtTime(total), delta, top: Math.round(active.peakKmh), drift: Math.round(active.driftPts), nextKo: nextC.nameKo,
+    });
     finEl.style.display = 'flex';
     if (document.pointerLockElement) document.exitPointerLock?.();
     $('rc-f-r').onclick = () => void startRace(c.id);
@@ -304,7 +316,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     const sp = $('speed'); if (sp && st.mode !== 'walk') sp.style.display = 'block';
     st.car.raceLock = st.car.raceMode = st.car.boosting = false;
     clearSceneProps();
-    if (was && !silent) onToast?.('🏁 레이스 종료 — 자유 주행');
+    if (was && !silent) onToast?.(RM.toastEnd);
     return was;
   }
 
