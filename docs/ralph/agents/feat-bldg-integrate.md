@@ -3317,3 +3317,9 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - A57 `vT45>=512.`(태그 있음 판정)는 옛 `vMapUv.y>=512.`와 같다(태그 블록 하한 = 512·1 + 16 → floor·512 ≥ 512).
 
 같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. nit 1·2는 streamer 셰이더(세 재질 공용 `t45Uv`·night-windows `t45Cell`), nit 3·4는 rooftop-props `update`·main `shot` 대기 루프.
+
+### CI (Quality Gate) — 55ea4388·89053dfb
+- 둘 다 failure. 원인은 둘 다 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이고 BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
+  - 55ea4388: maxCommitMs 1.4 · overBudgetFrames 0인데도 실패(다른 pass 값 때문으로 보임 — 로그 앞부분만 확인).
+  - 89053dfb: maxCommitMs 5.8 · overBudgetFrames 1.
+- 리드 참고: 89053dfb에는 다른 루프의 SENTINEL-08b 고침(3751fa58)이 병합돼 있는데도 실패가 남았다. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.

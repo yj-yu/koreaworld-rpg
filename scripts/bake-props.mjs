@@ -23,7 +23,7 @@ import './lib/node-shim.mjs'; // [BLDG-A5cp] bake 스크립트가 동적 import�
 const ROOT = path.resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2), ai = argv.indexOf('--dir');
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
-export const FILES = fs.readFileSync(path.join(ROOT, 'src/props/rooftop-props.js'), 'utf8').match(/const FILES = '([^']+)'/)[1].split(',');
+export const FILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/rooftop-props-meta.json'), 'utf8')).files; // [JS-DIET-7 뒤] FILES는 public/data/rooftop-props-meta.json files
 
 const ctx = dir => {
   const DIR = path.resolve(dir || (ai >= 0 ? argv[ai + 1] : path.join(ROOT, 'public/chunks'))), PUB = path.dirname(DIR), MAN = path.join(DIR, 'manifest.json');
