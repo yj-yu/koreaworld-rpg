@@ -653,12 +653,34 @@ await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchm
 // ---------------------------------------------------------------------------
 // 9. Wave 4: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
 // ---------------------------------------------------------------------------
-await test('9a. All 9 public/models/citizens/kr-*.glb & manifest.json pass GLB header, budget, SHA-256 & CC0 checks', () => {
+await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest.json pass GLB, TEXCOORD_0 bone, budget, SHA-256 & CC0 checks', () => {
   const packManifestPath = path.join(ROOT, 'public/models/citizens/manifest.json');
   assert.ok(fs.existsSync(packManifestPath), 'public/models/citizens/manifest.json must exist');
   const pack = JSON.parse(fs.readFileSync(packManifestPath, 'utf8'));
   assert.equal(pack.license, 'CC0-1.0');
   assert.equal(pack.archetypes.length, 9);
+
+  // Verify quantized GPU bone-matrix texture binary (walk-bones.bin)
+  const ba = pack.boneAnimation;
+  assert.ok(ba && ba.file === 'models/citizens/walk-bones.bin', 'manifest missing boneAnimation metadata');
+  assert.equal(ba.archetypes, 9);
+  assert.equal(ba.framesPerArchetype, 20);
+  assert.equal(ba.walkFrames, 16);
+  assert.equal(ba.idleFrames, 4);
+  assert.equal(ba.bones, 20);
+  assert.equal(ba.texWidth, 60);
+  assert.equal(ba.texHeight, 180);
+  const bonesPath = path.join(ROOT, 'public', ba.file);
+  assert.ok(fs.existsSync(bonesPath), 'Missing public/models/citizens/walk-bones.bin');
+  const bonesBuf = fs.readFileSync(bonesPath);
+  assert.equal(bonesBuf.length, 9 * 20 * 20 * 12 * 2, `Expected 86400 B walk-bones.bin, got ${bonesBuf.length}`);
+  assert.equal(bonesBuf.length, ba.bytes);
+  assert.equal(crypto.createHash('sha256').update(bonesBuf).digest('hex'), ba.sha256, 'walk-bones.bin SHA-256 mismatch');
+  // Verify Idle frame 0 (frame 16) is exact identity for archetype 0 bone 0
+  const i16 = new Int16Array(bonesBuf.buffer, bonesBuf.byteOffset, bonesBuf.byteLength / 2);
+  const idle0Base = (16 * 20) * 12;
+  const idle0Row0 = [i16[idle0Base], i16[idle0Base + 1], i16[idle0Base + 2], i16[idle0Base + 3]].map(v => v / ba.quantScale);
+  assert.deepEqual(idle0Row0, [1, 0, 0, 0], 'Idle frame 0 bone 0 must be exact identity');
 
   const expectedIds = [
     'kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f',
@@ -682,6 +704,29 @@ await test('9a. All 9 public/models/citizens/kr-*.glb & manifest.json pass GLB h
     for (const part of a.quaterniusSourceParts) {
       assert.ok(fs.existsSync(path.join(ROOT, 'public/avatar-assets/parts', part)), `Missing Quaternius source part ${part}`);
     }
+    assert.ok(a.quaterniusAnimSource && fs.existsSync(path.join(ROOT, 'public/avatar-assets', a.quaterniusAnimSource)), `Missing Quaternius anim source ${a.quaterniusAnimSource}`);
+
+    // Verify TEXCOORD_0 bone indices (0..19) & primary weight w0 in [0.5, 1.0]
+    const jLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8'));
+    const binOff = 20 + jLen + 8;
+    const prim = gltf.meshes[0].primitives[0];
+    assert.ok(prim.attributes.TEXCOORD_0 != null, `${a.file} missing TEXCOORD_0 bone weights`);
+    const acc = gltf.accessors[prim.attributes.TEXCOORD_0];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const uvOff = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const stride = bv.byteStride || 8;
+    const usedBones = new Set();
+    for (let i = 0; i < acc.count; i++) {
+      const u = buf.readFloatLE(uvOff + i * stride);
+      const v = buf.readFloatLE(uvOff + i * stride + 4);
+      const ui = Math.round(u);
+      const b0 = Math.floor(ui / 256), b1 = ui % 256;
+      assert.ok(b0 >= 0 && b0 < 20 && b1 >= 0 && b1 < 20, `${a.file} invalid bone pair (${b0},${b1})`);
+      assert.ok(v >= 0.49 && v <= 1.001, `${a.file} invalid primary bone weight ${v}`);
+      usedBones.add(b0);
+    }
+    assert.ok(usedBones.size >= 14, `${a.file} has too few active locomotion bones (${usedBones.size})`);
   }
 });
 
