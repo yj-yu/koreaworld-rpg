@@ -16,6 +16,7 @@ from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_expor
 FILENAME = "seoul-grit-bin-illustrative.glb"
 ORANGE = (0.88, 0.48, 0.16)
 LID = (0.97, 0.57, 0.20)
+LID_PITCH = 0.16
 DARK = (0.30, 0.23, 0.17)
 BADGE = (0.23, 0.21, 0.19)
 MARK = (0.94, 0.93, 0.85)
@@ -70,22 +71,33 @@ def main():
         (0.410, 0.250, 0.052, 0.035),
         (0.435, 0.267, 0.074, 0.041),
         (0.477, 0.300, 0.535, 0.045),
-    ), pitch=0.16)
+    ), pitch=LID_PITCH)
     # Keep the molded base flat where it meets the skids.
     for vertex in body.verts:
         if vertex.co.z < 0.15:
-            vertex.co.z -= 0.16 * vertex.co.y
+            vertex.co.z -= LID_PITCH * vertex.co.y
     add_part(mesh, colors, body, ORANGE)
     rim = molded_shell(((0.477, 0.300, 0.530, 0.045), (0.481, 0.304, 0.566, 0.045)),
-                       pitch=0.16)
+                       pitch=LID_PITCH)
     add_part(mesh, colors, rim, DARK)
     lid = molded_shell((
         (0.496, 0.313, 0.549, 0.053),
         (0.515, 0.330, 0.570, 0.056),
         (0.515, 0.330, 0.603, 0.056),
         (0.492, 0.307, 0.641, 0.053),
-    ), pitch=0.16)
+    ), pitch=LID_PITCH)
     add_part(mesh, colors, lid, LID)
+
+    # Molded stiffeners follow the lid's fall line. Bury the bottom ring
+    # below the lid plane and taper the shoulders into the same orange finish.
+    for x in (-0.22, 0.0, 0.22):
+        rib = molded_shell((
+            (0.035, 0.202, 0.638, 0.022),
+            (0.019, 0.185, 0.657, 0.011),
+        ), pitch=LID_PITCH)
+        for vertex in rib.verts:
+            vertex.co.x += x
+        add_part(mesh, colors, rib, LID)
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.13, 0.033, 0.049, (x, 0.309, 0.607)), DARK)
