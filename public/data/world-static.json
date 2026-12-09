@@ -1898,6 +1898,95 @@
           27
         ]
       ]
+    },
+    {
+      "id": "gvalley-gasan",
+      "name": "가산디지털단지 G밸리 타워 & 마리오아울렛",
+      "gu": "금천구",
+      "lat": 37.47847,
+      "lon": 126.885043,
+      "h": 64,
+      "exclusionRadius": 44,
+      "exclusionOutline": [
+        [
+          -42.05,
+          -11.93
+        ],
+        [
+          24.73,
+          -36.04
+        ],
+        [
+          42.05,
+          11.93
+        ],
+        [
+          -24.73,
+          36.04
+        ]
+      ]
+    },
+    {
+      "id": "platform-changdong61",
+      "name": "플랫폼창동61",
+      "gu": "도봉구",
+      "lat": 37.65417,
+      "lon": 127.048555,
+      "h": 14,
+      "exclusionRadius": 34,
+      "exclusionOutline": [
+        [
+          -34.36,
+          -6.71
+        ],
+        [
+          28.03,
+          -20.98
+        ],
+        [
+          34.09,
+          5.54
+        ],
+        [
+          6.8,
+          11.78
+        ],
+        [
+          9.25,
+          22.5
+        ],
+        [
+          -25.84,
+          30.53
+        ]
+      ]
+    },
+    {
+      "id": "mangwoo-space",
+      "name": "중랑망우공간 & 망우역사문화공원 전망대",
+      "gu": "중랑구",
+      "lat": 37.598535,
+      "lon": 127.114735,
+      "h": 16,
+      "exclusionRadius": 32,
+      "exclusionOutline": [
+        [
+          -14.32,
+          -26.3
+        ],
+        [
+          27,
+          12.97
+        ],
+        [
+          16.39,
+          24.13
+        ],
+        [
+          -24.93,
+          -15.14
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -2157,7 +2246,10 @@
     "common-ground": 17.05,
     "khu-peace-hall": 75.52,
     "korea-univ-main": 43.86,
-    "amsa-prehistoric": 19.25
+    "amsa-prehistoric": 19.25,
+    "gvalley-gasan": 13.27,
+    "platform-changdong61": 28.64,
+    "mangwoo-space": 122.06
   },
   "jumpSpots": [
     [
