@@ -1041,13 +1041,15 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
   //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
   //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  //   [BLDG-A58] + 거리 소품 층(간판·입간판 등) 계산 끝까지 — 프레임당 3ms 분할이라 큐가 비어도 상가 간판이 촬영 뒤에 나타나 survey2 '간판 깜빡임'(영등포구-res3·중랑구-res1)
   //   [BLDG-A56] + bake 1km 타일(운동장 판·시계탑·소화전·봉투·따릉이) 받기와 그 뒤 rebuild까지
   let settled = 0;
   for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
     streamer.update(st.pos, null, true, camera);
     streamer.flushCommits(0);
+    for (let i = 30; i--; await 0) for (const p of streetProps) p.update(.05, st.pos); // [BLDG-A58] 대기 반복마다 소품 층 계산 3ms × 30조각(공용 예산 F.end는 마이크로태스크마다 풀림) — 헤드리스 swiftshader처럼 fps가 낮아도 촬영 전에 끝나게
     const s = streamer.stats(), z = s.zeroHitch;
-    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) + streetProps.some(p => p.busy) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
     if (settled < 2) await new Promise(r => setTimeout(r, 50));
   }
   const ground = heightAt(x, z);

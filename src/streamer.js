@@ -405,6 +405,14 @@ const patchFrag = (s, pairs) => {
   for (const [k, v] of pairs) s = s.replace(`#include <${k}>`, `#include <${k}>\n${v}`);
   return s;
 };
+// [BLDG-A57] 창 점등 태그 블록(워커 lightV = (1 + seed·2 + office)·512 + 16, v 최대 약 32,784)을 정점 단계에서 uv에서 빼고 vT45로 따로 넘김:
+//   v가 크면 float32 간격(32,768에서 0.0039)이 가까운 화소 하나의 v 변화보다 커서 dFdx·dFdy가 0과 0.0039 사이를 오감 → 밉맵 단계가 2×2 화소마다 무작위
+//   → 유리·창·상가 띠에 검은·흰 점 얼룩(survey2 '유리창 검은 점 노이즈', 밤엔 켜진 창 위 검은 점 — seed 큰 건물만). 512의 배수를 빼므로 fract(v)·텍스처 반복은 그대로,
+//   t45Cell·tagged 판정에만 vT45를 다시 더함(셰이더 안 v 사용은 전부 배율 1 fract·fwidth·t45Cell — 같은 값, 정밀도만 좋아짐). 세 재질(유리·벽·상가 띠) 모두 emissiveMap이 있어 그 uv는 늘 뺌, roughnessMap은 PBR 받은 뒤에만
+const t45Uv = sh => {
+  sh.vertexShader = patchFrag(sh.vertexShader, [['common', 'varying float vT45;'], ['uv_vertex', '#ifdef USE_MAP\nvT45=floor(uv.y/512.)*512.;vMapUv.y-=vT45;vEmissiveMapUv.y-=vT45;\n#ifdef USE_ROUGHNESSMAP\nvRoughnessMapUv.y-=vT45;\n#endif\n#endif']]);
+  sh.fragmentShader = patchFrag(sh.fragmentShader, [['common', 'varying float vT45;']]).replaceAll('t45Cell(vMapUv)', 't45Cell(vMapUv+vec2(0.,vT45))').replace('vMapUv.y>=512.', 'vT45>=512.');
+};
 const wvVert = (s, p, h = 'project_vertex') => patchFrag(s, [['common', `varying vec3 v${p}W,v${p}N;`], [h, `v${p}W=(modelMatrix*vec4(transformed,1.)).xyz;v${p}N=normalize(mat3(modelMatrix)*objectNormal);`]]);
 const GLSL_H1 = 'float pxH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}';
 const GLSL_H2 = 'float trH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}';
@@ -435,6 +443,7 @@ vec3 ch=bc/max(bc.r+bc.g+bc.b,1e-4);int gs=ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch
 #endif
 totalEmissiveRadiance=max(totalEmissiveRadiance,uFacadeFill*vec3(.55,.72,1.));`],
     ]);
+    t45Uv(shader); // [BLDG-A57]
   };
   material.needsUpdate = true;
   return material;
@@ -498,6 +507,7 @@ function installWallDetail(mat, u) {
       ['normal_fragment_maps', 'if(wFc>.01&&wWs>.5&&wWm<.5){float ny=(S(.8,.84,wFu.y)-S(.84,.88,wFu.y))*.26-(S(.18,.22,wFu.y)-S(.22,.26,wFu.y))*.24+(wRf>.01?cos(wFu.y*56.)*.24*wRf:0.),nx=wA==1?(S(.18,.21,wFu.x)-S(.79,.82,wFu.x))*.28:(wA==0||wA==5)?(S(0.,.05,wFu.x)-S(.95,1.,wFu.x))*.24:(S(0.,.02,wFu.x)-S(.02,.04,wFu.x))*.16;if(abs(nx)+abs(ny)>.005)normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(rN+wT*nx+vec3(0.,1.,0.)*ny),0.)).xyz),.65));}if(rRf>.001)normal=normalize(mix(normal,r01Pv(textureGrad(tR01GiwaN,rfU,rfX,rfY).xyz,vec3(1.,0.,0.),vec3(0.,0.,-1.),vec3(0.,1.,0.),1.),rRf*(1.-wS*.75)));if(rPl>.001)normal=normalize(mix(normal,r01Pv(textureGrad(tR01GranN,wlU,wlX,wlY).xyz,wT,vec3(0.,1.,0.),rN,1.),rPl));'],
       ['emissivemap_fragment', 'if(wFc>.01&&wWs>.5){float il=t45Lit(wCl,wCl.w)*wWm;totalEmissiveRadiance=emissive*mix(mix(vec3(1.,.74,.42),vec3(1.,.9,.72),fract(w2*3.7)),vec3(.72,.88,1.),float(wCl.w))*il*(.45+.85*fract(w1*5.3));}else totalEmissiveRadiance=vec3(0.);totalEmissiveRadiance=max(totalEmissiveRadiance*(1.-max(rRf,rPl)),uFacadeFill*vec3(.55,.72,1.));'],
     ]);
+    t45Uv(shader); // [BLDG-A57]
   };
   mat.customProgramCacheKey = () => 'r01-wall-detail-v4-t45';
 }
@@ -513,6 +523,7 @@ function installShopDetail(mat) {
       ['metalnessmap_fragment', 'metalnessFactor=mix(mix(.22,.04,shK),.38,shG);'],
       ['emissivemap_fragment', 'totalEmissiveRadiance=max(totalEmissiveRadiance*mix(shSig*mix(.04,.68,uNight),vec3(1.,.8,.5)*mix(.14+.1*shC,1.35,uNight)*shOcc,shG)*(1.-shK),uFacadeFill*vec3(.55,.72,1.));'],
     ]);
+    t45Uv(shader); // [BLDG-A57]
   };
   mat.customProgramCacheKey = () => 'seoul-shop-detail-v2-t62'; // [T62②] 간판대(shF) 야간 발광 = 간판 정점색(밝기 정규화, 75%) — 흰 판 대신 제 색. 무채색 간판은 종전과 거의 같음
 }

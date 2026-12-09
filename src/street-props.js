@@ -258,6 +258,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   const api = {
     mesh, update,
     get items() { return placed; },
+    get busy() { return !disposed && (pending || due || streamer.committedCount !== lastCommit); }, // [BLDG-A58] 촬영 대기(main shot)용: 배치 계산 중·재배치 예약·커밋 수 변화를 아직 못 따라잡음
     dispose() {
       if (disposed) return;
       disposed = true; if (F.tok === api) F.tok = 0; // [BLDG-C14]
