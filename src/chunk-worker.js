@@ -75,19 +75,20 @@ function buildTerrainTileMesh(demBuf) {
   if (iMax <= iMin || jMax <= jMin) return { result: { tx, tz, empty: true }, transfers: [] };
   const w = iMax - iMin, h = jMax - jMin, v3 = (w + 1) * (h + 1) * 3;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3);
-  const hc = (x, y) => H[clamp(y, 0, n - 1) * n + clamp(x, 0, n - 1)];
+  const wh = q => CV[q] == 3 && H[q] < 5.8 ? min(H[q], 3.2) : H[q];
+  const hc = (x, y) => wh(clamp(y, 0, n - 1) * n + clamp(x, 0, n - 1));
   let k = 0;
   for (let j = jMin; j <= jMax; j++) {
     const lj = j + halo, z = baseZ + j * cell, gj = round(z / cell);
     for (let i = iMin; i <= iMax; i++, k += 3) {
-      const li = i + halo, x = baseX + i * cell, q = lj * n + li, y = H[q];
+      const li = i + halo, x = baseX + i * cell, q = lj * n + li, y = wh(q);
       pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
       const ddx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), ddz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell);
       const inv = 1 / hypot(-ddx, 1, -ddz);
       norm[k] = -ddx * inv; norm[k + 1] = inv; norm[k + 2] = -ddz * inv;
       const cv = CV[q], c = COVER_COL[cv] || COVER_COL[0];
       const rock = cv == 1 ? clamp((hypot(ddx, ddz) - 0.55) * 2.2 + (y - 450) / 300, 0, 1) : 0;
-      const jit = 0.92 + rnd(round(x / cell), gj) * 0.16;
+      const jit = cv == 3 ? 1 : 0.92 + rnd(round(x / cell), gj) * 0.16;
       _gc[0] = c[0]; _gc[1] = c[1]; _gc[2] = c[2];
       groundMottle(cv, x, z, _gc);
       for (let m = 0; m < 3; m++) col[k + m] = (_gc[m] * (1 - rock) + 0.58 * rock) * jit;
@@ -341,7 +342,7 @@ function buildChunkMesh(buf, lod, skip) {
   const noWallDetail = 10000;
   const wallB = new GeoBuf(noWallDetail), glassB = new GeoBuf(), shopB = new GeoBuf();
   const detB = new GeoBuf(noWallDetail); // [T46] 근거리 전용 디테일(발코니·코어 옥탑·물탱크·실외기) — 청크 거리로 숨김
-  const roadB = new GeoBuf(0), waterB = new GeoBuf();
+  const roadB = new GeoBuf(0);
   const hcx0 = ch.tx * CHUNK_SIZE, hcz0 = ch.tz * CHUNK_SIZE;
   const maskHan = bboxTouchesHanBridges(hcx0 - 20, hcz0 - 20, hcx0 + CHUNK_SIZE + 20, hcz0 + CHUNK_SIZE + 20);
   const ways = [], gndG = grid25();
@@ -875,7 +876,7 @@ function buildChunkMesh(buf, lod, skip) {
         flush();
       }
       if (runs.length) r.s = runs;
-    } else ribbon(c == 8 ? waterB : roadB, P, w, ry, rCol, 0, c == 8 ? 0 : 0.2, (isNear || c <= 2) ? rCode : 0, c != 8);
+    } else ribbon(roadB, P, w, ry, rCol, 0, 0.2, (isNear || c <= 2) ? rCode : 0, true);
   }
 
   // [M5B-2 + Push6] 교차로 횡단보도·정지선·방향 화살표 데칼 (지형 추종 4×3 분할 그리드, 0 추가 DC)
@@ -959,7 +960,7 @@ function buildChunkMesh(buf, lod, skip) {
   return {
     result: {
       tx: ch.tx, tz: ch.tz, lod,
-      wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road: pk(roadB), water: pk(waterB),
+      wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road: pk(roadB),
       archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,

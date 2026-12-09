@@ -1239,7 +1239,7 @@ await streamer.ensurePbrTextures(); // [BLDG-A37] 늘 정의된 스트리머 메
 const campusAssets = zones.sharedAssets?.();
 zeroHitch.prewarmShaders([
   streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
-  streamer.mats.road, streamer.mats.water,
+  streamer.mats.road,
   streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
   streamer.hlod?.mat, campusAssets?.bldgMat,
 ], [
