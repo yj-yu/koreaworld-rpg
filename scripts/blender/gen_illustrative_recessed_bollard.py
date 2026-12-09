@@ -38,6 +38,12 @@ PROFILE = (
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
     (0.047, 0.074, SLEEVE),
+    # Shallow molded seam beneath the visibility band. The sloped sides
+    # catch grazing light while the darker floor keeps the recess readable.
+    (0.565, 0.074, SLEEVE),
+    (0.569, 0.071, COLLAR),
+    (0.575, 0.071, COLLAR),
+    (0.579, 0.074, SLEEVE),
     (0.636, 0.074, SLEEVE),
     (0.644, 0.070, COLLAR),
     (BAND_BOTTOM, 0.070, BAND),
