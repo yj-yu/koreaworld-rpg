@@ -424,10 +424,6 @@ function buildChunkMesh(buf, lod, skip) {
     // [ARCH-3] 메인이 arch-inst 검증 후 설정한 비트 = 아키타입 인스턴스로 그림 → 렌더 메시만 생략(충돌 폴리곤 유지).
     // ARCH v2는 감사한 고층만 마스크에 포함한다. 기존 전용 외벽·유리·랜드마크 veto도 유지한다.
     // [BLDG-A5bv·C60] 병합: 기와 한옥(gw)도 교체 제외(veto — 기와지붕·회벽 유지, 그래서 판정을 gw 계산 뒤로), 생략 경로 충돌체에도 k·gw(통합본 소품 isBldg·k 판정·한옥 지붕 콤보가 읽음)
-    if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!ov && !glass && !palaceGate && !isFill && !gw) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
-      veto.push(bIdx);
-    }
     const tw = (hr(17, 19) - .5) * -.04, tv0 = .93 + r2 * .14, ac0 = ov && ov.slice(9, 12), dm = ov ? ov[13] : 0;
     const wc = ov ? ov.slice(3, 6) : lin(palaceGate ? [.47, .23, .17] : gw ? [.86, .84, .78].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => min(1, max(0, v * tv0 + (i - 1) * tw))));
     const ovDet = ov && ov[12] < 4 ? 5000 + ov[12] * 1000 : 0;
@@ -457,6 +453,10 @@ function buildChunkMesh(buf, lod, skip) {
     //   보정 팔레트(T14 calibrated-estimate)가 녹색(1·2)인 것 + 나머지 평지붕(3·5·6·7 — 저층 k=2 평지붕에 쓰이는 색은 이 6개뿐)의 해시 28% → 약 66%, 채도 낮은 2톤, 그 밖은 기존 색. 모임지붕·기와 제외
     if (k == 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(ROOF[roofIdx % 2 + 1]); // [BLDG-C44] 선택 해시 = r의 외벽색 칸(WALL[2] 9색 → floor(r × 9)) 안 소수부 r × 9 % 1 — 외벽색과 독립(유리 동은 GLASS 팔레트라 칸이 다르지만 28% 균등은 같음, A5bh nit 1)(B46: r 그대로면 색 0~2 녹색 84%·나머지 46% → 색마다 66%), 녹색 동 수 거의 같음(−0.08%). r2(B47 필로티)와 별개 · 톤은 보정 팔레트 번호 홀짝(1·3·5·7 → ROOF[2], 2·6 → ROOF[1]). 톤 = 기존 ROOF[1] 청록회 #5c856b · ROOF[2] 연두회 #6b947a(채도 0.31·0.28, 팔레트 1번 #2d6e57은 0.59)
     const piloti = k == 2 && r2 < PILOTI_P && !glass && detailFacade && h >= 9 && h < 20; // [B47] 필로티 선택 해시 r → r2(외벽색 floor(r·9)과 같은 r을 쓰던 결합 제거 — 색 0~3 전부·5~8 전무이던 것이 색마다 약 50%. C44 녹색 옥상 r·9%1과도 다른 해시), 절차적 추정
+    if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
+      if (!ov && !glass && !palaceGate && !isFill && !gw && !hipRise && !balc && !piloti) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
+      veto.push(bIdx);
+    }
     const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = detailFacade && !glass && lr && h >= 9; // [BLDG-C7] 짧은 변(<1.2m)이 40% 이상인 들쭉날쭉한 풋프린트는 제외 · [BLDG-C] 평지붕 3층+ 다세대·저층 아파트 옥상 난간(삼각형 예산으로 h≥9)
     let proceduralFacade = hipRise ? (gable ? FACADE_GABLE : FACADE_HIP) : 0;
 

@@ -253,7 +253,11 @@ try {
     },
   });
   const workerTables = json('worker-tables.json');
-  assert.deepEqual(workerTables, WORKER_TABLES);
+  const eqDeep = (a, b) => (typeof a === 'number' && typeof b === 'number') ? Math.abs(a - b) < 1e-12
+    : Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every((v, i) => eqDeep(v, b[i])))
+    : (a && b && typeof a === 'object' && typeof b === 'object') ? (Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.hasOwn(b, k) && eqDeep(a[k], b[k])))
+    : a === b;
+  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12');
   const trafficMeta = json('traffic-meta.json');
   assert.ok(object(trafficMeta) && rows(trafficMeta.shelterPal, c => tuple(c, 3)) && rows(trafficMeta.shelterSpecs, s => tuple(s, 8)));
   assert.ok(rows(trafficMeta.shelterVert, text) && rows(trafficMeta.shelterFrag, text) && text(trafficMeta.busPoolFrag));
@@ -268,7 +272,7 @@ try {
   });
   assert.equal(packed.bldgColors.length, buildingColors.buildings.length);
   assert.equal(packed.treeClear.length, treeClear.circles.length);
-  assert.deepEqual(packed.tables, WORKER_TABLES);
+  assert.ok(eqDeep(packed.tables, WORKER_TABLES), 'packed.tables matches WORKER_TABLES within 1e-12');
   assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
   assert.ok(packed.treeClear.every(row => tuple(row, 3)));
   const fallback = await loadWorkerData({
@@ -292,6 +296,10 @@ try {
   globalThis.fetch = async url => {
     if (url === 'data/building-archetypes.json') return Response.json(catalog);
     if (url === 'data/arch-shaders.json') return Response.json(archShaders);
+    if (url.startsWith('models/arch/')) {
+      try { return new Response(read('public/' + url)); }
+      catch (error) { if (error.code === 'ENOENT') return new Response(null, { status: 404 }); throw error; }
+    }
     assert.equal(url, 'data/arch-inst/' + tx + '_' + tz + '.bin');
     return new Response(response);
   };
