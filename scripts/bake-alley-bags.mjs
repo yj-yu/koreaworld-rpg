@@ -95,5 +95,13 @@ for (const r of alleys) {
 const peakOf = list => { let p = 0; const bin = new Map(); for (const [x, , z] of list) { const k = cellOf(x, z, 100); bin.set(k, (bin.get(k) || 0) + 1); }
   for (const k of bin.keys()) { const [i, j] = k.split(',').map(Number); let n = 0; for (let a = -4; a <= 4; a++) for (let c = -4; c <= 4; c++) if (a * a + c * c <= 20) n += bin.get((i + a) + ',' + (j + c)) || 0; p = Math.max(p, n); } return p; };
 console.log(`[alley-bags] 골목 ${alleys.length}개 → 세 봉투 ${rows[3].length} · 두 봉투 ${rows[2].length} · 400m 원 안 최대 ${peakOf(rows[3])}·${peakOf(rows[2])}(슬롯 상한 200)`);
+// [BLDG-B91] 골목 화분 무리의 빨간 대야 옆 봉투 더미(B75의 똑같은 공 3개 대신) — 같은 두 슬롯에 함께 굽는다(bakeSlot은 슬롯째 바꿈). 규칙은 scripts/lib/tub-bags.mjs
+//   A53 무리와 2m 안이면 대야 쪽을 생략. --dir를 주면(다른 청크 폴더) 대야 쪽은 생략(런타임 워커 재현이 public/chunks 기준)
+if (!arg('--dir')) {
+  const { tubBagRows } = await import('./lib/tub-bags.mjs'), tb = await tubBagRows(), mine = [...rows[3], ...rows[2]];
+  let n = 0;
+  for (const k of [3, 2]) for (const t of tb[k]) if (!mine.some(m => Math.abs(m[0] - t[0]) < 2 && Math.abs(m[2] - t[2]) < 2 && Math.hypot(m[0] - t[0], m[2] - t[2]) < 2)) { rows[k].push(t); n++; }
+  console.log(`[alley-bags] [B91] 대야 옆 봉투 ${n}무리 추가 → 세 봉투 ${rows[3].length} · 두 봉투 ${rows[2].length} · 400m 원 안 최대 ${peakOf(rows[3])}·${peakOf(rows[2])}(슬롯 상한 200)`);
+}
 bakeSlot('alley-bags-3', rows[3], { dir: DIR });
 bakeSlot('alley-bags-2', rows[2], { dir: DIR });
