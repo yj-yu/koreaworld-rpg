@@ -174,11 +174,41 @@
   background: radial-gradient(circle at 50% 50%, rgba(30, 58, 138, .28), rgba(6, 10, 18, .88));
   border: 1px solid rgba(148, 163, 184, .18);
 }
+#ni-svg circle[data-u] { cursor: pointer; transition: opacity .15s; }
+#ni-svg circle[data-u]:hover { opacity: .82; }
 .npc-rad-i { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .npc-rad-lg { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10px; color: #cbd5e1; }
 .npc-rad-lg span { display: inline-flex; align-items: center; gap: 3px; }
 .npc-rad-lg i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-.npc-lab { font-size: 10px; line-height: 1.38; color: #93c5fd; font-family: ui-monospace, monospace; }
+.npc-lab { font-size: 10px; line-height: 1.4; color: #93c5fd; }
+
+#npc-prompt .np-sub { font-weight: 500; font-size: 12px; color: #bae6fd; margin-left: 4px; }
+.npc-act-btn {
+  all: unset; cursor: pointer; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700;
+  background: rgba(16, 185, 129, .2); border: 1px solid rgba(16, 185, 129, .48); color: #a7f3d0; white-space: nowrap;
+}
+.npc-act-btn:hover { background: rgba(16, 185, 129, .36); }
+.npc-act-btn.on { background: rgba(245, 158, 11, .24); border-color: rgba(251, 191, 36, .55); color: #fde68a; }
+.npc-exp-btn {
+  all: unset; cursor: pointer; padding: 3px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+  background: rgba(56, 189, 248, .16); border: 1px solid rgba(56, 189, 248, .38); color: #bae6fd;
+}
+.npc-feed .fh { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.npc-feed .fh span { font-size: 10px; color: #94a3b8; white-space: nowrap; }
+
+.npc-bub {
+  position: fixed; left: 0; top: 0; z-index: 6; display: none; max-width: 230px;
+  padding: 5px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 600; line-height: 1.35;
+  color: #f8fafc; background: rgba(15, 23, 42, .84); backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, .34); box-shadow: 0 4px 14px rgba(0, 0, 0, .38);
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;
+}
+.npc-bub.hail { border-color: rgba(16, 185, 129, .62); color: #d1fae5; background: rgba(6, 36, 28, .86); }
+.npc-bub::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px;
+  background: inherit; border-right: 1px solid rgba(148, 163, 184, .34); border-bottom: 1px solid rgba(148, 163, 184, .34);
+  transform: translateX(-50%) rotate(45deg);
+}
 
 @media (max-width: 780px) {
   .npc-body { grid-template-columns: 1fr; overflow: auto; }
