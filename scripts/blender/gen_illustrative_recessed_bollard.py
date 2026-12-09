@@ -38,6 +38,12 @@ PROFILE = (
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
     (0.047, 0.074, SLEEVE),
+    # Shallow molded seam beneath the visibility band. The sloped sides
+    # catch grazing light while the darker floor keeps the recess readable.
+    (0.565, 0.074, SLEEVE),
+    (0.569, 0.071, COLLAR),
+    (0.575, 0.071, COLLAR),
+    (0.579, 0.074, SLEEVE),
     (0.636, 0.074, SLEEVE),
     (0.644, 0.070, COLLAR),
     (BAND_BOTTOM, 0.070, BAND),
@@ -87,8 +93,10 @@ def main():
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
     mesh.free()
-    asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.68, metallic=0.0))
-    asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.34, metallic=0.0))
+    # A rough dielectric finish softens the direct glint on the dark sleeve.
+    asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.84, metallic=0.0))
+    # Broaden the direct glint so the recessed band reads as satin sheeting.
+    asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.48, metallic=0.0))
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
     obj["provenance"] = "illustrative"

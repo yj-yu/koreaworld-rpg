@@ -19,10 +19,11 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-tree-grate-illustrative-slotted.glb"
-PANEL_TOP = 0.034
-PANEL_BOTTOM = 0.014
-SOIL_TOP = -0.016
+PANEL_TOP = -0.008
+PANEL_BOTTOM = PANEL_TOP - 0.020
+SOIL_TOP = PANEL_TOP - 0.050
 GRANITE = (0.66, 0.67, 0.65)
+GRANITE_BEVEL_BASE = (0.38, 0.39, 0.37)
 IRON = (0.28, 0.30, 0.32)
 IRON_WALL = (0.18, 0.19, 0.20)
 SOIL = (0.24, 0.19, 0.14)
@@ -73,18 +74,25 @@ def add_panel(mesh, colors, rotate):
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    curb = make_chamfer_curb_frame(0.72, 0.61, -0.22, 0.030, 0.042, 0.016)
+    outer_half, inner_half = 0.72, 0.61
+    curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, 0.016)
     for vertex in curb.verts:
-        if abs(vertex.co.z) < 1e-6:
+        radius = max(abs(vertex.co.x), abs(vertex.co.y))
+        if abs(radius - inner_half) < 1e-6 and abs(vertex.co.z) < 1e-6:
             vertex.co.z = SOIL_TOP
     add_part(mesh, colors, curb, GRANITE)
+    for vertex in mesh.verts:
+        radius = max(abs(vertex.co.x), abs(vertex.co.y))
+        # The lower arris reads as a recessed joint against flush paving.
+        if abs(radius - outer_half) < 1e-6:
+            colors[vertex] = GRANITE_BEVEL_BASE
     add_part(mesh, colors, make_quad_xy(-0.61, 0.61, -0.61, 0.61, SOIL_TOP), SOIL)
 
     for rotate in (lambda x, y: (x, y), lambda x, y: (-y, x),
                    lambda x, y: (-x, -y), lambda x, y: (y, -x)):
         add_panel(mesh, colors, rotate)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24)
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
 
 
 if __name__ == "__main__":
