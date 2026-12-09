@@ -383,7 +383,7 @@ try {
   const pool = createArchPool({ mats: {}, assetUrl: path => path });
   const raw = Uint8Array.from(chunk).buffer;
   const valid = await pool.prep({ tx, tz }, raw);
-  assert.equal(valid.inst.length, instance.readUInt16LE(12) * 12);
+  assert.equal(valid.inst.length, instance.readUInt16LE(12) * 14); // [ARCH-QA5] + 원본 지붕색, 기단 낙차
   assert.notDeepEqual([...valid.inst.subarray(9, 12)], [Math.fround(.7), Math.fround(.7), Math.fround(.68)]);
   for (const [offset, value] of [[4, 1], [6, 46], [14, instance.readUInt16LE(14) + 1], [74, 65535], [102, instance.readUInt16LE(74)]]) {
     response = Buffer.from(instance);

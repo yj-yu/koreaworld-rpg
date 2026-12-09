@@ -10,12 +10,11 @@ import { createQuestManager, setPhotoSpots, loadQuestMeta } from './quests/index
 import { createRacingManager, loadRacingMeta } from './racing/index.js';
 import { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
 import { createSearchManager } from './search/index.js';
-import { createTrafficManager } from './traffic/index.js';
+import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
 import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
 import { createCommunityManager } from './community.js';
-import { loadTrafficPack } from './fleet/models.js';
 import { fmt } from './streamer.js';
 export { createKoreaStreamer } from './korea-stream.js';
 

@@ -309,6 +309,13 @@ function triHitY(P, a, b, c, x, z) {
   return v < -1e-3 || u + v > 1.001 ? NaN : u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1];
 }
 
+export const pickY = (b, y, c = Infinity) => {
+  if (!(y > -1e8)) return b;
+  if (!(b > -1e8) || c >= 1e8) return Mx(b, y);
+  const db = Ma(b - c), dy = Ma(y - c);
+  return dy <= 1.4 ? (db <= 1.4 ? Mx(b, y) : y) : db <= 1.4 ? b : dy < db + (y > b ? .3001 : -.3) ? y : b;
+};
+
 export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map(); this._gn = new Map();
@@ -356,15 +363,26 @@ export class ChunkCollider {
     return out;
   }
   _sc(x, z, fn) { for (const cl of this._rc(x, z)) for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y === y) fn(y, cl, S[i]); } }
-  roadAt(x, z, maxY = Infinity) {
+  roadAt(x, z, maxY = Infinity, refY = Infinity) {
     let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
-    this._sc(x, z, y => { if (y <= maxY && y > best) best = y; }); return best;
+    for (const { p, s } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
+      const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
+      if (y <= maxY) best = pickY(best, y, refY);
+    }
+    return best;
   }
   sidewalkAt(x, z, maxD = 1) {
     let best = -Infinity;
-    this._sc(x, z, (y, cl, s0) => { const dt = cl.d?.[s0 / 3]; if (dt >= 1 && dt <= maxD && y > best) best = y; }); return best;
+    for (const { p, s, d } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
+      const a = s[i], dt = d?.[a / 3];
+      if (dt >= 1 && dt <= maxD) {
+        const y = triHitY(p, a, s[i + 1], s[i + 2], x, z);
+        if (y > best) best = y;
+      }
+    }
+    return best;
   }
-  surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(heightAt(x, z), this.roadAt(x, z, refY + step)); }
+  surfaceAt(x, z, refY = Infinity, step = 1.6) { return pickY(heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY); }
   roadCeilAt(x, z, y0, y1) {
     let best = bridgeCeilAt(x, z, y0, y1), gh = NaN;
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = heightAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
@@ -833,7 +851,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = [dX, dZ, dXZ].filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
     const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask }, xf);
-    if (am) b.arch = b.archVeto ? am.drop(b.archVeto) : am.inst;
+    if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
     const p = { t: 0, k, m, lod, b, sg, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtChunk(p) : cmtQ.push(p);
@@ -986,24 +1004,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const s of roadWaysAround(x, z, maxR)) if (s.c <= maxC) eachSeg(s.pts, x, z, maxR, (ax, az, bx, bz) => out.push({ c: s.c, w: s.w, ax, az, bx, bz }));
     return out;
   }
-  function deckHeightAt(x, z, curY = Infinity, maxS = 2.8) {
-    let best = -Infinity, lim = curY + maxS;
-    for (const e of loaded.values()) if (e.lod === 'near' && e.rs) {
-      const ev = e._ev ||= e.rs.reduce((a, s) => {
-        if (!s.ys) return a;
-        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-        for (const [px, pz] of s.pts) { x0 = Mn(x0, px); x1 = Mx(x1, px); z0 = Mn(z0, pz); z1 = Mx(z1, pz); }
-        const r = s.w * .5 + .6; a.push([s, x0 - r, z0 - r, x1 + r, z1 + r, r]); return a;
-      }, []);
-      for (const [s, x0, z0, x1, z1, r] of ev) {
-        if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-        let bd = Infinity, wy = -Infinity; const Y = s.ys, r2 = r * r;
-        eachSeg(s.pts, x, z, r, (ax, az, bx, bz, i) => {
-          const [t, , , d2] = segProj(x, z, ax, az, bx, bz);
-          if (d2 <= r2) { const y = Y[i] + (Y[i + 1] - Y[i]) * t; if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; } }
-        });
-        if (wy > best) best = wy;
-      }
+  function deckHeightAt(x, z, curY = Infinity, maxS = 2.8, tx = 0, tz = 0, pad = 0) {
+    let best = -Infinity;
+    const lim = curY + maxS;
+    for (const s of roadWaysAround(x, z, 250)) {
+      if (!s.ys) continue;
+      let bd = Infinity, wy = -Infinity; const Y = s.ys, r = s.w * .5 + .6 + pad, r2 = r * r;
+      eachSeg(s.pts, x, z, r, (ax, az, bx, bz, i) => {
+        const [t, , , d2, L] = segProj(x, z, ax, az, bx, bz);
+        if (d2 <= r2 && (!(tx || tz) || (tx * (bx - ax) + tz * (bz - az)) ** 2 >= .49 * L)) {
+          const y = Y[i] + (Y[i + 1] - Y[i]) * t;
+          if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; }
+        }
+      });
+      best = pickY(best, wy, curY);
     }
     return best;
   }

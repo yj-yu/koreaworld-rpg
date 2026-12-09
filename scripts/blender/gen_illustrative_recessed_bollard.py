@@ -26,7 +26,10 @@ DUST_FADE_HEIGHT = 0.19
 RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
+PAVEMENT_SEAL = (0.095, 0.10, 0.105)
 BAND = (0.87, 0.79, 0.56)
+BAND_JOINT = (0.73, 0.66, 0.46)
+BAND_JOINT_WIDTH = 0.003
 BAND_BOTTOM = 0.648
 BAND_TOP = 0.712
 BAND_EDGE_HEIGHT = 0.003
@@ -43,7 +46,10 @@ CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
 PROFILE = (
     (-0.30, 0.066, COLLAR),
     # Roll the exposed socket shoulder into the taper above the short wall.
-    (0.0, 0.092, COLLAR),
+    # A dark seal sits just inside the socket lip and extends below grade.
+    (0.0, 0.090, PAVEMENT_SEAL),
+    (0.004, 0.090, PAVEMENT_SEAL),
+    (0.006, 0.092, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[0], 0.092, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[1], 0.091, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[2], 0.087, COLLAR),
@@ -89,6 +95,25 @@ PROFILE = (
 )
 
 
+def split_band_joint(mesh, lower, upper):
+    # Place the joint on a rear-facing facet. Split the two shared
+    # circumferential edges so both chamfers stay connected to the strip.
+    index = SIDES // 4
+    starts = (lower[index], upper[index])
+    ends = (lower[index + 1], upper[index + 1])
+    edges = [mesh.edges.get((start, end)) for start, end in zip(starts, ends)]
+    face, = set(edges[0].link_faces).intersection(edges[1].link_faces)
+    joint_ends = []
+    for start, end, edge in zip(starts, ends, edges):
+        fraction = BAND_JOINT_WIDTH / (end.co - start.co).length
+        segment, vertex = bmesh.utils.edge_split(edge, start, fraction)
+        segment.smooth = False
+        edge.smooth = False
+        joint_ends.append(vertex)
+    other, _ = bmesh.utils.face_split(face, *joint_ends)
+    return face if starts[0] in face.verts else other
+
+
 def main():
     clear_scene()
     mesh = bmesh.new()
@@ -127,12 +152,6 @@ def main():
             face.material_index = int(BAND_BOTTOM <= height < BAND_TOP)
     mesh.faces.new(rings[-1]).smooth = True
 
-    # The sheeting ends at the strip boundary. Give those shared vertices
-    # different colors on the strip and on the charcoal recess walls.
-    for face in mesh.faces:
-        for loop in face.loops:
-            loop[colors] = (*BAND, 1.0) if face.material_index else sleeve_colors[loop.vert]
-
     # Keep the molded seams crisp without breaking the socket shoulder highlight.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
     for (height, radius, _), ring in zip(PROFILE, rings):
@@ -148,6 +167,20 @@ def main():
             continue
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
+
+    face_heights = (BAND_BOTTOM + BAND_EDGE_HEIGHT, BAND_TOP - BAND_EDGE_HEIGHT)
+    band_face_rings = [ring for (height, _, _), ring in zip(PROFILE, rings)
+                       if height in face_heights]
+    joint = split_band_joint(mesh, *band_face_rings)
+    # Use a subtle color step for the tape edge without adding another material.
+    for face in mesh.faces:
+        if face.material_index:
+            tint = BAND_JOINT if face == joint else BAND
+            for loop in face.loops:
+                loop[colors] = (*tint, 1.0)
+        else:
+            for loop in face.loops:
+                loop[colors] = sleeve_colors[loop.vert]
 
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
