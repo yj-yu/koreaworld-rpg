@@ -1,4 +1,5 @@
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { createRealChunkReader } from './helpers/real-chunks.mjs';
+import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 // R05 공원 조경 소품 회귀 테스트 — 공원 내부 한정, 산책로/차도/건물 침범 0건, 지형 밀착, 수간 회피, Draw Call 3, TOD, dispose
 // 사용: node tests/park-props.mjs
 import assert from 'node:assert/strict';
@@ -145,18 +146,7 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const parks = localParks(SEOUL_PARKS, manifest.origin);
-  let built;
-  globalThis.self = { postMessage: message => { built = message; } };
-  await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
-  const pip = (x, z, f) => {
-    let c = false;
-    for (let i = 0, n = f.length / 2, j = n - 1; i < n; j = i++) {
-      const xi = f[i * 2], zi = f[i * 2 + 1], xj = f[j * 2], zj = f[j * 2 + 1];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  };
+  const chunk = await createRealChunkReader();
   const inPark = parkIndex(parks);
   const totals = Object.fromEntries(KINDS.map(k => [k, 0]));
   const lines = [];
@@ -164,25 +154,20 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
     const ways = [], blds = [];
     for (let tz = Math.floor(park.z0 / CHUNK_SIZE); tz <= Math.floor(park.z1 / CHUNK_SIZE); tz++) {
       for (let tx = Math.floor(park.x0 / CHUNK_SIZE); tx <= Math.floor(park.x1 / CHUNK_SIZE); tx++) {
-        const f = `public/chunks/c_${tx}_${tz}.bin`;
-        if (!fs.existsSync(f)) continue;
-        const b = fs.readFileSync(f);
-        self.onmessage({ data: { type: 'build', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), lod: 'near' } });
-        assert.equal(built.type, 'built', built.message);
-        ways.push(...built.roadSegs);
-        blds.push(...built.coll);
+        const c = chunk(tx, tz);
+        if (c) { ways.push(...c.roads); blds.push(...c.coll); }
       }
     }
-    const inBld = (px, pz) => blds.some(b => px > b.x0 - 0.3 && px < b.x1 + 0.3 && pz > b.z0 - 0.3 && pz < b.z1 + 0.3 && pip(px, pz, b.pts));
+    const inBld = buildingQuery(blds);
     const cx = (park.x0 + park.x1) / 2, cz = (park.z0 + park.z1) / 2, R = Math.hypot(park.x1 - park.x0, park.z1 - park.z0) / 2 + 10;
     const got = placeParkProps({ roads: ways, parks, cx, cz, R, heightAt: () => 0, coverAt: () => 2, isBlocked: inBld });
-    const rs = segsOf(ways);
+    const inRoad = roadQuery(segsOf(ways), segD);
     let bad = 0;
     for (const k of KINDS) for (const p of got[k]) {
       assert.equal(p.park, park.id);
       for (const [fx, fz] of propFootprint(k, p)) {
         if (inPark(fx, fz) !== park.id) bad++;
-        if (rs.some(s => segD(fx, fz, s)[0] < s.w / 2)) bad++;
+        if (inRoad(fx, fz)) bad++;
         if (inBld(fx, fz)) bad++;
       }
       totals[k]++;
