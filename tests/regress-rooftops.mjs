@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { BFLAG_GLASS, encodeChunk, packRoofFlags } from '../src/chunk-format.js';
-import { ChunkCollider } from '../src/streamer.js';
+import { axes, ChunkCollider, fmt, ldJ, setStreamerShaders, svJ } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let message;
@@ -93,49 +93,61 @@ const fleet = {
 };
 const limb = () => ({ rotation: {} });
 const env = { tod: 'night' };
-const { updateWalk, getRoofProgress } = runInNewContext(
-  section("const RSK = 'seoulworld.rooftops.v1'", 'function updateFly(') +
-  '\n({ updateWalk, getRoofProgress })', {
-    coll, st, fleet, env, keys: new Set(), heightAt: () => 0, surfaceAt: () => 0, coyoteT: 0,
-    velVec: { set() {} }, clampWorld() {}, setThrust() {}, performance: { now: () => 0 },
-    person: {
-      position: { copy() {} }, rotation: { set() {} },
-      userData: { la: limb(), ra: limb(), ll: limb(), rl: limb() },
-    },
-    detectDistrictName: () => '중구',
-    fetch: async () => Response.json({}),
-    localStorage: {
-      getItem() { throw new Error('storage denied'); },
-      setItem() { throw new Error('storage denied'); },
-    },
-    toast: msg => toasts.push(msg),
-  });
+const shaders = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url), 'utf8'));
+setStreamerShaders(shaders);
+const UI = shaders.ui;
+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem() { throw new Error('storage denied'); },
+  setItem() { throw new Error('storage denied'); },
+} });
+try {
+  const { updateWalk, getRoofProgress } = runInNewContext(
+    section('let roofStamps', 'function updateFly(') +
+    '\n({ updateWalk, getRoofProgress })', {
+      coll, st, P: st.pos, fleet, env, keys: new Set(), heightAt: () => 0, surfaceAt: () => 0, coyoteT: 0,
+      T: UI.t, LSK: UI.lsK, fmt, ldJ, svJ, axes, vistaT: 0,
+      Mx: Math.max, Mn: Math.min, Ma: Math.abs, Mr: Math.round, Mh: Math.hypot,
+      Ms: Math.sin, Mc: Math.cos, Mat: Math.atan2, PI: Math.PI,
+      velVec: { set() {} }, clampW() {}, setThrust() {}, performance: { now: () => 0 },
+      person: {
+        position: { copy() {} }, rotation: { set() {} },
+        userData: { la: limb(), ra: limb(), ll: limb(), rl: limb() },
+      },
+      detectSeoulDistrictStrict: () => ({ name: '중구' }), toLL: (x, z) => [x, z],
+      fetch: async () => Response.json({}),
+      toast: msg => toasts.push(msg),
+    });
 
-function land(px, pz, top, parachute) {
-  fleet.paraOpen = parachute;
-  Object.assign(st.pos, { x: px, y: top + 0.1, z: pz });
-  Object.assign(st, { onGround: false, vy: -4 });
-  updateWalk(0.1);
-  assert.equal(st.pos.y, top);
-  assert.equal(st.onGround, true);
-  assert.equal(fleet.paraOpen, false);
+  function land(px, pz, top, parachute) {
+    fleet.paraOpen = parachute;
+    Object.assign(st.pos, { x: px, y: top + 0.1, z: pz });
+    Object.assign(st, { onGround: false, vy: -4 });
+    updateWalk(0.1);
+    assert.equal(st.pos.y, top);
+    assert.equal(st.onGround, true);
+    assert.equal(fleet.paraOpen, false);
+  }
+  for (const parachute of [false, true]) {
+    land(x, z, ledge.lb, parachute);
+    assert.equal(Object.keys(getRoofProgress().roofs).length, 0);
+    assert.equal(getRoofProgress().hopBest, 0);
+    assert.deepEqual(toasts, []);
+  }
+  const nightStamps = () => toasts.filter(msg => msg.includes('야경 명당'));
+  land(22, 22, lower.top, false);
+  assert.equal(getRoofProgress().roofs['중구'], lower.top);
+  assert.equal(nightStamps().length, 0, 'a brighter roof is still nearby');
+  env.tod = 'noon';
+  land(72, 22, winner.top, false);
+  assert.equal(getRoofProgress().hopBest, 2, 'only the two real roofs count toward the combo');
+  assert.equal(nightStamps().length, 0, 'daytime does not award a night stamp');
+  env.tod = 'night';
+  land(72, 22, winner.top, true);
+  land(72, 22, winner.top, false);
+  assert.equal(nightStamps().length, 1, 'even without persistence, the stamp is awarded only once');
+} finally {
+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+  else delete globalThis.localStorage;
 }
-for (const parachute of [false, true]) {
-  land(x, z, ledge.lb, parachute);
-  assert.equal(Object.keys(getRoofProgress().roofs).length, 0);
-  assert.equal(getRoofProgress().hopBest, 0);
-  assert.deepEqual(toasts, []);
-}
-const nightStamps = () => toasts.filter(msg => msg.includes('야경 명당'));
-land(22, 22, lower.top, false);
-assert.equal(getRoofProgress().roofs['중구'], lower.top);
-assert.equal(nightStamps().length, 0, 'a brighter roof is still nearby');
-env.tod = 'noon';
-land(72, 22, winner.top, false);
-assert.equal(getRoofProgress().hopBest, 2, 'only the two real roofs count toward the combo');
-assert.equal(nightStamps().length, 0, 'daytime does not award a night stamp');
-env.tod = 'night';
-land(72, 22, winner.top, true);
-land(72, 22, winner.top, false);
-assert.equal(nightStamps().length, 1, 'even without persistence, the stamp is awarded only once');
 console.log('[PASS] FUN-06/10/11 worker collision metadata and roof landings');
