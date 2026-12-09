@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "seoul-utility-cover-illustrative.glb"
-SEGMENTS = 40
+# Keep the rim and recessed seam round in near-field views.
+SEGMENTS = 64
 LID = (0.31, 0.30, 0.28)
 FRAME = (0.36, 0.35, 0.33)
 SEAM = (0.15, 0.14, 0.13)
