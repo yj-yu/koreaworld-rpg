@@ -23,6 +23,60 @@ COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
 GASKET = (0.11, 0.12, 0.13)
 DIFFUSER = (0.88, 0.85, 0.76)
+BASE_PROFILE = (
+    # Height, radius and color of the surface leading to the next ring.
+    (-0.250, 0.077, RIM),  # Concealed anchor skirt.
+    (0.000, 0.077, RIM),
+    (0.008, 0.095, COATED_METAL),  # Rolled lower edge of the base cover.
+    (0.057, 0.095, COATED_METAL),
+    (0.066, 0.091, COATED_METAL),
+    (0.135, 0.057, COATED_METAL),
+    (0.142, 0.054, GASKET),  # Recess where the cover meets the pole.
+    (0.148, 0.054, RIM),
+    (0.150, 0.057, COATED_METAL),
+)
+
+
+def add_access_cover(mesh, colors, shaft):
+    """Seat a clipped-corner cover on the path-facing facet of the taper."""
+    shaft.normal_update()
+    face = min(shaft.faces, key=lambda side: side.normal.y)
+    bottom_left, bottom_right, top_left, top_right = sorted(
+        (vert.co for vert in face.verts), key=lambda point: (point.z, point.x)
+    )
+    tangent = (bottom_right - bottom_left).normalized()
+    bottom = (bottom_left + bottom_right) / 2
+    top = (top_left + top_right) / 2
+    outward = face.normal.copy()
+
+    def ring(part, width, height, offset):
+        half_width, half_height = width / 2, height / 2
+        clip = 0.005
+        outline = (
+            (-half_width + clip, -half_height), (half_width - clip, -half_height),
+            (half_width, -half_height + clip), (half_width, half_height - clip),
+            (half_width - clip, half_height), (-half_width + clip, half_height),
+            (-half_width, half_height - clip), (-half_width, -half_height + clip),
+        )
+        points = []
+        for across, up in outline:
+            height_fraction = (0.43 + up - bottom.z) / (top.z - bottom.z)
+            center = bottom.lerp(top, height_fraction)
+            points.append(part.verts.new(center + tangent * across + outward * offset))
+        return points
+
+    edge = bmesh.new()
+    # Sink the back edge slightly into the shaft so the cover seats cleanly.
+    lower = ring(edge, 0.026, 0.130, -0.001)
+    upper = ring(edge, 0.022, 0.126, 0.003)
+    for i in range(len(lower)):
+        next_i = (i + 1) % len(lower)
+        edge.faces.new((lower[i], lower[next_i], upper[next_i], upper[i]))
+    add_part(mesh, colors, edge, GASKET)
+
+    panel = bmesh.new()
+    panel.faces.new(ring(panel, 0.022, 0.126, 0.003))
+    add_part(mesh, colors, panel, (0.29, 0.30, 0.31))
 
 
 def main():
@@ -30,19 +84,26 @@ def main():
     mesh, colors = bmesh.new(), {}
 
     # Ground datum at Z=0 in Blender. The post meets the housing at the center.
-    add_part(mesh, colors, make_cyl(0.095, 0.095, 0.31, 12, (0, 0, -0.095)),
-             COATED_METAL)
-    add_part(mesh, colors, make_cyl(0.095, 0.057, 0.09, 12, (0, 0, 0.105), cap=False),
-             COATED_METAL)
-    add_part(mesh, colors, make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False),
-             COATED_METAL, smooth=True)
+    for (bottom, lower_radius, color), (top, upper_radius, _) in zip(
+        BASE_PROFILE, BASE_PROFILE[1:]
+    ):
+        section = make_cyl(lower_radius, upper_radius, top - bottom, 12,
+                           (0, 0, (top + bottom) / 2), cap=False)
+        add_part(mesh, colors, section, color, smooth=True)
+    shaft = make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False)
+    add_access_cover(mesh, colors, shaft)
+    add_part(mesh, colors, shaft, COATED_METAL, smooth=True)
     add_part(mesh, colors, make_cyl(0.038, 0.052, 0.18, 12, (0, 0, 2.63), cap=False),
              COATED_METAL, smooth=True)
 
     # The opaque skirt hangs 45 mm below the annular diffuser. Its inner wall
     # obscures the pale surface at grazing angles while leaving it visible below.
-    add_part(mesh, colors, make_hex_ring(0.210, 0.225, 2.620, 2.710,
-                                         cap_bot=True, hollow_inner=0.180), RIM)
+    # Break the exposed lower edge with a narrow chamfer. The inward return
+    # leaves 3 mm of radial clearance around the seated diffuser.
+    add_part(mesh, colors, make_hex_ring(0.206, 0.211, 2.620, 2.626,
+                                         cap_bot=True, hollow_inner=0.184), COATED_METAL)
+    add_part(mesh, colors, make_hex_ring(0.211, 0.225, 2.626, 2.710,
+                                         cap_top=False, hollow_inner=0.184), RIM)
     # Recess the cap-to-skirt joint. The cap lip shades the gasket and its
     # sloped return catches light along the otherwise broad, matte housing.
     add_part(mesh, colors, make_hex_ring(0.225, 0.211, 2.710, 2.714, cap_top=False),
@@ -51,7 +112,11 @@ def main():
              GASKET)
     add_part(mesh, colors, make_hex_ring(0.211, 0.222, 2.720, 2.724, cap_top=False),
              COATED_METAL)
-    add_part(mesh, colors, make_hex_ring(0.222, 0.177, 2.724, 2.790),
+    # A shallow bevel lets the painted crown catch a narrow highlight between
+    # the sloped housing and the flat top. Only the upper ring closes the cap.
+    add_part(mesh, colors, make_hex_ring(0.222, 0.181, 2.724, 2.785, cap_top=False),
+             COATED_METAL)
+    add_part(mesh, colors, make_hex_ring(0.181, 0.171, 2.785, 2.790),
              COATED_METAL)
     add_part(mesh, colors, make_hex_ring(0.181, 0.181, 2.665, 2.680,
                                          cap_bot=True, hollow_inner=0.058), DIFFUSER)

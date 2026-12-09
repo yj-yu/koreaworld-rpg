@@ -219,16 +219,26 @@ function districtRingContains(x, y, ring) {
   return inside;
 }
 
-export function detectSeoulDistrict(lat, lon) {
+function detectSeoulDistrictPolygon(lat, lon) {
+  if (!(lat >= 37.41 && lat <= 37.71 && lon >= 126.75 && lon <= 127.2)) return null;
   const x = (lon - 126.7) * 50_000, y = (lat - 37.4) * 50_000;
   for (const { district, polygons } of districtPolygons) {
     for (const { outer, holes, minX, minY, maxX, maxY } of polygons) {
       if (x < minX || x > maxX || y < minY || y > maxY) continue;
-      if (districtRingContains(x, y, outer) && !holes.some(hole => districtRingContains(x, y, hole))) {
-        return district;
-      }
+      if (districtRingContains(x, y, outer) && !holes.some(hole => districtRingContains(x, y, hole))) return district;
     }
   }
+  return null;
+}
+
+export function detectSeoulDistrictStrict(lat, lon) {
+  if (districtPolygons.length) return detectSeoulDistrictPolygon(lat, lon);
+  return lat >= 37.425 && lat <= 37.695 && lon >= 126.77 && lon <= 127.18 ? detectSeoulDistrict(lat, lon) : null;
+}
+
+export function detectSeoulDistrict(lat, lon) {
+  const hit = detectSeoulDistrictPolygon(lat, lon);
+  if (hit) return hit;
   // Preserve nearest-Seoul labeling outside the supplied district coverage.
   let best = null;
   let bestD2 = Infinity;

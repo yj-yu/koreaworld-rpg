@@ -389,7 +389,11 @@ def build_park_pavilion(exposed_rafters=False):
         return rbm
 
     add_part(bm, cmap, build_hex_roof_shell(roof_tiers), GIWA_DARK, smooth=False)
-    soffit = [(2.84, 2.60, 0.175), (2.04, 2.70, 0.02)]
+    eave_radius, eave_height, eave_lift = roof_tiers[0]
+    fascia_inset = 0.985
+    fascia_depth = 0.065
+    soffit = [(eave_radius * fascia_inset, eave_height - fascia_depth, eave_lift),
+              (2.04, 2.70, 0.02)]
     add_part(bm, cmap, build_hex_roof_shell(soffit, flip_down=True), RAFTER_PINE)
     if exposed_rafters:
         add_pavilion_rafter_tails(bm, cmap, soffit)
@@ -400,11 +404,12 @@ def build_park_pavilion(exposed_rafters=False):
     for k in range(6):
         a0 = math.radians(k * 60.0)
         a1 = math.radians(((k + 1) % 6) * 60.0)
-        c0x, c0y = math.cos(a0) * 2.88, math.sin(a0) * 2.88
-        c1x, c1y = math.cos(a1) * 2.88, math.sin(a1) * 2.88
-        for px, py, pz in ((c0x, c0y, 2.84), ((c0x + c1x) * 0.5, (c0y + c1y) * 0.5, 2.66)):
+        c0x, c0y = math.cos(a0) * eave_radius, math.sin(a0) * eave_radius
+        c1x, c1y = math.cos(a1) * eave_radius, math.sin(a1) * eave_radius
+        for px, py, pz in ((c0x, c0y, eave_height + eave_lift),
+                          ((c0x + c1x) * 0.5, (c0y + c1y) * 0.5, eave_height)):
             top_r.append(fascia_bm.verts.new((px, py, pz)))
-            bot_r.append(fascia_bm.verts.new((px * 0.985, py * 0.985, pz - 0.065)))
+            bot_r.append(fascia_bm.verts.new((px * fascia_inset, py * fascia_inset, pz - fascia_depth)))
     for i in range(12):
         ni = (i + 1) % 12
         f = fascia_bm.faces.new((bot_r[i], bot_r[ni], top_r[ni], top_r[i]))

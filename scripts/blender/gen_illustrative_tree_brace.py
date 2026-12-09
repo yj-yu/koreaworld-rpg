@@ -1,0 +1,70 @@
+"""Generate an unplaced timber brace for an illustrative Seoul street tree."""
+
+from math import cos, pi, sin, tau
+from pathlib import Path
+import sys
+
+import bmesh
+from mathutils import Matrix
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl, make_strut,
+)
+
+FILENAME = "seoul-tree-brace-illustrative.glb"
+TIMBER = (0.54, 0.40, 0.26)
+BAR_HEIGHT = 0.89
+WEBBING = (0.20, 0.24, 0.19)
+
+
+def trunk_strap():
+    """Build a closed strap with a 110 mm nominal trunk opening."""
+    strap = bmesh.new()
+    sides = 16
+    profile = ((0.064, -0.02), (0.064, 0.02), (0.055, 0.02), (0.055, -0.02))
+    rings = [
+        [strap.verts.new((radius * cos(i * tau / sides),
+                          radius * sin(i * tau / sides), BAR_HEIGHT + height))
+         for i in range(sides)]
+        for radius, height in profile
+    ]
+    for ring, next_ring in zip(rings, rings[1:] + rings[:1]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            strap.faces.new((ring[i], ring[j], next_ring[j], next_ring[i]))
+    bmesh.ops.recalc_face_normals(strap, faces=list(strap.faces))
+    return strap
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    for side in (-1, 1):
+        stake = make_strut((side * 0.48, 0.145, 0.04),
+                           (side * 0.30, 0.145, 1.01), 0.046, segs=8, cap=True)
+        # Clip the slanted foot to a common grade plane.
+        for vertex in stake.verts:
+            if vertex.co.z < 0.05:
+                vertex.co.z = 0
+        add_part(mesh, colors, stake, TIMBER)
+
+    crossbar = make_box(0.76, 0.060, 0.080, (0, 0.105, BAR_HEIGHT))
+    add_part(mesh, colors, crossbar, (0.61, 0.47, 0.31))
+    add_part(mesh, colors, trunk_strap(), WEBBING)
+    # A short webbing tab bridges the gap from the trunk loop to the crossbar.
+    add_part(mesh, colors, make_box(0.032, 0.020, 0.040, (0, 0.069, BAR_HEIGHT)),
+             WEBBING)
+    bolt_axis = Matrix.Rotation(pi / 2, 3, "X")
+    for x in (-0.32, 0, 0.32):
+        y = 0.059 if x == 0 else 0.075
+        head = make_cyl(0.012, 0.012, 0.005, 6, (x, y, BAR_HEIGHT), bolt_axis)
+        add_part(mesh, colors, head, (0.38, 0.39, 0.36))
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.78,
+                        metallic=0, illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

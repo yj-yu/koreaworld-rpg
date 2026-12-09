@@ -360,8 +360,8 @@ export function createNpcManager(
     if (!ready || disposed) return;
     const h = effH(), wKey = effW(wMode), key = `${wKey}:${~~(h * 2)}`, tx0 = floor(px / CS), tz0 = floor(pz / CS);
     if (hy(px - lastPX, pz - lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
-    const [cLat, cLon] = toLL(px, pz, 6);
-    curGu = poolFor(px, pz, detectDistrict?.(cLat, cLon)?.name)[0];
+    const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
+    curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chains), cold = !warmed, minD = cold ? 7 : 38;
     if (coll.hasRoad?.(tx0, tz0)) warmed = true;

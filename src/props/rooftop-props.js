@@ -27,7 +27,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const subXY = [];
+  const subXY = [], streams = [];
 
   let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
@@ -89,6 +89,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       // [BLDG-A51] 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음) — 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
       getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
       getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
+      getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
+      getJ('data/seoul-markets.json', k => [k.a, k.m, k.s].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([40 + gi, toX(lo), toZ(la), y])))),
+      getJ('data/seoul-community-props.json', k => [k.f, k.w, k.p, k.d, k.b, k.t].forEach((a, gi) => a?.forEach(([la, lo, y]) => streams.push([43 + gi, toX(lo), toZ(la), y])))),
     ]);
     ready = !disposed; lastC = -1;
   })();
@@ -155,14 +158,11 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     addIM(scene.getObjectByName('bus-stops'));
     scene.getObjectByName('seoul-metro-network')?.children.forEach(addIM);
     const far = (arr, x, z, r) => !arr.some(([a, b]) => d2(a, b, x, z) < r * r);
+    const farA = (x, z, ...pairs) => { for (let i = 0; i < pairs.length; i += 2) if (!far(pairs[i], x, z, pairs[i + 1])) return 0; return 1; };
 
-    // Track B + R13: 지하철역 폴사인(20)·환풍구(25)·자전거거치대(22) + 교차로 그늘막(21)·신호제어함(26)
     const { fac: FAC, swY: SW_Y, gr: GR_PTS, shade: SHADE_PTS, offs: O } = meta;
     const totems = [], shades = [], racks = [], lockers = [], planters = [], vents = [], sboxes = [], posts = [];
-    const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [
-      [cx - tx * u - nx * v, cz - tz * u - nz * v], [cx + tx * u - nx * v, cz + tz * u - nz * v],
-      [cx - tx * u + nx * v, cz - tz * u + nz * v], [cx + tx * u + nx * v, cz + tz * u + nz * v],
-    ];
+    const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [-1, 1].flatMap(b => [-1, 1].map(a => [cx + tx * u * a + nx * v * b, cz + tz * u * a + nz * v * b]));
     if (meshes[20] || meshes[22] || meshes[25]) for (const [ax, az] of subXY) {
       const sd2 = d2(ax, az, px, pz);
       if (sd2 > 102400) continue;
@@ -171,41 +171,28 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       for (let ni = 0; ni < Mmin(20, near.length) && (!ok || (sd2 <= 62500 && (vHit < 2 || !rHit))); ni++) {
         const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Mhypot(dx, dz);
         if (L < 6) continue;
-        const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0;
+        const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0, sw = SW_Y[s.c] || 0;
+        const trySub = (exs, als, arr, r1, r2, r3, ptsFn, pad, lim, slot, yOff, yaw, onOk) => {
+          for (const ex of exs) for (const al of als) {
+            const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
+            if (!farA(cx, cz, avoid, r1, bikes, r2, arr, r3)) continue;
+            const y0 = spanH(ptsFn(cx, cz), pad, lim);
+            if (y0 != null) { put(slot, cx, y0 + sw + yOff, cz, yaw); arr.push([cx, cz]); avoid.push([cx, cz]); onOk(); return 1; }
+          }
+        };
+        let nx, nz;
         for (const sd of [1, -1]) {
-          const nx = tz * sd, nz = -tx * sd;
-          if (!ok) for (const ex of O.tEx) {
-            for (const al of O.tAl) {
-              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-              if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8) || !far(totems, cx, cz, 26)) continue;
-              const y0 = spanH([[cx, cz], [cx + nx * .42, cz + nz * .42], [cx - nx * .42, cz - nz * .42]], .5, .45);
-              if (y0 != null) { put(20, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(tx, tz)); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
-            }
-            if (ok) break;
-          }
-          if (sd2 <= 62500 && s.w >= 8 && meshes[25]?.count < 200 && vHit < 2) for (const ex of O.vEx) {
-            for (const al of O.vAl) {
-              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-              if (!far(avoid, cx, cz, 5.2) || !far(bikes, cx, cz, 5) || !far(vents, cx, cz, 16)) continue;
-              const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, 1.22, .58), .45, .4);
-              if (y0 != null) { put(25, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx, -nz)); vents.push([cx, cz]); avoid.push([cx, cz]); vHit++; break; }
-            }
-            if (vHit >= 2) break;
-          }
-          if (sd2 <= 57600 && meshes[22]?.count < 200 && !rHit) for (const ex of O.rEx) {
-            for (const al of O.rAl) {
-              const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-              if (!far(avoid, cx, cz, 4.8) || !far(bikes, cx, cz, 5) || !far(racks, cx, cz, 28)) continue;
-              const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .9, .4), .42, .14);
-              if (y0 != null) { put(22, cx, y0 + (SW_Y[s.c] || 0) - .01, cz, Matan2(-nx, -nz)); racks.push([cx, cz]); avoid.push([cx, cz]); rHit = 1; break; }
-            }
-            if (rHit) break;
-          }
+          nx = tz * sd; nz = -tx * sd;
+          if (!ok) trySub(O.tEx, O.tAl, totems, 4.6, 4.8, 26, (x, z) => [[x, z], [x + nx * .42, z + nz * .42], [x - nx * .42, z - nz * .42]], .5, .45, 20, 0, Matan2(tx, tz), () => { ok = 1; });
+          if (sd2 <= 62500 && s.w >= 8 && meshes[25]?.count < 200 && vHit < 2)
+            trySub(O.vEx, O.vAl, vents, 5.2, 5, 16, (x, z) => rPts(x, z, tx, tz, nx, nz, 1.22, .58), .45, .4, 25, 0, Matan2(-nx, -nz), () => { vHit++; });
+          if (sd2 <= 57600 && meshes[22]?.count < 200 && !rHit)
+            trySub(O.rEx, O.rAl, racks, 4.8, 5, 28, (x, z) => rPts(x, z, tx, tz, nx, nz, .9, .4), .42, .14, 22, -.01, Matan2(-nx, -nz), () => { rHit = 1; });
         }
       }
       if (!ok) for (let r = 10; r <= 50 && !ok; r += 8) for (let k = 0; k < 12; k++) {
         const a = k * .5236, cx = ax + Mcos(a) * r, cz = az + Msin(a) * r;
-        if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8)) continue;
+        if (!farA(cx, cz, avoid, 4.6, bikes, 4.8)) continue;
         const y0 = spanH([[cx, cz], [cx + .4, cz], [cx - .4, cz]], .5, .45);
         if (y0 != null) { put(20, cx, y0 + .46, cz, a); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
       }
@@ -214,7 +201,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (s.c > 2 || s.w < 12 || d2((s.ax + s.bx) * .5, (s.az + s.bz) * .5, px, pz) > 62500) continue;
       const dx = s.bx - s.ax, dz = s.bz - s.az, L = Mhypot(dx, dz);
       if (L < 8) continue;
-      const tx = dx / L, tz = dz / L, nx = tz, nz = -tx;
+      const tx = dx / L, tz = dz / L, nx = tz, nz = -tx, sw = SW_Y[s.c] || 0;
       for (const [ix, iz] of [[s.ax, s.az], [s.bx, s.bz]]) {
         const id2 = d2(ix, iz, px, pz);
         if (id2 > 48400) continue;
@@ -224,15 +211,15 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         for (const s1 of [1, -1]) for (const s2 of [1, -1]) {
           if (s.w >= 14 && hit < 2 && meshes[21]?.count < 200) for (const ex of O.sEx) {
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex);
-            if (!far(shades, cx, cz, 24) || !far(avoid, cx, cz, 7) || !far(bikes, cx, cz, 6)) continue;
+            if (!farA(cx, cz, shades, 24, avoid, 7, bikes, 6)) continue;
             const y0 = spanH(SHADE_PTS.map(([u, v]) => [cx + u, cz + v]), .45, .45);
-            if (y0 != null) { put(21, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
+            if (y0 != null) { put(21, cx, y0 + sw, cz, Matan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
           }
           if (!bHit && id2 <= 44100 && meshes[26]?.count < 200) for (const ex of O.bEx) {
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex + 2.2), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex + 2.2);
-            if (!far(sboxes, cx, cz, 28) || !far(avoid, cx, cz, 4.2) || !far(bikes, cx, cz, 4.5)) continue;
+            if (!farA(cx, cz, sboxes, 28, avoid, 4.2, bikes, 4.5)) continue;
             const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .38, .3), .45, .38);
-            if (y0 != null) { put(26, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(-nx * s1, -nz * s1)); sboxes.push([cx, cz]); avoid.push([cx, cz]); bHit = 1; break; }
+            if (y0 != null) { put(26, cx, y0 + sw, cz, Matan2(-nx * s1, -nz * s1)); sboxes.push([cx, cz]); avoid.push([cx, cz]); bHit = 1; break; }
           }
         }
       }
@@ -393,7 +380,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             if (d2(qx, qz, px, pz) > 48400 || (nF - acc > 18 && acc + L - nF > 18 && ((qx + qz) & 1) && far(subXY, qx, qz, 65))) continue;
             for (const s of [1, -1]) {
               const nx = tz * s, nz = -tx * s, fx = qx + nx * (hw + .55), fz = qz + nz * (hw + .55);
-              if (!far(fences, fx, fz, 15) || !far(bikes, fx, fz, 4.5) || !far(gates, fx, fz, 6) || !far(avoid, fx, fz, 5.5)) continue;
+              if (!farA(fx, fz, fences, 15, bikes, 4.5, gates, 6, avoid, 5.5)) continue;
               const y0 = spanH([[fx, fz], [fx - tx * 1.55, fz - tz * 1.55], [fx + tx * 1.55, fz + tz * 1.55]], .38, .55);
               if (y0 != null) { put(10, fx, y0 + lift, fz, Matan2(-nx, -nz)); fences.push([fx, fz]); }
             }
@@ -402,7 +389,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             const qx = ax + tx * (nH - acc), qz = az + tz * (nH - acc);
             if (d2(qx, qz, px, pz) > 48400) continue;
             const s = (((qx * .1 + qz * .1) | 0) & 1) ? 1 : -1, nx = tz * s, nz = -tx * s, hx = qx + nx * (hw + 1.05), hz = qz + nz * (hw + 1.05);
-            if (far(hyds, hx, hz, 70) && far(bikes, hx, hz, 4.2) && far(fences, hx, hz, 2.2) && far(gates, hx, hz, 5.5) && far(avoid, hx, hz, 5.5) && !blk(hx, hz, 2) && clearR(hx, hz, .62)) {
+            if (farA(hx, hz, hyds, 70, bikes, 4.2, fences, 2.2, gates, 5.5, avoid, 5.5) && !blk(hx, hz, 2) && clearR(hx, hz, .62)) {
               put(11, hx, heightAt(hx, hz) + lift, hz, Matan2(-nx, -nz)); hyds.push([hx, hz]);
             }
           }
@@ -411,7 +398,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             if (d2(qx, qz, px, pz) > 40000) continue;
             for (const s of [1, -1]) {
               const nx = tz * s, nz = -tx * s, gx = qx + nx * (hw + 1.45), gz = qz + nz * (hw + 1.45);
-              if (!far(grates, gx, gz, 17) || !far(bikes, gx, gz, 4.5) || !far(hyds, gx, gz, 2.2) || !far(fences, gx, gz, 2.2) || !far(gates, gx, gz, 6) || !far(avoid, gx, gz, 5.5)) continue;
+              if (!farA(gx, gz, grates, 17, bikes, 4.5, hyds, 2.2, fences, 2.2, gates, 6, avoid, 5.5)) continue;
               const y0 = spanH(GR_PTS.map(([u, v]) => [gx + tx * u + nx * v, gz + tz * u + nz * v]), .34, .14, 1);
               if (y0 != null) { put(12, gx, y0 + lift, gz, Matan2(-nx, -nz)); grates.push([gx, gz]); }
             }
@@ -422,7 +409,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             const sd0 = (((qx * .1 + qz * .1 + k[0]) | 0) & 1) ? 1 : -1;
             for (const s of [sd0, -sd0]) {
               const nx = tz * s, nz = -tx * s, cx = qx + nx * (hw + k[8]), cz = qz + nz * (hw + k[8]);
-              if (!far(k[1], cx, cz, k[7]) || !far(avoid, cx, cz, 4.5) || !far(bikes, cx, cz, 4.5) || !far(fences, cx, cz, 2.2) || !far(hyds, cx, cz, 2.5) || !far(grates, cx, cz, 2.2) || !far(gates, cx, cz, 5.5)) continue;
+              if (!farA(cx, cz, k[1], k[7], avoid, 4.5, bikes, 4.5, fences, 2.2, hyds, 2.5, grates, 2.2, gates, 5.5)) continue;
               const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, k[9], k[10]), .42, k[11]);
               if (y0 != null) { put(k[0], cx, y0 + lift + k[12], cz, Matan2(-nx, -nz)); k[1].push([cx, cz]); avoid.push([cx, cz]); if (!k[13]) break; }
             }
@@ -462,6 +449,11 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
     // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56] — 아래 update 첫머리)
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
+    for (const [sl, x, z, yaw] of streams) {
+      if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
+      const r = sl == 38 ? 2.2 : sl == 41 ? .35 : sl == 42 ? .65 : sl > 42 ? (sl == 45 ? .8 : .45) : 1.4, c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
+      put(sl, x, sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25), z, yaw);
+    }
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }

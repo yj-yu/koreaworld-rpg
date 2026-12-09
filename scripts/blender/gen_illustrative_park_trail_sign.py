@@ -27,6 +27,27 @@ PLANTING = (0.62, 0.72, 0.54)
 TRAIL = (0.35, 0.45, 0.32)
 
 
+def make_rain_cap():
+    cap = bmesh.new()
+    # Symmetric pitch drains to both sides. Short vertical hems extend
+    # beyond the timber face, with the underside seated on its top rail.
+    profile = (
+        (-0.058, 1.424), (-0.058, 1.438), (0, 1.472),
+        (0.058, 1.438), (0.058, 1.424),
+    )
+    left, right = [
+        [cap.verts.new((x, y, z)) for y, z in profile]
+        for x in (-0.34, 0.34)
+    ]
+    cap.faces.new(left)
+    cap.faces.new(right[::-1])
+    for index in range(len(profile)):
+        next_index = (index + 1) % len(profile)
+        cap.faces.new((left[index], right[index], right[next_index], left[next_index]))
+    bmesh.ops.recalc_face_normals(cap, faces=cap.faces)
+    return cap
+
+
 def add_map(mesh, colors, side):
     # Mirror the graphic in world space so it reads consistently on both faces.
     def field(x0, x1, z0, z1, depth, color):
@@ -56,7 +77,7 @@ def main():
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
-    add_part(mesh, colors, make_box(0.68, 0.116, 0.044, (0, 0, 1.45)), METAL)
+    add_part(mesh, colors, make_rain_cap(), METAL)
     add_part(mesh, colors, make_box(0.628, 0.084, 0.036, (0, 0, 0.889)), TIMBER)
     add_part(mesh, colors, make_box(0.528, 0.084, 0.033, (0, 0, 1.4115)), TIMBER)
     for x in (-0.289, 0.289):

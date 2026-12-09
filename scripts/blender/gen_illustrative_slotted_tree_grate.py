@@ -21,18 +21,22 @@ from gen_seoul_street_furniture import (
 FILENAME = "seoul-tree-grate-illustrative-slotted.glb"
 PANEL_TOP = -0.008
 PANEL_BOTTOM = PANEL_TOP - 0.020
+SLOT_BEVEL = 0.003
 SOIL_TOP = PANEL_TOP - 0.050
 SEAT_HALF = 0.575
 GRANITE = (0.66, 0.67, 0.65)
-GRANITE_BEVEL_BASE = (0.38, 0.39, 0.37)
+GRANITE_BEVEL_BASE = (0.24, 0.25, 0.23)
+FRAME_BEVEL = 0.016
+PAVING_BEVEL = 0.009
 GRANITE_SEAT = (0.44, 0.44, 0.41)
 IRON = (0.28, 0.30, 0.32)
+IRON_BEVEL = (0.26, 0.28, 0.30)
 IRON_WALL = (0.18, 0.19, 0.20)
 SOIL = (0.24, 0.19, 0.14)
 
 
 def add_panel(mesh, colors, rotate):
-    """Build one perforated casting with a shared top grid and vertical slot walls."""
+    """Build a perforated casting with eased slot mouths and straight throats."""
     # Leave a 6 mm joint where each panel meets its rotated neighbor.
     slot_centers = (-0.525, -0.393, -0.261, -0.129, 0.003, 0.135)
     half_slot = 0.012
@@ -41,11 +45,16 @@ def add_panel(mesh, colors, rotate):
         xs.extend((center - half_slot, center + half_slot))
     xs.append(0.222)
     ys = (0.228, 0.269, 0.561, 0.603)
+    # Widen only the mouths. The original grid coordinates define the throats.
+    top_xs = [xs[0], *(x + (-SLOT_BEVEL if i % 2 == 0 else SLOT_BEVEL)
+                       for i, x in enumerate(xs[1:-1])), xs[-1]]
+    top_ys = (ys[0], ys[1] - SLOT_BEVEL, ys[2] + SLOT_BEVEL, ys[3])
 
     top_vertices = {}
+    throat_vertices = {}
     bottom_vertices = {}
-    for i, x in enumerate(xs):
-        for j, y in enumerate(ys):
+    for i, x in enumerate(top_xs):
+        for j, y in enumerate(top_ys):
             top = mesh.verts.new((*rotate(x, y), PANEL_TOP))
             top_vertices[i, j] = top
             colors[top] = IRON
@@ -63,13 +72,28 @@ def add_panel(mesh, colors, rotate):
         for start, end, neighbor in zip(corners, (*corners[1:], corners[0]), neighbors):
             if neighbor in filled:
                 continue
+            # A missing cell inside the grid is a slot. The outside rim stays square.
+            slot_edge = neighbor[1] == 1 and 0 <= neighbor[0] < len(xs) - 1
             for corner in (start, end):
+                col, row = corner
+                if slot_edge:
+                    x, y = rotate(xs[col], ys[row])
+                    if corner not in throat_vertices:
+                        throat = mesh.verts.new((x, y, PANEL_TOP - SLOT_BEVEL))
+                        throat_vertices[corner] = throat
+                        colors[throat] = IRON_BEVEL
+                else:
+                    x, y = rotate(top_xs[col], top_ys[row])
                 if corner not in bottom_vertices:
-                    x, y = rotate(xs[corner[0]], ys[corner[1]])
                     bottom = mesh.verts.new((x, y, PANEL_BOTTOM))
                     bottom_vertices[corner] = bottom
                     colors[bottom] = IRON_WALL
-            mesh.faces.new((top_vertices[end], top_vertices[start],
+            upper = top_vertices
+            if slot_edge:
+                mesh.faces.new((top_vertices[end], top_vertices[start],
+                                throat_vertices[start], throat_vertices[end]))
+                upper = throat_vertices
+            mesh.faces.new((upper[end], upper[start],
                             bottom_vertices[start], bottom_vertices[end]))
 
 
@@ -77,7 +101,13 @@ def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
     outer_half, inner_half = 0.72, 0.61
-    curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, 0.016)
+    curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, FRAME_BEVEL)
+    # Narrow the outside chamfer while retaining the wider inner chamfer
+    # above the cast panels.
+    outer_top = outer_half - FRAME_BEVEL
+    for vertex in curb.verts:
+        if abs(abs(vertex.co.x) - outer_top) < 1e-6 and abs(vertex.co.z) < 1e-6:
+            vertex.co.xy *= (outer_half - PAVING_BEVEL) / outer_top
     # Continue the inside face into a stone seat. The seat catches the solid
     # cast rim while stopping short of the slot ends (0.561 m from the center).
     inner_corners = {

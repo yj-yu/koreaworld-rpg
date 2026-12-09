@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +58,62 @@ def cabinet(mesh, colors):
         colors[mesh.verts[i]] = color
 
 
+def rain_cap():
+    """Extrude the pitched cap and its folded front drip lip as one piece."""
+    profile = (
+        (-0.084, 0.009), (0.084, 0.009), (0.084, -0.009),
+        (-0.079, -0.009), (-0.079, -0.021), (-0.084, -0.021),
+    )
+    pitch = Matrix.Rotation(math.radians(5), 3, 'X')
+    cap = bmesh.new()
+    ends = []
+    for x in (-0.147, 0.147):
+        end = []
+        for y, z in profile:
+            vertex = pitch @ Vector((x, y, z))
+            vertex.y -= 0.017
+            vertex.z += 1.200
+            end.append(cap.verts.new(vertex))
+        ends.append(end)
+        cap.faces.new(end)
+    left, right = ends
+    for index in range(len(profile)):
+        previous = index - 1
+        cap.faces.new((left[previous], left[index], right[index], right[previous]))
+    bmesh.ops.recalc_face_normals(cap, faces=list(cap.faces))
+    return cap
+
+
+def add_refill_lock(mesh, colors):
+    """Seat a chamfered lock bezel with a recessed, dark keyway in the door."""
+    lock = bmesh.new()
+    keyway = ((0.004, 0), (0.004, 0.001), (0, 0.001), (-0.004, 0.001),
+              (-0.004, 0), (-0.004, -0.001), (0, -0.001), (0.004, -0.001))
+    circle = [(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)) for i in range(8)]
+    profiles = (
+        (-0.083, [(0.011 * x, 0.011 * z) for x, z in circle]),
+        (-0.086, [(0.011 * x, 0.011 * z) for x, z in circle]),
+        (-0.088, [(0.009 * x, 0.009 * z) for x, z in circle]),
+        (-0.088, keyway),
+        (-0.085, keyway),
+    )
+    rings = [[lock.verts.new((x, y, 0.947 + z)) for x, z in profile]
+             for y, profile in profiles]
+    lock.faces.new(rings[0])
+    lock.faces.new(rings[-1])
+    for outer, inner in zip(rings, rings[1:]):
+        for i, following in enumerate((1, 2, 3, 4, 5, 6, 7, 0)):
+            lock.faces.new((outer[i], outer[following], inner[following], inner[i]))
+    bmesh.ops.recalc_face_normals(lock, faces=list(lock.faces))
+
+    # Keep the outer face silver and shade the keyway into the bezel.
+    first_vertex = len(mesh.verts)
+    add_part(mesh, colors, lock, (0.68, 0.70, 0.69))
+    mesh.verts.ensure_lookup_table()
+    for i in range(first_vertex + 4 * len(keyway), len(mesh.verts)):
+        colors[mesh.verts[i]] = (0.09, 0.10, 0.10)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -71,9 +127,8 @@ def main():
             add_part(mesh, colors, head, (0.51, 0.53, 0.50))
 
     cabinet(mesh, colors)
-    # Pitch the rain cap down toward the front.
-    pitch = Matrix.Rotation(math.radians(5), 3, 'X')
-    add_part(mesh, colors, make_box(0.294, 0.168, 0.018, (0, -0.017, 1.200), pitch), GREEN)
+    add_part(mesh, colors, rain_cap(), GREEN)
+    add_refill_lock(mesh, colors)
 
     tab = Matrix.Rotation(math.radians(-14), 3, 'X')
     add_part(mesh, colors, make_box(0.056, 0.003, 0.042, (0.009, -0.076, 1.005), tab),

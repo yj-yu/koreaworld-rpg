@@ -18,13 +18,14 @@ FILENAME = "seoul-facade-downspout-illustrative.glb"
 PIPE = (0.32, 0.35, 0.36)
 BAND = (0.25, 0.28, 0.29)
 FASTENER = (0.41, 0.43, 0.43)
+PIPE_CHAMFER = 0.005
 
 
-def rectangular_tube(sections, half_width, half_depth, thickness):
+def rectangular_tube(sections, half_width, half_depth, thickness, *, chamfer=0.0):
     """Build a hollow shell from rings with optional profile expansion in meters."""
     mesh = bmesh.new()
 
-    def make_rings(width, depth):
+    def make_rings(width, depth, corner):
         rings = []
         for offset, elevation, angle_degrees, *profile in sections:
             expansion = profile[0] if profile else 0
@@ -32,22 +33,31 @@ def rectangular_tube(sections, half_width, half_depth, thickness):
             ring_depth = depth + expansion
             # Stretch the miter section to preserve the bore through the bend.
             angle = math.radians(angle_degrees)
-            miter_depth = ring_depth / math.cos(angle) if angle_degrees == 22.5 else ring_depth
+            stretch = 1 / math.cos(angle) if angle_degrees == 22.5 else 1
+            w, d = ring_width, ring_depth
+            if corner:
+                outline = ((-w + corner, -d), (w - corner, -d),
+                           (w, -d + corner), (w, d - corner),
+                           (w - corner, d), (-w + corner, d),
+                           (-w, d - corner), (-w, -d + corner))
+            else:
+                outline = ((-w, -d), (w, -d), (w, d), (-w, d))
             rings.append([
-                mesh.verts.new((x, -offset + d * math.cos(angle),
-                                elevation - d * math.sin(angle)))
-                for x, d in ((-ring_width, -miter_depth), (ring_width, -miter_depth),
-                             (ring_width, miter_depth), (-ring_width, miter_depth))
+                mesh.verts.new((x, -offset + depth_pos * stretch * math.cos(angle),
+                                elevation - depth_pos * stretch * math.sin(angle)))
+                for x, depth_pos in outline
             ])
         return rings
 
     def bridge(first, second):
-        for i in range(4):
-            j = (i + 1) % 4
+        for i in range(len(first)):
+            j = (i + 1) % len(first)
             mesh.faces.new((first[i], first[j], second[j], second[i]))
 
-    outside = make_rings(half_width, half_depth)
-    bore = make_rings(half_width - thickness, half_depth - thickness)
+    # Offset the diagonal by the same wall thickness as the four flat faces.
+    inner_corner = chamfer - thickness * (2 - math.sqrt(2)) if chamfer else 0
+    outside = make_rings(half_width, half_depth, chamfer)
+    bore = make_rings(half_width - thickness, half_depth - thickness, inner_corner)
     for rings in (outside, bore):
         for first, second in zip(rings, rings[1:]):
             bridge(first, second)
@@ -67,18 +77,21 @@ def main():
     add_part(mesh, colors, rectangular_tube(
         [(0.065, 2.50, 0), (0.065, 0.468, 0), (0.065, 0.461, 0, -0.004),
          (0.065, 0.425, 0, -0.004)],
-        half_width=0.047, half_depth=0.040, thickness=0.003), PIPE)
+        half_width=0.047, half_depth=0.040, thickness=0.003, chamfer=PIPE_CHAMFER), PIPE)
     # The bottom leg descends and projects 135 mm from the bend at 45 degrees.
     add_part(mesh, colors, rectangular_tube(
         [(0.065, 0.465, 0, 0.003), (0.065, 0.453, 0, 0.003),
          (0.065, 0.443, 0), (0.065, 0.285, 22.5), (0.200, 0.150, 45)],
-        half_width=0.047, half_depth=0.040, thickness=0.003), PIPE)
+        half_width=0.047, half_depth=0.040, thickness=0.003, chamfer=PIPE_CHAMFER), PIPE)
 
     wall_normal = Matrix.Rotation(math.pi / 2, 3, 'X')
     for height in (0.61, 1.48, 2.35):
+        # Form the strap around the clipped pipe corners. The bore overlaps
+        # the pipe slightly so the band seats without a visible corner gap.
         add_part(mesh, colors, rectangular_tube(
             [(0.065, height + 0.014, 0), (0.065, height - 0.014, 0)],
-            half_width=0.051, half_depth=0.044, thickness=0.005), BAND)
+            half_width=0.051, half_depth=0.044, thickness=0.005,
+            chamfer=0.009), BAND)
         # The plate sits flush to the wall. Its ears expose the anchor heads
         # beside the collar, and the bridge seats into the back of the collar.
         add_part(mesh, colors, make_box(0.148, 0.005, 0.030, (0, -0.0025, height)), BAND)

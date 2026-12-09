@@ -17,36 +17,34 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
-SIDES = 16
+SIDES = 20
 SLEEVE = (0.24, 0.25, 0.26)
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 UPPER_BAND_SHOULDER = 0.724
-SCUFF_HEIGHT = 0.155
-SCUFF_LIGHTENING = {0: 0.068, 1: 0.040, 2: 0.012, SIDES - 1: 0.022}
+SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
+CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
 
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
 # visibility band. The upper rings approximate an elliptical crown, tangent
-# to the sleeve and to the flat top. The last ring keeps the cap center flat.
+# to the sleeve and to the flat top.
 PROFILE = (
     (-0.30, 0.066, COLLAR),
-    # A short socket wall stands clear of grade, with a chamfer above it.
+    # Roll the exposed socket shoulder into the taper above the short wall.
     (0.0, 0.092, COLLAR),
-    (0.008, 0.092, COLLAR),
-    (0.016, 0.088, COLLAR),
+    (SOCKET_SHOULDER_HEIGHTS[0], 0.092, COLLAR),
+    (SOCKET_SHOULDER_HEIGHTS[1], 0.091, COLLAR),
+    (SOCKET_SHOULDER_HEIGHTS[2], 0.087, COLLAR),
     # A shallow annular seam separates the sleeve from its flared socket.
     # The seam stays above grade so the pavement cannot hide it.
     (0.034, 0.078, COLLAR),
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
     (0.047, 0.083, SLEEVE),
-    # Coplanar sleeve rings keep one low contact scuff localized in height.
-    (0.120, 0.083, SLEEVE),
-    (SCUFF_HEIGHT, 0.083, SLEEVE),
-    (0.208, 0.083, SLEEVE),
+    # Keep the molded sleeve uniform between the socket and the upper seam.
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
     (0.565, 0.083, SLEEVE),
@@ -65,6 +63,13 @@ PROFILE = (
     (0.847, 0.064, SLEEVE),
     (0.850, 0.052, SLEEVE),
     (0.850, 0.045, SLEEVE),
+    # An illustrative molding groove catches light inside the crown edge.
+    # Keep it shallow with sloped sides and a flat center.
+    (0.850, CROWN_GROOVE_LIP_RADII[0], SLEEVE),
+    (0.848, 0.036, SLEEVE),
+    (0.848, 0.034, SLEEVE),
+    (0.850, CROWN_GROOVE_LIP_RADII[1], SLEEVE),
+    (0.850, 0.030, SLEEVE),
 )
 
 
@@ -79,9 +84,8 @@ def main():
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
-        for i, vertex in enumerate(ring):
-            lighten = SCUFF_LIGHTENING.get(i, 0.0) if height == SCUFF_HEIGHT else 0.0
-            sleeve_colors[vertex] = (*(channel + lighten for channel in color), 1.0)
+        for vertex in ring:
+            sleeve_colors[vertex] = (*color, 1.0)
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
@@ -99,12 +103,16 @@ def main():
         for loop in face.loops:
             loop[colors] = (*BAND, 1.0) if face.material_index else sleeve_colors[loop.vert]
 
-    # Keep the groove and collar shoulders crisp without faceting the sleeve.
+    # Keep the molded seams crisp without breaking the socket shoulder highlight.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
-    for (height, _, _), ring in zip(PROFILE, rings):
-        if 0.047 < height < 0.565:
-            continue  # Continuous sleeve normals across the color-only rings.
-        if not 0.0 <= height <= UPPER_BAND_SHOULDER:
+    for (height, radius, _), ring in zip(PROFILE, rings):
+        sleeve_seam = (
+            0.0 <= height <= UPPER_BAND_SHOULDER
+            and height not in SOCKET_SHOULDER_HEIGHTS
+        )
+        # Stop the groove wall normals from spilling onto the flat crown.
+        groove_lip = radius in CROWN_GROOVE_LIP_RADII
+        if not (sleeve_seam or groove_lip):
             continue
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False

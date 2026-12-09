@@ -5,26 +5,29 @@ import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import './avatar.css';
 
-const AM = await fetch('data/avatar-meta.json').then(r => {
-  if (!r.ok) throw new Error('avatar-meta.json HTTP ' + r.status);
-  return r.json();
-});
-
-const [STORAGE_KEY, SKIN_PREF_KEY, ASSET_DIR, MANIFEST_PATH] = AM.keys;
-const { parts: PARTS, colors: COLORS, colorOfPart: COLOR_OF_PART } = AM;
+let AM, amP, STORAGE_KEY, SKIN_PREF_KEY, ASSET_DIR, MANIFEST_PATH, PARTS, COLORS, COLOR_OF_PART, PROP_RULES, FACE_GEO;
 const { max: Mmax, min: Mmin, abs: Mabs, hypot: Mhypot, floor: Mfloor, round: Mround, random: Mrand, sin: Msin, cos: Mcos, PI } = Math;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4(), midOf = s => s.l.clone().add(s.r).multiplyScalar(0.5);
 
 let UI = { slotLabel: {}, colorLabel: {}, swatch: {}, lockLegs: new Set(), hairTargets: new Set(), hairStyles: [], faces: [], brows: [], mouths: [], cheeks: [], eyeCfg: {} };
 export const setAvatarUi = u => { if (u) UI = { ...UI, ...u, lockLegs: new Set(u.lockLegs || []), hairTargets: new Set(u.hairTargets || []) }; };
 
-const PROP_RULES = AM.propRules.map(([re, x, y, z]) => [new RegExp(re), V3(x, y, z)]);
 const isSkinMat = n => /^skin/i.test(n || '');
 const isEyeMat = n => /^(eye|eyes|brown)$/i.test(n || '');
 const isFaceMat = n => /^(eye|eyes|eyebrows|brown)$/i.test(n || '');
 const isHairMat = n => /hair|moustache/i.test(n || '');
 const GEO_C = { B: THREE.BoxGeometry, C: THREE.CircleGeometry, T: THREE.TorusGeometry, S: THREE.SphereGeometry };
-const FACE_GEO = Object.fromEntries(Object.entries(AM.faceGeo).map(([k, [c, ...a]]) => [k, new GEO_C[c](...a)]));
+export const loadAvatarMeta = () => (amP ||= fetch('data/avatar-meta.json').then(r => {
+  if (!r.ok) throw new Error('avatar-meta.json HTTP ' + r.status);
+  return r.json();
+}).then(d => {
+  AM = d;
+  [STORAGE_KEY, SKIN_PREF_KEY, ASSET_DIR, MANIFEST_PATH] = AM.keys;
+  ({ parts: PARTS, colors: COLORS, colorOfPart: COLOR_OF_PART } = AM);
+  PROP_RULES = AM.propRules.map(([re, x, y, z]) => [new RegExp(re), V3(x, y, z)]);
+  FACE_GEO = Object.fromEntries(Object.entries(AM.faceGeo).map(([k, [c, ...a]]) => [k, new GEO_C[c](...a)]));
+  return d;
+}));
 
 const faceSharedMat = new THREE.MeshLambertMaterial({
   vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24, side: THREE.DoubleSide,

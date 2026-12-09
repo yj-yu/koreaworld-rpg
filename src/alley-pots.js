@@ -53,7 +53,7 @@ function buildPotGeometry() {
   const clay = [0.55, 0.24, 0.12], leaf = [0.16, 0.36, 0.1], leaf2 = [0.24, 0.42, 0.12];
   [[-0.9, 0.17, 0.3], [-0.5, 0.13, 0.24], [-0.15, 0.15, 0.28]].forEach(([x, r, h], k) => {
     add(new THREE.CylinderGeometry(r, r * 0.75, h, 6, 1, true), x, h / 2, 0, clay);              // 화분
-    add(new THREE.IcosahedronGeometry(r * 1.2), x, h + r, 0, k % 2 ? leaf2 : leaf);                // 잎 덩어리
+    add(new THREE.SphereGeometry(r * 1.2, 6, 4), x, h + r, 0, k % 2 ? leaf2 : leaf);                // 잎 덩어리
   });
   add(new THREE.BoxGeometry(0.6, 0.28, 0.38), 0.4, 0.14, 0, [0.86, 0.86, 0.84]);                  // 스티로폼 상자
   add(new THREE.BoxGeometry(0.54, 0.12, 0.32), 0.4, 0.32, 0, leaf2);                               // 상추·고추 이랑

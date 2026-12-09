@@ -30,7 +30,7 @@ def material(name, rgb, roughness, metallic):
     return mat
 
 
-def add_profile(mesh, profile, material_index, front, smooth=False):
+def add_profile(mesh, profile, material_index, front, flat_center=False):
     """Revolve radius and Blender Y pairs around the horizontal mirror axis."""
     rings = []
     for radius, y in profile:
@@ -44,14 +44,14 @@ def add_profile(mesh, profile, material_index, front, smooth=False):
     # The first ring is a disk. Each following ring extends its radial profile.
     face = mesh.faces.new(rings[0] if front else rings[0][::-1])
     face.material_index = material_index
-    face.smooth = smooth
+    face.smooth = not flat_center
     for inner, outer in zip(rings, rings[1:]):
         for i in range(SEGMENTS):
             j = (i + 1) % SEGMENTS
             corners = (inner[i], outer[i], outer[j], inner[j])
             face = mesh.faces.new(corners if front else corners[::-1])
             face.material_index = material_index
-            face.smooth = smooth
+            face.smooth = True
 
 
 def main():
@@ -68,13 +68,14 @@ def main():
             mesh.faces.new([vertices[vertex] for vertex in face.verts])
         part.free()
 
-    # Rounded rear shell and rolled lip. The lip covers the insert's outer edge.
+    # Smooth the molded shell and rolled lip while keeping the mounting pad flat.
+    # The lip covers the insert's outer edge.
     add_profile(mesh, ((.07, -.080), (.29, -.101), (.323, -.120),
                        (.330, -.138), (.326, -.165), (.309, -.174),
-                       (.297, -.164)), 1, front=False)
+                       (.297, -.164)), 1, front=False, flat_center=True)
     # Convex face with 52 mm rise from the outer edge to the central disk.
     add_profile(mesh, ((.045, -.218), (.117, -.212), (.183, -.201),
-                       (.245, -.185), (.299, -.166)), 2, front=True, smooth=True)
+                       (.245, -.185), (.299, -.166)), 2, front=True)
 
     data = bpy.data.meshes.new("Alley Mirror")
     mesh.to_mesh(data)

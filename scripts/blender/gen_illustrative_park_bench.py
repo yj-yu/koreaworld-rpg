@@ -23,6 +23,7 @@ WOOD = (
 )
 COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
+FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
 
@@ -57,6 +58,14 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
     bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
     add_part(mesh, colors, head, FASTENER)
 
+    # Align the rear cap nut with the front head. The post's rear face
+    # is about 49 mm behind the slat center along this axis.
+    rear_center = Vector(slat_center) + rotation @ Vector((x, 0.0515, 0))
+    rear_orientation = rotation @ Matrix.Rotation(-math.pi / 2, 3, 'X')
+    nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
+                   rot=rear_orientation, cap_bot=False)
+    add_part(mesh, colors, nut, ANCHOR_HEAD)
+
 
 def main():
     clear_scene()
@@ -64,7 +73,19 @@ def main():
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
-            add_part(mesh, colors, make_box(0.085, 0.090, 0.012, (x, y, 0.006)), FOOT_PLATE)
+            plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
+            # Ease the exposed rim while retaining the full flat ground contact.
+            top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
+            bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
+            first_plate_vertex = len(mesh.verts)
+            add_part(mesh, colors, plate, FOOT_PLATE)
+            # Darken the pavement-facing edge. Vertex colors interpolate up
+            # the sidewall to the clean chamfer without adding a material.
+            mesh.verts.ensure_lookup_table()
+            for index in range(first_plate_vertex, len(mesh.verts)):
+                vertex = mesh.verts[index]
+                if vertex.co.z < 0.0001:
+                    colors[vertex] = FOOT_PLATE_AT_GRADE
             # Seat the two hex heads into the plate, clear of the leg tube.
             for offset in (-0.032, 0.032):
                 head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),
@@ -86,9 +107,15 @@ def main():
     seat_center_z = 0.446
     seat_thickness = 0.033
     seat_surface_z = seat_center_z + seat_thickness / 2
-    for y, head_y, color in zip((-0.183, -0.061, 0.061, 0.183),
-                                (-0.206, -0.061, 0.061, 0.183), WOOD):
-        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color)
+    seat_boards = (
+        (-0.183, -0.206, 0.010),  # Ease the board that meets the sitter's legs.
+        (-0.061, -0.061, 0.004),
+        (0.061, 0.061, 0.004),
+        (0.183, 0.183, 0.004),
+    )
+    for (y, head_y, chamfer), color in zip(seat_boards, WOOD):
+        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color,
+                 chamfer=chamfer)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
@@ -104,7 +131,8 @@ def main():
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.67, metallic=0.0,
+    # A shared satin finish for sealed timber and coated hardware keeps one primitive.
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.55, metallic=0.0,
                         illustrative=True)
 
 
