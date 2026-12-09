@@ -25,6 +25,8 @@ const fileGroups = [
   ['seoul-facade-downspout-illustrative', 'seoul-alley-service-box-illustrative', 'seoul-alley-conduit-illustrative', 'seoul-hose-bib-illustrative', 'seoul-hose-reel-illustrative'],
   ['seoul-parking-hoop-illustrative', 'seoul-parking-corner-guard-illustrative', 'seoul-wheel-stop-illustrative', 'seoul-utility-cover-illustrative'],
   ['seoul-stream-path-light-illustrative', 'seoul-trail-rope-barrier-illustrative', 'park-scoreboard-illustrative'],
+  ['seoul-onggi-illustrative', 'seoul-eave-rain-chain-illustrative', 'seoul-rainwater-hopper-illustrative', 'seoul-splash-block-illustrative', 'seoul-wall-weep-illustrative', 'seoul-dock-bumper-illustrative'],
+  ['seoul-curb-inlet-illustrative', 'seoul-curb-ramp-illustrative', 'seoul-trench-drain-illustrative', 'seoul-tactile-warning-tile-illustrative', 'seoul-tactile-directional-tile-illustrative', 'seoul-stream-stepping-stone-illustrative'],
 ];
 const propCatalog = JSON.parse(await readFile(new URL('../public/data/rooftop-props-meta.json', import.meta.url), 'utf8'));
 const names = propCatalog.files;
