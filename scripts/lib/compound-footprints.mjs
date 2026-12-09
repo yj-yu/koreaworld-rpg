@@ -2,6 +2,7 @@ import { polygonArea } from '../../src/footprint-metrics.js';
 import { clip } from './arch-instance-safety.mjs';
 
 // Canonical outlines use local X and Z. The rectangles partition the outline.
+export const COMPOUND_FIRST_ID = 39;
 export const compoundModels = [
   ...[0.35, 0.5, 0.65, 0.75].map(t => ({
     form: 'L',
@@ -13,8 +14,15 @@ export const compoundModels = [
     outline: [[0, 0], [1, 0], [1, 1], [0.78, 1], [0.78, t], [0.22, t], [0.22, 1], [0, 1]],
     rectangles: [[0, 1, 0, t], [0, 0.22, t, 1], [0.78, 1, t, 1]],
   })),
+  // [ARCH-COV2b] 미커버 오목 저층 주거의 최적 ㄱ자 비율 분포(아래 막대 두께 a, 왼쪽 막대 두께 b): 모서리만 조금 빠진
+  // 사각형(a = b = 0.82)과 두 막대 두께가 다른 ㄱ자. 거울상은 (a, b)와 (b, a) 쌍으로 덮는다. ID 39~46 뒤에 붙여 기존 ID 유지.
+  ...[[0.82, 0.82], [0.82, 0.5], [0.5, 0.82], [0.82, 0.65], [0.65, 0.82], [0.7, 0.42], [0.42, 0.7], [0.82, 0.38], [0.38, 0.82]].map(([a, b]) => ({
+    form: 'L',
+    outline: [[0, 0], [1, 0], [1, a], [b, a], [b, 1], [0, 1]],
+    rectangles: [[0, 1, 0, a], [0, b, a, 1]],
+  })),
 ].map((model, index) => ({
-  ...model, id: 39 + index,
+  ...model, id: COMPOUND_FIRST_ID + index,
   outline: model.outline.map(([x, z]) => [x - 0.5, z - 0.5]),
   area: model.rectangles.reduce((sum, [x0, x1, z0, z1]) => sum + (x1 - x0) * (z1 - z0), 0),
 }));
@@ -60,3 +68,5 @@ export function fitCompound(row, minIoU = 0.85) {
   }
   return best;
 }
+
+export const COMPOUND_LAST_ID = compoundModels.at(-1).id;
