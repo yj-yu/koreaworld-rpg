@@ -825,47 +825,54 @@ export function dreamForestElevatorY(el, z) {
 
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
-const BUILDERS = {
-  'sungnyemun': () => import('./heroes/hanyang-gates.js').then(m => m.buildSungnyemun),
-  'heunginjimun': () => import('./heroes/hanyang-gates.js').then(m => m.buildHeunginjimun),
-  'dokripmun': () => import('./heroes/dokripmun.js').then(m => m.buildDokripmun),
-  'cgp-gate': () => import('./heroes/cgp-gate.js').then(m => m.buildCgpGate),
-  'daehanmun': () => import('./heroes/daehanmun.js').then(m => m.buildDaehanmun),
-  'seokjojeon': () => import('./heroes/seokjojeon.js').then(m => m.buildSeokjojeon),
-  'myeongdong-cathedral': () => import('./heroes/myeongdong-cathedral.js').then(m => m.buildMyeongdongCathedral),
-  'hyperion': () => import('./heroes/hyperion.js').then(m => m.buildHyperion),
-  'seoul-forest': () => import('./heroes/seoul-forest.js').then(m => m.buildSeoulForest),
-  'peace-gate': () => import('./heroes/peace-gate.js').then(m => m.buildPeaceGate),
-  'botanic-greenhouse': () => import('./heroes/botanic-greenhouse.js').then(m => m.buildBotanicGreenhouse),
-  'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
-  'national-museum': () => import('./heroes/national-museum.js').then(m => m.buildNationalMuseum),
-  'bosingak': () => import('./heroes/bosingak.js').then(m => m.buildBosingak),
-  'war-memorial': () => import('./heroes/war-memorial.js').then(m => m.buildWarMemorial),
-  'changdeokgung-donhwamun': () => import('./heroes/changdeokgung.js').then(m => m.buildDonhwamun),
-  'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
-  'kspo-dome': () => import('./heroes/kspo-dome.js').then(m => m.buildKspoDome),
-  'nodeul-island': () => import('./heroes/nodeul-island.js').then(m => m.buildNodeulIsland),
-  'dmc-mbc': () => import('./heroes/dmc-mbc.js').then(m => m.buildDmcMbc),
-  'tower-palace': () => import('./heroes/tower-palace.js').then(m => m.buildTowerPalace),
-  'seongsu-towers': () => import('./heroes/seongsu-towers.js').then(m => m.buildSeongsuTowers),
-  'eunpyeong-hanok': () => import('./heroes/eunpyeong-hanok.js').then(m => m.buildEunpyeongHanok),
-  'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
-  'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
-  '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
-  'ifc-parc1': () => import('./heroes/ifc-parc1.js').then(m => m.buildIfc),
-  'parc1': () => import('./heroes/parc1.js').then(m => m.buildParc1),
-  'gwanghwamun': () => import('./heroes/gwanghwamun.js').then(m => m.buildGwanghwamun),
-  'ddp': () => import('./heroes/ddp.js').then(m => m.buildDdp),
-  'seoul-station': () => import('./heroes/seoul-station.js').then(m => m.buildSeoulStation),
-  'assembly': () => import('./heroes/assembly.js').then(m => m.buildAssembly),
-  'city-hall': () => import('./heroes/city-hall.js').then(m => m.buildCityHall),
-  'sac': () => import('./heroes/sac.js').then(m => m.buildSac),
-  'coex': () => import('./heroes/coex.js').then(m => m.buildCoex),
-  'jamsil-stadium': () => import('./heroes/jamsil-stadium.js').then(m => m.buildJamsilStadium),
-  'sebit': () => import('./heroes/sebit.js').then(m => m.buildSebit),
-  'worldcup': () => import('./heroes/worldcup.js').then(m => m.buildWorldCup),
-  'cheongwadae': () => import('./heroes/cheongwadae.js').then(m => m.buildCheongwadae),
-  'gocheok-dome': () => import('./heroes/gocheok-dome.js').then(m => m.buildGocheokDome),
+const loadCityHall = () => import('./hero-regions/hero-city-hall.js');
+const loadJongno = () => import('./hero-regions/hero-jongno.js');
+const loadNamsan = () => import('./hero-regions/hero-namsan.js');
+const loadCentralHan = () => import('./hero-regions/hero-central-han.js');
+const loadSoutheast = () => import('./hero-regions/hero-southeast.js');
+const loadWest = () => import('./hero-regions/hero-west.js');
+const loadNortheast = () => import('./hero-regions/hero-northeast.js');
+const HERO_REGIONS = {
+  'city-hall': loadCityHall,
+  'gwanghwamun': loadCityHall,
+  'seokjojeon': loadCityHall,
+  'daehanmun': loadCityHall,
+  'cheongwadae': loadCityHall,
+  'changdeokgung-donhwamun': loadJongno,
+  'changdeokgung': loadJongno,
+  'bosingak': loadJongno,
+  'ddp': loadJongno,
+  'cgp-gate': loadJongno,
+  'myeongdong-cathedral': loadNamsan,
+  'namsan-tower': loadNamsan,
+  'seoul-station': loadNamsan,
+  'sungnyemun': loadNamsan,
+  'heunginjimun': loadNamsan,
+  'national-museum': loadCentralHan,
+  'war-memorial': loadCentralHan,
+  'nodeul-island': loadCentralHan,
+  '63-building': loadCentralHan,
+  'assembly': loadCentralHan,
+  'parc1': loadCentralHan,
+  'ifc-parc1': loadCentralHan,
+  'peace-gate': loadSoutheast,
+  'kspo-dome': loadSoutheast,
+  'lotte-tower': loadSoutheast,
+  'jamsil-stadium': loadSoutheast,
+  'coex': loadSoutheast,
+  'sac': loadSoutheast,
+  'tower-palace': loadSoutheast,
+  'sebit': loadSoutheast,
+  'dmc-mbc': loadWest,
+  'worldcup': loadWest,
+  'dokripmun': loadCityHall,
+  'eunpyeong-hanok': loadWest,
+  'hyperion': loadWest,
+  'gocheok-dome': loadWest,
+  'botanic-greenhouse': loadWest,
+  'dream-forest-tower': loadNortheast,
+  'seoul-forest': loadNortheast,
+  'seongsu-towers': loadNortheast,
 };
 
 // 원거리(2.4km~24km) 서울 스카이라인 전용 1-Draw-Call 경량 실루엣 빌더
@@ -1282,8 +1289,8 @@ export function createLandmarkManager({
   const footprints = [];
 
   for (const meta of SEOUL_TOP15_META) {
-    const builder = BUILDERS[meta.id];
-    if (!builder && !meta.glb) continue;
+    const loadRegion = HERO_REGIONS[meta.id];
+    if (!loadRegion && !meta.glb) continue;
     const x = toX(meta.lon);
     const z = toZ(meta.lat);
     const demY = LANDMARK_DEM_Y[meta.id] ?? 24;
@@ -1317,7 +1324,7 @@ export function createLandmarkManager({
       nearGroup,
       farMesh,
       heritageMaterial: heritageById[meta.id] ?? mats.heritage,
-      loader: builder,
+      loadRegion,
       nearLoaded: false,
       nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지 — 지연 로딩 검증용)
       nearPromise: null,
@@ -1401,10 +1408,10 @@ export function createLandmarkManager({
           e.nearLoaded = e.nearFetched = true;
           return e;
         })
-        : e.loader().then(builder => {
+        : e.loadRegion().then(builders => {
           if (disposed || gen !== e.nearGen) return e;
           const asm = new LandmarkAssembler();
-          builder(asm);
+          builders[e.id](asm);
           const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
           for (const mesh of [...built.children]) e.nearGroup.add(mesh);
           if (e.id === 'peace-gate') {

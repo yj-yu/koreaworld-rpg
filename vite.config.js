@@ -36,6 +36,10 @@ const OUTPUT_COMMENTS = { legal: true, annotation: false, jsdoc: false };
 
 export default {
   base: './',
+  resolve: {
+    // Roll down the original ESM modules so unused Three.js exports can be removed individually.
+    alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
+  },
   plugins: [splitR2AssetsPlugin(), glslMinifyPlugin()],
   build: {
     target: 'es2022',

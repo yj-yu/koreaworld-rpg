@@ -230,7 +230,7 @@ const ensureAvatar = once(() => getLazy().then(async ({ createAvatarManager, set
   setAvatarUi(worldStatic.avatarUi);
   return (avatarReal = createAvatarManager({ st, camera, coll, skins, getPerson: () => person, setSkinMode, setMode: m => setMode(m), assetUrl, onToast: toast }));
 }));
-const ensureTraffic = once(() => import('./traffic/index.js').then(async ({ createTrafficManager, createStreetlights, createBusStops, setFleetSpecs, loadTrafficPack }) => {
+const ensureTraffic = once(() => getLazy().then(async ({ createTrafficManager, createStreetlights, createBusStops, setFleetSpecs, loadTrafficPack }) => {
   setFleetSpecs(worldStatic.fleetSpecs);
   await loadTrafficPack(assetUrl('models/traffic-pack.fmb'));
   trafficReal = createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coll, st, onToast: toast, busLines: worldStatic.busLines, onRideChange: r => { person.visible = !r && st.mode !== 'drive'; } });

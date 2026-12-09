@@ -230,8 +230,9 @@ assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
 );
-// [SENTINEL-08] 부팅 경로 JS(boot) vs 지연 로드 청크(lazy) 분리 집계 — 히어로 랜드마크는 랜드마크별 lazy 청크로 개별 가드
-const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/heroes').filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
+// [JS-DIET-8] 가까운 지역의 근접 빌더가 청크를 공유한다. 각 지역과 전체 전송 상한은 그대로 둔다.
+const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/hero-regions')
+  .filter(f => /^hero-[a-z-]+\.js$/.test(f)).map(f => f.slice(0, -3)).sort();
 // 히어로 id는 [a-z0-9-]만 사용 (정규식 이스케이프 불필요), 해시는 Vite 기본 8자
 const HERO_CHUNK_RE = new RegExp('^(' + HERO_CHUNK_IDS.join('|') + ')-[\\w-]{8}\\.js$');
 const MAX_HERO_CHUNK_KB = 6;       // 랜드마크 하나 근접 시 추가 전송 상한
@@ -239,7 +240,9 @@ const MAX_HERO_LAZY_TOTAL_KB = 40; // 전 히어로 빌더 합계 (랜드마크 
 const MAX_LANDMARK_CORE_KB = 20;   // 매니저·실루엣·충돌 풋프린트 공용 청크
 const heroChunks = jsFiles.filter(f => HERO_CHUNK_RE.test(f));
 const landmarkCore = jsFiles.filter(f => /^landmarks-/.test(f));
-assert.ok(heroChunks.length >= 20, `Expected per-landmark lazy hero chunks (>=20), got ${heroChunks.length}`);
+assert.ok(HERO_CHUNK_IDS.length > 0, 'Expected lazy hero regions');
+assert.deepEqual(heroChunks.map(f => HERO_CHUNK_RE.exec(f)[1]).sort(), HERO_CHUNK_IDS,
+  'Expected one lazy hero chunk per region');
 for (const f of heroChunks) {
   assert.ok(gzipMap[f] < MAX_HERO_CHUNK_KB * 1024, `Hero chunk ${f} gzip ${(gzipMap[f] / 1024).toFixed(1)} KB exceeded ${MAX_HERO_CHUNK_KB} KB`);
 }

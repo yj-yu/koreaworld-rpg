@@ -12,3 +12,4 @@ export { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index
 export { createSearchManager } from './search/index.js';
 export { createMountainDecks } from './props/mountain-decks.js';
 export { createCommunityManager } from './community.js';
+export { createTrafficManager, createStreetlights, createBusStops, loadTrafficPack } from './traffic/index.js';
