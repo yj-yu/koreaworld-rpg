@@ -98,8 +98,12 @@ def main():
 
     # The opaque skirt hangs 45 mm below the annular diffuser. Its inner wall
     # obscures the pale surface at grazing angles while leaving it visible below.
-    add_part(mesh, colors, make_hex_ring(0.210, 0.225, 2.620, 2.710,
-                                         cap_bot=True, hollow_inner=0.180), RIM)
+    # Break the exposed lower edge with a narrow chamfer. The inward return
+    # leaves 3 mm of radial clearance around the seated diffuser.
+    add_part(mesh, colors, make_hex_ring(0.206, 0.211, 2.620, 2.626,
+                                         cap_bot=True, hollow_inner=0.184), COATED_METAL)
+    add_part(mesh, colors, make_hex_ring(0.211, 0.225, 2.626, 2.710,
+                                         cap_top=False, hollow_inner=0.184), RIM)
     # Recess the cap-to-skirt joint. The cap lip shades the gasket and its
     # sloped return catches light along the otherwise broad, matte housing.
     add_part(mesh, colors, make_hex_ring(0.225, 0.211, 2.710, 2.714, cap_top=False),
