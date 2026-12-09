@@ -17,7 +17,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
-SIDES = 16
+SIDES = 20
 SLEEVE = (0.24, 0.25, 0.26)
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
