@@ -318,23 +318,18 @@ export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, height
 }
 
 // [BLDG-A9] DEM 타일·개요 공용: 같은 검사·같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT)·피복(복사본) — 워커 번들 절감, 값 동일
-function demBody(buf, H, magic, k, m, lenOf) {
+function demBody(buf, H, magic, lenOf) {
   const dv = asDataView(buf);
-  if (dv.byteLength < H) throw new Error(`Invalid DEM ${k}: too short`);
-  const mg = dv.getUint32(0, true);
-  if (mg !== magic) throw new Error(`Invalid DEM${m} magic: ` + mg.toString(16));
-  const version = dv.getUint16(4, true);
-  if (version !== CHUNK_VERSION) throw new Error(`Unsupported DEM${m} version: ` + version);
-  const len = lenOf(dv);
-  if (dv.byteLength < H + len * 3) throw new Error(`Truncated DEM ${k}: ${dv.byteLength} < ${H + len * 3}`);
+  const len = dv.byteLength >= H ? lenOf(dv) : -1;
+  if (len < 0 || dv.getUint32(0, true) !== magic || dv.getUint16(4, true) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('Invalid DEM');
   const heights = new Float32Array(len);
   for (let i = 0; i < len; i++) heights[i] = dv.getInt16(H + i * 2, true) / QUANT;
-  return [dv, version, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
+  return [dv, CHUNK_VERSION, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
 }
 export function decodeTerrainTile(buf, fixWater) {
-  const [dv, version, heights, cover] = demBody(buf, 16, DEM_MAGIC, 'tile', '', d => d.getUint16(12, true) ** 2);
+  const [dv, version, heights, cover] = demBody(buf, 16, DEM_MAGIC, d => d.getUint16(12, true) ** 2);
   const tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), cell = dv.getUint16(10, true), n = dv.getUint16(12, true), halo = dv.getUint16(14, true);
-  if (fixWater) for (let q = n; q < heights.length - n; q++) if (cover[q] == 3 && q % n && q % n < n - 1)
+  if (fixWater) for (let q = n, e = heights.length - n; q < e; q++) if (cover[q] == 3 && q % n && q % n < n - 1)
     for (const d of [1, n]) if (cover[q - d] != 3 && cover[q + d] != 3 && heights[q] > Math.max(heights[q - d], heights[q + d]) + .5) heights[q] = (heights[q - d] + heights[q + d]) * .5 - .7;
   return { version, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
 }
@@ -369,6 +364,6 @@ export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) 
 }
 
 export function decodeTerrainOverview(buf) {
-  const [dv, version, heights, cover] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, 'overview', ' overview', d => d.getUint16(16, true) * d.getUint16(18, true));
+  const [dv, version, heights, cover] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, d => d.getUint16(16, true) * d.getUint16(18, true));
   return { version, cell: dv.getUint16(6, true), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: dv.getUint16(16, true), nz: dv.getUint16(18, true), heights, cover };
 }
