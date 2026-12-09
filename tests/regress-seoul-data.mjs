@@ -23,24 +23,40 @@ assert.equal(SEOUL_DONGS.length, 0);
 assert.equal(detectSeoulDistrict(...seam).name, '금천구');
 
 const HAN_RIVER_URL = 'data/han-river.json'; // [JS-DIET-2] 한강 스파인,교량 데이터 부팅 병렬 로드
-const assetPaths = ['chunks/manifest.json', SEOUL_DONGS_URL, WORLD_STATIC_URL, HAN_RIVER_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
+const shaderPath = 'data/streamer-shaders.json';
+const assetPaths = ['chunks/manifest.json', shaderPath, SEOUL_DONGS_URL, WORLD_STATIC_URL, HAN_RIVER_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
 async function loadBoot(failBoundaries = false) {
   const requested = [], warnings = [];
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const shaders = {};
   const ctx = {
-    manifest: undefined, assetUrl: path => path, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
+    manifest: undefined, UI: null, assetUrl: path => path, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
+    setStreamerShaders: value => { shaders.streamer = value; },
+    setHanWaterShader: value => { shaders.water = value; },
+    setSkyFrag: value => { shaders.sky = value; },
     worldStatic: undefined, WORLD_STATIC_URL, setSeoulDongs, setSeoulDistrictBoundaries, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY,
     setTodPresets() {}, setHanBridgeNames() {}, setFleetData() {}, HAN_RIVER_URL, setHanRiverData() {},
     console: { warn: (...args) => warnings.push(args) },
     fetch: async path => {
       requested.push(path);
+      await blocked;
       if (failBoundaries && path === SEOUL_DISTRICT_BOUNDARIES_URL) return { ok: false, status: 404 };
       return { ok: true, json: async () => JSON.parse(await readFile(new URL('../public/' + path, import.meta.url), 'utf8')) };
     },
   };
   const promise = runInNewContext(fetchHelper + '\n(async () => { ' + boot + ' })()', ctx);
-  assert.deepEqual(requested, assetPaths, 'all boot JSON requests start before any completes');
+  try {
+    assert.deepEqual(requested, assetPaths, 'all boot JSON requests start before any completes');
+  } finally {
+    release();
+  }
   await promise;
   assert.ok(ctx.manifest.grid);
+  assert.ok(shaders.streamer.ui.lsK.length && shaders.streamer.ui.t.length);
+  assert.equal(ctx.UI, shaders.streamer.ui);
+  assert.equal(shaders.water, shaders.streamer.hanWater);
+  assert.equal(shaders.sky, shaders.streamer.skyFrag);
   assert.equal(warnings.length, failBoundaries ? 1 : 0);
 }
 await loadBoot(true);
