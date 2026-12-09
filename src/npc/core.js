@@ -344,30 +344,25 @@ export function selectSpawnRoster(citizens, c = {}) {
   return mkO(17, [reg, T.sp.mk[reg] || T.sp.mk.default, c.weather || 'clear', roster, stats]);
 }
 
+export function evalHab(cov, y, slp, rc, fb, nb, cv, rsc, cc, ds, dh) {
+  if (cov === 3 || rc < 1 || rc > 4 || slp > .16 || (cov === 1 && (y > 135 || slp > .12 || fb < 4 || nb < 12)) || (y > 125 && (fb < 4 || nb < 12)) || (cov !== 2 && fb < 1 && nb < 4 && dh > 130) || (cov === 2 && (slp > .08 || (dh > 160 && nb < 3)))) return null;
+  const zone = ds <= 145 ? 'subway' : cc >= 2 ? 'campus' : cov === 2 && cv < 8e3 ? 'park' : cv >= 9e3 ? 'commercial' : 'residential';
+  let v = (cov === 2 ? .12 : .07) + mn(.56, Math.sqrt(mx(0, cv)) / 340) + mn(.18, rsc * .006) + mn(.22, cc * .07) + (rc <= 2 && cv > 8e3 ? .16 : 0) + (ds <= 145 ? .24 : dh <= 150 ? .1 : 0);
+  if (zone === 'residential') v = mn(v, rc >= 4 ? .26 : .34);
+  return [rd(cl(v, 0, 1)), zone];
+}
 export function evaluateSidewalkHabitat(o = {}) {
-  const { cover = 0, y = 30, slope = 0, roadClass = 3, frontBldgs = 0, nearBldgs = 0, comVolume = 0, resCount = 0, campusCount = 0, distSubwayM = 1e9, distHubM = 1e9 } = o;
-  if (
-    cover === 3 || roadClass < 1 || roadClass > 4 || slope > 0.16 ||
-    (cover === 1 && (y > 135 || slope > 0.12 || frontBldgs < 4 || nearBldgs < 12)) ||
-    (y > 125 && (frontBldgs < 4 || nearBldgs < 12)) ||
-    (cover !== 2 && frontBldgs < 1 && nearBldgs < 4 && distHubM > 130) ||
-    (cover === 2 && (slope > 0.08 || (distHubM > 160 && nearBldgs < 3)))
-  ) return { walkable: false, vitality: 0, zone: 'none' };
-  const zone = distSubwayM <= 145 ? 'subway' : campusCount >= 2 ? 'campus' : cover === 2 && comVolume < 8e3 ? 'park' : comVolume >= 9e3 ? 'commercial' : 'residential';
-  let v = (cover === 2 ? 0.12 : 0.07) + mn(0.56, Math.sqrt(mx(0, comVolume)) / 340) + mn(0.18, resCount * 0.006) + mn(0.22, campusCount * 0.07) + (roadClass <= 2 && comVolume > 8e3 ? 0.16 : 0) + (distSubwayM <= 145 ? 0.24 : distHubM <= 150 ? 0.1 : 0);
-  if (zone === 'residential') v = mn(v, roadClass >= 4 ? 0.26 : 0.34);
-  return { walkable: true, vitality: rd(cl(v, 0, 1)), zone };
+  const r = evalHab(o.cover ?? 0, o.y ?? 30, o.slope ?? 0, o.roadClass ?? 3, o.frontBldgs ?? 0, o.nearBldgs ?? 0, o.comVolume ?? 0, o.resCount ?? 0, o.campusCount ?? 0, o.distSubwayM ?? 1e9, o.distHubM ?? 1e9);
+  return r ? { walkable: true, vitality: r[0], zone: r[1] } : { walkable: false, vitality: 0, zone: 'none' };
 }
 
+const SW_M = [30, 10, 0, 30, 10, 130, 115, 48, 130, 62, 120, 115, 80, 135, 55, 95, 95, 100, 95, 65, 115, 25, 0, 48, 25];
 export function sidewalkFlowMultiplier(zone, todHour = 12.5, weather = 'clear') {
-  if (!zone || zone === 'none') return 0;
-  const h = ((+todHour || 0) % 24 + 24) % 24, isR = isRainW(weather), night = h < 6.2 || h >= 22.5, rush = (h >= 7.5 && h <= 9.5) || (h >= 18 && h <= 20), lunch = h >= 11.75 && h <= 13.5;
-  let m = night ? (zone === 'park' ? 0 : /sub|com/.test(zone) ? 0.3 : 0.1)
-    : rush ? (/sub|com/.test(zone) ? 1.3 : zone === 'campus' ? 1.15 : zone === 'park' ? 0.48 : 0.62)
-      : lunch ? (zone === 'commercial' ? 1.35 : zone === 'subway' ? 1.2 : zone === 'campus' ? 1.15 : zone === 'park' ? 0.8 : 0.55)
-        : zone === 'park' ? 1 : zone === 'residential' ? 0.65 : 0.95;
-  if (isR) m *= zone === 'park' ? 0 : zone === 'subway' ? 1.15 : zone === 'commercial' ? 0.48 : 0.25;
-  return rd(m);
+  const zi = T.sp.z.indexOf(zone);
+  if (zi < 0) return 0;
+  const h = ((+todHour || 0) % 24 + 24) % 24;
+  const ri = h < 6.2 || h >= 22.5 ? 0 : (h >= 7.5 && h <= 9.5) || (h >= 18 && h <= 20) ? 1 : h >= 11.75 && h <= 13.5 ? 2 : 3;
+  return rd(SW_M[ri * 5 + zi] * (isRainW(weather) ? SW_M[20 + zi] / 1e4 : .01));
 }
 
 export function computeAffinity(a, b) {
