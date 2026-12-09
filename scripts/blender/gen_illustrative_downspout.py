@@ -1,0 +1,77 @@
+"""Generate an unplaced Seoul façade downspout in meters.
+
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_downspout.py
+"""
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+
+FILENAME = "seoul-facade-downspout-illustrative.glb"
+PIPE = (0.32, 0.35, 0.36)
+BAND = (0.25, 0.28, 0.29)
+
+
+def rectangular_tube(sections, half_width, half_depth, thickness):
+    """Build a hollow shell from (outward offset, elevation, section angle) rings."""
+    mesh = bmesh.new()
+
+    def make_rings(width, depth):
+        rings = []
+        for offset, elevation, angle_degrees in sections:
+            # Stretch the miter section to preserve the bore through the bend.
+            angle = math.radians(angle_degrees)
+            miter_depth = depth / math.cos(angle) if angle_degrees == 22.5 else depth
+            rings.append([
+                mesh.verts.new((x, -offset + d * math.cos(angle),
+                                elevation - d * math.sin(angle)))
+                for x, d in ((-width, -miter_depth), (width, -miter_depth),
+                             (width, miter_depth), (-width, miter_depth))
+            ])
+        return rings
+
+    def bridge(first, second):
+        for i in range(4):
+            j = (i + 1) % 4
+            mesh.faces.new((first[i], first[j], second[j], second[i]))
+
+    outside = make_rings(half_width, half_depth)
+    bore = make_rings(half_width - thickness, half_depth - thickness)
+    for rings in (outside, bore):
+        for first, second in zip(rings, rings[1:]):
+            bridge(first, second)
+    bridge(outside[0], bore[0])
+    bridge(outside[-1], bore[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    # Wall plane Y=0; the exterior faces -Y in Blender (+Z after export).
+    # The bottom leg descends and projects 135 mm from the bend at 45 degrees.
+    add_part(mesh, colors, rectangular_tube(
+        [(0.065, 2.50, 0), (0.065, 0.285, 22.5), (0.200, 0.150, 45)],
+        half_width=0.047, half_depth=0.040, thickness=0.003), PIPE)
+
+    for height in (0.61, 1.48, 2.35):
+        add_part(mesh, colors, rectangular_tube(
+            [(0.065, height + 0.014, 0), (0.065, height - 0.014, 0)],
+            half_width=0.051, half_depth=0.044, thickness=0.005), BAND)
+        add_part(mesh, colors, make_box(0.070, 0.023, 0.024, (0, -0.0115, height)),
+                 BAND)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.69, metallic=0.0,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
