@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 398397,
+    "records": 398393,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11281068
+    "bytes": 11280956
   },
   "safetyAudit": {
     "checked": 351364,
@@ -647,7 +647,7 @@
     }
   },
   "activation": {
-    "additional": 165769,
+    "additional": 165767,
     "shrunk": 74568,
     "additionalPercentagePoints": 25.19,
     "combined": 401330,
@@ -1182,7 +1182,7 @@
       "id": 4,
       "name": "직사각형 저층 주거 4층형",
       "kind": 2,
-      "count": 45311,
+      "count": 45309,
       "percentOfAll": 6.89,
       "stats": {
         "w": {
@@ -2358,7 +2358,7 @@
       "id": 12,
       "name": "직사각형 상업·미분류 5층형",
       "kind": 3,
-      "count": 15287,
+      "count": 15285,
       "percentOfAll": 2.32,
       "stats": {
         "w": {
@@ -2500,7 +2500,7 @@
       "id": 13,
       "name": "장방형 상업·미분류 3층형",
       "kind": 3,
-      "count": 13678,
+      "count": 13677,
       "percentOfAll": 2.08,
       "stats": {
         "w": {
@@ -2926,7 +2926,7 @@
       "id": 16,
       "name": "복합형 공동주택 15층형",
       "kind": 1,
-      "count": 9048,
+      "count": 9046,
       "percentOfAll": 1.37,
       "stats": {
         "w": {
@@ -3210,7 +3210,7 @@
       "id": 18,
       "name": "직사각형 공공·교통 3층형",
       "kind": 7,
-      "count": 5510,
+      "count": 5509,
       "percentOfAll": 0.84,
       "stats": {
         "w": {
@@ -3764,7 +3764,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 72165,
+      "activatedAdditional": 72164,
       "estimatedAdditional": 72166,
       "estimatedAdditionalPercentOfAll": 10.97,
       "estimatedAdditionalPercentOfResidual": 16.48
@@ -4312,7 +4312,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 8258,
+      "activatedAdditional": 8257,
       "estimatedAdditional": 8258,
       "estimatedAdditionalPercentOfAll": 1.25,
       "estimatedAdditionalPercentOfResidual": 1.89

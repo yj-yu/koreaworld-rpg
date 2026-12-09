@@ -3323,3 +3323,148 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   - 55ea4388: maxCommitMs 1.4 · overBudgetFrames 0인데도 실패(다른 pass 값 때문으로 보임 — 로그 앞부분만 확인).
   - 89053dfb: maxCommitMs 5.8 · overBudgetFrames 1.
 - 리드 참고: 89053dfb에는 다른 루프의 SENTINEL-08b 고침(3751fa58)이 병합돼 있는데도 실패가 남았다. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.
+
+## A5cr `scripts/regen-bldg-derived.mjs` — BLDG 파생물 전부 의존 순서대로 재생성 + `--check` (`.agent-shots/d-regen-derived.patch`, 새 파일 1개, 7379d7a5에 `git apply --check` 통과)
+
+- (A5cn 축소는 리드 취소 — JS-DIET-7이 같은 효과.)
+- 왜: 다른 루프가 청크·지형을 다시 만들 때마다 운동장 표 meta·bake 행이 어긋나 오늘만 세 번 손으로 다시 만들었다(A5co·3674390b 등).
+
+### 순서(앞 단계가 쓴 것을 뒤 단계가 읽음 — 각 스크립트 입력을 grep으로 확인)
+| # | 단계 | 읽는 것 → 쓰는 것 |
+|---|---|---|
+| 1 | build-playgrounds | 청크 + 지형(피복 4) + OSM 학교 운동장 → `manifest.playgrounds`(+Meta) |
+| 2 | bake-school-yard | 운동장 표 + 지형 → slot 31(운동장 판) |
+| 3 | trim-school-cover | slot 31 → 지형 타일 피복 |
+| 4 | bake-school-clock | 운동장 표 + 지형 → slot 32 |
+| 5 | bake-alley-hydrants | 청크 + 지형 → slot 11 |
+| 6 | bake-alley-bags | slot 11(3m 간격) + 런타임 골목 화분(워커) → slot 33~36 |
+| 7 | bake-bike-parks | 청크 + 지하철 출구·정류장·가로등(런타임 모듈) → slot 13~15·28~30 |
+| 8 | bake-apt-yards | OSM + 운동장 표 + 청크 → apt-playground·bike-rack |
+| 9 | gen-worker-tables | `src/worker-tables.js` → `public/data/worker-tables.json` |
+
+- 쓰기 모드: 위 순서로 차례로 실행한 뒤 전체를 `--check`로 다시 확인한다. trim이 지형 피복을 쓰고 build-playgrounds가 피복을 읽는 순환 가능성이 있어 다르면 체인을 다시 돈다(최대 3회, 그래도 다르면 '고정점 없음'으로 실패).
+- `--check`: 쓰지 않고 병렬(JOBS 기본 min(6, 코어)). 다르면 exit 1 + 'Regenerate: node scripts/regen-bldg-derived.mjs'.
+- 가드: `scripts/bake-*.mjs` 중 `--check`를 지원하는데 ORDER에 없는 것이 있으면 exit 2('ORDER에 추가하라'). 새 bake 스크립트가 조용히 빠지지 않는다.
+- **제외: flatten-school-yards** — 지형 높이를 최대 4m 옮긴다(A5cj I2 미해결, 지금도 `--check` rc 1). 실행하면 눈에 보이는 변화라 별도 결정이 필요하다. 그 단계를 하려면 먼저 손으로 돌리고 이 스크립트를 실행한다(파일 머리에 적음).
+
+### 시험 (임시 worktree 3674390b, worktree 지움)
+1. 깨끗한 main `--check`: 9/9 ok, rc 0, 약 2.6분(느린 셋 alley-bags·bike-parks·apt-yards가 병렬).
+2. 일부러 어긋나게: manifest `playgroundsMeta.inputSha256`을 0으로, bake.json 소화전 행 하나의 y를 +0.5m. `--check`는 rc 1, 7/9 DIFF와 재생성 명령 안내.
+   - bake 6종이 모두 DIFF인 것은 `bakeSlot`이 bake.json 전체·타일을 비교하기 때문이다(행 하나만 달라도 모든 bake가 '다름').
+3. 재생성: rc 0, 495초(순차 쓰기 약 4.6분 + 확인), 1회 만에 '--check clean on all 9'. 끝난 뒤 `git status` = 새 스크립트만 → **main과 바이트 동일로 복원됨**.
+- 7379d7a5(지금 main)는 3674390b 이후 청크·지형·manifest 변화가 없다(`git diff --name-only`) → 파생물은 지금도 맞다.
+
+### batch.sh 제안 (설치 안 함 — 리드 결정)
+- 파일: `.agent-shots/batch-tool/batch.a5cr-proposed.sh`, 차이 `.agent-shots/batch-tool/batch.a5cr-proposed.diff`. `bash -n` 통과.
+- ⑧b: `scripts/regen-bldg-derived.mjs`가 있으면 그 `--check` 하나로 한다. 요약은 '8b derived --check: OK 9/9', 실패면 'differs: … (다시 만들 것: node scripts/regen-bldg-derived.mjs · 로그 …)'이고 FAIL@bake. 없으면 지금의 bake 루프 그대로라 이 패치 전에도 무해하다.
+- 실행 시간은 지금 ⑧b(순차 bake 루프)보다 짧아질 것으로 보인다 — 병렬 약 2.6분 vs 순차 합.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 런타임 번들 변화 0(새 스크립트 하나). 각 단계 스크립트는 바꾸지 않았고 순서대로 부를 뿐이다. 새 bake 스크립트를 추가하는 루프는 ORDER에 의존 순서대로 넣어야 한다(빠지면 exit 2로 알려 줌).
+
+### A5cq 검토 결과 요약 (위 A5cq 절)
+- important 0 · nit 5.
+- A58 30회 update는 `shot()` 안에서만 돈다 → 실제 게임 루프 영향 없음.
+- A57은 WebGL2 조각 셰이더 highp가 필수라 안전하다. mediump라도 이전보다 낫다.
+- nit:
+  1. `t45Cell` 재조합을 정수로.
+  2. 정점 패치의 `vEmissiveMapUv` `#ifdef` 누락(지금은 안전).
+  3. 타일 도착마다 rebuild 연달아(비행 중 포함, PLAUSIBLE).
+  4. shot 대기가 rooftop을 직접 안 돌림(숨긴 탭에서 8초 상한).
+  5. 대기 반복당 약 90ms 연속 계산.
+- CI 55ea4388·89053dfb: SENTINEL-08b만.
+
+## A5cs A5cq nit 3·4 고침 — rooftop 타일 도착 rebuild 묶기 · shot 대기 루프가 rooftop 직접 돌림 (`.agent-shots/d-a5cs-rooftop-wait.patch`, 2cd96c50 기준, src 2파일 +4/−1, chunk-worker 무변)
+
+- 리드 공지 반영: main=2cd96c50, 워커 여유 48B — 이 패치는 워커 0B.
+- `src/props/rooftop-props.js`: 타일 도착 콜백 `(nf--, dtSum = 9, lastC = -1)` → `--nf || (dtSum = 9, lastC = -1)`.
+  - 받는 중 타일이 0이 될 때 한 번만 즉시 rebuild를 건다. 타일 경계에서 2~3개가 거의 함께 와도 전체 rebuild는 1번(전에는 2~3번 연달아, 비행 중 포함).
+  - 대가: 늦게 오는 타일 하나가 먼저 온 타일 행 표시도 그만큼 늦춘다(같은 2×2 묶음 요청이라 보통 수십 ms 차이).
+  - `getJ`는 실패를 try/catch로 삼켜 항상 resolve → `nf`가 안 줄어드는 경로 없음(확인).
+- `src/main.js` `shot()` 대기 루프: 소품 30조각 뒤 `rooftopsReal?.update(.05, st.pos, env.tod);` 한 줄.
+  - rAF가 멈춘 숨긴 탭에서도 타일 도착 뒤 rebuild가 돌아 `busy`가 풀린다(전에는 8초 상한까지).
+  - 영향은 shot 안에서만. dt .05는 rooftop 간격 제한(`dtSum`) 누적에만 쓰인다(street-props A58과 같은 성격).
+- 검사(표적): `node --check` 2파일, regress-rooftops·regress-push-props 통과, `perf:quick` PASS(totalJS 392.9KB < 400, worker 15.0KB < 15.5, boot 210.0KB).
+- 같은 판정·상수·변수를 공유하는 다른 기능:
+  - `nf`·`lastC`·`dtSum`: rooftop `busy` getter(shot 대기만 읽음), rooftop `update`의 0.75초 간격 rebuild(커밋 수·정류장·이동 140m 판정 — 무변).
+  - shot 대기 루프의 `settled` 합(streamer·zones·street-props·rooftop busy — 판정식 무변). shot 호출처: audit-streetview·asset-audit·perf-budget(settled 단언 없음).
+  - 부팅 때 `rooftopsReal.update(1, …)`(main 506행) 무변.
+
+## A5ct 기본 건물 결함 기계 전수 탐지 — 전 청크 워커 지오메트리(Node) (`.agent-shots/d-a5ct-defect-audit.patch` = 새 파일 `scripts/audit-building-defects.mjs`, 결과 `.agent-shots/a5ct/`) — 고침 없음, 배정 대기
+
+- 범위: 892db141 · 2,624청크 전부(오류 0) · 건물 658,135동 · 삼각형 57,696,281개(wall·det·glass·shop). 6스레드 297초.
+- 부팅 경로는 `tests/worker-geometry-check.mjs`와 같다(가짜 self로 `src/chunk-worker.js` Near 빌드). 소스·데이터는 읽기만 한다.
+- 모든 수치는 기계 후보(estimated)다. 눈 확인은 gpu-a 촬영 목록으로 한다.
+
+### 결과 요약 (`defects.json` totals)
+| 유형 | 건수 | 판단 |
+|---|---:|---|
+| **DEM 세로 골(x = 1940, 경도 127.0000°)** | 단일 셀 667개, 최대 609.6m 꺼짐 | **important — 지형 데이터 결함, 건물 아님**(아래) |
+| ① 같은 평면 겹침 — 보일 후보(재질이 다르거나 정점색 차 > 0.03) | 18,721곳 · 9,976m² | 아래 분류 |
+| ① 같은 평면 겹침 — 같은 재질·같은 색(깜박여도 안 보임) | 2,764,894곳 | 정보만(C10 파라펫 1cm 등 의도) |
+| ② 퇴화 삼각형(면적 < 1e-5m²) | 96,505 | 거의 전부 지붕 cap earcut(wall d=±10000) — 안 보임, nit |
+| ② 실 삼각형(최소 높이 < 1mm, 긴 변 > 0.1m) | 2,072 | nit |
+| ② 뒤집힌 삼각형(인덱스 법선·정점 법선 반대) | **0** | — |
+| ② 안쪽을 향한 벽(폭 ≥ 1m) | 142 | 후보 — 촬영 확인 |
+| ② 〃 폭 < 1m(풋프린트 미세 변·노치) | 4,508 | 대부분 판정 한계로 보임 |
+| ③ 떠 있음(벽 밑단 gmin − 1.2보다 지형이 변 중간에서 더 낮음) | 385동(최대 5.7m) | 후보. 1km 타일 걸침 46 · DEM 골 탓 29는 따로 셈 |
+| ③ 한 층 이상 묻힘(변 지형 > 1층 바닥 + 3m) | 9,602동(최대 72.7m) | 경사지. 타일 걸침 698 · DEM 골 탓 422는 따로 셈 |
+| ④ 이웃 건물 관통(꼭짓점이 상대 풋프린트 안 ≥ 0.3m) | 4,318쌍(상위 60쌍 모두 ≥ 3m, 최대 10.4m) | 후보 |
+| ④ 거의 같은 풋프린트 중복 | 0 | — |
+
+### important: DEM 세로 골 (지형 루프 소관, 6b808fd9 서울 전역 개통 때부터)
+- 1km 지형 타일(`public/chunks/height_1_*.bin`, 즉 x 1000~2000 열)에서 x = 1940 한 열(10m 셀)이 이웃보다 수십~600m 낮다.
+- 예:
+  - z = −5,632: 108 / **15** / 106m
+  - z = −14,400(북한산): 618 / **8** / 623m
+- 남북으로 667셀이 이어진 폭 10m 협곡이다. 원천 래스터 도엽 경계(동경 127°)의 nodata가 약 8m로 채워진 것으로 보인다(추정).
+- 다른 축 선(zLine)·구덩이는 133셀(최대 행 z = 14,760에 10셀)이다. 목록은 `.agent-shots/a5ct/dem-spikes.json`, 재현 스크립트는 `.agent-shots/a5ct/dem-spikes.mjs`.
+- 건물 영향: 이 열에 걸린 건물은 워커가 gmin·1층 바닥을 골 높이로 잡아 떠 보이거나(최대 16m) 크게 묻힌 것으로 잡힌다(초벌 상위가 모두 이것). 이 감사에서는 ③을 'DEM 탓'으로 따로 센다.
+- 고칠 곳: 지형 굽기(이웃 셀 보간으로 채움). 그 뒤 우리 파생물은 `node scripts/regen-bldg-derived.mjs`로 다시 만든다.
+
+### ① 보일 후보 분류(상위 서명)
+- **맞벽 공유 변 외벽 0cm (wall×wall, 서로 다른 색) — 수백 곳, 면적 최대(한 곳 178m²).** 두 풋프린트가 같은 변을 공유하고 높이가 달라 겹친 층 구간 외벽이 같은 평면에서 색만 다르다. 실제 z-fighting이다.
+  - 예: c_-3_2 37.553857, 126.962117(높이 57~65m).
+  - 같은 계열 서명: `wall d=var × wall d=var gray` · `wall d=10000 × wall d=var` 등, 합계 약 1,000곳.
+  - 고침 후보: 워커 C5 파라펫 생략처럼 '이 변이 더 높은 다른 건물 변과 겹치면 낮은 쪽 외벽 생략'.
+- 발코니 밑면 모서리 겹침(det d=2 × det d=2, 0cm 수평) 약 11,200곳 — 볼록 모서리에서 이웃 변 띠 밑면이 겹치고 변별 음영이 달라 아래에서 보면 보일 수 있다. 다만 한 곳 약 0.01m²라 nit.
+- 옥탑 코어 문(어두운 0.9×2m 판, gray0.1)이 코어 상자에서 2cm 앞 — 6,635곳. 의도한 2cm 띄움이다. 먼 거리(깊이 정밀도)에서만 의심되는 nit.
+- 같은 재질·같은 색 2.76M곳(예: C10 파라펫 바깥면 1cm 밖 × 외벽 위 띠, 상자끼리 겹친 윗면) — 색·재질이 같아 깜박여도 안 보인다. 수치만 기록.
+
+### ④ 관통 상위 (좌표 lat, lon)
+- c_-15_16 37.492516, 126.894551 깊이 10.4m(k 3·1)
+- c_-16_21 37.468127, 126.888018 9.2m
+- c_16_-6 37.59268, 127.072376 8.7m
+- c_11_3 37.548461, 127.041694 8.4m
+- c_-8_-14 37.628526, 126.933673 7.8m
+- 원인 후보: V-World 원천 중복·부속동 겹침(데이터). 고친다면 bake·청크 단계에서 작은 쪽 잘라내기나 높이 우선.
+
+### ③ 상위 (DEM 골·타일 걸침 뺀 것)
+- 떠 있음:
+  - c_5_3 37.550408, 127.012341 5.7m
+  - c_19_8 37.529312, 127.090987 4.0m
+  - c_20_-2 37.572978, 127.09133 2.9m
+  - 원인: 벽 밑단이 꼭짓점 지면 최소(gmin − 1.2)라, 긴 변 가운데의 골은 못 본다. 고침 후보: 워커 gmin을 변 1~2m 간격 표본으로.
+- 묻힘:
+  - c_10_14 37.501817, 127.037555 72.7m
+  - c_20_-2 37.572527, 127.092896 66.9m
+  - 매우 큰 값은 절벽·채석장 같은 지형이거나 DEM 국소 결함일 수 있어 촬영 확인이 먼저다.
+
+### 산출물
+- `.agent-shots/a5ct/defects.json`: 유형별 총계, 서명별 건수, 유형별 상위 25청크(`perChunk`), 유형별 상위 60건(좌표 x·y·z·lat·lon, 깊이·간격·면적, ① 두 삼각형 정점).
+- `.agent-shots/a5ct/gpu-a-shots.json`: 66컷. 유형별 12컷(①·④·③ 떠 있음·③ 묻힘·② 안쪽 벽)과 DEM 골 6컷이다.
+  - 각 항목에 `call: "__game.shot(lat, lon, heading, eye, pitch, fov)"`.
+  - 카메라는 대상에서 18m 떨어져 대상을 본다. 벽은 법선 쪽에서, 수평면은 위에서(eye ≥ 25, pitch −40) 본다. DEM 골은 30m 동쪽에서 서쪽을 본다.
+- 다시 돌리기: `node scripts/audit-building-defects.mjs [--threads 6] [--chunks …] [--top 60] [--shots 12]`(env `A5CT_OUT`·`A5CT_KEEP`).
+
+### 판정 기준·한계 (감사 도중 고친 것 포함)
+- ① 평면 거리는 '서로의 평면까지 정점 거리 최대값 < 2cm'다. 법선 dot > 0.9998, 2D 겹침 > 0.01m².
+  - 초벌은 세계 좌표 n·p 차로 거리를 쟀다. 8km 좌표에서 법선 0.01° 차가 수십 cm로 커져 발코니 띠(벽에서 0.2m)를 0.4cm로 잡았다(가짜 85k). 그래서 정점 거리로 바꿨다.
+  - '보일 후보'는 재질이 다르거나(det는 `mats.wall`로 그리므로 wall과 같은 재질) 정점색 차 > 0.03인 것이다. UV·창 무늬 차이는 반영하지 않았다.
+- ③ 참값 지형은 그 점을 담은 1km 타일(halo 20m)이다. 워커와 같은 보간식이고, 벽 밑단·1층 바닥은 워커 식 그대로(gmin − 1.2, min(꼭짓점 평균, 중심))다.
+- ④ 꼭짓점이 안에 들어가지 않고 십자로 교차하는 관통은 놓친다.
+- ARCH 아키타입 인스턴스로 그리는 고층은 워커 메시가 생략돼 ①②에서 빠진다(충돌체로 ③④는 포함).
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음(새 감사 스크립트 하나, 번들 0B). 고칠 때 공유가 걸리는 곳은 다음과 같다.
+- DEM 골: 지형 메시·`heightAt` 전부, 모든 bake(지형 높이)·`regen-bldg-derived`.
+- 맞벽 외벽 생략: 워커 C5 파라펫 소유 검사·`inB`·충돌체.
+- gmin 표본 변경: 벽 밑단·top 식(`base`·`top`)과 그것을 읽는 옥상 소품·충돌.

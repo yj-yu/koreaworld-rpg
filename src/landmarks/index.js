@@ -688,6 +688,9 @@ export class LandmarkAssembler {
       prev = cur;
     }
   }
+  run(list) {
+    for (const [op, ...a] of list) this[op](...a);
+  }
   buildGroup(mats, name, castShadow = true) {
     const group = new THREE.Group();
     group.name = name;
@@ -703,12 +706,13 @@ export class LandmarkAssembler {
   }
 }
 
-// [JS-DIET-7] 히어로 스펙 테이블 16종은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼·값 동일)
+// [JS-DIET-7/8] 히어로 스펙 테이블은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼·값 동일)
 export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
-  DREAM_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
-  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC,
+  DREAM_FOREST_SPEC, SEOUL_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
+  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC, DMC_MBC_SPEC, TOWER_PALACE_SPEC,
+  SEONGSU_TOWERS_SPEC, EUNPYEONG_HANOK_SPEC,
 } = LM.specs;
 
 export function peaceGateBlockPts(s, inset = 0) {
@@ -755,6 +759,30 @@ export function pointInLocalPoly(x, z, P) {
   return inside;
 }
 
+// 수면 테 화강석 호안 & 사전 삼각분할 수평면 (A09 석조전 · A10 서울숲 공용)
+export function poolRim(A, P, bot, top, w, hexIn = 0x8f8a80, hexTop = 0xcfc9bd, hexOut = 0xb4aea2, eps = 0.05) {
+  const g = A.b.stone, [ir, ig, ib] = A.rgb(hexIn, 1.0), [tr, tg, tb] = A.rgb(hexTop, 1.0), [or, og, ob] = A.rgb(hexOut, 1.0);
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    const ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez);
+    let nx = ez / L, nz = -ex / L;
+    if (pointInLocalPoly((a[0] + b[0]) / 2 + nx * eps, (a[1] + b[1]) / 2 + nz * eps, P)) { nx = -nx; nz = -nz; }
+    const uS = L / UV_METRIC, a2 = [a[0] + nx * w, a[1] + nz * w], b2 = [b[0] + nx * w, b[1] + nz * w];
+    orientedQuad(g, [a[0], bot, a[1]], [b[0], bot, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], [-nx, 0, -nz], ir, ig, ib, uS, 0.3);
+    orientedQuad(g, [a[0], top, a[1]], [b[0], top, b[1]], [b2[0], top, b2[1]], [a2[0], top, a2[1]], [0, 1, 0], tr, tg, tb, uS, 0.1);
+    orientedQuad(g, [a2[0], bot, a2[1]], [b2[0], bot, b2[1]], [b2[0], top, b2[1]], [a2[0], top, a2[1]], [nx, 0, nz], or, og, ob, uS, 0.3);
+  }
+}
+export function flatPoly(A, bucket, P, tri, y, hex, uv = null) {
+  const g = A.b[bucket], [r, gr, bl] = A.rgb(hex, 1.0), T = i => P[tri.charCodeAt(i) - 48];
+  for (let i = 0; i < tri.length; i += 3) {
+    let a = T(i), b = T(i + 1), c = T(i + 2);
+    if ((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0) [b, c] = [c, b];
+    if (uv) g.pushTri(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], r, gr, bl, uv[0], uv[1], uv[0], uv[1], uv[0], uv[1]);
+    else g.pushTri(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], r, gr, bl, a[0] / UV_METRIC, a[1] / UV_METRIC, b[0] / UV_METRIC, b[1] / UV_METRIC, c[0] / UV_METRIC, c[1] / UV_METRIC);
+  }
+}
+
 // ── A09 덕수궁 대한문 · 석조전 (중구 정동) ───────────────────────────────────
 // 공용: 로컬 프레임(ry) 박스 · 직선 계단(z0에서 dir 방향으로 하강, 단마다 지반 스커트)
 export function localFrame(A, ry) {
@@ -762,13 +790,15 @@ export function localFrame(A, ry) {
   const P = (lx, lz) => [lx * cs + lz * sn, -lx * sn + lz * cs];
   const V = (lx, y, lz) => { const [x, z] = P(lx, lz); return [x, y, z]; };
   const box = (b, lx, y, lz, w, h, d, hex, bayW = 0, floorH = 0) => { const [x, z] = P(lx, lz); A.box(b, x, y, z, w, h, d, ry, hex, bayW, floorH); };
+  const boxes = list => { for (const a of list) box(...a); };
+  const col = (lx, y0, lz, r, h, hex = 0xa22d20) => { const [x, , z] = V(lx, 0, lz); A.frustum('heritage', x, y0, z, r, r, r * 0.9, r * 0.9, h, 10, 0, hex, 0, 0, false, false); };
   const stairs = (lx0, lx1, z0, dir, yTop, yBot, run, hex) => {
     const n = Math.max(1, Math.ceil((yTop - yBot) / 0.24)), h = (yTop - yBot) / n;
     for (let i = 0; i < n; i++) box('stone', (lx0 + lx1) / 2, yBot - 0.8, z0 + dir * (i + 0.5) * run, lx1 - lx0, yTop - (i + 1) * h - yBot + 0.8, run + 0.02, i % 2 ? hex : 0xd2ccc0);
     return n * run;
   };
   const R = pts => pts.map(([lx, lz]) => P(lx, lz)); // 로컬 다각형 → 그룹 좌표(ry 회전)
-  return { P, V, box, stairs, R };
+  return { P, V, box, boxes, col, stairs, R };
 }
 
 // 축정렬 수평 단면(w×d)을 유지한 채 하단 중심(bx,bz)→상단 중심(tx,tz)으로 기울어진 사선 평행육면체 (box()와 동일 감기 순서)
@@ -815,6 +845,10 @@ const BUILDERS = {
   'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
   'kspo-dome': () => import('./heroes/kspo-dome.js').then(m => m.buildKspoDome),
   'nodeul-island': () => import('./heroes/nodeul-island.js').then(m => m.buildNodeulIsland),
+  'dmc-mbc': () => import('./heroes/dmc-mbc.js').then(m => m.buildDmcMbc),
+  'tower-palace': () => import('./heroes/tower-palace.js').then(m => m.buildTowerPalace),
+  'seongsu-towers': () => import('./heroes/seongsu-towers.js').then(m => m.buildSeongsuTowers),
+  'eunpyeong-hanok': () => import('./heroes/eunpyeong-hanok.js').then(m => m.buildEunpyeongHanok),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1043,6 +1077,38 @@ function buildLandmarkFootprints(lm, gy) {
     return [
       rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
       rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
+    ];
+  }
+  if (id === 'dmc-mbc') {
+    const o = DMC_MBC_SPEC;
+    return [
+      ...o.towers.map(([cx, cz, w, d, , h2]) => rotPolyFootprint(x, z, cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, o.ry, gy + h2)),
+      rotPolyFootprint(x, z, -18.5, 16.5, -10, 14, o.ry, gy + 25),
+    ];
+  }
+  if (id === 'tower-palace') {
+    const o = TOWER_PALACE_SPEC;
+    return [0, 1, 2].map(k => rotPolyFootprint(x, z, 0, 38, -8.8, 8.8, -(o.a0 + (k * Math.PI * 2) / 3), gy + h));
+  }
+  if (id === 'seongsu-towers') {
+    // A23: 갤러리아포레·아크로 주거·디타워·아트센터 본체만 충돌 처리 (서울숲2길 차도 및 중앙 아크로 광장은 보행 개방)
+    const o = SEONGSU_TOWERS_SPEC, a = o.art, cs = Math.cos(o.ry), sn = Math.sin(o.ry);
+    const ax = x + a.lx * cs + a.lz * sn, az = z - a.lx * sn + a.lz * cs;
+    return [
+      rotPolyFootprint(x, z, -225.5, -81.5, -105.1, -47.1, o.ry, gy + 170),
+      rotPolyFootprint(x, z, -32, 26, 10, 86, o.ry, gy + 199),
+      rotPolyFootprint(x, z, -35, 15, -65, -17, o.ry, gy + 152),
+      rotPolyFootprint(ax, az, -18, 18, -10, 10, a.ry, gy + 18),
+    ];
+  }
+  if (id === 'eunpyeong-hanok') {
+    // A24: 진관사 일주문 중앙 통로(lx = cx-2.0..cx+2.0) 보행 통과 개방 · 좌우 기둥/담장 + 한옥 미술관 본관 + 동측 별채만 분할 충돌
+    const o = EUNPYEONG_HANOK_SPEC, cx = o.cx;
+    return [
+      rotPolyFootprint(x, z, cx - 8.0, cx + 8.0, o.mz - 5.5, o.mz + 5.5, o.ry, gy + h),
+      rotPolyFootprint(x, z, cx + 4.0, cx + 9.4, 2.4, 8.6, o.ry, gy + 7.2),
+      rotPolyFootprint(x, z, cx - 9.8, cx - 2.0, o.gz - 0.9, o.gz + 0.9, o.ry, gy + 7.0),
+      rotPolyFootprint(x, z, cx + 2.0, cx + 9.8, o.gz - 0.9, o.gz + 0.9, o.ry, gy + 7.0),
     ];
   }
   if (id === 'daehanmun') {

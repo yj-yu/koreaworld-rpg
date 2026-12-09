@@ -183,4 +183,15 @@ for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
   }
 });
 
+// [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points — scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
+//   of a park row above are dropped. Skipped with --no-apt (comparison).
+if (!process.argv.includes('--no-apt')) {
+  const { aptYardRows } = await import('./lib/apt-yards.mjs');
+  const { bench, pav } = await aptYardRows();
+  for (const [sl, L, d] of [[15, bench, 3], [14, pav, 6]]) {
+    const add = L.filter(([x, , z]) => !(rows[sl] || []).some(r => Math.hypot(r[0] - x, r[2] - z) < d));
+    (rows[sl] ??= []).push(...add);
+    console.log(`[B98] ${FILES[sl]} +${add.length} (아파트 단지 OSM)`);
+  }
+}
 for (const sl of [13, 14, 15, 28, 29, 30]) bakeSlot(FILES[sl], rows[sl] || []);

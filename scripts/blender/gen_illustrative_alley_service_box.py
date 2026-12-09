@@ -1,0 +1,73 @@
+"""Export an original, unplaced alley service enclosure in meters.
+
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_service_box.py
+"""
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+from mathutils import Matrix
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
+
+FILENAME = "seoul-alley-service-box-illustrative.glb"
+COAT = (0.54, 0.59, 0.55)
+SEAM = (0.24, 0.27, 0.25)
+HARDWARE = (0.37, 0.40, 0.38)
+
+
+def build():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    def box(size, center, color, bevel=0, top_pitch=0):
+        part = make_box(*size, center)
+        if top_pitch:
+            for vertex in part.verts:
+                if vertex.co.z > center[2]:
+                    vertex.co.z += top_pitch * vertex.co.y
+        if bevel:
+            bmesh.ops.bevel(part, geom=list(part.edges), offset=bevel,
+                           segments=1, affect="EDGES")
+        add_part(mesh, colors, part, color)
+
+    # The back is flush to the Y=0 mounting plane, with the door facing -Y.
+    roof_pitch = 0.115
+    box((0.340, 0.128, 0.438), (0, -0.064, -0.001), COAT,
+        bevel=0.004, top_pitch=roof_pitch)
+    box((0.320, 0.008, 0.384), (0, -0.130, -0.017), SEAM)
+    box((0.304, 0.016, 0.368), (0, -0.141, -0.017), COAT, 0.003)
+
+    # Pitch the cap out from the wall and fold a short drip edge down at the nose.
+    hood = bmesh.new()
+    profile = [(0, 0.2252), (-0.169, 0.2058), (-0.169, 0.1905),
+               (-0.163, 0.1905), (-0.163, 0.1975), (0, 0.2162)]
+    left, right = [[hood.verts.new((x, y, z)) for y, z in profile]
+                   for x in (-0.182, 0.182)]
+    hood.faces.new(left)
+    hood.faces.new(right)
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        hood.faces.new((left[i], left[j], right[j], right[i]))
+    bmesh.ops.recalc_face_normals(hood, faces=list(hood.faces))
+    add_part(mesh, colors, hood, COAT)
+
+    for height in (-0.139, 0.106):
+        box((0.012, 0.016, 0.039), (-0.155, -0.141, height), HARDWARE, 0.002)
+
+    # A small recessed-looking quarter-turn latch, seated against the door.
+    axis = Matrix.Rotation(math.pi / 2, 3, "X")
+    bezel = make_cyl(0.012, 0.012, 0.004, 10, (0.113, -0.150, -0.017), rot=axis)
+    add_part(mesh, colors, bezel, HARDWARE)
+    box((0.009, 0.001, 0.0025), (0.113, -0.152, -0.017), SEAM)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.73,
+                        metallic=0.0, illustrative=True)
+
+
+if __name__ == "__main__":
+    build()

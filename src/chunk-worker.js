@@ -62,7 +62,7 @@ function coverAt(x, z) {
 const _gc = [0, 0, 0];
 
 function buildTerrainTileMesh(demBuf) {
-  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf, 1);
   const steps = round(TERRAIN_TILE_SIZE / cell), baseX = tx * TERRAIN_TILE_SIZE, baseZ = tz * TERRAIN_TILE_SIZE, gCell = G?.cell || 10;
   const rng = (b, g0, gn) => [max(0, round(((G ? g0 : b) - b) / cell)), min(steps, round(((G ? g0 + (gn - 1) * gCell : b + TERRAIN_TILE_SIZE) - b) / cell))];
   const [iMin, iMax] = rng(baseX, G?.x0, G?.nx), [jMin, jMax] = rng(baseZ, G?.z0, G?.nz);
@@ -854,15 +854,16 @@ function buildChunkMesh(buf, lod, skip) {
       const jc = P.map(([px, pz], i) => jAt(px, pz, wi, norms[i][1], -norms[i][0]));
       const jFn = rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : null;
       ribbon(roadB, P, w, ry, rCol, 0, 0.2, rCode, true, jFn);
-      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
+      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
         let q = [], qLen = 0, qW = 0;
         const flush = () => {
           if (q.length > 1 && qLen >= 3) {
+            const start = roadB.p.length;
             ribbon(roadB, q, qW, ry + 0.13, SIDE, s * (hw + qW * 0.5), s, 1, true);
             const e = [[hw, -0.02], [hw + 0.04, 0.13], [hw + 0.24, 0.135]];
             extrude(roadB, q, ry, s > 0 ? e : e.reverse().map(([a, b]) => [-a, b]), CURB);
-            if ((c == 1 || c == 2) && s > 0 && qW === swFull) runs.push(q);
+            if ((c == 1 || c == 2) && s > 0 && qW === swFull) { runs.push(q); offsets.push(start); }
           }
           q = []; qLen = qW = 0;
         };
@@ -882,7 +883,7 @@ function buildChunkMesh(buf, lod, skip) {
         }
         flush();
       }
-      if (runs.length) r.s = runs;
+      if (runs.length) { r.s = runs; r.sidewalkOffsets = offsets; }
     } else ribbon(roadB, P, w, ry, rCol, 0, 0.2, (isNear || c <= 2) ? rCode : 0, true);
   }
 
@@ -962,12 +963,16 @@ function buildChunkMesh(buf, lod, skip) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns }) => ({ c, w, bridge, pts, ys, sidewalkRuns })) : null;
+  const road = pk(roadB);
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, sidewalkOffsets }) => ({
+    c, w, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
+    sidewalkSurfaces: sidewalkOffsets?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
+  })) : null;
 
   return {
     result: {
       tx: ch.tx, tz: ch.tz, lod,
-      wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road: pk(roadB),
+      wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road,
       archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
@@ -985,7 +990,7 @@ self.onmessage = ({ data: m }) => {
   const isT = m.type == 'buildTerrain';
   if (!isT && m.type != 'build') return;
   try {
-    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(decodeTerrainTile);
+    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
     const { result, transfers } = isT ? buildTerrainTileMesh(m.demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
     self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: m.id, key: m.key, ...result }, transfers);
   } catch (err) {

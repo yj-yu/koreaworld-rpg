@@ -16,7 +16,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
-# in close views while using the same profile rings and two materials.
+# in close views.
 SIDES = 16
 SLEEVE = (0.24, 0.25, 0.26)
 COLLAR = (0.17, 0.18, 0.19)
@@ -24,38 +24,47 @@ BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 UPPER_BAND_SHOULDER = 0.724
+SCUFF_HEIGHT = 0.155
+SCUFF_LIGHTENING = {0: 0.068, 1: 0.040, 2: 0.012, SIDES - 1: 0.022}
 
-# Height and radius in meters. The narrow sloped shoulders frame an inset
+# Height and radius in meters. The 166 mm sleeve flares into the
+# 184 mm socket footprint. The narrow sloped shoulders frame an inset
 # visibility band. The upper rings approximate an elliptical crown, tangent
 # to the sleeve and to the flat top. The last ring keeps the cap center flat.
 PROFILE = (
     (-0.30, 0.066, COLLAR),
+    # A short socket wall stands clear of grade, with a chamfer above it.
     (0.0, 0.092, COLLAR),
-    (0.022, 0.088, COLLAR),
+    (0.008, 0.092, COLLAR),
+    (0.016, 0.088, COLLAR),
     # A shallow annular seam separates the sleeve from its flared socket.
     # The seam stays above grade so the pavement cannot hide it.
     (0.034, 0.078, COLLAR),
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
-    (0.047, 0.074, SLEEVE),
+    (0.047, 0.083, SLEEVE),
+    # Coplanar sleeve rings keep one low contact scuff localized in height.
+    (0.120, 0.083, SLEEVE),
+    (SCUFF_HEIGHT, 0.083, SLEEVE),
+    (0.208, 0.083, SLEEVE),
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
-    (0.565, 0.074, SLEEVE),
-    (0.569, 0.071, COLLAR),
-    (0.575, 0.071, COLLAR),
-    (0.579, 0.074, SLEEVE),
-    (0.636, 0.074, SLEEVE),
-    (0.644, 0.070, COLLAR),
-    (BAND_BOTTOM, 0.070, BAND),
-    (BAND_TOP, 0.070, BAND),
-    (0.716, 0.070, COLLAR),
-    (UPPER_BAND_SHOULDER, 0.074, SLEEVE),
-    (0.817, 0.074, SLEEVE),
-    (0.830, 0.072, SLEEVE),
-    (0.840, 0.065, SLEEVE),
-    (0.847, 0.055, SLEEVE),
-    (0.850, 0.043, SLEEVE),
-    (0.850, 0.036, SLEEVE),
+    (0.565, 0.083, SLEEVE),
+    (0.569, 0.080, COLLAR),
+    (0.575, 0.080, COLLAR),
+    (0.579, 0.083, SLEEVE),
+    (0.636, 0.083, SLEEVE),
+    (0.644, 0.079, COLLAR),
+    (BAND_BOTTOM, 0.079, BAND),
+    (BAND_TOP, 0.079, BAND),
+    (0.716, 0.079, COLLAR),
+    (UPPER_BAND_SHOULDER, 0.083, SLEEVE),
+    (0.817, 0.083, SLEEVE),
+    (0.830, 0.081, SLEEVE),
+    (0.840, 0.074, SLEEVE),
+    (0.847, 0.064, SLEEVE),
+    (0.850, 0.052, SLEEVE),
+    (0.850, 0.045, SLEEVE),
 )
 
 
@@ -69,8 +78,9 @@ def main():
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
-        for vertex in ring:
-            vertex[colors] = (*color, 1.0)
+        for i, vertex in enumerate(ring):
+            lighten = SCUFF_LIGHTENING.get(i, 0.0) if height == SCUFF_HEIGHT else 0.0
+            vertex[colors] = (*(channel + lighten for channel in color), 1.0)
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
@@ -85,6 +95,8 @@ def main():
     # Keep the groove and collar shoulders crisp without faceting the sleeve.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
     for (height, _, _), ring in zip(PROFILE, rings):
+        if 0.047 < height < 0.565:
+            continue  # Continuous sleeve normals across the color-only rings.
         if not 0.0 <= height <= UPPER_BAND_SHOULDER:
             continue
         for i in range(SIDES):
