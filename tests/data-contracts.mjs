@@ -60,6 +60,7 @@ const consumers = {
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
+  'seoul-markets.json': ['src/props/rooftop-props.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
   'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/main.js'],
@@ -138,6 +139,8 @@ assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(
 assert.ok(rows(json('hanriver-parks.json'), p => text(p.id) && text(p.name) && tuple(p.c, 2) && [p.r, p.g, p.k].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 const seoulStreams = json('seoul-streams.json');
 assert.ok(rows(seoulStreams, s => text(s.id) && text(s.name) && tuple(s.c, 2) && [s.s, s.l].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
+const seoulMarkets = json('seoul-markets.json');
+assert.ok(rows(seoulMarkets, m => text(m.id) && text(m.name) && tuple(m.c, 2) && [m.a, m.m, m.s].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
 
 const subway = json('subway-stations.json');
 assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));
@@ -368,6 +371,7 @@ try {
     if (url === 'data/rooftop-props-meta.json') return Response.json(rooftopMeta);
     if (url === 'data/subway-stations.json') return Response.json(subway);
     if (url === 'data/seoul-streams.json') return Response.json(seoulStreams);
+    if (url === 'data/seoul-markets.json') return Response.json(seoulMarkets);
     // [BLDG-C103] 대여소는 빌드 단계 배치 — 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
     // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
     if (url.endsWith('chunks/bake-tiles.json')) return Response.json(['0_0']);
