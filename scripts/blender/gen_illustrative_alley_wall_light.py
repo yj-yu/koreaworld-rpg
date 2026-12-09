@@ -17,7 +17,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-alley-wall-light-illustrative.glb"
 
 
-def chamfered_shell(profiles):
+def chamfered_shell(profiles, lens_rise=0.0):
     """Join successive XZ profiles from the wall to the lip and back into the recess."""
     mesh = bmesh.new()
     rings = []
@@ -40,7 +40,19 @@ def chamfered_shell(profiles):
         for index in range(len(rear)):
             next_index = (index + 1) % len(rear)
             mesh.faces.new((rear[index], rear[next_index], front[next_index], front[index]))
-    mesh.faces.new(rings[-1])
+    front_ring = rings[-1]
+    face = mesh.faces.new(front_ring)
+    if lens_rise:
+        ridge = []
+        # Divide the top and bottom edges so the shallow ridge is part of the
+        # closed lens mesh. The side walls share the added boundary vertices.
+        for index in (0, 4):
+            start, end = front_ring[index:index + 2]
+            edge = mesh.edges.get((start, end))
+            _, midpoint = bmesh.utils.edge_split(edge, start, 0.5)
+            midpoint.co.y -= lens_rise
+            ridge.append(midpoint)
+        bmesh.utils.face_split(face, *ridge)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     return mesh
 
@@ -84,7 +96,7 @@ def main():
     lens = chamfered_shell([
         recess_profile(0.100, -0.041, 0.029, 0.009, 0.092),
         recess_profile(0.096, -0.037, 0.025, 0.007, 0.097),
-    ])
+    ], lens_rise=0.008)
     add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
 
     fastener_rotation = Matrix.Rotation(math.pi / 2, 3, "X")
