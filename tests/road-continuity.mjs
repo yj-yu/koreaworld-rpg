@@ -247,10 +247,13 @@ const endGrid = new Map(), brGrid = new Map();
 const activeBridges = [];
 for (const r of allRoads) {
   const P = r.pts, n = P.length;
-  for (const [x, z] of [[P[0], P[1]], [P[n - 2], P[n - 1]]]) {
+  const d0x = P[2] - P[0], d0z = P[3] - P[1], l0 = Math.hypot(d0x, d0z) || 1;
+  const d1x = P[n - 4] - P[n - 2], d1z = P[n - 3] - P[n - 1], l1 = Math.hypot(d1x, d1z) || 1;
+  r.eDir = [[d0x / l0, d0z / l0], [d1x / l1, d1z / l1]];
+  for (const [ei, x, z, ux, uz] of [[0, P[0], P[1], r.eDir[0][0], r.eDir[0][1]], [1, P[n - 2], P[n - 1], r.eDir[1][0], r.eDir[1][1]]]) {
     const k = gk(Math.floor(x / EG), Math.floor(z / EG));
     let a = endGrid.get(k); if (!a) endGrid.set(k, a = []);
-    a.push({ r, x, z });
+    a.push({ r, ei, x, z, ux, uz });
   }
   if ((r.flags & RFLAG_BRIDGE) && r.c <= 5) {
     const runs = splitOutsideHan(P);
@@ -319,8 +322,8 @@ for (const a of activeBridges) {
 }
 assert.equal(sameHeightCollisions, 0, `Same-height viaduct crossing collisions (<5.5m tier clearance): ${sameHeightCollisions}/${crossingTotal}`);
 
-// 5 & 6) Chunk-edge mid-air bridge cliffs meeting ground roads (0) & dropped short interior bridge stubs (0)
-let edgeCliffs = 0, droppedStubs = 0;
+// 5 & 6) Chunk-edge mid-air bridge cliffs meeting ground roads (0), Y-fork floating ground portals (0) & dropped short stubs (0)
+let edgeCliffs = 0, droppedStubs = 0, yForkFloatingCliffs = 0;
 for (const r of activeBridges) {
   if (r.tier === 3) continue;
   const hcx0 = r.tx * CHUNK_SIZE, hcz0 = r.tz * CHUNK_SIZE;
@@ -329,18 +332,100 @@ for (const r of activeBridges) {
   let hasElevConn = [false, false];
   for (let ei = 0; ei < 2; ei++) {
     const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
+    const [ux, uz] = r.eDir[ei];
     const nearEdge = Math.abs(ex - hcx0 - 250) > 228 || Math.abs(ez - hcz0 - 250) > 228;
     const peers = nearEnds(ex, ez, 2.5).filter(o => o.r.id !== r.id);
-    const elevPeer = peers.some(o => (o.r.flags & RFLAG_BRIDGE) && o.r.c <= 5 && ((o.r.flags & RFLAG_LAYER_MASK) >>> RFLAG_LAYER_SHIFT) !== 3);
+    const elevPeers = peers.filter(o => (o.r.flags & RFLAG_BRIDGE) && o.r.c <= 5 && ((o.r.flags & RFLAG_LAYER_MASK) >>> RFLAG_LAYER_SHIFT) !== 3);
+    const oppElevPeer = elevPeers.some(o => ux * o.ux + uz * o.uz <= 0.35);
     const gndPeer = peers.some(o => !(o.r.flags & RFLAG_BRIDGE) && o.r.c <= 5);
     const hanPeer = !!touchesHanDeck(ex, ez);
-    hasElevConn[ei] = elevPeer || hanPeer;
-    if (nearEdge && !elevPeer && !hanPeer && gndPeer && cFlags[ei]) edgeCliffs++;
+    hasElevConn[ei] = oppElevPeer || hanPeer;
+    if (nearEdge && !oppElevPeer && !hanPeer && gndPeer && cFlags[ei]) edgeCliffs++;
+    if (cFlags[ei] && !oppElevPeer && !hanPeer) yForkFloatingCliffs++;
   }
   if (r.tot < 22 && (hasElevConn[0] || hasElevConn[1]) && !cFlags[0] && !cFlags[1]) droppedStubs++;
 }
 assert.equal(edgeCliffs, 0, `Chunk-edge mid-air cliffs meeting ground roads: ${edgeCliffs}`);
+assert.equal(yForkFloatingCliffs, 0, `Same-direction Y-fork ground-portal floating cliffs: ${yForkFloatingCliffs}`);
 assert.equal(droppedStubs, 0, `Short interior bridge stubs dropped to ground: ${droppedStubs}`);
+
+// 6b) Global 2,624-chunk cross-chunk & same-chunk elevated vertical step cliff check (> 0.5m within 2.5m): MUST BE 0
+const hanBridges = (HAN_BRIDGE_PACKED || []).map(a => {
+  const [, w, x1, z1, ux, uz, sw0, sw1] = a, nx = -uz, nz = ux;
+  let s0 = sw0, s1 = sw1;
+  for (let i = 8; i + 6 < a.length; i += 7) { if (a[i + 1] < s0) s0 = a[i + 1]; if (a[i + 5] > s1) s1 = a[i + 5]; }
+  const hw = w * 0.5 + 80, xs = [], zs = [];
+  for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
+  return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, D: a[8], sA: a[9], yA: a[10], sa: a[11], sb: a[12], sB: a[13], yB: a[14], x0: Math.min(...xs), x1b: Math.max(...xs), z0: Math.min(...zs), z1b: Math.max(...zs) };
+});
+{
+  const ovH = (x, z) => {
+    const fx = Math.min(Math.max((x - OV.x0) / OV.cell, 0), OV.nx - 1.0001), fz = Math.min(Math.max((z - OV.z0) / OV.cell, 0), OV.nz - 1.0001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = OV.nx, A = OV.heights;
+    return u + v <= 1 ? A[j * n + i] + (A[j * n + i + 1] - A[j * n + i]) * u + (A[(j + 1) * n + i] - A[j * n + i]) * v
+      : A[(j + 1) * n + i + 1] + (A[(j + 1) * n + i] - A[(j + 1) * n + i + 1]) * (1 - u) + (A[j * n + i + 1] - A[(j + 1) * n + i + 1]) * (1 - v);
+  };
+  const datumAt = (x, z) => { let s = 0; for (let a = -30; a <= 30; a += 30) for (let b = -30; b <= 30; b += 30) s += ovH(x + a, z + b); return s / 9; };
+  const hanEndY = (x, z, ux, uz) => {
+    for (const b of hanBridges) {
+      if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b || Math.abs(ux * b.ux + uz * b.uz) <= 0.3) continue;
+      const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz;
+      if (Math.abs(px * b.nx + pz * b.nz) > b.w * 0.5 + 10 || s < b.sA - 16 || s > b.sB + 16) continue;
+      const sc = Math.max(b.sA, Math.min(b.sB, s));
+      return sc <= b.sa ? b.yA + (b.D - b.yA) * (sc - b.sA) / Math.max(1e-6, b.sa - b.sA)
+        : sc >= b.sb ? b.D + (b.yB - b.D) * (sc - b.sb) / Math.max(1e-6, b.sB - b.sb) : b.D;
+    }
+    return null;
+  };
+  const RY = WORKER_TABLES[5], sk4 = (x, z) => Math.round(x * 0.25) + ',' + Math.round(z * 0.25);
+  const byChunk = new Map();
+  for (const r of activeBridges) { const k = `${r.tx},${r.tz}`; let a = byChunk.get(k); if (!a) byChunk.set(k, a = []); a.push(r); }
+  const allElevEnds = [];
+  for (const [, list] of byChunk) {
+    const tx = list[0].tx, tz = list[0].tz, hcx0 = tx * CHUNK_SIZE, hcz0 = tz * CHUNK_SIZE;
+    const maskHan = hanBridges.some(b => hcx0 + 620 >= b.x0 && hcx0 - 120 <= b.x1b && hcz0 + 620 >= b.z0 && hcz0 - 120 <= b.z1b);
+    const brH = {};
+    for (const r of list) {
+      if (r.tier === 3) continue;
+      for (const run of r.runs) for (const p of [run[0], run.at(-1)]) { const k = sk4(p[0], p[1]); brH[k] = Math.min(brH[k] ?? 99, TIER_H[r.tier]); }
+    }
+    for (const r of list) {
+      for (const P of r.runs) {
+        const n = P.length;
+        let tot = 0; for (let i = 1; i < n; i++) tot += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+        const endC = [0, n - 1].map((idx, e) => {
+          const p = P[idx], a = P[e ? idx - 1 : 0], b = P[e ? idx : 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const hy = maskHan ? hanEndY(p[0], p[1], (b[0] - a[0]) / l, (b[1] - a[1]) / l) : null;
+          return [!!(r.flags & (e ? RFLAG_CONT1 : RFLAG_CONT0)) || hy != null, hy];
+        });
+        const c0 = endC[0][0], c1 = endC[1][0], isLow = r.tier === 3 && !c0 && !c1;
+        if (!(isLow ? tot >= 6 : tot >= 4 || c0 || c1)) continue;
+        const dy = isLow ? RY[r.c] : RY[0], wf = 3.55 + (isLow ? 1.5 : 4.5), deckH = TIER_H[r.tier];
+        for (const [e, idx] of [[0, 0], [1, n - 1]]) {
+          const [on, hy] = endC[e], [px, pz] = P[idx], bh = brH[sk4(px, pz)] ?? deckH;
+          const h = !on || isLow ? 0 : hy != null ? Math.max(0, hy - datumAt(px, pz) - dy) : r.tier === 3 ? bh : Math.min(deckH, bh);
+          const y = Math.max((on && !isLow ? datumAt(px, pz) : H(px, pz)) + dy + h, on && coverAt(px, pz) === 3 ? wf : -1e9);
+          allElevEnds.push({ tx, tz, id: r.id, x: px, z: pz, y });
+        }
+      }
+    }
+  }
+  const eGrid2 = new Map();
+  for (const e of allElevEnds) { const k = gk(Math.floor(e.x / EG), Math.floor(e.z / EG)); let a = eGrid2.get(k); if (!a) eGrid2.set(k, a = []); a.push(e); }
+  let globalCrossChunkCliffs = 0, globalSameChunkCliffs = 0;
+  for (const a of allElevEnds) {
+    const i0 = Math.floor(a.x / EG), j0 = Math.floor(a.z / EG);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++)
+      for (const b of eGrid2.get(gk(i0 + di, j0 + dj)) || []) {
+        if (b.id <= a.id) continue;
+        if (Math.hypot(a.x - b.x, a.z - b.z) <= 2.5 && Math.abs(a.y - b.y) > 0.5) {
+          if (a.tx === b.tx && a.tz === b.tz) globalSameChunkCliffs++; else globalCrossChunkCliffs++;
+        }
+      }
+  }
+  assert.equal(globalCrossChunkCliffs, 0, `Global cross-chunk elevated step cliffs (>0.5m): ${globalCrossChunkCliffs}`);
+  assert.equal(globalSameChunkCliffs, 0, `Global same-chunk elevated step cliffs (>0.5m): ${globalSameChunkCliffs}`);
+}
 
 // 7) Han River bridge alignment & bank continuity
 const isRail = i => (1 << i) & 0x100442;
@@ -359,18 +444,10 @@ for (const b of HAN) {
 }
 assert.equal(hanBadEnds, 0, `Han River bridge floating/ungrounded ends: ${hanBadEnds}`);
 
-// 8 & 9) Boot REAL chunk-worker.js on 13 major Seoul IC & viaduct chunks to verify:
+// 8 & 9) Boot REAL chunk-worker.js on 16 major Seoul IC & viaduct chunks to verify:
 //   - 0 interior junction vertical step cliffs (> 0.5m)
 //   - Smooth concrete girder profile (meanDeckCurvatureM < 0.008m, interior < 0.005m)
 //   - Open viaduct merge clearance (0 soundwall triangles blocking another merging elevated deck)
-const hanBridges = (HAN_BRIDGE_PACKED || []).map(a => {
-  const [, w, x1, z1, ux, uz, sw0, sw1] = a, nx = -uz, nz = ux;
-  let s0 = sw0, s1 = sw1;
-  for (let i = 8; i + 6 < a.length; i += 7) { if (a[i + 1] < s0) s0 = a[i + 1]; if (a[i + 5] > s1) s1 = a[i + 5]; }
-  const hw = w * 0.5 + 80, xs = [], zs = [];
-  for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
-  return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, D: a[8], sA: a[9], yA: a[10], sa: a[11], sb: a[12], sB: a[13], yB: a[14], x0: Math.min(...xs), x1b: Math.max(...xs), z0: Math.min(...zs), z1b: Math.max(...zs) };
-});
 
 let lastMsg = null;
 globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
@@ -388,6 +465,9 @@ const QA_CHUNKS = [
   [-5, 8, 'wonhyo-north-ic'],
   [5, 7, 'hannam-north-ic'],
   [0, 13, 'olympic-exp'],
+  [-1, 13, 'olympic-west-ic'],
+  [11, -8, 'jungnang-ic'],
+  [10, -8, 'jungnang-west-ic'],
   [14, 7, 'yeongdong-north-ic'],
   [15, 7, 'gangbyeon-start'],
   [26, 20, 'four-tier-stack-ic'],

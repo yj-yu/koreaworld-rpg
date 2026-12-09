@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
-  CHUNK_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
+  CHUNK_SIZE, decodeChunk, encodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
   RFLAG_BRIDGE, RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
 } from '../src/chunk-format.js';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
@@ -254,22 +254,28 @@ for (const r of bridges) {
   const P = r.pts, n = P.length;
   const d0x = P[2] - P[0], d0z = P[3] - P[1], L0 = Math.hypot(d0x, d0z) || 1;
   const d1x = P[n - 4] - P[n - 2], d1z = P[n - 3] - P[n - 1], L1 = Math.hypot(d1x, d1z) || 1;
-  addBrEnd(P[0], P[1], r, 0, d0x / L0, d0z / L0);
-  addBrEnd(P[n - 2], P[n - 1], r, 1, d1x / L1, d1z / L1);
+  r.eDir = [[d0x / L0, d0z / L0], [d1x / L1, d1z / L1]];
+  addBrEnd(P[0], P[1], r, 0, r.eDir[0][0], r.eDir[0][1]);
+  addBrEnd(P[n - 2], P[n - 1], r, 1, r.eDir[1][0], r.eDir[1][1]);
+}
+
+// True elevated continuation: touches Han deck OR meets a non-same-direction elevated peer (dot <= 0.35).
+// Same-direction Y-forks (dot > 0.35, no opposite/orthogonal bridge peer) are ground portals and ramp down together.
+function hasContPeer(r, ei, pred) {
+  if (r.hanEnd[ei]) return true;
+  const P = r.pts, n = P.length;
+  const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
+  const [ux, uz] = r.eDir[ei];
+  const peers = nearBrEnds(ex, ez, 2.5).filter(o => o.r.id !== r.id && pred(o.r));
+  return peers.some(o => ux * o.ux + uz * o.uz <= 0.35);
 }
 
 // Compute initial cont0/cont1 for every active bridge
 for (const r of bridges) {
   const P = r.pts, n = P.length;
   const ends = [[P[0], P[1]], [P[n - 2], P[n - 1]]];
-  r.cont = [false, false];
-  r.hanEnd = [false, false];
-  for (let ei = 0; ei < 2; ei++) {
-    const [ex, ez] = ends[ei];
-    const peers = nearBrEnds(ex, ez, 2.5).filter(o => o.r.id !== r.id);
-    if (peers.length > 0) r.cont[ei] = true;
-    if (touchesHanDeck(ex, ez)) { r.cont[ei] = true; r.hanEnd[ei] = true; }
-  }
+  r.hanEnd = [!!touchesHanDeck(ends[0][0], ends[0][1]), !!touchesHanDeck(ends[1][0], ends[1][1])];
+  r.cont = [hasContPeer(r, 0, () => true), hasContPeer(r, 1, () => true)];
 }
 
 // Check which bridges cross another bridge or a ground road underneath
@@ -347,10 +353,11 @@ for (const r of bridges) {
     && rawCrossAdj.get(r.id).size === 0 && !crossesGroundRoad(r);
   const isShortCulvert = r.c > 0 && !(r.cont[0] && r.cont[1]) && !r.hanEnd[0] && !r.hanEnd[1] && r.tot <= 45
     && rawCrossAdj.get(r.id).size === 0 && !crossesGroundRoad(r);
-  if (isShortCulvert || isWaterStreamBr) {
-    // Also make sure it doesn't touch an elevated non-culvert bridge!
+  const isTinySliver = r.tot < 4 && !(r.cont[0] && r.cont[1]) && !r.hanEnd[0] && !r.hanEnd[1] && rawCrossAdj.get(r.id).size === 0;
+  if (isShortCulvert || isWaterStreamBr || isTinySliver) {
+    // Also make sure it doesn't touch an elevated non-culvert bridge (unless it's a sub-4m dead-end sliver)!
     const P = r.pts, n = P.length;
-    const touchesTall = [0, 1].some(ei => {
+    const touchesTall = !isTinySliver && [0, 1].some(ei => {
       const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
       return nearBrEnds(ex, ez, 2.5).some(o => o.r.id !== r.id && !o.r.promotedWater && (o.r.c === 0 || o.r.tot > 45 || rawCrossAdj.get(o.r.id).size > 0));
     });
@@ -364,16 +371,12 @@ for (const r of bridges) {
   }
 }
 
-// Re-check cont0/cont1 for elevated bridges: only true if connected to another NON-lowBr elevated bridge or Han bridge!
+// Re-check cont0/cont1 for elevated bridges: only true if connected to another NON-lowBr elevated bridge (opposite/orthogonal) or Han bridge!
 const elevated = bridges.filter(r => !r.lowBr);
 const elevById = new Map(elevated.map(r => [r.id, r]));
 for (const r of elevated) {
-  const P = r.pts, n = P.length;
-  for (let ei = 0; ei < 2; ei++) {
-    const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
-    const hasElevPeer = nearBrEnds(ex, ez, 2.5).some(o => o.r.id !== r.id && !o.r.lowBr);
-    r.cont[ei] = hasElevPeer || r.hanEnd[ei];
-  }
+  r.cont[0] = hasContPeer(r, 0, o => !o.lowBr);
+  r.cont[1] = hasContPeer(r, 1, o => !o.lowBr);
 }
 
 // Step B: Union-Find for chunk-border continuity + safe collinear corridor grouping
@@ -404,20 +407,20 @@ const uniteSafe = (a, b) => {
   return true;
 };
 
-// 1) Mandatory cross-chunk links: ANY two elevated ways in DIFFERENT chunks sharing an endpoint within 2.5m
+// 1) Mandatory cross-chunk links: ANY two elevated ways in DIFFERENT chunks sharing an elevated continuation endpoint within 2.5m
 //    (OSM ways assigned by centroid can overshoot 500m chunk borders by 4-50m; chunk workers cannot see neighbor brH!)
 let chunkBorderLinks = 0, chunkBorderSkippedSelf = 0;
 const crossBorderPairs = [];
 for (const r of elevated) {
   const P = r.pts, n = P.length;
   const ends = [
-    [P[0], P[1], P[2] - P[0], P[3] - P[1]],
-    [P[n - 2], P[n - 1], P[n - 4] - P[n - 2], P[n - 3] - P[n - 1]],
+    [0, P[0], P[1], r.eDir[0][0], r.eDir[0][1]],
+    [1, P[n - 2], P[n - 1], r.eDir[1][0], r.eDir[1][1]],
   ];
-  for (const [x, z, dx, dz] of ends) {
-    const L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  for (const [ei, x, z, ux, uz] of ends) {
+    if (!r.cont[ei]) continue;
     for (const o of nearBrEnds(x, z, 2.5)) {
-      if (o.r.id <= r.id || o.r.lowBr || (o.r.tx === r.tx && o.r.tz === r.tz)) continue;
+      if (o.r.id <= r.id || o.r.lowBr || !o.r.cont[o.ei] || (o.r.tx === r.tx && o.r.tz === r.tz)) continue;
       const dot = -(ux * o.ux + uz * o.uz);
       const dist = Math.hypot(o.x - x, o.z - z);
       crossBorderPairs.push({ a: r.id, b: o.r.id, dot, dist, sameC: r.c === o.r.c });
@@ -452,7 +455,7 @@ function colorComponent(comp, chainAdj, chainMeta, K, chainBelow = null) {
     const m = chainMeta.get(u);
     const belowAny = (chainBelow?.get(u)?.size || 0) > 0;
     const aboveAny = mustBeAbove.has(u);
-    if (belowAny) return m.canLow ? [3, 0, 1, 2] : K > 3 && !m.overWater ? [0, 3, 1, 2] : [0, 1, 2];
+    if (belowAny) return m.canLow ? [3, 0, 1, 2] : K > 3 && !m.overWater && !m.hasCont ? [0, 3, 1, 2] : K > 3 && !m.overWater ? [0, 1, 2, 3] : [0, 1, 2];
     if (aboveAny) return [1, 2, 0];
     if (K <= 3) return [0, 1, 2];
     return m.overWater ? [0, 1, 2] : [0, 1, 2, 3];
@@ -489,13 +492,13 @@ const interiorPairs = [];
 for (const r of elevated) {
   const P = r.pts, n = P.length;
   const ends = [
-    [P[0], P[1], P[2] - P[0], P[3] - P[1]],
-    [P[n - 2], P[n - 1], P[n - 4] - P[n - 2], P[n - 3] - P[n - 1]],
+    [0, P[0], P[1], r.eDir[0][0], r.eDir[0][1]],
+    [1, P[n - 2], P[n - 1], r.eDir[1][0], r.eDir[1][1]],
   ];
-  for (const [x, z, dx, dz] of ends) {
-    const L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  for (const [ei, x, z, ux, uz] of ends) {
+    if (!r.cont[ei]) continue;
     for (const o of nearBrEnds(x, z, 2.5)) {
-      if (o.r.id <= r.id || o.r.lowBr) continue;
+      if (o.r.id <= r.id || o.r.lowBr || !o.r.cont[o.ei]) continue;
       const dot = -(ux * o.ux + uz * o.uz);
       const sameC = o.r.c === r.c ? 1 : 0;
       const prio = sameC && dot > 0.88 ? 2 : dot > 0.2 ? 1 : 0;
@@ -529,7 +532,7 @@ function buildChainGraph() {
       if (r.cont[0] || r.cont[1]) hasCont = true;
     }
     const canLow = !hasCont && totLen <= 160 && minC >= 1;
-    chainMeta.set(root, { minC, totLen, underHan, overWater, canLow, size: mems.length });
+    chainMeta.set(root, { minC, totLen, underHan, overWater, canLow, hasCont, size: mems.length });
   }
   for (const a of elevated) {
     const ca = find(a.id);
@@ -594,6 +597,7 @@ for (const { a, b, prio } of interiorPairs) {
 }
 
 // 3) Final global exact coloring of all crossing components!
+// Prefer 3-tier elevated coloring (tiers 0,1,2) BEFORE 4-tier (tier 3 = 0.45m ground level) so connected viaducts never drop to ground!
 const { chainAdj, chainBelow, chainMeta } = buildChainGraph();
 const chainTier = new Map();
 const visited = new Set();
@@ -609,11 +613,11 @@ for (const root of ufMembers.keys()) {
   }
   compCount++;
   let col = colorComponent(comp, chainAdj, chainMeta, 3, chainBelow)
-    || colorComponent(comp, chainAdj, chainMeta, 4, chainBelow)
     || colorComponent(comp, chainAdj, chainMeta, 3);
   if (col) { comp3Count++; }
   else {
-    col = colorComponent(comp, chainAdj, chainMeta, 4);
+    col = colorComponent(comp, chainAdj, chainMeta, 4, chainBelow)
+      || colorComponent(comp, chainAdj, chainMeta, 4);
     if (col) comp4Count++;
     else { compFail++; throw new Error(`Failed to 4-color component of size ${comp.length}`); }
   }
@@ -625,9 +629,10 @@ const endChainAdj = new Map();
 for (const root of ufMembers.keys()) endChainAdj.set(root, new Set());
 for (const r of elevated) {
   const cr = find(r.id), P = r.pts, n = P.length;
-  for (const [ex, ez] of [[P[0], P[1]], [P[n - 2], P[n - 1]]]) {
+  for (const [ei, ex, ez] of [[0, P[0], P[1]], [1, P[n - 2], P[n - 1]]]) {
+    if (!r.cont[ei]) continue;
     for (const o of nearBrEnds(ex, ez, 2.5)) {
-      if (o.r.id === r.id || o.r.lowBr) continue;
+      if (o.r.id === r.id || o.r.lowBr || !o.r.cont[o.ei]) continue;
       const co = find(o.r.id);
       if (co !== cr) { endChainAdj.get(cr).add(co); endChainAdj.get(co).add(cr); }
     }
@@ -651,29 +656,159 @@ for (let pass = 0; pass < 4; pass++) {
 for (const root of ufMembers.keys()) if (!chainTier.has(root)) chainTier.set(root, 0);
 
 // Assign final tier & flags to every elevated road
-const tierCounts = [0, 0, 0, 0];
 for (const r of elevated) {
   r.tier = chainTier.get(find(r.id)) ?? 0;
 }
-// Re-verify cont0/cont1 after tier assignment: if an endpoint only connects to tier===3 (ground-level), ramp down to ground!
-let crossChunkTierMismatch = 0;
-for (const r of elevated) {
-  const tier = r.tier;
-  tierCounts[tier]++;
-  const P = r.pts, n = P.length;
-  let c0 = false, c1 = false;
-  if (tier !== 3) {
+
+// 3c) Cross-chunk junction minTier harmonizer:
+// At any chunk-boundary elevated junction, chunk-worker computes brH = min(tier) within each chunk.
+// If chunk A's minTier > chunk B's minTier (e.g. c_-12_0#88 meeting both c_-13_0#2[t=2] and c_-13_0#49[t=0]),
+// harmonize chunk A's road to chunk B's minTier when crossing-safe.
+const endMinTierInChunk = (tx, tz, ex, ez) => {
+  let mt = 99;
+  for (const o of nearBrEnds(ex, ez, 2.5)) {
+    if (!o.r.lowBr && o.r.tx === tx && o.r.tz === tz && o.r.tier !== 3) mt = Math.min(mt, o.r.tier);
+  }
+  return mt;
+};
+const canUseTier = (r, t) => {
+  for (const bid of rawCrossAdj.get(r.id)) {
+    const b = elevById.get(bid);
+    if (b && b.tier === t) return false;
+  }
+  return true;
+};
+let borderHarmonized = 0;
+for (let pass = 0; pass < 3; pass++) {
+  let changed = false;
+  for (const r of elevated) {
+    if (r.tier === 3) continue;
+    const P = r.pts, n = P.length;
     for (let ei = 0; ei < 2; ei++) {
+      if (!r.cont[ei] || r.hanEnd[ei]) continue;
       const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
-      const peers = nearBrEnds(ex, ez, 2.5).filter(o => o.r.id !== r.id && !o.r.lowBr && o.r.tier !== 3);
-      const hasPeer = peers.length > 0 || r.hanEnd[ei];
-      if (ei === 0) c0 = hasPeer; else c1 = hasPeer;
-      for (const o of peers) {
-        if ((o.r.tx !== r.tx || o.r.tz !== r.tz) && o.r.tier !== tier) crossChunkTierMismatch++;
+      const myMT = endMinTierInChunk(r.tx, r.tz, ex, ez);
+      let nbMT = myMT;
+      for (const o of nearBrEnds(ex, ez, 2.5)) {
+        if (o.r.lowBr || o.r.tier === 3 || !o.r.cont[o.ei] || (o.r.tx === r.tx && o.r.tz === r.tz)) continue;
+        nbMT = Math.min(nbMT, endMinTierInChunk(o.r.tx, o.r.tz, o.x, o.z));
+      }
+      if (nbMT < myMT && canUseTier(r, nbMT)) {
+        // Check that re-tiering r does not break its other cross-chunk endpoint
+        const oe = 1 - ei, ox = oe ? P[n - 2] : P[0], oz = oe ? P[n - 1] : P[1];
+        const otherDiff = r.cont[oe] && !r.hanEnd[oe] && nearBrEnds(ox, oz, 2.5).some(
+          o => !o.r.lowBr && o.r.tier !== 3 && o.r.cont[o.ei] && (o.r.tx !== r.tx || o.r.tz !== r.tz) && endMinTierInChunk(o.r.tx, o.r.tz, o.x, o.z) !== nbMT
+        );
+        if (!otherDiff) { r.tier = nbMT; borderHarmonized++; changed = true; break; }
       }
     }
   }
-  r.cont[0] = c0; r.cont[1] = c1;
+  if (!changed) break;
+}
+
+// 3d) Split any remaining non-crossing cross-chunk tier-change loop ramp at its arc-length midpoint
+// so end0 matches neighbor chunk0's minTier, end1 matches neighbor chunk1's minTier, and brH smoothly transitions mid-chunk!
+function splitPolylineMid(P) {
+  const segs = []; let tot = 0;
+  for (let i = 0; i + 3 < P.length; i += 2) {
+    const L = Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
+    segs.push(L); tot += L;
+  }
+  const half = tot * 0.5;
+  let acc = 0;
+  const a = [P[0], P[1]], b = [];
+  for (let s = 0; s < segs.length; s++) {
+    const i = s * 2, L = segs[s];
+    if (!b.length && acc + L >= half) {
+      const t = L > 1e-6 ? (half - acc) / L : 0.5;
+      const mx = Math.round((P[i] + (P[i + 2] - P[i]) * t) * 10) / 10;
+      const mz = Math.round((P[i + 1] + (P[i + 3] - P[i + 1]) * t) * 10) / 10;
+      if (Math.hypot(mx - a[a.length - 2], mz - a[a.length - 1]) > 0.2) a.push(mx, mz);
+      b.push(mx, mz);
+      if (Math.hypot(P[i + 2] - mx, P[i + 3] - mz) > 0.2) b.push(P[i + 2], P[i + 3]);
+    } else if (!b.length) {
+      a.push(P[i + 2], P[i + 3]);
+    } else {
+      b.push(P[i + 2], P[i + 3]);
+    }
+    acc += L;
+  }
+  return a.length >= 4 && b.length >= 4 ? [a, b] : null;
+}
+
+const splitChunks = new Map(); // ch -> Map(ri -> [{ pts, tier, flags }])
+let splitLoopRamps = 0;
+for (const r of elevated) {
+  if (r.tier === 3 || r.tot < 40 || !r.cont[0] || !r.cont[1] || r.hanEnd[0] || r.hanEnd[1]) continue;
+  if ([...rawCrossAdj.get(r.id)].some(bid => elevById.has(bid) && elevById.get(bid).tier !== 3)) continue;
+  const P = r.pts, n = P.length;
+  const target = [r.tier, r.tier];
+  let hasBorderDiff = false;
+  for (let ei = 0; ei < 2; ei++) {
+    const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
+    const myMT = endMinTierInChunk(r.tx, r.tz, ex, ez);
+    let nbMT = 99;
+    for (const o of nearBrEnds(ex, ez, 2.5)) {
+      if (!o.r.lowBr && o.r.tier !== 3 && o.r.cont[o.ei] && (o.r.tx !== r.tx || o.r.tz !== r.tz)) {
+        nbMT = Math.min(nbMT, endMinTierInChunk(o.r.tx, o.r.tz, o.x, o.z));
+      }
+    }
+    if (nbMT < 99) {
+      target[ei] = nbMT;
+      if (nbMT !== myMT) hasBorderDiff = true;
+    }
+  }
+  if (hasBorderDiff && target[0] !== target[1]) {
+    const sp = splitPolylineMid(P);
+    if (sp) {
+      const mkF = t => (r.baseFlags & 0x07) | RFLAG_EXPLICIT | RFLAG_CONT0 | RFLAG_CONT1 | ((t & 3) << RFLAG_LAYER_SHIFT);
+      let m = splitChunks.get(r.ch); if (!m) splitChunks.set(r.ch, m = new Map());
+      m.set(r.ri, [
+        { c: r.c, w: r.w, flags: mkF(target[0]), pts: sp[0] },
+        { c: r.c, w: r.w, flags: mkF(target[1]), pts: sp[1] },
+      ]);
+      r.wasSplit = true;
+      splitLoopRamps++;
+    }
+  }
+}
+
+// Re-verify cont0/cont1 after tier assignment:
+// Pass 1: tier 0/1/2 roads (require non-same-direction tier 0/1/2 peer or Han deck)
+// Pass 2: tier 3 underpass ramps (only attach if a tier 0/1/2 peer at that node is ALREADY elevated with cont=true!)
+const tierCounts = [0, 0, 0, 0];
+let crossChunkTierMismatch = 0;
+for (const r of elevated) {
+  tierCounts[r.tier]++;
+  if (r.wasSplit || r.tier === 3) continue;
+  r.cont[0] = hasContPeer(r, 0, o => !o.lowBr && o.tier !== 3);
+  r.cont[1] = hasContPeer(r, 1, o => !o.lowBr && o.tier !== 3);
+}
+for (const r of elevated) {
+  if (r.wasSplit || r.tier !== 3) continue;
+  const P = r.pts, n = P.length;
+  for (let ei = 0; ei < 2; ei++) {
+    const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
+    const [ux, uz] = r.eDir[ei];
+    r.cont[ei] = nearBrEnds(ex, ez, 2.5).some(
+      o => o.r.id !== r.id && !o.r.lowBr && o.r.tier !== 3 && o.r.cont[o.ei] && ux * o.ux + uz * o.uz <= 0.35
+    );
+  }
+}
+for (const r of elevated) {
+  if (r.wasSplit) continue;
+  const tier = r.tier, P = r.pts, n = P.length, c0 = r.cont[0], c1 = r.cont[1];
+  if (tier !== 3) {
+    for (let ei = 0; ei < 2; ei++) {
+      if (!(ei ? c1 : c0) || r.hanEnd[ei]) continue;
+      const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
+      const myMT = endMinTierInChunk(r.tx, r.tz, ex, ez);
+      for (const o of nearBrEnds(ex, ez, 2.5)) {
+        if (o.r.id === r.id || o.r.lowBr || o.r.tier === 3 || o.r.wasSplit || (o.r.tx === r.tx && o.r.tz === r.tz)) continue;
+        if (endMinTierInChunk(o.r.tx, o.r.tz, o.x, o.z) !== myMT) crossChunkTierMismatch++;
+      }
+    }
+  }
   r.newFlags = (r.baseFlags & 0x07) | RFLAG_EXPLICIT | (c0 ? RFLAG_CONT0 : 0) | (c1 ? RFLAG_CONT1 : 0) | ((tier & 3) << RFLAG_LAYER_SHIFT);
 }
 for (const r of bridges) {
@@ -693,25 +828,43 @@ for (const a of elevated) {
   }
 }
 
-// Step C: Patch ONLY modified c_*.bin files (+0 B growth) and surgically sync SHA-256 in arch-inst/*.bin & arch-map/index.json
+// Step C: Patch ONLY modified c_*.bin files (in-place for flag edits, road-only re-encode for midpoint-split loop ramps)
+// and surgically sync SHA-256 in arch-inst/*.bin, arch-map/index.json, and manifest.json (.r/.bytes).
 const archMap = JSON.parse(fs.readFileSync(ARCH_MAP_INDEX, 'utf8'));
-let modifiedChunks = 0, modifiedRoads = 0, syncedInst = 0, syncedMap = 0;
+let modifiedChunks = 0, modifiedRoads = 0, syncedInst = 0, syncedMap = 0, syncedManifest = 0;
 
 for (const ch of chunks) {
-  let dirty = false;
+  const splits = splitChunks.get(ch);
+  let dirty = !!splits;
   for (let ri = 0; ri < ch.roads.length; ri++) {
     const r = ch.roads[ri];
-    if (r.newFlags !== r.origFlags) {
+    if (!splits?.has(ri) && r.newFlags !== r.origFlags) {
       ch.raw[ch.offsets[ri]] = r.newFlags;
       dirty = true;
       modifiedRoads++;
     }
   }
   if (!dirty) continue;
+  let outBuf = ch.raw;
+  if (splits) {
+    const dec = decodeChunk(ch.raw.buffer.slice(ch.raw.byteOffset, ch.raw.byteOffset + ch.raw.byteLength));
+    const newRoads = [];
+    for (let ri = 0; ri < dec.roads.length; ri++) {
+      if (splits.has(ri)) { newRoads.push(...splits.get(ri)); modifiedRoads += 2; }
+      else newRoads.push(dec.roads[ri]);
+    }
+    outBuf = Buffer.from(encodeChunk(ch.tx, ch.tz, dec.buildings, newRoads));
+    const ck = `${ch.tx},${ch.tz}`;
+    if (manifest.chunks[ck]) {
+      manifest.chunks[ck].r = newRoads.length;
+      manifest.chunks[ck].bytes = outBuf.length;
+      syncedManifest++;
+    }
+  }
   modifiedChunks++;
   if (!DRY_RUN) {
-    fs.writeFileSync(path.join(CH, ch.file), ch.raw);
-    const digest = createHash('sha256').update(ch.raw).digest();
+    fs.writeFileSync(path.join(CH, ch.file), outBuf);
+    const digest = createHash('sha256').update(outBuf).digest();
     const hex = digest.toString('hex');
     const instFile = path.join(INST_DIR, `${ch.tx}_${ch.tz}.bin`);
     if (fs.existsSync(instFile)) {
@@ -730,6 +883,9 @@ for (const ch of chunks) {
 if (!DRY_RUN && syncedMap > 0) {
   fs.writeFileSync(ARCH_MAP_INDEX, JSON.stringify(archMap));
 }
+if (!DRY_RUN && syncedManifest > 0) {
+  fs.writeFileSync(path.join(CH, 'manifest.json'), JSON.stringify(manifest));
+}
 
 console.log(JSON.stringify({
   dryRun: DRY_RUN,
@@ -741,6 +897,8 @@ console.log(JSON.stringify({
   chunkBorderLinks,
   chunkBorderSkippedSelf,
   interiorMerged,
+  borderHarmonized,
+  splitLoopRamps,
   totalCrossPairs,
   crossingComponents: compCount,
   colored3Tier: comp3Count,
@@ -753,5 +911,6 @@ console.log(JSON.stringify({
   modifiedRoads,
   syncedInst,
   syncedMap,
+  syncedManifest,
 }, null, 2));
 if (remainingCollisions > 0) process.exit(1);
