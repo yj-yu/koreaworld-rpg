@@ -1,5 +1,7 @@
 # Seoul World RPG 백로그 (Week 1 ~ Week 5+)
 
+- [~] (2026-12-10 02:26 +09:00 herdr-lead s13, chore/test-guard) **[TEST-GUARD]** main 푸시에서 정적 성능 예산과 순차 Node 테스트 결과를 확인한다.
+
 - [x] (2026-12-10 00:30 +09:00 herdr-lead s13, chore/test-speed) **[TEST-SPEED]** 실청크 워커 출력과 도로 검사 입력을 재사용하고, 공간 인덱스로 충돌 후보를 줄였다. 테스트 순서, 소품 표본, 도로 2,624청크와 워커 검증 13청크는 유지했다.
 
   | 기준 순차 게이트 상위 5개 | 변경 전 순차(초) | 병합본 첫 순차(초) | 병합본 재실행(초) |
@@ -167,11 +169,13 @@
 - [x] (2026-12-09 01:21 +09:00 herdr-lead Codex, feat/arch-10) **[ARCH-10]** 잔여 건물 안전 검사 정밀화 및 커버리지 확대.
 - [x] (2026-12-09 herdr-lead a06-claude, feat/arch-qa2) **[ARCH-QA2]** `?arch=1` 상계,목동,잠실,여의도 거리,중거리,원거리 비교(`audit/shots/arch-qa2/`): 고층 31~38은 큰 차이 없음, 가장 어색한 ㄱ자 복합형 40,41,42(39,43,45,46 포함)가 상가,업무 건물을 주거 외벽으로 바꾸던 용도 불일치 수정 — 비주거 2930개 레코드를 `scripts/filter-compound-kinds.mjs`로 걸러 원본 메시 유지, `cluster-buildings.mjs`에 같은 규칙(전체 재생성은 ID 1~20 재배열 문제로 보류, 리드 1안). 근접 인스턴스 반투명은 ARCH-3 엔진 과제로 ARCHETYPES.md에 기록.
 - [x] (2026-12-09 22:16 herdr-lead s10, audit/arch-vqa) **[ARCH-VQA]** `?arch=1` 시각 QA: 강남, 종로, 마포, 노원, 관악 25시점 arch on/off 비교 → 이슈 15건([audit/arch-vqa.md](../../audit/arch-vqa.md), 코드 수정 없음). 계통 문제: 상업, 미분류 a3, a13, a23, a25가 1층 상가 전면, 간판 자리를 갖지 않아 근린상가 가로가 주거, 사무형으로 바뀜(신림 -9_18#293 47m 대형 상가 포함), 간판 층만 남아 새 벽면에 뜸(-10_0#675), 옥탑 사이 떠 있는 막대(6_-2#493), 프레임 돌출, 처마 겹침, 경사지 학교동 1층 묻힘(10_12#321). 근접 겹침, 반투명 1건은 t20 소관이라 기록만.
+- [~] (2026-12-09 23:57 herdr-lead s10, fix/arch-qa5) **[ARCH-QA5]** ARCH-VQA #11 옥탑 위 떠 있는 회색 막대, #14 경사지 학교 동 기초(지형 최소 높이 기준), #15 옥상 색을 원본 지붕색에서 가져오기 (런타임, 셰이더, 팔레트 쪽 수정).
 - [x] (2026-12-09 herdr-lead t20, fix/arch-qa3) **[ARCH-QA3]** 불투명 아키타입 외벽이 고정 0.30m 근평면에서 잘리는 조건을 투영 테스트로 재현했다. 인스턴스 외벽 가까이에서만 카메라 근평면을 줄이고, 멀어지면 원래 값으로 복원한다.
 - [x] (2026-12-10 01:03 herdr-lead s10, fix/arch-qa7) **[ARCH-QA7]** ARCH-VQA #13 종로 6_-2#452(a24), #487(a8) 일대 근접 시 벽돌 무늬와 유리 겹침 원인 확인, ARCH-QA3 이후 남으면 원본 메시와 아키타입 동시 표시(z-fighting) 수정. → 재현 안 됨(코드 수정 없음): 같은 시점에서 층별로 숨겨 비교하니 원본 셸 벽 0.19%(먼 배경 틈만), 셸 유리 0%, 아키타입 끼리 OBB 교차 0쌍(반경 40m, 39개), 재질 불투명. VQA 때 겹침으로 본 것은 근접 아키타입 외벽(벽돌 + 세로 유리창)을 비스듬히 본 모습. [audit/arch-vqa.md](../../audit/arch-vqa.md#arch-qa7-재확인-13-2026-12-10-herdr-lead-s10-fixarch-qa7)
 - [x] (2026-12-09 22:16 herdr-lead a06-claude, feat/arch-cov) **[ARCH-COV]** 아키타입 커버리지 약 60% → 66% 이상: 미커버 상위 건물군(높이,용도,평면) 집계, 상위 3~5개 군 아키타입 모델,변형 추가, arch-inst,카탈로그 재생성(겹침 0, filter-compound-kinds --check). → 69.55%(457690동): 미커버 67%가 원본이 이미 걸친 도로 포장 때문에 빠져 도로 규칙을 "원본 밖 새 침범만 제외"로 바꾸고(새 모델 불필요), 군집 중심 고정으로 재생성해도 ID 1~38 유지. `scripts/arch-coverage-report.mjs` 추가.
 - [x] (2026-12-10 herdr-lead a06-claude, feat/arch-cov2) **[ARCH-COV2]** 최신 main(Wave 20, A41~A45 히어로 제외 청크) 위 ARCH-COV 재생성: cluster-buildings.mjs + filter-compound-kinds + filter-arch-storefronts. 인스턴스 파일은 main과 바이트 동일(291,575동, 44.31%). ARCH-COV 도로 규칙, ID 고정은 이미 main 코드에 있고, 66% 대비 감소는 ARCH-QA4 상가, 업무, 간판 보호(166,099동, 25.24%p). main 카탈로그의 storefrontProtection(347동, 필터 재적용분만)과 ARCHETYPES.md 수치를 생성기 결과로 맞춰 cluster-buildings --check와 두 필터 --check가 모두 통과.
 - [x] (2026-12-10 01:51 herdr-lead a06-claude, feat/arch-cov2) **[ARCH-COV2b]** 아키타입 커버리지 70% 이상(ARCH-QA4 상업 제외 규칙 반영 후 기준): 미커버 상위 주거, 비업무 군 모델 추가, filter 전부 --check, 겹침 0. → 보호 외 408,602동 대비 71.28% → 72.17%(294,899동, 전체 44.82%). 비대칭 ㄱ자 복합형 47~55(9종, Blender) 추가, 복합형 저장 8,524 → 11,074동. 전체 대비 70%는 ARCH-QA4 보호(249,427동) 때문에 불가(최대 62.09%).
+- [~] (2026-12-10 02:29 herdr-lead a06-claude, audit/sv-seocho) **[SV-SEOCHO]** 서초구 대표 가로 3곳(강남대로 신논현, 서초역 사거리, 방배 카페골목) __game.shot 촬영, 카카오 로드뷰 링크 대조, 차이와 조치를 audit/streetview.md, docs/ralph/DISTRICTS.md에 기록. 확실한 데이터 오류는 근거와 함께 수정, 추정은 플래그.
 - [x] (2026-12-10 00:29 herdr-lead a06-claude, fix/arch-qa6) **[ARCH-QA6]** audit/arch-vqa.md #5(a3 정면 회색 ㄷ자 프레임이 벽면 밖으로 돌출), #12(a10 최상층 창 띠가 처마와 겹침): 아키타입 모델 기하와 변형 수정. → 원인은 상업 변형 3_v2(핀,띠 돌출)와 10_v1(상단 코니스). gen-arch-variants.mjs 수정 후 상업 변형 10개 재생성, 인스턴스 재생성 불필요.
 - [x] (2026-12-10 01:03 herdr-lead a06-claude, perf/mobile-dc) **[MOBILE-DC]** 모바일 프로필(저해상도, 낮은 LOD) 장면 Draw Call < 120: 5개 구 대표 지점 헤드리스 1개 측정, 초과 지점 원인(소품, 표지, 인스턴스 분할) 축소, 전후 수치표. → 5개 지점 x 기본/arch=1 x 지상/150m 모두 < 120(최대 72, 종로 종각). 초과 없어 코드 변경 없음, 측정 스크립트 scripts/mobile-dc-probe.py, 표 audit/mobile-dc.md.
 
@@ -184,8 +188,12 @@
 - [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
 - [~] (2026-12-10 02:37 +09:00 herdr-lead Codex, perf/npc) **[NPC-PERF]** NPC 1,000명과 차량 300대 업데이트 CPU 벤치 및 고정 시드 동작 검증.
 
+- [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
+
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 
 - [x] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업, 업무, 1층 상가, 간판 건물은 원본 메시 유지. 아카이브 필터와 재생성 규칙을 공유하며, ARCH-VQA #1–4와 #7–10의 기록을 제외했다. 아카이브 457,689→291,588동(69.55→44.31%, −25.24%p).
 
 - [x] (2026-12-10 herdr-lead Codex, fix/qa-8) **[QA-8]** 보행과 지붕 착지, 부팅, 지형 훅, 워커 초기화, 프레임버퍼 검사를 실제 모듈 import로 전환. 소품 메시 목록은 배포 카탈로그와 대조. 총 JS gzip +288 B(402,331 B), perf:quick 및 순차 테스트 34개 통과.
+
+- [~] (2026-12-10 herdr-lead t20, perf/lod-mid) **[LOD-MID]** Mid 셸 삼각형 및 Draw Call 측정, 상위 비용 청크 경량화, Near 버퍼 동일성 검증.

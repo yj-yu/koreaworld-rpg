@@ -114,6 +114,25 @@ def add_refill_lock(mesh, colors):
         colors[mesh.verts[i]] = (0.09, 0.10, 0.10)
 
 
+def add_refill_hinges(mesh, colors):
+    """Seat two three-knuckle hinges along the left edge of the refill door."""
+    axis_x, axis_y = -0.136, -0.085
+    for z in (0.956, 1.149):
+        pin = make_cyl(0.0033, 0.0033, 0.042, 8, (axis_x, axis_y, z))
+        add_part(mesh, colors, pin, (0.49, 0.51, 0.48))
+
+        # The outer knuckles attach to the cabinet side and the middle one
+        # attaches to the front leaf. The pin is visible in the two gaps.
+        for offset in (-0.013, 0, 0.013):
+            knuckle = make_cyl(0.0065, 0.0065, 0.012, 8, (axis_x, axis_y, z + offset))
+            add_part(mesh, colors, knuckle, STEEL, smooth=True)
+        for offset in (-0.013, 0.013):
+            leaf = make_box(0.003, 0.030, 0.011, (-0.134, -0.069, z + offset))
+            add_part(mesh, colors, leaf, STEEL)
+        leaf = make_box(0.025, 0.004, 0.011, (-0.122, -0.085, z))
+        add_part(mesh, colors, leaf, STEEL)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -129,6 +148,7 @@ def main():
     cabinet(mesh, colors)
     add_part(mesh, colors, rain_cap(), GREEN)
     add_refill_lock(mesh, colors)
+    add_refill_hinges(mesh, colors)
 
     tab = Matrix.Rotation(math.radians(-14), 3, 'X')
     add_part(mesh, colors, make_box(0.056, 0.003, 0.042, (0.009, -0.076, 1.005), tab),
