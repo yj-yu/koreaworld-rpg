@@ -740,9 +740,9 @@ function buildChunkMesh(buf, lod, skip) {
 
   const trees0 = [], trees1 = [];
   if (isNear && (activeTiles.length || OV)) {
-    const cell = G?.cell || 10, defN = ceil(CHUNK_SIZE / cell), gX0 = G ? G.x0 : hcx0, gZ0 = G ? G.z0 : hcz0;
-    const rg = (c0, g0, gn) => [max(0, fl((c0 - g0) / cell)), min(gn - 1, fl((c0 + CHUNK_SIZE - g0) / cell))];
-    const [i0, i1] = rg(hcx0, gX0, G ? G.nx : defN), [j0, j1] = rg(hcz0, gZ0, G ? G.nz : defN);
+    const cell = G?.cell || 10, gX0 = G ? G.x0 : hcx0, gZ0 = G ? G.z0 : hcz0;
+    const i0 = fl((hcx0 - gX0) / cell), i1 = fl((hcx0 + CHUNK_SIZE - gX0) / cell);
+    const j0 = fl((hcz0 - gZ0) / cell), j1 = fl((hcz0 + CHUNK_SIZE - gZ0) / cell);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = coverAt(gx, gz);
       if (!(rnd(i, j) < [0, .36, .12, 0, 0, .05][cv])) continue;
