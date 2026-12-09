@@ -33,7 +33,7 @@ import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ORDER = ['build-playgrounds', 'bake-school-yard', 'trim-school-cover', 'bake-school-clock', 'bake-alley-hydrants', 'bake-alley-bags', 'bake-bike-parks', 'bake-apt-yards', 'gen-worker-tables'];
-const EXCLUDED = new Set(['bake-props', 'bake-fleet-models']); // shared helper · a different format (fleet models)
+const EXCLUDED = new Set(['bake-props', 'bake-fleet-models']); // shared helper, a different format (fleet models)
 const CHECK = process.argv.includes('--check'), JOBS = Math.max(1, +(process.env.JOBS || Math.min(6, os.cpus().length)));
 
 const missing = fs.readdirSync(path.join(ROOT, 'scripts')).filter(f => /^bake-.*\.mjs$/.test(f)).map(f => f.slice(0, -4))

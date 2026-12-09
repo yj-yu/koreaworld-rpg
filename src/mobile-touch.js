@@ -50,7 +50,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if (renderer) { renderer.setPixelRatio(Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1)); renderer.shadowMap.enabled = false; }
     if (sun) sun.castShadow = false;
     avatar?.setShadowCast?.(false);
-    if (!quiet) onToast?.('📱 모바일 최적화 적용 (DPR ≤ 1.0 · 그림자 OFF · 저화질)');
+    if (!quiet) onToast?.('📱 모바일 최적화 적용 (DPR ≤ 1.0, 그림자 OFF, 저화질)');
     return true;
   }
 

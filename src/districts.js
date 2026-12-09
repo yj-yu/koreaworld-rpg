@@ -6,8 +6,8 @@ export const SEOUL_ORIGIN = {
   kz: 110950,
 };
 
-// [JS-DIET-3] 25개 자치구 메타(code·name·en·lat·lon·bbox·status)는 public/data/world-static.json `districts`로 이전 —
-// 부팅 시 setSeoulDistricts()로 주입(ES live binding), 노드 스크립트·테스트는 scripts/lib/world-static.mjs가 동기 주입.
+// [JS-DIET-3] 25개 자치구 메타(code,name,en*lat,lon*bbox,status)는 public/data/world-static.json `districts`로 이전 —
+// 부팅 시 setSeoulDistricts()로 주입(ES live binding), 노드 스크립트,테스트는 scripts/lib/world-static.mjs가 동기 주입.
 export let SEOUL_DISTRICTS = [];
 // [JS-DIET-3] 히어로 랜드마크 HDEM 사전 샘플 지반 고도 (world-static.json landmarkDemY, 근거 주석은 커밋 이력 참조)
 export let LANDMARK_DEM_Y = {};
@@ -20,7 +20,7 @@ export function setSeoulDistricts(list) {
   return SEOUL_DISTRICTS;
 }
 
-// 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD · 미니맵 · 초성 검색 보강)
+// 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD, 미니맵, 초성 검색 보강)
 // [SENTINEL-08] 184행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
 // ES live binding이라 import한 모듈(main/map)은 주입 후 값을 그대로 본다.
 export let SEOUL_DONGS = [];
@@ -44,21 +44,21 @@ export const GOCHEOK_DOME_FOOTPRINT = [
 export const GOCHEOK_DOME_PLINTH_SCALE = 1.03;
 // A10 서울어린이대공원 정문: OSM way #416764452 (ODbL, name=정문, building=yes) 4모서리를 면적 중심 기준 로컬 m(+1.2m 여유)로 변환
 export const CGP_GATE_OUTLINE = [[-0.6,-18.5],[15,-11],[0.6,18.6],[-14.9,11]];
-// A10 서울숲 보행교 2경간 회랑: OSM man_made=bridge #1079985295(±2.3m: 데크 1.53+가로등 0.35) · #1079985291(±3.0m: 데크 2.13+아치 리브 0.5) 중심선 버퍼.
+// A10 서울숲 보행교 2경간 회랑: OSM man_made=bridge #1079985295(±2.3m: 데크 1.53+가로등 0.35), #1079985291(±3.0m: 데크 2.13+아치 리브 0.5) 중심선 버퍼.
 // 보행교 1 북측 2.85m의 실측 수변 건물(청크 10,4 #1)은 보존. 호수 수면 안에는 청크 건물 0동이라 배제 불요.
 export const SEOUL_FOREST_BRIDGE_CORRIDOR = [[-54.6,29.7],[40.1,-17.3],[71.4,-22.6],[107.8,-41.3],[105,-46.7],[68.6,-28],[38.1,-21.4],[-56.6,25.5]];
 
-// A06 모델의 기단·회전 데크·경사 샤프트·하부 승강장을 감싸는 로컬 미터 외곽.
+// A06 모델의 기단,회전 데크,경사 샤프트,하부 승강장을 감싸는 로컬 미터 외곽.
 const DREAM_FOREST_OUTLINE = [
   [-10, 2.1], [-10, -28.5], [6.4, -28.5], [6.4, -44.1],
   [16, -44.1], [16, -33.4], [13.1, -33.4], [13.1, -1.7],
   [11.1, -1.7], [11.1, 6.1], [-5.6, 6.1], [-5.6, 2.1],
 ];
 
-// [JS-DIET] 히어로 랜드마크 35행 상세 테이블(id·이름·구·좌표·높이·배제 반경)은 public/data/world-static.json(heroLandmarks)으로 이전.
+// [JS-DIET] 히어로 랜드마크 35행 상세 테이블(id,이름,구,좌표,높이,배제 반경)은 public/data/world-static.json(heroLandmarks)으로 이전.
 // 부팅 시 매니페스트와 병렬로 받아 setSeoulHeroLandmarks()로 주입(ES live binding — SEOUL_DONGS와 같은 방식).
-// Node 스크립트·테스트는 scripts/lib/world-static.mjs의 loadWorldStatic()으로 같은 JSON을 동기 주입.
-// exclusionOutline·exclusionPoly의 "@이름" 표식은 위 외곽 상수(동일 객체)로 복원한다.
+// Node 스크립트,테스트는 scripts/lib/world-static.mjs의 loadWorldStatic()으로 같은 JSON을 동기 주입.
+// exclusionOutline,exclusionPoly의 "@이름" 표식은 위 외곽 상수(동일 객체)로 복원한다.
 export const WORLD_STATIC_URL = 'data/world-static.json';
 export let SEOUL_HERO_LANDMARKS = [];
 const HERO_SHAPE_REFS = { CGP_GATE_OUTLINE, SEOUL_FOREST_BRIDGE_CORRIDOR, DREAM_FOREST_OUTLINE, GOCHEOK_DOME_FOOTPRINT };
@@ -78,7 +78,7 @@ export function setSeoulHeroLandmarks(list) {
   return SEOUL_HERO_LANDMARKS;
 }
 
-// 히어로 랜드마크 배제 영역 (원 r 또는 실측 외곽 다각형 poly) — audit-conflicts·build-chunks·build-seoul-25gu 공용
+// 히어로 랜드마크 배제 영역 (원 r 또는 실측 외곽 다각형 poly) — audit-conflicts,build-chunks,build-seoul-25gu 공용
 export function heroLandmarkExclusion(l, toX, toZ) {
   const x = toX(l.lon), z = toZ(l.lat);
   let poly = null;
@@ -125,7 +125,7 @@ export function inHeroLandmarkExclusion(ex, x, z, clearance = 0) {
   return pipFlat(x, z, ex.poly) || (margin > 0 && edgeDistFlat(x, z, ex.poly) <= margin);
 }
 
-// 건물 판정: 원형은 기존대로 중심점, 다각형은 중심점·건물 꼭짓점·외곽 꼭짓점 상호 포함으로 외벽 관통 건물까지 검출
+// 건물 판정: 원형은 기존대로 중심점, 다각형은 중심점,건물 꼭짓점,외곽 꼭짓점 상호 포함으로 외벽 관통 건물까지 검출
 export function heroLandmarkHitsBuilding(ex, pts, cx, cz) {
   if (!ex.poly) return inHeroLandmarkExclusion(ex, cx, cz);
   if (pipFlat(cx, cz, ex.poly)) return true;
@@ -256,6 +256,6 @@ export function detectSeoulDistrict(lat, lon) {
 }
 
 export const TIME_MACHINE_RECONSTRUCTIONS = [
-  { id: 'donuimun', name: '돈의문 터 (서대문 · 1422)', gu: '종로구', lat: 37.5681, lon: 126.9690, desc: '1915년 철거 후 디지털 AR 홀로그램으로 기억되는 서쪽 관문' },
-  { id: 'sukjeongmun', name: '숙정문 (북대문 · 북악산)', gu: '종로구', lat: 37.5957, lon: 126.9810, desc: '백악산 능선 위 한양도성 북쪽 주문과 성곽길 전망' },
+  { id: 'donuimun', name: '돈의문 터 (서대문, 1422)', gu: '종로구', lat: 37.5681, lon: 126.9690, desc: '1915년 철거 후 디지털 AR 홀로그램으로 기억되는 서쪽 관문' },
+  { id: 'sukjeongmun', name: '숙정문 (북대문, 북악산)', gu: '종로구', lat: 37.5957, lon: 126.9810, desc: '백악산 능선 위 한양도성 북쪽 주문과 성곽길 전망' },
 ];

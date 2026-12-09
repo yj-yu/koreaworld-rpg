@@ -1,4 +1,4 @@
-// [A19] 올림픽체조경기장 KSPO DOME ([JS-DIET-8] 스펙 ops·링 테이블 활용)
+// [A19] 올림픽체조경기장 KSPO DOME ([JS-DIET-8] 스펙 ops,링 테이블 활용)
 import { KSPO_DOME_SPEC, localFrame } from '../index.js';
 
 export function buildKspoDome(A) {

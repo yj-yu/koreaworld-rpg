@@ -85,7 +85,7 @@ export function createUnivOnline({ scene, st, onToast }) {
   const updateUi = () => {
     if (!btn) return;
     const online = state === 'online', conn = state === 'connecting';
-    btn.textContent = online ? `🟢 온라인 (${peers.size + 1}명 · ${roomKey})` : conn ? '🟡 연결 중…' : '🌐 온라인 연결';
+    btn.textContent = online ? `🟢 온라인 (${peers.size + 1}명, ${roomKey})` : conn ? '🟡 연결 중…' : '🌐 온라인 연결';
     btn.style.background = online ? 'rgba(22,163,74,.85)' : conn ? 'rgba(202,138,4,.85)' : '';
   };
   const clearPeers = () => { for (const p of peers.values()) { peerGroup.remove(p.mesh); disposePeer(p.mesh); } peers.clear(); };
@@ -142,7 +142,7 @@ export function createUnivOnline({ scene, st, onToast }) {
   };
   if (btn) btn.onclick = () => {
     if (state === 'online' || state === 'connecting') {
-      if (confirm(`현재 온라인 방 '${roomKey}' (${peers.size + 1}명)입니다.\n[확인] 친구 초대 링크 복사 · [취소] 연결 해제`))
+      if (confirm(`현재 온라인 방 '${roomKey}' (${peers.size + 1}명)입니다.\n[확인] 친구 초대 링크 복사, [취소] 연결 해제`))
         navigator.clipboard?.writeText(inviteUrl()).then(() => onToast?.('🔗 친구 초대 링크를 복사했어요!'), () => onToast?.('🔗 ' + inviteUrl()));
       else { leave(); onToast?.('🔌 오프라인(혼자 놀기)으로 전환했어요'); }
     } else {

@@ -1,14 +1,14 @@
-// [A23] 성수 아크로서울포레스트 · 갤러리아포레 (성동구 성수동1가 · 49F/199m 아크로 쌍둥이 주거타워 + 33F/152m 디타워 + 아트센터 + 45F/170m 갤러리아포레 쌍둥이 타워 · 4버킷 공유)
+// [A23] 성수 아크로서울포레스트, 갤러리아포레 (성동구 성수동1가, 49F/199m 아크로 쌍둥이 주거타워 + 33F/152m 디타워 + 아트센터 + 45F/170m 갤러리아포레 쌍둥이 타워, 4버킷 공유)
 import { SEONGSU_TOWERS_SPEC, localFrame } from '../index.js';
 
 export function buildSeongsuTowers(A) {
   const o = SEONGSU_TOWERS_SPEC, SK = o.skirt;
   const { V, box, boxes } = localFrame(A, o.ry);
 
-  // 1) 화강석 포디움 기단 (갤러리아포레 · 아크로 주거 · 디타워 · 중앙 광장)
+  // 1) 화강석 포디움 기단 (갤러리아포레, 아크로 주거, 디타워, 중앙 광장)
   boxes(o.podiums);
 
-  // 2) 아크로서울포레스트 쌍둥이 주거타워 A·B동 (49층 199m · 챔퍼 십자 유리 커튼월 + 브론즈·티타늄 수직 핀 + 29F 스카이라운지 루버 + 야간 크라운 조명)
+  // 2) 아크로서울포레스트 쌍둥이 주거타워 A*B동 (49층 199m, 챔퍼 십자 유리 커튼월 + 브론즈,티타늄 수직 핀 + 29F 스카이라운지 루버 + 야간 크라운 조명)
   for (const [cx, cz] of o.acroRes) {
     for (const [y0, y1, w, d, cw, cd, col] of o.acroTiers) {
       const h = y1 - y0;
@@ -25,14 +25,14 @@ export function buildSeongsuTowers(A) {
     for (let y = 26; y < 150; y += 16) box('metal', cx, y, cz, 28.6, 0.48, 24.6, 0x626b75);
     box('metal', cx, 112, cz, 29.0, 4.2, 25.0, 0x4b535c);
     box('glow', cx, 116.3, cz, 28.8, 0.45, 24.8, 0xffd890);
-    // 최상부 유리·메탈 아키텍처 크라운(199m) + 적색 항공 장애등
+    // 최상부 유리,메탈 아키텍처 크라운(199m) + 적색 항공 장애등
     box('metal', cx, 191, cz, 20.4, 6.8, 17.6, 0x8f9aa4);
     box('glow', cx, 193.5, cz, 20.9, 2.2, 18.1, 0xffe8b4);
     box('metal', cx, 197.8, cz, 21.4, 0.9, 18.6, 0xb8c2cc);
     A.box('glow', ...V(cx, 198.7, cz), 1.0, 1.0, 1.0, 0, 0xff3b30);
   }
 
-  // 3) 아크로서울포레스트 디타워 (33층 152m · 오피스 커튼월 + 실버 알루미늄 수직 핀 + 한색 크라운 LED)
+  // 3) 아크로서울포레스트 디타워 (33층 152m, 오피스 커튼월 + 실버 알루미늄 수직 핀 + 한색 크라운 LED)
   {
     const [cx, cz] = o.dtower;
     for (const [y0, y1, w, d, col] of [[11, 118, 41, 37, 0x82acc8], [118, 144, 37, 33, 0x94bcd6]]) {
@@ -51,7 +51,7 @@ export function buildSeongsuTowers(A) {
     A.box('glow', ...V(cx, 151.7, cz), 0.9, 0.9, 0.9, 0, 0xff3b30);
   }
 
-  // 4) 아크로 아트센터 · 디뮤지엄 포디움 (OSM #404 방위 ry=-0.709 · 캔틸레버 갤러리 매스)
+  // 4) 아크로 아트센터, 디뮤지엄 포디움 (OSM #404 방위 ry=-0.709, 캔틸레버 갤러리 매스)
   {
     const a = o.art, [ax, , az] = V(a.lx, 0, a.lz);
     const af = localFrame(A, a.ry);
@@ -67,7 +67,7 @@ export function buildSeongsuTowers(A) {
     ab('glow', 0, 7.45, 0, 35.8, 0.25, 19.2, 0xffe0a4);
   }
 
-  // 5) 갤러리아포레 쌍둥이 45F/170m 타워 (OSM #398 · 샴페인 스톤·유리 테라스 핀 + 조형 크라운 + 항공등)
+  // 5) 갤러리아포레 쌍둥이 45F/170m 타워 (OSM #398, 샴페인 스톤,유리 테라스 핀 + 조형 크라운 + 항공등)
   for (const [cx, cz] of o.galleria) {
     for (const [y0, y1, w, d, col] of o.galTiers) {
       const h = y1 - y0;

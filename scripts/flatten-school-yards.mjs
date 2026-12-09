@@ -10,7 +10,7 @@
  *   3. Weight w by distance d outside the rectangle (box distance in local coordinates):
  *      d ≤ 10 m gives w = 1 (flat; the 10 m margin keeps every terrain triangle under the plate flat);
  *      10–30 m eases from 1 to 0 (smoothstep), so the edge joins the surrounding ground gradually; beyond that w = 0.
- *      New height = orig + (T − orig)·w. Overlapping rows take the largest w, ties to the earlier row in sorted order.
+ *      New height = orig + (T − orig),w. Overlapping rows take the largest w, ties to the earlier row in sorted order.
  *   0. Only rows whose 9×5 ground range is ≤ 4 m are flattened (others are terraced or on a slope). A vertex whose change would exceed 4 m is an embankment and is kept.
  *   4. Never touched (orig height kept, lead rule): vertices within road half-width + 0.5 m of a road centreline, or inside
  *      or within 1 m of a building footprint (the same margins as the build-playgrounds plate clearance). Roads and buildings come from the chunk files.
@@ -110,6 +110,6 @@ for (const k of touched.sort()) {
   }
   if (ch) { tilesChanged++; vChanged += ch; out.push([f, encodeTerrainTile({ tx, tz, cell: T.cell, n: T.n, halo: T.halo, heights: H, cover: T.cover })]); }
 }
-console.log(`[flatten-school-yards] rows ${rows.length} (range ${TERR ? MAXR + '–' + TMAX : '≤ ' + MAXR} m${TERR ? ', terraced pass' : ''}) · tiles ${tilesChanged} · vertices changed ${vChanged} (kept for road/building ${vKept}) · max change ${maxD.toFixed(1)} m · estimated`);
+console.log(`[flatten-school-yards] rows ${rows.length} (range ${TERR ? MAXR + '–' + TMAX : '≤ ' + MAXR} m${TERR ? ', terraced pass' : ''}), tiles ${tilesChanged}, vertices changed ${vChanged} (kept for road/building ${vKept}), max change ${maxD.toFixed(1)} m, estimated`);
 if (CHECK) process.exit(tilesChanged ? 1 : 0);
 for (const [f, b] of out) fs.writeFileSync(f, Buffer.from(b));

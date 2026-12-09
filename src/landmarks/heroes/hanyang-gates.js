@@ -18,7 +18,7 @@ export function buildHanyangGate(A, o) {
 
   // 1) 석축 기단 (-1.5m 지반 스커트) + 단일 홍예문 (보행 통과 -pw/2..+pw/2)
   A.archPortalWall(0, -1.5, 0, W, top + 1.5, D, ry, [{ x0: -pw * 0.5, x1: pw * 0.5, h: o.passH + 1.5 }], o.stoneHex, 0x15110e);
-  // 지대석 (좌·우 육축만, 통로 바닥 단차 0)
+  // 지대석 (좌,우 육축만, 통로 바닥 단차 0)
   for (const s of [-1, 1]) {
     const cx = s * (pw * 0.5 + (hw - pw * 0.5) * 0.5 + 0.2);
     box('stone', cx, -0.6, 0, hw - pw * 0.5 + 0.4, 0.95, D + 0.7, 0xb9b1a2);
@@ -26,7 +26,7 @@ export function buildHanyangGate(A, o) {
   // 홍예 천장 야간 조명 (통로 중앙 상단)
   box('glow', 0, o.passH - 0.55, 0, 0.22, 0.18, D - 1.2, 0xffd9a0);
 
-  // 2) 여장 (전·후면 성가퀴 요철)
+  // 2) 여장 (전,후면 성가퀴 요철)
   for (const s of [-1, 1]) {
     box('stone', 0, top, s * (hd - 0.45), W - 0.4, 0.7, 0.9, 0xdcd5c9);
     for (let x = -hw + 1.6; x <= hw - 1.6; x += 3.4) {

@@ -262,7 +262,7 @@ export async function runBenchmarkSuite(options = {}) {
   const rawViolationSamples = (rawAudit.failedSample || []).map((f, i) => {
     const base = { ...citizens[i] };
     if (f.violations[0]?.code === 'pharmacist_degree_mismatch') {
-      return { ...base, uuid: f.uuid, occupation: '약사', education_level: '4년제 대학교', bachelors_field: '공학·제조·건설' };
+      return { ...base, uuid: f.uuid, occupation: '약사', education_level: '4년제 대학교', bachelors_field: '공학,제조,건설' };
     }
     if (f.violations[0]?.code === 'nurse_degree_mismatch') {
       return { ...base, uuid: f.uuid, occupation: '전문 간호사', education_level: '4년제 대학교', bachelors_field: '교육' };
@@ -273,7 +273,7 @@ export async function runBenchmarkSuite(options = {}) {
     if (f.violations[0]?.code === 'legal_degree_mismatch') {
       return { ...base, uuid: f.uuid, occupation: '변호사', education_level: '대학원', bachelors_field: '정보통신기술' };
     }
-    return { ...base, uuid: f.uuid, occupation: '내과 전문 의사', education_level: '4년제 대학교', bachelors_field: '예술·인문' };
+    return { ...base, uuid: f.uuid, occupation: '내과 전문 의사', education_level: '4년제 대학교', bachelors_field: '예술,인문' };
   });
   const rawMatchedCohort = [...rawViolationSamples, ...citizens.slice(rawViolationSamples.length)];
   const rawMatchedAudit = auditCohortJoints(rawMatchedCohort);
@@ -511,7 +511,7 @@ function formatMarkdownReport(r) {
 
 - **Cohort:** \`${r.cohort.path}\` (${r.cohort.citizens} citizens, ${r.cohort.districts}/25 Seoul districts)
 - **Provenance:** \`${r.cohort.dataset}\` (${r.cohort.license}, HF revision \`${r.cohort.hfRevision}\`)
-- **Seeds:** \`[${r.config.seeds.join(', ')}]\` (${r.config.seeds.length} seeds, unbiased sample std) · **Tier:** \`${r.config.tier}\` · **Horizon:** ${r.config.hours}h (${r.config.stepMin}-min ticks)
+- **Seeds:** \`[${r.config.seeds.join(', ')}]\` (${r.config.seeds.length} seeds, unbiased sample std), **Tier:** \`${r.config.tier}\`, **Horizon:** ${r.config.hours}h (${r.config.stepMin}-min ticks)
 - **Generator:** \`node scripts/eval-npc-grounding.mjs --seeds ${r.config.seeds.length}\`
 
 ---
@@ -568,8 +568,8 @@ function formatMarkdownReport(r) {
 | Overall Honorific Violation Rate (HVR) | **${(e4.hvr * 100).toFixed(2)}%** (social templates: ${(e4.socialTemplateHvr * 100).toFixed(2)}%) |
 | Prompt-Injection Rejection (EN + KO battery) | **${(e4.promptInjection.rejectionRate * 100).toFixed(1)}%** (${e4.promptInjection.rejected}/${e4.promptInjection.tested} detected, ${e4.promptInjection.secretLeaks} leaks, ${e4.promptInjection.compliantReplies}/${e4.promptInjection.tested} HVR-compliant) |
 | Live World-Event Coupling (\`race_spectator\` + \`night_fountain\`) | ${e4.worldEventCoupling.raceSpectatorEvents} race spectators (topic seeded: \`${e4.worldEventCoupling.raceTopic}\`), ${e4.worldEventCoupling.nightFountainEvents} night fountain reactions |
-| Deterministic Replay (Standard 24h, seed ${r.config.seeds[0]}) | **${e4.deterministicReplay.standardMatch ? 'MATCH (100%)' : 'MISMATCH'}** · \`${e4.deterministicReplay.standardHash.slice(0, 16)}…\` |
-| Deterministic Replay (Social 24h, seed ${r.config.seeds[0]}) | **${e4.deterministicReplay.socialMatch ? 'MATCH (100%)' : 'MISMATCH'}** · \`${e4.deterministicReplay.socialHash.slice(0, 16)}…\` |
+| Deterministic Replay (Standard 24h, seed ${r.config.seeds[0]}) | **${e4.deterministicReplay.standardMatch ? 'MATCH (100%)' : 'MISMATCH'}**, \`${e4.deterministicReplay.standardHash.slice(0, 16)}…\` |
+| Deterministic Replay (Social 24h, seed ${r.config.seeds[0]}) | **${e4.deterministicReplay.socialMatch ? 'MATCH (100%)' : 'MISMATCH'}**, \`${e4.deterministicReplay.socialHash.slice(0, 16)}…\` |
 `;
 }
 

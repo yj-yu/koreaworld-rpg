@@ -1,4 +1,4 @@
-// R02~R06 보도·공원 소품 공용 키트 — 배제 판정 · InstancedMesh 생성/커밋/해제 · TOD 글로 · 리빌드 주기를 한 곳에 모아
+// R02~R06 보도,공원 소품 공용 키트 — 배제 판정, InstancedMesh 생성/커밋/해제, TOD 글로, 리빌드 주기를 한 곳에 모아
 // 소품 모듈마다 반복되던 배관을 제거한다(지연 traffic 청크 gzip 절감, 동작은 각 모듈 기존 값 그대로).
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
@@ -8,7 +8,7 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, T
 
 export const TOD_GLOW = { sunset: 0.6, night: 1 };
 
-// 지형 미적재 · 히어로 랜드마크(margin) · 캠퍼스 존 · 타임머신 게이트 · 건물 충돌(coll 반경 collR(clearance)) 배제
+// 지형 미적재, 히어로 랜드마크(margin), 캠퍼스 존, 타임머신 게이트, 건물 충돌(coll 반경 collR(clearance)) 배제
 export function makeBlocker(manifest, streamer, coll, margin, collR = () => 0.3) {
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
@@ -72,7 +72,7 @@ export function glowStep(u, tod, dt, table = TOD_GLOW) {
   return u.value;
 }
 
-// 리빌드 주기: 반경 변경·step(m) 이동 즉시, keys(커밋/연동 버전 등) 변화는 wait(s) 쿨다운 후.
+// 리빌드 주기: 반경 변경,step(m) 이동 즉시, keys(커밋/연동 버전 등) 변화는 wait(s) 쿨다운 후.
 // eager = keys 변화도 즉시 리빌드할 인덱스 집합(버스정류장의 가로등 버전 등). tick → 리빌드할 반경 또는 0.
 export function rebuildGate(isLowSpec, [lo, hi], step, wait, eager = []) {
   let bx, bz, since = Infinity, radius = 0, last = [];
@@ -154,8 +154,8 @@ gl_FragColor=vec4(uColor*(${gain}*uGlow*f),1.);
   });
 }
 
-// DEM 경사(±e 중앙차분) 정렬 풀 행렬. 한 평면은 지형 꺾임을 못 따르므로 samples([u,v]·(sx,sz)) 중 하나라도
-// 지형 미적재·수면이거나 지면과 tol 이상 어긋나면 null(풀 생략). 높이 = 지면 + lift + offset
+// DEM 경사(±e 중앙차분) 정렬 풀 행렬. 한 평면은 지형 꺾임을 못 따르므로 samples([u,v],(sx,sz)) 중 하나라도
+// 지형 미적재,수면이거나 지면과 tol 이상 어긋나면 null(풀 생략). 높이 = 지면 + lift + offset
 export function poolAligner(streamer, heightAt, coverAt) {
   const up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
   const sample = new THREE.Vector3(), qTilt = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), q = new THREE.Quaternion();
@@ -176,7 +176,7 @@ export function poolAligner(streamer, heightAt, coverAt) {
   };
 }
 
-// 기존 보도 시설 회피 원 목록: 가로등 폴, 버스 쉘터(차양 + 앞 승하차 구역 + 표지 폴), 지하철 출구 캐노피·토템
+// 기존 보도 시설 회피 원 목록: 가로등 폴, 버스 쉘터(차양 + 앞 승하차 구역 + 표지 폴), 지하철 출구 캐노피,토템
 export function facilityAvoid(streetlights, busStops, hubs) {
   const avoid = [];
   for (const l of streetlights?.lamps || []) avoid.push({ x: l.x, z: l.z, r: 0.3 });

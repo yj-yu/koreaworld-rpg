@@ -1,7 +1,7 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — ddp (src/landmarks/index.js에서 무변경 이전)
 
 export function buildDdp(A) {
-  // 자하 하디드 비정형 유선형 알루미늄 3개 매스 (알림터 · 배움터 · 살림터) + 테이퍼 언더컷 + 야간 LED 코브
+  // 자하 하디드 비정형 유선형 알루미늄 3개 매스 (알림터, 배움터, 살림터) + 테이퍼 언더컷 + 야간 LED 코브
   const ry = -0.25;
   A.box('stone', 0, -6, 0, 118, 6.4, 66, ry, 0x9ca4ac);
   // 서측 알림터 유선형 알루미늄 셸 (28×20 스무드 법선 곡면 + 가장자리 얇아지는 캔틸레버)
@@ -26,7 +26,7 @@ export function buildDdp(A) {
   }, 0xe0e6ec, (_u, v) => 4.2 - Math.min(1, v * v * 3.4) * 2.4, true);
   A.box('glass', 2, 2.5, 2, 76, 8.2, 24, ry, 0x6286a8, 3.0, 3.6);
   A.box('dark', -24, 1.5, 12, 34, 4.6, 5.5, ry, 0x1b222c);
-  // 유선형 야간 LED 코브 라이트 (언더컷 처마·광장 곡선 띠에 밀착)
+  // 유선형 야간 LED 코브 라이트 (언더컷 처마,광장 곡선 띠에 밀착)
   const cs = Math.cos(ry), sn = Math.sin(ry);
   const pt = (lx, y, lz) => [lx * cs + lz * sn, y, -lx * sn + lz * cs];
   for (let i = 0; i < 12; i++) {

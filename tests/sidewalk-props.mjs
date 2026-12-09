@@ -1,5 +1,5 @@
 import { WORKER_TABLES } from '../src/worker-tables.js';
-// R04 보도 거리 소품 회귀 테스트 — 보도 안착 · 차도/건물 침범 0건 · 교차로 코너 배치 · 시설 이격 · Draw Call 3 · dispose
+// R04 보도 거리 소품 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, 교차로 코너 배치, 시설 이격, Draw Call 3, dispose
 // 사용: node tests/sidewalk-props.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -66,7 +66,7 @@ for (const k of KINDS) {
   assert.ok(onRibbon[k].length, `${k} on rendered pavement`);
   assert.ok(onRibbon[k].every(p => p.y === 25), `${k} follows rendered height`);
 }
-// 울타리·소화전의 로컬 −Z 는 차도 쪽
+// 울타리,소화전의 로컬 −Z 는 차도 쪽
 for (const p of [...got.fences, ...got.hydrants]) {
   const road = p.c === 1 ? 0 : 120;
   assert.ok(Math.abs(p.z - Math.cos(p.yaw) - road) < Math.abs(p.z - road), 'faces carriageway');
@@ -85,13 +85,13 @@ assert.equal(KINDS.reduce((n, k) => n + placeSidewalkProps({ ...base, isBlocked:
 const hubbed = placeSidewalkProps({ ...base, hubs: [{ x: 0, z: 60 }] });
 assert.ok(hubbed.fences.length > got.fences.length, `hub densifies fences ${hubbed.fences.length} > ${got.fences.length}`);
 assert.ok(hubbed.fences.some(p => p.c === 2), 'hub adds fences on c2 corners');
-// 가로등 폴·쉘터 이격: 기존 시설 위치에는 소품이 서지 않음
+// 가로등 폴,쉘터 이격: 기존 시설 위치에는 소품이 서지 않음
 const avoid = got.trees.slice(0, 5).map(p => ({ x: p.x, z: p.z, r: 0.3 }));
 const avoided = placeSidewalkProps({ ...base, avoid });
 for (const a of avoid) for (const k of KINDS) for (const p of avoided[k]) {
   for (const [x, z] of footprint(k, p)) assert.ok(Math.hypot(x - a.x, z - a.z) >= a.r - 1e-6, `${k} hits avoided pole`);
 }
-console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k].length}`).join(' · ')}, 차도 침범 0건, 코너·허브·이격 OK`);
+console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k].length}`).join(', ')}, 차도 침범 0건, 코너,허브,이격 OK`);
 
 // 렌더 모듈: Draw Call 3, 인스턴스 타입 분기, TOD, dispose 1회
 {
@@ -140,7 +140,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   assert.equal(released, 7, 'three meshes, three geometries and shared material released exactly once');
 }
 
-// 실데이터: 50개 지하철역 주변 3×3 Near 청크(OSM ODbL) 도로·건물 — 차도·건물 침범 0건
+// 실데이터: 50개 지하철역 주변 3×3 Near 청크(OSM ODbL) 도로,건물 — 차도,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const stations = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations;
@@ -201,5 +201,5 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     if (n) stationsWithProps++;
   }
   assert.ok(stationsWithProps >= 30, `only ${stationsWithProps}/${stations.length} stations got sidewalk props`);
-  console.log(`[PASS] R04 sidewalk props real chunks: ${stationsWithProps}/${stations.length}역 반경 200m — ${KINDS.map(k => `${k} ${totals[k]}`).join(' · ')}, 차도·건물 침범 0건`);
+  console.log(`[PASS] R04 sidewalk props real chunks: ${stationsWithProps}/${stations.length}역 반경 200m — ${KINDS.map(k => `${k} ${totals[k]}`).join(', ')}, 차도,건물 침범 0건`);
 }

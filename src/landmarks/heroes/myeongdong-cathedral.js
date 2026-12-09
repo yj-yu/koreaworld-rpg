@@ -30,7 +30,7 @@ export function buildMyeongdongCathedral(A) {
   // 1) 화강석 기단(−1.5m 스커트) + 정면 계단
   for (const p of [o.nave, o.tran, o.choir, o.tower]) rb('stone', [p[0] - 0.5, p[1] + 0.5, p[2] - 0.5, p[3] + 0.5], -1.5, 0.6, 0xa8a39a);
   for (let i = 0; i < 3; i++) box('stone', 0.4, -1.2, 36.9 + i * 0.4, 9 - i * 0.6, 1.6 - i * 0.2, 0.42, 0xb3aea4);
-  // 2) 신랑(고창 17.5m · 용마루 23m) + 측랑(처마 10.5m, 외쪽 지붕) + 회색 벽돌 띠
+  // 2) 신랑(고창 17.5m, 용마루 23m) + 측랑(처마 10.5m, 외쪽 지붕) + 회색 벽돌 띠
   const [nx0, nx1, nz0, nz1] = o.nave;
   rb('stone', [-5.6, 5.6, -30, nz1], 0.6, 17.5, BR);
   gable([-5.9, 5.9, -30, nz1], 17.5, 23, true);
@@ -45,7 +45,7 @@ export function buildMyeongdongCathedral(A) {
       lancet(s * 5.62, z, 13.8, 1.1, 2.9, 'x', k + 1);                                   // 고창
     }
   }
-  // 3) 수랑(박공 용마루 23m, 양 끝 장미창) + 내진·주보랑(처마 10.5m)
+  // 3) 수랑(박공 용마루 23m, 양 끝 장미창) + 내진,주보랑(처마 10.5m)
   const [tx0, tx1, tz0, tz1] = o.tran, tzm = (tz0 + tz1) / 2;
   rb('stone', [tx0, tx1, tz0 + 1, tz1 - 1], 0.6, 17.5, BR);
   gable([tx0, tx1, tz0 + 0.7, tz1 - 0.7], 17.5, 23, false);
@@ -54,7 +54,7 @@ export function buildMyeongdongCathedral(A) {
   rb('dark', [o.choir[0] - 0.3, o.choir[1] + 0.3, o.choir[2] - 0.3, -10.5], 10.5, 11.2, SL);
   for (const s of [-1, 1]) for (let z = -33.5, k = 0; z < -12; z += 4.4, k++) { lancet(s * 15.52, z, 2.6, 1.5, 5.0, 'x', k + 2); box('stone', s * 15.9, 0.6, z - 2.2, 0.8, 9.2, 0.8, BR); }
   for (let x = -12.5, k = 0; x < 13; x += 5, k++) lancet(x, -35.84, 2.6, 1.6, 5.0, 'z', k);
-  // 4) 정면(신랑 박공 측면 날개) + 종탑: 정문 · 장미창 · 종루 랜싯 루버 · 팔각 첨탑 · 모서리 소첨탑 · 십자가
+  // 4) 정면(신랑 박공 측면 날개) + 종탑: 정문, 장미창, 종루 랜싯 루버, 팔각 첨탑, 모서리 소첨탑, 십자가
   const [wx0, wx1, wz0, wz1] = o.tower, tc = (wx0 + wx1) / 2, tw = wx1 - wx0;
   rb('stone', o.tower, 0.6, 26, BR);
   for (const y of [8.2, 18, 25.4]) box('stone', tc, y, (wz0 + wz1) / 2, tw + 0.3, 0.45, wz1 - wz0 + 0.3, GR);
@@ -71,11 +71,11 @@ export function buildMyeongdongCathedral(A) {
     box('stone', lx, 24.6, lz, ax === 'x' ? 0.24 : 1.3, 0.6, ax === 'x' ? 1.3 : 0.24, GR);
   }
   for (const s of [-1, 1]) lancet(s * 7.6, nz1 + 0.02, 3, 1.6, 5.4, 'z', s + 1);
-  // 2019·2024 정면 사진의 녹회색 첨탑 (근사 색상).
+  // 2019,2024 정면 사진의 녹회색 첨탑 (근사 색상).
   A.frustum('metal', ...V(tc, 26, (wz0 + wz1) / 2), tw * 0.5, tw * 0.5, 0.08, 0.08, 19, 8, ry + Math.PI / 8, 0x718776);
   box('metal', tc, 45, (wz0 + wz1) / 2, 0.22, 2.0, 0.22, 0xc9a54a);
   box('metal', tc, 46.2, (wz0 + wz1) / 2, 1.1, 0.2, 0.22, 0xc9a54a);
-  // 5) 야간: 정면·측면 상향 투광 + 정문 · 종루 조명
+  // 5) 야간: 정면,측면 상향 투광 + 정문, 종루 조명
   box('glow', tc, 0.62, wz1 + 1.2, tw, 0.12, 0.3, 0xffe2b0);
   for (const s of [-1, 1]) box('glow', s * 12.3, 0.62, (nz0 + nz1) / 2, 0.3, 0.12, nz1 - nz0, 0xffe2b0);
   box('glow', tc, 4.9, wz1 + 0.25, 2.4, 0.15, 0.15, 0xffd28a);

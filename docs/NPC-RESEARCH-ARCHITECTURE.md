@@ -1,14 +1,14 @@
 # SeoulSim — NVIDIA Nemotron Korean NPC & Urban Multi-Agent Research Architecture
 # 서울심(SeoulSim) — NVIDIA Nemotron 한국인 NPC 및 도시 다중 에이전트 연구 아키텍처
 
-**Phase 1 Core Platform** for [`yj-yu/seoulworld-rpg`](../README.md) · Pure-ES Headless Research Runtime & Phase 2 3D Browser Embodiment Ready.
+**Phase 1 Core Platform** for [`yj-yu/seoulworld-rpg`](../README.md), Pure-ES Headless Research Runtime & Phase 2 3D Browser Embodiment Ready.
 
 ---
 
 ## 1. 연구 배경 및 목표 / Research Motivation & Goals
 
 **한국어:**
-**SeoulSim**은 서울특별시 25개 자치구(605.23㎢)의 실제 WGS84 지리·지하철·공원·행정동 좌표 위에 **NVIDIA `Nemotron-Personas-Korea` (CC-BY-4.0)** 기반 한국인 시민 에이전트를 공간적으로 정착시키고, 한국어 사회언어학 높임법(`L0..L3`), 시공간 기억 스트림(`MemoryStream`), 그리고 **`arXiv:2606.12433v1`** 결합분포 감사 게이트를 결합한 재현 가능한 다중 에이전트 도시 시뮬레이션 플랫폼입니다.
+**SeoulSim**은 서울특별시 25개 자치구(605.23㎢)의 실제 WGS84 지리,지하철,공원,행정동 좌표 위에 **NVIDIA `Nemotron-Personas-Korea` (CC-BY-4.0)** 기반 한국인 시민 에이전트를 공간적으로 정착시키고, 한국어 사회언어학 높임법(`L0..L3`), 시공간 기억 스트림(`MemoryStream`), 그리고 **`arXiv:2606.12433v1`** 결합분포 감사 게이트를 결합한 재현 가능한 다중 에이전트 도시 시뮬레이션 플랫폼입니다.
 
 **English:**
 **SeoulSim** is a reproducible urban multi-agent simulation and evaluation platform grounded in real WGS84 coordinates across all 25 autonomous districts of Seoul. It combines demographic personas from **NVIDIA `Nemotron-Personas-Korea` (CC-BY-4.0)**, a mathematically explicit **`arXiv:2606.12433v1` Joint-Distribution Audit Gate**, Korean sociolinguistic honorific pragmatics (`L0..L3`), a spatial-semantic `MemoryStream`, and a 3-tier **NVIDIA Nemotron 3 / 3.5** inference bridge that runs deterministically offline (`Tier 0`) or against local `vLLM`/`SGLang` (`Tier 1`) and NVIDIA NIM BYOK (`Tier 2`).
@@ -83,14 +83,14 @@ Paper grounding: **`arXiv:2606.12433v1` ("Marginal Alignment Does Not Guarantee 
 2. **`bachelors_field × occupation` (+ `education_level`) Conditional Coherence:**
    - Enforces structural degree consistency (`education_level ∈ {무학..고등학교} ⇔ bachelors_field = '해당없음'`) and Korean statutory licensing prerequisites for physicians (`의사`/`한의사`), veterinarians (`수의사`), pharmacists (`약사`), registered nurses (`간호사`), legal practitioners (`변호사`/`판사`/`검사`), school teachers (`교사`), and professors (`교수`).
 3. **`sex × occupation` Parity-Flattening & Divergence Diagnostic:**
-   - Maps occupations into 5 KSCO/KOSIS reference buckets (`운전·경비·건설·기계`, `IT·공학·연구`, `사무·경영·회계·행정`, `서비스·판매·음식·청소`, `보건·의료·교육·돌봄`), computes weighted L1 divergence against KOSIS reference female shares, and flags **parity flattening** (cross-bucket variance `< 0.004`) or **extreme single-sex skew** (`femaleShare < 0.25` or `> 0.75`).
+   - Maps occupations into 5 KSCO/KOSIS reference buckets (`운전,경비,건설,기계`, `IT,공학,연구`, `사무,경영,회계,행정`, `서비스,판매,음식,청소`, `보건,의료,교육,돌봄`), computes weighted L1 divergence against KOSIS reference female shares, and flags **parity flattening** (cross-bucket variance `< 0.004`) or **extreme single-sex skew** (`femaleShare < 0.25` or `> 0.75`).
 4. **Seoul 25-District Marginal TVD vs KOSIS:**
    - Computes $\mathrm{TVD}(P_{\text{cohort}}, P_{\text{KOSIS}}) = \frac{1}{2}\sum_{d=1}^{25}|P_{\text{cohort}}(d) - P_{\text{KOSIS}}(d)|$.
    - Under spatially uniform 5-per-gu stratification (`125` citizens, complete 25/25 spatial coverage), emits per-district Horvitz-Thompson post-stratification weights $w_d = P_{\text{KOSIS}}(d)/P_{\text{cohort}}(d)$ so city-wide weighted estimators achieve **`postStratifiedTvdVsKosis = 0.0000`**.
 
 ### Empirical Findings on Real `nvidia/Nemotron-Personas-Korea` (Commit `ada0f5b53a38bb5a30cce09358adde883c1ab63a`, CC-BY-4.0)
 Sampling `600` real Seoul rows (`24` per gu × `25` gu) from shard `data/train-00000-of-00009.parquet`:
-- **Raw violations caught:** `6 / 600` (**`1.00%`**), all in `bachelors_field × occupation` (e.g., `약사` with `공학·제조·건설`, `전문 간호사` with `교육`, `과학 교사` with `고등학교 / 해당없음`, `내과 전문 의사` with `예술·인문`) — directly confirming `arXiv:2606.12433v1` on real NPK records.
+- **Raw violations caught:** `6 / 600` (**`1.00%`**), all in `bachelors_field × occupation` (e.g., `약사` with `공학,제조,건설`, `전문 간호사` with `교육`, `과학 교사` with `고등학교 / 해당없음`, `내과 전문 의사` with `예술,인문`) — directly confirming `arXiv:2606.12433v1` on real NPK records.
 - **Audited 125-citizen cohort (`public/data/npc/seoul-citizens.json`):** `125 / 125` valid (`0.00%` violations), `25/25` districts covered, `raw TVD = 0.1273`, `post-stratified TVD = 0.0000`, `sex × occupation` L1 divergence `= 0.1665` (variance `> 0.004`, no parity flattening).
 
 ---
@@ -163,15 +163,15 @@ node scripts/run-npc-sim.mjs --mode social --seed 42 --district all --hours 24 -
 
 ---
 
-## 7. Phase 3: 인구·시공간 스폰 중력 & 창발 소셜 시뮬레이션 / Spawn Gravity & Social Simulation
+## 7. Phase 3: 인구,시공간 스폰 중력 & 창발 소셜 시뮬레이션 / Spawn Gravity & Social Simulation
 
 ### 7.1 Demographic-Spatiotemporal Spawn Gravity (`computeSpawnWeight` & `selectSpawnRoster`)
 - Replaces uniform spawning with a Seoul Nemotron Sim gravity model coupling `(occupation, age, district, housing_type, personas)` with `(todHour, weather, zoneType, activeEvent)`:
-  - **Rush Commute (`07:30–09:30`):** Office/IT/finance citizens surge `2.4×` near subway/commercial avenues (`출근 러시 · 지하철권`); students surge `2.2×` near campuses (`출근 러시 · 캠퍼스권`).
+  - **Rush Commute (`07:30–09:30`):** Office/IT/finance citizens surge `2.4×` near subway/commercial avenues (`출근 러시, 지하철권`); students surge `2.2×` near campuses (`출근 러시, 캠퍼스권`).
   - **Lunch Colleague Clusters (`11:45–13:30`):** Office & service citizens surge `2.1×` (`×1.25` in commercial zones) and group into **coordinated 2–3 person workplace colleague clusters** (`점심 동료 그룹`), placed `~2.5 m` side-by-side along sidewalks via `resolveSpot(..., lead)`.
-  - **Afternoon Neighborhood & Park Life (`14:00–17:00`):** Seniors (`age >= 60`), freelancers & villa residents cluster `2.0×` at parks & residential hubs (`오후 공원 · 동네 이웃`).
+  - **Afternoon Neighborhood & Park Life (`14:00–17:00`):** Seniors (`age >= 60`), freelancers & villa residents cluster `2.0×` at parks & residential hubs (`오후 공원, 동네 이웃`).
   - **Evening Social & Leisure (`18:00–21:30`):** Citizens with matching `sports`/`arts`/`culinary` personas or trendy district ties surge `1.95×` (`×1.2` in non-residential hubs, `저녁 공원 소셜`).
-  - **Weather Shock (`rain` / `snow`):** Suppresses open parks/residential zones (`0.35×`) and surges covered subway shelters (`2.8×`, `우천 대피 · 역세권`).
+  - **Weather Shock (`rain` / `snow`):** Suppresses open parks/residential zones (`0.35×`) and surges covered subway shelters (`2.8×`, `우천 대피, 역세권`).
 
 ### 7.2 Autonomous Social Graph, Affinity Dynamics & Spatial Diffusion (`SocialEngine`)
 - **Initial Homophily Affinity (`computeAffinity(a, b) ∈ [-1, 1]`):** Deterministic symmetric baseline from shared district (`+0.24`), occupation category (`+0.20`), `bachelors_field` (`+0.16`), `housing_type` (`+0.06`), age gap (`+0.18 / +0.07 / -0.08`), persona token Jaccard (`≤ +0.32`), and deterministic pair jitter (`±0.09`).

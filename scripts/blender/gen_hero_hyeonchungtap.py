@@ -17,7 +17,7 @@ local +Z faces SSW rear hillside clearing road R#45 at z = +20.4 m; local +-X sp
       Elevated octagonal/cruciform sanctuary drum podium (with 4-direction recessed guardian portals) crowned by
       soaring concave-curved twin white-granite wing pylons sweeping gracefully skyward to 43.0 m, perpendicular
       cruciform stabilizer fins, and a fluted central obelisk spire bearing a sculpted gilded-bronze national crest.
-  - Bronze Ceremonial Incense Altar & Eternal Flame (오석 제단 · 청동 향로 · 성화대, Z = -12.6 m):
+  - Bronze Ceremonial Incense Altar & Eternal Flame (오석 제단, 청동 향로, 성화대, Z = -12.6 m):
       Polished black-granite (오석) altar dais on the upper ceremonial terrace, flanked by twin bronze tripod
       incense burners and a central sculpted bronze cauldron holding a warm eternal flame.
   - Symmetric Embracing Granite Colonnade Arc & Wing Pavilions (충혼당 / 위패봉안관, Z = -16.5..+17.2 m):

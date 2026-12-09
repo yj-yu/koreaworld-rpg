@@ -1,14 +1,14 @@
-// S-Map 실시간 서울 기상 · 미세먼지 · 강우/강설 & 한강·산악 바람길 시각화 시스템 (T19)
+// S-Map 실시간 서울 기상, 미세먼지, 강우/강설 & 한강,산악 바람길 시각화 시스템 (T19)
 import * as THREE from './three-ns.js';
 import { SEOUL_ORIGIN } from './districts.js';
 
 export const WEATHER_MODES = ['clear', 'haze', 'rain', 'snow', 'wind'];
 export const WEATHER_LABELS = {
   clear: '☀️ 맑음 (서울 쾌청)',
-  haze: '🌫️ 박무·미세먼지 (시정 감쇠)',
-  rain: '🌧️ 서울 소나기 (강우 · 젖은 노면)',
+  haze: '🌫️ 박무,미세먼지 (시정 감쇠)',
+  rain: '🌧️ 서울 소나기 (강우, 젖은 노면)',
   snow: '❄️ 서울 첫눈 (강설)',
-  wind: '🌬️ S-Map 바람길 (한강 기류 · 산악 사면풍)',
+  wind: '🌬️ S-Map 바람길 (한강 기류, 산악 사면풍)',
 };
 
 const M_FLOWS = [[37.445, 126.964, .048, 4.6], [37.6585, 126.978, .062, 5.2], [37.5512, 126.9882, .026, 3.4]];

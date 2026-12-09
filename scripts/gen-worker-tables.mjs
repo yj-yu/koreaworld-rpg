@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * gen-worker-tables.mjs — [BLDG-A5cp] public/data/worker-tables.json(청크 워커가 fetch하는 색·재질 표, JS-DIET)을
- *   src/worker-tables.js WORKER_TABLES(원본 — Node bake 스크립트·테스트가 직접 import)에서 그대로 다시 쓴다.
+ * gen-worker-tables.mjs — [BLDG-A5cp] public/data/worker-tables.json(청크 워커가 fetch하는 색,재질 표, JS-DIET)을
+ *   src/worker-tables.js WORKER_TABLES(원본 — Node bake 스크립트,테스트가 직접 import)에서 그대로 다시 쓴다.
  *   손으로 맞추면 부동소수 끝자리가 어긋날 수 있음(A5co: lin(0.42) 1 ulp → data-contracts 실패). 표를 바꾸면 이 스크립트를 돌릴 것.
  * 사용: node scripts/gen-worker-tables.mjs [--check]   (--check: 쓰지 않고 다르면 exit 1)
  */

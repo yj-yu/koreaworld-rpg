@@ -27,7 +27,7 @@
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
   Access-Control-Allow-Origin: *
 
-# [BLDG-A51] 빌드 단계 배치 1km 타일·타일 키 목록(다시 구우면 같은 이름으로 내용이 바뀜 → manifest와 같은 짧은 캐시)
+# [BLDG-A51] 빌드 단계 배치 1km 타일,타일 키 목록(다시 구우면 같은 이름으로 내용이 바뀜 → manifest와 같은 짧은 캐시)
 /chunks/bake_*.json
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
   Access-Control-Allow-Origin: *
