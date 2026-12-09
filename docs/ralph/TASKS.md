@@ -188,7 +188,7 @@
 - [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
-- [~] (2026-12-10 herdr-lead a10, audit/sv-jongno) **[SV-JONGNO]** 종로구 대표 가로 3곳(광화문 세종대로, 인사동길, 대학로) `__game.shot` 촬영과 로드뷰 눈 대조, audit/streetview.md와 docs/ralph/DISTRICTS.md 기록, 확실한 오류만 근거와 함께 수정.
+- [x] (2026-12-10 herdr-lead a10, audit/sv-jongno) **[SV-JONGNO]** 종로구 대표 가로 3곳 로드뷰 눈 대조(헤드리스 1개, 시점 9개, 카카오 파노라마 6개 링크). 세종대로는 2022년 이후 광장 서측, 차도 동측 배치와 광화문 축선이 일치. 확실한 오류 1건: 광화문광장 안 상자 건물 `c_-1_-2.bin` #128(12×12×9.5 m, 상가 간판)이 로드뷰에는 없음. 원천 캐시가 로컬에 없고 청크 건물 인덱스에 arch-inst, 지붕, 간판이 묶여 있어 빌드 파이프라인 제외로 넘김. 차이: 광장 동상 부재, 대학로 가로수 부재. 인사동은 잡힌 파노라마가 2015년 뒷골목이라 비교 불가(재선정 필요). 코드, 데이터 수정 없음. audit/streetview.md, docs/ralph/DISTRICTS.md 기록.
 
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 
