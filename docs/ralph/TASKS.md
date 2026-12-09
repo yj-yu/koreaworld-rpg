@@ -166,6 +166,7 @@
 - [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
+- [~] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그와 놀이시설 manifest 회귀 검증 갱신.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
 
