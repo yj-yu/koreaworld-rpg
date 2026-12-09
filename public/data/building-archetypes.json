@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 401327,
+    "records": 398397,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11363108
+    "bytes": 11281068
   },
   "safetyAudit": {
     "checked": 351364,
@@ -686,9 +686,10 @@
       "building": 3989
     },
     "additionalPercentagePointsFromRecovery": 0.75,
-    "accepted": 12512,
-    "activated": 12512,
-    "additionalPercentagePoints": 1.9
+    "accepted": 9582,
+    "activated": 9582,
+    "additionalPercentagePoints": 1.9,
+    "nonResidentialFiltered": 2930
   },
   "archetypes": [
     {
@@ -5663,8 +5664,8 @@
       "kind": 2,
       "status": "ready",
       "count": 1215,
-      "safetyAccepted": 671,
-      "activatedAdditional": 671,
+      "safetyAccepted": 518,
+      "activatedAdditional": 518,
       "stats": {
         "w": {
           "p10": 8.701,
@@ -5767,8 +5768,8 @@
       "kind": 2,
       "status": "ready",
       "count": 12042,
-      "safetyAccepted": 5699,
-      "activatedAdditional": 5699,
+      "safetyAccepted": 4426,
+      "activatedAdditional": 4426,
       "stats": {
         "w": {
           "p10": 7.977,
@@ -5871,8 +5872,8 @@
       "kind": 2,
       "status": "ready",
       "count": 19057,
-      "safetyAccepted": 4527,
-      "activatedAdditional": 4527,
+      "safetyAccepted": 3494,
+      "activatedAdditional": 3494,
       "stats": {
         "w": {
           "p10": 8.736,
@@ -5975,8 +5976,8 @@
       "kind": 2,
       "status": "ready",
       "count": 66498,
-      "safetyAccepted": 1497,
-      "activatedAdditional": 1497,
+      "safetyAccepted": 1069,
+      "activatedAdditional": 1069,
       "stats": {
         "w": {
           "p10": 9.308,
@@ -6079,8 +6080,8 @@
       "kind": 4,
       "status": "ready",
       "count": 3,
-      "safetyAccepted": 3,
-      "activatedAdditional": 3,
+      "safetyAccepted": 1,
+      "activatedAdditional": 1,
       "stats": {
         "w": {
           "p10": 20.276,
@@ -6303,8 +6304,8 @@
       "kind": 2,
       "status": "ready",
       "count": 38,
-      "safetyAccepted": 19,
-      "activatedAdditional": 19,
+      "safetyAccepted": 11,
+      "activatedAdditional": 11,
       "stats": {
         "w": {
           "p10": 9.238,
@@ -6415,8 +6416,8 @@
       "kind": 2,
       "status": "ready",
       "count": 256,
-      "safetyAccepted": 94,
-      "activatedAdditional": 94,
+      "safetyAccepted": 61,
+      "activatedAdditional": 61,
       "stats": {
         "w": {
           "p10": 9.729,

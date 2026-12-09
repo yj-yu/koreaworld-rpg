@@ -62,4 +62,33 @@ for (const name of fs.readdirSync(instDir).filter(f => f.endsWith('.bin')).sort(
   // 레코드가 모두 빠지면 엔진은 n=0 파일을 거부(원본 메시)하므로 파일 자체를 지운다
   if (keep.length) fs.writeFileSync(file, out); else fs.rmSync(file);
 }
-console.log(`[filter-compound-kinds] ${check ? 'checked' : 'filtered'} ${files} files · changed ${changed} · removed ${removed} ${JSON.stringify(byId)} · stale-hash skipped ${skippedStale}`);
+// 카탈로그의 인스턴스 집계(instanceData, 39~46 safetyAccepted·activatedAdditional, compoundCoverage)를 남은 파일에 맞춤
+// (tests/arch-residual-models·data-contracts가 파일과 대조). 걸러 낸 누적 수는 compoundCoverage.nonResidentialFiltered.
+const catalogPath = path.join(root, 'public/data/building-archetypes.json');
+const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+const counts = new Map();
+let records = 0, bytes = 0, binFiles = 0;
+for (const name of fs.readdirSync(instDir).filter(f => f.endsWith('.bin'))) {
+  const bin = fs.readFileSync(path.join(instDir, name)), n = bin.readUInt16LE(12);
+  binFiles++; records += n; bytes += bin.length;
+  for (let k = 0; k < n; k++) {
+    const id = bin.readUInt16LE(HEADER + k * RECORD + 24);
+    if (id >= FIRST && id <= LAST) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+}
+let compound = 0;
+for (const a of catalog.archetypes) {
+  if (a.id < FIRST || a.id > LAST) continue;
+  const c = counts.get(a.id) ?? 0;
+  compound += c;
+  a.safetyAccepted = c;
+  a.activatedAdditional = c;
+}
+const cov = catalog.compoundCoverage;
+cov.nonResidentialFiltered = cov.nonResidentialFiltered === undefined ? cov.activated - compound : cov.nonResidentialFiltered + removed; // 첫 기록 = 재생성 값 − 남은 수
+cov.accepted = cov.activated = compound;
+Object.assign(catalog.instanceData, { files: binFiles, records, bytes });
+const text = JSON.stringify(catalog, null, 2) + '\n';
+if (check) assert.equal(fs.readFileSync(catalogPath, 'utf8').replaceAll('\r\n', '\n'), text, 'Stale output: public/data/building-archetypes.json');
+else fs.writeFileSync(catalogPath, text);
+console.log(`[filter-compound-kinds] ${check ? 'checked' : 'filtered'} ${files} files · changed ${changed} · removed ${removed} ${JSON.stringify(byId)} · stale-hash skipped ${skippedStale} · compound ${compound} · records ${records}`);

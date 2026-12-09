@@ -203,7 +203,7 @@
 | 42 | 428 | 1069 |
 | 43·45·46 | 2·8·33 | 1·11·61 |
 
-조치: `cluster-buildings.mjs`는 복합형을 저층 주거(`group.kind === 2`)에만 맞추고 나머지를 `nonResidential`로 집계한다(ARCH-9 표에 행 추가). 다만 랜드마크 병합(A19~A22) 뒤 main의 청크가 카탈로그보다 새로워 전체 재생성은 ID 1~20을 재배열하므로, 리드 지시(1안)에 따라 재생성 대신 `node scripts/filter-compound-kinds.mjs`(멱등, `--check`)로 기존 `arch-inst`에서 비주거 복합형 레코드만 지웠다. 헤더 SHA-256은 원본 청크 해시라 그대로 유효하고, 걸러진 건물은 워커가 원본 메시로 그린다. 카탈로그의 39~46 `safetyAccepted`·`activatedAdditional`은 다음 전체 재생성 때 위 표 값으로 맞춰진다.
+조치: `cluster-buildings.mjs`는 복합형을 저층 주거(`group.kind === 2`)에만 맞추고 나머지를 `nonResidential`로 집계한다(ARCH-9 표에 행 추가). 다만 랜드마크 병합(A19~A22) 뒤 main의 청크가 카탈로그보다 새로워 전체 재생성은 ID 1~20을 재배열하므로, 리드 지시(1안)에 따라 재생성 대신 `node scripts/filter-compound-kinds.mjs`(멱등, `--check`)로 기존 `arch-inst`에서 비주거 복합형 레코드만 지웠다. 헤더 SHA-256은 원본 청크 해시라 그대로 유효하고, 걸러진 건물은 워커가 원본 메시로 그린다. 같은 스크립트가 카탈로그의 `instanceData`(398397 레코드)·39~46 `safetyAccepted`·`activatedAdditional`·`compoundCoverage`(남은 9582, `nonResidentialFiltered` 2930)를 남은 파일에 맞춘다(ARCH-9 표의 동수는 다음 전체 재생성 때 갱신).
 
 남은 차이: `?arch=1`에서 카메라 10m 안팎의 인스턴스 벽이 반투명하게 보인다(목동 거리 시점의 25). 아키타입이 아니라 ARCH-3 엔진의 근접 처리이며 이 작업 범위 밖이다.
 
