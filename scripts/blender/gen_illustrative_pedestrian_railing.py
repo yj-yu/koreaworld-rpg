@@ -39,7 +39,11 @@ def main():
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low, eased cover at pavement level.
-        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.24), (x, 0, 0.32), POST, 0.004, axis=2)
+        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
+                POST, 0.004, axis=2)
+        # A slip-over cap closes the post. Its overhang and lower edge
+        # create a seam while keeping the original top elevation.
+        add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
         add_box(mesh, colors, (0.127, 0.127, 0.036), (x, 0, 0.018), FITTING, 0.004)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
