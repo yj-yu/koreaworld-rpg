@@ -29,6 +29,7 @@ gl_FragColor.rgb=mix(sc,max(sc*.65,mix(vec3(.62,.77,.91),vec3(.91,.56,.35),step(
   );
   sky.material.needsUpdate = true;
   const defaultMieG = sky.material.uniforms.mieDirectionalG.value;
+  const cloudCoverage = { noon: 0.32, sunset: 0.42, night: 0.25, morning: 0.30 };
 
   const G = {
     noon: [0, 2.46, 0xb8d9ff, 0, 0.64, 0.28, 0xc0d4e8, 0, 0, 0.08],
@@ -65,6 +66,7 @@ gl_FragColor.rgb=mix(sc,max(sc*.65,mix(vec3(.62,.77,.91),vec3(.91,.56,.35),step(
     // Sync sky & envSky from su.sunPosition.value (never sunDir, which holds moonlight at night) & rebake PMREM leak-free
     const esu = envSky.material.uniforms;
     esu.sunPosition.value.copy(su.sunPosition.value);
+    esu.cloudCoverage.value = su.cloudCoverage.value = cloudCoverage[p.id] ?? 0.4;
     for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defaultMieG]]) esu[k].value = su[k].value = v;
     skyglow.value = p.nightFactor === 1 ? 1 : 0;
     hAmt.value = g[9] || 0;

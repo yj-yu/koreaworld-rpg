@@ -61,6 +61,7 @@
 ---
 
 ## 진행 로그 (최신이 위)
+- MERGE-LOOPS-2 | R09/R10 루프 이력을 병합했다. 한강 교량 조명·수면 반사와 ACES·연무 설정은 main 구현을 사용하며, R10의 시간대별 구름 피복률을 화면 하늘과 PMREM에 연결했다.
 - MERGE-LOOPS | R03–R08 이력을 병합했다. 운영 배치는 main의 R03 쉘터와 R04–R06 GLB 인스턴서가 담당한다. 루프의 절차 소품과 OSM 공원 경계는 배치·해제 회귀 테스트에 사용한다.
 
 - 2026-12-09 | R12 | [Wave 9 Track 1] 서울 지하철 50개역 출구 캐노피 건축 PBR 고도화(`src/subway.js` · `public/data/subway-meta.json`, `+2` DC: `canopyMesh`/`glassMesh`/`totemMesh`/`badgeMesh`, `+0.7 KB` gz JS `5.4→6.1 KB`, `totalJS 388.3 KB < 392 KB`) + R12 유리 커튼월 파랑 과포화 교정 & 우천 야간 아스팔트 웅덩이 수직 신장 반사(`public/data/streamer-shaders.json`, `+0 B` JS, `+0` DC). 화강석 마름돌 파라펫(-0.35m 스커트·모따기 두겁)·황색 점자블록·하향 계단/스테인리스 난간·다크 아노다이징 철골 프레임·경사 반투명 강화유리 캐노피/방풍유리·원형 `지하철/METRO` 노선 폴대 배지·`uNight` 연동 계단실 온백색 소핏/내부 반사광·노선색 백라이트 적용(`dispose()` GPU 누수 `0`, 50개역 차도 침범 `0건`). `px`/`wall`/`shop` 커튼월(`gs==0/1/4`, `wA==0/6`, `>350m` 원경 유리 발광 `0x6da8e6` 청색 튐 해소) 중립 저철분 스틸그레이 톤다운 및 `road` 우천 야간 2-레이어 월드 앵커 시선-신장 나트륨/LED 웅덩이 반사(셀 경계 페이드 무이음) 적용. Headless Chromium 3뷰(`r12-01-gwanghwamun-subway-noon.png` DC 148, `r12-02-gwanghwamun-subway-night.png` DC 146, `r12-03-gangnam-rain-night-puddles.png` DC 139, 콘솔·WebGL 에러 `0`, GPU 누수 `0`) + `tests/data-contracts` · `tests/regress-terrain-hooks` · `scripts/audit-conflicts`(겹침 0) · `npm run perf:quick` 전부 PASS
