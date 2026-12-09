@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, bounds,
+  createChunkStreamer, bounds, setStreamerShaders,
 } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
 import { createEnvironment, setTodPresets } from './environment.js';
@@ -100,6 +100,10 @@ try {
       return r.arrayBuffer();
     }),
     manifest.hlod?.file ? fetch(assetUrl(manifest.hlod.file)).then(r => r.arrayBuffer()) : Promise.resolve(null),
+    fetch(assetUrl('data/streamer-shaders.json')).then(r => {
+      if (!r.ok) throw new Error('streamer-shaders.json HTTP ' + r.status);
+      return r.json();
+    }).then(setStreamerShaders),
   ]);
 
   initTerrainOverview(manifest.grid, overviewBuf);

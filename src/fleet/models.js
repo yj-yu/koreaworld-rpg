@@ -6,33 +6,30 @@ const T = THREE;
 const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const SRGB_LUT = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
 
-let printMat = null;
+let printMat = null, fleetMeta = null;
+export const getFleetMeta = () => fleetMeta;
 function markings() {
   if (printMat) return printMat;
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
-  const c = cv.getContext('2d');
-  const poly = (col, pts) => { c.fillStyle = col; c.beginPath(); c.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) c.lineTo(...pts[i]); c.closePath(); c.fill(); };
-  c.save(); c.translate(128, 124);
-  const shield = (col, s) => {
-    c.save(); c.scale(s, s); c.fillStyle = col; c.beginPath(); c.moveTo(0, -111);
-    c.bezierCurveTo(44, -110, 81, -99, 107, -88); c.bezierCurveTo(100, 15, 77, 78, 0, 116);
-    c.bezierCurveTo(-77, 78, -100, 15, -107, -88); c.bezierCurveTo(-81, -99, -44, -110, 0, -111); c.fill(); c.restore();
-  };
-  shield('#edbc42', 1); shield('#17337b', .968);
-  for (const s of [-1, 1]) {
-    c.save(); c.scale(s, 1);
-    poly('#e7a632', [[0, -21], [19, -38], [53, -44], [92, -70], [80, -31], [57, -10], [28, -3], [17, 17]]);
-    for (let i = 0; i < 6; i++) poly(i % 2 ? '#fdd76c' : '#f6bc43', [[16 + i * 5, -27 + i * 2], [39 + i * 7, -46 + i * 3], [92 - i * 3, -76 + i * 10], [78 - i * 4, -44 + i * 8], [37, -7 + i * 2], [22, 8]]);
-    poly('#f0b943', [[0, 1], [15, -3], [24, 24], [10, 37], [0, 43]]);
-    c.restore();
+  const c = cv.getContext('2d'), M = fleetMeta?.markings;
+  if (M) {
+    const poly = (col, pts) => { c.fillStyle = col; c.beginPath(); c.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) c.lineTo(...pts[i]); c.closePath(); c.fill(); };
+    c.save(); c.translate(128, 124);
+    for (const [col, s] of M.shields) {
+      c.save(); c.scale(s, s); c.fillStyle = col; c.beginPath(); c.moveTo(...M.shield[0]);
+      for (let i = 1; i < M.shield.length; i++) c.bezierCurveTo(...M.shield[i]);
+      c.fill(); c.restore();
+    }
+    for (const s of [-1, 1]) { c.save(); c.scale(s, 1); for (const [col, pts] of M.symPolys) poly(col, pts); c.restore(); }
+    poly(...M.crown);
+    for (const [col, r, end] of [['#edc047', 17, Math.PI * 2], ['#cd3d49', 12, Math.PI * 2]]) { c.fillStyle = col; c.beginPath(); c.arc(0, -3, r, 0, end); c.fill(); }
+    c.fillStyle = '#295c99'; c.beginPath(); c.arc(0, -3, 12, 0, Math.PI); c.bezierCurveTo(-8, -13, -1, -12, 1, -4); c.bezierCurveTo(4, 3, 9, 1, 12, -3); c.fill();
+    c.textAlign = 'center';
+    for (const [col, font, txt, x, y, inSave] of M.texts) {
+      if (!inSave && c.getTransform().e > 1) c.restore();
+      c.fillStyle = col; c.font = font; c.fillText(txt, x, y);
+    }
   }
-  poly('#f7d467', [[-12, -23], [-10, -42], [0, -51], [12, -44], [22, -43], [24, -37], [9, -36], [11, -17]]);
-  c.fillStyle = '#edc047'; c.beginPath(); c.arc(0, -3, 17, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#cd3d49'; c.beginPath(); c.arc(0, -3, 12, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#295c99'; c.beginPath(); c.arc(0, -3, 12, 0, Math.PI); c.bezierCurveTo(-8, -13, -1, -12, 1, -4); c.bezierCurveTo(4, 3, 9, 1, 12, -3); c.fill();
-  c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = 'bold 19px Arial'; c.fillText('POLICE', 0, 67); c.restore();
-  c.fillStyle = '#16347e'; c.textAlign = 'center'; c.font = '900 77px Arial, sans-serif'; c.fillText('POLICE', 610, 99);
-  c.font = '900 96px "Apple SD Gothic Neo","Malgun Gothic",sans-serif'; c.fillText('경찰', 610, 226);
   const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
   return (printMat = new T.MeshStandardMaterial({ map, roughness: .59, alphaTest: .16, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
 }
@@ -100,10 +97,13 @@ const cache = new Map(), parkedCache = new Map(), thrustRigs = new WeakMap();
 
 export function loadFleetPack(url) {
   if (fleetPack) return Promise.resolve(fleetPack);
-  return (fleetPromise ??= fetch(url).then(r => {
-    if (!r.ok) throw new Error('fleet-pack HTTP ' + r.status);
-    return r.arrayBuffer();
-  }).then(ab => (fleetPack = parsePack(ab))));
+  return (fleetPromise ??= Promise.all([
+    fetch(url).then(r => {
+      if (!r.ok) throw new Error('fleet-pack HTTP ' + r.status);
+      return r.arrayBuffer();
+    }),
+    fetch('data/fleet-meta.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
+  ]).then(([ab, m]) => { if (m) fleetMeta = m; return (fleetPack = parsePack(ab)); }));
 }
 
 export function loadTrafficPack(url) {
