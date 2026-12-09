@@ -3,6 +3,7 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_pedestrian_railing.py
 Append `-- --capped-sleeves` to export the standalone detail variant.
 Append `-- --foot-gaskets` to export the pavement-contact variant.
+Append `-- --sloped-post-caps` to export the sloped-cap variant.
 """
 import argparse
 import sys
@@ -20,6 +21,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-pedestrian-railing-illustrative.glb"
 CAPPED_FILENAME = "seoul-pedestrian-railing-illustrative-capped-sleeves.glb"
 GASKET_FILENAME = "seoul-pedestrian-railing-illustrative-foot-gaskets.glb"
+SLOPED_CAP_FILENAME = "seoul-pedestrian-railing-illustrative-sloped-post-caps.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -116,7 +118,30 @@ def add_sleeve_cap_nut(mesh, colors, x, height, sleeve_width, rotation):
     add_part(mesh, colors, dome, FASTENER)
 
 
-def main(capped_sleeves=False, foot_gaskets=False):
+def add_sloped_post_cap(mesh, colors, x):
+    # A slip-over skirt retains the cap seam. The four broad slopes lead
+    # from a small raised top to the overhanging edge.
+    part = bmesh.new()
+    rings = []
+    for height, half_width in ((0.922, 0.0395), (0.930, 0.0395), (0.940, 0.013)):
+        corner = 0.924 * half_width
+        outline = (
+            (corner, -half_width), (half_width, -corner),
+            (half_width, corner), (corner, half_width),
+            (-corner, half_width), (-half_width, corner),
+            (-half_width, -corner), (-corner, -half_width),
+        )
+        rings.append([part.verts.new((x + dx, y, height)) for dx, y in outline])
+    part.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(len(lower)):
+            j = (i + 1) % len(lower)
+            part.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    part.faces.new(rings[-1])
+    add_part(mesh, colors, part, FITTING)
+
+
+def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
@@ -127,7 +152,10 @@ def main(capped_sleeves=False, foot_gaskets=False):
                 POST, 0.004, axis=2)
         # A slip-over cap closes the post. Its overhang and lower edge
         # create a seam while keeping the original top elevation.
-        add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
+        if sloped_post_caps:
+            add_sloped_post_cap(mesh, colors, x)
+        else:
+            add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
         # The inset gasket crosses grade and seats slightly into the cover.
         cover_bottom = 0.006 if foot_gaskets else 0.0
         if foot_gaskets:
@@ -172,6 +200,8 @@ def main(capped_sleeves=False, foot_gaskets=False):
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
     if foot_gaskets:
         filename = GASKET_FILENAME
+    if sloped_post_caps:
+        filename = SLOPED_CAP_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -181,5 +211,6 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--capped-sleeves", action="store_true")
     variants.add_argument("--foot-gaskets", action="store_true")
+    variants.add_argument("--sloped-post-caps", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
