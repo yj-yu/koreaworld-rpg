@@ -19,7 +19,13 @@
  * Afterwards: node scripts/build-playgrounds.mjs (skip bits depend on ground range), then regress-playgrounds.
  * estimated: flat yards are a procedural assumption (real school yards are graded flat). No survey data.
  *
- * Usage: node scripts/flatten-school-yards.mjs [--check]   (--check: exit 1 if any tile would change)
+ * [B90] --terraced: a second, one-off pass for terraced yards (run after bake-school-yard). Rows whose 9×5 range is above 4 m and at most
+ *   TMAX = 6 m, and that have no school-yard plate within 30 m (public/chunks/bake.json, slot 31), are flattened with the same rule, except that
+ *   a vertex may move up to TMAX (an embankment on the 10–30 m eased edge). Vertices inside any existing plate rectangle + 30 m are never
+ *   touched, so plated yards keep their ground. Road and building vertices are kept as before. Then run build-playgrounds, bake-school-yard and
+ *   trim-school-cover (which loops to its fixed point). Like the first pass it is run once; a second --terraced run would pick up the next rows.
+ *
+ * Usage: node scripts/flatten-school-yards.mjs [--check] [--terraced]   (--check: exit 1 if any tile would change)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +35,13 @@ const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'pub
 const CHECK = process.argv.includes('--check');
 // rows whose ground range inside the rectangle exceeds MAXR (terraced or hillside yards) are left as they are; outside the rectangle a vertex whose change would exceed MAXR is an embankment and is kept too
 const MAXR = 4;
+// [B90] terraced pass: range (MAXR, TMAX], no plate within 30 m, plate rectangles + 30 m untouched
+const TERR = process.argv.includes('--terraced'), TMAX = 6;
+// [B90] keep margin of the terraced pass: vertices within 10 m (one cell) of a road edge or building footprint stay, so no road or building triangle tilts
+const KM = TERR ? +(process.env.KM || 10) : 0;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
+const PL = TERR ? JSON.parse(fs.readFileSync(path.join(DIR, 'bake.json'), 'utf8')).filter(r => r[0] === 31) : [];
+const inPlate = (x, z) => PL.some(([, px, , pz, yaw, sx = 1, , sz = 1]) => { const dx = x - px, dz = z - pz, u = Math.cos(yaw), w = -Math.sin(yaw); return Math.abs(dx * u + dz * w) <= 42 * sx + 30 && Math.abs(-dx * w + dz * u) <= 24 * sz + 30; });
 const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const OV = decodeTerrainOverview(buf(path.join(PUB, man.terrain.overview))), TL = new Map();
 const tfile = (tx, tz) => path.join(PUB, man.terrain.template.replace('{tx}', tx).replace('{tz}', tz));
@@ -49,7 +61,7 @@ const rows = Object.keys(man.playgrounds).sort().flatMap(k => man.playgrounds[k]
   for (let i = -4; i <= 4; i++) for (let j = -2; j <= 2; j++) { const p = i / 4 * P, q = j / 2 * Q; H.push(hAt(x + p * ux - q * uz, z + p * uz + q * ux)); }
   H.sort((a, b) => a - b);
   return { rg: H[H.length - 1] - H[0], x, z, ux, uz, P, Q, T: Math.round(H[H.length >> 1] * 10) / 10, R: Math.hypot(P, Q) + 30 };
-}).filter(r => r.rg <= MAXR);
+}).filter(r => TERR ? r.rg > MAXR && r.rg <= TMAX && !PL.some(q => Math.hypot(q[1] - r.x, q[3] - r.z) < 30) : r.rg <= MAXR);
 // roads and buildings near rows (only chunks touched by a row's influence radius)
 const need = new Set();
 for (const r of rows) for (let cx = Math.floor((r.x - r.R) / 500); cx <= Math.floor((r.x + r.R) / 500); cx++) for (let cz = Math.floor((r.z - r.R) / 500); cz <= Math.floor((r.z + r.R) / 500); cz++) need.add(cx + ',' + cz);
@@ -57,8 +69,8 @@ const roads = [], blds = [];
 for (const k of [...need].sort()) {
   const c = man.chunks[k]; if (!c) continue;
   const d = decodeChunk(buf(path.join(DIR, c.file)));
-  for (const r of d.roads) roads.push({ w: r.w / 2 + .5, p: Array.from(r.pts), bb: bbOf(r.pts, r.w / 2 + .5) });
-  for (const b of d.buildings) blds.push({ p: Array.from(b.pts), bb: bbOf(b.pts, 1) });
+  for (const r of d.roads) roads.push({ w: r.w / 2 + Math.max(.5, KM), p: Array.from(r.pts), bb: bbOf(r.pts, r.w / 2 + Math.max(.5, KM)) });
+  for (const b of d.buildings) blds.push({ p: Array.from(b.pts), bb: bbOf(b.pts, Math.max(1, KM)) });
 }
 function bbOf(p, m) { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); } return [x0 - m, z0 - m, x1 + m, z1 + m]; }
 const G = 50, grid = L => { const M = new Map(); L.forEach(o => { for (let gx = Math.floor(o.bb[0] / G); gx <= Math.floor(o.bb[2] / G); gx++) for (let gz = Math.floor(o.bb[1] / G); gz <= Math.floor(o.bb[3] / G); gz++) { const k = gx + ',' + gz; M.has(k) || M.set(k, []); M.get(k).push(o); } }); return (x, z) => M.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []; };
@@ -66,7 +78,7 @@ const RG = grid(roads), BG = grid(blds);
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)) : 0; return Math.hypot(x - ax - t * dx, z - az - t * dz); };
 const pip = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) != (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 const keep = (x, z) => RG(x, z).some(r => { for (let i = 0; i + 3 < r.p.length; i += 2) if (segD(x, z, r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]) <= r.w) return true; return false; })
-  || BG(x, z).some(b => { if (pip(x, z, b.p)) return true; for (let i = 0; i < b.p.length; i += 2) { const j = (i + 2) % b.p.length; if (segD(x, z, b.p[i], b.p[i + 1], b.p[j], b.p[j + 1]) <= 1) return true; } return false; });
+  || BG(x, z).some(b => { if (pip(x, z, b.p)) return true; for (let i = 0; i < b.p.length; i += 2) { const j = (i + 2) % b.p.length; if (segD(x, z, b.p[i], b.p[i + 1], b.p[j], b.p[j + 1]) <= Math.max(1, KM)) return true; } return false; });
 const RW = grid(rows.map((r, i) => Object.assign(r, { i, bb: [r.x - r.R, r.z - r.R, r.x + r.R, r.z + r.R] })));
 const ss = s => s * s * (3 - 2 * s);
 
@@ -91,12 +103,13 @@ for (const k of touched.sort()) {
     if (!bw) continue;
     const q = j * T.n + i, nh = Math.round((H[q] + (best.T - H[q]) * bw) * 10) / 10;
     if (Math.abs(nh - H[q]) < 0.05) continue;
-    if (Math.abs(best.T - H[q]) > MAXR) { vKept++; continue; }
+    if (Math.abs(best.T - H[q]) > (TERR ? TMAX : MAXR)) { vKept++; continue; }
+    if (TERR && inPlate(x, z)) { vKept++; continue; }
     if (keep(x, z)) { vKept++; continue; }
     maxD = Math.max(maxD, Math.abs(nh - H[q])); H[q] = nh; ch++;
   }
   if (ch) { tilesChanged++; vChanged += ch; out.push([f, encodeTerrainTile({ tx, tz, cell: T.cell, n: T.n, halo: T.halo, heights: H, cover: T.cover })]); }
 }
-console.log(`[flatten-school-yards] rows ${rows.length} (range ≤ ${MAXR} m) · tiles ${tilesChanged} · vertices changed ${vChanged} (kept for road/building ${vKept}) · max change ${maxD.toFixed(1)} m · estimated`);
+console.log(`[flatten-school-yards] rows ${rows.length} (range ${TERR ? MAXR + '–' + TMAX : '≤ ' + MAXR} m${TERR ? ', terraced pass' : ''}) · tiles ${tilesChanged} · vertices changed ${vChanged} (kept for road/building ${vKept}) · max change ${maxD.toFixed(1)} m · estimated`);
 if (CHECK) process.exit(tilesChanged ? 1 : 0);
 for (const [f, b] of out) fs.writeFileSync(f, Buffer.from(b));

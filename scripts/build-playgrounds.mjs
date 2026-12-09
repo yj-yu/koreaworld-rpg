@@ -147,6 +147,29 @@ const mk = (cx, cz, t, L, H, Yon, bx, bz) => {
     if (ok) break;
     if (L - 19 >= H - 7) L -= .5; else H -= .5;
   }
+  // [B89] Fit the row to the flat ground, so the school-yard plate (bake-school-yard, ground range ≤ 0.3 m) can cover it with the goals, platform and stand on it.
+  //   Same test as bake-school-yard: runtime heightAt on a 5 m grid over the (L + 3) × (H + 3) rectangle, edges and corners included.
+  //   If the range is above 0.3 m, move one side in by 0.5 m at a time (the side nearest the sample farthest from the median); the centre may shift.
+  //   Stop at L 19.5 or H 7.5 (regress guards L > 19, H > 7). If no fit is found, or the equipment positions of the fitted row leave the OK zone, keep the row as it was.
+  {
+    const S = [L + 3, L + 3, H + 3, H + 3];
+    for (let n = 0; n < 200; n++) {
+      const p0 = -S[1], p1 = S[0], k0 = -S[3], k1 = S[2], np = Math.max(2, Math.ceil((p1 - p0) / 5)), nk = Math.max(2, Math.ceil((k1 - k0) / 5)), Hs = [];
+      for (let i = 0; i <= np; i++) for (let j = 0; j <= nk; j++) { const p = p0 + (p1 - p0) * i / np, k = (k0 + (k1 - k0) * j / nk) * s; Hs.push([hAt(cx + p * ux - k * uz, cz + p * uz + k * ux), p, k * s]); }
+      const hs = Hs.map(h => h[0]).sort((a, b) => a - b);
+      if (hs[hs.length - 1] - hs[0] <= .3) {
+        if (!n) break;
+        const cp = (S[0] - S[1]) / 2, ck = (S[2] - S[3]) / 2 * s, nx = cx + cp * ux - ck * uz, nz = cz + cp * uz + ck * ux, nL = (S[0] + S[1]) / 2 - 3, nH = (S[2] + S[3]) / 2 - 3;
+        const on2 = (p, k) => Yon(nx + p * ux - k * uz, nz + p * uz + k * ux);
+        if ([4 - nL, nL - 4].every(p => on2(p, -3.66) && on2(p, 3.66)) && [[-3, -1.5], [3, -1.5], [-3, 1.5], [3, 1.5], [7.9, 0], [12 - nL, -2 * nH], [14 - nL, -2 * nH]].every(([p, k]) => on2(p, s * (nH + k)))) { cx = nx; cz = nz; L = nL; H = nH; }
+        break;
+      }
+      const med = hs[hs.length >> 1], [, bp, bk] = Hs.reduce((a, b) => Math.abs(b[0] - med) > Math.abs(a[0] - med) ? b : a), d = [S[0] - bp, bp + S[1], S[2] - bk, bk + S[3]];
+      const side = [0, 1, 2, 3].sort((a, b) => d[a] - d[b]).find(i => i < 2 ? S[0] + S[1] - .5 >= 45 : S[2] + S[3] - .5 >= 21);
+      if (side === undefined) break;
+      S[side] -= .5;
+    }
+  }
   const row = [r2(cx), r2(cz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)];
   // [B74] 6th value = skip bits (omitted when 0). Bit 1: no assembly platform (B73: ground range > 0.6 m).
   //   Bit 2: no stand ([B76b] ground range > 0.3 m, or any of its four corners outside this playground's cells).
