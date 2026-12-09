@@ -43,7 +43,7 @@ BAND_BEVEL_HEIGHTS = (
 )
 UPPER_BAND_SHOULDER = 0.724
 SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
-CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
+CROWN_GROOVE_RADII = (0.038, 0.036, 0.034, 0.032)
 
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
@@ -95,10 +95,10 @@ PROFILE = (
     (0.850, 0.045, SLEEVE),
     # An illustrative molding groove catches light inside the crown edge.
     # Keep it shallow with sloped sides and a flat center.
-    (0.850, CROWN_GROOVE_LIP_RADII[0], SLEEVE),
-    (0.848, 0.036, SLEEVE),
-    (0.848, 0.034, SLEEVE),
-    (0.850, CROWN_GROOVE_LIP_RADII[1], SLEEVE),
+    (0.850, CROWN_GROOVE_RADII[0], SLEEVE),
+    (0.848, CROWN_GROOVE_RADII[1], SLEEVE),
+    (0.848, CROWN_GROOVE_RADII[2], SLEEVE),
+    (0.850, CROWN_GROOVE_RADII[3], SLEEVE),
     (0.850, 0.030, SLEEVE),
 )
 
@@ -172,9 +172,10 @@ def main():
             and height != DUST_FADE_HEIGHT
             and height not in RUB_PROFILE
         )
-        # Stop the groove wall normals from spilling onto the flat crown.
-        groove_lip = radius in CROWN_GROOVE_LIP_RADII
-        if not (sleeve_seam or groove_lip):
+        # Keep the crown and groove floor planar while each wall stays
+        # smooth around the circumference.
+        groove_edge = radius in CROWN_GROOVE_RADII
+        if not (sleeve_seam or groove_edge):
             continue
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
