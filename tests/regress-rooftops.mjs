@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { createWalking } from '../src/walking.js';
+import { setSeoulDistricts } from '../src/districts.js';
 import { BFLAG_GLASS, encodeChunk, packRoofFlags } from '../src/chunk-format.js';
-import { ChunkCollider } from '../src/streamer.js';
+import { ChunkCollider, setStreamerShaders } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let message;
@@ -78,12 +79,6 @@ assert.equal(coll.lastRoof, ledge);
 assert.equal(coll.roofAt(x, z, ledge.lb + ledge.ledge), ledge.lb + ledge.ledge);
 
 // Execute the real landing functions with a minimal player and no DOM or renderer.
-const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-function section(start, end) {
-  const from = main.indexOf(start), to = main.indexOf(end, from);
-  assert.ok(from >= 0 && to > from, start);
-  return main.slice(from, to);
-}
 const toasts = [];
 const st = { pos: { x, y: 0, z }, vy: -4, onGround: false, yaw: 0, walkPhase: 0 };
 const fleet = {
@@ -93,49 +88,65 @@ const fleet = {
 };
 const limb = () => ({ rotation: {} });
 const env = { tod: 'night' };
-const { updateWalk, getRoofProgress } = runInNewContext(
-  section("const RSK = 'seoulworld.rooftops.v1'", 'function updateFly(') +
-  '\n({ updateWalk, getRoofProgress })', {
-    coll, st, fleet, env, keys: new Set(), heightAt: () => 0, surfaceAt: () => 0, coyoteT: 0,
-    velVec: { set() {} }, clampWorld() {}, setThrust() {}, performance: { now: () => 0 },
-    person: {
-      position: { copy() {} }, rotation: { set() {} },
-      userData: { la: limb(), ra: limb(), ll: limb(), rl: limb() },
-    },
-    detectDistrictName: () => '중구',
-    fetch: async () => Response.json({}),
-    localStorage: {
-      getItem() { throw new Error('storage denied'); },
-      setItem() { throw new Error('storage denied'); },
-    },
-    toast: msg => toasts.push(msg),
-  });
+const shaders = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url), 'utf8'));
+setStreamerShaders(shaders);
+const UI = shaders.ui;
+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem() { throw new Error('storage denied'); },
+  setItem() { throw new Error('storage denied'); },
+} });
+const world = JSON.parse(readFileSync(new URL('../public/data/world-static.json', import.meta.url), 'utf8'));
+setSeoulDistricts(world.districts);
+const district = world.districts.find(row => row.name === '중구');
+const originalRoofFetch = globalThis.fetch;
+globalThis.fetch = async path => {
+  assert.equal(path, 'data/roof-records.json');
+  return Response.json({});
+};
+try {
+  const person = {
+    position: { copy() {} }, rotation: { set() {} },
+    userData: { la: limb(), ra: limb(), ll: limb(), rl: limb() },
+  };
+  const ground = () => 0, noop = () => {};
+  const { updateWalk, getRoofProgress } = createWalking(
+    [coll, st, fleet, env, new Set(), { set: noop }],
+    [ground, ground, noop, () => person, () => [district.lat, district.lon], msg => toasts.push(msg), noop],
+    UI,
+  );
 
-function land(px, pz, top, parachute) {
-  fleet.paraOpen = parachute;
-  Object.assign(st.pos, { x: px, y: top + 0.1, z: pz });
-  Object.assign(st, { onGround: false, vy: -4 });
-  updateWalk(0.1);
-  assert.equal(st.pos.y, top);
-  assert.equal(st.onGround, true);
-  assert.equal(fleet.paraOpen, false);
+  function land(px, pz, top, parachute) {
+    fleet.paraOpen = parachute;
+    Object.assign(st.pos, { x: px, y: top + 0.1, z: pz });
+    Object.assign(st, { onGround: false, vy: -4 });
+    updateWalk(0.1);
+    assert.equal(st.pos.y, top);
+    assert.equal(st.onGround, true);
+    assert.equal(fleet.paraOpen, false);
+  }
+  for (const parachute of [false, true]) {
+    land(x, z, ledge.lb, parachute);
+    assert.equal(Object.keys(getRoofProgress().roofs).length, 0);
+    assert.equal(getRoofProgress().hopBest, 0);
+    assert.deepEqual(toasts, []);
+  }
+  const nightStamps = () => toasts.filter(msg => msg.includes('야경 명당'));
+  land(22, 22, lower.top, false);
+  assert.equal(getRoofProgress().roofs['중구'], lower.top);
+  assert.equal(nightStamps().length, 0, 'a brighter roof is still nearby');
+  env.tod = 'noon';
+  land(72, 22, winner.top, false);
+  assert.equal(getRoofProgress().hopBest, 2, 'only the two real roofs count toward the combo');
+  assert.equal(nightStamps().length, 0, 'daytime does not award a night stamp');
+  env.tod = 'night';
+  land(72, 22, winner.top, true);
+  land(72, 22, winner.top, false);
+  assert.equal(nightStamps().length, 1, 'even without persistence, the stamp is awarded only once');
+  await new Promise(resolve => setImmediate(resolve));
+} finally {
+  globalThis.fetch = originalRoofFetch;
+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+  else delete globalThis.localStorage;
 }
-for (const parachute of [false, true]) {
-  land(x, z, ledge.lb, parachute);
-  assert.equal(Object.keys(getRoofProgress().roofs).length, 0);
-  assert.equal(getRoofProgress().hopBest, 0);
-  assert.deepEqual(toasts, []);
-}
-const nightStamps = () => toasts.filter(msg => msg.includes('야경 명당'));
-land(22, 22, lower.top, false);
-assert.equal(getRoofProgress().roofs['중구'], lower.top);
-assert.equal(nightStamps().length, 0, 'a brighter roof is still nearby');
-env.tod = 'noon';
-land(72, 22, winner.top, false);
-assert.equal(getRoofProgress().hopBest, 2, 'only the two real roofs count toward the combo');
-assert.equal(nightStamps().length, 0, 'daytime does not award a night stamp');
-env.tod = 'night';
-land(72, 22, winner.top, true);
-land(72, 22, winner.top, false);
-assert.equal(nightStamps().length, 1, 'even without persistence, the stamp is awarded only once');
 console.log('[PASS] FUN-06/10/11 worker collision metadata and roof landings');

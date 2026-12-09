@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE,
   decodeChunk, decodeTerrainTile, decodeTerrainOverview,
@@ -85,7 +86,14 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     if (s.endsWith('korea-atlas.json')) {
       return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/korea-atlas.json'), 'utf8')) };
     }
-    return origFetch(url);
+    if (s.includes('korea/m_')) {
+      const rel = s.slice(s.indexOf('korea/m_'));
+      const fp = path.join(ROOT, 'public', rel);
+      if (!fs.existsSync(fp)) return { ok: false, status: 404 };
+      const b = fs.readFileSync(fp);
+      return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
+    }
+    return new Response(null, { status: 404 });
   };
 
   try {
@@ -97,6 +105,7 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       seoulTilesByNum,
     });
     await kr.readyP;
+    assert.ok((kr.atlas?.mTiles?.length || 0) >= 1400, `Expected >= 700 SKRB macro-tiles in korea-atlas.json, got ${(kr.atlas?.mTiles?.length || 0) / 2}`);
 
     assert.equal(kr.detectRegion(37.3948, 127.1112)?.label, '경기 성남시 분당구');
     assert.equal(kr.detectRegion(37.4264, 126.9898)?.label, '경기 과천시');
@@ -109,24 +118,75 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     const gwTile = decodeTerrainTile(gwDemBuf);
     assert.equal(gwTile.tx, btx);
     assert.equal(gwTile.tz, btz + 1);
-    // Shared edge: Seoul tile j = 102 (z = (btz+1)*1000) === Gwacheon tile j = 2 (halo=2 -> z = (btz+1)*1000)
     for (let i = 4; i < 100; i += 13) {
       const diff = Math.abs(gwTile.heights[2 * 105 + i] - bTile.heights[102 * 105 + i]);
       assert.ok(diff <= 0.11, `Seoul-Gyeonggi DEM seam mismatch at i=${i}: ${diff}m`);
     }
 
-    // Live MVT chunk synthesis at Pangyo Technovalley (37.3948, 127.1112)
-    const [px, pz] = toXZ(37.3948, 127.1112);
-    const ptx = Math.floor(px / CHUNK_SIZE), ptz = Math.floor(pz / CHUNK_SIZE);
-    assert.ok(kr.hasLandChunk(ptx, ptz), 'Pangyo chunk must be classified as land');
-    assert.ok(px > KOREA_WORLD_BOUNDS.x0 && pz < KOREA_WORLD_BOUNDS.z1);
-    const built = await kr.buildChunk(ptx, ptz);
-    const dec = decodeChunk(built.raw);
-    assert.equal(dec.tx, ptx);
-    assert.equal(dec.tz, ptz);
-    assert.ok(dec.roads.length >= 4, `Expected roads in Pangyo chunk, got ${dec.roads.length}`);
-    if (built.signs.length > 0) assert.ok(dec.buildings.length > 5, `Expected 3D buildings in Pangyo chunk, got ${dec.buildings.length}`);
-    console.log(`[PASS] 3. Live Pangyo chunk synthesized (${dec.buildings.length} buildings, ${dec.roads.length} road runs, ${built.signs.length} Korean signs) & 0.0m Seoul border seam`);
+    // Verify exact SKRB records for each sampled slot, plus a density floor.
+    // Measure density in a fixed 1 km square around Pangyo and Bundang so a
+    // change in one 500 m tile does not determine the result for the district.
+    const macros = new Map();
+    function countSlot(tx, tz) {
+      const key = `${tx >> 5}_${tz >> 5}`;
+      if (!macros.has(key)) macros.set(key, inflateRawSync(fs.readFileSync(path.join(ROOT, 'public/korea', `m_${key}.bin`))));
+      const raw = macros.get(key), slot = ((tz & 31) << 5) | (tx & 31);
+      const start = raw.readUInt32LE(4 + slot * 4), end = raw.readUInt32LE(8 + slot * 4);
+      if (end <= start + 2) return { buildings: 0, signs: 0 };
+      const buildings = raw.readUInt16LE(start);
+      let offset = start + 2;
+      for (let i = 0; i < buildings; i++) {
+        const vertices = raw.readUInt16LE(offset) & 15;
+        offset += 4 + (vertices ? vertices * 4 : 6);
+      }
+      assert.ok(offset <= end, `SKRB buildings overrun slot ${tx},${tz}`);
+      return { buildings, signs: offset < end ? raw[offset] : 0 };
+    }
+    for (const [label, lat, lon, minBlds, minSigns, span = 1] of [
+      ['Pangyo Technovalley', 37.3948, 127.1112, 30, 15, 2],
+      ['Bundang Seohyeon', 37.3851, 127.1233, 80, 15, 2],
+      ['Busan Seomyeon', 35.1578, 129.0600, 300, 15],
+      ['Daejeon Eunhaeng-dong', 36.3277, 127.4273, 250, 15],
+      ['Gwangju Chungjang-ro', 35.1461, 126.9231, 250, 15],
+      ['Jeju Yeondong', 33.4890, 126.4983, 200, 15],
+      ['Ulleungdo Dodong', 37.4832, 130.9094, 150, 10],
+    ]) {
+      const [wx, wz] = toXZ(lat, lon);
+      const ctx = Math.floor(wx / CHUNK_SIZE), ctz = Math.floor(wz / CHUNK_SIZE);
+      assert.ok(kr.hasLandChunk(ctx, ctz), `${label} chunk must be classified as land`);
+      let buildings = 0, signs = 0;
+      for (let dz = 0; dz < span; dz++) for (let dx = 0; dx < span; dx++) {
+        const tx = ctx + dx, tz = ctz + dz;
+        const built = await kr.buildChunk(tx, tz);
+        const counts = countSlot(tx, tz);
+        const dec = decodeChunk(built.raw);
+        assert.equal(dec.buildings.length, counts.buildings, `${label} ${tx},${tz}: building records`);
+        assert.equal(built.signs.length, counts.signs, `${label} ${tx},${tz}: sign records`);
+        buildings += dec.buildings.length;
+        signs += built.signs.length;
+      }
+      assert.ok(buildings >= minBlds, `${label}: expected >= ${minBlds} buildings, got ${buildings}`);
+      assert.ok(signs >= minSigns, `${label}: expected >= ${minSigns} Korean shop signs, got ${signs}`);
+      console.log(`  [CITY] ${label}: ${buildings} buildings, ${signs} real signs (slots: ${span * span})`);
+    }
+
+    // Verify Seoul border chunk non-destructive gap-fill (patchChunk preserves original prefix & appends border/missing buildings)
+    let patchedSample = null;
+    for (const [ck, meta] of Object.entries(manifest.chunks)) {
+      const [tx, tz] = ck.split(',').map(Number);
+      if (tz < 24 && tx > -28 && tx < 28) continue;
+      const origBuf = fs.readFileSync(path.join(ROOT, 'public/chunks', meta.file));
+      const origAb = origBuf.buffer.slice(origBuf.byteOffset, origBuf.byteOffset + origBuf.byteLength);
+      const patchedAb = await kr.patchChunk(tx, tz, origAb);
+      const d0 = decodeChunk(origAb), d1 = decodeChunk(patchedAb);
+      if (d1.buildings.length > d0.buildings.length) {
+        patchedSample = { ck, before: d0.buildings.length, after: d1.buildings.length };
+        assert.equal(d1.roads.length, d0.roads.length);
+        break;
+      }
+    }
+    assert.ok(patchedSample, 'Expected at least one Seoul border chunk to receive SKRB gap-fill buildings');
+    console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS chunks verified at seven sites and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);
   } finally {
     globalThis.fetch = origFetch;
   }

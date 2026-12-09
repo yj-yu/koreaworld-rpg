@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { loadWorkerData } from '../src/worker-init-data.js';
 import { createArchPool } from '../src/arch-instancing.js';
 import { CHUNK_MAGIC, CHUNK_VERSION } from '../src/chunk-format.js';
-import { SEOUL_ORIGIN, setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
+import { setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { setHanRiverData } from '../src/hanriver.js';
 import { setNpcTemplates } from '../src/npc/core.js';
 import { HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
@@ -47,32 +47,32 @@ const consumers = {
   'arch-shaders.json': ['src/arch-instancing.js'],
   'avatar-meta.json': ['src/avatar/index.js'],
   'building-archetypes.json': ['src/arch-instancing.js'],
-  'building-colors.json': ['src/streamer.js'],
-  'community.json': ['src/streamer.js'],
+  'building-colors.json': ['src/worker-init-data.js'],
+  'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
-  'han-river.json': ['src/main.js'],
+  'han-river.json': ['src/seoul-boot.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
-  'landmark-tree-clear.json': ['src/streamer.js'],
+  'landmark-tree-clear.json': ['src/worker-init-data.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
   'quests-catalog.json': ['src/quests/index.js'],
   'racing-circuits.json': ['src/racing/index.js'],
   'racing-meta.json': ['src/racing/index.js'],
-  'roof-records.json': ['src/main.js'],
+  'roof-records.json': ['src/walking.js'],
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-community-props.json': ['src/props/rooftop-props.js'],
-  'seoul-district-boundaries.json': ['src/main.js'],
-  'seoul-dongs.json': ['src/main.js'],
+  'seoul-district-boundaries.json': ['src/seoul-boot.js'],
+  'seoul-dongs.json': ['src/seoul-boot.js'],
   'seoul-markets.json': ['src/props/rooftop-props.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
   'seoul-streams.json': ['src/props/rooftop-props.js'],
-  'streamer-shaders.json': ['src/main.js'],
+  'streamer-shaders.json': ['src/seoul-boot.js'],
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
   'traffic-meta.json': ['src/traffic/index.js'],
-  'worker-tables.json': ['src/streamer.js'],
-  'world-static.json': ['src/main.js'],
+  'worker-tables.json': ['src/worker-init-data.js'],
+  'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
 const sources = files('src', /\.(?:js|mjs)$/).map(path => [
@@ -84,7 +84,7 @@ for (const [, source] of sources) {
 }
 const observed = new Map();
 for (const [path, source] of sources) {
-  const calls = /\b(?:fetch|getJ|assetUrl)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)?data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
+  const calls = /\b(?:fetch|getJ|assetUrl|fetchWorkerJson)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)?data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
   for (const [, direct, symbol] of source.matchAll(calls)) {
     const file = direct || urls.get(symbol);
     if (!file) continue;
@@ -151,7 +151,10 @@ assert.ok(rows(seoulStreams, s => text(s.id) && text(s.name) && tuple(s.c, 2) &&
 const seoulMarkets = json('seoul-markets.json');
 assert.ok(rows(seoulMarkets, m => text(m.id) && text(m.name) && tuple(m.c, 2) && [m.a, m.m, m.s].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
 const seoulCommunity = json('seoul-community-props.json');
-assert.ok(rows(seoulCommunity, s => text(s.id) && text(s.name) && tuple(s.c, 2) && [s.f, s.w, s.p, s.d, s.b, s.t].every(points => Array.isArray(points) && points.every(point => tuple(point, 3))) && [s.f, s.w, s.p, s.d, s.b, s.t].some(points => points.length > 0)));
+const communityKeys = ['f', 'w', 'p', 'd', 'b', 't', 'g', 's', 'a', 'r', 'h', 'u', 'l', 'o', 'e', 'n'];
+assert.ok(rows(seoulCommunity, s => text(s.id) && text(s.name) && tuple(s.c, 2) &&
+  communityKeys.every(k => Array.isArray(s[k]) && s[k].every(point => tuple(point, 3) || tuple(point, 4))) &&
+  communityKeys.some(k => s[k].length > 0)));
 
 const subway = json('subway-stations.json');
 assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));
@@ -213,7 +216,8 @@ assert.equal(rooftopMeta.version, 1);
 assert.ok(rows(rooftopMeta.files, text) && rows(rooftopMeta.fac, f => tuple(f, 5)) &&
   rows(rooftopMeta.swY, Number.isFinite) && rows(rooftopMeta.gr, g => tuple(g, 2)) &&
   rows(rooftopMeta.shade, s => tuple(s, 2)) && record(rooftopMeta.obstacles, list => rows(list, o => tuple(o, 5))) &&
-  rows(rooftopMeta.kit, k => Array.isArray(k) && k.length === 14) && record(rooftopMeta.offs, a => rows(a, Number.isFinite)) && text(rooftopMeta.frag));
+  rows(rooftopMeta.kit, k => Array.isArray(k) && k.length === 14) && record(rooftopMeta.offs, a => rows(a, Number.isFinite)) &&
+  rows(rooftopMeta.ck, text) && rows(rooftopMeta.cr, Number.isFinite) && text(rooftopMeta.frag));
 
 const streamerShaders = json('streamer-shaders.json');
 const shaderPair = p => Array.isArray(p) && p.length === 2 && text(p[0]) && text(p[1]);
@@ -310,16 +314,18 @@ assert.deepEqual(catalog.instanceData, {
 const originalFetch = globalThis.fetch;
 let props;
 try {
-  const source = read('src/streamer.js').toString();
-  const start = source.indexOf('const initDataP ='), end = source.indexOf('const readyPromises', start);
-  assert.ok(start >= 0 && end > start, 'streamer worker init data loader');
-  const loadWorkerData = fixtures => runInNewContext(source.slice(start, end) + '\ninitDataP', {
-    SEOUL_ORIGIN, assetUrl: path => path,
-    fetch: async path => {
+  async function loadWorkerFixtures(fixtures) {
+    const fetchBefore = globalThis.fetch;
+    globalThis.fetch = async path => {
       assert.ok(Object.hasOwn(fixtures, path), path);
       return Response.json(fixtures[path]);
-    },
-  });
+    };
+    try {
+      return await loadWorkerData(path => path);
+    } finally {
+      globalThis.fetch = fetchBefore;
+    }
+  }
   const workerTables = json('worker-tables.json');
   const eqDeep = (a, b) => (typeof a === 'number' && typeof b === 'number') ? Math.abs(a - b) < 1e-12
     : Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every((v, i) => eqDeep(v, b[i])))
@@ -333,7 +339,7 @@ try {
   assert.ok(rows(trafficMeta.carPalette, Number.isFinite) && rows(trafficMeta.trafficPoleSpecs, s => tuple(s, 7)) && rows(trafficMeta.agentSpec, a => Array.isArray(a) && a.length === 4));
   assert.ok(rows(trafficMeta.lensVert, text) && rows(trafficMeta.lensFrag, text) && record(trafficMeta.toast, text));
 
-  const packed = await loadWorkerData({
+  const packed = await loadWorkerFixtures({
     'data/building-colors.json': buildingColors,
     'data/landmark-tree-clear.json': treeClear,
     'data/worker-tables.json': workerTables,
@@ -345,7 +351,7 @@ try {
   assert.ok(eqDeep(packed.tables, WORKER_TABLES), 'packed.tables matches WORKER_TABLES within 1e-12');
   assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
   assert.ok(packed.treeClear.every(row => tuple(row, 3)));
-  const fallback = await loadWorkerData({
+  const fallback = await loadWorkerFixtures({
     'data/building-colors.json': { buildings: {} },
     'data/landmark-tree-clear.json': { circles: {} },
     'data/worker-tables.json': {},

@@ -17,8 +17,12 @@ const fileGroups = [
   ['stream-stepping-stones', 'stream-promenade-lamp'],
   ['market-stall-awning', 'alley-convex-mirror', 'market-standing-sign'],
   ['park-drinking-fountain-illustrative', 'seoul-park-waist-twister-illustrative', 'park-parallel-bars-illustrative', 'seoul-trail-dust-station-illustrative', 'seoul-bike-pump-illustrative', 'yeouido-phone-booth'],
+  ['seoul-grit-bin-illustrative', 'seoul-market-stool-illustrative', 'seoul-alley-gas-meter-illustrative', 'seoul-pedestrian-railing-illustrative', 'seoul-wall-hip-rest-illustrative'],
+  ['park-situp-bench-illustrative', 'park-pull-up-bar-illustrative', 'park-table-tennis-illustrative', 'park-rain-shelter-illustrative', 'park-litter-bin-illustrative-side-entry'],
 ];
-const names = fileGroups.flat();
+const propCatalog = JSON.parse(await readFile(new URL('../public/data/rooftop-props-meta.json', import.meta.url), 'utf8'));
+const names = propCatalog.files;
+for (const name of fileGroups.flat()) assert.ok(names.includes(name), `catalog must retain ${name}`);
 const pts = [[-70, 0], [70, 0], [140, 40]];
 const road = { c: 1, w: 18, pts };
 const roadSegs = pts.slice(1).map(([bx, bz], i) => ({ c: 1, w: 18, ax: pts[i][0], az: pts[i][1], bx, bz }));

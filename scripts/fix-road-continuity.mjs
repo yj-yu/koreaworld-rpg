@@ -69,18 +69,31 @@ function isSuppressedPoint(x, z, ux, uz) {
 function splitOutsideHan(P) {
   const runs = [];
   let run = [];
+  const cross = (ax, az, bx, bz, ux, uz, h0) => {
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 6; k++) {
+      const md = (lo + hi) * 0.5;
+      if (isSuppressedPoint(ax + (bx - ax) * md, az + (bz - az) * md, ux, uz) === h0) lo = md;
+      else hi = md;
+    }
+    const t = h0 ? hi : lo;
+    return [ax + (bx - ax) * t, az + (bz - az) * t];
+  };
   for (let i = 0; i + 3 < P.length; i += 2) {
     const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
     const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
     const m = Math.max(1, Math.ceil(L / 8));
-    for (let k = (i === 0 ? 0 : 1); k <= m; k++) {
-      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
-      if (isSuppressedPoint(x, z, ux, uz)) {
-        if (run.length > 1) runs.push(run);
-        run = [];
-      } else {
-        run.push([x, z]);
+    let px = ax, pz = az, ph = isSuppressedPoint(px, pz, ux, uz);
+    if (i === 0 && !ph) run.push([px, pz]);
+    for (let k = 1; k <= m; k++) {
+      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, h = isSuppressedPoint(x, z, ux, uz);
+      if (h !== ph) {
+        const cp = cross(px, pz, x, z, ux, uz, ph);
+        if (ph) run = [cp];
+        else { run.push(cp); if (run.length > 1) runs.push(run); run = []; }
       }
+      if (!h) run.push([x, z]);
+      px = x; pz = z; ph = h;
     }
   }
   if (run.length > 1) runs.push(run);
@@ -151,23 +164,24 @@ for (const file of chunkFiles) {
   }
 }
 
-// Step 0: Promote riverside expressways (c <= 2) overhanging WATER (cover === 3) outside Han decks to RFLAG_BRIDGE
+// Step 0: Promote ALL ground roads (c <= 4) crossing WATER (cover === 3) outside Han decks to RFLAG_BRIDGE
 let promotedWater = 0;
 for (const r of allRoads) {
-  if (r.c > 2 || (r.baseFlags & RFLAG_BRIDGE) || r.pts.length < 4) continue;
+  if (r.c > 4 || (r.baseFlags & RFLAG_BRIDGE) || r.pts.length < 4) continue;
   const P = r.pts;
   let overW = 0;
   for (let i = 0; i + 3 < P.length; i += 2) {
     const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
     const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
-    const m = Math.max(1, Math.ceil(L / 8));
-    for (let k = 0; k <= m; k++) {
+    const m = Math.max(1, Math.ceil(L / 4));
+    for (let k = (i === 0 ? 0 : 1); k <= m; k++) {
       const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
       if (coverAt(x, z) === 3 && !isSuppressedPoint(x, z, ux, uz) && !touchesHanDeck(x, z)) overW++;
     }
   }
   if (overW >= 2) {
     r.baseFlags |= RFLAG_BRIDGE;
+    r.promotedWater = true;
     promotedWater++;
   }
 }
@@ -288,21 +302,25 @@ function crossesGroundRoad(r) {
 
 // Detect ALL XZ crossings between active bridges (using clipped runs so suppressed Han spans don't falsely collide!)
 function runsCross(a, b) {
-  if (b.x1 < a.x0 || b.x0 > a.x1 || b.z1 < a.z0 || b.z0 > a.z1) return false;
+  if (b.x1 < a.x0 || b.x0 > a.x1 || b.z1 < a.z0 || b.z0 > a.z1) return null;
+  const aP = a.pts, bP = b.pts;
+  const nearA = (x, z) => Math.hypot(x - aP[0], z - aP[1]) <= 2.5 || Math.hypot(x - aP[aP.length - 2], z - aP[aP.length - 1]) <= 2.5;
+  const nearB = (x, z) => Math.hypot(x - bP[0], z - bP[1]) <= 2.5 || Math.hypot(x - bP[bP.length - 2], z - bP[bP.length - 1]) <= 2.5;
   for (const ra of a.runs) for (const rb of b.runs) {
     for (let i = 0; i + 1 < ra.length; i++) {
       const [ax, az] = ra[i], [bx, bz] = ra[i + 1];
       for (let j = 0; j + 1 < rb.length; j++) {
         const [cx, cz] = rb[j], [dx, dz] = rb[j + 1];
-        const hit = segIntersect(ax, az, bx, bz, cx, cz, dx, dz, 0.01);
-        if (hit && hit.dot < 0.85) return true;
+        const hit = segIntersect(ax, az, bx, bz, cx, cz, dx, dz, -1e-4);
+        if (hit && hit.dot < 0.85 && !(nearA(hit.x, hit.z) && nearB(hit.x, hit.z))) return hit;
       }
     }
   }
-  return false;
+  return null;
 }
 
 const rawCrossAdj = new Map();
+const crossHits = new Map();
 for (const r of bridges) rawCrossAdj.set(r.id, new Set());
 let totalCrossPairs = 0;
 for (const a of bridges) {
@@ -311,26 +329,30 @@ for (const a of bridges) {
     for (let j = Math.floor(a.z0 / G); j <= Math.floor(a.z1 / G); j++)
       for (const b of brGrid.get(gk(i, j)) || []) if (b.id > a.id) cand.add(b);
   for (const b of cand) {
-    if (runsCross(a, b)) {
+    const hit = runsCross(a, b);
+    if (hit) {
       rawCrossAdj.get(a.id).add(b.id);
       rawCrossAdj.get(b.id).add(a.id);
+      crossHits.set(`${a.id},${b.id}`, hit);
       totalCrossPairs++;
     }
   }
 }
 
-// Classify natural low stream/culvert bridges (tier = 3, +0.45m)
-// Must NOT cross any other bridge, NOT cross a ground road underneath, NOT connect to an elevated viaduct at both ends, and short (tot <= 45, c > 0)
+// Classify natural low stream/culvert bridges (tier = 3, +0.5m)
+// Must NOT cross any other bridge, NOT cross a ground road underneath, NOT connect to an elevated viaduct at both ends
 let lowBrCount = 0;
 for (const r of bridges) {
+  const isWaterStreamBr = r.promotedWater && r.c >= 1 && !r.hanEnd[0] && !r.hanEnd[1] && r.tot <= 260
+    && rawCrossAdj.get(r.id).size === 0 && !crossesGroundRoad(r);
   const isShortCulvert = r.c > 0 && !(r.cont[0] && r.cont[1]) && !r.hanEnd[0] && !r.hanEnd[1] && r.tot <= 45
     && rawCrossAdj.get(r.id).size === 0 && !crossesGroundRoad(r);
-  if (isShortCulvert) {
+  if (isShortCulvert || isWaterStreamBr) {
     // Also make sure it doesn't touch an elevated non-culvert bridge!
     const P = r.pts, n = P.length;
     const touchesTall = [0, 1].some(ei => {
       const ex = ei ? P[n - 2] : P[0], ez = ei ? P[n - 1] : P[1];
-      return nearBrEnds(ex, ez, 2.5).some(o => o.r.id !== r.id && (o.r.c === 0 || o.r.tot > 45 || rawCrossAdj.get(o.r.id).size > 0));
+      return nearBrEnds(ex, ez, 2.5).some(o => o.r.id !== r.id && !o.r.promotedWater && (o.r.c === 0 || o.r.tot > 45 || rawCrossAdj.get(o.r.id).size > 0));
     });
     if (!touchesTall) {
       r.lowBr = true;
@@ -405,15 +427,19 @@ for (const r of elevated) {
 // Process exact/collinear same-class cross-chunk continuations FIRST so they never get blocked by branching ramps
 crossBorderPairs.sort((p, q) => (p.dist - q.dist) || (q.sameC - p.sameC) || (q.dot - p.dot));
 for (const p of crossBorderPairs) {
-  if (p.dot < 0.2 && p.dist > 0.5) continue;
+  if (p.dot < -0.5 && p.dist > 0.8) continue;
   if (uniteSafe(p.a, p.b)) chunkBorderLinks++;
   else chunkBorderSkippedSelf++;
 }
 
-// Helper: check if component is K-colorable
-function colorComponent(comp, chainAdj, chainMeta, K) {
-  // Order by: higher degree first, then mainlines (smaller c, longer, underHan) first so they get lower tiers
+// Helper: check if component is K-colorable (enforcing near-portal below-ordering!)
+const TIER_ORD = [1, 2, 3, 0]; // physical height rank: tier3(0.45m)=0 < tier0(6.5m)=1 < tier1(12.5m)=2 < tier2(18.5m)=3
+function colorComponent(comp, chainAdj, chainMeta, K, chainBelow = null) {
+  const mustBeAbove = new Set();
+  if (chainBelow) for (const u of comp) for (const v of chainBelow.get(u) || []) mustBeAbove.add(v);
   const ordered = [...comp].sort((a, b) => {
+    const abA = mustBeAbove.has(a) ? 1 : 0, abB = mustBeAbove.has(b) ? 1 : 0;
+    if (abB !== abA) return abB - abA;
     const da = chainAdj.get(a).size, db = chainAdj.get(b).size;
     if (db !== da) return db - da;
     const ma = chainMeta.get(a), mb = chainMeta.get(b);
@@ -422,11 +448,13 @@ function colorComponent(comp, chainAdj, chainMeta, K) {
     return mb.totLen - ma.totLen;
   });
   const col = new Map();
-  // Preferred tier order per chain: mainlines & underHan prefer 0,1,2; 4th color (tier 3=+0.45m) only if dry land and needed
   const tierPrefs = u => {
     const m = chainMeta.get(u);
-    if (K <= 3) return m.underHan ? [0, 1, 2] : [0, 1, 2];
-    // For K=4: allow tier 3 (+0.45m) ONLY on chains not over water
+    const belowAny = (chainBelow?.get(u)?.size || 0) > 0;
+    const aboveAny = mustBeAbove.has(u);
+    if (belowAny) return m.canLow ? [3, 0, 1, 2] : K > 3 && !m.overWater ? [0, 3, 1, 2] : [0, 1, 2];
+    if (aboveAny) return [1, 2, 0];
+    if (K <= 3) return [0, 1, 2];
     return m.overWater ? [0, 1, 2] : [0, 1, 2, 3];
   };
   let ops = 0;
@@ -435,9 +463,16 @@ function colorComponent(comp, chainAdj, chainMeta, K) {
     if (idx === ordered.length) return true;
     const u = ordered[idx];
     const adj = chainAdj.get(u);
+    const belowU = chainBelow?.get(u);
     for (const c of tierPrefs(u)) {
       let ok = true;
-      for (const v of adj) if (col.get(v) === c) { ok = false; break; }
+      for (const v of adj) {
+        const cv = col.get(v);
+        if (cv === undefined) continue;
+        if (cv === c) { ok = false; break; }
+        if (belowU?.has(v) && TIER_ORD[c] >= TIER_ORD[cv]) { ok = false; break; }
+        if (chainBelow?.get(v)?.has(u) && TIER_ORD[cv] >= TIER_ORD[c]) { ok = false; break; }
+      }
       if (ok) {
         col.set(u, c);
         if (bt(idx + 1)) return true;
@@ -449,8 +484,7 @@ function colorComponent(comp, chainAdj, chainMeta, K) {
   return bt(0) ? col : null;
 }
 
-// 2) Greedy interior collinear merging (keeps straight highways uniform tier without breaking 3-colorability!)
-// Collect candidate interior collinear pairs (same chunk, same c, dot > 0.88)
+// 2) Greedy interior collinear & Y-fork merging (keeps connected viaducts & IC ramps at uniform tier without breaking 3-colorability!)
 const interiorPairs = [];
 for (const r of elevated) {
   const P = r.pts, n = P.length;
@@ -461,65 +495,96 @@ for (const r of elevated) {
   for (const [x, z, dx, dz] of ends) {
     const L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
     for (const o of nearBrEnds(x, z, 2.5)) {
-      if (o.r.id <= r.id || o.r.lowBr || o.r.c !== r.c) continue;
+      if (o.r.id <= r.id || o.r.lowBr) continue;
       const dot = -(ux * o.ux + uz * o.uz);
-      if (dot > 0.88) interiorPairs.push({ a: r.id, b: o.r.id, dot, len: r.tot + o.r.tot });
+      const sameC = o.r.c === r.c ? 1 : 0;
+      const prio = sameC && dot > 0.88 ? 2 : dot > 0.2 ? 1 : 0;
+      interiorPairs.push({ a: r.id, b: o.r.id, prio, dot, len: r.tot + o.r.tot });
     }
   }
 }
-interiorPairs.sort((a, b) => b.dot - a.dot || b.len - a.len);
+interiorPairs.sort((a, b) => (b.prio - a.prio) || (b.dot - a.dot) || (b.len - a.len));
+
+function nearGroundPortal(r, hit, thresh = 65) {
+  const P = r.pts, n = P.length;
+  if (!r.cont[0] && Math.hypot(hit.x - P[0], hit.z - P[1]) <= thresh) return true;
+  if (!r.cont[1] && Math.hypot(hit.x - P[n - 2], hit.z - P[n - 1]) <= thresh) return true;
+  return false;
+}
 
 function buildChainGraph() {
   const chainAdj = new Map();
+  const chainBelow = new Map();
   const chainMeta = new Map();
   for (const [root, mems] of ufMembers) {
     chainAdj.set(root, new Set());
-    let minC = 9, totLen = 0, underHan = false, overWater = false;
+    chainBelow.set(root, new Set());
+    let minC = 9, totLen = 0, underHan = false, overWater = false, hasCont = false;
     for (const id of mems) {
       const r = elevById.get(id);
       if (r.c < minC) minC = r.c;
       totLen += r.tot;
       if (r.underHan) underHan = true;
       if (r.overWater) overWater = true;
+      if (r.cont[0] || r.cont[1]) hasCont = true;
     }
-    chainMeta.set(root, { minC, totLen, underHan, overWater, size: mems.length });
+    const canLow = !hasCont && totLen <= 160 && minC >= 1;
+    chainMeta.set(root, { minC, totLen, underHan, overWater, canLow, size: mems.length });
   }
   for (const a of elevated) {
     const ca = find(a.id);
     for (const bid of rawCrossAdj.get(a.id)) {
       if (!elevById.has(bid)) continue;
+      const b = elevById.get(bid);
       const cb = find(bid);
-      if (ca !== cb) { chainAdj.get(ca).add(cb); chainAdj.get(cb).add(ca); }
+      if (ca !== cb) {
+        chainAdj.get(ca).add(cb); chainAdj.get(cb).add(ca);
+        if (a.id < bid) {
+          const hit = crossHits.get(`${a.id},${bid}`);
+          if (hit) {
+            const aPortal = nearGroundPortal(a, hit, 65), bPortal = nearGroundPortal(b, hit, 65);
+            if (aPortal && !bPortal) chainBelow.get(ca).add(cb);
+            else if (bPortal && !aPortal) chainBelow.get(cb).add(ca);
+          }
+        }
+      }
     }
   }
-  return { chainAdj, chainMeta };
+  // Break any cycle in chainBelow so DAG ordering constraints never fail all-or-nothing
+  const state = new Map();
+  const dfs = u => {
+    state.set(u, 1);
+    for (const v of [...chainBelow.get(u)]) {
+      if (state.get(v) === 1) chainBelow.get(u).delete(v);
+      else if (!state.get(v)) dfs(v);
+    }
+    state.set(u, 2);
+  };
+  for (const root of chainBelow.keys()) if (!state.get(root)) dfs(root);
+  return { chainAdj, chainBelow, chainMeta };
 }
 
 // Safely merge interior collinear pairs only if both chains are non-crossing OR merged component stays 3-colorable!
 let interiorMerged = 0;
-for (const { a, b } of interiorPairs) {
+for (const { a, b, prio } of interiorPairs) {
   const ra = find(a), rb = find(b);
   if (ra === rb || wouldSelfCross(ra, rb)) continue;
-  // Check if either has crossings; if neither has crossings, always safe to merge
   const aCross = ufMembers.get(ra).some(id => rawCrossAdj.get(id).size > 0);
   const bCross = ufMembers.get(rb).some(id => rawCrossAdj.get(id).size > 0);
   if (!aCross && !bCross) { uniteSafe(a, b); interiorMerged++; continue; }
-  // Tentatively test if merged component is 3-colorable
   const savedA = [...ufMembers.get(ra)], savedB = [...ufMembers.get(rb)];
   uniteSafe(a, b);
   const mergedRoot = find(a);
-  const { chainAdj, chainMeta } = buildChainGraph();
-  // BFS connected component of mergedRoot
+  const { chainAdj, chainBelow, chainMeta } = buildChainGraph();
   const comp = [], seen = new Set([mergedRoot]), q = [mergedRoot];
   while (q.length) {
     const u = q.pop(); comp.push(u);
     for (const v of chainAdj.get(u)) if (!seen.has(v)) { seen.add(v); q.push(v); }
   }
-  const ok3 = comp.length <= 24 && !!colorComponent(comp, chainAdj, chainMeta, 3);
+  const ok3 = comp.length <= 24 && !!(colorComponent(comp, chainAdj, chainMeta, 3, chainBelow) || (prio === 2 && colorComponent(comp, chainAdj, chainMeta, 3)));
   if (ok3) {
     interiorMerged++;
   } else {
-    // Rollback union
     ufParent.set(ra, ra); ufParent.set(rb, rb);
     for (const id of savedA) ufParent.set(id, ra);
     for (const id of savedB) ufParent.set(id, rb);
@@ -529,15 +594,12 @@ for (const { a, b } of interiorPairs) {
 }
 
 // 3) Final global exact coloring of all crossing components!
-const { chainAdj, chainMeta } = buildChainGraph();
+const { chainAdj, chainBelow, chainMeta } = buildChainGraph();
 const chainTier = new Map();
 const visited = new Set();
 let compCount = 0, comp3Count = 0, comp4Count = 0, compFail = 0;
 for (const root of ufMembers.keys()) {
-  if (chainAdj.get(root).size === 0) {
-    chainTier.set(root, 0);
-    continue;
-  }
+  if (chainAdj.get(root).size === 0) continue;
   if (visited.has(root)) continue;
   const comp = [], q = [root];
   visited.add(root);
@@ -546,7 +608,9 @@ for (const root of ufMembers.keys()) {
     for (const v of chainAdj.get(u)) if (!visited.has(v)) { visited.add(v); q.push(v); }
   }
   compCount++;
-  let col = colorComponent(comp, chainAdj, chainMeta, 3);
+  let col = colorComponent(comp, chainAdj, chainMeta, 3, chainBelow)
+    || colorComponent(comp, chainAdj, chainMeta, 4, chainBelow)
+    || colorComponent(comp, chainAdj, chainMeta, 3);
   if (col) { comp3Count++; }
   else {
     col = colorComponent(comp, chainAdj, chainMeta, 4);
@@ -555,6 +619,36 @@ for (const root of ufMembers.keys()) {
   }
   for (const [k, v] of col) chainTier.set(k, v);
 }
+
+// 3b) Propagate elevated tiers to connected non-crossing ramps/continuations so brH never drags Tier 1/2 decks down to Tier 0!
+const endChainAdj = new Map();
+for (const root of ufMembers.keys()) endChainAdj.set(root, new Set());
+for (const r of elevated) {
+  const cr = find(r.id), P = r.pts, n = P.length;
+  for (const [ex, ez] of [[P[0], P[1]], [P[n - 2], P[n - 1]]]) {
+    for (const o of nearBrEnds(ex, ez, 2.5)) {
+      if (o.r.id === r.id || o.r.lowBr) continue;
+      const co = find(o.r.id);
+      if (co !== cr) { endChainAdj.get(cr).add(co); endChainAdj.get(co).add(cr); }
+    }
+  }
+}
+for (let pass = 0; pass < 4; pass++) {
+  let changed = false;
+  for (const root of ufMembers.keys()) {
+    if (chainTier.has(root)) continue;
+    let bestT = null;
+    for (const nb of endChainAdj.get(root)) {
+      if (!chainTier.has(nb)) continue;
+      const t = chainTier.get(nb);
+      if (t === 3) continue;
+      if (bestT === null || t < bestT) bestT = t;
+    }
+    if (bestT !== null) { chainTier.set(root, bestT); changed = true; }
+  }
+  if (!changed) break;
+}
+for (const root of ufMembers.keys()) if (!chainTier.has(root)) chainTier.set(root, 0);
 
 // Assign final tier & flags to every elevated road
 const tierCounts = [0, 0, 0, 0];

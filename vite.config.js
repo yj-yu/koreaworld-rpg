@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { glslMinifyPlugin } from './scripts/vite-glsl-minify.mjs';
 
-const R2_SPLIT_DIRS = ['chunks', 'textures', 'zones', 'snu', 'avatar-assets'];
+const R2_SPLIT_DIRS = ['chunks', 'korea', 'textures', 'zones', 'snu', 'avatar-assets'];
 
 function splitR2AssetsPlugin() {
   const active = process.env.SPLIT_R2_ASSETS === '1';
@@ -34,9 +34,30 @@ function splitR2AssetsPlugin() {
 // 라이선스 주석(legal)은 유지. 메인 번들은 적용 시 vendor-three gzip이 오히려 +138B라 제외.
 const OUTPUT_COMMENTS = { legal: true, annotation: false, jsdoc: false };
 
+// Emit the module worker in the same build graph as the page so both can
+// import the same hashed geometry utilities from the browser cache.
+function sharedChunkWorkerPlugin() {
+  const workerUrl = "new URL('./chunk-worker.js', import.meta.url)";
+  return {
+    name: 'seoul-shared-chunk-worker',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/src/streamer.js') || !code.includes(workerUrl)) return;
+      const worker = path.join(path.dirname(id), 'chunk-worker.js');
+      const ref = this.emitFile({ type: 'chunk', id: worker, name: 'chunk-worker' });
+      return { code: code.replace(workerUrl, `import.meta.ROLLUP_FILE_URL_${ref}`), map: null };
+    },
+  };
+}
+
 export default {
   base: './',
-  plugins: [splitR2AssetsPlugin(), glslMinifyPlugin()],
+  resolve: {
+    // Roll down the original ESM modules so unused Three.js exports can be removed individually.
+    alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
+  },
+  plugins: [splitR2AssetsPlugin(), glslMinifyPlugin(), sharedChunkWorkerPlugin()],
   build: {
     target: 'es2022',
     // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원 — 폴리필(index 청크 ~1KB) 미포함
@@ -46,17 +67,18 @@ export default {
       output: {
         codeSplitting: {
           groups: [
+            { name: 'chunk-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](chunk-decode|earcut|night-windows)\.js$/ },
             { name: 'vendor-three', test: /node_modules[\\/]three[\\/](build|src)/ },
             { name: 'districts', includeDependenciesRecursively: false, test: /[\\/]src[\\/]districts\.js$/ },
             {
               name: 'streamer',
               includeDependenciesRecursively: false,
-              test: /[\\/]src[\\/](streamer|chunk-format|signs|night-windows|han-geo|glb-lite|three-ns|shell-pool)\.js$/,
+              test: /[\\/]src[\\/](streamer|worker-init-data|chunk-format|signs|han-geo|glb-lite|three-ns|shell-pool)\.js$/,
             },
             {
               name: 'lazy-app',
               includeDependenciesRecursively: false,
-              test: /[\\/]src[\\/](lazy-entry|zones|earcut|subway|weather|mobile-touch|community|korea-stream|street-props-bundle|street-props|street-poles|projecting-signs|wall-units|rooftop-props|civic-props|alley-pots|sidewalk-boards|apt-numbers|arch-instancing)\.js$|[\\/]src[\\/](fleet|npc|traffic|props)[\\/]|[\\/]src[\\/](quests|racing|avatar|search)[\\/]index\.js$|three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|utils[\\/]SkeletonUtils)\.js$/,
+              test: /[\\/]src[\\/](lazy-entry|zones|subway|weather|mobile-touch|community|korea-stream|street-props-bundle|street-props|street-poles|projecting-signs|wall-units|rooftop-props|civic-props|alley-pots|sidewalk-boards|apt-numbers|arch-instancing)\.js$|[\\/]src[\\/](fleet|npc|traffic|props)[\\/]|[\\/]src[\\/](quests|racing|avatar|search)[\\/]index\.js$|three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|utils[\\/]SkeletonUtils)\.js$/,
             },
           ],
         },

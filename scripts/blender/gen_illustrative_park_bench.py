@@ -7,12 +7,15 @@ import sys
 from pathlib import Path
 
 import bmesh
+import bpy
 from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
+from gen_seoul_parks_and_entries import (
+    OUT_DIR, add_part, clear_scene, make_box, make_cyl, make_pbr_material, srgb_to_linear,
+)
 
 FILENAME = "park-bench-illustrative-slats.glb"
 WOOD = (
@@ -25,6 +28,7 @@ COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
 FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
+SOCKET_FLOOR = (0.15, 0.15, 0.15)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
 
 
@@ -47,6 +51,29 @@ def add_slat(mesh, colors, dims, position, color, rotation=None, *, chamfer=0.00
     add_part(mesh, colors, slat, color)
 
 
+def add_seat_fastener(mesh, colors, x, y, surface_z):
+    """Model a low-profile head with a blind hex socket above the timber."""
+    head = bmesh.new()
+    rings = []
+    for radius, height in ((0.009, -0.001), (0.007, 0.002),
+                           (0.0035, 0.002), (0.0035, 0.0008)):
+        rings.append([
+            head.verts.new((x + radius * math.cos(angle),
+                            y + radius * math.sin(angle), surface_z + height))
+            for angle in (math.tau * side / 6 for side in range(6))
+        ])
+    for outer, inner in zip(rings, rings[1:]):
+        for side in range(6):
+            next_side = (side + 1) % 6
+            head.faces.new((outer[side], outer[next_side], inner[next_side], inner[side]))
+    head.faces.new(rings[-1])
+    add_part(mesh, colors, head, FASTENER)
+    mesh.verts.ensure_lookup_table()
+    vertex_count = len(mesh.verts)
+    for index in range(vertex_count - len(rings[-1]), vertex_count):
+        colors[mesh.verts[index]] = SOCKET_FLOOR
+
+
 def add_back_fastener(mesh, colors, slat_center, rotation, x):
     head = bmesh.new()
     bmesh.ops.create_cone(head, cap_ends=True, segments=8,
@@ -66,6 +93,43 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
     nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
                    rot=rear_orientation, cap_bot=False)
     add_part(mesh, colors, nut, ANCHOR_HEAD)
+
+
+def export_bench(mesh, colors):
+    # Each board is a separate part with a timber palette color at every vertex.
+    for face in mesh.faces:
+        face.material_index = int(all(colors[vertex] in WOOD for vertex in face.verts))
+
+    asset = bpy.data.meshes.new("Asset")
+    mesh.to_mesh(asset)
+    attr = asset.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
+    for vertex in mesh.verts:
+        attr.data[vertex.index].color = (*map(srgb_to_linear, colors[vertex]), 1.0)
+    mesh.free()
+    asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
+    asset.materials.append(make_pbr_material("Satin sealed timber", roughness=0.42, metallic=0.0))
+
+    obj = bpy.data.objects.new("Asset", asset)
+    bpy.context.collection.objects.link(obj)
+    obj["provenance"] = "illustrative"
+    obj["placement"] = "unplaced"
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.gltf(
+        filepath=str(Path(OUT_DIR) / FILENAME),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=True,
+        export_yup=True,
+        export_normals=True,
+        export_texcoords=False,
+        export_attributes=True,
+        export_extras=True,
+        export_materials="EXPORT",
+        export_lights=False,
+        export_cameras=False,
+        export_animations=False,
+    )
 
 
 def main():
@@ -120,21 +184,23 @@ def main():
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
-            head = make_cyl(0.009, 0.007, 0.003, 8, (x, head_y, seat_surface_z + 0.0005),
-                            cap_bot=False)
-            add_part(mesh, colors, head, FASTENER)
+            add_seat_fastener(mesh, colors, x, head_y, seat_surface_z)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
-    for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
+    back_boards = (
+        (0.568, 0.004, 1),
+        (0.692, 0.004, 1),
+        (0.816, 0.006, 2),  # Round the exposed backrest crown.
+    )
+    for (z, chamfer, segments), color in zip(back_boards, WOOD[1:]):
         # Set the rear of each slat into the inclined steel back post.
         y = 0.205 + (z - 0.397) * 0.111 / 0.451 - 0.028
         center = (0, y, z)
-        add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation)
+        add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation,
+                 chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x)
 
-    # A shared satin finish for sealed timber and coated hardware keeps one primitive.
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.55, metallic=0.0,
-                        illustrative=True)
+    export_bench(mesh, colors)
 
 
 if __name__ == "__main__":

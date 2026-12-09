@@ -325,10 +325,15 @@ def build_park_pavilion(exposed_rafters=False):
 
     # 2) 6 Crimson-brown stained timber columns (기둥) + granite bases (주춧돌) + capitals (주두)
     R_COL = 2.02
+    # Give the illustrative preview rounder, red-ochre shafts and pale stone seats.
+    column_color = (0.64, 0.25, 0.17) if exposed_rafters else TIMBER_COL
+    column_base_color = (0.65, 0.63, 0.58) if exposed_rafters else GRANITE_DK
+    column_segments = 10 if exposed_rafters else 6
     corners = [(math.cos(math.radians(k * 60.0)) * R_COL, math.sin(math.radians(k * 60.0)) * R_COL) for k in range(6)]
     for cx, cy in corners:
-        add_part(bm, cmap, make_cyl(0.21, 0.16, 0.18, 6, (cx, cy, 0.57), cap_bot=False), GRANITE_DK, smooth=True)
-        add_part(bm, cmap, make_cyl(0.125, 0.115, 1.88, 6, (cx, cy, 1.60), cap=False), TIMBER_COL, smooth=True)
+        add_part(bm, cmap, make_cyl(0.21, 0.16, 0.18, 6, (cx, cy, 0.57), cap_bot=False), column_base_color, smooth=True)
+        add_part(bm, cmap, make_cyl(0.125, 0.115, 1.88, column_segments, (cx, cy, 1.60), cap=False),
+                 column_color, smooth=True)
         add_part(bm, cmap, make_cyl(0.16, 0.21, 0.13, 6, (cx, cy, 2.54), cap=False), DANCH_GRN, smooth=True)
 
     # 3) Mitered Hexagonal Dancheong Eaves Beam Rings (창방 crimson + 평방 celadon + ochre trim)

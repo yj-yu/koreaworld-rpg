@@ -2,17 +2,16 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_litter_bin.py
 """
-from math import pi
+from math import cos, sin, tau
 import sys
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "park-litter-bin-illustrative-side-entry.glb"
 
@@ -26,8 +25,8 @@ def rectangle(mesh, half_width, depth, bottom, top):
 
 
 def join_loops(mesh, outer, inner):
-    for index in range(4):
-        following = (index + 1) % 4
+    for index in range(len(outer)):
+        following = (index + 1) % len(outer)
         mesh.faces.new((outer[index], outer[following], inner[following], inner[index]))
 
 
@@ -86,15 +85,36 @@ def make_lid():
     return mesh
 
 
+def add_service_latch(mesh, colors):
+    """Model a flush-ended head with a blind horizontal tool slot."""
+    direction = [(cos(tau * side / 8), -sin(tau * side / 8)) for side in range(8)]
+    rings = []
+    # Rear panel face sits at y=0.209. Bury the back of the head by 1 mm.
+    for y, radius_x, radius_z, color in (
+        (0.208, 0.014, 0.014, (0.48, 0.49, 0.46)),
+        (0.213, 0.012, 0.012, (0.48, 0.49, 0.46)),
+        (0.213, 0.0075, 0.0024, (0.48, 0.49, 0.46)),
+        (0.2105, 0.0075, 0.0024, (0.23, 0.24, 0.22)),
+    ):
+        ring = []
+        for dx, dz in direction:
+            vertex = mesh.verts.new((0.185 + radius_x * dx, y, 0.62 + radius_z * dz))
+            colors[vertex] = color
+            ring.append(vertex)
+        rings.append(ring)
+    for outer, inner in zip(rings, rings[1:]):
+        join_loops(mesh, outer, inner)
+    mesh.faces.new(list(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, make_box(0.50, 0.36, 0.06, (0, 0, 0.03)), (0.23, 0.25, 0.24))
     add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
     add_part(mesh, colors, make_lid(), (0.29, 0.34, 0.31))
-    latch = make_cyl(0.014, 0.012, 0.005, 8, (0.185, 0.2105, 0.62),
-                     Matrix.Rotation(-pi / 2, 3, 'X'), cap_bot=False)
-    add_part(mesh, colors, latch, (0.48, 0.49, 0.46))
+    add_service_latch(mesh, colors)
     finalize_and_export(FILENAME, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 

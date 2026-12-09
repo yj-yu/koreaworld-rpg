@@ -11,7 +11,7 @@ import bmesh
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export
 
 FILENAME = "seoul-utility-cover-illustrative.glb"
 # Keep the rim and recessed seam round in near-field views.
@@ -84,14 +84,32 @@ def add_casting(mesh, colors):
 
 
 def add_tread(mesh, colors, x, y, horizontal):
-    width, length = 0.019, 0.059
-    size_x, size_y = (length, width) if horizontal else (width, length)
-    lug = make_box(size_x, size_y, 0.006, (x, y, 0.002))
-    # Leave the base 1 mm into the lid, tapering toward the scuffed crown.
-    for vertex in lug.verts:
-        if vertex.co.z > 0:
-            vertex.co.x = x + 0.78 * (vertex.co.x - x)
-            vertex.co.y = y + 0.73 * (vertex.co.y - y)
+    lug = bmesh.new()
+    rings = []
+    # Keep the root 1 mm inside the lid. Clip the corners along the
+    # full draft so the crown reads as a worn casting under grazing light.
+    for half_length, half_width, clip, z in (
+        (0.0295, 0.0095, 0.006, -0.001),
+        (0.0225, 0.0070, 0.005, 0.005),
+    ):
+        outline = (
+            (-half_length + clip, -half_width), (half_length - clip, -half_width),
+            (half_length, -half_width + clip), (half_length, half_width - clip),
+            (half_length - clip, half_width), (-half_length + clip, half_width),
+            (-half_length, half_width - clip), (-half_length, -half_width + clip),
+        )
+        ring = []
+        for along, across in outline:
+            dx, dy = (along, across) if horizontal else (-across, along)
+            ring.append(lug.verts.new((x + dx, y + dy, z)))
+        rings.append(ring)
+
+    base, crown = rings
+    lug.faces.new(base[::-1])
+    for index in range(len(base)):
+        following = (index + 1) % len(base)
+        lug.faces.new((base[index], base[following], crown[following], crown[index]))
+    lug.faces.new(crown)
     add_part(mesh, colors, lug, TREAD)
 
 
