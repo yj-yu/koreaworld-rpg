@@ -87,7 +87,8 @@ def main():
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
     mesh.free()
-    asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.68, metallic=0.0))
+    # A rough dielectric finish softens the direct glint on the dark sleeve.
+    asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.84, metallic=0.0))
     # Broaden the direct glint so the recessed band reads as satin sheeting.
     asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.48, metallic=0.0))
     obj = bpy.data.objects.new("Asset", asset)
