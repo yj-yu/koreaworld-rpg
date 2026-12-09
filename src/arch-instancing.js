@@ -24,6 +24,7 @@ function geo(parts, fh = 3) {
   return A;
 }
 
+const S = 14; // 인스턴스 float 수: x,y,z,ux,uz,w,d,h,id,r,g,b, 원본 지붕색 패킹, 기단 낙차
 const ATTR = [['position', 3], ['normal', 3], ['color', 3], ['aArch', 2], ['surfaceDetail', 1]];
 const cl = v => Math.min(1, Math.max(0.02, v));
 const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
@@ -105,19 +106,20 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
         bis.push(bi);
         mask[bi >> 3] |= 1 << (bi & 7);
         // y = NaN: 지반(DEM)은 청크 커밋 뒤 flush에서 샘플링
-        values.push(v.getFloat32(o, true), NaN, v.getFloat32(o + 4, true), Math.cos(yaw), Math.sin(yaw), v.getFloat32(o + 12, true), v.getFloat32(o + 16, true), v.getFloat32(o + 20, true), id, ...c);
+        values.push(v.getFloat32(o, true), NaN, v.getFloat32(o + 4, true), Math.cos(yaw), Math.sin(yaw), v.getFloat32(o + 12, true), v.getFloat32(o + 16, true), v.getFloat32(o + 20, true), id, ...c, 0, 0);
       }
       if (!bis.length) return null;
       const inst = new Float32Array(values);
-      // 워커 veto(유리,채움 등 기존 메시 유지 건물) 인스턴스 제외
-      return { mask, inst, drop: vt => { const s = new Set(vt), o = []; bis.forEach((bi, k) => s.has(bi) || o.push(...inst.subarray(k * 12, k * 12 + 12))); return new Float32Array(o); } };
+      // 워커 veto(유리,채움 등 기존 메시 유지 건물) 인스턴스 제외, [ARCH-QA5] 워커가 준 원본 지붕색(bi, 패킹) → 슬롯 12
+      return { mask, inst, drop: (vt, rf) => { const s = new Set(vt), m = new Map(), o = []; for (let i = 0; rf && i < rf.length; i += 2) m.set(rf[i], rf[i + 1]); bis.forEach((bi, k) => s.has(bi) || o.push(...inst.subarray(k * S, k * S + 12), m.get(bi) || 0, 0)); return new Float32Array(o); } };
     },
     flush(chunks) {
       let N = 0;
-      for (const a of chunks.values()) N += a.length / 12;
+      for (const a of chunks.values()) N += a.length / S;
       if (!N) { releaseBatch(); return; }
       if (!mat) {
         mat = wall.clone(); // 공유 벽 재질 훅(R01,Push7 외벽 셰이딩) 그대로 상속, 정점부만 인스턴스용으로 보강
+        mat.side = 2; // [ARCH-QA5] GLB 재질 arch_vc는 doubleSided: 박공 끝면 등 안쪽 감김 면이 단면 컬링되면 지붕 경사면만 떠 막대처럼 보임(ARCH-VQA #11)
         const ob = mat.onBeforeCompile;
         mat.onBeforeCompile = (s, r) => {
           ob?.call(mat, s, r);
@@ -127,8 +129,9 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
             .replace('#include <beginnormal_vertex>', sh.norm)
             .replace('#include <begin_vertex>', sh.begin)
             .replace('#include <fog_vertex>', sh.fog);
+          for (const [a, b] of sh.frag || []) s.fragmentShader = s.fragmentShader.replace(RegExp(a), b); // [ARCH-QA5] 경사 낙차 구간 무창 기단(정규식: 빌드 GLSL 축소로 void main(){ 공백이 사라짐)
         };
-        mat.customProgramCacheKey = () => 'arch3-batch-v6';
+        mat.customProgramCacheKey = () => 'arch3-batch-v7';
       }
       if (gver !== mver) { // 모델 추가 시 전 아키타입,변형을 한 지오메트리로 재병합(시작 직후 수십 회 이내)
         gver = mver; ranges.clear();
@@ -157,18 +160,22 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       cb.length = 0;
       for (const a of chunks.values()) {
         const box = new THREE.Box3(), first = i;
-        for (let o = 0; o < a.length; o += 12) {
+        for (let o = 0; o < a.length; o += S) {
           const x = a[o], z = a[o + 2], ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
-          if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 네 모서리 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
-            const px = ux * w / 2, pz = uz * w / 2, qx = -uz * d / 2, qz = ux * d / 2;
-            const g = Math.min(heightAt(x + px + qx, z + pz + qz), heightAt(x + px - qx, z + pz - qz), heightAt(x - px + qx, z - pz + qz), heightAt(x - px - qx, z - pz - qz)) - 1.2;
-            a[o + 7] += heightAt(x, z) - g; a[o + 1] = g;
+          if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 격자(6m 이하 간격) 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
+            // [ARCH-QA5] 경사지: 네 모서리만 보면 변 중간 골에서 뜸 → 격자 최저값. 낙차(최대 한 층 3.3m, 슬롯 13)만큼 창 시작을 올려 낮은 쪽은 무창 기단(셰이더). 상한이 없으면 급경사 학교 동이 2층 높이 민벽이 됨
+            let g0 = 1e9, g1 = -1e9;
+            for (let nu = Math.min(8, Math.ceil(w / 6)), nv = Math.min(8, Math.ceil(d / 6)), s = 0; s <= nu; s++) for (let t = 0; t <= nv; t++) {
+              const fu = w * (s / nu - .5), fv = d * (t / nv - .5), y = heightAt(x + ux * fu - uz * fv, z + uz * fu + ux * fv);
+              g0 = Math.min(g0, y); g1 = Math.max(g1, y);
+            }
+            a[o + 7] += heightAt(x, z) - g0 + 1.2; a[o + 1] = g0 - 1.2; a[o + 13] = Math.min(g1 - g0, 3.3);
           }
           const id = a[o + 8], v = variant(id, x, z);
           const r = (v && ranges.get(`${id}_v${v}`)) || ranges.get(id);
           iS[i] = r[0]; iC[i] = r[1];
           MD.set([ux * w, 0, uz * w, 0, 0, a[o + 7], 0, 0, -uz * d, 0, ux * d, 0, x, a[o + 1], z, 1], i * 16);
-          CD.set(a.subarray(o + 9, o + 12), i * 4);
+          CD.set(a.subarray(o + 9, o + 12), i * 4); CD[i * 4 + 3] = a[o + 12] * 64 + Math.min(63, Math.round(a[o + 13] * 4)); // [ARCH-QA5] 알파 = 지붕색 18비트 × 64 + 기단 낙차(0.25m 단위), arch-shaders.json에서 풂
           const rr = Math.hypot(w, d) / 2 + 4; // + 지붕(roofH) 여유
           const lo = box.min, hi = box.max, y0 = a[o + 1];
           sp.set([x, y0 + a[o + 7] / 2, z, Math.hypot(rr, a[o + 7] / 2 + 4)], i * 4);
