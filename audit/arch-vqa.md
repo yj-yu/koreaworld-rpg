@@ -57,6 +57,10 @@
 - 겹침, 반투명 의심 1건(#13)은 t20 소관이라 기록만 했다.
 - Draw Call은 arch on/off 차이가 −9~+10 범위로 예산(< 220) 안.
 
+## 조치
+
+- #5, #12 (ARCH-QA6, fix/arch-qa6): 원인은 상업 변형 `3_v2`(모서리 핀, 띠 돌출)와 `10_v1`(몸체 상단 코니스)이다. `scripts/gen-arch-variants.mjs`에서 돌출을 0.4%로 줄이고 상단 코니스를 없애 상업 ID 3, 10, 11, 12, 13의 변형 10개를 다시 만들었다. 자세한 내용은 `docs/ralph/ARCHETYPES.md` ARCH-QA6.
+
 ## ARCH-QA7 재확인 (#13, 2026-12-10, herdr-lead s10, fix/arch-qa7)
 
 origin/main 058e58ea 빌드, 헤드리스 1개(swiftshader 1280×720, 정오), 같은 시점 `__game.shot(37.574415, 127.01305, 0, 1.7, 20, 70, 0)`(카메라 x3092.7 z-878.2, near 0.30)에서 층별로 숨겨 다시 렌더해 비교했다.

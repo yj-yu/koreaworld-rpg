@@ -29,5 +29,13 @@ export const GABLE_COL = [lin([0.3, 0.4, 0.52]), lin([0.44, 0.45, 0.46])]; // [T
 export const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스,청색 FRP,연녹,백색
 export const AC_COL = lin([0.86, 0.86, 0.82]);
 
+// 기와 용마루, 승강장 캐노피 두 종류와 기둥, 궁궐 벽, 지붕, 기와 아랫면.
+const PALETTE = [
+  lin([.86, .85, .8]), lin([.57, .62, .65]), lin([.67, .72, .74]), lin([.72, .73, .73]),
+  [.47, .23, .17], [.22, .23, .24], [.43, .36, .31],
+];
+// 회전교차로 단면 및 교량 높이(등급별, 도로 종류별).
+const PROFILE = [[[0, 0], [.05, .23], [.55, .25]], [6.5, 12.5, 18.5, .45], [7.8, 6.8, 6.8]];
+
 // 워커 init 순서와 1:1 — src/chunk-worker.js의 `[...] = msg.tables` 목록과 같은 순서 유지
-export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL];
+export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL, PALETTE, PROFILE];
