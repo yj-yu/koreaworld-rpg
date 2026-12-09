@@ -448,24 +448,30 @@ export function createNpcManager(
     active = next; crowd = cr;
   }
 
-  function wayTarget(a) {
+  function cacheWayTarget(a) {
     const P = a.pts, nV = P.length >> 1, vi = cl(a.vi, 0, nV - 1);
-    if (a._tv === vi) return [a._tx, a._tz];
+    if (a._tv === vi) return;
     const i = vi * 2, vx = P[i], vz = P[i + 1]; let tx = vx, tz = vz;
     if (a.ln && nV > 1) {
       let j = cl(vi - (a.d || 1), 0, nV - 1) * 2; if (j === i) j = cl(vi + (a.d || 1), 0, nV - 1) * 2;
       const dx = (j < i ? vx - P[j] : P[j] - vx) * (a.d || 1), dz = (j < i ? vz - P[j + 1] : P[j + 1] - vz) * (a.d || 1), L = hy(dx, dz);
       if (L > .1) { const sx = vx - dz / L * a.ln, sz = vz + dx / L * a.ln; if (swOk(sx, sz, 2)) { tx = sx; tz = sz; } }
     }
-    return a._tv = vi, a._tx = tx, a._tz = tz, [tx, tz];
+    a._tv = vi; a._tx = tx; a._tz = tz;
   }
 
+  const availableWays = [], preferredWays = [];
   function advanceWay(a, cr) {
     const nV = a.pts.length >> 1, ni = a.vi + a.d;
     if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
-    const val = ((ni >= nV ? a.ch?.n1 : a.ch?.n0) || []).filter(l => hRd(l[0].tx, l[0].tz));
-    const pref = val.length > 1 ? val.filter(l => l[0] !== a.pCh) : val, use = pref.length ? pref : val;
+    availableWays.length = preferredWays.length = 0;
+    for (const l of (ni >= nV ? a.ch?.n1 : a.ch?.n0) || []) if (hRd(l[0].tx, l[0].tz)) {
+      availableWays.push(l);
+      if (l[0] !== a.pCh) preferredWays.push(l);
+    }
+    const use = preferredWays.length ? preferredWays : availableWays;
     const pick = use.length ? use[(a.hs0 + (a._st = (a._st || 0) + 1)) % use.length] : null;
+    availableWays.length = preferredWays.length = 0;
     if (pick) {
       a.pCh = a.ch; a.ch = pick[0]; a.pts = pick[0].p; a.zone = pick[0].zn;
       a.d = pick[1] ? -1 : 1; a.vi = pick[1] ? (a.pts.length >> 1) - 1 : 0; a._tv = -1;
@@ -527,7 +533,11 @@ export function createNpcManager(
       const dp = hy(a.x - px, ((a.y ?? py) - (playerPos.y || py)) * 2.2, a.z - pz);
       for (let i = 12; i < 15; i++) if (a[NK[i]] > 0) a[NK[i]] = max(0, a[NK[i]] - dt);
       const rw = !ride?.m && ride?.ag === a, g = !cr && isKid(a.npc) && a.npc.guardianUuid ? liveAct.get(a.npc.guardianUuid) : null, nV = a.pts.length >> 1;
-      const [tx, tz] = rw ? [px - 1.3, pz - 1.3] : g && !g.ab ? kidXY(g, a.ks) : wayTarget(a), rem = d2(tx, tz, a.x, a.z);
+      let tx, tz;
+      if (rw) { tx = px - 1.3; tz = pz - 1.3; }
+      else if (g && !g.ab) [tx, tz] = kidXY(g, a.ks);
+      else { cacheWayTarget(a); tx = a._tx; tz = a._tz; }
+      const rem = d2(tx, tz, a.x, a.z);
       const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = !cr && open && sel?.uuid === a.npc.uuid, hl = a.hl && !ride, gr = a.grT > 0 && a.grW;
       const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0;
