@@ -1506,6 +1506,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (prev.pd) { prev.pd = null; pendingDets = Mmax(0, pendingDets - 1); }
       root.remove(prev.group);
       deferDispose(prev.group, entry.immediate);
+      if (!built.roadSegs) for (const road of prev.roadSegs || []) road.sidewalkSurfaces = undefined;
     }
     if (deferDet) pendingDets++;
     loaded.set(key, {

@@ -60,6 +60,7 @@ const consumers = {
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
+  'seoul-park-boundaries.json': ['src/props/park-props.js'],
   'streamer-shaders.json': ['src/main.js'],
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
@@ -129,6 +130,9 @@ assert.ok(rows(buildingColors.buildings, b => location(b) && text(b.n) && Number
   Object.hasOwn(buildingColors.styles, b.style) &&
   (b.detail === undefined || (Array.isArray(b.detail) && b.detail.every(key => Object.hasOwn(buildingColors.details, key))))));
 assert.ok(rows(json('ddareungi-parks.json'), p => tuple(p, 2)));
+const parkBoundaries = json('seoul-park-boundaries.json');
+assert.match(parkBoundaries.license, /ODbL/);
+assert.ok(rows(parkBoundaries.parks, park => rows(park.rings, ring => ring.length >= 3 && rows(ring, point => tuple(point, 2)))));
 assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 assert.ok(rows(json('hanriver-parks.json'), p => text(p.id) && text(p.name) && tuple(p.c, 2) && [p.r, p.g, p.k].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 
