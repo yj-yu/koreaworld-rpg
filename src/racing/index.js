@@ -11,18 +11,23 @@ const fmtT = s => { const m = Mx(0, Mr(s * 1e3)), p = (v, n = 2) => String(v).pa
 const ldPB = () => { const v = ldJ(PB_KEY); return v && typeof v === 'object' ? v : {}; };
 const basis = y => [-Ms(y), -Mco(y), Mco(y), -Ms(y)];
 const mkQuads = qs => {
-  const pos = new Float32Array(qs.length * 12), idx = [];
-  qs.forEach((q, k) => { for (let i = 0; i < 4; i++) pos.set(q[i], k * 12 + i * 3); const o = k * 4; idx.push(o, o + 1, o + 2, o, o + 2, o + 3); });
-  const g = makeGeo({ pos, idx: new Uint16Array(idx) }); g.computeVertexNormals(); return g;
+  const pos = new Float32Array(qs.length * 12), uv = new Float32Array(qs.length * 8), idx = [];
+  qs.forEach((q, k) => { for (let i = 0; i < 4; i++) pos.set(q[i], k * 12 + i * 3); uv.set([0, 0, 1, 0, 1, 1, 0, 1], k * 8); const o = k * 4; idx.push(o, o + 1, o + 2, o, o + 2, o + 3); });
+  const g = makeGeo({ pos, uv, idx: new Uint16Array(idx) }); g.computeVertexNormals(); return g;
 };
 const mkMat = (color, op, add) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, ...(op != null && { transparent: true, opacity: op, depthWrite: false }), ...(add && { blending: THREE.AdditiveBlending }) });
+const mkFxMat = (frag, uniforms, poly) => new THREE.ShaderMaterial({
+  uniforms, vertexShader: RM.fxVert, fragmentShader: frag,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  ...(poly && { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+});
 
 export function createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast }) {
   const sAt = (x, z) => (surfaceAt || heightAt)(x, z, Infinity), edgeY = (x, z, cx, cz) => { const y = sAt(x, z), cy = sAt(cx, cz); return y < cy - 1.5 ? cy : y; }, RC = getSh().ui.rc, C = RC.c, RI = RC.id;
   let circuits, fxMap = {}, modalOpen = false, recTod = true, act = null, aCtx, lastCm = -1;
-  let root, carFx, nitG, propM, ribM, trmM, chvM, podM, tM, tGM, pylIM, brkIM, smkIM, ribMesh, trmMesh, chvMesh;
+  let root, carFx, nitG, propM, ribM, trmM, chvM, podM, tM, hlMesh, pylIM, brkIM, smkIM, ribMesh, trmMesh, chvMesh;
   let arches = [], geos = [], mats = [], pods = [], brkPts = [], smk = new Float32Array(56), smkI = 0, smkT = 0;
-  const uN = { value: 0 }, _m4 = new THREE.Matrix4();
+  const uN = { value: 0 }, uGlow = { value: 0 }, uBrk = { value: 0 }, _m4 = new THREE.Matrix4();
 
   const modalEl = mkEl('div', { id: RI[0], innerHTML: RM.modalHtml }, D.body), hudEl = mkEl('div', { id: RI[1], innerHTML: RM.hudHtml }, D.body), finEl = mkEl('div', { id: RI[2] }, D.body);
   const [listEl, fxEl, telEl, nkEl, neEl, tmEl, cnEl, cdEl, arrEl, dltEl, spdEl, gearEl, rpmEl, npEl, niEl, drfEl, daEl, dsEl, banEl] = RM.elIds.split(',').map($);
@@ -60,7 +65,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     root && scene.remove(root); carFx?.parent?.remove(carFx);
     [pylIM, brkIM, smkIM, ...geos, ...mats].forEach(x => x?.dispose?.());
     geos = []; mats = []; pods = []; brkPts = []; arches = []; smk.fill(0); smkI = smkT = 0;
-    root = carFx = pylIM = brkIM = smkIM = propM = ribM = trmM = chvM = podM = tM = tGM = ribMesh = trmMesh = chvMesh = nitG = null;
+    root = carFx = pylIM = brkIM = smkIM = propM = ribM = trmM = chvM = podM = tM = hlMesh = ribMesh = trmMesh = chvMesh = nitG = null;
   }
 
   const placeArch = (m, wp, sx) => { const rx = Mco(wp.yaw) * 8.1 * sx, rz = -Ms(wp.yaw) * 8.1 * sx, yC = sAt(wp.x, wp.z); m.position.set(wp.x, Mn(yC, Mx(yC - .35, Mn(sAt(wp.x - rx, wp.z - rz), sAt(wp.x + rx, wp.z + rz)))), wp.z); };
@@ -118,18 +123,39 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     root.add(ribMesh = new THREE.Mesh(ribG, ribM), trmMesh = new THREE.Mesh(trmG, trmM), chvMesh = new THREE.Mesh(chvG, chvM));
     geos.push(archG, pylG, podG, smkG, ribG, trmG, chvG); mats.push(propM, smkM, ribM, trmM, chvM, ...podM); scene.add(root);
     if (fl) {
-      const sp = fl.currentSpec || { length: 4.7, width: 1.85, height: 1.4 }, fx = fxMap[fl.currentId], tq = [], gq = [];
-      const str = (a, [x0, y0, z0, x1, y1, z1, h]) => a.push([[x0, y0 - h, z0], [x1, y1 - h, z1], [x1, y1 + h, z1], [x0, y0 + h, z0]]);
+      const sp = fl.currentSpec || { length: 4.7, width: 1.85, height: 1.4 }, fx = fxMap[fl.currentId], tq = [], hq = [], bq = [];
+      const str = (a, [x0, y0, z0, x1, y1, z1, h], hs = 1, xs = 1) => {
+        const hh = h * hs, mx = (x0 + x1) * .5, dx = (x1 - x0) * .5 * xs;
+        a.push([[mx - dx, y0 - hh, z0], [mx + dx, y1 - hh, z1], [mx + dx, y1 + hh, z1], [mx - dx, y0 + hh, z0]]);
+      };
       const cone = (r, l, s) => new THREE.CylinderGeometry(0, r, l, s, 1, true).translate(0, l / 2, 0).rotateX(PI / 2);
       let nz, exZ;
-      if (fx) { fx.t.forEach(s => str(tq, s)); fx.g.forEach(s => str(gq, s)); const [w0, w1, z0, z1] = fx.b; gq.push([[-w0, .05, z0], [w0, .05, z0], [w1, .05, z1], [-w1, .05, z1]]); exZ = fx.z; nz = fx.n; }
-      else { const z = sp.length * .5 + .04, hw = sp.width * .42, y = sp.height * .54; for (const s of [-1, 1]) { str(tq, [s * hw * .35, y, z, s * hw, y, z - .03, .026]); str(gq, [s * hw * .32, y, z + .02, s * hw * 1.02, y, z - .01, .048]); } exZ = z + .01; nz = [[-sp.width * .25, .26, 1], [sp.width * .25, .26, 1]]; }
-      const tG = mkQuads(tq), gG = mkQuads(gq), cO = cone(.145, 1.55, 10), cI = cone(.082, .92, 8);
-      tM = mkMat(C[7]); tGM = mkMat(C[8], .45, 1); const nO = mkMat(C[9], .8, 1), nI = mkMat(C[10], .95, 1);
-      carFx = Object.assign(new THREE.Group(), { name: RI[11] }); carFx.add(new THREE.Mesh(tG, tM), new THREE.Mesh(gG, tGM));
+      if (fx) {
+        fx.t.forEach(s => str(tq, s));
+        fx.g.forEach(s => str(hq, s, 3.2, 1.14));
+        const [w0, w1, z0, z1] = fx.b, bw0 = w0 * 2.35, bw1 = w1 * 3.1, bz0 = z0 - .55, bz1 = z1 + 2.8;
+        bq.push([[-bw0, .055, bz0], [bw0, .055, bz0], [bw1, .09, bz1], [-bw1, .09, bz1]]);
+        exZ = fx.z; nz = fx.n;
+      } else {
+        const z = sp.length * .5 + .04, hw = sp.width * .42, y = sp.height * .54;
+        for (const s of [-1, 1]) { str(tq, [s * hw * .35, y, z, s * hw, y, z - .03, .026]); str(hq, [s * hw * .32, y, z + .02, s * hw * 1.02, y, z - .01, .048], 3.2, 1.14); }
+        const bw0 = sp.width * 1.15, bw1 = sp.width * 1.85, bz0 = sp.length * .42, bz1 = z + 4.2;
+        bq.push([[-bw0, .055, bz0], [bw0, .055, bz0], [bw1, .09, bz1], [-bw1, .09, bz1]]);
+        exZ = z + .01; nz = [[-sp.width * .25, .26, 1], [sp.width * .25, .26, 1]];
+      }
+      const fz0 = -sp.length * .45, fz1 = fz0 - 19;
+      const tG = mkQuads(tq), hG = mkQuads(hq), bG = mkQuads(bq), hlG = mkQuads([[[-3.2, .14, fz0], [3.2, .14, fz0], [10.5, .42, fz1], [-10.5, .42, fz1]]]);
+      const cO = cone(.145, 1.55, 10), cI = cone(.082, .92, 8);
+      tM = mkMat(C[7]);
+      const haloM = mkFxMat(RM.tailHaloFrag, { uGlow, uBrk }), bounceM = mkFxMat(RM.tailBounceFrag, { uGlow, uBrk }, 1), headM = mkFxMat(RM.headBeamFrag, { uN }, 1);
+      const nO = mkMat(C[9], .8, 1), nI = mkMat(C[10], .95, 1);
+      const bMesh = Object.assign(new THREE.Mesh(bG, bounceM), { renderOrder: 3 });
+      hlMesh = Object.assign(new THREE.Mesh(hlG, headM), { renderOrder: 3, visible: false });
+      carFx = Object.assign(new THREE.Group(), { name: RI[11] });
+      carFx.add(new THREE.Mesh(tG, tM), new THREE.Mesh(hG, haloM), bMesh, hlMesh);
       nitG = Object.assign(new THREE.Group(), { visible: false }); nitG.position.set(0, 0, exZ);
       for (const [nx, ny, ns] of nz) for (const [g, m] of [[cO, nO], [cI, nI]]) { const cm = new THREE.Mesh(g, m); cm.position.set(nx, ny, 0); cm.scale.setScalar(ns); nitG.add(cm); }
-      carFx.add(nitG); fl.root.add(carFx); geos.push(tG, gG, cO, cI); mats.push(tM, tGM, nO, nI);
+      carFx.add(nitG); fl.root.add(carFx); geos.push(tG, hG, bG, hlG, cO, cI); mats.push(tM, haloM, bounceM, headM, nO, nI);
     }
   }
 
@@ -219,7 +245,11 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     }
     if (tM) {
       const brk = c.raceLock || c.speed < -.5 || drf > .06 || act.ps - c.speed > 4 * dt;
-      tM.color.setHex(C[brk ? 11 : 12]); tGM.opacity = (brk ? .56 : .22) * (.28 + .72 * uN.value); act.ps = c.speed;
+      tM.color.setHex(C[brk ? 11 : 12]);
+      uBrk.value += ((brk ? 1 : 0) - uBrk.value) * Mn(1, dt * 14);
+      uGlow.value = .24 + .76 * uN.value;
+      if (hlMesh) hlMesh.visible = uN.value > .05;
+      act.ps = c.speed;
     }
     if (nitG && (nitG.visible = !!c.boosting)) nitG.scale.set(.95 + .1 * Ms(now * .07), .95 + .1 * Mco(now * .08), .88 + .32 * Ms(now * .06) + .14 * Mco(now * .11));
     const wp = cps[Mn(act.cpIdx, last)];

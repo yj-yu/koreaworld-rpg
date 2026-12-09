@@ -30,7 +30,7 @@ export function makePoolMat(uGlow, rgb, fragBody) {
   return new THREE.ShaderMaterial({
     uniforms: { uGlow, uColor: { value: new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2]) } },
     vertexShader: TM.poolVert || 'void main(){gl_Position=vec4(0.);}',
-    fragmentShader: `uniform float uGlow;uniform vec3 uColor;varying vec2 vP;void main(){${fragBody || 'discard;'}\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
+    fragmentShader: `uniform float uGlow;uniform vec3 uColor;varying vec2 vP;varying vec3 vW;void main(){${fragBody || 'discard;'}\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
