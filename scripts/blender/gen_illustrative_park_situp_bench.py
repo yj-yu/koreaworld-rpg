@@ -1,0 +1,89 @@
+"""Generate an original, unplaced Seoul park sit-up bench (ISC)."""
+import argparse
+import math
+from pathlib import Path
+import sys
+
+import bmesh
+from mathutils import Matrix, Vector
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl,
+)
+
+FILENAME = "park-situp-bench-illustrative.glb"
+FRAME = (0.18, 0.37, 0.34)
+SLATS = ((0.55, 0.37, 0.23), (0.51, 0.34, 0.21), (0.57, 0.39, 0.25))
+STEEL = (0.61, 0.65, 0.65)
+RUBBER = (0.20, 0.21, 0.20)
+DECK_LENGTH = 1.42
+DECK_ANGLE = math.radians(16)
+DECK_ROTATION = Matrix.Rotation(DECK_ANGLE, 3, "X")
+DECK_CENTER = Vector((0, 0, 0.47))
+
+
+def deck_position(x, y, z):
+    return DECK_CENTER + DECK_ROTATION @ Vector((x, y, z))
+
+
+def build_bench(baseline):
+    mesh, colors = bmesh.new(), {}
+
+    def box(size, pos, color, rotation=None, bevel=0):
+        part = make_box(*size, pos, rot=rotation)
+        if bevel:
+            bmesh.ops.bevel(part, geom=list(part.edges), offset=bevel, segments=1)
+        add_part(mesh, colors, part, color)
+
+    for x in (-0.15, 0.15):
+        box((0.05, 1.36, 0.058), deck_position(x, 0, -0.046),
+            FRAME, DECK_ROTATION)
+
+    for y in (-0.48, 0.53):
+        beam = deck_position(0, y, -0.092)
+        box((0.37, 0.08, 0.045), beam, FRAME, DECK_ROTATION)
+        # Extend the upright into the crossmember so the joint stays closed.
+        height = beam.z
+        box((0.086, 0.086, height), (0, beam.y, height / 2), FRAME, bevel=0.006)
+        box((0.22, 0.20, 0.018), (0, beam.y, 0.009), FRAME, bevel=0.004)
+
+    # The high end is the foot end. The separate sleeves leave the center
+    # joint and both ends of the crossbar visible.
+    foot_y, foot_z = (0.58, 0.79)
+    box((0.058, 0.06, foot_z - 0.57), (0, foot_y, (foot_z + 0.57) / 2), FRAME)
+    across = Matrix.Rotation(math.pi / 2, 3, "Y")
+    add_part(mesh, colors, make_cyl(0.018, 0.018, 0.46, 12,
+                                   (0, foot_y, foot_z), rot=across), STEEL)
+
+    if baseline:
+        box((0.42, DECK_LENGTH, 0.040), DECK_CENTER, SLATS[0], DECK_ROTATION)
+    else:
+        count, gap = 10, 0.012
+        width = (DECK_LENGTH - (count - 1) * gap) / count
+        for index in range(count):
+            y = -DECK_LENGTH / 2 + width / 2 + index * (width + gap)
+            box((0.42, width, 0.040), deck_position(0, y, 0),
+                SLATS[index % len(SLATS)], DECK_ROTATION, bevel=0.004)
+        for x in (-0.13, 0.13):
+            add_part(mesh, colors, make_cyl(0.031, 0.031, 0.17, 12,
+                                           (x, foot_y, foot_z), rot=across), RUBBER)
+
+    return mesh, colors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, metavar="PATH")
+    parser.add_argument("--output", type=Path, metavar="PATH")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    clear_scene()
+    mesh, colors = build_bench(args.baseline is not None)
+    output = args.baseline or args.output
+    finalize_and_export(str(output.resolve()) if output else FILENAME, mesh, colors,
+                        roughness=0.62, metallic=0.16, illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
