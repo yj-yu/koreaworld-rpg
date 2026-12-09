@@ -1,4 +1,5 @@
 """Generate an unplaced Seoul market produce crate with Blender in background mode."""
+import math
 import sys
 from pathlib import Path
 
@@ -12,7 +13,9 @@ FILENAME = "seoul-market-crate-illustrative.glb"
 # Grid breakpoints in metres. The middle cells are deliberately wider than the ribs.
 X = (-0.290, -0.274, -0.200, -0.174, -0.071, 0.071, 0.174, 0.200, 0.274, 0.290)
 Y = (-0.190, -0.174, -0.085, -0.058, 0.058, 0.085, 0.174, 0.190)
-Z = (0.0, 0.026, 0.067, 0.087, 0.138, 0.176, 0.205, 0.226)
+Z = (0.0, 0.026, 0.067, 0.087, 0.138, 0.176, 0.205, 0.213, 0.222, 0.226)
+# The flange grows out of the top rail. Its chamfer leaves the mouth unchanged.
+RIM_OFFSETS = {0.213: 0.009, 0.222: 0.009, 0.226: 0.005}
 BOTTOM = (0.25, 0.36, 0.26)
 WALL = (0.30, 0.43, 0.30)
 RIM = (0.37, 0.49, 0.35)
@@ -62,7 +65,14 @@ def build():
                 key = (x + ox, y + oy, z + oz)
                 if key not in vertices:
                     ix, iy, iz = key
-                    vertex = mesh.verts.new((X[ix], Y[iy], Z[iz]))
+                    height = Z[iz]
+                    offset = RIM_OFFSETS.get(height, 0.0)
+                    px, py = X[ix], Y[iy]
+                    vertex = mesh.verts.new((
+                        px + math.copysign(offset, px) if abs(px) == X[-1] else px,
+                        py + math.copysign(offset, py) if abs(py) == Y[-1] else py,
+                        height,
+                    ))
                     vertices[key] = vertex
                     colors[vertex] = BOTTOM if iz < 2 else RIM if iz >= 6 else WALL
                 face.append(vertices[key])

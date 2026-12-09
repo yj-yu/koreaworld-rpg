@@ -16,7 +16,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-alley-wall-light-illustrative.glb"
 
 
-def chamfered_shell(profiles, lens_rise=0.0):
+def chamfered_shell(profiles, lens_profile=()):
     """Join successive XZ profiles from the wall to the lip and back into the recess."""
     mesh = bmesh.new()
     rings = []
@@ -41,17 +41,29 @@ def chamfered_shell(profiles, lens_rise=0.0):
             mesh.faces.new((rear[index], rear[next_index], front[next_index], front[index]))
     front_ring = rings[-1]
     face = mesh.faces.new(front_ring)
-    if lens_rise:
-        ridge = []
-        # Divide the top and bottom edges so the shallow ridge is part of the
-        # closed lens mesh. The side walls share the added boundary vertices.
-        for index in (0, 4):
-            start, end = front_ring[index:index + 2]
-            edge = mesh.edges.get((start, end))
-            _, midpoint = bmesh.utils.edge_split(edge, start, 0.5)
-            midpoint.co.y -= lens_rise
-            ridge.append(midpoint)
-        bmesh.utils.face_split(face, *ridge)
+    if lens_profile:
+        # Split the shared rim from left to right so each molded strip is
+        # continuous with the lens wall.
+        starts = (front_ring[0], front_ring[5])
+        ends = (front_ring[1], front_ring[4])
+        previous = 0.0
+        for fraction, rise in lens_profile:
+            pair = []
+            for start, end in zip(starts, ends):
+                edge = mesh.edges.get((start, end))
+                _, vertex = bmesh.utils.edge_split(
+                    edge, start, (fraction - previous) / (1.0 - previous)
+                )
+                pair.append(vertex)
+            split_face, _ = bmesh.utils.face_split(face, *pair)
+            if ends[0] in split_face.verts:
+                face = split_face
+            for vertex, end in zip(pair, ends):
+                # Reset depth from the original planar rim after interpolation
+                # from the previous ridge or valley.
+                vertex.co.y = end.co.y - rise
+            starts = pair
+            previous = fraction
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     return mesh
 
@@ -119,7 +131,11 @@ def main():
     lens = chamfered_shell([
         recess_profile(0.096, -0.037, 0.025, 0.009, 0.092),
         recess_profile(0.092, -0.033, 0.021, 0.007, 0.097),
-    ], lens_rise=0.008)
+    ], lens_profile=(
+        (0.12, 0.002), (0.20, 0.006), (0.29, 0.002),
+        (0.41, 0.003), (0.50, 0.007), (0.59, 0.003),
+        (0.71, 0.002), (0.80, 0.006), (0.88, 0.002),
+    ))
     add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
 
     for z in (-0.087, 0.087):
