@@ -85,7 +85,9 @@ for (const a of catalog.archetypes) {
   a.activatedAdditional = c;
 }
 const cov = catalog.compoundCoverage;
-cov.nonResidentialFiltered = cov.nonResidentialFiltered === undefined ? cov.activated - compound : cov.nonResidentialFiltered + removed; // 첫 기록 = 재생성 값 − 남은 수
+// 재생성 산출물(cluster-buildings가 같은 규칙을 적용)에는 걸러 낼 것이 없으므로 필드를 새로 만들지 않는다
+const filteredBefore = cov.nonResidentialFiltered === undefined ? cov.activated - compound : cov.nonResidentialFiltered + removed;
+if (cov.nonResidentialFiltered !== undefined || filteredBefore > 0) cov.nonResidentialFiltered = filteredBefore;
 cov.accepted = cov.activated = compound;
 Object.assign(catalog.instanceData, { files: binFiles, records, bytes });
 const text = JSON.stringify(catalog, null, 2) + '\n';
