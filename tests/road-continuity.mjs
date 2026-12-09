@@ -10,10 +10,12 @@
 //   7. Smooth elevated viaduct deck profiles (no wavy DEM roller-coaster oscillation)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { deserialize, serialize } from 'node:v8';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CHUNK_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
+  CHUNK_MAGIC, CHUNK_SIZE, QUANT, chunkOrigin, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
   RFLAG_BRIDGE, RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   ROOF_PALETTE,
 } from '../src/chunk-format.js';
@@ -30,20 +32,40 @@ const ab = f => {
   return b.byteLength === b.buffer.byteLength ? b.buffer : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 };
 
-// Chunk v1 puts variable-length building records before the roads. Keep the
-// real road decoder and avoid allocating footprints this test never inspects.
-function decodeRoads(buffer) {
+function relevantRoads(roads) {
+  return roads.flatMap((road, ri) => road.c <= 5 && road.pts.length >= 4 ? [{ ...road, ri }] : []);
+}
+
+// The audit uses arterial roads and their peers (classes 0 to 5). Walk the
+// v1 record lengths instead of allocating building footprints and local paths.
+function decodeAuditRoads(buffer) {
   const view = new DataView(buffer);
-  if (view.getUint16(4, true) !== 1) return decodeChunk(buffer);
-  const buildings = view.getUint16(10, true);
-  if (!buildings) return decodeChunk(buffer);
+  if (view.getUint32(0, true) !== CHUNK_MAGIC || view.getUint16(4, true) !== 1) {
+    const { tx, tz, roads } = decodeChunk(buffer);
+    return { tx, tz, roads: relevantRoads(roads) };
+  }
+  const tx = view.getInt16(6, true), tz = view.getInt16(8, true);
+  const buildings = view.getUint16(10, true), roadCount = view.getUint16(12, true);
+  const [ox, oz] = chunkOrigin(tx, tz), scale = 1 / QUANT;
   let offset = 20;
   for (let i = 0; i < buildings; i++) offset += 6 + 4 * view.getUint16(offset + 4, true);
-  const roadsOnly = new Uint8Array(20 + buffer.byteLength - offset);
-  roadsOnly.set(new Uint8Array(buffer, 0, 20));
-  roadsOnly.set(new Uint8Array(buffer, offset), 20);
-  new DataView(roadsOnly.buffer).setUint16(10, 0, true);
-  return decodeChunk(roadsOnly.buffer);
+  const roads = [];
+  for (let ri = 0; ri < roadCount; ri++) {
+    const c = view.getUint8(offset), flags = view.getUint8(offset + 1), w = view.getUint16(offset + 2, true) * 0.1;
+    const count = view.getUint16(offset + 4, true), start = offset + 6;
+    offset = start + count * 4;
+    if (offset > view.byteLength) throw new RangeError('Truncated chunk road');
+    if (c > 5 || count < 2) continue;
+    const pts = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const position = start + i * 4;
+      pts[i * 2] = ox + view.getInt16(position, true) * scale;
+      pts[i * 2 + 1] = oz + view.getInt16(position + 2, true) * scale;
+    }
+    roads.push({ c, flags, w, pts, ri });
+  }
+  if (offset > view.byteLength) throw new RangeError('Truncated chunk buildings');
+  return { tx, tz, roads };
 }
 
 const hanData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
@@ -110,55 +132,99 @@ function touchesHanDeck(x, z) {
 const files = fs.readdirSync(CH).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).sort();
 assert.equal(files.length, 2624, 'Expected 2,624 Seoul chunks');
 
-// Index only endpoints which a bridge can join, and retain full polylines
-// only for active bridges. The riverside test still inspects every arterial.
+function compileAuditInputs() {
+  const endpoints = [], segments = [], bridges = [];
+  let id = 0;
+  for (const f of files) {
+    const { tx, tz, roads } = decodeAuditRoads(ab(path.join(CH, f)));
+    for (const { c, flags, pts, ri } of roads) {
+      const n = pts.length;
+      if (c <= 3) for (let i = 0; i + 3 < n; i += 2) {
+        segments.push(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+      }
+      id++;
+      endpoints.push(id, flags, pts[0], pts[1], id, flags, pts[n - 2], pts[n - 1]);
+      if (flags & RFLAG_BRIDGE) bridges.push({ id, tx, tz, ri, flags, pts });
+    }
+  }
+  return { endpoints: Float64Array.from(endpoints), segments: Float64Array.from(segments), bridges };
+}
+
+// Cache decoded inputs only. File identity and nanosecond change/modify times
+// invalidate the snapshot on a checkout, edit or replacement of any chunk.
+function loadAuditInputs() {
+  if (process.env.SEOUL_TEST_CHUNK_CACHE === 'off') return compileAuditInputs();
+  const dir = path.join(ROOT, '.cache', 'test-chunks');
+  const cache = path.join(dir, 'road-audit-inputs.bin');
+  const inputKey = () => {
+    const hash = createHash('sha256').update(process.version)
+      .update(fs.readFileSync(fileURLToPath(import.meta.url)))
+      .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-format.js')));
+    for (const f of files) {
+      const { dev, ino, size, mtimeNs, ctimeNs } = fs.statSync(path.join(CH, f), { bigint: true });
+      hash.update([f, dev, ino, size, mtimeNs, ctimeNs].join(',') + '\n');
+    }
+    return hash.digest('hex');
+  };
+  const key = inputKey();
+  try {
+    const old = deserialize(fs.readFileSync(cache));
+    if (old.key === key) return old.inputs;
+  } catch { /* Missing or incomplete cache. */ }
+  const inputs = compileAuditInputs();
+  if (key !== inputKey()) return inputs;
+  const temp = cache + '.' + randomUUID() + '.tmp';
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(temp, serialize({ key, inputs }));
+    fs.renameSync(temp, cache);
+  } catch {
+    try { fs.unlinkSync(temp); } catch { /* Nothing to remove. */ }
+  }
+  return inputs;
+}
+
+const { endpoints, segments, bridges } = loadAuditInputs();
+// 1) Perpendicular riverside roads chopped by the Han bridge mask
+let perpChopped = 0;
+for (let i = 0; i < segments.length; i += 4) {
+  const ax = segments[i], az = segments[i + 1], bx = segments[i + 2], bz = segments[i + 3];
+  const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
+  const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+  for (const b of HAN) {
+    const px = mx - b.x1, pz = mz - b.z1, s = px * b.ux + pz * b.uz;
+    if (s >= b.sw0 - 5 && s <= b.sw1 + 5 && Math.abs(px * b.nx + pz * b.nz) <= b.w * 0.5 + 80) {
+      if (Math.abs(ux * b.ux + uz * b.uz) <= 0.72 && hanMask(mx, mz, ux, uz)) perpChopped++;
+    }
+  }
+}
+assert.equal(perpChopped, 0, `Perpendicular riverside roads chopped by Han mask: ${perpChopped}`);
+
 const TIER_H = [6.5, 12.5, 18.5, 0.45];
 const gk = (i, j) => i * 100003 + j;
 const EG = 4, G = 25;
 const endGrid = new Map(), brGrid = new Map();
-const endpoints = [];
 const activeBridges = [];
-let perpChopped = 0, id = 0;
-for (const f of files) {
-  const { tx, tz, roads } = decodeRoads(ab(path.join(CH, f)));
-  for (let ri = 0; ri < roads.length; ri++) {
-    const { c, flags, pts: P } = roads[ri], n = P.length;
-    if (n < 4 || c > 5) continue;
-    if (c <= 3) for (let i = 0; i + 3 < n; i += 2) {
-      const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
-      const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
-      const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-      for (const b of HAN) {
-        const px = mx - b.x1, pz = mz - b.z1, s = px * b.ux + pz * b.uz;
-        if (s >= b.sw0 - 5 && s <= b.sw1 + 5 && Math.abs(px * b.nx + pz * b.nz) <= b.w * 0.5 + 80) {
-          if (Math.abs(ux * b.ux + uz * b.uz) <= 0.72 && hanMask(mx, mz, ux, uz)) perpChopped++;
-        }
-      }
-    }
-    id++;
-    endpoints.push(id, flags, P[0], P[1], id, flags, P[n - 2], P[n - 1]);
-    if (!(flags & RFLAG_BRIDGE)) continue;
-    const runs = splitOutsideHan(P);
-    if (!runs.length) continue;
-    assert.ok(flags & RFLAG_EXPLICIT, `Active bridge c_${tx}_${tz}#${ri} missing RFLAG_EXPLICIT`);
-    const tier = (flags & RFLAG_LAYER_MASK) >>> RFLAG_LAYER_SHIFT;
-    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, tot = 0;
-    for (let i = 0; i < n; i += 2) {
-      x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]);
-      if (i) tot += Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]);
-    }
-    const road = { id, tx, tz, flags, pts: P, tot, x0, z0, x1, z1, runs, tier, deckH: TIER_H[tier] };
-    activeBridges.push(road);
-    for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++)
-      for (let j = Math.floor(z0 / G); j <= Math.floor(z1 / G); j++) {
-        const key = gk(i, j);
-        let cell = brGrid.get(key);
-        if (!cell) brGrid.set(key, cell = []);
-        cell.push(road);
-      }
+for (const { id, tx, tz, ri, flags, pts: P } of bridges) {
+  const runs = splitOutsideHan(P);
+  if (!runs.length) continue;
+  assert.ok(flags & RFLAG_EXPLICIT, `Active bridge c_${tx}_${tz}#${ri} missing RFLAG_EXPLICIT`);
+  const tier = (flags & RFLAG_LAYER_MASK) >>> RFLAG_LAYER_SHIFT;
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, tot = 0;
+  for (let i = 0; i < P.length; i += 2) {
+    x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]);
+    if (i) tot += Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]);
   }
+  const road = { id, tx, tz, flags, pts: P, tot, x0, z0, x1, z1, runs, tier, deckH: TIER_H[tier] };
+  activeBridges.push(road);
+  for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++)
+    for (let j = Math.floor(z0 / G); j <= Math.floor(z1 / G); j++) {
+      const key = gk(i, j);
+      let cell = brGrid.get(key);
+      if (!cell) brGrid.set(key, cell = []);
+      cell.push(road);
+    }
 }
-assert.equal(perpChopped, 0, `Perpendicular riverside roads chopped by Han mask: ${perpChopped}`);
 
 // Only bridge endpoints are queried. Retain every road endpoint in cells
 // near those queries, including peers that are not themselves bridges.
@@ -306,7 +372,7 @@ for (const [tx, tz, label] of QA_CHUNKS) {
   const demBuf = loadT(0, 0);
   const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
   const buffer = ab(f);
-  assert.deepEqual(decodeRoads(buffer).roads, decodeChunk(buffer).roads, `${label} road projection`);
+  assert.deepEqual(decodeAuditRoads(buffer).roads, relevantRoads(decodeChunk(buffer).roads), `${label} road projection`);
   const result = chunk(tx, tz, { demBuf, extraDemBufs });
   assert.ok(result, `${label} missing chunk`);
 
