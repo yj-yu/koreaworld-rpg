@@ -141,60 +141,77 @@ function setOverviewTileMasked(tx, tz, masked) {
   idxAttr.needsUpdate = true;
 }
 
+function terrainVertCol(col, k, cv, slope, y, x, z, gi, gj, jitA, jitB, gc) {
+  const c = COVER_COL[cv] || COVER_COL[0];
+  const rock = cv == 1 ? Mmax(0, Mmin(1, (slope - .55) * 2.2 + (y - 450) / 300)) : 0;
+  const jit = cv == 3 ? 1 : jitA + rnd(gi, gj) * jitB;
+  gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2];
+  groundMottle(cv, x, z, gc);
+  for (let m = 0; m < 3; m++) col[k + m] = (gc[m] * (1 - rock) + .58 * rock) * jit;
+}
+
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.22 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: .02, envMapIntensity: .22 });
   installTerrainDetail(mat);
   const { nx, nz, x0, z0, cell, heights: H, cover: CV } = OV;
-  const pos = new Float32Array(nx * nz * 3);
-  const col = new Float32Array(nx * nz * 3);
-  const DEPRESS = 1.5;
-  const gc = [0, 0, 0];
-
+  const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), gc = [0, 0, 0];
   const wh = q => CV[q] === 3 && H[q] < 5.8 ? Mmin(H[q], 3.2) : H[q];
-  let k = 0;
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++, k++) {
-      const q = j * nx + i;
-      const y = wh(q);
-      pos[k * 3] = x0 + i * cell;
-      pos[k * 3 + 1] = y - DEPRESS;
-      pos[k * 3 + 2] = z0 + j * cell;
-      const cv = CV[q];
-      const c = COVER_COL[cv] || COVER_COL[0];
-      const sx = wh(j * nx + Mmin(i + 1, nx - 1)) - wh(j * nx + Mmax(i - 1, 0));
-      const sz = wh(Mmin(j + 1, nz - 1) * nx + i) - wh(Mmax(j - 1, 0) * nx + i);
-      const slope = Mhypot(sx, sz) / (2 * cell);
-      const rock = cv === 1 ? Mmax(0, Mmin(1, (slope - 0.55) * 2.2 + (y - 450) / 300)) : 0;
-      const jit = cv === 3 ? 1 : 0.94 + rnd(i, j) * 0.12;
-      gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2];
-      groundMottle(cv, x0 + i * cell, z0 + j * cell, gc);
-      for (let m = 0; m < 3; m++) col[k * 3 + m] = (gc[m] * (1 - rock) + 0.58 * rock) * jit;
-    }
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k += 3) {
+    const q = j * nx + i, y = wh(q), x = x0 + i * cell, z = z0 + j * cell;
+    pos[k] = x; pos[k + 1] = y - 1.5; pos[k + 2] = z;
+    const sx = wh(j * nx + Mmin(i + 1, nx - 1)) - wh(j * nx + Mmax(i - 1, 0));
+    const sz = wh(Mmin(j + 1, nz - 1) * nx + i) - wh(Mmax(j - 1, 0) * nx + i);
+    terrainVertCol(col, k, CV[q], Mhypot(sx, sz) / (2 * cell), y, x, z, i, j, .94, .12, gc);
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  let p = 0;
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-      idx[p++] = a; idx[p++] = c; idx[p++] = b;
-      idx[p++] = b; idx[p++] = c; idx[p++] = d;
-    }
+  for (let j = 0, p = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, c = a + nx;
+    idx.set([a, c, a + 1, a + 1, c, c + 1], p); p += 6;
   }
-  const baseIdx = idx.slice();
-  const idxAttr = new THREE.BufferAttribute(idx, 1);
-  const geo = new THREE.BufferGeometry();
+  const baseIdx = idx.slice(), idxAttr = new THREE.BufferAttribute(idx, 1), geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(idxAttr);
-  geo.computeVertexNormals();
+  geo.setIndex(idxAttr); geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'terrain-overview-skirt';
-  mesh.receiveShadow = false;
-  mesh.castShadow = false;
+  mesh.name = 'terrain-overview-skirt'; mesh.receiveShadow = mesh.castShadow = false;
   scene.add(mesh);
   _overviewRef = { idx, baseIdx, idxAttr, nx, nz, x0, z0, cell, masked: new Set() };
   return { mesh, mat };
+}
+
+async function buildTerrainTileMesh(demBuf, immediate) {
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf, 1);
+  const steps = Mround(TERRAIN_TILE_SIZE / cell), baseX = tx * TERRAIN_TILE_SIZE, baseZ = tz * TERRAIN_TILE_SIZE, gCell = G?.cell || 10;
+  const rng = (b, g0, gn) => [Mmax(0, Mround(((G ? g0 : b) - b) / cell)), Mmin(steps, Mround(((G ? g0 + (gn - 1) * gCell : b + TERRAIN_TILE_SIZE) - b) / cell))];
+  const [iMin, iMax] = rng(baseX, G?.x0, G?.nx), [jMin, jMax] = rng(baseZ, G?.z0, G?.nz);
+  if (iMax <= iMin || jMax <= jMin) return { tx, tz, empty: true };
+  const w = iMax - iMin, h = jMax - jMin, v3 = (w + 1) * (h + 1) * 3;
+  const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
+  const wh = q => CV[q] == 3 && H[q] < 5.8 ? Mmin(H[q], 3.2) : H[q];
+  const hc = (x, y) => wh(Mmax(0, Mmin(n - 1, y)) * n + Mmax(0, Mmin(n - 1, x)));
+  let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+  for (let j = jMin; j <= jMax; j++) {
+    const lj = j + halo, z = baseZ + j * cell, gj = Mround(z / cell);
+    for (let i = iMin; i <= iMax; i++, k += 3) {
+      const li = i + halo, x = baseX + i * cell, q = lj * n + li, y = wh(q);
+      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
+      x0 = Mmin(x0, x); x1 = Mmax(x1, x); y0 = Mmin(y0, y); y1 = Mmax(y1, y); z0 = Mmin(z0, z); z1 = Mmax(z1, z);
+      const ddx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), ddz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell), inv = 1 / Mhypot(-ddx, 1, -ddz);
+      norm[k] = -ddx * inv; norm[k + 1] = inv; norm[k + 2] = -ddz * inv;
+      terrainVertCol(col, k, CV[q], Mhypot(ddx, ddz), y, x, z, Mround(x / cell), gj, .92, .16, gc);
+    }
+    if (!immediate && !((j - jMin + 1) % 25)) await new Promise(r => setTimeout(r, 0));
+  }
+  const idx = new Uint16Array(w * h * 6);
+  for (let j = 0, p = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const a = j * (w + 1) + i, c = a + w + 1;
+    idx.set([a, c, a + 1, a + 1, c, c + 1], p); p += 6;
+  }
+  const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5;
+  let r2 = 0;
+  for (k = 0; k < pos.length; k += 3) r2 = Mmax(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
+  return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5] };
 }
 
 // ── 공유 프로시저럴 텍스처 & 야간 발광 맵 ───────────────────
@@ -205,69 +222,21 @@ function mkCanvasTex(sz, fn) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-const fillRects = (g, list) => { for (const [f, ...r] of list) { g.fillStyle = f; for (let i = 0; i < r.length; i += 4) g.fillRect(r[i], r[i + 1], r[i + 2], r[i + 3]); } };
-const gradRect = (g, a, b, c, d, stops, rects) => {
-  const gr = g.createLinearGradient(a, b, c, d);
-  for (const [k, v] of stops) gr.addColorStop(k, v);
-  g.fillStyle = gr;
-  for (const r of rects) g.fillRect(...r);
-};
-
-function windowTexture(nightGlow = false) {
-  return mkCanvasTex(256, g => {
-    if (nightGlow) {
-      g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
-      for (const [x, y, w, h] of [[49, 62, 74, 30], [133, 62, 74, 30], [49, 101, 74, 84], [133, 101, 74, 84]])
-        gradRect(g, 0, y, 0, y + h, [[0, '#fff2d2'], [1, '#e8c488']], [[x, y, w, h]]);
-    } else {
-      fillRects(g, [
-        ['#f3f2ef', 0, 0, 256, 256], ['#e5e3de', 0, 0, 256, 12, 0, 244, 256, 12],
-        ['rgba(28,32,38,.20)', 0, 12, 256, 5], ['rgba(255,255,255,.35)', 0, 242, 256, 3],
-        ['rgba(30,34,40,.14)', 0, 0, 3, 256, 253, 0, 3, 256], ['rgba(20,24,30,.28)', 39, 51, 178, 143],
-        ['#404850', 42, 54, 172, 138],
-      ]);
-      gradRect(g, 0, 60, 0, 186, [[0, '#5a738b'], [.45, '#3b4e62'], [1, '#263340']], [[48, 60, 160, 126]]);
-      fillRects(g, [
-        ['rgba(220,238,255,.16)', 48, 60, 160, 22], ['#2d343c', 125, 58, 6, 130, 46, 94, 164, 5],
-        ['rgba(255,255,255,.12)', 126, 58, 2, 130], ['#e7e5e0', 34, 192, 188, 11],
-        ['#bab7b0', 34, 201, 188, 3], ['rgba(20,24,30,.22)', 38, 204, 180, 9],
-      ]);
-    }
-  });
-}
-
-function glassTexture(nightGlow = false) {
-  return mkCanvasTex(128, g => {
-    if (nightGlow) fillRects(g, [['#000', 0, 0, 128, 128], ['#9ecbff', 8, 12, 112, 86]]);
-    else {
-      gradRect(g, 0, 0, 128, 128, [[0, '#c9dbe8'], [.5, '#8fa9bf'], [1, '#b4c8d8']], [[0, 0, 128, 128]]);
-      fillRects(g, [['rgba(255,255,255,.25)', 0, 0, 128, 10], ['#e8edf0', 0, 0, 3, 128, 125, 0, 3, 128], ['#6d7f8e', 0, 108, 128, 20], ['#dfe5ea', 0, 106, 128, 3]]);
-    }
-  });
-}
-
-function shopTexture(nightGlow = false) {
-  return mkCanvasTex(256, g => {
-    if (nightGlow) {
-      fillRects(g, [['#000', 0, 0, 256, 256], ['#d8d2c6', 26, 22, 146, 20]]);
-      // [BLDG-A61] 밤 상점 유리 발광: 예전 주황 → 갈색 세로 그라데이션 + 굵은 어두운 띠 2줄이 '밤 유리에 노을 하늘·수평선'처럼 보임(night_report 20컷)
-      //   → 위 천장 조명(따뜻한 흰색)에서 아래로 조금만 어두워지고, 진열대 선반 가는 선 3줄·아래 계산대 띠(옅게)·세로 진열대 기둥. 색(전구색/백색)은 셰이더가 가게마다
-      gradRect(g, 0, 84, 0, 230, [[0, '#fff6e4'], [.5, '#f4e2c2'], [1, '#cfb48e']], [[10, 84, 150, 146], [172, 84, 74, 146]]);
-      fillRects(g, [['rgba(40,32,24,.24)', 10, 132, 150, 3, 10, 160, 150, 3, 10, 188, 150, 3, 172, 146, 74, 3, 172, 178, 74, 3], ['rgba(40,32,24,.3)', 10, 206, 150, 24, 172, 206, 74, 24], ['rgba(40,32,24,.18)', 58, 120, 4, 86, 112, 120, 4, 86, 208, 120, 4, 86]]);
-    } else {
-      fillRects(g, [
-        ['#2b3036', 0, 0, 256, 256], ['#e8e6e2', 0, 4, 256, 60], ['#262b30', 0, 0, 256, 5, 0, 62, 256, 8],
-        ['rgba(0,0,0,.08)', 12, 12, 232, 42], ['rgba(255,255,255,.55)', 26, 24, 96, 7, 26, 36, 62, 4],
-        ['rgba(0,0,0,.22)', 198, 22, 32, 20], ['rgba(10,12,16,.48)', 0, 70, 256, 12],
-      ]);
-      gradRect(g, 0, 82, 0, 234, [[0, '#32404e'], [.48, '#1e2833'], [1, '#2b3640']], [[8, 82, 240, 152]]);
-      gradRect(g, 0, 82, 0, 150, [[0, 'rgba(255,224,174,.44)'], [1, 'rgba(255,224,174,0)']], [[8, 82, 240, 68]]);
-      fillRects(g, [
-        ['rgba(255,232,196,.18)', 22, 148, 124, 4, 22, 178, 124, 3],
-        ['rgba(205,228,248,.14)', 28, 82, 22, 150, 96, 82, 14, 150, 192, 82, 20, 150],
-        ['#22262b', 0, 70, 8, 166, 248, 70, 8, 166, 162, 70, 8, 166, 8, 198, 154, 4],
-        ['#b4bcc4', 176, 148, 4, 42], ['#4e4c49', 0, 234, 256, 22], ['rgba(0,0,0,.25)', 0, 234, 256, 3],
-      ]);
+function recipeTex(k) {
+  const [sz, ops] = SH.tex[k];
+  return mkCanvasTex(sz, g => {
+    for (const op of ops) {
+      if (op[0] === 'r') {
+        for (let a = 1; a < op.length; a++) {
+          const [f, ...r] = op[a]; g.fillStyle = f;
+          for (let i = 0; i < r.length; i += 4) g.fillRect(r[i], r[i + 1], r[i + 2], r[i + 3]);
+        }
+      } else {
+        const gr = g.createLinearGradient(op[1], op[2], op[3], op[4]);
+        for (const [s, v] of op[5]) gr.addColorStop(s, v);
+        g.fillStyle = gr;
+        for (const r of op[6]) g.fillRect(...r);
+      }
     }
   });
 }
@@ -275,199 +244,155 @@ function shopTexture(nightGlow = false) {
 function mkFoliageTex(seed, [br, bg, bb], fn) {
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
-  g.clearRect(0, 0, S, S);
-  g.lineCap = 'round';
+  g.clearRect(0, 0, S, S); g.lineCap = 'round';
   const prng = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   fn(g, prng);
   const img = g.getImageData(0, 0, S, S), d = img.data;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 16) { d[i] = br; d[i + 1] = bg; d[i + 2] = bb; }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
-// 512x512 procedural RGBA botanical broadleaf leaf-spray card (Zelkova / Ginkgo) with sky-peek gaps
 function foliageBroadleafTexture() {
   return mkFoliageTex(40217, [185, 202, 154], (g, prng) => {
-    const stems = [
-      [256, 488, 256, 130, 6.5],
-      [256, 405, 138, 255, 4.4], [256, 395, 378, 250, 4.4],
-      [256, 310, 118, 170, 3.6], [256, 305, 394, 165, 3.6],
-      [256, 225, 162, 102, 3.0], [256, 220, 352, 98, 3.0],
-      [188, 322, 102, 315, 2.8], [326, 316, 412, 308, 2.8],
-    ];
+    const stems = SH.tex.stems;
     g.strokeStyle = 'rgba(92,76,58,0.95)';
     for (const [x0, y0, x1, y1, w] of stems) {
-      g.lineWidth = w;
-      g.beginPath(); g.moveTo(x0, y0);
-      g.quadraticCurveTo((x0 + x1) * 0.5 + (prng() - 0.5) * 26, (y0 + y1) * 0.5 + (prng() - 0.5) * 18, x1, y1);
+      g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0);
+      g.quadraticCurveTo((x0 + x1) * .5 + (prng() - .5) * 26, (y0 + y1) * .5 + (prng() - .5) * 18, x1, y1);
       g.stroke();
     }
-    const drawLeaf = (cx, cy, ang, len, wid, tone) => {
+    const leaf = (cx, cy, ang, len, wid, tone) => {
       g.save(); g.translate(cx, cy); g.rotate(ang);
       const l0 = Mround(168 + tone * 76), l1 = Mround(186 + tone * 64), l2 = Mround(140 + tone * 58);
       const grd = g.createLinearGradient(0, 0, len, 0);
       grd.addColorStop(0, `rgb(${l0 - 28},${l1 - 24},${l2 - 22})`);
-      grd.addColorStop(0.6, `rgb(${l0},${l1},${l2})`);
+      grd.addColorStop(.6, `rgb(${l0},${l1},${l2})`);
       grd.addColorStop(1, `rgb(${Mmin(255, l0 + 18)},${Mmin(255, l1 + 14)},${Mmin(255, l2 + 8)})`);
-      g.fillStyle = grd;
-      g.beginPath(); g.moveTo(0, 0);
+      g.fillStyle = grd; g.beginPath(); g.moveTo(0, 0);
       for (const s of [-1, 1]) {
         for (let k = 1; k <= 4; k++) {
-          const i = s < 0 ? k : 5 - k, t = i / 4.5, env = Msin(t * MPI) * wid * s;
-          if (s < 0) { g.lineTo(len * (t - 0.05), env * 0.86); g.lineTo(len * t, env * 1.05); }
-          else { g.lineTo(len * t, env * 1.05); g.lineTo(len * (t - 0.05), env * 0.86); }
+          const i = s < 0 ? k : 5 - k, t = i / 4.5, e = Msin(t * MPI) * wid * s;
+          if (s < 0) { g.lineTo(len * (t - .05), e * .86); g.lineTo(len * t, e * 1.05); }
+          else { g.lineTo(len * t, e * 1.05); g.lineTo(len * (t - .05), e * .86); }
         }
         if (s < 0) g.lineTo(len, 0);
       }
       g.closePath(); g.fill();
       g.strokeStyle = 'rgba(235,245,215,0.28)'; g.lineWidth = 1.3;
-      g.beginPath(); g.moveTo(2, 0); g.lineTo(len * 0.86, 0); g.stroke();
+      g.beginPath(); g.moveTo(2, 0); g.lineTo(len * .86, 0); g.stroke();
       g.restore();
     };
-    for (let pass = 0; pass < 2; pass++) {
-      for (const [x0, y0, x1, y1] of stems) {
-        const dx = x1 - x0, dy = y1 - y0, baseAng = Math.atan2(dy, dx), count = pass ? 4 : 5;
-        for (let i = 0; i < count; i++) {
-          const t = 0.22 + (i / (count - 1)) * 0.78 + (prng() - 0.5) * 0.08;
-          const len = (pass ? 38 : 46) + prng() * 28;
-          drawLeaf(x0 + dx * t + (prng() - 0.5) * 28, y0 + dy * t + (prng() - 0.5) * 24, baseAng + (i & 1 ? -1 : 1) * (0.42 + prng() * 0.65), len, len * (0.34 + prng() * 0.14), pass ? 0.50 + prng() * 0.48 : 0.12 + prng() * 0.38);
-        }
-        if (pass) drawLeaf(x1, y1, baseAng + (prng() - 0.5) * 0.35, 40 + prng() * 20, 16 + prng() * 6, 0.72 + prng() * 0.26);
+    for (let p = 0; p < 2; p++) for (const [x0, y0, x1, y1] of stems) {
+      const dx = x1 - x0, dy = y1 - y0, ba = Math.atan2(dy, dx), n = p ? 4 : 5;
+      for (let i = 0; i < n; i++) {
+        const t = .22 + (i / (n - 1)) * .78 + (prng() - .5) * .08, len = (p ? 38 : 46) + prng() * 28;
+        leaf(x0 + dx * t + (prng() - .5) * 28, y0 + dy * t + (prng() - .5) * 24, ba + (i & 1 ? -1 : 1) * (.42 + prng() * .65), len, len * (.34 + prng() * .14), p ? .5 + prng() * .48 : .12 + prng() * .38);
       }
+      if (p) leaf(x1, y1, ba + (prng() - .5) * .35, 40 + prng() * 20, 16 + prng() * 6, .72 + prng() * .26);
     }
   });
 }
 
-// 512x512 procedural RGBA Korean Red Pine needle-tuft rosette card with airy spiky silhouettes
 function foliagePineTexture() {
   return mkFoliageTex(40239, [166, 192, 152], (g, prng) => {
-    const hubs = [
-      [256, 260], [170, 210], [344, 214], [148, 304], [362, 300],
-      [212, 146], [302, 148], [254, 344], [116, 248], [396, 248],
-      [256, 186], [194, 272], [320, 270], [182, 356], [332, 354], [256, 114],
-    ];
+    const hubs = SH.tex.hubs;
     g.strokeStyle = 'rgba(116,74,50,0.95)'; g.lineWidth = 4.2;
     for (let i = 1; i < hubs.length; i++) {
       g.beginPath(); g.moveTo(256, 268);
-      g.quadraticCurveTo(256 + (hubs[i][0] - 256) * 0.45, 268 + (hubs[i][1] - 268) * 0.55, hubs[i][0], hubs[i][1]);
+      g.quadraticCurveTo(256 + (hubs[i][0] - 256) * .45, 268 + (hubs[i][1] - 268) * .55, hubs[i][0], hubs[i][1]);
       g.stroke();
     }
-    for (let pass = 0; pass < 2; pass++) {
-      for (const [hx, hy] of hubs) {
-        const nNeedles = pass ? 16 : 18;
-        for (let i = 0; i < nNeedles; i++) {
-          const ang = (i / nNeedles) * MPI * 2 + prng() * 0.32, len = (pass ? 36 : 44) + prng() * 44;
-          const tone = pass ? 0.50 + prng() * 0.48 : 0.14 + prng() * 0.35;
-          g.strokeStyle = `rgb(${Mround(145 + tone * 82)},${Mround(174 + tone * 74)},${Mround(138 + tone * 64)})`;
-          g.lineWidth = (pass ? 2.1 : 3.0) + prng() * (pass ? 1.1 : 1.4);
-          const ma = ang + (prng() - 0.5) * 0.16;
-          g.beginPath(); g.moveTo(hx, hy);
-          g.quadraticCurveTo(hx + Mcos(ma) * len * 0.52, hy + Msin(ma) * len * 0.52, hx + Mcos(ang) * len, hy + Msin(ang) * len);
-          g.stroke();
-        }
+    for (let p = 0; p < 2; p++) for (const [hx, hy] of hubs) {
+      const n = p ? 16 : 18;
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * MPI * 2 + prng() * .32, len = (p ? 36 : 44) + prng() * 44, tone = p ? .5 + prng() * .48 : .14 + prng() * .35;
+        g.strokeStyle = `rgb(${Mround(145 + tone * 82)},${Mround(174 + tone * 74)},${Mround(138 + tone * 64)})`;
+        g.lineWidth = (p ? 2.1 : 3) + prng() * (p ? 1.1 : 1.4);
+        const ma = ang + (prng() - .5) * .16;
+        g.beginPath(); g.moveTo(hx, hy);
+        g.quadraticCurveTo(hx + Mcos(ma) * len * .52, hy + Msin(ma) * len * .52, hx + Mcos(ang) * len, hy + Msin(ang) * len);
+        g.stroke();
       }
     }
   });
 }
 
-// ── Poly Haven CC0 PBR 텍스처 비동기 로더 (실패 시 무에러 프로시저럴 폴백) ──
 function loadPbrTexture(relPath, { srgb = false, repeatX = 1, repeatY = 1, anisotropy = 8 } = {}) {
   return new Promise(resolve => {
     if (typeof Image === 'undefined') return resolve(null);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
+    const img = new Image(); img.crossOrigin = 'anonymous';
     let done = 0;
     const fin = tex => { if (!done) { done = 1; clearTimeout(t); resolve(tex); } };
     const t = setTimeout(() => fin(null), 4000);
     img.onload = () => {
       if (done) return;
       const tex = new THREE.Texture(img);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repeatX, repeatY);
-      tex.anisotropy = anisotropy;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeatX, repeatY); tex.anisotropy = anisotropy;
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-      tex.needsUpdate = true;
-      fin(tex);
+      tex.needsUpdate = true; fin(tex);
     };
     img.onerror = () => fin(null);
     img.src = assetUrl(relPath);
   });
 }
 
-// ── Parallax Interior Mapping Shader (onBeforeCompile, GLSL ES 3.00 spec-safe, 0 Extra Draw Calls) ──
-const _pxShared = { uTime: { value: 0 }, uNight: { value: 0.0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: { value: 0 }, uSnow: { value: 0 } };
+const _pxShared = { uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: { value: 0 }, uSnow: { value: 0 } };
 const clamp01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
 export const setParallaxNight = v => { _pxShared.uNight.value = clamp01(v); };
 export const setWeatherPbr = (w, s) => { _pxShared.uWet.value = clamp01(w); _pxShared.uSnow.value = clamp01(s); };
 
 let SH = null;
 export function setStreamerShaders(d) { SH = d; }
+if (!import.meta.env?.PROD) {
+  const g = typeof process < 'u' && process.getBuiltinModule;
+  if (g) try {
+    const f = g('node:fs'), p = g('node:path'), u = g('node:url');
+    SH = JSON.parse(f.readFileSync(p.resolve(p.dirname(u.fileURLToPath(import.meta.url)), '../public/data/streamer-shaders.json'), 'utf8'));
+  } catch {}
+}
 
 const patchFrag = (s, pairs) => {
-  for (const [k, v] of pairs) s = s.replace(`#include <${k}>`, `#include <${k}>\n${v}`);
+  for (const [k, v] of pairs || []) s = s.replace(`#include <${k}>`, `#include <${k}>\n${v}`);
   return s;
 };
-// [BLDG-A57] 창 점등 태그 블록(워커 lightV = (1 + seed·2 + office)·512 + 16, v 최대 약 32,784)을 정점 단계에서 uv에서 빼고 vT45로 따로 넘김:
-//   v가 크면 float32 간격(32,768에서 0.0039)이 가까운 화소 하나의 v 변화보다 커서 dFdx·dFdy가 0과 0.0039 사이를 오감 → 밉맵 단계가 2×2 화소마다 무작위
-//   → 유리·창·상가 띠에 검은·흰 점 얼룩(survey2 '유리창 검은 점 노이즈', 밤엔 켜진 창 위 검은 점 — seed 큰 건물만). 512의 배수를 빼므로 fract(v)·텍스처 반복은 그대로,
-//   t45Cell·tagged 판정에만 vT45를 다시 더함(셰이더 안 v 사용은 전부 배율 1 fract·fwidth·t45Cell — 같은 값, 정밀도만 좋아짐). 세 재질(유리·벽·상가 띠) 모두 emissiveMap이 있어 그 uv는 늘 뺌, roughnessMap은 PBR 받은 뒤에만
 const t45Uv = sh => {
-  sh.vertexShader = patchFrag(sh.vertexShader, [['common', 'varying float vT45;'], ['uv_vertex', '#ifdef USE_MAP\nvT45=floor(uv.y/512.)*512.;vMapUv.y-=vT45;vEmissiveMapUv.y-=vT45;\n#ifdef USE_ROUGHNESSMAP\nvRoughnessMapUv.y-=vT45;\n#endif\n#endif']]);
-  sh.fragmentShader = patchFrag(sh.fragmentShader, [['common', 'varying float vT45;']]).replaceAll('t45Cell(vMapUv)', 't45Cell(vMapUv+vec2(0.,vT45))').replace('vMapUv.y>=512.', 'vT45>=256.'); // [BLDG-A60] 블록 ≥ 1 판정은 256 기준: varying 보간이 512를 511.999로 내면 ≥ 512는 seed 0·비사무 건물 유리를 '태그 없음'(늘 켜짐)으로 오판
+  sh.vertexShader = patchFrag(sh.vertexShader, SH?.misc?.t45v);
+  sh.fragmentShader = patchFrag(sh.fragmentShader, [['common', 'varying float vT45;']]).replaceAll('t45Cell(vMapUv)', 't45Cell(vMapUv+vec2(0.,vT45))').replace('vMapUv.y>=512.', 'vT45>=256.');
 };
 const wvVert = (s, p, h = 'project_vertex') => patchFrag(s, [['common', `varying vec3 v${p}W,v${p}N;`], [h, `v${p}W=(modelMatrix*vec4(transformed,1.)).xyz;v${p}N=normalize(mat3(modelMatrix)*objectNormal);`]]);
-const GLSL_H2 = 'float trH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}';
-const GLSL_N2 = GLSL_H2 + 'float trN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);}';
 
 function applyParallaxInterior(material) {
-  const uRS = { value: new THREE.Vector2(0.5, 1) }, uRD = { value: 0.72 };
+  const uRS = { value: new THREE.Vector2(.5, 1) }, uRD = { value: .72 };
   material.customProgramCacheKey = () => 'seoul-parallax-glass-v2-t45';
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, _pxShared, { uRS, uRD });
-    shader.vertexShader = wvVert(shader.vertexShader, 'Px', 'begin_vertex');
-    if (SH?.px) shader.fragmentShader = patchFrag(shader.fragmentShader, SH.px);
-    t45Uv(shader); // [BLDG-A57]
+  material.onBeforeCompile = s => {
+    Object.assign(s.uniforms, _pxShared, { uRS, uRD });
+    s.vertexShader = wvVert(s.vertexShader, 'Px', 'begin_vertex');
+    s.fragmentShader = patchFrag(s.fragmentShader, SH?.px);
+    t45Uv(s);
   };
   material.needsUpdate = true;
   return material;
 }
 
-// ── R01 Poly Haven CC0 실사 디테일 팩 (한옥 먹기와 · 화강석 기단 · 보도 화강판석) ──
-// 기존 공유 재질(mats.wall / mats.road)에 onBeforeCompile 1회 주입 → 추가 Mesh · Draw Call 0.
-const R01_VERT_DECL = 'attribute float surfaceDetail;varying vec3 vR01W,vR01N;varying float vR01D;';
-const R01_VERT_BODY = '{vec4 r01p=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nr01p=instanceMatrix*r01p;\n#endif\nr01p=modelMatrix*r01p;vR01W=r01p.xyz;vR01N=normalize(mat3(modelMatrix)*objectNormal);vR01D=surfaceDetail;}';
-
-const r01InjectVertex = shader => { shader.vertexShader = patchFrag(shader.vertexShader, [['common', R01_VERT_DECL], ['project_vertex', R01_VERT_BODY]]); };
+const r01InjectVertex = s => { s.vertexShader = patchFrag(s.vertexShader, SH?.misc?.r01v); };
 
 function installFoliageDetail(mat) {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uNight = _pxShared.uNight;
-    shader.fragmentShader = patchFrag(shader.fragmentShader, [
-      ['common', 'uniform float uNight;'],
-      ['normal_fragment_begin', '#ifndef FLAT_SHADED\nnormal=normalize(vNormal);\n#endif'],
-      ['lights_fragment_end', 'reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.09,.13,.06)*(1.-uNight*.85);'],
-    ]);
-  };
+  mat.onBeforeCompile = s => { s.uniforms.uNight = _pxShared.uNight; s.fragmentShader = patchFrag(s.fragmentShader, SH?.misc?.fol); };
   mat.customProgramCacheKey = () => 'seoul-foliage-cards-v1';
 }
 
-const GLSL_WU = 'uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;\n#define WSN (mix(vec3(.93),uSkyTint,.22)*mix(1.,.42,uNight))';
-const TERRAIN_FRAG_COMMON = `#define S smoothstep\nuniform float uTime;\n${GLSL_WU}\n${GLSL_N2}float trF(vec2 p){return .55*trN(p)+.3*trN(p*2.13+7.1)+.15*trN(p*4.47+19.3);}float trH2(vec2 p){return trN(p*.55)*.55+trN(p*1.75)*.45;}float trWv(vec2 p,float t){mat2 R=mat2(.8,-.6,.6,.8);p*=.085;float w=.52*trN(p+vec2(t*.38,t*.24));p=R*p*2.1+17.3;w+=.27*trN(p+vec2(-t*.34,t*.24));p=R*p*2.1+17.3;return w+.14*trN(p+vec2(t*.38,-t*.28));}`;
-const TERRAIN_COLOR_BODY = 'vec3 tN=normalize(vTrN);float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tFd=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd),tMc=trF(vTrW.xz*.032),tMs=trF(vTrW.xz*.18+31.7),tMi=trN(vTrW.xz*1.45)*.62+trN(vTrW.xz*4.2+13.1)*.38,tLw=S(.37,.54,vColor.g);vec3 nG=mix(vec3(.048,.056,.028),vec3(.072,.13,.04),clamp(tMc*.82+tMs*.48,0.,1.));nG=mix(nG,vec3(.138,.2,.062),S(.36,.76,tMc*.64+tMs*.36+tLw*.34));nG=mix(nG,vec3(.118,.088,.046),S(.6,.86,tMs)*(1.-tLw*.7)*.52)*(.78+.42*tMi);vec3 tB=mix(mix(diffuseColor.rgb,nG,tG),diffuseColor.rgb*(.85+.15*tMc)*(.9+.2*tMi),tU);tB=mix(tB,diffuseColor.rgb*(.92+.14*tMc)*(.94+.12*tMi),tFd);float tRk=max(max((1.-S(.72,.9,tN.y+(tMc-.5)*.07))*(1.-tU),(1.-S(.58,.74,tN.y+(tMc-.5)*.05))*tU)*(1.-w0)*(1.-tFd),(1.-S(.86,.945,tN.y))*S(.58,.78,tMc)*tG*.65),tSt=.5+.5*sin(vTrW.y*1.15+trF(vTrW.xz*.09)*5.2),tCk=S(.04,.18,abs(trN(vTrW.xz*.28+vec2(vTrW.y*.14,-vTrW.y*.11))-.5)),trSn=uSnow*(1.-w0)*S(.45,.88,tN.y+(tMc-.5)*.14)*(1.-tRk*.85)*(.75+.25*tMs);vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.34*tCk),tRk);tL=mix(tL,mix(vec3(.038,.048,.034),vec3(.062,.072,.052),tMc)*(.82+.34*tMi),S(0.,.65,w0));tL=mix(tL*mix(1.,.78,uWet*(1.-w0)*(1.-.35*uNight)),WSN*(.94+.12*tMi),trSn);float wX=0.,wZ=0.,wD=0.,wM=S(.06,.72,tW);if(wM>.001){wD=exp(-length(cameraPosition-vTrW)*.0017);float h0=trWv(vTrW.xz,uTime),wh=h0*2.-.93;wX=(h0-trWv(vTrW.xz+vec2(.45,0.),uTime))*3.2*wD;wZ=(h0-trWv(vTrW.xz+vec2(0.,.45),uTime))*3.2*wD;float wF=.04+.96*pow(1.-clamp(dot(normalize(vec3(wX,1.,wZ)),normalize(cameraPosition-vTrW)),0.,1.),3.4);vec3 wC=mix(vec3(.008,.025,.046),mix(vec3(.0035,.015,.036),vec3(.009,.031,.068),clamp(.5+.45*wh,0.,1.)),S(.25,.92,tW));tL=mix(tL,mix(wC,uSkyTint*mix(.2,.06,uNight),min(wF*.72,.78)),wM);}diffuseColor.rgb=tL;';
-const TERRAIN_ROUGH_BODY = 'roughnessFactor=mix(mix(mix(clamp(mix(.94-.09*tMi,.79+.15*(1.-tCk),tRk),.76,.98),.28,uWet),.55,trSn),.15,wM);';
-const TERRAIN_NORM_BODY = '{vec3 d=vTrW-cameraPosition;float d2=dot(d,d);if(wM>.001){float sp=(trN(vTrW.xz*.55+vec2(uTime*.9,-uTime*.65))-.5)*.15*wD;normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(vec3(wX+sp,1.,wZ-sp)),0.)).xyz),wM));}else if(d2<102400.){float f=1.-S(25600.,102400.,d2),h0=trH2(vTrW.xz),ba=mix(mix(.18,.32,tG),.68,tRk)*f;normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(tN+vec3((h0-trH2(vTrW.xz+vec2(.35,0.)))*ba,0.,(h0-trH2(vTrW.xz+vec2(0.,.35)))*ba)),0.)).xyz),f*.75));}}';
-
 const patchTerrain = (shader, c = '', col = '', rgh = '', nrm = '') => {
+  const T = SH?.terrain || ['', '', '', ''];
   Object.assign(shader.uniforms ||= {}, _pxShared);
   shader.vertexShader = wvVert(shader.vertexShader, 'Tr');
   shader.fragmentShader = patchFrag(shader.fragmentShader, [
-    ['common', `varying vec3 vTrW,vTrN;\n${TERRAIN_FRAG_COMMON}${c}`],
-    ['color_fragment', TERRAIN_COLOR_BODY + col],
-    ['roughnessmap_fragment', TERRAIN_ROUGH_BODY + rgh],
-    ['normal_fragment_maps', TERRAIN_NORM_BODY + nrm],
+    ['common', T[0] + c],
+    ['color_fragment', T[1] + col],
+    ['roughnessmap_fragment', T[2] + rgh],
+    ['normal_fragment_maps', T[3] + nrm],
     ['emissivemap_fragment', 'totalEmissiveRadiance*=1.-wM*.94;'],
   ]);
 };
@@ -477,57 +402,53 @@ export function installTerrainDetail(mat) {
   mat.customProgramCacheKey = () => 'seoul-natural-terrain-v2';
 }
 
-// [BLDG-A59] 켜진 창 발광(data/streamer-shaders.json wall emissivemap_fragment) 실내감: survey2 야간 '창 불빛이 단색 주황 판'(10컷) → 창 칸 안 좌표 wFu·창별 해시 w1·w2로만
-//   천장 조명 그라데이션(.72 + .5·높이, 평균 ≈ 1) · 아래 약 25% 가구·창턱 그늘(0.72배) · 창 반쯤 블라인드(해시 깊이 0~55%만 위에서, 0.4~0.6배). `estimated` 연출
 function installWallDetail(mat, u) {
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, u, _pxShared);
-    r01InjectVertex(shader);
-    if (SH?.wall) shader.fragmentShader = patchFrag(shader.fragmentShader, SH.wall);
-    t45Uv(shader); // [BLDG-A57]
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u, _pxShared);
+    r01InjectVertex(s);
+    if (SH?.wall) s.fragmentShader = patchFrag(s.fragmentShader, SH.wall);
+    t45Uv(s);
   };
   mat.customProgramCacheKey = () => 'r01-wall-detail-v4-t45';
 }
 
 function installShopDetail(mat) {
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, _pxShared);
-    shader.vertexShader = wvVert(shader.vertexShader, 'Sh');
-    if (SH?.shop) shader.fragmentShader = patchFrag(shader.fragmentShader, SH.shop);
-    t45Uv(shader); // [BLDG-A57]
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, _pxShared);
+    s.vertexShader = wvVert(s.vertexShader, 'Sh');
+    if (SH?.shop) s.fragmentShader = patchFrag(s.fragmentShader, SH.shop);
+    t45Uv(s);
   };
-  mat.customProgramCacheKey = () => 'seoul-shop-detail-v2-t62'; // [T62②] 간판대(shF) 야간 발광 = 간판 정점색(밝기 정규화, 75%) — 흰 판 대신 제 색. 무채색 간판은 종전과 거의 같음
+  mat.customProgramCacheKey = () => 'seoul-shop-detail-v2-t62';
 }
 
 export function installGroundDetail(mat) {
   const prevHook = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
-  mat.onBeforeCompile = (shader, renderer) => {
-    if (prevHook) prevHook.call(mat, shader, renderer);
-    shader.vertexShader = patchFrag(shader.vertexShader, [['common', 'varying vec2 vGdW;'], ['project_vertex', 'vGdW=(modelMatrix*vec4(transformed,1.)).xz;']]);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vGdW;${GLSL_N2.replaceAll('tr', 'gd')}float gdFade(float fw,float s){return 1.-smoothstep(s*.12,s*.45,fw);}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 gdC=diffuseColor.rgb;float gdMx=max(gdC.r,max(gdC.g,gdC.b)),gdU=1.-smoothstep(.145,.165,(gdMx-min(gdC.r,min(gdC.g,gdC.b)))/max(gdMx,1e-3)),gdP=0.;if(gdU>.01){vec2 p=vGdW;float fw=length(fwidth(p)),k=mix(1.,.86+.24*gdN(p/6.),gdFade(fw,6.));gdP=smoothstep(.66,.72,gdN(p/1.4+17.))*gdFade(fw,1.4);float cr=abs(gdN(p/2.6+5.3+(gdN(p*1.3)-.5)*.35)-.5),crW=.03/max(fw,1e-4);k*=(1.-.13*gdP)*(1.-.28*(1.-smoothstep(crW*.5,crW*.5+1.,cr/max(length(vec2(dFdx(cr),dFdy(cr))),1e-5)))*min(crW,1.)*step(.6,gdN(p/15.+2.)))*mix(1.,.95+.1*gdH(floor(p*5.)),gdFade(fw,.2));diffuseColor.rgb*=mix(1.,k,gdU);}')
-      .replace('#include <normal_fragment_begin>', 'roughnessFactor=mix(roughnessFactor,.78,gdP*gdU);\n#include <normal_fragment_begin>'); // [QA-1] R07 지형 거칠기 뒤에 적용
+  mat.onBeforeCompile = (s, r) => {
+    if (prevHook) prevHook.call(mat, s, r);
+    const G = SH?.ground || ['', '', ''];
+    s.vertexShader = patchFrag(s.vertexShader, [['common', 'varying vec2 vGdW;'], ['project_vertex', 'vGdW=(modelMatrix*vec4(transformed,1.)).xz;']]);
+    s.fragmentShader = patchFrag(s.fragmentShader, [['common', G[0]], ['color_fragment', G[1]]])
+      .replace('#include <normal_fragment_begin>', G[2] + '\n#include <normal_fragment_begin>');
   };
   mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) + '+' : '') + 'sentinel14c-ground-detail-v1';
 }
 
 function installRoadDetail(mat, u, plazaOrigin = null) {
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, u, _pxShared);
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u, _pxShared);
     if (plazaOrigin) {
-      shader.uniforms.uPlazaOrigin = { value: plazaOrigin };
-      patchTerrain(shader, ...(SH?.plaza || []));
+      s.uniforms.uPlazaOrigin = { value: plazaOrigin };
+      patchTerrain(s, ...(SH?.plaza || []));
       return;
     }
-    r01InjectVertex(shader);
-    shader.vertexShader = patchFrag(shader.vertexShader, [['common', 'varying vec2 vRdUv;'], ['project_vertex', 'vRdUv=uv;']]);
-    if (SH?.road) shader.fragmentShader = patchFrag(shader.fragmentShader, SH.road);
+    r01InjectVertex(s);
+    s.vertexShader = patchFrag(s.vertexShader, [['common', 'varying vec2 vRdUv;'], ['project_vertex', 'vRdUv=uv;']]);
+    if (SH?.road) s.fragmentShader = patchFrag(s.fragmentShader, SH.road);
   };
   mat.customProgramCacheKey = () => plazaOrigin ? 'seoul-station-plaza' : 'push10-road-detail-v2';
 }
 
-// clone()(zero-hitch Cutaway 예열 등)에도 동일 셰이더 훅이 따라가도록 인스턴스 clone 보강
 function r01KeepHookOnClone(mat) {
   mat.clone = function () {
     const c = Object.getPrototypeOf(this).clone.call(this);
@@ -539,11 +460,8 @@ function r01KeepHookOnClone(mat) {
 
 function makeGeo(pack) {
   const g = new THREE.BufferGeometry();
-  if (pack.pos) g.setAttribute('position', new THREE.BufferAttribute(pack.pos, 3));
-  if (pack.detail) g.setAttribute('surfaceDetail', new THREE.BufferAttribute(pack.detail, 1));
-  if (pack.norm) g.setAttribute('normal', new THREE.BufferAttribute(pack.norm, 3));
-  if (pack.col) g.setAttribute('color', new THREE.BufferAttribute(pack.col, 3));
-  if (pack.uv) g.setAttribute('uv', new THREE.BufferAttribute(pack.uv, 2));
+  for (const [k, a, n] of [['pos', 'position', 3], ['detail', 'surfaceDetail', 1], ['norm', 'normal', 3], ['col', 'color', 3], ['uv', 'uv', 2]])
+    if (pack[k]) g.setAttribute(a, new THREE.BufferAttribute(pack[k], n));
   g.setIndex(new THREE.BufferAttribute(pack.idx, 1));
   if (pack.bs) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(pack.bs[0], pack.bs[1], pack.bs[2]), pack.bs[3]);
   else g.computeBoundingSphere();
@@ -953,9 +871,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // 공유 재질 (Poly Haven CC0 PBR 노멀/거칠기 + 프로시저럴 야간창문 · S-Map 투명화 일괄 제어, 0 추가 Draw Calls)
   const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), v2 = n => new THREE.Vector2(n, n);
   const mats = {
-    wall: std({ map: windowTexture(false), emissiveMap: windowTexture(true), emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0, roughness: 0.90, metalness: 0.03, normalScale: v2(0.55), envMapIntensity: 0.78 }),
-    glass: applyParallaxInterior(std({ map: glassTexture(false), emissiveMap: glassTexture(true), emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06, roughness: 0.18, metalness: 0.28, normalScale: v2(0.28), envMapIntensity: 1.25 })),
-    shop: std({ map: shopTexture(false), emissiveMap: shopTexture(true), emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05, roughness: 0.65, metalness: 0.12, normalScale: v2(0.55), envMapIntensity: 1.05 }),
+    wall: std({ map: recipeTex('w0'), emissiveMap: recipeTex('w1'), emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0, roughness: 0.90, metalness: 0.03, normalScale: v2(0.55), envMapIntensity: 0.78 }),
+    glass: applyParallaxInterior(std({ map: recipeTex('g0'), emissiveMap: recipeTex('g1'), emissive: new THREE.Color(0x6da8e6), emissiveIntensity: 0.06, roughness: 0.18, metalness: 0.28, normalScale: v2(0.28), envMapIntensity: 1.25 })),
+    shop: std({ map: recipeTex('s0'), emissiveMap: recipeTex('s1'), emissive: new THREE.Color(0xffdfa8), emissiveIntensity: 0.05, roughness: 0.65, metalness: 0.12, normalScale: v2(0.55), envMapIntensity: 1.05 }),
     road: std({ roughness: 0.94, metalness: 0.02, normalScale: v2(0.6), envMapIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     tree0: std({ color: 0xffffff, map: pineFoliageTex, alphaTest: 0.42, side: THREE.DoubleSide, transparent: false, roughness: 0.80, metalness: 0.0, envMapIntensity: 0.35 }),
     tree1: std({ color: 0xffffff, map: leafFoliageTex, alphaTest: 0.42, side: THREE.DoubleSide, transparent: false, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.35 }),
@@ -1023,9 +941,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return g;
   };
   const treeGeos = {
-    pineC: withVcol(new THREE.ConeGeometry(0.28, 0.62, 7, 1).translate(0, 0.69, 0), 0.14, 0.28, 0.12),
+    pineC: withVcol(new THREE.CylinderGeometry(0, 0.28, 0.62, 7, 1).translate(0, 0.69, 0), 0.14, 0.28, 0.12),
     pineT: withVcol(new THREE.CylinderGeometry(0.03, 0.055, 0.55, 5).translate(0, 0.22, 0), 0.28, 0.18, 0.13),
-    zelkC: withVcol(new THREE.IcosahedronGeometry(0.38, 1).translate(0, 0.72, 0), 0.18, 0.34, 0.13),
+    zelkC: withVcol(new THREE.SphereGeometry(0.38, 6, 4).translate(0, 0.72, 0), 0.18, 0.34, 0.13),
     zelkT: withVcol(new THREE.CylinderGeometry(0.03, 0.06, 0.55, 5).translate(0, 0.22, 0), 0.26, 0.22, 0.18),
   };
   treeGeos.ginkC = treeGeos.zelkC;
@@ -1108,7 +1026,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }));
     w.addEventListener('message', e => {
       const msg = e.data;
-      if (msg.type === 'built' || msg.type === 'builtTerrain' || msg.type === 'error') {
+      if (msg.type === 'built' || msg.type === 'error') {
         slot.busy = Mmax(0, slot.busy - 1);
         const job = pendingJobs.get(msg.id);
         if (job) {
@@ -1715,12 +1633,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   async function runTerrainJob(item, immediate = false, token = item.token) {
     const { key, tx, tz } = item;
     try {
-      await workersReady;
       const demRaw = await fetchTerrainRaw(tx, tz, !immediate);
       if (!demRaw) { clearTerrainFlight(key, token); return; }
       if (!immediate && !isTerrainFlightCurrent(key, token)) return;
-      const copy = demRaw.slice(0);
-      const built = await runWorker({ type: 'buildTerrain', key, demBuf: copy }, [copy]);
+      const built = await buildTerrainTileMesh(demRaw, immediate);
       if (!immediate && !isTerrainFlightCurrent(key, token)) return;
       if (!immediate && hasPos && farUnpinned(cMid(tx, TERRAIN_TILE_SIZE), cMid(tz, TERRAIN_TILE_SIZE), lodCfg.evictR + 500)) {
         clearTerrainFlight(key, token);

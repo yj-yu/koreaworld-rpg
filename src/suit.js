@@ -30,8 +30,16 @@ function mergeDispose(geos, mat, castShadow = true) {
   return m;
 }
 
+export function capsuleGeo(r, len, cs = 4, rs = 10) {
+  const g = new THREE.SphereGeometry(r, rs, cs * 2 + 1), p = g.attributes.position, h = len * 0.5;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (p.getY(i) > 0 ? h : -h));
+  p.needsUpdate = true;
+  return g;
+}
+
 export function makeSuit() {
   const g = new THREE.Group();
+
   const armorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.72 });
   const glowMat = new THREE.MeshStandardMaterial({ color: 0x5ff3ff, emissive: 0x38e8ff, emissiveIntensity: 2.2 });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0x9ff8ff, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -40,7 +48,7 @@ export function makeSuit() {
 
   // 몸통 · 머리 · 어깨 · 제트팩 -> 단일 vertex-colored 메쉬 (Draw Call 대폭 절감)
   const bodyGeos = [
-    bakeColorGeo(new THREE.CapsuleGeometry(0.27, 0.48, 4, 12), NAVY, 0, 1.15, 0),
+    bakeColorGeo(capsuleGeo(0.27, 0.48, 4, 12), NAVY, 0, 1.15, 0),
     bakeColorGeo(new THREE.CylinderGeometry(0.25, 0.2, 0.34, 6), SILVER, 0, 1.3, 0.06, 1, 1, 0.75),
     bakeColorGeo(new THREE.TorusGeometry(0.26, 0.04, 6, 16), DARK, 0, 0.92, 0, 1, 1, 1, Math.PI / 2),
     bakeColorGeo(new THREE.SphereGeometry(0.19, 18, 14), NAVY, 0, 1.7, 0),
@@ -68,7 +76,7 @@ export function makeSuit() {
 
   // 제트팩 불꽃 + 포인트 라이트
   const flames = [];
-  const flameGeo = new THREE.ConeGeometry(0.08, 1, 10, 1, true);
+  const flameGeo = new THREE.CylinderGeometry(0, 0.08, 1, 10, 1, true);
   flameGeo.rotateX(Math.PI);
   flameGeo.translate(0, -0.5, 0);
   for (const s of [-1, 1]) {
@@ -85,7 +93,7 @@ export function makeSuit() {
   const limb = (len, rad, guard) => {
     const p = new THREE.Group();
     const lg = [
-      bakeColorGeo(new THREE.CapsuleGeometry(rad, len, 3, 10), NAVY, 0, -len / 2 - rad, 0),
+      bakeColorGeo(capsuleGeo(rad, len, 3, 10), NAVY, 0, -len / 2 - rad, 0),
       bakeColorGeo(new THREE.CylinderGeometry(rad * 1.25, rad * 1.1, len * 0.45, 10), SILVER, 0, -len * 0.75, 0),
     ];
     if (guard) lg.push(bakeColorGeo(new THREE.BoxGeometry(rad * 2.4, 0.1, rad * 3.2), DARK, 0, -len - rad * 2 + 0.03, 0.04));

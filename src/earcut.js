@@ -3,41 +3,33 @@
 // https://github.com/mapbox/earcut/tree/v3.0.2 (ISC License)
 // [T41] 구멍 처리 함수(eliminateHoles·eliminateHole·findHoleBridge·sectorContainsSector·compareXYSlope·getLeftmost) 제거 — 워커는 earcut(P, null, 2)만 호출
 
-const { min, max } = Math;
+const { min, max, sign } = Math;
 
 export default function earcut(data) {
     let outerNode = linkedList(data);
     const triangles = [];
-    if (!outerNode || outerNode.n === outerNode.p) return triangles;
-    earcutLinked(outerNode, triangles, 0);
+    if (outerNode && outerNode.n !== outerNode.p) earcutLinked(outerNode, triangles, 0);
     return triangles;
 }
 
 function linkedList(data) {
-    let last;
-    if (signedArea(data, 0, data.length, 2) > 0) {
-        for (let i = 0; i < data.length; i += 2) last = insertNode(i / 2, data[i], data[i + 1], last);
-    } else {
-        for (let i = data.length - 2; i >= 0; i -= 2) last = insertNode(i / 2, data[i], data[i + 1], last);
-    }
-    if (last && equals(last, last.n)) {
-        removeNode(last);
-        last = last.n;
-    }
+    let last, n = data.length, s = 0;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) s += (data[j] - data[i]) * (data[i + 1] + data[j + 1]);
+    for (let i = s > 0 ? 0 : n - 2; s > 0 ? i < n : i >= 0; i += s > 0 ? 2 : -2) last = insertNode(i / 2, data[i], data[i + 1], last);
+    if (last && equals(last, last.n)) { removeNode(last); last = last.n; }
     return last;
 }
 
-function filterPoints(start, end) {
+function filterPoints(start, end = start) {
     if (!start) return start;
-    if (!end) end = start;
     let p = start, again;
     do {
-        again = false;
-        if (equals(p, p.n) || area(p.p, p, p.n) === 0) {
+        again = 0;
+        if (equals(p, p.n) || !area(p.p, p, p.n)) {
             removeNode(p);
             p = end = p.p;
             if (p === p.n) break;
-            again = true;
+            again = 1;
         } else p = p.n;
     } while (again || p !== end);
     return end;
@@ -57,9 +49,8 @@ function earcutLinked(ear, triangles, pass) {
         ear = next;
         if (ear === stop) {
             if (!pass) earcutLinked(filterPoints(ear), triangles, 1);
-            else if (pass === 1) earcutLinked(cureLocalIntersections(filterPoints(ear), triangles), triangles, 2);
-            else { // [BLDG-A38b] pass 2: 원본 splitEarcut(대각선 분할) 대신 — 남은 고리가 바른 방향(귀와 같은 감김, 부채꼴 넓이 합 < 0)이면 부채꼴로 채워 삼각형이 사라지지 않게, 뒤집힌 고리(앞 단계 cure 삼각형이 이미 덮은 접힌 자투리)는 원본처럼 버림
-                // 근거: 서울 전 청크(near·mid)에서 pass 2 도달 348회 = 전부 3~4점 뒤집힌 고리(부채꼴로 채우면 350개 전부 기존 삼각형과 겹침), 원본 분할 성공 0회 → 지금 데이터 출력 동일(해시 6,117)
+            else if (pass < 2) earcutLinked(cureLocalIntersections(filterPoints(ear), triangles), triangles, 2);
+            else {
                 let A = 0, p = ear;
                 do A += area(ear, p, p.n), p = p.n; while (p !== ear);
                 if (A < 0) for (p = ear.n; p.n !== ear; p = p.n) triangles.push(ear.i, p.i, p.n.i);
@@ -69,22 +60,14 @@ function earcutLinked(ear, triangles, pass) {
     }
 }
 
-function isEar(ear) {
-    const a = ear.p, b = ear, c = ear.n;
-    if (area(a, b, c) >= 0) return false;
-    const ax = a.x, bx = b.x, cx = c.x, ay = a.y, by = b.y, cy = c.y;
-    const x0 = min(ax, bx, cx), y0 = min(ay, by, cy), x1 = max(ax, bx, cx), y1 = max(ay, by, cy);
-    let p = c.n;
-    while (p !== a) {
-        if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 &&
-            !(ax === p.x && ay === p.y) &&
-            (cx - p.x) * (ay - p.y) >= (ax - p.x) * (cy - p.y) &&
-            (ax - p.x) * (by - p.y) >= (bx - p.x) * (ay - p.y) &&
-            (bx - p.x) * (cy - p.y) >= (cx - p.x) * (by - p.y) &&
-            area(p.p, p, p.n) >= 0) return false;
-        p = p.n;
-    }
-    return true;
+function isEar(b) {
+    const a = b.p, c = b.n;
+    if (area(a, b, c) >= 0) return 0;
+    const x0 = min(a.x, b.x, c.x), y0 = min(a.y, b.y, c.y), x1 = max(a.x, b.x, c.x), y1 = max(a.y, b.y, c.y);
+    for (let p = c.n; p !== a; p = p.n)
+        if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && !equals(a, p) &&
+            area(c, p, a) >= 0 && area(a, p, b) >= 0 && area(b, p, c) >= 0 && area(p.p, p, p.n) >= 0) return 0;
+    return 1;
 }
 
 function cureLocalIntersections(start, triangles) {
@@ -104,14 +87,14 @@ function cureLocalIntersections(start, triangles) {
 
 const area = (p, q, r) => (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
 const equals = (a, b) => a.x === b.x && a.y === b.y;
-const sign = n => n > 0 ? 1 : n < 0 ? -1 : 0;
 const onSegment = (p, q, r) => q.x <= max(p.x, r.x) && q.x >= min(p.x, r.x) && q.y <= max(p.y, r.y) && q.y >= min(p.y, r.y);
 
 function intersects(p1, q1, p2, q2) {
-    const o1 = sign(area(p1, q1, p2)), o2 = sign(area(p1, q1, q2)), o3 = sign(area(p2, q2, p1)), o4 = sign(area(p2, q2, q1));
-    return (o1 !== o2 && o3 !== o4) ||
-        (!o1 && onSegment(p1, p2, q1)) || (!o2 && onSegment(p1, q2, q1)) ||
-        (!o3 && onSegment(p2, p1, q2)) || (!o4 && onSegment(p2, q1, q2));
+    const o = (a, b, c) => sign(area(a, b, c)),
+        o1 = o(p1, q1, p2), o2 = o(p1, q1, q2), o3 = o(p2, q2, p1), o4 = o(p2, q2, q1);
+    return o1 !== o2 && o3 !== o4 ||
+        !o1 && onSegment(p1, p2, q1) || !o2 && onSegment(p1, q2, q1) ||
+        !o3 && onSegment(p2, p1, q2) || !o4 && onSegment(p2, q1, q2);
 }
 
 const locallyInside = (a, b) => area(a.p, a, a.n) < 0 ?
@@ -119,14 +102,13 @@ const locallyInside = (a, b) => area(a.p, a, a.n) < 0 ?
     area(a, b, a.p) < 0 || area(a, a.n, b) < 0;
 
 function insertNode(i, x, y, last) {
-    const p = createNode(i, x, y);
+    const p = { i, x, y };
     if (!last) p.p = p.n = p;
     else { p.n = last.n; p.p = last; last.n.p = p; last.n = p; }
     return p;
 }
 
 const removeNode = p => { p.n.p = p.p; p.p.n = p.n; };
-const createNode = (i, x, y) => ({ i, x, y, p: null, n: null });
 
 // return a percentage difference between the polygon area and its triangulation area;
 // used to verify correctness of triangulation
