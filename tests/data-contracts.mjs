@@ -151,7 +151,10 @@ assert.ok(rows(seoulStreams, s => text(s.id) && text(s.name) && tuple(s.c, 2) &&
 const seoulMarkets = json('seoul-markets.json');
 assert.ok(rows(seoulMarkets, m => text(m.id) && text(m.name) && tuple(m.c, 2) && [m.a, m.m, m.s].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
 const seoulCommunity = json('seoul-community-props.json');
-assert.ok(rows(seoulCommunity, s => text(s.id) && text(s.name) && tuple(s.c, 2) && [s.f, s.w, s.p, s.d, s.b, s.t].every(points => Array.isArray(points) && points.every(point => tuple(point, 3))) && [s.f, s.w, s.p, s.d, s.b, s.t].some(points => points.length > 0)));
+const communityKeys = ['f', 'w', 'p', 'd', 'b', 't', 'g', 's', 'a', 'r', 'h', 'u', 'l', 'o', 'e', 'n'];
+assert.ok(rows(seoulCommunity, s => text(s.id) && text(s.name) && tuple(s.c, 2) &&
+  communityKeys.every(k => Array.isArray(s[k]) && s[k].every(point => tuple(point, 3) || tuple(point, 4))) &&
+  communityKeys.some(k => s[k].length > 0)));
 
 const subway = json('subway-stations.json');
 assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));
@@ -213,7 +216,8 @@ assert.equal(rooftopMeta.version, 1);
 assert.ok(rows(rooftopMeta.files, text) && rows(rooftopMeta.fac, f => tuple(f, 5)) &&
   rows(rooftopMeta.swY, Number.isFinite) && rows(rooftopMeta.gr, g => tuple(g, 2)) &&
   rows(rooftopMeta.shade, s => tuple(s, 2)) && record(rooftopMeta.obstacles, list => rows(list, o => tuple(o, 5))) &&
-  rows(rooftopMeta.kit, k => Array.isArray(k) && k.length === 14) && record(rooftopMeta.offs, a => rows(a, Number.isFinite)) && text(rooftopMeta.frag));
+  rows(rooftopMeta.kit, k => Array.isArray(k) && k.length === 14) && record(rooftopMeta.offs, a => rows(a, Number.isFinite)) &&
+  rows(rooftopMeta.ck, text) && rows(rooftopMeta.cr, Number.isFinite) && text(rooftopMeta.frag));
 
 const streamerShaders = json('streamer-shaders.json');
 const shaderPair = p => Array.isArray(p) && p.length === 2 && text(p[0]) && text(p[1]);
