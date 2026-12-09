@@ -1,4 +1,5 @@
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { createRealChunkReader } from './helpers/real-chunks.mjs';
+import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 // R04 보도 거리 소품 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, 교차로 코너 배치, 시설 이격, Draw Call 3, dispose
 // 사용: node tests/sidewalk-props.mjs
 import assert from 'node:assert/strict';
@@ -145,36 +146,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const stations = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations;
   const { lat, lon, kx, kz } = manifest.origin;
-  let built;
-  globalThis.self = { postMessage: message => { built = message; } };
-  await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
-  const cache = new Map();
-  const chunk = (tx, tz) => {
-    const k = `${tx}_${tz}`;
-    if (!cache.has(k)) {
-      const f = `public/chunks/c_${k}.bin`;
-      if (!fs.existsSync(f)) cache.set(k, null);
-      else {
-        const b = fs.readFileSync(f);
-        self.onmessage({ data: { type: 'build', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), lod: 'near' } });
-        assert.equal(built.type, 'built', built.message);
-        for (const way of built.roadSegs) for (const surface of way.sidewalkSurfaces || []) {
-          assert.equal(surface.buffer, built.road.pos.buffer, 'sidewalk uses the transferred road position buffer');
-        }
-        cache.set(k, { roads: built.roadSegs, coll: built.coll });
-      }
-    }
-    return cache.get(k);
-  };
-  const pip = (x, z, f) => {
-    let c = false;
-    for (let i = 0, n = f.length / 2, j = n - 1; i < n; j = i++) {
-      const xi = f[i * 2], zi = f[i * 2 + 1], xj = f[j * 2], zj = f[j * 2 + 1];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  };
+  const chunk = await createRealChunkReader();
   const totals = Object.fromEntries(KINDS.map(k => [k, 0]));
   let stationsWithProps = 0;
   for (const st of stations) {
@@ -185,14 +157,14 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
       const c = chunk(tx0 + dx, tz0 + dz);
       if (c) { ways.push(...c.roads); blds.push(...c.coll); }
     }
-    const inBld = (px, pz) => blds.some(b => px > b.x0 - 0.3 && px < b.x1 + 0.3 && pz > b.z0 - 0.3 && pz < b.z1 + 0.3 && pip(px, pz, b.pts));
+    const inBld = buildingQuery(blds);
     const got = placeSidewalkProps({ roads: ways, cx: x, cz: z, R: 200, heightAt: () => 0, coverAt: () => 0, isBlocked: inBld, hubs: [{ x, z }] });
-    const rs = segsOf(ways);
+    const inRoad = roadQuery(segsOf(ways), segD);
     let bad = 0, n = 0;
     for (const k of KINDS) for (const p of got[k]) {
       n++;
       for (const [fx, fz] of footprint(k, p)) {
-        if (rs.some(s => segD(fx, fz, s)[0] < s.w / 2)) bad++;
+        if (inRoad(fx, fz)) bad++;
         if (k !== 'trees' && inBld(fx, fz)) bad++;
       }
       totals[k]++;
