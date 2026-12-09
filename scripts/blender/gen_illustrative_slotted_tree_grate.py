@@ -22,6 +22,7 @@ FILENAME = "seoul-tree-grate-illustrative-slotted.glb"
 PANEL_TOP = -0.008
 PANEL_BOTTOM = PANEL_TOP - 0.020
 SLOT_BEVEL = 0.003
+TRUNK_EDGE_BEVEL = 0.004
 SOIL_TOP = PANEL_TOP - 0.050
 SEAT_HALF = 0.575
 GRANITE = (0.66, 0.67, 0.65)
@@ -48,7 +49,7 @@ def add_panel(mesh, colors, rotate):
     # Widen only the mouths. The original grid coordinates define the throats.
     top_xs = [xs[0], *(x + (-SLOT_BEVEL if i % 2 == 0 else SLOT_BEVEL)
                        for i, x in enumerate(xs[1:-1])), xs[-1]]
-    top_ys = (ys[0], ys[1] - SLOT_BEVEL, ys[2] + SLOT_BEVEL, ys[3])
+    top_ys = (ys[0] + TRUNK_EDGE_BEVEL, ys[1] - SLOT_BEVEL, ys[2] + SLOT_BEVEL, ys[3])
 
     top_vertices = {}
     throat_vertices = {}
@@ -74,12 +75,15 @@ def add_panel(mesh, colors, rotate):
                 continue
             # A missing cell inside the grid is a slot. The outside rim stays square.
             slot_edge = neighbor[1] == 1 and 0 <= neighbor[0] < len(xs) - 1
+            trunk_edge = start[1] == end[1] == 0
             for corner in (start, end):
                 col, row = corner
-                if slot_edge:
+                # Side walls share the inner bevel endpoint at each panel joint.
+                if slot_edge or row == 0:
                     x, y = rotate(xs[col], ys[row])
                     if corner not in throat_vertices:
-                        throat = mesh.verts.new((x, y, PANEL_TOP - SLOT_BEVEL))
+                        bevel = TRUNK_EDGE_BEVEL if row == 0 else SLOT_BEVEL
+                        throat = mesh.verts.new((x, y, PANEL_TOP - bevel))
                         throat_vertices[corner] = throat
                         colors[throat] = IRON_BEVEL
                 else:
@@ -89,12 +93,17 @@ def add_panel(mesh, colors, rotate):
                     bottom_vertices[corner] = bottom
                     colors[bottom] = IRON_WALL
             upper = top_vertices
-            if slot_edge:
+            if slot_edge or trunk_edge:
                 mesh.faces.new((top_vertices[end], top_vertices[start],
                                 throat_vertices[start], throat_vertices[end]))
                 upper = throat_vertices
-            mesh.faces.new((upper[end], upper[start],
-                            bottom_vertices[start], bottom_vertices[end]))
+            wall = [upper[end], upper[start]]
+            if not trunk_edge and start[1] == 0:
+                wall.append(throat_vertices[start])
+            wall.extend((bottom_vertices[start], bottom_vertices[end]))
+            if not trunk_edge and end[1] == 0:
+                wall.append(throat_vertices[end])
+            mesh.faces.new(wall)
 
 
 def main():
