@@ -1,7 +1,9 @@
 """Generate a standalone, illustrative Seoul park bench (front faces glTF +Z).
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_bench.py
+Append `-- --armrest-caps` to export the capped variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -18,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-bench-illustrative-slats.glb"
+CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -30,6 +33,7 @@ END_GRAIN = {
 }
 TIMBER_COLORS = set(WOOD) | set(END_GRAIN.values())
 COATED_STEEL = (0.22, 0.23, 0.23)
+MOLDED_CAP = (0.13, 0.14, 0.14)
 FOOT_PLATE = (0.26, 0.27, 0.27)
 FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
@@ -47,6 +51,16 @@ def add_rail(mesh, colors, start, end, width):
     corners = [edge for edge in rail.edges if edge.calc_length() > width * 1.5]
     bmesh.ops.bevel(rail, geom=corners, offset=0.003, segments=1, affect='EDGES')
     add_part(mesh, colors, rail, COATED_STEEL)
+
+
+def add_front_armrest_cap(mesh, colors, end, tube_width):
+    """Seat a chamfered polymer cap just inside the steel tube outline."""
+    x, y, z = end
+    width = tube_width - 0.001
+    # Bury 1 mm into the sealed tube proxy and expose 5 mm.
+    cap = make_box(width, 0.006, width, (x, y - 0.002, z))
+    bmesh.ops.bevel(cap, geom=list(cap.edges), offset=0.0018, segments=1, affect='EDGES')
+    add_part(mesh, colors, cap, MOLDED_CAP)
 
 
 def add_rear_gusset(mesh, colors, leg_x):
@@ -133,7 +147,7 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
     add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors):
+def export_bench(mesh, colors, filename):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
         face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
@@ -155,7 +169,7 @@ def export_bench(mesh, colors):
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / FILENAME),
+        filepath=str(Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_apply=True,
@@ -172,6 +186,9 @@ def export_bench(mesh, colors):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--armrest-caps", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -199,7 +216,11 @@ def main():
         add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
         add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
         add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
-        add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
+        arm_front, arm_rear = (x, -0.178, 0.624), (x, 0.278, 0.624)
+        arm_width = 0.042
+        add_rail(mesh, colors, arm_front, arm_rear, arm_width)
+        if args.armrest_caps:
+            add_front_armrest_cap(mesh, colors, arm_front, arm_width)
         # Round the hand-contact edges and retain the flat underside seated in steel.
         add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
                  WOOD[2], chamfer=0.009, segments=3, grain_axis=1)
@@ -243,7 +264,7 @@ def main():
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x)
 
-    export_bench(mesh, colors)
+    export_bench(mesh, colors, CAPPED_FILENAME if args.armrest_caps else FILENAME)
 
 
 if __name__ == "__main__":
