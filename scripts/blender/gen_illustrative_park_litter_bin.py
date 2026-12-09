@@ -1,7 +1,9 @@
 """Generate an illustrative, unplaced Seoul park-path litter bin.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_litter_bin.py
+Pass -- --service-hinges for the separate, unplaced hinged variant.
 """
+import argparse
 from math import cos, sin, tau
 import sys
 from pathlib import Path
@@ -11,9 +13,10 @@ import bmesh
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "park-litter-bin-illustrative-side-entry.glb"
+HINGED_FILENAME = "park-litter-bin-illustrative-service-hinges.glb"
 
 
 def rectangle(mesh, half_width, depth, bottom, top):
@@ -108,14 +111,43 @@ def add_service_latch(mesh, colors):
     mesh.faces.new(rings[-1])
 
 
+def add_service_hinges(mesh, colors):
+    axis_x, axis_y = -0.231, 0.217
+    coated_steel = (0.39, 0.45, 0.42)
+    pin_steel = (0.49, 0.50, 0.47)
+    for height in (0.26, 0.79):
+        # Outside knuckles connect to the fixed frame. The center knuckle
+        # connects to the door, opposite the latch, across the 8 mm reveal.
+        for offset, length, leaf_x in (
+            (-0.016, 0.014, -0.243),
+            (0.0, 0.014, -0.219),
+            (0.016, 0.014, -0.243),
+        ):
+            z = height + offset
+            add_part(mesh, colors, make_box(0.025, 0.011, length, (leaf_x, 0.213, z)),
+                     coated_steel)
+            barrel = make_cyl(0.007, 0.007, length, 8, (axis_x, axis_y, z))
+            add_part(mesh, colors, barrel, coated_steel)
+        # Two 2 mm gaps expose the common pin between the barrel segments.
+        pin = make_cyl(0.0035, 0.0035, 0.048, 8, (axis_x, axis_y, height))
+        add_part(mesh, colors, pin, pin_steel)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--service-hinges", action="store_true")
+    options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, make_box(0.50, 0.36, 0.06, (0, 0, 0.03)), (0.23, 0.25, 0.24))
     add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
     add_part(mesh, colors, make_lid(), (0.29, 0.34, 0.31))
     add_service_latch(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.57, metallic=0.12,
+    if options.service_hinges:
+        add_service_hinges(mesh, colors)
+    filename = HINGED_FILENAME if options.service_hinges else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
 
