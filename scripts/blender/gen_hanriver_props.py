@@ -14,6 +14,7 @@ Conventions:
 
 Usage:
   blender --background --python scripts/blender/gen_hanriver_props.py
+  blender --background --python-exit-code 1 --python scripts/blender/gen_hanriver_props.py -- --illustrative-louver-soffit
   blender --background --python scripts/blender/gen_hanriver_props.py -- --preview /tmp/seoulworld-audit/wave5-r14/00-r14-sheet.png
 """
 import math
@@ -247,7 +248,10 @@ def add_life_ring_torus(bm, cmap, center, major_r, tube_r, major_segs, minor_seg
                 f.normal_flip()
 
 
-def finalize_and_export(filename, bm, cmap, allowed_night_tags=(), roughness=0.52, metallic=0.22):
+def finalize_and_export(
+    filename, bm, cmap, allowed_night_tags=(), roughness=0.52, metallic=0.22,
+    max_file_bytes=32 * 1024,
+):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
@@ -309,8 +313,8 @@ def finalize_and_export(filename, bm, cmap, allowed_night_tags=(), roughness=0.5
     )
     if tris > 650:
         raise RuntimeError(f"Triangle budget exceeded for {filename}: {tris} > 650")
-    if fsize > 32 * 1024:
-        raise RuntimeError(f"File size budget exceeded for {filename}: {fsize} > 32768")
+    if fsize > max_file_bytes:
+        raise RuntimeError(f"File size budget exceeded for {filename}: {fsize} > {max_file_bytes}")
     return tris, fsize
 
 
@@ -374,7 +378,7 @@ def build_hanriver_railing():
 
 # ── 2. Han River Park Architectural Shade Pergola + Picnic Table & Benches (한강공원 그늘막 파고라) ──
 # 4.20m (X) x 3.20m (Y) x 2.85m tall (Z: -0.35 .. +2.85)
-def build_hanriver_shade_pergola():
+def build_hanriver_shade_pergola(illustrative_louver_soffit=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -416,9 +420,11 @@ def build_hanriver_shade_pergola():
 
     # 4) 9 Angled warm-cedar overhead architectural shade louvers (Z = 2.73 .. 2.84m)
     louver_rot = Matrix.Rotation(math.radians(14), 3, "Y")
+    # The fascia hides the ends. The underside remains visible from the seating area.
+    omitted_faces = "fr" if illustrative_louver_soffit else "bfr"
     for k in range(9):
         lx = -1.60 + k * 0.40
-        add_part(bm, cmap, make_box(0.082, 2.74, 0.115, (lx, 0.0, 2.785), rot=louver_rot, omit="bfr"), CEDAR_SLAT)
+        add_part(bm, cmap, make_box(0.082, 2.74, 0.115, (lx, 0.0, 2.785), rot=louver_rot, omit=omitted_faces), CEDAR_SLAT)
 
     # 5) Integrated cedar picnic table (center) + twin flanking benches (Y = +/-0.82m)
     # Table legs & crossbar
@@ -440,7 +446,15 @@ def build_hanriver_shade_pergola():
         for dy in (-0.095, 0.095):
             add_part(bm, cmap, make_box(2.14, 0.165, 0.042, (0.0, by + dy, 0.512), omit="b"), CEDAR_SEAT)
 
-    return finalize_and_export("hanriver-shade-pergola.glb", bm, cmap, allowed_night_tags=(), roughness=0.56, metallic=0.22)
+    filename = (
+        "hanriver-shade-pergola-illustrative-louver-soffit.glb"
+        if illustrative_louver_soffit else "hanriver-shade-pergola.glb"
+    )
+    # The unplaced variant allows for Blender 5.3's float RGB vertex export.
+    return finalize_and_export(
+        filename, bm, cmap, roughness=0.56, metallic=0.22,
+        max_file_bytes=(36 if illustrative_louver_soffit else 32) * 1024,
+    )
 
 
 # ── 3. Iconic Han River Ramen & Convenience Booth (한강공원 라면·편의점 수변 매점 부스) ──
@@ -639,10 +653,13 @@ def render_contact_sheet(preview_path):
 
 
 def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if "--illustrative-louver-soffit" in argv:
+        build_hanriver_shade_pergola(illustrative_louver_soffit=True)
+        return
     build_hanriver_railing()
     build_hanriver_shade_pergola()
     build_hanriver_ramen_kiosk()
-    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if "--preview" in argv:
         idx = argv.index("--preview")
         if idx + 1 < len(argv):

@@ -18,9 +18,11 @@ All 4 models:
 
 Usage:
   blender --background --python scripts/blender/gen_seoul_buildings.py
+  blender --background --python scripts/blender/gen_seoul_buildings.py -- --illustrative-awning
 """
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
@@ -136,7 +138,7 @@ def add_beacon(bm, cmap, x, y, z_base, height=0.55):
     add_part(bm, cmap, make_cyl(0.18, 0.11, 0.28, 6, (x, y, z_base + height + 0.12)), BEACON_RED, smooth=True)
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.52, metallic=0.30):
+def finalize_and_export(filename, bm, cmap, roughness=0.52, metallic=0.30, extras=None):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
@@ -152,6 +154,9 @@ def finalize_and_export(filename, bm, cmap, roughness=0.52, metallic=0.30):
     mesh.materials.append(mat)
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
+    if extras:
+        for key, value in extras.items():
+            obj[key] = value
 
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
@@ -166,6 +171,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.52, metallic=0.30):
         export_texcoords=False,
         export_normals=True,
         export_attributes=True,
+        export_extras=bool(extras),
         export_materials='EXPORT',
         export_cameras=False,
         export_lights=False,
@@ -326,7 +332,38 @@ def build_building_glass_canopy():
 # ── Asset 3: Seoul Cafe / Boutique Architectural 1F Awning & Storefront Frame ─
 # Local origin (0,0,0) at sidewalk ground (-0.20m skirt), width 5.2m (X), height 3.6m (Z),
 # projecting outward 1.35m along Three.js +Z (Blender -Y: y = 0 .. -1.35m).
-def build_commercial_awning():
+def add_scalloped_valance(bm, cmap, fabric, binding):
+    scallops, segments_per_scallop = 5, 6
+    segments = scallops * segments_per_scallop
+    previous = None
+    for step in range(segments + 1):
+        x = -2.48 + 4.96 * step / segments
+        phase = math.tau * (step % segments_per_scallop) / segments_per_scallop
+        hem = 2.30 - 0.085 * (1.0 - math.cos(phase)) / 2.0
+        profile = [
+            (-1.35, 2.43), (-1.35, hem + 0.017), (-1.35, hem + 0.015), (-1.35, hem),
+            (-1.337, hem), (-1.337, hem + 0.015), (-1.337, hem + 0.017), (-1.337, 2.43),
+        ]
+        section = [bm.verts.new((x, y, z)) for y, z in profile]
+        # A 2 mm transition keeps the binding edge distinct in vertex colors.
+        for index, vert in enumerate(section):
+            cmap[vert] = binding if 2 <= index < 6 else fabric
+        if previous is None:
+            for row in range(3):
+                bm.faces.new((section[row], section[row + 1],
+                              section[6 - row], section[7 - row]))
+        else:
+            for index in range(len(section)):
+                next_index = (index + 1) % len(section)
+                bm.faces.new((previous[index], section[index],
+                              section[next_index], previous[next_index]))
+        previous = section
+    for row in range(3):
+        bm.faces.new((previous[row], previous[7 - row],
+                      previous[6 - row], previous[row + 1]))
+
+
+def build_commercial_awning(illustrative=False):
     clear_scene()
     bm = bmesh.new()
     cmap = {}
@@ -364,20 +401,27 @@ def build_commercial_awning():
         (-1.29, 2.40),
         (-0.14, 2.90),
     ]
+    if illustrative:
+        # The front rail sits behind the top of the hanging fabric.
+        awn_prof = [(-0.14, 2.98), (-1.34, 2.44), (-1.34, 2.39), (-0.14, 2.90)]
     add_part(bm, cmap, make_prism_x(-2.48, 2.48, awn_prof), AWNING_TAUPE)
-
-    # Deep valance shadow seam + crisp warm cream bottom piping strip
-    add_part(bm, cmap, make_box(4.98, 0.06, 0.04, (0, -1.34, 2.42)), AWNING_RIB)
-    add_part(bm, cmap, make_box(4.98, 0.08, 0.055, (0, -1.33, 2.23)), VALANCE_CREAM)
+    if illustrative:
+        add_part(bm, cmap, make_box(4.96, 0.045, 0.04, (0, -1.319, 2.411)), AWNING_RIB)
+        add_scalloped_valance(bm, cmap, AWNING_TAUPE, VALANCE_CREAM)
+    else:
+        add_part(bm, cmap, make_box(4.98, 0.06, 0.04, (0, -1.34, 2.42)), AWNING_RIB)
+        add_part(bm, cmap, make_box(4.98, 0.08, 0.055, (0, -1.33, 2.23)), VALANCE_CREAM)
 
     # 7 crisp architectural awning rib shadow ridges along slope
     awn_ang = math.atan2(2.98 - 2.44, 1.35 - 0.14)
     awn_len = math.hypot(1.35 - 0.14, 2.98 - 2.44)
+    rib_rotation = Matrix.Rotation(awn_ang if illustrative else -awn_ang, 3, 'X')
+    rib_length = awn_len - 0.08 if illustrative else awn_len
+    rib_height = 0.027 if illustrative else 0.055
     for rx in (-2.38, -1.59, -0.79, 0.0, 0.79, 1.59, 2.38):
         add_part(
             bm, cmap,
-            make_box(0.065, awn_len, 0.055, (rx, -0.745, 2.715),
-                     rot=Matrix.Rotation(-awn_ang, 3, 'X')),
+            make_box(0.065, rib_length, rib_height, (rx, -0.745, 2.715), rot=rib_rotation),
             AWNING_RIB,
         )
 
@@ -409,7 +453,12 @@ def build_commercial_awning():
             add_part(bm, cmap, make_cyl(rad * 0.90, rad * 0.72, zh, 6, (px + ox, oy, 0.56 + zh * 0.48)), sh_col, smooth=True)
             add_part(bm, cmap, make_cyl(rad * 0.72, rad * 0.20, 0.18, 6, (px + ox, oy, 0.56 + zh + 0.07)), SHRUB_LT, smooth=True)
 
-    finalize_and_export("commercial-awning.glb", bm, cmap, roughness=0.68, metallic=0.12)
+    filename = "commercial-awning.glb"
+    extras = None
+    if illustrative:
+        filename = "commercial-awning-illustrative-scalloped.glb"
+        extras = {"provenance": "illustrative", "placement": "unplaced"}
+    finalize_and_export(filename, bm, cmap, roughness=0.68, metallic=0.12, extras=extras)
 
 
 def make_giwa_rib(x, pts_yz, hw=0.042, rh=0.058):
@@ -545,7 +594,10 @@ def build_hanok_gate():
 
 
 if __name__ == "__main__":
-    build_apt_gable_crown()
-    build_building_glass_canopy()
-    build_commercial_awning()
-    build_hanok_gate()
+    if "--" in sys.argv and sys.argv[sys.argv.index("--") + 1:] == ["--illustrative-awning"]:
+        build_commercial_awning(illustrative=True)
+    else:
+        build_apt_gable_crown()
+        build_building_glass_canopy()
+        build_commercial_awning()
+        build_hanok_gate()
