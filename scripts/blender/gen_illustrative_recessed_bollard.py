@@ -26,6 +26,7 @@ DUST_FADE_HEIGHT = 0.19
 RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
+SOCKET_SEAM = (0.11, 0.12, 0.13)
 PAVEMENT_SEAL = (0.095, 0.10, 0.105)
 # A pale warm insert stays distinct from the charcoal sleeve in diffuse light.
 BAND = (0.96, 0.90, 0.72)
@@ -60,10 +61,11 @@ PROFILE = (
     (SOCKET_SHOULDER_HEIGHTS[1], 0.091, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[2], 0.087, COLLAR),
     # A shallow annular seam separates the sleeve from its flared socket.
-    # The seam stays above grade so the pavement cannot hide it.
+    # Darken the inset wall so the sleeve and socket read as separate parts.
+    # The sloped shoulders blend the recess tint back into their lip colors.
     (0.034, 0.078, COLLAR),
-    (0.037, 0.071, COLLAR),
-    (0.043, 0.071, COLLAR),
+    (0.037, 0.071, SOCKET_SEAM),
+    (0.043, 0.071, SOCKET_SEAM),
     # Fade a pavement dust tint into the sleeve over the lowest 143 mm.
     # The fade ring follows the existing cylinder and adds no silhouette detail.
     (DUST_BASE_HEIGHT, 0.083, DUSTED_SLEEVE),
