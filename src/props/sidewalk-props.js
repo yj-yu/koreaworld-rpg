@@ -5,6 +5,7 @@
 //                인스턴스 속성 aType 과 정점 속성 aPart 가 다르면 정점을 원점으로 접어(퇴화 삼각형) 한 Draw Call 로 분기
 // 외부 텍스처/GLB 0 B (보호판 방사 슬롯·울타리 살은 절차 셰이더). 배치는 ./sidewalk-props-placement.js (three.js 비의존).
 import * as THREE from '../three-ns.js';
+import { IcosahedronGeometry } from 'three';
 import { makeBlocker, instanced, typeAttribute, commit, disposeAll, glowStep, rebuildGate, makeParts, facilityAvoid } from './prop-kit.js';
 import { PANEL_LEN, GRATE_HALF, CANOPY_R, placeSidewalkProps } from './sidewalk-props-placement.js';
 
@@ -70,7 +71,7 @@ function buildFixtureGeometry() {
   const leaf = [[0.2, 0.34, 0.11], [0.24, 0.39, 0.13], [0.18, 0.3, 0.1]];
   const blobs = [[0, 3.6, 0, 1.0, 0.9], [0.25, 4.5, 0.15, 0.95, 1.0], [-0.2, 5.4, -0.1, 0.8, 0.95], [0.1, 6.3, 0.1, 0.62, 0.85], [0, 7.1, 0, 0.4, 0.7]];
   blobs.forEach(([x, y, z, r, sy], i) => {
-    const b = new THREE.IcosahedronGeometry(1, 1).scale(r * CANOPY_R, r * sy, r * CANOPY_R);
+    const b = new IcosahedronGeometry(1, 1).scale(r * CANOPY_R, r * sy, r * CANOPY_R);
     add(b, x * CANOPY_R * 0.5, y, z * CANOPY_R * 0.5, leaf[i % 3], K.leaf, 1);
   });
   return merge();

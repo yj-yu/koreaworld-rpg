@@ -7,6 +7,7 @@
 // 배치는 ./park-props-placement.js (three.js 비의존). 그림자 투사는 끄고(추가 섀도 패스 Draw Call 0) 정자 마루·기둥 하부에
 // 처마 그늘 톤을 정점색으로 구워 넣는다.
 import * as THREE from '../three-ns.js';
+import { ConeGeometry } from 'three';
 import { assetUrl } from '../streamer.js';
 import { makeBlocker, instanced, typeAttribute, commit, disposeAll, glowStep, rebuildGate } from './prop-kit.js';
 import { makeParts, buildMaterial } from './sidewalk-props.js';
@@ -85,7 +86,7 @@ function buildPavilionGeometry() {
   // 절병통(꼭지 장식)
   cyl([0.1, 0.2, 0.22, 8], 0, EAVE + 2.1, 0, tile, K.paint);
   add(new THREE.SphereGeometry(0.16, 10, 6), 0, EAVE + 2.32, 0, tile, K.paint);
-  add(new THREE.ConeGeometry(0.08, 0.3, 8), 0, EAVE + 2.6, 0, tile, K.paint);
+  add(new ConeGeometry(0.08, 0.3, 8), 0, EAVE + 2.6, 0, tile, K.paint);
   return merge();
 }
 
@@ -99,7 +100,7 @@ function buildLampGeometry() {
   add(new THREE.TorusGeometry(0.075, 0.02, 6, 12).rotateX(Math.PI / 2), 0, 2.2, 0, pole);              // 장식 칼라
   cyl([0.09, 0.06, 0.16, 10], 0, 4.08, 0, pole);                             // 글로브 받침
   add(new THREE.SphereGeometry(0.23, 14, 10), 0, 4.36, 0, glass, K.globe);                             // 유백 글로브
-  add(new THREE.ConeGeometry(0.28, 0.16, 12, 1, true), 0, 4.62, 0, pole);                              // 갓
+  add(new ConeGeometry(0.28, 0.16, 12, 1, true), 0, 4.62, 0, pole);                              // 갓
   return merge();
 }
 
