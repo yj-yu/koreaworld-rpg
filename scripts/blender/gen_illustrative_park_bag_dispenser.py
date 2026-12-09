@@ -84,6 +84,36 @@ def rain_cap():
     return cap
 
 
+def add_refill_lock(mesh, colors):
+    """Seat a chamfered lock bezel with a recessed, dark keyway in the door."""
+    lock = bmesh.new()
+    keyway = ((0.004, 0), (0.004, 0.001), (0, 0.001), (-0.004, 0.001),
+              (-0.004, 0), (-0.004, -0.001), (0, -0.001), (0.004, -0.001))
+    circle = [(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)) for i in range(8)]
+    profiles = (
+        (-0.083, [(0.011 * x, 0.011 * z) for x, z in circle]),
+        (-0.086, [(0.011 * x, 0.011 * z) for x, z in circle]),
+        (-0.088, [(0.009 * x, 0.009 * z) for x, z in circle]),
+        (-0.088, keyway),
+        (-0.085, keyway),
+    )
+    rings = [[lock.verts.new((x, y, 0.947 + z)) for x, z in profile]
+             for y, profile in profiles]
+    lock.faces.new(rings[0])
+    lock.faces.new(rings[-1])
+    for outer, inner in zip(rings, rings[1:]):
+        for i, following in enumerate((1, 2, 3, 4, 5, 6, 7, 0)):
+            lock.faces.new((outer[i], outer[following], inner[following], inner[i]))
+    bmesh.ops.recalc_face_normals(lock, faces=list(lock.faces))
+
+    # Keep the outer face silver and shade the keyway into the bezel.
+    first_vertex = len(mesh.verts)
+    add_part(mesh, colors, lock, (0.68, 0.70, 0.69))
+    mesh.verts.ensure_lookup_table()
+    for i in range(first_vertex + 4 * len(keyway), len(mesh.verts)):
+        colors[mesh.verts[i]] = (0.09, 0.10, 0.10)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -98,6 +128,7 @@ def main():
 
     cabinet(mesh, colors)
     add_part(mesh, colors, rain_cap(), GREEN)
+    add_refill_lock(mesh, colors)
 
     tab = Matrix.Rotation(math.radians(-14), 3, 'X')
     add_part(mesh, colors, make_box(0.056, 0.003, 0.042, (0.009, -0.076, 1.005), tab),
