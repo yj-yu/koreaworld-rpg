@@ -668,13 +668,14 @@ export class ChunkCollider {
         for (let iz = Mfloor((Mmin(P[a + 2], P[b + 2], P[c + 2]) - pad) / RCELL), z1 = Mfloor((Mmax(P[a + 2], P[b + 2], P[c + 2]) + pad) / RCELL); iz <= z1; iz++) {
           const ck = rCellKey(ix, iz);
           let cl = g.get(ck);
-          if (!cl) g.set(ck, cl = { p: P, s: [], w: [] });
+          if (!cl) g.set(ck, cl = { p: P, d: D, s: [], w: [] });
           if (surf) cl.s.push(a, b, c); else cl.w.push(P[e[0]], P[e[0] + 2], P[e[1]], P[e[1] + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
         }
     }
     this._rGrid.set(nk, g);
     return g;
   }
+  hasRoad(tx, tz) { return this._rPack.get(collNumKey(tx, tz)) || null; }
   _roadCells(x, z) {
     const out = this._rCells, tx = Mfloor(x / CHUNK_SIZE), tz = Mfloor(z / CHUNK_SIZE), lx = x - tx * CHUNK_SIZE, lz = z - tz * CHUNK_SIZE, ck = rCellKey(Mfloor(x / RCELL), Mfloor(z / RCELL));
     out.length = 0;
@@ -691,6 +692,15 @@ export class ChunkCollider {
       for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) {
         const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z);
         if (y <= maxY && y > best) best = y;
+      }
+    return best;
+  }
+  sidewalkAt(x, z, maxDet = 1) {
+    let best = -Infinity;
+    for (const cl of this._roadCells(x, z)) if (cl.d)
+      for (let i = 0, P = cl.p, D = cl.d, S = cl.s; i < S.length; i += 3) {
+        const dt = D[S[i] / 3];
+        if (dt >= 1 && dt <= maxDet) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y > best) best = y; }
       }
     return best;
   }
