@@ -99,17 +99,16 @@ function buildTerrainTileMesh(demBuf) {
 }
 
 function computePosBoundingSphere(pos) {
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-  for (let k = 0; k < pos.length; k += 3) {
+  let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9, k = 0, r2 = 0;
+  for (; k < pos.length; k += 3) {
     x0 = min(x0, pos[k]); x1 = max(x1, pos[k]);
     y0 = min(y0, pos[k + 1]); y1 = max(y1, pos[k + 1]);
     z0 = min(z0, pos[k + 2]); z1 = max(z1, pos[k + 2]);
   }
   if (x0 > x1) return [0, 0, 0, 0];
-  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
-  let r2 = 0;
-  for (let k = 0; k < pos.length; k += 3) r2 = max(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
-  return [cx, cy, cz, r2 ** 0.5];
+  const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5;
+  for (k = 0; k < pos.length; k += 3) r2 = max(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
+  return [cx, cy, cz, r2 ** .5];
 }
 
 class GeoBuf {
@@ -883,7 +882,7 @@ function buildChunkMesh(buf, lod, skip) {
         }
         flush();
       }
-      if (runs.length) { r.s = runs; r.sidewalkOffsets = offsets; }
+      if (runs.length) { r.s = runs; r.so = offsets; }
     } else ribbon(roadB, P, w, ry, rCol, 0, 0.2, (isNear || c <= 2) ? rCode : 0, true);
   }
 
@@ -940,7 +939,7 @@ function buildChunkMesh(buf, lod, skip) {
   const transfers = [], pk = b => b.pack(transfers);
   let trees0Mats = null, trees1Mats = null, treeBs = null;
   if (trees0.length + trees1.length > 0) {
-    let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity, tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
+    let tx0 = 1e9, ty0 = 1e9, tz0 = 1e9, tx1 = -1e9, ty1 = -1e9, tz1 = -1e9;
     const fillKind = src => {
       const count = src.length / 5;
       if (!count) return null;
@@ -958,15 +957,15 @@ function buildChunkMesh(buf, lod, skip) {
       return mats;
     };
     trees0Mats = fillKind(trees0); trees1Mats = fillKind(trees1);
-    const cx = (tx0 + tx1) * 0.5, cy = (ty0 + ty1) * 0.5, cz = (tz0 + tz1) * 0.5;
+    const cx = (tx0 + tx1) * .5, cy = (ty0 + ty1) * .5, cz = (tz0 + tz1) * .5;
     treeBs = [cx, cy, cz, hypot(tx1 - cx, ty1 - cy, tz1 - cz)];
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
   const road = pk(roadB);
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, sidewalkOffsets }) => ({
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, so }) => ({
     c, w, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
-    sidewalkSurfaces: sidewalkOffsets?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
+    sidewalkSurfaces: so?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
   })) : null;
 
   return {
