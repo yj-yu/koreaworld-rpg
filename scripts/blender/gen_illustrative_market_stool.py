@@ -20,6 +20,7 @@ PLASTIC = (0.61, 0.16, 0.13)
 ARCH_HEIGHTS = (0.218, 0.207, 0.170, 0.000, 0.000, 0.000, 0.170, 0.207)
 HEIGHT = 0.430
 WALL = 0.006
+EDGE_BEVEL = 0.0015
 
 
 def molded_shell():
@@ -29,6 +30,8 @@ def molded_shell():
                   for i in range(segments)]
     foot_heights = ARCH_HEIGHTS * 4
     foot_radii = [0.175 - 0.066 * height for height in foot_heights]
+    inner_radii = [radius - WALL for radius in foot_radii]
+    bevel_heights = [height + EDGE_BEVEL for height in foot_heights]
 
     def ring(radii, heights):
         return [mesh.verts.new((x * radius, y * radius, height))
@@ -39,9 +42,9 @@ def molded_shell():
 
     # Follow the shell from the molded opening edges up the outside,
     # across the rounded seat and through its finger hole, then back
-    # down the hollow underside. The last strip closes the lower edge.
+    # down the hollow underside and around the beveled lower edge.
     rings = [
-        ring(foot_radii, foot_heights),
+        ring(foot_radii, bevel_heights),
         level(0.148, 0.410),
         level(0.151, 0.418),
         level(0.150, 0.424),
@@ -58,19 +61,22 @@ def molded_shell():
         level(0.045, 0.418),
         level(0.135, 0.422),
         level(0.142, 0.410),
-        ring([radius - WALL for radius in foot_radii], foot_heights),
+        ring(inner_radii, bevel_heights),
+        ring([radius + EDGE_BEVEL for radius in inner_radii], foot_heights),
+        ring([radius - EDGE_BEVEL for radius in foot_radii], foot_heights),
     ]
+    first_edge_strip = len(rings) - 3
     for index, lower in enumerate(rings):
         upper = rings[(index + 1) % len(rings)]
         for i in range(segments):
             j = (i + 1) % segments
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
-            face.smooth = index != len(rings) - 1
+            face.smooth = index < first_edge_strip
 
-    # Split the normals where the thin underside edge meets the skirt.
+    # Keep the bevel highlight local without bending the skirt normals.
     for i in range(segments):
         j = (i + 1) % segments
-        for rim in (rings[0], rings[-1]):
+        for rim in (rings[0], rings[first_edge_strip]):
             mesh.edges.get((rim[i], rim[j])).smooth = False
     return mesh
 
