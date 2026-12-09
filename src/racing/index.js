@@ -174,7 +174,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     lastCm = streamer.committedCount; updateGates(); setPods(opts.skipCountdown ? 5 : 2, !!opts.skipCountdown);
     nkEl.textContent = circuit.nameKo; neEl.textContent = circuit.nameEn; tmEl.textContent = '00:00.000'; cnEl.textContent = `1 / ${circuit.checkpoints.length - 1}`;
     op(dltEl, '0'); op(fxEl, '0'); vis(fxEl); fxEl.className = telEl.className = ''; vis(hudEl, 'block');
-    RC.hids.forEach(i => vis($(i))); op($(RI[20]), '0');
+    RC.hids.forEach(i => vis($(i))); vis($('keys')); op($(RI[20]), '0');
     opts.skipCountdown ? banner(RI[17], 0, 1) : (banner('3', 0, .95), beep(440, .13));
     return { id: circuit.id, lengthM: circuit.lengthM, checkpoints: circuit.checkpoints.length };
   }
@@ -195,7 +195,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     const was = !!act; act = null; modalOpen = false;
     [modalEl, finEl, hudEl, fxEl].forEach(e => vis(e));
     op(dltEl, '0'); op(fxEl, '0'); fxEl.className = telEl.className = '';
-    RC.sids.forEach(i => { const e = $(i); if (e) e.style.display = ''; });
+    [...RC.sids, 'keys'].forEach(i => { const e = $(i); if (e) e.style.display = ''; });
     if (st.mode !== 'walk') vis($(RI[21]), 'block');
     st.car.raceLock = st.car.raceMode = st.car.boosting = false; clearProps();
     if (was && !silent) onToast?.(RM.toastEnd); return was;

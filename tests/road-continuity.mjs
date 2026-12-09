@@ -2,18 +2,20 @@
 // [ROAD-CONTINUITY] Global 25-Gu Road & Bridge Continuity Regression Suite
 // Verifies across ALL 2,624 real chunks + public/data/han-river.json + live chunk-worker.js:
 //   1. 0 perpendicular riverside roads chopped by Han River bridge mask (was 47)
-//   2. 0 crossing elevated viaducts colliding at same height (< 4.0m clearance) (was 409)
-//   3. 0 viaduct junction vertical step cliffs (> 0.5m) (was 120)
-//   4. 0 chunk-edge mid-air bridge cliffs meeting ground roads (was 249)
-//   5. 0 short interior bridge stubs dropped to ground (was 34)
-//   6. Seamless Han River bridge <-> real OSM approach road alignment & elevation continuity
-//   7. Smooth elevated viaduct deck profiles (no wavy DEM roller-coaster oscillation)
+//   2. 0 ground arterial roads drowned over water (cover===3 outside Han decks) (was 237)
+//   3. 0 facing urban arterial underpass holes across interior Seoul
+//   4. 0 crossing elevated viaducts colliding at same height (exact vertex intersection) (was 409)
+//   5. 0 viaduct junction vertical step cliffs (> 0.5m) (was 120)
+//   6. 0 chunk-edge mid-air bridge cliffs meeting ground roads (was 249) & 0 dropped short stubs (was 34)
+//   7. Seamless Han River bridge <-> real OSM approach road alignment & elevation continuity
+//   8. Smooth elevated viaduct deck profiles (meanDeckCurvatureM < 0.008m)
+//   9. 0 blue soundwalls blocking merging elevated ramps/viaducts across all 13 QA interchange chunks
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  CHUNK_SIZE, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
+  CHUNK_SIZE, chunkKey, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
   RFLAG_BRIDGE, RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   ROOF_PALETTE,
 } from '../src/chunk-format.js';
@@ -35,6 +37,7 @@ const HAN = HAN_BRIDGE_PROFILES.map((b, i) => {
 });
 
 const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
+const chunkSet = new Set(Object.keys(manifest.chunks));
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
 const tiles = new Map();
 function tileAt(x, z) {
@@ -54,8 +57,30 @@ function H(x, z) {
   return u + v <= 1 ? A[j * n + i] + (A[j * n + i + 1] - A[j * n + i]) * u + (A[(j + 1) * n + i] - A[j * n + i]) * v
     : A[(j + 1) * n + i + 1] + (A[(j + 1) * n + i] - A[(j + 1) * n + i + 1]) * (1 - u) + (A[j * n + i + 1] - A[(j + 1) * n + i + 1]) * (1 - v);
 }
+function coverAt(x, z) {
+  const t = tileAt(x, z);
+  if (t) {
+    const i = Math.round((x - t.x0) / t.cell), j = Math.round((z - t.z0) / t.cell);
+    if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.cover[j * t.n + i];
+  }
+  const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
+  return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
+}
+function pip(x, z, P) {
+  let c = false;
+  for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+    const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi) c = !c;
+  }
+  return c;
+}
+function segDistT(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+  const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
+  return [Math.hypot(px - ax - t * dx, pz - az - t * dz), t];
+}
 
-// Mirror chunk-worker.js direction-aware Han parallel mask
+// Mirror chunk-worker.js direction-aware Han parallel mask + exact 6-step bisection
 function hanMask(x, z, ux, uz) {
   for (const b of HAN) {
     if (Math.abs(ux * b.ux + uz * b.uz) <= 0.72) continue;
@@ -67,13 +92,23 @@ function hanMask(x, z, ux, uz) {
 }
 function splitOutsideHan(P) {
   const runs = []; let run = [];
+  const cross = (ax, az, bx, bz, ux, uz, h0) => {
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 6; k++) { const md = (lo + hi) * 0.5; if (hanMask(ax + (bx - ax) * md, az + (bz - az) * md, ux, uz) === h0) lo = md; else hi = md; }
+    const t = h0 ? hi : lo;
+    return [ax + (bx - ax) * t, az + (bz - az) * t];
+  };
   for (let i = 0; i + 3 < P.length; i += 2) {
     const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
     const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
     const m = Math.max(1, Math.ceil(L / 8));
-    for (let k = i === 0 ? 0 : 1; k <= m; k++) {
-      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
-      if (hanMask(x, z, ux, uz)) { if (run.length > 1) runs.push(run); run = []; } else run.push([x, z]);
+    let px = ax, pz = az, ph = hanMask(px, pz, ux, uz);
+    if (i === 0 && !ph) run.push([px, pz]);
+    for (let k = 1; k <= m; k++) {
+      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m, h = hanMask(x, z, ux, uz);
+      if (h !== ph) { const cp = cross(px, pz, x, z, ux, uz, ph); if (ph) run = [cp]; else { run.push(cp); if (run.length > 1) runs.push(run); run = []; } }
+      if (!h) run.push([x, z]);
+      px = x; pz = z; ph = h;
     }
   }
   if (run.length > 1) runs.push(run);
@@ -91,9 +126,22 @@ function touchesHanDeck(x, z) {
 const files = fs.readdirSync(CH).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).sort();
 assert.equal(files.length, 2624, 'Expected 2,624 Seoul chunks');
 
-const allRoads = [];
+const gk = (i, j) => i * 100003 + j;
+const EG = 4, G = 25;
+const allRoads = [], roadGrid = new Map(), bGrid = new Map(), artEnds = [];
 for (const f of files) {
   const dec = decodeChunk(ab(path.join(CH, f)));
+  for (const b of dec.buildings) {
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (let i = 0; i < b.pts.length; i += 2) {
+      x0 = Math.min(x0, b.pts[i]); x1 = Math.max(x1, b.pts[i]);
+      z0 = Math.min(z0, b.pts[i + 1]); z1 = Math.max(z1, b.pts[i + 1]);
+    }
+    for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++)
+      for (let gz = Math.floor(z0 / G); gz <= Math.floor(z1 / G); gz++) {
+        const k = gk(gx, gz); let a = bGrid.get(k); if (!a) bGrid.set(k, a = []); a.push(b.pts);
+      }
+  }
   for (let ri = 0; ri < dec.roads.length; ri++) {
     const r = dec.roads[ri];
     if (r.pts.length < 4) continue;
@@ -103,7 +151,24 @@ for (const f of files) {
       x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]);
       if (i) tot += Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]);
     }
-    allRoads.push({ id: allRoads.length, tx: dec.tx, tz: dec.tz, ri, c: r.c, w: r.w, flags: r.flags, pts: P, tot, x0, z0, x1, z1 });
+    const rec = { id: allRoads.length, tx: dec.tx, tz: dec.tz, ri, c: r.c, w: r.w, flags: r.flags, pts: P, tot, x0, z0, x1, z1 };
+    allRoads.push(rec);
+    if (r.c <= 5) {
+      for (let i = 0; i + 3 < P.length; i += 2) {
+        const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+        for (let gx = Math.floor(Math.min(ax, bx) / G); gx <= Math.floor(Math.max(ax, bx) / G); gx++)
+          for (let gz = Math.floor(Math.min(az, bz) / G); gz <= Math.floor(Math.max(az, bz) / G); gz++) {
+            const k = gk(gx, gz); let a = roadGrid.get(k); if (!a) roadGrid.set(k, a = []); a.push([ax, az, bx, bz, rec]);
+          }
+      }
+      if (r.c <= 2) {
+        const n = P.length;
+        const d0x = P[0] - P[2], d0z = P[1] - P[3], l0 = Math.hypot(d0x, d0z) || 1;
+        const d1x = P[n - 2] - P[n - 4], d1z = P[n - 1] - P[n - 3], l1 = Math.hypot(d1x, d1z) || 1;
+        artEnds.push({ x: P[0], z: P[1], ux: d0x / l0, uz: d0z / l0, c: r.c, r: rec });
+        artEnds.push({ x: P[n - 2], z: P[n - 1], ux: d1x / l1, uz: d1z / l1, c: r.c, r: rec });
+      }
+    }
   }
 }
 
@@ -126,10 +191,58 @@ for (const r of allRoads) {
 }
 assert.equal(perpChopped, 0, `Perpendicular riverside roads chopped by Han mask: ${perpChopped}`);
 
+// 2) Ground arterial roads crossing WATER (cover === 3) outside Han decks: MUST BE 0
+let groundOverWaterArterial = 0;
+for (const r of allRoads) {
+  if (r.c > 4 || (r.flags & RFLAG_BRIDGE)) continue;
+  const P = r.pts;
+  let overW = 0;
+  for (let i = 0; i + 3 < P.length; i += 2) {
+    const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+    const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
+    const m = Math.max(1, Math.ceil(L / 4));
+    for (let k = i === 0 ? 0 : 1; k <= m; k++) {
+      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
+      if (coverAt(x, z) === 3 && !hanMask(x, z, ux, uz) && !touchesHanDeck(x, z)) overW++;
+    }
+  }
+  if (overW >= 2) groundOverWaterArterial++;
+}
+assert.equal(groundOverWaterArterial, 0, `Ground roads crossing water outside Han decks: ${groundOverWaterArterial}`);
+
+// 3) Facing urban arterial underpass holes across interior Seoul: MUST BE 0
+const hasOtherRoad = (x, z, r, tol) => {
+  const i0 = Math.floor(x / G), j0 = Math.floor(z / G);
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++)
+    for (const s of roadGrid.get(gk(i0 + di, j0 + dj)) || [])
+      if (s[4] !== r && segDistT(x, z, s[0], s[1], s[2], s[3])[0] <= tol) return true;
+  return false;
+};
+const hitsBldg = (x, z) => (bGrid.get(gk(Math.floor(x / G), Math.floor(z / G))) || []).some(P => pip(x, z, P));
+const deadArt = artEnds.filter(e => !hasOtherRoad(e.x, e.z, e.r, 12));
+let facingUnderpassGaps = 0;
+for (let i = 0; i < deadArt.length; i++) for (let j = i + 1; j < deadArt.length; j++) {
+  const a = deadArt[i], b = deadArt[j];
+  if (a.r === b.r || a.c !== b.c) continue;
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+  if (d < 20 || d > 220) continue;
+  const vx = dx / d, vz = dz / d;
+  if (a.ux * vx + a.uz * vz < 0.92 || -(b.ux * vx + b.uz * vz) < 0.92) continue;
+  const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+  if (hasOtherRoad(mx, mz, null, 18)) continue;
+  const tx = Math.floor(mx / CHUNK_SIZE), tz = Math.floor(mz / CHUNK_SIZE);
+  if (!chunkSet.has(chunkKey(tx, tz)) || !chunkSet.has(chunkKey(tx + 1, tz)) || !chunkSet.has(chunkKey(tx - 1, tz))
+      || !chunkSet.has(chunkKey(tx, tz + 1)) || !chunkSet.has(chunkKey(tx, tz - 1))) continue;
+  const rise = H(mx, mz) - (H(a.x, a.z) + H(b.x, b.z)) * 0.5;
+  if (rise > 12 || coverAt(mx, mz) === 3 || coverAt(mx, mz) === 1) continue;
+  let hb = false;
+  for (let s = 1; s < 10; s++) if (hitsBldg(a.x + dx * s / 10, a.z + dz * s / 10)) { hb = true; break; }
+  if (!hb) facingUnderpassGaps++;
+}
+assert.equal(facingUnderpassGaps, 0, `Facing urban arterial underpass holes: ${facingUnderpassGaps}`);
+
 // Index all road endpoints and active bridges
-const TIER_H = [6.5, 12.5, 18.5, 0.45];
-const gk = (i, j) => i * 100003 + j;
-const EG = 4, G = 25;
+const TIER_H = [6.5, 13.0, 19.5, 0.45];
 const endGrid = new Map(), brGrid = new Map();
 const activeBridges = [];
 for (const r of allRoads) {
@@ -164,43 +277,49 @@ const nearEnds = (x, z, tol = 2.5) => {
   return out;
 };
 
-// 2) Crossing elevated viaducts colliding at same height (< 4.0m clearance): MUST BE 0
+// 4) Crossing elevated viaducts colliding at same height (vertex-exact intersection): MUST BE 0
 function segIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
   const r1x = bx - ax, r1z = bz - az, r2x = dx - cx, r2z = dz - cz;
   const den = r1x * r2z - r1z * r2x;
   if (Math.abs(den) < 1e-6) return null;
   const t = ((cx - ax) * r2z - (cz - az) * r2x) / den;
   const u = ((cx - ax) * r1z - (cz - az) * r1x) / den;
-  if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) {
+  if (t >= -1e-4 && t <= 1 + 1e-4 && u >= -1e-4 && u <= 1 + 1e-4) {
     const dot = Math.abs((r1x * r2x + r1z * r2z) / (Math.hypot(r1x, r1z) * Math.hypot(r2x, r2z) || 1));
-    return dot < 0.85 ? { dot } : null;
+    return dot < 0.85 ? [ax + t * r1x, az + t * r1z] : null;
   }
   return null;
 }
 
 let crossingTotal = 0, sameHeightCollisions = 0;
 for (const a of activeBridges) {
+  const aP = a.pts;
+  const nearA = (x, z) => Math.hypot(x - aP[0], z - aP[1]) <= 2.5 || Math.hypot(x - aP[aP.length - 2], z - aP[aP.length - 1]) <= 2.5;
   const cand = new Set();
   for (let i = Math.floor(a.x0 / G); i <= Math.floor(a.x1 / G); i++)
     for (let j = Math.floor(a.z0 / G); j <= Math.floor(a.z1 / G); j++)
       for (const b of brGrid.get(gk(i, j)) || []) if (b.id > a.id) cand.add(b);
   for (const b of cand) {
     if (b.x1 < a.x0 || b.x0 > a.x1 || b.z1 < a.z0 || b.z0 > a.z1) continue;
+    const bP = b.pts;
+    const nearB = (x, z) => Math.hypot(x - bP[0], z - bP[1]) <= 2.5 || Math.hypot(x - bP[bP.length - 2], z - bP[bP.length - 1]) <= 2.5;
     let hit = false;
     for (const ra of a.runs) for (const rb of b.runs) {
       for (let i = 0; i + 1 < ra.length && !hit; i++)
-        for (let j = 0; j + 1 < rb.length && !hit; j++)
-          if (segIntersect(ra[i][0], ra[i][1], ra[i + 1][0], ra[i + 1][1], rb[j][0], rb[j][1], rb[j + 1][0], rb[j + 1][1])) hit = true;
+        for (let j = 0; j + 1 < rb.length && !hit; j++) {
+          const pt = segIntersect(ra[i][0], ra[i][1], ra[i + 1][0], ra[i + 1][1], rb[j][0], rb[j][1], rb[j + 1][0], rb[j + 1][1]);
+          if (pt && !(nearA(pt[0], pt[1]) && nearB(pt[0], pt[1]))) hit = true;
+        }
     }
     if (hit) {
       crossingTotal++;
-      if (Math.abs(a.deckH - b.deckH) < 4.0) sameHeightCollisions++;
+      if (Math.abs(a.deckH - b.deckH) < 5.5) sameHeightCollisions++;
     }
   }
 }
-assert.equal(sameHeightCollisions, 0, `Same-height viaduct crossing collisions (<4.0m clearance): ${sameHeightCollisions}/${crossingTotal}`);
+assert.equal(sameHeightCollisions, 0, `Same-height viaduct crossing collisions (<5.5m tier clearance): ${sameHeightCollisions}/${crossingTotal}`);
 
-// 4 & 5) Chunk-edge mid-air bridge cliffs meeting ground roads (0) & dropped short interior bridge stubs (0)
+// 5 & 6) Chunk-edge mid-air bridge cliffs meeting ground roads (0) & dropped short interior bridge stubs (0)
 let edgeCliffs = 0, droppedStubs = 0;
 for (const r of activeBridges) {
   if (r.tier === 3) continue;
@@ -223,7 +342,7 @@ for (const r of activeBridges) {
 assert.equal(edgeCliffs, 0, `Chunk-edge mid-air cliffs meeting ground roads: ${edgeCliffs}`);
 assert.equal(droppedStubs, 0, `Short interior bridge stubs dropped to ground: ${droppedStubs}`);
 
-// 6) Han River bridge alignment & bank continuity
+// 7) Han River bridge alignment & bank continuity
 const isRail = i => (1 << i) & 0x100442;
 let hanAlignedBridges = 0, hanBadEnds = 0, hanMaxEndDive = 0;
 for (const b of HAN) {
@@ -240,10 +359,10 @@ for (const b of HAN) {
 }
 assert.equal(hanBadEnds, 0, `Han River bridge floating/ungrounded ends: ${hanBadEnds}`);
 
-// 3 & 7) Boot REAL chunk-worker.js on major Seoul IC & viaduct chunks to verify:
+// 8 & 9) Boot REAL chunk-worker.js on 13 major Seoul IC & viaduct chunks to verify:
 //   - 0 interior junction vertical step cliffs (> 0.5m)
-//   - Smooth concrete girder profile (no roller-coaster DEM waviness)
-//   - Continuous riverside expressways under Han bridges (Gangbyeonbuk-ro / Olympic-daero)
+//   - Smooth concrete girder profile (meanDeckCurvatureM < 0.008m, interior < 0.005m)
+//   - Open viaduct merge clearance (0 soundwall triangles blocking another merging elevated deck)
 const hanBridges = (HAN_BRIDGE_PACKED || []).map(a => {
   const [, w, x1, z1, ux, uz, sw0, sw1] = a, nx = -uz, nz = ux;
   let s0 = sw0, s1 = sw1;
@@ -275,7 +394,8 @@ const QA_CHUNKS = [
   [-1, 2, 'seoul-station'],
 ];
 
-let junctionStepCliffs = 0, elevWaysChecked = 0, curvSum = 0, curvCount = 0, maxInteriorStep = 0;
+let junctionStepCliffs = 0, elevWaysChecked = 0, curvSum = 0, curvCount = 0, intCurvSum = 0, intCurvCount = 0, maxInteriorStep = 0;
+let blockedMergeSoundwalls = 0, totalSoundwallTris = 0;
 for (const [tx, tz, label] of QA_CHUNKS) {
   const f = path.join(CH, `c_${tx}_${tz}.bin`);
   const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2);
@@ -287,18 +407,17 @@ for (const [tx, tz, label] of QA_CHUNKS) {
   assert.equal(res.type, 'built', `${label} build failed`);
 
   const elev = res.roadSegs.filter(s => s.ys && s.ys.length >= 2);
-  // Check interior junction vertical step cliffs (two elevated ways sharing same endpoint within 2.0m)
   const ends = [];
   for (const s of elev) {
     elevWaysChecked++;
     ends.push({ x: s.pts[0][0], z: s.pts[0][1], y: s.ys[0], s });
     ends.push({ x: s.pts.at(-1)[0], z: s.pts.at(-1)[1], y: s.ys.at(-1), s });
-    // Smoothness check on interior stations
     for (let i = 1; i + 1 < s.ys.length; i++) {
       const d1 = Math.abs(s.ys[i] - s.ys[i - 1]), d2 = Math.abs(s.ys[i + 1] - s.ys[i]);
+      const cv = Math.abs(s.ys[i - 1] - 2 * s.ys[i] + s.ys[i + 1]);
       maxInteriorStep = Math.max(maxInteriorStep, d1, d2);
-      curvSum += Math.abs(s.ys[i - 1] - 2 * s.ys[i] + s.ys[i + 1]);
-      curvCount++;
+      curvSum += cv; curvCount++;
+      if (i > 18 && i < s.ys.length - 19) { intCurvSum += cv; intCurvCount++; }
     }
   }
   for (let i = 0; i < ends.length; i++) {
@@ -309,16 +428,50 @@ for (const [tx, tz, label] of QA_CHUNKS) {
       }
     }
   }
+
+  // Open viaduct merge clearance: verify NO blue soundwall triangle intrudes inside ANOTHER merging elevated deck!
+  const { pos, norm, detail, idx } = res.road;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (detail[a] !== -2 || Math.abs(norm[a * 3 + 1]) > 0.3) continue;
+    totalSoundwallTris++;
+    const mx = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3;
+    const my = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3;
+    const mz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
+    // Find closest owning deck (edge at hw) vs any OTHER deck whose interior (hw - 0.8) contains (mx, mz) at matching height!
+    let owner = -1, bestEdgeErr = 1e9;
+    const insideDecks = [];
+    for (let si = 0; si < elev.length; si++) {
+      const s = elev[si], hw = s.w * 0.5;
+      let md = 1e9, sy = 0;
+      for (let i = 0; i + 1 < s.pts.length; i++) {
+        const [d, u] = segDistT(mx, mz, s.pts[i][0], s.pts[i][1], s.pts[i + 1][0], s.pts[i + 1][1]);
+        if (d < md) { md = d; sy = s.ys[i] + (s.ys[i + 1] - s.ys[i]) * u; }
+      }
+      const dy = my - sy;
+      if (dy > 0.5 && dy < 3.4) {
+        const edgeErr = Math.abs(md - hw);
+        if (edgeErr < bestEdgeErr) { bestEdgeErr = edgeErr; owner = si; }
+        if (md < hw - 0.8 && dy < 2.8) insideDecks.push(si);
+      }
+    }
+    if (insideDecks.some(si => si !== owner)) blockedMergeSoundwalls++;
+  }
 }
 
 const meanCurv = curvSum / Math.max(1, curvCount);
+const meanIntCurv = intCurvSum / Math.max(1, intCurvCount);
 assert.equal(junctionStepCliffs, 0, `Interior viaduct junction vertical step cliffs (>0.5m): ${junctionStepCliffs}`);
-assert.ok(meanCurv < 0.04, `Elevated viaduct deck waviness too high: meanCurv=${meanCurv.toFixed(4)}m (>= 0.04m)`);
+assert.ok(meanCurv < 0.008, `Elevated viaduct deck waviness too high: meanCurv=${meanCurv.toFixed(4)}m (>= 0.008m)`);
+assert.ok(meanIntCurv < 0.005, `Elevated viaduct interior waviness too high: meanIntCurv=${meanIntCurv.toFixed(4)}m (>= 0.005m)`);
+assert.equal(blockedMergeSoundwalls, 0, `Soundwall triangles blocking merging elevated decks: ${blockedMergeSoundwalls}/${totalSoundwallTris}`);
 
 console.log(JSON.stringify({
   chunksAudited: files.length,
   activeBridges: activeBridges.length,
   perpRiversideChopped: perpChopped,
+  groundOverWaterArterial,
+  facingUnderpassGaps,
   crossingViaducts: crossingTotal,
   sameHeightCollisions,
   junctionStepCliffs,
@@ -329,6 +482,9 @@ console.log(JSON.stringify({
   qaChunksChecked: QA_CHUNKS.length,
   elevWaysChecked,
   meanDeckCurvatureM: +meanCurv.toFixed(4),
+  meanInteriorCurvatureM: +meanIntCurv.toFixed(4),
   maxInteriorStepM: +maxInteriorStep.toFixed(3),
+  totalSoundwallTris,
+  blockedMergeSoundwalls,
 }, null, 2));
-console.log('[PASS] road-continuity: 0 chopped riverside highways, 0 crossing collisions, 0 step cliffs, 0 chunk-edge cliffs, 0 dropped stubs, smooth viaducts');
+console.log('[PASS] road-continuity: 0 chopped riverside, 0 drowned roads, 0 underpass gaps, 0 crossing collisions, 0 step cliffs, 0 blocked merge walls, smooth viaducts');
