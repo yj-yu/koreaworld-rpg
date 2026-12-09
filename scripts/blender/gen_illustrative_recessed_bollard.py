@@ -26,6 +26,7 @@ DUST_FADE_HEIGHT = 0.19
 RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
+PAVEMENT_SEAL = (0.095, 0.10, 0.105)
 BAND = (0.87, 0.79, 0.56)
 BAND_JOINT = (0.73, 0.66, 0.46)
 BAND_JOINT_WIDTH = 0.003
@@ -45,7 +46,10 @@ CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
 PROFILE = (
     (-0.30, 0.066, COLLAR),
     # Roll the exposed socket shoulder into the taper above the short wall.
-    (0.0, 0.092, COLLAR),
+    # A dark seal sits just inside the socket lip and extends below grade.
+    (0.0, 0.090, PAVEMENT_SEAL),
+    (0.004, 0.090, PAVEMENT_SEAL),
+    (0.006, 0.092, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[0], 0.092, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[1], 0.091, COLLAR),
     (SOCKET_SHOULDER_HEIGHTS[2], 0.087, COLLAR),
