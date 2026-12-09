@@ -1,0 +1,97 @@
+"""Generate an original, unplaced Seoul alley mirror facing glTF +Z.
+
+blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_alley_mirror.py
+"""
+from math import cos, sin, tau
+from pathlib import Path
+import sys
+
+import bpy
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_box, make_cyl
+
+
+FILENAME = "seoul-alley-mirror-illustrative.glb"
+SEGMENTS = 32
+HEAD_HEIGHT = 2.05
+
+
+def material(name, rgb, roughness, metallic):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (*rgb, 1)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    return mat
+
+
+def add_profile(mesh, profile, material_index, front, smooth=False):
+    """Revolve radius and Blender Y pairs around the horizontal mirror axis."""
+    rings = []
+    for radius, y in profile:
+        ring = []
+        for index in range(SEGMENTS):
+            angle = tau * index / SEGMENTS
+            ring.append(mesh.verts.new((radius * cos(angle), y,
+                                        HEAD_HEIGHT + radius * sin(angle))))
+        rings.append(ring)
+
+    # The first ring is a disk. Each following ring extends its radial profile.
+    face = mesh.faces.new(rings[0] if front else rings[0][::-1])
+    face.material_index = material_index
+    face.smooth = smooth
+    for inner, outer in zip(rings, rings[1:]):
+        for i in range(SEGMENTS):
+            j = (i + 1) % SEGMENTS
+            corners = (inner[i], outer[i], outer[j], inner[j])
+            face = mesh.faces.new(corners if front else corners[::-1])
+            face.material_index = material_index
+            face.smooth = smooth
+
+
+def main():
+    clear_scene()
+    mesh = bmesh.new()
+    support_parts = (
+        make_cyl(.036, .036, 2.22, 12, (0, 0, 1.11)),
+        make_cyl(.043, .043, .11, 12, (0, 0, 2.05)),
+        make_box(.065, .105, .076, (0, -.059, 2.05)),
+    )
+    for part in support_parts:
+        vertices = {vertex: mesh.verts.new(vertex.co) for vertex in part.verts}
+        for face in part.faces:
+            mesh.faces.new([vertices[vertex] for vertex in face.verts])
+        part.free()
+
+    # Rounded rear shell and rolled lip. The lip covers the insert's outer edge.
+    add_profile(mesh, ((.07, -.080), (.29, -.101), (.323, -.120),
+                       (.330, -.138), (.326, -.165), (.309, -.174),
+                       (.297, -.164)), 1, front=False)
+    # Convex face with 52 mm rise from the outer edge to the central disk.
+    add_profile(mesh, ((.045, -.218), (.117, -.212), (.183, -.201),
+                       (.245, -.185), (.299, -.166)), 2, front=True, smooth=True)
+
+    data = bpy.data.meshes.new("Alley Mirror")
+    mesh.to_mesh(data)
+    mesh.free()
+    data.materials.append(material("Support", (.19, .21, .22), .55, .30))
+    data.materials.append(material("Orange housing", (.63, .13, .025), .55, 0))
+    data.materials.append(material("Convex silver", (.62, .66, .69), .19, .94))
+    obj = bpy.data.objects.new("Seoul Alley Mirror", data)
+    bpy.context.collection.objects.link(obj)
+    obj["provenance"] = "illustrative"
+    obj["placement"] = "unplaced"
+    bpy.ops.export_scene.gltf(
+        filepath=str(Path(OUT_DIR) / FILENAME), export_format="GLB",
+        export_extras=True, export_yup=True, export_texcoords=False,
+        export_animations=False,
+    )
+
+
+if __name__ == "__main__":
+    main()

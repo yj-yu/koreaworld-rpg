@@ -12,6 +12,7 @@ Blender (x, y, z) -> Three.js (x, z, -y)):
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
   blender --background --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-rafters
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
 import os
@@ -606,7 +607,28 @@ def build_apt_gate():
 
 # ── 4. Korean Villa / Seongsu Brick-Loft Street Entry & Glass Stair-Core Portal ──
 # ~3.4m wide x ~5.6m tall x ~1.3m deep (wall plane y=0, projecting to -Y = Three.js +Z, -0.40m skirt).
-def build_villa_stair_entry():
+def make_folded_villa_canopy():
+    # Side section in (depth, height). The nose drops below the level soffit
+    # and folds back up before the horizontal run to the wall.
+    profile = (
+        (-0.27, 2.545), (-1.29, 2.485), (-1.29, 2.370),
+        (-1.25, 2.370), (-1.25, 2.400), (-0.27, 2.400),
+    )
+    mesh = bmesh.new()
+    left, right = [
+        [mesh.verts.new((x, y, z)) for y, z in profile]
+        for x in (-1.42, 1.42)
+    ]
+    mesh.faces.new(left)
+    mesh.faces.new(right[::-1])
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        mesh.faces.new((left[i], right[i], right[j], left[j]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def build_villa_stair_entry(folded_canopy=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -657,10 +679,15 @@ def build_villa_stair_entry():
     add_part(bm, cmap, make_quad_xz(0.79, 0.81, 0.58, 1.12, -0.302, -1.0), STEEL_DK)
 
     # 4) Projecting Sleek Dark-Steel Entrance Rain Canopy (캐노피, y = -0.35 .. -1.28m, z = 2.40 .. 2.52m)
-    add_part(bm, cmap, make_box(2.84, 1.02, 0.12, (0.0, -0.78, 2.46)), STEEL_DK)
+    canopy = (make_folded_villa_canopy() if folded_canopy
+              else make_box(2.84, 1.02, 0.12, (0.0, -0.78, 2.46)))
+    add_part(bm, cmap, canopy, STEEL_DK)
     add_part(bm, cmap, make_box(2.20, 0.14, 0.04, (0.0, -0.72, 2.39), omit="t"), LED_DOWN)
+    rod_end_z = 2.48 if folded_canopy else 2.50
     for sx in (-1.0, 1.0):
-        add_part(bm, cmap, make_strut((sx * 1.28, -0.44, 3.06), (sx * 1.28, -1.16, 2.50), 0.024, 4, cap=False), ALUM_BRUSH)
+        add_part(bm, cmap, make_strut((sx * 1.28, -0.44, 3.06),
+                                     (sx * 1.28, -1.16, rod_end_z), 0.024, 4, cap=False),
+                 ALUM_BRUSH)
 
     # 5) Second-Story Vertical Glass-Block / Mullioned Stair-Core Window (계단실 유리창, z = 2.74 .. 5.26m)
     add_part(bm, cmap, make_box(2.26, 0.24, 2.54, (0.0, -0.20, 4.00), omit="r"), STEEL_DK)
@@ -670,7 +697,10 @@ def build_villa_stair_entry():
     for mz in (3.40, 4.00, 4.60):
         add_part(bm, cmap, make_box(2.16, 0.08, 0.065, (0.0, -0.34, mz), omit="r"), STEEL_DK)
 
-    return finalize_and_export("villa-stair-entry.glb", bm, cmap, roughness=0.62, metallic=0.22)
+    filename = ("villa-stair-entry-illustrative-folded-canopy.glb" if folded_canopy
+                else "villa-stair-entry.glb")
+    return finalize_and_export(filename, bm, cmap, roughness=0.62, metallic=0.22,
+                               illustrative=folded_canopy)
 
 
 def main():
@@ -684,7 +714,9 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if args == ["--illustrative-rafters"]:
         build_park_pavilion(exposed_rafters=True)
+    elif args == ["--illustrative-villa-canopy"]:
+        build_villa_stair_entry(folded_canopy=True)
     elif not args:
         main()
     else:
-        raise SystemExit("Expected --illustrative-rafters or no arguments")
+        raise SystemExit("Expected --illustrative-rafters, --illustrative-villa-canopy or no arguments")

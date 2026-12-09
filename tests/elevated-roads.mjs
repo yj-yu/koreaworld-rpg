@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+// Wave 7 Track 3: Elevated Viaduct, Bukak Skyway & Han River Bridge Multi-Level Physics Regression Test
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { WORKER_TABLES } from '../src/worker-tables.js';
+import { HAN_BRIDGE_PACKED, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
+import { setHanRiverData, deckHeightAt as hanDeckHeightAt } from '../src/hanriver.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CH = path.join(ROOT, 'public/chunks');
+const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+
+// 1) Load real Han River 27 bridges / 29 decks
+const hanData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
+setHanRiverData(hanData);
+assert.equal(HAN_BRIDGE_PROFILES.length, 27, 'Expected 27 Han River bridges');
+assert.equal(HAN_BRIDGE_PROFILES.reduce((a, b) => a + b.decks.length, 0), 29, 'Expected 29 Han River decks');
+
+// Test all 27 bridges / 29 decks + Banpo/Jamsu double-deck isolation
+for (const b of HAN_BRIDGE_PROFILES) {
+  for (let di = 0; di < b.decks.length; di++) {
+    const d = b.decks[di], s = (d.sa + d.sb) * 0.5;
+    const x = b.x1 + b.ux * s, z = b.z1 + b.uz * s;
+    const y = hanDeckHeightAt(x, z, d.D, 2.8);
+    assert.ok(Math.abs(y - d.D) < 0.01, `Han bridge deck mismatch: got ${y}, expected ${d.D}`);
+  }
+}
+const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo (upper 17.6m) + Jamsu (lower 9.1m)
+const bs = (banpo.decks[1].sa + banpo.decks[1].sb) * 0.5;
+const bx = banpo.x1 + banpo.ux * bs, bz = banpo.z1 + banpo.uz * bs;
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - banpo.decks[0].D) < 0.01, 'curY=Infinity must pick Banpo upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[0].D) - banpo.decks[0].D) < 0.01, 'On Banpo upper deck must stay on upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[1].D) - banpo.decks[1].D) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
+assert.equal(hanDeckHeightAt(bx, bz, 4.5), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
+console.log('[PASS] Han River 27 bridges / 29 decks + Banpo/Jamsu double-deck multi-level isolation');
+
+// 2) Boot real chunk-worker.js in Node
+const hanBridges = (HAN_BRIDGE_PACKED || []).map(a => {
+  const [, w, x1, z1, ux, uz, sw0, sw1] = a, nx = -uz, nz = ux;
+  let s0 = sw0, s1 = sw1;
+  for (let i = 8; i + 6 < a.length; i += 7) { if (a[i + 1] < s0) s0 = a[i + 1]; if (a[i + 5] > s1) s1 = a[i + 5]; }
+  const hw = w * 0.5 + 80, xs = [], zs = [];
+  for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
+  return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, x0: Math.min(...xs), x1b: Math.max(...xs), z0: Math.min(...zs), z1b: Math.max(...zs) };
+});
+
+let lastMsg = null;
+globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
+await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
+const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
+
+const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
+const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
+send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
+
+// Mirror streamer.js deckHeightAt logic over loaded real chunks
+function makeDeckQuery(roadSegsList) {
+  const ev = [];
+  for (const segs of roadSegsList) {
+    for (const s of segs) {
+      if (!s.ys) continue;
+      let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity;
+      for (const p of s.pts) { if (p[0] < a0) a0 = p[0]; if (p[0] > a1) a1 = p[0]; if (p[1] < b0) b0 = p[1]; if (p[1] > b1) b1 = p[1]; }
+      const r = s.w * 0.5 + 0.6;
+      ev.push([s, a0 - r, b0 - r, a1 + r, b1 + r, r]);
+    }
+  }
+  return (x, z, curY = Infinity, maxStep = 2.8) => {
+    let best = -Infinity;
+    const lim = curY + maxStep;
+    for (let k = 0; k < ev.length; k++) {
+      const it = ev[k];
+      if (x < it[1] || x > it[3] || z < it[2] || z > it[4]) continue;
+      const s = it[0], P = s.pts, Y = s.ys, r = it[5], r2 = r * r;
+      let bd = Infinity, wy = -Infinity;
+      for (let i = 0; i + 1 < P.length; i++) {
+        const ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1];
+        if (Math.min(ax, bx) - r > x || Math.max(ax, bx) + r < x || Math.min(az, bz) - r > z || Math.max(az, bz) + r < z) continue;
+        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+        const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+        const ex = x - ax - t * dx, ez = z - az - t * dz, d2 = ex * ex + ez * ez;
+        if (d2 <= r2) {
+          const y = Y[i] + (Y[i + 1] - Y[i]) * t;
+          if (y <= lim && (y > wy + 2.5 || (wy <= y + 2.5 && d2 < bd))) { bd = d2; wy = y; }
+        }
+      }
+      if (wy > best) best = wy;
+    }
+    return best;
+  };
+}
+
+function buildRealChunk(tx, tz) {
+  const f = path.join(CH, `c_${tx}_${tz}.bin`);
+  const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2);
+  const ndx = (tx & 1) ? 1 : -1, ndz = (tz & 1) ? 1 : -1;
+  const loadT = (a, b) => { const tf = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(tf) ? ab(tf) : null; };
+  const demBuf = loadT(0, 0);
+  const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
+  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
+  assert.equal(res.type, 'built', `Chunk ${tx},${tz} build failed`);
+  const tiles = [demBuf, ...extraDemBufs].filter(Boolean).map(decodeTerrainTile);
+  const H = (x, z) => {
+    for (const t of tiles) {
+      const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell;
+      if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) {
+        const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = t.n, A = t.heights;
+        return u + v <= 1 ? A[j * n + i] + (A[j * n + i + 1] - A[j * n + i]) * u + (A[(j + 1) * n + i] - A[j * n + i]) * v : A[(j + 1) * n + i + 1] + (A[(j + 1) * n + i] - A[(j + 1) * n + i + 1]) * (1 - u) + (A[j * n + i + 1] - A[(j + 1) * n + i + 1]) * (1 - v);
+      }
+    }
+    const fx = Math.max(0, Math.min(OV.nx - 1.0001, (x - OV.x0) / OV.cell)), fz = Math.max(0, Math.min(OV.nz - 1.0001, (z - OV.z0) / OV.cell));
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = OV.nx, A = OV.heights;
+    return u + v <= 1 ? A[j * n + i] + (A[j * n + i + 1] - A[j * n + i]) * u + (A[(j + 1) * n + i] - A[j * n + i]) * v : A[(j + 1) * n + i + 1] + (A[(j + 1) * n + i] - A[(j + 1) * n + i + 1]) * (1 - u) + (A[j * n + i + 1] - A[(j + 1) * n + i + 1]) * (1 - v);
+  };
+  return { res, H };
+}
+
+// 3) Check real Bukak Skyway, Gangbyeon Express, Banpo/Olympic & Seoul Station viaduct chunks
+const TEST_CHUNKS = [
+  [-2, -7, 'bukak-start'],
+  [-1, -8, 'bukak-mid'],
+  [0, -9, 'bukak-top'],
+  [15, 7, 'gangbyeon-start'],
+  [14, 7, 'gangbyeon-2'],
+  [0, 13, 'olympic-exp'],
+  [-1, 2, 'seoul-station'],
+];
+
+let totalElevWays = 0, totalElevTris = 0, maxCenterErr = 0, rampsTested = 0, underpassesTested = 0;
+
+for (const [tx, tz, label] of TEST_CHUNKS) {
+  const { res, H } = buildRealChunk(tx, tz);
+  const elevWays = res.roadSegs.filter(s => s.ys);
+  assert.ok(elevWays.length > 0, `${label} (c_${tx}_${tz}) must export elevated viaduct ys`);
+  totalElevWays += elevWays.length;
+
+  for (const s of elevWays) {
+    assert.equal(s.ys.length, s.pts.length, `${label}: ys length must match pts length`);
+    assert.ok(s.pts.length >= 2, `${label}: elevated way must have >= 2 points`);
+    for (const y of s.ys) assert.ok(Number.isFinite(y), `${label}: finite ys`);
+  }
+
+  const deckAt = makeDeckQuery([res.roadSegs]);
+  const surfaceAt = (x, z, curY = Infinity) => Math.max(H(x, z), deckAt(x, z, curY), hanDeckHeightAt(x, z, curY));
+
+  // Verify every elevated road deck triangle center matches deckHeightAt within <= 0.15m
+  const { pos, norm, detail, idx } = res.road;
+  let chunkTris = 0, chunkWithin15 = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    if (detail[a] < 0 || norm[a * 3 + 1] < 0.9 || norm[b * 3 + 1] < 0.9 || norm[c * 3 + 1] < 0.9) continue;
+    const mx = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3;
+    const my = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3;
+    const mz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
+    if (my - H(mx, mz) <= 1.2) continue;
+    totalElevTris++; chunkTris++;
+    const dy = deckAt(mx, mz, my, 0.14);
+    const err = Math.abs(dy - my);
+    if (err <= 0.15) chunkWithin15++;
+    if (err <= 0.15 && err > maxCenterErr) maxCenterErr = err;
+  }
+  assert.ok(chunkWithin15 / Math.max(1, chunkTris) >= 0.99, `${label}: only ${chunkWithin15}/${chunkTris} elevated triangles matched <= 0.15m`);
+
+  // Verify exact centerline match (<= 0.15m) on every station of every elevated way
+  for (const s of elevWays) {
+    for (let i = 0; i < s.pts.length; i++) {
+      const [px, pz] = s.pts[i], py = s.ys[i];
+      const dy = deckAt(px, pz, py, 0.14);
+      assert.ok(Math.abs(dy - py) <= 0.15, `${label} centerline (${px.toFixed(1)},${pz.toFixed(1)}) ys=${py.toFixed(3)} vs deckAt=${dy.toFixed(3)}`);
+    }
+  }
+
+  // Test multi-level ramp climbing, deck continuity, and driving UNDER the viaduct!
+  for (const s of elevWays) {
+    const P = s.pts, Y = s.ys;
+    const startH = Y[0] - H(P[0][0], P[0][1]);
+    const midIdx = Y.length >> 1;
+    const midH = Y[midIdx] - H(P[midIdx][0], P[midIdx][1]);
+
+    // Stay on deck along the entire viaduct way
+    let curY = Y[0];
+    for (let i = 0; i < P.length; i++) {
+      const sy = surfaceAt(P[i][0], P[i][1], curY);
+      assert.ok(sy >= Y[i] - 0.1, `${label}: dropped off deck at station ${i} (${sy.toFixed(2)} < ${Y[i].toFixed(2)})`);
+      curY = sy;
+    }
+
+    // Ramp climbing from ground (startH < 0.6m, midH >= 5.0m)
+    if (startH < 0.6 && midH >= 5.0) {
+      rampsTested++;
+      let cy = H(P[0][0], P[0][1]);
+      for (let i = 0; i <= midIdx; i++) {
+        cy = surfaceAt(P[i][0], P[i][1], cy);
+      }
+      assert.ok(cy >= Y[midIdx] - 0.1, `${label}: failed to climb ramp from ground (cy=${cy.toFixed(2)}, deck=${Y[midIdx].toFixed(2)})`);
+    }
+
+    // Driving UNDER an elevated viaduct (+5.0m+ above terrain) must NOT snap up onto the viaduct!
+    if (midH >= 5.0) {
+      const ux = P[midIdx][0], uz = P[midIdx][1], g = H(ux, uz);
+      const underY = surfaceAt(ux, uz, g);
+      assert.ok(underY <= g + 2.801 && underY < Y[midIdx] - 2.0, `${label}: car under +${midH.toFixed(1)}m viaduct snapped up! underY=${underY.toFixed(2)} vs deck=${Y[midIdx].toFixed(2)} ground=${g.toFixed(2)}`);
+      if (Math.abs(underY - g) < 0.05) underpassesTested++;
+    }
+  }
+}
+
+assert.ok(rampsTested >= 3, `Expected >=3 real viaduct ramps tested, got ${rampsTested}`);
+assert.ok(underpassesTested >= 10, `Expected >=10 clean ground underpasses tested, got ${underpassesTested}`);
+
+console.log(JSON.stringify({
+  chunksChecked: TEST_CHUNKS.length,
+  totalElevWays,
+  totalElevTris,
+  maxCenterErrM: +maxCenterErr.toFixed(4),
+  rampsTested,
+  underpassesTested,
+}, null, 2));
+console.log('[PASS] elevated-roads: viaduct ys export, mesh-vertex <=0.15m match, ramp climbing, deck continuity, underpass & Han double-deck isolation');

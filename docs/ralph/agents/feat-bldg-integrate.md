@@ -3128,3 +3128,95 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - A54 간판 상자: 외곽 x 0.15~0.75 · y 0~1 · z ±0.135가 옛 판면(±0.135)과 같아 차양·끝 검사 불변. 색 1.12는 옛 판면이 덮던 앞면 86%(0.552×0.94/0.6)와 같아 전체 밝기 변화는 테두리 2~3cm뿐.
 
 같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. I1을 고치면 R2의 다른 기본값 파일(`chunks/*.json` 중 manifest·s_ 외)은 그대로다. nit 1·2는 `rooftop-props` rebuild 한 곳(`ix`·상자 ±500)만 바뀐다.
+
+## A5cm 리뷰 — 48c50792(B91 대야 봉투 bake·B92 필로티 색), 버그 관점 (코드 수정 없음)
+
+결론: **important 0 · nit 3.** 대야 무리 재현은 런타임과 같은 입력이다(아래 확인). 걸리는 것은 운영 비용과 다른 루프 코드와의 결합이다.
+
+### nit
+1. **봉투 행이 런타임 배치 코드의 '사진'이라, 다른 루프가 그 경로를 바꾸면 조용히 낡는다.**
+   - `tub-bags.mjs`는 `src/chunk-worker.js`(Near 빌드·충돌체)·`src/street-props.js`·`src/alley-pots.js`·`ChunkCollider.quads`·`worker-tables`를 Node에서 그대로 돌려 대야 자리를 얻는다.
+   - 이 중 하나라도(다른 루프 푸시 포함 — 워커는 공용) 대야 자리를 옮기면 bake 행은 옛 자리에 남는다: 대야 없는 봉투 더미, 또는 옮겨진 담·길 위 더미.
+   - CI는 bake `--check`를 돌리지 않는다. 그래서 그다음 BLDG batch의 ⑧b가 **상관없는 패치에서** `FAIL@bake (bake-alley-bags)`로 처음 드러난다.
+   - 제안(리드 판단): CI quality gate에 `node scripts/bake-alley-bags.mjs --check` 한 줄(약 2분), 또는 ⑧b 실패 메시지에 '워커·street-props·alley-pots가 바뀌었으면 다시 굽기만 하면 됨'을 명시.
+2. **⑧b가 약 2분 길어졌다.** `bake-alley-bags --check`가 6스레드로 전 청크 Near 빌드를 다시 해서 **114초**다(A5ck-b 때 bake 3종 합 24초). 결과는 rc 0(4,658·9,480행 변화 없음). 지금은 통합이 60분·패치 3개마다라 감당할 만하다. 줄이려면 대야 행을 캐시하고(입력 파일 해시가 같으면 재사용) 바뀐 경우에만 다시 계산하면 된다.
+3. **`--dir`를 주면 대야 쪽 행이 빠진다 — `--dir public/chunks`처럼 같은 폴더를 줘도.** `bakeSlot`은 슬롯째 바꾸므로 그렇게 실행하면 대야 봉투 9천여 행이 지워진 채 써진다(`--check`면 '다름'으로 실패). 지금 `--dir`로 부르는 테스트·스크립트는 없다(`git grep` 0). 조건을 '`--dir`가 public/chunks가 아니면'으로 바꾸면 없어진다.
+
+### 확인했고 문제없는 것
+- 입력 일치: 런타임 `chunkJob`은 `near()`(3×3 roads·`!bx && !tank && !ledge` 건물 quads·bAt ±0.4·`roadIndex(roads, 9, undefined, 0.3)`) + own·coll·shop·heightAt·ter·rm(±12m)이다. `tub-bags`가 같은 식·같은 상수로 만든다.
+- 런타임이 이웃 청크·지형 타일 도착 전에 먼저 배치해도 서명(칸당 길·충돌체·지형 + rm)이 바뀌면 다시 계산하므로 결국 같은 3×3 결과로 수렴한다 → 대야와 bake 봉투가 맞는다. 도착 전 잠깐은 대야만 보일 수 있다.
+- 결정성: 청크를 6조각으로 나눠도 행을 정렬한 뒤 `bakeSlot`이 다시 정렬한다. hash는 `Math.sin` 기반(V8 fdlibm, 플랫폼 같음).
+- 상한: 400m 원 안 최대 58·81 < 200(리드 측정). A53 무리와 2m 안이면 대야 쪽을 생략해 같은 자리 두 더미가 없다.
+- B92 `PILOTI_COL` 0.3 → 0.42: 소비처는 워커 필로티 면뿐(`worker-tables` 상수), batch `--geom` 통과.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. nit 1의 결합 대상 = `chunk-worker.js`·`street-props.js`·`alley-pots.js`·`streamer.js`(ChunkCollider)·`worker-tables.js`를 바꾸는 모든 루프.
+
+### CI (Quality Gate) — 3cbcdc73·df210683·4c37b4c9·108f080f, 덤으로 dcbe8159
+- 다섯 run 모두 failure. 원인은 모두 알려진 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이다. BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
+- 48c50792(B91·B92)·95275da2는 진행 중 — 5분 간격 단일 조회로 계속 본다.
+- 감시 도구 메모: 처음 루프는 `gh run list --limit 15`에서 ID를 골랐는데, 그사이 run이 15개 넘게 쌓여 빈 결과로 끝났다. 이제 `gh run view <id>`로 ID별 조회한다.
+- 48c50792(B91·B92): failure, 원인 SENTINEL-08b 하나뿐(BLDG 원인 없음).
+
+## A5cn 축소 −390B — `.agent-shots/d-shrink-9527.patch` (55ea4388 기준, `git apply --check` 통과)
+
+- 결과(perf-static, 55ea4388 빌드): totalJS **409,599 → 409,209B — 여유 1 → 391B**. 대기 B95 13 + A57 111 + A58 54 = 178B를 넣어도 213B 남는다.
+  - 워커 번들은 안 바뀜(15,007B).
+- 같은 GLB 목록·같은 요청 순서·같은 배치 → 출력은 동일하다.
+
+### ① GLB 슬롯 이름 목록을 번들 밖 `manifest.propModels`로 (−326B)
+- `src/props/rooftop-props.js`의 `FILES` 문자열(37개 이름, 571자, gzip 326B)을 지우고 `const FILES = manifest.propModels || []`로 읽는다.
+  - manifest는 부팅 때 이미 받아 `createRooftopProps`에 넘기는 객체다 → **요청 추가 0, 대기 0**. 이름·순서는 HEAD의 `FILES`와 비트 동일(스크립트로 비교 true).
+- 원본 목록은 `scripts/lib/prop-models.mjs`(`PROP_MODELS`, 끝에만 추가 규칙 그대로). 쓰는 곳:
+  - `scripts/build-chunks.mjs`: manifest를 새로 쓸 때 `propModels`를 넣는다(B71e playgrounds와 같은 '재생성 때 빠짐' 위험 차단).
+  - `scripts/bake-props.mjs` `bakeSlot`: `manifest.propModels`가 목록과 다르면 고쳐 쓰고, `--check`면 실패 → batch ⑧b가 잡는다.
+- 소스 정규식으로 `FILES`를 읽던 스크립트 둘을 `PROP_MODELS` import로: `bake-props.mjs`(import 뒤 export — 파일 안에서도 쓰므로 로컬 바인딩 필요, A5cf-1 교훈), `trim-school-cover.mjs`.
+- manifest.json 변화: 키 `propModels` 하나 추가뿐(다른 키 0 변경 — 스크립트 비교). manifest 전송량은 +약 300B gzip, totalJS에서 같은 양이 빠짐(초기 전송 합 거의 불변).
+
+### ② 지하철역·교차로 소품 다섯 루프 공용 함수 + 같은 점 간격 검사 묶음 (−64B)
+- `tp(...)`: '간격 검사 → spanH → put·목록 기록'이 같은 꼴인 루프 다섯 곳(폴사인 2·환풍구·거치대·그늘막·신호제어함)을 한 함수로.
+  - 검사 순서와 단락 평가가 같다. 먼저 계산되는 인자(rPts·점 배열·Matan2)는 순수하다.
+  - 높이는 `y0 + o + e`: 옛 `y0 + SW` = `(y0 + SW) + 0`, 거치대 옛 `y0 + SW − .01` = `(y0 + SW) + (−.01)`로 덧셈 순서와 비트가 같다.
+- `F(x, z, 목록, 반경, …)`: 같은 점 `far` 여러 개를 한 호출로(6곳, 순서·단락 그대로).
+- gzip은 반복을 이미 잘 줄여서 이런 구조 축약은 다섯 루프를 합쳐도 수십 B뿐이다. 250B는 '한 번만 나오는 내용'(이름 목록)을 빼야 나왔다.
+
+### 테스트 (사용자 승인 범위 — 목록·고정값 갱신, 단언 삭제·완화 없음)
+- 목 manifest 세 곳에 `propModels: PROP_MODELS` 추가: `regress-push-props`·`data-contracts`·`regress-bldg-paths`(2곳). 안 넣으면 GLB를 하나도 안 받아 기존 단언이 실패한다 — 단언은 그대로.
+- **단언 하나 추가(더 엄격)**: `regress-playgrounds` — 실제 `manifest.propModels`가 `PROP_MODELS`와 같아야 함(빠지면 옥상·입면·거리 소품·bake 행이 조용히 사라지므로).
+- 확인(임시 worktree 55ea4388 + 패치, 표적만 6코어 병렬):
+  - 통과: regress-push-props · regress-bldg-paths · data-contracts · regress-playgrounds · regress-rooftops PASS, bake `--check` 5종 rc 0(alley-bags 포함), `trim-school-cover --check` rc 0, smoke-bldg 30 seed 'no errors'.
+  - 실패 경로: manifest에서 `propModels`를 지우면 regress-playgrounds rc 1, `bake-school-yard --check` rc 1('manifest.propModels가 다름'). 되돌린 뒤 rc 0.
+  - perf:quick·전체 게이트는 리드 batch에서(지시대로 넘기기 직전 1회는 batch가 함).
+- 같은 판정·상수·변수를 공유하는 다른 기능:
+  - `FILES` 슬롯 번호를 쓰는 모든 것 — bake 스크립트 전부(`bakeSlot` 이름 → 슬롯), `bake-meta.json` names 검사, `OBSTACLES`·`FAC`·`meshes[i]` 슬롯 상수, 런타임 bake 행 `put(...r)`.
+  - 이름·순서가 같아 모두 그대로다. 새 GLB는 이제 `scripts/lib/prop-models.mjs` 끝에 추가한 뒤 아무 bake 스크립트를 한 번 돌리면 된다(bake-props 오류 문구도 그 경로로 바꿈).
+  - `build-chunks.mjs`는 다른 루프와 공유하는 빌드 스크립트 — import 한 줄·대입 한 줄만 더했다.
+- **상태: 보류(리드)** — cf0f9bff에서 JS-DIET-6(−8.5KB)으로 여유 752B가 되어 당장 불필요. 다시 필요해지면 그 main 기준으로 다시 뽑는다.
+
+## A5co cf0f9bff에서 깨진 BLDG 검사 3개 — 고침 `.agent-shots/d-fix-cf0f.patch` (깨끗한 cf0f9bff에 `git apply --check` 통과)
+
+결론: 세 실패 모두 다른 루프 병합이 **입력을 바꿨거나(① ②) 생성 파일이 1 ulp 어긋난(③)** 결과다. BLDG 코드 버그는 없다. 재생성 스크립트로 맞췄고, 테스트는 고치지 않았다.
+
+| # | 증상 | 원인 | 고침 |
+|---|---|---|---|
+| ① | `build-playgrounds --check` 'manifest 불일치'(828곳) | 5a9f77a4(A15·A18 히어로 랜드마크)가 청크 `c_0_9`·`c_1_-1`을 다시 구움 → `playgroundsMeta.inputSha256`(청크·지형 입력 해시)만 달라짐 | `node scripts/build-playgrounds.mjs` 재실행. **운동장 행 828개는 비트 동일**, `playgroundsMeta`만 바뀜(스크립트로 키별 비교). 판·시계탑·봉투·소화전 bake는 행이 같아 `--check` rc 0 |
+| ② | `bake-bike-parks --check` ERR_UNKNOWN_FILE_EXTENSION | 이 스크립트는 옛 런타임 avoid(지하철 지상 출구)를 재현하려고 `src/subway.js`를 Node에서 import한다. JS-DIET-6(3751fa58)이 거기에 `import './subway.css'`와 모듈 첫 줄 `await fetch('data/subway-meta.json')`을 넣어 Node에서 둘 다 실패 | 스크립트 두 줄: CSS는 빈 모듈 훅(`registerHooks` — `tests/search-teleport.mjs`와 같은 방식), 상대 경로 fetch는 `public/` 파일로 답함(그 밖 URL은 원래 fetch). 그 뒤 '다름'(slot 13)이라 **다시 구움**(아래) |
+| ③ | `data-contracts` deepEqual 실패 `[0.62,0.74…]` | `public/data/worker-tables.json`(JS-DIET로 워커가 fetch하는 표)이 `src/worker-tables.js` `WORKER_TABLES`와 **값 하나**가 다름: `.11.1` = B92 `PILOTI_COL` lin(0.42) — JSON `0.3746242985388657` vs JS `0.37462429853886575`(1 ulp). f80154f7 'sync worker-tables.json'이 다른 방법으로 계산한 듯 | `JSON.stringify(WORKER_TABLES)`로 다시 씀 — 그 한 숫자만 바뀜(나머지 바이트 동일 확인). 런타임 워커(JSON)와 Node bake 스크립트(JS 표)가 다시 같은 값을 씀 |
+
+### ② 다시 굽기 내용 (slot 13 따릉이 대여소 56 → 54행, 나머지 슬롯 변화 없음)
+- 빠짐 5 · 생김 3: (37.55581, 126.89528)→(37.55560, 126.89460) · (37.48555, 126.90186)→(37.48561, 126.90165) · (37.53072, 127.06670)→(37.53045, 127.06676) · 없어짐 (37.60379, 127.02480)·(37.51623, 127.13084).
+- 원인 확인: 55ea4388과 cf0f9bff에서 `createSubwaySystem` 지상 출구 100점을 뽑아 비교 → **3개 역에서 출구 6점이 0.14~51m 옮겨짐**(예 (348.3, 9958.0) → (302.0, 9946.6) 47.7m, (−6731.4, 8976.4) → (−6727.6, 8975.9) 3.9m, (13479.2, 5589.8) 0.14m). 대여소는 출구 9.5m 회피·간격 판정을 따르므로 같이 움직였다.
+- **리드 참고(다른 루프)**: JS-DIET-6은 '출력 동일 축소'로 보이지만 `subway.js` 지상 출구 위치가 바뀌었다(위 3역). 의도한 변경인지 그 루프에 확인할 가치가 있다 — BLDG 쪽은 지금 런타임을 따라 다시 구웠다.
+
+### 확인 (임시 worktree cf0f9bff + 고침, 표적만 6코어 병렬 — 끝나고 worktree 지움)
+- `--check` rc 0: build-playgrounds · bake-school-yard · bake-school-clock · bake-alley-hydrants · bake-alley-bags · bake-bike-parks · trim-school-cover.
+- PASS: data-contracts(23 JSON·2624 ARCH) · regress-playgrounds · regress-bldg-paths · regress-push-props · regress-rooftops.
+- 패치: 9파일(manifest.json·bake.json·bake_{tx}_{tz} 5개·worker-tables.json·bake-bike-parks.mjs), 4.0MB(manifest·bake.json이 한 줄 JSON이라).
+- 테스트 수정 없음. 단언 그대로.
+
+같은 판정·상수·변수를 공유하는 다른 기능:
+- `worker-tables.json` = 워커가 받는 색 표 전부 — 바뀐 값은 필로티 색 하나뿐이고 1 ulp라 화면 차이 없음.
+- `manifest.playgroundsMeta`를 읽는 것은 `build-playgrounds --check`·`regress-playgrounds`뿐.
+- `bake-bike-parks.mjs`의 fetch·CSS 훅은 이 스크립트 프로세스 안에서만 적용된다(런타임 무관).
+- **재발 방지 제안**:
+  - `worker-tables.json` 생성 스크립트가 저장소에 없다(손 동기화). `node -e`로 `JSON.stringify(WORKER_TABLES)`를 쓰는 한 줄 스크립트나 data-contracts 실패 문구에 그 명령을 넣으면 같은 일이 안 생긴다.
+  - 청크를 다시 굽는 루프는 `build-playgrounds`와 bake 스크립트를 함께 돌려야 한다(B71e 규칙과 같은 성격).
