@@ -64,7 +64,11 @@ def main():
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
-            add_part(mesh, colors, make_box(0.085, 0.090, 0.012, (x, y, 0.006)), FOOT_PLATE)
+            plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
+            # Ease the exposed rim while retaining the full flat ground contact.
+            top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
+            bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
+            add_part(mesh, colors, plate, FOOT_PLATE)
             # Seat the two hex heads into the plate, clear of the leg tube.
             for offset in (-0.032, 0.032):
                 head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),

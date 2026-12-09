@@ -39,7 +39,11 @@ def main():
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low, eased cover at pavement level.
-        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.24), (x, 0, 0.32), POST, 0.004, axis=2)
+        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
+                POST, 0.004, axis=2)
+        # A slip-over cap closes the post. Its overhang and lower edge
+        # create a seam while keeping the original top elevation.
+        add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
         add_box(mesh, colors, (0.127, 0.127, 0.036), (x, 0, 0.018), FITTING, 0.004)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
@@ -64,7 +68,10 @@ def main():
             add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232), FITTING)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
-            add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548), POST)
+            # Ease the exposed corners so raking light catches the pickets.
+            # Keep their section and embedment in the horizontal rails.
+            add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548),
+                    POST, 0.0025, axis=2)
 
     # The exposed finish is satin powder coat over metal.
     finalize_and_export(FILENAME, mesh, colors, roughness=0.38, metallic=0,

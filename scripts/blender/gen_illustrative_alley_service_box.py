@@ -57,7 +57,19 @@ def build():
     add_part(mesh, colors, hood, COAT)
 
     for height in (-0.139, 0.106):
-        box((0.012, 0.016, 0.039), (-0.155, -0.141, height), HARDWARE, 0.002)
+        # The center knuckle follows the door. The two outer knuckles
+        # attach to the cabinet, leaving narrow gaps around the shared pin.
+        hinge_x, hinge_y = -0.158, -0.147
+        box((0.021, 0.006, 0.014), (-0.151, hinge_y, height), HARDWARE)
+        pin = make_cyl(0.003, 0.003, 0.042, 8, (hinge_x, hinge_y, height))
+        add_part(mesh, colors, pin, SEAM)
+        knuckle = make_cyl(0.006, 0.006, 0.016, 8, (hinge_x, hinge_y, height))
+        add_part(mesh, colors, knuckle, HARDWARE)
+        for offset in (-0.0145, 0.0145):
+            z = height + offset
+            box((0.007, 0.025, 0.009), (hinge_x, -0.135, z), HARDWARE)
+            knuckle = make_cyl(0.006, 0.006, 0.010, 8, (hinge_x, hinge_y, z))
+            add_part(mesh, colors, knuckle, HARDWARE)
 
     # A small recessed-looking quarter-turn latch, seated against the door.
     axis = Matrix.Rotation(math.pi / 2, 3, "X")

@@ -64,6 +64,19 @@ def add_basin(mesh, colors):
         colors[mesh.verts[index]] = (0.13, 0.16, 0.17)
 
 
+def add_push_button(mesh, colors):
+    # The rear of the bezel seats inside the pedestal's front face at Y=-0.122.
+    height = 0.735
+    for back, front, radius, color in (
+        (-0.120, -0.128, 0.022, STAINLESS),
+        (-0.127, -0.130, 0.017, (0.10, 0.13, 0.13)),
+        (-0.129, -0.134, 0.013, STAINLESS),
+    ):
+        part = make_strut((0, back, height), (0, front, height),
+                          radius, segs=12, cap=True)
+        add_part(mesh, colors, part, color)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -75,6 +88,7 @@ def main():
     pedestal = make_box(0.218, 0.244, 0.777, (0, 0, 0.4275))
     bmesh.ops.bevel(pedestal, geom=list(pedestal.edges), offset=0.012, segments=1, affect="EDGES")
     add_part(mesh, colors, pedestal, COATED_STEEL)
+    add_push_button(mesh, colors)
     add_basin(mesh, colors)
 
     # Seat the outlet collar on the rear rim. Blender -Y becomes glTF +Z.
