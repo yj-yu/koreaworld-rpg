@@ -27,8 +27,9 @@ RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
 PAVEMENT_SEAL = (0.095, 0.10, 0.105)
-BAND = (0.87, 0.79, 0.56)
-BAND_JOINT = (0.73, 0.66, 0.46)
+# A pale warm insert stays distinct from the charcoal sleeve in diffuse light.
+BAND = (0.96, 0.90, 0.72)
+BAND_JOINT = (0.82, 0.76, 0.58)
 BAND_JOINT_WIDTH = 0.003
 BAND_BOTTOM = 0.648
 BAND_TOP = 0.712
