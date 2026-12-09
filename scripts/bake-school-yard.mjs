@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * bake-school-yard.mjs — [BLDG-B86] Bake school-yard.glb plates (masato dirt + white track and lines + low curb) into manifest.bake (A48 format).
+ * bake-school-yard.mjs — [BLDG-B86] Bake school-yard.glb plates (masato dirt + white track and lines + low curb) into public/chunks/bake.json (A48·A50 format).
  *   Input: manifest.playgrounds rows [x, z, t, L, g(, n)] from build-playgrounds.mjs (B85 OSM rectangles, B86 plate clearance).
  *   Run it after flatten-school-yards.mjs and build-playgrounds.mjs.
  *   Plate rectangle: half-length L + 3 along t, half-width |g| + 3. That is the rectangle build-playgrounds keeps clear of buildings and roads.
