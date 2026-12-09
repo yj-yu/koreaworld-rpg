@@ -23,7 +23,8 @@ export const CONC = lin([0.58, 0.58, 0.56]);
 export const BARR = lin([0.58, 0.70, 0.78]);
 export const TURF = lin([0.23, 0.40, 0.19]);
 export const COPING_GLASS = lin([0.62, 0.64, 0.66]); // 커튼월 금속 코핑
-export const PILOTI_COL = lin([0.3, 0.3, 0.31]); // [T38] 다세대 1층 필로티(빈 주차 공간) 톤 — 절차적 표현(추정)
+// [BLDG-B92] 0.3 → 0.42: gpu-a survey2(마포구-res1·res3)에서 기둥 사이 빈 칸이 무늬 없는 검은 면으로 읽힘 — 그늘진 콘크리트 주차층 톤(선형 0.07 → 0.15)으로 올림
+export const PILOTI_COL = lin([0.42, 0.42, 0.43]); // [T38] 다세대 1층 필로티(빈 주차 공간) 톤 — 절차적 표현(추정)
 export const GABLE_COL = [lin([0.3, 0.4, 0.52]), lin([0.44, 0.45, 0.46])]; // [T48] 공장 강판 지붕(추정)
 export const TANK_COL = [[0.78, 0.80, 0.82], [0.25, 0.45, 0.70], [0.45, 0.65, 0.50], [0.25, 0.45, 0.70], [0.88, 0.88, 0.85]].map(lin); // 스테인리스·청색 FRP·연녹·백색
 export const AC_COL = lin([0.86, 0.86, 0.82]);

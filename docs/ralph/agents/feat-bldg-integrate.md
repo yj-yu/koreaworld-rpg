@@ -3083,3 +3083,75 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - **결과(67d9d8d6):** 리드가 C106에서 data-contracts를 직접 갱신했다(`buildConsumers` 표 + 스크립트 문자열 포함 검사). 이 패치는 더는 적용되지 않는다. 지금 data-contracts PASS.
 - nit(C106 판): 대여소 단언의 목 fetch가 합성 행 `[13, 3, 0, 4, 0]`을 준다. 그래서 subway JSON이 실제로 bake 행을 만드는지와 무관하게 통과한다(메시지와 검사 내용이 다름). A5ck 판의 추가 단언 한 줄(실제 `bake.json` 역 100m 안 slot 13 행)만 옮기면 메시지대로 검사된다.
 - 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 무변경.
+
+## A5ck-b batch.sh ⑧b 굽기 재현성 단계 (설치 `/home/snupi/Work/.team/tools/batch.sh`, 원본 `.agent-shots/batch-tool/batch.sh`)
+
+- 내용: `scripts/bake-*.mjs` 중 `--check`를 지원하는 것을 전부 `--check`로 돌린다. 지금은 bake-school-yard·bake-alley-hydrants·bake-bike-parks 3개(각 0.3·1.6·22초). `bake-props`(공용 도우미)·`bake-fleet-models`(다른 형식)는 제외한다.
+  - 하나라도 다르면 `8b bake --check: FAIL n/m — differs: <이름>`, 한 줄 요약은 `BATCH FAIL@bake … | bake 2/3 (<이름>)`이고 적용한 패치는 되돌린다.
+  - `--check`는 비교만 하고 쓰지 않는다(`bakeSlot`이 다르면 쓰기 전에 exit 1). 새 bake 스크립트는 `--check`만 지원하면 자동으로 들어간다.
+- 설치 전 확인: 설치본이 v2 원본과 같았다(리드 수정 없음). 그래서 이 블록만 더해 덮어썼다.
+- 시험(임시 worktree 6bb79555, `--no-pull`, 끝난 뒤 `git worktree remove`):
+  - 통과 경로: `BATCH OK 6bb79555 | 0 patch(es) | perf:quick OK | totalJS 408959B left 641 · worker 14985B CI-left 375 | audit OK | regress 7/7 | playgrounds OK | bake 3/3 | geom skip`
+  - 실패 경로: 소화전 행 하나의 y를 +0.5m 바꾼 bake.json 패치 → `BATCH FAIL@bake … | bake 2/3 (bake-alley-hydrants)` → 되돌림 1경로, 트리 깨끗.
+- 포함하지 않은 것(리드 지시 범위 = bake-*): `trim-school-cover --check`(rc 0, bake 이름 아님)와 `flatten-school-yards --check`. 후자는 지금도 rc 1이라 넣으면 항상 실패한다(아래 재측정).
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. batch 한 번에 약 24초 늘어난다(bike-parks가 워커를 Node에서 돌림).
+
+### A5cj 재측정 (6bb79555 — B89·B90 뒤)
+- I1(평탄화가 도로·건물 둘레를 기울임): **그대로**다. 33b26076 대비 변경 타일 375. 도로 가장자리 기울기 변화 ≥1m 804(c1 8 · c2 39 · c3 57), 건물 둘레 ≥1m 680동·≥2m 98동.
+- I2(타일 ↔ 행 불일치): **커졌다**. `flatten-school-yards --check` rc 1, 행 660 · 타일 361 · 꼭짓점 15,522 변경 · 최대 4.0m(B88 때 11,121·2.2m). 판은 599(건너뜀 229, 전 451)로 늘었다 — B89·B90이 행 쪽을 지형에 맞춰 정리한 결과다.
+- I3(판이 지반보다 떠 발·장비가 묻힘): **커졌다**. 판 윗면 − 지반 중앙값 0.06 → **0.16m**, 0.2m 넘는 판 100/380 → **193/599(32%)**, 최대 0.36m 그대로(중앙·골대·조회대·철봉 같은 분포).
+- bake `--check` 3종·trim `--check`는 모두 rc 0이다(굽기는 지금 타일과 맞음).
+
+## A5cl 리뷰 — d3994e3d(A51 bake 1km 타일·A52 시계탑·A53 봉투·A54 간판 상자), 버그 관점 (코드 수정 없음)
+
+결론: **important 1 · nit 4.** 런타임 타일 순서·슬롯 상한·행끼리 겹침은 문제없다.
+
+### important
+| # | 위치 | 결함 | 재현 |
+|---|---|---|---|
+| I1 | `scripts/r2-deploy.mjs` `cacheControlFor` (A51 `public/_headers`와 불일치) | A51은 `_headers`에 `bake_*.json`·`bake-tiles.json`을 `max-age=300`(다시 구우면 같은 이름으로 내용이 바뀜)으로 넣었다. 그러나 `pages.yml`이 `VITE_ASSET_BASE_URL = vars.ASSET_BASE_URL`을 주면 `assetUrl`은 R2를 가리킨다. R2 객체의 Cache-Control은 `_headers`가 아니라 `r2-deploy.mjs`가 정하고, 두 이름 모두 기본값 `max-age=86400, stale-while-revalidate=86400`(최대 2일)으로 떨어진다. 다시 구운 뒤 최대 2일 동안 **색인(낡음)과 타일(새것)이 섞여**: 새 행 있는 타일은 색인에 없어 안 받고(행 사라짐), 지운 타일은 받으려다 404(조용히 무시), 같은 타일 안에서는 옛 행·새 행이 다른 타일과 섞인다. 로컬 게이트(perf:quick·regress)는 R2 경로를 안 탄다 | `r2-deploy.mjs` 61~74행 — `chunks/manifest.json`만 300s, `c_/s_/height_` 7일, 나머지 기본 1일. `_headers` 31~37행은 300s |
+
+수정 방향(리드 판단, r2-deploy는 BLDG 밖 파일일 수 있음): `cacheControlFor`에 `/^chunks\/(bake_-?\d+_-?\d+|bake-tiles)\.json$/` → manifest와 같은 `max-age=300, stale-while-revalidate=3600` 한 줄. (`bake.json`·`bake-meta.json`은 런타임이 안 받으므로 R2에 올릴 필요도 없음 — nit 4.)
+
+### nit
+1. **타일 fetch 실패는 세션 동안 다시 안 받는다.** `ix.delete(k) && getJ(...)`가 키를 먼저 지우고, 실패하면 getJ가 조용히 넘긴다 → 그 1km² 안 bake 행(소화전·판·시계탑·봉투·대여소)이 새로고침까지 없다. 한 파일(A50) 때도 재시도는 없었지만, 이제 551번 요청이라 일시 실패를 만날 확률이 늘었다. 실패 시 `ix.add(k)`로 되돌리면 다음 rebuild가 다시 받는다.
+2. **이동 중 400m 가장자리 행이 한 박자 늦게 나온다.** rebuild는 140m 이동마다(0.75초 간격) 돈다. 상자 여유는 500 − 400 = 100m < 140m라, 새 타일의 행 중 플레이어에서 약 360~400m인 것은 도착 + 다음 rebuild(≈0.75초+fetch) 뒤에 나온다. 소품이 작고 멀어 눈에 거의 안 띄고, 결국 같은 결과로 수렴한다(리드 설명의 '첫 rebuild'와 같은 성격). 상자를 ±540m로 넓히면 없어진다(타일 수는 같은 2×2~3×3).
+3. **시계탑 기단이 운동장 판 속에 묻힌다(A5cj I3과 같은 원인).** 시계탑 y = 9점 **최저** 지반, 판 y = **최고** 지반 + 0.06. 시계탑 자리(k = g, p = 10)는 판 범위(학교 쪽 |g| + 1.5) 안이라, 판 있는 운동장에서는 기단 아래 최대 0.36m가 흙 판 속이다. 판이 없는 운동장(시계탑 702 > 판 599)은 해당 없음.
+4. **`bake.json`(278KB)·`bake-meta.json`이 이제 런타임에서 쓰이지 않는데 dist·R2에 계속 올라간다.** 빌드 원본이라 `public/` 밖(예: `data-src/`)이나 r2-deploy 제외 목록으로 옮길 수 있다. 전송 예산엔 영향 없음(요청 0).
+
+### 확인했고 문제없는 것
+- A51 타일 덮기: 표본 −500·0·+500 × 2축은 1km 격자에서 [p−500, p+500] 상자에 걸치는 타일을 빠짐없이 고른다(간격 500 < 타일 1000). `bk`는 타일마다 한 번만 쌓여(키 삭제) 중복 행 없음. 최대 4만9천 행이라 매 rebuild 전 행 거리 검사 비용도 작다.
+- 행 순서 의존: 400m 원 안 슬롯별 최대 행 수(아무 행 중심) — 11: 25 · 13: 1 · 15: 10 · 28: 8 · 31: 6 · 32: 6 · **33: 38 · 34: 28** — 모두 상한 200보다 훨씬 작아, 타일 도착 순서가 달라도 put 결과(인스턴스 순서 말고는)가 같다.
+- bake 행끼리 1.2m 안 겹침(봉투 33·34 ↔ 시계탑 32 ↔ 소화전 11): **0쌍**. 시계탑끼리 30m 안 0쌍(가장 가까운 49.9m = 다른 운동장).
+- 타일 크기: 551개, gzip 최대 1,702B·중앙 199B, 색인 3,978B. `bakeSlot` `--check`가 색인·타일·지운 타일(stale)까지 비교한다(A5ck-b ⑧b가 그대로 잡음).
+- A52 OBSTACLES 32: `put`의 충돌 상자는 행 행렬(축척 포함)로 변환되므로 1.4 × 0.56 ≈ 0.8m 반폭이 맞다.
+- A54 간판 상자: 외곽 x 0.15~0.75 · y 0~1 · z ±0.135가 옛 판면(±0.135)과 같아 차양·끝 검사 불변. 색 1.12는 옛 판면이 덮던 앞면 86%(0.552×0.94/0.6)와 같아 전체 밝기 변화는 테두리 2~3cm뿐.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. I1을 고치면 R2의 다른 기본값 파일(`chunks/*.json` 중 manifest·s_ 외)은 그대로다. nit 1·2는 `rooftop-props` rebuild 한 곳(`ix`·상자 ±500)만 바뀐다.
+
+## A5cm 리뷰 — 48c50792(B91 대야 봉투 bake·B92 필로티 색), 버그 관점 (코드 수정 없음)
+
+결론: **important 0 · nit 3.** 대야 무리 재현은 런타임과 같은 입력이다(아래 확인). 걸리는 것은 운영 비용과 다른 루프 코드와의 결합이다.
+
+### nit
+1. **봉투 행이 런타임 배치 코드의 '사진'이라, 다른 루프가 그 경로를 바꾸면 조용히 낡는다.**
+   - `tub-bags.mjs`는 `src/chunk-worker.js`(Near 빌드·충돌체)·`src/street-props.js`·`src/alley-pots.js`·`ChunkCollider.quads`·`worker-tables`를 Node에서 그대로 돌려 대야 자리를 얻는다.
+   - 이 중 하나라도(다른 루프 푸시 포함 — 워커는 공용) 대야 자리를 옮기면 bake 행은 옛 자리에 남는다: 대야 없는 봉투 더미, 또는 옮겨진 담·길 위 더미.
+   - CI는 bake `--check`를 돌리지 않는다. 그래서 그다음 BLDG batch의 ⑧b가 **상관없는 패치에서** `FAIL@bake (bake-alley-bags)`로 처음 드러난다.
+   - 제안(리드 판단): CI quality gate에 `node scripts/bake-alley-bags.mjs --check` 한 줄(약 2분), 또는 ⑧b 실패 메시지에 '워커·street-props·alley-pots가 바뀌었으면 다시 굽기만 하면 됨'을 명시.
+2. **⑧b가 약 2분 길어졌다.** `bake-alley-bags --check`가 6스레드로 전 청크 Near 빌드를 다시 해서 **114초**다(A5ck-b 때 bake 3종 합 24초). 결과는 rc 0(4,658·9,480행 변화 없음). 지금은 통합이 60분·패치 3개마다라 감당할 만하다. 줄이려면 대야 행을 캐시하고(입력 파일 해시가 같으면 재사용) 바뀐 경우에만 다시 계산하면 된다.
+3. **`--dir`를 주면 대야 쪽 행이 빠진다 — `--dir public/chunks`처럼 같은 폴더를 줘도.** `bakeSlot`은 슬롯째 바꾸므로 그렇게 실행하면 대야 봉투 9천여 행이 지워진 채 써진다(`--check`면 '다름'으로 실패). 지금 `--dir`로 부르는 테스트·스크립트는 없다(`git grep` 0). 조건을 '`--dir`가 public/chunks가 아니면'으로 바꾸면 없어진다.
+
+### 확인했고 문제없는 것
+- 입력 일치: 런타임 `chunkJob`은 `near()`(3×3 roads·`!bx && !tank && !ledge` 건물 quads·bAt ±0.4·`roadIndex(roads, 9, undefined, 0.3)`) + own·coll·shop·heightAt·ter·rm(±12m)이다. `tub-bags`가 같은 식·같은 상수로 만든다.
+- 런타임이 이웃 청크·지형 타일 도착 전에 먼저 배치해도 서명(칸당 길·충돌체·지형 + rm)이 바뀌면 다시 계산하므로 결국 같은 3×3 결과로 수렴한다 → 대야와 bake 봉투가 맞는다. 도착 전 잠깐은 대야만 보일 수 있다.
+- 결정성: 청크를 6조각으로 나눠도 행을 정렬한 뒤 `bakeSlot`이 다시 정렬한다. hash는 `Math.sin` 기반(V8 fdlibm, 플랫폼 같음).
+- 상한: 400m 원 안 최대 58·81 < 200(리드 측정). A53 무리와 2m 안이면 대야 쪽을 생략해 같은 자리 두 더미가 없다.
+- B92 `PILOTI_COL` 0.3 → 0.42: 소비처는 워커 필로티 면뿐(`worker-tables` 상수), batch `--geom` 통과.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. nit 1의 결합 대상 = `chunk-worker.js`·`street-props.js`·`alley-pots.js`·`streamer.js`(ChunkCollider)·`worker-tables.js`를 바꾸는 모든 루프.
+
+### CI (Quality Gate) — 3cbcdc73·df210683·4c37b4c9·108f080f, 덤으로 dcbe8159
+- 다섯 run 모두 failure. 원인은 모두 알려진 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이다. BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
+- 48c50792(B91·B92)·95275da2는 진행 중 — 5분 간격 단일 조회로 계속 본다.
+- 감시 도구 메모: 처음 루프는 `gh run list --limit 15`에서 ID를 골랐는데, 그사이 run이 15개 넘게 쌓여 빈 결과로 끝났다. 이제 `gh run view <id>`로 ID별 조회한다.

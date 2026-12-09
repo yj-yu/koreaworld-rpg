@@ -12,7 +12,7 @@ from mathutils import Matrix, Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "park-bench-illustrative-slats.glb"
 WOOD = (
@@ -23,6 +23,8 @@ WOOD = (
 )
 COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
+FASTENER = (0.29, 0.29, 0.28)
+ANCHOR_HEAD = (0.43, 0.44, 0.43)
 
 
 def add_rail(mesh, colors, start, end, width):
@@ -30,14 +32,30 @@ def add_rail(mesh, colors, start, end, width):
     start, end = Vector(start), Vector(end)
     axis = end - start
     rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
-    add_part(mesh, colors, make_box(width, width, axis.length, (start + end) / 2, rotation),
-             COATED_STEEL)
+    rail = make_box(width, width, axis.length, (start + end) / 2, rotation)
+    # Chamfer the tube corners along its length and keep square-cut ends.
+    corners = [edge for edge in rail.edges if edge.calc_length() > width * 1.5]
+    bmesh.ops.bevel(rail, geom=corners, offset=0.003, segments=1, affect='EDGES')
+    add_part(mesh, colors, rail, COATED_STEEL)
 
 
 def add_slat(mesh, colors, dims, position, color, rotation=None):
     slat = make_box(*dims, position, rotation)
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=0.004, segments=1, affect='EDGES')
     add_part(mesh, colors, slat, color)
+
+
+def add_back_fastener(mesh, colors, slat_center, rotation, x):
+    head = bmesh.new()
+    bmesh.ops.create_cone(head, cap_ends=True, segments=8,
+                          radius1=0.0085, radius2=0.0065, depth=0.004)
+    # Sink the base 1 mm into the slat and follow its tilted front face.
+    center = Vector(slat_center) + rotation @ Vector((x, -0.017, 0))
+    orientation = rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
+    for vertex in head.verts:
+        vertex.co = center + orientation @ vertex.co
+    bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
+    add_part(mesh, colors, head, FASTENER)
 
 
 def main():
@@ -47,11 +65,19 @@ def main():
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
             add_part(mesh, colors, make_box(0.085, 0.090, 0.012, (x, y, 0.006)), FOOT_PLATE)
+            # Seat the two hex heads into the plate, clear of the leg tube.
+            for offset in (-0.032, 0.032):
+                head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),
+                                cap_bot=False)
+                add_part(mesh, colors, head, ANCHOR_HEAD)
         add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
         add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
         add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
         add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
         add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
+
+    # Tie the rear legs together below the seat, clear of the slat gaps.
+    add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
 
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
     for y, color in zip((-0.183, -0.061, 0.061, 0.183), WOOD):
@@ -60,7 +86,10 @@ def main():
     for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
         # Set the rear of each slat into the inclined steel back post.
         y = 0.205 + (z - 0.397) * 0.111 / 0.451 - 0.028
-        add_slat(mesh, colors, (1.80, 0.032, 0.106), (0, y, z), color, back_rotation)
+        center = (0, y, z)
+        add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation)
+        for x in (-0.67, 0.67):
+            add_back_fastener(mesh, colors, center, back_rotation, x)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.67, metallic=0.0,
                         illustrative=True)

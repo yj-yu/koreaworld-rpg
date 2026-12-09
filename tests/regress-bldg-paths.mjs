@@ -199,9 +199,12 @@ try {
 // ── ④ [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행 → rooftop-props FILES 슬롯 put): bake 빈 파일 / 행 있음 / 받기 실패 세 번 돌려
 //   [A50] 행은 부팅 manifest가 아니라 별도 파일(fetch) — 실패하면 조용히 무시하고 기존 배치 그대로
 //   기존 슬롯 행렬·장애물 그대로(bake는 rebuild 끝에 덧붙음) · 반경 400m 안 행만 · 행렬 = RotationY(yaw)·Scale·위치(행 값) · 장애물 슬롯(11 소화전)은 장애물도 추가
-const bakeRows = [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2], [14, 1300, 0, 240, 0]];
+//   [BLDG-A51] 런타임은 행 있는 1km 타일 키 목록(chunks/bake-tiles.json) → 400m가 걸치는 타일 bake_{tx}_{tz}.json만 받음(비동기 — 도착 뒤 update 한 번 더). 아래 픽스처가 bakeRows를 타일로 나눠 줌
+//   [A51] 4번째 행: 받은 타일(0_0) 안이지만 400m 밖(650m) — 반경 판정이 타일 안에서도 도는지
+const bakeRows = [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2], [14, 1300, 0, 240, 0], [14, 900, 0, 240, 0]];
+const tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 const bakeRun = async bake => {
-  globalThis.fetch = async path => { if (path.endsWith('.glb')) return new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))); if (path.endsWith('bake.json') && bake === 'fail') throw new Error('offline'); return Response.json(path.endsWith('bake.json') && bake ? bake : []); };
+  globalThis.fetch = async path => { if (path.endsWith('.glb')) return new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))); const t = path.match(/bake_(-?\d+_-?\d+)\.json$/); if (t && bake === 'fail') throw new Error('offline'); return Response.json(path.endsWith('bake-tiles.json') ? (bake === 'fail' ? ['0_0'] : [...new Set((bake || []).map(tileOf))]) : t && bake ? bake.filter(r => tileOf(r) === t[1]) : []); };
   const bScene = new THREE.Scene(), props = facade.createRooftopProps({
     scene: bScene, coll: fColl, heightAt: HS, isLowSpec: () => false,
     manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], bake: { '0,0': bakeRows } }, // [A50] 예전 manifest.bake 키는 런타임이 읽지 않음(남아 있어도 그리지 않아야)
@@ -209,6 +212,7 @@ const bakeRun = async bake => {
   });
   await props.readyPromise;
   props.update(1, { x: 250, z: 250 }, 'day');
+  await new Promise(r => setTimeout(r, 20)); props.update(1, { x: 250, z: 250 }, 'day'); // [A51] 타일 도착 뒤 다시 rebuild
   const snap = { mats: Object.fromEntries(bScene.children.filter(m => m.isInstancedMesh).map(m => [m.name, Array.from(m.instanceMatrix.array.subarray(0, m.count * 16))])), obs: JSON.stringify(fColl.propObstacles) };
   props.dispose();
   return snap;
@@ -218,7 +222,7 @@ try {
   const warn = console.warn; console.warn = () => {};
   const a = await bakeRun(null), b = await bakeRun(bakeRows), f = await bakeRun('fail'), m4 = new THREE.Matrix4();
   console.warn = warn;
-  assert.deepEqual(f, a, 'A50: bake.json fetch failure is ignored (same as empty — existing placements and obstacles unchanged)');
+  assert.deepEqual(f, a, 'A50·A51: bake tile fetch failure is ignored (same as empty — existing placements and obstacles unchanged)');
   const want = r => Array.from(m4.makeRotationY(r[4]).scale(new THREE.Vector3(r[5] ?? 1, r[6] ?? 1, r[7] ?? 1)).setPosition(r[1], r[2], r[3]).elements, v => Math.fround(v));
   for (const [name, arr] of Object.entries(a.mats)) {
     const extra = { 'park-pavilion': [bakeRows[0]], 'seoul-hydrant': [bakeRows[1]] }[name] || [];

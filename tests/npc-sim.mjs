@@ -43,6 +43,7 @@ import {
   applyWorldEvents,
   getNpcTemplates,
   fmtTpl,
+  npkTrait,
   pickCitizenArchetype,
   expandMultiGenRoster,
 } from '../src/npc/core.js';
@@ -652,12 +653,34 @@ await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchm
 // ---------------------------------------------------------------------------
 // 9. Wave 4: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
 // ---------------------------------------------------------------------------
-await test('9a. All 9 public/models/citizens/kr-*.glb & manifest.json pass GLB header, budget, SHA-256 & CC0 checks', () => {
+await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest.json pass GLB, TEXCOORD_0 bone, budget, SHA-256 & CC0 checks', () => {
   const packManifestPath = path.join(ROOT, 'public/models/citizens/manifest.json');
   assert.ok(fs.existsSync(packManifestPath), 'public/models/citizens/manifest.json must exist');
   const pack = JSON.parse(fs.readFileSync(packManifestPath, 'utf8'));
   assert.equal(pack.license, 'CC0-1.0');
   assert.equal(pack.archetypes.length, 9);
+
+  // Verify quantized GPU bone-matrix texture binary (walk-bones.bin)
+  const ba = pack.boneAnimation;
+  assert.ok(ba && ba.file === 'models/citizens/walk-bones.bin', 'manifest missing boneAnimation metadata');
+  assert.equal(ba.archetypes, 9);
+  assert.equal(ba.framesPerArchetype, 20);
+  assert.equal(ba.walkFrames, 16);
+  assert.equal(ba.idleFrames, 4);
+  assert.equal(ba.bones, 20);
+  assert.equal(ba.texWidth, 60);
+  assert.equal(ba.texHeight, 180);
+  const bonesPath = path.join(ROOT, 'public', ba.file);
+  assert.ok(fs.existsSync(bonesPath), 'Missing public/models/citizens/walk-bones.bin');
+  const bonesBuf = fs.readFileSync(bonesPath);
+  assert.equal(bonesBuf.length, 9 * 20 * 20 * 12 * 2, `Expected 86400 B walk-bones.bin, got ${bonesBuf.length}`);
+  assert.equal(bonesBuf.length, ba.bytes);
+  assert.equal(crypto.createHash('sha256').update(bonesBuf).digest('hex'), ba.sha256, 'walk-bones.bin SHA-256 mismatch');
+  // Verify Idle frame 0 (frame 16) is exact identity for archetype 0 bone 0
+  const i16 = new Int16Array(bonesBuf.buffer, bonesBuf.byteOffset, bonesBuf.byteLength / 2);
+  const idle0Base = (16 * 20) * 12;
+  const idle0Row0 = [i16[idle0Base], i16[idle0Base + 1], i16[idle0Base + 2], i16[idle0Base + 3]].map(v => v / ba.quantScale);
+  assert.deepEqual(idle0Row0, [1, 0, 0, 0], 'Idle frame 0 bone 0 must be exact identity');
 
   const expectedIds = [
     'kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f',
@@ -681,6 +704,29 @@ await test('9a. All 9 public/models/citizens/kr-*.glb & manifest.json pass GLB h
     for (const part of a.quaterniusSourceParts) {
       assert.ok(fs.existsSync(path.join(ROOT, 'public/avatar-assets/parts', part)), `Missing Quaternius source part ${part}`);
     }
+    assert.ok(a.quaterniusAnimSource && fs.existsSync(path.join(ROOT, 'public/avatar-assets', a.quaterniusAnimSource)), `Missing Quaternius anim source ${a.quaterniusAnimSource}`);
+
+    // Verify TEXCOORD_0 bone indices (0..19) & primary weight w0 in [0.5, 1.0]
+    const jLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8'));
+    const binOff = 20 + jLen + 8;
+    const prim = gltf.meshes[0].primitives[0];
+    assert.ok(prim.attributes.TEXCOORD_0 != null, `${a.file} missing TEXCOORD_0 bone weights`);
+    const acc = gltf.accessors[prim.attributes.TEXCOORD_0];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const uvOff = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const stride = bv.byteStride || 8;
+    const usedBones = new Set();
+    for (let i = 0; i < acc.count; i++) {
+      const u = buf.readFloatLE(uvOff + i * stride);
+      const v = buf.readFloatLE(uvOff + i * stride + 4);
+      const ui = Math.round(u);
+      const b0 = Math.floor(ui / 256), b1 = ui % 256;
+      assert.ok(b0 >= 0 && b0 < 20 && b1 >= 0 && b1 < 20, `${a.file} invalid bone pair (${b0},${b1})`);
+      assert.ok(v >= 0.49 && v <= 1.001, `${a.file} invalid primary bone weight ${v}`);
+      usedBones.add(b0);
+    }
+    assert.ok(usedBones.size >= 14, `${a.file} has too few active locomotion bones (${usedBones.size})`);
   }
 });
 
@@ -725,6 +771,56 @@ await test('9b. pickCitizenArchetype hits all 9 buckets & daytime multiGen roste
         rng,
       });
       assert.equal(rep.compliance.compliant, true, `Child dialogue HVR violation: ${rep.reply}`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 10. Natural Spoken Seoul Korean (npkTrait 100%, qr/ql buckets, spkTp humanizer) & Sidewalk Grounding
+// ---------------------------------------------------------------------------
+await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bios/utterances, topic humanizer & sidewalk heights pass HVR=0%', async () => {
+  const T = getNpcTemplates();
+  assert.deepEqual(T.ui.sw, [0.245, 0.24, 0.235, 0.23, 0.225], 'Sidewalk offsets must match ROAD_Y + 0.13m');
+  assert.ok(T.soc.tm['서울 도심 스트리트 레이싱 목격'] && !T.soc.tm['서울 도심 스트리트 레이싱 목격'].includes('목격'),
+    'Stiff headline topic keys must map to natural spoken Korean');
+  assert.ok(T.soc.tm['동네 숨은 산책·맛집 명소 입소문'], 'Local spot discovery topic must map to spoken Korean');
+
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(2026);
+  for (const npc of citizensData.citizens) {
+    const traits = npkTrait(npc);
+    assert.ok(traits.length >= 1 && traits.every(t => t && !t.includes('…')),
+      `Truncated or empty NPK trait on ${npc.uuid}: ${JSON.stringify(traits)}`);
+    assert.notEqual(traits[0], T.pr.d.hobby, `Citizen ${npc.uuid} fell back to generic hobby instead of NPK lifestyle rules`);
+    const bio = fmtTpl(T.ui.bio[npc.occupation === '무직' ? 2 : 1], {
+      ...npc,
+      om: npc.occupation === '무직' ? T.ui.rd.res : npc.occupation,
+      hb: traits.join(' · '),
+      ll: npc.anchors.leisure.label,
+      hl: npc.anchors.home.label,
+    });
+    assert.ok(bio.length >= 24 && !bio.includes('…') && !bio.includes('무직'), `Broken bio for ${npc.uuid}: ${bio}`);
+
+    for (const [inter, expected] of [
+      [{ age: npc.age, familiarity: 0.9, relation: 'friend', setting: 'street' }, 'L0'],
+      [{ age: npc.age, familiarity: 0.15, relation: 'stranger', setting: 'street' }, 'L1'],
+      [{ age: npc.age, familiarity: 0.2, relation: 'superior', setting: 'formal' }, 'L2'],
+      [{ age: Math.max(75, npc.age + 22), familiarity: 0.1, relation: 'stranger', setting: 'elder_respect' }, 'L3'],
+    ]) {
+      for (const q of ['근처에 자주 가시는 맛집이나 산책길 추천해 주세요', '요즘 무슨 일 하시고 취미는 어떠세요?']) {
+        const res = await bridge.generateDialogue({
+          npc,
+          interlocutor: inter,
+          worldCtx: { todHour: 15.0, weather: 'clear', setting: inter.setting, placeLabel: '광화문', nearbyLandmark: '광화문역' },
+          memories: [],
+          userUtterance: q,
+          rng,
+        });
+        assert.equal(res.honorific.level, expected);
+        assert.equal(res.compliance.compliant, true, `HVR violation on ${npc.uuid}/${expected} ("${q}"): ${res.reply}`);
+        assert.ok(!res.reply.includes('…'), `Truncated ellipsis leaked into reply on ${npc.uuid}/${expected}: ${res.reply}`);
+        assert.ok(!/올립니다|시옵소서/.test(res.reply), `Archaic phrasing found: ${res.reply}`);
+      }
     }
   }
 });

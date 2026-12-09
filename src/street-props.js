@@ -239,7 +239,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   }
 
   function update(dt, p) {
-    if (disposed || !p) return;
+    if (disposed || !p || streamer.isFastFlight?.()) return;
     const nextRadius = isLowSpec() ? R_LO : R_HI;
     const commit = streamer.committedCount;
     sinceRebuild += dt;

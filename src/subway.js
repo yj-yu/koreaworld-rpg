@@ -4,33 +4,34 @@ import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_ORIGIN } from './districts.js';
 import { pointInPoly as pipFlat, quadsOf } from './streamer.js';
+import './subway.css';
+
+const META = await fetch('data/subway-meta.json').then(r => {
+  if (!r.ok) throw new Error('subway-meta.json HTTP ' + r.status);
+  return r.json();
+});
+
+const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, PI } = Math;
 
 // [JS-DIET-3] 노선 메타·다이어그램 연결 순서는 public/data/subway-stations.json {stations, lines, routes}로 이전 — createSubwaySystem()이 주입
 export let SEOUL_METRO_LINES = {};
-
-// 서울 25개 자치구 전역을 커버하는 50개 핵심 역 (실제 WGS84 좌표 · 심도 m · 환승 노선)
-// [SENTINEL-08] 상수 테이블은 public/data/subway-stations.json으로 이전 — main.js ensureSubway()가 모듈 청크와 병렬로 받아 stationsRaw로 주입.
-
-// 노선별 다이어그램 연결 순서 (SVG 노선도 렌더링용)
 let LINE_ROUTES = {};
 
-const CHOSEONG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-function toChoseong(str) {
-  let out = '';
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i) - 0xac00;
-    out += (code >= 0 && code < 11172) ? CHOSEONG[(code / 588) | 0] : str[i];
-  }
-  return out;
-}
-
 function matchKorean(target, q) {
-  if (!q) return true;
-  const s = q.trim().toLowerCase();
+  const s = q?.trim().toLowerCase();
   if (!s) return true;
   const t = target.toLowerCase();
-  return t.includes(s) || toChoseong(t).includes(s);
+  if (t.includes(s)) return true;
+  let cho = '';
+  for (let i = 0; i < t.length; i++) {
+    const code = t.charCodeAt(i) - 0xac00;
+    cho += (code >= 0 && code < 11172) ? META.choseong[(code / 588) | 0] : t[i];
+  }
+  return cho.includes(s);
 }
+
+const fmt = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+const lineLabel = l => (l === '신분당' || l.length > 1 ? '신분당' : l + '호선');
 
 // 모듈 스코프 재사용 변환 객체 (Zero per-frame GC)
 const _m4 = new THREE.Matrix4();
@@ -38,148 +39,74 @@ const _quat = new THREE.Quaternion();
 const _pos = new THREE.Vector3();
 const _scale = new THREE.Vector3(1, 1, 1);
 const _col = new THREE.Color();
-
-function coloredBox(w, h, d, x, y, z, hex, rx = 0, ry = 0, rz = 0) {
-  const raw = new THREE.BoxGeometry(w, h, d);
-  const g = raw.index ? raw.toNonIndexed() : raw;
-  if (g !== raw) raw.dispose();
-  if (rx) g.rotateX(rx);
-  if (ry) g.rotateY(ry);
-  if (rz) g.rotateZ(rz);
-  g.translate(x, y, z);
-  const cnt = g.attributes.position.count;
-  _col.setHex(hex, THREE.SRGBColorSpace);
-  const arr = new Float32Array(cnt * 3);
-  for (let i = 0; i < cnt; i++) {
-    arr[i * 3] = _col.r; arr[i * 3 + 1] = _col.g; arr[i * 3 + 2] = _col.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return g;
-}
+const _yAxis = new THREE.Vector3(0, 1, 0);
 
 function mergeBoxes(specs) {
-  const parts = specs.map(a => coloredBox(...a));
+  const parts = specs.map(([w, h, d, x, y, z, hex, rx = 0, ry = 0, rz = 0]) => {
+    const raw = new THREE.BoxGeometry(w, h, d);
+    const g = raw.index ? raw.toNonIndexed() : raw;
+    if (g !== raw) raw.dispose();
+    if (rx) g.rotateX(rx);
+    if (ry) g.rotateY(ry);
+    if (rz) g.rotateZ(rz);
+    g.translate(x, y, z);
+    const cnt = g.attributes.position.count, arr = new Float32Array(cnt * 3);
+    _col.setHex(hex, THREE.SRGBColorSpace);
+    for (let i = 0; i < cnt; i++) { arr[i * 3] = _col.r; arr[i * 3 + 1] = _col.g; arr[i * 3 + 2] = _col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return g;
+  });
   const merged = mergeGeometries(parts, false);
   for (const p of parts) p.dispose();
   merged.computeBoundingSphere();
   return merged;
 }
 
-const buildCanopyGeometry = () => mergeBoxes([
-  [0.26, 0.95, 5.6, -1.72, 0.48, 0, 0x94a3b8], [0.26, 0.95, 5.6, 1.72, 0.48, 0, 0x94a3b8], [3.7, 0.95, 0.26, 0, 0.48, 2.68, 0x94a3b8],
-  [3.16, 0.14, 5.2, 0, 0.08, 0.05, 0x0f172a],
-  ...[-2.55, 0, 2.55].flatMap((z, i) => [-1.72, 1.72].map(x => [0.14, i < 2 ? 2.55 : 2.4, 0.14, x, i < 2 ? 1.28 : 1.2, z, 0x1e293b])),
-  [3.86, 0.16, 5.85, 0, 2.58, 0, 0x38bdf8], [3.96, 0.34, 0.22, 0, 2.52, -2.86, 0x0f172a],
-]);
-
-const buildTotemGeometry = () => mergeBoxes([
-  [0.22, 3.8, 0.22, 0, 1.9, 0, 0xdbeafe], [0.82, 0.82, 0.28, 0, 4.15, 0, 0xffffff], [0.92, 0.22, 0.32, 0, 3.55, 0, 0xffffff],
-]);
-
-const buildPlatformShellGeometry = () => mergeBoxes([
-  [18, 0.4, 48, 0, -0.2, 0, 0x0f172a], [18, 5.2, 0.35, -8.85, 2.6, 0, 0x1e293b],
-  [0.35, 3.2, 48, -8.85, 1.6, 0, 0x1e293b], [0.35, 3.2, 48, 8.85, 1.6, 0, 0x1e293b],
-  ...[-5.8, -4.3, 4.3, 5.8].map(x => [0.14, 0.14, 46, x, 0.1, 0, 0x94a3b8]),
-  [6.8, 1.1, 44, 0, 0.55, 0, 0xe2e8f0],
-  [-3.05, 3.05].map(x => [0.28, 0.04, 43.2, x, 1.12, 0, 0xfacc15]),
-  [-3.32, 3.32].map(x => [0.12, 2.15, 42, x, 2.18, 0, 0x7dd3fc]),
-  [2.6, 4.5, 6.5, 0, 3.2, 12, 0xcbd5e1, -0.45, 0, 0], [1.2, 0.12, 38, 0, 4.6, 0, 0xfef3c7],
-].flatMap(x => Array.isArray(x[0]) ? x : [x]));
-
-const buildSubwayTrainGeometry = () => mergeBoxes([
-  ...[0, 1, 2, 3].flatMap(c => {
-    const z = -11.7 + c * 7.8;
-    return [
-      [2.75, 2.85, 7.45, 0, 1.65, z, 0xe5e7eb], [2.81, 0.34, 7.47, 0, 1.85, z, 0xffffff],
-      [2.83, 0.68, 5.8, 0, 2.15, z, 0xfef9c3], [2.4, 0.35, 6.8, 0, 0.32, z, 0x1f2937],
-    ];
-  }),
-  [1.9, 0.22, 0.12, 0, 1.25, -15.48, 0xffffff], [1.9, 0.22, 0.12, 0, 1.25, 15.48, 0xff3b30],
-]);
-
-const _yAxis = new THREE.Vector3(0, 1, 0);
-
 function ptSegInfo(px, pz, ax, az, bx, bz) {
-  const dx = bx - ax, dz = bz - az;
-  const L = dx * dx + dz * dz;
-  const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
-  const cx = ax + t * dx, cz = az + t * dz;
-  const len = Math.sqrt(L) || 1;
-  return { d: Math.hypot(px - cx, pz - cz), cx, cz, dx: dx / len, dz: dz / len };
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+  const t = L ? Mmax(0, Mmin(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
+  const cx = ax + t * dx, cz = az + t * dz, len = Msqrt(L) || 1;
+  return { d: Mhypot(px - cx, pz - cz), cx, cz, dx: dx / len, dz: dz / len };
 }
 
 export function createSubwaySystem({
-  scene,
-  origin = SEOUL_ORIGIN,
-  heightAt,
-  sampleTerrainPair,
-  mapRoads = null,
-  streamer = null,
-  onTeleport,
-  onToast,
-  stationsRaw = [],
+  scene, origin = SEOUL_ORIGIN, heightAt, sampleTerrainPair,
+  mapRoads = null, streamer = null, onTeleport, onToast, stationsRaw = [],
 }) {
   let curOrigin = origin || SEOUL_ORIGIN;
   const root = new THREE.Group();
   root.name = 'seoul-metro-network';
   scene.add(root);
 
-  // stationsRaw: subway-stations.json {stations, lines, routes} (구형 배열도 허용)
   if (!Array.isArray(stationsRaw)) {
     SEOUL_METRO_LINES = stationsRaw.lines || {};
     LINE_ROUTES = stationsRaw.routes || {};
     stationsRaw = stationsRaw.stations || [];
   }
   const stations = stationsRaw.map((s, index) => ({
-    ...s,
-    index,
-    x: 0,
-    y: 0,
-    z: 0,
-    exitX: 0,
-    exitZ: 0,
-    exitYaw: 0,
-    totemX: 0,
-    totemY: 0,
-    totemZ: 0,
-    spawnX: 0,
-    spawnZ: 0,
-    chunkSnapped: false,
-    nearMapSegs: [],
+    ...s, index, x: 0, y: 0, z: 0, exitX: 0, exitZ: 0, exitYaw: 0,
+    totemX: 0, totemY: 0, totemZ: 0, spawnX: 0, spawnZ: 0,
+    chunkSnapped: false, nearMapSegs: [],
     primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || '#00A84D',
   }));
 
   // 1) 지상 출구 캐노피 + 노선 폴대 InstancedMesh (50개 역 합산 단 2 Draw Calls)
-  const canopyGeo = buildCanopyGeometry();
-  const canopyMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.42,
-    metalness: 0.35,
-  });
+  const canopyGeo = mergeBoxes(META.geo.canopy);
+  const canopyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 });
   const canopyMesh = new THREE.InstancedMesh(canopyGeo, canopyMat, stations.length);
-  canopyMesh.frustumCulled = false;
-  canopyMesh.castShadow = false;
+  canopyMesh.frustumCulled = canopyMesh.castShadow = false;
   canopyMesh.receiveShadow = true;
 
-  const totemGeo = buildTotemGeometry();
-  const totemMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    emissive: new THREE.Color(0x223344),
-    emissiveIntensity: 0.35,
-    roughness: 0.3,
-    metalness: 0.2,
-  });
+  const totemGeo = mergeBoxes(META.geo.totem);
+  const totemMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color(0x223344), emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.2 });
   const totemMesh = new THREE.InstancedMesh(totemGeo, totemMat, stations.length);
-  totemMesh.frustumCulled = false;
-  totemMesh.castShadow = false;
-
+  totemMesh.frustumCulled = totemMesh.castShadow = false;
   root.add(canopyMesh, totemMesh);
 
   function indexMapRoadsForStations() {
-    for (let i = 0; i < stations.length; i++) stations[i].nearMapSegs.length = 0;
-    if (!mapRoads || !mapRoads.length) return;
-    for (let rIdx = 0; rIdx < mapRoads.length; rIdx++) {
-      const r = mapRoads[rIdx];
+    for (const s of stations) s.nearMapSegs.length = 0;
+    if (!mapRoads?.length) return;
+    for (const r of mapRoads) {
       const c = r[0], w = r[1];
       if (c > 4 || c === 8 || r.length < 6) continue;
       let rx0 = Infinity, rz0 = Infinity, rx1 = -Infinity, rz1 = -Infinity;
@@ -188,12 +115,11 @@ export function createSubwaySystem({
         if (px < rx0) rx0 = px; if (px > rx1) rx1 = px;
         if (pz < rz0) rz0 = pz; if (pz > rz1) rz1 = pz;
       }
-      for (let si = 0; si < stations.length; si++) {
-        const st = stations[si];
+      for (const st of stations) {
         if (st.x < rx0 - 105 || st.x > rx1 + 105 || st.z < rz0 - 105 || st.z > rz1 + 105) continue;
         for (let i = 2; i + 3 < r.length; i += 2) {
           const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
-          if (Math.min(ax, bx) > st.x + 95 || Math.max(ax, bx) < st.x - 95 || Math.min(az, bz) > st.z + 95 || Math.max(az, bz) < st.z - 95) continue;
+          if (Mmin(ax, bx) > st.x + 95 || Mmax(ax, bx) < st.x - 95 || Mmin(az, bz) > st.z + 95 || Mmax(az, bz) < st.z - 95) continue;
           st.nearMapSegs.push({ c, w, ax, az, bx, bz });
         }
       }
@@ -202,25 +128,15 @@ export function createSubwaySystem({
 
   function snapStationToSidewalk(st, useChunks = false) {
     const segs = st.nearMapSegs.slice();
-    if (useChunks && streamer?.roadSegsAround) {
-      const cSegs = streamer.roadSegsAround(st.x, st.z, 85, 5);
-      for (let i = 0; i < cSegs.length; i++) segs.push(cSegs[i]);
-    }
-
+    if (useChunks && streamer?.roadSegsAround) segs.push(...streamer.roadSegsAround(st.x, st.z, 85, 5));
     if (!segs.length) {
-      st.exitX = st.x + 5.0;
-      st.exitZ = st.z + 3.0;
-      st.exitYaw = 0;
-      st.totemX = st.x + 2.4;
-      st.totemZ = st.z - 0.4;
-      st.spawnX = st.exitX;
-      st.spawnZ = st.exitZ - 3.2;
+      st.exitX = st.x + 5; st.exitZ = st.z + 3; st.exitYaw = 0;
+      st.totemX = st.x + 2.4; st.totemZ = st.z - 0.4;
+      st.spawnX = st.exitX; st.spawnZ = st.exitZ - 3.2;
       return;
     }
-
     const nearSegs = [];
-    for (let i = 0; i < segs.length; i++) {
-      const seg = segs[i];
+    for (const seg of segs) {
       const q = ptSegInfo(st.x, st.z, seg.ax, seg.az, seg.bx, seg.bz);
       if (q.d < 75) nearSegs.push({ ...q, w: seg.w, c: seg.c });
     }
@@ -228,11 +144,11 @@ export function createSubwaySystem({
 
     const bldgs = [];
     if (useChunks && streamer?.collider?.byChunk) {
-      const stx = Math.floor(st.x / 500), stz = Math.floor(st.z / 500);
+      const stx = Mfloor(st.x / 500), stz = Mfloor(st.z / 500);
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const list = streamer.collider.byChunk.get((stx + dx) + ',' + (stz + dz));
         if (!list) continue;
-        for (const b of list) { // [BLDG-A35b] bbox는 같은 건물 띠끼리 같아 묶음째 거르고, 통과한 묶인 파라펫 띠는 예전 띠 항목들로(꼭짓점 여유 1.9·1.2m 검사 그대로 — Q22 P2)
+        for (const b of list) {
           if (b.x1 < st.x - 80 || b.x0 > st.x + 80 || b.z1 < st.z - 80 || b.z0 > st.z + 80) continue;
           bldgs.push(...quadsOf(b));
         }
@@ -240,131 +156,82 @@ export function createSubwaySystem({
     }
 
     const cands = [];
-    const topN = Math.min(8, nearSegs.length);
-    for (let i = 0; i < topN; i++) {
-      const seg = nearSegs[i];
-      const nx = -seg.dz, nz = seg.dx;
-      const yaw = Math.atan2(seg.dx, seg.dz);
-      for (const side of [1, -1]) {
-        for (const extra of [2.5, 3.2, 4.2, 5.8]) {
-          const off = seg.w * 0.5 + extra;
-          for (const along of [0, 10, -10, 20, -20, 30, -30]) {
-            cands.push({
-              x: seg.cx + nx * side * off + seg.dx * along,
-              z: seg.cz + nz * side * off + seg.dz * along,
-              yaw,
-            });
-          }
-        }
+    for (let i = 0; i < Mmin(8, nearSegs.length); i++) {
+      const seg = nearSegs[i], nx = -seg.dz, nz = seg.dx, yaw = Matan2(seg.dx, seg.dz);
+      for (const side of [1, -1]) for (const extra of META.extra) {
+        const off = seg.w * 0.5 + extra;
+        for (const along of META.along)
+          cands.push({ x: seg.cx + nx * side * off + seg.dx * along, z: seg.cz + nz * side * off + seg.dz * along, yaw });
       }
     }
-    const baseYaw = nearSegs[0] ? Math.atan2(nearSegs[0].dx, nearSegs[0].dz) : 0;
-    for (let r = 8; r <= 48; r += 4) {
-      for (let a = 0; a < 16; a++) {
-        const th = (a * Math.PI) / 8;
-        cands.push({ x: st.x + Math.cos(th) * r, z: st.z + Math.sin(th) * r, yaw: baseYaw });
-      }
+    const baseYaw = nearSegs[0] ? Matan2(nearSegs[0].dx, nearSegs[0].dz) : 0;
+    for (let r = 8; r <= 48; r += 4) for (let a = 0; a < 16; a++) {
+      const th = (a * PI) / 8;
+      cands.push({ x: st.x + Mcos(th) * r, z: st.z + Msin(th) * r, yaw: baseYaw });
     }
-    cands.sort((a, b) => Math.hypot(a.x - st.x, a.z - st.z) - Math.hypot(b.x - st.x, b.z - st.z));
+    cands.sort((a, b) => Mhypot(a.x - st.x, a.z - st.z) - Mhypot(b.x - st.x, b.z - st.z));
 
     const isClear = (cx, cz, yaw) => {
-      const dx = Math.sin(yaw), dz = Math.cos(yaw);
-      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-      const tx = cx - dx * 3.8, tz = cz - dz * 3.8;
-      // 캐노피 중심·전후단·측단·노선 폴대가 모든 차도/중앙버스차로 바깥(반폭+2.1m 이상)인지 검사
-      for (let i = 0; i < segs.length; i++) {
-        const s = segs[i];
-        const minC = s.w * 0.5 + 2.15;
-        const minEdge = s.w * 0.5 + 0.55;
-        if (ptSegInfo(cx, cz, s.ax, s.az, s.bx, s.bz).d < minC) return false;
-        if (ptSegInfo(tx, tz, s.ax, s.az, s.bx, s.bz).d < s.w * 0.5 + 1.85) return false;
-        if (ptSegInfo(cx + dx * 2.7, cz + dz * 2.7, s.ax, s.az, s.bx, s.bz).d < minC) return false;
-        if (ptSegInfo(cx - dx * 2.7, cz - dz * 2.7, s.ax, s.az, s.bx, s.bz).d < minC) return false;
-        if (ptSegInfo(cx + rx * 1.75, cz + rz * 1.75, s.ax, s.az, s.bx, s.bz).d < minEdge) return false;
-        if (ptSegInfo(cx - rx * 1.75, cz - rz * 1.75, s.ax, s.az, s.bx, s.bz).d < minEdge) return false;
+      const dx = Msin(yaw), dz = Mcos(yaw), rx = dz, rz = -dx, tx = cx - dx * 3.8, tz = cz - dz * 3.8;
+      const rPts = META.rPts.map(([a, b, p]) => [cx + dx * a + rx * b, cz + dz * a + rz * b, p]);
+      for (const s of segs) {
+        const hw = s.w * 0.5;
+        for (const [px, pz, pad] of rPts) if (ptSegInfo(px, pz, s.ax, s.az, s.bx, s.bz).d < hw + pad) return false;
       }
-      for (let i = 0; i < bldgs.length; i++) {
-        const b = bldgs[i];
+      const bPts = META.bPts.map(([a, b]) => [cx + dx * a + rx * b, cz + dz * a + rz * b]);
+      for (const b of bldgs) {
         if (cx < b.x0 - 4 || cx > b.x1 + 4 || cz < b.z0 - 4 || cz > b.z1 + 4) continue;
         const P = b.pts;
-        if (pipFlat(cx, cz, P) || pipFlat(tx, tz, P)) return false;
-        if (pipFlat(cx + rx * 1.6 + dx * 2.5, cz + rz * 1.6 + dz * 2.5, P)) return false;
-        if (pipFlat(cx - rx * 1.6 + dx * 2.5, cz - rz * 1.6 + dz * 2.5, P)) return false;
-        if (pipFlat(cx + rx * 1.6 - dx * 2.5, cz + rz * 1.6 - dz * 2.5, P)) return false;
-        if (pipFlat(cx - rx * 1.6 - dx * 2.5, cz - rz * 1.6 - dz * 2.5, P)) return false;
-        for (let k = 0; k < P.length; k += 2) {
-          if (Math.hypot(cx - P[k], cz - P[k + 1]) < 1.9 || Math.hypot(tx - P[k], tz - P[k + 1]) < 1.2) return false;
-        }
+        for (const [px, pz] of bPts) if (pipFlat(px, pz, P)) return false;
+        for (let k = 0; k < P.length; k += 2)
+          if (Mhypot(cx - P[k], cz - P[k + 1]) < 1.9 || Mhypot(tx - P[k], tz - P[k + 1]) < 1.2) return false;
       }
       return true;
     };
 
-    let best = null;
-    for (let i = 0; i < cands.length; i++) {
-      const c = cands[i];
-      if (isClear(c.x, c.z, c.yaw)) { best = c; break; }
-    }
-    if (!best) best = cands[0] || { x: st.x + 5.0, z: st.z + 3.0, yaw: 0 };
-
-    const dx = Math.sin(best.yaw), dz = Math.cos(best.yaw);
-    st.exitX = best.x;
-    st.exitZ = best.z;
-    st.exitYaw = best.yaw;
-    st.totemX = best.x - dx * 3.8;
-    st.totemZ = best.z - dz * 3.8;
-    st.spawnX = best.x - dx * 3.2;
-    st.spawnZ = best.z - dz * 3.2;
+    const best = cands.find(c => isClear(c.x, c.z, c.yaw)) || cands[0] || { x: st.x + 5, z: st.z + 3, yaw: 0 };
+    const dx = Msin(best.yaw), dz = Mcos(best.yaw);
+    st.exitX = best.x; st.exitZ = best.z; st.exitYaw = best.yaw;
+    st.totemX = best.x - dx * 3.8; st.totemZ = best.z - dz * 3.8;
+    st.spawnX = best.x - dx * 3.2; st.spawnZ = best.z - dz * 3.2;
   }
 
   function updateStationInstance(st) {
     _quat.setFromAxisAngle(_yAxis, st.exitYaw);
     _scale.set(1, 1, 1);
     _pos.set(st.exitX, st.y, st.exitZ);
-    _m4.compose(_pos, _quat, _scale);
-    canopyMesh.setMatrixAt(st.index, _m4);
-
+    canopyMesh.setMatrixAt(st.index, _m4.compose(_pos, _quat, _scale));
     _pos.set(st.totemX, st.totemY, st.totemZ);
-    _m4.compose(_pos, _quat, _scale);
-    totemMesh.setMatrixAt(st.index, _m4);
-
-    _col.setStyle(st.primaryColor, THREE.SRGBColorSpace);
-    totemMesh.setColorAt(st.index, _col);
+    totemMesh.setMatrixAt(st.index, _m4.compose(_pos, _quat, _scale));
+    totemMesh.setColorAt(st.index, _col.setStyle(st.primaryColor, THREE.SRGBColorSpace));
   }
 
   function projectAllStations(newOrigin = curOrigin) {
     curOrigin = newOrigin || SEOUL_ORIGIN;
-    for (let i = 0; i < stations.length; i++) {
-      const st = stations[i];
+    for (const st of stations) {
       st.x = (st.lon - curOrigin.lon) * curOrigin.kx;
       st.z = -(st.lat - curOrigin.lat) * curOrigin.kz;
       st.chunkSnapped = false;
     }
     indexMapRoadsForStations();
-    for (let i = 0; i < stations.length; i++) {
-      const st = stations[i];
+    for (const st of stations) {
       snapStationToSidewalk(st, false);
       st.y = heightAt ? heightAt(st.exitX, st.exitZ) : 0;
       st.totemY = heightAt ? heightAt(st.totemX, st.totemZ) : st.y;
       updateStationInstance(st);
     }
-    canopyMesh.instanceMatrix.needsUpdate = true;
-    totemMesh.instanceMatrix.needsUpdate = true;
+    canopyMesh.instanceMatrix.needsUpdate = totemMesh.instanceMatrix.needsUpdate = true;
     if (totemMesh.instanceColor) totemMesh.instanceColor.needsUpdate = true;
   }
 
   const stationHeights = new Float64Array(4);
   function refreshHeights() {
     let changed = false;
-    for (let i = 0; i < stations.length; i++) {
-      const st = stations[i];
+    for (const st of stations) {
       let resnapped = false;
-      if (!st.chunkSnapped && streamer?.isChunkLoaded) {
-        const tx = Math.floor(st.x / 500), tz = Math.floor(st.z / 500);
-        if (streamer.isChunkLoaded(tx, tz)) {
-          snapStationToSidewalk(st, true);
-          st.chunkSnapped = true;
-          resnapped = true;
-        }
+      if (!st.chunkSnapped && streamer?.isChunkLoaded?.(Mfloor(st.x / 500), Mfloor(st.z / 500))) {
+        snapStationToSidewalk(st, true);
+        st.chunkSnapped = resnapped = true;
       }
       if (sampleTerrainPair) {
         stationHeights[0] = st.exitX; stationHeights[1] = st.exitZ;
@@ -375,17 +242,11 @@ export function createSubwaySystem({
         stationHeights[1] = heightAt ? heightAt(st.totemX, st.totemZ) : st.totemY;
       }
       const ny = stationHeights[0], nty = stationHeights[1];
-      if (resnapped || Math.abs(ny - st.y) > 0.04 || Math.abs(nty - st.totemY) > 0.04) {
-        st.y = ny;
-        st.totemY = nty;
-        updateStationInstance(st);
-        changed = true;
+      if (resnapped || Mabs(ny - st.y) > 0.04 || Mabs(nty - st.totemY) > 0.04) {
+        st.y = ny; st.totemY = nty; updateStationInstance(st); changed = true;
       }
     }
-    if (changed) {
-      canopyMesh.instanceMatrix.needsUpdate = true;
-      totemMesh.instanceMatrix.needsUpdate = true;
-    }
+    if (changed) canopyMesh.instanceMatrix.needsUpdate = totemMesh.instanceMatrix.needsUpdate = true;
     return changed;
   }
 
@@ -396,24 +257,13 @@ export function createSubwaySystem({
   platformGroup.name = 'subway-cutaway-platform';
   platformGroup.visible = false;
 
-  const platformGeo = buildPlatformShellGeometry();
-  const platformMat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.92,
-    depthTest: false,
-    depthWrite: false,
-  });
+  const platformGeo = mergeBoxes(META.geo.platform);
+  const platformMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false });
   const platformShell = new THREE.Mesh(platformGeo, platformMat);
   platformShell.renderOrder = 6;
 
-  const trainGeo = buildSubwayTrainGeometry();
-  const trainMat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    color: new THREE.Color(0xffffff),
-    depthTest: false,
-    depthWrite: false,
-  });
+  const trainGeo = mergeBoxes(META.geo.train);
+  const trainMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0xffffff), depthTest: false, depthWrite: false });
   const trainMesh = new THREE.Mesh(trainGeo, trainMat);
   trainMesh.renderOrder = 7;
   trainMesh.position.set(-5.05, 0.15, -24);
@@ -424,16 +274,9 @@ export function createSubwaySystem({
   const bannerTex = new THREE.CanvasTexture(bannerCanvas);
   bannerTex.colorSpace = THREE.SRGBColorSpace;
   const bannerGeo = new THREE.PlaneGeometry(11.5, 2.85);
-  const bannerMat = new THREE.MeshBasicMaterial({
-    map: bannerTex,
-    transparent: true,
-    side: THREE.DoubleSide,
-    depthTest: false,
-    depthWrite: false,
-  });
-  // 양면 배너 뒷면 좌우 반전 방지 (SENTINEL-12): 뒷면(!gl_FrontFacing)에서 U 반전 샘플링, Draw Call 증가 0
+  const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
   bannerMat.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor*=texture2D(map,gl_FrontFacing?vMapUv:vec2(1.-vMapUv.x,vMapUv.y));\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', META.bannerFrag);
   };
   bannerMat.customProgramCacheKey = () => 'subway-banner-unmirror';
   const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
@@ -443,243 +286,133 @@ export function createSubwaySystem({
   platformGroup.add(platformShell, trainMesh, bannerMesh);
   root.add(platformGroup);
 
-  let cutawayOpen = false;
-  let activeStation = stations.find(s => s.name === '서울대입구') || stations[0];
-  let nearestStation = null;
-  let nearestDist = Infinity;
-  let trainTimer = 0;
-  let heightTimer = 0;
-  let modalOpen = false;
-  let selectedLine = 'ALL';
-  let searchQuery = '';
+  let cutawayOpen = false, activeStation = stations.find(s => s.name === '서울대입구') || stations[0];
+  let nearestStation = null, nearestDist = Infinity, trainTimer = 0, heightTimer = 0;
+  let modalOpen = false, selectedLine = 'ALL', searchQuery = '';
 
   function paintBanner(st) {
-    const col = st.primaryColor;
-    bannerCtx.clearRect(0, 0, 512, 128);
-    bannerCtx.fillStyle = 'rgba(10, 15, 28, 0.94)';
-    bannerCtx.beginPath();
-    bannerCtx.roundRect(4, 4, 504, 120, 22);
-    bannerCtx.fill();
-    bannerCtx.lineWidth = 6;
-    bannerCtx.strokeStyle = col;
-    bannerCtx.stroke();
-
-    // 노선 배지 원
-    bannerCtx.fillStyle = col;
-    bannerCtx.beginPath();
-    bannerCtx.arc(58, 64, 34, 0, Math.PI * 2);
-    bannerCtx.fill();
-    bannerCtx.fillStyle = '#ffffff';
-    bannerCtx.font = '900 24px Pretendard, sans-serif';
-    bannerCtx.textAlign = 'center';
-    bannerCtx.textBaseline = 'middle';
-    bannerCtx.fillText(st.lines[0].length > 1 ? '신분당' : `${st.lines[0]}호선`, 58, 65);
-
-    // 역명 & 심도 · 도착 안내
-    bannerCtx.textAlign = 'left';
-    bannerCtx.fillStyle = '#ffffff';
-    bannerCtx.font = '900 34px Pretendard, sans-serif';
-    bannerCtx.fillText(`${st.name}역`, 108, 46);
-    bannerCtx.fillStyle = '#93c5fd';
-    bannerCtx.font = '700 18px Pretendard, sans-serif';
-    bannerCtx.fillText(`${st.gu} · 지하 ${st.depth}m 승강장 (S-Map 투시)`, 108, 80);
-    bannerCtx.fillStyle = '#4ade80';
-    bannerCtx.font = '700 16px Pretendard, sans-serif';
-    bannerCtx.fillText('▶ 이번 열차 진입 중 · [U] 광역 노선도 빠른 환승', 108, 106);
+    const col = st.primaryColor, ctx = bannerCtx, B = META.banner;
+    ctx.clearRect(0, 0, 512, 128);
+    ctx.fillStyle = B.bg;
+    ctx.beginPath(); ctx.roundRect(4, 4, 504, 120, 22); ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = col; ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(58, 64, 34, 0, PI * 2); ctx.fill();
+    ctx.textBaseline = 'middle';
+    const texts = [lineLabel(st.lines[0]), st.name + '역', st.gu + fmt(META.bannerSub, { d: st.depth }), META.bannerLive];
+    B.rows.forEach(([c, f, a, x, y], i) => { ctx.fillStyle = c; ctx.font = f + ' ' + B.f; ctx.textAlign = a; ctx.fillText(texts[i], x, y); });
     bannerTex.needsUpdate = true;
   }
 
   function toggleCutawayPlatform(forceOrStation = null) {
-    if (forceOrStation && typeof forceOrStation === 'object' && forceOrStation.name) {
-      activeStation = forceOrStation;
-      cutawayOpen = true;
-    } else if (typeof forceOrStation === 'boolean') {
+    if (forceOrStation?.name) { activeStation = forceOrStation; cutawayOpen = true; }
+    else if (typeof forceOrStation === 'boolean') {
       cutawayOpen = forceOrStation;
       if (cutawayOpen && nearestStation && nearestDist < 120) activeStation = nearestStation;
     } else {
       if (!cutawayOpen && nearestStation && nearestDist < 120) activeStation = nearestStation;
       cutawayOpen = !cutawayOpen;
     }
-
     platformGroup.visible = cutawayOpen;
     if (cutawayOpen && activeStation) {
       activeStation.y = heightAt ? heightAt(activeStation.x, activeStation.z) : activeStation.y;
       platformGroup.position.set(activeStation.x, activeStation.y - 9.2, activeStation.z);
       trainMat.color.setStyle(activeStation.primaryColor).lerp(_col.setHex(0xffffff), 0.62);
-      trainTimer = 0;
-      trainMesh.position.z = -32;
+      trainTimer = 0; trainMesh.position.z = -32;
       paintBanner(activeStation);
-      onToast?.(`🚇 [${activeStation.name}역] S-Map 지하 ${activeStation.depth}m 승강장 투시 ON`);
-    } else if (!cutawayOpen) {
-      onToast?.('🚇 지하 승강장 투시 OFF');
-    }
+      onToast?.(fmt(META.toastOn, { n: activeStation.name, d: activeStation.depth }));
+    } else if (!cutawayOpen) onToast?.(META.toastOff);
     return cutawayOpen;
   }
 
   function getNearestStation(x, z, maxDist = Infinity) {
     let best = null, bd = maxDist;
-    for (let i = 0; i < stations.length; i++) {
-      const s = stations[i];
-      const d0 = Math.hypot(s.x - x, s.z - z);
-      const d1 = Math.hypot(s.exitX - x, s.exitZ - z);
-      const d = d0 < d1 ? d0 : d1;
+    for (const s of stations) {
+      const d = Mmin(Mhypot(s.x - x, s.z - z), Mhypot(s.exitX - x, s.exitZ - z));
       if (d < bd) { bd = d; best = s; }
     }
     return best ? { station: best, dist: bd } : null;
   }
 
   // ── 동적 UI (인접 프롬프트 배지 + 인터랙티브 서울 지하철 노선도 모달) ──
-  const styleEl = document.createElement('style');
-  styleEl.textContent = '#seoul-metro-prompt{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;background:rgba(10,16,28,.88);color:#f8fafc;border:1.5px solid rgba(56,189,248,.55);backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:7;display:none;cursor:pointer;white-space:nowrap;max-width:calc(100vw - 440px);overflow:hidden;text-overflow:ellipsis}@media(max-height:640px),(max-width:1100px){#seoul-metro-prompt{bottom:86px;font-size:12px;padding:6px 13px;max-width:calc(100vw - 380px)}}#seoul-metro-modal{position:fixed;inset:0;background:rgba(6,10,18,.84);backdrop-filter:blur(10px);z-index:12;display:none;align-items:center;justify-content:center;padding:18px}.sm-card{width:min(1040px,95vw);max-height:88vh;display:flex;flex-direction:column;background:rgba(15,23,42,.95);border:1px solid rgba(148,163,184,.24);border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.65)}.sm-head{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,.16);gap:10px;flex-wrap:wrap}.sm-title{font-size:17px;font-weight:800;color:#f8fafc}.sm-lines{padding:10px 18px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-bottom:1px solid rgba(148,163,184,.14);background:rgba(9,14,26,.55)}.sm-pill{all:unset;cursor:pointer;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;opacity:.78;transition:transform .12s,opacity .12s}.sm-pill:hover,.sm-pill.on{opacity:1;transform:translateY(-1px);box-shadow:0 0 0 2px #fff}.sm-search{margin-left:auto;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(15,23,42,.9);color:#fff;font-size:13px;min-width:210px;outline:none}.sm-body{display:grid;grid-template-columns:1.15fr 1fr;min-height:380px;overflow:hidden}@media(max-width:820px){.sm-body{grid-template-columns:1fr}}.sm-svg-wrap{padding:12px;background:#090e1a;display:flex;align-items:center;justify-content:center;border-right:1px solid rgba(148,163,184,.14)}.sm-list{overflow-y:auto;max-height:62vh;padding:10px 14px;display:flex;flex-direction:column;gap:7px}.sm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:10px;background:rgba(30,41,59,.65);border:1px solid rgba(148,163,184,.14)}.sm-row:hover{background:rgba(51,65,85,.8)}.sm-btn{all:unset;cursor:pointer;padding:5px 11px;border-radius:7px;font-size:12px;font-weight:700;background:#2563eb;color:#fff;white-space:nowrap}.sm-btn.sub{background:rgba(148,163,184,.22);color:#e2e8f0}.sm-btn:hover{filter:brightness(1.12)}';
-  document.head.appendChild(styleEl);
-
-  const promptEl = document.createElement('div');
-  promptEl.id = 'seoul-metro-prompt';
-  promptEl.onclick = () => toggleModal(true);
-  document.body.appendChild(promptEl);
-  promptEl.style.display = 'none';
+  const mk = (t, c, p) => { const e = document.createElement(t); if (c) e.className = c; p?.appendChild(e); return e; };
+  const lineCol = (l, fb = '#64748b') => SEOUL_METRO_LINES[l]?.color || fb;
+  const promptEl = mk('div', '', document.body);
+  promptEl.id = 'seoul-metro-prompt'; promptEl.onclick = () => toggleModal(true); promptEl.style.display = 'none';
   let promptStation = null, promptShown = false;
 
-  const modalEl = document.createElement('div');
-  modalEl.id = 'seoul-metro-modal';
-  modalEl.innerHTML = '<div class="sm-card"><div class="sm-head"><div><div class="sm-title">🚇 서울 도시철도 1~9호선 · 신분당선 광역 환승망</div><div style="font-size:12px;color:#94a3b8;margin-top:2px;">서울 25개 자치구 전역 50개 핵심역 빠른 열차 이동 및 S-Map 지하 승강장 투시</div></div><div style="display:flex;gap:8px;"><button class="sm-btn sub" id="sm-cutaway-btn">🔍 현재역 승강장 투시</button><button class="sm-btn sub" id="sm-close-btn">✕ 닫기 (U / Esc)</button></div></div><div class="sm-lines" id="sm-lines"></div><div class="sm-body"><div class="sm-svg-wrap"><svg id="sm-svg" viewBox="0 0 560 440" style="width:100%;max-height:56vh;"></svg></div><div class="sm-list" id="sm-list"></div></div></div>';
-  document.body.appendChild(modalEl);
-
-  const linesBar = modalEl.querySelector('#sm-lines');
-  const svgEl = modalEl.querySelector('#sm-svg');
-  const listEl = modalEl.querySelector('#sm-list');
-  modalEl.querySelector('#sm-close-btn').onclick = () => toggleModal(false);
-  modalEl.querySelector('#sm-cutaway-btn').onclick = () => {
-    toggleModal(false);
-    toggleCutawayPlatform(activeStation);
-  };
+  const modalEl = mk('div', '', document.body);
+  modalEl.id = 'seoul-metro-modal'; modalEl.innerHTML = META.modalHtml;
+  const $ = s => modalEl.querySelector(s);
+  const linesBar = $('#sm-lines'), svgEl = $('#sm-svg'), listEl = $('#sm-list');
+  $('#sm-close-btn').onclick = () => toggleModal(false);
+  $('#sm-cutaway-btn').onclick = () => { toggleModal(false); toggleCutawayPlatform(activeStation); };
   modalEl.addEventListener('click', e => { if (e.target === modalEl) toggleModal(false); });
 
-  const searchInput = document.createElement('input');
-  searchInput.className = 'sm-search';
-  searchInput.placeholder = '역명·초성·자치구 검색 (예: ㄱㄴ, 광화문, 송파구)';
+  const searchInput = mk('input', 'sm-search');
+  searchInput.placeholder = META.searchPh;
   searchInput.oninput = () => { searchQuery = searchInput.value; renderModalContent(); };
 
   function buildLinePills() {
     linesBar.innerHTML = '';
-    const allBtn = document.createElement('button');
-    allBtn.className = 'sm-pill' + (selectedLine === 'ALL' ? ' on' : '');
-    allBtn.style.background = '#334155';
-    allBtn.textContent = '전체 노선';
-    allBtn.onclick = () => { selectedLine = 'ALL'; buildLinePills(); renderModalContent(); };
-    linesBar.appendChild(allBtn);
-
-    for (const ln of Object.values(SEOUL_METRO_LINES)) {
-      const b = document.createElement('button');
-      b.className = 'sm-pill' + (selectedLine === ln.id ? ' on' : '');
-      b.style.background = ln.color;
-      b.textContent = ln.name;
+    for (const ln of [{ id: 'ALL', name: META.allLines, color: '#334155' }, ...Object.values(SEOUL_METRO_LINES)]) {
+      const b = mk('button', 'sm-pill' + (selectedLine === ln.id ? ' on' : ''), linesBar);
+      b.style.background = ln.color; b.textContent = ln.name;
       b.onclick = () => { selectedLine = ln.id; buildLinePills(); renderModalContent(); };
-      linesBar.appendChild(b);
     }
     linesBar.appendChild(searchInput);
   }
 
-  function stationByName(name) {
-    return stations.find(s => s.name === name || s.id === name);
-  }
+  const stationByName = name => stations.find(s => s.name === name || s.id === name);
 
   function rideTo(target, showCutaway = false) {
     const st = typeof target === 'string' ? stationByName(target) : target;
     if (!st) return null;
     activeStation = st;
     st.y = heightAt ? heightAt(st.exitX, st.exitZ) : st.y;
-    const lineInfo = SEOUL_METRO_LINES[st.lines[0]];
     onTeleport?.(st.spawnX, st.spawnZ, st);
     if (showCutaway) toggleCutawayPlatform(st);
-    else if (cutawayOpen) {
-      platformGroup.position.set(st.x, st.y - 9.2, st.z);
-      paintBanner(st);
-    }
-    onToast?.(`🚇 ${lineInfo ? lineInfo.name : '지하철'} 열차 이동 → ${st.name}역 (${st.gu}) 도착!`);
+    else if (cutawayOpen) { platformGroup.position.set(st.x, st.y - 9.2, st.z); paintBanner(st); }
+    onToast?.(fmt(META.toastRide, { l: SEOUL_METRO_LINES[st.lines[0]]?.name || '지하철', n: st.name, gu: st.gu }));
     if (modalOpen) toggleModal(false);
     return st;
   }
 
   function renderModalContent() {
-    // 위경도 투영 범위 -> SVG (560x440)
-    const minLon = 126.785, maxLon = 127.150;
-    const minLat = 37.462, maxLat = 37.672;
-    const sx = lon => 28 + ((lon - minLon) / (maxLon - minLon)) * 504;
-    const sy = lat => 412 - ((lat - minLat) / (maxLat - minLat)) * 384;
-
-    let svgHtml = `
-      <path d="M 15 ${sy(37.575)} Q 160 ${sy(37.530)} 275 ${sy(37.515)} T 545 ${sy(37.552)}"
-        fill="none" stroke="rgba(56,189,248,0.18)" stroke-width="16" stroke-linecap="round"/>
-    `;
-
+    const M = META.map, sx = lon => M[0] + ((lon - M[1]) / M[2]) * M[3], sy = lat => M[4] - ((lat - M[5]) / M[6]) * M[7];
+    let svgHtml = fmt(META.svgRiver, { y0: sy(M[8]), y1: sy(M[9]), y2: sy(M[10]), y3: sy(M[11]) });
     for (const [lid, names] of Object.entries(LINE_ROUTES)) {
       if (selectedLine !== 'ALL' && selectedLine !== lid) continue;
-      const col = SEOUL_METRO_LINES[lid]?.color || '#fff';
-      const pts = names.map(n => stationByName(n)).filter(Boolean).map(s => `${sx(s.lon).toFixed(1)},${sy(s.lat).toFixed(1)}`);
-      if (pts.length >= 2) {
-        svgHtml += `<polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="${selectedLine === lid ? 4.2 : 2.6}" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>`;
-      }
+      const pts = names.map(stationByName).filter(Boolean).map(s => `${sx(s.lon).toFixed(1)},${sy(s.lat).toFixed(1)}`);
+      if (pts.length >= 2) svgHtml += fmt(META.svgLine, { pts: pts.join(' '), c: lineCol(lid, '#fff'), w: selectedLine === lid ? 4.2 : 2.6 });
     }
-
-    const filtered = stations.filter(s => {
-      if (selectedLine !== 'ALL' && !s.lines.includes(selectedLine)) return false;
-      return matchKorean(`${s.name}역 ${s.gu} ${s.lines.join(' ')}`, searchQuery);
-    });
-
+    const filtered = stations.filter(s => (selectedLine === 'ALL' || s.lines.includes(selectedLine)) && matchKorean(`${s.name}역 ${s.gu} ${s.lines.join(' ')}`, searchQuery));
     const filteredSet = new Set(filtered.map(s => s.id));
     for (const s of stations) {
-      const active = filteredSet.has(s.id);
-      const isCur = nearestStation && nearestStation.id === s.id;
-      const cx = sx(s.lon).toFixed(1), cy = sy(s.lat).toFixed(1);
-      if (isCur) {
-        svgHtml += `<circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="#facc15" stroke-width="2.5"/>`;
-      }
-      svgHtml += `<circle data-stn="${s.id}" cx="${cx}" cy="${cy}" r="${s.lines.length > 1 ? 5.2 : 3.8}"
-        fill="${active ? '#ffffff' : '#334155'}" stroke="${s.primaryColor}" stroke-width="2.2"
-        style="cursor:pointer;opacity:${active ? 1 : 0.25}"><title>${s.name}역 (${s.gu})</title></circle>`;
+      const active = filteredSet.has(s.id), cx = sx(s.lon).toFixed(1), cy = sy(s.lat).toFixed(1);
+      if (nearestStation?.id === s.id) svgHtml += fmt(META.svgRing, { cx, cy });
+      svgHtml += fmt(META.svgNode, { id: s.id, cx, cy, r: s.lines.length > 1 ? 5.2 : 3.8, fill: active ? '#ffffff' : '#334155', st: s.primaryColor, op: active ? 1 : 0.25, n: s.name, gu: s.gu });
     }
     svgEl.innerHTML = svgHtml;
-    svgEl.querySelectorAll('circle[data-stn]').forEach(el => {
-      el.addEventListener('click', () => rideTo(el.getAttribute('data-stn')));
-    });
+    svgEl.querySelectorAll('circle[data-stn]').forEach(el => { el.onclick = () => rideTo(el.getAttribute('data-stn')); });
 
     listEl.innerHTML = '';
     for (const s of filtered) {
-      const row = document.createElement('div');
-      row.className = 'sm-row';
-      const badges = s.lines.map(l => {
-        const c = SEOUL_METRO_LINES[l]?.color || '#64748b';
-        return `<span style="display:inline-block;padding:1px 6px;border-radius:99px;background:${c};font-size:11px;font-weight:800;margin-right:4px;">${l === '신분당' ? '신분당' : l + '호선'}</span>`;
-      }).join('');
-      row.innerHTML = `
-        <div>
-          <div style="font-weight:800;font-size:14px;">${s.name}역 <span style="font-size:12px;color:#94a3b8;font-weight:600;">· ${s.gu}</span></div>
-          <div style="margin-top:3px;">${badges}<span style="font-size:11px;color:#94a3b8;">심도 ${s.depth}m</span></div>
-        </div>
-        <div style="display:flex;gap:5px;">
-          <button class="sm-btn sub" data-cut="${s.id}">투시</button>
-          <button class="sm-btn" data-ride="${s.id}">탑승 이동</button>
-        </div>
-      `;
-      row.querySelector('[data-cut]').onclick = () => { rideTo(s, true); };
-      row.querySelector('[data-ride]').onclick = () => { rideTo(s, false); };
-      listEl.appendChild(row);
+      const row = mk('div', 'sm-row', listEl);
+      const b = s.lines.map(l => fmt(META.badgeTpl, { c: lineCol(l), l: lineLabel(l) })).join('');
+      row.innerHTML = fmt(META.rowTpl, { n: s.name, gu: s.gu, b, dl: META.depthLabel, d: s.depth, id: s.id, cb: META.cutBtn, rb: META.rideBtn });
+      row.querySelector('[data-cut]').onclick = () => rideTo(s, true);
+      row.querySelector('[data-ride]').onclick = () => rideTo(s, false);
     }
   }
 
   function toggleModal(force = null) {
     modalOpen = typeof force === 'boolean' ? force : !modalOpen;
     modalEl.style.display = modalOpen ? 'flex' : 'none';
-    if (modalOpen) {
-      document.exitPointerLock?.();
-      buildLinePills();
-      renderModalContent();
-    }
+    if (modalOpen) { document.exitPointerLock?.(); buildLinePills(); renderModalContent(); }
     return modalOpen;
   }
 
-  // 출구 반경 < 45m에서 [G] 입력 시 지하 승강장 투시 토글
   function interactAtEntrance(playerPos) {
     const near = getNearestStation(playerPos.x, playerPos.z, 45);
     if (!near) return false;
@@ -688,95 +421,51 @@ export function createSubwaySystem({
   }
 
   function update(dt, playerPos, todId) {
-    if ((heightTimer += dt) >= 0.45) {
+    if ((heightTimer += dt) >= 0.45 && !streamer?.isFastFlight?.()) {
       heightTimer = 0;
       refreshHeights();
     }
-
-    if (todId) {
-      totemMat.emissiveIntensity = todId === 'night' ? 0.95 : todId === 'sunset' ? 0.55 : 0.25;
-    }
-
+    if (todId) totemMat.emissiveIntensity = todId === 'night' ? 0.95 : todId === 'sunset' ? 0.55 : 0.25;
     if (playerPos) {
-      let best = null, bestDistanceSquared = Infinity;
-      for (let i = 0; i < stations.length; i++) {
-        const s = stations[i];
-        const dx = s.x - playerPos.x, dz = s.z - playerPos.z;
-        const exitDx = s.exitX - playerPos.x, exitDz = s.exitZ - playerPos.z;
-        const distanceSquared = Math.min(dx * dx + dz * dz, exitDx * exitDx + exitDz * exitDz);
-        if (distanceSquared < bestDistanceSquared) { bestDistanceSquared = distanceSquared; best = s; }
+      let best = null, bestD2 = Infinity;
+      for (const s of stations) {
+        const d2 = Mmin((s.x - playerPos.x) ** 2 + (s.z - playerPos.z) ** 2, (s.exitX - playerPos.x) ** 2 + (s.exitZ - playerPos.z) ** 2);
+        if (d2 < bestD2) { bestD2 = d2; best = s; }
       }
       nearestStation = best;
-      nearestDist = Math.sqrt(bestDistanceSquared);
-
-      if (best && bestDistanceSquared < 45 * 45 && !modalOpen) {
-        // 역이 바뀔 때만 문자열 생성·DOM 쓰기 (45m 내 매 프레임 문자열 할당 제거)
+      nearestDist = Msqrt(bestD2);
+      if (best && bestD2 < 2025 && !modalOpen) {
         if (promptStation !== best) {
           promptStation = best;
-          promptEl.textContent = `🚇 ${best.name}역 (${best.lines.map(l => l === '신분당' ? l : l + '호선').join('·')}) — [G] 지하 승강장 투시 · [U] 광역 노선도 환승`;
+          promptEl.textContent = fmt(META.prompt, { n: best.name, ls: best.lines.map(lineLabel).join('·') });
         }
         if (!promptShown) { promptShown = true; promptEl.style.display = 'block'; }
       } else if (promptShown) {
-        promptShown = false;
-        promptEl.style.display = 'none';
+        promptShown = false; promptEl.style.display = 'none';
       }
     }
-
     if (cutawayOpen && activeStation) {
-      // 전동차 진입 → 정차(승하차) → 출발 애니메이션 루프 (주기 11초)
-      trainTimer = (trainTimer + dt) % 11.0;
-      let tz = 0;
-      if (trainTimer < 3.8) {
-        const t = trainTimer / 3.8;
-        const ease = 1 - (1 - t) * (1 - t);
-        tz = -32 + ease * 32;
-      } else if (trainTimer < 6.8) {
-        tz = 0;
-      } else {
-        const t = (trainTimer - 6.8) / 4.2;
-        tz = t * t * 34;
-      }
+      trainTimer = (trainTimer + dt) % 11;
+      const tz = trainTimer < 3.8 ? -32 + (1 - (1 - trainTimer / 3.8) ** 2) * 32 : trainTimer < 6.8 ? 0 : ((trainTimer - 6.8) / 4.2) ** 2 * 34;
       trainMesh.position.z = tz;
     }
   }
 
   function dispose() {
     scene.remove(root);
-    canopyMesh.dispose();
-    canopyGeo.dispose();
-    canopyMat.dispose();
-    totemMesh.dispose();
-    totemGeo.dispose();
-    totemMat.dispose();
-    platformGeo.dispose();
-    platformMat.dispose();
-    trainGeo.dispose();
-    trainMat.dispose();
-    bannerGeo.dispose();
-    bannerTex.dispose();
-    bannerMat.dispose();
+    for (const o of [canopyMesh, canopyGeo, canopyMat, totemMesh, totemGeo, totemMat, platformGeo, platformMat, trainGeo, trainMat, bannerGeo, bannerTex, bannerMat]) o.dispose();
     promptEl.remove();
     modalEl.remove();
-    styleEl.remove();
   }
 
   return {
-    root,
-    lines: SEOUL_METRO_LINES,
-    stations,
+    root, lines: SEOUL_METRO_LINES, stations,
     get modalOpen() { return modalOpen; },
     get cutawayOpen() { return cutawayOpen; },
     get activeStation() { return activeStation; },
     get nearestStation() { return nearestStation; },
     get nearestDist() { return nearestDist; },
-    setOrigin: projectAllStations,
-    refreshHeights,
-    getNearestStation,
-    interactAtEntrance,
-    toggleCutawayPlatform,
-    toggleModal,
-    rideTo,
-    update,
-    dispose,
+    setOrigin: projectAllStations, refreshHeights, getNearestStation,
+    interactAtEntrance, toggleCutawayPlatform, toggleModal, rideTo, update, dispose,
   };
 }
