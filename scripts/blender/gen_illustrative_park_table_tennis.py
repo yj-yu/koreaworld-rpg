@@ -1,4 +1,8 @@
-"""Generate an original, unplaced Seoul park table tennis prop (ISC)."""
+"""Generate an original, unplaced Seoul park table tennis prop (ISC).
+
+Pass `-- --perforated` to generate the separate steel-divider variant.
+"""
+from argparse import ArgumentParser
 from pathlib import Path
 import sys
 
@@ -10,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "park-table-tennis-illustrative.glb"
+PERFORATED_FILENAME = "park-table-tennis-illustrative-perforated-divider.glb"
 LENGTH, WIDTH, HEIGHT = 2.74, 1.525, 0.76
 NET_HEIGHT = 0.1525
 DECK = (0.22, 0.39, 0.41)
@@ -67,7 +72,43 @@ def add_pedestal(mesh, colors, x):
             mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
 
 
-def main():
+def make_perforated_panel(span, bottom, top):
+    panel = bmesh.new()
+    hole_count = 18
+    pitch = span / hole_count
+    ys = [-span / 2]
+    for i in range(hole_count):
+        center = (i + 0.5) * pitch - span / 2
+        ys.extend((center - 0.036, center + 0.036))
+    ys.append(span / 2)
+    zs = (bottom, bottom + 0.017, bottom + 0.052, bottom + 0.066,
+          bottom + 0.101, top)
+
+    # Leave two rows of open cells, then bridge the sheet edges and hole walls.
+    front, back = [
+        [[panel.verts.new((x, y, z)) for z in zs] for y in ys]
+        for x in (-0.004, 0.004)
+    ]
+    opposite = {a: b for front_row, back_row in zip(front, back)
+                for a, b in zip(front_row, back_row)}
+    for i in range(len(ys) - 1):
+        for j in range(len(zs) - 1):
+            if i % 2 and j in (1, 3):
+                continue
+            corners = (front[i][j], front[i + 1][j], front[i + 1][j + 1], front[i][j + 1])
+            panel.faces.new(corners)
+            panel.faces.new([opposite[v] for v in reversed(corners)])
+
+    front_boundary = [edge for edge in panel.edges
+                      if edge.is_boundary and edge.verts[0] in opposite]
+    for edge in front_boundary:
+        a, b = edge.verts
+        panel.faces.new((a, b, opposite[b], opposite[a]))
+    bmesh.ops.recalc_face_normals(panel, faces=list(panel.faces))
+    return panel
+
+
+def main(perforated=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -80,7 +121,7 @@ def main():
         # Seat the bearing plate between the casting and the slab.
         box((0.28, 0.80, 0.026), (x, 0, 0.667), (0.39, 0.40, 0.38))
 
-    # A rigid outdoor divider with open slots and a pale top edge.
+    # A rigid outdoor divider with a pale top edge.
     net_top = HEIGHT + NET_HEIGHT
     net_half_width = WIDTH / 2 + 0.1525
     post_width = 0.04
@@ -92,15 +133,23 @@ def main():
         box((0.075, 0.16, 0.035), (0, side * 0.811, 0.714), STEEL)
 
     box((0.028, rail_length, 0.018), (0, 0, net_top - 0.009), LINE)
-    box((0.028, rail_length, 0.018), (0, 0, HEIGHT + 0.013), STEEL)
-    rib_bottom, rib_top = HEIGHT + 0.021, net_top - 0.017
-    for i in range(-14, 15):
-        box((0.014, 0.024, rib_top - rib_bottom),
-            (0, i * 0.058, (rib_top + rib_bottom) / 2), STEEL)
+    if perforated:
+        panel = make_perforated_panel(rail_length, HEIGHT + 0.005, net_top - 0.017)
+        add_part(mesh, colors, panel, STEEL)
+    else:
+        box((0.028, rail_length, 0.018), (0, 0, HEIGHT + 0.013), STEEL)
+        rib_bottom, rib_top = HEIGHT + 0.021, net_top - 0.017
+        for i in range(-14, 15):
+            box((0.014, 0.024, rib_top - rib_bottom),
+                (0, i * 0.058, (rib_top + rib_bottom) / 2), STEEL)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.72, metallic=0.08,
+    filename = PERFORATED_FILENAME if perforated else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.08,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = ArgumentParser()
+    parser.add_argument("--perforated", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(args.perforated)
