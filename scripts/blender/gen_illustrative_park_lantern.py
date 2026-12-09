@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,6 +50,10 @@ def add_access_cover(mesh, colors, shaft):
     top = (top_left + top_right) / 2
     outward = face.normal.copy()
 
+    def cover_point(across, up, offset):
+        height_fraction = (0.43 + up - bottom.z) / (top.z - bottom.z)
+        return bottom.lerp(top, height_fraction) + tangent * across + outward * offset
+
     def ring(part, width, height, offset):
         half_width, half_height = width / 2, height / 2
         clip = 0.005
@@ -58,12 +63,7 @@ def add_access_cover(mesh, colors, shaft):
             (half_width - clip, half_height), (-half_width + clip, half_height),
             (-half_width, half_height - clip), (-half_width, -half_height + clip),
         )
-        points = []
-        for across, up in outline:
-            height_fraction = (0.43 + up - bottom.z) / (top.z - bottom.z)
-            center = bottom.lerp(top, height_fraction)
-            points.append(part.verts.new(center + tangent * across + outward * offset))
-        return points
+        return [part.verts.new(cover_point(across, up, offset)) for across, up in outline]
 
     edge = bmesh.new()
     # Sink the back edge slightly into the shaft so the cover seats cleanly.
@@ -77,6 +77,13 @@ def add_access_cover(mesh, colors, shaft):
     panel = bmesh.new()
     panel.faces.new(ring(panel, 0.022, 0.126, 0.003))
     add_part(mesh, colors, panel, (0.29, 0.30, 0.31))
+
+    # Low hex heads seat into the cover and face along the shaft taper.
+    rotation = Vector((0, 0, 1)).rotation_difference(outward).to_matrix()
+    for up in (-0.046, 0.046):
+        head = make_cyl(0.0045, 0.0035, 0.0022, 6,
+                        cover_point(0, up, 0.0039), rot=rotation, cap_bot=False)
+        add_part(mesh, colors, head, (0.48, 0.49, 0.50))
 
 
 def main():
