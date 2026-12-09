@@ -86,9 +86,12 @@ def main():
 
     wall_normal = Matrix.Rotation(math.pi / 2, 3, 'X')
     for height in (0.61, 1.48, 2.35):
+        # Form the strap around the clipped pipe corners. The bore overlaps
+        # the pipe slightly so the band seats without a visible corner gap.
         add_part(mesh, colors, rectangular_tube(
             [(0.065, height + 0.014, 0), (0.065, height - 0.014, 0)],
-            half_width=0.051, half_depth=0.044, thickness=0.005), BAND)
+            half_width=0.051, half_depth=0.044, thickness=0.005,
+            chamfer=0.009), BAND)
         # The plate sits flush to the wall. Its ears expose the anchor heads
         # beside the collar, and the bridge seats into the back of the collar.
         add_part(mesh, colors, make_box(0.148, 0.005, 0.030, (0, -0.0025, height)), BAND)
