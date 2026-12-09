@@ -62,7 +62,7 @@ function coverAt(x, z) {
 const _gc = [0, 0, 0];
 
 function buildTerrainTileMesh(demBuf) {
-  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf, 1);
   const steps = round(TERRAIN_TILE_SIZE / cell), baseX = tx * TERRAIN_TILE_SIZE, baseZ = tz * TERRAIN_TILE_SIZE, gCell = G?.cell || 10;
   const rng = (b, g0, gn) => [max(0, round(((G ? g0 : b) - b) / cell)), min(steps, round(((G ? g0 + (gn - 1) * gCell : b + TERRAIN_TILE_SIZE) - b) / cell))];
   const [iMin, iMax] = rng(baseX, G?.x0, G?.nx), [jMin, jMax] = rng(baseZ, G?.z0, G?.nz);
@@ -985,7 +985,7 @@ self.onmessage = ({ data: m }) => {
   const isT = m.type == 'buildTerrain';
   if (!isT && m.type != 'build') return;
   try {
-    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(decodeTerrainTile);
+    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
     const { result, transfers } = isT ? buildTerrainTileMesh(m.demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
     self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: m.id, key: m.key, ...result }, transfers);
   } catch (err) {
