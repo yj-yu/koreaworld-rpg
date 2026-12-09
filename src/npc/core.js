@@ -344,6 +344,32 @@ export function selectSpawnRoster(citizens, c = {}) {
   return mkO(17, [reg, T.sp.mk[reg] || T.sp.mk.default, c.weather || 'clear', roster, stats]);
 }
 
+export function evaluateSidewalkHabitat(o = {}) {
+  const { cover = 0, y = 30, slope = 0, roadClass = 3, frontBldgs = 0, nearBldgs = 0, comVolume = 0, resCount = 0, campusCount = 0, distSubwayM = 1e9, distHubM = 1e9 } = o;
+  if (
+    cover === 3 || roadClass < 1 || roadClass > 4 || slope > 0.16 ||
+    (cover === 1 && (y > 135 || slope > 0.12 || frontBldgs < 4 || nearBldgs < 12)) ||
+    (y > 125 && (frontBldgs < 4 || nearBldgs < 12)) ||
+    (cover !== 2 && frontBldgs < 1 && nearBldgs < 4 && distHubM > 130) ||
+    (cover === 2 && (slope > 0.08 || (distHubM > 160 && nearBldgs < 3)))
+  ) return { walkable: false, vitality: 0, zone: 'none' };
+  const zone = distSubwayM <= 145 ? 'subway' : campusCount >= 2 ? 'campus' : cover === 2 && comVolume < 8e3 ? 'park' : comVolume >= 9e3 ? 'commercial' : 'residential';
+  let v = (cover === 2 ? 0.12 : 0.07) + mn(0.56, Math.sqrt(mx(0, comVolume)) / 340) + mn(0.18, resCount * 0.006) + mn(0.22, campusCount * 0.07) + (roadClass <= 2 && comVolume > 8e3 ? 0.16 : 0) + (distSubwayM <= 145 ? 0.24 : distHubM <= 150 ? 0.1 : 0);
+  if (zone === 'residential') v = mn(v, roadClass >= 4 ? 0.26 : 0.34);
+  return { walkable: true, vitality: rd(cl(v, 0, 1)), zone };
+}
+
+export function sidewalkFlowMultiplier(zone, todHour = 12.5, weather = 'clear') {
+  if (!zone || zone === 'none') return 0;
+  const h = ((+todHour || 0) % 24 + 24) % 24, isR = isRainW(weather), night = h < 6.2 || h >= 22.5, rush = (h >= 7.5 && h <= 9.5) || (h >= 18 && h <= 20), lunch = h >= 11.75 && h <= 13.5;
+  let m = night ? (zone === 'park' ? 0 : /sub|com/.test(zone) ? 0.3 : 0.1)
+    : rush ? (/sub|com/.test(zone) ? 1.3 : zone === 'campus' ? 1.15 : zone === 'park' ? 0.48 : 0.62)
+      : lunch ? (zone === 'commercial' ? 1.35 : zone === 'subway' ? 1.2 : zone === 'campus' ? 1.15 : zone === 'park' ? 0.8 : 0.55)
+        : zone === 'park' ? 1 : zone === 'residential' ? 0.65 : 0.95;
+  if (isR) m *= zone === 'park' ? 0 : zone === 'subway' ? 1.15 : zone === 'commercial' ? 0.48 : 0.25;
+  return rd(m);
+}
+
 export function computeAffinity(a, b) {
   if (!a || !b) return 0;
   const bf = T.k[19][7];

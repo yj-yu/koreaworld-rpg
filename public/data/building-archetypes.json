@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 398393,
+    "records": 398391,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11280956
+    "bytes": 11280900
   },
   "safetyAudit": {
     "checked": 351364,
@@ -647,7 +647,7 @@
     }
   },
   "activation": {
-    "additional": 165767,
+    "additional": 165766,
     "shrunk": 74568,
     "additionalPercentagePoints": 25.19,
     "combined": 401330,
@@ -2074,7 +2074,7 @@
       "id": 10,
       "name": "직사각형 상업·미분류 2층형",
       "kind": 3,
-      "count": 24873,
+      "count": 24871,
       "percentOfAll": 3.78,
       "stats": {
         "w": {
@@ -4038,7 +4038,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 23051,
+      "activatedAdditional": 23050,
       "estimatedAdditional": 23052,
       "estimatedAdditionalPercentOfAll": 3.5,
       "estimatedAdditionalPercentOfResidual": 5.26
