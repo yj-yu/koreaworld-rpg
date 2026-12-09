@@ -3,12 +3,12 @@ import * as THREE from '../three-ns.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import './racing.css';
 
-const RM = await fetch('data/racing-meta.json').then(r => {
+let RM, rmP, PB_KEY;
+export const loadRacingMeta = () => (rmP ||= fetch('data/racing-meta.json').then(r => {
   if (!r.ok) throw new Error('racing-meta.json HTTP ' + r.status);
   return r.json();
-});
+}).then(d => { RM = d; PB_KEY = RM.pbKey; return d; }));
 const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
-const PB_KEY = RM.pbKey;
 const fmtTime = s => {
   const m = Math.max(0, Math.round(s * 1e3)), p = (v, n = 2) => String(v).padStart(n, '0');
   return `${p(Math.floor(m / 6e4))}:${p(Math.floor(m % 6e4 / 1e3))}.${p(m % 1e3, 3)}`;
@@ -124,7 +124,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   function buildCarFx(fl) {
     const sp = fl.currentSpec || { length: 4.7, width: 1.85, height: 1.4 }, fx = fxMap[fl.currentId];
     const tq = [], gq = [], strip = (a, [x0, y0, z0, x1, y1, z1, h]) => a.push([[x0, y0 - h, z0], [x1, y1 - h, z1], [x1, y1 + h, z1], [x0, y0 + h, z0]]);
-    const mkCone = (r, l, s) => { const g = new THREE.ConeGeometry(r, l, s, 1, true); g.translate(0, l / 2, 0); g.rotateX(Math.PI / 2); return g; };
+    const mkCone = (r, l, s) => { const g = new THREE.CylinderGeometry(0, r, l, s, 1, true); g.translate(0, l / 2, 0); g.rotateX(Math.PI / 2); return g; };
     let nz, exZ;
     if (fx) {
       fx.t.forEach(s => strip(tq, s));
@@ -236,7 +236,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     if (brakeGeo && brakePts.length) {
       brakeIM = new THREE.InstancedMesh(brakeGeo, propMat, brakePts.length); brakeIM.frustumCulled = false; raceRoot.add(brakeIM); geos.push(brakeGeo);
     }
-    const smokeGeo = new THREE.IcosahedronGeometry(0.42, 0), smokeMat = mkMat(0xe6edf5, 0.34);
+    const smokeGeo = new THREE.SphereGeometry(0.42, 6, 4), smokeMat = mkMat(0xe6edf5, 0.34);
     smokeIM = new THREE.InstancedMesh(smokeGeo, smokeMat, 8); smokeIM.frustumCulled = false; smokeIM.count = 0; smokeIM.visible = false; raceRoot.add(smokeIM);
     smk = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0 }));
 

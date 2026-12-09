@@ -5,12 +5,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, TIME_MACHINE_RECONSTRUCTIONS, detectSeoulDistrict } from '../districts.js';
 import './quests.css';
 
-const Q = await fetch('data/quests-catalog.json').then(r => {
+let Q, qP, STORAGE_KEY, PP_KEY, GAME_ID;
+export const loadQuestMeta = () => (qP ||= fetch('data/quests-catalog.json').then(r => {
   if (!r.ok) throw new Error('quests-catalog.json HTTP ' + r.status);
   return r.json();
-});
-
-const [STORAGE_KEY, PP_KEY, GAME_ID] = Q.keys;
+}).then(d => { Q = d; [STORAGE_KEY, PP_KEY, GAME_ID] = Q.keys; return d; }));
 const { hypot: Mhypot, floor: Mfloor, round: Mround, random: Mrand, abs: Mabs, atan2: Matan2, sin: Msin, sqrt: Msqrt, PI } = Math;
 const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 

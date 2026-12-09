@@ -1,9 +1,10 @@
 // 모바일 터치 듀얼 조이스틱 + 상황별 액션 버튼 + 저사양 WebGL 자동 폴백 (T28)
-// Copy-First 출처: yj-yu/univ-rpg-template (campus-mobile.js · campus-mobile.css · player.js, SHA 216a896b177a0ddeb0066be68bc7038fb152e438)
 import './mobile-touch.css';
 
 const MOBILE_GPU_RE = /adreno|mali|powervr|xclipse|maleoon|apple gpu|videocore|tegra/i;
-const STICK_DEADZONE = 0.16;
+const DEAD = 0.16, D = document, { min: Mn, max: Mx, hypot: Mh } = Math;
+const mk = (tag, props, ...kids) => { const e = Object.assign(D.createElement(tag), props); if (kids.length) e.append(...kids); return e; };
+const cap = (el, id) => { try { el.setPointerCapture?.(id); } catch {} };
 
 export function detectMobileGpuInfo(renderer) {
   let gpuRenderer = '';
@@ -11,685 +12,232 @@ export function detectMobileGpuInfo(renderer) {
     const gl = renderer?.getContext?.();
     if (gl) {
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-      gpuRenderer = String(
-        (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '',
-      );
+      gpuRenderer = String((dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '');
     }
-  } catch { /* ignore */ }
-  const isMobileGpu = MOBILE_GPU_RE.test(gpuRenderer);
+  } catch {}
   const lowMem = typeof navigator !== 'undefined' && Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4;
-  return { gpuRenderer, isMobileGpu, lowMem };
+  return { gpuRenderer, isMobileGpu: MOBILE_GPU_RE.test(gpuRenderer), lowMem };
 }
 
-export function createMobileTouch({
-  renderer,
-  sun,
-  env,
-  st,
-  keys,
-  vehicles,
-  subway,
-  map,
-  quests,
-  avatar,
-  onToggleCar,
-  onActionG,
-  onToast,
-} = {}) {
-  const qs = new URLSearchParams(location.search);
-  const coarseQuery = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
-  const queryTouch = qs.get('touch');
-  const forceLowSpec = qs.get('lowspec') === '1';
+export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subway, map, quests, avatar, onToggleCar, onActionG, onToast } = {}) {
+  const qs = new URLSearchParams(location.search), cq = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
+  const qT = qs.get('touch'), forceLow = qs.get('lowspec') === '1';
+  let gpuCache = null, enabled = qT === '1' ? true : qT === '0' ? false : !!cq.matches;
+  let lowSpecActive = false, lowSpecReason = '', disposed = false, lookDrag = null, pinchDist = 0;
+  let boostHeld = false, jumpHeld = false, descendHeld = false, fpsT = 0, fpsN = 0, lowStreaks = 0, grace = 2, lastTod = 0, lastSig = '';
+  const getGpu = () => (gpuCache ||= detectMobileGpuInfo(renderer));
+  const L = { x: 0, y: 0, id: null }, R = { x: 0, y: 0, id: null }, pinch = new Map(), vKeys = new Set();
 
-  let gpuInfoCache = null;
-  const getGpuInfo = () => gpuInfoCache || (gpuInfoCache = detectMobileGpuInfo(renderer));
-
-  let enabled = queryTouch === '1' ? true : queryTouch === '0' ? false : !!coarseQuery.matches;
-  let lowSpecActive = false;
-  let lowSpecReason = '';
-  let disposed = false;
-
-  // 좌측 이동 조이스틱 & 우측 시점 조이스틱 아날로그 상태
-  const leftStick = { x: 0, y: 0, pointerId: null };
-  const rightStick = { x: 0, y: 0, pointerId: null };
-  let lookDrag = null; // 우측 화면 드래그 시점 회전
-  const pinchPts = new Map();
-  let pinchDist = 0;
-
-  // 홀드형 버튼 상태 & 가상 키 추적
-  const virtualKeys = new Set();
-  let boostHeld = false;
-  let jumpHeld = false;
-  let descendHeld = false;
-
-  // 저사양 자동 감지(< 28 fps 지속 시 폴백) 상태
-  let fpsAccumTime = 0;
-  let fpsAccumFrames = 0;
-  let lowFpsStreaks = 0;
-  let bootGraceSec = 2.0;
-
-  function setVirtualKey(code, active) {
+  const setKey = (code, on) => {
     if (!keys) return;
-    if (active) {
-      virtualKeys.add(code);
-      keys.add(code);
-    } else if (virtualKeys.has(code)) {
-      virtualKeys.delete(code);
-      keys.delete(code);
-    }
-  }
-
-  function clearVirtualInputs() {
-    leftStick.x = 0; leftStick.y = 0; leftStick.pointerId = null;
-    rightStick.x = 0; rightStick.y = 0; rightStick.pointerId = null;
-    lookDrag = null;
-    pinchPts.clear();
-    pinchDist = 0;
-    boostHeld = false;
-    jumpHeld = false;
-    descendHeld = false;
-    btnBoost.classList.remove('held');
-    btnJump.classList.remove('held');
-    btnDescend.classList.remove('held');
-    for (const code of [...virtualKeys]) {
-      keys?.delete(code);
-    }
-    virtualKeys.clear();
-    if (leftKnob) leftKnob.style.transform = '';
-    if (rightKnob) rightKnob.style.transform = '';
-    if (leftStickEl) {
-      leftStickEl.style.left = '';
-      leftStickEl.style.top = '';
-      leftStickEl.style.bottom = '';
-      leftStickEl.classList.remove('mb-float');
-    }
-  }
+    if (on) { vKeys.add(code); keys.add(code); } else if (vKeys.has(code)) { vKeys.delete(code); keys.delete(code); }
+  };
+  const resetFloat = () => { LEl.style.left = LEl.style.top = LEl.style.bottom = ''; LEl.classList.remove('mb-float'); };
+  const clearVirtualInputs = () => {
+    L.x = L.y = R.x = R.y = pinchDist = 0; L.id = R.id = lookDrag = null; pinch.clear();
+    boostHeld = jumpHeld = descendHeld = false;
+    for (const b of [btnBoost, btnJump, btnDescend]) b.classList.remove('held');
+    for (const c of vKeys) keys?.delete(c);
+    vKeys.clear();
+    LKnob.style.transform = RKnob.style.transform = '';
+    resetFloat();
+  };
 
   function applyLowSpecSafeguard(reason = 'mobile-touch', quiet = false) {
     if (disposed) return false;
-    lowSpecActive = true;
-    lowSpecReason = reason;
-
-    if (env?.setQuality) {
-      env.setQuality('low');
-    }
-    if (renderer) {
-      const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1.0);
-      renderer.setPixelRatio(dpr);
-      renderer.shadowMap.enabled = false;
-    }
-    if (sun) {
-      sun.castShadow = false;
-    }
+    lowSpecActive = true; lowSpecReason = reason;
+    env?.setQuality?.('low');
+    if (renderer) { renderer.setPixelRatio(Mn((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1)); renderer.shadowMap.enabled = false; }
+    if (sun) sun.castShadow = false;
     avatar?.setShadowCast?.(false);
-
-    if (!quiet) {
-      onToast?.('📱 모바일 최적화 적용 (DPR ≤ 1.0 · 그림자 OFF · 저화질)');
-    }
+    if (!quiet) onToast?.('📱 모바일 최적화 적용 (DPR ≤ 1.0 · 그림자 OFF · 저화질)');
     return true;
   }
 
-  // ── 스타일 및 DOM 구축 ─────────────────────────────────────
-  // 스타일: ./mobile-touch.css (청크와 함께 Vite가 로드)
+  const LKnob = mk('i'), RKnob = mk('i');
+  const stickZone = mk('div', { id: 'mb-stickzone' }), lookZone = mk('div', { id: 'mb-look-zone' });
+  const LEl = mk('div', { id: 'mb-stick' }, LKnob, mk('span', { id: 'mb-stick-label', textContent: '이동' }));
+  const REl = mk('div', { id: 'mb-look-stick' }, RKnob, mk('span', { id: 'mb-look-label', textContent: '시점 회전' }));
+  const actionsEl = mk('div', { id: 'mb-actions' }), quickEl = mk('div', { id: 'mb-quick' });
+  const mkAct = (id, textContent, hidden = false) => { const b = mk('button', { type: 'button', id, className: 'mb-act-btn', textContent, hidden }); actionsEl.append(b); return b; };
+  const [btnCar, btnFly, btnSubway, btnBoost, btnJump, btnTod, btnVehCycle, btnDescend] = [
+    ['mb-btn-car', '🚕 차량 F'], ['mb-btn-fly', '🕊 비행 G'], ['mb-btn-subway', '🚇 지하철 U'],
+    ['mb-btn-boost', '⚡ 달리기'], ['mb-btn-jump', '⬆ 점프'], ['mb-btn-tod', '🌇 시간 T'],
+    ['mb-btn-veh-cycle', '🔄 차종 V', true], ['mb-btn-descend', '⬇ 하강', true],
+  ].map(a => mkAct(...a));
 
-  const rootEl = document.createElement('div');
-  rootEl.id = 'mb-root';
-
-  const stickZoneEl = document.createElement('div');
-  stickZoneEl.id = 'mb-stickzone';
-
-  const leftStickEl = document.createElement('div');
-  leftStickEl.id = 'mb-stick';
-  const leftKnob = document.createElement('i');
-  const leftLabel = document.createElement('span');
-  leftLabel.id = 'mb-stick-label';
-  leftLabel.textContent = '이동';
-  leftStickEl.append(leftKnob, leftLabel);
-
-  const lookZoneEl = document.createElement('div');
-  lookZoneEl.id = 'mb-look-zone';
-
-  const rightStickEl = document.createElement('div');
-  rightStickEl.id = 'mb-look-stick';
-  const rightKnob = document.createElement('i');
-  const rightLabel = document.createElement('span');
-  rightLabel.id = 'mb-look-label';
-  rightLabel.textContent = '시점 회전';
-  rightStickEl.append(rightKnob, rightLabel);
-
-  const actionsEl = document.createElement('div');
-  actionsEl.id = 'mb-actions';
-
-  function makeActionBtn(id, text) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.id = id;
-    b.className = 'mb-act-btn';
-    b.textContent = text;
-    actionsEl.appendChild(b);
-    return b;
-  }
-
-  const btnCar = makeActionBtn('mb-btn-car', '🚕 차량 F');
-  const btnFly = makeActionBtn('mb-btn-fly', '🕊 비행 G');
-  const btnSubway = makeActionBtn('mb-btn-subway', '🚇 지하철 U');
-  const btnBoost = makeActionBtn('mb-btn-boost', '⚡ 달리기');
-  const btnJump = makeActionBtn('mb-btn-jump', '⬆ 점프');
-  const btnTod = makeActionBtn('mb-btn-tod', '🌇 시간 T');
-  const btnVehCycle = makeActionBtn('mb-btn-veh-cycle', '🔄 차종 V');
-  btnVehCycle.hidden = true;
-  const btnDescend = makeActionBtn('mb-btn-descend', '⬇ 하강');
-  btnDescend.hidden = true;
-
-  const quickEl = document.createElement('div');
-  quickEl.id = 'mb-quick';
-  const mkQuick = (id, label, fn) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.id = id;
-    b.className = 'mb-qbtn';
-    b.textContent = label;
-    b.addEventListener('click', e => {
-      e.stopPropagation();
-      fn?.();
-    });
-    quickEl.appendChild(b);
-    return b;
-  };
-  const cycleVehicle = () => {
-    if (vehicles?.cycleKind) {
-      vehicles.cycleKind();
-      return;
-    }
-    if (vehicles?.order?.length && vehicles?.selectVehicle) {
-      const idx = vehicles.order.indexOf(vehicles.currentId);
-      const nextId = vehicles.order[(idx + 1 + vehicles.order.length) % vehicles.order.length];
-      vehicles.selectVehicle(nextId, false);
-    }
-  };
-  const isAirVehicle = () => {
-    if (!st || st.mode !== 'drive') return false;
+  const isAirVeh = () => {
+    if (st?.mode !== 'drive') return false;
     if (vehicles?.activeSpec?.isAir != null) return !!vehicles.activeSpec.isAir;
-    if (vehicles?.isAircraft) return !!vehicles.isAircraft(vehicles.currentId);
+    if (vehicles?.isAircraft) return typeof vehicles.isAircraft === 'function' ? !!vehicles.isAircraft(vehicles.currentId) : !!vehicles.isAircraft;
     const k = vehicles?.currentSpec?.kind;
     return k === 'heli' || k === 'plane';
   };
-  const activeVehicleKind = () => vehicles?.activeKind || vehicles?.currentSpec?.kind || vehicles?.currentId || '';
+  const buzz = () => { try { navigator.vibrate?.(10); } catch {} };
 
-  mkQuick('mb-q-map', '🗺 지도', () => map?.toggleBig?.(st));
-  mkQuick('mb-q-quest', '📋 퀘스트', () => (quests?.togglePanel || quests?.toggle)?.());
-  mkQuick('mb-q-avatar', '👕 아바타', () => (avatar?.toggleModal || avatar?.openModal)?.());
+  for (const [id, textContent, fn] of [
+    ['mb-q-map', '🗺 지도', () => map?.toggleBig?.(st)],
+    ['mb-q-quest', '📋 퀘스트', () => (quests?.togglePanel || quests?.toggle)?.()],
+    ['mb-q-avatar', '👕 아바타', () => (avatar?.toggleModal || avatar?.openModal)?.()],
+  ]) {
+    const b = mk('button', { type: 'button', id, className: 'mb-qbtn', textContent });
+    b.onclick = e => { e.stopPropagation(); fn(); };
+    quickEl.append(b);
+  }
+  const rootEl = mk('div', { id: 'mb-root' }, stickZone, lookZone, LEl, REl, actionsEl, quickEl);
+  D.body.append(rootEl);
 
-  rootEl.append(stickZoneEl, lookZoneEl, leftStickEl, rightStickEl, actionsEl, quickEl);
-  document.body.appendChild(rootEl);
-
-  const buzz = () => { try { navigator.vibrate?.(10); } catch { /* ignore */ } };
-
-  // ── 액션 버튼 바인딩 ──────────────────────────────────────
-  btnCar.addEventListener('click', e => {
-    e.stopPropagation();
-    buzz();
-    onToggleCar?.();
-    refreshContextLabels();
-  });
-
-  btnVehCycle.addEventListener('click', e => {
-    e.stopPropagation();
-    buzz();
-    cycleVehicle();
-    const spec = vehicles?.activeSpec || vehicles?.currentSpec;
-    const nextDist = Number.isFinite(spec?.camDist)
-      ? spec.camDist
-      : Number.isFinite(spec?.length)
-        ? Math.max(6.5, Math.min(18, spec.length * 1.45))
-        : null;
-    if (st && st.mode === 'drive' && Number.isFinite(nextDist)) {
-      st.camDist = nextDist;
+  const onTap = (b, fn) => { b.onclick = e => { e.stopPropagation(); buzz(); fn(); }; };
+  onTap(btnCar, () => { onToggleCar?.(); refreshContextLabels(); });
+  onTap(btnVehCycle, () => {
+    if (vehicles?.cycleKind) vehicles.cycleKind();
+    else if (vehicles?.order?.length && vehicles?.selectVehicle) {
+      const o = vehicles.order; vehicles.selectVehicle(o[(o.indexOf(vehicles.currentId) + 1 + o.length) % o.length], false);
     }
+    const sp = vehicles?.activeSpec || vehicles?.currentSpec;
+    const nd = Number.isFinite(sp?.camDist) ? sp.camDist : Number.isFinite(sp?.length) ? Mx(6.5, Mn(18, sp.length * 1.45)) : null;
+    if (st?.mode === 'drive' && Number.isFinite(nd)) st.camDist = nd;
     refreshContextLabels();
   });
-
-  btnFly.addEventListener('click', e => {
-    e.stopPropagation();
-    buzz();
-    onActionG?.();
-    refreshContextLabels();
-  });
-
-  btnSubway.addEventListener('click', e => {
-    e.stopPropagation();
-    buzz();
-    subway?.toggleModal?.();
-  });
-
-  let lastTodTap = 0;
-  btnTod.addEventListener('click', e => {
-    e.stopPropagation();
-    buzz();
+  onTap(btnFly, () => { onActionG?.(); refreshContextLabels(); });
+  onTap(btnSubway, () => subway?.toggleModal?.());
+  onTap(btnTod, () => {
     const now = performance.now();
-    if (now - lastTodTap < 340 && st) {
-      // 빠른 두 번 탭 시 카메라를 캐릭터 정면 진행방향 뒤로 정렬
-      st.camYaw = (st.mode === 'drive' ? st.car.yaw : st.yaw) + Math.PI;
-      st.camPitch = 0.25;
-      onToast?.('🎯 시점 정렬');
-    } else {
-      env?.cycleTod?.();
-    }
-    lastTodTap = now;
+    if (now - lastTod < 340 && st) { st.camYaw = (st.mode === 'drive' ? st.car.yaw : st.yaw) + Math.PI; st.camPitch = .25; onToast?.('🎯 시점 정렬'); }
+    else env?.cycleTod?.();
+    lastTod = now;
   });
 
-  function bindHoldButton(btn, setter, keyCode) {
-    const start = e => {
-      e.stopPropagation();
-      e.preventDefault();
-      buzz();
-      setter(true);
-      btn.classList.add('held');
-      setVirtualKey(keyCode, true);
-      try { btn.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+  const bindHold = (btn, set, code) => {
+    const end = e => { e?.stopPropagation?.(); set(false); btn.classList.remove('held'); setKey(code, false); };
+    btn.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); buzz(); set(true); btn.classList.add('held'); setKey(code, true); cap(btn, e.pointerId); };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, end);
+  };
+  bindHold(btnBoost, v => { boostHeld = v; }, 'ShiftLeft');
+  bindHold(btnJump, v => { jumpHeld = v; }, 'Space');
+  bindHold(btnDescend, v => { descendHeld = v; }, 'ControlLeft');
+
+  const syncKeys = () => {
+    const { x, y } = L, m = Mh(x, y), on = m > DEAD;
+    setKey('KeyW', on && y < -.28); setKey('KeyS', on && y > .28); setKey('KeyA', on && x < -.28); setKey('KeyD', on && x > .28);
+    setKey('ShiftLeft', boostHeld || (st?.mode === 'walk' && m > .92));
+  };
+  const mkStick = (S, el, knob, maxPx, minH, onSet, onRel) => {
+    const set = (nx, ny) => {
+      let x = Number(nx) || 0, y = Number(ny) || 0, l = Mh(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      S.x = x; S.y = y;
+      knob.style.transform = `translate(${(x * maxPx).toFixed(1)}px, ${(y * maxPx).toFixed(1)}px)`;
+      onSet(l);
     };
-    const end = e => {
-      e?.stopPropagation?.();
-      setter(false);
-      btn.classList.remove('held');
-      setVirtualKey(keyCode, false);
-    };
-    btn.addEventListener('pointerdown', start);
-    btn.addEventListener('pointerup', end);
-    btn.addEventListener('pointercancel', end);
-    btn.addEventListener('lostpointercapture', end);
-  }
-
-  bindHoldButton(btnBoost, v => { boostHeld = v; }, 'ShiftLeft');
-  bindHoldButton(btnJump, v => { jumpHeld = v; }, 'Space');
-  bindHoldButton(btnDescend, v => { descendHeld = v; }, 'ControlLeft');
-
-  // ── 좌측 가상 조이스틱 (이동) ───────────────────────────────
-  function syncMovementKeysFromStick() {
-    const { x, y } = leftStick;
-    const mag = Math.hypot(x, y);
-    const active = mag > STICK_DEADZONE;
-    setVirtualKey('KeyW', active && y < -0.28);
-    setVirtualKey('KeyS', active && y > 0.28);
-    setVirtualKey('KeyA', active && x < -0.28);
-    setVirtualKey('KeyD', active && x > 0.28);
-    setVirtualKey('ShiftLeft', boostHeld || (st?.mode === 'walk' && mag > 0.92));
-  }
-
-  function setLeftStick(nx, ny) {
-    let x = Number(nx) || 0;
-    let y = Number(ny) || 0;
-    const len = Math.hypot(x, y);
-    if (len > 1) { x /= len; y /= len; }
-    leftStick.x = x;
-    leftStick.y = y;
-    const maxPx = 36;
-    leftKnob.style.transform = `translate(${(x * maxPx).toFixed(1)}px, ${(y * maxPx).toFixed(1)}px)`;
-    syncMovementKeysFromStick();
-  }
-
-  function updateLeftFromPointer(e) {
-    const r = leftStickEl.getBoundingClientRect();
-    const hw = Math.max(24, r.width / 2);
-    const hh = Math.max(24, r.height / 2);
-    const nx = (e.clientX - r.left - hw) / hw;
-    const ny = (e.clientY - r.top - hh) / hh;
-    setLeftStick(nx, ny);
-  }
-
-  leftStickEl.addEventListener('pointerdown', e => {
-    if (!enabled || leftStick.pointerId !== null) return;
-    e.stopPropagation();
-    leftStick.pointerId = e.pointerId;
-    try { leftStickEl.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
-    updateLeftFromPointer(e);
-  });
-  leftStickEl.addEventListener('pointermove', e => {
-    if (e.pointerId === leftStick.pointerId) updateLeftFromPointer(e);
-  });
-  const releaseLeft = e => {
-    if (e.pointerId !== leftStick.pointerId) return;
-    leftStick.pointerId = null;
-    setLeftStick(0, 0);
-    if (leftStickEl.classList.contains('mb-float')) {
-      leftStickEl.style.left = '';
-      leftStickEl.style.top = '';
-      leftStickEl.style.bottom = '';
-      leftStickEl.classList.remove('mb-float');
-    }
+    const upd = e => { const r = el.getBoundingClientRect(), hw = Mx(minH, r.width / 2), hh = Mx(minH, r.height / 2); set((e.clientX - r.left - hw) / hw, (e.clientY - r.top - hh) / hh); };
+    el.onpointerdown = e => { if (!enabled || S.id !== null) return; e.stopPropagation(); S.id = e.pointerId; cap(el, e.pointerId); upd(e); };
+    el.onpointermove = e => { if (e.pointerId === S.id) upd(e); };
+    const rel = e => { if (e.pointerId !== S.id) return; S.id = null; set(0, 0); onRel?.(); };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, rel);
+    return [set, upd];
   };
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    leftStickEl.addEventListener(ev, releaseLeft);
-  }
-
-  // 좌하단 어디를 눌러도 스틱이 손가락 아래로 이동 (campus-mobile.js 방식)
-  stickZoneEl.addEventListener('pointerdown', e => {
-    if (!enabled || leftStick.pointerId !== null) return;
-    const w = leftStickEl.offsetWidth || 118;
-    leftStickEl.style.left = Math.max(8, e.clientX - w / 2) + 'px';
-    leftStickEl.style.top = Math.max(8, e.clientY - w / 2) + 'px';
-    leftStickEl.style.bottom = 'auto';
-    leftStickEl.classList.add('mb-float');
-    leftStick.pointerId = e.pointerId;
-    try { leftStickEl.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
-    updateLeftFromPointer(e);
-  });
-
-  // ── 우측 가상 조이스틱 + 드래그 시점 회전 + 핀치 줌 ──────────
-  function setRightStick(nx, ny) {
-    let x = Number(nx) || 0;
-    let y = Number(ny) || 0;
-    const len = Math.hypot(x, y);
-    if (len > 1) { x /= len; y /= len; }
-    rightStick.x = x;
-    rightStick.y = y;
-    const maxPx = 32;
-    rightKnob.style.transform = `translate(${(x * maxPx).toFixed(1)}px, ${(y * maxPx).toFixed(1)}px)`;
-    if (len > STICK_DEADZONE && st) st.lastMouse = performance.now();
-  }
-
-  function updateRightFromPointer(e) {
-    const r = rightStickEl.getBoundingClientRect();
-    const hw = Math.max(22, r.width / 2);
-    const hh = Math.max(22, r.height / 2);
-    setRightStick((e.clientX - r.left - hw) / hw, (e.clientY - r.top - hh) / hh);
-  }
-
-  rightStickEl.addEventListener('pointerdown', e => {
-    if (!enabled || rightStick.pointerId !== null) return;
-    e.stopPropagation();
-    rightStick.pointerId = e.pointerId;
-    try { rightStickEl.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
-    updateRightFromPointer(e);
-  });
-  rightStickEl.addEventListener('pointermove', e => {
-    if (e.pointerId === rightStick.pointerId) updateRightFromPointer(e);
-  });
-  const releaseRight = e => {
-    if (e.pointerId !== rightStick.pointerId) return;
-    rightStick.pointerId = null;
-    setRightStick(0, 0);
+  const [setLeftStick, updL] = mkStick(L, LEl, LKnob, 36, 24, syncKeys, () => { if (LEl.classList.contains('mb-float')) resetFloat(); });
+  const [setRightStick] = mkStick(R, REl, RKnob, 32, 22, l => { if (l > DEAD && st) st.lastMouse = performance.now(); });
+  stickZone.onpointerdown = e => {
+    if (!enabled || L.id !== null) return;
+    const w = LEl.offsetWidth || 118;
+    LEl.style.left = Mx(8, e.clientX - w / 2) + 'px'; LEl.style.top = Mx(8, e.clientY - w / 2) + 'px'; LEl.style.bottom = 'auto';
+    LEl.classList.add('mb-float'); L.id = e.pointerId; cap(LEl, e.pointerId); updL(e);
   };
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    rightStickEl.addEventListener(ev, releaseRight);
-  }
 
-  function applyLookDelta(dx, dy) {
-    if (!st) return;
-    st.camYaw -= dx * 0.0046;
-    st.camPitch = Math.min(1.45, Math.max(-0.6, st.camPitch + dy * 0.0038));
-    st.lastMouse = performance.now();
-  }
-
-  lookZoneEl.addEventListener('pointerdown', e => {
+  const applyLookDelta = (dx, dy) => { if (!st) return; st.camYaw -= dx * .0046; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * .0038)); st.lastMouse = performance.now(); };
+  lookZone.onpointerdown = e => {
     if (!enabled) return;
-    pinchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinchPts.size === 2) {
-      const [a, b] = [...pinchPts.values()];
-      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-      lookDrag = null;
-    } else if (pinchPts.size === 1) {
-      lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    }
-    try { lookZoneEl.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
-  });
-
-  lookZoneEl.addEventListener('pointermove', e => {
-    if (!enabled) return;
-    if (pinchPts.has(e.pointerId)) {
-      pinchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-    if (pinchPts.size === 2 && st) {
-      const [a, b] = [...pinchPts.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinchDist > 4 && d > 4) {
-        const maxDist = st.mode === 'walk' ? 40 : 120;
-        st.camDist = Math.min(maxDist, Math.max(2.5, st.camDist * (pinchDist / d)));
-      }
-      pinchDist = d;
-      return;
-    }
-    if (lookDrag && lookDrag.id === e.pointerId) {
-      const dx = e.clientX - lookDrag.x;
-      const dy = e.clientY - lookDrag.y;
-      lookDrag.x = e.clientX;
-      lookDrag.y = e.clientY;
-      applyLookDelta(dx, dy);
-    }
-  });
-
-  const endLookPointer = e => {
-    pinchPts.delete(e.pointerId);
-    if (pinchPts.size < 2) pinchDist = 0;
-    if (lookDrag?.id === e.pointerId) lookDrag = null;
+    pinch.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch.size === 2) { const [a, b] = [...pinch.values()]; pinchDist = Mh(a[0] - b[0], a[1] - b[1]); lookDrag = null; }
+    else if (pinch.size === 1) lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    cap(lookZone, e.pointerId);
   };
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    lookZoneEl.addEventListener(ev, endLookPointer);
-  }
+  lookZone.onpointermove = e => {
+    if (!enabled) return;
+    if (pinch.has(e.pointerId)) pinch.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch.size === 2 && st) {
+      const [a, b] = [...pinch.values()], d = Mh(a[0] - b[0], a[1] - b[1]);
+      if (pinchDist > 4 && d > 4) st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (pinchDist / d)));
+      pinchDist = d; return;
+    }
+    if (lookDrag?.id === e.pointerId) { applyLookDelta(e.clientX - lookDrag.x, e.clientY - lookDrag.y); lookDrag.x = e.clientX; lookDrag.y = e.clientY; }
+  };
+  const endLook = e => { pinch.delete(e.pointerId); if (pinch.size < 2) pinchDist = 0; if (lookDrag?.id === e.pointerId) lookDrag = null; };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) lookZone.addEventListener(ev, endLook);
 
-  // ── 화면 클래스 & 상황별 라벨 갱신 ──────────────────────────
-  const topTouchBtn = document.getElementById('touch-btn');
-
-  function syncLayoutClasses() {
-    const b = document.body;
-    const land = enabled && innerWidth > innerHeight && innerHeight <= 560;
-    b.classList.toggle('mb-touch', enabled);
-    b.classList.toggle('mb-land', land);
-    b.classList.toggle('mb-port', enabled && !land && innerHeight >= innerWidth);
+  const topBtn = D.getElementById('touch-btn');
+  const syncClasses = () => {
+    const b = D.body, land = enabled && innerWidth > innerHeight && innerHeight <= 560;
+    b.classList.toggle('mb-touch', enabled); b.classList.toggle('mb-land', land); b.classList.toggle('mb-port', enabled && !land && innerHeight >= innerWidth);
     rootEl.classList.toggle('active', enabled);
-    if (topTouchBtn) {
-      topTouchBtn.textContent = enabled ? '📱 터치 ON' : '📱 터치';
-      topTouchBtn.style.background = enabled ? 'rgba(37, 99, 235, 0.85)' : '';
-    }
-  }
+    if (topBtn) { topBtn.textContent = enabled ? '📱 터치 ON' : '📱 터치'; topBtn.style.background = enabled ? 'rgba(37,99,235,.85)' : ''; }
+  };
 
-  let lastCtxSig = '';
   function refreshContextLabels() {
     if (!enabled || !st) return;
-    const mode = st.mode;
-    const isAirVeh = isAirVehicle();
-    const nearMetro = (mode === 'walk' && subway?.getNearestStation)
-      ? subway.getNearestStation(st.pos.x, st.pos.z)
-      : null;
-    const canCutaway = !!(nearMetro && nearMetro.dist < 45);
-    const sig = `${mode}|${isAirVeh ? 1 : 0}|${canCutaway ? 1 : 0}|${activeVehicleKind()}`;
-    if (sig === lastCtxSig) return;
-    lastCtxSig = sig;
-
-    if (mode === 'drive') {
-      btnCar.textContent = '🚶 하차 F';
-      btnCar.classList.add('accent-car');
-      btnVehCycle.hidden = false;
-      btnBoost.textContent = '🔥 부스트';
-      btnJump.textContent = isAirVeh ? '⬆ 상승' : '🛑 브레이크';
-      btnDescend.hidden = !isAirVeh;
-    } else if (mode === 'fly') {
-      btnCar.textContent = '🚕 차량 F';
-      btnCar.classList.remove('accent-car');
-      btnVehCycle.hidden = true;
-      btnBoost.textContent = '🔥 가속비행';
-      btnJump.textContent = '⬆ 상승';
-      btnDescend.hidden = false;
-    } else {
-      btnCar.textContent = '🚕 차량 F';
-      btnCar.classList.remove('accent-car');
-      btnVehCycle.hidden = true;
-      btnBoost.textContent = '⚡ 달리기';
-      btnJump.textContent = '⬆ 점프';
-      btnDescend.hidden = true;
-    }
-
-    if (mode === 'fly') {
-      btnFly.textContent = '🚶 착지 G';
-      btnFly.classList.add('accent-fly');
-    } else if (canCutaway) {
-      btnFly.textContent = '🚇 역투시 G';
-      btnFly.classList.add('accent-fly');
-    } else {
-      btnFly.textContent = '🕊 비행 G';
-      btnFly.classList.remove('accent-fly');
-    }
+    const m = st.mode, air = isAirVeh(), near = m === 'walk' && subway?.getNearestStation?.(st.pos.x, st.pos.z), cut = !!(near && near.dist < 45);
+    const sig = `${m}|${+air}|${+cut}|${vehicles?.activeKind || vehicles?.currentSpec?.kind || vehicles?.currentId || ''}`;
+    if (sig === lastSig) return;
+    lastSig = sig;
+    const dr = m === 'drive', fl = m === 'fly';
+    btnCar.textContent = dr ? '🚶 하차 F' : '🚕 차량 F'; btnCar.classList.toggle('accent-car', dr);
+    btnVehCycle.hidden = !dr;
+    btnBoost.textContent = dr ? '🔥 부스트' : fl ? '🔥 가속비행' : '⚡ 달리기';
+    btnJump.textContent = dr ? (air ? '⬆ 상승' : '🛑 브레이크') : fl ? '⬆ 상승' : '⬆ 점프';
+    btnDescend.hidden = dr ? !air : !fl;
+    btnFly.textContent = fl ? '🚶 착지 G' : cut ? '🚇 역투시 G' : '🕊 비행 G';
+    btnFly.classList.toggle('accent-fly', fl || cut);
   }
 
   function setEnabled(next, quiet = false) {
     enabled = !!next;
     if (!enabled) clearVirtualInputs();
-    syncLayoutClasses();
-    lastCtxSig = '';
-    refreshContextLabels();
+    syncClasses(); lastSig = ''; refreshContextLabels();
     if (enabled && !lowSpecActive) {
-      const gpuInfo = getGpuInfo();
-      if (gpuInfo.isMobileGpu || gpuInfo.lowMem || coarseQuery.matches || queryTouch === '1' || forceLowSpec) {
-        applyLowSpecSafeguard(gpuInfo.isMobileGpu ? 'mobile-gpu' : 'touch-device', quiet);
-      }
+      const g = getGpu();
+      if (g.isMobileGpu || g.lowMem || cq.matches || qT === '1' || forceLow) applyLowSpecSafeguard(g.isMobileGpu ? 'mobile-gpu' : 'touch-device', quiet);
     }
-    if (!quiet) {
-      onToast?.(enabled ? '📱 모바일 듀얼 조이스틱 활성화' : '⌨️ 데스크톱 조작 모드');
-    }
+    if (!quiet) onToast?.(enabled ? '📱 모바일 듀얼 조이스틱 활성화' : '⌨️ 데스크톱 조작 모드');
     return enabled;
   }
-
-  function toggle() {
-    return setEnabled(!enabled, false);
-  }
-
-  function evaluateFpsSample(fps) {
+  const toggle = () => setEnabled(!enabled, false);
+  const evaluateFpsSample = fps => {
     if (!Number.isFinite(fps) || fps <= 0 || lowSpecActive) return lowSpecActive;
-    if (fps < 28) {
-      lowFpsStreaks++;
-      if (lowFpsStreaks >= 2) {
-        applyLowSpecSafeguard('low-fps', false);
-      }
-    } else {
-      lowFpsStreaks = 0;
-    }
+    if (fps < 28) { if (++lowStreaks >= 2) applyLowSpecSafeguard('low-fps', false); } else lowStreaks = 0;
     return lowSpecActive;
-  }
-
+  };
   function update(dt) {
     if (disposed) return;
-
-    // 우측 시점 가상 조이스틱 연속 회전
     if (enabled && st) {
-      const rMag = Math.hypot(rightStick.x, rightStick.y);
-      if (rMag > STICK_DEADZONE) {
-        const yawRate = 2.35;
-        const pitchRate = 1.65;
-        st.camYaw -= rightStick.x * yawRate * dt;
-        st.camPitch = Math.min(1.45, Math.max(-0.6, st.camPitch + rightStick.y * pitchRate * dt));
-        st.lastMouse = performance.now();
-      }
-      syncMovementKeysFromStick();
-      refreshContextLabels();
-
-      // DPR <= 1.0 상한 상시 보장 (환경 화질 변경 이후에도 모바일 안전 상한 유지)
-      if (lowSpecActive && renderer && renderer.getPixelRatio() > 1.0) {
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
-      }
+      if (Mh(R.x, R.y) > DEAD) { st.camYaw -= R.x * 2.35 * dt; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + R.y * 1.65 * dt)); st.lastMouse = performance.now(); }
+      syncKeys(); refreshContextLabels();
+      if (lowSpecActive && renderer?.getPixelRatio() > 1) renderer.setPixelRatio(Mn(window.devicePixelRatio || 1, 1));
     }
-
-    // 실시간 < 28 fps 저사양 자동 폴백 감시 (초기 부팅 2초 유예)
-    if (!lowSpecActive && enabled && dt > 0 && dt < 0.25) {
-      if (bootGraceSec > 0) {
-        bootGraceSec -= dt;
-      } else {
-        fpsAccumTime += dt;
-        fpsAccumFrames++;
-        if (fpsAccumTime >= 1.0) {
-          const sampleFps = fpsAccumFrames / fpsAccumTime;
-          fpsAccumTime = 0;
-          fpsAccumFrames = 0;
-          evaluateFpsSample(sampleFps);
-        }
-      }
+    if (!lowSpecActive && enabled && dt > 0 && dt < .25) {
+      if (grace > 0) grace -= dt;
+      else if ((fpsT += dt, fpsN++, fpsT >= 1)) { const f = fpsN / fpsT; fpsT = fpsN = 0; evaluateFpsSample(f); }
     }
   }
 
-  const onResize = () => syncLayoutClasses();
-  const onCoarseChange = () => {
-    if (queryTouch == null) setEnabled(coarseQuery.matches, true);
-  };
-  const onBlur = () => clearVirtualInputs();
-  const onVisibilityChange = () => {
-    if (document.hidden) clearVirtualInputs();
-  };
-  const onTopBtn = () => { toggle(); topTouchBtn?.blur(); };
-
-  addEventListener('resize', onResize);
-  addEventListener('blur', onBlur);
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  coarseQuery.addEventListener?.('change', onCoarseChange);
-  if (topTouchBtn) topTouchBtn.addEventListener('click', onTopBtn);
-
-  // 초기 부팅 반영
-  if (forceLowSpec) applyLowSpecSafeguard('query-lowspec', true);
-  if (enabled) setEnabled(true, true);
-  else syncLayoutClasses();
-
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    clearVirtualInputs();
-    removeEventListener('resize', onResize);
-    removeEventListener('blur', onBlur);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    coarseQuery.removeEventListener?.('change', onCoarseChange);
-    if (topTouchBtn) topTouchBtn.removeEventListener('click', onTopBtn);
-    document.body.classList.remove('mb-touch', 'mb-land', 'mb-port');
-    rootEl.remove();
-  }
+  const onVis = () => D.hidden && clearVirtualInputs(), onCq = () => qT == null && setEnabled(cq.matches, true), onTop = () => { toggle(); topBtn?.blur(); };
+  addEventListener('resize', syncClasses); addEventListener('blur', clearVirtualInputs); D.addEventListener('visibilitychange', onVis);
+  cq.addEventListener?.('change', onCq); topBtn?.addEventListener('click', onTop);
+  if (forceLow) applyLowSpecSafeguard('query-lowspec', true);
+  if (enabled) setEnabled(true, true); else syncClasses();
 
   return {
-    update,
-    setEnabled,
-    toggle,
-    setLeftStick,
-    setRightStick,
-    dragLook: applyLookDelta,
-    clearVirtualInputs,
-    applyLowSpecSafeguard,
-    evaluateFpsSample,
-    refreshContextLabels,
-    dispose,
-    get enabled() { return enabled; },
-    get lowSpecActive() { return lowSpecActive; },
-    get lowSpecReason() { return lowSpecReason; },
-    get gpuInfo() { return getGpuInfo(); },
-    get moveVector() {
-      const mag = Math.hypot(leftStick.x, leftStick.y);
-      if (!enabled || mag <= STICK_DEADZONE) {
-        return { fwd: 0, side: 0, mag: 0, x: 0, y: 0, boost: boostHeld };
-      }
-      return {
-        fwd: -leftStick.y,
-        side: leftStick.x,
-        mag: Math.min(1, mag),
-        x: leftStick.x,
-        y: leftStick.y,
-        boost: boostHeld || mag > 0.92,
-      };
+    update, setEnabled, toggle, setLeftStick, setRightStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
+    dispose() {
+      if (disposed) return; disposed = true; clearVirtualInputs();
+      removeEventListener('resize', syncClasses); removeEventListener('blur', clearVirtualInputs); D.removeEventListener('visibilitychange', onVis);
+      cq.removeEventListener?.('change', onCq); topBtn?.removeEventListener('click', onTop);
+      D.body.classList.remove('mb-touch', 'mb-land', 'mb-port'); rootEl.remove();
     },
-    get rightVector() {
-      return { x: rightStick.x, y: rightStick.y, mag: Math.hypot(rightStick.x, rightStick.y) };
-    },
-    get elements() {
-      return {
-        root: rootEl,
-        leftStick: leftStickEl,
-        rightStick: rightStickEl,
-        lookZone: lookZoneEl,
-        actions: actionsEl,
-        buttons: {
-          car: btnCar,
-          fly: btnFly,
-          subway: btnSubway,
-          boost: btnBoost,
-          jump: btnJump,
-          tod: btnTod,
-          vehCycle: btnVehCycle,
-          descend: btnDescend,
-        },
-      };
-    },
+    get enabled() { return enabled; }, get lowSpecActive() { return lowSpecActive; }, get lowSpecReason() { return lowSpecReason; }, get gpuInfo() { return getGpu(); },
+    get moveVector() { const m = Mh(L.x, L.y); return !enabled || m <= DEAD ? { fwd: 0, side: 0, mag: 0, x: 0, y: 0, boost: boostHeld } : { fwd: -L.y, side: L.x, mag: Mn(1, m), x: L.x, y: L.y, boost: boostHeld || m > .92 }; },
+    get rightVector() { return { x: R.x, y: R.y, mag: Mh(R.x, R.y) }; },
+    get elements() { return { root: rootEl, leftStick: LEl, rightStick: REl, lookZone, actions: actionsEl, buttons: { car: btnCar, fly: btnFly, subway: btnSubway, boost: btnBoost, jump: btnJump, tod: btnTod, vehCycle: btnVehCycle, descend: btnDescend } }; },
   };
 }

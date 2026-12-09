@@ -39,12 +39,12 @@ function getMat(id) {
   if (id === 4) return markings();
   if (MAT_CACHE[id]) return MAT_CACHE[id];
   const m =
-    id === 1 ? new T.MeshPhongMaterial({ vertexColors: true, specular: 0x7896a7, shininess: 76, transparent: true, opacity: .73, depthWrite: false, side: T.DoubleSide }) :
+    id === 1 ? new T.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .18, transparent: true, opacity: .73, depthWrite: false, side: T.DoubleSide }) :
     id === 2 ? new T.MeshBasicMaterial({ color: 0x2d8cff, side: T.DoubleSide }) :
     id === 3 ? new T.MeshBasicMaterial({ color: 0xff403e, side: T.DoubleSide }) :
-    id === 5 ? new T.MeshPhysicalMaterial({ color: 0x51768b, metalness: .09, roughness: .21, transparent: true, opacity: .73, depthWrite: false, side: T.DoubleSide }) :
+    id === 5 ? new T.MeshStandardMaterial({ color: 0x51768b, metalness: .09, roughness: .21, transparent: true, opacity: .73, depthWrite: false, side: T.DoubleSide }) :
     id === 6 ? new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .6, depthWrite: false }) :
-    id === 7 ? new T.MeshPhysicalMaterial({ color: 0x96bcc7, metalness: .10, roughness: .12, transparent: true, opacity: .30, depthWrite: false, side: T.DoubleSide }) :
+    id === 7 ? new T.MeshStandardMaterial({ color: 0x96bcc7, metalness: .10, roughness: .12, transparent: true, opacity: .30, depthWrite: false, side: T.DoubleSide }) :
     new T.MeshStandardMaterial({ vertexColors: true, metalness: .17, roughness: .43, side: T.DoubleSide });
   return (MAT_CACHE[id] = m);
 }

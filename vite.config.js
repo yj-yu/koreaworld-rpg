@@ -47,6 +47,17 @@ export default {
         codeSplitting: {
           groups: [
             { name: 'vendor-three', test: /node_modules[\\/]three[\\/](build|src)/ },
+            { name: 'districts', includeDependenciesRecursively: false, test: /[\\/]src[\\/]districts\.js$/ },
+            {
+              name: 'streamer',
+              includeDependenciesRecursively: false,
+              test: /[\\/]src[\\/](streamer|signs|night-windows|han-geo|glb-lite|three-ns)\.js$/,
+            },
+            {
+              name: 'lazy-app',
+              includeDependenciesRecursively: false,
+              test: /[\\/]src[\\/](lazy-entry|zones|earcut|subway|weather|mobile-touch|street-props-bundle|street-props|street-poles|projecting-signs|wall-units|rooftop-props|civic-props|alley-pots|sidewalk-boards|apt-numbers|arch-instancing)\.js$|[\\/]src[\\/](fleet|npc)[\\/]|[\\/]src[\\/](quests|racing|avatar|search)[\\/]index\.js$|[\\/]src[\\/]props[\\/]rooftop-props\.js$|three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|utils[\\/]SkeletonUtils)\.js$/,
+            },
           ],
         },
       },
