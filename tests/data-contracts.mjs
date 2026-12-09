@@ -297,7 +297,7 @@ try {
     : Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every((v, i) => eqDeep(v, b[i])))
     : (a && b && typeof a === 'object' && typeof b === 'object') ? (Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.hasOwn(b, k) && eqDeep(a[k], b[k])))
     : a === b;
-  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12');
+  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12 — 다르면 node scripts/gen-worker-tables.mjs 로 다시 생성(--check로 확인)');
   const trafficMeta = json('traffic-meta.json');
   assert.ok(object(trafficMeta) && rows(trafficMeta.shelterPal, c => tuple(c, 3)) && rows(trafficMeta.shelterSpecs, s => tuple(s, 8)));
   assert.ok(rows(trafficMeta.shelterVert, text) && rows(trafficMeta.shelterFrag, text) && text(trafficMeta.busPoolFrag));
