@@ -52,7 +52,15 @@ import {
   getDistrictCrowdWeights,
   pickCrowdArchetype,
   stepNeighborGreeting,
+  evaluateSidewalkHabitat,
+  sidewalkFlowMultiplier,
 } from '../src/npc/core.js';
+
+import {
+  decodeTerrainOverview,
+  decodeChunk,
+  CHUNK_SIZE,
+} from '../src/chunk-format.js';
 
 import {
   NPK_23_COLUMNS,
@@ -955,6 +963,110 @@ await test('11c. Quiet same-gu neighbor greeting micro-pause enforces distance, 
   // Cooldown (<18s) blocks re-greeting; after >=18s they can greet again
   assert.equal(stepNeighborGreeting(pair, 35, 0.016), 0, 'Must respect >=18s cooldown');
   assert.equal(stepNeighborGreeting(pair, 38.1, 0.016), 1, 'Should allow greeting once >=18s cooldown elapsed');
+});
+
+// ---------------------------------------------------------------------------
+// 12. World-Anchored 3D Sidewalk Network & Mountain / Non-Urban Veto
+// ---------------------------------------------------------------------------
+await test('12. Ecological sidewalk habitat strictly vetoes mountain roads/bridges, removes forced nearby bare-ground spawns, & scales downtown > residential > rain-park', () => {
+  const idxSrc = fs.readFileSync(path.join(ROOT, 'src/npc/index.js'), 'utf8');
+  assert.ok(idxSrc.includes('coll.sidewalkAt'), 'NPC placement must query ChunkCollider.sidewalkAt');
+  assert.ok(!/sw:\s*0\b/.test(idxSrc), 'Bare-ground sw:0 fallback circle spawn must not exist');
+  assert.ok(!idxSrc.includes('> 68)'), 'Forced player-ring anchor overwrite (> 68m) must not exist');
+
+  assert.equal(sidewalkFlowMultiplier('park', 14.5, 'rain'), 0, 'Open park sidewalks must empty out in rain');
+  assert.equal(sidewalkFlowMultiplier('park', 23.5, 'clear'), 0, 'Open park sidewalks must empty out late at night');
+  assert.ok(sidewalkFlowMultiplier('subway', 15.0, 'rain') > sidewalkFlowMultiplier('subway', 15.0, 'clear'),
+    'Subway station sidewalks must surge during rain shelter-seeking');
+  assert.ok(sidewalkFlowMultiplier('commercial', 12.5, 'clear') > sidewalkFlowMultiplier('residential', 12.5, 'clear') * 2,
+    'Lunchtime commercial flow must exceed residential flow by >2x');
+
+  const chMan = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8'));
+  const ovBuf = fs.readFileSync(path.join(ROOT, 'public/chunks/terrain_overview.bin'));
+  const ov = decodeTerrainOverview(ovBuf.buffer.slice(ovBuf.byteOffset, ovBuf.byteOffset + ovBuf.byteLength));
+  const toXZ = (lat, lon) => [(lon - chMan.origin.lon) * chMan.origin.kx, -(lat - chMan.origin.lat) * chMan.origin.kz];
+  const covAt = (x, z) => {
+    const i = Math.round((x - ov.x0) / ov.cell), j = Math.round((z - ov.z0) / ov.cell);
+    return i < 0 || j < 0 || i >= ov.nx || j >= ov.nz ? 0 : ov.cover[j * ov.nx + i];
+  };
+  const hAt = (x, z) => {
+    const fx = (x - ov.x0) / ov.cell, fz = (z - ov.z0) / ov.cell;
+    const i0 = Math.max(0, Math.min(ov.nx - 2, Math.floor(fx))), j0 = Math.max(0, Math.min(ov.nz - 2, Math.floor(fz)));
+    const tx = Math.max(0, Math.min(1, fx - i0)), tz = Math.max(0, Math.min(1, fz - j0));
+    const h00 = ov.heights[j0 * ov.nx + i0], h10 = ov.heights[j0 * ov.nx + i0 + 1];
+    const h01 = ov.heights[(j0 + 1) * ov.nx + i0], h11 = ov.heights[(j0 + 1) * ov.nx + i0 + 1];
+    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+  };
+  const subPts = [], hubPts = [];
+  for (const c of citizensData.citizens) {
+    if (c.anchors.shelter) subPts.push(toXZ(c.anchors.shelter.lat, c.anchors.shelter.lon));
+    for (const k of ['work', 'leisure']) if (c.anchors[k]) hubPts.push(toXZ(c.anchors[k].lat, c.anchors[k].lon));
+  }
+  const minD = (pts, x, z) => pts.reduce((b, p) => Math.min(b, Math.hypot(p[0] - x, p[1] - z)), 1e9);
+  const cCache = new Map();
+  const loadCh = (tx, tz) => {
+    const k = `${tx},${tz}`;
+    if (cCache.has(k)) return cCache.get(k);
+    const fp = path.join(ROOT, `public/chunks/c_${tx}_${tz}.bin`);
+    if (!fs.existsSync(fp)) return cCache.set(k, null), null;
+    const b = fs.readFileSync(fp), ch = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    for (const bd of ch.buildings) {
+      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+      for (let i = 0; i < bd.pts.length; i += 2) { x0 = Math.min(x0, bd.pts[i]); x1 = Math.max(x1, bd.pts[i]); z0 = Math.min(z0, bd.pts[i + 1]); z1 = Math.max(z1, bd.pts[i + 1]); }
+      bd.x0 = x0; bd.z0 = z0; bd.x1 = x1; bd.z1 = z1;
+    }
+    return cCache.set(k, ch), ch;
+  };
+  const probeSite = (lat, lon) => {
+    const [px, pz] = toXZ(lat, lon), tx0 = Math.floor(px / CHUNK_SIZE), tz0 = Math.floor(pz / CHUNK_SIZE), bldgs = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const ch = loadCh(tx0 + dx, tz0 + dz); if (ch) bldgs.push(...ch.buildings); }
+    let walkable = 0, flow = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const ch = loadCh(tx0 + dx, tz0 + dz); if (!ch) continue;
+      for (const r of ch.roads) {
+        if (r.c < 1 || r.c > 4 || r.b || r.pts.length < 4) continue;
+        const mid = (r.pts.length >> 2) * 2, mx = r.pts[mid], mz = r.pts[mid + 1];
+        if (Math.hypot(mx - px, mz - pz) > 175) continue;
+        const my = hAt(mx, mz);
+        let fb = 0, nb = 0, cv = 0, rc = 0, cc = 0;
+        for (const b of bldgs) {
+          const d = Math.hypot(Math.max(0, b.x0 - mx, mx - b.x1), Math.max(0, b.z0 - mz, mz - b.z1));
+          if (d > 75) continue;
+          nb++; if (d <= 32) fb++;
+          const area = Math.min(2200, Math.max(40, (b.x1 - b.x0) * (b.z1 - b.z0)));
+          if (b.k === 3 || b.k === 7 || b.h >= 20) cv += area * Math.min(30, Math.max(1, b.h / 3.3));
+          else if (b.k === 4) cc++; else rc++;
+        }
+        const ds = minD(subPts, mx, mz), slp = Math.hypot(hAt(mx + 14, mz) - hAt(mx - 14, mz), hAt(mx, mz + 14) - hAt(mx, mz - 14)) / 28;
+        const hab = evaluateSidewalkHabitat({ cover: covAt(mx, mz), y: my, slope: slp, roadClass: r.c, frontBldgs: fb, nearBldgs: nb, comVolume: cv, resCount: rc, campusCount: cc, distSubwayM: ds, distHubM: Math.min(ds, minD(hubPts, mx, mz)) });
+        if (hab.walkable) {
+          walkable++;
+          flow += hab.vitality * sidewalkFlowMultiplier(hab.zone, 12.5, 'clear') * (r.c <= 2 && /sub|com/.test(hab.zone) ? 1.7 : r.c >= 4 && hab.zone === 'residential' ? 0.45 : 1);
+        }
+      }
+    }
+    return { walkable, flow };
+  };
+
+  for (const [name, la, lo] of [
+    ['북악스카이웨이 팔각정', 37.6016, 126.9806],
+    ['북악스카이웨이 중턱', 37.5985, 126.9735],
+    ['인왕산 중턱', 37.5848, 126.9585],
+    ['남산순환로 중턱', 37.5512, 126.9920],
+    ['관악산 중턱', 37.4450, 126.9640],
+    ['반포대교 한복판', 37.5155, 126.9960],
+  ]) {
+    const r = probeSite(la, lo);
+    assert.equal(r.walkable, 0, `${name} must spawn 0 sidewalk corridors, got ${r.walkable}`);
+  }
+
+  const gwang = probeSite(37.5716, 126.9766);
+  const gangnam = probeSite(37.4979, 127.0276);
+  const snuStn = probeSite(37.4812, 126.9527);
+  const bukchon = probeSite(37.5820, 126.9853);
+  assert.ok(gwang.walkable >= 10 && gangnam.walkable >= 15 && snuStn.walkable >= 15);
+  assert.ok(bukchon.walkable > 0 && gangnam.flow > bukchon.flow * 5 && gwang.flow > bukchon.flow * 4,
+    `Downtown boulevard flow (${gangnam.flow.toFixed(1)}, ${gwang.flow.toFixed(1)}) must exceed residential (${bukchon.flow.toFixed(1)})`);
 });
 
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);
