@@ -1,6 +1,7 @@
 """Export an original, unplaced Seoul roadside grit bin in meters.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_grit_bin.py
+Pass -- --eased-pull to export the separate unplaced variant.
 """
 import math
 import sys
@@ -14,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "seoul-grit-bin-illustrative.glb"
+EASED_PULL_FILENAME = "seoul-grit-bin-illustrative-eased-pull.glb"
 ORANGE = (0.88, 0.48, 0.16)
 LID = (0.97, 0.57, 0.20)
 LID_PITCH = 0.16
@@ -59,7 +61,30 @@ def add_snow_mark(mesh, colors):
     add_part(mesh, colors, part, MARK)
 
 
-def main():
+def add_finger_pull(mesh, colors):
+    """Build a continuous molded pull with an open pocket and eased edges."""
+    part = bmesh.new()
+    # Clipped bends keep the bow compact. The rear tips rise into the lid lip.
+    outline = (
+        (-0.095, -0.292), (-0.095, -0.332), (-0.080, -0.349),
+        (0.080, -0.349), (0.095, -0.332), (0.095, -0.292),
+        (0.074, -0.292), (0.074, -0.325), (0.068, -0.331),
+        (-0.068, -0.331), (-0.074, -0.325), (-0.074, -0.292),
+    )
+    lower, upper = [
+        [part.verts.new((x, y, z + 0.33 * (y + 0.349))) for x, y in outline]
+        for z in (0.498, 0.516)
+    ]
+    part.faces.new(list(reversed(lower)))
+    part.faces.new(upper)
+    for index in range(len(outline)):
+        following = (index + 1) % len(outline)
+        part.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    bmesh.ops.bevel(part, geom=list(part.edges), offset=0.003, segments=1, affect='EDGES')
+    add_part(mesh, colors, part, DARK)
+
+
+def main(eased_pull=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -101,16 +126,20 @@ def main():
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.13, 0.033, 0.049, (x, 0.309, 0.607)), DARK)
-    # The finger pull bridges a small open pocket below the front lip.
-    for x in (-0.082, 0.082):
-        add_part(mesh, colors, make_box(0.026, 0.044, 0.032, (x, -0.311, 0.512)), DARK)
-    add_part(mesh, colors, make_box(0.190, 0.023, 0.023, (0, -0.333, 0.507)), DARK)
+    if eased_pull:
+        add_finger_pull(mesh, colors)
+    else:
+        for x in (-0.082, 0.082):
+            add_part(mesh, colors, make_box(0.026, 0.044, 0.032, (x, -0.311, 0.512)), DARK)
+        add_part(mesh, colors, make_box(0.190, 0.023, 0.023, (0, -0.333, 0.507)), DARK)
 
     add_part(mesh, colors, make_box(0.175, 0.027, 0.112, (0, -0.294, 0.38)), BADGE)
     add_snow_mark(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.72, metallic=0,
+    filename = EASED_PULL_FILENAME if eased_pull else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(eased_pull="--eased-pull" in args)
