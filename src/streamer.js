@@ -1131,7 +1131,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   let lodCfg = LOD_PRESETS.high;
 
-  // [ARCH-3f] 가로수 전역 풀: 슬롯(pine·zelk·gink 수관/줄기)별 InstancedMesh 1개(청크마다 4 DC → 슬롯당 1). 매 프레임 청크 경계 구 절두체 판정,
+  // [ARCH-3f] 가로수 전역 풀: 슬롯(pine,zelk,gink 수관/줄기)별 InstancedMesh 1개(청크마다 4 DC → 슬롯당 1). 매 프레임 청크 경계 구 절두체 판정,
   // 보이는 청크 집합이 바뀔 때만 행렬을 조밀하게 다시 채운다(로드된 전체 ~1.4k그루, 업로드 ≤ 수백 KB). 수관 recv 고정 = 저품질은 그림자맵 자체가 꺼짐. ?pool=0이면 기존 청크별 메시
   const tPools = new Map(), I4 = new THREE.Matrix4();
   const treeFill = cam => {
