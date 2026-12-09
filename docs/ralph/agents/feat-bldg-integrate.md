@@ -3083,3 +3083,21 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - **결과(67d9d8d6):** 리드가 C106에서 data-contracts를 직접 갱신했다(`buildConsumers` 표 + 스크립트 문자열 포함 검사). 이 패치는 더는 적용되지 않는다. 지금 data-contracts PASS.
 - nit(C106 판): 대여소 단언의 목 fetch가 합성 행 `[13, 3, 0, 4, 0]`을 준다. 그래서 subway JSON이 실제로 bake 행을 만드는지와 무관하게 통과한다(메시지와 검사 내용이 다름). A5ck 판의 추가 단언 한 줄(실제 `bake.json` 역 100m 안 slot 13 행)만 옮기면 메시지대로 검사된다.
 - 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 무변경.
+
+## A5ck-b batch.sh ⑧b 굽기 재현성 단계 (설치 `/home/snupi/Work/.team/tools/batch.sh`, 원본 `.agent-shots/batch-tool/batch.sh`)
+
+- 내용: `scripts/bake-*.mjs` 중 `--check`를 지원하는 것을 전부 `--check`로 돌린다. 지금은 bake-school-yard·bake-alley-hydrants·bake-bike-parks 3개(각 0.3·1.6·22초). `bake-props`(공용 도우미)·`bake-fleet-models`(다른 형식)는 제외한다.
+  - 하나라도 다르면 `8b bake --check: FAIL n/m — differs: <이름>`, 한 줄 요약은 `BATCH FAIL@bake … | bake 2/3 (<이름>)`이고 적용한 패치는 되돌린다.
+  - `--check`는 비교만 하고 쓰지 않는다(`bakeSlot`이 다르면 쓰기 전에 exit 1). 새 bake 스크립트는 `--check`만 지원하면 자동으로 들어간다.
+- 설치 전 확인: 설치본이 v2 원본과 같았다(리드 수정 없음). 그래서 이 블록만 더해 덮어썼다.
+- 시험(임시 worktree 6bb79555, `--no-pull`, 끝난 뒤 `git worktree remove`):
+  - 통과 경로: `BATCH OK 6bb79555 | 0 patch(es) | perf:quick OK | totalJS 408959B left 641 · worker 14985B CI-left 375 | audit OK | regress 7/7 | playgrounds OK | bake 3/3 | geom skip`
+  - 실패 경로: 소화전 행 하나의 y를 +0.5m 바꾼 bake.json 패치 → `BATCH FAIL@bake … | bake 2/3 (bake-alley-hydrants)` → 되돌림 1경로, 트리 깨끗.
+- 포함하지 않은 것(리드 지시 범위 = bake-*): `trim-school-cover --check`(rc 0, bake 이름 아님)와 `flatten-school-yards --check`. 후자는 지금도 rc 1이라 넣으면 항상 실패한다(아래 재측정).
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. batch 한 번에 약 24초 늘어난다(bike-parks가 워커를 Node에서 돌림).
+
+### A5cj 재측정 (6bb79555 — B89·B90 뒤)
+- I1(평탄화가 도로·건물 둘레를 기울임): **그대로**다. 33b26076 대비 변경 타일 375. 도로 가장자리 기울기 변화 ≥1m 804(c1 8 · c2 39 · c3 57), 건물 둘레 ≥1m 680동·≥2m 98동.
+- I2(타일 ↔ 행 불일치): **커졌다**. `flatten-school-yards --check` rc 1, 행 660 · 타일 361 · 꼭짓점 15,522 변경 · 최대 4.0m(B88 때 11,121·2.2m). 판은 599(건너뜀 229, 전 451)로 늘었다 — B89·B90이 행 쪽을 지형에 맞춰 정리한 결과다.
+- I3(판이 지반보다 떠 발·장비가 묻힘): **커졌다**. 판 윗면 − 지반 중앙값 0.06 → **0.16m**, 0.2m 넘는 판 100/380 → **193/599(32%)**, 최대 0.36m 그대로(중앙·골대·조회대·철봉 같은 분포).
+- bake `--check` 3종·trim `--check`는 모두 rc 0이다(굽기는 지금 타일과 맞음).
