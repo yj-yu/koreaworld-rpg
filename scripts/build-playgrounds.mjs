@@ -104,7 +104,10 @@ let count = 0;
 //      owner = the chunk containing the centre, if manifest.chunks has it. Fields are taken largest first, and a field whose rectangle contains
 //      another row or an earlier field's centre is skipped, so a track and the pitch inside it give one row.
 //   Positions come from real OSM data. Goal, platform and bar placement stays procedural (estimated). Runtime bytes: 0.
-const OSMF = path.join(ROOT, 'data/osm-school-fields.json'), OS = fs.existsSync(OSMF) ? JSON.parse(fs.readFileSync(OSMF, 'utf8')) : null;
+const osmFile = path.join(ROOT, 'data/osm-school-fields.json');
+// Git may convert this JSON to CRLF in a Windows worktree.
+const osmText = fs.existsSync(osmFile) ? fs.readFileSync(osmFile, 'utf8').replaceAll('\r\n', '\n') : null;
+const OS = osmText === null ? null : JSON.parse(osmText);
 const inF = (f, x, z, m = 0) => { const dx = x - f[0], dz = z - f[1], c = Math.cos(f[2]), sn = Math.sin(f[2]); return Math.abs(dx * c + dz * sn) <= f[3] + m && Math.abs(dz * c - dx * sn) <= f[4] + m; };
 const FS = OS ? [...OS.fields].sort((p, q) => q[3] * q[4] - p[3] * p[4] || p[0] - q[0] || p[1] - q[1]) : [];
 const fieldAt = (x, z, m) => FS.find(f => inF(f, x, z, m));
@@ -207,7 +210,7 @@ if (OS) {
     if (!row) continue;
     (out[key] ||= []).push(row); count++; osmN.added++;
   }
-  fp.update('osm:' + sha(fs.readFileSync(OSMF)) + '\n');
+  fp.update('osm:' + sha(Buffer.from(osmText)) + '\n');
 }
 fp.update('overview:' + sha(OVB) + '\n');
 for (const k of [...TH.keys()].sort()) fp.update('tile ' + k + ':' + TH.get(k) + '\n');

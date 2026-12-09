@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // [A14] 전체 신규 3D 에셋·히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
 //
-// 사용: npm run build && node tests/asset-audit.mjs [--out=<dir>] [--only=lotte-tower,ddp] [--no-shots]
+// 사용: npm run build && node tests/asset-audit.mjs [--out=<dir>] [--only=lotte-tower,ddp] [--shots]
 //
 // 검사 항목 (히어로 랜드마크 전체 · SEOUL_TOP15_META 순회)
 //   1) 시각 회귀: 랜드마크마다 자동 항공 사선 시점으로 __game.shot() → TOD 0/1/2(주간·노을·야간) 렌더
@@ -17,15 +17,17 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 
 const DIST = path.resolve('dist');
 const MAX_DRAW_CALLS = 220;
+const AUDIT_TIMEOUT_MS = 380_000;
 
-const opts = { out: path.join(os.tmpdir(), 'seoulworld-a14'), only: null, shots: true };
+const opts = { out: path.join(os.tmpdir(), 'seoulworld-a14'), only: null, shots: false };
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--out=')) opts.out = path.resolve(arg.slice(6));
   else if (arg.startsWith('--only=')) opts.only = arg.slice(7).split(',').map(s => s.trim()).filter(Boolean);
+  else if (arg === '--shots') opts.shots = true;
   else if (arg === '--no-shots') opts.shots = false;
 }
 const outRelative = path.relative(path.resolve('.'), opts.out);
@@ -138,11 +140,16 @@ RENDER = """(tod) => {
   for (const mesh of e.nearGroup.children) delete mesh.onBeforeRender;
   const gl = g.renderer.getContext();
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-  const px = new Uint8Array(4);
+  // One readback from the same framebuffer replaces 713 GPU sync points.
+  const size = w * h * 4;
+  if (window.__a14Pixels?.length !== size) window.__a14Pixels = new Uint8Array(size);
+  const px = window.__a14Pixels;
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  if (gl.isContextLost()) throw new Error('WebGL context lost during asset audit');
   let sum = 0, sum2 = 0, n = 0;
   for (let j = 1; j < 24; j++) for (let i = 1; i < 32; i++) {
-    gl.readPixels(Math.floor(w * i / 32), Math.floor(h * j / 24), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const Y = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2];
+    const p = 4 * (Math.floor(h * j / 24) * w + Math.floor(w * i / 32));
+    const Y = 0.2126 * px[p] + 0.7152 * px[p + 1] + 0.0722 * px[p + 2];
     sum += Y; sum2 += Y * Y; n++;
   }
   const mean = sum / n;
@@ -274,6 +281,7 @@ with sync_playwright() as p:
     if not ids or len(ids) != len(set(ids)):
         raise ValueError("Expected a non-empty landmark inventory with unique IDs")
     for hid in ids:
+        print("render: " + hid, file=sys.stderr, flush=True)
         before = len(errors)
         info = page.evaluate(VISIT, hid)
         page.evaluate("(id) => { window.__a14cur = id; }", hid)
@@ -289,6 +297,7 @@ with sync_playwright() as p:
         info["errors"] = errors[before:]
         rows.append(info)
     page.evaluate("() => window.__game.env.applyTod(0)")
+    print("disposal and revisit", file=sys.stderr, flush=True)
     leak = page.evaluate(LEAK, ids)
     browser.close()
 
@@ -298,16 +307,39 @@ print(json.dumps({"rows": rows, "leak": leak, "errors": errors}, ensure_ascii=Fa
 let report;
 try {
   const out = await new Promise((resolve, reject) => {
-    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', pyScript, cfg], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const windows = process.platform === 'win32';
+    const child = spawn(process.env.PYTHON || (windows ? 'python' : 'python3'), ['-c', pyScript, cfg], {
+      detached: !windows, stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let stdout = '', stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (!child.pid) return;
+      if (windows) {
+        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], error => {
+          if (error) child.kill('SIGKILL');
+        });
+      } else {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch (error) {
+          if (error.code !== 'ESRCH') child.kill('SIGKILL');
+        }
+      }
+    }, AUDIT_TIMEOUT_MS);
     child.stdout.on('data', d => { stdout += d; });
     child.stderr.on('data', d => { stderr += d; });
-    child.on('error', reject);
-    child.on('close', code => (code === 0 ? resolve(stdout) : reject(new Error(`playwright exited ${code}: ${stderr || stdout}`))));
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (timedOut) reject(new Error(`Asset audit exceeded ${AUDIT_TIMEOUT_MS / 1000}s: ${stderr.trim()}`));
+      else if (code === 0) resolve(stdout);
+      else reject(new Error(`playwright exited ${code}: ${stderr || stdout}`));
+    });
   });
   report = JSON.parse(out.trim().split('\n').pop());
 } finally {
   server.close();
+  server.closeAllConnections();
 }
 fs.writeFileSync(path.join(opts.out, 'a14-summary.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...report }, null, 2));
 
@@ -380,7 +412,7 @@ if (warns.length) {
   console.log('\n[WARN] registry height review (non-blocking):');
   for (const w of warns) console.log(' -', w);
 }
-console.log(`\nScreenshots + summary: ${opts.out}`);
+console.log(`\n${opts.shots ? 'Screenshots + summary' : 'Summary'}: ${opts.out}`);
 if (fails.length) {
   console.error(`\n[FAIL] A14 asset audit: ${fails.length} issue(s)`);
   for (const f of fails) console.error(' -', f);

@@ -152,4 +152,4 @@
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.
 
-- [~] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
+- [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
