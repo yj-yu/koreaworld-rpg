@@ -13,7 +13,7 @@
 import { createStreetProps, pip, run, ring, edge, roadIndex, Mmax, Mmin, Mround, Mabs, Matan2 } from './street-props.js';
 import { rnd, lin, insideWithMargin, buildGeometry } from './rooftop-props.js';
 
-const AC = lin([0.86, 0.86, 0.82]), CK = lin([0.12, 0.12, 0.13]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
+const AC = lin([0.86, 0.86, 0.82]), WH = [1, 1, 1], CK = lin([0.12, 0.12, 0.13]), SD = lin([0.76, 0.66, 0.48]), YL = lin([0.95, 0.72, 0.12]), W5 = [[0.88, 0.86, 0.82], [0.74, 0.53, 0.44]].map(lin);
 // [BLDG-A21] 모서리 4점 뒤에 중심·변 중점 4점(free 표본 — 모서리 사이로 지나는 좁은 골목·작은 건물), 탑 충돌 다각형은 앞 4점(slice(0, 8))
 const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]); // [BLDG-A28] 점 쌍 배열(예전 평탄 배열 — 값·순서 같음, 쓰는 곳은 free·탑 충돌 다각형·구획선 높이 표본·게양대)
 
@@ -41,10 +41,10 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
     const top = b.top - (b.ridge ? b.ridge[4] : 0), gc = heightAt(cx, cz), r2 = rnd(Mround(cz * 5), Mround(cx * 2));
     const h = top - Mmin(gs / n, gc), glass = (k == 7 && h >= 20 && r2 < 0.3) || (h >= 40 && r2 < 0.6);
     if (k == 5) {
-      if (glass || h < 6 || h >= 25 || r2 >= 0.6) continue;
+      if (h < 6 || h >= 25 || r2 >= 0.6) continue;
       const tx = (cx + P[0]) / 2, tz = (cz + P[1]) / 2, th = 4 + h * 0.3, [, , ex, ez, el] = edge(P, 0, n), ux = ex / (el || 1), uz = ez / (el || 1);
       if (!insideWithMargin(P, n, tx, tz, 2.3)) continue;
-      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Mround(cx * 3), Mround(cz * 3)) * 2 | 0], ux, uz, undefined, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
+      add(tx, top, tz, 3.2, th, 3.2, W5[rnd(Mround(cx * 3), Mround(cz * 3)) * 2 | 0], ux, uz, 0, cb(tx, tz, 1.6, 1.6, ux, uz, top + th, b.x0, { rt: top, bz: b.z0 })); // [FUN-58] 공용 cb(키·값 같음, 상자 2.3 → 3은 사전 거르기만)
       // [BLDG-A19·A28] 두 속성 sl·sc는 add 마지막 인자(e)를 펼쳐 붙임 — 키 순서 …col → r → sl → sc로 예전 Object.assign(out.at(-1), …)과 같음(A28 −11B)
       // [BLDG-A5o] 탑이 속한 청크 충돌 목록(청크 재빌드로 목록이 바뀌면 서명이 바뀌어 다시 계산됨) — compute 래퍼에서 옮김
       // [BLDG-A14] 탑 충돌체는 탑 메시 항목에 달고(배치된 탑만 등록), rt = 소유 옥상(처마) 높이 → streamer push가 옥상 위 보행에서 탑 하부도 막음
@@ -67,6 +67,14 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
       //   몸체 = 조각 중심 지반 − 0.6에서 높이 2.1(지상 ~1.5m, 4m 조각 안 경사 ±0.3m까지 매립·뜸 없음) · 색 W5(밝은 블록/적벽돌, 해시) · 충돌체 없음(보행 통과) · 대문 틈 없음 · 표시 반경 200m(항목 r)
       const f = onRoad(qx + nx * 3, qz + nz * 3, 2), T = []; // [BLDG-A5au] T: 이 변에 놓은 캐노피 [변 위 t, 반폭 + 0.5m](아파트 1.6+0.5 · 학교 2.5+0.5)
       if (k < 2) { // [B23] 판상형 아파트 동 1층 현관 캐노피(절차적 추정 — 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 T40 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9 — 워커 식, [BLDG-A5z] A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽 — 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
+        // [B78] 단지 어린이 놀이터(B31 1위 '단지 안이 빈 회색 평면', 절차적 추정 — 실제 놀이터 위치 데이터 없음): 판상형 동 남향(법선 +z) 30m+ 장변, 동 해시 50%
+        //   [B81] 자리 검사 9점 → 18점(바깥 10 × 8m + 안쪽 5 × 4m 9점 — 표본 사이로 길·건물이 지나가 기구가 길 위에 서던 것, 지반 차도 18점)
+        //   변 중점 바깥 12m 중심 10 × 8m 자리가 free(길·건물 밖, 9점)이고 9점 지반 차 < 0.3m([B79] 0.1에서)일 때 한 세트(밑 = 최고 지반 Y, 모래 판은 최저 지반 l − 0.1 ~ Y + 0.02 — 안 뜨고, 기구는 판 위):
+        //   모래 판 10 × 8m(두께 = 지반 차 + 0.12) · 미끄럼틀 탑 1.6m각, 윗면 = 최저 지반 + 1.5([B79] 어느 쪽 지면에서도 + 1.2 ~ 1.5m — 지면 + 1m 문턱 넘고 점프 착지 가능, 옥상 기록 2m 아래) + 내려가는 판(0.7m) · 그네 틀(기둥 2·가로대, 의자 생략 — 바이트)
+        //   색 = 모래 SD · 노랑 YL(새 상수) · 벽돌 W5[1] · AC, 같은 civic 메시 DC 0, 반경 200m
+        //   [B80] 같은 판 위 빈 구석에 정자(마루 3 × 0.4 × 3m · 기둥 4 · 지붕 3.6m 판, 충돌체 없음 — 마루는 밟고 지나감) + 벤치 2(판 바깥쪽 가장자리, 그네 반대편) — 판 자리 검사를 같이 씀(새 검사 없음)
+        if (L >= 30 && nz > .5 && r2 < .5) { const cx = (xi + xj) / 2 + nx * 12, cz = (zi + zj) / 2 + nz * 12, Q = [...rect4(cx, cz, 5, 4, ux, uz), ...rect4(cx, cz, 2.5, 2, ux, uz)], H = Q.map(q => heightAt(...q)), Y = Mmax(...H), l = Mmin(...H);
+          if (Y - l < .3 && free(Q)) for (const [w, h, d, o, e, c = YL, y = 0, C] of [[10, Y - l + .12, 8, 0, 0, SD, l - Y - .1], [1.6, l - Y + 1.5, 1.6, -3, 1, YL, 0, 1], [1.4, .7, 1.6, -1.5, 1, W5[1]], [.12, 2.4, .12, 1.5, -1, AC], [.12, 2.4, .12, 4.5, -1, AC], [3.2, .12, .12, 3, -1, YL, 2.4], [3, .4, 3, -3.3, -2.4, W5[1]], [.15, 2.2, .15, -4.6, -3.7, W5[1], .4], [.15, 2.2, .15, -2, -3.7, W5[1], .4], [.15, 2.2, .15, -4.6, -1.1, W5[1], .4], [.15, 2.2, .15, -2, -1.1, W5[1], .4], [3.6, .15, 3.6, -3.3, -2.4, CK, 2.6], [1.4, .42, .4, 2, 3.3, W5[1]], [1.4, .42, .4, 4, 3.3, W5[1]]]) { const x = cx + ux * o + nx * e, z = cz + uz * o + nz * e; add(x, Y + y, z, w, h, d, c, ux, uz, 200, C && cb(x, z, .9, .9, ux, uz, l + 1.5, x)); } }
         if (L >= 20 && nz < -0.5) for (let m = L / Mround(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Mmin(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
           // [BLDG-A5ak] 단지 안 주차 구획선(B31 1위 중 구획선만, 절차적 추정 — 실제 주차장 배치 데이터 없음): 현관 칸(캐노피 자리, 약 24m 간격)마다 ±10m에 2.5m 간격 흰 선 9줄(8대),
           //   벽 앞 3.5~8.5m(캐노피 끝 약 2.4m보다 바깥). 선 = civic 단위 상자 0.12 × 0.03 × 5m([BLDG-A5al] 10cm는 연석처럼 보여 3cm)(같은 메시·색 AC, DC 0)를 선마다 따로: 얇은 rect4 9점 + [BLDG-A5al] 옆 ±2.5m·길이 1/4 지점 rect4 9점(선 위 1/4 점 = 9점 사이 건물 모서리 7건, 옆 2.5m = V자 동 오목부에서 맞은편 변 캐노피(변 앞 ≤ 2.4m)와 겹치던 1건)이 차도(c ≤ 7) 밖·건물 밖이고
@@ -86,8 +94,13 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
       }
       // [BLDG-A5au] 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important — 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
       if (k < 5 && f) {
-        const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), m = Math.ceil(W / 4 + a / .6), l = W / m, Q = []; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
-        for (let j = 0; j < m; j++) {
+        const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), g = t => heightAt(xi + ux * t + nx * 1.5, zi + uz * t + nz * 1.5), Q = [];
+        // [BLDG-B93] 위 조각 수에서 시작해, 어느 조각이든 양끝 지반이 중심 지반과 0.3m 넘게 다르면 조각을 하나씩 늘림(조각 ≥ 1m) — 변 양끝 차만 보던 C47은 변 가운데 둔덕·골에서 담이 0.6m 넘게 묻히거나(B93 감사 2,055) 밑이 뜸(58)
+        // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
+        let m = Math.ceil(W / 4 + a / .6) - 1, l;
+        do l = W / ++m; while (m < W && [...Array(m)].some((_, j) => [0, 1].some(e => Mabs(g(1.7 + (j + e) * l) - g(1.7 + (j + .5) * l)) > .3)));
+        // [BLDG-B93] 1m 조각으로도 0.3m 안에 못 들면(m = W에서 멈춤 — 축대·절벽 같은 급경사) 이 변 담 전체 생략
+        for (let j = 0; j < m * (m < W); j++) {
           const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
           if (!T.some(([c, w]) => Mabs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
         }
@@ -95,6 +108,10 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
         //   ① 2조각 이상 남을 때만(B51 W1 — 길·건물 검사에서 나머지가 빠진 외딴 1조각 생략) ② 변 경사(양끝 지면 차 a / 변 길이 L) < 25%일 때만
         //   (C55 S2 — 그보다 가파른 골목은 담이 아니라 축대·옹벽·계단, 단 0.6m 넘는 '벽돌 계단' 담 생략. C55 제안 27% = 최대 단 0.4m ÷ 판 1.5m, 바이트로 L / 4)
         (k != 2 || a < L / 4 && Q[1]) && Q.map(([wx, wz]) => add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200, cb(wx, wz, l / 2, .3, ux, uz, heightAt(wx, wz) + 1.5, wx))); // [FUN-58] 담 위 걷기 충돌체: 폭 0.6m(보이는 0.19m보다 넓게 — 서기 쉽게), 윗면 지면 + 1.5m, bx = 조각 중심 x(지상 목록 제외 → 차량·소품 isBlocked 무시, roofHop 조각 구분) — 놀이 규칙, 실물 근거 아님
+        // [B77] 학교(k=4) 교문 기둥 2(B21 8위 '교문 기둥', 절차적 추정 — 실제 교문 위치 데이터 없음): 담을 놓은 캐노피 변에서 캐노피 앞 담 틈(A5au: 캐노피 중심 ±3m 이상 비움)
+        //   양끝 = 변 위 캐노피 중심 ± 3.3m, 담 선(바깥 1.5m)에 0.6 × 0.6m 기둥(지면 − 0.3 ~ + 1.9 — 담 윗면 1.5에서 점프해도 옥상 착지 기록 2m 아래), 색 AC
+        //   교문 전체 띠(캐노피 중심 ±3.6m × 담 선 ±0.3m, 9점) free(길·건물 밖)일 때만 둘 다(외기둥 없음) · 충돌체(담과 같은 bx 부속, 사이 6m 열림 — 캐노피 반폭 2.5m 밖) · 반경 200m(담과 같음)
+        if (k == 4 && T[0] && Q[0] && free(rect4(xi + ux * T[0][0] + nx * 1.5, zi + uz * T[0][0] + nz * 1.5, 3.6, .3, ux, uz))) for (const e of [-3.3, 3.3]) { const t = T[0][0] + e, px = xi + ux * t + nx * 1.5, pz = zi + uz * t + nz * 1.5, G = heightAt(px, pz); add(px, G - .3, pz, .6, 2.2, .6, AC, ux, uz, 200, cb(px, pz, .4, .4, ux, uz, G + 1.9, px)); }
       }
     }
   }
@@ -105,17 +122,19 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
   //   색 = 캐노피 AC·W5[0] 재사용, 같은 InstancedMesh(DC 0)
   let Q;
   for (const [mx, mz, t, L, g, n] of pg) {
-    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D, R = rect4(...at(p, k), w, D, ux, uz)) => free(R) && R.map(q => heightAt(...q)), put = (p, k, w, h, D, c, y = 0, C, T, G) => { const [x, z] = at(p, k); G ??= heightAt(x, z); T && (h = T - G); add(x, G + y, z, w, h, D, c, ux, uz, undefined, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
+    const ux = Math.cos(t), uz = Math.sin(t), at = (p, k) => [mx + p * ux - k * uz, mz + p * uz + k * ux], F = (p, k, w, D, R = rect4(...at(p, k), w, D, ux, uz)) => free(R) && R.map(q => heightAt(...q)), put = (p, k, w, h, D, c, y = 0, C, T, G) => { const [x, z] = at(p, k); G ??= heightAt(x, z); T && (h = T - G); add(x, G + y, z, w, h, D, c, ux, uz, 0, C && cb(x, z, w / 2 + .1, D / 2 + .1, ux, uz, G + y + h, x)); };
     // [B73] 경사 보정(리뷰 Q24 P2): put의 G = 밑면 지반(생략 시 그 자리 heightAt, 0이면 y가 절대 높이) · T = 윗면 절대 높이(주면 높이 h = T − G)
     //   F = 자리 free면 그 사각 rect4 9표본 지반 배열(아니면 false). 골대 = 두 기둥은 각자 지반에서 시작(묻힘·뜸 없음), 기둥 끝·가로대 = 골대 자리 사각(±3.8) 최고 지반 + 2.44 → 두 기둥 끝이 가로대에 닿음(낮은 쪽 기둥이 더 김)
-    for (const p of [4 - L, L - 4]) if (Q = F(p, 0, .1, 3.8)) { const M = Mmax(...Q) + 2.44; for (const k of [-3.66, 3.66]) put(p, k, .12, 0, .12, AC, 0, 1, M); put(p, 0, .12, .12, 7.44, AC, M, 0, 0, 0); }
+    // [B87] gpu-a school1 ④: goals were thin light grey and hard to see. Now white (WH, linear 1) with 0.2 m posts and crossbar (7.52 so it covers both posts).
+    //   Pull-up bar: 3 yellow posts (YL) 2.3 m tall + 2 bars (1.6 / 2.2 m, two heights), inside the same free zone (13 − L, ±1.1) and the same build-playgrounds positions 12–14
+    for (const p of [4 - L, L - 4]) if (Q = F(p, 0, .1, 3.8)) { const M = Mmax(...Q) + 2.44; for (const k of [-3.66, 3.66]) put(p, k, .2, 0, .2, WH, 0, 1, M); put(p, 0, .2, .2, 7.52, WH, M, 0, 0, 0); }
     // [B72] 조회대 옆 국기 게양대 3본 + 바깥 기둥 끝 깃발(흰 판 1.2 × 0.8m, 지면 8m) — 학교 고유 요소(B21 11 목동 학교 소견), 기둥은 공공 k=7 게양대와 같은 0.15×9m·간격 1.1m, 단위 전체 자리 free, 충돌체 없음 — 절차적 추정
     // [B74] 스탠드(계단식 관람석, 절차적 추정): 조회대 쪽 긴 변 게양대 반대편 p = −15 … −5, 0.8m 깊이 3단(안쪽 → 바깥으로 오름, 충돌체)
     //   윗면 = 9표본 최고 지반 + 1.2 · 1.4 · 1.6(B73 조회대와 같은 방식 — 첫 단은 점프로 착지, 다음 단은 0.2m라 보행 push(발 + 0.5) 아래 → 걸어 오름)
     //   · 밑면 = 최저 지반 · n & 2(빌드: 지반 범위 > 0.3m·피복 칸 밖)면 생략 → [B76b] 맨 윗단 − 가장 낮은 지반 ≤ 1.6 + 0.3 = 1.9m < 옥상 착지 기록 2m(리뷰 A5cg nit 1)
     if (!(n & 2) && (Q = F(-10, g, 5, 1.2))) for (const i of [0, 1, 2]) put(-10, g + (i - 1) * (g > 0 ? .8 : -.8), 10, 0, .8, W5[0], 0, 1, Mmax(...Q) + 1.2 + i * .2, Mmin(...Q));
     // [B73] 조회대(행 6번째 n & 1이면 생략 — 빌드 단계에서 지반 범위 > 0.6m) = 밑면 9표본(네 모서리·중심·변 중점) 최저 지반, 윗면 = 최고 지반 + 1.2 → 어느 쪽에서 다가가도 발 지면 + 1m 문턱을 넘어 roofAt 착지, 내리막 쪽 뜸 없음
-    n & 1 || (Q = F(0, g, 3, 1.5)) && put(0, g, 6, 0, 3, W5[0], 0, 1, Mmax(...Q) + 1.2, Mmin(...Q)); if (F(6.7, g, 1.8, .1)) { for (const p of [5, 6.1, 7.2]) put(p, g, .15, 9, .15, AC); put(7.9, g, 1.2, .8, .03, AC, 8); } if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 14]) put(p - L, -g, .1, 1.9, .1, AC); put(13 - L, -g, 2, .05, .05, AC, 1.8); }
+    n & 1 || (Q = F(0, g, 3, 1.5)) && put(0, g, 6, 0, 3, W5[0], 0, 1, Mmax(...Q) + 1.2, Mmin(...Q)); if (F(6.7, g, 1.8, .1)) { for (const p of [5, 6.1, 7.2]) put(p, g, .15, 9, .15, AC); put(7.9, g, 1.2, .8, .03, AC, 8); } if (F(13 - L, -g, 1.1, .1)) { for (const p of [12, 13, 14]) put(p - L, -g, .12, 2.3, .12, YL); for (const p of [0, 1]) put(12.5 + p - L, -g, 1.1, .07, .07, AC, 1.6 + p * .6); }
   }
   return out;
 }

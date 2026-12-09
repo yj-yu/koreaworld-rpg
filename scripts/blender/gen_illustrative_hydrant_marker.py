@@ -1,0 +1,96 @@
+"""Generate an unplaced Seoul-inspired hydrant marker in Blender.
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_hydrant_marker.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_box
+
+FILENAME = "seoul-hydrant-marker-illustrative.glb"
+CENTER_Z = 1.17
+FACE_Y = -0.037
+STEEL = (0.47, 0.50, 0.52)
+RIM = (0.15, 0.16, 0.17)
+EDGE = (0.35, 0.36, 0.37)
+RED = (0.70, 0.12, 0.15)
+WHITE = (0.95, 0.94, 0.87)
+
+# Original grid lettering for 소, 화 and 전.
+GLYPHS = (
+    ("...#...", "..#.#..", ".#...#.", "#.....#", "...#...", "...#...", "#######"),
+    (".###.#.", ".....#.", ".###.#.", ".#.#.##", ".###.#.", "..#..#.", "#####.#"),
+    ("#####.#", "..#...#", ".#..###", "#..#..#", "......#", ".#.....", ".######"),
+)
+
+
+def outline(mesh, colors, half_width, half_height, cut, y, color):
+    points = (
+        (-half_width + cut, -half_height), (half_width - cut, -half_height),
+        (half_width, -half_height + cut), (half_width, half_height - cut),
+        (half_width - cut, half_height), (-half_width + cut, half_height),
+        (-half_width, half_height - cut), (-half_width, -half_height + cut),
+    )
+    vertices = [mesh.verts.new((x, y, CENTER_Z + z)) for x, z in points]
+    colors.update(dict.fromkeys(vertices, color))
+    return vertices
+
+
+def panel(mesh, colors):
+    outer_back = outline(mesh, colors, 0.160, 0.090, 0.012, -0.022, RIM)
+    outer_wall = outline(mesh, colors, 0.160, 0.090, 0.012, -0.040, RIM)
+    bevel = outline(mesh, colors, 0.157, 0.087, 0.010, -0.043, EDGE)
+    lip = outline(mesh, colors, 0.150, 0.080, 0.008, -0.043, RIM)
+    recess = outline(mesh, colors, 0.150, 0.080, 0.008, FACE_Y, RIM)
+    mesh.faces.new(reversed(outer_back))
+    for outer, inner in zip(
+        (outer_back, outer_wall, bevel, lip), (outer_wall, bevel, lip, recess)
+    ):
+        for i in range(8):
+            j = (i + 1) % 8
+            mesh.faces.new((outer[i], outer[j], inner[j], inner[i]))
+    # Keep a thin dark reveal where the inset enamel ends.
+    enamel = outline(mesh, colors, 0.148, 0.078, 0.007, FACE_Y, RED)
+    for i in range(8):
+        j = (i + 1) % 8
+        mesh.faces.new((recess[i], recess[j], enamel[j], enamel[i]))
+    mesh.faces.new(enamel)
+
+
+def lettering(mesh, colors):
+    cell = 0.009
+    for glyph_index, glyph in enumerate(GLYPHS):
+        left = (glyph_index * 9 - 12.5) * cell
+        for row, pattern in enumerate(glyph):
+            top = CENTER_Z + (3.5 - row) * cell
+            for col, pixel in enumerate(pattern):
+                if pixel == ".":
+                    continue
+                x = left + col * cell
+                y = FACE_Y - 0.0004
+                quad = [mesh.verts.new(point) for point in (
+                    (x, y, top - cell), (x + cell, y, top - cell),
+                    (x + cell, y, top), (x, y, top),
+                )]
+                colors.update(dict.fromkeys(quad, WHITE))
+                mesh.faces.new(quad)
+
+
+def main():
+    clear_scene()
+    mesh = bmesh.new()
+    colors = {}
+    add_part(mesh, colors, make_box(0.045, 0.045, 1.23, (0, 0, 0.615)), STEEL)
+    add_part(mesh, colors, make_box(0.105, 0.105, 0.012, (0, 0, 0.006)), RIM)
+    panel(mesh, colors)
+    lettering(mesh, colors)
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.48, metallic=0.15)
+
+
+if __name__ == "__main__":
+    main()

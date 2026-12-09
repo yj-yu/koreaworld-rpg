@@ -465,7 +465,7 @@ async function ensureLandmarks() {
   if (!landmarksPromise) {
     landmarksPromise = Promise.all([
       import('./landmarks/index.js'),
-      streamer.ensurePbrTextures?.() || Promise.resolve(),
+      streamer.ensurePbrTextures(), // [BLDG-A37] 늘 정의된 메서드·늘 Promise 반환 — ?.·|| Promise.resolve() 제거(동작 동일)
     ]).then(([{ createLandmarkManager }]) => {
       landmarksReal = createLandmarkManager({
         scene,
@@ -529,7 +529,7 @@ const mobile = mobileProxy;
 const landmarks = landmarksProxy;
 
 let npcReal = null, npcPromise = null;
-const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager({ scene, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, onToast: toast }); await npcReal.readyPromise; return npcReal; })));
+const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager(scene, camera, detectSeoulDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, toast); await npcReal.readyPromise; return npcReal; })));
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
 let searchReal = null, searchPromise = null;
 const ensureSearch = () => (searchReal ? Promise.resolve(searchReal) : (searchPromise ||= import('./search/index.js').then(({ createSearchManager }) => (
@@ -1034,12 +1034,13 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
   //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
   //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  //   [BLDG-A56] + bake 1km 타일(운동장 판·시계탑·소화전·봉투·따릉이) 받기와 그 뒤 rebuild까지
   let settled = 0;
   for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
     streamer.update(st.pos, null, true, camera);
     streamer.flushCommits(0);
     const s = streamer.stats(), z = s.zeroHitch;
-    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
     if (settled < 2) await new Promise(r => setTimeout(r, 50));
   }
   const ground = heightAt(x, z);
@@ -1235,16 +1236,16 @@ function updateHud(dt) {
 
 // 셰이더 사전 컴파일 + 공용 PBR/아틀라스 텍스처 예열 (첫 프레임·카메라 회전 히치 제거 + Cutaway 변형 예열)
 await step('WebGL 셰이더·PBR 텍스처 사전 워밍업 중…', 0.96);
-await streamer.ensurePbrTextures?.();
+await streamer.ensurePbrTextures(); // [BLDG-A37] 늘 정의된 스트리머 메서드(createChunkStreamer 반환) — ?.·|| [] 제거(동작 동일)
 const campusAssets = zones.sharedAssets?.();
 zeroHitch.prewarmShaders([
   streamer.mats.wall, streamer.mats.glass, streamer.mats.shop,
-  streamer.mats.road, streamer.mats.water, streamer.mats.line,
+  streamer.mats.road,
   streamer.mats.tree0, streamer.mats.tree1, streamer.mats.trunk,
   streamer.hlod?.mat, campusAssets?.bldgMat,
 ], [
   ...labelAtlasTextures,
-  ...streamer.getPbrTextures?.() || [],
+  ...streamer.getPbrTextures(),
   streamer.mats.wall.map, streamer.mats.wall.emissiveMap,
   streamer.mats.glass.map, streamer.mats.glass.emissiveMap,
   streamer.mats.shop.map, streamer.mats.shop.emissiveMap,

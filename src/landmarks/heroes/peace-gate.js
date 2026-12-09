@@ -158,12 +158,10 @@ export function buildPeaceGate(A) {
     A.frustum('stone', x, y0 + 0.85, z, 0.95, 0.95, 0.72, 0.72, 3.1, 8, ry, 0xe0dacf);
     A.frustum('accent', x, y0 + 3.95, z, 0.72, 0.72, 1.65, 1.65, 0.85, 14, ry, 0x8a6a3c, 0, 0, false, true); // 청동 성화반
     A.frustum('dark', x, y0 + 4.6, z, 1.5, 1.5, 1.5, 1.5, 0.1, 14, ry, 0x1a1512);             // 성화반 내부
-    A.frustum('heritage', x, y0 + 4.7, z, 1.05, 1.05, 0.12, 0.12, 2.1, 9, ry, 0xff8a24, 0, 0, false, false);   // 외염(등황, 난색 발광 버킷)
-    A.frustum('glow', x, y0 + 4.7, z, 0.62, 0.62, 0.04, 0.04, 3.0, 7, ry + 0.4, 0xffd36a, 0, 0, false, false);    // 백열 내염 코어
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2 + 0.3;
-      A.frustum('heritage', x + Math.cos(a) * 0.55, y0 + 4.7, z + Math.sin(a) * 0.55, 0.36, 0.36, 0.03, 0.03, 1.5 + 0.35 * k, 6, ry, 0xffa030, 0, 0, false, false);
-    }
+    // 공원 공개 사진의 중앙 집중형 불꽃 실루엣. 폭과 높이는 모델 표현용 추정치.
+    A.frustum('heritage', x, y0 + 4.7, z, 0.28, 0.24, 0.025, 0.02, 1.35, 7, ry, 0xff8a24, 0, 0, false, false);
+    A.frustum('heritage', x + 0.13, y0 + 4.7, z, 0.15, 0.14, 0.02, 0.02, 1.6, 6, ry, 0xffa030, 0, 0, false, false);
+    A.frustum('glow', x - 0.08, y0 + 4.7, z, 0.13, 0.12, 0.02, 0.02, 1.05, 6, ry + 0.4, 0xffd36a, 0, 0, false, false);
     for (const [lx, lz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) {
       box('glow', lx, y0 + 0.85, f.lz + lz, 0.3, 0.12, 0.3, 0xffe2b0);                      // 기단 업라이트
     }

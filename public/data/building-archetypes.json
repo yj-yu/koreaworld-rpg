@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 396370,
+    "records": 401330,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11224312
+    "bytes": 11363192
   },
   "safetyAudit": {
     "checked": 351364,
@@ -650,8 +650,8 @@
     "additional": 165771,
     "shrunk": 74568,
     "additionalPercentagePoints": 25.19,
-    "combined": 396370,
-    "combinedPercent": 60.23
+    "combined": 401330,
+    "combinedPercent": 60.98
   },
   "tallCoverage": {
     "checked": 32317,
@@ -674,14 +674,21 @@
       "safety": 53762,
       "other": 6958
     },
-    "safetyRejected": {
+    "boundingBoxRejected": {
       "road": 73718,
       "landmark": 0,
       "building": 17848
     },
-    "accepted": 7552,
-    "activated": 7552,
-    "additionalPercentagePoints": 1.15
+    "recovered": 4960,
+    "recoveredByReason": {
+      "road": 971,
+      "landmark": 0,
+      "building": 3989
+    },
+    "additionalPercentagePointsFromRecovery": 0.75,
+    "accepted": 12512,
+    "activated": 12512,
+    "additionalPercentagePoints": 1.9
   },
   "archetypes": [
     {
@@ -5656,23 +5663,23 @@
       "kind": 2,
       "status": "ready",
       "count": 1213,
-      "safetyAccepted": 338,
-      "activatedAdditional": 338,
+      "safetyAccepted": 670,
+      "activatedAdditional": 670,
       "stats": {
         "w": {
-          "p10": 8.672,
-          "p50": 11.156,
-          "p90": 25.622
+          "p10": 8.701,
+          "p50": 11.414,
+          "p90": 25.863
         },
         "d": {
-          "p10": 6.493,
-          "p50": 9.074,
-          "p90": 20.952
+          "p10": 6.701,
+          "p50": 9.233,
+          "p90": 21.647
         },
         "h": {
           "p10": 3.5,
           "p50": 8.5,
-          "p90": 10.5
+          "p90": 10.6
         },
         "floors": {
           "p10": 1,
@@ -5680,14 +5687,14 @@
           "p90": 3
         },
         "area": {
-          "p10": 34.998,
-          "p50": 60.17,
-          "p90": 334.987
+          "p10": 35.791,
+          "p50": 62.071,
+          "p90": 339.179
         },
         "rectangularity": {
-          "p10": 0.533,
-          "p50": 0.602,
-          "p90": 0.64
+          "p10": 0.536,
+          "p50": 0.603,
+          "p90": 0.639
         },
         "vertices": {
           "p10": 6,
@@ -5760,43 +5767,43 @@
       "kind": 2,
       "status": "ready",
       "count": 12043,
-      "safetyAccepted": 4200,
-      "activatedAdditional": 4200,
+      "safetyAccepted": 5699,
+      "activatedAdditional": 5699,
       "stats": {
         "w": {
-          "p10": 7.838,
-          "p50": 10.57,
-          "p90": 19.4
+          "p10": 7.977,
+          "p50": 10.731,
+          "p90": 19.724
         },
         "d": {
-          "p10": 5.981,
-          "p50": 8.7,
-          "p90": 14.477
+          "p10": 6.03,
+          "p50": 8.779,
+          "p90": 14.711
         },
         "h": {
           "p10": 3.5,
           "p50": 7,
-          "p90": 10.5
+          "p90": 11.8
         },
         "floors": {
           "p10": 1,
           "p50": 2,
-          "p90": 3
+          "p90": 4
         },
         "area": {
-          "p10": 35.239,
-          "p50": 66.364,
-          "p90": 200.663
+          "p10": 36.028,
+          "p50": 67.884,
+          "p90": 206.726
         },
         "rectangularity": {
-          "p10": 0.672,
-          "p50": 0.733,
-          "p90": 0.777
+          "p10": 0.671,
+          "p50": 0.731,
+          "p90": 0.776
         },
         "vertices": {
           "p10": 6,
           "p50": 6,
-          "p90": 9
+          "p90": 10
         }
       },
       "style": {
@@ -5864,23 +5871,23 @@
       "kind": 2,
       "status": "ready",
       "count": 19058,
-      "safetyAccepted": 2826,
-      "activatedAdditional": 2826,
+      "safetyAccepted": 4528,
+      "activatedAdditional": 4528,
       "stats": {
         "w": {
-          "p10": 8.482,
-          "p50": 11.543,
-          "p90": 19.513
+          "p10": 8.736,
+          "p50": 12.002,
+          "p90": 19.704
         },
         "d": {
-          "p10": 5.82,
-          "p50": 9.066,
-          "p90": 13.506
+          "p10": 5.999,
+          "p50": 9.222,
+          "p90": 13.428
         },
         "h": {
           "p10": 3.5,
-          "p50": 7,
-          "p90": 13.2
+          "p50": 7.6,
+          "p90": 14
         },
         "floors": {
           "p10": 1,
@@ -5888,19 +5895,19 @@
           "p90": 4
         },
         "area": {
-          "p10": 39.894,
-          "p50": 81.935,
-          "p90": 194.997
+          "p10": 43.247,
+          "p50": 87.539,
+          "p90": 195.781
         },
         "rectangularity": {
-          "p10": 0.759,
-          "p50": 0.779,
-          "p90": 0.794
+          "p10": 0.762,
+          "p50": 0.786,
+          "p90": 0.832
         },
         "vertices": {
           "p10": 6,
           "p50": 8,
-          "p90": 11
+          "p90": 12
         }
       },
       "style": {
@@ -5965,59 +5972,59 @@
     {
       "id": 42,
       "name": "ㄱ자 복합형 42",
-      "kind": 3,
+      "kind": 2,
       "status": "ready",
       "count": 66504,
-      "safetyAccepted": 74,
-      "activatedAdditional": 74,
+      "safetyAccepted": 1497,
+      "activatedAdditional": 1497,
       "stats": {
         "w": {
-          "p10": 12.508,
-          "p50": 18.858,
-          "p90": 27.89
+          "p10": 9.308,
+          "p50": 12.907,
+          "p90": 21.59
         },
         "d": {
-          "p10": 8.466,
-          "p50": 12.267,
-          "p90": 18.626
+          "p10": 6.351,
+          "p50": 9.359,
+          "p90": 13.417
         },
         "h": {
-          "p10": 14.36,
-          "p50": 20.2,
-          "p90": 20.8
+          "p10": 6.7,
+          "p50": 8.5,
+          "p90": 16
         },
         "floors": {
-          "p10": 4.3,
-          "p50": 6,
-          "p90": 6
+          "p10": 2,
+          "p50": 3,
+          "p90": 5
         },
         "area": {
-          "p10": 111.59,
-          "p50": 213.923,
-          "p90": 475.816
+          "p10": 56.22,
+          "p50": 108.004,
+          "p90": 234.114
         },
         "rectangularity": {
-          "p10": 0.799,
-          "p50": 0.92,
-          "p90": 0.968
+          "p10": 0.831,
+          "p50": 0.89,
+          "p90": 0.946
         },
         "vertices": {
-          "p10": 7.3,
-          "p50": 9,
-          "p90": 16.4
+          "p10": 6,
+          "p50": 8,
+          "p90": 12
         }
       },
       "style": {
-        "floorHeightM": 3.5,
-        "windowToWallRatio": 0.46,
+        "floorHeightM": 3,
+        "windowToWallRatio": 0.25,
         "roofType": "flat",
         "facadePaletteSrgb": [
-          "#D0CEC5",
-          "#B1B9BC",
-          "#827D76",
-          "#8C6556"
+          "#D9CBB8",
+          "#B47965",
+          "#BFBCB2",
+          "#A09D91"
         ],
-        "groundFloorRetail": true
+        "groundFloorRetail": false
       },
       "modelSpec": {
         "body": "compound",
@@ -6296,43 +6303,43 @@
       "kind": 2,
       "status": "ready",
       "count": 38,
-      "safetyAccepted": 18,
-      "activatedAdditional": 18,
+      "safetyAccepted": 19,
+      "activatedAdditional": 19,
       "stats": {
         "w": {
-          "p10": 9.193,
-          "p50": 12.346,
-          "p90": 36.438
+          "p10": 9.238,
+          "p50": 12.573,
+          "p90": 44.592
         },
         "d": {
-          "p10": 5.571,
-          "p50": 8.259,
-          "p90": 20.581
+          "p10": 5.591,
+          "p50": 8.369,
+          "p90": 21.721
         },
         "h": {
           "p10": 3.5,
-          "p50": 6.05,
-          "p90": 9.5
+          "p50": 6.3,
+          "p90": 9.7
         },
         "floors": {
           "p10": 1,
-          "p50": 1.5,
+          "p50": 2,
           "p90": 3
         },
         "area": {
-          "p10": 37.364,
-          "p50": 74.552,
-          "p90": 513.417
+          "p10": 37.52,
+          "p50": 74.729,
+          "p90": 641.81
         },
         "rectangularity": {
-          "p10": 0.633,
-          "p50": 0.677,
-          "p90": 0.732
+          "p10": 0.635,
+          "p50": 0.68,
+          "p90": 0.73
         },
         "vertices": {
           "p10": 8,
           "p50": 8,
-          "p90": 12.3
+          "p90": 12.2
         }
       },
       "style": {
@@ -6408,18 +6415,18 @@
       "kind": 2,
       "status": "ready",
       "count": 255,
-      "safetyAccepted": 91,
-      "activatedAdditional": 91,
+      "safetyAccepted": 94,
+      "activatedAdditional": 94,
       "stats": {
         "w": {
-          "p10": 9.708,
-          "p50": 12.256,
-          "p90": 21.531
+          "p10": 9.729,
+          "p50": 12.276,
+          "p90": 22.194
         },
         "d": {
-          "p10": 5.699,
-          "p50": 7.991,
-          "p90": 12.602
+          "p10": 5.755,
+          "p50": 8.043,
+          "p90": 12.964
         },
         "h": {
           "p10": 3.5,
@@ -6432,19 +6439,19 @@
           "p90": 3
         },
         "area": {
-          "p10": 43.648,
-          "p50": 73.485,
-          "p90": 220.651
+          "p10": 43.866,
+          "p50": 75.886,
+          "p90": 223.013
         },
         "rectangularity": {
-          "p10": 0.707,
-          "p50": 0.767,
+          "p10": 0.705,
+          "p50": 0.764,
           "p90": 0.794
         },
         "vertices": {
           "p10": 8,
           "p50": 8,
-          "p90": 9
+          "p90": 8.7
         }
       },
       "style": {

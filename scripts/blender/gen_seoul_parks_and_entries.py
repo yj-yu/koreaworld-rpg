@@ -11,9 +11,11 @@ Blender (x, y, z) -> Three.js (x, z, -y)):
 
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
+  blender --background --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-rafters
 """
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
@@ -244,7 +246,7 @@ def make_roof_ridge_rib(pts, hw=0.055, rh=0.075):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20):
+def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illustrative=False):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -259,6 +261,9 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20):
     mesh.materials.append(mat)
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
+    if illustrative:
+        obj["provenance"] = "illustrative"
+        obj["placement"] = "unplaced"
 
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
@@ -274,6 +279,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20):
         export_normals=True,
         export_texcoords=False,
         export_attributes=True,
+        export_extras=illustrative,
         export_materials='EXPORT',
         export_lights=False,
         export_cameras=False,
@@ -287,7 +293,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20):
 
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
-def build_park_pavilion():
+def build_park_pavilion(exposed_rafters=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -382,7 +388,10 @@ def build_park_pavilion():
         return rbm
 
     add_part(bm, cmap, build_hex_roof_shell(roof_tiers), GIWA_DARK, smooth=False)
-    add_part(bm, cmap, build_hex_roof_shell([(2.84, 2.60, 0.175), (2.04, 2.70, 0.02)], flip_down=True), RAFTER_PINE)
+    soffit = [(2.84, 2.60, 0.175), (2.04, 2.70, 0.02)]
+    add_part(bm, cmap, build_hex_roof_shell(soffit, flip_down=True), RAFTER_PINE)
+    if exposed_rafters:
+        add_pavilion_rafter_tails(bm, cmap, soffit)
 
     # Thinned warm weathered-stone lime eave edge collar fascia (0.065m, 12 segments)
     fascia_bm = bmesh.new()
@@ -429,7 +438,34 @@ def build_park_pavilion():
     add_part(bm, cmap, make_cyl(0.14, 0.19, 0.16, 6, (0, 0, 4.16), cap_bot=False), FINIAL_STN, smooth=True)
     add_part(bm, cmap, make_cyl(0.19, 0.05, 0.20, 6, (0, 0, 4.34), cap_bot=False), FINIAL_STN, smooth=True)
 
-    return finalize_and_export("park-pavilion.glb", bm, cmap, roughness=0.79, metallic=0.06)
+    filename = "park-pavilion-illustrative-rafters.glb" if exposed_rafters else "park-pavilion.glb"
+    return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06, illustrative=exposed_rafters)
+
+
+def add_pavilion_rafter_tails(bm, cmap, soffit):
+    # Fan across each hip face. Keep the ends behind the fascia and bury
+    # the top of each timber in the soffit to avoid flush, overlapping faces.
+    tail_color = (0.72, 0.51, 0.30)
+    for side in range(6):
+        start = side * math.tau / 6
+        end = (side + 1) * math.tau / 6
+        corner_a = Vector((math.cos(start), math.sin(start)))
+        corner_b = Vector((math.cos(end), math.sin(end)))
+        for fraction in (0.12, 0.31, 0.50, 0.69, 0.88):
+            direction = corner_a.lerp(corner_b, fraction)
+            corner_lift = abs(2 * fraction - 1)
+            points = []
+            for inset in (0.06, 0.80):
+                radius, height, lift = (
+                    outer + inset * (inner - outer)
+                    for outer, inner in zip(*soffit)
+                )
+                xy = direction * radius
+                points.append(Vector((xy.x, xy.y, height + lift * corner_lift - 0.028)))
+            span = points[1] - points[0]
+            center = (points[0] + points[1]) * 0.5
+            rotation = span.to_track_quat("X", "Z").to_matrix()
+            add_part(bm, cmap, make_box(span.length, 0.085, 0.11, center, rot=rotation), tail_color)
 
 
 # ── 2. Seoul Park Bench + Bronze Lantern + Park Trail Signboard (벤치+공원등+안내판) ──
@@ -645,4 +681,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args == ["--illustrative-rafters"]:
+        build_park_pavilion(exposed_rafters=True)
+    elif not args:
+        main()
+    else:
+        raise SystemExit("Expected --illustrative-rafters or no arguments")

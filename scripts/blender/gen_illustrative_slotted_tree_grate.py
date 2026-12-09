@@ -1,0 +1,91 @@
+"""Generate an illustrative, unplaced Seoul sidewalk tree grate.
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_slotted_tree_grate.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_street_furniture import (
+    add_part,
+    clear_scene,
+    finalize_and_export,
+    make_chamfer_curb_frame,
+    make_quad_xy,
+)
+
+FILENAME = "seoul-tree-grate-illustrative-slotted.glb"
+PANEL_TOP = 0.034
+PANEL_BOTTOM = 0.014
+SOIL_TOP = -0.016
+GRANITE = (0.66, 0.67, 0.65)
+IRON = (0.28, 0.30, 0.32)
+IRON_WALL = (0.18, 0.19, 0.20)
+SOIL = (0.24, 0.19, 0.14)
+
+
+def add_panel(mesh, colors, rotate):
+    """Build one perforated casting with a shared top grid and vertical slot walls."""
+    # Leave a 6 mm joint where each panel meets its rotated neighbor.
+    slot_centers = (-0.525, -0.393, -0.261, -0.129, 0.003, 0.135)
+    half_slot = 0.012
+    xs = [-0.603]
+    for center in slot_centers:
+        xs.extend((center - half_slot, center + half_slot))
+    xs.append(0.222)
+    ys = (0.228, 0.269, 0.561, 0.603)
+
+    top_vertices = {}
+    bottom_vertices = {}
+    for i, x in enumerate(xs):
+        for j, y in enumerate(ys):
+            top = mesh.verts.new((*rotate(x, y), PANEL_TOP))
+            top_vertices[i, j] = top
+            colors[top] = IRON
+
+    # Each missing middle-row cell is a through-slot.
+    filled = {
+        (i, j) for i in range(len(xs) - 1) for j in range(3)
+        if j != 1 or i % 2 == 0
+    }
+    for i, j in sorted(filled):
+        corners = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
+        neighbors = ((i, j - 1), (i + 1, j), (i, j + 1), (i - 1, j))
+        mesh.faces.new(tuple(top_vertices[corner] for corner in corners))
+
+        for start, end, neighbor in zip(corners, (*corners[1:], corners[0]), neighbors):
+            if neighbor in filled:
+                continue
+            for corner in (start, end):
+                if corner not in bottom_vertices:
+                    x, y = rotate(xs[corner[0]], ys[corner[1]])
+                    bottom = mesh.verts.new((x, y, PANEL_BOTTOM))
+                    bottom_vertices[corner] = bottom
+                    colors[bottom] = IRON_WALL
+            mesh.faces.new((top_vertices[end], top_vertices[start],
+                            bottom_vertices[start], bottom_vertices[end]))
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    curb = make_chamfer_curb_frame(0.72, 0.61, -0.22, 0.030, 0.042, 0.016)
+    for vertex in curb.verts:
+        if abs(vertex.co.z) < 1e-6:
+            vertex.co.z = SOIL_TOP
+    add_part(mesh, colors, curb, GRANITE)
+    add_part(mesh, colors, make_quad_xy(-0.61, 0.61, -0.61, 0.61, SOIL_TOP), SOIL)
+
+    for rotate in (lambda x, y: (x, y), lambda x, y: (-y, x),
+                   lambda x, y: (-x, -y), lambda x, y: (y, -x)):
+        add_panel(mesh, colors, rotate)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24)
+
+
+if __name__ == "__main__":
+    main()
