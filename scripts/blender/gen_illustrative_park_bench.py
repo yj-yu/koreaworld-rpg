@@ -80,8 +80,18 @@ def main():
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
 
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
-    for y, color in zip((-0.183, -0.061, 0.061, 0.183), WOOD):
-        add_slat(mesh, colors, (1.80, 0.105, 0.033), (0, y, 0.446), color)
+    seat_center_z = 0.446
+    seat_thickness = 0.033
+    seat_surface_z = seat_center_z + seat_thickness / 2
+    for y, head_y, color in zip((-0.183, -0.061, 0.061, 0.183),
+                                (-0.206, -0.061, 0.061, 0.183), WOOD):
+        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color)
+        for x in (-0.67, 0.67):
+            # Each head sits over a support rail, with its open base buried in wood.
+            # Move the front pair toward the leading edge to clear the armrest posts.
+            head = make_cyl(0.009, 0.007, 0.003, 8, (x, head_y, seat_surface_z + 0.0005),
+                            cap_bot=False)
+            add_part(mesh, colors, head, FASTENER)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
     for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
         # Set the rear of each slat into the inclined steel back post.
