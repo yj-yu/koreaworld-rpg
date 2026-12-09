@@ -29,19 +29,6 @@ function geo(parts, fh = 3) {
   return G;
 }
 
-const VERT = /* glsl */`
-{ vec3 aN = normalize( ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz ); vR01N = aN;
-  mat4 aM = modelMatrix * AM; vec3 aW = ( aM * vec4( transformed, 1.0 ) ).xyz; vR01W = aW;
-  vec2 aUv = aArch.x > 0.5 || abs( aN.y ) > 0.5 ? vec2( 0.06 ) : vec2( dot( aW.xz, vec2( -aN.z, aN.x ) ) / 3.3, ( aW.y - aM[3].y - 1.2 ) / aArch.y );
-  vMapUv = aUv;
-  #ifdef USE_EMISSIVEMAP
-  vEmissiveMapUv = aUv;
-  #endif
-  #ifdef USE_ROUGHNESSMAP
-  vRoughnessMapUv = aUv;
-  #endif
-}`;
-const NL = String.fromCharCode(10);
 const ATTR = [['position', 3], ['normal', 3], ['color', 3], ['aArch', 2], ['surfaceDetail', 1]];
 // per 텍셀/항목: 행렬 4(행 경계에 걸치지 않게 폭 4의 배수), 색 1(RGBA), ID 1(R32UI)
 const tex = (n, per, int) => {
@@ -55,7 +42,7 @@ const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255
 
 export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onModel }) {
   const models = new Map(), ranges = new Map(), sty = [], nvar = [], cb = [], fr = new THREE.Frustum(), pm = new THREE.Matrix4();
-  let mat = null, mesh = null, mver = 0, gver = -1, cap = 0, shown = 0, iS, iC, sp, mT, cT, idT, starts, counts;
+  let mat = null, mesh = null, sh = null, mver = 0, gver = -1, cap = 0, shown = 0, iS, iC, sp, mT, cT, idT, starts, counts;
   const draw = cam => { // 카메라(주·그림자)별 가시 청크의 인스턴스만 드로우 목록에 — 0이면 렌더러가 DC를 내지 않음
     if (!idT) return;
     fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(mesh.matrixWorld));
@@ -71,7 +58,10 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
     mesh._multiDrawCount = k; idT.needsUpdate = true;
   };
   const wall = mats.wall;
-  const styP = fetch(assetUrl('data/building-archetypes.json')).then(r => r.json()).then(j => { for (const a of j.archetypes) { sty[a.id] = a.style; nvar[a.id] = Array.isArray(a.variants) ? a.variants.length : a.variants | 0; } }).catch(() => {});
+  const styP = Promise.all([
+    fetch(assetUrl('data/building-archetypes.json')).then(r => r.json()).then(j => { for (const a of j.archetypes) { sty[a.id] = a.style; nvar[a.id] = Array.isArray(a.variants) ? a.variants.length : a.variants | 0; } }).catch(() => {}),
+    fetch(assetUrl('data/arch-shaders.json')).then(r => (r.ok ? r.json() : null)).then(j => { sh = j; }).catch(() => {}),
+  ]);
   return {
     // 청크 원본 버퍼(raw)를 워커로 넘기기 전에 호출. 파일 없음·검증 실패 → null(기존 메시)
     async prep(meta, raw) {
@@ -110,11 +100,12 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows, onMode
         const ob = mat.onBeforeCompile;
         mat.onBeforeCompile = (s, r) => {
           ob?.call(mat, s, r);
+          if (!sh) return;
           s.vertexShader = s.vertexShader
-            .replace('#include <common>', '#include <common>' + NL + 'attribute vec2 aArch;' + NL + '#ifdef USE_BATCHING' + NL + '#define AM batchingMatrix' + NL + '#else' + NL + '#define AM instanceMatrix' + NL + '#endif')
-            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + NL + 'if ( aArch.x > 0.5 && aArch.x < 1.5 ) objectNormal.y *= length( AM[1].xyz );')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'if ( aArch.x > 0.5 && aArch.x < 1.5 ) transformed.y = 1.0 + transformed.y / length( AM[1].xyz );')
-            .replace('#include <fog_vertex>', '#include <fog_vertex>' + NL + VERT);
+            .replace('#include <common>', sh.common)
+            .replace('#include <beginnormal_vertex>', sh.norm)
+            .replace('#include <begin_vertex>', sh.begin)
+            .replace('#include <fog_vertex>', sh.fog);
         };
         mat.customProgramCacheKey = () => 'arch3-batch-v6';
       }

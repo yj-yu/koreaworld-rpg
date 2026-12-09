@@ -30,7 +30,8 @@ export function buildGocheokDome(A) {
   const H = o.top - o.eaveY;
   const roofRings = 10;
   A.polyPrism('metal', wall, o.wallTop, o.eaveY - o.wallTop, 0xaab3bd, false);
-  A.polyDome('metal', wall, o.eaveY, H, ax, az, roofRings, 0xc3cbd4, 0xeef2f6, o.expo);
+  // PTFE-coated membrane uses the less metallic facade finish.
+  A.polyDome('accent', wall, o.eaveY, H, ax, az, roofRings, 0xc3cbd4, 0xeef2f6, o.expo);
   // 6) 지붕 방사형 구조 리브 (외곽 2정점마다 1개 · 정점 수렴)
   let outer = A.domeRing(wall, ax, az, 1, o.eaveY, H, o.expo);
   for (let k = 1; k <= 8; k++) {

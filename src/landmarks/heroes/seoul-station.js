@@ -1,5 +1,34 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — seoul-station (src/landmarks/index.js에서 무변경 이전)
 
+function buildExteriorClock(A) {
+  // Plaza-facing dial, sized and mounted approximately within the existing facade.
+  const x = 37.96, y = 9.15;
+  const clock = A.b.dark;
+  const ivory = A.rgb(0xeee9d7), ink = A.rgb(0x27292a);
+  const polar = (depth, angle, radius) =>
+    [depth, y + Math.cos(angle) * radius, Math.sin(angle) * radius];
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
+    const innerA = polar(x, a, 0.8), innerB = polar(x, b, 0.8);
+    const edgeA = polar(x, a, 0.90), edgeB = polar(x, b, 0.90);
+    clock.pushTri(x, y, 0, ...innerA, ...innerB, ...ivory);
+    clock.pushQuad(...innerA, ...edgeA, ...edgeB, ...innerB, ...ink);
+    clock.pushQuad(...edgeA, ...polar(37.78, a, 0.90), ...polar(37.78, b, 0.90), ...edgeB, ...ink);
+  }
+  const mark = (angle, start, end, halfWidth, offset = 0.006) => {
+    const point = (radius, width) => [
+      x + offset,
+      y + Math.cos(angle) * radius - Math.sin(angle) * width,
+      Math.sin(angle) * radius + Math.cos(angle) * width,
+    ];
+    clock.pushQuad(...point(start, -halfWidth), ...point(end, -halfWidth),
+      ...point(end, halfWidth), ...point(start, halfWidth), ...ink);
+  };
+  for (let i = 0; i < 12; i++) mark(i * Math.PI / 6, 0.64, 0.73, 0.018);
+  mark(-2.13 * Math.PI / 6, -0.12, 0.46, 0.035);
+  mark(-8 * Math.PI / 30, -0.12, 0.62, 0.022, 0.009);
+}
+
 export function buildSeoulStation(A) {
   // 문화역서울284 (구 서울역, 1925 르네상스 적벽돌+화강석, 동향 정면 +X)
   A.box('stone', 24, -6, 0, 34, 7.2, 62, 0, 0xcac3b8);
@@ -30,7 +59,7 @@ export function buildSeoulStation(A) {
   A.box('stone', 37.1, 13.4, 0, 3.4, 2.2, 19.2, 0, 0xebe4d8, 0, 0, true);
   A.box('stone', 36.6, 15.6, 0, 2.8, 1.5, 13.0, 0, 0xe4ddd0);
   A.box('stone', 36.4, 17.1, 0, 2.4, 1.4, 7.2, 0, 0xe4ddd0);
-  A.frustum('glow', 38.1, 15.8, 0, 1.2, 1.2, 1.2, 1.2, 0.35, 12, 0, 0xfff3c4);
+  buildExteriorClock(A);
   A.box('metal', 39.8, 6.8, 0, 4.2, 0.45, 13.5, 0, 0x4b5563);
   A.box('glow', 38.6, 13.8, 0, 0.35, 0.35, 18.0, 0, 0xffd28a);
 

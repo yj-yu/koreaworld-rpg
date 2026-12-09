@@ -1,0 +1,67 @@
+"""Generate an illustrative, unplaced Seoul park-path litter bin.
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_litter_bin.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+
+FILENAME = "park-litter-bin-illustrative-side-entry.glb"
+
+
+def rectangle(mesh, half_width, depth, bottom, top):
+    return [
+        mesh.verts.new((x, depth, z))
+        for x, z in ((-half_width, bottom), (half_width, bottom),
+                     (half_width, top), (-half_width, top))
+    ]
+
+
+def join_loops(mesh, outer, inner):
+    for index in range(4):
+        following = (index + 1) % 4
+        mesh.faces.new((outer[index], outer[following], inner[following], inner[index]))
+
+
+def make_shell():
+    mesh = bmesh.new()
+    back = rectangle(mesh, 0.28, 0.21, 0.057, 1.0)
+    front = rectangle(mesh, 0.28, -0.21, 0.057, 1.0)
+
+    # Ease the rim into a hooded side opening. The lower return slopes into
+    # the pocket and the recessed back stops sightlines through the shell.
+    mouth = rectangle(mesh, 0.191, -0.21, 0.710, 0.920)
+    throat = rectangle(mesh, 0.180, -0.198, 0.721, 0.909)
+    pocket = rectangle(mesh, 0.180, 0.055, 0.575, 0.909)
+    for outer, inner in ((back, front), (front, mouth), (mouth, throat), (throat, pocket)):
+        join_loops(mesh, outer, inner)
+    mesh.faces.new(back)
+    mesh.faces.new(pocket)
+    bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
+    return mesh
+
+
+def make_lid():
+    mesh = make_box(0.60, 0.46, 0.043, (0, 0, 1.0185))
+    bmesh.ops.bevel(mesh, geom=list(mesh.edges), offset=0.006, segments=1, affect="EDGES")
+    return mesh
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    add_part(mesh, colors, make_box(0.50, 0.36, 0.06, (0, 0, 0.03)), (0.23, 0.25, 0.24))
+    add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
+    add_part(mesh, colors, make_lid(), (0.29, 0.34, 0.31))
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.57, metallic=0.12,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
