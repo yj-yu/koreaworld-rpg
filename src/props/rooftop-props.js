@@ -27,7 +27,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const subXY = [];
+  const subXY = [], streams = [];
 
   let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
@@ -89,6 +89,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       // [BLDG-A51] 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음) — 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
       getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
       getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
+      getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
     ]);
     ready = !disposed; lastC = -1;
   })();
@@ -446,6 +447,11 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
     // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56] — 아래 update 첫머리)
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
+    for (const [sl, x, z, yaw] of streams) {
+      if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
+      const r = sl == 38 ? 2.2 : 1.4, c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
+      put(sl, x, Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25), z, yaw);
+    }
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
