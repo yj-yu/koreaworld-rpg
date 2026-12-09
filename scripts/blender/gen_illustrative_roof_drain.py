@@ -20,32 +20,35 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "seoul-roof-drain-illustrative.glb"
 IRON = (0.32, 0.33, 0.32)
 FLANGE = (0.38, 0.39, 0.37)
-SUMP = (0.18, 0.19, 0.18)
+THROAT = (0.18, 0.19, 0.18)
 
 
-def make_shell(sections):
-    """Loft equal-sized rings and cap the two end sections."""
+def make_shell(sections, *, loop_profile=False):
+    """Loft closed contours with either capped ends or a closed profile."""
     mesh = bmesh.new()
     rings = [[mesh.verts.new(co) for co in section] for section in sections]
-    for first, second in zip(rings, rings[1:]):
+    next_rings = rings[1:] + rings[:1] if loop_profile else rings[1:]
+    for first, second in zip(rings, next_rings):
         for index in range(len(first)):
             other = (index + 1) % len(first)
             mesh.faces.new((first[index], first[other], second[other], second[index]))
-    mesh.faces.new(rings[0])
-    mesh.faces.new(rings[-1])
+    if not loop_profile:
+        mesh.faces.new(rings[0])
+        mesh.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     return mesh
 
 
 def make_flange():
-    """Revolve a chamfered flange with an open, shallow receiving well."""
+    """Revolve an annular flange with a tapered throat open at roof level."""
     profile = ((0.148, 0.0), (0.148, 0.008), (0.140, 0.014),
-               (0.091, 0.014), (0.083, 0.010), (0.077, 0.004))
+               (0.091, 0.014), (0.083, 0.010), (0.077, 0.004),
+               (0.073, 0.0))
     angles = [math.tau * index / 24 for index in range(24)]
     return make_shell([
         [(radius * math.cos(angle), radius * math.sin(angle), z) for angle in angles]
         for radius, z in profile
-    ])
+    ], loop_profile=True)
 
 
 def make_rib(angle):
@@ -74,8 +77,8 @@ def main():
     flange = make_flange()
     add_part(mesh, colors, flange, FLANGE)
     for vertex in mesh.verts:
-        if vertex.co.z > 0 and math.hypot(vertex.co.x, vertex.co.y) <= 0.078:
-            colors[vertex] = SUMP
+        if math.hypot(vertex.co.x, vertex.co.y) <= 0.078:
+            colors[vertex] = THROAT
 
     for index in range(12):
         add_part(mesh, colors, make_rib(math.tau * index / 12), IRON)
