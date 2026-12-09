@@ -23,6 +23,7 @@ WOOD = (
 )
 COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
+FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
 
@@ -76,7 +77,15 @@ def main():
             # Ease the exposed rim while retaining the full flat ground contact.
             top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
             bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
+            first_plate_vertex = len(mesh.verts)
             add_part(mesh, colors, plate, FOOT_PLATE)
+            # Darken the pavement-facing edge. Vertex colors interpolate up
+            # the sidewall to the clean chamfer without adding a material.
+            mesh.verts.ensure_lookup_table()
+            for index in range(first_plate_vertex, len(mesh.verts)):
+                vertex = mesh.verts[index]
+                if vertex.co.z < 0.0001:
+                    colors[vertex] = FOOT_PLATE_AT_GRADE
             # Seat the two hex heads into the plate, clear of the leg tube.
             for offset in (-0.032, 0.032):
                 head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),
