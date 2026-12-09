@@ -22,6 +22,7 @@ SLEEVE = (0.24, 0.25, 0.26)
 # Keep surface wear close to the dark gray of the molded sleeve.
 DUSTED_SLEEVE = (0.28, 0.28, 0.27)
 DUST_BASE_HEIGHT = 0.047
+SLEEVE_BEVEL_TOP = 0.051
 DUST_FADE_HEIGHT = 0.19
 RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
@@ -66,9 +67,10 @@ PROFILE = (
     (0.034, 0.078, COLLAR),
     (0.037, 0.071, SOCKET_SEAM),
     (0.043, 0.071, SOCKET_SEAM),
-    # Fade a pavement dust tint into the sleeve over the lowest 143 mm.
-    # The fade ring follows the existing cylinder and adds no silhouette detail.
-    (DUST_BASE_HEIGHT, 0.083, DUSTED_SLEEVE),
+    # Ease the molded lower edge into the straight sleeve above the socket.
+    # Carry the pavement dust across both bevel rings before fading it out.
+    (DUST_BASE_HEIGHT, 0.0805, DUSTED_SLEEVE),
+    (SLEEVE_BEVEL_TOP, 0.083, DUSTED_SLEEVE),
     (DUST_FADE_HEIGHT, 0.083, SLEEVE),
     # Long, softened rub on one side of the molded cover.
     *((height, 0.083, SLEEVE) for height in RUB_PROFILE),
@@ -138,7 +140,7 @@ def main():
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
         for angle, vertex in zip(angles, ring):
             tint = color
-            if height == DUST_BASE_HEIGHT:
+            if height in (DUST_BASE_HEIGHT, SLEEVE_BEVEL_TOP):
                 # Uneven splash and dust collection around the socket. Two
                 # broad lobes of different strengths avoid a uniform stripe.
                 dust = 0.65 + 0.38 * math.cos(angle - 0.65) + 0.20 * math.cos(2 * angle + 0.5)
@@ -172,7 +174,7 @@ def main():
             and height not in SOCKET_SHOULDER_HEIGHTS
             and height not in BAND_BEVEL_HEIGHTS
             and height not in face_heights
-            and height != DUST_FADE_HEIGHT
+            and height not in (DUST_BASE_HEIGHT, SLEEVE_BEVEL_TOP, DUST_FADE_HEIGHT)
             and height not in RUB_PROFILE
         )
         # Keep the crown and groove floor planar while each wall stays
