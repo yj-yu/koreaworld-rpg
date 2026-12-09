@@ -1,7 +1,9 @@
 """Generate the unplaced Seoul stream path light. SPDX-License-Identifier: ISC.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_stream_path_light.py
+Append -- --chamfered-housing to export the separate chamfered variant.
 """
+import argparse
 import math
 import sys
 
@@ -26,7 +28,7 @@ DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
 
-def add_housing(mesh, colors):
+def add_housing(mesh, colors, chamfer):
     def corners(half_width, bottom, top, bottom_y, top_y, color):
         ring = []
         for xyz in ((-half_width, bottom_y, bottom), (half_width, bottom_y, bottom),
@@ -37,8 +39,18 @@ def add_housing(mesh, colors):
         return ring
 
     # The front is Blender -Y (glTF +Z). The diffuser faces forward and down.
-    back = corners(0.070, 0.010, 0.840, 0.070, 0.070, HOUSING)
-    front = corners(0.070, 0.010, 0.840, -0.080, -0.080, HOUSING)
+    back = corners(0.070 - chamfer, 0.010, 0.840, 0.070, 0.070, HOUSING)
+    front = corners(0.070 - chamfer, 0.010, 0.840, -0.080, -0.080, HOUSING)
+    casing = [back]
+    if chamfer:
+        # Full-width side flats meet the narrower front and rear faces at 45°.
+        rear_side = 0.070 - chamfer
+        front_side = -0.080 + chamfer
+        casing.extend((
+            corners(0.070, 0.010, 0.840, rear_side, rear_side, HOUSING),
+            corners(0.070, 0.010, 0.840, front_side, front_side, HOUSING),
+        ))
+    casing.append(front)
     mouth = corners(0.054, 0.668, 0.768, -0.080, -0.080, HOUSING)
     inset = corners(0.044, 0.720, 0.794, 0.038, -0.002, REVEAL)
     # A muted shoulder gives the lens a visible edge set back from the reveal.
@@ -52,7 +64,7 @@ def add_housing(mesh, colors):
     cover = corners(0.042, 0.113, 0.343, 0.068, 0.068, SERVICE_COVER)
 
     for rings in ((cover, gasket_inner, gasket_outer, seam, back),
-                  (back, front, mouth, inset, shoulder, diffuser)):
+                  (*casing, mouth, inset, shoulder, diffuser)):
         for outer, inner in zip(rings, rings[1:]):
             for index in range(4):
                 next_index = (index + 1) % 4
@@ -70,12 +82,16 @@ def add_housing(mesh, colors):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chamfered-housing", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_housing(mesh, colors)
+    add_housing(mesh, colors, chamfer=0.005 if args.chamfered_housing else 0)
     add_part(mesh, colors, make_box(0.20, 0.22, 0.08, (0, 0, -0.03)),
              (0.37, 0.36, 0.34))
-    finalize_and_export("seoul-stream-path-light-illustrative.glb", mesh, colors,
+    suffix = "-chamfered-housing" if args.chamfered_housing else ""
+    finalize_and_export(f"seoul-stream-path-light-illustrative{suffix}.glb", mesh, colors,
                         roughness=0.68, metallic=0.05, illustrative=True)
 
 
