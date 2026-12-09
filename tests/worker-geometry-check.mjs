@@ -253,7 +253,7 @@ if (!isMainThread) {
   const check = await createChecker(workerData.workerPath, workerData.sigFilter);
   parentPort.on('message', m => {
     if (m === null) { parentPort.close(); return; }
-    parentPort.postMessage(m.map(check));
+    parentPort.postMessage(m.map(name => check(name)));
   });
   parentPort.postMessage('ready');
 } else {
