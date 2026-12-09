@@ -29,7 +29,7 @@ SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
 # visibility band. The upper rings approximate an elliptical crown, tangent
-# to the sleeve and to the flat top. The last ring keeps the cap center flat.
+# to the sleeve and to the flat top.
 PROFILE = (
     (-0.30, 0.066, COLLAR),
     # Roll the exposed socket shoulder into the taper above the short wall.
@@ -62,6 +62,13 @@ PROFILE = (
     (0.847, 0.064, SLEEVE),
     (0.850, 0.052, SLEEVE),
     (0.850, 0.045, SLEEVE),
+    # An illustrative molding groove catches light inside the crown edge.
+    # Keep it shallow with sloped sides and a flat center.
+    (0.850, 0.038, SLEEVE),
+    (0.848, 0.036, SLEEVE),
+    (0.848, 0.034, SLEEVE),
+    (0.850, 0.032, SLEEVE),
+    (0.850, 0.030, SLEEVE),
 )
 
 
