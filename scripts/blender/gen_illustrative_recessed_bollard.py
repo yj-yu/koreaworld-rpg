@@ -27,8 +27,11 @@ RUB_TINT = (0.30, 0.31, 0.31)
 RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
-BAND_BOTTOM = 0.645
-BAND_TOP = 0.715
+BAND_BOTTOM = 0.648
+BAND_TOP = 0.712
+BAND_EDGE_HEIGHT = 0.003
+BAND_SEAT_RADIUS = 0.079
+BAND_FACE_RADIUS = 0.081
 UPPER_BAND_SHOULDER = 0.724
 SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
 CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
@@ -62,10 +65,13 @@ PROFILE = (
     (0.575, 0.080, COLLAR),
     (0.579, 0.083, SLEEVE),
     (0.636, 0.083, SLEEVE),
-    (0.644, 0.079, COLLAR),
-    (BAND_BOTTOM, 0.079, COLLAR),
-    (BAND_TOP, 0.079, COLLAR),
-    (0.716, 0.079, COLLAR),
+    # Leave a dark reveal above and below the raised, chamfered insert.
+    (0.644, BAND_SEAT_RADIUS, COLLAR),
+    (BAND_BOTTOM, BAND_SEAT_RADIUS, COLLAR),
+    (BAND_BOTTOM + BAND_EDGE_HEIGHT, BAND_FACE_RADIUS, COLLAR),
+    (BAND_TOP - BAND_EDGE_HEIGHT, BAND_FACE_RADIUS, COLLAR),
+    (BAND_TOP, BAND_SEAT_RADIUS, COLLAR),
+    (0.716, BAND_SEAT_RADIUS, COLLAR),
     (UPPER_BAND_SHOULDER, 0.083, SLEEVE),
     (0.817, 0.083, SLEEVE),
     (0.830, 0.081, SLEEVE),
@@ -118,7 +124,7 @@ def main():
             j = (i + 1) % SIDES
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
             face.smooth = True
-            face.material_index = int(height == BAND_BOTTOM)
+            face.material_index = int(BAND_BOTTOM <= height < BAND_TOP)
     mesh.faces.new(rings[-1]).smooth = True
 
     # The sheeting ends at the strip boundary. Give those shared vertices
