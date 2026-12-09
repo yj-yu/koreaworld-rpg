@@ -193,6 +193,7 @@
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
 
+- [x] (2026-12-10 herdr-lead t20, feat/js-diet-9) **[JS-DIET-9]** Three.js 공용 정적 셰이더를 캐시 가능한 JSON으로 분리, Total JS gzip 385 KB 이하.
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 
 - [x] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업, 업무, 1층 상가, 간판 건물은 원본 메시 유지. 아카이브 필터와 재생성 규칙을 공유하며, ARCH-VQA #1–4와 #7–10의 기록을 제외했다. 아카이브 457,689→291,588동(69.55→44.31%, −25.24%p).
