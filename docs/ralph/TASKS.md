@@ -161,3 +161,5 @@
 - [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
+
+- [~] (2026-12-10 00:13 +09:00 herdr-lead Codex, feat/worker-diet) **[WORKER-DIET]** 워커 gzip 1 KiB 감축과 청크 출력 바이트 검증.
