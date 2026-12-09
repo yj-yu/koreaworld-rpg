@@ -19,11 +19,17 @@ export const addMem = (m, text, ts, imp, la, lo, tags) => m?.add(mkO(24, [text, 
 
 let T = null, R = {};
 export const HONORIFIC_REGISTERS = {};
+export const ARCHETYPE_CADENCE = {};
+const CG = [[1.08, 1.44], [1.02, 1.42], [0.94, 1.38], [1.18, 0.98], [0.78, 1.26]];
+const CW = 'mlkhkqvjdfiohoswlmgiopjag';
+const arGrp = i => +'001123344'[i];
 export const getNpcTemplates = () => T;
 export const npcRe = (k, s) => R[k]?.test(s);
 export const spkTp = t => T?.soc?.tm?.[t] || t || '';
 const todKoOf = h => T.tk[h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3];
 const isRainW = w => npcRe('rw', w || '');
+const normH = (h, d = 12.5) => ((+num(h, d)) % 24 + 24) % 24;
+const isDay = (h, w) => h >= 7.5 && h <= 19.5 && !isRainW(w);
 const distOf = n => n?.districtShort || String(n?.district || T.pr.d.dist).replace(/^서울-/, '');
 const plOf = (a, n) => a.placeLabel || a.target?.label || distOf(n);
 const distAg = (a, b) => (fin(a.x) && fin(b.x) ? hy(a.x - b.x, a.z - b.z) : distanceMeters(a.lat, a.lon, b.lat, b.lon));
@@ -31,6 +37,10 @@ const distAg = (a, b) => (fin(a.x) && fin(b.x) ? hy(a.x - b.x, a.z - b.z) : dist
 export function setNpcTemplates(tpl) {
   if (!tpl) return;
   T = tpl; Object.assign(HONORIFIC_REGISTERS, tpl.reg); R = { npk: (tpl.npk || []).map(([p, l]) => [new RegExp(p), l]) };
+  (tpl.ar || []).forEach((k, i) => {
+    const [cadence, l0] = CG[arGrp(i)], strideLen = rd(l0 - ((i & 1) ^ (i > 4)) * 0.06, 2);
+    ARCHETYPE_CADENCE[k] = { cadence, speed: rd(cadence * strideLen * 0.82, 2), strideLen };
+  });
   for (const [k, v] of Object.entries(tpl.re || {}))
     R[k] = k === 'inj' ? v.map(([p, f]) => new RegExp(p, f)) : new RegExp(v[0], v[1]);
 }
@@ -79,7 +89,7 @@ export function selectHonorificRegister(npc, inter = {}, ctx = {}) {
   const lvl = npcRe('el', set + rel) || (oa >= 65 && ad >= 20 && !(na >= 65 && f >= 0.8)) || (oa >= 70 && na < 55 && f < 0.75) ? 'L3'
     : fs || npcRe('sc', rel) || (wk && (ad >= 5 || f < 0.5)) || (ad >= 15 && f < 0.6) || (npcRe('fr', `${inter?.occupation || ''} ${inter?.role || ''}`) && f < 0.45 && ad >= 0) ? 'L2'
       : !fs && !wk && ((rel[0] === 'f' && ab(ad) <= 4) || (f >= 0.75 && ad <= 3) || (f >= 0.6 && ad <= -12) || (rel.startsWith('sub') && f >= 0.7 && ad <= -5)) ? 'L0' : 'L1';
-  return { ...HONORIFIC_REGISTERS[lvl], ...mkO(20, [ad, f, lvl]) };
+  return import.meta.env?.PROD ? HONORIFIC_REGISTERS[lvl] : { ...HONORIFIC_REGISTERS[lvl], ...mkO(20, [ad, f, lvl]) };
 }
 
 export function evaluateHonorificCompliance(utt, exp) {
@@ -110,7 +120,7 @@ export function tokenizeKoreanText(s) {
 
 export class MemoryStream {
   constructor(o = {}) {
-    this._m = o.maxMemories ?? 200; this._r = o.rerankFn; this._s = 0; this.entries = [];
+    this._m = o.maxMemories ?? 200; if (!import.meta.env?.PROD) this._r = o.rerankFn; this._s = 0; this.entries = [];
   }
   add(e) {
     const text = String(e?.text || '').trim(); if (!text) return null;
@@ -198,7 +208,7 @@ export class NemotronBridge {
       const D = T.pr.d, dist = distOf(npc), mt = m[0]?.memory?.text || m[0]?.text || '', evT = w.event?.type, [, , RS, NF] = T.soc.we;
       const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : npcRe('qr', sa.text) ? 6 : npcRe('ql', sa.text) ? 7 : npcRe('fs', mt) || evT === 'festival' ? 2 : 3;
       const arr = T.t0[h.level][bi] || T.t0[h.level][3];
-      return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((rng ? rng() : 0.37) * arr.length)], [
+      return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((!import.meta.env?.PROD && rng ? rng() : 0.37) * arr.length)], [
         dist, npc?.occupation && npc.occupation !== '무직' ? npc.occupation : D.resident,
         w.nearbyLandmark || w.placeLabel || npc?.anchors?.shelter?.label || dist,
         npkTrait(npc)[0], spkTp(w.event?.name || T.pr.f), todKoOf(num(w.todHour, 12)),
@@ -239,17 +249,17 @@ const todReg = h => T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2] || 'default
 const addM = (m, k, v, ts, imp, la, lo, tg) => addMem(m, fmtTpl(T.soc.mm[k], v), ts, imp, la, lo, tg);
 
 export function computeSpawnWeight(n, c = {}) {
-  const h = ((+num(c.todHour, 12.5)) % 24 + 24) % 24, isR = isRainW(c.weather), br = todReg(h), S = T.sp, W = S.w, [HM, WK, LE, SH] = S.ak, Z = S.z;
-  const cat = occCat(n), age = num(n?.age, 35), an = n?.anchors || {}, d = distOf(n), ez = /auto|mix/.test(c.zoneType || 'auto') ? '' : c.zoneType;
+  const h = normH(c.todHour), isR = isRainW(c.weather), br = todReg(h), S = T.sp, W = S.w, [HM, WK, LE, SH] = S.ak, Z = S.z;
+  const cat = occCat(n), age = num(n?.age, 35), an = n?.anchors || {}, d = distOf(n), ez = !import.meta.env?.PROD && !/auto|mix/.test(c.zoneType || 'auto') ? c.zoneType : '';
   let w = 1, ak = HM, ti = 0, cg = null;
-  if (br[0] === 'r') [w, ak, ti] = !cat && (!ez || /sub|com/.test(ez)) ? [W[0], ez === Z[3] ? WK : SH, 1] : cat === 1 && (!ez || /cam|sub/.test(ez)) ? [W[1], WK, 2] : [W[2], age >= 60 ? LE : HM, 0];
-  else if (br[0] === 'l') { if (!cat || cat === 2) [w, ak, ti, cg] = [W[3], WK, 3, `lunch:${an.work?.label || d}:${cat}`]; else ak = LE; if (ez === Z[3]) w *= W[4]; }
-  else if (br[0] === 'a') [w, ak, ti] = age >= 60 || cat === 3 || npcRe('vh', n?.housing_type || '') ? [W[5], ez === Z[4] ? HM : LE, 4] : [W[6], WK, 0];
+  if (br[0] === 'r') [w, ak, ti] = !cat && (!ez || /sub|com/.test(ez)) ? [W[0], ez && ez === Z[3] ? WK : SH, 1] : cat === 1 && (!ez || /cam|sub/.test(ez)) ? [W[1], WK, 2] : [W[2], age >= 60 ? LE : HM, 0];
+  else if (br[0] === 'l') { if (!cat || cat === 2) [w, ak, ti, cg] = [W[3], WK, 3, `lunch:${an.work?.label || d}:${cat}`]; else ak = LE; if (ez && ez === Z[3]) w *= W[4]; }
+  else if (br[0] === 'a') [w, ak, ti] = age >= 60 || cat === 3 || npcRe('vh', n?.housing_type || '') ? [W[5], ez && ez === Z[4] ? HM : LE, 4] : [W[6], WK, 0];
   else if (br[0] === 'e') { [w, ak, ti] = npcRe('lp', pText(n)) || npcRe('ts', d) ? [W[7], LE, 5] : [1, SH, 0]; if (ez && !/res|cam/.test(ez)) w *= W[8]; }
-  if (c.activeEvent) { w *= String(c.activeEvent.name || c.activeEvent.topic || c.activeEvent).includes(d) ? W[11] : W[12]; ti ||= 7; }
+  if (c.activeEvent) { w *= String((!import.meta.env?.PROD && (c.activeEvent.name || c.activeEvent.topic)) || c.activeEvent).includes(d) ? W[11] : W[12]; ti ||= 7; }
   const lb = an[ak]?.label || ''; if (c.district && (d === c.district || lb.includes(c.district))) w *= W[13];
   let zone = ez || Z.slice(0, 4).find((_, i) => npcRe('z' + i, lb)) || Z[4];
-  if (isR) /park|res/.test(ez) ? (w *= W[9]) : (w *= W[10], ak = SH, zone = Z[0], ti = 6);
+  if (isR) ez && /park|res/.test(ez) ? (w *= W[9]) : (w *= W[10], ak = SH, zone = Z[0], ti = 6);
   return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }]);
 }
 
@@ -258,9 +268,39 @@ export const pickCitizenArchetype = n => {
   return T.ar[isKid(n) || a < 14 ? 5 + f : a >= 65 ? 7 + f : npcRe('wk', o) ? 4 : a <= 29 || npcRe('p1', o) ? 2 + f : f];
 };
 
+export const getArchetypeCadence = a => ARCHETYPE_CADENCE[!import.meta.env?.PROD && a === 'kr-kid-m' ? T.ar[5] : !import.meta.env?.PROD && a === 'kr-kid-f' ? T.ar[6] : a] || ARCHETYPE_CADENCE[T.ar[2]];
+export const stepWalkPhase = (p, d, a, s = 1) => ((p || 0) + (d > 0 ? d / (getArchetypeCadence(a).strideLen * mx(0.4, s)) : 0)) % 1;
+
+const cwRow = (d = '', h0 = 12.5, w = 'clear', z = '') => {
+  const h = normH(h0), dy = isDay(h, w);
+  const o = (h >= 17.5 && npcRe('ts', d) ? 1 : h >= 7.5 && h <= 19 && (z === 'park' || npcRe('z2', d) || /송파|여의도|반포/.test(d)) ? 2 : h >= 7.5 && h < 18 && (npcRe('z3', d) || npcRe('nf', d) || /종로|중구/.test(d)) ? 3 : h >= 18 ? 4 : 0) * 5;
+  return i => { const g = arGrp(i), v = CW.charCodeAt(o + g) - 97; return dy || g < 3 ? v : g === 3 ? 0 : mn(v, 7); };
+};
+export const getDistrictCrowdWeights = (d, h, w, z) => { const g = cwRow(d, h, w, z); return Object.fromEntries(T.ar.map((k, i) => [k, g(i) / 10])); };
+
+export function pickCrowdArchetype(d, h, w, seed, av = T.ar, z = '') {
+  const g = cwRow(d, h, w, z), wg = k => g(T.ar.indexOf(k)) || 0;
+  let t = 0; for (const k of av) t += wg(k);
+  if (t) for (let r = hashString(seed) % t, i = 0; i < av.length; i++) if ((r -= wg(av[i])) < 0) return av[i];
+  return av[0];
+}
+
+export function stepNeighborGreeting(ag = [], now = 0, dt = 0, o = {}) {
+  const md = !import.meta.env?.PROD ? (o.maxDistM ?? 2.3) : 2.3, cd = !import.meta.env?.PROD ? (o.cooldownSec ?? 18) : 18, mp = !import.meta.env?.PROD ? (o.maxPairs ?? 2) : 2;
+  let n = 0;
+  const ok = a => a && !(a.ab || a.hl || a.grT || a.talkT || a.specT || a.wt) && ((!import.meta.env?.PROD && !a.pts) || a.pts.length > 2) && now - (a.grCd ?? -1e9) >= cd && (a.gu || (!import.meta.env?.PROD && a.npc?.districtShort));
+  for (const a of ag) if (a?.grT > 0 && !(a.grT = mx(0, a.grT - dt))) a.grW = null;
+  for (let i = 0, ga; i < ag.length && n < mp; i++) if ((ga = ok(ag[i])))
+    for (let j = i + 1, a = ag[i], b; j < ag.length && n < mp; j++) if (ok(b = ag[j]) === ga && distAg(a, b) <= md) {
+      a.grT = b.grT = (120 + (((a.hs0 ^ b.hs0 ^ i ^ j ^ ~~(now / cd)) >>> 0) % 61)) / 100;
+      a.grW = b; b.grW = a; a.grCd = b.grCd = now; n++; break;
+    }
+  return n;
+}
+
 export function expandMultiGenRoster(scored, c = {}) {
-  const lim = c.limit ?? 24, h = ((+num(c.todHour, 12.5)) % 24 + 24) % 24, ch = T?.ch;
-  const kidsN = ch && h >= 7.5 && h <= 19.5 && !isRainW(c.weather) ? mn(4, mx(2, rn(lim * 0.14))) : 0;
+  const lim = c.limit ?? 24, ch = T?.ch;
+  const kidsN = ch && isDay(normH(c.todHour), c.weather) ? mn(4, mx(2, rn(lim * 0.14))) : 0;
   const aLim = mx(1, lim - kidsN), out = [], used = new Set(), seenA = new Set(), seenG = new Set();
   for (const p of [1, 0]) for (const r of scored) {
     if (out.length >= aLim) break;
@@ -281,12 +321,14 @@ export function expandMultiGenRoster(scored, c = {}) {
 }
 
 export function selectSpawnRoster(citizens, c = {}) {
-  const rng = mulberry32(c.seed ?? 2026), hc = fin(c.centerLat) && fin(c.centerLon), mr = num(c.radiusM, Infinity);
-  const scored = (citizens || []).map(npc => {
+  const rng = mulberry32(c.seed ?? 2026), hc = fin(c.centerLat) && fin(c.centerLon), mr = !import.meta.env?.PROD ? num(c.radiusM, Infinity) : Infinity;
+  let scored = (citizens || []).map(npc => {
     const sw = computeSpawnWeight(npc, c), d = hc ? distanceMeters(c.centerLat, c.centerLon, sw.target.lat, sw.target.lon) : 0;
-    return d <= mr ? { npc, ...sw, distM: rn(d), score: sw.weight / (hc ? 1 + d / 180 : 1) + rng() * 0.04 } : 0;
-  }).filter(Boolean).sort((a, b) => b.score - a.score || a.distM - b.distM);
-  const roster = c.multiGen ? expandMultiGenRoster(scored, c) : scored.slice(0, c.limit ?? 32), gm = new Map();
+    return !import.meta.env?.PROD && d > mr ? 0 : { npc, ...sw, distM: rn(d), score: sw.weight / (hc ? 1 + d / 180 : 1) + rng() * 0.04 };
+  });
+  if (!import.meta.env?.PROD) scored = scored.filter(Boolean);
+  scored.sort((a, b) => b.score - a.score || a.distM - b.distM);
+  const roster = (!import.meta.env?.PROD && !c.multiGen) ? scored.slice(0, c.limit ?? 32) : expandMultiGenRoster(scored, c), gm = new Map();
   let cc = 0, stats = null;
   for (const r of roster) {
     const k = r.clusterGroup || (/eve|aft/.test(r.baseRegime) && `${r.baseRegime}:${r.target.label}`);
@@ -330,7 +372,7 @@ export class SocialEngine {
     return mkO(8, [t || null, r, u.length, u.length ? rd(r / u.length, 4) : 0]);
   }
   stepSocialTick(o = {}) {
-    const ag = o.agents || [], now = o.now || 0, rng = o.rng || this._r, maxP = o.maxPairs ?? 3, enc = [], evs = [], busy = new Set();
+    const ag = o.agents || [], now = o.now || 0, rng = (!import.meta.env?.PROD && o.rng) || this._r, maxP = o.maxPairs ?? 3, enc = [], evs = !import.meta.env?.PROD ? [] : null, busy = new Set();
     const { _cd: cd, topics: tm, _s: s, feed, activeTopic: at } = this, todKo = todKoOf(o.todHour ?? 12.5);
     const ok = x => x && !busy.has(x.npc.uuid) && x.activity !== 'home_rest' && !(x.talkT > 0);
     for (let i = 0; i < ag.length && enc.length < maxP; i++) if (ok(ag[i])) {
@@ -342,7 +384,7 @@ export class SocialEngine {
         const reg = selectHonorificRegister(sn, { ...ln, familiarity: fam, relation: fam >= 0.72 ? 'friend' : '' }, { setting: sp.activity === 'work_focus' ? 'work' : '' }), lvl = reg.level;
         let tp = at && hasT(tm, pair[0], at) && !hasT(tm, pair[1], at) ? at : topT(tm, pair[0]);
         if (o.natural3d && tp && ed.affinity < 0.06 && sp.clusterId !== li.clusterId && rng() < 0.62) tp = null;
-        const pl = plOf(sp, sn), pool = T.soc.ln[lvl][tp ? 't' : 'c'], reply = o.replyFn?.(sn, ln, reg, tp, pl) || fmtTpl(pool[~~(rng() * pool.length)], [spkTp(tp), pl, distOf(sn), todKo]), cp = evaluateHonorificCompliance(reply, lvl);
+        const pl = plOf(sp, sn), pool = T.soc.ln[lvl][tp ? 't' : 'c'], reply = (!import.meta.env?.PROD && o.replyFn?.(sn, ln, reg, tp, pl)) || fmtTpl(pool[~~(rng() * pool.length)], [spkTp(tp), pl, distOf(sn), todKo]), cp = evaluateHonorificCompliance(reply, lvl);
         cd.set(k, now); busy.add(pair[0]); busy.add(pair[1]); s[0]++; s[1]++; s[2] += !cp.compliant;
         let diff = false;
         if (tp && !hasT(tm, pair[1], tp)) {
@@ -350,16 +392,16 @@ export class SocialEngine {
           if (rng() < p) {
             addT(tm, pair[1], tp); diff = true; s[3]++; ed.sharedTopics.push(tp);
             addM(o.getMemory?.(ln), 1, [pair[2], tp, pl], now, 0.9, li.lat, li.lon, ['topic', 'diffused', tp]);
-            evs.push(mkE(9, 1, [...pair, tp, rd(p), ed.affinity, pl]));
+            if (!import.meta.env?.PROD) evs.push(mkE(9, 1, [...pair, tp, rd(p), ed.affinity, pl]));
           }
         }
         ed.turns++; ed.lastHonorific = lvl; ed.lastTs = now; ed.affinity = rd(cl(ed.affinity + (diff || same ? 0.08 : 0.05), -1, 1));
         for (const [x, y] of [[sp, pair[3]], [li, pair[2]]]) addM(o.getMemory?.(x.npc), 2, [y, pl, lvl, fmtA(ed.affinity), reply.slice(0, 48)], now, 0.72, x.lat, x.lon, ['social', lvl, pl]);
         const ev = mkE(10, 2, [...pair, lvl, cp.detectedLevel, cp.compliant, ed.affinity, ed.turns, tp, diff, rd(d, 2), pl, o.weather || 'clear', reply]);
-        feed.unshift(ev) > 24 && feed.pop(); enc.push({ ...ev, sp, li }); evs.push(ev);
+        feed.unshift(ev) > 24 && feed.pop(); enc.push({ ...ev, sp, li }); if (!import.meta.env?.PROD) evs.push(ev);
       }
     }
-    return mkO(23, [enc, evs]);
+    return !import.meta.env?.PROD ? mkO(23, [enc, evs]) : { encounters: enc };
   }
 }
 
@@ -378,7 +420,7 @@ if (!import.meta.env?.PROD) {
 }
 
 export function applyWorldEvents(ag = [], st = {}, soc = null, o = {}) {
-  const evs = [], now = num(st.now, 0), wNow = num(o.wallNow, now), [rt, nt, RS, NF] = T.soc.we, weTag = T.soc.ev[7];
+  const evs = [], now = num(st.now, 0), wNow = !import.meta.env?.PROD ? num(o.wallNow, now) : now, [rt, nt, RS, NF] = T.soc.we, weTag = T.soc.ev[7];
   const cp = st.carPos, kmh = rn(ab(num(st.carSpeedKmh, 0))), fast = !!cp && (!!st.raceMode || kmh > 90);
   const h = num(st.todHour, 12.5), night = h >= 20 && h <= 22 && !isRainW(st.weather);
   for (const a of ag) if (a?.npc) {
