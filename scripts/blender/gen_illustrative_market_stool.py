@@ -1,7 +1,9 @@
 """Generate an unplaced, illustrative molded stool for a Seoul market stall.
 
 blender -b --python-exit-code 1 --python scripts/blender/gen_illustrative_market_stool.py
+Pass -- --seat-groove to export the unplaced variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-stool-illustrative.glb"
+GROOVED_FILENAME = "seoul-market-stool-illustrative-seat-groove.glb"
 PLASTIC = (0.61, 0.16, 0.13)
 # One arch centered on each cardinal axis. Three level samples between
 # adjacent arches give each foot a flat contact edge.
@@ -23,7 +26,7 @@ WALL = 0.006
 EDGE_BEVEL = 0.0015
 
 
-def molded_shell():
+def molded_shell(*, seat_groove=False):
     mesh = bmesh.new()
     segments = len(ARCH_HEIGHTS) * 4
     directions = [(math.cos(math.tau * i / segments), math.sin(math.tau * i / segments))
@@ -40,6 +43,14 @@ def molded_shell():
     def level(radius, height):
         return ring([radius] * segments, [height] * segments)
 
+    # Sink the molded detail into the seat with drafted walls for a soft highlight.
+    groove = [
+        level(0.083, 0.427407),
+        level(0.080, 0.424500),
+        level(0.075, 0.424500),
+        level(0.072, 0.427000),
+    ] if seat_groove else []
+
     # Follow the shell from the molded opening edges up the outside,
     # across the rounded seat and through its finger hole, then back
     # down the hollow underside and around the beveled lower edge.
@@ -53,6 +64,7 @@ def molded_shell():
         # The seat drops gently toward the grip. Follow the drop on the
         # underside so the section stays thick enough around the opening.
         level(0.099, 0.428),
+        *groove,
         level(0.045, 0.426),
         level(0.021, 0.426),
         level(0.017, 0.423),
@@ -82,10 +94,15 @@ def molded_shell():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seat-groove", action="store_true")
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    args = parser.parse_args(argv)
     clear_scene()
-    mesh = molded_shell()
+    mesh = molded_shell(seat_groove=args.seat_groove)
     finalize_and_export(
-        FILENAME, mesh, {vertex: PLASTIC for vertex in mesh.verts},
+        GROOVED_FILENAME if args.seat_groove else FILENAME,
+        mesh, {vertex: PLASTIC for vertex in mesh.verts},
         roughness=0.42, metallic=0, illustrative=True,
     )
 
