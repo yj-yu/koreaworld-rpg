@@ -1,0 +1,69 @@
+"""Generate an unplaced rubber door wedge for a generic Seoul alley entry.
+
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_door_wedge.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
+
+FILENAME = "seoul-door-wedge-illustrative.glb"
+LENGTH = 0.112
+RUBBER = (0.235, 0.228, 0.220)
+
+
+def build_wedge(stations):
+    mesh, colors = bmesh.new(), {}
+    sections = []
+
+    # The narrow toe points toward Blender -Y (glTF +Z). The sole rests at Z=0.
+    for distance, tread in stations:
+        width = 0.016 + 0.006 * distance / LENGTH
+        height = 0.003 + 0.026 * distance / LENGTH
+        profile = (
+            (-width + 0.001, 0), (width - 0.001, 0),
+            (width, 0.001), (width, height - 0.001),
+            (width - 0.002, height + tread), (-width + 0.002, height + tread),
+            (-width, height - 0.001), (-width, 0.001),
+        )
+        section = [mesh.verts.new((x, distance - LENGTH, z)) for x, z in profile]
+        sections.append(section)
+        for vertex, shade in zip(section, (0.78, 0.78, 0.86, 0.96, 1.12, 1.12, 0.96, 0.86)):
+            colors[vertex] = tuple(channel * shade for channel in RUBBER)
+
+    mesh.faces.new(sections[0])
+    mesh.faces.new(sections[-1][::-1])
+    for toe, heel in zip(sections, sections[1:]):
+        for index in range(len(toe)):
+            following = (index + 1) % len(toe)
+            mesh.faces.new((toe[index], toe[following], heel[following], heel[index]))
+
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
+    return mesh, colors
+
+
+def main():
+    clear_scene()
+    # Six shallow ribs with sloped shoulders leave a smooth lead-in and heel.
+    stations = [(0.0, 0.0)]
+    for center in (0.025, 0.037, 0.049, 0.061, 0.073, 0.085):
+        stations.extend((
+            (center - 0.003, 0.0),
+            (center - 0.001, 0.0016),
+            (center + 0.001, 0.0016),
+            (center + 0.003, 0.0),
+        ))
+    stations.append((LENGTH, 0.0))
+    mesh, colors = build_wedge(stations)
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.84, metallic=0,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
