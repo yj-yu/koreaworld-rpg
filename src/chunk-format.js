@@ -1,27 +1,11 @@
 // Seoul World RPG 500m×500m 바이너리 청크 & HLOD 코덱 (Node 빌더 / 브라우저 워커 공용)
-export const CHUNK_SIZE = 500;
-export const CHUNK_MAGIC = 0x554f4553; // 'SEOU'
-export const CHUNK_VERSION = 1;
-export const HLOD_MAGIC = 0x444f4c48;  // 'HLOD'
-export const QUANT = 10; // 0.1 m 양자화 (Int16 범위: ±3276.7 m)
+import {
+  CHUNK_SIZE, CHUNK_MAGIC, CHUNK_VERSION, QUANT, BFLAG_ROOF_SHIFT, BFLAG_ROOF_MASK, rnd,
+  chunkOrigin, TERRAIN_TILE_SIZE, DEM_MAGIC, DEM_OVERVIEW_MAGIC,
+} from './chunk-decode.js';
+export * from './chunk-decode.js';
 
-export const BFLAG_FILL = 1;
-export const BFLAG_GLASS = 2;
-export const BFLAG_ROOF_SHIFT = 2;
-export const BFLAG_ROOF_MASK = 0xFC; // bits 2..7 (6-bit palette index, 0 = legacy default)
-
-// Worker collision output: proceduralFacade is independent of encoded building flags.
-export const FACADE_PILOTI = 1;
-export const FACADE_GABLE = 2;
-export const FACADE_HIP = 4;
-export const RFLAG_BRIDGE = 1;
-export const RFLAG_ONEWAY = 2;
-export const RFLAG_BUSLANE = 4;
-export const RFLAG_CONT0 = 8;
-export const RFLAG_CONT1 = 16;
-export const RFLAG_LAYER_SHIFT = 5;
-export const RFLAG_LAYER_MASK = 0x60;
-export const RFLAG_EXPLICIT = 128;
+export const HLOD_MAGIC = 0x444f4c48; // 'HLOD'
 
 // 서울 옥상 대표색 팔레트 (sRGB 0..1, index 0 = v1 레거시 기본값)
 export const ROOF_PALETTE = [
@@ -48,19 +32,6 @@ export function packRoofFlags(baseFlags, roofIdx) {
   return (baseFlags & 0x03) | ((idx << BFLAG_ROOF_SHIFT) & BFLAG_ROOF_MASK);
 }
 
-// [BLDG-C21b] 워커(src/chunk-worker.js)와 HLOD 후처리(scripts/recolor-hlod.mjs)가 함께 쓰는 건물 해시,절차적 유리 판정 — 정의는 여기 한 곳(5차 재리뷰 important 1: 후처리가 BFLAG_GLASS만 보고 이 판정을 빠뜨려 HLOD 2,040블록 외벽색 불일치)
-export function rnd(a, b, s = 0) {
-  let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
-  h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-// 유리 외벽: 데이터 플래그 또는 용도,높이,두 번째 해시 r2 = rnd(round(cz,5), round(cx,2))(cx*cz = 풋프린트 꼭짓점 평균). 궁궐 문,fill 예외는 호출 쪽
-export const procGlass = (flags, k, h, r2) => !!(flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3);
-
-export function unpackRoofIndex(flags) {
-  return (flags & BFLAG_ROOF_MASK) >>> BFLAG_ROOF_SHIFT;
-}
-
 export function nearestRoofPaletteIndex(r, g, b) {
   const r0 = Number.isFinite(r) ? r : 0;
   const g0 = Number.isFinite(g) ? g : 0;
@@ -80,10 +51,6 @@ export function nearestRoofPaletteIndex(r, g, b) {
   return bestIdx;
 }
 
-
-export function chunkOrigin(tx, tz) {
-  return [tx * CHUNK_SIZE + CHUNK_SIZE * 0.5, tz * CHUNK_SIZE + CHUNK_SIZE * 0.5];
-}
 
 export function chunkCoords(x, z) {
   return [Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)];
@@ -143,29 +110,6 @@ export function encodeChunk(tx, tz, buildings, roads) {
     }
   }
   return buf;
-}
-
-/**
- * 청크 디코더 (Web Worker 내 초고속 파싱)
- */
-export function decodeChunk(buf) {
-  const dv = new DataView(buf);
-  let o = 4;
-  const u16 = () => dv.getUint16((o += 2) - 2, true), i16 = () => dv.getInt16((o += 2) - 2, true), u8 = () => dv.getUint8(o++);
-  if (dv.getUint32(0, true) !== CHUNK_MAGIC) throw new Error('chunk');
-  const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
-  o += 6;
-  const [ox, oz] = chunkOrigin(tx, tz), invQ = 1 / QUANT;
-  const rdPts = () => {
-    const n = u16() * 2, pts = new Float32Array(n);
-    for (let j = 0; j < n; j += 2) { pts[j] = ox + i16() * invQ; pts[j + 1] = oz + i16() * invQ; }
-    return pts;
-  };
-  return {
-    version, tx, tz,
-    buildings: Array.from({ length: bCount }, () => ({ h: u16() * .1, k: u8(), flags: u8(), pts: rdPts() })),
-    roads: Array.from({ length: rCount }, () => ({ c: u8(), flags: u8(), w: u16() * .1, pts: rdPts() })),
-  };
 }
 
 /**
@@ -237,9 +181,6 @@ export function decodeHLOD(buf) {
 }
 
 // ── 2-Tier 타일형 DEM 코덱 (HDEM 1000m 타일 + HDEO 전역 개요) ──
-export const TERRAIN_TILE_SIZE = 1000;
-export const DEM_MAGIC = 0x4d454448;          // 'HDEM'
-export const DEM_OVERVIEW_MAGIC = 0x4f454448; // 'HDEO'
 
 // ── 지표 피복 팔레트 (선형 RGB, worker 근거리 타일과 메인 원거리 개요가 공유) ──
 // [SENTINEL-14a] 시가지(0),바위(6)가 정오 햇빛에서 sRGB ~0.80 백회색 평면으로 떠 보이던 문제:
@@ -283,12 +224,6 @@ export function terrainTileKey(tx, tz) {
   return tx + ',' + tz;
 }
 
-function asDataView(buf) {
-  return ArrayBuffer.isView(buf)
-    ? new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
-    : new DataView(buf);
-}
-
 /**
  * 1000m 타일형 DEM 인코더 (height_{tx}_{tz}.bin, 기본 n=105 → 33,091 B)
  * Header (16B LE): u32 magic('HDEM'), u16 version(1), i16 tx, i16 tz, u16 cell, u16 n, u16 halo
@@ -318,23 +253,6 @@ export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, height
   return buf;
 }
 
-// [BLDG-A9] DEM 타일,개요 공용: 같은 검사,같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT),피복(복사본) — 워커 번들 절감, 값 동일
-function demBody(buf, H, magic, lenOf) {
-  const dv = asDataView(buf), u16 = o => dv.getUint16(o, true), i16 = o => dv.getInt16(o, true);
-  const len = dv.byteLength >= H ? lenOf(u16) : -1;
-  if (len < 0 || dv.getUint32(0, true) !== magic || u16(4) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('DEM');
-  const heights = new Float32Array(len);
-  for (let i = 0; i < len; i++) heights[i] = i16(H + i * 2) / QUANT;
-  return [dv, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice(), u16, i16];
-}
-export function decodeTerrainTile(buf, fixWater) {
-  const [, heights, cover, u16, i16] = demBody(buf, 16, DEM_MAGIC, u => u(12) ** 2);
-  const tx = i16(6), tz = i16(8), cell = u16(10), n = u16(12), halo = u16(14);
-  if (fixWater) for (let q = n, e = heights.length - n; q < e; q++) if (cover[q] == 3 && q % n && q % n < n - 1)
-    for (const d of [1, n]) if (cover[q - d] != 3 && cover[q + d] != 3 && heights[q] > Math.max(heights[q - d], heights[q + d]) + .5) heights[q] = (heights[q - d] + heights[q + d]) * .5 - .7;
-  return { version: CHUNK_VERSION, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
-}
-
 /**
  * 저해상도 전역 지형 개요 인코더 (terrain_overview.bin, cell=80m 또는 100m)
  * Header (20B LE): u32 magic('HDEO'), u16 version(1), u16 cell, f32 x0, f32 z0, u16 nx, u16 nz
@@ -362,9 +280,4 @@ export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) 
   const u8 = new Uint8Array(buf, 20 + len * 2, len);
   for (let i = 0; i < len; i++) u8[i] = cover[i] & 255;
   return buf;
-}
-
-export function decodeTerrainOverview(buf) {
-  const [dv, heights, cover, u16] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, u => u(16) * u(18));
-  return { version: CHUNK_VERSION, cell: u16(6), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: u16(16), nz: u16(18), heights, cover };
 }
