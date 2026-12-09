@@ -1,0 +1,107 @@
+"""Generate an original, unplaced wash sink for a Seoul service alley.
+
+Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
+"""
+
+from math import cos, pi, sin
+from pathlib import Path
+import sys
+
+import bmesh
+from mathutils import Matrix
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl, make_strut,
+)
+
+FILENAME = "seoul-wall-wash-sink-illustrative.glb"
+STEEL = (0.62, 0.65, 0.65)
+RIM = (0.76, 0.78, 0.77)
+BRACKET = (0.37, 0.41, 0.42)
+WASTE = (0.23, 0.25, 0.24)
+WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
+BOWL_CENTER = -0.225
+
+
+def bowl_shell(mesh, colors):
+    """Build a continuous shell through the lip, sloped floor and drain bore."""
+    rings = []
+
+    def outline(width, depth, corner, height, color):
+        x, y = width / 2, depth / 2
+        points = (
+            (x, -y + corner), (x, y - corner), (x - corner, y), (-x + corner, y),
+            (-x, y - corner), (-x, -y + corner), (-x + corner, -y), (x - corner, -y),
+        )
+        ring = [mesh.verts.new((px, BOWL_CENTER + py, height)) for px, py in points]
+        colors.update((vertex, color) for vertex in ring)
+        rings.append(ring)
+
+    def drain(radius, height, color):
+        ring = []
+        for i in range(8):
+            angle = (i - 0.5) * pi / 4
+            ring.append(mesh.verts.new((radius * cos(angle),
+                                        BOWL_CENTER + radius * sin(angle), height)))
+        colors.update((vertex, color) for vertex in ring)
+        rings.append(ring)
+
+    outline(.410, .270, .042, .738, STEEL)
+    outline(.560, .390, .025, .890, STEEL)
+    outline(.552, .382, .024, .900, RIM)
+    outline(.500, .330, .030, .900, RIM)
+    outline(.478, .308, .032, .887, STEEL)
+    outline(.392, .252, .040, .753, STEEL)
+    drain(.026, .743, STEEL)
+    drain(.017, .740, WASTE)
+    drain(.017, .734, WASTE)
+    drain(.026, .734, STEEL)
+
+    for i, first in enumerate(rings):
+        second = rings[(i + 1) % len(rings)]
+        for j in range(8):
+            k = (j + 1) % 8
+            mesh.faces.new((first[j], first[k], second[k], second[j]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    bowl_shell(mesh, colors)
+
+    # Mounting plane is Blender Y=0. The front faces Blender -Y (glTF +Z).
+    add_part(mesh, colors, make_box(.550, .029, .183, (0, -.0145, .980)), STEEL)
+    for x in (-.18, .18):
+        add_part(mesh, colors, make_box(.038, .018, .170, (x, -.009, .763)), BRACKET)
+        brace = make_strut((x, -.016, .696), (x, -.168, .787), .013, segs=4, cap=True)
+        add_part(mesh, colors, brace, BRACKET)
+        fastener = make_cyl(.006, .006, .006, 6, (x, -.020, .719), WALL_NORMAL)
+        add_part(mesh, colors, fastener, STEEL)
+
+    add_part(mesh, colors,
+             make_cyl(.029, .029, .020, 12, (0, -.036, 1.011), WALL_NORMAL), RIM)
+    for start, end in (
+        ((0, -.041, 1.011), (0, -.155, 1.011)),
+        ((0, -.151, 1.011), (0, -.181, .994)),
+        ((0, -.179, .996), (0, -.179, .969)),
+    ):
+        add_part(mesh, colors, make_strut(start, end, .010, segs=10, cap=True), STEEL,
+                 smooth=True)
+    add_part(mesh, colors, make_cyl(.013, .013, .021, 10, (0, -.057, 1.024)), RIM)
+    add_part(mesh, colors, make_box(.064, .018, .009, (.020, -.057, 1.038)), RIM)
+
+    # Short waste tail and return disappear at the wall.
+    add_part(mesh, colors, make_cyl(.020, .023, .087, 12, (0, BOWL_CENTER, .690)), WASTE)
+    outlet = make_cyl(.019, .019, .222, 12, (0, -.111, .653), WALL_NORMAL)
+    add_part(mesh, colors, outlet, WASTE, smooth=True)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=.38, metallic=.68,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
