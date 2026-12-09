@@ -14,7 +14,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-const ALL_DIRS = ['chunks', 'avatar-assets', 'textures', 'zones', 'snu'];
+const ALL_DIRS = ['chunks', 'korea', 'avatar-assets', 'textures', 'zones', 'snu'];
 
 function parseArgs(argv) {
   const opts = {

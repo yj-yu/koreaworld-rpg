@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { glslMinifyPlugin } from './scripts/vite-glsl-minify.mjs';
 
-const R2_SPLIT_DIRS = ['chunks', 'textures', 'zones', 'snu', 'avatar-assets'];
+const R2_SPLIT_DIRS = ['chunks', 'korea', 'textures', 'zones', 'snu', 'avatar-assets'];
 
 function splitR2AssetsPlugin() {
   const active = process.env.SPLIT_R2_ASSETS === '1';
