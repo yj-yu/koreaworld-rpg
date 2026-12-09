@@ -10,7 +10,7 @@ import { createEnvironment, setTodPresets } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust } from './suit.js';
 import { createZoneManager, zoneFootprints } from './zones.js';
-import { buildHanRiverSystem, setHanBridgeNames, HAN_RIVER_URL, setHanRiverData, HAN_BRIDGES } from './hanriver.js';
+import { buildHanRiverSystem, setHanBridgeNames, setHanWaterShader, HAN_RIVER_URL, setHanRiverData, HAN_BRIDGES } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 
@@ -103,7 +103,7 @@ try {
     fetch(assetUrl('data/streamer-shaders.json')).then(r => {
       if (!r.ok) throw new Error('streamer-shaders.json HTTP ' + r.status);
       return r.json();
-    }).then(setStreamerShaders),
+    }).then(s => { setStreamerShaders(s); setHanWaterShader(s.hanWater); }),
   ]);
 
   initTerrainOverview(manifest.grid, overviewBuf);
