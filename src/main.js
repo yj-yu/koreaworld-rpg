@@ -207,7 +207,7 @@ st.pos.y = heightAt(st.pos.x, st.pos.z);
 st.car.pos.y = heightAt(st.car.pos.x, st.car.pos.z);
 
 let fleetReal = null, avatarReal = null, trafficReal = null, weatherReal = null, subwayReal = null, questsReal = null, mobileReal = null, landmarksReal = null, zonesReal = null;
-let streetlightsReal = null, streetProps = [], busStopsReal = null, rooftopsReal = null, racingReal = null, npcReal = null, searchReal = null, univOnline = null;
+let streetlightsReal = null, streetProps = [], busStopsReal = null, rooftopsReal = null, mountainDecksReal = null, racingReal = null, npcReal = null, searchReal = null, univOnline = null;
 const touchParams = new URLSearchParams(location.search);
 const isLow = () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive;
 const noop = () => {}, noF = () => false, noN = () => null;
@@ -273,10 +273,12 @@ const ensureLandmarks = once(() => Promise.all([import('./landmarks/index.js'), 
   env?.syncLandmarks?.();
   return landmarksReal.ensureNear(st.pos);
 }).then(() => (landmarksReal.update(st.pos, camera, typeof clock !== 'undefined' ? clock.elapsedTime : 0), landmarksReal)));
-const ensureRooftops = once(() => getLazy().then(async ({ createRooftopProps }) => {
+const ensureRooftops = once(() => getLazy().then(async ({ createRooftopProps, createMountainDecks }) => {
   rooftopsReal = createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSpec: isLow });
-  await rooftopsReal.readyPromise;
+  mountainDecksReal = createMountainDecks({ scene, manifest, heightAt, streamer, isLowSpec: isLow });
+  await Promise.all([rooftopsReal.readyPromise, mountainDecksReal.readyPromise]);
   rooftopsReal.update(1, st.pos, env.tod);
+  mountainDecksReal.update(1, st.pos, env.tod);
   return rooftopsReal;
 }));
 const ensureRacing = once(() => getLazy().then(async ({ createRacingManager, loadRacingMeta }) => {
@@ -759,6 +761,7 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
     for (let i = 30; i--; await 0) for (const p of streetProps) p.update(.05, st.pos); // [BLDG-A58] 대기 반복마다 소품 층 계산 3ms × 30조각(공용 예산 F.end는 마이크로태스크마다 풀림) — 헤드리스 swiftshader처럼 fps가 낮아도 촬영 전에 끝나게
     // [BLDG-A5cs] rooftop도 대기 루프가 직접 돌림(rAF가 멈춘 숨긴 탭에서 타일 도착 뒤 rebuild가 안 돌아 busy가 안 풀리고 8초 상한까지 가던 것 — A5cq nit 4)
     rooftopsReal?.update(.05, st.pos, env.tod);
+    mountainDecksReal?.update(.05, st.pos, env.tod);
     const s = streamer.stats(), z = s.zeroHitch;
     settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) + streetProps.some(p => p.busy) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
     if (settled < 2) await new Promise(r => setTimeout(r, 50));
@@ -1022,6 +1025,7 @@ function stepWorld(dt, fdt, live) {
   for (const p of streetProps) p.update(dt, st.pos);
   busStopsReal?.update(dt, st.pos, env.tod);
   rooftopsReal?.update(dt, st.pos, env.tod);
+  mountainDecksReal?.update(dt, st.pos, env.tod);
   subway.update(dt, st.pos, env.tod);
   weather.update(dt, st.pos, env.tod);
   if (live) univOnline.update(dt);
@@ -1060,6 +1064,7 @@ window.__game = {
   get streetlights() { return streetlightsReal; },
   get busStops() { return busStopsReal; },
   get rooftops() { return rooftopsReal; },
+  get mountainDecks() { return mountainDecksReal; },
   get racing() { return racingReal; },
   get npc() { return npcReal; },
   get search() { return searchReal; },
