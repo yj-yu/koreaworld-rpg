@@ -1230,7 +1230,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (det) g.userData.det = det;
     }
     add('glass', mats.glass, sh && near, sh && near);
-    add('shop', mats.shop, 0, sh);
+    const shop = add('shop', mats.shop, 0, sh);
+    if (shop) g.userData.shopGeo = shop.geometry;
     add('road', mats.road, 0, sh && near);
     if (built.trees0Mats || built.trees1Mats) attachTreesInstanced(g, built);
     return g;
@@ -1427,11 +1428,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     signQueue.delete(key);
   }
 
+  const sCtx = (g, b) => ({ shop: g.userData.shopGeo, blds: b, pip: pointInPoly });
   function enqueueSignTask(key, tx, tz, signs) {
-    if (!signs?.length || signQueue.has(key)) return;
+    if (signQueue.has(key)) return;
     const entry = loaded.get(key);
-    if (!entry || entry.lod !== 'near' || entry.signMesh) return;
-    const task = createSignChunkTask(signs, heightAt, signGlowIntensity);
+    if (!entry || entry.lod !== 'near' || entry.signMesh || entry.ps === null) return;
+    const task = createSignChunkTask(signs, heightAt, signGlowIntensity, sCtx(entry.group, collider.byChunk.get(key)));
     if (!task) { entry.ps = null; return; }
     signQueue.set(key, { key, tx, tz, task });
   }
@@ -1449,10 +1451,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     fetchSigns(key, entry.meta, true).then(signs => {
       entry.sf = false;
       const cur = loaded.get(key);
-      if (!cur || cur !== entry || cur.lod !== 'near' || cur.signMesh) return;
-      cur.ps = signs;
-      if (signs?.length && !isFastFlight() && (!hasPos || distLast(cMid(cur.tx), cMid(cur.tz)) <= 560)) {
-        enqueueSignTask(key, cur.tx, cur.tz, signs);
+      if (!cur || cur !== entry || cur.lod !== 'near' || cur.signMesh || cur.ps === null) return;
+      cur.ps = signs || [];
+      if (!isFastFlight() && (!hasPos || distLast(cMid(cur.tx), cMid(cur.tz)) <= 560)) {
+        enqueueSignTask(key, cur.tx, cur.tz, cur.ps);
       }
     }).catch(() => { entry.sf = false; });
   }
@@ -1489,16 +1491,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const deferDet = fast && lod === 'near' && !!built.det;
     const group = assembleGroup(built, deferDet);
     let signMesh = null;
+    // ps: Array = 준비됨, undefined = sFile 지연 조회 대기, null = 완료/불필요
     let pendingSigns = null;
-    if (lod === 'near' && signs?.length) {
-      if (entry.immediate) {
-        signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
-        if (signMesh) {
-          zeroHitch?.initTexture?.(signMesh.material?.map);
-          group.add(signMesh);
+    if (lod === 'near') {
+      const ready = !meta.sFile || signs !== null;
+      if (!ready) pendingSigns = undefined;
+      else if (signs?.length || group.userData.shopGeo) {
+        if (entry.immediate) {
+          signMesh = buildSignChunkMesh(signs, heightAt, signGlowIntensity, sCtx(group, built.coll));
+          if (signMesh) { zeroHitch?.initTexture?.(signMesh.material?.map); group.add(signMesh); }
+        } else {
+          pendingSigns = signs || [];
         }
-      } else {
-        pendingSigns = signs;
       }
     }
     root.add(group);
@@ -1519,12 +1523,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     collider.setRoad(key, built.road);
     if (ARCH_ON) archSet(key, built.arch);
 
-    if (!entry.immediate && lod === 'near') {
-      if (fast) {
-        if (pendingSigns?.length || meta.sFile) skippedFastSigns++;
-      } else if (pendingSigns?.length && (!hasPos || distLast(cx, cz) <= 560)) {
-        enqueueSignTask(key, meta.tx, meta.tz, pendingSigns);
-      }
+    if (!entry.immediate && lod === 'near' && pendingSigns !== null) {
+      if (fast) skippedFastSigns++;
+      else if (pendingSigns && (!hasPos || distLast(cx, cz) <= 560)) enqueueSignTask(key, meta.tx, meta.tz, pendingSigns);
     }
     entry._detDeferred = deferDet ? packBytes(built.det) : 0;
     return true;
@@ -1863,9 +1864,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!isFastFlight()) {
       for (const entry of loaded.values()) {
         const k = entry.key;
-        if (entry.lod !== 'near' || entry.signMesh || signQueue.has(k)) continue;
+        if (entry.lod !== 'near' || entry.signMesh || entry.ps === null || signQueue.has(k)) continue;
         if (distLast(cMid(entry.tx), cMid(entry.tz)) > 540) continue;
-        if (entry.ps?.length) enqueueSignTask(k, entry.tx, entry.tz, entry.ps);
+        if (entry.ps) enqueueSignTask(k, entry.tx, entry.tz, entry.ps);
         else if (entry.meta?.sFile && !entry.sf) requestDeferredSigns(k, entry);
       }
     }
@@ -2007,13 +2008,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const cur = loaded.get(key);
         if (cur && cur.lod === 'near') {
           if (inFlight.get(key)?.lod === 'mid') inFlight.delete(key);
-          if (!cur.signMesh && meta.sFile) {
+          if (!cur.signMesh && cur.ps !== null) {
             signHydrates.push((async () => {
-              const signs = cur.ps || await fetchSigns(key, meta, false);
-              if (loaded.get(key) === cur && !cur.signMesh && signs?.length) {
+              const signs = cur.ps ?? await fetchSigns(key, meta, false);
+              if (loaded.get(key) === cur && !cur.signMesh && cur.ps !== null) {
                 cancelSignTask(key);
-                const sm = buildSignChunkMesh(signs, heightAt, signGlowIntensity);
+                const sm = buildSignChunkMesh(signs, heightAt, signGlowIntensity, sCtx(cur.group, collider.byChunk.get(key)));
                 if (sm) attachSign(cur, sm);
+                else cur.ps = null;
               }
             })());
           }
