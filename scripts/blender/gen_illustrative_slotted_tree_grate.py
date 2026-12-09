@@ -22,8 +22,10 @@ FILENAME = "seoul-tree-grate-illustrative-slotted.glb"
 PANEL_TOP = -0.008
 PANEL_BOTTOM = PANEL_TOP - 0.020
 SOIL_TOP = PANEL_TOP - 0.050
+SEAT_HALF = 0.575
 GRANITE = (0.66, 0.67, 0.65)
 GRANITE_BEVEL_BASE = (0.38, 0.39, 0.37)
+GRANITE_SEAT = (0.44, 0.44, 0.41)
 IRON = (0.28, 0.30, 0.32)
 IRON_WALL = (0.18, 0.19, 0.20)
 SOIL = (0.24, 0.19, 0.14)
@@ -76,16 +78,32 @@ def main():
     mesh, colors = bmesh.new(), {}
     outer_half, inner_half = 0.72, 0.61
     curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, 0.016)
-    for vertex in curb.verts:
-        radius = max(abs(vertex.co.x), abs(vertex.co.y))
-        if abs(radius - inner_half) < 1e-6 and abs(vertex.co.z) < 1e-6:
-            vertex.co.z = SOIL_TOP
+    # Continue the inside face into a stone seat. The seat catches the solid
+    # cast rim while stopping short of the slot ends (0.561 m from the center).
+    inner_corners = {
+        (vertex.co.x > 0, vertex.co.y > 0): vertex
+        for vertex in curb.verts
+        if abs(max(abs(vertex.co.x), abs(vertex.co.y)) - inner_half) < 1e-6
+        and abs(vertex.co.z) < 1e-6
+    }
+    rings = [[], [], []]
+    for x_sign, y_sign in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        corner = inner_corners[x_sign > 0, y_sign > 0]
+        corner.co.z = PANEL_BOTTOM
+        rings[0].append(corner)
+        rings[1].append(curb.verts.new((x_sign * SEAT_HALF, y_sign * SEAT_HALF, PANEL_BOTTOM)))
+        rings[2].append(curb.verts.new((x_sign * SEAT_HALF, y_sign * SEAT_HALF, SOIL_TOP - 0.001)))
+    for outside, inside in zip(rings, rings[1:]):
+        for index, next_index in enumerate((1, 2, 3, 0)):
+            curb.faces.new((outside[index], outside[next_index], inside[next_index], inside[index]))
     add_part(mesh, colors, curb, GRANITE)
     for vertex in mesh.verts:
         radius = max(abs(vertex.co.x), abs(vertex.co.y))
         # The lower arris reads as a recessed joint against flush paving.
         if abs(radius - outer_half) < 1e-6:
             colors[vertex] = GRANITE_BEVEL_BASE
+        elif vertex.co.z <= PANEL_BOTTOM + 1e-6 and radius <= inner_half + 1e-6:
+            colors[vertex] = GRANITE_SEAT
     add_part(mesh, colors, make_quad_xy(-0.61, 0.61, -0.61, 0.61, SOIL_TOP), SOIL)
 
     for rotate in (lambda x, y: (x, y), lambda x, y: (-y, x),
