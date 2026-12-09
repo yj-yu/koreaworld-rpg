@@ -1,7 +1,7 @@
 // 범용 근접 스트리밍 특화 구역 로더 & 서울 4대 캠퍼스 건축 컴파일러
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt, assetUrl, bounds } from './streamer.js';
+import { heightAt, assetUrl, bounds, nightUniform } from './streamer.js';
 import { disposeObject3D } from './zero-hitch.js';
 import earcut from './earcut.js';
 
@@ -163,13 +163,6 @@ function addExtrudedBuilding(col, worldPts, yBase, yMinG, height, style) {
 function addMonument(col, m, wx, wz, y0, colors) {
   const ry = m.ry || 0, cr = Mcs(ry), sr = Ms(ry), k = m.kind;
   const bx = (lx, dy, lz, sx, sy, sz, hex, rz = 0) => col.box(wx + lx * cr + lz * sr, y0 + dy, wz - lx * sr + lz * cr, sx, sy, sz, ry, hex, rz);
-  if (k === 'snu_sha_gate') {
-    const H = 12.4, T = .88, D = 1.06, st = 0xdce2ea, sd = 0xc2ccd8, dL = Mh(2.35, H - 1.5), t = Ma(2.35, H - 1.5);
-    [[0, .28, 0, 16.4, .56, 4.4, 0xcfcac0], [0, .64, 0, 14.8, .24, 3.4, 0xe2ded5], [-5.4, .7 + H * .5, 0, T, H, D, st], [3.8, .7 + H * .5, 0, T, H, D, st],
-      [-.6, .7 + H - T * .5, 0, 10.6, T, D, st], [-3.1, 1.55, 0, 5.4, T * .82, D * .92, sd], [-2.45, .7 + H * .48, 0, T * .88, dL, D * .92, st, -t],
-      [-.15, .7 + H * .48, 0, T * .88, dL, D * .92, sd, t], [5.25, .7 + H * .64, 0, 2.4, T * .82, D * .9, st], [5.25, .7 + H * .44, 0, 2.4, T * .82, D * .9, st]].forEach(r => bx(...r));
-    return { plateText: '서울대학교, SEOUL NATIONAL UNIVERSITY', plateW: 6.4, plateH: .75, px: wx, py: y0 + 1.25, pz: wz, ry };
-  }
   if (k === 'memorial_419') [[0, .25, 0, 6.2, .5, 6.2, 0xc4bdb0], [0, .65, 0, 4.4, .4, 4.4, 0xd4cec2], [-.65, 5.8, 0, .88, 10.2, .88, 0xd8d2c6], [.65, 5.8, 0, .88, 10.2, .88, 0xd8d2c6], [0, 11.2, 0, 1.6, .9, 1.2, 0x8c6d46]].forEach(r => bx(...r));
   else if (k === 'pond_deck') { bx(0, .35, 0, 7.6, .24, 3.8, 0x8b623f); bx(0, .92, 1.82, 7.6, .12, .12, 0x523924); }
   else if (k === 'clock_tower' || k === 'obelisk') { const h = m.h || 8.5; bx(0, .35, 0, 2.8, .7, 2.8, 0xc8c3b8); bx(0, h * .5 + .5, 0, 1.25, h, 1.25, 0xe6e2d8); bx(0, h + .8, 0, 1.55, .55, 1.55, colors?.accent || 0xc89b3c); }
@@ -261,7 +254,50 @@ function addCampusGround(gCol, doc, toWorld, sampleY, needPad) {
   }
 }
 
-function buildProceduralCampus(doc, O) {
+// 존 모델: 기념물의 model (public/ 기준 GLB, scripts/bake-zone-models.mjs 가 굽는다). 좌표는 [존 로컬 x, 지면 위 높이, 존 로컬 z] 이고 여기서 지형에 얹는다.
+//   노드 extras.at [x, z]: 그 점의 지형 높이로 통째로 올린다(기둥이 기울지 않게). 없으면 정점마다 지형 높이를 더한다.
+//   재질 extras.off [factor, units]: polygonOffset. 법선은 파일에 없다(GLTFLoader 가 flatShading 으로 그린다).
+//   재질 이름 glow: 밤에만 켜지는 가산 혼합 빛. 실제 광원은 두지 않는다. uv 가 밝기 분포다: x > 1.5 는 빛 받는 면(x - 2 = 가장 밝은 곳 0~1, y = 면을 따라 0~1),
+//     y <= 0 은 빛나는 면 그대로, 그 밖은 빛줄기(x = 가로 -1~1, y = 길이 0~1).
+//   재질 이름 recess: 지면보다 낮은 면(노드 extras.mouth = 지면 높이 개구부 세 점). 지형 메시는 그대로 두고(런타임 지형 수정 금지) 깊이만 시선 방향으로
+//     지형면 위 0.3 m 까지 당겨 지형보다 앞에 그린다(uv.x = 지형 아래 깊이). 시선이 개구부 밖을 지나는 조각은 버린다.
+function placeZoneModel(node, toW, sampleY) {
+  const put = (x, y, z, base) => { const [wx, wz] = toW(x, z); return [wx, y + (base ?? sampleY(wx, wz, x, z)), wz]; };
+  const glows = [], disp = [];
+  let first = null;
+  node.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry, P = g.attributes.position, a = o.userData.at, base = a && put(a[0], 0, a[1])[1], m = o.material, off = m.userData.off, mouth = o.userData.mouth?.map(q => put(...q));
+    for (let i = 0; i < P.count; i++) P.setXYZ(i, ...put(P.getX(i), P.getY(i), P.getZ(i), base));
+    g.computeBoundingSphere(); g.computeBoundingBox(); o.receiveShadow = true;
+    if (m.map) { m.map.anisotropy = 8; disp.push(m.map); }
+    disp.push(g, m);
+    if (m.name === 'glow') {
+      o.material = new THREE.ShaderMaterial({
+        uniforms: { gpN: nightUniform, gpC: { value: m.color } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: 'uniform float gpN;uniform vec3 gpC;varying vec2 vU;void main(){float e=1.-abs(vU.x),d=(vU.y-vU.x+2.)/.42;gl_FragColor=vec4(gpC*gpN*(vU.x>1.5?.2+.95*exp(-d*d):vU.y<=0.?3.:e*e*(3.-2.*e)*(1.-vU.y)*1.2),1.);}',
+      });
+      o.renderOrder = 3; glows.push(o); disp.push(o.material);
+    } else first ||= o;
+    if (mouth) {
+      const cx = (mouth[0][0] + mouth[1][0] + mouth[2][0]) / 3, cz = (mouth[0][2] + mouth[1][2] + mouth[2][2]) / 3;
+      const edges = mouth.map((p, i) => { const q = mouth[(i + 1) % 3], n = [q[2] - p[2], p[0] - q[0]], l = Mh(...n) * (n[0] * (cx - p[0]) + n[1] * (cz - p[2]) < 0 ? -1 : 1); return new THREE.Vector3(n[0] / l, n[1] / l, -(n[0] * p[0] + n[1] * p[2]) / l); });
+      m.customProgramCacheKey = () => 'zone-recess';
+      m.onBeforeCompile = sh => {
+        sh.uniforms.gpE = { value: edges }; sh.uniforms.gpY = { value: mouth[0][1] };
+        sh.vertexShader = 'varying vec3 gpWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngpWp=(modelMatrix*vec4(transformed,1.)).xyz;vec3 gpD=normalize(cameraPosition-gpWp);vec4 gpC=projectionMatrix*viewMatrix*vec4(gpWp+gpD*(uv.x>0.?(uv.x+.3)/max(gpD.y,.03):0.),1.);gl_Position.z=gpC.z/gpC.w*gl_Position.w;');
+        // 선언은 <common> 뒤에 끼운다: 맨 앞에 붙이면 빌드의 GLSL 압축이 줄바꿈을 지워 '#define STANDARD' 와 한 줄이 된다(프로덕션에서만 컴파일 오류).
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 gpWp;uniform vec3 gpE[3];uniform float gpY;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nvec3 gpR=gpWp-cameraPosition;if(gpR.y<0.&&gpWp.y<gpY){vec3 gpQ=vec3(cameraPosition.xz+gpR.xz*((gpY-cameraPosition.y)/gpR.y),1.);if(dot(gpE[0],gpQ)<-.01||dot(gpE[1],gpQ)<-.01||dot(gpE[2],gpQ)<-.01)discard;}');
+      };
+    }
+    if (off) Object.assign(o.material, { polygonOffset: true, polygonOffsetFactor: off[0], polygonOffsetUnits: off[1] });
+  });
+  if (first) first.onBeforeRender = () => { const on = nightUniform.value > .02; for (const g of glows) g.visible = on; }; // 낮에는 그리지 않는다(Draw Call 0)
+  return { node, dispose: () => disp.forEach(d => d.dispose()) };
+}
+
+function buildProceduralCampus(doc, O, fineTrees, loadModel) {
   const assets = getSharedCampusAssets(), [lon0, lat0] = doc.origin;
   const ox = (lon0 - O.lon) * O.kx, oz = -(lat0 - O.lat) * O.kz, sx = 111320 * Mcs(lat0 * PI / 180) / O.kx, sz = LOCAL_KZ / O.kz;
   const toW = (dx, dz) => [ox + dx * sx, oz + dz * sz];
@@ -290,7 +326,10 @@ function buildProceduralCampus(doc, O) {
   });
 
   let plateSpec = null;
+  // model 이 있는 기념물은 구운 GLB 를 읽어 얹고(placeZoneModel), 없는 것만 여기서 상자로 조립한다. 먼저 해제되면 버린다.
+  let dead = false;
   for (const m of doc.monuments || []) {
+    if (m.model) { loadModel?.(m.model).then(g => { const p = placeZoneModel(g.scene, toW, sampleY); if (dead) return p.dispose(); group.add(p.node); disp.push(p); }); continue; }
     const [wx, wz] = toW(m.x, m.z), pl = addMonument(bCol, m, wx, wz, sampleY(wx, wz, m.x, m.z), doc.colors);
     if (pl && !plateSpec) plateSpec = pl;
   }
@@ -300,17 +339,29 @@ function buildProceduralCampus(doc, O) {
       const [wx, wz] = toW(a.p[i], a.p[i + 1]); treeSpots.push([wx, sampleY(wx, wz, a.p[i], a.p[i + 1]), wz, .95]);
     }
   }
+  // 존 JSON trees 의 다섯째, 여섯째 값 [.., 보호판 한 변 m, 방위]: 포장 위 가로수 밑동의 흙 자리와 그것을 두르는 철제 보호판(격자).
+  for (const [lx, lz, , , pit, ry = 0] of doc.trees || []) if (pit) {
+    const [wx, wz] = toW(lx, lz), y = sampleY(wx, wz, lx, lz), c = Mcs(ry), sn = Ms(ry), soil = pit * .5;
+    bCol.box(wx, y + .155, wz, pit, .03, pit, ry, 0x4a3a2c); // 흙
+    for (let k = 0; k < 4; k++) { // 흙 자리 둘레의 사각 띠 4겹, 사이로 흙이 보인다
+      const h = soil / 2 + (pit - soil) / 2 * (k + .5) / 4, t = (pit - soil) / 2 / 4 * .62;
+      for (const [a, b, lx2, lz2] of [[h, 0, t, 2 * h + t], [-h, 0, t, 2 * h + t], [0, h, 2 * h + t, t], [0, -h, 2 * h + t, t]]) bCol.box(wx + a * c + b * sn, y + .18, wz - a * sn + b * c, lx2, .04, lz2, ry, 0x3b3e42);
+    }
+  }
   for (const [col, mat] of [[bCol, assets.bldgMat], [gCol, assets.groundMat]]) {
     const g = col.toGeo();
     if (g) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m); disp.push(g); }
   }
+  // 존 JSON 의 trees: 자리를 지정한 나무 [x, z, 크기, 수종?] (존 로컬 m). 수종('pine' | 'zelk' | 'gink')이 있으면 청크 가로수와 같은 나무로 세우고
+  // (크기 = 높이 m, attachProc), 그 나무를 쓸 수 없을 때만 여기서 캠퍼스 기본 나무로 대신한다(크기 = 높이 / 7 배율).
+  for (const [lx, lz, s0 = .95, kind] of doc.trees || []) { if (kind && fineTrees) continue; const sc = kind ? s0 / 7 : s0, [wx, wz] = toW(lx, lz); treeSpots.push([wx, sampleY(wx, wz, lx, lz), wz, sc]); }
   if (treeSpots.length) {
     const inst = new THREE.InstancedMesh(assets.treeGeo, assets.treeMat, treeSpots.length), dm = new THREE.Object3D();
     treeSpots.forEach(([tx, ty, tz, sc], i) => { dm.position.set(tx, ty, tz); dm.rotation.set(0, (i * 1.7) % (PI * 2), 0); dm.scale.setScalar(sc); dm.updateMatrix(); inst.setMatrixAt(i, dm.matrix); });
     inst.instanceMatrix.needsUpdate = inst.receiveShadow = true; group.add(inst); disp.push(inst);
   }
   if (plateSpec) { const p = makeGatePlateMesh(plateSpec, doc.colors?.main || '#14386b'); group.add(p.mesh); disp.push(p.geo, p.mat, p.tex); }
-  return { node: group, footprints, dispose: () => disp.forEach(d => d.dispose()) };
+  return { node: group, footprints, dispose: () => { dead = true; disp.forEach(d => d.dispose()); } };
 }
 
 const sampleHmGrid = (hm, lx, lz) => {
@@ -338,6 +389,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
     return { cfg: z, root, center: new THREE.Vector3(cx, 0, cz), radius: rad, unloadRadius: z.unloadRadius || Mx(3400, rad + 800), started: false, active: false, loaded: 0, procBuilt: null, docCache: null, tx: null, loadingPromise: null };
   };
   const entries = (zones || []).map(makeEntry);
+  let litVersion = 0;
 
   const syncTx = e => {
     if (!e.docCache?.origin || !worldOrigin) return;
@@ -373,9 +425,36 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
   const attachProc = e => {
     if (!e.started || !e.docCache || e.procBuilt) return;
     syncTx(e);
-    const built = buildProceduralCampus(e.docCache, worldOrigin);
+    const built = buildProceduralCampus(e.docCache, worldOrigin, !!opts.addTrees, f => getGltf().then(L => L.loadAsync(assetUrl(f))));
     e.procBuilt = built; procRoot.add(built.node);
+    if (opts.addTrees) {
+      const by = {};
+      for (const [lx, lz, h, kind] of e.docCache.trees || []) if (kind) { const x = e.tx.ox + lx * e.tx.sx, z = e.tx.oz + lz * e.tx.sz; (by[kind] ||= []).push([x, heightAt(x, z), z, h]); }
+      e.treeFree = Object.entries(by).map(([kind, ts]) => {
+        const m = new Float32Array(ts.length * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        ts.forEach(([x, y, z, h], i) => { const r = i * 2.4, c = Mcs(r) * h, sn = Ms(r) * h; m.set([c, 0, -sn, 0, 0, h, 0, 0, sn, 0, c, 0, x, y, z, 1], i * 16); [x, y, z].forEach((v, k) => { lo[k] = Mn(lo[k], v - h); hi[k] = Mx(hi[k], v + h + 2); }); });
+        return opts.addTrees(kind, m, [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Mh(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2]);
+      });
+    }
+    // 가로등 배치(src/props/streetlights.js)에 넘길 간선 차도: 월드 좌표 [x, z] 점열. 청크 도로와 같은 모양에 lit 표시만 붙는다.
+    const W = (p, from) => { const pts = []; for (let i = from; i < p.length; i += 2) pts.push([e.tx.ox + p[i] * e.tx.sx, e.tx.oz + p[i + 1] * e.tx.sz]); return pts; };
+    // 존 JSON 에 lamps 줄이 있으면 그것만 쓴다: { path [x,z,...], w 차도 폭(없으면 차도 아닌 선), c, sp, start, count, side, tee, pool, dim }. 없으면 간선 차도 전부에 등급 기본 간격.
+    e.lit = e.docCache.lamps ? e.docCache.lamps.map(l => ({ c: l.c || 1, w: l.w || 0, pts: W(l.path, 0), lit: { sp: l.sp, start: l.start, count: l.count, side: l.side, tee: l.tee, pool: l.pool, dim: l.dim, path: !l.w } })) : [];
+    litVersion++;
     if (opts.coll && built.footprints.length && !e.cfg.b?.length) { rmFp(e.cfg.id); opts.coll.addExtra(built.footprints); }
+    // 기념물 충돌체: 존 JSON 기념물의 solids [[u0, v0, u1, v1, 높이], ...] (기념물 축 좌표 m, 높이는 지면 기준). 사람이 못 지나가는 덩어리만 적는다.
+    if (opts.coll) {
+      rmFp(e.cfg.id + '#m');
+      const fp = [];
+      for (const m of e.docCache.monuments || []) {
+        const cr = Mcs(m.ry || 0), sr = Ms(m.ry || 0), W2 = (u, v) => [e.tx.ox + (m.x - u * cr + v * sr) * e.tx.sx, e.tx.oz + (m.z + u * sr + v * cr) * e.tx.sz];
+        for (const [u0, v0, u1, v1, h] of m.solids || []) {
+          const c = [W2(u0, v0), W2(u1, v0), W2(u1, v1), W2(u0, v1)], xs = c.map(q => q[0]), zs = c.map(q => q[1]);
+          fp.push({ pts: new Float32Array(c.flat()), x0: Mn(...xs), z0: Mn(...zs), x1: Mx(...xs), z1: Mx(...zs), top: heightAt((xs[0] + xs[2]) / 2, (zs[0] + zs[2]) / 2) + h, name: m.name || '', _zoneId: e.cfg.id + '#m' });
+        }
+      }
+      if (fp.length) opts.coll.addExtra(fp);
+    }
     e.active = true; e.loaded = 1; onStatus?.(e.cfg, 1, 1);
   };
 
@@ -427,9 +506,10 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
   }
 
   const unloadZone = e => {
-    if (e.procBuilt) { procRoot.remove(e.procBuilt.node); e.procBuilt.dispose(); e.procBuilt = null; }
+    if (e.procBuilt) { procRoot.remove(e.procBuilt.node); e.procBuilt.dispose(); e.procBuilt = null; e.lit = null; litVersion++; e.treeFree?.forEach(f => f()); e.treeFree = null; }
     if (e.root.children.length) { disposeObject3D(e.root); e.root.clear(); }
     if (!e.cfg.b?.length) rmFp(e.cfg.id);
+    rmFp(e.cfg.id + '#m');
     e.active = e.started = false; e.loaded = 0;
   };
   const setCutaway = on => {
@@ -454,6 +534,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
 
   return {
     entries, ready: readyPromise, sharedAssets: getSharedCampusAssets, activeAt, setCutaway,
+    litRoads: () => entries.flatMap(e => e.lit || []), get litVersion() { return litVersion; },
     heightAt(wx, wz) {
       const b = getDemB();
       if (b && wx > b.x0 + 120 && wx < b.x1 - 120 && wz > b.z0 + 120 && wz < b.z1 - 120) return null;

@@ -237,6 +237,7 @@ const loadPbr = (rel, srgb, ry = 1) => new Promise(res => {
 const _px = { uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: { value: 0 }, uSnow: { value: 0 } };
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
 export const setParallaxNight = v => { _px.uNight.value = cl01(v); };
+export const nightUniform = _px.uNight; // 0(낮)~1(밤). 밤에만 켜지는 소품이 같은 값을 읽는다.
 export const setWeatherPbr = (w, s) => { _px.uWet.value = cl01(w); _px.uSnow.value = cl01(s); };
 export function setStreamerShaders(d) { SH = d; }
 if (!import.meta.env?.PROD) {
@@ -1117,6 +1118,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       communityData ||= { version: 1, places: [], buildings: [], signs: [], contributors: [] };
       const idx = (communityData.places ||= []).findIndex(x => x.id === p.id);
       if (idx >= 0) communityData.places[idx] = p; else communityData.places.unshift(p);
+    },
+    // 청크 밖(캠퍼스 존 등)에서 청크 가로수와 같은 나무를 세운다. kind: 'pine' | 'zelk' | 'gink', mats: 인스턴스 행렬(16 × n, 배율 = 나무 높이 m),
+    // bs: 경계 구 [x, y, z, r]. 반환: 해제 함수. 청크 나무와 같은 풀,재질을 쓰므로 Draw Call 이 늘지 않는다.
+    addTrees(kind, mats, bs) {
+      const it = assemble({ lod: 'mid', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs }); // tx 홀짝이 은행/느티를 고른다
+      let st; do st = it.next(); while (!st.done); // assemble 은 프레임 예산용 제너레이터다. 나무 몇 그루라 한 번에 끝까지 돌린다.
+      const g = st.value;
+      root.add(g);
+      return () => { shellFree(g); root.remove(g); g.traverse(o => o.isInstancedMesh && o.dispose()); };
     },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
     setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },

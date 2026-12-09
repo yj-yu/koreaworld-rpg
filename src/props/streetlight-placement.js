@@ -20,9 +20,9 @@ function hasSidewalkAt(px, pz, runs) {
   });
 }
 
-function fixtureBlocked(x, z, rx, rz, isBlocked) {
+function fixtureBlocked(x, z, rx, rz, isBlocked, lit) {
   const reach = ARM + HEAD_HALF_WIDTH, steps = Mceil(reach / 0.5);
-  for (let i = 0; i <= steps; i++) { const d = reach * i / steps; if (isBlocked(x + rx * d, z + rz * d)) return true; }
+  for (let i = 0; i <= steps; i++) { const d = reach * i / steps; if (isBlocked(x + rx * d, z + rz * d, undefined, lit)) return true; }
   return false;
 }
 
@@ -35,8 +35,8 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
   grid.clear();
   let bucketCount = 0, segmentCount = 0, lampCount = 0;
   const reach = R + 60;
-  for (const { c, w, pts } of roads) {
-    if (c > 7) continue;
+  for (const { c, w, pts, lit } of roads) {
+    if (c > 7 || lit?.path) continue; // path: 차도가 아니라 가로등 줄만 나타내는 선
     const margin = w / 2 + CROSS;
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
@@ -65,25 +65,28 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
     return true;
   };
   const crowded = (x, z) => { for (let i = 0; i < lampCount; i++) if ((fixtures[i].x - x) ** 2 + (fixtures[i].z - z) ** 2 < GAP * GAP) return true; return false; };
-  for (const { c, w, pts, bridge, sidewalkRuns } of roads) {
+  // lit: 캠퍼스 존이 내준 가로등 줄(zones.litRoads). 청크 보도 정보가 없으므로 보도 검사를 건너뛰고, 연석이 없어 지면에 바로 세운다.
+  //   { sp 간격, start 첫 등까지 거리, count 자리 수, side 한쪽만(+1 진행 방향 왼쪽, -1 오른쪽), tee 양쪽으로 비추는 T 자형, pool 바닥 빛 범위 배율, dim 바닥 빛 세기 배율 } 는 모두 선택. 없으면 도로 등급 기본값.
+  for (const { c, w, pts, bridge, sidewalkRuns, lit } of roads) {
     if (bridge || (c !== 1 && c !== 2)) continue;
-    const sp = SPACING[c], off = w / 2 + CURB;
-    let s = 0, next = sp / 2;
+    const sp = lit?.sp ?? SPACING[c], off = w / 2 + CURB;
+    let s = 0, next = lit?.start ?? sp / 2, left = lit?.count ?? Infinity;
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Mhypot(bx - ax, bz - az);
       if (L < 1e-3) continue;
       const tx = (bx - ax) / L, tz = (bz - az) / L;
-      for (; next <= s + L; next += sp) {
+      for (; next <= s + L && left > 0; next += sp) {
+        left--;
         const px = ax + tx * (next - s), pz = az + tz * (next - s);
         if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
-        if ((requireSidewalk || sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
-        const firstSide = c === 1 || (Mround(next / sp) & 1) ? 1 : -1;
-        for (let si = 0; si < (c === 1 ? 2 : 1); si++) {
+        if (!lit && (requireSidewalk || sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
+        const firstSide = lit?.side || (c === 1 || (Mround(next / sp) & 1) ? 1 : -1);
+        for (let si = 0; si < (c === 1 && !lit?.side ? 2 : 1); si++) {
           const side = si === 0 ? firstSide : -firstSide, rx = tz * side, rz = -tx * side;
           const x = px - rx * off, z = pz - rz * off;
-          if (!clear(x, z, tx, tz) || coverAt(x, z) === 3 || crowded(x, z) || fixtureBlocked(x, z, rx, rz, isBlocked)) continue;
+          if (!clear(x, z, tx, tz) || coverAt(x, z) === 3 || crowded(x, z) || fixtureBlocked(x, z, rx, rz, isBlocked, lit)) continue;
           const lamp = fixtures[lampCount] ?? (fixtures[lampCount] = {});
-          lamp.x = x; lamp.z = z; lamp.c = c; lamp.y = heightAt(x, z) + (c === 1 ? 0.44 : 0.42);
+          lamp.x = x; lamp.z = z; lamp.c = c; lamp.tee = !!lit?.tee; lamp.pool = lit?.pool; lamp.dim = lit?.dim; lamp.y = heightAt(x, z) + (lit ? 0.12 : c === 1 ? 0.44 : 0.42);
           lamp.yaw = Matan2(-rz, rx); lamp.hx = x + rx * ARM; lamp.hz = z + rz * ARM;
           lamps[lampCount++] = lamp;
           if (lampCount >= maxCount) { lamps.length = lampCount; return lamps; }
