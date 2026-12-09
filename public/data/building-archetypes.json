@@ -56,11 +56,11 @@
   },
   "safetyAudit": {
     "checked": 351339,
-    "excluded": 125525,
+    "excluded": 125524,
     "shrunk": 0,
-    "accepted": 225814,
+    "accepted": 225815,
     "excludedByReason": {
-      "road": 94917,
+      "road": 94916,
       "landmark": 1,
       "building": 30607
     }
@@ -379,9 +379,9 @@
     }
   ],
   "proposalCoverage": {
-    "residual": 432231,
-    "clustered": 432231,
-    "estimatedAdditional": 218453,
+    "residual": 432230,
+    "clustered": 432230,
+    "estimatedAdditional": 218452,
     "additionalPercentagePoints": 33.2,
     "residualPercent": 50.54,
     "projectedCount": 444267,
@@ -397,13 +397,13 @@
     "districts": {
       "관악구": {
         "total": 34934,
-        "active": 13896,
-        "estimatedAdditional": 12400,
-        "residual": 21038,
+        "active": 13897,
+        "estimatedAdditional": 12399,
+        "residual": 21037,
         "activePercent": 39.78,
-        "additionalPercentagePoints": 35.5,
+        "additionalPercentagePoints": 35.49,
         "projectedPercent": 75.27,
-        "activatedAdditional": 12400
+        "activatedAdditional": 12399
       },
       "강남구": {
         "total": 28058,
@@ -648,8 +648,8 @@
     }
   },
   "activation": {
-    "additional": 218453,
-    "shrunk": 125894,
+    "additional": 218452,
+    "shrunk": 125893,
     "additionalPercentagePoints": 33.2,
     "combined": 457689,
     "combinedPercent": 69.55
@@ -3929,7 +3929,7 @@
         0.51633,
         -0.580054
       ],
-      "count": 89701,
+      "count": 89700,
       "stats": {
         "w": {
           "p10": 7.332,
@@ -4056,8 +4056,8 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 63015,
-      "estimatedAdditional": 63015,
+      "activatedAdditional": 63014,
+      "estimatedAdditional": 63014,
       "estimatedAdditionalPercentOfAll": 9.58,
       "estimatedAdditionalPercentOfResidual": 14.58
     },
