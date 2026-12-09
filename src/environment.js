@@ -40,6 +40,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     su.sunPosition.value.copy(sunDir);
     if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.theta));
     esu.sunPosition.value.copy(su.sunPosition.value);
+    if (su.cloudCoverage) esu.cloudCoverage.value = su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
     for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) esu[k].value = su[k].value = v;
     skyglow.value = +(p.nightFactor === 1);
     hAmt.value = g[9] || 0;

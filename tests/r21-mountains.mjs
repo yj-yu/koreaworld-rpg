@@ -214,8 +214,9 @@ function segDist(px, pz, ax, az, bx, bz) {
   assert.equal(decks.mesh.visible, false, 'hidden on lowspec (0 DC)');
   assert.equal(decks.count, 0, 'count=0 when lowspec');
 
-  // Far away in flat west Seoul -> hidden (0 DC!)
+  // Far away in flat west Seoul -> hidden after initial warm render (0 DC!)
   low = false;
+  decks.mesh.onBeforeRender?.();
   decks.update(0.1, { x: -16000, z: 1000 }, 'noon');
   assert.equal(decks.mesh.visible, false, 'hidden far from mountains (0 DC)');
 

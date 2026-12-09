@@ -618,7 +618,7 @@ function ground(x, z) {
 }
 const compoundReasons = {
   fillOrInvalid: fills + invalid, protectedOrTall: 0, tiny: 0, steep: 0,
-  lShape: 0, uShape: 0, otherConcave: 0, safety: 0, other: 0,
+  nonResidential: 0, lShape: 0, uShape: 0, otherConcave: 0, safety: 0, other: 0,
 };
 const compoundSafety = { road: 0, landmark: 0, building: 0 };
 const compoundRetries = [];
@@ -654,6 +654,8 @@ for (const group of groups) for (const row of group.rows) {
   }
   const instance = fitCompound(row);
   if (!instance) { compoundReasons.otherConcave++; continue; }
+  // [ARCH-QA2] 복합형 모델·팔레트는 저층 주거(k=2)용 — 상가·업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
+  if (group.kind !== 2) { compoundReasons.nonResidential++; continue; }
   const bucket = compoundBuckets.get(instance.archId);
   compoundReasons[bucket.model.form === 'L' ? 'lShape' : 'uShape']++;
   bucket.candidates++;
@@ -888,6 +890,7 @@ ${tallArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.stats.w.p50}
 | ㄱ자 일치 | ${compoundReasons.lShape} |
 | ㄷ자 일치 | ${compoundReasons.uShape} |
 | 기타 오목 외곽 | ${compoundReasons.otherConcave} |
+| ㄱ·ㄷ자 일치 중 저층 주거 외 용도(원본 메시 유지, ARCH-QA2) | ${compoundReasons.nonResidential} |
 | 이전 안전 검사 탈락(위 분류 제외) | ${compoundReasons.safety} |
 | 기타(볼록 외곽 포함) | ${compoundReasons.other} |
 

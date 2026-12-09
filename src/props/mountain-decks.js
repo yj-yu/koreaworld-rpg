@@ -57,7 +57,9 @@ export function createMountainDecks({ scene, manifest, heightAt, streamer, isLow
     mesh = new THREE.InstancedMesh(geo, mat, sites.length);
     mesh.name = 'mountain-decks';
     mesh.count = 0;
-    mesh.visible = false;
+    mesh.visible = true;
+    mesh.frustumCulled = false;
+    mesh.onBeforeRender = () => { mesh.frustumCulled = true; delete mesh.onBeforeRender; };
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     lastC = -1;
@@ -90,7 +92,7 @@ export function createMountainDecks({ scene, manifest, heightAt, streamer, isLow
         if (n) mesh.computeBoundingSphere();
       }
       uNight.value = tod === 'night' ? 1 : tod === 'sunset' ? 0.55 : 0;
-      mesh.visible = mesh.count > 0;
+      mesh.visible = mesh.count > 0 || !mesh.frustumCulled;
     },
     dispose() {
       if (disposed) return;
