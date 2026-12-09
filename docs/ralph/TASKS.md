@@ -156,8 +156,7 @@
 - [x] (2026-12-10 00:29 herdr-lead a06-claude, fix/arch-qa6) **[ARCH-QA6]** audit/arch-vqa.md #5(a3 정면 회색 ㄷ자 프레임이 벽면 밖으로 돌출), #12(a10 최상층 창 띠가 처마와 겹침): 아키타입 모델 기하와 변형 수정. → 원인은 상업 변형 3_v2(핀,띠 돌출)와 10_v1(상단 코니스). gen-arch-variants.mjs 수정 후 상업 변형 10개 재생성, 인스턴스 재생성 불필요.
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.
-- [~] (2026-12-09 22:18 +09:00 herdr-lead s13, feat/js-diet-8) **[JS-DIET-8]** 동작과 화면을 유지하며 런타임 총 JS gzip 6 KB 이상 감축.
-
+- [x] (2026-12-09 22:18 +09:00 herdr-lead s13, feat/js-diet-8) **[JS-DIET-8]** 근접 빌더 40개를 지역별 지연 청크 7개로 묶고, 교통 기능의 지연 진입점을 공유하며, Three.js 원본 ESM으로 번들링했다. 병합 기준 `5b1a81cd` 대비 총 JS gzip 399.97 → 393.90 KB(−6.07 KB), 최대 지역 청크 5.3 KB. 정적 성능 검증과 대상 Node 테스트 33개 통과.
 
 - [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
 

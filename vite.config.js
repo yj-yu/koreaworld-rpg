@@ -53,6 +53,10 @@ function sharedChunkWorkerPlugin() {
 
 export default {
   base: './',
+  resolve: {
+    // Roll down the original ESM modules so unused Three.js exports can be removed individually.
+    alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
+  },
   plugins: [splitR2AssetsPlugin(), glslMinifyPlugin(), sharedChunkWorkerPlugin()],
   build: {
     target: 'es2022',
