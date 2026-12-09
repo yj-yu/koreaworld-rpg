@@ -3,15 +3,17 @@ import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, bounds, setStreamerShaders, KOREA_WORLD_BOUNDS, fmt, mkEl, ldJ, svJ, axes,
+  createChunkStreamer, bounds, KOREA_WORLD_BOUNDS, fmt, mkEl, svJ, axes,
 } from './streamer.js';
-import { SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrictStrict } from './districts.js';
-import { createEnvironment, setTodPresets, setSkyFrag } from './environment.js';
+import { SEOUL_DONGS, detectSeoulDistrictStrict } from './districts.js';
+import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust, capsuleGeo } from './suit.js';
-import { buildHanRiverSystem, setHanBridgeNames, setHanWaterShader, HAN_RIVER_URL, setHanRiverData, HAN_BRIDGES } from './hanriver.js';
+import { buildHanRiverSystem, HAN_BRIDGES } from './hanriver.js';
 import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
+import { getJ, loadSeoulBootData } from './seoul-boot.js';
+import { createWalking } from './walking.js';
 
 const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, atan2: Mat, PI } = Math;
 const D = document, $ = id => D.getElementById(id), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -37,23 +39,14 @@ sun.shadow.bias = -.00025; sun.shadow.normalBias = .14; scene.add(hemi, sun, sun
 
 const TEXEL = 280 / 2048, snapT = v => Mr(v / TEXEL) * TEXEL, bootT0 = performance.now();
 const step = async (m, v) => { $('lmsg').textContent = m; setP(v); await nextFrame(); };
-const getJ = (u, m = 'json') => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r[m](); });
-const R = {};
+const R = {}, boot = {};
 let manifest, streamer, coll, map, zones, env, hanRiver, worldStatic = null, UI = null, spawn;
 
 try {
   setP(.12); await nextFrame();
-  [manifest] = await Promise.all([
-    getJ(assetUrl('chunks/manifest.json')),
-    getJ(assetUrl('data/streamer-shaders.json')).then(s => { UI = s.ui; setStreamerShaders(s); setHanWaterShader(s.hanWater); setSkyFrag(s.skyFrag); }),
-    getJ(SEOUL_DONGS_URL).then(setSeoulDongs),
-    getJ(WORLD_STATIC_URL).then(j => {
-      worldStatic = j; setSeoulDistricts(j.districts); setLandmarkDemY(j.landmarkDemY);
-      setSeoulHeroLandmarks(j.heroLandmarks); setTodPresets(j.todPresets); setHanBridgeNames(j.hanBridgeNames);
-    }),
-    getJ(HAN_RIVER_URL).then(setHanRiverData),
-    getJ(SEOUL_DISTRICT_BOUNDARIES_URL).then(setSeoulDistrictBoundaries).catch(e => console.warn(e)),
-  ]);
+  manifest = await loadSeoulBootData(boot);
+  UI = boot.ui;
+  worldStatic = boot.worldStatic;
   await step(UI.st[6], .35);
   const [overviewBuf, hlodBuf] = await Promise.all([
     getJ(assetUrl(manifest.terrain.overview), 'arrayBuffer'),
@@ -86,7 +79,7 @@ try {
     renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial: terrainOverview?.mat,
     landmarks: { setTod: p => R.landmarks?.setTod?.(p), setCutaway: on => R.landmarks?.setCutaway?.(on) }, onToast: toast,
   });
-} catch (e) { $('lmsg').textContent = (UI?.st[8] || '') + e.message; console.error(e); throw e; }
+} catch (e) { $('lmsg').textContent = (boot.ui?.st[8] || '') + e.message; console.error(e); throw e; }
 
 const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
 const B = bounds(), WB = KOREA_WORLD_BOUNDS, inCore = (x, z) => x >= B.x0 + 1500 && x <= B.x1 - 1500 && z >= B.z0 + 1500 && z <= B.z1 - 1500;
@@ -117,7 +110,7 @@ function setSkinMode(mode, silent = false) {
   if (!silent) toast(T[+(person !== skins.suit)]);
   return person === skins.suit ? 'suit' : 'avatar';
 }
-const swapSkin = () => svS(LSK[6], setSkinMode(person === skins.suit ? 'avatar' : 'suit'));
+const swapSkin = () => svJ(LSK[6], setSkinMode(person === skins.suit ? 'avatar' : 'suit'));
 
 const st = {
   mode: 'walk', pos: V3(spawn.x + 18, 0, spawn.z + 6), vy: 0, yaw: PI, onGround: true,
@@ -128,7 +121,7 @@ const st = {
 const P = st.pos, C = st.car;
 P.y = heightAt(P.x, P.z); C.pos.y = heightAt(C.pos.x, C.pos.z);
 
-const keys = new Set(); let streetProps = [], univOnline, npcP = null, coyoteT = 0;
+const keys = new Set(); let streetProps = [], univOnline, npcP = null;
 const qP = new URLSearchParams(location.search), isLow = () => qP.get('lowspec') === '1' || !!R.mobile?.lowSpecActive;
 const noop = () => {}, noF = () => false, noN = () => null, once = fn => { let p; return () => (p ||= fn()); };
 const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
@@ -169,6 +162,9 @@ const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
 avatar = _av; zones = _zn;
+const walking = createWalking({ coll, st, fleet, env, keys, heightAt, surfaceAt, T, LSK, velVec,
+  clampW, getPerson: () => person, toLL, toast, onVista: () => { vistaT = 6; } });
+const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
@@ -204,7 +200,7 @@ addEventListener('keydown', e => {
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); openSearch(); return; }
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
-  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
+  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
   keyActions[e.code]?.(e);
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -300,91 +296,6 @@ map.onPick = (x, z) => { safeTeleport(x, z); };
   }
   mkEl('div', { className: 'h', textContent: T[26] }, J);
   for (const [label, lat, lon] of UI.krJ) { const [x, z] = toXZ(lat, lon); mkB(label, () => safeTeleport(x, z, label, lat, lon)); }
-}
-
-let roofStamps = null, hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0, nightStamps = null, roofRecs = null, roofTitles = null;
-const stores = {}, ldS = (k, arr) => { const v = ldJ(k); return (arr ? Array.isArray(v) : v && typeof v === 'object' && !Array.isArray(v)) ? v : (arr ? [] : {}); };
-const svS = svJ, ldHB = () => +ldJ(LSK[1], 0) || 0;
-
-function recordRoofLanding(roof, terrain) {
-  const b = coll.lastRoof; if (b?.ledge) return;
-  if (!(hopN && b && hopB && (b.bx ?? b.x0) === (hopB.bx ?? hopB.x0) && (b.bz ?? b.z0) === (hopB.bz ?? hopB.z0))) {
-    if (hopY > roof) hopDrop += hopY - roof;
-    hopY = roof; hopB = b;
-    if (++hopN >= 2) {
-      hopBest ??= ldHB(); const rec = hopN > hopBest;
-      if (rec) { hopBest = hopN; svS(LSK[1], String(hopN)); }
-      toast(fmt(T[12], { n: hopN, d: Mr(hopDrop) }) + (rec ? (hopN >= 3 ? T[13] : '') : fmt(T[14], { b: hopBest })));
-    }
-  }
-  const rel = roof - terrain;
-  if (rel >= 8) {
-    const gu = detectSeoulDistrictStrict(...toLL(P.x, P.z))?.name;
-    if (gu) {
-      roofStamps ??= ldS(LSK[0]); const { x, z } = P;
-      (roofRecs ||= fetch('data/roof-records.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))).then(rec => {
-        const r = rec[gu]; if (!r || Ma(rel - r[0]) > 3 || Mh(x - r[1], z - r[2]) > 40) return;
-        const got = (roofTitles ??= ldS(LSK[4])); if (got[gu]) return;
-        got[gu] = 1; svS(LSK[4], got); toast(fmt(T[11], { g: gu, h: Mr(r[0]), c: Object.keys(got).length })); vistaT = 6;
-      });
-      const prev = roofStamps[gu] || 0, h = Mr(rel);
-      if (h > prev) { roofStamps[gu] = h; svS(LSK[0], roofStamps); toast(fmt(T[prev ? 15 : 16], { g: gu, p: prev, h, c: Object.keys(roofStamps).length })); }
-    }
-  }
-  if (b?.tank || b?.gw) {
-    const g = b.gw, K = LSK[g ? 5 : 2], a = (stores[K] ||= ldS(K, 1)), k = Mr(b.x0) + ',' + Mr(b.z0);
-    if (!a.includes(k)) { a.push(k); if (a.length > 500) a.shift(); svS(K, a); toast(fmt(T[a.length % 10 ? 19 : 20], { s: T[g ? 17 : 18], n: a.length })); }
-  }
-  if (env.tod === 'night' && b?.win) {
-    let top = 1; for (const l of coll.byChunk.values()) for (const e of l) if (e.win > b.win) { top = 0; break; }
-    if (top) {
-      const got = (nightStamps ||= ldS(LSK[3], 1)), k = Mr(b.x0) + ',' + Mr(b.z0);
-      if (!got.includes(k)) { got.push(k); svS(LSK[3], got); toast(fmt(T[21], { w: b.win, c: got.length })); }
-    }
-  }
-}
-
-const getRoofProgress = () => ({ roofs: (roofStamps ??= ldS(LSK[0])), titles: (roofTitles ??= ldS(LSK[4])), hopBest: (hopBest ??= ldHB()), tankN: (stores[LSK[2]] ||= ldS(LSK[2], 1)).length });
-
-function updateWalk(dt) {
-  if (fleet.paraOpen) {
-    const y0 = P.y;
-    if (fleet.updateParachuteMotion(person, keys, dt, velVec)) {
-      const roof = coll.roofAt(P.x, P.z, y0), road = coll.roadAt ? coll.roadAt(P.x, P.z, y0 + .6) : -Infinity, top = Mx(roof, road);
-      if (top > -Infinity && P.y <= top) {
-        P.y = top; st.vy = 0; st.onGround = true; fleet.stowParachute(true); person.position.copy(P);
-        if (top === roof) recordRoofLanding(roof, heightAt(P.x, P.z));
-      } else if (!fleet.paraOpen) { hopN = hopDrop = 0; hopY = NaN; }
-      return;
-    }
-  }
-  const [fwd, side, run] = axes(keys), sp = run ? 9 : 4.2, mv = fwd || side;
-  velVec.set(0, 0, 0);
-  if (mv) {
-    const a = st.camYaw + PI - Mat(side, fwd), tx = Ms(a), tz = Mc(a), d = a - st.yaw;
-    P.x += tx * sp * dt; P.z += tz * sp * dt; velVec.set(tx * sp, 0, tz * sp);
-    st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * 12); st.walkPhase += dt * sp * 1.7;
-  } else st.walkPhase *= .85;
-  coll.push(P, .35, P.y + .5);
-  const terrain = heightAt(P.x, P.z), road = coll.roadAt ? coll.roadAt(P.x, P.z, P.y + .85) : -Infinity;
-  const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2)), roof = P.y > terrain + 1 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
-  const g = Mx(roof, deck), wasAir = !st.onGround;
-  coyoteT = st.onGround ? .12 : Mx(0, coyoteT - dt);
-  if (keys.has('Space') && (st.onGround || coyoteT > 0)) {
-    st.vy = g === roof && (coll.lastRoof?.tank || coll.lastRoof?.gw) ? 10 : coll.roofAt(P.x, P.z, P.y + 3.6) > P.y + .5 && coll.lastRoof.ledge ? 12 : 7;
-    st.onGround = false; coyoteT = 0;
-  }
-  const pY = P.y; st.vy -= 20 * dt; P.y += st.vy * dt;
-  if (st.vy > 0 && coll.roadCeilAt) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
-  if (P.y <= g) {
-    P.y = g; st.vy = 0; st.onGround = true; coyoteT = .12;
-    if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain);
-    if (g !== roof) { hopN = hopDrop = 0; hopY = NaN; }
-  } else if (st.onGround && st.vy <= 0 && P.y > g + .3) st.onGround = false;
-  clampW(P); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
-  const u = person.userData, s = Ms(st.walkPhase) * (mv ? (run ? .9 : .6) : 0);
-  setThrust(person, st.onGround ? 0 : .25, performance.now() / 1e3);
-  u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0;
 }
 
 function updateFly(dt) {
