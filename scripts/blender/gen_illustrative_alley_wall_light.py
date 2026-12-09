@@ -45,6 +45,13 @@ def chamfered_shell(profiles):
     return mesh
 
 
+def recess_profile(half_width, bottom, top, bevel, center_depth):
+    """Give all recessed parts the same downward-facing plane slope."""
+    depth_slope = 0.5  # 26.6 degrees below horizontal for the face normal.
+    return (half_width, bottom, top, bevel,
+            center_depth + depth_slope * bottom, center_depth + depth_slope * top)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -63,19 +70,20 @@ def main():
         (0.140, -0.075, 0.075, 0.013, 0.083, 0.123),
         (0.135, -0.070, 0.066, 0.011, 0.094, 0.135),
         (0.116, -0.053, 0.043, 0.010, 0.094, 0.135),
-        (0.109, -0.049, 0.037, 0.009, 0.073, 0.073),
+        recess_profile(0.109, -0.049, 0.037, 0.009, 0.0875),
     ])
     add_part(mesh, colors, body, (0.34, 0.39, 0.40))
 
+    # Seat each rear face into its support so only the exposed seal and lens read.
     gasket = chamfered_shell([
-        (0.107, -0.047, 0.035, 0.009, 0.072, 0.072),
-        (0.105, -0.045, 0.033, 0.008, 0.076, 0.076),
+        recess_profile(0.107, -0.047, 0.035, 0.009, 0.087),
+        recess_profile(0.105, -0.045, 0.033, 0.008, 0.093),
     ])
     add_part(mesh, colors, gasket, (0.16, 0.17, 0.17))
 
     lens = chamfered_shell([
-        (0.100, -0.041, 0.029, 0.009, 0.075, 0.075),
-        (0.096, -0.037, 0.025, 0.007, 0.080, 0.080),
+        recess_profile(0.100, -0.041, 0.029, 0.009, 0.092),
+        recess_profile(0.096, -0.037, 0.025, 0.007, 0.097),
     ])
     add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
 
