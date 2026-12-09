@@ -91,11 +91,12 @@ def main():
         recess_profile(0.107, -0.047, 0.035, 0.009, 0.087),
         recess_profile(0.105, -0.045, 0.033, 0.008, 0.093),
     ])
-    add_part(mesh, colors, gasket, (0.16, 0.17, 0.17))
+    add_part(mesh, colors, gasket, (0.095, 0.105, 0.10))
 
+    # Inset the lens 4 mm on each edge to expose a continuous dark seal.
     lens = chamfered_shell([
-        recess_profile(0.100, -0.041, 0.029, 0.009, 0.092),
-        recess_profile(0.096, -0.037, 0.025, 0.007, 0.097),
+        recess_profile(0.096, -0.037, 0.025, 0.009, 0.092),
+        recess_profile(0.092, -0.033, 0.021, 0.007, 0.097),
     ], lens_rise=0.008)
     add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
 

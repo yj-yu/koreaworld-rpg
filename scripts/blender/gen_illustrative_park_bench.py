@@ -57,6 +57,14 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
     bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
     add_part(mesh, colors, head, FASTENER)
 
+    # Align the rear cap nut with the front head. The post's rear face
+    # is about 49 mm behind the slat center along this axis.
+    rear_center = Vector(slat_center) + rotation @ Vector((x, 0.0515, 0))
+    rear_orientation = rotation @ Matrix.Rotation(-math.pi / 2, 3, 'X')
+    nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
+                   rot=rear_orientation, cap_bot=False)
+    add_part(mesh, colors, nut, ANCHOR_HEAD)
+
 
 def main():
     clear_scene()

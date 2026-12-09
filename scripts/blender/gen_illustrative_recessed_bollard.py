@@ -25,6 +25,7 @@ BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 UPPER_BAND_SHOULDER = 0.724
 SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
+CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
 
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
@@ -64,10 +65,10 @@ PROFILE = (
     (0.850, 0.045, SLEEVE),
     # An illustrative molding groove catches light inside the crown edge.
     # Keep it shallow with sloped sides and a flat center.
-    (0.850, 0.038, SLEEVE),
+    (0.850, CROWN_GROOVE_LIP_RADII[0], SLEEVE),
     (0.848, 0.036, SLEEVE),
     (0.848, 0.034, SLEEVE),
-    (0.850, 0.032, SLEEVE),
+    (0.850, CROWN_GROOVE_LIP_RADII[1], SLEEVE),
     (0.850, 0.030, SLEEVE),
 )
 
@@ -104,8 +105,14 @@ def main():
 
     # Keep the molded seams crisp without breaking the socket shoulder highlight.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
-    for (height, _, _), ring in zip(PROFILE, rings):
-        if not 0.0 <= height <= UPPER_BAND_SHOULDER or height in SOCKET_SHOULDER_HEIGHTS:
+    for (height, radius, _), ring in zip(PROFILE, rings):
+        sleeve_seam = (
+            0.0 <= height <= UPPER_BAND_SHOULDER
+            and height not in SOCKET_SHOULDER_HEIGHTS
+        )
+        # Stop the groove wall normals from spilling onto the flat crown.
+        groove_lip = radius in CROWN_GROOVE_LIP_RADII
+        if not (sleeve_seam or groove_lip):
             continue
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
