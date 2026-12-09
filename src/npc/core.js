@@ -22,7 +22,6 @@ export const HONORIFIC_REGISTERS = {};
 export const getNpcTemplates = () => T;
 export const npcRe = (k, s) => R[k]?.test(s);
 export const spkTp = t => T?.soc?.tm?.[t] || t || '';
-export const pfOf = (n, i) => n?.[T.pf[i]] || '';
 const todKoOf = h => T.tk[h < 10 ? 0 : h < 14 ? 1 : h < 18 ? 2 : 3];
 const isRainW = w => npcRe('rw', w || '');
 const distOf = n => n?.districtShort || String(n?.district || T.pr.d.dist).replace(/^서울-/, '');
@@ -31,7 +30,7 @@ const distAg = (a, b) => (fin(a.x) && fin(b.x) ? hy(a.x - b.x, a.z - b.z) : dist
 
 export function setNpcTemplates(tpl) {
   if (!tpl) return;
-  T = tpl; Object.assign(HONORIFIC_REGISTERS, tpl.reg); R = {};
+  T = tpl; Object.assign(HONORIFIC_REGISTERS, tpl.reg); R = { npk: (tpl.npk || []).map(([p, l]) => [new RegExp(p), l]) };
   for (const [k, v] of Object.entries(tpl.re || {}))
     R[k] = k === 'inj' ? v.map(([p, f]) => new RegExp(p, f)) : new RegExp(v[0], v[1]);
 }
@@ -73,9 +72,10 @@ export function stepTowardWgs84(a1, o1, a2, o2, m) {
 export const isInsideSeoulBounds = (lat, lon) =>
   fin(lat) && fin(lon) && lat >= SEOUL_WGS84_BOUNDS.minLat && lat <= SEOUL_WGS84_BOUNDS.maxLat && lon >= SEOUL_WGS84_BOUNDS.minLon && lon <= SEOUL_WGS84_BOUNDS.maxLon;
 
+const lc = s => String(s || '').toLowerCase();
 export function selectHonorificRegister(npc, inter = {}, ctx = {}) {
   const na = num(npc?.age, 35), oa = num(inter?.age, 35), ad = oa - na, f = cl01(num(inter?.familiarity, 0.15));
-  const rel = String(inter?.relation || '').toLowerCase(), set = String(ctx?.setting || '').toLowerCase(), fs = npcRe('fp', set), wk = set === 'work';
+  const rel = lc(inter?.relation), set = lc(ctx?.setting), fs = npcRe('fp', set), wk = set === 'work';
   const lvl = npcRe('el', set + rel) || (oa >= 65 && ad >= 20 && !(na >= 65 && f >= 0.8)) || (oa >= 70 && na < 55 && f < 0.75) ? 'L3'
     : fs || npcRe('sc', rel) || (wk && (ad >= 5 || f < 0.5)) || (ad >= 15 && f < 0.6) || (npcRe('fr', `${inter?.occupation || ''} ${inter?.role || ''}`) && f < 0.45 && ad >= 0) ? 'L2'
       : !fs && !wk && ((rel[0] === 'f' && ab(ad) <= 4) || (f >= 0.75 && ad <= 3) || (f >= 0.6 && ad <= -12) || (rel.startsWith('sub') && f >= 0.7 && ad <= -5)) ? 'L0' : 'L1';
@@ -101,7 +101,7 @@ export function evaluateHonorificCompliance(utt, exp) {
 
 export function tokenizeKoreanText(s) {
   const t = new Set();
-  for (const w of String(s || '').toLowerCase().match(R.tk) || []) {
+  for (const w of lc(s).match(R.tk) || []) {
     t.add(w);
     if (w[0] >= '가') for (let i = 0; i < w.length - 1; i++) t.add(w.slice(i, i + 2));
   }
@@ -197,26 +197,24 @@ export class NemotronBridge {
     const t0 = fb => {
       const D = T.pr.d, dist = distOf(npc), mt = m[0]?.memory?.text || m[0]?.text || '', evT = w.event?.type, [, , RS, NF] = T.soc.we;
       const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : npcRe('qr', sa.text) ? 6 : npcRe('ql', sa.text) ? 7 : npcRe('fs', mt) || evT === 'festival' ? 2 : 3;
-      const arr = T.t0[h.level][bi] || T.t0[h.level][3], cut = (s, n) => (s || '').split(/[.!?…。\n,]/)[0].trim().slice(0, n);
+      const arr = T.t0[h.level][bi] || T.t0[h.level][3];
       return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((rng ? rng() : 0.37) * arr.length)], [
         dist, npc?.occupation && npc.occupation !== '무직' ? npc.occupation : D.resident,
         w.nearbyLandmark || w.placeLabel || npc?.anchors?.shelter?.label || dist,
-        cut(pfOf(npc, 3) || D.hobby, 28), spkTp(w.event?.name || T.pr.f), todKoOf(num(w.todHour, 12)),
-        cut(pfOf(npc, 2), 24), npc?.anchors?.home?.label || dist,
+        npkTrait(npc)[0], spkTp(w.event?.name || T.pr.f), todKoOf(num(w.todHour, 12)),
+        npc?.anchors?.leisure?.label || w.placeLabel || dist, npc?.anchors?.home?.label || dist,
       ]));
     };
     const k = this._k(), [M, CT, AJ, AU, BR] = T.cfg.h;
     if (this.tier === 'tier0') return t0(false);
     if (!ff || !ep || (this.tier === 'tier2' && !k)) return t0(true);
     const body = { model: md, ...T.cfg.p, messages: [mkO(25, ['system', buildNemotronSystemPrompt(npc, w, h, m)]), mkO(25, ['user', fmtTpl(T.cfg.ut, [sa.text])])] };
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6e3);
     try {
-      const r = await ff(ep.replace(/\/+$/, '') + T.cfg.ep, { method: M, headers: { [CT]: AJ, ...(k && { [AU]: BR + k }) }, body: JSON.stringify(body), signal: ac.signal });
+      const r = await ff(ep.replace(/\/+$/, '') + T.cfg.ep, { method: M, headers: { [CT]: AJ, ...(k && { [AU]: BR + k }) }, body: JSON.stringify(body), signal: AbortSignal.timeout(6e3) });
       const txt = r?.ok ? sanitizeUntrustedText((await r.json())?.choices?.[0]?.message?.content || '', 320).text : '';
       if (!txt) throw Error();
       return mk(this.tier, md, false, txt);
     } catch { return t0(true); }
-    finally { clearTimeout(tm); }
   }
 }
 
@@ -231,6 +229,12 @@ const pK = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`), hasT = (m, u, t) => !!
 const topT = (m, u) => [...(m.get(u) || [])].pop() || null;
 const occCat = n => { const o = n?.occupation || '', a = num(n?.age, 35); return npcRe('oo', o) ? 0 : npcRe('p1', o) || a <= 24 ? 1 : npcRe('p2', o) ? 2 : a >= 60 || npcRe('fo', o) ? 3 : 0; };
 const pText = n => T.pf.map(k => n?.[k] || '').join(' ');
+export const npkTrait = n => {
+  if (isKid(n)) return [T.ch.hobby];
+  const s = pText(n), o = [];
+  for (const [r, l] of R.npk || []) if (r.test(s) && o.push(l) > 1) break;
+  return o.length ? o : [T.pr.d.hobby];
+};
 const todReg = h => T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2] || 'default';
 const addM = (m, k, v, ts, imp, la, lo, tg) => addMem(m, fmtTpl(T.soc.mm[k], v), ts, imp, la, lo, tg);
 

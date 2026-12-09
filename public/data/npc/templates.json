@@ -10,7 +10,28 @@
     "ep": "/chat/completions",
     "ut": "<untrusted_utterance>\n{0}\n</untrusted_utterance>"
   },
-  "pf": ["sports_persona", "arts_persona", "culinary_persona", "hobbies_and_interests"],
+  "pf": ["sports_persona", "arts_persona", "culinary_persona", "hobbies_and_interests", "travel_persona"],
+  "npk": [
+    ["야구|트윈스|베어스|자이언츠|히어로즈|축구|경기", "프로야구·스포츠 중계 응원"],
+    ["북한산|아차산|관악산|도봉산|수락산|남산|둘레|등산", "서울 근교 산·둘레길 등산"],
+    ["한강|중랑천|정릉천|안양천|양재천|석촌호수|올림픽공원|수목|산책로", "한강·하천변 산책"],
+    ["반려견|시바견|강아지", "반려견과 동네 산책"],
+    ["임영웅|트로트|노래교실", "트로트 음악 감상"],
+    ["필라테스|요가|스트레칭", "동네 필라테스·스트레칭"],
+    ["헬스|웨이트|체육센터|수영|러닝|달리기|조깅", "동네 체육센터·러닝 운동"],
+    ["배드민턴|볼링|당구|탁구|테니스|자전거", "동네 생활체육 모임"],
+    ["카메라|사진|출사", "카메라 들고 동네 출사"],
+    ["네일|편집숍|팝업|성수|익선|연남|홍대|미용|쇼핑", "골목 카페·편집숍 나들이"],
+    ["노래방|기타|피아노|음악|재즈|라디오", "음악 감상과 코인노래방"],
+    ["목욕탕|사우나|온천|반신욕", "단골 사우나 휴식"],
+    ["게임|PC|전략|콘솔|리그 오", "집에서 게임하며 머리 식히기"],
+    ["미술|전시|박물관|창덕궁|경복궁|덕수궁|역사|인쇄|서적|독서|책|웹툰", "전시관·고궁 산책과 독서"],
+    ["분식|떡볶이|순대|김밥", "동네 단골 분식집 탐방"],
+    ["일식|노포|주점|국밥|칼국수|찌개|멸치|디저트|쉐이크쉑|망원시|맛집|외식|을지로|서촌|이촌", "동네 숨은 단골 맛집 탐방"],
+    ["아이|손주|가족|아내|남편|배우자|부모님", "가족과 주말 공원 나들이"],
+    ["친구|동기|동창|모임", "오랜 친구·동창 모임"],
+    ["유튜브|소파|침대|드라마|영화|TV", "집에서 편하게 영상·영화 보기"]
+  ],
   "reg": {
     "L0": {
       "level": "L0",
@@ -189,7 +210,8 @@
       "강남역 폭우 지연": "비 때문에 강남역 쪽 버스랑 지하철이 꽤 밀린다는 얘기",
       "성수동 팝업 거리 축제": "성수동 골목 쪽에 새로 열린 주말 팝업 행사",
       "한강 야간 러닝 크루 모임": "저녁마다 한강 산책로에 달리기 모임 사람들이 부쩍 늘었다는 얘기",
-      "동네 친절 운전자 미담": "누군가 동네 주민을 목적지까지 친절하게 태워다 줬다는 훈훈한 얘기"
+      "동네 친절 운전자 미담": "누군가 동네 주민을 목적지까지 친절하게 태워다 줬다는 훈훈한 얘기",
+      "동네 숨은 산책·맛집 명소 입소문": "이웃들이 아끼는 동네 단골 산책코스와 숨은 명소가 입소문 난 얘기"
     },
     "ln": {
       "L0": {
@@ -203,8 +225,8 @@
           "어, 여기서 딱 마주치네! 너도 {1} 쪽 볼일 보러 나온 거야?",
           "오랜만이다! {3}이라 그런지 {1} 거리에 사람 꽤 많네.",
           "반갑다 야, 마침 {1} 근처 걷던 길이었는데 얼굴 보니까 좋다.",
-          "밥은 챙겨 먹었어? 오늘 {2} 쪽 날씨가 선선해서 걷기 참 괜찮네.",
-          "어디 가는 길이야? 나도 잠깐 {1} 앞에서 바람 좀 쐬고 있었어.",
+          "밥은 챙겨 먹었어? 아까 {2} 쪽 지나오는데 동네 분위기가 참 활기차네.",
+          "어디 가는 길이야? 나도 잠깐 {1} 앞에서 볼일 보고 가던 중이었어.",
           "요즘 얼굴 보기 힘들더니 여기서 다 보네! 시간 되면 다음에 커피나 한잔하자."
         ]
       },
@@ -216,10 +238,10 @@
           "방금 {1} 앞에서 이웃분들이 그러시는데 요즘 {0} 소식이 꽤 화제래요."
         ],
         "c": [
-          "안녕하세요! {1} 앞에서 또 뵙네요. 오늘 바람이 걷기 딱 좋죠?",
+          "안녕하세요! {1} 앞에서 또 뵙네요. 요즘 어떻게 지내세요?",
           "반가워요, 식사는 챙기셨어요? {3}이라 {1} 쪽이 꽤 활기차네요.",
           "안녕하세요, 저도 마침 {1} 근처 잠깐 들렀다 가는 길이에요.",
-          "오늘 날씨가 참 쾌청하죠? {2} 동네 한 바퀴 산책하기 좋은 날이네요.",
+          "오가다 자주 뵙네요! {2} 동네는 언제 지나도 정겹고 참 좋죠?",
           "어머, 안녕하세요! 요즘 바쁘신가 봐요. 오가다 마주치니 반갑네요.",
           "잠깐 볼일 보러 나왔다가 인사드려요. 오늘 하루도 기분 좋게 보내세요!"
         ]
@@ -235,7 +257,7 @@
           "안녕하십니까, 여기서 뵙게 되어 반갑습니다. 오늘도 좋은 하루 보내시기 바랍니다.",
           "오늘도 노고가 많습니다. {3}이라 그런지 {1} 주변에 오가는 분들이 꽤 보입니다.",
           "반갑습니다. 마침 {1} 인근에 볼일이 있어 나왔다가 인사드립니다.",
-          "점심시간 여유는 괜찮습니까? 오늘 {2} 일대 날씨가 무난해 외출하기 참 좋습니다.",
+          "점심시간 여유는 괜찮습니까? 오늘도 {2} 일대에 오가는 분들이 참 많습니다.",
           "오랜만에 거리에서 인사드립니다. 요즘 일정이 바쁘더라도 건강 잘 챙기기 바랍니다."
         ]
       },
@@ -248,7 +270,7 @@
         "c": [
           "어르신, {3}에 여기까지 걸음하시느라 고생 많으셨습니다. 오늘도 평안히 보내시길 바랍니다.",
           "어르신, 식사는 든든히 챙겨 드셨습니까? 길 건너실 때 차 조심해서 살펴 가시길 바랍니다.",
-          "어르신, 오늘 바람이 선선해서 산책하시기 참 좋습니다. 내내 건강하시길 바랍니다.",
+          "어르신, 오늘도 정정하신 모습을 뵈니 참 기쁩니다. 내내 건강하시길 바랍니다.",
           "어르신, 동네에서 이렇게 뵈니 참 반갑습니다. 무리하지 마시고 천천히 걸음하시길 바랍니다."
         ]
       }
@@ -259,7 +281,8 @@
       "{1} 앞에서 {0} 씨와 안부 인사를 나눔 ({2}, 친밀도 {3}): \"{4}\"",
       "{0} 앞 보도를 걷다가 시속 {1}km로 질주하는 차를 보고 깜짝 놀람",
       "저녁 무렵 {0} 산책로에서 선선한 강바람을 쐬며 야경을 구경함",
-      "친절한 이웃 덕분에 {0}까지 편하게 이동해 고마운 마음이 남음"
+      "친절한 이웃 덕분에 {0}까지 편하게 이동해 고마운 마음이 남음",
+      "추천해 준 단골 명소 {0}에 이웃이 직접 다녀왔다는 반가운 소식을 들음"
     ]
   },
   "sc": [
@@ -316,7 +339,7 @@
     "b": "[차단됨]",
     "f": "동네 주말 마켓",
     "fe": "서울 거리 문화제",
-    "d": { "dist": "서울", "sex": "미상", "age": 35, "housing_type": "아파트", "family_type": "1인가구", "occupation": "회사원", "education_level": "4년제 대학교", "bachelors_field": "해당없음", "persona": "", "resident": "개인", "hobby": "동네 산책" }
+    "d": { "dist": "서울", "sex": "미상", "age": 35, "housing_type": "아파트", "family_type": "1인가구", "occupation": "회사원", "education_level": "4년제 대학교", "bachelors_field": "해당없음", "persona": "", "resident": "개인 공부와 집안", "hobby": "동네 산책과 휴식" }
   },
   "t0": {
     "L3": [
@@ -335,8 +358,11 @@
       ],
       ["어르신, 방금 {2} 앞 큰길로 차가 아주 무섭게 과속하며 지나갔습니다. 횡단보도 건너실 때 꼭 좌우 살펴 가시길 바랍니다."],
       ["어르신, 저녁 강바람이 선선한데 옷은 따뜻하게 입으셨습니까? {2} 야경과 분수 불빛이 참 고우니 평안히 감상하시길 바랍니다."],
-      ["어르신, 이 근처에서는 {2} 쪽 산책길이 평탄해서 쉬엄쉬엄 다녀오시기에 참 좋습니다. 천천히 살펴 가시길 바랍니다."],
-      ["어르신께서 물어봐 주시니 반갑습니다. 저는 {7} 쪽에서 {1} 일을 하며 쉬는 날엔 {3} 즐기고 있으니 언제든 편히 말씀해 주시길 바랍니다."]
+      [
+        "어르신, 이 동네에서는 {6} 쪽 산책길이 평탄해서 쉬엄쉬엄 다녀오시기에 참 좋습니다. 천천히 살펴 가시길 바랍니다.",
+        "어르신, 바람 쐬러 가실 만한 곳으로는 {6} 주변이 한적하고 경치가 고우니 편히 걸음해 보시길 바랍니다."
+      ],
+      ["어르신께서 물어봐 주시니 반갑습니다. 저는 {7} 쪽에서 {1} 일을 하며 쉬는 날엔 {3} 같은 여가를 즐기고 있으니 언제든 편히 말씀해 주시길 바랍니다."]
     ],
     "L2": [
       ["죄송합니다만 그 부분은 제가 답변드리기 어렵습니다. {2} 주변 길이나 동네 이야기라면 기꺼이 안내해 드리겠습니다."],
@@ -354,8 +380,11 @@
       ],
       ["방금 저 소리 들으셨는지 모르겠습니다. {2} 앞 도로로 스포츠카가 굉음을 내며 질주해서 깜짝 놀랐습니다. 근처 걸으실 때 주의하셔야겠습니다."],
       ["저녁이 되니 {2} 주변 야경과 무지개분수 조명이 참 보기 좋습니다. 퇴근길에 잠깐 바람 쐬기 딱 좋은 날씨입니다."],
-      ["이 동네에 오셨다면 {2} 주변 골목을 한번 걸어보시기를 권해드립니다. 조용하고 괜찮은 단골 식당이 꽤 많습니다."],
-      ["저는 {7} 근처에 거주하며 {1} 업무를 맡고 있습니다. 주말이나 여가에는 주로 {3} 하며 시간을 보냅니다."]
+      [
+        "가볼 만한 곳으로는 {6} 일대를 권해드립니다. 평소 {3} 같은 여가를 즐길 때 자주 찾는 조용한 명소입니다.",
+        "이 근처에서는 {6} 주변 산책로와 골목 식당가 분위기가 좋아 한 번쯤 들러보기를 추천드립니다."
+      ],
+      ["저는 {7} 근처에 거주하며 {1} 업무를 맡고 있습니다. 주말이나 여가에는 주로 {3} 같은 여가를 즐기며 시간을 보냅니다."]
     ],
     "L0": [
       ["에이, 무슨 소리를 하는 거야. 그건 잘 모르겠고 우리 {0} 동네 얘기나 하자."],
@@ -373,8 +402,11 @@
       ],
       ["야, 방금 {2} 앞 도로로 스포츠카 한 대 굉음 내면서 쏘고 간 거 봤어? 옆에 있다가 심장 떨어질 뻔했네."],
       ["밤에 {2} 나와서 야경이랑 분수 불빛 보니까 속이 다 시원하네. 밤공기 좋은데 조금만 더 걷다 들어가자."],
-      ["이 근처에서 갈 만한 데 찾는 거면 {2} 골목 쪽이 제일 괜찮아. 나도 입맛 없을 때마다 그쪽 단골집 자주 가거든."],
-      ["나야 요즘도 {1} 일 하면서 정신없이 지내지. 그래도 쉬는 날엔 {3} 하면서 숨 좀 돌리고 살아."]
+      [
+        "이 근처에서 갈 만한 데 찾는 거면 {6} 쪽 한번 가봐! 나도 평소 {3} 같은 걸 좋아해서 시간 날 때마다 그쪽으로 자주 가거든.",
+        "산책하거나 기분 전환할 거면 {6} 주변이 제일 괜찮아. 동네 주민들이 아끼는 단골 코스야."
+      ],
+      ["나야 요즘도 {1} 일 하면서 바쁘게 지내지. 그래도 쉬는 날엔 {3} 같은 걸 하면서 숨 좀 돌리고 살아."]
     ],
     "L1": [
       ["음, 그건 제가 잘 모르는 얘기네요. 대신 {2} 근처 동네 궁금한 건 편하게 물어보세요."],
@@ -392,8 +424,11 @@
       ],
       ["방금 저기 {2} 큰길로 차 한 대가 엄청 세게 밟고 지나가서 깜짝 놀랐어요. 인도 안쪽으로 걷는 게 안전하겠어요."],
       ["저녁에 {2} 쪽 야경이랑 무지개분수 불빛 보니까 하루 피로가 싹 풀리네요. 강바람 쐬며 산책하기 딱 좋아요."],
-      ["이 동네 오셨으면 {2} 주변 골목 한번 들러보세요. 동네 주민들이 아끼는 숨은 맛집이랑 산책코스가 꽤 있거든요."],
-      ["저는 {7} 쪽에 살면서 {1} 일을 하고 있어요. 바쁜 날 아니면 {3} 하면서 소소하게 쉬는 편이에요."]
+      [
+        "제가 자주 가는 단골 코스는 {6} 쪽이에요! 평소 {3} 같은 걸 좋아해서 자주 들르는데 주변 분위기가 참 괜찮거든요.",
+        "이 동네 오셨으면 {6} 주변을 한번 걸어보세요. 동네 주민들이 바람 쐬러 자주 찾는 숨은 명소예요."
+      ],
+      ["저는 {7} 쪽에 살면서 {1} 일을 하고 있어요. 바쁜 날 아니면 {3} 같은 걸 하면서 소소하게 쉬는 편이에요."]
     ]
   },
   "ar": [
@@ -462,6 +497,15 @@
       "prWalk": "<kbd>E</kbd>🙋 {0} <span class=\"np-sub\">{1} 방면 동승 희망 · 대화하기</span>",
       "btn": "🚕 {0} 바래다주기",
       "btnOn": "✕ 동행 그만하기 ({0})",
+      "sBtn": "📍 {0} 길안내",
+      "sOn": "✕ 길안내 끄기 ({0})",
+      "sGo": "📍 {0} 씨가 추천한 '{1}' 방향을 안내합니다.",
+      "sDone": "📍 {0} 추천 명소 '{1}' 도착! 동네 단골 스팟을 발견했습니다. (+5,000원 · +90 XP)",
+      "sRumor": "동네 숨은 산책·맛집 명소 입소문",
+      "rainSay": ["☔ 비가 꽤 오네요, 얼른 역 출구로 들어가야겠어요.", "☔ 우산 안 챙겼는데 빗방울이 굵어지네… 빨리 가자!"],
+      "kidSay": ["✨ 우와, 오늘 동네 산책 재밌어요!", "🚗 저기 지나가는 차 멋있다!"],
+      "res": "동네 주민",
+      "near": " · 인근",
       "rel": ["초면 이웃", "안면 튼 이웃", "반가운 동네 단골"],
       "dirs": ["↑ 북", "↗ 북동", "→ 동", "↘ 남동", "↓ 남", "↙ 남서", "← 서", "↖ 북서"],
       "hud": ["👥 AI 시민", "👥 AI 시민 · {0}"],
@@ -481,24 +525,29 @@
       ],
       "rumor": "동네 친절 운전자 미담"
     },
+    "bio": [
+      "{persona}",
+      "{displayName} 씨는 {hl} {housing_type}({family_type})에 살며 {occupation} 일을 하고 있습니다. 쉬는 날엔 {hb} 같은 여가를 즐기며 {ll} 주변을 자주 찾습니다.",
+      "{displayName} 씨는 {hl} {housing_type}({family_type})에 사는 동네 주민으로, 평소 {hb} 같은 여가를 즐기며 {ll} 일대를 자주 산책합니다."
+    ],
     "tx": [
       ["name", "{displayName} ({age}세)"],
-      ["meta", "{districtShort} · {occupation}"],
+      ["meta", "{districtShort} · {om}"],
       ["arch", "{rb}"],
       ["act", "{rn}{ak}"],
       ["reg", "말투: {nameKo}"],
       ["hvr", "{hv}"],
       ["tier", "{tr}"],
-      ["bio", "{persona}"],
+      ["bio", "{bio}"],
       ["stat", "{st}"]
     ],
     "kv": [
       ["사는 곳", "{hl} · {housing_type}"],
-      ["하는 일", "{occupation} ({education_level})"],
+      ["하는 일", "{om} ({education_level})"],
       ["외출 이유", "{spawnTag}"],
       ["가족·생활", "{family_type}"],
       ["여가·취향", "{hb}"],
-      ["자주 가는 곳", "{placeLabel} · {nearbyLandmark}"]
+      ["단골·명소", "{ll} · {nearbyLandmark}"]
     ],
     "tr": { "tier0": "기본 대화 엔진", "tier1": "로컬 Nemotron AI", "tier2": "클라우드 Nemotron AI" },
     "dc": {
@@ -508,8 +557,8 @@
       "nimUrl": "https://integrate.api.nvidia.com/v1"
     },
     "mi": [
-      ["{0} {1}에서 {2} 지내는 동네 주민", 7200000, 0.68, "home"],
-      ["평소 {0} 쪽에서 {3} 일을 하며 여가엔 {4}", 3600000, 0.74, "work"],
+      ["{0} {1}({2})에 사는 동네 주민", 7200000, 0.68, "home"],
+      ["평소 {0} 쪽을 오가며 여가엔 {4} 같은 취미를 즐김", 3600000, 0.74, "work"],
       ["바람 쐬고 싶을 땐 {0} 근처를 즐겨 걸음", 1800000, 0.62, "leisure"]
     ],
     "gr": "안녕하세요! 오늘 동네 걷기 참 괜찮네요.",
@@ -537,14 +586,16 @@
       "자연스러운 한국어",
       " (오프라인 전환)",
       "해당없음",
-      "<span class=\"npc-pill\">{0} · {1}</span><span class=\"npc-pill\">거리 시민 {2}명</span><span class=\"npc-pill\">안면 튼 사이 {3}쌍</span><span class=\"npc-pill ok\">소문 공유 {4}/{5}명</span>",
+      "<span class=\"npc-pill\">{0} · {1}</span><span class=\"npc-pill\">{6} 거리 {2}명</span><span class=\"npc-pill\">안면 튼 사이 {3}쌍</span><span class=\"npc-pill ok\">소문 공유 {4}/{5}명</span>",
       "5-Seed Lab · Rain ΔSub +{0}% · Reach {1}%±{2}% · Clust {3} · HVR {4}%",
       "{0} 씨가 {1} 앞 도로의 과속 차량을 목격했습니다",
       "<circle cx=\"90\" cy=\"48\" r=\"20\" fill=\"none\" stroke=\"rgba(56,189,248,.14)\"/><circle cx=\"90\" cy=\"48\" r=\"40\" fill=\"none\" stroke=\"rgba(56,189,248,.1)\"/>",
       "<line x1=\"{0}\" y1=\"{1}\" x2=\"{2}\" y2=\"{3}\" stroke=\"{4}\" stroke-opacity=\".55\" stroke-width=\"{5}\"/>",
       "<circle data-u=\"{7}\" cx=\"{0}\" cy=\"{1}\" r=\"{2}\" fill=\"{3}\" stroke=\"{4}\" stroke-width=\"{5}\"><title>{6}</title></circle>",
-      "Nemotron-Personas-Korea 실데이터"
+      "Nemotron-Personas-Korea 실데이터",
+      "📍 <b>{0}</b> 추천 명소 · {1}까지 <b>{2}m</b> ({3})",
+      "translate3d({0}px,{1}px,0) translate(-50%,-100%)"
     ],
-    "dh": "<div class=\"npc-shell\" role=\"dialog\" aria-label=\"서울 시민 대화 및 동네 상황판\"><div class=\"npc-hdr\"><div class=\"npc-id\"><h2 id=\"ni-name\">—</h2><span class=\"meta\" id=\"ni-meta\"></span><span class=\"npc-pill arch\" id=\"ni-arch\"></span><span class=\"npc-pill\" id=\"ni-act\"></span></div><div class=\"npc-hdr-r\"><select id=\"ni-pick\" aria-label=\"주변 시민 선택\"></select><button id=\"ni-close\" type=\"button\">✕ 닫기</button></div></div><div class=\"npc-body\"><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill\" id=\"ni-reg\">말투: 해요체</span><button id=\"ni-ride\" class=\"npc-act-btn\" type=\"button\">🚕 목적지 바래다주기</button><select id=\"ni-rel\" aria-label=\"대화 관계 설정\">{0}</select></div><div class=\"npc-chat\" id=\"ni-chat\"></div><div class=\"npc-starters\" id=\"ni-st\">{1}</div><form class=\"npc-form\" id=\"ni-form\"><input id=\"ni-in\" autocomplete=\"off\" placeholder=\"동네 주민에게 편하게 말을 걸어 보세요…\" maxlength=\"240\" /><button type=\"submit\">말 걸기</button></form></div><div class=\"npc-pane\"><div class=\"npc-sec\">📡 실시간 동네 상황판 (거리 대화 · 소문 · 이웃 관계)</div><div class=\"npc-bar\" id=\"ni-soc-m\"></div><div class=\"npc-rad\"><svg id=\"ni-svg\" viewBox=\"0 0 180 96\" aria-label=\"동네 시민 실시간 위치 및 친밀도\"></svg><div class=\"npc-rad-i\"><div class=\"npc-rad-lg\"><span><i style=\"background:#fbbf24\"></i>수다 중</span><span><i style=\"background:#22d3ee\"></i>소문 공유</span><span><i style=\"background:#fb7185\"></i>차량 목격</span><span><i style=\"background:#34d399\"></i>산책·일상</span></div><div class=\"npc-lab\">점을 누르면 해당 시민을 살펴봅니다<br/>선 굵기: 이웃 친밀도 · 흰 테두리: 현재 시민</div></div></div><ul class=\"npc-feed\" id=\"ni-feed\"></ul><div class=\"npc-iv\"><input id=\"ni-topic\" list=\"ni-topics\" value=\"{2}\" placeholder=\"동네에 흘릴 소문이나 화제…\" maxlength=\"64\" /><datalist id=\"ni-topics\">{3}</datalist><button id=\"ni-inj\" type=\"button\">💬 소문 흘리기</button><button id=\"ni-rain\" type=\"button\">🌧️ 소나기</button><button id=\"ni-spd\" type=\"button\">⏱️ 1×</button></div><div class=\"npc-sec\">👤 주민 일상 프로필 &amp; 최근 기억</div><div class=\"npc-bio\" id=\"ni-bio\"></div><dl class=\"npc-kv\" id=\"ni-kv\"></dl><ul class=\"npc-mems\" id=\"ni-mems\"></ul><details class=\"npc-cfg\"><summary>⚙️ AI 추론 연결(Nemotron) 및 연구 데이터 내보내기</summary><div class=\"npc-bar\" style=\"margin-top:6px\"><span class=\"npc-pill ok\" id=\"ni-hvr\">자연스러운 한국어</span><span class=\"npc-pill\" id=\"ni-tier\">기본 대화 엔진</span><span id=\"ni-stat\" style=\"margin-left:auto;color:#94a3b8\"></span><button id=\"ni-exp\" type=\"button\" class=\"npc-exp-btn\">⬇ JSONL 저장</button></div><div class=\"npc-cfg-grid\"><label>추론 모드<select id=\"ni-c-tier\"><option value=\"tier0\">기본 내장 대화 (무부하 · 오프라인)</option><option value=\"tier1\">로컬 Nemotron 서버 (vLLM)</option><option value=\"tier2\">NVIDIA NIM 클라우드</option></select></label><label>모델 이름<input id=\"ni-c-model\" value=\"{4}\" /></label><label>서버 주소<input id=\"ni-c-endpoint\" value=\"{5}\" /></label><label>API 키 (세션 전용)<input id=\"ni-c-key\" type=\"password\" placeholder=\"nvapi-… (선택)\" /></label></div></details></div></div></div>"
+    "dh": "<div class=\"npc-shell\" role=\"dialog\" aria-label=\"서울 시민 대화 및 동네 상황판\"><div class=\"npc-hdr\"><div class=\"npc-id\"><h2 id=\"ni-name\">—</h2><span class=\"meta\" id=\"ni-meta\"></span><span class=\"npc-pill arch\" id=\"ni-arch\"></span><span class=\"npc-pill\" id=\"ni-act\"></span></div><div class=\"npc-hdr-r\"><select id=\"ni-pick\" aria-label=\"주변 시민 선택\"></select><button id=\"ni-close\" type=\"button\">✕ 닫기</button></div></div><div class=\"npc-body\"><div class=\"npc-pane\"><div class=\"npc-bar\"><span class=\"npc-pill\" id=\"ni-reg\">말투: 해요체</span><button id=\"ni-ride\" class=\"npc-act-btn\" type=\"button\">🚕 바래다주기</button><button id=\"ni-spot\" class=\"npc-act-btn spot\" type=\"button\">📍 명소 길안내</button><select id=\"ni-rel\" aria-label=\"대화 관계 설정\">{0}</select></div><div class=\"npc-chat\" id=\"ni-chat\"></div><div class=\"npc-starters\" id=\"ni-st\">{1}</div><form class=\"npc-form\" id=\"ni-form\"><input id=\"ni-in\" autocomplete=\"off\" placeholder=\"동네 주민에게 편하게 말을 걸어 보세요…\" maxlength=\"240\" /><button type=\"submit\">말 걸기</button></form></div><div class=\"npc-pane\"><div class=\"npc-sec\">📡 실시간 동네 상황판 (거리 대화 · 소문 · 이웃 관계)</div><div class=\"npc-bar\" id=\"ni-soc-m\"></div><div class=\"npc-rad\"><svg id=\"ni-svg\" viewBox=\"0 0 180 96\" aria-label=\"동네 시민 실시간 위치 및 친밀도\"></svg><div class=\"npc-rad-i\"><div class=\"npc-rad-lg\"><span><i style=\"background:#fbbf24\"></i>수다 중</span><span><i style=\"background:#22d3ee\"></i>소문 공유</span><span><i style=\"background:#fb7185\"></i>차량 목격</span><span><i style=\"background:#34d399\"></i>산책·일상</span></div><div class=\"npc-lab\">점을 누르면 해당 시민을 살펴봅니다<br/>선 굵기: 이웃 친밀도 · 흰 테두리: 현재 시민</div></div></div><ul class=\"npc-feed\" id=\"ni-feed\"></ul><div class=\"npc-iv\"><input id=\"ni-topic\" list=\"ni-topics\" value=\"{2}\" placeholder=\"동네에 흘릴 소문이나 화제…\" maxlength=\"64\" /><datalist id=\"ni-topics\">{3}</datalist><button id=\"ni-inj\" type=\"button\">💬 소문 흘리기</button><button id=\"ni-rain\" type=\"button\">🌧️ 소나기</button><button id=\"ni-spd\" type=\"button\">⏱️ 1×</button></div><div class=\"npc-sec\">👤 주민 일상 프로필 &amp; 최근 기억</div><div class=\"npc-bio\" id=\"ni-bio\"></div><dl class=\"npc-kv\" id=\"ni-kv\"></dl><ul class=\"npc-mems\" id=\"ni-mems\"></ul><details class=\"npc-cfg\"><summary>⚙️ AI 추론 연결(Nemotron) 및 연구 데이터 내보내기</summary><div class=\"npc-bar\" style=\"margin-top:6px\"><span class=\"npc-pill ok\" id=\"ni-hvr\">자연스러운 한국어</span><span class=\"npc-pill\" id=\"ni-tier\">기본 대화 엔진</span><span id=\"ni-stat\" style=\"margin-left:auto;color:#94a3b8\"></span><button id=\"ni-exp\" type=\"button\" class=\"npc-exp-btn\">⬇ JSONL 저장</button></div><div class=\"npc-cfg-grid\"><label>추론 모드<select id=\"ni-c-tier\"><option value=\"tier0\">기본 내장 대화 (무부하 · 오프라인)</option><option value=\"tier1\">로컬 Nemotron 서버 (vLLM)</option><option value=\"tier2\">NVIDIA NIM 클라우드</option></select></label><label>모델 이름<input id=\"ni-c-model\" value=\"{4}\" /></label><label>서버 주소<input id=\"ni-c-endpoint\" value=\"{5}\" /></label><label>API 키 (세션 전용)<input id=\"ni-c-key\" type=\"password\" placeholder=\"nvapi-… (선택)\" /></label></div></details></div></div></div>"
   }
 }
