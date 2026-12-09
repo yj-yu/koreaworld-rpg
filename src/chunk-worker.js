@@ -698,7 +698,8 @@ function buildChunkMesh(buf, lod, skip) {
         const [x0e, , z0e] = pts[0], [x1e, , z1e] = pts[1];
         let ex = z1e - z0e, ez = -(x1e - x0e); const l = hypot(ex, ez); ex /= l; ez /= l; if (((x0e + x1e) * 0.5 - mx) * ex + ((z0e + z1e) * 0.5 - mz) * ez < 0) { ex = -ex; ez = -ez; }
         const nl = hypot(ex * hipRise, run, ez * hipRise) * f, fy = run / nl;
-        const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, hc, 0.82 + 0.18 * fy];
+        // [BLDG-B95] 처마 밑면(f < 0) 색: 지붕색(기와 짙은 회색) × 0.65 → 서까래 나무 갈색과 사이 앙토(흰 회반죽) 반반 평균 선형 [.43, .36, .31](절차적 추정) × 같은 sh(≈ 0.66) — survey2 강서구-res4에서 오목 풋프린트 위 처마 밑면이 검은 판으로 읽힘(C107과 같은 건)
+        const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, f < 0 ? [.43, .36, .31] : hc, 0.82 + 0.18 * fy];
         quad(wallB, pts, fnx, fny, fnz, ...mul(c, sh), gw && f > 0 ? -noWallDetail : undefined); // [BLDG-C25] 기와 경사면만 기와 텍스처(R01)
         gw && f > 0 && face(pts, 0, -1);
       };
