@@ -22,24 +22,19 @@ ROOF_CENTER = 2.54
 ROOF_SLOPE = 0.12
 
 
-def make_gutter():
-    # Folded channel seen from the side. The lower inner lip sits under the eave.
-    profile = (
-        (0.965, 2.383), (0.965, 2.350), (1.100, 2.350), (1.100, 2.423),
-        (1.087, 2.423), (1.087, 2.363), (0.978, 2.363), (0.978, 2.383),
-    )
-    gutter = bmesh.new()
+def extrude_eave_profile(profile, half_span=1.65):
+    part = bmesh.new()
     left, right = [
-        [gutter.verts.new((x, y, z)) for y, z in profile]
-        for x in (-1.65, 1.65)
+        [part.verts.new((x, y, z)) for y, z in profile]
+        for x in (-half_span, half_span)
     ]
     for index in range(len(profile)):
         following = (index + 1) % len(profile)
-        gutter.faces.new((left[index], right[index], right[following], left[following]))
-    gutter.faces.new(left)
-    gutter.faces.new(right[::-1])
-    bmesh.ops.recalc_face_normals(gutter, faces=list(gutter.faces))
-    return gutter
+        part.faces.new((left[index], right[index], right[following], left[following]))
+    part.faces.new(left)
+    part.faces.new(right[::-1])
+    bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+    return part
 
 
 def main():
@@ -67,7 +62,21 @@ def main():
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
         box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
 
-    add_part(mesh, colors, make_gutter(), FRAME)
+    # Folded channel. Its inner wall sits under the low eave.
+    gutter = (
+        (0.965, 2.383), (0.965, 2.350), (1.100, 2.350), (1.100, 2.423),
+        (1.087, 2.423), (1.087, 2.363), (0.978, 2.363), (0.978, 2.383),
+    )
+    add_part(mesh, colors, extrude_eave_profile(gutter), FRAME)
+
+    # Apron caps the cut panel edge and ends in a downward fold over
+    # the open channel. Inset its ends from the roof and gutter end caps.
+    apron = (
+        (0.982, 2.456), (0.996, 2.454), (1.003, 2.405), (1.035, 2.383),
+        (1.035, 2.374), (1.028, 2.374), (1.028, 2.380), (0.997, 2.401),
+        (0.990, 2.448), (0.982, 2.449),
+    )
+    add_part(mesh, colors, extrude_eave_profile(apron, half_span=1.645), SEAM)
     for x in (-1.32, 0, 1.32):
         box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
     for x in (-1.644, 1.644):
