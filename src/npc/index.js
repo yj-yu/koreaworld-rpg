@@ -628,7 +628,7 @@ export function createNpcManager(
       });
     }
     for (const [gu, list] of guMap) { let sx = 0, sz = 0; for (const c of list) { sx += toX(c.anchors.home.lon); sz += toZ(c.anchors.home.lat); } guC.push([gu, sx / list.length, sz / list.length]); }
-    // [ARCH-3g] 아키타입별 InstancedMesh(메인·그림자 각 DC, 창동 중거리 6+6) → 병합 지오메트리 InstancedMesh 1개(메인 1 + 그림자 1).
+    // [ARCH-3g] 아키타입별 InstancedMesh(메인, 그림자 각 DC, 창동 중거리 6+6) → 병합 지오메트리 InstancedMesh 1개(메인 1 + 그림자 1).
     // 정점 aKd(아키타입) ≠ 인스턴스 aAnim.z면 정점 셰이더 첫머리에서 반환해 그리지 않는다(본 조회 생략). 그림자는 기존과 같은 기본 깊이 재질(본 애니메이션 없음)에 같은 접기만 더한 customDepthMaterial.
     // 보이는 시민 수십 명 × 병합 정점 수천 개라 정점 비용은 작다. 속성 형식이 예상과 다르면 기존 아키타입별 경로.
     let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g; });
