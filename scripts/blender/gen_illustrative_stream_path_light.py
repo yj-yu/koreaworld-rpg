@@ -2,9 +2,11 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_stream_path_light.py
 """
+import math
 import sys
 
 import bmesh
+from mathutils import Matrix
 
 from pathlib import Path
 
@@ -12,13 +14,14 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gen_seoul_parks_and_entries import (
-    add_part, clear_scene, finalize_and_export, make_box,
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl,
 )
 
 HOUSING = (0.24, 0.27, 0.26)
 REVEAL = (0.12, 0.14, 0.13)
 GASKET = (0.085, 0.10, 0.095)
 SERVICE_COVER = (0.22, 0.25, 0.24)
+FASTENER = (0.42, 0.44, 0.43)
 DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
@@ -58,6 +61,12 @@ def add_housing(mesh, colors):
     for cap in (cover, diffuser):
         mesh.faces.new(cap)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+
+    # Low-profile hex heads sit within the recess, clear of the gasket.
+    rearward = Matrix.Rotation(-math.pi / 2, 3, 'X')
+    for height in (0.135, 0.320):
+        head = make_cyl(0.005, 0.004, 0.0024, 6, (0, 0.0686, height), rot=rearward)
+        add_part(mesh, colors, head, FASTENER)
 
 
 def main():
