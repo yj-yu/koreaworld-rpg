@@ -162,4 +162,4 @@
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
 
-- [~] (2026-12-10 00:13 +09:00 herdr-lead Codex, feat/worker-diet) **[WORKER-DIET]** 워커 gzip 1 KiB 감축과 청크 출력 바이트 검증.
+- [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
