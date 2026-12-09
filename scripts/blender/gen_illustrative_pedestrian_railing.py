@@ -26,6 +26,7 @@ POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
 RAIL = (0.29, 0.30, 0.31)
+GROOVE = (0.23, 0.24, 0.25)
 HANDRAIL = (0.43, 0.44, 0.45)
 FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
@@ -34,7 +35,8 @@ VISIBILITY_TAB = (0.78, 0.74, 0.57)
 GASKET = (0.105, 0.11, 0.115)
 
 
-def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=1.0):
+def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
+            top_scale=1.0, bevel_segments=1):
     part = make_box(*size, center)
     if top_scale != 1.0:
         for vertex in part.verts:
@@ -47,7 +49,7 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=
     if bevel:
         edges = [edge for edge in part.edges
                  if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
-        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect='EDGES')
+        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=bevel_segments, affect='EDGES')
     add_part(mesh, colors, part, color)
 
 
@@ -62,7 +64,7 @@ def add_visibility_tab(mesh, colors, x, side):
             VISIBILITY_TAB, 0.002, axis=1)
 
 
-def add_lower_rail(mesh, colors, length, center):
+def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
     # Profile in millimetres, tracing one face from bottom to top.
     # The 2.5 mm recess runs through the sleeves, which conceal both ends.
     face = [(16.5, -17), (19.5, -14), (19.5, -4), (17, -2),
@@ -81,6 +83,11 @@ def add_lower_rail(mesh, colors, length, center):
         following = (index + 1) % len(profile)
         part.faces.new((left[index], left[following], right[following], right[index]))
     add_part(mesh, colors, part, RAIL)
+    if shade_groove:
+        # Add restrained contact shading at the bottom of the recessed channel.
+        for vertex in list(colors)[-2 * len(profile):]:
+            if abs(vertex.co.y) < 0.018 and abs(vertex.co.z - 0.232) < 0.003:
+                colors[vertex] = GROOVE
 
 
 def add_sleeve_fastener(mesh, colors, x, height, sleeve_width, rotation):
@@ -172,9 +179,12 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False):
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
         # A lighter powder coat makes the handrail readable in dim light.
+        # Roll the exposed longitudinal corners on the standalone variant.
+        # Keep the rail envelope and its fit inside the existing sleeves.
         add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
-                HANDRAIL, 0.006, axis=0)
-        add_lower_rail(mesh, colors, span - 0.012, bay_center)
+                HANDRAIL, 0.012 if sloped_post_caps else 0.006, axis=0,
+                bevel_segments=3 if sloped_post_caps else 1)
+        add_lower_rail(mesh, colors, span - 0.012, bay_center, shade_groove=sloped_post_caps)
 
         # Ease the exposed sleeve corners along the rail axis. Keep the
         # end faces seated against the rail and post.
