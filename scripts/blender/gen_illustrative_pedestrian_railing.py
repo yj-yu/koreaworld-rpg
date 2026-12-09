@@ -45,6 +45,27 @@ def add_visibility_tab(mesh, colors, x):
     add_part(mesh, colors, part, VISIBILITY_TAB)
 
 
+def add_lower_rail(mesh, colors, length, center):
+    # Profile in millimetres, tracing one face from bottom to top.
+    # The 2.5 mm recess runs through the sleeves, which conceal both ends.
+    face = [(16.5, -17), (19.5, -14), (19.5, -4), (17, -2),
+            (17, 2), (19.5, 4), (19.5, 14), (16.5, 17)]
+    profile = face + [(-depth, height) for depth, height in reversed(face)]
+    part = bmesh.new()
+    ends = [
+        [part.verts.new((x, depth / 1000, 0.232 + height / 1000))
+         for depth, height in profile]
+        for x in (center - length / 2, center + length / 2)
+    ]
+    left, right = ends
+    part.faces.new(left[::-1])
+    part.faces.new(right)
+    for index in range(len(profile)):
+        following = (index + 1) % len(profile)
+        part.faces.new((left[index], left[following], right[following], right[index]))
+    add_part(mesh, colors, part, RAIL)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -66,9 +87,7 @@ def main():
         # A lighter powder coat makes the handrail readable in dim light.
         add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
                 HANDRAIL, 0.006, axis=0)
-        # Ease the exposed length while keeping the ends seated in the sleeves.
-        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232),
-                RAIL, 0.003, axis=0)
+        add_lower_rail(mesh, colors, span - 0.012, bay_center)
 
         # Ease the exposed sleeve corners along the rail axis. Keep the
         # end faces seated against the rail and post.
