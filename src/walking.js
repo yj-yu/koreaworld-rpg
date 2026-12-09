@@ -4,13 +4,17 @@ import { setThrust } from './suit.js';
 
 const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, atan2: Mat, PI } = Math;
 
-export function createWalking({ coll, st, fleet, env, keys, heightAt, surfaceAt, T, LSK, velVec,
-  clampW, getPerson, toLL, toast, onVista }) {
+export function createWalking(
+  [coll, st, fleet, env, keys, velVec],
+  [heightAt, surfaceAt, clampW, getPerson, toLL, toast, onVista],
+  { t: T, lsK: LSK },
+) {
   const P = st.pos;
   let coyoteT = 0;
   let roofStamps = null, hopN = 0, hopY = NaN, hopB = null, hopBest = null, hopDrop = 0, nightStamps = null, roofRecs = null, roofTitles = null;
   const stores = {}, ldS = (k, arr) => { const v = ldJ(k); return (arr ? Array.isArray(v) : v && typeof v === 'object' && !Array.isArray(v)) ? v : (arr ? [] : {}); };
   const ldHB = () => +ldJ(LSK[1], 0) || 0;
+  const endHop = () => { hopN = hopDrop = 0; hopY = NaN; };
 
   function recordRoofLanding(roof, terrain) {
     const b = coll.lastRoof; if (b?.ledge) return;
@@ -57,11 +61,11 @@ export function createWalking({ coll, st, fleet, env, keys, heightAt, surfaceAt,
     if (fleet.paraOpen) {
       const y0 = P.y;
       if (fleet.updateParachuteMotion(person, keys, dt, velVec)) {
-        const roof = coll.roofAt(P.x, P.z, y0), road = coll.roadAt ? coll.roadAt(P.x, P.z, y0 + .6) : -Infinity, top = Mx(roof, road);
+        const roof = coll.roofAt(P.x, P.z, y0), road = coll.roadAt(P.x, P.z, y0 + .6), top = Mx(roof, road);
         if (top > -Infinity && P.y <= top) {
           P.y = top; st.vy = 0; st.onGround = true; fleet.stowParachute(true); person.position.copy(P);
           if (top === roof) recordRoofLanding(roof, heightAt(P.x, P.z));
-        } else if (!fleet.paraOpen) { hopN = hopDrop = 0; hopY = NaN; }
+        } else if (!fleet.paraOpen) endHop();
         return;
       }
     }
@@ -73,7 +77,7 @@ export function createWalking({ coll, st, fleet, env, keys, heightAt, surfaceAt,
       st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * 12); st.walkPhase += dt * sp * 1.7;
     } else st.walkPhase *= .85;
     coll.push(P, .35, P.y + .5);
-    const terrain = heightAt(P.x, P.z), road = coll.roadAt ? coll.roadAt(P.x, P.z, P.y + .85) : -Infinity;
+    const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85);
     const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2)), roof = P.y > terrain + 1 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
     const g = Mx(roof, deck), wasAir = !st.onGround;
     coyoteT = st.onGround ? .12 : Mx(0, coyoteT - dt);
@@ -82,11 +86,11 @@ export function createWalking({ coll, st, fleet, env, keys, heightAt, surfaceAt,
       st.onGround = false; coyoteT = 0;
     }
     const pY = P.y; st.vy -= 20 * dt; P.y += st.vy * dt;
-    if (st.vy > 0 && coll.roadCeilAt) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
+    if (st.vy > 0) { const cl = coll.roadCeilAt(P.x, P.z, pY, P.y + 1.7); if (P.y + 1.7 > cl) { P.y = Mx(g, cl - 1.7); st.vy = 0; } }
     if (P.y <= g) {
       P.y = g; st.vy = 0; st.onGround = true; coyoteT = .12;
       if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain);
-      if (g !== roof) { hopN = hopDrop = 0; hopY = NaN; }
+      if (g !== roof) endHop();
     } else if (st.onGround && st.vy <= 0 && P.y > g + .3) st.onGround = false;
     clampW(P); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
     const u = person.userData, s = Ms(st.walkPhase) * (mv ? (run ? .9 : .6) : 0);

@@ -1,11 +1,12 @@
 import { SEOUL_ORIGIN } from './districts.js';
 
 export function loadWorkerData(assetUrl) {
+  const fetchWorkerJson = path => fetch(assetUrl(path)).then(r => r.ok ? r.json() : null).catch(() => null);
   return Promise.all([
-    fetch(assetUrl('data/building-colors.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(assetUrl('data/landmark-tree-clear.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(assetUrl('data/worker-tables.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(assetUrl('data/community.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetchWorkerJson('data/building-colors.json'),
+    fetchWorkerJson('data/landmark-tree-clear.json'),
+    fetchWorkerJson('data/worker-tables.json'),
+    fetchWorkerJson('data/community.json'),
   ]).then(([bc, tc, tables, cm]) => {
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
     const sm = { panel: 1, stone: 2, brick: 3, glass: 4 }, dm = { crown: 1, band: 2, fins: 4, sign: 8 };

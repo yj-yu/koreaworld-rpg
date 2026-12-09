@@ -109,11 +109,12 @@ try {
     position: { copy() {} }, rotation: { set() {} },
     userData: { la: limb(), ra: limb(), ll: limb(), rl: limb() },
   };
-  const { updateWalk, getRoofProgress } = createWalking({
-    coll, st, fleet, env, keys: new Set(), heightAt: () => 0, surfaceAt: () => 0,
-    T: UI.t, LSK: UI.lsK, velVec: { set() {} }, clampW() {}, getPerson: () => person,
-    toLL: () => [district.lat, district.lon], toast: msg => toasts.push(msg), onVista() {},
-  });
+  const ground = () => 0, noop = () => {};
+  const { updateWalk, getRoofProgress } = createWalking(
+    [coll, st, fleet, env, new Set(), { set: noop }],
+    [ground, ground, noop, () => person, () => [district.lat, district.lon], msg => toasts.push(msg), noop],
+    UI,
+  );
 
   function land(px, pz, top, parachute) {
     fleet.paraOpen = parachute;

@@ -38,7 +38,7 @@ async function loadBoot(failBoundaries = false) {
       assert.deepEqual(requested, assetPaths, 'all boot JSON requests start before any completes');
     } finally {
       release();
-      const manifest = await promise;
+      const [manifest] = await promise;
       assert.ok(manifest.grid);
     }
     assert.ok(boot.ui.lsK.length && boot.ui.t.length);

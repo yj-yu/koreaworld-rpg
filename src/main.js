@@ -40,13 +40,12 @@ sun.shadow.bias = -.00025; sun.shadow.normalBias = .14; scene.add(hemi, sun, sun
 const TEXEL = 280 / 2048, snapT = v => Mr(v / TEXEL) * TEXEL, bootT0 = performance.now();
 const step = async (m, v) => { $('lmsg').textContent = m; setP(v); await nextFrame(); };
 const R = {}, boot = {};
-let manifest, streamer, coll, map, zones, env, hanRiver, worldStatic = null, UI = null, spawn;
+let manifest, streamer, coll, map, zones, env, hanRiver, UI, spawn;
 
 try {
   setP(.12); await nextFrame();
-  manifest = await loadSeoulBootData(boot);
+  [manifest] = await loadSeoulBootData(boot);
   UI = boot.ui;
-  worldStatic = boot.worldStatic;
   await step(UI.st[6], .35);
   const [overviewBuf, hlodBuf] = await Promise.all([
     getJ(assetUrl(manifest.terrain.overview), 'arrayBuffer'),
@@ -103,6 +102,7 @@ function makePerson() {
 const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(manifest.places, heightAt);
 const skins = { suit: makeSuit(), casual: makePerson() }; skins.suit.name = skins.casual.name = 'player';
 let person = skins.suit, avatar = null, photo = null; scene.add(person);
+const getPerson = () => person;
 function setSkinMode(mode, silent = false) {
   const wc = mode === 'casual' || mode === 'avatar', next = wc ? skins.casual : skins.suit;
   if (next !== person) { next.position.copy(person.position); next.quaternion.copy(person.quaternion); next.visible = person.visible; scene.remove(person); scene.add(person = next); }
@@ -142,8 +142,8 @@ const clock = { elapsedTime: 0, _t: performance.now(), getDelta() { const n = pe
 const tmp = V3(), velVec = V3(), _fD = V3(), _fR = V3(), _fW = V3(), _camFwd = V3(0, 0, -1), _shotP = V3(), shelV = V3();
 const getLazy = once(() => import('./lazy-entry.js').then(m => m.createLazy([
   scene, camera, renderer, sun, manifest, st, keys, coll, map, env, streamer, zeroHitch, labels, clock, skins, R,
-  worldStatic, O, T, HAN_BRIDGES, detectSeoulDistrictStrict, heightAt, sampleTerrainPair, coverAt, surfaceAt,
-  clampW, isLow, toast, () => person, setSkinMode, setMode, toggleCar, triggerActionG, teleport, safeTeleport,
+  boot.worldStatic, O, T, HAN_BRIDGES, detectSeoulDistrictStrict, heightAt, sampleTerrainPair, coverAt, surfaceAt,
+  clampW, isLow, toast, getPerson, setSkinMode, setMode, toggleCar, triggerActionG, teleport, safeTeleport,
   mergeSubwayStations, getRoofProgress, updateCamera, updateHud, fleet, traffic, avatar, weather, subway,
   quests, zones, landmarks, () => univOnline, ensureFleet, a => { streetProps = a; }, () => streetProps,
   assetUrl, () => getJ('data/subway-stations.json'), toXZ, WB, velVec, _shotP, p => { photo = p; },
@@ -162,8 +162,11 @@ const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
 avatar = _av; zones = _zn;
-const walking = createWalking({ coll, st, fleet, env, keys, heightAt, surfaceAt, T, LSK, velVec,
-  clampW, getPerson: () => person, toLL, toast, onVista: () => { vistaT = 6; } });
+const walking = createWalking(
+  [coll, st, fleet, env, keys, velVec],
+  [heightAt, surfaceAt, clampW, getPerson, toLL, toast, () => { vistaT = 6; }],
+  UI,
+);
 const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
@@ -289,7 +292,7 @@ map.onPick = (x, z) => { safeTeleport(x, z); };
 {
   const J = $(HP[11]), mkB = (l, fn) => { const b = mkEl('button', { textContent: l, onclick: () => { fn(); b.blur(); } }, J); };
   J.innerHTML = `<div class=h>${T[25]}</div>`;
-  for (const [label, name, lon, lat] of worldStatic.jumpSpots || []) {
+  for (const [label, name, lon, lat] of boot.worldStatic.jumpSpots || []) {
     const p = name ? manifest.places.find(q => q.name === name) : null; if (name && !p) continue;
     const [x, z] = p ? [p.x, p.z] : toXZ(lat, lon);
     mkB(label, () => { teleport(x + 4, z + 4); toast(HP[3] + label); });

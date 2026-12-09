@@ -8,8 +8,8 @@ import { setHanBridgeNames, setHanWaterShader, HAN_RIVER_URL, setHanRiverData } 
 
 export const getJ = (u, m = 'json') => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r[m](); });
 
-export async function loadSeoulBootData(boot) {
-  const [manifest] = await Promise.all([
+export function loadSeoulBootData(boot) {
+  return Promise.all([
     getJ(assetUrl('chunks/manifest.json')),
     getJ(assetUrl('data/streamer-shaders.json')).then(s => { boot.ui = s.ui; setStreamerShaders(s); setHanWaterShader(s.hanWater); setSkyFrag(s.skyFrag); }),
     getJ(SEOUL_DONGS_URL).then(setSeoulDongs),
@@ -20,5 +20,4 @@ export async function loadSeoulBootData(boot) {
     getJ(HAN_RIVER_URL).then(setHanRiverData),
     getJ(SEOUL_DISTRICT_BOUNDARIES_URL).then(setSeoulDistrictBoundaries).catch(e => console.warn(e)),
   ]);
-  return manifest;
 }
