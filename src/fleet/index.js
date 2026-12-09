@@ -209,7 +209,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     if (spd < 2) c.drift *= 0.8;
     const turn = c.steer * c.speed / Math.max(3.0, spec.length * 0.85) / (1 + spd / 30) * (drifting ? 1.52 : hand ? 1.35 : 1);
     c.yaw += turn * dt;
-    const moveYaw = c.yaw - c.drift * 0.58, mx = -Math.sin(moveYaw), mz = -Math.cos(moveYaw);
+    const moveYaw = c.yaw - c.drift * 0.58, mx = -Math.sin(moveYaw), mz = -Math.cos(moveYaw), ox = c.pos.x, oz = c.pos.z;
     c.pos.x += mx * c.speed * dt;
     c.pos.z += mz * c.speed * dt;
 
@@ -221,18 +221,20 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
       c.speed *= dot < -0.3 ? -0.25 : 0.9;
       c.drift *= 0.3;
     }
+    const ceil = coll?.roadCeilAt ? coll.roadCeilAt(c.pos.x, c.pos.z, c.pos.y, c.pos.y + 1.45) : Infinity;
+    if (c.pos.y + 1.45 > ceil) { c.pos.x = ox; c.pos.z = oz; c.speed *= -0.25; }
     clampWorld(c.pos);
 
     const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
-    const hC = sAt(c.pos.x, c.pos.z, cy), wy = (dx, dz) => { const h = sAt(c.pos.x + dx, c.pos.z + dz, cy); return Math.abs(h - hC) > 2 ? hC : h; };
+    const hC = sAt(c.pos.x, c.pos.z, cy, 3.2), wy = (dx, dz) => { const h = sAt(c.pos.x + dx, c.pos.z + dz, cy, 3.2); return Math.abs(h - hC) > 2.4 ? hC : Math.max(hC - 0.35, h); };
     const hF = wy(fx * halfL, fz * halfL), hB = wy(-fx * halfL, -fz * halfL), hL = wy(-rx * halfW, -rz * halfW), hR = wy(rx * halfW, rz * halfW);
-    const tgtY = (hF + hB + hL + hR) * 0.25 + (hC > heightAt(c.pos.x, c.pos.z) + 0.35 ? 0.01 : 0.09);
-    if (c.pos.y > tgtY + 0.25) {
-      c.vy = (c.vy || 0) - 22 * dt;
-      if ((c.pos.y += c.vy * dt) <= tgtY) { c.pos.y = tgtY; c.vy = 0; }
-    } else {
+    const tgtY = Math.max(hC, (hF + hB + hL + hR) * 0.25) + (hC > heightAt(c.pos.x, c.pos.z) + 0.35 ? 0.02 : 0.09);
+    if (tgtY >= c.pos.y || c.pos.y - tgtY <= 0.35) {
+      c.pos.y = tgtY;
       c.vy = 0;
-      c.pos.y = Math.max(tgtY - 0.12, c.pos.y + (tgtY - c.pos.y) * Math.min(1, dt * 18));
+    } else {
+      c.vy = Math.max(-45, (c.vy || 0) - 22 * dt);
+      if ((c.pos.y += c.vy * dt) <= tgtY) { c.pos.y = tgtY; c.vy = 0; }
     }
     velVec.set(mx * c.speed, c.vy || 0, mz * c.speed);
     const damp = Math.min(1, dt * 11);
@@ -261,7 +263,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
       return;
     }
     if (isAircraft(currentId) && activeModel) {
-      updateAircraft(vehicleRoot, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y), clampWorld, velVec);
+      updateAircraft(vehicleRoot, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y, 1.8), clampWorld, velVec, coll);
     } else {
       updateGroundVehicle(dt, keys, velVec);
     }

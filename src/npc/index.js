@@ -341,7 +341,7 @@ export function createNpcManager(
     for (let i = 0; i < active.length; i++) {
       const a = active[i]; if (a.ab) continue;
       const slot = slots.get(a.arch); if (!slot || slot.n >= MAX_VIS) continue;
-      const dp = hy(a.x - px, a.z - pz), kd = isKid(a.npc);
+      const dp = hy(a.x - px, ((a.y ?? py) - (playerPos.y || py)) * 2.2, a.z - pz), kd = isKid(a.npc);
       if (a.talkT > 0) a.talkT = max(0, a.talkT - dt);
       if (a.specT > 0) a.specT = max(0, a.specT - dt);
       if (a.wt > 0) a.wt = max(0, a.wt - dt);
@@ -378,7 +378,7 @@ export function createNpcManager(
     // Lightweight district sidewalk crowd walk step (0 social/memory compute, shared 9 InstancedMesh slots)
     for (let i = 0; i < crowd.length; i++) {
       const a = crowd[i], slot = slots.get(a.arch); if (!slot || slot.n >= MAX_VIS) continue;
-      const dp = hy(a.x - px, a.z - pz), P = a.pts, nV = P.length >> 1;
+      const dp = hy(a.x - px, ((a.y ?? py) - (playerPos.y || py)) * 2.2, a.z - pz), P = a.pts, nV = P.length >> 1;
       let mv = false;
       if (nV > 1) {
         const tx = P[a.vi * 2], tz = P[a.vi * 2 + 1], rem = hy(tx - a.x, tz - a.z);
