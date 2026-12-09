@@ -1,0 +1,98 @@
+"""Generate an original, unplaced Seoul market counter scale. Front is glTF +Z.
+
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_market_counter_scale.py
+"""
+
+from math import cos, pi, radians, sin
+from pathlib import Path
+import sys
+
+import bmesh
+from mathutils import Matrix
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
+
+
+def make_tray():
+    tray = bmesh.new()
+    # Outer bottom, rolled lip, inner lip, and recessed weighing surface.
+    profiles = (
+        (0.125, 0.095, 0.226),
+        (0.150, 0.120, 0.250),
+        (0.146, 0.116, 0.252),
+        (0.124, 0.094, 0.233),
+    )
+    rings = [
+        [tray.verts.new((x * width, y * depth, z))
+         for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for width, depth, z in profiles
+    ]
+    tray.faces.new(rings[0][::-1])
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            tray.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    tray.faces.new(rings[-1])
+    return tray
+
+
+def dial_mark(points, angle, depth):
+    # Points are in dial coordinates, with their origin at the needle pivot.
+    mark = bmesh.new()
+    c, s = cos(angle), sin(angle)
+    mark.faces.new([
+        mark.verts.new((x * c + z * s, depth, 0.115 - x * s + z * c))
+        for x, z in points
+    ])
+    return mark
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    enamel = (0.35, 0.49, 0.41)
+    dark = (0.19, 0.22, 0.21)
+    steel = (0.62, 0.65, 0.64)
+    cream = (0.88, 0.87, 0.74)
+    red = (0.70, 0.20, 0.14)
+
+    housing = make_box(0.24, 0.19, 0.192, (0, 0, 0.112))
+    bmesh.ops.bevel(housing, geom=list(housing.edges), offset=0.010, segments=1, affect="EDGES")
+    add_part(mesh, colors, housing, enamel)
+
+    for x in (-0.085, 0.085):
+        for y in (-0.063, 0.063):
+            add_part(mesh, colors, make_cyl(0.016, 0.013, 0.018, 8, (x, y, 0.009)), dark)
+
+    add_part(mesh, colors, make_box(0.068, 0.058, 0.021, (0, 0, 0.217)), dark)
+    add_part(mesh, colors, make_tray(), steel)
+
+    front = Matrix.Rotation(pi / 2, 3, "X")
+    bezel = make_cyl(0.079, 0.077, 0.016, 32, (0, -0.100, 0.115), front, cap_bot=False)
+    face = make_cyl(0.072, 0.072, 0.004, 32, (0, -0.109, 0.115), front, cap_bot=False)
+    add_part(mesh, colors, bezel, dark)
+    add_part(mesh, colors, face, cream)
+
+    # Major and minor ticks leave a clear break at the bottom of the dial.
+    for step in range(-12, 13):
+        major = step % 4 == 0
+        radius = 0.052 if major else 0.057
+        half_width = 0.002 if major else 0.001
+        tick = [(-half_width, radius), (half_width, radius),
+                (half_width, 0.065), (-half_width, 0.065)]
+        add_part(mesh, colors, dial_mark(tick, radians(step * 11), -0.1115), dark)
+
+    needle = [(-0.003, -0.014), (0.003, -0.014), (0.002, 0.043), (0, 0.051)]
+    add_part(mesh, colors, dial_mark(needle, 0, -0.113), red)
+    add_part(mesh, colors, make_cyl(0.006, 0.006, 0.005, 12, (0, -0.113, 0.115),
+                                   front, cap_bot=False), dark)
+
+    finalize_and_export("market-counter-scale-illustrative.glb", mesh, colors,
+                        roughness=0.52, metallic=0.17, illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

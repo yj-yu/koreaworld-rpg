@@ -8,7 +8,8 @@ import { placeBusStops, stopAnchors, SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_D
 import { createBusStops } from '../src/props/bus-stops.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
-import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
+import { createRealChunkReader } from './helpers/real-chunks.mjs';
+import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 import '../scripts/lib/han-river.mjs'; // [JS-DIET-2] 한강 교량 프로파일 ← public/data/han-river.json
 
@@ -106,33 +107,7 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   const all = stopAnchors(graph);
   assert.equal(all.length, graph.busStops.length);
   assert.equal(all.length, 53, `expected 53 traffic bus stops, got ${all.length}`);
-  let built;
-  globalThis.self = { postMessage: message => { built = message; } };
-  await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
-  const cache = new Map();
-  const chunk = (tx, tz) => {
-    const k = `${tx}_${tz}`;
-    if (!cache.has(k)) {
-      const f = `public/chunks/c_${k}.bin`;
-      if (!fs.existsSync(f)) cache.set(k, null);
-      else {
-        const b = fs.readFileSync(f);
-        self.onmessage({ data: { type: 'build', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), lod: 'near' } });
-        assert.equal(built.type, 'built', built.message);
-        cache.set(k, { roads: built.roadSegs, coll: built.coll });
-      }
-    }
-    return cache.get(k);
-  };
-  const pip = (x, z, f) => {
-    let c = false;
-    for (let i = 0, n = f.length / 2, j = n - 1; i < n; j = i++) {
-      const xi = f[i * 2], zi = f[i * 2 + 1], xj = f[j * 2], zj = f[j * 2 + 1];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  };
+  const chunk = await createRealChunkReader();
   const placedAll = [];
   for (const a of all) {
     const tx0 = Math.floor(a.x / CHUNK_SIZE), tz0 = Math.floor(a.z / CHUNK_SIZE);
@@ -141,13 +116,13 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
       const c = chunk(tx0 + dx, tz0 + dz);
       if (c) { ways.push(...c.roads); blds.push(...c.coll); }
     }
-    const inBld = (x, z) => blds.some(b => x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && pip(x, z, b.pts));
+    const inBld = buildingQuery(blds);
     const [p] = placeBusStops({ anchors: [a], roads: ways, cx: a.x, cz: a.z, R: 50, heightAt: () => 0, coverAt: () => 0, isBlocked: inBld });
     if (!p) continue;
-    const rs = segsOf(ways);
+    const inRoad = roadQuery(segsOf(ways), segD);
     let bad = 0;
     for (const [x, z] of footprint(p)) {
-      if (rs.some(s => segD(x, z, s)[0] < s.w / 2)) bad++;
+      if (inRoad(x, z)) bad++;
       if (inBld(x, z)) bad++;
     }
     assert.equal(bad, 0, `${a.name}: 차도/건물 침범 ${bad}건`);

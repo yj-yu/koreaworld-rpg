@@ -11,6 +11,7 @@ import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createShellPool, planes, inSphere } from './shell-pool.js';
+import { loadWorkerData } from './worker-init-data.js';
 
 const { hypot: Mh, min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
@@ -264,6 +265,12 @@ export function installGroundDetail(mat) {
 }
 const keepHook = mat => { mat.clone = function () { const c = Object.getPrototypeOf(this).clone.call(this); c.onBeforeCompile = this.onBeforeCompile; c.customProgramCacheKey = this.customProgramCacheKey; return c; }; };
 
+export function installTerrainHooks(mat) {
+  installTerrainDetail(mat);
+  installGroundDetail(mat);
+  keepHook(mat);
+}
+
 export function makeGeo(pk) {
   const g = new THREE.BufferGeometry();
   for (const [k, a, n] of SH.ui.stS.ga) if (pk[k]) g.setAttribute(a, new THREE.BufferAttribute(pk[k], n));
@@ -463,9 +470,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const terrainMat = mkTerrMat();
   const stn = SEOUL_HERO_LANDMARKS.find(l => l.id === NM[3]), stnO = new THREE.Vector2((stn.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - stn.lat) * SEOUL_ORIGIN.kz);
   const plazaMat = terrainMat.clone();
-  installTerrainDetail(terrainMat);
-  installGroundDetail(terrainMat);
-  keepHook(terrainMat);
+  installTerrainHooks(terrainMat);
 
   const pTex = folTex(1), lTex = folTex(0), fT = [pTex, lTex];
   const mats = Object.fromEntries(Object.entries(UI.mats).map(([k, d]) => [k, new THREE.MeshStandardMaterial({
@@ -508,32 +513,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
   const poolSize = Mx(2, Mn(4, navigator.hardwareConcurrency || 2)), workers = [], pendingJobs = new Map(); let nextJobId = 1;
 
-  const initDataP = Promise.all([
-    fetch(assetUrl('data/building-colors.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(assetUrl('data/landmark-tree-clear.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(assetUrl('data/worker-tables.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch(assetUrl('data/community.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-  ]).then(([bc, tc, tables, cm]) => {
-    const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
-    const sm = { panel: 1, stone: 2, brick: 3, glass: 4 }, dm = { crown: 1, band: 2, fins: 4, sign: 8 };
-    const toRow = b => {
-      const wc = hex(b.wall) || [.7, .7, .68], rc = hex(b.roof) || [-1, 0, 0], ac = hex(b.accent) || wc.map(v => v * .42);
-      let m = 0; for (const t of (b.detail || [])) m |= dm[t] || 0; const rad = b.r || 18;
-      return [(b.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - b.lat) * SEOUL_ORIGIN.kz, rad * rad, ...wc, ...rc, ...ac, sm[b.style] || 1, m];
-    };
-    const cmRows = (Array.isArray(cm?.buildings) ? cm.buildings : []).map(toRow);
-    const baseRows = (Array.isArray(bc?.buildings) ? bc.buildings : []).map(toRow).filter(r => !cmRows.some(c => (c[0] - r[0]) ** 2 + (c[1] - r[1]) ** 2 < 64));
-    const bldgColors = [...cmRows, ...baseRows];
-    const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([la, lo, r]) => [(lo - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - la) * SEOUL_ORIGIN.kz, r * r]);
-    const commSigns = new Map();
-    for (const s of (Array.isArray(cm?.signs) ? cm.signs : [])) {
-      const wx = Math.round((s[2] - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx * 10) * .1, wz = Math.round((SEOUL_ORIGIN.lat - s[1]) * SEOUL_ORIGIN.kz * 10) * .1;
-      const ck = `${Math.floor(wx / 500)}_${Math.floor(wz / 500)}`;
-      let arr = commSigns.get(ck); if (!arr) commSigns.set(ck, arr = []);
-      arr.push([wx, wz, 0, s[3] ?? 0, s[4]]);
-    }
-    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null, community: cm && typeof cm === 'object' ? cm : null, commSigns };
-  });
+  const initDataP = loadWorkerData(assetUrl);
 
   const readyPromises = [];
   for (let i = 0; i < poolSize; i++) {

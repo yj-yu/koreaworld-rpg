@@ -22,15 +22,22 @@ AXIS_Y = -0.080
 SIDES = 16
 
 
-def revolved_ring(profile):
+def revolved_ring(profile, *, scallop_depth=0):
     """Build a closed annular section from a loop of (radius, height) pairs."""
     mesh = bmesh.new()
-    rings = [
-        [mesh.verts.new((radius * cos(i * 2 * pi / SIDES),
-                         AXIS_Y + radius * sin(i * 2 * pi / SIDES), height))
-         for i in range(SIDES)]
-        for radius, height in profile
-    ]
+    angles = [i * 2 * pi / SIDES for i in range(SIDES)]
+    bore_radius = min(radius for radius, _ in profile)
+    outer_radius = max(radius for radius, _ in profile)
+    rings = []
+    for radius, height in profile:
+        # Taper the scallops toward the bore so the spoke seats stay circular.
+        depth = scallop_depth * (radius - bore_radius) / (outer_radius - bore_radius)
+        ring = []
+        for angle in angles:
+            scalloped_radius = radius - depth * (1 - cos(4 * angle)) / 2
+            ring.append(mesh.verts.new((scalloped_radius * cos(angle),
+                                        AXIS_Y + scalloped_radius * sin(angle), height)))
+        rings.append(ring)
     for lower, upper in zip(rings, rings[1:] + rings[:1]):
         for i in range(SIDES):
             j = (i + 1) % SIDES
@@ -73,7 +80,7 @@ def main():
         (0.028, 0.048), (0.028, 0.043), (0.031, 0.040),
         (0.035, 0.040), (0.037, 0.043), (0.037, 0.048),
         (0.034, 0.051), (0.031, 0.051),
-    ))
+    ), scallop_depth=0.004)
     add_part(mesh, colors, rim, HANDLE)
     hub = make_cyl(0.011, 0.010, 0.010, 12, (0, AXIS_Y, 0.046))
     add_part(mesh, colors, hub, HANDLE)
