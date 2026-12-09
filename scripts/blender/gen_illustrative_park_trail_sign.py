@@ -23,8 +23,9 @@ METAL = (0.24, 0.27, 0.25)
 TIMBER = (0.42, 0.29, 0.20)
 HEADER = (0.17, 0.35, 0.27)
 PAPER = (0.84, 0.84, 0.74)
-PLANTING = (0.62, 0.72, 0.54)
-TRAIL = (0.35, 0.45, 0.32)
+PLANTING = (0.72, 0.77, 0.63)
+# Dark ink keeps the diagram and legend distinct from the muted planting field.
+TRAIL = (0.19, 0.29, 0.25)
 
 
 def make_rain_cap():
