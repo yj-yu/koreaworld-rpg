@@ -55,8 +55,8 @@ PROFILE = (
     (0.579, 0.083, SLEEVE),
     (0.636, 0.083, SLEEVE),
     (0.644, 0.079, COLLAR),
-    (BAND_BOTTOM, 0.079, BAND),
-    (BAND_TOP, 0.079, BAND),
+    (BAND_BOTTOM, 0.079, COLLAR),
+    (BAND_TOP, 0.079, COLLAR),
     (0.716, 0.079, COLLAR),
     (UPPER_BAND_SHOULDER, 0.083, SLEEVE),
     (0.817, 0.083, SLEEVE),
@@ -71,7 +71,8 @@ PROFILE = (
 def main():
     clear_scene()
     mesh = bmesh.new()
-    colors = mesh.verts.layers.color.new("Color")
+    colors = mesh.loops.layers.color.new("Color")
+    sleeve_colors = {}
     angles = [math.tau * i / SIDES for i in range(SIDES)]
     rings = []
     for height, radius, color in PROFILE:
@@ -80,7 +81,7 @@ def main():
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
         for i, vertex in enumerate(ring):
             lighten = SCUFF_LIGHTENING.get(i, 0.0) if height == SCUFF_HEIGHT else 0.0
-            vertex[colors] = (*(channel + lighten for channel in color), 1.0)
+            sleeve_colors[vertex] = (*(channel + lighten for channel in color), 1.0)
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
@@ -91,6 +92,12 @@ def main():
             face.smooth = True
             face.material_index = int(height == BAND_BOTTOM)
     mesh.faces.new(rings[-1]).smooth = True
+
+    # The sheeting ends at the strip boundary. Give those shared vertices
+    # different colors on the strip and on the charcoal recess walls.
+    for face in mesh.faces:
+        for loop in face.loops:
+            loop[colors] = (*BAND, 1.0) if face.material_index else sleeve_colors[loop.vert]
 
     # Keep the groove and collar shoulders crisp without faceting the sleeve.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
