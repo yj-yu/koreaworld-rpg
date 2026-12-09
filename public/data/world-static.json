@@ -2178,6 +2178,103 @@
           -23.12
         ]
       ]
+    },
+    {
+      "id": "gwanghwamun-statues",
+      "name": "광화문광장 세종대왕, 이순신 장군 동상",
+      "gu": "종로구",
+      "lat": 37.57198,
+      "lon": 126.97691,
+      "h": 17,
+      "exclusionRadius": 12,
+      "exclusionOutline": [
+        [
+          -11.57,
+          -116.21
+        ],
+        [
+          4.82,
+          -116.69
+        ],
+        [
+          11.6,
+          117.21
+        ],
+        [
+          -4.79,
+          117.69
+        ]
+      ]
+    },
+    {
+      "id": "bongeunsa",
+      "name": "강남 봉은사 대웅전, 미륵대불",
+      "gu": "강남구",
+      "lat": 37.5157,
+      "lon": 127.05732,
+      "h": 25,
+      "exclusionRadius": 24,
+      "exclusionOutline": [
+        [
+          -14.72,
+          9.49
+        ],
+        [
+          4.83,
+          -0.15
+        ],
+        [
+          -4.81,
+          -19.7
+        ],
+        [
+          4.16,
+          -24.13
+        ],
+        [
+          7.7,
+          -16.95
+        ],
+        [
+          8.78,
+          -2.1
+        ],
+        [
+          18.24,
+          17.1
+        ],
+        [
+          -5.26,
+          28.68
+        ]
+      ]
+    },
+    {
+      "id": "sangsangmadang",
+      "name": "홍대 KT&G 상상마당",
+      "gu": "마포구",
+      "lat": 37.550967,
+      "lon": 126.921063,
+      "h": 28,
+      "exclusionRadius": 15,
+      "exclusionOutline": [
+        [
+          -9.48,
+          -10.4
+        ],
+        [
+          10.3,
+          -9.59
+        ],
+        [
+          9.48,
+          10.4
+        ],
+        [
+          -10.3,
+          9.59
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -2445,7 +2542,10 @@
     "cheonggye-spring": 39.8,
     "mmca-seoul": 46.4,
     "sejong-center": 40.7,
-    "galleria-west": 28.1
+    "galleria-west": 28.1,
+    "gwanghwamun-statues": 37.74,
+    "bongeunsa": 39.86,
+    "sangsangmadang": 24.89
   },
   "jumpSpots": [
     [
