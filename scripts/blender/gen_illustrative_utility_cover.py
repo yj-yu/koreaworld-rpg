@@ -22,6 +22,26 @@ SEAM = (0.15, 0.14, 0.13)
 TREAD = (0.37, 0.35, 0.32)
 
 
+def add_lid_with_key_recess(mesh, colors, rim):
+    # One blind lifting pocket in the center of the lid. A cast-in taper
+    # catches light at the lip and leaves a dark floor 12 mm below grade.
+    corners = ((1, 1), (-1, 1), (-1, -1), (1, -1))
+    lip = [mesh.verts.new((x * 0.026, y * 0.013, 0.0)) for x, y in corners]
+    floor = [mesh.verts.new((x * 0.023, y * 0.010, -0.012)) for x, y in corners]
+    colors.update(dict.fromkeys(lip, LID))
+    colors.update(dict.fromkeys(floor, SEAM))
+
+    quarter = SEGMENTS // 4
+    for side in range(4):
+        next_side = (side + 1) % 4
+        # Start the outer arc at 45 degrees to match the first lip corner.
+        start = SEGMENTS // 8 + quarter * side
+        arc = [rim[index % SEGMENTS] for index in range(start, start + quarter + 1)]
+        mesh.faces.new([*arc, lip[next_side], lip[side]])
+        mesh.faces.new((lip[side], lip[next_side], floor[next_side], floor[side]))
+    mesh.faces.new(floor)
+
+
 def add_casting(mesh, colors):
     # Radius, height relative to paving, color. The seam is a blind recess.
     profile = (
@@ -50,7 +70,7 @@ def add_casting(mesh, colors):
         for index in range(SEGMENTS):
             adjacent = (index + 1) % SEGMENTS
             mesh.faces.new((outer[index], outer[adjacent], inner[adjacent], inner[index]))
-    mesh.faces.new(rings[-1])
+    add_lid_with_key_recess(mesh, colors, rings[-1])
 
 
 def add_tread(mesh, colors, x, y, horizontal):
@@ -71,7 +91,7 @@ def main():
     add_casting(mesh, colors)
     for column in range(-3, 4):
         for row in range(-3, 4):
-            if column * column + row * row <= 10:
+            if 0 < column * column + row * row <= 10:
                 add_tread(mesh, colors, column * 0.081, row * 0.081, (column + row) % 2 == 0)
     finalize_and_export(FILENAME, mesh, colors, roughness=0.72, metallic=0.30,
                         illustrative=True)

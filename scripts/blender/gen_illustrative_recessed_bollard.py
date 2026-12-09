@@ -24,6 +24,7 @@ BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 UPPER_BAND_SHOULDER = 0.724
+SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
 
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
@@ -31,10 +32,11 @@ UPPER_BAND_SHOULDER = 0.724
 # to the sleeve and to the flat top. The last ring keeps the cap center flat.
 PROFILE = (
     (-0.30, 0.066, COLLAR),
-    # A short socket wall stands clear of grade, with a chamfer above it.
+    # Roll the exposed socket shoulder into the taper above the short wall.
     (0.0, 0.092, COLLAR),
-    (0.008, 0.092, COLLAR),
-    (0.016, 0.088, COLLAR),
+    (SOCKET_SHOULDER_HEIGHTS[0], 0.092, COLLAR),
+    (SOCKET_SHOULDER_HEIGHTS[1], 0.091, COLLAR),
+    (SOCKET_SHOULDER_HEIGHTS[2], 0.087, COLLAR),
     # A shallow annular seam separates the sleeve from its flared socket.
     # The seam stays above grade so the pavement cannot hide it.
     (0.034, 0.078, COLLAR),
@@ -93,10 +95,10 @@ def main():
         for loop in face.loops:
             loop[colors] = (*BAND, 1.0) if face.material_index else sleeve_colors[loop.vert]
 
-    # Keep the groove and collar shoulders crisp without faceting the sleeve.
+    # Keep the molded seams crisp without breaking the socket shoulder highlight.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
     for (height, _, _), ring in zip(PROFILE, rings):
-        if not 0.0 <= height <= UPPER_BAND_SHOULDER:
+        if not 0.0 <= height <= UPPER_BAND_SHOULDER or height in SOCKET_SHOULDER_HEIGHTS:
             continue
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False

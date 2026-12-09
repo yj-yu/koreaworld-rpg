@@ -23,6 +23,18 @@ COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
 GASKET = (0.11, 0.12, 0.13)
 DIFFUSER = (0.88, 0.85, 0.76)
+BASE_PROFILE = (
+    # Height, radius and color of the surface leading to the next ring.
+    (-0.250, 0.077, RIM),  # Concealed anchor skirt.
+    (0.000, 0.077, RIM),
+    (0.008, 0.095, COATED_METAL),  # Rolled lower edge of the base cover.
+    (0.057, 0.095, COATED_METAL),
+    (0.066, 0.091, COATED_METAL),
+    (0.135, 0.057, COATED_METAL),
+    (0.142, 0.054, GASKET),  # Recess where the cover meets the pole.
+    (0.148, 0.054, RIM),
+    (0.150, 0.057, COATED_METAL),
+)
 
 
 def main():
@@ -30,10 +42,12 @@ def main():
     mesh, colors = bmesh.new(), {}
 
     # Ground datum at Z=0 in Blender. The post meets the housing at the center.
-    add_part(mesh, colors, make_cyl(0.095, 0.095, 0.31, 12, (0, 0, -0.095)),
-             COATED_METAL)
-    add_part(mesh, colors, make_cyl(0.095, 0.057, 0.09, 12, (0, 0, 0.105), cap=False),
-             COATED_METAL)
+    for (bottom, lower_radius, color), (top, upper_radius, _) in zip(
+        BASE_PROFILE, BASE_PROFILE[1:]
+    ):
+        section = make_cyl(lower_radius, upper_radius, top - bottom, 12,
+                           (0, 0, (top + bottom) / 2), cap=False)
+        add_part(mesh, colors, section, color, smooth=True)
     add_part(mesh, colors, make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False),
              COATED_METAL, smooth=True)
     add_part(mesh, colors, make_cyl(0.038, 0.052, 0.18, 12, (0, 0, 2.63), cap=False),

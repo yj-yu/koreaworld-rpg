@@ -30,7 +30,8 @@ SIDES = (
 
 def solid(x, y, z):
     if z == 0:
-        return True
+        # Four through-slots reuse the wall grid, leaving the center and perimeter solid.
+        return not (x in (3, 5) and y in (2, 4))
     if y in (0, len(Y) - 2):
         # Two rows of vents down each long wall.
         return z not in (1, 3) or x not in (2, 4, 6)
