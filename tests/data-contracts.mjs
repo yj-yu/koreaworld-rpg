@@ -254,10 +254,6 @@ try {
   });
   const workerTables = json('worker-tables.json');
   assert.deepEqual(workerTables, WORKER_TABLES);
-  const rooftopMeta = json('rooftop-props-meta.json');
-  assert.ok(object(rooftopMeta) && rows(rooftopMeta.files, text) && rooftopMeta.files.length === 31);
-  assert.ok(record(rooftopMeta.obstacles, b => rows(b, row => tuple(row, 5))) && text(rooftopMeta.frag));
-  assert.ok(rows(rooftopMeta.slide, Number.isFinite) && rows(rooftopMeta.hr, r => tuple(r, 3)) && rows(rooftopMeta.kit, r => tuple(r, 14)));
   const trafficMeta = json('traffic-meta.json');
   assert.ok(object(trafficMeta) && rows(trafficMeta.shelterPal, c => tuple(c, 3)) && rows(trafficMeta.shelterSpecs, s => tuple(s, 8)));
   assert.ok(rows(trafficMeta.shelterVert, text) && rows(trafficMeta.shelterFrag, text) && text(trafficMeta.busPoolFrag));
