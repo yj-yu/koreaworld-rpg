@@ -17,6 +17,7 @@ from gen_seoul_parks_and_entries import (
 
 HOUSING = (0.24, 0.27, 0.26)
 REVEAL = (0.12, 0.14, 0.13)
+DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
 
@@ -35,10 +36,13 @@ def add_housing(mesh, colors):
     front = corners(0.070, 0.010, 0.840, -0.080, -0.080, HOUSING)
     mouth = corners(0.054, 0.668, 0.768, -0.080, -0.080, HOUSING)
     inset = corners(0.044, 0.720, 0.794, 0.038, -0.002, REVEAL)
-    diffuser = corners(0.036, 0.727, 0.787, 0.0342, 0.0018, LENS)
+    # A muted shoulder gives the lens a visible edge set back from the reveal.
+    shoulder = corners(0.036, 0.727, 0.787, 0.0342, 0.0018, DIFFUSER_EDGE)
+    diffuser = corners(0.033, 0.730, 0.784, 0.0356, 0.0064, LENS)
 
     mesh.faces.new(back)
-    for outer, inner in zip((back, front, mouth, inset), (front, mouth, inset, diffuser)):
+    rings = (back, front, mouth, inset, shoulder, diffuser)
+    for outer, inner in zip(rings, rings[1:]):
         for index in range(4):
             following = (index + 1) % 4
             mesh.faces.new((outer[index], outer[following], inner[following], inner[index]))
