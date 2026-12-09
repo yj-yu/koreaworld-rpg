@@ -836,6 +836,7 @@ function buildChunkMesh(buf, lod, skip) {
         const deckH = c == 0 ? 7.8 : c <= 2 ? 6.8 : 5.8, rampL = min(42, tot * 0.36), g = P.map(([x, z]) => heightAt(x, z));
         for (let pass = 0; pass < 2; pass++) for (let i = 1; i + 1 < g.length; i++) g[i] = 0.25 * g[i - 1] + 0.5 * g[i] + 0.25 * g[i + 1];
         const ys = P.map((_, i) => g[i] + ROAD_Y[c] + deckH * min(c0 ? 1 : sm(dist[i] / rampL), c1 ? 1 : sm((tot - dist[i]) / rampL)));
+        if (isNear) { r.pts = P; r.ys = ys; }
         ribbon(roadB, P, w, ys, rCol, 0, 0.2, rCode, true);
         buildViaduct(roadB, P, ys, w, c, isNear, onGround);
         continue;
@@ -955,7 +956,7 @@ function buildChunkMesh(buf, lod, skip) {
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, s: sidewalkRuns }) => ({ c, w, bridge, pts, sidewalkRuns })) : null;
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns }) => ({ c, w, bridge, pts, ys, sidewalkRuns })) : null;
 
   return {
     result: {

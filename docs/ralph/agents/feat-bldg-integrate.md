@@ -3128,3 +3128,30 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - A54 간판 상자: 외곽 x 0.15~0.75 · y 0~1 · z ±0.135가 옛 판면(±0.135)과 같아 차양·끝 검사 불변. 색 1.12는 옛 판면이 덮던 앞면 86%(0.552×0.94/0.6)와 같아 전체 밝기 변화는 테두리 2~3cm뿐.
 
 같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. I1을 고치면 R2의 다른 기본값 파일(`chunks/*.json` 중 manifest·s_ 외)은 그대로다. nit 1·2는 `rooftop-props` rebuild 한 곳(`ix`·상자 ±500)만 바뀐다.
+
+## A5cm 리뷰 — 48c50792(B91 대야 봉투 bake·B92 필로티 색), 버그 관점 (코드 수정 없음)
+
+결론: **important 0 · nit 3.** 대야 무리 재현은 런타임과 같은 입력이다(아래 확인). 걸리는 것은 운영 비용과 다른 루프 코드와의 결합이다.
+
+### nit
+1. **봉투 행이 런타임 배치 코드의 '사진'이라, 다른 루프가 그 경로를 바꾸면 조용히 낡는다.**
+   - `tub-bags.mjs`는 `src/chunk-worker.js`(Near 빌드·충돌체)·`src/street-props.js`·`src/alley-pots.js`·`ChunkCollider.quads`·`worker-tables`를 Node에서 그대로 돌려 대야 자리를 얻는다.
+   - 이 중 하나라도(다른 루프 푸시 포함 — 워커는 공용) 대야 자리를 옮기면 bake 행은 옛 자리에 남는다: 대야 없는 봉투 더미, 또는 옮겨진 담·길 위 더미.
+   - CI는 bake `--check`를 돌리지 않는다. 그래서 그다음 BLDG batch의 ⑧b가 **상관없는 패치에서** `FAIL@bake (bake-alley-bags)`로 처음 드러난다.
+   - 제안(리드 판단): CI quality gate에 `node scripts/bake-alley-bags.mjs --check` 한 줄(약 2분), 또는 ⑧b 실패 메시지에 '워커·street-props·alley-pots가 바뀌었으면 다시 굽기만 하면 됨'을 명시.
+2. **⑧b가 약 2분 길어졌다.** `bake-alley-bags --check`가 6스레드로 전 청크 Near 빌드를 다시 해서 **114초**다(A5ck-b 때 bake 3종 합 24초). 결과는 rc 0(4,658·9,480행 변화 없음). 지금은 통합이 60분·패치 3개마다라 감당할 만하다. 줄이려면 대야 행을 캐시하고(입력 파일 해시가 같으면 재사용) 바뀐 경우에만 다시 계산하면 된다.
+3. **`--dir`를 주면 대야 쪽 행이 빠진다 — `--dir public/chunks`처럼 같은 폴더를 줘도.** `bakeSlot`은 슬롯째 바꾸므로 그렇게 실행하면 대야 봉투 9천여 행이 지워진 채 써진다(`--check`면 '다름'으로 실패). 지금 `--dir`로 부르는 테스트·스크립트는 없다(`git grep` 0). 조건을 '`--dir`가 public/chunks가 아니면'으로 바꾸면 없어진다.
+
+### 확인했고 문제없는 것
+- 입력 일치: 런타임 `chunkJob`은 `near()`(3×3 roads·`!bx && !tank && !ledge` 건물 quads·bAt ±0.4·`roadIndex(roads, 9, undefined, 0.3)`) + own·coll·shop·heightAt·ter·rm(±12m)이다. `tub-bags`가 같은 식·같은 상수로 만든다.
+- 런타임이 이웃 청크·지형 타일 도착 전에 먼저 배치해도 서명(칸당 길·충돌체·지형 + rm)이 바뀌면 다시 계산하므로 결국 같은 3×3 결과로 수렴한다 → 대야와 bake 봉투가 맞는다. 도착 전 잠깐은 대야만 보일 수 있다.
+- 결정성: 청크를 6조각으로 나눠도 행을 정렬한 뒤 `bakeSlot`이 다시 정렬한다. hash는 `Math.sin` 기반(V8 fdlibm, 플랫폼 같음).
+- 상한: 400m 원 안 최대 58·81 < 200(리드 측정). A53 무리와 2m 안이면 대야 쪽을 생략해 같은 자리 두 더미가 없다.
+- B92 `PILOTI_COL` 0.3 → 0.42: 소비처는 워커 필로티 면뿐(`worker-tables` 상수), batch `--geom` 통과.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. nit 1의 결합 대상 = `chunk-worker.js`·`street-props.js`·`alley-pots.js`·`streamer.js`(ChunkCollider)·`worker-tables.js`를 바꾸는 모든 루프.
+
+### CI (Quality Gate) — 3cbcdc73·df210683·4c37b4c9·108f080f, 덤으로 dcbe8159
+- 다섯 run 모두 failure. 원인은 모두 알려진 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이다. BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
+- 48c50792(B91·B92)·95275da2는 진행 중 — 5분 간격 단일 조회로 계속 본다.
+- 감시 도구 메모: 처음 루프는 `gh run list --limit 15`에서 ID를 골랐는데, 그사이 run이 15개 넘게 쌓여 빈 결과로 끝났다. 이제 `gh run view <id>`로 ID별 조회한다.

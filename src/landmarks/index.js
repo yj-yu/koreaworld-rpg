@@ -49,6 +49,10 @@ export const SEOUL_TOP15_META = [
   { ...hero('myeongdong-cathedral'), r: 38, far: false, near: 1100, approxDims: true },
   // A07 목동 하이페리온 — stone/glass/metal/glow/accent 5 calls + Far 1-call 스카이라인
   { ...hero('hyperion'), r: 95, far: true, approxDims: true },
+  // A15 국립중앙박물관 — stone/glass/heritage/dark/glow 5 calls + Far 1-call 스카이라인, Near 1.8km
+  { ...hero('national-museum'), r: 205, far: true, near: 1800, approxDims: true },
+  // A18 보신각 — stone/heritage/metal/glow 4 calls, Near 1.0km
+  { ...hero('bosingak'), r: 18, far: false, near: 1000, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -1045,6 +1049,26 @@ export function dreamForestElevatorY(el, z) {
   return el.y0 + (el.y1 - el.y0) * (z - el.z0) / (el.z1 - el.z0);
 }
 
+// ── A15 국립중앙박물관 (용산구 용산동6가 · 2005 개관 · 동서 ~400m · 높이 ~40m) ──
+// 방위 ry=-0.056(OSM 보행로 r35 동관 남·북 경계 정합), 열린마당(lx=-64..+4) 무충돌 보행 통경축,
+// 거울못(HDEM cover=3 수면 분지 정합) + 청자정(OSM c_0_9 #24 실측 중심 dx=-84.4, dz=+166.8). 치수 비례는 공개 제원 근사치(approxDims).
+export const NMK_SPEC = {
+  ry: -0.056, skirt: -3.0,
+  east: { x0: 4, x1: 186, z0: -30, z1: 40, h: 40, dir: 1 },
+  west: { x0: -196, x1: -64, z0: -26, z1: 36, h: 36, dir: -1 },
+  pond: { x0: -124, x1: -28, z0: 112, z1: 174, y: 0.25 },
+  pav: { wx: -84.4, wz: 166.8, r: 5.4 },
+};
+
+// ── A18 보신각 (종로구 관철동 · 1979 중건 정면 5칸·측면 4칸 중층 팔작지붕 종루) ──
+// 위치·방위: OSM c_1_-1 #149 외곽(25.6×20.0m) 중심 37.569787, 126.983679 · 북서향(종로네거리) ry=-2.238.
+export const BOSINGAK_SPEC = {
+  ry: -2.238, D: 1.4, skirt: -2.4, baseW: 21.6, baseD: 16.4,
+  c1x: [-9.2, -5.5, -1.8, 1.8, 5.5, 9.2], c1z: [-6.6, -3.3, 0, 3.3, 6.6],
+  c2x: [-7.6, -4.55, -1.5, 1.5, 4.55, 7.6], c2z: [-5.4, -2.7, 0, 2.7, 5.4],
+  roof1: { w: 25.4, d: 19.8, h: 2.8 }, roof2: { w: 22.8, d: 17.4, h: 3.9 },
+};
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -1060,6 +1084,8 @@ const BUILDERS = {
   'peace-gate': () => import('./heroes/peace-gate.js').then(m => m.buildPeaceGate),
   'botanic-greenhouse': () => import('./heroes/botanic-greenhouse.js').then(m => m.buildBotanicGreenhouse),
   'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
+  'national-museum': () => import('./heroes/national-museum.js').then(m => m.buildNationalMuseum),
+  'bosingak': () => import('./heroes/bosingak.js').then(m => m.buildBosingak),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1119,6 +1145,10 @@ function buildFarSilhouette(id, mat) {
     skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0, el.y1, el.w, el.d, 0xc3d8e6);
     A.box('glass', 0, dk.y1, (dk.z0 + dk.z1) * 0.5, dk.w, o.roofTop - dk.y1, dk.z1 - dk.z0, dk.ry, 0xe4e7ea);
     A.frustum('glass', 0, o.roofTop, co.leanZ, 0.3, 0.3, 0.1, 0.1, o.mastTop - o.roofTop, 4, 0, 0xd8dde2);
+  } else if (id === 'national-museum') {
+    const o = NMK_SPEC, { box } = localFrame(A, o.ry);
+    for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
+    box('glass', -30, 30.0, 6, 76, 5.2, 62, 0xdcd6ca);
   } else if (id === 'worldcup') {
     A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
   } else {
@@ -1241,6 +1271,20 @@ function buildLandmarkFootprints(lm, gy) {
       localPolyFootprint(x, z, peaceGateBlockPts(1, -0.35), o.ry, gy + o.bodyTop + 0.65),
       rotPolyFootprint(x, z, -3.1, 3.1, f.lz - 3.1, f.lz + 3.1, o.ry, gy + f.y0 + 7.5),
     ];
+  }
+  if (id === 'national-museum') {
+    // A15: 중앙 열린마당(lx=-64..+4) 통경축을 완전 개방해 보행 통과 허용 · 동관/서관 본체 및 청자정 기단만 충돌 처리
+    const o = NMK_SPEC, p = o.pav;
+    return [
+      rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
+      rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
+      makeRectFootprint(x + p.wx, z + p.wz, p.r, p.r, gy + 9.8),
+    ];
+  }
+  if (id === 'bosingak') {
+    // A18: 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
+    const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
+    return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
   }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)

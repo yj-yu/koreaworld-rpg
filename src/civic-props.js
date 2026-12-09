@@ -94,8 +94,13 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
       }
       // [BLDG-A5au] 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important — 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
       if (k < 5 && f) {
-        const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), m = Math.ceil(W / 4 + a / .6), l = W / m, Q = []; // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
-        for (let j = 0; j < m; j++) {
+        const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), g = t => heightAt(xi + ux * t + nx * 1.5, zi + uz * t + nz * 1.5), Q = [];
+        // [BLDG-B93] 위 조각 수에서 시작해, 어느 조각이든 양끝 지반이 중심 지반과 0.3m 넘게 다르면 조각을 하나씩 늘림(조각 ≥ 1m) — 변 양끝 차만 보던 C47은 변 가운데 둔덕·골에서 담이 0.6m 넘게 묻히거나(B93 감사 2,055) 밑이 뜸(58)
+        // [BLDG-A26·C47 A2] 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안 — 급경사 뜸 81 → 0, bldg-c 실측)
+        let m = Math.ceil(W / 4 + a / .6) - 1, l;
+        do l = W / ++m; while (m < W && [...Array(m)].some((_, j) => [0, 1].some(e => Mabs(g(1.7 + (j + e) * l) - g(1.7 + (j + .5) * l)) > .3)));
+        // [BLDG-B93] 1m 조각으로도 0.3m 안에 못 들면(m = W에서 멈춤 — 축대·절벽 같은 급경사) 이 변 담 전체 생략
+        for (let j = 0; j < m * (m < W); j++) {
           const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
           if (!T.some(([c, w]) => Mabs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // [BLDG-A26] k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m·이웃 건물 바짝 앞 담) · k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
         }

@@ -5,7 +5,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard,school-clock-tower,alley-bags-3,alley-bags-2'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard,school-clock-tower,alley-bags-3,alley-bags-2,alley-bags-3m,alley-bags-2m'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
@@ -70,7 +70,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
   const meshes = Array(FILES.length).fill(null);
   const obstacles = [], bk = [], ix = new Set(); // [BLDG-A50] bk: 빌드 단계 배치 행 · [BLDG-A51] ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
-  let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
+  let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
   const getJ = async (url, apply) => {
@@ -474,10 +474,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
     // [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md, A50 별도 파일):
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
-    // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받고(ix에서 지움), 도착하면 lastC로 다음 update에 다시 rebuild.
-    //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
-    //   (첫 rebuild는 타일 도착 전이라 bake 행·far(bikes) 없이 한 번 그리고, 도착 뒤 rebuild가 덮어씀)
-    for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((px + a) / 1e3) + '_' + Math.floor((pz + c) / 1e3); ix.delete(k) && getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => lastC = -1); }
+    // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56] — 아래 update 첫머리)
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
@@ -485,8 +482,15 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
   return {
     readyPromise,
+    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()); }, // [BLDG-A56] 촬영 대기(main shot): 받는 중인 타일 수 + 도착 뒤 아직 안 한 rebuild
     update(dt, p, tod) {
-      if (!ready || !p) return;
+      if (!p) return;
+      // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움 — 색인에 없는 빈 타일은 요청 0).
+      //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
+      // [BLDG-A56] gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동·로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판·시계탑·소화전·봉투가
+      //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착·GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
+      for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => (nf--, dtSum = 9, lastC = -1))); }
+      if (!ready) return;
       const low = isLowSpec?.();
       if (!low) {
         const c = streamer.committedCount;

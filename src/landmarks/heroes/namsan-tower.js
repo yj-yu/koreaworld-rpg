@@ -50,6 +50,9 @@ export function buildNamsanTower(A) {
     const t0 = i / mastTiers, t1 = (i + 1) / mastTiers;
     const y0 = mastY0 + mastH * t0, y1 = mastY0 + mastH * t1;
     const r0 = mRad(t0), r1 = mRad(t1);
+    // Approximate the photographed red/white bands using the existing lattice tiers.
+    const legColor = i % 2 === 0 ? 0xb62930 : 0xdce4ec;
+    const braceColor = i % 2 === 0 ? 0x9c2329 : 0xb8c6d4;
     for (let c = 0; c < 4; c++) {
       const a0 = (c / 4) * Math.PI * 2 + Math.PI / 4;
       const a1 = ((c + 1) / 4) * Math.PI * 2 + Math.PI / 4;
@@ -57,9 +60,9 @@ export function buildNamsanTower(A) {
       const x1a = Math.cos(a0) * r1, z1a = Math.sin(a0) * r1;
       const x0b = Math.cos(a1) * r0, z0b = Math.sin(a1) * r0;
       const x1b = Math.cos(a1) * r1, z1b = Math.sin(a1) * r1;
-      A.beam('metal', x0a, y0, z0a, x1a, y1, z1a, 0.28, 0xdce4ec);
-      A.beam('metal', x0a, y0, z0a, x1b, y1, z1b, 0.14, 0xb8c6d4);
-      A.beam('metal', x0b, y0, z0b, x1a, y1, z1a, 0.14, 0xb8c6d4);
+      A.beam('metal', x0a, y0, z0a, x1a, y1, z1a, 0.28, legColor);
+      A.beam('metal', x0a, y0, z0a, x1b, y1, z1b, 0.14, braceColor);
+      A.beam('metal', x0b, y0, z0b, x1a, y1, z1a, 0.14, braceColor);
     }
     if (i === 1 || i === 3) {
       A.frustum('metal', 0, y1 - 0.5, 0, r1 + 1.8, r1 + 1.8, r1 + 1.6, r1 + 1.6, 1.0, 8, 0, 0xc8d2dc);

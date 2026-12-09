@@ -77,8 +77,15 @@ export function buildHanyangGate(A, o) {
     col(lx, L2.y, L2.d * 0.5 + 0.3, 0.34, L2.h);
     col(lx, L2.y, -L2.d * 0.5 - 0.3, 0.34, L2.h);
   }
-  box('heritage', 0, L2.y + 0.25, L2.d * 0.5 + 0.55, 1.75, 2.45, 0.2, 0x5a3a22); // 현판 테두리
-  box('accent', 0, L2.y + 0.4, L2.d * 0.5 + 0.68, 1.3, 2.1, 0.12, 0x1f1b18);     // 현판 바탕(먹색)
+  if (o === HANYANG_GATE_SPECS.sungnyemun) {
+    // 국가유산청 S01 현판의 외곽과 먹판 비례를 문루 모델에 맞춰 축소했다.
+    box('heritage', 0, L2.y + 0.25, L2.d * 0.5 + 0.55, 1.63, 2.43, 0.2, 0x38634f);
+    box('heritage', 0, L2.y + 0.39, L2.d * 0.5 + 0.66, 0.79, 2.15, 0.06, 0xaf894a);
+    box('accent', 0, L2.y + 0.525, L2.d * 0.5 + 0.72, 0.69, 1.88, 0.08, 0x1f1b18);
+  } else {
+    box('heritage', 0, L2.y + 0.25, L2.d * 0.5 + 0.55, 1.75, 2.45, 0.2, 0x5a3a22); // 현판 테두리
+    box('accent', 0, L2.y + 0.4, L2.d * 0.5 + 0.68, 1.3, 2.1, 0.12, 0x1f1b18);     // 현판 바탕(먹색)
+  }
   box('glow', 0, L2.y + L2.h - 0.2, L2.d * 0.5 + 0.8, L2.w + 1.5, 0.2, 0.2, 0xffd28a);
   box('glow', 0, L2.y + L2.h - 0.2, -L2.d * 0.5 - 0.8, L2.w + 1.5, 0.2, 0.2, 0xffd28a);
   A.koreanRoof(0, o.roof2.y, 0, o.roof2.w, o.roof2.d, o.roof2.h, ry, 0x30353c, 0x255a45, 0x4f5761);
