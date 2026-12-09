@@ -1844,6 +1844,60 @@
           44.24
         ]
       ]
+    },
+    {
+      "id": "korea-univ-main",
+      "name": "고려대학교 본관",
+      "gu": "성북구",
+      "lat": 37.589446,
+      "lon": 127.032335,
+      "h": 33,
+      "exclusionRadius": 38,
+      "exclusionOutline": [
+        [
+          -32.57,
+          19.12
+        ],
+        [
+          15.63,
+          -34.38
+        ],
+        [
+          33.46,
+          -18.31
+        ],
+        [
+          -14.73,
+          35.18
+        ]
+      ]
+    },
+    {
+      "id": "amsa-prehistoric",
+      "name": "암사동 선사유적지",
+      "gu": "강동구",
+      "lat": 37.5603,
+      "lon": 127.1304,
+      "h": 10,
+      "exclusionRadius": 38,
+      "exclusionOutline": [
+        [
+          -32,
+          -21
+        ],
+        [
+          32,
+          -21
+        ],
+        [
+          32,
+          27
+        ],
+        [
+          -32,
+          27
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -2101,7 +2155,9 @@
     "jogyesa": 38.32,
     "seoul-central-mosque": 62.25,
     "common-ground": 17.05,
-    "khu-peace-hall": 75.52
+    "khu-peace-hall": 75.52,
+    "korea-univ-main": 43.86,
+    "amsa-prehistoric": 19.25
   },
   "jumpSpots": [
     [
