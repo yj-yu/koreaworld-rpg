@@ -208,9 +208,11 @@ for (const c of builtChunks) {
     assert.ok(cx * nx + cz * nz > 0, `${c.label}: front quad winding inverted (mirrored text!)`);
   }
 
-  // 7) createSignChunkTask 분할 빌드 동등성 + dispose 무누수 검증
+  // 7) createSignChunkTask 분할 빌드 동등성 + dispose 무누수 검증 (지연 step-0 계획 포함)
   const task = createSignChunkTask(shops, () => 0, 0.08, ctx);
-  assert.ok(task && task.total === placed.length);
+  assert.ok(task && task.total === 0);
+  task.step(0, 1, () => 0.5);
+  assert.equal(task.total, placed.length);
   let tMesh = null;
   let steps = 0;
   while (!task.done && steps < 100) {

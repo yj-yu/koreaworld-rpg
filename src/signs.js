@@ -28,13 +28,24 @@ export function planChunkSigns(shops, ctx) {
   const pip = ctx?.pip;
   if (!gBlds?.length || !pip) return [];
 
-  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt;
-  const hitB = (x, z, excl = null, minT = -1e9) => gBlds.find(b => b !== excl && b.top > minT && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && pip(x, z, b.pts));
+  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt, grid = new Map(), fGrid = new Map(), shopByB = new Map();
+  const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, cleanName(s[4])]).filter(s => s[4]);
+  const putG = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v); };
+  for (const b of gBlds) for (let gx = b.x0 >> 5, gx1 = b.x1 >> 5; gx <= gx1; gx++) for (let gz = b.z0 >> 5, gz1 = b.z1 >> 5; gz <= gz1; gz++) putG(grid, gx * 65536 + gz, b);
+  const hitB = (x, z, excl = null, minT = -1e9) => {
+    const a = grid.get((x >> 5) * 65536 + (z >> 5));
+    return a && a.find(b => b !== excl && b.top > minT && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && pip(x, z, b.pts));
+  };
 
   const faces = [];
   const pushF = (ax, az, bx, bz, y0, st, nx, nz, own, isShop) => {
     const dx = bx - ax, dz = bz - az, L = Mhy(dx, dz), eT = own.top - (own.ridge ? own.ridge[4] : 0), yT = Mmin(st - .08, eT - .45);
-    if (eT >= st - .1 && yT - y0 >= (isShop ? 1.6 : 2.4)) faces.push([ax, az, y0, st, yT, eT, nx, nz, dx / L, dz / L, L, own, isShop, [], []]);
+    if (eT >= st - .1 && yT - y0 >= (isShop ? 1.6 : 2.4)) {
+      const f = [ax, az, y0, st, yT, eT, nx, nz, dx / L, dz / L, L, own, isShop, [], []];
+      faces.push(f);
+      if (real.length) putG(fGrid, (((ax + bx) * .5) >> 5) * 65536 + (((az + bz) * .5) >> 5), f);
+      if (isShop) putG(shopByB, own, f);
+    }
   };
 
   // 1) 1층 상가(shop) 메시 외벽 추출
@@ -51,18 +62,21 @@ export function planChunkSigns(shops, ctx) {
   const shopN = faces.length;
 
   // 2) 실제 상가 주변(17m) 건물(k∈{0,3,4,5,6}) 보조 외벽 추출
-  const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, cleanName(s[4])]).filter(s => s[4]);
   if (real.length) {
-    for (const b of gBlds) {
-      if (b.gw || b.k === 1 || b.k === 2 || b.k === 7 || !real.some(s => s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17)) continue;
-      const eT = b.top - (b.ridge ? b.ridge[4] : 0), pts = b.pts, n = pts.length >> 1;
+    const nearB = new Set();
+    for (const s of real) for (let gx = (s[0] - 17) >> 5, gx1 = (s[0] + 17) >> 5; gx <= gx1; gx++) for (let gz = (s[1] - 17) >> 5, gz1 = (s[1] + 17) >> 5; gz <= gz1; gz++) {
+      const a = grid.get(gx * 65536 + gz);
+      if (a) for (const b of a) if (!b.gw && b.k !== 1 && b.k !== 2 && b.k !== 7 && s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17) nearB.add(b);
+    }
+    for (const b of nearB) {
+      const eT = b.top - (b.ridge ? b.ridge[4] : 0), pts = b.pts, n = pts.length >> 1, sf = shopByB.get(b);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = pts[i * 2], az = pts[i * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1], L = Mhy(bx - ax, bz - az);
         if (L < 3.2) continue;
         let nx = (bz - az) / L, nz = (ax - bx) / L;
         const mx = (ax + bx) * .5, mz = (az + bz) * .5;
         if (pip(mx + nx * .35, mz + nz * .35, pts)) { nx = -nx; nz = -nz; }
-        if (pip(mx + nx * .35, mz + nz * .35, pts) || !pip(mx - nx * .2, mz - nz * .2, pts) || faces.some(f => f[12] && f[11] === b && Mabs(f[0] - ax) < .5 && Mabs(f[1] - az) < .5)) continue;
+        if (pip(mx + nx * .35, mz + nz * .35, pts) || !pip(mx - nx * .2, mz - nz * .2, pts) || sf?.some(f => Mabs(f[0] - ax) < .5 && Mabs(f[1] - az) < .5)) continue;
         const y0 = H ? H(mx, mz) : 0, st = Mmin(y0 + 4.2, eT - .55);
         if (eT >= y0 + 4.2 && !hitB(mx + nx * .35, mz + nz * .35, b, st - .88)) pushF(ax, az, bx, bz, y0, st, nx, nz, b, 0);
       }
@@ -90,11 +104,16 @@ export function planChunkSigns(shops, ctx) {
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
     const [sx, sz, yawInt, cat, name] = real[i], yaw = yawInt * .01, dnx = Math.sin(yaw), dnz = Math.cos(yaw), scored = [];
-    for (const f of faces) {
-      const r = f[10] * .5 + 16;
-      if (Mabs(sx - f[0] - f[8] * f[10] * .5) > r || Mabs(sz - f[1] - f[9] * f[10] * .5) > r) continue;
-      const tC = clamp((sx - f[0]) * f[8] + (sz - f[1]) * f[9], 0, f[10]), d = Mhy(sx - f[0] - f[8] * tC, sz - f[1] - f[9] * tC);
-      if (d <= 16) scored.push([d - f[12] * 2.5 - (f[6] * dnx + f[7] * dnz) * 1.8, f, tC]);
+    const gx0 = sx >> 5, gz0 = sz >> 5;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const cand = fGrid.get((gx0 + dx) * 65536 + (gz0 + dz));
+      if (!cand) continue;
+      for (const f of cand) {
+        const r = f[10] * .5 + 16;
+        if (Mabs(sx - f[0] - f[8] * f[10] * .5) > r || Mabs(sz - f[1] - f[9] * f[10] * .5) > r) continue;
+        const tC = clamp((sx - f[0]) * f[8] + (sz - f[1]) * f[9], 0, f[10]), d = Mhy(sx - f[0] - f[8] * tC, sz - f[1] - f[9] * tC);
+        if (d <= 16) scored.push([d - f[12] * 2.5 - (f[6] * dnx + f[7] * dnz) * 1.8, f, tC]);
+      }
     }
     if (!scored.length) continue;
     scored.sort((a, b) => a[0] - b[0]);
@@ -154,16 +173,21 @@ function drawAndBake(g, it, idx, W, H, pos, norm, uv, indices) {
 }
 
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
-  const items = planChunkSigns(shops, ctx ? { ...ctx, heightAt } : null);
-  if (!items.length) return null;
-  const n = items.length, W = COLS * CW, H = Mmax(1, Math.ceil(n / COLS)) * CH;
-  let canvas = null, g = null, pos = null, norm = null, uv = null, indices = null, cursor = 0, mesh = null, disposed = false;
+  if (!ctx?.blds?.length || !ctx?.pip) return null;
+  let items = null, n = 0, W = COLS * CW, H = CH, canvas = null, g = null, pos = null, norm = null, uv = null, indices = null, cursor = 0, mesh = null, disposed = false;
 
   return {
     get total() { return n; },
     get done() { return !!mesh || disposed; },
     step(deadlineMs, maxPerStep = 3, getEm = null) {
       if (disposed || mesh) return mesh;
+      if (!items) {
+        items = planChunkSigns(shops, { ...ctx, heightAt });
+        n = items.length;
+        if (!n) { disposed = true; return null; }
+        H = Mmax(1, Math.ceil(n / COLS)) * CH;
+        if (performance.now() >= deadlineMs) return null;
+      }
       if (!canvas) {
         canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
         g = canvas.getContext('2d', { alpha: false });
@@ -203,7 +227,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
       if (disposed) return;
       disposed = true;
       if (canvas) canvas.width = canvas.height = 0;
-      canvas = g = pos = norm = uv = indices = null;
+      canvas = g = pos = norm = uv = indices = items = null;
     },
   };
 }
