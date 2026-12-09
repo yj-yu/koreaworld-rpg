@@ -150,7 +150,7 @@ export function decodeChunk(buf) {
   const i16 = () => (o += 2, dv.getInt16(o - 2, true));
   const u8 = () => dv.getUint8(o++);
   const magic = dv.getUint32(0, true); o = 4;
-  if (magic !== CHUNK_MAGIC) throw new Error('Invalid chunk');
+  if (magic !== CHUNK_MAGIC) throw new Error('chunk');
   const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
   o += 6; // reserved + flags
 
@@ -323,14 +323,14 @@ function demBody(buf, H, magic, lenOf) {
   if (len < 0 || dv.getUint32(0, true) !== magic || dv.getUint16(4, true) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('DEM');
   const heights = new Float32Array(len);
   for (let i = 0; i < len; i++) heights[i] = dv.getInt16(H + i * 2, true) / QUANT;
-  return [dv, CHUNK_VERSION, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
+  return [dv, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
 }
 export function decodeTerrainTile(buf, fixWater) {
-  const [dv, version, heights, cover] = demBody(buf, 16, DEM_MAGIC, d => d.getUint16(12, true) ** 2);
+  const [dv, heights, cover] = demBody(buf, 16, DEM_MAGIC, d => d.getUint16(12, true) ** 2);
   const tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), cell = dv.getUint16(10, true), n = dv.getUint16(12, true), halo = dv.getUint16(14, true);
   if (fixWater) for (let q = n, e = heights.length - n; q < e; q++) if (cover[q] == 3 && q % n && q % n < n - 1)
     for (const d of [1, n]) if (cover[q - d] != 3 && cover[q + d] != 3 && heights[q] > Math.max(heights[q - d], heights[q + d]) + .5) heights[q] = (heights[q - d] + heights[q + d]) * .5 - .7;
-  return { version, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
+  return { version: CHUNK_VERSION, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
 }
 
 /**
@@ -363,6 +363,6 @@ export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) 
 }
 
 export function decodeTerrainOverview(buf) {
-  const [dv, version, heights, cover] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, d => d.getUint16(16, true) * d.getUint16(18, true));
-  return { version, cell: dv.getUint16(6, true), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: dv.getUint16(16, true), nz: dv.getUint16(18, true), heights, cover };
+  const [dv, heights, cover] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, d => d.getUint16(16, true) * d.getUint16(18, true));
+  return { version: CHUNK_VERSION, cell: dv.getUint16(6, true), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: dv.getUint16(16, true), nz: dv.getUint16(18, true), heights, cover };
 }

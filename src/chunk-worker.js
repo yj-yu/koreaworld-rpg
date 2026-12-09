@@ -979,20 +979,20 @@ function buildChunkMesh(buf, lod, skip) {
 }
 
 self.onmessage = ({ data: m }) => {
-  const { type: tp, id, key, demBuf } = m;
+  const { type: tp, id, key, demBuf } = m, pm = (o, t) => self.postMessage(o, t);
   if (tp == 'init') {
     G = m.grid; OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
     BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
     if (m.tables) [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL] = m.tables; // [JS-DIET-5] worker-tables.js
-    return postMessage({ type: 'ready' });
+    return pm({ type: 'ready' });
   }
   const isT = tp == 'buildTerrain';
   if (!isT && tp != 'build') return;
   try {
     activeTiles = isT ? [] : [demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
     const { result, transfers } = isT ? buildTerrainTileMesh(demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
-    postMessage({ type: isT ? 'builtTerrain' : 'built', id, key, ...result }, transfers);
+    pm({ type: isT ? 'builtTerrain' : 'built', id, key, ...result }, transfers);
   } catch (err) {
-    postMessage({ type: 'error', id, key, message: err.message });
+    pm({ type: 'error', id, key, message: err.message });
   } finally { activeTiles = []; }
 };
