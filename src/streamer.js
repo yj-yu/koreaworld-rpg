@@ -1147,7 +1147,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (decoded._numKey !== undefined) terrainDataByNum.set(decoded._numKey, decoded);
       return decoded;
     }
-    decoded = decodeTerrainTile(buf);
+    decoded = decodeTerrainTile(buf, 1);
     const numKey = terrainNumberKey(decoded.tx, decoded.tz);
     decoded._numKey = numKey;
     terrainDataCache.set(key, decoded);

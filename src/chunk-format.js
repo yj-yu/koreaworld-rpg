@@ -331,9 +331,11 @@ function demBody(buf, H, magic, k, m, lenOf) {
   for (let i = 0; i < len; i++) heights[i] = dv.getInt16(H + i * 2, true) / QUANT;
   return [dv, version, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];
 }
-export function decodeTerrainTile(buf) {
+export function decodeTerrainTile(buf, fixWater) {
   const [dv, version, heights, cover] = demBody(buf, 16, DEM_MAGIC, 'tile', '', d => d.getUint16(12, true) ** 2);
   const tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), cell = dv.getUint16(10, true), n = dv.getUint16(12, true), halo = dv.getUint16(14, true);
+  if (fixWater) for (let q = n; q < heights.length - n; q++) if (cover[q] == 3 && q % n && q % n < n - 1)
+    for (const d of [1, n]) if (cover[q - d] != 3 && cover[q + d] != 3 && heights[q] > Math.max(heights[q - d], heights[q + d]) + .5) heights[q] = (heights[q - d] + heights[q + d]) * .5 - .7;
   return { version, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
 }
 
