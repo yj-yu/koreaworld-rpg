@@ -68,7 +68,8 @@ function decodeAuditRoads(buffer) {
   return { tx, tz, roads };
 }
 
-const hanData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
+const hanSource = fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8');
+const hanData = JSON.parse(hanSource);
 setHanBridgePacked(hanData.packed);
 const HAN = HAN_BRIDGE_PROFILES.map((b, i) => {
   const d0 = b.decks[0];
@@ -132,6 +133,22 @@ function touchesHanDeck(x, z) {
 const files = fs.readdirSync(CH).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).sort();
 assert.equal(files.length, 2624, 'Expected 2,624 Seoul chunks');
 
+const EG = 4, G = 25;
+const gk = (i, j) => i * 100003 + j;
+function bridgeEndCells(bridges) {
+  const cells = new Set();
+  for (const { pts: P } of bridges) for (const i of [0, P.length - 2]) {
+    const ix = Math.floor(P[i] / EG), iz = Math.floor(P[i + 1] / EG);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) cells.add(gk(ix + dx, iz + dz));
+  }
+  return cells;
+}
+
+function nearBridgeFrame(x, z, bridge) {
+  const px = x - bridge.x1, pz = z - bridge.z1, s = px * bridge.ux + pz * bridge.uz;
+  return s >= bridge.sw0 - 5 && s <= bridge.sw1 + 5 && Math.abs(px * bridge.nx + pz * bridge.nz) <= bridge.w * 0.5 + 80;
+}
+
 function compileAuditInputs() {
   const endpoints = [], segments = [], bridges = [];
   let id = 0;
@@ -140,14 +157,21 @@ function compileAuditInputs() {
     for (const { c, flags, pts, ri } of roads) {
       const n = pts.length;
       if (c <= 3) for (let i = 0; i + 3 < n; i += 2) {
-        segments.push(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+        const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+        if (HAN.some(b => nearBridgeFrame((ax + bx) * 0.5, (az + bz) * 0.5, b))) segments.push(ax, az, bx, bz);
       }
       id++;
       endpoints.push(id, flags, pts[0], pts[1], id, flags, pts[n - 2], pts[n - 1]);
       if (flags & RFLAG_BRIDGE) bridges.push({ id, tx, tz, ri, flags, pts });
     }
   }
-  return { endpoints: Float64Array.from(endpoints), segments: Float64Array.from(segments), bridges };
+  // Before the active-bridge filter, these cells cover every possible query.
+  const cells = bridgeEndCells(bridges), nearby = [];
+  for (let i = 0; i < endpoints.length; i += 4) {
+    const x = endpoints[i + 2], z = endpoints[i + 3];
+    if (cells.has(gk(Math.floor(x / EG), Math.floor(z / EG)))) nearby.push(endpoints[i], endpoints[i + 1], x, z);
+  }
+  return { endpoints: Float64Array.from(nearby), segments: Float64Array.from(segments), bridges };
 }
 
 // Cache decoded inputs only. File identity and nanosecond change/modify times
@@ -157,10 +181,11 @@ function loadAuditInputs() {
   const dir = path.join(ROOT, '.cache', 'test-chunks');
   const cache = path.join(dir, 'road-audit-inputs.bin');
   const inputKey = () => {
-    const hash = createHash('sha256').update(process.version)
+    const hash = createHash('sha256').update(process.version).update(hanSource)
       .update(fs.readFileSync(fileURLToPath(import.meta.url)))
       .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-format.js')))
-      .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-decode.js')));
+      .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-decode.js')))
+      .update(fs.readFileSync(path.join(ROOT, 'src', 'han-geo.js')));
     for (const f of files) {
       const { dev, ino, size, mtimeNs, ctimeNs } = fs.statSync(path.join(CH, f), { bigint: true });
       hash.update([f, dev, ino, size, mtimeNs, ctimeNs].join(',') + '\n');
@@ -193,8 +218,7 @@ for (let i = 0; i < segments.length; i += 4) {
   const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
   const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
   for (const b of HAN) {
-    const px = mx - b.x1, pz = mz - b.z1, s = px * b.ux + pz * b.uz;
-    if (s >= b.sw0 - 5 && s <= b.sw1 + 5 && Math.abs(px * b.nx + pz * b.nz) <= b.w * 0.5 + 80) {
+    if (nearBridgeFrame(mx, mz, b)) {
       if (Math.abs(ux * b.ux + uz * b.uz) <= 0.72 && hanMask(mx, mz, ux, uz)) perpChopped++;
     }
   }
@@ -202,9 +226,7 @@ for (let i = 0; i < segments.length; i += 4) {
 assert.equal(perpChopped, 0, `Perpendicular riverside roads chopped by Han mask: ${perpChopped}`);
 
 const TIER_H = [6.5, 12.5, 18.5, 0.45];
-const gk = (i, j) => i * 100003 + j;
-const EG = 4, G = 25;
-const endGrid = new Map(), brGrid = new Map();
+const brGrid = new Map();
 const activeBridges = [];
 for (const { id, tx, tz, ri, flags, pts: P } of bridges) {
   const runs = splitOutsideHan(P);
@@ -229,17 +251,7 @@ for (const { id, tx, tz, ri, flags, pts: P } of bridges) {
 
 // Only bridge endpoints are queried. Retain every road endpoint in cells
 // near those queries, including peers that are not themselves bridges.
-for (const road of activeBridges) {
-  if (road.tier === 3) continue;
-  const P = road.pts;
-  for (const i of [0, P.length - 2]) {
-    const ix = Math.floor(P[i] / EG), iz = Math.floor(P[i + 1] / EG);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      const key = gk(ix + dx, iz + dz);
-      if (!endGrid.has(key)) endGrid.set(key, []);
-    }
-  }
-}
+const endGrid = new Map([...bridgeEndCells(activeBridges.filter(b => b.tier !== 3))].map(key => [key, []]));
 for (let i = 0; i < endpoints.length; i += 4) {
   const x = endpoints[i + 2], z = endpoints[i + 3];
   const cell = endGrid.get(gk(Math.floor(x / EG), Math.floor(z / EG)));
