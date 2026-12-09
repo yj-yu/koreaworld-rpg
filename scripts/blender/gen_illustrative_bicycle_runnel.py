@@ -19,7 +19,9 @@ STEEL = (0.53, 0.56, 0.57)
 RIM = (0.59, 0.62, 0.63)
 LUG = (0.36, 0.39, 0.40)
 FASTENER = (0.66, 0.68, 0.69)
+GRIP_LINER = (0.20, 0.21, 0.21)
 RISE_PER_METER = 0.5
+FLOOR_HEIGHT = 0.006
 
 
 def channel_section(lip_height):
@@ -30,8 +32,8 @@ def channel_section(lip_height):
         (0.093, lip_height - 0.003, STEEL),
         (0.090, lip_height, RIM),
         (0.083, lip_height, RIM),
-        (0.075, 0.006, FLOOR),
-        (-0.075, 0.006, FLOOR),
+        (0.075, FLOOR_HEIGHT, FLOOR),
+        (-0.075, FLOOR_HEIGHT, FLOOR),
         (-0.083, lip_height, RIM),
         (-0.090, lip_height, RIM),
         (-0.093, lip_height - 0.003, STEEL),
@@ -58,6 +60,16 @@ def main():
     mesh.faces.new(sections[-1])
 
     slope = Matrix.Rotation(-atan(RISE_PER_METER), 3, 'Y')
+    # Leave bare lead-ins and steel shoulders on both sides of the grip liner.
+    # Sink the underside into the floor to avoid a coplanar bottom face.
+    liner_start, liner_end = 0.055, 1.745
+    liner_center = (liner_start + liner_end) / 2
+    liner_length = (liner_end - liner_start) * Vector((1, 0, RISE_PER_METER)).length
+    liner = make_box(liner_length, 0.105, 0.002,
+                     (liner_center, 0, liner_center * RISE_PER_METER + FLOOR_HEIGHT),
+                     rot=slope, omit="b")
+    add_part(mesh, colors, liner, GRIP_LINER)
+
     # The plates straddle the underside, with the hex heads outside the lips.
     for x in (0.14, 1.66):
         center_z = x * RISE_PER_METER
