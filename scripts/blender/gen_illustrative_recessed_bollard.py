@@ -7,17 +7,20 @@ import sys
 from pathlib import Path
 
 import bmesh
+import bpy
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
+from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
 SIDES = 12
 SLEEVE = (0.24, 0.25, 0.26)
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
+BAND_BOTTOM = 0.645
+BAND_TOP = 0.715
 
 # Height and radius in meters. The narrow sloped shoulders frame an inset
 # visibility band. The upper rings round the crown into a small flat top.
@@ -28,8 +31,8 @@ PROFILE = (
     (0.036, 0.076, SLEEVE),
     (0.636, 0.074, SLEEVE),
     (0.644, 0.070, COLLAR),
-    (0.645, 0.070, BAND),
-    (0.715, 0.070, BAND),
+    (BAND_BOTTOM, 0.070, BAND),
+    (BAND_TOP, 0.070, BAND),
     (0.716, 0.070, COLLAR),
     (0.724, 0.074, SLEEVE),
     (0.817, 0.074, SLEEVE),
@@ -40,20 +43,25 @@ PROFILE = (
 
 def main():
     clear_scene()
-    mesh, colors = bmesh.new(), {}
+    mesh = bmesh.new()
+    colors = mesh.verts.layers.color.new("Color")
     angles = [math.tau * i / SIDES for i in range(SIDES)]
     rings = []
     for height, radius, color in PROFILE:
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
-        colors.update(dict.fromkeys(ring, color))
+        # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
+        for vertex in ring:
+            vertex[colors] = (*color, 1.0)
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
-    for lower, upper in zip(rings, rings[1:]):
+    for (height, _, _), lower, upper in zip(PROFILE, rings, rings[1:]):
         for i in range(SIDES):
             j = (i + 1) % SIDES
-            mesh.faces.new((lower[i], lower[j], upper[j], upper[i])).smooth = True
+            face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+            face.smooth = True
+            face.material_index = int(height == BAND_BOTTOM)
     mesh.faces.new(rings[-1])
 
     # Keep the groove and collar shoulders crisp without faceting the sleeve.
@@ -62,8 +70,26 @@ def main():
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.68, metallic=0.0,
-                        illustrative=True)
+    asset = bpy.data.meshes.new("Asset")
+    mesh.to_mesh(asset)
+    mesh.free()
+    asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.68, metallic=0.0))
+    asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.34, metallic=0.0))
+    obj = bpy.data.objects.new("Asset", asset)
+    bpy.context.collection.objects.link(obj)
+    obj["provenance"] = "illustrative"
+    obj["placement"] = "unplaced"
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.gltf(
+        filepath=str(Path(OUT_DIR) / FILENAME),
+        export_format="GLB",
+        use_selection=True,
+        export_yup=True,
+        export_texcoords=False,
+        export_extras=True,
+        export_animations=False,
+    )
 
 
 if __name__ == "__main__":
