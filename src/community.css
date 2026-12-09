@@ -1,5 +1,5 @@
-#oss-btn { background: rgba(16,185,129,.32) !important; border-color: rgba(110,231,183,.55) !important; }
-#oss-btn:hover { background: rgba(16,185,129,.78) !important; }
+#oss-btn { color: #a7f3d0 !important; }
+#oss-btn:hover { background: rgba(16, 185, 129, .22) !important; color: #ecfdf5 !important; }
 #oss-modal { position: fixed; inset: 0; background: rgba(6,10,18,.82); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 12; padding: 12px; }
 #oss-modal.open { display: flex; }
 #oss-modal .oc { width: min(760px, 95vw); max-height: 88vh; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: linear-gradient(165deg, rgba(15,23,42,.96), rgba(10,15,28,.95)); border: 1px solid rgba(148,163,184,.25); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.65); color: #f1f5f9; }
