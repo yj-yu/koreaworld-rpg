@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
-SIDES = 12
+# Keep the rounded crown and inset band from reading as polygonal hardware
+# in close views while using the same profile rings and two materials.
+SIDES = 16
 SLEEVE = (0.24, 0.25, 0.26)
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
