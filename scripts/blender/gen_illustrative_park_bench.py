@@ -257,9 +257,17 @@ def main():
                 vertex = mesh.verts[index]
                 if vertex.co.z < 0.0001:
                     colors[vertex] = FOOT_PLATE_AT_GRADE
-            # Seat the two hex heads into the plate, clear of the leg tube.
+            # Keep the heads clear of the leg tube and the washers inside the rim.
             for offset in (-0.032, 0.032):
-                head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),
+                anchor_y = y + offset
+                head_z = 0.014
+                if args.armrest_caps:
+                    # Expose 2 mm above the plate and bury the open underside.
+                    washer = make_cyl(0.010, 0.010, 0.003, 12, (x, anchor_y, 0.0125),
+                                      cap_bot=False)
+                    add_part(mesh, colors, washer, WASHER)
+                    head_z += 0.002
+                head = make_cyl(0.008, 0.007, 0.006, 6, (x, anchor_y, head_z),
                                 cap_bot=False)
                 add_part(mesh, colors, head, ANCHOR_HEAD)
         add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
