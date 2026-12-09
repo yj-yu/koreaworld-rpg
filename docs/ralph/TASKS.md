@@ -189,6 +189,7 @@
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
 - [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
+- [~] (2026-12-10 02:37 +09:00 herdr-lead Codex, perf/npc) **[NPC-PERF]** NPC 1,000명과 차량 300대 업데이트 CPU 벤치 및 고정 시드 동작 검증.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
 
