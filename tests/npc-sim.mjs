@@ -46,6 +46,12 @@ import {
   npkTrait,
   pickCitizenArchetype,
   expandMultiGenRoster,
+  ARCHETYPE_CADENCE,
+  getArchetypeCadence,
+  stepWalkPhase,
+  getDistrictCrowdWeights,
+  pickCrowdArchetype,
+  stepNeighborGreeting,
 } from '../src/npc/core.js';
 
 import {
@@ -823,6 +829,132 @@ await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bio
       }
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// 11. Wave 10: Zero-Skate Archetype Cadence, District/TOD Crowd Rhythm & Quiet Greetings
+// ---------------------------------------------------------------------------
+await test('11a. ARCHETYPE_CADENCE & stepWalkPhase enforce 9-archetype cadence differentiation & zero-skate stride proportionality', () => {
+  const expectedIds = [
+    'kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f',
+    'kr-worker', 'kr-child-boy', 'kr-child-girl', 'kr-senior-m', 'kr-senior-f',
+  ];
+  assert.deepEqual(Object.keys(ARCHETYPE_CADENCE), expectedIds);
+
+  // Alias support for kr-kid-m / kr-kid-f
+  assert.deepEqual(getArchetypeCadence('kr-kid-m'), ARCHETYPE_CADENCE['kr-child-boy']);
+  assert.deepEqual(getArchetypeCadence('kr-kid-f'), ARCHETYPE_CADENCE['kr-child-girl']);
+
+  // Natural cadence hierarchy: kid (~1.18) > office (~1.08) > youth (~1.02) > worker (~0.94) > senior (~0.78)
+  const kid = getArchetypeCadence('kr-child-boy');
+  const off = getArchetypeCadence('kr-office-m');
+  const yth = getArchetypeCadence('kr-youth-m');
+  const wrk = getArchetypeCadence('kr-worker');
+  const sen = getArchetypeCadence('kr-senior-m');
+  assert.ok(kid.cadence >= 1.15 && kid.cadence <= 1.22);
+  assert.ok(off.cadence >= 1.05 && off.cadence <= 1.12);
+  assert.ok(yth.cadence >= 1.0 && yth.cadence <= 1.05);
+  assert.ok(wrk.cadence >= 0.9 && wrk.cadence <= 0.98);
+  assert.ok(sen.cadence >= 0.74 && sen.cadence <= 0.82);
+  assert.ok(kid.cadence > off.cadence && off.cadence > yth.cadence && yth.cadence > wrk.cadence && wrk.cadence > sen.cadence);
+  assert.ok(kid.strideLen < 1.05 && kid.strideLen < off.strideLen * 0.75, 'Child stride must match child scale');
+  assert.ok(sen.speed < wrk.speed && wrk.speed < yth.speed && yth.speed < off.speed);
+
+  // Female variants have slightly shorter stride than male peers
+  assert.ok(ARCHETYPE_CADENCE['kr-office-f'].strideLen < ARCHETYPE_CADENCE['kr-office-m'].strideLen);
+  assert.ok(ARCHETYPE_CADENCE['kr-child-girl'].strideLen < ARCHETYPE_CADENCE['kr-child-boy'].strideLen);
+  assert.ok(ARCHETYPE_CADENCE['kr-senior-f'].strideLen < ARCHETYPE_CADENCE['kr-senior-m'].strideLen);
+
+  // Zero-skate & zero-march-in-place proportionality across all 9 archetypes and scales
+  for (const id of expectedIds) {
+    const { strideLen, speed } = getArchetypeCadence(id);
+    assert.equal(stepWalkPhase(0.25, 0, id, 1.0), 0.25, `${id} must not advance walk phase at 0 displacement`);
+    for (const sc of [0.96, 1.0, 1.04]) {
+      const dt = 0.2, dist = speed * dt;
+      const nextP = stepWalkPhase(0.1, dist, id, sc);
+      const expectedP = (0.1 + dist / (strideLen * sc)) % 1;
+      assert.ok(Math.abs(nextP - expectedP) < 1e-9, `${id} phase mismatch at scale=${sc}: ${nextP} vs ${expectedP}`);
+      assert.ok(nextP >= 0 && nextP < 1);
+    }
+  }
+});
+
+await test('11b. District & TOD crowd rhythm is deterministic, shifts by character/TOD/rain & keeps multi-gen coverage', () => {
+  const sum = (w, ks) => ks.reduce((a, k) => a + w[k], 0);
+  const share = (w, ks) => sum(w, ks) / Object.values(w).reduce((a, b) => a + b, 0);
+  const OFF = ['kr-office-m', 'kr-office-f'];
+  const YTH = ['kr-youth-m', 'kr-youth-f'];
+  const KID = ['kr-child-boy', 'kr-child-girl'];
+  const SEN = ['kr-senior-m', 'kr-senior-f'];
+
+  // Gangnam / Jongno / Yeongdeungpo CBD daytime favors commuters/office
+  for (const gu of ['강남구', '종로구', '영등포구']) {
+    const w = getDistrictCrowdWeights(gu, 12.5, 'clear');
+    assert.ok(share(w, OFF) > 0.35, `${gu} daytime should favor office commuters (got ${share(w, OFF)})`);
+    assert.ok(sum(w, KID) > 0 && sum(w, SEN) > 0, `${gu} clear daytime must retain multi-gen presence`);
+  }
+
+  // Yeouido Park / Songpa / Banpo daytime favors multi-gen seniors + kids + youth
+  const gnDay = getDistrictCrowdWeights('강남구', 14.0, 'clear');
+  for (const [d, z] of [['영등포구', 'park'], ['송파구', ''], ['반포', '']]) {
+    const w = getDistrictCrowdWeights(d, 14.0, 'clear', z);
+    assert.ok(share(w, [...SEN, ...KID, ...YTH]) > 0.72, `${d}/${z} park daytime should favor multi-gen stroll`);
+    assert.ok(share(w, KID) > share(gnDay, KID) && share(w, SEN) > share(gnDay, SEN));
+  }
+
+  // Mapo / Hongdae / Seongsu / Jung evening favors youth + office & suppresses kids at night
+  for (const d of ['마포구', '홍대', '성수', '중구']) {
+    const wEve = getDistrictCrowdWeights(d, 20.0, 'clear');
+    assert.ok(share(wEve, [...YTH, ...OFF]) > 0.72, `${d} evening should favor youth+office`);
+    assert.equal(sum(wEve, KID), 0, `${d} night (20:00) must have 0 kids`);
+  }
+
+  // Rain suppresses kids
+  assert.equal(sum(getDistrictCrowdWeights('송파구', 14.0, 'rain', 'park'), KID), 0);
+
+  // Determinism & multi-gen sampling coverage across 44 crowd slots
+  const s1 = Array.from({ length: 44 }, (_, i) => pickCrowdArchetype('강남구', 12.5, 'clear', `강남구:${i}`));
+  const s2 = Array.from({ length: 44 }, (_, i) => pickCrowdArchetype('강남구', 12.5, 'clear', `강남구:${i}`));
+  assert.deepEqual(s1, s2, 'pickCrowdArchetype must be 100% deterministic');
+  assert.ok(new Set(s1).size >= 7, `Expected rich multi-gen crowd variety, got ${new Set(s1).size} archetypes`);
+  const parkSample = Array.from({ length: 44 }, (_, i) => pickCrowdArchetype('영등포구', 14.0, 'clear', `yeouido:${i}`, undefined, 'park'));
+  assert.ok(parkSample.some(a => a.startsWith('kr-child')) && parkSample.some(a => a.startsWith('kr-senior')));
+});
+
+await test('11c. Quiet same-gu neighbor greeting micro-pause enforces distance, same-gu, bounded 1.2-1.8s duration & >=18s cooldown', () => {
+  const mk = (id, x, z, gu, pts = [0, 0, 10, 0]) => ({ hs0: id, x, z, gu, pts, grT: 0, grW: null, grCd: -1e9 });
+  // Different districts within 1.5m must NOT greet
+  const diffGu = [mk(1, 0, 0, '강남구'), mk(2, 1.5, 0, '서초구')];
+  assert.equal(stepNeighborGreeting(diffGu, 10, 0.016), 0);
+
+  // Same district beyond 2.3m must NOT greet
+  const tooFar = [mk(1, 0, 0, '강남구'), mk(2, 2.8, 0, '강남구')];
+  assert.equal(stepNeighborGreeting(tooFar, 10, 0.016), 0);
+
+  // Stationary / busy agents must NOT greet
+  const stationary = [mk(1, 0, 0, '강남구', [0, 0]), mk(2, 1.4, 0, '강남구', [1.4, 0])];
+  assert.equal(stepNeighborGreeting(stationary, 10, 0.016), 0);
+
+  // Same-gu walking neighbors within <=2.3m trigger bounded 1.2..1.8s greeting pause
+  const pair = [mk(101, 0, 0, '강남구'), mk(202, 1.9, 0.2, '강남구')];
+  assert.equal(stepNeighborGreeting(pair, 20, 0.016), 1);
+  assert.ok(pair[0].grT >= 1.2 && pair[0].grT <= 1.8, `Expected 1.2..1.8s greeting, got ${pair[0].grT}`);
+  assert.equal(pair[0].grT, pair[1].grT);
+  assert.equal(pair[0].grW, pair[1]);
+  assert.equal(pair[1].grW, pair[0]);
+
+  // Duration decays cleanly and clears partner ref when finished
+  const dur = pair[0].grT;
+  stepNeighborGreeting(pair, 20 + dur * 0.5, dur * 0.5);
+  assert.ok(pair[0].grT > 0 && pair[0].grW === pair[1]);
+  stepNeighborGreeting(pair, 20 + dur + 0.1, dur * 0.5 + 0.1);
+  assert.equal(pair[0].grT, 0);
+  assert.equal(pair[0].grW, null);
+  assert.equal(pair[1].grW, null);
+
+  // Cooldown (<18s) blocks re-greeting; after >=18s they can greet again
+  assert.equal(stepNeighborGreeting(pair, 35, 0.016), 0, 'Must respect >=18s cooldown');
+  assert.equal(stepNeighborGreeting(pair, 38.1, 0.016), 1, 'Should allow greeting once >=18s cooldown elapsed');
 });
 
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);

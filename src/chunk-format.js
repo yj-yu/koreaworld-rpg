@@ -150,7 +150,7 @@ export function decodeChunk(buf) {
   const i16 = () => (o += 2, dv.getInt16(o - 2, true));
   const u8 = () => dv.getUint8(o++);
   const magic = dv.getUint32(0, true); o = 4;
-  if (magic !== CHUNK_MAGIC) throw new Error('Invalid chunk magic: ' + magic.toString(16));
+  if (magic !== CHUNK_MAGIC) throw new Error('Invalid chunk');
   const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
   o += 6; // reserved + flags
 
@@ -319,9 +319,8 @@ export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, height
 
 // [BLDG-A9] DEM 타일·개요 공용: 같은 검사·같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT)·피복(복사본) — 워커 번들 절감, 값 동일
 function demBody(buf, H, magic, lenOf) {
-  const dv = asDataView(buf);
-  const len = dv.byteLength >= H ? lenOf(dv) : -1;
-  if (len < 0 || dv.getUint32(0, true) !== magic || dv.getUint16(4, true) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('Invalid DEM');
+  const dv = asDataView(buf), len = dv.byteLength >= H ? lenOf(dv) : -1;
+  if (len < 0 || dv.getUint32(0, true) !== magic || dv.getUint16(4, true) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('DEM');
   const heights = new Float32Array(len);
   for (let i = 0; i < len; i++) heights[i] = dv.getInt16(H + i * 2, true) / QUANT;
   return [dv, CHUNK_VERSION, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice()];

@@ -26,7 +26,7 @@ const inHanWater = (x, z) => hitHan(x, z, 1, 80);
 function splitPolylineOutsideHanWater(pts, step = 8) {
   const runs = []; let run = [];
   const push = (x, z) => { if (inHanWater(x, z)) { if (run.length > 1) runs.push(run); run = []; } else run.push([x, z]); };
-  push(pts[0][0], pts[0][1]);
+  push(...pts[0]);
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], m = max(1, ceil(hypot(bx - ax, bz - az) / step));
     for (let k = 1; k <= m; k++) push(ax + (bx - ax) * k / m, az + (bz - az) * k / m);
@@ -99,17 +99,16 @@ function buildTerrainTileMesh(demBuf) {
 }
 
 function computePosBoundingSphere(pos) {
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-  for (let k = 0; k < pos.length; k += 3) {
+  let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9, k = 0, r2 = 0;
+  for (; k < pos.length; k += 3) {
     x0 = min(x0, pos[k]); x1 = max(x1, pos[k]);
     y0 = min(y0, pos[k + 1]); y1 = max(y1, pos[k + 1]);
     z0 = min(z0, pos[k + 2]); z1 = max(z1, pos[k + 2]);
   }
   if (x0 > x1) return [0, 0, 0, 0];
-  const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
-  let r2 = 0;
-  for (let k = 0; k < pos.length; k += 3) r2 = max(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
-  return [cx, cy, cz, r2 ** 0.5];
+  const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5;
+  for (k = 0; k < pos.length; k += 3) r2 = max(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
+  return [cx, cy, cz, r2 ** .5];
 }
 
 class GeoBuf {
@@ -252,7 +251,7 @@ function extrude(B, P, ys, prof, col, det = -1) {
 }
 
 function rbtIsland(B, cx, cz, r0, roadY) {
-  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [], pt = (i, r, a = i * 6.283185 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r]; // [BLDG-A36] 링 점 공용(같은 각도식, X24 7위)
+  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [], pt = (i, r, a = i * PI * 2 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r]; // [BLDG-A36] 링 점 공용(같은 각도식, X24 7위)
   for (let i = 0; i <= N; i++) ring.push(pt(i, r0));
   extrude(B, ring, roadY, [[0, 0], [0.05, 0.23], [0.55, 0.25]], CURB);
   const ctr = B.v(cx, heightAt(cx, cz) + roadY + min(0.85, 0.38 + r1 * 0.04), cz, 0, 1, 0, ...TURF, 0.06, 0.06, -1);
@@ -854,15 +853,16 @@ function buildChunkMesh(buf, lod, skip) {
       const jc = P.map(([px, pz], i) => jAt(px, pz, wi, norms[i][1], -norms[i][0]));
       const jFn = rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : null;
       ribbon(roadB, P, w, ry, rCol, 0, 0.2, rCode, true, jFn);
-      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
+      const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * 0.5, runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
         let q = [], qLen = 0, qW = 0;
         const flush = () => {
           if (q.length > 1 && qLen >= 3) {
+            const start = roadB.p.length;
             ribbon(roadB, q, qW, ry + 0.13, SIDE, s * (hw + qW * 0.5), s, 1, true);
             const e = [[hw, -0.02], [hw + 0.04, 0.13], [hw + 0.24, 0.135]];
             extrude(roadB, q, ry, s > 0 ? e : e.reverse().map(([a, b]) => [-a, b]), CURB);
-            if ((c == 1 || c == 2) && s > 0 && qW === swFull) runs.push(q);
+            if ((c == 1 || c == 2) && s > 0 && qW === swFull) { runs.push(q); offsets.push(start); }
           }
           q = []; qLen = qW = 0;
         };
@@ -882,7 +882,7 @@ function buildChunkMesh(buf, lod, skip) {
         }
         flush();
       }
-      if (runs.length) r.s = runs;
+      if (runs.length) { r.s = runs; r.so = offsets; }
     } else ribbon(roadB, P, w, ry, rCol, 0, 0.2, (isNear || c <= 2) ? rCode : 0, true);
   }
 
@@ -939,7 +939,7 @@ function buildChunkMesh(buf, lod, skip) {
   const transfers = [], pk = b => b.pack(transfers);
   let trees0Mats = null, trees1Mats = null, treeBs = null;
   if (trees0.length + trees1.length > 0) {
-    let tx0 = Infinity, ty0 = Infinity, tz0 = Infinity, tx1 = -Infinity, ty1 = -Infinity, tz1 = -Infinity;
+    let tx0 = 1e9, ty0 = 1e9, tz0 = 1e9, tx1 = -1e9, ty1 = -1e9, tz1 = -1e9;
     const fillKind = src => {
       const count = src.length / 5;
       if (!count) return null;
@@ -957,17 +957,21 @@ function buildChunkMesh(buf, lod, skip) {
       return mats;
     };
     trees0Mats = fillKind(trees0); trees1Mats = fillKind(trees1);
-    const cx = (tx0 + tx1) * 0.5, cy = (ty0 + ty1) * 0.5, cz = (tz0 + tz1) * 0.5;
+    const cx = (tx0 + tx1) * .5, cy = (ty0 + ty1) * .5, cz = (tz0 + tz1) * .5;
     treeBs = [cx, cy, cz, hypot(tx1 - cx, ty1 - cy, tz1 - cz)];
   }
 
   // 도로 세그먼트 (운전/스폰 스냅용, Near LOD)
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns }) => ({ c, w, bridge, pts, ys, sidewalkRuns })) : null;
+  const road = pk(roadB);
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, so }) => ({
+    c, w, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
+    sidewalkSurfaces: so?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
+  })) : null;
 
   return {
     result: {
       tx: ch.tx, tz: ch.tz, lod,
-      wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road: pk(roadB),
+      wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road,
       archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
@@ -975,20 +979,20 @@ function buildChunkMesh(buf, lod, skip) {
 }
 
 self.onmessage = ({ data: m }) => {
-  if (m.type == 'init') {
-    G = m.grid;
-    OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
+  const { type: tp, id, key, demBuf } = m;
+  if (tp == 'init') {
+    G = m.grid; OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
     BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
     if (m.tables) [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL] = m.tables; // [JS-DIET-5] worker-tables.js
-    return self.postMessage({ type: 'ready' });
+    return postMessage({ type: 'ready' });
   }
-  const isT = m.type == 'buildTerrain';
-  if (!isT && m.type != 'build') return;
+  const isT = tp == 'buildTerrain';
+  if (!isT && tp != 'build') return;
   try {
-    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
-    const { result, transfers } = isT ? buildTerrainTileMesh(m.demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
-    self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: m.id, key: m.key, ...result }, transfers);
+    activeTiles = isT ? [] : [demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
+    const { result, transfers } = isT ? buildTerrainTileMesh(demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
+    postMessage({ type: isT ? 'builtTerrain' : 'built', id, key, ...result }, transfers);
   } catch (err) {
-    self.postMessage({ type: 'error', id: m.id, key: m.key, message: err.message });
+    postMessage({ type: 'error', id, key, message: err.message });
   } finally { activeTiles = []; }
 };

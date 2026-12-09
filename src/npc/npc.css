@@ -1,17 +1,14 @@
 /* SeoulSim Phase 2 — Proximity Prompt & Bilingual Split Research Inspector */
-#npc-prompt {
-  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
-  padding: 8px 16px; border-radius: 99px; font-size: 13px; font-weight: 700;
-  color: #f8fafc; background: rgba(12, 18, 28, .82); backdrop-filter: blur(12px);
-  border: 1px solid rgba(56, 189, 248, .55); box-shadow: 0 6px 24px rgba(0, 0, 0, .45);
-  cursor: pointer; z-index: 7; display: none; white-space: nowrap;
+#npc-prompt, #npc-pill {
+  position: fixed; border-radius: 99px; font-weight: 700; color: #f8fafc;
+  background: rgba(12, 18, 28, .8); backdrop-filter: blur(12px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .4); cursor: pointer; display: none; white-space: nowrap;
   transition: transform .15s, border-color .15s;
 }
+#npc-prompt { left: 50%; bottom: 84px; transform: translateX(-50%); padding: 8px 16px; font-size: 13px; border: 1px solid rgba(56, 189, 248, .55); z-index: 7; }
 #npc-prompt:hover { transform: translateX(-50%) scale(1.02); border-color: #7dd3fc; }
-#npc-prompt kbd {
-  display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 5px;
-  background: #0284c7; color: #fff; font-family: inherit; font-weight: 800; font-size: 12px;
-}
+#npc-prompt kbd, #npc-pill kbd { display: inline-block; padding: 1px 6px; border-radius: 5px; font-family: inherit; font-weight: 800; }
+#npc-prompt kbd { margin-right: 6px; background: #0284c7; color: #fff; font-size: 12px; }
 
 #npc-drawer {
   position: fixed; inset: 0; background: rgba(6, 10, 18, .72); backdrop-filter: blur(6px);
@@ -40,7 +37,6 @@
 }
 .npc-pill.ok { background: rgba(16, 185, 129, .18); color: #6ee7b7; border-color: rgba(16, 185, 129, .4); }
 .npc-pill.warn { background: rgba(245, 158, 11, .2); color: #fcd34d; border-color: rgba(245, 158, 11, .45); }
-.npc-pill.audit { background: rgba(139, 92, 246, .2); color: #c4b5fd; border-color: rgba(139, 92, 246, .4); }
 .npc-pill.arch { background: rgba(244, 114, 182, .18); color: #f9a8d4; border-color: rgba(244, 114, 182, .42); }
 .npc-hdr-r { display: flex; align-items: center; gap: 6px; flex: none; }
 .npc-hdr-r select, .npc-hdr-r button {
@@ -119,16 +115,6 @@
   background: rgba(30, 41, 59, .55); border: 1px solid rgba(148, 163, 184, .14);
 }
 .npc-mems .sc { font-family: ui-monospace, monospace; font-size: 10.5px; color: #38bdf8; float: right; margin-left: 6px; }
-.npc-foot {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: 11px; color: #94a3b8;
-}
-.npc-foot button {
-  all: unset; cursor: pointer; padding: 6px 11px; border-radius: 8px;
-  background: rgba(16, 185, 129, .24); border: 1px solid rgba(16, 185, 129, .45);
-  color: #a7f3d0; font-weight: 700; font-size: 11.5px; white-space: nowrap;
-}
-.npc-foot button:hover { background: rgba(16, 185, 129, .4); }
 
 #npc-ticker {
   position: fixed; left: 50%; bottom: 126px; transform: translateX(-50%) translateY(6px);
@@ -139,8 +125,6 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #npc-ticker.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-#npc-ticker.bub { bottom: auto; max-width: 280px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; background: rgba(15, 23, 42, .76); border-color: rgba(251, 191, 36, .42); transform: translate(-50%, -100%); }
-#npc-ticker.bub b { color: #fde68a; margin-right: 4px; }
 
 .npc-iv { display: flex; gap: 5px; align-items: center; }
 .npc-iv input {
@@ -214,6 +198,12 @@
   transform: translateX(-50%) rotate(45deg);
 }
 
+#npc-pill { left: 10px; bottom: 92px; z-index: 6; align-items: center; gap: 6px; padding: 5px 10px; font-size: 11.5px; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, .28); }
+#npc-pill.show { display: flex; }
+#npc-pill:hover, #npc-pill.on { border-color: rgba(56, 189, 248, .65); color: #fff; }
+#npc-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
+#npc-pill kbd { padding: 0 5px; background: rgba(255, 255, 255, .14); color: #93c5fd; font-size: 10.5px; }
+body.mb-touch #npc-pill { bottom: 158px; }
 @media (max-width: 780px) {
   .npc-body { grid-template-columns: 1fr; overflow: auto; }
   .npc-pane + .npc-pane { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); }

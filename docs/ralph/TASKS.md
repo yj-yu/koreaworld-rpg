@@ -147,5 +147,6 @@
 - [x] (2026-12-08 23:49 +09:00 herdr-lead Codex, feat/arch-9) **[ARCH-9]** 잔여 건물 원인 분석 및 복합 풋프린트 아키타입.
 
 - [x] (2026-12-09 01:21 +09:00 herdr-lead Codex, feat/arch-10) **[ARCH-10]** 잔여 건물 안전 검사 정밀화 및 커버리지 확대.
+- [~] (2026-12-09 13:12 herdr-lead a06-claude, feat/arch-qa2) **[ARCH-QA2]** `?arch=1` 거리 시점(상계·목동·잠실·여의도)에서 복합 유형(39~46)·고층(31~38)을 원 건물과 비교해 어색한 3개 수정 (`audit/shots/arch-qa2/`).
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.

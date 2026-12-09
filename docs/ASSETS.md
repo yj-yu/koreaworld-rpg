@@ -9,7 +9,7 @@ All photographic PBR texture maps in `public/textures/` are derived from verifie
 | `public/textures/shop_normal.webp` | `mats.shop` (`normalMap`) | `brick_wall_04` | `nor_gl` | https://polyhaven.com/a/brick_wall_04 (`brick_wall_04_nor_gl_1k.png`) | 512×512 WebP · 112,416 B | `1742f07c670f5840613545aaa9417ebd52565ae31f436ee5b32157b6691bf926` | CC0-1.0 |
 | `public/textures/shop_rough.webp` | `mats.shop` (`roughnessMap`) | `brick_wall_04` | `Rough` | https://polyhaven.com/a/brick_wall_04 (`brick_wall_04_rough_1k.png`) | 512×512 WebP · 21,798 B | `367e1305300a19f6efaafb78359c3a88e9c595231a6ffafcfaee280ea91a33f0` | CC0-1.0 |
 | `public/textures/road_albedo.webp` | `mats.road` (`map`, brightness-normalized for vertex-color asphalt/sidewalk blending) | `asphalt_02` | `Diffuse` | https://polyhaven.com/a/asphalt_02 (`asphalt_02_diff_1k.png`) | 512×512 WebP · 98,284 B | `d0f4cdd4ed7f6f748f8d9422361766fef2bfd1a3c3c89d48be22f993721e84f5` | CC0-1.0 |
-| `public/textures/road_normal.webp` | `mats.road` (`normalMap`) | `asphalt_02` | `nor_gl` | https://polyhaven.com/a/asphalt_02 (`asphalt_02_nor_gl_1k.png`) | 512×512 WebP · 75,930 B | `bfc5c67205158e74b76aff0aa26107c01b2464b487b4b288d1401041ecbb9e22` | CC0-1.0 |
+| `public/textures/road_normal.webp` | `mats.road` (R08 `tR08N` 월드 UV 아스팔트 노멀, 보도 제외) | `asphalt_02` | `nor_gl` | https://polyhaven.com/a/asphalt_02 (`asphalt_02_nor_gl_1k.png`) | 512×512 WebP · 75,930 B | `bfc5c67205158e74b76aff0aa26107c01b2464b487b4b288d1401041ecbb9e22` | CC0-1.0 |
 | `public/textures/road_rough.webp` | `mats.road` (`roughnessMap`) | `asphalt_02` | `Rough` | https://polyhaven.com/a/asphalt_02 (`asphalt_02_rough_1k.png`) | 512×512 WebP · 73,448 B | `9aa51f535729dab87df11794ec8131abc247ae92fe6730690d1a177216b93927` | CC0-1.0 |
 | `public/textures/glass_normal.webp` | `mats.glass` (`normalMap`, curtain-wall architectural panel joints) | `rectangular_facade_tiles` | `nor_gl` | https://polyhaven.com/a/rectangular_facade_tiles (`rectangular_facade_tiles_nor_gl_1k.png`) | 512×512 WebP · 27,196 B | `1be237a05b0f12602ee874e6b159ab5eb0c59699ef828c468c836571ac7343d3` | CC0-1.0 |
 | `public/textures/glass_rough.webp` | `mats.glass` (`roughnessMap`, 16-bit linear scaled to 8-bit) | `rectangular_facade_tiles` | `Rough` | https://polyhaven.com/a/rectangular_facade_tiles (`rectangular_facade_tiles_rough_1k.png`) | 512×512 WebP · 2,370 B | `745083e38e42c7da976972cd64ab6505a06183233de2981c4d948e187fd0bef2` | CC0-1.0 |
@@ -60,6 +60,10 @@ These illustrative surfaces use Poly Haven [CC0-1.0 assets](https://polyhaven.co
   - Footprint: the existing chunk building `c_24_10` #17 (27 vertices, `h 14`). It is a 62.0 × 37.5 m band with concave wing-tip ends and 8 m passage recesses on both faces, matching OSM `tunnel=building_passage` ways [#1218809815](https://www.openstreetmap.org/way/1218809815) and [#1218809816](https://www.openstreetmap.org/way/1218809816) (ODbL). WGS84 center `37.518302, 127.115351` is the footprint centroid, about 50 m from the queue coordinate, which falls in the plaza. The [ko.wikipedia infobox](https://ko.wikipedia.org/wiki/평화의_문) gives `37.5182778, 127.1154639`, which lies on the footprint's east face. The long-axis bearing is `ry = −1.2235 rad`: local +Z points WSW toward 몽촌토성역 and is within 0.4° of the OSM 평화의광장 square axis [#473971980](https://www.openstreetmap.org/way/473971980).
   - Height 24.1 m follows the published structure height of 24.111 m (ko.wikipedia: 김중업, completed 1988-09-12, 지하 1층 · 지상 4층). The following are **estimates** (`approxDims: true`): body height 10.5 m, wing profile (inner 14.2 m to tip 23.2 m plus 0.9 m eave curl), wing thickness, strut layout, passage ceiling height 11.4 m, dancheong palette, and the flame stand position (west axis, 30 m) and form. HDEM ground is 19.05 m at the centroid (east plaza 18.8 m, west approach 15.5 m), with a −4.8 m granite skirt and live `heightAt()` sync. The flame stand base sits at −3.55 m relative to the centroid.
   - `audit-conflicts --fix` removed only the gate's own chunk footprint (`c_24_10` #17) inside the 40 m exclusion. Collision uses two concave block polygons plus the flame plinth, so the central passage stays walkable (`tests/perf-budget.mjs` gate check).
+
+## Procedural bicycle stations
+
+R06 uses original ISC procedural meshes, vertex colors, and the sidewalk-prop shader. Station locations are illustrative placements on existing OpenStreetMap-derived sidewalks (ODbL), near subway exits and approximate Han River park entrances. Bicycle and rack dimensions are estimates. R06 adds no external models, images, or textures, so there are no new CC0 files or SHA-256 entries.
 
 ## Procedural streetlights
 
@@ -268,6 +272,23 @@ blender -b -P scripts/blender/gen_seoul_street_prop_kit.py
 
 Append `-- --preview-dir /path/to/preview` to save the editable studio scene and render a preview.
 
+## Procedural sidewalk street furniture (auto-realism reference implementation)
+
+R04 uses original ISC-licensed geometry, vertex colors and shader-generated patterns for bollards, guard fences, fire hydrants and trees with grates. Illustrative placement uses the existing OpenStreetMap-derived (ODbL) Near-chunk sidewalk ribbons and subway station locations. Dimensions and spacing are estimates. The pack adds zero external model, image or texture files.
+
+The three instanced batches share one PBR material and use the rendered sidewalk triangles for ground contact.
+
+## Procedural park landscape furniture (auto-realism reference implementation)
+
+R05 uses original ISC-licensed geometry, vertex colors and shader-generated patterns for square-roofed Korean pavilions (사모정), park lamps, benches and park map signs. The roof tile ribs, dancheong band, wood grain, granite speckle and map face are procedural. The pack adds no external model, image or texture files.
+
+Props only appear inside six park outlines and are placed beside OpenStreetMap-derived (ODbL) Near-chunk footways and paths (c6/c7). They avoid the outline's outer 4 m, every road or path ribbon, water, buildings, hero landmark exclusions and the existing streetlights. They also avoid the procedural trees from the Near worker. Positions, spacing and dimensions are estimates, not surveyed.
+
+| File | Source | License | Format / size | SHA-256 |
+|---|---|---|---|---|
+| `public/data/seoul-park-boundaries.json` | OpenStreetMap `leisure=park` outer rings: 여의도공원 [way/682334253](https://www.openstreetmap.org/way/682334253), 서울숲 [relation/17338887](https://www.openstreetmap.org/relation/17338887), 올림픽공원 [relation/6185423](https://www.openstreetmap.org/relation/6185423), 보라매공원 [way/286555214](https://www.openstreetmap.org/way/286555214), 서울어린이대공원 [way/202365904](https://www.openstreetmap.org/way/202365904), 북서울꿈의숲 [way/485047329](https://www.openstreetmap.org/way/485047329). Retrieved 2026-12-07 through the Overpass API and the OSM API, then simplified with Douglas–Peucker at 5 m | ODbL 1.0, © OpenStreetMap contributors | JSON, 5,586 B (fetched lazily, 0 B of JS bundle) | `03dd68e8e99dcc5dbd176964ed4289c765847597b9b83356c5ef2da48b28bc11` |
+
+The three instanced batches (pavilions, lamps, benches and signs) share one PBR material that extends the R04 shader through hooks. Together they add at most three draw calls while near a park and none elsewhere. Lamp globes glow at dusk and at night. Shadow casting is off, so the shadow pass adds no draw calls. The eave shade is baked into the vertex colors instead.
 ## Blender 5.3 Illustrative Urban Props & Yeouido Phone Booth Inventory (`origin/art/*`)
 
 Merged from `origin/art/local-assets` (`06e60f91`), `origin/art/illustrative-assets-batch` (`59929cbe`), and `origin/art/yeouido-phone-booth` (`ec863315`). All **31 GLBs** (`1,076,704 B` / `1,051.5 KiB`) are original procedural texture-free assets generated in **Blender 5.3** (`Khronos glTF Blender I/O v5.3.43`) under the repository **ISC** license (no third-party geometry, logos, or copyrighted textures embedded; `yeouido-phone-booth.glb` uses two Wikimedia Commons CC BY-SA 4.0 photos by TurnOnTheNight as visual reference only — see `docs/ralph/agents/yeouido-phone-booth.md`).
@@ -292,7 +313,7 @@ Merged from `origin/art/local-assets` (`06e60f91`), `origin/art/illustrative-ass
 | `public/models/park-trail-sign-illustrative-recessed.glb` | 140 | 12,124 B | 0.68×1.722×0.116 (`-0.25..1.472`) | `cb80edb6d705bfd99a1c580feae0dd2f5d56a97217244f6b45112110607237ec` | `scripts/blender/gen_illustrative_park_trail_sign.py` · ISC | Unplaced illustrative prop (glb-lite OK) |
 | `public/models/sedge-planter-illustrative-cast-rim.glb` | 300 | 25,028 B | 1.34×0.731×0.62 (`0..0.731`) | `5f33b078e88fb783adcca03534fbad60f9310c826507da437ea66307ba564ebe` | `scripts/blender/gen_illustrative_sedge_planter.py` · ISC | Promoted -> `sedge-planter.glb` (Wave 9; identical footprint, -8t, +0 B JS) |
 | `public/models/seoul-alley-mirror-illustrative.glb` | 800 | 34,648 B | 0.66×2.38×0.261 (`0..2.38`) | `44bb4614585d0148f86e2623e411dc678e495cc707f6babf6b6c9b292cf26f0b` | `scripts/blender/gen_illustrative_alley_mirror.py` · ISC | Unplaced (needs 1-prim COLOR_0 rebake for glb-lite.js; 3 prims/mats) |
-| `public/models/seoul-bollard-illustrative-recessed.glb` | 764 | 30,860 B | 0.184×1.15×0.184 (`-0.3..0.85`) | `2c3fb8f2f8060752a3f1c4489003fd2445bb334a0f74c64f1badb0a0f0fe9b4a` | `scripts/blender/gen_illustrative_recessed_bollard.py` · ISC | Held (2 prims incompatible w/ glb-lite.js + single bollard ≠ 3.03 m `seoul-bollard-fence`) |
+| `public/models/seoul-bollard-illustrative-recessed.glb` | 860 | 33,164 B | 0.184×1.15×0.184 (`-0.3..0.85`) | `3748cc51fda30f562e39ee261898e8b4256a1a7230360e55cc9561d0513655a5` | `scripts/blender/gen_illustrative_recessed_bollard.py` · ISC | Held (2 prims incompatible w/ glb-lite.js + single bollard ≠ 3.03 m `seoul-bollard-fence`) |
 | `public/models/seoul-crosswalk-shade-illustrative-hem.glb` | 450 | 25,104 B | 3.4×3.44×3.4 (`-0.35..3.09`) | `a50eebf3cb259ae2e2d75503b3848a5038e13d4dea802dac41b72eb42699ad56` | `scripts/blender/gen_seoul_urban_details.py -- --illustrative-shade-hem` · ISC | Promoted -> `seoul-crosswalk-shade.glb` (identical bounds, +16t, +0B JS) |
 | `public/models/seoul-curb-inlet-illustrative.glb` | 636 | 53,140 B | 0.64×0.08×0.36 (`-0.08..0`) | `cff2938928db42c0c4b0907e52f1abbafcf9ecfa32d88360348213b92fa15e4a` | `scripts/blender/gen_illustrative_curb_inlet.py` · ISC | Unplaced illustrative grate with a separate rim and support ledge ([verification](ralph/agents/local-realism-20261209T042014Z.md)) |
 | `public/models/seoul-facade-downspout-illustrative.glb` | 312 | 22,784 B | 0.148×2.378×0.228 (`0.122..2.5`) | `d44fcb040638e03970d6f60b413aebe5d8503002de4b9359cf260f6a05b9a993` | `scripts/blender/gen_illustrative_downspout.py` · ISC | Unplaced illustrative prop (glb-lite OK) |
@@ -318,5 +339,6 @@ Merged from `origin/art/local-assets` (`06e60f91`), `origin/art/illustrative-ass
 | Local file | Tris | Size | Bounds (W×H×D) | SHA-256 | Generator and license |
 |---|---:|---:|---|---|---|
 | `public/models/seoul-alley-condenser-illustrative.glb` | 615 | 44,604 B | 0.76 × 0.54 × 0.37 m | `d8ded4f567b008cb1b841865fd4fe46fb741b5318c6f9533295b8a25c9ced28c` | `scripts/blender/gen_illustrative_alley_condenser.py` · ISC |
+| `public/models/seoul-alley-service-box-illustrative.glb` | 256 | 21,744 B | 0.364 × 0.4452 × 0.169 m | `7dbc2b3b3342659e0e1d14b414cc641d1f04bc21929a80d30786c0428ca98032` | `scripts/blender/gen_illustrative_alley_service_box.py` · ISC · [verification](ralph/agents/local-realism-20261209T044217Z.md) |
 
-Original procedural geometry, one opaque vertex-color material, zero textures. The GLB is illustrative and unplaced. [Evidence and verification](ralph/agents/local-realism-20261209T033904Z.md)
+Original procedural geometry, one opaque vertex-color material, zero textures. Both GLBs are illustrative and unplaced. [Condenser evidence and verification](ralph/agents/local-realism-20261209T033904Z.md)

@@ -1521,6 +1521,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       root.remove(prev.group);
       if (shell) shellFree(prev.group);
       deferDispose(prev.group, entry.immediate);
+      if (!built.roadSegs) for (const road of prev.roadSegs || []) road.sidewalkSurfaces = undefined;
     }
     if (deferDet) pendingDets++;
     loaded.set(key, {

@@ -10,3 +10,5 @@ public/snu/
 .cache/
 .r2-*
 
+
+.review-baseline/

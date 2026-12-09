@@ -13,7 +13,7 @@
 .sw-tabs button.on{color:#fff;background:rgba(37,99,235,.48);border-color:rgba(147,197,253,.55)}
 .sw-hint{padding:6px 15px;font-size:11.5px;color:#93c5fd;background:rgba(30,58,138,.22);border-bottom:1px solid rgba(148,163,184,.1);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sw-hint span{color:#94a3b8}
-.sw-list{overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:4px;max-height:48vh}
+.sw-list{overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:4px;flex:1;min-height:0;max-height:48vh}
 .sw-sec{font-size:11px;font-weight:800;color:#7dd3fc;padding:4px 6px 2px;letter-spacing:.2px}
 #sw-list>*{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;border:1px solid transparent;transition:background .1s,border-color .1s}
 #sw-list>button:hover,#sw-list>.a{background:rgba(59,130,246,.22);border-color:rgba(96,165,250,.48)}
@@ -27,6 +27,10 @@
 #sw-list>[data-c=o]::before{content:'🌐'}
 #sw-list>div::before{content:'⚠️'}
 #sw-list>[data-c=e]::before{content:'🗺️'}
+#sw-list>nav{flex-wrap:wrap;gap:5px;padding:7px 9px;margin-bottom:3px;background:rgba(15,23,42,.58);border:1px solid rgba(125,211,252,.22);cursor:default}
+#sw-list>nav::before{content:'✨ 추천 명소';font-size:11px;font-weight:800;color:#7dd3fc;margin-right:2px}
+#sw-list>nav button{all:unset;cursor:pointer;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700;color:#e2e8f0;background:rgba(59,130,246,.18);border:1px solid rgba(125,211,252,.34);white-space:nowrap;transition:background .12s,border-color .12s}
+#sw-list>nav button:hover{background:rgba(59,130,246,.45);border-color:rgba(147,197,253,.72);color:#fff}
 #sw-list b{flex:1;min-width:0;display:block;font-size:13.5px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sw-list small{display:block;font-weight:500;font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sw-list em{font-style:normal;display:flex;align-items:center;gap:6px;flex:none;font-size:11px;color:#cbd5e1}
@@ -35,11 +39,13 @@
 #sw-list>[data-c=e] em span{background:rgba(3,199,90,.24);color:#86efac}
 #sw-list>[data-c=o] em span{background:rgba(14,165,233,.24);color:#7dd3fc}
 #sw-list:empty::after{content:'검색 결과가 없어요 — 네이버·카카오·구글 지도 URL이나 좌표를 붙여넣어 보세요';display:block;padding:22px 14px;text-align:center;color:#94a3b8;font-size:13px}
-.sw-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid rgba(148,163,184,.16);background:rgba(9,14,24,.7)}
-.sw-cur{font-size:11.5px;color:#94a3b8;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sw-links{display:flex;gap:7px;flex-wrap:wrap}
-.sw-links a{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:99px;font-size:11.5px;font-weight:800;text-decoration:none;transition:filter .12s}
-.sw-links a:hover{filter:brightness(1.12)}
+.sw-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid rgba(148,163,184,.16);background:rgba(9,14,24,.7)}
+.sw-cur{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#94a3b8;min-width:0}
+.sw-links{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sw-links a,#sw-cur button{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:99px;font-size:11.5px;font-weight:800;text-decoration:none;cursor:pointer;font-family:inherit;line-height:1.2;white-space:nowrap;transition:filter .12s}
+.sw-links a:hover,#sw-cur button:hover{filter:brightness(1.14)}
+#sw-cur button{background:rgba(56,189,248,.18);border:1px solid rgba(125,211,252,.52);color:#bae6fd}
+#sw-cur button::before{content:'📋 링크 복사'}
 .sw-nv{background:rgba(3,199,90,.22);border:1px solid rgba(3,199,90,.55);color:#86efac}
 .sw-kk{background:rgba(254,229,0,.18);border:1px solid rgba(254,229,0,.5);color:#fef08a}
-@media(max-height:600px){#sw-srch{padding-top:18px}.sw-list{max-height:42vh}}
+@media(max-height:600px){#sw-srch{padding-top:12px}.sw-card{max-height:92vh}#sw-list>nav{padding:5px 8px;gap:4px}#sw-list>nav button{padding:2.5px 8px;font-size:11px}.sw-list{max-height:46vh}.sw-foot{padding:7px 12px}}

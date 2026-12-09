@@ -1,0 +1,71 @@
+"""Export an unplaced, original park picnic table in meters.
+
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_picnic_table.py
+Pass -- --baseline /tmp/picnic-baseline.glb to export the solid-board blockout.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+
+FILENAME = "seoul-park-picnic-table-illustrative.glb"
+FRAME = (0.25, 0.29, 0.27)
+TIMBER = (0.59, 0.40, 0.25)
+SLAT_COLORS = (TIMBER, (0.62, 0.43, 0.28), (0.56, 0.38, 0.24))
+
+
+def build(filename, baseline):
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    def box(size, center, color, bevel=0):
+        part = make_box(*size, center)
+        if bevel:
+            bmesh.ops.bevel(part, geom=list(part.edges), offset=bevel,
+                           segments=1, affect="EDGES")
+        add_part(mesh, colors, part, color)
+
+    def boards(center_y, width, height, count):
+        thickness = 0.042
+        if baseline:
+            box((1.72, width, thickness), (0, center_y, height - thickness / 2), TIMBER)
+            return
+        gap = 0.009
+        slat_width = (width - (count - 1) * gap) / count
+        first = center_y - (width - slat_width) / 2
+        for index in range(count):
+            y = first + index * (slat_width + gap)
+            box((1.72, slat_width, thickness), (0, y, height - thickness / 2),
+                SLAT_COLORS[index % len(SLAT_COLORS)], bevel=0.003)
+
+    # Two steel frames support the table and span both fixed benches.
+    for x in (-0.62, 0.62):
+        box((0.060, 1.43, 0.052), (x, 0, 0.373), FRAME)
+        box((0.072, 0.61, 0.051), (x, 0, 0.691), FRAME)
+        for side in (-1, 1):
+            box((0.115, 0.120, 0.010), (x, side * 0.260, 0.005), FRAME)
+            box((0.055, 0.055, 0.413), (x, side * 0.260, 0.214), FRAME)
+            box((0.055, 0.055, 0.281), (x, side * 0.260, 0.538), FRAME)
+            box((0.072, 0.272, 0.045), (x, side * 0.595, 0.421), FRAME)
+    box((1.24, 0.056, 0.054), (0, 0, 0.666), FRAME)
+
+    boards(0, 0.72, 0.755, 5)
+    for y in (-0.595, 0.595):
+        boards(y, 0.30, 0.483, 2)
+
+    finalize_and_export(filename, mesh, colors, roughness=0.76,
+                        metallic=0.0, illustrative=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, help="Export the blockout to this GLB path")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    filename = str(args.baseline.resolve()) if args.baseline else FILENAME
+    build(filename, baseline=args.baseline is not None)
