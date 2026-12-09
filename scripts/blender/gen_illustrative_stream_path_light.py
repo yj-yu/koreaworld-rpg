@@ -17,6 +17,8 @@ from gen_seoul_parks_and_entries import (
 
 HOUSING = (0.24, 0.27, 0.26)
 REVEAL = (0.12, 0.14, 0.13)
+GASKET = (0.085, 0.10, 0.095)
+SERVICE_COVER = (0.22, 0.25, 0.24)
 DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
@@ -40,13 +42,21 @@ def add_housing(mesh, colors):
     shoulder = corners(0.036, 0.727, 0.787, 0.0342, 0.0018, DIFFUSER_EDGE)
     diffuser = corners(0.033, 0.730, 0.784, 0.0356, 0.0064, LENS)
 
-    mesh.faces.new(back)
-    rings = (back, front, mouth, inset, shoulder, diffuser)
-    for outer, inner in zip(rings, rings[1:]):
-        for index in range(4):
-            following = (index + 1) % 4
-            mesh.faces.new((outer[index], outer[following], inner[following], inner[index]))
-    mesh.faces.new(diffuser)
+    # Recess the rear cover into the casing. The dark channel reads as a gasket.
+    seam = corners(0.047, 0.108, 0.348, 0.070, 0.070, HOUSING)
+    gasket_outer = corners(0.046, 0.109, 0.347, 0.064, 0.064, GASKET)
+    gasket_inner = corners(0.043, 0.112, 0.344, 0.064, 0.064, GASKET)
+    cover = corners(0.042, 0.113, 0.343, 0.068, 0.068, SERVICE_COVER)
+
+    for rings in ((cover, gasket_inner, gasket_outer, seam, back),
+                  (back, front, mouth, inset, shoulder, diffuser)):
+        for outer, inner in zip(rings, rings[1:]):
+            for index in range(4):
+                next_index = (index + 1) % 4
+                mesh.faces.new((outer[index], outer[next_index],
+                                inner[next_index], inner[index]))
+    for cap in (cover, diffuser):
+        mesh.faces.new(cap)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
 
