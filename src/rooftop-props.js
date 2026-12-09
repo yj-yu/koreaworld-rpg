@@ -15,7 +15,8 @@ export const lin = c => c.map(v => Math.pow(v, 2.2)); // [BLDG-A5i] civic-props�
 const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
 const CR = lin([0.76, 0.75, 0.72]); // [BLDG-A18] 크라운 색
 // 워커 rnd와 같은 정수 해시
-export { rnd } from './streamer.js'; // [BLDG-A42] streamer rnd와 같은 함수(본문 동일) — 중복 제거
+import { rnd } from './streamer.js';
+export { rnd };
 // 워커 insideWithMargin: 다각형 안이고 모든 변에서 m 이상
 export const insideWithMargin = (P, n, x, z, m) => [...Array(n)].every((_, i) => segD(x, z, P[i * 2], P[i * 2 + 1], P[(i || n) * 2 - 2], P[(i || n) * 2 - 1]) >= m) && pip(x, z, P); // [BLDG-A5v] 공용 segD로
 
