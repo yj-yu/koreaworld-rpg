@@ -1,5 +1,5 @@
-// Wave 16 + Wave 20 Batch 2 Local-Assets Live Promotion audit & runtime test
-// Verifies all 16 promoted Korean Blender GLBs (slots 43..58: 6 Wave 16 + 10 Batch 2),
+// Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 Local-Assets Live Promotion audit & runtime test
+// Verifies all 28 promoted Korean Blender GLBs (slots 43..70: 6 Wave 16 + 10 Batch 2 + 12 Batch 3),
 // valid GLB headers, shader day/night emissive hygiene, real-chunk/HDEM/building/wall-contact/
 // road/bridge/landmark/water/slope/existing-prop 0-conflict audit, runtime instancing &
 // collision obstacles, low-spec 0 DC hiding, and dispose() 0 GPU leaks.
@@ -46,12 +46,27 @@ const BATCH2 = [
   { slot: 58, key: 'n', file: 'park-litter-bin-illustrative-side-entry', hx: 0.31, hz: 0.24, rS: 0.30, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
 ];
 
-const PROMOTED = [...WAVE16, ...BATCH2];
+const BATCH3 = [
+  { slot: 59, key: 'k', file: 'market-counter-scale-illustrative', hx: 0.16, hz: 0.13, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 60, key: 'C', file: 'seoul-market-crate-illustrative', hx: 0.31, hz: 0.21, rS: 0.30, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 61, key: 'v', file: 'seoul-market-hand-truck-illustrative', hx: 0.27, hz: 0.23, rS: 0.26, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 62, key: 'q', file: 'seoul-storefront-chalkboard-illustrative', hx: 0.28, hz: 0.25, rS: 0.28, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 63, key: 'x', file: 'seoul-alley-condenser-illustrative', hx: 0.39, hz: 0.19, rS: 0.38, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'wall-ground', backZ: 0.185 },
+  { slot: 64, key: 'i', file: 'seoul-alley-wall-light-illustrative', hx: 0.15, hz: 0.08, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.11, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 65, key: 'm', file: 'seoul-umbrella-stand-illustrative', hx: 0.26, hz: 0.13, rS: 0.25, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'wall-ground', backZ: 0.125 },
+  { slot: 66, key: 'j', file: 'seoul-park-picnic-table-illustrative', hx: 0.87, hz: 0.75, rS: 0.86, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 67, key: 'y', file: 'trail-boot-scraper-illustrative', hx: 0.28, hz: 0.17, rS: 0.27, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 68, key: 'z', file: 'seoul-bike-pump-illustrative-molded-grips', hx: 0.25, hz: 0.14, rS: 0.25, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 69, key: 'B', file: 'seoul-park-seat-block-illustrative', hx: 0.81, hz: 0.23, rS: 0.80, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 70, key: 'D', file: 'park-bag-dispenser-illustrative', hx: 0.16, hz: 0.14, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+];
 
-// ── 1. Meta slots 43..58, GLB binary headers & shader emissive audit ──
+const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3];
+
+// ── 1. Meta slots 43..70, GLB binary headers & shader emissive audit ──
 const meta = readJson('public/data/rooftop-props-meta.json');
 assert.deepEqual(meta.ck, PROMOTED.map(p => p.key), 'rooftop-props-meta.json ck must match promoted keys');
-assert.equal(meta.cr.length, 21, 'rooftop-props-meta.json cr must cover slots 38..58');
+assert.equal(meta.cr.length, 33, 'rooftop-props-meta.json cr must cover slots 38..70');
 for (const p of PROMOTED) {
   assert.equal(meta.files[p.slot], p.file, `slot ${p.slot} must map to ${p.file}`);
   assert.equal(meta.cr[p.slot - 38], p.rS, `slot ${p.slot} cr must match ${p.rS}`);
@@ -145,10 +160,13 @@ const counts = Object.fromEntries(PROMOTED.map(p => [p.key, 0]));
 for (const s of community) for (const k of Object.keys(counts)) counts[k] += (s[k] || []).length;
 const wave16Total = WAVE16.reduce((a, p) => a + counts[p.key], 0);
 const batch2Total = BATCH2.reduce((a, p) => a + counts[p.key], 0);
-const totalAll = wave16Total + batch2Total;
+const batch3Total = BATCH3.reduce((a, p) => a + counts[p.key], 0);
+const totalAll = wave16Total + batch2Total + batch3Total;
 assert.equal(wave16Total, 85, `Wave 16 instances=${wave16Total} must remain intact at 85`);
-assert.ok(batch2Total >= 120 && batch2Total <= 160, `Batch 2 instances=${batch2Total} must be within 120..160`);
+assert.equal(batch2Total, 151, `Batch 2 instances=${batch2Total} must remain intact at 151`);
+assert.ok(batch3Total >= 144 && batch3Total <= 220, `Batch 3 instances=${batch3Total} must be within 144..220`);
 for (const p of PROMOTED) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
+for (const p of BATCH3) assert.ok(counts[p.key] >= 12 && counts[p.key] <= 18, `Batch 3 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 12..18`);
 
 const man = readJson('public/chunks/manifest.json');
 const { lat: LAT, lon: LON, kx, kz } = man.origin;
@@ -255,6 +273,9 @@ for (const site of community) {
       const x = toX(lo), z = toZ(la);
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const isWall = spec.mode === 'wall';
+      const isWallGround = spec.mode === 'wall-ground';
+      const hasWallContact = isWall || isWallGround;
+      const backZ = isWallGround ? spec.backZ : spec.hz;
       const pts = isWall ? [
         [x, z],
         [x + spec.hx * cos + 0.01 * sin, z - spec.hx * sin + 0.01 * cos],
@@ -265,8 +286,8 @@ for (const site of community) {
         [x, z],
         [x + spec.hx * cos + spec.hz * sin, z - spec.hx * sin + spec.hz * cos],
         [x - spec.hx * cos + spec.hz * sin, z + spec.hx * sin + spec.hz * cos],
-        [x + spec.hx * cos - spec.hz * sin, z - spec.hx * sin - spec.hz * cos],
-        [x - spec.hx * cos - spec.hz * sin, z + spec.hx * sin - spec.hz * cos],
+        [x + spec.hx * cos - backZ * sin, z - spec.hx * sin - backZ * cos],
+        [x - spec.hx * cos - backZ * sin, z + spec.hx * sin - backZ * cos],
       ];
       const hs = pts.map(([px, pz]) => heightAt(px, pz));
       const minH = Math.min(...hs), maxH = Math.max(...hs);
@@ -276,7 +297,7 @@ for (const site of community) {
         const yPlaced = Math.min(h0, h1, h2) - 0.015;
         if (yPlaced > minH + 0.005) floatHits++;
       }
-      const treeRad = spec.key === 's' || isWall ? 2.4 : spec.mode === 'curb' || spec.mode === 'sidewalk' ? 2.7 : 3.0;
+      const treeRad = spec.key === 's' || hasWallContact ? 2.4 : spec.mode === 'curb' || spec.mode === 'sidewalk' ? 2.7 : 3.0;
       if (hasTree(x, z, treeRad)) treeHits++;
       for (const [ex, ez, rad] of existingPts) if (Math.hypot(x - ex, z - ez) < rad) propHits++;
       const bakeRad = spec.key === 's' ? 2.4 : 3.5;
@@ -288,17 +309,19 @@ for (const site of community) {
       }
       placed.push([x, z, spec.key]);
 
-      // Wall-mounted props must sit strictly outside a host building facade within 0.04m flush contact
+      // Wall-mounted and wall-flush ground props must sit strictly outside a host building facade within 0.04m
       let hostBldg = null;
-      if (isWall) {
+      if (hasWallContact) {
+        const contactX = isWallGround ? x - spec.backZ * sin : x;
+        const contactZ = isWallGround ? z - spec.backZ * cos : z;
         let bestHostD = Infinity;
-        for (let cx = Math.floor((x - 40) / 500); cx <= Math.floor((x + 40) / 500); cx++) {
-          for (let cz = Math.floor((z - 40) / 500); cz <= Math.floor((z + 40) / 500); cz++) {
+        for (let cx = Math.floor((contactX - 40) / 500); cx <= Math.floor((contactX + 40) / 500); cx++) {
+          for (let cz = Math.floor((contactZ - 40) / 500); cz <= Math.floor((contactZ + 40) / 500); cz++) {
             const dec = getChunk(cx, cz);
             if (!dec) continue;
             for (const b of dec.buildings) {
-              if (pip(x, z, b.pts)) { bldgHits++; continue; }
-              const d = polyEdgeDist(x, z, b.pts);
+              if (pip(contactX, contactZ, b.pts)) { bldgHits++; continue; }
+              const d = polyEdgeDist(contactX, contactZ, b.pts);
               if (d < bestHostD) { bestHostD = d; hostBldg = b; }
             }
           }
@@ -374,7 +397,7 @@ try {
   const meshes = PROMOTED.map(p => scene.getObjectByName(p.file));
   for (let i = 0; i < PROMOTED.length; i++) assert.ok(meshes[i], `InstancedMesh ${PROMOTED[i].file} must exist`);
 
-  // Check Wave 16 + Wave 20 Batch 2 sites live
+  // Check Wave 16 + Wave 20 Batch 2 + Wave 21 Batch 3 sites live
   const checkSite = (id, keys) => {
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);
@@ -387,12 +410,16 @@ try {
       assert.ok(coll.push({ x: toX(lo), z: toZ(la) }, 0.3, 0.5), `${p.file} obstacle must block movement at ${id}`);
     }
   };
-  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n']);
+  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D']);
   checkSite('yeouido-plaza', ['t', 'b', 'r', 'h']);
-  checkSite('namsan-trail', ['d', 'g', 'r']);
-  checkSite('euljiro-alley', ['a', 's']);
+  checkSite('namsan-trail', ['d', 'g', 'r', 'y']);
+  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q']);
+  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q']);
+  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D']);
+  checkSite('cheonggyecheon', ['z', 'B', 'D']);
+  checkSite('yangjaecheon', ['y', 'z', 'B', 'D']);
 
-  // Low-spec mode must hide all 16 meshes (0 DC) and clear obstacles
+  // Low-spec mode must hide all 28 meshes (0 DC) and clear obstacles
   low = true;
   props.update(1, { x: toX(126.9222), z: toZ(37.5262) }, 'night');
   for (const m of meshes) assert.equal(m.visible, false, `lowspec hides ${m.name} (0 DC)`);
@@ -412,4 +439,4 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log(`[PASS] Wave 16+20 promoted 16 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} [g=${counts.g}, s=${counts.s}, a=${counts.a}, r=${counts.r}, h=${counts.h}, u=${counts.u}, l=${counts.l}, o=${counts.o}, e=${counts.e}, n=${counts.n}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);
+console.log(`[PASS] Wave 16+20+21 promoted 28 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} [k=${counts.k}, C=${counts.C}, v=${counts.v}, q=${counts.q}, x=${counts.x}, i=${counts.i}, m=${counts.m}, j=${counts.j}, y=${counts.y}, z=${counts.z}, B=${counts.B}, D=${counts.D}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);

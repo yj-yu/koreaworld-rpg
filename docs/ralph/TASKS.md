@@ -173,6 +173,7 @@
 - [x] (2026-12-10 01:03 herdr-lead s10, fix/arch-qa7) **[ARCH-QA7]** ARCH-VQA #13 종로 6_-2#452(a24), #487(a8) 일대 근접 시 벽돌 무늬와 유리 겹침 원인 확인, ARCH-QA3 이후 남으면 원본 메시와 아키타입 동시 표시(z-fighting) 수정. → 재현 안 됨(코드 수정 없음): 같은 시점에서 층별로 숨겨 비교하니 원본 셸 벽 0.19%(먼 배경 틈만), 셸 유리 0%, 아키타입 끼리 OBB 교차 0쌍(반경 40m, 39개), 재질 불투명. VQA 때 겹침으로 본 것은 근접 아키타입 외벽(벽돌 + 세로 유리창)을 비스듬히 본 모습. [audit/arch-vqa.md](../../audit/arch-vqa.md#arch-qa7-재확인-13-2026-12-10-herdr-lead-s10-fixarch-qa7)
 - [x] (2026-12-09 22:16 herdr-lead a06-claude, feat/arch-cov) **[ARCH-COV]** 아키타입 커버리지 약 60% → 66% 이상: 미커버 상위 건물군(높이,용도,평면) 집계, 상위 3~5개 군 아키타입 모델,변형 추가, arch-inst,카탈로그 재생성(겹침 0, filter-compound-kinds --check). → 69.55%(457690동): 미커버 67%가 원본이 이미 걸친 도로 포장 때문에 빠져 도로 규칙을 "원본 밖 새 침범만 제외"로 바꾸고(새 모델 불필요), 군집 중심 고정으로 재생성해도 ID 1~38 유지. `scripts/arch-coverage-report.mjs` 추가.
 - [x] (2026-12-10 herdr-lead a06-claude, feat/arch-cov2) **[ARCH-COV2]** 최신 main(Wave 20, A41~A45 히어로 제외 청크) 위 ARCH-COV 재생성: cluster-buildings.mjs + filter-compound-kinds + filter-arch-storefronts. 인스턴스 파일은 main과 바이트 동일(291,575동, 44.31%). ARCH-COV 도로 규칙, ID 고정은 이미 main 코드에 있고, 66% 대비 감소는 ARCH-QA4 상가, 업무, 간판 보호(166,099동, 25.24%p). main 카탈로그의 storefrontProtection(347동, 필터 재적용분만)과 ARCHETYPES.md 수치를 생성기 결과로 맞춰 cluster-buildings --check와 두 필터 --check가 모두 통과.
+- [x] (2026-12-10 01:51 herdr-lead a06-claude, feat/arch-cov2) **[ARCH-COV2b]** 아키타입 커버리지 70% 이상(ARCH-QA4 상업 제외 규칙 반영 후 기준): 미커버 상위 주거, 비업무 군 모델 추가, filter 전부 --check, 겹침 0. → 보호 외 408,602동 대비 71.28% → 72.17%(294,899동, 전체 44.82%). 비대칭 ㄱ자 복합형 47~55(9종, Blender) 추가, 복합형 저장 8,524 → 11,074동. 전체 대비 70%는 ARCH-QA4 보호(249,427동) 때문에 불가(최대 62.09%).
 - [x] (2026-12-10 00:29 herdr-lead a06-claude, fix/arch-qa6) **[ARCH-QA6]** audit/arch-vqa.md #5(a3 정면 회색 ㄷ자 프레임이 벽면 밖으로 돌출), #12(a10 최상층 창 띠가 처마와 겹침): 아키타입 모델 기하와 변형 수정. → 원인은 상업 변형 3_v2(핀,띠 돌출)와 10_v1(상단 코니스). gen-arch-variants.mjs 수정 후 상업 변형 10개 재생성, 인스턴스 재생성 불필요.
 - [x] (2026-12-10 01:03 herdr-lead a06-claude, perf/mobile-dc) **[MOBILE-DC]** 모바일 프로필(저해상도, 낮은 LOD) 장면 Draw Call < 120: 5개 구 대표 지점 헤드리스 1개 측정, 초과 지점 원인(소품, 표지, 인스턴스 분할) 축소, 전후 수치표. → 5개 지점 x 기본/arch=1 x 지상/150m 모두 < 120(최대 72, 종로 종각). 초과 없어 코드 변경 없음, 측정 스크립트 scripts/mobile-dc-probe.py, 표 audit/mobile-dc.md.
 
@@ -182,6 +183,7 @@
 - [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
+- [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
 
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 

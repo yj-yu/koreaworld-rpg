@@ -2,7 +2,9 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_pedestrian_railing.py
 Append `-- --capped-sleeves` to export the standalone detail variant.
+Append `-- --foot-gaskets` to export the pavement-contact variant.
 """
+import argparse
 import sys
 from math import pi
 from pathlib import Path
@@ -17,6 +19,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-pedestrian-railing-illustrative.glb"
 CAPPED_FILENAME = "seoul-pedestrian-railing-illustrative-capped-sleeves.glb"
+GASKET_FILENAME = "seoul-pedestrian-railing-illustrative-foot-gaskets.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -26,6 +29,7 @@ FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
 WASHER = (0.34, 0.35, 0.36)
 VISIBILITY_TAB = (0.78, 0.74, 0.57)
+GASKET = (0.105, 0.11, 0.115)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=1.0):
@@ -112,7 +116,7 @@ def add_sleeve_cap_nut(mesh, colors, x, height, sleeve_width, rotation):
     add_part(mesh, colors, dome, FASTENER)
 
 
-def main(capped_sleeves=False):
+def main(capped_sleeves=False, foot_gaskets=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
@@ -124,8 +128,13 @@ def main(capped_sleeves=False):
         # A slip-over cap closes the post. Its overhang and lower edge
         # create a seam while keeping the original top elevation.
         add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
-        # A tapered cover finishes the pavement joint over the buried anchor.
-        add_box(mesh, colors, (0.127, 0.127, 0.022), (x, 0, 0.011),
+        # The inset gasket crosses grade and seats slightly into the cover.
+        cover_bottom = 0.006 if foot_gaskets else 0.0
+        if foot_gaskets:
+            add_box(mesh, colors, (0.117, 0.117, 0.013), (x, 0, 0.0015),
+                    GASKET, 0.002, axis=2)
+        add_box(mesh, colors, (0.127, 0.127, 0.022 - cover_bottom),
+                (x, 0, (0.022 + cover_bottom) / 2),
                 FITTING, 0.002, top_scale=0.69)
 
     for x in (-POST_SPACING, POST_SPACING):
@@ -161,9 +170,16 @@ def main(capped_sleeves=False):
 
     # The exposed finish is satin powder coat over metal.
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
+    if foot_gaskets:
+        filename = GASKET_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main(capped_sleeves="--capped-sleeves" in sys.argv)
+    parser = argparse.ArgumentParser()
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--capped-sleeves", action="store_true")
+    variants.add_argument("--foot-gaskets", action="store_true")
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(**vars(parser.parse_args(args)))
