@@ -49,7 +49,14 @@ def add_mounting_well(body, top_vertex, left, right, center):
 def molded_body():
     body = bmesh.new()
     rings = []
-    for x, y, z in ((0.375, 0.080, 0), (0.371, SHOULDER_Y, SHOULDER_Z)):
+    # Two short faces soften the molded shoulder between the base skirt
+    # and the tire-contact slope. The outer rings land on the original slopes.
+    for x, y, z in (
+        (0.375, 0.080, 0),
+        (0.372, 0.0785, 0.0135),
+        (0.3705, 0.0776, SHOULDER_Z),
+        (0.36925, 0.0760833333, 0.02125),
+    ):
         rings.append([body.verts.new((sx * x, sy * y, z))
                       for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
     for lower, upper in zip(rings, rings[1:]):
