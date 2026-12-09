@@ -90,6 +90,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
       getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
       getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
+      getJ('data/seoul-markets.json', k => [k.a, k.m, k.s].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([40 + gi, toX(lo), toZ(la), y])))),
     ]);
     ready = !disposed; lastC = -1;
   })();
@@ -449,7 +450,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     for (const [sl, x, z, yaw] of streams) {
       if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
-      const r = sl == 38 ? 2.2 : 1.4, c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
+      const r = sl == 38 ? 2.2 : sl == 41 ? .35 : sl == 42 ? .65 : 1.4, c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
       put(sl, x, Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25), z, yaw);
     }
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
