@@ -1,18 +1,25 @@
 """Generate an unplaced, illustrative Seoul stair-side bicycle wheel channel."""
+from math import atan
 from pathlib import Path
 import sys
 
 import bmesh
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl,
+)
 
 FILENAME = "seoul-bicycle-runnel-illustrative.glb"
 FLOOR = (0.44, 0.47, 0.48)
 STEEL = (0.53, 0.56, 0.57)
 RIM = (0.59, 0.62, 0.63)
+LUG = (0.36, 0.39, 0.40)
+FASTENER = (0.66, 0.68, 0.69)
+RISE_PER_METER = 0.5
 
 
 def channel_section(lip_height):
@@ -38,7 +45,7 @@ def main():
     for x, lip_height in ((0, 0.010), (0.12, 0.035), (1.68, 0.035), (1.8, 0.010)):
         section = []
         for y, z, color in channel_section(lip_height):
-            vertex = mesh.verts.new((x, y, x * 0.5 + z))
+            vertex = mesh.verts.new((x, y, x * RISE_PER_METER + z))
             colors[vertex] = color
             section.append(vertex)
         sections.append(section)
@@ -49,6 +56,17 @@ def main():
             mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
     mesh.faces.new(list(reversed(sections[0])))
     mesh.faces.new(sections[-1])
+
+    slope = Matrix.Rotation(-atan(RISE_PER_METER), 3, 'Y')
+    # The plates straddle the underside, with the hex heads outside the lips.
+    for x in (0.14, 1.66):
+        center_z = x * RISE_PER_METER
+        add_part(mesh, colors, make_box(0.060, 0.276, 0.008,
+                                        (x, 0, center_z), rot=slope), LUG)
+        for y in (-0.117, 0.117):
+            head_center = Vector((x, y, center_z)) + slope @ Vector((0, 0, 0.006))
+            add_part(mesh, colors, make_cyl(0.008, 0.007, 0.005, 6,
+                                            head_center, rot=slope), FASTENER)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.52, metallic=0.55,
                         illustrative=True)

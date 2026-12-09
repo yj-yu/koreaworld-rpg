@@ -37,6 +37,36 @@ def add_deck(mesh, colors):
                 colors[vertex] = color
 
 
+def add_pedestal(mesh, colors, x):
+    # One cast support with eased edges, a broad foot and a tapered shaft.
+    profiles = (
+        # Height, half-width, half-depth, corner chamfer (metres).
+        (0.000, 0.150, 0.500, 0.025),
+        (0.010, 0.160, 0.510, 0.028),
+        (0.055, 0.160, 0.510, 0.028),
+        (0.085, 0.125, 0.455, 0.022),
+        (0.628, 0.104, 0.375, 0.018),
+        (0.654, 0.096, 0.367, 0.016),
+    )
+    rings = []
+    for z, w, d, c in profiles:
+        outline = (
+            (-w + c, -d), (w - c, -d), (w, -d + c), (w, d - c),
+            (w - c, d), (-w + c, d), (-w, d - c), (-w, -d + c),
+        )
+        ring = [mesh.verts.new((x + dx, dy, z)) for dx, dy in outline]
+        for vertex in ring:
+            colors[vertex] = CONCRETE
+        rings.append(ring)
+
+    mesh.faces.new(list(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(len(lower)):
+            j = (i + 1) % len(lower)
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -46,9 +76,9 @@ def main():
 
     add_deck(mesh, colors)
     for x in (-0.78, 0.78):
-        box((0.32, 1.02, 0.075), (x, 0, 0.0375), CONCRETE)
-        box((0.22, 0.83, 0.581), (x, 0, 0.3645), CONCRETE)
-        box((0.32, 0.94, 0.027), (x, 0, 0.6675), (0.39, 0.40, 0.38))
+        add_pedestal(mesh, colors, x)
+        # Seat the bearing plate between the casting and the slab.
+        box((0.28, 0.80, 0.026), (x, 0, 0.667), (0.39, 0.40, 0.38))
 
     # A rigid outdoor divider with open slots and a pale top edge.
     net_top = HEIGHT + NET_HEIGHT
