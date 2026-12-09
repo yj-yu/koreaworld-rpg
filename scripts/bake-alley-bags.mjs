@@ -17,6 +17,7 @@
  *   ⑤ 지반: 후보와 ±0.5m 네 점 높이 차 ≤ 0.25m  ⑥ 상가 밀집: 후보 25m 안 상업 건물(외곽선 상자 중심) DENSE 동 이상  ⑦ 이미 구운 봉투와 SPACING m 이상  ⑧ 구운 소화전(슬롯 11)과 3m 이상
  *   밀도 근거(bake.json gzip 상한 150KB 안): DENSE·SPACING 4·40 → 2,025무리(+30KB), 전 상가 골목(밀집 조건 없음)은 6천~1만 무리(+60~150KB)라 제외
  *   y = 다섯 점 중 최저(봉투가 뜨지 않게).
+ * [BLDG-A56] --glb로 다시 만든 뒤엔 scripts/recolor-bldg-glb.mjs --from <그 출력 사본>으로 봉투별 색(연회색·연노랑·흰색)과 반전본 3m·2m을 만들 것.
  * 사용: node scripts/bake-alley-bags.mjs [--dir <청크 폴더>] [--check] [--glb <a3 lod 폴더>]
  */
 import fs from 'node:fs';
@@ -65,7 +66,7 @@ const within = (m, c, x, z, d) => { for (let i = -1; i <= 1; i++) for (let j = -
 const hyd = new Map(), placed = new Map();
 const bakePath = path.join(DIR, 'bake.json');
 if (fs.existsSync(bakePath)) for (const r of JSON.parse(fs.readFileSync(bakePath, 'utf8'))) if (r[0] === 11) push(hyd, cellOf(r[1], r[3], 10), [r[1], r[3]]);
-const rows = { 3: [], 2: [] };
+const rows = { 3: [], 2: [], '3m': [], '2m': [] }; // [BLDG-A56] + 좌우 반전 모델 2종(scripts/recolor-bldg-glb.mjs가 만든 alley-bags-3m·2m)
 for (const r of alleys) {
   const P = r.pts, hw = r.w / 2;
   for (let i = 0, acc = 0; i + 3 < P.length; i += 2) {
@@ -82,10 +83,11 @@ for (const r of alleys) {
       if (within(placed, 50, x, z, SPACING) || within(hyd, 10, x, z, 3)) continue;
       const hs = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].map(([a, c]) => heightAt(x + a, z + c)), y = Math.min(...hs);
       if (Math.max(...hs) - y > 0.25) continue;
-      // 모양 고르기: 모델 2종 · yaw(로컬 X = 골목 방향) ± 0.5 · 크기 0.8~1.15 · 가로/깊이 ±12%
-      const h0 = hash(x, z, 0), h1 = hash(x, z, 1), h2 = hash(x, z, 2), h3 = hash(x, z, 3), k = h0 < 0.55 ? 3 : 2;
-      const sc = 0.8 + 0.35 * h2, w = 1 + 0.24 * (h3 - 0.5);
-      rows[k].push([x, y, z, Math.atan2(-tz, tx) + (h1 - 0.5), sc * w, sc * (0.92 + 0.16 * h1), sc / w]);
+      // 모양 고르기: 모델 4종(세 봉투·두 봉투 × 원본·좌우 반전) · yaw(로컬 X = 골목 방향) ± 0.5, 반은 180° 돌려 뒷면 · 크기 0.8~1.15 · 가로/깊이 ±20% · 높이 0.82~1.12
+      //   [BLDG-A56] gpu-a b76 '같은 두 봉투 모양이 비슷한 크기로 보여 복사 티' → 반전 모델·뒷면·높이 비를 더함(봉투 깊이 반폭 ≤ 0.5m 그대로라 ③ 차도 거리 판정 불변)
+      const h0 = hash(x, z, 0), h1 = hash(x, z, 1), h2 = hash(x, z, 2), h3 = hash(x, z, 3), h4 = hash(x, z, 4), k = h0 < 0.28 ? 3 : h0 < 0.55 ? '3m' : h0 < 0.78 ? 2 : '2m';
+      const sc = 0.8 + 0.35 * h2, w = 1 + 0.4 * (h3 - 0.5);
+      rows[k].push([x, y, z, Math.atan2(-tz, tx) + (h1 - 0.5) + (h4 < 0.5 ? 0 : Math.PI), sc * w, sc * (0.82 + 0.3 * hash(x, z, 5)), sc / w]);
       push(placed, cellOf(x, z, 50), [x, z]);
     }
     acc += L;
@@ -94,14 +96,16 @@ for (const r of alleys) {
 // 런타임 상한(슬롯당 200, 반경 400m) 확인: 100m 격자 점마다 400m 안 수 최대
 const peakOf = list => { let p = 0; const bin = new Map(); for (const [x, , z] of list) { const k = cellOf(x, z, 100); bin.set(k, (bin.get(k) || 0) + 1); }
   for (const k of bin.keys()) { const [i, j] = k.split(',').map(Number); let n = 0; for (let a = -4; a <= 4; a++) for (let c = -4; c <= 4; c++) if (a * a + c * c <= 20) n += bin.get((i + a) + ',' + (j + c)) || 0; p = Math.max(p, n); } return p; };
-console.log(`[alley-bags] 골목 ${alleys.length}개 → 세 봉투 ${rows[3].length} · 두 봉투 ${rows[2].length} · 400m 원 안 최대 ${peakOf(rows[3])}·${peakOf(rows[2])}(슬롯 상한 200)`);
+console.log(`[alley-bags] 골목 ${alleys.length}개 → 세 봉투 ${rows[3].length}+${rows['3m'].length} · 두 봉투 ${rows[2].length}+${rows['2m'].length} · 400m 원 안 최대 ${['3', '3m', '2', '2m'].map(q => peakOf(rows[q])).join('·')}(슬롯 상한 200)`);
 // [BLDG-B91] 골목 화분 무리의 빨간 대야 옆 봉투 더미(B75의 똑같은 공 3개 대신) — 같은 두 슬롯에 함께 굽는다(bakeSlot은 슬롯째 바꿈). 규칙은 scripts/lib/tub-bags.mjs
 //   A53 무리와 2m 안이면 대야 쪽을 생략. --dir를 주면(다른 청크 폴더) 대야 쪽은 생략(런타임 워커 재현이 public/chunks 기준)
 if (!arg('--dir')) {
-  const { tubBagRows } = await import('./lib/tub-bags.mjs'), tb = await tubBagRows(), mine = [...rows[3], ...rows[2]];
+  const { tubBagRows } = await import('./lib/tub-bags.mjs'), tb = await tubBagRows(), mine = [...rows[3], ...rows[2], ...rows['3m'], ...rows['2m']]; // [BLDG-A56] 반전본 행도 A53 무리
   let n = 0;
-  for (const k of [3, 2]) for (const t of tb[k]) if (!mine.some(m => Math.abs(m[0] - t[0]) < 2 && Math.abs(m[2] - t[2]) < 2 && Math.hypot(m[0] - t[0], m[2] - t[2]) < 2)) { rows[k].push(t); n++; }
-  console.log(`[alley-bags] [B91] 대야 옆 봉투 ${n}무리 추가 → 세 봉투 ${rows[3].length} · 두 봉투 ${rows[2].length} · 400m 원 안 최대 ${peakOf(rows[3])}·${peakOf(rows[2])}(슬롯 상한 200)`);
+  for (const k of [3, 2]) for (const t of tb[k]) if (!mine.some(m => Math.abs(m[0] - t[0]) < 2 && Math.abs(m[2] - t[2]) < 2 && Math.hypot(m[0] - t[0], m[2] - t[2]) < 2)) { rows[hash(t[0], t[2], 6) < 0.5 ? k : k + 'm'].push(t); n++; } // [BLDG-A56] 대야 옆도 반은 좌우 반전 모델(자리·yaw·배율 그대로)
+  console.log(`[alley-bags] [B91] 대야 옆 봉투 ${n}무리 추가 → 세 봉투 ${rows[3].length}+${rows['3m'].length} · 두 봉투 ${rows[2].length}+${rows['2m'].length} · 400m 원 안 최대 ${['3', '3m', '2', '2m'].map(q => peakOf(rows[q])).join('·')}(슬롯 상한 200)`);
 }
 bakeSlot('alley-bags-3', rows[3], { dir: DIR });
 bakeSlot('alley-bags-2', rows[2], { dir: DIR });
+bakeSlot('alley-bags-3m', rows['3m'], { dir: DIR });
+bakeSlot('alley-bags-2m', rows['2m'], { dir: DIR });

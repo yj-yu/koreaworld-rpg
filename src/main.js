@@ -1041,12 +1041,13 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
   //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
   //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  //   [BLDG-A56] + bake 1km 타일(운동장 판·시계탑·소화전·봉투·따릉이) 받기와 그 뒤 rebuild까지
   let settled = 0;
   for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
     streamer.update(st.pos, null, true, camera);
     streamer.flushCommits(0);
     const s = streamer.stats(), z = s.zeroHitch;
-    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
     if (settled < 2) await new Promise(r => setTimeout(r, 50));
   }
   const ground = heightAt(x, z);
