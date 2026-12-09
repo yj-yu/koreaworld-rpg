@@ -11,12 +11,13 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { COMPOUND_FIRST_ID, COMPOUND_LAST_ID } from './lib/compound-footprints.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const instDir = path.join(root, 'public/data/arch-inst');
 const chunkDir = path.join(root, 'public/chunks');
 const check = process.argv.includes('--check');
-const HEADER = 48, RECORD = 28, FIRST = 39, LAST = 46, RESIDENTIAL = 2;
+const HEADER = 48, RECORD = 28, FIRST = COMPOUND_FIRST_ID, LAST = COMPOUND_LAST_ID, RESIDENTIAL = 2;
 
 // 청크 레이아웃(src/chunk-format.js decodeChunk): 헤더 20B(magic,version,tx*tz,건물 수@10,도로 수,예약 6), 건물마다 h u16, k u8, flags u8, 점 수 u16, 점(i16×2)
 function buildingKinds(buf) {
