@@ -24,6 +24,11 @@ WOOD = (
     (0.55, 0.35, 0.21),
     (0.58, 0.38, 0.22),
 )
+END_GRAIN = {
+    color: tuple(channel * factor for channel, factor in zip(color, (0.84, 0.82, 0.81)))
+    for color in WOOD
+}
+TIMBER_COLORS = set(WOOD) | set(END_GRAIN.values())
 COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
 FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
@@ -44,11 +49,25 @@ def add_rail(mesh, colors, start, end, width):
     add_part(mesh, colors, rail, COATED_STEEL)
 
 
-def add_slat(mesh, colors, dims, position, color, rotation=None, *, chamfer=0.004, segments=1):
+def add_slat(mesh, colors, dims, position, color, rotation=None, *,
+             chamfer=0.004, segments=1, grain_axis=0):
     slat = make_box(*dims, position, rotation)
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer,
                    segments=segments, profile=0.5, affect='EDGES')
+    first_vertex = len(mesh.verts)
     add_part(mesh, colors, slat, color)
+    mesh.verts.ensure_lookup_table()
+    # Tint only the cut ends. The existing bevel interpolates into the long faces.
+    axis = Vector((float(grain_axis == 0), float(grain_axis == 1), 0))
+    if rotation is not None:
+        axis = rotation @ axis
+    center = Vector(position)
+    end = dims[grain_axis] / 2
+    for index in range(first_vertex, len(mesh.verts)):
+        vertex = mesh.verts[index]
+        distance = abs((vertex.co - center).dot(axis))
+        if math.isclose(distance, end, abs_tol=1e-6):
+            colors[vertex] = END_GRAIN[color]
 
 
 def add_seat_fastener(mesh, colors, x, y, surface_z):
@@ -98,7 +117,7 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
 def export_bench(mesh, colors):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
-        face.material_index = int(all(colors[vertex] in WOOD for vertex in face.verts))
+        face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
 
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
@@ -107,7 +126,8 @@ def export_bench(mesh, colors):
         attr.data[vertex.index].color = (*map(srgb_to_linear, colors[vertex]), 1.0)
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
-    asset.materials.append(make_pbr_material("Satin sealed timber", roughness=0.42, metallic=0.0))
+    # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
+    asset.materials.append(make_pbr_material("Low-sheen oil-stained timber", roughness=0.62, metallic=0.0))
 
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
@@ -163,7 +183,7 @@ def main():
         add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
         # Round the hand-contact edges and retain the flat underside seated in steel.
         add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
-                 WOOD[2], chamfer=0.009, segments=3)
+                 WOOD[2], chamfer=0.009, segments=3, grain_axis=1)
 
     # Tie the rear legs together below the seat, clear of the slat gaps.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
