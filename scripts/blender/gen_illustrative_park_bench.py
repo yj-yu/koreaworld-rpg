@@ -126,7 +126,8 @@ def export_bench(mesh, colors):
         attr.data[vertex.index].color = (*map(srgb_to_linear, colors[vertex]), 1.0)
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
-    asset.materials.append(make_pbr_material("Satin sealed timber", roughness=0.42, metallic=0.0))
+    # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
+    asset.materials.append(make_pbr_material("Low-sheen oil-stained timber", roughness=0.62, metallic=0.0))
 
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)

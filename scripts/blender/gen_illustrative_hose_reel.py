@@ -1,0 +1,116 @@
+"""Generate an unplaced, illustrative manual reel for a Seoul service courtyard."""
+
+from math import cos, pi, sin, tau
+from pathlib import Path
+import sys
+
+import bmesh
+from mathutils import Matrix, Vector
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl, make_strut,
+)
+
+FILENAME = "seoul-hose-reel-illustrative.glb"
+AXLE = Matrix.Rotation(pi / 2, 3, "Y")
+WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
+CENTER_Y = -0.198
+HOSE_RADIUS = 0.011
+FRAME = (0.28, 0.31, 0.31)
+FLANGE = (0.34, 0.41, 0.37)
+HOSE = (0.46, 0.61, 0.30)
+GRIP = (0.19, 0.20, 0.18)
+BRASS = (0.69, 0.53, 0.31)
+
+
+def wound_hose():
+    """Sweep one continuous tube around the drum and down to the coupling."""
+    turns, sides, steps_per_turn = 5, 6, 20
+    segments = turns * steps_per_turn
+    # Lead the fixed end into the drum so the helix has no exposed cut end.
+    points = [Vector((-0.075, CENTER_Y - 0.104, 0.054)),
+              Vector((-0.070, CENTER_Y - 0.130, 0.031))]
+    for step in range(segments + 1):
+        progress = step / segments
+        angle = turns * tau * progress
+        points.append(Vector((-0.0675 + 0.135 * progress,
+                              CENTER_Y - 0.135 * cos(angle),
+                              -0.135 * sin(angle))))
+    for x, y, z in (
+        (0.068, -0.333, -0.027),
+        (0.074, -0.338, -0.061),
+        (0.082, -0.346, -0.100),
+        (0.085, -0.349, -0.141),
+        (0.085, -0.349, -0.185),
+    ):
+        points.append(Vector((x, y, z)))
+
+    mesh = bmesh.new()
+    rings = []
+    axle = Vector((1, 0, 0))
+    for i, point in enumerate(points):
+        tangent = points[min(i + 1, len(points) - 1)] - points[max(0, i - 1)]
+        tangent.normalize()
+        radial = axle.cross(tangent).normalized()
+        across = tangent.cross(radial)
+        ring = []
+        for side in range(sides):
+            angle = tau * side / sides
+            offset = HOSE_RADIUS * (cos(angle) * radial + sin(angle) * across)
+            ring.append(mesh.verts.new(point + offset))
+        rings.append(ring)
+
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    mesh.faces.new(tuple(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    # Local y=0 is the wall face. The wall and supply plumbing are separate.
+    for x in (-0.117, 0.117):
+        add_part(mesh, colors, make_box(0.043, 0.018, 0.268, (x, -0.009, 0)), FRAME)
+        add_part(mesh, colors, make_box(0.024, 0.194, 0.037, (x, -0.107, 0)), FRAME)
+        brace = make_strut((x, -0.012, -0.101), (x, -0.158, 0),
+                           0.013, segs=4, cap=True)
+        add_part(mesh, colors, brace, FRAME)
+        for z in (-0.111, 0.112):
+            anchor = make_cyl(0.009, 0.009, 0.008, 6, (x, -0.019, z), WALL_NORMAL)
+            add_part(mesh, colors, anchor, BRASS)
+
+    drum = make_cyl(0.126, 0.126, 0.175, 24, (0, CENTER_Y, 0), AXLE)
+    add_part(mesh, colors, drum, FRAME)
+    for x in (-0.093, 0.093):
+        disc = make_cyl(0.166, 0.166, 0.018, 24, (x, CENTER_Y, 0), AXLE)
+        add_part(mesh, colors, disc, FLANGE)
+        boss = make_cyl(0.035, 0.035, 0.032, 16, (x, CENTER_Y, 0), AXLE)
+        add_part(mesh, colors, boss, FRAME)
+
+    spindle = make_cyl(0.014, 0.014, 0.047, 12, (0.124, CENTER_Y, 0), AXLE)
+    add_part(mesh, colors, spindle, FRAME)
+    add_part(mesh, colors, make_box(0.022, 0.026, 0.128, (0.143, CENTER_Y, 0.053)), FRAME)
+    add_part(mesh, colors,
+             make_cyl(0.021, 0.019, 0.079, 12, (0.183, CENTER_Y, 0.101), AXLE), GRIP)
+
+    add_part(mesh, colors, wound_hose(), HOSE, smooth=True)
+    collar = make_cyl(0.017, 0.014, 0.026, 12, (0.085, -0.349, -0.195))
+    tip = make_cyl(0.010, 0.013, 0.018, 12, (0.085, -0.349, -0.215))
+    add_part(mesh, colors, collar, GRIP)
+    add_part(mesh, colors, tip, BRASS)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.64, metallic=0.0,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
