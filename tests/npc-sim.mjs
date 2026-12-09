@@ -729,4 +729,39 @@ await test('9b. pickCitizenArchetype hits all 9 buckets & daytime multiGen roste
   }
 });
 
+// ---------------------------------------------------------------------------
+// 10. Natural Spoken Seoul Korean (qr/ql buckets, spkTp humanizer) & Sidewalk Grounding
+// ---------------------------------------------------------------------------
+await test('10. Spoken Korean recommendation/daily-life intents, topic humanizer & grounded sidewalk heights pass HVR=0%', async () => {
+  const T = getNpcTemplates();
+  assert.deepEqual(T.ui.sw, [0.245, 0.24, 0.235, 0.23, 0.225], 'Sidewalk offsets must match ROAD_Y + 0.13m');
+  assert.ok(T.soc.tm['서울 도심 스트리트 레이싱 목격'] && !T.soc.tm['서울 도심 스트리트 레이싱 목격'].includes('목격'),
+    'Stiff headline topic keys must map to natural spoken Korean');
+
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(2026);
+  for (const npc of citizensData.citizens) {
+    for (const [inter, expected] of [
+      [{ age: npc.age, familiarity: 0.9, relation: 'friend', setting: 'street' }, 'L0'],
+      [{ age: npc.age, familiarity: 0.15, relation: 'stranger', setting: 'street' }, 'L1'],
+      [{ age: npc.age, familiarity: 0.2, relation: 'superior', setting: 'formal' }, 'L2'],
+      [{ age: Math.max(75, npc.age + 22), familiarity: 0.1, relation: 'stranger', setting: 'elder_respect' }, 'L3'],
+    ]) {
+      for (const q of ['근처에 자주 가시는 맛집이나 산책길 추천해 주세요', '요즘 무슨 일 하시고 취미는 어떠세요?']) {
+        const res = await bridge.generateDialogue({
+          npc,
+          interlocutor: inter,
+          worldCtx: { todHour: 15.0, weather: 'clear', setting: inter.setting, placeLabel: '광화문', nearbyLandmark: '광화문역' },
+          memories: [],
+          userUtterance: q,
+          rng,
+        });
+        assert.equal(res.honorific.level, expected);
+        assert.equal(res.compliance.compliant, true, `HVR violation on ${npc.uuid}/${expected} ("${q}"): ${res.reply}`);
+        assert.ok(!/올립니다|시옵소서/.test(res.reply), `Archaic phrasing found: ${res.reply}`);
+      }
+    }
+  }
+});
+
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);

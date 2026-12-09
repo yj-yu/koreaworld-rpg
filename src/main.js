@@ -529,7 +529,7 @@ const mobile = mobileProxy;
 const landmarks = landmarksProxy;
 
 let npcReal = null, npcPromise = null;
-const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager({ scene, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec: () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, onToast: toast }); await npcReal.readyPromise; return npcReal; })));
+const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= import('./npc/index.js').then(async ({ createNpcManager }) => { npcReal = createNpcManager(scene, camera, detectSeoulDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, () => touchParams.get('lowspec') === '1' || !!mobileReal?.lowSpecActive, toast); await npcReal.readyPromise; return npcReal; })));
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
 let searchReal = null, searchPromise = null;
 const ensureSearch = () => (searchReal ? Promise.resolve(searchReal) : (searchPromise ||= import('./search/index.js').then(({ createSearchManager }) => (
