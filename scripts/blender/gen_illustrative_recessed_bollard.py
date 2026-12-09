@@ -31,8 +31,10 @@ UPPER_BAND_SHOULDER = 0.724
 # to the sleeve and to the flat top. The last ring keeps the cap center flat.
 PROFILE = (
     (-0.30, 0.066, COLLAR),
+    # A short socket wall stands clear of grade, with a chamfer above it.
     (0.0, 0.092, COLLAR),
-    (0.022, 0.088, COLLAR),
+    (0.008, 0.092, COLLAR),
+    (0.016, 0.088, COLLAR),
     # A shallow annular seam separates the sleeve from its flared socket.
     # The seam stays above grade so the pavement cannot hide it.
     (0.034, 0.078, COLLAR),
