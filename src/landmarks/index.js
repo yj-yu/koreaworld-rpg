@@ -53,6 +53,11 @@ export const SEOUL_TOP15_META = [
   { ...hero('national-museum'), r: 205, far: true, near: 1800, approxDims: true },
   // A18 보신각 — stone/heritage/metal/glow 4 calls, Near 1.0km
   { ...hero('bosingak'), r: 18, far: false, near: 1000, approxDims: true },
+  // A16 전쟁기념관 — stone/glass/metal/dark/glow 5 calls, Near 1.4km
+  { ...hero('war-memorial'), r: 135, far: false, near: 1400, approxDims: true },
+  // A17 창덕궁 돈화문 · 인정전 — stone/heritage/dark/glow(4) · stone/heritage/metal/dark/glow(5), Near 1.0/1.1km
+  { ...hero('changdeokgung-donhwamun'), r: 18, far: false, near: 1000, approxDims: true },
+  { ...hero('changdeokgung'), r: 28, far: false, near: 1100, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -1069,6 +1074,26 @@ export const BOSINGAK_SPEC = {
   roof1: { w: 25.4, d: 19.8, h: 2.8 }, roof2: { w: 22.8, d: 17.4, h: 3.9 },
 };
 
+// ── A16 전쟁기념관 (용산구 용산동1가 · 1994 개관 · 본관 + 좌우 반원형 회랑 열주 + 평화의 광장 + 6·25 조형탑) ──
+// 위치·방위: OSM c_-1_6 #43 외곽(162×229m) 정합 37.53655, 126.97714 · 남향 ry=0.0502 · HDEM 23.0m(조형탑 20.86m).
+export const WAR_MEMORIAL_SPEC = { ry: 0.0502, skirt: -5.5, towerY: -2.14 };
+
+// ── A17 창덕궁 돈화문 · 인정전 (종로구 와룡동 · 국보 정문/정전) ──
+// 돈화문: OSM c_2_-3 #31 외곽(29.5×15.8m) 중심 37.577858, 126.989937 · ry=0.2469 · HDEM 36.83m (중앙 3칸 보행 통과).
+// 인정전: OSM c_2_-3 #49 외곽(33.4×27.0m) 중심 37.579456, 126.991079 · ry=0.1071 · HDEM 45.90m (2단 월대 + 중층 팔작지붕).
+export const DONHWAMUN_SPEC = {
+  ry: 0.2469, D: 1.45, skirt: -1.8,
+  c1x: [-11.0, -6.6, -2.2, 2.2, 6.6, 11.0], c1z: [-4.8, 0, 4.8],
+  c2x: [-9.2, -5.52, -1.84, 1.84, 5.52, 9.2], c2z: [-3.6, 3.6],
+  roof1: { w: 29.4, d: 15.6, h: 2.8 }, roof2: { w: 25.8, d: 13.4, h: 4.1 },
+};
+export const INJEONGJEON_SPEC = {
+  ry: 0.1071, skirt: -1.6,
+  c1x: [-11.5, -6.9, -2.3, 2.3, 6.9, 11.5], c1z: [-8.6, -4.3, 0, 4.3, 8.6],
+  c2x: [-9.2, -5.52, -1.84, 1.84, 5.52, 9.2], c2z: [-6.6, -3.3, 0, 3.3, 6.6],
+  roof1: { w: 32.6, d: 26.2, h: 3.4 }, roof2: { w: 28.4, d: 22.0, h: 5.5 },
+};
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -1086,6 +1111,9 @@ const BUILDERS = {
   'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
   'national-museum': () => import('./heroes/national-museum.js').then(m => m.buildNationalMuseum),
   'bosingak': () => import('./heroes/bosingak.js').then(m => m.buildBosingak),
+  'war-memorial': () => import('./heroes/war-memorial.js').then(m => m.buildWarMemorial),
+  'changdeokgung-donhwamun': () => import('./heroes/changdeokgung.js').then(m => m.buildDonhwamun),
+  'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1285,6 +1313,32 @@ function buildLandmarkFootprints(lm, gy) {
     // A18: 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
     const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
+  }
+  if (id === 'war-memorial') {
+    // A16: 평화의 광장을 완전 보행 개방하고 본관·북측 별관·좌우 회랑 날개·6·25 조형탑 기단만 충돌 처리
+    const o = WAR_MEMORIAL_SPEC;
+    return [
+      rotPolyFootprint(x, z, -76, 76, -90, 2, o.ry, gy + h),
+      rotPolyFootprint(x, z, -18, 18, -123, -90, o.ry, gy + 24),
+      rotPolyFootprint(x, z, -73, -62, -2, 101, o.ry, gy + 12),
+      rotPolyFootprint(x, z, 62, 73, -2, 101, o.ry, gy + 12),
+      rotPolyFootprint(x, z, -7.5, 7.5, 76.5, 91.5, o.ry, gy + 19),
+    ];
+  }
+  if (id === 'changdeokgung-donhwamun') {
+    // A17-1: 돈화문 중앙 3칸 통로(lx=-6.4..+6.4) 보행 통과 개방 · 좌우 외곽 기단 및 내부 원기둥만 분할 충돌
+    const o = DONHWAMUN_SPEC;
+    const out = [
+      rotPolyFootprint(x, z, -12.8, -6.4, -6.2, 6.2, o.ry, gy + h),
+      rotPolyFootprint(x, z, 6.4, 12.8, -6.2, 6.2, o.ry, gy + h),
+    ];
+    for (const lx of [-2.2, 2.2]) for (const lz of o.c1z) out.push(rotPolyFootprint(x, z, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, o.ry, gy + 5.2));
+    return out;
+  }
+  if (id === 'changdeokgung') {
+    // A17-2: 인정전 2단 월대 회전 폴리곤 충돌 (남측 조정·품계석 어도는 보행 개방)
+    const o = INJEONGJEON_SPEC;
+    return [rotPolyFootprint(x, z, -17.0, 17.0, -14.0, 14.0, o.ry, gy + h)];
   }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
