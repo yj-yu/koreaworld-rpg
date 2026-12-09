@@ -21,11 +21,11 @@ const bboxTouchesHanBridges = (x0, z0, x1, z1) =>
   hanBR.some(b => overlaps(x0, z0, x1, z1, b.x0, b.z0, b.x1b, b.z1b));
 function hanHit(x, z, ux, uz, m) {
   for (const b of hanBR) {
-    if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b || abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .35 : .72)) continue;
+    if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b || m != 3 && abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .35 : .72)) continue;
     const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz, sA = b.sA ?? b.s0, sB = b.sB ?? b.s1;
-    if (abs(px * b.nx + pz * b.nz) > b.w * .5 + (m == 1 ? 10 : m ? 18 : s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5)) continue;
-    if (m != 1) { if (s >= sA + 4 && s <= sB - 4) return 1; continue; }
-    if (b.D == null || s < sA - 16 || s > sB + 16) continue;
+    if (abs(px * b.nx + pz * b.nz) > b.w * .5 + (m == 3 ? 2.2 : m == 1 ? 10 : m ? 18 : s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5)) continue;
+    if (m != 1 && m != 3) { if (s >= sA + 4 && s <= sB - 4) return 1; continue; }
+    if (b.D == null || s < sA - (m == 3 ? 4 : 16) || s > sB + (m == 3 ? 4 : 16)) continue;
     const sc = clamp(s, sA, sB);
     return sc <= b.sa ? b.yA + (b.D - b.yA) * (sc - sA) / max(1e-6, b.sa - sA) : sc >= b.sb ? b.D + (b.yB - b.D) * (sc - b.sb) / max(1e-6, b.sB - b.sb) : b.D;
   }
@@ -33,11 +33,21 @@ function hanHit(x, z, ux, uz, m) {
 }
 function splitPolylineOutsideHan(pts, m, step = 8) {
   const runs = []; let run = [];
+  const cross = (ax, az, bx, bz, ux, uz, h0) => {
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 6; k++) { const md = (lo + hi) * .5; if (!!hanHit(ax + (bx - ax) * md, az + (bz - az) * md, ux, uz, m) == h0) lo = md; else hi = md; }
+    const t = h0 ? hi : lo;
+    return [ax + (bx - ax) * t, az + (bz - az) * t];
+  };
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L, n = max(1, ceil(L / step));
-    for (let k = i == 1 ? 0 : 1; k <= n; k++) {
-      const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
-      if (hanHit(x, z, ux, uz, m)) { if (run.length > 1) runs.push(run); run = []; } else run.push([x, z]);
+    let px = ax, pz = az, ph = !!hanHit(px, pz, ux, uz, m);
+    if (i == 1 && !ph) run.push([px, pz]);
+    for (let k = 1; k <= n; k++) {
+      const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, h = !!hanHit(x, z, ux, uz, m);
+      if (h != ph) { const cp = cross(px, pz, x, z, ux, uz, ph); if (ph) run = [cp]; else { run.push(cp); if (run.length > 1) runs.push(run); run = []; } }
+      if (!h) run.push([x, z]);
+      px = x; pz = z; ph = h;
     }
   }
   if (run.length > 1) runs.push(run);
@@ -50,12 +60,19 @@ function triH(H, n, fx, fz) {
   return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
 }
 
+const ovH = (x, z) => OV ? triH(OV.heights, OV.nx, clamp((x - OV.x0) / OV.cell, 0, OV.nx - 1.0001), clamp((z - OV.z0) / OV.cell, 0, OV.nz - 1.0001)) : 0;
 function heightAt(x, z) {
   for (const t of activeTiles) {
     const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell;
     if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) return triH(t.heights, t.n, fx, fz);
   }
-  return OV ? triH(OV.heights, OV.nx, clamp((x - OV.x0) / OV.cell, 0, OV.nx - 1.0001), clamp((z - OV.z0) / OV.cell, 0, OV.nz - 1.0001)) : 0;
+  return ovH(x, z);
+}
+function datumAt(x, z) {
+  if (!OV) return heightAt(x, z);
+  let s = 0;
+  for (let a = -30; a <= 30; a += 30) for (let b = -30; b <= 30; b += 30) s += ovH(x + a, z + b);
+  return s / 9;
 }
 
 function coverAt(x, z) {
@@ -215,29 +232,37 @@ function rbtIsland(B, cx, cz, r0, roadY) {
   }
 }
 
-function buildViaduct(B, P, ys, w, c, isNear, onGround, lowBr) {
+function buildViaduct(B, P, ys, w, c, isNear, onGround, lowBr, openFn) {
   const hw = w * .5, bw = hw * .64, d1 = lowBr ? -.58 : -1.38;
-  const rail = (P, ys, t, y0, y1, col, d) => { for (const s of [1, -1]) { const a = s > 0 ? hw - t : -hw, b = s > 0 ? hw : t - hw; extrude(B, P, ys, [[a, y0], [a, y1], [b, y1], [b, y0]], col, d); } };
+  const rail = (t, y0, y1, col, d, sw) => {
+    for (const s of [1, -1]) {
+      const a = s > 0 ? hw - t : -hw, b = s > 0 ? hw : t - hw, prof = [[a, y0], [a, y1], [b, y1], [b, y0]];
+      let rp = [], ry = [];
+      const fl = () => { if (rp.length > 1) extrude(B, rp, ry, prof, col, d); rp = []; ry = []; };
+      for (let i = 0; i < P.length; i++) {
+        const [nx, nz] = segN(P, i), [px, pz] = P[i], ex = px + nx * s * hw, ez = pz + nz * s * hw;
+        if ((!sw || ys[i] - heightAt(px, pz) > 2.6) && (!openFn || !openFn(ex, ez, ys[i], nz, -nx))) { rp.push(P[i]); ry.push(ys[i]); }
+        else fl();
+      }
+      fl();
+    }
+  };
   extrude(B, P, ys, [[hw, 0], [hw, -.48], [bw, d1], [-bw, d1], [-hw, -.48], [-hw, 0]], TB[8]);
-  rail(P, ys, .36, 0, .98, TB[7]);
+  rail(.36, 0, .98, TB[7]);
   if (!isNear || lowBr) return;
-  if (c == 0) {
-    const sp = [], sy = [];
-    for (let i = 0; i < P.length; i++) if (ys[i] - heightAt(...P[i]) > 2.6) { sp.push(P[i]); sy.push(ys[i]); }
-    if (sp.length > 1) rail(sp, sy, .1, .98, 3.05, TB[9], -2);
-  }
+  if (c == 0) rail(.1, .98, 3.05, TB[9], -2, 1);
   let acc = 0, nextP = 18;
   for (let i = 1; i + 1 < P.length; i++) {
     acc += sl(P, i);
     const [px, pz] = P[i];
     if (acc < nextP || ys[i] - heightAt(px, pz) < 3.4) continue;
     nextP = acc + 32;
-    const [nx, nz] = segN(P, i), capY = ys[i] - 2.45;
+    const [nx, nz] = segN(P, i), capY = ys[i] - 2.45, cols = w > 16 ? [-w * .22, w * .22] : [0];
+    if (openFn && openFn(px, pz, capY, nz, -nx, 1) || cols.length == 1 && onGround && onGround(px, pz, 1)) continue;
     box(B, px, capY, pz, min(w * .7, 12.5), 1.12, 1.7, TB[8], nx, nz, -1);
-    const cols = w > 16 ? [-w * .22, w * .22] : [0];
     for (const co of cols) {
       const cx = px + nx * co, cz = pz + nz * co;
-      if (onGround && cols.length == 1 && onGround(cx, cz, .8)) continue;
+      if (openFn && openFn(cx, cz, capY, nz, -nx, 1)) continue;
       const cg = heightAt(cx, cz) - 2.5;
       box(B, cx, cg, cz, 1.9, capY - cg + .1, 1.5, TB[8], nx, nz, -1);
     }
@@ -644,10 +669,11 @@ function buildChunkMesh(buf, lod, skip) {
     return d;
   };
   const onGround = isNear ? (x, z, pad) => street(x, z, pad, -1) : null;
-  const roadStep = isNear ? 3 : 12, sm = t => (t = clamp(t, 0, 1), t * t * (3 - 2 * t));
+  const roadStep = isNear ? 3 : 12, sm = t => clamp(t, 0, 1), elevList = [], [eAdd, eAt] = grid25();
+  const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < a.length; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
   for (let wi = 0; wi < ways.length; wi++) {
     const r = ways[wi];
-    if (!isNear && r.c > 2 && r.c != 8) continue;
+    if (!isNear && r.c > 3 && r.c != 8) continue;
     const c = r.c, w = r.w, pts = r.pts, P = [pts[0]];
     let wayLen = 0;
     for (let i = 1; i < pts.length; i++) {
@@ -677,30 +703,34 @@ function buildChunkMesh(buf, lod, skip) {
       });
       const c0 = endC[0][0], c1 = endC[1][0], isLow = exp ? tier == 3 : c > 0 && !(c0 && c1) && tot <= 45;
       if (exp ? (isLow ? tot >= 6 : tot >= 4 || c0 || c1) : (tot >= 22 || c0 || c1)) {
-        const g = P.map(p => heightAt(...p)), dy = isLow ? RY[c] : RY[0], wf = 3.55 + (isLow ? 1.5 : 4.5);
+        const g = P.map(p => heightAt(...p)), d0 = P.map(p => datumAt(...p)), dy = isLow ? RY[c] : RY[0], wf = 3.55 + (isLow ? 1.5 : 4.5);
         const deckH = exp ? TIER_H[tier] : isLow ? .45 : DEFAULT_BRIDGE_H[c] ?? 5.8;
-        const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < n; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
-        const [h0, h1] = endC.map(([on, hy], e) => !on || isLow ? 0 : hy != null ? max(0, hy - g[e ? n - 1 : 0] - dy) : min(deckH, brH[sk(...P[e ? n - 1 : 0], .25)] ?? deckH));
-        const gs = g.slice(); smA(gs, 14);
-        const one = h0 == deckH || h1 == deckH, rampL = min(one ? 55 : 44, tot * (one ? .95 : .48)) || 1;
+        const [h0, h1] = endC.map(([on, hy], e) => !on || isLow ? 0 : hy != null ? max(0, hy - d0[e ? n - 1 : 0] - dy) : min(deckH, brH[sk(...P[e ? n - 1 : 0], .25)] ?? deckH));
+        const one = c0 != c1, rampL = min(one ? 64 : 46, tot * (one ? .95 : .48)) || 1;
         const ys = P.map((p, i) => {
-          const h = deckH + (h0 - deckH) * (1 - sm(dist[i] / rampL)) + (h1 - deckH) * (1 - sm((tot - dist[i]) / rampL));
-          const y = max(g[0] + (g[n - 1] - g[0]) * dist[i] / (tot || 1), gs[i] - min(1.4, h * .25)) + dy + h;
-          return coverAt(...p) == 3 ? max(y, wf) : y;
+          const u = dist[i] / (tot || 1);
+          if (isLow) { const y = g[0] + (g[n - 1] - g[0]) * u + dy + deckH * Msin(PI * u); return coverAt(...p) == 3 ? max(y, wf) : max(y, g[i] + dy); }
+          const w0 = sm(dist[i] / rampL), w1 = sm((tot - dist[i]) / rampL), env = min(c0 ? 1 : w0, c1 ? 1 : w1);
+          const b0 = c0 ? d0[i] : g[0] + (d0[i] - g[0]) * w0, base = c1 ? b0 : g[n - 1] + (b0 - g[n - 1]) * w1;
+          const y = max(base + dy + deckH + (h0 - deckH) * (1 - w0) + (h1 - deckH) * (1 - w1), g[i] + dy + 4.5 * env);
+          return coverAt(...p) == 3 ? max(y, g[i] + (wf - g[i]) * env) : y;
         });
-        ys[0] = max(g[0] + dy + h0, coverAt(...P[0]) == 3 ? wf : -1e9);
-        ys[n - 1] = max(g[n - 1] + dy + h1, coverAt(...P[n - 1]) == 3 ? wf : -1e9);
-        smA(ys, 2);
+        ys[0] = max((c0 && !isLow ? d0[0] : g[0]) + dy + h0, c0 && coverAt(...P[0]) == 3 ? wf : -1e9);
+        ys[n - 1] = max((c1 && !isLow ? d0[n - 1] : g[n - 1]) + dy + h1, c1 && coverAt(...P[n - 1]) == 3 ? wf : -1e9);
+        smA(ys, isLow ? 16 : 34);
         if (isNear) { r.pts = P; r.ys = ys; }
-        ribbon(roadB, P, w, ys, rCol, 0, .2, rCode);
-        buildViaduct(roadB, P, ys, w, c, isNear, onGround, isLow);
+        for (let i = 0; i + 1 < n; i++) eAdd(P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], [P[i][0], P[i][1], P[i + 1][0], P[i + 1][1], ys[i], ys[i + 1], w * .5, wi], w * .5 + 3);
+        elevList.push([P, ys, w, c, isLow, wi, rCol, rCode]);
         continue;
       }
     }
 
     if (isNear && c <= 4 && !r.b && !r.t) {
       const norms = P.map((_, i) => segN(P, i)), jc = P.map(([px, pz], i) => jAt(px, pz, wi, norms[i][1], -norms[i][0]));
-      ribbon(roadB, P, w, ry, rCol, 0, .2, rCode, rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : 0);
+      const rp = P.slice(), ext = min(w * .28, 2.2), kL = P.length - 1;
+      if (street(P[0][0], P[0][1], .5, wi)) { const l = sl(P, 1) || 1; rp[0] = [P[0][0] + (P[0][0] - P[1][0]) * ext / l, P[0][1] + (P[0][1] - P[1][1]) * ext / l]; }
+      if (street(P[kL][0], P[kL][1], .5, wi)) { const l = sl(P, kL) || 1; rp[kL] = [P[kL][0] + (P[kL][0] - P[kL - 1][0]) * ext / l, P[kL][1] + (P[kL][1] - P[kL - 1][1]) * ext / l]; }
+      ribbon(roadB, rp, w, ry, rCol, 0, .2, rCode, rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : 0);
       const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * .5, runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
         let q = [], qLen = 0, qW = 0;
@@ -731,6 +761,18 @@ function buildChunkMesh(buf, lod, skip) {
       }
       if (runs.length) { r.s = runs; r.so = offsets; }
     } else ribbon(roadB, P, w, ry, rCol, 0, .2, isNear || c <= 2 ? rCode : 0);
+  }
+  for (const [P, ys, w, c, isLow, wi, rCol, rCode] of elevList) {
+    const openFn = (x, z, y, ux, uz, pier) => {
+      for (const s of eAt(x, z)) if (s[7] != wi && segDist(x, z, s[0], s[1], s[2], s[3]) < s[6] + (pier ? 1.6 : 3.5)) {
+        const sy = s[4] + (s[5] - s[4]) * _st;
+        if (pier ? sy <= y + 2.6 : abs(sy - y) < 3.4) return 1;
+      }
+      if (maskHan) { const hy = hanHit(x, z, ux, uz, 3); if (hy != null && (pier ? hy <= y + 2.6 : abs(hy - y) < 3.4)) return 1; }
+      return 0;
+    };
+    ribbon(roadB, P, w, ys, rCol, 0, .2, rCode);
+    buildViaduct(roadB, P, ys, w, c, isNear, onGround, isLow, openFn);
   }
 
   if (isNear) {

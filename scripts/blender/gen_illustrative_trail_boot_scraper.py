@@ -39,6 +39,9 @@ def main():
     bar_angle = Matrix.Rotation(math.pi / 4, 3, "X")
     for y in (-0.093, -0.031, 0.031):
         bar = make_box(0.472, 0.024, 0.024, (0, y, 0.073), bar_angle)
+        # Break the sharp crest where a boot sole bears on the bar.
+        crest = max(bar.edges, key=lambda edge: sum(vertex.co.z for vertex in edge.verts))
+        bmesh.ops.bevel(bar, geom=[crest], offset=0.004, segments=1, affect="EDGES")
         add_part(mesh, colors, bar, galvanized_steel)
 
     # The rear carrier seats into both cheeks. Staggered bristle bundles

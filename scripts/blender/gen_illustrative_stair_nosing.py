@@ -4,6 +4,7 @@ Run with blender -b --factory-startup --python-exit-code 1 -P <this file>.
 """
 
 import sys
+from math import cos, pi, sin
 from pathlib import Path
 
 import bmesh
@@ -32,7 +33,12 @@ def extrude_profile(profile):
 def main():
     clear_scene()
     # Blender Y points into the tread. Its front edge and top are at zero.
-    profile = [(-0.004, 0.004), (-0.001, 0.007)]
+    # Round the exposed corner between the original chamfer endpoints.
+    # The arc is tangent to the riser lip at one end and the tread at the other.
+    profile = [
+        (-0.001 - 0.003 * cos(angle), 0.004 + 0.003 * sin(angle))
+        for angle in (step * pi / 12 for step in range(7))
+    ]
     for start in (0.010, 0.023, 0.036):
         profile.extend([
             (start, 0.007),

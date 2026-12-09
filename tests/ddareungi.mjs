@@ -1,4 +1,5 @@
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { createRealChunkReader } from './helpers/real-chunks.mjs';
+import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 // R06 따릉이 대여소 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, R04 소품/기존 시설 이격, Draw Call 2, TOD, dispose
 // 사용: node tests/ddareungi.mjs
 import assert from 'node:assert/strict';
@@ -130,33 +131,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const stations = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations;
   const { lat, lon, kx, kz } = manifest.origin;
-  let built;
-  globalThis.self = { postMessage: message => { built = message; } };
-  await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
-  const cache = new Map();
-  const chunk = (tx, tz) => {
-    const k = `${tx}_${tz}`;
-    if (!cache.has(k)) {
-      const f = `public/chunks/c_${k}.bin`;
-      if (!fs.existsSync(f)) cache.set(k, null);
-      else {
-        const b = fs.readFileSync(f);
-        self.onmessage({ data: { type: 'build', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), lod: 'near' } });
-        assert.equal(built.type, 'built', built.message);
-        cache.set(k, { roads: built.roadSegs, coll: built.coll });
-      }
-    }
-    return cache.get(k);
-  };
-  const pip = (x, z, f) => {
-    let c = false;
-    for (let i = 0, n = f.length / 2, j = n - 1; i < n; j = i++) {
-      const xi = f[i * 2], zi = f[i * 2 + 1], xj = f[j * 2], zj = f[j * 2 + 1];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  };
+  const chunk = await createRealChunkReader();
   const totals = { docks: 0, bikes: 0, signs: 0 };
   let subwayOk = 0, hanOk = 0;
   const sites = [
@@ -171,7 +146,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
       const c = chunk(tx0 + dx, tz0 + dz);
       if (c) { ways.push(...c.roads); blds.push(...c.coll); }
     }
-    const inBld = (px, pz) => blds.some(b => px > b.x0 - 0.3 && px < b.x1 + 0.3 && pz > b.z0 - 0.3 && pz < b.z1 + 0.3 && pip(px, pz, b.pts));
+    const inBld = buildingQuery(blds);
     // 실제 런타임처럼 R04 보도 소품을 먼저 배치하고 그 발자국을 회피
     const r04 = placeSidewalkProps({ roads: ways, cx: x, cz: z, R: 300, heightAt: () => 0, coverAt: () => 0, isBlocked: inBld, hubs: [{ x, z }] });
     const avoid = [
@@ -179,11 +154,11 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
       ...r04.hydrants.map(h => ({ x: h.x, z: h.z, r: 0.35 })),
     ];
     const got = placeDdareungi({ roads: ways, anchors: [{ x, z, snap: st.snap }], cx: x, cz: z, R: 300, heightAt: () => 0, coverAt: () => 0, isBlocked: inBld, avoid });
-    const segs = segsOf(ways);
+    const inRoad = roadQuery(segsOf(ways), segD);
     let bad = 0;
     for (const k of KINDS) for (const p of got[k]) {
       for (const [fx, fz] of footprint(k, p)) {
-        if (segs.some(s => segD(fx, fz, s)[0] < s.w / 2)) bad++;
+        if (inRoad(fx, fz)) bad++;
         if (inBld(fx, fz)) bad++;
         if (avoid.some(a => Math.hypot(fx - a.x, fz - a.z) < a.r - 1e-6)) bad++;
       }

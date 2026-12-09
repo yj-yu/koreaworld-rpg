@@ -1,5 +1,20 @@
 # Seoul World RPG 백로그 (Week 1 ~ Week 5+)
 
+- [~] (2026-12-10 02:26 +09:00 herdr-lead s13, chore/test-guard) **[TEST-GUARD]** main 푸시에서 정적 성능 예산과 순차 Node 테스트 결과를 확인한다.
+
+- [x] (2026-12-10 00:30 +09:00 herdr-lead s13, chore/test-speed) **[TEST-SPEED]** 실청크 워커 출력과 도로 검사 입력을 재사용하고, 공간 인덱스로 충돌 후보를 줄였다. 테스트 순서, 소품 표본, 도로 2,624청크와 워커 검증 13청크는 유지했다.
+
+  | 기준 순차 게이트 상위 5개 | 변경 전 순차(초) | 병합본 첫 순차(초) | 병합본 재실행(초) |
+  |---|---:|---:|---:|
+  | 따릉이 | 413.50 | 211.69 | 5.93 |
+  | 보도 소품 | 403.20 | 2.52 | 4.94 |
+  | 버스 정류장 | 279.33 | 177.57 | 4.43 |
+  | 공원 소품 | 144.20 | 3.70 | 2.46 |
+  | 도로 연속성 | 3.42 | 2.88 | 4.42 |
+
+  - 순차 기준은 `058e58ea`, 병합 입력은 `23d478eb`이다. 전체 순차 테스트 계측 합계는 1,297.71초에서 캐시 재사용 시 100.75초로 줄었다. 도로 입력의 추가 압축을 반영한 단독 실행은 머신 부하에 민감했다. 같은 병합 입력으로 격리 워커에서 5회 교차 실행한 도로 중앙값은 11.21 → 2.42초, 별도 프로세스 CPU 중앙값은 2.83 → 0.42초였다.
+  - A39/A40 이후 운동장 manifest를 재생성해 827곳, 574청크의 일치를 확인했다. 전국 청크 테스트는 SKRB 건물과 간판 수를 확인하고, 소품 테스트는 승인된 Batch 2 목록과 문서화된 난간 모델 1,748개 삼각형을 검사한다. 정적 성능 검증, 대상 순차 Node 테스트 36개, 운동장 회귀 테스트를 통과했다.
+
 - [x] (2026-12-08 23:56 herdr-lead s13, feat/qa-4) **[QA-4]** ARCH 런타임 회귀 테스트: 청크 해제, GLB 실패 시 원 셸 유지, 충돌,옥상 착지 정합, 저사양 동작.
 
 표기: `[ ]` 대기, `[~]` 진행 중, `[x]` 완료, `[!]` 블로커(API 키/근거 대기)
@@ -138,6 +153,9 @@
 - [x] (2026-12-08 herdr-lead a10, feat/arch-3d) **[ARCH-3d]** 청크 셸 멀티 드로우 묶기(2026-12-09). 신규 `src/shell-pool.js`가 청크별 벽,디테일,유리,상가 띠,도로 메시를 (재질, receiveShadow, 속성 구성)별 공유 GL 버퍼 페이지(벽 2^20,도로 2^19,그 외 2^17 정점, 모자라면 새 페이지)로 옮기고 페이지당 멀티 드로우 1회로 그린다. 렌더러 isBatchedMesh 경로에 항등 행렬 텍스처를 써서 셰이더 결과는 동일하다. 카메라(주,그림자)마다 청크 경계 구로 컬링하고, 그림자 패스엔 castShadow 범위만 넣으며, 드로우 0이면 DC가 없다. det 거리 컬링은 프록시 visible을 따르고, street-props가 읽는 상가 띠,도로는 layers 0 비렌더 프록시 메시로 유지한다. 페이지 CPU 배열을 두지 않는다(three 버퍼 생성 직후 onUploadCallback에서 전체 용량 bufferData, 청크는 COPY_WRITE_BUFFER로 bufferSubData). 그래서 JS 힙이 206→108MB로 줄었다. `?pool=0`이면 기존 경로. 헤드리스 DC(swiftshader, 같은 빌드): 기본 모드 pool=0→1 신림 중거리 97→46, 근거리 99→46, 창동 99→52(그림자 제외 84→43, 86→43, 87→50). `?arch=1`+풀: 45 / 46 / 49. 삼각형 동일(신림 1,697,097*1,713,905), 스크린샷 픽셀 평균차 0 / 0 / 0.015(`audit/shots/arch3d/`). 번들: 총 JS 392.5→394.2KB(+1.7KB) ≤ 400, 워커 14.45KB 무변화. 남은 일: perf(리드 직렬 게이트)에서 커밋 프레임,첫 페이지 생성(벽 약 55MB VRAM 할당) 스파이크 확인, WEBGL_multi_draw 미지원 브라우저는 three 폴백 루프(정상 동작, DC 절감 없음). **JS 감량(2026-12-09):** main 합류 시 총 JS 400.3KB가 되어 가드를 넘었다. 그래서 (1) `src/fleet/models.js`의 `const T = THREE` 별칭이 three-ns 네임스페이스 객체(60 게터)를 streamer 청크에 실체화하던 것을 직접 `import * as T`로 바꾸고, (2) shell-pool을 압축해 tex*planes*inSphere*fr을 arch-instancing과 공유하며(vite streamer 그룹에 shell-pool 포함), (3) 진단 `streamer.shell()`을 제거했다. main+arch-3d 400.34→398.93KB. 최신 main 헤드리스 DC: pool=0→기본 신림 중거리 113→63, 근거리 117→64, 창동 121→77, `?arch=1` 63/64/78, 픽셀 평균차 0.024/0.036/0.001.
 - [x] (2026-12-09 herdr-lead a10, feat/arch-3e) **[ARCH-3e]** 잔여 Draw Call 묶기(2026-12-09). (1) 원거리 랜드마크 실루엣 17~21개(전부 `farMat`,비인덱스)를 `src/landmarks/index.js`(지연 청크)에서 멀티 드로우 메시 `lm-far-batch` 1개로 묶었다. 실루엣별 이동 행렬 텍스처를 쓰고, 그리기 목록은 기존 `update()`가 정한 `farMesh.visible`(거리,절두체)을 따른다. farMesh는 장면 밖 상태 프록시로 남겨 `entry.farMesh` 계약을 유지한다. (2) 지형 타일(`terrain-tiles`, 타일당 DC)을 ARCH-3d 셸 풀에 넣었다(지형 2^19 정점 페이지). 저품질은 그림자맵이 꺼지므로 recv=1 고정과 같고, entry.mesh는 visible 프록시다. (3) rooftop-props의 상가 띠 순회에서 풀 페이지(isBatchedMesh)를 제외했다. 헤드리스 DC(swiftshader, 같은 main): 착수 전 신림 중거리 63, 근거리 64, 창동 77 → **42 / 42 / 48**(그림자 제외 33/33/40). `?pool=0` 대비 픽셀 평균차 0.023/0.035/0.002, 삼각형은 같은 수준이다. 총 JS +0.52KB(398.93→399.45), 워커 무변화. 남은 후보: 청크별 가로수 줄기,수관 InstancedMesh(창동 16 DC)를 전역 인스턴스 풀로 묶기(부팅 streamer 코드가 늘어 JS 여유 확인 필요), 이름 없는 장면 직속 InstancedMesh 6~7개(+그림자 5~6).
 - [x] (2026-12-09 herdr-lead a10, feat/arch-3f) **[ARCH-3f]** 가로수 줄기,수관 전역 인스턴스 풀(2026-12-09). `src/streamer.js`의 `attachTreesInstanced`가 청크마다 만들던 InstancedMesh 4개(수관,줄기 × pine,zelk/gink) 대신 슬롯(pineC,pineT,zelkC,zelkT,ginkC,ginkT)별 전역 InstancedMesh 1개(용량 8192)에 청크 행렬을 등록한다. 매 프레임 `lastCamera`로 청크 경계 구(treeBs) 절두체를 판정하고, 보이는 청크 집합이 바뀔 때만 행렬을 조밀하게 다시 채운다(addUpdateRange로 사용 구간만 업로드, 로드된 전체 약 1.4k그루). 청크 해제 시 핸들을 풀에서 뺀다(shellFree). 수관 receiveShadow는 고정(저품질은 그림자맵 자체가 꺼짐), GLB 수목 교체(treeSwapList)를 그대로 따르며, `?pool=0`이면 기존 경로. 헤드리스 DC(swiftshader, main 18b93cd3 기준, pool=0 → 기본): 가로수 신림 8→6, 창동 16→6. 전체로는 창동 중거리 124→63, 신림 117→64(ARCH-3d 셸 풀 포함). 픽셀 평균차 0.002/0.011/0.11(창동 차이는 지평선 원거리 건물 로딩 띠, 가로수 아님). 총 JS: main 단독 399.27KB, ARCH-3e와 합치면 399.7KB(≤ 400).
+- [x] (2026-12-09 herdr-lead a10, feat/arch-3g) **[ARCH-3g]** 이름 없는 장면 직속 InstancedMesh 묶기(2026-12-10). 출처는 NPC 시민(`src/npc/index.js`, 아키타입별 InstancedMesh, 메인과 그림자 각 5~6 DC)이었다. 아키타입 GLB를 정점 아키타입 번호(`aKd`)와 함께 병합 지오메트리 1개로 합치고, InstancedMesh 1개(용량 128)에 인스턴스를 조밀하게 채운다. 정점 셰이더 첫머리에서 `aKd ≠ aAnim.z`(인스턴스 아키타입)인 정점은 클립 밖 한 점으로 보내고 반환하므로, 래스터와 본 텍스처 조회가 없다. 그림자는 기존과 같은 기본 깊이 재질에 같은 반환만 더한 `customDepthMaterial`을 쓴다. 속성 형식이 예상과 다르면 기존 아키타입별 경로다. 헤드리스 DC(swiftshader, main 기준): 신림 중거리 38→30, 근거리 38→30, 창동 중거리 38→27(그림자 제외 30→26, 30→26, 30→24). 픽셀 평균차 0.068/0.032/0.003(보행 중 NPC 위치 차이). 삼각형 집계는 접힌 정점이 포함돼 늘어 보이지만 래스터되지 않는다. 총 JS +0.6KB(391.2→391.9, 지연 npc 청크). 남은 후보: 24정점 상자 21,731개 InstancedMesh 1개(이미 DC 1).
+
+- [x] (2026-12-10 herdr-lead a10, perf/heap-audit) **[HEAP-AUDIT]** 청크 LRU 해제 누수 점검(2026-12-10). 새 회귀 테스트 `tests/heap-audit.mjs`는 노드에서 실제 `createChunkStreamer`와 실제 `chunk-worker.js`를 같은 스레드 모의 Worker로 돌린다(같은 청크와 LOD의 두 번째 빌드부터는 첫 실제 출력을 구조 복제로 재생). 신림과 창동을 오가며 청크와 지형을 2,010회 커밋하고, 격자 모서리로 이동해 전부 언로드한다. three의 BufferGeometry, Texture, InstancedMesh 생성(uuid 대입)과 dispose 이벤트를 추적해, 워밍업 뒤 전부 언로드한 기준선에 없는 자원이 0인지 확인한다. 셸 풀 경로는 가짜 GL로 onUploadCallback과 onBeforeRender 순서를 밟는다. 그 밖에 언로드 후 청크 0, 풀 메시 수 불변(16→16), 남은 멀티 드로우 0, GC 뒤 JS 힙 증가 24MB 미만을 확인한다. `?pool=0`과 기본 경로 두 가지를 돈다. 결과: 두 경로 모두 잔존 0, 힙 25.7→25.1MB와 25.4→25.4MB로 누수가 없어 코드 수정은 없다. 추적기 자기 점검과, disp1이 지오메트리 2%를 건너뛰게 한 변이 시험에서 잔존 13건으로 실패하는 것을 확인했다. 실행 약 75초, `HEAP_AUDIT_LOADS`로 조절할 수 있다.
 - [x] **[ARCH-7]** 잔여 아키타입 21~30 GLB 제작 및 Near/Mid 인스턴스 데이터 활성화. ARCH-4 안전 검사, ARCH-2b 공용 아틀라스 및 지붕 계약 검증. [생성 방법과 통과 동수](ARCHETYPES.md#arch-7-잔여-유형-glb와-인스턴스)
 
 - [x] **[ARCH-8]** 21m 이상 판상형,탑상형 아파트와 오피스 타워를 군집화하고, 전용 외벽,옥상 연출과 히어로 제외영역을 보호하는 Near/Mid 인스턴스 데이터를 생성했다. [모델 규격과 안전 검사 결과](ARCHETYPES.md#arch-8-고층-아파트오피스)
@@ -151,9 +169,15 @@
 - [x] (2026-12-09 01:21 +09:00 herdr-lead Codex, feat/arch-10) **[ARCH-10]** 잔여 건물 안전 검사 정밀화 및 커버리지 확대.
 - [x] (2026-12-09 herdr-lead a06-claude, feat/arch-qa2) **[ARCH-QA2]** `?arch=1` 상계,목동,잠실,여의도 거리,중거리,원거리 비교(`audit/shots/arch-qa2/`): 고층 31~38은 큰 차이 없음, 가장 어색한 ㄱ자 복합형 40,41,42(39,43,45,46 포함)가 상가,업무 건물을 주거 외벽으로 바꾸던 용도 불일치 수정 — 비주거 2930개 레코드를 `scripts/filter-compound-kinds.mjs`로 걸러 원본 메시 유지, `cluster-buildings.mjs`에 같은 규칙(전체 재생성은 ID 1~20 재배열 문제로 보류, 리드 1안). 근접 인스턴스 반투명은 ARCH-3 엔진 과제로 ARCHETYPES.md에 기록.
 - [x] (2026-12-09 22:16 herdr-lead s10, audit/arch-vqa) **[ARCH-VQA]** `?arch=1` 시각 QA: 강남, 종로, 마포, 노원, 관악 25시점 arch on/off 비교 → 이슈 15건([audit/arch-vqa.md](../../audit/arch-vqa.md), 코드 수정 없음). 계통 문제: 상업, 미분류 a3, a13, a23, a25가 1층 상가 전면, 간판 자리를 갖지 않아 근린상가 가로가 주거, 사무형으로 바뀜(신림 -9_18#293 47m 대형 상가 포함), 간판 층만 남아 새 벽면에 뜸(-10_0#675), 옥탑 사이 떠 있는 막대(6_-2#493), 프레임 돌출, 처마 겹침, 경사지 학교동 1층 묻힘(10_12#321). 근접 겹침, 반투명 1건은 t20 소관이라 기록만.
+- [~] (2026-12-09 23:57 herdr-lead s10, fix/arch-qa5) **[ARCH-QA5]** ARCH-VQA #11 옥탑 위 떠 있는 회색 막대, #14 경사지 학교 동 기초(지형 최소 높이 기준), #15 옥상 색을 원본 지붕색에서 가져오기 (런타임, 셰이더, 팔레트 쪽 수정).
 - [x] (2026-12-09 herdr-lead t20, fix/arch-qa3) **[ARCH-QA3]** 불투명 아키타입 외벽이 고정 0.30m 근평면에서 잘리는 조건을 투영 테스트로 재현했다. 인스턴스 외벽 가까이에서만 카메라 근평면을 줄이고, 멀어지면 원래 값으로 복원한다.
+- [x] (2026-12-10 01:03 herdr-lead s10, fix/arch-qa7) **[ARCH-QA7]** ARCH-VQA #13 종로 6_-2#452(a24), #487(a8) 일대 근접 시 벽돌 무늬와 유리 겹침 원인 확인, ARCH-QA3 이후 남으면 원본 메시와 아키타입 동시 표시(z-fighting) 수정. → 재현 안 됨(코드 수정 없음): 같은 시점에서 층별로 숨겨 비교하니 원본 셸 벽 0.19%(먼 배경 틈만), 셸 유리 0%, 아키타입 끼리 OBB 교차 0쌍(반경 40m, 39개), 재질 불투명. VQA 때 겹침으로 본 것은 근접 아키타입 외벽(벽돌 + 세로 유리창)을 비스듬히 본 모습. [audit/arch-vqa.md](../../audit/arch-vqa.md#arch-qa7-재확인-13-2026-12-10-herdr-lead-s10-fixarch-qa7)
 - [x] (2026-12-09 22:16 herdr-lead a06-claude, feat/arch-cov) **[ARCH-COV]** 아키타입 커버리지 약 60% → 66% 이상: 미커버 상위 건물군(높이,용도,평면) 집계, 상위 3~5개 군 아키타입 모델,변형 추가, arch-inst,카탈로그 재생성(겹침 0, filter-compound-kinds --check). → 69.55%(457690동): 미커버 67%가 원본이 이미 걸친 도로 포장 때문에 빠져 도로 규칙을 "원본 밖 새 침범만 제외"로 바꾸고(새 모델 불필요), 군집 중심 고정으로 재생성해도 ID 1~38 유지. `scripts/arch-coverage-report.mjs` 추가.
+- [x] (2026-12-10 herdr-lead a06-claude, feat/arch-cov2) **[ARCH-COV2]** 최신 main(Wave 20, A41~A45 히어로 제외 청크) 위 ARCH-COV 재생성: cluster-buildings.mjs + filter-compound-kinds + filter-arch-storefronts. 인스턴스 파일은 main과 바이트 동일(291,575동, 44.31%). ARCH-COV 도로 규칙, ID 고정은 이미 main 코드에 있고, 66% 대비 감소는 ARCH-QA4 상가, 업무, 간판 보호(166,099동, 25.24%p). main 카탈로그의 storefrontProtection(347동, 필터 재적용분만)과 ARCHETYPES.md 수치를 생성기 결과로 맞춰 cluster-buildings --check와 두 필터 --check가 모두 통과.
+- [x] (2026-12-10 01:51 herdr-lead a06-claude, feat/arch-cov2) **[ARCH-COV2b]** 아키타입 커버리지 70% 이상(ARCH-QA4 상업 제외 규칙 반영 후 기준): 미커버 상위 주거, 비업무 군 모델 추가, filter 전부 --check, 겹침 0. → 보호 외 408,602동 대비 71.28% → 72.17%(294,899동, 전체 44.82%). 비대칭 ㄱ자 복합형 47~55(9종, Blender) 추가, 복합형 저장 8,524 → 11,074동. 전체 대비 70%는 ARCH-QA4 보호(249,427동) 때문에 불가(최대 62.09%).
+- [~] (2026-12-10 02:29 herdr-lead a06-claude, audit/sv-seocho) **[SV-SEOCHO]** 서초구 대표 가로 3곳(강남대로 신논현, 서초역 사거리, 방배 카페골목) __game.shot 촬영, 카카오 로드뷰 링크 대조, 차이와 조치를 audit/streetview.md, docs/ralph/DISTRICTS.md에 기록. 확실한 데이터 오류는 근거와 함께 수정, 추정은 플래그.
 - [x] (2026-12-10 00:29 herdr-lead a06-claude, fix/arch-qa6) **[ARCH-QA6]** audit/arch-vqa.md #5(a3 정면 회색 ㄷ자 프레임이 벽면 밖으로 돌출), #12(a10 최상층 창 띠가 처마와 겹침): 아키타입 모델 기하와 변형 수정. → 원인은 상업 변형 3_v2(핀,띠 돌출)와 10_v1(상단 코니스). gen-arch-variants.mjs 수정 후 상업 변형 10개 재생성, 인스턴스 재생성 불필요.
+- [x] (2026-12-10 01:03 herdr-lead a06-claude, perf/mobile-dc) **[MOBILE-DC]** 모바일 프로필(저해상도, 낮은 LOD) 장면 Draw Call < 120: 5개 구 대표 지점 헤드리스 1개 측정, 초과 지점 원인(소품, 표지, 인스턴스 분할) 축소, 전후 수치표. → 5개 지점 x 기본/arch=1 x 지상/150m 모두 < 120(최대 72, 종로 종각). 초과 없어 코드 변경 없음, 측정 스크립트 scripts/mobile-dc-probe.py, 표 audit/mobile-dc.md.
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.
 - [x] (2026-12-09 22:18 +09:00 herdr-lead s13, feat/js-diet-8) **[JS-DIET-8]** 근접 빌더 40개를 지역별 지연 청크 7개로 묶고, 교통 기능의 지연 진입점을 공유하며, Three.js 원본 ESM으로 번들링했다. 병합 기준 `5b1a81cd` 대비 총 JS gzip 399.97 → 393.90 KB(−6.07 KB), 최대 지역 청크 5.3 KB. 정적 성능 검증과 대상 Node 테스트 33개 통과.
@@ -161,8 +185,15 @@
 - [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
+- [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
+
+- [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
 
 - [x] (2026-12-10 herdr-lead t20, feat/js-diet-9) **[JS-DIET-9]** Three.js 공용 정적 셰이더를 캐시 가능한 JSON으로 분리, Total JS gzip 385 KB 이하.
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 
 - [x] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업, 업무, 1층 상가, 간판 건물은 원본 메시 유지. 아카이브 필터와 재생성 규칙을 공유하며, ARCH-VQA #1–4와 #7–10의 기록을 제외했다. 아카이브 457,689→291,588동(69.55→44.31%, −25.24%p).
+
+- [x] (2026-12-10 herdr-lead Codex, fix/qa-8) **[QA-8]** 보행과 지붕 착지, 부팅, 지형 훅, 워커 초기화, 프레임버퍼 검사를 실제 모듈 import로 전환. 소품 메시 목록은 배포 카탈로그와 대조. 총 JS gzip +288 B(402,331 B), perf:quick 및 순차 테스트 34개 통과.
+
+- [~] (2026-12-10 herdr-lead t20, perf/lod-mid) **[LOD-MID]** Mid 셸 삼각형 및 Draw Call 측정, 상위 비용 청크 경량화, Near 버퍼 동일성 검증.

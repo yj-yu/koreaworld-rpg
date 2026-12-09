@@ -863,12 +863,26 @@ def build_residual_models(catalog, tall=False):
         yield build(aid, geometry, roof["type"])
 
 
+def _arch9_ids():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if "--ids" not in argv:
+        return set()
+    spec = argv[argv.index("--ids") + 1]
+    return set(range(int(spec.split("-")[0]), int(spec.split("-")[1]) + 1)) if "-" in spec else {int(x) for x in spec.split(",")}
+
+
+ARCH9_IDS = _arch9_ids()
+
+
 def build_compound_models(catalog):
     for arch in catalog["archetypes"]:
         aid = arch["id"]
-        if not 39 <= aid <= 46:
+        spec = arch.get("modelSpec") or {}
+        # [ARCH-COV2b] 복합형은 39 이상이며 평면 윤곽(footprintXZ)을 가진다(47~55 비대칭 ㄱ자 추가)
+        if aid < 39 or "footprintXZ" not in spec:
             continue
-        spec = arch["modelSpec"]
+        if "--ids" in sys.argv and aid not in ARCH9_IDS:
+            continue
         # Convert glTF XZ into Blender XY while keeping the polygon counterclockwise.
         points = [(x, -z) for x, z in reversed(spec["footprintXZ"])]
 

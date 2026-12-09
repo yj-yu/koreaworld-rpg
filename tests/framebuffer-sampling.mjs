@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { measureAssetFrame } from './support/asset-frame.mjs';
 
-const source = readFileSync(new URL('./asset-audit.mjs', import.meta.url), 'utf8');
-const render = source.match(/RENDER = """([\s\S]*?)"""/)?.[1];
-assert.ok(render);
 const w = 61, h = 47;
 const pixels = Uint8Array.from({ length: w * h * 4 }, (_, i) => (i * 37 + (i >> 5)) & 255);
 let reads = 0;
@@ -22,7 +18,13 @@ const g = {
   landmarks: { get: () => ({ nearGroup: { visible: true, children: [] } }), mats: { glow: { emissiveIntensity: 0 } }, stats: () => ({}) },
   renderer: { getContext: () => gl, render() {}, info: { render: {} } },
 };
-const measured = runInNewContext(render, { window: { __game: g } })(0);
+globalThis.window = { __game: g };
+let measured;
+try {
+  measured = measureAssetFrame(0);
+} finally {
+  delete globalThis.window;
+}
 const samples = [];
 for (let j = 1; j < 24; j++) for (let i = 1; i < 32; i++) {
   const p = 4 * (Math.floor(h * j / 24) * w + Math.floor(w * i / 32));
