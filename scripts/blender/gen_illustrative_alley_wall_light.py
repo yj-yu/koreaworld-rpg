@@ -7,12 +7,11 @@ import sys
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_cyl
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export
 
 FILENAME = "seoul-alley-wall-light-illustrative.glb"
 
@@ -64,6 +63,29 @@ def recess_profile(half_width, bottom, top, bevel, center_depth):
             center_depth + depth_slope * bottom, center_depth + depth_slope * top)
 
 
+def socket_head(z):
+    """Build a closed, tapered fastener head with a blind hex drive."""
+    mesh = bmesh.new()
+    angles = [math.tau * index / 6 for index in range(6)]
+    # Start behind the plate face (depth 13 mm). The socket floor stays
+    # ahead of the plate so the drive remains visible after mounting.
+    profiles = ((0.012, 0.006), (0.016, 0.005),
+                (0.016, 0.0028), (0.0144, 0.0028))
+    rings = [
+        [mesh.verts.new((radius * math.cos(angle), -depth,
+                         z + radius * math.sin(angle))) for angle in angles]
+        for depth, radius in profiles
+    ]
+    mesh.faces.new(reversed(rings[0]))
+    for rear, front in zip(rings, rings[1:]):
+        for index in range(6):
+            following = (index + 1) % 6
+            mesh.faces.new((rear[index], rear[following], front[following], front[index]))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -100,10 +122,8 @@ def main():
     ], lens_rise=0.008)
     add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
 
-    fastener_rotation = Matrix.Rotation(math.pi / 2, 3, "X")
     for z in (-0.087, 0.087):
-        head = make_cyl(0.006, 0.005, 0.004, 6, (0, -0.014, z), rot=fastener_rotation)
-        add_part(mesh, colors, head, (0.52, 0.54, 0.53))
+        add_part(mesh, colors, socket_head(z), (0.52, 0.54, 0.53))
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.78,
                         metallic=0.0, illustrative=True)
