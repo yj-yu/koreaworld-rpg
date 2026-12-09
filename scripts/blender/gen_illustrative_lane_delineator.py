@@ -44,14 +44,23 @@ POST = (
 )
 
 
-def lathe(mesh, colors, profile, sides, center, body_color, smooth):
+# Four molded gussets blend from the flange into the lower neck.
+# The heights match existing rings, so the ribs add no mesh faces.
+GUSSET_EXTENSION = {(0.017, 0.063): 0.007, (0.022, 0.055): 0.014, (0.035, 0.047): 0.009}
+
+
+def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None):
     rings = []
     for height, radius, _ in profile:
-        rings.append([
-            mesh.verts.new((center[0] + radius * math.cos(angle),
-                            center[1] + radius * math.sin(angle), height))
-            for angle in (math.tau * i / sides for i in range(sides))
-        ])
+        extension = gussets.get((height, radius), 0) if gussets else 0
+        ring = []
+        for i in range(sides):
+            angle = math.tau * i / sides
+            # The four peaks align with the diagonals, clear of the anchors.
+            local_radius = radius + extension if i % 4 == 2 else radius
+            ring.append(mesh.verts.new((center[0] + local_radius * math.cos(angle),
+                                        center[1] + local_radius * math.sin(angle), height)))
+        rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
     for (_, _, material), lower, upper in zip(profile, rings, rings[1:]):
@@ -78,7 +87,7 @@ def main():
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
-    lathe(mesh, colors, POST, 16, (0, 0), ORANGE, True)
+    lathe(mesh, colors, POST, 16, (0, 0), ORANGE, True, gussets=GUSSET_EXTENSION)
 
     # The two forward anchors form a pair across the direction of travel.
     head = ((0.016, 0.008, 0), (0.023, 0.008, 0), (0.025, 0.006, 0))
