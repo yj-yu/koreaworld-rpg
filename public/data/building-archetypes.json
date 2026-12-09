@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 457689,
+    "records": 291588,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 12941244
+    "bytes": 8290416
   },
   "safetyAudit": {
     "checked": 351339,
@@ -648,18 +648,18 @@
     }
   },
   "activation": {
-    "additional": 218453,
+    "additional": 135609,
     "shrunk": 125894,
-    "additionalPercentagePoints": 33.2,
-    "combined": 457689,
-    "combinedPercent": 69.55
+    "additionalPercentagePoints": 20.61,
+    "combined": 291588,
+    "combinedPercent": 44.31
   },
   "tallCoverage": {
     "checked": 32311,
     "protected": 12972,
     "accepted": 11071,
-    "activated": 11071,
-    "additionalPercentagePoints": 1.68,
+    "activated": 8126,
+    "additionalPercentagePoints": 1.23,
     "legacyTall": 7913
   },
   "compoundCoverage": {
@@ -688,9 +688,9 @@
       "building": 3090
     },
     "additionalPercentagePointsFromRecovery": 0.66,
-    "accepted": 10264,
-    "activated": 10264,
-    "additionalPercentagePoints": 1.56
+    "accepted": 8524,
+    "activated": 8524,
+    "additionalPercentagePoints": 1.3
   },
   "archetypes": [
     {
@@ -3912,7 +3912,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 76591,
+      "activatedAdditional": 58166,
       "estimatedAdditional": 76591,
       "estimatedAdditionalPercentOfAll": 11.64,
       "estimatedAdditionalPercentOfResidual": 17.72
@@ -4056,7 +4056,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 63015,
+      "activatedAdditional": 44650,
       "estimatedAdditional": 63015,
       "estimatedAdditionalPercentOfAll": 9.58,
       "estimatedAdditionalPercentOfResidual": 14.58
@@ -4200,7 +4200,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 30381,
+      "activatedAdditional": 0,
       "estimatedAdditional": 30381,
       "estimatedAdditionalPercentOfAll": 4.62,
       "estimatedAdditionalPercentOfResidual": 7.03
@@ -4344,7 +4344,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 27612,
+      "activatedAdditional": 24112,
       "estimatedAdditional": 27612,
       "estimatedAdditionalPercentOfAll": 4.2,
       "estimatedAdditionalPercentOfResidual": 6.39
@@ -4488,7 +4488,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 10009,
+      "activatedAdditional": 0,
       "estimatedAdditional": 10009,
       "estimatedAdditionalPercentOfAll": 1.52,
       "estimatedAdditionalPercentOfResidual": 2.32
@@ -4632,7 +4632,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 5252,
+      "activatedAdditional": 4794,
       "estimatedAdditional": 5252,
       "estimatedAdditionalPercentOfAll": 0.8,
       "estimatedAdditionalPercentOfResidual": 1.22
@@ -4776,7 +4776,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 1628,
+      "activatedAdditional": 1407,
       "estimatedAdditional": 1628,
       "estimatedAdditionalPercentOfAll": 0.25,
       "estimatedAdditionalPercentOfResidual": 0.38
@@ -4920,7 +4920,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 1653,
+      "activatedAdditional": 578,
       "estimatedAdditional": 1653,
       "estimatedAdditionalPercentOfAll": 0.25,
       "estimatedAdditionalPercentOfResidual": 0.38
@@ -5064,7 +5064,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 1511,
+      "activatedAdditional": 1281,
       "estimatedAdditional": 1511,
       "estimatedAdditionalPercentOfAll": 0.23,
       "estimatedAdditionalPercentOfResidual": 0.35
@@ -5208,7 +5208,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 801,
+      "activatedAdditional": 621,
       "estimatedAdditional": 801,
       "estimatedAdditionalPercentOfAll": 0.12,
       "estimatedAdditionalPercentOfResidual": 0.19
@@ -5276,8 +5276,8 @@
         ],
         "groundFloorRetail": false
       },
-      "activatedAdditional": 2856,
-      "safetyAccepted": 2856,
+      "activatedAdditional": 2687,
+      "safetyAccepted": 2687,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5365,8 +5365,8 @@
         ],
         "groundFloorRetail": false
       },
-      "activatedAdditional": 3232,
-      "safetyAccepted": 3232,
+      "activatedAdditional": 2955,
+      "safetyAccepted": 2955,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5454,8 +5454,8 @@
         ],
         "groundFloorRetail": false
       },
-      "activatedAdditional": 520,
-      "safetyAccepted": 520,
+      "activatedAdditional": 475,
+      "safetyAccepted": 475,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5632,8 +5632,8 @@
         ],
         "groundFloorRetail": false
       },
-      "activatedAdditional": 844,
-      "safetyAccepted": 844,
+      "activatedAdditional": 744,
+      "safetyAccepted": 744,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5721,8 +5721,8 @@
         ],
         "groundFloorRetail": false
       },
-      "activatedAdditional": 1436,
-      "safetyAccepted": 1436,
+      "activatedAdditional": 1265,
+      "safetyAccepted": 1265,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5810,8 +5810,8 @@
         ],
         "groundFloorRetail": true
       },
-      "activatedAdditional": 1634,
-      "safetyAccepted": 1634,
+      "activatedAdditional": 0,
+      "safetyAccepted": 0,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5899,8 +5899,8 @@
         ],
         "groundFloorRetail": true
       },
-      "activatedAdditional": 549,
-      "safetyAccepted": 549,
+      "activatedAdditional": 0,
+      "safetyAccepted": 0,
       "modelSpec": {
         "body": "rectangular",
         "bodySize": [
@@ -5931,8 +5931,8 @@
       "kind": 2,
       "status": "ready",
       "count": 898,
-      "safetyAccepted": 525,
-      "activatedAdditional": 525,
+      "safetyAccepted": 454,
+      "activatedAdditional": 454,
       "stats": {
         "w": {
           "p10": 8.521,
@@ -6035,8 +6035,8 @@
       "kind": 2,
       "status": "ready",
       "count": 9285,
-      "safetyAccepted": 4506,
-      "activatedAdditional": 4506,
+      "safetyAccepted": 3855,
+      "activatedAdditional": 3855,
       "stats": {
         "w": {
           "p10": 7.75,
@@ -6139,8 +6139,8 @@
       "kind": 2,
       "status": "ready",
       "count": 14193,
-      "safetyAccepted": 3614,
-      "activatedAdditional": 3614,
+      "safetyAccepted": 2990,
+      "activatedAdditional": 2990,
       "stats": {
         "w": {
           "p10": 8.535,
@@ -6243,8 +6243,8 @@
       "kind": 2,
       "status": "ready",
       "count": 40872,
-      "safetyAccepted": 1543,
-      "activatedAdditional": 1543,
+      "safetyAccepted": 1164,
+      "activatedAdditional": 1164,
       "stats": {
         "w": {
           "p10": 9.081,
@@ -6459,8 +6459,8 @@
       "kind": 2,
       "status": "ready",
       "count": 3,
-      "safetyAccepted": 2,
-      "activatedAdditional": 2,
+      "safetyAccepted": 1,
+      "activatedAdditional": 1,
       "stats": {
         "w": {
           "p10": 11.79,
@@ -6683,8 +6683,8 @@
       "kind": 2,
       "status": "ready",
       "count": 167,
-      "safetyAccepted": 62,
-      "activatedAdditional": 62,
+      "safetyAccepted": 48,
+      "activatedAdditional": 48,
       "stats": {
         "w": {
           "p10": 9.301,
@@ -6794,5 +6794,14 @@
     "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
     "pick": "src/arch-instancing.js: v = (imul(x,7 + z,13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
     "list": "archetypes[].variantList: v별 출처,설명(v1,v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)"
+  },
+  "storefrontProtection": {
+    "removed": 166101,
+    "byReason": {
+      "storefront": 55839,
+      "commercial": 82891,
+      "sign": 27371
+    },
+    "percentagePoints": 25.24
   }
 }
