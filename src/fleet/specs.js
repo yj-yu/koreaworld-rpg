@@ -1,4 +1,4 @@
-// 차량·항공 플릿 제원 (원본: yj-yu/gwanak-rpg fleet-specs.js @ f1ef1c12, 데이터는 public/data/world-static.json으로 분리)
+// 차량,항공 플릿 제원 (원본: yj-yu/gwanak-rpg fleet-specs.js @ f1ef1c12, 데이터는 public/data/world-static.json으로 분리)
 export const FleetSpecs = {};
 export const FLEET_ORDER = [];
 

@@ -12,11 +12,11 @@ export function buildGocheokDome(A) {
   // 2) 저층 로비 유리 커튼월 + 상부 은회색 외벽
   A.polyPrism('glass', wall, 1.0, o.glassTop - 1.0, 0x9fb6c8, false);
   A.polyPrism('accent', wall, o.glassTop, o.wallTop - o.glassTop, 0xc6ccd3, false);
-  // 3) 야간 LED 띠 (저층 상단 · 처마 하단)
+  // 3) 야간 LED 띠 (저층 상단, 처마 하단)
   const led = P(o.wallK + 0.0005);
   A.polyPrism('glow', led, o.glassTop + 0.35, 0.45, 0x7fd4ff, false);
   A.polyPrism('glow', led, o.wallTop - 1.0, 0.8, 0xbfe6ff, false);
-  // 4) 외벽 수직 루버 핀 (~3m 간격, 벽면과 접하는 1.4m 깊이 · metal 버킷 병합)
+  // 4) 외벽 수직 루버 핀 (~3m 간격, 벽면과 접하는 1.4m 깊이, metal 버킷 병합)
   for (let i = 0; i < wall.length; i++) {
     const a = wall[i], b = wall[(i + 1) % wall.length];
     const ex = b[0] - a[0], ez = b[1] - a[1], len = Math.hypot(ex, ez);
@@ -32,7 +32,7 @@ export function buildGocheokDome(A) {
   A.polyPrism('metal', wall, o.wallTop, o.eaveY - o.wallTop, 0xaab3bd, false);
   // PTFE-coated membrane uses the less metallic facade finish.
   A.polyDome('accent', wall, o.eaveY, H, ax, az, roofRings, 0xc3cbd4, 0xeef2f6, o.expo);
-  // 6) 지붕 방사형 구조 리브 (외곽 2정점마다 1개 · 정점 수렴)
+  // 6) 지붕 방사형 구조 리브 (외곽 2정점마다 1개, 정점 수렴)
   let outer = A.domeRing(wall, ax, az, 1, o.eaveY, H, o.expo);
   for (let k = 1; k <= 8; k++) {
     const inner = A.domeRing(wall, ax, az, 1 - k / roofRings, o.eaveY, H, o.expo);

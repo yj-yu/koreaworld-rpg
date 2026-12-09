@@ -29,7 +29,7 @@ assert.ok(process.argv.slice(2).every(arg => arg === '--check'), 'Usage: node sc
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 const round = (n, decimals = 3) => Number(n.toFixed(decimals));
 const ratio = (a, b) => round(100 * a / b, 2);
-const kindNames = ['기타', '공동주택', '저층 주거', '상업·미분류', '교육', '종교', '산업', '공공·교통'];
+const kindNames = ['기타', '공동주택', '저층 주거', '상업,미분류', '교육', '종교', '산업', '공공,교통'];
 const floorHeight = [3.5, 3, 3, 3.5, 3.5, 3.5, 4.5, 3.5];
 const parametricRule = { minRectangularity: 0.85, maxVertices: 6 };
 // sRGB material swatches and glazing priors for asset design, not measured facade data.
@@ -37,13 +37,13 @@ const facadeStyles = [
   [0.25, ['#D6D0C5', '#BDB4A7', '#A29C93', '#84888A']],
   [0.32, ['#E2DED4', '#C6B9A7', '#B9BFBD', '#9C9388']],
   [0.25, ['#D9CBB8', '#B47965', '#BFBCB2', '#A09D91']],
-  [0.46, ['#D0CEC5', '#B1B9BC', '#A9A69E', '#A8806C']], // [ARCH-QA] #827D76 → #A9A69E, #8C6556 → #A8806C: 공유 벽 셰이딩에서 숯색·암갈 벽돌 상자로 보임
+  [0.46, ['#D0CEC5', '#B1B9BC', '#A9A69E', '#A8806C']], // [ARCH-QA] #827D76 → #A9A69E, #8C6556 → #A8806C: 공유 벽 셰이딩에서 숯색,암갈 벽돌 상자로 보임
   [0.34, ['#D7D2C4', '#BCAB97', '#AE9D86', '#A27463']],
   [0.20, ['#E0D4BB', '#B8987D', '#A86D58', '#78756E']],
   [0.16, ['#C5C8C7', '#9BA7AE', '#B8B3A6', '#819199']],
   [0.36, ['#D8D7D1', '#B6BDC0', '#A6A196', '#8D969C']],
 ];
-// [ARCH-QA] 보존 팔레트의 교체 색(위 표와 같이), 오피스 타워(벽돌 제외 — 원 건물은 백색·회색 판넬·유리, 추정 스와치)
+// [ARCH-QA] 보존 팔레트의 교체 색(위 표와 같이), 오피스 타워(벽돌 제외 — 원 건물은 백색,회색 판넬,유리, 추정 스와치)
 const paletteQa = { '#827D76': '#A9A69E', '#8C6556': '#A8806C' };
 const towerPalette = ['#D0CEC5', '#B1B9BC', '#C9CFD4', '#DCDAD3'];
 const features = ['logHeight', 'logArea', 'logAspect', 'rectangularity', 'logVertices'];
@@ -654,7 +654,7 @@ for (const group of groups) for (const row of group.rows) {
   }
   const instance = fitCompound(row);
   if (!instance) { compoundReasons.otherConcave++; continue; }
-  // [ARCH-QA2] 복합형 모델·팔레트는 저층 주거(k=2)용 — 상가·업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
+  // [ARCH-QA2] 복합형 모델,팔레트는 저층 주거(k=2)용 — 상가,업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
   if (group.kind !== 2) { compoundReasons.nonResidential++; continue; }
   const bucket = compoundBuckets.get(instance.archId);
   compoundReasons[bucket.model.form === 'L' ? 'lShape' : 'uShape']++;
@@ -753,7 +753,7 @@ const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, '
 const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const engineSection = previousReport.match(/^## ARCH-3 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7 · ARCH-8 · ARCH-9 · ARCH-10)
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1, ARCH-1b, ARCH-1c, ARCH-4, ARCH-6, ARCH-7, ARCH-8, ARCH-9, ARCH-10)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
 500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
@@ -761,7 +761,7 @@ const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · AR
 ## 방법과 해석
 
 - 기존 코덱과 최소면적 외접 사각형을 사용했다. w는 긴 변, d는 짧은 변이다. 자치구는 사각형 중심을 경계 폴리곤으로 분류하고, 경계 밖은 기존 조회 함수의 최근접 판정을 따른다.
-- 원천 용도 코드 k를 먼저 분리하고, 로그 높이·면적·장단비·꼭짓점 수와 직사각형도를 전체 모집단에서 표준화해 용도별 k-means를 적용했다. 층수는 코드별 층고 가정으로 계산한 추정치다. 높이와 중복되므로 층수는 이름·통계에, 위치와 자치구는 표본·분포에만 사용했다.
+- 원천 용도 코드 k를 먼저 분리하고, 로그 높이,면적,장단비,꼭짓점 수와 직사각형도를 전체 모집단에서 표준화해 용도별 k-means를 적용했다. 층수는 코드별 층고 가정으로 계산한 추정치다. 높이와 중복되므로 층수는 이름,통계에, 위치와 자치구는 표본,분포에만 사용했다.
 - 용도별 학습 표본은 최대 8,192개, 별도 평가 표본은 최대 512개다. 모집단 가중 평균 제곱거리 감소폭이 가장 큰 용도에 군집을 하나씩 배분했다. 16~32개 후보 가운데 정규화한 엘보 점수가 최고값에서 0.02 이내인 후보 중, 용도 내 평가 실루엣을 모집단 가중해 가장 높은 모델을 택했다.
 - 코드 3에는 상업과 원천 미분류 건물이 함께 들어간다. 이름은 형태와 추정 층수의 요약이며 건축물대장 용도나 설계 도면을 인증하지 않는다. 샘플 좌표는 군집 중심에 가까운 서로 다른 외접 사각형 중심이며, 원본 청크와 0부터 시작하는 건물 인덱스를 함께 기록했다.
 
@@ -777,16 +777,16 @@ ${rankRows.join('\n')}
 | ---: | ---: | ---: | ---: |
 ${coverageRows.join('\n')}
 
-- 파라메트릭 모델은 건물마다 w·d·h를 독립 스케일한다. 배정된 군집 안에서 원본 풋프린트 직사각형도(면적/최소면적 외접 사각형 면적) ≥ ${parametricRule.minRectangularity}, 원본 꼭짓점 수 ≤ ${parametricRule.maxVertices}를 모두 만족하면 후보로 센다. 분류와 후보 계산에는 반올림 전 값을 사용한다.
+- 파라메트릭 모델은 건물마다 w*d,h를 독립 스케일한다. 배정된 군집 안에서 원본 풋프린트 직사각형도(면적/최소면적 외접 사각형 면적) ≥ ${parametricRule.minRectangularity}, 원본 꼭짓점 수 ≤ ${parametricRule.maxVertices}를 모두 만족하면 후보로 센다. 분류와 후보 계산에는 반올림 전 값을 사용한다.
 - 기존 고정 치수 후보는 중앙 w/d/h 각각 ±15% 및 중앙 직사각형도 차이 0.10 이하로 집계해 비교용으로 남겼다.
-- ARCH-2/3에서는 실제 GLB의 바닥 윤곽과 회전 정합을 확인해 원본 풋프린트 대비 IoU 0.80 이상을 별도로 검증하고, 건물과 도로·캠퍼스·랜드마크 충돌, 지형과 바닥 높이, 진입부 및 실루엣을 검사한다. 모든 조건을 충족하지 못하면 기존 메시를 유지한다.
+- ARCH-2/3에서는 실제 GLB의 바닥 윤곽과 회전 정합을 확인해 원본 풋프린트 대비 IoU 0.80 이상을 별도로 검증하고, 건물과 도로,캠퍼스,랜드마크 충돌, 지형과 바닥 높이, 진입부 및 실루엣을 검사한다. 모든 조건을 충족하지 못하면 기존 메시를 유지한다.
 
 ## 스타일 파라미터 계약
 
 - 각 아키타입의 \`style.floorHeightM\`는 월드 미터 단위의 명목 층고다. 아키타입 제작과 셰이더는 실제 건물 높이에 맞춰 층 반복 수를 정할 때 이 값을 기준으로 사용한다.
 - \`windowToWallRatio\`는 창 면적 ÷ 외벽 면적의 설계 기본값(0~1)이다. \`facadePaletteSrgb\`는 안정적으로 선택할 수 있는 순서 있는 sRGB #RRGGBB 색상 4개다. 팔레트 인덱스 0이 기본색이다.
-- \`roofType\`은 \`flat\`(평지붕), \`gable\`(박공), \`rooftopPenthouse\`(평지붕+옥탑) 중 하나다. 저층 주거·산업의 2층 이하 중앙값에는 박공을, 10층 이상 공동주택·4층 이상 저층 주거·5층 이상 상업군에는 옥탑을 기본 형태로 제안했다.
-- \`groundFloorRetail\`은 스타일이 1층 상가 입면을 권장하는지 나타낸다. 용도 3의 중앙 높이가 6.5m 이상일 때만 켠다. 층고·창 비율·지붕·외벽 색·상가 여부는 관측 속성이 아니라 용도 코드와 중앙 층수·높이를 바탕으로 제안한 제작 기본값이다. 특히 용도 3에 포함된 미분류 건물의 개별 상가 여부는 이 값으로 확정할 수 없다.
+- \`roofType\`은 \`flat\`(평지붕), \`gable\`(박공), \`rooftopPenthouse\`(평지붕+옥탑) 중 하나다. 저층 주거,산업의 2층 이하 중앙값에는 박공을, 10층 이상 공동주택,4층 이상 저층 주거,5층 이상 상업군에는 옥탑을 기본 형태로 제안했다.
+- \`groundFloorRetail\`은 스타일이 1층 상가 입면을 권장하는지 나타낸다. 용도 3의 중앙 높이가 6.5m 이상일 때만 켠다. 층고,창 비율,지붕,외벽 색,상가 여부는 관측 속성이 아니라 용도 코드와 중앙 층수,높이를 바탕으로 제안한 제작 기본값이다. 특히 용도 3에 포함된 미분류 건물의 개별 상가 여부는 이 값으로 확정할 수 없다.
 
 ## 모델 선택 진단
 
@@ -796,7 +796,7 @@ ${modelRows.join('\n')}
 
 ## 데이터 읽기
 
-- \`public/data/building-archetypes.json\`은 군집별 건수·비율, w/d/h 및 기타 형상 지표의 p10/p50/p90, 자치구별 건수와 대표 샘플을 담는다. ID는 이번 입력과 생성 스크립트 버전에 종속된다.
+- \`public/data/building-archetypes.json\`은 군집별 건수,비율, w/d/h 및 기타 형상 지표의 p10/p50/p90, 자치구별 건수와 대표 샘플을 담는다. ID는 이번 입력과 생성 스크립트 버전에 종속된다.
 - \`public/data/arch-map/index.json\`은 각 청크 파일명의 SHA-256, 바이트 오프셋과 레코드 수를 제공한다. \`assignments.bin\`에서 해당 구간을 \`Uint8Array\`로 해석하면 \`decodeChunk().buildings\` 순서와 일치한다. ID 0은 미배정이다. 비어 있는 청크는 길이 0으로 기록한다. 같은 길이로 재생성된 청크도 건물 순서나 원본 해시가 다르면 매핑을 다시 생성한다.
 - 매핑의 ID는 아키타입 스타일을 가리킨다. 개별 건물의 대체 가능 여부는 원본 풋프린트와 위 기준으로 판정한다. 기존 청크 포맷과 런타임 로드 경로를 유지했다.
 
@@ -824,16 +824,16 @@ ${modelSection ? modelSection + '\n\n' : ''}## ARCH-1c 인스턴스 바이너리
 | 24 | Uint16 | 카탈로그 아키타입 ID |
 | 26 | Uint16 | \`decodeChunk().buildings\` 원본 인덱스 |
 
-ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직·버전·좌표·길이(48 + 28 × 레코드 수)·원본 건물 수·SHA-256을 청크와 대조한다. SHA-256은 청크 버퍼를 워커로 전송하기 전에 계산한다. 월드 지반은 위치 (x, z)에서 기존 DEM으로 샘플링하며, 지반 로딩·정합 검증이 끝난 후보만 적용한다.
+ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직,버전,좌표,길이(48 + 28 × 레코드 수),원본 건물 수,SHA-256을 청크와 대조한다. SHA-256은 청크 버퍼를 워커로 전송하기 전에 계산한다. 월드 지반은 위치 (x, z)에서 기존 DEM으로 샘플링하며, 지반 로딩,정합 검증이 끝난 후보만 적용한다.
 
 - ARCH-2 GLB의 \`body\`는 바닥 중심 원점, +Y 위, 긴 변 +X 규약으로 (w, h, d) 스케일을 적용한다. \`roof\` 노드는 몸체 위 y = h에 두고 (w, 1, d)로 스케일해 미터 단위 지붕 높이를 유지한다. 두 노드의 Three.js +Y축 회전은 \`-yaw\`다. yaw는 장축 방향이며 180°로 대칭이다. GLB 앞면(+Z)과 실제 출입구나 상가 방향의 일치는 위치별로 따로 검증한다.
 
-메인 스레드는 모델·지반·원본·공간 검증을 통과해 **실제로 인스턴싱할** 인덱스만 비트 마스크에 설정한다. \`Uint8Array(Math.ceil(originalCount / 8))\`에서 원본 인덱스 \`i\`는 바이트 \`i >> 3\`의 비트 \`1 << (i & 7)\`다. 워커에는 마스크만 추가로 전달하며, 설정된 비트는 해당 건물의 렌더 메시만 건너뛴다. 충돌·기타 시뮬레이션 데이터와 특수 건물 경로는 유지한다. 파일을 사용할 수 없거나 판정에 실패하면 해당 비트를 0으로 두고 기존 메시를 렌더링한다. Far HLOD는 기존 경로를 사용한다.
+메인 스레드는 모델,지반,원본,공간 검증을 통과해 **실제로 인스턴싱할** 인덱스만 비트 마스크에 설정한다. \`Uint8Array(Math.ceil(originalCount / 8))\`에서 원본 인덱스 \`i\`는 바이트 \`i >> 3\`의 비트 \`1 << (i & 7)\`다. 워커에는 마스크만 추가로 전달하며, 설정된 비트는 해당 건물의 렌더 메시만 건너뛴다. 충돌,기타 시뮬레이션 데이터와 특수 건물 경로는 유지한다. 파일을 사용할 수 없거나 판정에 실패하면 해당 비트를 0으로 두고 기존 메시를 렌더링한다. Far HLOD는 기존 경로를 사용한다.
 
 ## ARCH-4 대체 안전성 감사
 
 - 검사 ${checked}동, 제외 ${excluded}동, 치수 축소 0동, 통과 ${instanceCount}동. 제외 사유는 도로 ${excludedByReason.road}동, 히어로 랜드마크 ${excludedByReason.landmark}동, 이웃 건물 ${excludedByReason.building}동이며, 한 후보에 처음 해당하는 사유만 센다.
-- 기존 충돌 감사의 30m 공간 인덱스와 도로 등급(c ≤ 4)·교량 제외 기준, 히어로 랜드마크 투영·제외영역 정의를 공유한다. 도로는 차도 전체 폭과 세그먼트 끝을 덮는 사각 회랑으로 검사하고, 랜드마크는 원 또는 외곽 다각형을 검사한다.
+- 기존 충돌 감사의 30m 공간 인덱스와 도로 등급(c ≤ 4),교량 제외 기준, 히어로 랜드마크 투영,제외영역 정의를 공유한다. 도로는 차도 전체 폭과 세그먼트 끝을 덮는 사각 회랑으로 검사하고, 랜드마크는 원 또는 외곽 다각형을 검사한다.
 - 파일에 저장되는 Float32 MBR의 평면을 청크 경계와 무관하게 검사한다. 원본 이웃과 앞서 통과한 대체 MBR을 모두 비교해 일부만 교체하는 경우도 고려한다. 유효 면적 교차는 원본의 기존 교차 여부와 관계없이 제외하며, 경계만 접하는 경우는 허용한다. GLB 돌출물과 지형 높이는 런타임 정합 검증 범위다.
 
 ${atlasSection ? atlasSection + '\n\n' : ''}${engineSection ? engineSection + '\n\n' : ''}## ARCH-6 잔여 건물 아키타입 제안 (ID 21–30)
@@ -842,12 +842,12 @@ ARCH-4 통과 ${instanceCount}동을 제외한 ${proposalCoverage.residual}동 �
 
 추가 대체 후보는 ${additional}동으로 전체 대비 +${proposalCoverage.additionalPercentagePoints.toFixed(2)}%p, 잔여 대비 ${proposalCoverage.residualPercent.toFixed(2)}%다. 기존 통과분과 합한 예상 커버리지는 ${proposalCoverage.projectedCount}동(${proposalCoverage.projectedPercent.toFixed(2)}%)이다.
 
-- 원본 MBR 중심·yaw·h를 사용하고 w와 d 각각 90~100%를 2.5% 간격으로 시험했다. 원본 폴리곤과 IoU ≥ 0.80이고, 기존 통과 박스와 앞서 뽑힌 제안 박스를 포함한 ARCH-4 안전 검사를 통과한 최대 면적 후보만 센다.
-- 추가 후보 집계에는 ARCH-3의 21m 이상·유리 플래그·흥례문 제외를 적용했고, 유리 해시가 적용되는 높이 20~21m 미만 구간의 용도 3·7은 일괄 제외했다. 예상 합계의 기준선은 기존 ARCH-4 통과 건수다. GLB 제작 후 실제 지형과 시각 정합을 검증한다.
+- 원본 MBR 중심,yaw*h를 사용하고 w와 d 각각 90~100%를 2.5% 간격으로 시험했다. 원본 폴리곤과 IoU ≥ 0.80이고, 기존 통과 박스와 앞서 뽑힌 제안 박스를 포함한 ARCH-4 안전 검사를 통과한 최대 면적 후보만 센다.
+- 추가 후보 집계에는 ARCH-3의 21m 이상,유리 플래그,흥례문 제외를 적용했고, 유리 해시가 적용되는 높이 20~21m 미만 구간의 용도 3,7은 일괄 제외했다. 예상 합계의 기준선은 기존 ARCH-4 통과 건수다. GLB 제작 후 실제 지형과 시각 정합을 검증한다.
 - 모든 제안의 \`body\`는 바닥 중심 원점, +Y 위, X 긴 변, 앞면 +Z인 1×1×1 정규화 박스다. 몸체 스케일은 (w,h,d)다. \`roof\`의 지붕 높이는 미터 단위 설계값이며 y=h에 두고 (w,1,d)로 스케일한다. 몸체와 지붕은 평면 경계 안에 두며, 합계 300 삼각형 이하와 단일 \`arch_vc\` 머티리얼, ARCH-2b 공용 아틀라스를 적용한다.
 - 치수 표는 추가 후보가 있는 경우 적합 박스의 중앙값을 표시한다. 후보가 없으면 잔여 군집의 원본 중앙값을 표시한다. JSON에는 원본 분포와 적합 박스 분포(p10/p50/p90)를 따로 담았다.
 
-| ID | 아키타입 | 잔여 군집 동수 | 중앙 w×d×h (m) | 몸체 | 지붕형·높이 | 층고 / 창 비율 / 1층 | 외벽 sRGB 팔레트 | 추가 후보 (전체 비율) |
+| ID | 아키타입 | 잔여 군집 동수 | 중앙 w×d×h (m) | 몸체 | 지붕형,높이 | 층고 / 창 비율 / 1층 | 외벽 sRGB 팔레트 | 추가 후보 (전체 비율) |
 | ---: | --- | ---: | --- | --- | --- | --- | --- | ---: |
 ${proposalRows.join('\n')}
 
@@ -863,11 +863,11 @@ ${districtRows.join('\n')}
 
 신규 저장 ${activated}동(+${activation.additionalPercentagePoints.toFixed(2)}%p), 이 중 w 또는 d 축소 ${shrunk}동. 실제 렌더링은 \`?arch=1\`의 Near/Mid 범위와 워커 제외 조건을 따른다.
 
-## ARCH-8 고층 아파트·오피스
+## ARCH-8 고층 아파트,오피스
 
-21m 이상 공동주택(k=1)·상업/미분류(k=3) ${tallChecked}동을 확인했다. 공동주택은 MBR 장단비 1.8을 기준으로 판상형·탑상형을 나눴다. 용도와 형상별로 기존 표준화 특성을 사용해 판상형 3개, 탑상형 3개, 오피스 2개까지 군집화했다. 오피스는 원본 용도 분류로 추정했다.
+21m 이상 공동주택(k=1),상업/미분류(k=3) ${tallChecked}동을 확인했다. 공동주택은 MBR 장단비 1.8을 기준으로 판상형,탑상형을 나눴다. 용도와 형상별로 기존 표준화 특성을 사용해 판상형 3개, 탑상형 3개, 오피스 2개까지 군집화했다. 오피스는 원본 용도 분류로 추정했다.
 
-실측 외벽색 지정 동, 유리 커튼월, 전용 플랫폼, 옥상 크라운 대상 60m 이상 공동주택 등 ${tallProtected}동을 군집 대상에서 제외했다. 나머지는 히어로 제외영역·도로·이웃 건물 충돌과 풋프린트 IoU ≥ 0.80을 감사했다. 통과 ${tallAccepted}동 중 모델이 있는 ${tallActivated}동을 저장했다(+${tallCoverage.additionalPercentagePoints.toFixed(2)}%p).
+실측 외벽색 지정 동, 유리 커튼월, 전용 플랫폼, 옥상 크라운 대상 60m 이상 공동주택 등 ${tallProtected}동을 군집 대상에서 제외했다. 나머지는 히어로 제외영역,도로,이웃 건물 충돌과 풋프린트 IoU ≥ 0.80을 감사했다. 통과 ${tallAccepted}동 중 모델이 있는 ${tallActivated}동을 저장했다(+${tallCoverage.additionalPercentagePoints.toFixed(2)}%p).
 
 버전 2는 버전 1에서 워커가 일괄 거부하던 고층 ${legacyTall}개 레코드를 걷어내고 새로 검증한 31~38번만 고층 후보로 저장한다. 본체는 정규화 1×1×1, 지붕과 옥탑은 분리된 지붕 노드에 담아 높이를 미터 단위로 유지한다.
 
@@ -879,22 +879,22 @@ ${tallArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.stats.w.p50}
 
 ## ARCH-9 잔여 건물과 복합 풋프린트
 
-이전 인스턴스 아카이브에 없는 ${residual}동을 먼저 해당하는 항목에 하나씩 집계했다. 경사지는 DEM 보간으로 구한 풋프린트 꼭짓점 고저차가 2m 초과인 사례다. ㄱ·ㄷ자는 정규화 평면 템플릿을 90°씩 회전해 원본과 IoU ≥ 0.85로 일치한 사례다. 닫힌 ㅁ자 중정은 단일 링 청크에서 별도 확인할 수 없어, 확인 가능한 다른 오목 외곽과 함께 후속 분석 대상으로 둔다.
+이전 인스턴스 아카이브에 없는 ${residual}동을 먼저 해당하는 항목에 하나씩 집계했다. 경사지는 DEM 보간으로 구한 풋프린트 꼭짓점 고저차가 2m 초과인 사례다. ㄱ,ㄷ자는 정규화 평면 템플릿을 90°씩 회전해 원본과 IoU ≥ 0.85로 일치한 사례다. 닫힌 ㅁ자 중정은 단일 링 청크에서 별도 확인할 수 없어, 확인 가능한 다른 오목 외곽과 함께 후속 분석 대상으로 둔다.
 
 | 분류 순서와 기준 | 동수 |
 | --- | ---: |
 | 채움 또는 무효 | ${compoundReasons.fillOrInvalid} |
-| 고층 또는 전용 렌더링(유리·실측 외벽·플랫폼·한옥 후보) | ${compoundReasons.protectedOrTall} |
+| 고층 또는 전용 렌더링(유리,실측 외벽,플랫폼,한옥 후보) | ${compoundReasons.protectedOrTall} |
 | 극소형(20m² 미만 또는 단변 3m 미만) | ${compoundReasons.tiny} |
 | 경사지 | ${compoundReasons.steep} |
 | ㄱ자 일치 | ${compoundReasons.lShape} |
 | ㄷ자 일치 | ${compoundReasons.uShape} |
 | 기타 오목 외곽 | ${compoundReasons.otherConcave} |
-| ㄱ·ㄷ자 일치 중 저층 주거 외 용도(원본 메시 유지, ARCH-QA2) | ${compoundReasons.nonResidential} |
+| ㄱ,ㄷ자 일치 중 저층 주거 외 용도(원본 메시 유지, ARCH-QA2) | ${compoundReasons.nonResidential} |
 | 이전 안전 검사 탈락(위 분류 제외) | ${compoundReasons.safety} |
 | 기타(볼록 외곽 포함) | ${compoundReasons.other} |
 
-정규화 모델 전체를 감싸는 Float32 MBR에 ARCH-4 검사를 적용했을 때 도로 ${compoundSafety.road}동·랜드마크 ${compoundSafety.landmark}동·이웃 ${compoundSafety.building}동이 탈락했다. 이 검사를 통과한 ${compoundAccepted - recovered}동은 보존했다.
+정규화 모델 전체를 감싸는 Float32 MBR에 ARCH-4 검사를 적용했을 때 도로 ${compoundSafety.road}동,랜드마크 ${compoundSafety.landmark}동,이웃 ${compoundSafety.building}동이 탈락했다. 이 검사를 통과한 ${compoundAccepted - recovered}동은 보존했다.
 
 | ID | 정규화 모델 | 형상 일치 | 안전 통과 | 저장 |
 | ---: | --- | ---: | ---: | ---: |
@@ -904,9 +904,9 @@ ${compoundArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.safetyAc
 
 ## ARCH-10 복합형 안전 검사 정밀화
 
-MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3개 사각형으로 재검사했다. 모든 사각형이 기존 도로 폭·랜드마크 여유·원본 이웃·앞서 승인한 인스턴스와 겹치지 않을 때만 저장한다. 각 사각형에 같은 Float32 변환을 적용하고 전체가 통과한 뒤 한꺼번에 색인한다.
+MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3개 사각형으로 재검사했다. 모든 사각형이 기존 도로 폭,랜드마크 여유,원본 이웃,앞서 승인한 인스턴스와 겹치지 않을 때만 저장한다. 각 사각형에 같은 Float32 변환을 적용하고 전체가 통과한 뒤 한꺼번에 색인한다.
 
-추가 통과 ${recovered}동(+${compoundCoverage.additionalPercentagePointsFromRecovery.toFixed(2)}%p). 최초 탈락 원인별 회복은 도로 ${recoveredByReason.road}동·랜드마크 ${recoveredByReason.landmark}동·이웃 ${recoveredByReason.building}동이다. 복합형 합계 ${compoundActivated}동, 전체 아카이브 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
+추가 통과 ${recovered}동(+${compoundCoverage.additionalPercentagePointsFromRecovery.toFixed(2)}%p). 최초 탈락 원인별 회복은 도로 ${recoveredByReason.road}동,랜드마크 ${recoveredByReason.landmark}동,이웃 ${recoveredByReason.building}동이다. 복합형 합계 ${compoundActivated}동, 전체 아카이브 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });

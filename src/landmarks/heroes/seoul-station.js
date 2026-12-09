@@ -40,7 +40,7 @@ export function buildSeoulStation(A) {
   for (const sz of [-27.8, 27.8]) {
     A.box('stone', 34.8, 1.2, sz, 1.4, 13.0, 1.6, 0, 0xe4ddd0);
   }
-  // 좌·우 날개 동측 리듬 아치 창호 베이 (유리창 + 화강석 창틀)
+  // 좌,우 날개 동측 리듬 아치 창호 베이 (유리창 + 화강석 창틀)
   for (const wz of [-21, -15.5, -10.5, 10.5, 15.5, 21]) {
     A.box('glass', 35.1, 3.8, wz, 0.6, 3.4, 2.8, 0, 0x5c7388, 2.8, 3.4);
     A.box('glass', 35.1, 9.0, wz, 0.6, 3.2, 2.6, 0, 0x5c7388, 2.8, 3.2);
@@ -73,7 +73,7 @@ export function buildSeoulStation(A) {
     A.dome('heritage', 26, 16.8, side * 22, 3.6, 4.4, 3.6, 12, 5, 0x3b8070, { ribs: 8, ribHex: 0x26594d, lantern: true, lanternHex: 0x3b8070 });
   }
 
-  // 서측 현대식 KTX 아치형 강철·유리 콘코스 + 노출 아치 트러스 리브
+  // 서측 현대식 KTX 아치형 강철,유리 콘코스 + 노출 아치 트러스 리브
   A.box('stone', -24, -6, 0, 62, 8, 52, 0, 0x9aa2ab);
   A.box('glass', -24, 2, 0, 58, 12.5, 46, 0, 0xa8c6e0, 3.4, 4.0);
   A.curvedShell('accent', -24, 15.2, 0, 64, 50, 1.4, 8, 10, 0, (_u, v) => Math.cos(v * Math.PI) * 9.5, 0xe2e8f0);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 서울 25개 자치구 전역(605.23㎢) 스트리밍 바이너리 청크 · 2-Tier DEM · HLOD · 한글 간판 통합 컴파일러 (T15)
+// 서울 25개 자치구 전역(605.23㎢) 스트리밍 바이너리 청크, 2-Tier DEM, HLOD, 한글 간판 통합 컴파일러 (T15)
 // 입력 캐시: /home/antigravity/seoul-data-cache (AWS Terrarium z14 + Overture 2026-11-18.0 + 소상공인 상가 25구)
 // 호환 계약: src/chunk-format.js (CHKS / HLOD / HDEM / HDEO) + public/zones/*.json 4대 캠퍼스 무충돌 제외 + 15대 랜드마크 제외
 
@@ -57,7 +57,7 @@ const encodeTerrainOverviewFn = chunkFmt.encodeTerrainOverview || (({ cell, x0, 
 const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = SEOUL_ORIGIN;
 const toXZ = (lat, lon) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
 
-// 서울 전역 바운딩 박스 (25개 자치구 전체 + 한강·북한산·관악산 외곽 여유)
+// 서울 전역 바운딩 박스 (25개 자치구 전체 + 한강,북한산,관악산 외곽 여유)
 const BBOX = { minLat: 37.420, maxLat: 37.702, minLon: 126.760, maxLon: 127.186 };
 
 const lon2tileF = (lon, z) => ((lon + 180) / 360) * (1 << z);
@@ -172,11 +172,11 @@ function buildGlobalDem(waterPolys) {
         if (!Number.isFinite(h) || h < -15) h = 8.0; // SRTM void pixel clamp
       }
       H16[j * nx + i] = Math.round(h * 10);
-      C8[j * nx + i] = h > 65 ? 1 : 2; // 1=산림(고지), 2=저지대 초지(이후 도로·건물 마스킹으로 시가 0 분류)
+      C8[j * nx + i] = h > 65 ? 1 : 2; // 1=산림(고지), 2=저지대 초지(이후 도로,건물 마스킹으로 시가 0 분류)
     }
   }
 
-  // 한강 및 주요 하천(지반 <= 14m) 수면 아래만 지형 굴착 (고지대 연못·분수는 싱크홀 방지를 위해 원지반 유지)
+  // 한강 및 주요 하천(지반 <= 14m) 수면 아래만 지형 굴착 (고지대 연못,분수는 싱크홀 방지를 위해 원지반 유지)
   for (const wp of waterPolys) {
     const i0 = Math.max(0, Math.floor((wp.x0 - x0) / cell));
     const i1 = Math.min(nx - 1, Math.ceil((wp.x1 - x0) / cell));
@@ -434,7 +434,7 @@ async function main() {
     }
     cx /= n; cz /= n;
     if (x1 - x0 > 320 || z1 - z0 > 320) continue;
-    // [SENTINEL-11] 퇴화 슬리버(최소 폭<2.5m·면적<12㎡·두께<1.25m·고세장비)는 겹침 판정 등록 전에 제외 → 실건물을 밀어내지 않음
+    // [SENTINEL-11] 퇴화 슬리버(최소 폭<2.5m,면적<12㎡,두께<1.25m,고세장비)는 겹침 판정 등록 전에 제외 → 실건물을 밀어내지 않음
     {
       const kind0 = mapBuildingKind(b.cls ?? b.class, b.sub ?? b.subtype);
       const fl0 = Number(b.fl ?? b.num_floors ?? b.floors) || 0;
@@ -967,9 +967,9 @@ async function main() {
 
   const hlodBuf = chunkFmt.encodeHLOD(hlodBlocks);
   fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
-  // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시·팔레트·절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). recolor는 색만 바꿈(블록 수·크기 불변)
+  // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시,팔레트,절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). recolor는 색만 바꿈(블록 수,크기 불변)
   //   — [BLDG-A5ac] 단 C30b의 hlod-add-tall이 그 앞에서 블록을 더하므로 manifest hlod 값은 hlodBuf가 아니라 최종 파일 크기(hlodFinalBytes)로 씀
-  //   워커 팔레트·유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
+  //   워커 팔레트,유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
   // [BLDG-C30b] 그 전에 h≥40m 건물을 블록으로 덧붙인다(청크당 상위 8동만이면 고층 단지가 Mid→HLOD 전환에서 듬성해짐, C30 측정).
   //   순서 고정: hlod-add-tall.mjs(블록 추가, 크기 바뀜) → recolor-hlod.mjs(색만). manifest의 hlod 크기는 아래에서 최종 파일로 잰다.
   execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'hlod-add-tall.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
@@ -1123,7 +1123,7 @@ async function main() {
   };
 
   fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest));
-  // [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds·playgroundsMeta가 없음 → 이 빌드가 쓴 청크·지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
+  // [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds,playgroundsMeta가 없음 → 이 빌드가 쓴 청크,지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
   //   (fix-dem-roads가 학교 마사토를 보강하면 거기서 한 번 더 구움). 실패하면 빌드 실패 — 운동장 없는 manifest를 조용히 배포하지 않음
   execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-playgrounds.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   console.log(

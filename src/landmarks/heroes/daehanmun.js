@@ -4,7 +4,7 @@ import { DAEHANMUN_SPEC, localFrame, gridGround } from '../index.js';
 export function buildDaehanmun(A) {
   const o = DAEHANMUN_SPEC, { V, box, stairs } = localFrame(A, o.ry), ground = gridGround(o.gx, o.gz, o.gH);
   const D = o.D, hw = o.baseW / 2, hd = o.baseD / 2, cTop = D + o.colH;
-  // 1) 장대석 기단 (지반 최저 −1m 스커트) + 갑석 + 앞·뒤 계단(중앙 3칸 폭)
+  // 1) 장대석 기단 (지반 최저 −1m 스커트) + 갑석 + 앞,뒤 계단(중앙 3칸 폭)
   const gMin = Math.min(...o.gH.flat()) - 1;
   box('stone', 0, gMin, 0, o.baseW, D - gMin, o.baseD, 0xc6bfb1);
   box('stone', 0, D - 0.18, 0, o.baseW + 0.25, 0.2, o.baseD + 0.25, 0xd8d1c4);
@@ -15,7 +15,7 @@ export function buildDaehanmun(A) {
     const [x, , z] = V(lx, 0, lz);
     A.frustum('heritage', x, D + 0.3, z, o.colR, o.colR, o.colR * 0.9, o.colR * 0.9, o.colH - 0.3, 10, 0, 0xa12e22, 0, 0, false, false);
   }
-  // 3) 중앙열 판문 3쌍(낮 개방: 안쪽으로 90° 젖힘) + 문 위 인방·홍살 + 앞·뒤 창방 단청
+  // 3) 중앙열 판문 3쌍(낮 개방: 안쪽으로 90° 젖힘) + 문 위 인방,홍살 + 앞,뒤 창방 단청
   for (let k = 0; k < 3; k++) {
     const x0 = o.colX[k] + o.colR, x1 = o.colX[k + 1] - o.colR, w = (x1 - x0) / 2;
     for (const [ex, s] of [[x0, 1], [x1, -1]]) box('heritage', ex + s * 0.07, D + 0.05, -w / 2, 0.12, 3.3, w, 0x7e2219);
@@ -27,7 +27,7 @@ export function buildDaehanmun(A) {
   box('heritage', 0, cTop - 0.15, o.colZ[2] + 0.45, 2.7, 1.25, 0.16, 0x78483f);
   box('accent', 0, cTop - 0.02, o.colZ[2] + 0.55, 2.3, 1.0, 0.1, 0xcac1ad);
   A.koreanRoof(...V(0, cTop + 0.95, 0), o.roof.w, o.roof.d, o.roof.h, o.ry, 0x343a41, 0x255a45, 0x4f5761);
-  // 5) 야간: 처마 밑 앞·뒤 조명 띠 + 기단 모서리 투광등 4기
+  // 5) 야간: 처마 밑 앞,뒤 조명 띠 + 기단 모서리 투광등 4기
   // 전면 조명 띠는 보행자 시점에서 현판을 가리지 않도록 현판 뒤에 둔다.
   for (const z of [-(hd - 0.2), o.colZ[2] + 0.25])
     box('glow', 0, cTop - 0.25, z, o.baseW - 1.0, 0.18, 0.18, 0xffd28a);

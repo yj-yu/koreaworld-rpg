@@ -2,7 +2,7 @@
 scripts/blender/gen_stream_props.py — Blender 4.0.2 Headless Seoul 5 Tributary Streams Waterfront Props (R18)
 SPDX-License-Identifier: ISC
 
-Generates 2 iconic Seoul urban tributary stream (청계천·중랑천·안양천·홍제천·양재천) GLB assets:
+Generates 2 iconic Seoul urban tributary stream (청계천,중랑천,안양천,홍제천,양재천) GLB assets:
   1. public/models/stream-stepping-stones.glb — Authentic Korean cut-granite stepping-stone crossing row
      (징검다리: 6 beveled granite blocks + 2 bank cobble anchors, -0.45 m submerged base skirt,
       subtle chamfer & waterline lichen shading, <=600 tris, <=45 KiB, 0 daytime & 0 night glow)

@@ -1,5 +1,5 @@
 // Overture Maps 건물 (관악구를 감싼 네모) → raw/overture/buildings.json
-// 실제 바닥 모양(OSM + Microsoft ML + Esri 등)과 있으면 높이·층수. 출처: Overture Maps Foundation (ODbL 등, 소스별)
+// 실제 바닥 모양(OSM + Microsoft ML + Esri 등)과 있으면 높이,층수. 출처: Overture Maps Foundation (ODbL 등, 소스별)
 import { DuckDBInstance } from '@duckdb/node-api';
 import fs from 'node:fs';
 const REL = process.argv[2] || '2026-11-18.0';

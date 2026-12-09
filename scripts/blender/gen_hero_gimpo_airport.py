@@ -2,7 +2,7 @@
 scripts/blender/gen_hero_gimpo_airport.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A34 Gimpo International Airport Terminal Concourse & ATC Control Tower
-(김포국제공항 국내선·국제선 청사 & 관제탑, Gangseo-gu Banghwa-dong, 37.559050, 126.803600)
+(김포국제공항 국내선,국제선 청사 & 관제탑, Gangseo-gu Banghwa-dong, 37.559050, 126.803600)
 Zero-JS GLB Hero Asset (`public/models/heroes/gimpo-airport.glb`) loaded via A25 GLTFLoader pipeline,
 paired with `farShapes["gimpo-airport"]` in `public/data/landmarks-meta.json` (`far: true`) for West Seoul skyline LOD.
 

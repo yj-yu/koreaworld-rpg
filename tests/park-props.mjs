@@ -1,5 +1,5 @@
 import { WORKER_TABLES } from '../src/worker-tables.js';
-// R05 공원 조경 소품 회귀 테스트 — 공원 내부 한정 · 산책로/차도/건물 침범 0건 · 지형 밀착 · 수간 회피 · Draw Call 3 · TOD · dispose
+// R05 공원 조경 소품 회귀 테스트 — 공원 내부 한정, 산책로/차도/건물 침범 0건, 지형 밀착, 수간 회피, Draw Call 3, TOD, dispose
 // 사용: node tests/park-props.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const propFootprint = (kind, p) => FOOT[kind].map(([u, v]) => [
 ]);
 const segsOf = roads => roads.filter(r => r.c <= 7).flatMap(r => r.pts.slice(1).map((b, i) => ({ w: r.w, ax: r.pts[i][0], az: r.pts[i][1], bx: b[0], bz: b[1] })));
 
-// 데이터: 6대 공원 외곽선(OSM) 존재 · 구별 고유
+// 데이터: 6대 공원 외곽선(OSM) 존재, 구별 고유
 assert.deepEqual(SEOUL_PARKS.map(p => p.id).sort(), ['boramae', 'childrens-grand', 'dream-forest', 'olympic', 'seoul-forest', 'yeouido']);
 for (const p of SEOUL_PARKS) {
   assert.match(p.osm, /^(way|relation)\/\d+$/);
@@ -86,7 +86,7 @@ const avoided = placeParkProps({ ...base, avoid });
 for (const a of avoid) for (const k of KINDS) for (const p of avoided[k]) {
   for (const [x, z] of propFootprint(k, p)) assert.ok(Math.hypot(x - a.x, z - a.z) >= a.r, `${k} hits avoided pole`);
 }
-console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].length}`).join(' · ')}, 공원 외부·산책로/차도 침범 0건, 지형 밀착·수간 회피 OK`);
+console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].length}`).join(', ')}, 공원 외부,산책로/차도 침범 0건, 지형 밀착,수간 회피 OK`);
 
 // 렌더 모듈: Draw Call 3, 인스턴스 타입 분기, 공원 밖 0개, TOD, dispose 1회
 {
@@ -141,7 +141,7 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
   assert.equal(released, 7, 'three meshes, three geometries and shared material released exactly once');
 }
 
-// 실데이터: 6대 공원 전체 Near 청크(OSM ODbL) 산책로·도로·건물 — 공원 외부·리본·건물 침범 0건
+// 실데이터: 6대 공원 전체 Near 청크(OSM ODbL) 산책로,도로,건물 — 공원 외부,리본,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const parks = localParks(SEOUL_PARKS, manifest.origin);
@@ -187,9 +187,9 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
       }
       totals[k]++;
     }
-    assert.equal(bad, 0, `${park.name}: 공원 외부/산책로·차도/건물 침범 ${bad}건`);
+    assert.equal(bad, 0, `${park.name}: 공원 외부/산책로,차도/건물 침범 ${bad}건`);
     for (const k of ['lamps', 'benches', 'pavilions']) assert.ok(got[k].length > 0, `${park.name}: ${k} 0개`);
     lines.push(`${park.name} ${got.pavilions.length}/${got.lamps.length}/${got.benches.length}/${got.signs.length}`);
   }
-  console.log(`[PASS] R05 park props real chunks (정자/공원등/벤치/안내판): ${lines.join(' · ')} — 합계 ${KINDS.map(k => `${k} ${totals[k]}`).join(' · ')}, 침범 0건`);
+  console.log(`[PASS] R05 park props real chunks (정자/공원등/벤치/안내판): ${lines.join(', ')} — 합계 ${KINDS.map(k => `${k} ${totals[k]}`).join(', ')}, 침범 0건`);
 }

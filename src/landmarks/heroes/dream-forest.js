@@ -27,7 +27,7 @@ export function buildDreamForestTower(A) {
   // 코어 기단부 출입 유리 로비 (남북 관통 홀)
   A.box('glass', 0, co.y0, 0, co.w + 1.6, 4.0, co.d - 1.2, 0, 0xc4d6e2, 1.4, 4.0);
   A.box('metal', 0, co.y0 + 4.0, 0, co.w + 2.0, 0.45, co.d - 0.8, 0, 0xdfe3e7);
-  // 3) 2단 캔틸레버 전망 매스 (슬래브 · 유리 커튼월 · 페시아 · 수직 멀리언 핀 · 야간 소핏 띠)
+  // 3) 2단 캔틸레버 전망 매스 (슬래브, 유리 커튼월, 페시아, 수직 멀리언 핀, 야간 소핏 띠)
   for (const dk of [o.deck1, o.deck2]) {
     const len = dk.z1 - dk.z0, cz = (dk.z0 + dk.z1) * 0.5, h = dk.y1 - dk.y0;
     A.box('accent', 0, dk.y0 - 0.8, cz, dk.w + 0.4, 0.8, len + 0.4, dk.ry, 0xeeeeea, 0, 0, true);
@@ -68,7 +68,7 @@ export function buildDreamForestTower(A) {
     const [tx, tz] = deckPt(o.deck2, s * 5.6, o.deck2.z0 - (o.deck2.z0 + o.deck2.z1) * 0.5 + 1.0);
     A.beam('metal', s * 5.4, o.deck1.y1, o.deck1.z0 + 0.6, tx, o.deck2.y0 - 0.8, tz, 0.22, 0xbfc5cc);
   }
-  // 6) 경사 엘리베이터 매스: 유리 샤프트(약 44°) + 모서리 프레임 · 링 리브 + 하부 레일 트러스 + 교각 3기 + 야간 측면 띠
+  // 6) 경사 엘리베이터 매스: 유리 샤프트(약 44°) + 모서리 프레임, 링 리브 + 하부 레일 트러스 + 교각 3기 + 야간 측면 띠
   const ey = z => dreamForestElevatorY(el, z);
   skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0, el.y1, el.w, el.d, 0xc3d8e6, 0.85, 2.2, false);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -88,12 +88,12 @@ export function buildDreamForestTower(A) {
     A.box('accent', el.x, -2.0, pz, 0.9, top + 2.0, 0.9, 0, 0xbebbb4);
     A.box('metal', el.x, top, pz, el.w + 0.6, 0.45, 1.2, 0, 0xaab2bb);
   }
-  // 경사 승강 캐빈 (샤프트 상단 1/3 지점 · 난색 실내광)
+  // 경사 승강 캐빈 (샤프트 상단 1/3 지점, 난색 실내광)
   {
     const z = el.z0 + (el.z1 - el.z0) * 0.62, y = ey(z);
     skewBox(A, 'glow', el.x, z - 1.1, el.x, z + 1.1, y - 0.2, y + 2.0, el.w - 0.7, 1.6, 0xffe6bf);
   }
-  // 하부 승강장 (화강석 패드 + 유리 박스 + 캐노피) · 상부 연결 브리지(하층 카페 레벨)
+  // 하부 승강장 (화강석 패드 + 유리 박스 + 캐노피), 상부 연결 브리지(하층 카페 레벨)
   {
     const cz = (lb.z0 + lb.z1) * 0.5, d = lb.z1 - lb.z0;
     A.box('stone', lb.x, lb.skirt, cz, lb.w + 3.0, el.y0 - lb.skirt, d + 3.0, 0, 0xbdbab3);

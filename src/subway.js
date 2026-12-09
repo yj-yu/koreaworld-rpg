@@ -1,5 +1,5 @@
 // 서울 도시철도 1~9호선 + 신분당선 50개 주요역 네트워크 & S-Map 지하 승강장 Cutaway 투시 (T18 + T24)
-// 극한 최적화: 지상 출구 캐노피·노선 폴대 전체 단 2 Draw Calls (InstancedMesh) + 지하 투시 승강장 3 Draw Calls (비활성 시 0)
+// 극한 최적화: 지상 출구 캐노피,노선 폴대 전체 단 2 Draw Calls (InstancedMesh) + 지하 투시 승강장 3 Draw Calls (비활성 시 0)
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_ORIGIN } from './districts.js';
@@ -15,7 +15,7 @@ if (!import.meta.env?.PROD) await loadSubwayMeta();
 
 const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, PI } = Math;
 
-// [JS-DIET-3] 노선 메타·다이어그램 연결 순서는 public/data/subway-stations.json {stations, lines, routes}로 이전 — createSubwaySystem()이 주입
+// [JS-DIET-3] 노선 메타,다이어그램 연결 순서는 public/data/subway-stations.json {stations, lines, routes}로 이전 — createSubwaySystem()이 주입
 export let SEOUL_METRO_LINES = {};
 let LINE_ROUTES = {};
 
@@ -127,7 +127,7 @@ export function createSubwaySystem({
     primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || '#00A84D',
   }));
 
-  // 1) 지상 출구 건축 PBR 캐노피·유리·노선 폴대·원형 배지 InstancedMesh (50개 역 합산 단 4 Draw Calls)
+  // 1) 지상 출구 건축 PBR 캐노피,유리,노선 폴대,원형 배지 InstancedMesh (50개 역 합산 단 4 Draw Calls)
   const uNight = { value: 0 }, SH = META.sh;
   const wireMat = (mat, vP, fP, key, extraU) => {
     mat.onBeforeCompile = s => {
@@ -513,7 +513,7 @@ export function createSubwaySystem({
       if (best && bestD2 < 2025 && !modalOpen) {
         if (promptStation !== best) {
           promptStation = best;
-          promptEl.textContent = fmt(META.prompt, { n: best.name, ls: best.lines.map(lineLabel).join('·') });
+          promptEl.textContent = fmt(META.prompt, { n: best.name, ls: best.lines.map(lineLabel).join(', ') });
         }
         if (!promptShown) { promptShown = true; promptEl.style.display = 'block'; }
       } else if (promptShown) {

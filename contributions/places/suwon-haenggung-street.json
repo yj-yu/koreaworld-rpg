@@ -1,7 +1,7 @@
 {
   "type": "place",
   "id": "suwon-haenggung-street",
-  "name": "수원 화성행궁·행리단길",
+  "name": "수원 화성행궁,행리단길",
   "region": "경기 수원시 팔달구 남창동",
   "category": "local",
   "lat": 37.28258,
@@ -16,7 +16,7 @@
     "style": "brick",
     "detail": ["crown", "band"]
   },
-  "description": "수원화성 성곽과 화성행궁 골목을 따라 이어지는 로컬 공방·카페 거리",
+  "description": "수원화성 성곽과 화성행궁 골목을 따라 이어지는 로컬 공방,카페 거리",
   "contributor": "yj-yu",
   "license": "CC0-1.0"
 }

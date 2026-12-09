@@ -6,7 +6,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 
 ## 0. Post-Push-25 Final Verification (`a2764bd5` + `feat/search-ux-and-r16-final`) — **R16 COMPLETE**
 
-**Global Runtime Health:** `consoleErrors = 0` · `pageErrors = 0` · `shaderErrors = 0` · **GPU `dispose()` Leak Check:** **`0` leaked geometries (`175 → 175`) / `0` leaked textures (`45 → 45`)** across 2-pass Gwanghwamun ↔ Gangnam roam/revisit + full 3-TOD (`noon/sunset/night`) + rain/snow weather PBR cycles (and `≤ 0` on NPC `dispose()` + re-init: `175 → 166` geom, `45 → 44` tex).
+**Global Runtime Health:** `consoleErrors = 0`, `pageErrors = 0`, `shaderErrors = 0`, **GPU `dispose()` Leak Check:** **`0` leaked geometries (`175 → 175`) / `0` leaked textures (`45 → 45`)** across 2-pass Gwanghwamun ↔ Gangnam roam/revisit + full 3-TOD (`noon/sunset/night`) + rain/snow weather PBR cycles (and `≤ 0` on NPC `dispose()` + re-init: `175 → 166` geom, `45 → 44` tex).
 
 ### 0.1 Post-Push-25 Visual & UX Regression Scorecard (5 Captures)
 
@@ -47,7 +47,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 | **Deploy Seoul World RPG to GitHub Pages** | `48216549633` | `cf0f9bff` (Push 20) | **PASS** (`47s`) | Deployed cleanly to GitHub Pages. |
 | **Quality Gate CI** | `48216549575` | `cf0f9bff` (Push 20) | **IN PROGRESS** (`28m+`, `verify` job `148005745613`) | All static gates **PASS** (`codec & manifest`, `audit-conflicts` 0 conflicts, `vite build`, `boot/gzip budget`). Currently executing `Run browser performance & Zero-Hitch gate` (`npm run perf`) under 2-vCPU SwiftShader. |
 | Quality Gate CI (preceding) | `48210933981` | `cf0f9bff~3` (NPC update) | **FAIL** (`20m07s`) | `AssertionError: Chunk geometry leak: 176 -> 177` at `tests/perf-budget.mjs:1116` (`+1` undisposed geometry across chunk roam/return; static budget + mobile 104 DC + lazy heroes 17/29 passed). |
-| Quality Gate CI (preceding) | `48209068694` | BLDG-B91·B92 | **FAIL** (`41m08s`) | `AssertionError: SENTINEL-08b 500km/h 3-pass flight commit cost exceeded 1.8 ms` at `tests/perf-budget.mjs:1144` (pass 2 `maxCommitCpuMs=2.7 ms`, pass 3 `maxCommitCpuMs=5.5 ms`; single `taskCpuMs=842.99 ms` CI host CPU stall). |
+| Quality Gate CI (preceding) | `48209068694` | BLDG-B91,B92 | **FAIL** (`41m08s`) | `AssertionError: SENTINEL-08b 500km/h 3-pass flight commit cost exceeded 1.8 ms` at `tests/perf-budget.mjs:1144` (pass 2 `maxCommitCpuMs=2.7 ms`, pass 3 `maxCommitCpuMs=5.5 ms`; single `taskCpuMs=842.99 ms` CI host CPU stall). |
 | Quality Gate CI (preceding) | `48205446767` | NPC colloquials | **FAIL** (`33m11s`) | Same `SENTINEL-08b` flight commit gate (`tests/perf-budget.mjs:1144`: pass 1 `2.0 ms`, pass 2 `5.19 ms`, pass 3 `3.01 ms`). |
 
 **Local pre-push checks in this worktree (`feat/r16-audit-and-props`):**
@@ -58,9 +58,9 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 
 ---
 
-## 2. R16 Headless Chromium Visual & Metric Scorecard (5 Seoul Districts · 10 Captures)
+## 2. R16 Headless Chromium Visual & Metric Scorecard (5 Seoul Districts, 10 Captures)
 
-**Global Runtime Health:** `consoleErrors = 0` · `pageErrors = 0` · `shaderErrors = 0` across all captures. All Draw Calls stay cleanly under the `< 220` desktop budget (`111–150` DC).
+**Global Runtime Health:** `consoleErrors = 0`, `pageErrors = 0`, `shaderErrors = 0` across all captures. All Draw Calls stay cleanly under the `< 220` desktop budget (`111–150` DC).
 
 | Capture | District / Feature | TOD / Weather | DC (<220) | Triangles | Mean Lum / Pure Black | `playerGroundDelta` / NPC `groundDelta` | Score | Visual & Metric Summary |
 |---|---|---|---:|---:|---:|---:|---:|---|

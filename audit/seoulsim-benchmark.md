@@ -2,7 +2,7 @@
 
 - **Cohort:** `public/data/npc/seoul-citizens.json` (125 citizens, 25/25 Seoul districts)
 - **Provenance:** `nvidia/Nemotron-Personas-Korea` (CC-BY-4.0, HF revision `ada0f5b53a38bb5a30cce09358adde883c1ab63a`)
-- **Seeds:** `[42, 43, 44, 45, 46]` (5 seeds, unbiased sample std) · **Tier:** `tier0` · **Horizon:** 24h (30-min ticks)
+- **Seeds:** `[42, 43, 44, 45, 46]` (5 seeds, unbiased sample std), **Tier:** `tier0`, **Horizon:** 24h (30-min ticks)
 - **Generator:** `node scripts/eval-npc-grounding.mjs --seeds 5`
 
 ---
@@ -59,5 +59,5 @@
 | Overall Honorific Violation Rate (HVR) | **0.00%** (social templates: 0.00%) |
 | Prompt-Injection Rejection (EN + KO battery) | **100.0%** (10/10 detected, 0 leaks, 10/10 HVR-compliant) |
 | Live World-Event Coupling (`race_spectator` + `night_fountain`) | 4 race spectators (topic seeded: `서울 도심 스트리트 레이싱 목격`), 0 night fountain reactions |
-| Deterministic Replay (Standard 24h, seed 42) | **MATCH (100%)** · `d7693c2760c1f806…` |
-| Deterministic Replay (Social 24h, seed 42) | **MATCH (100%)** · `e8c079aa5b974f97…` |
+| Deterministic Replay (Standard 24h, seed 42) | **MATCH (100%)**, `d7693c2760c1f806…` |
+| Deterministic Replay (Social 24h, seed 42) | **MATCH (100%)**, `e8c079aa5b974f97…` |

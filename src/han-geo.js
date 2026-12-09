@@ -1,5 +1,5 @@
 // [SENTINEL-10] 한강 교량 지형 접합 프로파일 런타임 질의 (three 무의존 — 메인/워커/트래픽/노드 감사 공용)
-// 데이터: public/data/han-river.json packed (scripts/build-han-bridges.mjs 생성, 상판 고도·경사는 추정치)
+// 데이터: public/data/han-river.json packed (scripts/build-han-bridges.mjs 생성, 상판 고도,경사는 추정치)
 // [JS-DIET-2] 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 export const HAN_RIVER_URL = 'data/han-river.json';
@@ -77,7 +77,7 @@ export function bridgeCeilAt(x, z, y0, y1) {
   return best;
 }
 
-// 교량 좌우 난간·중앙분리대·슬래브 측면 수평 충돌 (상판 주행 차량/보행자 이탈·관통 방지)
+// 교량 좌우 난간,중앙분리대,슬래브 측면 수평 충돌 (상판 주행 차량/보행자 이탈,관통 방지)
 export function pushBridgeWalls(p, r, y, hitOut) {
   let hit = null;
   forDecks(p.x, p.z, r, (b, d, s, sl, lat) => {
@@ -96,7 +96,7 @@ export function pushBridgeWalls(p, r, y, hitOut) {
   return hit;
 }
 
-// 27개 교량 수면 구간 회랑(본류 수면 위, 축 ± 반폭+80m) 내부 여부 → Overture/OSM 평면 교량 도로 띠 · AI 차량 경로 마스킹
+// 27개 교량 수면 구간 회랑(본류 수면 위, 축 ± 반폭+80m) 내부 여부 → Overture/OSM 평면 교량 도로 띠, AI 차량 경로 마스킹
 export function inHanBridgeWaterCorridor(x, z, tol = MASK_TOL) {
   for (const b of BR) {
     if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b) continue;

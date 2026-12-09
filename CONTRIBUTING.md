@@ -1,6 +1,6 @@
 # Contributing to Seoul & Korea 3D Open-World RPG (`CONTRIBUTING.md`)
 
-**서울 25개 자치구 초정밀 3D 월드**에서 출발해 **수도권과 대한민국 전국 17개 시·도**로 실시간 스트리밍되는 오픈소스 3D 디지털 트윈·오픈월드 RPG에 오신 것을 환영합니다!
+**서울 25개 자치구 초정밀 3D 월드**에서 출발해 **수도권과 대한민국 전국 17개 시도**로 실시간 스트리밍되는 오픈소스 3D 디지털 트윈,오픈월드 RPG에 오신 것을 환영합니다!
 코드를 전혀 모르는 동네 주민부터 3D 모델러(Blender), 프론트엔드/WebGL 엔지니어, AI 시뮬레이션 연구자까지 누구나 참여할 수 있도록 설계되어 있습니다.
 
 ---
@@ -20,19 +20,19 @@ npm run dev          # http://localhost:5199 에서 즉시 실행
 
 ## 🤝 참여하는 4가지 방법 (4 Contribution Tracks)
 
-### Track 1. 코드 없이 30초 만에 동네 건물색 · 간판 · 명소 제보 (비개발자 환영!)
-1. 게임 실행 후 상단 바의 **`🤝 오픈소스 (O)`** 버튼을 누릅니다 (또는 네이버·카카오·구글 지도 링크로 원하는 동네에 순간이동합니다).
-2. **`📍 지금 위치 제보 · 기여 JSON 만들기`** 탭에서 건물 실제 외벽 색상(예: 서울대입구 에그옐로우 `#f2c22e`, 대전 성심당 `#b86b43`), 3D 간판 문구, 마감 스타일(`panel`·`brick`·`stone`·`glass`)을 고릅니다.
+### Track 1. 코드 없이 30초 만에 동네 건물색, 간판, 명소 제보 (비개발자 환영!)
+1. 게임 실행 후 상단 바의 **`🤝 오픈소스 (O)`** 버튼을 누릅니다 (또는 네이버,카카오,구글 지도 링크로 원하는 동네에 순간이동합니다).
+2. **`📍 지금 위치 제보, 기여 JSON 만들기`** 탭에서 건물 실제 외벽 색상(예: 서울대입구 에그옐로우 `#f2c22e`, 대전 성심당 `#b86b43`), 3D 간판 문구, 마감 스타일(`panel`,`brick`,`stone`,`glass`)을 고릅니다.
 3. **`🚀 코드 없이 GitHub 이슈로 30초 제보`** 버튼을 누르면 좌표와 검증된 JSON이 자동 입력된 GitHub 이슈 페이지가 열립니다. 등록만 누르면 끝!
 
 ### Track 2. JSON 파일 하나로 충돌 없는 PR 보내기 (`contributions/`)
-여러 사람이 동시에 기여해도 Git 충돌(Merge Conflict)이 나지 않도록 **1 PR = 1 JSON 파일** 구조를 사용합니다. **JS 번들 용량이 `0 B` 증가**하므로 수만 건의 명소·건물색도 부담 없이 추가할 수 있습니다.
+여러 사람이 동시에 기여해도 Git 충돌(Merge Conflict)이 나지 않도록 **1 PR = 1 JSON 파일** 구조를 사용합니다. **JS 번들 용량이 `0 B` 증가**하므로 수만 건의 명소,건물색도 부담 없이 추가할 수 있습니다.
 
-- `contributions/places/<id>.json` — 동네 명소·로컬 거리·역세권 거점 (검색 `/`, 큰 지도 `M`, 3D 간판, 건물 색상 동시 반영 + `@기여자` 크레딧 표시)
-- `contributions/buildings/<id>.json` — 전국 실제 건물 외벽/지붕/포인트 색상 및 마감재·옥상 크라운/루버 디테일
+- `contributions/places/<id>.json` — 동네 명소,로컬 거리,역세권 거점 (검색 `/`, 큰 지도 `M`, 3D 간판, 건물 색상 동시 반영 + `@기여자` 크레딧 표시)
+- `contributions/buildings/<id>.json` — 전국 실제 건물 외벽/지붕/포인트 색상 및 마감재,옥상 크라운/루버 디테일
 
 ```bash
-# 네이버·카카오·구글 지도 URL로 스캐폴딩 (서울 25구 및 전국 시·군·구 자동 감지!)
+# 네이버,카카오,구글 지도 URL로 스캐폴딩 (서울 25구 및 전국 시군구 자동 감지!)
 npm run contrib:new -- \
   --type place \
   --id daegu-kimkwangseok-gil \
@@ -48,31 +48,31 @@ npm run contrib:build
 npm run contrib:check
 ```
 
-### Track 3. 전국 대학교 캠퍼스 · 특화 거리 · 블렌더 3D GLB 구역 (`zones`)
+### Track 3. 전국 대학교 캠퍼스, 특화 거리, 블렌더 3D GLB 구역 (`zones`)
 `src/zones.js` 근접 스트리밍 로더를 통해 서울 4대 캠퍼스(`snu`, `seoultech`, `uos`, `knsu`)뿐 아니라 **전국 대학교(KAIST, 부산대, 전남대, 경북대, 포스텍, 연세대, 고려대 등)**나 지역 특화 구역을 추가할 수 있습니다.
 
 1. **절차적 캠퍼스 JSON 방식**: `public/zones/<id>.json` + `contributions/zones/<id>.json` 등록
 2. **커스텀 3D 모델(`.glb`) 방식**:
    - `public/zones/<id>/<model>.glb` 배치 후 `contributions/zones/<id>.json`에 `origin: [경도, 위도]`, `files: ["<model>.glb"]`, `license: "CC0-1.0"` 또는 `"CC-BY-4.0"` 명시
-   - **GLB 예산 규칙**: 파일당 **`1.5 MB` 이하**, 텍스처 해상도 `1024×1024` 이하, 직접 제작했거나 `CC0-1.0` / `CC-BY-4.0` 호환 라이선스인 에셋만 허용 (상용 스토어·저작권 불명 모델 금지)
+   - **GLB 예산 규칙**: 파일당 **`1.5 MB` 이하**, 텍스처 해상도 `1024×1024` 이하, 직접 제작했거나 `CC0-1.0` / `CC-BY-4.0` 호환 라이선스인 에셋만 허용 (상용 스토어,저작권 불명 모델 금지)
 
-### Track 4. 코어 WebGL 엔진 · 지역 히어로 랜드마크 · AI 시민 시뮬레이션 코드 기여
+### Track 4. 코어 WebGL 엔진, 지역 히어로 랜드마크, AI 시민 시뮬레이션 코드 기여
 - **지역 히어로 랜드마크 (`src/landmarks/heroes/<id>.js`)**:
   - 랜드마크마다 독립 지연 로드(Lazy Chunk)로 분리되며 단일 청크 gzip **`< 6.0 KB`** 예산을 지킵니다.
   - 7종 공유 PBR 재질 버킷(`stone`, `glass`, `metal`, `heritage`, `accent`, `glow`, `dark`)을 사용해 추가 텍스처/드로우콜 없이 조형합니다.
 - **전국 스트리밍 & 도로/지형 (`src/korea-stream.js`, `src/streamer.js`, `src/chunk-worker.js`)**:
   - 모든 주행 가능 도로와 인도는 **100% 고체 충돌체(`det === 1..2`)**여야 하며, 서울↔수도권 경계 단차는 `0.0m`를 유지합니다.
 - **AI 시민 & 한국어 사회 시뮬레이션 (`src/npc/`)**:
-  - 시민은 반드시 **인도 생태계(`evaluateSidewalkHabitat`)** 위에만 스폰되어야 하며(산 중턱·자동차 전용도로·교량 위 억지 소환 금지), 한국어 경어법 위반율 **`HVR = 0.0%`**(`node tests/npc-sim.mjs`)를 통과해야 합니다.
+  - 시민은 반드시 **인도 생태계(`evaluateSidewalkHabitat`)** 위에만 스폰되어야 하며(산 중턱,자동차 전용도로,교량 위 억지 소환 금지), 한국어 경어법 위반율 **`HVR = 0.0%`**(`node tests/npc-sim.mjs`)를 통과해야 합니다.
 
 ---
 
-## 🛡️ 필수 성능 · 품질 가드레일 (CI 자동 검증)
+## 🛡️ 필수 성능, 품질 가드레일 (CI 자동 검증)
 
 모든 Pull Request는 GitHub Actions에서 아래 기준을 자동 검사합니다. PR 제출 전 로컬에서 꼭 실행해 보세요!
 
 ```bash
-npm run contrib:check            # 기여 JSON 스키마·대한민국 좌표·개인정보/안전성·동기화 검증
+npm run contrib:check            # 기여 JSON 스키마,대한민국 좌표,개인정보/안전성,동기화 검증
 node tests/community-oss.mjs     # 오픈소스 기여 파이프라인 & 거버넌스 단위 테스트
 node tests/data-contracts.mjs    # public/data/*.json 런타임 계약 & 바이너리 청크 무결성 검증
 node tests/korea-stream.mjs      # 서울↔경기 DEM 무봉합(0.0m) 및 전국 실시간 청크 합성 검증
@@ -86,7 +86,7 @@ npm run perf:quick               # 프로덕션 빌드 & 번들 예산 검증
 | `Boot Core JS` 합계 (gzip) | `< 300 KB` | 모바일/저사양 초기 로딩 보장 |
 | `chunk-worker.js` (gzip) | `< 15.5 KB` | 워커에 `Three.js` 유입 원천 차단 |
 | `Total JS` 전체 합계 (gzip) | `< 400 KB` | 트리셰이킹 회귀 방지 (데이터는 `public/data/*.json`으로 분리) |
-| 메모리 해제 (`dispose()`) | 누수 `0` | 청크·존 진입/이탈 시 Geometry/Material/Texture 완전 해제 |
+| 메모리 해제 (`dispose()`) | 누수 `0` | 청크,존 진입/이탈 시 Geometry/Material/Texture 완전 해제 |
 
 ---
 

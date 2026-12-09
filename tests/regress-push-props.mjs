@@ -38,7 +38,7 @@ let props, pending;
 try {
   console.warn = (...args) => warnings.push(args);
   globalThis.fetch = async path => {
-    // [BLDG-C103] 공원 벤치(15)·한강공원 난간·파고라·매점(28~30)은 빌드 단계 배치(scripts/bake-bike-parks.mjs) — 옛 데이터 목(seoul-parks·hanriver-parks)과 같은 자리를 bake 행으로
+    // [BLDG-C103] 공원 벤치(15),한강공원 난간,파고라,매점(28~30)은 빌드 단계 배치(scripts/bake-bike-parks.mjs) — 옛 데이터 목(seoul-parks,hanriver-parks)과 같은 자리를 bake 행으로
     // [BLDG-C103] 깨진 JSON 격리(경고 1건) 경로: 옛 ddareungi-parks.json 로드가 런타임에서 빠져, 런타임이 계속 받는 subway-stations.json으로 같은 실패를 줌
     if (path === 'data/subway-stations.json') return new Response('{ invalid JSON');
     // [BLDG-A51] 런타임은 bake 행을 1km 타일로 받음: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_{tx}_{tz}.json — 같은 행을 타일로 나눠 줌

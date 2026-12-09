@@ -1,7 +1,7 @@
 """
 scripts/blender/gen_hero_jongmyo.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
-A28 Jongmyo Shrine Jeongjeon (종묘 정전, UNESCO World Heritage · National Treasure No. 227,
+A28 Jongmyo Shrine Jeongjeon (종묘 정전, UNESCO World Heritage, National Treasure No. 227,
 Jongno-gu Hunjeong-dong, 37.574938, 126.993979)
 Zero-JS GLB Hero Asset (`public/models/heroes/jongmyo.glb`) loaded via A25 GLTFLoader pipeline.
 
@@ -18,7 +18,7 @@ local +Z facing SSW across the vast granite woldae; matches OSM footprints c_2_-
       warm upper lattice transoms (교창), brick-and-granite fire-barrier end walls (화방벽), restrained solemn
       moro-dancheong (모로단청) timber frieze & brackets, and the iconic unbroken 101m single horizontal sweeping
       charcoal giwa gable roof (맞배지붕) with bargeboards (풍판), white-lime main ridge (용마루) & sukiwa ribs.
-  - Flanking East & West Courtyard Pavilions (동월랑 · 서월랑, lz=+3.0..+19.2):
+  - Flanking East & West Courtyard Pavilions (동월랑, 서월랑, lz=+3.0..+19.2):
       Lower-eave colonnaded ceremonial wings framing the upper woldae at both ends of the main shrine.
   - Restrained Golden Night Lighting (Night_Emissive):
       Soft warm linear uplighting under the 98m main eaves, flanking pavilion eaves, woldae retaining ledges,
@@ -468,7 +468,7 @@ def build_main_shrine(stone, timber, roof, em):
 
 
 def build_flanking_pavilions(stone, timber, roof, em):
-    """동월랑 · 서월랑 (East & West Flanking Courtyard Wings, OSM #351 & #353, lz=+3.2..+19.2)."""
+    """동월랑, 서월랑 (East & West Flanking Courtyard Wings, OSM #351 & #353, lz=+3.2..+19.2)."""
     y_up = 1.40
     y_plinth = y_up + 0.40
     y_eave = y_plinth + 3.45
