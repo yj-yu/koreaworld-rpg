@@ -35,7 +35,8 @@ VISIBILITY_TAB = (0.78, 0.74, 0.57)
 GASKET = (0.105, 0.11, 0.115)
 
 
-def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=1.0):
+def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
+            top_scale=1.0, bevel_segments=1):
     part = make_box(*size, center)
     if top_scale != 1.0:
         for vertex in part.verts:
@@ -48,7 +49,7 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=
     if bevel:
         edges = [edge for edge in part.edges
                  if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
-        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect='EDGES')
+        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=bevel_segments, affect='EDGES')
     add_part(mesh, colors, part, color)
 
 
@@ -178,8 +179,11 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False):
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
         # A lighter powder coat makes the handrail readable in dim light.
+        # Roll the exposed longitudinal corners on the standalone variant.
+        # Keep the rail envelope and its fit inside the existing sleeves.
         add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
-                HANDRAIL, 0.006, axis=0)
+                HANDRAIL, 0.012 if sloped_post_caps else 0.006, axis=0,
+                bevel_segments=3 if sloped_post_caps else 1)
         add_lower_rail(mesh, colors, span - 0.012, bay_center, shade_groove=sloped_post_caps)
 
         # Ease the exposed sleeve corners along the rail axis. Keep the
