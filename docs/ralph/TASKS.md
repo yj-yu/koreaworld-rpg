@@ -155,5 +155,7 @@
 - [x] (2026-12-09 22:16 herdr-lead a06-claude, feat/arch-cov) **[ARCH-COV]** 아키타입 커버리지 약 60% → 66% 이상: 미커버 상위 건물군(높이,용도,평면) 집계, 상위 3~5개 군 아키타입 모델,변형 추가, arch-inst,카탈로그 재생성(겹침 0, filter-compound-kinds --check). → 69.55%(457690동): 미커버 67%가 원본이 이미 걸친 도로 포장 때문에 빠져 도로 규칙을 "원본 밖 새 침범만 제외"로 바꾸고(새 모델 불필요), 군집 중심 고정으로 재생성해도 ID 1~38 유지. `scripts/arch-coverage-report.mjs` 추가.
 
 - [~] (2026-12-09 12:12 +09:00 herdr-lead Codex, feat/js-diet-7) **[JS-DIET-7]** 런타임 총 JS gzip 감축.
+- [~] (2026-12-09 22:18 +09:00 herdr-lead s13, feat/js-diet-8) **[JS-DIET-8]** 동작과 화면을 유지하며 런타임 총 JS gzip 6 KB 이상 감축.
+
 
 - [x] (2026-12-09 22:16 +09:00 herdr-lead Codex, fix/qa-6) **[QA-6]** 운동장 manifest와 에셋 감사 안정화.
