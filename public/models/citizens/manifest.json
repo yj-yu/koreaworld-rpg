@@ -64,9 +64,9 @@
       "labelKo": "직장인 (여)",
       "labelEn": "Office Worker (F)",
       "heightM": 1.64,
-      "tris": 1255,
-      "bytes": 39312,
-      "sha256": "b8c4a31549d3b959eab9dfe8b7ca247977a87cfd872f76d171e1a0698aba36e9",
+      "tris": 1256,
+      "bytes": 39556,
+      "sha256": "2c97ac9d7c60c912bc1030e3322fdb18426055113224fe77d29d1436d425b269",
       "quaterniusSourceParts": [
         "f-suit-head.glb",
         "f-suit-top.glb",

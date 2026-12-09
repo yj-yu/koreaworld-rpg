@@ -183,32 +183,41 @@ export function createNpcManager(
   const interactNearest = () => (!ride && nearest?.hl && st?.inCar) ? !!setNav(nearest) : openDrawer(nearest?.npc?.uuid);
 
   function resolveSpot(n, ax, az, ways, segs, pl, lead, maxD = 68) {
-    const h = hashString(n.uuid), clr = (x, z, p) => coll.roofAt(x, z, 1 / 0) <= -1e8 && coverAt(x, z) !== 3 && segs.every(s => segD(x, z, s) - s.w * 0.5 >= p);
+    const h = hashString(n.uuid), free = (x, z, p) => segs.every(s => segD(x, z, s) - s.w * 0.5 >= (p && (s.w >= 12 || s.c < 2) ? max(p, 0.9) : p));
+    const clr = (x, z, p) => coll.roofAt(x, z, 1 / 0) <= -1e8 && coverAt(x, z) !== 3 && free(x, z, p);
     const ok = (x, z, p, g) => pl.every(q => hy(q[0] - x, q[1] - z) >= g) && clr(x, z, p);
     if (lead) for (const o of [1.25, -1.25, 1.9]) {
       const ox = cos(lead.yaw) * o, oz = -sin(lead.yaw) * o, pts = lead.pts.map((v, i) => v + (i & 1 ? oz : ox));
       if (ok(lead.x + ox, lead.z + oz, 0.38, 1.05) && pts.every((v, i) => i & 1 || clr(v, pts[i + 1], 0.38))) return { pts, sw: lead.sw, yaw: lead.yaw, x: lead.x + ox, z: lead.z + oz, vi: lead.vi, d: lead.d };
     }
-    const sd = h & 1 || -1, t0 = (h % 80 + 10) / 100;
+    const sd = h & 1 || -1, t0 = (h % 80 + 10) / 100, ln = ((h % 3) - 1) * 0.4;
     let best, bd = maxD;
-    for (const w of ways) if (w.c <= 4 && !w.bridge && w.pts?.length > 1) {
-      const P = w.pts, off = w.w * 0.5 + (w.c < 2 ? 1.55 : w.c < 4 ? 1.3 : 0.92);
+    for (const w of ways) if (w.c > 0 && w.c <= 4 && !w.bridge && w.pts?.length > 1) {
+      const P = w.pts, off = w.w * 0.5 + (w.c < 2 ? 1.8 + ln : w.c < 4 ? 1.45 + ln * 0.7 : 1.05 + ln * 0.4);
       for (let i = 0; i + 1 < P.length; i++) {
         const [x0, z0] = P[i], [x1, z1] = P[i + 1], dx = x1 - x0, dz = z1 - z0, L = hy(dx, dz), dm = hy((x0 + x1) * 0.5 - ax, (z0 + z1) * 0.5 - az);
         if (L < 12 || dm >= bd) continue;
-        const ux = dx / L, uz = dz / L, sb = min(6, L * 0.2);
+        const ux = dx / L, uz = dz / L, sb = min(6, L * 0.2), stp = max(4, ~~((L - sb * 2) / 6) + 1);
         for (const g of [sd, -sd]) {
-          const nx = uz * g * off, nz = -ux * g * off, pts = [];
-          for (const t of [sb, L * 0.4, L * 0.7, L - sb]) { const vx = x0 + ux * t + nx, vz = z0 + uz * t + nz; if (clr(vx, vz, 0.35)) pts.push(vx, vz); }
+          const nx = uz * g, nz = -ux * g;
+          let run = [], bestR = [];
+          for (let k = 0; k <= stp; k++) {
+            const t = sb + (L - sb * 2) * k / stp, vx = x0 + ux * t + nx * off, vz = z0 + uz * t + nz * off;
+            if (clr(vx, vz, 0.35) && (w.w < 12 || free(vx + nx * 2, vz + nz * 2, 0))) run.push(vx, vz);
+            else { if (run.length > bestR.length) bestR = run; run = []; }
+          }
+          if (run.length > bestR.length) bestR = run;
+          if (bestR.length < 4) continue;
+          const pts = [bestR[0], bestR[1], bestR[bestR.length - 2], bestR[bestR.length - 1]];
           const sx = pts[0] + (pts[2] - pts[0]) * t0, sz = pts[1] + (pts[3] - pts[1]) * t0;
-          if (pts.length > 3 && ok(sx, sz, 0.35, 1.8)) { bd = dm; best = { pts, sw: ui.sw[w.c] || 0.23, yaw: atan2(pts[2] - pts[0], pts[3] - pts[1]), x: sx, z: sz }; break; }
+          if (ok(sx, sz, 0.35, 1.8)) { bd = dm; best = { pts, sw: ui.sw[w.c] || 0.23, yaw: atan2(pts[2] - pts[0], pts[3] - pts[1]), x: sx, z: sz }; break; }
         }
       }
     }
     if (best) return best;
     for (let k = 0; k < 10; k++) {
       const a = (h % 360) * 0.0175 + k * 0.9, r = k ? 4 + k * 2 : 0, x = ax + cos(a) * r, z = az + sin(a) * r;
-      if (ok(x, z, 0.8, 1.8)) return { pts: [x, z], sw: 0, yaw: a };
+      if (ok(x, z, 1.4, 1.8)) return { pts: [x, z], sw: 0, yaw: a };
     }
   }
 
@@ -216,8 +225,8 @@ export function createNpcManager(
     if (!guC.length) return citizens;
     const near = guC.map(g => [g.gu, hy(g.x - px, g.z - pz)]).sort((a, b) => a[1] - b[1]);
     curGu = gu || near[0][0];
-    const pool = [...(guMap.get(curGu) || []), ...(near[0][0] !== curGu ? guMap.get(near[0][0]) || [] : []), ...(near[1] ? guMap.get(near[1][0]) || [] : []), ...(near[2] ? guMap.get(near[2][0]) || [] : [])];
-    return pool.length >= 8 ? [...new Set(pool)] : citizens;
+    const pool = [...new Set([curGu, ...near.slice(0, 3).map(x => x[0])].flatMap(g => guMap.get(g) || []))];
+    return pool.length >= 8 ? pool : citizens;
   }
 
   function refreshActive(px, pz, tod, wMode) {
@@ -227,27 +236,27 @@ export function createNpcManager(
     const pool = pickLocalPool(px, pz, gu);
     const res = sInfo = selectSpawnRoster(pool, mkO(27, [h, wKey, 'auto', curGu, social.activeTopic, cLat, cLon, CORE_VIS, 1, 2026]));
     const next = [], placed = [], leads = new Map(), byId = new Map();
+    const mkA = (arch, hs0, sp, ex) => {
+      const slot = slots.get(arch), hs = 0.96 + (hs0 % 8) * 0.01, pal = ui.pl[hs0 % ui.pl.length], d = sp.d ?? (hs0 & 2 ? 1 : -1);
+      const x = sp.x ?? sp.pts[0], z = sp.z ?? sp.pts[1]; placed.push([x, z]);
+      return Object.assign({ arch, hs0, vi: sp.vi ?? +(sp.pts.length > 2 && d > 0), d, hM: (slot?.h || 1.68) * hs, x, z, p: (hs0 % 1000) / 1000, hs, c: pal[(hs0 >>> 3) % pal.length] }, sp, ex);
+    };
     if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
     for (const r of res.roster) {
       if (next.length >= CORE_VIS) break;
       const { npc, target } = r; if (byId.has(npc.uuid)) continue;
       const prev = prevM.get(npc.uuid);
       let ag;
-      if (prev && hy(prev.x - px, prev.z - pz) <= 88 && (prev.sw || !ways.length) && prev.regime === r.regime) {
+      if (prev && ways.length === hadSegs && hy(prev.x - px, prev.z - pz) <= 88 && (prev.sw || !ways.length) && prev.regime === r.regime) {
         prev.spawnTag = r.spawnTag; prev.weight = r.weight; prev.target = target; ag = prev; placed.push([ag.x, ag.z]);
       } else {
         const hs0 = hashString(npc.uuid), lead = (npc.guardianUuid && byId.get(npc.guardianUuid)) || (r.clusterId && leads.get(r.clusterId));
         let ax = toX(target.lon), az = toZ(target.lat);
         if (hy(ax - px, az - pz) > 68) { const ang = (hs0 % 360) * 0.01745, rad = 9 + (hs0 % 52); ax = px + cos(ang) * rad; az = pz + sin(ang) * rad; }
         const sp = resolveSpot(npc, ax, az, ways, segs, placed, lead); if (!sp) continue;
-        const nV = sp.pts.length >> 1, d = sp.d ?? (hs0 & 2 ? 1 : -1), x = sp.x ?? sp.pts[0], z = sp.z ?? sp.pts[1];
-        placed.push([x, z]);
-        const arch = pickCitizenArchetype(npc), slot = slots.get(arch), hs = 0.97 + (hs0 % 7) * 0.01, pal = ui.pl[hs0 % ui.pl.length];
-        ag = Object.assign({
-          arch, hs0, vi: sp.vi ?? +(nV > 1 && d > 0), d, hM: (slot?.h || 1.68) * hs,
-          activity: T.sp.ra[r.regime] || 'social_chat', spd: (T.sp.rs[r.regime] || 1.12) * (isKid(npc) ? 0.96 : npc.age >= 65 ? 0.8 : 1),
-          x, z, p: (hs0 % 1000) / 1000, hs, c: pal[(hs0 >>> 3) % pal.length],
-        }, sp, r);
+        ag = mkA(pickCitizenArchetype(npc), hs0, sp, {
+          activity: T.sp.ra[r.regime] || 'social_chat', spd: (T.sp.rs[r.regime] || 1.12) * (isKid(npc) ? 0.96 : npc.age >= 65 ? 0.8 : 1), ...r,
+        });
       }
       byId.set(npc.uuid, ag); if (r.clusterLead === npc.uuid) leads.set(r.clusterId, ag); next.push(ag);
     }
@@ -264,16 +273,12 @@ export function createNpcManager(
       const ang = ((hs0 % 360) + i * 137.5) * 0.01745, rad = 10 + (hs0 % 95);
       const sp = resolveSpot({ uuid: `${ref.npc.uuid}#${i}` }, px + cos(ang) * rad, pz + sin(ang) * rad, ways, segs, placed, null, 72);
       if (!sp) continue;
-      const nV = sp.pts.length >> 1, d = hs0 & 2 ? 1 : -1, x = sp.x ?? sp.pts[0], z = sp.z ?? sp.pts[1];
-      placed.push([x, z]);
-      const arch = arKeys[(hs0 + i) % arKeys.length], slot = slots.get(arch), hs = 0.96 + (hs0 % 8) * 0.01, pal = ui.pl[hs0 % ui.pl.length];
-      cr.push(Object.assign({
-        npc: ref.npc, spawnTag: ref.spawnTag || curGu, arch, hs0, vi: +(nV > 1 && d > 0), d, hM: (slot?.h || 1.68) * hs,
-        spd: (0.95 + (hs0 % 35) * 0.01) * (arch.startsWith('kr-senior') ? 0.8 : 1),
-        x, z, p: (hs0 % 1000) / 1000, hs, c: pal[(hs0 >>> 3) % pal.length], isCrowd: true,
-      }, sp));
+      const arch = arKeys[(hs0 + i) % arKeys.length];
+      cr.push(mkA(arch, hs0, sp, {
+        npc: ref.npc, spawnTag: ref.spawnTag || curGu, spd: (0.95 + (hs0 % 35) * 0.01) * (arch.startsWith('kr-senior') ? 0.8 : 1), isCrowd: true,
+      }));
     }
-    active = next; crowd = cr; hadSegs = next.some(a => a.sw); lastPX = px; lastPZ = pz; lastKey = `${wKey}:${~~(h * 2)}`;
+    active = next; crowd = cr; hadSegs = ways.length; lastPX = px; lastPZ = pz; lastKey = `${wKey}:${~~(h * 2)}`;
   }
 
   function update(dt, playerPos, tod = 'noon', wMode = 'clear') {
@@ -288,7 +293,7 @@ export function createNpcManager(
     if (speedMult > 1) simClockH = (effH() + sdt / 120) % 24;
     const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = `${wKey}:${~~(h * 2)}`, py = heightAt(px, pz);
     uN.value = tod === 'night' || h >= 19.5 ? 1 : tod === 'sunset' || h >= 17.5 ? 0.35 : 0;
-    if ((recheckT += dt) > 2 && !hadSegs || key !== lastKey || hy(px - lastPX, pz - lastPZ) > 45) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
+    if ((((recheckT += dt) > 0.25 || !hadSegs) && streamer.roadWaysAround && [...streamer.roadWaysAround(px, pz, 145)].length !== hadSegs) || key !== lastKey || hy(px - lastPX, pz - lastPZ) > 45) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
     simT += dt; socClk += sdt; if (bubCd > 0) bubCd = max(0, bubCd - dt);
     if ((socAcc += sdt) >= 3.2) { socAcc = 0; stepSocialNow(); }
     if ((evAcc += dt) >= 0.8 && active.length) {
@@ -325,6 +330,13 @@ export function createNpcManager(
     let bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === 'rain';
     const acc = a => (a.hl ? 0x10b981 : a.talkT > 0 ? 0xfbbf24 : a.specT > 0 ? 0xfb7185 : at && !a.isCrowd && social.hasTopic(a.npc.uuid, at) ? 0x22d3ee : 0);
+    const put = (slot, a, mv, col) => {
+      const gy = a.y = heightAt(a.x, a.z) + a.sw, k = slot.n++;
+      o3.position.set(a.x, gy, a.z); o3.rotation.set(0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
+      slot.mesh.setMatrixAt(k, o3.matrix); slot.mesh.setColorAt(k, col);
+      slot.arr[k * 3] = a.p; slot.arr[k * 3 + 1] = +mv; slot.arr[k * 3 + 2] = slot.idx;
+      return gy;
+    };
 
     for (let i = 0; i < active.length; i++) {
       const a = active[i]; if (a.ab) continue;
@@ -354,12 +366,7 @@ export function createNpcManager(
       if (!mv) a.p = (a.p + dt * 0.45) % 1;
       if (lk) turn(a, lx, lz, min(1, dt * lk));
 
-      const gy = heightAt(a.x, a.z) + a.sw, col = acc(a), k = slot.n++;
-      o3.position.set(a.x, gy, a.z); o3.rotation.set(0, a.yaw, 0);
-      o3.scale.setScalar(a.hs); o3.updateMatrix(); tmpCol.setHex(a.c);
-      slot.mesh.setMatrixAt(k, o3.matrix); slot.mesh.setColorAt(k, col ? tmpCol.lerp(accCol.setHex(col), nc || hl ? 0.2 + 0.07 * sn6 : 0.16) : tmpCol);
-      slot.arr[k * 3] = a.p; slot.arr[k * 3 + 1] = mv ? 1 : 0; slot.arr[k * 3 + 2] = slot.idx;
-      a.y = gy;
+      const col = acc(a), gy = put(slot, a, mv, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? 0.2 + 0.07 * sn6 : 0.16) : tmpCol.setHex(a.c));
       if (dp < bestD) { bestD = dp; bestA = a; }
       if ((hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
       const amb = !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? ui.rd.rainSay[a.hs0 & 1] : !isR && kd && dp < 9 ? ui.rd.kidSay[a.hs0 & 1] : '') : '';
@@ -384,11 +391,8 @@ export function createNpcManager(
           a.vi = ni; a.p = (a.p + dt * 0.45) % 1;
         }
       } else a.p = (a.p + dt * 0.45) % 1;
-      const gy = heightAt(a.x, a.z) + a.sw, k = slot.n++;
-      o3.position.set(a.x, gy, a.z); o3.rotation.set(0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
-      slot.mesh.setMatrixAt(k, o3.matrix); slot.mesh.setColorAt(k, tmpCol.setHex(a.c));
-      slot.arr[k * 3] = a.p; slot.arr[k * 3 + 1] = mv ? 1 : 0; slot.arr[k * 3 + 2] = slot.idx;
-      a.y = gy; if (dp < bestD) { bestD = dp; bestA = a; }
+      put(slot, a, mv, tmpCol.setHex(a.c));
+      if (dp < bestD) { bestD = dp; bestA = a; }
     }
     for (const s of slots.values()) {
       s.mesh.count = s.n;
@@ -403,11 +407,11 @@ export function createNpcManager(
     } else if (bubU && bubCd < 20) bubU = '';
 
     nearest = bestD <= 18 ? bestA : null;
-    const rn = ride ? null : (walking ? (talkA || (bestD <= 10 ? bestA : null)) : (bestA?.hl && bestD <= 20 ? bestA : null));
+    const rn = ride ? null : (walking ? talkA : (bestA?.hl && bestD <= 20 ? bestA : null));
     const rx = ride ? ride.x : rn?.x, rz = ride ? ride.z : rn?.z;
     if ((ringMesh.visible = rx != null)) {
       ringMat.color.setHex(ride ? (ride.m ? 0x38bdf8 : 0x10b981) : acc(rn) || 0x38bdf8);
-      ringMesh.scale.setScalar(ride ? 22 + sin(simT * 3.5) * 2.2 : rn.talkT > 0 || rn.hl ? 1.15 + 0.14 * sn6 : 1);
+      ringMesh.scale.setScalar(ride ? 22 + sin(simT * 3.5) * 2.2 : 1.15 + 0.14 * sn6);
       ringMesh.position.set(rx, ride ? heightAt(rx, rz) + 0.32 : rn.y + rn.hM + 0.16 + sin(simT * 3) * 0.035, rz);
       ringMesh.rotation.y = simT * 1.2;
     }

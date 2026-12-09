@@ -37,6 +37,7 @@ export async function tubBagRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6,
 }
 
 if (!isMainThread) {
+  await import('./node-shim.mjs'); // [BLDG-A5cp] 훅·fetch 대역은 스레드마다 — 워커 안에서도 src/ 모듈보다 먼저
   const P = f => pathToFileURL(path.join(ROOT, f)).href;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
