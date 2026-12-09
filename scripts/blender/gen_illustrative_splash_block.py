@@ -22,15 +22,16 @@ def main():
     sections = []
     # Z=0 is the underside. Negative Y runs from the wall to the outlet.
     # The raised rear dam blends into the channel, which falls to a low outlet.
-    for distance, rim, floor, runoff_shade in (
-        (0.000, 0.075, 0.062, 0.92),
-        (0.035, 0.075, 0.046, 0.74),
-        (0.420, 0.067, 0.027, 0.83),
-        (0.580, 0.022, 0.014, 0.89),
+    # Flare the last section so the discharge spreads as the side lips drop.
+    for distance, rim, floor, runoff_shade, flare in (
+        (0.000, 0.075, 0.062, 0.92, 0.000),
+        (0.035, 0.075, 0.046, 0.74, 0.000),
+        (0.420, 0.067, 0.027, 0.83, 0.000),
+        (0.580, 0.022, 0.014, 0.89, 0.019),
     ):
         half_profile = (
             (0.140, 0.000), (0.138, rim - 0.006), (0.132, rim),
-            (0.109, rim), (0.102, rim - 0.005), (0.084, floor),
+            (0.109 + flare, rim), (0.102 + flare, rim - 0.005), (0.084 + flare, floor),
         )
         profile = half_profile + tuple((-x, z) for x, z in reversed(half_profile))
         section = [mesh.verts.new((x, -distance, z)) for x, z in profile]
