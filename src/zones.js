@@ -38,94 +38,44 @@ function getSharedCampusAssets() {
   const eg = ec.getContext('2d');
   eg.fillStyle = '#000000'; eg.fillRect(0, 0, S, S);
 
-  const drawQuadrant = (qx, qy, opts) => {
+  const drawQuadrant = (qx, qy, [base, mortar, rowH, brickStep, spandrel, lintel, glassTop, glassBot, mullion, cols, rows, padX, padY, litPct]) => {
     const ox = qx * H, oy = qy * H;
-    dg.fillStyle = opts.base;
+    dg.fillStyle = base;
     dg.fillRect(ox, oy, H, H);
-
-    // 석재/벽돌 줄눈 디테일
-    dg.fillStyle = opts.mortar;
-    for (let y = 0; y < H; y += opts.rowH) {
-      dg.fillRect(ox, oy + y, H, 1);
-    }
-    if (opts.brickStep) {
-      for (let row = 0; row * opts.rowH < H; row++) {
-        const shift = (row % 2) * (opts.brickStep >> 1);
-        for (let x = shift; x < H; x += opts.brickStep) {
-          dg.fillRect(ox + x, oy + row * opts.rowH, 1, opts.rowH);
-        }
+    dg.fillStyle = mortar;
+    for (let y = 0; y < H; y += rowH) dg.fillRect(ox, oy + y, H, 1);
+    if (brickStep) {
+      for (let row = 0; row * rowH < H; row++) {
+        const shift = (row % 2) * (brickStep >> 1);
+        for (let x = shift; x < H; x += brickStep) dg.fillRect(ox + x, oy + row * rowH, 1, rowH);
       }
     }
-
-    // 층간 스팬드럴 띠 & 창호 격자
-    const cols = opts.cols, rows = opts.rows;
     const cw = H / cols, rh = H / rows;
     for (let r = 0; r < rows; r++) {
       const wy = oy + r * rh;
-      dg.fillStyle = opts.spandrel;
+      dg.fillStyle = spandrel;
       dg.fillRect(ox, wy, H, Math.max(2, rh * 0.22));
-
       for (let c = 0; c < cols; c++) {
-        const wx = ox + c * cw + cw * opts.padX;
-        const ww = cw * (1 - opts.padX * 2);
-        const wh = rh * (1 - opts.padY * 2);
-        const wTop = wy + rh * opts.padY + 1;
-
-        // 창틀 인방(lintel)
-        if (opts.lintel) {
-          dg.fillStyle = opts.lintel;
-          dg.fillRect(wx - 1, wTop - 2, ww + 2, 2);
-        }
-        // 유리면 그라데이션
+        const wx = ox + c * cw + cw * padX, ww = cw * (1 - padX * 2), wh = rh * (1 - padY * 2), wTop = wy + rh * padY + 1;
+        if (lintel) { dg.fillStyle = lintel; dg.fillRect(wx - 1, wTop - 2, ww + 2, 2); }
         const grad = dg.createLinearGradient(0, wTop, 0, wTop + wh);
-        grad.addColorStop(0, opts.glassTop);
-        grad.addColorStop(1, opts.glassBot);
-        dg.fillStyle = grad;
-        dg.fillRect(wx, wTop, ww, wh);
-
-        // 세로 멀리언(창살)
-        dg.fillStyle = opts.mullion;
-        dg.fillRect(wx + ww * 0.5 - 0.6, wTop, 1.2, wh);
-
-        // 야간 연구실/열람실 발광 패턴 (결정론적)
+        grad.addColorStop(0, glassTop); grad.addColorStop(1, glassBot);
+        dg.fillStyle = grad; dg.fillRect(wx, wTop, ww, wh);
+        dg.fillStyle = mullion; dg.fillRect(wx + ww * 0.5 - 0.6, wTop, 1.2, wh);
         const seed = ((qx * 7 + qy * 13 + r * 31 + c * 17) * 1103515245) >>> 0;
-        const lit = (seed % 100) < opts.litPct;
-        if (lit) {
-          eg.fillStyle = (seed % 5 === 0) ? '#bfe0ff' : (seed % 3 === 0 ? '#ffe4ad' : '#ffcc7a');
+        if ((seed % 100) < litPct) {
+          eg.fillStyle = seed % 5 === 0 ? '#bfe0ff' : seed % 3 === 0 ? '#ffe4ad' : '#ffcc7a';
           eg.fillRect(wx + 1, wTop + 1, Math.max(2, ww - 2), Math.max(2, wh - 2));
         }
       }
     }
   };
-
-  // (0,0) 화강석 본관/도서관 (granite)
-  drawQuadrant(0, 0, {
-    base: '#e5e1d8', mortar: 'rgba(120,115,104,0.22)', rowH: 8, brickStep: 24,
-    spandrel: '#d3cec3', lintel: '#f3f0e8',
-    glassTop: '#35485c', glassBot: '#536c84', mullion: '#beb9ae',
-    cols: 6, rows: 6, padX: 0.18, padY: 0.20, litPct: 48,
-  });
-  // (1,0) 대학 적벽돌 (brick / brick_heritage)
-  drawQuadrant(1, 0, {
-    base: '#a65341', mortar: 'rgba(225,214,200,0.20)', rowH: 5, brickStep: 12,
-    spandrel: '#8f4434', lintel: '#dfd9cc',
-    glassTop: '#2c3a48', glassBot: '#465a6e', mullion: '#dcd5c7',
-    cols: 6, rows: 6, padX: 0.21, padY: 0.22, litPct: 44,
-  });
-  // (0,1) 공대/도서관 유리 커튼월 (curtain)
-  drawQuadrant(0, 1, {
-    base: '#5a7690', mortar: 'rgba(210,225,240,0.25)', rowH: 10, brickStep: 0,
-    spandrel: '#3d5266', lintel: null,
-    glassTop: '#4e7191', glassBot: '#7aa0bf', mullion: '#aac0d4',
-    cols: 8, rows: 7, padX: 0.07, padY: 0.11, litPct: 62,
-  });
-  // (1,1) 모던 프리캐스트 강의·기숙사동 (modern)
-  drawQuadrant(1, 1, {
-    base: '#ebe8e0', mortar: 'rgba(140,138,132,0.16)', rowH: 10, brickStep: 0,
-    spandrel: '#d8d5cc', lintel: '#f7f5f0',
-    glassTop: '#384c61', glassBot: '#58738e', mullion: '#cfd3d8',
-    cols: 7, rows: 6, padX: 0.15, padY: 0.20, litPct: 52,
-  });
+  [
+    [0, 0, ['#e5e1d8', 'rgba(120,115,104,0.22)', 8, 24, '#d3cec3', '#f3f0e8', '#35485c', '#536c84', '#beb9ae', 6, 6, .18, .20, 48]],
+    [1, 0, ['#a65341', 'rgba(225,214,200,0.20)', 5, 12, '#8f4434', '#dfd9cc', '#2c3a48', '#465a6e', '#dcd5c7', 6, 6, .21, .22, 44]],
+    [0, 1, ['#5a7690', 'rgba(210,225,240,0.25)', 10, 0, '#3d5266', 0, '#4e7191', '#7aa0bf', '#aac0d4', 8, 7, .07, .11, 62]],
+    [1, 1, ['#ebe8e0', 'rgba(140,138,132,0.16)', 10, 0, '#d8d5cc', '#f7f5f0', '#384c61', '#58738e', '#cfd3d8', 7, 6, .15, .20, 52]],
+  ].forEach(([qx, qy, q]) => drawQuadrant(qx, qy, q));
 
   const map = new THREE.CanvasTexture(dc);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -368,93 +318,29 @@ function addExtrudedBuilding(col, worldPts, yBase, yMinGround, height, style) {
 
 // ── 캠퍼스 상징 정문 · 기념조형물 빌더 ──────────────────────────
 function addMonument(col, m, wx, wz, y0, colors) {
-  const ry = m.ry || 0;
-  const rotPt = (lx, lz) => {
-    const c = Math.cos(ry), s = Math.sin(ry);
-    return [wx + lx * c + lz * s, wz - lx * s + lz * c];
-  };
-
-  if (m.kind === 'snu_sha_gate') {
-    // 서울대학교 상징 '샤' 정문 (ㄱ + ㅅ + ㄷ 열쇠 조형물, 매끈한 연속 사선 스테인리스 스틸 + 화강석 기단)
-    col.pushBox(wx, y0 + 0.28, wz, 16.4, 0.56, 4.4, ry, 0xcfcac0);
-    col.pushBox(wx, y0 + 0.64, wz, 14.8, 0.24, 3.4, ry, 0xe2ded5);
-
-    const steel = 0xdce2ea, steelDark = 0xc2ccd8;
-    const H = 12.4, T = 0.88, D = 1.06;
-    const [lx, lz] = rotPt(-5.4, 0);
-    col.pushBox(lx, y0 + 0.7 + H * 0.5, lz, T, H, D, ry, steel);
-    const [rx, rz] = rotPt(3.8, 0);
-    col.pushBox(rx, y0 + 0.7 + H * 0.5, rz, T, H, D, ry, steel);
-    const [tx, tz] = rotPt(-0.6, 0);
-    col.pushBox(tx, y0 + 0.7 + H - T * 0.5, tz, 10.6, T, D, ry, steel);
-    const [bx, bz] = rotPt(-3.1, 0);
-    col.pushBox(bx, y0 + 1.55, bz, 5.4, T * 0.82, D * 0.92, ry, steelDark);
-
-    // 'ㅅ' 매끈한 일체형 대각선 스틸 빔 2개 (계단 현상 0%)
-    const diagLen = Math.hypot(2.35, H - 1.5);
-    const tilt = Math.atan2(2.35, H - 1.5);
-    const [s1x, s1z] = rotPt(-2.45, 0);
-    const [s2x, s2z] = rotPt(-0.15, 0);
-    col.pushBox(s1x, y0 + 0.7 + H * 0.48, s1z, T * 0.88, diagLen, D * 0.92, ry, steel, -tilt);
-    col.pushBox(s2x, y0 + 0.7 + H * 0.48, s2z, T * 0.88, diagLen, D * 0.92, ry, steelDark, +tilt);
-
-    // 'ㅑ' 두 가로 돌출 획 (열쇠 이빨)
-    for (const yf of [0.64, 0.44]) {
-      const [kx, kz] = rotPt(5.25, 0);
-      col.pushBox(kx, y0 + 0.7 + H * yf, kz, 2.4, T * 0.82, D * 0.9, ry, steel);
-    }
-    return { plateText: '서울대학교 · SEOUL NATIONAL UNIVERSITY', plateW: 6.4, plateH: 0.75, px: wx, py: y0 + 1.25, pz: wz, ry };
+  const ry = m.ry || 0, cr = Math.cos(ry), sr = Math.sin(ry);
+  const bx = (lx, dy, lz, sx, sy, sz, hex, rz = 0) => col.pushBox(wx + lx * cr + lz * sr, y0 + dy, wz - lx * sr + lz * cr, sx, sy, sz, ry, hex, rz);
+  const k = m.kind;
+  if (k === 'snu_sha_gate') {
+    const H = 12.4, T = .88, D = 1.06, st = 0xdce2ea, sd = 0xc2ccd8, dL = Math.hypot(2.35, H - 1.5), t = Math.atan2(2.35, H - 1.5);
+    [[0, .28, 0, 16.4, .56, 4.4, 0xcfcac0], [0, .64, 0, 14.8, .24, 3.4, 0xe2ded5], [-5.4, .7 + H * .5, 0, T, H, D, st], [3.8, .7 + H * .5, 0, T, H, D, st],
+      [-.6, .7 + H - T * .5, 0, 10.6, T, D, st], [-3.1, 1.55, 0, 5.4, T * .82, D * .92, sd], [-2.45, .7 + H * .48, 0, T * .88, dL, D * .92, st, -t],
+      [-.15, .7 + H * .48, 0, T * .88, dL, D * .92, sd, t], [5.25, .7 + H * .64, 0, 2.4, T * .82, D * .9, st], [5.25, .7 + H * .44, 0, 2.4, T * .82, D * .9, st]]
+      .forEach(r => bx(...r));
+    return { plateText: '서울대학교 · SEOUL NATIONAL UNIVERSITY', plateW: 6.4, plateH: .75, px: wx, py: y0 + 1.25, pz: wz, ry };
   }
-
-  if (m.kind === 'memorial_419') {
-    col.pushBox(wx, y0 + 0.25, wz, 6.2, 0.5, 6.2, ry, 0xc4bdb0);
-    col.pushBox(wx, y0 + 0.65, wz, 4.4, 0.4, 4.4, ry, 0xd4cec2);
-    for (const s of [-0.65, 0.65]) {
-      const [px, pz] = rotPt(s, 0);
-      col.pushBox(px, y0 + 5.8, pz, 0.88, 10.2, 0.88, ry, 0xd8d2c6);
-    }
-    col.pushBox(wx, y0 + 11.2, wz, 1.6, 0.9, 1.2, ry, 0x8c6d46);
-    return null;
-  }
-
-  if (m.kind === 'pond_deck') {
-    col.pushBox(wx, y0 + 0.35, wz, 7.6, 0.24, 3.8, ry, 0x8b623f);
-    const [rx1, rz1] = rotPt(0, 1.82);
-    col.pushBox(rx1, y0 + 0.92, rz1, 7.6, 0.12, 0.12, ry, 0x523924);
-    return null;
-  }
-
-  if (m.kind === 'clock_tower' || m.kind === 'obelisk') {
+  if (k === 'memorial_419') {
+    [[0, .25, 0, 6.2, .5, 6.2, 0xc4bdb0], [0, .65, 0, 4.4, .4, 4.4, 0xd4cec2], [-.65, 5.8, 0, .88, 10.2, .88, 0xd8d2c6], [.65, 5.8, 0, .88, 10.2, .88, 0xd8d2c6], [0, 11.2, 0, 1.6, .9, 1.2, 0x8c6d46]].forEach(r => bx(...r));
+  } else if (k === 'pond_deck') {
+    bx(0, .35, 0, 7.6, .24, 3.8, 0x8b623f); bx(0, .92, 1.82, 7.6, .12, .12, 0x523924);
+  } else if (k === 'clock_tower' || k === 'obelisk') {
     const h = m.h || 8.5;
-    col.pushBox(wx, y0 + 0.35, wz, 2.8, 0.7, 2.8, ry, 0xc8c3b8);
-    col.pushBox(wx, y0 + h * 0.5 + 0.5, wz, 1.25, h, 1.25, ry, 0xe6e2d8);
-    col.pushBox(wx, y0 + h + 0.8, wz, 1.55, 0.55, 1.55, ry, colors?.accent || 0xc89b3c);
-    return null;
-  }
-
-  if (m.kind === 'modern_canopy_gate') {
-    const w = m.w || 15.6, h = m.h || 7.8;
-    const mainHex = colors?.main || '#163d73';
-    const accHex = colors?.accent || '#c89b3c';
-    for (const s of [-1, 1]) {
-      const [px, pz] = rotPt(s * (w * 0.38), 0);
-      col.pushBox(px, y0 + h * 0.48, pz, 1.75, h * 0.96, 2.1, ry, 0xe4e0d6);
-      const [ax, az] = rotPt(s * (w * 0.38 - 0.92), 0.4);
-      col.pushBox(ax, y0 + h * 0.46, az, 0.2, h * 0.78, 0.45, ry, mainHex);
-    }
-    col.pushBox(wx, y0 + h, wz, w, 0.92, 2.6, ry, 0x323944);
-    col.pushBox(wx, y0 + h + 0.58, wz, w + 0.6, 0.36, 2.9, ry, 0xebe7de);
-    col.pushBox(wx, y0 + h - 0.52, wz, w * 0.96, 0.2, 2.75, ry, mainHex);
-    col.pushBox(wx, y0 + h - 0.68, wz, w * 0.62, 0.12, 2.7, ry, accHex);
-    return {
-      plateText: m.plate || m.name,
-      plateW: Math.min(9.2, w * 0.58),
-      plateH: 0.82,
-      px: wx,
-      py: y0 + h + 0.02,
-      pz: wz,
-      ry,
-    };
+    bx(0, .35, 0, 2.8, .7, 2.8, 0xc8c3b8); bx(0, h * .5 + .5, 0, 1.25, h, 1.25, 0xe6e2d8); bx(0, h + .8, 0, 1.55, .55, 1.55, colors?.accent || 0xc89b3c);
+  } else if (k === 'modern_canopy_gate') {
+    const w = m.w || 15.6, h = m.h || 7.8, mc = colors?.main || '#163d73', ac = colors?.accent || '#c89b3c';
+    for (const s of [-1, 1]) { bx(s * w * .38, h * .48, 0, 1.75, h * .96, 2.1, 0xe4e0d6); bx(s * (w * .38 - .92), h * .46, .4, .2, h * .78, .45, mc); }
+    [[0, h, 0, w, .92, 2.6, 0x323944], [0, h + .58, 0, w + .6, .36, 2.9, 0xebe7de], [0, h - .52, 0, w * .96, .2, 2.75, mc], [0, h - .68, 0, w * .62, .12, 2.7, ac]].forEach(r => bx(...r));
+    return { plateText: m.plate || m.name, plateW: Math.min(9.2, w * .58), plateH: .82, px: wx, py: y0 + h + .02, pz: wz, ry };
   }
   return null;
 }
@@ -621,18 +507,7 @@ function buildProceduralCampus(doc, worldOrigin) {
     ox > demB.x0 + 120 && ox < demB.x1 - 120 &&
     oz > demB.z0 + 120 && oz < demB.z1 - 120;
 
-  const sampleHm = (dx, dz) => {
-    const hm = doc.hm;
-    if (!hm || !hm.v) return 45;
-    const [x0, z0, x1, z1] = hm.bounds;
-    const fx = Math.max(0, Math.min(1, (dx - x0) / ((x1 - x0) || 1))) * (hm.n - 1);
-    const fz = Math.max(0, Math.min(1, (dz - z0) / ((z1 - z0) || 1))) * (hm.n - 1);
-    const ix0 = Math.floor(fx), ix1 = Math.min(hm.n - 1, ix0 + 1), tx = fx - ix0;
-    const iz0 = Math.floor(fz), iz1 = Math.min(hm.n - 1, iz0 + 1), tz = fz - iz0;
-    const v00 = hm.v[iz0 * hm.n + ix0], v10 = hm.v[iz0 * hm.n + ix1];
-    const v01 = hm.v[iz1 * hm.n + ix0], v11 = hm.v[iz1 * hm.n + ix1];
-    return (v00 * (1 - tx) + v10 * tx) * (1 - tz) + (v01 * (1 - tx) + v11 * tx) * tz;
-  };
+  const sampleHm = (dx, dz) => doc.hm?.v ? sampleHmGrid(doc.hm, dx, dz) : 45;
 
   const sampleY = (wx, wz, dx, dz) => {
     if (insideWorldDem) return heightAt(wx, wz);
@@ -756,89 +631,15 @@ function buildProceduralCampus(doc, worldOrigin) {
   };
 }
 
-// ── 기존 커스텀 GLB 로더 (외부 GLB 존재 시 호환 유지) ──────────────
-const alphaOf = new WeakMap();
-function hasAlpha(img) {
-  if (alphaOf.has(img)) return alphaOf.get(img);
-  let r = false;
-  try {
-    const c = document.createElement('canvas'), w = Math.min(64, img.width), h = Math.min(64, img.height);
-    c.width = w; c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const d = g.getImageData(0, 0, w, h).data;
-    let clear = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 128) clear++;
-    r = clear > d.length / 4 * 0.02;
-  } catch { /* ignore */ }
-  alphaOf.set(img, r); return r;
-}
-function fixCutout(m) {
-  const img = m.map?.image;
-  if (!img || m.transparent || m.alphaTest > 0) return;
-  if (hasAlpha(img)) { m.alphaTest = 0.5; m.side = 2; m.needsUpdate = true; }
-}
-
-const leafMat = new THREE.MeshStandardMaterial({ color: 0x3d5c2c, roughness: 1, flatShading: true });
-function cardToTree(o) {
-  o.geometry.computeBoundingBox();
-  const b = o.geometry.boundingBox;
-  const w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z, 0.5), h = Math.max(b.max.y - b.min.y, 0.5);
-  const geo = new THREE.IcosahedronGeometry(0.5, 0);
-  geo.scale(w * 0.9, h * 0.85, w * 0.9);
-  geo.translate((b.min.x + b.max.x) / 2, b.min.y + h * 0.55, (b.min.z + b.max.z) / 2);
-  o.geometry = geo; o.material = leafMat;
-  o.castShadow = true; o.receiveShadow = true;
-}
-
-function toFloat(geo, m) {
-  const g = new THREE.BufferGeometry();
-  for (const k of Object.keys(geo.attributes)) {
-    const a = geo.getAttribute(k), n = a.count, s = a.itemSize, arr = new Float32Array(n * s);
-    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) arr[i * s + c] = a.getComponent(i, c);
-    g.setAttribute(k, new THREE.BufferAttribute(arr, s));
-  }
-  if (geo.index) g.setIndex(Array.from(geo.index.array));
-  else {
-    const idx = new Uint32Array(g.attributes.position.count);
-    for (let i = 0; i < idx.length; i++) idx[i] = i;
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-  }
-  g.applyMatrix4(m);
-  if (m.determinant() < 0) {
-    const ix = g.index.array;
-    for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
-  }
-  return g;
-}
-
-function mergeByMaterial(sc) {
-  sc.updateMatrixWorld(true);
-  const groups = new Map(), drop = [];
-  sc.traverse(o => {
-    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || Array.isArray(o.material)) return;
-    for (let p = o.parent; p; p = p.parent) if (!p.visible) return;
-    const geo = o.geometry; if (!geo.attributes.position) return;
-    geo.computeBoundingSphere();
-    const c = geo.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
-    const sig = Object.keys(geo.attributes).sort().map(k => k + geo.getAttribute(k).itemSize).join(',');
-    const key = o.material.uuid + '|' + sig + '|' + Math.floor(c.x / 150) + ',' + Math.floor(c.z / 150);
-    let gr = groups.get(key); if (!gr) groups.set(key, gr = { mat: o.material, items: [] });
-    gr.items.push(o); drop.push(o);
-  });
-  const out = new THREE.Group(); let made = 0;
-  for (const { mat, items } of groups.values()) {
-    if (items.length === 1) continue;
-    const merged = mergeGeometries(items.map(o => toFloat(o.geometry, o.matrixWorld)));
-    if (!merged) continue;
-    merged.computeBoundingSphere();
-    const m = new THREE.Mesh(merged, mat); m.castShadow = m.receiveShadow = true; out.add(m); made++;
-    for (const o of items) o.userData.merged = true;
-  }
-  for (const o of drop) if (o.userData.merged) o.parent.remove(o);
-  sc.updateMatrixWorld(true);
-  const keep = new THREE.Group(); keep.add(sc); keep.add(out);
-  return { node: keep, made, merged: drop.filter(o => o.userData.merged).length };
-}
+const sampleHmGrid = (hm, lx, lz) => {
+  const [x0, z0, x1, z1] = hm.bounds, n = hm.n;
+  const fx = Math.max(0, Math.min(1, (lx - x0) / ((x1 - x0) || 1))) * (n - 1);
+  const fz = Math.max(0, Math.min(1, (lz - z0) / ((z1 - z0) || 1))) * (n - 1);
+  const ix0 = Math.floor(fx), ix1 = Math.min(n - 1, ix0 + 1), u = fx - ix0;
+  const iz0 = Math.floor(fz), iz1 = Math.min(n - 1, iz0 + 1), v = fz - iz0;
+  const a = hm.v[iz0 * n + ix0], b = hm.v[iz0 * n + ix1], c = hm.v[iz1 * n + ix0], d = hm.v[iz1 * n + ix1];
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+};
 
 // ── 메인 구역 매니저 ───────────────────────────────────────────
 export function createZoneManager(scene, zones, onStatus, opts = {}) {
@@ -996,14 +797,10 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
                 sc.traverse(o => {
                   if (!o.isMesh) return;
                   if (/quest-navigation/.test(o.name)) { o.visible = false; return; }
-                  const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
-                  if (o.isInstancedMesh && m0.alphaTest > 0 && !m0.map && o.geometry.attributes.position.count <= 8) { cardToTree(o); return; }
-                  o.castShadow = true; o.receiveShadow = true;
-                  const ms = Array.isArray(o.material) ? o.material : [o.material];
-                  for (const m of ms) if (m.map) { m.map.anisotropy = 4; fixCutout(m); }
+                  o.castShadow = o.receiveShadow = true;
+                  for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.map) m.map.anisotropy = 4;
                 });
-                const r = mergeByMaterial(sc);
-                e.root.add(r.node);
+                e.root.add(sc);
               }
             } catch (err) {
               console.warn('zone', e.cfg.id, f, err);
@@ -1112,14 +909,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
       if (wx < wx0 || wx > wx1 || wz < wz0 || wz > wz1) continue;
       const lx = (wx - txObj.ox) / txObj.sx;
       const lz = (wz - txObj.oz) / txObj.sz;
-      const [x0, z0, x1, z1] = hm.bounds;
-      const fx = Math.max(0, Math.min(1, (lx - x0) / ((x1 - x0) || 1))) * (hm.n - 1);
-      const fz = Math.max(0, Math.min(1, (lz - z0) / ((z1 - z0) || 1))) * (hm.n - 1);
-      const ix0 = Math.floor(fx), ix1 = Math.min(hm.n - 1, ix0 + 1), u = fx - ix0;
-      const iz0 = Math.floor(fz), iz1 = Math.min(hm.n - 1, iz0 + 1), v = fz - iz0;
-      const v00 = hm.v[iz0 * hm.n + ix0], v10 = hm.v[iz0 * hm.n + ix1];
-      const v01 = hm.v[iz1 * hm.n + ix0], v11 = hm.v[iz1 * hm.n + ix1];
-      return (v00 * (1 - u) + v10 * u) * (1 - v) + (v01 * (1 - u) + v11 * u) * v;
+      return sampleHmGrid(hm, lx, lz);
     }
     return null;
   }
