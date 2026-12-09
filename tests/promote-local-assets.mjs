@@ -36,7 +36,8 @@ const BATCH2 = [
   { slot: 49, key: 'g', file: 'seoul-grit-bin-illustrative', hx: 0.52, hz: 0.35, rS: 0.50, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'sidewalk' },
   { slot: 50, key: 's', file: 'seoul-market-stool-illustrative', hx: 0.17, hz: 0.17, rS: 0.20, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 51, key: 'a', file: 'seoul-alley-gas-meter-illustrative', hx: 0.12, hz: 0.08, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.10, maxSlope: 0.12, mode: 'wall' },
-  { slot: 52, key: 'r', file: 'seoul-pedestrian-railing-illustrative', hx: 1.03, hz: 0.07, rS: 0.95, expectPB: false, maxTris: 1600, minY: -0.32, maxSlope: 0.16, mode: 'curb' },
+  // The documented chamfered lower sleeve and washer revision uses 1,748 triangles.
+  { slot: 52, key: 'r', file: 'seoul-pedestrian-railing-illustrative', hx: 1.03, hz: 0.07, rS: 0.95, expectPB: false, maxTris: 1748, minY: -0.32, maxSlope: 0.16, mode: 'curb' },
   { slot: 53, key: 'h', file: 'seoul-wall-hip-rest-illustrative', hx: 0.60, hz: 0.12, rS: 0.55, expectPB: false, maxTris: 1600, minY: 0.50, maxSlope: 0.06, mode: 'wall' },
   { slot: 54, key: 'u', file: 'park-situp-bench-illustrative', hx: 0.24, hz: 0.70, rS: 0.65, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 55, key: 'l', file: 'park-pull-up-bar-illustrative', hx: 1.35, hz: 0.10, rS: 1.25, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
