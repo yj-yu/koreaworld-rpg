@@ -3,7 +3,7 @@ import './search.css';
 const R = 6378137, P = Math.PI, D = P / 180, RD = R * D, CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 export const SEOUL_BOUNDS = { latMin: 37.41, latMax: 37.71, lonMin: 126.75, lonMax: 127.2 };
 export const inSeoul = (a, o) => a >= 37.41 && a <= 37.71 && o >= 126.75 && o <= 127.2;
-export const mercToWgs = (x, y) => ({ lon: x / RD, lat: (2 * Math.atan(Math.exp(y / R)) - P / 2) / D });
+export const mercToWgs = (x, y) => ({ lon: x / 111319.4908, lat: (2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2) * 57.2957795 });
 export const wgsToMerc = (a, o) => ({ mx: o * RD, my: Math.log(Math.tan(P / 4 + a * D / 2)) * R });
 export const buildNaverMapUrl = (a, o, z = 16) => { const m = wgsToMerc(a, o); return `https://map.naver.com/p/?c=${m.mx.toFixed(2)},${m.my.toFixed(2)},${z},0,0,0,dh`; };
 export const buildKakaoMapUrl = (a, o, n = 'SeoulWorld') => `https://map.kakao.com/link/map/${encodeURIComponent(n)},${a.toFixed(6)},${o.toFixed(6)}`;
@@ -30,23 +30,27 @@ export function parseExternalMapInput(raw) {
   return a + o ? { ok, outOfBounds: !ok, lat: a, lon: o, label: lb || src, source: src } : null;
 }
 
+export const QUICK_JUMPS = '광화문|강남 테헤란로|상암 DMC|노들섬|타워팰리스|창덕궁|북악스카이웨이|반포한강'.split('|').map((n, k) => [
+  n, 37 + [572, 499, 581, 518, 487, 578, 597, 512][k] / 1e3, 126 + [977, 1031, 890, 958, 1053, 990, 971, 998][k] / 1e3,
+]);
+export const formatShareLocation = (n, a, o) => `${n || 'SeoulWorld'} (${a.toFixed(4)},${o.toFixed(4)}) ${buildNaverMapUrl(a, o)}`;
+
 export function createSearchManager({ manifest, st, teleport, onToast, bridges, map }) {
-  const { lat, lon, kx, kz } = manifest.origin, pos = st.pos;
+  const { lat, lon, kx, kz } = manifest.origin, pos = st.pos, doc = document, L = localStorage;
   const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz], ll = (x, z) => [lat - z / kz, lon + x / kx];
-  const fx = (a, o) => `${a.toFixed(4)},${o.toFixed(4)}`, fj = u => fetch(u).then(r => r.json()).catch(() => 0);
-  const [rt, inp, ls, ce, nv, kk, t0, wh] = 'sw-srch,sw-inp,sw-list,sw-cur,sw-nv,sw-kk,sw-t0,where'.split(',').map(id => document.getElementById(id));
-  const { k: RK, oob, nom: nomUrl, f: files } = rt.dataset;
-  let db = [], ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [];
+  const fx = (...v) => v.map(x => x.toFixed(4)) + '', fj = u => fetch(u).then(r => r.json()).catch(() => 0);
+  const [rt, inp, ls, ce, nv, kk, t0] = 'srch,inp,list,cur,nv,kk,t0'.split(',').map(s => doc.getElementById('sw-' + s)), wh = doc.getElementById('where'), ds = rt.dataset;
+  let db = [], ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
   const dist = i => Math.hypot(i[3] - pos.x, i[4] - pos.z) / 1e3, esc = s => (s || '').replace(/</g, '&lt;');
   const add = (n, s, c, a, o) => !db.some(d => d[0] === n) && db.push([n, s, c, ...xz(a, o)]);
-  const stg = v => { try { return v ? (localStorage[RK] = JSON.stringify(v)) : JSON.parse(localStorage[RK] || 0) || []; } catch { return []; } };
+  const stg = v => { try { return v ? (L[ds.k] = JSON.stringify(v)) : JSON.parse(L[ds.k] || '[]'); } catch { return []; } };
 
   const init = () => {
     if (ex++) return;
     db = map.pool.map(p => [p.n, p.s, p.c, p.x, p.z]);
     manifest.zones.map(z => add(z.name, '', 'u', z.origin[1], z.origin[0]));
     bridges.map(b => add(b[0], '', 'p', (b[1] + b[3]) / 2, (b[2] + b[4]) / 2));
-    files.split(',').map(u => fj(`data/${u}.json`).then(d => d && (
+    ds.f.split(',').map(u => fj(`data/${u}.json`).then(d => d && (
       (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? db.push([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join('·'), 's', x.lat, x.lon)),
       op && draw()
     )));
@@ -71,15 +75,16 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
       : [...(!q && tab === 'a' ? stg() : []), ...find(q, tab), ...(q[1] ? nom : [])];
     if (ai >= vw.length) ai = 0;
-    ls.innerHTML = e && !e.ok ? `<div><b>${oob}</b></div>`
-      : vw.map((i, k) => `<button${k === ai ? ' class=a' : ''} data-c=${i[2]} data-i=${k}><b>${esc(i[0])}<small>${esc(i[1])}</small></b><em><span>${i[5] || ''}</span>${dist(i).toFixed(1)}km</em></button>`).join('');
+    ls.innerHTML = (q ? '' : `<nav>${QUICK_JUMPS.map((j, k) => `<button data-q=${k}>${j[0]}</button>`).join('')}</nav>`)
+      + (e && !e.ok ? `<div><b>${ds.oob}</b></div>`
+        : vw.map((i, k) => `<button${k === ai ? ' class=a' : ''} data-c=${i[2]} data-i=${k}><b>${esc(i[0])}<small>${esc(i[1])}</small></b><em><span>${i[5] || ''}</span>${dist(i).toFixed(1)}km</em></button>`).join(''));
     return e;
   };
 
   const upd = () => {
     ai = 0; nom = []; clearTimeout(nt);
     const q = inp.value.trim(), id = ++rid;
-    !draw(q) && q[1] && (q[0] < 'ㄱ' || q[0] > 'ㅎ') && (nt = setTimeout(() => fj(nomUrl + encodeURIComponent(q)).then(d => d && id === rid && (
+    !draw(q) && q[1] && (q[0] < 'ㄱ' || q[0] > 'ㅎ') && (nt = setTimeout(() => fj(ds.nom + encodeURIComponent(q)).then(d => d && id === rid && (
       nom = d.filter(x => inSeoul(+x.lat, +x.lon)).map(x => [...x.display_name.split(',').slice(0, 2), 'o', ...xz(+x.lat, +x.lon), 'OSM']),
       op && draw()
     )), 320));
@@ -88,23 +93,32 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
   const set = (on, q) => {
     op = !!on; rt.className = op ? 'open' : '';
     if (!op) return;
-    init(); document.exitPointerLock();
+    init(); doc.exitPointerLock();
     const [a, o] = ll(pos.x, pos.z), w = wh.textContent;
-    ce.textContent = `${w} (${fx(a, o)})`;
+    ce.innerHTML = `${ct = `${w} (${fx(a, o)})`}<button data-q=c></button>`;
     [nv.href, kk.href] = map.ext(a, o, w);
     q && (inp.value = q); upd(); inp.focus();
   };
 
   const teleportByInput = async txt => {
     const e = parseExternalMapInput(txt), i = e ? e.ok && [e.label, e.source, 'a', ...xz(e.lat, e.lon)] : find(txt, 'a')[0];
-    return i ? go(i, e?.source || 'offline') : (e && onToast(oob), e || { ok: false });
+    return i ? go(i, e?.source || 'offline') : (e && onToast(ds.oob), e || { ok: false });
   };
 
   rt.onclick = e => {
     const b = e.target.closest('button'), d = b?.dataset;
-    if (e.target === rt || (b && !(d.t || d.i))) set(0);
-    else if (d?.t) tab = d.t, ai = 0, tb.className = '', (tb = b).className = 'on', draw(), inp.focus();
+    if (d?.t) tab = d.t, ai = 0, tb.className = '', (tb = b).className = 'on', draw(), inp.focus();
     else if (d?.i) go(vw[d.i]);
+    else if (d?.q) {
+      const q = QUICK_JUMPS[d.q];
+      if (q) go([q[0], '', 'l', ...xz(q[1], q[2])]);
+      else {
+        const t = `${ct} ${nv.href}`, v = inp.value;
+        const fb = () => { inp.value = t; inp.select(); doc.execCommand('copy'); inp.value = v; };
+        navigator.clipboard?.writeText(t).catch(fb) || fb();
+        onToast('📍 현재 위치 네이버 지도 링크 복사됨');
+      }
+    } else if (e.target === rt || b) set(0);
   };
   inp.oninput = upd;
   inp.onkeydown = e => {

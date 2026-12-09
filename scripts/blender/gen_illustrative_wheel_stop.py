@@ -84,13 +84,30 @@ def molded_body():
 
 def visibility_panel(x, side):
     panel = bmesh.new()
-    vertices = []
-    # Sit 0.5 mm outboard of the slope so the opaque faces never coplanar-overlap.
-    for dx, fraction in ((-0.062, 0.24), (0.062, 0.24), (0.055, 0.78), (-0.055, 0.78)):
-        y = SHOULDER_Y + (TOP_Y - SHOULDER_Y) * fraction + 0.0005
-        z = SHOULDER_Z + (TOP_Z - SHOULDER_Z) * fraction
-        vertices.append(panel.verts.new((x + dx, side * y, z)))
-    panel.faces.new(vertices if side < 0 else tuple(reversed(vertices)))
+    run = SHOULDER_Y - TOP_Y
+    rise = TOP_Z - SHOULDER_Z
+    slope_length = math.hypot(run, rise)
+    rings = []
+    # Bury the rim in the rubber and taper inward to an exposed face 2 mm proud.
+    for inset, offset in ((0, -0.001), (0.002, 0.002)):
+        along_slope = inset / slope_length
+        lower = 0.24 + along_slope
+        upper = 0.78 - along_slope
+        lower_half_width = 0.062 - inset
+        upper_half_width = 0.055 - inset
+        outline = ((-lower_half_width, lower), (lower_half_width, lower),
+                   (upper_half_width, upper), (-upper_half_width, upper))
+        rings.append([
+            panel.verts.new((x + dx,
+                             side * (SHOULDER_Y - run * fraction + offset * rise / slope_length),
+                             SHOULDER_Z + rise * fraction + offset * run / slope_length))
+            for dx, fraction in (outline if side < 0 else reversed(outline))
+        ])
+    rim, face = rings
+    for i in range(4):
+        j = (i + 1) % 4
+        panel.faces.new((rim[i], rim[j], face[j], face[i]))
+    panel.faces.new(face)
     return panel
 
 
