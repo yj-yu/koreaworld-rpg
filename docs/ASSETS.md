@@ -314,5 +314,6 @@ Merged from `origin/art/local-assets` (`06e60f91`), `origin/art/illustrative-ass
 | Local file | Tris | Size | Bounds (W×H×D) | SHA-256 | Generator and license |
 |---|---:|---:|---|---|---|
 | `public/models/seoul-alley-condenser-illustrative.glb` | 615 | 44,604 B | 0.76 × 0.54 × 0.37 m | `d8ded4f567b008cb1b841865fd4fe46fb741b5318c6f9533295b8a25c9ced28c` | `scripts/blender/gen_illustrative_alley_condenser.py` · ISC |
+| `public/models/seoul-alley-service-box-illustrative.glb` | 256 | 21,744 B | 0.364 × 0.4452 × 0.169 m | `7dbc2b3b3342659e0e1d14b414cc641d1f04bc21929a80d30786c0428ca98032` | `scripts/blender/gen_illustrative_alley_service_box.py` · ISC · [verification](ralph/agents/local-realism-20261209T044217Z.md) |
 
-Original procedural geometry, one opaque vertex-color material, zero textures. The GLB is illustrative and unplaced. [Evidence and verification](ralph/agents/local-realism-20261209T033904Z.md)
+Original procedural geometry, one opaque vertex-color material, zero textures. Both GLBs are illustrative and unplaced. [Condenser evidence and verification](ralph/agents/local-realism-20261209T033904Z.md)
