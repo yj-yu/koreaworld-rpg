@@ -18,6 +18,12 @@
  *     0.9 m from the wall (either side, the first that passes) — real complexes keep racks by the entrance; the place is procedural.
  *   Same clear tests as above on the rack footprint + 0.2 m, ground range ≤ 0.25 m, y = highest corner ground; OSM racks 3 m apart at least, estimated racks 45 m from any rack (about one per three
  *   canopies — keeps the bike-rack slot, shared with the runtime sidewalk racks, under its 200 instances within the 400 m bake radius).
+ * [BLDG-B98] Benches and pavilions (OSM amenity=bench / amenity=shelter gazebo|picnic_shelter|untyped nodes — real places, models estimated),
+ *   only within 30 m of an apartment block (k = 1) bounding box: park-bench-lamp (3.0 × 0.6 m) and park-pavilion (5.9 × 5.4 m) rows for
+ *   scripts/bake-bike-parks.mjs (it owns those slots). Untyped shelters within 6 m of a road are skipped (mostly bus shelters).
+ *   Parallel to the nearest building wall within 15 m; the point or up to 1.5 m (bench) / 2 m (pavilion) away; same clear tests as the racks
+ *   on the footprint + 0.2 m (also clear of the playgrounds and racks above, and 3 m from each other); ground range ≤ 0.25 m (bench) / 0.4 m
+ *   (pavilion, its skirt reaches 0.45 m); y = highest footprint ground.
  * Inputs are the runtime ones (as in scripts/lib/tub-bags.mjs): chunk worker Near build in Node, ChunkCollider quads, road index,
  *   civic-props placeCivic and alley-pots placePotsSteps with the runtime ctx, bake-props heightAt.
  * Parallel: chunk files are split into BAKE_JOBS (default 6) contiguous shards on worker_threads; rows are sorted afterwards.
@@ -31,7 +37,9 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CD = path.join(ROOT, 'public/chunks');
 const listChunks = () => fs.readdirSync(CD).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(2, -4).split('_').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-const OWN = ['apt-playground', 'bike-rack'];
+// slots this lib writes (their old bake rows are ignored as obstacles — no feedback between runs): playgrounds and racks (bake-apt-yards),
+// [BLDG-B98] park-pavilion · park-bench-lamp (bake-bike-parks hook — the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
+const OWN = ['apt-playground', 'bike-rack', 'park-pavilion', 'park-bench-lamp'];
 
 export async function aptYardRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6, os.cpus().length)) } = {}) {
   const all = listChunks(), n = Math.max(1, jobs), size = Math.ceil(all.length / n), parts = [];
@@ -40,19 +48,20 @@ export async function aptYardRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { list } });
     w.once('message', ok); w.once('error', bad); w.once('exit', c => c && bad(new Error('[apt-yards] worker exit ' + c)));
   })));
-  const out = { play: [], bike: [], stat: {} };
+  const out = { play: [], bike: [], bench: [], pav: [], stat: {} };
   const est = [];
-  for (const r of res) { out.play.push(...r.play); est.push(...r.est); out.bike.push(...r.bike); for (const [k, v] of Object.entries(r.stat)) out.stat[k] = (out.stat[k] || 0) + v; }
+  out.bench = []; out.pav = [];
+  for (const r of res) { out.play.push(...r.play); est.push(...r.est); out.bike.push(...r.bike); out.bench.push(...r.bench); out.pav.push(...r.pav); for (const [k, v] of Object.entries(r.stat)) out.stat[k] = (out.stat[k] || 0) + v; }
   // estimated (B78-rule) sets give way to an OSM playground within 20 m, also across chunk borders
   const nearOsm = est.filter(r => out.play.some(q => Math.hypot(q[0] - r[0], q[2] - r[2]) < 20));
   out.stat['play:b78NearOsm'] = (out.stat['play:b78NearOsm'] || 0) + nearOsm.length;
   out.play.push(...est.filter(r => !nearOsm.includes(r)));
   out.stat['play:b78Placed'] = est.length - nearOsm.length;
   const srt = L => L.sort((a, b) => a[0] - b[0] || a[2] - b[2]);
-  srt(out.play); srt(out.bike);
+  srt(out.play); srt(out.bike); srt(out.bench); srt(out.pav);
   // chunk-border duplicates (two shards): keep the first in sorted order
   const thin = (L, d) => L.filter((r, i) => !L.slice(0, i).some(q => Math.abs(q[0] - r[0]) < d && Math.hypot(q[0] - r[0], q[2] - r[2]) < d));
-  out.play = thin(out.play, 10); out.bike = thin(out.bike, 3);
+  out.play = thin(out.play, 10); out.bike = thin(out.bike, 3); out.bench = thin(out.bench, 3); out.pav = thin(out.pav, 6);
   return out;
 }
 
@@ -137,7 +146,7 @@ if (!isMainThread) {
   };
   const RGMAX = 1;
   const stat = {}, bump = (k, v = 1) => { stat[k] = (stat[k] || 0) + v; };
-  const out = { play: [], est: [], bike: [], stat };
+  const out = { play: [], est: [], bike: [], bench: [], pav: [], stat };
   for (const [tx, tz] of workerData.list) {
     const PL = D.play.filter(([x, z]) => inChunk(x, z, tx, tz)), BI = D.bike.filter(([x, z]) => inChunk(x, z, tx, tz));
     const r = build(tx, tz); if (!r || !r.coll.length) { for (const _ of PL) bump('play:noChunk'); continue; }
@@ -210,6 +219,35 @@ if (!isMainThread) {
       if (inB(x + nx * 1.6, z + nz * 1.6)) { nx = -nx; nz = -nz; } else if (!inB(x - nx * 1.6, z - nz * 1.6)) { bump('bike:canopyNoWall'); continue; }
       bump('bike:canopy');
       for (const s of [2.8, -2.8]) if (tryRack(x + ux * s - nx * .3, z + uz * s - nz * .3, ux, uz, 'estimated')) break;
+    }
+    // [BLDG-B98] apartment benches · pavilions (OSM points)
+    const aptNear = (x, z) => blds.some(q => q.k === 1 && x > q.x0 - 30 && x < q.x1 + 30 && z > q.z0 - 30 && z < q.z1 + 30);
+    const wallDir = (x, z) => { let bd = 15, u = [1, 0]; for (const q of blds) { if (x < q.x0 - 15 || x > q.x1 + 15 || z < q.z0 - 15 || z > q.z1 + 15) continue; const p = q.pts; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = sp.segD(x, z, p[i], p[i + 1], p[j], p[j + 1]); if (d < bd) { const L = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]); if (L > .5) { bd = d; u = [(p[j] - p[i]) / L, (p[j + 1] - p[i + 1]) / L]; } } } } return u; };
+    const furn = [];
+    // local box of the model (centre offset, half sizes) and max ground range
+    const tryFurn = (x, z, [ux, uz], [ox, oz, a, b], rgMax, L, tag) => {
+      const cx = x + ox * ux - oz * uz, cz = z + ox * uz + oz * ux, B = obb(cx, cz, ux, uz, a + .2, b + .2);
+      if (furn.some(F => ov(B, F)) || placed.some(p => ov(B, p)) || racks.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 3)) return false;
+      const H = grid(cx, cz, ux, uz, a, b, 1.5).map(([px, pz]) => heightAt(px, pz));
+      if (Math.max(...H) - Math.min(...H) > rgMax || !clear(B, grid(cx, cz, ux, uz, a + .2, b + .2, .75), .6)) return false;
+      furn.push(B); bump(tag); L.push([x, Math.max(...H), z, Math.atan2(-uz, ux)]); return true;
+    };
+    for (const [x, z] of D.bench || []) {
+      if (!inChunk(x, z, tx, tz) || !aptNear(x, z)) continue;
+      bump('bench:osmApt');
+      const u = wallDir(x, z);
+      let ok = false;
+      for (const [s, e] of [[0, 0], [.75, 0], [-.75, 0], [0, .75], [0, -.75], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) if (tryFurn(x + s * u[0] - e * u[1], z + s * u[1] + e * u[0], u, [-.28, 0, 1.52, .31], .25, out.bench, 'bench:placed')) { ok = true; break; }
+      ok || bump('bench:noPlace');
+    }
+    for (const [x, z, k] of D.shelter || []) {
+      if (!inChunk(x, z, tx, tz) || !aptNear(x, z)) continue;
+      bump('pav:osmApt');
+      if (!k && ctx.rd(x, z, 6, 5)) { bump('pav:busShelter'); continue; }
+      const u = wallDir(x, z);
+      let ok = false;
+      for (const [s, e] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (tryFurn(x + s * u[0] - e * u[1], z + s * u[1] + e * u[0], u, [0, .11, 2.93, 2.68], .4, out.pav, 'pav:placed')) { ok = true; break; }
+      ok || bump('pav:noPlace');
     }
   }
   parentPort.postMessage(out);
