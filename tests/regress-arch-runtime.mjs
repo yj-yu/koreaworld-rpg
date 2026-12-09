@@ -76,6 +76,7 @@ try {
   assert.equal(instances.length, 12);
   const loaded = new Map([['0,0', instances]]);
   pool.flush(loaded);
+  pool.sync();
   const [mesh] = root.children;
   assert.ok(mesh.isBatchedMesh && mesh.visible && mesh.castShadow && mesh.receiveShadow);
   const cam = new PerspectiveCamera(55, 1, 1, 1000);
