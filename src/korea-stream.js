@@ -1,7 +1,7 @@
-// 대한민국 전국 실시간 스트리밍 엔진 (1-Tier 2km HDEO, 2-Tier 10m HDEM, 3-Tier OpenFreeMap MVT → 500m SEOU)
+// 대한민국 전국 실시간 스트리밍 엔진 (1-Tier 2km HDEO, 2-Tier 10m HDEM, 3-Tier SKRB 브이월드+위성+상가 + OpenFreeMap 도로 → 500m SEOU)
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, rnd,
-  encodeChunk, encodeTerrainTile, decodeTerrainOverview,
+  encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview,
   RFLAG_BRIDGE, RFLAG_ONEWAY, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex,
 } from './chunk-format.js';
 import { pointInPoly as pip, sampleTri, lruG, lruCap, buildOvMesh, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
@@ -9,7 +9,7 @@ export { KOREA_WORLD_BOUNDS };
 export const KOREA_ATLAS_URL = 'data/korea-atlas.json';
 export const KOREA_OVERVIEW_URL = 'data/korea-overview.bin';
 
-const { min: Mn, max: Mx, floor: Mf, ceil: Mc, round: Mr, abs: Ma, hypot: Mh, PI, atan, exp, log, tan, cos } = Math;
+const { min: Mn, max: Mx, floor: Mf, ceil: Mc, round: Mr, abs: Ma, hypot: Mh, PI, atan, exp, log, tan, cos, sin } = Math;
 const TD = new TextDecoder();
 const l2x = (lo, z) => (lo + 180) / 360 * (1 << z), l2y = (la, z) => { const r = la * PI / 180; return (1 - log(tan(r) + 1 / cos(r)) / PI) / 2 * (1 << z); };
 const t2lo = (x, z) => x / (1 << z) * 360 - 180, t2la = (y, z) => { const n = PI - 2 * PI * y / (1 << z); return 180 / PI * atan(.5 * (exp(n) - exp(-n))); };
@@ -75,7 +75,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, mvtTpl = null, tplP = null, gHex = 0, sCtx = null;
   let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
-  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), regXZ = [], placeXZ = [];
+  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), regXZ = [], placeXZ = [];
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
     ? new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })
@@ -130,6 +130,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       }
       for (const [sido, sigungu, la, lo, rKm] of at.regions || []) { const [x, z] = toXZ(la, lo); regXZ.push({ sido, sigungu, lat: la, lon: lo, x, z, rM: (rKm || 8) * 1e3 }); }
       for (const [name, sub, kind, la, lo] of at.places || []) { const [x, z] = toXZ(la, lo); placeXZ.push({ name, sub, kind, lat: la, lon: lo, x, z }); }
+      const mt = at.mTiles || []; for (let i = 0; i < mt.length; i += 2) mSet.add(`${mt[i]}_${mt[i + 1]}`);
     }
     if (ovBuf) horizon = buildHorizon(kov = decodeTerrainOverview(ovBuf));
     return { kov, atlas };
@@ -146,13 +147,60 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
       const i = ci + di, j = cj + dj; if (i >= 0 && j >= 0 && i < kov.nx && j < kov.nz && kov.cover[j * kov.nx + i] !== 3) return true;
     }
-    return false;
+    const mc = mC.get(`${tx >> 5}_${tz >> 5}`), sl = ((tz & 31) << 5) | (tx & 31);
+    return !!(mc && mc.dv.getUint32(8 + sl * 4, true) > mc.dv.getUint32(4 + sl * 4, true));
   };
 
   const cached = (cMap, iMap, k, fn) => {
     const h = lruG(cMap, k); if (h !== undefined) return Promise.resolve(h);
     let p = iMap.get(k); if (!p) iMap.set(k, p = fn().finally(() => iMap.delete(k))); return p;
   };
+  const getMacro = (gx, gz) => {
+    const mk = `${gx}_${gz}`;
+    return !mSet.has(mk) ? Promise.resolve(null) : cached(mC, mI, mk, async () => {
+      try {
+        const r = await fetchR(assetUrl(`korea/m_${mk}.bin`), null, 240);
+        if (!r.ok) return r.status === 404 ? lruS(mC, mk, null, 18) : null;
+        const ab = await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+        const dv = new DataView(ab);
+        return dv.byteLength >= 4104 && dv.getUint32(0, true) === 0x42524b53 ? lruS(mC, mk, { u8: new Uint8Array(ab), dv }, 18) : null;
+      } catch { return null; }
+    });
+  };
+  const readSlot = async (tx, tz) => {
+    await readyP;
+    const m = await getMacro(tx >> 5, tz >> 5); if (!m) return null;
+    const { u8, dv } = m, sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
+    if (o1 <= o0 + 2) return null;
+    let o = o0; const cx0 = tx * CHUNK_SIZE, cz0 = tz * CHUNK_SIZE, dc = (q, b) => Mr((b - 250 + q / 64) * 10) * .1;
+    const nb = dv.getUint16(o, true), blds = new Array(nb); o += 2;
+    for (let k = 0; k < nb; k++) {
+      const hd = dv.getUint16(o, true), h8 = u8[o + 2], ay = u8[o + 3], nv = hd & 15, kd = hd >>> 4 & 7; o += 4;
+      const h = h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5, flags = packRoofFlags(hd >>> 7 & 1 ? BFLAG_GLASS : 0, hd >>> 8 & 15);
+      let pts, cx = 0, cz = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+      if (!nv) {
+        cx = dc(dv.getUint16(o, true), cx0); cz = dc(dv.getUint16(o + 2, true), cz0);
+        const hw = u8[o + 4] * .25, hd2 = u8[o + 5] * .25, a = ay * PI / 256, ux = cos(a) * hw, uz = sin(a) * hw, nx = -sin(a) * hd2, nz = cos(a) * hd2; o += 6;
+        pts = [cx - ux - nx, cz - uz - nz, cx + ux - nx, cz + uz - nz, cx + ux + nx, cz + uz + nz, cx - ux + nx, cz - uz + nz];
+        for (let i = 0; i < 8; i += 2) { x0 = Mn(x0, pts[i]); x1 = Mx(x1, pts[i]); z0 = Mn(z0, pts[i + 1]); z1 = Mx(z1, pts[i + 1]); }
+      } else {
+        pts = new Array(nv * 2);
+        for (let i = 0; i < nv * 2; i += 2, o += 4) {
+          const px = pts[i] = dc(dv.getUint16(o, true), cx0), pz = pts[i + 1] = dc(dv.getUint16(o + 2, true), cz0);
+          cx += px; cz += pz; x0 = Mn(x0, px); x1 = Mx(x1, px); z0 = Mn(z0, pz); z1 = Mx(z1, pz);
+        }
+        cx /= nv; cz /= nv;
+      }
+      blds[k] = { h, k: kd, flags, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
+    }
+    const ns = o < o1 ? u8[o++] : 0, signs = [];
+    for (let k = 0; k < ns && o + 6 <= o1; k++) {
+      const sx = dc(dv.getUint16(o, true), cx0), sz = dc(dv.getUint16(o + 2, true), cz0), ct = u8[o + 4], ln = u8[o + 5]; o += 6;
+      if (o + ln <= o1) signs.push([sx, sz, 0, ct, TD.decode(u8.subarray(o, o += ln))]);
+    }
+    return { blds, signs };
+  };
+
   const tileLoop = (x0, z0, x1, z1, z, fn) => {
     const [laN, loW] = toLL(x0, z0), [laS, loE] = toLL(x1, z1), out = [];
     for (let mx = Mf(l2x(loW, z)), m1 = Mf(l2x(loE, z)); mx <= m1; mx++)
@@ -208,7 +256,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const rh = +(P[K[13]] || 0), c = /^#[\da-f]{6}$/i.test(P[K[14]]) ? P[K[14]] : null;
         for (const r of f.rings) {
           if (rArea(r) <= 0) continue;
-          const pr = proj(r, f.extent, 1); if (!pr || pr.x1 - pr.x0 > 300 || pr.z1 - pr.z0 > 300) continue;
+          const pr = proj(r, f.extent, 1); if (!pr || pr.x1 - pr.x0 > 460 || pr.z1 - pr.z0 > 460) continue;
           const Q = pr.pts, nv = Q.length >> 1, a = Ma(rArea(Q)) * .5; if (a < 13) continue;
           let maxE = 0, ax = 1, az = 0, u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
           for (let i = 0; i < nv; i++) { const j = (i + 1) % nv, dx = Q[j * 2] - Q[i * 2], dz = Q[j * 2 + 1] - Q[i * 2 + 1], L = Mh(dx, dz); if (L > maxE) { maxE = L; ax = dx / L; az = dz / L; } }
@@ -245,9 +293,11 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   async function buildTerrain(tx, tz, sig, fast = false) {
     await readyP;
     const n = 105, cell = 10, halo = 2, x0 = tx * TERRAIN_TILE_SIZE - 20, z0 = tz * TERRAIN_TILE_SIZE - 20, x1 = x0 + 1040, z1 = z0 + 1040, zm = fast ? 12 : 14;
-    const [dEnt, mvts] = await Promise.all([
+    const land = !fast && hasLandChunk(tx * 2, tz * 2);
+    const [dEnt, mvts, sks] = await Promise.all([
       Promise.all(tileLoop(x0, z0, x1, z1, zm, (mx, my) => getH16(zm, mx, my, sig).then(v => [`${mx}_${my}`, v]))),
-      !fast && hasLandChunk(tx * 2, tz * 2) ? mvtBox(x0 + 20, z0 + 20, x1 - 20, z1 - 20, sig) : [],
+      land ? mvtBox(x0 + 20, z0 + 20, x1 - 20, z1 - 20, sig) : [],
+      land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readSlot(tx * 2 + a, tz * 2 + b))) : [],
     ]);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0, wz = z0 + j * cell; i < n; i++) {
@@ -285,6 +335,11 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         }
       }
     }
+    for (const sk of sks) if (sk) for (const b of sk.blds) {
+      const ci = Mr((b.cx - x0) / cell), cj = Mr((b.cz - z0) / cell);
+      if (ci >= 0 && cj >= 0 && ci < n && cj < n && cover[cj * n + ci] === 3) { cover[cj * n + ci] = 0; heights[cj * n + ci] = Mx(1.8, heights[cj * n + ci]); }
+      stamp(b.cx, b.cz, 1, 0, 1);
+    }
     if (seoulTilesByNum) {
       for (const [dx, dz, fl, vt] of atlas?.cfg?.nb || []) {
         const nb = seoulTilesByNum.get((tx + dx) * 65536 + (tz + dz)); if (!nb || nb.n !== n) continue;
@@ -301,7 +356,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   const buildChunk = (tx, tz, sig) => cached(chC, chI, `${tx},${tz}`, async () => {
     await readyP;
     const cx0 = tx * CHUNK_SIZE, cz0 = tz * CHUNK_SIZE, cx1 = cx0 + CHUNK_SIZE, cz1 = cz0 + CHUNK_SIZE;
-    const mvts = await mvtBox(cx0 - 25, cz0 - 25, cx1 + 25, cz1 + 25, sig);
+    const [mvts, sk] = await Promise.all([mvtBox(cx0 - 25, cz0 - 25, cx1 + 25, cz1 + 25, sig), readSlot(tx, tz)]);
     const roads = [], rGrid = new Map(), seenS = new Set(), rgK = (x, z) => x * 100003 + z;
     if (mvts.length) {
       for (const m of mvts) for (const r of m.r) {
@@ -311,9 +366,9 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         for (let i = 0; i + 3 < P.length; i += 2) {
           const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3], mx = (ax + bx) * .5, mz = (az + bz) * .5;
           if (Mf(mx / CHUNK_SIZE) === tx && Mf(mz / CHUNK_SIZE) === tz) {
-            const sk = `${r.c}:${Mr(mx * 2)},${Mr(mz * 2)}`; if (seenS.has(sk)) { flush(); continue; } seenS.add(sk);
+            const sk2 = `${r.c}:${Mr(mx * 2)},${Mr(mz * 2)}`; if (seenS.has(sk2)) { flush(); continue; } seenS.add(sk2);
             if (!(r.fl & RFLAG_BRIDGE) && r.c <= 4) for (let gx = Mf(Mn(ax, bx) / 28), x1 = Mf(Mx(ax, bx) / 28); gx <= x1; gx++)
-              for (let gz = Mf(Mn(az, bz) / 28), z1 = Mf(Mx(az, bz) / 28); gz <= z1; gz++) { const k = rgK(gx, gz); (rGrid.get(k) || rGrid.set(k, []).get(k)).push([ax, az, bx, bz]); }
+              for (let gz = Mf(Mn(az, bz) / 28), z1 = Mf(Mx(az, bz) / 28); gz <= z1; gz++) { const k = rgK(gx, gz); (rGrid.get(k) || rGrid.set(k, []).get(k)).push([ax, az, bx, bz, r.c]); }
             if (!run) run = [ax, az, bx, bz]; else run.push(bx, bz);
           } else flush();
         }
@@ -326,24 +381,34 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         roads.push({ c: ar[0], w: ar[1], flags: 0, pts: [Mn(cx1 + 120, Mx(cx0 - 120, ax)), Mn(cz1 + 120, Mx(cz0 - 120, az)), Mn(cx1 + 120, Mx(cx0 - 120, bx)), Mn(cz1 + 120, Mx(cz0 - 120, bz))] });
       }
     }
-    const zP = []; for (const m of mvts) for (const z of m.z) if (ovl(z, cx0, cz0, cx1, cz1) && z.zk >= 3) zP.push(z);
-    const inH = hanokXZ.some(([hx, hz, r2]) => (cx0 + 250 - hx) ** 2 + (cz0 + 250 - hz) ** 2 <= r2), bCands = [], seenB = new Set();
-    for (const m of mvts) for (const b of m.b) {
-      if (b.cx < cx0 || b.cx >= cx1 || b.cz < cz0 || b.cz >= cz1) continue;
-      const bk = `${Mr(b.cx)},${Mr(b.cz)}`; if (seenB.has(bk)) continue; seenB.add(bk);
-      let hit = 0;
-      for (let gx = Mf(b.x0 / 28), x1 = Mf(b.x1 / 28); gx <= x1 && !hit; gx++)
-        for (let gz = Mf(b.z0 / 28), z1 = Mf(b.z1 / 28); gz <= z1 && !hit; gz++)
-          for (const [ax, az, bx, bz] of rGrid.get(rgK(gx, gz)) || []) {
-            if (Mx(ax, bx) < b.x0 || Mn(ax, bx) > b.x1 || Mx(az, bz) < b.z0 || Mn(az, bz) > b.z1) continue;
+    const hitsRoad = (b, maxCls, coreOnly) => {
+      const r2Max = Mn(36, b.a * .2);
+      for (let gx = Mf(b.x0 / 28), x1 = Mf(Mx(b.x0, b.x1) / 28); gx <= x1; gx++)
+        for (let gz = Mf(b.z0 / 28), z1 = Mf(Mx(b.z0, b.z1) / 28); gz <= z1; gz++)
+          for (const [ax, az, bx, bz, rc] of rGrid.get(rgK(gx, gz)) || []) {
+            if (rc > maxCls || Mx(ax, bx) < b.x0 || Mn(ax, bx) > b.x1 || Mx(az, bz) < b.z0 || Mn(az, bz) > b.z1) continue;
             const st = Mx(1, Mc(Mh(bx - ax, bz - az) / 2));
             for (let s = 0; s <= st; s++) {
               const qx = ax + (bx - ax) * s / st, qz = az + (bz - az) * s / st;
-              if (qx >= b.x0 && qx <= b.x1 && qz >= b.z0 && qz <= b.z1 && pip(qx, qz, b.pts)) { hit = 1; break; }
+              if (qx >= b.x0 && qx <= b.x1 && qz >= b.z0 && qz <= b.z1 && (!coreOnly || (qx - b.cx) ** 2 + (qz - b.cz) ** 2 <= r2Max) && pip(qx, qz, b.pts)) return 1;
             }
-            if (hit) break;
           }
-      if (hit) continue;
+      return 0;
+    };
+    const bCands = [], seenB = new Set(), markB = (x, z) => seenB.add(`${Mr(x / 5)},${Mr(z / 5)}`);
+    for (const b of sk?.blds || []) {
+      if (hitsRoad(b, 2, 1)) continue;
+      markB(b.cx, b.cz);
+      bCands.push({ h: b.h, k: b.k, flags: b.flags, pts: b.pts, cx: b.cx, cz: b.cz, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, score: b.h * 4 + Mn(700, b.a) + 25 });
+    }
+    const zP = []; for (const m of mvts) for (const z of m.z) if (ovl(z, cx0, cz0, cx1, cz1) && z.zk >= 3) zP.push(z);
+    const inH = hanokXZ.some(([hx, hz, r2]) => (cx0 + 250 - hx) ** 2 + (cz0 + 250 - hz) ** 2 <= r2);
+    for (const m of mvts) for (const b of m.b) {
+      if (b.cx < cx0 || b.cx >= cx1 || b.cz < cz0 || b.cz >= cz1) continue;
+      if (seenB.has(`${Mr(b.cx / 5)},${Mr(b.cz / 5)}`)) continue;
+      if (bCands.some(o => ovl(o, b.x0 - 2, b.z0 - 2, b.x1 + 2, b.z1 + 2) && ((b.cx - o.cx) ** 2 + (b.cz - o.cz) ** 2 < 20 || pip(b.cx, b.cz, o.pts)))) continue;
+      if (hitsRoad(b, 4, 0)) continue;
+      markB(b.cx, b.cz);
       const zk = zP.find(zp => ovl(zp, b.cx, b.cz, b.cx, b.cz) && pip(b.cx, b.cz, zp.pts))?.zk || 0;
       const hs = rnd(Mr(b.cx * 3), Mr(b.cz * 3)), rs = rnd(Mr(b.cz * 5), Mr(b.cx * 2));
       let kind = zk === 4 || zk === 6 || zk === 7 || zk === 3 ? zk : 0, h = b.rh;
@@ -360,14 +425,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       bCands.push({ h, k: kind, flags: packRoofFlags(kind === 3 && h >= 28 && rs < .55 ? BFLAG_GLASS : 0, ri), pts: [...b.pts], score: h * 4 + Mn(600, b.a) });
     }
     if (bCands.length > 620) bCands.sort((a, b) => b.score - a.score).length = 620;
-    const signs = [], seenP = new Set();
-    for (const m of mvts) for (const [px, pz, cat, nm] of m.p) {
-      if (signs.length >= 44) break;
-      if (px < cx0 - 8 || px > cx1 + 8 || pz < cz0 - 8 || pz > cz1 + 8) continue;
+    const signs = [], seenP = new Set(), addSign = (px, pz, cat, nm) => {
+      if (signs.length >= 44 || px < cx0 - 8 || px > cx1 + 8 || pz < cz0 - 8 || pz > cz1 + 8) return;
       const pk = `${Mr(px / 4)},${Mr(pz / 4)}:${nm}`; if (!seenP.has(pk)) { seenP.add(pk); signs.push([px, pz, 0, cat, nm]); }
-    }
+    };
+    for (const s of sk?.signs || []) addSign(s[0], s[1], s[3], s[4]);
+    for (const m of mvts) for (const [px, pz, cat, nm] of m.p) addSign(px, pz, cat, nm);
     return lruS(chC, `${tx},${tz}`, { raw: encodeChunk(tx, tz, bCands, roads), signs }, 96);
   });
+
+  const patchChunk = async (tx, tz, raw) => {
+    const sk = await readSlot(tx, tz);
+    if (!sk?.blds.length) return raw.slice(0);
+    const ch = decodeChunk(raw);
+    return encodeChunk(tx, tz, [...ch.buildings, ...sk.blds], ch.roads);
+  };
 
   function detectRegion(lat, lon) {
     if (!regXZ.length) return null;
@@ -382,6 +454,6 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     readyP, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
     macroHeightAt, macroCoverAt, inKoreaTile, hasLandChunk, setTileMasked,
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); },
-    buildTerrain, buildChunk, detectRegion,
+    buildTerrain, buildChunk, patchChunk, detectRegion,
   };
 }

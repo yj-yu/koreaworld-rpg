@@ -34,6 +34,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
@@ -55,8 +56,8 @@ const EPS_UNDER = 0.05, EPS_IN = 0.05, ROAD_CLEAR = 2.4, MAX_SAMPLES = 10;
 const r2 = v => Math.round(v * 100) / 100;
 
 // ════════════════ 청크 검사기 (스레드마다 1회 생성, 워커 모듈 재사용) ════════════════
-async function createChecker(workerPath, sigFilter) {
-  const workerDir = path.dirname(workerPath);
+async function createChecker(workerPath, sigFilter, fixtures = {}) {
+  const workerDir = fixtures.sourceDir || path.dirname(workerPath);
   // 디코더는 워커와 같은 폴더의 chunk-format.js(그 브랜치 버전)를 쓴다
   const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, ROOF_PALETTE } = await import(pathToFileURL(path.join(workerDir, 'chunk-format.js')).href);
   let lastMsg = null;
@@ -71,8 +72,10 @@ async function createChecker(workerPath, sigFilter) {
   const OV = ovBuf ? decodeTerrainOverview(ovBuf) : null;
   // [JS-DIET-5] 워커 상수 표는 같은 폴더 worker-tables.js(있는 버전만)에서 init으로 — 이전 ref 워커는 표를 내장
   const tablesFile = path.join(workerDir, 'worker-tables.js');
-  const tables = fs.existsSync(tablesFile) ? (await import(pathToFileURL(tablesFile).href)).WORKER_TABLES : undefined;
-  send({ type: 'init', grid: manifest.grid, overview: OV, roofPalette: ROOF_PALETTE, tables }); // [BLDG-A5bv] 병합: main JS-DIET-W 계약(개요는 메인이 디코드해 전달, 옥상 팔레트도 init으로)
+  const tables = fixtures.sourceDir
+    ? JSON.parse(fs.readFileSync(path.join(ROOT, 'dist/data/worker-tables.json'), 'utf8'))
+    : fs.existsSync(tablesFile) ? (await import(pathToFileURL(tablesFile).href)).WORKER_TABLES : undefined;
+  send({ type: 'init', grid: manifest.grid, overview: OV, roofPalette: ROOF_PALETTE, tables, hanBridges: fixtures.hanBridges });
   const tileTpl = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const tileCache = new Map(); // 같은 1000m DEM 타일(청크 2×2)을 다시 읽고 디코딩하지 않게
 
@@ -130,7 +133,7 @@ async function createChecker(workerPath, sigFilter) {
   }
 
   // 한 청크 검사 → { name, ok, err?, detTris, wallTris, orphanVerts, bySig:{type:{sig:n}}, samples:{type:[...]} }
-  return function checkChunk(name) {
+  return function checkChunk(name, hashLod) {
     const tStart = performance.now();
     const out = { name, ok: false, detTris: 0, wallTris: 0, orphanVerts: 0, bySig: {}, samples: {} };
     for (const t of TYPES) { out.bySig[t] = {}; out.samples[t] = []; }
@@ -154,9 +157,26 @@ async function createChecker(workerPath, sigFilter) {
       if (tileCache.size > 16) tileCache.delete(tileCache.keys().next().value);
     }
     const tb = performance.now();
-    const res = send({ type: 'build', id: 1, key: name, lod: 'near', buffer: buf, demBuf: tc.raw ? tc.raw.slice(0) : null });
+    const res = send({ type: 'build', id: 1, key: name, lod: hashLod || 'near', buffer: buf, demBuf: tc.raw ? tc.raw.slice(0) : null });
     out.buildMs = performance.now() - tb;
     if (!res || res.type !== 'built') { out.err = res?.message || '응답 없음'; return out; }
+    if (hashLod) {
+      const hash = createHash('sha256');
+      let buffers = 0;
+      function visit(value, keys) {
+        if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+          const bytes = ArrayBuffer.isView(value)
+            ? Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+            : Buffer.from(value);
+          hash.update(JSON.stringify([keys, value.constructor.name, bytes.length])).update(bytes);
+          buffers++;
+        } else if (value && typeof value === 'object') {
+          for (const key of Object.keys(value).sort()) visit(value[key], [...keys, key]);
+        }
+      }
+      visit(res, []);
+      return { name, lod: hashLod, buffers, sha256: hash.digest('hex') };
+    }
     out.ok = true;
     const heightAt = tc.heightAt;
 
@@ -233,7 +253,7 @@ if (!isMainThread) {
   const check = await createChecker(workerData.workerPath, workerData.sigFilter);
   parentPort.on('message', m => {
     if (m === null) { parentPort.close(); return; }
-    parentPort.postMessage(m.map(check));
+    parentPort.postMessage(m.map(name => check(name)));
   });
   parentPort.postMessage('ready');
 } else {
@@ -270,7 +290,7 @@ async function main() {
     return path.join(dir, 'chunk-worker.js');
   }
   const ref = opt('--ref');
-  const workerPath = ref ? extractRef(ref) : path.resolve(opt('--worker') || path.join(ROOT, 'src/chunk-worker.js'));
+  const workerPath = ref ? extractRef(ref) : path.resolve(opt('--bundle') || opt('--worker') || path.join(ROOT, 'src/chunk-worker.js'));
   const gitSha = r => { try { return execFileSync('git', ['rev-parse', '--short', r], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { return null; } };
   const label = ref ? `${ref} (${gitSha(ref)})` : opt('--worker') ? path.relative(ROOT, workerPath) : `working-tree (HEAD ${gitSha('HEAD')}${execFileSync('git', ['status', '--porcelain', 'src'], { cwd: ROOT, encoding: 'utf8' }).trim() ? ' + 수정' : ''})`;
 
@@ -293,6 +313,33 @@ async function main() {
   }
 
   // ── 실행 (worker_threads 병렬, 각 스레드는 워커 모듈을 1회 import해 재사용) ──
+  if (flag('--hash-buffers')) {
+    const river = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
+    const hanBridges = river.packed.map(a => {
+      const [, w, x1, z1, ux, uz, sw0, sw1, D, sA, yA, sa, sb, sB, yB] = a;
+      const nx = -uz, nz = ux;
+      let s0 = sw0, s1 = sw1;
+      for (let i = 8; i + 6 < a.length; i += 7) {
+        s0 = Math.min(s0, a[i + 1]);
+        s1 = Math.max(s1, a[i + 5]);
+      }
+      const hw = w * .5 + 80, xs = [], zs = [];
+      for (const s of [s0, s1]) for (const o of [-hw, hw]) {
+        xs.push(x1 + ux * s + nx * o);
+        zs.push(z1 + uz * s + nz * o);
+      }
+      return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, D, sA, yA, sa, sb, sB, yB,
+        x0: Math.min(...xs), x1b: Math.max(...xs), z0: Math.min(...zs), z1b: Math.max(...zs) };
+    });
+    const check = await createChecker(workerPath, null, {
+      sourceDir: opt('--bundle') ? path.join(ROOT, 'src') : undefined,
+      hanBridges,
+    });
+    const hashes = chunks.flatMap(chunk => ['near', 'mid'].map(lod => check(chunk, lod)));
+    if (hashes.some(row => !row.buffers)) throw new Error(JSON.stringify(hashes.filter(row => !row.buffers)));
+    console.log(JSON.stringify(hashes));
+    return;
+  }
   const t0 = Date.now();
   const nThreads = Math.max(1, Math.min(+(opt("--threads") || 8), 8, os.availableParallelism?.() || os.cpus().length, chunks.length));
   const results = new Array(chunks.length);
