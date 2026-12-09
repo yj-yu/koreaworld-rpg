@@ -666,6 +666,15 @@ function buildChunkMesh(buf, lod, skip) {
         }
         // [T61] 옥상 화분 줄·고무 대야 텃밭·평상(절차적 추정 — 실측 아님): 다세대 약 20%의 지붕 변 하나를 따라 0.9m 안쪽에 1.1m 간격 최대 5개 녹색 화분(4번째는 붉은 고무 대야, 삼각형 예산),
         //   그중 절반은 그 변 가운데 2.4m 안쪽에 평상(1.8×1.2×0.45m). detB·충돌체 없음. 각 소품은 지붕 변에서 자기 반경+0.25m 안(파라펫 여유)·다른 건물 밖(±r 3×3점)·점유 원 O 밖일 때만
+        // [T61] 복원(2026-12-08 sw-s10): aac33040 원 코드가 bldg 통합 병합에서 주석만 남고 빠짐 — 같은 식(Math 별칭만 현행 fl·hypot·min)
+        const g = rnd(round(cx * 41), round(cz * 43));
+        if (k == 2 && g < 0.2) {
+          const e = fl(g * 5 * n), f = (e + 1) % n, ax = P[e * 2], az = P[e * 2 + 1], L = hypot(P[f * 2] - ax, P[f * 2 + 1] - az), ux = (P[f * 2] - ax) / L, uz = (P[f * 2 + 1] - az) / L;
+          const D = s < 0 ? -1 : 1, ok = (t, d, r) => (t = [ax + ux * t - uz * D * d, az + uz * t + ux * D * d], insideWithMargin(P, n, ...t, r + 0.25) && !inR(...t, r, P) && fr(...t, r)) && t; // D: 안쪽 방향 부호(벽 법선과 같은 s 규칙)
+          for (let t = 1, i = 0, q; t < min(L - 0.6, 6); t += 1.1, i++) if (q = ok(t, 0.9, 0.5)) box(detB, q[0], top, q[1], ...i % 4 > 2 ? [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])] : [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], ux, uz);
+          const q = g < 0.1 && ok(L / 2, 2.4, 1.1);
+          if (q) box(detB, q[0], top, q[1], 1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25]), ux, uz);
+        }
       }
     }
 
