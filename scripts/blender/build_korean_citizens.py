@@ -1,34 +1,271 @@
 """
 scripts/blender/build_korean_citizens.py — Blender 4.0.2 Headless Quaternius CC0 Korean 9-Archetype Citizen Pack
+with Authentic Quaternius Skeletal `Walk` (16 frames) & `Idle` (4 frames) GPU Bone-Matrix Texture Bake
 
 Directly imports and assembles verified CC0 Quaternius modular character parts from
-`public/avatar-assets/parts/` (read-only), poses each archetype cleanly in a symmetric
-walking-ready standing posture, re-proportions elementary children and relaxed seniors,
-adds clean Korean urban accessories anchored to evaluated bone positions, bakes crisp
-linear sRGB vertex colors (COLOR_0) on a single merged mesh per archetype, decimates
-with material-boundary preservation to ~1,250-1,650 tris (<= 45 KB binary GLB), grounds
-feet soles cleanly at Z = 0.000 m (glTF Y = 0.000 m), faces Blender -Y (= Three.js +Z),
-and writes `public/models/citizens/manifest.json`.
+`public/avatar-assets/parts/` (read-only) and real Quaternius skeletal motion clips from
+`public/avatar-assets/anims-m.glb` and `public/avatar-assets/anims-f.glb` (read-only).
+
+Pipeline per archetype:
+  1. Preserves real Quaternius bone vertex weights mapped onto 20 canonical locomotion bones (`0..19`),
+     collapsing finger bones onto `Wrist.L/R`, toe/pole bones onto `Foot.L/R`, and `Body`/`Root` onto `Hips`.
+  2. Evaluates each archetype in exact Quaternius `Idle` frame 0 bind pose (with child/senior proportions),
+     attaches Korean urban accessories cleanly to their real parent bone (`Chest`, `Head`, `Wrist.R`, `Hips`),
+     normalizes to exact `heightM` grounded at `Z = 0.000 m` facing Blender `-Y` (= Three.js `+Z`),
+     and decimates with material-boundary preservation while preserving vertex groups.
+  3. Packs each surviving vertex's top-2 bone indices `(b0, b1)` and primary weight `w0` losslessly into
+     glTF `TEXCOORD_0` (`u = float(b0 * 256 + b1)`, `v = w0` after Blender's glTF V-flip compensation)
+     so `src/glb-lite.js` parses skinning weights with zero loader changes.
+  4. Samples 16 seamless looped `Walk` frames (`0..15`) + 4 seamless looped `Idle` frames (`16..19`) = 20 frames
+     per archetype from real `anims-m.glb` / `anims-f.glb`, ground-clamping every frame cleanly via foot vertices
+     so soles touch `y = 0.000 m` with zero floating or sinking.
+  5. Exports all 9 `public/models/citizens/kr-*.glb`, one unified Int16-quantized (`scale = 2048.0`, `<0.5 mm`)
+     `public/models/citizens/walk-bones.bin` (`9 × 20 × 20 × 12 × 2 = 86,400 B`), and `manifest.json`.
 
 Usage:
   /usr/bin/blender --background --factory-startup --python scripts/blender/build_korean_citizens.py
-  /usr/bin/blender --background --factory-startup --python scripts/blender/build_korean_citizens.py -- --sheet /tmp/seoulworld-audit/wave4-kr-chars/00-character-pack-sheet.png
+  /usr/bin/blender --background --factory-startup --python scripts/blender/build_korean_citizens.py -- --walk-sheet /tmp/seoulworld-audit/wave7-kr-walk/00-walk-cycle-frames.png
 """
 import hashlib
 import json
 import math
 import os
+import struct
 import sys
 import bpy
 import bmesh
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, Quaternion
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-PARTS_DIR = os.path.join(ROOT, "public", "avatar-assets", "parts")
+AVATAR_DIR = os.path.join(ROOT, "public", "avatar-assets")
+PARTS_DIR = os.path.join(AVATAR_DIR, "parts")
 OUT_DIR = os.path.join(ROOT, "public", "models", "citizens")
 os.makedirs(OUT_DIR, exist_ok=True)
 
+# glTF Y-up -> Blender Z-up basis change: glTF (x, y, z) -> Blender (x, -z, y)
+C_GLTF_TO_BL = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+C_BL_TO_GLTF = C_GLTF_TO_BL.inverted()
 
+# 20 canonical locomotion bones (indices 0..19)
+CANON_BONES = [
+    "Hips", "Abdomen", "Torso", "Chest", "Neck", "Head",
+    "Shoulder.L", "UpperArm.L", "LowerArm.L", "Wrist.L",
+    "Shoulder.R", "UpperArm.R", "LowerArm.R", "Wrist.R",
+    "UpperLeg.L", "LowerLeg.L", "Foot.L",
+    "UpperLeg.R", "LowerLeg.R", "Foot.R",
+]
+CANON_IDX = {name: i for i, name in enumerate(CANON_BONES)}
+
+WALK_FRAMES = 16
+IDLE_FRAMES = 4
+TOTAL_FRAMES = WALK_FRAMES + IDLE_FRAMES  # 20
+NUM_BONES = len(CANON_BONES)              # 20
+QUANT_SCALE = 2048.0                      # Int16 range +-16.0, precision < 0.5 mm
+
+
+def map_quaternius_bone(name):
+    if name in CANON_IDX:
+        return CANON_IDX[name]
+    if name in ("Body", "Root"):
+        return CANON_IDX["Hips"]
+    if name.endswith(".L"):
+        if name.startswith(("Index", "Middle", "Ring", "Pinky", "Thumb")):
+            return CANON_IDX["Wrist.L"]
+        if name == "PT.L":
+            return CANON_IDX["Foot.L"]
+    if name.endswith(".R"):
+        if name.startswith(("Index", "Middle", "Ring", "Pinky", "Thumb")):
+            return CANON_IDX["Wrist.R"]
+        if name == "PT.R":
+            return CANON_IDX["Foot.R"]
+    raise ValueError(f"Unexpected Quaternius bone name: {name}")
+
+
+# ---------------------------------------------------------------------------
+# Direct glTF 2.0 Animation Parser & Forward Kinematics Evaluator
+# ---------------------------------------------------------------------------
+class GltfAnimRig:
+    """Exact glTF 2.0 skeleton animation sampler for Quaternius anims-m.glb / anims-f.glb."""
+
+    def __init__(self, filepath):
+        self.filepath = filepath
+        with open(filepath, "rb") as fp:
+            magic, ver, _ = struct.unpack("<III", fp.read(12))
+            assert magic == 0x46546C67 and ver == 2, f"Invalid GLB: {filepath}"
+            jlen, _ = struct.unpack("<II", fp.read(8))
+            self.json = json.loads(fp.read(jlen).decode("utf-8"))
+            blen, _ = struct.unpack("<II", fp.read(8))
+            self.bin = fp.read(blen)
+
+        self.nodes = self.json["nodes"]
+        self.name_to_idx = {n.get("name", f"n{i}"): i for i, n in enumerate(self.nodes)}
+        self.parent = {}
+        for i, n in enumerate(self.nodes):
+            for c in n.get("children", []):
+                self.parent[c] = i
+
+        # Topological order (parents before children)
+        visited = set()
+        self.topo = []
+
+        def dfs(i):
+            if i in visited:
+                return
+            if i in self.parent:
+                dfs(self.parent[i])
+            visited.add(i)
+            self.topo.append(i)
+
+        for i in range(len(self.nodes)):
+            dfs(i)
+
+        # Pre-parse Walk & Idle animation channels
+        self._acc_cache = {}
+        self.anims = {}
+        for anim in self.json.get("animations", []):
+            name = anim.get("name")
+            if name not in ("Walk", "Idle"):
+                continue
+            ch_list = []
+            dur = 0.0
+            for ch in anim["channels"]:
+                ni = ch["target"]["node"]
+                path = ch["target"]["path"]
+                smp = anim["samplers"][ch["sampler"]]
+                ts = self._read_acc(smp["input"])
+                vs = self._read_acc(smp["output"])
+                dur = max(dur, ts[-1])
+                ch_list.append((ni, path, ts, vs))
+            self.anims[name] = (dur, ch_list)
+
+    def _read_acc(self, idx):
+        if idx in self._acc_cache:
+            return self._acc_cache[idx]
+        acc = self.json["accessors"][idx]
+        bv = self.json["bufferViews"][acc["bufferView"]]
+        stride = bv.get("byteStride", 0)
+        off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        comps = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]
+        fmt_ch, bsize = {5126: ("f", 4), 5123: ("H", 2), 5125: ("I", 4), 5121: ("B", 1)}[acc["componentType"]]
+        step = stride if stride else comps * bsize
+        fmt = "<" + str(comps) + fmt_ch
+        out = []
+        for i in range(acc["count"]):
+            v = struct.unpack_from(fmt, self.bin, off + i * step)
+            out.append(v[0] if comps == 1 else v)
+        self._acc_cache[idx] = out
+        return out
+
+    def sample_local_trs(self, anim_name, u01):
+        """Return (loc, rot, scl) arrays for all glTF nodes at normalized phase u01 in [0, 1]."""
+        nodes = self.nodes
+        loc = [Vector(n.get("translation", (0.0, 0.0, 0.0))) for n in nodes]
+        rot = [
+            Quaternion((n["rotation"][3], n["rotation"][0], n["rotation"][1], n["rotation"][2]))
+            if "rotation" in n else Quaternion((1.0, 0.0, 0.0, 0.0))
+            for n in nodes
+        ]
+        scl = [Vector(n.get("scale", (1.0, 1.0, 1.0))) for n in nodes]
+
+        dur, ch_list = self.anims[anim_name]
+        tq = max(0.0, min(dur, u01 * dur))
+        for ni, path, ts, vs in ch_list:
+            if tq <= ts[0]:
+                if path == "rotation":
+                    v = vs[0]
+                    rot[ni] = Quaternion((v[3], v[0], v[1], v[2])).normalized()
+                elif path == "translation":
+                    loc[ni] = Vector(vs[0])
+                elif path == "scale":
+                    scl[ni] = Vector(vs[0])
+            elif tq >= ts[-1]:
+                if path == "rotation":
+                    v = vs[-1]
+                    rot[ni] = Quaternion((v[3], v[0], v[1], v[2])).normalized()
+                elif path == "translation":
+                    loc[ni] = Vector(vs[-1])
+                elif path == "scale":
+                    scl[ni] = Vector(vs[-1])
+            else:
+                lo = 0
+                hi = len(ts) - 1
+                while lo + 1 < hi:
+                    mid = (lo + hi) >> 1
+                    if ts[mid] <= tq:
+                        lo = mid
+                    else:
+                        hi = mid
+                al = (tq - ts[lo]) / max(1e-9, ts[lo + 1] - ts[lo])
+                if path == "rotation":
+                    v0, v1 = vs[lo], vs[lo + 1]
+                    q0 = Quaternion((v0[3], v0[0], v0[1], v0[2]))
+                    q1 = Quaternion((v1[3], v1[0], v1[1], v1[2]))
+                    if q0.dot(q1) < 0.0:
+                        q1 = -q1
+                    rot[ni] = q0.slerp(q1, al).normalized()
+                elif path == "translation":
+                    v0, v1 = vs[lo], vs[lo + 1]
+                    loc[ni] = Vector((v0[0] + (v1[0] - v0[0]) * al,
+                                      v0[1] + (v1[1] - v0[1]) * al,
+                                      v0[2] + (v1[2] - v0[2]) * al))
+                elif path == "scale":
+                    v0, v1 = vs[lo], vs[lo + 1]
+                    scl[ni] = Vector((v0[0] + (v1[0] - v0[0]) * al,
+                                      v0[1] + (v1[1] - v0[1]) * al,
+                                      v0[2] + (v1[2] - v0[2]) * al))
+        return loc, rot, scl
+
+    def eval_world_bl(self, anim_name, u01, pose_cfg, idle_ref_trs=None):
+        """Evaluate Blender Z-up bone world matrices for all named nodes with archetype proportions."""
+        loc, rot, scl = self.sample_local_trs(anim_name, u01)
+
+        # Optional right-arm swing damping during Walk for cane / heavy briefcase / totes
+        arm_damp = pose_cfg.get("right_arm_damp", 0.0)
+        if anim_name == "Walk" and arm_damp > 0.0 and idle_ref_trs is not None:
+            _, idle_rot, _ = idle_ref_trs
+            for bn in ("Shoulder.R", "UpperArm.R", "LowerArm.R", "Wrist.R"):
+                ni = self.name_to_idx.get(bn)
+                if ni is not None:
+                    q_w = rot[ni]
+                    q_i = idle_rot[ni]
+                    if q_w.dot(q_i) < 0.0:
+                        q_i = -q_i
+                    rot[ni] = q_w.slerp(q_i, arm_damp).normalized()
+
+        # Subtle natural senior stoop (positive local +X rotates +Y up toward +Z forward)
+        stoop_deg = pose_cfg.get("stoop_deg", 0.0)
+        if stoop_deg > 0.0:
+            for bn, frac in (("Torso", 0.55), ("Chest", 0.45), ("Neck", -0.55), ("Head", -0.25)):
+                ni = self.name_to_idx.get(bn)
+                if ni is not None:
+                    rot[ni] = (rot[ni] @ Euler((math.radians(stoop_deg * frac), 0.0, 0.0), 'XYZ').to_quaternion()).normalized()
+
+        # Child proportions: slightly narrower chest/shoulders & larger head-to-body ratio
+        if pose_cfg.get("style") == "child":
+            ci = self.name_to_idx.get("Chest")
+            if ci is not None:
+                scl[ci] = Vector((scl[ci].x * 0.94, scl[ci].y * 0.96, scl[ci].z * 0.96))
+        head_scale = pose_cfg.get("head_scale", 1.0)
+        if head_scale != 1.0:
+            hi = self.name_to_idx.get("Head")
+            if hi is not None:
+                # Compensate for child Chest scale so final head ratio matches head_scale cleanly
+                comp = (1.0 / 0.95) if pose_cfg.get("style") == "child" else 1.0
+                hs = head_scale * comp
+                scl[hi] = Vector((scl[hi].x * hs, scl[hi].y * hs, scl[hi].z * hs))
+
+        # Forward kinematics in glTF Y-up, then basis-map to Blender Z-up via C_GLTF_TO_BL @ W_gltf
+        world_gltf = [None] * len(self.nodes)
+        for i in self.topo:
+            lm = Matrix.LocRotScale(loc[i], rot[i], scl[i])
+            world_gltf[i] = (world_gltf[self.parent[i]] @ lm) if i in self.parent else lm
+
+        return {self.nodes[i].get("name", f"n{i}"): (C_GLTF_TO_BL @ world_gltf[i]) for i in range(len(self.nodes))}
+
+
+# ---------------------------------------------------------------------------
+# Color, Material & Procedural Korean Accessory Geometry Builders
+# ---------------------------------------------------------------------------
 def hex_to_srgb(h):
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
@@ -47,7 +284,7 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_vc_material(name="KoreanCitizenPBR", roughness=0.74, metallic=0.04):
+def make_vc_material(name="KoreanCitizenPBR", roughness=0.76, metallic=0.02):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -72,7 +309,7 @@ def make_solid_mat(name, hex_col):
     return mat
 
 
-def add_bm_mesh(name, bm, hex_col, smooth=True):
+def add_bm_mesh(name, bm, hex_col, bone_name=None, smooth=True):
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -82,6 +319,11 @@ def add_bm_mesh(name, bm, hex_col, smooth=True):
     mesh.materials.append(mat)
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
+    if bone_name is not None:
+        vg = obj.vertex_groups.new(name=bone_name)
+        all_idx = list(range(len(mesh.vertices)))
+        if all_idx:
+            vg.add(all_idx, 1.0, 'REPLACE')
     return obj
 
 
@@ -121,9 +363,8 @@ def bm_sphere(rx, ry, rz, pos, segs=10, rings=7):
 
 
 def bm_cap(head_pos, rx, ry, rz, crown_hex, brim_hex, prefix):
-    """Sculpted Korean baseball/outdoor cap sitting cleanly over the head crown."""
+    """Sculpted Korean baseball/outdoor cap sitting cleanly over the head crown -> Head."""
     objs = []
-    # Half-dome crown
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=7, radius=1.0)
     to_del = [v for v in bm.verts if v.co.z < -0.10]
@@ -136,68 +377,70 @@ def bm_cap(head_pos, rx, ry, rz, crown_hex, brim_hex, prefix):
     rot = Euler((math.radians(-6), 0, 0), 'XYZ').to_matrix().to_4x4()
     bmesh.ops.transform(bm, matrix=Matrix.Translation(Vector(head_pos)) @ rot, verts=bm.verts)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    objs.append(add_bm_mesh(f"{prefix}_CapCrown", bm, crown_hex, smooth=True))
+    objs.append(add_bm_mesh(f"{prefix}_CapCrown", bm, crown_hex, bone_name="Head", smooth=True))
 
-    # Forward visor brim (-Y)
     brim_pos = (head_pos[0], head_pos[1] - ry * 0.92, head_pos[2] - rz * 0.06)
     bm2 = bm_box(rx * 1.65, ry * 0.85, 0.014, brim_pos, rot_deg=(10, 0, 0), taper_top=0.86)
-    objs.append(add_bm_mesh(f"{prefix}_CapBrim", bm2, brim_hex, smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_CapBrim", bm2, brim_hex, bone_name="Head", smooth=False))
     return objs
 
 
 def bm_backpack(chest_pos, w, d, h, main_hex, accent_hex, strap_hex, prefix, safety_strip=False):
+    """Korean commuter or yellow elementary school backpack -> Chest."""
     objs = []
-    bx, by, bz = chest_pos[0], chest_pos[1] + 0.145 + d * 0.42, chest_pos[2] - 0.14
-    objs.append(add_bm_mesh(f"{prefix}_PackBody", bm_box(w, d, h, (bx, by, bz), taper_top=0.88), main_hex, smooth=False))
-    objs.append(add_bm_mesh(f"{prefix}_PackPocket", bm_box(w * 0.82, d * 0.34, h * 0.42, (bx, by + d * 0.54, bz - h * 0.16), taper_top=0.92), accent_hex, smooth=False))
+    bx, by, bz = chest_pos[0], chest_pos[1] + 0.145 + d * 0.42, chest_pos[2] - 0.13
+    objs.append(add_bm_mesh(f"{prefix}_PackBody", bm_box(w, d, h, (bx, by, bz), taper_top=0.88), main_hex, bone_name="Chest", smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_PackPocket", bm_box(w * 0.82, d * 0.34, h * 0.42, (bx, by + d * 0.54, bz - h * 0.16), taper_top=0.92), accent_hex, bone_name="Chest", smooth=False))
     if safety_strip:
-        objs.append(add_bm_mesh(f"{prefix}_PackReflect", bm_box(w * 0.86, 0.012, h * 0.14, (bx, by + d * 0.72, bz + h * 0.16)), "#f4f7fa", smooth=False))
-    # Shoulder straps over collar
+        objs.append(add_bm_mesh(f"{prefix}_PackReflect", bm_box(w * 0.86, 0.012, h * 0.14, (bx, by + d * 0.72, bz + h * 0.16)), "#f4f7fa", bone_name="Chest", smooth=False))
     for sx in (-w * 0.42, w * 0.42):
-        objs.append(add_bm_mesh(f"{prefix}_Strap_{'L' if sx > 0 else 'R'}", bm_box(0.028, 0.17, 0.022, (bx + sx, chest_pos[1] + 0.02, chest_pos[2] + 0.075)), strap_hex, smooth=False))
+        objs.append(add_bm_mesh(f"{prefix}_Strap_{'L' if sx > 0 else 'R'}", bm_box(0.028, 0.17, 0.022, (bx + sx, chest_pos[1] + 0.02, chest_pos[2] + 0.075)), strap_hex, bone_name="Chest", smooth=False))
     return objs
 
 
-def bm_briefcase(hand_pos, main_hex, trim_hex, prefix):
+def bm_briefcase(palm_pos, main_hex, trim_hex, prefix):
+    """Leather commuter briefcase held in right hand -> Wrist.R."""
     objs = []
-    hx, hy, hz = hand_pos[0] - 0.045, hand_pos[1] - 0.01, hand_pos[2] - 0.17
-    objs.append(add_bm_mesh(f"{prefix}_CaseBody", bm_box(0.085, 0.36, 0.25, (hx, hy, hz), taper_top=0.95), main_hex, smooth=False))
-    objs.append(add_bm_mesh(f"{prefix}_CaseHandle", bm_box(0.024, 0.11, 0.045, (hx, hy, hz + 0.145)), trim_hex, smooth=False))
-    objs.append(add_bm_mesh(f"{prefix}_CaseClasp", bm_box(0.092, 0.04, 0.028, (hx, hy, hz + 0.06)), "#c9a85c", smooth=False))
+    hx, hy, hz = palm_pos[0] - 0.032, palm_pos[1] + 0.01, palm_pos[2] - 0.155
+    objs.append(add_bm_mesh(f"{prefix}_CaseBody", bm_box(0.082, 0.35, 0.24, (hx, hy, hz), taper_top=0.95), main_hex, bone_name="Wrist.R", smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_CaseHandle", bm_box(0.024, 0.11, 0.055, (hx, hy, hz + 0.145)), trim_hex, bone_name="Wrist.R", smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_CaseClasp", bm_box(0.088, 0.04, 0.026, (hx, hy, hz + 0.06)), "#c9a85c", bone_name="Wrist.R", smooth=False))
     return objs
 
 
-def bm_tote(hand_pos, main_hex, strap_hex, prefix, w=0.11, d=0.29, h=0.28):
+def bm_tote(palm_pos, main_hex, strap_hex, prefix, w=0.10, d=0.28, h=0.27):
+    """Structured office tote / eco-bag / market tote held in right hand -> Wrist.R."""
     objs = []
-    hx, hy, hz = hand_pos[0] - 0.055, hand_pos[1] + 0.01, hand_pos[2] - h * 0.56
-    objs.append(add_bm_mesh(f"{prefix}_ToteBody", bm_box(w, d, h, (hx, hy, hz), taper_top=1.12), main_hex, smooth=False))
-    objs.append(add_bm_mesh(f"{prefix}_ToteStrap", bm_box(0.022, 0.15, 0.11, (hx, hy, hz + h * 0.58)), strap_hex, smooth=False))
+    hx, hy, hz = palm_pos[0] - 0.040, palm_pos[1] + 0.015, palm_pos[2] - h * 0.56
+    objs.append(add_bm_mesh(f"{prefix}_ToteBody", bm_box(w, d, h, (hx, hy, hz), taper_top=1.10), main_hex, bone_name="Wrist.R", smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_ToteStrap", bm_box(0.022, 0.14, 0.12, (hx, hy, hz + h * 0.56)), strap_hex, bone_name="Wrist.R", smooth=False))
     return objs
 
 
-def bm_cane(hand_pos, wood_hex, tip_hex, prefix):
-    """Wooden walking cane from right hand smoothly down to exact floor z = 0.002."""
+def bm_cane(palm_pos, wood_hex, tip_hex, prefix):
+    """Wooden walking cane from right hand cleanly to floor clearance -> Wrist.R."""
     objs = []
-    gx, gy, gz = hand_pos[0] - 0.035, hand_pos[1] - 0.03, hand_pos[2] - 0.01
-    shaft_h = max(0.45, gz - 0.01)
-    objs.append(add_bm_mesh(f"{prefix}_CaneShaft", bm_cyl(0.013, 0.015, shaft_h, (gx, gy, shaft_h * 0.5 + 0.01), segs=8), wood_hex, smooth=True))
-    # Rubber ground tip
-    objs.append(add_bm_mesh(f"{prefix}_CaneTip", bm_cyl(0.016, 0.015, 0.028, (gx, gy, 0.014), segs=8), tip_hex, smooth=True))
-    # Classic curved/T handle grip
-    objs.append(add_bm_mesh(f"{prefix}_CaneGrip", bm_box(0.028, 0.11, 0.026, (gx, gy + 0.025, gz + 0.008)), wood_hex, smooth=True))
+    gx, gy, gz = palm_pos[0] - 0.025, palm_pos[1] - 0.02, palm_pos[2] - 0.005
+    # Leave ~3 cm clearance at bottom so gentle walking wrist swing never dips below floor
+    bottom_z = 0.028
+    shaft_h = max(0.45, gz - bottom_z)
+    objs.append(add_bm_mesh(f"{prefix}_CaneShaft", bm_cyl(0.013, 0.015, shaft_h, (gx, gy, bottom_z + shaft_h * 0.5), segs=8), wood_hex, bone_name="Wrist.R", smooth=True))
+    objs.append(add_bm_mesh(f"{prefix}_CaneTip", bm_cyl(0.016, 0.015, 0.028, (gx, gy, bottom_z + 0.014), segs=8), tip_hex, bone_name="Wrist.R", smooth=True))
+    objs.append(add_bm_mesh(f"{prefix}_CaneGrip", bm_box(0.028, 0.11, 0.026, (gx, gy + 0.025, gz + 0.008)), wood_hex, bone_name="Wrist.R", smooth=True))
     return objs
 
 
-def bm_pouch(hip_pos, main_hex, accent_hex, prefix):
+def bm_pouch(abdomen_pos, main_hex, accent_hex, prefix):
+    """Field worker utility hip pouch -> Abdomen."""
     objs = []
-    px, py, pz = hip_pos[0] - 0.175, hip_pos[1] - 0.02, hip_pos[2] + 0.02
-    objs.append(add_bm_mesh(f"{prefix}_Pouch", bm_box(0.07, 0.13, 0.14, (px, py, pz)), main_hex, smooth=False))
-    objs.append(add_bm_mesh(f"{prefix}_PouchFlap", bm_box(0.075, 0.135, 0.045, (px, py, pz + 0.045)), accent_hex, smooth=False))
+    px, py, pz = abdomen_pos[0] - 0.175, abdomen_pos[1] - 0.01, abdomen_pos[2] - 0.04
+    objs.append(add_bm_mesh(f"{prefix}_Pouch", bm_box(0.07, 0.13, 0.14, (px, py, pz)), main_hex, bone_name="Abdomen", smooth=False))
+    objs.append(add_bm_mesh(f"{prefix}_PouchFlap", bm_box(0.075, 0.135, 0.045, (px, py, pz + 0.045)), accent_hex, bone_name="Abdomen", smooth=False))
     return objs
 
 
 def bm_senior_perm(head_pos, hair_hex, prefix):
-    """Soft salt-and-pepper Korean halmoni curled-perm volume around crown & back/sides."""
+    """Soft salt-and-pepper Korean halmoni curled-perm volume -> Head."""
     objs = []
     hx, hy, hz = head_pos
     puffs = [
@@ -207,107 +450,37 @@ def bm_senior_perm(head_pos, hair_hex, prefix):
         (0.0, 0.078, 0.032, 0.095, 0.072, 0.076),
     ]
     for idx, (dx, dy, dz, rx, ry, rz) in enumerate(puffs):
-        objs.append(add_bm_mesh(f"{prefix}_Perm{idx}", bm_sphere(rx, ry, rz, (hx + dx, hy + dy, hz + dz), segs=9, rings=6), hair_hex, smooth=True))
+        objs.append(add_bm_mesh(f"{prefix}_Perm{idx}", bm_sphere(rx, ry, rz, (hx + dx, hy + dy, hz + dz), segs=9, rings=6), hair_hex, bone_name="Head", smooth=True))
     return objs
 
 
 def bm_hair_clip(head_pos, clip_hex, prefix):
     hx, hy, hz = head_pos
-    return [add_bm_mesh(f"{prefix}_HairClip", bm_box(0.042, 0.024, 0.018, (hx + 0.092, hy - 0.065, hz + 0.075), rot_deg=(0, 12, -25)), clip_hex, smooth=False)]
+    return [add_bm_mesh(f"{prefix}_HairClip", bm_box(0.042, 0.024, 0.018, (hx + 0.092, hy - 0.065, hz + 0.075), rot_deg=(0, 12, -25)), clip_hex, bone_name="Head", smooth=False)]
 
 
-def bm_hiking_vest_collar(chest_pos, vest_hex, pocket_hex, prefix):
-    """Clean Korean senior outdoor quilted hiking vest (등산 조끼) over long-sleeve shirt."""
-    cx, cy, cz = chest_pos
-    objs = [
-        # Torso wrap shell around chest/waist
-        add_bm_mesh(f"{prefix}_VestBody", bm_box(0.32, 0.235, 0.44, (cx, cy + 0.004, cz - 0.165), taper_top=1.08), vest_hex, smooth=False),
-        # Stand-up outdoor collar
-        add_bm_mesh(f"{prefix}_VestCollar", bm_cyl(0.095, 0.090, 0.055, (cx, cy + 0.004, cz + 0.085), segs=10), pocket_hex, smooth=True),
-        # Twin front zip pockets
-        add_bm_mesh(f"{prefix}_VestPktL", bm_box(0.085, 0.022, 0.095, (cx + 0.085, cy - 0.118, cz - 0.19)), pocket_hex, smooth=False),
-        add_bm_mesh(f"{prefix}_VestPktR", bm_box(0.085, 0.022, 0.095, (cx - 0.085, cy - 0.118, cz - 0.19)), pocket_hex, smooth=False),
-    ]
-    return objs
-
-
-def set_clean_pose(arm, style="adult", arm_down_deg=73.0, elbow_fwd_deg=11.0, right_hold=False, head_scale=1.0, leg_scale_z=1.0, stoop_deg=0.0):
-    """Reset all pose bones to symmetric rest, then apply clean natural standing posture."""
-    arm.data.pose_position = 'POSE'
-    for pb in arm.pose.bones:
-        pb.rotation_mode = 'XYZ'
-        pb.location = (0.0, 0.0, 0.0)
-        pb.rotation_euler = (0.0, 0.0, 0.0)
-        pb.scale = (1.0, 1.0, 1.0)
-
-    def rot(name, rx=0.0, ry=0.0, rz=0.0):
-        pb = arm.pose.bones.get(name)
-        if pb:
-            pb.rotation_euler = (math.radians(rx), math.radians(ry), math.radians(rz))
-
-    def scl(name, sx=1.0, sy=1.0, sz=1.0):
-        pb = arm.pose.bones.get(name)
-        if pb:
-            pb.scale = (sx, sy, sz)
-
-    # Relaxed arms comfortably down at sides (matching UpperArm local axes verified in Blender)
-    rot("Shoulder.L", 0, 0, -4)
-    rot("Shoulder.R", 0, 0, 4)
-    rot("UpperArm.L", -arm_down_deg, 0, 4)
-    rot("UpperArm.R", -(arm_down_deg - (4 if right_hold else 0)), 0, -4)
-    rot("LowerArm.L", 0, 0, -elbow_fwd_deg)
-    rot("LowerArm.R", 0, 0, elbow_fwd_deg + (10 if right_hold else 0))
-
-    # Subtle natural senior stoop
-    if stoop_deg > 0:
-        rot("Torso", stoop_deg * 0.55, 0, 0)
-        rot("Chest", stoop_deg * 0.45, 0, 0)
-        rot("Neck", -stoop_deg * 0.55, 0, 0)
-        rot("Head", -stoop_deg * 0.25, 0, 0)
-
-    # Child proportions: larger head-to-body ratio (~1:5.5), slightly narrower shoulders, shorter legs
-    if head_scale != 1.0:
-        scl("Head", head_scale, head_scale, head_scale)
-        scl("Neck", 0.94, 0.94, 0.90)
-    if style == "child":
-        scl("Chest", 0.92, 0.95, 0.96)
-        scl("UpperArm.L", 0.92, 0.90, 0.92)
-        scl("UpperArm.R", 0.92, 0.90, 0.92)
-    if leg_scale_z != 1.0:
-        # Shorten legs gently while pulling Body down to stay grounded
-        scl("UpperLeg.L", 1.0, leg_scale_z, 1.0)
-        scl("UpperLeg.R", 1.0, leg_scale_z, 1.0)
-
-    bpy.context.view_layer.update()
-
-
-def bone_world_pos(arm, bone_name):
-    pb = arm.pose.bones.get(bone_name)
-    if not pb:
-        return Vector((0, 0, 1.0))
-    return arm.matrix_world @ pb.head
-
-
-# 9 Korean multi-demographic archetypes (all derived from CC0 Quaternius modular parts)
+# 9 Korean multi-demographic archetypes (all derived from CC0 Quaternius modular parts + anims-m/f.glb)
 ARCHETYPES = [
     {
         "id": "kr-office-m",
         "labelKo": "직장인 (남)",
         "labelEn": "Office Worker (M)",
+        "gender": "m",
         "heightM": 1.75,
         "parts": ["m-suit-head.glb", "m-suit-top.glb", "m-suit-legs.glb", "m-suit-feet.glb"],
         "colors": {
             "Skin": "#e5be9e", "Hair": "#1a1718", "Eyebrows": "#1a1718", "Eye": "#161414",
             "Suit": "#232e42", "White": "#edf1f6", "Tie": "#6b2330", "Black": "#1b1a1c",
         },
-        "pose": {"style": "adult", "arm_down_deg": 78, "elbow_fwd_deg": 10, "right_hold": True},
+        "pose": {"style": "adult", "right_arm_damp": 0.30},
         "accessories": ["briefcase"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
     {
         "id": "kr-office-f",
         "labelKo": "직장인 (여)",
         "labelEn": "Office Worker (F)",
+        "gender": "f",
         "heightM": 1.64,
         "parts": ["f-suit-head.glb", "f-suit-top.glb", "f-suit-legs.glb", "f-suit-feet.glb"],
         "colors": {
@@ -318,14 +491,15 @@ ARCHETYPES = [
             "f-suit-legs.glb": {"Black": "#292e3b"},
             "f-suit-feet.glb": {"Black": "#201e20"},
         },
-        "pose": {"style": "adult", "arm_down_deg": 78, "elbow_fwd_deg": 12, "right_hold": True},
+        "pose": {"style": "adult", "right_arm_damp": 0.25},
         "accessories": ["office_tote"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
     {
         "id": "kr-youth-m",
         "labelKo": "청년·대학생 (남)",
         "labelEn": "Youth / Student (M)",
+        "gender": "m",
         "heightM": 1.73,
         "parts": ["m-casualhoodie-head.glb", "m-casualhoodie-top.glb", "m-casual2-legs.glb", "m-casualhoodie-feet.glb"],
         "colors": {
@@ -335,28 +509,30 @@ ARCHETYPES = [
         "part_overrides": {
             "m-casualhoodie-feet.glb": {"Purple": "#dfe4ea", "White": "#f3f5f8"},
         },
-        "pose": {"style": "adult", "arm_down_deg": 78, "elbow_fwd_deg": 12},
+        "pose": {"style": "adult"},
         "accessories": ["commuter_backpack"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
     {
         "id": "kr-youth-f",
         "labelKo": "청년·대학생 (여)",
         "labelEn": "Youth / Student (F)",
+        "gender": "f",
         "heightM": 1.62,
         "parts": ["f-casual-head.glb", "f-casual-top.glb", "f-casual-legs.glb", "f-casual-feet.glb"],
         "colors": {
             "Skin": "#edc9ac", "Hair_Brown": "#1d1718", "Hair_Blond": "#282021", "Brown": "#161314",
             "White": "#e4d9c9", "Orange": "#3b567a", "Grey": "#eef0f3",
         },
-        "pose": {"style": "adult", "arm_down_deg": 78, "elbow_fwd_deg": 13, "right_hold": True},
+        "pose": {"style": "adult", "right_arm_damp": 0.20},
         "accessories": ["eco_bag"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
     {
         "id": "kr-worker",
         "labelKo": "현장·서비스직",
         "labelEn": "Field / Service Worker",
+        "gender": "m",
         "heightM": 1.72,
         "parts": ["m-suit-head.glb", "m-worker-top.glb", "m-worker-legs.glb", "m-worker-feet.glb"],
         "colors": {
@@ -364,14 +540,15 @@ ARCHETYPES = [
             "LightBrown": "#2a3e5a", "Worker_Vest": "#e06d1d", "Worker_Yellow": "#d8e63a",
             "Brown": "#2c333e", "Brown2": "#222730", "Grey": "#2c2826", "Black": "#1b1918",
         },
-        "pose": {"style": "adult", "arm_down_deg": 77, "elbow_fwd_deg": 12},
+        "pose": {"style": "adult"},
         "accessories": ["worker_cap", "utility_pouch"],
-        "target_tris": 1360,
+        "target_tris": 1240,
     },
     {
         "id": "kr-child-boy",
         "labelKo": "어린이·초등 (남)",
         "labelEn": "Elementary Boy",
+        "gender": "m",
         "heightM": 1.22,
         "parts": ["m-casualhoodie-head.glb", "m-casualhoodie-top.glb", "m-casual2-legs.glb", "m-casualhoodie-feet.glb"],
         "colors": {
@@ -381,28 +558,30 @@ ARCHETYPES = [
         "part_overrides": {
             "m-casualhoodie-feet.glb": {"Purple": "#2f6fb8", "White": "#f4f6f9"},
         },
-        "pose": {"style": "child", "arm_down_deg": 76, "elbow_fwd_deg": 13, "head_scale": 1.24, "leg_scale_z": 0.90},
+        "pose": {"style": "child", "head_scale": 1.22},
         "accessories": ["kid_cap", "yellow_school_pack"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
     {
         "id": "kr-child-girl",
         "labelKo": "어린이·초등 (여)",
         "labelEn": "Elementary Girl",
+        "gender": "f",
         "heightM": 1.18,
         "parts": ["f-casual-head.glb", "f-casual-top.glb", "f-formal-legs.glb", "f-casual-feet.glb"],
         "colors": {
             "Skin": "#eec9ac", "Hair_Brown": "#1a1618", "Hair_Blond": "#231d1f", "Brown": "#151214",
             "White": "#e48996", "LimeGreen": "#2e3d59", "Grey": "#f2f4f7",
         },
-        "pose": {"style": "child", "arm_down_deg": 76, "elbow_fwd_deg": 13, "head_scale": 1.24, "leg_scale_z": 0.90},
+        "pose": {"style": "child", "head_scale": 1.22},
         "accessories": ["hair_clip", "girl_school_pack"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
     {
         "id": "kr-senior-m",
         "labelKo": "어르신 (남)",
         "labelEn": "Senior (M)",
+        "gender": "m",
         "heightM": 1.64,
         "parts": ["m-suit-head.glb", "m-worker-top.glb", "m-casual2-legs.glb", "m-farmer-feet.glb"],
         "colors": {
@@ -410,23 +589,24 @@ ARCHETYPES = [
             "LightBrown": "#e0dbd0", "Worker_Vest": "#54654c", "Worker_Yellow": "#42503b",
             "LightBlue": "#9f917b", "Brown": "#3c342c", "Brown2": "#2a241f",
         },
-        "pose": {"style": "senior", "arm_down_deg": 77, "elbow_fwd_deg": 12, "right_hold": True, "stoop_deg": 6.0},
+        "pose": {"style": "senior", "stoop_deg": 6.0, "right_arm_damp": 0.55},
         "accessories": ["senior_cap", "cane"],
-        "target_tris": 1360,
+        "target_tris": 1250,
     },
     {
         "id": "kr-senior-f",
         "labelKo": "어르신 (여)",
         "labelEn": "Senior (F)",
+        "gender": "f",
         "heightM": 1.54,
         "parts": ["f-casual-head.glb", "f-casual-top.glb", "f-suit-legs.glb", "f-casual-feet.glb"],
         "colors": {
             "Skin": "#e2b999", "Hair_Brown": "#bec4ce", "Hair_Blond": "#d5dae2", "Brown": "#1c181a",
             "White": "#965470", "Black": "#343740", "Grey": "#2b2829",
         },
-        "pose": {"style": "senior", "arm_down_deg": 77, "elbow_fwd_deg": 13, "right_hold": True, "stoop_deg": 5.0},
+        "pose": {"style": "senior", "stoop_deg": 5.0, "right_arm_damp": 0.25},
         "accessories": ["senior_perm", "market_tote"],
-        "target_tris": 1360,
+        "target_tris": 1260,
     },
 ]
 
@@ -444,8 +624,12 @@ def clean_mesh_normals(me):
     me.update()
 
 
-def import_and_bake_part(part_filename, color_map, pose_cfg):
-    """Import one Quaternius part GLB, pose its armature cleanly, bake & weld mesh, recolor mats."""
+def import_and_skin_part_to_bind(part_filename, color_map, bind_world_bl):
+    """
+    Import one Quaternius part GLB, collapse its 62-bone weights onto the 20 canonical bones,
+    deform its vertices cleanly from rest T-pose into `bind_world_bl` (Idle 0.0 with archetype proportions),
+    weld seams while preserving canonical vertex groups, and assign solid recolored materials.
+    """
     before = set(bpy.context.scene.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(PARTS_DIR, part_filename))
     new_objs = [o for o in bpy.context.scene.objects if o not in before]
@@ -456,111 +640,208 @@ def import_and_bake_part(part_filename, color_map, pose_cfg):
     for j in junk:
         bpy.data.objects.remove(j, do_unlink=True)
 
-    anchors = {}
-    if arm:
-        set_clean_pose(arm, **pose_cfg)
-        for bname in ("Head", "Chest", "Hips", "Wrist.R", "Wrist.L"):
-            anchors[bname] = bone_world_pos(arm, bname).copy()
+    assert arm is not None, f"Missing armature in {part_filename}"
+    # Skinning matrices from Quaternius rest T-pose -> archetype Idle 0.0 bind pose (Blender Z-up)
+    skin_mats = [bind_world_bl[b] @ arm.data.bones[b].matrix_local.inverted() for b in CANON_BONES]
 
     baked = []
-    dg = bpy.context.evaluated_depsgraph_get()
     for o in meshes:
-        eo = o.evaluated_get(dg)
-        me_eval = bpy.data.meshes.new_from_object(eo, preserve_all_data_layers=False, depsgraph=dg)
-        me_eval.transform(eo.matrix_world)
-        # Weld Quaternius unwelded polygon seams cleanly (preserves original outward winding!)
-        bm_w = bmesh.new()
-        bm_w.from_mesh(me_eval)
-        bmesh.ops.remove_doubles(bm_w, verts=bm_w.verts, dist=0.002)
-        bm_w.to_mesh(me_eval)
-        bm_w.free()
-        # Replace materials IN-PLACE so every polygon keeps its exact original material_index!
-        for idx, m in enumerate(list(me_eval.materials)):
+        me_src = o.data
+        me = me_src.copy()
+        # Extract & collapse per-vertex weights onto 20 canonical bones BEFORE modifying mesh
+        vert_canon_weights = []
+        vg_names = [vg.name for vg in o.vertex_groups]
+        for v in me_src.vertices:
+            bw = {}
+            for g in v.groups:
+                if g.weight > 1e-5:
+                    ci = map_quaternius_bone(vg_names[g.group])
+                    bw[ci] = bw.get(ci, 0.0) + g.weight
+            if not bw:
+                bw = {0: 1.0}
+            s = sum(bw.values())
+            bw = {k: w / s for k, w in bw.items()}
+            vert_canon_weights.append(bw)
+
+        # Deform rest vertices into Idle 0.0 bind pose using exact LBS
+        for vi, v in enumerate(me.vertices):
+            p_rest = v.co.copy()
+            p_bind = Vector((0.0, 0.0, 0.0))
+            for ci, w in vert_canon_weights[vi].items():
+                p_bind += (skin_mats[ci] @ p_rest) * w
+            v.co = p_bind
+
+        # Drop any preexisting color/UV layers from Quaternius
+        while len(me.color_attributes) > 0:
+            me.color_attributes.remove(me.color_attributes[0])
+        while len(me.uv_layers) > 0:
+            me.uv_layers.remove(me.uv_layers[0])
+
+        # Replace materials IN-PLACE so every polygon keeps its exact material_index
+        for idx, m in enumerate(list(me.materials)):
             raw_name = (m.name.split(".")[0] if m else "Default")
             hex_c = color_map.get(raw_name, "#808080")
-            me_eval.materials[idx] = make_solid_mat(f"Col_{part_filename}_{idx}_{raw_name}", hex_c)
-        # Drop any preexisting color attributes from Quaternius (e.g. m-casual2-legs 'Col')
-        while len(me_eval.color_attributes) > 0:
-            me_eval.color_attributes.remove(me_eval.color_attributes[0])
-        clean_mesh_normals(me_eval)
-        bo = bpy.data.objects.new(f"Baked_{o.name}", me_eval)
+            me.materials[idx] = make_solid_mat(f"Col_{part_filename}_{idx}_{raw_name}", hex_c)
+
+        bo = bpy.data.objects.new(f"Skinned_{o.name}", me)
         bpy.context.collection.objects.link(bo)
+        bo.vertex_groups.clear()
+        for bn in CANON_BONES:
+            bo.vertex_groups.new(name=bn)
+        # Atomically write ONLY the 20 canonical weights (indices 0..19), then weld seams!
+        bm_w = bmesh.new()
+        bm_w.from_mesh(me)
+        dvert_lay = bm_w.verts.layers.deform.verify()
+        bm_w.verts.ensure_lookup_table()
+        for vi, v in enumerate(bm_w.verts):
+            dv = v[dvert_lay]
+            dv.clear()
+            for ci, w in vert_canon_weights[vi].items():
+                if w > 1e-4:
+                    dv[ci] = w
+        bmesh.ops.remove_doubles(bm_w, verts=bm_w.verts, dist=0.002)
+        bm_w.to_mesh(me)
+        bm_w.free()
+        clean_mesh_normals(me)
         baked.append(bo)
 
     for o in new_objs:
         if o not in junk and o.name in bpy.data.objects:
             bpy.data.objects.remove(o, do_unlink=True)
 
-    return baked, anchors
+    return baked
 
 
-def build_archetype(spec):
+def extract_top2_weights(obj):
+    """Return list of (b0, b1, w0) per vertex in obj.data using its canonical vertex groups."""
+    vg_to_ci = {}
+    for vg in obj.vertex_groups:
+        if vg.name in CANON_IDX:
+            vg_to_ci[vg.index] = CANON_IDX[vg.name]
+    out = []
+    for v in obj.data.vertices:
+        bw = {}
+        for g in v.groups:
+            ci = vg_to_ci.get(g.group)
+            if ci is not None and g.weight > 1e-5:
+                bw[ci] = bw.get(ci, 0.0) + g.weight
+        if not bw:
+            out.append((0, 0, 1.0))
+            continue
+        top2 = sorted(bw.items(), key=lambda x: -x[1])[:2]
+        if len(top2) == 1:
+            out.append((top2[0][0], top2[0][0], 1.0))
+        else:
+            s = top2[0][1] + top2[1][1]
+            w0 = max(0.5, min(1.0, top2[0][1] / s))
+            out.append((top2[0][0], top2[1][0], w0))
+    return out
+
+
+def pack_weights_to_uv(me, top2_list):
+    """
+    Pack (b0, b1, w0) into UVMap so glTF TEXCOORD_0 receives:
+      u = float(b0 * 256 + b1)
+      v = w0   (written as 1.0 - w0 in Blender UV space because glTF exporter flips V!)
+    """
+    while len(me.uv_layers) > 0:
+        me.uv_layers.remove(me.uv_layers[0])
+    uv_layer = me.uv_layers.new(name="UVMap")
+    uv_data = uv_layer.data
+    loops = me.loops
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            vi = loops[li].vertex_index
+            b0, b1, w0 = top2_list[vi]
+            uv_data[li].uv = (float(b0 * 256 + b1), 1.0 - w0)
+
+
+def verify_exported_glb_uv(glb_path):
+    """Read back TEXCOORD_0 from exported GLB and assert exact lossless bone/weight packing."""
+    with open(glb_path, "rb") as fp:
+        magic, ver, _ = struct.unpack("<III", fp.read(12))
+        assert magic == 0x46546C67 and ver == 2
+        jlen, _ = struct.unpack("<II", fp.read(8))
+        j = json.loads(fp.read(jlen).decode("utf-8"))
+        blen, _ = struct.unpack("<II", fp.read(8))
+        b = fp.read(blen)
+    prim = j["meshes"][0]["primitives"][0]
+    assert "TEXCOORD_0" in prim["attributes"], f"Missing TEXCOORD_0 in {glb_path}"
+    acc = j["accessors"][prim["attributes"]["TEXCOORD_0"]]
+    bv = j["bufferViews"][acc["bufferView"]]
+    off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    stride = bv.get("byteStride", 8)
+    used_bones = set()
+    for i in range(acc["count"]):
+        u, v = struct.unpack_from("<ff", b, off + i * stride)
+        ui = int(round(u))
+        b0, b1 = ui // 256, ui % 256
+        assert 0 <= b0 < NUM_BONES and 0 <= b1 < NUM_BONES, f"Invalid bone ({b0},{b1}) in {glb_path}"
+        assert 0.49 <= v <= 1.001, f"Invalid w0={v} in {glb_path} (did V-flip break?)"
+        used_bones.add(b0)
+    assert len(used_bones) >= 14, f"Too few active bones ({len(used_bones)}) in {glb_path}"
+    return len(used_bones)
+
+
+def build_archetype(spec, rig):
     clear_scene()
-    all_objs = []
-    anchors = {}
+    aid = spec["id"]
+    pose_cfg = spec["pose"]
 
+    # Reference Idle 0.0 local TRS (for arm damping) and world bind pose in Blender Z-up
+    idle0_trs = rig.sample_local_trs("Idle", 0.0)
+    bind_world_bl = rig.eval_world_bl("Idle", 0.0, pose_cfg, idle_ref_trs=idle0_trs)
+
+    all_objs = []
     for part_file in spec["parts"]:
         cmap = dict(spec["colors"])
         if part_file in spec.get("part_overrides", {}):
             cmap.update(spec["part_overrides"][part_file])
-        baked, part_anchors = import_and_bake_part(part_file, cmap, spec["pose"])
-        all_objs.extend(baked)
-        anchors.update(part_anchors)
+        all_objs.extend(import_and_skin_part_to_bind(part_file, cmap, bind_world_bl))
 
-    xs, ys, zs = [], [], []
-    for o in all_objs:
-        for v in o.data.vertices:
-            xs.append(v.co.x)
-            ys.append(v.co.y)
-            zs.append(v.co.z)
-    raw_zmin = min(zs)
-    cx = (min(xs) + max(xs)) * 0.5
-    cy = (min(ys) + max(ys)) * 0.5
-    shift = Vector((-cx, -cy, -raw_zmin))
-    for o in all_objs:
-        o.data.transform(Matrix.Translation(shift))
-    for k in list(anchors.keys()):
-        anchors[k] = anchors[k] + shift
-
-    aid = spec["id"]
-    head_p = anchors.get("Head", Vector((0, 0, 1.62)))
-    chest_p = anchors.get("Chest", Vector((0, 0, 1.38)))
-    hips_p = anchors.get("Hips", Vector((0, 0, 0.90)))
-    wrist_r = anchors.get("Wrist.R", Vector((-0.24, -0.05, 0.85)))
+    # Build Korean accessories directly in Bind Pose space (`bind_world_bl`), assigned to real parent bones
+    head_p = bind_world_bl["Head"].translation.copy()
+    chest_p = bind_world_bl["Chest"].translation.copy()
+    abdomen_p = bind_world_bl["Abdomen"].translation.copy()
+    palm_r = bind_world_bl["Middle2.R"].translation.copy()
+    # Ground height of feet in bind pose before normalization (for cane sizing)
+    bind_zmin = min(v.co.z for o in all_objs for v in o.data.vertices)
 
     for acc in spec.get("accessories", []):
         if acc == "briefcase":
-            all_objs.extend(bm_briefcase(wrist_r, "#2a201b", "#181310", aid))
+            all_objs.extend(bm_briefcase(palm_r, "#2a201b", "#181310", aid))
         elif acc == "office_tote":
-            all_objs.extend(bm_tote(wrist_r, "#5a3c2e", "#3b261c", aid, w=0.10, d=0.28, h=0.26))
+            all_objs.extend(bm_tote(palm_r, "#5a3c2e", "#3b261c", aid, w=0.095, d=0.27, h=0.25))
         elif acc == "commuter_backpack":
             all_objs.extend(bm_backpack(chest_p, 0.27, 0.125, 0.37, "#242830", "#383f4d", "#1c1f26", aid))
         elif acc == "eco_bag":
-            all_objs.extend(bm_tote(wrist_r, "#ebe3d2", "#cfc4ae", aid, w=0.09, d=0.27, h=0.30))
+            all_objs.extend(bm_tote(palm_r, "#ebe3d2", "#cfc4ae", aid, w=0.088, d=0.26, h=0.29))
         elif acc == "worker_cap":
-            all_objs.extend(bm_cap((head_p.x, head_p.y + 0.002, head_p.z + 0.160), 0.132, 0.146, 0.100, "#1f3554", "#172942", aid))
+            all_objs.extend(bm_cap((head_p.x, head_p.y + 0.002, head_p.z + 0.158), 0.132, 0.146, 0.100, "#1f3554", "#172942", aid))
         elif acc == "utility_pouch":
-            all_objs.extend(bm_pouch(hips_p, "#242830", "#d86b1e", aid))
+            all_objs.extend(bm_pouch(abdomen_p, "#242830", "#d86b1e", aid))
         elif acc == "kid_cap":
-            all_objs.extend(bm_cap((head_p.x, head_p.y + 0.002, head_p.z + 0.192), 0.158, 0.172, 0.114, "#245ca8", "#f0f3f7", aid))
+            all_objs.extend(bm_cap((head_p.x, head_p.y + 0.002, head_p.z + 0.192), 0.156, 0.170, 0.112, "#245ca8", "#f0f3f7", aid))
         elif acc == "yellow_school_pack":
-            all_objs.extend(bm_backpack(chest_p, 0.29, 0.145, 0.36, "#f4c422", "#e2ad12", "#2b384c", aid, safety_strip=True))
+            all_objs.extend(bm_backpack(chest_p, 0.28, 0.140, 0.35, "#f4c422", "#e2ad12", "#2b384c", aid, safety_strip=True))
         elif acc == "hair_clip":
             all_objs.extend(bm_hair_clip((head_p.x, head_p.y, head_p.z + 0.06), "#eb4e5b", aid))
         elif acc == "girl_school_pack":
-            all_objs.extend(bm_backpack(chest_p, 0.27, 0.135, 0.34, "#f4c422", "#e67c8e", "#363e52", aid, safety_strip=True))
+            all_objs.extend(bm_backpack(chest_p, 0.26, 0.130, 0.33, "#f4c422", "#e67c8e", "#363e52", aid, safety_strip=True))
         elif acc == "senior_cap":
-            all_objs.extend(bm_cap((head_p.x, head_p.y + 0.002, head_p.z + 0.160), 0.130, 0.144, 0.098, "#4b5a46", "#394535", aid))
-        elif acc == "hiking_vest_collar":
-            all_objs.extend(bm_hiking_vest_collar(chest_p, "#5a6852", "#475340", aid))
+            all_objs.extend(bm_cap((head_p.x, head_p.y + 0.002, head_p.z + 0.158), 0.130, 0.144, 0.098, "#4b5a46", "#394535", aid))
         elif acc == "cane":
-            all_objs.extend(bm_cane(wrist_r, "#593822", "#1e1c1c", aid))
+            # Pass height relative to bind_zmin so cane bottom lands just above floor
+            all_objs.extend(bm_cane(Vector((palm_r.x, palm_r.y, palm_r.z - bind_zmin)), "#593822", "#1e1c1c", aid))
+            # Shift newly added cane objects back by +bind_zmin into bind space
+            for co in all_objs[-3:]:
+                co.data.transform(Matrix.Translation((0.0, 0.0, bind_zmin)))
         elif acc == "senior_perm":
             all_objs.extend(bm_senior_perm((head_p.x, head_p.y, head_p.z + 0.055), "#c5cbd4", aid))
         elif acc == "market_tote":
-            all_objs.extend(bm_tote(wrist_r, "#6d4862", "#4c3245", aid, w=0.12, d=0.28, h=0.26))
+            all_objs.extend(bm_tote(palm_r, "#6d4862", "#4c3245", aid, w=0.115, d=0.27, h=0.25))
 
-    # Join all objects into one single mesh
+    # Join all objects into ONE single mesh (Blender automatically merges vertex groups by name!)
     bpy.ops.object.select_all(action='DESELECT')
     for o in all_objs:
         o.select_set(True)
@@ -570,7 +851,7 @@ def build_archetype(spec):
     obj.name = aid
     obj.data.name = aid
 
-    # Strip any custom split normals & sharp tags before scaling/decimation
+    # Strip custom split normals & sharp tags before scaling/decimation
     clean_mesh_normals(obj.data)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
@@ -580,37 +861,95 @@ def build_archetype(spec):
         pass
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    # Scale uniformly to exact target height and ground cleanly at z = 0.000
+    # Compute exact single affine normalization transform T_norm in Blender Z-up:
+    # centers X/Y, scales uniformly to exact spec["heightM"], grounds z_min = 0.000
     me = obj.data
-    zs = [v.co.z for v in me.vertices]
-    zmin, zmax = min(zs), max(zs)
-    cur_h = max(0.01, zmax - zmin)
-    sc = spec["heightM"] / cur_h
-    me.transform(Matrix.Translation((0, 0, -zmin)))
-    me.transform(Matrix.Scale(sc, 4))
     xs = [v.co.x for v in me.vertices]
     ys = [v.co.y for v in me.vertices]
     zs = [v.co.z for v in me.vertices]
-    me.transform(Matrix.Translation((-(min(xs) + max(xs)) * 0.5, -(min(ys) + max(ys)) * 0.5, -min(zs))))
+    zmin, zmax = min(zs), max(zs)
+    sc = spec["heightM"] / max(0.01, zmax - zmin)
+    cx = (min(xs) + max(xs)) * 0.5
+    cy = (min(ys) + max(ys)) * 0.5
+    T_norm = Matrix.Scale(sc, 4) @ Matrix.Translation((-cx, -cy, -zmin))
+    me.transform(T_norm)
 
-    # Preserve crisp material boundaries while decimating into ~1,300-1,500 tris (<= 45 KB)
+    # Decimate with material-boundary preservation (Blender interpolates vertex_groups automatically!)
     me.calc_loop_triangles()
     cur_tris = len(me.loop_triangles)
-    target_tris = spec.get("target_tris", 1420)
+    target_tris = spec.get("target_tris", 1260)
     if cur_tris > target_tris:
         dec = obj.modifiers.new("Decimate", 'DECIMATE')
         dec.decimate_type = 'COLLAPSE'
-        dec.ratio = max(0.18, min(0.95, target_tris / cur_tris))
+        dec.ratio = max(0.16, min(0.95, target_tris / cur_tris))
         dec.delimit = {'MATERIAL'}
         dec.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=dec.name)
 
-    # Re-ground exact z_min = 0.000 and ensure zero split/sharp normals
+    # Re-ground exact z_min = 0.000 after decimation and fold into T_norm!
     me = obj.data
     zmin_after = min(v.co.z for v in me.vertices)
     if abs(zmin_after) > 1e-6:
-        me.transform(Matrix.Translation((0, 0, -zmin_after)))
+        dz_fix = Matrix.Translation((0.0, 0.0, -zmin_after))
+        me.transform(dz_fix)
+        T_norm = dz_fix @ T_norm
+    T_norm_inv = T_norm.inverted()
     clean_mesh_normals(me)
+
+    # Extract final post-decimation top-2 canonical bone weights per vertex
+    top2_list = extract_top2_weights(obj)
+    pack_weights_to_uv(me, top2_list)
+
+    # Sample 16 Walk frames + 4 Idle frames and compute exact glTF Y-up 3x4 skinning matrices
+    foot_bone_ids = {CANON_IDX["Foot.L"], CANON_IDX["Foot.R"], CANON_IDX["LowerLeg.L"], CANON_IDX["LowerLeg.R"]}
+    foot_verts = [(v.co.copy(), top2_list[vi]) for vi, v in enumerate(me.vertices) if top2_list[vi][0] in foot_bone_ids]
+    if not foot_verts:
+        foot_verts = [(v.co.copy(), top2_list[vi]) for vi, v in enumerate(me.vertices)]
+
+    bind_inv = [bind_world_bl[bn].inverted() for bn in CANON_BONES]
+    frame_specs = [("Walk", f / float(WALK_FRAMES)) for f in range(WALK_FRAMES)] + \
+                  [("Idle", f / float(IDLE_FRAMES)) for f in range(IDLE_FRAMES)]
+
+    arch_bone_mats_gltf = []  # [20 frames][20 bones] -> Matrix(4x4) in glTF Y-up
+    for anim_name, u01 in frame_specs:
+        pose_world_bl = rig.eval_world_bl(anim_name, u01, pose_cfg, idle_ref_trs=idle0_trs)
+        # Unclamped normalized Blender skinning matrices for each of the 20 canonical bones
+        mats_bl = [T_norm @ pose_world_bl[bn] @ bind_inv[bi] @ T_norm_inv for bi, bn in enumerate(CANON_BONES)]
+
+        # Ground-clamp frame using foot vertices so the stance sole touches exact Z = 0.000 m!
+        min_z = 1e9
+        for v_co, (b0, b1, w0) in foot_verts:
+            w1 = 1.0 - w0
+            p = (mats_bl[b0] @ v_co) * w0 + ((mats_bl[b1] @ v_co) * w1 if w1 > 1e-5 else Vector((0, 0, 0)))
+            if p.z < min_z:
+                min_z = p.z
+        # Keep Idle frame 0 exact identity (min_z is already ~0.000)
+        z_clamp = 0.0 if (anim_name == "Idle" and u01 == 0.0) else -min_z
+        clamp_mat = Matrix.Translation((0.0, 0.0, z_clamp))
+
+        frame_gltf = []
+        for m_bl in mats_bl:
+            m_clamped_bl = clamp_mat @ m_bl
+            m_gltf = C_BL_TO_GLTF @ m_clamped_bl @ C_GLTF_TO_BL
+            frame_gltf.append(m_gltf)
+        arch_bone_mats_gltf.append(frame_gltf)
+
+    # Verify zero torn/stretched edges (> 8 cm) across Walk keyframes (catches any weight-group leak!)
+    rest_gltf = [C_BL_TO_GLTF @ v.co for v in me.vertices]
+    max_stretch = 0.0
+    for f_chk in (0, 4, 8, 12):
+        fm = arch_bone_mats_gltf[f_chk]
+        sk = []
+        for vi, p in enumerate(rest_gltf):
+            b0, b1, w0 = top2_list[vi]
+            w1 = 1.0 - w0
+            sk.append((fm[b0] @ p) * w0 + ((fm[b1] @ p) * w1 if w1 > 1e-5 else Vector((0, 0, 0))))
+        for e in me.edges:
+            a_v, b_v = e.vertices
+            dl = (sk[a_v] - sk[b_v]).length - (rest_gltf[a_v] - rest_gltf[b_v]).length
+            if dl > max_stretch:
+                max_stretch = dl
+    assert max_stretch < 0.08, f"{aid} has stretched edge ({max_stretch*100:.1f} cm)!"
 
     # Bake per-material solid linear colors into CORNER BYTE_COLOR attribute ("Color")
     mat_lin = []
@@ -634,7 +973,7 @@ def build_archetype(spec):
         poly.use_smooth = True
     clean_mesh_normals(me)
 
-    # Export single-primitive binary GLB (glTF Y-up, linear COLOR_0, smooth normals)
+    # Export single-primitive binary GLB WITH TEXCOORD_0 bone weights!
     out_path = os.path.join(OUT_DIR, f"{aid}.glb")
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
@@ -646,21 +985,25 @@ def build_archetype(spec):
         export_apply=True,
         export_yup=True,
         export_normals=True,
-        export_texcoords=False,
+        export_texcoords=True,
         export_attributes=True,
         export_materials='EXPORT',
         export_lights=False,
         export_cameras=False,
     )
 
+    active_bones = verify_exported_glb_uv(out_path)
     me.calc_loop_triangles()
     tris = len(me.loop_triangles)
     fsize = os.path.getsize(out_path)
     with open(out_path, "rb") as fp:
         sha256 = hashlib.sha256(fp.read()).hexdigest()
     zs = [v.co.z for v in me.vertices]
-    print(f"[build_korean_citizens] {aid}.glb -> {tris} tris, {fsize} B ({fsize/1024:.2f} KB), Z=[{min(zs):.3f}, {max(zs):.3f}]")
-    return {
+    print(f"[build_korean_citizens] {aid}.glb -> {tris} tris, {fsize} B ({fsize/1024:.2f} KB), bones={active_bones}, Z=[{min(zs):.3f}, {max(zs):.3f}]")
+    assert fsize <= 45 * 1024, f"{aid}.glb exceeds 45 KB budget ({fsize} B)"
+    assert 1200 <= tris <= 3200, f"{aid}.glb tris out of range ({tris})"
+
+    meta = {
         "id": aid,
         "file": f"models/citizens/{aid}.glb",
         "labelKo": spec["labelKo"],
@@ -670,25 +1013,55 @@ def build_archetype(spec):
         "bytes": fsize,
         "sha256": sha256,
         "quaterniusSourceParts": spec["parts"],
+        "quaterniusAnimSource": f"anims-{spec['gender']}.glb",
         "license": "CC0-1.0",
     }
+    return meta, arch_bone_mats_gltf
 
 
-def render_contact_sheet(manifest_items, out_png):
-    """Render a crisp 3x3 studio front-3/4 + back-3/4 lineup sheet with metric height reference ruler."""
+def write_walk_bones_bin(all_arch_mats, out_path):
+    """Pack [9 archetypes × 20 frames × 20 bones × 3×4 floats] as Int16 (scale = 2048.0)."""
+    assert len(all_arch_mats) == 9
+    shorts = []
+    max_abs = 0.0
+    for a_mats in all_arch_mats:
+        assert len(a_mats) == TOTAL_FRAMES
+        for f_mats in a_mats:
+            assert len(f_mats) == NUM_BONES
+            for m in f_mats:
+                for r in range(3):
+                    for c in range(4):
+                        val = m[r][c]
+                        max_abs = max(max_abs, abs(val))
+                        q = max(-32767, min(32767, int(round(val * QUANT_SCALE))))
+                        shorts.append(q)
+    raw = struct.pack(f"<{len(shorts)}h", *shorts)
+    with open(out_path, "wb") as fp:
+        fp.write(raw)
+    sha256 = hashlib.sha256(raw).hexdigest()
+    print(f"[build_korean_citizens] Wrote {out_path} -> {len(raw)} B ({len(raw)/1024:.2f} KiB), max|M|={max_abs:.3f}, sha256={sha256[:16]}...")
+    return len(raw), sha256
+
+
+def render_walk_cycle_sheet(manifest_items, bones_bin_path, out_png):
+    """
+    Render a studio 4x4 walk-cycle contact sheet verifying the EXACT exported GLBs + quantized
+    `walk-bones.bin` + GPU vertex-shader skinning math across 4 Walk keyframes (0%, 25%, 50%, 75%)
+    for kr-office-m, kr-child-boy, kr-senior-m, and kr-youth-f!
+    """
     os.makedirs(os.path.dirname(out_png), exist_ok=True)
     clear_scene()
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
-    sc.cycles.samples = 16
+    sc.cycles.samples = 10
     sc.cycles.use_denoising = False
-    sc.render.resolution_x = 1500
-    sc.render.resolution_y = 1125
+    sc.render.resolution_x = 1280
+    sc.render.resolution_y = 1120
     sc.render.image_settings.file_format = 'PNG'
     sc.view_settings.view_transform = 'Standard'
 
-    w = bpy.data.worlds.new("StudioWorld")
+    w = bpy.data.worlds.new("WalkSheetWorld")
     sc.world = w
     w.use_nodes = True
     bg = w.node_tree.nodes.get("Background")
@@ -696,85 +1069,148 @@ def render_contact_sheet(manifest_items, out_png):
         bg.inputs["Color"].default_value = (0.16, 0.21, 0.28, 1.0)
         bg.inputs["Strength"].default_value = 0.95
 
-    col_x = [-2.55, 0.0, 2.55]
-    row_z = [4.50, 2.25, 0.0]
+    # Unpack exact quantized Int16 walk-bones.bin -> float32 [9][20][20][3][4]
+    with open(bones_bin_path, "rb") as fp:
+        raw = fp.read()
+    vals = struct.unpack(f"<{len(raw)//2}h", raw)
 
-    for idx, item in enumerate(manifest_items):
-        r, c = divmod(idx, 3)
-        px, pz = col_x[c], row_z[r]
+    def get_bone_mat_gltf(arch_idx, frame_idx, bone_idx):
+        base = (((arch_idx * TOTAL_FRAMES + frame_idx) * NUM_BONES + bone_idx) * 12)
+        m = Matrix.Identity(4)
+        for r in range(3):
+            for c in range(4):
+                m[r][c] = vals[base + r * 4 + c] / QUANT_SCALE
+        return m
 
-        add_bm_mesh(f"Floor_{idx}", bm_box(2.25, 1.10, 0.04, (px, 0.0, pz - 0.02)), "#475569", smooth=False)
-        add_bm_mesh(f"Back_{idx}", bm_box(2.25, 0.02, 2.00, (px, 0.48, pz + 1.00)), "#263142", smooth=False)
-        for hm, hcol in [(0.5, "#475569"), (1.0, "#64748b"), (1.2, "#eab308"), (1.5, "#64748b"), (1.75, "#38bdf8")]:
-            add_bm_mesh(f"Rule_{idx}_{hm}", bm_box(2.20, 0.026, 0.012, (px, 0.465, pz + hm)), hcol, smooth=False)
+    showcase = ["kr-office-m", "kr-child-boy", "kr-senior-m", "kr-youth-f"]
+    id_to_idx = {it["id"]: i for i, it in enumerate(manifest_items)}
+    frames = [0, 4, 8, 12]  # 0%, 25%, 50%, 75% of Walk cycle
+    col_x = [-2.55, -0.85, 0.85, 2.55]
+    row_z = [6.30, 4.20, 2.10, 0.0]
 
-        glb_path = os.path.join(ROOT, "public", item["file"])
-        before = set(bpy.context.scene.objects)
-        bpy.ops.import_scene.gltf(filepath=glb_path)
-        for o in bpy.context.scene.objects:
-            if o not in before and o.type == 'MESH':
-                o.rotation_mode = 'XYZ'
-                o.location = (px - 0.36, -0.02, pz)
-                o.rotation_euler = (0.0, 0.0, math.radians(28))
-                dup = o.copy()
-                dup.data = o.data
-                dup.rotation_mode = 'XYZ'
-                dup.location = (px + 0.42, 0.06, pz)
-                dup.rotation_euler = (0.0, 0.0, math.radians(-148))
-                bpy.context.collection.objects.link(dup)
+    for r_i, aid in enumerate(showcase):
+        a_idx = id_to_idx[aid]
+        glb_path = os.path.join(ROOT, "public", manifest_items[a_idx]["file"])
+        pz = row_z[r_i]
+        # Stage backdrop + floor line
+        add_bm_mesh(f"Floor_{r_i}", bm_box(7.2, 1.2, 0.04, (0.0, 0.0, pz - 0.02)), "#475569", smooth=False)
+        add_bm_mesh(f"Back_{r_i}", bm_box(7.2, 0.02, 1.95, (0.0, 0.52, pz + 0.975)), "#263142", smooth=False)
+        add_bm_mesh(f"GroundRule_{r_i}", bm_box(7.1, 0.03, 0.012, (0.0, 0.49, pz + 0.006)), "#38bdf8", smooth=False)
+        add_bm_mesh(f"MeterRule_{r_i}", bm_box(7.1, 0.025, 0.010, (0.0, 0.49, pz + 1.0)), "#64748b", smooth=False)
+
+        for c_i, f_idx in enumerate(frames):
+            px = col_x[c_i]
+            before = set(bpy.context.scene.objects)
+            bpy.ops.import_scene.gltf(filepath=glb_path)
+            for o in list(bpy.context.scene.objects):
+                if o not in before and o.type == 'MESH':
+                    me = o.data
+                    # Decode exact TEXCOORD_0 from imported GLB UV layer (undoing Blender's V-flip on import)
+                    uv_data = me.uv_layers[0].data
+                    vert_uv = {}
+                    for poly in me.polygons:
+                        for li in poly.loop_indices:
+                            vi = me.loops[li].vertex_index
+                            if vi not in vert_uv:
+                                uv = uv_data[li].uv
+                                vert_uv[vi] = (uv[0], 1.0 - uv[1])
+                    # Apply exact GPU vertex-shader skinning in glTF Y-up, then map back to Blender Z-up
+                    b_mats = [get_bone_mat_gltf(a_idx, f_idx, bi) for bi in range(NUM_BONES)]
+                    for vi, v in enumerate(me.vertices):
+                        u, w0 = vert_uv[vi]
+                        ui = int(round(u))
+                        b0, b1 = ui // 256, ui % 256
+                        w1 = 1.0 - w0
+                        p_gltf = C_BL_TO_GLTF @ v.co
+                        p_sk = (b_mats[b0] @ p_gltf) * w0 + (b_mats[b1] @ p_gltf) * w1
+                        v.co = C_GLTF_TO_BL @ p_sk
+                    me.update()
+                    # Side-3/4 angle (+62 deg) so knee bend, arm swing, backpack, briefcase & cane are crystal clear
+                    o.rotation_mode = 'XYZ'
+                    o.location = (px, 0.0, pz)
+                    o.rotation_euler = (0.0, 0.0, math.radians(62))
 
     def add_light(name, ltype, energy, pos, rot_deg, color=(1, 1, 1)):
         ld = bpy.data.lights.new(name, ltype)
         ld.energy = energy
         ld.color = color
         if ltype == 'AREA':
-            ld.size = 7.0
+            ld.size = 8.0
         lo = bpy.data.objects.new(name, ld)
         lo.location = pos
         lo.rotation_euler = [math.radians(a) for a in rot_deg]
         bpy.context.collection.objects.link(lo)
 
-    add_light("Key", 'AREA', 1500, (-5.0, -7.5, 8.0), (62, 0, -28), (1.0, 0.97, 0.93))
-    add_light("Fill", 'AREA', 850, (5.5, -7.0, 4.5), (72, 0, 34), (0.90, 0.95, 1.0))
-    add_light("Rim", 'AREA', 550, (0.0, 5.5, 6.5), (120, 0, 180), (0.95, 0.98, 1.0))
+    add_light("Key", 'AREA', 1800, (-5.5, -8.5, 9.0), (62, 0, -28), (1.0, 0.97, 0.93))
+    add_light("Fill", 'AREA', 950, (6.0, -7.5, 5.0), (72, 0, 34), (0.90, 0.95, 1.0))
+    add_light("Rim", 'AREA', 600, (0.0, 6.0, 7.0), (120, 0, 180), (0.95, 0.98, 1.0))
 
-    cam_data = bpy.data.cameras.new("SheetCam")
+    cam_data = bpy.data.cameras.new("WalkSheetCam")
     cam_data.type = 'ORTHO'
     cam_data.ortho_scale = 9.4
-    cam = bpy.data.objects.new("SheetCam", cam_data)
-    cam.location = (0.0, -9.0, 3.30)
+    cam = bpy.data.objects.new("WalkSheetCam", cam_data)
+    cam.location = (0.0, -10.0, 4.15)
     cam.rotation_euler = (math.radians(90), 0.0, 0.0)
     bpy.context.collection.objects.link(cam)
     sc.camera = cam
 
     sc.render.filepath = out_png
     bpy.ops.render.render(write_still=True)
-    print(f"[build_korean_citizens] Rendered 3x3 studio contact sheet -> {out_png}")
+    print(f"[build_korean_citizens] Rendered 4x4 walk-cycle GPU skinning sheet -> {out_png}")
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    sheet_path = None
+    walk_sheet_path = None
     for i, a in enumerate(argv):
-        if a == "--sheet" and i + 1 < len(argv):
-            sheet_path = argv[i + 1]
+        if a == "--walk-sheet" and i + 1 < len(argv):
+            walk_sheet_path = argv[i + 1]
 
-    items = [build_archetype(spec) for spec in ARCHETYPES]
+    rigs = {
+        "m": GltfAnimRig(os.path.join(AVATAR_DIR, "anims-m.glb")),
+        "f": GltfAnimRig(os.path.join(AVATAR_DIR, "anims-f.glb")),
+    }
+
+    items = []
+    all_arch_mats = []
+    for spec in ARCHETYPES:
+        meta, arch_mats = build_archetype(spec, rigs[spec["gender"]])
+        items.append(meta)
+        all_arch_mats.append(arch_mats)
+
+    bones_path = os.path.join(OUT_DIR, "walk-bones.bin")
+    bones_bytes, bones_sha = write_walk_bones_bin(all_arch_mats, bones_path)
+
     manifest = {
-        "schemaVersion": "seoulsim.citizens.pack.v1",
+        "schemaVersion": "seoulsim.citizens.pack.v2",
         "license": "CC0-1.0",
-        "sourceAttribution": "Quaternius Ultimate Modular Characters (CC0-1.0, public/avatar-assets/parts/) assembled & adapted for SeoulSim Korean multi-demographic pedestrians",
+        "sourceAttribution": "Quaternius Ultimate Modular Characters & Skeletal Animations (CC0-1.0, public/avatar-assets/parts/ & anims-{m,f}.glb) assembled & baked for SeoulSim Korean multi-demographic pedestrians",
         "generator": "scripts/blender/build_korean_citizens.py",
+        "boneAnimation": {
+            "file": "models/citizens/walk-bones.bin",
+            "format": "int16-3x4-rowmajor",
+            "quantScale": QUANT_SCALE,
+            "archetypes": len(items),
+            "framesPerArchetype": TOTAL_FRAMES,
+            "walkFrames": WALK_FRAMES,
+            "idleFrames": IDLE_FRAMES,
+            "bones": NUM_BONES,
+            "boneNames": CANON_BONES,
+            "texWidth": NUM_BONES * 3,
+            "texHeight": len(items) * TOTAL_FRAMES,
+            "bytes": bones_bytes,
+            "sha256": bones_sha,
+        },
         "archetypes": items,
     }
     mpath = os.path.join(OUT_DIR, "manifest.json")
     with open(mpath, "w", encoding="utf-8") as fp:
         json.dump(manifest, fp, ensure_ascii=False, indent=2)
         fp.write("\n")
-    print(f"[build_korean_citizens] Wrote {mpath} ({len(items)} archetypes)")
+    print(f"[build_korean_citizens] Wrote {mpath} ({len(items)} archetypes + walk-bones.bin)")
 
-    if sheet_path:
-        render_contact_sheet(items, sheet_path)
+    if walk_sheet_path:
+        render_walk_cycle_sheet(items, bones_path, walk_sheet_path)
 
 
 if __name__ == "__main__":
