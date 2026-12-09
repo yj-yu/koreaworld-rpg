@@ -55,4 +55,11 @@ const atomic = createInstanceSafety([]);
 atomic.addBuilding(rectangle(-1.5, 0.4, -0.5, 0.7), 3);
 assert.equal(atomic.assess(candidate(0, 0), pieces), 'building');
 assert.equal(atomic.assess({ ...candidate(1, -0.5, 4), w: 0.5, d: 0.5 }), null);
-console.log('[PASS] ARCH-4 road corridors, landmark perimeters and replacement overlap');
+// [ARCH-COV] Pavement the source building already covers is not new intrusion; extra pavement still is.
+const sourced = createInstanceSafety([]);
+sourced.addRoad(road);
+assert.equal(sourced.assess(candidate(30, 32.5, 10), undefined, rectangle(28, 31.5, 32, 33.5)), null);
+assert.equal(sourced.assess(candidate(10, 32.5, 11), undefined, rectangle(8, 32, 12, 33.5)), 'road');
+assert.equal(sourced.assess(candidate(50, 32.5, 12), undefined, [48, 31.5, 48, 33.5, 52, 33.5, 52, 31.5]), null);
+assert.equal(sourced.assess(candidate(30.5, 32.5, 13), undefined, rectangle(28.5, 31.5, 32.5, 33.5)), 'building');
+console.log('[PASS] ARCH-4 road corridors, landmark perimeters and replacement overlap, source-covered pavement');
