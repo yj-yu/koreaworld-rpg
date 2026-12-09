@@ -1,0 +1,104 @@
+"""Generate an illustrative, unplaced rooftop exhaust for Seoul's low-rise scenery.
+
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_roof_gooseneck.py
+"""
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part,
+    clear_scene,
+    finalize_and_export,
+    make_box,
+    make_cyl,
+)
+
+FILENAME = "seoul-roof-gooseneck-illustrative.glb"
+SEGMENTS = 12
+BEND_STEPS = 12
+BEND_RADIUS = 0.160
+SPRING_HEIGHT = 0.204
+OUTLET_X = 2 * BEND_RADIUS
+STEEL = (0.57, 0.61, 0.62)
+HEM = (0.64, 0.67, 0.68)
+LINER = (0.26, 0.29, 0.30)
+BAFFLE = (0.12, 0.14, 0.15)
+
+
+def ring(mesh, colors, x, z, bend_angle, radius, color):
+    vertices = []
+    for index in range(SEGMENTS):
+        angle = math.tau * index / SEGMENTS
+        offset = radius * math.cos(angle)
+        vertex = mesh.verts.new((
+            x + offset * math.cos(bend_angle),
+            radius * math.sin(angle),
+            z - offset * math.sin(bend_angle),
+        ))
+        colors[vertex] = color
+        vertices.append(vertex)
+    return vertices
+
+
+def bridge(mesh, first, second, smooth):
+    for index in range(SEGMENTS):
+        next_index = (index + 1) % SEGMENTS
+        face = mesh.faces.new((
+            first[index], first[next_index], second[next_index], second[index],
+        ))
+        face.smooth = smooth
+
+
+def add_duct(mesh, colors):
+    previous = ring(mesh, colors, 0, 0.043, 0, 0.073, STEEL)
+    for step in range(BEND_STEPS + 1):
+        angle = math.pi * step / BEND_STEPS
+        x = BEND_RADIUS * (1 - math.cos(angle))
+        z = SPRING_HEIGHT + BEND_RADIUS * math.sin(angle)
+        current = ring(mesh, colors, x, z, angle, 0.073, STEEL)
+        bridge(mesh, previous, current, smooth=True)
+        previous = current
+
+    # A rolled rim surrounds the downward mouth. The dark backing is recessed
+    # behind a short modeled liner so low views show depth inside the outlet.
+    for z, radius, color, smooth in (
+        (0.173, 0.073, STEEL, True),
+        (0.170, 0.077, HEM, False),
+        (0.162, 0.077, HEM, False),
+        (0.159, 0.064, HEM, False),
+        (0.166, 0.064, LINER, False),
+        (0.214, 0.064, BAFFLE, True),
+    ):
+        current = ring(mesh, colors, OUTLET_X, z, math.pi, radius, color)
+        bridge(mesh, previous, current, smooth)
+        previous = current
+    mesh.faces.new(previous)
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    # Blender Z=0 is the roof plane, directly below the riser center.
+    add_part(mesh, colors, make_box(0.41, 0.35, 0.018, (0, 0, 0.009)),
+             (0.43, 0.46, 0.47))
+    add_part(mesh, colors, make_cyl(0.112, 0.083, 0.044, SEGMENTS, (0, 0, 0.040)),
+             (0.46, 0.50, 0.51))
+    for x in (-0.167, 0.167):
+        for y in (-0.136, 0.136):
+            add_part(mesh, colors, make_cyl(0.010, 0.009, 0.006, 6, (x, y, 0.021)),
+                     HEM)
+
+    add_duct(mesh, colors)
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.58, metallic=0.35,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
