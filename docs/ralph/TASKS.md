@@ -188,6 +188,7 @@
 - [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
+- [~] (2026-12-10 herdr-lead a10, audit/sv-jongno) **[SV-JONGNO]** 종로구 대표 가로 3곳(광화문 세종대로, 인사동길, 대학로) `__game.shot` 촬영과 로드뷰 눈 대조, audit/streetview.md와 docs/ralph/DISTRICTS.md 기록, 확실한 오류만 근거와 함께 수정.
 
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 
