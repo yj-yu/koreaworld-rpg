@@ -77,6 +77,12 @@ def build():
                  make_box(0.026, 0.118, 0.045, (side * 0.173, 0.047, 0.091)), PAINT)
         tire = make_cyl(0.09, 0.09, 0.056, 16, (side * 0.222, 0.09, 0.09),
                         rot=WHEEL_AXIS)
+        # Round the molded rubber shoulders while keeping the running surface
+        # at the original radius and the hub seated against the sidewall.
+        shoulder_edges = [edge for edge in tire.edges
+                          if abs(edge.verts[0].co.x - edge.verts[1].co.x) < 1e-6]
+        bmesh.ops.bevel(tire, geom=shoulder_edges, offset=0.010, segments=2,
+                       affect="EDGES")
         add_part(mesh, colors, tire, RUBBER)
         hub = make_cyl(0.057, 0.057, 0.008, 16, (side * 0.250, 0.09, 0.09),
                        rot=WHEEL_AXIS)

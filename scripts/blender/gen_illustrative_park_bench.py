@@ -124,11 +124,17 @@ def main():
                             cap_bot=False)
             add_part(mesh, colors, head, FASTENER)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
-    for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
+    back_boards = (
+        (0.568, 0.004, 1),
+        (0.692, 0.004, 1),
+        (0.816, 0.006, 2),  # Round the exposed backrest crown.
+    )
+    for (z, chamfer, segments), color in zip(back_boards, WOOD[1:]):
         # Set the rear of each slat into the inclined steel back post.
         y = 0.205 + (z - 0.397) * 0.111 / 0.451 - 0.028
         center = (0, y, z)
-        add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation)
+        add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation,
+                 chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x)
 
