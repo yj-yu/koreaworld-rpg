@@ -3022,3 +3022,64 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   (첫 dry-run은 worker 여유를 로컬 가드 기준 918로 표시했다. CI 기준 406으로 고친 뒤 `--no-pull`로 다시 확인했다.)
 - 실패 경로 확인(`--no-pull`): 빌드를 깨는 1줄 패치 → `4 perf:quick FAIL` → 되돌림 1경로 → `BATCH FAIL@perf:quick … regress 6/7 (regress-bldg-paths)`. 끝난 뒤 트리는 깨끗했다.
 - 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. 기존 v1 사용자는 ② pull과 ⑦·⑧이 추가되고, worker-geometry는 이제 `--geom`일 때만 돈다는 점이 다르다.
+
+## A5cj 리뷰 — 33b26076..108f080f BLDG 커밋(A47·A5ci·A48·B85·B86·B87·A50·A49b·B88), 버그 관점 (코드 수정 없음)
+
+결론: **important 3 · nit 4.**
+- important는 모두 학교 운동장 데이터 단계에서 나온다(B86 평탄화·B88 판). 런타임 JS 변경(A47·A5ci·A48·A50·B87 civic·signs)에서는 버그를 찾지 못했다.
+- 수치는 108f080f 작업본에서 스크립트로 재현했다(아래 도구 경로). 눈 대조(gpu-a 컷)는 하지 않았다.
+
+### important
+| # | 위치 | 결함 | 재현 |
+|---|---|---|---|
+| I1 | `scripts/flatten-school-yards.mjs` 규칙 4(도로·건물 꼭짓점 유지) | 유지는 **10m 격자 꼭짓점**만 보호한다. 도로 가장자리·건물 모서리 높이는 런타임 삼각 보간이라, 10m 옆 바뀐 꼭짓점(최대 4m)에 끌려 **도로 노면이 옆으로 기울고 건물 둘레 지반이 어긋난다**. 33b26076 → 108f080f 비교(341타일, 1,349청크): 도로 표본(2m 간격, 중심·양 가장자리) ≥1m 이동 2,470, **양 가장자리 높이 차 변화 ≥1m 804**(c1 8 · c2 39 · c3 57 · c4 506 · c5 166 · c7 21 — `fix-dem-roads`가 평탄화한 간선 c≤3 포함). 건물: 외곽선 3m 밖 지반과 외곽선 지반의 변화 차 ≥1m 673동, ≥2m 98동(최악은 학교 k=4: 외곽선 −1.29~+2.55m, 3m 밖 −1.55~+3.19m) | 도로 (x −1424, z 1630.5) = 37.551804, 126.961862, c4 폭 7.2m, 운동장 (−1464.5, 1602.7)에서 49m. 중심 56.06 → 54.87, x−3.6m 55.99 → **53.58**, x+3.6m 56.14 → **56.14** = 가로 경사 2.56m/7.2m(약 20°). 둘째 (2878, −7233.4) = 37.631695, 127.010617, c5 폭 5.2m, 2.51m. 건물 (−4399.7, 6766) = 37.505518, 126.928138 k=4 · (10647.5, 2477.5) = 37.544170, 127.098669 k=4 |
+| I2 | 타일 ↔ `manifest.playgrounds` 불일치 + `flatten` 헤더의 재실행 주장 | 지금 타일은 B86 때 행 849개로 평탄화됐다. B88이 행을 831개로 바꾼 뒤 다시 평탄화하지 않았다. `node scripts/flatten-school-yards.mjs --check`가 **rc 1: 타일 331 · 꼭짓점 11,121 변경 · 최대 2.2m**다. 헤더의 "두 번째 실행은 최대 0.1m"와 다르다. 결과로 **운동장 831곳 중 451곳(54%)이 판 없이**(`bake-school-yard` 'ground range > 0.3 m'로 건너뜀) 흙색 피복만 남는다. 사용자 요청 기능의 절반이 안 나온다 | `node scripts/flatten-school-yards.mjs --check` → rc 1. `node scripts/bake-school-yard.mjs --check` → 'plates 380 (skipped 451…)' |
+| I3 | `school-yard.glb` 판 높이(`bake-school-yard` y = 표본 **최고** 지반, 모델 윗면 +0.06) + 판 충돌체 없음(OBSTACLES에 31 없음) | 판 윗면 − 지반: 중앙값 0.06m이지만 **380판 중 약 100판(26%)에서 0.3~0.36m**다(중앙·골대 네 기둥·조회대·철봉 자리 모두 같은 분포). 플레이어·골대·조회대·스탠드는 지형(heightAt)에 서므로 그 판에서는 **발과 장비 밑동이 흙 판 속 최대 0.36m에 묻힌다**. 골대 가로대는 판 위로 2.08m(2.44 − 0.36) | `node /tmp/claude-1000/s/311455680839/scratchpad/plate-gap.mjs $PWD` → goal·platform·bar·centre 모두 'p90 0.36 · >0.2m 약 100/380' |
+
+수정 방향(판단은 리드·작성자):
+- I1: 유지 꼭짓점 주변을 같은 폭으로 섞거나(도로·건물에서 10~20m 페이드), 도로 가장자리·건물 모서리가 걸친 삼각형의 세 꼭짓점을 모두 유지.
+- I2: 행이 바뀌면 flatten → build-playgrounds → bake-school-yard → trim → bake-alley-hydrants → bake-bike-parks 순서로 다시 돌리고, `--check`를 batch.sh에 넣기(아래 nit 4).
+- I3: y = 표본 중앙값(또는 최저 + 0.06), 또는 판 범위를 0.1m로 좁히기.
+
+### nit
+1. **A50 `bake.json` fetch에 시간 제한이 없다.** `getJ`는 `readyPromise`(GLB 32개 + JSON `Promise.all`) 안에 있다. 그래서 fetch가 실패하면 조용히 넘어가지만, 응답이 멈추면 rooftop props 전체(옥상·입면·소화전)가 영영 ready가 되지 않는다. 기존 JSON도 같은 구조라 새 위험은 아니고, 139KB 파일이 하나 늘었을 뿐이다.
+   - ①의 순서 자체는 안전하다. `ready`가 bake.json 도착 뒤에야 1이 되므로 rebuild 전에 오든 늦게 오든 첫 rebuild는 항상 `bk`를 본다. 실패하면 `bk`가 빈 배열이고 나머지 배치는 그대로다.
+2. **A49b 골목 소화전(굽기)이 런타임 큰길 소화전(`hyds`, 70m 간격)과 간격 검사를 하지 않는다.** 골목과 큰길이 만나는 곳에서 몇 m 안에 두 개가 설 수 있다. 같은 슬롯 상한 200은 공유한다(굽기 400m 원 최대 약 30이라 여유 있음).
+3. **`bake-props.mjs` `heightAt`의 타일 캐시 `T`가 첫 호출의 `dir`로 고정된다.** 한 프로세스에서 다른 `--dir`로 다시 부르면 옛 폴더 타일을 쓴다. 지금 스크립트들은 한 폴더만 써서 실제 영향은 없다.
+4. **batch.sh·CI의 굽기 재현성 검사.** 제안: batch.sh ⑧에 `bake-school-yard --check`·`bake-alley-hydrants --check`·`trim-school-cover --check` 추가(셋 다 rc 0, 각 수 초). `flatten --check`는 I2 해결 전까지 rc 1이라 넣으면 실패한다. (C106 게이트 기록에 'bake --check 3종'이 있어 리드 쪽에서는 이미 돌리는 것으로 보인다 — 설치된 batch.sh에 넣을지는 리드 결정.)
+
+### 확인했고 문제없는 것
+- A47(rooftop 두 루프 합침): `O`는 `O.every`로만 읽어 원 순서가 바뀌어도 판정이 같다. wall-units `D`를 건물 루프로 옮긴 것은 값이 같다.
+- A5ci 별칭 제거: 읽는 곳 없음(A5ci 절).
+- A48·A50 런타임 `for (const r of bk) d2 < 16e4 && put(...r)`:
+  - 기존 배치 뒤에 넣어 기존 결과가 불변이다. `put`은 슬롯 메시가 없거나(GLB 실패) 가득 차면 넘긴다.
+  - 슬롯 31(판)은 OBSTACLES 없음 = 충돌체 없음(I3의 원인이기도 함). 슬롯 11(소화전)은 기존 0.9m 기둥 충돌체를 그대로 받는다.
+- B87 civic: 골대 0.2m 기둥 ±3.76 < 자리 검사 ±3.8, 가로대 7.52가 두 기둥을 덮는다. 철봉 기둥 12·13·14와 봉 1.1m 둘(11.95~13.05·12.95~14.05)이 free 자리 13 ± 1.1 안이다. `WH = [1,1,1]`은 lin(1) = 1과 같다.
+- B87 projecting-signs: `top − st > 20.8`은 옛 `top − (st − 4.2) > 25`와 대수적으로 같다(경계 부동소수 차이만).
+- ③ 장비 자리 ↔ 판 범위: 판 축소 한계(축 L − 2, 학교 쪽 |g| + 1.5, 반대 |g| + 0.5)가 골대(L − 4)·조회대(|g| ± 1.5)·스탠드(|g| + 1.2)·철봉(|g| ± 0.1)을 모두 판 위에 둔다. 높이 문제는 I3뿐이다.
+- ② 다른 루프 지형 사용처: HLOD 블록에는 높이가 없다(cx·cz·w·d·h, 런타임이 지형에 얹음) → 평탄화 뒤 낡은 값이 없다. 소화전·판은 평탄화 뒤에 구워져 지금 타일과 맞다(`--check` rc 0). 도로·건물은 I1.
+- ④ 결정성: `build-playgrounds`·`bake-school-yard`·`bake-alley-hydrants`·`trim-school-cover`의 `--check`는 모두 rc 0(같은 입력 → 같은 바이트). 예외는 flatten(I2).
+- 검사 중 `public/chunks/bake.json`이 수정됨으로 보인 것은 리드 C104 배치(bike-parks 슬롯 13·14·15·28~30, 09:22:36)다. 내 `--check` 실행은 쓰지 않았다(슬롯 11·31 '변화 없음').
+
+도구: `/tmp/claude-1000/s/311455680839/scratchpad/flat-impact.mjs <root> 33b26076`(도로·건물 영향) · `flat-point.mjs <root> 33b26076 x z 반폭`(한 점 전후) · `plate-gap.mjs <root>`(판 − 지반).
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. I1·I2를 고치면 지형 타일이 바뀌므로 `build-playgrounds`(생략 비트)·`bake-school-yard`·`bake-alley-hydrants`(y)·`bake-bike-parks`(y)·`trim-school-cover`, 그리고 런타임 heightAt을 쓰는 모든 레이어(도로 메시·차량·NPC·소품)가 함께 바뀐다.
+
+### A5cj-2 다음 대상: C104 배치(리뷰 당시 staged — C106 커밋에서는 C88·C89·C98이 제외됨)
+- 결론: **important 0 · nit 0.**
+- 남은 참조 확인: rooftop-props에서 지운 `bAnc`·`parks`·`hanParks`·`SLIDE`·`PAV_PTS`·`bikePts`·`HR`는 남은 참조가 없다(A5cf-1과 같은 ReferenceError 위험 없음). 남은 `spanH`·`rPts`·`clamp`·`Mcos`·`Msin`은 정의가 그대로다.
+- staged 상태로 regress-push-props·regress-bldg-paths PASS.
+- 워커(C88·C98 — 커밋에선 제외, C98b 재설계 때 참고): `onRoad`(363행)·`ceil`(10행)은 새 코드보다 앞에 정의돼 있다. `K = ceil((gL − gc)/floorA + .7)`는 평지(gL = gc)에서 1이라 옛 `gc + floorA`와 같다. 내리막 낮은 끝에서 0·음수가 되어도 띠 시작 높이·v가 유한하다. C100 `gL = min(gi, gj) || gc`는 유리 면(0, 0)에서 gc다.
+- wall-units C89·C98(커밋에선 제외): `pw = Q && findIndex + 1`(0 = 없음, 3 = 6m)이다. 옛 `!pw` 조건은 결과가 같다. 워커 n6의 '앞 2m 길 아님' 조건은 재현하지 않는다(주석에 명시).
+- C103 bake-bike-parks: 워커를 Node에서 돌려 런타임과 같은 충돌체·도로를 얻는다. 높이는 굽는 시점 지형이므로 I2 평탄화를 다시 돌리면 이 스크립트도 다시 돌려야 한다.
+
+### A5ck C104가 깨는 `tests/data-contracts.mjs` — 목록·표 갱신 패치 `.agent-shots/a5ck-data-contracts.patch` (리드 공지: 사용자 승인 범위) — **대체됨**
+- 문제: C104를 적용하면 data-contracts가 rc 1이다.
+  1. 소비자 표: `ddareungi-parks`·`hanriver-parks`·`seoul-parks.json`의 런타임 소비자가 사라짐(→ `scripts/bake-bike-parks.mjs`).
+  2. 단언 `subway station JSON must seed bike placement`: 런타임 대여소 배치가 bake로 옮겨져 실패.
+- 패치 내용(테스트 한 파일):
+  - `scripts/`도 소비자로 센다(읽기만: `readFileSync(... 'public/data/<file>')` 직접 또는 그 helper `J('<file>')`). 표를 실제 소비자로 맞췄다(bake-bike-parks + 다른 루프 스크립트 4개).
+  - 단언은 지우지도 완화하지도 않음: `count > 0`과 메시지는 그대로이고, 입력만 실제 manifest origin·실제 `bake.json`·가산디지털단지 역 좌표(−8417.8, 9475.1)로 줬다. **단언 하나 추가(더 엄격)**: `bake.json`에 역 100m 안 slot 13 행(지금 47.9m).
+  - 확인(임시 worktree = 108f080f + staged C104 + 이 패치): data-contracts PASS, regress 7/7 PASS. 임시 worktree는 지웠다.
+- **결과(67d9d8d6):** 리드가 C106에서 data-contracts를 직접 갱신했다(`buildConsumers` 표 + 스크립트 문자열 포함 검사). 이 패치는 더는 적용되지 않는다. 지금 data-contracts PASS.
+- nit(C106 판): 대여소 단언의 목 fetch가 합성 행 `[13, 3, 0, 4, 0]`을 준다. 그래서 subway JSON이 실제로 bake 행을 만드는지와 무관하게 통과한다(메시지와 검사 내용이 다름). A5ck 판의 추가 단언 한 줄(실제 `bake.json` 역 100m 안 slot 13 행)만 옮기면 메시지대로 검사된다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 무변경.
