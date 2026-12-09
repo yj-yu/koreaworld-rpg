@@ -9,7 +9,7 @@ import {
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
-import { HAN_BRIDGE_PACKED } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
+import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
 import { loadGlbGeometries } from './glb-lite.js';
 const { hypot: Mhypot, min: Mmin, floor: Mfloor, round: Mround, max: Mmax, PI: MPI, sin: Msin, cos: Mcos, abs: Mabs } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감) · [BLDG-A37] max·PI 추가(조합 실측)
 
@@ -599,12 +599,27 @@ function slopeTop(b, x, z) {
   return b.top - (r[4] + .18) * e + .3 * (end > perp ? perp : (qx * uz - qz * ux) * (a - h) < 0 ? Mmin(u / U, perp) : Mmax(0, u - h * (1 - perp)) / U) + (perp * r[5] < .15 && a > -.15 && a < L + .15 ? .3 : 0);
 }
 
+const RCELL = 20, rCellKey = (ix, iz) => ix * 131072 + iz;
+function triHitY(P, a, b, c, x, z) {
+  const ax = P[a], az = P[a + 2], bx = P[b], bz = P[b + 2], cx = P[c], cz = P[c + 2];
+  const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+  if (Mabs(d) < 1e-8) return NaN;
+  const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+  if (u < -1e-3 || u > 1.001) return NaN;
+  const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+  return v < -1e-3 || u + v > 1.001 ? NaN : u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1];
+}
+
 export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; // [BLDG-A35b] 소품 번들이 import 없이 쓰게(streetProps의 coll = 이 충돌체)
     this.byChunk = new Map();
     this._byNum = new Map();
     this._gNum = new Map(); // [BLDG-A5f] 지상 판정용: 옥상 부속(bx 보유 — 파라펫 띠·물탱크·옥탑방) 뺀 목록
+    this._rPack = new Map();
+    this._rGrid = new Map();
+    this._rCells = [];
+    this._rHit = {};
     this._lists = [];
     this._hit = { nx: 0, nz: 0, b: null }; // 재사용 결과 객체 (호출 직후 소비 전제)
     this.extra = [];
@@ -616,6 +631,80 @@ export class ChunkCollider {
     const nk = collNumKey(+key.slice(0, c), +key.slice(c + 1));
     if (list && list.length) { this.byChunk.set(key, list); this._byNum.set(nk, list); this._gNum.delete(nk); }
     else { this.byChunk.delete(key); this._byNum.delete(nk); this._gNum.delete(nk); }
+  }
+  setRoad(key, pack) {
+    const c = key.indexOf(','), nk = collNumKey(+key.slice(0, c), +key.slice(c + 1));
+    this._rGrid.delete(nk);
+    if (pack?.idx?.length) this._rPack.set(nk, pack); else this._rPack.delete(nk);
+  }
+  _roadGrid(nk) {
+    let g = this._rGrid.get(nk);
+    if (g !== undefined) return g;
+    const pk = this._rPack.get(nk);
+    if (!pk) return null;
+    g = new Map();
+    const P = pk.pos, N = pk.norm, I = pk.idx, D = pk.detail;
+    const h2 = (u, v) => (P[u] - P[v]) ** 2 + (P[u + 2] - P[v + 2]) ** 2;
+    const vE = (u, v) => h2(u, v) < .04 && Mabs(P[u + 1] - P[v + 1]) > .44;
+    for (let i = 0; i < I.length; i += 3) {
+      const i0 = I[i], a = i0 * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, det = D ? D[i0] : 0;
+      const ny = (N[a + 1] + N[b + 1] + N[c + 1]) / 3, y0 = Mmin(P[a + 1], P[b + 1], P[c + 1]), y1 = Mmax(P[a + 1], P[b + 1], P[c + 1]);
+      const d0 = h2(a, b), d1 = h2(b, c), d2 = h2(c, a);
+      const surf = ny > .45 && (det >= 0 || Mmin(d0, d1, d2) > .15 && y1 < heightAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3) + .95);
+      const wall = !surf && det < 0 && Mabs(ny) <= .45 && (vE(a, b) || vE(b, c) || vE(c, a));
+      if (!surf && !wall) continue;
+      let nh, e;
+      if (wall) {
+        nh = Mhypot(N[a], N[a + 2]);
+        if (nh < .5) continue;
+        e = d0 >= d1 && d0 >= d2 ? [a, b] : d1 >= d2 ? [b, c] : [c, a];
+      }
+      const pad = wall ? 2.8 : .05;
+      for (let ix = Mfloor((Mmin(P[a], P[b], P[c]) - pad) / RCELL), x1 = Mfloor((Mmax(P[a], P[b], P[c]) + pad) / RCELL); ix <= x1; ix++)
+        for (let iz = Mfloor((Mmin(P[a + 2], P[b + 2], P[c + 2]) - pad) / RCELL), z1 = Mfloor((Mmax(P[a + 2], P[b + 2], P[c + 2]) + pad) / RCELL); iz <= z1; iz++) {
+          const ck = rCellKey(ix, iz);
+          let cl = g.get(ck);
+          if (!cl) g.set(ck, cl = { p: P, s: [], w: [] });
+          if (surf) cl.s.push(a, b, c); else cl.w.push(P[e[0]], P[e[0] + 2], P[e[1]], P[e[1] + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
+        }
+    }
+    this._rGrid.set(nk, g);
+    return g;
+  }
+  _roadCells(x, z) {
+    const out = this._rCells, tx = Mfloor(x / CHUNK_SIZE), tz = Mfloor(z / CHUNK_SIZE), lx = x - tx * CHUNK_SIZE, lz = z - tz * CHUNK_SIZE, ck = rCellKey(Mfloor(x / RCELL), Mfloor(z / RCELL));
+    out.length = 0;
+    for (let dx = lx < 28 ? -1 : 0, x1 = lx > CHUNK_SIZE - 28 ? 1 : 0; dx <= x1; dx++)
+      for (let dz = lz < 28 ? -1 : 0, z1 = lz > CHUNK_SIZE - 28 ? 1 : 0; dz <= z1; dz++) {
+        const cl = this._roadGrid(collNumKey(tx + dx, tz + dz))?.get(ck);
+        if (cl) out.push(cl);
+      }
+    return out;
+  }
+  roadAt(x, z, maxY = Infinity) {
+    let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
+    for (const cl of this._roadCells(x, z))
+      for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) {
+        const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z);
+        if (y <= maxY && y > best) best = y;
+      }
+    return best;
+  }
+  surfaceAt(x, z, refY = Infinity, step = 1.6) {
+    const h = heightAt(x, z), r = this.roadAt(x, z, refY + step);
+    return r > h ? r : h;
+  }
+  roadCeilAt(x, z, y0, y1) {
+    let best = bridgeCeilAt(x, z, y0, y1), gh = NaN;
+    for (const cl of this._roadCells(x, z))
+      for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) {
+        const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z), bot = y - 1.38;
+        if (y0 < y - .35 && y1 > bot && bot < best) {
+          if (gh !== gh) gh = heightAt(x, z);
+          if (y > gh + 1.8) best = bot;
+        }
+      }
+    return best;
   }
   addExtra(list) { this.extra.push(...list); }
   // [BLDG-A5f] y 생략(지상 배치·스폰·텔레포트·소품 isBlocked 프로브)은 옥상 부속(bx)을 건너뛴 목록으로 판정 — 옥상 부속은 소속 건물 풋프린트 안 지붕 위라
@@ -671,6 +760,25 @@ export class ChunkCollider {
             p.x = qx + nx * (r + 0.01); p.z = qz + nz * (r + 0.01);
             hit = this._hit; hit.nx = nx; hit.nz = nz; hit.b = b; moved = true;
           }
+          }
+        }
+      }
+      if (!gOnly) {
+        const bh = pushBridgeWalls(p, r, y, this._hit);
+        if (bh) { hit = bh; moved = true; }
+        for (const cl of this._roadCells(p.x, p.z)) {
+          const W = cl.w;
+          for (let wi = 0; wi < W.length; wi += 8) {
+            if (y < W[wi + 4] - .15 || y > W[wi + 5] + .25) continue;
+            const ax = W[wi], az = W[wi + 1], ex = W[wi + 2] - ax, ez = W[wi + 3] - az, L = ex * ex + ez * ez;
+            const t = L ? Mmax(0, Mmin(1, ((p.x - ax) * ex + (p.z - az) * ez) / L)) : 0;
+            const qx = ax + t * ex, qz = az + t * ez, rx = p.x - qx, rz = p.z - qz, d = Mhypot(rx, rz);
+            const nx = W[wi + 6], nz = W[wi + 7], s = rx * nx + rz * nz;
+            if (d < r && (t > 0 && t < 1 ? s >= -.17 : s > 0)) {
+              if (t > 0 && t < 1) { const k = r + .01 - s; p.x += nx * k; p.z += nz * k; }
+              else { const k = (r + .01 - d) / (d || 1); p.x += rx * k; p.z += rz * k; }
+              hit = this._hit; hit.nx = nx; hit.nz = nz; hit.b = this._rHit; moved = true;
+            }
           }
         }
       }
@@ -1403,6 +1511,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     if (hlod) hlod.setChunkMasked(meta.tx, meta.tz, true);
     collider.setChunk(key, lod === 'near' ? (built.coll || []) : null);
+    collider.setRoad(key, built.road);
     if (ARCH_ON) archSet(key, built.arch);
 
     if (!entry.immediate && lod === 'near') {
@@ -1849,6 +1958,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         loaded.delete(key);
         if (hlod) hlod.setChunkMasked(entry.tx, entry.tz, false);
         collider.setChunk(key, null);
+        collider.setRoad(key, null);
         if (ARCH_ON) archSet(key, null);
         inFlight.delete(key);
       }

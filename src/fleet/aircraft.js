@@ -72,15 +72,19 @@ export function createParachute() {
   return m;
 }
 
-export function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec) {
+export function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, coll) {
   const has = (a, b) => keys.has(a) || (b && keys.has(b));
   const acc = has('KeyW', 'ArrowUp'), brk = has('KeyS', 'ArrowDown'), left = has('KeyA', 'ArrowLeft'), right = has('KeyD', 'ArrowRight');
   const up = keys.has('Space'), down = has('KeyC', 'ControlLeft'), boost = has('ShiftLeft', 'ShiftRight');
   const g = heightAt(c.pos.x, c.pos.z), isC = id === 'cessna';
   const step = (rollSign) => {
-    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), py = c.pos.y;
     c.pos.x += fx * c.speed * dt; c.pos.z += fz * c.speed * dt; c.pos.y += c.vy * dt;
-    if (c.pos.y <= g) { c.pos.y = g; if (c.vy < 0) c.vy = 0; if (!isC) c.speed *= Math.pow(.2, dt); }
+    if (c.pos.y < 200) coll?.push?.(c.pos, 1.8, c.pos.y + 0.8);
+    const g1 = heightAt(c.pos.x, c.pos.z);
+    if (c.pos.y <= g1) { c.pos.y = g1; if (c.vy < 0) c.vy = 0; if (!isC) c.speed *= Math.pow(.2, dt); }
+    const ceil = coll?.roadCeilAt ? coll.roadCeilAt(c.pos.x, c.pos.z, py, c.pos.y + 2.4) : Infinity;
+    if (c.pos.y + 2.4 > ceil) { c.pos.y = Math.max(g1, ceil - 2.4); if (c.vy > 0) c.vy = 0; }
     c.pos.y = Math.min(c.pos.y, 2600); clampWorld(c.pos); velVec.set(fx * c.speed, c.vy, fz * c.speed);
     mesh.position.copy(c.pos); mesh.rotation.set(0, 0, 0);
     mesh.rotateY(c.yaw); mesh.rotateX(c.pitch || 0); mesh.rotateZ(rollSign * (c.roll || 0));
