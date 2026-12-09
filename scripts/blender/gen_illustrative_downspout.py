@@ -79,9 +79,13 @@ def main():
          (0.065, 0.425, 0, -0.004)],
         half_width=0.047, half_depth=0.040, thickness=0.003, chamfer=PIPE_CHAMFER), PIPE)
     # The bottom leg descends and projects 135 mm from the bend at 45 degrees.
+    # Flare the last 10 mm outward, then turn the rim back slightly to give
+    # the cut edge a formed lip while leaving the discharge opening clear.
     add_part(mesh, colors, rectangular_tube(
         [(0.065, 0.465, 0, 0.003), (0.065, 0.453, 0, 0.003),
-         (0.065, 0.443, 0), (0.065, 0.285, 22.5), (0.200, 0.150, 45)],
+         (0.065, 0.443, 0), (0.065, 0.285, 22.5),
+         (0.193, 0.157, 45), (0.198, 0.152, 45, 0.005),
+         (0.200, 0.150, 45, 0.003)],
         half_width=0.047, half_depth=0.040, thickness=0.003, chamfer=PIPE_CHAMFER), PIPE)
 
     wall_normal = Matrix.Rotation(math.pi / 2, 3, 'X')
