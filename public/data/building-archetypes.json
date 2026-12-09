@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 401321,
+    "records": 401315,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11362940
+    "bytes": 11362772
   },
   "safetyAudit": {
     "checked": 351364,
@@ -647,10 +647,10 @@
     }
   },
   "activation": {
-    "additional": 165766,
+    "additional": 165763,
     "shrunk": 74568,
     "additionalPercentagePoints": 25.19,
-    "combined": 401330,
+    "combined": 401324,
     "combinedPercent": 60.98
   },
   "tallCoverage": {
@@ -857,7 +857,7 @@
       "id": 2,
       "name": "직사각형 저층 주거 3층형",
       "kind": 2,
-      "count": 91706,
+      "count": 91702,
       "percentOfAll": 13.93,
       "stats": {
         "w": {
@@ -1647,7 +1647,7 @@
       "id": 7,
       "name": "직사각형 저층 주거 1층형",
       "kind": 2,
-      "count": 41892,
+      "count": 41891,
       "percentOfAll": 6.37,
       "stats": {
         "w": {
@@ -1789,7 +1789,7 @@
       "id": 8,
       "name": "장방형 저층 주거 3층형",
       "kind": 2,
-      "count": 39669,
+      "count": 39667,
       "percentOfAll": 6.03,
       "stats": {
         "w": {
@@ -3209,7 +3209,7 @@
       "id": 18,
       "name": "직사각형 공공·교통 3층형",
       "kind": 7,
-      "count": 5509,
+      "count": 5508,
       "percentOfAll": 0.84,
       "stats": {
         "w": {
@@ -3900,7 +3900,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 36164,
+      "activatedAdditional": 36162,
       "estimatedAdditional": 36164,
       "estimatedAdditionalPercentOfAll": 5.5,
       "estimatedAdditionalPercentOfResidual": 8.26
@@ -4722,7 +4722,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 1421,
+      "activatedAdditional": 1420,
       "estimatedAdditional": 1421,
       "estimatedAdditionalPercentOfAll": 0.22,
       "estimatedAdditionalPercentOfResidual": 0.32
