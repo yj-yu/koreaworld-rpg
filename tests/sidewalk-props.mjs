@@ -1,3 +1,4 @@
+import { WORKER_TABLES } from '../src/worker-tables.js';
 // R04 보도 거리 소품 회귀 테스트 — 보도 안착 · 차도/건물 침범 0건 · 교차로 코너 배치 · 시설 이격 · Draw Call 3 · dispose
 // 사용: node tests/sidewalk-props.mjs
 import assert from 'node:assert/strict';
@@ -146,6 +147,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   let built;
   globalThis.self = { postMessage: message => { built = message; } };
   await import('../src/chunk-worker.js');
+  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
   const cache = new Map();
   const chunk = (tx, tz) => {
     const k = `${tx}_${tz}`;

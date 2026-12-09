@@ -1,3 +1,4 @@
+import { WORKER_TABLES } from '../src/worker-tables.js';
 // R06 따릉이 대여소 회귀 테스트 — 보도 안착 · 차도/건물 침범 0건 · R04 소품/기존 시설 이격 · Draw Call 2 · TOD · dispose
 // 사용: node tests/ddareungi.mjs
 import assert from 'node:assert/strict';
@@ -131,6 +132,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations · docks $
   let built;
   globalThis.self = { postMessage: message => { built = message; } };
   await import('../src/chunk-worker.js');
+  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
   const cache = new Map();
   const chunk = (tx, tz) => {
     const k = `${tx}_${tz}`;

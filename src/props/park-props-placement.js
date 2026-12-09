@@ -5,7 +5,8 @@
 // 치수·간격은 서울시 공원 시설물 일반 규격(공원등 4m 폴·25m 내외 간격, 2인용 벤치 1.8m, 안내판 1.2×0.9m,
 // 사모정 정자 4.2m 마루)을 참고한 예시값이며 개별 공원 실측 배치가 아닌 추정 배치다.
 import { segD } from './streetlight-placement.js';
-import { pointInPoly, rnd } from '../streamer.js';
+import { pointInPoly } from '../streamer.js';
+import { rnd } from '../chunk-format.js';
 import { hash, carriagewayIndex, circleIndex, runSampler } from './sidewalk-props-placement.js';
 
 // 산책로 중심선 → 소품 중심 횡거리(가장자리 기준 오프셋 + 반폭)

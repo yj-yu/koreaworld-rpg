@@ -1,3 +1,4 @@
+import { WORKER_TABLES } from '../src/worker-tables.js';
 // R05 공원 조경 소품 회귀 테스트 — 공원 내부 한정 · 산책로/차도/건물 침범 0건 · 지형 밀착 · 수간 회피 · Draw Call 3 · TOD · dispose
 // 사용: node tests/park-props.mjs
 import assert from 'node:assert/strict';
@@ -146,6 +147,7 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
   let built;
   globalThis.self = { postMessage: message => { built = message; } };
   await import('../src/chunk-worker.js');
+  self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });
   const pip = (x, z, f) => {
     let c = false;
     for (let i = 0, n = f.length / 2, j = n - 1; i < n; j = i++) {
