@@ -190,6 +190,7 @@
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
 - [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
 - [x] (2026-12-10 herdr-lead Codex, perf/npc) **[NPC-PERF]** Node 고정 시드 벤치 기준 `0b890c5fb` 대비 NPC 1,000명(50명씩 20개 매니저) 13.80→4.43 ms/프레임(3.11배), 차량 300대 1.825→0.783 ms/프레임(2.33배). 보도 삼각형 선별, 인사 후보 선별, 차량 도로 구간 인덱싱, 경로 임시 배열 재사용. 인사 1,000명 스트레스 포함 SHA-256 3건 일치. `node scripts/bench-npc-traffic.mjs --ref=0b890c5fb > baseline.json` 후 `node scripts/bench-npc-traffic.mjs --compare=baseline.json`으로 재현.
+- [x] (2026-12-10 herdr-lead Codex, perf/stream) **[STREAM-PERF]** Node 실청크 500 km/h 비행 1,800프레임에서 1.8 ms 초과 60→18프레임(70% 감소), 커밋 155건, 최종 청크 65개와 지형 타일 24개 동일. 우선순위를 유지하면서 업로드 전 인덱스 준비를 분할하고 버퍼를 재사용. `node scripts/bench-stream-commits.mjs --ref=9b83cd10` 및 ref 없이 재실행. SENTINEL-08 브라우저 GPU 계측, JS 감량, R2와 분리.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
 - [x] (2026-12-10 herdr-lead a10, audit/sv-jongno) **[SV-JONGNO]** 종로구 대표 가로 3곳 로드뷰 눈 대조(헤드리스 1개, 시점 9개, 카카오 파노라마 6개 링크). 세종대로는 2022년 이후 광장 서측, 차도 동측 배치와 광화문 축선이 일치. 확실한 오류 1건: 광화문광장 안 상자 건물 `c_-1_-2.bin` #128(12×12×9.5 m, 상가 간판)이 로드뷰에는 없음. 원천 캐시가 로컬에 없고 청크 건물 인덱스에 arch-inst, 지붕, 간판이 묶여 있어 빌드 파이프라인 제외로 넘김. 차이: 광장 동상 부재, 대학로 가로수 부재. 인사동은 잡힌 파노라마가 2015년 뒷골목이라 비교 불가(재선정 필요). 코드, 데이터 수정 없음. audit/streetview.md, docs/ralph/DISTRICTS.md 기록.
