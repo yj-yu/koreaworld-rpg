@@ -32,8 +32,11 @@ def add_rail(mesh, colors, start, end, width):
     start, end = Vector(start), Vector(end)
     axis = end - start
     rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
-    add_part(mesh, colors, make_box(width, width, axis.length, (start + end) / 2, rotation),
-             COATED_STEEL)
+    rail = make_box(width, width, axis.length, (start + end) / 2, rotation)
+    # Chamfer the tube corners along its length and keep square-cut ends.
+    corners = [edge for edge in rail.edges if edge.calc_length() > width * 1.5]
+    bmesh.ops.bevel(rail, geom=corners, offset=0.003, segments=1, affect='EDGES')
+    add_part(mesh, colors, rail, COATED_STEEL)
 
 
 def add_slat(mesh, colors, dims, position, color, rotation=None):
