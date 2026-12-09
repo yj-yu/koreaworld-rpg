@@ -1,6 +1,6 @@
 # Seoul World RPG 백로그 (Week 1 ~ Week 5+)
 
-- [~] (2026-12-10 02:26 +09:00 herdr-lead s13, chore/test-guard) **[TEST-GUARD]** main 푸시에서 정적 성능 예산과 순차 Node 테스트 결과를 확인한다.
+- [x] (2026-12-10 02:26 +09:00 herdr-lead s13, chore/test-guard) **[TEST-GUARD]** main 푸시와 PR의 Quality Gate CI에서 `perf:quick` 다음에 2GB 힙으로 Node 테스트 38개를 순차 실행한다. Bash 검증에서 첫 실패 중단을 확인했고, 로컬에서 정적 성능 검증과 지정 테스트 37개가 통과했다.
 
 - [x] (2026-12-10 00:30 +09:00 herdr-lead s13, chore/test-speed) **[TEST-SPEED]** 실청크 워커 출력과 도로 검사 입력을 재사용하고, 공간 인덱스로 충돌 후보를 줄였다. 테스트 순서, 소품 표본, 도로 2,624청크와 워커 검증 13청크는 유지했다.
 
