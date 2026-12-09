@@ -1,7 +1,7 @@
 """
 scripts/blender/gen_hero_changgyeonggung.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
-A27 Changgyeonggung Palace Complex (창경궁 홍화문 · 명정문 · 명정전, Jongno-gu Waryong-dong, 37.578813, 126.995621)
+A27 Changgyeonggung Palace Complex (창경궁 홍화문, 명정문, 명정전, Jongno-gu Waryong-dong, 37.578813, 126.995621)
 Zero-JS GLB Hero Asset (`public/models/heroes/changgyeonggung.glb`) loaded via A25 GLTFLoader pipeline.
 
 Architecture (local Three.js frame rotated by ry = +1.63880 rad, local +Z facing East along royal axis;
@@ -11,13 +11,13 @@ matches OSM footprints c_2_-3 #2 Myeongjeongjeon, c_3_-3 #5 Myeongjeongmun, c_3_
       walkable 3-bay central passage, 4x3 lower red dancheong columns on granite plinths, swung-open palace doors,
       lower sweeping eave roof, recessed upper 3x2 pavilion with wooden balustrades (계자난간) & gold-framed royal
       ink plaque (no text), upper sweeping paljak-jibung (팔작지붕) giwa roof with dragon finials & night uplighting.
-  - Okcheongyo Stone Bridge & Processional Path (옥천교 · 어도, lz=+18..+58):
+  - Okcheongyo Stone Bridge & Processional Path (옥천교, 어도, lz=+18..+58):
       HDEM-hugging granite processional walkway descending from Myeongjeongmun to Honghwamun, featuring the twin-arch
       granite Okcheongyo royal bridge (National Treasure No. 386) with carved balustrades & lotus posts.
   - Myeongjeongmun Inner Gate (명정문, Treasure No. 385, center lx=-0.9, lz=+9.4, HDEM dy=-0.82m):
       Granite plinth with slope skirt, walkable 3-bay central passage, red columns, swung-open doors,
       dancheong bracketry, blank gold-framed ink plaque, sweeping paljak-jibung roof & warm night eaves lighting.
-  - Myeongjeongjeon Royal Courtyard (조정 · 어도 · 품계석, lz=-53..+2, HDEM dy=+0.24..+0.40m):
+  - Myeongjeongjeon Royal Courtyard (조정, 어도, 품계석, lz=-53..+2, HDEM dy=+0.24..+0.40m):
       HDEM-hugging granite flagstones (박석), raised central royal walkway (어도) with curbstones,
       and 6 pairs of carved granite court rank stones (품계석).
   - Myeongjeongjeon Throne Hall (명정전, National Treasure No. 226, center lx=-0.4, lz=-65.3, HDEM dy=+0.88m):

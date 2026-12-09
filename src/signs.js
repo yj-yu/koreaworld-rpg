@@ -6,10 +6,10 @@ import * as THREE from './three-ns.js';
 
 const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, hypot: Mhy, abs: Mabs } = Math;
 
-// 서울시 옥외광고물 가이드라인 저채도·고대비 팔레트 + 업종 매핑 + 생활 상권 폴백
+// 서울시 옥외광고물 가이드라인 저채도,고대비 팔레트 + 업종 매핑 + 생활 상권 폴백
 const BG = ['#232830', '#4a2e1f', '#6d2626', '#1d3150', '#2c4257', '#1c4a38', '#f1ede4'];
 const CAT = ['012', '345', '65', '34', '04', '01'];
-const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥·국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
+const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥,국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
 
 const COLS = 4, CW = 256, CH = 64, MAX_N = 36, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
@@ -17,7 +17,7 @@ const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const cleanName = s => {
   s = String(s || '').replace(/_/g, ' ').split('(')[0].trim();
-  if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d·&].*/, '');
+  if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
   return (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
 };

@@ -83,14 +83,14 @@
 <body>
   <canvas id="c"></canvas>
   <div id="topbar">
-    <button id="search-btn" title="장소·초성·네이버/카카오 지도 URL 검색 (/)">🔍 검색 (/)</button>
+    <button id="search-btn" title="장소,초성,네이버/카카오 지도 URL 검색 (/)">🔍 검색 (/)</button>
     <button id="fleet-btn">🚗 탈것 (V)</button>
     <button id="race-btn">🏁 레이싱 (Y)</button>
     <button id="quest-btn">📜 퀘스트 (J)</button>
     <button id="npc-btn">👥 AI 시민</button>
     <button id="net-btn">🌐 온라인 연결</button>
     <button id="hub-btn">🧭 허브</button>
-    <button id="oss-btn" title="내 동네 건물색·3D 간판·명소·캠퍼스 오픈소스 참여 (O)">🤝 참여 (O)</button>
+    <button id="oss-btn" title="내 동네 건물색,3D 간판,명소,캠퍼스 오픈소스 참여 (O)">🤝 참여 (O)</button>
   </div>
   <div id="hud" class="glass">
     <div class="t">서울 오픈월드 RPG</div>
@@ -101,15 +101,15 @@
   <div id="perf" class="glass"></div>
   <div id="speed"><span id="spd">0</span><small>km/h</small></div>
   <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
-  <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles · 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL) · 오픈소스 MIT</div>
+  <div id="credit">지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL), 오픈소스 MIT</div>
   <div id="keys" class="glass">
-    <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기·니트로 <b>Space</b>점프·드리프트 · <b>/</b>검색·지도URL</div>
-    <div><b>F</b>타기·내리기 <b>B</b>버스 <b>V</b>차고·항공 <b>Y</b>레이싱 <b>L</b>경광등 <b>P</b>낙하산 <b>G</b>비행 <b>M</b>지도 <b>K</b>복장</div>
-    <div><b>J</b>퀘스트·도감 <b>O</b>오픈소스참여 <b>T</b>시간대·야경 <b>X</b>투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
+    <div><b>클릭</b>둘러보기, <b>Esc</b>풀기, <b>WASD</b>이동 <b>Shift</b>달리기,니트로 <b>Space</b>점프,드리프트, <b>/</b>검색,지도URL</div>
+    <div><b>F</b>타기,내리기 <b>B</b>버스 <b>V</b>차고,항공 <b>Y</b>레이싱 <b>L</b>경광등 <b>P</b>낙하산 <b>G</b>비행 <b>M</b>지도 <b>K</b>복장</div>
+    <div><b>J</b>퀘스트,도감 <b>O</b>오픈소스참여 <b>T</b>시간대,야경 <b>X</b>투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
   </div>
   <div id="jump" class="glass"></div>
   <div id="cross"></div>
-  <div id="garage"><div class="panel glass"><div class="ghdr"><span>🚗 서울 차고 · 항공 플릿 (T22)</span><button id="garage-close">닫기 (V/Esc)</button></div><div class="g-list"></div></div></div>
+  <div id="garage"><div class="panel glass"><div class="ghdr"><span>🚗 서울 차고, 항공 플릿 (T22)</span><button id="garage-close">닫기 (V/Esc)</button></div><div class="g-list"></div></div></div>
   <div id="bigmap">
     <div id="map-search-bar">
       <span id="map-scopes" style="display:inline-flex;gap:4px">
@@ -117,44 +117,44 @@
         <button type="button" class="mp-b mp-s" data-sc="metro" style="background:rgba(15,23,42,.78)">수도권</button>
         <button type="button" class="mp-b mp-s" data-sc="korea" style="background:rgba(15,23,42,.78)">전국</button>
       </span>
-      <input id="map-inp" type="search" placeholder="서울·수도권·전국 장소·초성(ㅍㄱㅇ, ㅎㅇㄷ) · 네이버/카카오 URL — Enter" />
+      <input id="map-inp" type="search" placeholder="서울,수도권,전국 장소,초성(ㅍㄱㅇ, ㅎㅇㄷ), 네이버/카카오 URL — Enter" />
       <button id="map-sp" type="button" class="mp-b">🔍 검색 (/)</button>
       <a id="map-nv" class="mp-b mp-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도</a>
       <a id="map-kk" class="mp-b mp-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵</a>
       <div id="map-chips"></div>
     </div>
-    <canvas id="bigc"></canvas><div class="hint">서울 · 수도권 · 전국 어디든 누르면 실시간 스트리밍 이동 · 휠 확대/축소 · M / Esc 닫기</div>
+    <canvas id="bigc"></canvas><div class="hint">서울, 수도권, 전국 어디든 누르면 실시간 스트리밍 이동, 휠 확대/축소, M / Esc 닫기</div>
   </div>
   <div id="sw-srch" style="display:none" data-k="seoulworld_recent_tp_v1" data-f="subway-stations,seoul-parks,racing-circuits" data-oob="대한민국 권역(33.02~38.68°N, 124.48~131.97°E) 밖 좌표입니다" data-nom="https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=kr&viewbox=126.70,37.75,127.25,37.35&accept-language=ko&q="><div class="sw-card">
-    <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="서울·전국 장소·초성(ㄱㄴㅇ, ㅍㄱㅇ, ㅎㅇㄷ) 또는 네이버·카카오·구글 지도 URL / 좌표" /><button id="sw-x" type="button">Esc</button></div>
-    <div class="sw-tabs"><button id="sw-t0" type="button" data-t="a" class="on">전체</button><button type="button" data-t="l">랜드마크·명소</button><button type="button" data-t="s">역·KTX</button><button type="button" data-t="p">산·바다·공원</button><button type="button" data-t="u">대학</button></div>
-    <div class="sw-hint"><div>💡 서울 중심 + 전국 실시간 스트리밍 · 네이버·카카오·구글 지도 링크나 좌표 붙여넣기 → 3D 순간이동</div><span id="sw-st">전국 즉시 검색</span></div>
+    <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="서울,전국 장소,초성(ㄱㄴㅇ, ㅍㄱㅇ, ㅎㅇㄷ) 또는 네이버,카카오,구글 지도 URL / 좌표" /><button id="sw-x" type="button">Esc</button></div>
+    <div class="sw-tabs"><button id="sw-t0" type="button" data-t="a" class="on">전체</button><button type="button" data-t="l">랜드마크,명소</button><button type="button" data-t="s">역,KTX</button><button type="button" data-t="p">산,바다,공원</button><button type="button" data-t="u">대학</button></div>
+    <div class="sw-hint"><div>💡 서울 중심 + 전국 실시간 스트리밍, 네이버,카카오,구글 지도 링크나 좌표 붙여넣기 → 3D 순간이동</div><span id="sw-st">전국 즉시 검색</span></div>
     <div class="sw-list" id="sw-list"></div>
     <div class="sw-foot"><div class="sw-cur" id="sw-cur"></div><div class="sw-links"><a id="sw-nv" class="sw-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도에서 보기</a><a id="sw-kk" class="sw-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵에서 보기</a></div></div>
   </div></div>
   <div id="oss-modal">
     <div class="oc">
       <div class="oh">
-        <h2>🤝 서울·전국 3D 월드 오픈소스 참여 <span class="obadge" id="oss-stat">명소 · 건물색 · 구역</span></h2>
+        <h2>🤝 서울,전국 3D 월드 오픈소스 참여 <span class="obadge" id="oss-stat">명소, 건물색, 구역</span></h2>
         <div style="display:flex;gap:6px">
           <a class="obtn" href="https://github.com/yj-yu/seoulworld-rpg" target="_blank" rel="noopener noreferrer">⭐ GitHub 저장소 ↗</a>
           <button type="button" class="obtn" id="oss-x">닫기 (Esc)</button>
         </div>
       </div>
       <div class="otabs">
-        <button type="button" id="oss-t0" class="on">📍 지금 위치 제보 · 기여 JSON 만들기</button>
-        <button type="button" id="oss-t1">🌟 커뮤니티 기여 명소 · 4대 참여 트랙</button>
+        <button type="button" id="oss-t0" class="on">📍 지금 위치 제보, 기여 JSON 만들기</button>
+        <button type="button" id="oss-t1">🌟 커뮤니티 기여 명소, 4대 참여 트랙</button>
       </div>
       <div class="obody" id="oss-p0">
         <div class="ogrid">
           <label>기여 트랙
             <select id="oss-type">
               <option value="place">🏠 동네 명소 + 3D 간판 + 건물색 (place)</option>
-              <option value="building">🎨 건물 실제 외벽색 · 마감재 (building)</option>
-              <option value="zone">🏛️ 대학 캠퍼스 · 3D GLB 특화구역 (zone)</option>
+              <option value="building">🎨 건물 실제 외벽색, 마감재 (building)</option>
+              <option value="zone">🏛️ 대학 캠퍼스, 3D GLB 특화구역 (zone)</option>
             </select>
           </label>
-          <label>고유 ID (영문 소문자·하이픈)
+          <label>고유 ID (영문 소문자,하이픈)
             <input type="text" id="oss-id" value="my-neighborhood-spot" placeholder="예: daejeon-sungsimdang" />
           </label>
           <label>장소 / 건물 이름
@@ -163,13 +163,13 @@
           <label>3D 한글 간판 문구 (2~16자)
             <input type="text" id="oss-sign" placeholder="예: 성심당 본점" />
           </label>
-          <label>위치 좌표 또는 네이버·카카오·구글 지도 URL
+          <label>위치 좌표 또는 네이버,카카오,구글 지도 URL
             <div class="ocol">
               <input type="text" id="oss-ll" style="flex:1" placeholder="위도, 경도 또는 지도 링크 붙여넣기" />
               <button type="button" class="obtn" id="oss-here">📍 내 위치</button>
             </div>
           </label>
-          <label>행정구역 (시·도 / 시·군·구)
+          <label>행정구역 (시도 / 시군구)
             <input type="text" id="oss-reg" placeholder="예: 대전 중구 은행동" />
           </label>
           <label>외벽 실제 색상 & 마감 스타일
@@ -208,10 +208,10 @@
       </div>
       <div class="obody" id="oss-p1" style="display:none">
         <div class="otracks">
-          <div><b>① 코드 없이 30초 제보</b><br />원하는 위치에서 건물 실제 색상·간판·명소를 적고 <b>GitHub 이슈 제보</b>를 누르면 좌표와 JSON이 자동 입력됩니다.</div>
+          <div><b>① 코드 없이 30초 제보</b><br />원하는 위치에서 건물 실제 색상,간판,명소를 적고 <b>GitHub 이슈 제보</b>를 누르면 좌표와 JSON이 자동 입력됩니다.</div>
           <div><b>② PR 한 파일로 충돌 없는 기여</b><br /><code>contributions/places/&lt;id&gt;.json</code> 파일 하나만 추가하고 <code>npm run contrib:build</code>를 실행해 PR을 보내세요.</div>
-          <div><b>③ 전국 대학 캠퍼스 · 블렌더 GLB</b><br /><code>public/zones/&lt;id&gt;/</code>에 CC0 <code>.glb</code>(&le;1.5MB) 또는 캠퍼스 JSON을 추가하면 근접 스트리밍됩니다.</div>
-          <div><b>④ 코어 3D 엔진 · 히어로 랜드마크 · AI 시민</b><br /><code>src/landmarks/heroes/</code> 지역 랜드마크(&lt;6KB) 및 한국어 존댓말(<code>HVR=0%</code>) 시민 시뮬레이션을 함께 고도화합니다.</div>
+          <div><b>③ 전국 대학 캠퍼스, 블렌더 GLB</b><br /><code>public/zones/&lt;id&gt;/</code>에 CC0 <code>.glb</code>(&le;1.5MB) 또는 캠퍼스 JSON을 추가하면 근접 스트리밍됩니다.</div>
+          <div><b>④ 코어 3D 엔진, 히어로 랜드마크, AI 시민</b><br /><code>src/landmarks/heroes/</code> 지역 랜드마크(&lt;6KB) 및 한국어 존댓말(<code>HVR=0%</code>) 시민 시뮬레이션을 함께 고도화합니다.</div>
         </div>
         <div style="font-size:12.5px;font-weight:800;color:#cbd5e1;margin-top:4px">🌟 커뮤니티가 함께 채워가는 전국 명소</div>
         <div class="olist" id="oss-list"></div>

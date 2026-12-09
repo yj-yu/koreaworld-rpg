@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // [SENTINEL-10] 한강 27개 교량 지형 접합 프로파일 오프라인 빌더
-//   입력: src/hanriver.js HAN_BRIDGES(양단 WGS84) · public/chunks 10m DEM 타일(height_*.bin, 국토지리정보원 DEM 가공)
-//         · c_*.bin 청크 건물(램프-건물 겹침 회피) · src/districts.js 수상 랜드마크(세빛섬) 이격 반경
-//   출력: public/data/han-river.json packed (월드 XZ 좌표 · 상판/램프 선형 프로파일 knot · 본류 스파인)
+//   입력: src/hanriver.js HAN_BRIDGES(양단 WGS84), public/chunks 10m DEM 타일(height_*.bin, 국토지리정보원 DEM 가공)
+//        , c_*.bin 청크 건물(램프-건물 겹침 회피), src/districts.js 수상 랜드마크(세빛섬) 이격 반경
+//   출력: public/data/han-river.json packed (월드 XZ 좌표, 상판/램프 선형 프로파일 knot, 본류 스파인)
 //   주의: 상판 고도(waterY+14 / 잠수교 waterY+5.5)와 램프 경사는 시각용 추정치(estimated)이며 실측 종단도가 아님.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -166,7 +166,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   x1 += nx * shift; z1 += nz * shift;
   const B = { x1, z1, ux, uz, nx, nz };
 
-  // 수면 구간: 10m DEM 피복=수면(3) 최장 연속 구간 (노들섬·선유도 등 250m 이하 섬은 병합)
+  // 수면 구간: 10m DEM 피복=수면(3) 최장 연속 구간 (노들섬,선유도 등 250m 이하 섬은 병합)
   //   ※ HAN_RIVER_SPINE은 실제 수로와 최대 반폭 2배까지 어긋나 수면 판정에 쓰지 않음
   const runs = [];
   for (let s = -300; s <= len + 300; s += 5) {
@@ -210,7 +210,7 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
     shift: r1(shift), sw0: r1(sw0), sw1: r1(sw1), decks,
   });
   const U = decks[0];
-  report.push(`${name.padEnd(7)} shift ${shift.toFixed(1).padStart(6)}m | 수면 ${sw0.toFixed(0)}~${sw1.toFixed(0)} / L ${len.toFixed(0)} | 시점램프 ${(U.sa - U.sA).toFixed(0)}m@${(U.gA * 100).toFixed(1)}% → y${U.yA} · 종점램프 ${(U.sB - U.sb).toFixed(0)}m@${(U.gB * 100).toFixed(1)}% → y${U.yB} | 건물관통 ${decks.reduce((a, d) => a + d.hits, 0)}${U.abutA || U.abutB ? ' (교대)' : ''}`);
+  report.push(`${name.padEnd(7)} shift ${shift.toFixed(1).padStart(6)}m | 수면 ${sw0.toFixed(0)}~${sw1.toFixed(0)} / L ${len.toFixed(0)} | 시점램프 ${(U.sa - U.sA).toFixed(0)}m@${(U.gA * 100).toFixed(1)}% → y${U.yA}, 종점램프 ${(U.sB - U.sb).toFixed(0)}m@${(U.gB * 100).toFixed(1)}% → y${U.yB} | 건물관통 ${decks.reduce((a, d) => a + d.hits, 0)}${U.abutA || U.abutB ? ' (교대)' : ''}`);
 }
 
 function deckY(d, s) {
@@ -228,14 +228,14 @@ for (const b of out) for (const d of b.decks) for (const lm of WATER_LM) {
   if (dist < 200) lmCheck.push({ bridge: b.name, lm: lm.id, clearance: r1(dist - lm.r), ok: dist >= lm.r });
 }
 
-// 런타임 번들(메인+워커 중복 포함)은 최소 packed 배열만, 진단·근거는 audit/han-bridges.json(비번들)으로 분리
+// 런타임 번들(메인+워커 중복 포함)은 최소 packed 배열만, 진단,근거는 audit/han-bridges.json(비번들)으로 분리
 const STYLE = ['beam', 'arch', 'cable', 'truss', 'double'];
 const packed = out.map(b => [STYLE.indexOf(b.style), b.w, b.x1, b.z1, +b.ux.toFixed(5), +b.uz.toFixed(5), b.sw0, b.sw1,
   ...b.decks.flatMap(d => [d.D, d.sA, d.yA, d.sa, d.sb, d.sB, d.yB])]);
 // [JS-DIET-2] 런타임 데이터는 JS 번들 대신 public/data/han-river.json (AUTO-GENERATED — 수동 편집 금지)
-// 출처: src/han-bridges-src.js 스파인·양단 좌표(순서 동일) · public/chunks 10m DEM 타일(국토지리정보원 DEM 가공, 공공누리 1유형) · 청크 건물(OSM/Overture ODbL)
+// 출처: src/han-bridges-src.js 스파인,양단 좌표(순서 동일), public/chunks 10m DEM 타일(국토지리정보원 DEM 가공, 공공누리 1유형), 청크 건물(OSM/Overture ODbL)
 // 상판 고도와 램프 경사는 실측 종단도가 아닌 시각용 추정치(estimated). 진단 리포트: audit/han-bridges.json
-// packed: [style(0 beam·1 arch·2 cable·3 truss·4 double), w, x1, z1, ux, uz, sw0, sw1, (D, sA, yA, sa, sb, sB, yB) × decks]
+// packed: [style(0 beam,1 arch,2 cable,3 truss,4 double), w, x1, z1, ux, uz, sw0, sw1, (D, sA, yA, sa, sb, sB, yB) × decks]
 const body = JSON.stringify({ spine: HAN_RIVER_SPINE, bridges: HAN_BRIDGES, packed }) + '\n';
 fs.writeFileSync(path.join(ROOT, 'public/data/han-river.json'), body);
 fs.mkdirSync(path.join(ROOT, 'audit'), { recursive: true });

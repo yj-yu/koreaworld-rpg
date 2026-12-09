@@ -1,7 +1,7 @@
-// 대한민국 전국 실시간 스트리밍 엔진 (서울 25구 코어 외곽 수도권 벨트 → 전국 17개 시·도 심리스 확장)
-// - 1-Tier 원경: public/data/korea-overview.bin (HDEO 2km 격자, 1 Draw Call, 서울 코어·로드된 1km 타일 마스킹)
-// - 2-Tier 중·근경 지형: AWS Terrarium PNG (z14 10m / 고속비행 z12) → 1000m HDEM 실시간 합성 + 서울 경계 무봉합 스티칭
-// - 3-Tier 중·근경 도시·도로: OpenFreeMap Planet MVT(z14 .pbf) → 500m SEOU 바이너리 청크 + 3D 한글 간판 실시간 합성
+// 대한민국 전국 실시간 스트리밍 엔진 (서울 25구 코어 외곽 수도권 벨트 → 전국 17개 시도 심리스 확장)
+// - 1-Tier 원경: public/data/korea-overview.bin (HDEO 2km 격자, 1 Draw Call, 서울 코어,로드된 1km 타일 마스킹)
+// - 2-Tier 중,근경 지형: AWS Terrarium PNG (z14 10m / 고속비행 z12) → 1000m HDEM 실시간 합성 + 서울 경계 무봉합 스티칭
+// - 3-Tier 중,근경 도시도로: OpenFreeMap Planet MVT(z14 .pbf) → 500m SEOU 바이너리 청크 + 3D 한글 간판 실시간 합성
 import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE, COVER_COL, groundMottle, rnd,
@@ -134,7 +134,7 @@ function poiCat(cls = '', sub = '') {
   return 5;
 }
 
-// 전통 한옥 밀집 권역 (전주 한옥마을 · 경주 황리단길/교촌 · 안동 하회마을)
+// 전통 한옥 밀집 권역 (전주 한옥마을, 경주 황리단길/교촌, 안동 하회마을)
 const HANOK_ZONES = [
   [35.8151, 127.1530, 1100],
   [35.8325, 129.2145, 1800],
@@ -622,7 +622,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
             }
           }
         } else if (atlas?.roads) {
-          // 오프라인 폴백: 전국 고속도로·국도 간선망에서 이 청크 통과 구간 합성
+          // 오프라인 폴백: 전국 고속도로,국도 간선망에서 이 청크 통과 구간 합성
           for (const ar of atlas.roads) {
             const c = ar[0], w = ar[1];
             for (let i = 2; i + 3 < ar.length; i += 2) {
@@ -677,7 +677,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
             if (h > 6.5) {
               if (!kind) kind = (h >= 28 && b.aspect >= 1.9 && zk !== 3) ? 1 : h <= 11 && b.area < 210 ? 2 : 3;
             } else {
-              // OSM 높이 미기재 건물: 용도지역·바닥면적·형상비 기반 한국 도시 건축 스케일 복원
+              // OSM 높이 미기재 건물: 용도지역,바닥면적,형상비 기반 한국 도시 건축 스케일 복원
               if (inHanokZone && b.area < 360) {
                 kind = 2; h = 4.6 + hSeed * 2.2;
               } else if (kind === 4) {
@@ -687,9 +687,9 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
               } else if (zk === 11 && b.area >= 340 && b.aspect >= 2.15 && b.minD >= 9 && b.minD <= 22) {
                 kind = 1; h = 38 + Mf(hSeed * 12) * 2.9; // 한국 판상형 아파트 단지
               } else if (zk === 3 || (b.area >= 175 && rSeed < 0.52)) {
-                kind = 3; h = 10.5 + Mf(hSeed * 5) * 3.4; // 근린생활·상가 건물 (1층 상가·간판 생성)
+                kind = 3; h = 10.5 + Mf(hSeed * 5) * 3.4; // 근린생활,상가 건물 (1층 상가,간판 생성)
               } else {
-                kind = 2; h = 6.8 + Mf(hSeed * 3) * 2.8; // 다세대 빌라·단독주택
+                kind = 2; h = 6.8 + Mf(hSeed * 3) * 2.8; // 다세대 빌라,단독주택
               }
             }
             h = Mx(3.6, Mn(560, Mr(h * 10) * .1));
@@ -703,7 +703,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
             } else if (kind === 2) {
               roofIdx = [1, 2, 6, 8, 9, 15][Mf(rSeed * 6)];
             } else if (kind === 6) {
-              roofIdx = rSeed < 0.6 ? 11 : 9; // 공업단지 청색·징크 강판 지붕
+              roofIdx = rSeed < 0.6 ? 11 : 9; // 공업단지 청색,징크 강판 지붕
             } else {
               roofIdx = [1, 3, 4, 5, 10, 14][Mf(rSeed * 6)];
             }

@@ -1,7 +1,7 @@
 """
 scripts/blender/gen_hero_asan_medical.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
-A33 Asan Medical Center East/West/New Wing Complex (서울아산병원 동·서관·신관 복합타워,
+A33 Asan Medical Center East/West/New Wing Complex (서울아산병원 동,서관,신관 복합타워,
 Songpa-gu Pungnap-dong, 37.526881, 127.108343)
 Zero-JS GLB Hero Asset (`public/models/heroes/asan-medical.glb`) loaded via A25 GLTFLoader pipeline,
 paired with `farShapes["asan-medical"]` in `public/data/landmarks-meta.json` (`far: true`) for Han River skyline LOD.

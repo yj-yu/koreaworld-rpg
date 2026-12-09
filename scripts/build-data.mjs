@@ -94,7 +94,7 @@ let boundary = [];
 }
 const inGu = (x, z) => pip(x, z, boundary);
 
-// ── 땅 종류 격자: 0 시가지 1 숲 2 공원·잔디 3 물 4 운동장 5 캠퍼스 ──
+// ── 땅 종류 격자: 0 시가지 1 숲 2 공원,잔디 3 물 4 운동장 5 캠퍼스 ──
 const C = new Uint8Array(NX * NZ);
 function fillPoly(pts, v, onlyIf) {
   let zmin = Infinity, zmax = -Infinity;
@@ -123,7 +123,7 @@ const coverOf = t => {
   if (t.amenity === 'university') return 5;
   return -1;
 };
-// 높이 바탕 숲: 70 m 넘는 비탈은 숲으로 (관악산·까치산 — OSM 숲 경계가 빈 곳)
+// 높이 바탕 숲: 70 m 넘는 비탈은 숲으로 (관악산,까치산 — OSM 숲 경계가 빈 곳)
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (H[j * NX + i] > 75) C[j * NX + i] = 1;
 const order = [5, 2, 1, 6, 4, 3];
 for (const v of order) for (const e of osm.elements) {
@@ -178,7 +178,7 @@ if (SNU) {
 }
 
 // ── 건물 ─────────────────────────────────────────────
-// 종류 코드: 0 기타 1 아파트 2 주택·빌라 3 상업·업무 4 학교·대학 5 종교 6 공장·창고 7 공공
+// 종류 코드: 0 기타 1 아파트 2 주택,빌라 3 상업,업무 4 학교,대학 5 종교 6 공장,창고 7 공공
 const kindOf = b => {
   if (b === 'apartments') return 1;
   if (/^(house|residential|detached|semidetached_house|terrace|dormitory)$/.test(b)) return b === 'dormitory' ? 4 : 2;
@@ -232,7 +232,7 @@ if (SNU) { const before = buildings.length; for (let i = buildings.length - 1; i
 console.log('osm buildings', buildings.length);
 
 // ── 길 ───────────────────────────────────────────────
-// 등급: 0 간선(trunk) 1 주(primary) 2 보조(secondary) 3 tertiary 4 동네길 5 골목·service 6 보행로 7 등산로 8 하천
+// 등급: 0 간선(trunk) 1 주(primary) 2 보조(secondary) 3 tertiary 4 동네길 5 골목,service 6 보행로 7 등산로 8 하천
 const roadCls = t => {
   const h = t.highway;
   if (/^(motorway|trunk)(_link)?$/.test(h)) return 0;
@@ -316,8 +316,8 @@ console.log('roads', roads.length);
   console.log('road grade: cells moved >0.5 m', moved, 'max', maxd.toFixed(1), 'm');
 }
 
-// ── 채움 건물: OSM에 건물이 없는 동네길 옆에 다세대·상가를 추정해 세운다 ──
-// (관악구 OSM 건물은 실제의 ~1/3 — 신림·봉천 빌라촌이 비어 보이지 않게. 화면에서는 같은 모양, 데이터엔 f 표시)
+// ── 채움 건물: OSM에 건물이 없는 동네길 옆에 다세대,상가를 추정해 세운다 ──
+// (관악구 OSM 건물은 실제의 ~1/3 — 신림,봉천 빌라촌이 비어 보이지 않게. 화면에서는 같은 모양, 데이터엔 f 표시)
 const G = 20, grid = new Map();
 const gk = (i, j) => i * 100003 + j;
 function gAdd(x0, z0, x1, z1, item) {
@@ -360,7 +360,7 @@ function rectFree(pts) {
   return true;
 }
 
-// ── V-World GIS건물통합정보: 실제 바닥 모양·층수·높이·건물명 보강 (OSM 다음 1순위, Overture보다 우선) ──
+// ── V-World GIS건물통합정보: 실제 바닥 모양,층수,높이,건물명 보강 (OSM 다음 1순위, Overture보다 우선) ──
 const VWF = 'raw/vworld/buildings.json';
 const VW = fs.existsSync(VWF) ? JSON.parse(fs.readFileSync(VWF, 'utf8')) : null;
 const vwStats = { rows: 0, tiny: 0, campus: 0, water: 0, enrichedOsm: 0, overlap: 0, roadCenter: 0, added: 0, withHeight: 0 };
@@ -394,7 +394,7 @@ if (VW && Array.isArray(VW.rows)) {
       const bb = bbox(pts);
       const items = nearItems(bb);
 
-      // 기존 OSM 건물과 겹치면 V-World 실제 높이·건물명으로 OSM 건물을 정밀 보강
+      // 기존 OSM 건물과 겹치면 V-World 실제 높이,건물명으로 OSM 건물을 정밀 보강
       if (overlapsBuilding(pts, bb, items)) {
         if (vwH > 0 || row.name) {
           for (const b of buildings) {

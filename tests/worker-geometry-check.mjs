@@ -2,33 +2,33 @@
 // 번들에 포함되지 않는 테스트 스크립트(소스 수정 0).
 //
 // 사용:
-//   node tests/worker-geometry-check.mjs                 # 대표 12청크(도심·주거·공장), 위반 1건이라도 있으면 exit 1
+//   node tests/worker-geometry-check.mjs                 # 대표 12청크(도심,주거,공장), 위반 1건이라도 있으면 exit 1
 //   node tests/worker-geometry-check.mjs --all           # public/chunks의 모든 c_*.bin
 //   node tests/worker-geometry-check.mjs --chunks c_0_0,c_1_1
 //   node tests/worker-geometry-check.mjs --ref origin/main   # 다른 브랜치 워커(git show로 .agent-shots/worker-<이름>/ 에 꺼냄, checkout 없음)
 //   node tests/worker-geometry-check.mjs --worker path/to/chunk-worker.js
 //   --report-only : 위반이 있어도 exit 0   --json : 마지막 줄에 요약 JSON   --sig <문자열> : 대표 좌표를 그 서명만으로 거름
-//   --threads N   : 청크 병렬 처리 스레드 수(worker_threads, 최대 8 · 기본 min(8, CPU 수, 청크 수); 1이면 메인 스레드에서 직렬 실행)
+//   --threads N   : 청크 병렬 처리 스레드 수(worker_threads, 최대 8, 기본 min(8, CPU 수, 청크 수); 1이면 메인 스레드에서 직렬 실행)
 //
 // 기준선(baseline) 모드 — 기존 결함이 있는 상태에서 '새로 늘어난 위반'만 막기 위한 회귀 게이트:
 //   node tests/worker-geometry-check.mjs --ref origin/main --write-baseline            # → tests/worker-geometry-baseline.json
 //   node tests/worker-geometry-check.mjs --write-baseline path.json                    # 파일 지정(기본은 --all 범위)
 //   node tests/worker-geometry-check.mjs --baseline                                    # 작업 트리 워커를 기준선과 비교
 //   node tests/worker-geometry-check.mjs --baseline path.json --ref origin/feat/x      # 다른 브랜치 비교
-//   · 기준선 JSON = 유형별 총계 + 유형·서명(buf/detail/색)별 건수, 생성 워커(ref·커밋)·청크 범위 기록
-//   · --baseline: 어느 유형·서명이든 기준선보다 늘면 exit 1(늘어난 항목 출력), 같거나 줄면 exit 0(줄어든 항목 출력).
+//  , 기준선 JSON = 유형별 총계 + 유형,서명(buf/detail/색)별 건수, 생성 워커(ref,커밋),청크 범위 기록
+//  , --baseline: 어느 유형,서명이든 기준선보다 늘면 exit 1(늘어난 항목 출력), 같거나 줄면 exit 0(줄어든 항목 출력).
 //     청크 범위는 기준선과 같게 자동 선택(--all로 만든 기준선이면 --all) — --chunks로 다른 범위를 주면 exit 2. 검사 청크 수가 다르면(데이터 재생성) 경고.
 //     기준선 파일이 없으면 exit 2. 워커 오류(빌드 실패 청크)도 exit 2.
-//   · 서명 = `${buf} detail=${2|10000|-10000|var|-} ${colored|grayX.X}` — 정점색이 무채색이면 회색도 0.1 단위, detail은 기능 상수(2·±10000)만 구분하고
-//     나머지(외벽 정점의 지반 위 높이처럼 연속값)는 var로 묶어 음영·높이 미세 변화에 기준선이 흔들리지 않게 함
+//  , 서명 = `${buf} detail=${2|10000|-10000|var|-} ${colored|grayX.X}` — 정점색이 무채색이면 회색도 0.1 단위, detail은 기능 상수(2,±10000)만 구분하고
+//     나머지(외벽 정점의 지반 위 높이처럼 연속값)는 var로 묶어 음영,높이 미세 변화에 기준선이 흔들리지 않게 함
 //
 // 검사 (Near LOD):
-//   (1) underground : det 정점 y < 지형 높이 − 0.05m (워커와 같은 DEM 타일·개요 샘플 · 같은 보간식)
+//   (1) underground : det 정점 y < 지형 높이 − 0.05m (워커와 같은 DEM 타일,개요 샘플, 같은 보간식)
 //   (2) inBuilding  : det 삼각형 중심이 건물 풋프린트 안(변에서 0.05m 이상 안쪽)이고 그 건물 지붕(top) − 0.05m보다 낮음
-//                     · 풋프린트·top은 워커가 내보내는 충돌체(coll) 그대로 사용 — 물탱크(tank:1)·보조 충돌 띠(bx/bz 보유) 제외
-//                     · 자기 건물인지 구분할 정보가 출력에 없어 '같은 건물 벽 속으로 묻힘'(오목 외벽 관통)도 함께 잡힌다
+//                    , 풋프린트,top은 워커가 내보내는 충돌체(coll) 그대로 사용 — 물탱크(tank:1),보조 충돌 띠(bx/bz 보유) 제외
+//                    , 자기 건물인지 구분할 정보가 출력에 없어 '같은 건물 벽 속으로 묻힘'(오목 외벽 관통)도 함께 잡힌다
 //   (3) lowOverRoad : det 정점이 차도(c≤4, 교량 제외) 폭 안이면서 지면 + 2.4m 미만
-//   (4) flippedNormal: det·wall 삼각형의 기하 법선(인덱스 순서)과 정점 법선 내적 < 0 (정점 하나라도)
+//   (4) flippedNormal: det*wall 삼각형의 기하 법선(인덱스 순서)과 정점 법선 내적 < 0 (정점 하나라도)
 //   삼각형이 참조하지 않는 det 정점은 렌더되지 않으므로 (1)(3)에서 빼고 orphanVerts로 따로 센다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,18 +43,18 @@ const ROOT = path.resolve(path.dirname(SELF), '..');
 const CHUNK_DIR = path.join(ROOT, 'public/chunks');
 const DEFAULT_BASELINE = path.join(ROOT, 'tests/worker-geometry-baseline.json');
 const DEFAULT_CHUNKS = [
-  // 도심·상업
+  // 도심,상업
   'c_0_0', 'c_-1_1', 'c_1_1', 'c_2_0', 'c_7_-1',
-  // 주거(다세대 밀집·저층 아파트·경사지)
+  // 주거(다세대 밀집,저층 아파트,경사지)
   'c_-17_17', 'c_15_-8', 'c_-10_19', 'c_-12_-10', 'c_-10_-13',
-  // 공장·창고
+  // 공장,창고
   'c_14_5', 'c_-16_21',
 ];
 const TYPES = ['underground', 'inBuilding', 'lowOverRoad', 'flippedNormal'];
 const EPS_UNDER = 0.05, EPS_IN = 0.05, ROAD_CLEAR = 2.4, MAX_SAMPLES = 10;
 const r2 = v => Math.round(v * 100) / 100;
 
-// ════════════════ 청크 검사기 (스레드마다 1회 생성 · 워커 모듈 재사용) ════════════════
+// ════════════════ 청크 검사기 (스레드마다 1회 생성, 워커 모듈 재사용) ════════════════
 async function createChecker(workerPath, sigFilter) {
   const workerDir = path.dirname(workerPath);
   // 디코더는 워커와 같은 폴더의 chunk-format.js(그 브랜치 버전)를 쓴다
@@ -160,7 +160,7 @@ async function createChecker(workerPath, sigFilter) {
     out.ok = true;
     const heightAt = tc.heightAt;
 
-    // 건물 풋프린트만: 물탱크(tank)·충돌 전용 보조 항목(bx/bz로 소속 건물을 가리키는 항목, 예: [BLDG-C3] 파라펫 띠)은 제외
+    // 건물 풋프린트만: 물탱크(tank),충돌 전용 보조 항목(bx/bz로 소속 건물을 가리키는 항목, 예: [BLDG-C3] 파라펫 띠)은 제외
     const blds = (res.coll || []).filter(c => !c.tank && !c.ledge && c.bx === undefined && c.pts && c.pts.length >= 6); // [BLDG-A5bv] 병합: FUN-10 디딤판 제외(가드 값 무변경)
     const bAt = gridIndex(blds, c => [c.x0, c.z0, c.x1, c.z1]);
     const roads = [];
@@ -179,7 +179,7 @@ async function createChecker(workerPath, sigFilter) {
     for (const [bufName, g] of [['det', res.det], ['wall', res.wall]]) {
       if (!g) continue;
       const { pos, norm, idx, col, detail } = g;
-      // 표본에 정점색·detail을 붙여 어느 기능이 만든 면인지 추적(예: 발코니 detail 2, 박스 소품·파라펫 10000)
+      // 표본에 정점색,detail을 붙여 어느 기능이 만든 면인지 추적(예: 발코니 detail 2, 박스 소품,파라펫 10000)
       const tag = v => ({ buf: bufName, col: [col[v * 3], col[v * 3 + 1], col[v * 3 + 2]].map(r2), detail: detail ? r2(detail[v]) : undefined });
       const isDet = bufName === 'det';
       if (isDet) {
@@ -199,7 +199,7 @@ async function createChecker(workerPath, sigFilter) {
         const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
         const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        // (4) 퇴화 삼각형(면적≈0)은 제외 — 핫 루프라 배열·객체 할당 없이 정점 셋을 직접 검사
+        // (4) 퇴화 삼각형(면적≈0)은 제외 — 핫 루프라 배열,객체 할당 없이 정점 셋을 직접 검사
         if (nx * nx + ny * ny + nz * nz > 1e-12) {
           const q = nx * norm[a] + ny * norm[a + 1] + nz * norm[a + 2] < 0 ? a : nx * norm[b] + ny * norm[b + 1] + nz * norm[b + 2] < 0 ? b : nx * norm[c] + ny * norm[c + 1] + nz * norm[c + 2] < 0 ? c : -1;
           if (q >= 0) hit('flippedNormal', (pos[a] + pos[b] + pos[c]) / 3, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, tag(q / 3));
@@ -219,7 +219,7 @@ async function createChecker(workerPath, sigFilter) {
   };
 }
 
-// 기능 추적·기준선 비교용 서명 (위 머리말 참고)
+// 기능 추적,기준선 비교용 서명 (위 머리말 참고)
 function sig(n) {
   if (!n) return '?';
   const d = n.detail;
@@ -335,7 +335,7 @@ async function main() {
     }
   }
 
-  console.log(`[worker-geometry-check] ${label} · 청크 ${built}/${chunks.length} · det 삼각형 ${detTris.toLocaleString()} · wall 삼각형 ${wallTris.toLocaleString()} · det 미참조 정점 ${orphanVerts.toLocaleString()} · ${(ms / 1000).toFixed(1)}s (${nThreads}스레드, 청크 처리 합 ${(busyMs / 1000).toFixed(1)}s(워커 빌드 ${(buildMs / 1000).toFixed(1)}s) · 최장 ${results.filter(r => r.ok).sort((a, b) => b.ms - a.ms).slice(0, 3).map(r => `${r.name} ${Math.round(r.ms)}ms`).join(', ')})`);
+  console.log(`[worker-geometry-check] ${label}, 청크 ${built}/${chunks.length}, det 삼각형 ${detTris.toLocaleString()}, wall 삼각형 ${wallTris.toLocaleString()}, det 미참조 정점 ${orphanVerts.toLocaleString()}, ${(ms / 1000).toFixed(1)}s (${nThreads}스레드, 청크 처리 합 ${(busyMs / 1000).toFixed(1)}s(워커 빌드 ${(buildMs / 1000).toFixed(1)}s), 최장 ${results.filter(r => r.ok).sort((a, b) => b.ms - a.ms).slice(0, 3).map(r => `${r.name} ${Math.round(r.ms)}ms`).join(', ')})`);
   for (const t of TYPES) {
     const tags = Object.entries(bySig[t]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k}: ${v}`).join(' | ');
     console.log(`  ${t.padEnd(14)} ${String(total[t]).padStart(7)}${tags ? '   [' + tags + ']' : ''}`);
@@ -374,10 +374,10 @@ async function main() {
     }
     const fmt = ([t, k, b, c, d]) => `    ${t.padEnd(14)} ${k.padEnd(30)} ${String(b).padStart(7)} → ${String(c).padStart(7)} (${d > 0 ? '+' : ''}${d})`;
     console.log(`[baseline] 기준선 ${path.relative(ROOT, baseFile)} — ${base.worker}, ${base.generatedAt}`);
-    console.log(`  유형 총계: ${TYPES.map(t => `${t} ${base.totals?.[t] ?? 0}→${total[t]}`).join(' · ')}`);
+    console.log(`  유형 총계: ${TYPES.map(t => `${t} ${base.totals?.[t] ?? 0}→${total[t]}`).join(', ')}`);
     if (up.length) { console.log(`  ✗ 증가 ${up.length}항목 (회귀):`); up.forEach(x => console.log(fmt(x))); }
     if (down.length) { console.log(`  ✓ 감소 ${down.length}항목:`); down.forEach(x => console.log(fmt(x))); }
-    if (!up.length) console.log('  ✓ 늘어난 유형·서명 없음');
+    if (!up.length) console.log('  ✓ 늘어난 유형,서명 없음');
     regress = up.length > 0;
   }
 

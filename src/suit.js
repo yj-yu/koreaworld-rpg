@@ -46,7 +46,7 @@ export function makeSuit() {
 
   const NAVY = 0x1d2b4a, SILVER = 0xb9c2cc, DARK = 0x14161b;
 
-  // 몸통 · 머리 · 어깨 · 제트팩 -> 단일 vertex-colored 메쉬 (Draw Call 대폭 절감)
+  // 몸통, 머리, 어깨, 제트팩 -> 단일 vertex-colored 메쉬 (Draw Call 대폭 절감)
   const bodyGeos = [
     bakeColorGeo(capsuleGeo(0.27, 0.48, 4, 12), NAVY, 0, 1.15, 0),
     bakeColorGeo(new THREE.CylinderGeometry(0.25, 0.2, 0.34, 6), SILVER, 0, 1.3, 0.06, 1, 1, 0.75),
@@ -89,7 +89,7 @@ export function makeSuit() {
   light.position.set(0, 0.6, -0.4);
   g.add(light);
 
-  // 팔다리 (어깨·엉덩이 피벗 유지 + 각 팔다리 1 Draw Call + 발광 띠)
+  // 팔다리 (어깨,엉덩이 피벗 유지 + 각 팔다리 1 Draw Call + 발광 띠)
   const limb = (len, rad, guard) => {
     const p = new THREE.Group();
     const lg = [
@@ -117,7 +117,7 @@ export function makeSuit() {
   return g;
 }
 
-// 0 = 꺼짐, 1 = 최대. 날 때 등 불꽃 길이·빛
+// 0 = 꺼짐, 1 = 최대. 날 때 등 불꽃 길이,빛
 export function setThrust(g, k, t = 0) {
   const u = g.userData;
   if (!u?.flames) return;

@@ -1,16 +1,16 @@
-// [ARCH-3d] 청크 셸 멀티 드로우 풀: 청크마다 재질별로 따로 그리던 벽·디테일·유리·상가 띠·도로 메시를
+// [ARCH-3d] 청크 셸 멀티 드로우 풀: 청크마다 재질별로 따로 그리던 벽,디테일,유리,상가 띠,도로 메시를
 // (재질, receiveShadow, 속성 구성)별 공유 버퍼 페이지에 복사하고, 페이지당 멀티 드로우 1회(WEBGL_multi_draw)로 그린다.
 // 렌더러의 isBatchedMesh 경로를 항등 행렬 텍스처로 재사용 → 셰이더 결과는 개별 메시와 동일(batchingMatrix = I).
-// 카메라(주·그림자)마다 청크 경계 구 절두체 컬링 + 그림자 패스엔 castShadow 범위만, 드로우 0이면 DC 없음.
+// 카메라(주,그림자)마다 청크 경계 구 절두체 컬링 + 그림자 패스엔 castShadow 범위만, 드로우 0이면 DC 없음.
 // 근거리 디테일(det) 거리 컬링 등은 범위별 프록시 Object3D의 visible을 따른다.
 // 메모리: 페이지 CPU 배열을 두지 않는다 — three가 작은 배열로 GL 버퍼를 만든 직후(onUploadCallback) 전체 용량으로 bufferData(크기)만 잡고,
-// 청크 데이터는 COPY_WRITE_BUFFER 바인딩으로 bufferSubData(VAO 상태 무관) → 벽·디테일·유리 CPU 사본이 사라져 힙이 오히려 준다.
-// [ARCH-3d JS 감량] tex·planes·inSphere·fr은 arch-instancing(지연 청크)과 공유.
+// 청크 데이터는 COPY_WRITE_BUFFER 바인딩으로 bufferSubData(VAO 상태 무관) → 벽,디테일,유리 CPU 사본이 사라져 힙이 오히려 준다.
+// [ARCH-3d JS 감량] tex*planes*inSphere*fr은 arch-instancing(지연 청크)과 공유.
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
-const MAXD = 4096; // 페이지·패스당 최대 드로우(64² ID 텍스처)
+const MAXD = 4096; // 페이지,패스당 최대 드로우(64² ID 텍스처)
 export const fr = new THREE.Frustum();
 const pm = new THREE.Matrix4();
 // 정사각 DataTexture: per 4 = 행렬(폭 4의 배수, RGBA Float), 1 = 색(RGBA Float, 1로 채움), int = ID(R32UI). 1023/1015 = RGBAFormat/FloatType, 1029/1014 = RedIntegerFormat/UnsignedIntType
@@ -88,7 +88,7 @@ export function createShellPool(root, scene) {
         if ((is = take(p.xf, ni)) >= 0) { page = p; break; }
         give(p.vf, vs, nv);
       }
-      if (!page) { // 페이지 = DC 1이라 크게(벽 2^20·도로·지형 2^19·그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
+      if (!page) { // 페이지 = DC 1이라 크게(벽 2^20,도로,지형 2^19,그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
         const v = Math.max(name === 'wall' ? 1 << 20 : name === 'road' || name === 'terrain' ? 1 << 19 : 1 << 17, nv);
         page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
         vs = take(page.vf, nv); is = take(page.xf, ni);

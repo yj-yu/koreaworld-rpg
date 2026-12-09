@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * bake-school-yard.mjs — [BLDG-B86] Bake school-yard.glb plates (masato dirt + white track and lines + low curb) into public/chunks/bake.json (A48·A50 format).
+ * bake-school-yard.mjs — [BLDG-B86] Bake school-yard.glb plates (masato dirt + white track and lines + low curb) into public/chunks/bake.json (A48,A50 format).
  *   Input: manifest.playgrounds rows [x, z, t, L, g(, n)] from build-playgrounds.mjs (B85 OSM rectangles, B86 plate clearance).
  *   Run it after flatten-school-yards.mjs and build-playgrounds.mjs.
  *   Plate rectangle: half-length L + 3 along t, half-width |g| + 3. That is the rectangle build-playgrounds keeps clear of buildings and roads.
@@ -51,5 +51,5 @@ let worst = 0;
 for (const [x, , z] of rows) worst = Math.max(worst, rows.filter(r => (r[0] - x) ** 2 + (r[2] - z) ** 2 < 16e4).length);
 if (worst > 200) { console.error(`[bake-school-yard] ${worst} plates within 400 m > slot cap 200`); process.exit(1); }
 const r = bakeSlot('school-yard', rows, { dir: DIR });
-console.log(`[bake-school-yard] plates ${rows.length} (skipped ${skipped}: ground range > ${MAX_RANGE} m) · max within 400 m ${worst} (cap 200) · estimated`);
+console.log(`[bake-school-yard] plates ${rows.length} (skipped ${skipped}: ground range > ${MAX_RANGE} m), max within 400 m ${worst} (cap 200), estimated`);
 if (r.changed === false) process.exitCode = 0;

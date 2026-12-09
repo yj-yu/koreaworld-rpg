@@ -171,8 +171,8 @@ await test('2b. Audit gate catches injected military_status x (sex, age) & bache
   const badUnderageMil = { ...base, uuid: 'bad-1', sex: '남자', age: 15, military_status: '현역' };
   const badFemaleMil = { ...base, uuid: 'bad-2', sex: '여자', age: 29, military_status: '병역필', occupation: '회계 사무원' };
   const badOverageMil = { ...base, uuid: 'bad-3', sex: '남자', age: 62, military_status: '현역', occupation: '무직' };
-  const badDoctorField = { ...base, uuid: 'bad-4', sex: '남자', age: 45, occupation: '내과 전문 의사', education_level: '4년제 대학교', bachelors_field: '예술·인문' };
-  const badPharmField = { ...base, uuid: 'bad-5', sex: '여자', age: 31, occupation: '약사', education_level: '4년제 대학교', bachelors_field: '공학·제조·건설' };
+  const badDoctorField = { ...base, uuid: 'bad-4', sex: '남자', age: 45, occupation: '내과 전문 의사', education_level: '4년제 대학교', bachelors_field: '예술,인문' };
+  const badPharmField = { ...base, uuid: 'bad-5', sex: '여자', age: 31, occupation: '약사', education_level: '4년제 대학교', bachelors_field: '공학,제조,건설' };
   const badTeacherEdu = { ...base, uuid: 'bad-6', sex: '여자', age: 48, occupation: '과학 교사', education_level: '고등학교', bachelors_field: '해당없음' };
   const badNonCollegeField = { ...base, uuid: 'bad-7', sex: '남자', age: 35, occupation: '사무 보조원', education_level: '고등학교', bachelors_field: '정보통신기술' };
 
@@ -223,7 +223,7 @@ await test('2c. Audit gate flags extreme single-sex skew & parity flattening in 
         military_status: '비현역',
         occupation: flatOccs[b],
         education_level: isNurse || isDev ? '4년제 대학교' : '고등학교',
-        bachelors_field: isNurse ? '보건·복지' : isDev ? '정보통신기술' : '해당없음',
+        bachelors_field: isNurse ? '보건,복지' : isDev ? '정보통신기술' : '해당없음',
       });
     }
   }
@@ -467,7 +467,7 @@ await test('7b. Spawn weights & roster shift by TOD (rush/lunch/afternoon/evenin
   const rushSen = computeSpawnWeight(senior, { todHour: 8.5, weather: 'clear', zoneType: 'subway' });
   assert.ok(rushOff.weight >= 2.3 && rushOff.weight > rushSen.weight * 2);
   assert.ok(rushStu.weight >= 2.1);
-  assert.equal(rushOff.spawnTag, '출근 러시 · 지하철권');
+  assert.equal(rushOff.spawnTag, '출근 러시, 지하철권');
 
   const aftSen = computeSpawnWeight(senior, { todHour: 15.0, weather: 'clear', zoneType: 'park' });
   const aftOff = computeSpawnWeight(office, { todHour: 15.0, weather: 'clear', zoneType: 'park' });
@@ -477,7 +477,7 @@ await test('7b. Spawn weights & roster shift by TOD (rush/lunch/afternoon/evenin
   const rainCov = computeSpawnWeight(senior, { todHour: 15.0, weather: 'rain', zoneType: 'subway' });
   assert.ok(rainOpen.weight < aftSen.weight * 0.5, 'Rain must suppress open park spawn (0.35x)');
   assert.ok(rainCov.weight > aftSen.weight * 2.0, 'Rain must surge subway shelter spawn (2.8x)');
-  assert.equal(rainCov.spawnTag, '우천 대피 · 역세권');
+  assert.equal(rainCov.spawnTag, '우천 대피, 역세권');
 
   const rRush = selectSpawnRoster(citizensData.citizens, { todHour: 8.5, weather: 'clear', limit: 32, seed: 42 });
   const rLunch = selectSpawnRoster(citizensData.citizens, { todHour: 12.5, weather: 'clear', limit: 32, seed: 42 });
@@ -501,7 +501,7 @@ await test('7c. computeAffinity is deterministic, bounded [-1, 1], symmetric & h
   const diffProfile = {
     ...a, uuid: 'peer-diff', districtShort: '도봉구', district: '서울-도봉구',
     age: a.age >= 50 ? 21 : 72, occupation: a.occupation === '대학생' ? '은퇴' : '대학생',
-    bachelors_field: '예술·인문', housing_type: '주택 이외',
+    bachelors_field: '예술,인문', housing_type: '주택 이외',
     sports_persona: '없음', arts_persona: '없음', culinary_persona: '없음', hobbies_and_interests: '독서',
   };
   const s1 = computeAffinity(a, sameProfile);
@@ -797,7 +797,7 @@ await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bio
   assert.deepEqual(T.ui.sw, [0.245, 0.24, 0.235, 0.23, 0.225], 'Sidewalk offsets must match ROAD_Y + 0.13m');
   assert.ok(T.soc.tm['서울 도심 스트리트 레이싱 목격'] && !T.soc.tm['서울 도심 스트리트 레이싱 목격'].includes('목격'),
     'Stiff headline topic keys must map to natural spoken Korean');
-  assert.ok(T.soc.tm['동네 숨은 산책·맛집 명소 입소문'], 'Local spot discovery topic must map to spoken Korean');
+  assert.ok(T.soc.tm['동네 숨은 산책,맛집 명소 입소문'], 'Local spot discovery topic must map to spoken Korean');
 
   const bridge = new NemotronBridge({ tier: 'tier0' });
   const rng = mulberry32(2026);
@@ -809,7 +809,7 @@ await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bio
     const bio = fmtTpl(T.ui.bio[npc.occupation === '무직' ? 2 : 1], {
       ...npc,
       om: npc.occupation === '무직' ? T.ui.rd.res : npc.occupation,
-      hb: traits.join(' · '),
+      hb: traits.join(', '),
       ll: npc.anchors.leisure.label,
       hl: npc.anchors.home.label,
     });

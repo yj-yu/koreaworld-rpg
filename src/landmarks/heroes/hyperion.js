@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — hyperion (A07, 스펙·출처는 src/landmarks/index.js HYPERION_TOWERS)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — hyperion (A07, 스펙,출처는 src/landmarks/index.js HYPERION_TOWERS)
 import { HYPERION_TOWERS } from '../index.js';
 
 export function buildHyperion(A) {

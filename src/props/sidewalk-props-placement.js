@@ -1,7 +1,7 @@
 // R04 서울 보도 거리 소품 배치 — three.js 비의존 순수 함수.
-// 입력 도로는 렌더된 Near 청크(OSM ODbL) 폴리라인·폭과 chunk-worker 보도 리본(sidewalkRuns, c1 4m / c2 3m)이며,
+// 입력 도로는 렌더된 Near 청크(OSM ODbL) 폴리라인,폭과 chunk-worker 보도 리본(sidewalkRuns, c1 4m / c2 3m)이며,
 // 소품은 그 보도 리본 안에만 선다. 교차로 = 보도 리본이 junction 컷으로 끊긴 끝점(way 끝점이 아닌 run 끝점).
-// 치수·간격은 서울시 보도 시설물 일반 규격(볼라드 높이 0.8~1.0m·간격 1.5m, 보행자 방호울타리 2m 패널,
+// 치수,간격은 서울시 보도 시설물 일반 규격(볼라드 높이 0.8~1.0m,간격 1.5m, 보행자 방호울타리 2m 패널,
 // 지상식 소화전, 가로수 보호판 1.2m 각, 가로수 8~10m 간격)을 참고한 예시값이며 개별 지점 실측이 아니다.
 import { segD } from './streetlight-placement.js';
 
@@ -11,15 +11,15 @@ export const SIDEWALK_W = { 1: 4, 2: 3 };
 // 연석(차도 끝)에서 각 소품 중심까지 횡거리
 export const BOLLARD_V = 0.45, FENCE_V = 0.32, HYDRANT_V = 0.62;
 export const TREE_V = { 1: 1.2, 2: 1.2 };
-// 가로수 수관 반경(차도·건물·가로등 폴과 겹치지 않도록 수관 투영 원으로 검사)
+// 가로수 수관 반경(차도,건물,가로등 폴과 겹치지 않도록 수관 투영 원으로 검사)
 export const CANOPY_R = 1.05;
 export const PANEL_LEN = 2, GRATE_HALF = 0.6;
-// 볼라드: 횡단보도 진입부 3기(1.5m 간격) · 방호울타리: 코너에서 6m 뒤부터 · 소화전: 코너에서 5m
+// 볼라드: 횡단보도 진입부 3기(1.5m 간격), 방호울타리: 코너에서 6m 뒤부터, 소화전: 코너에서 5m
 export const BOLLARD_S = [0.8, 2.3, 3.8];
 export const FENCE_START = 6, HYDRANT_S = 5;
 // 가로수: 9m 간격, 코너 소품 구간(첫 14m)은 비움
 export const TREE_SPACING = 9, TREE_CLEAR = 14;
-// 지하철역(출구) 반경 안이면 방호울타리 8패널·소화전 매 코너 / 밖이면 c1만 4패널·소화전 1/2
+// 지하철역(출구) 반경 안이면 방호울타리 8패널,소화전 매 코너 / 밖이면 c1만 4패널,소화전 1/2
 export const HUB_R = 180;
 const ROAD_PAD = 0.12, CELL = 16, MAX_PANEL_DROP = 0.3;
 const CANOPY_RING = Array.from({ length: 16 }, (_, i) => [
@@ -32,7 +32,7 @@ export const hash = (x, z) => {
   return s - Math.floor(s);
 };
 
-// 차도(c0~c5) 세그먼트 격자 — c6 보행자도로·c7 footway 는 보도 시설과 공존 가능 (R05 공원 소품은 maxCls=7 로 산책로까지 포함)
+// 차도(c0~c5) 세그먼트 격자 — c6 보행자도로,c7 footway 는 보도 시설과 공존 가능 (R05 공원 소품은 maxCls=7 로 산책로까지 포함)
 export function carriagewayIndex(roads, cx, cz, reach, maxCls = 5) {
   const grid = new Map();
   for (const r of roads) {
@@ -117,7 +117,7 @@ export function circleIndex(items = []) {
   return { add, hits };
 }
 
-// run 폴리라인을 호장 s 로 샘플 → 위치·접선
+// run 폴리라인을 호장 s 로 샘플 → 위치,접선
 export function runSampler(run) {
   const cum = [0];
   for (let i = 1; i < run.length; i++) cum.push(cum[i - 1] + Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]));
@@ -136,7 +136,7 @@ export function runSampler(run) {
 }
 
 // 반환: { bollards, fences, hydrants, trees } — 각 { x, z, y, yaw, c } (fence 는 패널 중심, 로컬 +X = 보도 진행 방향,
-// 로컬 −Z = 차도 쪽). avoid = [{ x, z, r }] (가로등 폴·버스 쉘터·지하철 출구 등 기존 보도 시설), hubs = [{ x, z }].
+// 로컬 −Z = 차도 쪽). avoid = [{ x, z, r }] (가로등 폴,버스 쉘터,지하철 출구 등 기존 보도 시설), hubs = [{ x, z }].
 export function placeSidewalkProps({
   roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], hubs = [],
   max = { bollards: 1600, fences: 900, hydrants: 260, trees: 900 }, stats = null,
@@ -146,11 +146,11 @@ export function placeSidewalkProps({
   const out = { bollards: [], fences: [], hydrants: [], trees: [] };
   const R2 = R * R;
   const isHub = (x, z) => hubs.some(h => (h.x - x) ** 2 + (h.z - z) ** 2 < HUB_R * HUB_R);
-  // 소품 간 최소 이격(같은 지점 이중 배치·교차 도로 코너 중복 방지)
+  // 소품 간 최소 이격(같은 지점 이중 배치,교차 도로 코너 중복 방지)
   const taken = circleIndex(), fenceBodies = circleIndex(), avoided = circleIndex(avoid);
   const crowded = (x, z, r) => taken.hits(x, z, r) || fenceBodies.hits(x, z, r);
   const reject = why => { if (stats) stats[why] = (stats[why] || 0) + 1; return false; };
-  // 발자국 샘플 [[x,z]...] 전부 보도 안·차도 밖·건물/수면/기존 시설 밖이어야 한다
+  // 발자국 샘플 [[x,z]...] 전부 보도 안,차도 밖,건물/수면/기존 시설 밖이어야 한다
   let sampleSurface;
   const footHeights = (pts, r) => {
     const heights = [];
@@ -253,13 +253,13 @@ export function placeSidewalkProps({
         const lo = cutStart ? TREE_CLEAR : 3, hi = S.len - (cutEnd ? TREE_CLEAR : 3);
         for (let s = lo + ((side > 0 ? 0 : TREE_SPACING / 2)); s <= hi; s += TREE_SPACING) {
           if (out.trees.length >= max.trees) break;
-          // 가로등 폴·버스 쉘터에 걸리면 ±1.5m 미끄럼
+          // 가로등 폴,버스 쉘터에 걸리면 ±1.5m 미끄럼
           for (const ds of [0, 1.5, -1.5]) {
             const p = P(s + ds, TREE_V[c]);
             if (crowded(p.x, p.z, CANOPY_R)) continue;
             const ys = footHeights(local(p, grateFoot), 0.25);
             if (!ys) continue;
-            // 수관 투영: 차도·건물 밖, 가로등 폴·쉘터와 수관 반경만큼 이격
+            // 수관 투영: 차도,건물 밖, 가로등 폴,쉘터와 수관 반경만큼 이격
             const ring = local(p, CANOPY_RING);
             if (ring.some(([x, z]) => onCarriageway(x, z, 0.05) || isBlocked(x, z)) ||
                 avoided.hits(p.x, p.z, CANOPY_R + 0.2)) { reject('canopy'); continue; }

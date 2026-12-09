@@ -1,13 +1,13 @@
 // R06 따릉이(서울 공공자전거) 대여소 배치 — three.js 비의존 순수 함수.
-// 앵커 = 지하철역 출구(subway.js 가 차도·건물 밖으로 스냅한 exitX/Z, 50역) + 한강공원 진입로(아래 HANGANG_GATES).
+// 앵커 = 지하철역 출구(subway.js 가 차도,건물 밖으로 스냅한 exitX/Z, 50역) + 한강공원 진입로(아래 HANGANG_GATES).
 // 각 앵커에서 가장 가까운 간선(c1/c2) 보도 리본으로 스냅해 연석 쪽 시설대(furniture zone)에 거치대 열을 세운다.
-// 실제 대여소 번호·위치(서울 열린데이터광장 공공자전거 대여소 정보)를 반영한 것이 아니라 "역 출구·공원 진입로 인근 보도"
-// 규칙에 따른 근사 배치이며, 거치대 수·대여 중 빈 거치대도 결정적 해시로 정한 예시값이다(실측 아님).
+// 실제 대여소 번호,위치(서울 열린데이터광장 공공자전거 대여소 정보)를 반영한 것이 아니라 "역 출구,공원 진입로 인근 보도"
+// 규칙에 따른 근사 배치이며, 거치대 수,대여 중 빈 거치대도 결정적 해시로 정한 예시값이다(실측 아님).
 import { SIDEWALK_W, SIDEWALK_LIFT, carriagewayIndex, circleIndex, runSampler, ribbonHeight, inSidewalk, hash } from './sidewalk-props-placement.js';
 
-// 한강공원 진입로 근사 좌표 [lat, lon] — 11개 한강공원 대표 진입부(역 출구·나들목 인근). approx: 공원 단위 대표점이며
+// 한강공원 진입로 근사 좌표 [lat, lon] — 11개 한강공원 대표 진입부(역 출구,나들목 인근). approx: 공원 단위 대표점이며
 // 개별 나들목 실측 좌표가 아니므로 반경 250m 안 가장 가까운 간선 보도로 스냅한다.
-// 광나루·잠실·뚝섬·잠원·반포·이촌·여의도·망원·양화·난지·강서
+// 광나루,잠실,뚝섬,잠원,반포,이촌,여의도,망원,양화,난지,강서
 export const HANGANG_GATES = [
   [37.5492, 127.1197], [37.5170, 127.0830], [37.5313, 127.0667], [37.5205, 127.0150], [37.5105, 126.9960],
   [37.5205, 126.9725], [37.5271, 126.9326], [37.5550, 126.8975], [37.5393, 126.9015], [37.5665, 126.8770],
@@ -16,10 +16,10 @@ export const HANGANG_GATES = [
 export const BIKE_LEN = 1.75, DOCK_V = 0.3;
 export const REAR_WHEEL = -0.52, FRONT_WHEEL = 0.55;
 const ROAD_PAD = 0.12, GRADE = 0.25;
-// 거치대 열 미끄럼(m): 출구 캐노피·가로수 보호판·버스 쉘터 사이 빈 시설대를 찾는다
+// 거치대 열 미끄럼(m): 출구 캐노피,가로수 보호판,버스 쉘터 사이 빈 시설대를 찾는다
 const SLIDE = [0, ...Array.from({ length: 14 }, (_, i) => [(i + 1) * 2.5, -(i + 1) * 2.5]).flat()];
 
-// anchors = [{ x, z, snap }], avoid = [{ x, z, r }] (가로등·쉘터·출구·R04 보도 소품). 반환 { docks, bikes, signs, stations }
+// anchors = [{ x, z, snap }], avoid = [{ x, z, r }] (가로등,쉘터,출구,R04 보도 소품). 반환 { docks, bikes, signs, stations }
 // dock/sign = { x, y, z, yaw } (로컬 +X = 자전거 쪽), bike = { x, y, z, yaw } (로컬 +X = 앞바퀴 → 거치대)
 export function placeDdareungi({ roads, anchors, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], max = { docks: 420, bikes: 420, signs: 60 } }) {
   const near = Array.from(roads);
@@ -28,7 +28,7 @@ export function placeDdareungi({ roads, anchors, cx, cz, R, heightAt, coverAt, i
   const avoided = circleIndex(avoid), taken = circleIndex();
   const out = { docks: [], bikes: [], signs: [], stations: 0 };
   const R2 = R * R;
-  // 발자국 점 전부 반경 안·차도 밖·보도 리본 위·수면/건물/기존 시설 밖 → 보도 상면 높이, 아니면 NaN
+  // 발자국 점 전부 반경 안,차도 밖,보도 리본 위,수면/건물/기존 시설 밖 → 보도 상면 높이, 아니면 NaN
   const surfaceAt = (x, z, r, sample) => {
     if ((x - cx) ** 2 + (z - cz) ** 2 > R2 || onCarriageway(x, z, ROAD_PAD) || coverAt(x, z) === 3 ||
         avoided.hits(x, z, r) || taken.hits(x, z, r) || isBlocked(x, z)) return NaN;
@@ -37,7 +37,7 @@ export function placeDdareungi({ roads, anchors, cx, cz, R, heightAt, coverAt, i
 
   for (const a of anchors) {
     if ((a.x - cx) ** 2 + (a.z - cz) ** 2 > (R + a.snap) ** 2) continue;
-    // 후보: 앵커에서 각 보도 run·측면 중심선까지 최근접 호장 s0
+    // 후보: 앵커에서 각 보도 run,측면 중심선까지 최근접 호장 s0
     const cands = [];
     for (const road of arterials) {
       const W = SIDEWALK_W[road.c];

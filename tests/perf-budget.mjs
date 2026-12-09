@@ -1,4 +1,4 @@
-// Seoul World RPG 자동 성능 예산 · 타일형 DEM · 스트리밍 · 거리뷰 회귀 테스트
+// Seoul World RPG 자동 성능 예산, 타일형 DEM, 스트리밍, 거리뷰 회귀 테스트
 // 사용: node tests/perf-budget.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ const BUDGET = {
   minFlightLegMeters: 1000,
 };
 
-// 1) 바이너리 청크 · HLOD · 2-Tier DEM(HDEM/HDEO) 코덱 단위 검증
+// 1) 바이너리 청크, HLOD, 2-Tier DEM(HDEM/HDEO) 코덱 단위 검증
 {
   const buf = encodeChunk(2, -3, [
     { h: 24.5, k: 3, flags: 0, pts: [1250.2, -1249.8, 1260.4, -1249.8, 1260.4, -1239.2, 1250.2, -1239.2] },
@@ -93,15 +93,15 @@ const BUDGET = {
   console.log('[PASS] Binary chunk, HLOD & 2-Tier DEM (HDEM/HDEO) codec roundtrip');
 }
 
-// 1b) T20 자치구 경계 판별(역·학교 실좌표) · 히어로 랜드마크 원/실측 외곽 다각형 배제 단위 검증
+// 1b) T20 자치구 경계 판별(역,학교 실좌표), 히어로 랜드마크 원/실측 외곽 다각형 배제 단위 검증
 {
   const cases = [
-    ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지·남구로·고척돔
-    ['은평구', 37.5838, 126.9097], ['강북구', 37.6133, 127.0300], ['강북구', 37.6206, 127.0408], // 증산·미아사거리·꿈의숲
-    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], // 길음·월곡
-    ['마포구', 37.5686, 126.9145], ['서대문구', 37.5694, 126.9150], // 가좌 주변 성산2동·남가좌1동
+    ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지,남구로,고척돔
+    ['은평구', 37.5838, 126.9097], ['강북구', 37.6133, 127.0300], ['강북구', 37.6206, 127.0408], // 증산,미아사거리,꿈의숲
+    ['성북구', 37.6033, 127.0251], ['성북구', 37.6019, 127.0415], // 길음,월곡
+    ['마포구', 37.5686, 126.9145], ['서대문구', 37.5694, 126.9150], // 가좌 주변 성산2동,남가좌1동
     ['성북구', 37.62347, 127.0486], ['강북구', 37.62400, 127.04900], // 장월초 정류장 및 장위동-번동 경계 양쪽
-    ['성북구', 37.621815, 127.047225], ['은평구', 37.5766, 126.9009], ['마포구', 37.5759, 126.8999], // 장월초·DMC 양쪽
+    ['성북구', 37.621815, 127.047225], ['은평구', 37.5766, 126.9009], ['마포구', 37.5759, 126.8999], // 장월초,DMC 양쪽
     ['금천구', 37.4815, 126.8827], ['양천구', 37.5243, 126.8750], ['도봉구', 37.6531, 127.0477], ['강동구', 37.5386, 127.1236],
   ];
   // [SENTINEL-08] 동 시드는 런타임과 동일하게 public/data JSON에서 주입
@@ -139,7 +139,7 @@ const BUDGET = {
   console.log('[PASS] T20 district boundaries & hero landmark circle/OSM-footprint exclusion');
 }
 
-// 2) 청크 매니페스트 · 전역 서울 원점 · 타일형 DEM & 예산 검증
+// 2) 청크 매니페스트, 전역 서울 원점, 타일형 DEM & 예산 검증
 const manifestPath = 'public/chunks/manifest.json';
 assert.ok(fs.existsSync(manifestPath), 'Missing public/chunks/manifest.json — run npm run build-chunks');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -216,15 +216,15 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15.5 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전 · 개요/옥상 팔레트 메인 전달) · [BLDG-A5bv] 15→15.5 KB(15,872B): 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
+  workerGzip < 15.5 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전, 개요/옥상 팔레트 메인 전달), [BLDG-A5bv] 15→15.5 KB(15,872B): 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
   `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget (Three.js leaked back into worker?)`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
-// 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB)·entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06·R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET) · 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
+// 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB),entry(<60KB) 가드가 지키므로
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06,R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET), 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
 const TOTAL_JS_GUARD_KB = 400; // [BLDG-A5bv] 390→400: 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
@@ -236,7 +236,7 @@ const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/heroes').filter(f => f.ends
 const HERO_CHUNK_RE = new RegExp('^(' + HERO_CHUNK_IDS.join('|') + ')-[\\w-]{8}\\.js$');
 const MAX_HERO_CHUNK_KB = 6;       // 랜드마크 하나 근접 시 추가 전송 상한
 const MAX_HERO_LAZY_TOTAL_KB = 40; // 전 히어로 빌더 합계 (랜드마크 추가 회귀 감시)
-const MAX_LANDMARK_CORE_KB = 20;   // 매니저·실루엣·충돌 풋프린트 공용 청크
+const MAX_LANDMARK_CORE_KB = 20;   // 매니저,실루엣,충돌 풋프린트 공용 청크
 const heroChunks = jsFiles.filter(f => HERO_CHUNK_RE.test(f));
 const landmarkCore = jsFiles.filter(f => /^landmarks-/.test(f));
 assert.ok(heroChunks.length >= 20, `Expected per-landmark lazy hero chunks (>=20), got ${heroChunks.length}`);
@@ -250,9 +250,9 @@ assert.ok(heroLazyGzip < MAX_HERO_LAZY_TOTAL_KB * 1024, `Hero lazy chunks total 
 assert.ok(landmarkCoreGzip < MAX_LANDMARK_CORE_KB * 1024, `Landmark core chunk ${(landmarkCoreGzip / 1024).toFixed(1)} KB exceeded ${MAX_LANDMARK_CORE_KB} KB`);
 const heroMax = heroChunks.reduce((m, f) => (gzipMap[f] > (gzipMap[m] || 0) ? f : m), '');
 console.log(
-  `[PASS] JS split: boot=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB) · lazy=${(lazyJsGzip / 1024).toFixed(1)} KB ` +
+  `[PASS] JS split: boot=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), lazy=${(lazyJsGzip / 1024).toFixed(1)} KB ` +
   `[landmark core=${(landmarkCoreGzip / 1024).toFixed(1)} KB (< ${MAX_LANDMARK_CORE_KB} KB), heroes ${heroChunks.length} chunks=${(heroLazyGzip / 1024).toFixed(1)} KB ` +
-  `(< ${MAX_HERO_LAZY_TOTAL_KB} KB, max ${heroMax}=${(gzipMap[heroMax] / 1024).toFixed(1)} KB < ${MAX_HERO_CHUNK_KB} KB)] · total=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)`
+  `(< ${MAX_HERO_LAZY_TOTAL_KB} KB, max ${heroMax}=${(gzipMap[heroMax] / 1024).toFixed(1)} KB < ${MAX_HERO_CHUNK_KB} KB)], total=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)`
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
@@ -353,7 +353,7 @@ flight_scenario = """async () => {
         });
         if (!start) throw new Error('Flight setup did not settle: ' + JSON.stringify(g.streamer.stats()));
         // [SENTINEL-08b] 500 km/h(140 m/s) 3패스 연속 비행: 시청 → 동 → 북 → 서, 구간당 600프레임(10 s, 실시간 페이싱)
-        // 지면 +210 m(비행 충돌 판정 y<200 위 · Near 스트리밍 반경 900 m 안), 4프레임마다 렌더해 GPU 업로드까지 실행
+        // 지면 +210 m(비행 충돌 판정 y<200 위, Near 스트리밍 반경 900 m 안), 4프레임마다 렌더해 GPU 업로드까지 실행
         g.setMode('fly');
         g.st.camPitch = 0;
         g.keys.add('KeyW');
@@ -361,7 +361,7 @@ flight_scenario = """async () => {
         const legs = [];
         for (const yaw of [-Math.PI * 0.5, 0, Math.PI * 0.5]) {
           g.streamer.resetPerfCounters();
-          // 예산 초과 커밋(테스트 틱·게임 rAF 루프 어느 경로든)을 트레이스에 표시 → 스레드 CPU·GC로 귀속 분석
+          // 예산 초과 커밋(테스트 틱,게임 rAF 루프 어느 경로든)을 트레이스에 표시 → 스레드 CPU*GC로 귀속 분석
           g.streamer.setSpikeLabel('commit-spike-' + legs.length);
           g.st.camYaw = yaw;
           g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z) + 210;
@@ -417,7 +417,7 @@ def union_ms(iv, a, b):
 
 def attribute_spikes(res, evs):
     # [SENTINEL-08b] 예산 초과 프레임의 벽시계 시간 중 실제 메인 스레드 CPU(tdur)만 커밋 비용으로 귀속.
-    # 공유 머신의 OS 선점(디스케줄)·메인 스레드 GC 시간은 제외, 근거가 없으면 벽시계 그대로(보수적).
+    # 공유 머신의 OS 선점(디스케줄),메인 스레드 GC 시간은 제외, 근거가 없으면 벽시계 그대로(보수적).
     opened, wins = {}, []
     for e in sorted((e for e in evs if str(e.get("name", "")).startswith("commit-spike-")), key=lambda e: e["ts"]):
         k = json.dumps(e.get("id", e.get("id2")), sort_keys=True) + e["name"]
@@ -556,7 +556,7 @@ with sync_playwright() as p:
         g.renderer.render(g.scene, g.camera);
         const memTod2 = memSnap();
 
-        // T22 차량 · 항공 플릿 17종 반복 교체 GPU 무누수 검증
+        // T22 차량, 항공 플릿 17종 반복 교체 GPU 무누수 검증
         const allIds = g.fleet.order.slice();
         for (const id of allIds) g.fleet.selectVehicle(id, true);
         g.fleet.deployParachute(g.scene.getObjectByName('player') || g.fleet.root, true);
@@ -570,7 +570,7 @@ with sync_playwright() as p:
         g.renderer.render(g.scene, g.camera);
         const memSwap2 = memSnap();
 
-        // 경찰 경광등 토글 · 헬기 상승 · 공중 탈출 낙하산 · 세스나 이륙
+        // 경찰 경광등 토글, 헬기 상승, 공중 탈출 낙하산, 세스나 이륙
         g.fleet.selectVehicle('ioniq5police', true);
         const sirenOn = g.fleet.toggleSiren();
         g.tick(3, 1/60);
@@ -613,7 +613,7 @@ with sync_playwright() as p:
         const callsShot = g.renderer.info.render.calls;
         g.endShot();
 
-        // T21 Quaternius 모듈러 아바타 프리셋·부품·헤어·표정 교체 & GPU 무누수 검증
+        // T21 Quaternius 모듈러 아바타 프리셋,부품,헤어,표정 교체 & GPU 무누수 검증
         g.setSkinMode('avatar', true);
         await g.avatar.ensureReady();
         const avatarPresets = g.avatar.presets.length;
@@ -792,7 +792,7 @@ with sync_playwright() as p:
         const mobileQuestClickOk = !g.quests?.toggle?.(false);
         g.mobile.setEnabled(prevTouch, true);
 
-        // [SENTINEL-06] 지하철 50개역 지상 캐노피·폴대 차도/중앙버스차로 무침범 스냅 검증
+        // [SENTINEL-06] 지하철 50개역 지상 캐노피,폴대 차도/중앙버스차로 무침범 스냅 검증
         const ptSegD = (px, pz, ax, az, bx, bz) => {
           const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
           const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
@@ -825,7 +825,7 @@ with sync_playwright() as p:
           }
         }
 
-        // [SENTINEL-07] 960x540 HUD UI 겹침 0건 · 25구 -동 즉시 갱신 · 큰 지도 토글 검증
+        // [SENTINEL-07] 960x540 HUD UI 겹침 0건, 25구 -동 즉시 갱신, 큰 지도 토글 검증
         await g.shot(37.5665, 126.9780, 0);
         const whereCityHall = document.getElementById('where')?.textContent || '';
         g.endShot();
@@ -845,7 +845,7 @@ with sync_playwright() as p:
           const perfEl = document.getElementById('perf');
           const prevDisplay = [promptEl?.style.display, speedEl?.style.display, qHudEl?.style.display, perfEl?.style.display];
           const prevPromptTxt = promptEl?.textContent || '';
-          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선·2호선) — [G] 지하 승강장 투시 · [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
+          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선) — [G] 지하 승강장 투시, [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
           if (speedEl) speedEl.style.display = 'block';
           if (qHudEl) qHudEl.style.display = 'block';
           if (perfEl) perfEl.style.display = 'block';
@@ -881,7 +881,7 @@ with sync_playwright() as p:
         const memChunk1 = await chunkRoundTrip();
         const memChunk2 = await chunkRoundTrip();
 
-        // T16 서울 핵심 랜드마크 Top 15 · Draw Calls · 광화문 홍예문 보행 통과 검증
+        // T16 서울 핵심 랜드마크 Top 15, Draw Calls, 광화문 홍예문 보행 통과 검증
         const lmStatsCity = g.landmarks?.stats?.() || {};
         await g.shot(37.5105, 127.1005, 38, 12, 22, 75, 0);
         g.tick(2, 1/60);
@@ -1084,7 +1084,7 @@ try {
   assert.ok(report.callsLotte <= BUDGET.maxDrawCalls, `Lotte Tower draw calls ${report.callsLotte} exceeded budget ${BUDGET.maxDrawCalls}`);
   assert.ok(report.greenhouseCalls < BUDGET.maxDrawCalls, `Greenhouse draw calls ${report.greenhouseCalls} exceeded budget`);
   // [SENTINEL-08] 히어로 빌더는 근접한 랜드마크만 내려받는다 (방문한 곳의 청크만 로드, 전체 일괄 로드 금지)
-  // (Resource Timing 버퍼는 250건 상한이라 청크·텍스처에 밀려 누락되므로 매니저의 nearLoaded·nearFetched(A14 LRU 해제 후에도 유지) 상태로 판정)
+  // (Resource Timing 버퍼는 250건 상한이라 청크,텍스처에 밀려 누락되므로 매니저의 nearLoaded,nearFetched(A14 LRU 해제 후에도 유지) 상태로 판정)
   const heroLoaded = report.heroNearLoaded || [];
   assert.ok(heroLoaded.includes('lotte-tower'), `lotte-tower hero builder not loaded on approach: ${heroLoaded.join(', ')}`);
   assert.ok(heroLoaded.length < report.heroNearTotal, `All ${report.heroNearTotal} hero builders loaded — proximity lazy loading broken`);

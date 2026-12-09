@@ -1,4 +1,4 @@
-// R03 버스정류장 쉘터 배치 회귀 테스트 — 보도 안착 · 차도/건물 침범 0건 · 우측 보도 · 가로등 이격 · dispose
+// R03 버스정류장 쉘터 배치 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
 // 사용: node tests/bus-stops.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b8
   }
   return out;
 };
-// 차도 = c0~c5 (c6 보행자도로·c7 footway/sidewalk 은 보도 시설 공존 허용)
+// 차도 = c0~c5 (c6 보행자도로,c7 footway/sidewalk 은 보도 시설 공존 허용)
 const segsOf = roads => roads.filter(r => r.c <= 5).flatMap(r => r.pts.slice(1).map((b, i) => ({ w: r.w, ax: r.pts[i][0], az: r.pts[i][1], bx: b[0], bz: b[1] })));
 
 // 합성: 동서 간선(30m, 보도 4m) 중앙 교차로 컷 + 남북 이면도로
@@ -99,7 +99,7 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   assert.equal(released, 6, 'meshes, geometries and materials released exactly once');
 }
 
-// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로·건물 — 차도·건물 침범 0건
+// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로,건물 — 차도,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const graph = buildRoadGraph(manifest.mapRoads, manifest.places, manifest.zones);
@@ -156,5 +156,5 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
     placedAll.push(p);
   }
   assert.ok(placedAll.length >= Math.ceil(all.length * 0.6), `only ${placedAll.length}/${all.length} stops placed on sidewalks`);
-  console.log(`[PASS] R03 bus stops real chunks: ${placedAll.length}/${all.length} 정류장 쉘터 보도 안착, 차도·건물 침범 0건`);
+  console.log(`[PASS] R03 bus stops real chunks: ${placedAll.length}/${all.length} 정류장 쉘터 보도 안착, 차도,건물 침범 0건`);
 }

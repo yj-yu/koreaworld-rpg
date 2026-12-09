@@ -291,7 +291,7 @@ function buildVariant(arch, variant) {
       addBand(detail, 0.25, 0.03, 0.012, C.trimWarm);
       addAwning(detail, 0.23, 0.045, 0.48, 0.032, 1, id % 3 === 0 ? C.awningB : id % 3 === 1 ? C.awningA : C.awningC);
     } else {
-      // [ARCH-QA] 폭 8m 미만 협소 다세대(ID 6)는 경사 지붕 대신 평지붕 + 물탱크 — 6m 폭 위 박공·맨사드는 뾰족 지붕 단독주택처럼 보임
+      // [ARCH-QA] 폭 8m 미만 협소 다세대(ID 6)는 경사 지붕 대신 평지붕 + 물탱크 — 6m 폭 위 박공,맨사드는 뾰족 지붕 단독주택처럼 보임
       const narrow = arch.stats?.w?.p50 < 8;
       roofType = narrow ? 'flat-tank-villa' : id % 2 ? 'mansard-villa' : 'gable-villa';
       const tileCol = id % 3 === 0 ? C.tileRed : id % 3 === 1 ? C.tileSlate : C.tileBrown;

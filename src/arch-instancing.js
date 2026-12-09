@@ -1,9 +1,9 @@
 // [ARCH-3] 건물 아키타입 인스턴싱 (?arch=1 전용 지연 청크). ARCHETYPES.md ARCH-1c 계약:
-// public/data/arch-inst/{tx}_{tz}.bin(매직·버전·좌표·길이·청크 SHA-256 검증) → 인스턴스(12f: x,y,z,ux,uz,w,d,h,id,r,g,b) + 워커용 비트 마스크(설정 비트 = 렌더 메시만 생략).
-// [ARCH-3b/3c] 전 아키타입·변형을 멀티 드로우 메시 1개(DC 1, 그림자 패스 +1, 절두체 안 청크가 없으면 0)로 그림.
-// 3c: three BatchedMesh(부팅 vendor-three +4.4KB) 대신 렌더러의 isBatchedMesh 경로(batchingTexture·batchingIdTexture·batchingColorTexture + WEBGL_multi_draw)를 직접 채우는 경량 구현 — 청크 단위 절두체 컬링. 모델 public/models/arch/<id>.glb 와 ARCH-2c 변형 <id>_v<k>.glb
+// public/data/arch-inst/{tx}_{tz}.bin(매직,버전,좌표,길이,청크 SHA-256 검증) → 인스턴스(12f: x,y,z,ux,uz,w,d,h,id,r,g,b) + 워커용 비트 마스크(설정 비트 = 렌더 메시만 생략).
+// [ARCH-3b/3c] 전 아키타입,변형을 멀티 드로우 메시 1개(DC 1, 그림자 패스 +1, 절두체 안 청크가 없으면 0)로 그림.
+// 3c: three BatchedMesh(부팅 vendor-three +4.4KB) 대신 렌더러의 isBatchedMesh 경로(batchingTexture,batchingIdTexture,batchingColorTexture + WEBGL_multi_draw)를 직접 채우는 경량 구현 — 청크 단위 절두체 컬링. 모델 public/models/arch/<id>.glb 와 ARCH-2c 변형 <id>_v<k>.glb
 // (building-archetypes.json archetypes[].variants: 개수 또는 배열, 위치 해시로 선택). 변형→기본 GLB 모두 실패하면 워커의 원본 셸을 유지한다.
-// 창·층은 셰이더에서 월드 좌표로 타일링(칸 3.3m · 층고 = 아키타입 style.floorHeightM) → 비균등 스케일에도 창 비율 유지. 외벽색 = style.facadePaletteSrgb(건물 인덱스 해시).
+// 창,층은 셰이더에서 월드 좌표로 타일링(칸 3.3m, 층고 = 아키타입 style.floorHeightM) → 비균등 스케일에도 창 비율 유지. 외벽색 = style.facadePaletteSrgb(건물 인덱스 해시).
 import * as THREE from './three-ns.js';
 import { tex, planes, inSphere, fr } from './shell-pool.js'; // [ARCH-3d] 공유 헬퍼(부팅 streamer 청크)
 import { loadGlbGeometries } from './glb-lite.js';
@@ -31,7 +31,7 @@ const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255
 export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
   const models = new Map(), ranges = new Map(), sty = [], nvar = [], cb = [];
   let mat = null, mesh = null, sh = null, mver = 0, gver = -1, cap = 0, shown = 0, iS, iC, sp, mT, cT, idT;
-  const draw = cam => { // 카메라(주·그림자)별 가시 청크의 인스턴스만 드로우 목록에 — 0이면 렌더러가 DC를 내지 않음
+  const draw = cam => { // 카메라(주,그림자)별 가시 청크의 인스턴스만 드로우 목록에 — 0이면 렌더러가 DC를 내지 않음
     const P = planes(cam, mesh.matrixWorld), ids = idT.image.data;
     let k = 0;
     for (const c of cb) if (fr.intersectsBox(c.box)) for (let i = c.a; i < c.b; i++) { // 청크 박스 → 인스턴스 구 컬링
@@ -70,7 +70,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
     ranges.clear();
   }
   return {
-    // 청크 원본 버퍼(raw)를 워커로 넘기기 전에 호출. 파일 없음·검증 실패 → null(기존 메시)
+    // 청크 원본 버퍼(raw)를 워커로 넘기기 전에 호출. 파일 없음,검증 실패 → null(기존 메시)
     async prep(meta, raw) {
       const r = await fetch(assetUrl(`data/arch-inst/${meta.tx}_${meta.tz}.bin`)).catch(() => null);
       if (!r?.ok) return null;
@@ -109,7 +109,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       }
       if (!bis.length) return null;
       const inst = new Float32Array(values);
-      // 워커 veto(유리·채움 등 기존 메시 유지 건물) 인스턴스 제외
+      // 워커 veto(유리,채움 등 기존 메시 유지 건물) 인스턴스 제외
       return { mask, inst, drop: vt => { const s = new Set(vt), o = []; bis.forEach((bi, k) => s.has(bi) || o.push(...inst.subarray(k * 12, k * 12 + 12))); return new Float32Array(o); } };
     },
     flush(chunks) {
@@ -117,7 +117,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       for (const a of chunks.values()) N += a.length / 12;
       if (!N) { releaseBatch(); return; }
       if (!mat) {
-        mat = wall.clone(); // 공유 벽 재질 훅(R01·Push7 외벽 셰이딩) 그대로 상속, 정점부만 인스턴스용으로 보강
+        mat = wall.clone(); // 공유 벽 재질 훅(R01,Push7 외벽 셰이딩) 그대로 상속, 정점부만 인스턴스용으로 보강
         const ob = mat.onBeforeCompile;
         mat.onBeforeCompile = (s, r) => {
           ob?.call(mat, s, r);
@@ -130,7 +130,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
         };
         mat.customProgramCacheKey = () => 'arch3-batch-v6';
       }
-      if (gver !== mver) { // 모델 추가 시 전 아키타입·변형을 한 지오메트리로 재병합(시작 직후 수십 회 이내)
+      if (gver !== mver) { // 모델 추가 시 전 아키타입,변형을 한 지오메트리로 재병합(시작 직후 수십 회 이내)
         gver = mver; ranges.clear();
         let nv = 0;
         for (const [k, G] of models) if (G?.n) { ranges.set(k, [nv, G.n]); nv += G.n; }
@@ -180,7 +180,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       }
       shown = i; mT.needsUpdate = cT.needsUpdate = true; mesh.visible = i > 0;
     },
-    sync() { // TOD 창 발광·투명화·PBR 거칠기 동기화
+    sync() { // TOD 창 발광,투명화,PBR 거칠기 동기화
       if (!mat) return;
       mesh.castShadow = mesh.receiveShadow = shadows();
       mat.emissiveIntensity = wall.emissiveIntensity; mat.opacity = wall.opacity; mat.transparent = wall.transparent; mat.depthWrite = wall.depthWrite;

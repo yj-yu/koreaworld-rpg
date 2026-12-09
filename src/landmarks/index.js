@@ -1,4 +1,4 @@
-// T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
+// T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
 import { tex } from '../shell-pool.js'; // [ARCH-3e] 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
@@ -11,9 +11,9 @@ const LM = await fetch('data/landmarks-meta.json').then(r => {
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
 // 10m DEM 타일 사전 샘플링 기준 지반 고도 (m) — 근접 진입 시 실시간 heightAt()로 자동 정밀 동기화
-// [JS-DIET-3] 표(랜드마크별 HDEM 샘플값·근거)는 public/data/world-static.json `landmarkDemY` — districts.js LANDMARK_DEM_Y live binding
+// [JS-DIET-3] 표(랜드마크별 HDEM 샘플값,근거)는 public/data/world-static.json `landmarkDemY` — districts.js LANDMARK_DEM_Y live binding
 
-// 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 landmarks-meta.json에 명시)
+// 좌표,이름,높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 landmarks-meta.json에 명시)
 const hero = id => SEOUL_HERO_LANDMARKS.find(l => l.id === id);
 export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : { ...hero(m.id), ...m }));
 
@@ -28,7 +28,7 @@ export const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 const GLASS_TEX_N = 4;
 const glassPaneSeed = (r, c) => ((r * 31 + c * 17 + 9) * 1103515245) >>> 0;
 const glassPaneLit = seed => (seed % 100) < 58;
-// A10 수면: 소등(발광 0) 유리 패널 중앙 텍셀 고정 UV — UV 미분 0 → 밉 0·탄젠트 0(노멀맵 무효) → 매끈한 반사면 (추가 재질·Draw Call 0)
+// A10 수면: 소등(발광 0) 유리 패널 중앙 텍셀 고정 UV — UV 미분 0 → 밉 0,탄젠트 0(노멀맵 무효) → 매끈한 반사면 (추가 재질,Draw Call 0)
 export const WATER_UV = (() => {
   for (let r = 0; r < GLASS_TEX_N; r++) for (let c = 0; c < GLASS_TEX_N; c++) {
     if (!glassPaneLit(glassPaneSeed(r, c))) return [(c + 0.5) / GLASS_TEX_N, 1 - (r * 64 + 39) / 256];
@@ -155,7 +155,7 @@ class BucketGeo {
     this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, r, g, b, 0, 0, uMax, 0, uMax, vMax);
     this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, r, g, b, 0, 0, uMax, vMax, 0, vMax);
   }
-  // 정점별 법선·색 사각형 (곡면 셸 스무드 셰이딩용) — P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
+  // 정점별 법선,색 사각형 (곡면 셸 스무드 셰이딩용) — P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
   pushQuadSmooth(P, N, C, uMax = 0, vMax = 0) {
     const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2];
     const vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
@@ -295,7 +295,7 @@ export class LandmarkAssembler {
       if (i === segs - 1) g.pushQuad(...bo1, ...bi1, ...ti1, ...to1, ri, gi, bi, thick / UV_METRIC, h / UV_METRIC);
     }
   }
-  // 중공 타원/원형 그릇·캔틸레버 링 (잠실·상암 스타디움, 예술의전당)
+  // 중공 타원/원형 그릇,캔틸레버 링 (잠실,상암 스타디움, 예술의전당)
   ringShell(bucket, cx, y0, cz, rIn0, rOut0, rIn1, rOut1, h, segs, aspectZ, ry, hex) {
     const g = this.b[bucket];
     const y1 = y0 + h;
@@ -323,7 +323,7 @@ export class LandmarkAssembler {
       g.pushQuad(...bi1, ...bi0, ...bo0, ...bo1, rI, gI, bI, uS, uTh);
     }
   }
-  // 타원 돔 + 선택적 스탠딩심 리브·큐폴라 랜턴 (국회의사당, 구 서울역, 시청 도서관, 더현대 아트리움)
+  // 타원 돔 + 선택적 스탠딩심 리브,큐폴라 랜턴 (국회의사당, 구 서울역, 시청 도서관, 더현대 아트리움)
   dome(bucket, cx, y0, cz, rx, ryH, rz, segs, rings, hex, opts = null) {
     const g = this.b[bucket];
     const [rC, gC, bC] = this.rgb(hex, 1.0);
@@ -380,13 +380,13 @@ export class LandmarkAssembler {
       this.frustum('metal', cx, topY + lh * 1.15, cz, lr * 0.14, lr * 0.14, 0.06, 0.06, lh * 0.75, 6, 0, 0xc8d2dc);
     }
   }
-  // 한국 전통 곡선 팔작지붕 (현수선 처마 반전 + 단청 공포 3단 + 용마루·추녀마루 + 취두)
+  // 한국 전통 곡선 팔작지붕 (현수선 처마 반전 + 단청 공포 3단 + 용마루,추녀마루 + 취두)
   koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex) {
     const hw = w * 0.5, hd = d * 0.5;
     const cs = Math.cos(ry), sn = Math.sin(ry);
     const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
 
-    // 3단 단청 공포·서까래 띠 (녹청 평방 + 주홍 창방 + 금빛 공포 포인트)
+    // 3단 단청 공포,서까래 띠 (녹청 평방 + 주홍 창방 + 금빛 공포 포인트)
     this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20);
     this.box('heritage', cx, y0 - 0.52, cz, w * 0.84, 0.38, d * 0.80, ry, eaveHex);
     this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c);
@@ -413,7 +413,7 @@ export class LandmarkAssembler {
     };
 
     const uTile = w / (nx * 4.5), vTile = h / (ny * 3.0);
-    // 전면(+Z) · 후면(-Z) 곡면 기와 사면
+    // 전면(+Z), 후면(-Z) 곡면 기와 사면
     for (const sideZ of [1, -1]) {
       const [cr, cg, cb] = sideZ > 0 ? [rt, gt, bt] : [rs, gs, bs];
       for (let ix = 0; ix < nx; ix++) {
@@ -432,7 +432,7 @@ export class LandmarkAssembler {
       }
     }
 
-    // 좌(-1) · 우(+1) 합각 사면 및 박공 합각벽
+    // 좌(-1), 우(+1) 합각 사면 및 박공 합각벽
     for (const sideX of [-1, 1]) {
       for (let iy = 0; iy < ny; iy++) {
         const t0 = iy / ny, t1 = (iy + 1) / ny;
@@ -469,7 +469,7 @@ export class LandmarkAssembler {
       }
     }
   }
-  // 3D 구조 트러스·케이블·다이아그리드 빔
+  // 3D 구조 트러스,케이블,다이아그리드 빔
   beam(bucket, x0, y0, z0, x1, y1, z1, thick, hex) {
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     const len = Math.hypot(dx, dy, dz);
@@ -497,7 +497,7 @@ export class LandmarkAssembler {
     g.pushQuad(...a2, ...a3, ...b3, ...b2, r * 0.85, gr * 0.85, bl * 0.85, uB, vB);
     g.pushQuad(...a3, ...a0, ...b0, ...b3, r * 0.95, gr * 0.95, bl * 0.95, uB, vB);
   }
-  // 파라메트릭 곡면 셸 (DDP · 서울시청 웨이브 · COEX 웨이브 · KTX 역 지붕)
+  // 파라메트릭 곡면 셸 (DDP, 서울시청 웨이브, COEX 웨이브, KTX 역 지붕)
   curvedShell(bucket, cx, y0, cz, lenX, lenZ, thick, segX, segZ, ry, hFn, hex, thickFn = null, panelled = false) {
     const g = this.b[bucket];
     const cs = Math.cos(ry), sn = Math.sin(ry);
@@ -625,7 +625,7 @@ export class LandmarkAssembler {
       this.box('stone', cx + ocx * cs, y0, cz - ocx * sn, pw, h, d, ry, stoneHex);
     }
   }
-  // ── OSM 실측 다각형 외곽 프리미티브 (A03 고척스카이돔 등 · 중심 기준 별모양 다각형) ──
+  // ── OSM 실측 다각형 외곽 프리미티브 (A03 고척스카이돔 등, 중심 기준 별모양 다각형) ──
   // 외곽 [[x,z],...]을 음의 부호 면적(= pushQuad 외향 법선) 순서로 정렬하고 k배 등방 스케일
   static orientPoly(P, k = 1) {
     let s = 0;
@@ -656,7 +656,7 @@ export class LandmarkAssembler {
       }
     }
   }
-  // 다각형 기반 비대칭 셸 돔: 처마 외곽 P → 편심 정점(ax, az)으로 수렴, y = y0 + H·(1 − s^expo)
+  // 다각형 기반 비대칭 셸 돔: 처마 외곽 P → 편심 정점(ax, az)으로 수렴, y = y0 + H,(1 − s^expo)
   domeRing(P, ax, az, s, y0, H, expo = 2.2) {
     const y = y0 + H * (1 - Math.pow(s, expo));
     return P.map(([x, z]) => [ax + (x - ax) * s, y, az + (z - az) * s]);
@@ -707,7 +707,7 @@ export class LandmarkAssembler {
   }
 }
 
-// [JS-DIET-7/8] 히어로 스펙 테이블은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼·값 동일)
+// [JS-DIET-7/8] 히어로 스펙 테이블은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼,값 동일)
 export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
@@ -760,7 +760,7 @@ export function pointInLocalPoly(x, z, P) {
   return inside;
 }
 
-// 수면 테 화강석 호안 & 사전 삼각분할 수평면 (A09 석조전 · A10 서울숲 공용)
+// 수면 테 화강석 호안 & 사전 삼각분할 수평면 (A09 석조전, A10 서울숲 공용)
 export function poolRim(A, P, bot, top, w, hexIn = 0x8f8a80, hexTop = 0xcfc9bd, hexOut = 0xb4aea2, eps = 0.05) {
   const g = A.b.stone, [ir, ig, ib] = A.rgb(hexIn, 1.0), [tr, tg, tb] = A.rgb(hexTop, 1.0), [or, og, ob] = A.rgb(hexOut, 1.0);
   for (let i = 0; i < P.length; i++) {
@@ -784,8 +784,8 @@ export function flatPoly(A, bucket, P, tri, y, hex, uv = null) {
   }
 }
 
-// ── A09 덕수궁 대한문 · 석조전 (중구 정동) ───────────────────────────────────
-// 공용: 로컬 프레임(ry) 박스 · 직선 계단(z0에서 dir 방향으로 하강, 단마다 지반 스커트)
+// ── A09 덕수궁 대한문, 석조전 (중구 정동) ───────────────────────────────────
+// 공용: 로컬 프레임(ry) 박스, 직선 계단(z0에서 dir 방향으로 하강, 단마다 지반 스커트)
 export function localFrame(A, ry) {
   const cs = Math.cos(ry), sn = Math.sin(ry);
   const P = (lx, lz) => [lx * cs + lz * sn, -lx * sn + lz * cs];
@@ -923,7 +923,7 @@ function makeRectFootprint(cx, cz, hw, hd, top) {
   return { pts, x0: cx - hw, z0: cz - hd, x1: cx + hw, z1: cz + hd, top, _landmark: true };
 }
 
-// 로컬 직사각형(lx0..lx1, lz0..lz1)을 ry 회전 후 세계 AABB 충돌 박스로 변환 (ry = k·π/2이면 정확)
+// 로컬 직사각형(lx0..lx1, lz0..lz1)을 ry 회전 후 세계 AABB 충돌 박스로 변환 (ry = k,π/2이면 정확)
 function rotRectFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
   const cs = Math.cos(ry), sn = Math.sin(ry);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -963,7 +963,7 @@ function localPolyFootprint(x, z, local, ry, top) {
   return { pts, x0, x1, z0, z1, top, _landmark: true };
 }
 
-// A01 숭례문·흥인지문: 홍예문 통로(-passW/2..+passW/2)를 비우고 좌우 육축·성곽 날개·옹성 호만 충돌 처리
+// A01 숭례문,흥인지문: 홍예문 통로(-passW/2..+passW/2)를 비우고 좌우 육축,성곽 날개,옹성 호만 충돌 처리
 function buildHanyangGateFootprints(x, z, gy, o) {
   const ry = o.ry, hw = o.baseW * 0.5, hd = o.baseD * 0.5, hp = o.passW * 0.5;
   const top = gy + o.baseTop;
@@ -1044,7 +1044,7 @@ function buildLandmarkFootprints(lm, gy) {
     ];
   }
   if (id === 'national-museum') {
-    // A15: 중앙 열린마당(lx=-64..+4) 통경축을 완전 개방해 보행 통과 허용 · 동관/서관 본체 및 청자정 기단만 충돌 처리
+    // A15: 중앙 열린마당(lx=-64..+4) 통경축을 완전 개방해 보행 통과 허용, 동관/서관 본체 및 청자정 기단만 충돌 처리
     const o = NMK_SPEC, p = o.pav;
     return [
       rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
@@ -1058,7 +1058,7 @@ function buildLandmarkFootprints(lm, gy) {
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
   }
   if (id === 'war-memorial') {
-    // A16: 평화의 광장을 완전 보행 개방하고 본관·북측 별관·좌우 회랑 날개·6·25 조형탑 기단만 충돌 처리
+    // A16: 평화의 광장을 완전 보행 개방하고 본관,북측 별관,좌우 회랑 날개,6.25 조형탑 기단만 충돌 처리
     const o = WAR_MEMORIAL_SPEC;
     return [
       rotPolyFootprint(x, z, -76, 76, -90, 2, o.ry, gy + h),
@@ -1069,7 +1069,7 @@ function buildLandmarkFootprints(lm, gy) {
     ];
   }
   if (id === 'changdeokgung-donhwamun') {
-    // A17-1: 돈화문 중앙 3칸 통로(lx=-6.4..+6.4) 보행 통과 개방 · 좌우 외곽 기단 및 내부 원기둥만 분할 충돌
+    // A17-1: 돈화문 중앙 3칸 통로(lx=-6.4..+6.4) 보행 통과 개방, 좌우 외곽 기단 및 내부 원기둥만 분할 충돌
     const o = DONHWAMUN_SPEC;
     const out = [
       rotPolyFootprint(x, z, -12.8, -6.4, -6.2, 6.2, o.ry, gy + h),
@@ -1079,12 +1079,12 @@ function buildLandmarkFootprints(lm, gy) {
     return out;
   }
   if (id === 'changdeokgung') {
-    // A17-2: 인정전 2단 월대 회전 폴리곤 충돌 (남측 조정·품계석 어도는 보행 개방)
+    // A17-2: 인정전 2단 월대 회전 폴리곤 충돌 (남측 조정,품계석 어도는 보행 개방)
     const o = INJEONGJEON_SPEC;
     return [rotPolyFootprint(x, z, -17.0, 17.0, -14.0, 14.0, o.ry, gy + h)];
   }
   if (id === 'kspo-dome') {
-    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌 — 외곽 진입 계단·올림픽공원 광장은 보행 개방
+    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌 — 외곽 진입 계단,올림픽공원 광장은 보행 개방
     const o = KSPO_DOME_SPEC, r = o.drumR + 0.5, pts = new Float32Array(o.segs * 2);
     for (let i = 0; i < o.segs; i++) {
       const a = (i / o.segs) * Math.PI * 2;
@@ -1094,7 +1094,7 @@ function buildLandmarkFootprints(lm, gy) {
     return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.topY, _landmark: true }];
   }
   if (id === 'nodeul-island') {
-    // A22: 중앙 통경광장·남측 노들마당·북측 한강 보드워크 완전 개방 — 동측 라이브하우스·서측 노들서가 본체만 충돌 처리
+    // A22: 중앙 통경광장,남측 노들마당,북측 한강 보드워크 완전 개방 — 동측 라이브하우스,서측 노들서가 본체만 충돌 처리
     const o = NODEUL_SPEC;
     return [
       rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
@@ -1113,7 +1113,7 @@ function buildLandmarkFootprints(lm, gy) {
     return [0, 1, 2].map(k => rotPolyFootprint(x, z, 0, 38, -8.8, 8.8, -(o.a0 + (k * Math.PI * 2) / 3), gy + h));
   }
   if (id === 'seongsu-towers') {
-    // A23: 갤러리아포레·아크로 주거·디타워·아트센터 본체만 충돌 처리 (서울숲2길 차도 및 중앙 아크로 광장은 보행 개방)
+    // A23: 갤러리아포레,아크로 주거,디타워,아트센터 본체만 충돌 처리 (서울숲2길 차도 및 중앙 아크로 광장은 보행 개방)
     const o = SEONGSU_TOWERS_SPEC, a = o.art, cs = Math.cos(o.ry), sn = Math.sin(o.ry);
     const ax = x + a.lx * cs + a.lz * sn, az = z - a.lx * sn + a.lz * cs;
     return [
@@ -1124,7 +1124,7 @@ function buildLandmarkFootprints(lm, gy) {
     ];
   }
   if (id === 'eunpyeong-hanok') {
-    // A24: 진관사 일주문 중앙 통로(lx = cx-2.0..cx+2.0) 보행 통과 개방 · 좌우 기둥/담장 + 한옥 미술관 본관 + 동측 별채만 분할 충돌
+    // A24: 진관사 일주문 중앙 통로(lx = cx-2.0..cx+2.0) 보행 통과 개방, 좌우 기둥/담장 + 한옥 미술관 본관 + 동측 별채만 분할 충돌
     const o = EUNPYEONG_HANOK_SPEC, cx = o.cx;
     return [
       rotPolyFootprint(x, z, cx - 8.0, cx + 8.0, o.mz - 5.5, o.mz + 5.5, o.ry, gy + h),
@@ -1134,7 +1134,7 @@ function buildLandmarkFootprints(lm, gy) {
     ];
   }
   if (id === 'daehanmun') {
-    // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
+    // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단,계단은 보행)
     const o = DAEHANMUN_SPEC, out = [];
     for (const lx of o.colX) for (const lz of o.colZ) out.push(rotPolyFootprint(x, z, lx - 0.38, lx + 0.38, lz - 0.38, lz + 0.38, o.ry, gy + o.D + o.colH));
     return out;
@@ -1144,12 +1144,12 @@ function buildLandmarkFootprints(lm, gy) {
     return [r(o.nave, 23), r(o.tran, 23), r(o.choir, 23), r(o.tower, 47)];
   }
   if (id === 'seokjojeon') {
-    // A09: 석조전 본체(베란다 열주선 포함)·측면/정면 포티코·서관(OSM 기반 41점 다각형)·서단 통로 (정면 계단·분수 정원은 보행)
+    // A09: 석조전 본체(베란다 열주선 포함),측면/정면 포티코,서관(OSM 기반 41점 다각형),서단 통로 (정면 계단,분수 정원은 보행)
     const o = SEOKJOJEON_SPEC, t = gy + 17.5, r = ([x0, x1, z0, z1], top) => rotPolyFootprint(x, z, x0, x1, z0, z1, o.ry, top);
     return [r(o.ver, t), r(o.porS, t), r(o.porW, t), r(o.porE, t), r(o.corr, gy + 4.5), localPolyFootprint(x, z, o.mus, o.ry, gy + o.musTop)];
   }
   if (id === 'cgp-gate') {
-    // A10: 중앙 아치 통로(받침대 사이 ±10.6m)를 비우고 아치 받침대·매표 키오스크·양단 화단만 회전 폴리곤 충돌 처리
+    // A10: 중앙 아치 통로(받침대 사이 ±10.6m)를 비우고 아치 받침대,매표 키오스크,양단 화단만 회전 폴리곤 충돌 처리
     const o = CGP_GATE_SPEC, pd = o.pedestal, kk = o.kiosk, pl = o.planter, out = [];
     for (const s of [-1, 1]) {
       const fx = s * o.footX, kx = s * kk.x;
@@ -1160,7 +1160,7 @@ function buildLandmarkFootprints(lm, gy) {
     return out;
   }
   if (id === 'dream-forest-tower') {
-    // A06: 사선 코어 기단부 로비 · 경사 엘리베이터 하부 승강장 · 교각 3기만 충돌 (기단 광장 0.3m 단차는 보행)
+    // A06: 사선 코어 기단부 로비, 경사 엘리베이터 하부 승강장, 교각 3기만 충돌 (기단 광장 0.3m 단차는 보행)
     const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, lb = o.lobby;
     const out = [
       makeRectFootprint(x, z, co.w * 0.5 + 0.8, co.d * 0.5, gy + co.y1),
@@ -1169,10 +1169,10 @@ function buildLandmarkFootprints(lm, gy) {
     for (const pz of o.piers) out.push(makeRectFootprint(x + el.x, z + pz, 0.45, 0.45, gy + dreamForestElevatorY(el, pz) - 1.1));
     return out;
   }
-  // A10: 서울숲 보행교·호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
+  // A10: 서울숲 보행교,호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
   if (id === 'seoul-forest') return [];
   if (id === 'botanic-greenhouse') {
-    // A05: 원형 기단(R0 + 1.4m) 48각 폴리곤 충돌 — 외곽 광장·호수원 보행로는 그대로 개방
+    // A05: 원형 기단(R0 + 1.4m) 48각 폴리곤 충돌 — 외곽 광장,호수원 보행로는 그대로 개방
     const o = BOTANIC_SPEC, r = o.R0 + 1.4, pts = new Float32Array(o.segs * 2);
     for (let i = 0; i < o.segs; i++) {
       const a = (i / o.segs) * Math.PI * 2;
@@ -1227,7 +1227,7 @@ export function createLandmarkManager({
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   const allMats = [...Object.values(mats), farMat];
 
-  // Poly Haven CC0 PBR 노멀/거칠기 아틀라스 공유 바인딩 (추가 VRAM 0 · 추가 Draw Call 0 · 무누수 분리)
+  // Poly Haven CC0 PBR 노멀/거칠기 아틀라스 공유 바인딩 (추가 VRAM 0, 추가 Draw Call 0, 무누수 분리)
   const borrowedBindings = new Set();
   const bindSharedPbr = (mat, slot, tex) => {
     if (!tex) return;
@@ -1290,7 +1290,7 @@ export function createLandmarkManager({
     const demY = LANDMARK_DEM_Y[meta.id] ?? 24;
     const yOff = meta.yOff || 0;
 
-    // Near 메시는 근접 시 loadNear()가 채운다 (그룹·좌표·충돌 풋프린트는 즉시 확정)
+    // Near 메시는 근접 시 loadNear()가 채운다 (그룹,좌표,충돌 풋프린트는 즉시 확정)
     const nearGroup = new THREE.Group();
     nearGroup.name = `lm-near-${meta.id}`;
     nearGroup.position.set(x, demY + yOff, z);
@@ -1301,7 +1301,7 @@ export function createLandmarkManager({
     if (farMesh) {
       farMesh.name = `lm-far-${meta.id}`;
       farMesh.position.set(x, demY + yOff, z);
-      farMesh.visible = false; // [ARCH-3e] 장면 밖 상태 프록시(visible·position) — 그리기는 아래 farBatch
+      farMesh.visible = false; // [ARCH-3e] 장면 밖 상태 프록시(visible*position) — 그리기는 아래 farBatch
     }
 
     const entry = {
@@ -1334,8 +1334,8 @@ export function createLandmarkManager({
     coll.addExtra(footprints);
   }
 
-  // [ARCH-3e] 원거리 실루엣(전부 farMat·비인덱스·같은 속성)을 멀티 드로우 메시 1개로: DC 17~21 → 1(보이는 실루엣 0이면 0).
-  // 렌더러 isBatchedMesh 경로 — 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리·절두체 규칙 그대로).
+  // [ARCH-3e] 원거리 실루엣(전부 farMat,비인덱스,같은 속성)을 멀티 드로우 메시 1개로: DC 17~21 → 1(보이는 실루엣 0이면 0).
+  // 렌더러 isBatchedMesh 경로 — 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리,절두체 규칙 그대로).
   const fars = entries.filter(e => e.farMesh);
   let farBatch = null;
   if (fars.length) {
@@ -1370,7 +1370,7 @@ export function createLandmarkManager({
     zeroHitch.prewarmShaders(allMats, [glassTex.map, glassTex.emissiveMap], allMats);
   }
 
-  // [SENTINEL-08] 히어로 빌더 지연 로드: 청크 도착 → 기존과 동일한 조립·머티리얼·그림자 규칙으로 nearGroup을 채운다.
+  // [SENTINEL-08] 히어로 빌더 지연 로드: 청크 도착 → 기존과 동일한 조립,머티리얼,그림자 규칙으로 nearGroup을 채운다.
   let disposed = false;
   const NEAR_PREFETCH = 700; // Near 반경 진입 전 미리 받아 팝인 없이 전환
   // [A14] LRU 메모리 해제: 프리페치 반경 + 히스테리시스 밖으로 벗어난 히어로 Near 지오메트리는 VRAM/힙에서 회수한다.
@@ -1457,7 +1457,7 @@ export function createLandmarkManager({
     }
     return e.nearPromise;
   }
-  // 촬영·텔레포트용: pos 기준 프리페치 반경 안 히어로 메시가 모두 준비될 때까지 대기
+  // 촬영,텔레포트용: pos 기준 프리페치 반경 안 히어로 메시가 모두 준비될 때까지 대기
   function ensureNear(pos) {
     if (disposed || !pos) return Promise.resolve([]);
     const jobs = [];

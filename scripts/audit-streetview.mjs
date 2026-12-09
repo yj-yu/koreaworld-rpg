@@ -21,7 +21,7 @@ export const VIEWPOINTS = [
   {
     id: 'gwanghwamun',
     district: '종로구',
-    name: '광화문·경복궁',
+    name: '광화문,경복궁',
     lat: 37.57505,
     lon: 126.97690,
     bearing: 0,
@@ -45,7 +45,7 @@ export const VIEWPOINTS = [
   {
     id: 'city-hall',
     district: '중구',
-    name: '서울시청·서울도서관',
+    name: '서울시청,서울도서관',
     lat: 37.56547,
     lon: 126.97790,
     bearing: 0,
@@ -69,7 +69,7 @@ export const VIEWPOINTS = [
   {
     id: 'coex',
     district: '강남구',
-    name: '코엑스·트레이드타워',
+    name: '코엑스,트레이드타워',
     lat: 37.51180,
     lon: 127.06210,
     bearing: 231,
@@ -94,7 +94,7 @@ export const VIEWPOINTS = [
   {
     id: 'seoul-station',
     district: '용산구',
-    name: '서울역·문화역284',
+    name: '서울역,문화역284',
     lat: 37.55530,
     lon: 126.97210,
     bearing: 270,
@@ -113,7 +113,7 @@ export const VIEWPOINTS = [
   {
     id: 'teheran-ro',
     district: '강남구',
-    name: '테헤란로 (역삼·선릉)',
+    name: '테헤란로 (역삼,선릉)',
     lat: 37.5015,
     lon: 127.0396,
     bearing: 68,
@@ -137,7 +137,7 @@ export const VIEWPOINTS = [
   {
     id: 'teheran-ro-skyline',
     district: '강남구',
-    name: '테헤란로 스카이라인·옥상 조망',
+    name: '테헤란로 스카이라인,옥상 조망',
     lat: 37.5015,
     lon: 127.0396,
     bearing: 68,
@@ -149,7 +149,7 @@ export const VIEWPOINTS = [
   {
     id: 'roundabout',
     district: '광진구',
-    name: '구의·아차산 회전교차로',
+    name: '구의,아차산 회전교차로',
     lat: 37.54725,
     lon: 127.09755,
     bearing: 90,
@@ -158,7 +158,7 @@ export const VIEWPOINTS = [
     fov: 50,
     snap: 0,
   },
-  // T20 9차: 서남·서북·동북·동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
+  // T20 9차: 서남,서북,동북,동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
   ...[
     ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
     ['botanic-park', '강서구', '서울식물원', 37.56950, 126.83500, 0, 2.2, 6, 62, 0],
@@ -169,18 +169,18 @@ export const VIEWPOINTS = [
     ['botanic-greenhouse-roof', '강서구', '서울식물원 온실 오목 지붕(식물문화센터 북측 상공)', 37.57035, 126.83575, 210, 75, -32, 62, 0],
     ['peace-gate', '송파구', '올림픽공원 세계평화의문(평화의광장 동측)', 37.51844, 127.11583, 250, 2.2, 10, 62, 0],
     ['dream-forest-tower', '강북구', '북서울꿈의숲 전망대(동측 잔디 진입로)', 37.62050, 127.03990, 250, 2.2, 14, 62, 0],
-    ['dream-forest-tower-air', '강북구', '북서울꿈의숲 전망대 캔틸레버·경사 엘리베이터(북서 상공)', 37.62120, 127.03720, 140, 55, -14, 62, 0],
+    ['dream-forest-tower-air', '강북구', '북서울꿈의숲 전망대 캔틸레버,경사 엘리베이터(북서 상공)', 37.62120, 127.03720, 140, 55, -14, 62, 0],
     ['peace-gate-flame', '송파구', '세계평화의문 성화대(서측 진입축)', 37.51815, 127.11482, 70, 2.2, 8, 62, 0],
     ['gasan-digital', '금천구', '가산디지털단지역', 37.48150, 126.88270, 180, 2.2, 8, 62, 15],
     ['geumcheon-office', '금천구', '금천구청역', 37.45570, 126.89440, 0, 2.2, 6, 62, 15],
-    ['omokgyo', '양천구', '오목교역·목동', 37.52430, 126.87500, 0, 2.2, 10, 62, 15],
+    ['omokgyo', '양천구', '오목교역,목동', 37.52430, 126.87500, 0, 2.2, 10, 62, 15],
     ['mokdong-stadium', '양천구', '목동운동장', 37.52900, 126.88140, 0, 2.2, 8, 62, 15],
     ['yeonsinnae', '은평구', '연신내역', 37.61900, 126.92100, 0, 2.2, 6, 62, 15],
-    ['eunpyeong-hanok', '은평구', '은평한옥마을·북한산', 37.64250, 126.93300, 0, 2.5, 10, 65, 0],
+    ['eunpyeong-hanok', '은평구', '은평한옥마을,북한산', 37.64250, 126.93300, 0, 2.5, 10, 65, 0],
     ['suyu', '강북구', '수유역', 37.63800, 127.02570, 0, 2.2, 6, 62, 15],
     ['dream-forest', '강북구', '북서울꿈의숲', 37.62060, 127.04080, 0, 2.2, 6, 62, 0],
     ['changdong', '도봉구', '창동역', 37.65310, 127.04770, 0, 2.2, 6, 62, 15],
-    ['dobongsan', '도봉구', '도봉산역·도봉산', 37.68950, 127.04580, 315, 2.5, 12, 65, 15],
+    ['dobongsan', '도봉구', '도봉산역,도봉산', 37.68950, 127.04580, 315, 2.5, 12, 65, 15],
     ['cheonho', '강동구', '천호역', 37.53860, 127.12360, 0, 2.2, 6, 62, 15],
     ['amsa-site', '강동구', '암사동 선사유적지', 37.56080, 127.13020, 0, 2.2, 6, 62, 0],
   ].map(([id, district, name, lat, lon, bearing, eyeH, pitch, fov, snap]) =>
@@ -188,7 +188,7 @@ export const VIEWPOINTS = [
   {
     id: 'gangseo-botanic',
     district: '강서구',
-    name: '서울식물원·마곡나루',
+    name: '서울식물원,마곡나루',
     lat: 37.56950,
     lon: 126.83500,
     bearing: 180,
@@ -200,7 +200,7 @@ export const VIEWPOINTS = [
   {
     id: 'guro-gdigital',
     district: '구로구',
-    name: '구로디지털단지·도림천',
+    name: '구로디지털단지,도림천',
     lat: 37.48530,
     lon: 126.90160,
     bearing: 315,
@@ -212,7 +212,7 @@ export const VIEWPOINTS = [
   {
     id: 'geumcheon-anyang',
     district: '금천구',
-    name: '안양천·가산디지털단지',
+    name: '안양천,가산디지털단지',
     lat: 37.47950,
     lon: 126.87500,
     bearing: 0,
@@ -236,7 +236,7 @@ export const VIEWPOINTS = [
   {
     id: 'eunpyeong-hanok-east',
     district: '은평구',
-    name: '은평한옥마을·북한산',
+    name: '은평한옥마을,북한산',
     lat: 37.64120,
     lon: 126.93830,
     bearing: 90,
@@ -272,7 +272,7 @@ export const VIEWPOINTS = [
   {
     id: 'gangdong-river',
     district: '강동구',
-    name: '천호대교·광진교 한강',
+    name: '천호대교,광진교 한강',
     lat: 37.54250,
     lon: 127.11450,
     bearing: 320,

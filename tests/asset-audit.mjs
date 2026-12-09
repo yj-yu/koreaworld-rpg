@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// [A14] 전체 신규 3D 에셋·히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
+// [A14] 전체 신규 3D 에셋,히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
 //
 // 사용: npm run build && node tests/asset-audit.mjs [--out=<dir>] [--only=lotte-tower,ddp] [--no-shots]
 //
-// 검사 항목 (히어로 랜드마크 전체 · SEOUL_TOP15_META 순회)
-//   1) 시각 회귀: 랜드마크마다 자동 항공 사선 시점으로 __game.shot() → TOD 0/1/2(주간·노을·야간) 렌더
-//      - Near 그룹 로드·가시, Draw Calls < 220, 빈 화면(휘도 표준편차) 금지, 콘솔/페이지 오류 0
+// 검사 항목 (히어로 랜드마크 전체, SEOUL_TOP15_META 순회)
+//   1) 시각 회귀: 랜드마크마다 자동 항공 사선 시점으로 __game.shot() → TOD 0/1/2(주간,노을,야간) 렌더
+//      - Near 그룹 로드,가시, Draw Calls < 220, 빈 화면(휘도 표준편차) 금지, 콘솔/페이지 오류 0
 //      - 야간 평균 휘도 < 주간, glow 버킷 야간 발광 > 주간 (TOD 연동)
 //      - 스크린샷은 저장소 밖(기본 OS 임시 폴더)에만 저장
 //   2) 공유 재질: 히어로 메시는 7-PBR 버킷(+heritage 파생 2종)만 사용, 랜드마크당 메시 ≤ 7
 //   3) 지반 밀착: demSynced 후 nearGroup.y ≈ heightAt(x,z) (수상 세빛섬 제외), 지오메트리 최저점 ≤ 지반+0.3m
 //   4) 누수 감사: 방문한 모든 히어로 지오메트리에 dispose 리스너 부착 → 원격 지점으로 이동 시 LRU 해제로
-//      두 순회의 프리페치까지 전부 dispose · nearResident 0 · 재방문 시 재조립 정상
-//   5) 최종 해제: landmarks.dispose() 시 공유 재질 전부 dispose + 루트 분리, 가로등·버스정류장 소품 dispose 후 메모리 비증가
+//      두 순회의 프리페치까지 전부 dispose, nearResident 0, 재방문 시 재조립 정상
+//   5) 최종 해제: landmarks.dispose() 시 공유 재질 전부 dispose + 루트 분리, 가로등,버스정류장 소품 dispose 후 메모리 비증가
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -194,7 +194,7 @@ LEAK = """async (ids) => {
   const st2 = lm.stats();
   const undisposed2 = tracked.filter(r => !r.disposed).map(r => r.id);
 
-  // 최종 dispose 감사: 소품(가로등·버스정류장) → 랜드마크 매니저
+  // 최종 dispose 감사: 소품(가로등,버스정류장) → 랜드마크 매니저
   const props = [];
   for (const key of ['streetlights', 'busStops']) {
     const p = g[key];
@@ -335,7 +335,7 @@ for (const r of report.rows) {
   }
   // 최고점의 Y 범위를 검사한다. 구와 전체 모델의 교차 여부는 이 검사로 판정하지 않는다.
   check(r.maxY <= r.h * 0.5 + r.boundR, `${r.id}: geometry maxY ${r.maxY} exceeds vertical culling bound (h ${r.h}, boundR ${r.boundR})`);
-  // 등록 높이(h) 대비 초과는 실측 근거 없이 데이터를 바꾸지 않고 경고로만 보고 (첨탑·기단 포함 여부 차이)
+  // 등록 높이(h) 대비 초과는 실측 근거 없이 데이터를 바꾸지 않고 경고로만 보고 (첨탑,기단 포함 여부 차이)
   if (r.maxY > r.h * 1.05 + 1) warns.push(`${r.id}: model top ${r.maxY} m > registered h ${r.h} m (registry height unverified)`);
   for (const x of t) {
     check(x.visible, `${r.id} ${TOD[x.tod]}: hero not visible in shot`);
@@ -352,8 +352,8 @@ const L = report.leak;
 console.log('\n[A14] dispose() leak audit');
 console.log(`  remote gap beyond evict radius: ${L.minGap} m`);
 console.log(`  tracked hero geometries: ${L.firstTourCount} → ${L.trackedTotal}, undisposed after LRU eviction: ${L.undisposed1.length} / ${L.undisposed2.length}`);
-console.log(`  stats after tour 1: resident=${L.st1.nearResident} evictions=${L.st1.evictions} · after tour 2: resident=${L.st2.nearResident} evictions=${L.st2.evictions}`);
-console.log(`  renderer memory @remote: tour1 geo=${L.mem1.geometries} tex=${L.mem1.textures} · tour2 geo=${L.mem2.geometries} tex=${L.mem2.textures}`);
+console.log(`  stats after tour 1: resident=${L.st1.nearResident} evictions=${L.st1.evictions}, after tour 2: resident=${L.st2.nearResident} evictions=${L.st2.evictions}`);
+console.log(`  renderer memory @remote: tour1 geo=${L.mem1.geometries} tex=${L.mem1.textures}, tour2 geo=${L.mem2.geometries} tex=${L.mem2.textures}`);
 for (const p of L.props) {
   console.log(`  ${p.key}: ${p.present ? `geo ${p.before.geometries}→${p.after.geometries}, tex ${p.before.textures}→${p.after.textures}` : 'not present'}`);
 }

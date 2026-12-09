@@ -1,9 +1,9 @@
-// Push 7..12 (R04/R05/R06): 서울 옥상·입면·도로·보도·따릉이·공원·문주·빌라현관 통합 인스턴서
+// Push 7..12 (R04/R05/R06): 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
-const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
+const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b*A39 atan2 추가] Math 별칭(같은 내장 함수,상수 — 출력 동일, gzip 절감)
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
@@ -43,7 +43,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   };
 
   const meshes = [];
-  const obstacles = [], bk = [], ix = new Set(); // [BLDG-A50] bk: 빌드 단계 배치 행 · [BLDG-A51] ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
+  const obstacles = [], bk = [], ix = new Set(); // [BLDG-A50] bk: 빌드 단계 배치 행, [BLDG-A51] ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
   let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
@@ -79,9 +79,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (!g) return;
         if (disposed) return g.dispose();
         // [BLDG-C81c] 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m — 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
-        //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면·캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배) — 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
+        //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면,캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배) — 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
         if (i == 17) for (let a = g.attributes.position.array, v = 0; v < a.length; v += 3) if (Mabs(Mabs(a[v]) - 1.28) < .03 && a[v + 1] > 2.47 && a[v + 2] > .4) a[v + 1] = 1.25 + a[v + 1] / 2;
-        const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // [BLDG-C83] 빌라 현관(17)만 상한 400 — C82·C83로 편의점·차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원·성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
+        const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // [BLDG-C83] 빌라 현관(17)만 상한 400 — C82*C83로 편의점,차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원,성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
         im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
         scene.add(meshes[i] = im);
       }, () => {})),
@@ -122,7 +122,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     obstacles.length = 0;
     meshes.forEach(m => m && (m.count = 0));
     const seen = new Set(), sh = new Set(), fp = [], inR = (x, z) => coll.roofAt(x, z, 1e9) > -1e8;
-    // [BLDG-C82] 워커 1층 상가 띠 면(mats.shop 메시, 정점 4개 = 한 면, 앞 두 정점 = 변 양끝)의 변 중점 키(0.2m 격자, x·1e6 + z — |z·5| < 5e5라 겹침 없음)
+    // [BLDG-C82] 워커 1층 상가 띠 면(mats.shop 메시, 정점 4개 = 한 면, 앞 두 정점 = 변 양끝)의 변 중점 키(0.2m 격자, x*1e6 + z — |z*5| < 5e5라 겹침 없음)
     streamer.root?.traverse(c => c.material == streamer.mats.shop && !c.isBatchedMesh && c.geometry.attributes.position.array.forEach((x, v, P) => v % 12 || sh.add(Mround((x + P[v + 3]) * 2.5) * 1e6 + Mround((P[v + 2] + P[v + 5]) * 2.5))));
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
     const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
@@ -146,7 +146,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       return hi - lo <= lim ? (useHi ? hi : lo) : null;
     };
 
-    // [BLDG-C103] 따릉이 대여소(13)·공원(14·15)·한강공원(28~30) 배치는 빌드 단계로(scripts/bake-bike-parks.mjs → chunks/bake.json 행). 대여소 자리는 아래 소품들의 far(bikes) 간격 판정에 그대로 씀(옛 런타임 R06 결과와 같은 자리)
+    // [BLDG-C103] 따릉이 대여소(13),공원(14*15),한강공원(28~30) 배치는 빌드 단계로(scripts/bake-bike-parks.mjs → chunks/bake.json 행). 대여소 자리는 아래 소품들의 far(bikes) 간격 판정에 그대로 씀(옛 런타임 R06 결과와 같은 자리)
     const gantries = [], chevs = [], rails = [], bikes = bk.filter(r => r[0] == 13).map(r => [r[1], r[3]]), fences = [], hyds = [], grates = [], gates = [], avoid = [];
     const addIM = im => {
       if (!im?.isInstancedMesh) return;
@@ -227,7 +227,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
     const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR], q) => {
       if (!meshes[slot] || meshes[slot].count >= meshes[slot].instanceMatrix.count) return;
-      // [BLDG-C83] cs: 다세대(q)의 편의점 정면(18)·상업 차양(5) — slot % 13 == 5인 슬롯은 FAC 중 이 둘뿐(4·6·17은 아님). 상가 띠 없는 면은 점수 +99(상가 띠 면이 있으면 그리로 옮김, C83 A), 끝내 상가 띠 면이 아니면 같은 자리에 빌라 현관(C82·C83 B)
+      // [BLDG-C83] cs: 다세대(q)의 편의점 정면(18),상업 차양(5) — slot % 13 == 5인 슬롯은 FAC 중 이 둘뿐(4*6,17은 아님). 상가 띠 없는 면은 점수 +99(상가 띠 면이 있으면 그리로 옮김, C83 A), 끝내 상가 띠 면이 아니면 같은 자리에 빌라 현관(C82*C83 B)
       const cs = q && slot % 13 == 5, shK = (x, z) => sh.has(Mround(x * 5) * 1e6 + Mround(z * 5));
       const segs = allSegs.filter(s => Mabs((s.ax + s.bx) * .5 - cx) < 55 && Mabs((s.az + s.bz) * .5 - cz) < 55);
       let best, bestSc = 1e9, sz;
@@ -238,11 +238,11 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         let nx = ez / L, nz = -ex / L;
         if (pointInPoly(mx + nx * .4, mz + nz * .4, P)) { nx = -nx; nz = -nz; }
         const fx = mx + nx * dep, fz = mz + nz * dep, wx = nz * hw, wz = nx * hw;
-        // [BLDG-C81b] hit(d): 변 중점에서 바깥 d m, 좌우 ±hw 세 점 중 건물 안이 있나 — 원래 앞 가림 검사(d = dep, 같은 식·같은 순서 → 결과 동일)를 현관 깊이 탐침과 공용
+        // [BLDG-C81b] hit(d): 변 중점에서 바깥 d m, 좌우 ±hw 세 점 중 건물 안이 있나 — 원래 앞 가림 검사(d = dep, 같은 식,같은 순서 → 결과 동일)를 현관 깊이 탐침과 공용
         const hit = d => [-1, 0, 1].some(k => inR(mx + nx * d - wx * k, mz + nz * d + wz * k));
         if (coverAt(fx, fz) == 3 || !far(avoid, fx, fz, 5.5) || !far(fp, mx, mz, 3.4) || !far(bikes, fx, fz, 4.5) || hit(dep)) continue;
         let minR = 99;
-        // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b·C77b — 25·75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관·편의점 정면·차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리·맞벽면끼리 순서는 그대로
+        // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b*C77b — 25*75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관,편의점 정면,차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리,맞벽면끼리 순서는 그대로
         const pw = q && [2, 4].some(o => [.25, .75].every(t => inR(ax + ex * t + nx * o, az + ez * t + nz * o)));
         for (const s of segs) {
           const d0 = rd(mx, mz, s), d1 = rd(fx, fz, s);
@@ -252,20 +252,20 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         const sc = (minR < 28 ? minR : 40 - Mmin(L, 30)) + (pw || cs && !shK(mx, mz)) * 99;
         if (minR > maxR || sc >= bestSc) continue;
         const hL = heightAt(mx - wx, mz + wz), hR = heightAt(mx + wx, mz - wz);
-        // [BLDG-C81b] 절차적 추정: 빌라 현관(slot 17, 깊이 1.29m 모델 — 캐노피·디딤단 포함) 앞 이웃 벽이 가까우면 깊이(로컬 z)만 줄여 통로 0.9m 이상 남김(최소 0.5배).
+        // [BLDG-C81b] 절차적 추정: 빌라 현관(slot 17, 깊이 1.29m 모델 — 캐노피,디딤단 포함) 앞 이웃 벽이 가까우면 깊이(로컬 z)만 줄여 통로 0.9m 이상 남김(최소 0.5배).
         //   1.55m부터 0.1m씩 hit, 처음 닿는 d에서 이웃 벽까지 ≥ d − 0.1 → 배율 (d − 1)/1.29. 1.55m에서 바로 닿으면(0.5배로도 통로 부족) 그대로 1배, 2.25m까지 안 닿으면 d = 2.35 → min 1배
         // [BLDG-C85] 한옥 대문(slot 6, 모델 바깥 깊이 0.91m — 처마)도 같은 깊이 탐침: 앞 1.55~2.25m에 이웃 벽이면 깊이 (d − 1)/1.29배(대문엔 보수적 — 통로 ≥ 0.9m 넘게 남음)
         // [BLDG-C92] 절차적 추정: 한옥 대문(slot 6, 모델 y −0.45 기초 ~ 3.68) 바닥 = min(6점 최고, 6점 최저 + 0.4) — 예전 4점 최저는 북촌 경사지에서 오르막 쪽이 0.3m 넘게 묻힘 37%(793/2,145). 앞 귀 2점 추가로 기초(0.45) 아래 뜸 ≤ 0.09m. 다른 슬롯은 같은 4점 최저(출력 같음)
-        // [BLDG-C93] 빌라 현관(17, 기초 −0.40)과 다세대 편의점·차양 후보(cs — 대부분 현관으로 바뀜)도 같은 방식 + 0.35: 신림 0.3m 넘게 묻힘 680 → 197 · 뜸 ≤ 0.08(cs 0.16). o = 0이면 min(최고, 최저) = 최저(출력 같음)
-        // [BLDG-C94] 나머지 입면 슬롯도 모델 기초 깊이(glb y 최저)에 맞춘 여유: 캐노피 4(−0.25) .2 · 비다세대 차양 5(−0.20) .15 · 편의점 18(−0.40) .35 — 6점 항상(o > 0, 표에 없는 17·18은 .35, cs도 .35). 성북 차양 >0.3m 묻힘 103 → 64 · 뜸 ≤ 0.06
+        // [BLDG-C93] 빌라 현관(17, 기초 −0.40)과 다세대 편의점,차양 후보(cs — 대부분 현관으로 바뀜)도 같은 방식 + 0.35: 신림 0.3m 넘게 묻힘 680 → 197, 뜸 ≤ 0.08(cs 0.16). o = 0이면 min(최고, 최저) = 최저(출력 같음)
+        // [BLDG-C94] 나머지 입면 슬롯도 모델 기초 깊이(glb y 최저)에 맞춘 여유: 캐노피 4(−0.25) .2, 비다세대 차양 5(−0.20) .15, 편의점 18(−0.40) .35 — 6점 항상(o > 0, 표에 없는 17*18은 .35, cs도 .35). 성북 차양 >0.3m 묻힘 103 → 64, 뜸 ≤ 0.06
         if (Mabs(hL - hR) <= 1) { let d = 1.55; if (slot == 17 || cs || slot == 6) while (d < 2.3 && !hit(d)) d += .1; bestSc = sc; sz = d > 1.6 ? Mmin(1, (d - 1) / 1.29) : 1; const S = [heightAt(mx, mz), heightAt(fx, fz), hL, hR, heightAt(fx - wx, fz + wz), heightAt(fx + wx, fz - wz)], o = cs ? .35 : [.2, .15, .4][slot - 4] || .35; best = [mx, Mmin(Mmax(...S), Mmin(...S) + o), mz, Matan2(nx, nz)]; }
       }
-      // [BLDG-C82] (다세대 편의점 정면 후보도 위 깊이 탐침 — 현관으로 바뀌면 같은 축소, 상가 띠 면에 남는 편의점(깊이 1.21m ≤ 1.29)도 통로 0.9m 보장) 다세대(q) 편의점 정면(slot 18)을 고른 면에 워커 상가 띠가 없으면(주거 벽) 같은 자리에 빌라 현관(17)으로 — 현관은 폭 1.85 < 2.75·깊이 1.29 ≤ 앞 검사 1.3m라 같은 가림·도로 검사 안. 깊이 축소(C81b)는 slot 17로 고른 경우만
+      // [BLDG-C82] (다세대 편의점 정면 후보도 위 깊이 탐침 — 현관으로 바뀌면 같은 축소, 상가 띠 면에 남는 편의점(깊이 1.21m ≤ 1.29)도 통로 0.9m 보장) 다세대(q) 편의점 정면(slot 18)을 고른 면에 워커 상가 띠가 없으면(주거 벽) 같은 자리에 빌라 현관(17)으로 — 현관은 폭 1.85 < 2.75,깊이 1.29 ≤ 앞 검사 1.3m라 같은 가림,도로 검사 안. 깊이 축소(C81b)는 slot 17로 고른 경우만
       // [BLDG-C96] 절차적 추정: 골목 맞은편 두 건물 입면 소품(현관 등)이 서로 파고들던 것(전 청크 6,266쌍, 거의 전부 마주 보는 쌍, 중심 거리 1.6~3.3m) — 놓인 소품 변 중점(fp)에서 3.4m 안 변은 후보 제외(같은 벽 줄 이웃은 변 최소 5.5m라 영향 적음)
       best && put(cs && !shK(best[0], best[2]) ? 17 : slot, ...best, 1, 1, sz) & fp.push([best[0], best[2]]);
     };
 
-    // [BLDG-C74] 병합: 통합본 충돌체 목록엔 파라펫 띠(in)·옥상 부속(옥탑방·물탱크 등 — 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복·200개 상한 선점하지 않음
+    // [BLDG-C74] 병합: 통합본 충돌체 목록엔 파라펫 띠(in),옥상 부속(옥탑방,물탱크 등 — 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복,200개 상한 선점하지 않음
     for (const list of coll.byChunk.values()) for (const b of list) {
       const P = b.pts;
       if (b.tank || b.ledge || b.bx !== undefined || !P || P.length < 6 || Mabs(P[0] - px) > 880 || Mabs(P[1] - pz) > 880) continue;
@@ -302,7 +302,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const yaw = Matan2(-uz, ux);
 
       if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
-        // 한국 아파트 단지 정문 문주 (apt-gate, slot 16): 도심 역사핵 외부 주거·단지 도로변 배치, >=45m 간격
+        // 한국 아파트 단지 정문 문주 (apt-gate, slot 16): 도심 역사핵 외부 주거,단지 도로변 배치, >=45m 간격
         if (d < 340 && h >= 24 && !b.pil && d2(cx, cz, 0, 0) > 810000 && meshes[16]?.count < 200 && far(gates, cx, cz, 32)) {
           let bestS = null, bestD = 52;
           for (const s of allSegs) {
@@ -445,8 +445,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
-    // [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md, A50 별도 파일):
-    //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
+    // [BLDG-A48*A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md, A50 별도 파일):
+    //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯,장애물,결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
     // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56] — 아래 update 첫머리)
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     for (const [sl, x, z, yaw] of streams) {
@@ -465,8 +465,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (!p) return;
       // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움 — 색인에 없는 빈 타일은 요청 0).
       //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
-      // [BLDG-A56] gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동·로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판·시계탑·소화전·봉투가
-      //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착·GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
+      // [BLDG-A56] gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동,로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판,시계탑,소화전,봉투가
+      //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착,GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
       for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => --nf || (dtSum = 9, lastC = -1))); }
       // [BLDG-A5cs] 받는 중 타일이 0이 될 때 한 번만 rebuild — 타일 경계에서 2~3개가 거의 함께 오면 rebuild가 연달아 2~3번 돌던 것(A5cq nit 3)
       if (!ready) return;

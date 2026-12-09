@@ -318,7 +318,7 @@ def finalize_and_export(
     return tris, fsize
 
 
-# ── 1. Han River Promenade Safety Railing + Life-Ring Rescue Buoy (한강 수변 안전난간·구명환) ──
+# ── 1. Han River Promenade Safety Railing + Life-Ring Rescue Buoy (한강 수변 안전난간,구명환) ──
 # 4.80m (X) x 0.48m (Y) x 1.08m tall (Z: -0.35 .. +1.08), front (buoy) facing -Y (Three.js +Z)
 def build_hanriver_railing():
     clear_scene()
@@ -457,7 +457,7 @@ def build_hanriver_shade_pergola(illustrative_louver_soffit=False):
     )
 
 
-# ── 3. Iconic Han River Ramen & Convenience Booth (한강공원 라면·편의점 수변 매점 부스) ──
+# ── 3. Iconic Han River Ramen & Convenience Booth (한강공원 라면,편의점 수변 매점 부스) ──
 # 4.80m (X) x 2.80m (Y) x 3.15m tall (Z: -0.35 .. +3.15), front facing -Y (Three.js +Z)
 def build_hanriver_ramen_kiosk():
     clear_scene()

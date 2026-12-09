@@ -1,5 +1,5 @@
 # SeoulSim — Data, Manifest & Telemetry Schema Specification
-# 서울심(SeoulSim) — 데이터·매니페스트·텔레메트리 스키마 명세
+# 서울심(SeoulSim) — 데이터,매니페스트,텔레메트리 스키마 명세
 
 Schema specifications for `public/data/npc/seoul-citizens.json`, `public/data/npc/manifest.json`, and JSONL simulation traces emitted by `scripts/run-npc-sim.mjs`.
 
@@ -7,7 +7,7 @@ Schema specifications for `public/data/npc/seoul-citizens.json`, `public/data/np
 
 ## 1. `seoul-citizens.json` (`seoulsim.npc.v1`)
 
-Compact JSON cohort file (`< 180 KB` raw; committed file is `176,481 B` / `172.3 KiB` for `125` citizens across all 25 Seoul autonomous districts).
+Compact JSON cohort file (`< 180 KB` raw; committed file is `176,354 B` / `172.3 KiB` for `125` citizens across all 25 Seoul autonomous districts).
 
 ### Top-Level Envelope
 | Field | Type | Description |
@@ -40,10 +40,10 @@ Compact JSON cohort file (`< 180 KB` raw; committed file is `176,481 B` / `172.3
 | 13 | `age` | `integer` | Age in years (`19..97` observed in Seoul cohort) |
 | 14 | `marital_status` | `string` | `미혼`, `배우자있음`, `사별`, `이혼` |
 | 15 | `military_status` | `string` | `비현역`, `현역` (audited against `sex`, `age`, `occupation`) |
-| 16 | `family_type` | `string` | `1인가구`, `배우자와 거주`, `배우자·자녀와 거주`, `자녀와 거주 (한부모)`, `기타3세대`, etc. |
+| 16 | `family_type` | `string` | `1인가구`, `배우자와 거주`, `배우자,자녀와 거주`, `자녀와 거주 (한부모)`, `기타3세대`, etc. |
 | 17 | `housing_type` | `string` | `아파트`, `다세대주택`, `단독주택`, `연립주택`, `오피스텔`, `원룸`, etc. |
 | 18 | `education_level` | `string` | `무학`, `초등학교`, `중학교`, `고등학교`, `2~3년제 전문대학`, `4년제 대학교`, `대학원` |
-| 19 | `bachelors_field` | `string` | `해당없음` or Korean major category (`보건·복지`, `정보통신기술`, `경영·행정·법`, `공학·제조·건설`, `교육`, `예술·인문`, `자연과학·수학`, `사회과학·언론`, `서비스`, `농림어업·수의학`) |
+| 19 | `bachelors_field` | `string` | `해당없음` or Korean major category (`보건,복지`, `정보통신기술`, `경영,행정,법`, `공학,제조,건설`, `교육`, `예술,인문`, `자연과학,수학`, `사회과학,언론`, `서비스`, `농림어업,수의학`) |
 | 20 | `occupation` | `string` | Korean KSCO occupation label (or `무직`) |
 | 21 | `district` | `string` | `"서울-<자치구>"` (e.g. `"서울-종로구"` .. `"서울-강동구"`) |
 | 22 | `province` | `string` | `"서울"` |
@@ -57,7 +57,7 @@ Compact JSON cohort file (`< 180 KB` raw; committed file is `176,481 B` / `172.3
 {
   "home":    { "lat": 37.582031, "lon": 126.985333, "label": "종로구 가회동" },
   "work":    { "lat": 37.586634, "lon": 127.00161,  "label": "종로구 혜화동 근무지" },
-  "leisure": { "lat": 37.5759,   "lon": 126.9769,   "label": "광화문 · 경복궁" },
+  "leisure": { "lat": 37.5759,   "lon": 126.9769,   "label": "광화문, 경복궁" },
   "shelter": { "lat": 37.5716,   "lon": 126.9766,   "label": "광화문역", "stationId": "gwanghwamun" }
 }
 ```
@@ -88,8 +88,8 @@ Records cryptographic integrity, exact provenance, and full `arXiv:2606.12433v1`
   "files": {
     "citizens": {
       "path": "public/data/npc/seoul-citizens.json",
-      "bytes": 176481,
-      "sha256": "6731170df10bb52a039d488ce152f25ba1e812afdf24795e425ef2c594be27f3",
+      "bytes": 176354,
+      "sha256": "bff9570737f3503b3c0795034c73be791c8181c21188b2ea98bcb05b2f6952c9",
       "citizenCount": 125
     }
   },

@@ -3,13 +3,13 @@
  * fix-dem-roads.mjs
  *
  * 1) 고지대 우물형 수계 싱크홀(Upland `c3` Sinkholes) 보수:
- *    과거 build-seoul-25gu.mjs가 한강 수위(5.5m) 아래인 3.2m로 고지대 연못·분수까지
+ *    과거 build-seoul-25gu.mjs가 한강 수위(5.5m) 아래인 3.2m로 고지대 연못,분수까지
  *    일괄 굴착하면서 생긴 도심 절벽 싱크홀(시청 서측, 여의도공원 등)을 실제 강/호수
  *    (경계 최저지반 <= 14m)와 분리해 주변 지반 높이로 라플라스 보간 복원한다.
  * 2) 고층 건물 SRTM DSM 레이더 혹 + 주요 간선도로 바닥 평탄화:
- *    - 여의도(최대 115m DSM 혹)·잠실(40~67m)·강남 등 고층 빌딩(h >= 15m) 주변과
+ *    - 여의도(최대 115m DSM 혹),잠실(40~67m),강남 등 고층 빌딩(h >= 15m) 주변과
  *      주요 도로(c <= 3, !bridge)에서 SRTM 레이더 반사로 솟은 가짜 언덕(+6m 초과 혹)을
- *      형태학적 열기(Morphological Opening, r=160m/90m, 수계·산림 마스크)로 제거한다.
+ *      형태학적 열기(Morphological Opening, r=160m/90m, 수계,산림 마스크)로 제거한다.
  *    - 주요 도로(c <= 3, !bridge) 코어(<= 6m)에 80m 가우시안 스무딩 + 22m 페이드 적용.
  *
  * Usage:
@@ -297,7 +297,7 @@ function main() {
     console.log(`[dem-fix] Clamped/repaired void lowland craters: ${negList.length} land cells`);
   }
 
-  // 1b) 고지대 지류 하천(한강 본류 밖, 안양천·도림천 등 9~12m 제방 하천 포함)의 3.2m 협곡 침하 복구
+  // 1b) 고지대 지류 하천(한강 본류 밖, 안양천,도림천 등 9~12m 제방 하천 포함)의 3.2m 협곡 침하 복구
   {
     const HanMainMask = new Uint8Array(totalCells);
     for (let s = 0; s + 1 < HAN_RIVER_SPINE.length; s++) {
@@ -419,7 +419,7 @@ function main() {
   const PlazaMask = new Uint8Array(totalCells);
   const PedMask = new Uint8Array(totalCells);
   const ParkPreserveMask = new Uint8Array(totalCells);
-  // 4개 전용 캠퍼스 존(zones.js/GLB 전용 구역)은 초·중·고 운동장 자동 분류에서 제외
+  // 4개 전용 캠퍼스 존(zones.js/GLB 전용 구역)은 초,중,고 운동장 자동 분류에서 제외
   const UNIV_EXCL = [
     [37.4598, 126.9519, 620], // 서울대
     [37.6317, 127.0775, 360], // 서울과기대
@@ -535,7 +535,7 @@ function main() {
   }
   console.log(`[dem-fix] Mapped ${roadCount} major roads + ${tallCount} tall buildings (${(Date.now() - t0)}ms)`);
 
-  // 20m 형태학적 닫기(Morphological Closing r=2)로 도심 블록/골목 내부 공백은 메우되 대규모 공원(서울숲·보라매·용산가족공원 등)은 녹지 보존
+  // 20m 형태학적 닫기(Morphological Closing r=2)로 도심 블록/골목 내부 공백은 메우되 대규모 공원(서울숲,보라매,용산가족공원 등)은 녹지 보존
   {
     const umF = new Float32Array(totalCells);
     for (let q = 0; q < totalCells; q++) umF[q] = (UrbanMask[q] || RUrban[q] <= 8) ? 1 : 0;
@@ -543,7 +543,7 @@ function main() {
     for (let q = 0; q < totalCells; q++) if (umClosed[q] > 0.5) UrbanMask[q] = 1;
   }
 
-  // 히어로 랜드마크 및 광화문광장·서울광장·남산팔각광장 무수목 광장 마당 명시적 보존 (남산 산사면 r>46m은 산림 유지)
+  // 히어로 랜드마크 및 광화문광장,서울광장,남산팔각광장 무수목 광장 마당 명시적 보존 (남산 산사면 r>46m은 산림 유지)
   {
     const stampPlaza = (lat, lon, rad) => {
       const px = (lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx;
@@ -588,7 +588,7 @@ function main() {
     // 광화문광장 중앙 남북축
     stampPlaza(37.5724, 126.9769, 55);
     stampPlaza(37.5712, 126.9768, 50);
-    // 김포공항 여객터미널 계류장 및 14L/32R · 14R/32L 활주로 비포장 수목 제거 (cv=0)
+    // 김포공항 여객터미널 계류장 및 14L/32R, 14R/32L 활주로 비포장 수목 제거 (cv=0)
     const stampStrip = (la0, lo0, la1, lo1, halfW) => {
       const ax = (lo0 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, az = -(la0 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
       const bx = (lo1 - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, bz = -(la1 - SEOUL_ORIGIN.lat) * SEOUL_ORIGIN.kz;
@@ -617,7 +617,7 @@ function main() {
     stampStrip(37.5495, 126.7985, 37.5715, 126.7805, 85);
   }
 
-  // 보행자도로/광장(c=6)은 도심 건물(20m 이내)·차도(RUrban<=20)·명시적 광장(PlazaMask) 인접 구역만 포장(cv=0), 공원 산책로는 잔디(cv=2) 유지
+  // 보행자도로/광장(c=6)은 도심 건물(20m 이내),차도(RUrban<=20),명시적 광장(PlazaMask) 인접 구역만 포장(cv=0), 공원 산책로는 잔디(cv=2) 유지
   {
     const baseUrban = Uint8Array.from(UrbanMask);
     for (let j = 0; j < nz; j++) {
@@ -642,7 +642,7 @@ function main() {
     }
   }
 
-  // 주요 도시공원 내부(어린이대공원·서울식물원·푸른수목원·서서울호수공원 등)는 20m 형태학적 닫기 콘크리트 팽창 배제하고 공원 녹지(cv=2) 복원
+  // 주요 도시공원 내부(어린이대공원,서울식물원,푸른수목원,서서울호수공원 등)는 20m 형태학적 닫기 콘크리트 팽창 배제하고 공원 녹지(cv=2) 복원
   {
     const PARK_BOXES = [
       [37.5446, 127.0762, 37.5542, 127.0872], // 어린이대공원
@@ -685,8 +685,8 @@ function main() {
     }
   }
 
-  // 전역 토지 피복 재분류: 0=시가·광장(무수목), 1=산림(36% 수목), 2=저지대 공원·녹지(12% 수목), 3=수계, 4=초·중·고 운동장(마사토)
-  // 고도 > 105m 자연 산 정상부(북한산·관악산·남산 사면)는 도로(RUrban<=8) 또는 정상 광장(PlazaMask) 외 산림 보호
+  // 전역 토지 피복 재분류: 0=시가,광장(무수목), 1=산림(36% 수목), 2=저지대 공원,녹지(12% 수목), 3=수계, 4=초,중,고 운동장(마사토)
+  // 고도 > 105m 자연 산 정상부(북한산,관악산,남산 사면)는 도로(RUrban<=8) 또는 정상 광장(PlazaMask) 외 산림 보호
   const coverCounts = [0, 0, 0, 0, 0];
   for (let j = 0; j < nz; j++) {
     const jU = Math.max(0, j - 1), jD = Math.min(nz - 1, j + 1);
@@ -713,11 +713,11 @@ function main() {
     }
   }
 
-  // 2a-school) 초·중·고 학교 건물(b.k===4) 인접 평탄 개활지 운동장 자동 분류 (cv=4, 마사토 흙 + 무수목)
+  // 2a-school) 초,중,고 학교 건물(b.k===4) 인접 평탄 개활지 운동장 자동 분류 (cv=4, 마사토 흙 + 무수목)
   {
     const YardCand = new Uint8Array(totalCells);
     const NearSchool = new Uint8Array(totalCells);
-    // 1) 학교 건물 외곽에서 평탄 개활지 후보 마킹 (도로·건물·광장·대형공원·수계·급경사 제외)
+    // 1) 학교 건물 외곽에서 평탄 개활지 후보 마킹 (도로,건물,광장,대형공원,수계,급경사 제외)
     for (let j = 1; j + 1 < nz; j++) {
       for (let i = 1; i + 1 < nx; i++) {
         const q = j * nx + i;
@@ -806,7 +806,7 @@ function main() {
   console.log(`[dem-fix] Cover classified: urban=${coverCounts[0]}, forest=${coverCounts[1]}, park=${coverCounts[2]}, water=${coverCounts[3]}, playground=${coverCounts[4]}`);
 
   if (!COVER_ONLY) {
-    // 2a-0) 도심 도로·대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수 — 산림·수계 보호
+    // 2a-0) 도심 도로,대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수 — 산림,수계 보호
     {
       const cleanSrc = new Float32Array(totalCells);
       for (let q = 0; q < totalCells; q++) cleanSrc[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? -1e6 : H[q];
@@ -817,7 +817,7 @@ function main() {
     }
 
     // 2a) Morphological Opening (r=90m 도로용 + r=160m 고층용 + r=240m 저지대 메가블록용)
-    //     수계(C===3), 산림(C===1)은 침식 기준에서 제외해 강물·자연산 지형이 깎이지 않게 함
+    //     수계(C===3), 산림(C===1)은 침식 기준에서 제외해 강물,자연산 지형이 깎이지 않게 함
     const maskedForErode = new Float32Array(totalCells);
     for (let q = 0; q < totalCells; q++) {
       maskedForErode[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? 1e6 : H[q];
@@ -826,7 +826,7 @@ function main() {
     const open160 = morphOpening2D(maskedForErode, nx, nz, 16);
     const open240 = morphOpening2D(maskedForErode, nx, nz, 24);
 
-    // 고층 빌딩 밀집지·도로 위 양(+)의 SRTM 건물 반사 혹 제거 (고지대 산능선 보호: open160 < 75m 제한)
+    // 고층 빌딩 밀집지,도로 위 양(+)의 SRTM 건물 반사 혹 제거 (고지대 산능선 보호: open160 < 75m 제한)
     let spikeCells = 0, maxSpikeDrop = 0;
     for (let q = 0; q < totalCells; q++) {
       if (!Valid[q] || C[q] === 3 || C[q] === 1) continue;
@@ -839,7 +839,7 @@ function main() {
         if (Number.isFinite(open160[q]) && open160[q] < 75 && H[q] - open160[q] > 4.5) {
           targetBase = open160[q];
         }
-        // 한강 저지대 평야(<28m) 내 COEX/GBC·여의도·잠실급 메가블록 반사 혹만 r=240m로 추가 평탄화 (자연 언덕 보호)
+        // 한강 저지대 평야(<28m) 내 COEX/GBC,여의도,잠실급 메가블록 반사 혹만 r=240m로 추가 평탄화 (자연 언덕 보호)
         if (C[q] === 0 && Number.isFinite(open240[q]) && open240[q] < 28 && H[q] - open240[q] > 5.5) {
           targetBase = Math.min(targetBase, open240[q]);
         }
@@ -852,7 +852,7 @@ function main() {
           }
         }
       } else if (Number.isFinite(open160[q]) && open160[q] < 75) {
-        // 도로·건물 마스킹 바깥 광장/단지 공터에 남은 +9m 이상 대형 DSM 돌출 혹도 경계 단차 없이 복원
+        // 도로,건물 마스킹 바깥 광장/단지 공터에 남은 +9m 이상 대형 DSM 돌출 혹도 경계 단차 없이 복원
         const excess160 = nextH - open160[q];
         if (excess160 > 9.0) {
           nextH -= (excess160 - 4.0) * 0.9;
@@ -1002,7 +1002,7 @@ function main() {
   fs.writeFileSync(ovPath, ovOut);
 
   console.log(`[dem-fix DONE] Updated ${updatedTiles}/${tiles.length} DEM tiles + terrain_overview.bin in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-  // [BLDG-B71] 운동장 표(manifest.playgrounds)는 피복 4(위 2a-school)에서 계산 → 피복을 바꾼 뒤 다시 굽는다(결정적, 학교 골대·조회대·철봉 자리 — 절차적 추정)
+  // [BLDG-B71] 운동장 표(manifest.playgrounds)는 피복 4(위 2a-school)에서 계산 → 피복을 바꾼 뒤 다시 굽는다(결정적, 학교 골대,조회대,철봉 자리 — 절차적 추정)
   execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'build-playgrounds.mjs'), '--dir', CHUNK_DIR], { stdio: 'inherit' });
 }
 

@@ -60,7 +60,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     manifest.zones.map(z => add(z.name, '', 'u', z.origin[1], z.origin[0]));
     bridges.map(b => add(b[0], '', 'p', (b[1] + b[3]) / 2, (b[2] + b[4]) / 2));
     ds.f.split(',').filter(Boolean).map(u => fj(`data/${u}.json`).then(d => d && (
-      (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? pushDb([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join('·'), 's', x.lat, x.lon)),
+      (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? pushDb([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join(', '), 's', x.lat, x.lon)),
       op && draw()
     )));
   };

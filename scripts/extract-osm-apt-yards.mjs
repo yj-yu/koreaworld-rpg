@@ -20,7 +20,7 @@
  *   bench: [[x, z], ...]                — [BLDG-B98] amenity=bench nodes.
  *   shelter: [[x, z, k], ...]           — [BLDG-B98] amenity=shelter nodes; k = 1 shelter_type gazebo|picnic_shelter, 0 no shelter_type
  *                                         (other types — public_transport, weather_shelter, basic_hut … — are skipped).
- *   World coordinates use the manifest.origin formula (x = (lon − lon0)·kx, z = (lat0 − lat)·kz).
+ *   World coordinates use the manifest.origin formula (x = (lon − lon0),kx, z = (lat0 − lat),kz).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -96,4 +96,4 @@ const out = {
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(out) + '\n');
-console.log(`[osm-apt-yards] play ${out.play.length} · bike ${out.bike.length} · bench ${out.bench.length} · shelter ${out.shelter.length} → ${path.relative(ROOT, OUT)}`);
+console.log(`[osm-apt-yards] play ${out.play.length}, bike ${out.bike.length}, bench ${out.bench.length}, shelter ${out.shelter.length} → ${path.relative(ROOT, OUT)}`);
