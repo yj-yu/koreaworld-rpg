@@ -3371,4 +3371,20 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   3. 타일 도착마다 rebuild 연달아(비행 중 포함, PLAUSIBLE).
   4. shot 대기가 rooftop을 직접 안 돌림(숨긴 탭에서 8초 상한).
   5. 대기 반복당 약 90ms 연속 계산.
-- CI 55ea4388·89053dfb: SENTINEL-08b만. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.
+- CI 55ea4388·89053dfb: SENTINEL-08b만.
+
+## A5cs A5cq nit 3·4 고침 — rooftop 타일 도착 rebuild 묶기 · shot 대기 루프가 rooftop 직접 돌림 (`.agent-shots/d-a5cs-rooftop-wait.patch`, 2cd96c50 기준, src 2파일 +4/−1, chunk-worker 무변)
+
+- 리드 공지 반영: main=2cd96c50, 워커 여유 48B — 이 패치는 워커 0B.
+- `src/props/rooftop-props.js`: 타일 도착 콜백 `(nf--, dtSum = 9, lastC = -1)` → `--nf || (dtSum = 9, lastC = -1)`.
+  - 받는 중 타일이 0이 될 때 한 번만 즉시 rebuild를 건다. 타일 경계에서 2~3개가 거의 함께 와도 전체 rebuild는 1번(전에는 2~3번 연달아, 비행 중 포함).
+  - 대가: 늦게 오는 타일 하나가 먼저 온 타일 행 표시도 그만큼 늦춘다(같은 2×2 묶음 요청이라 보통 수십 ms 차이).
+  - `getJ`는 실패를 try/catch로 삼켜 항상 resolve → `nf`가 안 줄어드는 경로 없음(확인).
+- `src/main.js` `shot()` 대기 루프: 소품 30조각 뒤 `rooftopsReal?.update(.05, st.pos, env.tod);` 한 줄.
+  - rAF가 멈춘 숨긴 탭에서도 타일 도착 뒤 rebuild가 돌아 `busy`가 풀린다(전에는 8초 상한까지).
+  - 영향은 shot 안에서만. dt .05는 rooftop 간격 제한(`dtSum`) 누적에만 쓰인다(street-props A58과 같은 성격).
+- 검사(표적): `node --check` 2파일, regress-rooftops·regress-push-props 통과, `perf:quick` PASS(totalJS 392.9KB < 400, worker 15.0KB < 15.5, boot 210.0KB).
+- 같은 판정·상수·변수를 공유하는 다른 기능:
+  - `nf`·`lastC`·`dtSum`: rooftop `busy` getter(shot 대기만 읽음), rooftop `update`의 0.75초 간격 rebuild(커밋 수·정류장·이동 140m 판정 — 무변).
+  - shot 대기 루프의 `settled` 합(streamer·zones·street-props·rooftop busy — 판정식 무변). shot 호출처: audit-streetview·asset-audit·perf-budget(settled 단언 없음).
+  - 부팅 때 `rooftopsReal.update(1, …)`(main 506행) 무변. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.
