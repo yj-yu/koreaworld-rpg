@@ -73,7 +73,7 @@ export default {
             {
               name: 'streamer',
               includeDependenciesRecursively: false,
-              test: /[\\/]src[\\/](streamer|chunk-format|signs|han-geo|glb-lite|three-ns|shell-pool)\.js$/,
+              test: /[\\/]src[\\/](streamer|worker-init-data|chunk-format|signs|han-geo|glb-lite|three-ns|shell-pool)\.js$/,
             },
             {
               name: 'lazy-app',

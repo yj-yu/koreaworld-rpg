@@ -1,0 +1,23 @@
+import { assetUrl, setStreamerShaders } from './streamer.js';
+import {
+  SEOUL_DONGS_URL, WORLD_STATIC_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
+  setSeoulDongs, setSeoulDistricts, setLandmarkDemY, setSeoulHeroLandmarks, setSeoulDistrictBoundaries,
+} from './districts.js';
+import { setTodPresets, setSkyFrag } from './environment.js';
+import { setHanBridgeNames, setHanWaterShader, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
+
+export const getJ = (u, m = 'json') => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r[m](); });
+
+export function loadSeoulBootData(boot) {
+  return Promise.all([
+    getJ(assetUrl('chunks/manifest.json')),
+    getJ(assetUrl('data/streamer-shaders.json')).then(s => { boot.ui = s.ui; setStreamerShaders(s); setHanWaterShader(s.hanWater); setSkyFrag(s.skyFrag); }),
+    getJ(SEOUL_DONGS_URL).then(setSeoulDongs),
+    getJ(WORLD_STATIC_URL).then(j => {
+      boot.worldStatic = j; setSeoulDistricts(j.districts); setLandmarkDemY(j.landmarkDemY);
+      setSeoulHeroLandmarks(j.heroLandmarks); setTodPresets(j.todPresets); setHanBridgeNames(j.hanBridgeNames);
+    }),
+    getJ(HAN_RIVER_URL).then(setHanRiverData),
+    getJ(SEOUL_DISTRICT_BOUNDARIES_URL).then(setSeoulDistrictBoundaries).catch(e => console.warn(e)),
+  ]);
+}
