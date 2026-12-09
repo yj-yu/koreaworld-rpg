@@ -106,16 +106,89 @@ function buildingHits(B, sFrom, sTo, yOf, hw) {
 const WATER_LM = (SEOUL_LANDMARKS || []).filter(l => l.id === 'sebit').map(l => ({ id: l.id, x: toX(l.lon), z: toZ(l.lat), r: l.exclusionRadius || 80 }));
 if (!WATER_LM.length) WATER_LM.push({ id: 'sebit', x: toX(126.9953), z: toZ(37.5121), r: 85 });
 
-const GRADES = [0.05, 0.065, 0.08, 0.1, 0.13];
+const GRADES = [0.04, 0.05, 0.065, 0.08, 0.1, 0.13];
+const UP_GRADES = [0.03, 0.045, 0.06, 0.08, 0.10];
 const MAX_RAMP = 520;
-const SINK = 8; // 램프 끝단 지중 매입 (DEM 삼각 보간 차이 흡수)
+const SINK = 6; // 램프 끝단 최소 지중 매입 (DEM 삼각 보간 차이 흡수)
 
 function minT(B, x, z, hw) {
   return Math.min(H(x, z), H(x + B.nx * hw, z + B.nz * hw), H(x - B.nx * hw, z - B.nz * hw));
 }
 
-function solveSide(B, sBank, dir, D, hw, sLimitOther) {
+// 교량 축과 평행한 실제 OSM 접속 도로의 최근접 기준점 s 탐색 (부드러운 접속용)
+function findOsmApproachTarget(B, sBank, dir, hw) {
+  let bestGround = null, bestAny = null;
+  const seen = new Set();
+  for (let d = 0; d <= 260; d += 40) {
+    const s = sBank + dir * d;
+    const x = B.x1 + B.ux * s, z = B.z1 + B.uz * s;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const tx = Math.floor(x / 500) + dx, tz = Math.floor(z / 500) + dz;
+      const ck = tx + '_' + tz;
+      if (seen.has(ck)) continue;
+      seen.add(ck);
+      const ch = chunk(tx, tz);
+      if (!ch) continue;
+      for (const r of ch.roads) {
+        if (r.c > 4 || r.pts.length < 4) continue;
+        const P = r.pts, isBr = !!(r.flags & F.RFLAG_BRIDGE);
+        for (let i = 0; i + 3 < P.length; i += 2) {
+          const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3];
+          const L = Math.hypot(bx - ax, bz - az) || 1;
+          if (Math.abs(((bx - ax) / L) * B.ux + ((bz - az) / L) * B.uz) < 0.72) continue;
+          for (const [px, pz] of [[ax, az], [bx, bz]]) {
+            const ps = (px - B.x1) * B.ux + (pz - B.z1) * B.uz;
+            const lat = Math.abs((px - B.x1) * B.nx + (pz - B.z1) * B.nz);
+            const distOut = (ps - sBank) * dir;
+            if (distOut < 4 || distOut > 260 || lat > hw + 14) continue;
+            if (!isBr && (!bestGround || distOut < bestGround.distOut)) bestGround = { s: ps, distOut };
+            if (!bestAny || distOut < bestAny.distOut) bestAny = { s: ps, distOut };
+          }
+        }
+      }
+    }
+  }
+  return bestGround || bestAny;
+}
+
+function solveSide(B, sBank, dir, D, hw, lower) {
   // dir=-1: 시점(p1) 바깥쪽, +1: 종점(p2) 바깥쪽. sBank: 수면 가장자리 + 교대 여유
+  const osmTarget = !lower ? findOsmApproachTarget(B, sBank, dir, hw) : null;
+  const xBank = B.x1 + B.ux * sBank, zBank = B.z1 + B.uz * sBank;
+  const hBank = Math.max(H(xBank, zBank), H(B.x1 + B.ux * (sBank + dir * 20), B.z1 + B.uz * (sBank + dir * 20)));
+
+  // 제방/언덕이 상판 D보다 높은 경우: 0m 지중 충돌 대신 완만한 오르막(+3~10%)으로 상단 노면 접합 시도
+  if (!lower && hBank > D + 0.3) {
+    // 수면 쪽으로 최대 24m 당겨 지형 < D 지점에서 부드럽게 오르막 시작
+    let sStart = sBank;
+    for (let pull = 4; pull <= 24; pull += 4) {
+      const sp = sBank - dir * pull;
+      const hp = H(B.x1 + B.ux * sp, B.z1 + B.uz * sp);
+      if (hp <= D) { sStart = sp; break; }
+    }
+    let bestUp = null;
+    for (const g of UP_GRADES) {
+      for (let d = 16; d <= 180; d += 2) {
+        const sEnd = sStart + dir * d;
+        const yEnd = D + g * d;
+        const ex = B.x1 + B.ux * sEnd, ez = B.z1 + B.uz * sEnd;
+        const hEnd = H(ex, ez);
+        const endGap = yEnd - hEnd;
+        if (endGap < -0.5 || endGap > 0.15) continue;
+        const fx = B.x1 + B.ux * (sEnd - dir * 8), fz = B.z1 + B.uz * (sEnd - dir * 8);
+        const footGap = (D + g * (d - 8)) - H(fx, fz);
+        if (footGap > 0.65) continue;
+        const yOf = s => D + g * Math.abs(s - sStart);
+        const hits = buildingHits(B, sStart, sEnd, yOf, hw);
+        const score = hits * 1000 + Math.abs(endGap) * 10 + (osmTarget ? Math.abs(sEnd - osmTarget.s) * 0.15 : 0) + g * 80;
+        if (!bestUp || score < bestUp.score) {
+          bestUp = { g: -g, sBank: sStart, foot: { s: sEnd, y: yEnd, d, sink: 0 }, hits, score };
+        }
+      }
+    }
+    if (bestUp && bestUp.hits === 0) return bestUp;
+  }
+
   let best = null;
   for (const g of GRADES) {
     let foot = null;
@@ -126,23 +199,32 @@ function solveSide(B, sBank, dir, D, hw, sLimitOther) {
       const t = minT(B, x, z, hw);
       const y = D - g * d;
       if (y <= t + 0.3) {
-        // 끝단 지중 매입: SINK 이후에도 최저 지형 아래(-0.2m)가 될 때까지 최대 40m 연장
-        let e = SINK;
-        while (e < 40 && D - g * (d + e) > minT(B, x + B.ux * dir * e, z + B.uz * dir * e, hw) - 0.2) e += 2;
-        foot = { s, y, d, sink: e }; break; // 언덕(지형>상판)이면 상판선이 사면에 매입되며 접합
+        // 끝단 지중 매입: SINK 이후에도 최저 지형 이하(-0.15m) & footGap<=0.65 될 때까지 최소 연장
+        let e = SINK, ok = false;
+        while (e <= 40) {
+          const sE = s + dir * e, yE = D - g * (d + e);
+          const ex = B.x1 + B.ux * sE, ez = B.z1 + B.uz * sE;
+          const fx = B.x1 + B.ux * (sE - dir * 8), fz = B.z1 + B.uz * (sE - dir * 8);
+          const yF = D - g * Math.max(0, d + e - 8);
+          if (yE <= minT(B, ex, ez, hw) - 0.15 && yE - H(ex, ez) <= 0.2 && yF - H(fx, fz) <= 0.65) { ok = true; break; }
+          e += 2;
+        }
+        if (ok) { foot = { s, y, d, sink: e }; break; }
       }
     }
     if (!foot) continue;
+    const sEnd = foot.s + dir * foot.sink;
     const yOf = s => D - g * Math.abs(s - sBank);
-    const hits = buildingHits(B, sBank, foot.s, yOf, hw);
-    const cand = { g, foot, hits };
-    if (!best || hits < best.hits) best = cand;
-    if (hits === 0) break;
+    const hits = buildingHits(B, sBank, sEnd, yOf, hw);
+    const osmPen = osmTarget ? Math.abs(sEnd - osmTarget.s) * 0.25 : 0;
+    const score = hits * 10000 + osmPen + g * 200;
+    const cand = { g, sBank, foot, hits, score };
+    if (!best || cand.score < best.score) best = cand;
   }
   if (!best) {
     // 접지 실패: 최대 경사로 MAX_RAMP 끝에서 수직 교대(abutment) 처리
     const g = GRADES[GRADES.length - 1], s = sBank + dir * MAX_RAMP;
-    best = { g, foot: { s, y: D - g * MAX_RAMP, d: MAX_RAMP, sink: SINK }, hits: -1, abutment: true };
+    best = { g, sBank, foot: { s, y: D - g * MAX_RAMP, d: MAX_RAMP, sink: SINK }, hits: -1, abutment: true };
   }
   return best;
 }
@@ -184,13 +266,13 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   if (style === 'double') specs.push({ D: HAN_WATER_Y + HAN_LOWER_CLEAR, w: r1(width * 0.82), t: 1.4, lower: true });
   for (const sp of specs) {
     const hw = sp.w * 0.5;
-    const sa = sw0 - ABUT * (sp.lower ? 0.3 : 1), sb = sw1 + ABUT * (sp.lower ? 0.3 : 1);
-    const A = solveSide(B, sa, -1, sp.D, hw);
-    const Bs = solveSide(B, sb, +1, sp.D, hw);
+    const sa0 = sw0 - ABUT * (sp.lower ? 0.3 : 1), sb0 = sw1 + ABUT * (sp.lower ? 0.3 : 1);
+    const A = solveSide(B, sa0, -1, sp.D, hw, sp.lower);
+    const Bs = solveSide(B, sb0, +1, sp.D, hw, sp.lower);
     decks.push({
       D: r1(sp.D), w: sp.w, t: sp.t,
-      sA: r1(A.foot.s - A.foot.sink), yA: r1(A.foot.y - A.g * A.foot.sink), sa: r1(sa),
-      sb: r1(sb), sB: r1(Bs.foot.s + Bs.foot.sink), yB: r1(Bs.foot.y - Bs.g * Bs.foot.sink),
+      sA: r1(A.foot.s - A.foot.sink), yA: r1(A.foot.y - A.g * A.foot.sink), sa: r1(A.sBank),
+      sb: r1(Bs.sBank), sB: r1(Bs.foot.s + Bs.foot.sink), yB: r1(Bs.foot.y - Bs.g * Bs.foot.sink),
       gA: A.g, gB: Bs.g, abutA: !!A.abutment, abutB: !!Bs.abutment,
       hits: Math.max(0, A.hits) + Math.max(0, Bs.hits),
     });

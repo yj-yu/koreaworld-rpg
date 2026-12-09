@@ -17,6 +17,11 @@ export const FACADE_HIP = 4;
 export const RFLAG_BRIDGE = 1;
 export const RFLAG_ONEWAY = 2;
 export const RFLAG_BUSLANE = 4;
+export const RFLAG_CONT0 = 8;
+export const RFLAG_CONT1 = 16;
+export const RFLAG_LAYER_SHIFT = 5;
+export const RFLAG_LAYER_MASK = 0x60;
+export const RFLAG_EXPLICIT = 128;
 
 // 서울 옥상 대표색 팔레트 (sRGB 0..1, index 0 = v1 레거시 기본값)
 export const ROOF_PALETTE = [
