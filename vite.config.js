@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { glslMinifyPlugin } from './scripts/vite-glsl-minify.mjs';
+import { threeShaderAssetsPlugin } from './scripts/vite-three-shader-assets.mjs';
 
 const R2_SPLIT_DIRS = ['chunks', 'textures', 'zones', 'snu', 'avatar-assets'];
 
@@ -36,7 +37,7 @@ const OUTPUT_COMMENTS = { legal: true, annotation: false, jsdoc: false };
 
 export default {
   base: './',
-  plugins: [splitR2AssetsPlugin(), glslMinifyPlugin()],
+  plugins: [splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin()],
   build: {
     target: 'es2022',
     // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원 — 폴리필(index 청크 ~1KB) 미포함

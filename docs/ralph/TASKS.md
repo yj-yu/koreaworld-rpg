@@ -162,4 +162,4 @@
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
 
-- [~] (2026-12-10 herdr-lead t20, feat/js-diet-9) **[JS-DIET-9]** 동작 유지, Total JS gzip 385 KB 이하.
+- [x] (2026-12-10 herdr-lead t20, feat/js-diet-9) **[JS-DIET-9]** Three.js 공용 정적 셰이더를 캐시 가능한 JSON으로 분리, Total JS gzip 385 KB 이하.
