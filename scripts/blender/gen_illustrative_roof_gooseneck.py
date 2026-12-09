@@ -15,6 +15,7 @@ from gen_seoul_parks_and_entries import (
     add_part,
     clear_scene,
     finalize_and_export,
+    make_box,
     make_cyl,
 )
 
@@ -124,6 +125,21 @@ def add_duct(mesh, colors):
     mesh.faces.new(previous)
 
 
+def add_outlet_guard(mesh, colors):
+    """Place a coarse steel grid behind the rolled outlet rim."""
+    # Ends pass into the liner, whose outer skin hides the joins.
+    embed_radius = 0.066
+    wire_width = 0.003
+    wire_color = (0.44, 0.48, 0.49)
+    for offset in (-0.044, -0.022, 0.0, 0.022, 0.044):
+        span = 2 * math.sqrt(embed_radius ** 2 - offset ** 2)
+        add_part(mesh, colors, make_box(span, wire_width, wire_width,
+                                         (OUTLET_X, offset, 0.174)), wire_color)
+        # Set the cross wires slightly deeper so their faces cannot coincide.
+        add_part(mesh, colors, make_box(wire_width, span, wire_width,
+                                         (OUTLET_X + offset, 0, 0.1765)), wire_color)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -138,6 +154,7 @@ def main():
                      HEM)
 
     add_duct(mesh, colors)
+    add_outlet_guard(mesh, colors)
     finalize_and_export(FILENAME, mesh, colors, roughness=0.58, metallic=0.35,
                         illustrative=True)
 
