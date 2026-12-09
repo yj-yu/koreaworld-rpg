@@ -9,12 +9,17 @@ import { BFLAG_FILL, decodeChunk } from '../src/chunk-format.js';
 import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
 import { createInstanceSafety } from './lib/arch-instance-safety.mjs';
 import { isConcave } from './lib/compound-footprints.mjs';
+import { archStorefrontReasons, loadArchSigns } from './lib/arch-storefronts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const chunkDir = path.join(root, 'public/chunks'), instDir = path.join(root, 'public/data/arch-inst');
 const kindNames = ['기타', '공동주택', '저층 주거', '상업,미분류', '교육', '종교', '산업', '공공,교통'];
 const hBucket = h => h < 6 ? '<6m' : h < 12 ? '6-12m' : h < 21 ? '12-21m' : '21m+';
 
+// [ARCH-COV2b] ARCH-QA4가 원본 메시로 보호하는 상업, 간판, 1층 상가 건물은 분모에서 뺀 커버리지도 함께 보고한다.
+const origin = JSON.parse(fs.readFileSync(path.join(chunkDir, 'manifest.json'), 'utf8')).origin;
+const signs = loadArchSigns(chunkDir, origin, JSON.parse(fs.readFileSync(path.join(root, 'public/data/community.json'), 'utf8')).signs);
+let protectedCount = 0;
 const roadsOnly = createInstanceSafety([]);
 const rows = [];
 let total = 0, covered = 0;
@@ -22,6 +27,7 @@ for (const filename of fs.readdirSync(chunkDir).filter(n => /^c_-?\d+_-?\d+\.bin
   const bytes = fs.readFileSync(path.join(chunkDir, filename));
   const chunk = decodeChunk(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   for (const road of chunk.roads) roadsOnly.addRoad(road);
+  const reasons = archStorefrontReasons(chunk, signs);
   const instFile = path.join(instDir, `${chunk.tx}_${chunk.tz}.bin`), have = new Set();
   if (fs.existsSync(instFile)) {
     const b = fs.readFileSync(instFile), n = b.readUInt16LE(12);
@@ -30,6 +36,7 @@ for (const filename of fs.readdirSync(chunkDir).filter(n => /^c_-?\d+_-?\d+\.bin
   for (const [index, b] of chunk.buildings.entries()) {
     total++;
     if (have.has(index)) { covered++; continue; }
+    if (reasons[index]) { protectedCount++; continue; }
     if (b.flags & BFLAG_FILL) { rows.push({ fill: true }); continue; }
     const { w: a, d: c, cx, cz, yaw: angle } = minAreaRect(b.pts);
     const w = Math.max(a, c), d = Math.min(a, c), area = polygonArea(b.pts);
@@ -57,7 +64,9 @@ const top = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 25).map(g =>
   g.h.sort((a, b) => a - b);
   return { group: g.key, buildings: g.n, percentOfAll: +(100 * g.n / total).toFixed(2), hP50: g.h.length ? +g.h[g.h.length >> 1].toFixed(1) : null };
 });
-const report = { total, covered, coveragePercent: +(100 * covered / total).toFixed(2), uncovered: total - covered,
+const report = { total, covered, coveragePercent: +(100 * covered / total).toFixed(2),
+  protectedByStorefrontRule: protectedCount, eligible: total - protectedCount,
+  coveragePercentOfEligible: +(100 * covered / (total - protectedCount)).toFixed(2), uncovered: total - covered - protectedCount,
   uncoveredRoadTouch: roadTouch, top };
 console.log(JSON.stringify(report, null, 1));
 const out = process.argv.indexOf('--json');

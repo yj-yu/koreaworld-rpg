@@ -10,7 +10,7 @@ const catalog = JSON.parse(read('data/building-archetypes.json'));
 const atlas = JSON.parse(read('models/arch/atlas.json'));
 const models = catalog.archetypes.filter(a => a.id >= 21);
 assert.deepEqual(models.slice(0, 18).map(a => a.id), Array.from({ length: 18 }, (_, i) => i + 21));
-assert.ok(models.length > 18 && models.length <= 26);
+assert.ok(models.length > 18 && models.length <= 18 + compoundModels.length);
 const counts = new Map(models.map(a => [a.id, 0]));
 let records = 0;
 for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.url))) {
