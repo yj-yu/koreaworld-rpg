@@ -36,9 +36,9 @@ const mkMat = (color, op, add) => new THREE.MeshBasicMaterial({
 export function createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast }) {
   const sAt = (x, z) => (surfaceAt || heightAt)(x, z, Infinity);
   const edgeY = (x, z, cx, cz) => { const y = sAt(x, z), cy = sAt(cx, cz); return y < cy - 1.5 ? cy : y; };
-  let circuits, fxMap = {}, modalOpen = false, useRecTod = true, active = null, audioCtx;
+  let circuits, fxMap = {}, modalOpen = false, useRecTod = true, active = null, audioCtx, lastCm = -1;
   let raceRoot, carFx, nitroGrp, propMat, ribbonMat, trimMat, chevMat, podMats, tailMat, tailGlowMat;
-  let pylonIM, brakeIM, smokeIM, ribbonMesh, trimMesh, chevMesh, geos = [], mats = [], podMeshes = [], brakePts = [], smk = [], smkI = 0, smkT = 0;
+  let pylonIM, brakeIM, smokeIM, ribbonMesh, trimMesh, chevMesh, archList = [], geos = [], mats = [], podMeshes = [], brakePts = [], smk = [], smkI = 0, smkT = 0;
   const uNight = { value: 0 }, _m4 = new THREE.Matrix4();
 
   const modalEl = mkDiv('rc-modal', RM.modalHtml);
@@ -117,7 +117,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     pylonIM?.dispose?.(); brakeIM?.dispose?.(); smokeIM?.dispose?.();
     for (const g of geos) g?.dispose?.();
     for (const m of mats) m?.dispose?.();
-    geos = []; mats = []; podMeshes = []; brakePts = []; smk = []; smkI = smkT = 0;
+    geos = []; mats = []; podMeshes = []; brakePts = []; smk = []; archList = []; smkI = smkT = 0;
     raceRoot = carFx = pylonIM = brakeIM = smokeIM = propMat = ribbonMat = trimMat = chevMat = podMats = tailMat = tailGlowMat = ribbonMesh = trimMesh = chevMesh = nitroGrp = null;
   }
 
@@ -154,8 +154,15 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     mats.push(tailMat, tailGlowMat, nitOut, nitIn);
   }
 
+  const placeArch = (m, wp, sx) => {
+    const rx = Math.cos(wp.yaw) * 8.1 * sx, rz = -Math.sin(wp.yaw) * 8.1 * sx;
+    const yC = sAt(wp.x, wp.z), yS = Math.min(sAt(wp.x - rx, wp.z - rz), sAt(wp.x + rx, wp.z + rz));
+    m.position.set(wp.x, Math.min(yC, Math.max(yC - 0.35, yS)), wp.z);
+  };
+
   function updateGateVisuals() {
     if (!active || !pylonIM) return;
+    archList.forEach(([m, wp, sx]) => placeArch(m, wp, sx));
     const cps = active.circuit.checkpoints, idx = active.cpIdx;
     let n = 0;
     for (let s = 0; s < 2; s++) {
@@ -220,10 +227,8 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
     for (const [wp, withPods] of [[cps[0], true], [cps[cps.length - 1], false]]) {
       const m = new THREE.Mesh(archGeo, propMat), sx = Math.max(0.95, Math.min(1.24, (wp.w + 2) / 16.4));
-      const rx = Math.cos(wp.yaw) * 8.1 * sx, rz = -Math.sin(wp.yaw) * 8.1 * sx;
-      const yC = sAt(wp.x, wp.z), yS = Math.min(sAt(wp.x - rx, wp.z - rz), sAt(wp.x + rx, wp.z + rz));
-      m.position.set(wp.x, Math.min(yC, Math.max(yC - 0.35, yS)), wp.z);
-      m.rotation.set(0, wp.yaw, 0); m.scale.set(sx, 1, 1); raceRoot.add(m);
+      placeArch(m, wp, sx);
+      m.rotation.set(0, wp.yaw, 0); m.scale.set(sx, 1, 1); raceRoot.add(m); archList.push([m, wp, sx]);
       if (withPods) for (let i = 0; i < 5; i++) { const pm = new THREE.Mesh(podGeo, podMats[0]); pm.position.set((i - 2) * 1.18, 5.25, 0.56); m.add(pm); podMeshes.push(pm); }
     }
 
@@ -267,7 +272,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
     const c = st.car;
     c.id = targetVeh; c.vy = c.speed = c.steer = c.pitch = c.roll = c.drift = 0;
-    c.pos.set(circuit.grid.x, sAt(circuit.grid.x, circuit.grid.z) + 0.01, circuit.grid.z);
+    c.pos.set(circuit.grid.x, sAt(circuit.grid.x, circuit.grid.z) + 0.02, circuit.grid.z);
     c.yaw = circuit.grid.yaw; c.nitro = 1; c.boosting = false; c.raceMode = true; c.raceLock = !opts.skipCountdown;
     setMode('drive');
     st.pos.copy(c.pos); st.yaw = c.yaw + Math.PI; st.camYaw = c.yaw; st.camPitch = 0.2; st.camDist = 10.8; st.lastMouse = 0;
@@ -275,6 +280,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
     await spawnCircuitProps(circuit, fl);
     active = { circuit, phase: opts.skipCountdown ? 'race' : 'countdown', cdT: opts.skipCountdown ? 0 : 3, lastCd: 4, elapsed: 0, lastCpT: 0, cpIdx: 1, peakKmh: 0, driftPts: 0, prevX: c.pos.x, prevZ: c.pos.z, prevSpd: 0, banT: 0, dltT: 0, goFlashT: opts.skipCountdown ? 1.5 : 0 };
+    lastCm = streamer.committedCount;
     updateGateVisuals(); setPods(opts.skipCountdown ? 5 : 2, !!opts.skipCountdown);
 
     nkEl.textContent = circuit.nameKo; neEl.textContent = circuit.nameEn;
@@ -322,6 +328,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
   function update(dt, todId) {
     if (!active) return;
+    if (streamer.committedCount !== lastCm) { lastCm = streamer.committedCount; updateGateVisuals(); }
     uNight.value = todId === 'night' ? 1 : todId === 'sunset' ? 0.52 : todId === 'morning' ? 0.18 : 0;
     if (active.banT > 0 && (active.banT -= dt) <= 0) banEl.style.opacity = '0';
     if (active.dltT > 0 && (active.dltT -= dt) <= 0) dltEl.style.opacity = '0';

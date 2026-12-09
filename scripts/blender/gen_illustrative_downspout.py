@@ -21,20 +21,23 @@ FASTENER = (0.41, 0.43, 0.43)
 
 
 def rectangular_tube(sections, half_width, half_depth, thickness):
-    """Build a hollow shell from (outward offset, elevation, section angle) rings."""
+    """Build a hollow shell from rings with optional profile expansion in meters."""
     mesh = bmesh.new()
 
     def make_rings(width, depth):
         rings = []
-        for offset, elevation, angle_degrees in sections:
+        for offset, elevation, angle_degrees, *profile in sections:
+            expansion = profile[0] if profile else 0
+            ring_width = width + expansion
+            ring_depth = depth + expansion
             # Stretch the miter section to preserve the bore through the bend.
             angle = math.radians(angle_degrees)
-            miter_depth = depth / math.cos(angle) if angle_degrees == 22.5 else depth
+            miter_depth = ring_depth / math.cos(angle) if angle_degrees == 22.5 else ring_depth
             rings.append([
                 mesh.verts.new((x, -offset + d * math.cos(angle),
                                 elevation - d * math.sin(angle)))
-                for x, d in ((-width, -miter_depth), (width, -miter_depth),
-                             (width, miter_depth), (-width, miter_depth))
+                for x, d in ((-ring_width, -miter_depth), (ring_width, -miter_depth),
+                             (ring_width, miter_depth), (-ring_width, miter_depth))
             ])
         return rings
 
@@ -59,9 +62,16 @@ def main():
     mesh, colors = bmesh.new(), {}
 
     # Wall plane Y=0; the exterior faces -Y in Blender (+Z after export).
+    # The reduced end of the straight run nests inside the elbow's flared mouth.
+    # Open rings preserve the bore through the 40 mm overlap.
+    add_part(mesh, colors, rectangular_tube(
+        [(0.065, 2.50, 0), (0.065, 0.468, 0), (0.065, 0.461, 0, -0.004),
+         (0.065, 0.425, 0, -0.004)],
+        half_width=0.047, half_depth=0.040, thickness=0.003), PIPE)
     # The bottom leg descends and projects 135 mm from the bend at 45 degrees.
     add_part(mesh, colors, rectangular_tube(
-        [(0.065, 2.50, 0), (0.065, 0.285, 22.5), (0.200, 0.150, 45)],
+        [(0.065, 0.465, 0, 0.003), (0.065, 0.453, 0, 0.003),
+         (0.065, 0.443, 0), (0.065, 0.285, 22.5), (0.200, 0.150, 45)],
         half_width=0.047, half_depth=0.040, thickness=0.003), PIPE)
 
     wall_normal = Matrix.Rotation(math.pi / 2, 3, 'X')

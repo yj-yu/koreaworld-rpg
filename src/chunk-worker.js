@@ -16,18 +16,12 @@ let OV = null;
 let activeTiles = [];
 let hanBR = [];
 
-function bboxTouchesHanBridges(x0, z0, x1, z1) {
-  for (const b of hanBR) if (!(x1 < b.x0 || x0 > b.x1b || z1 < b.z0 || z0 > b.z1b)) return true;
-  return false;
-}
-function hitHan(x, z, water, tol) {
-  for (const b of hanBR) {
-    if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b) continue;
-    const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz;
-    if (s >= (water ? b.sw0 - 5 : b.s0) && s <= (water ? b.sw1 + 5 : b.s1) && abs(px * b.nx + pz * b.nz) <= b.w * 0.5 + tol) return true;
-  }
-  return false;
-}
+const bboxTouchesHanBridges = (x0, z0, x1, z1) => hanBR.some(b => x1 >= b.x0 && x0 <= b.x1b && z1 >= b.z0 && z0 <= b.z1b);
+const hitHan = (x, z, w, tol) => hanBR.some(b => {
+  if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b) return 0;
+  const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz;
+  return s >= (w ? b.sw0 - 5 : b.s0) && s <= (w ? b.sw1 + 5 : b.s1) && abs(px * b.nx + pz * b.nz) <= b.w * 0.5 + tol;
+});
 const inHanWater = (x, z) => hitHan(x, z, 1, 80);
 function splitPolylineOutsideHanWater(pts, step = 8) {
   const runs = []; let run = [];
@@ -68,7 +62,7 @@ function coverAt(x, z) {
 const _gc = [0, 0, 0];
 
 function buildTerrainTileMesh(demBuf) {
-  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf, 1);
   const steps = round(TERRAIN_TILE_SIZE / cell), baseX = tx * TERRAIN_TILE_SIZE, baseZ = tz * TERRAIN_TILE_SIZE, gCell = G?.cell || 10;
   const rng = (b, g0, gn) => [max(0, round(((G ? g0 : b) - b) / cell)), min(steps, round(((G ? g0 + (gn - 1) * gCell : b + TERRAIN_TILE_SIZE) - b) / cell))];
   const [iMin, iMax] = rng(baseX, G?.x0, G?.nx), [jMin, jMax] = rng(baseZ, G?.z0, G?.nz);
@@ -271,13 +265,13 @@ function rbtIsland(B, cx, cz, r0, roadY) {
   }
 }
 
-function buildViaduct(B, P, ys, w, c, isNear, onGround) {
-  const hw = w * 0.5, bw = hw * 0.64;
+function buildViaduct(B, P, ys, w, c, isNear, onGround, lowBr) {
+  const hw = w * 0.5, bw = hw * 0.64, d1 = lowBr ? -0.58 : -1.38;
   // [BLDG-A5g] 양쪽 가장자리 두께 t 벽(y0~y1) 공용 — 연석·방음벽 같은 식·같은 순서
   const rail = (P, ys, t, y0, y1, col, d) => { for (const s of [1, -1]) { const a = s > 0 ? hw - t : -hw, b = s > 0 ? hw : -(hw - t); extrude(B, P, ys, [[a, y0], [a, y1], [b, y1], [b, y0]], col, d); } };
-  extrude(B, P, ys, [[hw, 0], [hw, -0.48], [bw, -1.38], [-bw, -1.38], [-hw, -0.48], [-hw, 0]], CONC);
+  extrude(B, P, ys, [[hw, 0], [hw, -0.48], [bw, d1], [-bw, d1], [-hw, -0.48], [-hw, 0]], CONC);
   rail(P, ys, 0.36, 0, 0.98, CURB);
-  if (!isNear) return;
+  if (!isNear || lowBr) return;
   if (c == 0) {
     const sp = [], sy = [];
     for (let i = 0; i < P.length; i++) if (ys[i] - heightAt(...P[i]) > 2.6) { sp.push(P[i]); sy.push(ys[i]); }
@@ -840,15 +834,17 @@ function buildChunkMesh(buf, lod, skip) {
     if (isLandBr(r)) {
       let tot = 0; const dist = [0];
       for (let i = 1; i < P.length; i++) dist.push(tot += sl(P, i));
-      const cont = p => p[0] < hcx0 + 22 || p[0] > hcx0 + 478 || p[1] < hcz0 + 22 || p[1] > hcz0 + 478 || (brEnds[sk(...p, 0.25)] || 0) >= 2;
-      const c0 = cont(P[0]), c1 = cont(P[P.length - 1]);
+      const cont = p => abs(p[0] - hcx0 - 250) > 228 || abs(p[1] - hcz0 - 250) > 228 || brEnds[sk(...p, 0.25)] > 1;
+      let c0 = cont(P[0]), c1 = cont(P[P.length - 1]);
       if (tot >= 22 || c0 || c1) {
-        const deckH = c == 0 ? 7.8 : c <= 2 ? 6.8 : 5.8, rampL = min(42, tot * 0.36), g = P.map(([x, z]) => heightAt(x, z));
+        const g = P.map(p => heightAt(...p)), lowBr = c > 0 && !(c0 && c1) && tot <= 45;
+        if (lowBr) c0 = c1 = 0;
+        const deckH = lowBr ? 0.45 : [7.8, 6.8, 6.8][c] || 5.8, rampL = min(42, tot * 0.36);
         for (let pass = 0; pass < 2; pass++) for (let i = 1; i + 1 < g.length; i++) g[i] = 0.25 * g[i - 1] + 0.5 * g[i] + 0.25 * g[i + 1];
-        const ys = P.map((_, i) => g[i] + ROAD_Y[c] + deckH * min(c0 ? 1 : sm(dist[i] / rampL), c1 ? 1 : sm((tot - dist[i]) / rampL)));
+        const ys = P.map((_, i) => (lowBr ? max(g[i], g[0] + (g.at(-1) - g[0]) * dist[i] / (tot || 1)) : g[i]) + ROAD_Y[c] + deckH * min(c0 ? 1 : sm(dist[i] / rampL), c1 ? 1 : sm((tot - dist[i]) / rampL)));
         if (isNear) { r.pts = P; r.ys = ys; }
         ribbon(roadB, P, w, ys, rCol, 0, 0.2, rCode, true);
-        buildViaduct(roadB, P, ys, w, c, isNear, onGround);
+        buildViaduct(roadB, P, ys, w, c, isNear, onGround, lowBr);
         continue;
       }
     }
@@ -989,7 +985,7 @@ self.onmessage = ({ data: m }) => {
   const isT = m.type == 'buildTerrain';
   if (!isT && m.type != 'build') return;
   try {
-    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(decodeTerrainTile);
+    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
     const { result, transfers } = isT ? buildTerrainTileMesh(m.demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
     self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: m.id, key: m.key, ...result }, transfers);
   } catch (err) {

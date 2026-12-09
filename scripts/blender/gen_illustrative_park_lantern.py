@@ -21,6 +21,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "park-lantern-illustrative-shielded.glb"
 COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
+GASKET = (0.11, 0.12, 0.13)
 DIFFUSER = (0.88, 0.85, 0.76)
 
 
@@ -42,7 +43,15 @@ def main():
     # obscures the pale surface at grazing angles while leaving it visible below.
     add_part(mesh, colors, make_hex_ring(0.210, 0.225, 2.620, 2.710,
                                          cap_bot=True, hollow_inner=0.180), RIM)
-    add_part(mesh, colors, make_hex_ring(0.225, 0.177, 2.710, 2.790),
+    # Recess the cap-to-skirt joint. The cap lip shades the gasket and its
+    # sloped return catches light along the otherwise broad, matte housing.
+    add_part(mesh, colors, make_hex_ring(0.225, 0.211, 2.710, 2.714, cap_top=False),
+             RIM)
+    add_part(mesh, colors, make_hex_ring(0.211, 0.211, 2.714, 2.720, cap_top=False),
+             GASKET)
+    add_part(mesh, colors, make_hex_ring(0.211, 0.222, 2.720, 2.724, cap_top=False),
+             COATED_METAL)
+    add_part(mesh, colors, make_hex_ring(0.222, 0.177, 2.724, 2.790),
              COATED_METAL)
     add_part(mesh, colors, make_hex_ring(0.181, 0.181, 2.665, 2.680,
                                          cap_bot=True, hollow_inner=0.058), DIFFUSER)

@@ -667,17 +667,17 @@
       "fillOrInvalid": 0,
       "protectedOrTall": 35568,
       "tiny": 5976,
-      "steep": 28349,
-      "lShape": 98818,
-      "uShape": 300,
-      "otherConcave": 39550,
+      "steep": 28339,
+      "lShape": 98812,
+      "uShape": 301,
+      "otherConcave": 39565,
       "safety": 53762,
       "other": 6958
     },
     "boundingBoxRejected": {
-      "road": 73718,
+      "road": 73717,
       "landmark": 0,
-      "building": 17848
+      "building": 17844
     },
     "recovered": 4960,
     "recoveredByReason": {
@@ -1107,8 +1107,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556",
+          "#A9A69E",
+          "#A8806C",
           "#cfd5dc",
           "#dfd5c3",
           "#aebbc8",
@@ -2151,8 +2151,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556",
+          "#A9A69E",
+          "#A8806C",
           "#cfd5dc",
           "#dfd5c3",
           "#aebbc8",
@@ -2293,8 +2293,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556",
+          "#A9A69E",
+          "#A8806C",
           "#cfd5dc",
           "#dfd5c3",
           "#aebbc8",
@@ -2435,8 +2435,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556",
+          "#A9A69E",
+          "#A8806C",
           "#cfd5dc",
           "#dfd5c3",
           "#aebbc8",
@@ -2577,8 +2577,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556",
+          "#A9A69E",
+          "#A8806C",
           "#cfd5dc",
           "#dfd5c3",
           "#aebbc8",
@@ -2925,7 +2925,7 @@
       "id": 16,
       "name": "복합형 공동주택 15층형",
       "kind": 1,
-      "count": 9048,
+      "count": 9047,
       "percentOfAll": 1.37,
       "stats": {
         "w": {
@@ -3209,7 +3209,7 @@
       "id": 18,
       "name": "직사각형 공공·교통 3층형",
       "kind": 7,
-      "count": 5510,
+      "count": 5509,
       "percentOfAll": 0.84,
       "stats": {
         "w": {
@@ -3972,8 +3972,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556"
+          "#A9A69E",
+          "#A8806C"
         ],
         "groundFloorRetail": true
       },
@@ -4246,8 +4246,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556"
+          "#A9A69E",
+          "#A8806C"
         ],
         "groundFloorRetail": true
       },
@@ -5544,8 +5544,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556"
+          "#C9CFD4",
+          "#DCDAD3"
         ],
         "groundFloorRetail": true
       },
@@ -5626,8 +5626,8 @@
         "facadePaletteSrgb": [
           "#D0CEC5",
           "#B1B9BC",
-          "#827D76",
-          "#8C6556"
+          "#C9CFD4",
+          "#DCDAD3"
         ],
         "groundFloorRetail": true
       },
@@ -5662,19 +5662,19 @@
       "name": "ㄱ자 복합형 39",
       "kind": 2,
       "status": "ready",
-      "count": 1213,
-      "safetyAccepted": 670,
-      "activatedAdditional": 670,
+      "count": 1215,
+      "safetyAccepted": 671,
+      "activatedAdditional": 671,
       "stats": {
         "w": {
           "p10": 8.701,
-          "p50": 11.414,
-          "p90": 25.863
+          "p50": 11.416,
+          "p90": 25.902
         },
         "d": {
-          "p10": 6.701,
-          "p50": 9.233,
-          "p90": 21.647
+          "p10": 6.702,
+          "p50": 9.231,
+          "p90": 21.639
         },
         "h": {
           "p10": 3.5,
@@ -5687,9 +5687,9 @@
           "p90": 3
         },
         "area": {
-          "p10": 35.791,
-          "p50": 62.071,
-          "p90": 339.179
+          "p10": 35.796,
+          "p50": 62.117,
+          "p90": 339.075
         },
         "rectangularity": {
           "p10": 0.536,
@@ -5766,7 +5766,7 @@
       "name": "ㄱ자 복합형 40",
       "kind": 2,
       "status": "ready",
-      "count": 12043,
+      "count": 12042,
       "safetyAccepted": 5699,
       "activatedAdditional": 5699,
       "stats": {
@@ -5870,19 +5870,19 @@
       "name": "ㄱ자 복합형 41",
       "kind": 2,
       "status": "ready",
-      "count": 19058,
-      "safetyAccepted": 4528,
-      "activatedAdditional": 4528,
+      "count": 19057,
+      "safetyAccepted": 4527,
+      "activatedAdditional": 4527,
       "stats": {
         "w": {
           "p10": 8.736,
           "p50": 12.002,
-          "p90": 19.704
+          "p90": 19.689
         },
         "d": {
           "p10": 5.999,
           "p50": 9.222,
-          "p90": 13.428
+          "p90": 13.419
         },
         "h": {
           "p10": 3.5,
@@ -5895,9 +5895,9 @@
           "p90": 4
         },
         "area": {
-          "p10": 43.247,
-          "p50": 87.539,
-          "p90": 195.781
+          "p10": 43.242,
+          "p50": 87.529,
+          "p90": 195.716
         },
         "rectangularity": {
           "p10": 0.762,
@@ -5974,7 +5974,7 @@
       "name": "ㄱ자 복합형 42",
       "kind": 2,
       "status": "ready",
-      "count": 66504,
+      "count": 66498,
       "safetyAccepted": 1497,
       "activatedAdditional": 1497,
       "stats": {
@@ -6414,7 +6414,7 @@
       "name": "ㄷ자 복합형 46",
       "kind": 2,
       "status": "ready",
-      "count": 255,
+      "count": 256,
       "safetyAccepted": 94,
       "activatedAdditional": 94,
       "stats": {
