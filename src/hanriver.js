@@ -327,7 +327,7 @@ uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT
 
   let disposed = false;
   return {
-    group, bridgeCount: HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh,
+    group, bridgeCount: HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh, deckHeightAt,
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -346,6 +346,21 @@ uniform float uT,uA;varying vec2 v;void main(){vec3 rb=clamp(abs(mod((v.x*1.8-uT
       accentMat.emissiveIntensity = pal[4];
     },
   };
+}
+
+export function deckHeightAt(x, z, curY = Infinity, maxStep = 2.8) {
+  let best = -Infinity, lim = curY + maxStep;
+  for (const b of HAN_BRIDGE_PROFILES) {
+    const px = x - b.x1, pz = z - b.z1, lat = Math.abs(pz * b.ux - px * b.uz);
+    if (lat > b.w * 0.5 + 1.5) continue;
+    const s = px * b.ux + pz * b.uz;
+    for (const d of b.decks) {
+      if (s < d.sA || s > d.sB || lat > d.w * 0.5 + 1) continue;
+      const y = deckYAt(d, s);
+      if (y <= lim && y > best) best = y;
+    }
+  }
+  return best;
 }
 
 // [JS-DIET 호환] main.js가 world-static.json의 교량 이름을 넘기지만, Push8 구현은 HAN_BRIDGES 이름을 직접 사용하므로 무시한다.

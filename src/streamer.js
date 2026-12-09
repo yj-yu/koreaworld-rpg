@@ -2093,6 +2093,39 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return out;
   }
 
+  function deckHeightAt(x, z, curY = Infinity, maxStep = 2.8) {
+    let best = -Infinity, lim = curY + maxStep;
+    for (const e of loaded.values()) {
+      if (e.lod !== 'near' || !e.roadSegs) continue;
+      const ev = e._ev ||= e.roadSegs.reduce((a, s) => {
+        if (!s.ys) return a;
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        for (const [px, pz] of s.pts) { x0 = Mmin(x0, px); x1 = Mmax(x1, px); z0 = Mmin(z0, pz); z1 = Mmax(z1, pz); }
+        const r = s.w * 0.5 + 0.6;
+        a.push([s, x0 - r, z0 - r, x1 + r, z1 + r, r]);
+        return a;
+      }, []);
+      for (const [s, x0, z0, x1, z1, r] of ev) {
+        if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+        const P = s.pts, Y = s.ys, r2 = r * r;
+        let bd = Infinity, wy = -Infinity;
+        for (let i = 0; i + 1 < P.length; i++) {
+          const [ax, az] = P[i], [bx, bz] = P[i + 1];
+          if (Mmin(ax, bx) - r > x || Mmax(ax, bx) + r < x || Mmin(az, bz) - r > z || Mmax(az, bz) + r < z) continue;
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+          const t = L ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+          const d2 = (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2;
+          if (d2 <= r2) {
+            const y = Y[i] + (Y[i + 1] - Y[i]) * t;
+            if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; }
+          }
+        }
+        if (wy > best) best = wy;
+      }
+    }
+    return best;
+  }
+
   function setGroundFill(hex) {
     for (const m of [mats.road, terrainMat, plazaTerrainMat]) m.emissive.setHex(hex);
   }
@@ -2113,7 +2146,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     get committedCount() { return totalCommitted; },
     setSpikeLabel: label => { spikeLabel = label || null; }, // perf 고속 비행: 예산 초과 커밋 트레이스 표시
     drainDisposals,
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, setQuality, setSignGlow, setGroundFill, setTod,
+    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, deckHeightAt, setQuality, setSignGlow, setGroundFill, setTod,
     ensurePbrTextures, getPbrTextures,
     resetPerfCounters, stats,
   };
