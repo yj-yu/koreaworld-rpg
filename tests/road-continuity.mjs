@@ -159,7 +159,8 @@ function loadAuditInputs() {
   const inputKey = () => {
     const hash = createHash('sha256').update(process.version)
       .update(fs.readFileSync(fileURLToPath(import.meta.url)))
-      .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-format.js')));
+      .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-format.js')))
+      .update(fs.readFileSync(path.join(ROOT, 'src', 'chunk-decode.js')));
     for (const f of files) {
       const { dev, ino, size, mtimeNs, ctimeNs } = fs.statSync(path.join(CH, f), { bigint: true });
       hash.update([f, dev, ino, size, mtimeNs, ctimeNs].join(',') + '\n');

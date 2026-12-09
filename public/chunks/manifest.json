@@ -226354,7 +226354,7 @@
     "source": "BLDG-B71 procedural: school (k=4) + terrain cover 4 (masato); no goal/platform position data; B85: field centre/axis/size and school-site filter from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0, data/osm-school-fields.json)",
     "rule": "B74: row[5] bit 1 = no assembly platform, bit 2 = no stand (ground range > 0.3 m or stand off the playground cells). B73 platform rule. B71e: goals x2, assembly platform, flagpoles, pull-up bar inside the playground cover cells (see scripts/build-playgrounds.mjs)",
     "count": 827,
-    "inputSha256": "a8c233301d7bafe490695f95558aecfdf55fc5b96728638769c1378d750a61cc",
+    "inputSha256": "2b656045d7021049daed914df5c76be72fad180c4a4da141ad489303b1037542",
     "osm": {
       "aligned": 203,
       "added": 346,
