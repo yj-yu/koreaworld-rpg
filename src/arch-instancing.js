@@ -5,56 +5,38 @@
 // (building-archetypes.json archetypes[].variants: 개수 또는 배열, 위치 해시로 선택). 변형→기본 GLB 모두 실패하면 워커의 원본 셸을 유지한다.
 // 창·층은 셰이더에서 월드 좌표로 타일링(칸 3.3m · 층고 = 아키타입 style.floorHeightM) → 비균등 스케일에도 창 비율 유지. 외벽색 = style.facadePaletteSrgb(건물 인덱스 해시).
 import * as THREE from './three-ns.js';
-import { DataTexture, RGBAFormat, FloatType, RedIntegerFormat, UnsignedIntType } from 'three';
+import { tex, planes, inSphere, fr } from './shell-pool.js'; // [ARCH-3d] 공유 헬퍼(부팅 streamer 청크)
 import { loadGlbGeometries } from './glb-lite.js';
 
+// 모델 = 정점 속성 Float32Array 묶음(+ 정점 수 n) — 병합 전용이라 BufferGeometry를 만들지 않는다
 function geo(parts, fh = 3) {
-  const P = [], N = [], C = [], R = [];
+  const A = { position: [], normal: [], color: [], aArch: [] }; // aArch = (지붕 여부, 층고 m)
   for (const [g0, roof] of parts) {
     if (!g0) continue;
-    const color = g0.getAttribute('color');
-    if (!color) return null; // ARCH GLBs supply vertex colors. Keep the source shell for invalid models.
+    if (!g0.getAttribute('color')) return null; // ARCH GLBs supply vertex colors. Keep the source shell for invalid models.
     const g = g0.index ? g0.toNonIndexed() : g0;
-    const p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array;
-    for (let i = 0; i < p.length; i += 3) {
-      P.push(p[i], p[i + 1], p[i + 2]); N.push(n[i], n[i + 1], n[i + 2]); R.push(roof, fh);
-      C.push(c[i], c[i + 1], c[i + 2]);
-    }
+    for (const k of ['position', 'normal', 'color']) for (const v of g.attributes[k].array) A[k].push(v);
+    for (let i = g.attributes.position.count; i--;) A.aArch.push(roof, fh);
     if (g !== g0) g.dispose();
   }
-  const G = new THREE.BufferGeometry();
-  G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  G.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  G.setAttribute('aArch', new THREE.Float32BufferAttribute(R, 2)); // (지붕 여부, 층고 m)
-  G.setAttribute('surfaceDetail', new THREE.Float32BufferAttribute(new Float32Array(R.length / 2).fill(1e4), 1));
-  return G;
+  for (const k in A) A[k] = new Float32Array(A[k]);
+  A.surfaceDetail = new Float32Array(A.n = A.position.length / 3).fill(1e4);
+  return A;
 }
 
 const ATTR = [['position', 3], ['normal', 3], ['color', 3], ['aArch', 2], ['surfaceDetail', 1]];
-// per 텍셀/항목: 행렬 4(행 경계에 걸치지 않게 폭 4의 배수), 색 1(RGBA), ID 1(R32UI)
-const tex = (n, per, int) => {
-  let s = Math.ceil(Math.sqrt(n * per));
-  if (per === 4) s = Math.max(4, Math.ceil(s / 4) * 4);
-  const t = int ? new DataTexture(new Uint32Array(s * s), s, s, RedIntegerFormat, UnsignedIntType) : new DataTexture(new Float32Array(s * s * 4).fill(1), s, s, RGBAFormat, FloatType);
-  t.needsUpdate = true;
-  return t;
-};
+const cl = v => Math.min(1, Math.max(0.02, v));
 const SRGB = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
 
 export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
-  const models = new Map(), ranges = new Map(), sty = [], nvar = [], cb = [], fr = new THREE.Frustum(), pm = new THREE.Matrix4();
+  const models = new Map(), ranges = new Map(), sty = [], nvar = [], cb = [];
   let mat = null, mesh = null, sh = null, mver = 0, gver = -1, cap = 0, shown = 0, iS, iC, sp, mT, cT, idT;
   const draw = cam => { // 카메라(주·그림자)별 가시 청크의 인스턴스만 드로우 목록에 — 0이면 렌더러가 DC를 내지 않음
-    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(mesh.matrixWorld));
-    const ids = idT.image.data;
+    const P = planes(cam, mesh.matrixWorld), ids = idT.image.data;
     let k = 0;
-    const P = fr.planes;
     for (const c of cb) if (fr.intersectsBox(c.box)) for (let i = c.a; i < c.b; i++) { // 청크 박스 → 인스턴스 구 컬링
-      const q = i * 4, x = sp[q], y = sp[q + 1], z = sp[q + 2], r = -sp[q + 3];
-      let j = 0;
-      for (; j < 6; j++) { const n = P[j].normal; if (n.x * x + n.y * y + n.z * z + P[j].constant < r) break; }
-      if (j === 6) { mesh._multiDrawStarts[k] = iS[i]; mesh._multiDrawCounts[k] = iC[i]; ids[k++] = i; }
+      const q = i * 4;
+      if (inSphere(P, sp[q], sp[q + 1], sp[q + 2], sp[q + 3])) { mesh._multiDrawStarts[k] = iS[i]; mesh._multiDrawCounts[k] = iC[i]; ids[k++] = i; }
     }
     mesh._multiDrawCount = k; idT.needsUpdate = true;
   };
@@ -81,17 +63,11 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
     return pending;
   }
   function releaseBatch() {
-    if (mesh) {
-      root.remove(mesh);
-      mesh.geometry.dispose();
-      mesh = null;
-    }
-    for (const resource of [mat, mT, cT, idT]) resource?.dispose();
-    mat = mT = cT = idT = iS = iC = sp = null;
-    cb.length = 0;
+    if (mesh) root.remove(mesh), mesh.geometry.dispose();
+    for (const r of [mat, mT, cT, idT]) r?.dispose();
+    mesh = mat = mT = cT = idT = iS = iC = sp = null;
+    cb.length = cap = shown = 0; gver = -1;
     ranges.clear();
-    cap = shown = 0;
-    gver = -1;
   }
   return {
     // 청크 원본 버퍼(raw)를 워커로 넘기기 전에 호출. 파일 없음·검증 실패 → null(기존 메시)
@@ -125,7 +101,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
         const h1 = Math.imul(bi + 1, 2654435761) >>> 0, h2 = Math.imul(bi + 17, 2246822519) >>> 0;
         const pal = sty[id]?.facadePaletteSrgb, base = pal ? SRGB(pal[(h1 >>> 24) % pal.length]) : [0.7, 0.7, 0.68];
         const lum = 0.88 + ((h2 & 0xff) / 255) * 0.24, warm = (((h2 >>> 8) & 0xff) / 255 - 0.5) * 0.07;
-        const c = [Math.min(1, Math.max(0.02, base[0] * lum * (1 + warm))), Math.min(1, Math.max(0.02, base[1] * lum)), Math.min(1, Math.max(0.02, base[2] * lum * (1 - warm)))];
+        const c = [cl(base[0] * lum * (1 + warm)), cl(base[1] * lum), cl(base[2] * lum * (1 - warm))];
         bis.push(bi);
         mask[bi >> 3] |= 1 << (bi & 7);
         // y = NaN: 지반(DEM)은 청크 커밋 뒤 flush에서 샘플링
@@ -157,19 +133,15 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       if (gver !== mver) { // 모델 추가 시 전 아키타입·변형을 한 지오메트리로 재병합(시작 직후 수십 회 이내)
         gver = mver; ranges.clear();
         let nv = 0;
-        for (const [k, G] of models) if (G?.isBufferGeometry) { ranges.set(k, [nv, G.attributes.position.count]); nv += G.attributes.position.count; }
+        for (const [k, G] of models) if (G?.n) { ranges.set(k, [nv, G.n]); nv += G.n; }
         const M = new THREE.BufferGeometry();
         for (const [name, sz] of ATTR) {
           const A = new Float32Array(nv * sz);
-          for (const [k, [st]] of ranges) A.set(models.get(k).attributes[name].array, st * sz);
+          for (const [k, [st]] of ranges) A.set(models.get(k)[name], st * sz);
           M.setAttribute(name, new THREE.Float32BufferAttribute(A, sz));
         }
         if (mesh) { mesh.geometry.dispose(); mesh.geometry = M; } else {
-          mesh = new THREE.Mesh(M, mat);
-          mesh.isBatchedMesh = true; mesh.frustumCulled = false; mesh.visible = false; mesh.raycast = () => {};
-          mesh.onBeforeRender = (r, s, cam) => draw(cam);
-          mesh.onBeforeShadow = (r, o, cam, sc) => draw(sc);
-          root.add(mesh);
+          root.add(mesh = Object.assign(new THREE.Mesh(M, mat), { isBatchedMesh: true, frustumCulled: false, visible: false, raycast() {}, onBeforeRender: (r, s, cam) => draw(cam), onBeforeShadow: (r, o, cam, sc) => draw(sc) }));
         }
       }
       if (!ranges.size) return;
