@@ -39,9 +39,9 @@ def add_rail(mesh, colors, start, end, width):
     add_part(mesh, colors, rail, COATED_STEEL)
 
 
-def add_slat(mesh, colors, dims, position, color, rotation=None):
+def add_slat(mesh, colors, dims, position, color, rotation=None, *, chamfer=0.004):
     slat = make_box(*dims, position, rotation)
-    bmesh.ops.bevel(slat, geom=list(slat.edges), offset=0.004, segments=1, affect='EDGES')
+    bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer, segments=1, affect='EDGES')
     add_part(mesh, colors, slat, color)
 
 
@@ -75,6 +75,9 @@ def main():
         add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
         add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
         add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
+        # The grip seats 2 mm into the tube and leaves steel visible at the back joint.
+        add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
+                 WOOD[2], chamfer=0.006)
 
     # Tie the rear legs together below the seat, clear of the slat gaps.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
