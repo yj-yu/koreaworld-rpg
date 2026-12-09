@@ -15,7 +15,6 @@ from gen_seoul_parks_and_entries import (
     add_part,
     clear_scene,
     finalize_and_export,
-    make_box,
     make_cyl,
 )
 
@@ -47,12 +46,40 @@ def ring(mesh, colors, x, z, bend_angle, radius, color):
 
 
 def bridge(mesh, first, second, smooth):
-    for index in range(SEGMENTS):
-        next_index = (index + 1) % SEGMENTS
+    for index in range(len(first)):
+        next_index = (index + 1) % len(first)
         face = mesh.faces.new((
             first[index], first[next_index], second[next_index], second[index],
         ))
         face.smooth = smooth
+
+
+def add_flashing(mesh, colors):
+    # A recessed curb supports the sheet-metal cap. The cap projects past
+    # the curb and turns down at its edge, leaving a visible shadow line.
+    curb = (0.34, 0.37, 0.38)
+    sheet = (0.43, 0.46, 0.47)
+    edge = (0.55, 0.58, 0.59)
+    previous = None
+    for x, y, z, color in (
+        (0.194, 0.164, 0.000, curb),
+        (0.194, 0.164, 0.010, curb),
+        (0.205, 0.175, 0.010, sheet),
+        (0.205, 0.175, 0.015, edge),
+        (0.202, 0.172, 0.018, sheet),
+    ):
+        current = [
+            mesh.verts.new((px, py, z))
+            for px, py in ((-x, -y), (x, -y), (x, y), (-x, y))
+        ]
+        for vertex in current:
+            colors[vertex] = color
+        if previous is None:
+            mesh.faces.new(current[::-1])
+        else:
+            bridge(mesh, previous, current, smooth=False)
+        previous = current
+    mesh.faces.new(previous)
 
 
 def add_duct(mesh, colors):
@@ -102,8 +129,7 @@ def main():
     mesh, colors = bmesh.new(), {}
 
     # Blender Z=0 is the roof plane, directly below the riser center.
-    add_part(mesh, colors, make_box(0.41, 0.35, 0.018, (0, 0, 0.009)),
-             (0.43, 0.46, 0.47))
+    add_flashing(mesh, colors)
     add_part(mesh, colors, make_cyl(0.112, 0.083, 0.044, SEGMENTS, (0, 0, 0.040)),
              (0.46, 0.50, 0.51))
     for x in (-0.167, 0.167):
