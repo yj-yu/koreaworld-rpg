@@ -12,6 +12,8 @@ const start = main.indexOf('[manifest] = await Promise.all(');
 const end = main.indexOf(']);', start);
 assert.ok(start !== -1 && end > start);
 const boot = main.slice(start, end + 3);
+const fetchHelper = main.match(/^const getJ = .*$/m)?.[0];
+assert.ok(fetchHelper, 'boot fetch helper');
 const seam = [37.46, 126.915];
 // [JS-DIET-3] 자치구 메타는 world-static.json에서 주입 — 동·경계 로드 전 최근접 시드 폴백 검증을 위해 먼저 주입
 assert.equal(SEOUL_DISTRICTS.length, 0);
@@ -35,7 +37,7 @@ async function loadBoot(failBoundaries = false) {
       return { ok: true, json: async () => JSON.parse(await readFile(new URL('../public/' + path, import.meta.url), 'utf8')) };
     },
   };
-  const promise = runInNewContext('(async () => { ' + boot + ' })()', ctx);
+  const promise = runInNewContext(fetchHelper + '\n(async () => { ' + boot + ' })()', ctx);
   assert.deepEqual(requested, assetPaths, 'all boot JSON requests start before any completes');
   await promise;
   assert.ok(ctx.manifest.grid);
