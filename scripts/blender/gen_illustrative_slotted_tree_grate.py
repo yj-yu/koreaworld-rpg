@@ -31,12 +31,13 @@ FRAME_BEVEL = 0.016
 PAVING_BEVEL = 0.009
 GRANITE_SEAT = (0.44, 0.44, 0.41)
 IRON = (0.28, 0.30, 0.32)
+SOIL_STAINED_IRON = (0.34, 0.31, 0.27)
 IRON_BEVEL = (0.26, 0.28, 0.30)
 IRON_WALL = (0.18, 0.19, 0.20)
 SOIL = (0.24, 0.19, 0.14)
 
 
-def add_panel(mesh, colors, rotate):
+def add_panel(mesh, colors, rotate, stain_strength):
     """Build a perforated casting with eased slot mouths and straight throats."""
     # Leave a 6 mm joint where each panel meets its rotated neighbor.
     slot_centers = (-0.525, -0.393, -0.261, -0.129, 0.003, 0.135)
@@ -59,6 +60,13 @@ def add_panel(mesh, colors, rotate):
             top = mesh.verts.new((*rotate(x, y), PANEL_TOP))
             top_vertices[i, j] = top
             colors[top] = IRON
+            if j == 0:
+                # Soil splash collects beside the opening and fades to clean
+                # iron at the first row of slot mouths, 34 mm farther out.
+                patch = max(0.0, 1.0 - abs(x + 0.04) / 0.24)
+                stain = stain_strength * (0.28 + 0.72 * patch)
+                colors[top] = tuple(clean + stain * (worn - clean)
+                                    for clean, worn in zip(IRON, SOIL_STAINED_IRON))
 
     # Each missing middle-row cell is a through-slot.
     filled = {
@@ -145,9 +153,14 @@ def main():
             colors[vertex] = GRANITE_SEAT
     add_part(mesh, colors, make_quad_xy(-0.61, 0.61, -0.61, 0.61, SOIL_TOP), SOIL)
 
-    for rotate in (lambda x, y: (x, y), lambda x, y: (-y, x),
-                   lambda x, y: (-x, -y), lambda x, y: (y, -x)):
-        add_panel(mesh, colors, rotate)
+    # Different amounts on adjacent castings avoid a uniform ring.
+    for rotate, stain_strength in (
+        (lambda x, y: (x, y), 0.88),
+        (lambda x, y: (-y, x), 0.38),
+        (lambda x, y: (-x, -y), 0.64),
+        (lambda x, y: (y, -x), 0.24),
+    ):
+        add_panel(mesh, colors, rotate, stain_strength)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
 
