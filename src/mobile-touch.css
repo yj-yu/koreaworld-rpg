@@ -104,3 +104,14 @@ body.mb-land #mb-stick { width: 102px; height: 102px; bottom: calc(16px + env(sa
 body.mb-land #mb-look-stick { width: 94px; height: 94px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 body.mb-land #mb-actions { bottom: calc(124px + env(safe-area-inset-bottom, 0px)); gap: 5px; }
 body.mb-land .mb-act-btn { height: 38px; min-width: 62px; font-size: 11.5px; }
+
+/* [UX-HUD] 세로(390x844) 겹침, 잘림 정리 (CSS만) */
+.mb-qbtn { white-space: nowrap; text-align: center; }
+/* 퀵바가 left:50% 수축 폭(화면 절반)에 갇혀 글자가 줄바꿈되고 양쪽 썸스틱(좌 22~140px, 우 260~366px)을 덮던 문제: 세로에서는 두 스틱 사이 120px 틈에 세로로 쌓는다 */
+body.mb-port #mb-quick { flex-direction: column; align-items: stretch; gap: 5px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+body.mb-port .mb-qbtn { padding: 6px 10px; font-size: 11px; }
+/* 지하철 승차 안내: 데스크톱용 max-width(100vw - 380px)가 390px 폭에서 10px가 되어 아이콘만 남던 문제. 액션 버튼 묶음(주행 시 3줄, 아래 148~294px) 위로 올린다 */
+body.mb-touch #seoul-metro-prompt { max-width: calc(100vw - 32px); }
+body.mb-port #seoul-metro-prompt { bottom: calc(300px + env(safe-area-inset-bottom, 0px)); }
+/* 주행 속도계: 세로에서는 액션 버튼 묶음과 같은 높이(152px)라 겹친다 → 미니맵 아래로 */
+body.mb-port #speed { top: 206px; bottom: auto; font-size: 24px; }
