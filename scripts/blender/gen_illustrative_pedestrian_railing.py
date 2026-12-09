@@ -55,17 +55,19 @@ def main():
         add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232),
                 RAIL, 0.003, axis=0)
 
-        # Sleeve blocks bridge each rail end to the post. The thinner
-        # pickets penetrate the two rails so grazing views show no gaps.
+        # Ease the exposed sleeve corners along the rail axis. Keep the
+        # end faces seated against the rail and post.
         for side in (-1, 1):
             x = bay_center + side * (span / 2 - 0.014)
-            add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875), FITTING)
+            add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875),
+                    FITTING, 0.003, axis=0)
             # One seated hex head on the sidewalk face of each upper sleeve.
             # The hidden end sits inside the sleeve, so it needs no cap.
             head = make_cyl(0.008, 0.007, 0.007, 6, (x, -0.037, 0.875),
                             rot=fastener_rotation, cap_bot=False)
             add_part(mesh, colors, head, FASTENER)
-            add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232), FITTING)
+            add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232),
+                    FITTING, 0.003, axis=0)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
             # Ease the exposed corners so raking light catches the pickets.
