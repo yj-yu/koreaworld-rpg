@@ -18,6 +18,10 @@ FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
 PLINTH = (0.54, 0.54, 0.50)
+BASE_PLATE = (0.22, 0.27, 0.25)
+ANCHOR_HEAD = (0.47, 0.49, 0.47)
+PLINTH_TOP = 0.055
+PLATE_TOP = 0.067
 ROOF_CENTER = 2.54
 ROOF_SLOPE = 0.12
 
@@ -81,9 +85,18 @@ def main():
     # The open center faces the path (Blender -Y, glTF +Z).
     for x in (-1.32, 1.32):
         for y in (-0.76, 0.76):
-            box((0.22, 0.22, 0.055), (x, y, 0.0275), PLINTH)
+            box((0.22, 0.22, PLINTH_TOP), (x, y, PLINTH_TOP / 2), PLINTH)
+            # Slight overlaps bury the contact faces at the pad, plate and post.
+            plate_bottom = PLINTH_TOP - 0.001
+            box((0.192, 0.15, PLATE_TOP - plate_bottom),
+                (x, y, (plate_bottom + PLATE_TOP) / 2), BASE_PLATE)
+            for offset in (-0.074, 0.074):
+                head = make_cyl(0.010, 0.010, 0.009, 6,
+                                (x + offset, y, PLATE_TOP + 0.0035), cap_bot=False)
+                add_part(mesh, colors, head, ANCHOR_HEAD)
+            bottom = PLATE_TOP - 0.003
             top = 2.45 - ROOF_SLOPE * y
-            box((0.095, 0.095, top - 0.05), (x, y, (top + 0.05) / 2), FRAME)
+            box((0.095, 0.095, top - bottom), (x, y, (top + bottom) / 2), FRAME)
     for y in (-0.76, 0.76):
         box((2.88, 0.10, 0.10), (0, y, 2.45), FRAME, ROOF_SLOPE)
     for x in (-1.32, 0, 1.32):

@@ -1720,6 +1720,76 @@
           -1.87
         ]
       ]
+    },
+    {
+      "id": "jogyesa",
+      "name": "조계사 대웅전",
+      "gu": "종로구",
+      "lat": 37.57391,
+      "lon": 126.981819,
+      "h": 17,
+      "exclusionRadius": 24,
+      "exclusionOutline": [
+        [
+          -20.29,
+          -13.2
+        ],
+        [
+          20.46,
+          -15.24
+        ],
+        [
+          21.89,
+          13.32
+        ],
+        [
+          -18.86,
+          15.36
+        ]
+      ]
+    },
+    {
+      "id": "seoul-central-mosque",
+      "name": "이태원 서울중앙성원",
+      "gu": "용산구",
+      "lat": 37.533413,
+      "lon": 126.997519,
+      "h": 39,
+      "exclusionRadius": 20,
+      "exclusionOutline": [
+        [
+          -12.25,
+          13.72
+        ],
+        [
+          -18.57,
+          -3.67
+        ],
+        [
+          -3.92,
+          -9
+        ],
+        [
+          -4.67,
+          -11.07
+        ],
+        [
+          8.21,
+          -15.76
+        ],
+        [
+          16.48,
+          6.98
+        ],
+        [
+          0.98,
+          12.63
+        ],
+        [
+          -0.22,
+          9.34
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -1973,7 +2043,9 @@
     "asan-medical": 18.92,
     "gimpo-airport": 15.9,
     "amorepacific-hq": 18.4,
-    "hyeonchungtap": 22.8
+    "hyeonchungtap": 22.8,
+    "jogyesa": 38.32,
+    "seoul-central-mosque": 62.25
   },
   "jumpSpots": [
     [
