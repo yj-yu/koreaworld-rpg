@@ -43,14 +43,14 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *, top_scale=
     add_part(mesh, colors, part, color)
 
 
-def add_visibility_tab(mesh, colors, x):
-    # The housing seats into the road face (glTF -Z). The pale insert
+def add_visibility_tab(mesh, colors, x, side):
+    # The housing seats into either face of the end post. The pale insert
     # overlaps the housing so there is no visible air gap at either join.
     face_y = POST_WIDTH / 2
     height = 0.765
-    add_box(mesh, colors, (0.046, 0.006, 0.070), (x, face_y + 0.002, height),
+    add_box(mesh, colors, (0.046, 0.006, 0.070), (x, side * (face_y + 0.002), height),
             FITTING, 0.0015, axis=1)
-    add_box(mesh, colors, (0.036, 0.0016, 0.060), (x, face_y + 0.0054, height),
+    add_box(mesh, colors, (0.036, 0.0016, 0.060), (x, side * (face_y + 0.0054), height),
             VISIBILITY_TAB, 0.002, axis=1)
 
 
@@ -107,7 +107,8 @@ def main():
                 FITTING, 0.002, top_scale=0.69)
 
     for x in (-POST_SPACING, POST_SPACING):
-        add_visibility_tab(mesh, colors, x)
+        for side in (-1, 1):
+            add_visibility_tab(mesh, colors, x, side)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
