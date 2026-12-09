@@ -51,12 +51,12 @@ export default {
             {
               name: 'streamer',
               includeDependenciesRecursively: false,
-              test: /[\\/]src[\\/](streamer|signs|night-windows|han-geo|glb-lite|three-ns)\.js$/,
+              test: /[\\/]src[\\/](streamer|chunk-format|signs|night-windows|han-geo|glb-lite|three-ns)\.js$/,
             },
             {
               name: 'lazy-app',
               includeDependenciesRecursively: false,
-              test: /[\\/]src[\\/](lazy-entry|zones|earcut|subway|weather|mobile-touch|street-props-bundle|street-props|street-poles|projecting-signs|wall-units|rooftop-props|civic-props|alley-pots|sidewalk-boards|apt-numbers|arch-instancing)\.js$|[\\/]src[\\/](fleet|npc)[\\/]|[\\/]src[\\/](quests|racing|avatar|search)[\\/]index\.js$|[\\/]src[\\/]props[\\/]rooftop-props\.js$|three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|utils[\\/]SkeletonUtils)\.js$/,
+              test: /[\\/]src[\\/](lazy-entry|zones|earcut|subway|weather|mobile-touch|community|korea-stream|street-props-bundle|street-props|street-poles|projecting-signs|wall-units|rooftop-props|civic-props|alley-pots|sidewalk-boards|apt-numbers|arch-instancing)\.js$|[\\/]src[\\/](fleet|npc|traffic|props)[\\/]|[\\/]src[\\/](quests|racing|avatar|search)[\\/]index\.js$|three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|utils[\\/]SkeletonUtils)\.js$/,
             },
           ],
         },

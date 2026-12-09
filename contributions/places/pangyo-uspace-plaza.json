@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "pangyo-uspace-plaza",
+  "name": "판교테크노밸리 유스페이스 광장",
+  "region": "경기 성남시 분당구 삼평동",
+  "category": "landmark",
+  "lat": 37.40132,
+  "lon": 127.10665,
+  "sign": "유스페이스",
+  "signCat": 1,
+  "building": {
+    "r": 28,
+    "wall": "#587898",
+    "roof": "#6c7a88",
+    "accent": "#26384a",
+    "style": "glass",
+    "detail": ["crown", "fins"]
+  },
+  "description": "판교역 북쪽 IT·게임 개발사들이 밀집한 테크노밸리 중심 보행 광장",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

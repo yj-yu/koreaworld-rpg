@@ -48,6 +48,7 @@ const consumers = {
   'avatar-meta.json': ['src/avatar/index.js'],
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/streamer.js'],
+  'community.json': ['src/streamer.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'han-river.json': ['src/main.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
@@ -134,6 +135,11 @@ assert.ok(rows(buildingColors.buildings, b => location(b) && text(b.n) && Number
   (b.roof === undefined || color(b.roof)) && (b.accent === undefined || color(b.accent)) &&
   Object.hasOwn(buildingColors.styles, b.style) &&
   (b.detail === undefined || (Array.isArray(b.detail) && b.detail.every(key => Object.hasOwn(buildingColors.details, key))))));
+const community = json('community.json');
+assert.equal(community.version, 1);
+assert.ok(rows(community.places, p => location(p) && text(p.id) && text(p.n) && text(p.reg) && text(p.by)));
+assert.ok(rows(community.buildings, b => location(b) && text(b.id) && text(b.n) && Number.isFinite(b.r) && color(b.wall) && Object.hasOwn(buildingColors.styles, b.style)));
+assert.ok(rows(community.signs, s => Array.isArray(s) && s.length === 5 && text(s[0]) && Number.isFinite(s[1]) && Number.isFinite(s[2]) && Number.isInteger(s[3]) && text(s[4])));
 assert.ok(rows(json('ddareungi-parks.json'), p => tuple(p, 2)));
 const parkBoundaries = json('seoul-park-boundaries.json');
 assert.match(parkBoundaries.license, /ODbL/);
@@ -331,8 +337,10 @@ try {
     'data/building-colors.json': buildingColors,
     'data/landmark-tree-clear.json': treeClear,
     'data/worker-tables.json': workerTables,
+    'data/community.json': community,
   });
-  assert.equal(packed.bldgColors.length, buildingColors.buildings.length);
+  assert.ok(packed.bldgColors.length >= buildingColors.buildings.length);
+  assert.ok(typeof packed.commSigns?.get === 'function' && packed.commSigns.size >= 5);
   assert.equal(packed.treeClear.length, treeClear.circles.length);
   assert.ok(eqDeep(packed.tables, WORKER_TABLES), 'packed.tables matches WORKER_TABLES within 1e-12');
   assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
@@ -341,6 +349,7 @@ try {
     'data/building-colors.json': { buildings: {} },
     'data/landmark-tree-clear.json': { circles: {} },
     'data/worker-tables.json': {},
+    'data/community.json': {},
   });
   assert.equal(fallback.bldgColors.length, 0);
   assert.equal(fallback.treeClear.length, 0);
