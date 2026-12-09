@@ -66,7 +66,8 @@ def main():
             x = bay_center + index * 0.152
             add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548), POST)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.65, metallic=0,
+    # The exposed finish is satin powder coat over metal.
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
 

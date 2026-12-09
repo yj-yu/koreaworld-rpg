@@ -19,19 +19,10 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-curb-inlet-illustrative.glb"
 IRON = (0.31, 0.33, 0.34)
+POCKET = (0.10, 0.11, 0.12)
 
 
-def add_frame(mesh, colors):
-    # Road surface at Z=0 in Blender. The pocket below it hides the ground
-    # in isolated previews and gives the slots real depth.
-    profile = (
-        (0.320, 0.180, -0.080, (0.19, 0.20, 0.20)),
-        (0.320, 0.180, -0.004, IRON),
-        (0.316, 0.176, 0.000, IRON),
-        (0.286, 0.150, 0.000, IRON),
-        (0.282, 0.146, -0.004, IRON),
-        (0.282, 0.146, -0.066, (0.10, 0.11, 0.12)),
-    )
+def add_rectangular_profile(mesh, colors, profile, *, closed_ring=False):
     rings = []
     for half_x, half_y, height, color in profile:
         ring = [mesh.verts.new((x, y, height)) for x, y in
@@ -40,24 +31,45 @@ def add_frame(mesh, colors):
         rings.append(ring)
         colors.update(dict.fromkeys(ring, color))
 
-    mesh.faces.new(rings[0][::-1])
+    if closed_ring:
+        rings.append(rings[0])
+    else:
+        mesh.faces.new(rings[0][::-1])
+        mesh.faces.new(rings[-1])
     for lower, upper in zip(rings, rings[1:]):
         for index in range(4):
             adjacent = (index + 1) % 4
             mesh.faces.new((lower[index], lower[adjacent],
                             upper[adjacent], upper[index]))
-    mesh.faces.new(rings[-1])
 
 
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_frame(mesh, colors)
-    # Sink the ends into the frame wall under its bevel. The 19 mm gaps
-    # between bars open into the pocket and cast shadows on its floor.
+    # Z=0 is the road plane. The dark step supports the grate below the seam.
+    add_rectangular_profile(mesh, colors, (
+        (0.320, 0.180, -0.080, (0.19, 0.20, 0.20)),
+        (0.320, 0.180, -0.004, IRON),
+        (0.316, 0.176, 0.000, IRON),
+        (0.286, 0.150, 0.000, IRON),
+        (0.282, 0.146, -0.004, IRON),
+        (0.282, 0.146, -0.026, POCKET),
+        (0.269, 0.134, -0.026, POCKET),
+        (0.269, 0.134, -0.066, POCKET),
+    ))
+    # A separate grate rim leaves 5 mm of clearance to the frame throat.
+    add_rectangular_profile(mesh, colors, (
+        (0.277, 0.141, -0.026, IRON),
+        (0.277, 0.141, -0.003, IRON),
+        (0.276, 0.140, -0.002, IRON),
+        (0.267, 0.130, -0.002, IRON),
+        (0.266, 0.129, -0.003, IRON),
+        (0.266, 0.129, -0.026, IRON),
+    ), closed_ring=True)
+    # Bar ends enter the grate rim while the 19 mm slots stay open.
     for index in range(12):
         center_x = (index - 5.5) * 0.045
-        bar = make_box(0.026, 0.298, 0.022, (center_x, 0, -0.014))
+        bar = make_box(0.026, 0.268, 0.022, (center_x, 0, -0.014))
         bmesh.ops.bevel(bar, geom=list(bar.edges), offset=0.002, segments=1,
                         affect="EDGES")
         add_part(mesh, colors, bar, IRON)
