@@ -106,7 +106,7 @@ def main():
     # The opaque skirt hangs 45 mm below the annular diffuser. Its inner wall
     # obscures the pale surface at grazing angles while leaving it visible below.
     # Break the exposed lower edge with a narrow chamfer. The inward return
-    # leaves 3 mm of radial clearance around the seated diffuser.
+    # surrounds the recessed diffuser assembly.
     add_part(mesh, colors, make_hex_ring(0.206, 0.211, 2.620, 2.626,
                                          cap_bot=True, hollow_inner=0.184), COATED_METAL)
     add_part(mesh, colors, make_hex_ring(0.211, 0.225, 2.626, 2.710,
@@ -125,6 +125,10 @@ def main():
              COATED_METAL)
     add_part(mesh, colors, make_hex_ring(0.181, 0.171, 2.785, 2.790),
              COATED_METAL)
+    # The dark retaining lip bridges the shield wall and overlaps the
+    # diffuser edge. Its underside sits 5 mm below the frosted face.
+    add_part(mesh, colors, make_hex_ring(0.185, 0.185, 2.660, 2.667,
+                                         cap_bot=True, hollow_inner=0.164), GASKET)
     add_part(mesh, colors, make_hex_ring(0.181, 0.181, 2.665, 2.680,
                                          cap_bot=True, hollow_inner=0.058), DIFFUSER)
     add_part(mesh, colors, make_hex_ring(0.059, 0.059, 2.663, 2.708,
