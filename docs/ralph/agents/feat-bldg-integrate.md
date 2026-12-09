@@ -3322,4 +3322,53 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - 둘 다 failure. 원인은 둘 다 **SENTINEL-08b**(500km/h 3-pass 비행 commit 비용 > 1.8ms) 하나뿐이고 BLDG 원인(ReferenceError·TypeError·workerKB·다른 단언)은 없다.
   - 55ea4388: maxCommitMs 1.4 · overBudgetFrames 0인데도 실패(다른 pass 값 때문으로 보임 — 로그 앞부분만 확인).
   - 89053dfb: maxCommitMs 5.8 · overBudgetFrames 1.
-- 리드 참고: 89053dfb에는 다른 루프의 SENTINEL-08b 고침(3751fa58)이 병합돼 있는데도 실패가 남았다. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.
+- 리드 참고: 89053dfb에는 다른 루프의 SENTINEL-08b 고침(3751fa58)이 병합돼 있는데도 실패가 남았다.
+
+## A5cr `scripts/regen-bldg-derived.mjs` — BLDG 파생물 전부 의존 순서대로 재생성 + `--check` (`.agent-shots/d-regen-derived.patch`, 새 파일 1개, 7379d7a5에 `git apply --check` 통과)
+
+- (A5cn 축소는 리드 취소 — JS-DIET-7이 같은 효과.)
+- 왜: 다른 루프가 청크·지형을 다시 만들 때마다 운동장 표 meta·bake 행이 어긋나 오늘만 세 번 손으로 다시 만들었다(A5co·3674390b 등).
+
+### 순서(앞 단계가 쓴 것을 뒤 단계가 읽음 — 각 스크립트 입력을 grep으로 확인)
+| # | 단계 | 읽는 것 → 쓰는 것 |
+|---|---|---|
+| 1 | build-playgrounds | 청크 + 지형(피복 4) + OSM 학교 운동장 → `manifest.playgrounds`(+Meta) |
+| 2 | bake-school-yard | 운동장 표 + 지형 → slot 31(운동장 판) |
+| 3 | trim-school-cover | slot 31 → 지형 타일 피복 |
+| 4 | bake-school-clock | 운동장 표 + 지형 → slot 32 |
+| 5 | bake-alley-hydrants | 청크 + 지형 → slot 11 |
+| 6 | bake-alley-bags | slot 11(3m 간격) + 런타임 골목 화분(워커) → slot 33~36 |
+| 7 | bake-bike-parks | 청크 + 지하철 출구·정류장·가로등(런타임 모듈) → slot 13~15·28~30 |
+| 8 | bake-apt-yards | OSM + 운동장 표 + 청크 → apt-playground·bike-rack |
+| 9 | gen-worker-tables | `src/worker-tables.js` → `public/data/worker-tables.json` |
+
+- 쓰기 모드: 위 순서로 차례로 실행한 뒤 전체를 `--check`로 다시 확인한다. trim이 지형 피복을 쓰고 build-playgrounds가 피복을 읽는 순환 가능성이 있어 다르면 체인을 다시 돈다(최대 3회, 그래도 다르면 '고정점 없음'으로 실패).
+- `--check`: 쓰지 않고 병렬(JOBS 기본 min(6, 코어)). 다르면 exit 1 + 'Regenerate: node scripts/regen-bldg-derived.mjs'.
+- 가드: `scripts/bake-*.mjs` 중 `--check`를 지원하는데 ORDER에 없는 것이 있으면 exit 2('ORDER에 추가하라'). 새 bake 스크립트가 조용히 빠지지 않는다.
+- **제외: flatten-school-yards** — 지형 높이를 최대 4m 옮긴다(A5cj I2 미해결, 지금도 `--check` rc 1). 실행하면 눈에 보이는 변화라 별도 결정이 필요하다. 그 단계를 하려면 먼저 손으로 돌리고 이 스크립트를 실행한다(파일 머리에 적음).
+
+### 시험 (임시 worktree 3674390b, worktree 지움)
+1. 깨끗한 main `--check`: 9/9 ok, rc 0, 약 2.6분(느린 셋 alley-bags·bike-parks·apt-yards가 병렬).
+2. 일부러 어긋나게: manifest `playgroundsMeta.inputSha256`을 0으로, bake.json 소화전 행 하나의 y를 +0.5m. `--check`는 rc 1, 7/9 DIFF와 재생성 명령 안내.
+   - bake 6종이 모두 DIFF인 것은 `bakeSlot`이 bake.json 전체·타일을 비교하기 때문이다(행 하나만 달라도 모든 bake가 '다름').
+3. 재생성: rc 0, 495초(순차 쓰기 약 4.6분 + 확인), 1회 만에 '--check clean on all 9'. 끝난 뒤 `git status` = 새 스크립트만 → **main과 바이트 동일로 복원됨**.
+- 7379d7a5(지금 main)는 3674390b 이후 청크·지형·manifest 변화가 없다(`git diff --name-only`) → 파생물은 지금도 맞다.
+
+### batch.sh 제안 (설치 안 함 — 리드 결정)
+- 파일: `.agent-shots/batch-tool/batch.a5cr-proposed.sh`, 차이 `.agent-shots/batch-tool/batch.a5cr-proposed.diff`. `bash -n` 통과.
+- ⑧b: `scripts/regen-bldg-derived.mjs`가 있으면 그 `--check` 하나로 한다. 요약은 '8b derived --check: OK 9/9', 실패면 'differs: … (다시 만들 것: node scripts/regen-bldg-derived.mjs · 로그 …)'이고 FAIL@bake. 없으면 지금의 bake 루프 그대로라 이 패치 전에도 무해하다.
+- 실행 시간은 지금 ⑧b(순차 bake 루프)보다 짧아질 것으로 보인다 — 병렬 약 2.6분 vs 순차 합.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 런타임 번들 변화 0(새 스크립트 하나). 각 단계 스크립트는 바꾸지 않았고 순서대로 부를 뿐이다. 새 bake 스크립트를 추가하는 루프는 ORDER에 의존 순서대로 넣어야 한다(빠지면 exit 2로 알려 줌).
+
+### A5cq 검토 결과 요약 (위 A5cq 절)
+- important 0 · nit 5.
+- A58 30회 update는 `shot()` 안에서만 돈다 → 실제 게임 루프 영향 없음.
+- A57은 WebGL2 조각 셰이더 highp가 필수라 안전하다. mediump라도 이전보다 낫다.
+- nit:
+  1. `t45Cell` 재조합을 정수로.
+  2. 정점 패치의 `vEmissiveMapUv` `#ifdef` 누락(지금은 안전).
+  3. 타일 도착마다 rebuild 연달아(비행 중 포함, PLAUSIBLE).
+  4. shot 대기가 rooftop을 직접 안 돌림(숨긴 탭에서 8초 상한).
+  5. 대기 반복당 약 90ms 연속 계산.
+- CI 55ea4388·89053dfb: SENTINEL-08b만. 측정 대상이 streamer commit이라 BLDG rooftop rebuild(A5cq nit 3)와는 직접 관련이 없어 보이지만, 비행 중 메인 스레드 작업이라는 점은 같아 그 루프에 알릴 가치가 있다.
