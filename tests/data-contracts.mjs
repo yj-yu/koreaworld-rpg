@@ -49,6 +49,7 @@ const consumers = {
   'building-colors.json': ['src/streamer.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'han-river.json': ['src/main.js'],
+  'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
@@ -236,6 +237,13 @@ assert.ok(rows(catalog.archetypes, a => Number.isInteger(a.id) && a.id > 0 && Nu
 const ids = new Set(catalog.archetypes.map(a => a.id));
 assert.equal(ids.size, catalog.archetypes.length);
 const residualCounts = new Map(catalog.archetypes.filter(a => a.activatedAdditional > 0).map(a => [a.id, 0]));
+
+const koreaAtlas = json('korea-atlas.json');
+assert.equal(koreaAtlas.version, 1);
+assert.ok(object(koreaAtlas.bounds) && koreaAtlas.bounds.latMin < 33.5 && koreaAtlas.bounds.latMax > 38.5);
+assert.ok(rows(koreaAtlas.regions, r => Array.isArray(r) && r.length === 5 && text(r[0]) && text(r[1]) && tuple(r.slice(2), 3)));
+assert.ok(rows(koreaAtlas.places, p => Array.isArray(p) && p.length === 5 && text(p[0]) && text(p[1]) && text(p[2]) && tuple(p.slice(3), 2)));
+assert.ok(rows(koreaAtlas.roads, r => Array.isArray(r) && r.length >= 6 && r.every(Number.isFinite)));
 
 const archive = json('arch-map/index.json'); // offline consumer: scripts/style-hlod.mjs
 const assignments = read('public/data/arch-map/assignments.bin');

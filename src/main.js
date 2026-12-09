@@ -3,9 +3,9 @@ import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, bounds, setStreamerShaders,
+  createChunkStreamer, bounds, setStreamerShaders, KOREA_WORLD_BOUNDS,
 } from './streamer.js';
-import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
+import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict, detectSeoulDistrictStrict } from './districts.js';
 import { createEnvironment, setTodPresets, setSkyFrag } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust, capsuleGeo } from './suit.js';
@@ -114,7 +114,7 @@ try {
   await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(0.72 + f * 0.16));
 
   await step('지도 · 4대 캠퍼스 · 환경 컨트롤러 연결 중…', 0.90);
-  map = makeMap(manifest);
+  map = makeMap(manifest, streamer);
 
   env = createEnvironment({
     renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial: terrainOverview?.mat,
@@ -128,22 +128,14 @@ try {
   $('lmsg').textContent = '불러오지 못했어요: ' + e.message; console.error(e); throw e;
 }
 
-// 서울 25개 자치구 전역 바운딩 박스 합집합 (lat 37.41..37.71, lon 126.75..127.20)
+// 서울 25구 코어 바운딩 박스(B) + 대한민국 전역 스트리밍 월드 경계(KOREA_WORLD_BOUNDS)
 const B = bounds();
-const seoulX0 = (126.75 - manifest.origin.lon) * manifest.origin.kx;
-const seoulX1 = (127.20 - manifest.origin.lon) * manifest.origin.kx;
-const seoulZ0 = -(37.71 - manifest.origin.lat) * manifest.origin.kz;
-const seoulZ1 = -(37.41 - manifest.origin.lat) * manifest.origin.kz;
-const WORLD_BOUNDS = {
-  x0: Math.min(B.x0, seoulX0),
-  x1: Math.max(B.x1, seoulX1),
-  z0: Math.min(B.z0, seoulZ0),
-  z1: Math.max(B.z1, seoulZ1),
-};
+const inSeoulCore = (x, z) => x >= B.x0 + 1500 && x <= B.x1 - 1500 && z >= B.z0 + 1500 && z <= B.z1 - 1500;
+const WORLD_BOUNDS = KOREA_WORLD_BOUNDS;
 
 function clampWorld(p) {
-  p.x = Math.min(WORLD_BOUNDS.x1 - 5, Math.max(WORLD_BOUNDS.x0 + 5, p.x));
-  p.z = Math.min(WORLD_BOUNDS.z1 - 5, Math.max(WORLD_BOUNDS.z0 + 5, p.z));
+  p.x = Math.min(WORLD_BOUNDS.x1 - 50, Math.max(WORLD_BOUNDS.x0 + 50, p.x));
+  p.z = Math.min(WORLD_BOUNDS.z1 - 50, Math.max(WORLD_BOUNDS.z0 + 50, p.z));
 }
 function surfaceAt(x, z, curY = Infinity, maxStep = 2.8) {
   return Math.max(heightAt(x, z), coll?.roadAt?.(x, z, curY + maxStep) ?? -Infinity, streamer?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity, hanRiver?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity);
@@ -310,10 +302,10 @@ avatar = avatarProxy; zones = zonesProxy; let quests = questsProxy;
 const ensureAll = () => Promise.all([ensureZones(), ensureFleet(), ensureAvatar(), ensureTraffic(), ensureRooftops(), ensureWeather(), ensureSubway(), ensureQuests(), ensureMobile(), ensureLandmarks()]);
 
 let npcPromise = null;
-const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= getLazy().then(async ({ createNpcManager }) => { npcReal = createNpcManager(scene, camera, detectSeoulDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast); await npcReal.readyPromise; return npcReal; })));
+const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= getLazy().then(async ({ createNpcManager }) => { npcReal = createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast); await npcReal.readyPromise; return npcReal; })));
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
 const ensureSearch = once(() => getLazy().then(({ createSearchManager }) => (
-  searchReal = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges: HAN_BRIDGES, map })
+  searchReal = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges: HAN_BRIDGES, map, streamer })
 )));
 const openSearch = q => ensureSearch().then(s => s.openModal(q));
 const searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
@@ -519,11 +511,12 @@ async function teleport(x, z) {
 }
 async function safeTeleport(x, z, label, lat, lon) {
   tmp.set(x, 0, z); clampWorld(tmp);
+  if (!inSeoulCore(tmp.x, tmp.z)) await streamer.ensureInitial(tmp.x, tmp.z);
   await teleport(tmp.x, tmp.z);
   if (st.mode !== 'fly') {
     const g = surfaceAt(st.pos.x, st.pos.z), roof = coll.roofAt(st.pos.x, st.pos.z, Infinity);
     if (roof > g + 0.5) {
-      const r = streamer.nearestRoad(st.pos.x, st.pos.z, 45);
+      const r = streamer.nearestRoad(st.pos.x, st.pos.z, 55);
       if (r) st.pos.set(r.x, surfaceAt(r.x, r.z), r.z); else st.pos.y = roof;
     } else st.pos.y = g;
     if (coverAt(st.pos.x, st.pos.z) === 3 && st.pos.y < 4.2) st.pos.y = 4.2;
@@ -534,7 +527,7 @@ async function safeTeleport(x, z, label, lat, lon) {
 }
 map.onPick = (x, z) => { safeTeleport(x, z); };
 
-// 바로 가기 (서울 25개 구 핵심 거점 & 4대 대학 캠퍼스)
+// 바로 가기 (서울 25개 구 핵심 거점 & 수도권·전국 스트리밍 거점)
 {
   const J = $('jump');
   J.innerHTML = '<div class="h">서울 전역 바로 가기</div>';
@@ -544,6 +537,20 @@ map.onPick = (x, z) => { safeTeleport(x, z); };
     else { x = (lon - manifest.origin.lon) * manifest.origin.kx; z = -(lat - manifest.origin.lat) * manifest.origin.kz; }
     const b = document.createElement('button'); b.textContent = label;
     b.onclick = () => { teleport(x + 4, z + 4); toast('📍 ' + label); b.blur(); };
+    J.appendChild(b);
+  }
+  const hdr = document.createElement('div'); hdr.className = 'h'; hdr.textContent = '수도권 · 전국 스트리밍';
+  J.appendChild(hdr);
+  for (const [label, lat, lon] of [
+    ['과천 청사', 37.4264, 126.9898], ['판교역', 37.3948, 127.1112],
+    ['일산 호수', 37.6572, 126.7664], ['수원 화성', 37.2825, 127.0137],
+    ['인천 송도', 37.3925, 126.6388], ['강릉 경포', 37.7954, 128.9086],
+    ['대전 한빛탑', 36.3768, 127.3863], ['전주 한옥', 35.8151, 127.1530],
+    ['부산 해운대', 35.1587, 129.1604], ['제주 성산', 33.4581, 126.9425],
+  ]) {
+    const x = (lon - manifest.origin.lon) * manifest.origin.kx, z = -(lat - manifest.origin.lat) * manifest.origin.kz;
+    const b = document.createElement('button'); b.textContent = label;
+    b.onclick = () => { safeTeleport(x, z, label, lat, lon); b.blur(); };
     J.appendChild(b);
   }
 }
@@ -912,24 +919,35 @@ const namedB = manifest.namedBuildings || [];
 function detectDistrictName(x, z) {
   const lat = manifest.origin.lat - z / manifest.origin.kz;
   const lon = manifest.origin.lon + x / manifest.origin.kx;
-  return detectSeoulDistrict(lat, lon)?.name || null;
+  return detectSeoulDistrictStrict(lat, lon)?.name || null;
 }
 
 const shelV = new THREE.Vector3();
 function updateHud(dt) {
   if ((hudT += dt) < 0.25) return; hudT = 0;
   const { x, z } = st.pos;
-  const guName = detectDistrictName(x, z);
-  let best = null, bd = Infinity, bestGu = null, bdGu = Infinity;
-  for (const p of dong) {
-    const d = Math.hypot(p.x - x, p.z - z);
-    if (d < bd) { bd = d; best = p; }
-    if (guName && p.gu === guName && d < bdGu) { bdGu = d; bestGu = p; }
-  }
-  const chosen = (bestGu && bdGu < 3500) ? bestGu : (best && bd < 3000 ? best : null);
-  $('where').textContent = (guName ? '서울 ' + guName + ' ' : '서울 ') + (chosen ? chosen.name : '');
+  const lat = manifest.origin.lat - z / manifest.origin.kz, lon = manifest.origin.lon + x / manifest.origin.kx;
+  const guName = detectSeoulDistrictStrict(lat, lon)?.name || null;
   let ns = null, nd = Infinity;
   for (const p of stations) { const d = Math.hypot(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
+  if (guName) {
+    let best = null, bd = Infinity, bestGu = null, bdGu = Infinity;
+    for (const p of dong) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) { bd = d; best = p; }
+      if (p.gu === guName && d < bdGu) { bdGu = d; bestGu = p; }
+    }
+    const chosen = (bestGu && bdGu < 3500) ? bestGu : (best && bd < 3000 ? best : null);
+    $('where').textContent = '서울 ' + guName + ' ' + (chosen ? chosen.name : '');
+  } else {
+    const krR = streamer.korea?.detectRegion(lat, lon);
+    $('where').textContent = krR ? krR.label : '대한민국';
+    if (krR?.nearPlace && krR.nearDistM < nd) {
+      const np = krR.nearPlace;
+      ns = { name: np.name.split('·')[0].replace(/역$/, ''), regional: np.kind !== 's' };
+      nd = krR.nearDistM;
+    }
+  }
   let nearName = '';
   for (const b of namedB) {
     if (Math.abs(b[0] - x) < 28 && Math.abs(b[1] - z) < 28) { nearName = b[3]; break; }
@@ -940,7 +958,8 @@ function updateHud(dt) {
     const wm = weather.mode;
     shel = wm === 'rain' ? '☂️ 비 피함 · ' : wm === 'snow' ? '☃️ 눈 피함 · ' : env.tod === 'night' ? '' : '⛱️ 햇빛 피함 · ';
   }
-  $('near').textContent = shel + (nearName ? '🏢 ' + nearName + ' · ' : '') + (ns ? `🚇 ${ns.name}역 ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '');
+  const nearLbl = ns ? `${ns.regional ? '📍 ' + ns.name : '🚇 ' + ns.name + '역'} ${nd < 1000 ? Math.round(nd) + 'm' : (nd / 1000).toFixed(1) + 'km'}` : '';
+  $('near').textContent = shel + (nearName ? '🏢 ' + nearName + ' · ' : '') + nearLbl;
   $('alt').textContent = `해발 ${Math.round(st.pos.y)}m`;
   zeroHitch.updateLabels(labels, camera, !!photo, vistaT > 0 ? 10 : 8);
 }

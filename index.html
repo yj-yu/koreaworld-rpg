@@ -111,18 +111,23 @@
   <div id="garage"><div class="panel glass"><div class="ghdr"><span>🚗 서울 차고 · 항공 플릿 (T22)</span><button id="garage-close">닫기 (V/Esc)</button></div><div class="g-list"></div></div></div>
   <div id="bigmap">
     <div id="map-search-bar">
-      <input id="map-inp" type="search" placeholder="장소·초성(ㄱㄴㅇ, ㅅㅇㄷ) · 네이버/카카오 URL — Enter" />
+      <span id="map-scopes" style="display:inline-flex;gap:4px">
+        <button type="button" class="mp-b mp-s" data-sc="seoul" style="background:rgba(37,99,235,.85)">서울</button>
+        <button type="button" class="mp-b mp-s" data-sc="metro" style="background:rgba(15,23,42,.78)">수도권</button>
+        <button type="button" class="mp-b mp-s" data-sc="korea" style="background:rgba(15,23,42,.78)">전국</button>
+      </span>
+      <input id="map-inp" type="search" placeholder="서울·수도권·전국 장소·초성(ㅍㄱㅇ, ㅎㅇㄷ) · 네이버/카카오 URL — Enter" />
       <button id="map-sp" type="button" class="mp-b">🔍 검색 (/)</button>
       <a id="map-nv" class="mp-b mp-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도</a>
       <a id="map-kk" class="mp-b mp-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵</a>
       <div id="map-chips"></div>
     </div>
-    <canvas id="bigc"></canvas><div class="hint">원하는 곳을 누르면 그리로 이동해요 · M 또는 Esc로 닫기</div>
+    <canvas id="bigc"></canvas><div class="hint">서울 · 수도권 · 전국 어디든 누르면 실시간 스트리밍 이동 · 휠 확대/축소 · M / Esc 닫기</div>
   </div>
-  <div id="sw-srch" style="display:none" data-k="seoulworld_recent_tp_v1" data-f="subway-stations,seoul-parks,racing-circuits" data-oob="서울 권역(37.41~37.71, 126.75~127.20) 밖 좌표입니다" data-nom="https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=kr&viewbox=126.76,37.70,127.18,37.41&bounded=1&accept-language=ko&q="><div class="sw-card">
-    <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="장소·초성(ㄱㄴㅇ, ㅅㅇㄷ) 또는 네이버·카카오·구글 지도 URL / 좌표 붙여넣기" /><button id="sw-x" type="button">Esc</button></div>
-    <div class="sw-tabs"><button id="sw-t0" type="button" data-t="a" class="on">전체</button><button type="button" data-t="l">랜드마크</button><button type="button" data-t="s">지하철</button><button type="button" data-t="p">공원·한강</button><button type="button" data-t="u">대학</button></div>
-    <div class="sw-hint"><div>💡 네이버 지도 · 카카오맵 · 구글 지도 링크나 <code>37.5665, 126.9780</code> 붙여넣기 → 3D 순간이동</div><span id="sw-st">오프라인 즉시 검색</span></div>
+  <div id="sw-srch" style="display:none" data-k="seoulworld_recent_tp_v1" data-f="subway-stations,seoul-parks,racing-circuits" data-oob="대한민국 권역(33.02~38.68°N, 124.48~131.97°E) 밖 좌표입니다" data-nom="https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=kr&viewbox=126.70,37.75,127.25,37.35&accept-language=ko&q="><div class="sw-card">
+    <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="서울·전국 장소·초성(ㄱㄴㅇ, ㅍㄱㅇ, ㅎㅇㄷ) 또는 네이버·카카오·구글 지도 URL / 좌표" /><button id="sw-x" type="button">Esc</button></div>
+    <div class="sw-tabs"><button id="sw-t0" type="button" data-t="a" class="on">전체</button><button type="button" data-t="l">랜드마크·명소</button><button type="button" data-t="s">역·KTX</button><button type="button" data-t="p">산·바다·공원</button><button type="button" data-t="u">대학</button></div>
+    <div class="sw-hint"><div>💡 서울 중심 + 전국 실시간 스트리밍 · 네이버·카카오·구글 지도 링크나 좌표 붙여넣기 → 3D 순간이동</div><span id="sw-st">전국 즉시 검색</span></div>
     <div class="sw-list" id="sw-list"></div>
     <div class="sw-foot"><div class="sw-cur" id="sw-cur"></div><div class="sw-links"><a id="sw-nv" class="sw-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도에서 보기</a><a id="sw-kk" class="sw-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵에서 보기</a></div></div>
   </div></div>

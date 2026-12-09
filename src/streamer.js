@@ -57,6 +57,10 @@ export function initTerrainOverview(grid, overviewBuf) {
 
 export const getTerrainOverview = () => OV;
 
+export const KOREA_WORLD_BOUNDS = { x0: -220000, x1: 440000, z0: -124000, z1: 504000 };
+let _kr = null;
+const inOv = (x, z) => OV && x >= OV.x0 && z >= OV.z0 && x <= OV.x0 + (OV.nx - 1) * OV.cell && z <= OV.z0 + (OV.nz - 1) * OV.cell;
+
 function sampleTriHeight(H, nx, nz, x0, z0, cell, x, z) {
   let fx = (x - x0) / cell, fz = (z - z0) / cell;
   fx = Mmin(Mmax(fx, 0), nx - 1.0001);
@@ -75,8 +79,10 @@ function readTerrainHeight(x, z, output, index) {
   let height = 0;
   if (tile && x >= tile.x0 && z >= tile.z0 && x <= tile.x0 + (tile.n - 1.0001) * tile.cell && z <= tile.z0 + (tile.n - 1.0001) * tile.cell) {
     height = sampleTriHeight(tile.heights, tile.n, tile.n, tile.x0, tile.z0, tile.cell, x, z);
-  } else if (OV) {
+  } else if (inOv(x, z) || (OV && !_kr)) {
     height = sampleTriHeight(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
+  } else if (_kr) {
+    height = _kr.macroHeightAt(x, z);
   }
   if (output) { output[index] = height; return; }
   return height;
@@ -94,11 +100,11 @@ export function coverAt(x, z) {
     const i = Mround((x - tile.x0) / tile.cell), j = Mround((z - tile.z0) / tile.cell);
     if (i >= 0 && j >= 0 && i < tile.n && j < tile.n) return tile.cover[j * tile.n + i];
   }
-  if (OV) {
+  if (inOv(x, z)) {
     const i = Mround((x - OV.x0) / OV.cell), j = Mround((z - OV.z0) / OV.cell);
     return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
   }
-  return 0;
+  return _kr ? _kr.macroCoverAt(x, z) : 0;
 }
 
 export const bounds = () => ({ x0: G.x0, z0: G.z0, x1: G.x0 + (G.nx - 1) * G.cell, z1: G.z0 + (G.nz - 1) * G.cell });
@@ -182,18 +188,15 @@ export function buildTerrainOverview(scene) {
 
 async function buildTerrainTileMesh(demBuf, immediate) {
   const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(demBuf, 1);
-  const steps = Mround(TERRAIN_TILE_SIZE / cell), baseX = tx * TERRAIN_TILE_SIZE, baseZ = tz * TERRAIN_TILE_SIZE, gCell = G?.cell || 10;
-  const rng = (b, g0, gn) => [Mmax(0, Mround(((G ? g0 : b) - b) / cell)), Mmin(steps, Mround(((G ? g0 + (gn - 1) * gCell : b + TERRAIN_TILE_SIZE) - b) / cell))];
-  const [iMin, iMax] = rng(baseX, G?.x0, G?.nx), [jMin, jMax] = rng(baseZ, G?.z0, G?.nz);
-  if (iMax <= iMin || jMax <= jMin) return { tx, tz, empty: true };
-  const w = iMax - iMin, h = jMax - jMin, v3 = (w + 1) * (h + 1) * 3;
+  const steps = Mround(TERRAIN_TILE_SIZE / cell), baseX = tx * TERRAIN_TILE_SIZE, baseZ = tz * TERRAIN_TILE_SIZE;
+  const w = steps, h = steps, v3 = (w + 1) * (h + 1) * 3;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
   const wh = q => CV[q] == 3 && H[q] < 5.8 ? Mmin(H[q], 3.2) : H[q];
   const hc = (x, y) => wh(Mmax(0, Mmin(n - 1, y)) * n + Mmax(0, Mmin(n - 1, x)));
   let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
-  for (let j = jMin; j <= jMax; j++) {
+  for (let j = 0; j <= steps; j++) {
     const lj = j + halo, z = baseZ + j * cell, gj = Mround(z / cell);
-    for (let i = iMin; i <= iMax; i++, k += 3) {
+    for (let i = 0; i <= steps; i++, k += 3) {
       const li = i + halo, x = baseX + i * cell, q = lj * n + li, y = wh(q);
       pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
       x0 = Mmin(x0, x); x1 = Mmax(x1, x); y0 = Mmin(y0, y); y1 = Mmax(y1, y); z0 = Mmin(z0, z); z1 = Mmax(z1, z);
@@ -201,7 +204,7 @@ async function buildTerrainTileMesh(demBuf, immediate) {
       norm[k] = -ddx * inv; norm[k + 1] = inv; norm[k + 2] = -ddz * inv;
       terrainVertCol(col, k, CV[q], Mhypot(ddx, ddz), y, x, z, Mround(x / cell), gj, .92, .16, gc);
     }
-    if (!immediate && !((j - jMin + 1) % 25)) await new Promise(r => setTimeout(r, 0));
+    if (!immediate && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }
   const idx = new Uint16Array(w * h * 6);
   for (let j = 0, p = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -1165,17 +1168,32 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return g;
   }
 
-  async function trackedFetch(url, cx, cz, abortable = true) {
-    if (!abortable) return fetch(url);
-    const id = nextCtrlId++;
-    const ctrl = new AbortController();
-    activeControllers.set(id, { ctrl, cx, cz });
-    try {
-      return await fetch(url, { signal: ctrl.signal });
-    } finally {
-      activeControllers.delete(id);
-    }
+  let krMod = null, krProm = null, lastGroundFill = 0;
+  const krMetas = new Map();
+  const nearKoreaEdge = (x, z) => !G || x < G.x0 + 2600 || x > G.x0 + (G.nx - 1) * G.cell - 2600 || z < G.z0 + 2600 || z > G.z0 + (G.nz - 1) * G.cell - 2600;
+  function enableKorea() {
+    if (krMod) return Promise.resolve(krMod);
+    return (krProm ||= import('./korea-stream.js').then(async ({ createKoreaStreamer }) => {
+      const k = createKoreaStreamer({
+        scene, manifest, assetUrl, seoulOv: OV, seoulTilesByNum: terrainDataByNum, terrainDetailInstaller: installTerrainDetail,
+      });
+      k.setGroundFill(lastGroundFill);
+      await k.readyP;
+      _kr = krMod = k;
+      k.setGroundFill(lastGroundFill);
+      lastUpdateT = -1;
+      return k;
+    }));
   }
+
+  async function withCtrl(cx, cz, abortable, fn) {
+    if (!abortable) return fn(undefined);
+    const id = nextCtrlId++, ctrl = new AbortController();
+    activeControllers.set(id, { ctrl, cx, cz });
+    try { return await fn(ctrl.signal); }
+    finally { activeControllers.delete(id); }
+  }
+  const trackedFetch = (url, cx, cz, abortable = true) => withCtrl(cx, cz, abortable, signal => fetch(url, signal ? { signal } : undefined));
 
   const lruGet = (m, k) => { const v = m.get(k); if (v) { m.delete(k); m.set(k, v); } return v; };
   const lruCap = (m, n) => { while (m.size > n) m.delete(m.keys().next().value); };
@@ -1211,8 +1229,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   async function fetchTerrainRaw(tx, tz, abortable = true) {
-    const key = terrainTileKey(tx, tz);
-    if (!terrainTileSet.has(key)) return null;
+    const key = terrainTileKey(tx, tz), isSeoul = terrainTileSet.has(key);
+    if (!isSeoul && !krMod?.inKoreaTile(tx, tz)) return null;
     const cached = lruGet(terrainRawCache, key);
     if (cached) {
       if (!terrainDataCache.has(key)) cacheDecodedTerrainTile(key, cached);
@@ -1221,7 +1239,6 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (terrainFetching.has(key)) {
       const existing = await terrainFetching.get(key);
       if (existing || abortable) return existing;
-      // 이전 abortable fetch가 preempt로 중단되어 null을 반환한 경우, 비취소로 1회 재시도
       const retryCached = terrainRawCache.get(key);
       if (retryCached) {
         if (!terrainDataCache.has(key)) cacheDecodedTerrainTile(key, retryCached);
@@ -1231,12 +1248,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
 
     const cx = cMid(tx, TERRAIN_TILE_SIZE), cz = cMid(tz, TERRAIN_TILE_SIZE);
-    const url = assetUrl(terrainTemplate.replace('{tx}', tx).replace('{tz}', tz));
     const prom = (async () => {
       try {
-        const res = await trackedFetch(url, cx, cz, abortable);
-        if (!res.ok) throw new Error('DEM tile fetch failed ' + key);
-        const buf = await res.arrayBuffer();
+        let buf;
+        if (isSeoul) {
+          const url = assetUrl(terrainTemplate.replace('{tx}', tx).replace('{tz}', tz));
+          const res = await trackedFetch(url, cx, cz, abortable);
+          if (!res.ok) throw new Error('DEM tile fetch failed ' + key);
+          buf = await res.arrayBuffer();
+        } else {
+          buf = await withCtrl(cx, cz, abortable, sig => krMod.buildTerrain(tx, tz, sig, isFastFlight()));
+          if (!buf) return null;
+        }
         totalBytesFetched += buf.byteLength;
         terrainRawCache.set(key, buf);
         lruCap(terrainRawCache, MAX_TERRAIN_DATA_CACHE);
@@ -1253,24 +1276,41 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return prom;
   }
 
+  const signCache = new Map();
+  let signGlowIntensity = 0.08;
+
   async function fetchRaw(key, meta, abortable = true) {
     const cached = lruGet(rawCache, key);
     if (cached) return cached;
-    const res = await trackedFetch(assetUrl('chunks/' + meta.file), cMid(meta.tx), cMid(meta.tz), abortable);
-    if (!res.ok) throw new Error('Chunk fetch failed ' + meta.file);
-    const buf = await res.arrayBuffer();
+    let buf;
+    if (meta.kr) {
+      const out = await withCtrl(cMid(meta.tx), cMid(meta.tz), abortable, sig => krMod.buildChunk(meta.tx, meta.tz, sig));
+      buf = out.raw;
+      signCache.set(key, out.signs || []);
+      lruCap(signCache, lodCfg.maxRawCache);
+    } else {
+      const res = await trackedFetch(assetUrl('chunks/' + meta.file), cMid(meta.tx), cMid(meta.tz), abortable);
+      if (!res.ok) throw new Error('Chunk fetch failed ' + meta.file);
+      buf = await res.arrayBuffer();
+    }
     totalBytesFetched += buf.byteLength;
     rawCache.set(key, buf);
     lruCap(rawCache, lodCfg.maxRawCache);
     return buf;
   }
 
-  const signCache = new Map();
-  let signGlowIntensity = 0.08;
-
   async function fetchSigns(key, meta, abortable = true) {
     if (!meta.sFile) return null;
     if (signCache.has(key)) return signCache.get(key);
+    if (meta.kr) {
+      try {
+        const out = await withCtrl(cMid(meta.tx), cMid(meta.tz), abortable, sig => krMod.buildChunk(meta.tx, meta.tz, sig));
+        const s = out?.signs || [];
+        signCache.set(key, s);
+        lruCap(signCache, lodCfg.maxRawCache);
+        return s;
+      } catch { return null; }
+    }
     try {
       const res = await trackedFetch(assetUrl('chunks/' + meta.sFile), cMid(meta.tx), cMid(meta.tz), abortable);
       if (!res.ok) return null;
@@ -1481,6 +1521,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     terrainLoaded.set(key, { key, tx, tz, mesh, wu: 0 });
     setOverviewTileMasked(tx, tz, true);
+    krMod?.setTileMasked(tx, tz, true);
     return true;
   }
 
@@ -1668,7 +1709,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         (lod === 'near' && !skipSignFetch) ? fetchSigns(key, meta, !immediate) : null,
       ]);
       // 10m DEM 타일이 존재하나 fetch가 중단(aborted)된 경우 저해상도 80m 개요 폴백 금지
-      if (terrainTileSet.has(tKey) && !demRaw) { clearChunkFlight(key, token); return; }
+      if ((terrainTileSet.has(tKey) || meta.kr) && !demRaw) { clearChunkFlight(key, token); return; }
       if (!immediate && !isChunkFlightCurrent(key, lod, token)) return;
       // [ARCH-3] 원본 버퍼 전송 전 arch-inst 검증(SHA-256) → 워커엔 렌더 생략 비트 마스크만
       const am = ARCH_ON && await archP.then(m => m?.prep(meta, raw)).catch(() => null);
@@ -1812,6 +1853,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return { dist, score: dist / (1 + 1.2 * dot) };
     };
 
+    if (!krProm && nearKoreaEdge(pos.x, pos.z)) void enableKorea();
+
     // 1) 1000m 타일형 DEM 스케줄링 & LRU 회수
     const pttx = Mfloor(pos.x / TERRAIN_TILE_SIZE), pttz = Mfloor(pos.z / TERRAIN_TILE_SIZE);
     const terrainLoadR = lodCfg.midR + 500;
@@ -1823,7 +1866,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (let dz = -tSpan; dz <= tSpan; dz++) {
       for (let dx = -tSpan; dx <= tSpan; dx++) {
         const tx = pttx + dx, tz = pttz + dz;
-        const key = terrainKeys.get(terrainNumberKey(tx, tz));
+        const key = terrainKeys.get(terrainNumberKey(tx, tz)) ?? (krMod?.inKoreaTile(tx, tz) ? terrainTileKey(tx, tz) : undefined);
         if (key === undefined) continue;
         const sc = scoreOf(cMid(tx, TERRAIN_TILE_SIZE), cMid(tz, TERRAIN_TILE_SIZE), terrainLoadR);
         if (!sc) continue;
@@ -1843,6 +1886,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         terrainLoaded.delete(entry.key);
         terrainInFlight.delete(entry.key);
         setOverviewTileMasked(entry.tx, entry.tz, false);
+        krMod?.setTileMasked(entry.tx, entry.tz, false);
       }
     }
 
@@ -1855,9 +1899,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (let dz = -span; dz <= span; dz++) {
       for (let dx = -span; dx <= span; dx++) {
         const tx = ptx + dx, tz = ptz + dz;
-        const key = chunkKeys.get(collNumKey(tx, tz));
-        if (key === undefined) continue;
-        const meta = manifest.chunks[key];
+        let key = chunkKeys.get(collNumKey(tx, tz));
+        let meta = key !== undefined ? manifest.chunks[key] : null;
+        if (!meta && krMod?.hasLandChunk(tx, tz)) {
+          key = chunkKey(tx, tz);
+          meta = krMetas.get(key);
+          if (!meta) krMetas.set(key, meta = { tx, tz, kr: 1, sFile: 1 });
+        }
         if (!meta) continue;
         const cx = cMid(tx), cz = cMid(tz);
         const sc = scoreOf(cx, cz, lodCfg.midR);
@@ -1903,6 +1951,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const pin = { x, z };
     initialPins.add(pin);
     try {
+      if (nearKoreaEdge(x, z)) await enableKorea();
       await workersReady;
       if (hasPos && Mhypot(x - lastPosX, z - lastPosZ) > lodCfg.evictR) {
         preempt(x, z);
@@ -1920,7 +1969,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const cx = stx + dx, cz = stz + dz;
         const ttx = Mfloor(cx / 2), ttz = Mfloor(cz / 2);
         const tKey = terrainTileKey(ttx, ttz);
-        if (terrainTileSet.has(tKey) && !seenT.has(tKey)) {
+        if ((terrainTileSet.has(tKey) || krMod?.inKoreaTile(ttx, ttz)) && !seenT.has(tKey)) {
           seenT.add(tKey);
           if (!terrainLoaded.has(tKey)) {
             const token = nextFlightToken++;
@@ -1929,7 +1978,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           }
         }
         const key = chunkKey(cx, cz);
-        const meta = manifest.chunks[key];
+        let meta = manifest.chunks[key];
+        if (!meta && krMod?.hasLandChunk(cx, cz)) {
+          meta = krMetas.get(key);
+          if (!meta) krMetas.set(key, meta = { tx: cx, tz: cz, kr: 1, sFile: 1 });
+        }
         if (!meta) continue;
         cKeys.add(key);
         const cur = loaded.get(key);
@@ -2124,7 +2177,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   function setGroundFill(hex) {
+    lastGroundFill = hex;
     for (const m of [mats.road, terrainMat, plazaTerrainMat]) m.emissive.setHex(hex);
+    krMod?.setGroundFill(hex);
   }
 
   function setTod(preset) {
@@ -2142,6 +2197,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     hasTerrainAt: (x, z) => !!getCachedTerrainTile(x, z),
     isFastFlight,
     get committedCount() { return totalCommitted; },
+    get korea() { return krMod; },
+    enableKorea,
     setSpikeLabel: label => { spikeLabel = label || null; }, // perf 고속 비행: 예산 초과 커밋 트레이스 표시
     drainDisposals,
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, deckHeightAt, setQuality, setSignGlow, setGroundFill, setTod, setWeatherPbr,

@@ -90,21 +90,22 @@ const haversineM = (la1, lo1, la2, lo2) => {
   console.log('[PASS] Raw coordinates & swapped lon,lat auto-detection');
 }
 
-// 5) Out-of-Seoul bounds rejection
+// 5) Nationwide Korea acceptance & overseas bounds rejection
 {
   assert.equal(inSeoul(37.5665, 126.9780), true);
-  assert.equal(inSeoul(35.1796, 129.0756), false); // Busan
+  assert.equal(inSeoul(35.1796, 129.0756), false); // Busan is outside Seoul 25-gu
   assert.equal(SEOUL_BOUNDS.latMin, 37.41);
   assert.equal(SEOUL_BOUNDS.lonMax, 127.20);
 
   const busan = parseExternalMapInput('35.1796, 129.0756');
-  assert.equal(busan.ok, false);
-  assert.equal(busan.outOfBounds, true);
+  assert.equal(busan.ok, true);
+  assert.equal(busan.inSeoul, false);
+  assert.equal(busan.outOfBounds, false);
 
   const tokyoUrl = parseExternalMapInput('https://www.google.com/maps/@35.6762,139.6503,15z');
   assert.equal(tokyoUrl.ok, false);
   assert.equal(tokyoUrl.outOfBounds, true);
-  console.log('[PASS] Out-of-Seoul bounds clamping & rejection');
+  console.log('[PASS] Nationwide Korea bounds acceptance & overseas rejection');
 }
 
 // 6) Reverse Naver Map EPSG:3857 & KakaoMap URL round-trip (< 1m accuracy)
