@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords } from '../src/chunk-format.js';
+import './lib/node-shim.mjs'; // [BLDG-A5cp] bake 스크립트가 동적 import하는 src/ 모듈의 CSS·상대 fetch 대역(모든 bake 스크립트가 이 파일을 import)
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const argv = process.argv.slice(2), ai = argv.indexOf('--dir');

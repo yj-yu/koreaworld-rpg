@@ -5,7 +5,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard,school-clock-tower,alley-bags-3,alley-bags-2,alley-bags-3m,alley-bags-2m'.split(',');
+const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard,school-clock-tower,alley-bags-3,alley-bags-2,alley-bags-3m,alley-bags-2m,apt-playground'.split(',');
 const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
 const SW_Y = [.5, .495, .482, .47, .46];
 const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
@@ -30,6 +30,8 @@ const OBSTACLES = {
   29: [[0, 0, 1.08, .98, .86], [-1.88, -1.38, .12, .12, 2.85], [1.88, -1.38, .12, .12, 2.85], [-1.88, 1.38, .12, .12, 2.85], [1.88, 1.38, .12, .12, 2.85]],
   30: [[-.6, -.3, 1.72, .96, 3.15], [1.68, -.15, .58, .86, 1.05]],
   32: [[0, 0, 1.4, 1.4, 5.9]], // [BLDG-A52] 학교 시계탑(bake) 몸통 — GLB 로컬(반폭 1.79 중 1.4, 행 축척 0.56배 → 약 0.8m)
+  // [BLDG-B97] 단지 놀이터(bake) — 매트 윗면(단 위, 경사 쪽 옹벽 최대 1m)·놀이탑
+  37: [[0, 0, 6, 4.5, .05], [-2.8, .6, .9, .9, 2.95]],
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
