@@ -708,7 +708,7 @@ export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
   DREAM_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
-  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC,
+  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC,
 } = LM.specs;
 
 export function peaceGateBlockPts(s, inset = 0) {
@@ -813,6 +813,8 @@ const BUILDERS = {
   'war-memorial': () => import('./heroes/war-memorial.js').then(m => m.buildWarMemorial),
   'changdeokgung-donhwamun': () => import('./heroes/changdeokgung.js').then(m => m.buildDonhwamun),
   'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
+  'kspo-dome': () => import('./heroes/kspo-dome.js').then(m => m.buildKspoDome),
+  'nodeul-island': () => import('./heroes/nodeul-island.js').then(m => m.buildNodeulIsland),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -860,6 +862,10 @@ function buildFarSilhouette(id, mat) {
     const o = NMK_SPEC, { box } = localFrame(A, o.ry);
     for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
     box('glass', -30, 30.0, 6, 76, 5.2, 62, 0xdcd6ca);
+  } else if (id === 'kspo-dome') {
+    const o = KSPO_DOME_SPEC;
+    A.frustum('glass', 0, o.skirt, 0, o.drumR, o.drumR, o.eaveR, o.eaveR, o.eaveY - o.skirt, 16, 0, 0xd4d0c8, 0, 0, false);
+    A.dome('glass', 0, o.eaveY, 0, o.eaveR, o.topY - o.eaveY, o.eaveR, 16, 4, 0xf2f6fa);
   } else {
     return null;
   }
@@ -1020,6 +1026,24 @@ function buildLandmarkFootprints(lm, gy) {
     // A17-2: 인정전 2단 월대 회전 폴리곤 충돌 (남측 조정·품계석 어도는 보행 개방)
     const o = INJEONGJEON_SPEC;
     return [rotPolyFootprint(x, z, -17.0, 17.0, -14.0, 14.0, o.ry, gy + h)];
+  }
+  if (id === 'kspo-dome') {
+    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌 — 외곽 진입 계단·올림픽공원 광장은 보행 개방
+    const o = KSPO_DOME_SPEC, r = o.drumR + 0.5, pts = new Float32Array(o.segs * 2);
+    for (let i = 0; i < o.segs; i++) {
+      const a = (i / o.segs) * Math.PI * 2;
+      pts[i * 2] = x + Math.cos(a) * r;
+      pts[i * 2 + 1] = z + Math.sin(a) * r;
+    }
+    return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.topY, _landmark: true }];
+  }
+  if (id === 'nodeul-island') {
+    // A22: 중앙 통경광장·남측 노들마당·북측 한강 보드워크 완전 개방 — 동측 라이브하우스·서측 노들서가 본체만 충돌 처리
+    const o = NODEUL_SPEC;
+    return [
+      rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
+      rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
+    ];
   }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
