@@ -528,6 +528,21 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     return dist < radius && dist > 0.1 && (dx * m[7] + dz * m[8]) / dist > 0.65 ? Mmin(targetSpeed, dist < 6.5 ? 0 : (dist - 5) * 1.1) : targetSpeed;
   }
 
+  const edgeAgents = new Map(), edgeLists = [];
+  function addEdgeAgent(edge, index) {
+    let list = edgeAgents.get(edge);
+    if (!list) {
+      const slot = edgeAgents.size;
+      list = edgeLists[slot] ||= [];
+      list.length = 0;
+      edgeAgents.set(edge, list);
+    }
+    // Preserve agent-array order even when an already-updated vehicle changes edges.
+    let end = list.length;
+    while (end > 0 && list[end - 1] > index) { list[end] = list[end - 1]; end--; }
+    list[end] = index;
+  }
+
   function advanceAgentSpeed(ag, e, dt, px, pz, playerCarPos) {
     const m = ag.motion;
     let targetSpd = ag.maxSpeed;
@@ -549,7 +564,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       targetSpd = obstacleSpeed(m, px, pz, 13, targetSpd);
       if (playerCarPos) targetSpd = obstacleSpeed(m, playerCarPos.x, playerCarPos.z, 14, targetSpd);
     }
-    for (const o of agents) {
+    for (const index of edgeAgents.get(e)) {
+      const o = agents[index];
       if (o === ag || !o.active || o.edge !== e) continue;
       const gap = o.motion[0] - m[0], minGap = (ag.isBus || o.isBus) ? 14.5 : 10.5;
       if (gap > 0 && gap < minGap + 8) targetSpd = gap < minGap ? 0 : Mmin(targetSpd, o.motion[1]);
@@ -584,16 +600,23 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       if (!(Mhypot(px - lastLightPx, pz - lastLightPz) <= 120)) { lastLightPx = px; lastLightPz = pz; refreshNearbyLights(px, pz); }
       updateLightColors();
     }
+    edgeAgents.clear();
+    for (let i = 0; i < agents.length; i++) if (agents[i].active && agents[i].edge) addEdgeAgent(agents[i].edge, i);
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
+      const edge = ag.active ? ag.edge : null;
       if (!ag.active || !ag.edge || d2 > 1822500) {
-        if (ag !== ridingAgent) { spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime)); writeInstanceMatrix(ag); continue; }
+        if (ag !== ridingAgent) {
+          spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime));
+          if (ag.edge && ag.edge !== edge) addEdgeAgent(ag.edge, i);
+          writeInstanceMatrix(ag); continue;
+        }
       }
       if (!ag.active || !ag.edge) continue;
       m[3] = Mmax(0, m[3] - dt);
       if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; writeInstanceMatrix(ag); }
       else {
-        const e = ag.edge;
+        const e = edge;
         advanceAgentSpeed(ag, e, dt, px, pz, playerCarPos);
         if (m[0] >= e.totalLen) {
           const next = chooseNextEdge(ag, e);
@@ -601,6 +624,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
           else { m[0] = Mmax(0, m[0] - e.totalLen); ag.edge = next; }
         }
         if (!ag.edge) continue;
+        // Later agents must see this agent on its new edge in the same frame.
+        if (ag.edge !== e) addEdgeAgent(ag.edge, i);
         updateAgentPose(ag, d2 < 144400);
       }
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
