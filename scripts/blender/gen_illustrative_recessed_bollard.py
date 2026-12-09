@@ -25,7 +25,8 @@ BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 UPPER_BAND_SHOULDER = 0.724
 
-# Height and radius in meters. The narrow sloped shoulders frame an inset
+# Height and radius in meters. The 166 mm sleeve flares into the
+# 184 mm socket footprint. The narrow sloped shoulders frame an inset
 # visibility band. The upper rings approximate an elliptical crown, tangent
 # to the sleeve and to the flat top. The last ring keeps the cap center flat.
 PROFILE = (
@@ -37,25 +38,25 @@ PROFILE = (
     (0.034, 0.078, COLLAR),
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
-    (0.047, 0.074, SLEEVE),
+    (0.047, 0.083, SLEEVE),
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
-    (0.565, 0.074, SLEEVE),
-    (0.569, 0.071, COLLAR),
-    (0.575, 0.071, COLLAR),
-    (0.579, 0.074, SLEEVE),
-    (0.636, 0.074, SLEEVE),
-    (0.644, 0.070, COLLAR),
-    (BAND_BOTTOM, 0.070, BAND),
-    (BAND_TOP, 0.070, BAND),
-    (0.716, 0.070, COLLAR),
-    (UPPER_BAND_SHOULDER, 0.074, SLEEVE),
-    (0.817, 0.074, SLEEVE),
-    (0.830, 0.072, SLEEVE),
-    (0.840, 0.065, SLEEVE),
-    (0.847, 0.055, SLEEVE),
-    (0.850, 0.043, SLEEVE),
-    (0.850, 0.036, SLEEVE),
+    (0.565, 0.083, SLEEVE),
+    (0.569, 0.080, COLLAR),
+    (0.575, 0.080, COLLAR),
+    (0.579, 0.083, SLEEVE),
+    (0.636, 0.083, SLEEVE),
+    (0.644, 0.079, COLLAR),
+    (BAND_BOTTOM, 0.079, BAND),
+    (BAND_TOP, 0.079, BAND),
+    (0.716, 0.079, COLLAR),
+    (UPPER_BAND_SHOULDER, 0.083, SLEEVE),
+    (0.817, 0.083, SLEEVE),
+    (0.830, 0.081, SLEEVE),
+    (0.840, 0.074, SLEEVE),
+    (0.847, 0.064, SLEEVE),
+    (0.850, 0.052, SLEEVE),
+    (0.850, 0.045, SLEEVE),
 )
 
 
