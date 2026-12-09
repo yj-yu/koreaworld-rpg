@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "busan-cinema-center",
+  "name": "부산 해운대 영화의전당",
+  "region": "부산 해운대구 우동",
+  "category": "landmark",
+  "lat": 35.17112,
+  "lon": 129.12716,
+  "sign": "영화의전당",
+  "signCat": 3,
+  "building": {
+    "r": 36,
+    "wall": "#8295ab",
+    "roof": "#6a7b8e",
+    "accent": "#2d435e",
+    "style": "panel",
+    "detail": ["crown", "band", "fins"]
+  },
+  "description": "수영강변 센텀시티에 자리한 부산국제영화제(BIFF) 전용 상영관·야외극장",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

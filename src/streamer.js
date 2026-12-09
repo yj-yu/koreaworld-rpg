@@ -982,39 +982,39 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const pendingJobs = new Map();
   let nextJobId = 1;
 
-  // 실측 건물 외벽색·마감 스타일·부착 디테일 & 수목 제외 원 (메인에서 1회 병렬 로드 후 워커 init으로 전달 — 중복 fetch·워커 번들 제거)
+  // 실측·커뮤니티 건물 외벽색·마감 스타일·부착 디테일 & 수목 제외 원 (메인에서 1회 병렬 로드 후 워커 init으로 전달)
   const initDataP = Promise.all([
     fetch(assetUrl('data/building-colors.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
     fetch(assetUrl('data/landmark-tree-clear.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
     fetch(assetUrl('data/worker-tables.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
-  ]).then(([bc, tc, tables]) => {
+    fetch(assetUrl('data/community.json')).then(r => (r.ok ? r.json() : null)).catch(() => null),
+  ]).then(([bc, tc, tables, cm]) => {
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
-    const sm = { panel: 1, stone: 2, brick: 3, glass: 4 };
-    const dm = { crown: 1, band: 2, fins: 4, sign: 8 };
-    const bldgColors = (Array.isArray(bc?.buildings) ? bc.buildings : []).map(b => {
-      const wc = hex(b.wall) || [0.7, 0.7, 0.68];
-      const rc = hex(b.roof) || [-1, 0, 0];
-      const ac = hex(b.accent) || wc.map(v => v * 0.42);
-      let m = 0;
-      for (const t of (b.detail || [])) m |= dm[t] || 0;
+    const sm = { panel: 1, stone: 2, brick: 3, glass: 4 }, dm = { crown: 1, band: 2, fins: 4, sign: 8 };
+    const toRow = b => {
+      const wc = hex(b.wall) || [0.7, 0.7, 0.68], rc = hex(b.roof) || [-1, 0, 0], ac = hex(b.accent) || wc.map(v => v * 0.42);
+      let m = 0; for (const t of (b.detail || [])) m |= dm[t] || 0;
       const rad = b.r || 18;
-      return [
-        (b.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
-        (SEOUL_ORIGIN.lat - b.lat) * SEOUL_ORIGIN.kz,
-        rad * rad,
-        wc[0], wc[1], wc[2],
-        rc[0], rc[1], rc[2],
-        ac[0], ac[1], ac[2],
-        sm[b.style] || 1,
-        m,
-      ];
-    });
+      return [(b.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - b.lat) * SEOUL_ORIGIN.kz, rad * rad, wc[0], wc[1], wc[2], rc[0], rc[1], rc[2], ac[0], ac[1], ac[2], sm[b.style] || 1, m];
+    };
+    const cmRows = (Array.isArray(cm?.buildings) ? cm.buildings : []).map(toRow);
+    const baseRows = (Array.isArray(bc?.buildings) ? bc.buildings : []).map(toRow).filter(r => !cmRows.some(c => (c[0] - r[0]) ** 2 + (c[1] - r[1]) ** 2 < 64));
+    const bldgColors = [...cmRows, ...baseRows];
     const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([lat, lon, r]) => [
       (lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx,
       (SEOUL_ORIGIN.lat - lat) * SEOUL_ORIGIN.kz,
       r * r,
     ]);
-    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null };
+    const commSigns = new Map();
+    for (const s of (Array.isArray(cm?.signs) ? cm.signs : [])) {
+      const wx = Math.round((s[2] - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx * 10) * 0.1;
+      const wz = Math.round((SEOUL_ORIGIN.lat - s[1]) * SEOUL_ORIGIN.kz * 10) * 0.1;
+      const ck = `${Math.floor(wx / 500)}_${Math.floor(wz / 500)}`;
+      let arr = commSigns.get(ck);
+      if (!arr) commSigns.set(ck, arr = []);
+      arr.push([wx, wz, 0, s[3] ?? 0, s[4]]);
+    }
+    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null, community: cm && typeof cm === 'object' ? cm : null, commSigns };
   });
 
   const readyPromises = [];
@@ -1051,7 +1051,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
     return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, x0: Mmin(...xs), x1b: Mmax(...xs), z0: Mmin(...zs), z1b: Mmax(...zs) };
   });
-  initDataP.then(({ bldgColors, treeClear, tables }) => {
+  let communityData = null, commSignsMap = new Map();
+  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
+    communityData = community;
+    if (commSigns) commSignsMap = commSigns;
     for (const slot of workers) {
       slot.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables });
     }
@@ -1300,25 +1303,28 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   async function fetchSigns(key, meta, abortable = true) {
-    if (!meta.sFile) return null;
+    const cs = commSignsMap.get(key);
+    if (!meta.sFile && !cs) return null;
     if (signCache.has(key)) return signCache.get(key);
+    if (!meta.sFile) { signCache.set(key, cs); return cs; }
     if (meta.kr) {
       try {
         const out = await withCtrl(cMid(meta.tx), cMid(meta.tz), abortable, sig => krMod.buildChunk(meta.tx, meta.tz, sig));
-        const s = out?.signs || [];
+        const s = cs ? [...cs, ...(out?.signs || [])] : (out?.signs || []);
         signCache.set(key, s);
         lruCap(signCache, lodCfg.maxRawCache);
         return s;
-      } catch { return null; }
+      } catch { return cs || null; }
     }
     try {
       const res = await trackedFetch(assetUrl('chunks/' + meta.sFile), cMid(meta.tx), cMid(meta.tz), abortable);
-      if (!res.ok) return null;
-      const data = await res.json();
+      if (!res.ok) return cs || null;
+      const raw = await res.json();
+      const data = cs ? [...cs, ...(raw || [])] : raw;
       signCache.set(key, data);
       lruCap(signCache, lodCfg.maxRawCache);
       return data;
-    } catch { return null; }
+    } catch { return cs || null; }
   }
 
   function setSignGlow(v) {
@@ -1414,7 +1420,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   function requestDeferredSigns(key, entry) {
-    if (entry.sf || !entry.meta?.sFile) return;
+    if (entry.sf || !(entry.meta?.sFile || commSignsMap.has(key))) return;
     entry.sf = true;
     fetchSigns(key, entry.meta, true).then(signs => {
       entry.sf = false;
@@ -1462,7 +1468,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // ps: Array = 준비됨, undefined = sFile 지연 조회 대기, null = 완료/불필요
     let pendingSigns = null;
     if (lod === 'near') {
-      const ready = !meta.sFile || signs !== null;
+      const ready = !(meta.sFile || commSignsMap.has(key)) || signs !== null;
       if (!ready) pendingSigns = undefined;
       else if (signs?.length || group.userData.shopGeo) {
         if (entry.immediate) {
@@ -2199,6 +2205,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     get committedCount() { return totalCommitted; },
     get korea() { return krMod; },
     enableKorea,
+    getCommunity: () => communityData,
+    addLiveCommunityPlace(p) {
+      if (!p) return;
+      communityData ||= { version: 1, places: [], buildings: [], signs: [], contributors: [] };
+      const idx = (communityData.places ||= []).findIndex(x => x.id === p.id);
+      if (idx >= 0) communityData.places[idx] = p; else communityData.places.unshift(p);
+    },
     setSpikeLabel: label => { spikeLabel = label || null; }, // perf 고속 비행: 예산 초과 커밋 트레이스 표시
     drainDisposals,
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, deckHeightAt, setQuality, setSignGlow, setGroundFill, setTod, setWeatherPbr,

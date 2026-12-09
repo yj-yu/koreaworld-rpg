@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 오픈소스 기여 가이드 (CONTRIBUTING.md)
+    url: https://github.com/yj-yu/seoulworld-rpg/blob/main/CONTRIBUTING.md
+    about: 30초 건물색 제보부터 JSON PR, 블렌더 3D GLB/캠퍼스, 코어 WebGL/AI 시민 기여 안내
+  - name: 🗺️ 전국 17개 시·도 공동 구축 로드맵
+    url: https://github.com/yj-yu/seoulworld-rpg/blob/main/docs/OPEN-SOURCE-ROADMAP.md
+    about: 권역별 모집 중인 랜드마크·대학교 캠퍼스·로컬 거리 목록 보기

@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "jeonju-gyeonggijeon-gil",
+  "name": "전주 한옥마을 태조로",
+  "region": "전북 전주시 완산구 풍남동",
+  "category": "landmark",
+  "lat": 35.81512,
+  "lon": 127.15284,
+  "sign": "전주 전통찻집",
+  "signCat": 0,
+  "building": {
+    "r": 18,
+    "wall": "#7a6654",
+    "roof": "#36383c",
+    "accent": "#2b2520",
+    "style": "stone",
+    "detail": ["band"]
+  },
+  "description": "전통 먹기와 지붕 한옥 700여 채가 어우러진 전주 한옥마을 중심 보행길",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

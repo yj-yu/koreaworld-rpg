@@ -1,0 +1,319 @@
+{
+  "version": 1,
+  "repo": "https://github.com/yj-yu/seoulworld-rpg",
+  "stats": {
+    "total": 9,
+    "places": 8,
+    "buildings": 9,
+    "zones": 4,
+    "contributors": 1
+  },
+  "contributors": [
+    "yj-yu"
+  ],
+  "places": [
+    {
+      "id": "busan-cinema-center",
+      "n": "부산 해운대 영화의전당",
+      "reg": "부산 해운대구 우동",
+      "cat": "l",
+      "lat": 35.17112,
+      "lon": 129.12716,
+      "by": "yj-yu",
+      "sign": "영화의전당",
+      "sCat": 3,
+      "wall": "#8295ab",
+      "desc": "수영강변 센텀시티에 자리한 부산국제영화제(BIFF) 전용 상영관·야외극장"
+    },
+    {
+      "id": "daejeon-sungsimdang",
+      "n": "대전 성심당 본점",
+      "reg": "대전 중구 은행동",
+      "cat": "l",
+      "lat": 36.32766,
+      "lon": 127.42728,
+      "by": "yj-yu",
+      "sign": "성심당 본점",
+      "sCat": 0,
+      "wall": "#b86b43",
+      "desc": "1956년 대전역 앞에서 시작해 대전을 대표하는 랜드마크가 된 로컬 베이커리"
+    },
+    {
+      "id": "gangneung-anmok-coffee",
+      "n": "강릉 안목해변 커피거리",
+      "reg": "강원 강릉시 견소동",
+      "cat": "l",
+      "lat": 37.77264,
+      "lon": 128.94726,
+      "by": "yj-yu",
+      "sign": "안목 커피거리",
+      "sCat": 0,
+      "wall": "#dfd7ca",
+      "desc": "동해 수평선을 마주 본 해안도로를 따라 로스터리 카페들이 늘어선 강릉 명소"
+    },
+    {
+      "id": "jeonju-gyeonggijeon-gil",
+      "n": "전주 한옥마을 태조로",
+      "reg": "전북 전주시 완산구 풍남동",
+      "cat": "l",
+      "lat": 35.81512,
+      "lon": 127.15284,
+      "by": "yj-yu",
+      "sign": "전주 전통찻집",
+      "sCat": 0,
+      "wall": "#7a6654",
+      "desc": "전통 먹기와 지붕 한옥 700여 채가 어우러진 전주 한옥마을 중심 보행길"
+    },
+    {
+      "id": "pangyo-uspace-plaza",
+      "n": "판교테크노밸리 유스페이스 광장",
+      "reg": "경기 성남시 분당구 삼평동",
+      "cat": "l",
+      "lat": 37.40132,
+      "lon": 127.10665,
+      "by": "yj-yu",
+      "sign": "유스페이스",
+      "sCat": 1,
+      "wall": "#587898",
+      "desc": "판교역 북쪽 IT·게임 개발사들이 밀집한 테크노밸리 중심 보행 광장"
+    },
+    {
+      "id": "seongsu-redbrick-street",
+      "n": "성수동 붉은벽돌 아틀리에 거리",
+      "reg": "서울 성동구 성수동1가",
+      "cat": "l",
+      "lat": 37.54682,
+      "lon": 127.04392,
+      "by": "yj-yu",
+      "sign": "성수 로스터리",
+      "sCat": 0,
+      "wall": "#9e4737",
+      "desc": "서울숲 옆 1970~80년대 붉은벽돌 공장·창고를 재생한 성수 카페·공방 거리"
+    },
+    {
+      "id": "seoul-snu-eggyellow",
+      "n": "서울대입구역 에그옐로우",
+      "reg": "서울 관악구 봉천동",
+      "cat": "l",
+      "lat": 37.48094,
+      "lon": 126.95214,
+      "by": "yj-yu",
+      "sign": "에그옐로우",
+      "sCat": 1,
+      "wall": "#f2c22e",
+      "desc": "서울대입구역 사거리를 상징하는 선명한 노란색 외장 패널 복합상가"
+    },
+    {
+      "id": "suwon-haenggung-street",
+      "n": "수원 화성행궁·행리단길",
+      "reg": "경기 수원시 팔달구 남창동",
+      "cat": "l",
+      "lat": 37.28258,
+      "lon": 127.01534,
+      "by": "yj-yu",
+      "sign": "행궁 공방거리",
+      "sCat": 3,
+      "wall": "#8e5844",
+      "desc": "수원화성 성곽과 화성행궁 골목을 따라 이어지는 로컬 공방·카페 거리"
+    }
+  ],
+  "buildings": [
+    {
+      "id": "busan-cinema-center",
+      "n": "부산 해운대 영화의전당",
+      "lat": 35.17112,
+      "lon": 129.12716,
+      "r": 36,
+      "wall": "#8295ab",
+      "style": "panel",
+      "roof": "#6a7b8e",
+      "accent": "#2d435e",
+      "detail": [
+        "crown",
+        "band",
+        "fins"
+      ]
+    },
+    {
+      "id": "daejeon-sungsimdang",
+      "n": "대전 성심당 본점",
+      "lat": 36.32766,
+      "lon": 127.42728,
+      "r": 22,
+      "wall": "#b86b43",
+      "style": "brick",
+      "roof": "#6d584d",
+      "accent": "#3e271d",
+      "detail": [
+        "crown",
+        "band",
+        "sign"
+      ]
+    },
+    {
+      "id": "gangneung-anmok-coffee",
+      "n": "강릉 안목해변 커피거리",
+      "lat": 37.77264,
+      "lon": 128.94726,
+      "r": 20,
+      "wall": "#dfd7ca",
+      "style": "stone",
+      "roof": "#7b848f",
+      "accent": "#32526e",
+      "detail": [
+        "crown",
+        "band",
+        "sign"
+      ]
+    },
+    {
+      "id": "jeonju-gyeonggijeon-gil",
+      "n": "전주 한옥마을 태조로",
+      "lat": 35.81512,
+      "lon": 127.15284,
+      "r": 18,
+      "wall": "#7a6654",
+      "style": "stone",
+      "roof": "#36383c",
+      "accent": "#2b2520",
+      "detail": [
+        "band"
+      ]
+    },
+    {
+      "id": "pangyo-uspace-plaza",
+      "n": "판교테크노밸리 유스페이스 광장",
+      "lat": 37.40132,
+      "lon": 127.10665,
+      "r": 28,
+      "wall": "#587898",
+      "style": "glass",
+      "roof": "#6c7a88",
+      "accent": "#26384a",
+      "detail": [
+        "crown",
+        "fins"
+      ]
+    },
+    {
+      "id": "seongsu-redbrick-street",
+      "n": "성수동 붉은벽돌 아틀리에 거리",
+      "lat": 37.54682,
+      "lon": 127.04392,
+      "r": 20,
+      "wall": "#9e4737",
+      "style": "brick",
+      "roof": "#665852",
+      "accent": "#342622",
+      "detail": [
+        "crown",
+        "band"
+      ]
+    },
+    {
+      "id": "seoul-snu-eggyellow",
+      "n": "서울대입구역 에그옐로우",
+      "lat": 37.48094,
+      "lon": 126.95214,
+      "r": 18,
+      "wall": "#f2c22e",
+      "style": "panel",
+      "roof": "#8c9096",
+      "accent": "#2d3540",
+      "detail": [
+        "crown",
+        "band",
+        "fins",
+        "sign"
+      ]
+    },
+    {
+      "id": "suwon-haenggung-street",
+      "n": "수원 화성행궁·행리단길",
+      "lat": 37.28258,
+      "lon": 127.01534,
+      "r": 18,
+      "wall": "#8e5844",
+      "style": "brick",
+      "roof": "#4f4a48",
+      "accent": "#382a24",
+      "detail": [
+        "crown",
+        "band"
+      ]
+    },
+    {
+      "id": "incheon-songdo-posco",
+      "n": "포스코타워-송도",
+      "lat": 37.38922,
+      "lon": 126.64385,
+      "r": 32,
+      "wall": "#7aa2c4",
+      "style": "glass",
+      "roof": "#60788f",
+      "accent": "#264059",
+      "detail": [
+        "crown",
+        "fins"
+      ]
+    }
+  ],
+  "signs": [
+    [
+      "busan-cinema-center",
+      35.17112,
+      129.12716,
+      3,
+      "영화의전당"
+    ],
+    [
+      "daejeon-sungsimdang",
+      36.32766,
+      127.42728,
+      0,
+      "성심당 본점"
+    ],
+    [
+      "gangneung-anmok-coffee",
+      37.77264,
+      128.94726,
+      0,
+      "안목 커피거리"
+    ],
+    [
+      "jeonju-gyeonggijeon-gil",
+      35.81512,
+      127.15284,
+      0,
+      "전주 전통찻집"
+    ],
+    [
+      "pangyo-uspace-plaza",
+      37.40132,
+      127.10665,
+      1,
+      "유스페이스"
+    ],
+    [
+      "seongsu-redbrick-street",
+      37.54682,
+      127.04392,
+      0,
+      "성수 로스터리"
+    ],
+    [
+      "seoul-snu-eggyellow",
+      37.48094,
+      126.95214,
+      1,
+      "에그옐로우"
+    ],
+    [
+      "suwon-haenggung-street",
+      37.28258,
+      127.01534,
+      3,
+      "행궁 공방거리"
+    ]
+  ]
+}

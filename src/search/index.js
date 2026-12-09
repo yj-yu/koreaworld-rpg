@@ -35,16 +35,9 @@ export function parseExternalMapInput(raw) {
 export const QUICK_JUMPS = '광화문|강남 테헤란로|상암 DMC|노들섬|타워팰리스|창덕궁|북악스카이웨이|반포한강'.split('|').map((n, k) => [
   n, 37 + [572, 499, 581, 518, 487, 578, 597, 512][k] / 1e3, 126 + [977, 1031, 890, 958, 1053, 990, 971, 998][k] / 1e3,
 ]);
-export const KOREA_QUICK_JUMPS = [
-  ['과천 청사', 37.4264, 126.9898],
-  ['판교역', 37.3948, 127.1112],
-  ['수원 화성', 37.2825, 127.0137],
-  ['인천 송도', 37.3925, 126.6388],
-  ['강릉 경포대', 37.7954, 128.9086],
-  ['전주 한옥마을', 35.8151, 127.1530],
-  ['부산 해운대', 35.1587, 129.1604],
-  ['제주 성산일출봉', 33.4581, 126.9425],
-];
+export const KOREA_QUICK_JUMPS = '과천 청사|판교역|수원 화성|인천 송도|강릉 경포대|대전 성심당|부산 해운대|제주 성산일출봉'.split('|').map((n, k) => [
+  n, [37.4264, 37.3948, 37.2825, 37.3925, 37.7954, 36.3277, 35.1587, 33.4581][k], [126.9898, 127.1112, 127.0137, 126.6388, 128.9086, 127.4273, 129.1604, 126.9425][k],
+]);
 export const formatShareLocation = (n, a, o) => `${n || 'SeoulWorld'} (${a.toFixed(4)},${o.toFixed(4)}) ${buildNaverMapUrl(a, o)}`;
 
 export function createSearchManager({ manifest, st, teleport, onToast, bridges, map, streamer }) {
@@ -57,7 +50,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
   const pushDb = row => { if (!seen.has(row[0])) { seen.add(row[0]); db.push(row); } };
   const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => { try { return v ? (L[ds.k] = JSON.stringify(v)) : JSON.parse(L[ds.k] || '[]'); } catch { return []; } };
-  const syncPool = () => { for (const p of map.pool) pushDb([p.n, p.s, p.c, p.x, p.z]); };
+  const syncPool = () => { map.syncCommunity?.(); for (const p of map.pool) pushDb([p.n, p.s, p.c, p.x, p.z]); };
 
   const init = () => {
     if (ex++) return;
