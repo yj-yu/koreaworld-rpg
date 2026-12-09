@@ -496,13 +496,14 @@ def a5(b, r):  # 복합형 저층 주거 3층형 (10.6×7.8×8.5) — 모임지�
     body_common(b); entrance(b, x=-0.15)
     return roof_hip(r, 2.0)
 
-def a6(b, r):  # 직사각형 저층 주거 3층형 소형 (6.1×4.8×8.5) — 협소 주택 박공
+def a6(b, r):  # 직사각형 저층 주거 3층형 소형 (6.1×4.8×8.5) — 협소 다세대 평지붕 + 계단실 옥탑
+    # [ARCH-QA] 박공(1.8m) → 평지붕: 카탈로그 roofType=flat, 폭 6m 3층 박공은 거리 시점에서 단독주택처럼 보임
     body_common(b); entrance(b, wdt=0.3, z=0.28)
-    return roof_gable(r, 1.8, col=TILE_RED)
+    return roof_flat(r, t=0.05, pent=[(-0.45, -0.1, -0.38, 0.38, 2.4)])
 
 def a7(b, r):  # 직사각형 저층 주거 1층형 (10.7×8.3×3.5) — 단독 주택 기와 박공
     body_common(b, plinth=0.12); entrance(b, wdt=0.2, z=0.7)
-    return roof_gable(r, 2.2, over=0.06)
+    return roof_gable(r, 1.5, over=0.06)  # [ARCH-QA] 2.2 → 1.5m: 3.5m 단층 위 지붕이 원 높이의 63% → 43%(경사 약 20°, 추정)
 
 def a8(b, r):  # 장방형 저층 주거 3층형 (18.3×8.0×9.9) — 연립 발코니 띠 + 평지붕 옥탑 2
     body_common(b); balcony_bands(b, 3); entrance(b, x=-0.25, wdt=0.12); entrance(b, x=0.25, wdt=0.12)
@@ -569,7 +570,7 @@ def a20(b, r):  # 직사각형 종교 4층형 (24.6×15.5×13.3) — 교회: 박
 
 ARCHES = [
     (1, a1, "flat-parapet"), (2, a2, "flat-parapet"), (3, a3, "flat-parapet"), (4, a4, "flat-parapet"),
-    (5, a5, "hip"), (6, a6, "gable"), (7, a7, "gable"), (8, a8, "flat-parapet"),
+    (5, a5, "hip"), (6, a6, "flat-parapet"), (7, a7, "gable"), (8, a8, "flat-parapet"),
     (9, a9, "flat-parapet"), (10, a10, "flat-parapet"), (11, a11, "flat-parapet"), (12, a12, "flat-parapet"),
     (13, a13, "flat-parapet"), (14, a14, "flat-parapet"), (15, a15, "flat-parapet"), (16, a16, "flat-parapet-L"),
     (17, a17, "flat-parapet"), (18, a18, "flat-parapet"), (19, a19, "gable"), (20, a20, "gable-spire"),
