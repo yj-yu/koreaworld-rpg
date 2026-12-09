@@ -51,7 +51,11 @@ def main():
              GASKET)
     add_part(mesh, colors, make_hex_ring(0.211, 0.222, 2.720, 2.724, cap_top=False),
              COATED_METAL)
-    add_part(mesh, colors, make_hex_ring(0.222, 0.177, 2.724, 2.790),
+    # A shallow bevel lets the painted crown catch a narrow highlight between
+    # the sloped housing and the flat top. Only the upper ring closes the cap.
+    add_part(mesh, colors, make_hex_ring(0.222, 0.181, 2.724, 2.785, cap_top=False),
+             COATED_METAL)
+    add_part(mesh, colors, make_hex_ring(0.181, 0.171, 2.785, 2.790),
              COATED_METAL)
     add_part(mesh, colors, make_hex_ring(0.181, 0.181, 2.665, 2.680,
                                          cap_bot=True, hollow_inner=0.058), DIFFUSER)
