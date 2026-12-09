@@ -207,17 +207,19 @@ for (const f of jsFiles) {
   if (f !== entryJs) vendorJs.push(`${f}=${(gz / 1024).toFixed(1)}KB`);
 }
 const entryGzip = gzipMap[entryJs];
-const workerGzip = gzipMap[workerJs];
+const workerSharedGzip = jsFiles.filter(f => /^chunk-shared-.*\.js$/.test(f))
+  .reduce((sum, f) => sum + gzipMap[f], 0);
+const workerGzip = gzipMap[workerJs] + workerSharedGzip;
 const bootCoreGzip = jsFiles
-  .filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker)-/.test(f))
+  .filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker|chunk-shared)-/.test(f))
   .reduce((s, f) => s + gzipMap[f], 0);
 assert.ok(
   entryGzip < 60 * 1024,
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15.5 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전, 개요/옥상 팔레트 메인 전달), [BLDG-A5bv] 15→15.5 KB(15,872B): 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
-  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget (Three.js leaked back into worker?)`
+  workerGzip < 15.5 * 1024, // Includes shared imports on a cold worker load.
+  `chunk-worker with shared geometry JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
