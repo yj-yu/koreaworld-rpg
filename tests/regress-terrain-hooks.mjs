@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from '../src/three-ns.js';
-import { installGroundDetail, installTerrainDetail, setWeatherPbr } from '../src/streamer.js';
+import { installTerrainHooks, setWeatherPbr } from '../src/streamer.js';
 import { createWeatherSystem } from '../src/weather.js';
 
-const streamer = readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
-assert.match(streamer, /installTerrainDetail\(terrainMat\);\s*installGroundDetail\(terrainMat\);/);
-
-const mat = {};
-installTerrainDetail(mat);
-installGroundDetail(mat);
+const mat = new THREE.MeshStandardMaterial();
+installTerrainHooks(mat);
+const clone = mat.clone();
+assert.equal(clone.onBeforeCompile, mat.onBeforeCompile);
+assert.equal(clone.customProgramCacheKey, mat.customProgramCacheKey);
 const shader = {
   vertexShader: '#include <common>\n#include <project_vertex>',
   fragmentShader: [
