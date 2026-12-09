@@ -53,6 +53,10 @@ export const SEOUL_TOP15_META = [
   { ...hero('national-museum'), r: 205, far: true, near: 1800, approxDims: true },
   // A18 보신각 — stone/heritage/metal/glow 4 calls, Near 1.0km
   { ...hero('bosingak'), r: 18, far: false, near: 1000, approxDims: true },
+  // A19 올림픽체조경기장 KSPO DOME — stone/glass/metal/accent/glow 5 calls + Far 1-call 스카이라인, Near 1.8km
+  { ...hero('kspo-dome'), r: 72, far: true, near: 1800, approxDims: true },
+  // A22 노들섬 복합문화공간 — accent/stone/glass/metal/glow 5 calls, Near 1.3km
+  { ...hero('nodeul-island'), r: 62, far: false, near: 1300, approxDims: true },
 ];
 
 // The model and the exclusion share the surveyed OSM outline.
@@ -1069,6 +1073,21 @@ export const BOSINGAK_SPEC = {
   roof1: { w: 25.4, d: 19.8, h: 2.8 }, roof2: { w: 22.8, d: 17.4, h: 3.9 },
 };
 
+// ── A19 올림픽체조경기장 KSPO DOME (송파구 방이동 올림픽공원 · 1986 David Geiger 케이블 돔) ──
+// 위치: OSM c_26_10 #3 원형 32각 외곽(반경 67.0m) 면적 중심 37.519232, 127.127415 · HDEM 17.40m(남측 -2.11m → 스커트 -3.4m).
+export const KSPO_DOME_SPEC = {
+  segs: 32, skirt: -3.4, plinthR: 68.5, drumR: 63.0, foyerR: 59.6,
+  eaveR: 62.6, plinthY: 2.6, foyerY: 5.2, eaveY: 13.8, topY: 31.8,
+};
+
+// ── A22 노들섬 복합문화공간 (용산구 이촌동 · 한강대교 서측 92.7m 이격 · 2019 개장) ──
+// 위치·방위: OSM c_-4_10 #8 면적 중심 37.518141, 126.958036 · 방위 ry=-0.4593(한강대교 직교 · 동관+서관+중앙 통경광장+노들마당+북안 수변데크).
+export const NODEUL_SPEC = {
+  ry: -0.4593, skirt: -2.4,
+  east: { x0: 3.5, x1: 34.0, z0: -19.0, z1: 13.0, h: 14.3 },
+  west: { x0: -38.0, x1: -7.5, z0: -18.0, z1: 13.0, h: 13.6 },
+};
+
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const BUILDERS = {
@@ -1086,6 +1105,8 @@ const BUILDERS = {
   'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
   'national-museum': () => import('./heroes/national-museum.js').then(m => m.buildNationalMuseum),
   'bosingak': () => import('./heroes/bosingak.js').then(m => m.buildBosingak),
+  'kspo-dome': () => import('./heroes/kspo-dome.js').then(m => m.buildKspoDome),
+  'nodeul-island': () => import('./heroes/nodeul-island.js').then(m => m.buildNodeulIsland),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1149,6 +1170,10 @@ function buildFarSilhouette(id, mat) {
     const o = NMK_SPEC, { box } = localFrame(A, o.ry);
     for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
     box('glass', -30, 30.0, 6, 76, 5.2, 62, 0xdcd6ca);
+  } else if (id === 'kspo-dome') {
+    const o = KSPO_DOME_SPEC;
+    A.frustum('glass', 0, o.skirt, 0, o.drumR, o.drumR, o.eaveR, o.eaveR, o.eaveY - o.skirt, 16, 0, 0xd4d0c8, 0, 0, false);
+    A.dome('glass', 0, o.eaveY, 0, o.eaveR, o.topY - o.eaveY, o.eaveR, 16, 4, 0xf2f6fa);
   } else if (id === 'worldcup') {
     A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
   } else {
@@ -1285,6 +1310,24 @@ function buildLandmarkFootprints(lm, gy) {
     // A18: 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
     const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
+  }
+  if (id === 'kspo-dome') {
+    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌 — 외곽 진입 계단·올림픽공원 광장은 보행 개방
+    const o = KSPO_DOME_SPEC, r = o.drumR + 0.5, pts = new Float32Array(o.segs * 2);
+    for (let i = 0; i < o.segs; i++) {
+      const a = (i / o.segs) * Math.PI * 2;
+      pts[i * 2] = x + Math.cos(a) * r;
+      pts[i * 2 + 1] = z + Math.sin(a) * r;
+    }
+    return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.topY, _landmark: true }];
+  }
+  if (id === 'nodeul-island') {
+    // A22: 중앙 통경광장·남측 노들마당·북측 한강 보드워크 완전 개방 — 동측 라이브하우스·서측 노들서가 본체만 충돌 처리
+    const o = NODEUL_SPEC;
+    return [
+      rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
+      rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
+    ];
   }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
