@@ -1790,6 +1790,60 @@
           9.34
         ]
       ]
+    },
+    {
+      "id": "common-ground",
+      "name": "건대입구 커먼그라운드",
+      "gu": "광진구",
+      "lat": 37.541195,
+      "lon": 127.065945,
+      "h": 12,
+      "exclusionRadius": 28,
+      "exclusionOutline": [
+        [
+          -14.23,
+          -27.53
+        ],
+        [
+          25.41,
+          -10.35
+        ],
+        [
+          9.19,
+          27.09
+        ],
+        [
+          -30.45,
+          9.91
+        ]
+      ]
+    },
+    {
+      "id": "khu-peace-hall",
+      "name": "경희대학교 평화의전당",
+      "gu": "동대문구",
+      "lat": 37.59859,
+      "lon": 127.052749,
+      "h": 47,
+      "exclusionRadius": 46,
+      "exclusionOutline": [
+        [
+          -37.24,
+          -35.63
+        ],
+        [
+          26.75,
+          -43.68
+        ],
+        [
+          36.81,
+          36.18
+        ],
+        [
+          -27.18,
+          44.24
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -2045,7 +2099,9 @@
     "amorepacific-hq": 18.4,
     "hyeonchungtap": 22.8,
     "jogyesa": 38.32,
-    "seoul-central-mosque": 62.25
+    "seoul-central-mosque": 62.25,
+    "common-ground": 17.05,
+    "khu-peace-hall": 75.52
   },
   "jumpSpots": [
     [
