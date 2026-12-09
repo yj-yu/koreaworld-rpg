@@ -17,6 +17,9 @@
  *       folded into [−π/2, π/2)); half-length a ≥ half-width b.
  *   bike: [[x, z], ...]
  *     - amenity=bicycle_parking nodes, and the vertex centroid of amenity=bicycle_parking ways.
+ *   bench: [[x, z], ...]                — [BLDG-B98] amenity=bench nodes.
+ *   shelter: [[x, z, k], ...]           — [BLDG-B98] amenity=shelter nodes; k = 1 shelter_type gazebo|picnic_shelter, 0 no shelter_type
+ *                                         (other types — public_transport, weather_shelter, basic_hut … — are skipped).
  *   World coordinates use the manifest.origin formula (x = (lon − lon0)·kx, z = (lat0 − lat)·kz).
  */
 import fs from 'node:fs';
@@ -26,7 +29,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'data/osm-apt-yards.json');
 const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
 const AREA = 'area["name"="서울특별시"]["admin_level"="4"]->.s;';
-const QUERY = `[out:json][timeout:300];${AREA}(way["leisure"="playground"](area.s);node["amenity"="bicycle_parking"](area.s);way["amenity"="bicycle_parking"](area.s););out tags geom;`;
+const QUERY = `[out:json][timeout:300];${AREA}(way["leisure"="playground"](area.s);node["amenity"="bicycle_parking"](area.s);way["amenity"="bicycle_parking"](area.s);node["amenity"~"^(bench|shelter)$"](area.s););out tags geom;`;
 
 let inputs = process.argv.slice(2).filter(a => !a.startsWith('--'));
 if (process.argv.includes('--fetch')) {
@@ -67,7 +70,7 @@ function rect(pts) {
   return [r1(best.cx), r1(best.cz), r4(t), r1(a), r1(b)];
 }
 
-const play = new Map(), bike = new Map();
+const play = new Map(), bike = new Map(), bench = new Map(), shelter = new Map();
 for (const f of inputs) for (const e of JSON.parse(fs.readFileSync(f, 'utf8')).elements) {
   const tg = e.tags || {};
   if (e.type === 'way' && tg.leisure === 'playground' && e.geometry) {
@@ -76,6 +79,10 @@ for (const f of inputs) for (const e of JSON.parse(fs.readFileSync(f, 'utf8')).e
     if (pts.length < 4) continue;
     const r = rect(pts);
     if (r) play.set(e.id, r);
+  } else if (e.type === 'node' && tg.amenity === 'bench') {
+    const [x, z] = P(e); bench.set(e.id, [r1(x), r1(z)]);
+  } else if (e.type === 'node' && tg.amenity === 'shelter' && (!tg.shelter_type || /^(gazebo|picnic_shelter)$/.test(tg.shelter_type))) {
+    const [x, z] = P(e); shelter.set(e.id, [r1(x), r1(z), tg.shelter_type ? 1 : 0]);
   } else if (tg.amenity === 'bicycle_parking') {
     const pts = e.type === 'node' ? [P(e)] : (e.geometry || []).map(P);
     if (pts.length) bike.set(e.type + e.id, [r1(pts.reduce((s, p) => s + p[0], 0) / pts.length), r1(pts.reduce((s, p) => s + p[1], 0) / pts.length)]);
@@ -84,9 +91,9 @@ for (const f of inputs) for (const e of JSON.parse(fs.readFileSync(f, 'utf8')).e
 const srt = L => [...L].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 const out = {
   source: '© OpenStreetMap contributors (Overpass API)', license: 'ODbL 1.0',
-  rule: 'play = leisure=playground way minimum-area rectangle [cx, cz, t, a, b]; bike = amenity=bicycle_parking node or way centroid [x, z]; 0.1 m',
-  play: srt(play.values()), bike: srt(bike.values()),
+  rule: 'play = leisure=playground way minimum-area rectangle [cx, cz, t, a, b]; bike = amenity=bicycle_parking node or way centroid [x, z]; bench = amenity=bench node [x, z]; shelter = amenity=shelter node [x, z, k] (k 1 gazebo|picnic_shelter, 0 untyped); 0.1 m',
+  play: srt(play.values()), bike: srt(bike.values()), bench: srt(bench.values()), shelter: srt(shelter.values()),
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(out) + '\n');
-console.log(`[osm-apt-yards] play ${out.play.length} · bike ${out.bike.length} → ${path.relative(ROOT, OUT)}`);
+console.log(`[osm-apt-yards] play ${out.play.length} · bike ${out.bike.length} · bench ${out.bench.length} · shelter ${out.shelter.length} → ${path.relative(ROOT, OUT)}`);
