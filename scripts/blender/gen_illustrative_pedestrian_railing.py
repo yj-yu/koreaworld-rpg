@@ -4,6 +4,7 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Append `-- --capped-sleeves` to export the standalone detail variant.
 Append `-- --foot-gaskets` to export the pavement-contact variant.
 Append `-- --sloped-post-caps` to export the sloped-cap variant.
+Append `-- --visibility-inserts` to export the higher-contrast insert variant.
 """
 import argparse
 import sys
@@ -22,6 +23,7 @@ FILENAME = "seoul-pedestrian-railing-illustrative.glb"
 CAPPED_FILENAME = "seoul-pedestrian-railing-illustrative-capped-sleeves.glb"
 GASKET_FILENAME = "seoul-pedestrian-railing-illustrative-foot-gaskets.glb"
 SLOPED_CAP_FILENAME = "seoul-pedestrian-railing-illustrative-sloped-post-caps.glb"
+VISIBILITY_FILENAME = "seoul-pedestrian-railing-illustrative-visibility-inserts.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -53,15 +55,19 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
     add_part(mesh, colors, part, color)
 
 
-def add_visibility_tab(mesh, colors, x, side):
+def add_visibility_tab(mesh, colors, x, side, wider_insert=False):
     # The housing seats into either face of the end post. The pale insert
     # overlaps the housing so there is no visible air gap at either join.
     face_y = POST_WIDTH / 2
     height = 0.765
-    add_box(mesh, colors, (0.046, 0.006, 0.070), (x, side * (face_y + 0.002), height),
-            FITTING, 0.0015, axis=1)
-    add_box(mesh, colors, (0.036, 0.0016, 0.060), (x, side * (face_y + 0.0054), height),
-            VISIBILITY_TAB, 0.002, axis=1)
+    housing_size = (0.058, 0.006, 0.086) if wider_insert else (0.046, 0.006, 0.070)
+    insert_size = (0.046, 0.0016, 0.072) if wider_insert else (0.036, 0.0016, 0.060)
+    housing_color = GASKET if wider_insert else FITTING
+    insert_color = (0.89, 0.88, 0.82) if wider_insert else VISIBILITY_TAB
+    add_box(mesh, colors, housing_size, (x, side * (face_y + 0.002), height),
+            housing_color, 0.0015, axis=1)
+    add_box(mesh, colors, insert_size, (x, side * (face_y + 0.0054), height),
+            insert_color, 0.002, axis=1)
 
 
 def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
@@ -148,7 +154,8 @@ def add_sloped_post_cap(mesh, colors, x):
     add_part(mesh, colors, part, FITTING)
 
 
-def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False):
+def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
+         visibility_inserts=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
@@ -174,7 +181,7 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False):
 
     for x in (-POST_SPACING, POST_SPACING):
         for side in (-1, 1):
-            add_visibility_tab(mesh, colors, x, side)
+            add_visibility_tab(mesh, colors, x, side, wider_insert=visibility_inserts)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
@@ -212,6 +219,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False):
         filename = GASKET_FILENAME
     if sloped_post_caps:
         filename = SLOPED_CAP_FILENAME
+    if visibility_inserts:
+        filename = VISIBILITY_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -222,5 +231,6 @@ if __name__ == "__main__":
     variants.add_argument("--capped-sleeves", action="store_true")
     variants.add_argument("--foot-gaskets", action="store_true")
     variants.add_argument("--sloped-post-caps", action="store_true")
+    variants.add_argument("--visibility-inserts", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
