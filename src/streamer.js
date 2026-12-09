@@ -250,8 +250,10 @@ function shopTexture(nightGlow = false) {
   return mkCanvasTex(256, g => {
     if (nightGlow) {
       fillRects(g, [['#000', 0, 0, 256, 256], ['#d8d2c6', 26, 22, 146, 20]]);
-      gradRect(g, 0, 84, 0, 230, [[0, '#ffe8be'], [.5, '#f0be74'], [1, '#8c6538']], [[10, 84, 150, 146], [172, 84, 74, 146]]);
-      fillRects(g, [['rgba(20,16,12,.38)', 10, 154, 150, 10, 10, 198, 150, 32]]);
+      // [BLDG-A61] 밤 상점 유리 발광: 예전 주황 → 갈색 세로 그라데이션 + 굵은 어두운 띠 2줄이 '밤 유리에 노을 하늘·수평선'처럼 보임(night_report 20컷)
+      //   → 위 천장 조명(따뜻한 흰색)에서 아래로 조금만 어두워지고, 진열대 선반 가는 선 3줄·아래 계산대 띠(옅게)·세로 진열대 기둥. 색(전구색/백색)은 셰이더가 가게마다
+      gradRect(g, 0, 84, 0, 230, [[0, '#fff6e4'], [.5, '#f4e2c2'], [1, '#cfb48e']], [[10, 84, 150, 146], [172, 84, 74, 146]]);
+      fillRects(g, [['rgba(40,32,24,.24)', 10, 132, 150, 3, 10, 160, 150, 3, 10, 188, 150, 3, 172, 146, 74, 3, 172, 178, 74, 3], ['rgba(40,32,24,.3)', 10, 206, 150, 24, 172, 206, 74, 24], ['rgba(40,32,24,.18)', 58, 120, 4, 86, 112, 120, 4, 86, 208, 120, 4, 86]]);
     } else {
       fillRects(g, [
         ['#2b3036', 0, 0, 256, 256], ['#e8e6e2', 0, 4, 256, 60], ['#262b30', 0, 0, 256, 5, 0, 62, 256, 8],
@@ -414,7 +416,7 @@ const patchFrag = (s, pairs) => {
 //   t45Cell·tagged 판정에만 vT45를 다시 더함(셰이더 안 v 사용은 전부 배율 1 fract·fwidth·t45Cell — 같은 값, 정밀도만 좋아짐). 세 재질(유리·벽·상가 띠) 모두 emissiveMap이 있어 그 uv는 늘 뺌, roughnessMap은 PBR 받은 뒤에만
 const t45Uv = sh => {
   sh.vertexShader = patchFrag(sh.vertexShader, [['common', 'varying float vT45;'], ['uv_vertex', '#ifdef USE_MAP\nvT45=floor(uv.y/512.)*512.;vMapUv.y-=vT45;vEmissiveMapUv.y-=vT45;\n#ifdef USE_ROUGHNESSMAP\nvRoughnessMapUv.y-=vT45;\n#endif\n#endif']]);
-  sh.fragmentShader = patchFrag(sh.fragmentShader, [['common', 'varying float vT45;']]).replaceAll('t45Cell(vMapUv)', 't45Cell(vMapUv+vec2(0.,vT45))').replace('vMapUv.y>=512.', 'vT45>=512.');
+  sh.fragmentShader = patchFrag(sh.fragmentShader, [['common', 'varying float vT45;']]).replaceAll('t45Cell(vMapUv)', 't45Cell(vMapUv+vec2(0.,vT45))').replace('vMapUv.y>=512.', 'vT45>=256.'); // [BLDG-A60] 블록 ≥ 1 판정은 256 기준: varying 보간이 512를 511.999로 내면 ≥ 512는 seed 0·비사무 건물 유리를 '태그 없음'(늘 켜짐)으로 오판
 };
 const wvVert = (s, p, h = 'project_vertex') => patchFrag(s, [['common', `varying vec3 v${p}W,v${p}N;`], [h, `v${p}W=(modelMatrix*vec4(transformed,1.)).xyz;v${p}N=normalize(mat3(modelMatrix)*objectNormal);`]]);
 const GLSL_H2 = 'float trH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}';
@@ -475,6 +477,8 @@ export function installTerrainDetail(mat) {
   mat.customProgramCacheKey = () => 'seoul-natural-terrain-v2';
 }
 
+// [BLDG-A59] 켜진 창 발광(data/streamer-shaders.json wall emissivemap_fragment) 실내감: survey2 야간 '창 불빛이 단색 주황 판'(10컷) → 창 칸 안 좌표 wFu·창별 해시 w1·w2로만
+//   천장 조명 그라데이션(.72 + .5·높이, 평균 ≈ 1) · 아래 약 25% 가구·창턱 그늘(0.72배) · 창 반쯤 블라인드(해시 깊이 0~55%만 위에서, 0.4~0.6배). `estimated` 연출
 function installWallDetail(mat, u) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u, _pxShared);
@@ -1255,7 +1259,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (decoded._numKey !== undefined) terrainDataByNum.set(decoded._numKey, decoded);
       return decoded;
     }
-    decoded = decodeTerrainTile(buf);
+    decoded = decodeTerrainTile(buf, 1);
     const numKey = terrainNumberKey(decoded.tx, decoded.tz);
     decoded._numKey = numKey;
     terrainDataCache.set(key, decoded);

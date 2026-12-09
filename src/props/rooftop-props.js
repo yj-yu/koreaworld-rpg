@@ -475,7 +475,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
       // [BLDG-A56] gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동·로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판·시계탑·소화전·봉투가
       //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착·GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
-      for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => (nf--, dtSum = 9, lastC = -1))); }
+      for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => --nf || (dtSum = 9, lastC = -1))); }
+      // [BLDG-A5cs] 받는 중 타일이 0이 될 때 한 번만 rebuild — 타일 경계에서 2~3개가 거의 함께 오면 rebuild가 연달아 2~3번 돌던 것(A5cq nit 3)
       if (!ready) return;
       const low = isLowSpec?.();
       if (!low) {

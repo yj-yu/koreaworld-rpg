@@ -1063,6 +1063,8 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
     streamer.update(st.pos, null, true, camera);
     streamer.flushCommits(0);
     for (let i = 30; i--; await 0) for (const p of streetProps) p.update(.05, st.pos); // [BLDG-A58] 대기 반복마다 소품 층 계산 3ms × 30조각(공용 예산 F.end는 마이크로태스크마다 풀림) — 헤드리스 swiftshader처럼 fps가 낮아도 촬영 전에 끝나게
+    // [BLDG-A5cs] rooftop도 대기 루프가 직접 돌림(rAF가 멈춘 숨긴 탭에서 타일 도착 뒤 rebuild가 안 돌아 busy가 안 풀리고 8초 상한까지 가던 것 — A5cq nit 4)
+    rooftopsReal?.update(.05, st.pos, env.tod);
     const s = streamer.stats(), z = s.zeroHitch;
     settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) + streetProps.some(p => p.busy) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
     if (settled < 2) await new Promise(r => setTimeout(r, 50));
