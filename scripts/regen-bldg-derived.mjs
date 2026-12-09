@@ -9,6 +9,7 @@
  *   1 build-playgrounds    chunks + terrain (cover 4) + OSM school fields → manifest.playgrounds(+Meta)
  *   2 bake-school-yard     playgrounds + terrain                        → bake slot 31 (school-yard plates)
  *   3 trim-school-cover    bake slot 31                                 → terrain tile cover (trim dirt cover around plates)
+ *   3b paint-gyeongui-green data/osm-gyeongui-green.json (OSM)       → terrain tile cover (경의선숲길 park outline cover 0 → 2, [SV-MAPO])
  *   4 bake-school-clock    playgrounds + terrain                        → slot 32
  *   5 bake-alley-hydrants  chunks + terrain                             → slot 11
  *   6 bake-alley-bags      slot 11 (≥ 3 m away) + runtime alley pots (chunk worker) → slots 33–36
@@ -32,7 +33,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const ORDER = ['build-playgrounds', 'bake-school-yard', 'trim-school-cover', 'bake-school-clock', 'bake-alley-hydrants', 'bake-alley-bags', 'bake-bike-parks', 'bake-apt-yards', 'gen-worker-tables'];
+const ORDER = ['build-playgrounds', 'bake-school-yard', 'trim-school-cover', 'paint-gyeongui-green', 'bake-school-clock', 'bake-alley-hydrants', 'bake-alley-bags', 'bake-bike-parks', 'bake-apt-yards', 'gen-worker-tables'];
 const EXCLUDED = new Set(['bake-props', 'bake-fleet-models']); // shared helper, a different format (fleet models)
 const CHECK = process.argv.includes('--check'), JOBS = Math.max(1, +(process.env.JOBS || Math.min(6, os.cpus().length)));
 
