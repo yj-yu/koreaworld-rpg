@@ -12,7 +12,7 @@ from mathutils import Matrix, Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "park-bench-illustrative-slats.glb"
 WOOD = (
@@ -24,6 +24,7 @@ WOOD = (
 COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
 FASTENER = (0.29, 0.29, 0.28)
+ANCHOR_HEAD = (0.43, 0.44, 0.43)
 
 
 def add_rail(mesh, colors, start, end, width):
@@ -61,6 +62,11 @@ def main():
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
             add_part(mesh, colors, make_box(0.085, 0.090, 0.012, (x, y, 0.006)), FOOT_PLATE)
+            # Seat the two hex heads into the plate, clear of the leg tube.
+            for offset in (-0.032, 0.032):
+                head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),
+                                cap_bot=False)
+                add_part(mesh, colors, head, ANCHOR_HEAD)
         add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
         add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
         add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
