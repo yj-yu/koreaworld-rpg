@@ -2925,7 +2925,7 @@
       "id": 16,
       "name": "복합형 공동주택 15층형",
       "kind": 1,
-      "count": 9048,
+      "count": 9047,
       "percentOfAll": 1.37,
       "stats": {
         "w": {
@@ -3209,7 +3209,7 @@
       "id": 18,
       "name": "직사각형 공공·교통 3층형",
       "kind": 7,
-      "count": 5510,
+      "count": 5509,
       "percentOfAll": 0.84,
       "stats": {
         "w": {

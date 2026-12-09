@@ -708,7 +708,7 @@ export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
   DREAM_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
-  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC,
+  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC, DMC_MBC_SPEC, TOWER_PALACE_SPEC,
 } = LM.specs;
 
 export function peaceGateBlockPts(s, inset = 0) {
@@ -815,6 +815,8 @@ const BUILDERS = {
   'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
   'kspo-dome': () => import('./heroes/kspo-dome.js').then(m => m.buildKspoDome),
   'nodeul-island': () => import('./heroes/nodeul-island.js').then(m => m.buildNodeulIsland),
+  'dmc-mbc': () => import('./heroes/dmc-mbc.js').then(m => m.buildDmcMbc),
+  'tower-palace': () => import('./heroes/tower-palace.js').then(m => m.buildTowerPalace),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1044,6 +1046,17 @@ function buildLandmarkFootprints(lm, gy) {
       rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
       rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
     ];
+  }
+  if (id === 'dmc-mbc') {
+    const o = DMC_MBC_SPEC;
+    return [
+      ...o.towers.map(([cx, cz, w, d, , h2]) => rotPolyFootprint(x, z, cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, o.ry, gy + h2)),
+      rotPolyFootprint(x, z, -18.5, 16.5, -10, 14, o.ry, gy + 25),
+    ];
+  }
+  if (id === 'tower-palace') {
+    const o = TOWER_PALACE_SPEC;
+    return [0, 1, 2].map(k => rotPolyFootprint(x, z, 0, 38, -8.8, 8.8, -(o.a0 + (k * Math.PI * 2) / 3), gy + h));
   }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
