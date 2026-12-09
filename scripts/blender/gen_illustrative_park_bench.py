@@ -90,9 +90,15 @@ def main():
     seat_center_z = 0.446
     seat_thickness = 0.033
     seat_surface_z = seat_center_z + seat_thickness / 2
-    for y, head_y, color in zip((-0.183, -0.061, 0.061, 0.183),
-                                (-0.206, -0.061, 0.061, 0.183), WOOD):
-        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color)
+    seat_boards = (
+        (-0.183, -0.206, 0.010),  # Ease the board that meets the sitter's legs.
+        (-0.061, -0.061, 0.004),
+        (0.061, 0.061, 0.004),
+        (0.183, 0.183, 0.004),
+    )
+    for (y, head_y, chamfer), color in zip(seat_boards, WOOD):
+        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color,
+                 chamfer=chamfer)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
