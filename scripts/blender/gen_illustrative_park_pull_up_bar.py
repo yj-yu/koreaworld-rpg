@@ -65,8 +65,17 @@ def main():
         # Sink the grip and its sleeves into the posts at both ends.
         grip = make_strut((left, 0, height), (right, 0, height), 0.017, segs=12)
         add_part(mesh, colors, grip, GRIP, smooth=True)
-        for start, end in ((left + 0.035, left + 0.072), (right - 0.072, right - 0.035)):
+        for post_x, direction in ((left, 1), (right, -1)):
+            shoulder_x = post_x + direction * 0.072
+            start, end = sorted((post_x + direction * 0.035, shoulder_x))
             sleeve = make_strut((start, 0, height), (end, 0, height), 0.025, segs=12, cap=True)
+            # Ease the exposed shoulder while retaining a narrow, square
+            # annular face where the sleeve meets the grip.
+            shoulder = [
+                edge for edge in sleeve.edges
+                if all(math.isclose(v.co.x, shoulder_x, abs_tol=1e-6) for v in edge.verts)
+            ]
+            bmesh.ops.bevel(sleeve, geom=shoulder, offset=0.004, segments=1, affect='EDGES')
             add_part(mesh, colors, sleeve, COLLAR)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.46, metallic=0.24,
