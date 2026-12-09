@@ -127,6 +127,43 @@ def add_seat_fastener(mesh, colors, x, y, surface_z):
         colors[mesh.verts[index]] = SOCKET_FLOOR
 
 
+def add_domed_cap_nut(mesh, colors, center, orientation):
+    """Model an illustrative acorn nut with a hex wrenching base."""
+    directions = [
+        Vector((math.cos(math.tau * side / 12), math.sin(math.tau * side / 12), 0))
+        for side in range(12)
+    ]
+    dome_radius = 0.0085
+
+    def vertex(position):
+        result = mesh.verts.new(center + orientation @ position)
+        colors[result] = ANCHOR_HEAD
+        return result
+
+    def ring(radius, height, hexagonal=False):
+        return [
+            vertex(direction * (radius * math.cos(math.pi / 6) if hexagonal and side % 2
+                                else radius) + Vector((0, 0, height)))
+            for side, direction in enumerate(directions)
+        ]
+
+    # The open base is buried in the washer. Midpoints keep the hex flats
+    # straight while matching the vertex count of the circular crown.
+    rings = [ring(0.013, -0.004, True), ring(0.013, 0.0005, True)]
+    rings.extend(
+        ring(dome_radius * math.cos(angle), 0.002 + dome_radius * math.sin(angle))
+        for angle in (0, math.pi / 6, math.pi / 3)
+    )
+    for index, (lower, upper) in enumerate(zip(rings, rings[1:])):
+        for side in range(12):
+            following = (side + 1) % 12
+            face = mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
+            face.smooth = index >= 2
+    tip = vertex(Vector((0, 0, 0.002 + dome_radius)))
+    for side in range(12):
+        mesh.faces.new((rings[-1][side], rings[-1][(side + 1) % 12], tip)).smooth = True
+
+
 def add_back_fastener(mesh, colors, slat_center, rotation, x, *, seat_washer):
     head = bmesh.new()
     bmesh.ops.create_cone(head, cap_ends=True, segments=8,
@@ -152,9 +189,12 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, seat_washer):
         add_part(mesh, colors, washer, WASHER)
         rear_offset = 0.055
     rear_center = Vector(slat_center) + rotation @ Vector((x, rear_offset, 0))
-    nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
-                   rot=rear_orientation, cap_bot=False)
-    add_part(mesh, colors, nut, ANCHOR_HEAD)
+    if seat_washer:
+        add_domed_cap_nut(mesh, colors, rear_center, rear_orientation)
+    else:
+        nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
+                       rot=rear_orientation, cap_bot=False)
+        add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
 def export_bench(mesh, colors, filename):
