@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { encodeChunk } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 // ── 가짜 청크(0,0): 큰길 c2 · 길 c4 · 골목 c5 · 세로 골목 c6, 그 옆에 아파트·빌라·상가·학교·교회·공공 건물 ──
 const rect = (x, z, w, d) => [x, z, x + w, z, x + w, z + d, x, z + d];

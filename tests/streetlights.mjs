@@ -18,6 +18,7 @@ const roads = [
   { c: 4, w: 8, pts: [[-300, -120], [300, -120]] },
   { c: 1, w: 26, bridge: true, pts: [[-300, -220], [300, -220]] },
 ];
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 const slope = (x, z) => 20 + 0.03 * x - 0.02 * z;
 const lamps = placeStreetlights({
   roads, cx: 0, cz: 0, R: 420, maxCount: 600,

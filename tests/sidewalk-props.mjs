@@ -8,6 +8,7 @@ import { segD } from '../src/props/streetlight-placement.js';
 import { placeSidewalkProps, SIDEWALK_LIFT, PANEL_LEN, GRATE_HALF, CANOPY_R } from '../src/props/sidewalk-props-placement.js';
 import { createSidewalkProps } from '../src/props/sidewalk-props.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 // 각 소품의 지면 발자국 샘플(차도 침범 판정용) + 가로수 수관 투영
 const footprint = (kind, p) => {

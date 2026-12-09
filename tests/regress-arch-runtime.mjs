@@ -6,6 +6,7 @@ import { BFLAG_GLASS, encodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { Group, MeshStandardMaterial, PerspectiveCamera } from '../src/three-ns.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 const rect = (x, z) => [x, z, x + 10, z, x + 10, z + 8, x, z + 8];
 const buildings = [
