@@ -24,8 +24,6 @@ BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 UPPER_BAND_SHOULDER = 0.724
-SCUFF_HEIGHT = 0.155
-SCUFF_LIGHTENING = {0: 0.068, 1: 0.040, 2: 0.012, SIDES - 1: 0.022}
 
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
@@ -43,10 +41,7 @@ PROFILE = (
     (0.037, 0.071, COLLAR),
     (0.043, 0.071, COLLAR),
     (0.047, 0.083, SLEEVE),
-    # Coplanar sleeve rings keep one low contact scuff localized in height.
-    (0.120, 0.083, SLEEVE),
-    (SCUFF_HEIGHT, 0.083, SLEEVE),
-    (0.208, 0.083, SLEEVE),
+    # Keep the molded sleeve uniform between the socket and the upper seam.
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
     (0.565, 0.083, SLEEVE),
@@ -79,9 +74,8 @@ def main():
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
-        for i, vertex in enumerate(ring):
-            lighten = SCUFF_LIGHTENING.get(i, 0.0) if height == SCUFF_HEIGHT else 0.0
-            sleeve_colors[vertex] = (*(channel + lighten for channel in color), 1.0)
+        for vertex in ring:
+            sleeve_colors[vertex] = (*color, 1.0)
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
@@ -102,8 +96,6 @@ def main():
     # Keep the groove and collar shoulders crisp without faceting the sleeve.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
     for (height, _, _), ring in zip(PROFILE, rings):
-        if 0.047 < height < 0.565:
-            continue  # Continuous sleeve normals across the color-only rings.
         if not 0.0 <= height <= UPPER_BAND_SHOULDER:
             continue
         for i in range(SIDES):
