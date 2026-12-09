@@ -26,7 +26,7 @@ const inHanWater = (x, z) => hitHan(x, z, 1, 80);
 function splitPolylineOutsideHanWater(pts, step = 8) {
   const runs = []; let run = [];
   const push = (x, z) => { if (inHanWater(x, z)) { if (run.length > 1) runs.push(run); run = []; } else run.push([x, z]); };
-  push(pts[0][0], pts[0][1]);
+  push(...pts[0]);
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], m = max(1, ceil(hypot(bx - ax, bz - az) / step));
     for (let k = 1; k <= m; k++) push(ax + (bx - ax) * k / m, az + (bz - az) * k / m);
@@ -251,7 +251,7 @@ function extrude(B, P, ys, prof, col, det = -1) {
 }
 
 function rbtIsland(B, cx, cz, r0, roadY) {
-  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [], pt = (i, r, a = i * 6.283185 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r]; // [BLDG-A36] 링 점 공용(같은 각도식, X24 7위)
+  const N = 32, r1 = max(0.8, r0 - 0.55), ring = [], pt = (i, r, a = i * PI * 2 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r]; // [BLDG-A36] 링 점 공용(같은 각도식, X24 7위)
   for (let i = 0; i <= N; i++) ring.push(pt(i, r0));
   extrude(B, ring, roadY, [[0, 0], [0.05, 0.23], [0.55, 0.25]], CURB);
   const ctr = B.v(cx, heightAt(cx, cz) + roadY + min(0.85, 0.38 + r1 * 0.04), cz, 0, 1, 0, ...TURF, 0.06, 0.06, -1);
@@ -979,20 +979,20 @@ function buildChunkMesh(buf, lod, skip) {
 }
 
 self.onmessage = ({ data: m }) => {
-  if (m.type == 'init') {
-    G = m.grid;
-    OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
+  const { type: tp, id, key, demBuf } = m;
+  if (tp == 'init') {
+    G = m.grid; OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
     BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
     if (m.tables) [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL] = m.tables; // [JS-DIET-5] worker-tables.js
-    return self.postMessage({ type: 'ready' });
+    return postMessage({ type: 'ready' });
   }
-  const isT = m.type == 'buildTerrain';
-  if (!isT && m.type != 'build') return;
+  const isT = tp == 'buildTerrain';
+  if (!isT && tp != 'build') return;
   try {
-    activeTiles = isT ? [] : [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
-    const { result, transfers } = isT ? buildTerrainTileMesh(m.demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
-    self.postMessage({ type: isT ? 'builtTerrain' : 'built', id: m.id, key: m.key, ...result }, transfers);
+    activeTiles = isT ? [] : [demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
+    const { result, transfers } = isT ? buildTerrainTileMesh(demBuf) : buildChunkMesh(m.buffer, m.lod, m.arch);
+    postMessage({ type: isT ? 'builtTerrain' : 'built', id, key, ...result }, transfers);
   } catch (err) {
-    self.postMessage({ type: 'error', id: m.id, key: m.key, message: err.message });
+    postMessage({ type: 'error', id, key, message: err.message });
   } finally { activeTiles = []; }
 };
