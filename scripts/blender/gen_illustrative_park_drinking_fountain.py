@@ -1,12 +1,15 @@
 """Generate an unplaced, illustrative drinking fountain for a Seoul park.
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_drinking_fountain.py
+Append `-- --recessed-nozzle` to export the unplaced variant instead.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,6 +24,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-drinking-fountain-illustrative.glb"
+VARIANT_FILENAME = "park-drinking-fountain-illustrative-recessed-nozzle.glb"
 COATED_STEEL = (0.23, 0.34, 0.35)
 BASE = (0.29, 0.35, 0.35)
 STAINLESS = (0.65, 0.69, 0.71)
@@ -77,7 +81,44 @@ def add_push_button(mesh, colors):
         add_part(mesh, colors, part, color)
 
 
-def main():
+def add_nozzle(mesh, colors):
+    # Keep the original seat and tip. Turn the front face into a beveled
+    # opening with a blind recess so no underlying spout faces show through.
+    seat = Vector((0, 0.065, 0.997))
+    tip = Vector((0, 0.052, 1.004))
+    axis = (tip - seat).normalized()
+    rotation = Vector((0, 0, 1)).rotation_difference(axis)
+    sides = 12
+    nozzle = bmesh.new()
+    rings = []
+    for center, radius in (
+        (seat, 0.009),
+        (tip, 0.009),
+        (tip, 0.0055),
+        (tip - axis * 0.0015, 0.004),
+        (tip - axis * 0.006, 0.004),
+    ):
+        ring = []
+        for index in range(sides):
+            angle = math.tau * index / sides
+            radial = Vector((radius * math.cos(angle), radius * math.sin(angle), 0))
+            ring.append(nozzle.verts.new(center + rotation @ radial))
+        rings.append(ring)
+
+    nozzle.faces.new(rings[0][::-1])
+    for back, front in zip(rings, rings[1:]):
+        for index in range(sides):
+            following = (index + 1) % sides
+            nozzle.faces.new((back[index], back[following], front[following], front[index]))
+    nozzle.faces.new(rings[-1])
+    throat_start = len(mesh.verts) + 3 * sides
+    add_part(mesh, colors, nozzle, STAINLESS)
+    mesh.verts.ensure_lookup_table()
+    for index in range(throat_start, len(mesh.verts)):
+        colors[mesh.verts[index]] = (0.14, 0.16, 0.17)
+
+
+def main(recessed_nozzle=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -97,12 +138,19 @@ def main():
                                       0.014, segs=12, cap=True), STAINLESS)
     add_part(mesh, colors, make_strut((0, 0.112, 0.975), (0, 0.062, 0.998),
                                       0.015, segs=12, cap=True), STAINLESS)
-    add_part(mesh, colors, make_strut((0, 0.065, 0.997), (0, 0.052, 1.004),
-                                      0.009, segs=12, cap=True), BASE)
+    if recessed_nozzle:
+        add_nozzle(mesh, colors)
+    else:
+        add_part(mesh, colors, make_strut((0, 0.065, 0.997), (0, 0.052, 1.004),
+                                          0.009, segs=12, cap=True), BASE)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.43, metallic=0.28,
+    filename = VARIANT_FILENAME if recessed_nozzle else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.43, metallic=0.28,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--recessed-nozzle", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(recessed_nozzle=args.recessed_nozzle)

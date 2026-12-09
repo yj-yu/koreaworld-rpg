@@ -403,9 +403,13 @@ def build_park_pavilion(exposed_rafters=False):
     if exposed_rafters:
         add_pavilion_rafter_tails(bm, cmap, soffit)
 
-    # Thinned warm weathered-stone lime eave edge collar fascia (0.065m, 12 segments)
+    # The preview rounds the lower edge into the soffit while keeping both
+    # boundary rings aligned with the existing roof and soffit shells.
     fascia_bm = bmesh.new()
-    top_r, bot_r = [], []
+    profile = [(1.0, 0.0), (fascia_inset, fascia_depth)]
+    if exposed_rafters:
+        profile[1:1] = [(1.0, 0.040), (0.997, 0.053), (0.992, 0.061)]
+    rings = [[] for _ in profile]
     for k in range(6):
         a0 = math.radians(k * 60.0)
         a1 = math.radians(((k + 1) % 6) * 60.0)
@@ -413,16 +417,16 @@ def build_park_pavilion(exposed_rafters=False):
         c1x, c1y = math.cos(a1) * eave_radius, math.sin(a1) * eave_radius
         for px, py, pz in ((c0x, c0y, eave_height + eave_lift),
                           ((c0x + c1x) * 0.5, (c0y + c1y) * 0.5, eave_height)):
-            top_r.append(fascia_bm.verts.new((px, py, pz)))
-            bot_r.append(fascia_bm.verts.new((px * fascia_inset, py * fascia_inset, pz - fascia_depth)))
-    for i in range(12):
-        ni = (i + 1) % 12
-        f = fascia_bm.faces.new((bot_r[i], bot_r[ni], top_r[ni], top_r[i]))
-        f.normal_update()
-        mx = (top_r[i].co.x + top_r[ni].co.x) * 0.5
-        my = (top_r[i].co.y + top_r[ni].co.y) * 0.5
-        if f.normal.x * mx + f.normal.y * my < 0:
-            f.normal_flip()
+            for ring, (inset, drop) in zip(rings, profile):
+                ring.append(fascia_bm.verts.new((px * inset, py * inset, pz - drop)))
+    for upper, lower in zip(rings, rings[1:]):
+        for i in range(12):
+            ni = (i + 1) % 12
+            f = fascia_bm.faces.new((lower[i], lower[ni], upper[ni], upper[i]))
+            f.normal_update()
+            midpoint = (upper[i].co + upper[ni].co) * 0.5
+            if f.normal.xy.dot(midpoint.xy) < 0:
+                f.normal_flip()
     add_part(bm, cmap, fascia_bm, LIME_TRIM)
 
     # 6 Prominent Curved Corner Hip Ridge Beams (추녀마루) + 2 symmetrical sukiwa tile ribs per slope (smooth-shared verts!)
