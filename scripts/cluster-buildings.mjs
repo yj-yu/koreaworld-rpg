@@ -1022,7 +1022,7 @@ MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3
 
 - 도로 규칙: 원본 건물이 이미 서 있는 포장 위는 인스턴스가 덮어도 새 침범이 아니다. 인스턴스 사각형이 덮는 포장 면적에서 원본 외곽선 안쪽 부분을 뺀 값이 ${ROAD_INTRUSION_TOLERANCE_M2}㎡ 이하이면 통과한다(\`scripts/lib/arch-instance-safety.mjs\`). 이웃 건물,랜드마크 규칙은 그대로다.
 - ID 고정: 군집 수 선택이 청크 변경에 20↔21개로 흔들려 전체 재생성 때 ID 1~20(손으로 만든 GLB,변형,팔레트)이 재배열됐다. 기존 카탈로그의 표준화와 각 ID 중심(\`center\`, 첫 고정은 직전 arch-map,arch-inst 배정의 평균, 인스턴스가 없던 34는 통계 중앙값)을 고정해 ID 1~38의 의미를 유지한다(\`centers: ${catalog.centers}\`). \`--refit\`은 처음부터 다시 군집화한다.
-- ARCH-QA4 상업·업무·상가·간판 보호로 ${catalog.storefrontProtection.removed}동(${catalog.storefrontProtection.percentagePoints.toFixed(2)}%p)을 원본 메시로 돌렸다. 앞 절의 적합성 수치는 보호 적용 전 후보를 포함한다.
+- ARCH-QA4 상업, 업무, 상가, 간판 보호로 ${catalog.storefrontProtection.removed}동(${catalog.storefrontProtection.percentagePoints.toFixed(2)}%p)을 원본 메시로 돌렸다. 앞 절의 적합성 수치는 보호 적용 전 후보를 포함한다.
 - 결과: 1차 대체 통과 ${instanceCount}동, 잔여 유형 ${activated}동, 고층 ${tallActivated}동, 복합형 ${compoundActivated}동 → 합계 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%). 새 모델 없이 목표(66%)를 넘었다. 남은 상위 군은 저층 주거 6–12m 오목(도로 접촉,비접촉, ㄱ,ㄷ자 외 평면 또는 경사,보호)이다.
 `;
 if (!check) {
