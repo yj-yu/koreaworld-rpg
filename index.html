@@ -46,18 +46,18 @@
     #start:hover { background: #2563eb; }
     #toast { position: fixed; top: 20%; left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 15px; font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 14; }
     #credit { position: fixed; right: 14px; bottom: 240px; font-size: 10px; line-height: 1.3; color: rgba(255,255,255,.65); text-align: right; text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 5; }
-    #topbar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; z-index: 6; white-space: nowrap; }
-    #topbar button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; color: #f1f5f9; background: rgba(14,18,28,.74); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 4px 14px rgba(0,0,0,.28); transition: background .15s, border-color .15s, box-shadow .15s; white-space: nowrap; }
+    #topbar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; z-index: 6; white-space: nowrap; }
+    #topbar button { all: unset; cursor: pointer; padding: 5px 8.5px; border-radius: 99px; font-size: 11.5px; font-weight: 700; color: #f1f5f9; background: rgba(14,18,28,.74); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 4px 14px rgba(0,0,0,.28); transition: background .15s, border-color .15s, box-shadow .15s; white-space: nowrap; }
     #topbar button:hover { background: rgba(59,130,246,.78); border-color: rgba(147,197,253,.65); box-shadow: 0 0 14px rgba(59,130,246,.38); }
     #search-btn { background: rgba(37,99,235,.55) !important; border-color: rgba(125,211,252,.55) !important; }
     #search-btn:hover { background: rgba(37,99,235,.88) !important; }
-    @media (max-width: 1120px), (max-height: 640px) {
+    @media (max-width: 1220px), (max-height: 640px) {
       #hud { width: 174px; max-width: 174px; padding: 6px 8px; font-size: 11px; }
       #hud .t { font-size: 12.5px; }
       #hud .where { font-size: 13.5px; }
       #perf { top: 96px; max-width: 174px; font-size: 10px; }
-      #topbar { gap: 2.5px; left: calc(50% - 4px); }
-      #topbar button { padding: 3px 5px; font-size: 9.5px; }
+      #topbar { gap: 2px; left: calc(50% - 6px); }
+      #topbar button { padding: 3px 4.5px; font-size: 9px; }
       #mini { width: 164px; height: 164px; right: 10px; bottom: 10px; }
       #credit { right: 10px; bottom: 180px; font-size: 9px; line-height: 1.25; max-width: 295px; }
       #jump { max-height: calc(100vh - 285px); font-size: 10px; padding: 4px 5px; gap: 1.5px; }
@@ -90,6 +90,7 @@
     <button id="npc-btn">👥 AI 시민</button>
     <button id="net-btn">🌐 온라인 연결</button>
     <button id="hub-btn">🧭 허브</button>
+    <button id="oss-btn" title="내 동네 건물색·3D 간판·명소·캠퍼스 오픈소스 참여 (O)">🤝 참여 (O)</button>
   </div>
   <div id="hud" class="glass">
     <div class="t">서울 오픈월드 RPG</div>
@@ -100,11 +101,11 @@
   <div id="perf" class="glass"></div>
   <div id="speed"><span id="spd">0</span><small>km/h</small></div>
   <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
-  <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles · 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL)</div>
+  <div id="credit">지도 © OpenStreetMap 기여자 (ODbL) · 고도 AWS Terrain Tiles · 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL) · 오픈소스 MIT</div>
   <div id="keys" class="glass">
     <div><b>클릭</b>둘러보기 · <b>Esc</b>풀기 · <b>WASD</b>이동 <b>Shift</b>달리기·니트로 <b>Space</b>점프·드리프트 · <b>/</b>검색·지도URL</div>
     <div><b>F</b>타기·내리기 <b>B</b>버스 <b>V</b>차고·항공 <b>Y</b>레이싱 <b>L</b>경광등 <b>P</b>낙하산 <b>G</b>비행 <b>M</b>지도 <b>K</b>복장</div>
-    <div><b>J</b>퀘스트·도감 <b>T</b>시간대·야경 <b>X</b>투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
+    <div><b>J</b>퀘스트·도감 <b>O</b>오픈소스참여 <b>T</b>시간대·야경 <b>X</b>투명화 <b>Q</b>화질 <b>F3</b>성능 <b>H</b>도움말</div>
   </div>
   <div id="jump" class="glass"></div>
   <div id="cross"></div>
@@ -131,6 +132,92 @@
     <div class="sw-list" id="sw-list"></div>
     <div class="sw-foot"><div class="sw-cur" id="sw-cur"></div><div class="sw-links"><a id="sw-nv" class="sw-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도에서 보기</a><a id="sw-kk" class="sw-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵에서 보기</a></div></div>
   </div></div>
+  <div id="oss-modal">
+    <div class="oc">
+      <div class="oh">
+        <h2>🤝 서울·전국 3D 월드 오픈소스 참여 <span class="obadge" id="oss-stat">명소 · 건물색 · 구역</span></h2>
+        <div style="display:flex;gap:6px">
+          <a class="obtn" href="https://github.com/yj-yu/seoulworld-rpg" target="_blank" rel="noopener noreferrer">⭐ GitHub 저장소 ↗</a>
+          <button type="button" class="obtn" id="oss-x">닫기 (Esc)</button>
+        </div>
+      </div>
+      <div class="otabs">
+        <button type="button" id="oss-t0" class="on">📍 지금 위치 제보 · 기여 JSON 만들기</button>
+        <button type="button" id="oss-t1">🌟 커뮤니티 기여 명소 · 4대 참여 트랙</button>
+      </div>
+      <div class="obody" id="oss-p0">
+        <div class="ogrid">
+          <label>기여 트랙
+            <select id="oss-type">
+              <option value="place">🏠 동네 명소 + 3D 간판 + 건물색 (place)</option>
+              <option value="building">🎨 건물 실제 외벽색 · 마감재 (building)</option>
+              <option value="zone">🏛️ 대학 캠퍼스 · 3D GLB 특화구역 (zone)</option>
+            </select>
+          </label>
+          <label>고유 ID (영문 소문자·하이픈)
+            <input type="text" id="oss-id" value="my-neighborhood-spot" placeholder="예: daejeon-sungsimdang" />
+          </label>
+          <label>장소 / 건물 이름
+            <input type="text" id="oss-name" placeholder="예: 대전 성심당 본점" />
+          </label>
+          <label>3D 한글 간판 문구 (2~16자)
+            <input type="text" id="oss-sign" placeholder="예: 성심당 본점" />
+          </label>
+          <label>위치 좌표 또는 네이버·카카오·구글 지도 URL
+            <div class="ocol">
+              <input type="text" id="oss-ll" style="flex:1" placeholder="위도, 경도 또는 지도 링크 붙여넣기" />
+              <button type="button" class="obtn" id="oss-here">📍 내 위치</button>
+            </div>
+          </label>
+          <label>행정구역 (시·도 / 시·군·구)
+            <input type="text" id="oss-reg" placeholder="예: 대전 중구 은행동" />
+          </label>
+          <label>외벽 실제 색상 & 마감 스타일
+            <div class="ocol">
+              <input type="color" id="oss-wall" value="#f2c22e" />
+              <select id="oss-style" style="flex:1">
+                <option value="panel">컬러 알루미늄/복합패널 (panel)</option>
+                <option value="brick">적벽돌/테라코타 조적 (brick)</option>
+                <option value="stone">화강석/석재 마감 (stone)</option>
+                <option value="glass">유리 커튼월 (glass)</option>
+              </select>
+            </div>
+          </label>
+          <label>건축 디테일 부착
+            <div class="odets">
+              <span><input type="checkbox" class="oss-dt" value="crown" checked />옥상 크라운</span>
+              <span><input type="checkbox" class="oss-dt" value="band" checked />수평 띠</span>
+              <span><input type="checkbox" class="oss-dt" value="fins" />수직 루버</span>
+              <span><input type="checkbox" class="oss-dt" value="sign" checked />옥상 간판틀</span>
+            </div>
+          </label>
+          <label>한줄 소개
+            <input type="text" id="oss-desc" placeholder="동네 특징이나 건물 설명 (120자 이내)" />
+          </label>
+          <label>기여자 GitHub ID
+            <input type="text" id="oss-by" placeholder="예: my-github-id" />
+          </label>
+        </div>
+        <div style="font-size:11.5px;color:#94a3b8">생성 파일 경로: <code id="oss-path" style="color:#93c5fd">contributions/places/my-neighborhood-spot.json</code></div>
+        <pre id="oss-pre"></pre>
+        <div class="oacts">
+          <button type="button" class="obtn" id="oss-prev">✨ 내 화면에 즉시 미리보기</button>
+          <button type="button" class="obtn pri" id="oss-copy">📋 PR용 JSON 복사</button>
+          <button type="button" class="obtn gh" id="oss-gh">🚀 코드 없이 GitHub 이슈로 30초 제보 ↗</button>
+        </div>
+      </div>
+      <div class="obody" id="oss-p1" style="display:none">
+        <div class="otracks">
+          <div><b>① 코드 없이 30초 제보</b><br />원하는 위치에서 건물 실제 색상·간판·명소를 적고 <b>GitHub 이슈 제보</b>를 누르면 좌표와 JSON이 자동 입력됩니다.</div>
+          <div><b>② PR 한 파일로 충돌 없는 기여</b><br /><code>contributions/places/&lt;id&gt;.json</code> 파일 하나만 추가하고 <code>npm run contrib:build</code>를 실행해 PR을 보내세요.</div>
+          <div><b>③ 전국 대학 캠퍼스 · 블렌더 GLB</b><br /><code>public/zones/&lt;id&gt;/</code>에 CC0 <code>.glb</code>(&le;1.5MB) 또는 캠퍼스 JSON을 추가하면 근접 스트리밍됩니다.</div>
+          <div><b>④ 코어 3D 엔진 · 히어로 랜드마크 · AI 시민</b><br /><code>src/landmarks/heroes/</code> 지역 랜드마크(&lt;6KB) 및 한국어 존댓말(<code>HVR=0%</code>) 시민 시뮬레이션을 함께 고도화합니다.</div>
+        </div>
+        <div style="font-size:12.5px;font-weight:800;color:#cbd5e1;margin-top:4px">🌟 커뮤니티가 함께 채워가는 전국 명소</div>
+        <div class="olist" id="oss-list"></div>
+      </div>
+    </div>
+  </div>
   <div id="toast" class="glass"></div>
   <div id="loading">
     <h1>서울 오픈월드 RPG</h1>

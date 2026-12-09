@@ -297,69 +297,57 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     return tplP;
   }
 
+  const fetchRetry = async (u, signal, ms = 220) => {
+    const opt = signal ? { signal } : undefined;
+    let res = await fetch(u, opt);
+    if (!res.ok && res.status !== 404) { await new Promise(r => setTimeout(r, ms)); res = await fetch(u, opt); }
+    return res;
+  };
+  const sArea = r => {
+    let sa = 0;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) sa += r[j] * r[i + 1] - r[i] * r[j + 1];
+    return sa;
+  };
+
   async function fetchTerrariumH16(zoom, mx, my, signal) {
-    const k = `${zoom}/${mx}/${my}`;
-    const hit = lruGet(demPngCache, k);
+    const k = `${zoom}/${mx}/${my}`, hit = lruGet(demPngCache, k);
     if (hit !== undefined) return hit;
     if (demPngInflight.has(k)) return demPngInflight.get(k);
     const prom = (async () => {
       try {
         const ctx = getScratch256();
         if (!ctx || typeof createImageBitmap === 'undefined') return null;
-        let res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`, signal ? { signal } : undefined);
-        if (!res.ok && res.status !== 404) {
-          await new Promise(r => setTimeout(r, 220));
-          res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`, signal ? { signal } : undefined);
-        }
+        const res = await fetchRetry(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`, signal);
         if (!res.ok) return res.status === 404 ? lruSet(demPngCache, k, null, 96) : null;
         const bmp = await createImageBitmap(await res.blob());
-        ctx.clearRect(0, 0, 256, 256);
-        ctx.drawImage(bmp, 0, 0);
-        bmp.close?.();
-        const d = ctx.getImageData(0, 0, 256, 256).data;
-        const h16 = new Int16Array(65536);
-        for (let i = 0, p = 0; i < 65536; i++, p += 4) {
-          const m = (d[p] * 256 + d[p + 1] + d[p + 2] / 256) - 32768;
-          h16[i] = Mx(-500, Mn(32700, Mr(m * 10)));
-        }
+        ctx.clearRect(0, 0, 256, 256); ctx.drawImage(bmp, 0, 0); bmp.close?.();
+        const d = ctx.getImageData(0, 0, 256, 256).data, h16 = new Int16Array(65536);
+        for (let i = 0, p = 0; i < 65536; i++, p += 4) h16[i] = Mx(-500, Mn(32700, Mr(((d[p] * 256 + d[p + 1] + d[p + 2] / 256) - 32768) * 10)));
         return lruSet(demPngCache, k, h16, 96);
-      } catch (e) {
-        if (e?.name === 'AbortError') throw e;
-        return null;
-      } finally {
-        demPngInflight.delete(k);
-      }
+      } catch (e) { if (e?.name === 'AbortError') throw e; return null; }
+      finally { demPngInflight.delete(k); }
     })();
     demPngInflight.set(k, prom);
     return prom;
   }
 
   function sampleH16(tileMap, zoom, lat, lon) {
-    const fx = lon2tileF(lon, zoom), fy = lat2tileF(lat, zoom);
-    const mx = Mf(fx), my = Mf(fy), h16 = tileMap.get(`${mx}_${my}`);
+    const fx = lon2tileF(lon, zoom), fy = lat2tileF(lat, zoom), mx = Mf(fx), my = Mf(fy), h16 = tileMap.get(`${mx}_${my}`);
     if (!h16) return null;
-    const px = Mn(255, Mx(0, (fx - mx) * 256 - 0.5)), py = Mn(255, Mx(0, (fy - my) * 256 - 0.5));
-    const x0 = Mf(px), y0 = Mf(py), x1 = Mn(255, x0 + 1), y1 = Mn(255, y0 + 1);
-    const u = px - x0, v = py - y0;
-    const a = h16[y0 * 256 + x0] * .1, b = h16[y0 * 256 + x1] * .1, c = h16[y1 * 256 + x0] * .1, d = h16[y1 * 256 + x1] * .1;
-    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    const px = Mn(255, Mx(0, (fx - mx) * 256 - .5)), py = Mn(255, Mx(0, (fy - my) * 256 - .5));
+    const x0 = Mf(px), y0 = Mf(py), x1 = Mn(255, x0 + 1), y1 = Mn(255, y0 + 1), u = px - x0, v = py - y0;
+    return ((h16[y0 * 256 + x0] * (1 - u) + h16[y0 * 256 + x1] * u) * (1 - v) + (h16[y1 * 256 + x0] * (1 - u) + h16[y1 * 256 + x1] * u) * v) * .1;
   }
 
   async function fetchMvtParsed(mx, my, signal) {
-    const k = `${mx}_${my}`;
-    const hit = lruGet(mvtCache, k);
+    const k = `${mx}_${my}`, hit = lruGet(mvtCache, k);
     if (hit !== undefined) return hit;
     if (mvtInflight.has(k)) return mvtInflight.get(k);
     const prom = (async () => {
       try {
         const tpl = await ensureMvtTemplate();
         if (!tpl) return null;
-        const u = tpl.replace('{z}', 14).replace('{x}', mx).replace('{y}', my);
-        let res = await fetch(u, signal ? { signal } : undefined);
-        if (!res.ok && res.status !== 404) {
-          await new Promise(r => setTimeout(r, 250));
-          res = await fetch(u, signal ? { signal } : undefined);
-        }
+        const res = await fetchRetry(tpl.replace('{z}', 14).replace('{x}', mx).replace('{y}', my), signal, 250);
         if (!res.ok) return res.status === 404 ? lruSet(mvtCache, k, null, 64) : null;
         const rd = decodeMVT(await res.arrayBuffer());
         const projRing = (r, ext, close) => {
@@ -368,11 +356,9 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
           const pts = new Float32Array(n);
           let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, cx = 0, cz = 0;
           for (let i = 0; i < n; i += 2) {
-            const lon = tile2lon(mx + r[i] / ext, 14), lat = tile2lat(my + r[i + 1] / ext, 14);
-            const wx = Mr((lon - O.lon) * O.kx * 10) * .1, wz = Mr(-(lat - O.lat) * O.kz * 10) * .1;
+            const wx = Mr((tile2lon(mx + r[i] / ext, 14) - O.lon) * O.kx * 10) * .1, wz = Mr(-(tile2lat(my + r[i + 1] / ext, 14) - O.lat) * O.kz * 10) * .1;
             pts[i] = wx; pts[i + 1] = wz; cx += wx; cz += wz;
-            if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
-            if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+            if (wx < x0) x0 = wx; if (wx > x1) x1 = wx; if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
           }
           const vc = n >> 1;
           return { pts, x0, z0, x1, z1, cx: cx / vc, cz: cz / vc };
@@ -384,29 +370,22 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
           const spec = mapRoadSpec(f.props.class, f.props.subclass, !!f.props.ramp);
           if (!spec) continue;
           const flags = (f.props.brunnel === 'bridge' ? RFLAG_BRIDGE : 0) | (f.props.oneway ? RFLAG_ONEWAY : 0);
-          for (const r of f.rings) {
-            const pr = projRing(r, f.extent, false);
-            if (pr) roads.push({ c: spec[0], w: spec[1], flags, ...pr });
-          }
+          for (const r of f.rings) { const pr = projRing(r, f.extent, false); if (pr) roads.push({ c: spec[0], w: spec[1], flags, ...pr }); }
         }
 
         const bldgs = [];
         for (const f of rd('building')) {
           if (f.type !== 3 || f.props.hide_3d) continue;
-          const rawH = +(f.props.render_height || 0);
-          const col = typeof f.props.colour === 'string' && /^#[\da-f]{6}$/i.test(f.props.colour) ? f.props.colour : null;
+          const rawH = +(f.props.render_height || 0), col = typeof f.props.colour === 'string' && /^#[\da-f]{6}$/i.test(f.props.colour) ? f.props.colour : null;
           for (const r of f.rings) {
-            let sa = 0;
-            for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) sa += r[j] * r[i + 1] - r[i] * r[j + 1];
-            if (sa <= 0) continue; // MVT 다각형 음수 면적 = 중정(구멍) 제외
+            if (sArea(r) <= 0) continue;
             const pr = projRing(r, f.extent, true);
             if (!pr || pr.x1 - pr.x0 > 300 || pr.z1 - pr.z0 > 300) continue;
             let area2 = 0, maxE = 0, ax = 1, az = 0;
             const P = pr.pts, nv = P.length >> 1;
             for (let i = 0; i < nv; i++) {
-              const j = (i + 1) % nv, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+              const j = (i + 1) % nv, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1], L = Mh(xj - xi, zj - zi);
               area2 += xi * zj - xj * zi;
-              const L = Mh(xj - xi, zj - zi);
               if (L > maxE) { maxE = L; ax = (xj - xi) / L; az = (zj - zi) / L; }
             }
             const area = Ma(area2) * .5;
@@ -417,49 +396,32 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
               if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
             }
             const ow = Mx(.5, u1 - u0), od = Mx(.5, v1 - v0), minD = Mn(ow, od), maxD = Mx(ow, od);
-            if (minD < 2.3 || maxD / minD > 16) continue;
-            bldgs.push({ ...pr, rawH, col, area, minD, aspect: maxD / minD });
+            if (minD >= 2.3 && maxD / minD <= 16) bldgs.push({ ...pr, rawH, col, area, minD, aspect: maxD / minD });
           }
         }
 
         const water = [], waterways = [];
-        for (const f of rd('water')) {
-          if (f.type !== 3) continue;
+        for (const f of rd('water')) if (f.type === 3) {
           const outers = [], holes = [];
           let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
           for (const r of f.rings) {
-            let sa = 0;
-            for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) sa += r[j] * r[i + 1] - r[i] * r[j + 1];
             const pr = projRing(r, f.extent, true);
             if (!pr) continue;
-            if (pr.x0 < x0) x0 = pr.x0; if (pr.x1 > x1) x1 = pr.x1;
-            if (pr.z0 < z0) z0 = pr.z0; if (pr.z1 > z1) z1 = pr.z1;
-            (sa >= 0 ? outers : holes).push(pr);
+            x0 = Mn(x0, pr.x0); x1 = Mx(x1, pr.x1); z0 = Mn(z0, pr.z0); z1 = Mx(z1, pr.z1);
+            (sArea(r) >= 0 ? outers : holes).push(pr);
           }
           if (outers.length) water.push({ outers, holes, x0, z0, x1, z1 });
         }
-        for (const f of rd('waterway')) {
-          if (f.type !== 2 || f.props.brunnel === 'tunnel') continue;
+        for (const f of rd('waterway')) if (f.type === 2 && f.props.brunnel !== 'tunnel') {
           const w = f.props.class === 'river' ? 28 : f.props.class === 'canal' ? 16 : 9;
-          for (const r of f.rings) {
-            const pr = projRing(r, f.extent, false);
-            if (pr) waterways.push({ ...pr, w });
-          }
+          for (const r of f.rings) { const pr = projRing(r, f.extent, false); if (pr) waterways.push({ ...pr, w }); }
         }
 
         const zones = [];
         const addZone = (list, mapFn) => {
-          for (const f of list) {
-            if (f.type !== 3) continue;
+          for (const f of list) if (f.type === 3) {
             const zk = mapFn(f.props.class, f.props.subclass);
-            if (!zk) continue;
-            for (const r of f.rings) {
-              let sa = 0;
-              for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) sa += r[j] * r[i + 1] - r[i] * r[j + 1];
-              if (sa <= 0) continue;
-              const pr = projRing(r, f.extent, true);
-              if (pr) zones.push({ zk, ...pr });
-            }
+            if (zk) for (const r of f.rings) if (sArea(r) > 0) { const pr = projRing(r, f.extent, true); if (pr) zones.push({ zk, ...pr }); }
           }
         };
         addZone(rd('landuse'), c => (
@@ -597,44 +559,18 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       }
     }
 
-    // 인접 서울 1000m 프리베이크 타일과 경계 고도 무봉합 스티칭 (T-균열 0.000m 보장)
+    // 인접 서울 1000m 프리베이크 타일과 4방향 경계 고도 무봉합 스티칭 (0.0m 단차)
     if (seoulTilesByNum) {
-      const stitch = (ntx, ntz, fn) => {
-        const nb = seoulTilesByNum.get(ntx * 65536 + ntz);
-        if (nb && nb.n === n) fn(nb);
-      };
-      // 서쪽(tx-1): b=0..4 -> ni=100..104 (b=2 공유 경계 <-> ni=102), b=5..8 완충 블렌딩
-      stitch(tx - 1, tz, nb => {
-        for (let j = 0; j < n; j++) for (let b = 0; b <= 8; b++) {
-          const ni = Mn(104, 100 + b), w = b <= 3 ? 1 : (9 - b) / 6;
-          heights[j * n + b] = nb.heights[j * n + ni] * w + heights[j * n + b] * (1 - w);
-          if (b <= 3) cover[j * n + b] = nb.cover[j * n + ni];
+      for (const [dx, dz, vert, rev] of [[-1, 0, 0, 0], [1, 0, 0, 1], [0, -1, 1, 0], [0, 1, 1, 1]]) {
+        const nb = seoulTilesByNum.get((tx + dx) * 65536 + (tz + dz));
+        if (!nb || nb.n !== n) continue;
+        for (let k = 0; k < n; k++) for (let b = 0; b <= 8; b++) {
+          const t = rev ? n - 1 - b : b, nt = rev ? Mx(0, 4 - b) : Mn(104, 100 + b), w = b <= 3 ? 1 : (9 - b) / 6;
+          const q = vert ? t * n + k : k * n + t, nq = vert ? nt * n + k : k * n + nt;
+          heights[q] = nb.heights[nq] * w + heights[q] * (1 - w);
+          if (b <= 3) cover[q] = nb.cover[nq];
         }
-      });
-      // 동쪽(tx+1): i=104-b, b=0..4 -> ni=4..0 (b=2,i=102 공유 경계 <-> ni=2)
-      stitch(tx + 1, tz, nb => {
-        for (let j = 0; j < n; j++) for (let b = 0; b <= 8; b++) {
-          const i = n - 1 - b, ni = Mx(0, 4 - b), w = b <= 3 ? 1 : (9 - b) / 6;
-          heights[j * n + i] = nb.heights[j * n + ni] * w + heights[j * n + i] * (1 - w);
-          if (b <= 3) cover[j * n + i] = nb.cover[j * n + ni];
-        }
-      });
-      // 북쪽(tz-1): b=0..4 -> nj=100..104 (b=2 공유 경계 <-> nj=102)
-      stitch(tx, tz - 1, nb => {
-        for (let i = 0; i < n; i++) for (let b = 0; b <= 8; b++) {
-          const nj = Mn(104, 100 + b), w = b <= 3 ? 1 : (9 - b) / 6;
-          heights[b * n + i] = nb.heights[nj * n + i] * w + heights[b * n + i] * (1 - w);
-          if (b <= 3) cover[b * n + i] = nb.cover[nj * n + i];
-        }
-      });
-      // 남쪽(tz+1): j=104-b, b=0..4 -> nj=4..0 (b=2,j=102 공유 경계 <-> nj=2)
-      stitch(tx, tz + 1, nb => {
-        for (let i = 0; i < n; i++) for (let b = 0; b <= 8; b++) {
-          const j = n - 1 - b, nj = Mx(0, 4 - b), w = b <= 3 ? 1 : (9 - b) / 6;
-          heights[j * n + i] = nb.heights[nj * n + i] * w + heights[j * n + i] * (1 - w);
-          if (b <= 3) cover[j * n + i] = nb.cover[nj * n + i];
-        }
-      });
+      }
     }
 
     return encodeTerrainTile({ tx, tz, cell, n, halo, heights, cover });
