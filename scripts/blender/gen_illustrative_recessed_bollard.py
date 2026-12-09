@@ -88,7 +88,8 @@ def main():
     mesh.to_mesh(asset)
     mesh.free()
     asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.68, metallic=0.0))
-    asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.34, metallic=0.0))
+    # Broaden the direct glint so the recessed band reads as satin sheeting.
+    asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.48, metallic=0.0))
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
     obj["provenance"] = "illustrative"
