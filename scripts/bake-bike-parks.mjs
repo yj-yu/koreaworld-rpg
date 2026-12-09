@@ -13,9 +13,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { registerHooks } from 'node:module';
-// [BLDG-A5co] src/subway.js 등이 JS-DIET-6부터 CSS를 import(Vite 번들용) — Node에서 돌리는 이 스크립트는 빈 모듈로 받음(tests/search-teleport.mjs와 같은 훅)
-registerHooks({ load: (url, ctx, next) => url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, ctx) });
 import { bakeSlot, FILES, heightAt } from './bake-props.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), P = f => pathToFileURL(path.join(ROOT, f)).href;
@@ -104,8 +101,7 @@ const bAnc = [...stations.map(s => [toX(s.lon), toZ(s.lat), 0]), ...J('ddareungi
 // 옛 런타임 avoid(9.5m): 버스 정류장(bus-stops) + 지하철 지상 출구(seoul-metro-network InstancedMesh들) 중 플레이어 400m 안
 const AVOID = !process.argv.includes('--no-avoid');
 const THREE = await import(P('src/three-ns.js'));
-// [BLDG-A5co] subway.js가 모듈 첫 줄에서 fetch('data/subway-meta.json')(JS-DIET-6) — Node fetch는 상대 경로를 못 받으므로 public/ 파일로 답함(그 밖 URL은 원래 fetch)
-{ const nf = globalThis.fetch; globalThis.fetch = (u, o) => typeof u == 'string' && !/^[a-z]+:/i.test(u) ? fs.promises.readFile(path.join(ROOT, 'public', u)).then(b => new Response(b), () => new Response(null, { status: 404 })) : nf(u, o); }
+// [BLDG-A5co·A5cp] subway.js의 CSS import·모듈 첫 줄 fetch('data/subway-meta.json')는 scripts/lib/node-shim.mjs가 받음(bake-props.mjs가 import)
 const { createSubwaySystem } = await import(P('src/subway.js'));
 const { stopAnchors, placeBusStops } = await import(P('src/props/bus-stop-placement.js'));
 const { placeStreetlights, createStreetlightPlacementScratch } = await import(P('src/props/streetlight-placement.js'));
