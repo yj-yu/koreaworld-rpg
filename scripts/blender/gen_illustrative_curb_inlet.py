@@ -20,14 +20,21 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "seoul-curb-inlet-illustrative.glb"
 IRON = (0.31, 0.33, 0.34)
 POCKET = (0.10, 0.11, 0.12)
+CORNER_CUT = 0.012
 
 
-def add_rectangular_profile(mesh, colors, profile, *, closed_ring=False):
+def add_cast_profile(mesh, colors, profile, *, closed_ring=False):
     rings = []
     for half_x, half_y, height, color in profile:
-        ring = [mesh.verts.new((x, y, height)) for x, y in
-                ((-half_x, -half_y), (half_x, -half_y),
-                 (half_x, half_y), (-half_x, half_y))]
+        # Matching corner cuts carry the seam through the fixed casting and lid.
+        flat_x, flat_y = half_x - CORNER_CUT, half_y - CORNER_CUT
+        outline = (
+            (-flat_x, -half_y), (flat_x, -half_y),
+            (half_x, -flat_y), (half_x, flat_y),
+            (flat_x, half_y), (-flat_x, half_y),
+            (-half_x, flat_y), (-half_x, -flat_y),
+        )
+        ring = [mesh.verts.new((x, y, height)) for x, y in outline]
         rings.append(ring)
         colors.update(dict.fromkeys(ring, color))
 
@@ -37,8 +44,8 @@ def add_rectangular_profile(mesh, colors, profile, *, closed_ring=False):
         mesh.faces.new(rings[0][::-1])
         mesh.faces.new(rings[-1])
     for lower, upper in zip(rings, rings[1:]):
-        for index in range(4):
-            adjacent = (index + 1) % 4
+        for index in range(len(lower)):
+            adjacent = (index + 1) % len(lower)
             mesh.faces.new((lower[index], lower[adjacent],
                             upper[adjacent], upper[index]))
 
@@ -47,7 +54,7 @@ def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Z=0 is the road plane. The dark step supports the grate below the seam.
-    add_rectangular_profile(mesh, colors, (
+    add_cast_profile(mesh, colors, (
         (0.320, 0.180, -0.080, (0.19, 0.20, 0.20)),
         (0.320, 0.180, -0.004, IRON),
         (0.316, 0.176, 0.000, IRON),
@@ -58,7 +65,7 @@ def main():
         (0.269, 0.134, -0.066, POCKET),
     ))
     # A separate grate rim leaves 5 mm of clearance to the frame throat.
-    add_rectangular_profile(mesh, colors, (
+    add_cast_profile(mesh, colors, (
         (0.277, 0.141, -0.026, IRON),
         (0.277, 0.141, -0.003, IRON),
         (0.276, 0.140, -0.002, IRON),
