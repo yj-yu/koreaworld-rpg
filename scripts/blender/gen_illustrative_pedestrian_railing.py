@@ -1,6 +1,7 @@
 """Generate an illustrative, unplaced Seoul sidewalk railing module.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_pedestrian_railing.py
+Append `-- --capped-sleeves` to export the standalone detail variant.
 """
 import sys
 from math import pi
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "seoul-pedestrian-railing-illustrative.glb"
+CAPPED_FILENAME = "seoul-pedestrian-railing-illustrative-capped-sleeves.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -91,10 +93,30 @@ def add_sleeve_fastener(mesh, colors, x, height, sleeve_width, rotation):
     add_part(mesh, colors, head, FASTENER)
 
 
-def main():
+def add_sleeve_cap_nut(mesh, colors, x, height, sleeve_width, rotation):
+    face_y = sleeve_width / 2
+    # Seat the washer and hex base slightly into their mating surfaces.
+    washer = make_cyl(0.010, 0.010, 0.002, 8, (x, face_y + 0.0006, height),
+                      rot=rotation, cap_bot=False)
+    add_part(mesh, colors, washer, WASHER)
+    hex_base = make_cyl(0.008, 0.008, 0.004, 6, (x, face_y + 0.0034, height),
+                        rot=rotation, cap_bot=False)
+    add_part(mesh, colors, hex_base, FASTENER)
+
+    # The domed end leaves the wrench flats exposed and closes over the bolt.
+    dome = make_cyl(0.0062, 0.0045, 0.0048, 8, (x, face_y + 0.0075, height),
+                    rot=rotation, cap_bot=False)
+    rim = [edge for edge in dome.edges
+           if all(vertex.co.y > face_y + 0.0098 for vertex in edge.verts)]
+    bmesh.ops.bevel(dome, geom=rim, offset=0.002, segments=1, affect='EDGES')
+    add_part(mesh, colors, dome, FASTENER)
+
+
+def main(capped_sleeves=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
+    rear_rotation = Matrix.Rotation(-pi / 2, 3, "X")
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low cover at pavement level.
         add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
@@ -127,6 +149,9 @@ def main():
             add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232),
                     FITTING, 0.003, axis=0)
             add_sleeve_fastener(mesh, colors, x, 0.232, 0.047, fastener_rotation)
+            if capped_sleeves:
+                add_sleeve_cap_nut(mesh, colors, x, 0.875, 0.071, rear_rotation)
+                add_sleeve_cap_nut(mesh, colors, x, 0.232, 0.047, rear_rotation)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
             # Ease the exposed corners so raking light catches the pickets.
@@ -135,9 +160,10 @@ def main():
                     POST, 0.0025, axis=2)
 
     # The exposed finish is satin powder coat over metal.
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.38, metallic=0,
+    filename = CAPPED_FILENAME if capped_sleeves else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    main(capped_sleeves="--capped-sleeves" in sys.argv)
