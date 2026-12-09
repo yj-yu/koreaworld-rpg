@@ -1678,6 +1678,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         } else {
           const mesh = job.task.step(deadline, 1, () => signGlowIntensity);
           if (mesh) job.pendingMesh = mesh;
+          else if (job.task.done) { entry.ps = null; cancelSignTask(sk); }
           break; // 프레임당 최대 1개 간판 청크만 진행해 1.8ms 예산 엄수
         }
       }
