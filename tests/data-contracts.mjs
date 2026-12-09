@@ -12,6 +12,7 @@ import { createRooftopProps } from '../src/props/rooftop-props.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { Scene } from '../src/three-ns.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root));

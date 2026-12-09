@@ -8,6 +8,7 @@ import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/c
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { HAN_BRIDGE_PACKED, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { setHanRiverData, deckHeightAt as hanDeckHeightAt } from '../src/hanriver.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CH = path.join(ROOT, 'public/chunks');

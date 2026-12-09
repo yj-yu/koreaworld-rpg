@@ -11,6 +11,7 @@ import {
 import { createParkProps } from '../src/props/park-props.js';
 import { buildMaterial } from '../src/props/sidewalk-props.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 const PARK_JSON = JSON.parse(fs.readFileSync('public/data/seoul-park-boundaries.json', 'utf8'));
 const SEOUL_PARKS = PARK_JSON.parks;
