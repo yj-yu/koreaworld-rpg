@@ -1,224 +1,200 @@
-// 실제 소상공인 상가정보 기반 한글 간판 아틀라스 렌더러 (Zero-GC TypedArray + 청크당 1 Draw Call + 야간 네온 발광)
+// 실제 상가정보 + 서울시 옥외광고물 조례 기반 외벽 밀착 3D 간판 아틀라스 렌더러
+// - Zero-Float: 1층 shop 외벽 또는 건물(blds) 외벽에 100% 밀착 (back -0.02m, front +0.16m)
+// - Solid 3D Signbox: 정면 1면 + 알루미늄 케이싱 4면(20정점/30인덱스, 청크당 1 Draw Call)
+// - 서울시 기준 폴백: 미커버 상가 외벽에 결정론적 1층 가로형 간판 자동 부착
 import * as THREE from './three-ns.js';
 
-const PALETTES = [
-  // 0: food (음식·카페)
-  [['#b91c1c', '#fff'], ['#c2410c', '#fff'], ['#7c2d12', '#fef3c7'], ['#991b1b', '#fde68a']],
-  // 1: retail (소매·편의점·마트)
-  [['#0369a1', '#fff'], ['#0f766e', '#fff'], ['#1d4ed8', '#fff'], ['#15803d', '#fff']],
-  // 2: medical (약국·병원)
-  [['#f8fafc', '#047857'], ['#ecfdf5', '#065f46'], ['#047857', '#fff']],
-  // 3: edu (학원·교육)
-  [['#1e3a8a', '#fef08a'], ['#312e81', '#fff'], ['#1e40af', '#fff']],
-  // 4: service (미용·생활·부동산)
-  [['#334155', '#f8fafc'], ['#4c1d95', '#fff'], ['#1f2937', '#fcd34d']],
-  // 5: etc
-  [['#27272a', '#f4f4f5'], ['#3f3f46', '#fef3c7']],
-];
+const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, hypot: Mhy, abs: Mabs } = Math;
 
-function hashStr(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
+// 서울시 옥외광고물 가이드라인 저채도·고대비 팔레트 + 업종 매핑 + 생활 상권 폴백
+const BG = ['#232830', '#4a2e1f', '#6d2626', '#1d3150', '#2c4257', '#1c4a38', '#f1ede4'];
+const CAT = ['012', '345', '65', '34', '04', '01'];
+const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥·국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
 
-const COLS = 4;
-const CW = 144;
-const CH = 36;
+const COLS = 4, CW = 256, CH = 64, MAX_N = 36, VPS = 20, IPS = 30;
+const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
+const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
+const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const cleanName = s => {
+  s = String(s || '').replace(/_/g, ' ').split('(')[0].trim();
+  if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d·&].*/, '');
+  const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
+  return (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
+};
 
-function prepareSignItems(shops) {
-  if (!shops || !shops.length) return null;
-  const maxN = Math.min(32, shops.length);
-  const items = [];
-  for (let k = 0; k < maxN; k++) {
-    const s = shops[k];
-    const name = String(s[4] || '').slice(0, 11);
-    if (!name) continue;
-    items.push([s[0], s[1], s[2], s[3], name]);
+// 면 튜플: [0:ax, 1:az, 2:y0, 3:st, 4:yT, 5:eT, 6:nx, 7:nz, 8:ux, 9:uz, 10:L, 11:own, 12:isShop, 13:occ1, 14:occ2]
+export function planChunkSigns(shops, ctx) {
+  const gBlds = ctx?.blds?.filter(b => b && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && b.k !== undefined);
+  const pip = ctx?.pip;
+  if (!gBlds?.length || !pip) return [];
+
+  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt;
+  const hitB = (x, z, excl = null, minT = -1e9) => gBlds.find(b => b !== excl && b.top > minT && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && pip(x, z, b.pts));
+
+  const faces = [];
+  const pushF = (ax, az, bx, bz, y0, st, nx, nz, own, isShop) => {
+    const dx = bx - ax, dz = bz - az, L = Mhy(dx, dz), eT = own.top - (own.ridge ? own.ridge[4] : 0), yT = Mmin(st - .08, eT - .45);
+    if (eT >= st - .1 && yT - y0 >= (isShop ? 1.6 : 2.4)) faces.push([ax, az, y0, st, yT, eT, nx, nz, dx / L, dz / L, L, own, isShop, [], []]);
+  };
+
+  // 1) 1층 상가(shop) 메시 외벽 추출
+  const posA = ctx.shop?.pos || ctx.shop?.attributes?.position?.array, nrmA = ctx.shop?.norm || ctx.shop?.attributes?.normal?.array;
+  if (posA && nrmA) {
+    for (let v = 0, vc = (posA.length / 3) | 0; v + 3 < vc; v += 4) {
+      const a = v * 3, ax = posA[a], y0 = posA[a + 1], az = posA[a + 2], bx = posA[a + 3], bz = posA[a + 5], st = posA[(v + 3) * 3 + 1], nl = Mhy(nrmA[a], nrmA[a + 2]);
+      if (Mhy(bx - ax, bz - az) < 2.6 || nl < .5 || st - y0 < 1.8) continue;
+      const nx = nrmA[a] / nl, nz = nrmA[a + 2] / nl, mx = (ax + bx) * .5, mz = (az + bz) * .5;
+      const own = hitB(mx - nx * .3, mz - nz * .3) || hitB(mx - nx * .14, mz - nz * .14);
+      if (own && own.k !== 7 && !own.gw && own.top >= st - .1) pushF(ax, az, bx, bz, y0, st, nx, nz, own, 1);
+    }
   }
-  if (!items.length) return null;
-  const rows = Math.max(1, Math.ceil(items.length / COLS));
-  return { items, W: COLS * CW, H: rows * CH };
-}
+  const shopN = faces.length;
 
-function createSignCanvas(W, H) {
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  // alpha: false 는 기본적으로 불투명 #000 초기화; GPU 백킹 유지로 gl.texImage2D 0.1ms 달성 (willReadFrequently 금지)
-  const g = canvas.getContext('2d', { alpha: false });
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = 'bold 14px sans-serif';
-  return { canvas, g };
-}
+  // 2) 실제 상가 주변(17m) 건물(k∈{0,3,4,5,6}) 보조 외벽 추출
+  const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, cleanName(s[4])]).filter(s => s[4]);
+  if (real.length) {
+    for (const b of gBlds) {
+      if (b.gw || b.k === 1 || b.k === 2 || b.k === 7 || !real.some(s => s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17)) continue;
+      const eT = b.top - (b.ridge ? b.ridge[4] : 0), pts = b.pts, n = pts.length >> 1;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, ax = pts[i * 2], az = pts[i * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1], L = Mhy(bx - ax, bz - az);
+        if (L < 3.2) continue;
+        let nx = (bz - az) / L, nz = (ax - bx) / L;
+        const mx = (ax + bx) * .5, mz = (az + bz) * .5;
+        if (pip(mx + nx * .35, mz + nz * .35, pts)) { nx = -nx; nz = -nz; }
+        if (pip(mx + nx * .35, mz + nz * .35, pts) || !pip(mx - nx * .2, mz - nz * .2, pts) || faces.some(f => f[12] && f[11] === b && Mabs(f[0] - ax) < .5 && Mabs(f[1] - az) < .5)) continue;
+        const y0 = H ? H(mx, mz) : 0, st = Mmin(y0 + 4.2, eT - .55);
+        if (eT >= y0 + 4.2 && !hitB(mx + nx * .35, mz + nz * .35, b, st - .88)) pushF(ax, az, bx, bz, y0, st, nx, nz, b, 0);
+      }
+    }
+  }
+  if (!faces.length) return [];
 
-function drawAndBakeSign(g, item, idx, W, H, heightAt, pos, norm, uv, indices) {
-  const [x, z, yawInt, catId, name] = item;
-  const col = idx % COLS, row = (idx / COLS) | 0;
-  const ox = col * CW, oy = row * CH;
-  const palGroup = PALETTES[catId] || PALETTES[5];
-  const [bg, fg] = palGroup[hashStr(name) % palGroup.length];
+  const tryPlace = (f, tP, hwR, h, fl, pad) => {
+    const L = f[10], hw = Mmin(hwR, L * .42, L * .5 - pad), yT = fl < 2 ? f[4] : f[3] + 2.35 + h, yB = yT - h, occ = f[fl + 12], lo = pad + hw, hi = L - lo;
+    if (hw < .95 || lo > hi + 1e-4 || (fl < 2 ? yB < f[2] + 1.8 : f[5] < yT + .65)) return 0;
+    const t0 = clamp(tP, lo, hi), ts = [t0];
+    for (const [a, b] of occ) ts.push(a - .35 - hw, b + .35 + hw);
+    ts.sort((a, b) => Mabs(a - t0) - Mabs(b - t0));
+    for (const t of ts) {
+      const s0 = t - hw, s1 = t + hw;
+      if (t >= lo - 1e-4 && t <= hi + 1e-4 && !occ.some(([a, b]) => s0 < b + .35 && s1 > a - .35) && [s0, t, s1].every(s => {
+        const x = f[0] + f[8] * s, z = f[1] + f[9] * s;
+        return pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) && !hitB(x + f[6] * .25, z + f[7] * .25, f[11], yB);
+      })) return occ.push([s0, s1]), [f, t, hw, h, yB, yT, fl];
+    }
+  };
 
-  g.fillStyle = 'rgba(255,255,255,0.22)';
-  g.fillRect(ox + 2, oy + 2, CW - 4, CH - 4);
-  g.fillStyle = bg;
-  g.fillRect(ox + 4, oy + 4, CW - 8, CH - 8);
+  const placed = [];
 
-  let textX = ox + CW * 0.5;
-  if (catId === 2) {
-    g.fillStyle = '#10b981';
-    g.fillRect(ox + 9, oy + 15, 12, 5);
-    g.fillRect(ox + 13, oy + 11, 5, 12);
-    textX = ox + CW * 0.56;
+  // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%)
+  for (let i = 0; i < real.length && placed.length < maxN; i++) {
+    const [sx, sz, yawInt, cat, name] = real[i], yaw = yawInt * .01, dnx = Math.sin(yaw), dnz = Math.cos(yaw), scored = [];
+    for (const f of faces) {
+      const r = f[10] * .5 + 16;
+      if (Mabs(sx - f[0] - f[8] * f[10] * .5) > r || Mabs(sz - f[1] - f[9] * f[10] * .5) > r) continue;
+      const tC = clamp((sx - f[0]) * f[8] + (sz - f[1]) * f[9], 0, f[10]), d = Mhy(sx - f[0] - f[8] * tC, sz - f[1] - f[9] * tC);
+      if (d <= 16) scored.push([d - f[12] * 2.5 - (f[6] * dnx + f[7] * dnz) * 1.8, f, tC]);
+    }
+    if (!scored.length) continue;
+    scored.sort((a, b) => a[0] - b[0]);
+    const hwR = clamp(name.length * .2 + .55, 1.1, 2.4);
+    let sl = 0;
+    for (let k = 0; k < Mmin(6, scored.length) && !sl; k++) sl = tryPlace(scored[k][1], scored[k][2], hwR, .76, 1, .3) || (k < 2 && scored[k][1][12] && tryPlace(scored[k][1], scored[k][2], hwR, .72, 2, .3));
+    if (sl ||= tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3)) placed.push([...sl, cat, name, 1]);
   }
 
-  g.fillStyle = fg;
-  g.fillText(name, textX, oy + CH * 0.52, CW - 16);
-
-  const yaw = yawInt * 0.01;
-  const hw = Math.min(2.4, Math.max(1.35, name.length * 0.22 + 0.6));
-  const hh = 0.44;
-  const y = heightAt(x, z) + 3.9;
-  const nx = Math.sin(yaw), nz = Math.cos(yaw);
-  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-
-  const u0 = (ox + 2) / W, u1 = (ox + CW - 2) / W;
-  const v0 = (oy + CH - 2) / H, v1 = (oy + 2) / H;
-
-  // 간판 1개 = 정면 쿼드(+n) + 배면 쿼드(-n, U 좌우 반전·역와인딩) 8정점/12인덱스.
-  // FrontSide 재질과 함께 도로 양쪽 어느 방향에서 보아도 정방향 글자가 보이며, 동일 지오메트리라 Draw Call 증가 0.
-  const po = idx * 24, uo = idx * 16, io = idx * 12, bv = idx * 8;
-  const ax = x - rx * hw, az = z - rz * hw;
-  const bx = x + rx * hw, bz = z + rz * hw;
-  const yLo = y - hh, yHi = y + hh;
-
-  for (let side = 0; side < 2; side++) {
-    const p = po + side * 12;
-    pos[p] = ax; pos[p + 1] = yLo; pos[p + 2] = az;
-    pos[p + 3] = bx; pos[p + 4] = yLo; pos[p + 5] = bz;
-    pos[p + 6] = bx; pos[p + 7] = yHi; pos[p + 8] = bz;
-    pos[p + 9] = ax; pos[p + 10] = yHi; pos[p + 11] = az;
-    const sn = side ? -1 : 1;
-    for (let q = 0; q < 12; q += 3) { norm[p + q] = nx * sn; norm[p + q + 1] = 0; norm[p + q + 2] = nz * sn; }
+  // 4) 서울시 옥외광고물 조례 기준 1층 가로형 간판 자동 부착 (미커버 상가 shop 외벽)
+  if (placed.length < maxN && shopN > 0) {
+    for (const f of faces.slice(0, shopN).filter(f => f[10] >= 4.2 && f[5] >= f[2] + 4.5 && !f[13].length).sort((a, b) => hash2(a[0], a[1]) - hash2(b[0], b[1]))) {
+      if (placed.length >= maxN) break;
+      const hv = hash2(f[0] * 1.37 + f[8], f[1] * 2.13 + f[9]), raw = FALLBACK[Mfl(hv * FALLBACK.length)];
+      const cat = raw.charCodeAt(0) - 48, name = raw.slice(1), bays = Mmax(1, Mrd(f[10] / 4.5)), bayW = f[10] / bays, wMax = Mmin(3.8, bayW * .75, f[10] - .8);
+      if (wMax < 2) continue;
+      const sl = tryPlace(f, ((Mfl(hv * 97) % bays) + .5) * bayW, clamp(Mmax(2.2, name.length * .36 + .85), 2, wMax) * .5, .72 + Mfl(hv * 7) * .01, 1, .4);
+      if (sl) placed.push([...sl, cat, name, 0]);
+    }
   }
-  // 정면: a=u0, b=u1
-  uv[uo] = u0; uv[uo + 1] = v0; uv[uo + 2] = u1; uv[uo + 3] = v0;
-  uv[uo + 4] = u1; uv[uo + 5] = v1; uv[uo + 6] = u0; uv[uo + 7] = v1;
-  // 배면: 뒤에서 보면 a가 오른쪽 → a=u1, b=u0 (거울 글자 방지)
-  uv[uo + 8] = u1; uv[uo + 9] = v0; uv[uo + 10] = u0; uv[uo + 11] = v0;
-  uv[uo + 12] = u0; uv[uo + 13] = v1; uv[uo + 14] = u1; uv[uo + 15] = v1;
-  indices[io] = bv; indices[io + 1] = bv + 1; indices[io + 2] = bv + 2;
-  indices[io + 3] = bv; indices[io + 4] = bv + 2; indices[io + 5] = bv + 3;
-  const bb = bv + 4;
-  indices[io + 6] = bb; indices[io + 7] = bb + 2; indices[io + 8] = bb + 1;
-  indices[io + 9] = bb; indices[io + 10] = bb + 3; indices[io + 11] = bb + 2;
+  return placed;
 }
 
-function finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity) {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.flipY = false;
-  tex.generateMipmaps = false;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
+function drawAndBake(g, it, idx, W, H, pos, norm, uv, indices) {
+  const [f, t, hw, , yB, yT, , cat, name, isR] = it, ox = (idx % COLS) * CW, oy = ((idx / COLS) | 0) * CH;
+  const cg = CAT[cat] || CAT[5], bg = BG[+cg[hashStr(name + (isR ? '' : '|')) % cg.length]], lt = bg === '#f1ede4';
+  const r = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(ox + x, oy + y, w, h); };
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(new THREE.BufferAttribute(indices, 1));
-  geo.computeBoundingSphere();
+  r('#fff2', 3, 3, 250, 58);
+  r(bg, 4, 4, 248, 56);
+  r(cat === 2 ? '#10b981' : cat ? '#7aa2c8' : '#d4a359', 14, 54, 228, 3);
+  if (cat === 2) { g.fillRect(ox + 16, oy + 26, 20, 7); g.fillRect(ox + 22.5, oy + 19.5, 7, 20); }
+  const tx = ox + (cat === 2 ? 143 : 128), mw = cat === 2 ? 202 : 228;
+  g.font = `700 ${name.length <= 4 ? 27 : name.length <= 7 ? 24 : 20}px "Noto Sans KR",sans-serif`;
+  if (!lt) { g.fillStyle = '#0005'; g.fillText(name, tx + 1, oy + 31, mw); }
+  g.fillStyle = lt ? '#165a40' : '#f6f4ee'; g.fillText(name, tx, oy + 30, mw);
 
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissiveMap: tex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveIntensity,
-    roughness: 0.45,
-    metalness: 0.05,
-    // DoubleSide 금지: 배면이 좌우 반전 텍스트로 보임 (SENTINEL-12) → 정·배면 쿼드 + FrontSide
-    side: THREE.FrontSide,
+  // 3D 외벽 밀착 간판 박스 (5면: 정면 + 상/하/좌/우 알루미늄 케이싱; 케이싱 UV는 기본 0,0 = #12151a)
+  const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, nx = f[6], nz = f[7], rx = nz, rz = -nx;
+  const V = [.16, -.02].flatMap(d => {
+    const a = cx + nx * d, b = cz + nz * d;
+    return [a - rx * hw, yB, b - rz * hw, a + rx * hw, yB, b + rz * hw, a + rx * hw, yT, b + rz * hw, a - rx * hw, yT, b - rz * hw];
   });
-
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.userData.ownMat = true;
-  mesh.userData.isSign = true;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  return mesh;
-}
-
-/**
- * shops: [[x, z, yawInt, catId, name], ...] (최대 32개)
- * 즉시 빌드 경로 (부팅 ensureInitial / shot() 전용)
- */
-export function buildSignChunkMesh(shops, heightAt, emissiveIntensity = 0.08) {
-  const prep = prepareSignItems(shops);
-  if (!prep) return null;
-  const { items, W, H } = prep;
-  const n = items.length;
-  const { canvas, g } = createSignCanvas(W, H);
-  const pos = new Float32Array(n * 24);
-  const norm = new Float32Array(n * 24);
-  const uv = new Float32Array(n * 16);
-  const indices = new Uint16Array(n * 12);
-
-  for (let k = 0; k < n; k++) {
-    drawAndBakeSign(g, items[k], k, W, H, heightAt, pos, norm, uv, indices);
+  const u0 = (ox + 3) / W, u1 = (ox + 253) / W, v0 = (oy + 61) / H, v1 = (oy + 3) / H;
+  const F = [[0, 1, 2, 3, nx, 0, nz], [3, 2, 6, 7, 0, 1, 0], [4, 5, 1, 0, 0, -1, 0], [1, 5, 6, 2, rx, 0, rz], [4, 0, 3, 7, -rx, 0, -rz]];
+  for (let fi = 0, vp = idx * VPS, io = idx * IPS; fi < 5; fi++, vp += 4, io += 6) {
+    const q = F[fi], p = vp * 3;
+    for (let k = 0; k < 4; k++) {
+      const vi = q[k] * 3, pk = p + k * 3;
+      pos[pk] = V[vi]; pos[pk + 1] = V[vi + 1]; pos[pk + 2] = V[vi + 2];
+      norm[pk] = q[4]; norm[pk + 1] = q[5]; norm[pk + 2] = q[6];
+    }
+    if (!fi) { const u = vp * 2; uv[u] = uv[u + 6] = u0; uv[u + 2] = uv[u + 4] = u1; uv[u + 1] = uv[u + 3] = v0; uv[u + 5] = uv[u + 7] = v1; }
+    indices[io] = vp; indices[io + 1] = vp + 1; indices[io + 2] = vp + 2;
+    indices[io + 3] = vp; indices[io + 4] = vp + 2; indices[io + 5] = vp + 3;
   }
-  return finalizeSignMesh(canvas, pos, norm, uv, indices, emissiveIntensity);
 }
 
-/**
- * 프레임 예산(<= 1.8ms) 내 분할 래스터화 태스크 (실시간 스트리밍 · 고속 비행 히치 제로용)
- */
-export function createSignChunkTask(shops, heightAt, emissiveIntensity = 0.08) {
-  const prep = prepareSignItems(shops);
-  if (!prep) return null;
-  const { items, W, H } = prep;
-  const n = items.length;
-
-  let canvas = null;
-  let g = null;
-  let pos = null;
-  let norm = null;
-  let uv = null;
-  let indices = null;
-  let cursor = 0;
-  let mesh = null;
-  let disposed = false;
+export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
+  const items = planChunkSigns(shops, ctx ? { ...ctx, heightAt } : null);
+  if (!items.length) return null;
+  const n = items.length, W = COLS * CW, H = Mmax(1, Math.ceil(n / COLS)) * CH;
+  let canvas = null, g = null, pos = null, norm = null, uv = null, indices = null, cursor = 0, mesh = null, disposed = false;
 
   return {
     get total() { return n; },
-    get cursor() { return cursor; },
     get done() { return !!mesh || disposed; },
-    step(deadlineMs, maxPerStep = 3, getEmissive = null) {
+    step(deadlineMs, maxPerStep = 3, getEm = null) {
       if (disposed || mesh) return mesh;
       if (!canvas) {
-        ({ canvas, g } = createSignCanvas(W, H));
-        pos = new Float32Array(n * 24);
-        norm = new Float32Array(n * 24);
-        uv = new Float32Array(n * 16);
-        indices = new Uint16Array(n * 12);
+        canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+        g = canvas.getContext('2d', { alpha: false });
+        g.fillStyle = '#12151a'; g.fillRect(0, 0, W, H);
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        pos = new Float32Array(n * VPS * 3); norm = new Float32Array(n * VPS * 3);
+        uv = new Float32Array(n * VPS * 2); indices = new Uint16Array(n * IPS);
         return null;
       }
-
       let drawn = 0;
       while (cursor < n && drawn < maxPerStep) {
         if (drawn > 0 && performance.now() >= deadlineMs) break;
-        drawAndBakeSign(g, items[cursor], cursor, W, H, heightAt, pos, norm, uv, indices);
-        cursor++;
-        drawn++;
+        drawAndBake(g, items[cursor], cursor, W, H, pos, norm, uv, indices);
+        cursor++; drawn++;
       }
-
       if (cursor >= n && !mesh) {
-        // 간판 래스터화 프레임과 GPU 텍스처 생성·업로드 프레임을 분리해 1.8ms 예산 초과 방지
         if (drawn > 0) return null;
-        const em = typeof getEmissive === 'function' ? getEmissive() : emissiveIntensity;
-        mesh = finalizeSignMesh(canvas, pos, norm, uv, indices, em);
-        canvas = null;
-        g = null;
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = tex.generateMipmaps = false;
+        tex.minFilter = tex.magFilter = THREE.LinearFilter;
+        const geo = new THREE.BufferGeometry();
+        for (const [k, a, s] of [['position', pos, 3], ['normal', norm, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s));
+        geo.setIndex(new THREE.BufferAttribute(indices, 1));
+        geo.computeBoundingSphere();
+        mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+          map: tex, emissiveMap: tex, emissive: new THREE.Color(0xd8dde4),
+          emissiveIntensity: typeof getEm === 'function' ? getEm() : em, roughness: .42, metalness: .08, side: THREE.FrontSide,
+        }));
+        mesh.userData.ownMat = mesh.userData.isSign = true;
+        mesh.castShadow = mesh.receiveShadow = false;
+        canvas = g = null;
         return mesh;
       }
       return null;
@@ -226,16 +202,16 @@ export function createSignChunkTask(shops, heightAt, emissiveIntensity = 0.08) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (canvas && !mesh) {
-        canvas.width = 0;
-        canvas.height = 0;
-      }
-      canvas = null;
-      g = null;
-      pos = null;
-      norm = null;
-      uv = null;
-      indices = null;
+      if (canvas) canvas.width = canvas.height = 0;
+      canvas = g = pos = norm = uv = indices = null;
     },
   };
+}
+
+export function buildSignChunkMesh(shops, heightAt, em = .08, ctx = null) {
+  const t = createSignChunkTask(shops, heightAt, em, ctx);
+  if (!t) return null;
+  let m = null;
+  while (!t.done) m = t.step(Infinity, MAX_N);
+  return m;
 }
