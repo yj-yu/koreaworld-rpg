@@ -6,7 +6,7 @@ import {
   RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
   unpackRoofIndex, rnd, procGlass,
-} from './chunk-format.js';
+} from './chunk-decode.js';
 import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
 const { min, max, hypot, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos, atan2, PI } = Math, clamp = (v, a, b) => max(a, min(b, v));
 let ROOF_PALETTE = [];
@@ -16,7 +16,9 @@ let OV = null;
 let activeTiles = [];
 let hanBR = [];
 
-const bboxTouchesHanBridges = (x0, z0, x1, z1) => hanBR.some(b => x1 >= b.x0 && x0 <= b.x1b && z1 >= b.z0 && z0 <= b.z1b);
+const overlaps = (x0, z0, x1, z1, ax, az, bx, bz) => x1 >= ax && x0 <= bx && z1 >= az && z0 <= bz;
+const bboxTouchesHanBridges = (x0, z0, x1, z1) =>
+  hanBR.some(b => overlaps(x0, z0, x1, z1, b.x0, b.z0, b.x1b, b.z1b));
 function hanHit(x, z, ux, uz, m) {
   for (const b of hanBR) {
     if (x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b || abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .35 : .72)) continue;
@@ -102,8 +104,8 @@ function geo(d) {
   };
 }
 
-const lin = c => c.map(v => v ** 2.2), mul = (c, k) => c.map(v => v * k), GW_RIDGE = lin([.86, .85, .8]);
-let TB = [], LM_TREE_CLEAR = [];
+const lin = c => c.map(v => v ** 2.2), mul = (c, k) => c.map(v => v * k);
+let TB = [], LM_TREE_CLEAR = [], PALETTE, PROFILE;
 const inLandmarkPlaza = (x, z) => LM_TREE_CLEAR.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
 
 function quad(B, V, nx, ny, nz, r, g, b, d) {
@@ -160,7 +162,7 @@ function segN(P, i) {
   return [-dz / L, dx / L];
 }
 
-function ribbon(B, P, w, dy, col, off, uvS = 0, det = 0, loc = 0, jFn = 0) {
+function ribbon(B, P, w, dy, col, off, uvS, det, jFn) {
   const hw = w * .5, cols = dy[0] != null ? 1 : w > 16 ? 4 : w > 7 ? 2 : 1;
   let prev = -1, arc = 0;
   for (let i = 0; i < P.length; i++) {
@@ -169,8 +171,8 @@ function ribbon(B, P, w, dy, col, off, uvS = 0, det = 0, loc = 0, jFn = 0) {
     for (let k = 0; k <= cols; k++) {
       const frac = 1 - 2 * k / cols, d = off + hw * frac, vx = px + nx * d, vz = pz + nz * d;
       B.v(vx, yAt(dy, i, vx, vz), vz, 0, 1, 0, col[0], jFn ? jFn(vx, vz, i) : det >= 10 ? 1 : col[1], col[2],
-        loc ? det == 1 ? (1 + frac * (uvS > 0 ? 1 : -1)) * hw : hw * frac * uvS : uvS ? vx * uvS : .06,
-        loc ? arc * abs(uvS) : uvS ? vz * uvS : .06, det);
+        det == 1 ? (1 + frac * (uvS > 0 ? 1 : -1)) * hw : hw * frac * uvS,
+        arc * abs(uvS), det);
     }
     if (prev >= 0) for (let k = 0; k < cols; k++) B.q(prev + k + 1, row0 + k + 1, row0 + k, prev + k, 0, 1, 0);
     prev = row0;
@@ -203,7 +205,7 @@ function extrude(B, P, ys, prof, col, det = -1) {
 
 function rbtIsland(B, cx, cz, r0, roadY) {
   const N = 32, r1 = max(.8, r0 - .55), pt = (i, r, a = i * PI * 2 / N) => [cx + Mcos(a) * r, cz + Msin(a) * r];
-  extrude(B, seq(N).map(i => pt(i, r0)), roadY, [[0, 0], [.05, .23], [.55, .25]], TB[7]);
+  extrude(B, seq(N).map(i => pt(i, r0)), roadY, PROFILE[0], TB[7]);
   const ctr = B.v(cx, heightAt(cx, cz) + roadY + min(.85, .38 + r1 * .04), cz, 0, 1, 0, ...TB[10], .06, .06, -1);
   let prev = -1;
   for (let i = 0; i <= N; i++) {
@@ -245,13 +247,13 @@ function buildViaduct(B, P, ys, w, c, isNear, onGround, lowBr) {
 const pointInPoly = (x, z, P) => insideWithMargin(P, P.length >> 1, x, z, 0);
 
 function buildPlatformCanopy(B, P, z0, z1, ground, cl, winding, coll, det) {
-  const ry = ground + cl, rc = lin(cl == 4 ? [.57, .62, .65] : [.67, .72, .74]), n = P.length >> 1, ori = winding < 0 ? -1 : 1;
+  const ry = ground + cl, rc = PALETTE[cl == 4 ? 1 : 2], n = P.length >> 1, ori = winding < 0 ? -1 : 1;
   const T = cap(B, P, ry + .3, 1, rc); cap(B, P, ry, -1, rc, undefined, T);
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], bx = P[j * 2], bz = P[j * 2 + 1], L = hypot(bx - ax, bz - az);
     if (L >= .05) wq(B, ax, az, bx, bz, ry, ry + .3, ori * (bz - az) / L, ori * (ax - bx) / L, ...rc);
   }
-  const pc = lin([.72, .73, .73]);
+  const pc = PALETTE[3];
   for (let z = z0 + 8; z < z1 - 5; z += det ? 16 : 32) {
     let lo = 1e9, hi = -1e9;
     for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -345,9 +347,9 @@ function buildChunkMesh(buf, lod, skip) {
     const roofIsGiwa = palaceGate || (k == 2 && 33025 >> roofIdx & 1);
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5;
     const tw = (hr(17, 19) - .5) * -.04, tv0 = .93 + r2 * .14, ac0 = ov && ov.slice(9, 12), dm = ov ? ov[13] : 0;
-    const wc = ov ? ov.slice(3, 6) : lin(palaceGate ? [.47, .23, .17] : gw ? [.86, .84, .78].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => clamp(v * tv0 + (i - 1) * tw, 0, 1)));
+    const wc = ov ? ov.slice(3, 6) : lin(palaceGate ? PALETTE[4] : gw ? [.86, .84, .78].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => clamp(v * tv0 + (i - 1) * tw, 0, 1)));
     const ovDet = ov && ov[12] < 4 ? 5000 + ov[12] * 1000 : 0;
-    let rc = ov && ov[6] >= 0 ? ov.slice(6, 9) : lin(palaceGate ? [.22, .23, .24] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = .93 + hr(7, 7) * .14) => min(1, v * t)) : k == 2 && r > .35 ? TB[3][1 + fl(rnd(round(cz), 7) * 2)] : TB[3][r > .7 ? 3 : 0]);
+    let rc = ov && ov[6] >= 0 ? ov.slice(6, 9) : lin(palaceGate ? PALETTE[5] : roofIdx > 0 && ROOF_PALETTE[roofIdx] ? ROOF_PALETTE[roofIdx].map((v, _, a, t = .93 + hr(7, 7) * .14) => min(1, v * t)) : k == 2 && r > .35 ? TB[3][1 + fl(rnd(round(cz), 7) * 2)] : TB[3][r > .7 ? 3 : 0]);
     const W = glass && isNear ? glassB : wallB;
     const bay = glass || k == 6 && h >= 12 ? 1.6 : k == 1 ? 3 : k == 4 ? 3.3 : (k == 3 ? 3.6 : 3.3) * (.8 + .35 * hr(13, 13));
     const floor = glass ? 3.8 : k == 4 || k == 7 ? 3.6 : k == 1 ? 2.9 : 3.1;
@@ -383,6 +385,8 @@ function buildChunkMesh(buf, lod, skip) {
       let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
       const shade = .9 + .1 * abs(nx);
       const bays = max(1, round(L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1))), u0 = round(per), u1 = u0 + bays;
+      const edgeQuad = (builder, a, b, offset, y0, y1, color, detail) =>
+        wq(builder, ...ep(a, offset), ...ep(b, offset), y0, y1, nx, nz, ...color, detail);
       let lo = base;
       const pw = k == 2 && [2, 4].some(o => inB(...ep(.25, o)) && inB(...ep(.75, o)));
       if (shopOK && L >= 3 && !pw) {
@@ -396,7 +400,22 @@ function buildChunkMesh(buf, lod, skip) {
             for (let f = 1; f < sb; f++) wq(wallB, ...ep(f / sb - .18 / L, .03), ...ep(f / sb + .18 / L, .03), base, st - 1.1, nx, nz, .03, .03, .03);
           } else {
             quad(shopB, [[xi, b0, zi, u0, vb], [xj, b0, zj, u0 + sb, vb], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, 0, nz, ...sc);
-            let sa = max(1.6 / L, .5 - 6 / L), c = fl(rR(mx, mz) * 7); if (k == 3 && L > 5.2 && r2 < .5 && !glass && !seq(48).some(q => inB(...ep(sa + (1 - 2 * sa) * q / 48, .15))) && (SG ||= []).push(i)) for (let f = 1; f < 4 && f < rows - 1; f++) { const y = gc + (f + .8) * floorA, h = rR(mx * f, mz) * 7, a = sa + h % 1 * (.2 - sa * .4), b = 1 - sa - rR(mz, mx * f) * (.2 - sa * .4), D = b - a, g = rR(mz * f, mx) * 3, w = D * (.35 + g % 1 * .45), e = a + D * .1 + (D * .8 - w) * fl(g) / 2; y > max(...[a, b, (a + b) / 2].map(t => heightAt(...ep(t, .1)))) + 2.6 && wq(detB, ...ep(a, .1), ...ep(b, .1), y, y + .4 * floorA, nx, nz, ...lin(TB[1][c = (c + 1 + fl(h) % 6) % 7])) + wq(detB, ...ep(e, .13), ...ep(e + w, .13), y + .17 * floorA, y + .23 * floorA, nx, nz, ...lin(TB[1][c % 6 > 2 ? 6 : 4])); }
+            const sa = max(1.6 / L, .5 - 6 / L);
+            let c = fl(rR(mx, mz) * 7);
+            if (k == 3 && L > 5.2 && r2 < .5 && !glass && !seq(48).some(q => inB(...ep(sa + (1 - 2 * sa) * q / 48, .15)))) {
+              (SG ||= []).push(i);
+              for (let f = 1; f < 4 && f < rows - 1; f++) {
+                const y = gc + (f + .8) * floorA, h = rR(mx * f, mz) * 7;
+                const a = sa + h % 1 * (.2 - sa * .4), b = 1 - sa - rR(mz, mx * f) * (.2 - sa * .4);
+                const D = b - a, g = rR(mz * f, mx) * 3, w = D * (.35 + g % 1 * .45);
+                const e = a + D * .1 + (D * .8 - w) * fl(g) / 2;
+                const clearance = max(...[a, b, (a + b) / 2].map(t => heightAt(...ep(t, .1)))) + 2.6;
+                if (!(y > clearance)) continue;
+                c = (c + 1 + fl(h) % 6) % 7;
+                edgeQuad(detB, a, b, .1, y, y + .4 * floorA, lin(TB[1][c]));
+                edgeQuad(detB, e, e + w, .13, y + .17 * floorA, y + .23 * floorA, lin(TB[1][c % 6 > 2 ? 6 : 4]));
+              }
+            }
             wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0);
           }
           lo = st;
@@ -409,7 +428,7 @@ function buildChunkMesh(buf, lod, skip) {
       const sideWall = pw || slabW > 0 && abs(dx * ax + dz * az) / L < .5 && L <= slabW * 1.25;
       const [r0, g0, b0] = mul(wc, shade * (sideWall ? .94 : 1));
       const uLo = palaceGate || sideWall ? sideWall && r0 - b0 > (r0 + g0 + b0) / 8 ? -.06 : .06 : u0, uHi = palaceGate || sideWall ? .06 : u1;
-      const [gi, gj] = W == wallB ? [heightAt(xi, zi), heightAt(xj, zj)] : [0, 0], gL = min(gi, gj) || gc;
+      const gi = W == wallB ? heightAt(xi, zi) : 0, gj = W == wallB ? heightAt(xj, zj) : 0, gL = min(gi, gj) || gc;
       const aoY = gc + AO_H, ao = detailFacade && lo == base && aoY < facadeTop - .5;
       const lb = ao && glass && h >= 20, fA = ao ? lb || AO_BASE : 1, pil = ao && piloti;
       const wv = (j, y, f = 1) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, r0 * f, g0 * f, b0 * f, j ? uHi : uLo, (f === true ? 1.26 : (y - gc) / floorA) + lightV, ovDet || (y - (j ? gj : gi)));
@@ -424,7 +443,7 @@ function buildChunkMesh(buf, lod, skip) {
           const cuts = L < 2.5 ? [L] : L > 9 ? [.8, L * .5 - .25, L * .5 + .25, L - .8, L] : [.8, L - .8, L];
           for (let c = 0, a, e = 0, j; e < 1; c++) {
             a = e; e = cuts[c] / L; j = c & 1 && [a, e].every(t => inP(...ep(t, -.8), .7)) && .8;
-            wq(W, ...ep(a, -j), ...ep(e, -j), lo, j ? facadeTop : y, nx, nz, ...(c & 1 ? pc : kc), 2);
+            edgeQuad(W, a, e, -j, lo, j ? facadeTop : y, c & 1 ? pc : kc, 2);
             if (j) wq(W, ...ep(a, 0), ...ep(a, -j), lo, facadeTop, ux, uz, ...kc, 2), wq(W, ...ep(e, 0), ...ep(e, -j), lo, facadeTop, -ux, -uz, ...kc, 2);
           }
         } else W.q(A, Bv, B2, A2, nx, 0, nz);
@@ -439,7 +458,7 @@ function buildChunkMesh(buf, lod, skip) {
           if (y1 > facadeTop - .2) break;
           if (y0 < ge) continue;
           lb ||= y1; lt = y1;
-          wq(detB, ...ep(q, .2), ...ep(1 - q, .2), y0, y1, nx, nz, ...bc, 2);
+          edgeQuad(detB, q, 1 - q, .2, y0, y1, bc, 2);
           wq(glassB, ...ep(0, .1), ...ep(1, .1), y1, min(y0 + floorA - .35, facadeTop), nx, nz, .78, .85, .92, undefined, round(L / 1.6), .2, .96, 0);
           quad(detB, [ep(q, 0), ep(1 - q, 0), ep(1 - q, .2), ep(q, .2)].map(([x, z]) => [x, y0, z]), 0, -1, 0, ...bu, 2);
         }
@@ -452,7 +471,7 @@ function buildChunkMesh(buf, lod, skip) {
         const cc = (dm & 1 ? ac0 : glass ? TB[11] : wc).map(v => min(1, v * (glass || ov ? 1 : COPING_TONE)) * shade);
         wq(wallB, xi, zi, xj, zj, facadeTop, top, nx, nz, ...cc);
         if (dm) {
-          const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => wq(wallB, ...ep(a, o), ...ep(b, o), y0, y1, nx, nz, ...ac);
+          const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => edgeQuad(wallB, a, b, o, y0, y1, ac);
           if (dm & 1) ew(0, 1, 0, top, top + 1.35);
           if (dm & 2 && h >= 18 && L >= 4) for (const f of [.38, .74]) { const y = gc + facadeH * f; if (y > gc + 5 && y + 1.1 < facadeTop) ew(0, 1, .05, y, y + 1.05); }
           if (dm & 4 && L >= 6) { const w = .55 / L, y = max(lo, gc + 4.2); for (const a of [0, 1 - w]) ew(a, a + w, .05, y, top); }
@@ -532,7 +551,9 @@ function buildChunkMesh(buf, lod, skip) {
     const Q = gw ? rect4((a0 + gA) * ax - (w0 + gB) * az, (a0 + gA) * az + (w0 + gB) * ax, gA + .6, gB + .6, ax, az) : P;
     if (gw) hipRise = gB * .6;
     if (hipRise) {
-      const s0 = !gw && EL[0] < EL[1], [ax, az, bx, bz, qx, qz, dx2, dz2] = [0, 1, 2, 3].flatMap(i => [Q[(s0 + i) % 4 * 2], Q[(s0 + i) % 4 * 2 + 1]]), yb = top - gw * .18;
+      const [ax, az, bx, bz, qx, qz, dx2, dz2] = !gw && EL[0] < EL[1]
+        ? [...Q.slice(2), ...Q.slice(0, 2)] : Q;
+      const yb = top - gw * .18;
       const Lx = bx - ax, Lz = bz - az, LL = hypot(Lx, Lz), ux = Lx / LL, uz = Lz / LL;
       const run = hypot(qx - bx, qz - bz) * .5, ins = gable ? 0 : min(run, LL * .5 - .1);
       const mx = (ax + bx + qx + dx2) * .25, mz = (az + bz + qz + dz2) * .25, ry = top + hipRise;
@@ -543,14 +564,14 @@ function buildChunkMesh(buf, lod, skip) {
         const [x0e, , z0e] = pts[0], [x1e, , z1e] = pts[1];
         let ex = z1e - z0e, ez = -(x1e - x0e); const l = hypot(ex, ez); ex /= l; ez /= l; if (((x0e + x1e) * .5 - mx) * ex + ((z0e + z1e) * .5 - mz) * ez < 0) { ex = -ex; ez = -ez; }
         const nl = hypot(ex * hipRise, run, ez * hipRise) * f, fy = run / nl;
-        const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, f < 0 ? [.43, .36, .31] : hc, .82 + .18 * fy];
+        const [fnx, fny, fnz, c, sh] = wall ? [ex, 0, ez, wc, 1] : [ex * hipRise / nl, fy, ez * hipRise / nl, f < 0 ? PALETTE[6] : hc, .82 + .18 * fy];
         quad(wallB, pts, fnx, fny, fnz, ...mul(c, sh), gw && f > 0 ? -noWallDetail : undefined);
         gw && f > 0 && face(pts, 0, -1);
       };
       const y = yb + gw * .3, K = [[ax, y, az], [bx, y, bz], [qx, y, qz], [dx2, y, dz2]], R = [[r1x, ry, r1z], [r2x, ry, r2z]];
       if (gw) {
         for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p]); face([m, e, o, c]); }
-        box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, GW_RIDGE, ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
+        box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, PALETTE[0], ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
       } else {
         face([K[0], K[1], R[1], R[0]]); face([K[2], K[3], R[0], R[1]]); face([K[1], K[2], R[1]], gable); face([K[3], K[0], R[0]], gable);
       }
@@ -575,7 +596,7 @@ function buildChunkMesh(buf, lod, skip) {
     if (rAvg < 7 || rAvg > 55 || rMin / (rMax || 1) < .72) return;
     for (const r of list) r.t = [cx, cz];
     rbts.push([cx, cz, rAvg + w * .5 + 2]);
-    if (isNear && inR >= 2.2 && !coll.some(b => cx + inR + 1.2 >= b.x0 && cx - inR - 1.2 <= b.x1 && cz + inR + 1.2 >= b.z0 && cz - inR - 1.2 <= b.z1))
+    if (isNear && inR >= 2.2 && !coll.some(b => overlaps(cx - inR - 1.2, cz - inR - 1.2, cx + inR + 1.2, cz + inR + 1.2, b.x0, b.z0, b.x1, b.z1)))
       rbtIsland(roadB, cx, cz, inR, RY[0] + .02);
   };
   const oe = isNear ? {} : null;
@@ -603,10 +624,10 @@ function buildChunkMesh(buf, lod, skip) {
     }
   }
 
-  const TIER_H = [6.5, 12.5, 18.5, .45], brEnds = {}, brH = {}, isLandBr = r => r.b && r.c <= 5 && r.pts.length > 1;
+  const [, TIER_H, DEFAULT_BRIDGE_H] = PROFILE, brEnds = {}, brH = {}, isLandBr = r => r.b && r.c <= 5 && r.pts.length > 1;
   for (const r of ways) if (isLandBr(r)) {
     const exp = !!(r.f & RFLAG_EXPLICIT), tier = (r.f & RFLAG_LAYER_MASK) >>> RFLAG_LAYER_SHIFT;
-    const dh = exp ? tier == 3 ? 0 : TIER_H[tier] : [7.8, 6.8, 6.8][r.c] || 5.8;
+    const dh = exp ? tier == 3 ? 0 : TIER_H[tier] : DEFAULT_BRIDGE_H[r.c] ?? 5.8;
     for (const p of [r.pts[0], r.pts.at(-1)]) { const k = sk(...p, .25); brEnds[k] = (brEnds[k] || 0) + 1; brH[k] = min(brH[k] ?? 99, dh); }
   }
 
@@ -657,7 +678,7 @@ function buildChunkMesh(buf, lod, skip) {
       const c0 = endC[0][0], c1 = endC[1][0], isLow = exp ? tier == 3 : c > 0 && !(c0 && c1) && tot <= 45;
       if (exp ? (isLow ? tot >= 6 : tot >= 4 || c0 || c1) : (tot >= 22 || c0 || c1)) {
         const g = P.map(p => heightAt(...p)), dy = isLow ? RY[c] : RY[0], wf = 3.55 + (isLow ? 1.5 : 4.5);
-        const deckH = exp ? TIER_H[tier] : isLow ? .45 : [7.8, 6.8, 6.8][c] || 5.8;
+        const deckH = exp ? TIER_H[tier] : isLow ? .45 : DEFAULT_BRIDGE_H[c] ?? 5.8;
         const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < n; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
         const [h0, h1] = endC.map(([on, hy], e) => !on || isLow ? 0 : hy != null ? max(0, hy - g[e ? n - 1 : 0] - dy) : min(deckH, brH[sk(...P[e ? n - 1 : 0], .25)] ?? deckH));
         const gs = g.slice(); smA(gs, 14);
@@ -671,7 +692,7 @@ function buildChunkMesh(buf, lod, skip) {
         ys[n - 1] = max(g[n - 1] + dy + h1, coverAt(...P[n - 1]) == 3 ? wf : -1e9);
         smA(ys, 2);
         if (isNear) { r.pts = P; r.ys = ys; }
-        ribbon(roadB, P, w, ys, rCol, 0, .2, rCode, 1);
+        ribbon(roadB, P, w, ys, rCol, 0, .2, rCode);
         buildViaduct(roadB, P, ys, w, c, isNear, onGround, isLow);
         continue;
       }
@@ -679,14 +700,14 @@ function buildChunkMesh(buf, lod, skip) {
 
     if (isNear && c <= 4 && !r.b && !r.t) {
       const norms = P.map((_, i) => segN(P, i)), jc = P.map(([px, pz], i) => jAt(px, pz, wi, norms[i][1], -norms[i][0]));
-      ribbon(roadB, P, w, ry, rCol, 0, .2, rCode, 1, rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : 0);
+      ribbon(roadB, P, w, ry, rCol, 0, .2, rCode, rCode ? (ex, ez, i) => clamp((min(jc[i], jAt(ex, ez, wi, norms[i][1], -norms[i][0])) + 6) / 24, 0, 1) : 0);
       const swFull = c <= 1 ? 4 : c <= 3 ? 3 : 1.8, hw = w * .5, runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
         let q = [], qLen = 0, qW = 0;
         const flush = () => {
           if (q.length > 1 && qLen >= 3) {
             const start = roadB.p.length, e = [[hw, -.02], [hw + .04, .13], [hw + .24, .135]];
-            ribbon(roadB, q, qW, ry + .13, TB[6], s * (hw + qW * .5), s, 1, 1);
+            ribbon(roadB, q, qW, ry + .13, TB[6], s * (hw + qW * .5), s, 1);
             extrude(roadB, q, ry, s > 0 ? e : e.reverse().map(([a, b]) => [-a, b]), TB[7]);
             if ((c == 1 || c == 2) && s > 0 && qW === swFull) { runs.push(q); offsets.push(start); }
           }
@@ -709,7 +730,7 @@ function buildChunkMesh(buf, lod, skip) {
         flush();
       }
       if (runs.length) { r.s = runs; r.so = offsets; }
-    } else ribbon(roadB, P, w, ry, rCol, 0, .2, isNear || c <= 2 ? rCode : 0, 1);
+    } else ribbon(roadB, P, w, ry, rCol, 0, .2, isNear || c <= 2 ? rCode : 0);
   }
 
   if (isNear) {
@@ -824,7 +845,7 @@ self.onmessage = ({ data: m }) => {
   if (tp == 'init') {
     G = m.grid; OV = m.overview || OV; hanBR = m.hanBridges || hanBR; ROOF_PALETTE = m.roofPalette || ROOF_PALETTE;
     BLDG_COL = m.bldgColors || BLDG_COL; LM_TREE_CLEAR = m.treeClear || LM_TREE_CLEAR;
-    if (m.tables) TB = m.tables;
+    if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; }
     return pm({ type: 'ready' });
   }
   if (tp != 'build') return;

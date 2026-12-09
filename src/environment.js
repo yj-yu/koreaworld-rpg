@@ -10,7 +10,7 @@ const QO = ['high', 'med', 'low'], QL = { high: '고화질', med: '중화질', l
 const G = {
   noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xc0d4e8, 0, 0, .08],
   sunset: [0xff9b52, 2.65, 0x8d9ec8, 0x6c6066, .9, .44, 0xc69d8e, .5, .004, .22],
-  night: [0, .72, 0, 0, .76, .44],
+  night: [0, .72, 0, 0, .76, .58],
 };
 
 export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
@@ -26,7 +26,13 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
   const envGroundMat = new THREE.MeshBasicMaterial({ color: 0x4e4c48, side: THREE.DoubleSide });
   const envGround = new THREE.Mesh(new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), envGroundMat);
   envGround.position.y = -2;
-  const envNightMat = new THREE.MeshBasicMaterial({ color: 0x1b2c4a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const envNightOp = { value: 0 };
+  const envNightMat = new THREE.ShaderMaterial({
+    uniforms: { uOp: envNightOp },
+    vertexShader: 'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform float uOp;varying vec3 vD;void main(){vec3 d=normalize(vD);float h=exp(-5.5*abs(d.y)),az=atan(d.z,d.x),w=pow(.5+.5*sin(az*5.+1.1)*cos(az*3.-.7),4.),c=pow(.5+.5*cos(az*7.-.4)*sin(az*2.+.9),5.);vec3 s=mix(vec3(.07,.12,.25),vec3(.24,.20,.26),h)+vec3(1.15,.68,.32)*w*h*.95+vec3(.38,.62,1.)*c*h*.55+vec3(.95,.78,.58)*pow(max(0.,1.-abs(d.y-.28)*4.5),3.)*(.35+.65*w)*.45;gl_FragColor=vec4(s,uOp);}',
+    transparent: true, side: THREE.DoubleSide, depthWrite: false,
+  });
   const envNightDome = new THREE.Mesh(new THREE.SphereGeometry(4.2, 16, 12), envNightMat);
   envNightDome.visible = false;
   envScene.add(envSky, envGround, envNightDome);
@@ -46,7 +52,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     hAmt.value = g[9] || 0;
     envGroundMat.color.setHex(p.envGround);
     envNightDome.visible = p.nightFactor > .5;
-    envNightMat.opacity = envNightDome.visible ? .55 * p.nightFactor : 0;
+    envNightOp.value = envNightDome.visible ? .88 * p.nightFactor : 0;
 
     envRT?.dispose();
     envRT = pmrem.fromScene(envScene, 0, .1, 100, { size: 128 });

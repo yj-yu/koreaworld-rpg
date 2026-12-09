@@ -52,16 +52,22 @@ def main():
         add_part(mesh, colors, stake, TIMBER)
 
     crossbar = make_box(0.76, 0.060, 0.080, (0, 0.105, BAR_HEIGHT))
+    bmesh.ops.bevel(crossbar, geom=list(crossbar.edges), offset=0.005,
+                   segments=1, affect="EDGES")
     add_part(mesh, colors, crossbar, (0.61, 0.47, 0.31))
     add_part(mesh, colors, trunk_strap(), WEBBING)
     # A short webbing tab bridges the gap from the trunk loop to the crossbar.
     add_part(mesh, colors, make_box(0.032, 0.020, 0.040, (0, 0.069, BAR_HEIGHT)),
              WEBBING)
     bolt_axis = Matrix.Rotation(pi / 2, 3, "X")
-    for x in (-0.32, 0, 0.32):
-        y = 0.059 if x == 0 else 0.075
-        head = make_cyl(0.012, 0.012, 0.005, 6, (x, y, BAR_HEIGHT), bolt_axis)
+    for x in (-0.32, 0.32):
+        # Sink the washer into the timber face, then overlap it with the head.
+        washer = make_cyl(0.019, 0.019, 0.004, 10, (x, 0.074, BAR_HEIGHT), bolt_axis)
+        add_part(mesh, colors, washer, (0.50, 0.51, 0.47))
+        head = make_cyl(0.012, 0.012, 0.005, 6, (x, 0.0705, BAR_HEIGHT), bolt_axis)
         add_part(mesh, colors, head, (0.38, 0.39, 0.36))
+    strap_head = make_cyl(0.012, 0.012, 0.005, 6, (0, 0.059, BAR_HEIGHT), bolt_axis)
+    add_part(mesh, colors, strap_head, (0.38, 0.39, 0.36))
     finalize_and_export(FILENAME, mesh, colors, roughness=0.78,
                         metallic=0, illustrative=True)
 

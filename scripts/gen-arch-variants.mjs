@@ -315,8 +315,9 @@ function buildVariant(arch, variant) {
       roof.parapetRoof(1.15, 0.055, C.roofGrey, C.trimDark);
       // Rooftop HVAC chiller deck
       roof.box(-0.22, 0.02, -0.18, 0.22, 1.65, 0.18, C.acUnit, C.roofGrey);
-      addCornice(detail, 0.94, 0.06, 0.022, C.trimDark);
-      addBand(detail, 0.56, 0.035, 0.015, C.trimDark);
+      // [ARCH-QA6] 몸체 상단 6% 진한 코니스 제거: 높이에 비례해 최상층 창 띠(셰이더 층고 기준)를 덮었다(종로 10_v1 8.5m → 0.5m).
+      // 진한 파라펫(위 parapetRoof, 미터 단위로 벽 위에만 놓임)이 같은 캡 역할을 한다. 층 띠 돌출 1.5% → 0.4%.
+      addBand(detail, 0.56, 0.035, 0.004, C.trimDark);
       addAwning(detail, 0.24, 0.05, 0.78, 0.032, 1, id % 2 ? C.awningA : C.awningB);
       addAwning(detail, 0.24, 0.05, 0.78, 0.032, -1, id % 2 ? C.awningA : C.awningB);
     } else {
@@ -327,8 +328,10 @@ function buildVariant(arch, variant) {
       roof.box(-0.36, 2.65, -0.055, 0.36, 2.9, 0.055, C.signFrame);
       roof.box(-0.24, 0.02, -0.03, -0.18, 0.75, 0.03, C.signFrame);
       roof.box(0.18, 0.02, -0.03, 0.24, 0.75, 0.03, C.signFrame);
-      addCornerFins(detail, 0.22, 0.98, 0.065, 0.015, C.trimDark);
-      addBand(detail, 0.22, 0.04, 0.018, C.trimDark);
+      // [ARCH-QA6] 모서리 핀 + 하단 띠가 정면 ㄷ자 회색 프레임으로 벽 밖 1.5~1.8%(13m 폭 약 0.2m, ID 12 27m 폭 0.4m 이상) 돌출해
+      // 모서리 밖으로 튀어나와 보였다(관악 3_v2). 돌출 0.4%, 핀 폭 6.5% → 4%로 벽면에 붙은 얇은 테두리로 줄인다.
+      addCornerFins(detail, 0.22, 0.98, 0.04, 0.004, C.trimDark);
+      addBand(detail, 0.22, 0.04, 0.004, C.trimDark);
     }
   } else if (kind === 1) {
     // Apartments (IDs 14,15,16)

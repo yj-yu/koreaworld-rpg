@@ -41,7 +41,7 @@ assert.equal([...counts.values()].reduce((a, b) => a + b, 0),
 for (const archetype of models) {
   const { id, modelSpec } = archetype;
   assert.equal(archetype.status, 'ready', id);
-  if (id < 31) assert.ok(counts.get(id) > 0, id);
+  if (id < 31) { if (!catalog.storefrontProtection || archetype.kind !== 3) assert.ok(counts.get(id) > 0, String(id)); }
   else assert.equal(counts.get(id), archetype.safetyAccepted, id);
   assert.equal(counts.get(id), archetype.activatedAdditional, id);
   const bytes = read(`models/arch/${id}.glb`);

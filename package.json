@@ -24,6 +24,7 @@
     "fetch-corridor": "node scripts/fetch-seoul-corridor.mjs",
     "fetch-vworld": "node scripts/fetch-vworld.mjs",
     "import-vworld-shp": "node scripts/import-vworld-shp.mjs",
+    "build-korea-buildings": "node scripts/build-korea-buildings.mjs",
     "fetch-shops": "node scripts/fetch-shops.mjs",
     "fetch-seoul-open": "node scripts/fetch-seoul-open.mjs",
     "check-apis": "node scripts/check-apis.mjs",
