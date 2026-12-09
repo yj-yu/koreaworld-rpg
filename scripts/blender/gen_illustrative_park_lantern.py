@@ -1,0 +1,57 @@
+"""Generate an unplaced Seoul park path lantern in meters.
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_lantern.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part,
+    clear_scene,
+    finalize_and_export,
+    make_cyl,
+    make_hex_ring,
+)
+
+FILENAME = "park-lantern-illustrative-shielded.glb"
+COATED_METAL = (0.24, 0.25, 0.26)
+RIM = (0.19, 0.20, 0.21)
+DIFFUSER = (0.88, 0.85, 0.76)
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    # Ground datum at Z=0 in Blender. The post meets the housing at the center.
+    add_part(mesh, colors, make_cyl(0.095, 0.095, 0.31, 12, (0, 0, -0.095)),
+             COATED_METAL)
+    add_part(mesh, colors, make_cyl(0.095, 0.057, 0.09, 12, (0, 0, 0.105), cap=False),
+             COATED_METAL)
+    add_part(mesh, colors, make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False),
+             COATED_METAL, smooth=True)
+    add_part(mesh, colors, make_cyl(0.038, 0.052, 0.18, 12, (0, 0, 2.63), cap=False),
+             COATED_METAL, smooth=True)
+
+    # The opaque skirt hangs 45 mm below the annular diffuser. Its inner wall
+    # obscures the pale surface at grazing angles while leaving it visible below.
+    add_part(mesh, colors, make_hex_ring(0.210, 0.225, 2.620, 2.710,
+                                         cap_bot=True, hollow_inner=0.180), RIM)
+    add_part(mesh, colors, make_hex_ring(0.225, 0.177, 2.710, 2.790),
+             COATED_METAL)
+    add_part(mesh, colors, make_hex_ring(0.181, 0.181, 2.665, 2.680,
+                                         cap_bot=True, hollow_inner=0.058), DIFFUSER)
+    add_part(mesh, colors, make_hex_ring(0.059, 0.059, 2.663, 2.708,
+                                         cap_bot=True, hollow_inner=0.039), COATED_METAL)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.62, metallic=0.12,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

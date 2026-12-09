@@ -144,3 +144,5 @@
 - [x] (2026-12-08 23:01 +09:00 herdr-lead Codex, fix/win-paths) **[FIX-WIN]** 기존 Windows 체크아웃의 NPC JSON 무결성 검증 및 HLOD 재색칠 경로 수정.
 
 - [x] (2026-12-08 23:49 +09:00 herdr-lead Codex, feat/arch-9) **[ARCH-9]** 잔여 건물 원인 분석 및 복합 풋프린트 아키타입.
+
+- [x] (2026-12-09 01:21 +09:00 herdr-lead Codex, feat/arch-10) **[ARCH-10]** 잔여 건물 안전 검사 정밀화 및 커버리지 확대.

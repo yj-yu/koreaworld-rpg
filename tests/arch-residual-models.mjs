@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseGlbGeometries } from '../src/glb-lite.js';
 import { compoundModels, fitCompound } from '../scripts/lib/compound-footprints.mjs';
+import { clip } from '../scripts/lib/arch-instance-safety.mjs';
+import { polygonArea } from '../src/footprint-metrics.js';
 
 const read = path => readFileSync(new URL(`../public/${path}`, import.meta.url));
 const catalog = JSON.parse(read('data/building-archetypes.json'));
@@ -84,6 +86,10 @@ for (const archetype of models) {
         assert.ok(template.rectangles.some(([x0, x1, z0, z1]) =>
           x >= x0 - 1e-6 && x <= x1 + 1e-6 && z >= z0 - 1e-6 && z <= z1 + 1e-6),
         `Model ${id} has a triangle outside the intended compound footprint`);
+        const triangle = [a, b, c].flatMap(v => [vertices.getX(v) + 0.5, vertices.getZ(v) + 0.5]);
+        const auditedArea = template.rectangles.reduce((sum, [x0, x1, z0, z1]) =>
+          sum + polygonArea(clip(clip(clip(clip(triangle, 0, x1, 1), 0, x0, -1), 1, z1, 1), 1, z0, -1)), 0);
+        assert.ok(Math.abs(auditedArea - polygonArea(triangle)) < 1e-7, `Model ${id} projects geometry beyond the audited pieces`);
       }
     }
   }
