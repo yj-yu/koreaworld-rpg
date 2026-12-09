@@ -23,6 +23,7 @@ WOOD = (
 )
 COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
+FASTENER = (0.29, 0.29, 0.28)
 
 
 def add_rail(mesh, colors, start, end, width):
@@ -38,6 +39,19 @@ def add_slat(mesh, colors, dims, position, color, rotation=None):
     slat = make_box(*dims, position, rotation)
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=0.004, segments=1, affect='EDGES')
     add_part(mesh, colors, slat, color)
+
+
+def add_back_fastener(mesh, colors, slat_center, rotation, x):
+    head = bmesh.new()
+    bmesh.ops.create_cone(head, cap_ends=True, segments=8,
+                          radius1=0.0085, radius2=0.0065, depth=0.004)
+    # Sink the base 1 mm into the slat and follow its tilted front face.
+    center = Vector(slat_center) + rotation @ Vector((x, -0.017, 0))
+    orientation = rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
+    for vertex in head.verts:
+        vertex.co = center + orientation @ vertex.co
+    bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
+    add_part(mesh, colors, head, FASTENER)
 
 
 def main():
@@ -60,7 +74,10 @@ def main():
     for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
         # Set the rear of each slat into the inclined steel back post.
         y = 0.205 + (z - 0.397) * 0.111 / 0.451 - 0.028
-        add_slat(mesh, colors, (1.80, 0.032, 0.106), (0, y, z), color, back_rotation)
+        center = (0, y, z)
+        add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation)
+        for x in (-0.67, 0.67):
+            add_back_fastener(mesh, colors, center, back_rotation, x)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.67, metallic=0.0,
                         illustrative=True)
