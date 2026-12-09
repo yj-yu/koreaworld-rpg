@@ -2,6 +2,7 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_trail_sign.py
 """
+import math
 import sys
 from pathlib import Path
 
@@ -55,20 +56,39 @@ def add_map(mesh, colors, side):
         lo, hi = sorted((-side * x0, -side * x1))
         add_part(mesh, colors, make_quad_xz(lo, hi, z0, z1, side * depth, side), color)
 
+    def marker(x, z, radius):
+        # Two flat octagons reuse the print palette and read as one outlined dot.
+        for size, depth, color in ((radius, 0.033, TRAIL),
+                                   (radius * 0.52, 0.0335, PAPER)):
+            disk = bmesh.new()
+            vertices = []
+            for index in range(8):
+                angle = math.tau * index / 8
+                vertices.append(disk.verts.new((
+                    -side * (x + size * math.cos(angle)),
+                    side * depth,
+                    z + size * math.sin(angle),
+                )))
+            disk.faces.new(vertices)
+            add_part(mesh, colors, disk, color)
+
     field(-0.264, 0.264, 1.293, 1.395, 0.030, HEADER)
     field(-0.264, 0.264, 0.907, 1.293, 0.030, PAPER)
     field(-0.221, 0.221, 0.990, 1.251, 0.031, PLANTING)
     for x0, x1, z0, z1 in (
-        (-0.160, -0.140, 1.019, 1.156),
+        (-0.160, -0.140, 1.034, 1.156),
         (-0.140, 0.128, 1.136, 1.156),
-        (0.108, 0.128, 1.156, 1.223),
-        (-0.017, 0.003, 1.054, 1.136),
+        (0.108, 0.128, 1.156, 1.211),
+        (-0.017, 0.003, 1.067, 1.136),
     ):
         field(x0, x1, z0, z1, 0.032, TRAIL)
 
+    for x, z in ((-0.150, 1.034), (0.118, 1.211), (-0.007, 1.067)):
+        marker(x, z, 0.020)
+
     field(-0.187, -0.113, 1.330, 1.356, 0.031, PAPER)
     field(-0.084, 0.067, 1.336, 1.350, 0.031, PAPER)
-    field(-0.201, -0.177, 0.935, 0.959, 0.031, TRAIL)
+    marker(-0.189, 0.947, 0.012)
     field(-0.161, -0.058, 0.941, 0.953, 0.031, TRAIL)
 
 
