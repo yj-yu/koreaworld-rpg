@@ -192,6 +192,7 @@
 - [~] (2026-12-10 02:37 +09:00 herdr-lead Codex, perf/npc) **[NPC-PERF]** NPC 1,000명과 차량 300대 업데이트 CPU 벤치 및 고정 시드 동작 검증.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
+- [~] (2026-12-10 herdr-lead a10, feat/ux-hud) **[UX-HUD]** 모바일 세로(390x844)에서 HUD, 버튼, 미니맵 겹침과 잘림을 헤드리스 1개로 찾아 CSS만으로 수정(JS 증가 0).
 
 - [x] **[WORKER-DIET]** 워커 엔트리 gzip 14,674 → 13,173 B(−1,501 B). 메인과 워커의 공용 코덱 및 삼각분할 모듈을 한 번만 배포하며, 미캐시 워커는 공용 모듈 포함 15,079 B, 전체 JS는 390.4 KiB. `node scripts/compare-worker-buffers.mjs 3693fc2d <dist 워커 파일>`로 대표 10청크의 Near/Mid SHA-256 20건(버퍼 6,439개) 일치 확인.
 
