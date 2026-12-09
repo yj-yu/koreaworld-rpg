@@ -1,5 +1,6 @@
 // T16 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷 · 테이퍼/돔/처마/트러스 복합 조형 · 2-Tier LOD · Zero-GC · 무누수)
 import * as THREE from '../three-ns.js';
+import { tex } from '../shell-pool.js'; // [ARCH-3e] 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
 const LM = await fetch('data/landmarks-meta.json').then(r => {
@@ -1300,8 +1301,7 @@ export function createLandmarkManager({
     if (farMesh) {
       farMesh.name = `lm-far-${meta.id}`;
       farMesh.position.set(x, demY + yOff, z);
-      farMesh.visible = false;
-      root.add(farMesh);
+      farMesh.visible = false; // [ARCH-3e] 장면 밖 상태 프록시(visible·position) — 그리기는 아래 farBatch
     }
 
     const entry = {
@@ -1332,6 +1332,37 @@ export function createLandmarkManager({
 
   if (coll && footprints.length) {
     coll.addExtra(footprints);
+  }
+
+  // [ARCH-3e] 원거리 실루엣(전부 farMat·비인덱스·같은 속성)을 멀티 드로우 메시 1개로: DC 17~21 → 1(보이는 실루엣 0이면 0).
+  // 렌더러 isBatchedMesh 경로 — 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리·절두체 규칙 그대로).
+  const fars = entries.filter(e => e.farMesh);
+  let farBatch = null;
+  if (fars.length) {
+    const n = fars.length, G = new THREE.BufferGeometry(), S = [], C = [];
+    let nv = 0;
+    for (const e of fars) { const c = e.farMesh.geometry.attributes.position.count; S.push(nv); C.push(c); nv += c; }
+    for (const k of ['position', 'normal', 'uv', 'color']) {
+      const sz = fars[0].farMesh.geometry.attributes[k].itemSize, A = new Float32Array(nv * sz);
+      fars.forEach((e, i) => A.set(e.farMesh.geometry.attributes[k].array, S[i] * sz));
+      G.setAttribute(k, new THREE.BufferAttribute(A, sz));
+    }
+    for (const e of fars) e.farMesh.geometry.dispose();
+    const mT = tex(n, 4), idT = tex(n, 1, 1), MD = mT.image.data, ids = idT.image.data;
+    const fb = farBatch = new THREE.Mesh(G, farMat);
+    root.add(Object.assign(fb, {
+      name: 'lm-far-batch', isBatchedMesh: true, frustumCulled: false, castShadow: false, receiveShadow: false, raycast() {},
+      _matricesTexture: mT, _indirectTexture: idT, _colorsTexture: null, _multiDrawStarts: new Int32Array(n), _multiDrawCounts: new Int32Array(n), _multiDrawCount: 0,
+      onBeforeRender() {
+        let k = 0;
+        fars.forEach((e, i) => {
+          const f = e.farMesh, p = f.position;
+          MD.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p.x, p.y, p.z, 1], i * 16);
+          if (f.visible) { fb._multiDrawStarts[k] = S[i]; fb._multiDrawCounts[k] = C[i]; ids[k++] = i; }
+        });
+        fb._multiDrawCount = k; mT.needsUpdate = idT.needsUpdate = true;
+      },
+    }));
   }
 
   // 부팅/지연 로드 시 반투명 Cutaway 셰이더 변형 사전 예열 (런타임 토글 히치 0)
@@ -1545,6 +1576,7 @@ export function createLandmarkManager({
       clearNear(e);
       if (e.farMesh) e.farMesh.geometry?.dispose?.();
     }
+    if (farBatch) for (const r of [farBatch.geometry, farBatch._matricesTexture, farBatch._indirectTexture]) r.dispose();
     root.clear();
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
     for (const detach of borrowedBindings) detach();

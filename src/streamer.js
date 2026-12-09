@@ -1524,15 +1524,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (built.empty) return false;
     if (!entry.immediate && hasPos && farUnpinned(cMid(tx, TERRAIN_TILE_SIZE), cMid(tz, TERRAIN_TILE_SIZE), lodCfg.evictR + 500)) return false;
     const prev = terrainLoaded.get(key);
-    const geo = makeTerrainGeo(built);
     const plazaTile = tx === Mfloor(stationOrigin.x / TERRAIN_TILE_SIZE)
-      && tz === Mfloor(stationOrigin.y / TERRAIN_TILE_SIZE);
-    const mesh = new THREE.Mesh(geo, plazaTile ? plazaTerrainMat : terrainMat);
+      && tz === Mfloor(stationOrigin.y / TERRAIN_TILE_SIZE), mat = plazaTile ? plazaTerrainMat : terrainMat;
+    // [ARCH-3e] 지형 타일도 셸 풀(타일당 DC → 페이지당 1). 저품질은 그림자맵 자체가 꺼지므로 recv=1 고정과 동일, entry.mesh는 visible 프록시
+    const px = shell && new THREE.Object3D(), h = px && shell.add(plazaTile ? 'plaza' : 'terrain', mat, 1, 0, built, px);
+    const mesh = h ? px : new THREE.Mesh(makeTerrainGeo(built), mat);
+    if (h) mesh.userData.shell = [h];
     mesh.receiveShadow = shadowsEnabled;
     mesh.castShadow = false;
     terrainGroup.add(mesh);
     if (prev) {
       terrainGroup.remove(prev.mesh);
+      shellFree(prev.mesh);
       deferDispose(prev.mesh.geometry, entry.immediate);
     }
     terrainLoaded.set(key, { key, tx, tz, mesh, wu: 0 });
@@ -1898,6 +1901,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (entry.wu === wantedUpdate) continue;
       if (farUnpinned(cMid(entry.tx, TERRAIN_TILE_SIZE), cMid(entry.tz, TERRAIN_TILE_SIZE), terrainEvictR)) {
         terrainGroup.remove(entry.mesh);
+        shellFree(entry.mesh);
         deferDispose(entry.mesh.geometry); // [SENTINEL-08b] 프레임 예산 안 낱개 해제
         terrainLoaded.delete(entry.key);
         terrainInFlight.delete(entry.key);

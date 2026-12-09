@@ -88,8 +88,8 @@ export function createShellPool(root, scene) {
         if ((is = take(p.xf, ni)) >= 0) { page = p; break; }
         give(p.vf, vs, nv);
       }
-      if (!page) { // 페이지 = DC 1이라 크게(벽 2^20·도로 2^19·그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
-        const v = Math.max(name === 'wall' ? 1 << 20 : name === 'road' ? 1 << 19 : 1 << 17, nv);
+      if (!page) { // 페이지 = DC 1이라 크게(벽 2^20·도로·지형 2^19·그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
+        const v = Math.max(name === 'wall' ? 1 << 20 : name === 'road' || name === 'terrain' ? 1 << 19 : 1 << 17, nv);
         page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
         vs = take(page.vf, nv); is = take(page.xf, ni);
       }
