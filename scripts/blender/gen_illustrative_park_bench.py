@@ -28,6 +28,7 @@ COATED_STEEL = (0.22, 0.23, 0.23)
 FOOT_PLATE = (0.26, 0.27, 0.27)
 FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
+SOCKET_FLOOR = (0.15, 0.15, 0.15)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
 
 
@@ -48,6 +49,29 @@ def add_slat(mesh, colors, dims, position, color, rotation=None, *, chamfer=0.00
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer,
                    segments=segments, profile=0.5, affect='EDGES')
     add_part(mesh, colors, slat, color)
+
+
+def add_seat_fastener(mesh, colors, x, y, surface_z):
+    """Model a low-profile head with a blind hex socket above the timber."""
+    head = bmesh.new()
+    rings = []
+    for radius, height in ((0.009, -0.001), (0.007, 0.002),
+                           (0.0035, 0.002), (0.0035, 0.0008)):
+        rings.append([
+            head.verts.new((x + radius * math.cos(angle),
+                            y + radius * math.sin(angle), surface_z + height))
+            for angle in (math.tau * side / 6 for side in range(6))
+        ])
+    for outer, inner in zip(rings, rings[1:]):
+        for side in range(6):
+            next_side = (side + 1) % 6
+            head.faces.new((outer[side], outer[next_side], inner[next_side], inner[side]))
+    head.faces.new(rings[-1])
+    add_part(mesh, colors, head, FASTENER)
+    mesh.verts.ensure_lookup_table()
+    vertex_count = len(mesh.verts)
+    for index in range(vertex_count - len(rings[-1]), vertex_count):
+        colors[mesh.verts[index]] = SOCKET_FLOOR
 
 
 def add_back_fastener(mesh, colors, slat_center, rotation, x):
@@ -160,9 +184,7 @@ def main():
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
-            head = make_cyl(0.009, 0.007, 0.003, 8, (x, head_y, seat_surface_z + 0.0005),
-                            cap_bot=False)
-            add_part(mesh, colors, head, FASTENER)
+            add_seat_fastener(mesh, colors, x, head_y, seat_surface_z)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
     back_boards = (
         (0.568, 0.004, 1),
