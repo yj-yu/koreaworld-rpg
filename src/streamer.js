@@ -11,7 +11,7 @@ import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js'; // [JS-DIET-2] 부팅 시 han-river.json에서 주입된 live binding
 import { loadGlbGeometries } from './glb-lite.js';
-import { createShellPool } from './shell-pool.js'; // [ARCH-3d]
+import { createShellPool, planes, inSphere } from './shell-pool.js'; // [ARCH-3d]
 const { hypot: Mhypot, min: Mmin, floor: Mfloor, round: Mround, max: Mmax, PI: MPI, sin: Msin, cos: Mcos, abs: Mabs } = Math; // [BLDG-A36b] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감) · [BLDG-A37] max·PI 추가(조합 실측)
 
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
@@ -1114,7 +1114,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const collider = new ChunkCollider();
   // [ARCH-3d] 청크 셸(벽·디테일·유리·상가 띠·도로) 멀티 드로우 풀 — ?pool=0이면 기존 청크별 메시
   const QS = globalThis.location?.search || '', shell = /[?&]pool=0/.test(QS) ? null : createShellPool(root, scene);
-  const shellFree = g => { for (const h of g.userData.shell || []) shell.free(h); }; // shell 없으면 userData.shell도 없음
+  const shellFree = g => { for (const h of g.userData.shell || []) h.p ? (h.p.hs.delete(h), h.p.d = 1) : shell.free(h); }; // [ARCH-3f] 가로수 핸들(h.p)은 전역 풀에서 제거 // shell 없으면 userData.shell도 없음
   // [ARCH-3] ?arch=1: arch-inst 후보는 워커가 렌더 메시만 생략 → 지연 청크(arch-instancing.js)의 아키타입별 InstancedMesh 풀(아키타입당 DC 1)
   const ARCH_ON = /[?&]arch=1/.test(QS), archChunks = new Map();
   let archDirty = false, archMod = null;
@@ -1131,10 +1131,37 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   let lodCfg = LOD_PRESETS.high;
 
+  // [ARCH-3f] 가로수 전역 풀: 슬롯(pine·zelk·gink 수관/줄기)별 InstancedMesh 1개(청크마다 4 DC → 슬롯당 1). 매 프레임 청크 경계 구 절두체 판정,
+  // 보이는 청크 집합이 바뀔 때만 행렬을 조밀하게 다시 채운다(로드된 전체 ~1.4k그루, 업로드 ≤ 수백 KB). 수관 recv 고정 = 저품질은 그림자맵 자체가 꺼짐. ?pool=0이면 기존 청크별 메시
+  const tPools = new Map(), I4 = new THREE.Matrix4();
+  const treeFill = cam => {
+    const P = planes(cam, I4);
+    for (const p of tPools.values()) {
+      let ch = p.d, o = 0;
+      for (const h of p.hs) { const v = inSphere(P, ...h.b); if (v !== h.on) h.on = v, ch = 1; }
+      if (!ch) continue;
+      const M = p.im.instanceMatrix, A = M.array;
+      for (const h of p.hs) if (h.on && o + h.a.length <= A.length) A.set(h.a, o), o += h.a.length;
+      p.d = 0; p.im.count = o >> 4; M.clearUpdateRanges(); M.addUpdateRange(0, o); M.needsUpdate = true;
+    }
+  };
+
   function attachTreesInstanced(g, built) {
     const { trees0Mats, trees1Mats, treeBs, tx, tz } = built;
     const addMesh = (slot, mat, matsArr, recvShadow) => {
       if (!matsArr?.length) return;
+      if (shell) {
+        let p = tPools.get(slot);
+        if (!p) {
+          const im = Object.assign(new THREE.InstancedMesh(treeGeos[slot], mat, 8192), { count: 0, frustumCulled: false, receiveShadow: mat !== mats.trunk });
+          im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          if (!treeGlbDone) treeSwapList.push({ im, slot });
+          root.add(im); tPools.set(slot, p = { im, hs: new Set() });
+        }
+        const h = { p, a: matsArr, b: treeBs || [0, 0, 0, 1e9] };
+        p.hs.add(h); p.d = 1; (g.userData.shell ||= []).push(h);
+        return;
+      }
       const im = new THREE.InstancedMesh(treeGeos[slot], mat, matsArr.length >> 4);
       im.userData.sharedGeo = true;
       im.instanceMatrix.array.set(matsArr);
@@ -1821,6 +1848,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (forwardOrCam?.isCamera) {
       lastCamera = forwardOrCam;
     }
+    if (lastCamera) lastCamera.updateMatrixWorld(), treeFill(lastCamera);
 
     lastPosX = pos.x; lastPosZ = pos.z; hasPos = true;
     lastSpeed = vel ? Mhypot(vel.x || 0, vel.y || 0, vel.z || 0) : 0;
