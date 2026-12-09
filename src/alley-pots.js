@@ -1,4 +1,4 @@
-// [B9] 골목 담장 앞 화분 줄 · 스티로폼 텃밭 상자 · 빨간 고무 대야 — 절차적 추정(실측 아님: 실제 위치·유무 데이터 없음)
+// [B9] 골목 담장 앞 화분 줄 · 스티로폼 텃밭 상자 · 빨간 고무 대야([B75] + 종량제 봉투 더미 — [B91] 봉투는 bake 행) — 절차적 추정(실측 아님: 실제 위치·유무 데이터 없음)
 // 배치: Near 청크 collider 건물(옥상 − 지반 30m 미만, 물탱크·파라펫 제외)의 외벽 변 중 바깥 3m 또는 6m 지점이 주거 골목(c4~c6) 노면인 면에서
 //   9m 간격 후보마다 해시 35%, 벽에서 0.3~0.4m 띄워(뒷면 기준, 화분·상자 앞면 ≤ 0.8m, 대야 앞면 ≤ 1.0m) 한 무리(화분 3 + 텃밭 상자, 30%는 대야 추가)
 //   생략: 변 4m 미만 · 무리 바닥 네 모서리·중심이 차도(c≤5) 노면 안 또는 건물 풋프린트 안 · 상가 띠(출입구) 면 1.5m 안 · 지형 미로딩
@@ -17,7 +17,7 @@ export const POT = { STEP: 9, P: 0.35, TUB_P: 0.3, HMAX: 30, MIN_EDGE: 4, SHOP_P
 export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: hasTerrain, rm, tx, tz }) {
   const on = (x, z, lo, hi) => rd(x, z, 0, hi, lo, 1), gy = yield* groundIndex(rm, heightAt, tx, tz); // [B17] gy: 노면·보도 보정 바닥 // [BLDG-A5j] 공용 길 격자(다리 제외는 조회에서)
   // 상가 띠 면(출입구): shop 메시 사각형의 아래 두 정점 A·B
-  const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Mmin(q.ax, q.bx) - 2, Mmin(q.az, q.bz) - 2, Mmax(q.ax, q.bx) + 2, Mmax(q.az, q.bz) + 2]); // [BLDG-A5j] 간판과 같은 면 해석
+  const sAt = yield* gridSteps(shop ? facesFromShop(shop) : [], q => [Mmin(q.ax, q.bx) - 3, Mmin(q.az, q.bz) - 3, Mmax(q.ax, q.bx) + 3, Mmax(q.az, q.bz) + 3]); // [BLDG-A5j] 간판과 같은 면 해석
   const out = [];
   for (const b of own) {
     if (!isBuilding(b)) continue;
@@ -27,7 +27,7 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
       yield; // 변마다(긴 변·많은 변 건물도 한 단계가 짧게)
       const [xi, zi, dx, dz, L] = edge(P, i, n);
       if (L < 4) continue;
-      const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = xi + dx / 2, mz = zi + dz / 2;
+      const ux = dx / L, uz = dz / L, sg = s < 0 ? -1 : 1, nx = sg * uz, nz = -sg * ux, mx = xi + dx / 2, mz = zi + dz / 2;
       if (![3, 6].some(e => on(mx + nx * e, mz + nz * e, 4, 6))) continue;
       for (let t = 2; t < L - 2; t += 9) {
         const h = hash(xi + ux * t, zi + uz * t);
@@ -35,11 +35,13 @@ export function* placePotsSteps({ coll: own, rd, bAt, shop, H: heightAt, ter: ha
         const off = 0.5 + h * 0.3, x = xi + ux * t + nx * off, z = zi + uz * t + nz * off; // 무리 중심(뒤 0.2m) → 뒷면이 벽에서 0.3~0.4m
         // 바닥 사각형(무리 X −1.1~1.4, Z −0.2~0.4)의 네 모서리·중심: 차도 노면·어느 건물(자기 건물 포함, 오목한 모서리) 안이면 생략
         //   로컬 X축 = makeRotationY(yaw)의 X = (nz, −nx) — 변 방향(ux)과 반대일 수 있음
-        const ends = [[-1.1, -0.2], [1.4, -0.2], [-1.1, 0.4], [1.4, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
+        // [B75] 대야 무리(30%)는 바깥쪽에 종량제 봉투 더미(로컬 X 1.4~2.15)까지 → 그 무리만 바닥 사각형 X 끝을 2.2m로 넓혀 검사
+        // [B76b] 상가 띠 면 생략 거리도 X + 0.1(일반 1.5m 그대로 · 대야+봉투 2.3m, 리뷰 A5cg nit 2) — 면 격자 여유 2 → 3m(조회 후보만 넓힘)
+        const tub = h < 0.35 * 0.3, X = tub ? 2.2 : 1.4, ends = [[-1.1, -0.2], [X, -0.2], [-1.1, 0.4], [X, 0.4], [0, 0]].map(([a, c]) => [x + nz * a + nx * c, z - nx * a + nz * c]);
         if (ends.some(([qx, qz]) => on(qx, qz, 0, 5) || bAt(qx, qz).some(o => isBuilding(o) && pip(qx, qz, o.pts)))) continue;
         const y = gy(ends); // [B17] 무리 바닥 네 모서리·중심 최저(차 > 0.25m — 보도 턱 걸침·경사 — 면 생략)
-        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < 1.5) || !hasTerrain(x, z) || y !== y) continue;
-        out.push({ x, y, z, yaw: Matan2(nx, nz), tub: h < 0.35 * 0.3 });
+        if (sAt(x, z).some(q => segD(x, z, q.ax, q.az, q.bx, q.bz) < X + .1) || !hasTerrain(x, z) || y !== y) continue;
+        out.push({ x, y, z, yaw: Matan2(nx, nz), tub });
       }
     }
   }
@@ -57,10 +59,11 @@ function buildPotGeometry() {
   add(new THREE.BoxGeometry(0.54, 0.12, 0.32), 0.4, 0.32, 0, leaf2);                               // 상추·고추 이랑
   add(new THREE.CylinderGeometry(0.34, 0.29, 0.3, 8, 1, true), 1.05, 0.15, 0.05, [0.72, 0.06, 0.05]); // 빨간 고무 대야
   add(new THREE.CircleGeometry(0.32, 8).rotateX(-Math.PI / 2), 1.05, 0.24, 0.05, [0.2, 0.22, 0.24]);  // 고인 물
+  // [B91] B75 봉투 더미(똑같은 공 3개)는 빼고 A53 봉투 GLB bake 행으로(scripts/lib/tub-bags.mjs — 대야 무리마다 모양·크기·방향 다름). 바닥 X 2.2m 검사는 그 자리용으로 유지
   return mergeParts(parts, [8, 0.4, 0.1, 0]); // 대야(8번 부품부터)는 상자 속 한 점으로 접음
 }
 
 export const createAlleyPots = o => createStreetProps({
-    ...o, geometry: buildPotGeometry(), morph: 'tub', alias: 'pots', maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true, ground: true,
+    ...o, geometry: buildPotGeometry(), morph: 'tub', maxCount: 2000, radius: [450, 220], move: 90, target: 'coll', withShop: true, ground: true,
     compute: placePotsSteps,
   });

@@ -5,24 +5,9 @@ import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_HERO_LANDMARKS } from './districts.
 const COV = ['#d9d4ca', '#8fae7c', '#a9cc8e', '#8bbbd8', '#d4b48e', '#c8d4b8', '#bdb8b0', '#cdd6bf'];
 const ROAD = ['#f7c948', '#fde68a', '#ffffff', '#ffffff', '#ffffff', '#f4f1ea', '#e9e2d6', '#b4946a', '#6fa8cf'];
 const ROAD_DEFAULT_W = [22, 18, 14, 10, 7, 5, 4, 3.5, 4];
-const CHOSEONG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-
-function toChoseong(str) {
-  let out = '';
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i) - 0xac00;
-    out += (code >= 0 && code < 11172) ? CHOSEONG[(code / 588) | 0] : str[i];
-  }
-  return out;
-}
-
-function matchKorean(target, query) {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const t = target.toLowerCase();
-  if (t.includes(q)) return true;
-  return toChoseong(t).includes(q);
-}
+const CHOSEONG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const toChoseong = s => s.replace(/[가-힣]/g, c => CHOSEONG[(c.charCodeAt(0) - 44032) / 588 | 0]);
+const matchKorean = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) || (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) || toChoseong(t).includes(q);
 
 export function makeMap(manifest) {
   const B = bounds();
@@ -217,62 +202,58 @@ export function makeMap(manifest) {
   // ── 큰 지도 내 초성·지명·동·역·랜드마크·자치구 즉시 검색 바 ──
   const searchPool = [];
   for (const p of mergedPlaces) {
-    searchPool.push({
-      label: (p.kind === 'station' ? '🚇 ' + p.name + '역' : p.kind === 'peak' ? '⛰ ' + p.name : '📍 ' + p.name),
-      key: p.name + (p.kind === 'station' ? '역' : ''),
-      x: p.x, z: p.z,
-    });
+    if (p.kind === 'gu') continue;
+    const c = p.kind === 'station' ? 's' : p.kind === 'campus' ? 'u' : p.kind === 'peak' ? 'p' : 'a';
+    const n = c === 's' ? p.name.replace(/역?$/, '역') : p.name;
+    searchPool.push({ label: (c === 's' ? '🚇 ' : c === 'p' ? '⛰ ' : '📍 ') + n, key: n, n, s: p.gu || '', c, x: p.x, z: p.z });
   }
   for (const lm of landmarkPins) {
     if (lm.x >= B.x0 && lm.x <= B.x1 && lm.z >= B.z0 && lm.z <= B.z1) {
-      searchPool.push({ label: `★ ${lm.name}`, key: `${lm.name} ${lm.gu}`, x: lm.x, z: lm.z });
+      searchPool.push({ label: `★ ${lm.name}`, key: `${lm.name} ${lm.gu}`, n: lm.name, s: lm.gu, c: 'l', x: lm.x, z: lm.z });
     }
   }
   for (const d of SEOUL_DISTRICTS || []) {
     const [dx, dz] = toWorldXZ(d.lat, d.lon);
     if (dx >= B.x0 && dx <= B.x1 && dz >= B.z0 && dz <= B.z1) {
-      searchPool.push({ label: `🏛 ${d.name}`, key: d.name, x: dx, z: dz });
+      searchPool.push({ label: `🏛 ${d.name}`, key: d.name, n: d.name, s: d.en || '', c: 'a', x: dx, z: dz });
     }
   }
 
+  const $ = id => document.getElementById(id);
+  const inp = $('map-inp'), chips = $('map-chips'), nv = $('map-nv'), kk = $('map-kk');
+  const extUrl = (la, lo, nm = 'SeoulWorld') => [
+    `https://map.naver.com/p/?c=${(lo * 111319.4908).toFixed(2)},${(Math.log(Math.tan((90 + la) * Math.PI / 360)) * 6378137).toFixed(2)},16,0,0,0,dh`,
+    `https://map.kakao.com/link/map/${encodeURIComponent(nm)},${la.toFixed(6)},${lo.toFixed(6)}`,
+  ];
+  const syncExtLinks = st => {
+    if (!nv || !st) return;
+    [nv.href, kk.href] = extUrl(origin.lat - st.pos.z / origin.kz, origin.lon + st.pos.x / origin.kx);
+  };
   let searchInput = null;
-  if (wrap && !document.getElementById('map-search-bar')) {
-    const bar = document.createElement('div');
-    bar.id = 'map-search-bar';
-    bar.style.cssText = 'display:flex;gap:8px;align-items:center;width:min(680px,92vw);flex-wrap:wrap;justify-content:center;';
-    const inp = document.createElement('input');
-    inp.type = 'search';
-    inp.placeholder = '장소·동·역·랜드마크 초성 검색 (예: ㅅㅇㄷ, 역삼동, 신림역) — Enter 즉시 이동';
-    inp.style.cssText = 'flex:1;min-width:240px;padding:8px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.24);background:rgba(15,23,42,.88);color:#fff;font:600 13.5px Pretendard,sans-serif;outline:none;';
-    const chips = document.createElement('div');
-    chips.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%;min-height:28px;';
-
+  if (inp && chips) {
+    $('map-sp').onclick = () => api.onSearch?.(inp.value.trim());
     const renderChips = () => {
       chips.replaceChildren();
-      const q = inp.value;
-      const matches = searchPool.filter(it => matchKorean(it.key, q)).slice(0, 8);
+      const matches = searchPool.filter(it => matchKorean(it.key, inp.value)).slice(0, 8);
       for (const m of matches) {
         const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = m.label;
-        b.style.cssText = 'all:unset;cursor:pointer;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(59,130,246,.28);border:1px solid rgba(147,197,253,.35);color:#e2e8f0;';
+        b.type = 'button'; b.textContent = m.label;
         b.onclick = () => { api.toggleBig(); api.onPick?.(m.x, m.z); };
         chips.appendChild(b);
       }
       return matches;
     };
-    inp.addEventListener('keydown', e => {
+    inp.onkeydown = e => {
       e.stopPropagation();
       if (e.key === 'Escape') { api.toggleBig(); return; }
       if (e.key === 'Enter') {
-        const m = renderChips()[0];
-        if (m) { api.toggleBig(); api.onPick?.(m.x, m.z); }
+        const q = inp.value.trim(), m = renderChips()[0];
+        if (m && !/https?:|naver|kakao|google|@|,/i.test(q)) { api.toggleBig(); api.onPick?.(m.x, m.z); }
+        else if (q) api.onSearch?.(q);
       }
-    });
-    inp.addEventListener('keyup', e => e.stopPropagation());
-    inp.addEventListener('input', renderChips);
-    bar.append(inp, chips);
-    wrap.insertBefore(bar, wrap.firstChild);
+    };
+    inp.onkeyup = e => e.stopPropagation();
+    inp.oninput = renderChips;
     searchInput = { inp, renderChips };
   }
 
@@ -283,7 +264,7 @@ export function makeMap(manifest) {
   let bigX, bigZ, bigCarX, bigCarZ;
 
   const api = {
-    bigOpen: false, onPick: null,
+    bigOpen: false, onPick: null, onSearch: null, pool: searchPool, ext: extUrl, mk: matchKorean,
     drawMini(st, _cam = null, force = false) {
       if (api.bigOpen) api.drawBig(st, force);
       const now = performance.now();
@@ -438,7 +419,7 @@ export function makeMap(manifest) {
         if (document.pointerLockElement) document.exitPointerLock();
         big.width = W; big.height = H;
         bigX = undefined;
-        if (st) api.drawBig(st);
+        if (st) { syncExtLinks(st); api.drawBig(st); }
         if (searchInput) { searchInput.inp.value = ''; searchInput.renderChips(); setTimeout(() => searchInput.inp.focus(), 20); }
       }
     },
@@ -448,6 +429,7 @@ export function makeMap(manifest) {
         const { x: carX, z: carZ } = st.car.pos;
         if (!force && x === bigX && z === bigZ && carX === bigCarX && carZ === bigCarZ) return;
         bigX = x; bigZ = z; bigCarX = carX; bigCarZ = carZ;
+        syncExtLinks(st);
       } else {
         bigX = undefined;
       }

@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk, procGlass, rnd } from '../src/chunk-format.js';
+import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, unpackRoofIndex, procGlass, rnd } from '../src/chunk-format.js';
 import { detectSeoulDistrict, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
 import { heroConflictExclusions } from './lib/conflict-geometry.mjs';
 import { createInstanceSafety, instanceFootprintIoU } from './lib/arch-instance-safety.mjs';
+import { compoundModels, fitCompound, isConcave } from './lib/compound-footprints.mjs';
 import './lib/world-static.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -381,13 +382,17 @@ const coverage = [...new Set([5, 10, 16, archetypes.length])].filter(n => n <= a
   };
 });
 const excludedByReason = { road: 0, landmark: 0, building: 0 };
+const rejected = new Uint8Array(total);
 let instanceCount = 0, checked = 0;
 for (const chunk of instancesByChunk.values()) {
   chunk.rows.sort((a, b) => a.index - b.index);
   chunk.rows = chunk.rows.filter(row => {
     checked++;
     const reason = safety.assess(row);
-    if (reason) excludedByReason[reason]++;
+    if (reason) {
+      excludedByReason[reason]++;
+      rejected[row.offset] = 1;
+    }
     return !reason;
   });
   instanceCount += chunk.rows.length;
@@ -438,9 +443,9 @@ function fitInstance(row) {
     const area = w * d;
     if (Math.min(area, row.area) / Math.max(area, row.area) < minIoU - 1e-6) continue;
     const transform = { x: row.x, z: row.z, yaw: row.yaw, w, d, offset: row.offset };
-    if (instanceFootprintIoU(transform, row.points, row.area) >= minIoU && !safety.assess(transform)) {
-      return { row, w, d, h: row.h };
-    }
+    if (instanceFootprintIoU(transform, row.points, row.area) < minIoU) continue;
+    if (!safety.assess(transform)) return { row, w, d, h: row.h };
+    rejected[row.offset] = 1;
   }
   return null;
 }
@@ -587,10 +592,126 @@ for (const [index, { name, rows }] of tallGroups.entries()) {
 }
 const tallCoverage = { checked: tallChecked, protected: tallProtected, accepted: tallAccepted, activated: tallActivated,
   additionalPercentagePoints: ratio(tallActivated, total), legacyTall };
+const assigned = new Uint8Array(total);
+for (const { rows } of instancesByChunk.values()) for (const row of rows) assigned[row.offset] = 1;
+const terrain = JSON.parse(fs.readFileSync(path.join(chunkDir, 'manifest.json'))).terrain;
+const readTerrain = file => {
+  const raw = fs.readFileSync(path.join(root, 'public', file));
+  return raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+};
+const overview = decodeTerrainOverview(readTerrain(terrain.overview));
+const terrainTiles = new Map();
+function ground(x, z) {
+  const [tx, tz] = terrainTileCoords(x, z), key = `${tx},${tz}`;
+  if (!terrainTiles.has(key)) {
+    const file = terrain.template.replace('{tx}', tx).replace('{tz}', tz);
+    terrainTiles.set(key, fs.existsSync(path.join(root, 'public', file)) ? decodeTerrainTile(readTerrain(file)) : null);
+  }
+  const tile = terrainTiles.get(key) ?? overview;
+  const nx = tile.n ?? tile.nx, nz = tile.n ?? tile.nz;
+  const gx = Math.max(0, Math.min(nx - 1, (x - tile.x0) / tile.cell));
+  const gz = Math.max(0, Math.min(nz - 1, (z - tile.z0) / tile.cell));
+  const i = Math.min(nx - 2, Math.floor(gx)), j = Math.min(nz - 2, Math.floor(gz));
+  const ax = gx - i, az = gz - j, n = j * nx + i, h = tile.heights;
+  return ((1 - ax) * h[n] + ax * h[n + 1]) * (1 - az) +
+    ((1 - ax) * h[n + nx] + ax * h[n + nx + 1]) * az;
+}
+const compoundReasons = {
+  fillOrInvalid: fills + invalid, protectedOrTall: 0, tiny: 0, steep: 0,
+  lShape: 0, uShape: 0, otherConcave: 0, safety: 0, other: 0,
+};
+const compoundSafety = { road: 0, landmark: 0, building: 0 };
+const compoundRetries = [];
+const compoundBuckets = new Map(compoundModels.map(model => [model.id, { model, candidates: 0, accepted: [] }]));
+for (const group of groups) for (const row of group.rows) {
+  if (assigned[row.offset]) continue;
+  let cx = 0, cz = 0;
+  for (let i = 0; i < row.points.length; i += 2) {
+    cx += row.points[i];
+    cz += row.points[i + 1];
+  }
+  cx /= row.vertices;
+  cz /= row.vertices;
+  const roofIndex = unpackRoofIndex(row.flags);
+  if (row.h >= 21 || isDobongsanCanopy(row) ||
+      (group.kind === 2 && row.h <= 8 && ((33025 >> roofIndex) & 1)) ||
+      procGlass(row.flags, group.kind, row.h, rnd(Math.round(cz * 5), Math.round(cx * 2))) ||
+      measured.some(b => (cx - b.x) ** 2 + (cz - b.z) ** 2 < b.r ** 2)) {
+    compoundReasons.protectedOrTall++;
+    continue;
+  }
+  if (row.area < 20 || row.d < 3) { compoundReasons.tiny++; continue; }
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < row.points.length; i += 2) {
+    const h = ground(row.points[i], row.points[i + 1]);
+    min = Math.min(h, min);
+    max = Math.max(h, max);
+  }
+  if (max - min > 2) { compoundReasons.steep++; continue; }
+  if (!isConcave(row.points)) {
+    compoundReasons[rejected[row.offset] ? 'safety' : 'other']++;
+    continue;
+  }
+  const instance = fitCompound(row);
+  if (!instance) { compoundReasons.otherConcave++; continue; }
+  const bucket = compoundBuckets.get(instance.archId);
+  compoundReasons[bucket.model.form === 'L' ? 'lShape' : 'uShape']++;
+  bucket.candidates++;
+  // Audit the enclosing Float32 MBR. This conservatively reserves the notch too.
+  const reason = safety.assess(instance);
+  if (reason) {
+    compoundSafety[reason]++;
+    compoundRetries.push({ bucket, instance, row, kind: group.kind, reason });
+    continue;
+  }
+  bucket.accepted.push({ instance, row, kind: group.kind });
+}
+const recoveredByReason = { road: 0, landmark: 0, building: 0 };
+for (const { bucket, instance, row, kind, reason } of compoundRetries) {
+  // Keep every ARCH-9 approval. Rejected models reserve only their occupied footprint.
+  if (safety.assess(instance, bucket.model.rectangles)) continue;
+  bucket.accepted.push({ instance, row, kind });
+  recoveredByReason[reason]++;
+}
+const recovered = Object.values(recoveredByReason).reduce((sum, count) => sum + count, 0);
+const compoundArchetypes = [];
+let compoundActivated = 0, compoundAccepted = 0;
+for (const { model, candidates, accepted } of compoundBuckets.values()) {
+  if (!accepted.length) continue;
+  const { id, form, outline } = model;
+  const ready = fs.existsSync(path.join(root, 'public/models/arch', `${id}.glb`));
+  const byKind = new Map();
+  for (const { instance, row, kind } of accepted) {
+    byKind.set(kind, (byKind.get(kind) ?? 0) + 1);
+    if (ready) instancesByChunk.get(row.filename).rows.push(instance);
+  }
+  const kind = [...byKind].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+  const stats = Object.fromEntries(['w', 'd', 'h', 'floors', 'area', 'rectangularity', 'vertices']
+    .map(key => [key, distribution(accepted.map(({ row }) => row), key)]));
+  compoundAccepted += accepted.length;
+  if (ready) compoundActivated += accepted.length;
+  compoundArchetypes.push({
+    id, name: `${form === 'L' ? 'ㄱ' : 'ㄷ'}자 복합형 ${id}`, kind, status: ready ? 'ready' : 'proposed',
+    count: candidates, safetyAccepted: accepted.length, activatedAdditional: ready ? accepted.length : 0,
+    stats, style: { ...estimateStyle(kind, stats), roofType: 'flat' },
+    modelSpec: {
+      body: 'compound', bodySize: [1, 1, 1], bodyOrigin: 'bottomCenter', footprintXZ: outline,
+      roof: { type: 'flat', roofH: 0.9, scaleY: false },
+      facade: { atlas: 'ARCH-2b', material: 'arch_vc', maxFootprintOverhang: 0 }, maxTriangles: 300,
+    },
+  });
+}
+const previousRecords = instanceCount - legacyTall + activated + tallActivated;
+const residual = total - previousRecords;
+assert.equal(Object.values(compoundReasons).reduce((sum, n) => sum + n, 0), residual);
+const compoundCoverage = { residual, reasons: compoundReasons, boundingBoxRejected: compoundSafety,
+  recovered, recoveredByReason, additionalPercentagePointsFromRecovery: ratio(recovered, total),
+  accepted: compoundAccepted, activated: compoundActivated, additionalPercentagePoints: ratio(compoundActivated, total) };
+console.log('ARCH-9', compoundCoverage);
 const activation = {
   additional: activated, shrunk, additionalPercentagePoints: ratio(activated, total),
-  combined: instanceCount - legacyTall + activated + tallActivated,
-  combinedPercent: ratio(instanceCount - legacyTall + activated + tallActivated, total),
+  combined: previousRecords + compoundActivated,
+  combinedPercent: ratio(previousRecords + compoundActivated, total),
 };
 const instanceData = {
   version: instanceVersion, path: 'data/arch-inst/{tx}_{tz}.bin', files: instancesByChunk.size,
@@ -609,8 +730,8 @@ const catalog = {
   safetyAudit,
   styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
   candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
-  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, activation, tallCoverage,
-  archetypes: [...archetypes, ...proposals, ...tallArchetypes],
+  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, activation, tallCoverage, compoundCoverage,
+  archetypes: [...archetypes, ...proposals, ...tallArchetypes, ...compoundArchetypes],
 };
 const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, parametricCandidates, parametricPercentOfArchetype, parametricPercentOfAll }) =>
   `| ${id} | ${name} | ${kind} | ${count} | ${percentOfAll.toFixed(2)}% | ${stats.w.p50} × ${stats.d.p50} × ${stats.h.p50} | ${parametricCandidates} | ${parametricPercentOfArchetype.toFixed(2)}% | ${parametricPercentOfAll.toFixed(2)}% |`);
@@ -630,7 +751,7 @@ const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, '
 const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const engineSection = previousReport.match(/^## ARCH-3 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
-const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7 · ARCH-8)
+const doc = `# 서울 일반 건물 아키타입 분석 (ARCH-1 · ARCH-1b · ARCH-1c · ARCH-4 · ARCH-6 · ARCH-7 · ARCH-8 · ARCH-9 · ARCH-10)
 
 \`node scripts/cluster-buildings.mjs\`로 생성하고 \`node scripts/cluster-buildings.mjs --check\`로 바이트 단위 재현성을 검사한다.
 500m 청크 ${Object.keys(chunks).length}개의 건물 레코드 ${total}건에서 지면 폴리곤 ${fills}건과 유효 치수가 없는 레코드 ${invalid}건을 제외한 ${eligible}건을 ${selected.k}개 군집으로 분류했다. 군집 내 비율은 해당 군집 건수, 전체 비율과 커버리지는 전체 ${total}개 청크 레코드를 분모로 쓴다.
@@ -744,7 +865,7 @@ ${districtRows.join('\n')}
 
 21m 이상 공동주택(k=1)·상업/미분류(k=3) ${tallChecked}동을 확인했다. 공동주택은 MBR 장단비 1.8을 기준으로 판상형·탑상형을 나눴다. 용도와 형상별로 기존 표준화 특성을 사용해 판상형 3개, 탑상형 3개, 오피스 2개까지 군집화했다. 오피스는 원본 용도 분류로 추정했다.
 
-실측 외벽색 지정 동, 유리 커튼월, 전용 플랫폼, 옥상 크라운 대상 60m 이상 공동주택 등 ${tallProtected}동을 군집 대상에서 제외했다. 나머지는 히어로 제외영역·도로·이웃 건물 충돌과 풋프린트 IoU ≥ 0.80을 감사했다. 통과 ${tallAccepted}동 중 모델이 있는 ${tallActivated}동을 저장했다(+${tallCoverage.additionalPercentagePoints.toFixed(2)}%p). 인스턴스 파일 총 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
+실측 외벽색 지정 동, 유리 커튼월, 전용 플랫폼, 옥상 크라운 대상 60m 이상 공동주택 등 ${tallProtected}동을 군집 대상에서 제외했다. 나머지는 히어로 제외영역·도로·이웃 건물 충돌과 풋프린트 IoU ≥ 0.80을 감사했다. 통과 ${tallAccepted}동 중 모델이 있는 ${tallActivated}동을 저장했다(+${tallCoverage.additionalPercentagePoints.toFixed(2)}%p).
 
 버전 2는 버전 1에서 워커가 일괄 거부하던 고층 ${legacyTall}개 레코드를 걷어내고 새로 검증한 31~38번만 고층 후보로 저장한다. 본체는 정규화 1×1×1, 지붕과 옥탑은 분리된 지붕 노드에 담아 높이를 미터 단위로 유지한다.
 
@@ -753,6 +874,36 @@ ${districtRows.join('\n')}
 | ID | 유형 | 군집 동수 | 중앙 w×d×h (m) | 안전 통과 | 저장 |
 | ---: | --- | ---: | --- | ---: | ---: |
 ${tallArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.stats.w.p50} × ${a.stats.d.p50} × ${a.stats.h.p50} | ${a.safetyAccepted} | ${a.activatedAdditional} |`).join('\n')}
+
+## ARCH-9 잔여 건물과 복합 풋프린트
+
+이전 인스턴스 아카이브에 없는 ${residual}동을 먼저 해당하는 항목에 하나씩 집계했다. 경사지는 DEM 보간으로 구한 풋프린트 꼭짓점 고저차가 2m 초과인 사례다. ㄱ·ㄷ자는 정규화 평면 템플릿을 90°씩 회전해 원본과 IoU ≥ 0.85로 일치한 사례다. 닫힌 ㅁ자 중정은 단일 링 청크에서 별도 확인할 수 없어, 확인 가능한 다른 오목 외곽과 함께 후속 분석 대상으로 둔다.
+
+| 분류 순서와 기준 | 동수 |
+| --- | ---: |
+| 채움 또는 무효 | ${compoundReasons.fillOrInvalid} |
+| 고층 또는 전용 렌더링(유리·실측 외벽·플랫폼·한옥 후보) | ${compoundReasons.protectedOrTall} |
+| 극소형(20m² 미만 또는 단변 3m 미만) | ${compoundReasons.tiny} |
+| 경사지 | ${compoundReasons.steep} |
+| ㄱ자 일치 | ${compoundReasons.lShape} |
+| ㄷ자 일치 | ${compoundReasons.uShape} |
+| 기타 오목 외곽 | ${compoundReasons.otherConcave} |
+| 이전 안전 검사 탈락(위 분류 제외) | ${compoundReasons.safety} |
+| 기타(볼록 외곽 포함) | ${compoundReasons.other} |
+
+정규화 모델 전체를 감싸는 Float32 MBR에 ARCH-4 검사를 적용했을 때 도로 ${compoundSafety.road}동·랜드마크 ${compoundSafety.landmark}동·이웃 ${compoundSafety.building}동이 탈락했다. 이 검사를 통과한 ${compoundAccepted - recovered}동은 보존했다.
+
+| ID | 정규화 모델 | 형상 일치 | 안전 통과 | 저장 |
+| ---: | --- | ---: | ---: | ---: |
+${compoundArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.safetyAccepted} | ${a.activatedAdditional} |`).join('\n')}
+
+생성 순서는 \`node scripts/cluster-buildings.mjs\`, \`blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_arch_models.py -- --arch9\`, \`node scripts/cluster-buildings.mjs\`이다.
+
+## ARCH-10 복합형 안전 검사 정밀화
+
+MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3개 사각형으로 재검사했다. 모든 사각형이 기존 도로 폭·랜드마크 여유·원본 이웃·앞서 승인한 인스턴스와 겹치지 않을 때만 저장한다. 각 사각형에 같은 Float32 변환을 적용하고 전체가 통과한 뒤 한꺼번에 색인한다.
+
+추가 통과 ${recovered}동(+${compoundCoverage.additionalPercentagePointsFromRecovery.toFixed(2)}%p). 최초 탈락 원인별 회복은 도로 ${recoveredByReason.road}동·랜드마크 ${recoveredByReason.landmark}동·이웃 ${recoveredByReason.building}동이다. 복합형 합계 ${compoundActivated}동, 전체 아카이브 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });

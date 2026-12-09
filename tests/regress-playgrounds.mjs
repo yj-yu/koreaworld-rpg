@@ -19,9 +19,9 @@ assert.equal(rows.length, meta.count, 'playgroundsMeta.count와 행 수 불일�
 const chunkKeys = new Set(Object.keys(man.chunks));
 for (const [k, R] of Object.entries(pg)) {
   assert.ok(chunkKeys.has(k), `운동장 소유 청크 ${k}가 manifest.chunks에 없음`);
-  // [B73] 행 = [x, z, t, L, g] 또는 6번째 1(조회대 생략 — 조회대 자리 지반 범위 > 0.6m)
-  for (const r of R) assert.ok((r.length === 5 || r.length === 6 && r[5] === 1) && r.every(Number.isFinite) && r[3] > 19 && Math.abs(r[4]) > 7, `운동장 행 형식 오류 ${k}: ${JSON.stringify(r)}`);
+  // [B73·B74] 행 = [x, z, t, L, g] 또는 6번째 생략 비트 1·2·3(1 조회대 · 2 스탠드)
+  for (const r of R) assert.ok((r.length === 5 || r.length === 6 && [1, 2, 3].includes(r[5])) && r.every(Number.isFinite) && r[3] > 19 && Math.abs(r[4]) > 7, `운동장 행 형식 오류 ${k}: ${JSON.stringify(r)}`);
 }
 // 다시 계산해 같은지(입력 지문 = 청크·개요·읽은 타일 내용) — 다르면 build-playgrounds가 exit 1
 execFileSync(process.execPath, [path.join(ROOT, 'scripts/build-playgrounds.mjs'), '--dir', DIR, '--check'], { stdio: 'inherit' });
-console.log(`[regress-playgrounds] OK · 운동장 ${rows.length}곳(조회대 생략 ${rows.filter(r => r[5] === 1).length}) · ${Object.keys(pg).length}청크 · estimated`);
+console.log(`[regress-playgrounds] OK · 운동장 ${rows.length}곳(조회대 생략 ${rows.filter(r => r[5] & 1).length} · 스탠드 생략 ${rows.filter(r => r[5] & 2).length}) · ${Object.keys(pg).length}청크 · estimated`);

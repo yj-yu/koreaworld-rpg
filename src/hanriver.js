@@ -98,10 +98,10 @@ uniform vec3 uF,uL,uC[4],uP[NB];uniform vec4 uA[NB],uB[NB];varying vec3 vW;varyi
 vec3 vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);vec4 j=mod(vec4(i,i+1.),289.),h=fract(sin(j.xzxz*127.1+j.yyww*311.7)*43758.5);float a=h.y-h.x,b=h.z-h.x,k=h.w-h.z-a;return vec3(h.x+a*u.x+(b+k*u.x)*u.y,6.*f*(1.-f)*vec2(a+k*u.y,b+k*u.x));}
 void main(){float t=uF.x,dm=length(cameraPosition-vW),a=.52;vec2 q=vW.xz*.085;vec3 w=vec3(0.);mat2 R=mat2(.8,-.6,.6,.8),M=mat2(1.);
 for(int i=0;i<3;i++){vec3 n=vn(q+vec2(t*(i==1?-.34:.38),t*(i==2?-.28:.24)));w+=vec3(n.x*a,(n.yz*M)*a);q=R*q*2.1+17.3;M=R*M*2.1;a*=.52;}
-float h=w.x*2.-.93,spk=vn(vW.xz*.55+vec2(t*.9,-t*.65)).x,de=exp(-dm*.0017),ea=S(.004,.046,min(vU,1.-vU)+h*.004),wb=1.-ea;vec2 g=w.yz*de;
+float h=w.x*2.-.93,spk=vn(vW.xz*.55+vec2(t*.9,-t*.65)).x,de=exp(-dm*.0017),ea=S(.004,.18,min(vU,1.-vU)+(h-.07)*.032),wb=1.-ea;vec2 g=w.yz*de;
 vec3 N=normalize(vec3(g.x*.25,1.,g.y*.25)),N2=normalize(N+vec3((spk-.5)*.22*de,0.,h*.14)),V=normalize(cameraPosition-vW),H=normalize(normalize(uL)+V);
 float fr=.04+.96*pow(1.-max(dot(N,V),0.),3.4),nh=max(dot(N,H),0.),nh2=max(dot(N2,H),0.);
-vec3 col=mix(mix(uC[0],uC[1],C(.5+.45*h)),uC[2],min(fr*(.74+uF.z*.12),.84))*mix(1.,.5,wb)+uC[3]*uF.y*(pow(nh2,240.)*(1.7+2.3*S(.42,.86,spk))+pow(nh,38.)*.52*S(.05,.72,h+spk*.32)+pow(nh,9.)*.15*(.35+.65*fr))*(1.-wb*.65);
+vec3 col=mix(mix(uC[0],uC[1],C(.5+.45*h)),uC[2],min(fr*(.74+uF.z*.12),.84))*mix(1.,.94,wb)+uC[3]*uF.y*(pow(nh2,240.)*(1.7+2.3*S(.42,.86,spk))+pow(nh,38.)*.52*S(.05,.72,h+spk*.32)+pow(nh,9.)*.15*(.35+.65*fr))*(1.-wb*.5);
 if(uF.z>0.){vec2 cm=cameraPosition.xz;vec3 ac=vec3(0.);for(int i=0;i<NB;i++){vec2 o=uA[i].xy,u=uA[i].zw,rl=vW.xz-o;float s=dot(rl,u);if(s<uB[i].x||s>uB[i].y)continue;vec2 nm=vec2(-u.y,u.x);float lt=dot(rl,nm),sd=dot(cm-o,nm),d=max(abs(lt)-uB[i].z,0.);if(d>160.)continue;float tw=step(0.,lt*sd),L=mix(8.,22.+min(abs(sd)*.1,90.),tw),k=(s+g.x*7.+h*2.5)/16.,pk=mix(pow(.5+.5*cos(k*6.2832),4.5),.28,C(fwidth(k)*1.5)),br=mix(S(.18,.82,.5+.5*sin(d*.45-t*1.9+h*5.+g.y*5.)),.5,C(fwidth(d*.45)*1.5));vec3 c=uB[i].w>.5?C(abs(mod((s-uB[i].x)/(uB[i].y-uB[i].x)*5.1+vec3(0.,4.,2.),6.)-3.)-1.):uP[i];ac+=c*exp(-d/L)*(.3+.7*tw)*pk*(.45+.55*br);}col+=ac*uF.z*2.2;}
 gl_FragColor=vec4(col,.96*ea);}`,
     transparent: true, depthWrite: false,

@@ -1,0 +1,60 @@
+"""Generate an illustrative, unplaced Seoul sidewalk railing module.
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_pedestrian_railing.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+
+FILENAME = "seoul-pedestrian-railing-illustrative.glb"
+POST_SPACING = 0.96
+POST_WIDTH = 0.068
+POST = (0.25, 0.26, 0.27)
+RAIL = (0.29, 0.30, 0.31)
+FITTING = (0.22, 0.23, 0.24)
+
+
+def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
+    part = make_box(*size, center)
+    if bevel:
+        edges = [edge for edge in part.edges
+                 if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
+        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect='EDGES')
+    add_part(mesh, colors, part, color)
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    for x in (-POST_SPACING, 0, POST_SPACING):
+        # The buried post passes through a low, eased cover at pavement level.
+        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.24), (x, 0, 0.32), POST, 0.004, axis=2)
+        add_box(mesh, colors, (0.127, 0.127, 0.036), (x, 0, 0.018), FITTING, 0.004)
+
+    for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
+        span = POST_SPACING - POST_WIDTH
+        add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875), RAIL, 0.006, axis=0)
+        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232), RAIL)
+
+        # Sleeve blocks bridge each rail end to the post. The thinner
+        # pickets penetrate the two rails so grazing views show no gaps.
+        for side in (-1, 1):
+            x = bay_center + side * (span / 2 - 0.014)
+            add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875), FITTING)
+            add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232), FITTING)
+        for index in range(-2, 3):
+            x = bay_center + index * 0.152
+            add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548), POST)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.65, metallic=0,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

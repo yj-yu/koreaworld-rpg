@@ -1,0 +1,70 @@
+"""Generate a standalone, illustrative Seoul park bench (front faces glTF +Z).
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_bench.py
+"""
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+from mathutils import Matrix, Vector
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+
+FILENAME = "park-bench-illustrative-slats.glb"
+WOOD = (
+    (0.57, 0.37, 0.22),
+    (0.59, 0.39, 0.23),
+    (0.55, 0.35, 0.21),
+    (0.58, 0.38, 0.22),
+)
+COATED_STEEL = (0.22, 0.23, 0.23)
+FOOT_PLATE = (0.26, 0.27, 0.27)
+
+
+def add_rail(mesh, colors, start, end, width):
+    """Join two frame points with rectangular steel tube."""
+    start, end = Vector(start), Vector(end)
+    axis = end - start
+    rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
+    add_part(mesh, colors, make_box(width, width, axis.length, (start + end) / 2, rotation),
+             COATED_STEEL)
+
+
+def add_slat(mesh, colors, dims, position, color, rotation=None):
+    slat = make_box(*dims, position, rotation)
+    bmesh.ops.bevel(slat, geom=list(slat.edges), offset=0.004, segments=1, affect='EDGES')
+    add_part(mesh, colors, slat, color)
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    for x in (-0.67, 0.67):
+        for y in (-0.175, 0.205):
+            add_part(mesh, colors, make_box(0.085, 0.090, 0.012, (x, y, 0.006)), FOOT_PLATE)
+        add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
+        add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
+        add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
+        add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
+        add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
+
+    # Slat gaps stay open for drainage and the chamfers catch grazing light.
+    for y, color in zip((-0.183, -0.061, 0.061, 0.183), WOOD):
+        add_slat(mesh, colors, (1.80, 0.105, 0.033), (0, y, 0.446), color)
+    back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
+    for z, color in zip((0.568, 0.692, 0.816), WOOD[1:]):
+        # Set the rear of each slat into the inclined steel back post.
+        y = 0.205 + (z - 0.397) * 0.111 / 0.451 - 0.028
+        add_slat(mesh, colors, (1.80, 0.032, 0.106), (0, y, z), color, back_rotation)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.67, metallic=0.0,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

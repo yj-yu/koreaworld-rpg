@@ -1,0 +1,75 @@
+"""Generate the unplaced, illustrative Seoul park trail sign.
+
+blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_trail_sign.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part,
+    clear_scene,
+    finalize_and_export,
+    make_box,
+    make_quad_xz,
+)
+
+FILENAME = "park-trail-sign-illustrative-recessed.glb"
+METAL = (0.24, 0.27, 0.25)
+TIMBER = (0.42, 0.29, 0.20)
+HEADER = (0.17, 0.35, 0.27)
+PAPER = (0.84, 0.84, 0.74)
+PLANTING = (0.62, 0.72, 0.54)
+TRAIL = (0.35, 0.45, 0.32)
+
+
+def add_map(mesh, colors, side):
+    # Mirror the graphic in world space so it reads consistently on both faces.
+    def field(x0, x1, z0, z1, depth, color):
+        lo, hi = sorted((-side * x0, -side * x1))
+        add_part(mesh, colors, make_quad_xz(lo, hi, z0, z1, side * depth, side), color)
+
+    field(-0.264, 0.264, 1.293, 1.395, 0.030, HEADER)
+    field(-0.264, 0.264, 0.907, 1.293, 0.030, PAPER)
+    field(-0.221, 0.221, 0.990, 1.251, 0.031, PLANTING)
+    for x0, x1, z0, z1 in (
+        (-0.160, -0.140, 1.019, 1.156),
+        (-0.140, 0.128, 1.136, 1.156),
+        (0.108, 0.128, 1.156, 1.223),
+        (-0.017, 0.003, 1.054, 1.136),
+    ):
+        field(x0, x1, z0, z1, 0.032, TRAIL)
+
+    field(-0.187, -0.113, 1.330, 1.356, 0.031, PAPER)
+    field(-0.084, 0.067, 1.336, 1.350, 0.031, PAPER)
+    field(-0.201, -0.177, 0.935, 0.959, 0.031, TRAIL)
+    field(-0.161, -0.058, 0.941, 0.953, 0.031, TRAIL)
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    for x in (-0.28, 0.28):
+        add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
+    add_part(mesh, colors, make_box(0.68, 0.116, 0.044, (0, 0, 1.45)), METAL)
+    add_part(mesh, colors, make_box(0.628, 0.084, 0.036, (0, 0, 0.889)), TIMBER)
+    add_part(mesh, colors, make_box(0.528, 0.084, 0.033, (0, 0, 1.4115)), TIMBER)
+    for x in (-0.289, 0.289):
+        add_part(mesh, colors, make_box(0.05, 0.084, 0.521, (x, 0, 1.1675)), TIMBER)
+
+    # The opaque two-sided display sits 12 mm behind the frame face.
+    add_part(mesh, colors, make_box(0.528, 0.058, 0.488, (0, 0, 1.151)), METAL)
+    for side in (-1, 1):
+        add_map(mesh, colors, side)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.81, metallic=0.0,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

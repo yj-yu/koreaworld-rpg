@@ -2876,3 +2876,255 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
   - `style-hlod --check`는 여전히 실패(stale).
   - 지금 재적용하면 **4,349블록**이 바뀐다(3b601657 때 3,833 → +516). 평균 RGB 차 29.8/26.7/20.2, 높이는 평균 +3.61m·최대 11.4m.
   - 결과: `.agent-shots/a5cd/hlod-restyled-3b601657.bin`과 before/after 빌드는 옛 입력 기준이다. 채택이 결정되면 3e8e7332(또는 그때 main)에서 다시 생성해야 한다. gpu-a 대조는 같은 종류의 변화라 판단 근거로는 유효하지만, 새로 추가되는 516블록은 컷에 없다.
+- 리드 결정: ②는 ARCH 루프 몫으로 보류(입력이 계속 바뀜).
+
+## A5cf GitHub 'Quality Gate CI' 실패 원인 판정 (감시만 — 코드 수정·재실행·push 없음)
+
+**결론:** main CI의 마지막 통과는 695472d0(01:46)이다. 그 뒤 실패는 원인이 둘이다.
+- 하나는 **우리 병합의 워커 증가**다. 이미 해소됐다.
+- 다른 하나는 **CI 러너에서 SENTINEL-08b 비행 1.8ms 판정**이다. 우리 병합 전 main에서도 실패했고, 지금도 남아 있다.
+
+| 구간(커밋) | 실패 단계 | 수치 | 판정 |
+|---|---|---|---|
+| 1051516d·63694013·de625302 (01:51~03:46, 우리 병합 전 main: qa-2·arch-cluster·도로 수정) | 브라우저 perf·SENTINEL-08b | 비행 최대 5.3·2.1ms 등, 워커 14.8~15.0KB(통과) | 우리 것 아님 — main 자체 |
+| 85b17e90·e693789d(07:31, 우리 병합) ~ 1b8f5da0·…·ac01bc96·3b601657·db648756·dd9b2876(arch-cluster 병합) | 번들 단계 `chunk-worker JS >= 15KB gzip` | 워커 15.3~15.4KB | **우리 병합 원인** — 로컬 가드는 사용자 승인으로 15.5KB로 올렸지만 CI 워크플로의 <15KB는 그대로였다. 이 단계에서 멈춰 뒤의 perf는 실행되지 않음 |
+| 3e8e7332 (48070478702) | 브라우저 perf·SENTINEL-08b | 워커 **14.9KB(통과)**, 비행 다리 2.3·1.5·3.0ms(스파이크 taskCpu 6.46ms, gc 0) | 병합 전 main과 같은 유형. 러너 부하 성격의 한 태스크 CPU 스파이크 |
+| 48069111308 (dd9b2876) | 워커 15.4KB | — | 직전 실행과 같은 워커 원인. 3e8e7332의 비행 실패와는 원인이 다름 |
+
+- 근거: 각 실행의 `gh run view --log-failed`. 번들 단계 로그 `{ entryKB, workerKB, bootKB, initMB }`와 Assertion 줄로 판정.
+- 남은 일:
+  - SENTINEL-08b는 A5by 계측상 커밋 단계 자체 비용이 작다(병합본 다리당 2.5~3ms 합). 실패 프레임은 단일 태스크 CPU 스파이크라 CI 러너 성능에 좌우된다. 로컬 락 아래에서는 0.6ms·스파이크 0이었다.
+  - 코드로 줄일지, CI 판정(재시도·러너)을 바꿀지는 리드·사용자 결정이다. 테스트·가드 수정은 금지라 손대지 않았다.
+- 진행 중이라 결과가 나오면 추가할 실행: ba164ce8(48073243785), 5f997ee6, c65281df, f75649f3, 2344c5b6(48079337440).
+- 추가 결과: b3fedcaf(48075460373, 다른 루프의 arch-cluster 병합)도 SENTINEL-08b로 실패했다. 첫 다리 최대 14.8ms. 같은 유형이고 우리 배치와 무관하다.
+- 추가 결과: 5f997ee6(48073712745, origin/main 병합)도 SENTINEL-08b로 실패했다. 첫 다리 최대 4.3ms. 같은 유형이다.
+- 추가 결과(나머지 넷):
+  - ba164ce8(48073243785): SENTINEL-08b로 실패. 첫 다리 최대 0.9ms이고, 1.8ms 초과는 뒤 다리에서 났다.
+  - **c65281df(48076343204): 통과.** 695472d0 이후 첫 통과다. 다른 루프의 arch-models 병합이고, 우리 B73·C78·C79가 들어간 ba164ce8 이후 커밋이다.
+  - f75649f3(48078508700): SENTINEL-08b로 실패. 첫 다리 최대 7.3ms, p95 3ms.
+  - 2344c5b6(48079337440, 우리 B74·B75·C80b·C81b): SENTINEL-08b로 실패. 첫 다리 최대 3.2ms.
+- 판정: 워커 원인은 해소됐다. 남은 실패는 모두 같은 비행 판정이다. 같은 계열 커밋(c65281df)이 통과하고 바로 다음 병합(f75649f3)이 7.3ms로 실패하는 것으로 보아, 코드 차이보다 러너 부하에 좌우되는 간헐 실패로 본다(통과·실패가 섞임).
+- 추가 결과(다음 셋, 모두 SENTINEL-08b 실패 — 다른 단계는 전부 통과):
+  - d97fe6e0(48085824685, origin/main 병합): 첫 다리 최대 2.9ms.
+  - d72c298e(48087291965, 다른 루프의 arch-9 병합): 첫 다리 최대 4.7ms.
+  - 0dd9f881(48088265416, 우리 A38b·B76b·C82~C87): 첫 다리 최대 2.1ms, p95 1.8ms. 워커 14.4KB로 15KB 미만이다.
+- 추가 결과(다음 다섯):
+  - 214adf43(48095007127, korean-character-pack 병합): SENTINEL-08b 실패, 최대 3.2ms.
+  - 85d32f37(48096721426, auto-3d-assets-2 병합): SENTINEL-08b 실패, 최대 2.7ms.
+  - 7cf71915(48099687574, 우리 B80 보류·rooftops stats() 제거): **다른 판정** `Chunk geometry leak: 170 -> 171`(perf-budget.mjs:1116). 한 번만 났다. A5ca의 '첫 렌더 시점' 계수 흔들림과 같은 종류인지는 미확인이다. 다음 두 실행은 이 판정 전에 멈춰 재현 여부를 알 수 없다.
+  - **1471db90(48100778562, 우리 A42·A40·B80·C94b)·24863c5c(48104548505, 이를 포함한 병합): 실제 런타임 오류.** perf 단계 Playwright `page.evaluate`가 `ReferenceError: rnd is not defined`로 중단됐다.
+
+### A5cf-1 [important] A42 `rnd` 재수출이 로컬 바인딩을 만들지 않음 — 1471db90 런타임 오류
+- 위치: `src/rooftop-props.js:18`. A42가 `export function rnd(…)`를 `export { rnd } from './streamer.js'`로 바꿨다.
+- 원인: `export … from`은 재수출만 하고 이 모듈 안에 `rnd` 이름을 만들지 않는다. 같은 파일 39행 `placeRooftopSteps`의 `hr = (a, c) => rnd(…)`가 호출될 때 ReferenceError가 난다. 이 파일에서 import하는 `civic-props.js:14`·`wall-units.js:13`은 정상이다(모듈 밖 import는 재수출로 해결됨).
+- 재현(로컬, 1471db90): `import('src/rooftop-props.js')` 후 `placeRooftop({ coll: [b], bAt: () => [b], H: () => 0 })`(b = 12m 사각 건물, top 15) → `ReferenceError: rnd is not defined`. 스크립트: `/tmp/claude-1000/s/311455680839/scratchpad/rnd-repro.mjs`.
+- 로컬 게이트가 못 잡은 이유: build는 통과한다(번들러가 잡지 않음). regress-push-props·data-contracts는 `src/props/rooftop-props.js`(다른 파일)만 import하고, `src/rooftop-props.js`의 `placeRooftopSteps`를 부르는 테스트가 없다. 브라우저 perf에서만 드러난다.
+- 수정안(리드·작성자 판단, 내가 코드는 고치지 않음):
+  - 18행을 `import { rnd } from './streamer.js'; export { rnd };`로 바꾼다. 출력은 A42 전과 같고, 바이트는 몇 B 늘어난다(totalJS 여유 57B 안).
+  - 또는 civic-props·wall-units가 `rnd`를 `./streamer.js`에서 직접 import하고, rooftop-props는 `import { rnd } from './streamer.js'`만 둔다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: `rnd`를 쓰는 rooftop 계산(옥상 화분·대야·평상 등 `placeRooftopSteps` 전체), civic-props(정자·게양대 등)·wall-units(실외기·방범창 Q 해시)의 `rnd` import 경로. 같은 `export … from` 형식인 `fleet/index.js:9`·`traffic/index.js:5·7·8`은 로컬 사용이 없어 문제없다.
+- 수정 후 CI(9822171d 48111542128 · 1a552a0e 48112559481 · ede9640e 48114352616): **우리 원인 실패 없음.**
+  - `rnd` ReferenceError가 사라졌다.
+  - 7cf71915에서 한 번 났던 `Chunk geometry leak`(perf-budget.mjs:1116)도 세 실행 모두 통과했다. 실패 지점인 SENTINEL-08b(1143행)가 그 뒤에 있다.
+  - 세 실행 모두 기존 SENTINEL-08b로만 실패했다. 첫 다리 최대 0.5·4.8·7.5ms.
+- 감시 방식: `gh run watch` 셋을 동시에 돌리다 GitHub API 시간당 한도(계정 공유 5,000회)를 소진했다(17:23Z, 1분 뒤 리셋). 이후 5분 간격 단일 `gh run list`로 바꿨다.
+
+## A5cg 리뷰 — ba164ce8(B73·C78·C79)·2344c5b6(B74·B75·C80b·C81b) BLDG diff, 버그 관점 (코드 수정 없음)
+
+범위: `git show ba164ce8`·`git show 2344c5b6`의 `src/chunk-worker.js`·`civic-props.js`·`alley-pots.js`·`props/rooftop-props.js`·`wall-units.js`·`scripts/build-playgrounds.mjs`.
+결론: **important 없음, nit 3 + pre_existing 1.** 실행 재현이 아니라 코드 경로 추론이다(아래 재현 조건 참고).
+
+| # | 등급 | 위치 | 결함 | 재현 조건 |
+|---|---|---|---|---|
+| 1 | nit | `civic-props.js` B74 스탠드 + `main.js:914` | 주석은 "최고 단 1.8m < 옥상 착지 기록 2m"라고 한다. 하지만 윗면 = 9표본 **최고** 지반 + 1.8이고, 빌드 허용 지반 범위는 0.6m까지다. 그래서 낮은 쪽에서 `roof − terrain`이 최대 2.4m가 되어 `> 2`를 넘는다 → 스탠드 3단 착지가 옥상 착지로 기록된다(콤보·도장·물탱크·야경 판정) | 스탠드 자리 지반 범위가 0.2~0.6m인 운동장에서, 지반이 낮은 끝 쪽 2단에서 3단으로 점프 착지(`wasAir` 참). 2·3단 사이는 0.3m라 걸어 오르면 기록되지 않고, 점프 착지일 때만 |
+| 2 | nit | `alley-pots.js` B75 | 종량제 봉투 더미는 무리 중심에서 로컬 X 1.65~2.15m까지 나간다. 바닥 검사는 X 2.2로 넓혔지만, 상가 띠(출입구) 생략 검사 `sAt(x, z)… segD < 1.5`는 중심 기준 1.5m 그대로다. 원래 무리 끝 1.4m에 맞춘 여유라, 대야 무리에서는 봉투가 상가 띠 앞에 놓일 수 있다 | 같은 외벽에서 상가 띠 선분이 대야 무리 중심으로부터 1.5~2.2m 떨어진 경우(봉투 쪽 +X 방향) |
+| 3 | nit | `props/rooftop-props.js` C80b `pw` | 주석은 "워커 무창 측벽과 같은 판정"이라고 한다. 하지만 탐침이 `coll.roofAt`(모든 충돌체: 골목 담 `w`, 정류장 캐노피, 소품 충돌체 등)이고, 워커 `inB`는 같은 청크의 건물 풋프린트만 본다. 이웃 건물이 아닌 담·캐노피가 2·4m 점에 걸리면, 워커가 창을 그린 면도 +99점으로 밀린다. 현관 수는 그대로이고 다른 면으로 옮겨질 뿐이라 영향은 작다 | 다세대 외벽에서 25%·75% 지점 바깥 2m(또는 4m)가 둘 다 담 충돌체(두께 0.19m) 안인 경우 — 담 선이 외벽에서 1.9~2.1m(또는 3.9~4.1m)일 때 |
+| 4 | pre_existing | `main.js` 낙하산 착지(882행) | 낙하산 착지 경로는 `recordRoofLanding`에 `> 2` 문턱이 없다(914행 일반 착지에만 있음). B73 조회대(윗면 지반 + 1.2~1.8)·B74 스탠드는 새로 생긴 착지 가능 상자라, 낙하산으로 내리면 옥상 착지로 기록된다 | 낙하산 하강 중 학교 조회대·스탠드 위를 통과. 담·캐노피 등 기존 충돌체도 같다(기존 동작) |
+
+확인했고 문제 없는 것(같은 판정을 공유하는 기능 포함):
+- C78·C79 `pw`(워커 `inB`·`ep` 정의가 사용보다 앞섬, 468·371행)·`sideWall` 재사용: 출력이 C77b와 같다.
+- wall-units `inAny` 범위: 3×3 이웃이라 워커보다 넓다(주석대로 창 있는 면에서 방범창이 빠질 수는 있어도 빈 벽에 남지는 않음). 워커 `inB`에만 있고 메인 충돌체에 없는 건 정류장 캐노피 동(405행 `continue`)뿐 — 드물어 제외.
+- B73·B74 빌드 `rangeAt` 중심·축이 런타임 `at(p, k)`·`rect4` 9표본과 같다. 비트 연산 우선순위(`a | (b) << 1`) 정상. 옛 행(6번째 없음)은 `n & 1`·`n & 2`가 0이라 배치한다.
+- B74 스탠드는 골대(|k| ≤ 3.8, |g| > 7)·조회대(p 0±3)·게양대(p 5~7.9)와 겹치지 않는다.
+- C81b `hit(dep)`는 옛 앞 가림 루프와 같은 점·순서다. `sz`는 `best`와 함께만 정해져 `undefined`가 생기지 않는다. `put` 기본값(sx·sy·sz = 1) 호환.
+- NaN: alley-pots `y !== y` 검사 유지. 스탠드·조회대 `Mmax`/`Mmin(...Q)`는 F가 free일 때만 배열이라 빈 배열이 없다.
+
+## A5ch 로컬 게이트가 못 잡는 BLDG 경로 목록 (코드 수정 없음 · 24863c5c + 리드 A5cf-1 수정 작업본 기준)
+
+방법:
+- 브라우저를 쓰지 않는 node 테스트 17개(perf-budget·asset-audit 제외, worker-geometry-check는 기본 청크 범위)를 `NODE_V8_COVERAGE`로 돌렸다. 모두 rc=0이다.
+- 프로세스별 커버리지를 합쳐 `[BLDG` 표식이 있는 `src` 파일마다 '한 번도 불리지 않은 이름 있는 함수'를 뽑았다.
+- 도구: `.agent-shots/a5ch/cov-report.mjs`(gitignore 폴더).
+
+### 1. 어떤 node 테스트도 로드하지 않는 메인 스레드 BLDG 모듈 (A5cf-1과 같은 사각지대)
+`src/alley-pots.js` · `src/apt-numbers.js` · `src/civic-props.js` · `src/projecting-signs.js` · `src/rooftop-props.js` · `src/sidewalk-boards.js` · `src/street-poles.js` · `src/street-props.js` · `src/street-props-bundle.js` · `src/wall-units.js` (그리고 `main.js`·`world.js`·`subway.js`)
+- regress-push-props·data-contracts가 import하는 것은 `src/props/rooftop-props.js`(다른 파일)이고, 거기서 이 모듈들로 가는 경로가 없다. regress-rooftops·regress-playgrounds는 워커·빌드 스크립트 쪽만 검사한다.
+- 결과: 위 모듈의 배치 계산(`place*Steps`)에서 나는 ReferenceError·TypeError·NaN은 build를 통과하고, CI 브라우저 perf에서만 드러난다. 그 사이 push될 수 있다.
+
+### 2. 보강 도구(제안): `.agent-shots/a5ch/smoke-bldg.mjs`
+- `node .agent-shots/a5ch/smoke-bldg.mjs $PWD [시드 수=20]`. 가짜 청크(0,0)를 만든다: 골목 c5·큰길 c2·c4 세로길, 그 양쪽에 k 1·2·3·4·6·7·9, 높이 4~45m, 간격 0.2~8m, 오목형 20%, 필로티·한옥(gw)·박공 지붕 일부. 경사 지형, 도로 메시(groundIndex용), 상가 띠 사각, 운동장 한 행(생략 비트 0~3)을 넣는다.
+- 이 위에서 7개 모듈의 `place*Steps`와 `placePoles`를 끝까지 돌리고 예외를 모은다. three는 지오메트리 객체만 쓰고 브라우저는 필요 없다. 30시드에 약 수 초 걸린다.
+- 검증:
+  - 1471db90의 `src`(git archive)에서 돌리면 `rooftop: ReferenceError: rnd is not defined @ rooftop-props.js:39` ×30으로 **A5cf-1을 잡는다.**
+  - 현재 작업본(리드 수정 포함)에서는 오류 0이다. 30시드 출력 수: pots 292 · numbers 12 · civic 504 · signs 1135 · rooftop 507 · boards 271 · units 13948 · poles 894.
+- 테스트 파일로 넣을지(예: `tests/smoke-bldg-props.mjs`), perf:quick·batch.sh 단계에 붙일지는 리드 결정이다. 테스트·가드 추가는 내 권한 밖이라 넣지 않았다.
+
+### 3. 보강 도구로도 여전히 안 불리는 경로 (남은 사각지대)
+| 경로 | 왜 안 불리나 | 위험 |
+|---|---|---|
+| 각 모듈 `create*`(createAlleyPots·createCivicProps·createWallUnits·createProjectingSigns·createSidewalkBoards·createAptNumbers·createStreetPoles·createRooftopProps(src/)·createStreetProps) + `build*Geometry`(buildPotGeometry·buildSignGeometry·buildUnitGeometry·rooftop buildGeometry)·`mergeParts` | scene·streamer·청크 스케줄러(`warm`·`gridIndex`·`frameEnd`·`late`)가 있어야 함 | 높음: B75 봉투처럼 지오메트리 부품 추가가 여기에 들어가며, C82가 mock streamer(`root`)에서 터진 곳도 이 층이다 |
+| `src/props/rooftop-props.js` `placeFacade`(C80b·C81b 빌라 현관 면 역할·깊이 축소)·`inRect` | regress-push-props의 가짜 세계에 플레이어 260m 안의 h ≥ 6.5 건물이 없음 | 중간: A5cg에서 리뷰한 C80b·C81b가 실행 검사 없이 push됨 |
+| `src/chunk-worker.js` `buildPlatformCanopy` | 청크 12,−28 특정 승강장만(404·405행 좌표 조건), 기본 청크 목록에 없음 | 낮음: `--all` 기준선에는 들어감 |
+| `src/chunk-worker.js` `ew`(576행, `dm` 외벽 장식 띠) | 기본 청크 범위에 해당 동이 없음. batch.sh ⑥의 `--all --baseline`에서는 실행됨 | 낮음 |
+| `streamer.js` 텍스처·지형 개요·시차 내부(`windowTexture`·`setParallaxNight` 등) | 캔버스·WebGL 필요 | 금지 영역(재질·셰이더·텍스처) — 목록만 |
+
+- 같은 판정·상수·변수를 공유하는 다른 기능: 이 목록은 검사 범위만 다루고 코드는 바꾸지 않아 출력 영향이 없다. smoke 도구는 `street-props.js`의 `run`·`gridSteps`·`roadIndex`를 런타임과 같은 방식으로 써서 색인을 만든다.
+
+## A5ci 출력 동일 축약 −58B (C98 +101B 자리 확보) — 패치 `.agent-shots/a5ci-shrink.patch`
+
+- 기준: f955265b(totalJS 409,512B, 여유 88B). 작업은 임시 worktree `/home/snupi/Work/seoulworld-rpg-wt/tmp-a5ci`에서 했고 끝난 뒤 `git worktree remove`로 지웠다. 이 트리의 src는 건드리지 않았다.
+- 결과: totalJS **409,454B(−58B, 여유 146B)**. C98 +101B를 넣어도 45B가 남는다. 워커 14,954B는 변화 없다(워커 파일 무수정). `git apply --check`가 f955265b에서 통과한다.
+- 내용(둘 다 디버그용 getter이고 읽는 곳이 없다):
+  1. `createStreetProps`의 `alias` 옵션과 `Object.defineProperty(api, alias, { get: () => placed })` 제거. 이 별칭은 `items` getter와 **같은 `placed` 배열**을 돌려줬다. 5개 모듈의 `alias: 'pots'·'boards'·'poles'·'units'·'signs'` 인자도 뺐다(alley-pots·sidewalk-boards·street-poles·wall-units·projecting-signs).
+  2. `street-poles.js`의 `Object.defineProperty(props, 'wireCount', …)` 제거 → `return props`.
+- 읽는 곳 확인: `src`·`tests`·`scripts`·`/home/snupi/Work/.team/tools`에서 `.pots/.boards/.poles/.units/.signs/.wireCount`와 `__game.<소품 이름>.<속성>`을 검색했다.
+  - 맞는 것은 `tests/streetlights.mjs`의 `lights.poles`(가로등 모듈의 다른 객체)와 regress-bldg-paths의 `mods.*` 모듈 이름뿐이다.
+  - 문서에는 옛 작업 기록(`__game.wallUnits` 등 객체 자체)만 있다.
+  - perf-budget·Python 프로브 문자열에도 없다.
+  - **콘솔에서 `__game.wallUnits.units` 같은 별칭을 쓰던 사람은 `__game.wallUnits.items`로 같은 배열을 얻는다.**
+- 검사(임시 worktree, 패치 적용 상태):
+  - perf:quick PASS. audit-conflicts rc 0(buildingOverlap 0, `audit/conflicts.json` 원복).
+  - regress-push-props·regress-rooftops PASS. regress-playgrounds OK(791곳·521청크). regress-bldg-paths PASS(같은 개수). streetlights PASS.
+  - smoke-bldg 30시드 오류 0, 배치 수가 축약 전과 완전히 같다(pots 292·numbers 12·civic 504·signs 1135·rooftop 507·boards 271·units 13948·poles 894).
+- 같은 판정·상수·변수를 공유하는 다른 기능:
+  - `createStreetProps`를 쓰는 8개 소품 레이어 전체. `items`·`mesh`·`update`·`dispose` API는 그대로라 main.js·`__game` 소비자에게는 별칭 속성만 사라진다.
+  - 전선(wires) 지오메트리·`wireN` 계산은 그대로다. `onRebuild`·`onDispose`가 계속 사용한다.
+- 33b26076(A47) 위 재측정: A47과 겹치지 않아 그대로 적용된다. totalJS 409,496 → 409,438B(−58B, 여유 104 → 162B). regress-bldg-paths PASS.
+
+## A5ci-b 배치 통합 자동화 `batch.sh` v2 (설치: `/home/snupi/Work/.team/tools/batch.sh`, 원본 `.agent-shots/batch-tool/batch.sh`, v1 백업 `batch.v1.sh`)
+
+- 사용: `bash /home/snupi/Work/.team/tools/batch.sh [--geom] [--perf] [--no-pull] [--keep] [--allow-staged-docs] [--log-dir=DIR] 패치…`. 패치 없이 부르면 dry-run이다.
+- 단계:
+  - ① 상태
+  - ② `git pull --rebase --autostash origin main`(`PULL_FROM`으로 바꿀 수 있음). 멈추면 해결하지 않고 그 상태로 끝낸다.
+  - ③ 3-way 적용·충돌 표식. a/ b/ 접두사 없는 패치는 '읽을 수 없음'으로 즉시 중단한다.
+  - ④ `npm run perf:quick`
+  - ⑤ perf-static: totalJS 여유 B, worker는 **CI 한도 15,360B 기준 여유**이고 넘으면 실패.
+  - ⑥ audit-conflicts(+`audit/conflicts.json` 원복)
+  - ⑦ `tests/regress-*.mjs` **전부**(지금 7개 — 요청의 6종 + regress-seoul-data. 모두 오프라인·1초 미만이고 새 회귀 파일은 자동 포함)
+  - ⑧ `build-playgrounds --check`
+  - ⑨ `--geom`: worker-geometry `--all --baseline`
+  - ⑩ `--perf`: perf-run.sh
+  - ⑪ 단계별 줄 + **마지막 한 줄 `BATCH OK|FAIL@단계 …`**
+- 실패하면 적용한 패치만 되돌린다(`git checkout HEAD -- 경로`). pull로 받은 커밋은 되돌리지 않는다. commit·push·reset·stash·rm은 하지 않는다.
+- dry-run(bldg-integrate, 깨끗한 33b26076, 6초 — vite 8 빌드 660ms):
+  `BATCH OK 33b26076 | 0 patch(es) | pull 33b26076->33b26076 | perf:quick OK | totalJS 409496B left 104 · worker 14954B CI-left 406 | audit OK | regress 7/7 | playgrounds OK | geom skip`
+  (첫 dry-run은 worker 여유를 로컬 가드 기준 918로 표시했다. CI 기준 406으로 고친 뒤 `--no-pull`로 다시 확인했다.)
+- 실패 경로 확인(`--no-pull`): 빌드를 깨는 1줄 패치 → `4 perf:quick FAIL` → 되돌림 1경로 → `BATCH FAIL@perf:quick … regress 6/7 (regress-bldg-paths)`. 끝난 뒤 트리는 깨끗했다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. 기존 v1 사용자는 ② pull과 ⑦·⑧이 추가되고, worker-geometry는 이제 `--geom`일 때만 돈다는 점이 다르다.
+
+## A5cj 리뷰 — 33b26076..108f080f BLDG 커밋(A47·A5ci·A48·B85·B86·B87·A50·A49b·B88), 버그 관점 (코드 수정 없음)
+
+결론: **important 3 · nit 4.**
+- important는 모두 학교 운동장 데이터 단계에서 나온다(B86 평탄화·B88 판). 런타임 JS 변경(A47·A5ci·A48·A50·B87 civic·signs)에서는 버그를 찾지 못했다.
+- 수치는 108f080f 작업본에서 스크립트로 재현했다(아래 도구 경로). 눈 대조(gpu-a 컷)는 하지 않았다.
+
+### important
+| # | 위치 | 결함 | 재현 |
+|---|---|---|---|
+| I1 | `scripts/flatten-school-yards.mjs` 규칙 4(도로·건물 꼭짓점 유지) | 유지는 **10m 격자 꼭짓점**만 보호한다. 도로 가장자리·건물 모서리 높이는 런타임 삼각 보간이라, 10m 옆 바뀐 꼭짓점(최대 4m)에 끌려 **도로 노면이 옆으로 기울고 건물 둘레 지반이 어긋난다**. 33b26076 → 108f080f 비교(341타일, 1,349청크): 도로 표본(2m 간격, 중심·양 가장자리) ≥1m 이동 2,470, **양 가장자리 높이 차 변화 ≥1m 804**(c1 8 · c2 39 · c3 57 · c4 506 · c5 166 · c7 21 — `fix-dem-roads`가 평탄화한 간선 c≤3 포함). 건물: 외곽선 3m 밖 지반과 외곽선 지반의 변화 차 ≥1m 673동, ≥2m 98동(최악은 학교 k=4: 외곽선 −1.29~+2.55m, 3m 밖 −1.55~+3.19m) | 도로 (x −1424, z 1630.5) = 37.551804, 126.961862, c4 폭 7.2m, 운동장 (−1464.5, 1602.7)에서 49m. 중심 56.06 → 54.87, x−3.6m 55.99 → **53.58**, x+3.6m 56.14 → **56.14** = 가로 경사 2.56m/7.2m(약 20°). 둘째 (2878, −7233.4) = 37.631695, 127.010617, c5 폭 5.2m, 2.51m. 건물 (−4399.7, 6766) = 37.505518, 126.928138 k=4 · (10647.5, 2477.5) = 37.544170, 127.098669 k=4 |
+| I2 | 타일 ↔ `manifest.playgrounds` 불일치 + `flatten` 헤더의 재실행 주장 | 지금 타일은 B86 때 행 849개로 평탄화됐다. B88이 행을 831개로 바꾼 뒤 다시 평탄화하지 않았다. `node scripts/flatten-school-yards.mjs --check`가 **rc 1: 타일 331 · 꼭짓점 11,121 변경 · 최대 2.2m**다. 헤더의 "두 번째 실행은 최대 0.1m"와 다르다. 결과로 **운동장 831곳 중 451곳(54%)이 판 없이**(`bake-school-yard` 'ground range > 0.3 m'로 건너뜀) 흙색 피복만 남는다. 사용자 요청 기능의 절반이 안 나온다 | `node scripts/flatten-school-yards.mjs --check` → rc 1. `node scripts/bake-school-yard.mjs --check` → 'plates 380 (skipped 451…)' |
+| I3 | `school-yard.glb` 판 높이(`bake-school-yard` y = 표본 **최고** 지반, 모델 윗면 +0.06) + 판 충돌체 없음(OBSTACLES에 31 없음) | 판 윗면 − 지반: 중앙값 0.06m이지만 **380판 중 약 100판(26%)에서 0.3~0.36m**다(중앙·골대 네 기둥·조회대·철봉 자리 모두 같은 분포). 플레이어·골대·조회대·스탠드는 지형(heightAt)에 서므로 그 판에서는 **발과 장비 밑동이 흙 판 속 최대 0.36m에 묻힌다**. 골대 가로대는 판 위로 2.08m(2.44 − 0.36) | `node /tmp/claude-1000/s/311455680839/scratchpad/plate-gap.mjs $PWD` → goal·platform·bar·centre 모두 'p90 0.36 · >0.2m 약 100/380' |
+
+수정 방향(판단은 리드·작성자):
+- I1: 유지 꼭짓점 주변을 같은 폭으로 섞거나(도로·건물에서 10~20m 페이드), 도로 가장자리·건물 모서리가 걸친 삼각형의 세 꼭짓점을 모두 유지.
+- I2: 행이 바뀌면 flatten → build-playgrounds → bake-school-yard → trim → bake-alley-hydrants → bake-bike-parks 순서로 다시 돌리고, `--check`를 batch.sh에 넣기(아래 nit 4).
+- I3: y = 표본 중앙값(또는 최저 + 0.06), 또는 판 범위를 0.1m로 좁히기.
+
+### nit
+1. **A50 `bake.json` fetch에 시간 제한이 없다.** `getJ`는 `readyPromise`(GLB 32개 + JSON `Promise.all`) 안에 있다. 그래서 fetch가 실패하면 조용히 넘어가지만, 응답이 멈추면 rooftop props 전체(옥상·입면·소화전)가 영영 ready가 되지 않는다. 기존 JSON도 같은 구조라 새 위험은 아니고, 139KB 파일이 하나 늘었을 뿐이다.
+   - ①의 순서 자체는 안전하다. `ready`가 bake.json 도착 뒤에야 1이 되므로 rebuild 전에 오든 늦게 오든 첫 rebuild는 항상 `bk`를 본다. 실패하면 `bk`가 빈 배열이고 나머지 배치는 그대로다.
+2. **A49b 골목 소화전(굽기)이 런타임 큰길 소화전(`hyds`, 70m 간격)과 간격 검사를 하지 않는다.** 골목과 큰길이 만나는 곳에서 몇 m 안에 두 개가 설 수 있다. 같은 슬롯 상한 200은 공유한다(굽기 400m 원 최대 약 30이라 여유 있음).
+3. **`bake-props.mjs` `heightAt`의 타일 캐시 `T`가 첫 호출의 `dir`로 고정된다.** 한 프로세스에서 다른 `--dir`로 다시 부르면 옛 폴더 타일을 쓴다. 지금 스크립트들은 한 폴더만 써서 실제 영향은 없다.
+4. **batch.sh·CI의 굽기 재현성 검사.** 제안: batch.sh ⑧에 `bake-school-yard --check`·`bake-alley-hydrants --check`·`trim-school-cover --check` 추가(셋 다 rc 0, 각 수 초). `flatten --check`는 I2 해결 전까지 rc 1이라 넣으면 실패한다. (C106 게이트 기록에 'bake --check 3종'이 있어 리드 쪽에서는 이미 돌리는 것으로 보인다 — 설치된 batch.sh에 넣을지는 리드 결정.)
+
+### 확인했고 문제없는 것
+- A47(rooftop 두 루프 합침): `O`는 `O.every`로만 읽어 원 순서가 바뀌어도 판정이 같다. wall-units `D`를 건물 루프로 옮긴 것은 값이 같다.
+- A5ci 별칭 제거: 읽는 곳 없음(A5ci 절).
+- A48·A50 런타임 `for (const r of bk) d2 < 16e4 && put(...r)`:
+  - 기존 배치 뒤에 넣어 기존 결과가 불변이다. `put`은 슬롯 메시가 없거나(GLB 실패) 가득 차면 넘긴다.
+  - 슬롯 31(판)은 OBSTACLES 없음 = 충돌체 없음(I3의 원인이기도 함). 슬롯 11(소화전)은 기존 0.9m 기둥 충돌체를 그대로 받는다.
+- B87 civic: 골대 0.2m 기둥 ±3.76 < 자리 검사 ±3.8, 가로대 7.52가 두 기둥을 덮는다. 철봉 기둥 12·13·14와 봉 1.1m 둘(11.95~13.05·12.95~14.05)이 free 자리 13 ± 1.1 안이다. `WH = [1,1,1]`은 lin(1) = 1과 같다.
+- B87 projecting-signs: `top − st > 20.8`은 옛 `top − (st − 4.2) > 25`와 대수적으로 같다(경계 부동소수 차이만).
+- ③ 장비 자리 ↔ 판 범위: 판 축소 한계(축 L − 2, 학교 쪽 |g| + 1.5, 반대 |g| + 0.5)가 골대(L − 4)·조회대(|g| ± 1.5)·스탠드(|g| + 1.2)·철봉(|g| ± 0.1)을 모두 판 위에 둔다. 높이 문제는 I3뿐이다.
+- ② 다른 루프 지형 사용처: HLOD 블록에는 높이가 없다(cx·cz·w·d·h, 런타임이 지형에 얹음) → 평탄화 뒤 낡은 값이 없다. 소화전·판은 평탄화 뒤에 구워져 지금 타일과 맞다(`--check` rc 0). 도로·건물은 I1.
+- ④ 결정성: `build-playgrounds`·`bake-school-yard`·`bake-alley-hydrants`·`trim-school-cover`의 `--check`는 모두 rc 0(같은 입력 → 같은 바이트). 예외는 flatten(I2).
+- 검사 중 `public/chunks/bake.json`이 수정됨으로 보인 것은 리드 C104 배치(bike-parks 슬롯 13·14·15·28~30, 09:22:36)다. 내 `--check` 실행은 쓰지 않았다(슬롯 11·31 '변화 없음').
+
+도구: `/tmp/claude-1000/s/311455680839/scratchpad/flat-impact.mjs <root> 33b26076`(도로·건물 영향) · `flat-point.mjs <root> 33b26076 x z 반폭`(한 점 전후) · `plate-gap.mjs <root>`(판 − 지반).
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. I1·I2를 고치면 지형 타일이 바뀌므로 `build-playgrounds`(생략 비트)·`bake-school-yard`·`bake-alley-hydrants`(y)·`bake-bike-parks`(y)·`trim-school-cover`, 그리고 런타임 heightAt을 쓰는 모든 레이어(도로 메시·차량·NPC·소품)가 함께 바뀐다.
+
+### A5cj-2 다음 대상: C104 배치(리뷰 당시 staged — C106 커밋에서는 C88·C89·C98이 제외됨)
+- 결론: **important 0 · nit 0.**
+- 남은 참조 확인: rooftop-props에서 지운 `bAnc`·`parks`·`hanParks`·`SLIDE`·`PAV_PTS`·`bikePts`·`HR`는 남은 참조가 없다(A5cf-1과 같은 ReferenceError 위험 없음). 남은 `spanH`·`rPts`·`clamp`·`Mcos`·`Msin`은 정의가 그대로다.
+- staged 상태로 regress-push-props·regress-bldg-paths PASS.
+- 워커(C88·C98 — 커밋에선 제외, C98b 재설계 때 참고): `onRoad`(363행)·`ceil`(10행)은 새 코드보다 앞에 정의돼 있다. `K = ceil((gL − gc)/floorA + .7)`는 평지(gL = gc)에서 1이라 옛 `gc + floorA`와 같다. 내리막 낮은 끝에서 0·음수가 되어도 띠 시작 높이·v가 유한하다. C100 `gL = min(gi, gj) || gc`는 유리 면(0, 0)에서 gc다.
+- wall-units C89·C98(커밋에선 제외): `pw = Q && findIndex + 1`(0 = 없음, 3 = 6m)이다. 옛 `!pw` 조건은 결과가 같다. 워커 n6의 '앞 2m 길 아님' 조건은 재현하지 않는다(주석에 명시).
+- C103 bake-bike-parks: 워커를 Node에서 돌려 런타임과 같은 충돌체·도로를 얻는다. 높이는 굽는 시점 지형이므로 I2 평탄화를 다시 돌리면 이 스크립트도 다시 돌려야 한다.
+
+### A5ck C104가 깨는 `tests/data-contracts.mjs` — 목록·표 갱신 패치 `.agent-shots/a5ck-data-contracts.patch` (리드 공지: 사용자 승인 범위) — **대체됨**
+- 문제: C104를 적용하면 data-contracts가 rc 1이다.
+  1. 소비자 표: `ddareungi-parks`·`hanriver-parks`·`seoul-parks.json`의 런타임 소비자가 사라짐(→ `scripts/bake-bike-parks.mjs`).
+  2. 단언 `subway station JSON must seed bike placement`: 런타임 대여소 배치가 bake로 옮겨져 실패.
+- 패치 내용(테스트 한 파일):
+  - `scripts/`도 소비자로 센다(읽기만: `readFileSync(... 'public/data/<file>')` 직접 또는 그 helper `J('<file>')`). 표를 실제 소비자로 맞췄다(bake-bike-parks + 다른 루프 스크립트 4개).
+  - 단언은 지우지도 완화하지도 않음: `count > 0`과 메시지는 그대로이고, 입력만 실제 manifest origin·실제 `bake.json`·가산디지털단지 역 좌표(−8417.8, 9475.1)로 줬다. **단언 하나 추가(더 엄격)**: `bake.json`에 역 100m 안 slot 13 행(지금 47.9m).
+  - 확인(임시 worktree = 108f080f + staged C104 + 이 패치): data-contracts PASS, regress 7/7 PASS. 임시 worktree는 지웠다.
+- **결과(67d9d8d6):** 리드가 C106에서 data-contracts를 직접 갱신했다(`buildConsumers` 표 + 스크립트 문자열 포함 검사). 이 패치는 더는 적용되지 않는다. 지금 data-contracts PASS.
+- nit(C106 판): 대여소 단언의 목 fetch가 합성 행 `[13, 3, 0, 4, 0]`을 준다. 그래서 subway JSON이 실제로 bake 행을 만드는지와 무관하게 통과한다(메시지와 검사 내용이 다름). A5ck 판의 추가 단언 한 줄(실제 `bake.json` 역 100m 안 slot 13 행)만 옮기면 메시지대로 검사된다.
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 무변경.
+
+## A5ck-b batch.sh ⑧b 굽기 재현성 단계 (설치 `/home/snupi/Work/.team/tools/batch.sh`, 원본 `.agent-shots/batch-tool/batch.sh`)
+
+- 내용: `scripts/bake-*.mjs` 중 `--check`를 지원하는 것을 전부 `--check`로 돌린다. 지금은 bake-school-yard·bake-alley-hydrants·bake-bike-parks 3개(각 0.3·1.6·22초). `bake-props`(공용 도우미)·`bake-fleet-models`(다른 형식)는 제외한다.
+  - 하나라도 다르면 `8b bake --check: FAIL n/m — differs: <이름>`, 한 줄 요약은 `BATCH FAIL@bake … | bake 2/3 (<이름>)`이고 적용한 패치는 되돌린다.
+  - `--check`는 비교만 하고 쓰지 않는다(`bakeSlot`이 다르면 쓰기 전에 exit 1). 새 bake 스크립트는 `--check`만 지원하면 자동으로 들어간다.
+- 설치 전 확인: 설치본이 v2 원본과 같았다(리드 수정 없음). 그래서 이 블록만 더해 덮어썼다.
+- 시험(임시 worktree 6bb79555, `--no-pull`, 끝난 뒤 `git worktree remove`):
+  - 통과 경로: `BATCH OK 6bb79555 | 0 patch(es) | perf:quick OK | totalJS 408959B left 641 · worker 14985B CI-left 375 | audit OK | regress 7/7 | playgrounds OK | bake 3/3 | geom skip`
+  - 실패 경로: 소화전 행 하나의 y를 +0.5m 바꾼 bake.json 패치 → `BATCH FAIL@bake … | bake 2/3 (bake-alley-hydrants)` → 되돌림 1경로, 트리 깨끗.
+- 포함하지 않은 것(리드 지시 범위 = bake-*): `trim-school-cover --check`(rc 0, bake 이름 아님)와 `flatten-school-yards --check`. 후자는 지금도 rc 1이라 넣으면 항상 실패한다(아래 재측정).
+- 같은 판정·상수·변수를 공유하는 다른 기능: 런타임 코드 변경 없음. batch 한 번에 약 24초 늘어난다(bike-parks가 워커를 Node에서 돌림).
+
+### A5cj 재측정 (6bb79555 — B89·B90 뒤)
+- I1(평탄화가 도로·건물 둘레를 기울임): **그대로**다. 33b26076 대비 변경 타일 375. 도로 가장자리 기울기 변화 ≥1m 804(c1 8 · c2 39 · c3 57), 건물 둘레 ≥1m 680동·≥2m 98동.
+- I2(타일 ↔ 행 불일치): **커졌다**. `flatten-school-yards --check` rc 1, 행 660 · 타일 361 · 꼭짓점 15,522 변경 · 최대 4.0m(B88 때 11,121·2.2m). 판은 599(건너뜀 229, 전 451)로 늘었다 — B89·B90이 행 쪽을 지형에 맞춰 정리한 결과다.
+- I3(판이 지반보다 떠 발·장비가 묻힘): **커졌다**. 판 윗면 − 지반 중앙값 0.06 → **0.16m**, 0.2m 넘는 판 100/380 → **193/599(32%)**, 최대 0.36m 그대로(중앙·골대·조회대·철봉 같은 분포).
+- bake `--check` 3종·trim `--check`는 모두 rc 0이다(굽기는 지금 타일과 맞음).
+
+## A5cl 리뷰 — d3994e3d(A51 bake 1km 타일·A52 시계탑·A53 봉투·A54 간판 상자), 버그 관점 (코드 수정 없음)
+
+결론: **important 1 · nit 4.** 런타임 타일 순서·슬롯 상한·행끼리 겹침은 문제없다.
+
+### important
+| # | 위치 | 결함 | 재현 |
+|---|---|---|---|
+| I1 | `scripts/r2-deploy.mjs` `cacheControlFor` (A51 `public/_headers`와 불일치) | A51은 `_headers`에 `bake_*.json`·`bake-tiles.json`을 `max-age=300`(다시 구우면 같은 이름으로 내용이 바뀜)으로 넣었다. 그러나 `pages.yml`이 `VITE_ASSET_BASE_URL = vars.ASSET_BASE_URL`을 주면 `assetUrl`은 R2를 가리킨다. R2 객체의 Cache-Control은 `_headers`가 아니라 `r2-deploy.mjs`가 정하고, 두 이름 모두 기본값 `max-age=86400, stale-while-revalidate=86400`(최대 2일)으로 떨어진다. 다시 구운 뒤 최대 2일 동안 **색인(낡음)과 타일(새것)이 섞여**: 새 행 있는 타일은 색인에 없어 안 받고(행 사라짐), 지운 타일은 받으려다 404(조용히 무시), 같은 타일 안에서는 옛 행·새 행이 다른 타일과 섞인다. 로컬 게이트(perf:quick·regress)는 R2 경로를 안 탄다 | `r2-deploy.mjs` 61~74행 — `chunks/manifest.json`만 300s, `c_/s_/height_` 7일, 나머지 기본 1일. `_headers` 31~37행은 300s |
+
+수정 방향(리드 판단, r2-deploy는 BLDG 밖 파일일 수 있음): `cacheControlFor`에 `/^chunks\/(bake_-?\d+_-?\d+|bake-tiles)\.json$/` → manifest와 같은 `max-age=300, stale-while-revalidate=3600` 한 줄. (`bake.json`·`bake-meta.json`은 런타임이 안 받으므로 R2에 올릴 필요도 없음 — nit 4.)
+
+### nit
+1. **타일 fetch 실패는 세션 동안 다시 안 받는다.** `ix.delete(k) && getJ(...)`가 키를 먼저 지우고, 실패하면 getJ가 조용히 넘긴다 → 그 1km² 안 bake 행(소화전·판·시계탑·봉투·대여소)이 새로고침까지 없다. 한 파일(A50) 때도 재시도는 없었지만, 이제 551번 요청이라 일시 실패를 만날 확률이 늘었다. 실패 시 `ix.add(k)`로 되돌리면 다음 rebuild가 다시 받는다.
+2. **이동 중 400m 가장자리 행이 한 박자 늦게 나온다.** rebuild는 140m 이동마다(0.75초 간격) 돈다. 상자 여유는 500 − 400 = 100m < 140m라, 새 타일의 행 중 플레이어에서 약 360~400m인 것은 도착 + 다음 rebuild(≈0.75초+fetch) 뒤에 나온다. 소품이 작고 멀어 눈에 거의 안 띄고, 결국 같은 결과로 수렴한다(리드 설명의 '첫 rebuild'와 같은 성격). 상자를 ±540m로 넓히면 없어진다(타일 수는 같은 2×2~3×3).
+3. **시계탑 기단이 운동장 판 속에 묻힌다(A5cj I3과 같은 원인).** 시계탑 y = 9점 **최저** 지반, 판 y = **최고** 지반 + 0.06. 시계탑 자리(k = g, p = 10)는 판 범위(학교 쪽 |g| + 1.5) 안이라, 판 있는 운동장에서는 기단 아래 최대 0.36m가 흙 판 속이다. 판이 없는 운동장(시계탑 702 > 판 599)은 해당 없음.
+4. **`bake.json`(278KB)·`bake-meta.json`이 이제 런타임에서 쓰이지 않는데 dist·R2에 계속 올라간다.** 빌드 원본이라 `public/` 밖(예: `data-src/`)이나 r2-deploy 제외 목록으로 옮길 수 있다. 전송 예산엔 영향 없음(요청 0).
+
+### 확인했고 문제없는 것
+- A51 타일 덮기: 표본 −500·0·+500 × 2축은 1km 격자에서 [p−500, p+500] 상자에 걸치는 타일을 빠짐없이 고른다(간격 500 < 타일 1000). `bk`는 타일마다 한 번만 쌓여(키 삭제) 중복 행 없음. 최대 4만9천 행이라 매 rebuild 전 행 거리 검사 비용도 작다.
+- 행 순서 의존: 400m 원 안 슬롯별 최대 행 수(아무 행 중심) — 11: 25 · 13: 1 · 15: 10 · 28: 8 · 31: 6 · 32: 6 · **33: 38 · 34: 28** — 모두 상한 200보다 훨씬 작아, 타일 도착 순서가 달라도 put 결과(인스턴스 순서 말고는)가 같다.
+- bake 행끼리 1.2m 안 겹침(봉투 33·34 ↔ 시계탑 32 ↔ 소화전 11): **0쌍**. 시계탑끼리 30m 안 0쌍(가장 가까운 49.9m = 다른 운동장).
+- 타일 크기: 551개, gzip 최대 1,702B·중앙 199B, 색인 3,978B. `bakeSlot` `--check`가 색인·타일·지운 타일(stale)까지 비교한다(A5ck-b ⑧b가 그대로 잡음).
+- A52 OBSTACLES 32: `put`의 충돌 상자는 행 행렬(축척 포함)로 변환되므로 1.4 × 0.56 ≈ 0.8m 반폭이 맞다.
+- A54 간판 상자: 외곽 x 0.15~0.75 · y 0~1 · z ±0.135가 옛 판면(±0.135)과 같아 차양·끝 검사 불변. 색 1.12는 옛 판면이 덮던 앞면 86%(0.552×0.94/0.6)와 같아 전체 밝기 변화는 테두리 2~3cm뿐.
+
+같은 판정·상수·변수를 공유하는 다른 기능: 코드 변경 없음. I1을 고치면 R2의 다른 기본값 파일(`chunks/*.json` 중 manifest·s_ 외)은 그대로다. nit 1·2는 `rooftop-props` rebuild 한 곳(`ix`·상자 ±500)만 바뀐다.

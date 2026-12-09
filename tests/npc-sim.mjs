@@ -40,8 +40,12 @@ import {
   selectSpawnRoster,
   computeAffinity,
   SocialEngine,
+  applyWorldEvents,
   getNpcTemplates,
   fmtTpl,
+  npkTrait,
+  pickCitizenArchetype,
+  expandMultiGenRoster,
 } from '../src/npc/core.js';
 
 import {
@@ -53,6 +57,7 @@ import {
 } from '../scripts/import-nemotron-personas.mjs';
 
 import { runSimulation } from '../scripts/run-npc-sim.mjs';
+import { runBenchmarkSuite } from '../scripts/eval-npc-grounding.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -85,9 +90,14 @@ const manifestData = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 await test('1a. seoul-citizens.json meets <180 KB budget & exact manifest SHA-256', () => {
   assert.ok(citizensBuf.length < 180 * 1024, `Expected < 184320 B, got ${citizensBuf.length} B`);
-  const actualSha = crypto.createHash('sha256').update(citizensBuf).digest('hex');
-  assert.equal(actualSha, manifestData.files.citizens.sha256, 'manifest SHA-256 mismatch');
-  assert.equal(citizensBuf.length, manifestData.files.citizens.bytes, 'manifest byte length mismatch');
+  const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  const { sha256: expectedSha, bytes: expectedBytes } = manifestData.files.citizens;
+  // Older Windows worktrees may still contain Git-converted CRLF bytes.
+  const bytes = sha256(citizensBuf) === expectedSha
+    ? citizensBuf
+    : Buffer.from(citizensBuf.toString('utf8').replaceAll('\r\n', '\n'));
+  assert.equal(sha256(bytes), expectedSha, 'manifest SHA-256 mismatch');
+  assert.equal(bytes.length, expectedBytes, 'manifest byte length mismatch');
   assert.equal(citizensData.count, 125);
   assert.equal(citizensData.citizens.length, 125);
 });
@@ -541,6 +551,233 @@ await test('7e. Headless --mode social CLI is 100% deterministic, shifts zones i
     `Expected rain subway share (${rRain.summary.spawnZoneShares.subway}) > clear (${r1.summary.spawnZoneShares.subway})`);
   fs.unlinkSync(tmp1);
   fs.unlinkSync(tmp2);
+});
+
+// ---------------------------------------------------------------------------
+// 8. SeoulSim v2: Live World-Event Coupling & 4-Experiment Benchmark Validation
+// ---------------------------------------------------------------------------
+await test('8a. applyWorldEvents triggers race_spectator reaction, memory, topic seed, night_fountain & HVR=0%', async () => {
+  const gangnam = citizensData.citizens.filter(c => c.districtShort === '강남구');
+  const mems = new Map(gangnam.map(c => [c.uuid, new MemoryStream({ maxMemories: 40 })]));
+  const soc = new SocialEngine({ seed: 2026 });
+  const agents = [
+    { npc: gangnam[0], x: 10, z: 0, lat: gangnam[0].anchors.work.lat, lon: gangnam[0].anchors.work.lon, zone: 'commercial', placeLabel: '테헤란로', activity: 'lunch_local' },
+    { npc: gangnam[1], x: 24, z: 5, lat: gangnam[1].anchors.work.lat, lon: gangnam[1].anchors.work.lon, zone: 'park', placeLabel: '반포한강공원', activity: 'park_leisure' },
+    { npc: gangnam[2], x: 120, z: 0, lat: gangnam[2].anchors.work.lat, lon: gangnam[2].anchors.work.lon, zone: 'park', placeLabel: '양재천공원', activity: 'park_leisure' },
+  ];
+
+  // Slow car outside raceMode should NOT trigger race_spectator
+  const slowEvs = applyWorldEvents(agents, { carPos: { x: 12, z: 0 }, carSpeedKmh: 60, raceMode: false, todHour: 15, weather: 'clear', now: 10 }, soc, { getMemory: n => mems.get(n.uuid) });
+  assert.equal(slowEvs.length, 0);
+
+  // Fast vehicle >90 km/h within 35m triggers race_spectator on nearby agents only, writes memory & seeds topic
+  const raceEvs = applyWorldEvents(agents, { carPos: { x: 12, z: 0 }, carSpeedKmh: 112, raceMode: true, todHour: 15, weather: 'clear', now: 20 }, soc, { getMemory: n => mems.get(n.uuid), wallNow: 1000 });
+  const specEvs = raceEvs.filter(e => e.eventType === 'race_spectator');
+  assert.equal(specEvs.length, 2, 'Only agents within 35m should become race spectators');
+  assert.equal(agents[0].activity, 'race_spectator');
+  assert.ok(agents[0].specT > 0 && agents[0].specX === 12);
+  assert.equal(agents[2].activity, 'park_leisure', 'Distant agent (>35m) must not trigger race_spectator');
+  assert.equal(soc.activeTopic, '서울 도심 스트리트 레이싱 목격');
+  assert.ok(raceEvs.some(e => e.type === 'topic_inject'), 'First witness must seed race topic into SocialEngine');
+  assert.ok(mems.get(gangnam[0].uuid).hasTag('race_spectator'), 'Witness must record race_spectator episodic memory');
+
+  // Night fountain reaction at 20:30 clear vs blocked in rain
+  const rainNight = applyWorldEvents([agents[2]], { carPos: null, carSpeedKmh: 0, raceMode: false, todHour: 20.5, weather: 'rain', now: 200 }, soc, { getMemory: n => mems.get(n.uuid) });
+  assert.equal(rainNight.length, 0, 'Night fountain should not trigger during rain');
+  const clearNight = applyWorldEvents([agents[2]], { carPos: null, carSpeedKmh: 0, raceMode: false, todHour: 20.5, weather: 'clear', now: 210 }, soc, { getMemory: n => mems.get(n.uuid), wallNow: 2000 });
+  assert.equal(clearNight.length, 1);
+  assert.equal(clearNight[0].eventType, 'night_fountain');
+  assert.equal(agents[2].activity, 'night_fountain');
+  assert.ok(mems.get(gangnam[2].uuid).hasTag('night_fountain'));
+
+  // Verify HVR = 0.0% on Tier 0 dialogues for both world events across all 4 registers L0..L3
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(77);
+  const regScenarios = [
+    { interlocutor: { age: gangnam[0].age, familiarity: 0.9, relation: 'friend' }, setting: 'street', expected: 'L0' },
+    { interlocutor: { age: 35, familiarity: 0.15, relation: 'stranger' }, setting: 'street', expected: 'L1' },
+    { interlocutor: { age: 52, familiarity: 0.2, relation: 'superior' }, setting: 'formal', expected: 'L2' },
+    { interlocutor: { age: 75, familiarity: 0.1, relation: 'stranger' }, setting: 'elder_respect', expected: 'L3' },
+  ];
+  for (const sc of regScenarios) {
+    for (const act of ['race_spectator', 'night_fountain']) {
+      const res = await bridge.generateDialogue({
+        npc: gangnam[0],
+        interlocutor: sc.interlocutor,
+        worldCtx: { todHour: act === 'night_fountain' ? 20.5 : 15, weather: 'clear', activity: act, setting: sc.setting, placeLabel: '반포한강공원', nearbyLandmark: '반포대교' },
+        memories: [],
+        userUtterance: '방금 무슨 일이 있었어요?',
+        rng,
+      });
+      assert.equal(res.honorific.level, sc.expected);
+      assert.equal(res.compliance.compliant, true, `HVR violation for ${act}/${sc.expected}: ${res.reply}`);
+    }
+  }
+});
+
+await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchmark artifacts & passes programmatic check', async () => {
+  const jsonPath = path.join(ROOT, 'audit/seoulsim-benchmark.json');
+  const mdPath = path.join(ROOT, 'audit/seoulsim-benchmark.md');
+  assert.ok(fs.existsSync(jsonPath), 'audit/seoulsim-benchmark.json must exist');
+  assert.ok(fs.existsSync(mdPath), 'audit/seoulsim-benchmark.md must exist');
+
+  const bench = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+  const md = fs.readFileSync(mdPath, 'utf8');
+  assert.equal(bench.schemaVersion, 'seoulsim.benchmark.v2');
+  assert.equal(bench.config.seeds.length, 5);
+  assert.equal(bench.cohort.citizens, 125);
+  assert.ok(bench.exp1.metrics.subwayShiftDelta.mean > 0.25);
+  assert.ok(bench.exp1.metrics.parkDropDelta.mean > 0.05);
+  assert.equal(bench.exp1.metrics.rainHvr.mean, 0);
+  assert.ok(bench.exp2.metrics.diffusionReach.mean > 0.6);
+  assert.ok(bench.exp2.metrics.edges.mean > 100);
+  assert.ok(bench.exp2.metrics.affinityDelta.mean > 0.05);
+  assert.equal(bench.exp2.metrics.hvr.mean, 0);
+  assert.ok(bench.exp3.raw600Sample.violationRate > 0);
+  assert.equal(bench.exp3.audited125Deployed.violationRate, 0);
+  assert.equal(bench.exp3.audited125Deployed.postStratifiedTvdVsKosis, 0);
+  assert.equal(bench.exp4.registerCoverage, '4/4');
+  assert.equal(bench.exp4.hvr, 0);
+  assert.equal(bench.exp4.promptInjection.rejectionRate, 1);
+  assert.equal(bench.exp4.promptInjection.secretLeaks, 0);
+  assert.equal(bench.exp4.deterministicReplay.standardMatch, true);
+  assert.equal(bench.exp4.deterministicReplay.socialMatch, true);
+  for (const h of ['Exp-1:', 'Exp-2:', 'Exp-3:', 'Exp-4:']) assert.ok(md.includes(h), `Markdown missing ${h}`);
+
+  // Fast programmatic 2-seed run on 강남구
+  const mini = await runBenchmarkSuite({ seeds: 2, district: '강남구', write: false });
+  assert.equal(mini.report.exp1.runs.length, 2);
+  assert.equal(mini.report.exp4.hvr, 0);
+});
+
+// ---------------------------------------------------------------------------
+// 9. Wave 4: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
+// ---------------------------------------------------------------------------
+await test('9a. All 9 public/models/citizens/kr-*.glb & manifest.json pass GLB header, budget, SHA-256 & CC0 checks', () => {
+  const packManifestPath = path.join(ROOT, 'public/models/citizens/manifest.json');
+  assert.ok(fs.existsSync(packManifestPath), 'public/models/citizens/manifest.json must exist');
+  const pack = JSON.parse(fs.readFileSync(packManifestPath, 'utf8'));
+  assert.equal(pack.license, 'CC0-1.0');
+  assert.equal(pack.archetypes.length, 9);
+
+  const expectedIds = [
+    'kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f',
+    'kr-worker', 'kr-child-boy', 'kr-child-girl', 'kr-senior-m', 'kr-senior-f',
+  ];
+  assert.deepEqual(pack.archetypes.map(a => a.id), expectedIds);
+
+  for (const a of pack.archetypes) {
+    const glbPath = path.join(ROOT, 'public', a.file);
+    assert.ok(fs.existsSync(glbPath), `Missing GLB ${a.file}`);
+    const buf = fs.readFileSync(glbPath);
+    assert.equal(buf.readUInt32LE(0), 0x46546c67, `${a.file} invalid glTF magic`);
+    assert.equal(buf.readUInt32LE(4), 2, `${a.file} must be glTF v2`);
+    assert.equal(buf.length, a.bytes, `${a.file} byte length mismatch`);
+    assert.ok(buf.length <= 45 * 1024, `${a.file} exceeds 45 KB budget (${buf.length} B)`);
+    assert.ok(a.tris >= 1200 && a.tris <= 3200, `${a.file} tris out of 1200..3200 range (${a.tris})`);
+    const sha = crypto.createHash('sha256').update(buf).digest('hex');
+    assert.equal(sha, a.sha256, `${a.file} SHA-256 mismatch`);
+    assert.equal(a.license, 'CC0-1.0');
+    assert.ok(Array.isArray(a.quaterniusSourceParts) && a.quaterniusSourceParts.length === 4);
+    for (const part of a.quaterniusSourceParts) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'public/avatar-assets/parts', part)), `Missing Quaternius source part ${part}`);
+    }
+  }
+});
+
+await test('9b. pickCitizenArchetype hits all 9 buckets & daytime multiGen roster spawns kids + seniors + adults with HVR=0%', async () => {
+  const dayRes = selectSpawnRoster(citizensData.citizens, {
+    todHour: 13.0, weather: 'clear', centerLat: 37.5262, centerLon: 126.9221, limit: 24, multiGen: true, seed: 2026,
+  });
+  assert.equal(dayRes.roster.length, 24);
+  const buckets = new Set(dayRes.roster.map(r => pickCitizenArchetype(r.npc)));
+  for (const id of ['kr-office-m', 'kr-office-f', 'kr-youth-m', 'kr-youth-f', 'kr-worker', 'kr-child-boy', 'kr-child-girl', 'kr-senior-m', 'kr-senior-f']) {
+    assert.ok(buckets.has(id), `Daytime multiGen roster missing archetype ${id} (got ${[...buckets].join(', ')})`);
+  }
+  const kids = dayRes.roster.filter(r => r.npc.syntheticChildCompanion);
+  assert.ok(kids.length >= 2 && kids.length <= 4, `Expected 2..4 daytime family children, got ${kids.length}`);
+  for (const k of kids) {
+    assert.ok(k.npc.age >= 7 && k.npc.age <= 11);
+    assert.ok(k.npc.guardianUuid && dayRes.roster.some(r => r.npc.uuid === k.npc.guardianUuid));
+    assert.equal(k.npc.roleKo, '초등학생 (동반 어린이)');
+  }
+
+  // Night & rain rosters should NOT spawn synthetic daytime elementary children
+  const nightRes = selectSpawnRoster(citizensData.citizens, {
+    todHour: 21.0, weather: 'clear', centerLat: 37.5665, centerLon: 126.978, limit: 24, multiGen: true, seed: 2026,
+  });
+  assert.equal(nightRes.roster.filter(r => r.npc.syntheticChildCompanion).length, 0);
+  assert.ok(typeof expandMultiGenRoster === 'function');
+
+  // Verify HVR = 0.0% for dialogues involving synthetic child companions & seniors
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(99);
+  for (const k of kids) {
+    for (const inter of [
+      { age: 35, familiarity: 0.15, relation: 'stranger', setting: 'street' },
+      { age: 74, familiarity: 0.1, relation: 'stranger', setting: 'elder_respect' },
+    ]) {
+      const rep = await bridge.generateDialogue({
+        npc: k.npc,
+        interlocutor: inter,
+        worldCtx: { todHour: 13.0, weather: 'clear', setting: inter.setting, placeLabel: '여의도공원', nearbyLandmark: '여의나루역' },
+        memories: [],
+        userUtterance: '오늘 공원 산책 어때요?',
+        rng,
+      });
+      assert.equal(rep.compliance.compliant, true, `Child dialogue HVR violation: ${rep.reply}`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 10. Natural Spoken Seoul Korean (npkTrait 100%, qr/ql buckets, spkTp humanizer) & Sidewalk Grounding
+// ---------------------------------------------------------------------------
+await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bios/utterances, topic humanizer & sidewalk heights pass HVR=0%', async () => {
+  const T = getNpcTemplates();
+  assert.deepEqual(T.ui.sw, [0.245, 0.24, 0.235, 0.23, 0.225], 'Sidewalk offsets must match ROAD_Y + 0.13m');
+  assert.ok(T.soc.tm['서울 도심 스트리트 레이싱 목격'] && !T.soc.tm['서울 도심 스트리트 레이싱 목격'].includes('목격'),
+    'Stiff headline topic keys must map to natural spoken Korean');
+  assert.ok(T.soc.tm['동네 숨은 산책·맛집 명소 입소문'], 'Local spot discovery topic must map to spoken Korean');
+
+  const bridge = new NemotronBridge({ tier: 'tier0' });
+  const rng = mulberry32(2026);
+  for (const npc of citizensData.citizens) {
+    const traits = npkTrait(npc);
+    assert.ok(traits.length >= 1 && traits.every(t => t && !t.includes('…')),
+      `Truncated or empty NPK trait on ${npc.uuid}: ${JSON.stringify(traits)}`);
+    assert.notEqual(traits[0], T.pr.d.hobby, `Citizen ${npc.uuid} fell back to generic hobby instead of NPK lifestyle rules`);
+    const bio = fmtTpl(T.ui.bio[npc.occupation === '무직' ? 2 : 1], {
+      ...npc,
+      om: npc.occupation === '무직' ? T.ui.rd.res : npc.occupation,
+      hb: traits.join(' · '),
+      ll: npc.anchors.leisure.label,
+      hl: npc.anchors.home.label,
+    });
+    assert.ok(bio.length >= 24 && !bio.includes('…') && !bio.includes('무직'), `Broken bio for ${npc.uuid}: ${bio}`);
+
+    for (const [inter, expected] of [
+      [{ age: npc.age, familiarity: 0.9, relation: 'friend', setting: 'street' }, 'L0'],
+      [{ age: npc.age, familiarity: 0.15, relation: 'stranger', setting: 'street' }, 'L1'],
+      [{ age: npc.age, familiarity: 0.2, relation: 'superior', setting: 'formal' }, 'L2'],
+      [{ age: Math.max(75, npc.age + 22), familiarity: 0.1, relation: 'stranger', setting: 'elder_respect' }, 'L3'],
+    ]) {
+      for (const q of ['근처에 자주 가시는 맛집이나 산책길 추천해 주세요', '요즘 무슨 일 하시고 취미는 어떠세요?']) {
+        const res = await bridge.generateDialogue({
+          npc,
+          interlocutor: inter,
+          worldCtx: { todHour: 15.0, weather: 'clear', setting: inter.setting, placeLabel: '광화문', nearbyLandmark: '광화문역' },
+          memories: [],
+          userUtterance: q,
+          rng,
+        });
+        assert.equal(res.honorific.level, expected);
+        assert.equal(res.compliance.compliant, true, `HVR violation on ${npc.uuid}/${expected} ("${q}"): ${res.reply}`);
+        assert.ok(!res.reply.includes('…'), `Truncated ellipsis leaked into reply on ${npc.uuid}/${expected}: ${res.reply}`);
+        assert.ok(!/올립니다|시옵소서/.test(res.reply), `Archaic phrasing found: ${res.reply}`);
+      }
+    }
+  }
 });
 
 console.log(`=== ALL ${passedTests} SEOULSIM TESTS PASSED (100%) ===`);

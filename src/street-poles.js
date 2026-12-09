@@ -161,6 +161,6 @@ export function createStreetPoles(o) { // [BLDG-A5ag] o를 공용부에 그대�
     onDispose() { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; },
   });
 
-  props.wires = wires;
+  // [BLDG-A42] 읽는 곳 없던 props.wires 노출 제거
   return Object.defineProperty(props, 'wireCount', { get: () => wireN }); // [T59b] 전선 쌍 수(쌍당 2가닥)
 }
