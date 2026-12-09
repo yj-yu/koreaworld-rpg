@@ -185,8 +185,10 @@ def main():
         add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
                  WOOD[2], chamfer=0.009, segments=3, grain_axis=1)
 
-    # Tie the rear legs together below the seat, clear of the slat gaps.
+    # Tie the side frames together and carry the center of the four seat boards.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
+    add_rail(mesh, colors, (-0.67, -0.135, 0.389), (0.67, -0.135, 0.389), 0.032)
+    add_rail(mesh, colors, (0, -0.214, 0.412), (0, 0.213, 0.412), 0.038)
 
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
     seat_center_z = 0.446
