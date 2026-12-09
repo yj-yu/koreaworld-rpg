@@ -129,7 +129,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
             .replace('#include <beginnormal_vertex>', sh.norm)
             .replace('#include <begin_vertex>', sh.begin)
             .replace('#include <fog_vertex>', sh.fog);
-          for (const [a, b] of sh.frag || []) s.fragmentShader = s.fragmentShader.replace(a, b); // [ARCH-QA5] 경사 낙차 구간 무창 기단
+          for (const [a, b] of sh.frag || []) s.fragmentShader = s.fragmentShader.replace(RegExp(a), b); // [ARCH-QA5] 경사 낙차 구간 무창 기단(정규식: 빌드 GLSL 축소로 void main(){ 공백이 사라짐)
         };
         mat.customProgramCacheKey = () => 'arch3-batch-v7';
       }
@@ -163,13 +163,13 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
         for (let o = 0; o < a.length; o += S) {
           const x = a[o], z = a[o + 2], ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
           if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 격자(6m 이하 간격) 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
-            // [ARCH-QA5] 경사지: 네 모서리만 보면 변 중간 골에서 뜸 → 격자 최저값. 최고-최저 낙차(슬롯 13)만큼 창 시작을 올려 낮은 쪽은 무창 기단(셰이더)
+            // [ARCH-QA5] 경사지: 네 모서리만 보면 변 중간 골에서 뜸 → 격자 최저값. 낙차(최대 한 층 3.3m, 슬롯 13)만큼 창 시작을 올려 낮은 쪽은 무창 기단(셰이더). 상한이 없으면 급경사 학교 동이 2층 높이 민벽이 됨
             let g0 = 1e9, g1 = -1e9;
             for (let nu = Math.min(8, Math.ceil(w / 6)), nv = Math.min(8, Math.ceil(d / 6)), s = 0; s <= nu; s++) for (let t = 0; t <= nv; t++) {
               const fu = w * (s / nu - .5), fv = d * (t / nv - .5), y = heightAt(x + ux * fu - uz * fv, z + uz * fu + ux * fv);
               g0 = Math.min(g0, y); g1 = Math.max(g1, y);
             }
-            a[o + 7] += heightAt(x, z) - g0 + 1.2; a[o + 1] = g0 - 1.2; a[o + 13] = g1 - g0;
+            a[o + 7] += heightAt(x, z) - g0 + 1.2; a[o + 1] = g0 - 1.2; a[o + 13] = Math.min(g1 - g0, 3.3);
           }
           const id = a[o + 8], v = variant(id, x, z);
           const r = (v && ranges.get(`${id}_v${v}`)) || ranges.get(id);
