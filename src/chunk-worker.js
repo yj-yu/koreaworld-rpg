@@ -322,7 +322,7 @@ function buildChunkMesh(buf, lod, skip) {
   });
   const onRoad = (x, z, pad = 0, mc = 7, skp = -2) =>
     gAt(x, z).some(s => s[8] <= mc && (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
-  const coll = [], veto = [], DQ = [];
+  const coll = [], veto = [], aroof = [], DQ = [];
   let bIdx = -1;
   const street = (x, z, p, skp) => onRoad(x, z, p, 4, skp), mainSt = (x, z, p) => onRoad(x, z, p, 3);
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S) => bgAt(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
@@ -394,7 +394,7 @@ function buildChunkMesh(buf, lod, skip) {
     if (k == 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(TB[3][roofIdx % 2 + 1]);
     const piloti = k == 2 && r2 < PILOTI_P && !glass && detailFacade && h >= 9 && h < 20;
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!ov && !glass && !palaceGate && !isFill && !gw && !hipRise && !balc && !piloti) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); continue; }
+      if (!ov && !glass && !palaceGate && !isFill && !gw && !hipRise && !balc && !piloti) { if (isNear) coll.push({ pts: P, x0, z0, x1, z1, top, k, gw }); aroof.push(bIdx, max(1, rc.reduce((a, v) => a * 64 + round(min(1, v) ** (1 / 2.2) * 63), 0))); continue; } // [ARCH-QA5] 원본 지붕색(sRGB 6비트×3) → 아키타입 평지붕
       veto.push(bIdx);
     }
     const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = detailFacade && !glass && lr && h >= 9;
@@ -876,7 +876,7 @@ function buildChunkMesh(buf, lod, skip) {
     result: {
       tx: ch.tx, tz: ch.tz, lod,
       wall: pk(wallB), det: pk(detB), glass: pk(glassB), shop: pk(shopB), road,
-      archVeto: veto.length ? veto : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
+      archVeto: veto.length ? veto : null, archRoof: aroof.length ? aroof : null, trees0Mats, trees1Mats, treeBs, coll: isNear ? coll : null, roadSegs,
     },
     transfers,
   };
