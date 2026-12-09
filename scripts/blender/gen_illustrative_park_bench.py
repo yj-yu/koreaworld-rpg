@@ -76,6 +76,9 @@ def main():
         add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
         add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
 
+    # Tie the rear legs together below the seat, clear of the slat gaps.
+    add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
+
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
     for y, color in zip((-0.183, -0.061, 0.061, 0.183), WOOD):
         add_slat(mesh, colors, (1.80, 0.105, 0.033), (0, y, 0.446), color)
