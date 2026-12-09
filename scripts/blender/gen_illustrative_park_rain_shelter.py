@@ -1,0 +1,120 @@
+"""Generate an original, unplaced Seoul park rain shelter.
+
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
+"""
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl,
+)
+
+FILENAME = "park-rain-shelter-illustrative.glb"
+FRAME = (0.27, 0.33, 0.31)
+PANEL = (0.30, 0.41, 0.37)
+SEAM = (0.37, 0.47, 0.43)
+PLINTH = (0.54, 0.54, 0.50)
+ROOF_CENTER = 2.54
+ROOF_SLOPE = 0.12
+
+
+def extrude_eave_profile(profile, half_span=1.65):
+    part = bmesh.new()
+    left, right = [
+        [part.verts.new((x, y, z)) for y, z in profile]
+        for x in (-half_span, half_span)
+    ]
+    for index in range(len(profile)):
+        following = (index + 1) % len(profile)
+        part.faces.new((left[index], right[index], right[following], left[following]))
+    part.faces.new(left)
+    part.faces.new(right[::-1])
+    bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+    return part
+
+
+def make_gutter():
+    part = bmesh.new()
+
+    def ring(half_span, inner_y, outer_y, inner_z, outer_z):
+        return [
+            part.verts.new((x, y, z))
+            for x, y, z in (
+                (-half_span, inner_y, inner_z), (half_span, inner_y, inner_z),
+                (half_span, outer_y, outer_z), (-half_span, outer_y, outer_z),
+            )
+        ]
+
+    # Trace the cross section from the outside floor, across the rim, and
+    # down to the channel floor. The short rim faces close the end walls
+    # without separate caps sharing a plane with the trough.
+    rings = [
+        ring(1.650, 0.965, 1.100, 2.350, 2.350),
+        ring(1.650, 0.965, 1.100, 2.383, 2.423),
+        ring(1.638, 0.978, 1.087, 2.383, 2.423),
+        ring(1.638, 0.978, 1.087, 2.363, 2.363),
+    ]
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            part.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    part.faces.new(rings[0][::-1])
+    part.faces.new(rings[-1])
+    part.normal_update()
+    return part
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+
+    def box(size, center, color, slope=0):
+        part = make_box(*size, center)
+        for vertex in part.verts:
+            vertex.co.z -= slope * vertex.co.y
+        add_part(mesh, colors, part, color)
+
+    # The open center faces the path (Blender -Y, glTF +Z).
+    for x in (-1.32, 1.32):
+        for y in (-0.76, 0.76):
+            box((0.22, 0.22, 0.055), (x, y, 0.0275), PLINTH)
+            top = 2.45 - ROOF_SLOPE * y
+            box((0.095, 0.095, top - 0.05), (x, y, (top + 0.05) / 2), FRAME)
+    for y in (-0.76, 0.76):
+        box((2.88, 0.10, 0.10), (0, y, 2.45), FRAME, ROOF_SLOPE)
+    for x in (-1.32, 0, 1.32):
+        box((0.065, 1.90, 0.055), (x, 0, 2.513), FRAME, ROOF_SLOPE)
+
+    box((3.30, 1.98, 0.065), (0, 0, ROOF_CENTER), PANEL, ROOF_SLOPE)
+    for x in (-1.10, -0.55, 0, 0.55, 1.10):
+        box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
+
+    add_part(mesh, colors, make_gutter(), FRAME)
+
+    # Apron caps the cut panel edge and ends in a downward fold over
+    # the open channel. Inset its ends from the roof and gutter end caps.
+    apron = (
+        (0.982, 2.456), (0.996, 2.454), (1.003, 2.405), (1.035, 2.383),
+        (1.035, 2.374), (1.028, 2.374), (1.028, 2.380), (0.997, 2.401),
+        (0.990, 2.448), (0.982, 2.449),
+    )
+    add_part(mesh, colors, extrude_eave_profile(apron, half_span=1.645), SEAM)
+    for x in (-1.32, 0, 1.32):
+        box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
+
+    # An outlet drops beside a rear post, with two ties back to the frame.
+    add_part(mesh, colors, make_cyl(0.034, 0.034, 2.18, 12, (1.32, 1.03, 1.265)),
+             FRAME, smooth=True)
+    for z in (0.55, 1.91):
+        box((0.046, 0.204, 0.035), (1.32, 0.905, z), FRAME)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.78, metallic=0.12,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -6,10 +6,12 @@ import { SEOUL_ORIGIN } from './districts.js';
 import { pointInPoly as pipFlat, quadsOf } from './streamer.js';
 import './subway.css';
 
-const META = await fetch('data/subway-meta.json').then(r => {
+let META, metaP;
+export const loadSubwayMeta = () => (metaP ||= fetch('data/subway-meta.json').then(r => {
   if (!r.ok) throw new Error('subway-meta.json HTTP ' + r.status);
   return r.json();
-});
+}).then(d => (META = d)));
+if (!import.meta.env?.PROD) await loadSubwayMeta();
 
 const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, PI } = Math;
 

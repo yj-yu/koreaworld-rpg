@@ -49,6 +49,7 @@ const consumers = {
   'building-colors.json': ['src/streamer.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'han-river.json': ['src/main.js'],
+  'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
@@ -58,9 +59,12 @@ const consumers = {
   'racing-meta.json': ['src/racing/index.js'],
   'roof-records.json': ['src/main.js'],
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
+  'seoul-community-props.json': ['src/props/rooftop-props.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
+  'seoul-markets.json': ['src/props/rooftop-props.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
+  'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/main.js'],
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
@@ -135,6 +139,12 @@ assert.match(parkBoundaries.license, /ODbL/);
 assert.ok(rows(parkBoundaries.parks, park => rows(park.rings, ring => ring.length >= 3 && rows(ring, point => tuple(point, 2)))));
 assert.ok(rows(json('seoul-parks.json'), p => tuple(p.c, 2) && [p.p, p.b].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
 assert.ok(rows(json('hanriver-parks.json'), p => text(p.id) && text(p.name) && tuple(p.c, 2) && [p.r, p.g, p.k].every(points => Array.isArray(points) && points.every(point => tuple(point, 3)))));
+const seoulStreams = json('seoul-streams.json');
+assert.ok(rows(seoulStreams, s => text(s.id) && text(s.name) && tuple(s.c, 2) && [s.s, s.l].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
+const seoulMarkets = json('seoul-markets.json');
+assert.ok(rows(seoulMarkets, m => text(m.id) && text(m.name) && tuple(m.c, 2) && [m.a, m.m, m.s].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
+const seoulCommunity = json('seoul-community-props.json');
+assert.ok(rows(seoulCommunity, s => text(s.id) && text(s.name) && tuple(s.c, 2) && [s.f, s.w, s.p, s.d, s.b, s.t].every(points => Array.isArray(points) && points.every(point => tuple(point, 3))) && [s.f, s.w, s.p, s.d, s.b, s.t].some(points => points.length > 0)));
 
 const subway = json('subway-stations.json');
 assert.ok(object(subway) && record(subway.lines, line => text(line.id) && text(line.name) && /^#[\da-f]{6}$/i.test(line.color)));
@@ -230,6 +240,13 @@ assert.ok(rows(catalog.archetypes, a => Number.isInteger(a.id) && a.id > 0 && Nu
 const ids = new Set(catalog.archetypes.map(a => a.id));
 assert.equal(ids.size, catalog.archetypes.length);
 const residualCounts = new Map(catalog.archetypes.filter(a => a.activatedAdditional > 0).map(a => [a.id, 0]));
+
+const koreaAtlas = json('korea-atlas.json');
+assert.equal(koreaAtlas.version, 1);
+assert.ok(object(koreaAtlas.bounds) && koreaAtlas.bounds.latMin < 33.5 && koreaAtlas.bounds.latMax > 38.5);
+assert.ok(rows(koreaAtlas.regions, r => Array.isArray(r) && r.length === 5 && text(r[0]) && text(r[1]) && tuple(r.slice(2), 3)));
+assert.ok(rows(koreaAtlas.places, p => Array.isArray(p) && p.length === 5 && text(p[0]) && text(p[1]) && text(p[2]) && tuple(p.slice(3), 2)));
+assert.ok(rows(koreaAtlas.roads, r => Array.isArray(r) && r.length >= 6 && r.every(Number.isFinite)));
 
 const archive = json('arch-map/index.json'); // offline consumer: scripts/style-hlod.mjs
 const assignments = read('public/data/arch-map/assignments.bin');
@@ -364,6 +381,9 @@ try {
   globalThis.fetch = async url => {
     if (url === 'data/rooftop-props-meta.json') return Response.json(rooftopMeta);
     if (url === 'data/subway-stations.json') return Response.json(subway);
+    if (url === 'data/seoul-streams.json') return Response.json(seoulStreams);
+    if (url === 'data/seoul-markets.json') return Response.json(seoulMarkets);
+    if (url === 'data/seoul-community-props.json') return Response.json(seoulCommunity);
     // [BLDG-C103] 대여소는 빌드 단계 배치 — 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
     // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
     if (url.endsWith('chunks/bake-tiles.json')) return Response.json(['0_0']);

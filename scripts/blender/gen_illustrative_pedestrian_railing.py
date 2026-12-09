@@ -22,6 +22,7 @@ RAIL = (0.29, 0.30, 0.31)
 HANDRAIL = (0.43, 0.44, 0.45)
 FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
+VISIBILITY_TAB = (0.78, 0.74, 0.57)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
@@ -33,38 +34,80 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
     add_part(mesh, colors, part, color)
 
 
+def add_visibility_tab(mesh, colors, x):
+    # Thin applied sheeting on the road face (glTF -Z). The small
+    # offset prevents coplanar overlap with the painted post.
+    face_y = POST_WIDTH / 2 + 0.0006
+    part = bmesh.new()
+    part.faces.new([part.verts.new((x + dx, face_y, z)) for dx, z in
+                    ((-0.018, 0.735), (-0.018, 0.795),
+                     (0.018, 0.795), (0.018, 0.735))])
+    add_part(mesh, colors, part, VISIBILITY_TAB)
+
+
+def add_lower_rail(mesh, colors, length, center):
+    # Profile in millimetres, tracing one face from bottom to top.
+    # The 2.5 mm recess runs through the sleeves, which conceal both ends.
+    face = [(16.5, -17), (19.5, -14), (19.5, -4), (17, -2),
+            (17, 2), (19.5, 4), (19.5, 14), (16.5, 17)]
+    profile = face + [(-depth, height) for depth, height in reversed(face)]
+    part = bmesh.new()
+    ends = [
+        [part.verts.new((x, depth / 1000, 0.232 + height / 1000))
+         for depth, height in profile]
+        for x in (center - length / 2, center + length / 2)
+    ]
+    left, right = ends
+    part.faces.new(left[::-1])
+    part.faces.new(right)
+    for index in range(len(profile)):
+        following = (index + 1) % len(profile)
+        part.faces.new((left[index], left[following], right[following], right[index]))
+    add_part(mesh, colors, part, RAIL)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low, eased cover at pavement level.
-        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.24), (x, 0, 0.32), POST, 0.004, axis=2)
+        add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
+                POST, 0.004, axis=2)
+        # A slip-over cap closes the post. Its overhang and lower edge
+        # create a seam while keeping the original top elevation.
+        add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
         add_box(mesh, colors, (0.127, 0.127, 0.036), (x, 0, 0.018), FITTING, 0.004)
+
+    for x in (-POST_SPACING, POST_SPACING):
+        add_visibility_tab(mesh, colors, x)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
         # A lighter powder coat makes the handrail readable in dim light.
         add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
                 HANDRAIL, 0.006, axis=0)
-        # Ease the exposed length while keeping the ends seated in the sleeves.
-        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232),
-                RAIL, 0.003, axis=0)
+        add_lower_rail(mesh, colors, span - 0.012, bay_center)
 
-        # Sleeve blocks bridge each rail end to the post. The thinner
-        # pickets penetrate the two rails so grazing views show no gaps.
+        # Ease the exposed sleeve corners along the rail axis. Keep the
+        # end faces seated against the rail and post.
         for side in (-1, 1):
             x = bay_center + side * (span / 2 - 0.014)
-            add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875), FITTING)
+            add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875),
+                    FITTING, 0.003, axis=0)
             # One seated hex head on the sidewalk face of each upper sleeve.
             # The hidden end sits inside the sleeve, so it needs no cap.
             head = make_cyl(0.008, 0.007, 0.007, 6, (x, -0.037, 0.875),
                             rot=fastener_rotation, cap_bot=False)
             add_part(mesh, colors, head, FASTENER)
-            add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232), FITTING)
+            add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232),
+                    FITTING, 0.003, axis=0)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
-            add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548), POST)
+            # Ease the exposed corners so raking light catches the pickets.
+            # Keep their section and embedment in the horizontal rails.
+            add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548),
+                    POST, 0.0025, axis=2)
 
     # The exposed finish is satin powder coat over metal.
     finalize_and_export(FILENAME, mesh, colors, roughness=0.38, metallic=0,

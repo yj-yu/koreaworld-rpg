@@ -1,449 +1,381 @@
-// 미니맵 · 큰 지도 (Zero-Hitch 9-인자 지형 크롭 + 로컬 벡터 도로/라벨 + 25Hz 더티 스로틀 + 초성 검색 + 랜드마크 표시)
-import { bounds, coverAt, getTerrainOverview } from './streamer.js';
+// 미니맵 · 다중 스케일 큰 지도 ([서울 · 수도권 · 전국] + Zero-Hitch 지형 크롭 + 실시간 스트리밍 도로/라벨 + 초성 검색)
+import { bounds, coverAt, getTerrainOverview, KOREA_WORLD_BOUNDS } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_HERO_LANDMARKS } from './districts.js';
 
-const COV = ['#d9d4ca', '#8fae7c', '#a9cc8e', '#8bbbd8', '#d4b48e', '#c8d4b8', '#bdb8b0', '#cdd6bf'];
+const { min: Mn, max: Mx, floor: Mf, ceil: Mc, round: Mr, abs: Ma, hypot: Mh, PI } = Math;
+const COV = ['#d9d4ca', '#8fae7c', '#a9cc8e', '#78add0', '#d4b48e', '#c8d4b8', '#bdb8b0', '#cdd6bf'];
 const ROAD = ['#f7c948', '#fde68a', '#ffffff', '#ffffff', '#ffffff', '#f4f1ea', '#e9e2d6', '#b4946a', '#6fa8cf'];
-const ROAD_DEFAULT_W = [22, 18, 14, 10, 7, 5, 4, 3.5, 4];
-const CHOSEONG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
-const toChoseong = s => s.replace(/[가-힣]/g, c => CHOSEONG[(c.charCodeAt(0) - 44032) / 588 | 0]);
-const matchKorean = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) || (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) || toChoseong(t).includes(q);
+const ROAD_W = [22, 18, 14, 10, 7, 5, 4, 3.5, 4];
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const toCho = s => s.replace(/[가-힣]/g, c => CHO[(c.charCodeAt(0) - 44032) / 588 | 0]);
+const matchKorean = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) || (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) || toCho(t).includes(q);
+const $ = id => document.getElementById(id);
 
-export function makeMap(manifest) {
-  const B = bounds();
-  const spanX = Math.max(1, B.x1 - B.x0), spanZ = Math.max(1, B.z1 - B.z0);
-  const MAX_CANVAS_PX = 1600;
-  const S = Math.min(0.4, MAX_CANVAS_PX / Math.max(spanX, spanZ));
-  const W = Math.max(64, Math.ceil(spanX * S)), H = Math.max(64, Math.ceil(spanZ * S));
-  const pxScale = Math.max(0.45, W / 3600);
+export function makeMap(manifest, streamer = null) {
+  const B = bounds(), spanX = Mx(1, B.x1 - B.x0), spanZ = Mx(1, B.z1 - B.z0);
+  const METRO_B = { x0: -62000, x1: 62000, z0: -54000, z1: 66000 };
+  const SCOPES = { seoul: B, metro: METRO_B, korea: KOREA_WORLD_BOUNDS };
+  const SCOPE_ORDER = ['seoul', 'metro', 'korea'];
+  let scope = 'seoul', curSt = null;
 
-  // 땅 종류 래스터화 (OV.cover 직접 복사 fast-path로 부팅 시 대량 coverAt() 제거, 미가용 시 폴백)
-  const rgb = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
-  const ov = getTerrainOverview?.();
-  let lcX0, lcZ0, step, cw, ch, lc;
-  if (ov && ov.cover && ov.nx > 0 && ov.nz > 0 && ov.cell > 0) {
-    lcX0 = ov.x0; lcZ0 = ov.z0; step = ov.cell; cw = ov.nx; ch = ov.nz;
-    lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
-    const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch), data = img.data, cov = ov.cover;
-    for (let idx = 0, len = cw * ch; idx < len; idx++) {
-      const c = rgb[cov[idx]] || rgb[0], k = idx * 4;
-      data[k] = c[0]; data[k + 1] = c[1]; data[k + 2] = c[2]; data[k + 3] = 255;
-    }
-    lg.putImageData(img, 0, 0);
-  } else {
-    lcX0 = B.x0; lcZ0 = B.z0;
-    step = Math.max(20, Math.round(Math.max(spanX, spanZ) / 480));
-    cw = Math.max(1, Math.ceil(spanX / step)); ch = Math.max(1, Math.ceil(spanZ / step));
-    lc = document.createElement('canvas'); lc.width = cw; lc.height = ch;
-    const lg = lc.getContext('2d'), img = lg.createImageData(cw, ch);
-    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-      const c = rgb[coverAt(B.x0 + i * step, B.z0 + j * step)] || rgb[0], k = (j * cw + i) * 4;
-      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
-    }
-    lg.putImageData(img, 0, 0);
-  }
-  const X = x => (x - B.x0) * S, Z = z => (z - B.z0) * S;
-  const roads = manifest.mapRoads || [];
-
-  // ── 25개 구 지명·동·역·랜드마크 통합 & 공간 격자 구축 (로컬 선명 렌더링 + 초성 검색) ──
-  const origin = manifest.origin || { lat: 37.5665, lon: 126.9780, kx: 88255, kz: 110950 };
-  const toWorldXZ = (lat, lon) => [(lon - origin.lon) * origin.kx, -(lat - origin.lat) * origin.kz];
-
-  const mergedPlaces = [];
-  const seenDong = new Set();
-  for (const p of manifest.places || []) {
-    mergedPlaces.push(p);
-    if (p.kind === 'place') seenDong.add(p.name);
-  }
-  for (const d of SEOUL_DONGS || []) {
-    if (seenDong.has(d.name)) continue;
-    const [dx, dz] = toWorldXZ(d.lat, d.lon);
-    if (dx < B.x0 || dx > B.x1 || dz < B.z0 || dz > B.z1) continue;
-    seenDong.add(d.name);
-    mergedPlaces.push({ name: d.name, kind: 'place', x: dx, z: dz, lat: d.lat, lon: d.lon });
-  }
-
-  const landmarkPins = [];
-  for (const lm of SEOUL_HERO_LANDMARKS || []) {
-    const [lx, lz] = toWorldXZ(lm.lat, lm.lon);
-    landmarkPins.push({ name: lm.name, gu: lm.gu || '', x: lx, z: lz, kind: 'landmark' });
-  }
-
-  // 1km 공간 격자: 미니맵 로컬 벡터 도로 인덱싱 (프레임당 GC 0)
-  const RCELL = 1000;
-  const rGrid = new Map();
-  const roadRecs = [];
-  for (let idx = 0; idx < roads.length; idx++) {
-    const r = roads[idx];
-    if (r.length < 6) continue;
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let i = 2; i + 1 < r.length; i += 2) {
-      const px = r[i], pz = r[i + 1];
-      if (px < x0) x0 = px; if (px > x1) x1 = px;
-      if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
-    }
-    const id = roadRecs.length;
-    roadRecs.push({ id, c: r[0], w: r[1], r, x0, z0, x1, z1 });
-    const gx0 = Math.floor(x0 / RCELL), gx1 = Math.floor(x1 / RCELL);
-    const gz0 = Math.floor(z0 / RCELL), gz1 = Math.floor(z1 / RCELL);
-    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
-      const k = gx * 100003 + gz;
-      let bucket = rGrid.get(k);
-      if (!bucket) rGrid.set(k, bucket = []);
-      bucket.push(id);
-    }
-  }
-  const roadSeen = new Int32Array(roadRecs.length);
-  const clsBuckets = Array.from({ length: 9 }, () => []);
-
-  // 2km 공간 격자: 미니맵 로컬 선명 지명·역·랜드마크 라벨
-  const LCELL = 2000;
-  const lGrid = new Map();
-  const labelRecs = [];
-  const addLabelRec = (item) => {
-    const id = labelRecs.length;
-    labelRecs.push(item);
-    const k = Math.floor(item.x / LCELL) * 100003 + Math.floor(item.z / LCELL);
-    let bucket = lGrid.get(k);
-    if (!bucket) lGrid.set(k, bucket = []);
-    bucket.push(id);
+  const dimsOf = b => {
+    const sx = Mx(1, b.x1 - b.x0), sz = Mx(1, b.z1 - b.z0), s = Mn(.4, 1520 / Mx(sx, sz));
+    const w = Mx(64, Mc(sx * s)), h = Mx(64, Mc(sz * s));
+    return { b, s, w, h, pxScale: Mx(.45, w / 3600) };
   };
-  for (const lm of landmarkPins) {
-    if (lm.x >= B.x0 && lm.x <= B.x1 && lm.z >= B.z0 && lm.z <= B.z1) {
-      addLabelRec({ x: lm.x, z: lm.z, text: '★ ' + lm.name, kind: 'landmark', pri: 0 });
-    }
-  }
-  for (const p of mergedPlaces) {
-    if (p.kind === 'place' && !/동$/.test(p.name)) continue;
-    const text = p.kind === 'station' ? p.name + '역' : p.kind === 'peak' ? '▲ ' + p.name : p.name;
-    const pri = p.kind === 'station' ? 1 : p.kind === 'campus' ? 2 : p.kind === 'place' ? 3 : p.kind === 'peak' ? 4 : 5;
-    addLabelRec({ x: p.x, z: p.z, text, kind: p.kind, pri });
-  }
-  const MAX_MINI_LABELS = 6;
-  const _pickLabels = new Array(MAX_MINI_LABELS).fill(null);
-  const _pickScores = new Float32Array(MAX_MINI_LABELS);
 
-  // 큰 지도(M) 1:1 도로·경계·선명 라벨 레이어는 최초 열람 시 1회 지연 생성 (부팅 Skia 큐 정체·메모리 0)
-  let bigBase = null;
-  function ensureBigBase() {
-    if (bigBase) return bigBase;
-    bigBase = document.createElement('canvas');
-    bigBase.width = W;
-    bigBase.height = H;
-    const bgCtx = bigBase.getContext('2d', { alpha: false });
-    bgCtx.imageSmoothingEnabled = true;
-    bgCtx.fillStyle = '#d9d4ca';
-    bgCtx.fillRect(0, 0, W, H);
-    bgCtx.drawImage(lc, 0, 0, cw, ch, X(lcX0), Z(lcZ0), cw * step * S, ch * step * S);
-    bgCtx.lineCap = 'butt';
-    bgCtx.lineJoin = 'bevel';
-    for (const c of [8, 4, 3, 2, 1, 0]) {
-      const buckets = new Map();
-      for (const r of roads) {
-        if (r[0] !== c || r.length < 6) continue;
-        const lw = Math.max(0.7, +(Math.round(Math.max(0.7, r[1] * S) * 2) / 2).toFixed(1));
-        let arr = buckets.get(lw);
-        if (!arr) buckets.set(lw, arr = []);
-        arr.push(r);
+  const rgb = COV.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const mkCovCanvas = (ov, fbB) => {
+    const use = !!(ov?.cover && ov.nx > 0 && ov.nz > 0 && ov.cell > 0);
+    const x0 = use ? ov.x0 : fbB.x0, z0 = use ? ov.z0 : fbB.z0;
+    const step = use ? ov.cell : Mx(20, Mr(Mx(fbB.x1 - fbB.x0, fbB.z1 - fbB.z0) / 480));
+    const cw = use ? ov.nx : Mx(1, Mc((fbB.x1 - fbB.x0) / step)), ch = use ? ov.nz : Mx(1, Mc((fbB.z1 - fbB.z0) / step));
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const lg = c.getContext('2d'), img = lg.createImageData(cw, ch), d = img.data;
+    for (let j = 0, idx = 0; j < ch; j++) for (let i = 0; i < cw; i++, idx++) {
+      const col = rgb[use ? ov.cover[idx] : coverAt(x0 + i * step, z0 + j * step)] || rgb[0], k = idx * 4;
+      d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255;
+    }
+    lg.putImageData(img, 0, 0);
+    return { c, x0, z0, step, cw, ch };
+  };
+
+  const seoulLc = mkCovCanvas(getTerrainOverview?.(), B);
+  let kovLc = null, krAttached = false, krRoads = [], krPlaces = [], krRegions = [];
+  const bigBases = new Map();
+
+  const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+  const inB = (x, z) => inBox(B, x, z);
+  const roads = manifest.mapRoads || [], origin = manifest.origin || { lat: 37.5665, lon: 126.978, kx: 88255, kz: 110950 };
+  const toXZ = (lat, lon) => [(lon - origin.lon) * origin.kx, -(lat - origin.lat) * origin.kz];
+  const merged = [], seenD = new Set();
+  for (const p of manifest.places || []) { merged.push(p); if (p.kind === 'place') seenD.add(p.name); }
+  for (const d of SEOUL_DONGS || []) if (!seenD.has(d.name)) {
+    const [x, z] = toXZ(d.lat, d.lon);
+    if (inB(x, z)) { seenD.add(d.name); merged.push({ name: d.name, kind: 'place', x, z, lat: d.lat, lon: d.lon }); }
+  }
+  const lmPins = (SEOUL_HERO_LANDMARKS || []).map(l => { const [x, z] = toXZ(l.lat, l.lon); return { name: l.name, gu: l.gu || '', x, z, kind: 'landmark' }; });
+
+  const RCELL = 1000, LCELL = 2000, rGrid = new Map(), roadRecs = [], lGrid = new Map(), labelRecs = [];
+  const pushG = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v); };
+  const indexRoad = (r, maxCell = RCELL) => {
+    if (r.length < 6) return;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 2; i + 1 < r.length; i += 2) { x0 = Mn(x0, r[i]); x1 = Mx(x1, r[i]); z0 = Mn(z0, r[i + 1]); z1 = Mx(z1, r[i + 1]); }
+    if ((x1 - x0) > maxCell * 28 || (z1 - z0) > maxCell * 28) return;
+    const id = roadRecs.length; roadRecs.push({ id, c: r[0], w: r[1], r, x0, z0, x1, z1 });
+    for (let gx = Mf(x0 / RCELL), gx1 = Mf(x1 / RCELL); gx <= gx1; gx++)
+      for (let gz = Mf(z0 / RCELL), gz1 = Mf(z1 / RCELL); gz <= gz1; gz++) pushG(rGrid, gx * 100003 + gz, id);
+  };
+  for (const r of roads) indexRoad(r);
+  let roadSeen = new Int32Array(Mx(64, roadRecs.length));
+  const clsBuckets = Array.from({ length: 9 }, () => []);
+  const addLbl = it => { const id = labelRecs.length; labelRecs.push(it); pushG(lGrid, Mf(it.x / LCELL) * 100003 + Mf(it.z / LCELL), id); };
+  const pTxt = p => p.kind === 'station' ? p.name + '역' : p.kind === 'peak' ? '▲ ' + p.name : p.name;
+  for (const l of lmPins) if (inB(l.x, l.z)) addLbl({ x: l.x, z: l.z, text: '★ ' + l.name, kind: 'landmark', pri: 0 });
+  for (const p of merged) if (p.kind !== 'place' || /동$/.test(p.name))
+    addLbl({ x: p.x, z: p.z, text: pTxt(p), kind: p.kind, pri: { station: 1, campus: 2, place: 3, peak: 4 }[p.kind] ?? 5 });
+  const MAX_LBL = 6, _pL = Array(MAX_LBL).fill(null), _pS = new Float32Array(MAX_LBL);
+
+  const mini = $('minic'), mg = mini.getContext('2d', { alpha: false }), big = $('bigc'), bg = big.getContext('2d'), wrap = $('bigmap');
+  const pool = [], poolSeen = new Set();
+  const addPool = it => { if (!poolSeen.has(it.n)) { poolSeen.add(it.n); pool.push(it); } };
+  for (const p of merged) if (p.kind !== 'gu') {
+    const c = { station: 's', campus: 'u', peak: 'p' }[p.kind] || 'a', n = c === 's' ? p.name.replace(/역?$/, '역') : p.name;
+    addPool({ label: (c === 's' ? '🚇 ' : c === 'p' ? '⛰ ' : '📍 ') + n, key: n, n, s: p.gu || '서울', c, x: p.x, z: p.z });
+  }
+  for (const l of lmPins) if (inB(l.x, l.z)) addPool({ label: `★ ${l.name}`, key: `${l.name} ${l.gu}`, n: l.name, s: l.gu, c: 'l', x: l.x, z: l.z });
+  for (const d of SEOUL_DISTRICTS || []) { const [x, z] = toXZ(d.lat, d.lon); if (inB(x, z)) addPool({ label: `🏛 ${d.name}`, key: d.name, n: d.name, s: d.en || '서울', c: 'a', x, z }); }
+
+  function extendKorea(kr) {
+    if (!kr || krAttached) return false;
+    if (kr.kov) kovLc = mkCovCanvas(kr.kov, KOREA_WORLD_BOUNDS);
+    if (kr.atlas) {
+      krAttached = true;
+      krRoads = kr.atlas.roads || [];
+      krPlaces = kr.places || [];
+      krRegions = kr.regions || [];
+      for (const r of krRoads) indexRoad(r, 8000);
+      roadSeen = new Int32Array(Mx(64, roadRecs.length));
+      for (const p of krPlaces) {
+        const ico = p.kind === 'l' ? '★ ' : p.kind === 's' ? '🚄 ' : p.kind === 'p' ? '⛰ ' : '📍 ';
+        addPool({ label: ico + p.name, key: `${p.name} ${p.sub}`, n: p.name, s: p.sub, c: p.kind, x: p.x, z: p.z });
+        addLbl({ x: p.x, z: p.z, text: (p.kind === 'p' ? '▲ ' : p.kind === 'l' ? '★ ' : '') + p.name.split('·')[0], kind: p.kind === 'l' ? 'landmark' : p.kind === 's' ? 'station' : p.kind === 'p' ? 'peak' : 'place', pri: p.kind === 'l' ? 1 : 2 });
       }
-      for (const [lw, list] of buckets) {
-        bgCtx.beginPath();
-        for (const r of list) {
-          bgCtx.moveTo(X(r[2]), Z(r[3]));
-          for (let i = 4; i + 1 < r.length; i += 2) bgCtx.lineTo(X(r[i]), Z(r[i + 1]));
+      for (const r of krRegions) {
+        const full = `${r.sido} ${r.sigungu}`;
+        addPool({ label: `🏙 ${full}`, key: full, n: full, s: r.sido, c: 'a', x: r.x, z: r.z });
+        addLbl({ x: r.x, z: r.z, text: r.sigungu, kind: 'place', pri: 3 });
+      }
+      bigBases.delete('metro');
+      bigBases.delete('korea');
+      api.onExtend?.();
+      if (api.bigOpen) { bigX = undefined; api.drawBig(curSt, true); searchUI?.renderChips(); }
+    }
+    return krAttached;
+  }
+
+  function ensureBigBase(sc = scope) {
+    const hit = bigBases.get(sc);
+    if (hit) return hit;
+    const dm = dimsOf(SCOPES[sc] || B), { b: MB, s: S, w: W, h: H, pxScale } = dm;
+    const X = x => (x - MB.x0) * S, Z = z => (z - MB.z0) * S;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d', { alpha: false });
+    g.imageSmoothingEnabled = true;
+    g.fillStyle = sc === 'seoul' ? '#d9d4ca' : '#78add0';
+    g.fillRect(0, 0, W, H);
+    if (kovLc && sc !== 'seoul') {
+      g.drawImage(kovLc.c, 0, 0, kovLc.cw, kovLc.ch, X(kovLc.x0), Z(kovLc.z0), kovLc.cw * kovLc.step * S, kovLc.ch * kovLc.step * S);
+    }
+    g.drawImage(seoulLc.c, 0, 0, seoulLc.cw, seoulLc.ch, X(seoulLc.x0), Z(seoulLc.z0), seoulLc.cw * seoulLc.step * S, seoulLc.ch * seoulLc.step * S);
+
+    g.lineCap = 'butt'; g.lineJoin = 'bevel';
+    if (sc !== 'seoul' && krRoads.length) {
+      for (const c of [2, 1, 0]) {
+        if (sc === 'korea' && c > 1) continue;
+        const lw = c === 0 ? (sc === 'korea' ? 1.8 : 2.6) : c === 1 ? (sc === 'korea' ? 1.15 : 1.8) : 1.2;
+        g.beginPath();
+        for (const r of krRoads) {
+          if (r[0] !== c || r.length < 6) continue;
+          g.moveTo(X(r[2]), Z(r[3]));
+          for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1]));
         }
-        bgCtx.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2';
-        bgCtx.lineWidth = lw + 1.1;
-        bgCtx.stroke();
-        bgCtx.strokeStyle = ROAD[c];
-        bgCtx.lineWidth = lw;
-        bgCtx.stroke();
+        g.strokeStyle = c === 0 ? '#b45309' : '#94a3b8'; g.lineWidth = lw + 0.9; g.stroke();
+        g.strokeStyle = c === 0 ? '#fbbf24' : '#f8fafc'; g.lineWidth = lw; g.stroke();
+      }
+    }
+    if (sc !== 'korea') {
+      const classes = sc === 'seoul' ? [8, 4, 3, 2, 1, 0] : [2, 1, 0];
+      for (const c of classes) {
+        const bk = new Map();
+        for (const r of roads) if (r[0] === c && r.length >= 6) pushG(bk, Mx(.65, +(Mr(Mx(.65, r[1] * S) * 2) / 2).toFixed(1)), r);
+        for (const [lw, list] of bk) {
+          g.beginPath();
+          for (const r of list) { g.moveTo(X(r[2]), Z(r[3])); for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1])); }
+          g.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2'; g.lineWidth = lw + 1.0; g.stroke();
+          g.strokeStyle = ROAD[c]; g.lineWidth = lw; g.stroke();
+        }
       }
     }
     if (manifest.boundary?.length >= 4) {
-      bgCtx.strokeStyle = 'rgba(200,30,60,.75)'; bgCtx.lineWidth = Math.max(1.5, 3 * pxScale); bgCtx.setLineDash([8, 5]);
-      bgCtx.beginPath();
-      for (let i = 0; i < manifest.boundary.length; i += 2)
-        i ? bgCtx.lineTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1])) : bgCtx.moveTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1]));
-      bgCtx.closePath(); bgCtx.stroke(); bgCtx.setLineDash([]);
+      g.strokeStyle = 'rgba(220,38,38,.85)'; g.lineWidth = Mx(1.5, (sc === 'korea' ? 2.2 : 3) * pxScale);
+      g.setLineDash(sc === 'korea' ? [] : [8, 5]); g.beginPath();
+      for (let i = 0; i < manifest.boundary.length; i += 2) i ? g.lineTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1])) : g.moveTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1]));
+      g.closePath(); g.stroke(); g.setLineDash([]);
     }
-    bgCtx.textAlign = 'center';
-    bgCtx.textBaseline = 'middle';
-    const fPlace = Math.max(10, Math.round(24 * pxScale));
-    const fSub = Math.max(9, Math.round(15 * pxScale));
-    const fLandmark = Math.max(10, Math.round(19 * pxScale));
-    for (const p of mergedPlaces) {
-      if (p.kind === 'place' && !/동$/.test(p.name)) continue;
-      const bigFont = p.kind === 'place' || p.kind === 'gu';
-      bgCtx.font = `${bigFont ? 800 : 700} ${bigFont ? fPlace : fSub}px Pretendard, sans-serif`;
-      const t = p.kind === 'station' ? p.name + '역' : p.kind === 'peak' ? '▲ ' + p.name : p.name;
-      bgCtx.lineWidth = Math.max(2, 3.5 * pxScale);
-      bgCtx.strokeStyle = 'rgba(255,255,255,.9)';
-      bgCtx.strokeText(t, X(p.x), Z(p.z));
-      bgCtx.fillStyle = p.kind === 'station' ? '#1d4ed8' : p.kind === 'peak' ? '#2f5d2a' : p.kind === 'campus' ? '#475569' : '#1e293b';
-      bgCtx.fillText(t, X(p.x), Z(p.z));
+
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (sc === 'seoul') {
+      const fP = Mx(10, Mr(24 * pxScale)), fS = Mx(9, Mr(15 * pxScale)), fL = Mx(10, Mr(19 * pxScale));
+      for (const p of merged) if (p.kind !== 'place' || /동$/.test(p.name)) {
+        const bf = p.kind === 'place' || p.kind === 'gu', t = pTxt(p);
+        g.font = `${bf ? 800 : 700} ${bf ? fP : fS}px Pretendard,sans-serif`;
+        g.lineWidth = Mx(2, 3.5 * pxScale); g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(t, X(p.x), Z(p.z));
+        g.fillStyle = { station: '#1d4ed8', peak: '#2f5d2a', campus: '#475569' }[p.kind] || '#1e293b'; g.fillText(t, X(p.x), Z(p.z));
+      }
+      for (const l of lmPins) if (inB(l.x, l.z)) {
+        g.font = `800 ${fL}px Pretendard,sans-serif`; g.lineWidth = Mx(2, 4 * pxScale);
+        g.strokeStyle = 'rgba(15,23,42,.88)'; g.strokeText('★ ' + l.name, X(l.x), Z(l.z));
+        g.fillStyle = '#fbbf24'; g.fillText('★ ' + l.name, X(l.x), Z(l.z));
+      }
+    } else {
+      const placed = [], minGap = sc === 'metro' ? 42 : 36;
+      const tryLabel = (tx, tz, text, col, bgCol, sz, bold = 800) => {
+        if (tx < 18 || tx > W - 18 || tz < 14 || tz > H - 14) return;
+        if (placed.some(q => Ma(q[0] - tx) < minGap && Ma(q[1] - tz) < 17)) return;
+        placed.push([tx, tz]);
+        g.font = `${bold} ${sz}px Pretendard,sans-serif`; g.lineWidth = 3.2;
+        g.strokeStyle = bgCol; g.strokeText(text, tx, tz);
+        g.fillStyle = col; g.fillText(text, tx, tz);
+      };
+      tryLabel(X(0), Z(0), '★ 서울', '#fef08a', 'rgba(15,23,42,.92)', sc === 'korea' ? 14 : 16, 900);
+      for (const p of krPlaces) if (inBox(MB, p.x, p.z)) {
+        const short = p.name.split('·')[0];
+        const col = p.kind === 'l' ? '#fde047' : p.kind === 's' ? '#bfdbfe' : p.kind === 'p' ? '#bbf7d0' : '#f8fafc';
+        tryLabel(X(p.x), Z(p.z), (p.kind === 'l' ? '★ ' : p.kind === 'p' ? '▲ ' : '') + short, col, 'rgba(15,23,42,.88)', sc === 'korea' ? 11 : 12, 800);
+      }
+      for (const r of krRegions) if (inBox(MB, r.x, r.z)) {
+        const lbl = sc === 'korea' ? (r.sigungu.split(' ')[0]) : r.sigungu;
+        tryLabel(X(r.x), Z(r.z), lbl, '#0f172a', 'rgba(255,255,255,.88)', sc === 'korea' ? 10.5 : 11.5, 700);
+      }
     }
-    for (const lm of landmarkPins) {
-      if (lm.x < B.x0 || lm.x > B.x1 || lm.z < B.z0 || lm.z > B.z1) continue;
-      const px = X(lm.x), pz = Z(lm.z);
-      bgCtx.font = `800 ${fLandmark}px Pretendard, sans-serif`;
-      bgCtx.lineWidth = Math.max(2, 4 * pxScale);
-      bgCtx.strokeStyle = 'rgba(15,23,42,.88)';
-      bgCtx.strokeText('★ ' + lm.name, px, pz);
-      bgCtx.fillStyle = '#fbbf24';
-      bgCtx.fillText('★ ' + lm.name, px, pz);
-    }
-    return bigBase;
+    const entry = { cv, ...dm };
+    bigBases.set(sc, entry);
+    return entry;
   }
 
-  const mini = document.getElementById('minic'), mg = mini.getContext('2d', { alpha: false });
-  const big = document.getElementById('bigc'), bg = big.getContext('2d'), wrap = document.getElementById('bigmap');
-
-  // ── 큰 지도 내 초성·지명·동·역·랜드마크·자치구 즉시 검색 바 ──
-  const searchPool = [];
-  for (const p of mergedPlaces) {
-    if (p.kind === 'gu') continue;
-    const c = p.kind === 'station' ? 's' : p.kind === 'campus' ? 'u' : p.kind === 'peak' ? 'p' : 'a';
-    const n = c === 's' ? p.name.replace(/역?$/, '역') : p.name;
-    searchPool.push({ label: (c === 's' ? '🚇 ' : c === 'p' ? '⛰ ' : '📍 ') + n, key: n, n, s: p.gu || '', c, x: p.x, z: p.z });
-  }
-  for (const lm of landmarkPins) {
-    if (lm.x >= B.x0 && lm.x <= B.x1 && lm.z >= B.z0 && lm.z <= B.z1) {
-      searchPool.push({ label: `★ ${lm.name}`, key: `${lm.name} ${lm.gu}`, n: lm.name, s: lm.gu, c: 'l', x: lm.x, z: lm.z });
+  const scopeBtns = [...document.querySelectorAll('#map-scopes [data-sc]')];
+  function setScope(next, st = curSt) {
+    if (!SCOPES[next]) return;
+    scope = next;
+    for (const b of scopeBtns) b.style.background = b.dataset.sc === scope ? 'rgba(37,99,235,.88)' : 'rgba(15,23,42,.78)';
+    if (scope !== 'seoul' && !krAttached && streamer?.enableKorea) {
+      streamer.enableKorea().then(kr => extendKorea(kr));
+    }
+    if (api.bigOpen) {
+      const dm = dimsOf(SCOPES[scope]);
+      big.width = dm.w; big.height = dm.h; bigX = undefined;
+      api.drawBig(st, true);
     }
   }
-  for (const d of SEOUL_DISTRICTS || []) {
-    const [dx, dz] = toWorldXZ(d.lat, d.lon);
-    if (dx >= B.x0 && dx <= B.x1 && dz >= B.z0 && dz <= B.z1) {
-      searchPool.push({ label: `🏛 ${d.name}`, key: d.name, n: d.name, s: d.en || '', c: 'a', x: dx, z: dz });
-    }
-  }
+  for (const b of scopeBtns) b.onclick = e => { e.stopPropagation(); setScope(b.dataset.sc); };
 
-  const $ = id => document.getElementById(id);
   const inp = $('map-inp'), chips = $('map-chips'), nv = $('map-nv'), kk = $('map-kk');
-  const extUrl = (la, lo, nm = 'SeoulWorld') => [
-    `https://map.naver.com/p/?c=${(lo * 111319.4908).toFixed(2)},${(Math.log(Math.tan((90 + la) * Math.PI / 360)) * 6378137).toFixed(2)},16,0,0,0,dh`,
+  const ext = (la, lo, nm = 'SeoulWorld') => [
+    `https://map.naver.com/p/?c=${(lo * 111319.4908).toFixed(2)},${(Math.log(Math.tan((90 + la) * PI / 360)) * 6378137).toFixed(2)},16,0,0,0,dh`,
     `https://map.kakao.com/link/map/${encodeURIComponent(nm)},${la.toFixed(6)},${lo.toFixed(6)}`,
   ];
-  const syncExtLinks = st => {
-    if (!nv || !st) return;
-    [nv.href, kk.href] = extUrl(origin.lat - st.pos.z / origin.kz, origin.lon + st.pos.x / origin.kx);
-  };
-  let searchInput = null;
+  const syncExt = st => { if (nv && st) [nv.href, kk.href] = ext(origin.lat - st.pos.z / origin.kz, origin.lon + st.pos.x / origin.kx); };
+  let searchUI = null;
   if (inp && chips) {
     $('map-sp').onclick = () => api.onSearch?.(inp.value.trim());
     const renderChips = () => {
       chips.replaceChildren();
-      const matches = searchPool.filter(it => matchKorean(it.key, inp.value)).slice(0, 8);
-      for (const m of matches) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = m.label;
+      const ms = pool.filter(it => matchKorean(it.key, inp.value)).slice(0, 8);
+      for (const m of ms) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = m.label;
         b.onclick = () => { api.toggleBig(); api.onPick?.(m.x, m.z); };
         chips.appendChild(b);
       }
-      return matches;
+      return ms;
     };
     inp.onkeydown = e => {
       e.stopPropagation();
-      if (e.key === 'Escape') { api.toggleBig(); return; }
-      if (e.key === 'Enter') {
+      if (e.key === 'Escape') api.toggleBig();
+      else if (e.key === 'Enter') {
         const q = inp.value.trim(), m = renderChips()[0];
-        if (m && !/https?:|naver|kakao|google|@|,/i.test(q)) { api.toggleBig(); api.onPick?.(m.x, m.z); }
-        else if (q) api.onSearch?.(q);
+        if (m && !/https?:|naver|kakao|google|@|,/i.test(q)) { api.toggleBig(); api.onPick?.(m.x, m.z); } else if (q) api.onSearch?.(q);
       }
     };
-    inp.onkeyup = e => e.stopPropagation();
-    inp.oninput = renderChips;
-    searchInput = { inp, renderChips };
+    inp.onkeyup = e => e.stopPropagation(); inp.oninput = renderChips;
+    inp.onfocus = () => { if (!krAttached && streamer?.enableKorea) streamer.enableKorea().then(extendKorea); };
+    searchUI = { inp, renderChips };
   }
 
-  // ── Zero-Hitch 미니맵 상태 (25Hz 스로틀 + 9-인자 지형 크롭 + 로컬 벡터 도로·라벨) ──
-  let lastPaint = 0, lastX = NaN, lastZ = NaN, lastYaw = NaN, lastCamYaw = NaN, lastMode = '';
-  let fanGrad = null;
-  let paintStamp = 0;
-  let bigX, bigZ, bigCarX, bigCarZ;
-
+  let lastPaint = 0, lastX = NaN, lastZ = NaN, lastYaw = NaN, lastCamYaw = NaN, lastMode = '', fanGrad = null, stamp = 0, bigX, bigZ, bigCX, bigCZ;
   const api = {
-    bigOpen: false, onPick: null, onSearch: null, pool: searchPool, ext: extUrl, mk: matchKorean,
+    bigOpen: false, onPick: null, onSearch: null, onExtend: null, pool, ext, mk: matchKorean, extendKorea, setScope,
+    get scope() { return scope; },
     drawMini(st, _cam = null, force = false) {
+      curSt = st;
+      if (!krAttached && streamer?.korea) extendKorea(streamer.korea);
       if (api.bigOpen) api.drawBig(st, force);
       const now = performance.now();
-      const moved =
-        Math.abs(st.pos.x - lastX) > 0.35 ||
-        Math.abs(st.pos.z - lastZ) > 0.35 ||
-        Math.abs(st.yaw - lastYaw) > 0.012 ||
-        Math.abs(st.camYaw - lastCamYaw) > 0.012 ||
-        st.mode !== lastMode;
-
-      // 큰 지도가 열려도 미니맵은 최대 25Hz로 갱신한다.
+      const moved = Ma(st.pos.x - lastX) > .35 || Ma(st.pos.z - lastZ) > .35 || Ma(st.yaw - lastYaw) > .012 || Ma(st.camYaw - lastCamYaw) > .012 || st.mode !== lastMode;
       if (!force && (!moved || now - lastPaint < 40) && now - lastPaint < 250) return;
-      lastPaint = now;
-      lastX = st.pos.x; lastZ = st.pos.z; lastYaw = st.yaw; lastCamYaw = st.camYaw; lastMode = st.mode;
+      lastPaint = now; lastX = st.pos.x; lastZ = st.pos.z; lastYaw = st.yaw; lastCamYaw = st.camYaw; lastMode = st.mode;
 
-      const R = mini.width;
-      const radiusM = st.mode === 'fly' ? 680 : st.mode === 'drive' ? 320 : 185;
-      const pxPerM = (R * 0.5) / radiusM;
-      const wx = st.pos.x, wz = st.pos.z;
-      mg.fillStyle = '#d9d4ca';
-      mg.fillRect(0, 0, R, R);
+      const R = mini.width, halfR = R * .5, radM = st.mode === 'fly' ? 680 : st.mode === 'drive' ? 320 : 185, ppm = halfR / radM, wx = st.pos.x, wz = st.pos.z;
+      mg.fillStyle = '#d9d4ca'; mg.fillRect(0, 0, R, R);
+      const cropCov = lcObj => {
+        const lx0 = (wx - radM - lcObj.x0) / lcObj.step, lz0 = (wz - radM - lcObj.z0) / lcObj.step;
+        const cx0 = Mx(0, Mf(lx0)), cz0 = Mx(0, Mf(lz0)), cx1 = Mn(lcObj.cw, Mc((wx + radM - lcObj.x0) / lcObj.step)), cz1 = Mn(lcObj.ch, Mc((wz + radM - lcObj.z0) / lcObj.step));
+        if (cx1 > cx0 && cz1 > cz0) mg.drawImage(lcObj.c, cx0, cz0, cx1 - cx0, cz1 - cz0, (cx0 - lx0) * lcObj.step * ppm, (cz0 - lz0) * lcObj.step * ppm, (cx1 - cx0) * lcObj.step * ppm, (cz1 - cz0) * lcObj.step * ppm);
+      };
+      if (kovLc && (!inB(wx - radM, wz - radM) || !inB(wx + radM, wz + radM))) cropCov(kovLc);
+      cropCov(seoulLc);
 
-      // 1) 저비용 지형 피복 9-인자 부분 크롭 (라벨·거친 도로 픽셀 없음)
-      const lx0 = (wx - radiusM - lcX0) / step;
-      const lz0 = (wz - radiusM - lcZ0) / step;
-      const lx1 = (wx + radiusM - lcX0) / step;
-      const lz1 = (wz + radiusM - lcZ0) / step;
-      const cx0 = Math.max(0, Math.floor(lx0)), cz0 = Math.max(0, Math.floor(lz0));
-      const cx1 = Math.min(cw, Math.ceil(lx1)), cz1 = Math.min(ch, Math.ceil(lz1));
-      const sw = cx1 - cx0, sh = cz1 - cz0;
-      if (sw > 0 && sh > 0) {
-        const dx = (cx0 - lx0) * step * pxPerM;
-        const dz = (cz0 - lz0) * step * pxPerM;
-        mg.drawImage(lc, cx0, cz0, sw, sh, dx, dz, sw * step * pxPerM, sh * step * pxPerM);
-      }
-
-      // 2) 주변 로컬 도로 벡터 선명 렌더링 (0.8m/px 해상도, 프레임당 GC 0)
-      const rxMin = wx - radiusM - 25, rxMax = wx + radiusM + 25;
-      const rzMin = wz - radiusM - 25, rzMax = wz + radiusM + 25;
-      const gx0 = Math.floor(rxMin / RCELL), gx1 = Math.floor(rxMax / RCELL);
-      const gz0 = Math.floor(rzMin / RCELL), gz1 = Math.floor(rzMax / RCELL);
-      for (let c = 0; c < clsBuckets.length; c++) clsBuckets[c].length = 0;
-      paintStamp++;
-      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
-        const bucket = rGrid.get(gx * 100003 + gz);
-        if (!bucket) continue;
-        for (let i = 0; i < bucket.length; i++) {
-          const id = bucket[i];
-          if (roadSeen[id] === paintStamp) continue;
-          roadSeen[id] = paintStamp;
-          const rec = roadRecs[id];
-          if (rec.x1 < rxMin || rec.x0 > rxMax || rec.z1 < rzMin || rec.z0 > rzMax) continue;
-          if (st.mode === 'fly' && rec.c > 3 && rec.c !== 8) continue;
-          const slot = rec.c < clsBuckets.length ? rec.c : 4;
-          clsBuckets[slot].push(rec.r);
+      const rx0 = wx - radM - 25, rx1 = wx + radM + 25, rz0 = wz - radM - 25, rz1 = wz + radM + 25;
+      clsBuckets.forEach(a => { a.length = 0; }); stamp++;
+      for (let gx = Mf(rx0 / RCELL), gx1 = Mf(rx1 / RCELL); gx <= gx1; gx++)
+        for (let gz = Mf(rz0 / RCELL), gz1 = Mf(rz1 / RCELL); gz <= gz1; gz++)
+          for (const id of rGrid.get(gx * 100003 + gz) || []) {
+            if (roadSeen[id] === stamp) continue; roadSeen[id] = stamp;
+            const rec = roadRecs[id];
+            if (rec.x1 < rx0 || rec.x0 > rx1 || rec.z1 < rz0 || rec.z0 > rz1 || (st.mode === 'fly' && rec.c > 3 && rec.c !== 8)) continue;
+            clsBuckets[rec.c < 9 ? rec.c : 4].push(rec.r);
+          }
+      if (!inB(wx, wz) && streamer?.roadWaysAround) {
+        for (const w of streamer.roadWaysAround(wx, wz, radM + 35)) {
+          if (w.c > 5 || (st.mode === 'fly' && w.c > 3) || !(w.pts?.length > 1)) continue;
+          const flat = [w.c, w.w];
+          for (const [px, pz] of w.pts) flat.push(px, pz);
+          clsBuckets[w.c].push(flat);
         }
       }
-
-      const halfR = R * 0.5;
-      mg.lineCap = 'round';
-      mg.lineJoin = 'round';
+      mg.lineCap = mg.lineJoin = 'round';
       for (const c of [8, 4, 3, 2, 1, 0]) {
-        const list = clsBuckets[c];
-        if (!list.length) continue;
-        const lw = Math.max(1.8, (ROAD_DEFAULT_W[c] || 7) * pxPerM);
+        const list = clsBuckets[c]; if (!list.length) continue;
+        const lw = Mx(1.8, (ROAD_W[c] || 7) * ppm);
         mg.beginPath();
-        for (let ri = 0; ri < list.length; ri++) {
-          const r = list[ri];
-          mg.moveTo(halfR + (r[2] - wx) * pxPerM, halfR + (r[3] - wz) * pxPerM);
-          for (let k = 4; k + 1 < r.length; k += 2) {
-            mg.lineTo(halfR + (r[k] - wx) * pxPerM, halfR + (r[k + 1] - wz) * pxPerM);
+        for (const r of list) { mg.moveTo(halfR + (r[2] - wx) * ppm, halfR + (r[3] - wz) * ppm); for (let k = 4; k + 1 < r.length; k += 2) mg.lineTo(halfR + (r[k] - wx) * ppm, halfR + (r[k + 1] - wz) * ppm); }
+        if (c !== 8) { mg.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2'; mg.lineWidth = lw + 2.2; mg.stroke(); }
+        mg.strokeStyle = ROAD[c]; mg.lineWidth = lw; mg.stroke();
+      }
+
+      _pL.fill(null); _pS.fill(Infinity);
+      const lgx = Mf(wx / LCELL), lgz = Mf(wz / LCELL), maxLD = radM * .92;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++)
+        for (const id of lGrid.get((lgx + dx) * 100003 + (lgz + dz)) || []) {
+          const rec = labelRecs[id]; if (st.mode !== 'fly' && rec.kind === 'gu') continue;
+          const d = Mh(rec.x - wx, rec.z - wz); if (d > maxLD) continue;
+          const sc = d + rec.pri * 45;
+          if (sc < _pS[MAX_LBL - 1]) {
+            let p = MAX_LBL - 1; while (p > 0 && sc < _pS[p - 1]) { _pS[p] = _pS[p - 1]; _pL[p] = _pL[p - 1]; p--; }
+            _pS[p] = sc; _pL[p] = rec;
           }
         }
-        if (c !== 8) {
-          mg.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2';
-          mg.lineWidth = lw + 2.2;
-          mg.stroke();
-        }
-        mg.strokeStyle = ROAD[c];
-        mg.lineWidth = lw;
-        mg.stroke();
+      mg.textAlign = 'center'; mg.textBaseline = 'middle';
+      for (let i = 0; i < MAX_LBL && _pL[i]; i++) {
+        const rec = _pL[i], sx = halfR + (rec.x - wx) * ppm, sz = halfR + (rec.z - wz) * ppm, lm = rec.kind === 'landmark';
+        mg.font = `${lm ? 800 : 700} ${lm ? 20 : 18}px Pretendard,sans-serif`; mg.lineWidth = 3.5;
+        mg.strokeStyle = lm ? 'rgba(15,23,42,.9)' : 'rgba(255,255,255,.92)'; mg.strokeText(rec.text, sx, sz);
+        mg.fillStyle = lm ? '#fbbf24' : rec.kind === 'station' ? '#1d4ed8' : rec.kind === 'peak' ? '#2f5d2a' : '#1e293b'; mg.fillText(rec.text, sx, sz);
       }
 
-      // 3) 고정 화면 크기 선명 라벨 (확대 흐림·거대 글자 0건, 최대 6개)
-      for (let i = 0; i < MAX_MINI_LABELS; i++) {
-        _pickLabels[i] = null;
-        _pickScores[i] = Infinity;
-      }
-      const lgx = Math.floor(wx / LCELL), lgz = Math.floor(wz / LCELL);
-      const maxLabelDist = radiusM * 0.92;
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        const bucket = lGrid.get((lgx + dx) * 100003 + (lgz + dz));
-        if (!bucket) continue;
-        for (let i = 0; i < bucket.length; i++) {
-          const rec = labelRecs[bucket[i]];
-          if (st.mode !== 'fly' && rec.kind === 'gu') continue;
-          const d = Math.hypot(rec.x - wx, rec.z - wz);
-          if (d > maxLabelDist) continue;
-          const score = d + rec.pri * 45;
-          if (score < _pickScores[MAX_MINI_LABELS - 1]) {
-            let p = MAX_MINI_LABELS - 1;
-            while (p > 0 && score < _pickScores[p - 1]) {
-              _pickScores[p] = _pickScores[p - 1];
-              _pickLabels[p] = _pickLabels[p - 1];
-              p--;
-            }
-            _pickScores[p] = score;
-            _pickLabels[p] = rec;
-          }
-        }
-      }
-      mg.textAlign = 'center';
-      mg.textBaseline = 'middle';
-      for (let i = 0; i < MAX_MINI_LABELS; i++) {
-        const rec = _pickLabels[i];
-        if (!rec) break;
-        const sx = halfR + (rec.x - wx) * pxPerM;
-        const sz = halfR + (rec.z - wz) * pxPerM;
-        const isLm = rec.kind === 'landmark';
-        mg.font = `${isLm ? 800 : 700} ${isLm ? 20 : 18}px Pretendard, sans-serif`;
-        mg.lineWidth = 3.5;
-        mg.strokeStyle = isLm ? 'rgba(15,23,42,.9)' : 'rgba(255,255,255,.92)';
-        mg.strokeText(rec.text, sx, sz);
-        mg.fillStyle = isLm ? '#fbbf24' : rec.kind === 'station' ? '#1d4ed8' : rec.kind === 'peak' ? '#2f5d2a' : '#1e293b';
-        mg.fillText(rec.text, sx, sz);
-      }
+      mg.save(); mg.translate(halfR, halfR); mg.rotate(PI - st.yaw);
+      mg.fillStyle = st.mode === 'drive' ? '#e11d48' : st.mode === 'fly' ? '#16a34a' : '#2563eb'; mg.strokeStyle = '#fff'; mg.lineWidth = 3;
+      mg.beginPath(); mg.moveTo(0, -16); mg.lineTo(11, 12); mg.lineTo(0, 6); mg.lineTo(-11, 12); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
 
-      // 플레이어 화살표
-      mg.save(); mg.translate(halfR, halfR); mg.rotate(Math.PI - st.yaw);
-      mg.fillStyle = st.mode === 'drive' ? '#e11d48' : st.mode === 'fly' ? '#16a34a' : '#2563eb';
-      mg.strokeStyle = '#fff'; mg.lineWidth = 3;
-      mg.beginPath(); mg.moveTo(0, -16); mg.lineTo(11, 12); mg.lineTo(0, 6); mg.lineTo(-11, 12); mg.closePath(); mg.stroke(); mg.fill();
-      mg.restore();
-
-      // 카메라 시야 부채꼴 (그라디언트 1회 캐싱 — 프레임당 GC 0)
-      if (!fanGrad) {
-        fanGrad = mg.createRadialGradient(0, 0, 0, 0, 0, 120);
-        fanGrad.addColorStop(0, 'rgba(37,99,235,.35)');
-        fanGrad.addColorStop(1, 'rgba(37,99,235,0)');
-      }
+      if (!fanGrad) { fanGrad = mg.createRadialGradient(0, 0, 0, 0, 0, 120); fanGrad.addColorStop(0, 'rgba(37,99,235,.35)'); fanGrad.addColorStop(1, 'rgba(37,99,235,0)'); }
       mg.save(); mg.translate(halfR, halfR); mg.rotate(-st.camYaw);
-      mg.fillStyle = fanGrad;
-      mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); mg.closePath(); mg.fill();
-      mg.restore();
+      mg.fillStyle = fanGrad; mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -PI / 2 - .5, -PI / 2 + .5); mg.closePath(); mg.fill(); mg.restore();
 
-      mg.fillStyle = '#c81e3c'; mg.font = 'bold 24px Pretendard, sans-serif'; mg.textAlign = 'center'; mg.textBaseline = 'middle';
-      mg.fillText('N', halfR, 20);
+      mg.fillStyle = '#c81e3c'; mg.font = 'bold 24px Pretendard,sans-serif'; mg.fillText('N', halfR, 20);
     },
-    toggleBig(st) {
+    toggleBig(st = curSt) {
+      if (st) curSt = st;
       api.bigOpen = !api.bigOpen; wrap.style.display = api.bigOpen ? 'flex' : 'none';
       if (api.bigOpen) {
         if (document.pointerLockElement) document.exitPointerLock();
-        big.width = W; big.height = H;
-        bigX = undefined;
-        if (st) { syncExtLinks(st); api.drawBig(st); }
-        if (searchInput) { searchInput.inp.value = ''; searchInput.renderChips(); setTimeout(() => searchInput.inp.focus(), 20); }
+        if (curSt && !inB(curSt.pos.x, curSt.pos.z) && scope === 'seoul') {
+          setScope(inBox(METRO_B, curSt.pos.x, curSt.pos.z) ? 'metro' : 'korea', curSt);
+        } else {
+          const dm = dimsOf(SCOPES[scope]);
+          big.width = dm.w; big.height = dm.h; bigX = undefined;
+          if (curSt) { syncExt(curSt); api.drawBig(curSt, true); }
+        }
+        if (searchUI) { searchUI.inp.value = ''; searchUI.renderChips(); }
       }
     },
-    drawBig(st, force = false) {
+    drawBig(st = curSt, force = false) {
       if (st) {
-        const { x, z } = st.pos;
-        const { x: carX, z: carZ } = st.car.pos;
-        if (!force && x === bigX && z === bigZ && carX === bigCarX && carZ === bigCarZ) return;
-        bigX = x; bigZ = z; bigCarX = carX; bigCarZ = carZ;
-        syncExtLinks(st);
-      } else {
-        bigX = undefined;
-      }
-      bg.drawImage(ensureBigBase(), 0, 0);
+        curSt = st;
+        const { x, z } = st.pos, { x: cx, z: cz } = st.car.pos;
+        if (!force && x === bigX && z === bigZ && cx === bigCX && cz === bigCZ) return;
+        bigX = x; bigZ = z; bigCX = cx; bigCZ = cz; syncExt(st);
+      } else bigX = undefined;
+      const base = ensureBigBase(scope);
+      if (big.width !== base.w || big.height !== base.h) { big.width = base.w; big.height = base.h; }
+      bg.drawImage(base.cv, 0, 0);
       if (!st) return;
-      bg.fillStyle = '#2563eb'; bg.strokeStyle = '#fff'; bg.lineWidth = 5;
-      bg.beginPath(); bg.arc(X(st.pos.x), Z(st.pos.z), 16, 0, 7); bg.fill(); bg.stroke();
-      bg.fillStyle = '#e11d48'; bg.beginPath(); bg.arc(X(st.car.pos.x), Z(st.car.pos.z), 9, 0, 7); bg.fill(); bg.stroke();
+      const X = x => (x - base.b.x0) * base.s, Z = z => (z - base.b.z0) * base.s;
+      for (const [col, r, p] of [['#2563eb', scope === 'korea' ? 10 : 15, st.pos], ['#e11d48', scope === 'korea' ? 6 : 9, st.car.pos]]) {
+        bg.fillStyle = col; bg.strokeStyle = '#fff'; bg.lineWidth = 4; bg.beginPath(); bg.arc(X(p.x), Z(p.z), r, 0, 7); bg.fill(); bg.stroke();
+      }
     },
   };
-  big.addEventListener('click', e => {
-    const r = big.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width * W / S + B.x0, z = (e.clientY - r.top) / r.height * H / S + B.z0;
-    api.toggleBig(); api.onPick?.(x, z);
-  });
+  big.onclick = e => {
+    const r = big.getBoundingClientRect(), dm = dimsOf(SCOPES[scope]);
+    api.toggleBig(); api.onPick?.((e.clientX - r.left) / r.width * dm.w / dm.s + dm.b.x0, (e.clientY - r.top) / r.height * dm.h / dm.s + dm.b.z0);
+  };
+  big.addEventListener('wheel', e => {
+    if (!api.bigOpen) return;
+    e.preventDefault();
+    const idx = SCOPE_ORDER.indexOf(scope);
+    const next = SCOPE_ORDER[Mn(2, Mx(0, idx + (e.deltaY > 0 ? 1 : -1)))];
+    if (next !== scope) setScope(next);
+  }, { passive: false });
   return api;
 }

@@ -22,6 +22,36 @@ SEAM = (0.15, 0.14, 0.13)
 TREAD = (0.37, 0.35, 0.32)
 
 
+def add_lid_with_key_recess(mesh, colors, rim):
+    # Round the cast corners and keep the draft continuous down to the blind floor.
+    corners = ((1, 1), (-1, 1), (-1, -1), (1, -1))
+    profiles = []
+    for half_x, half_y, radius, z, color in (
+        (0.026, 0.013, 0.007, 0.0, LID),
+        (0.023, 0.010, 0.004, -0.012, SEAM),
+    ):
+        ring = []
+        for quadrant, (sign_x, sign_y) in enumerate(corners):
+            for step in range(4):
+                angle = math.pi * (quadrant / 2 + step / 6)
+                x = sign_x * (half_x - radius) + radius * math.cos(angle)
+                y = sign_y * (half_y - radius) + radius * math.sin(angle)
+                vertex = mesh.verts.new((x, y, z))
+                colors[vertex] = color
+                ring.append(vertex)
+        profiles.append(ring)
+    lip, floor = profiles
+
+    stride = SEGMENTS // len(lip)
+    for index in range(len(lip)):
+        adjacent = (index + 1) % len(lip)
+        start = index * stride
+        arc = [rim[i % SEGMENTS] for i in range(start, start + stride + 1)]
+        mesh.faces.new([*arc, lip[adjacent], lip[index]])
+        mesh.faces.new((lip[index], lip[adjacent], floor[adjacent], floor[index]))
+    mesh.faces.new(floor)
+
+
 def add_casting(mesh, colors):
     # Radius, height relative to paving, color. The seam is a blind recess.
     profile = (
@@ -50,7 +80,7 @@ def add_casting(mesh, colors):
         for index in range(SEGMENTS):
             adjacent = (index + 1) % SEGMENTS
             mesh.faces.new((outer[index], outer[adjacent], inner[adjacent], inner[index]))
-    mesh.faces.new(rings[-1])
+    add_lid_with_key_recess(mesh, colors, rings[-1])
 
 
 def add_tread(mesh, colors, x, y, horizontal):
@@ -71,7 +101,7 @@ def main():
     add_casting(mesh, colors)
     for column in range(-3, 4):
         for row in range(-3, 4):
-            if column * column + row * row <= 10:
+            if 0 < column * column + row * row <= 10:
                 add_tread(mesh, colors, column * 0.081, row * 0.081, (column + row) % 2 == 0)
     finalize_and_export(FILENAME, mesh, colors, roughness=0.72, metallic=0.30,
                         illustrative=True)

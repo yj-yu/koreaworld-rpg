@@ -997,8 +997,29 @@ function buildHanyangGateFootprints(x, z, gy, o) {
   return out;
 }
 
+let gltfLoaderP = null;
+const getGltfLoader = () => (gltfLoaderP ||= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader()));
+function disposeGlb(obj) {
+  const res = new Set();
+  obj.traverse(o => {
+    o.geometry?.dispose?.();
+    for (const m of o.material ? [].concat(o.material) : []) {
+      if (!m || res.has(m)) continue;
+      res.add(m);
+      for (const v of Object.values(m)) if (v?.isTexture) res.add(v);
+    }
+  });
+  for (const r of res) r.dispose();
+}
+
 function buildLandmarkFootprints(lm, gy) {
   const { id, x, z, h } = lm;
+  if (lm.coll) {
+    const ry = lm.ry || 0;
+    return lm.coll.map(c => Array.isArray(c)
+      ? rotPolyFootprint(x, z, c[0], c[1], c[2], c[3], c[5] ?? ry, gy + (c[4] ?? h))
+      : localPolyFootprint(x, z, c.pts, c.ry ?? ry, gy + (c.h ?? h)));
+  }
   if (HANYANG_GATE_SPECS[id]) return buildHanyangGateFootprints(x, z, gy, HANYANG_GATE_SPECS[id]);
   if (id === 'dokripmun') {
     // A02: 홍예문 통로(-passW/2..+passW/2)를 비우고 좌우 육축 + 영은문 주초만 충돌 처리
@@ -1262,22 +1283,23 @@ export function createLandmarkManager({
 
   for (const meta of SEOUL_TOP15_META) {
     const builder = BUILDERS[meta.id];
-    if (!builder) continue;
+    if (!builder && !meta.glb) continue;
     const x = toX(meta.lon);
     const z = toZ(meta.lat);
     const demY = LANDMARK_DEM_Y[meta.id] ?? 24;
+    const yOff = meta.yOff || 0;
 
     // Near 메시는 근접 시 loadNear()가 채운다 (그룹·좌표·충돌 풋프린트는 즉시 확정)
     const nearGroup = new THREE.Group();
     nearGroup.name = `lm-near-${meta.id}`;
-    nearGroup.position.set(x, demY, z);
+    nearGroup.position.set(x, demY + yOff, z);
     nearGroup.visible = false;
     root.add(nearGroup);
 
     const farMesh = meta.far ? buildFarSilhouette(meta.id, farMat) : null;
     if (farMesh) {
       farMesh.name = `lm-far-${meta.id}`;
-      farMesh.position.set(x, demY, z);
+      farMesh.position.set(x, demY + yOff, z);
       farMesh.visible = false;
       root.add(farMesh);
     }
@@ -1323,8 +1345,23 @@ export function createLandmarkManager({
   // [A14] LRU 메모리 해제: 프리페치 반경 + 히스테리시스 밖으로 벗어난 히어로 Near 지오메트리는 VRAM/힙에서 회수한다.
   // (빌더 JS 모듈은 브라우저 모듈 캐시에 남으므로 재접근 시 네트워크 없이 즉시 재조립, 머티리얼은 공유라 해제하지 않음)
   const NEAR_EVICT_MARGIN = 1500;
+  let cutaway = false;
+  let lastTodId = 'noon';
+
+  function syncGlb(e) {
+    if (!e.glbMats) return;
+    const k = lastTodId === 'night' ? 1 : lastTodId === 'sunset' ? 0.55 : 0;
+    for (const m of e.glbMats) {
+      if (m._em) m.emissiveIntensity = m._em * k;
+      const tr = cutaway || !!m._oTr;
+      if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
+      m.opacity = cutaway ? 0.34 : (m._oOp ?? 1);
+      m.depthWrite = !cutaway && !m._oTr;
+    }
+  }
   function clearNear(e) {
-    for (const child of e.nearGroup.children) child.geometry.dispose();
+    if (e.glb) { disposeGlb(e.nearGroup); e.glbMats = null; }
+    else for (const child of e.nearGroup.children) child.geometry.dispose();
     e.nearGroup.clear();
     e.nearGroup.visible = false;
     e.nearLoaded = false;
@@ -1334,22 +1371,53 @@ export function createLandmarkManager({
   function loadNear(e) {
     if (!e.nearPromise) {
       const gen = e.nearGen;
-      e.nearPromise = e.loader().then(builder => {
-        if (disposed || gen !== e.nearGen) return e;
-        const asm = new LandmarkAssembler();
-        builder(asm);
-        const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
-        for (const mesh of [...built.children]) e.nearGroup.add(mesh);
-        if (e.id === 'peace-gate') {
-          for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
-        }
-        if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
-          for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
-        }
-        e.nearLoaded = true;
-        e.nearFetched = true;
-        return e;
-      }).catch(err => {
+      e.nearPromise = (e.glb
+        ? getGltfLoader().then(l => l.loadAsync(e.glb)).then(gltf => {
+          const g = gltf.scene;
+          if (disposed || gen !== e.nearGen) { disposeGlb(g); return e; }
+          g.updateMatrixWorld(true);
+          if (e.ry) e.nearGroup.rotation.y = e.ry;
+          if (e.scale) e.nearGroup.scale.setScalar(e.scale);
+          const gMats = new Set(), ms = [];
+          g.traverse(o => { if (o.isMesh) ms.push(o); });
+          for (const o of ms) {
+            o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
+            let glow = /emissive|glow/i.test(o.name);
+            for (const m of [].concat(o.material)) {
+              if (!m) continue;
+              if (!gMats.has(m)) { m._oTr = m.transparent; m._oOp = m.opacity; gMats.add(m); }
+              const hasEm = m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.01;
+              if (glow || /emissive|glow/i.test(m.name || '') || hasEm) {
+                glow = true;
+                if (m.emissive && !hasEm) m.emissive.setHex(0xffd28a);
+                m._em ||= e.emissiveNight ?? (m.emissiveIntensity || 1.6);
+              } else if (m.emissiveIntensity) m.emissiveIntensity = 0;
+            }
+            o.castShadow = o.receiveShadow = !glow;
+            e.nearGroup.add(o);
+          }
+          e.glbMats = gMats;
+          syncGlb(e);
+          e.nearLoaded = e.nearFetched = true;
+          return e;
+        })
+        : e.loader().then(builder => {
+          if (disposed || gen !== e.nearGen) return e;
+          const asm = new LandmarkAssembler();
+          builder(asm);
+          const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
+          for (const mesh of [...built.children]) e.nearGroup.add(mesh);
+          if (e.id === 'peace-gate') {
+            for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
+          }
+          if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
+            for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
+          }
+          e.nearLoaded = true;
+          e.nearFetched = true;
+          return e;
+        })
+      ).catch(err => {
         if (disposed || gen !== e.nearGen) return e;
         e.nearPromise = null; // 네트워크 실패 시 다음 접근에서 재시도
         console.warn('[landmarks] near builder load failed', e.id, err);
@@ -1368,9 +1436,6 @@ export function createLandmarkManager({
     return Promise.all(jobs);
   }
 
-  let cutaway = false;
-  let lastTodId = 'noon';
-
   function setTod(preset) {
     if (!preset) return;
     lastTodId = preset.id || 'noon';
@@ -1382,6 +1447,7 @@ export function createLandmarkManager({
     blueRoofMaterial.emissiveIntensity = lastTodId === 'night' ? 0.32 : lastTodId === 'sunset' ? 0.14 : 0;
     gateTimberMaterial.emissiveIntensity = lastTodId === 'night' ? 0.42 : 0.32;
     mats.glow.emissiveIntensity = lastTodId === 'night' ? 1.85 : lastTodId === 'sunset' ? 1.15 : lastTodId === 'morning' ? 0.35 : 0.18;
+    for (const e of entries) syncGlb(e);
   }
 
   function setCutaway(on) {
@@ -1396,6 +1462,7 @@ export function createLandmarkManager({
       m.opacity = cutaway ? 0.34 : 1.0;
       m.depthWrite = !cutaway;
     }
+    for (const e of entries) syncGlb(e);
     return cutaway;
   }
 
@@ -1425,8 +1492,8 @@ export function createLandmarkManager({
           const deltaY = liveY - e.y;
           for (const fp of e.footprints) fp.top += deltaY;
           e.y = liveY;
-          e.nearGroup.position.y = liveY;
-          if (e.farMesh) e.farMesh.position.y = liveY;
+          e.nearGroup.position.y = liveY + (e.yOff || 0);
+          if (e.farMesh) e.farMesh.position.y = liveY + (e.yOff || 0);
           e.demSynced = true;
         }
       }

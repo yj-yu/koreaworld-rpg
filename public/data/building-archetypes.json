@@ -48,10 +48,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 401323,
+    "records": 398385,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 11362996
+    "bytes": 11280732
   },
   "safetyAudit": {
     "checked": 351364,
@@ -647,10 +647,10 @@
     }
   },
   "activation": {
-    "additional": 165767,
+    "additional": 165763,
     "shrunk": 74568,
     "additionalPercentagePoints": 25.19,
-    "combined": 401330,
+    "combined": 401324,
     "combinedPercent": 60.98
   },
   "tallCoverage": {
@@ -686,9 +686,10 @@
       "building": 3989
     },
     "additionalPercentagePointsFromRecovery": 0.75,
-    "accepted": 12512,
-    "activated": 12512,
-    "additionalPercentagePoints": 1.9
+    "accepted": 9582,
+    "activated": 9582,
+    "additionalPercentagePoints": 1.9,
+    "nonResidentialFiltered": 2935
   },
   "archetypes": [
     {
@@ -857,7 +858,7 @@
       "id": 2,
       "name": "직사각형 저층 주거 3층형",
       "kind": 2,
-      "count": 91706,
+      "count": 91702,
       "percentOfAll": 13.93,
       "stats": {
         "w": {
@@ -1647,7 +1648,7 @@
       "id": 7,
       "name": "직사각형 저층 주거 1층형",
       "kind": 2,
-      "count": 41892,
+      "count": 41891,
       "percentOfAll": 6.37,
       "stats": {
         "w": {
@@ -1789,7 +1790,7 @@
       "id": 8,
       "name": "장방형 저층 주거 3층형",
       "kind": 2,
-      "count": 39669,
+      "count": 39667,
       "percentOfAll": 6.03,
       "stats": {
         "w": {
@@ -2073,7 +2074,7 @@
       "id": 10,
       "name": "직사각형 상업·미분류 2층형",
       "kind": 3,
-      "count": 24873,
+      "count": 24871,
       "percentOfAll": 3.78,
       "stats": {
         "w": {
@@ -2357,7 +2358,7 @@
       "id": 12,
       "name": "직사각형 상업·미분류 5층형",
       "kind": 3,
-      "count": 15285,
+      "count": 15281,
       "percentOfAll": 2.32,
       "stats": {
         "w": {
@@ -3209,7 +3210,7 @@
       "id": 18,
       "name": "직사각형 공공·교통 3층형",
       "kind": 7,
-      "count": 5509,
+      "count": 5508,
       "percentOfAll": 0.84,
       "stats": {
         "w": {
@@ -3900,7 +3901,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 36164,
+      "activatedAdditional": 36162,
       "estimatedAdditional": 36164,
       "estimatedAdditionalPercentOfAll": 5.5,
       "estimatedAdditionalPercentOfResidual": 8.26
@@ -4037,7 +4038,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 23051,
+      "activatedAdditional": 23050,
       "estimatedAdditional": 23052,
       "estimatedAdditionalPercentOfAll": 3.5,
       "estimatedAdditionalPercentOfResidual": 5.26
@@ -4722,7 +4723,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 1421,
+      "activatedAdditional": 1420,
       "estimatedAdditional": 1421,
       "estimatedAdditionalPercentOfAll": 0.22,
       "estimatedAdditionalPercentOfResidual": 0.32
@@ -5663,8 +5664,8 @@
       "kind": 2,
       "status": "ready",
       "count": 1215,
-      "safetyAccepted": 671,
-      "activatedAdditional": 671,
+      "safetyAccepted": 518,
+      "activatedAdditional": 518,
       "stats": {
         "w": {
           "p10": 8.701,
@@ -5767,8 +5768,8 @@
       "kind": 2,
       "status": "ready",
       "count": 12042,
-      "safetyAccepted": 5699,
-      "activatedAdditional": 5699,
+      "safetyAccepted": 4426,
+      "activatedAdditional": 4426,
       "stats": {
         "w": {
           "p10": 7.977,
@@ -5871,8 +5872,8 @@
       "kind": 2,
       "status": "ready",
       "count": 19057,
-      "safetyAccepted": 4527,
-      "activatedAdditional": 4527,
+      "safetyAccepted": 3494,
+      "activatedAdditional": 3494,
       "stats": {
         "w": {
           "p10": 8.736,
@@ -5975,8 +5976,8 @@
       "kind": 2,
       "status": "ready",
       "count": 66498,
-      "safetyAccepted": 1497,
-      "activatedAdditional": 1497,
+      "safetyAccepted": 1069,
+      "activatedAdditional": 1069,
       "stats": {
         "w": {
           "p10": 9.308,
@@ -6079,8 +6080,8 @@
       "kind": 4,
       "status": "ready",
       "count": 3,
-      "safetyAccepted": 3,
-      "activatedAdditional": 3,
+      "safetyAccepted": 1,
+      "activatedAdditional": 1,
       "stats": {
         "w": {
           "p10": 20.276,
@@ -6303,8 +6304,8 @@
       "kind": 2,
       "status": "ready",
       "count": 38,
-      "safetyAccepted": 19,
-      "activatedAdditional": 19,
+      "safetyAccepted": 11,
+      "activatedAdditional": 11,
       "stats": {
         "w": {
           "p10": 9.238,
@@ -6415,8 +6416,8 @@
       "kind": 2,
       "status": "ready",
       "count": 256,
-      "safetyAccepted": 94,
-      "activatedAdditional": 94,
+      "safetyAccepted": 61,
+      "activatedAdditional": 61,
       "stats": {
         "w": {
           "p10": 9.729,

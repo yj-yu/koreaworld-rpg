@@ -2,7 +2,9 @@ import './search.css';
 
 const R = 6378137, P = Math.PI, D = P / 180, RD = R * D, CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 export const SEOUL_BOUNDS = { latMin: 37.41, latMax: 37.71, lonMin: 126.75, lonMax: 127.2 };
+export const KOREA_BOUNDS = { latMin: 33.02, latMax: 38.68, lonMin: 124.48, lonMax: 131.97 };
 export const inSeoul = (a, o) => a >= 37.41 && a <= 37.71 && o >= 126.75 && o <= 127.2;
+export const inKorea = (a, o) => a >= 33.02 && a <= 38.68 && o >= 124.48 && o <= 131.97;
 export const mercToWgs = (x, y) => ({ lon: x / 111319.4908, lat: (2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2) * 57.2957795 });
 export const wgsToMerc = (a, o) => ({ mx: o * RD, my: Math.log(Math.tan(P / 4 + a * D / 2)) * R });
 export const buildNaverMapUrl = (a, o, z = 16) => { const m = wgsToMerc(a, o); return `https://map.naver.com/p/?c=${m.mx.toFixed(2)},${m.my.toFixed(2)},${z},0,0,0,dh`; };
@@ -26,32 +28,46 @@ export function parseExternalMapInput(raw) {
   if (a > 1e3) ({ lat: a, lon: o } = mercToWgs(a, o));
   else if (a > 120 && o < 42) [a, o] = [o, a];
   try { lb &&= decodeURIComponent(lb.replace(/\+/g, ' ')); } catch {}
-  const ok = inSeoul(a, o);
-  return a + o ? { ok, outOfBounds: !ok, lat: a, lon: o, label: lb || src, source: src } : null;
+  const ok = inKorea(a, o);
+  return a + o ? { ok, outOfBounds: !ok, inSeoul: inSeoul(a, o), lat: a, lon: o, label: lb || src, source: src } : null;
 }
 
 export const QUICK_JUMPS = '광화문|강남 테헤란로|상암 DMC|노들섬|타워팰리스|창덕궁|북악스카이웨이|반포한강'.split('|').map((n, k) => [
   n, 37 + [572, 499, 581, 518, 487, 578, 597, 512][k] / 1e3, 126 + [977, 1031, 890, 958, 1053, 990, 971, 998][k] / 1e3,
 ]);
+export const KOREA_QUICK_JUMPS = [
+  ['과천 청사', 37.4264, 126.9898],
+  ['판교역', 37.3948, 127.1112],
+  ['수원 화성', 37.2825, 127.0137],
+  ['인천 송도', 37.3925, 126.6388],
+  ['강릉 경포대', 37.7954, 128.9086],
+  ['전주 한옥마을', 35.8151, 127.1530],
+  ['부산 해운대', 35.1587, 129.1604],
+  ['제주 성산일출봉', 33.4581, 126.9425],
+];
 export const formatShareLocation = (n, a, o) => `${n || 'SeoulWorld'} (${a.toFixed(4)},${o.toFixed(4)}) ${buildNaverMapUrl(a, o)}`;
 
-export function createSearchManager({ manifest, st, teleport, onToast, bridges, map }) {
+export function createSearchManager({ manifest, st, teleport, onToast, bridges, map, streamer }) {
   const { lat, lon, kx, kz } = manifest.origin, pos = st.pos, doc = document, L = localStorage;
   const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz], ll = (x, z) => [lat - z / kz, lon + x / kx];
   const fx = (...v) => v.map(x => x.toFixed(4)) + '', fj = u => fetch(u).then(r => r.json()).catch(() => 0);
   const [rt, inp, ls, ce, nv, kk, t0] = 'srch,inp,list,cur,nv,kk,t0'.split(',').map(s => doc.getElementById('sw-' + s)), wh = doc.getElementById('where'), ds = rt.dataset;
-  let db = [], ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
+  let db = [], seen = new Set(), ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
   const dist = i => Math.hypot(i[3] - pos.x, i[4] - pos.z) / 1e3, esc = s => (s || '').replace(/</g, '&lt;');
-  const add = (n, s, c, a, o) => !db.some(d => d[0] === n) && db.push([n, s, c, ...xz(a, o)]);
+  const pushDb = row => { if (!seen.has(row[0])) { seen.add(row[0]); db.push(row); } };
+  const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => { try { return v ? (L[ds.k] = JSON.stringify(v)) : JSON.parse(L[ds.k] || '[]'); } catch { return []; } };
+  const syncPool = () => { for (const p of map.pool) pushDb([p.n, p.s, p.c, p.x, p.z]); };
 
   const init = () => {
     if (ex++) return;
-    db = map.pool.map(p => [p.n, p.s, p.c, p.x, p.z]);
+    syncPool();
+    map.onExtend = () => { syncPool(); op && draw(); };
+    streamer?.enableKorea?.().then(kr => { map.extendKorea?.(kr); syncPool(); op && draw(); });
     manifest.zones.map(z => add(z.name, '', 'u', z.origin[1], z.origin[0]));
     bridges.map(b => add(b[0], '', 'p', (b[1] + b[3]) / 2, (b[2] + b[4]) / 2));
-    ds.f.split(',').map(u => fj(`data/${u}.json`).then(d => d && (
-      (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? db.push([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join('·'), 's', x.lat, x.lon)),
+    ds.f.split(',').filter(Boolean).map(u => fj(`data/${u}.json`).then(d => d && (
+      (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? pushDb([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join('·'), 's', x.lat, x.lon)),
       op && draw()
     )));
   };
@@ -75,7 +91,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
       : [...(!q && tab === 'a' ? stg() : []), ...find(q, tab), ...(q[1] ? nom : [])];
     if (ai >= vw.length) ai = 0;
-    ls.innerHTML = (q ? '' : `<nav>${QUICK_JUMPS.map((j, k) => `<button data-q=${k}>${j[0]}</button>`).join('')}</nav>`)
+    ls.innerHTML = (q ? '' : `<nav>${QUICK_JUMPS.map((j, k) => `<button data-q=${k}>${j[0]}</button>`).join('')}</nav><nav class=kr>${KOREA_QUICK_JUMPS.map((j, k) => `<button data-k=${k}>${j[0]}</button>`).join('')}</nav>`)
       + (e && !e.ok ? `<div><b>${ds.oob}</b></div>`
         : vw.map((i, k) => `<button${k === ai ? ' class=a' : ''} data-c=${i[2]} data-i=${k}><b>${esc(i[0])}<small>${esc(i[1])}</small></b><em><span>${i[5] || ''}</span>${dist(i).toFixed(1)}km</em></button>`).join(''));
     return e;
@@ -85,7 +101,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     ai = 0; nom = []; clearTimeout(nt);
     const q = inp.value.trim(), id = ++rid;
     !draw(q) && q[1] && (q[0] < 'ㄱ' || q[0] > 'ㅎ') && (nt = setTimeout(() => fj(ds.nom + encodeURIComponent(q)).then(d => d && id === rid && (
-      nom = d.filter(x => inSeoul(+x.lat, +x.lon)).map(x => [...x.display_name.split(',').slice(0, 2), 'o', ...xz(+x.lat, +x.lon), 'OSM']),
+      nom = d.filter(x => inKorea(+x.lat, +x.lon)).map(x => [...x.display_name.split(',').slice(0, 2), 'o', ...xz(+x.lat, +x.lon), 'OSM']),
       op && draw()
     )), 320));
   };
@@ -101,6 +117,10 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
   };
 
   const teleportByInput = async txt => {
+    if (streamer?.enableKorea && !streamer.korea) {
+      const kr = await streamer.enableKorea();
+      map.extendKorea?.(kr); syncPool();
+    }
     const e = parseExternalMapInput(txt), i = e ? e.ok && [e.label, e.source, 'a', ...xz(e.lat, e.lon)] : find(txt, 'a')[0];
     return i ? go(i, e?.source || 'offline') : (e && onToast(ds.oob), e || { ok: false });
   };
@@ -109,7 +129,10 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     const b = e.target.closest('button'), d = b?.dataset;
     if (d?.t) tab = d.t, ai = 0, tb.className = '', (tb = b).className = 'on', draw(), inp.focus();
     else if (d?.i) go(vw[d.i]);
-    else if (d?.q) {
+    else if (d?.k) {
+      const q = KOREA_QUICK_JUMPS[d.k];
+      if (q) go([q[0], '', 'l', ...xz(q[1], q[2])]);
+    } else if (d?.q) {
       const q = QUICK_JUMPS[d.q];
       if (q) go([q[0], '', 'l', ...xz(q[1], q[2])]);
       else {

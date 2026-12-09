@@ -4,18 +4,18 @@ import { assetUrl } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
-  setNpcTemplates, fmtTpl, fmtClk, fmtA, selectSpawnRoster, computeSpawnWeight, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
+  setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evaluateSidewalkHabitat, sidewalkFlowMultiplier,
+  expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting,
 } from './core.js';
 import './npc.css';
 
-const { hypot: hy, min, max, sin, cos, atan2, abs, round } = Math;
-const MAX_VIS = 64, CORE_VIS = 14, CROWD_MAX = 44, KEY = 'seoulsim.nim.key', D = document;
+const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor } = Math;
+const MAX_VIS = 64, CORE_VIS = 14, CROWD_MAX = 40, CS = 500, KEY = 'seoulsim.nim.key', D = document;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const mkEl = (t, p) => Object.assign(D.createElement(t), p);
 const show = (e, v) => { e.style.display = v ? 'block' : 'none'; };
 const cls = (e, c, v) => e?.classList.toggle(c, !!v);
-const segD = (x, z, s) => { const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz, t = l2 ? cl(((x - s.ax) * dx + (z - s.az) * dz) / l2, 0, 1) : 0; return hy(x - s.ax - t * dx, z - s.az - t * dz); };
 const turn = (a, dx, dz, k) => { const ty = atan2(dx, dz); a.yaw += atan2(sin(ty - a.yaw), cos(ty - a.yaw)) * k; };
 const getKey = () => { try { return sessionStorage[KEY] || ''; } catch { return ''; } };
 
@@ -29,10 +29,11 @@ export function createNpcManager(
   const ringMesh = Object.assign(new THREE.Mesh(ringGeo, ringMat), { visible: false });
 
   let cMat, boneTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
-  let lastPX = 1e9, lastPZ = 1e9, lastKey = '', hadSegs = 0, recheckT = 0, simT = 0, unread = 0, ride = null;
-  let T, ui, relIdx = 0, cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, sInfo = null, bubCd = 0, bubU = '', quietMode = true;
+  let lastPX = 1e9, lastPZ = 1e9, lastKey = '', lastSig = -1, warmed = false, recheckT = 0, simT = 0, unread = 0, ride = null;
+  let T, ui, relIdx = 0, cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
 
-  const slots = new Map(), guMap = new Map(), guC = [], social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
+  const slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
+  const social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
   const o3 = new THREE.Object3D(), tmpCol = new THREE.Color(), accCol = new THREE.Color(), tmpV = new THREE.Vector3();
   o3.rotation.order = 'YXZ';
 
@@ -97,27 +98,27 @@ export function createNpcManager(
     if (sel) {
       const n = sel, c = ctxIn || ctxFor(n), ir = interFor(n), r = selectHonorificRegister(n, ir, ir), pf = pAff.get(n.uuid) || 0, rb = el('ride'), sb = el('spot'), kd = isKid(n);
       const om = occOf(n), hb = npkTrait(n).join(' · '), ll = n.anchors.leisure?.label || c.placeLabel;
-      const D = { ...n, ...c, ...r, om, hb, ll, rb: kd ? T.ch.tag : ui.rd.rel[pf >= 0.5 ? 2 : pf > 0.08 ? 1 : 0], hl: n.anchors.home.label, rn: c.weather === 'rain' ? '☔ ' : '', ak: ui.ak[c.activity] || c.activity, hv: hvr[1] ? `⚠ ${rd(hvr[1] / hvr[0] * 100, 1)}%` : ui.f[20], tr: ui.tr[cfg.tier], st: statTxt() };
-      D.bio = fmtTpl(ui.bio[kd ? 0 : noOcc(n) ? 2 : 1], D);
-      for (const [k, t] of ui.tx) el(k).textContent = fmtTpl(t, D);
+      const D2 = { ...n, ...c, ...r, om, hb, ll, rb: kd ? T.ch.tag : ui.rd.rel[pf >= 0.5 ? 2 : pf > 0.08 ? 1 : 0], hl: n.anchors.home.label, rn: c.weather === 'rain' ? '☔ ' : '', ak: ui.ak[c.activity] || c.activity, hv: hvr[1] ? `⚠ ${rd(hvr[1] / hvr[0] * 100, 1)}%` : ui.f[20], tr: ui.tr[cfg.tier], st: statTxt() };
+      D2.bio = fmtTpl(ui.bio[kd ? 0 : noOcc(n) ? 2 : 1], D2);
+      for (const [k, t] of ui.tx) el(k).textContent = fmtTpl(t, D2);
       el('hvr').className = 'npc-pill ' + (hvr[1] ? 'warn' : 'ok');
       rb.style.display = kd ? 'none' : '';
       const onR = ride?.n === n && !ride.m, onS = ride?.n === n && ride.m === 1;
       cls(rb, 'on', onR); rb.textContent = fmtTpl(onR ? ui.rd.btnOn : ui.rd.btn, [(onR ? ride : findAg(n.uuid)?.rd || destFor(n)).l]);
       cls(sb, 'on', onS); sb.textContent = fmtTpl(onS ? ui.rd.sOn : ui.rd.sBtn, [ll]);
-      H('kv', ui.kv.map(([k, t]) => f(6, [k, esc(fmtTpl(t, D))])).join(''));
+      H('kv', ui.kv.map(([k, t]) => f(6, [k, esc(fmtTpl(t, D2))])).join(''));
       H('mems', getMem(n).retrieve(mkO(31, [q || social.activeTopic || c.placeLabel, Date.now(), c.lat, c.lon, 3])).map(x => f(7, [0, esc(x.memory.text)])).join(''));
       const ec = el('chat');
       ec.innerHTML = (chatMap.get(n.uuid) || []).map(m => f(10, [m.r ? ' user' : '', esc(m.t), m.g ? f(11, [esc(m.g)]) : ''])).join('');
       ec.scrollTop = ec.scrollHeight;
     }
     const r = social.diffusionReach(social.activeTopic, actIds()), sp = el('spd'), svg = el('svg'), pos = new Map(), at = social.activeTopic, C = ui.zc;
-    H('soc-m', f(23, [sInfo?.modeLabel || '', fmtClk(effH()), active.length + crowd.length, social.edges.size, r.reached, r.total || active.length, curGu || active[0]?.npc.districtShort || T.pr.d.dist]));
+    H('soc-m', f(23, [modeLbl, fmtClk(effH()), active.length + crowd.length, social.edges.size, r.reached, r.total || active.length, curGu || active[0]?.npc.districtShort || T.pr.d.dist]));
     H('feed', social.feed.length ? social.feed.slice(0, 6).map(e => f(8, encV(e))).join('') : ui.f[9]);
     cls(el('rain'), 'on', rainShock); sp.textContent = `⏱️ ${speedMult}×`; cls(sp, 'on', speedMult > 1);
-    if (!svg || !active.length) return;
+    if (!svg) return;
     let out = ui.f[26];
-    for (const a of active) pos.set(a.npc.uuid, [rd(90 + cl((a.x - lastPX) * 1.1, -76, 76), 1), rd(48 + cl((a.z - lastPZ) * 0.55, -36, 36), 1), a]);
+    for (const a of active) pos.set(a.npc.uuid, [rd(90 + cl((a.x - lastPX) * 0.72, -76, 76), 1), rd(48 + cl((a.z - lastPZ) * 0.36, -36, 36), 1), a]);
     for (const e of social.edges.values()) { const p = pos.get(e.a), q2 = pos.get(e.b); if (p && q2) out += f(27, [p[0], p[1], q2[0], q2[1], e.sharedTopics?.length ? C.tp : C.e, rd(0.7 + cl((e.affinity + 1) * 0.9, 0, 1.8), 1)]); }
     for (const [u, [px, py, a]] of pos) {
       const s = sel?.uuid === u, c = a.talkT > 0 ? C.t : a.specT > 0 ? C.r : at && social.hasTopic(u, at) ? C.tp : (C[a.zone] || C.residential);
@@ -181,123 +182,347 @@ export function createNpcManager(
   function openDrawer(uuid) {
     if (disposed || !citizens.length) return false;
     D.exitPointerLock?.();
-    const t = (uuid && findNpc(uuid)) || nearest?.npc || active[0]?.npc || citizens[0], m = new Map();
-    for (const c of [t, ...active.map(a => a.npc), ...citizens]) if (m.size < 24 && !m.has(c.uuid)) m.set(c.uuid, c);
+    const loc = poolFor(st?.pos.x || 0, st?.pos.z || 0, curGu)[1];
+    const t = (uuid && findNpc(uuid)) || nearest?.npc || active[0]?.npc || loc[0] || citizens[0], m = new Map();
+    for (const c of [t, ...active.map(a => a.npc), ...loc, ...citizens]) if (m.size < 24 && !m.has(c.uuid)) m.set(c.uuid, c);
     H('pick', [...m.values()].map(c => f(12, [c.uuid, esc(c.displayName), c.districtShort, findAg(c.uuid) ? ui.rd.near : ''])).join(''));
     setOpen(true); bump(0); show(promptEl, 0); show(bub, 0); selectCitizen(t); return true;
   }
   const closeDrawer = () => setOpen(false);
   const interactNearest = () => (!ride && nearest?.hl && st?.inCar) ? !!setNav(nearest) : openDrawer(nearest?.npc?.uuid);
-  const waysAt = (x, z) => [...(streamer.roadWaysAround?.(x, z, 145) || [])];
 
-  function resolveSpot(n, ax, az, ways, segs, pl, lead, maxD = 68) {
-    const h = hashString(n.uuid), free = (x, z, p) => segs.every(s => segD(x, z, s) - s.w * 0.5 >= (p && (s.w >= 12 || s.c < 2) ? max(p, 1.2) : p));
-    const clr = (x, z, p) => coll.roofAt(x, z, 1 / 0) <= -1e8 && coverAt(x, z) !== 3 && free(x, z, p);
-    const ok = (x, z, p, g) => pl.every(q => hy(q[0] - x, q[1] - z) >= g) && clr(x, z, p);
-    if (lead) for (const o of [1.25, -1.25, 1.9]) {
-      const ox = cos(lead.yaw) * o, oz = -sin(lead.yaw) * o, pts = lead.pts.map((v, i) => v + (i & 1 ? oz : ox));
-      if (ok(lead.x + ox, lead.z + oz, 0.38, 1.05) && pts.every((v, i) => i & 1 || clr(v, pts[i + 1], 0.38))) return { pts, sw: lead.sw, yaw: lead.yaw, x: lead.x + ox, z: lead.z + oz, vi: lead.vi, d: lead.d };
-    }
-    const sd = h & 1 || -1, t0 = (h % 80 + 10) / 100, ln = ((h % 3) - 1) * 0.4;
-    let best, bd = maxD;
-    for (const w of ways) if (w.c > 0 && w.c <= 7 && w.c !== 5 && !w.bridge && w.pts?.length > 1) {
-      const P = w.pts, isP = w.c >= 6;
-      const off = isP ? ln * 0.5 : w.w * 0.5 + (w.c < 2 || w.w >= 12 ? 1.85 + ln : w.c < 4 ? 1.45 + ln * 0.7 : 1.05 + ln * 0.4);
-      for (let i = 0; i + 1 < P.length; i++) {
-        const [x0, z0] = P[i], [x1, z1] = P[i + 1], dx = x1 - x0, dz = z1 - z0, L = hy(dx, dz), dm = hy((x0 + x1) * 0.5 - ax, (z0 + z1) * 0.5 - az);
-        if (L < 12 || dm >= bd) continue;
-        const ux = dx / L, uz = dz / L, sb = min(6, L * 0.2), stp = max(4, ~~((L - sb * 2) / 6) + 1);
-        for (const g of [sd, -sd]) {
-          const nx = uz * g, nz = -ux * g;
-          let run = [], bestR = [];
-          for (let k = 0; k <= stp; k++) {
-            const t = sb + (L - sb * 2) * k / stp, vx = x0 + ux * t + nx * off, vz = z0 + uz * t + nz * off;
-            if (clr(vx, vz, 0.35) && (w.w < 12 || free(vx + nx * 2, vz + nz * 2, 0))) run.push(vx, vz);
-            else { if (run.length > bestR.length) bestR = run; run = []; }
+  function poolFor(wx, wz, gu, n = 3) {
+    if (!guC.length) return [gu || '중구', citizens];
+    const near = guC.map(g => [g[0], hy(g[1] - wx, g[2] - wz)]).sort((a, b) => a[1] - b[1]);
+    const g0 = gu || near[0][0], pool = [...new Set([g0, ...near.slice(0, n).map(x => x[0])].flatMap(g => guMap.get(g) || []))];
+    return [g0, pool.length >= 8 ? pool : citizens];
+  }
+
+  const minDist = (pts, x, z) => { let b = 1e9; for (const p of pts) b = min(b, hy(p[0] - x, p[1] - z)); return b; };
+  const swOk = (x, z, d = 1) => coll.sidewalkAt?.(x, z, d) > -1e8 && coll.roofAt(x, z, 1 / 0) <= -1e8;
+  const pickW = (chs, ws, r) => { for (let i = 0; i < chs.length; i++) if ((r -= ws[i]) <= 0) return chs[i]; return chs[0]; };
+  const chainW = (c, h, wKey) => c.vit * sidewalkFlowMultiplier(c.zone, h, wKey) * min(2.4, c.len / 40) * (c.c <= 2 && /sub|com/.test(c.zone) ? 1.7 : c.c >= 4 && c.zone === 'residential' ? 0.45 : 1);
+  const kidXY = (g, ks = 1) => {
+    const x = g.x - sin(g.yaw) * 0.8 + cos(g.yaw) * 0.52 * ks, z = g.z - cos(g.yaw) * 0.8 - sin(g.yaw) * 0.52 * ks;
+    return swOk(x, z, 2) ? [x, z] : [g.x - sin(g.yaw) * 0.95, g.z - cos(g.yaw) * 0.95];
+  };
+
+  function getChunkNet(tx, tz) {
+    const k = `${tx},${tz}`, pk = coll.hasRoad?.(tx, tz);
+    if (!pk || !coll.sidewalkAt) return chunkNets.delete(k), null;
+    const hit = chunkNets.get(k); if (hit?.pk === pk) return hit;
+    const bldgs = [], xLo = tx * CS - 80, xHi = (tx + 1) * CS + 80, zLo = tz * CS - 80, zHi = (tz + 1) * CS + 80;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++)
+      for (const b of coll.byChunk?.get(`${tx + dx},${tz + dz}`) || []) if (b.bx === undefined) bldgs.push(b);
+    for (const b of coll.extra || []) if (b.x1 >= xLo && b.x0 <= xHi && b.z1 >= zLo && b.z0 <= zHi) bldgs.push(b);
+    const chains = [];
+    for (const w of streamer.roadWaysAround?.(tx * CS + 250, tz * CS + 250, 10) || []) {
+      if (w.c < 1 || w.c > 4 || w.bridge || w.ys || !(w.pts?.length > 1)) continue;
+      const P = w.pts, hw = w.w * 0.5, cands = w.c <= 1 ? [[hw + 1.9, 0.46], [hw + 0.9, 0.18]] : w.c <= 3 ? [[hw + 1.45, 0.34], [hw + 0.9, 0.18]] : [[hw + 0.9, 0.18]];
+      for (const s of [1, -1]) {
+        let raw = [], rLen = 0;
+        const flush = () => {
+          if (raw.length >= 3 && rLen >= 11) {
+            const [mx, mz, my] = raw[raw.length >> 1];
+            if (floor(mx / CS) === tx && floor(mz / CS) === tz) {
+              let fb = 0, nb = 0, cv = 0, rc = 0, cc = 0;
+              for (const b of bldgs) {
+                const d = hy(max(0, b.x0 - mx, mx - b.x1), max(0, b.z0 - mz, mz - b.z1));
+                if (d > 75) continue;
+                const gY = b.top - my > 16 ? heightAt((b.x0 + b.x1) * 0.5, (b.z0 + b.z1) * 0.5) : my;
+                if (b.top < my - 5 || gY > my + 12) continue;
+                nb++; if (d <= 32) fb++;
+                const bh = max(3, b.top - gY), ar = cl((b.x1 - b.x0) * (b.z1 - b.z0), 40, 2200);
+                if (b.k === 3 || b.k === 7 || bh >= 20) cv += ar * cl(bh / 3.3, 1, 30);
+                else if (b.k === 4) cc++; else rc++;
+              }
+              const ds = minDist(subPts, mx, mz), slp = hy(heightAt(mx + 14, mz) - heightAt(mx - 14, mz), heightAt(mx, mz + 14) - heightAt(mx, mz - 14)) / 28;
+              const hab = evaluateSidewalkHabitat({ cover: coverAt(mx, mz), y: my, slope: slp, roadClass: w.c, frontBldgs: fb, nearBldgs: nb, comVolume: cv, resCount: rc, campusCount: cc, distSubwayM: ds, distHubM: min(ds, minDist(hubPts, mx, mz)) });
+              if (hab.walkable) {
+                const pts = [raw[0][0], raw[0][1]], cum = [0]; let lw = raw[0][3], accL = 0;
+                for (let i = 1; i < raw.length; i++) {
+                  const [cx, cz, , clw] = raw[i], px0 = pts[pts.length - 2], pz0 = pts[pts.length - 1];
+                  lw = min(lw, clw);
+                  if (i + 1 < raw.length) {
+                    const [nx2, nz2] = raw[i + 1], dx = nx2 - px0, dz = nz2 - pz0, L = hy(dx, dz);
+                    if (L > 0.2 && L < 22 && abs((cx - px0) * dz - (cz - pz0) * dx) / L < 0.18 && coll.sidewalkAt((px0 + nx2) * 0.5, (pz0 + nz2) * 0.5) > -1e8) continue;
+                  }
+                  const sl = hy(cx - px0, cz - pz0);
+                  if (sl >= 0.6) { pts.push(cx, cz); cum.push(accL += sl); }
+                }
+                if (pts.length >= 4 && accL >= 10)
+                  chains.push({ tx, tz, pts, cum, len: accL, y0: raw[0][2], y1: raw[raw.length - 1][2], mx, mz, c: w.c, lw, vit: hab.vitality, zone: hab.zone, n0: [], n1: [] });
+              }
+            }
           }
-          if (run.length > bestR.length) bestR = run;
-          if (bestR.length < 4) continue;
-          const pts = [bestR[0], bestR[1], bestR[bestR.length - 2], bestR[bestR.length - 1]];
-          const sx = pts[0] + (pts[2] - pts[0]) * t0, sz = pts[1] + (pts[3] - pts[1]) * t0;
-          if (ok(sx, sz, 0.35, 1.8)) { bd = dm; best = { pts, sw: isP ? 0.07 : ui.sw[w.c] || 0.23, yaw: atan2(pts[2] - pts[0], pts[3] - pts[1]), x: sx, z: sz }; break; }
+          raw = []; rLen = 0;
+        };
+        for (let i = 0; i + 1 < P.length; i++) {
+          const [x0, z0] = P[i], [x1, z1] = P[i + 1], segL = hy(x1 - x0, z1 - z0);
+          if (segL < 0.4) continue;
+          const ux = (x1 - x0) / segL, uz = (z1 - z0) / segL, nx = uz * s, nz = -ux * s, stp = max(1, round(segL / 4.2));
+          for (let j = raw.length ? 1 : 0; j <= stp; j++) {
+            const t = j / stp, bx = x0 + (x1 - x0) * t, bz = z0 + (z1 - z0) * t;
+            let vx = 0, vz = 0, sy = -1e9, lw = 0;
+            for (const [off, w2] of cands) {
+              const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = coll.sidewalkAt(tx2, tz2);
+              if (y2 > -1e8 && coll.sidewalkAt(tx2 + nx * 0.22, tz2 + nz * 0.22) > -1e8 && coll.sidewalkAt(tx2 - nx * 0.22, tz2 - nz * 0.22) > -1e8 && coll.roofAt(tx2, tz2, 1 / 0) <= -1e8 && coverAt(tx2, tz2) !== 3) {
+                vx = tx2; vz = tz2; sy = y2; lw = w2; break;
+              }
+            }
+            if (sy <= -1e8) { flush(); continue; }
+            const last = raw[raw.length - 1], ds = last ? hy(vx - last[0], vz - last[1]) : 0;
+            if (last && (ds > 9.5 || (ds > 0.4 && abs(sy - last[2]) / ds > 0.145))) flush();
+            if (!raw.length || ds >= 1.1) {
+              if (raw.length) rLen += hy(vx - raw[raw.length - 1][0], vz - raw[raw.length - 1][1]);
+              raw.push([vx, vz, sy, lw]);
+              if (rLen >= 125) { const tail = raw[raw.length - 1]; flush(); raw.push(tail); }
+            }
+          }
         }
+        flush();
       }
     }
-    if (best) return best;
-    for (let k = 0; k < 10; k++) {
-      const a = (h % 360) * 0.0175 + k * 0.9, r = k ? 4 + k * 2 : 0, x = ax + cos(a) * r, z = az + sin(a) * r;
-      if (ok(x, z, 1.4, 1.8)) return { pts: [x, z], sw: 0, yaw: a };
-    }
+    const net = { tx, tz, pk, chains, ls: '' };
+    return chunkNets.set(k, net), net;
   }
 
-  function pickLocalPool(px, pz, gu) {
-    if (!guC.length) return citizens;
-    const near = guC.map(g => [g[0], hy(g[1] - px, g[2] - pz)]).sort((a, b) => a[1] - b[1]);
-    curGu = gu || near[0][0];
-    const pool = [...new Set([curGu, ...near.slice(0, 3).map(x => x[0])].flatMap(g => guMap.get(g) || []))];
-    return pool.length >= 8 ? pool : citizens;
+  function activeNets(tx0, tz0) {
+    for (const [k, n] of chunkNets) if (!coll.hasRoad?.(n.tx, n.tz) || abs(n.tx - tx0) > 2 || abs(n.tz - tz0) > 2) chunkNets.delete(k);
+    const nets = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = getChunkNet(tx0 + dx, tz0 + dz); if (n) nets.push(n); }
+    const ls = nets.map(n => `${n.tx},${n.tz}`).join('|');
+    if (nets.some(n => n.ls !== ls)) {
+      const all = nets.flatMap(n => n.chains);
+      for (const c of all) c.n0.length = c.n1.length = 0;
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+        const A = all[i], B = all[j], pa = A.pts, pb = B.pts;
+        for (const ea of [0, 1]) for (const eb of [0, 1]) {
+          const ax = ea ? pa[pa.length - 2] : pa[0], az = ea ? pa[pa.length - 1] : pa[1];
+          const bx = eb ? pb[pb.length - 2] : pb[0], bz = eb ? pb[pb.length - 1] : pb[1];
+          if (abs(ax - bx) > 18.5 || abs(az - bz) > 18.5 || abs((ea ? A.y1 : A.y0) - (eb ? B.y1 : B.y0)) > 0.75) continue;
+          const d = hy(ax - bx, az - bz); if (d > 18.5) continue;
+          let ok = 1, sw = 0;
+          for (const t of [0.25, 0.5, 0.75]) {
+            const qx = ax + (bx - ax) * t, qz = az + (bz - az) * t;
+            if (coll.roofAt(qx, qz, 1 / 0) > -1e8 || coverAt(qx, qz) === 3) { ok = 0; break; }
+            if (coll.sidewalkAt(qx, qz, 2) > -1e8) sw++;
+          }
+          if (ok && (d <= 4.8 || sw >= 2)) {
+            const la = ea ? A.n1 : A.n0, lb = eb ? B.n1 : B.n0, cross = d > 5.2;
+            if (la.length < 4) la.push({ ch: B, end: eb, cross });
+            if (lb.length < 4) lb.push({ ch: A, end: ea, cross });
+          }
+        }
+      }
+      for (const n of nets) n.ls = ls;
+    }
+    return nets;
   }
+
+  function nearestChainAt(chains, wx, wz, maxR) {
+    let best = null, bs = 0;
+    for (const ch of chains) {
+      if (hy(ch.mx - wx, ch.mz - wz) > maxR + ch.len * 0.6) continue;
+      const P = ch.pts; let bd = maxR + 1, bArc = 0;
+      for (let i = 0; i + 2 < P.length; i += 2) {
+        const ax = P[i], az = P[i + 1], dx = P[i + 2] - ax, dz = P[i + 3] - az, l2 = dx * dx + dz * dz;
+        const t = l2 ? cl(((wx - ax) * dx + (wz - az) * dz) / l2, 0, 1) : 0, d = hy(wx - ax - dx * t, wz - az - dz * t);
+        if (d < bd) { bd = d; bArc = ch.cum[i >> 1] + (ch.cum[(i >> 1) + 1] - ch.cum[i >> 1]) * t; }
+      }
+      const sc = bd <= maxR ? ch.vit / (1 + bd / 32) : 0;
+      if (sc > bs) { bs = sc; best = { ch, frac: bArc / (ch.len || 1), d: bd }; }
+    }
+    return best;
+  }
+
+  function sampleChain(ch, frac, hs0, placed, gap) {
+    const P = ch.pts, C = ch.cum, targetS = cl(frac, 0.05, 0.95) * ch.len;
+    let si = 0; while (si + 2 < C.length && C[si + 1] < targetS) si++;
+    const t = cl((targetS - C[si]) / max(1e-4, C[si + 1] - C[si]), 0, 1);
+    const ax = P[si * 2], az = P[si * 2 + 1], dx = P[si * 2 + 2] - ax, dz = P[si * 2 + 3] - az, L = hy(dx, dz) || 1;
+    const bx = ax + dx * t, bz = az + dz * t, d = hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
+    const ln = ch.lw >= 0.3 ? min(ch.lw, 0.38) * (0.5 + (hs0 % 5) * 0.1) : 0;
+    let x = bx - uz * ln, z = bz + ux * ln;
+    if (!swOk(x, z)) { x = bx; z = bz; if (!swOk(x, z)) return null; }
+    return placed.every(q => hy(q[0] - x, q[1] - z) >= gap)
+      ? { chain: ch, pts: P, vi: d > 0 ? si + 1 : si, d, ln, x, z, sw: ui.sw[ch.c] || 0.23, yaw: atan2(ux, uz), zone: ch.zone, _tv: -1 }
+      : null;
+  }
+
+  const roadSigAt = (tx0, tz0) => {
+    let s = 0, bit = 1;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++, bit <<= 1) if (coll.hasRoad?.(tx0 + dx, tz0 + dz)) s |= bit;
+    return s;
+  };
 
   function refreshActive(px, pz, tod, wMode) {
     if (!ready || disposed) return;
-    const h = effH(), wKey = effW(wMode), segs = streamer.roadSegsAround?.(px, pz, 160, 5) || [], ways = waysAt(px, pz);
-    const prevM = new Map(active.map(a => [a.npc.uuid, a])), [cLat, cLon] = toLL(px, pz, 6), gu = detectDistrict?.(cLat, cLon)?.name;
-    const pool = pickLocalPool(px, pz, gu);
-    const res = sInfo = selectSpawnRoster(pool, mkO(27, [h, wKey, 'auto', curGu, social.activeTopic, cLat, cLon, CORE_VIS, 1, 2026]));
-    const next = [], placed = [], leads = new Map(), byId = new Map();
-    const mkA = (arch, hs0, sp, ex, sm = 1) => {
-      const slot = slots.get(arch), hs = 0.96 + (hs0 % 8) * 0.01, pal = ui.pl[hs0 % ui.pl.length], d = sp.d ?? (hs0 & 2 ? 1 : -1);
-      const x = sp.x ?? sp.pts[0], z = sp.z ?? sp.pts[1]; placed.push([x, z]);
-      return Object.assign({ arch, hs0, gu: curGu, spd: getArchetypeCadence(arch).speed * sm * (0.93 + (hs0 % 15) * 0.01), vi: sp.vi ?? +(sp.pts.length > 2 && d > 0), d, hM: (slot?.h || 1.68) * hs, x, z, p: (hs0 % 1000) / 1000, hs, c: pal[(hs0 >>> 3) % pal.length] }, sp, ex);
-    };
-    if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
-    for (const r of res.roster) {
-      if (next.length >= CORE_VIS) break;
-      const { npc, target } = r; if (byId.has(npc.uuid)) continue;
-      const prev = prevM.get(npc.uuid);
-      let ag;
-      if (prev && ways.length === hadSegs && hy(prev.x - px, prev.z - pz) <= 88 && (prev.sw || !ways.length) && prev.regime === r.regime) {
-        prev.spawnTag = r.spawnTag; prev.weight = r.weight; prev.target = target; ag = prev; placed.push([ag.x, ag.z]);
-      } else {
-        const hs0 = hashString(npc.uuid), lead = (npc.guardianUuid && byId.get(npc.guardianUuid)) || (r.clusterId && leads.get(r.clusterId));
-        let ax = toX(target.lon), az = toZ(target.lat);
-        if (hy(ax - px, az - pz) > 68) { const ang = (hs0 % 360) * 0.01745, rad = 9 + (hs0 % 52); ax = px + cos(ang) * rad; az = pz + sin(ang) * rad; }
-        const sp = resolveSpot(npc, ax, az, ways, segs, placed, lead); if (!sp) continue;
-        ag = mkA(pickCitizenArchetype(npc), hs0, sp, { gu: npc.districtShort || curGu, activity: T.sp.ra[r.regime] || 'social_chat', ...r }, (T.sp.rs[r.regime] || 1.12) / 1.12);
-      }
-      byId.set(npc.uuid, ag); if (r.clusterLead === npc.uuid) leads.set(r.clusterId, ag); next.push(ag);
+    const h = effH(), wKey = effW(wMode), key = `${wKey}:${~~(h * 2)}`, tx0 = floor(px / CS), tz0 = floor(pz / CS);
+    if (hy(px - lastPX, pz - lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
+    const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
+    curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
+    modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
+    const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chains), cold = !warmed, minD = cold ? 7 : 38;
+    if (coll.hasRoad?.(tx0, tz0)) warmed = true;
+    lastSig = roadSigAt(tx0, tz0); lastPX = px; lastPZ = pz; lastKey = key;
+
+    if (!allChains.length) {
+      active = ride?.ag?.ab ? [ride.ag] : []; crowd = []; liveAct.clear(); liveCr.clear();
+      if (ride?.ag?.ab) liveAct.set(ride.n.uuid, ride.ag);
+      return;
     }
-    if (!ride && !next.some(a => a.hl && hy(a.x - px, a.z - pz) <= 52)) {
+
+    const next = [], placed = [], byId = new Map(), candMap = new Map();
+    const mkA = (arch, hs0, sp, ex, sm = 1) => {
+      const slot = slots.get(arch), hs = 0.96 + (hs0 % 8) * 0.01, pal = ui.pl[hs0 % ui.pl.length], [lat, lon] = toLL(sp.x, sp.z, 5);
+      placed.push([sp.x, sp.z]);
+      return Object.assign({
+        arch, hs0, gu: ex?.gu || curGu, spd: getArchetypeCadence(arch).speed * sm * (0.93 + (hs0 % 15) * 0.01),
+        hM: (slot?.h || 1.68) * hs, p: (hs0 % 1000) / 1000, hs, c: pal[(hs0 >>> 3) % pal.length], lat, lon,
+      }, sp, ex);
+    };
+    if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); liveAct.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
+
+    for (const npc of citizens) {
+      const sw = computeSpawnWeight(npc, mkO(27, [h, wKey, 'auto', npc.districtShort, social.activeTopic]));
+      const ax = toX(sw.target.lon), az = toZ(sw.target.lat);
+      if (hy(ax - px, az - pz) > 235) continue;
+      const hit = nearestChainAt(allChains, ax, az, 125); if (!hit) continue;
+      const jf = ((hashString(npc.uuid) % 41) - 20) / max(35, hit.ch.len);
+      candMap.set(npc.uuid, { npc, ...sw, zone: hit.ch.zone, placeLabel: sw.target.label, _ch: hit.ch, _fr: cl(hit.frac + jf, 0.06, 0.94), _pri: 2 });
+    }
+
+    for (const net of [...nets].sort((a, b) => hy(a.tx * CS + 250 - px, a.tz * CS + 250 - pz) - hy(b.tx * CS + 250 - px, b.tz * CS + 250 - pz))) {
+      const chs = net.chains; if (!chs.length) continue;
+      const ws = chs.map(c => chainW(c, h, wKey)), uFlow = ws.reduce((a, b) => a + b, 0), nLoc = min(14, floor(uFlow * 0.55));
+      if (nLoc <= 0) continue;
+      const cx = net.tx * CS + 250, cz = net.tz * CS + 250, [cGu, gPool] = poolFor(cx, cz, detectDistrict?.(...toLL(cx, cz, 4))?.name, 9);
+      const ranked = gPool.map(n => {
+        const sw = computeSpawnWeight(n, mkO(27, [h, wKey, 'auto', cGu, social.activeTopic]));
+        return { npc: n, sw, sc: sw.weight + (hashString(`cn:${net.tx},${net.tz}:${n.uuid}`) % 1000) * 0.0016 };
+      }).sort((a, b) => b.sc - a.sc);
+      for (let i = 0; i < ranked.length && i < nLoc; i++) {
+        const { npc, sw } = ranked[i]; if (candMap.has(npc.uuid)) continue;
+        const hs = hashString(`cs:${net.tx},${net.tz}:${npc.uuid}`), pick = pickW(chs, ws, ((hs % 1000) / 1000) * uFlow);
+        candMap.set(npc.uuid, { npc, ...sw, zone: pick.zone, placeLabel: sw.target.label, _ch: pick, _fr: 0.08 + ((hs >>> 8) % 84) * 0.01, _pri: 1 });
+      }
+    }
+
+    let roster = [...candMap.values()].sort((a, b) => b._pri - a._pri || b.weight - a.weight);
+    if (roster.length >= 4) {
+      const byU = new Map(roster.map(r => [r.npc.uuid, r]));
+      roster = expandMultiGenRoster(roster, { todHour: h, weather: wKey, limit: min(22, roster.length + 3) }).map(r => {
+        const g = !r._ch && r.npc.guardianUuid && byU.get(r.npc.guardianUuid);
+        return g ? { ...r, _ch: g._ch, _fr: g._fr, zone: g.zone, _pri: g._pri } : r;
+      });
+    }
+
+    for (const r of roster) {
+      if (next.length >= CORE_VIS || byId.has(r.npc.uuid)) continue;
+      const prev = liveAct.get(r.npc.uuid);
+      if (prev && hy(prev.x - px, prev.z - pz) <= 215) {
+        prev.spawnTag = r.spawnTag; prev.weight = r.weight; prev.target = r.target;
+        [prev.lat, prev.lon] = toLL(prev.x, prev.z, 5);
+        placed.push([prev.x, prev.z]); byId.set(r.npc.uuid, prev); next.push(prev);
+      }
+    }
+
+    for (const r of roster.filter(x => !byId.has(x.npc.uuid) && x._ch).sort((a, b) => (isKid(a.npc) - isKid(b.npc)) || (hy(a._ch.mx - px, a._ch.mz - pz) - hy(b._ch.mx - px, b._ch.mz - pz)))) {
+      if (next.length >= CORE_VIS) break;
+      const { npc } = r, hs0 = hashString(npc.uuid), g = npc.guardianUuid && byId.get(npc.guardianUuid);
+      let sp = null;
+      if (isKid(npc)) {
+        if (!g) continue;
+        const ks = hs0 & 1 ? 1 : -1, [fx, fz] = kidXY(g, ks);
+        if (!swOk(fx, fz, 2)) continue;
+        sp = { chain: g.chain, pts: g.pts, vi: g.vi, d: g.d, ln: g.ln, x: fx, z: fz, sw: g.sw, yaw: g.yaw, zone: g.zone, kSide: ks, _tv: -1 };
+      } else {
+        sp = sampleChain(r._ch, r._fr, hs0, placed, 1.9);
+        if (!sp || hy(sp.x - px, sp.z - pz) < minD || hy(sp.x - px, sp.z - pz) > 195) continue;
+      }
+      const ag = mkA(pickCitizenArchetype(npc), hs0, sp, {
+        gu: npc.districtShort || curGu, activity: T.sp.ra[r.regime] || 'social_chat',
+        npc, spawnTag: r.spawnTag, weight: r.weight, target: r.target, regime: r.regime, clusterId: r.clusterId, placeLabel: r.placeLabel,
+      }, (T.sp.rs[r.regime] || 1.12) / 1.12);
+      liveAct.set(npc.uuid, ag); byId.set(npc.uuid, ag); next.push(ag);
+    }
+    for (const u of [...liveAct.keys()]) if (!byId.has(u)) liveAct.delete(u);
+
+    if (!ride && !next.some(a => a.hl && hy(a.x - px, a.z - pz) <= 54)) {
       for (const a of next) a.hl = 0;
-      const cur = next.find(a => !isKid(a.npc) && hy(a.x - px, a.z - pz) >= 8 && hy(a.x - px, a.z - pz) <= 46);
+      const cur = next.find(a => !isKid(a.npc) && a.chain?.c <= 3 && a.chain?.vit >= 0.35 && hy(a.x - px, a.z - pz) >= 10 && hy(a.x - px, a.z - pz) <= 50);
       if (cur) { cur.hl = 1; cur.rd = destFor(cur.npc, cur.x, cur.z); cur.hs2 = fmtTpl(ui.rd.ask[cur.hs0 & 1], [cur.rd.l]); }
     }
-    // Ultra-low-cost district sidewalk crowd: 0 extra JSON bytes, +0 DC, 0 social/LLM overhead
-    const cr = [], arKeys = [...slots.keys()], zHint = coverAt(px, pz) === 2 || coverAt(px, pz) === 1 ? 'park' : '';
-    const baseNpcs = next.length ? next : pool.map(npc => ({ npc, spawnTag: curGu }));
-    for (let i = 0; i < CROWD_MAX && baseNpcs.length && arKeys.length; i++) {
-      const ref = baseNpcs[i % baseNpcs.length], hs0 = hashString(`${curGu}:${i}:${~~(px / 40)}:${~~(pz / 40)}`);
-      const ang = ((hs0 % 360) + i * 137.5) * 0.01745, rad = 10 + (hs0 % 95);
-      const sp = resolveSpot({ uuid: `${ref.npc.uuid}#${i}` }, px + cos(ang) * rad, pz + sin(ang) * rad, ways, segs, placed, null, 72);
-      if (!sp) continue;
-      cr.push(mkA(pickCrowdArchetype(curGu, h, wKey, hs0 + i * 31, arKeys, zHint), hs0, sp, { npc: ref.npc, spawnTag: ref.spawnTag || curGu, isCrowd: true }));
+
+    const cr = [], arKeys = [...slots.keys()], cands = [];
+    for (const net of nets) {
+      const chs = net.chains; if (!chs.length || !arKeys.length) continue;
+      const ws = chs.map(c => chainW(c, h, wKey)), tot = ws.reduce((a, b) => a + b, 0), nCr = min(32, floor(tot * 0.72));
+      if (nCr <= 0) continue;
+      const [cGu, gPool] = poolFor(net.tx * CS + 250, net.tz * CS + 250, curGu);
+      for (let s = 0; s < nCr; s++) {
+        const id = `cr:${net.tx},${net.tz}:${s}`, prev = liveCr.get(id);
+        if (prev) { const dP = hy(prev.x - px, prev.z - pz); if (dP <= 210) cands.push({ live: prev, dP }); else liveCr.delete(id); continue; }
+        const hs0 = hashString(id), pick = pickW(chs, ws, ((hs0 % 1000) / 1000) * tot), dM = hy(pick.mx - px, pick.mz - pz);
+        if (dM <= 245) cands.push({ id, hs0, ch: pick, frac: 0.06 + ((hs0 >>> 8) % 88) * 0.01, ref: gPool[(hs0 + s) % gPool.length], cGu, dP: dM });
+      }
     }
-    active = next; crowd = cr; hadSegs = ways.length; lastPX = px; lastPZ = pz; lastKey = `${wKey}:${~~(h * 2)}`;
+    cands.sort((a, b) => (!!b.live - !!a.live) || (a.dP - b.dP));
+    const keptCr = new Set();
+    for (let i = 0; i < cands.length && cr.length < CROWD_MAX; i++) {
+      const it = cands[i];
+      if (it.live) { placed.push([it.live.x, it.live.z]); cr.push(it.live); keptCr.add(it.live._cid); continue; }
+      const sp = sampleChain(it.ch, it.frac, it.hs0, placed, 2.2);
+      if (!sp || hy(sp.x - px, sp.z - pz) < minD || hy(sp.x - px, sp.z - pz) > 185) continue;
+      const arch = pickCrowdArchetype(it.cGu, h, wKey, it.id, arKeys, sp.zone);
+      const ag = mkA(arch, it.hs0, sp, { _cid: it.id, gu: it.cGu, npc: it.ref, spawnTag: it.cGu, isCrowd: true });
+      liveCr.set(it.id, ag); keptCr.add(it.id); cr.push(ag);
+    }
+    for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);
+    active = next; crowd = cr;
+  }
+
+  function wayTarget(a) {
+    const P = a.pts, nV = P.length >> 1, vi = cl(a.vi, 0, nV - 1);
+    if (a._tv === vi) return [a._tx, a._tz];
+    const i = vi * 2, vx = P[i], vz = P[i + 1]; let tx = vx, tz = vz;
+    if (a.ln && nV > 1) {
+      let j = cl(vi - (a.d || 1), 0, nV - 1) * 2; if (j === i) j = cl(vi + (a.d || 1), 0, nV - 1) * 2;
+      const dx = (j < i ? vx - P[j] : P[j] - vx) * (a.d || 1), dz = (j < i ? vz - P[j + 1] : P[j + 1] - vz) * (a.d || 1), L = hy(dx, dz);
+      if (L > 0.1) { const sx = vx - dz / L * a.ln, sz = vz + dx / L * a.ln; if (swOk(sx, sz, 2)) { tx = sx; tz = sz; } }
+    }
+    return a._tv = vi, a._tx = tx, a._tz = tz, [tx, tz];
+  }
+
+  function advanceWay(a, cr) {
+    const nV = a.pts.length >> 1; let ni = a.vi + a.d;
+    if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
+    const val = ((ni >= nV ? a.chain?.n1 : a.chain?.n0) || []).filter(l => coll.hasRoad?.(l.ch.tx, l.ch.tz));
+    const pref = val.length > 1 ? val.filter(l => l.ch !== a.prevCh) : val, use = pref.length ? pref : val;
+    const pick = use.length ? use[(a.hs0 + (a._st = (a._st || 0) + 1)) % use.length] : null;
+    if (pick) {
+      a.prevCh = a.chain; a.chain = pick.ch; a.pts = pick.ch.pts; a.zone = pick.ch.zone;
+      a.d = pick.end ? -1 : 1; a.vi = pick.end ? (a.pts.length >> 1) - 1 : 0; a._tv = -1;
+      if (pick.cross && !cr) a.wt = 0.55 + (a.hs0 % 6) * 0.12;
+    } else {
+      a.d = -a.d; a.vi = cl(a.vi + a.d, 0, nV - 1); a._tv = -1;
+      if (!cr) a.wt = 1.4 + (a.hs0 % 12) * 0.12;
+    }
   }
 
   function update(dt, playerPos, tod = 'noon', wMode = 'clear') {
     if (disposed || !ready || !slots.size) return;
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
-    const fast = !ride && (st?.mode === 'fly' || abs(car?.speed || 0) > 24);
-    if (low || fast) {
+    if (low || (!ride && (st?.mode === 'fly' || abs(car?.speed || 0) > 24))) {
       for (const s of slots.values()) s.mesh.visible = false;
       ringMesh.visible = false; show(promptEl, 0); show(bub, 0); syncPill(false); if (!ride) cls(tickerEl, 'show', 0); return;
     }
     const sdt = dt * speedMult, walking = !st || st.mode === 'walk';
     if (speedMult > 1) simClockH = (effH() + sdt / 120) % 24;
-    const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = `${wKey}:${~~(h * 2)}`, py = heightAt(px, pz);
+    const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = `${wKey}:${~~(h * 2)}`, py = heightAt(px, pz), tx0 = floor(px / CS), tz0 = floor(pz / CS);
     uN.value = tod === 'night' || h >= 19.5 ? 1 : tod === 'sunset' || h >= 17.5 ? 0.35 : 0;
-    if ((((recheckT += dt) > 0.25 || !hadSegs) && waysAt(px, pz).length !== hadSegs) || key !== lastKey || hy(px - lastPX, pz - lastPZ) > 45) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
+    if (((recheckT += dt) > 0.35 && roadSigAt(tx0, tz0) !== lastSig) || key !== lastKey || hy(px - lastPX, pz - lastPZ) > 55) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
     simT += dt; socClk += sdt; if (bubCd > 0) bubCd = max(0, bubCd - dt);
     if ((socAcc += sdt) >= 3.2) { socAcc = 0; stepSocialNow(); }
     if ((evAcc += dt) >= 0.8 && active.length) {
@@ -315,7 +540,11 @@ export function createNpcManager(
       if (!m && ra && (ra.ab = !!st?.inCar)) { ra.x = px; ra.z = pz; if (kmh > 98 && (ride.cd -= dt) <= 0) { ride.cd = 18; onToast?.(ui.rd.fast[+(n.age < 55)]); } }
       if (d <= (m ? 38 : 32)) {
         const [k0, k1, k2] = ui.rd.sk;
-        if (!m && ra) { ra.x = px + 2; ra.z = pz + 1.5; ra.pts = [ra.x, ra.z]; ra.vi = 0; }
+        if (!m && ra) {
+          const hit = nearestChainAt(activeNets(tx0, tz0).flatMap(nt => nt.chains), px, pz, 48), sp = hit && sampleChain(hit.ch, hit.frac, ra.hs0, [], 0);
+          if (sp) Object.assign(ra, sp, { y: null });
+          else { ra.x = px + 2.4; ra.z = pz + 1.8; ra.pts = [ra.x, ra.z]; ra.vi = 0; ra._tv = -1; }
+        }
         setNav(0); pAff.set(n.uuid, 0.7);
         try {
           const J = localStorage, ld = k => JSON.parse(J[k] || '{}'), s = ld(k0), p = ld(k1);
@@ -345,21 +574,17 @@ export function createNpcManager(
       if (a.talkT > 0) a.talkT = max(0, a.talkT - dt);
       if (a.specT > 0) a.specT = max(0, a.specT - dt);
       if (a.wt > 0) a.wt = max(0, a.wt - dt);
-      const rw = !ride?.m && ride?.ag === a, P = a.pts, nV = P.length >> 1;
-      const tx = rw ? px - 1.3 : P[a.vi * 2], tz = rw ? pz - 1.3 : P[a.vi * 2 + 1], rem = hy(tx - a.x, tz - a.z);
+      const rw = !ride?.m && ride?.ag === a, g = !cr && isKid(a.npc) && a.npc.guardianUuid ? liveAct.get(a.npc.guardianUuid) : null, nV = a.pts.length >> 1;
+      const [tx, tz] = rw ? [px - 1.3, pz - 1.3] : g && !g.ab ? kidXY(g, a.kSide) : wayTarget(a), rem = hy(tx - a.x, tz - a.z);
       const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = !cr && open && sel?.uuid === a.npc.uuid, hl = a.hl && !ride, gr = a.grT > 0 && a.grW;
-      const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0);
+      const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0;
-      if (!ps && (rw ? rem > 2.1 : nV > 1)) {
+      if (!ps && (rw ? rem > 2.1 : g ? rem > 0.35 : nV > 1)) {
         if (rem > 0.34) {
-          const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * 0.85)) : a.spd * (isR ? 1.18 : 1)) * dt);
+          const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * 0.85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1)) * dt);
           lx = (tx - a.x) / rem; lz = (tz - a.z) / rem; a.x += lx * stp; a.z += lz * stp;
           a.p = stepWalkPhase(a.p, stp, a.arch, a.hs); mv = true; lk = 6;
-        } else if (!rw) {
-          let ni = a.vi + a.d;
-          if (ni < 0 || ni >= nV) { a.d = -a.d; ni = cl(a.vi + a.d, 0, nV - 1); if (!cr) a.wt = 1.6 + (a.hs0 % 15) * 0.1; }
-          a.vi = ni;
-        }
+        } else if (!rw && !g) advanceWay(a, cr);
       } else if (nc) { lx = a.w.x - a.x; lz = a.w.z - a.z; lk = 7; }
       else if (spc) { lx = a.specX - a.x; lz = a.specZ - a.z; lk = 8; }
       else if (gr) { lx = a.grW.x - a.x; lz = a.grW.z - a.z; lk = 4.5; }
@@ -367,7 +592,13 @@ export function createNpcManager(
       if (!mv) a.p = (a.p + dt * 0.45) % 1;
       if (lk) turn(a, lx, lz, min(1, dt * lk));
 
-      const col = acc(a), gy = a.y = heightAt(a.x, a.z) + a.sw, k = slot.n++;
+      let gy = a.y;
+      if (mv || gy == null) {
+        const sy = coll.sidewalkAt?.(a.x, a.z, 2) ?? -1e9;
+        const ty = sy > -1e8 ? sy : (coll.surfaceAt?.(a.x, a.z, gy ?? 1e9, 0.9) ?? (heightAt(a.x, a.z) + (a.sw || 0.23)));
+        gy = a.y = gy == null || abs(ty - gy) > 1.8 ? ty : gy + cl(ty - gy, -dt * 4.5, dt * 4.5);
+      }
+      const col = acc(a), k = slot.n++;
       o3.position.set(a.x, gy, a.z);
       o3.rotation.set(gr ? 0.075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0);
       o3.scale.setScalar(a.hs); o3.updateMatrix();
@@ -417,12 +648,12 @@ export function createNpcManager(
     disposed = true; ready = false; setNav(0); closeDrawer();
     removeEventListener('keydown', onKey, true);
     for (const s of slots.values()) { scene.remove(s.mesh); s.mesh.dispose(); s.g.dispose(); }
-    slots.clear(); guMap.clear(); guC.length = 0; scene.remove(ringMesh);
+    slots.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
     [cMat, boneTex, ringGeo, ringMat].forEach(x => x?.dispose?.());
     cMat = boneTex = uB.value = null;
     [promptEl, tickerEl, drawerEl, bub, pillEl].forEach(x => x.remove());
     active.length = crowd.length = social.feed.length = 0;
-    [memMap, chatMap, pAff, social.edges, social.topics, social._cd].forEach(m => m.clear());
+    [memMap, chatMap, pAff, social.edges, social.topics, social._cd, chunkNets, liveAct, liveCr].forEach(m => m.clear());
   }
 
   const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
@@ -442,7 +673,14 @@ export function createNpcManager(
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76, metalness: 0.02 });
     cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; ui.gl.forEach((p, i) => { const k = i < 4 ? 'vertexShader' : 'fragmentShader'; sh[k] = sh[k].replace(...p); }); };
     citizens = data.citizens || [];
-    for (const c of citizens) { const g = c.districtShort || '중구'; (guMap.get(g) || guMap.set(g, []).get(g)).push(c); }
+    const seen = new Set();
+    for (const c of citizens) {
+      const g = c.districtShort || '중구'; (guMap.get(g) || guMap.set(g, []).get(g)).push(c);
+      for (const [ak, dst] of [['shelter', subPts], ['work', hubPts], ['leisure', hubPts]]) {
+        const a = c.anchors?.[ak], k = a && `${ak[0]}:${a.lat},${a.lon}`;
+        if (k && !seen.has(k)) { seen.add(k); dst.push([toX(a.lon), toZ(a.lat)]); }
+      }
+    }
     for (const [gu, list] of guMap) {
       let sx = 0, sz = 0;
       for (const c of list) { sx += toX(c.anchors.home.lon); sz += toZ(c.anchors.home.lat); }
@@ -450,7 +688,7 @@ export function createNpcManager(
     }
     ars.forEach((a, idx) => {
       const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); if (!g) return;
-      const bs = new THREE.Sphere(new THREE.Vector3(), 140);
+      const bs = new THREE.Sphere(new THREE.Vector3(), 230);
       const mesh = Object.assign(new THREE.InstancedMesh(g, cMat, MAX_VIS), { count: 0, castShadow: true, visible: false, boundingSphere: bs });
       const arr = new Float32Array(MAX_VIS * 3), anim = new mesh.instanceMatrix.constructor(arr, 3);
       anim.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAnim', anim);
