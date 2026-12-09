@@ -8,7 +8,7 @@ import { BFLAG_FILL, BFLAG_GLASS, CHUNK_VERSION, decodeChunk, decodeTerrainTile,
 import { detectSeoulDistrict, SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { minAreaRect, polygonArea } from '../src/footprint-metrics.js';
 import { heroConflictExclusions } from './lib/conflict-geometry.mjs';
-import { createInstanceSafety, instanceFootprintIoU } from './lib/arch-instance-safety.mjs';
+import { createInstanceSafety, instanceFootprintIoU, ROAD_INTRUSION_TOLERANCE_M2 } from './lib/arch-instance-safety.mjs';
 import { compoundModels, fitCompound, isConcave } from './lib/compound-footprints.mjs';
 import './lib/world-static.mjs';
 
@@ -25,6 +25,11 @@ const instanceVersion = 2;
 const instanceHeaderBytes = 48;
 const instanceRecordBytes = 28;
 const check = process.argv.includes('--check');
+// [ARCH-COV] 기존 카탈로그가 있으면 표준화(means,deviations)와 군집 중심을 고정해 ID 1~38의 의미를 유지한다.
+// 군집 수 선택(엘보,실루엣)은 청크가 조금만 바뀌어도 20↔21개로 흔들려 ID와 손으로 만든 GLB,팔레트가 어긋났다.
+// --refit은 처음부터 다시 군집화한다(ID 재배정 — 모델,변형,팔레트를 함께 다시 만들어야 함).
+const refit = process.argv.includes('--refit');
+const pin = !refit && previousCatalog?.means ? previousCatalog : null;
 assert.ok(process.argv.slice(2).every(arg => arg === '--check'), 'Usage: node scripts/cluster-buildings.mjs [--check]');
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 const round = (n, decimals = 3) => Number(n.toFixed(decimals));
@@ -271,13 +276,18 @@ console.log(`Decoded ${total} buildings in ${Object.keys(chunks).length} chunks 
 
 // Global z-scores make feature weights and per-kind marginal inertia comparable.
 const means = new Float64Array(features.length), deviations = new Float64Array(features.length);
-for (const rows of groupsByKind.values()) for (const { vector } of rows) {
-  for (let f = 0; f < features.length; f++) means[f] += vector[f] / eligible;
+if (pin) {
+  means.set(pin.means);
+  deviations.set(pin.deviations);
+} else {
+  for (const rows of groupsByKind.values()) for (const { vector } of rows) {
+    for (let f = 0; f < features.length; f++) means[f] += vector[f] / eligible;
+  }
+  for (const rows of groupsByKind.values()) for (const { vector } of rows) {
+    for (let f = 0; f < features.length; f++) deviations[f] += (vector[f] - means[f]) ** 2 / eligible;
+  }
+  for (let f = 0; f < features.length; f++) deviations[f] = Math.sqrt(deviations[f]) || 1;
 }
-for (const rows of groupsByKind.values()) for (const { vector } of rows) {
-  for (let f = 0; f < features.length; f++) deviations[f] += (vector[f] - means[f]) ** 2 / eligible;
-}
-for (let f = 0; f < features.length; f++) deviations[f] = Math.sqrt(deviations[f]) || 1;
 const groups = [...groupsByKind.entries()].sort(([a], [b]) => a - b).map(([kind, rows]) => {
   for (const { vector } of rows) {
     for (let f = 0; f < features.length; f++) vector[f] = (vector[f] - means[f]) / deviations[f];
@@ -286,13 +296,70 @@ const groups = [...groupsByKind.entries()].sort(([a], [b]) => a - b).map(([kind,
   const heldOut = new Set(validation);
   const train = sample(rows.filter(row => !heldOut.has(row)), 8192, 211 + kind);
   if (!train.length) train.push(rows[0]);
-  const models = [fit(train, null, 257 + kind)];
+  const models = pin ? [] : [fit(train, null, 257 + kind)];
   return { kind, rows, train, validation, models };
 });
 assert.ok(groups.length <= minK);
+const rowAt = new Array(total);
+for (const group of groups) for (const row of group.rows) rowAt[row.offset] = row;
+const roundCenter = center => Array.from(center, v => round(v, 6));
+// 고정 중심: 카탈로그의 center, 없으면(첫 고정) 직전 산출물에 그 ID로 배정된 건물 벡터의 평균.
+function pinnedCenters(first, last, offsetsById) {
+  const result = [];
+  for (const a of pin.archetypes) {
+    if (a.id < first || a.id > last) continue;
+    let center = a.center;
+    if (!center) {
+      const sum = new Float64Array(features.length);
+      let n = 0;
+      for (const offset of offsetsById().get(a.id) ?? []) {
+        const row = rowAt[offset];
+        if (!row) continue;
+        for (let f = 0; f < features.length; f++) sum[f] += row.vector[f];
+        n++;
+      }
+      // 저장된 인스턴스가 없는 유형(예: 34)은 통계 중앙값으로 중심을 잡는다
+      const { h, area, w, d, rectangularity, vertices } = a.stats;
+      const raw = [Math.log(h.p50), Math.log(area.p50), Math.log(w.p50 / d.p50), rectangularity.p50, Math.log(vertices.p50)];
+      center = roundCenter(n ? sum.map(v => v / n) : raw.map((v, f) => (v - means[f]) / deviations[f]));
+    }
+    result.push({ id: a.id, kind: a.kind, towerForm: a.towerForm, center: Float64Array.from(center) });
+  }
+  return result;
+}
+let mapOffsets = null, instOffsets = null;
+const previousMapOffsets = () => mapOffsets ??= (() => {
+  // arch-map은 건물마다 1~20 배정. 해시가 같은 청크만 쓴다.
+  const index = JSON.parse(fs.readFileSync(path.join(mapDir, 'index.json'), 'utf8'));
+  const previous = fs.readFileSync(path.join(mapDir, 'assignments.bin'));
+  const byId = new Map();
+  for (const [name, { offset, count, chunkSha256 }] of Object.entries(index.chunks)) {
+    const current = chunks[name];
+    if (!current || current.chunkSha256 !== chunkSha256 || current.count !== count) continue;
+    for (let i = 0; i < count; i++) {
+      const id = previous[offset + i];
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(current.offset + i);
+    }
+  }
+  return byId;
+})();
+const previousInstanceOffsets = () => instOffsets ??= (() => {
+  const byId = new Map();
+  for (const file of fs.readdirSync(instanceDir).filter(name => /^-?\d+_-?\d+\.bin$/.test(name))) {
+    const bytes = fs.readFileSync(path.join(instanceDir, file)), current = chunks[`c_${file}`];
+    if (!current || bytes.subarray(16, 48).toString('hex') !== current.chunkSha256) continue;
+    for (let k = 0, n = bytes.readUInt16LE(12); k < n; k++) {
+      const start = instanceHeaderBytes + k * instanceRecordBytes, id = bytes.readUInt16LE(start + 24);
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(current.offset + bytes.readUInt16LE(start + 26));
+    }
+  }
+  return byId;
+})();
 const allocation = groups.map(() => 1);
 const candidates = [];
-for (let k = groups.length; k <= maxK; k++) {
+for (let k = groups.length; !pin && k <= maxK; k++) {
   if (k >= minK) {
     const inertia = groups.reduce((sum, group, i) => sum + group.models[allocation[i] - 1].mse * group.rows.length / eligible, 0);
     candidates.push({ k, allocation: allocation.slice(), inertia, silhouette: evaluateSilhouette(groups, allocation) });
@@ -300,7 +367,7 @@ for (let k = groups.length; k <= maxK; k++) {
   if (k === maxK) break;
   if (!addCluster(groups, allocation)) break;
 }
-assert.ok(candidates.length > 0, 'No distinct models in the candidate range');
+assert.ok(pin || candidates.length > 0, 'No distinct models in the candidate range');
 const first = candidates[0], last = candidates.at(-1);
 for (const candidate of candidates) {
   // Height above the diagonal after normalizing the two axes of the elbow plot.
@@ -308,22 +375,26 @@ for (const candidate of candidates) {
     - (candidate.k - first.k) / (last.k - first.k || 1);
 }
 const elbow = Math.max(...candidates.map(item => item.elbow));
-const selected = candidates.filter(item => item.elbow >= elbow - 0.02)
+const selected = pin ? { k: pin.selectedK } : candidates.filter(item => item.elbow >= elbow - 0.02)
   .sort((a, b) => b.silhouette - a.silhouette || a.k - b.k)[0];
-console.log(`Selected ${selected.k} archetypes (silhouette ${round(selected.silhouette)})`);
+console.log(pin ? `Pinned ${selected.k} archetypes` : `Selected ${selected.k} archetypes (silhouette ${round(selected.silhouette)})`);
+const primaryPins = pin ? pinnedCenters(1, selected.k, previousMapOffsets) : null;
 
 const clusters = [];
 for (const [i, group] of groups.entries()) {
-  const centers = group.models[selected.allocation[i] - 1].centers;
-  const buckets = centers.map(center => ({ kind: group.kind, center, rows: [] }));
+  const pins = primaryPins?.filter(p => p.kind === group.kind);
+  assert.ok(!pin || pins.length, `No pinned archetype for kind ${group.kind}`);
+  const centers = pin ? pins.map(p => p.center) : group.models[selected.allocation[i] - 1].centers;
+  const buckets = centers.map((center, c) => ({ kind: group.kind, center, rows: [], id: pins?.[c].id }));
   for (const row of group.rows) buckets[nearest(row.vector, centers)].rows.push(row);
   assert.ok(buckets.every(bucket => bucket.rows.length), `Empty archetype for kind ${group.kind}`);
   clusters.push(...buckets);
 }
-clusters.sort((a, b) => b.rows.length - a.rows.length || a.kind - b.kind);
+if (pin) clusters.sort((a, b) => a.id - b.id);
+else clusters.sort((a, b) => b.rows.length - a.rows.length || a.kind - b.kind);
 const assignments = new Uint8Array(total);
-const archetypes = clusters.map(({ kind, center, rows }, index) => {
-  const id = index + 1;
+const archetypes = clusters.map(({ kind, center, rows, id: pinnedId }, index) => {
+  const id = pinnedId ?? index + 1;
   const stats = Object.fromEntries(['w', 'd', 'h', 'area', 'rectangularity', 'vertices', 'floors'].map(key => [key, distribution(rows, key)]));
   const shape = stats.rectangularity.p50 < 0.8 ? '복합형'
     : stats.w.p50 / stats.d.p50 >= 1.8 ? (kind === 1 ? '판상형' : '장방형') : '직사각형';
@@ -359,7 +430,7 @@ const archetypes = clusters.map(({ kind, center, rows }, index) => {
     style.facadePaletteSrgb = previous.style.facadePaletteSrgb.map(h => paletteQa[h] ?? h);
   }
   return {
-    id, name, kind, count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts,
+    id, name, kind, center: roundCenter(center), count: rows.length, percentOfAll: ratio(rows.length, total), stats, districts,
     dimensionMatches, replacementCandidates, parametricCandidates,
     parametricPercentOfArchetype: ratio(parametricCandidates, rows.length),
     parametricPercentOfAll: ratio(parametricCandidates, total),
@@ -388,7 +459,7 @@ for (const chunk of instancesByChunk.values()) {
   chunk.rows.sort((a, b) => a.index - b.index);
   chunk.rows = chunk.rows.filter(row => {
     checked++;
-    const reason = safety.assess(row);
+    const reason = safety.assess(row, undefined, row.points);
     if (reason) {
       excludedByReason[reason]++;
       rejected[row.offset] = 1;
@@ -406,18 +477,21 @@ for (const { rows } of instancesByChunk.values()) for (const row of rows) active
 const residualGroups = groups.map(group => {
   const rows = group.rows.filter(row => !active[row.offset]);
   const train = sample(rows, 8192, 1741 + group.kind);
-  return { kind: group.kind, rows, train, models: train.length ? [fit(train, null, 2801 + group.kind)] : [] };
+  return { kind: group.kind, rows, train, models: train.length && !pin ? [fit(train, null, 2801 + group.kind)] : [] };
 }).filter(group => group.rows.length);
 const residualAllocation = residualGroups.map(() => 1);
 assert.ok(residualGroups.length <= 10, 'Too many primary uses for ARCH-6');
-for (let k = residualGroups.length; k < 10 && addCluster(residualGroups, residualAllocation, 7919); k++) {
+const residualPins = pin ? pinnedCenters(21, 30, previousInstanceOffsets) : null;
+for (let k = residualGroups.length; !pin && k < 10 && addCluster(residualGroups, residualAllocation, 7919); k++) {
   // Allocate to the residual use with the largest population-weighted MSE reduction.
 }
 const residualClusters = [];
 const residualRows = [];
 for (const [i, group] of residualGroups.entries()) {
-  const centers = group.models[residualAllocation[i] - 1].centers;
-  const buckets = centers.map(center => ({ kind: group.kind, center, rows: [], accepted: [] }));
+  const pins = residualPins?.filter(p => p.kind === group.kind);
+  assert.ok(!pin || pins.length, `No pinned ARCH-6 archetype for kind ${group.kind}`);
+  const centers = pin ? pins.map(p => p.center) : group.models[residualAllocation[i] - 1].centers;
+  const buckets = centers.map((center, c) => ({ kind: group.kind, center, rows: [], accepted: [], id: pins?.[c].id }));
   for (const row of group.rows) {
     const bucket = buckets[nearest(row.vector, centers)];
     bucket.rows.push(row);
@@ -444,7 +518,7 @@ function fitInstance(row) {
     if (Math.min(area, row.area) / Math.max(area, row.area) < minIoU - 1e-6) continue;
     const transform = { x: row.x, z: row.z, yaw: row.yaw, w, d, offset: row.offset };
     if (instanceFootprintIoU(transform, row.points, row.area) < minIoU) continue;
-    if (!safety.assess(transform)) return { row, w, d, h: row.h };
+    if (!safety.assess(transform, undefined, row.points)) return { row, w, d, h: row.h };
     rejected[row.offset] = 1;
   }
   return null;
@@ -477,10 +551,11 @@ for (const stat of Object.values(districtCoverage)) {
   stat.additionalPercentagePoints = stat.total ? ratio(stat.estimatedAdditional, stat.total) : 0;
   stat.projectedPercent = stat.total ? ratio(stat.active + stat.estimatedAdditional, stat.total) : 0;
 }
-residualClusters.sort((a, b) => b.accepted.length - a.accepted.length || b.rows.length - a.rows.length || a.kind - b.kind);
+if (pin) residualClusters.sort((a, b) => a.id - b.id);
+else residualClusters.sort((a, b) => b.accepted.length - a.accepted.length || b.rows.length - a.rows.length || a.kind - b.kind);
 let activated = 0, shrunk = 0;
-const proposals = residualClusters.map(({ kind, center, rows, accepted }, i) => {
-  const id = 21 + i;
+const proposals = residualClusters.map(({ kind, center, rows, accepted, id: pinnedId }, i) => {
+  const id = pinnedId ?? 21 + i;
   const ready = fs.existsSync(path.join(root, 'public/models/arch', `${id}.glb`));
   if (ready) for (const { row, w, d, h } of accepted) {
     // Preserve the primary classification in arch-map.
@@ -503,7 +578,7 @@ const proposals = residualClusters.map(({ kind, center, rows, accepted }, i) => 
     .sort((a, b) => a.distance - b.distance || a.row.offset - b.row.offset).slice(0, 5)
     .map(({ row }) => ({ lat: round(row.lat, 7), lon: round(row.lon, 7), district: row.district, chunk: row.filename, index: row.index }));
   return {
-    id, status: ready ? 'ready' : 'proposed', name, kind, count: rows.length, stats, fittedDimensions, style, samples,
+    id, status: ready ? 'ready' : 'proposed', name, kind, center: roundCenter(center), count: rows.length, stats, fittedDimensions, style, samples,
     modelSpec: {
       body: 'rectangular', bodySize: [1, 1, 1], bodyOrigin: 'bottomCenter', longAxis: 'X', frontAxis: '+Z',
       roof: { type: style.roofType, roofH, scaleY: false },
@@ -557,17 +632,26 @@ for (const group of groups) for (const row of group.rows) {
 }
 let tallActivated = 0, tallAccepted = 0, nextTallId = 31;
 const tallArchetypes = [];
+const tallPins = pin ? pinnedCenters(31, 38, previousInstanceOffsets) : null;
 for (const [index, { name, rows }] of tallGroups.entries()) {
   if (!rows.length) continue;
-  const train = sample(rows, 8192, 9239 + index);
-  const k = Math.min(index === 2 ? 2 : 3, train.length);
-  let model = null;
-  for (let i = 0; i < k; i++) model = fit(train, model, 9413 + index * 3 + i);
-  const { centers } = model;
-  const buckets = centers.map(() => []);
+  let centers, ids;
+  if (pin) {
+    const pins = tallPins.filter(p => p.towerForm === index);
+    centers = pins.map(p => p.center);
+    ids = pins.map(p => p.id);
+  } else {
+    const train = sample(rows, 8192, 9239 + index);
+    const k = Math.min(index === 2 ? 2 : 3, train.length);
+    let model = null;
+    for (let i = 0; i < k; i++) model = fit(train, model, 9413 + index * 3 + i);
+    centers = model.centers;
+  }
+  const buckets = centers.map((center, c) => Object.assign([], { center, id: ids?.[c] }));
   for (const row of rows) buckets[nearest(row.vector, centers)].push(row);
-  for (const bucket of buckets.filter(items => items.length).sort((a, b) => b.length - a.length)) {
-    const id = nextTallId++, kind = index === 2 ? 3 : 1;
+  const ordered = pin ? buckets : buckets.filter(items => items.length).sort((a, b) => b.length - a.length);
+  for (const bucket of ordered) {
+    const id = bucket.id ?? nextTallId++, kind = index === 2 ? 3 : 1;
     const accepted = bucket.sort((a, b) => a.offset - b.offset).map(fitInstance).filter(Boolean);
     const stats = Object.fromEntries(['w', 'd', 'h', 'floors', 'area', 'rectangularity', 'vertices'].map(key => [key, distribution(bucket, key)]));
     const style = { ...estimateStyle(kind, stats), roofType: 'rooftopPenthouse', ...(index === 2 ? { facadePaletteSrgb: towerPalette } : {}) };
@@ -578,7 +662,7 @@ for (const [index, { name, rows }] of tallGroups.entries()) {
       tallActivated++;
     }
     tallArchetypes.push({
-      id, kind, status: ready ? 'ready' : 'proposed', towerForm: index,
+      id, kind, status: ready ? 'ready' : 'proposed', towerForm: index, center: roundCenter(bucket.center),
       name: `${name} ${Math.round(stats.floors.p50)}층형 (${round(stats.w.p50, 1)}×${round(stats.d.p50, 1)}m)`,
       count: bucket.length, stats, style, activatedAdditional: ready ? accepted.length : 0, safetyAccepted: accepted.length,
       modelSpec: {
@@ -660,7 +744,7 @@ for (const group of groups) for (const row of group.rows) {
   compoundReasons[bucket.model.form === 'L' ? 'lShape' : 'uShape']++;
   bucket.candidates++;
   // Audit the enclosing Float32 MBR. This conservatively reserves the notch too.
-  const reason = safety.assess(instance);
+  const reason = safety.assess(instance, undefined, row.points);
   if (reason) {
     compoundSafety[reason]++;
     compoundRetries.push({ bucket, instance, row, kind: group.kind, reason });
@@ -671,7 +755,7 @@ for (const group of groups) for (const row of group.rows) {
 const recoveredByReason = { road: 0, landmark: 0, building: 0 };
 for (const { bucket, instance, row, kind, reason } of compoundRetries) {
   // Keep every ARCH-9 approval. Rejected models reserve only their occupied footprint.
-  if (safety.assess(instance, bucket.model.rectangles)) continue;
+  if (safety.assess(instance, bucket.model.rectangles, row.points)) continue;
   bucket.accepted.push({ instance, row, kind });
   recoveredByReason[reason]++;
 }
@@ -722,7 +806,7 @@ const instanceData = {
 };
 console.log(`ARCH-6: ${proposals.length} proposals, ${additional} estimated additional / ${total} buildings`);
 const catalog = {
-  version: 1, total, eligible, fills, invalid, selectedK: selected.k,
+  version: 1, total, eligible, fills, invalid, selectedK: selected.k, centers: pin ? 'pinned' : 'fitted',
   features, means: Array.from(means), deviations: Array.from(deviations),
   floorHeightMByKind: floorHeight, dimensionTolerance, rectangularityTolerance: shapeTolerance,
   parametricRule,
@@ -731,8 +815,8 @@ const catalog = {
   instanceData,
   safetyAudit,
   styleBasis: 'designPriorByKindAndMedianFloorsNotMeasured',
-  candidates: candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
-  allocationKinds: groups.map(group => group.kind), coverage, proposalCoverage, activation, tallCoverage, compoundCoverage,
+  candidates: pin ? pin.candidates : candidates.map(({ inertia, silhouette, elbow: distance, ...item }) => ({ ...item, inertia: round(inertia, 6), silhouette: round(silhouette, 6), elbow: round(distance, 6) })),
+  allocationKinds: pin ? pin.allocationKinds : groups.map(group => group.kind), coverage, proposalCoverage, activation, tallCoverage, compoundCoverage,
   archetypes: [...archetypes, ...proposals, ...tallArchetypes, ...compoundArchetypes],
 };
 const rankRows = archetypes.map(({ id, name, kind, count, percentOfAll, stats, parametricCandidates, parametricPercentOfArchetype, parametricPercentOfAll }) =>
@@ -834,7 +918,7 @@ ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직,버전,좌�
 
 - 검사 ${checked}동, 제외 ${excluded}동, 치수 축소 0동, 통과 ${instanceCount}동. 제외 사유는 도로 ${excludedByReason.road}동, 히어로 랜드마크 ${excludedByReason.landmark}동, 이웃 건물 ${excludedByReason.building}동이며, 한 후보에 처음 해당하는 사유만 센다.
 - 기존 충돌 감사의 30m 공간 인덱스와 도로 등급(c ≤ 4),교량 제외 기준, 히어로 랜드마크 투영,제외영역 정의를 공유한다. 도로는 차도 전체 폭과 세그먼트 끝을 덮는 사각 회랑으로 검사하고, 랜드마크는 원 또는 외곽 다각형을 검사한다.
-- 파일에 저장되는 Float32 MBR의 평면을 청크 경계와 무관하게 검사한다. 원본 이웃과 앞서 통과한 대체 MBR을 모두 비교해 일부만 교체하는 경우도 고려한다. 유효 면적 교차는 원본의 기존 교차 여부와 관계없이 제외하며, 경계만 접하는 경우는 허용한다. GLB 돌출물과 지형 높이는 런타임 정합 검증 범위다.
+- 파일에 저장되는 Float32 MBR의 평면을 청크 경계와 무관하게 검사한다. 원본 이웃과 앞서 통과한 대체 MBR을 모두 비교해 일부만 교체하는 경우도 고려한다. 이웃,랜드마크와의 유효 면적 교차는 원본의 기존 교차 여부와 관계없이 제외하고, 도로 포장은 ARCH-COV부터 원본 외곽선 밖으로 새로 덮는 면적이 ${ROAD_INTRUSION_TOLERANCE_M2}㎡를 넘을 때만 제외한다. 경계만 접하는 경우는 허용한다. GLB 돌출물과 지형 높이는 런타임 정합 검증 범위다.
 
 ${atlasSection ? atlasSection + '\n\n' : ''}${engineSection ? engineSection + '\n\n' : ''}## ARCH-6 잔여 건물 아키타입 제안 (ID 21–30)
 
@@ -907,6 +991,14 @@ ${compoundArchetypes.map(a => `| ${a.id} | ${a.name} | ${a.count} | ${a.safetyAc
 MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3개 사각형으로 재검사했다. 모든 사각형이 기존 도로 폭,랜드마크 여유,원본 이웃,앞서 승인한 인스턴스와 겹치지 않을 때만 저장한다. 각 사각형에 같은 Float32 변환을 적용하고 전체가 통과한 뒤 한꺼번에 색인한다.
 
 추가 통과 ${recovered}동(+${compoundCoverage.additionalPercentagePointsFromRecovery.toFixed(2)}%p). 최초 탈락 원인별 회복은 도로 ${recoveredByReason.road}동,랜드마크 ${recoveredByReason.landmark}동,이웃 ${recoveredByReason.building}동이다. 복합형 합계 ${compoundActivated}동, 전체 아카이브 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%).
+
+## ARCH-COV 커버리지 확대 (60.54% → ${activation.combinedPercent.toFixed(2)}%)
+
+\`node scripts/arch-coverage-report.mjs\`로 인스턴스가 없는 건물을 용도,높이(<6,6–12,12–21,21m+),평면(직사각,오목,기타),도로 접촉으로 묶었다. ARCH-COV 착수 시 미커버 259675동 중 174315동(67%)은 원본 외곽 MBR이 도로 포장 폭(추정 폭의 사각 회랑)과 겹쳤고, 상위 군은 저층 주거 6–12m 직사각,도로 접촉 48603동, 같은 높이 오목,도로 접촉 41869동, 오목,도로 비접촉 22451동이었다. 직사각 군은 이미 ID 1~20 모델이 맞는 형상이라 모델이 없어서가 아니라 안전 검사에서 빠진 것이다.
+
+- 도로 규칙: 원본 건물이 이미 서 있는 포장 위는 인스턴스가 덮어도 새 침범이 아니다. 인스턴스 사각형이 덮는 포장 면적에서 원본 외곽선 안쪽 부분을 뺀 값이 ${ROAD_INTRUSION_TOLERANCE_M2}㎡ 이하이면 통과한다(\`scripts/lib/arch-instance-safety.mjs\`). 이웃 건물,랜드마크 규칙은 그대로다.
+- ID 고정: 군집 수 선택이 청크 변경에 20↔21개로 흔들려 전체 재생성 때 ID 1~20(손으로 만든 GLB,변형,팔레트)이 재배열됐다. 기존 카탈로그의 표준화와 각 ID 중심(\`center\`, 첫 고정은 직전 arch-map,arch-inst 배정의 평균, 인스턴스가 없던 34는 통계 중앙값)을 고정해 ID 1~38의 의미를 유지한다(\`centers: ${catalog.centers}\`). \`--refit\`은 처음부터 다시 군집화한다.
+- 결과: 1차 대체 통과 ${instanceCount}동, 잔여 유형 ${activated}동, 고층 ${tallActivated}동, 복합형 ${compoundActivated}동 → 합계 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%). 새 모델 없이 목표(66%)를 넘었다. 남은 상위 군은 저층 주거 6–12m 오목(도로 접촉,비접촉, ㄱ,ㄷ자 외 평면 또는 경사,보호)이다.
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });
