@@ -186,7 +186,7 @@
 
 - [x] (2026-12-09 23:43 +09:00 herdr-lead Codex, fix/qa-7) **[QA-7]** 지붕 착지와 부팅 데이터 회귀 검증 갱신.
 - [x] (2026-12-10 01:43 +09:00 herdr-lead Codex, fix/qa-9) **[QA-9]** 소품 카탈로그 회귀 검증과 놀이시설 manifest 재생성(827곳, 574청크). `regress-playgrounds`, `perf:quick`, 순차 테스트 37개 통과.
-- [~] (2026-12-10 02:37 +09:00 herdr-lead Codex, perf/npc) **[NPC-PERF]** NPC 1,000명과 차량 300대 업데이트 CPU 벤치 및 고정 시드 동작 검증.
+- [x] (2026-12-10 herdr-lead Codex, perf/npc) **[NPC-PERF]** Node 고정 시드 벤치 기준 `0b890c5fb` 대비 NPC 1,000명(50명씩 20개 매니저) 13.80→4.43 ms/프레임(3.11배), 차량 300대 1.825→0.783 ms/프레임(2.33배). 보도 삼각형 선별, 인사 후보 선별, 차량 도로 구간 인덱싱, 경로 임시 배열 재사용. 인사 1,000명 스트레스 포함 SHA-256 3건 일치. `node scripts/bench-npc-traffic.mjs --ref=0b890c5fb > baseline.json` 후 `node scripts/bench-npc-traffic.mjs --compare=baseline.json`으로 재현.
 
 - [~] (2026-12-09 herdr-lead t20, fix/arch-qa4) **[ARCH-QA4]** 상업,업무,1층 상가,간판 건물의 아키타입 대체 제외.
 
