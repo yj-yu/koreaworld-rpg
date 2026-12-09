@@ -35,7 +35,7 @@ const PALETTE = [
   [.47, .23, .17], [.22, .23, .24], [.43, .36, .31],
 ];
 // 회전교차로 단면 및 교량 높이(등급별, 도로 종류별).
-const PROFILE = [[[0, 0], [.05, .23], [.55, .25]], [6.5, 12.5, 18.5, .45], [7.8, 6.8, 6.8]];
+const PROFILE = [[[0, 0], [.05, .23], [.55, .25]], [6.5, 13, 19.5, .45], [7.8, 6.8, 6.8]];
 
 // 워커 init 순서와 1:1 — src/chunk-worker.js의 `[...] = msg.tables` 목록과 같은 순서 유지
 export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, CURB, CONC, BARR, TURF, COPING_GLASS, PILOTI_COL, GABLE_COL, TANK_COL, AC_COL, PALETTE, PROFILE];
