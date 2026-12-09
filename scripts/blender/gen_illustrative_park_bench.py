@@ -49,6 +49,25 @@ def add_rail(mesh, colors, start, end, width):
     add_part(mesh, colors, rail, COATED_STEEL)
 
 
+def add_rear_gusset(mesh, colors, leg_x):
+    """Bridge the stretcher and rear leg with an inset steel plate."""
+    plate = bmesh.new()
+    inward = -math.copysign(1, leg_x)
+    # Both square edges overlap their tubes. Clip the exposed tip.
+    profile = ((0.012, 0.276), (0.012, 0.376), (0.132, 0.376), (0.132, 0.365))
+    front, rear = [
+        [plate.verts.new((leg_x + inward * offset, y, z)) for offset, z in profile]
+        for y in (0.200, 0.210)
+    ]
+    plate.faces.new(front)
+    plate.faces.new(list(reversed(rear)))
+    for index in range(len(profile)):
+        following = (index + 1) % len(profile)
+        plate.faces.new((front[index], rear[index], rear[following], front[following]))
+    bmesh.ops.recalc_face_normals(plate, faces=list(plate.faces))
+    add_part(mesh, colors, plate, COATED_STEEL)
+
+
 def add_slat(mesh, colors, dims, position, color, rotation=None, *,
              chamfer=0.004, segments=1, grain_axis=0):
     slat = make_box(*dims, position, rotation)
@@ -187,6 +206,8 @@ def main():
 
     # Tie the side frames together and carry the center of the four seat boards.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
+    for x in (-0.67, 0.67):
+        add_rear_gusset(mesh, colors, x)
     add_rail(mesh, colors, (-0.67, -0.135, 0.389), (0.67, -0.135, 0.389), 0.032)
     add_rail(mesh, colors, (0, -0.214, 0.412), (0, 0.213, 0.412), 0.038)
 
