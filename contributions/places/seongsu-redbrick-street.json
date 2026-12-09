@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "seongsu-redbrick-street",
+  "name": "성수동 붉은벽돌 아틀리에 거리",
+  "region": "서울 성동구 성수동1가",
+  "category": "local",
+  "lat": 37.54682,
+  "lon": 127.04392,
+  "sign": "성수 로스터리",
+  "signCat": 0,
+  "building": {
+    "r": 20,
+    "wall": "#9e4737",
+    "roof": "#665852",
+    "accent": "#342622",
+    "style": "brick",
+    "detail": ["crown", "band"]
+  },
+  "description": "서울숲 옆 1970~80년대 붉은벽돌 공장·창고를 재생한 성수 카페·공방 거리",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

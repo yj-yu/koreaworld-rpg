@@ -304,6 +304,11 @@ const ensureAll = () => Promise.all([ensureZones(), ensureFleet(), ensureAvatar(
 let npcPromise = null;
 const ensureNpc = () => (npcReal ? Promise.resolve(npcReal) : (npcPromise ||= getLazy().then(async ({ createNpcManager }) => { npcReal = createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast); await npcReal.readyPromise; return npcReal; })));
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { npcReal?.dispose(); npcReal = npcPromise = null; };
+let commReal = null;
+const ensureCommunity = once(() => getLazy().then(({ createCommunityManager }) => (
+  commReal = createCommunityManager({ manifest, st, streamer, map, teleport: safeTeleport, onToast: toast })
+)));
+const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
 const ensureSearch = once(() => getLazy().then(({ createSearchManager }) => (
   searchReal = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges: HAN_BRIDGES, map, streamer })
 )));
@@ -316,6 +321,7 @@ for (const [id, fn] of [
   ['race-btn', () => ensureRacing().then(r => r.toggleModal())],
   ['quest-btn', () => ensureQuests().then(q => q.toggle())],
   ['npc-btn', () => openNpc()],
+  ['oss-btn', () => openCommunity()],
 ]) { const b = $(id); if (b) b.onclick = () => { fn(); b.blur(); }; }
 
 const isCoarseLow = touchParams.get('touch') === '1' || touchParams.get('lowspec') === '1' || (touchParams.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -331,6 +337,7 @@ const triggerActionG = () => {
 };
 
 const closeModals = (all) => {
+  if (commReal?.open) commReal.close();
   if (searchReal?.open) searchReal.close();
   if (subway.modalOpen) subway.toggleModal(false);
   if (map.bigOpen) map.toggleBig(st);
@@ -350,6 +357,7 @@ const keyActions = {
   KeyY: () => ensureRacing().then(r => r.toggleModal()),
   KeyU: () => subway.toggleModal(),
   KeyJ: () => quests.toggle(),
+  KeyO: () => (commReal?.open ? commReal.close() : openCommunity()),
   KeyN: () => !st.car.raceMode && weather.cycleWeather(),
   KeyL: () => fleet.toggleSiren(),
   KeyP: () => {
@@ -370,7 +378,7 @@ const keyActions = {
 
 addEventListener('keydown', e => {
   if (e.repeat) return;
-  if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+  if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
     if (e.code === 'Escape') { document.activeElement.blur(); closeModals(0); }
     return;
   }
@@ -496,6 +504,7 @@ async function teleport(x, z) {
   snapY();
   person.position.copy(st.pos);
   updateCamera(1 / 60);
+  updateHud(1);
   await ensureZones();
   if (zones?.ensureAt && zones?.activeAt?.(x, z)) {
     await zones.ensureAt(x, z);
@@ -511,8 +520,9 @@ async function teleport(x, z) {
 }
 async function safeTeleport(x, z, label, lat, lon) {
   tmp.set(x, 0, z); clampWorld(tmp);
-  if (!inSeoulCore(tmp.x, tmp.z)) await streamer.ensureInitial(tmp.x, tmp.z);
-  await teleport(tmp.x, tmp.z);
+  const tx = tmp.x, tz = tmp.z;
+  if (!inSeoulCore(tx, tz)) await streamer.ensureInitial(tx, tz);
+  await teleport(tx, tz);
   if (st.mode !== 'fly') {
     const g = surfaceAt(st.pos.x, st.pos.z), roof = coll.roofAt(st.pos.x, st.pos.z, Infinity);
     if (roof > g + 0.5) {
@@ -541,13 +551,7 @@ map.onPick = (x, z) => { safeTeleport(x, z); };
   }
   const hdr = document.createElement('div'); hdr.className = 'h'; hdr.textContent = '수도권 · 전국 스트리밍';
   J.appendChild(hdr);
-  for (const [label, lat, lon] of [
-    ['과천 청사', 37.4264, 126.9898], ['판교역', 37.3948, 127.1112],
-    ['일산 호수', 37.6572, 126.7664], ['수원 화성', 37.2825, 127.0137],
-    ['인천 송도', 37.3925, 126.6388], ['강릉 경포', 37.7954, 128.9086],
-    ['대전 한빛탑', 36.3768, 127.3863], ['전주 한옥', 35.8151, 127.1530],
-    ['부산 해운대', 35.1587, 129.1604], ['제주 성산', 33.4581, 126.9425],
-  ]) {
+  for (const [label, lat, lon] of worldStatic.koreaJumpSpots || []) {
     const x = (lon - manifest.origin.lon) * manifest.origin.kx, z = -(lat - manifest.origin.lat) * manifest.origin.kz;
     const b = document.createElement('button'); b.textContent = label;
     b.onclick = () => { safeTeleport(x, z, label, lat, lon); b.blur(); };
@@ -1087,9 +1091,10 @@ window.__game = {
   get racing() { return racingReal; },
   get npc() { return npcReal; },
   get search() { return searchReal; },
+  get community() { return commReal; },
   get zones() { return zonesReal || zonesProxy; },
   streamer, env, hanRiver, map,
-  ensureZones, ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureNpc, openNpc, disposeNpc, ensureSearch, openSearch, searchTeleport, ensureAll,
+  ensureZones, ensureFleet, ensureAvatar, ensureTraffic, ensureRooftops, ensureSubway, ensureWeather, ensureQuests, ensureMobile, ensureLandmarks, ensureRacing, ensureNpc, openNpc, disposeNpc, ensureSearch, openSearch, searchTeleport, ensureCommunity, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)),
   stopRace: silent => racingReal?.stopRace(silent) || false,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,

@@ -14,6 +14,7 @@ import '../scripts/lib/han-river.mjs'; // [JS-DIET-2] 한강 교량 프로파일
 
 const footprint = p => {
   const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), nx = Math.sin(p.yaw), nz = Math.cos(p.yaw), out = [];
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
   const add = (u, v) => out.push([p.x + ux * u + nx * v, p.z + uz * u + nz * v]);
   for (let i = 0; i <= 32; i++) {
     const u = (SHELTER_LEN / 2 + 0.15) * (i / 16 - 1);

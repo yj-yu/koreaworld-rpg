@@ -3,6 +3,7 @@ import { encodeChunk, FACADE_GABLE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
 
 let result;
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 globalThis.self = { postMessage: message => { result = message; } };
 await import('../src/chunk-worker.js');
 self.onmessage({ data: { type: 'init', tables: WORKER_TABLES } });

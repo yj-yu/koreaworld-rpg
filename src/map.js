@@ -87,7 +87,16 @@ export function makeMap(manifest, streamer = null) {
   for (const l of lmPins) if (inB(l.x, l.z)) addPool({ label: `★ ${l.name}`, key: `${l.name} ${l.gu}`, n: l.name, s: l.gu, c: 'l', x: l.x, z: l.z });
   for (const d of SEOUL_DISTRICTS || []) { const [x, z] = toXZ(d.lat, d.lon); if (inB(x, z)) addPool({ label: `🏛 ${d.name}`, key: d.name, n: d.name, s: d.en || '서울', c: 'a', x, z }); }
 
+  function syncCommunity() {
+    for (const p of streamer?.getCommunity?.()?.places || []) {
+      const [x, z] = toXZ(p.lat, p.lon), s = `${p.reg} · 🤝@${p.by}`;
+      if (!poolSeen.has(p.n)) addLbl({ x, z, text: '🤝 ' + p.n, kind: 'landmark', pri: 1 });
+      addPool({ label: `🤝 ${p.n}`, key: `${p.n} ${p.reg} ${p.by}`, n: p.n, s, c: p.cat || 'l', x, z });
+    }
+  }
+
   function extendKorea(kr) {
+    syncCommunity();
     if (!kr || krAttached) return false;
     if (kr.kov) kovLc = mkCovCanvas(kr.kov, KOREA_WORLD_BOUNDS);
     if (kr.atlas) {
@@ -125,37 +134,28 @@ export function makeMap(manifest, streamer = null) {
     g.imageSmoothingEnabled = true;
     g.fillStyle = sc === 'seoul' ? '#d9d4ca' : '#78add0';
     g.fillRect(0, 0, W, H);
-    if (kovLc && sc !== 'seoul') {
-      g.drawImage(kovLc.c, 0, 0, kovLc.cw, kovLc.ch, X(kovLc.x0), Z(kovLc.z0), kovLc.cw * kovLc.step * S, kovLc.ch * kovLc.step * S);
-    }
-    g.drawImage(seoulLc.c, 0, 0, seoulLc.cw, seoulLc.ch, X(seoulLc.x0), Z(seoulLc.z0), seoulLc.cw * seoulLc.step * S, seoulLc.ch * seoulLc.step * S);
+    const drawCov = lc => g.drawImage(lc.c, 0, 0, lc.cw, lc.ch, X(lc.x0), Z(lc.z0), lc.cw * lc.step * S, lc.ch * lc.step * S);
+    const strokeRuns = (list, c1, w1, c2, w2) => {
+      g.beginPath();
+      for (const r of list) if (r.length >= 6) { g.moveTo(X(r[2]), Z(r[3])); for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1])); }
+      g.strokeStyle = c1; g.lineWidth = w1; g.stroke();
+      g.strokeStyle = c2; g.lineWidth = w2; g.stroke();
+    };
+    if (kovLc && sc !== 'seoul') drawCov(kovLc);
+    drawCov(seoulLc);
 
     g.lineCap = 'butt'; g.lineJoin = 'bevel';
     if (sc !== 'seoul' && krRoads.length) {
-      for (const c of [2, 1, 0]) {
-        if (sc === 'korea' && c > 1) continue;
+      for (const c of [2, 1, 0]) if (sc !== 'korea' || c <= 1) {
         const lw = c === 0 ? (sc === 'korea' ? 1.8 : 2.6) : c === 1 ? (sc === 'korea' ? 1.15 : 1.8) : 1.2;
-        g.beginPath();
-        for (const r of krRoads) {
-          if (r[0] !== c || r.length < 6) continue;
-          g.moveTo(X(r[2]), Z(r[3]));
-          for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1]));
-        }
-        g.strokeStyle = c === 0 ? '#b45309' : '#94a3b8'; g.lineWidth = lw + 0.9; g.stroke();
-        g.strokeStyle = c === 0 ? '#fbbf24' : '#f8fafc'; g.lineWidth = lw; g.stroke();
+        strokeRuns(krRoads.filter(r => r[0] === c), c === 0 ? '#b45309' : '#94a3b8', lw + .9, c === 0 ? '#fbbf24' : '#f8fafc', lw);
       }
     }
     if (sc !== 'korea') {
-      const classes = sc === 'seoul' ? [8, 4, 3, 2, 1, 0] : [2, 1, 0];
-      for (const c of classes) {
+      for (const c of (sc === 'seoul' ? [8, 4, 3, 2, 1, 0] : [2, 1, 0])) {
         const bk = new Map();
         for (const r of roads) if (r[0] === c && r.length >= 6) pushG(bk, Mx(.65, +(Mr(Mx(.65, r[1] * S) * 2) / 2).toFixed(1)), r);
-        for (const [lw, list] of bk) {
-          g.beginPath();
-          for (const r of list) { g.moveTo(X(r[2]), Z(r[3])); for (let i = 4; i + 1 < r.length; i += 2) g.lineTo(X(r[i]), Z(r[i + 1])); }
-          g.strokeStyle = c <= 1 ? '#c99a2e' : '#b8b0a2'; g.lineWidth = lw + 1.0; g.stroke();
-          g.strokeStyle = ROAD[c]; g.lineWidth = lw; g.stroke();
-        }
+        for (const [lw, list] of bk) strokeRuns(list, c <= 1 ? '#c99a2e' : '#b8b0a2', lw + 1, ROAD[c], lw);
       }
     }
     if (manifest.boundary?.length >= 4) {
@@ -334,10 +334,12 @@ export function makeMap(manifest, streamer = null) {
 
       mg.fillStyle = '#c81e3c'; mg.font = 'bold 24px Pretendard,sans-serif'; mg.fillText('N', halfR, 20);
     },
+    syncCommunity,
     toggleBig(st = curSt) {
       if (st) curSt = st;
       api.bigOpen = !api.bigOpen; wrap.style.display = api.bigOpen ? 'flex' : 'none';
       if (api.bigOpen) {
+        syncCommunity();
         if (document.pointerLockElement) document.exitPointerLock();
         if (curSt && !inB(curSt.pos.x, curSt.pos.z) && scope === 'seoul') {
           setScope(inBox(METRO_B, curSt.pos.x, curSt.pos.z) ? 'metro' : 'korea', curSt);

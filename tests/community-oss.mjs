@@ -1,0 +1,137 @@
+// Verification tests for Open-Source Governance Skeleton, 1-File Contribution Pipeline, Safety Lints & Map URL Scaffolding
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  validateContribution,
+  loadAllContributions,
+  compileCommunityRegistry,
+  scaffoldContribution,
+} from '../scripts/contrib.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+// 1. Open-Source Governance & GitHub Issue/PR Template Integrity
+{
+  for (const reqFile of [
+    'LICENSE',
+    'CONTRIBUTING.md',
+    'CODE_OF_CONDUCT.md',
+    'SECURITY.md',
+    'docs/OPEN-SOURCE-ROADMAP.md',
+    'contributions/README.md',
+    '.github/PULL_REQUEST_TEMPLATE.md',
+    '.github/ISSUE_TEMPLATE/config.yml',
+    '.github/ISSUE_TEMPLATE/world_contribution.yml',
+    '.github/ISSUE_TEMPLATE/zone_landmark.yml',
+    '.github/ISSUE_TEMPLATE/bug_report.yml',
+    '.github/ISSUE_TEMPLATE/feature_request.yml',
+  ]) {
+    assert.ok(fs.existsSync(path.join(ROOT, reqFile)), `Missing open-source governance file: ${reqFile}`);
+  }
+  assert.match(rd('LICENSE'), /MIT License/);
+  assert.match(rd('LICENSE'), /ODbL-1\.0/);
+  const pkg = JSON.parse(rd('package.json'));
+  assert.equal(pkg.license, 'MIT');
+  assert.ok(pkg.scripts['contrib:new'] && pkg.scripts['contrib:build'] && pkg.scripts['contrib:check']);
+
+  // Verify GitHub Issue Form IDs match in-game 1-click issue submission query params (region, coords, payload)
+  const form = rd('.github/ISSUE_TEMPLATE/world_contribution.yml');
+  for (const fieldId of ['id: region', 'id: coords', 'id: payload']) {
+    assert.ok(form.includes(fieldId), `world_contribution.yml must define ${fieldId} for in-game pre-fill`);
+  }
+  console.log('[PASS] 1. Open-source governance files, MIT+ODbL split license, & GitHub Issue/PR templates verified');
+}
+
+// 2. Drop-in Contributions Directory Sync & Compilation
+{
+  const { items, errors } = loadAllContributions();
+  assert.deepEqual(errors, [], `Unexpected contribution validation errors: ${errors.join('; ')}`);
+  assert.ok(items.length >= 9, `Expected >= 9 starter community contributions, got ${items.length}`);
+
+  const zIdx = JSON.parse(rd('public/zones/index.json'));
+  const baseZones = (zIdx.zones || []).filter(z => !z.contributor);
+  const { registry } = compileCommunityRegistry(items, baseZones.length);
+  const onDisk = JSON.parse(rd('public/data/community.json'));
+  assert.deepEqual(onDisk, registry, 'public/data/community.json must stay in exact sync with contributions/**');
+  assert.ok(onDisk.places.some(p => p.id === 'daejeon-sungsimdang' && p.sign === '성심당 본점'));
+  assert.ok(onDisk.buildings.some(b => b.id === 'incheon-songdo-posco' && b.style === 'glass'));
+  console.log(`[PASS] 2. ${items.length} drop-in community contributions compiled & synced with public/data/community.json`);
+}
+
+// 3. Validator Guardrails (Privacy, Overseas Bounds, Color/Style, GLB Budget, License)
+{
+  const validBase = {
+    type: 'place',
+    id: 'test-valid-spot',
+    name: '테스트 동네 명소',
+    region: '서울 마포구 합정동',
+    category: 'local',
+    lat: 37.5496,
+    lon: 126.9138,
+    sign: '합정 북카페',
+    building: { r: 18, wall: '#b85d43', style: 'brick', detail: ['crown', 'band'] },
+    contributor: 'oss-tester',
+    license: 'CC0-1.0',
+  };
+  assert.deepEqual(validateContribution(validBase), []);
+
+  // Reject overseas coordinates (Tokyo)
+  assert.ok(validateContribution({ ...validBase, lat: 35.6762, lon: 139.6503 }).some(e => /Republic of Korea/.test(e)));
+  // Reject phone number in 3D sign (privacy guardrail)
+  assert.ok(validateContribution({ ...validBase, sign: '문의 010-1234-5678' }).some(e => /privacy|2\.\.16/.test(e)));
+  assert.ok(validateContribution({ ...validBase, sign: '02-345-6789' }).some(e => /privacy/.test(e)));
+  // Reject URL in description
+  assert.ok(validateContribution({ ...validBase, description: '광고 https://spam.example.com' }).some(e => /phone\/email\/URLs/.test(e)));
+  // Reject invalid hex color or cladding style
+  assert.ok(validateContribution({ ...validBase, building: { wall: 'yellow', style: 'neon' } }).length >= 2);
+  // Reject proprietary / unknown license
+  assert.ok(validateContribution({ ...validBase, license: 'PROPRIETARY' }).some(e => /license/.test(e)));
+  // Reject missing GLB in custom zone
+  assert.ok(validateContribution({
+    type: 'zone',
+    id: 'missing-glb-zone',
+    name: '누락 모델 테스트',
+    region: '대전 유성구',
+    origin: [127.3604, 36.3721],
+    files: ['nonexistent.glb'],
+    contributor: 'oss-tester',
+    license: 'CC0-1.0',
+  }).some(e => /GLB missing/.test(e)));
+  console.log('[PASS] 3. Validator guardrails block overseas coords, phone/URL leaks, bad colors, & missing GLBs');
+}
+
+// 4. CLI Scaffolder from KakaoMap / Naver Map URLs & Auto-Region Detection
+{
+  const kakaoDoc = scaffoldContribution({
+    type: 'place',
+    id: 'daegu-kimkwangseok',
+    name: '대구 김광석길',
+    url: 'https://map.kakao.com/link/map/김광석길,35.8601,128.6062',
+    wall: '#C46243',
+    style: 'brick',
+    sign: '김광석길',
+    contributor: '@daegu-maker',
+  });
+  assert.equal(kakaoDoc.lat, 35.8601);
+  assert.equal(kakaoDoc.lon, 128.6062);
+  assert.match(kakaoDoc.region, /대구/);
+  assert.equal(kakaoDoc.contributor, 'daegu-maker');
+  assert.equal(kakaoDoc.building.wall, '#c46243');
+
+  const seoulDoc = scaffoldContribution({
+    type: 'building',
+    id: 'gwanak-sample-tower',
+    name: '관악 샘플 빌딩',
+    url: 'https://map.naver.com/p/?c=14132242.10,4506360.50,16,0,0,0,dh',
+    wall: '#e6b83a',
+    style: 'panel',
+    contributor: 'seoul-maker',
+  });
+  assert.equal(seoulDoc.region, '서울 관악구');
+  console.log('[PASS] 4. Map URL scaffolder parses KakaoMap & Naver EPSG:3857 URLs and auto-detects Seoul/regional districts');
+}
+
+console.log('=== ALL OPEN-SOURCE COMMUNITY PIPELINE TESTS PASSED ===');

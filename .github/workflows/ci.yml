@@ -15,32 +15,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Verify chunk codec & manifest integrity
-        run: node -e "import('./src/chunk-format.js').then(m => { const b = m.encodeChunk(0,0,[{h:12,k:1,flags:0,pts:[0,0,10,0,10,10,0,10]}],[]); const d = m.decodeChunk(b); if (d.buildings.length !== 1) process.exit(1); console.log('Codec OK'); })"
+      - name: Validate open-source community contributions & sync
+        run: node scripts/contrib.mjs check --sync
+      - name: Run open-source governance, data contracts & NPC simulation tests
+        run: |
+          node tests/community-oss.mjs
+          node tests/data-contracts.mjs
+          node tests/search-teleport.mjs
+          node tests/npc-sim.mjs
       - name: Audit zero conflicts across 25-gu chunks
         run: node scripts/audit-conflicts.mjs
-      - name: Build production bundle
-        run: npm run build
-      - name: Enforce bundle & initial boot gzip budget
-        run: |
-          node -e "
-          import('node:fs').then(async fs => {
-            const zlib = await import('node:zlib');
-            const m = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
-            const initBytes = m.stats?.initialBootBytes || m.stats?.initial3x3Bytes || 0;
-            if (initBytes >= 8e6) throw new Error('Initial boot transfer exceeds 8MB: ' + initBytes);
-            if (fs.existsSync('dist/data/world.json')) throw new Error('Dead dist/data/world.json shipped');
-            const files = fs.readdirSync('dist/assets').filter(f => f.endsWith('.js'));
-            const gz = Object.fromEntries(files.map(f => [f, zlib.gzipSync(fs.readFileSync('dist/assets/' + f)).length]));
-            const entry = files.find(f => /^index-.*\.js$/.test(f));
-            const worker = files.find(f => /^chunk-worker-.*\.js$/.test(f));
-            const boot = files.filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker)-/.test(f)).reduce((s, f) => s + gz[f], 0);
-            console.log({ entryKB: +(gz[entry]/1024).toFixed(1), workerKB: +(gz[worker]/1024).toFixed(1), bootKB: +(boot/1024).toFixed(1), initMB: +(initBytes/1e6).toFixed(2) });
-            if (gz[entry] >= 60 * 1024) throw new Error('Entry JS >= 60KB gzip');
-            if (gz[worker] >= 15 * 1024) throw new Error('chunk-worker JS >= 15KB gzip');
-            if (boot >= 300 * 1024) throw new Error('Boot JS >= 300KB gzip');
-          });
-          "
+      - name: Build production bundle & verify gzip budgets
+        run: npm run perf:quick
       - name: Setup Playwright for browser performance gate
         run: |
           python3 -m venv /tmp/pw-venv

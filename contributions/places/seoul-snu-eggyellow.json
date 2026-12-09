@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "seoul-snu-eggyellow",
+  "name": "서울대입구역 에그옐로우",
+  "region": "서울 관악구 봉천동",
+  "category": "landmark",
+  "lat": 37.48094,
+  "lon": 126.95214,
+  "sign": "에그옐로우",
+  "signCat": 1,
+  "building": {
+    "r": 18,
+    "wall": "#f2c22e",
+    "roof": "#8c9096",
+    "accent": "#2d3540",
+    "style": "panel",
+    "detail": ["crown", "band", "fins", "sign"]
+  },
+  "description": "서울대입구역 사거리를 상징하는 선명한 노란색 외장 패널 복합상가",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

@@ -11,3 +11,4 @@ export { createRacingManager, loadRacingMeta } from './racing/index.js';
 export { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
 export { createSearchManager } from './search/index.js';
 export { createMountainDecks } from './props/mountain-decks.js';
+export { createCommunityManager } from './community.js';

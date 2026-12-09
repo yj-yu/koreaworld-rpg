@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "gangneung-anmok-coffee",
+  "name": "강릉 안목해변 커피거리",
+  "region": "강원 강릉시 견소동",
+  "category": "local",
+  "lat": 37.77264,
+  "lon": 128.94726,
+  "sign": "안목 커피거리",
+  "signCat": 0,
+  "building": {
+    "r": 20,
+    "wall": "#dfd7ca",
+    "roof": "#7b848f",
+    "accent": "#32526e",
+    "style": "stone",
+    "detail": ["crown", "band", "sign"]
+  },
+  "description": "동해 수평선을 마주 본 해안도로를 따라 로스터리 카페들이 늘어선 강릉 명소",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

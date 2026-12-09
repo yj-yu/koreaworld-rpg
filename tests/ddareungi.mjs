@@ -9,6 +9,7 @@ import { placeSidewalkProps, GRATE_HALF } from '../src/props/sidewalk-props-plac
 import { placeDdareungi, HANGANG_GATES, BIKE_LEN, REAR_WHEEL, FRONT_WHEEL } from '../src/props/ddareungi-placement.js';
 import { createDdareungi } from '../src/props/ddareungi.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 // 자전거 지면 발자국(바퀴 접지선 + 핸들 폭) / 거치대·표지 점
 const footprint = (kind, p) => {

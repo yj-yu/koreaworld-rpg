@@ -1,0 +1,22 @@
+name: "🐛 버그 · 지형/도로/건물/시민 오류 제보"
+description: "지형 단차, 도로 충돌 누락, 건물 겹침, NPC 스폰 오류, 렌더링/성능 문제를 제보합니다."
+title: "[버그] "
+labels: ["bug"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: "발생 위치 (행정구역 / 좌표 / 네이버·카카오 지도 링크)"
+      placeholder: "예: 경기 성남시 판교역 (37.3948, 127.1112)"
+  - type: textarea
+    id: symptom
+    attributes:
+      label: "증상 및 재현 방법"
+      placeholder: "어떻게 이동했을 때 어떤 현상이 나타났는지 적어 주세요. 스크린샷이 있으면 첨부해 주세요!"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: "브라우저 / 기기 환경"
+      placeholder: "예: Chrome 131 / macOS M2 / 모바일 Safari"
