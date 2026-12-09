@@ -2,58 +2,19 @@
 import * as THREE from '../three-ns.js';
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
+const LM = await fetch('data/landmarks-meta.json').then(r => {
+  if (!r.ok) throw new Error('landmarks-meta.json HTTP ' + r.status);
+  return r.json();
+});
+
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
 // 10m DEM 타일 사전 샘플링 기준 지반 고도 (m) — 근접 진입 시 실시간 heightAt()로 자동 정밀 동기화
 // [JS-DIET-3] 표(랜드마크별 HDEM 샘플값·근거)는 public/data/world-static.json `landmarkDemY` — districts.js LANDMARK_DEM_Y live binding
 
-// 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 명시)
+// 좌표·이름·높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 landmarks-meta.json에 명시)
 const hero = id => SEOUL_HERO_LANDMARKS.find(l => l.id === id);
-export const SEOUL_TOP15_META = [
-  { ...hero('lotte-tower'), r: 95, far: true },
-  { ...hero('namsan-tower'), r: 55, far: true },
-  { ...hero('63-building'), r: 50, far: true },
-  { ...hero('ifc-parc1'), r: 125, far: true },
-  { ...hero('parc1'), r: 95, far: true },
-  { ...hero('gwanghwamun'), r: 70, far: false },
-  { ...hero('ddp'), r: 75, far: false },
-  { id: 'seoul-station', name: '서울역(문화역284+KTX)', gu: '용산구', lat: 37.5553, lon: 126.9708, h: 30, r: 80, far: false },
-  { ...hero('assembly'), r: 70, far: false },
-  { ...hero('city-hall'), r: 60, far: false },
-  { id: 'sac', name: '예술의전당 오페라하우스', gu: '서초구', lat: 37.4791, lon: 127.0118, h: 46, r: 55, far: false },
-  { ...hero('coex'), r: 135, far: true },
-  { id: 'jamsil-stadium', name: '잠실올림픽주경기장', gu: '송파구', lat: 37.5159, lon: 127.0728, h: 44, r: 135, far: true },
-  { ...hero('sebit'), r: 85, far: false, water: true },
-  { ...hero('worldcup'), r: 135, far: true },
-  { ...hero('cheongwadae'), r: 65, far: false },
-  // A01 Tier 2 한양도성 문루 — 22m급 저층 문화재라 Near 반경을 1.2km로 축소해 도심 Draw Call 중첩 억제
-  { ...hero('sungnyemun'), r: 32, far: false, near: 1200, approxDims: true },
-  { ...hero('heunginjimun'), r: 30, far: false, near: 1200, approxDims: true },
-  // A02 독립문 — 14.3m 석조 개선문, Near 1.0km (stone/accent/dark/glow 4 calls)
-  { ...hero('dokripmun'), r: 20, far: false, near: 1000, approxDims: true },
-  // A03 고척스카이돔 — OSM #258637347 외곽(height 62) + #842076947 지붕(maxheight 67.5), Near 1.8km (stone/glass/accent/metal/glow 5 calls) + Far 1 call
-  { ...hero('gocheok-dome'), r: 118, far: true, near: 1800, approxDims: true },
-  // A04 올림픽공원 세계평화의문 — 청크 외곽 62×37.5m 중심, 구조물 높이 24.111m, Near 1.2km (stone/heritage/accent/glow/dark 5 calls)
-  { ...hero('peace-gate'), r: 36, far: false, near: 1200, approxDims: true },
-  // A10 공원 진입 상징 조형 — 서울어린이대공원 정문 아치 · 서울숲 거울연못+보행교 2경간 (각 stone/glass/metal/accent/glow/dark 6 calls, 신규 재질 0), Near 1.0km
-  { ...hero('cgp-gate'), r: 20, far: false, near: 1000, approxDims: true },
-  { ...hero('seoul-forest'), r: 125, far: false, near: 1000, approxDims: true },
-  // A05 서울식물원 온실 — 청크 원형 외곽(반경 45.6m) 중심, 지름 100m · 최고 25m 오목 접시 지붕, Near 1.2km (stone/glass/metal/accent/glow 5 calls)
-  { ...hero('botanic-greenhouse'), r: 50, far: false, near: 1200, approxDims: true },
-  // A06 북서울꿈의숲 전망대 — OSM viewpoint #3643648924, 총고 49.7m(서울시 미디어허브), Near 1.4km (stone/glass/metal/accent/glow 5 calls) + Far 1 call
-  { ...hero('dream-forest-tower'), r: 46, far: true, near: 1400, approxDims: true },
-  // A09 덕수궁 — 대한문(stone/heritage/accent/glow 4 calls) · 석조전+서관+분수 정원(stone/glass/metal/glow/dark 5 calls), Near 1.0/1.1km
-  { ...hero('daehanmun'), r: 12, far: false, near: 1000, approxDims: true },
-  { id: 'seokjojeon', name: '덕수궁 석조전 · 분수 정원', gu: '중구', lat: 37.566389, lon: 126.97424, h: 17.5, r: 75, far: false, near: 1100, approxDims: true },
-  // A08 명동대성당 — stone/heritage(스테인드글라스, 정점색 발광)/metal/dark/glow 5 calls, Near 1.1km
-  { ...hero('myeongdong-cathedral'), r: 38, far: false, near: 1100, approxDims: true },
-  // A07 목동 하이페리온 — stone/glass/metal/glow/accent 5 calls + Far 1-call 스카이라인
-  { ...hero('hyperion'), r: 95, far: true, approxDims: true },
-  // A15 국립중앙박물관 — stone/glass/heritage/dark/glow 5 calls + Far 1-call 스카이라인, Near 1.8km
-  { ...hero('national-museum'), r: 205, far: true, near: 1800, approxDims: true },
-  // A18 보신각 — stone/heritage/metal/glow 4 calls, Near 1.0km
-  { ...hero('bosingak'), r: 18, far: false, near: 1000, approxDims: true },
-];
+export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : { ...hero(m.id), ...m }));
 
 // The model and the exclusion share the surveyed OSM outline.
 const GOCHEOK_META = SEOUL_HERO_LANDMARKS.find(l => l.id === 'gocheok-dome');
@@ -132,20 +93,16 @@ function createGlassFacadeTextures() {
 
 // Push 5: World-space Korean granite ashlar masonry (장대석/화강석) + mortar normal/roughness relief + base weathering AO (0 extra textures, 0 extra DC)
 function installLandmarkStoneAshlar(mat) {
+  const S = LM.ashlar;
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vStW, vStL, vStN;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvStW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vStL = transformed; vStN = normalize( mat3( modelMatrix ) * objectNormal );');
+      .replace('#include <common>', S.vCommon)
+      .replace('#include <project_vertex>', S.vProj);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vStW,vStL,vStN;float stH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}float stN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(stH(i),stH(i+vec2(1.0,0.0)),f.x),
-mix(stH(i+vec2(0.0,1.0)),stH(i+vec2(1.0,1.0)),f.x),f.y);}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-vec3 stNw=normalize(vStN);float stVert=1.0-step(0.65,abs(stNw.y));float stAshlarK=1.0-smoothstep(20.0,27.0,vStL.y);vec3 stT=stVert>0.5?normalize(cross(vec3(0.0,1.0,0.0),stNw)+vec3(1e-5,0.0,0.0)):vec3(1.0,0.0,0.0);vec3 stB=stVert>0.5?vec3(0.0,1.0,0.0):vec3(0.0,0.0,-1.0);vec2 stCoord=stVert>0.5?vec2(dot(vStW,stT),vStW.y):vec2(vStW.x,-vStW.z);vec2 stScale=stVert>0.5?vec2(1.30,0.48):vec2(0.95,0.95);float stRow=floor(stCoord.y/stScale.y);float stStag=mod(stRow,2.0)*0.48+(stH(vec2(stRow,7.3))- 0.5)*0.22;vec2 stGrid=vec2(stCoord.x/stScale.x+stStag,stCoord.y/stScale.y);vec2 stCell=floor(stGrid);vec2 stF=fract(stGrid);float stEdgeJit=(stN(stCoord*4.5)- 0.5)*0.012;vec2 stAa=clamp(fwidth(stGrid)*1.15,vec2(0.008),vec2(0.16));float stJx=1.0-smoothstep(0.018+stEdgeJit,0.018+stEdgeJit+stAa.x,min(stF.x,1.0-stF.x));float stJy=1.0-smoothstep(0.029+stEdgeJit,0.029+stEdgeJit+stAa.y,min(stF.y,1.0-stF.y));float stMortar=clamp(max(stJx,stJy),0.0,1.0)*stAshlarK;float stBlkH=stH(stCell+vec2(stRow*0.37,13.1));float stBlkH2=stH(stCell*1.73+5.9);float stGrain=0.91+0.18*(stN(stCoord*9.5)*0.6+stN(stCoord*24.0)*0.4);vec3 stTint=mix(vec3(0.96,0.93,0.88),vec3(1.08,1.03,0.94),stBlkH);stTint*=0.93+0.13*stBlkH2;float stBaseAO=mix(0.78,1.0,smoothstep(-0.3,2.4,vStL.y));float stRain=0.94+0.09*stN(vec2(stCoord.x*0.65,stCoord.y*0.14));float stBevel=(smoothstep(0.88,0.95,stF.y)- smoothstep(0.95,1.0,stF.y))*0.04*stAshlarK;vec3 stStoneCol=diffuseColor.rgb*mix(vec3(1.0),stTint,stAshlarK*0.88)*stGrain*stBaseAO*stRain;stStoneCol=mix(stStoneCol+stBevel,stStoneCol*0.68,stMortar);diffuseColor.rgb=stStoneCol;`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-float stRough=mix(0.74+0.10*(1.0-stBlkH),0.95,stMortar);stRough=mix(stRough,0.92,(1.0-stBaseAO)*0.8);roughnessFactor=mix(roughnessFactor,stRough,clamp(stAshlarK+0.35,0.0,1.0));`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{vec3 stCamD=vStW-cameraPosition;float stD2=dot(stCamD,stCamD);if(stD2<48400.0&&stAshlarK>0.02){float stFade=(1.0-smoothstep(14400.0,48400.0,stD2))*stAshlarK;float gx=(smoothstep(0.02,0.08,stF.x)- smoothstep(0.92,0.98,stF.x));float gy=(smoothstep(0.03,0.10,stF.y)- smoothstep(0.90,0.97,stF.y));float bx=(stF.x<0.1?-1.0:(stF.x>0.9?1.0:0.0))*(1.0-gx);float by=(stF.y<0.12?-1.0:(stF.y>0.88?1.0:0.0))*(1.0-gy);float chX=(stN(stCoord*12.0+vec2(0.08,0.0))- stN(stCoord*12.0))*0.45;float chY=(stN(stCoord*12.0+vec2(0.0,0.08))- stN(stCoord*12.0))*0.45;vec3 pertW=normalize(stNw+stT*(bx*0.27+chX)*stFade+stB*(by*0.31+chY)*stFade);normal=normalize(mix(normal,normalize((viewMatrix*vec4(pertW,0.0)).xyz),0.68*stFade));}}`);
+      .replace('#include <common>', S.fCommon)
+      .replace('#include <color_fragment>', S.fColor)
+      .replace('#include <roughnessmap_fragment>', S.fRough)
+      .replace('#include <normal_fragment_maps>', S.fNorm);
   };
   mat.customProgramCacheKey = () => 'seoul-landmark-granite-ashlar-v1';
   mat.clone = function () {
@@ -157,63 +114,18 @@ float stRough=mix(0.74+0.10*(1.0-stBlkH),0.95,stMortar);stRough=mix(stRough,0.92
 }
 
 function createSharedMaterials(glassTex) {
-  const stone = new THREE.MeshStandardMaterial({
-    emissive: new THREE.Color(0xffe2b5),
-    emissiveIntensity: 0.0,
-    vertexColors: true,
-    roughness: 0.82,
-    metalness: 0.05,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    envMapIntensity: 0.78,
-  });
-  installLandmarkStoneAshlar(stone);
-  return {
-    stone,
-    glass: new THREE.MeshStandardMaterial({
-      map: glassTex.map,
-      emissiveMap: glassTex.emissiveMap,
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.08,
-      vertexColors: true,
-      roughness: 0.16,
-      metalness: 0.36,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      envMapIntensity: 1.28,
-    }),
-    metal: new THREE.MeshStandardMaterial({
-      emissive: new THREE.Color(0xc8dcf0),
-      emissiveIntensity: 0.0,
-      vertexColors: true,
-      roughness: 0.34,
-      metalness: 0.30,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      envMapIntensity: 1.25,
-    }),
-    heritage: new THREE.MeshStandardMaterial({
-      emissive: new THREE.Color(0xffcf88),
-      emissiveIntensity: 0.0,
-      vertexColors: true,
-      roughness: 0.68,
-      metalness: 0.14,
-      normalScale: new THREE.Vector2(0.48, 0.48),
-      envMapIntensity: 0.88,
-    }),
-    accent: new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.44,
-      metalness: 0.12,
-      normalScale: new THREE.Vector2(0.30, 0.30),
-      envMapIntensity: 0.88,
-    }),
-    glow: new THREE.MeshStandardMaterial({
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.22,
-      vertexColors: true,
-      roughness: 0.30,
-      metalness: 0.08,
-    }),
-    dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.04 }),
-  };
+  const out = {};
+  for (const k of BUCKETS) {
+    const [em, ei, roughness, metalness, ns, env] = LM.matCfg[k];
+    const o = { vertexColors: true, roughness, metalness };
+    if (em != null) { o.emissive = new THREE.Color(em); o.emissiveIntensity = ei; }
+    if (ns != null) o.normalScale = new THREE.Vector2(ns, ns);
+    if (env != null) o.envMapIntensity = env;
+    if (k === 'glass') { o.map = glassTex.map; o.emissiveMap = glassTex.emissiveMap; }
+    out[k] = new THREE.MeshStandardMaterial(o);
+  }
+  installLandmarkStoneAshlar(out.stone);
+  return out;
 }
 
 // ── 단일 BufferGeometry 버킷 빌더 (선형 RGB 정점색 + 복합 조형 프리미티브) ──────
@@ -791,74 +703,13 @@ export class LandmarkAssembler {
   }
 }
 
-// ── A01 한양도성 문루 공용 빌더 (숭례문 · 흥인지문) ─────────────────────────
-// 석축 기단 + 단일 보행 통과 홍예문 + 여장 + 2층 문루(주홍 열주·세로 현판) + 2단 우진각 곡선 지붕
-// + (선택) 반원 옹성 + 복원 성곽 날개 + 야간 투광/처마/홍예 경관조명. stone/heritage/dark/accent/glow 5버킷만 사용.
-// 치수는 문화재청 공개 도면 수준의 근사치이며 실측 3D 스캔이 아님(플래그: approxDims).
-export const HANYANG_GATE_SPECS = {
-  sungnyemun: {
-    ry: 0, // 남향: 로컬 +Z(정면) = 남쪽(세계 +Z)
-    baseW: 31, baseD: 13, baseTop: 7.0, passW: 5.4, passH: 6.0,
-    stoneHex: 0xcfc7b8,
-    l1: { y: 7.2, w: 19.0, d: 7.6, h: 3.8, cols: 6 },
-    roof1: { y: 11.3, w: 27.0, d: 15.0, h: 3.4 },
-    l2: { y: 14.0, w: 17.0, d: 6.0, h: 2.9, cols: 6 },
-    roof2: { y: 17.1, w: 25.0, d: 12.5, h: 4.6 },
-    wings: [{ dir: -1, len: 10 }, { dir: 1, len: 14 }],
-    ongseong: null,
-  },
-  heunginjimun: {
-    ry: Math.PI / 2, // 동향: 로컬 +Z(정면) = 동쪽(세계 +X), 옹성은 정면(동측)에 반원
-    baseW: 28, baseD: 12, baseTop: 5.8, passW: 5.2, passH: 5.6,
-    stoneHex: 0xc9c1b2,
-    l1: { y: 6.0, w: 18.0, d: 7.2, h: 3.6, cols: 6 },
-    roof1: { y: 10.0, w: 25.5, d: 14.0, h: 3.2 },
-    l2: { y: 12.6, w: 16.0, d: 5.8, h: 2.8, cols: 6 },
-    roof2: { y: 15.6, w: 23.5, d: 12.0, h: 4.4 },
-    wings: [],
-    // 로컬 각도 a: lx=cos(a)r, lz=sin(a)r — a≈0 측(세계 북쪽)에 보행 개구부
-    ongseong: { r: 13, thick: 3.2, h: 5.4, a0: 0.62, a1: Math.PI, segs: 12 },
-  },
-};
-
-// ── A02 독립문 (서대문구 현저동 · 1897 화강석 개선문) ───────────────────────
-// 화강석 기단 + 단일 보행 통과 홍예문(이맛돌) + 모서리 우석 + 돌림띠 코니스 + 상부 아틱(현판·태극 문양) + 난간
-// + 영은문 주초 2기 + 독립공원 박석 광장 + 야간 투광/홍예 조명. stone/accent/dark/glow 4버킷만 사용(+4 calls).
-// 치수(높이 14.28m · 폭 11.48m 공개 제원)는 근사치이며 실측 3D 스캔이 아님(approxDims).
-// 중심·방위·영은문 주초 위치는 OSM 청크 c_-4_-2 건물 외곽(#330 독립문 16.1×7.7m 기단 포함, #331·#332 주초 원형 Ø1.8m)에서 산출.
-export const DOKRIPMUN_SPEC = {
-  ry: 0.691, // OSM 외곽 단변 방위: 로컬 +Z(정면) = 남동(영은문 주초 방향), 로컬 +X = 동북동
-  W: 11.5, D: 6.1, passW: 3.6, passH: 7.2,
-  plinthW: 16.0, plinthD: 7.6, // OSM 외곽과 정합하는 저층 화강석 기단 (통로 구간 제외)
-  bodyTop: 10.4, corniceH: 0.6, atticH: 2.6, copingH: 0.68, // 10.4 + 0.6 + 2.6 + 0.68 = 14.28m
-  stoneHex: 0xd6d0c4,
-  pillars: [{ lx: -3.0, lz: 11.4 }, { lx: 4.2, lz: 11.3 }], // 영은문 주초 (OSM #331·#332 중심)
-  pillarR: 0.9, pillarH: 2.8, // 높이는 근사치
-};
-
-// ── A03 고척스카이돔 ────────────────────────────────────────────────
-// 외곽: OSM way #258637347 (ODbL, building=stadium, height=62) 34점을 면적 중심(37.498196, 126.867048) 기준 로컬 m로 변환
-// 지붕 정점: OSM way #842076947 (building=roof, maxheight=67.5) 면적 중심 = 외곽 중심 대비 (−1.0, +15.9)m → 남측 편심 비대칭 돔
-// 층별 높이(저층 유리 11m · 루버 벽 36m · 처마 37.6m)는 외관 비례 근사치(approxDims) — 실측은 총고 67.5m만
-export const GOCHEOK_SPEC = {
-  apex: [-1.0, 15.9], wallK: 0.978, skirt: -9, glassTop: 11, wallTop: 36, eaveY: 37.6, top: 67.5, expo: 2.0,
-};
-
-// ── A04 올림픽공원 세계평화의문 (송파구 방이동 · 김중업 설계 1988 · 구조물 높이 24.111m) ──────────
-// 외곽: 청크 c_24_10 건물 #17(V-World/OSM 기반 27점, h14) = 62.0 × 37.5m 띠형 매스. 양끝 오목 날개 끝단 + 양면 중앙
-// 8m 통로 홈(OSM footway tunnel=building_passage #1218809815·#1218809816과 정합). 면적 중심(37.518302, 127.115351),
-// 장축 방위 ry=−1.2235(로컬 +X = 남남동 날개, 로컬 +Z = 서남서 몽촌토성역 진입축, 평화의광장 OSM #473971980 축과 0.4° 이내).
-// 4층 노출콘크리트 본체 + 중앙 보행 통과 홍예형 통로(사신도 천장) + 양날개 외향 상승 경사 지붕(날개 밑면 단청 사신도
-// 주작·현무) + 서측 진입 광장 평화의 성화대. 본체 높이·날개 곡률·성화대 위치·단청 배색은 외관 비례 근사치(approxDims).
-export const PEACE_GATE_SPEC = {
-  ry: -1.2235,
-  halfL: 31.0, halfD: 18.7, tipIn: 22.0, // 본체 외곽: 날개 끝 오목 곡선 x = tipIn + (halfL − tipIn)(lz/halfD)²
-  passHW: 4.2, passD: 11.1,               // 중앙 통로 반폭 · 덮인 통로 반길이(|lz| > passD는 양면 진입 홈)
-  skirt: -4.8, bodyTop: 10.5,             // 서측 DEM −3.5m 경사를 덮는 화강석 기단 스커트
-  passCeil: 11.4,
-  wing: { xIn: 4.7, tipIn: 23.0, tipOut: 32.5, hd: 21.2, yIn: 14.2, yTip: 23.2, curl: 0.9, thIn: 1.25, thTip: 0.42 }, // 날개 끝 23.2 + 반곡 0.9 ≈ 24.1m
-  flame: { lz: 30.0, y0: -3.55 },         // 성화대: 진입축 서측 30m, 기준 DEM(19.05) 대비 HDEM 15.50 → −3.55m
-};
+// [JS-DIET-7] 히어로 스펙 테이블 16종은 public/data/landmarks-meta.json `specs`로 이전 (기존 export 심볼·값 동일)
+export const {
+  HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
+  BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
+  DREAM_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
+  WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC,
+} = LM.specs;
 
 export function peaceGateBlockPts(s, inset = 0) {
   const o = PEACE_GATE_SPEC, hd = o.halfD - inset, x0 = o.passHW + inset;
@@ -895,31 +746,6 @@ export function gridGround(xs, zs, H) {
   };
 }
 
-// ── A10-1 서울어린이대공원 정문 아치 (광진구 능동 · 능동로 면) ──────────────────
-// 위치·방위: OSM way #416764452 (ODbL, name=정문, 16.2×30.8m) 면적 중심 37.549394, 127.076324 — 큐 좌표(37.54994, 127.07855)는
-// 공원 내부(꿈마루 부근)로 OSM 정문과 약 205m 떨어져 있어 실측 외곽을 우선. 장축(로컬 X) = 능동로 평행, 로컬 +Z = 능동로(서남서) 정면.
-// 형태(쌍 포물선 강관 아치 24.4m 스팬·크라운 13m, 현수 막구조 캐노피, 개찰구·매표 키오스크, 원색 원판 장식)는 공원 진입 상징을
-// 표현한 절차적 추정 조형(approxDims) — 실측 입면·높이 자료가 없어 상호·문자·로고는 표현하지 않음.
-// 지반: HDEM 로컬 격자(장축 -18~+18m · 깊이 -12~+12m) 샘플 — 북측(+X)이 최대 +2.0m 높은 경사라 포장·기단은 지반 추종, 아치는 수평 기준.
-export const CGP_GATE_SPEC = {
-  ry: -2.0243,
-  hw: 15.4, hd: 8.1,
-  footX: 12.2, crown: 13.0, ribZ: 1.6,
-  gx: [-18, -15.4, -7.7, 0, 7.7, 15.4, 18],
-  gz: [-12, -8.1, 0, 8.1, 12],
-  gH: [
-    [-0.97, -0.78, -0.53, -0.10, 0.47, 1.80, 1.93],
-    [-1.24, -1.06, -0.58, -0.17, 0.46, 1.23, 1.08],
-    [-1.32, -1.13, -0.64, 0.00, 1.04, 1.43, 0.73],
-    [-1.13, -0.98, -0.41, 0.33, 1.10, 0.21, -0.36],
-    [-0.97, -0.85, -0.29, 0.49, 1.45, 0.11, -0.33],
-  ],
-  pedestal: { w: 2.4, d: 3.8, top: 2.3 },
-  planter: { x0: 13.6, x1: 15.4, d: 10.0, h: 0.95 },
-  kiosk: { x: 8.6, z: -4.8, w: 2.2, d: 1.7, h: 2.7 },
-  turnstileZ: -4.8, turnstileX: [2.2, 3.7, 5.2, 6.6],
-};
-
 export function pointInLocalPoly(x, z, P) {
   let inside = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -928,21 +754,6 @@ export function pointInLocalPoly(x, z, P) {
   }
   return inside;
 }
-
-// ── A05 서울식물원 온실 (강서구 마곡동 · 식물문화센터 온실 · 2018 개원) ──────────────────────
-// 외곽: 청크 c_-26_-1 건물 #7(19점, 반경 45.5~45.8m 원형) 면적 중심(37.569385, 126.835026). 공식 안내 자료 기준
-// 지름 100m 원형 · 최고 높이 25m(서울시 기사 28m와 혼재 → 공식 25m 채택) · 일반 돔과 반대인 "오목한 접시" 지붕.
-// 기단 원(45.6m) 위 외향 경사 유리벽 → 지름 100m 지붕 테(25m) → 중앙 압축링(약 18m)으로 내려앉는 사발형 ETFE 지붕.
-// 방사형 리브 트러스 24개·링보 3단·멀리언 48개는 외관 비례 근사치(approxDims), 중앙 높이·트러스 춤·띠 높이도 추정치.
-export const BOTANIC_SPEC = {
-  segs: 48, ribs: 24,
-  R0: 45.6, Rw: 48.6, Rrim: 50.0, oculusR: 7.0, // 기단 유리선 · 벽 상단(처마 안쪽) · 지붕 테(지름 100m) · 중앙 압축링
-  skirt: -2.6, plinthTop: 0.45, baseTop: 2.3,  // HDEM 중심 7.91, 외곽 6.5~9.5m → −2.6m 스커트
-  // [SENTINEL-14d] 내부 바닥: heightAt 1m 격자 실측 r≤47m 최대 +1.56m(북동 [45,−20]) — 0.45m 바닥을 최대 1.1m 뚫던 지형 위로 +0.19m 여유
-  floorTop: 1.75,
-  rimY: 25.0, fascia: 1.7, dishC: 18.2, dishExp: 1.8, // 지붕 테 상단 25m → 중앙 18.2m 오목 곡면
-  wallTiers: 6, truss: 1.7,
-};
 
 // ── A09 덕수궁 대한문 · 석조전 (중구 정동) ───────────────────────────────────
 // 공용: 로컬 프레임(ry) 박스 · 직선 계단(z0에서 dir 방향으로 하강, 단마다 지반 스커트)
@@ -959,74 +770,6 @@ export function localFrame(A, ry) {
   const R = pts => pts.map(([lx, lz]) => P(lx, lz)); // 로컬 다각형 → 그룹 좌표(ry 회전)
   return { P, V, box, stairs, R };
 }
-
-// ── A09-1 대한문 (경운궁 정문 · 동향, 세종대로·서울광장 면) ───────────────────
-// 위치·방위: OSM way #377289797 (ODbL, building=gate, historic=city_gate) 면적 중심 37.565032, 126.976549, 장축(로컬 X, +X=북) 18.6m ×
-// 깊이 11.5m(지붕 외곽 추정). 정면 3칸 × 측면 2칸 목조 문, 우진각 계열 곡선 지붕, 3개 판문 개방, 홍살·현판(문자 미표현).
-// 칸살·기둥 높이·지붕 높이·기단 높이는 공개 사진 비례 추정(approxDims). HDEM은 남측·세종대로 측이 +2~4m 높아(10m 격자) 기단 수평면을
-// 추정 기준 2.0m로 두고 앞(동)·뒤(서) 계단으로 지반에 접속.
-export const DAEHANMUN_SPEC = {
-  ry: 1.3766,
-  gx: [-10, -5, 0, 5, 10], gz: [-8, -4, 0, 4, 8],
-  gH: [[2.4, 0.84, -1.08, -0.76, 0.4], [2.53, 1.21, -0.72, -0.91, 0.23], [2.65, 1.77, 0, -0.61, 0.29], [3.19, 2.86, 1.09, -0.06, 0.47], [3.59, 3.96, 2.19, 0.65, 0.92]],
-  D: 2.0, baseW: 16.4, baseD: 9.6,
-  colX: [-6.6, -2.4, 2.4, 6.6], colZ: [-3.3, 0, 3.3], colR: 0.3, colH: 4.4,
-  roof: { w: 18.6, d: 11.5, h: 4.2 },
-};
-
-// ── A09-2 석조전 · 덕수궁미술관(서관) · 분수 정원 ───────────────────────────
-// 석조전: OSM relation #19357693 및 3D 부재(#19357694~#19358511, ODbL) 높이 실측 태그를 그대로 사용 — 지층부 0~3m, 1층 바닥 3~3.25,
-// 이오니아 거대 열주 3.25~13(44본 중심 = OSM 기둥 부재 외곽 중심), 2층 외부복도 9~9.25, 지붕 단(엔타블러처) 13~15, 정면 페디먼트·후면
-// 우진각 지붕 15~17.5. 방위 ry 0.017(열주선 기울기), 원점 = 본체 중심 37.566389, 126.97424. 창 크기·난간·주두 형상은 추정.
-// 분수: OSM way #377289796 (natural=water, water=fountain) 외곽 — 중앙 2단 수반 형상은 추정. 미술관: 청크 c_-1_0 #211(석조전+서단통로+
-// 미술관 병합 외곽, 높이 3.5m 오기)이 배제되므로 그 서측 41점 외곽으로 서관을 복원 — 높이 12.8m·열주·창은 추정(approxDims).
-export const SEOKJOJEON_SPEC = {
-  ry: 0.017,
-  gx: [-56, -40, -24, -8, 8, 24, 32], gz: [-20, -8, 4, 16, 30, 44, 58, 72, 86, 98],
-  gH: [[-0.78, -1.49, -1.69, -1.68, -1.68, -1.76, -1.76], [-0.78, -1.55, -1.27, -0.83, -1.11, -1.31, -1.38], [-0.78, -1.61, -0.68, 0.07, -0.34, -0.71, -0.98],
-    [-0.79, -1.63, -0.63, -0.24, -0.54, -0.84, -1.14], [-0.79, -1.56, -1.76, -0.28, -0.56, -0.41, -0.07], [-0.84, -1.58, -1.76, -0.29, -0.56, -0.11, 0.34],
-    [-0.99, 0.55, 0.2, -0.52, -0.77, -0.94, -1.71], [-1.51, -0.24, -0.5, -1.23, -1.47, -0.5, 0.35], [-1.45, -1, -1.51, -2.36, -2.58, -1.95, -1.21], [-2.25, -1.17, -1.91, -3.03, -3.27, -2.92, -2.39]],
-  skirt: -2.8,
-  body: [-21.9, 22, -17.4, 13.9], wall: [-21.1, 21.3, -17.4, 10.9], ver: [-24.9, 25.2, -17.5, 14.6],
-  porS: [-7.7, 8.4, 12.8, 17.1], porW: [-28, -24.9, -8.7, 2.9], porE: [25.6, 28.1, -8.8, 2.8], roofH: [-6.2, 6.3, -16.2, -0.5],
-  cols: [-27.3,-7.2,-24.4,-7.3,-27.3,-4.4,-24.3,-10,-24.4,-12.9,-24.2,-15.9,-27.3,-1.5,-27.3,1.5,-24.3,1.5,-24.3,4.3,-24.3,7.1,-24.3,9.8,-24.2,13,-21.3,13.1,-18.4,13,-15.6,13.1,-12.7,13.1,-9.8,13.1,-7,13.1,-6.8,16,-4.1,16,1.7,16,-1.2,16,4.5,16,7.2,16,7.2,13,10.1,13,12.9,13,15.9,13,18.7,13,21.6,13,24.5,12.9,24.5,9.9,24.5,7.1,24.5,4.4,24.5,1.5,24.4,-7.3,24.4,-10,24.3,-13.1,24.2,-15.9,27.3,-7.2,27.3,-4.4,27.3,-1.5,27.4,1.6],
-  pool: [[-8.4,49.2],[-6.1,49.2],[-5.5,47.5],[-4.1,46.4],[-2.4,46],[-0.7,46.3],[0.7,47.5],[1.6,49.1],[3.7,49.1],[3.7,53],[4.5,53],[4.6,58.8],[3.8,58.8],[3.8,61.2],[1.7,61.3],[1.1,63.2],[-0.3,64.6],[-2.2,65],[-4.1,64.6],[-5.6,63.2],[-6,61.3],[-8.3,61.3],[-8.4,58.9],[-9.5,58.9],[-9.6,53.1],[-8.4,53]],
-  poolTri: 'I011233455677899:;<=>>?@@ABBCDDEFFGHI1335779;>@BDFHI377;<<>BBDHI7<<BHHI<',
-  poolC: [-2.4, 55.6], poolTop: -0.1,
-  mus: [[-39.6,-2],[-39.7,0.4],[-41.6,0.3],[-41.7,13.3],[-38.1,13.2],[-38.1,13.7],[-37.2,13.7],[-37.3,19.6],[-36.1,19.7],[-36.2,45.6],[-35,45.8],[-35.1,46.1],[-31.4,46.3],[-31.5,63.2],[-34.4,63.1],[-34.6,64.1],[-36.3,64],[-36.7,89.5],[-38.2,89.6],[-38,95.6],[-39.8,95.7],[-39.8,96.2],[-50.1,96.2],[-50.2,95.5],[-51.1,95.5],[-51,89.7],[-52.5,89.7],[-52.3,64],[-53.9,63.8],[-53.5,45.1],[-51.7,19.5],[-50.2,19.5],[-50.1,13.5],[-49.5,13.4],[-49.4,13.1],[-45.9,13.4],[-45.7,0.2],[-47.8,0],[-47.5,-7.5],[-39.6,-7.6],[-39.2,-5.8]],
-  musTri: 'WX00123455677899:;;<=>?@@ABBCDDEFGHIIJKKLMMNOOPQQRSTUVVW03579;=@BDDFGGIKKMOOQSTV03799=>@DGGKOT0239>@GOST23>@@OSS233@S',
-  musTop: 12.8, corr: [-39.2, -27, -5.9, -1.7],
-};
-
-// ── A08 명동대성당 (중구 명동 · 1898 고딕 리바이벌 적벽돌) ───────────────────
-// 외곽: 청크 c_1_0 #138(건축물 기반 29점, 길이 71.9m · 신랑 폭 22m · 수랑/내진 폭 31m, 서울시 공개 제원 길이 69m · 폭 28m와 정합) — 원점 = 큐 좌표,
-// 방위 ry −2.6245(OSM 본당 #210335697 장변 · 종탑 #1139745172 평균, 정면 NNW). 높이: 본당 용마루 23m(OSM height) · 첨탑 45m + 십자가 47m(OSM height 47).
-// 측랑 처마 10.5m · 고창 벽 17.5m · 종루 18~26m · 장미창 반경 · 버트레스 간격 · 창 크기는 공개 사진 비례 추정(approxDims).
-// 스테인드글라스는 heritage 버킷 정점색 + gateTimberMaterial(정점색 × 발광) 공유로 야간 채색 발광(신규 재질 0).
-export const MYEONGDONG_SPEC = { ry: -2.6245, nave: [-11, 11, 3, 28.6], tran: [-15.5, 15.5, -10.5, 3], choir: [-15.5, 15.5, -35.8, -10.5], tower: [-3.3, 4.1, 28.6, 36] };
-
-// ── A07 목동 현대하이페리온 A·B·C (양천구 목동) ─────────────────────────────
-// 타워 [cx, cz, 폭, 깊이, 높이, 지반 dy, ry]: OSM way #254298829(A 256m·69F) · #254298828(B 239m·63F) · #254298830(C 201m·54F) 외곽
-// 회전 직사각형 맞춤(ODbL), 원점 = 3동 중심 37.526986, 126.874855. 포디움 높이 · 세트백 비율 · 크라운 격자 · 커튼월 칸살은 사진 비례 추정(approxDims).
-export const HYPERION_TOWERS = [[52.6, -15.9, 41.6, 43.7, 256, 1.0, -0.196], [-18.3, -32.3, 41.4, 39.8, 239, 1.3, -0.175], [-35.1, 48.7, 36.9, 45.2, 201, 4.1, -0.183]];
-
-// ── A06 북서울꿈의숲 전망대 (강북구 번동 · 2009 개원) ─────────────────────────────────
-// 위치: OSM node #3643648924 (ODbL, tourism=viewpoint, name=꿈의숲 전망대) 37.6201128, 127.0386539. 큐 좌표(127.04145)는
-// 동측 247m 공원 녹지 사면(실측 건물·전망 시설 없음)이라 OSM 우선(A10 선례). 꿈의숲 아트센터(OSM #261331648) 남측 약 100m,
-// 남측 언덕 사면 하단의 평탄부(72.2m) — 북측(−Z) 주차장·아트센터 방향으로 경사 엘리베이터가 내려간다.
-// 실측: 총고 49.7m (서울시 미디어허브 2021.05.20), 주차장↔전망대 경사형 엘리베이터 · 전망층 아래층 카페(미디어허브 2019.08.21)만 확인.
-// 코어 기울기·캔틸레버 길이·층고·평면 치수·엘리베이터 경사(약 44°)·상층 비틀림 각은 외관 비례 근사치(approxDims).
-// Near 빌더는 heroes/dream-forest.js 지연 청크, 스펙·skewBox·Far 실루엣·충돌 풋프린트는 여기 유지(A07 하이페리온 패턴).
-export const DREAM_FOREST_SPEC = {
-  plinth: { x0: -5.5, x1: 11.0, z0: -5.0, z1: 6.0, top: 0.3, skirt: -3.2 },
-  core: { w: 6.4, d: 6.4, y0: 0.3, y1: 44.8, leanZ: -8.5 },          // 북측(−Z, 북한산·도봉산 조망) 사선 기울기 약 10.7°
-  deck1: { y0: 33.2, y1: 38.6, w: 14.0, z0: -21.0, z1: 2.0, ry: 0 },    // 하층 카페 (남 5.3m · 북 11.3m 캔틸레버)
-  deck2: { y0: 39.2, y1: 44.8, w: 15.0, z0: -27.5, z1: 0.5, ry: 0.16 }, // 상층 전망실 (북측 17.8m 캔틸레버, 북서 북한산 방향 비틈)
-  roofTop: 45.6, railTop: 46.8, mastTop: 49.7,
-  elev: { x: 11.2, w: 3.4, d: 4.2, z0: -38.0, y0: -0.5, z1: -4.0, y1: 33.2 }, // 경사 엘리베이터 샤프트 (수평 단면 3.4×4.2m)
-  lobby: { x: 11.2, w: 6.4, z0: -42.5, z1: -35.0, h: 3.6, skirt: -3.0 },     // 하부 승강장 기단 HDEM 70.03~71.59m
-  piers: [-27.0, -23.0, -15.5],
-};
 
 // 축정렬 수평 단면(w×d)을 유지한 채 하단 중심(bx,bz)→상단 중심(tx,tz)으로 기울어진 사선 평행육면체 (box()와 동일 감기 순서)
 export function skewBox(A, bucket, bx, bz, tx, tz, y0, y1, w, d, hex, bayW = 0, floorH = 0, capTop = true) {
@@ -1049,25 +792,6 @@ export function dreamForestElevatorY(el, z) {
   return el.y0 + (el.y1 - el.y0) * (z - el.z0) / (el.z1 - el.z0);
 }
 
-// ── A15 국립중앙박물관 (용산구 용산동6가 · 2005 개관 · 동서 ~400m · 높이 ~40m) ──
-// 방위 ry=-0.056(OSM 보행로 r35 동관 남·북 경계 정합), 열린마당(lx=-64..+4) 무충돌 보행 통경축,
-// 거울못(HDEM cover=3 수면 분지 정합) + 청자정(OSM c_0_9 #24 실측 중심 dx=-84.4, dz=+166.8). 치수 비례는 공개 제원 근사치(approxDims).
-export const NMK_SPEC = {
-  ry: -0.056, skirt: -3.0,
-  east: { x0: 4, x1: 186, z0: -30, z1: 40, h: 40, dir: 1 },
-  west: { x0: -196, x1: -64, z0: -26, z1: 36, h: 36, dir: -1 },
-  pond: { x0: -124, x1: -28, z0: 112, z1: 174, y: 0.25 },
-  pav: { wx: -84.4, wz: 166.8, r: 5.4 },
-};
-
-// ── A18 보신각 (종로구 관철동 · 1979 중건 정면 5칸·측면 4칸 중층 팔작지붕 종루) ──
-// 위치·방위: OSM c_1_-1 #149 외곽(25.6×20.0m) 중심 37.569787, 126.983679 · 북서향(종로네거리) ry=-2.238.
-export const BOSINGAK_SPEC = {
-  ry: -2.238, D: 1.4, skirt: -2.4, baseW: 21.6, baseD: 16.4,
-  c1x: [-9.2, -5.5, -1.8, 1.8, 5.5, 9.2], c1z: [-6.6, -3.3, 0, 3.3, 6.6],
-  c2x: [-7.6, -4.55, -1.5, 1.5, 4.55, 7.6], c2z: [-5.4, -2.7, 0, 2.7, 5.4],
-  roof1: { w: 25.4, d: 19.8, h: 2.8 }, roof2: { w: 22.8, d: 17.4, h: 3.9 },
-};
 
 // [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
@@ -1086,6 +810,11 @@ const BUILDERS = {
   'dream-forest-tower': () => import('./heroes/dream-forest.js').then(m => m.buildDreamForestTower),
   'national-museum': () => import('./heroes/national-museum.js').then(m => m.buildNationalMuseum),
   'bosingak': () => import('./heroes/bosingak.js').then(m => m.buildBosingak),
+  'war-memorial': () => import('./heroes/war-memorial.js').then(m => m.buildWarMemorial),
+  'changdeokgung-donhwamun': () => import('./heroes/changdeokgung.js').then(m => m.buildDonhwamun),
+  'changdeokgung': () => import('./heroes/changdeokgung.js').then(m => m.buildInjeongjeon),
+  'kspo-dome': () => import('./heroes/kspo-dome.js').then(m => m.buildKspoDome),
+  'nodeul-island': () => import('./heroes/nodeul-island.js').then(m => m.buildNodeulIsland),
   'lotte-tower': () => import('./heroes/lotte-tower.js').then(m => m.buildLotteTower),
   'namsan-tower': () => import('./heroes/namsan-tower.js').then(m => m.buildNamsanTower),
   '63-building': () => import('./heroes/63-building.js').then(m => m.build63Building),
@@ -1106,30 +835,14 @@ const BUILDERS = {
 };
 
 // 원거리(2.4km~24km) 서울 스카이라인 전용 1-Draw-Call 경량 실루엣 빌더
+const FAR_OP = { f: 'frustum', b: 'box', r: 'ringShell' };
 function buildFarSilhouette(id, mat) {
   const A = new LandmarkAssembler();
-  if (id === 'lotte-tower') {
-    A.frustum('glass', 0, 0, 0, 32, 32, 12, 12, 472, 8, 0, 0xdcebf7);
-    A.frustum('glass', 0, 472, 0, 12, 12, 2.5, 2.5, 83, 8, 0, 0xe8f4ff);
-  } else if (id === 'namsan-tower') {
-    A.frustum('glass', 0, 0, 0, 6.2, 6.2, 5.2, 5.2, 138, 10, 0, 0xe4e0d8);
-    A.frustum('glass', 0, 138, 0, 19.5, 19.5, 18.0, 18.0, 32, 12, 0, 0x628eb8);
-    A.frustum('glass', 0, 170, 0, 2.8, 2.8, 0.5, 0.5, 67, 6, 0, 0xdce4ec);
-  } else if (id === '63-building') {
-    A.frustum('glass', 0, 0, 0, 28, 15, 19, 10, 249, 4, -0.38 + Math.PI * 0.25, 0xf2c95d);
-  } else if (id === 'ifc-parc1') {
-    A.frustum('glass', -5, 0, 86, 26, 26, 22, 22, 284, 4, 0.55, 0x9ab8d4);
-    A.frustum('glass', 49, 0, -56, 24, 24, 21, 21, 185, 4, 0.22, 0xb8cee4);
-    A.frustum('glass', 102, 0, 12, 25, 21, 21, 17, 199, 6, 0.22, 0xd8d6ce);
-  } else if (id === 'parc1') {
-    A.box('glass', -28, 0, 24, 34, 333, 34, -0.35, 0xc2d8ee);
-    A.box('glass', 34, 0, -22, 30, 256, 30, -0.35, 0xc81e1e);
+  const shapes = LM.farShapes[id];
+  if (shapes) {
+    for (const [op, ...args] of shapes) A[FAR_OP[op]]('glass', ...args);
   } else if (id === 'hyperion') {
     for (const [cx, cz, w, d, h, dy, ry] of HYPERION_TOWERS) A.box('glass', cx, dy - 5, cz, w, h + 5, d, ry, 0x9db2c6);
-  } else if (id === 'coex') {
-    A.frustum('glass', 72, 0, 84, 28, 28, 13, 13, 228, 8, 0.32, 0x8eaac4);
-  } else if (id === 'jamsil-stadium') {
-    A.ringShell('glass', 0, 12, 0, 74, 96, 92, 118, 28, 20, 0.84, 0, 0xf2efe8);
   } else if (id === 'gocheok-dome') {
     const o = GOCHEOK_SPEC;
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, o.wallK);
@@ -1149,8 +862,10 @@ function buildFarSilhouette(id, mat) {
     const o = NMK_SPEC, { box } = localFrame(A, o.ry);
     for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
     box('glass', -30, 30.0, 6, 76, 5.2, 62, 0xdcd6ca);
-  } else if (id === 'worldcup') {
-    A.ringShell('glass', 0, 8, 0, 52, 110, 54, 114, 30, 8, 0.90, Math.PI / 8, 0xf8fafc);
+  } else if (id === 'kspo-dome') {
+    const o = KSPO_DOME_SPEC;
+    A.frustum('glass', 0, o.skirt, 0, o.drumR, o.drumR, o.eaveR, o.eaveR, o.eaveY - o.skirt, 16, 0, 0xd4d0c8, 0, 0, false);
+    A.dome('glass', 0, o.eaveY, 0, o.eaveR, o.topY - o.eaveY, o.eaveR, 16, 4, 0xf2f6fa);
   } else {
     return null;
   }
@@ -1286,6 +1001,50 @@ function buildLandmarkFootprints(lm, gy) {
     const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
   }
+  if (id === 'war-memorial') {
+    // A16: 평화의 광장을 완전 보행 개방하고 본관·북측 별관·좌우 회랑 날개·6·25 조형탑 기단만 충돌 처리
+    const o = WAR_MEMORIAL_SPEC;
+    return [
+      rotPolyFootprint(x, z, -76, 76, -90, 2, o.ry, gy + h),
+      rotPolyFootprint(x, z, -18, 18, -123, -90, o.ry, gy + 24),
+      rotPolyFootprint(x, z, -73, -62, -2, 101, o.ry, gy + 12),
+      rotPolyFootprint(x, z, 62, 73, -2, 101, o.ry, gy + 12),
+      rotPolyFootprint(x, z, -7.5, 7.5, 76.5, 91.5, o.ry, gy + 19),
+    ];
+  }
+  if (id === 'changdeokgung-donhwamun') {
+    // A17-1: 돈화문 중앙 3칸 통로(lx=-6.4..+6.4) 보행 통과 개방 · 좌우 외곽 기단 및 내부 원기둥만 분할 충돌
+    const o = DONHWAMUN_SPEC;
+    const out = [
+      rotPolyFootprint(x, z, -12.8, -6.4, -6.2, 6.2, o.ry, gy + h),
+      rotPolyFootprint(x, z, 6.4, 12.8, -6.2, 6.2, o.ry, gy + h),
+    ];
+    for (const lx of [-2.2, 2.2]) for (const lz of o.c1z) out.push(rotPolyFootprint(x, z, lx - 0.36, lx + 0.36, lz - 0.36, lz + 0.36, o.ry, gy + 5.2));
+    return out;
+  }
+  if (id === 'changdeokgung') {
+    // A17-2: 인정전 2단 월대 회전 폴리곤 충돌 (남측 조정·품계석 어도는 보행 개방)
+    const o = INJEONGJEON_SPEC;
+    return [rotPolyFootprint(x, z, -17.0, 17.0, -14.0, 14.0, o.ry, gy + h)];
+  }
+  if (id === 'kspo-dome') {
+    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌 — 외곽 진입 계단·올림픽공원 광장은 보행 개방
+    const o = KSPO_DOME_SPEC, r = o.drumR + 0.5, pts = new Float32Array(o.segs * 2);
+    for (let i = 0; i < o.segs; i++) {
+      const a = (i / o.segs) * Math.PI * 2;
+      pts[i * 2] = x + Math.cos(a) * r;
+      pts[i * 2 + 1] = z + Math.sin(a) * r;
+    }
+    return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.topY, _landmark: true }];
+  }
+  if (id === 'nodeul-island') {
+    // A22: 중앙 통경광장·남측 노들마당·북측 한강 보드워크 완전 개방 — 동측 라이브하우스·서측 노들서가 본체만 충돌 처리
+    const o = NODEUL_SPEC;
+    return [
+      rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
+      rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
+    ];
+  }
   if (id === 'daehanmun') {
     // A09: 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단·계단은 보행)
     const o = DAEHANMUN_SPEC, out = [];
@@ -1346,57 +1105,10 @@ function buildLandmarkFootprints(lm, gy) {
     });
     return [{ pts, x0, x1, z0, z1, top: gy + h, _landmark: true }];
   }
-  if (id === 'gwanghwamun') {
-    // 3개 홍예문 통로(-9.8..-5.8, -2.8..+2.8, +5.8..+9.8)를 비워 플레이어 보행 통과 허용
-    return [
-      makeRectFootprint(x - 16.9, z, 7.1, 5.8, gy + h),
-      makeRectFootprint(x - 4.3, z, 1.5, 5.8, gy + h),
-      makeRectFootprint(x + 4.3, z, 1.5, 5.8, gy + h),
-      makeRectFootprint(x + 16.9, z, 7.1, 5.8, gy + h),
-    ];
-  }
-  if (id === 'ifc-parc1') {
-    return [
-      makeRectFootprint(x - 5, z + 86, 24, 24, gy + 284),
-      makeRectFootprint(x + 11, z - 32, 22, 22, gy + 176),
-      makeRectFootprint(x + 49, z - 56, 22, 22, gy + 185),
-      makeRectFootprint(x + 102, z + 12, 22, 20, gy + 199),
-    ];
-  }
   if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
-  if (id === 'parc1') {
-    return [
-      makeRectFootprint(x - 28, z + 24, 18, 18, gy + 333),
-      makeRectFootprint(x + 34, z - 22, 16, 16, gy + 256),
-    ];
-  }
-  if (id === 'coex') {
-    return [
-      makeRectFootprint(x - 18, z - 20, 44, 34, gy + 28),
-      makeRectFootprint(x + 72, z + 84, 22, 22, gy + 228),
-    ];
-  }
-  if (id === 'sebit') {
-    return [
-      makeRectFootprint(x - 34, z + 28, 22, 22, gy + 24),
-      makeRectFootprint(x + 42, z - 22, 18, 18, gy + 19),
-      makeRectFootprint(x - 36, z - 34, 14, 14, gy + 15),
-    ];
-  }
-  const radMap = {
-    'lotte-tower': [36, 36],
-    'namsan-tower': [25, 25],
-    '63-building': [26, 17],
-    'ddp': [50, 28],
-    'seoul-station': [52, 26],
-    'assembly': [46, 36],
-    'city-hall': [38, 34],
-    'sac': [36, 36],
-    'jamsil-stadium': [98, 84],
-    'worldcup': [98, 88],
-    'cheongwadae': [38, 15],
-  };
-  const [hw, hd] = radMap[id] || [28, 28];
+  const rects = LM.fpRects[id];
+  if (rects) return rects.map(([dx, dz, hw, hd, dh]) => makeRectFootprint(x + dx, z + dz, hw, hd, gy + (dh ?? h)));
+  const [hw, hd] = LM.radMap[id] || [28, 28];
   return [makeRectFootprint(x, z, hw, hd, gy + h)];
 }
 
@@ -1422,8 +1134,7 @@ export function createLandmarkManager({
     shader.uniforms.uNightGlowTint = nightGlowTint;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uNightGlowTint;')
-      .replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(vec3(1.0), diffuseColor.rgb, uNightGlowTint);');
+      .replace('#include <emissivemap_fragment>', LM.ashlar.glowFrag);
   };
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
   const allMats = [...Object.values(mats), farMat];
@@ -1447,16 +1158,10 @@ export function createLandmarkManager({
   };
   const srcMats = pbrSource?.mats;
   if (srcMats) {
-    bindSharedPbr(mats.stone, 'normalMap', srcMats.wall?.normalMap);
-    bindSharedPbr(mats.stone, 'roughnessMap', srcMats.wall?.roughnessMap);
-    bindSharedPbr(mats.heritage, 'normalMap', srcMats.shop?.normalMap);
-    bindSharedPbr(mats.heritage, 'roughnessMap', srcMats.shop?.roughnessMap);
-    bindSharedPbr(mats.accent, 'normalMap', srcMats.wall?.normalMap);
-    bindSharedPbr(mats.accent, 'roughnessMap', srcMats.wall?.roughnessMap);
-    bindSharedPbr(mats.glass, 'normalMap', srcMats.glass?.normalMap);
-    bindSharedPbr(mats.glass, 'roughnessMap', srcMats.glass?.roughnessMap);
-    bindSharedPbr(mats.metal, 'normalMap', srcMats.glass?.normalMap);
-    bindSharedPbr(mats.metal, 'roughnessMap', srcMats.glass?.roughnessMap);
+    for (const [k, sk] of [['stone', 'wall'], ['heritage', 'shop'], ['accent', 'wall'], ['glass', 'glass'], ['metal', 'glass']]) {
+      bindSharedPbr(mats[k], 'normalMap', srcMats[sk]?.normalMap);
+      bindSharedPbr(mats[k], 'roughnessMap', srcMats[sk]?.roughnessMap);
+    }
   }
 
   const root = new THREE.Group();
@@ -1472,8 +1177,7 @@ export function createLandmarkManager({
   }
   gateTimberMaterial.emissive.setHex(0xffffff);
   gateTimberMaterial.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', LM.ashlar.gateTimberFrag);
   };
   allMats.push(blueRoofMaterial, gateTimberMaterial);
   const heritageById = {
