@@ -22,6 +22,7 @@ RAIL = (0.29, 0.30, 0.31)
 HANDRAIL = (0.43, 0.44, 0.45)
 FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
+VISIBILITY_TAB = (0.78, 0.74, 0.57)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
@@ -31,6 +32,17 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
                  if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
         bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect='EDGES')
     add_part(mesh, colors, part, color)
+
+
+def add_visibility_tab(mesh, colors, x):
+    # Thin applied sheeting on the road face (glTF -Z). The small
+    # offset prevents coplanar overlap with the painted post.
+    face_y = POST_WIDTH / 2 + 0.0006
+    part = bmesh.new()
+    part.faces.new([part.verts.new((x + dx, face_y, z)) for dx, z in
+                    ((-0.018, 0.735), (-0.018, 0.795),
+                     (0.018, 0.795), (0.018, 0.735))])
+    add_part(mesh, colors, part, VISIBILITY_TAB)
 
 
 def main():
@@ -45,6 +57,9 @@ def main():
         # create a seam while keeping the original top elevation.
         add_box(mesh, colors, (0.079, 0.079, 0.018), (x, 0, 0.931), FITTING, 0.003)
         add_box(mesh, colors, (0.127, 0.127, 0.036), (x, 0, 0.018), FITTING, 0.004)
+
+    for x in (-POST_SPACING, POST_SPACING):
+        add_visibility_tab(mesh, colors, x)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
