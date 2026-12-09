@@ -1,0 +1,90 @@
+"""Generate an original, unplaced Seoul flat-roof drain with Blender.
+
+Run: blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_roof_drain.py
+Blender Z=0 is the roof plane. The circular fixture has no preferred heading.
+"""
+
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_cyl,
+)
+
+FILENAME = "seoul-roof-drain-illustrative.glb"
+IRON = (0.32, 0.33, 0.32)
+FLANGE = (0.38, 0.39, 0.37)
+SUMP = (0.18, 0.19, 0.18)
+
+
+def make_shell(sections):
+    """Loft equal-sized rings and cap the two end sections."""
+    mesh = bmesh.new()
+    rings = [[mesh.verts.new(co) for co in section] for section in sections]
+    for first, second in zip(rings, rings[1:]):
+        for index in range(len(first)):
+            other = (index + 1) % len(first)
+            mesh.faces.new((first[index], first[other], second[other], second[index]))
+    mesh.faces.new(rings[0])
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def make_flange():
+    """Revolve a chamfered flange with an open, shallow receiving well."""
+    profile = ((0.148, 0.0), (0.148, 0.008), (0.140, 0.014),
+               (0.091, 0.014), (0.083, 0.010), (0.077, 0.004))
+    angles = [math.tau * index / 24 for index in range(24)]
+    return make_shell([
+        [(radius * math.cos(angle), radius * math.sin(angle), z) for angle in angles]
+        for radius, z in profile
+    ])
+
+
+def make_rib(angle):
+    """Sweep a tapered radial strainer rib between the flange and crown."""
+    radial = (math.cos(angle), math.sin(angle))
+    tangent = (-radial[1], radial[0])
+    profile = (
+        (0.103, 0.012, 0.019),
+        (0.103, 0.044, 0.018),
+        (0.073, 0.088, 0.016),
+        (0.036, 0.113, 0.014),
+    )
+    thickness = 0.009
+    return make_shell([
+        [(radial[0] * (radius + inset) + tangent[0] * side,
+          radial[1] * (radius + inset) + tangent[1] * side, z)
+         for inset, side in ((0, -width / 2), (0, width / 2),
+                             (-thickness, width / 2), (-thickness, -width / 2))]
+        for radius, z, width in profile
+    ])
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    flange = make_flange()
+    add_part(mesh, colors, flange, FLANGE)
+    for vertex in mesh.verts:
+        if vertex.co.z > 0 and math.hypot(vertex.co.x, vertex.co.y) <= 0.078:
+            colors[vertex] = SUMP
+
+    for index in range(12):
+        add_part(mesh, colors, make_rib(math.tau * index / 12), IRON)
+    crown = make_cyl(0.039, 0.034, 0.010, 16, (0, 0, 0.117))
+    add_part(mesh, colors, crown, IRON)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.77, metallic=0.18,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()
