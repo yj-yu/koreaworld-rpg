@@ -1,5 +1,5 @@
 import * as THREE from '../three-ns.js';
-import { DataTexture, RGBAFormat, FloatType, NearestFilter } from 'three';
+import { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } from 'three';
 import { assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import {
@@ -11,6 +11,8 @@ import {
 import './npc.css';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
+// [ARCH-3g] 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
+const fold = (sh, dec) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${dec}attribute float aKd;`).replace('void main() {', 'void main() {\nif(abs(aKd-aAnim.z)>.5){gl_Position=vec4(0,0,2,1);return;}'); };
 const MAX_VIS = 64, CORE_VIS = 14, CROWD_MAX = 40, CS = 500, D = document;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const show = (e, v) => { e.style.display = v ? 'block' : 'none'; }, cls = (e, c, v) => e?.classList.toggle(c, !!v);
@@ -514,14 +516,14 @@ export function createNpcManager(
     } else cls(tickerEl, 'show', 0);
 
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
-    for (const s of slots.values()) { s.n = 0; s.b.center.set(px, py + 2, pz); }
+    for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
     let bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === NK[26];
     const acc = a => (a.hl ? NCOL[0] : a.talkT > 0 ? NCOL[1] : a.specT > 0 ? NCOL[2] : at && !a.isCrowd && social.hasTopic(a.npc.uuid, at) ? NCOL[3] : 0);
 
     for (const a of all) {
       const cr = !!a.isCrowd; if (a.ab) continue;
-      const slot = slots.get(a.arch); if (!slot || slot.n >= MAX_VIS) continue;
+      const slot = slots.get(a.arch); if (!slot || slot.n >= MAX_VIS || slot.c.k >= slot.cap) continue;
       const dp = hy(a.x - px, ((a.y ?? py) - (playerPos.y || py)) * 2.2, a.z - pz);
       for (let i = 12; i < 15; i++) if (a[NK[i]] > 0) a[NK[i]] = max(0, a[NK[i]] - dt);
       const rw = !ride?.m && ride?.ag === a, g = !cr && isKid(a.npc) && a.npc.guardianUuid ? liveAct.get(a.npc.guardianUuid) : null, nV = a.pts.length >> 1;
@@ -547,7 +549,7 @@ export function createNpcManager(
         const sy = swA(a.x, a.z, 2), ty = sy > -1e8 ? sy : (coll.surfaceAt?.(a.x, a.z, gy ?? 1e9, .9) ?? (heightAt(a.x, a.z) + (a.sw || .23)));
         gy = a.y = gy == null || abs(ty - gy) > 1.8 ? ty : gy + cl(ty - gy, -dt * 4.5, dt * 4.5);
       }
-      const col = acc(a), k = slot.n++;
+      const col = acc(a), k = slot.c.k++; slot.n++;
       o3.position.set(a.x, gy, a.z); o3.rotation.set(gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
@@ -563,8 +565,8 @@ export function createNpcManager(
       }
     }
     for (const s of slots.values()) {
-      s.m.count = s.n;
-      if ((s.m.visible = s.n > 0)) for (const x of [s.m.instanceMatrix, s.m.instanceColor, s.a]) if (x) x.needsUpdate = true;
+      s.m.count = s.c.k;
+      if ((s.m.visible = s.c.k > 0)) for (const x of [s.m.instanceMatrix, s.m.instanceColor, s.a]) if (x) x.needsUpdate = true;
     }
 
     show(bub, bubA);
@@ -591,7 +593,7 @@ export function createNpcManager(
 
   function dispose() {
     disposed = true; ready = false; setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
-    for (const s of slots.values()) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); }
+    for (const s of slots.values()) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
     slots.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
     [cMat, boneTex, ringGeo, ringMat].forEach(x => x?.dispose?.()); cMat = boneTex = uB.value = null;
     [promptEl, tickerEl, drawerEl, bub, pillEl].forEach(x => x.remove());
@@ -614,7 +616,8 @@ export function createNpcManager(
     boneTex = new DataTexture(f32, ba.texWidth || 60, ba.texHeight || 180, RGBAFormat, FloatType);
     boneTex.minFilter = boneTex.magFilter = NearestFilter; boneTex.generateMipmaps = boneTex.flipY = false; boneTex.needsUpdate = true; uB.value = boneTex;
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 });
-    cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); };
+    let merged = null; // [ARCH-3g] 병합 경로면 정점 접기 주입
+    cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); if (merged) fold(sh, ''); };
     citizens = data.citizens || [];
     const seen = new Set();
     for (const c of citizens) {
@@ -625,13 +628,41 @@ export function createNpcManager(
       });
     }
     for (const [gu, list] of guMap) { let sx = 0, sz = 0; for (const c of list) { sx += toX(c.anchors.home.lon); sz += toZ(c.anchors.home.lat); } guC.push([gu, sx / list.length, sz / list.length]); }
-    ars.forEach((a, idx) => {
-      const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); if (!g) return;
+    // [ARCH-3g] 아키타입별 InstancedMesh(메인·그림자 각 DC, 창동 중거리 6+6) → 병합 지오메트리 InstancedMesh 1개(메인 1 + 그림자 1).
+    // 정점 aKd(아키타입) ≠ 인스턴스 aAnim.z면 정점 셰이더 첫머리에서 반환해 그리지 않는다(본 조회 생략). 그림자는 기존과 같은 기본 깊이 재질(본 애니메이션 없음)에 같은 접기만 더한 customDepthMaterial.
+    // 보이는 시민 수십 명 × 병합 정점 수천 개라 정점 비용은 작다. 속성 형식이 예상과 다르면 기존 아키타입별 경로.
+    let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g; });
+    const AT = ['position', 'normal', 'color', 'uv'], cap = MAX_VIS * 2;
+    if (gs.some(g => g) && gs.every(g => !g || AT.every(k => g.attributes[k]?.array instanceof Float32Array && !g.attributes[k].normalized))) {
+      if (!gs.every(g => !g || g.index)) gs = gs.map(g => g?.index ? g.toNonIndexed() : g);
+      const G = new THREE.BufferGeometry(), cat = (arrs, C = Float32Array) => { const o = new C(arrs.reduce((n, x) => n + x.length, 0)); let q = 0; for (const x of arrs) o.set(x, q), q += x.length; return o; };
+      const A = AT.map(() => []), kd = [], I = [];
+      let nv = 0;
+      gs.forEach((g, idx) => {
+        if (!g) return;
+        const n = g.attributes.position.count;
+        AT.forEach((k, j) => A[j].push(g.attributes[k].array));
+        kd.push(new Float32Array(n).fill(idx));
+        if (g.index) I.push(Uint32Array.from(g.index.array, v => v + nv));
+        nv += n;
+      });
+      AT.forEach((k, j) => G.setAttribute(k, new THREE.BufferAttribute(cat(A[j]), gs.find(g => g).attributes[k].itemSize)));
+      G.setAttribute('aKd', new THREE.BufferAttribute(cat(kd), 1));
+      if (I.length) G.setIndex(new THREE.BufferAttribute(cat(I, Uint32Array), 1));
+      const b = new THREE.Sphere(new THREE.Vector3(), 230), dm = new MeshDepthMaterial();
+      dm.onBeforeCompile = sh => fold(sh, 'attribute vec3 aAnim;');
+      const m = Object.assign(new THREE.InstancedMesh(G, cMat, cap), { count: 0, castShadow: true, visible: false, boundingSphere: b, customDepthMaterial: dm });
+      const r = new Float32Array(cap * 3), an = new m.instanceMatrix.constructor(r, 3), c = { k: 0 };
+      an.setUsage(THREE.DynamicDrawUsage); G.setAttribute(NID[10], an); m.setColorAt(0, tmpCol.setHex(0xffffff)); scene.add(m);
+      merged = m;
+      gs.forEach((g, idx) => g && (g.dispose(), slots.set(ars[idx].id, { i: idx, h: ars[idx].heightM || 1.68, g: G, m, a: an, r, b, n: 0, c, cap })));
+    } else ars.forEach((a, idx) => {
+      const g = gs[idx]; if (!g) return;
       const b = new THREE.Sphere(new THREE.Vector3(), 230);
       const m = Object.assign(new THREE.InstancedMesh(g, cMat, MAX_VIS), { count: 0, castShadow: true, visible: false, boundingSphere: b });
       const r = new Float32Array(MAX_VIS * 3), an = new m.instanceMatrix.constructor(r, 3);
       an.setUsage(THREE.DynamicDrawUsage); g.setAttribute(NID[10], an); m.setColorAt(0, tmpCol.setHex(0xffffff)); scene.add(m);
-      slots.set(a.id, { i: idx, h: a.heightM || 1.68, g, m, a: an, r, b, n: 0 });
+      slots.set(a.id, { i: idx, h: a.heightM || 1.68, g, m, a: an, r, b, n: 0, c: { k: 0 }, cap: MAX_VIS });
     });
     scene.add(ringMesh); ready = true; bump(0);
     if (st?.pos) { const t = todOf(), w = effW(); refreshActive(st.pos.x, st.pos.z, t, w); update(.016, st.pos, t, w); }
