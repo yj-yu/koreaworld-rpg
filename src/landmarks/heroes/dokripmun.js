@@ -31,6 +31,29 @@ export function buildDokripmun(A) {
 
   // 2) 본체: 단일 반원 홍예문 석축 (-1.0m 스커트) + 이맛돌
   A.archPortalWall(0, -1.0, 0, W, o.bodyTop + 1.0, D, ry, [{ x0: -halfPass, x1: halfPass, h: o.passH + 1.0 }], o.stoneHex, 0x1c1915);
+  // 정면 이맛돌의 방패형 오얏꽃 문장. 공개 사진을 바탕으로 한 비례 근사.
+  const shieldY = o.passH + 0.18, shieldZ = hd + 0.19;
+  const shield = [[0, -0.42], [0.28, -0.25], [0.34, 0.27], [0, 0.40], [-0.34, 0.27], [-0.28, -0.25]];
+  const stone = A.b.stone;
+  const rim = A.rgb(0xbfb8aa), face = A.rgb(0xd3ccbf), blossom = A.rgb(0xe9e2d4);
+  for (let i = 0; i < shield.length; i++) {
+    const [x0, y0] = shield[i], [x1, y1] = shield[(i + 1) % shield.length];
+    const outer0 = V(x0, shieldY + y0, shieldZ - 0.005);
+    const outer1 = V(x1, shieldY + y1, shieldZ - 0.005);
+    const inner0 = V(x0 * 0.87, shieldY + y0 * 0.87, shieldZ + 0.035);
+    const inner1 = V(x1 * 0.87, shieldY + y1 * 0.87, shieldZ + 0.035);
+    stone.pushQuad(...outer0, ...outer1, ...inner1, ...inner0, ...rim, 1, 1);
+    stone.pushTri(...V(0, shieldY, shieldZ + 0.035), ...inner0, ...inner1, ...face);
+  }
+  const petals = [0.09, 0.18, 0.205, 0.18];
+  const petalPoint = i => {
+    const angle = (i - 2) * Math.PI / 10 + Math.PI / 2;
+    const radius = petals[i % petals.length];
+    return V(Math.cos(angle) * radius, shieldY + Math.sin(angle) * radius, shieldZ + 0.042);
+  };
+  for (let i = 0; i < 20; i++) {
+    stone.pushTri(...V(0, shieldY, shieldZ + 0.07), ...petalPoint(i), ...petalPoint(i + 1), ...blossom);
+  }
   // 홍예 둘레 아치석 테(전·후면 돌출 띠) + 홍예 천장 야간 조명
   for (const s of sides) for (const side of sides) {
     box('stone', side * (halfPass + 0.35), 0.45, s * (hd + 0.06),
