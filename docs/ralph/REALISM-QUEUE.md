@@ -48,6 +48,18 @@
 
 ---
 
+## 극사실화 Wave 3 백로그 (`R17` ~ `R22`)
+> `R11`~`R16` 완결 후 바로 이어갈 차세대 극사실화 작업. (`src/landmarks/` 미수정 유지, JS 번들 예산 `< 395 KB` 준수 — 셰이더/JSON/Blender GLB 우선)
+
+- [ ] **R17** **핵심 상권(명동·강남·홍대·신림·종로) 야간 네온 간판 & 1층 쇼윈도 실내 깊이감 (`src/signs.js` · `public/data/streamer-shaders.json`)** — 1층 간판 야간 발광 색온도·가독성 보정 + 쇼윈도 내부 조명 깊이 표현 (추가 Draw Call `0`, JS 증가 `0`)
+- [ ] **R18** **서울 5대 지류하천(청계천·중랑천·안양천·홍제천·양재천) 친수 소품 Blender GLB (`src/props/`)** — 청계광장 소라/폭포 기단·징검다리·하천 보행교 난간·산책로 볼라드등 `InstancedMesh` (수면·차도 침범 `0건`, 추가 Draw Call `<= 2`, 저사양 `0`)
+- [ ] **R19** **서울 전통시장·골목 생활 소품 Blender GLB 팩 (`src/props/`)** — 시장 천막 어닝·벽면 에어컨 실외기·입간판·골목 도로 반사경 보도/벽면 스냅 (추가 Draw Call `<= 3`, 저사양 `0`)
+- [ ] **R20** **대중교통 실사 디테일 (`src/traffic/index.js` · `src/subway.js`)** — 파랑/초록/빨강 광역버스 전면 LED 행선판·전조등/미등 야간 글로우 + 해치택시 등화 고도화 (추가 Draw Call `<= 1`)
+- [ ] **R21** **서울 5대 산악(북한산·남산·관악산·도봉산·인왕산) 화강암 노두 PBR & 등산로 전망데크 (`public/data/streamer-shaders.json` · `src/props/`)** — 급경사 화강암 암벽 셰이더 디테일 보강 + 산악 목재 전망데크/이정표 GLB (추가 Draw Call `<= 1`)
+- [ ] **R22** **전역 번들·성능 최종 다이어트 (`worker < 14.5KB`, `totalJS < 385KB`, `DC < 115`, `0 leaks`)** — `streamer-shaders.json`/정적 JSON 추가 외재화로 향후 에셋 확장 여유 확보
+
+---
+
 ## 진행 로그 (최신이 위)
 - 2026-12-09 | R12 | [Wave 9 Track 1] 서울 지하철 50개역 출구 캐노피 건축 PBR 고도화(`src/subway.js` · `public/data/subway-meta.json`, `+2` DC: `canopyMesh`/`glassMesh`/`totemMesh`/`badgeMesh`, `+0.7 KB` gz JS `5.4→6.1 KB`, `totalJS 388.3 KB < 392 KB`) + R12 유리 커튼월 파랑 과포화 교정 & 우천 야간 아스팔트 웅덩이 수직 신장 반사(`public/data/streamer-shaders.json`, `+0 B` JS, `+0` DC). 화강석 마름돌 파라펫(-0.35m 스커트·모따기 두겁)·황색 점자블록·하향 계단/스테인리스 난간·다크 아노다이징 철골 프레임·경사 반투명 강화유리 캐노피/방풍유리·원형 `지하철/METRO` 노선 폴대 배지·`uNight` 연동 계단실 온백색 소핏/내부 반사광·노선색 백라이트 적용(`dispose()` GPU 누수 `0`, 50개역 차도 침범 `0건`). `px`/`wall`/`shop` 커튼월(`gs==0/1/4`, `wA==0/6`, `>350m` 원경 유리 발광 `0x6da8e6` 청색 튐 해소) 중립 저철분 스틸그레이 톤다운 및 `road` 우천 야간 2-레이어 월드 앵커 시선-신장 나트륨/LED 웅덩이 반사(셀 경계 페이드 무이음) 적용. Headless Chromium 3뷰(`r12-01-gwanghwamun-subway-noon.png` DC 148, `r12-02-gwanghwamun-subway-night.png` DC 146, `r12-03-gangnam-rain-night-puddles.png` DC 139, 콘솔·WebGL 에러 `0`, GPU 누수 `0`) + `tests/data-contracts` · `tests/regress-terrain-hooks` · `scripts/audit-conflicts`(겹침 0) · `npm run perf:quick` 전부 PASS
 - 2026-12-08 | R15 | [Wave 6 Track 2] 날씨(비/눈) 표면 PBR 셰이더 반응(`src/weather.js` · `src/streamer.js`, 추가 PBR Draw Call `0`, `mats.road` 셰이더 재컴파일 히치 제거): 공유 `uWet`/`uSnow`(`0..1`) 유니폼을 `createWeatherSystem.update()`에서 부드럽게 보간(`dispose()` 시 `uWet=0, uSnow=0, road.metalness=0.02` 완전 복원)하고 `WSN`(`uSkyTint`+`uNight` 연동) 매크로로 주간(`#e6ecf4` 톤)·노을(난색)·야간(비발광 달빛 청회색) 설면 색감 자동 동기화. 우천 시 아스팔트·화강판석 물웅덩이 물리 암화(`0.66–0.78×`)·저거칠기(`0.10–0.26`)·노멀 평탄화·야간 앰버/시안 가로등 프레넬 반사 리본 및 건물 하부(`<2.5m`) 빗물 튀김/줄무늬 적용; 강설 시 옥상/처마(`r01Nw.y` 상향면)·지형/남산 경사면(급경사 암벽 노출, 수면 제외)·보도/연석/갓길 적설과 중앙 차로 바퀴자국 슬러시(`roughness 0.32`) 구분(추가 텍스처 0, 저사양 호환). 눈높이 HUD 제거 3뷰(`/tmp/seoulworld-audit/wave6-r15/01-gwanghwamun-snow-noon.png` DC 104→105 · `pureBlack 0.0%`, `02-namsan-rooftops-snow-sunset.png` DC 110→111 · `pureBlack 0.169%`, `03-gangnam-rain-night.png` DC 98→99 · `pureBlack 0.0%`, `pureWhite 0.0%`, 콘솔·WebGL 에러 0, `+0` PBR DC) 시각 검증 + `npm run build` gzip 델타 `+0.39 KB` (`weather 3.17→3.25`, `streamer 30.62→30.93`, `index 44.79→44.79 KB`, `<= +0.40 KB` 예산 충족) + `tests/regress-terrain-hooks`(R15 유니폼·클램핑·보간·`dispose` 복원 확장) · `tests/worker-geometry-check` · `scripts/audit-conflicts`(겹침 0) 전부 PASS
