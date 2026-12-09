@@ -1,8 +1,7 @@
 // [JS-DIET-4] Compact FMB1 binary runtime loader for gwanak-rpg fleet vehicles (15 ground + 4 traffic)
 // Procedural builders preserved in scripts/lib/fleet-bake/ and baked via scripts/bake-fleet-models.mjs.
-import * as THREE from '../three-ns.js';
+import * as T from '../three-ns.js'; // [ARCH-3d] `const T = THREE` 별칭은 네임스페이스 객체(60 게터)를 번들에 실체화 → 직접 import
 import { FleetSpecs as specs } from './specs.js';
-const T = THREE;
 const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const SRGB_LUT = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2);
 
