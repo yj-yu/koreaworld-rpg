@@ -20,6 +20,7 @@ FILENAME = "seoul-bollard-illustrative-recessed.glb"
 SIDES = 20
 SLEEVE = (0.24, 0.25, 0.26)
 DUSTED_SLEEVE = (0.34, 0.33, 0.31)
+DUST_BASE_HEIGHT = 0.047
 DUST_FADE_HEIGHT = 0.19
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
@@ -47,7 +48,7 @@ PROFILE = (
     (0.043, 0.071, COLLAR),
     # Fade a pavement dust tint into the sleeve over the lowest 143 mm.
     # The fade ring follows the existing cylinder and adds no silhouette detail.
-    (0.047, 0.083, DUSTED_SLEEVE),
+    (DUST_BASE_HEIGHT, 0.083, DUSTED_SLEEVE),
     (DUST_FADE_HEIGHT, 0.083, SLEEVE),
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
@@ -88,8 +89,15 @@ def main():
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
-        for vertex in ring:
-            sleeve_colors[vertex] = (*color, 1.0)
+        for angle, vertex in zip(angles, ring):
+            tint = color
+            if height == DUST_BASE_HEIGHT:
+                # Uneven splash and dust collection around the socket. Two
+                # broad lobes of different strengths avoid a uniform stripe.
+                dust = 0.65 + 0.38 * math.cos(angle - 0.65) + 0.20 * math.cos(2 * angle + 0.5)
+                tint = tuple(clean + dust * (worn - clean)
+                             for clean, worn in zip(SLEEVE, DUSTED_SLEEVE))
+            sleeve_colors[vertex] = (*tint, 1.0)
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
