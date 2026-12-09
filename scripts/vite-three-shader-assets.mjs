@@ -7,17 +7,29 @@ const importId = 'virtual:seoul-three-shaders';
 const virtualId = '\0' + importId;
 const require = createRequire(import.meta.url);
 const assetName = 'three-shaders.json';
+const chunkPattern = /[\\/]three[\\/]src[\\/]renderers[\\/]shaders[\\/]ShaderChunk[\\/]([^\\/]+\.glsl\.js)$/;
 
+// The Three.js source alias lets us extract the immutable shader chunks before bundling.
 export function threeShaderAssetsPlugin() {
   const dir = path.resolve(path.dirname(require.resolve('three')), '../src/renderers/shaders/ShaderChunk');
-  const suffix = '.glsl.js';
-  const chunkNames = new Set(fs.readdirSync(dir).filter(name => name.endsWith(suffix))
-    .map(name => name.slice(0, -suffix.length)));
+  const sources = [];
+  const slots = new Map();
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!name.endsWith('.glsl.js')) continue;
+    const code = fs.readFileSync(path.join(dir, name), 'utf8');
+    const shader = /^export default\s*\/\* glsl \*\/\s*\x60([\s\S]*)\x60;\s*$/.exec(code)?.[1];
+    if (!shader || shader.length < 3500 || /[\\\x60$]/.test(shader)) continue;
+    slots.set(name, sources.length);
+    sources.push(minifyGLSL(shader.replaceAll('\r\n', '\n'), false));
+  }
   let ref;
 
   return {
     name: 'seoul-three-shader-assets',
     apply: 'build',
+    buildStart() {
+      ref = undefined;
+    },
     resolveId(id) {
       if (id === importId) return virtualId;
     },
@@ -29,21 +41,11 @@ export function threeShaderAssetsPlugin() {
         'export default await response.json();',
       ].join('\n');
     },
-    transform(code, id) {
-      // Three's package entry already contains its ShaderChunk sources as string literals.
-      if (!/[\\/]three[\\/]build[\\/]three\.module\.js$/.test(id)) return;
-      const sources = [];
-      const transformed = code.replace(/^var (\w+) = ("(?:[^"\\]|\\.)*");\r?$/gm, (line, name, literal) => {
-        if (!chunkNames.has(name)) return line;
-        const shader = JSON.parse(literal);
-        if (shader.length < 3500) return line;
-        const slot = sources.length;
-        sources.push(minifyGLSL(shader, false));
-        return 'var ' + name + ' = threeShaderData[' + slot + '];';
-      });
-      if (!sources.length) return;
-      ref = this.emitFile({ type: 'asset', name: assetName, source: JSON.stringify(sources) });
-      return "import threeShaderData from '" + importId + "';\n" + transformed;
+    transform(_code, id) {
+      const slot = slots.get(chunkPattern.exec(id)?.[1]);
+      if (slot === undefined) return;
+      ref ??= this.emitFile({ type: 'asset', name: assetName, source: JSON.stringify(sources) });
+      return "import threeShaderData from '" + importId + "';\nexport default threeShaderData[" + slot + '];';
     },
     transformIndexHtml: {
       order: 'post',

@@ -207,17 +207,19 @@ for (const f of jsFiles) {
   if (f !== entryJs) vendorJs.push(`${f}=${(gz / 1024).toFixed(1)}KB`);
 }
 const entryGzip = gzipMap[entryJs];
-const workerGzip = gzipMap[workerJs];
+const workerSharedGzip = jsFiles.filter(f => /^chunk-shared-.*\.js$/.test(f))
+  .reduce((sum, f) => sum + gzipMap[f], 0);
+const workerGzip = gzipMap[workerJs] + workerSharedGzip;
 const bootCoreGzip = jsFiles
-  .filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker)-/.test(f))
+  .filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker|chunk-shared)-/.test(f))
   .reduce((s, f) => s + gzipMap[f], 0);
 assert.ok(
   entryGzip < 60 * 1024,
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15.5 * 1024, // [JS-DIET-W] 15 KB 복귀 (수목 제외 원 JSON 이전, 개요/옥상 팔레트 메인 전달), [BLDG-A5bv] 15→15.5 KB(15,872B): 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
-  `chunk-worker JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget (Three.js leaked back into worker?)`
+  workerGzip < 15.5 * 1024, // Includes shared imports on a cold worker load.
+  `chunk-worker with shared geometry JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.5 KB budget`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
@@ -230,8 +232,9 @@ assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
 );
-// [SENTINEL-08] 부팅 경로 JS(boot) vs 지연 로드 청크(lazy) 분리 집계 — 히어로 랜드마크는 랜드마크별 lazy 청크로 개별 가드
-const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/heroes').filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
+// [JS-DIET-8] 가까운 지역의 근접 빌더가 청크를 공유한다. 각 지역과 전체 전송 상한은 그대로 둔다.
+const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/hero-regions')
+  .filter(f => /^hero-[a-z-]+\.js$/.test(f)).map(f => f.slice(0, -3)).sort();
 // 히어로 id는 [a-z0-9-]만 사용 (정규식 이스케이프 불필요), 해시는 Vite 기본 8자
 const HERO_CHUNK_RE = new RegExp('^(' + HERO_CHUNK_IDS.join('|') + ')-[\\w-]{8}\\.js$');
 const MAX_HERO_CHUNK_KB = 6;       // 랜드마크 하나 근접 시 추가 전송 상한
@@ -239,7 +242,9 @@ const MAX_HERO_LAZY_TOTAL_KB = 40; // 전 히어로 빌더 합계 (랜드마크 
 const MAX_LANDMARK_CORE_KB = 20;   // 매니저,실루엣,충돌 풋프린트 공용 청크
 const heroChunks = jsFiles.filter(f => HERO_CHUNK_RE.test(f));
 const landmarkCore = jsFiles.filter(f => /^landmarks-/.test(f));
-assert.ok(heroChunks.length >= 20, `Expected per-landmark lazy hero chunks (>=20), got ${heroChunks.length}`);
+assert.ok(HERO_CHUNK_IDS.length > 0, 'Expected lazy hero regions');
+assert.deepEqual(heroChunks.map(f => HERO_CHUNK_RE.exec(f)[1]).sort(), HERO_CHUNK_IDS,
+  'Expected one lazy hero chunk per region');
 for (const f of heroChunks) {
   assert.ok(gzipMap[f] < MAX_HERO_CHUNK_KB * 1024, `Hero chunk ${f} gzip ${(gzipMap[f] / 1024).toFixed(1)} KB exceeded ${MAX_HERO_CHUNK_KB} KB`);
 }

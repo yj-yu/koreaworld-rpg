@@ -7,12 +7,15 @@ import sys
 from pathlib import Path
 
 import bmesh
+import bpy
 from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
+from gen_seoul_parks_and_entries import (
+    OUT_DIR, add_part, clear_scene, make_box, make_cyl, make_pbr_material, srgb_to_linear,
+)
 
 FILENAME = "park-bench-illustrative-slats.glb"
 WOOD = (
@@ -66,6 +69,43 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x):
     nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
                    rot=rear_orientation, cap_bot=False)
     add_part(mesh, colors, nut, ANCHOR_HEAD)
+
+
+def export_bench(mesh, colors):
+    # Each board is a separate part with a timber palette color at every vertex.
+    for face in mesh.faces:
+        face.material_index = int(all(colors[vertex] in WOOD for vertex in face.verts))
+
+    asset = bpy.data.meshes.new("Asset")
+    mesh.to_mesh(asset)
+    attr = asset.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
+    for vertex in mesh.verts:
+        attr.data[vertex.index].color = (*map(srgb_to_linear, colors[vertex]), 1.0)
+    mesh.free()
+    asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
+    asset.materials.append(make_pbr_material("Satin sealed timber", roughness=0.42, metallic=0.0))
+
+    obj = bpy.data.objects.new("Asset", asset)
+    bpy.context.collection.objects.link(obj)
+    obj["provenance"] = "illustrative"
+    obj["placement"] = "unplaced"
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.gltf(
+        filepath=str(Path(OUT_DIR) / FILENAME),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=True,
+        export_yup=True,
+        export_normals=True,
+        export_texcoords=False,
+        export_attributes=True,
+        export_extras=True,
+        export_materials="EXPORT",
+        export_lights=False,
+        export_cameras=False,
+        export_animations=False,
+    )
 
 
 def main():
@@ -138,9 +178,7 @@ def main():
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x)
 
-    # A shared satin finish for sealed timber and coated hardware keeps one primitive.
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.55, metallic=0.0,
-                        illustrative=True)
+    export_bench(mesh, colors)
 
 
 if __name__ == "__main__":

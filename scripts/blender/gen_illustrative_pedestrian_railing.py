@@ -75,18 +75,18 @@ def add_lower_rail(mesh, colors, length, center):
     add_part(mesh, colors, part, RAIL)
 
 
-def add_upper_fastener(mesh, colors, x, rotation):
+def add_sleeve_fastener(mesh, colors, x, height, sleeve_width, rotation):
+    face_y = -sleeve_width / 2
     # Seat the washer into the sleeve, with its face behind the wrench flats.
-    washer = make_cyl(0.010, 0.010, 0.0018, 12, (x, -0.036, 0.875),
+    washer = make_cyl(0.010, 0.010, 0.0018, 12, (x, face_y - 0.0005, height),
                       rot=rotation, cap_bot=False)
     add_part(mesh, colors, washer, WASHER)
 
     # A small chamfer leaves the hex flats visible and catches grazing light.
-    # Keep the head's original projection from the sleeve.
-    head = make_cyl(0.008, 0.008, 0.004, 6, (x, -0.0385, 0.875),
+    head = make_cyl(0.008, 0.008, 0.004, 6, (x, face_y - 0.003, height),
                     rot=rotation, cap_bot=False)
     face_edges = [edge for edge in head.edges
-                  if all(vertex.co.y < -0.0404 for vertex in edge.verts)]
+                  if all(vertex.co.y < face_y - 0.0049 for vertex in edge.verts)]
     bmesh.ops.bevel(head, geom=face_edges, offset=0.0008, segments=1, affect='EDGES')
     add_part(mesh, colors, head, FASTENER)
 
@@ -123,9 +123,10 @@ def main():
             x = bay_center + side * (span / 2 - 0.014)
             add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875),
                     FITTING, 0.003, axis=0)
-            add_upper_fastener(mesh, colors, x, fastener_rotation)
+            add_sleeve_fastener(mesh, colors, x, 0.875, 0.071, fastener_rotation)
             add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232),
                     FITTING, 0.003, axis=0)
+            add_sleeve_fastener(mesh, colors, x, 0.232, 0.047, fastener_rotation)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
             # Ease the exposed corners so raking light catches the pickets.
