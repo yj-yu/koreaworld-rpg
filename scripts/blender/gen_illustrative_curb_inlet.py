@@ -73,6 +73,10 @@ def main():
         bmesh.ops.bevel(bar, geom=list(bar.edges), offset=0.002, segments=1,
                         affect="EDGES")
         add_part(mesh, colors, bar, IRON)
+    # Tie the bars into the removable rim below the walking surface and
+    # above the fixed frame's support ledge.
+    crossbar = make_box(0.546, 0.018, 0.008, (0, 0, -0.021))
+    add_part(mesh, colors, crossbar, (0.25, 0.27, 0.28))
     finalize_and_export(FILENAME, mesh, colors, roughness=0.63, metallic=0.30,
                         illustrative=True)
 
