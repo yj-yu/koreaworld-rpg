@@ -22,6 +22,8 @@ SLEEVE = (0.24, 0.25, 0.26)
 DUSTED_SLEEVE = (0.34, 0.33, 0.31)
 DUST_BASE_HEIGHT = 0.047
 DUST_FADE_HEIGHT = 0.19
+RUB_TINT = (0.38, 0.38, 0.37)
+RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
 BAND = (0.87, 0.79, 0.56)
 BAND_BOTTOM = 0.645
@@ -50,6 +52,8 @@ PROFILE = (
     # The fade ring follows the existing cylinder and adds no silhouette detail.
     (DUST_BASE_HEIGHT, 0.083, DUSTED_SLEEVE),
     (DUST_FADE_HEIGHT, 0.083, SLEEVE),
+    # Long, softened rub on one side of the molded cover.
+    *((height, 0.083, SLEEVE) for height in RUB_PROFILE),
     # Shallow molded seam beneath the visibility band. The sloped sides
     # catch grazing light while the darker floor keeps the recess readable.
     (0.565, 0.083, SLEEVE),
@@ -97,6 +101,13 @@ def main():
                 dust = 0.65 + 0.38 * math.cos(angle - 0.65) + 0.20 * math.cos(2 * angle + 0.5)
                 tint = tuple(clean + dust * (worn - clean)
                              for clean, worn in zip(SLEEVE, DUSTED_SLEEVE))
+            if height in RUB_PROFILE:
+                # Shift the center up the sleeve for a slightly oblique rub.
+                center = -math.pi / 2 + 2.4 * (height - 0.38)
+                falloff = max(0.0, (math.cos(angle - center) - 0.72) / 0.28)
+                wear = RUB_PROFILE[height] * falloff ** 2
+                tint = tuple(clean + wear * (worn - clean)
+                             for clean, worn in zip(SLEEVE, RUB_TINT))
             sleeve_colors[vertex] = (*tint, 1.0)
         rings.append(ring)
 
@@ -122,6 +133,7 @@ def main():
             0.0 <= height <= UPPER_BAND_SHOULDER
             and height not in SOCKET_SHOULDER_HEIGHTS
             and height != DUST_FADE_HEIGHT
+            and height not in RUB_PROFILE
         )
         # Stop the groove wall normals from spilling onto the flat crown.
         groove_lip = radius in CROWN_GROOVE_LIP_RADII
