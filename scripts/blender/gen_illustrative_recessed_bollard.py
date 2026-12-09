@@ -25,7 +25,8 @@ BAND_BOTTOM = 0.645
 BAND_TOP = 0.715
 
 # Height and radius in meters. The narrow sloped shoulders frame an inset
-# visibility band. The upper rings round the crown into a small flat top.
+# visibility band. The upper rings approximate an elliptical crown, tangent
+# to the sleeve and to the flat top. The last ring keeps the cap center flat.
 PROFILE = (
     (-0.30, 0.066, COLLAR),
     (0.0, 0.092, COLLAR),
@@ -38,8 +39,11 @@ PROFILE = (
     (0.716, 0.070, COLLAR),
     (0.724, 0.074, SLEEVE),
     (0.817, 0.074, SLEEVE),
-    (0.839, 0.064, SLEEVE),
+    (0.830, 0.072, SLEEVE),
+    (0.840, 0.065, SLEEVE),
+    (0.847, 0.055, SLEEVE),
     (0.850, 0.043, SLEEVE),
+    (0.850, 0.036, SLEEVE),
 )
 
 
@@ -64,7 +68,7 @@ def main():
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
             face.smooth = True
             face.material_index = int(height == BAND_BOTTOM)
-    mesh.faces.new(rings[-1])
+    mesh.faces.new(rings[-1]).smooth = True
 
     # Keep the groove and collar shoulders crisp without faceting the sleeve.
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
