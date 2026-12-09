@@ -1,5 +1,5 @@
 """Generate an unplaced, illustrative Seoul stair-side bicycle wheel channel."""
-from math import atan
+from math import atan, hypot
 from pathlib import Path
 import sys
 
@@ -40,6 +40,35 @@ def channel_section(lip_height):
     )
 
 
+def make_grip_liner():
+    """A trimmed strip with tapered ends, buried slightly into the steel floor."""
+    liner = bmesh.new()
+    sections = []
+    for x, half_width, height in (
+        (0.055, 0.0375, 0.0003),
+        (0.085, 0.0525, 0.001),
+        (1.715, 0.0525, 0.001),
+        (1.745, 0.0375, 0.0003),
+    ):
+        floor = x * RISE_PER_METER + FLOOR_HEIGHT
+        top = floor + height * hypot(1, RISE_PER_METER)
+        sections.append([
+            liner.verts.new((x, -half_width, floor - 0.001)),
+            liner.verts.new((x, half_width, floor - 0.001)),
+            liner.verts.new((x, half_width, top)),
+            liner.verts.new((x, -half_width, top)),
+        ])
+
+    for lower, upper in zip(sections, sections[1:]):
+        # The steel hides the underside.
+        for i in (1, 2, 3):
+            j = (i + 1) % 4
+            liner.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    liner.faces.new(list(reversed(sections[0])))
+    liner.faces.new(sections[-1])
+    return liner
+
+
 def main():
     clear_scene()
     mesh, colors, sections = bmesh.new(), {}, []
@@ -60,15 +89,7 @@ def main():
     mesh.faces.new(sections[-1])
 
     slope = Matrix.Rotation(-atan(RISE_PER_METER), 3, 'Y')
-    # Leave bare lead-ins and steel shoulders on both sides of the grip liner.
-    # Sink the underside into the floor to avoid a coplanar bottom face.
-    liner_start, liner_end = 0.055, 1.745
-    liner_center = (liner_start + liner_end) / 2
-    liner_length = (liner_end - liner_start) * Vector((1, 0, RISE_PER_METER)).length
-    liner = make_box(liner_length, 0.105, 0.002,
-                     (liner_center, 0, liner_center * RISE_PER_METER + FLOOR_HEIGHT),
-                     rot=slope, omit="b")
-    add_part(mesh, colors, liner, GRIP_LINER)
+    add_part(mesh, colors, make_grip_liner(), GRIP_LINER)
 
     # The plates straddle the underside, with the hex heads outside the lips.
     for x in (0.14, 1.66):
