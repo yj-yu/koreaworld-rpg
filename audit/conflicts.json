@@ -1,10 +1,10 @@
 {
- "generated": "2026-12-09T06:31:06.714Z",
+ "generated": "2026-12-09T06:52:12.504Z",
  "source": "public/chunks",
  "chunks": 2624,
- "buildings": 658082,
+ "buildings": 658074,
  "roads": 186358,
- "signs": 25289,
+ "signs": 25288,
  "buildingOverlap": 0,
  "buildingOnRoad": 129,
  "buildingOnRoadNonBridge": 0,
@@ -26,7 +26,7 @@
   "bb": [],
   "br": [
    {
-    "building": 86579,
+    "building": 86571,
     "chunk": "7,5",
     "roadChunk": "7,5",
     "roadIdx": 52,
@@ -38,7 +38,7 @@
     ]
    },
    {
-    "building": 86579,
+    "building": 86571,
     "chunk": "7,5",
     "roadChunk": "7,6",
     "roadIdx": 1,
@@ -50,7 +50,7 @@
     ]
    },
    {
-    "building": 86579,
+    "building": 86571,
     "chunk": "7,5",
     "roadChunk": "7,6",
     "roadIdx": 2,
@@ -62,7 +62,7 @@
     ]
    },
    {
-    "building": 94594,
+    "building": 94586,
     "chunk": "9,7",
     "roadChunk": "9,7",
     "roadIdx": 34,
@@ -74,7 +74,7 @@
     ]
    },
    {
-    "building": 112421,
+    "building": 112413,
     "chunk": "14,7",
     "roadChunk": "14,7",
     "roadIdx": 48,
@@ -86,7 +86,7 @@
     ]
    },
    {
-    "building": 117361,
+    "building": 117353,
     "chunk": "16,6",
     "roadChunk": "15,6",
     "roadIdx": 41,
@@ -98,7 +98,7 @@
     ]
    },
    {
-    "building": 117283,
+    "building": 117275,
     "chunk": "15,8",
     "roadChunk": "15,7",
     "roadIdx": 8,
@@ -110,7 +110,7 @@
     ]
    },
    {
-    "building": 117283,
+    "building": 117275,
     "chunk": "15,8",
     "roadChunk": "15,7",
     "roadIdx": 9,
@@ -122,7 +122,7 @@
     ]
    },
    {
-    "building": 117283,
+    "building": 117275,
     "chunk": "15,8",
     "roadChunk": "15,7",
     "roadIdx": 22,
@@ -134,7 +134,7 @@
     ]
    },
    {
-    "building": 117283,
+    "building": 117275,
     "chunk": "15,8",
     "roadChunk": "15,7",
     "roadIdx": 78,
@@ -146,7 +146,7 @@
     ]
    },
    {
-    "building": 117361,
+    "building": 117353,
     "chunk": "16,6",
     "roadChunk": "15,7",
     "roadIdx": 102,
@@ -158,7 +158,7 @@
     ]
    },
    {
-    "building": 117283,
+    "building": 117275,
     "chunk": "15,8",
     "roadChunk": "15,8",
     "roadIdx": 4,
@@ -170,7 +170,7 @@
     ]
    },
    {
-    "building": 117283,
+    "building": 117275,
     "chunk": "15,8",
     "roadChunk": "15,8",
     "roadIdx": 11,
@@ -182,7 +182,7 @@
     ]
    },
    {
-    "building": 173223,
+    "building": 173215,
     "chunk": "15,-8",
     "roadChunk": "15,-8",
     "roadIdx": 85,
@@ -194,7 +194,7 @@
     ]
    },
    {
-    "building": 203135,
+    "building": 203127,
     "chunk": "24,-10",
     "roadChunk": "23,-10",
     "roadIdx": 17,
@@ -206,7 +206,7 @@
     ]
    },
    {
-    "building": 203135,
+    "building": 203127,
     "chunk": "24,-10",
     "roadChunk": "24,-10",
     "roadIdx": 9,
@@ -218,7 +218,7 @@
     ]
    },
    {
-    "building": 203199,
+    "building": 203191,
     "chunk": "23,-11",
     "roadChunk": "23,-11",
     "roadIdx": 2,
@@ -230,7 +230,7 @@
     ]
    },
    {
-    "building": 203165,
+    "building": 203157,
     "chunk": "23,-11",
     "roadChunk": "23,-11",
     "roadIdx": 2,
@@ -242,7 +242,7 @@
     ]
    },
    {
-    "building": 238031,
+    "building": 238023,
     "chunk": "5,-23",
     "roadChunk": "5,-23",
     "roadIdx": 1,
@@ -254,7 +254,7 @@
     ]
    },
    {
-    "building": 238033,
+    "building": 238025,
     "chunk": "5,-23",
     "roadChunk": "5,-23",
     "roadIdx": 1,
@@ -266,7 +266,7 @@
     ]
    },
    {
-    "building": 238006,
+    "building": 237998,
     "chunk": "5,-23",
     "roadChunk": "5,-23",
     "roadIdx": 1,
@@ -278,7 +278,7 @@
     ]
    },
    {
-    "building": 238007,
+    "building": 237999,
     "chunk": "5,-23",
     "roadChunk": "5,-23",
     "roadIdx": 1,
@@ -290,7 +290,7 @@
     ]
    },
    {
-    "building": 238013,
+    "building": 238005,
     "chunk": "5,-23",
     "roadChunk": "5,-23",
     "roadIdx": 1,
@@ -302,7 +302,7 @@
     ]
    },
    {
-    "building": 238041,
+    "building": 238033,
     "chunk": "5,-23",
     "roadChunk": "5,-23",
     "roadIdx": 1,
@@ -314,7 +314,7 @@
     ]
    },
    {
-    "building": 256986,
+    "building": 256978,
     "chunk": "6,-19",
     "roadChunk": "6,-19",
     "roadIdx": 66,
@@ -326,7 +326,7 @@
     ]
    },
    {
-    "building": 259795,
+    "building": 259787,
     "chunk": "5,-16",
     "roadChunk": "5,-16",
     "roadIdx": 56,
@@ -338,7 +338,7 @@
     ]
    },
    {
-    "building": 259911,
+    "building": 259903,
     "chunk": "5,-16",
     "roadChunk": "4,-16",
     "roadIdx": 3,
@@ -350,7 +350,7 @@
     ]
    },
    {
-    "building": 306653,
+    "building": 306645,
     "chunk": "-8,-14",
     "roadChunk": "-8,-14",
     "roadIdx": 3,
@@ -362,7 +362,7 @@
     ]
    },
    {
-    "building": 333652,
+    "building": 333644,
     "chunk": "-4,-20",
     "roadChunk": "-4,-20",
     "roadIdx": 0,
@@ -374,7 +374,7 @@
     ]
    },
    {
-    "building": 345578,
+    "building": 345570,
     "chunk": "-5,1",
     "roadChunk": "-5,1",
     "roadIdx": 93,
@@ -386,7 +386,7 @@
     ]
    },
    {
-    "building": 345594,
+    "building": 345586,
     "chunk": "-5,1",
     "roadChunk": "-5,1",
     "roadIdx": 93,
@@ -398,7 +398,7 @@
     ]
    },
    {
-    "building": 345565,
+    "building": 345557,
     "chunk": "-5,1",
     "roadChunk": "-5,1",
     "roadIdx": 93,
@@ -410,7 +410,7 @@
     ]
    },
    {
-    "building": 345670,
+    "building": 345662,
     "chunk": "-5,1",
     "roadChunk": "-5,1",
     "roadIdx": 93,
@@ -422,7 +422,7 @@
     ]
    },
    {
-    "building": 345687,
+    "building": 345679,
     "chunk": "-5,1",
     "roadChunk": "-5,1",
     "roadIdx": 93,
@@ -434,7 +434,7 @@
     ]
    },
    {
-    "building": 355669,
+    "building": 355661,
     "chunk": "-7,-6",
     "roadChunk": "-7,-6",
     "roadIdx": 39,
@@ -446,7 +446,7 @@
     ]
    },
    {
-    "building": 396077,
+    "building": 396069,
     "chunk": "-18,4",
     "roadChunk": "-18,4",
     "roadIdx": 124,
@@ -458,7 +458,7 @@
     ]
    },
    {
-    "building": 396076,
+    "building": 396068,
     "chunk": "-18,4",
     "roadChunk": "-18,4",
     "roadIdx": 124,
@@ -470,7 +470,7 @@
     ]
    },
    {
-    "building": 396240,
+    "building": 396232,
     "chunk": "-18,3",
     "roadChunk": "-18,3",
     "roadIdx": 53,
@@ -482,7 +482,7 @@
     ]
    },
    {
-    "building": 403642,
+    "building": 403634,
     "chunk": "-20,15",
     "roadChunk": "-20,15",
     "roadIdx": 34,
@@ -494,7 +494,7 @@
     ]
    },
    {
-    "building": 403642,
+    "building": 403634,
     "chunk": "-20,15",
     "roadChunk": "-20,15",
     "roadIdx": 35,
@@ -506,7 +506,7 @@
     ]
    },
    {
-    "building": 427854,
+    "building": 427846,
     "chunk": "-17,3",
     "roadChunk": "-17,3",
     "roadIdx": 6,
@@ -518,7 +518,7 @@
     ]
    },
    {
-    "building": 459178,
+    "building": 459170,
     "chunk": "-14,28",
     "roadChunk": "-14,28",
     "roadIdx": 33,
@@ -530,7 +530,7 @@
     ]
    },
    {
-    "building": 488934,
+    "building": 488926,
     "chunk": "-13,11",
     "roadChunk": "-13,11",
     "roadIdx": 65,
@@ -542,7 +542,7 @@
     ]
    },
    {
-    "building": 539641,
+    "building": 539633,
     "chunk": "1,21",
     "roadChunk": "1,21",
     "roadIdx": 7,
@@ -554,7 +554,7 @@
     ]
    },
    {
-    "building": 539635,
+    "building": 539627,
     "chunk": "1,21",
     "roadChunk": "1,21",
     "roadIdx": 9,
@@ -566,7 +566,7 @@
     ]
    },
    {
-    "building": 539665,
+    "building": 539657,
     "chunk": "1,21",
     "roadChunk": "1,21",
     "roadIdx": 34,
@@ -578,7 +578,7 @@
     ]
    },
    {
-    "building": 559978,
+    "building": 559970,
     "chunk": "7,22",
     "roadChunk": "7,22",
     "roadIdx": 38,
@@ -590,7 +590,7 @@
     ]
    },
    {
-    "building": 560124,
+    "building": 560116,
     "chunk": "7,24",
     "roadChunk": "7,24",
     "roadIdx": 2,
@@ -602,7 +602,7 @@
     ]
    },
    {
-    "building": 560124,
+    "building": 560116,
     "chunk": "7,24",
     "roadChunk": "7,24",
     "roadIdx": 3,
@@ -614,7 +614,7 @@
     ]
    },
    {
-    "building": 560993,
+    "building": 560985,
     "chunk": "8,23",
     "roadChunk": "8,23",
     "roadIdx": 1,
@@ -626,7 +626,7 @@
     ]
    },
    {
-    "building": 560992,
+    "building": 560984,
     "chunk": "8,23",
     "roadChunk": "8,23",
     "roadIdx": 22,
@@ -638,7 +638,7 @@
     ]
    },
    {
-    "building": 560992,
+    "building": 560984,
     "chunk": "8,23",
     "roadChunk": "9,23",
     "roadIdx": 3,
@@ -650,7 +650,7 @@
     ]
    },
    {
-    "building": 561061,
+    "building": 561053,
     "chunk": "8,23",
     "roadChunk": "9,23",
     "roadIdx": 3,
@@ -662,7 +662,7 @@
     ]
    },
    {
-    "building": 561059,
+    "building": 561051,
     "chunk": "8,23",
     "roadChunk": "9,23",
     "roadIdx": 3,
@@ -674,7 +674,7 @@
     ]
    },
    {
-    "building": 561060,
+    "building": 561052,
     "chunk": "8,23",
     "roadChunk": "9,23",
     "roadIdx": 3,
@@ -686,7 +686,7 @@
     ]
    },
    {
-    "building": 562527,
+    "building": 562519,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 8,
@@ -698,7 +698,7 @@
     ]
    },
    {
-    "building": 562468,
+    "building": 562460,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -710,7 +710,7 @@
     ]
    },
    {
-    "building": 562470,
+    "building": 562462,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -722,7 +722,7 @@
     ]
    },
    {
-    "building": 562474,
+    "building": 562466,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -734,7 +734,7 @@
     ]
    },
    {
-    "building": 562475,
+    "building": 562467,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -746,7 +746,7 @@
     ]
    },
    {
-    "building": 562418,
+    "building": 562410,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -758,7 +758,7 @@
     ]
    },
    {
-    "building": 562413,
+    "building": 562405,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -770,7 +770,7 @@
     ]
    },
    {
-    "building": 562417,
+    "building": 562409,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -782,7 +782,7 @@
     ]
    },
    {
-    "building": 562419,
+    "building": 562411,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 13,
@@ -794,7 +794,7 @@
     ]
    },
    {
-    "building": 562635,
+    "building": 562627,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 29,
@@ -806,7 +806,7 @@
     ]
    },
    {
-    "building": 562596,
+    "building": 562588,
     "chunk": "12,23",
     "roadChunk": "12,23",
     "roadIdx": 29,
@@ -818,7 +818,7 @@
     ]
    },
    {
-    "building": 564915,
+    "building": 564907,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 5,
@@ -830,7 +830,7 @@
     ]
    },
    {
-    "building": 564934,
+    "building": 564926,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 5,
@@ -842,7 +842,7 @@
     ]
    },
    {
-    "building": 565026,
+    "building": 565018,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 5,
@@ -854,7 +854,7 @@
     ]
    },
    {
-    "building": 564910,
+    "building": 564902,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -866,7 +866,7 @@
     ]
    },
    {
-    "building": 565004,
+    "building": 564996,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -878,7 +878,7 @@
     ]
    },
    {
-    "building": 565011,
+    "building": 565003,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -890,7 +890,7 @@
     ]
    },
    {
-    "building": 565012,
+    "building": 565004,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -902,7 +902,7 @@
     ]
    },
    {
-    "building": 565016,
+    "building": 565008,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -914,7 +914,7 @@
     ]
    },
    {
-    "building": 565017,
+    "building": 565009,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -926,7 +926,7 @@
     ]
    },
    {
-    "building": 565014,
+    "building": 565006,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -938,7 +938,7 @@
     ]
    },
    {
-    "building": 565019,
+    "building": 565011,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -950,7 +950,7 @@
     ]
    },
    {
-    "building": 564903,
+    "building": 564895,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -962,7 +962,7 @@
     ]
    },
    {
-    "building": 565018,
+    "building": 565010,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -974,7 +974,7 @@
     ]
    },
    {
-    "building": 565020,
+    "building": 565012,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 6,
@@ -986,7 +986,7 @@
     ]
    },
    {
-    "building": 564934,
+    "building": 564926,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 9,
@@ -998,7 +998,7 @@
     ]
    },
    {
-    "building": 565026,
+    "building": 565018,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 9,
@@ -1010,7 +1010,7 @@
     ]
    },
    {
-    "building": 564915,
+    "building": 564907,
     "chunk": "19,22",
     "roadChunk": "19,22",
     "roadIdx": 9,
@@ -1022,7 +1022,7 @@
     ]
    },
    {
-    "building": 565252,
+    "building": 565244,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1034,7 +1034,7 @@
     ]
    },
    {
-    "building": 565253,
+    "building": 565245,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1046,7 +1046,7 @@
     ]
    },
    {
-    "building": 565254,
+    "building": 565246,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1058,7 +1058,7 @@
     ]
    },
    {
-    "building": 565231,
+    "building": 565223,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1070,7 +1070,7 @@
     ]
    },
    {
-    "building": 565232,
+    "building": 565224,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1082,7 +1082,7 @@
     ]
    },
    {
-    "building": 565235,
+    "building": 565227,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1094,7 +1094,7 @@
     ]
    },
    {
-    "building": 565236,
+    "building": 565228,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1106,7 +1106,7 @@
     ]
    },
    {
-    "building": 565242,
+    "building": 565234,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1118,7 +1118,7 @@
     ]
    },
    {
-    "building": 565238,
+    "building": 565230,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1130,7 +1130,7 @@
     ]
    },
    {
-    "building": 565239,
+    "building": 565231,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1142,7 +1142,7 @@
     ]
    },
    {
-    "building": 565240,
+    "building": 565232,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1154,7 +1154,7 @@
     ]
    },
    {
-    "building": 565241,
+    "building": 565233,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1166,7 +1166,7 @@
     ]
    },
    {
-    "building": 565237,
+    "building": 565229,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1178,7 +1178,7 @@
     ]
    },
    {
-    "building": 565234,
+    "building": 565226,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 21,
@@ -1190,7 +1190,7 @@
     ]
    },
    {
-    "building": 565228,
+    "building": 565220,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1202,7 +1202,7 @@
     ]
    },
    {
-    "building": 565231,
+    "building": 565223,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1214,7 +1214,7 @@
     ]
    },
    {
-    "building": 565232,
+    "building": 565224,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1226,7 +1226,7 @@
     ]
    },
    {
-    "building": 565233,
+    "building": 565225,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1238,7 +1238,7 @@
     ]
    },
    {
-    "building": 565235,
+    "building": 565227,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1250,7 +1250,7 @@
     ]
    },
    {
-    "building": 565236,
+    "building": 565228,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1262,7 +1262,7 @@
     ]
    },
    {
-    "building": 565242,
+    "building": 565234,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1274,7 +1274,7 @@
     ]
    },
    {
-    "building": 565238,
+    "building": 565230,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1286,7 +1286,7 @@
     ]
    },
    {
-    "building": 565239,
+    "building": 565231,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1298,7 +1298,7 @@
     ]
    },
    {
-    "building": 565240,
+    "building": 565232,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1310,7 +1310,7 @@
     ]
    },
    {
-    "building": 565241,
+    "building": 565233,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1322,7 +1322,7 @@
     ]
    },
    {
-    "building": 565237,
+    "building": 565229,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1334,7 +1334,7 @@
     ]
    },
    {
-    "building": 565234,
+    "building": 565226,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1346,7 +1346,7 @@
     ]
    },
    {
-    "building": 565252,
+    "building": 565244,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1358,7 +1358,7 @@
     ]
    },
    {
-    "building": 565253,
+    "building": 565245,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1370,7 +1370,7 @@
     ]
    },
    {
-    "building": 565254,
+    "building": 565246,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1382,7 +1382,7 @@
     ]
    },
    {
-    "building": 565260,
+    "building": 565252,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1394,7 +1394,7 @@
     ]
    },
    {
-    "building": 565261,
+    "building": 565253,
     "chunk": "20,22",
     "roadChunk": "20,22",
     "roadIdx": 22,
@@ -1406,7 +1406,7 @@
     ]
    },
    {
-    "building": 584950,
+    "building": 584942,
     "chunk": "21,22",
     "roadChunk": "21,22",
     "roadIdx": 26,
@@ -1418,7 +1418,7 @@
     ]
    },
    {
-    "building": 584876,
+    "building": 584868,
     "chunk": "21,22",
     "roadChunk": "21,22",
     "roadIdx": 46,
@@ -1430,7 +1430,7 @@
     ]
    },
    {
-    "building": 585162,
+    "building": 585154,
     "chunk": "22,22",
     "roadChunk": "22,22",
     "roadIdx": 9,
@@ -1442,7 +1442,7 @@
     ]
    },
    {
-    "building": 585165,
+    "building": 585157,
     "chunk": "22,22",
     "roadChunk": "22,22",
     "roadIdx": 9,
@@ -1454,7 +1454,7 @@
     ]
    },
    {
-    "building": 617520,
+    "building": 617512,
     "chunk": "25,19",
     "roadChunk": "25,19",
     "roadIdx": 32,
@@ -1466,7 +1466,7 @@
     ]
    },
    {
-    "building": 617517,
+    "building": 617509,
     "chunk": "25,19",
     "roadChunk": "25,19",
     "roadIdx": 32,
@@ -1478,7 +1478,7 @@
     ]
    },
    {
-    "building": 617521,
+    "building": 617513,
     "chunk": "25,19",
     "roadChunk": "25,19",
     "roadIdx": 32,
@@ -1490,7 +1490,7 @@
     ]
    },
    {
-    "building": 617694,
+    "building": 617686,
     "chunk": "26,20",
     "roadChunk": "26,20",
     "roadIdx": 72,
@@ -1502,7 +1502,7 @@
     ]
    },
    {
-    "building": 624316,
+    "building": 624308,
     "chunk": "28,14",
     "roadChunk": "29,14",
     "roadIdx": 0,
@@ -1514,7 +1514,7 @@
     ]
    },
    {
-    "building": 624316,
+    "building": 624308,
     "chunk": "28,14",
     "roadChunk": "29,14",
     "roadIdx": 1,
@@ -1526,7 +1526,7 @@
     ]
    },
    {
-    "building": 624316,
+    "building": 624308,
     "chunk": "28,14",
     "roadChunk": "29,14",
     "roadIdx": 12,
@@ -1538,7 +1538,7 @@
     ]
    },
    {
-    "building": 637379,
+    "building": 637371,
     "chunk": "24,4",
     "roadChunk": "24,4",
     "roadIdx": 3,
@@ -1550,7 +1550,7 @@
     ]
    },
    {
-    "building": 647010,
+    "building": 647002,
     "chunk": "30,-1",
     "roadChunk": "30,-1",
     "roadIdx": 15,
@@ -1562,7 +1562,7 @@
     ]
    },
    {
-    "building": 647209,
+    "building": 647201,
     "chunk": "30,0",
     "roadChunk": "30,0",
     "roadIdx": 39,
