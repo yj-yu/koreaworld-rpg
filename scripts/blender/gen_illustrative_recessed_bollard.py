@@ -35,6 +35,11 @@ BAND_TOP = 0.712
 BAND_EDGE_HEIGHT = 0.003
 BAND_SEAT_RADIUS = 0.079
 BAND_FACE_RADIUS = 0.081
+BAND_BEVEL_RADIUS = 0.0804
+BAND_BEVEL_HEIGHTS = (
+    BAND_BOTTOM + BAND_EDGE_HEIGHT / 2,
+    BAND_TOP - BAND_EDGE_HEIGHT / 2,
+)
 UPPER_BAND_SHOULDER = 0.724
 SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
 CROWN_GROOVE_LIP_RADII = (0.038, 0.032)
@@ -74,8 +79,10 @@ PROFILE = (
     # Leave a dark reveal above and below the raised, chamfered insert.
     (0.644, BAND_SEAT_RADIUS, COLLAR),
     (BAND_BOTTOM, BAND_SEAT_RADIUS, COLLAR),
+    (BAND_BEVEL_HEIGHTS[0], BAND_BEVEL_RADIUS, COLLAR),
     (BAND_BOTTOM + BAND_EDGE_HEIGHT, BAND_FACE_RADIUS, COLLAR),
     (BAND_TOP - BAND_EDGE_HEIGHT, BAND_FACE_RADIUS, COLLAR),
+    (BAND_BEVEL_HEIGHTS[1], BAND_BEVEL_RADIUS, COLLAR),
     (BAND_TOP, BAND_SEAT_RADIUS, COLLAR),
     (0.716, BAND_SEAT_RADIUS, COLLAR),
     (UPPER_BAND_SHOULDER, 0.083, SLEEVE),
@@ -152,12 +159,15 @@ def main():
             face.material_index = int(BAND_BOTTOM <= height < BAND_TOP)
     mesh.faces.new(rings[-1]).smooth = True
 
-    # Keep the molded seams crisp without breaking the socket shoulder highlight.
+    # Blend normals across the band bevel while keeping the recess lip crisp.
+    face_heights = (BAND_BOTTOM + BAND_EDGE_HEIGHT, BAND_TOP - BAND_EDGE_HEIGHT)
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
     for (height, radius, _), ring in zip(PROFILE, rings):
         sleeve_seam = (
             0.0 <= height <= UPPER_BAND_SHOULDER
             and height not in SOCKET_SHOULDER_HEIGHTS
+            and height not in BAND_BEVEL_HEIGHTS
+            and height not in face_heights
             and height != DUST_FADE_HEIGHT
             and height not in RUB_PROFILE
         )
@@ -168,7 +178,6 @@ def main():
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
 
-    face_heights = (BAND_BOTTOM + BAND_EDGE_HEIGHT, BAND_TOP - BAND_EDGE_HEIGHT)
     band_face_rings = [ring for (height, _, _), ring in zip(PROFILE, rings)
                        if height in face_heights]
     joint = split_band_joint(mesh, *band_face_rings)
