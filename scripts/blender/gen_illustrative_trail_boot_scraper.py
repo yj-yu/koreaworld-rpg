@@ -25,7 +25,11 @@ def main():
 
     for x in (-0.24, 0.24):
         # Continuous base feet support the short cheeks and expose the anchors.
-        add_part(mesh, colors, make_box(0.06, 0.32, 0.012, (x, 0, 0.006)), painted_steel)
+        foot = make_box(0.06, 0.32, 0.012, (x, 0, 0.006))
+        # Break the exposed upper edges while keeping the underside flat at grade.
+        rim = [edge for edge in foot.edges if all(vertex.co.z > 0.011 for vertex in edge.verts)]
+        bmesh.ops.bevel(foot, geom=rim, offset=0.003, segments=1, affect="EDGES")
+        add_part(mesh, colors, foot, painted_steel)
         add_part(mesh, colors, make_box(0.032, 0.242, 0.068, (x, 0, 0.045)), painted_steel)
         for y in (-0.139, 0.139):
             head = make_cyl(0.010, 0.009, 0.008, 6, (x, y, 0.015), cap_bot=False)
