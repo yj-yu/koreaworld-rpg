@@ -10,6 +10,7 @@ import { setNpcTemplates } from '../src/npc/core.js';
 import { HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { createRooftopProps } from '../src/props/rooftop-props.js';
 import { ChunkCollider } from '../src/streamer.js';
+import { WORKER_TABLES } from '../src/worker-tables.js';
 import { Scene } from '../src/three-ns.js';
 
 const root = new URL('../', import.meta.url);
@@ -42,18 +43,29 @@ const buildConsumers = {
 };
 for (const [file, paths] of Object.entries(buildConsumers)) for (const path of paths) assert.ok(read(path).toString().includes(`${file}'`), `${path} must read data/${file}`);
 const consumers = {
+  'arch-shaders.json': ['src/arch-instancing.js'],
+  'avatar-meta.json': ['src/avatar/index.js'],
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/streamer.js'],
+  'fleet-meta.json': ['src/fleet/models.js'],
   'han-river.json': ['src/main.js'],
   'landmark-tree-clear.json': ['src/streamer.js'],
+  'landmarks-meta.json': ['src/landmarks/index.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
+  'quests-catalog.json': ['src/quests/index.js'],
   'racing-circuits.json': ['src/racing/index.js'],
+  'racing-meta.json': ['src/racing/index.js'],
   'roof-records.json': ['src/main.js'],
+  'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-district-boundaries.json': ['src/main.js'],
   'seoul-dongs.json': ['src/main.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
+  'streamer-shaders.json': ['src/main.js'],
+  'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
+  'traffic-meta.json': ['src/traffic/index.js'],
+  'worker-tables.json': ['src/streamer.js'],
   'world-static.json': ['src/main.js'],
   'world.json': ['src/world.js'],
 };
@@ -130,6 +142,24 @@ assert.ok(record(subway.routes, route => rows(route, text)));
 assert.ok(rows(subway.stations, s => labeled(s) && text(s.id) && Number.isFinite(s.depth) &&
   rows(s.lines, line => Object.hasOwn(subway.lines, line))));
 
+const subwayMeta = json('subway-meta.json');
+assert.equal(subwayMeta.version, 1);
+assert.ok(['modalHtml', 'searchPh', 'allLines', 'cutBtn', 'rideBtn', 'bannerSub', 'bannerLive', 'toastOn', 'toastOff', 'toastRide', 'prompt'].every(k => text(subwayMeta[k])));
+assert.ok(['canopy', 'totem', 'platform', 'train'].every(k => rows(subwayMeta.geo?.[k], b => Array.isArray(b) && (b.length === 7 || b.length === 10) && b.every(Number.isFinite))));
+
+const questsCatalog = json('quests-catalog.json');
+assert.equal(questsCatalog.version, 1);
+assert.ok(record(questsCatalog.zoneGu, text) && rows(questsCatalog.dirs, text) && questsCatalog.dirs.length === 8);
+assert.ok(text(questsCatalog.modalHtml) && text(questsCatalog.hudHtml) && record(questsCatalog.titles, text) && record(questsCatalog.btn, text) && record(questsCatalog.hud, text) && record(questsCatalog.toast, text));
+
+const avatarMeta = json('avatar-meta.json');
+assert.equal(avatarMeta.version, 1);
+assert.ok(object(avatarMeta.ui) && text(avatarMeta.ui.panelHtml) && rows(avatarMeta.ui.faceRows, r => Array.isArray(r) && r.length === 2 && r.every(text)));
+assert.ok(record(avatarMeta.brows, b => Array.isArray(b) && b.length === 7 && text(b[0]) && b.slice(1).every(Number.isFinite)));
+assert.ok(record(avatarMeta.mouths, list => rows(list, p => Array.isArray(p) && p.length === 9 && text(p[0]) && p.slice(1).every(Number.isFinite))));
+assert.ok(record(avatarMeta.eyes, list => rows(list, p => Array.isArray(p) && p.length === 9 && text(p[0]) && p.slice(1).every(Number.isFinite))));
+assert.ok(rows(avatarMeta.freckles, f => tuple(f, 2)));
+
 const racing = json('racing-circuits.json');
 const gate = value => object(value) && ['x', 'z', 'yaw', 'w'].every(key => Number.isFinite(value[key]));
 assert.equal(racing.version, 1);
@@ -138,6 +168,41 @@ assert.ok(rows(racing.circuits, c => ['id', 'nameKo', 'nameEn', 'descKo', 'descE
   rows(c.checkpoints, gate) && c.checkpoints.length >= 2));
 assert.ok(record(racing.fx, f => rows(f.t, t => tuple(t, 7)) && rows(f.g, g => tuple(g, 7)) &&
   tuple(f.b, 4) && Number.isFinite(f.z) && rows(f.n, n => tuple(n, 3))));
+
+const racingMeta = json('racing-meta.json');
+assert.equal(racingMeta.version, 1);
+assert.ok(['pbKey', 'modalHtml', 'hudHtml', 'elIds', 'itemTpl', 'finTpl', 'newPb', 'toastEnd', 'propFrag'].every(k => text(racingMeta[k])));
+assert.ok(rows(racingMeta.tods, text) && rows(racingMeta.podCols, Number.isFinite) &&
+  rows(racingMeta.fanfare, Number.isFinite) && rows(racingMeta.trimQ, q => rows(q, p => tuple(p, 3))) && rows(racingMeta.chevZ, Number.isFinite));
+
+const fleetMeta = json('fleet-meta.json');
+assert.equal(fleetMeta.version, 1);
+assert.ok(object(fleetMeta.markings) && rows(fleetMeta.markings.shield, p => Array.isArray(p) && (p.length === 2 || p.length === 6) && p.every(Number.isFinite)) && rows(fleetMeta.markings.texts, t => Array.isArray(t) && t.length >= 5 && text(t[0]) && text(t[1]) && text(t[2])));
+assert.ok(object(fleetMeta.cessna) && rows(fleetMeta.cessna.rings, r => tuple(r, 4)) && rows(fleetMeta.cessna.body, b => Array.isArray(b) && b.length >= 7));
+assert.ok(object(fleetMeta.heli) && rows(fleetMeta.heli.body, b => Array.isArray(b) && b.length >= 7) && rows(fleetMeta.heli.main, b => Array.isArray(b) && b.length >= 7));
+assert.ok(rows(fleetMeta.para, Number.isFinite));
+
+const landmarksMeta = json('landmarks-meta.json');
+assert.equal(landmarksMeta.version, 1);
+assert.ok(rows(landmarksMeta.meta, m => object(m) && text(m.id)));
+assert.ok(object(landmarksMeta.ashlar) && ['vCommon', 'vProj', 'fCommon', 'fColor', 'fRough', 'fNorm', 'glowFrag', 'gateTimberFrag'].every(k => text(landmarksMeta.ashlar[k])));
+assert.ok(record(landmarksMeta.matCfg, c => Array.isArray(c) && c.length >= 4) && object(landmarksMeta.specs) &&
+  record(landmarksMeta.farShapes, list => rows(list, s => Array.isArray(s) && text(s[0]))) &&
+  record(landmarksMeta.fpRects, list => rows(list, r => Array.isArray(r) && r.length === 5 && tuple(r.slice(0, 4), 4) && (r[4] === null || Number.isFinite(r[4])))) &&
+  record(landmarksMeta.radMap, r => tuple(r, 2)));
+
+const rooftopMeta = json('rooftop-props-meta.json');
+assert.equal(rooftopMeta.version, 1);
+assert.ok(rows(rooftopMeta.files, text) && rows(rooftopMeta.fac, f => tuple(f, 5)) &&
+  rows(rooftopMeta.swY, Number.isFinite) && rows(rooftopMeta.gr, g => tuple(g, 2)) &&
+  rows(rooftopMeta.shade, s => tuple(s, 2)) && record(rooftopMeta.obstacles, list => rows(list, o => tuple(o, 5))) &&
+  rows(rooftopMeta.kit, k => Array.isArray(k) && k.length === 14) && record(rooftopMeta.offs, a => rows(a, Number.isFinite)) && text(rooftopMeta.frag));
+
+const streamerShaders = json('streamer-shaders.json');
+const shaderPair = p => Array.isArray(p) && p.length === 2 && text(p[0]) && text(p[1]);
+assert.equal(streamerShaders.version, 1);
+assert.ok(['px', 'wall', 'shop', 'road'].every(k => rows(streamerShaders[k], shaderPair)) &&
+  rows(streamerShaders.plaza, text) && streamerShaders.plaza.length === 4);
 
 const citizens = json('npc/seoul-citizens.json'), templates = json('npc/templates.json');
 assert.equal(citizens.schemaVersion, 'seoulsim.npc.v1');
@@ -231,30 +296,54 @@ try {
       return Response.json(fixtures[path]);
     },
   });
+  const workerTables = json('worker-tables.json');
+  const eqDeep = (a, b) => (typeof a === 'number' && typeof b === 'number') ? Math.abs(a - b) < 1e-12
+    : Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every((v, i) => eqDeep(v, b[i])))
+    : (a && b && typeof a === 'object' && typeof b === 'object') ? (Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.hasOwn(b, k) && eqDeep(a[k], b[k])))
+    : a === b;
+  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12 — 다르면 node scripts/gen-worker-tables.mjs 로 다시 생성(--check로 확인)');
+  const trafficMeta = json('traffic-meta.json');
+  assert.ok(object(trafficMeta) && rows(trafficMeta.shelterPal, c => tuple(c, 3)) && rows(trafficMeta.shelterSpecs, s => tuple(s, 8)));
+  assert.ok(rows(trafficMeta.shelterVert, text) && rows(trafficMeta.shelterFrag, text) && text(trafficMeta.busPoolFrag));
+  assert.ok(rows(trafficMeta.polePal, c => tuple(c, 3)) && text(trafficMeta.poleEmissive) && text(trafficMeta.poolVert) && text(trafficMeta.lightPoolFrag));
+  assert.ok(rows(trafficMeta.carPalette, Number.isFinite) && rows(trafficMeta.trafficPoleSpecs, s => tuple(s, 7)) && rows(trafficMeta.agentSpec, a => Array.isArray(a) && a.length === 4));
+  assert.ok(rows(trafficMeta.lensVert, text) && rows(trafficMeta.lensFrag, text) && record(trafficMeta.toast, text));
+
   const packed = await loadWorkerData({
     'data/building-colors.json': buildingColors,
     'data/landmark-tree-clear.json': treeClear,
+    'data/worker-tables.json': workerTables,
   });
   assert.equal(packed.bldgColors.length, buildingColors.buildings.length);
   assert.equal(packed.treeClear.length, treeClear.circles.length);
+  assert.ok(eqDeep(packed.tables, WORKER_TABLES), 'packed.tables matches WORKER_TABLES within 1e-12');
   assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
   assert.ok(packed.treeClear.every(row => tuple(row, 3)));
   const fallback = await loadWorkerData({
     'data/building-colors.json': { buildings: {} },
     'data/landmark-tree-clear.json': { circles: {} },
+    'data/worker-tables.json': {},
   });
   assert.equal(fallback.bldgColors.length, 0);
   assert.equal(fallback.treeClear.length, 0);
+  assert.equal(fallback.tables, null);
   let ready;
   globalThis.self = { postMessage: message => { ready = message; } };
   await import('../src/chunk-worker.js');
   self.onmessage({ data: { type: 'init', grid: {}, ...packed } });
   assert.deepEqual(ready, { type: 'ready' });
 
+  const archShaders = json('arch-shaders.json');
+  assert.ok(object(archShaders) && ['common', 'norm', 'begin', 'fog'].every(k => text(archShaders[k])));
   const { tx, tz, instance, chunk } = sample;
   let response = instance;
   globalThis.fetch = async url => {
     if (url === 'data/building-archetypes.json') return Response.json(catalog);
+    if (url === 'data/arch-shaders.json') return Response.json(archShaders);
+    if (url.startsWith('models/arch/')) {
+      try { return new Response(read('public/' + url)); }
+      catch (error) { if (error.code === 'ENOENT') return new Response(null, { status: 404 }); throw error; }
+    }
     assert.equal(url, 'data/arch-inst/' + tx + '_' + tz + '.bin');
     return new Response(response);
   };
@@ -273,6 +362,7 @@ try {
   assert.ok(station);
   const scene = new Scene();
   globalThis.fetch = async url => {
+    if (url === 'data/rooftop-props-meta.json') return Response.json(rooftopMeta);
     if (url === 'data/subway-stations.json') return Response.json(subway);
     // [BLDG-C103] 대여소는 빌드 단계 배치 — 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
     // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json

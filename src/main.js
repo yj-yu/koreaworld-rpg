@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, bounds,
+  createChunkStreamer, bounds, setStreamerShaders,
 } from './streamer.js';
 import { SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, setSeoulDongs, WORLD_STATIC_URL, setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, SEOUL_DISTRICT_BOUNDARIES_URL, setSeoulDistrictBoundaries, detectSeoulDistrict } from './districts.js';
 import { createEnvironment, setTodPresets } from './environment.js';
@@ -100,6 +100,10 @@ try {
       return r.arrayBuffer();
     }),
     manifest.hlod?.file ? fetch(assetUrl(manifest.hlod.file)).then(r => r.arrayBuffer()) : Promise.resolve(null),
+    fetch(assetUrl('data/streamer-shaders.json')).then(r => {
+      if (!r.ok) throw new Error('streamer-shaders.json HTTP ' + r.status);
+      return r.json();
+    }).then(setStreamerShaders),
   ]);
 
   initTerrainOverview(manifest.grid, overviewBuf);
@@ -151,6 +155,9 @@ const WORLD_BOUNDS = {
 function clampWorld(p) {
   p.x = Math.min(WORLD_BOUNDS.x1 - 5, Math.max(WORLD_BOUNDS.x0 + 5, p.x));
   p.z = Math.min(WORLD_BOUNDS.z1 - 5, Math.max(WORLD_BOUNDS.z0 + 5, p.z));
+}
+function surfaceAt(x, z, curY = Infinity, maxStep = 2.8) {
+  return Math.max(heightAt(x, z), streamer?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity, hanRiver?.deckHeightAt?.(x, z, curY, maxStep) ?? -Infinity);
 }
 
 // ── 캐릭터 · 차량/항공 플릿 ───────────────────────────────
@@ -329,7 +336,7 @@ async function ensureFleet() {
       setFleetSpecs(worldStatic.fleetSpecs);
       await loadFleetPack(assetUrl('models/fleet-pack.fmb'));
       fleetReal = createFleetManager({
-        scene, st, coll, heightAt, clampWorld, onToast: toast,
+        scene, st, coll, heightAt, surfaceAt, clampWorld, onToast: toast,
         onModeChange: act => { if (act === 'summon') toggleCar(true); },
       });
       fleetReal.root.position.copy(st.car.pos);
@@ -507,7 +514,7 @@ async function ensureRacing() {
   if (racingReal) return racingReal;
   return (racingPromise ||= import('./racing/index.js').then(({ createRacingManager }) => (
     racingReal = createRacingManager({
-      scene, st, env, streamer, heightAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast,
+      scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast,
     })
   )));
 }
@@ -665,7 +672,7 @@ function setMode(m) {
   if (st.mode === 'drive') {
     const c = st.car;
     c.drift = 0;
-    const g = heightAt(c.pos.x, c.pos.z);
+    const g = surfaceAt(c.pos.x, c.pos.z, c.pos.y);
     if (fleet.isAircraft && c.pos.y > g + 6) {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.5, c.pos.y - 1.5, c.pos.z + Math.sin(c.yaw) * 2.5);
       st.onGround = false;
@@ -674,7 +681,7 @@ function setMode(m) {
       bailedOut = m === 'walk';
     } else {
       st.pos.set(c.pos.x - Math.cos(c.yaw) * 2.2, 0, c.pos.z + Math.sin(c.yaw) * 2.2);
-      coll.push(st.pos, 0.4); st.pos.y = heightAt(st.pos.x, st.pos.z); c.speed = 0;
+      coll.push(st.pos, 0.4, (st.pos.y = surfaceAt(st.pos.x, st.pos.z, c.pos.y)) + 0.5); c.speed = 0;
     }
     if (m !== 'drive' && Math.abs(camera.fov - 65) > 1e-3) { camera.fov = 65; camera.updateProjectionMatrix(); }
   }
@@ -707,7 +714,7 @@ function toggleCar(forceSummon = false) {
     const r = streamer.nearestRoad(st.pos.x, st.pos.z, 60);
     if (r) { c.pos.set(r.x, 0, r.z); c.yaw = Math.atan2(-r.dx, -r.dz); }
     else { c.pos.set(st.pos.x + Math.sin(st.yaw) * 3, 0, st.pos.z + Math.cos(st.yaw) * 3); c.yaw = st.yaw; }
-    coll.push(c.pos, 1.6); c.pos.y = heightAt(c.pos.x, c.pos.z);
+    coll.push(c.pos, 1.6, (c.pos.y = surfaceAt(c.pos.x, c.pos.z, st.pos.y + 2)) + 0.6);
     if (!forceSummon) toast(`${fleet.currentSpec.icon} ${fleet.currentSpec.name} 호출!`);
   }
   c.speed = 0; setMode('drive');
@@ -719,9 +726,13 @@ async function teleport(x, z) {
   if (Math.hypot(x - st.pos.x, z - st.pos.z) > 1800) {
     streamer.preempt(x, z);
   }
+  const snapY = () => {
+    const y = surfaceAt(st.pos.x, st.pos.z);
+    coll.push(st.pos, 0.4, y + 0.5);
+    st.pos.y = surfaceAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+  };
   st.pos.set(x, 0, z);
-  coll.push(st.pos, 0.4);
-  st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+  snapY();
   st.vy = 0;
   velVec.set(0, 0, 0);
   person.position.copy(st.pos);
@@ -731,13 +742,12 @@ async function teleport(x, z) {
   traffic.onTeleport(st.pos);
   quests?.onTeleport?.(st.pos);
   subway.refreshHeights?.();
-  coll.push(st.pos, 0.4);
-  st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+  snapY();
   person.position.copy(st.pos);
   updateCamera(1 / 60);
   if (zones?.ensureAt && zones?.activeAt?.(x, z)) {
     await zones.ensureAt(x, z);
-    st.pos.y = heightAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
+    st.pos.y = surfaceAt(st.pos.x, st.pos.z) + (st.mode === 'fly' ? 40 : 0);
     person.position.copy(st.pos);
     updateCamera(1 / 60);
   }
@@ -751,11 +761,11 @@ async function safeTeleport(x, z, label, lat, lon) {
   tmp.set(x, 0, z); clampWorld(tmp);
   await teleport(tmp.x, tmp.z);
   if (st.mode !== 'fly') {
-    const g = heightAt(st.pos.x, st.pos.z), roof = coll.roofAt(st.pos.x, st.pos.z, Infinity);
+    const g = surfaceAt(st.pos.x, st.pos.z), roof = coll.roofAt(st.pos.x, st.pos.z, Infinity);
     if (roof > g + 0.5) {
       const r = streamer.nearestRoad(st.pos.x, st.pos.z, 45);
-      if (r) st.pos.set(r.x, heightAt(r.x, r.z), r.z); else st.pos.y = roof;
-    }
+      if (r) st.pos.set(r.x, surfaceAt(r.x, r.z), r.z); else st.pos.y = roof;
+    } else st.pos.y = g;
     if (coverAt(st.pos.x, st.pos.z) === 3 && st.pos.y < 4.2) st.pos.y = 4.2;
     person.position.copy(st.pos); updateCamera(1 / 60);
   }
@@ -929,9 +939,10 @@ function updateWalk(dt) {
   } else st.walkPhase *= 0.85;
   coll.push(st.pos, 0.35, st.pos.y + 0.5);
   const terrain = heightAt(st.pos.x, st.pos.z);
+  const deck = typeof surfaceAt === 'function' ? surfaceAt(st.pos.x, st.pos.z, st.pos.y, 1.2) : terrain;
   // 기본 건물 옥상도 지면으로 취급 (현재 발 높이 기준 0.6m 이내 단차까지 올라섬)
   const roof = st.pos.y > terrain + 1 ? coll.roofAt(st.pos.x, st.pos.z, st.pos.y) : -Infinity;
-  const g = roof > terrain ? roof : terrain;
+  const g = roof > deck ? roof : deck;
   const wasAir = !st.onGround;
   coyoteT = st.onGround ? 0.12 : Math.max(0, coyoteT - dt);
   // [FUN-13] 물탱크 위 점프는 도약력 10(최고점 2.5m) · [BLDG-C39] 한옥 기와지붕(gw) 위도 같은 도약 — 북촌 지붕 건너뛰기(놀이 규칙, 실물 근거 아님)
@@ -1034,12 +1045,15 @@ async function shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap 
   //   사진·draw call·GPU 메모리 스냅샷이 실행마다 달라짐(perf 아바타 geometry 146→148·texture 54→55 간헐 실패의 원인)
   //   → 워커·커밋 큐·간판 다운로드·래스터화 큐·지연 해제가 모두 빈 상태를 연속 2회 볼 때까지(사이에 강제 갱신 — 지연 간판 복구 요청은 update에서만 나감),
   //   실제 경과 8초 상한. 상한에 걸리면 settled: false
+  //   [BLDG-A58] + 거리 소품 층(간판·입간판 등) 계산 끝까지 — 프레임당 3ms 분할이라 큐가 비어도 상가 간판이 촬영 뒤에 나타나 survey2 '간판 깜빡임'(영등포구-res3·중랑구-res1)
+  //   [BLDG-A56] + bake 1km 타일(운동장 판·시계탑·소화전·봉투·따릉이) 받기와 그 뒤 rebuild까지
   let settled = 0;
   for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < 8000;) {
     streamer.update(st.pos, null, true, camera);
     streamer.flushCommits(0);
+    for (let i = 30; i--; await 0) for (const p of streetProps) p.update(.05, st.pos); // [BLDG-A58] 대기 반복마다 소품 층 계산 3ms × 30조각(공용 예산 F.end는 마이크로태스크마다 풀림) — 헤드리스 swiftshader처럼 fps가 낮아도 촬영 전에 끝나게
     const s = streamer.stats(), z = s.zeroHitch;
-    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
+    settled = s.inFlight + s.queued + s.commitQueueLen + z.signQueue + z.pendingDisposals + z.signFetching + (rooftopsReal?.busy || 0) + streetProps.some(p => p.busy) ? 0 : settled + 1; // 전부 개수 → 합 0 = 모두 빔
     if (settled < 2) await new Promise(r => setTimeout(r, 50));
   }
   const ground = heightAt(x, z);
@@ -1364,6 +1378,6 @@ window.__game = {
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)),
   stopRace: silent => racingReal?.stopRace(silent) || false,
   setSkinMode, zeroHitch, online: univOnline, manifest, st,
-  teleport, shot, endShot, setMode, heightAt, coverAt, bounds,
+  teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds,
   renderer, scene, camera, keys, tick,
 };

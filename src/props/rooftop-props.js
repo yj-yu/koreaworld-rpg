@@ -5,32 +5,6 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b·A39 atan2 추가] Math 별칭(같은 내장 함수·상수 — 출력 동일, gzip 절감)
 
-const FILES = 'roof-helipad,roof-hvac-tower,roof-crown-frame,apt-gable-crown,building-glass-canopy,commercial-awning,hanok-gate,highway-gantry,curve-chevron,road-delineator,seoul-bollard-fence,seoul-hydrant,seoul-tree-grate,ddareungi-station,park-pavilion,park-bench-lamp,apt-gate,villa-stair-entry,seoul-convenience-front,seoul-rooftop-sign,seoul-subway-totem,seoul-crosswalk-shade,bike-rack,parcel-locker,sedge-planter,seoul-vent-grate,seoul-signal-box,seoul-postbox,hanriver-railing,hanriver-shade-pergola,hanriver-ramen-kiosk,school-yard,school-clock-tower,alley-bags-3,alley-bags-2'.split(',');
-const FAC = [[4, 12, 2.7, 3.1, 28], [5, 8, 1.4, 2.5, 28], [6, 7, .9, 2.6, 99], [17, 5.5, 1.35, 1.85, 28], [18, 7.5, 1.3, 2.75, 22]];
-const SW_Y = [.5, .495, .482, .47, .46];
-const GR_PTS = [[0, 0], [-.72, -.72], [.72, -.72], [-.72, .72], [.72, .72]];
-const SHADE_PTS = [[0, 0], [1.65, 0], [-1.65, 0], [0, 1.65], [0, -1.65]];
-// Local GLB coordinates: center X/Z, half width/depth and top height (Blender generators).
-const OBSTACLES = {
-  7: [[-10.5, 0, .41, .62, 7.62], [10.5, 0, .41, .62, 7.62]],
-  9: [[0, 0, 3, .15, .8]],
-  10: [[0, 0, 1.03, .07, .93], [-1.42, 0, .095, .095, .85], [1.42, 0, .095, .095, .85]],
-  11: [[0, 0, .18, .18, .9]],
-  13: [[.02, -.53, 2.53, .13, .65], [-2.25, -.36, .22, .14, 1.96]],
-  15: [[-.28, -.05, .9, .3, .88], [1.06, -.1, .15, .15, 2.79]],
-  20: [[0, 0, .25, .18, 4.42]],
-  21: [[0, 0, .44, .44, 3.05]],
-  22: [[0, 0, .88, .38, .85]],
-  23: [[0, .01, .7, .31, 1.84]],
-  24: [[0, 0, .67, .31, .78]],
-  25: [[0, 0, 1.21, .56, .85]],
-  26: [[0, 0, .35, .27, 1.39]],
-  27: [[0, 0, .24, .26, 1.28]],
-  28: [[0, 0, 2.42, .22, 1.08]],
-  29: [[0, 0, 1.08, .98, .86], [-1.88, -1.38, .12, .12, 2.85], [1.88, -1.38, .12, .12, 2.85], [-1.88, 1.38, .12, .12, 2.85], [1.88, 1.38, .12, .12, 2.85]],
-  30: [[-.6, -.3, 1.72, .96, 3.15], [1.68, -.15, .58, .86, 1.05]],
-  32: [[0, 0, 1.4, 1.4, 5.9]], // [BLDG-A52] 학교 시계탑(bake) 몸통 — GLB 로컬(반폭 1.79 중 1.4, 행 축척 0.56배 → 약 0.8m)
-};
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2;
 const segD = (x, z, a, b, c, d) => {
@@ -55,6 +29,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
   const subXY = [];
 
+  let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
   mat.onBeforeCompile = sh => {
@@ -64,13 +39,12 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY=position.y;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;')
-      .replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nvec3 c=vColor.rgb;float s=clamp((c.b-c.r)*6.,0.,1.),e=.15+1.65*uN;roughnessFactor=.8-.6*s;metalnessFactor=.1+.5*s;float sg=step(6.2,vLY),wS=step(.75,min(c.r,min(c.g,c.b))),gS=step(.08,c.g)*step(c.r,.03),bS=step(.3,c.b)*step(c.r,.05),aS=step(.45,c.r)*step(.12,c.g)*step(c.b,.05),fy=clamp((vLY-6.25)/2.55,0.,1.),fl=.62+.52*pow(fy,1.25),sM=sg*min(1.,wS+gS+bS+aS),cM=step(.8,vLY)*step(vLY,2.2)*step(.75,c.r)*step(.38,c.g)*step(c.b,.025),dM=step(.7,vLY)*step(vLY,1.6)*step(.75,c.r)*step(.06,c.g)*step(c.g,.22)*step(c.b,.02),rM=step(.45,vLY)*step(vLY,.95)*step(.88,min(c.r,min(c.g,c.b))),kM=step(.74,vLY)*step(vLY,1.8)*step(.78,c.g)*step(.6,c.b)*step(c.r,.48),hM=step(1.64,vLY)*step(vLY,2.02)*(1.55*step(.3,c.g)*step(.08,c.b)*step(c.r,.05)+.52*step(.85,min(c.r,min(c.g,c.b)))),wG=step(2.2,vLY)*step(vLY,5.25)*step(.86,c.r)*step(.68,c.g)*step(.26,c.b)*step(c.b,.48),uL=step(1.55,vLY)*step(vLY,5.65)*(step(.48,c.b)*step(.48,c.g)*step(c.r,.15)+step(.7,c.r)*step(.22,c.b)*step(c.g,.25)+step(.88,c.r)*step(.44,c.g)*step(c.g,.65)*step(.1,c.b)*step(c.b,.24)+step(.94,c.b)*step(.8,c.r)),uI=step(.45,vLY)*step(vLY,2.55)*step(.86,c.r)*step(.74,c.g)*step(c.g,.86)*step(.52,c.b)*step(c.b,.68);totalEmissiveRadiance+=(vec3(4.8,.2,.1)*step(.6,c.r-max(c.g,c.b))+vec3(.2,2.,.5)*step(.5,c.g-max(c.r,c.b))+vec3(2.8,2.,1.)*step(.9,min(c.r,c.g))*step(c.b,.7))*e+vec3(.45,1.15,.92)*kM*(.22+1.15*uN)+(c*fl*mix(vec3(1.85,1.95,1.8),vec3(1.25,1.22,1.12),wS)*mix(vec3(1.),vec3(1.06,1.03,.94),fy)*sM+c*(.72*cM+.58*dM+hM)+vec3(.75,.82,.95)*rM+mix(vec3(3.6,1.88,.42),vec3(1.75,1.34,.74),step(2.75,vLY))*wG+c*1.85*min(1.,uL)+vec3(1.45,1.25,.88)*uI)*uN;');
+      .replace('#include <emissivemap_fragment>', meta.frag || '#include <emissivemap_fragment>');
   };
 
-  const meshes = Array(FILES.length).fill(null);
+  const meshes = [];
   const obstacles = [], bk = [], ix = new Set(); // [BLDG-A50] bk: 빌드 단계 배치 행 · [BLDG-A51] ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
-  let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
+  let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
   const getJ = async (url, apply) => {
@@ -85,30 +59,45 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (!disposed) console.warn('[rooftop props] optional data load failed', url, error);
     }
   };
-  const readyPromise = Promise.all([
-    ...FILES.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
-      const [g, ...unused] = Object.values(l);
-      unused.forEach(geometry => geometry.dispose());
-      if (!g) return;
-      if (disposed) return g.dispose();
-      // [BLDG-C81c] 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m — 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
-      //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면·캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배) — 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
-      if (i == 17) for (let a = g.attributes.position.array, v = 0; v < a.length; v += 3) if (Mabs(Mabs(a[v]) - 1.28) < .03 && a[v + 1] > 2.47 && a[v + 2] > .4) a[v + 1] = 1.25 + a[v + 1] / 2;
-      const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // [BLDG-C83] 빌라 현관(17)만 상한 400 — C82·C83로 편의점·차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원·성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
-      im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
-      scene.add(meshes[i] = im);
-    }, () => {})),
-    // [BLDG-A50] 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?] — 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl — rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
-    // [BLDG-A51] 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음) — 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
-    getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
-    getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
-  ]).then(() => { ready = !disposed; lastC = -1; });
+  const readyPromise = (async () => {
+    try {
+      const r = await fetch('data/rooftop-props-meta.json');
+      if (r.ok && !disposed) {
+        const d = await r.json();
+        if (d && Array.isArray(d.files)) meta = d;
+      }
+    } catch (error) {
+      if (!disposed) console.warn('[rooftop props] meta load failed', error);
+    }
+    if (disposed) return;
+    meshes.length = meta.files.length;
+    meshes.fill(null);
+    await Promise.all([
+      ...meta.files.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
+        const [g, ...unused] = Object.values(l);
+        unused.forEach(geometry => geometry.dispose());
+        if (!g) return;
+        if (disposed) return g.dispose();
+        // [BLDG-C81c] 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m — 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
+        //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면·캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배) — 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
+        if (i == 17) for (let a = g.attributes.position.array, v = 0; v < a.length; v += 3) if (Mabs(Mabs(a[v]) - 1.28) < .03 && a[v + 1] > 2.47 && a[v + 2] > .4) a[v + 1] = 1.25 + a[v + 1] / 2;
+        const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // [BLDG-C83] 빌라 현관(17)만 상한 400 — C82·C83로 편의점·차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원·성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
+        im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
+        scene.add(meshes[i] = im);
+      }, () => {})),
+      // [BLDG-A50] 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?] — 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl — rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
+      // [BLDG-A51] 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음) — 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
+      getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
+      getJ('data/subway-stations.json', s => subXY.push([toX(s.lon), toZ(s.lat)])),
+    ]);
+    ready = !disposed; lastC = -1;
+  })();
 
   const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
     const m = meshes[i];
     if (!m || m.count >= m.instanceMatrix.count) return;
     m.setMatrixAt(m.count++, m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z));
-    const boxes = OBSTACLES[i];
+    const boxes = meta.obstacles[i];
     if (!boxes) return;
     const e = m4.elements;
     for (const [cx, cz, hx, hz, h] of boxes) {
@@ -168,6 +157,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     const far = (arr, x, z, r) => !arr.some(([a, b]) => d2(a, b, x, z) < r * r);
 
     // Track B + R13: 지하철역 폴사인(20)·환풍구(25)·자전거거치대(22) + 교차로 그늘막(21)·신호제어함(26)
+    const { fac: FAC, swY: SW_Y, gr: GR_PTS, shade: SHADE_PTS, offs: O } = meta;
     const totems = [], shades = [], racks = [], lockers = [], planters = [], vents = [], sboxes = [], posts = [];
     const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [
       [cx - tx * u - nx * v, cz - tz * u - nz * v], [cx + tx * u - nx * v, cz + tz * u - nz * v],
@@ -184,8 +174,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         const tx = dx / L, tz = dz / L, t0 = clamp(((ax - s.ax) * dx + (az - s.az) * dz) / (L * L), 0, 1), fx = s.ax + dx * t0, fz = s.az + dz * t0;
         for (const sd of [1, -1]) {
           const nx = tz * sd, nz = -tx * sd;
-          if (!ok) for (const ex of [1.35, 2.05, 2.85, 3.85, 5.0]) {
-            for (const al of [0, 8, -8, 16, -16, 26, -26, 38, -38, 52, -52]) {
+          if (!ok) for (const ex of O.tEx) {
+            for (const al of O.tAl) {
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 4.6) || !far(bikes, cx, cz, 4.8) || !far(totems, cx, cz, 26)) continue;
               const y0 = spanH([[cx, cz], [cx + nx * .42, cz + nz * .42], [cx - nx * .42, cz - nz * .42]], .5, .45);
@@ -193,8 +183,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             }
             if (ok) break;
           }
-          if (sd2 <= 62500 && s.w >= 8 && meshes[25]?.count < 200 && vHit < 2) for (const ex of [1.95, 2.75, 3.55]) {
-            for (const al of [12, -12, 24, -24, 36, -36]) {
+          if (sd2 <= 62500 && s.w >= 8 && meshes[25]?.count < 200 && vHit < 2) for (const ex of O.vEx) {
+            for (const al of O.vAl) {
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 5.2) || !far(bikes, cx, cz, 5) || !far(vents, cx, cz, 16)) continue;
               const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, 1.22, .58), .45, .4);
@@ -202,8 +192,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
             }
             if (vHit >= 2) break;
           }
-          if (sd2 <= 57600 && meshes[22]?.count < 200 && !rHit) for (const ex of [1.65, 2.35, 3.05]) {
-            for (const al of [18, -18, 30, -30, 8, -8]) {
+          if (sd2 <= 57600 && meshes[22]?.count < 200 && !rHit) for (const ex of O.rEx) {
+            for (const al of O.rAl) {
               const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
               if (!far(avoid, cx, cz, 4.8) || !far(bikes, cx, cz, 5) || !far(racks, cx, cz, 28)) continue;
               const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .9, .4), .42, .14);
@@ -232,13 +222,13 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (!cr) continue;
         let hit = 0, bHit = 0;
         for (const s1 of [1, -1]) for (const s2 of [1, -1]) {
-          if (s.w >= 14 && hit < 2 && meshes[21]?.count < 200) for (const ex of [2.45, 3.05, 2.05]) {
+          if (s.w >= 14 && hit < 2 && meshes[21]?.count < 200) for (const ex of O.sEx) {
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex);
             if (!far(shades, cx, cz, 24) || !far(avoid, cx, cz, 7) || !far(bikes, cx, cz, 6)) continue;
             const y0 = spanH(SHADE_PTS.map(([u, v]) => [cx + u, cz + v]), .45, .45);
             if (y0 != null) { put(21, cx, y0 + (SW_Y[s.c] || 0), cz, Matan2(tx, tz)); shades.push([cx, cz]); avoid.push([cx, cz]); hit++; break; }
           }
-          if (!bHit && id2 <= 44100 && meshes[26]?.count < 200) for (const ex of [1.55, 2.2, 2.9]) {
+          if (!bHit && id2 <= 44100 && meshes[26]?.count < 200) for (const ex of O.bEx) {
             const cx = ix + nx * s1 * (s.w * .5 + ex) + tx * s2 * (cr.w * .5 + ex + 2.2), cz = iz + nz * s1 * (s.w * .5 + ex) + tz * s2 * (cr.w * .5 + ex + 2.2);
             if (!far(sboxes, cx, cz, 28) || !far(avoid, cx, cz, 4.2) || !far(bikes, cx, cz, 4.5)) continue;
             const y0 = spanH(rPts(cx, cz, tx, tz, nx, nz, .38, .3), .45, .38);
@@ -340,9 +330,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
               const fx = bestS.ax + dx * t0, fz = bestS.az + dz * t0;
               let nx = tz, nz = -tx;
               if ((cx - fx) * nx + (cz - fz) * nz < 0) { nx = -nx; nz = -nz; }
-              for (const ex of [3.2, 4.6, 6.0, 2.3]) {
+              for (const ex of O.gEx) {
                 let placed = 0;
-                for (const al of [0, 7, -7, 14, -14]) {
+                for (const al of O.gAl) {
                   const gx = fx + tx * al + nx * (bestS.w * .5 + ex), gz = fz + tz * al + nz * (bestS.w * .5 + ex);
                   if (!far(gates, gx, gz, 45) || !far(avoid, gx, gz, 9.5) || !far(bikes, gx, gz, 7.5)) continue;
                   const pts = [-3.85, 0, 3.85].flatMap(u => [-.95, .95].map(v => [gx + tx * u + nx * v, gz + tz * u + nz * v]));
@@ -392,12 +382,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
       {
         let acc = 0, nF = 11, nH = 28, nG = 14;
-        const kit = [
-          [24, planters, 14, 99, 40000, 24, 34, 22, 2.05, .68, .33, .14, -.01, 1],
-          [27, posts, 8, 99, 44100, 34, 86, 75, 1.25, .28, .28, .35, 0, 0],
-          [23, lockers, 7, 24, 40000, 22, 74, 55, w.w >= 14 ? 2.25 : 1.45, .72, .34, .14, -.01, 0],
-          [22, racks, 10, 99, 40000, 46, 78, 48, 1.65, .9, .4, .14, -.01, 0],
-        ];
+        const kArr = [planters, posts, lockers, racks];
+        const kit = meta.kit.map(r => { const c = r.slice(); c[1] = kArr[r[1]]; if (Array.isArray(r[8])) c[8] = w.w >= 14 ? r[8][0] : r[8][1]; return c; });
         for (let i = 0; i + 1 < P.length; i++) {
           const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L = Mhypot(dx, dz);
           if (L < 3) continue;
@@ -474,10 +460,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
     // [BLDG-A48·A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움 — 형식 .agent-shots/a48-format.md, A50 별도 파일):
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯·장애물·결과 불변). 판정 코드는 빌드 스크립트에만 — 런타임은 넣기만
-    // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받고(ix에서 지움), 도착하면 lastC로 다음 update에 다시 rebuild.
-    //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
-    //   (첫 rebuild는 타일 도착 전이라 bake 행·far(bikes) 없이 한 번 그리고, 도착 뒤 rebuild가 덮어씀)
-    for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((px + a) / 1e3) + '_' + Math.floor((pz + c) / 1e3); ix.delete(k) && getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => lastC = -1); }
+    // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56] — 아래 update 첫머리)
     for (const r of bk) d2(r[1], r[3], px, pz) < 16e4 && put(...r);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
@@ -485,8 +468,15 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
   return {
     readyPromise,
+    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()); }, // [BLDG-A56] 촬영 대기(main shot): 받는 중인 타일 수 + 도착 뒤 아직 안 한 rebuild
     update(dt, p, tod) {
-      if (!ready || !p) return;
+      if (!p) return;
+      // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움 — 색인에 없는 빈 타일은 요청 0).
+      //   500m: put 반경 400m + C103 대여소 행(13)을 쓰는 런타임 소품 간격 판정 far(bikes)의 최대 거리(역 320m + 도로 110m + 7.5m ≈ 440m)까지 덮음 — 한 파일 때와 같은 결과
+      // [BLDG-A56] gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동·로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판·시계탑·소화전·봉투가
+      //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착·GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
+      for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => (nf--, dtSum = 9, lastC = -1))); }
+      if (!ready) return;
       const low = isLowSpec?.();
       if (!low) {
         const c = streamer.committedCount;

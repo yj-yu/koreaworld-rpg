@@ -1,5 +1,6 @@
 // 경비행기(세스나 172) · 헬리콥터(수리온) · 낙하산 3D 모델 및 공력 물리 (프레임당 GC 0건 · Draw Call 최소화)
 import * as THREE from '../three-ns.js';
+import { getFleetMeta } from './models.js';
 
 const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .22, roughness: .42, side: THREE.DoubleSide });
 const tc = new THREE.Color(), { clamp, lerp } = THREE.MathUtils, mk = () => ({ p: [], c: [] });
@@ -30,21 +31,13 @@ let cCessna, cHeli, cPara;
 export function createCessna() {
   if (cCessna) return cCessna.clone(true);
   const root = new THREE.Group(); root.name = root.userData.fleetId = 'cessna';
-  const b = mk(), W = 0xf2f4f7, B = 0x1d4ed8, R = 0xdc2626, G = 0x355366, D = 0x1e242b, M = 0x9aa4ae;
-  const rings = [[-3.9, .12, 1.05, 1.38], [-1.6, .36, .85, 1.55], [-.2, .64, .72, 2.02], [1.3, .64, .72, 2.02], [2.3, .56, .78, 1.52], [3.8, .28, .92, 1.36]]
-    .map(([z, w, y0, y1]) => [[-w * .7, y0, z], [w * .7, y0, z], [w, (y0 + y1) * .5, z], [w * .7, y1, z], [-w * .7, y1, z], [-w, (y0 + y1) * .5, z]]);
+  const b = mk(), C = getFleetMeta().cessna, W = 0xf2f4f7;
+  const rings = C.rings.map(([z, w, y0, y1]) => [[-w * .7, y0, z], [w * .7, y0, z], [w, (y0 + y1) * .5, z], [w * .7, y1, z], [-w * .7, y1, z], [-w, (y0 + y1) * .5, z]]);
   for (let i = 1; i < rings.length; i++) for (let k = 0; k < 6; k++) quad(b, W, rings[i - 1][k], rings[i][k], rings[i][(k + 1) % 6], rings[i - 1][(k + 1) % 6]);
   for (let k = 1; k < 5; k++) { tri(b, W, rings[0][0], rings[0][k + 1], rings[0][k]); tri(b, W, rings[5][0], rings[5][k], rings[5][k + 1]); }
-  boxes(b, [
-    [B, 0, 1.15, .2, 1.32, .14, 4.4], [G, 0, 1.65, .75, 1.24, .48, 1.85], [G, 0, 1.62, 1.75, 1.06, .36, .75],
-    [W, 0, 2.05, .45, 10.8, .14, 1.55], [B, -5.25, 2.07, .45, .45, .16, 1.55], [B, 5.25, 2.07, .45, .45, .16, 1.55],
-    [W, 0, 1.22, -3.55, 3.3, .09, .88], [R, 0, 1.98, -3.45, .11, 1.32, .98],
-    [M, 0, .42, 2.55, .08, .72, .08], [D, 0, .2, 2.55, .14, .4, .4],
-  ]);
-  for (const s of [-1, 1]) boxes(b, [[M, s * 1.6, 1.45, .55, .06, 1.35, .08], [M, s * .95, .48, .35, .85, .08, .12], [D, s * 1.32, .24, .35, .18, .48, .48]]);
+  boxes(b, C.body);
   root.add(toMesh(b, 'body'));
-  const p = mk();
-  boxes(p, [[D, 0, 0, 0, 1.85, .13, .05], [R, .82, 0, 0, .22, .14, .06], [R, -.82, 0, 0, .22, .14, .06], [M, 0, 0, .08, .22, .22, .24]]);
+  const p = mk(); boxes(p, C.prop);
   const pm = toMesh(p, 'propeller', false); pm.position.set(0, 1.15, 3.92); root.add(pm);
   return (cCessna = root).clone(true);
 }
@@ -52,26 +45,19 @@ export function createCessna() {
 export function createHeli() {
   if (cHeli) return cHeli.clone(true);
   const root = new THREE.Group(); root.name = root.userData.fleetId = 'heli';
-  const b = mk(), N = 0x1e3a5f, Y = 0xf59e0b, W = 0xeef2f6, G = 0x2a485e, D = 0x1d232a, M = 0x8d97a2;
-  boxes(b, [
-    [N, 0, 1.48, .4, 2.15, 1.45, 4.6], [W, 0, 2.1, .2, 1.85, .42, 3.6], [Y, 0, 1.25, .4, 2.22, .22, 4.4],
-    [G, 0, 1.42, 3.05, 1.72, 1.05, 1.45], [N, 0, .85, 3.25, 1.68, .45, 1.35],
-    [W, 0, 2.52, .1, 1.25, .55, 2.35], [D, 0, 2.95, .1, .26, .55, .26],
-    [N, 0, 1.78, -3.5, .54, .54, 3.8], [Y, 0, 2.25, -5.2, .16, 1.25, .72], [W, 0, 1.78, -4.4, 1.95, .1, .48],
-  ]);
-  for (const s of [-1, 1]) boxes(b, [[D, s * 1.05, .1, .45, .1, .14, 4.2], [M, s * .92, .45, 1.45, .08, .72, .08], [M, s * .92, .45, -.75, .08, .72, .08]]);
+  const b = mk(), H = getFleetMeta().heli;
+  boxes(b, H.body);
   root.add(toMesh(b, 'body'));
-  const m = mk();
-  boxes(m, [[D, 0, 0, 0, 9.6, .05, .34], [D, 0, 0, 0, .34, .05, 9.6], [Y, 4.5, .01, 0, .6, .06, .35], [Y, -4.5, .01, 0, .6, .06, .35], [Y, 0, .01, 4.5, .35, .06, .6], [Y, 0, .01, -4.5, .35, .06, .6]]);
+  const m = mk(); boxes(m, H.main);
   const mr = toMesh(m, 'mainRotor', false); mr.position.set(0, 3.22, .1); root.add(mr);
-  const t = mk(); boxes(t, [[D, 0, 0, 0, .05, 1.75, .18], [D, 0, 0, 0, .05, .18, 1.75]]);
+  const t = mk(); boxes(t, H.tail);
   const tr = toMesh(t, 'tailRotor', false); tr.position.set(.24, 2.55, -5.25); root.add(tr);
   return (cHeli = root).clone(true);
 }
 
 export function createParachute() {
   if (!cPara) {
-    const s = mk(), cols = [0xf97316, 0xf8fafc, 0x38bdf8, 0xf8fafc, 0xf97316];
+    const s = mk(), cols = getFleetMeta().para;
     for (let i = 0; i < 7; i++) {
       const a0 = -1.05 + .3 * i, a1 = a0 + .3;
       const x0 = Math.sin(a0) * 2.15, y0 = 1.65 + Math.cos(a0) * 1.45, x1 = Math.sin(a1) * 2.15, y1 = 1.65 + Math.cos(a1) * 1.45;

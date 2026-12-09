@@ -1,0 +1,88 @@
+"""Generate an original, unplaced Seoul public bicycle pump in Blender."""
+
+from math import cos, sin, tau
+from pathlib import Path
+import sys
+
+import bmesh
+from mathutils import Vector
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl, make_strut,
+)
+
+FILENAME = "seoul-bike-pump-illustrative.glb"
+COAT = (0.18, 0.40, 0.39)
+DARK = (0.15, 0.17, 0.18)
+STEEL = (0.60, 0.63, 0.64)
+HOSE_Y = -0.042
+# In profile, the hose drops from the lower fitting and returns to its dock.
+HOSE_PROFILE = (
+    (-0.078, 0.272), (-0.105, 0.253), (-0.124, 0.221),
+    (-0.152, 0.192), (-0.185, 0.191), (-0.212, 0.215),
+    (-0.224, 0.253), (-0.225, 0.332), (-0.218, 0.437),
+    (-0.202, 0.549), (-0.176, 0.631), (-0.146, 0.681),
+    (-0.119, 0.703), (-0.092, 0.708),
+)
+
+
+def make_hose():
+    mesh = bmesh.new()
+    centers = [Vector((x, HOSE_Y, z)) for x, z in HOSE_PROFILE]
+    sides = 8
+    radius = 0.009
+    rings = []
+    for i, center in enumerate(centers):
+        tangent = centers[min(i + 1, len(centers) - 1)] - centers[max(i - 1, 0)]
+        normal = Vector((-tangent.z, 0, tangent.x)).normalized()
+        ring = []
+        for side in range(sides):
+            angle = tau * side / sides
+            offset = radius * (normal * cos(angle) + Vector((0, sin(angle), 0)))
+            ring.append(mesh.verts.new(center + offset))
+        rings.append(ring)
+    mesh.faces.new(rings[0])
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main():
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    add_part(mesh, colors, make_box(0.24, 0.20, 0.022, (0, 0, 0.011)), (0.24, 0.27, 0.28))
+    for x in (-0.087, 0.087):
+        for y in (-0.071, 0.071):
+            add_part(mesh, colors, make_cyl(0.012, 0.012, 0.010, 6, (x, y, 0.024)), STEEL)
+    add_part(mesh, colors, make_cyl(0.072, 0.058, 0.09, 16, (0, 0, 0.063)), DARK)
+    add_part(mesh, colors, make_cyl(0.055, 0.055, 0.84, 16, (0, 0, 0.52)), COAT)
+    add_part(mesh, colors, make_cyl(0.060, 0.053, 0.036, 16, (0, 0, 0.945)), DARK)
+    add_part(mesh, colors, make_cyl(0.013, 0.013, 0.066, 12, (0, 0, 0.981)), STEEL)
+    add_part(mesh, colors, make_strut((-0.137, 0, 1.022), (0.137, 0, 1.022),
+                                     0.012, segs=12, cap=True), STEEL)
+    for side in (-1, 1):
+        add_part(mesh, colors, make_strut((side * 0.035, 0, 1.022), (side * 0.15, 0, 1.022),
+                                         0.019, segs=12, cap=True), DARK)
+
+    add_part(mesh, colors, make_box(0.044, 0.027, 0.045, (-0.047, HOSE_Y, 0.285)), DARK)
+    add_part(mesh, colors, make_strut((-0.052, HOSE_Y, 0.292), (-0.087, HOSE_Y, 0.265),
+                                     0.014, segs=8, cap=True), STEEL)
+    add_part(mesh, colors, make_hose(), DARK, smooth=True)
+    add_part(mesh, colors, make_box(0.060, 0.030, 0.046, (-0.054, HOSE_Y, 0.723)), COAT)
+    add_part(mesh, colors, make_strut((-0.103, HOSE_Y, 0.706), (-0.074, HOSE_Y, 0.714),
+                                     0.013, segs=8, cap=True), STEEL)
+    add_part(mesh, colors, make_box(0.024, 0.017, 0.009, (-0.084, HOSE_Y, 0.731)), DARK)
+
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.55, metallic=0.20,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

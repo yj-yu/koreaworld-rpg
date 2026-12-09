@@ -139,6 +139,8 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #npc-ticker.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#npc-ticker.bub { bottom: auto; max-width: 280px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; background: rgba(15, 23, 42, .76); border-color: rgba(251, 191, 36, .42); transform: translate(-50%, -100%); }
+#npc-ticker.bub b { color: #fde68a; margin-right: 4px; }
 
 .npc-iv { display: flex; gap: 5px; align-items: center; }
 .npc-iv input {

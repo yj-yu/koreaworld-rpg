@@ -1,0 +1,96 @@
+"""Generate an unplaced, illustrative rooftop turbine vent."""
+import argparse
+import math
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl,
+)
+
+FILENAME = "seoul-rooftop-turbine-illustrative.glb"
+SHEET = (0.60, 0.63, 0.65)
+CURB = (0.33, 0.35, 0.36)
+INTERIOR = (0.16, 0.18, 0.20)
+# Height, outer radius and sweep angle at each level of the rotor.
+PROFILE = (
+    (0.221, 0.161, 0.00),
+    (0.260, 0.205, 0.06),
+    (0.332, 0.222, 0.19),
+    (0.409, 0.196, 0.32),
+    (0.450, 0.126, 0.39),
+)
+
+
+def polar(mesh, radius, angle, height):
+    return mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
+
+
+def bridge(mesh, lower, upper):
+    for i in range(len(lower)):
+        j = (i + 1) % len(lower)
+        mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+
+
+def rotor_shell():
+    mesh = bmesh.new()
+    rings = [[polar(mesh, radius, i * math.tau / 32, height) for i in range(32)]
+             for height, radius, _ in PROFILE]
+    for lower, upper in zip(rings, rings[1:]):
+        bridge(mesh, lower, upper)
+    return mesh
+
+
+def vane(angle):
+    mesh = bmesh.new()
+    # A folded cross section catches light on its ridge and leaves an open
+    # slot to the next vane. The dark drum sits well behind the slots.
+    section = ((-0.13, 0.011), (0.02, 0), (0.16, 0.014), (0.02, 0.005))
+    rings = [
+        [polar(mesh, radius - inset, angle + sweep + offset, height)
+         for offset, inset in section]
+        for height, radius, sweep in PROFILE
+    ]
+    mesh.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        bridge(mesh, lower, upper)
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, metavar="PATH")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    add_part(mesh, colors, make_box(0.52, 0.52, 0.024, (0, 0, 0.012)), CURB)
+    for radius, top_radius, bottom, top, color in (
+        (0.186, 0.148, 0.024, 0.065, SHEET),
+        (0.148, 0.148, 0.064, 0.211, SHEET),
+        (0.164, 0.164, 0.210, 0.228, SHEET),
+        (0.112, 0.112, 0.224, 0.450, INTERIOR),
+        (0.130, 0.115, 0.448, 0.465, SHEET),
+    ):
+        cylinder = make_cyl(radius, top_radius, top - bottom, 32,
+                            (0, 0, (bottom + top) / 2))
+        add_part(mesh, colors, cylinder, color, smooth=True)
+
+    if args.baseline:
+        add_part(mesh, colors, rotor_shell(), SHEET, smooth=True)
+    else:
+        for i in range(16):
+            add_part(mesh, colors, vane(i * math.tau / 16), SHEET)
+
+    filename = str(args.baseline.resolve()) if args.baseline else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.42, metallic=0.48,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    main()

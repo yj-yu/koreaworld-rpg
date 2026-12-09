@@ -3,21 +3,25 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_pedestrian_railing.py
 """
 import sys
+from math import pi
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "seoul-pedestrian-railing-illustrative.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
 RAIL = (0.29, 0.30, 0.31)
+HANDRAIL = (0.43, 0.44, 0.45)
 FITTING = (0.22, 0.23, 0.24)
+FASTENER = (0.40, 0.41, 0.42)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
@@ -32,6 +36,7 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None):
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low, eased cover at pavement level.
         add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.24), (x, 0, 0.32), POST, 0.004, axis=2)
@@ -39,14 +44,23 @@ def main():
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
-        add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875), RAIL, 0.006, axis=0)
-        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232), RAIL)
+        # A lighter powder coat makes the handrail readable in dim light.
+        add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
+                HANDRAIL, 0.006, axis=0)
+        # Ease the exposed length while keeping the ends seated in the sleeves.
+        add_box(mesh, colors, (span - 0.012, 0.039, 0.034), (bay_center, 0, 0.232),
+                RAIL, 0.003, axis=0)
 
         # Sleeve blocks bridge each rail end to the post. The thinner
         # pickets penetrate the two rails so grazing views show no gaps.
         for side in (-1, 1):
             x = bay_center + side * (span / 2 - 0.014)
             add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875), FITTING)
+            # One seated hex head on the sidewalk face of each upper sleeve.
+            # The hidden end sits inside the sleeve, so it needs no cap.
+            head = make_cyl(0.008, 0.007, 0.007, 6, (x, -0.037, 0.875),
+                            rot=fastener_rotation, cap_bot=False)
+            add_part(mesh, colors, head, FASTENER)
             add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232), FITTING)
         for index in range(-2, 3):
             x = bay_center + index * 0.152

@@ -52,6 +52,11 @@ assert.equal(detectSeoulDistrict(...seam).name, '관악구', 'loaded polygons ov
 
 const canvasContext = { fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }) };
 globalThis.document = { createElement: () => ({ getContext: () => canvasContext }) };
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async path => {
+  assert.equal(path, 'data/landmarks-meta.json');
+  return new Response(await readFile(new URL('../public/' + path, import.meta.url)));
+};
 const scene = { add() {}, remove() {} };
 let landmarks;
 try {
@@ -72,6 +77,7 @@ try {
   assert.notEqual(forest.nearGroup, hyperion.nearGroup);
 } finally {
   landmarks?.dispose();
+  globalThis.fetch = originalFetch;
   delete globalThis.document;
 }
 console.log('[PASS] A06/A07 lazy builders and asynchronous Seoul district data');
