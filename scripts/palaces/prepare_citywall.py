@@ -52,7 +52,7 @@ def main():
     # 닫힌 고리(동관왕묘 담 등 city_wall로 잘못 표시된 담)와 도성 안쪽 1.2 km 이내 조각(궁궐 주변 담)은 제외
     lines = [LineString([(toX(lo), toZ(la)) for la, lo in l['line']]) for l in SRC['lines'] if len(l['line']) >= 2 and l['line'][0] != l['line'][-1]]
     lines = [g for g in lines if Point(CENTER).distance(g.centroid) > 1200]
-    block = unary_union([Polygon([(toX(lo), toZ(la)) for la, lo in v]).buffer(12) for v in REG.values()] + [hero_polys().buffer(2)])
+    block = unary_union([Polygon([(toX(lo), toZ(la)) for la, lo in v]).buffer(0.3 if k.startswith('gate-') else 12) for k, v in REG.items()] + [hero_polys().buffer(2)])
     gates = unary_union([Point(toX(lo), toZ(la)).buffer(1.8) for la, lo in SRC['gates']]) if SRC['gates'] else Polygon()
     # 차도(c 6 이하)가 성곽선을 가로지르는 곳은 차도 폭 + 3 m를 비운다 (성벽 충돌이 길을 막지 않게, 실제로도 도로가 성벽을 끊은 자리)
     U = unary_union(lines)

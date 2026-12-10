@@ -5,6 +5,7 @@ Append -- --eased-base to export the separate beveled-base preview.
 Append -- --anchor-washers to export the beveled base with seated washers.
 Append -- --folded-bag to export the anchor-washer variant with a folded bag tail.
 Append -- --post-saddle to export the folded-bag variant with a rear mounting saddle.
+Append -- --paired-saddles to add a second rear mount below the first.
 """
 import argparse
 import math
@@ -165,7 +166,7 @@ def add_folded_bag(mesh, colors):
     add_part(mesh, colors, bag, (0.20, 0.24, 0.22))
 
 
-def add_post_saddle(mesh, colors):
+def add_post_saddle(mesh, colors, height):
     """Wrap the rear of the square post and seat both flanges on the cabinet."""
     saddle = bmesh.new()
     # Plan section. The open side faces the cabinet at y=0.055 m.
@@ -178,7 +179,7 @@ def add_post_saddle(mesh, colors):
     )
     bottom, top = [
         [saddle.verts.new((x, y, z)) for x, y in profile]
-        for z in (1.016, 1.054)
+        for z in (height - 0.019, height + 0.019)
     ]
     saddle.faces.new(bottom)
     saddle.faces.new(top)
@@ -190,7 +191,7 @@ def add_post_saddle(mesh, colors):
     rearward = Matrix.Rotation(-math.pi / 2, 3, 'X')
     for x in (-0.048, 0.048):
         # Sink the base of each hex head into its flange.
-        head = make_cyl(0.007, 0.006, 0.004, 6, (x, 0.061, 1.035),
+        head = make_cyl(0.007, 0.006, 0.004, 6, (x, 0.061, height),
                         rearward, cap_bot=False)
         add_part(mesh, colors, head, (0.59, 0.61, 0.60))
 
@@ -202,13 +203,15 @@ def main():
     variants.add_argument("--anchor-washers", action="store_true")
     variants.add_argument("--folded-bag", action="store_true")
     variants.add_argument("--post-saddle", action="store_true")
+    variants.add_argument("--paired-saddles", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     base = make_box(0.18, 0.18, 0.012, (0, 0.035, 0.006))
     filename = FILENAME
-    folded_bag = args.folded_bag or args.post_saddle
+    post_saddle = args.post_saddle or args.paired_saddles
+    folded_bag = args.folded_bag or post_saddle
     anchor_washers = args.anchor_washers or folded_bag
     if args.eased_base or anchor_washers:
         # Ease the exposed upper perimeter and retain the full ground contact face.
@@ -221,6 +224,8 @@ def main():
         filename = "park-bag-dispenser-illustrative-folded-bag.glb"
     if args.post_saddle:
         filename = "park-bag-dispenser-illustrative-post-saddle.glb"
+    if args.paired_saddles:
+        filename = "park-bag-dispenser-illustrative-paired-saddles.glb"
     add_part(mesh, colors, base, STEEL)
     # The post enters both the base plate and the back of the cabinet.
     add_part(mesh, colors, make_box(0.05, 0.05, 1.06, (0, 0.035, 0.54)), STEEL)
@@ -243,8 +248,11 @@ def main():
     add_refill_lock(mesh, colors)
     add_refill_hinges(mesh, colors)
 
-    if args.post_saddle:
-        add_post_saddle(mesh, colors)
+    if post_saddle:
+        add_post_saddle(mesh, colors, 1.035)
+    if args.paired_saddles:
+        # Keep both flanges on the cabinet back and span the lower half.
+        add_post_saddle(mesh, colors, 0.935)
 
     if folded_bag:
         add_folded_bag(mesh, colors)

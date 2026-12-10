@@ -17,6 +17,7 @@ Usage:
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-matte-giwa
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-beveled-coping
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-eave-brackets
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-swept-pitch
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
@@ -253,12 +254,19 @@ def make_roof_ridge_rib(pts, hw=0.055, rh=0.075):
 
 
 def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
-                        illustrative=False, giwa_colors=(), finishes=()):
+                        illustrative=False, giwa_colors=(), finishes=(), side_normals=None):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
     bm.verts.ensure_lookup_table()
     idx_cols = [cmap.get(v, (0.5, 0.5, 0.5)) for v in bm.verts]
+    if side_normals:
+        normals_by_index = {vertex.index: normal for vertex, normal in side_normals.items()}
+        mesh.normals_split_custom_set([
+            normals_by_index.get(mesh.loops[i].vertex_index, (0, 0, 0))
+            if polygon.use_smooth else (0, 0, 0)
+            for polygon in mesh.polygons for i in polygon.loop_indices
+        ])
     bm.free()
 
     for vi, (r, g, b) in enumerate(idx_cols):
@@ -308,11 +316,27 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
 
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
+def sample_pavilion_pitch(profile):
+    """Sample a quadratic height through the three existing radius/height knots."""
+    outer, middle, inner = profile
+    outer_slope = (middle[1] - outer[1]) / (middle[0] - outer[0])
+    inner_slope = (inner[1] - middle[1]) / (inner[0] - middle[0])
+    curvature = (inner_slope - outer_slope) / (inner[0] - outer[0])
+    samples = []
+    for start, end in zip(profile, profile[1:]):
+        samples.append(start)
+        for fraction in (1 / 3, 2 / 3):
+            radius, height, lift = (a + (b - a) * fraction for a, b in zip(start, end))
+            height += curvature * (radius - start[0]) * (radius - end[0])
+            samples.append((radius, height, lift))
+    return [*samples, inner]
+
+
 def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
                         chamfered_rafters=False, slim_fascia=False, beveled_coping=False,
-                        eave_brackets=False):
+                        eave_brackets=False, swept_pitch=False):
     exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia or beveled_coping
-    exposed_rafters = exposed_rafters or matte_giwa or eave_brackets
+    exposed_rafters = exposed_rafters or matte_giwa or eave_brackets or swept_pitch
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -416,7 +440,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
                     f.normal_flip()
         return rbm
 
-    add_part(bm, cmap, build_hex_roof_shell(roof_tiers), GIWA_DARK, smooth=False)
+    roof_profile = sample_pavilion_pitch(roof_tiers) if swept_pitch else roof_tiers
+    add_part(bm, cmap, build_hex_roof_shell(roof_profile), GIWA_DARK, smooth=False)
     eave_radius, eave_height, eave_lift = roof_tiers[0]
     fascia_inset = 0.985
     fascia_depth = 0.040 if slim_fascia else 0.065
@@ -463,17 +488,17 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
         a1 = math.radians(((k + 1) % 6) * 60.0)
         c0x, c0y = math.cos(a0), math.sin(a0)
         c1x, c1y = math.cos(a1), math.sin(a1)
-        hip_pts = [(c0x * 2.93, c0y * 2.93, 2.85), (c0x * 1.88, c0y * 1.88, 3.22), (c0x * 0.24, c0y * 0.24, 4.02)]
+        hip_profile = [(2.93, 2.85, 0.0), (1.88, 3.22, 0.0), (0.24, 4.02, 0.0)]
+        if swept_pitch:
+            hip_profile = sample_pavilion_pitch(hip_profile)
+        hip_pts = [(c0x * radius, c0y * radius, height) for radius, height, _ in hip_profile]
         add_part(bm, cmap, make_roof_ridge_rib(hip_pts, hw=0.068, rh=0.095), GIWA_RIDGE, smooth=True)
         for u in (1.0 / 3.0, 2.0 / 3.0):
             rx = c0x * (1.0 - u) + c1x * u
             ry = c0y * (1.0 - u) + c1y * u
             # Exact flush height on the 2-panel upturned hex face at u=1/3 or 2/3 -> z_mid + lift/3
-            rib_pts = [
-                (rx * 2.88, ry * 2.88, 2.66 + 0.18 / 3.0),
-                (rx * 1.86, ry * 1.86, 3.16 + 0.06 / 3.0),
-                (rx * 0.24, ry * 0.24, 4.02),
-            ]
+            rib_pts = [(rx * radius, ry * radius, height + lift / 3.0)
+                       for radius, height, lift in roof_profile]
             add_part(bm, cmap, make_roof_ridge_rib(rib_pts, hw=0.044, rh=0.056), GIWA_RIDGE, smooth=True)
         if tile_ends:
             add_pavilion_tile_ends(bm, cmap, a0, a1, roof_tiers[0])
@@ -496,6 +521,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
         filename = "park-pavilion-illustrative-beveled-coping.glb"
     if eave_brackets:
         filename = "park-pavilion-illustrative-eave-brackets.glb"
+    if swept_pitch:
+        filename = "park-pavilion-illustrative-swept-pitch.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
                                illustrative=exposed_rafters or tile_ends,
                                giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
@@ -833,6 +860,8 @@ if __name__ == "__main__":
         build_park_pavilion(beveled_coping=True)
     elif args == ["--illustrative-eave-brackets"]:
         build_park_pavilion(eave_brackets=True)
+    elif args == ["--illustrative-swept-pitch"]:
+        build_park_pavilion(swept_pitch=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
