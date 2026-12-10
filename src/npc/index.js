@@ -530,7 +530,7 @@ export function createNpcManager(
     const cr = [], arKeys = [...slots.keys()], cands = [];
     for (const net of nets) {
       if (!net.chs.length || !arKeys.length) continue;
-      const [ws, tot] = netFlow(net.chs, h, wKey), nCr = min(32, floor(tot * .72 * mixAt(net)));
+      const [ws, tot] = netFlow(net.chs, h, wKey), nCr = min(32 * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1), floor(tot * .72 * mixAt(net)));
       if (nCr <= 0) continue;
       const [cGu, gPool] = poolFor(mid(net.tx), mid(net.tz), curGu);
       for (let s = 0; s < nCr; s++) {
@@ -542,7 +542,8 @@ export function createNpcManager(
     }
     cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d));
     const keptCr = new Set();
-    for (let i = 0; i < cands.length && cr.length < CROWD_MAX; i++) {
+    const crMax = CROWD_MAX + (pl?.mul(px, pz, h, wkEnd) > 1.5 ? 18 : 0);
+    for (let i = 0; i < cands.length && cr.length < crMax; i++) {
       const it = cands[i];
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
@@ -763,7 +764,7 @@ export function createNpcManager(
       o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
-      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 : a.wv > 0 ? -3 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
+      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 + (a.activity === 'exercise_run') : a.wv > 0 ? -3 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
       slot.r[k * 3 + 2] = slot.i;
       if (a.st && !(a.wt > 0)) { pl?.free(a.st.k); a.st = a.sit = 0; }
       if (dp < bestD) { bestD = dp; bestA = a; }
