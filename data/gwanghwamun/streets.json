@@ -1,0 +1,30 @@
+{
+  "note": "거리 단위 소품 배치 규칙. 거리 중심선, 공원 면은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 추정치(estimated)다. 근거: 강남구청 보도자료(gangnam.go.kr/board/B_000031/1072536, G-LIGHT 미디어폴 18기, 강남역 ~ 신논현역 약 760 m, 3면 기둥과 하단 키오스크), 명동 노점 실명제 거리(명동길, 명동8길 가운데 줄), 여의도 한강공원 포장 산책로. 로드뷰는 눈 대조만 하고 이미지는 저장하지 않았다.",
+  "myeongdong": {
+    "anchor": [592, 421],
+    "estimated": ["stall_step", "stall_box", "lights"],
+    "stall_streets": ["명동8길", "명동길"],
+    "stall_box": [480, 260, 700, 560],
+    "stall_step": 9.0,
+    "stall_end_gap": 5.0,
+    "reclass_from": [4, 5]
+  },
+  "gangnam": {
+    "anchor": [4275, 7333],
+    "estimated": ["axis", "pole_from", "pole_to_gap", "poles_per_side", "pole_h", "pole_curb_offset"],
+    "axis": [[4372, 7600], [4275, 7333], [4200, 7130], [4106, 6893]],
+    "pole_from": 50,
+    "pole_to_gap": 40,
+    "poles_per_side": 9,
+    "pole_h": 9.0,
+    "pole_curb_offset": 2.2
+  },
+  "yeouido-park": {
+    "anchor": [-4012, 4380],
+    "estimated": ["light_step", "benches"],
+    "park_center": [-4012, 4399],
+    "park_r": 280,
+    "light_step": 32.0,
+    "reclass_from": [7]
+  }
+}
