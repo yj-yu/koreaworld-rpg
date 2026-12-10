@@ -29,6 +29,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: No committed git conflict markers
+        run: node scripts/check-conflict-markers.mjs
       - run: npm ci --no-audit --no-fund
       - name: Validate open-source community contributions & sync
         run: node scripts/contrib.mjs check --sync

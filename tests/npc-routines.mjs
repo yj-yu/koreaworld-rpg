@@ -81,9 +81,10 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   const { create } = await import('../public/npc/npc-places.js');
   const toX = lo => (lo - 126.978) * 88200, toZ = la => -(la - 37.5665) * 111000, AR = T.ar;
   const mk = (cnt, m) => { const a = new Float32Array(cnt * 16); m.forEach(([x, z], i) => { a.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1], i * 16); }); return { visible: true, count: cnt, instanceMatrix: { array: a } }; };
+  let day = new Date(2026, 11, 10);
   const objs = { 'market-stall-awning': mk(1, [[10, 10]]), 'park-bench-lamp': mk(3, [[0, 0], [5, 0], [10, 0]]), 'bus-stops': mk(1, [[20, -20]]) }, added = [];
   const THREE = await import('three');
-  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE, ok: (x, z) => (x * 7 + z * 3) % 5 < 1 });
+  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE, ok: (x, z) => (x * 7 + z * 3) % 5 < 2.5, now: () => day });
   const [sl, so] = PL.st[0], sx = toX(so), sz = toZ(sl);
   assert.ok(pl.mul(sx, sz, 8, false) > 1.5 && pl.mul(sx + 4000, sz + 4000, 8, false) >= 1 && pl.mul(sx, sz, 8, true) < 1.5, 'rush multiplier at stations on weekdays only');
   const e = PL.sc.find(r => r[2] === 0), ex = toX(e[1]), ez = toZ(e[0]);
@@ -94,6 +95,20 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     const p14 = pk(14), p15 = pk(15.3);
     assert.ok(p14.length > 6 && !pk(10).length && !PL.sc.filter(r => !r[2]).slice(0, 40).some(r => pl.ex(toX(r[1]), toZ(r[0]), 14, false, true).some(x => x.i.startsWith('pk:'))), 'school pickup parents on weekday afternoons only: ' + p14.length);
     assert.ok(p15.filter(x => x.a === AR[5] || x.a === AR[6]).length > p14.filter(x => x.a === AR[5] || x.a === AR[6]).length && p15.some(x => x.wv), 'more kids join parents later, some wave');
+  }
+  {
+    // 생활 장면: 점심 줄/식후 수다(평일), 심야 편의점, 시장 흥정, 주말 교회
+    const P2 = (a, i, st = 2) => [toX((a[i * st + 1] + 12676000) / 1e5), toZ((a[i * st] + 3742000) / 1e5)];
+    const sc = (arr, st, h, we, pre, rain = false) => Array.from({ length: 60 }, (_, i) => P2(arr, i * 7, st)).flatMap(([x, z]) => pl.ex(x, z, h, rain, we)).filter(x => x.i.startsWith(pre));
+    const lq = sc(PL.lu, 2, 12, false, 'lu:'), lc = sc(PL.lu, 2, 12.9, false, 'lu:');
+    assert.ok(lq.length > 10 && lc.some(x => x.wv) && !sc(PL.lu, 2, 12, true, 'lu:').length && !sc(PL.lu, 2, 15, false, 'lu:').length, 'lunch queues on weekdays only: ' + lq.length);
+    const cv = sc(PL.cv, 2, 23.5, false, 'cv:');
+    assert.ok(cv.length > 5 && cv.some(x => x.ph) && !sc(PL.cv, 2, 16, false, 'cv:').length && sc(PL.cv, 2, 1, false, 'cv:').length, 'late-night convenience store: ' + cv.length);
+    const mk = sc(PL.mk, 2, 11, false, 'mk:');
+    assert.ok(mk.length > 10 && mk.filter(x => x.ac === 'work_focus').length && mk.some(x => x.wv) && !sc(PL.mk, 2, 22, false, 'mk:').length, 'market haggling pairs: ' + mk.length);
+    const ch = sc(PL.ch, 3, 12, true, 'ch:');
+    assert.ok(ch.length > 10 && !sc(PL.ch, 3, 12, false, 'ch:').length && !sc(PL.ch, 3, 12, true, 'ch:', true).length, 'weekend church/temple visitors: ' + ch.length);
+    for (const x of [...lq, ...cv, ...mk, ...ch]) assert.ok(AR.includes(x.a) && Number.isFinite(x.x + x.z + x.y), x.i);
   }
   assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(ex + 9e5, ez, 8.2, false, i * 97, 'park')).some(a => a === AR[7] || a === AR[8]));
   const xs = pl.ex(0, 0, 12, false);
@@ -110,7 +125,15 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   const runs = Array.from({ length: 300 }, (_, i) => pl.act(hx, hz, 6.5, i * 977)).filter(Boolean).length;
   assert.ok(runs > 60 && runs < 200 && !pl.act(hx, hz, 13, 977 * 3) && !pl.act(hx + 9e4, hz, 6.5, 0), 'Han river joggers mornings/evenings: ' + runs);
   pl.props([{ x: 0, y: 0, z: 0, yaw: 0, hM: 1.7, activity: 'dog_walk', npc: { uuid: 'a' } }, { x: 3, y: 0, z: 0, yaw: 1, hM: 1.6, activity: 'cafe_break', npc: { uuid: 'b' } }], true);
-  const [um, dg] = added; assert.ok(added.length === 2 && um.count === 2 && dg.count === 1 && um.visible, 'umbrellas in rain, dog beside walker');
+  const [um, dg, kt] = added; assert.ok(added.length === 3 && um.count === 2 && dg.count === 1 && um.visible && kt.count === 0 && !kt.visible, 'umbrellas in rain, dog beside walker');
+  {
+    // 12월 자선냄비: 1~24일 낮, 봉사자(손짓)와 냄비, 멈춘 사람
+    const [sl, so] = PL.sa[0], sx = toX(so), sz = toZ(sl), sa = (h = 15) => pl.ex(sx, sz, h, false, false).filter(x => x.i.startsWith('sa:'));
+    const r = sa(), ring = r.find(x => x.i.endsWith(':0'));
+    assert.ok(ring && ring.wv > 0 && r.length >= 1 && !sa(23).length, 'bell ringer in December daytime');
+    pl.props(r.map(x => ({ ...x, yaw: x.y, y: 0, _cid: x.i, activity: x.ac })), false); assert.ok(kt.count === 1 && kt.visible, 'kettle prop');
+    day = new Date(2026, 11, 26); assert.ok(!sa().length, 'none after Christmas Eve'); day = new Date(2026, 11, 10);
+  }
   pl.props([{ x: 0, y: 0, z: 0, yaw: 0, hM: 1.7, activity: 'park_leisure', npc: { uuid: 'a' } }], false); assert.ok(um.count === 0 && !dg.visible); pl.dispose();
   const st = pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }); assert.ok(st && st.k === 'park-bench-lamp1' && !pl.seat({ x: 0, z: 0, activity: 'exercise_run' }), 'nearest bench for resting citizens');
   assert.ok(pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }).k !== st.k, 'one citizen per bench'); pl.free(st.k);

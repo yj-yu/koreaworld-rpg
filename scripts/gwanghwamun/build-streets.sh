@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 명동 거리, 강남역 사거리, 여의도 한강공원 입구 재구성 전체 재생성.
+# 명동, 강남역, 여의도 한강공원, 인사동, 이태원, 홍대 거리 재구성 전체 재생성.
 # BPY=/tmp/bpyvenv/bin/python bash scripts/gwanghwamun/build-streets.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BPY="${BPY:-python3}"
-for a in myeongdong gangnam yeouido-park; do
+for a in myeongdong gangnam yeouido-park insadong itaewon hongdae garosugil seongsu ddp lotte-mall; do
   (cd /tmp && "$BPY" "$ROOT/scripts/gwanghwamun/gen_streets.py" "$a")
   f="$ROOT/public/models/heroes/$a-street.glb"
   (cd "$ROOT" && npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 && mv "$f.tmp.glb" "$f")

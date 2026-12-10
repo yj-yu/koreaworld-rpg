@@ -8,8 +8,8 @@ const { hypot, floor, PI, sin, cos, atan2, max } = Math;
 const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
 
-export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
-  const [P, HR] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => [])]), K = P.k, G = 300, grid = new Map();
+export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date() }) {
+  const [P, HR, SW] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({}))]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
   const nite = (x, z, h, r = K.ntR) => inW(h, K.night) && nts.some(([a, b]) => hypot(a - x, b - z) < r);
   // 한강 공원 근처 아침(5:30~8:30), 저녁(18:30~22) 러너: 새로 나오는 군중 중 K.runP 비율
@@ -31,11 +31,30 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
     for (let i = 0; e && i < m.count; i++) { const o = i * 16; if (hypot(e[o + 12] - px, e[o + 14] - pz) < r) cb(e, o, i); }
   };
   // 학교 앞 보도 한 점: 학교 점에서 바깥으로 나선형으로 찾은 가장 가까운 보도 (없으면 null). 한 번 찾으면 기억
-  const gates = new Map(), gate = (sx, sz) => {
+  // 지하철 출입구 덮개(subway.js가 그림, 충돌 없음) 3.2m 안에는 세우지 않는다
+  const exG = new Map(); for (const st of SW.stations || []) for (const [la, lo] of st.exits || []) { const x = toX(lo), z = toZ(la), k = floor(x / 50) + ',' + floor(z / 50); (exG.get(k) || exG.set(k, []).get(k)).push([x, z]); }
+  const ok = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of exG.get(floor(x / 50 + i) + ',' + floor(z / 50 + j)) || []) if (hypot(a - x, b - z) < 3.2) return false; return !!ok0?.(x, z); };
+  const gates = new Map(), gate = (sx, sz, R = 70) => {
     const k = sx + ',' + sz; if (gates.has(k)) return gates.get(k);
     let g = null;
-    for (let r = 4; !g && r <= 70; r += 3) for (let a = 0; a < 12; a++) { const x = sx + sin(a * PI / 6) * r, z = sz + cos(a * PI / 6) * r; if (ok?.(x, z)) { g = [x, z]; break; } }
+    for (let r = 4; !g && r <= R; r += 3) for (let a = 0; a < 12; a++) { const x = sx + sin(a * PI / 6) * r, z = sz + cos(a * PI / 6) * r; if (ok(x, z)) { g = [x, z]; break; } }
     return gates.set(k, g), g;
+  };
+  // 생활 장면 자리 (Overture places, 정수 좌표 평평한 배열): 편의점 cv, 식당 밀집 거리 lu, 시장 mk, 교회와 성당(0), 절(1) ch
+  const pg = (a = [], st = 2) => { const g = new Map(); for (let i = 0; i < a.length; i += st) { const x = toX((a[i + 1] + 12676000) / 1e5), z = toZ((a[i] + 3742000) / 1e5), k = floor(x / G) + ',' + floor(z / G); (g.get(k) || g.set(k, []).get(k)).push([x, z, a[i + 2] | 0]); } return g; };
+  const SG = { cv: pg(P.cv), lu: pg(P.lu), mk: pg(P.mk), ch: pg(P.ch, 3) };
+  const around = (g, px, pz, r, cb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of g.get(floor(px / G + i) + ',' + floor(pz / G + j)) || []) if (hypot(p[0] - px, p[1] - pz) < r) cb(p); };
+  // 장면 하나: 자리(가장 가까운 보도) 둘레 후보 오프셋 중 보도이고 남과 0.75m 떨어진 곳에 한 명씩. f(k, u) -> [모습 번호, 로컬 x(옆), 로컬 z(앞, 가게 쪽 +), 바라보는 방향 더하기, 덧붙일 값]
+  const grp = (out, id, p, n, f) => {
+    const g = gate(p[0], p[1], K.scGate); if (!g) return;
+    const fy = atan2(p[0] - g[0], p[1] - g[1]), used = [], c = cos(fy), sn = sin(fy);
+    for (let k = 0; k < n; k++) {
+      const u = hs(id + k), [ai, lx, lz, dy, o] = f(k, u);
+      for (const [mx, mz] of [[1, 1], [1, -1], [-1, 1], [.5, .5], [1.6, 1], [-1.6, 1], [0, 0]]) {
+        const ax = lx * mx, az = lz * mz, x = g[0] + c * ax + sn * az, z = g[1] - sn * ax + c * az;
+        if (ok(x, z) && used.every(([a, b]) => hypot(a - x, b - z) > .75)) { used.push([x, z]); out.push({ i: id + ':' + k, a: ar[ai], x, z, y: fy + (mz < 0 ? PI : 0) + (mx * mz < 0 ? -dy : dy), ac: 'social_chat', ...o }); break; }
+      }
+    }
   };
   const seats = new Map(), m4 = new THREE.Matrix4(), col = new THREE.Color();
   let pr = null;
@@ -63,7 +82,9 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
     // 강아지: 몸통, 머리, 주둥이, 귀 대신 꼬리, 다리 4개 (원점 = 발바닥 가운데, +z 앞)
     const L = .17, d = mk(merge([[new B(.17, .15, .4), 0, .27, 0, 1], [new B(.14, .14, .15), 0, .38, .24, 1], [new B(.08, .07, .09), 0, .35, .34, .8], [new B(.03, .03, .14), 0, .34, -.24, 1],
       ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [new B(.045, L + .02, .045), sx * .06, L / 2, sz * .14, .85])]), 24);
-    return { u, d };
+    // 자선냄비: 다리 3개 + 빨간 냄비 + 위 팻말 (원점 = 바닥 가운데). 인스턴스 색이 빨강, 다리는 어둡게
+    const kt = mk(merge([...[0, 2.09, 4.19].map(a => [new C(.015, .015, .95, 4), Math.sin(a) * .22, .47, Math.cos(a) * .22, .2]), [new C(.2, .17, .28, 12), 0, .78, 0, 1], [new B(.34, .2, .03), 0, 1.06, 0, 1.15]]), 8);
+    return { u, d, kt };
   };
   return {
     seat(a) {
@@ -137,23 +158,58 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
           if ((u >>> 9) % 100 < fr * 130 && free(x + sin(fy) * .7 + cos(fy) * .35, z + cos(fy) * .7 - sin(fy) * .35)) { const kx = x + sin(fy) * .7 + cos(fy) * .35, kz = z + cos(fy) * .7 - sin(fy) * .35; out.push({ i: id + ':c' + k, a: ar[5 + ((u >>> 3) & 1)], x: kx, z: kz, y: fy + PI, ac: 'social_chat', wv: (u >>> 12) % 3 ? 0 : 1e9 }); }
         }
       }
+      // 점심시간 직장인: 평일 식당 밀집 거리의 식당 세 곳 중 한 곳 앞에 11:40~12:25 2~5명 줄(가게 쪽을 보고 일부는 휴대폰),
+      // 12:25~13:15엔 밥 먹고 나온 동료 2~4명이 둥글게 서서 이야기한다 (손짓 일부)
+      if (!we && inW(h, [K.lunch])) around(SG.lu, px, pz, K.luR, p => {
+        const id = 'lu:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q % 3) return;
+        const ar0 = u => [0, 1, 0, 1, 2, 3, 4][u % 7];
+        if (h < K.lunch[0] + .75) grp(out, id, p, 2 + q % 4, (k, u) => [ar0(u), (k - .5) * .85, .5 + (u % 3) * .1, ((u >>> 5) % 3 - 1) * .3, { ac: 'lunch_local', ph: u % 3 === 0 }]);
+        else { const n = 2 + q % 3; grp(out, id + 'c', p, n, (k, u) => { const a = k * 2 * PI / n; return [ar0(u), -2 + sin(a) * .75, -1.2 + cos(a) * .75, PI + a, { ac: 'lunch_local', wv: u % 4 ? 0 : 1e9 }]; }); }
+      });
+      // 심야 편의점: 22시~새벽 3시 반, 편의점 두 곳 중 한 곳 앞에 1~3명 (청년, 일 끝난 사람). 대부분 휴대폰을 보거나 마주 보고 이야기
+      if (inW(h, K.late)) around(SG.cv, px, pz, K.cvR, p => {
+        const id = 'cv:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q & 1 || rain && q % 3) return;
+        const n = 1 + q % 3; grp(out, id, p, n, (k, u) => [[2, 3, 4, 2, 0][u % 5], k * .9 - .45, -.9 - (k & 1) * .5, k ? -PI / 2 : n < 2 ? PI : PI / 2, { ac: 'social_chat', ph: u % 4 > 0 }]);
+      });
+      // 시장 흥정: 9시~19시 반, 시장 앞 보도에 상인(일하는 사람, 할머니)과 손님이 마주 서서 손짓한다. 2~4쌍, 비 오면 1쌍
+      if (inW(h, [K.mkH])) around(SG.mk, px, pz, K.mkR, p => {
+        const id = 'mk:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id), n = rain ? 1 : 2 + q % 3;
+        grp(out, id, p, n * 2, (k, u) => { const j = k >> 1, sx = (j - (n - 1) / 2) * 2.6, v = k & 1; return v ? [[1, 8, 7, 3, 1][u % 5], sx, -.75, 0, { ac: 'errand_shop', wv: u % 3 ? 1e9 : 0 }] : [[4, 8, 4, 7][u % 4], sx, .25, PI, { ac: 'work_focus', wv: u % 2 ? 1e9 : 0 }]; });
+      });
+      // 주말 교회와 성당(10:30~13:30 예배 뒤), 절(9~16시): 세 곳 중 두 곳 앞에 2~3명씩 작은 무리로 서서 인사하고 이야기한다. 어르신이 많다
+      if (we && !rain) around(SG.ch, px, pz, K.chR, p => {
+        if (!inW(h, [K.chH[p[2]]])) return;
+        const id = 'ch:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q % 3 > 1) return;
+        const m = 2 + q % 2; grp(out, id, p, m * 3 - (q >>> 4) % 2, (k, u) => {
+          const gi = k / 3 | 0, a = (k % 3) * 2 * PI / 3 + gi, cx = (gi - (m - 1) / 2) * 3;
+          return [p[2] ? [7, 8, 8, 7, 1][u % 5] : [8, 7, 0, 1, 8, 5, 6, 1][u % 8], cx + sin(a) * .7, -1.2 + cos(a) * .7, PI + a, { ac: 'social_chat', wv: u % 5 ? 0 : 1e9 }];
+        });
+      });
+      // 12월 1~24일 자선냄비(K.sa 시간): 큰 역 앞 보도에 종을 흔드는 봉사자 1명(손짓)과 빨간 냄비(소품), 3분마다 바뀌는 0~2명이 멈춰 서서 넣는다
+      const dn = now();
+      if (dn.getMonth() === 11 && dn.getDate() <= 24 && inW(h, [K.sa])) for (const [la, lo] of P.sa || []) {
+        const x0 = toX(lo), z0 = toZ(la); if (hypot(x0 - px, z0 - pz) > K.saR) continue;
+        const id = 'sa:' + la, sl = floor(h * 20), nd = hs(id + sl) % 3;
+        grp(out, id, [x0, z0], 2 + nd, (k, u) => k ? [[1, 8, 0, 3, 7, 5][(u + sl) % 6], ((k & 1) - .5) * .9, -1.4, 0, { ac: 'errand_shop', ph: 0 }] : [[0, 1, 2][u % 3], 0, 0, PI, { ac: 'work_focus', wv: 1e9 }]);
+      }
       return out;
     },
     // 소품: 비 올 때 우산(모든 시민), 반려견 산책 중인 사람 옆의 강아지. InstancedMesh 2개 (draw call 2)
     props(all, rain) {
       if (!pr) pr = mkProps();
-      let nu = 0, nd = 0;
+      let nu = 0, nd = 0, nk = 0;
       for (const a of all || []) {
         if (a.y == null || a.kdT > 0) continue;
         const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), q = hs(a._cid || a.npc?.uuid || 'x');
         if (rain && nu < 96) { m4.makeRotationY(a.yaw).setPosition(a.x + cy * .12, a.y + (a.hM || 1.6) * (a.sit ? .72 : 1) + .3, a.z - sy * .12); pr.u.setMatrixAt(nu, m4); pr.u.setColorAt(nu++, col.setHex(K.umb[q % K.umb.length])); }
+        if (nk < 8 && a._cid?.startsWith('sa:') && a._cid.endsWith(':0')) { m4.makeRotationY(a.yaw).setPosition(a.x + sy * .65, a.y, a.z + cy * .65); pr.kt.setMatrixAt(nk, m4); pr.kt.setColorAt(nk++, col.setHex(0xc8102e)); }
         if (a.activity === 'dog_walk' && nd < 24) {
           const bob = Math.abs(Math.sin((a.p || 0) * PI * 4)) * .03;
           m4.makeRotationY(a.yaw).setPosition(a.x + cy * .55 + sy * .6, a.y + bob, a.z - sy * .55 + cy * .6); pr.d.setMatrixAt(nd, m4); pr.d.setColorAt(nd++, col.setHex(K.dog[q % K.dog.length]));
         }
       }
-      for (const [m, n] of [[pr.u, nu], [pr.d, nd]]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      for (const [m, n] of [[pr.u, nu], [pr.d, nd], [pr.kt, nk]]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     },
-    dispose() { if (pr) for (const m of [pr.u, pr.d]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pr = null; },
+    dispose() { if (pr) for (const m of [pr.u, pr.d, pr.kt]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pr = null; },
   };
 }
