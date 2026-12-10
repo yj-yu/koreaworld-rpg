@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append -- /absolute/output.glb --blockout to export straight tines for comparison.
 """
 import argparse
+from math import cos, sin, tau
 import sys
 from pathlib import Path
 
@@ -49,6 +50,40 @@ def add_tine(mesh, colors, x, blockout):
     mesh.faces.new(list(reversed(rings[-1])))
 
 
+def add_handle_socket(mesh, colors, shaft_start, rotation):
+    """Form a steel sleeve with an eased mouth and a visible cross-rivet."""
+    segments = 12
+    # Axial distance and radius around the outside and back through the bore.
+    profile = (
+        (-0.003, 0.017),
+        (0.066, 0.016),
+        (0.069, 0.017),
+        (0.072, 0.0155),
+        (0.072, 0.0125),
+        (-0.003, 0.0125),
+    )
+    rings = []
+    for length, radius in profile:
+        ring = []
+        for i in range(segments):
+            angle = tau * i / segments
+            offset = Vector((radius * cos(angle), radius * sin(angle), length))
+            ring.append(mesh.verts.new(shaft_start + rotation @ offset))
+        colors.update(dict.fromkeys(ring, STEEL))
+        rings.append(ring)
+
+    for lower, upper in zip(rings, rings[1:] + rings[:1]):
+        for i in range(segments):
+            j = (i + 1) % segments
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+
+    rivet_center = shaft_start + rotation @ Vector((0, 0, 0.050))
+    across_socket = rotation @ Vector((0, 1, 0))
+    rivet_rotation = Vector((0, 0, 1)).rotation_difference(across_socket).to_matrix()
+    add_part(mesh, colors, make_cyl(0.0035, 0.0035, 0.035, 10,
+                                    rivet_center, rot=rivet_rotation), EDGE)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path, default=Path(OUT_DIR) / FILENAME)
@@ -76,9 +111,7 @@ def main():
     rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
     add_part(mesh, colors, make_cyl(0.013, 0.015, axis.length, 12,
                                     (shaft_start + shaft_end) / 2, rot=rotation), WOOD)
-    add_part(mesh, colors, make_cyl(0.017, 0.016, 0.075, 12,
-                                    shaft_start + axis.normalized() * 0.0345,
-                                    rot=rotation), STEEL)
+    add_handle_socket(mesh, colors, shaft_start, rotation)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     finalize_and_export(str(args.output.resolve()), mesh, colors,
