@@ -114,6 +114,30 @@ function bake(n) {
   return rows.map(x => [+x[0].toFixed(2), +x[1].toFixed(2), ...x.slice(2)]);
 }
 
+// 시민 사이 관계: 같은 동네, 비슷한 나이, 같은 취미, 가까운 일터와 집으로 점수를 매겨 시민마다 최대 3명.
+// 종류 c 동료(둘 다 일하고 일터가 600m 안), f 친구(취미나 나이가 맞음), n 이웃(집이 500m 안). 런타임은 같은 활동 시간에 함께 걷는다.
+const KX = 111320 * Math.cos(37.5665 * Math.PI / 180), KZ = 110950;
+const dist = (a, b) => (a && b ? Math.hypot((a.lon - b.lon) * KX, (a.lat - b.lat) * KZ) : Infinity);
+const likes = c => { const t = text(c); return Object.keys(P).filter(k => P[k].test(t)); };
+function relations(cs) {
+  const L = new Map(cs.map(c => [c.uuid, likes(c)])), W = new Map(cs.map(c => [c.uuid, !!workHours(c, rng(hash(c.uuid + ':routine')))]));
+  const out = {};
+  for (const a of cs) {
+    const sc = [];
+    for (const b of cs) {
+      if (a === b) continue;
+      const ad = Math.abs((a.age ?? 40) - (b.age ?? 40)), hd = dist(a.anchors.home, b.anchors.home);
+      const cw = W.get(a.uuid) && W.get(b.uuid) && dist(a.anchors.work, b.anchors.work) < 600;
+      const sh = L.get(a.uuid).filter(k => L.get(b.uuid).includes(k)).length;
+      let v = (a.districtShort === b.districtShort ? .3 : 0) + (ad <= 6 ? .25 : ad <= 12 ? .1 : 0) + sh * .2 + (cw ? .4 : 0) + (hd < 500 ? .2 : 0);
+      if (v >= .45) sc.push([b.uuid, cw ? 'c' : sh || ad <= 6 ? 'f' : 'n', +v.toFixed(2)]);
+    }
+    out[a.uuid] = sc.sort((x, y) => y[2] - x[2] || (x[0] < y[0] ? -1 : 1)).slice(0, 3);
+  }
+  return out;
+}
+const rel = relations(data.citizens);
+
 let stats = {};
 const plans = {};
 for (const c of data.citizens) {
@@ -125,6 +149,8 @@ fs.writeFileSync(OUT, JSON.stringify({
   method: 'offline plan (Generative Agents style) + needs-based utility selection (energy, hunger, social, fun); rows [start, end, activity, anchor, speed, indoor, reason]',
   generator: 'scripts/bake-npc-routines.mjs',
   plans,
+  rel,
 }) + '\n');
+console.log('relations:', Object.values(rel).flat().reduce((m, r) => (m[r[1]] = (m[r[1]] || 0) + 1, m), {}), 'citizens with none:', Object.values(rel).filter(r => !r.length).length);
 console.log('baked plans for', data.citizens.length, 'citizens ->', OUT, '; total hours by activity:');
 for (const [k, v] of Object.entries(stats).sort((a, b) => b[1] - a[1])) console.log(' ', k, v.toFixed(1));
