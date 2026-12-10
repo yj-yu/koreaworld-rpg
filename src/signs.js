@@ -397,7 +397,37 @@ export function* planSignsGen(shops, ctx) {
     if (sl ||= tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3) || tryPlace(scored[0][1], scored[0][2], hwR, .70, 3, .3)) placed.push([...sl, cat, name, 1]);
   }
 
-  return placed;
+  // 4) 돌출 세로 간판(fl 5): 실제 서울 골목처럼 가게 옆 2층 높이 외벽에 직각으로 매단 세로 판. 상호가 실제 상가 자료일 때만
+  const extra = [], vMax = (placed.length * .4) | 0;
+  for (let i = 0; i < placed.length && extra.length < vMax && placed.length + extra.length < maxN; i++) {
+    const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
+    if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
+    const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []);
+    if (f[5] < y1 + .35 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
+    for (const te of [t + hw + .5, t - hw - .5]) {
+      if (te < .62 || te > L - .62 || vs.some(v => Mabs(v - te) < 1.6)) continue;
+      let ok = 1;
+      for (const o of [f[14], f[15]]) if (o) for (const [a, b] of o) if (te + .3 > a && te - .3 < b) ok = 0;
+      const x = f[0] + f[8] * te, z = f[1] + f[9] * te;
+      if (!ok || !pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * 1.1, z + f[7] * 1.1, f[11], y0)) continue;
+      vs.push(te); extra.push([f, te, .3, vh, y0, y1, 5, cat, name, 1]);
+      break;
+    }
+  }
+
+  // 5) 고층 외벽 꼭대기 간판(fl 6): 6층 이상 건물에 실제로 입주한 병원,호텔,은행,빌딩명 등 대형 상호만, 건물당 1개
+  const topB = new Set();
+  for (let i = 0; i < placed.length && placed.length + extra.length < maxN; i++) {
+    const [f, , , , , , , cat, name] = placed[i], n = [...name].length;
+    if (topB.has(f[11]) || n < 2 || n > 10 || f[5] - f[2] < 17 || !TOP_RE.test(name)) continue;
+    const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
+    if (hw < 1.6) continue;
+    const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
+    if (!pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * .3, z + f[7] * .3, f[11], yT - h)) continue;
+    topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
+  }
+
+  return extra.length ? placed.concat(extra) : placed;
 }
 
 function writeSignBox(cx, cz, nx, nz, hw, yB, yT, frontD, ox, oy, W, H, idx, pos, norm, uv, indices) {
@@ -435,9 +465,13 @@ const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]
 // 프랜차이즈 간판 바탕,글자색(브랜드 대표색만, 로고 도형은 그리지 않음)
 const BRAND_STYLE = Object.fromEntries('CU:652f8d:ffffff|GS25:f5f7fa:0068b7|세븐일레븐:f4f4f4:007a53|이마트24:ffb81c:333333|스타벅스:00704a:ffffff|이디야커피:1b2a6b:ffffff|이디야:1b2a6b:ffffff|메가커피:ffd400:3b2418|메가MGC커피:ffd400:3b2418|컴포즈커피:ffdd00:1a1a1a|빽다방:ffe600:0d3b8c|투썸플레이스:2b2b2b:ffffff|할리스:c8102e:ffffff|파리바게뜨:003c8f:ffffff|뚜레쥬르:0d5c3a:ffffff|배스킨라빈스:ff5c93:ffffff|올리브영:9bc33c:ffffff|다이소:e60012:ffffff|맥도날드:da291c:ffc72c|롯데리아:e2001a:ffffff|버거킹:f5ebdc:d62300|맘스터치:e8001c:ffcc00|교촌치킨:1c1c1c:c9a063|BBQ:c8102e:ffffff|bhc:e30613:ffffff|도미노피자:006491:ffffff|써브웨이:008938:ffc600|김밥천국:ffcc00:c62828|공차:a6192e:ffffff'.split('|').map(e => { const [n, b, f] = e.split(':'); return [n, ['#' + b, '#' + f]]; }));
 
+const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#5f3dc4', '#c2255c', '#f2efe6'];
+const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;
+
 function signStyle(it) {
   const [f, , hw, , yB, yT, fl, cat, name] = it;
   const br = BRAND_STYLE[name];
+  if (fl === 6) return { style: 'bar', bg: '#202630', face: br ? (parseInt(br[0].slice(1, 3), 16) > 200 ? br[1] : br[0]) : '#f8f6f0', lt: false, accent: '#d4a359', aspect: 1 };
   if (br) { const lt = parseInt(br[0].slice(1, 3), 16) > 200; return { style: 'panel', bg: br[0], face: br[1], lt, accent: br[1], aspect: (hw * 2) / Mmax(.3, yT - yB) }; }
   const h = hashStr(name), sm = h % 12, cleanWall = !f[12] || fl >= 2;
   const style = cleanWall ? (sm < 9 ? 'bar' : sm < 11 ? 'halo' : 'panel') : (sm < 8 ? 'panel' : 'halo');
@@ -452,6 +486,7 @@ export function countSignVerts(items, atlas) {
   let v = 0, i = 0;
   for (const it of items) {
     const n = [...it[8]].filter(ch => ch !== ' ').length, bar = signStyle(it).style === 'bar';
+    if (it[6] === 5) { v += 24 + n * 8; i += 36 + n * 12; if (atlas) for (const ch of it[8]) atlas.glyph(ch); continue; }
     v += (bar ? 8 : 24) + n * 12 + (it[7] === 2 ? 8 : 0); i += (bar ? 12 : 36) + n * 18 + (it[7] === 2 ? 12 : 0);
     if (atlas) for (const ch of it[8]) atlas.glyph(ch);
   }
@@ -499,7 +534,29 @@ function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em) {
   }
 }
 
+// 돌출 세로 간판: 외벽에서 0.12m 띄워 직각으로 0.62m 내민 판, 글자는 위에서 아래로 양면
+function bakeVertical(B, it, atlas) {
+  const [f, t, , vh, yB, yT, , , name] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9];
+  const out = .12 + .31, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .07;
+  atlas.solidUv(_su);
+  // 세로 간판은 원색 판에 흰 글자(흰 판이면 빨간 글자)가 대부분이라 어두운 판 대신 원색표에서 고릅니다
+  const br = BRAND_STYLE[name], h = hashStr(name), bg = br ? br[0] : V_BG[h % V_BG.length], wht = !br && bg === '#f2efe6';
+  const bgC = lin(bg), faceC = lin(br ? br[1] : wht ? '#c92a2a' : '#fbf8f2');
+  // box는 (법선 n', 반폭 축 r'=(n'z,-n'x))로 그리므로 n'=외벽 접선, r'=±외벽 법선이 됩니다
+  box(B, cx - tx * (th * .5 - .02), cz - tz * (th * .5 - .02), tx, tz, .31, yB, yT, th - .02, bgC, lin(bg, .45), .12);
+  quad(B, cx, cz, -tx, -tz, th * .5, -.31, .31, yB, yT, _su, bgC, .12); // 뒷면(box는 5면만 그림)
+  const chars = [...name], g = Mmin(.4, (vh - .3) / chars.length), q = g / .78;
+  for (const [sx, sz, d] of [[tx, tz, th * .5 + .004], [-tx, -tz, th * .5 + .004]]) {
+    for (let k = 0; k < chars.length; k++) {
+      const s = atlas.glyph(chars[k]), yc = yT - .15 - g * (k + .5);
+      atlas.uv(s, _uv);
+      quad(B, cx, cz, sx, sz, d, -q * .5, q * .5, yc - q * .5, yc + q * .5, _uv, faceC, 1);
+    }
+  }
+}
+
 export function bakeGlyphSign(B, it, atlas) {
+  if (it[6] === 5) return bakeVertical(B, it, atlas);
   const [f, t, hw, , yB, yT, , cat, name] = it, S = signStyle(it), nx = f[6], nz = f[7];
   const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, h = yT - yB, ym = (yB + yT) * .5;
   atlas.solidUv(_su);
@@ -607,7 +664,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         mesh.userData.signCount = n;
         mesh.userData.signNames = items.map(it => it[8]);
         // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다
-        mesh.userData.signInfo = items.map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat, f[6], f[7]]);
+        mesh.userData.signInfo = items.filter(it => it[6] < 5).map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat, f[6], f[7]]);
         mesh.userData.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]);
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;

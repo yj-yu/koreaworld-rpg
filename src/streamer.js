@@ -620,6 +620,11 @@ export class ChunkCollider {
 function buildHLODMesh(scene, blocks) {
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), mat = new THREE.MeshStandardMaterial({ roughness: .94, metalness: .04, envMapIntensity: .22 });
+  if (SH?.hlod) hookM(mat, 'hlod-facade-v1', sh => { // 원거리 상자: 층,창 띠(해상 안 되면 평균 톤)로 파스텔 상자 대신 건물처럼, 밤엔 약 25% 창 불빛 카펫
+    sh.uniforms.uNight = _px.uNight;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHw,vHn;').replace('#include <project_vertex>', SH.hlod[0] + '\n#include <project_vertex>');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;varying vec3 vHw,vHn;').replace('#include <color_fragment>', '#include <color_fragment>\n' + SH.hlod[1]).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + SH.hlod[2]);
+  });
   const im = Object.assign(new THREE.InstancedMesh(geo, mat, blocks.length), { frustumCulled: false, receiveShadow: false, castShadow: false });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   const byC = new Map(), blockChunks = new Array(blocks.length), refs = new Uint8Array(blocks.length), msk = new Uint8Array(blocks.length), cMsk = new Set();
@@ -728,11 +733,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
   const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
+  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns, structs }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
     treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
     const haloRoads = haloRoadSegs(manifest.mapRoads);
-    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads }));
+    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads, structs, sm: structs && String(new URL('./road-structs.js', import.meta.url)) }));
   });
   const workersReady = Promise.all(readyPromises);
 
@@ -770,6 +775,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const id = ctrlId++, ctrl = new AbortController(); ctrls.set(id, { ctrl, cx, cz });
     try { return await fn(ctrl.signal); } finally { ctrls.delete(id); }
   };
+  // 길 중간 실제 횡단보도(OSM, scripts/build-seoul-crossings.mjs): 청크별 [판 시작점 x, z, ux, uz, 반폭, 등급]을 워커에 넘긴다
+  const xwP = fetch(assetUrl('data/seoul-crossings.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+    const X = new Map(), d = b && new DataView(b);
+    for (let i = 0, n = d ? d.getUint32(6, true) : 0; i < n; i++) {
+      const q = 10 + i * 14, x = d.getInt32(q, true) / 10, z = d.getInt32(q + 4, true) / 10, k = Math.floor(x / 500) + ',' + Math.floor(z / 500);
+      const ux = d.getInt16(q + 8, true) / 1e4, uz = d.getInt16(q + 10, true) / 1e4;
+      (X.get(k) || X.set(k, []).get(k)).push(x - ux * 1.8, z - uz * 1.8, ux, uz, d.getUint8(q + 12) / 10, d.getUint8(q + 13));
+    }
+    return X;
+  }).catch(() => new Map());
   const trFetch = (u, cx, cz, ab = true) => withCtrl(cx, cz, ab, sig => fetch(u, sig ? { signal: sig } : undefined));
   const fetchBuf = (u, cx, cz, ab) => trFetch(assetUrl(u), cx, cz, ab).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); });
 
@@ -1127,10 +1142,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !cCur(k, lod, tk)) return;
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = [dX, dZ, dXZ].filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
-    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [];
+    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [], xa = nbP && (await xwP).get(m.tx + ',' + m.tz), xw = xa && Float32Array.from(xa);
     if (!i && !cCur(k, lod, tk)) return;
     xf.push(...nb);
-    const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb }, xf);
+    const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb, xw }, xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
     const p = { t: 0, k, m, lod, b, sg, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };

@@ -7,7 +7,8 @@ export function loadWorkerData(assetUrl) {
     fetchWorkerJson('data/landmark-tree-clear.json'),
     fetchWorkerJson('data/worker-tables.json'),
     fetchWorkerJson('data/community.json'),
-  ]).then(([bc, tc, tables, cm]) => {
+    fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null),
+  ]).then(([bc, tc, tables, cm, structs]) => {
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
     const sm = { panel: 1, stone: 2, brick: 3, glass: 4 }, dm = { crown: 1, band: 2, fins: 4, sign: 8 };
     const toRow = b => {
@@ -26,6 +27,6 @@ export function loadWorkerData(assetUrl) {
       let arr = commSigns.get(ck); if (!arr) commSigns.set(ck, arr = []);
       arr.push([wx, wz, 0, s[3] ?? 0, s[4]]);
     }
-    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null, community: cm && typeof cm === 'object' ? cm : null, commSigns };
+    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null, community: cm && typeof cm === 'object' ? cm : null, commSigns, structs };
   });
 }

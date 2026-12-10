@@ -1,0 +1,31 @@
+# Overture Maps transportation/segment 중 교량,터널 구간과 계단,보행로 → raw/overture/structures.json
+# 출처: Overture Maps Foundation, OpenStreetMap 기여자 (ODbL). pyarrow 익명 S3 읽기.
+# 사용: python3 scripts/fetch-overture-structures.py [release]   (다음 단계: node scripts/build-road-structures.mjs)
+import json, sys, time, os
+import pyarrow.fs as pafs, pyarrow.dataset as ds
+from shapely import wkb
+
+REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
+W, S, E, N = 126.76, 37.42, 127.19, 37.71
+PUNCT = {0xb7: ',', 0x2013: '-', 0x2014: '-'}  # 저장소 규칙: 가운뎃점, 긴 줄표 금지
+s3 = pafs.S3FileSystem(anonymous=True, region='us-west-2')
+d = ds.dataset(f'overturemaps-us-west-2/release/{REL}/theme=transportation/type=segment/', filesystem=s3, format='parquet')
+f = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
+     & (ds.field('subtype') == 'road'))
+t0 = time.time()
+tb = d.to_table(filter=f, columns=['id', 'class', 'names', 'road_flags', 'geometry'])
+rows = []
+for r in tb.to_pylist():
+    fl = [x for x in (r['road_flags'] or []) if set(x.get('values') or []) & {'is_bridge', 'is_tunnel'}]
+    if not fl and r['class'] not in ('steps', 'footway', 'path'):
+        continue
+    g = wkb.loads(r['geometry'])
+    rows.append({
+        'cls': r['class'], 'nm': ((r['names'] or {}).get('primary') or '').translate(PUNCT),
+        'fl': [[sorted(set(x['values']) & {'is_bridge', 'is_tunnel'}), x.get('between')] for x in fl],
+        'c': [[round(x, 7), round(y, 7)] for x, y in g.coords],
+    })
+os.makedirs('raw/overture', exist_ok=True)
+json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows},
+          open('raw/overture/structures.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+print(len(rows), 'rows in', round(time.time() - t0), 's')

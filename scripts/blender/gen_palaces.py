@@ -46,9 +46,10 @@ C_WALL_UP = 0xd9cdb6
 C_WALL_TOP = 0x8b8f94
 C_RAIL = 0x7c2c20
 C_RAIL_PLAIN = 0x7a5d42
-C_JAPSANG = 0x4a4e52
+C_JAPSANG = 0x5e646b
 C_FLOOR = 0x9c7a58       # 마루
 C_GLOW = 0xffd08a
+BLUE_V = 0x2c4f8a
 
 
 def lin(h):
@@ -169,11 +170,11 @@ def make_atlas():
     noise('gate', 0.06)
     # 합각 (1024 px = 4 m)
     x0, y0, x1, y1 = REG['gable']
-    fill('gable', (150, 54, 40))
-    for gx in range(30, AT, 128):
-        rect(gx, y0 + 10, gx + 60, y0 + 38, (214, 200, 168))
-        rect(gx + 20, y0 + 18, gx + 40, y0 + 30, BLUE)
-    noise('gable', 0.05)
+    # 합각 널판: 짙은 석간주 바탕에 세로 널 이음, 아래쪽 띠만 밝은 테 (화려한 무늬 대신 실제 합각처럼 차분하게)
+    fill('gable', (112, 42, 32))
+    for gx in range(0, AT, 26): rect(gx, y0, gx + 2, y1, (78, 28, 22))
+    rect(0, y0, AT, y0 + 4, (196, 184, 156))
+    noise('gable', 0.04)
     # 분합문 (1024 px = 한 칸, 4짝 띠살 + 궁판)
     x0, y0, x1, y1 = REG['doors']
     fill('doors', (128, 46, 34))
@@ -325,7 +326,7 @@ def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0
     bowL = 0.02 * W if kind != 'matbae' else 0.0
     bowS = 0.02 * D
     if kind == 'paljak':
-        tg = 0.5; xg = max(0.8, W / 2 - D * 0.5 * 0.62)
+        tg = 0.58; xg = max(0.8, W / 2 - D * 0.5 * 0.7)
     elif kind == 'ujingak':
         tg = 1.0; xg = max(0.4, W / 2 - D / 2 * 0.9)
     elif kind == 'pyramid':
@@ -430,8 +431,10 @@ def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0
         ru = (xg if tg > 0 else W / 2) + 0.15
         wr = 0.30 + 0.01 * D
         box(F, -ru, ru, -wr, wr, yr - 0.25, yr + hr, C_RIDGE_W, topcol=C_RIDGE_T)
-        for sg in ((1, -1) if japsang else ()):  # 취두
-            box(F, sg * ru - 0.35, sg * ru + 0.35, -wr - 0.05, wr + 0.05, yr + hr - 0.1, yr + hr + 0.55 + 0.02 * D, C_RIDGE_T)
+        for sg in ((1, -1) if japsang else ()):  # 취두: 기와색, 아래 넓고 위로 좁아지며 바깥으로 살짝 들린 2단
+            th = 0.28 + 0.012 * D
+            box(F, sg * ru - 0.28, sg * ru + 0.28, -wr, wr, yr + hr - 0.1, yr + hr + th, C_JAPSANG)
+            box(F, sg * (ru + 0.06) - 0.17, sg * (ru + 0.06) + 0.17, -wr * 0.7, wr * 0.7, yr + hr + th, yr + hr + th * 1.7, C_JAPSANG)
     elif kind == 'pyramid':
         box(F, -0.35, 0.35, -0.35, 0.35, yr - 0.1, yr + 0.9, C_RIDGE_T)
     elif not ridge and kind != 'matbae':
@@ -857,12 +860,51 @@ def simplify3(pts, tol):
     return simplify3(pts[:bi + 1], tol)[:-1] + simplify3(pts[bi:], tol)
 
 
+def features(data):
+    """제단(altar)과 홍살문(hongsal). 사직단처럼 건물 아닌 시설."""
+    top = 0
+    ga = max([f.get('g', 0) for f in data.get('features', []) if f['t'] == 'altar'] or [0])
+    for f in data.get('features', []):
+        F = Frame(f['x'], f['z'], f['a'])
+        g = ga if f['t'] == 'altar' else f.get('g', 0)
+        if f['t'] == 'altar':
+            hs, h = f['s'] / 2, f['h']
+            box(F, -hs, hs, -hs, hs, g - 0.6, g + h, C_STONE, 'ashlar', tile=3.0, topcol=lin(0xb59b6a))
+            for k in range(3):  # 사방 3단 돌계단 (폭 2.4 m)
+                y1 = g + h * (k + 1) / 4
+                o = hs + 0.35 * (3 - k)
+                for su, sv in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                    if sv: box(F, -1.2, 1.2, *sorted((sv * hs, sv * o)), g - 0.3, y1, C_STONE_D)
+                    else: box(F, *sorted((su * hs, su * o)), -1.2, 1.2, g - 0.3, y1, C_STONE_D)
+            add_coll(F, -hs, hs, -hs, hs, g + h)
+            FAR.append(('b', f['x'], g, f['z'], f['s'], h, f['s'], -f['a']))
+            top = max(top, g + h)
+        elif f['t'] == 'hongsal':
+            hw, H = f['w'] / 2, f['h']
+            for su in (1, -1):
+                column(F, su * hw, 0, g - 0.3, g + H, 0.17, C_COLUMN, n=8)
+                box(F, su * hw - 0.3, su * hw + 0.3, -0.3, 0.3, g - 0.3, g + 0.35, C_BASE)  # 받침돌
+                add_coll(F, su * hw - 0.2, su * hw + 0.2, -0.2, 0.2, g + H)
+            yb = g + H - 1.55
+            box(F, -hw - 0.35, hw + 0.35, -0.12, 0.12, yb, yb + 0.26, C_COLUMN)
+            box(F, -hw, hw, -0.1, 0.1, yb + 0.95, yb + 1.12, C_COLUMN)
+            n = 11
+            for k in range(n):  # 붉은 살
+                u = -hw + 0.3 + (2 * hw - 0.6) * k / (n - 1)
+                box(F, u - 0.035, u + 0.035, -0.035, 0.035, yb + 0.26, yb + 1.45 + (0.12 if k % 2 == 0 else 0), C_COLUMN, top=False)
+            # 가운데 태극 판 (빨강, 파랑 반원 대신 두 색 판)
+            box(F, -0.3, 0, -0.13, 0.13, yb + 0.35, yb + 0.85, lin(0xb8302a))
+            box(F, 0, 0.3, -0.13, 0.13, yb + 0.35, yb + 0.85, BLUE_V)
+            top = max(top, g + H)
+    return top
+
+
 def walls(data):
     for wl in data['walls']:
         city = wl['cls'] == 'city_wall'
-        H = 4.2 if city else 2.9
+        H = 4.2 if city else (data.get('wallH') or 2.9)
         T = 1.1 if city else 0.6
-        ST = 1.5 if city else 0.9
+        ST = 1.5 if city else min(0.9, H * 0.35)
         CW = T / 2 + (0.45 if city else 0.32)
         pts = simplify3(wl['pts'], 0.45)
         # 직선 구간 병합 (충돌용)
@@ -979,6 +1021,7 @@ def run(pid, atlas_img, giwa_img):
         except Exception as ex:  # 한 동 실패가 전체를 막지 않게
             print('skip', b['name'], ex)
     walls(data)
+    top = max(top, features(data))
     for ob in list(bpy.context.scene.objects): bpy.data.objects.remove(ob)
     mA = material('Palace_Atlas', atlas_img, 0.78, repeat=True)
     mG = material('Palace_Giwa', giwa_img, 0.72)
