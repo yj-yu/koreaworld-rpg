@@ -7,6 +7,7 @@ Pass -- --drip-groove for the separate, unplaced rain-cap variant.
 Pass -- --tapered-plinth for the separate, unplaced base variant.
 Pass -- --dark-pocket for the separate, unplaced deposit-pocket finish variant.
 Pass -- --arched-hood for the separate, unplaced curved rain hood variant.
+Pass -- --eased-cabinet-corners for the separate, unplaced cabinet variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -27,6 +28,7 @@ DRIP_GROOVE_FILENAME = "park-litter-bin-illustrative-drip-groove.glb"
 TAPERED_PLINTH_FILENAME = "park-litter-bin-illustrative-tapered-plinth.glb"
 DARK_POCKET_FILENAME = "park-litter-bin-illustrative-dark-pocket.glb"
 ARCHED_HOOD_FILENAME = "park-litter-bin-illustrative-arched-hood.glb"
+EASED_CORNERS_FILENAME = "park-litter-bin-illustrative-eased-cabinet-corners.glb"
 POCKET_BACK_DEPTH = 0.055
 
 
@@ -44,7 +46,7 @@ def join_loops(mesh, outer, inner):
         mesh.faces.new((outer[index], outer[following], inner[following], inner[index]))
 
 
-def make_shell():
+def make_shell(*, eased_corners=False):
     mesh = bmesh.new()
     back = rectangle(mesh, 0.28, 0.21, 0.057, 1.0)
     front = rectangle(mesh, 0.28, -0.21, 0.057, 1.0)
@@ -67,6 +69,12 @@ def make_shell():
     mesh.faces.new(panel_edge)
     mesh.faces.new(pocket)
     bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
+    if eased_corners:
+        # Ease the four vertical folds. The deposit opening and door reveal
+        # sit inboard of the bevel, and the cap and plinth are separate parts.
+        corners = [mesh.edges.get((loop[lower], loop[upper]))
+                   for loop in (front, back) for lower, upper in ((0, 3), (1, 2))]
+        bmesh.ops.bevel(mesh, geom=corners, offset=0.008, segments=3, affect="EDGES")
     return mesh
 
 
@@ -223,6 +231,7 @@ def main():
     variants.add_argument("--tapered-plinth", action="store_true")
     variants.add_argument("--dark-pocket", action="store_true")
     variants.add_argument("--arched-hood", action="store_true")
+    variants.add_argument("--eased-cabinet-corners", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
@@ -230,7 +239,8 @@ def main():
     plinth = (make_tapered_plinth() if options.tapered_plinth
               else make_box(0.50, 0.36, 0.06, (0, 0, 0.03)))
     add_part(mesh, colors, plinth, (0.23, 0.25, 0.24))
-    add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
+    add_part(mesh, colors, make_shell(eased_corners=options.eased_cabinet_corners),
+             (0.36, 0.42, 0.39))
     if options.dark_pocket:
         # Keep the painted lip and shade into the dark deposit pocket with
         # vertex colors so the entire asset still uses one PBR primitive.
@@ -261,6 +271,8 @@ def main():
         filename = DARK_POCKET_FILENAME
     if options.arched_hood:
         filename = ARCHED_HOOD_FILENAME
+    if options.eased_cabinet_corners:
+        filename = EASED_CORNERS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
