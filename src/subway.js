@@ -266,7 +266,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     if (pos) {
       const q = getNearestStation(pos.x, pos.z); nearSt = q?.station || null; nearD = q?.dist ?? Infinity;
       if (nearSt && nearD < 45 && !mOpen) {
-        if (pSt !== nearSt) { pSt = nearSt; prEl.textContent = fmt(META.prompt, { n: nearSt.name, ls: nearSt.lines.map(lineLbl).join(',') }); }
+        if (pSt !== nearSt) { pSt = nearSt; prEl.textContent = fmt(META[document.body.classList.contains('mb-touch') ? 'promptT' : 'prompt'], { n: nearSt.name, ls: nearSt.lines.map(lineLbl).join(',') }); }
         if (!pShw) { pShw = true; prEl.style.display = 'block'; }
       } else if (pShw) { pShw = false; prEl.style.display = 'none'; }
     }

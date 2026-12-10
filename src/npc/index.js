@@ -155,8 +155,9 @@ export function createNpcManager(
     for (const b of coll.extra || []) if (b.x1 >= xLo && b.x0 <= xHi && b.z1 >= zLo && b.z0 <= zHi) bldgs.push(b);
     const chs = [];
     for (const w of streamer.roadWaysAround?.(mid(tx), mid(tz), 10) || []) {
-      if (w.c < 1 || w.c > 4 || w.bridge || w.ys || !(w.pts?.length > 1)) continue;
-      const P = w.pts, hw = w.w * .5, cands = w.c <= 1 ? [[hw + 1.9, .46], [hw + .9, .18]] : w.c <= 3 ? [[hw + 1.45, .34], [hw + .9, .18]] : [[hw + .9, .18]];
+      // 골목(5), 보행로(6): 보도 없이 길 전체가 보행 공간 (명동 같은 보행가). 길 가운데 양쪽 두 줄, 번화가(상업, 역세권)에서만
+      if (w.c < 1 || w.c > 6 || w.bridge || w.ys || !(w.pts?.length > 1)) continue;
+      const pw = w.c > 4, P = w.pts, hw = w.w * .5, cands = pw ? [[hw * .4, .2]] : w.c <= 1 ? [[hw + 1.9, .46], [hw + .9, .18]] : w.c <= 3 ? [[hw + 1.45, .34], [hw + .9, .18]] : [[hw + .9, .18]];
       for (const s of [1, -1]) {
         let raw = [], rLen = 0;
         const flush = () => {
@@ -174,8 +175,8 @@ export function createNpcManager(
                 if (b.k === 3 || b.k === 7 || bh >= 20) cv += ar * cl(bh / 3.3, 1, 30); else if (b.k === 4) cc++; else rc++;
               }
               const ds = minDist(subPts, mx, mz), slp = hy(heightAt(mx + 14, mz) - heightAt(mx - 14, mz), heightAt(mx, mz + 14) - heightAt(mx, mz - 14)) / 28;
-              const hab = evalHab(coverAt(mx, mz), my, slp, w.c, fb, nb, cv, rc, cc, ds, min(ds, minDist(hubPts, mx, mz)));
-              if (hab) {
+              const hab = evalHab(coverAt(mx, mz), my, slp, min(4, w.c), fb, nb, cv, rc, cc, ds, min(ds, minDist(hubPts, mx, mz)));
+              if (hab && (!pw || /com|sub/.test(hab[1]))) {
                 const p = [raw[0][0], raw[0][1]], u = [0]; let lw = raw[0][3], l = 0;
                 for (let i = 1; i < raw.length; i++) {
                   const [cx, cz, , clw] = raw[i], px0 = p.at(-2), pz0 = p.at(-1); lw = min(lw, clw);
@@ -200,8 +201,8 @@ export function createNpcManager(
             const t = j / stp, bx = x0 + (x1 - x0) * t, bz = z0 + (z1 - z0) * t;
             let vx = 0, vz = 0, sy = -1e9, lw = 0;
             for (const [off, w2] of cands) {
-              const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = swA(tx2, tz2);
-              if (y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) { vx = tx2; vz = tz2; sy = y2; lw = w2; break; }
+              const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = pw ? heightAt(tx2, tz2) : swA(tx2, tz2);
+              if (pw ? rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3 : y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) { vx = tx2; vz = tz2; sy = y2; lw = w2; break; }
             }
             if (sy <= -1e8) { flush(); continue; }
             const last = raw.at(-1), ds = last ? d2(vx, vz, last[0], last[1]) : 0;
@@ -273,7 +274,8 @@ export function createNpcManager(
     const bx = ax + dx * t, bz = az + dz * t, d = fl ? (((hs0 >>> 4) % 1e3) / 1e3 < .5 + .5 * cl(fl[2] * (dx * fl[0] + dz * fl[1]) / L, -.9, .9) ? 1 : -1) : hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
     const ln = ch.w >= .3 ? min(ch.w, .38) * (.5 + (hs0 % 5) * .1) : 0;
     let x = bx - uz * ln, z = bz + ux * ln;
-    if (!swOk(x, z)) { x = bx; z = bz; if (!swOk(x, z)) return null; }
+    const okP = (x, z) => ch.c > 4 ? rfA(x, z) <= -1e8 : swOk(x, z);
+    if (!okP(x, z)) { x = bx; z = bz; if (!okP(x, z)) return null; }
     return placed.every(q => d2(q[0], q[1], x, z) >= gap)
       ? { ch, pts: P, vi: d > 0 ? si + 1 : si, d, ln, x, z, sw: ui.sw[ch.c] || .23, yaw: atan2(ux, uz), zone: ch.zn, _tv: -1 } : null;
   }

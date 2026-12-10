@@ -5,6 +5,7 @@ Append `-- --armrest-caps` to export the capped variant.
 Append `-- --center-back-support` to export the center-supported variant.
 Append `-- --rounded-seat-edge` to export the rounded front slat variant.
 Append `-- --smooth-seat-edge` for continuous shading on the rounded front slat.
+Append `-- --smooth-seat-slats` to round and smooth all four seat slats.
 Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
 Append `-- --matte-timber` to export a drier timber finish.
@@ -45,6 +46,7 @@ CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
 SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
 ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
 SMOOTH_SEAT_FILENAME = "park-bench-illustrative-smooth-seat-edge.glb"
+SMOOTH_SEAT_SLATS_FILENAME = "park-bench-illustrative-smooth-seat-slats.glb"
 SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
 MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
@@ -469,6 +471,7 @@ def main():
     variants.add_argument("--center-back-support", action="store_true")
     variants.add_argument("--rounded-seat-edge", action="store_true")
     variants.add_argument("--smooth-seat-edge", action="store_true")
+    variants.add_argument("--smooth-seat-slats", action="store_true")
     variants.add_argument("--seat-support-cap", action="store_true")
     variants.add_argument("--back-post-caps", action="store_true")
     variants.add_argument("--matte-timber", action="store_true")
@@ -584,14 +587,19 @@ def main():
         (0.183, 0.183, 0.004),
     )
     for index, ((y, head_y, chamfer), color) in enumerate(zip(seat_boards, WOOD)):
-        round_edge = index == 0 and (args.rounded_seat_edge or args.smooth_seat_edge)
+        segments = 1
+        if index == 0 and (args.rounded_seat_edge or args.smooth_seat_edge or args.smooth_seat_slats):
+            segments = 4
+        elif args.smooth_seat_slats:
+            segments = 3
+        smooth = args.smooth_seat_slats or (index == 0 and args.smooth_seat_edge)
         dims = (1.80, 0.105, seat_thickness)
         center = Vector((0, y, seat_center_z))
         add_slat(mesh, colors, dims, center, color,
-                 chamfer=chamfer, segments=4 if round_edge else 1,
+                 chamfer=chamfer, segments=segments,
                  sun_faded=args.sun_faded_seat,
                  grain_uv=grain_uv,
-                 slat_normals=slat_normals if index == 0 and args.smooth_seat_edge else None)
+                 slat_normals=slat_normals if smooth else None)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
@@ -630,6 +638,8 @@ def main():
         filename = ROUNDED_SEAT_FILENAME
     elif args.smooth_seat_edge:
         filename = SMOOTH_SEAT_FILENAME
+    elif args.smooth_seat_slats:
+        filename = SMOOTH_SEAT_SLATS_FILENAME
     elif args.seat_support_cap:
         filename = SEAT_SUPPORT_CAP_FILENAME
     elif args.back_post_caps:
