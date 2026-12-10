@@ -1,7 +1,9 @@
 """Generate an unplaced, illustrative Seoul curbside storm drain.
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_curb_inlet.py
+Append -- --recessed-rib to export the standalone variant.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -51,7 +53,7 @@ def add_cast_profile(mesh, colors, profile, *, closed_ring=False):
                             upper[adjacent], upper[index]))
 
 
-def main():
+def main(recessed_rib=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Z=0 is the road plane. The dark step supports the grate below the seam.
@@ -86,13 +88,22 @@ def main():
         bmesh.ops.bevel(bar, geom=list(bar.edges), offset=0.002, segments=1,
                         affect="EDGES")
         add_part(mesh, colors, bar, IRON)
-    # Tie the bars into the removable rim below the walking surface and
-    # above the fixed frame's support ledge.
-    crossbar = make_box(0.546, 0.018, 0.008, (0, 0, -0.021))
+    if recessed_rib:
+        # The rib enters the lid rim and stops short of the fixed ledge.
+        crossbar = make_box(2 * (GRATE_THROAT_HALF_X + 0.002), 0.008, 0.010,
+                            (0, 0, -0.028))
+        filename = "seoul-curb-inlet-illustrative-recessed-rib.glb"
+    else:
+        # The standard tie sits above the fixed frame's support ledge.
+        crossbar = make_box(0.546, 0.018, 0.008, (0, 0, -0.021))
+        filename = FILENAME
     add_part(mesh, colors, crossbar, (0.25, 0.27, 0.28))
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.63, metallic=0.30,
+    finalize_and_export(filename, mesh, colors, roughness=0.63, metallic=0.30,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--recessed-rib", action="store_true")
+    arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(parser.parse_args(arguments).recessed_rib)
