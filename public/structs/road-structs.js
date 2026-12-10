@@ -106,6 +106,37 @@ function build(items, ch, [B, ways]) {
       }
     }
   };
+  // 보행 지하보도 (type 8): 화강석 바닥, 계단 디딤판, 열린 구덩이는 땅 위 1 m 난간벽과 손잡이, 덮인 통로는 타일 벽, 천장, 조명, 입구 윗벽
+  const pedTube = (P, Y, W) => {
+    const [Q, Hs] = dense(P, Y, 1), G = Q.map(p => ht(...p)), h2 = W / 2, GR = [.46, .44, .41], runs = [];
+    let a = -1;
+    for (let i = 1; i <= Q.length; i++) {
+      const ok = i < Q.length && inCh([(Q[i][0] + Q[i - 1][0]) / 2, (Q[i][1] + Q[i - 1][1]) / 2]);
+      if (ok && a < 0) a = i - 1;
+      if (!ok && a >= 0) { runs.push([a, i]); a = -1; }
+    }
+    for (const [i0, i1] of runs) {
+      const q = Q.slice(i0, i1), h = Hs.slice(i0, i1), g = G.slice(i0, i1), cov = g.map((y, i) => y - h[i] >= 3.3);
+      const top = g.map((y, i) => cov[i] ? 2.7 : y - h[i] + 1), gl = g.map((y, i) => max(top[i], y - h[i] - .3)), hr = top.map(t => t + .9);
+      ext(q, h, [[-h2, 0], [h2, 0]], GR);
+      for (let i = 0, c0 = -1; i <= q.length; i++) { if (i < q.length && cov[i]) { if (c0 < 0) c0 = i; } else if (c0 >= 0) { if (i - c0 > 1) ext(q.slice(c0, i), h.slice(c0, i), [[h2, 2.7], [-h2, 2.7]], CEIL); c0 = -1; } }
+      for (const sd of [1, -1]) {
+        const o = h2 * sd, f = v => sd > 0 ? v : v.slice().reverse();
+        ext(q, h, f([[o, 0], [o, top]]), TILE);
+        ext(q, h, f([[o, top], [o + .3 * sd, top], [o + .3 * sd, gl]]), conc);
+        ext(q, h, f([[o + .08 * sd, hr], [o + .2 * sd, hr]]), steel);
+      }
+      for (let i = 0; i < q.length; i++) {
+        const [ux, uz] = dir(q[max(0, i - 1)], q[min(q.length - 1, i + 1)]), nx = -uz, nz = ux;
+        if (cov[i] && i % 6 == 3) box(B, q[i][0], h[i] + 2.55, q[i][1], 1.2, .12, .3, LAMP, ux, uz, -1);
+        if (i && cov[i] != cov[i - 1]) { const k = cov[i] ? i : i - 1; box(B, q[k][0], h[k] + 2.7, q[k][1], W + .6, g[k] - h[k] - 2.6, .4, conc, nx, nz, -1); }
+        if (!cov[i] && i % 2 == 0) for (const sd of [1, -1]) box(B, q[i][0] + nx * (h2 + .14) * sd, h[i] + top[i], q[i][1] + nz * (h2 + .14) * sd, .06, .9, .06, steel, ux, uz, -1);
+        // 계단 디딤판 (0.17 m 단)
+        const dy = i + 1 < q.length ? h[i + 1] - h[i] : 0;
+        if (abs(dy) > .3) for (let k = 0; k < abs(dy) / .17; k++) { const t = (k + .5) / ceil(abs(dy) / .17), x = q[i][0] + (q[i + 1][0] - q[i][0]) * t, z = q[i][1] + (q[i + 1][1] - q[i][1]) * t, y = h[i] + dy * t; box(B, x, y - .17, z, W, .17, 1 / ceil(abs(dy) / .17) + .02, GR.map(v => v * (k % 2 ? 1 : 1.12)), nx, nz, -1); }
+      }
+    }
+  };
   const rails = (P, Y, hw, h) => { for (const s of [1, -1]) { const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw; ext(P, Y, [[a, 0], [a, h], [b, h], [b, 0]], rail); } };
 
   if (near) {
@@ -135,6 +166,8 @@ function build(items, ch, [B, ways]) {
     const { t, w, P, Y } = it, hw = w * .5;
     if (t > 2) {
       if (!near || t == 5) continue;
+      if (t == 8) { pedTube(P, Y, w); continue; }
+      if (t == 9) continue;
       if (t == 7) { const m = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2]; if (inCh(m)) tollPlaza(B, P, Y, w); continue; }
       if (t == 6) { for (const [Q, H] of wallRuns(P, Y, y => y > -900, inCh)) noiseWall(B, Q, H, w); continue; }
       if (t == 3) {
