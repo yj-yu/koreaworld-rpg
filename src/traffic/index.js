@@ -349,6 +349,8 @@ export function buildRoadGraph(mapRoads, places, zones) {
       busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
   }
+  // 빌드 전용 격자는 반환되는 clearRoad 클로저가 같은 스코프를 붙잡아 남으므로 비운다(약 4MB)
+  [cellTouch, nodeGrid, segG, candGrid].map(m => m.clear());
   return { nodes, edges, lights, busStops, edgeBuckets, maskedHanEdges, clearRoad };
 }
 

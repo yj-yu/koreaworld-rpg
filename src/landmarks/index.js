@@ -1358,7 +1358,7 @@ export function createLandmarkManager({
     const mT = tex(n, 4), idT = tex(n, 1, 1), MD = mT.image.data, ids = idT.image.data;
     const fb = farBatch = new THREE.Mesh(G, farMat);
     root.add(Object.assign(fb, {
-      name: 'lm-far-batch', isBatchedMesh: true, frustumCulled: false, castShadow: false, receiveShadow: false, raycast() {},
+      name: 'lm-far-batch', isBatchedMesh: true, frustumCulled: false, raycast() {},
       _matricesTexture: mT, _indirectTexture: idT, _colorsTexture: null, _multiDrawStarts: new Int32Array(n), _multiDrawCounts: new Int32Array(n), _multiDrawCount: 0,
       onBeforeRender() {
         let k = 0;
