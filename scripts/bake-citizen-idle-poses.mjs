@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// 시민 뼈 애니메이션(walk-bones.bin)에 "서서 통화" 4프레임을 아키타입마다 덧붙인다 (프레임 20~23).
-// Blender 없이 기존 Idle 4프레임(16~19)을 바탕으로 왼팔만 돌린다:
-//   1) 메시의 본 블렌드 구역(TEXCOORD_0 = b0*256+b1, w0)에서 어깨, 팔꿈치, 손목 관절과 머리 중심을 추정
-//   2) 왼쪽 어깨를 축으로 위팔을 아래 앞쪽으로, 팔꿈치를 축으로 아래팔을 귀 쪽으로 돌린 스키닝 행렬을 만든다
-// 원본 Walk/Idle 프레임은 그대로 두므로 걷기, 서 있기 모습은 바뀌지 않는다. 다시 돌려도 같은 결과(이미 24프레임이면 앞 20프레임만 읽음).
+// 시민 뼈 애니메이션(walk-bones.bin)에 대기 포즈를 아키타입마다 덧붙인다 (Blender 없이, 기존 Idle 4프레임 16~19를 바탕으로 본 행렬만 돌림).
+//   프레임 20~23: 서서 통화 (왼손을 귀에)
+//   프레임 24~27: 벤치에 앉기 (골반을 좌판 높이로 내리고 허벅지는 앞으로, 정강이는 아래로, 손은 무릎 위)
+// 관절 위치는 메시의 본 블렌드 구역(TEXCOORD_0 = b0*256+b1, w0)에서 추정한다.
+// 원본 Walk/Idle 프레임은 그대로 두므로 걷기, 서 있기 모습은 바뀌지 않는다. 다시 돌려도 같은 결과(앞 20프레임만 읽음).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
 const MAN = 'public/models/citizens/manifest.json', BIN = 'public/models/citizens/walk-bones.bin';
 const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), ba = man.boneAnimation, Q = ba.quantScale, NB = 20, NA = man.archetypes.length;
-const SRC_F = 20, OUT_F = 24, raw = new Int16Array(new Uint8Array(fs.readFileSync(BIN)).buffer);
+const SRC_F = 20, OUT_F = 28, SEAT = .44, raw = new Int16Array(new Uint8Array(fs.readFileSync(BIN)).buffer);
 const srcF = raw.length / (NA * NB * 12);
 const mat = (a, f, b) => { const o = ((a * srcF + f) * NB + b) * 12; return Array.from(raw.subarray(o, o + 12), v => v / Q); };
 
@@ -68,9 +68,33 @@ man.archetypes.forEach((arch, a) => {
     if (!k) report.push([arch.id, +L1.toFixed(3), +len(sub(xf(M[LA], wr), ear)).toFixed(3)]);
     for (let b = 0; b < NB; b++) out.set(M[b].map(v => Math.round(v * Q)), ((a * OUT_F + 20 + k) * NB + b) * 12);
   }
+  // 앉기: 골반(양 고관절 가운데)을 좌판 높이 SEAT로 내리고 조금 뒤로, 허벅지는 앞으로 눕히고 정강이는 아래로 세운다.
+  // 소품(가방, 지팡이)을 든 팔은 손목 아래 소품이 세로로 남도록 아래팔을 수직으로 두고, 빈 손은 무릎 위에 올린다.
+  const ext = b => { let lo = 9, hi = -9; for (let m = 0; m < P.length; m++) for (let i = 0; i < P[m].length / 3; i++) if (Math.round(U[m][i * 2]) >> 8 === b) { lo = Math.min(lo, P[m][i * 3 + 1]); hi = Math.max(hi, P[m][i * 3 + 1]); } return hi - lo; };
+  const legs = [[14, 15, 16], [17, 18, 19]].map(([ul, ll, ft]) => [ul, ll, ft, J(0, ul), J(ul, ll), J(ll, ft)]);
+  const arms = [[6, 7, 8, 9], [10, 11, 12, 13]].map(([s0, ua, la, w]) => [ua, la, w, J(s0, ua), J(ua, la), ext(w) > .3]);
+  for (let k = 0; k < 4; k++) {
+    const M = Array.from({ length: NB }, (_, b) => mat(a, 16 + k, b));
+    const hip = mul(add(xf(M[14], legs[0][3]), xf(M[17], legs[1][3])), .5), T = [0, SEAT - hip[1], -.08 - hip[2]];
+    for (let b = 0; b < NB; b++) { M[b] = M[b].slice(); M[b][3] += T[0]; M[b][7] += T[1]; M[b][11] += T[2]; }
+    for (const [ul, ll, ft, hj, kj, aj] of legs) {
+      const s0 = xf(M[ul], hj), R1 = rotTo(sub(xf(M[ul], kj), s0), [0, -.06, 1]);
+      for (const b of [ul, ll, ft]) M[b] = around(M[b], R1, s0);
+      const k0 = xf(M[ul], kj), R2 = rotTo(sub(xf(M[ll], aj), k0), [0, -1, .08]);
+      for (const b of [ll, ft]) M[b] = around(M[b], R2, k0);
+    }
+    for (const [ua, la, w, sj, ej, prop] of arms) {
+      const s0 = xf(M[ua], sj), R1 = rotTo(sub(xf(M[ua], ej), s0), [0, -1, prop ? .2 : .42]);
+      for (const b of [ua, la, w]) M[b] = around(M[b], R1, s0);
+      const e0 = xf(M[ua], ej), R2 = rotTo(sub(xf(M[la], J(la, w)), e0), prop ? [0, -1, 0] : [0, -.45, 1]);
+      for (const b of [la, w]) M[b] = around(M[b], R2, e0);
+    }
+    if (!k) report.push([arch.id + ':sit', +(-T[1]).toFixed(3), arms.map(r => +r[5])]);
+    for (let b = 0; b < NB; b++) out.set(M[b].map(v => Math.round(v * Q)), ((a * OUT_F + 24 + k) * NB + b) * 12);
+  }
 });
 const buf = Buffer.from(out.buffer);
 fs.writeFileSync(BIN, buf);
-Object.assign(ba, { framesPerArchetype: OUT_F, phoneFrames: 4, texHeight: NA * OUT_F, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'), phoneGenerator: 'scripts/bake-citizen-phone-pose.mjs' });
+Object.assign(ba, { framesPerArchetype: OUT_F, phoneFrames: 4, sitFrames: 4, texHeight: NA * OUT_F, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'), poseGenerator: 'scripts/bake-citizen-idle-poses.mjs' });
 fs.writeFileSync(MAN, JSON.stringify(man, null, 2) + '\n');
-console.log('phone pose frames baked', buf.length, 'bytes; [archetype, upperArmLen, wristToEarGap]:', JSON.stringify(report));
+console.log('idle pose frames baked', buf.length, 'bytes; [archetype, upperArmLen, wristToEarGap]:', JSON.stringify(report));
