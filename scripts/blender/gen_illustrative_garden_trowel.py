@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_garden_trowel.py
 Append -- /tmp/trowel-baseline.glb --blockout to export the flat baseline.
+Append -- --ferrule to export the separate sleeved-grip candidate.
 """
 
 import argparse
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 
 STEEL = (0.55, 0.58, 0.58)
 EDGE = (0.66, 0.68, 0.67)
+FERRULE = (0.63, 0.65, 0.65)
 TIMBER = (0.59, 0.37, 0.19)
 
 
@@ -62,8 +64,8 @@ def add_scoop(mesh, colors, blockout):
             mesh.faces.new((a[i], b[i], d[i], c[i]))
 
 
-def add_round_profile(mesh, colors, profile, color, segments):
-    """Connect circular sections of an offset tang or turned hardwood grip."""
+def add_round_profile(mesh, colors, profile, color, segments, *, closed_loop=False):
+    """Connect circular sections into a capped solid or a hollow sleeve."""
     rings = []
     for z, center, radius in profile:
         ring = [
@@ -73,18 +75,22 @@ def add_round_profile(mesh, colors, profile, color, segments):
         ]
         colors.update(dict.fromkeys(ring, color))
         rings.append(ring)
-    for a, b in zip(rings, rings[1:]):
+    next_rings = rings[1:] + rings[:1] if closed_loop else rings[1:]
+    for a, b in zip(rings, next_rings):
         for i in range(segments):
             j = (i + 1) % segments
             mesh.faces.new((a[i], a[j], b[j], b[i])).smooth = True
-    mesh.faces.new(rings[0][::-1])
-    mesh.faces.new(rings[-1])
+    if not closed_loop:
+        mesh.faces.new(rings[0][::-1])
+        mesh.faces.new(rings[-1])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", action="store_true")
+    variant.add_argument("--ferrule", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires a separate output path")
@@ -108,8 +114,22 @@ def main():
             (0.299, -0.022, 0.015), (0.307, -0.022, 0.014),
             (0.311, -0.022, 0.010),
         ), TIMBER, 12)
+    if args.ferrule:
+        # The lower lip clears the tang. The upper rim seats over the tapered grip.
+        add_round_profile(mesh, colors, (
+            (0.183, -0.022, 0.0085),
+            (0.185, -0.022, 0.0112),
+            (0.201, -0.022, 0.0128),
+            (0.203, -0.022, 0.0125),
+            (0.203, -0.022, 0.0115),
+            (0.187, -0.022, 0.0101),
+            (0.185, -0.022, 0.0054),
+            (0.183, -0.022, 0.0054),
+        ), FERRULE, 12, closed_loop=True)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-    output = args.output or Path(OUT_DIR) / "seoul-garden-trowel-illustrative.glb"
+    filename = ("seoul-garden-trowel-illustrative-ferrule.glb" if args.ferrule
+                else "seoul-garden-trowel-illustrative.glb")
+    output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors, roughness=0.43, metallic=0.76,
                         illustrative=True, finishes=(("Sealed hardwood", {TIMBER}, 0.68, 0.0),))
 
