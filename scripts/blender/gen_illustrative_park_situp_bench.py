@@ -1,4 +1,4 @@
-"""Generate an original, unplaced Seoul park sit-up bench (ISC)."""
+"""Generate an original, unplaced Seoul park sit-up bench or sleeve variant (ISC)."""
 import argparse
 import math
 from pathlib import Path
@@ -14,6 +14,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-situp-bench-illustrative.glb"
+SLEEVE_VARIANT = "park-situp-bench-illustrative-molded-foot-sleeves.glb"
 FRAME = (0.18, 0.37, 0.34)
 SLATS = ((0.55, 0.37, 0.23), (0.51, 0.34, 0.21), (0.57, 0.39, 0.25))
 STEEL = (0.61, 0.65, 0.65)
@@ -28,7 +29,32 @@ def deck_position(x, y, z):
     return DECK_CENTER + DECK_ROTATION @ Vector((x, y, z))
 
 
-def build_bench(baseline):
+def make_foot_sleeve(center, foot_y, foot_z):
+    """Turn a rubber profile with rounded shoulders and a recessed contact band."""
+    # Close the profile through a bore that seats slightly into the steel bar.
+    profile = (
+        (-0.085, 0.017), (-0.085, 0.024), (-0.081, 0.029),
+        (-0.075, 0.031), (-0.062, 0.031), (-0.054, 0.027),
+        (0.054, 0.027), (0.062, 0.031), (0.075, 0.031),
+        (0.081, 0.029), (0.085, 0.024), (0.085, 0.017),
+    )
+    sleeve = bmesh.new()
+    sides = 12
+    rings = [
+        [sleeve.verts.new((center + x, foot_y + radius * math.cos(math.tau * i / sides),
+                           foot_z + radius * math.sin(math.tau * i / sides)))
+         for i in range(sides)]
+        for x, radius in profile
+    ]
+    for lower, upper in zip(rings, rings[1:] + rings[:1]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            sleeve.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    bmesh.ops.recalc_face_normals(sleeve, faces=list(sleeve.faces))
+    return sleeve
+
+
+def build_bench(baseline, molded_sleeves=False):
     mesh, colors = bmesh.new(), {}
 
     def box(size, pos, color, rotation=None, bevel=0):
@@ -67,21 +93,27 @@ def build_bench(baseline):
             box((0.42, width, 0.040), deck_position(0, y, 0),
                 SLATS[index % len(SLATS)], DECK_ROTATION, bevel=0.004)
         for x in (-0.13, 0.13):
-            add_part(mesh, colors, make_cyl(0.031, 0.031, 0.17, 12,
-                                           (x, foot_y, foot_z), rot=across), RUBBER)
+            if molded_sleeves:
+                add_part(mesh, colors, make_foot_sleeve(x, foot_y, foot_z), RUBBER, smooth=True)
+            else:
+                add_part(mesh, colors, make_cyl(0.031, 0.031, 0.17, 12,
+                                               (x, foot_y, foot_z), rot=across), RUBBER)
 
     return mesh, colors
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", type=Path, metavar="PATH")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--baseline", type=Path, metavar="PATH")
+    mode.add_argument("--molded-foot-sleeves", action="store_true")
     parser.add_argument("--output", type=Path, metavar="PATH")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build_bench(args.baseline is not None)
+    mesh, colors = build_bench(args.baseline is not None, args.molded_foot_sleeves)
     output = args.baseline or args.output
-    finalize_and_export(str(output.resolve()) if output else FILENAME, mesh, colors,
+    filename = SLEEVE_VARIANT if args.molded_foot_sleeves else FILENAME
+    finalize_and_export(str(output.resolve()) if output else filename, mesh, colors,
                         roughness=0.62, metallic=0.16, illustrative=True)
 
 

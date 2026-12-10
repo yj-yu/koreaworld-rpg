@@ -23,6 +23,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "park-trail-sign-illustrative-recessed.glb"
 RIMMED_FILENAME = "park-trail-sign-illustrative-retaining-rim.glb"
 FOLDED_CAP_FILENAME = "park-trail-sign-illustrative-folded-cap.glb"
+CHAMFERED_FRAME_FILENAME = "park-trail-sign-illustrative-chamfered-frame.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -138,29 +139,40 @@ def make_retaining_rim(side):
     return rim
 
 
+def make_frame_member(width, height, x, z, chamfer):
+    member = make_box(width, 0.084, height, (x, 0, z))
+    if chamfer:
+        # A single flat cut catches grazing light along the timber edges.
+        bmesh.ops.bevel(member, geom=list(member.edges), offset=0.002,
+                       segments=1, affect="EDGES")
+    return member
+
+
 def main():
     parser = argparse.ArgumentParser()
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--retaining-rim", action="store_true")
     variants.add_argument("--folded-cap", action="store_true")
+    variants.add_argument("--chamfered-frame", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    folded = args.folded_cap or args.chamfered_frame
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
-    rimmed = args.retaining_rim or args.folded_cap
-    add_part(mesh, colors, make_rain_cap(drip_edges=rimmed, folded=args.folded_cap), METAL)
-    add_part(mesh, colors, make_box(0.628, 0.084, 0.036, (0, 0, 0.889)), TIMBER)
-    add_part(mesh, colors, make_box(0.528, 0.084, 0.033, (0, 0, 1.4115)), TIMBER)
-    if args.folded_cap:
+    rimmed = args.retaining_rim or folded
+    add_part(mesh, colors, make_rain_cap(drip_edges=rimmed, folded=folded), METAL)
+    add_part(mesh, colors, make_frame_member(0.628, 0.036, 0, 0.889, args.chamfered_frame), TIMBER)
+    add_part(mesh, colors, make_frame_member(0.528, 0.033, 0, 1.4115, args.chamfered_frame), TIMBER)
+    if folded:
         # The shaped timber packer seats on the top rail and meets the
         # underside of the cap along the pitch. Its ends sit inside the frame.
         packer = ((-0.039, 1.427), (-0.039, 1.451), (0, 1.470),
                   (0.039, 1.451), (0.039, 1.427))
         add_part(mesh, colors, extrude_profile(packer, 0.264), TIMBER)
     for x in (-0.289, 0.289):
-        add_part(mesh, colors, make_box(0.05, 0.084, 0.521, (x, 0, 1.1675)), TIMBER)
+        add_part(mesh, colors, make_frame_member(0.05, 0.521, x, 1.1675, args.chamfered_frame), TIMBER)
 
     # The opaque two-sided display sits 12 mm behind the frame face.
     add_part(mesh, colors, make_box(0.528, 0.058, 0.488, (0, 0, 1.151)), METAL)
@@ -172,6 +184,8 @@ def main():
     filename = RIMMED_FILENAME if args.retaining_rim else FILENAME
     if args.folded_cap:
         filename = FOLDED_CAP_FILENAME
+    if args.chamfered_frame:
+        filename = CHAMFERED_FRAME_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True)
 

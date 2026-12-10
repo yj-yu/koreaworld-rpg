@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_boot_scraper.py
 Append `-- --replaceable-brush` to export the bolted brush-block variant.
 Append `-- --splayed-bristles` to export the standalone detailed variant.
+Append `-- --surface-finishes` to export that variant with separate metal and matte surfaces.
 """
 
 import argparse
@@ -21,15 +22,19 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "trail-boot-scraper-illustrative.glb"
 REPLACEABLE_BRUSH_FILENAME = "trail-boot-scraper-illustrative-replaceable-brush.glb"
 SPLAYED_BRISTLES_FILENAME = "trail-boot-scraper-illustrative-splayed-bristles.glb"
+SURFACE_FINISHES_FILENAME = "trail-boot-scraper-illustrative-surface-finishes.glb"
 
 
-def main(*, replaceable_brush=False, splayed_bristles=False):
+def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=False):
+    splayed_bristles = splayed_bristles or surface_finishes
     replaceable_brush = replaceable_brush or splayed_bristles
     clear_scene()
     mesh, colors = bmesh.new(), {}
     painted_steel = (0.27, 0.34, 0.29)
     galvanized_steel = (0.48, 0.50, 0.48)
     anchor_steel = (0.40, 0.42, 0.40)
+    brush_wood = (0.51, 0.36, 0.23)
+    bristle_colors = ((0.26, 0.21, 0.15), (0.31, 0.25, 0.17))
 
     for x in (-0.24, 0.24):
         # Continuous base feet support the short cheeks and expose the anchors.
@@ -65,7 +70,7 @@ def main(*, replaceable_brush=False, splayed_bristles=False):
         block = make_box(0.440, 0.037, 0.010, (0, 0.093, 0.052))
         bmesh.ops.bevel(block, geom=list(block.edges), offset=0.0015,
                        segments=1, affect="EDGES")
-        add_part(mesh, colors, block, (0.51, 0.36, 0.23))
+        add_part(mesh, colors, block, brush_wood)
         for x in (-0.207, 0.207):
             head = make_cyl(0.006, 0.007, 0.005, 6, (x, 0.093, 0.059),
                             cap_bot=False)
@@ -76,7 +81,7 @@ def main(*, replaceable_brush=False, splayed_bristles=False):
         for index in range(count):
             x = (index - (count - 1) / 2) * 0.030
             height = (0.028, 0.031, 0.029)[index % 3]
-            color = ((0.26, 0.21, 0.15), (0.31, 0.25, 0.17))[index % 2]
+            color = bristle_colors[index % 2]
             if splayed_bristles:
                 # Paired tapered bundles leave a split at the tips while
                 # their roots remain seated just below the timber surface.
@@ -98,6 +103,14 @@ def main(*, replaceable_brush=False, splayed_bristles=False):
     filename = REPLACEABLE_BRUSH_FILENAME if replaceable_brush else FILENAME
     if splayed_bristles:
         filename = SPLAYED_BRISTLES_FILENAME
+    if surface_finishes:
+        finalize_and_export(
+            SURFACE_FINISHES_FILENAME, mesh, colors,
+            roughness=0.55, metallic=0.65, illustrative=True,
+            finishes=(("Matte paint, wood and bristles",
+                       (painted_steel, brush_wood, *bristle_colors), 0.84, 0.0),),
+        )
+        return
     finalize_and_export(filename, mesh, colors,
                         roughness=0.65, metallic=0.25, illustrative=True)
 
@@ -107,6 +120,8 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--replaceable-brush", action="store_true")
     variants.add_argument("--splayed-bristles", action="store_true")
+    variants.add_argument("--surface-finishes", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(script_args)
-    main(replaceable_brush=args.replaceable_brush, splayed_bristles=args.splayed_bristles)
+    main(replaceable_brush=args.replaceable_brush, splayed_bristles=args.splayed_bristles,
+         surface_finishes=args.surface_finishes)

@@ -13,7 +13,7 @@ from mathutils import Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import (
-    add_part, clear_scene, finalize_and_export, make_box, make_strut,
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl, make_strut,
 )
 
 FILENAME = "seoul-market-floor-squeegee-illustrative.glb"
@@ -68,7 +68,15 @@ def build(blockout):
                 ((0.012, 0.029), (0.024, 0.029), (0.027, 0), (0.023, 0))
             ])
             add_part(mesh, colors, blade, RUBBER)
-        shaft_section(-0.010, 0.055, 0.020, HOUSING)
+        # The socket flares into the carrier and narrows around the shaft.
+        socket_bottom = base.lerp(tip, -0.010)
+        socket_top = base.lerp(tip, 0.055)
+        socket_axis = socket_top - socket_bottom
+        socket = make_cyl(
+            0.026, 0.014, socket_axis.length, 12, (socket_bottom + socket_top) / 2,
+            rot=Vector((0, 0, 1)).rotation_difference(socket_axis.normalized()).to_matrix(),
+        )
+        add_part(mesh, colors, socket, HOUSING)
         shaft_section(0.875, 0.993, 0.015, GRIP)
         shaft_section(0.990, 1.0, 0.013, GRIP)
 

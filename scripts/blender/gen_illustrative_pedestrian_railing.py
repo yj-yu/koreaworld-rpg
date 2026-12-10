@@ -10,6 +10,7 @@ Append `-- --upper-welds` to export the rounded pickets with fillets at both rai
 Append `-- --formed-foot-covers` to export the formed post foot covers.
 Append `-- --radiused-posts` to export formed foot covers with radiused posts.
 Append `-- --radiused-handrail` to round the handrail corners on that variant.
+Append `-- --radiused-sleeves` to round its rail-to-post sleeve corners.
 """
 import argparse
 import sys
@@ -34,6 +35,7 @@ UPPER_WELDS_FILENAME = "seoul-pedestrian-railing-illustrative-upper-welds.glb"
 FORMED_COVERS_FILENAME = "seoul-pedestrian-railing-illustrative-formed-foot-covers.glb"
 RADIUSED_POSTS_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-posts.glb"
 RADIUSED_HANDRAIL_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-handrail.glb"
+RADIUSED_SLEEVES_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-sleeves.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -226,7 +228,9 @@ def add_formed_foot_cover(mesh, colors, x):
 
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
-         formed_foot_covers=False, radiused_posts=False, radiused_handrail=False):
+         formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
+         radiused_sleeves=False):
+    radiused_handrail = radiused_handrail or radiused_sleeves
     radiused_posts = radiused_posts or radiused_handrail
     formed_foot_covers = formed_foot_covers or radiused_posts
     rounded_pickets = rounded_pickets or upper_welds
@@ -234,6 +238,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     rear_rotation = Matrix.Rotation(-pi / 2, 3, "X")
+    sleeve_segments = 4 if radiused_sleeves else 1
+    sleeve_profile = 0.5 if radiused_sleeves else 0.0
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low cover at pavement level.
         add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
@@ -278,10 +284,12 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         for side in (-1, 1):
             x = bay_center + side * (span / 2 - 0.014)
             add_box(mesh, colors, (0.036, 0.071, 0.055), (x, 0, 0.875),
-                    FITTING, 0.003, axis=0)
+                    FITTING, 0.003, axis=0,
+                    bevel_segments=sleeve_segments, bevel_profile=sleeve_profile)
             add_sleeve_fastener(mesh, colors, x, 0.875, 0.071, fastener_rotation)
             add_box(mesh, colors, (0.036, 0.047, 0.042), (x, 0, 0.232),
-                    FITTING, 0.003, axis=0)
+                    FITTING, 0.003, axis=0,
+                    bevel_segments=sleeve_segments, bevel_profile=sleeve_profile)
             add_sleeve_fastener(mesh, colors, x, 0.232, 0.047, fastener_rotation)
             if capped_sleeves:
                 add_sleeve_cap_nut(mesh, colors, x, 0.875, 0.071, rear_rotation)
@@ -317,6 +325,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = RADIUSED_POSTS_FILENAME
     if radiused_handrail:
         filename = RADIUSED_HANDRAIL_FILENAME
+    if radiused_sleeves:
+        filename = RADIUSED_SLEEVES_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -333,5 +343,6 @@ if __name__ == "__main__":
     variants.add_argument("--formed-foot-covers", action="store_true")
     variants.add_argument("--radiused-posts", action="store_true")
     variants.add_argument("--radiused-handrail", action="store_true")
+    variants.add_argument("--radiused-sleeves", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
