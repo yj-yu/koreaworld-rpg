@@ -54,7 +54,7 @@ def rubber_stack():
     return ring_solid(rings)
 
 
-def main():
+def main(anchor_washers=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, rubber_stack(), (0.21, 0.21, 0.20))
@@ -73,16 +73,29 @@ def main():
 
         tie_axis = Matrix.Rotation(side * math.pi / 2, 3, "Y")
         for z in (0.048, 0.192):
+            anchor_x = side * 0.235
+            anchor_y = -0.0115
+            if anchor_washers:
+                # Seat the washer into the wall-facing flange. Its narrower
+                # outer face leaves a tapered rim around the visible hex head.
+                washer = make_cyl(0.014, 0.0135, 0.003, 12,
+                                  (anchor_x, -0.010, z), rot=anchor_axis)
+                add_part(mesh, colors, washer, (0.40, 0.42, 0.42))
+                anchor_y = -0.014
             anchor = make_cyl(0.010, 0.0085, 0.006, 6,
-                              (side * 0.235, -0.0115, z), rot=anchor_axis)
+                              (anchor_x, anchor_y, z), rot=anchor_axis)
             tie_end = make_cyl(0.010, 0.0085, 0.007, 6,
                                (side * 0.212, -0.067, z), rot=tie_axis)
             for head in (anchor, tie_end):
                 add_part(mesh, colors, head, (0.44, 0.46, 0.45))
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.83,
+    filename = FILENAME
+    if anchor_washers:
+        filename = "seoul-dock-bumper-illustrative-anchor-washers.glb"
+    finalize_and_export(filename, mesh, colors, roughness=0.83,
                         metallic=0.0, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(anchor_washers="--anchor-washers" in args)
