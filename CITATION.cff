@@ -1,7 +1,7 @@
 cff-version: 1.2.0
-message: "If you use Korea World RPG in your research or project, please cite it as below."
+message: "If you use KO-OP in your research or project, please cite it as below."
 type: software
-title: "Korea World RPG: A Browser-Based Open-World Reconstruction of Seoul and Korea from Open Data"
+title: "KO-OP: A Playable Open-Data Digital Twin of Korea in the Browser"
 authors:
   - family-names: "Yu"
     given-names: "Youngjae"
