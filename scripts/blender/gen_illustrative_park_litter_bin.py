@@ -8,6 +8,7 @@ Pass -- --tapered-plinth for the separate, unplaced base variant.
 Pass -- --dark-pocket for the separate, unplaced deposit-pocket finish variant.
 Pass -- --arched-hood for the separate, unplaced curved rain hood variant.
 Pass -- --eased-cabinet-corners for the separate, unplaced cabinet variant.
+Pass -- --recessed-service-pull for the separate, unplaced service-door variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -29,6 +30,7 @@ TAPERED_PLINTH_FILENAME = "park-litter-bin-illustrative-tapered-plinth.glb"
 DARK_POCKET_FILENAME = "park-litter-bin-illustrative-dark-pocket.glb"
 ARCHED_HOOD_FILENAME = "park-litter-bin-illustrative-arched-hood.glb"
 EASED_CORNERS_FILENAME = "park-litter-bin-illustrative-eased-cabinet-corners.glb"
+SERVICE_PULL_FILENAME = "park-litter-bin-illustrative-recessed-service-pull.glb"
 POCKET_BACK_DEPTH = 0.055
 
 
@@ -46,7 +48,7 @@ def join_loops(mesh, outer, inner):
         mesh.faces.new((outer[index], outer[following], inner[following], inner[index]))
 
 
-def make_shell(*, eased_corners=False):
+def make_shell(*, eased_corners=False, recessed_service_pull=False):
     mesh = bmesh.new()
     back = rectangle(mesh, 0.28, 0.21, 0.057, 1.0)
     front = rectangle(mesh, 0.28, -0.21, 0.057, 1.0)
@@ -66,7 +68,18 @@ def make_shell(*, eased_corners=False):
     for outer, inner in zip((back, frame_edge, reveal_outer, reveal_inner),
                             (frame_edge, reveal_outer, reveal_inner, panel_edge)):
         join_loops(mesh, outer, inner)
-    mesh.faces.new(panel_edge)
+    if recessed_service_pull:
+        # Form the pull pocket into the panel. The taper leaves a wide
+        # opening below the grip and the back closes off the bin interior.
+        outer_lip = rectangle(mesh, 0.075, 0.209, 0.705, 0.795)
+        inner_lip = rectangle(mesh, 0.069, 0.203, 0.711, 0.789)
+        pull_back = rectangle(mesh, 0.061, 0.160, 0.717, 0.783)
+        join_loops(mesh, panel_edge, outer_lip)
+        join_loops(mesh, outer_lip, inner_lip)
+        join_loops(mesh, inner_lip, pull_back)
+        mesh.faces.new(pull_back)
+    else:
+        mesh.faces.new(panel_edge)
     mesh.faces.new(pocket)
     bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
     if eased_corners:
@@ -232,6 +245,7 @@ def main():
     variants.add_argument("--dark-pocket", action="store_true")
     variants.add_argument("--arched-hood", action="store_true")
     variants.add_argument("--eased-cabinet-corners", action="store_true")
+    variants.add_argument("--recessed-service-pull", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
@@ -239,7 +253,8 @@ def main():
     plinth = (make_tapered_plinth() if options.tapered_plinth
               else make_box(0.50, 0.36, 0.06, (0, 0, 0.03)))
     add_part(mesh, colors, plinth, (0.23, 0.25, 0.24))
-    add_part(mesh, colors, make_shell(eased_corners=options.eased_cabinet_corners),
+    add_part(mesh, colors, make_shell(eased_corners=options.eased_cabinet_corners,
+                                      recessed_service_pull=options.recessed_service_pull),
              (0.36, 0.42, 0.39))
     if options.dark_pocket:
         # Keep the painted lip and shade into the dark deposit pocket with
@@ -273,6 +288,13 @@ def main():
         filename = ARCHED_HOOD_FILENAME
     if options.eased_cabinet_corners:
         filename = EASED_CORNERS_FILENAME
+    if options.recessed_service_pull:
+        # Seat the bar ends inside the pocket walls. Its outer face is
+        # 9 mm inboard of the door and leaves 30 mm behind it.
+        grip = make_box(0.144, 0.010, 0.014, (0, 0.195, 0.768))
+        bmesh.ops.bevel(grip, geom=list(grip.edges), offset=0.002, segments=1, affect="EDGES")
+        add_part(mesh, colors, grip, (0.27, 0.31, 0.29))
+        filename = SERVICE_PULL_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
