@@ -93,6 +93,17 @@ export function pointInPoly(x, z, P) {
   return c;
 }
 export const _sp = [0, 0, 0, 0, 0];
+// 청크 경계 35 m 안 간선(c0~c2, manifest.mapRoads) 조각 [ax, az, bx, bz, 반폭+1.5], 청크 파일은 구간 중점 기준이라
+// 이웃 청크 도로를 워커가 못 봐서 경계 근처 수목이 차도에 서던 문제(scripts/audit-trees-on-roads.mjs)를 막는다.
+export function haloRoadSegs(mapRoads) {
+  const out = [], nr = v => { const r = ((v % 500) + 500) % 500; return r < 35 || r > 465; };
+  for (const r of mapRoads || []) if (r[0] <= 2) for (let i = 2; i + 3 < r.length; i += 2) {
+    const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
+    if (nr(ax) || nr(az) || nr(bx) || nr(bz) || Mf(ax / 500) != Mf(bx / 500) || Mf(az / 500) != Mf(bz / 500)) out.push(ax, az, bx, bz, r[1] / 2 + 1.5);
+  }
+  return new Float32Array(out);
+}
+
 export function segProj(x, z, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
   const t = L ? Mx(0, Mn(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, cx = ax + t * dx, cz = az + t * dz;
@@ -659,7 +670,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
     treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
-    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables }));
+    const haloRoads = haloRoadSegs(manifest.mapRoads);
+    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads }));
   });
   const workersReady = Promise.all(readyPromises);
 

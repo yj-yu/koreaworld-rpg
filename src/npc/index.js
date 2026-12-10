@@ -6,7 +6,7 @@ import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
-  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting,
+  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { wanted, lifeText } from '../traffic/street-life.js';
@@ -82,7 +82,7 @@ export function createNpcManager(
   const swFor = (n, h, w, z = 0, g = 0) => computeSpawnWeight(n, mkO(27, [h, w, z, g, social.activeTopic]));
   const ctxFor = n => {
     const h = effH(), w = effW(), ag = findAg(n.uuid), sw = ag || swFor(n, h, w), tg = sw.target;
-    return mkO(14, [todOf(), h, w, ag?.activity || T?.sp.ra[sw.regime] || NID[2], tg.label, n.anchors.shelter.label || tg.label, sw.spawnTag, sw.weight, ...(ag ? toLL(ag.x, ag.z) : [rd(tg.lat, 4), rd(tg.lon, 4)])]);
+    return mkO(14, [todOf(), h, w, ag?.activity || sw.activity || T?.sp.ra[sw.regime] || NID[2], tg.label, n.anchors.shelter.label || tg.label, sw.spawnTag, sw.weight, ...(ag ? toLL(ag.x, ag.z) : [rd(tg.lat, 4), rd(tg.lon, 4)])]);
   };
   const interFor = n => {
     const p = ui.ir[relIdx] || ui.ir[0], b = pAff.get(n.uuid) || 0;
@@ -159,16 +159,21 @@ export function createNpcManager(
     if (k === NK[7]) selectCitizen(findNpc(v));
     else if (k === NK[8]) { relIdx = +v; render(); }
     else if (k === NID[6]) try { tv ? (sessionStorage[KEY] = tv) : sessionStorage.removeItem(KEY); } catch {}
-    else { cfg[k.slice(2)] = tv || cfg[k.slice(2)]; if (k === NK[9]) { if (v > NID[3]) el(NID[5]).value = cfg.endpoint = ui.dc[NK[v === NID[4] ? 10 : 11]]; render(); } }
+    else { cfg[k.slice(2)] = tv || cfg[k.slice(2)]; if (k === NK[9]) { if (v > NID[3]) el(NID[5]).value = cfg.endpoint = ui.dc[NK[v === NID[4] ? 10 : 11]]; el('c-model').value = cfg.model = ui.dc[v === LM ? 'wm' : 'model']; lmPick(v === LM); render(); } else if (k === 'c-model' && cfg.tier === LM) lmPick(1); }
   };
   drawerEl.onsubmit = e => { e.preventDefault(); const i = el(NK[23]), v = i?.value.trim(); if (v) { i.value = ''; void sendUtterance(v); } };
+
+  // 브라우저 내장 AI (tier3, 선택 기능): 고른 사람만 public/llm/npc-llm.js와 모델을 받는다. 준비 전에는 미리 써둔 대사로 대답한다.
+  const LM = 'tier3', lmKey = KEY + '.llm', lmMod = () => import(/* @vite-ignore */ new URL('llm/npc-llm.js', D.baseURI).href);
+  const lmGet = () => lmMod().then(m => m.get(cfg.model, t => H('tier', t)), () => 0);
+  const lmPick = on => { try { on ? (localStorage[lmKey] = cfg.model) : localStorage.removeItem(lmKey); } catch {} on && lmGet(); };
 
   async function sendUtterance(text) {
     if (!sel || disposed) return;
     const n = sel, c = ctxFor(n), ir = interFor(n), ms = getMem(n), msgs = chatMap.get(n.uuid) || [];
     msgs.push({ r: 1, t: text }); chatMap.set(n.uuid, msgs); render(text, c);
     const w2 = T.soc.we.slice(2).includes(c.activity), evObj = w2 || social.activeTopic ? { name: social.activeTopic || c.placeLabel, type: w2 ? c.activity : NT[5] } : null;
-    const res = await new NemotronBridge({ ...cfg, apiKey: getKey() }).generateDialogue(mkO(30, [n, ir, { ...c, setting: ir.setting, event: evObj }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])), text]));
+    const lf = cfg.tier === LM && await lmGet(), res = await new NemotronBridge({ ...cfg, tier: cfg.tier === LM && !lf ? NID[3] : cfg.tier, fetchFn: lf || void 0, apiKey: getKey() }).generateDialogue(mkO(30, [n, ir, { ...c, setting: ir.setting, event: evObj }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])), text]));
     if (disposed) return;
     const { honorific: h, compliance: cp } = res;
     hvr[0]++; hvr[1] += !cp.compliant; pAff.set(n.uuid, cl((pAff.get(n.uuid) || 0) + .04, 0, 1));
@@ -415,7 +420,7 @@ export function createNpcManager(
         sp = sampleChain(r._c, r._f, hs0, placed, 1.9);
         const dp = sp && dpOf(sp); if (!sp || dp < minD || dp > 195) continue;
       }
-      const ag = mkA(pickCitizenArchetype(npc), hs0, sp, { gu: npc.districtShort || curGu, activity: T.sp.ra[r.regime] || NID[2], npc, spawnTag: r.spawnTag, weight: r.weight, target: r.target, regime: r.regime, clusterId: r.clusterId, placeLabel: r.placeLabel }, (T.sp.rs[r.regime] || 1.12) / 1.12);
+      const act = r.activity || T.sp.ra[r.regime] || NID[2], ag = mkA(pickCitizenArchetype(npc), hs0, sp, { gu: npc.districtShort || curGu, activity: act, npc, spawnTag: r.spawnTag, weight: r.weight, target: r.target, regime: r.regime, clusterId: r.clusterId, placeLabel: r.placeLabel }, (T.sp.rs[r.regime] || 1.12) / 1.12 * (T.ib[act]?.[0] || 1));
       liveAct.set(npc.uuid, ag); byId.set(npc.uuid, ag); next.push(ag);
     }
     for (const u of [...liveAct.keys()]) if (!byId.has(u)) liveAct.delete(u);
@@ -446,7 +451,7 @@ export function createNpcManager(
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
-      const ag = mkA(pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true });
+      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
     }
     for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);
@@ -484,6 +489,11 @@ export function createNpcManager(
     } else { a.d = -a.d; a.vi = cl(a.vi + a.d, 0, nV - 1); a._tv = -1; if (!cr) a.wt = 1.4 + (a.hs0 % 12) * .12; }
   }
 
+  // 일상 동작 (Utility AI): 꼭짓점마다 활동별 확률로 멈춰 가게를 들여다보거나 폰을 보고, 고개를 돌린다. 표: templates.json ib
+  const idle = a => {
+    const b = !a.wt && T.ib[a.activity], r = Math.random();
+    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) { a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2); }
+  };
   // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
   const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
   let hitCd = 0;
@@ -500,7 +510,7 @@ export function createNpcManager(
     if (a.kdT > 0) {
       a.kdT -= dt;
       if (a.kdA) {
-        a.kdVy -= 19 * dt; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y += a.kdVy * dt; a.kdR -= 6 * dt;
+        a.kdVy -= 19 * dt; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y += a.kdVy * dt; a.kdR += a.kdS * dt;
         const g = groundAt(a, a.y + 1);
         if (a.y <= g && a.kdVy < 0) { a.y = g; a.kdA = false; a.kdR = -1.5; }
       } else { a.kdVx *= .9; a.kdVz *= .9; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y = groundAt(a, a.y); a.kdR += (a.kdT < 1 ? -a.kdR : 0) * min(1, dt * 4); }
@@ -514,8 +524,9 @@ export function createNpcManager(
     const sg = PC.v >= 0 ? 1 : -1, al = (dx * PC.fx + dz * PC.fz) * sg, sd = dx * PC.fz - dz * PC.fx, v = abs(PC.v);
     if (al > -PC.hl - .3 && al < PC.hl + .35 && abs(sd) < PC.hw + .3 && v > 2.2) {
       // 치임: 차 속도 방향으로 튕겨 나간 뒤 쓰러진다.
-      a.kdT = 4.5 + min(3, v * .12); a.kdA = true; a.kdR = 0;
-      a.kdVx = PC.fx * sg * v * .55; a.kdVz = PC.fz * sg * v * .55; a.kdVy = 2.5 + v * .18;
+      const push = v * .55, side = sd >= 0 ? 1 : -1;
+      a.kdT = 4.5 + min(3, v * .12); a.kdA = true; a.kdR = 0; a.kdS = -(4 + v * .3);
+      a.kdVx = PC.fx * sg * push + PC.fz * side * 1.6; a.kdVz = PC.fz * sg * push - PC.fx * side * 1.6; a.kdVy = 2.5 + v * .18;
       a.y = (a.y ?? PC.y) + .2; a.wt = 0;
       if (st.car) st.car.speed *= .82;
       if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, lifeText('rPed')); }
@@ -527,6 +538,7 @@ export function createNpcManager(
       if (Math.random() < cl(1.2 - v / 20, .2, .95)) {
         const side = sd >= 0 ? 1 : -1, ds = 6.5;
         a.dgT = (PC.hw + 1.6 - abs(sd)) / ds + .2; a.dgX = PC.fz * side * ds; a.dgZ = -PC.fx * side * ds; a.wt = 0;
+        turn(a, a.dgX, a.dgZ, 1);
         return 2;
       }
     }
@@ -603,7 +615,7 @@ export function createNpcManager(
           const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * .85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1)) * dt);
           lx = (tx - a.x) / rem; lz = (tz - a.z) / rem; a.x += lx * stp; a.z += lz * stp;
           a.p = stepWalkPhase(a.p, stp, a.arch, a.hs); mv = true; lk = 6;
-        } else if (!rw && !g) advanceWay(a, cr);
+        } else if (!rw && !g) { advanceWay(a, cr); idle(a); }
       } else if (nc) { lx = a.w.x - a.x; lz = a.w.z - a.z; lk = 7; }
       else if (spc) { lx = a.specX - a.x; lz = a.specZ - a.z; lk = 8; }
       else if (gr) { lx = a.grW.x - a.x; lz = a.grW.z - a.z; lk = 4.5; }
@@ -675,13 +687,14 @@ export function createNpcManager(
     .catch(e => console.warn('[CIT-1] citizen density off:', e.message));
   const readyPromise = Promise.all([
     getJ(NC.u[0]), getJ('data/npc/seoul-citizens.json'), getJ('data/npc/templates.json'),
-    getJ(assetUrl(NC.u[3]), 'arrayBuffer'),
-  ]).then(async ([pack, data, tpl, bBuf]) => {
+    getJ(assetUrl(NC.u[3]), 'arrayBuffer'), getJ('data/npc/routines.json').catch(() => ({})),
+  ]).then(async ([pack, data, tpl, bBuf, rt]) => {
     const ars = pack.archetypes || [], loaded = await Promise.all(ars.map(a => loadGlbGeometries(assetUrl(a.file))));
     if (disposed) return void loaded.forEach(gs => Object.values(gs).forEach(x => x.dispose()));
     setNpcTemplates(T = tpl); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
     drawerEl.innerHTML = fmtTpl(ui.dh, [ui.ir.map((x, i) => f(13, [i, x.label])).join(''), ui.st.map(s => f(14, [s])).join(''), esc(topics[0] || ''), topics.map(t => f(13, [esc(t), ''])).join(''), cfg.model, cfg.endpoint]);
     el(NID[6]).value = getKey();
+    try { const m = localStorage[lmKey]; if (m) { el(NK[9]).value = cfg.tier = LM; el('c-model').value = cfg.model = m; } } catch {}
     const ba = pack.boneAnimation || {}, i16 = new Int16Array(bBuf), f32 = new Float32Array(i16.length), qs = ba.quantScale || 2048;
     for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / qs;
     boneTex = new DataTexture(f32, ba.texWidth || 60, ba.texHeight || 180, RGBAFormat, FloatType);
@@ -689,7 +702,7 @@ export function createNpcManager(
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 });
     let merged = null; // [ARCH-3g] 병합 경로면 정점 접기 주입
     cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); if (merged) fold(sh, ''); };
-    citizens = data.citizens || [];
+    citizens = data.citizens || []; for (const c of citizens) c.plan = rt.plans?.[c.uuid];
     const seen = new Set();
     for (const c of citizens) {
       const g = c.districtShort || NID[11]; (guMap.get(g) || guMap.set(g, []).get(g)).push(c);

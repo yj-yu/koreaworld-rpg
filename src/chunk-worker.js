@@ -124,6 +124,15 @@ function grid25() {
   ];
 }
 
+// 이웃 청크 간선 (init haloRoads), 첫 사용 때 25 m 격자로 색인
+let HG = null;
+const haloHit = (x, z, pad) => {
+  const H = I.haloRoads;
+  if (!H?.length) return false;
+  if (!HG) { HG = grid25(); for (let i = 0; i < H.length; i += 5) HG[0](H[i], H[i + 1], H[i + 2], H[i + 3], i, H[i + 4] + 12); }
+  return HG[1](x, z).some(i => segDist(x, z, H[i], H[i + 1], H[i + 2], H[i + 3]) < H[i + 4] + pad);
+};
+
 let _st = 0;
 function segDist(x, z, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
@@ -191,7 +200,8 @@ function buildChunkMesh(buf, lod, skip) {
       const fls = () => { if (run.length > 1) parts.push(run); run = []; };
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i], [ux, uz, L] = sdir(a[0], a[1], b[0], b[1]), n = max(1, ceil((L || 1) / 8));
-        const hit = p => !!hanHit(p[0], p[1], ux, uz, m);
+        // 간선은 상판이 지면 위로 나온 곳부터만 지운다: 끝단 지중 매입 구간(최대 40 m)에서 지상 도로가 사라져 풀밭 틈이 보이던 문제
+        const hit = p => { if (!hanHit(p[0], p[1], ux, uz, m)) return false; if (m) return true; const y = hanHit(p[0], p[1], ux, uz, 3); return y == null || y >= ht(p[0], p[1]) - .25; };
         let prev = a, ph = hit(prev);
         if (i == 1 && !ph) run.push(prev);
         for (let k = 1; k <= n; k++) {
@@ -212,7 +222,7 @@ function buildChunkMesh(buf, lod, skip) {
   }
   if (isNear) ways.forEach((r, wi) => {
     if (r.c > 7) return;
-    const P = r.pts, hw = r.w * .5, pad = hw + (r.c <= 4 && !r.b ? 14 : 2);
+    const P = r.pts, hw = r.w * .5, pad = hw + (r.c <= 4 && !r.b ? 14 : 7);
     for (let i = 0; i + 1 < P.length; i++) {
       const [ax, az] = P[i], [bx, bz] = P[i + 1], [ux, uz] = sdir(ax, az, bx, bz);
       gAdd(ax, az, bx, bz, [ax, az, bx, bz, hw, ux, uz, wi, r.c, +r.b], pad);
@@ -789,11 +799,13 @@ function buildChunkMesh(buf, lod, skip) {
       const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = ht(gx, gz, 1);
       if (!(rnd(i, j) < PROFILE[4][cv])) continue;
       const x = gx + (rnd(j, i) - .5) * 9, z = gz + (rnd(i + 7, j) - .5) * 9;
-      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, 2) || hitsBldg(x, z)) continue;
+      // 수관이 차도에 걸리지 않게: 소나무 원뿔 밑면 0.28h, 느티,은행 구 0.38h (streamer-shaders tGeo)
+      const f1 = cv == 1, pine = f1 && rnd(i + 1, j) < .55, th = (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), cr = max(2, th * (pine ? .28 : .38));
+      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, cr) || haloHit(x, z, cr) || hitsBldg(x, z)) continue;
       if (ht(x, z, 1) == 3 || ht(x + 4, z, 1) == 3 || ht(x - 4, z, 1) == 3 || ht(x, z + 4, 1) == 3 || ht(x, z - 4, 1) == 3) continue;
-      const y = ht(x, z), f1 = cv == 1;
+      const y = ht(x, z);
       if (y > 560 && rnd(i, j + 3) < .6) continue;
-      (f1 && rnd(i + 1, j) < .55 ? trees0 : trees1).push(x, y, z, (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), rnd(i + 2, j) * 6.28);
+      (pine ? trees0 : trees1).push(x, y, z, th, rnd(i + 2, j) * 6.28);
     }
   }
 
@@ -836,6 +848,7 @@ self.onmessage = ({ data: m }) => {
   const { type: tp, id, key } = m, pm = (o, t) => self.postMessage(o, t);
   if (tp == 'init') {
     for (const k in m) if (m[k] != null) I[k] = m[k];
+    HG = null;
     if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; KC = PROFILE[14]; AR = PROFILE[16]; }
     return pm({ type: 'ready' });
   }

@@ -5,6 +5,7 @@ Pass -- --formed-diffuser to export the recessed, sloped lens variant.
 Pass -- --retained-diffuser to add service fasteners to that variant.
 Pass -- --drip-edge to export the retained diffuser with an overhanging cap.
 Pass -- --satin-housing to export the drip-edge geometry with satin paint.
+Pass -- --smooth-base-cover to export the satin fixture with a continuous base shoulder.
 """
 import argparse
 import sys
@@ -30,6 +31,7 @@ FORMED_DIFFUSER_FILENAME = "park-lantern-illustrative-formed-diffuser.glb"
 RETAINED_DIFFUSER_FILENAME = "park-lantern-illustrative-retained-diffuser.glb"
 DRIP_EDGE_FILENAME = "park-lantern-illustrative-drip-edge.glb"
 SATIN_HOUSING_FILENAME = "park-lantern-illustrative-satin-housing.glb"
+SMOOTH_BASE_FILENAME = "park-lantern-illustrative-smooth-base-cover.glb"
 COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
 GASKET = (0.11, 0.12, 0.13)
@@ -125,7 +127,8 @@ def add_retaining_fasteners(mesh, colors):
 
 
 def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False,
-         satin_housing=False):
+         satin_housing=False, smooth_base_cover=False):
+    satin_housing = satin_housing or smooth_base_cover
     drip_edge = drip_edge or satin_housing
     retained_diffuser = retained_diffuser or drip_edge
     clear_scene()
@@ -138,6 +141,12 @@ def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False,
         section = make_cyl(lower_radius, upper_radius, top - bottom, 12,
                            (0, 0, (top + bottom) / 2), cap=False)
         add_part(mesh, colors, section, color, smooth=True)
+    if smooth_base_cover:
+        # Join the shoulder's two bevel boundaries so the satin highlight
+        # flows over the cover. The lower lip and gasket keep their hard edges.
+        shoulder = [vertex for vertex in mesh.verts
+                    if any(abs(vertex.co.z - height) < 1e-6 for height in (0.057, 0.066))]
+        bmesh.ops.remove_doubles(mesh, verts=shoulder, dist=1e-6)
     shaft = make_cyl(0.057, 0.038, 2.39, 12, (0, 0, 1.345), cap=False)
     add_access_cover(mesh, colors, shaft)
     add_part(mesh, colors, shaft, COATED_METAL, smooth=True)
@@ -196,6 +205,8 @@ def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False,
         # and rubber seals. The paint itself is a dielectric.
         filename = SATIN_HOUSING_FILENAME
         finishes = (("SatinPowderCoat", (COATED_METAL, RIM), 0.38, 0.0),)
+    if smooth_base_cover:
+        filename = SMOOTH_BASE_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.82, metallic=0.0,
                         illustrative=True, finishes=finishes)
 
@@ -208,7 +219,9 @@ if __name__ == "__main__":
     variant.add_argument("--retained-diffuser", action="store_true")
     variant.add_argument("--drip-edge", action="store_true")
     variant.add_argument("--satin-housing", action="store_true")
+    variant.add_argument("--smooth-base-cover", action="store_true")
     options = parser.parse_args(args)
     main(formed_diffuser=options.formed_diffuser,
          retained_diffuser=options.retained_diffuser,
-         drip_edge=options.drip_edge, satin_housing=options.satin_housing)
+         drip_edge=options.drip_edge, satin_housing=options.satin_housing,
+         smooth_base_cover=options.smooth_base_cover)
