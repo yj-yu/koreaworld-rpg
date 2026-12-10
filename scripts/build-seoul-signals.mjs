@@ -1,0 +1,345 @@
+// Seoul Real Traffic Signal Table Builder (EPSG:5186 -> WGS84 -> Seoul World -> compact binary SSIG v1)
+// Source: Seoul Open Data / User Drive dataset "서울시 교차로 및 횡단보도 시설 위치정보_20260824.xlsx"
+// License / Provenance: Public data from Seoul Metropolitan Government (서울특별시 교통정보과 / 공공누리)
+// Usage: node scripts/build-seoul-signals.mjs [path/to/seoul_intersections.xlsx]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+
+const DEFAULT_XLSX = '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/380a03a6-8365-4d1a-b965-04f06b57f223/scratch/drive/seoul_intersections.xlsx';
+const XLSX_PATH = process.argv[2] || DEFAULT_XLSX;
+const MANIFEST_PATH = path.resolve('public/chunks/manifest.json');
+const OUT_BIN = path.resolve('public/data/seoul-signals.bin');
+
+// Minimal pure-Node ZIP reader (supports stored=0 and deflate=8 entries)
+function readZipEntries(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65558); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Invalid ZIP: EOCD not found');
+  const cdCount = buf.readUInt16LE(eocd + 10);
+  let pos = buf.readUInt32LE(eocd + 16);
+  const entries = new Map();
+  for (let i = 0; i < cdCount; i++) {
+    if (buf.readUInt32LE(pos) !== 0x02014b50) throw new Error('Invalid ZIP central directory header');
+    const method = buf.readUInt16LE(pos + 10);
+    const compSize = buf.readUInt32LE(pos + 20);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commLen = buf.readUInt16LE(pos + 32);
+    const lfhOff = buf.readUInt32LE(pos + 42);
+    const name = buf.toString('utf8', pos + 46, pos + 46 + nameLen);
+    pos += 46 + nameLen + extraLen + commLen;
+    const lNameLen = buf.readUInt16LE(lfhOff + 26);
+    const lExtraLen = buf.readUInt16LE(lfhOff + 28);
+    const dataOff = lfhOff + 30 + lNameLen + lExtraLen;
+    const slice = buf.subarray(dataOff, dataOff + compSize);
+    entries.set(name, () => (method === 0 ? slice : zlib.inflateRawSync(slice)));
+  }
+  return entries;
+}
+
+function decodeXmlEntities(s) {
+  return s.replace(/&(?:amp|lt|gt|quot|apos|#(\d+)|#x([\da-fA-F]+));/g, (m, d, x) => {
+    if (d) return String.fromCodePoint(Number(d));
+    if (x) return String.fromCodePoint(parseInt(x, 16));
+    return m === '&amp;' ? '&' : m === '&lt;' ? '<' : m === '&gt;' ? '>' : m === '&quot;' ? '"' : "'";
+  });
+}
+
+function parseSharedStrings(xml) {
+  const out = [];
+  const siRe = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
+  let m;
+  while ((m = siRe.exec(xml))) {
+    let s = '';
+    let tm;
+    tRe.lastIndex = 0;
+    while ((tm = tRe.exec(m[1]))) s += decodeXmlEntities(tm[1]);
+    out.push(s);
+  }
+  return out;
+}
+
+function colIndex(ref) {
+  let n = 0;
+  for (let i = 0; i < ref.length; i++) {
+    const c = ref.charCodeAt(i);
+    if (c >= 65 && c <= 90) n = n * 26 + (c - 64);
+    else break;
+  }
+  return n - 1;
+}
+
+function parseSheetRows(xml, sharedStrings) {
+  const rows = [];
+  const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
+  const cellRe = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+  let rm;
+  while ((rm = rowRe.exec(xml))) {
+    const vals = new Array(9).fill(null);
+    let cm;
+    cellRe.lastIndex = 0;
+    while ((cm = cellRe.exec(rm[1]))) {
+      const attrs = cm[1];
+      const rMatch = /\br="([A-Z]+\d+)"/.exec(attrs);
+      if (!rMatch) continue;
+      const idx = colIndex(rMatch[1]);
+      if (idx < 0 || idx >= 9) continue;
+      const vMatch = /<v>([\s\S]*?)<\/v>/.exec(cm[2]);
+      if (!vMatch) continue;
+      const isStr = /\bt="s"/.test(attrs);
+      vals[idx] = isStr ? sharedStrings[Number(vMatch[1])] : vMatch[1];
+    }
+    rows.push(vals);
+  }
+  return rows;
+}
+
+// Inverse Transverse Mercator: EPSG:5186 (Korea 2000 / Central Belt 2010, GRS80) -> WGS84 (lat, lon)
+// Parameters: a=6378137, 1/f=298.257222101, lat0=38 deg, lon0=127 deg, k0=1.0, x0=200000, y0=600000
+const GRS80_A = 6378137.0;
+const GRS80_F = 1.0 / 298.257222101;
+const GRS80_E2 = 2 * GRS80_F - GRS80_F * GRS80_F;
+const GRS80_EP2 = GRS80_E2 / (1.0 - GRS80_E2);
+const GRS80_E1 = (1.0 - Math.sqrt(1.0 - GRS80_E2)) / (1.0 + Math.sqrt(1.0 - GRS80_E2));
+const C_M0 = 1.0 - GRS80_E2 / 4 - 3 * GRS80_E2 ** 2 / 64 - 5 * GRS80_E2 ** 3 / 256;
+const C_M2 = 3 * GRS80_E2 / 8 + 3 * GRS80_E2 ** 2 / 32 + 45 * GRS80_E2 ** 3 / 1024;
+const C_M4 = 15 * GRS80_E2 ** 2 / 256 + 45 * GRS80_E2 ** 3 / 1024;
+const C_M6 = 35 * GRS80_E2 ** 3 / 3072;
+const meridionalArc = phi => GRS80_A * (C_M0 * phi - C_M2 * Math.sin(2 * phi) + C_M4 * Math.sin(4 * phi) - C_M6 * Math.sin(6 * phi));
+const LAT0_RAD = 38.0 * Math.PI / 180;
+const LON0_RAD = 127.0 * Math.PI / 180;
+const M0_5186 = meridionalArc(LAT0_RAD);
+
+export function epsg5186ToWgs84(x, y) {
+  const M = M0_5186 + (y - 600000.0);
+  const mu = M / (GRS80_A * C_M0);
+  const phi1 = mu
+    + (3 * GRS80_E1 / 2 - 27 * GRS80_E1 ** 3 / 32) * Math.sin(2 * mu)
+    + (21 * GRS80_E1 ** 2 / 16 - 55 * GRS80_E1 ** 4 / 32) * Math.sin(4 * mu)
+    + (151 * GRS80_E1 ** 3 / 96) * Math.sin(6 * mu)
+    + (1097 * GRS80_E1 ** 4 / 512) * Math.sin(8 * mu);
+  const sp = Math.sin(phi1), cp = Math.cos(phi1), tp = Math.tan(phi1);
+  const C1 = GRS80_EP2 * cp * cp;
+  const T1 = tp * tp;
+  const denom = Math.sqrt(1.0 - GRS80_E2 * sp * sp);
+  const N1 = GRS80_A / denom;
+  const R1 = GRS80_A * (1.0 - GRS80_E2) / (denom * denom * denom);
+  const D = (x - 200000.0) / N1;
+  const D2 = D * D, D3 = D2 * D, D4 = D2 * D2, D5 = D4 * D, D6 = D4 * D2;
+  const lat = phi1 - (N1 * tp / R1) * (
+    D2 / 2
+    - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * GRS80_EP2) * D4 / 24
+    + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * GRS80_EP2 - 3 * C1 * C1) * D6 / 720
+  );
+  const lon = LON0_RAD + (
+    D
+    - (1 + 2 * T1 + C1) * D3 / 6
+    + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * GRS80_EP2 + 24 * T1 * T1) * D5 / 120
+  ) / cp;
+  return [lat * 180 / Math.PI, lon * 180 / Math.PI];
+}
+
+function haversineM(lat1, lon1, lat2, lon2) {
+  const R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function buildRoadGrid(mapRoads) {
+  const grid = new Map();
+  const CELL = 100;
+  const key = (gx, gz) => ((gx + 2048) << 12) | (gz + 2048);
+  for (const r of mapRoads || []) {
+    const cls = r[0], w = r[1];
+    if (cls > 4 || r.length < 6) continue;
+    for (let i = 2; i + 3 < r.length; i += 2) {
+      const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
+      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+      if (len < 2) continue;
+      const ang = Math.atan2(dx, dz);
+      const gx0 = Math.floor((Math.min(ax, bx) - 45) / CELL), gx1 = Math.floor((Math.max(ax, bx) + 45) / CELL);
+      const gz0 = Math.floor((Math.min(az, bz) - 45) / CELL), gz1 = Math.floor((Math.max(az, bz) + 45) / CELL);
+      const seg = [ax, az, bx, bz, cls, w, ang];
+      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+        const k = key(gx, gz);
+        let arr = grid.get(k);
+        if (!arr) grid.set(k, arr = []);
+        arr.push(seg);
+      }
+    }
+  }
+  return (x, z) => {
+    const arr = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!arr) return null;
+    let bestScore = Infinity, bestAng = null, bestW = 0;
+    for (const [ax, az, bx, bz, cls, w, ang] of arr) {
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+      if (d > 48) continue;
+      const score = d + cls * 4.5 - Math.min(w, 28) * 0.35;
+      if (score < bestScore) { bestScore = score; bestAng = ang; bestW = w; }
+    }
+    return bestAng === null ? null : { ang: bestAng, w: bestW };
+  };
+}
+
+function normPi(a) {
+  const PI = Math.PI;
+  return ((a % PI) + PI) % PI;
+}
+
+function build() {
+  if (!fs.existsSync(XLSX_PATH)) throw new Error(`Missing source xlsx: ${XLSX_PATH}`);
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+  const { lat: lat0, lon: lon0, kx, kz } = manifest.origin;
+  const toX = lon => (lon - lon0) * kx;
+  const toZ = lat => -(lat - lat0) * kz;
+
+  const entries = readZipEntries(fs.readFileSync(XLSX_PATH));
+  const sharedStrings = parseSharedStrings(entries.get('xl/sharedStrings.xml')().toString('utf8'));
+  const rows = parseSheetRows(entries.get('xl/worksheets/sheet1.xml')().toString('utf8'), sharedStrings);
+  const dataRows = rows.slice(1);
+  console.log(`[build-seoul-signals] Parsed ${dataRows.length} crosswalk rows from ${path.basename(XLSX_PATH)}`);
+
+  // Group by intersection ID (교차로관리번호, col 3)
+  const groups = new Map();
+  let skippedXY = 0;
+  for (const r of dataRows) {
+    const id = r[3];
+    const x5186 = Number(r[7]), y5186 = Number(r[8]);
+    if (!id || !Number.isFinite(x5186) || !Number.isFinite(y5186) || x5186 < 150000 || y5186 < 500000) {
+      skippedXY++;
+      continue;
+    }
+    const [lat, lon] = epsg5186ToWgs84(x5186, y5186);
+    const wx = toX(lon), wz = toZ(lat);
+    let g = groups.get(id);
+    if (!g) groups.set(id, g = { id, gu: r[1] || '', name: r[6] || '', pts: [], hasPed: false, hasArrow: false, isDiag: false });
+    g.pts.push([wx, wz, lat, lon, r[4] || '', r[5] || '']);
+    if (r[5] === '유') g.hasPed = true;
+    if ((r[4] || '').includes('화살표있음')) g.hasArrow = true;
+    if ((r[4] || '').includes('대각선')) g.isDiag = true;
+  }
+
+  // Projection accuracy verification against known real-world Seoul intersections (WGS84 references)
+  const LANDMARK_REFS = [
+    ['강남세브란스', 37.49411, 127.04675],
+    ['선릉공원앞', 37.50704, 127.04719],
+    ['광화문', 37.57510, 126.97687],
+    ['시청입구', 37.56607, 126.97949],
+    ['삼성역', 37.50888, 127.06316],
+  ];
+  console.log('[build-seoul-signals] EPSG:5186 -> WGS84 Landmark Verification:');
+  for (const [label, refLat, refLon] of LANDMARK_REFS) {
+    let found = null;
+    for (const g of groups.values()) if (g.name === label && g.hasPed) { found = g; break; }
+    if (!found) continue;
+    const avgLat = found.pts.reduce((s, p) => s + p[2], 0) / found.pts.length;
+    const avgLon = found.pts.reduce((s, p) => s + p[3], 0) / found.pts.length;
+    const errM = haversineM(avgLat, avgLon, refLat, refLon);
+    console.log(`  - ${label}: n=${found.pts.length} (${avgLat.toFixed(6)}, ${avgLon.toFixed(6)}) refDist=${errM.toFixed(1)}m arrow=${found.hasArrow} diag=${found.isDiag}`);
+  }
+
+  const nearestRoad = buildRoadGrid(manifest.mapRoads);
+  const records = [];
+  let roadMatched = 0, arrowCount = 0, diagCount = 0, majorCount = 0;
+
+  for (const g of groups.values()) {
+    if (!g.hasPed) continue;
+    const n = g.pts.length;
+    let sx = 0, sz = 0;
+    for (const p of g.pts) { sx += p[0]; sz += p[1]; }
+    const cx = sx / n, cz = sz / n;
+
+    // Measure real crosswalk radial span around intersection center
+    let maxD = 0, sumD = 0;
+    for (const p of g.pts) {
+      const d = Math.hypot(p[0] - cx, p[1] - cz);
+      if (d > maxD) maxD = d;
+      sumD += d;
+    }
+    const meanD = n > 1 ? sumD / n : 0;
+
+    // Dominant axis angle: snap cleanly to nearby major road bearing, else derive from crosswalk offset vectors
+    const rm = nearestRoad(cx, cz);
+    let ang = 0;
+    if (rm) {
+      ang = normPi(rm.ang);
+      roadMatched++;
+    } else if (n >= 2) {
+      // Principal orientation from doubled-angle vector sum (mod 90 deg -> 4x angle sum)
+      let c4 = 0, s4 = 0;
+      for (const p of g.pts) {
+        const dx = p[0] - cx, dz = p[1] - cz, d = Math.hypot(dx, dz);
+        if (d < 2) continue;
+        const a = Math.atan2(dx, dz);
+        c4 += Math.cos(4 * a) * d;
+        s4 += Math.sin(4 * a) * d;
+      }
+      ang = normPi(Math.atan2(s4, c4) * 0.25);
+    }
+
+    // Estimate realistic half-span (6m..36m) from crosswalk radial spread + matched road width
+    const estSpan = Math.max(8, Math.min(36, Math.max(meanD * 0.85, rm ? rm.w * 0.55 + 4 : 10)));
+    const spanCode = Math.max(0, Math.min(15, Math.round((estSpan - 6) / 2)));
+
+    const major4Way = n >= 3;
+    let flags = 8; // bit 3 = hasPedSignal
+    if (g.hasArrow) { flags |= 1; arrowCount++; }
+    if (g.isDiag) { flags |= 2; diagCount++; }
+    if (major4Way) { flags |= 4; majorCount++; }
+    flags |= (spanCode << 4);
+
+    const yawByte = Math.round((ang / Math.PI) * 256) & 255;
+    records.push({ cx, cz, flags, yawByte });
+  }
+
+  // Sort spatially by 500m grid cell for strong gzip locality
+  records.sort((a, b) => {
+    const ax = Math.floor(a.cx / 500), bx = Math.floor(b.cx / 500);
+    if (ax !== bx) return ax - bx;
+    const az = Math.floor(a.cz / 500), bz = Math.floor(b.cz / 500);
+    if (az !== bz) return az - bz;
+    return a.cx - b.cx || a.cz - b.cz;
+  });
+
+  // Pack SSIG v1 binary (struct-of-arrays for maximal gzip ratio):
+  // Header (16B): 'SSIG'(4), version=1(u16), stepMm=600(u16), count(u32), reserved=0(u32)
+  // Body: Int16LE xs[N], Int16LE zs[N], Uint8 flags[N], Uint8 yaws[N] (6 bytes/intersection, +-0.3m precision)
+  const STEP_MM = 600, STEP_M = STEP_MM / 1000;
+  const N = records.length;
+  const buf = Buffer.alloc(16 + N * 6);
+  buf.write('SSIG', 0, 'ascii');
+  buf.writeUInt16LE(1, 4);
+  buf.writeUInt16LE(STEP_MM, 6);
+  buf.writeUInt32LE(N, 8);
+  buf.writeUInt32LE(0, 12);
+  const offX = 16, offZ = offX + N * 2, offF = offZ + N * 2, offY = offF + N;
+  for (let i = 0; i < N; i++) {
+    const r = records[i];
+    const qx = Math.round(r.cx / STEP_M), qz = Math.round(r.cz / STEP_M);
+    if (qx < -32768 || qx > 32767 || qz < -32768 || qz > 32767) throw new Error(`Coord overflow: ${r.cx}, ${r.cz}`);
+    buf.writeInt16LE(qx, offX + i * 2);
+    buf.writeInt16LE(qz, offZ + i * 2);
+    buf.writeUInt8(r.flags, offF + i);
+    buf.writeUInt8(r.yawByte, offY + i);
+  }
+
+  fs.mkdirSync(path.dirname(OUT_BIN), { recursive: true });
+  fs.writeFileSync(OUT_BIN, buf);
+  const gz = zlib.gzipSync(buf, { level: 9 });
+  console.log(
+    `[build-seoul-signals] Wrote ${OUT_BIN}: ${N} signalized intersections ` +
+    `(from ${groups.size} unique, skippedXY=${skippedXY}, roadMatched=${roadMatched}, ` +
+    `hasArrow=${arrowCount}, isDiag=${diagCount}, major4Way=${majorCount}) | ` +
+    `raw=${(buf.length / 1024).toFixed(1)} KB, gzip=${(gz.length / 1024).toFixed(1)} KB`
+  );
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) build();
