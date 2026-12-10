@@ -146,7 +146,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     LEl.classList.add('mb-float'); L.id = e.pointerId; cap(LEl, e.pointerId); updL(e);
   };
 
-  const applyLookDelta = (dx, dy) => { if (!st) return; st.camYaw -= dx * .0046; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * .0038)); st.lastMouse = performance.now(); };
+  const applyLookDelta = (dx, dy) => { if (!st) return; const k = st.sens || 1; st.camYaw -= dx * .0046 * k; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * .0038 * k * (st.invY ? -1 : 1))); st.lastMouse = performance.now(); };
   lookZone.onpointerdown = e => {
     if (!enabled) return;
     pinch.set(e.pointerId, [e.clientX, e.clientY]);
