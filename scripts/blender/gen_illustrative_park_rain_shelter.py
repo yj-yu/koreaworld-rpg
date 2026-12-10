@@ -8,12 +8,14 @@ Pass -- --slim-beams to export the gutter-bead variant with shallower crossbeams
 Pass -- --chamfered-plinths to export the slim-beam variant with eased footing tops.
 Pass -- --pipe-collars to export the chamfered-plinth variant with downpipe collars.
 Pass -- --matte-roof to export the pipe-collar variant with matte painted roofing.
+Pass -- --split-clamps to export the matte-roof variant with bolted collar closures.
 """
 import math
 import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,6 +33,7 @@ SLIM_BEAMS_FILENAME = "park-rain-shelter-illustrative-slim-beams.glb"
 CHAMFERED_PLINTHS_FILENAME = "park-rain-shelter-illustrative-chamfered-plinths.glb"
 PIPE_COLLARS_FILENAME = "park-rain-shelter-illustrative-pipe-collars.glb"
 MATTE_ROOF_FILENAME = "park-rain-shelter-illustrative-matte-roof.glb"
+SPLIT_CLAMPS_FILENAME = "park-rain-shelter-illustrative-split-clamps.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -172,12 +175,16 @@ def make_downspout():
     return part
 
 
-def make_pipe_collar(height):
+def make_pipe_collar(height, split=False):
     part = bmesh.new()
     # The inner edge seats just inside the pipe surface and clears its bore.
     profile = ((0.033, -0.012), (0.041, -0.012),
                (0.041, 0.012), (0.033, 0.012))
     angles = [math.tau * side / PIPE_SIDES for side in range(PIPE_SIDES)]
+    if split:
+        # Leave a narrow opening on the accessible side of the pipe.
+        gap_angle = 0.05
+        angles = [gap_angle, *angles[1:], math.tau - gap_angle]
     rings = [
         [part.verts.new((PIPE_X + radius * math.cos(angle),
                          PIPE_Y + radius * math.sin(angle),
@@ -185,7 +192,15 @@ def make_pipe_collar(height):
         for radius, offset in profile
     ]
     for first, second in zip(rings, rings[1:] + rings[:1]):
-        bridge_rings(part, first, second)
+        if split:
+            for index in range(len(angles) - 1):
+                part.faces.new((first[index], first[index + 1],
+                                second[index + 1], second[index]))
+        else:
+            bridge_rings(part, first, second)
+    if split:
+        part.faces.new([ring[0] for ring in rings])
+        part.faces.new([ring[-1] for ring in reversed(rings)])
     bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
     return part
 
@@ -206,7 +221,8 @@ def make_knee_brace(x, side):
 
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
-         pipe_collars=False, matte_roof=False):
+         pipe_collars=False, matte_roof=False, split_clamps=False):
+    matte_roof = matte_roof or split_clamps
     pipe_collars = pipe_collars or matte_roof
     chamfered_plinths = chamfered_plinths or pipe_collars
     slim_beams = slim_beams or chamfered_plinths
@@ -308,7 +324,23 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         if pipe_collars:
             # Bury each end of the standoff in its mating surface.
             box((0.025, 0.194, 0.018), (PIPE_X, 0.900, z), FRAME)
-            add_part(mesh, colors, make_pipe_collar(z), BASE_PLATE)
+            add_part(mesh, colors, make_pipe_collar(z, split=split_clamps), BASE_PLATE)
+            if split_clamps:
+                # Seat the lugs in the collar ends. The through-bolt crosses
+                # the visible gap and extends to a hex nut on the other side.
+                for side in (-1, 1):
+                    box((0.023, 0.006, 0.022),
+                        (PIPE_X + 0.0475, PIPE_Y + side * 0.0045, z), BASE_PLATE)
+                bolt_x = PIPE_X + 0.051
+                along_y = Matrix.Rotation(math.pi / 2, 3, 'X')
+                for radius, depth, offset, sides in (
+                    (0.003, 0.018, 0, 8),
+                    (0.006, 0.005, 0.0095, 6),
+                    (0.006, 0.006, -0.010, 6),
+                ):
+                    fastener = make_cyl(radius, radius, depth, sides,
+                                        (bolt_x, PIPE_Y + offset, z), rot=along_y)
+                    add_part(mesh, colors, fastener, ANCHOR_HEAD)
         else:
             box((0.046, 0.204, 0.035), (PIPE_X, 0.905, z), FRAME)
 
@@ -333,6 +365,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         # The visible surface is paint over steel. Keep the coated panels,
         # seams and folded flashing on the same low-gloss finish.
         finishes = (("Matte roof paint", (PANEL, SEAM), 0.94, 0.0),)
+    if split_clamps:
+        filename = SPLIT_CLAMPS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True, finishes=finishes)
 
@@ -343,4 +377,5 @@ if __name__ == "__main__":
          knee_braces="--knee-braces" in args, purlins="--purlins" in args,
          gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args,
          chamfered_plinths="--chamfered-plinths" in args,
-         pipe_collars="--pipe-collars" in args, matte_roof="--matte-roof" in args)
+         pipe_collars="--pipe-collars" in args, matte_roof="--matte-roof" in args,
+         split_clamps="--split-clamps" in args)
