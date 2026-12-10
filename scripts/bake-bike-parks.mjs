@@ -96,7 +96,15 @@ const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [[cx + tx * u + nx * v, cz + tz *
 
 const rows = {}, row = (slot, x, y, z, yaw) => (rows[slot] ||= []).push([x, y, z, yaw]);
 const st = J('subway-stations.json'), stations = Array.isArray(st) ? st : st.stations;
-const bAnc = [...stations.map(s => [toX(s.lon), toZ(s.lat), 0]), ...J('ddareungi-parks.json').map(([la, lo]) => [toX(lo), toZ(la), 1])];
+// 실제 따릉이 대여소(Overture ODbL, public/data/seoul-transit-points.bin kind 1)가 있으면 그 자리만 쓴다(근사 앵커 대체, 세 번째 값 2 = 실측).
+// 없으면 옛 근사 앵커(지하철역 + 한강공원 진입로).
+const { parseTransitPoints, TRANSIT_KIND } = await import(P('src/transit-points.js'));
+const TP_FILE = path.join(ROOT, 'public/data/seoul-transit-points.bin');
+const tp = fs.existsSync(TP_FILE) ? parseTransitPoints(fs.readFileSync(TP_FILE)) : null;
+const realB = [];
+for (let i = 0; i < (tp?.count || 0); i++) if (tp.kinds[i] === TRANSIT_KIND.BIKE) realB.push([tp.xs[i], tp.zs[i], 2]);
+const bAnc = realB.length ? realB : [...stations.map(s => [toX(s.lon), toZ(s.lat), 0]), ...J('ddareungi-parks.json').map(([la, lo]) => [toX(lo), toZ(la), 1])];
+const SNAP_REAL = 30; // 실측 대여소는 점에서 30 m 안 보도에만 둔다
 
 // 옛 런타임 avoid(9.5m): 버스 정류장(bus-stops) + 지하철 지상 출구(seoul-metro-network InstancedMesh들) 중 플레이어 400m 안
 const AVOID = !process.argv.includes('--no-avoid');
@@ -106,7 +114,7 @@ const { createSubwaySystem } = await import(P('src/subway.js'));
 const { stopAnchors, placeBusStops } = await import(P('src/props/bus-stop-placement.js'));
 const { placeStreetlights, createStreetlightPlacementScratch } = await import(P('src/props/streetlight-placement.js'));
 const { createPropBlocker } = await import(P('src/props/streetlights.js'));
-const { buildRoadGraph } = await import(P('src/traffic/index.js'));
+const { buildRoadGraph, fuseRealBusStops } = await import(P('src/traffic/index.js'));
 const hasT = (x, z) => !!demF(Math.floor(x / TERRAIN_TILE_SIZE), Math.floor(z / TERRAIN_TILE_SIZE)) || (x >= OV.x0 && z >= OV.z0 && x <= OV.x0 + (OV.nx - 1) * OV.cell && z <= OV.z0 + (OV.nz - 1) * OV.cell);
 const waysAround = (x, z, r) => { const out = []; for (let tx = Math.floor((x - r) / 500); tx <= Math.floor((x + r) / 500); tx++) for (let tz = Math.floor((z - r) / 500); tz <= Math.floor((z + r) / 500); tz++) out.push(...(ways.get(tx + ',' + tz) || [])); return out; };
 const stub = { roadSegsAround: (x, z, r, mc = 9) => segs.filter(s => s.c <= mc && Math.min(Math.hypot(s.ax - x, s.az - z), Math.hypot(s.bx - x, s.bz - z)) < r + 60), collider: coll, isChunkLoaded: () => true, hasTerrainAt: hasT, roadWaysAround: waysAround };
@@ -120,7 +128,9 @@ if (AVOID) {
   sub.refreshHeights();
   const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
   (sub.root || sub.group)?.children?.forEach(im => { if (!im.isInstancedMesh) return; for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, M4); V3.setFromMatrixPosition(M4); metro.push([V3.x, V3.z]); } });
-  busAnch = stopAnchors(buildRoadGraph(man.mapRoads, man.places, man.zones));
+  const g = buildRoadGraph(man.mapRoads, man.places, man.zones);
+  fuseRealBusStops(g, tp); // 런타임과 같은 실제 정류장 앵커
+  busAnch = stopAnchors(g);
   isBlocked = createPropBlocker({ manifest: man, streamer: stub, coll });
   lampScratch = createStreetlightPlacementScratch();
 }
@@ -136,10 +146,11 @@ const avoidAt = (px, pz) => {
 // R06: 따릉이 대여소 (지하철역 출구 + 공원 진입로 보도 스냅)
 const bikes = [];
 for (const [ax, az, isPark] of bAnc) {
-  if (!far(bikes, ax, az, 36)) continue;
+  const real = isPark === 2;
+  if (!far(bikes, ax, az, real ? 24 : 36)) continue;
   need(ax, az, 200);
   const avoid = avoidAt(ax, az);
-  const near = segs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < 95).sort((a, b) => a[0] - b[0]);
+  const near = segs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < (real ? SNAP_REAL : 95)).sort((a, b) => a[0] - b[0]);
   let ok = 0;
   for (let ni = 0; ni < Math.min(14, near.length) && !ok; ni++) {
     const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
@@ -150,7 +161,7 @@ for (const [ax, az, isPark] of bAnc) {
       for (const ex of [1.85, 2.35, 1.45, 2.95]) {
         for (const al of SLIDE) {
           const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-          if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, 36)) continue;
+          if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, real ? 24 : 36) || (real && d2(cx, cz, ax, az) > SNAP_REAL * SNAP_REAL)) continue;
           const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
           if (y0 != null) { row(13, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
         }
@@ -159,7 +170,7 @@ for (const [ax, az, isPark] of bAnc) {
       if (ok) break;
     }
   }
-  if (!ok && isPark) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
+  if (!ok && isPark === 1) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
     const a = k * .7854, cx = ax + Math.cos(a) * r, cz = az + Math.sin(a) * r, y0 = spanH(bikePts(cx, cz, 1, 0, 0, -1), .32, .45);
     if (y0 != null && far(avoid, cx, cz, 9.5)) { row(13, cx, y0, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
   }

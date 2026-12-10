@@ -1,4 +1,4 @@
-// R03 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(53) 연동 보도 정렬, 추가 Draw Call ≤ 2
+// R03 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
@@ -7,6 +7,7 @@ import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolM
 
 export { stopAnchors, placeBusStops };
 
+const MAX_SHELTERS = 160; // 반경 420 m 안 간선 정류장 상한 (도심 최대 약 60곳)
 const POOL_SCALE = [SHELTER_LEN * 0.45, SHELTER_DEPTH * 0.4];
 const POOL_PTS = [-1, 0, 1].flatMap(u => [-1, 0, 1].map(v => [u, v]));
 
@@ -38,7 +39,8 @@ function buildShelterMaterial(uGlow, uTime) {
 
 export function createBusStops({ scene, manifest, graph, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null }) {
   streamer.setTreePlacer?.(placeBoulevardTrees);
-  const anchors = stopAnchors(graph), maxCount = Math.max(1, anchors.length);
+  let anchors = stopAnchors(graph), anchorVersion = graph?.busStopsVersion || 0;
+  const maxCount = MAX_SHELTERS;
   const uGlow = { value: 0 }, uTime = { value: 0 };
   const geo = buildShelterGeometry(), mat = buildShelterMaterial(uGlow, uTime);
   const shelters = new THREE.InstancedMesh(geo, mat, maxCount);
@@ -55,6 +57,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
 
   function rebuild(x, z, lowSpec) {
     placed = placeBusStops({ anchors, roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    if (placed.length > maxCount) placed.length = maxCount;
     let poolCount = 0;
     placed.forEach((p, i) => {
       shelters.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
@@ -73,6 +76,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     const lowSpec = isLowSpec(), nextRadius = lowSpec ? 280 : 420;
     const commit = streamer.committedCount, lampVersion = streetlights?.version;
     sinceRebuild += dt;
+    if ((graph?.busStopsVersion || 0) !== anchorVersion) { anchorVersion = graph.busStopsVersion; anchors = stopAnchors(graph); bx = Infinity; }
     if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
       lastCommit = commit; lastLampVersion = lampVersion; sinceRebuild = 0; radius = nextRadius;
       rebuild(p.x, p.z, lowSpec);

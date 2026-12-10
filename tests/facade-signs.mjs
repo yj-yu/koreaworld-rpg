@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { planChunkSigns, buildSignChunkMesh, createSignChunkTask } from '../src/signs.js';
+import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts } from '../src/signs.js';
 
 function pip(x, z, P) {
   let ins = false;
@@ -83,13 +83,14 @@ for (const c of builtChunks) {
   const { built, shops } = c;
   const gBlds = (built.coll || []).filter(b => b && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && b.k !== undefined);
   const bldSet = new Set(gBlds);
-  const ctx = { shop: built.shop, blds: built.coll, heightAt: () => 0, pip };
+  const ctx = { shop: built.shop, blds: built.coll, heightAt: () => 0, pip, fallback: c.expectFallbackOnly };
+  if (c.expectFallbackOnly) assert.equal(planChunkSigns(shops, { ...ctx, fallback: false }).length, 0, `${c.label}: no fake shop names without real data`);
 
   const t0 = performance.now();
   const placed = planChunkSigns(shops, ctx);
   const planMs = performance.now() - t0;
 
-  assert.ok(placed.length > 0 && placed.length <= 96, `${c.label}: expected 1..96 signs, got ${placed.length}`);
+  assert.ok(placed.length > 0 && placed.length <= 320, `${c.label}: expected 1..320 signs, got ${placed.length}`);
   assert.ok(planMs < 25, `${c.label}: planChunkSigns too slow (${planMs.toFixed(2)}ms)`);
 
   // 결정론성 검증
@@ -168,44 +169,37 @@ for (const c of builtChunks) {
     assert.ok(realCount >= c.minReal, `${c.label}: expected >=${c.minReal} real shops preserved, got ${realCount}`);
   }
 
-  // 6) 실제 3D 메시 정점 검증: 20정점/30인덱스 + back=-0.02m, front=+0.16m + 법선/와인딩 정방향
+  // 6) 공용 글리프 아틀라스 메시 검증: 정점 수 일치 + 모든 정점이 외벽 -0.02m..+0.21m 안 + 정면 쿼드 와인딩/법선 정방향
   const mesh = buildSignChunkMesh(shops, () => 0, 0.08, ctx);
-  assert.ok(mesh && mesh.userData.isSign && mesh.userData.ownMat, `${c.label}: invalid sign mesh metadata`);
+  assert.ok(mesh && mesh.userData.isSign && !mesh.userData.ownMat && mesh.material.userData.shared, `${c.label}: invalid sign mesh metadata`);
   const pos = mesh.geometry.attributes.position.array;
   const norm = mesh.geometry.attributes.normal.array;
-  const idx = mesh.geometry.index.array;
-  assert.equal(pos.length, placed.length * 20 * 3, `${c.label}: unexpected vertex count`);
-  assert.equal(idx.length, placed.length * 30, `${c.label}: unexpected index count`);
-
+  const [nvAll, niAll] = countSignVerts(placed);
+  assert.equal(pos.length, nvAll * 3, `${c.label}: unexpected vertex count`);
+  assert.equal(mesh.geometry.index.count, niAll, `${c.label}: unexpected index count`);
+  for (const k of ['color', 'uv', 'aSgEm']) assert.equal(mesh.geometry.attributes[k].count, nvAll, `${c.label}: ${k} count`);
+  let v0 = 0;
   for (let i = 0; i < placed.length; i++) {
-    const f = placed[i][0];
+    const f = placed[i][0], [nv] = countSignVerts([placed[i]]);
     const ax = f[0], az = f[1], nx = f[6], nz = f[7];
-    const baseV = i * 20;
-    // 정면 4정점(0..3) → 벽 법선 방향 거리 +0.16m 검증
-    for (let k = 0; k < 4; k++) {
-      const p = (baseV + k) * 3;
-      const sd = (pos[p] - ax) * nx + (pos[p + 2] - az) * nz;
-      const err = Math.abs(sd - 0.16);
-      if (err > maxWallGap) maxWallGap = err;
-      assert.ok(err <= 0.001, `${c.label}: front face distance err=${err} (expected +0.16m)`);
-      const ndot = norm[p] * nx + norm[p + 2] * nz;
-      assert.ok(ndot > 0.999, `${c.label}: front normal misaligned (dot=${ndot})`);
+    let fronts = 0;
+    for (let v = v0; v < v0 + nv; v++) {
+      const p = v * 3, sd = (pos[p] - ax) * nx + (pos[p + 2] - az) * nz;
+      assert.ok(sd >= -0.0211 && sd <= 0.211, `${c.label}: sign vertex off wall (sd=${sd})`);
+      if (sd < -0.019) maxWallGap = Math.max(maxWallGap, Math.abs(sd + 0.02));
     }
-    // 상단 케이싱 뒤쪽 2정점(6,7) → 벽 안쪽 매립 -0.02m 검증 (틈 0)
-    for (const k of [6, 7]) {
-      const p = (baseV + k) * 3;
-      const sd = (pos[p] - ax) * nx + (pos[p + 2] - az) * nz;
-      const err = Math.abs(sd - (-0.02));
-      if (err > maxWallGap) maxWallGap = err;
-      assert.ok(err <= 0.001, `${c.label}: back rim embed err=${err} (expected -0.02m)`);
+    for (let q = v0; q < v0 + nv; q += 4) {
+      const p0 = q * 3;
+      if (norm[p0] * nx + norm[p0 + 2] * nz < 0.999) continue;
+      fronts++;
+      const p1 = (q + 1) * 3, p3 = (q + 3) * 3;
+      const e1x = pos[p1] - pos[p0], e1y = pos[p1 + 1] - pos[p0 + 1], e1z = pos[p1 + 2] - pos[p0 + 2];
+      const e2x = pos[p3] - pos[p0], e2y = pos[p3 + 1] - pos[p0 + 1], e2z = pos[p3 + 2] - pos[p0 + 2];
+      const cx = e1y * e2z - e1z * e2y, cz = e1x * e2y - e1y * e2x;
+      if (Math.abs(e1x) + Math.abs(e1z) > 1e-6) assert.ok(cx * nx + cz * nz > 0, `${c.label}: front quad winding inverted (mirrored text!)`);
     }
-    // 정면 쿼드 와인딩 외적 → 외벽 법선 방향 확인 (글자 좌우 반전 방지)
-    const p0 = baseV * 3, p1 = (baseV + 1) * 3, p3 = (baseV + 3) * 3;
-    const e1x = pos[p1] - pos[p0], e1y = pos[p1 + 1] - pos[p0 + 1], e1z = pos[p1 + 2] - pos[p0 + 2];
-    const e2x = pos[p3] - pos[p0], e2y = pos[p3 + 1] - pos[p0 + 1], e2z = pos[p3 + 2] - pos[p0 + 2];
-    const cx = e1y * e2z - e1z * e2y;
-    const cz = e1x * e2y - e1y * e2x;
-    assert.ok(cx * nx + cz * nz > 0, `${c.label}: front quad winding inverted (mirrored text!)`);
+    assert.ok(fronts >= 2, `${c.label}: sign without front faces`);
+    v0 += nv;
   }
 
   // 7) createSignChunkTask 분할 빌드 동등성 + dispose 무누수 검증 (지연 step-0 계획 포함)
@@ -215,15 +209,15 @@ for (const c of builtChunks) {
   assert.equal(task.total, placed.length);
   let tMesh = null;
   let steps = 0;
-  while (!task.done && steps < 100) {
+  while (!task.done && steps < 1000) {
     tMesh = task.step(Infinity, 4, () => 0.5);
     steps++;
   }
-  assert.ok(tMesh && tMesh.geometry.attributes.position.count === placed.length * 20);
-  assert.equal(tMesh.material.emissiveIntensity, 0.5);
+  assert.ok(tMesh && tMesh.geometry.attributes.position.count === nvAll);
+  assert.equal(tMesh.material, mesh.material, 'all chunks share one sign material');
   task.dispose();
-  mesh.geometry.dispose(); mesh.material.map.dispose(); mesh.material.dispose();
-  tMesh.geometry.dispose(); tMesh.material.map.dispose(); tMesh.material.dispose();
+  mesh.geometry.dispose();
+  tMesh.geometry.dispose();
 
   summary.push({
     chunk: `(${c.tx},${c.tz}) ${c.label}`,
