@@ -17,7 +17,7 @@ FILENAME = "seoul-floor-door-stop-illustrative.glb"
 
 
 def build(blockout):
-    # Radius and floor-relative height in meters. The buffer spans rings 2–7.
+    # Radius and floor-relative height in meters. The buffer spans rings 2~7.
     profile = (
         (0.018, 0.000), (0.019, 0.001), (0.019, 0.024),
         (0.021, 0.024), (0.023, 0.026), (0.023, 0.032),
