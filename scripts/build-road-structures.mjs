@@ -5,7 +5,7 @@
 // 출력: public/data/road-structures.bin (RSTR)
 //   헤더: u32 magic 'RSTR', u32 개수
 //   항목: u8 type (0 육교 상판, 1 계단, 2 터널), u8 폭*10, u16 점 수, 점마다 i32 x*10, i32 z*10, i16 y*10
-//   type 2 산악 터널, 4 지하차도 덮인 구간: 전체 경로 (y = 노면), 3 지하차도 진입로, 5 지형 구멍 자리(천장보다 땅이 낮은 구간)
+//   type 2 산악 터널, 4 지하차도 덮인 구간: 전체 경로 (y = 노면), 3 지하차도 진입로, 5 지형 구멍 자리(천장보다 땅이 낮은 구간), 6 방음벽(폭 칸 = 높이)
 // 높이: 육교 순수 높이 4.8 m + 상판 0.9 m (도로교 설계기준의 보도육교 최소 4.5 m 위, 추정치). 터널 노면은 양 끝 지면 선형 보간.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +55,7 @@ const mkGrid = () => {
     at: (x, z) => m.get(gk(Math.floor(x / G), Math.floor(z / G))) || [],
   };
 };
-const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid();
+const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid(), hwG = mkGrid(); // hwG: 고속도로,도시고속도로 차도(c 0, 교량 포함)
 for (const f of fs.readdirSync(CH)) {
   if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
   const c = decodeChunk(ab(fs.readFileSync(path.join(CH, f))));
@@ -66,6 +66,7 @@ for (const f of fs.readdirSync(CH)) {
     for (let i = 2; i < r.pts.length; i += 2) {
       const s = [r.pts[i - 2], r.pts[i - 1], r.pts[i], r.pts[i + 1], r.w * .5];
       (br ? brG : roadG).add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], s);
+      if (r.c == 0) hwG.add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], [...s, br]);
     }
   }
   for (const b of c.buildings) {
@@ -347,6 +348,34 @@ for (const ch of chains(tun)) {
   console.log(`[underpass] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m, ramps ${Math.round(len(ra.P))}/${Math.round(len(rb.P))} m, w ${w.toFixed(1)}`);
 }
 
+// 4) 방음벽 (OSM wall=noise_barrier, type 6): 폭 칸 = 높이*10 (OSM height, 없으면 4 m 추정, 8 m에서 자름)
+//    y = 땅 높이, 고가 상판 옆(교량 차도 반폭 + 3 m 안)이면 -999 (워커가 상판 높이에 얹는다)
+let nNb = 0;
+for (const b of raw.nb || []) {
+  const P = resample(b.c.map(toXZ), 6);
+  if (len(P) < 10) continue;
+  const h = Math.min(8, b.h > 1.5 ? b.h : 4);
+  const onDeck = p => brG.at(...p).some(s => segD(p[0], p[1], s[0], s[1], s[2], s[3]) < s[4] + 3);
+  const Y = P.map(p => onDeck(p) ? -999 : ht(...p));
+  const [Q, Z] = simp(P, Y.map(y => y < -900 ? -999 : y), .5);
+  items.push({ type: 6, w: h, P: Q, Y: Z }); nNb++;
+}
+// 5) 나들목,분기점 표지 문형 (OSM highway=motorway_junction, Overture): 실제 이름이 있는 점마다 가장 가까운 고속도로 차도(25 m 안)를 가로질러
+//    public/data/junction-gantries.json: [이름, x, z, ux, uz(차도 방향), 차도 폭, y(땅, 고가 상판 위면 null)]
+//    같은 이름 60 m 안 중복은 하나로. 표지 글자는 이름만 (출구 번호, 행선지는 확인한 자료가 없어 넣지 않음)
+const GJ = [];
+for (const j of raw.mj || []) {
+  const [x, z] = toXZ(j.c);
+  if (GJ.some(g => g[0] == j.nm && Math.hypot(g[1] - x, g[2] - z) < 60)) continue;
+  let best = null, bd = 25;
+  for (const s of hwG.at(x, z)) { const d = segD(x, z, s[0], s[1], s[2], s[3]); if (d < bd) { bd = d; best = s; } }
+  if (!best) continue;
+  const dx = best[2] - best[0], dz = best[3] - best[1], L = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((x - best[0]) * dx + (z - best[1]) * dz) / (L * L)));
+  const px = best[0] + dx * t, pz = best[1] + dz * t, r1 = v => Math.round(v * 10) / 10;
+  GJ.push([j.nm, r1(px), r1(pz), Math.round(dx / L * 1000) / 1000, Math.round(dz / L * 1000) / 1000, r1(Math.min(28, best[4] * 2)), best[5] ? null : r1(ht(px, pz))]);
+}
+fs.writeFileSync(path.join(ROOT, 'public/data/junction-gantries.json'), JSON.stringify(GJ));
+console.log(`[gantries] ${GJ.length} of ${(raw.mj || []).length} junction points on expressway lanes`);
 const named = items.map((it, i) => [i, Buffer.from(it.nm || '')]).filter(([, b]) => b.length && b.length < 256);
 let bytes = 8;
 for (const it of items) bytes += 4 + it.P.length * 10;
@@ -362,4 +391,4 @@ for (const it of items) {
 o = buf.writeUInt16LE(named.length, o);
 for (const [i, b] of named) { o = buf.writeUInt16LE(i, o); o = buf.writeUInt8(b.length, o); o += b.copy(buf, o); }
 fs.writeFileSync(OUT, buf);
-console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);

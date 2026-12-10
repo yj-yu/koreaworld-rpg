@@ -16,7 +16,7 @@ const onPart = (x, z, P) => {
 };
 const polyD = (x, z, P) => { let d = 1e9; for (let i = 1; i < P.length; i++) d = min(d, segD(x, z, P[i - 1], P[i])); return d; };
 
-let box, ht, TB;
+let box, ht, TB, curW = [], curIn = () => 0;
 // I: 워커 init 자료(structs, tables), box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
 export function mk(I, b, h) {
   box = b; ht = h; TB = I.tables;
@@ -74,6 +74,7 @@ function build(items, ch, [B, ways]) {
   const cx0 = ch.tx * 500, cz0 = ch.tz * 500, inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= cz0 && p[1] < cz0 + 500;
   const mine = items.filter(it => polyD(cx0 + 250, cz0 + 250, it.P) < 360); // 긴 터널은 점이 멀어도 경로가 지나가면 포함
   const out = [];
+  curW = near ? mine.filter(it => it.t == 6) : []; curIn = inCh;
   if (!mine.length || !near && mine.every(it => it.t != 2)) return;
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
   if (near) ways.filter = f => [...ways, ...out].filter(f);
@@ -133,6 +134,7 @@ function build(items, ch, [B, ways]) {
     const { t, w, P, Y } = it, hw = w * .5;
     if (t > 2) {
       if (!near || t == 5) continue;
+      if (t == 6) { for (const [Q, H] of wallRuns(P, Y, y => y > -900, inCh)) noiseWall(B, Q, H, w); continue; }
       if (t == 3) {
         // 지하차도 진입로: 판 노면(아스팔트, 차선), 양쪽 옹벽과 땅 위 1 m 방호벽
         if (!inCh(P[0])) continue;
@@ -225,6 +227,7 @@ function prism(B, x, z, ux, uz, y, Q, L, c) {
   }
 }
 function piers(B, P, ys, w, openFn, onGround) {
+  if (curW.length) deckWalls(B, P, ys, w);
   const conc = TB[8], cap = TB[8].map(v => min(1, v * 1.08)), brg = [.16, .16, .17];
   for (let i = 1, acc = 0, nextP = 18; i + 1 < P.length; i++) {
     acc += dir(P[i - 1], P[i])[2];
@@ -243,5 +246,46 @@ function piers(B, P, ys, w, openFn, onGround) {
       if (op(cx, cz)) continue;
       column(B, cx, cz, two ? .85 : 1.05, ht(cx, cz) - 2.5, capY - .3, conc);
     }
+  }
+}
+
+// 방음벽: 3 m 간격 H형강 기둥, 아래 1.4 m 금속 흡음판(회녹색), 위는 투명판 느낌의 옅은 청회색, 맨 위 마감대
+// Q, H: 벽 선과 바닥 높이, h: 높이
+const NW_LOW = [.4, .47, .45], NW_UP = [.6, .7, .76], NW_POST = [.22, .23, .25];
+function noiseWall(B, Q, H, h) {
+  if (Q.length < 2) return;
+  const [D, Hd] = dense(Q, H, 3);
+  extrude(B, D, Hd, [[-.09, 0], [-.09, 1.4], [.09, 1.4], [.09, 0]], NW_LOW);
+  extrude(B, D, Hd, [[-.05, 1.4], [-.05, h], [.05, h], [.05, 1.4]], NW_UP);
+  extrude(B, D, Hd, [[-.1, h], [-.1, h + .15], [.1, h + .15], [.1, h]], NW_POST);
+  for (let i = 0; i < D.length; i++) { const [ux, uz] = dir(D[max(0, i - 1)], D[min(D.length - 1, i + 1)]); box(B, D[i][0], Hd[i] - .3, D[i][1], .22, h + .4, .3, NW_POST, ux, uz, -1); }
+}
+// 조건 ok인 점이 이어지는 구간 중 이 청크에 드는 선분들만 (선분 중점 기준)
+function wallRuns(P, Y, ok, inCh) {
+  const runs = []; let q = [], y = [];
+  const flush = () => { if (q.length > 1) runs.push([q, y]); q = []; y = []; };
+  for (let i = 1; i < P.length; i++) {
+    const good = ok(Y[i - 1]) && ok(Y[i]) && inCh([(P[i][0] + P[i - 1][0]) / 2, (P[i][1] + P[i - 1][1]) / 2]);
+    if (!good) { flush(); continue; }
+    if (!q.length) { q.push(P[i - 1]); y.push(Y[i - 1]); }
+    q.push(P[i]); y.push(Y[i]);
+  }
+  flush();
+  return runs;
+}
+// 고가 상판 위 방음벽: 교각 고리에서 상판(P, ys)마다, 그 상판 반폭 + 3.5 m 안의 상판 표시 점을 상판 높이에 얹는다
+function deckWalls(B, P, ys, w) {
+  for (const it of curW) {
+    if (!it.Y.some(y => y < -900)) continue;
+    const Y = it.P.map((p, i) => {
+      if (it.Y[i] > -900) return -1e9;
+      let bd = w / 2 + 3.5, by = -1e9;
+      for (let k = 1; k < P.length; k++) {
+        const a = P[k - 1], b = P[k], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = l2 ? max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0, d = hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t);
+        if (d < bd) { bd = d; by = ys[k - 1] + (ys[k] - ys[k - 1]) * t; }
+      }
+      return by;
+    });
+    for (const [Q, H] of wallRuns(it.P, Y, y => y > -1e8, curIn)) noiseWall(B, Q, H, it.w);
   }
 }

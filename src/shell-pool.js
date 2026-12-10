@@ -76,7 +76,7 @@ export function createShellPool(root, scene) {
     g.setIndex(mk(Uint32Array, 1, icap, 1));
     const m = new THREE.Mesh(g, pool.mat), page = { m, buf, n: pool.attrs.length + 1, q: [], vf: [[0, vcap]], xf: [[0, icap]], ranges: new Set() };
     Object.assign(m, {
-      isBatchedMesh: true, frustumCulled: false, castShadow: true, receiveShadow: pool.recv, boundingSphere: new THREE.Sphere(new THREE.Vector3(), 1e6),
+      isBatchedMesh: true, frustumCulled: false, castShadow: true, receiveShadow: pool.recv, renderOrder: pool.mat.userData.ro | 0, boundingSphere: new THREE.Sphere(new THREE.Vector3(), 1e6),
       _matricesTexture: MT, _indirectTexture: IT, _colorsTexture: null, _multiDrawStarts: new Int32Array(MAXD), _multiDrawCounts: new Int32Array(MAXD), _multiDrawCount: 0,
       raycast() {}, onBeforeRender: (r, s, cam) => list(page, cam), onBeforeShadow: (r, o, cam, sc) => list(page, sc, 1),
     });
