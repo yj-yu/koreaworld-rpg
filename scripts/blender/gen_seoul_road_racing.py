@@ -148,6 +148,189 @@ def make_tri_xz(pts_xz, y, face_s):
     return bm
 
 
+def make_seg_xz(x0, z0, x1, z1, thick, y, face_s):
+    """Single-sided outward quad stroke from (x0,z0) to (x1,z1) on constant-Y plane."""
+    dx, dz = x1 - x0, z1 - z0
+    L = math.hypot(dx, dz)
+    if L < 1e-6:
+        return bmesh.new()
+    nx, nz = (-dz / L) * (thick * 0.5), (dx / L) * (thick * 0.5)
+    bm = bmesh.new()
+    v0 = bm.verts.new((x0 + nx, y, z0 + nz))
+    v1 = bm.verts.new((x1 + nx, y, z1 + nz))
+    v2 = bm.verts.new((x1 - nx, y, z1 - nz))
+    v3 = bm.verts.new((x0 - nx, y, z0 - nz))
+    f = bm.faces.new((v0, v1, v2, v3))
+    f.normal_update()
+    if f.normal.y * face_s < 0:
+        f.normal_flip()
+    return bm
+
+
+def make_ring_xz(cx, cz, rx_out, rz_out, rx_in, rz_in, y, face_s, segs=8):
+    """Single-sided hollow 8-gon ring on constant-Y plane for circular Hangul/Latin glyphs."""
+    bm = bmesh.new()
+    vo, vi = [], []
+    for k in range(segs):
+        ang = (k + 0.5) * (2.0 * math.pi / segs)
+        ca, sa = math.cos(ang), math.sin(ang)
+        vo.append(bm.verts.new((cx + rx_out * ca, y, cz + rz_out * sa)))
+        vi.append(bm.verts.new((cx + rx_in * ca, y, cz + rz_in * sa)))
+    for k in range(segs):
+        kn = (k + 1) % segs
+        f = bm.faces.new((vo[k], vo[kn], vi[kn], vi[k]))
+        f.normal_update()
+        if f.normal.y * face_s < 0:
+            f.normal_flip()
+    return bm
+
+
+def add_panel_glyph(bm, cmap, ch, u0, v0, gw, gh, px, panel_zc, face_s, y, col):
+    """Draw a crisp vector-stroke Korean Hangul, digit, or Latin glyph in viewer-left-to-right (u, v)."""
+    def wx(a):
+        return px - face_s * (u0 + a * gw)
+
+    def wz(c):
+        return panel_zc + v0 + c * gh
+
+    def R(a0, a1, c0, c1, dy=0.0):
+        xa, xb = wx(a0), wx(a1)
+        za, zb = wz(c0), wz(c1)
+        add_part(bm, cmap, make_quad_xz(min(xa, xb), max(xa, xb), min(za, zb), max(za, zb), y + face_s * dy, face_s), col)
+
+    def S(a0, c0, a1, c1, t=0.13, dy=0.0):
+        add_part(bm, cmap, make_seg_xz(wx(a0), wz(c0), wx(a1), wz(c1), t * min(gw, gh), y + face_s * dy, face_s), col)
+
+    def O(cx, cy, rx, ry, t=0.105, dy=0.0, segs=8):
+        ro_x, ro_z = rx * gw, ry * gh
+        th = t * min(gw, gh)
+        add_part(bm, cmap, make_ring_xz(wx(cx), wz(cy), ro_x, ro_z, max(0.01, ro_x - th), max(0.01, ro_z - th), y + face_s * dy, face_s, segs=segs), col)
+
+    # Korean Hangul destination glyphs (clean Highway Gothic strokes)
+    if ch == '시':
+        S(0.35, 0.93, 0.08, 0.14, 0.145)
+        S(0.28, 0.62, 0.60, 0.16, 0.145, dy=0.002)
+        R(0.76, 0.90, 0.02, 0.98)
+    elif ch == '청':
+        R(0.22, 0.43, 0.88, 0.98)
+        R(0.04, 0.59, 0.72, 0.82)
+        S(0.31, 0.76, 0.08, 0.45, 0.125)
+        S(0.31, 0.76, 0.56, 0.45, 0.125, dy=0.002)
+        R(0.60, 0.78, 0.64, 0.75)
+        R(0.78, 0.92, 0.43, 0.98)
+        O(0.52, 0.19, 0.27, 0.18, t=0.11)
+    elif ch == '광':
+        R(0.06, 0.57, 0.85, 0.96)
+        R(0.44, 0.57, 0.60, 0.85)
+        R(0.26, 0.39, 0.55, 0.71)
+        R(0.02, 0.64, 0.44, 0.55)
+        R(0.72, 0.85, 0.42, 0.98)
+        R(0.85, 0.99, 0.65, 0.76)
+        O(0.52, 0.19, 0.27, 0.18, t=0.11)
+    elif ch == '화':
+        R(0.23, 0.43, 0.89, 0.99)
+        R(0.04, 0.62, 0.75, 0.84)
+        O(0.33, 0.56, 0.21, 0.15, t=0.095)
+        R(0.27, 0.39, 0.26, 0.39)
+        R(0.02, 0.64, 0.15, 0.26)
+        R(0.72, 0.85, 0.02, 0.98)
+        R(0.85, 0.99, 0.48, 0.60)
+    elif ch == '문':
+        R(0.18, 0.82, 0.87, 0.97)
+        R(0.18, 0.82, 0.61, 0.71)
+        R(0.18, 0.31, 0.71, 0.87)
+        R(0.69, 0.82, 0.71, 0.87)
+        R(0.04, 0.96, 0.43, 0.54)
+        R(0.44, 0.56, 0.30, 0.43)
+        R(0.18, 0.31, 0.13, 0.28)
+        R(0.18, 0.84, 0.02, 0.13)
+    elif ch == '강':
+        R(0.05, 0.59, 0.85, 0.97)
+        R(0.46, 0.59, 0.48, 0.85)
+        R(0.70, 0.83, 0.43, 0.98)
+        R(0.83, 0.98, 0.65, 0.77)
+        O(0.52, 0.19, 0.27, 0.18, t=0.11)
+    elif ch == '남':
+        R(0.07, 0.20, 0.60, 0.96)
+        R(0.07, 0.60, 0.48, 0.60)
+        R(0.70, 0.83, 0.43, 0.98)
+        R(0.83, 0.98, 0.65, 0.77)
+        R(0.18, 0.84, 0.27, 0.37)
+        R(0.18, 0.84, 0.02, 0.12)
+        R(0.18, 0.31, 0.12, 0.27)
+        R(0.71, 0.84, 0.12, 0.27)
+    elif ch == '잠':
+        R(0.05, 0.60, 0.85, 0.96)
+        S(0.32, 0.87, 0.07, 0.46, 0.13)
+        S(0.32, 0.87, 0.57, 0.46, 0.13, dy=0.002)
+        R(0.70, 0.83, 0.43, 0.98)
+        R(0.83, 0.98, 0.65, 0.77)
+        R(0.18, 0.84, 0.27, 0.37)
+        R(0.18, 0.84, 0.02, 0.12)
+        R(0.18, 0.31, 0.12, 0.27)
+        R(0.71, 0.84, 0.12, 0.27)
+    elif ch == '실':
+        S(0.35, 0.95, 0.07, 0.48, 0.135)
+        S(0.30, 0.74, 0.59, 0.48, 0.135, dy=0.002)
+        R(0.76, 0.89, 0.44, 0.98)
+        R(0.16, 0.86, 0.31, 0.39)
+        R(0.73, 0.86, 0.23, 0.31)
+        R(0.16, 0.86, 0.16, 0.23)
+        R(0.16, 0.29, 0.09, 0.16)
+        R(0.16, 0.86, 0.02, 0.09)
+    # Route shield numerals
+    elif ch == '4':
+        R(0.62, 0.82, 0.02, 0.98)
+        R(0.06, 0.94, 0.28, 0.45, dy=0.002)
+        S(0.68, 0.92, 0.13, 0.37, 0.20, dy=0.004)
+    elif ch == '6':
+        R(0.14, 0.86, 0.83, 0.98)
+        R(0.14, 0.34, 0.16, 0.83)
+        R(0.14, 0.86, 0.02, 0.16)
+        R(0.34, 0.86, 0.45, 0.59)
+        R(0.66, 0.86, 0.16, 0.45)
+    # English sub-line uppercase letters
+    elif ch == 'S':
+        R(0.10, 0.90, 0.82, 0.98)
+        R(0.10, 0.30, 0.50, 0.82)
+        R(0.10, 0.90, 0.42, 0.58)
+        R(0.70, 0.90, 0.18, 0.42)
+        R(0.10, 0.90, 0.02, 0.18)
+    elif ch == 'E':
+        R(0.12, 0.32, 0.02, 0.98)
+        R(0.32, 0.90, 0.82, 0.98)
+        R(0.32, 0.80, 0.43, 0.57)
+        R(0.32, 0.90, 0.02, 0.18)
+    elif ch == 'O':
+        O(0.50, 0.50, 0.44, 0.48, t=0.20)
+    elif ch == 'U':
+        R(0.12, 0.32, 0.18, 0.98)
+        R(0.68, 0.88, 0.18, 0.98)
+        R(0.12, 0.88, 0.02, 0.18)
+    elif ch == 'L':
+        R(0.14, 0.34, 0.18, 0.98)
+        R(0.14, 0.88, 0.02, 0.18)
+    elif ch == 'G':
+        R(0.10, 0.90, 0.82, 0.98)
+        R(0.10, 0.30, 0.18, 0.82)
+        R(0.10, 0.90, 0.02, 0.18)
+        R(0.70, 0.90, 0.18, 0.54)
+        R(0.48, 0.70, 0.40, 0.54)
+    elif ch == 'A':
+        S(0.50, 0.96, 0.14, 0.04, 0.21)
+        S(0.50, 0.96, 0.86, 0.04, 0.21, dy=0.002)
+        R(0.28, 0.72, 0.28, 0.43, dy=0.004)
+    elif ch == 'N':
+        R(0.10, 0.28, 0.02, 0.98)
+        R(0.72, 0.90, 0.02, 0.98)
+        S(0.22, 0.92, 0.78, 0.08, 0.19, dy=0.002)
+    elif ch == 'M':
+        R(0.06, 0.24, 0.02, 0.98)
+        R(0.76, 0.94, 0.02, 0.98)
+        S(0.20, 0.92, 0.50, 0.34, 0.18, dy=0.002)
+        S(0.80, 0.92, 0.50, 0.34, 0.18, dy=0.004)
+
+
 def finalize_and_export(filename, bm, cmap, roughness=0.46, metallic=0.36):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
@@ -210,7 +393,7 @@ def build_highway_gantry():
     TOP_Z = 7.62
     TRUSS_HY = 0.32
 
-    # Twin portal support legs at x = ±10.5m (buried -0.50m into shoulder/sidewalk)
+    # Twin portal support legs at x = +/-10.5m (buried -0.50m into shoulder/sidewalk)
     for sx in (-1.0, 1.0):
         lx = sx * SPAN_HALF
         # Concrete footing plinth (-0.50m .. +0.62m) + steel base flange
@@ -251,31 +434,56 @@ def build_highway_gantry():
     for pi, px in enumerate(panel_xs):
         # Aluminum sign cabinet mounted cleanly onto truss
         add_part(bm, cmap, make_box(panel_w, 0.88, panel_h, (px, 0.0, panel_zc)), SIGN_BACK)
-        # Double-sided Korean highway sign graphics (single-sided layered quads: zero z-fight, ultra-low tris!)
+        # Double-sided Korean highway sign graphics (panel-local u: viewer left->right via x = px - face_s * u)
         for face_s in (-1.0, 1.0):
             y1 = face_s * 0.455
             y2 = face_s * 0.470
             y3 = face_s * 0.488
             y4 = face_s * 0.502
+            y5 = face_s * 0.516
+
+            def panel_rect(u0, u1, v0, v1, yy, col):
+                xa, xb = px - face_s * u0, px - face_s * u1
+                add_part(bm, cmap, make_quad_xz(min(xa, xb), max(xa, xb), panel_zc + v0, panel_zc + v1, yy, face_s), col)
+
             # Outer white border + inner Korean emerald-green sign field
-            add_part(bm, cmap, make_quad_xz(px - panel_w * 0.495, px + panel_w * 0.495, panel_zc - panel_h * 0.49, panel_zc + panel_h * 0.49, y1, face_s), WHITE)
-            add_part(bm, cmap, make_quad_xz(px - panel_w * 0.465, px + panel_w * 0.465, panel_zc - panel_h * 0.44, panel_zc + panel_h * 0.44, y2, face_s), SIGN_GREEN)
+            panel_rect(-panel_w * 0.495, panel_w * 0.495, -panel_h * 0.49, panel_h * 0.49, y1, WHITE)
+            panel_rect(-panel_w * 0.465, panel_w * 0.465, -panel_h * 0.44, panel_h * 0.44, y2, SIGN_GREEN)
 
-            # Seoul Expressway Route Shield Badge (blue on left panel, amber-orange on right panel)
+            # Seoul Route Shield Badge on viewer-left (blue '46' on panel 0, amber '6' on panel 1)
             badge_col = BADGE_BLUE if pi == 0 else BADGE_AMB
-            bx = px - face_s * (panel_w * 0.34)
-            add_part(bm, cmap, make_quad_xz(bx - 0.62, bx + 0.62, panel_zc + 0.24, panel_zc + 0.88, y3, face_s), WHITE)
-            add_part(bm, cmap, make_quad_xz(bx - 0.54, bx + 0.54, panel_zc + 0.30, panel_zc + 0.82, y4, face_s), badge_col)
+            panel_rect(-3.22, -2.02, 0.22, 0.90, y3, WHITE)
+            panel_rect(-3.14, -2.10, 0.28, 0.84, y4, badge_col)
+            if pi == 0:
+                add_panel_glyph(bm, cmap, '4', -3.00, 0.36, 0.38, 0.40, px, panel_zc, face_s, y5, WHITE)
+                add_panel_glyph(bm, cmap, '6', -2.56, 0.36, 0.38, 0.40, px, panel_zc, face_s, y5, WHITE)
+            else:
+                add_panel_glyph(bm, cmap, '6', -2.82, 0.36, 0.40, 0.40, px, panel_zc, face_s, y5, WHITE)
 
-            # Destination Korean/English typographic legend bars + divider rule
-            tx = px + face_s * 0.62
-            add_part(bm, cmap, make_quad_xz(tx - 1.95, tx + 1.95, panel_zc + 0.54, panel_zc + 0.84, y3, face_s), WHITE)
-            add_part(bm, cmap, make_quad_xz(tx - 1.95, tx + 0.95, panel_zc + 0.22, panel_zc + 0.38, y3, face_s), WHITE)
-            add_part(bm, cmap, make_quad_xz(px - panel_w * 0.42, px + panel_w * 0.42, panel_zc - 0.04, panel_zc + 0.02, y3, face_s), WHITE)
+            # Crisp Korean Hangul destination names + English sub-line (both faces read left-to-right)
+            if pi == 0:
+                # Panel 0: 시청 (City Hall) / 광화문 (Gwanghwamun) + SEOUL
+                for ch, u_pos in (('시', -1.52), ('청', -0.64), ('광', 0.50), ('화', 1.38), ('문', 2.26)):
+                    add_panel_glyph(bm, cmap, ch, u_pos, 0.31, 0.74, 0.62, px, panel_zc, face_s, y3, WHITE)
+                # Geometric dot separator between 시청 and 광화문
+                panel_rect(0.24, 0.36, 0.56, 0.68, y3, WHITE)
+                for k, ch in enumerate("SEOUL"):
+                    add_panel_glyph(bm, cmap, ch, 0.08 + k * 0.26, 0.05, 0.21, 0.18, px, panel_zc, face_s, y3, WHITE)
+            else:
+                # Panel 1: 강남 (Gangnam) / 잠실 (Jamsil) + GANGNAM
+                for ch, u_pos in (('강', -1.22), ('남', -0.24), ('잠', 1.04), ('실', 2.02)):
+                    add_panel_glyph(bm, cmap, ch, u_pos, 0.31, 0.80, 0.62, px, panel_zc, face_s, y3, WHITE)
+                # Geometric dot separator between 강남 and 잠실
+                panel_rect(0.74, 0.86, 0.56, 0.68, y3, WHITE)
+                for k, ch in enumerate("GANGNAM"):
+                    add_panel_glyph(bm, cmap, ch, -0.18 + k * 0.27, 0.05, 0.22, 0.18, px, panel_zc, face_s, y3, WHITE)
+
+            # Crisp horizontal divider rule separating destination legend from lane arrows
+            panel_rect(-3.16, 3.16, -0.07, -0.01, y3, WHITE)
 
             # Two crisp white downward lane-guidance arrows (guaranteed outward normals on both faces)
-            for ax_off in (-1.65, 1.65):
-                ax = px + ax_off
+            for au in (-1.65, 1.65):
+                ax = px - face_s * au
                 az_top = panel_zc - 0.18
                 az_tip = panel_zc - 1.00
                 add_part(bm, cmap, make_quad_xz(ax - 0.13, ax + 0.13, az_top - 0.44, az_top, y3, face_s), WHITE)
