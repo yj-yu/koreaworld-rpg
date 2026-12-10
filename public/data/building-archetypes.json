@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 179743,
+    "records": 179667,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 5158756
+    "bytes": 5156628
   },
   "safetyAudit": {
     "checked": 350988,
@@ -657,7 +657,7 @@
     }
   },
   "activation": {
-    "additional": 68061,
+    "additional": 68046,
     "shrunk": 89503,
     "additionalPercentagePoints": 10.35,
     "combined": 179888,
@@ -3921,7 +3921,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 31692,
+      "activatedAdditional": 31690,
       "estimatedAdditional": 87815,
       "estimatedAdditionalPercentOfAll": 13.35,
       "estimatedAdditionalPercentOfResidual": 23.03
@@ -4065,7 +4065,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 12125,
+      "activatedAdditional": 12123,
       "estimatedAdditional": 33935,
       "estimatedAdditionalPercentOfAll": 5.16,
       "estimatedAdditionalPercentOfResidual": 8.9
@@ -4353,7 +4353,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 18713,
+      "activatedAdditional": 18707,
       "estimatedAdditional": 36949,
       "estimatedAdditionalPercentOfAll": 5.62,
       "estimatedAdditionalPercentOfResidual": 9.69
@@ -5217,7 +5217,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 456,
+      "activatedAdditional": 451,
       "estimatedAdditional": 865,
       "estimatedAdditionalPercentOfAll": 0.13,
       "estimatedAdditionalPercentOfResidual": 0.23
