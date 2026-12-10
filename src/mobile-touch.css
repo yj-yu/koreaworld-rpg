@@ -22,7 +22,11 @@ body.mb-touch #mini { width: 100px; height: 100px; top: calc(10px + var(--mb-t))
 body.mb-touch #toast { top: calc(132px + var(--mb-t)); max-width: calc(100vw - 32px); font-size: 12.5px; white-space: normal; text-align: center; }
 body.mb-touch #speed { left: calc(14px + var(--mb-l)); right: auto; transform: none; top: calc(88px + var(--mb-t)); bottom: auto; font-size: 24px; }
 body.mb-touch .ci-prompt { bottom: calc(246px + var(--mb-b)); }
-body.mb-touch #seoul-metro-prompt { max-width: calc(100vw - 32px); bottom: calc(296px + var(--mb-b)); font-size: 12px; white-space: normal; text-align: center; }
+body.mb-touch .ci-prompt kbd { display: none; }
+/* 역 안내는 캐릭터를 가리지 않게 위치판 아래 한 줄 알약으로, 누르면 노선도 */
+body.mb-touch #seoul-metro-prompt { top: calc(92px + var(--mb-t)); bottom: auto; left: calc(12px + var(--mb-l)); transform: none; max-width: calc(100vw - 96px); padding: 6px 12px; border-radius: 999px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-port:has(#speed[style*="block"]) #seoul-metro-prompt { left: calc(110px + var(--mb-l)); max-width: calc(100vw - 236px); }
+body.mb-touch:has(#ui-coach.open) #toast { top: calc(178px + var(--mb-t)); }
 
 #mb-root { position: fixed; inset: 0; pointer-events: none; z-index: 4; display: none; }
 #mb-root.active { display: block; }
@@ -81,7 +85,8 @@ body.mb-land #mb-actions { transform: scale(.9); transform-origin: 100% 100%; }
 body.mb-land #mb-ctx { right: calc(220px + var(--mb-r)); bottom: calc(14px + var(--mb-b)); }
 body.mb-land #mb-top #mb-search { top: calc(10px + var(--mb-t)); right: calc(118px + var(--mb-r)); }
 body.mb-land #hud { max-width: 40vw; }
-body.mb-land #toast { top: calc(64px + var(--mb-t)); }
-body.mb-land #seoul-metro-prompt { bottom: calc(18px + var(--mb-b)); left: calc(150px + var(--mb-l)); transform: none; max-width: calc(100vw - 440px - var(--mb-l) - var(--mb-r)); }
+body.mb-land #toast { top: calc(64px + var(--mb-t)); max-width: calc(100vw - 580px); }
+body.mb-land #seoul-metro-prompt { top: auto; bottom: calc(18px + var(--mb-b)); left: calc(150px + var(--mb-l)); max-width: calc(100vw - 440px - var(--mb-l) - var(--mb-r)); }
+body.mb-land:has(#ui-coach.open) #toast { top: calc(64px + var(--mb-t)); }
 body.mb-land .ci-prompt { bottom: calc(80px + var(--mb-b)); }
 body.mb-land #mb-top #mb-phone { top: calc(10px + var(--mb-t)); right: calc(170px + var(--mb-r)); }

@@ -90,7 +90,7 @@ const surfaceAt = (x, z, c = Infinity, s = 2.8) => {
   const g = heightAt(x, z);
   return Mx(g, R.landmarks?.platformAt(x, z, c, s) ?? g, pickY(pickY(coll?.surfaceAt?.(x, z, c, s) ?? g, streamer?.deckHeightAt?.(x, z, c, s), c), hanRiver?.deckHeightAt?.(x, z, c, s), c));
 };
-const T = UI.t, LSK = UI.lsK, HP = UI.hudP, upCam = () => camera.updateProjectionMatrix();
+const tch = () => D.body.classList.contains('mb-touch'), T = UI.t, LSK = UI.lsK, HP = UI.hudP, upCam = () => camera.updateProjectionMatrix();
 
 function makePerson() {
   const g = new THREE.Group(), ms = UI.pSpec.map(([color, roughness]) => new THREE.MeshStandardMaterial({ color, roughness })), ud = {};
@@ -259,11 +259,11 @@ function setMode(m) {
     C.speed = 0;
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
-  if (m === 'fly') { st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); toast(T[3]); }
+  if (m === 'fly') { st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); toast(tch() ? UI.tc[1] : T[3]); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast(T[4]); }
   if (m === 'drive') {
     const sp = fleet.currentSpec; st.camDist = fleet.isAircraft ? 18 : sp.kind === 'bus' ? 16 : 11;
-    toast(fmt(T[sp.kind === 'plane' ? 5 : sp.kind === 'heli' ? 6 : 7], { n: sp.name, i: sp.icon }));
+    const k = sp.kind === 'plane' ? 5 : sp.kind === 'heli' ? 6 : 7; toast(fmt(tch() ? UI.tc[k === 7 ? 0 : k - 3] : T[k], { n: sp.name, i: sp.icon }));
   }
   st.mode = m;
   const [ml, mc] = UI.m[m === 'walk' ? 0 : m === 'fly' ? 3 : fleet.isAircraft ? 2 : 1], me = $(HP[9]);
@@ -491,7 +491,7 @@ stBtn.onclick = () => {
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
     void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || `${pk.lat.toFixed(4)}, ${pk.lon.toFixed(4)}`)));
-  } else toast(T[8]);
+  } else toast(tch() ? UI.tc[4] : T[8]);
 };
 
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });

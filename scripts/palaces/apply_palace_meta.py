@@ -30,6 +30,26 @@ NAMES = {
     'temple-mitasa': ('미타사', '성동구'),
     'temple-cheongnyangsa': ('청량사', '동대문구'),
     'temple-samcheonsa': ('삼천사', '은평구'),
+    'temple-jeonggaksa': ('정각사', '서초구'),
+    'temple-cheongaesa': ('천개사', '서초구'),
+    'temple-gwaneumsa-gwanak': ('관음사', '관악구'),
+    'temple-mitasa-gangseo': ('미타사', '강서구'),
+    'temple-yaksasa': ('약사사', '강서구'),
+    'temple-bodeoksa': ('보덕사', '은평구'),
+    'temple-yeoraesa': ('여래사', '성북구'),
+    'temple-seollimsa': ('선림사', '은평구'),
+    'temple-yeonhwasa': ('연화사', '은평구'),
+    'temple-yaksusa': ('약수사', '은평구'),
+    'temple-gwaneumsa-eunpyeong': ('관음사', '은평구'),
+    'temple-bongeunsa-eunpyeong': ('봉은사', '은평구'),
+    'temple-naewonsa': ('내원사', '성북구'),
+    'temple-yeongchwisa': ('영취사', '성북구'),
+    'temple-baekhwasa': ('백화사', '은평구'),
+    'temple-wontongsa': ('원통사', '도봉구'),
+    'temple-seungnaksa': ('승락사', '도봉구'),
+    'temple-hangnimsa': ('학림사', '노원구'),
+    'temple-songamsa': ('송암사', '노원구'),
+    'temple-doseonsa-nowon': ('도선사', '노원구'),
     'gate-changuimun': ('창의문', '종로구'),
     'gate-gwanghuimun': ('광희문', '중구'),
     'gate-hyehwamun': ('혜화문', '성북구'),
@@ -46,7 +66,7 @@ NAMES = {
     'ujeongchongguk': ('우정총국', '종로구'),
     'seonjeongneung': ('선정릉', '강남구'),
 }
-LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분', 'munmyo': '성균관 문묘 대성전, 명륜당', 'hwangudan': '환구단 황궁우', 'tapgol': '탑골공원 팔각정, 삼일문', 'chilgung': '칠궁 사당', 'gate-hyehwamun': '혜화문 문루, 석축', 'gate-gwanghuimun': '광희문 문루, 석축', 'gate-changuimun': '창의문 문루, 석축', 'gate-sukjeongmun': '숙정문 문루, 석축', 'jeongneung': '정릉 정자각, 홍살문, 봉분', 'uireung': '의릉 정자각, 비각, 봉분', 'taereung': '태릉 정자각, 홍살문, 봉분', 'gangneung': '강릉 정자각, 홍살문, 봉분', 'heoninneung': '헌릉, 인릉 정자각, 신도비각, 봉분', 'hongneung': '영휘원, 숭인원 정자각, 비각, 봉분', 'temple-hwagyesa': '화계사 전각', 'temple-doseonsa': '도선사 전각', 'temple-bongwonsa': '봉원사 전각', 'temple-jingwansa': '진관사 전각', 'temple-mitasa': '미타사 전각', 'temple-cheongnyangsa': '청량사 전각', 'temple-samcheonsa': '삼천사 전각'}
+LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분', 'munmyo': '성균관 문묘 대성전, 명륜당', 'hwangudan': '환구단 황궁우', 'tapgol': '탑골공원 팔각정, 삼일문', 'chilgung': '칠궁 사당', 'gate-hyehwamun': '혜화문 문루, 석축', 'gate-gwanghuimun': '광희문 문루, 석축', 'gate-changuimun': '창의문 문루, 석축', 'gate-sukjeongmun': '숙정문 문루, 석축', 'jeongneung': '정릉 정자각, 홍살문, 봉분', 'uireung': '의릉 정자각, 비각, 봉분', 'taereung': '태릉 정자각, 홍살문, 봉분', 'gangneung': '강릉 정자각, 홍살문, 봉분', 'heoninneung': '헌릉, 인릉 정자각, 신도비각, 봉분', 'hongneung': '영휘원, 숭인원 정자각, 비각, 봉분', 'temple-hwagyesa': '화계사 전각', 'temple-doseonsa': '도선사 전각', 'temple-bongwonsa': '봉원사 전각', 'temple-jingwansa': '진관사 전각', 'temple-mitasa': '미타사 전각', 'temple-cheongnyangsa': '청량사 전각', 'temple-samcheonsa': '삼천사 전각', 'temple-jeonggaksa': '정각사 전각', 'temple-cheongaesa': '천개사 전각', 'temple-gwaneumsa-gwanak': '관음사 전각', 'temple-mitasa-gangseo': '미타사 전각', 'temple-yaksasa': '약사사 전각', 'temple-bodeoksa': '보덕사 전각', 'temple-yeoraesa': '여래사 전각', 'temple-seollimsa': '선림사 전각', 'temple-yeonhwasa': '연화사 전각', 'temple-yaksusa': '약수사 전각', 'temple-gwaneumsa-eunpyeong': '관음사 전각', 'temple-bongeunsa-eunpyeong': '봉은사 전각', 'temple-naewonsa': '내원사 전각', 'temple-yeongchwisa': '영취사 전각', 'temple-baekhwasa': '백화사 전각', 'temple-wontongsa': '원통사 전각', 'temple-seungnaksa': '승락사 전각', 'temple-hangnimsa': '학림사 전각', 'temple-songamsa': '송암사 전각', 'temple-doseonsa-nowon': '도선사 전각'}
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 BODY, ROOF = 0x9a3a2a, 0x4b5159
 
@@ -81,6 +101,10 @@ def main():
             else:
                 _, x, y0, z, rx0, rz0, rx1, rz1, h, ry = f
                 shapes.append(['f', round(x, 1), round(y0, 2), round(z, 1), round(rx0, 1), round(rz0, 1), round(rx1, 1), round(rz1, 1), round(h, 2), 4, round(ry, 4), ROOF])
+        if not shapes:  # 작은 전각만 있는 곳: 가장 큰 충돌 상자 셋으로 원거리 상자 (farShapes는 빈 목록을 받지 않는다)
+            for c in sorted(m['coll'], key=lambda c: -abs((max(p[0] for p in c['pts']) - min(p[0] for p in c['pts'])) * (max(p[1] for p in c['pts']) - min(p[1] for p in c['pts']))))[:3]:
+                xs, zs = [p[0] for p in c['pts']], [p[1] for p in c['pts']]
+                shapes.append(['b', round((min(xs) + max(xs)) / 2, 1), 0, round((min(zs) + max(zs)) / 2, 1), round(max(1.0, max(xs) - min(xs)), 1), round(max(2.0, c['h']), 2), round(max(1.0, max(zs) - min(zs)), 1), 0, BODY])
         far[hid] = shapes
     ws['heroLandmarks'] = heroes
     ws['landmarkDemY'] = dem
