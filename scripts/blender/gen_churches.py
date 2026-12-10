@@ -158,29 +158,31 @@ def block(acc, F, W, D, y0, eave, ridge, wall_win, wall_plain, roof_reg, coll, f
     far.append(('f', round(F.x, 2), round(eave, 2), round(F.z, 2), round(hu * 1.4142, 2), round(hv * 1.4142, 2), round(hu * 1.4142, 2), 0.3, round(ridge - eave, 2), round(-math.atan2(F.sa, F.ca), 5)))
 
 
-def tower(acc, F, u_c, tw, y0, th, sh, coll, far):
+def tower(acc, F, u_c, tw, y0, th, sh, coll, far, v_c=0.0, n=8):
     """정면 종탑: 사각 몸통(벽돌), 종 창, 팔각 첨탑(슬레이트), 십자가."""
     h = tw / 2
-    for (pa, pb, n) in (((u_c - h, h), (u_c + h, h), (0, 1)), ((u_c + h, -h), (u_c - h, -h), (0, -1)), ((u_c + h, h), (u_c + h, -h), (1, 0)), ((u_c - h, -h), (u_c - h, h), (-1, 0))):
-        quad(acc, F, pa, pb, y0, th * 0.62, 0xffffff, 'brick', n)
-        quad(acc, F, pa, pb, th * 0.62, th, 0xffffff, 'brickwin', n, vmin=0.0, vmax=1.0)
-    box(acc, F, u_c - h - 0.25, u_c + h + 0.25, -h - 0.25, h + 0.25, th, th + 0.5, 0xd2cabb, 'white')
-    # 팔각 첨탑
-    n = 8
-    R = h * 1.02
-    tip = F.p(u_c, th + 0.5 + sh, 0)
+    v = v_c
+    for (pa, pb, nn) in (((u_c - h, v + h), (u_c + h, v + h), (0, 1)), ((u_c + h, v - h), (u_c - h, v - h), (0, -1)), ((u_c + h, v + h), (u_c + h, v - h), (1, 0)), ((u_c - h, v - h), (u_c - h, v + h), (-1, 0))):
+        quad(acc, F, pa, pb, y0, th * 0.62, 0xffffff, 'brick', nn)
+        quad(acc, F, pa, pb, th * 0.62, th, 0xffffff, 'brickwin', nn, vmin=0.0, vmax=1.0)
+    box(acc, F, u_c - h - 0.25, u_c + h + 0.25, v - h - 0.25, v + h + 0.25, th, th + 0.5, 0xd2cabb, 'white')
+    # 첨탑 (n=8 팔각, n=4 사각뿔)
+    R = h * 1.02 if n == 8 else (h + 0.35) * 1.4142
+    off = math.pi / n
+    tip = F.p(u_c, th + 0.5 + sh, v)
     for i in range(n):
-        a0, a1 = 2 * math.pi * i / n + math.pi / 8, 2 * math.pi * (i + 1) / n + math.pi / 8
-        p0 = F.p(u_c + R * math.cos(a0), th + 0.5, R * math.sin(a0)); p1 = F.p(u_c + R * math.cos(a1), th + 0.5, R * math.sin(a1))
+        a0, a1 = 2 * math.pi * i / n + off, 2 * math.pi * (i + 1) / n + off
+        p0 = F.p(u_c + R * math.cos(a0), th + 0.5, v + R * math.sin(a0)); p1 = F.p(u_c + R * math.cos(a1), th + 0.5, v + R * math.sin(a1))
         mid = ((p0[0] + p1[0]) / 2 - tip[0], 0.0, (p0[2] + p1[2]) / 2 - tip[2])
         acc.poly([p0, p1, tip], 0xffffff, [uv('slate', 0, 0), uv('slate', 0.4, 0), uv('slate', 0.2, 1)], (mid[0], 0.4, mid[2]))
     # 십자가
     ct = th + 0.5 + sh
-    box(acc, F, u_c - 0.08, u_c + 0.08, -0.08, 0.08, ct - 0.2, ct + 1.6, 0x3a3a3a, 'white')
-    box(acc, F, u_c - 0.08, u_c + 0.08, -0.55, 0.55, ct + 0.9, ct + 1.08, 0x3a3a3a, 'white')
-    coll.append({'pts': [[round(p[0], 2), round(p[2], 2)] for p in (F.p(u_c - h, 0, -h), F.p(u_c + h, 0, -h), F.p(u_c + h, 0, h), F.p(u_c - h, 0, h))], 'h': round(th, 2)})
-    far.append(('b', round(F.p(u_c, 0, 0)[0], 2), round(y0, 2), round(F.p(u_c, 0, 0)[2], 2), round(tw, 2), round(th - y0, 2), round(tw, 2), round(-math.atan2(F.sa, F.ca), 5)))
-    far.append(('f', round(F.p(u_c, 0, 0)[0], 2), round(th, 2), round(F.p(u_c, 0, 0)[2], 2), round(h * 1.41, 2), round(h * 1.41, 2), 0.1, 0.1, round(sh + 0.5, 2), round(-math.atan2(F.sa, F.ca), 5)))
+    box(acc, F, u_c - 0.08, u_c + 0.08, v - 0.08, v + 0.08, ct - 0.2, ct + 1.6, 0x3a3a3a, 'white')
+    box(acc, F, u_c - 0.08, u_c + 0.08, v - 0.55, v + 0.55, ct + 0.9, ct + 1.08, 0x3a3a3a, 'white')
+    coll.append({'pts': [[round(p[0], 2), round(p[2], 2)] for p in (F.p(u_c - h, 0, v - h), F.p(u_c + h, 0, v - h), F.p(u_c + h, 0, v + h), F.p(u_c - h, 0, v + h))], 'h': round(th, 2)})
+    c = F.p(u_c, 0, v)
+    far.append(('b', round(c[0], 2), round(y0, 2), round(c[2], 2), round(tw, 2), round(th - y0, 2), round(tw, 2), round(-math.atan2(F.sa, F.ca), 5)))
+    far.append(('f', round(c[0], 2), round(th, 2), round(c[2], 2), round(h * 1.41, 2), round(h * 1.41, 2), 0.1, 0.1, round(sh + 0.5, 2), round(-math.atan2(F.sa, F.ca), 5)))
     return ct + 1.6
 
 
@@ -196,7 +198,7 @@ def church(data):
         F = gp.Frame(r['x'], r['z'], r['a'])
         main = i == 0
         eave = gtop + (data['eave'] if main else data['eave'] * 0.72)
-        ridge = eave + r['d'] * (0.42 if style == 'gothic' else 0.32)
+        ridge = eave + r['d'] * data.get('pitch', 0.42 if style == 'gothic' else 0.32)
         # 기단 (지면 차 흡수)
         box(acc, F, -r['w'] / 2 - 0.3, r['w'] / 2 + 0.3, -r['d'] / 2 - 0.3, r['d'] / 2 + 0.3, y0, gtop + 0.45, 0xc8c0b2, 'stone', top=True)
         block(acc, F, r['w'], r['d'], gtop + 0.45, eave, ridge, win, plain, roof, coll, far, buttress=style == 'gothic')
@@ -204,7 +206,8 @@ def church(data):
         if main and data['tower'] > 0:
             tw = min(r['d'] * 0.5, 5.2)
             u_c = data['front'] * (r['w'] / 2 - tw / 2 + 0.6)
-            top = max(top, tower(acc, F, u_c, tw, gtop + 0.45, gtop + data['tower'], data['spire'], coll, far))
+            v_c = data.get('towerV', 0) * (r['d'] / 2 - tw / 2 + 0.4)
+            top = max(top, tower(acc, F, u_c, tw, gtop + 0.45, gtop + data['tower'], data['spire'], coll, far, v_c, data.get('capSides', 8)))
         if main and style == 'romanesque':
             # 정면 종 박공 (작은 종루)
             u_c = data['front'] * (r['w'] / 2)
