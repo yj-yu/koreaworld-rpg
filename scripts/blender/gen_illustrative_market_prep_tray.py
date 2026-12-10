@@ -13,6 +13,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-prep-tray-illustrative.glb"
 COVED_FILENAME = "seoul-market-prep-tray-illustrative-coved-floor.glb"
+SATIN_FILENAME = "seoul-market-prep-tray-illustrative-satin.glb"
 STEEL = (0.67, 0.69, 0.70)
 # Each pair is corner radius and elevation in metres. Corner centers stay
 # fixed, so each ring expands uniformly around the footprint.
@@ -58,20 +59,25 @@ def build(blockout, coved_floor=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    outputs = parser.add_mutually_exclusive_group()
-    outputs.add_argument("--blockout", type=Path, help="Write the flat-flange baseline")
-    outputs.add_argument("--output", type=Path, help="Write the finished tray to this path")
-    parser.add_argument("--coved-floor", action="store_true", help="Export the coved-floor variant")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", type=Path, help="Write the flat-flange baseline")
+    variants.add_argument("--coved-floor", action="store_true", help="Export the coved-floor variant")
+    variants.add_argument("--satin", action="store_true", help="Export the coved tray with satin steel")
+    parser.add_argument("--output", type=Path, help="Write the finished tray to this path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    if args.blockout and args.coved_floor:
-        parser.error("--blockout and --coved-floor are mutually exclusive")
+    if args.blockout and args.output:
+        parser.error("--blockout supplies its own output path")
 
     clear_scene()
-    mesh, colors = build(args.blockout is not None, args.coved_floor)
+    mesh, colors = build(args.blockout is not None, args.coved_floor or args.satin)
     output = args.blockout or args.output
     filename = COVED_FILENAME if args.coved_floor else FILENAME
+    if args.satin:
+        filename = SATIN_FILENAME
+    # Broaden reflections while keeping the same metal response and geometry.
+    roughness = 0.49 if args.satin else 0.30
     finalize_and_export(str(output.resolve()) if output else filename, mesh, colors,
-                        roughness=0.30, metallic=0.83, illustrative=True)
+                        roughness=roughness, metallic=0.83, illustrative=True)
 
 
 if __name__ == "__main__":
