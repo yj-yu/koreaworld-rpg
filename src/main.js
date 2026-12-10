@@ -37,7 +37,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
 sun.shadow.bias = -.00025; sun.shadow.normalBias = .14; scene.add(hemi, sun, sun.target);
 
-const TEXEL = 280 / 2048, snapT = v => Mr(v / TEXEL) * TEXEL, bootT0 = performance.now();
+const bootT0 = performance.now();
 const step = async (m, v) => { $('lmsg').textContent = m; setP(v); await nextFrame(); };
 const R = {}, boot = {};
 let manifest, streamer, coll, map, zones, env, hanRiver, UI, spawn;
@@ -326,7 +326,16 @@ function updateFly(dt) {
 const shot = (...a) => getLazy().then(L => L.shot(...a));
 function endShot() { photo = null; if (Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); } person.visible = st.mode !== 'drive'; zeroHitch.updateLabels(labels, camera, false, 8); }
 
-const upSun = (x, y, z) => { const sx = snapT(x), sy = snapT(y), sz = snapT(z); sun.target.position.set(sx, sy, sz); sun.position.set(sx + sunDir.x * 400, sy + sunDir.y * 400, sz + sunDir.z * 400); };
+// 그림자 상자: 카메라가 보는 앞쪽으로 당기고(뒤쪽 그림자는 안 보임), 높이 오를수록 넓혀 상공에서도 건물 그림자가 땅에 떨어지게.
+// 크기는 40m 단위로만 바뀌고 위치는 텍셀 단위로 맞춰 떨림을 막는다.
+let shS = 0;
+const upSun = (x, y, z) => {
+  const g = heightAt(x, z), alt = Mx(0, y - g), S = Mn(760, 140 + Mr(alt * 1.4 / 40) * 40), c = sun.shadow.camera;
+  if (S !== shS) { shS = S; c.left = c.bottom = -S; c.right = c.top = S; c.far = 900 + 2 * S; c.updateProjectionMatrix(); sun.shadow.normalBias = .14 * Mx(1, S / 280); }
+  const fl = Mh(_camFwd.x, _camFwd.z) || 1, off = S * .5, tx = 2 * S / sun.shadow.mapSize.width, sn = v => Mr(v / tx) * tx;
+  const sx = sn(x + _camFwd.x / fl * off), sy = sn(alt > 25 ? g : y), sz = sn(z + _camFwd.z / fl * off), sd = 600 + S;
+  sun.target.position.set(sx, sy, sz); sun.position.set(sx + sunDir.x * sd, sy + sunDir.y * sd, sz + sunDir.z * sd);
+};
 const upFog = h => {
   const near = streamer?.archNear(camera, CAMERA_NEAR) ?? CAMERA_NEAR;
   if (camera.near !== near) { camera.near = near; upCam(); }
