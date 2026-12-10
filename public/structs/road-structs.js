@@ -135,6 +135,7 @@ function build(items, ch, [B, ways]) {
     const { t, w, P, Y } = it, hw = w * .5;
     if (t > 2) {
       if (!near || t == 5) continue;
+      if (t == 7) { const m = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2]; if (inCh(m)) tollPlaza(B, P, Y, w); continue; }
       if (t == 6) { for (const [Q, H] of wallRuns(P, Y, y => y > -900, inCh)) noiseWall(B, Q, H, w); continue; }
       if (t == 3) {
         // 지하차도 진입로: 판 노면(아스팔트, 차선), 양쪽 옹벽과 땅 위 1 m 방호벽
@@ -237,6 +238,21 @@ export function medianBarriers(B, ways, inCh) {
       flush();
     }
   }
+}
+// 요금소 (type 7): P = 차도 가로 양 끝, w = 지붕 깊이. 차로 경계마다 부스 섬(콘크리트 섬, 노랑,검정 머리, 부스), 섬 위 기둥과 흰 지붕
+const TB_ROOF = [.82, .84, .85], TB_EDGE = [.1, .32, .2], TB_YEL = [.85, .62, .08], TB_BOOTH = [.7, .76, .8], TB_GLASS = [.2, .28, .33];
+function tollPlaza(B, P, Y, d) {
+  const [ax, az] = P[0], [bx, bz] = P[1], [nx, nz, W] = dir(P[0], P[1]), ux = nz, uz = -nx, y = min(Y[0], Y[1]);
+  const n = max(1, Math.round(W / 3.7)), lw = W / n, cx = (ax + bx) / 2, cz = (az + bz) / 2;
+  for (let k = 0; k <= n; k++) {
+    const o = k * lw, x = ax + nx * o, z = az + nz * o, h = ht(x, z);
+    box(B, x, h, z, .9, .25, d + 8, TB_EDGE.map(v => v * 2.6), nx, nz, -1);
+    for (const s of [1, -1]) box(B, x + ux * s * (d / 2 + 4.6), h, z + uz * s * (d / 2 + 4.6), .9, .9, 1.2, TB_YEL, nx, nz, -1);
+    if (k && k < n) { box(B, x, h + .25, z, .9, 2.3, 2.4, TB_BOOTH, nx, nz, -1); box(B, x, h + 1.2, z, .94, .9, 1.6, TB_GLASS, nx, nz, -1); box(B, x, h + 2.55, z, 1.2, .18, 2.8, TB_ROOF, nx, nz, -1); }
+    for (const s of [1, -1]) column(B, x + ux * s * d * .3, z + uz * s * d * .3, .22, h + .25, y + 6.2, TB_ROOF.map(v => v * .8));
+  }
+  box(B, cx, y + 6.2, cz, W + 2, 1.1, d, TB_ROOF, nx, nz, -1);
+  box(B, cx, y + 6.15, cz, W + 2.1, .25, d + .1, TB_EDGE, nx, nz, -1);
 }
 const P8 = Array.from({ length: 8 }, (_, k) => [Math.cos((k + .5) * Math.PI / 4), Math.sin((k + .5) * Math.PI / 4)]);
 function column(B, x, z, r, y0, y1, c) {

@@ -57,7 +57,15 @@ for r in di.to_table(filter=fj, columns=['names', 'source_tags', 'geometry']).to
     g = wkb.loads(r['geometry'])
     mj.append({'nm': nm, 'ref': dict(r['source_tags'] or []).get('ref', ''), 'c': [round(g.x, 7), round(g.y, 7)]})
 print(len(mj), 'motorway junctions')
+# 요금소 (OSM barrier=toll_booth): 점 또는 부스 면(가운데 점), 이름
+ft = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
+      & (ds.field('class') == 'toll_booth'))
+tb = []
+for r in di.to_table(filter=ft, columns=['names', 'geometry']).to_pylist():
+    g = wkb.loads(r['geometry']).centroid
+    tb.append({'nm': ((r['names'] or {}).get('primary') or '').translate(PUNCT), 'c': [round(g.x, 7), round(g.y, 7)]})
+print(len(tb), 'toll booths')
 os.makedirs('raw/overture', exist_ok=True)
-json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb, 'mj': mj},
+json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb, 'mj': mj, 'tb': tb},
           open('raw/overture/structures.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(rows), 'rows in', round(time.time() - t0), 's')
