@@ -1,5 +1,6 @@
 // 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동 (T23)
 import * as THREE from '../three-ns.js';
+import { InstancedBufferAttribute } from 'three';
 import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
 import { setTrafficMeta, getTrafficMeta, patchShader, colorPart } from '../props/streetlights.js';
@@ -115,6 +116,56 @@ function buildSeoulBusGeometry() {
 }
 
 const buildTrafficPoleGeometry = () => boxParts(getTrafficMeta().trafficPoleSpecs || [[0.22, 5.7, 0.22, 0, 2.85, 0, 0x2b313a]]);
+
+export function pickRoadSignIdx(x, z, yaw, signs = getTrafficMeta().roadSigns) {
+  if (!signs?.length) return 0;
+  const hasYaw = Number.isFinite(yaw), ax = hasYaw ? Mcos(yaw) : 0, az = hasYaw ? -Msin(yaw) : 0;
+  let best = 0, bestS = Infinity;
+  for (let i = 0; i < signs.length; i++) {
+    const r = signs[i];
+    for (let j = 2; j + 3 < r.length; j += 2) {
+      const p = segProj(x, z, r[j], r[j + 1], r[j + 2], r[j + 3]), d = Msqrt(p[3]);
+      let sc = d;
+      if (hasYaw && d < 120 && p[4] > 1) sc -= Mabs((r[j + 2] - r[j]) * ax + (r[j + 3] - r[j + 1]) * az) / Msqrt(p[4]) * 45 * (1 - d / 120);
+      if (sc < bestS) { bestS = sc; best = i; }
+    }
+  }
+  return best;
+}
+
+function buildRoadSignAtlas(signs) {
+  if (typeof document === 'undefined') return new THREE.CanvasTexture({ width: 1, height: 1 });
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 2048;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#004C97';
+  ctx.fillRect(0, 0, 2048, 2048);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < Mmin(64, signs.length); i++) {
+    const ox = (i & 3) * 512, oy = (i >> 2) * 128;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(ox + 8, oy + 8, 496, 112, 8);
+    else ctx.rect(ox + 8, oy + 8, 496, 112);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    for (const s of [-1, 1]) {
+      const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
+      ctx.beginPath();
+      ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
+      ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.font = '800 50px "Noto Sans CJK KR","Noto Sans KR","Malgun Gothic",sans-serif';
+    ctx.fillText(signs[i][0], ox + 256, oy + 50, 356);
+    ctx.fillStyle = '#eef5ff';
+    ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
+    ctx.fillText(signs[i][1], ox + 256, oy + 96, 356);
+  }
+  return Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+}
 
 function mkEdge(id, u, v, c, w, pts, ys) {
   const n = pts.length >> 1, cumLen = new Float32Array(n);
@@ -406,12 +457,22 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   }
 
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
-  poleMesh.count = lampMesh.count = 0;
+  const roadSigns = TM.roadSigns || [], signTex = buildRoadSignAtlas(roadSigns);
+  const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.096).translate(1.62, 5.26, 0);
+  const signCells = new Float32Array(MAX_HEADS * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
+  signGeo.setAttribute('aSignCell', signCellAttr);
+  const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.34, metalness: 0.12 });
+  signMat.onBeforeCompile = s => {
+    s.uniforms.uNight = uNight;
+    if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
+  };
+  const signMesh = makeIM(signGeo, signMat, MAX_HEADS, 'traffic-road-signs');
+  poleMesh.count = lampMesh.count = signMesh.count = 0;
   for (let i = 0; i < MAX_HEADS * 3; i++) lampMesh.setColorAt(i, _bulbs[0]);
   lampMesh.instanceColor.needsUpdate = true;
 
   const _candEdges = [], _sampleOut = new Float64Array(6), terrainPair = new Float64Array(4);
-  const headL = new Array(MAX_HEADS), headA = new Uint8Array(MAX_HEADS), headPose = new Float32Array(MAX_HEADS * 4);
+  const headL = new Array(MAX_HEADS), headA = new Uint8Array(MAX_HEADS), headSign = new Uint8Array(MAX_HEADS), headPose = new Float32Array(MAX_HEADS * 4);
   const _sigOut = { veh: 1, ped: 0 }, _probe = { x: 0, z: 0 }, _nearLights = [];
   let simTime = 0, ridingAgent = null, lightRefreshT = 0, lastLightPx = NaN, lastLightPz = NaN, lastLightCommit = -1, lastLightNight = -1, activeHeadCount = 0, realSignalsLoaded = 0;
   const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, 0)), sc));
@@ -576,15 +637,18 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         const sw = coll?.sidewalkAt?.(mx, mz), my = (sw > -1e8 && Mabs(sw - gh) < 2.2) ? sw : gh;
         const h = activeHeadCount++;
         headL[h] = L; headA[h] = ax;
+        const si = pickRoadSignIdx(mx, mz, yaw, roadSigns);
+        headSign[h] = si; signCells[h * 2] = si & 3; signCells[h * 2 + 1] = si >> 2;
         const p4 = h * 4; headPose[p4] = mx; headPose[p4 + 1] = my; headPose[p4 + 2] = mz; headPose[p4 + 3] = yaw;
         setM(poleMesh, h, mx, my, mz, 0, yaw);
+        signMesh.setMatrixAt(h, _m4);
         if (glbSignalReady) lampMesh.setMatrixAt(h, _m4);
         else for (let b = 0, cY = Mcos(yaw), sY = Msin(yaw); b < 3; b++) { const lx = 1.95 + b * 0.4; setM(lampMesh, h * 3 + b, mx + lx * cY - 0.16 * sY, my + 5.45, mz - lx * sY - 0.16 * cY, 0, yaw); }
       }
     }
     lastLightCommit = commitTag;
-    poleMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
-    poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = true;
+    poleMesh.count = signMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
+    poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = signMesh.instanceMatrix.needsUpdate = signCellAttr.needsUpdate = true;
   }
 
   function updateLightColors() {
@@ -768,8 +832,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     getSignalState() {
       const heads = [];
       for (let i = 0; i < activeHeadCount; i++) {
-        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 });
-        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1] });
+        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 }), rs = roadSigns[headSign[i]];
+        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1], roadIdx: headSign[i], roadKo: rs?.[0] || '', roadEn: rs?.[1] || '' });
       }
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
@@ -786,8 +850,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     },
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root);
-      const ms = [...meshList, poleMesh, lampMesh];
-      for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat]) o.dispose();
+      const ms = [...meshList, poleMesh, lampMesh, signMesh];
+      for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
     },
   };
 }

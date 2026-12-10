@@ -10,6 +10,7 @@ import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js'
 import {
   createTrafficManager,
   parseSeoulSignals,
+  pickRoadSignIdx,
   signalPhaseState,
   SIGNAL_VEH,
   SIGNAL_PED,
@@ -162,11 +163,62 @@ try {
   assert.ok(loadedSignals >= 6500, `Expected >= 6500 fused signals, got ${loadedSignals}`);
   assert.equal(loadedGlb, true, 'Expected seoul-signal.glb loaded');
 
-  // Verify exact 7 InstancedMeshes (+0 DC, 2 Draw Calls for all 120 signal poles + lenses)
+  // Verify exact 8 InstancedMeshes (+1 DC for traffic-road-signs: 3 signal Draw Calls total for all 120 poles + lenses + signs)
   const ims = {};
   traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
-  assert.equal(Object.keys(ims).length, 7, 'Must keep exact 7 InstancedMeshes (2 signal Draw Calls)');
+  assert.equal(Object.keys(ims).length, 8, 'Must keep exact 8 InstancedMeshes (3 signal Draw Calls: poles + lenses + road-signs)');
   assert.equal(ims['traffic-light-poles'].instanceMatrix.count, 120, 'MAX_HEADS must be 120');
+  assert.equal(ims['traffic-road-signs'].instanceMatrix.count, 120, 'Road signs MAX_HEADS must be 120');
+
+  // Verify 64-corridor Seoul road-name catalog & lookup accuracy at major Seoul intersections
+  const roadSigns = trafficMeta.roadSigns;
+  assert.equal(roadSigns.length, 64, 'Expected exact 64 Seoul arterial road corridors');
+  assert.equal(JSON.stringify(roadSigns).includes('\u00b7'), false, 'Zero U+00B7 in roadSigns');
+  const roadNameAt = (x, z, yaw) => roadSigns[pickRoadSignIdx(x, z, yaw, roadSigns)][0];
+  assert.equal(roadNameAt(-100, -566, Math.PI / 2), '세종대로', 'Gwanghwamun Sejong-daero N-S arm');
+  assert.equal(roadNameAt(-100, -1040, 0), '사직로', 'Gwanghwamun Sajik-ro E-W arm');
+  assert.equal(roadNameAt(4377, 7611, 0.38), '테헤란로', 'Gangnam Stn E-W arm -> Teheran-ro');
+  assert.equal(roadNameAt(4377, 7611, Math.PI / 2 + 0.38), '강남대로', 'Gangnam Stn N-S arm -> Gangnam-daero');
+  assert.equal(roadNameAt(635, 322), '명동길', 'Myeongdong center -> Myeongdong-gil');
+  assert.equal(roadNameAt(741, 610, 0), '퇴계로', 'Myeongdong Stn -> Toegye-ro');
+  assert.equal(roadNameAt(355, 50, Math.PI / 2), '남대문로', 'Namdaemun-ro N-S corridor');
+  assert.equal(roadNameAt(-4747, 4982, 0.65), '여의대로', 'Yeouido Stn -> Yeoui-daero');
+  assert.equal(roadNameAt(10774, 5903, -0.25), '올림픽로', 'Jamsil Stn -> Olympic-ro');
+  assert.equal(roadNameAt(10774, 5903, Math.PI / 2 - 0.25), '송파대로', 'Jamsil Stn -> Songpa-daero');
+
+  // Verify mast-arm mount clearance (zero overlap with vertical pole/gusset x<=0.605 or 4-aspect head x>=2.97)
+  // AND right-reading non-mirrored UVs on BOTH front (-Z) and back (+Z) faces
+  const signGeo = ims['traffic-road-signs'].geometry;
+  signGeo.computeBoundingBox();
+  const sb = signGeo.boundingBox;
+  assert.ok(sb.min.x > 0.61 && sb.max.x < 2.95, `Road sign X [${sb.min.x.toFixed(3)}, ${sb.max.x.toFixed(3)}] must clear pole/gusset (<=0.605) & signal head (>=2.97)`);
+  assert.ok(sb.min.y > 4.90 && sb.max.y < 5.59, `Road sign Y [${sb.min.y.toFixed(3)}, ${sb.max.y.toFixed(3)}] must hang cleanly below mast arm (>=5.598)`);
+  assert.ok(sb.min.x < 0.655 && sb.max.x > 2.585 && sb.min.z < -0.042 && sb.max.z > 0.042, 'Road sign cabinet must cleanly sleeve baked generic GLB sign blade without z-fighting');
+  const sp = signGeo.attributes.position, sn = signGeo.attributes.normal, su = signGeo.attributes.uv;
+  let checkedFront = false, checkedBack = false;
+  for (let f = 0; f < sp.count; f += 4) {
+    const nz = sn.getZ(f);
+    if (Math.abs(nz) < 0.5) continue;
+    let u0x = 0, u1x = 0;
+    for (let k = f; k < f + 4; k++) {
+      if (su.getX(k) === 0) u0x = sp.getX(k);
+      if (su.getX(k) === 1) u1x = sp.getX(k);
+    }
+    if (nz > 0.5) { assert.ok(u0x < u1x, '+Z back face must read left-to-right (x increases with u)'); checkedBack = true; }
+    if (nz < -0.5) { assert.ok(u0x > u1x, '-Z front face must read left-to-right (x decreases with u)'); checkedFront = true; }
+  }
+  assert.ok(checkedFront && checkedBack, 'Both front (-Z) and back (+Z) sign faces verified right-reading');
+
+  // Verify road-sign shader compiles cleanly with aSignCell atlas offset & night glow
+  const signShader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <uv_vertex>\n',
+    fragmentShader: '#include <common>\n#include <map_fragment>\n#include <emissivemap_fragment>\n',
+  };
+  ims['traffic-road-signs'].material.onBeforeCompile(signShader);
+  assert.match(signShader.vertexShader, /attribute vec2 aSignCell/, 'signVert must declare InstancedBufferAttribute aSignCell');
+  assert.match(signShader.vertexShader, /vMapUv=vec2\(\(aSignCell\.x/, 'signVert must offset vMapUv into 4x16 road-name atlas');
+  assert.match(signShader.fragmentShader, /uniform float uNight/, 'signFrag must support uNight retro-reflective glow');
 
   // Verify shader compiles cleanly with all 6 lens slots + left arrow mask
   const lensShader = {
@@ -179,13 +231,17 @@ try {
   assert.match(lensShader.vertexShader, /vec2\(3\.72,5\.79\)/, 'lensVert must center left-arrow local coords on slot 1 (3rd from left)');
   assert.match(lensShader.fragmentShader, /sl<\.5\?gOn:sl<1\.5\?arOn\*arr:sl<2\.5\?yOn:sl<3\.5\?rOn:sl<4\.5\?pedRed:pedGrn/, 'lensFrag must map Korean L-to-R [RED][YELLOW][<-][GREEN] + PedRed/PedGreen');
 
-  // Verify dense active heads around Gangnam with 0 road & 0 building intrusions
+  // Verify dense active heads around Gangnam with 0 road & 0 building intrusions + real road-name signs
   const state = traffic.getSignalState();
   assert.ok(state.activeHeads >= 60 && state.activeHeads <= 120, `Expected 60..120 active heads at Gangnam, got ${state.activeHeads}`);
+  assert.equal(ims['traffic-road-signs'].count, state.activeHeads, 'Active road sign instances must match activeHeads');
+  const gangnamRoads = new Set(state.heads.map(h => h.roadKo));
+  assert.ok(gangnamRoads.has('강남대로') && gangnamRoads.has('테헤란로'), `Expected 강남대로 & 테헤란로 at Gangnam, saw ${[...gangnamRoads]}`);
   for (const h of state.heads) {
     assert.equal(traffic.graph.clearRoad(h.x, h.z), true, `Signal pole at (${h.x.toFixed(1)}, ${h.z.toFixed(1)}) intrudes into road carriageway`);
     assert.equal(coll.push({ x: h.x, z: h.z }, 0.55), null, `Signal pole at (${h.x.toFixed(1)}, ${h.z.toFixed(1)}) intrudes into building`);
     assert.ok(Math.abs(h.y - 0.16) < 0.01, `Signal pole should sit flush on sidewalk curb y=0.16, got ${h.y}`);
+    assert.ok(h.roadKo.length > 0 && h.roadEn.length > 0, 'Every active head must have bilingual road sign label');
   }
 
   // Verify live instanceColor updates across phases & noon/night TOD
@@ -259,9 +315,9 @@ try {
   for (let k = 0; k < 12; k++) traffic.update(0.05, farPlayer, null);
   assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)}`);
 
-  // Verify clean dispose() with 0 GPU leaks
-  let disposedGeos = 0, disposedMats = 0;
-  const seenGeos = new Set(), seenMats = new Set();
+  // Verify clean dispose() with 0 GPU leaks (geometries, materials, and textures)
+  let disposedGeos = 0, disposedMats = 0, disposedTexs = 0;
+  const seenGeos = new Set(), seenMats = new Set(), seenTexs = new Set();
   traffic.root.traverse(o => {
     if (o.geometry && !seenGeos.has(o.geometry)) {
       seenGeos.add(o.geometry);
@@ -272,16 +328,23 @@ try {
       seenMats.add(o.material);
       const orig = o.material.dispose.bind(o.material);
       o.material.dispose = () => { disposedMats++; orig(); };
+      if (o.material.map && !seenTexs.has(o.material.map)) {
+        seenTexs.add(o.material.map);
+        const origT = o.material.map.dispose.bind(o.material.map);
+        o.material.map.dispose = () => { disposedTexs++; origT(); };
+      }
     }
   });
   traffic.dispose();
   assert.equal(scene.children.includes(traffic.root), false, 'traffic root removed');
   assert.equal(disposedGeos, seenGeos.size, 'All geometries disposed');
   assert.equal(disposedMats, seenMats.size, 'All materials disposed');
+  assert.equal(disposedTexs, seenTexs.size, 'All textures disposed');
+  assert.ok(seenTexs.size >= 1, 'Expected road-sign atlas texture tracked and disposed');
 
   console.log(
-    `[PASS] 3. Live fusion & QA: ${state.totalSignals} signals (${state.activeHeads} active heads at Gangnam, 2 DC), ` +
-    `0 road/building intrusions, 5 veh + 3 ped phases + night glow verified, AI red/yellow braking OK, 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats)`
+    `[PASS] 3. Live fusion & QA: ${state.totalSignals} signals (${state.activeHeads} active heads at Gangnam, 3 DC incl. +1 DC road-name signs), ` +
+    `64 Seoul roads verified, 0 road/building intrusions, 5 veh + 3 ped phases + night glow verified, AI red/yellow braking OK, 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats, ${disposedTexs} texs)`
   );
 } finally {
   globalThis.fetch = origFetch;
