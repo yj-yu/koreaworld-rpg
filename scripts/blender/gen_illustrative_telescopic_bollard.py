@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_telescopic_bollard.py
 Pass -- --flush-grip to export the unplaced manual-lift crown variant.
 Pass -- --rolled-lip to export the unplaced rounded socket variant.
+Pass -- --satin-band to export the unplaced visibility band finish study.
 """
 import math
 import sys
@@ -18,6 +19,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 FILENAME = "seoul-bollard-illustrative-telescopic.glb"
 GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-flush-grip.glb"
 ROLLED_LIP_FILENAME = "seoul-bollard-illustrative-telescopic-rolled-lip.glb"
+SATIN_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-satin-band.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -80,12 +82,15 @@ def add_grip_crown(vertices, faces, finishes):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--flush-grip"], ["--rolled-lip"]):
-        raise ValueError("Expected no arguments, --flush-grip or --rolled-lip")
+    if args not in ([], ["--flush-grip"], ["--rolled-lip"], ["--satin-band"]):
+        raise ValueError("Expected no arguments, --flush-grip, --rolled-lip or --satin-band")
     flush_grip = args == ["--flush-grip"]
+    satin_band = args == ["--satin-band"]
     profile = PROFILE
     crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
     filename = GRIP_FILENAME if flush_grip else FILENAME
+    if satin_band:
+        filename = SATIN_BAND_FILENAME
     if args == ["--rolled-lip"]:
         # Roll the exposed edge over a 5 mm quarter round. Maintain the
         # socket footprint, top height and inner wiper seat.
@@ -122,7 +127,10 @@ def main():
     mesh = bpy.data.meshes.new("Telescopic bollard")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
-    for name, color, roughness, metallic in FINISHES:
+    for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
+        if satin_band and finish == BAND:
+            # Directional dielectric sheen on the face of the amber film.
+            roughness = 0.24
         material = make_pbr_material(name, roughness, metallic)
         nodes = material.node_tree.nodes
         nodes.remove(nodes.get("Color Attribute"))
