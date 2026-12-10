@@ -20,9 +20,7 @@ export function mk(I, b, h) {
     const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
     o += 4;
     for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
-    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-    for (const [x, z] of P) { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z); }
-    items.push({ t, w, P, Y, bb: [x0 - 4, z0 - 4, x1 + 4, z1 + 4] });
+    items.push({ t, w, P, Y });
   }
   // SM 대입과 같은 작업 안에서 ready를 보내므로 첫 build 전에 준비가 끝난다
   self.postMessage({ type: 'ready' });
@@ -76,7 +74,7 @@ function build(items, ch, [B, ways]) {
   // 땅 위 차도(동네길 이상, 교량 제외) 위에는 육교 기둥을 세우지 않는다
   const onGround = (x, z, pad) => ways.some(r => r.c <= 4 && !r.b && r.pts.some((p, i) => i && segD(x, z, r.pts[i - 1], p) < r.w * .5 + pad));
   const cx0 = ch.tx * 500, cz0 = ch.tz * 500, inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= cz0 && p[1] < cz0 + 500;
-  const mine = items.filter(it => it.bb[2] >= cx0 - 60 && it.bb[0] <= cx0 + 560 && it.bb[3] >= cz0 - 60 && it.bb[1] <= cz0 + 560);
+  const mine = items.filter(it => it.P.some(p => abs(p[0] - cx0 - 250) < 320 && abs(p[1] - cz0 - 250) < 320));
   const out = [];
   if (!mine.length || !near && mine.every(it => it.t < 2)) return;
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
