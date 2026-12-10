@@ -12,6 +12,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, finalize_and_expor
 
 FILENAME = "seoul-plant-saucer-illustrative.glb"
 MINERAL_FILENAME = "seoul-plant-saucer-illustrative-mineral-ring.glb"
+PATCHY_FILENAME = "seoul-plant-saucer-illustrative-patchy-mineral.glb"
 BASE_SEGMENTS = 24
 MINERAL_SEGMENTS = 36
 CLAY = (0.59, 0.34, 0.25)
@@ -49,31 +50,48 @@ def basin_profile(mineral_ring):
     ]
 
 
+def mineral_blend(ring_index, angle, deposit, patchy):
+    # Leave breaks and thin sections around the waterline.
+    coverage = max(0.0, 0.57 + 0.33 * cos(3 * angle + 0.4) + 0.22 * sin(5 * angle))
+    if patchy:
+        # Each sample on the inner slope has its own coverage, so the
+        # chalky edge breaks up and trails downslope in a few spots.
+        sectors = 0.42 + 0.36 * cos(3 * angle + 0.4) + 0.27 * sin(7 * angle + 0.6)
+        upper_edge = len(PROFILE) - 2
+        lower_edge = upper_edge + 2
+        if ring_index == upper_edge:
+            return 0.28 * max(0.0, sectors - 0.34)
+        if ring_index == lower_edge:
+            return 0.48 * max(0.0, sectors + 0.27 * sin(4 * angle) - 0.42)
+        coverage = max(0.0, sectors - 0.14)
+    return deposit * coverage
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--blockout", action="store_true")
     mode.add_argument("--mineral-ring", action="store_true")
+    mode.add_argument("--patchy-mineral", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires a separate output path")
-    filename = MINERAL_FILENAME if args.mineral_ring else FILENAME
+    mineral_ring = args.mineral_ring or args.patchy_mineral
+    filename = PATCHY_FILENAME if args.patchy_mineral else MINERAL_FILENAME if mineral_ring else FILENAME
     output = (args.output or Path(OUT_DIR) / filename).resolve()
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
-    segments = MINERAL_SEGMENTS if args.mineral_ring else BASE_SEGMENTS
-    profile = [(*point, 0.0) for point in BLOCKOUT] if args.blockout else basin_profile(args.mineral_ring)
-    for radius, height, shade, deposit in profile:
+    segments = MINERAL_SEGMENTS if mineral_ring else BASE_SEGMENTS
+    profile = [(*point, 0.0) for point in BLOCKOUT] if args.blockout else basin_profile(mineral_ring)
+    for ring_index, (radius, height, shade, deposit) in enumerate(profile):
         ring = []
         for i in range(segments):
             angle = tau * i / segments
             vertex = mesh.verts.new((radius * cos(angle), radius * sin(angle), height))
-            # Leave breaks and thin sections around the waterline.
-            coverage = max(0.0, 0.57 + 0.33 * cos(3 * angle + 0.4) + 0.22 * sin(5 * angle))
-            blend = deposit * coverage
+            blend = mineral_blend(ring_index, angle, deposit, args.patchy_mineral)
             colors[vertex] = tuple(clay * shade * (1 - blend) + salt * blend
                                    for clay, salt in zip(CLAY, MINERAL))
             ring.append(vertex)
