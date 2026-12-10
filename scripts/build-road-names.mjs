@@ -1,6 +1,6 @@
 // 실제 도로명 표지판 데이터 빌더 (OpenStreetMap, ODbL)
 // - 입력: Overpass API JSON (way + tags + geom). 없으면 --fetch 로 직접 내려받습니다.
-// - 출력: public/data/road-names.bin (RNM1: 이름표 JSON + Int16 미터 폴리라인)
+// - 출력: public/data/road-names.bin (RNM2: 이름표 JSON + Int16 미터 폴리라인)
 // - 교차로 신호등 도로명판은 런타임에 "팔(arm) 방향과 나란한, 가장 가까운 실제 도로"의 이름을 고릅니다.
 // - 영문은 OSM name:en 을 쓰고, 없으면 국어의 로마자 표기법 + 도로명 표기 규칙(-daero, -ro, -gil)으로 변환합니다.
 // 사용: node scripts/build-road-names.mjs --osm=path/to/seoul-roads-osm.json
@@ -78,17 +78,17 @@ for (const el of osm.elements || []) {
 }
 if (!ways.length) throw new Error('도로명 way 0건');
 
-// 이진 레이아웃: "RNM1" | u32 jsonLen | json | pad4 | u32 wayCount | per way: u16 nameIdx, u16 nPts, i16[nPts*2]
+// 이진 레이아웃: "RNM2" | u32 jsonLen | json | pad4 | u32 wayCount | per way: u16 nameIdx, u16 nPts, u16 base(10m, 0xFFFF=번호 없음), u16 0, i16[nPts*2]
 const json = Buffer.from(JSON.stringify({ v: 1, src: 'OpenStreetMap contributors (ODbL)', bbox: BBOX, names }), 'utf8');
 const head = 8 + json.length, pad = (4 - (head % 4)) % 4;
 let bytes = head + pad + 4;
-for (const [, S] of ways) bytes += 4 + S.length * 2;
+for (const [, S] of ways) bytes += 8 + S.length * 2;
 const buf = Buffer.alloc(bytes);
-buf.write('RNM1', 0, 'ascii'); buf.writeUInt32LE(json.length, 4); json.copy(buf, 8);
+buf.write('RNM2', 0, 'ascii'); buf.writeUInt32LE(json.length, 4); json.copy(buf, 8);
 let o = head + pad;
 buf.writeUInt32LE(ways.length, o); o += 4;
 for (const [id, S] of ways) {
-  buf.writeUInt16LE(id, o); buf.writeUInt16LE(S.length >> 1, o + 2); o += 4;
+  buf.writeUInt16LE(id, o); buf.writeUInt16LE(S.length >> 1, o + 2); buf.writeUInt16LE(0xffff, o + 4); buf.writeUInt16LE(0, o + 6); o += 8;
   for (const v of S) { buf.writeInt16LE(v, o); o += 2; }
 }
 fs.writeFileSync(OUT, buf);
