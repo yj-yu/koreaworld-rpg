@@ -648,3 +648,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 송전탑, 송전선 (power-lines.js)
 - 위치: Overture Maps base/infrastructure `power_tower` 점, `power_line` 선(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-power.py` → `raw/overture/power.json`(저장소 밖) → `scripts/build-power-lines.mjs` → `public/data/power-lines.json`.
 - 모양: `public/props-ext/power-lines.js`가 절차적으로 만드는 격자 철탑 한 종류(저장소 자체 제작)와 처짐 3 % 전선. 높이는 OSM height가 없으면 전압으로 추정(345 kV 60 m, 154 kV 45 m), 팔 모양,전선 가닥 수도 추정(estimated).
+
+## 버스정류장 이름판, BIS 노선 번호 (bus-boards.js)
+- 글자: Overture Maps base/infrastructure `bus_stop`의 OSM `name`, `ref`(정류장 번호), `route_ref`(노선)(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-bus-boards.py` → `raw/overture/bus-boards.json`(저장소 밖) → `scripts/build-bus-boards.mjs` → `public/data/bus-boards.json`(서울 9,722곳, 노선 있는 곳 5,043곳).
+- 그리기: `public/props-ext/bus-boards.js`가 쉘터 이름판과 BIS 화면에 공용 글리프 아틀라스로 쓴다. 쉘터 셰이더의 가짜 글자 무늬는 `scripts/patches/bus-shelter-real-text.mjs`로 지웠다. 노선 색은 서울 버스 종류 근사, 도착 시각 같은 실시간 정보는 그리지 않는다. OSM에 노선이 없는 정류장은 BIS 줄이 비어 있다.
