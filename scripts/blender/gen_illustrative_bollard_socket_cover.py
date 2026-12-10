@@ -22,7 +22,7 @@ LID = (0.40, 0.43, 0.45)
 RECESS = (0.19, 0.21, 0.22)
 
 
-def add_profile(mesh, colors, profile, *, capped=False):
+def add_profile(mesh, colors, profile, *, capped=False, smooth=False):
     """Sweep an outside-to-inside profile, optionally capping both ends."""
     rings = []
     for radius, height, color in profile:
@@ -38,10 +38,17 @@ def add_profile(mesh, colors, profile, *, capped=False):
     for first, second in zip(rings, following):
         for side in range(SIDES):
             next_side = (side + 1) % SIDES
-            mesh.faces.new((first[side], first[next_side], second[next_side], second[side]))
+            face = mesh.faces.new((first[side], first[next_side], second[next_side], second[side]))
+            face.smooth = smooth
     if capped:
         mesh.faces.new(reversed(rings[0]))
         mesh.faces.new(rings[-1])
+    if smooth:
+        # Smooth around each circular band and retain the crease at every
+        # profile break so bevel normals cannot bleed into the flat ledges.
+        for ring in rings:
+            for vertex, following_vertex in zip(ring, ring[1:] + ring[:1]):
+                mesh.edges.get((vertex, following_vertex)).smooth = False
 
 
 def generate(output, blockout):
@@ -57,12 +64,12 @@ def generate(output, blockout):
             (0.0985, 0, FRAME), (0.078, 0, FRAME),
             (0.0765, -0.0015, FRAME), (0.0765, -0.014, RECESS),
             (0.066, -0.014, RECESS), (0.066, -0.030, RECESS),
-        ])
+        ], smooth=True)
         add_profile(mesh, colors, [
             (0.074, -0.013, LID), (0.074, -0.0025, LID),
             (0.0725, -0.001, LID), (0.011, -0.001, LID),
             (0.0095, -0.0025, LID), (0.0095, -0.007, RECESS),
-        ], capped=True)
+        ], capped=True, smooth=True)
 
     mesh.normal_update()
     if (not all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
