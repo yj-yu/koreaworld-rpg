@@ -63,6 +63,7 @@ const consumers = {
   'npc/seoul-citizens.json': ['src/npc/index.js'],
   'npc/routines.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
+  'phone.json': ['public/phone/phone.js'],
   'quests-catalog.json': ['src/quests/index.js'],
   'racing-circuits.json': ['src/racing/index.js'],
   'racing-meta.json': ['src/racing/index.js'],
@@ -84,7 +85,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = files('src', /\.(?:js|mjs)$/).map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();
