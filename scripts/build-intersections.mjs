@@ -30,7 +30,9 @@ for (const [name, , lat, lon] of raw.rows) {
   const near = seen.get(ko)?.some(([px, pz]) => Math.hypot(px - x, pz - z) < 40);
   if (near) continue;
   (seen.get(ko) || seen.set(ko, []).get(ko)).push([x, z]);
-  rows.push([ko, romanizeJunction(ko), x, z]);
+  const en = romanizeJunction(ko);
+  // 로마자가 너무 길면(상호,건물명 붙은 긴 이름) 명판에 영문 줄을 빼고 국문만
+  rows.push([ko, en.length <= 24 ? en : '', x, z]);
 }
 rows.sort((a, b) => a[3] - b[3] || a[2] - b[2]);
 fs.writeFileSync(OUT, JSON.stringify({ v: 1, src: raw.src, rows }));
