@@ -12,6 +12,7 @@ Blender (x, y, z) -> Three.js (x, z, -y)):
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
   blender --background --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-rafters
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-chamfered-rafters
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-tile-ends
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-matte-giwa
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
@@ -302,7 +303,9 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
 
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
-def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False):
+def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
+                        chamfered_rafters=False):
+    exposed_rafters = exposed_rafters or chamfered_rafters
     exposed_rafters = exposed_rafters or matte_giwa
     clear_scene()
     bm, cmap = bmesh.new(), {}
@@ -410,7 +413,7 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
               (2.04, 2.70, 0.02)]
     add_part(bm, cmap, build_hex_roof_shell(soffit, flip_down=True), RAFTER_PINE)
     if exposed_rafters:
-        add_pavilion_rafter_tails(bm, cmap, soffit)
+        add_pavilion_rafter_tails(bm, cmap, soffit, chamfered_rafters)
 
     # The preview rounds the lower edge into the soffit while keeping both
     # boundary rings aligned with the existing roof and soffit shells.
@@ -465,6 +468,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
     add_part(bm, cmap, make_cyl(0.19, 0.05, 0.20, 6, (0, 0, 4.34), cap_bot=False), FINIAL_STN, smooth=True)
 
     filename = "park-pavilion-illustrative-rafters.glb" if exposed_rafters else "park-pavilion.glb"
+    if chamfered_rafters:
+        filename = "park-pavilion-illustrative-chamfered-rafters.glb"
     if tile_ends:
         filename = "park-pavilion-illustrative-tile-ends.glb"
     if matte_giwa:
@@ -491,7 +496,7 @@ def add_pavilion_tile_ends(bm, cmap, a0, a1, eave):
                                    cap_bot=False), clay)
 
 
-def add_pavilion_rafter_tails(bm, cmap, soffit):
+def add_pavilion_rafter_tails(bm, cmap, soffit, chamfered=False):
     # Fan across each hip face. Keep the ends behind the fascia and bury
     # the top of each timber in the soffit to avoid flush, overlapping faces.
     tail_color = (0.72, 0.51, 0.30)
@@ -514,7 +519,16 @@ def add_pavilion_rafter_tails(bm, cmap, soffit):
             span = points[1] - points[0]
             center = (points[0] + points[1]) * 0.5
             rotation = span.to_track_quat("X", "Z").to_matrix()
-            add_part(bm, cmap, make_box(span.length, 0.085, 0.11, center, rot=rotation), tail_color)
+            if chamfered:
+                tail = make_box(span.length, 0.085, 0.11, (0, 0, 0))
+                # Local -X points toward the eave. Ease the exposed end only.
+                rim = [edge for edge in tail.edges if all(v.co.x < 0 for v in edge.verts)]
+                bmesh.ops.bevel(tail, geom=rim, offset=0.010, segments=1, affect='EDGES')
+                bmesh.ops.transform(tail, matrix=Matrix.Translation(center) @ rotation.to_4x4(),
+                                    verts=tail.verts)
+            else:
+                tail = make_box(span.length, 0.085, 0.11, center, rot=rotation)
+            add_part(bm, cmap, tail, tail_color)
 
 
 # ── 2. Seoul Park Bench + Bronze Lantern + Park Trail Signboard (벤치+공원등+안내판) ──
@@ -762,6 +776,8 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if args == ["--illustrative-rafters"]:
         build_park_pavilion(exposed_rafters=True)
+    elif args == ["--illustrative-chamfered-rafters"]:
+        build_park_pavilion(chamfered_rafters=True)
     elif args == ["--illustrative-tile-ends"]:
         build_park_pavilion(exposed_rafters=True, tile_ends=True)
     elif args == ["--illustrative-matte-giwa"]:
@@ -771,5 +787,5 @@ if __name__ == "__main__":
     elif not args:
         main()
     else:
-        raise SystemExit("Expected --illustrative-rafters, --illustrative-tile-ends, "
+        raise SystemExit("Expected --illustrative-rafters, --illustrative-chamfered-rafters, --illustrative-tile-ends, "
                          "--illustrative-matte-giwa, --illustrative-villa-canopy or no arguments")
