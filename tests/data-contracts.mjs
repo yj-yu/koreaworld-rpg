@@ -63,6 +63,7 @@ const consumers = {
   'racing-circuits.json': ['src/racing/index.js'],
   'racing-meta.json': ['src/racing/index.js'],
   'road-names/index.json': ['src/traffic/index.js'],
+  'intersections.json': ['src/traffic/index.js'],
   'roof-records.json': ['src/walking.js'],
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-community-props.json': ['src/props/rooftop-props.js'],
