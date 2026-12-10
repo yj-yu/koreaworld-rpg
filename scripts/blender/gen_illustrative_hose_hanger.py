@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-hose-hanger-illustrative.glb"
+ROUNDED_PLATE_FILENAME = "seoul-hose-hanger-illustrative-rounded-mount.glb"
 COATED_STEEL = (0.28, 0.34, 0.31)
 ZINC = (0.64, 0.65, 0.62)
 HALF_SWEEP = math.radians(60)
@@ -47,6 +48,30 @@ def curved_saddle():
     return saddle
 
 
+def rounded_mount():
+    plate = bmesh.new()
+    radius = 0.016
+    profile = []
+    for quadrant in range(4):
+        diagonal = math.pi * (quadrant + 0.5) / 2
+        center_x = math.copysign(0.093 - radius, math.cos(diagonal))
+        center_z = 0.110 + math.copysign(0.110 - radius, math.sin(diagonal))
+        for step in range(5):
+            angle = math.pi * (quadrant + step / 4) / 2
+            profile.append((center_x + radius * math.cos(angle),
+                            center_z + radius * math.sin(angle)))
+    front, back = [
+        [plate.verts.new((x, y, z)) for x, z in profile]
+        for y in (-0.008, 0)
+    ]
+    plate.faces.new(front)
+    plate.faces.new(back[::-1])
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        plate.faces.new((front[j], front[i], back[i], back[j]))
+    return plate
+
+
 def support_gusset(x):
     gusset = bmesh.new()
     # The horizontal edge meets the underside of the saddle. The short
@@ -68,12 +93,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--blockout", type=Path, help="export the rectangular baseline here")
-    mode.add_argument("--output", type=Path, help="override the finished GLB path")
+    mode.add_argument("--rounded-mount", action="store_true", help="export the rounded mounting plate variant")
+    parser.add_argument("--output", type=Path, help="override the GLB path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.blockout and args.output:
+        parser.error("--blockout already specifies the output path")
 
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
-    plate = furniture.make_box(0.186, 0.008, 0.220, (0, -0.004, 0.110))
+    plate = (rounded_mount() if args.rounded_mount
+             else furniture.make_box(0.186, 0.008, 0.220, (0, -0.004, 0.110)))
     furniture.add_part(mesh, colors, plate, COATED_STEEL)
 
     if args.blockout:
@@ -83,11 +112,13 @@ def main():
     else:
         furniture.add_part(mesh, colors, curved_saddle(), COATED_STEEL, smooth=True)
         fastener_axis = Matrix.Rotation(math.pi / 2, 3, "X")
+        mounting_heights = (0.186, 0.028) if args.rounded_mount else (0.186,)
         for x in (-0.056, 0.056):
             furniture.add_part(mesh, colors, support_gusset(x), COATED_STEEL)
-            head = furniture.make_cyl(0.008, 0.0066, 0.005, 6, (x, -0.0095, 0.186),
-                                      rot=fastener_axis)
-            furniture.add_part(mesh, colors, head, ZINC)
+            for z in mounting_heights:
+                head = furniture.make_cyl(0.008, 0.0066, 0.005, 6, (x, -0.0095, z),
+                                          rot=fastener_axis)
+                furniture.add_part(mesh, colors, head, ZINC)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
@@ -97,10 +128,12 @@ def main():
         edge.smooth = edge.calc_face_angle() < math.radians(15)
 
     output = args.blockout or args.output
+    filename = ROUNDED_PLATE_FILENAME if args.rounded_mount else FILENAME
     if output:
         furniture.OUT_DIR = str(output.resolve().parent)
+        filename = output.name
     furniture.finalize_and_export(
-        output.name if output else FILENAME, mesh, colors,
+        filename, mesh, colors,
         roughness=0.72, metallic=0.0, illustrative=True,
         surface_finishes=(
             ("Satin zinc hardware", {"roughness": 0.49, "metallic": 0.72}, (ZINC,)),
