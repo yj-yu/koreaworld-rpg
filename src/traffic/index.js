@@ -257,8 +257,7 @@ export function buildRoadGraph(mapRoads, places, zones) {
         if (a) for (let q = 0; q < a.length; q += 2) {
           const o = roads[a[q]], j = a[q + 1];
           if (a[q] === ri || o[0] !== r[0]) continue;
-          const ol = Mhypot(o[j + 2] - o[j], o[j + 3] - o[j + 1]) || 1;
-          if (Mabs(((o[j + 2] - o[j]) * dx + (o[j + 3] - o[j + 1]) * dz) / ol) < 0.94) continue;
+          if (Mabs((o[j + 2] - o[j]) * dx + (o[j + 3] - o[j + 1]) * dz) < 0.94 * Mhypot(o[j + 2] - o[j], o[j + 3] - o[j + 1])) continue;
           const p = segProj(mx, mz, o[j], o[j + 1], o[j + 2], o[j + 3]), d = Msqrt(p[3]);
           if (p[0] > 0 && p[0] < 1 && d > 4 && d < Mmax(r[1], o[1]) && d < bd) { bd = d; side = (p[1] - mx) * -dz + (p[2] - mz) * dx; }
         }
