@@ -4,14 +4,16 @@
 //   sc: 초,중,고 학교 점 (data/places/overture-schools.json, Overture Maps places; scripts/fetch-overture-schools.py로 갱신)
 //   vd: 노점, 가판 소품(InstancedMesh 이름)과 상인이 서는 로컬 오프셋 [이름, ox, oz, 방향 더하기(라디안)]
 //   bn, sbR, sbAct: 벤치 소품과 좌판 오프셋 (공원 어르신 모임, 쉬는 시민 앉기)
+//   cv, lu, mk, ch: 편의점, 식당 밀집 거리, 시장, 교회와 절 (Overture places, 생활 장면 자리)
 //   k: 시간대, 배율 표 (run: 한강 러너, stopR: 버스 대기줄 반경, umb/dog: 우산, 강아지 색). 모두 추정 규칙이며 실측 유동인구가 아니다 (서울 생활인구 자료는 아직 못 받음).
 import fs from 'node:fs';
 const sub = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8'));
 const sch = JSON.parse(fs.readFileSync('data/places/overture-schools.json', 'utf8'));
+const scn = JSON.parse(fs.readFileSync('data/places/overture-npc-scenes.json', 'utf8'));
 const r5 = v => Math.round(v * 1e5) / 1e5;
 const out = {
   schemaVersion: 'seoulsim.npc-places.v1',
-  source: ['subway-stations.json (OpenStreetMap ODbL, Wikidata CC0)', sch.source],
+  source: ['subway-stations.json (OpenStreetMap ODbL, Wikidata CC0)', sch.source, scn.source],
   estimated: true,
   st: sub.stations.map(s => [r5(s.lat), r5(s.lon)]),
   sc: sch.rows.map(([la, lo, l]) => [la, lo, l]),
@@ -23,6 +25,8 @@ const out = {
   bk: [[37.55395, 126.92233, 0, '홍대 걷고싶은거리']], // 신촌 연세로는 평일 버스가 다니는 차도라 뺐다
   // 밤 번화가 [lat, lon, 이름]: 19시~새벽 2시 인파 배율 ntMul(주말 ntWe 배 더), 새로 나오는 사람 중 ntAr 비율은 청년 모습
   nt: [[37.5563, 126.9236, '홍대입구'], [37.5345, 126.9946, '이태원'], [37.4979, 127.0276, '강남역'], [37.5559, 126.9369, '신촌'], [37.5404, 127.0692, '건대입구']],
+  // 생활 장면 자리 (data/places/overture-npc-scenes.json, scripts/fetch-overture-npc-scenes.py): 정수 [lat*1e5-3742000, lon*1e5-12676000] 평평한 배열, ch는 [.., .., 0 교회 1 절]
+  cv: scn.cv, lu: scn.lu, mk: scn.mk, ch: scn.ch,
   k: {
     rush: [[7, 9.5], [17.5, 19.75]], stR: 380, stMul: 1.8, stAr: 0.45,
     school: [[[7.9, 8.75], [12.6, 15.2]], [[7.6, 8.4], [15.4, 17]], [[7.4, 8.1], [16, 17.5], [21.5, 22.3]]], scR: 260, scMul: 1.35, scAr: 0.6,
@@ -32,7 +36,9 @@ const out = {
     run: [[5.5, 8.5], [18.5, 22]], runP: 0.4, runR: 700, stopR: 150,
     pick: [12.6, 15.4], pickR: 220, umb: [0x1f2937, 0x111827, 0x1e3a8a, 0x7f1d1d, 0xf8fafc, 0x0f766e, 0xca8a04, 0x6b21a8, 0x334155, 0xbe185d],
     dog: [0xf5f5f4, 0x8b5a2b, 0xd6a35c, 0x1c1917, 0xe7d3b0, 0x57534e], circle: [9, 17.5], circleR: 85, vendR: 90,
+    // 점심 줄과 식후 수다, 심야 편의점, 시장 흥정, 주말 교회(예배 뒤)와 절 시간대 (추정)
+    lunch: [11.67, 13.25], luR: 170, late: [[22, 24], [0, 3.5]], cvR: 150, mkH: [9, 19.5], mkR: 200, chH: [[10.5, 13.5], [9, 16]], chR: 300, scGate: 40,
   },
 };
 fs.writeFileSync('public/data/npc/places.json', JSON.stringify(out) + '\n');
-console.log('places.json', fs.statSync('public/data/npc/places.json').size, 'B; stations', out.st.length, 'schools', out.sc.length);
+console.log('places.json', fs.statSync('public/data/npc/places.json').size, 'B; stations', out.st.length, 'schools', out.sc.length, 'cv', out.cv.length / 2, 'lu', out.lu.length / 2, 'mk', out.mk.length / 2, 'ch', out.ch.length / 3);
