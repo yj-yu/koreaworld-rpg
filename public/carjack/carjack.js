@@ -21,7 +21,7 @@ export function createCarjack(g) {
     fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
     radioOff: '📻 라디오 끔', theft: '차량 탈취', copTheft: '순찰차 탈취', witness: '목격자 신고', punch: '👊 퍽! 운전자가 반격했습니다', bang: '✊ 쾅쾅! 운전자가 창문을 두드립니다',
     helpT: '차량 탈취, 시점',
-    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
+    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['운전 중 도색 (3,000원, 경찰 없으면 수배 해제)', 'P'], ['택시를 몰면 손님이 노란 기둥에서 기다림', ''], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
   };
   const FLEE = ['으악! 내 차!', '경찰 불러요!!', '할부도 안 끝났는데!', '보험 처리 되나...', '거기 서!', '오늘 세차했단 말이야!', '블랙박스 다 찍혔어!'];
   const ANGRY = ['너 거기 안 서?!', '내 차 내놔!', '내려! 당장 내려!', '번호판 외웠어!'];
@@ -604,11 +604,101 @@ export function createCarjack(g) {
     air = airMax = 0;
   }
 
+  // ---- 택시 영업: 택시(쏘나타 택시)를 몰면 근처 길가에 손님이 손을 들고, 태워서 목적지에 내려 주면 요금 ----
+  // 요금은 2025 서울 중형택시 기본 4,800원(1.6km) + 131m마다 100원, 빨리 도착하면 팁.
+  let taxi = null, taxiT = 3, beacon = null;
+  const roadNear = (x, z, r) => G().streamer?.nearestRoad?.(x, z, r);
+  function mkBeacon() {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+    m.renderOrder = 3; G().scene?.add(m); return m;
+  }
+  function taxiEnd(msg) {
+    if (taxi?.pax) { taxi.pax.removeFromParent(); taxi.pax.traverse(o => o.geometry?.dispose()); }
+    if (taxi && G().map && G().map.dest === taxi.dest) G().map.dest = taxi.prevDest || null;
+    taxi = null; if (beacon) beacon.visible = false; if (msg) toast(msg); taxiT = 6;
+  }
+  function stepTaxi(dt) {
+    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sonata' && !C.raceMode;
+    if (!isTaxi) { if (taxi) taxiEnd(taxi.onboard ? '🚕 손님이 화를 내며 내렸습니다' : ''); return; }
+    const spd = abs(C.speed);
+    if (!taxi) {
+      if ((taxiT -= dt) > 0) return;
+      const a = random() * PI * 2, r = roadNear(C.pos.x + sin(a) * 90, C.pos.z + cos(a) * 90, 60);
+      if (!r) { taxiT = 3; return; }
+      const lx = -r.dz, lz = r.dx, ll = hypot(lx, lz) || 1, side = (r.w || 8) / 2 + 1.4;
+      const pax = makeDriver(false), x = r.x + lx / ll * side, z = r.z + lz / ll * side;
+      pax.position.set(x, g.surfaceAt(x, z, C.pos.y + 3), z);
+      pax.userData.ra.rotation.x = -2.8; // 손 들기
+      taxi = { pax, x, z, onboard: false, t: 0 };
+      beacon ||= mkBeacon(); beacon.visible = true; beacon.position.set(x, pax.position.y + 30, z);
+      taxi.prevDest = G().map?.dest || null; if (G().map) G().map.dest = taxi.dest = { x, z, label: '택시 손님' };
+      toast('🚕 손님이 택시를 부릅니다 (노란 기둥)');
+      return;
+    }
+    taxi.t += dt;
+    if (!taxi.onboard) {
+      const d = hypot(C.pos.x - taxi.x, C.pos.z - taxi.z);
+      taxi.pax.lookAt(C.pos.x, taxi.pax.position.y, C.pos.z);
+      if (d > 260 || taxi.t > 120) { taxiEnd('🚕 손님이 다른 택시를 탔습니다'); return; }
+      if (d < 9 && spd < 1.5) {
+        // 목적지: 350~1000m 떨어진 길
+        let r = null;
+        for (let k = 0; k < 6 && !r; k++) { const a = random() * PI * 2, L = 350 + random() * 650; r = roadNear(C.pos.x + sin(a) * L, C.pos.z + cos(a) * L, 120); }
+        if (!r) { taxiEnd('🚕 손님이 갈 곳을 못 정했습니다'); return; }
+        taxi.pax.visible = false; taxi.onboard = true; taxi.t = 0; taxi.gx = r.x; taxi.gz = r.z;
+        taxi.dist = hypot(r.x - C.pos.x, r.z - C.pos.z); taxi.limit = 25 + taxi.dist / 9;
+        beacon.position.set(r.x, g.surfaceAt(r.x, r.z, C.pos.y + 50) + 30, r.z);
+        if (G().map) G().map.dest = taxi.dest = { x: r.x, z: r.z, label: '택시 목적지' };
+        toast(`🚕 "${pick(['서울대입구역이요, 아니 저기 노란 기둥까지요', '빨리 좀 가 주세요!', '안전운전 부탁해요', '기사님, 라디오 좀 켜 주세요'])}" 목적지 ${(taxi.dist / 1000).toFixed(1)}km, 제한 ${Math.round(taxi.limit)}초`);
+      }
+      return;
+    }
+    const d = hypot(C.pos.x - taxi.gx, C.pos.z - taxi.gz);
+    if (d < 14 && spd < 2) {
+      const fare = 4800 + Math.max(0, Math.ceil((taxi.dist - 1600) / 131)) * 100, tip = taxi.t < taxi.limit ? Math.round((taxi.limit - taxi.t) * 40 / 100) * 100 + 1000 : 0;
+      G().quests?.addWon?.(fare + tip); save.fares = (save.fares || 0) + 1; store();
+      taxiEnd(`🚕 운행 완료! 요금 ${fare.toLocaleString()}원${tip ? ', 팁 ' + tip.toLocaleString() + '원' : ''} (누적 ${save.fares}회)`);
+      return;
+    }
+    if (taxi.t > taxi.limit * 2.2) taxiEnd('🚕 너무 늦어서 손님이 내렸습니다');
+  }
+
+  // ---- 경찰 따돌림 보상: 수배가 단계별로 식어서 풀리면(체포가 아니면) 현금 ----
+  let wPrev = 0, wMax = 0;
+  function stepWanted() {
+    const w = tr()?.wanted; if (!w) return;
+    const L = w.level;
+    if (L > 0) wMax = max(wMax, L);
+    if (wPrev > 0 && L === 0) {
+      const cop = agents().some(a => a.police && a.active && hypot(a.motion[4] - P.x, a.motion[6] - P.z) < 14);
+      if (!(wPrev > 1 || cop) && wMax) { const won = wMax * 8000; G().quests?.addWon?.(won); save.escapes = (save.escapes || 0) + 1; store(); toast(`🚨 경찰을 따돌렸습니다! 최고 ★${wMax}, +${won.toLocaleString()}원`); }
+      wMax = 0;
+    }
+    wPrev = L;
+  }
+
+  // ---- 도색소 (운전 중 P): 3,000원에 차 색을 바꾸고, 근처에 경찰이 없으면 수배를 지운다 ----
+  const PAINT = [0xc8102e, 0x0b3d91, 0x111111, 0xf4f4f4, 0xffc20e, 0x2e8b57, 0xff6f00, 0x6a0dad, 0x7fb3d5, 0xb8860b];
+  function repaint() {
+    const F = fl(), sp = F?.currentSpec; if (st.mode !== 'drive' || !sp || abs(C.speed) > 3) { toast('🎨 차를 세운 뒤 P를 누르세요'); return; }
+    const q = G().quests;
+    if (q?.addWon && q.addWon(-3000) === false) { toast('🎨 도색비 3,000원이 부족합니다'); return; }
+    let big = 0, body = null;
+    F.root.traverse(o => { if (o.isMesh && o.material?.color && o.geometry && o !== door?.low && o !== door?.win && !cockpit?.grp.getObjectById(o.id)) { o.geometry.computeBoundingBox?.(); const b = o.geometry.boundingBox, v = b ? (b.max.x - b.min.x) * (b.max.z - b.min.z) : 0; if (v > big) { big = v; body = o; } } });
+    if (!body) return;
+    const col = pick(PAINT), old = body.material.color.getHex();
+    F.root.traverse(o => { if (o.isMesh && o.material?.color?.getHex?.() === old && !Array.isArray(o.material)) { if (!o.material._cjOwn) { o.material = o.material.clone(); o.material._cjOwn = 1; } o.material.color.setHex(col); } });
+    const w = tr()?.wanted, cop = agents().some(a => a.police && a.active && hypot(a.motion[4] - P.x, a.motion[6] - P.z) < 150);
+    if (w?.level && !cop) { w.clear(); wMax = 0; wPrev = 0; toast('🎨 새 색으로 도색! 경찰이 차를 못 알아봅니다 (-3,000원)'); }
+    else toast('🎨 새 색으로 도색했습니다 (-3,000원)');
+  }
+
   // ---- 키 ----
   addEventListener('keydown', e => {
     if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
     if (e.code === 'KeyC' && st.mode !== 'fly') setFp(!fp);
     else if (e.code === 'KeyR' && st.mode === 'drive' && !C.raceMode) radioOn(station + 1);
+    else if (e.code === 'KeyP' && st.mode === 'drive') repaint();
   });
 
   G().ensureUi?.()?.then?.(u => u?.addHelp?.(T.helpT, T.help));
@@ -623,7 +713,7 @@ export function createCarjack(g) {
   let scanT = 0, scanT2 = 0, near = null;
   return {
     f,
-    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, get stats() { return { ...save }; },
+    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, repaint, get taxi() { return taxi; }, get stats() { return { ...save }; },
     nearest, pushProps, avoid, get obstacles() { return obs; },
     update(dt) {
       lastDt = min(dt, 0.05);
@@ -639,6 +729,7 @@ export function createCarjack(g) {
         if (near) prompt.textContent = `F  ${near.police ? T.takeCop : T.take}`;
       }
       stepFp(lastDt);
+      stepTaxi(lastDt); stepWanted();
       stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
       if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }
       // 걷는 동안 실제로 밀어내는 건 onWalk(walking.js 끝)에서, 여기서는 자세 유지만
