@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { loadSeoulBootData } from '../src/seoul-boot.js';
 import { axes } from '../src/streamer.js';
 import { HAN_RIVER_URL } from '../src/hanriver.js';
+import { CHEONGGYE_URL } from '../src/cheonggyecheon.js';
 import {
   SEOUL_DISTRICTS, SEOUL_DONGS, SEOUL_DONGS_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
   WORLD_STATIC_URL, detectSeoulDistrict, setSeoulDistricts,
@@ -18,7 +19,7 @@ assert.equal(SEOUL_DONGS.length, 0);
 assert.equal(detectSeoulDistrict(...seam).name, '금천구');
 
 const shaderPath = 'data/streamer-shaders.json';
-const assetPaths = ['chunks/manifest.json', shaderPath, SEOUL_DONGS_URL, WORLD_STATIC_URL, HAN_RIVER_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
+const assetPaths = ['chunks/manifest.json', shaderPath, SEOUL_DONGS_URL, WORLD_STATIC_URL, HAN_RIVER_URL, CHEONGGYE_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
 async function loadBoot(failBoundaries = false) {
   const requested = [], warnings = [];
   let release;
