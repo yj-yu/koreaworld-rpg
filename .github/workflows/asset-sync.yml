@@ -41,6 +41,7 @@ jobs:
       - name: Quick checks
         if: env.SKIP != '1'
         run: |
+          node scripts/check-conflict-markers.mjs
           npm ci --no-audit --no-fund
           node scripts/contrib.mjs check --sync
           node tests/community-oss.mjs
