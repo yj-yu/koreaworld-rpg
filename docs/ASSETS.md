@@ -571,3 +571,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - 위치: Overture Maps base/infrastructure `class parking` 면(OpenStreetMap 기여자, ODbL), 지하,다층,옥상 제외. `scripts/fetch-overture-parking.py` → `raw/overture/parking.json`(저장소 밖) → `scripts/bake-parking-lots.mjs` → `public/chunks/bake*.json` 슬롯 `parking-lot`.
 - 모델: `public/models/parking-lot.glb`, `scripts/gen-parking-lot-glb.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 20 x 16 m 모듈, 구획 2.5 x 5 m 일반 규격 예시.
 - 추정: 구획선 배치는 실측이 아니다(estimated). 주차장 면 모양과 위치만 데이터 그대로.
+
+## 어린이보호구역 붉은 노면 (school-zones)
+- 위치: Overture Maps base/land_use 교육 시설 면 중 초등학교(이름)와 유치원(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-schools.py` → `raw/overture/schools.json`(저장소 밖) → `scripts/build-school-zones.mjs` → `public/data/school-zones.json`.
+- 학교 면 외접 사각형을 18 m 넓힌 구역 안 생활도로(반폭 8 m 미만)를 도로 셰이더가 붉게 칠한다. 실제 지정 구역 경계,표시 위치가 아닌 추정(estimated).
