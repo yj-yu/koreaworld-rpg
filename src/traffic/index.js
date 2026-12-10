@@ -340,11 +340,11 @@ export function buildRoadGraph(mapRoads, places, zones) {
     let best = null, bs = 0, bd = 9025;
     eachNear(edgeBuckets, Mfloor(st.x / BUCKET), Mfloor(st.z / BUCKET), eid => {
       const e = edges[eid], P = e.pts;
-      if (!e.b || e.L < 80) return;
+      if (!e.b || e.L < 35) return;
       for (let i = 0; i + 3 < P.length; i += 2) { const p = segProj(st.x, st.z, P[i], P[i + 1], P[i + 2], P[i + 3]); if (p[3] < bd) { bd = p[3]; best = e; bs = e.cumLen[i >> 1] + p[0] * Msqrt(p[4]); } }
     });
     if (best && best.stopS < 0) {
-      best.stopS = Mmin(best.L - 30, Mmax(30, bs));
+      best.stopS = Mmin(best.L - 18, Mmax(18, bs));
       best.sn = `${st.name}${st.kind === 'station' ? '역' : ''} 정류소`;
       busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
@@ -364,7 +364,7 @@ export function fuseRealBusStops(graph, pts) {
     let be = null, bd = Infinity, bs = 0;
     eachNear(edgeBuckets, Mfloor(x / BUCKET), Mfloor(z / BUCKET), eid => {
       const e = edges[eid], P = e.pts;
-      if (!e.b || e.bridge || e.L < 80) return;
+      if (!e.b || e.bridge || e.L < 40) return;
       const lim = e.w / 2 + 9;
       for (let j = 0; j + 3 < P.length; j += 2) {
         const ax = P[j], az = P[j + 1], dx = P[j + 2] - ax, dz = P[j + 3] - az, L2 = dx * dx + dz * dz;
