@@ -67,6 +67,10 @@ export const wanted = {
   busting(dt, near) { heat = near ? heat + dt : Math.max(0, heat - dt * 2); return heat; },
 };
 
+// ---- 폭발 (차량 폭발 지점을 교통,보행자가 읽는다) ----
+export const lastBlast = { id: 0, x: 0, z: 0 };
+export function blast(x, z) { lastBlast.id++; lastBlast.x = x; lastBlast.z = z; }
+
 // ---- 경적, 사이렌 (WebAudio 합성, 파일 없음) ----
 let ctx = null, sirenNode = null;
 const audio = () => {

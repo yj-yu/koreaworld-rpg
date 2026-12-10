@@ -4,6 +4,7 @@ import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from './specs.js';
 import * as FleetModels from './models.js';
 import { createCessna, createHeli, createParachute, updateAircraft } from './aircraft.js';
 import { disposeObject3D } from '../zero-hitch.js';
+import { createCarDamage } from './damage.js';
 import { getSh, axes, fmt } from '../streamer.js';
 
 export { FleetSpecs, FLEET_ORDER, setFleetSpecs };
@@ -16,6 +17,9 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   const root = Object.assign(new THREE.Group(), { name: FC[20] });
   scene.add(root);
   let currentId = FC[4], activeModel = null, sirenOn = false, sirenPhase = 0, paraMesh = null, paraOpen = false, garageOpen = false;
+  const damage = createCarDamage({ scene, st, onToast, onWreck: () => onModeChange?.('wreck') });
+  damage.onRepair = () => selectVehicle(currentId, true);
+  st.car.onHit = (imp, nx, nz) => { if (!isAir(currentId)) damage.hit(imp, nx, nz); };
   const isAir = id => { const k = FleetSpecs[id]?.kind; return k === 'plane' || k === 'heli'; };
   // 전조등 (2026-12-10): 차체 앞 중앙의 좌우 대칭 두 등에서 도로 앞쪽을 비춘다. 조명 개수가 바뀌면 셰이더가 다시 컴파일되므로
   // 등은 항상 장면에 두고 낮에는 세기 0으로 꺼 둔다(그림자 없음). 렌즈 발광은 좌우 같은 거리에 둔다.
@@ -48,7 +52,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAir(id) || c.pos.y < g) c.pos.y = g;
     root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0);
-    placeLamps(id); renderGarage();
+    placeLamps(id); damage.reset(model); renderGarage();
     if (!silent) { const sp = FleetSpecs[id]; onToast?.(`${sp.icon} ${sp.name} 선택`); }
     return FleetSpecs[id];
   }
@@ -89,7 +93,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId] || FleetSpecs.avante; c.nitro ??= 1;
     if (c.raceLock) { c.speed = c.drift = 0; c.boosting = false; velVec.set(0, 0, 0); root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0); return; }
-    const [, side, sh, , acc, brk] = axes(keys), steerIn = -side;
+    const [, side, sh, , acc, brk] = c.wrecked ? [0, 0, 0, 0, 0, 0] : axes(keys), steerIn = -side, weak = (c.hp ?? 100) < 30 ? .62 : 1;
     const hand = keys.has('Space'), boost = (sh || (c.raceMode && keys.has('KeyN'))) && c.nitro > .03;
     c.boosting = !!(boost && acc);
     const fx = -sin(c.yaw), fz = -cos(c.yaw), halfL = max(1, spec.length * .38), halfW = max(.4, spec.width * .45), cy = c.pos.y;
@@ -100,7 +104,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     const spd = abs(c.speed), dr = hand && spd > 9;
     c.nitro = c.boosting ? max(0, c.nitro - dt * .24) : min(1, c.nitro + dt * (dr ? .24 : .14));
     if (hand) c.speed *= pow(dr ? (acc ? .62 : .36) : .15, dt);
-    c.speed = clamp(c.speed - slope * 5.88 * dt, -12, boost ? spec.boostSpeed * 1.08 : spec.maxSpeed);
+    c.speed = clamp(c.speed - slope * 5.88 * dt, -12, (boost ? spec.boostSpeed * 1.08 : spec.maxSpeed) * weak);
     c.steer += (steerIn * spec.steer - c.steer) * min(1, dt * 7.5);
     const tgtD = dr ? clamp(c.steer * min(1, spd / 24) * .56, -.44, .44) : 0;
     c.drift = (c.drift || 0) + (tgtD - (c.drift || 0)) * min(1, dt * (dr ? 6.5 : steerIn * (c.drift || 0) < 0 ? 9.5 : 5.5));
@@ -109,7 +113,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     const my = c.yaw - c.drift * .58, mx = -sin(my), mz = -cos(my), ox = c.pos.x, oz = c.pos.z;
     c.pos.x += mx * c.speed * dt; c.pos.z += mz * c.speed * dt;
     const hit = coll.push(c.pos, clamp(spec.width * .88, 1.1, 2.6), c.pos.y + .6);
-    if (hit) { const dot = fx * hit.nx + fz * hit.nz; if (dot < -.3 && spd > 3) onToast?.(FT[6]); c.speed *= dot < -.3 ? -.25 : .9; c.drift *= .3; }
+    if (hit) { const dot = fx * hit.nx + fz * hit.nz; if (dot < -.3 && spd > 3) onToast?.(FT[6]); damage.hit(spd * max(.25, -dot), -hit.nx, -hit.nz); c.speed *= dot < -.3 ? -.25 : .9; c.drift *= .3; }
     if (c.pos.y + 1.45 > (coll?.roadCeilAt ? coll.roadCeilAt(c.pos.x, c.pos.z, c.pos.y, c.pos.y + 1.45) : Infinity)) { c.pos.x = ox; c.pos.z = oz; c.speed *= -.25; }
     clampWorld(c.pos);
     const rx = cos(c.yaw), rz = -sin(c.yaw), hC = sAt(c.pos.x, c.pos.z, cy, 3.2);
@@ -127,7 +131,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   }
 
   function update(dt, keys, velVec) {
-    updateLamps();
+    updateLamps(); damage.update(dt);
     if (activeModel && currentId === FC[7]) {
       const r = activeModel.getObjectByName(FC[9]), b = activeModel.getObjectByName(FC[10]);
       if (r && b) {
@@ -162,6 +166,6 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
-    dispose() { scene.remove(root); lampGeo.dispose(); lampMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
+    dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };
 }

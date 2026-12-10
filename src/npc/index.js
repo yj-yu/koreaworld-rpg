@@ -8,7 +8,7 @@ import {
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting,
 } from './core.js';
-import { wanted } from '../traffic/street-life.js';
+import { wanted, lastBlast } from '../traffic/street-life.js';
 import { FleetSpecs } from '../fleet/specs.js';
 import './npc.css';
 
@@ -483,8 +483,9 @@ export function createNpcManager(
 
   // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
   const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
-  let hitCd = 0;
+  let hitCd = 0, seenBlast = lastBlast.id, blNow = null;
   function carFrame() {
+    blNow = lastBlast.id !== seenBlast ? (seenBlast = lastBlast.id, lastBlast) : null;
     const c = st?.car, sp = st?.mode === 'drive' && c?.pos ? FleetSpecs[c.id] : null;
     PC.on = !!sp && (sp.kind === 'car' || sp.kind === 'bus' || sp.kind === 'moto') && abs(c.speed) > 1.2;
     if (!PC.on) return;
@@ -503,6 +504,16 @@ export function createNpcManager(
       } else { a.kdVx *= .9; a.kdVz *= .9; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y = groundAt(a, a.y); a.kdR += (a.kdT < 1 ? -a.kdR : 0) * min(1, dt * 4); }
       if (a.kdT <= 0) { a.kdT = 0; a.kdR = 0; a.flT = 7; }
       return 1;
+    }
+    if (blNow) {
+      const bx = a.x - blNow.x, bz = a.z - blNow.z, bd = hy(bx, bz);
+      if (bd < 13) {
+        // 폭발: 바깥으로 날아가 쓰러진다
+        const k = (13 - bd) * .7 / max(.5, bd);
+        a.kdT = 5 + (13 - bd) * .2; a.kdA = true; a.kdR = 0; a.kdS = -5; a.kdVx = bx * k; a.kdVz = bz * k; a.kdVy = 3 + (13 - bd) * .4; a.y = (a.y ?? 0) + .2;
+        return 1;
+      }
+      if (bd < 40) a.flT = 8;
     }
     if (a.dgT > 0) { a.dgT -= dt; a.x += a.dgX * dt; a.z += a.dgZ * dt; a.y = groundAt(a, a.y); a.p = stepWalkPhase(a.p, abs(a.dgX * dt) + abs(a.dgZ * dt), a.arch, a.hs); return 2; }
     if (!PC.on) return 0;

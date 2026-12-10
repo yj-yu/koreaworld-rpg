@@ -11,7 +11,8 @@ import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { assetUrl, pointInPoly, fmt, segProj } from '../streamer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TRAFFIC_MIX, BODY_PALETTE, KIND_DRIVE, wanted, honk, siren, stopSiren } from './street-life.js';
+import { createBreakables } from './breakables.js';
+import { TRAFFIC_MIX, BODY_PALETTE, KIND_DRIVE, wanted, honk, siren, stopSiren, lastBlast } from './street-life.js';
 export { TRAFFIC_MIX, wanted } from './street-life.js';
 
 export const loadTrafficPack = async url => {
@@ -402,6 +403,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   };
   const root = Object.assign(new THREE.Group(), { name: 'seoul-ai-traffic' });
   scene.add(root);
+  const breakables = createBreakables({ scene, st, onHit: spd => st?.car?.onHit?.(Mmin(6, spd * 0.3)) });
 
   const todN = () => TOD_N[globalThis.__game?.env?.tod] ?? +(scene?.fog?.color?.r < 0.15), uNight = { value: todN() };
   const ps = (s, v, f) => { s.vertexShader = patchShader(s.vertexShader, v); s.fragmentShader = patchShader(s.fragmentShader, f); };
@@ -458,7 +460,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       const ag = {
         kind: k, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
         maxSpeed: vmax + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, police: k === 'police', len, wid,
-        lane: 0, lo: NaN, blockT: 0, ghostT: 0, honkCd: 0, pursuit: false,
+        lane: 0, lo: NaN, blockT: 0, ghostT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
@@ -776,7 +778,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   function aheadLimit(ag, sp) {
     const m = ag.motion, x = m[4], z = m[6], y = m[5], tx = m[7], tz = m[8], look = Mmin(30, 7 + m[1] * 1.25 + ag.len * 0.5);
     const cx = Mfloor((x + tx * look * 0.5) / OB), cz = Mfloor((z + tz * look * 0.5) / OB), rr = look > 14 ? 2 : 1;
-    let who = -1;
+    let who = -1, whoV = 0;
     for (let gx = cx - rr; gx <= cx + rr; gx++) for (let gz = cz - rr; gz <= cz + rr; gz++) {
       const arr = obGrid.get(cellKey(gx, gz));
       if (!arr) continue;
@@ -795,10 +797,13 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         }
         const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6;
         const lim2 = gap <= 0 ? 0 : Mmin(sp, gap * (o.kind === 0 ? 1.15 : 0.9));
-        if (lim2 < sp) { sp = lim2; who = o.kind; }
+        if (lim2 < sp) {
+          sp = lim2; who = o.kind;
+          whoV = o.kind === 0 ? o.ref.motion[1] + (o.ref.motion[2] > 0 ? 0 : o.ref.blockT > 2 ? 0 : 0.5) : o.kind === 1 ? (o.ref.kdT > 0 ? 0 : 9) : o.kind === 3 ? Mabs(st?.car?.speed || 0) : 0;
+        }
       }
     }
-    ag._who = who;
+    ag._who = who; ag._whoV = whoV;
     return sp;
   }
 
@@ -822,6 +827,26 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       if (g > 0 && g < mg + 8) sp = g < mg ? 0 : Mmin(sp, o.motion[1]);
     }
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
+    // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 옆 차로로 옮기거나 중앙선 쪽으로 비켜 지나간다.
+    ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
+    if (ag.stuckT > (ag._who === 2 ? 3 : 1.4) && ag.swT <= 0 && !ag.pursuit) {
+      const n = laneCount(e);
+      let moved = false;
+      for (const dl of [-1, 1]) {
+        const L2 = ag.lane + dl;
+        if (moved || L2 < 0 || L2 >= n) continue;
+        let free = true;
+        for (const index of edgeAgents.get(e) || []) { const o = agents[index]; if (o !== ag && o.lane === L2 && Mabs(o.motion[0] - m[0]) < 14) { free = false; break; } }
+        if (free) { ag.lane = L2; moved = true; }
+      }
+      if (!moved) ag.swT = 4.5;
+      ag.stuckT = 0;
+    }
+    if (ag.swT > 0) {
+      ag.swT -= dt;
+      const out = Mabs(ag.lo - laneOffset(e, ag.lane)) > 1.6;
+      sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? (out ? 4 : 0.35) : sp), 7);
+    }
     // 오래 막히면(교차로 교착) 잠시 다른 차를 무시하고 빠져나간다.
     if (sp < 0.3 && ag._who === 0) { if ((ag.blockT += dt) > 5) { ag.ghostT = 1.6; ag.blockT = 0; } }
     else if (sp < 0.3 && ag._who >= 1) {
@@ -839,9 +864,9 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   function updateAgentPose(ag, near = false, dt = 0) {
     const m = ag.motion, e = ag.edge;
     sampleEdgeAt(e, m, _sampleOut);
-    const lt = laneOffset(e, ag.lane);
+    const lt = laneOffset(e, ag.lane) - (ag.swT > 0 ? 2.8 : 0);
     ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
-    if (dt) ag.lo += Mmax(-dt * 1.6, Mmin(dt * 1.6, lt - ag.lo));
+    if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
     const lo = ag.lo, tx = _sampleOut[2], tz = _sampleOut[3];
     const cx = _sampleOut[0], cz = _sampleOut[1], x = m[4] = cx - tz * lo, z = m[6] = cz + tx * lo;
     if (m[7] !== tx || m[8] !== tz) { m[7] = tx; m[8] = tz; m[9] = Matan2(tx, tz); }
@@ -887,6 +912,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     c.x += nx * pen; c.z += nz * pen;
     const fx = -Msin(car.yaw), fz = -Mcos(car.yaw), vn = (fx * nx + fz * nz) * car.speed, imp = Mabs(car.speed - m[1] * (fx * tx + fz * tz));
     if (vn < 0) car.speed *= imp > 7 ? -0.25 : 0.55;
+    car.onHit?.(imp, -nx, -nz);
     if (imp > 3) {
       m[2] = Mmax(m[2], 1.6 + Mmin(3, imp * 0.15)); m[1] = 0;
       if (along < 0 && pa < ps) m[0] = Mmin(ag.edge.L, m[0] + Mmin(1.5, imp * 0.08)); // 뒤에서 받히면 앞으로 밀림
@@ -899,7 +925,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     }
   }
 
-  let respawnBudget = 0;
+  let respawnBudget = 0, seenBlast = 0;
   function update(dt, playerPos, playerCarPos, npc) {
     uNight.value = todN();
     if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
@@ -934,6 +960,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       else if (st?.mode !== 'fly') addOb(px, py, pz, 0.5, 2, null);
     }
     respawnBudget = 6;
+    const bl = lastBlast.id !== seenBlast ? (seenBlast = lastBlast.id, lastBlast) : null;
     let pursuers = 0, seen = Infinity;
     chaseD = Infinity;
     for (let i = 0; i < agents.length; i++) {
@@ -971,6 +998,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         updateAgentPose(ag, d2 < 810000, dt);
       }
       if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
+      if (bl && (m[4] - bl.x) ** 2 + (m[6] - bl.z) ** 2 < 225) { m[2] = Mmax(m[2], 4); m[1] = 0; }
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
     }
     // 수배: 추격 순찰차가 가까우면 냉각이 멈추고, 플레이어가 거의 멈춘 채 붙잡히면 체포
@@ -983,13 +1011,15 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       if (car) car.speed = 0;
       wanted.clear('🚔 체포되었습니다! 수배가 풀렸습니다');
     }
+    breakables.update(dt, px, pz);
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
   }
 
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb, wanted,
+    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb, wanted, breakables,
+    setBreakableLayers: list => breakables.setLayers(list),
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
@@ -1013,7 +1043,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       };
     },
     dispose() {
-      disposed = true; ridingAgent = null; scene.remove(root); stopSiren();
+      disposed = true; ridingAgent = null; scene.remove(root); stopSiren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
       for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
     },
