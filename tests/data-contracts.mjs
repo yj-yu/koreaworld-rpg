@@ -41,6 +41,8 @@ const buildConsumers = {
   'ddareungi-parks.json': ['scripts/bake-bike-parks.mjs'],
   'hanriver-parks.json': ['scripts/bake-bike-parks.mjs'],
   'seoul-parks.json': ['scripts/bake-bike-parks.mjs', 'scripts/import-nemotron-personas.mjs'],
+  // 번들 밖 런타임 모듈(E 키 도시 상호작용, JS 가드 밖 지연 로드)
+  'city-interact.json': ['public/interact/city-interact.js'],
 };
 for (const [file, paths] of Object.entries(buildConsumers)) for (const path of paths) assert.ok(read(path).toString().includes(`${file}'`), `${path} must read data/${file}`);
 const consumers = {
