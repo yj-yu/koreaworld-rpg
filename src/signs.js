@@ -1,17 +1,20 @@
-// 실제 상가정보 + 서울시 옥외광고물 조례 기반 외벽 밀착 3D 간판 아틀라스 렌더러
-// - Zero-Float: 1층 shop 외벽 또는 건물(blds) 외벽에 100% 밀착 (back -0.02m, front +0.16m)
-// - Solid 3D Signbox: 정면 1면 + 알루미늄 케이싱 4면(20정점/30인덱스, 청크당 1 Draw Call)
-// - 서울시 기준 폴백: 미커버 상가 외벽에 결정론적 1층 가로형 간판 자동 부착
+// 실제 상가정보 + 서울시 옥외광고물 조례 기반 3D 입체 채널 간판 렌더러
+// - Zero-Asset-Waste: 단일 청크 RGBA 아틀라스 + GPU 16-step Steep-Parallax 3D 입체 문자 돌출(추가 GLB/텍스처/DC/정점 0)
+// - 3종 한국 실제 간판 스타일: 'bar'(프레임리스 가로 찬넬 바 + 실제 외벽 투과), 'panel'(갈바 패널 면발광 입체 문자), 'halo'(후광 채널 간판)
+// - Zero-Float: 1층 shop 외벽 또는 건물(blds) 외벽에 100% 밀착 (back -0.02m, front +0.16m, 20정점/30인덱스)
+// - 공용 재사용 API: createChannelSign(spec) 으로 어디든 1회 호출로 입체 채널 간판 부착 가능
 import * as THREE from './three-ns.js';
 
 const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, hypot: Mhy, abs: Mabs } = Math;
 
-// 서울시 옥외광고물 가이드라인 저채도,고대비 팔레트 + 업종 매핑 + 생활 상권 폴백
-const BG = ['#232830', '#4a2e1f', '#6d2626', '#1d3150', '#2c4257', '#1c4a38', '#f1ede4'];
+// 서울시 옥외광고물 가이드라인 저채도,고대비 갈바 패널 팔레트 + 업종 매핑 + 생활 상권 폴백
+const BG = ['#232830', '#4a2e1f', '#6d2626', '#1d3150', '#2c4257', '#1c4a38', '#ece6da'];
+const HALO_BG = ['#1c2129', '#342218', '#182840', '#16382c', '#461d22'];
 const CAT = ['012', '345', '65', '34', '04', '01'];
 const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥,국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
+const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-const COLS = 4, CW = 256, CH = 64, MAX_N = 36, VPS = 20, IPS = 30;
+const COLS = 4, CW = 384, CH = 96, MAX_N = 36, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -21,6 +24,249 @@ const cleanName = s => {
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
   return (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
 };
+
+// GPU 3D 입체 채널 간판 셰이더(단일 RGBA 아틀라스 알파 채널 = 스타일 메타 + 레일/패널 + 3D 문자 마스크)
+// - 코너 (ox..ox+3, oy..oy+3) 메타 픽셀: a<0.25 = 'bar'(프레임리스 찬넬 바), 0.25<=a<=0.72 = 'panel', a>0.72 = 'halo'
+// - 정면 아크릴(A>=thr) + 16-step Steep-Parallax + 2-step 이진 정밀 보정(계단 현상 0) + 낮 투영 그림자 + 밤 면발광/후광 LED
+const SG_VERT_PARS = `varying vec3 vSgW,vSgN;`;
+const SG_VERT_MAIN = `
+vSgW=(modelMatrix*vec4(transformed,1.)).xyz;
+vSgN=normalize(mat3(modelMatrix)*objectNormal);`;
+
+const SG_FRAG_PARS = `
+uniform vec2 uSgGrid,uSgDepth;
+varying vec3 vSgW,vSgN;`;
+
+const SG_FRAG_MAP = `
+float sgRough=.46,sgMetal=.18;
+vec3 sgEm=vec3(0.),sgNrmW=vec3(0.);
+{
+  vec2 cIdx=floor(vMapUv*uSgGrid),cOrg=cIdx/uSgGrid,cSz=1./uSgGrid;
+  vec2 cLoc=(vMapUv-cOrg)*uSgGrid;
+  vec2 uvMin=cOrg+cSz*vec2(.011,.042),uvMax=cOrg+cSz*vec2(.989,.958);
+  vec4 meta=texture2D(map,cOrg+cSz*vec2(.004,.016));
+  bool isBar=meta.a<.25,isHalo=meta.a>.72;
+  bool isSide=cLoc.x<.009||cLoc.x>.991||cLoc.y<.035||cLoc.y>.965;
+  float glow=max(emissive.r,max(emissive.g,emissive.b));
+  float nK=smoothstep(.08,.55,glow);
+  if(isSide){
+    if(isBar)discard;
+    diffuseColor=vec4(mix(vec3(.045,.052,.064),meta.rgb*.42,.28),1.);
+    sgRough=.34;sgMetal=.58;
+  }else{
+    vec3 N=normalize(vSgN);
+    vec3 R=normalize(vec3(N.z,0.,-N.x));
+    vec3 U=vec3(0.,1.,0.);
+    vec3 toCam=cameraPosition-vSgW;
+    float camD=length(toCam);
+    vec3 V=toCam/max(camD,.001);
+    float vn=max(dot(V,N),.26),vr=dot(V,R),vu=dot(V,U);
+    float dFade=1.-smoothstep(48.,120.,camD);
+    vec2 tanV=clamp(vec2(-vr,vu)/vn,vec2(-1.85),vec2(1.85));
+    vec2 raySpan=tanV*uSgDepth*cSz*dFade;
+    float thr=isBar?.68:.80;
+    vec4 s0=texture2D(map,clamp(vMapUv,uvMin,uvMax));
+    bool isLtPanel=!isBar&&!isHalo&&dot(meta.rgb,vec3(.3,.59,.11))>.35;
+    if(s0.a>=thr){
+      // 1) 3D 입체 문자 전면(아크릴 면발광 또는 브러시드 메탈 캡)
+      vec3 faceRgb=isBar?min(s0.rgb/max(s0.a,.55),vec3(1.)):s0.rgb;
+      float capEdge=smoothstep(thr,thr+.15,s0.a);
+      vec3 capCol=isHalo?vec3(.48,.41,.29):vec3(.24,.27,.33);
+      vec3 col=mix(capCol,faceRgb,capEdge);
+      float topBev=smoothstep(.65,.2,cLoc.y)*.06;
+      diffuseColor=vec4(col+topBev*(1.-nK),1.);
+      sgRough=isHalo?.28:.18;
+      sgMetal=isHalo?.60:.08;
+      if(glow>.09){
+        float emF=isHalo?.42:(isLtPanel?.14:1.85);
+        sgEm=faceRgb*glow*emF*mix(.50,1.,capEdge);
+      }
+    }else{
+      // 2) 16-step Steep-Parallax + 2-step 이진 정밀 보정(매끄러운 금속 입체 측면)
+      bool hit=false;
+      float tHit=1.,tPrev=0.;
+      vec2 uvHit=vMapUv;
+      for(int i=1;i<=16;i++){
+        float t=float(i)*.0625;
+        vec2 uvS=vMapUv+raySpan*t;
+        if(uvS.x<uvMin.x||uvS.x>uvMax.x||uvS.y<uvMin.y||uvS.y>uvMax.y)break;
+        if(texture2D(map,uvS).a>=thr){
+          float lo=tPrev,hi=t;
+          for(int b=0;b<2;b++){
+            float mid=.5*(lo+hi);
+            if(texture2D(map,vMapUv+raySpan*mid).a>=thr)hi=mid;else lo=mid;
+          }
+          tHit=hi;
+          uvHit=vMapUv+raySpan*hi;
+          hit=true;
+          break;
+        }
+        tPrev=t;
+      }
+      if(hit){
+        // 입체 문자 측면 갈바/알루미늄(윤곽선 기울기 기반 실제 3D 측면 법선 + 깊이 AO)
+        vec2 dPx=cSz*vec2(.0034,.0135);
+        float gx=texture2D(map,clamp(uvHit+vec2(dPx.x,0.),uvMin,uvMax)).a-texture2D(map,clamp(uvHit-vec2(dPx.x,0.),uvMin,uvMax)).a;
+        float gy=texture2D(map,clamp(uvHit+vec2(0.,dPx.y),uvMin,uvMax)).a-texture2D(map,clamp(uvHit-vec2(0.,dPx.y),uvMin,uvMax)).a;
+        vec2 g2=vec2(-gx,gy);
+        float gl=length(g2);
+        vec3 sideN=gl>.006?normalize(R*(g2.x/gl)+U*(g2.y/gl)+N*.20):normalize(R*(vr>=0.?1.:-1.)*.85+U*(vu>=0.?1.:-1.)*.35+N*.38);
+        sgNrmW=sideN;
+        vec3 wallBase=isBar?vec3(.22,.25,.30):(isHalo?vec3(.46,.39,.28):(isLtPanel?vec3(.16,.18,.22):vec3(.38,.41,.46)));
+        float depthAo=mix(1.0,.52,tHit);
+        float upCatch=.86+.28*max(0.,sideN.y);
+        diffuseColor=vec4(wallBase*depthAo*upCatch,1.);
+        sgRough=.30;sgMetal=.60;
+        if(glow>.09){
+          sgEm=isHalo?vec3(1.,.76,.42)*glow*tHit*.72:vec3(.92,.95,1.)*glow*(1.-tHit)*.24;
+        }
+      }else{
+        // 3) 뒷면 레이어(깊이 t=1.0): Style A는 텍스트 폭에 맞춘 2줄 찬넬 스틸 바만 남기고 외벽 투과(discard), Style B/C는 갈바 패널 + 그림자 + 후광
+        vec2 uvB=clamp(vMapUv+raySpan,uvMin,uvMax);
+        vec2 locB=(uvB-cOrg)*uSgGrid;
+        vec2 shUv=clamp(uvB-cSz*vec2(.013,.052),uvMin,uvMax);
+        float sh=smoothstep(thr-.14,thr+.04,texture2D(map,shUv).a);
+        float halo=0.;
+        if(glow>.10){
+          vec2 r1=cSz*vec2(.011,.044),r2=cSz*vec2(.022,.085);
+          halo+=smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(r1.x,r1.y),uvMin,uvMax)).a);
+          halo+=smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(-r1.x,r1.y),uvMin,uvMax)).a);
+          halo+=smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(r1.x,-r1.y),uvMin,uvMax)).a);
+          halo+=smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(-r1.x,-r1.y),uvMin,uvMax)).a);
+          halo+=.68*smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(r2.x,0.),uvMin,uvMax)).a);
+          halo+=.68*smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(-r2.x,0.),uvMin,uvMax)).a);
+          halo+=.68*smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(0.,r2.y),uvMin,uvMax)).a);
+          halo+=.68*smoothstep(thr-.15,thr+.05,texture2D(map,clamp(uvB+vec2(0.,-r2.y),uvMin,uvMax)).a);
+          halo=clamp(halo/4.8,0.,1.);
+        }
+        vec4 bS=texture2D(map,uvB);
+        if(isBar){
+          // 텍스트 폭에 맞춰 캔버스에 그려진 2줄 찬넬 바(alpha=0.35) 및 글자 뒤 연속 구간만 유지, 나머지는 외벽 투과
+          bool onRailY=abs(locB.y-.354)<.030||abs(locB.y-.646)<.030;
+          if(!onRailY||bS.a<.20)discard;
+          vec3 railCol=vec3(.11,.13,.16)*(1.-sh*.52*(1.-nK*.65));
+          diffuseColor=vec4(railCol,1.);
+          sgRough=.36;sgMetal=.65;
+          if(glow>.10)sgEm=vec3(.92,.95,1.)*halo*glow*.30;
+        }else{
+          // 갈바 금속 패널(글자 아래를 엿볼 때는 meta.rgb로 복원하여 고스팅 0 + 미세 수평 루버 질감)
+          vec3 pRgb=mix(bS.rgb,meta.rgb,smoothstep(.66,thr,bS.a));
+          float louver=1.+(sin(locB.y*94.)*.025);
+          float rim=smoothstep(.018,.045,min(locB.x,1.-locB.x))*smoothstep(.06,.14,min(locB.y,1.-locB.y));
+          pRgb*=louver*mix(.74,1.,rim)*(1.-sh*.52*(1.-nK*.68));
+          diffuseColor=vec4(pRgb,1.);
+          sgRough=.54;sgMetal=.22;
+          if(glow>.10){
+            sgEm=isHalo?vec3(1.,.77,.42)*halo*glow*1.65:(isLtPanel?pRgb*glow*.34+vec3(1.,.90,.72)*halo*glow*.24:vec3(.92,.95,1.)*halo*glow*.36);
+          }
+        }
+      }
+    }
+  }
+}`;
+
+function makeSignMaterial(tex, cols, rows, em = .08, depthUv = [.032, .118]) {
+  const uGrid = { value: new THREE.Vector2(cols, rows) };
+  const uDepth = { value: new THREE.Vector2(depthUv[0], depthUv[1]) };
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: new THREE.Color(0xd8dde4),
+    emissiveIntensity: em,
+    roughness: .42,
+    metalness: .18,
+    side: THREE.FrontSide,
+  });
+  mat.onBeforeCompile = s => {
+    s.uniforms.uSgGrid = uGrid;
+    s.uniforms.uSgDepth = uDepth;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\n' + SG_VERT_PARS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SG_VERT_MAIN);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + SG_FRAG_PARS)
+      .replace('#include <map_fragment>', SG_FRAG_MAP)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=sgRough;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=sgMetal;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(dot(sgNrmW,sgNrmW)>.1)normal=normalize((viewMatrix*vec4(sgNrmW,0.)).xyz);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance=sgEm;');
+  };
+  mat.customProgramCacheKey = () => 'sg3d1';
+  mat.userData.uSgGrid = uGrid;
+  mat.userData.uSgDepth = uDepth;
+  return mat;
+}
+
+/**
+ * 단일 3D 채널 간판 셀(384x96)을 RGBA 2D 캔버스에 그립니다.
+ * 알파 채널 인코딩:
+ *  - 코너 (ox..ox+3, oy..oy+3): 스타일 메타(0='bar', 0.55='panel', 0.85='halo') + 패널 기본색
+ *  - 'bar' 가로 찬넬 레일: alpha=0.35 (텍스트 폭에 딱 맞춤, 문자 임계치 0.68 미만)
+ *  - 'panel'/'halo' 갈바 패널: alpha=0.55, 포인트 띠 alpha=0.62 (문자 임계치 0.80 미만)
+ *  - 3D 입체 문자 및 아이콘: alpha=1.0
+ */
+export function drawChannelSignCell(g, ox, oy, spec) {
+  const text = String(spec?.text || '').trim();
+  const style = spec?.style === 'bar' || spec?.style === 'halo' ? spec.style : 'panel';
+  const cat = spec?.cat ?? 0;
+  const bg = spec?.bg || (style === 'halo' ? HALO_BG[0] : BG[0]);
+  const lt = style === 'panel' && bg === '#ece6da';
+  const accent = spec?.accent || (cat === 2 ? '#12b886' : cat ? '#7aa2c8' : '#d4a359');
+  const face = spec?.face || (style === 'halo' ? '#f4e8ce' : lt ? '#16523a' : '#f8f6f0');
+  const aspect = clamp(+(spec?.aspect || 3.8), 2.3, 4.8);
+  const sx = clamp((CW / CH) / aspect, .85, 1.48);
+
+  g.clearRect?.(ox, oy, CW, CH);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+
+  const tx = ox + (cat === 2 ? 216 : 192), mw = cat === 2 ? 270 : 312;
+  const fs = text.length <= 4 ? (style === 'bar' ? 50 : 46) : text.length <= 7 ? 40 : 33;
+  g.font = `700 ${fs}px ${FONT_FAM}`;
+
+  if (style === 'bar') {
+    // 텍스트 실폭에 딱 맞춘 2줄 가로 찬넬 스틸 레일(alpha=0.35 → 셰이더에서 외벽 투과와 분리)
+    const rawW = g.measureText?.(text)?.width || (text.length * fs * .78);
+    const drawnW = Mmin(mw, rawW * sx);
+    const rL = Mmax(ox + 20, Mmin(cat === 2 ? ox + 30 : tx - drawnW * .5 - 12, tx - 52));
+    const rR = Mmin(ox + CW - 20, Mmax(tx + drawnW * .5 + 12, tx + 52));
+    g.globalAlpha = .35;
+    g.fillStyle = '#202630';
+    g.fillRect(rL, oy + 31, rR - rL, 6);
+    g.fillRect(rL, oy + 59, rR - rL, 6);
+  } else {
+    // 스타일 메타 코너(3x3) + 리세스드 갈바 패널(alpha 0.55)
+    g.globalAlpha = style === 'halo' ? .85 : .55;
+    g.fillStyle = bg;
+    g.fillRect(ox, oy, 3, 3);
+    g.globalAlpha = .55;
+    g.fillRect(ox + 4, oy + 4, CW - 8, CH - 8);
+    // 하단 포인트 띠(클리어 후 alpha 0.62로 그려 문자 돌출 임계치 0.80 아래 유지)
+    g.clearRect?.(ox + 26, oy + 80, CW - 52, 4);
+    g.globalAlpha = .62;
+    g.fillStyle = accent;
+    g.fillRect(ox + 26, oy + 80, CW - 52, 4);
+  }
+
+  // 3D 입체 채널 문자 + 약국 십자 아이콘(alpha = 1.0 → GPU 3D 돌출)
+  g.globalAlpha = 1;
+  if (cat === 2) {
+    g.fillStyle = style === 'halo' ? '#e7d7b4' : '#12c086';
+    g.fillRect(ox + 34, oy + 43, 28, 10);
+    g.fillRect(ox + 43, oy + 34, 10, 28);
+  }
+  g.fillStyle = face;
+  const ty = oy + (style === 'bar' ? 49 : 46);
+  if (g.save && g.translate && g.scale && g.restore && Mabs(sx - 1) > .04) {
+    g.save();
+    g.translate(tx, ty);
+    g.scale(sx, 1);
+    g.fillText(text, 0, 0, mw / sx);
+    g.restore();
+  } else {
+    g.fillText(text, tx, ty, mw);
+  }
+  g.globalAlpha = 1;
+}
 
 // 면 튜플: [0:ax, 1:az, 2:y0, 3:st, 4:yT, 5:eT, 6:nx, 7:nz, 8:ux, 9:uz, 10:L, 11:own, 12:isShop, 13:occ1, 14:occ2]
 export function planChunkSigns(shops, ctx) {
@@ -137,44 +383,58 @@ export function planChunkSigns(shops, ctx) {
   return placed;
 }
 
-function drawAndBake(g, it, idx, W, H, pos, norm, uv, indices) {
-  const [f, t, hw, , yB, yT, , cat, name, isR] = it, ox = (idx % COLS) * CW, oy = ((idx / COLS) | 0) * CH;
-  const cg = CAT[cat] || CAT[5], bg = BG[+cg[hashStr(name + (isR ? '' : '|')) % cg.length]], lt = bg === '#f1ede4';
-  const r = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(ox + x, oy + y, w, h); };
-
-  r('#fff2', 3, 3, 250, 58);
-  r(bg, 4, 4, 248, 56);
-  r(cat === 2 ? '#10b981' : cat ? '#7aa2c8' : '#d4a359', 14, 54, 228, 3);
-  if (cat === 2) { g.fillRect(ox + 16, oy + 26, 20, 7); g.fillRect(ox + 22.5, oy + 19.5, 7, 20); }
-  const tx = ox + (cat === 2 ? 143 : 128), mw = cat === 2 ? 202 : 228;
-  g.font = `700 ${name.length <= 4 ? 27 : name.length <= 7 ? 24 : 20}px "Noto Sans KR",sans-serif`;
-  if (!lt) { g.fillStyle = '#0005'; g.fillText(name, tx + 1, oy + 31, mw); }
-  g.fillStyle = lt ? '#165a40' : '#f6f4ee'; g.fillText(name, tx, oy + 30, mw);
-
-  // 3D 외벽 밀착 간판 박스 (5면: 정면 + 상/하/좌/우 알루미늄 케이싱; 케이싱 UV는 기본 0,0 = #12151a)
-  const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, nx = f[6], nz = f[7], rx = nz, rz = -nx;
-  const V = [.16, -.02].flatMap(d => {
+function writeSignBox(cx, cz, nx, nz, hw, yB, yT, frontD, ox, oy, W, H, idx, pos, norm, uv, indices) {
+  const rx = nz, rz = -nx;
+  const V = [frontD, -.02].flatMap(d => {
     const a = cx + nx * d, b = cz + nz * d;
     return [a - rx * hw, yB, b - rz * hw, a + rx * hw, yB, b + rz * hw, a + rx * hw, yT, b + rz * hw, a - rx * hw, yT, b - rz * hw];
   });
-  const u0 = (ox + 3) / W, u1 = (ox + 253) / W, v0 = (oy + 61) / H, v1 = (oy + 3) / H;
+  const u0 = (ox + 4.5) / W, u1 = (ox + CW - 4.5) / W, v0 = (oy + CH - 4.5) / H, v1 = (oy + 4.5) / H;
+  const su = (ox + 1.5) / W, sv = (oy + 1.5) / H;
   const F = [[0, 1, 2, 3, nx, 0, nz], [3, 2, 6, 7, 0, 1, 0], [4, 5, 1, 0, 0, -1, 0], [1, 5, 6, 2, rx, 0, rz], [4, 0, 3, 7, -rx, 0, -rz]];
   for (let fi = 0, vp = idx * VPS, io = idx * IPS; fi < 5; fi++, vp += 4, io += 6) {
-    const q = F[fi], p = vp * 3;
+    const q = F[fi], p = vp * 3, u = vp * 2;
     for (let k = 0; k < 4; k++) {
       const vi = q[k] * 3, pk = p + k * 3;
       pos[pk] = V[vi]; pos[pk + 1] = V[vi + 1]; pos[pk + 2] = V[vi + 2];
       norm[pk] = q[4]; norm[pk + 1] = q[5]; norm[pk + 2] = q[6];
     }
-    if (!fi) { const u = vp * 2; uv[u] = uv[u + 6] = u0; uv[u + 2] = uv[u + 4] = u1; uv[u + 1] = uv[u + 3] = v0; uv[u + 5] = uv[u + 7] = v1; }
+    if (!fi) {
+      uv[u] = uv[u + 6] = u0; uv[u + 2] = uv[u + 4] = u1; uv[u + 1] = uv[u + 3] = v0; uv[u + 5] = uv[u + 7] = v1;
+    } else {
+      for (let k = 0; k < 8; k += 2) { uv[u + k] = su; uv[u + k + 1] = sv; }
+    }
     indices[io] = vp; indices[io + 1] = vp + 1; indices[io + 2] = vp + 2;
     indices[io + 3] = vp; indices[io + 4] = vp + 2; indices[io + 5] = vp + 3;
   }
 }
 
+function drawAndBake(g, it, idx, W, H, pos, norm, uv, indices) {
+  const [f, t, hw, , yB, yT, fl, cat, name, isR] = it, ox = (idx % COLS) * CW, oy = ((idx / COLS) | 0) * CH;
+  const h = hashStr(name + (isR ? '' : '|')), sm = h % 12;
+  // 실제 벽돌/석재 외벽(!isShop || 2층 이상)은 프레임리스 'bar'로 실제 벽면을 투과,
+  // 1층 상가 띠(isShop && 1층)는 갈바 'panel'/'halo'로 배경의 절차적 가짜 글자를 깔끔하게 가림
+  const cleanWall = !f[12] || fl >= 2;
+  const style = cleanWall ? (sm < 9 ? 'bar' : sm < 11 ? 'halo' : 'panel') : (sm < 8 ? 'panel' : 'halo');
+  const cg = CAT[cat] || CAT[5];
+  const bg = style === 'halo' ? HALO_BG[h % HALO_BG.length] : BG[+cg[h % cg.length]];
+  const face = style === 'bar' ? (cat === 2 ? '#eefaf4' : (h & 8) ? '#faf3e2' : '#f8f6f0') : undefined;
+  const aspect = (hw * 2) / Mmax(.3, yT - yB);
+  drawChannelSignCell(g, ox, oy, { text: name, style, bg, face, cat, aspect });
+  writeSignBox(f[0] + f[8] * t, f[1] + f[9] * t, f[6], f[7], hw, yB, yT, .16, ox, oy, W, H, idx, pos, norm, uv, indices);
+}
+
+function makeSignTexture(canvas) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = tex.generateMipmaps = false;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
-  let items = null, n = 0, W = COLS * CW, H = CH, canvas = null, g = null, pos = null, norm = null, uv = null, indices = null, cursor = 0, mesh = null, disposed = false;
+  let items = null, n = 0, rows = 1, W = COLS * CW, H = CH, canvas = null, g = null, pos = null, norm = null, uv = null, indices = null, cursor = 0, mesh = null, disposed = false;
 
   return {
     get total() { return n; },
@@ -185,13 +445,14 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         items = planChunkSigns(shops, { ...ctx, heightAt });
         n = items.length;
         if (!n) { disposed = true; return null; }
-        H = Mmax(1, Math.ceil(n / COLS)) * CH;
+        rows = Mmax(1, Math.ceil(n / COLS));
+        H = rows * CH;
         if (performance.now() >= deadlineMs) return null;
       }
       if (!canvas) {
         canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-        g = canvas.getContext('2d', { alpha: false });
-        g.fillStyle = '#12151a'; g.fillRect(0, 0, W, H);
+        g = canvas.getContext('2d', { alpha: true });
+        g.clearRect?.(0, 0, W, H);
         g.textAlign = 'center'; g.textBaseline = 'middle';
         pos = new Float32Array(n * VPS * 3); norm = new Float32Array(n * VPS * 3);
         uv = new Float32Array(n * VPS * 2); indices = new Uint16Array(n * IPS);
@@ -205,17 +466,12 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
       }
       if (cursor >= n && !mesh) {
         if (drawn > 0) return null;
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = tex.generateMipmaps = false;
-        tex.minFilter = tex.magFilter = THREE.LinearFilter;
+        const tex = makeSignTexture(canvas);
         const geo = new THREE.BufferGeometry();
         for (const [k, a, s] of [['position', pos, 3], ['normal', norm, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s));
         geo.setIndex(new THREE.BufferAttribute(indices, 1));
         geo.computeBoundingSphere();
-        mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-          map: tex, emissiveMap: tex, emissive: new THREE.Color(0xd8dde4),
-          emissiveIntensity: typeof getEm === 'function' ? getEm() : em, roughness: .42, metalness: .08, side: THREE.FrontSide,
-        }));
+        mesh = new THREE.Mesh(geo, makeSignMaterial(tex, COLS, rows, typeof getEm === 'function' ? getEm() : em));
         mesh.userData.ownMat = mesh.userData.isSign = true;
         mesh.castShadow = mesh.receiveShadow = false;
         canvas = g = null;
@@ -238,4 +494,36 @@ export function buildSignChunkMesh(shops, heightAt, em = .08, ctx = null) {
   let m = null;
   while (!t.done) m = t.step(Infinity, MAX_N);
   return m;
+}
+
+/**
+ * 단독 3D 입체 채널 간판 생성 API (에셋 0, GLB 0, 1 Draw Call, 20정점/30인덱스)
+ * 로컬 원점은 외벽 표면(z=0), 정면 법선은 +Z 방향. position/rotation으로 임의 외벽에 즉시 부착.
+ */
+export function createChannelSign(spec = {}) {
+  const width = Mmax(.8, +(spec.width ?? 2.8));
+  const height = Mmax(.35, +(spec.height ?? .76));
+  const depth = clamp(+(spec.depth ?? .16), .06, .30);
+  const em = +(spec.em ?? .08);
+  const style = spec.style === 'panel' || spec.style === 'halo' ? spec.style : 'bar';
+  const canvas = document.createElement('canvas');
+  canvas.width = CW; canvas.height = CH;
+  const g = canvas.getContext('2d', { alpha: true });
+  drawChannelSignCell(g, 0, 0, { ...spec, style, aspect: width / height });
+
+  const pos = new Float32Array(VPS * 3), norm = new Float32Array(VPS * 3);
+  const uv = new Float32Array(VPS * 2), indices = new Uint16Array(IPS);
+  writeSignBox(0, 0, 0, 1, width * .5, -height * .5, height * .5, depth, 0, 0, CW, CH, 0, pos, norm, uv, indices);
+  const geo = new THREE.BufferGeometry();
+  for (const [k, a, s] of [['position', pos, 3], ['normal', norm, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.computeBoundingSphere();
+
+  const extrudeM = Mmin(.095, depth * .62);
+  const mat = makeSignMaterial(makeSignTexture(canvas), 1, 1, em, [clamp(extrudeM / width, .018, .055), clamp(extrudeM / height, .065, .16)]);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.ownMat = mesh.userData.isSign = true;
+  mesh.userData.channelStyle = style;
+  mesh.castShadow = mesh.receiveShadow = false;
+  return mesh;
 }

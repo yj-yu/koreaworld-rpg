@@ -253,7 +253,78 @@ for (const c of builtChunks) {
   assert.deepEqual(stacked.map(s => s[6]).sort(), [1, 2]);
 }
 
-console.log('[PASS] Facade-flush 3D signage regression (0 floating signs, 0 overhang, 0 overlap):');
+// 9) 3D 입체 채널 간판(bar/panel/halo) 알파 마스크 무결성 + createChannelSign() 공용 API 검증
+{
+  const { drawChannelSignCell, createChannelSign } = await import('../src/signs.js');
+  const recordCell = spec => {
+    const ops = [];
+    const ctxRec = {
+      fillStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+      globalAlpha: 1,
+      clearRect(x, y, w, h) { ops.push({ op: 'clear', x, y, w, h, a: this.globalAlpha }); },
+      fillRect(x, y, w, h) { ops.push({ op: 'rect', x, y, w, h, a: this.globalAlpha, c: this.fillStyle }); },
+      fillText(t, x, y, mw) { ops.push({ op: 'text', t, x, y, mw, a: this.globalAlpha, c: this.fillStyle }); },
+    };
+    drawChannelSignCell(ctxRec, 0, 0, spec);
+    assert.equal(ctxRec.globalAlpha, 1, `${spec.style}: globalAlpha must reset to 1`);
+    return ops;
+  };
+
+  // Style A ('bar'): 코너 메타(alpha=0) 없이 투명 배경 + 텍스트 폭에 맞춘 2줄 스틸 레일(alpha=0.35 < 0.68) + alpha=1.0 입체 문자
+  const barOps = recordCell({ text: '성수커피', style: 'bar', cat: 0 });
+  assert.ok(barOps.some(o => o.op === 'clear' && o.w === 384 && o.h === 96), 'bar style must clear cell to alpha 0');
+  assert.equal(barOps.filter(o => o.op === 'rect' && o.x === 0 && o.y === 0).length, 0, 'bar style must leave meta corner transparent (alpha 0)');
+  const barRails = barOps.filter(o => o.op === 'rect' && o.a > 0.25 && o.a < 0.50);
+  assert.equal(barRails.length, 2, 'bar style must draw 2 horizontal mounting rails at alpha=0.35 (< 0.68 threshold)');
+  const barText = barOps.find(o => o.op === 'text');
+  assert.ok(barText && barText.t === '성수커피' && barText.a === 1, 'bar style text must be drawn at alpha=1.0');
+
+  // Style B ('panel'): 코너 메타(a=0.55) + 갈바 패널(a=0.55) + 포인트 띠(a=0.62 < 0.80) + 입체 문자(a=1.0) + 약국 십자(a=1.0)
+  const panelOps = recordCell({ text: '온누리약국', style: 'panel', cat: 2, bg: '#1c4a38' });
+  const panelMeta = panelOps.find(o => o.op === 'rect' && o.x === 0 && o.y === 0 && o.w === 3 && o.h === 3);
+  assert.ok(panelMeta && panelMeta.a > 0.25 && panelMeta.a < 0.72, 'panel style meta corner must be in (0.25, 0.72)');
+  const panelBg = panelOps.find(o => o.op === 'rect' && o.w === 376 && o.h === 88);
+  assert.ok(panelBg && panelBg.a < 0.72, 'panel backing alpha must remain below letter threshold 0.80');
+  const panelCross = panelOps.filter(o => o.op === 'rect' && o.a === 1);
+  assert.equal(panelCross.length, 2, 'pharmacy cross (cat=2) must be extruded at alpha=1.0');
+  const panelText = panelOps.find(o => o.op === 'text');
+  assert.ok(panelText && panelText.a === 1, 'panel style text must be drawn at alpha=1.0');
+
+  // Style C ('halo'): 코너 메타(a=0.85 > 0.72) + 어두운 패널(a=0.55) + 입체 문자(a=1.0)
+  const haloOps = recordCell({ text: '을지로로스터스', style: 'halo', cat: 0, bg: '#1f242c' });
+  const haloMeta = haloOps.find(o => o.op === 'rect' && o.x === 0 && o.y === 0 && o.w === 3 && o.h === 3);
+  assert.ok(haloMeta && haloMeta.a > 0.72, 'halo style meta corner must exceed 0.72');
+  const haloText = haloOps.find(o => o.op === 'text');
+  assert.ok(haloText && haloText.a === 1, 'halo style text must be drawn at alpha=1.0');
+
+  // createChannelSign() 단독 3D 간판 API 검증 (3가지 스타일 모두)
+  for (const style of ['bar', 'panel', 'halo']) {
+    const sm = createChannelSign({ text: '성수커피', style, width: 3.0, height: 0.78, depth: 0.16, em: 0.42 });
+    assert.ok(sm.isMesh && sm.userData.isSign && sm.userData.ownMat, `createChannelSign(${style}): invalid mesh flags`);
+    assert.equal(sm.userData.channelStyle, style);
+    assert.equal(sm.geometry.attributes.position.count, 20, `createChannelSign(${style}): expected 20 vertices`);
+    assert.equal(sm.geometry.index.count, 30, `createChannelSign(${style}): expected 30 indices`);
+    assert.equal(sm.material.emissiveIntensity, 0.42);
+    assert.equal(sm.material.customProgramCacheKey(), 'sg3d1');
+    assert.equal(typeof sm.material.onBeforeCompile, 'function');
+    assert.deepEqual([sm.material.userData.uSgGrid.value.x, sm.material.userData.uSgGrid.value.y], [1, 1]);
+    // 정면 +Z(+0.16m) 및 후면 매립(-0.02m) + 측면 UV가 셀 메타 코너(su, sv) 안에 있는지 검증
+    const p = sm.geometry.attributes.position.array;
+    const u = sm.geometry.attributes.uv.array;
+    for (let k = 0; k < 4; k++) {
+      assert.ok(Math.abs(p[k * 3 + 2] - 0.16) < 1e-5, `createChannelSign(${style}): front z mismatch`);
+      assert.ok(u[k * 2] > 0.01 && u[k * 2] < 0.99, `createChannelSign(${style}): front u out of interior bounds`);
+    }
+    assert.ok(Math.abs(p[6 * 3 + 2] - (-0.02)) < 1e-5, `createChannelSign(${style}): back embed mismatch`);
+    assert.ok(u[4 * 2] < 0.009 && u[4 * 2 + 1] < 0.035, `createChannelSign(${style}): casing side UV must map to meta corner`);
+    sm.geometry.dispose(); sm.material.map.dispose(); sm.material.dispose();
+  }
+}
+
+console.log('[PASS] Facade-flush 3D channel-letter signage regression (0 floating signs, 0 overhang, 0 overlap, bar/panel/halo + createChannelSign OK):');
 for (const s of summary) {
   console.log(`  ${s.chunk}: total=${s.total} (real=${s.real}, fallback=${s.fallback}, droppedOrphans=${s.droppedOrphans}), maxWallGap=${s.maxWallGapMm}mm, plan=${s.planMs}ms`);
 }

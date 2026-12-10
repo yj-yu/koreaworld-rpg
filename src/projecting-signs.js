@@ -96,17 +96,20 @@ function buildSignGeometry() {
 //   — 돌출 간판(배율 x,z = 1, y = 높이 h): 판 양면(로컬 ±Z)에 세로 글자 floor(h / 0.6)자, 창 간판(z 배율 0.4): 앞면에 가로 글자 한 줄(글자 칸 0.62 × 판 높이, 판 폭 85% 안, 가운데), 차양(그 밖): 없음
 //   획은 A63,A64 상가 띠 글자와 같은 6종 조합(세로획 최소 1, A65), 해시 = 인스턴스 위치 + 글자 번호. 글자색: 판이 어두우면(휘도 < 0.2) 흰색, 밝으면 짙은 색 — 밤엔 lightMap 발광이 diffuse에 곱해져 밝은 글자가 더 빛남
 //   멀리서는(글자 칸 화면 미분 > 0.15) 사라져 판 색만(깜빡임 방지). 인스턴스 배율,해시는 flat varying(위치 수천 m 상수를 보간하면 해시가 화소마다 흔들려 획이 점 잡음)
-const PSG = ['varying vec3 vPs;flat varying vec3 vPk;flat varying float vPh;float pH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}'];
+const PSG = ['varying vec3 vPs,vPv;flat varying vec3 vPk;flat varying float vPh;float pH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}float pG(float u,float v,float h){return step(0.,u)*step(u,1.)*step(0.,v)*step(v,1.)*max(max(max(step(v,.2)*step(.45,fract(h*2.)),step(.8,v)*step(.4,fract(h*4.))),max(step(abs(v-.5),.1)*step(.5,fract(h*8.)),step(u,.2)*max(step(.25,fract(h*16.)),step(fract(h*32.),.5)))),max(step(.8,u)*step(.5,fract(h*32.)),step(abs(u-.5),.1)*step(.55,fract(h*64.))));}'];
 const psGlyph = s => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PSG[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvPs=position;\n#ifdef USE_INSTANCING\nvPk=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vPh=pH(instanceMatrix[3].xz*.37);\n#endif');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PSG[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvPs=position;vPv=vec3(0.,0.,1.);\n#ifdef USE_INSTANCING\nvPk=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vPh=pH(instanceMatrix[3].xz*.37);vec3 pWd=cameraPosition-(instanceMatrix*vec4(position,1.)).xyz;vPv=vec3(dot(pWd,instanceMatrix[0].xyz)/vPk.x,dot(pWd,instanceMatrix[1].xyz)/vPk.y,dot(pWd,instanceMatrix[2].xyz)/vPk.z);\n#endif');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PSG[0]).replace('#include <color_fragment>', '#include <color_fragment>\n'
-    + '{float pr=step(.5,vPk.z)*step(vPk.z,1.05)*step(vPk.x,1.05),u,v,n,ci;if(pr>.5){n=max(1.,floor(vPk.y/.6));v=vPs.y*n;ci=floor(v);u=(vPs.x-.2)/.5;v=(fract(v)-.12)/.76;}'
+    + 'vec3 psEm=vec3(0.);{float pr=step(.5,vPk.z)*step(vPk.z,1.05)*step(vPk.x,1.05),u,v,n,ci;if(pr>.5){n=max(1.,floor(vPk.y/.6));v=vPs.y*n;ci=floor(v);u=(vPs.x-.2)/.5;v=(fract(v)-.12)/.76;}'
     + 'else{float W=vPk.x*.6,c=.62*vPk.y;n=max(1.,floor(W*.85/c));float t=((vPs.x-.15)/.6-.5)*W/(n*c)+.5;u=t*n;ci=floor(u);u=(fract(u)-.1)/.8;v=(vPs.y-.22)/.56;u=t<0.||t>1.?-1.:u;}'
-    + 'float hc=pH(vec2(vPh*91.7,ci*.37)),g=step(0.,u)*step(u,1.)*step(0.,v)*step(v,1.)*step(.12,abs(vPs.z))*max(pr,step(vPk.z,.5))*(1.-smoothstep(.15,.5,fwidth(u)+fwidth(v)))'
-    + '*max(max(max(step(v,.2)*step(.45,fract(hc*2.)),step(.8,v)*step(.4,fract(hc*4.))),max(step(abs(v-.5),.1)*step(.5,fract(hc*8.)),step(u,.2)*max(step(.25,fract(hc*16.)),step(fract(hc*32.),.5)))),max(step(.8,u)*step(.5,fract(hc*32.)),step(abs(u-.5),.1)*step(.55,fract(hc*64.))));'
-    + 'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.59,.11))<.2?vec3(.9,.88,.84):vec3(.03),g);}');
+    + 'float hc=pH(vec2(vPh*91.7,ci*.37)),ms=step(.12,abs(vPs.z))*max(pr,step(vPk.z,.5))*(1.-smoothstep(.15,.5,fwidth(u)+fwidth(v)));'
+    + 'vec3 vn=normalize(vPv);vec2 po=clamp(vec2(-vn.x,-vn.y)/max(vn.z*sign(vPs.z),.38),vec2(-1.4),vec2(1.4))*.065;'
+    + 'float g=pG(u,v,hc)*ms,ge=max(pG(u+po.x*.5,v+po.y*.5,hc),pG(u+po.x,v+po.y,hc))*ms*(1.-g),gd=pG(u-.08,v+.08,hc)*ms*(1.-max(g,ge));'
+    + 'bool dk=dot(diffuseColor.rgb,vec3(.3,.59,.11))<.2;vec3 lc=dk?vec3(.92,.90,.85):vec3(.04),ec=dk?vec3(.42,.45,.50):vec3(.16,.18,.21);'
+    + 'diffuseColor.rgb=mix(mix(diffuseColor.rgb*(1.-gd*.36),ec,ge),lc,g);if(dk)psEm=lc*g;}')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_LIGHTMAP\ntotalEmissiveRadiance+=psEm*clamp(lightMapIntensity*.18,0.,.95);\n#endif');
 };
 export const createProjectingSigns = o => createStreetProps({
-    ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => 'psg1' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
+    ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => 'psg2' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });
