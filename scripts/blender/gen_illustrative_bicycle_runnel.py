@@ -1,6 +1,7 @@
 """Generate an unplaced, illustrative Seoul stair-side bicycle wheel channel.
 
 Pass `-- --folded-lugs` to export the separate folded mounting lug variant.
+Pass `-- --matte-liner` for folded lugs with a separate grip-tape finish.
 """
 from argparse import ArgumentParser
 from math import atan, hypot
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-bicycle-runnel-illustrative.glb"
 FOLDED_LUGS_FILENAME = "seoul-bicycle-runnel-illustrative-folded-lugs.glb"
+MATTE_LINER_FILENAME = "seoul-bicycle-runnel-illustrative-matte-liner.glb"
 FLOOR = (0.44, 0.47, 0.48)
 STEEL = (0.53, 0.56, 0.57)
 RIM = (0.59, 0.62, 0.63)
@@ -95,7 +97,7 @@ def make_folded_lug(center, slope):
     return lug
 
 
-def main(folded_lugs=False):
+def main(folded_lugs=False, matte_liner=False):
     clear_scene()
     mesh, colors, sections = bmesh.new(), {}, []
     # X rises from the lower landing. Flare each low lip toward its landing.
@@ -126,7 +128,7 @@ def main(folded_lugs=False):
     for x in (0.14, 1.66):
         center_z = x * RISE_PER_METER
         center = Vector((x, 0, center_z))
-        if folded_lugs:
+        if folded_lugs or matte_liner:
             lug = make_folded_lug(center, slope)
         else:
             lug = make_box(0.060, 0.276, 0.008, center, rot=slope)
@@ -137,12 +139,18 @@ def main(folded_lugs=False):
                                             head_center, rot=slope), FASTENER)
 
     filename = FOLDED_LUGS_FILENAME if folded_lugs else FILENAME
+    finishes = ()
+    if matte_liner:
+        filename = MATTE_LINER_FILENAME
+        finishes = (("MatteGripTape", (GRIP_LINER,), 0.90, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.52, metallic=0.55,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("--folded-lugs", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--folded-lugs", action="store_true")
+    variants.add_argument("--matte-liner", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(args.folded_lugs)
+    main(args.folded_lugs, args.matte_liner)
