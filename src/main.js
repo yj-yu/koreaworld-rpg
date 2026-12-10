@@ -505,6 +505,7 @@ function stepWorld(dt, fdt, live) {
   updateCamera(dt); flightFx.shakeCam(camera); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
   for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact, R.cj]) s?.update(dt, P, env.tod);
+  env.setOvercast(Mx(weather.wet || 0, (weather.snow || 0) * .95)); // 비,눈: 흐린 하늘,부드러운 빛
   for (const p of streetProps) p.update(dt, P);
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }
