@@ -49,6 +49,7 @@ const ext = (name, ...args) => {
 export const createRoofBillboards = host => ext('createRoofBillboards', host);
 export const createAptNumbers = (scene, heightAt) => ext('createAptNumbers', scene, heightAt);
 export const createBridgeNames = scene => ext('createBridgeNames', scene);
+export const createTowerNames = (scene, heightAt) => ext('createTowerNames', scene, heightAt);
 
 // 행선지 고르기: 진행 방향 (dx, dz) 기준 각도 구간 [a0, a1](도, 오른쪽 +). 가까운 지점(4.5km 안) 하나 + 먼 중요지(시,구,교량,환승역) 하나
 export function pickDests(D, x, z, dx, dz, a0, a1, skip = []) {
