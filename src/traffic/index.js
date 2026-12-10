@@ -479,6 +479,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   };
   const vEdges = [];
   let lastVC = -1;
+  // 플레이어 시야 밖인가(300m 밖이거나 카메라 뒤쪽). 차를 없애거나 옮기는 일은 시야 밖에서만 한다(눈앞에서 사라지지 않게).
+  const unseen = (x, z, px, pz) => { const ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz; return d2 > 9e4 || dx * Msin(ca) + dz * Mcos(ca) < 0.35 * Msqrt(d2); };
   const refreshViaducts = (px, pz, force) => {
     const cc = streamer?.committedCount ?? 0, had = vEdges.length;
     if (!streamer?.roadWaysAround || (!force && cc === lastVC)) return;
@@ -489,7 +491,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const e = mkEdge(-1 - vEdges.length, -1, -1, s.c, s.w, pts, ys);
       if (e) vEdges.push(e);
     }
-    if (!force && !had && vEdges.length) for (let i = 1; i < agents.length; i += 2) if (agents[i] !== ridingAgent && !agents[i].edge?.ys) spawnAgent(agents[i], px, pz, i + 1);
+    if (!force && !had && vEdges.length) for (let i = 1; i < agents.length; i += 2) { const a = agents[i]; if (a !== ridingAgent && !a.edge?.ys && (!a.active || unseen(a.motion[4], a.motion[6], px, pz))) spawnAgent(a, px, pz, i + 1); }
   };
   const root = Object.assign(new THREE.Group(), { name: 'seoul-ai-traffic' });
   scene.add(root);
@@ -1197,7 +1199,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 서로 막는 고리(막은 차도 차에 막혀 있음)는 번호 큰 차를 치우고, 그냥 오래 막힌 차는 멀리 있을 때만 치운다.
     if (sp < 0.3 && ag._who === 0) {
       const w = ag._wr, d2 = (m[4] - pursueX) ** 2 + (m[6] - pursueZ) ** 2;
-      if ((ag.blockT += dt) > 8 && (w?.blockT > 8 && (ag.slot > w.slot || w.blockT > ag.blockT + 4) || ag.blockT > 14 && d2 > 6400)) ag.respawn = 1;
+      if ((ag.blockT += dt) > 8 && (w?.blockT > 8 && (ag.slot > w.slot || w.blockT > ag.blockT + 4) || ag.blockT > 14 && d2 > 6400)) ag.respawn = ag.blockT > 45 ? 2 : 1;
     }
     else if (sp < 0.3 && ag._who >= 1) {
       ag.blockT += dt;
@@ -1305,6 +1307,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   // 골목 주차(public/data/parking, scripts/bake-alley-parking.mjs): 30m 움직일 때마다 2km 타일에서 차종별로 가까운 자리 PK_N대를 세운다.
+  // 카메라 뒤쪽 자리는 4배 멀게 쳐서 바뀌는 차는 주로 뒤에서 빠지고 앞 먼 곳에서 생긴다(눈앞에서 사라지지 않게).
   function refreshParked(px, pz) {
     if (Mhypot(px - pkX, pz - pkZ) < 30) return;
     pkX = px; pkZ = pz;
@@ -1315,7 +1318,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (!t) continue;
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * 2000 + t.getUint16(o, true) * 0.05, z = Z * 2000 + t.getUint16(o + 2, true) * 0.05, d = (x - px) ** 2 + (z - pz) ** 2;
-        if (d < 28900) best[t.getUint8(o + 5)]?.push([d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
+        if (d < 28900) best[t.getUint8(o + 5)]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
       }
     }
     parked.length = 0;
@@ -1389,7 +1392,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const far = ag.isBus ? 490000 : ag.pursuit ? 810000 : 302500;
       ag.off = ag.c0 || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > dn;
       if (ag.off && !ag.active) continue;
-      if (!ag.active || !ag.edge || d2 > far || ag.off && d2 > 40000 || ag.respawn || (ag.pursuit && !wasPursuit && d2 > 360000)) {
+      if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
           if (respawnBudget-- > 0) spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined);
           else if (ag.active) { ag.active = false; ag.edge = null; writeInstanceMatrix(ag); }
@@ -1409,7 +1412,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (m[0] >= e.L) {
           const next = ag.nf === e && ag.nx ? ag.nx : chooseNextEdge(ag, e);
           ag.nf = null;
-          if (!next) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+          if (!next) { if (unseen(m[4], m[6], px, pz)) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); else m[0] = e.L, m[1] = 0, ag.respawn = 1; continue; }
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next; ag.lane = pickLane(ag, next, 1); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }
         updateAgentPose(ag, d2 < 810000, dt);
