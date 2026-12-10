@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_timber_bollard.py
 Append -- --end-grain to export the separate cut-face variant.
+Append -- --weathered-base to export the cut-face variant with ground-line staining.
 """
 import argparse
 import sys
@@ -17,7 +18,9 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-park-timber-bollard-illustrative.glb"
 END_GRAIN_FILENAME = "seoul-park-timber-bollard-illustrative-end-grain.glb"
+WEATHERED_FILENAME = "seoul-park-timber-bollard-illustrative-weathered-base.glb"
 TIMBER = (0.44, 0.31, 0.20)
+GROUND_STAIN = (0.30, 0.24, 0.17)
 KERF = (0.29, 0.20, 0.14)
 CROWN = (0.50, 0.37, 0.25)
 
@@ -47,7 +50,7 @@ def add_end_grain(mesh, colors, rim):
     mesh.faces.new(outer)
 
 
-def build_bollard(end_grain=False):
+def build_bollard(end_grain=False, weathered_base=False):
     mesh, colors = bmesh.new(), {}
     # Z=0 is grade. The 8 mm chamfers continue through a routed groove,
     # and the four crown slopes shed water away from the small end face.
@@ -60,6 +63,14 @@ def build_bollard(end_grain=False):
         (0.739, 0.080, TIMBER),
         (0.780, 0.040, CROWN),
     )
+    if weathered_base:
+        # Two rings blend the stain into the shaft without changing its outline.
+        profile = (
+            (-0.180, 0.080, GROUND_STAIN),
+            (0.012, 0.080, GROUND_STAIN),
+            (0.130, 0.080, TIMBER),
+            *profile[1:],
+        )
     rings = []
     for height, half_width, color in profile:
         shoulder = half_width - 0.008
@@ -69,7 +80,10 @@ def build_bollard(end_grain=False):
             (-shoulder, half_width), (-half_width, shoulder),
             (-half_width, -shoulder), (-shoulder, -half_width),
         )
-        ring = [mesh.verts.new((x, y, height)) for x, y in outline]
+        heights = (height,) * len(outline)
+        if weathered_base and height == 0.130:
+            heights = (0.148, 0.129, 0.108, 0.121, 0.142, 0.155, 0.137, 0.117)
+        ring = [mesh.verts.new((x, y, z)) for (x, y), z in zip(outline, heights)]
         colors.update(dict.fromkeys(ring, color))
         rings.append(ring)
 
@@ -85,9 +99,18 @@ def build_bollard(end_grain=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--end-grain", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--end-grain", action="store_true")
+    variant.add_argument("--weathered-base", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build_bollard(end_grain=args.end_grain)
-    filename = END_GRAIN_FILENAME if args.end_grain else FILENAME
+    mesh, colors = build_bollard(
+        end_grain=args.end_grain or args.weathered_base,
+        weathered_base=args.weathered_base,
+    )
+    filename = FILENAME
+    if args.weathered_base:
+        filename = WEATHERED_FILENAME
+    elif args.end_grain:
+        filename = END_GRAIN_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0, illustrative=True)
