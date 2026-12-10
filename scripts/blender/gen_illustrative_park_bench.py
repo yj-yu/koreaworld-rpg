@@ -23,6 +23,7 @@ Append `-- --armrest-fasteners` to show how the timber grips attach to the rails
 Append `-- --foot-plate-welds` to show the fillets around the leg bases.
 Append `-- --satin-hardware` to export a satin powder-coated hardware finish.
 Append `-- --weathered-grain` to export the grain-roughness variant.
+Append `-- --weathered-grain-color` to add directional timber color variation.
 Append `-- --smooth-armrest-grips` for continuous shading on the timber grips.
 """
 import argparse
@@ -64,6 +65,7 @@ ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
 FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
 SATIN_HARDWARE_FILENAME = "park-bench-illustrative-satin-hardware.glb"
 WEATHERED_GRAIN_FILENAME = "park-bench-illustrative-weathered-grain.glb"
+GRAIN_COLOR_FILENAME = "park-bench-illustrative-weathered-grain-color.glb"
 SMOOTH_ARMREST_FILENAME = "park-bench-illustrative-smooth-armrest-grips.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
@@ -370,12 +372,13 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def add_grain_roughness(material):
-    """Pack one seamless, directional roughness image as a standard glTF input."""
+def add_grain_finish(material, *, with_color=False):
+    """Pack seamless directional maps for the timber's glTF material."""
     width, height = 64, 128
     image = bpy.data.images.new("Weathered timber roughness", width, height, alpha=False)
     image.colorspace_settings.name = "Non-Color"
     pixels = []
+    color_pixels = []
     for row in range(height):
         across = math.tau * (row + 0.5) / height
         for column in range(width):
@@ -385,6 +388,13 @@ def add_grain_roughness(material):
                          + 0.055 * math.sin(23 * grain + length)
                          + 0.047 * math.sin(5 * across - 2 * length))
             pixels.extend((roughness, roughness, roughness, 1.0))
+            if with_color:
+                # Uneven growth bands and a gentle lengthwise drift break up
+                # the uniform board tint. Vertex colors still set the palette.
+                band = math.sin(9 * grain + 1.25 * math.sin(3 * across + length))
+                variation = 0.045 * (1 + band) + 0.020 * (1 + math.sin(4 * grain - length))
+                tint = 1.0 - variation
+                color_pixels.extend((tint, tint, tint, 1.0))
     image.pixels.foreach_set(pixels)
     image.pack()
 
@@ -395,6 +405,13 @@ def add_grain_roughness(material):
     links = material.node_tree.links
     links.new(texture.outputs["Color"], channel.inputs["Color"])
     links.new(channel.outputs["Green"], nodes.get("Principled BSDF").inputs["Roughness"])
+    if with_color:
+        color_image = bpy.data.images.new("Weathered timber color multiplier", width, height, alpha=False)
+        color_image.pixels.foreach_set(color_pixels)
+        color_image.pack()
+        color_texture = nodes.new("ShaderNodeTexImage")
+        color_texture.image = color_image
+        links.new(color_texture.outputs["Color"], nodes.get("Principled BSDF").inputs["Base Color"])
 
 
 def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_normals=None):
@@ -433,9 +450,10 @@ def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_norm
         SATIN_TIMBER_FILENAME: ("Satin oil-stained timber", 0.46),
     }.get(filename, ("Low-sheen oil-stained timber", 0.62))
     timber = make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0)
-    weathered_grain = filename == WEATHERED_GRAIN_FILENAME
+    grain_color = filename == GRAIN_COLOR_FILENAME
+    weathered_grain = grain_color or filename == WEATHERED_GRAIN_FILENAME
     if weathered_grain:
-        add_grain_roughness(timber)
+        add_grain_finish(timber, with_color=grain_color)
     asset.materials.append(timber)
     if stainless_fasteners:
         asset.materials.append(make_pbr_material("Satin stainless fasteners", roughness=0.52,
@@ -455,6 +473,9 @@ def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_norm
         export_yup=True,
         export_normals=True,
         export_texcoords=weathered_grain,
+        # glTF multiplies the base-color texture by COLOR_0. Keep the palette
+        # even when the Blender Base Color socket is driven by the texture.
+        export_vertex_color="ACTIVE" if grain_color else "MATERIAL",
         export_attributes=True,
         export_extras=True,
         export_materials="EXPORT",
@@ -489,12 +510,14 @@ def main():
     variants.add_argument("--foot-plate-welds", action="store_true")
     variants.add_argument("--satin-hardware", action="store_true")
     variants.add_argument("--weathered-grain", action="store_true")
+    variants.add_argument("--weathered-grain-color", action="store_true")
     variants.add_argument("--smooth-armrest-grips", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     slat_normals = {}
-    grain_uv = mesh.loops.layers.uv.new("Timber grain") if args.weathered_grain else None
+    grain_uv = (mesh.loops.layers.uv.new("Timber grain")
+                if args.weathered_grain or args.weathered_grain_color else None)
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
@@ -674,6 +697,8 @@ def main():
         filename = SATIN_HARDWARE_FILENAME
     elif args.weathered_grain:
         filename = WEATHERED_GRAIN_FILENAME
+    elif args.weathered_grain_color:
+        filename = GRAIN_COLOR_FILENAME
     elif args.smooth_armrest_grips:
         filename = SMOOTH_ARMREST_FILENAME
     export_bench(mesh, colors, filename, stainless_fasteners=args.stainless_fasteners,
