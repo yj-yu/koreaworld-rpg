@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Add -- --formed-tray to export the unplaced formed-tray variant.
 Add -- --recessed-dial to export the formed tray with a raised dial bezel.
 Add -- --stainless-tray to export the recessed-dial scale with a separate tray finish.
+Add -- --smooth-tray-corners to export the stainless tray with continuous corner shading.
 """
 
 from math import cos, pi, radians, sin
@@ -110,8 +111,9 @@ def make_raised_bezel():
     return bezel
 
 
-def main(formed_tray=False, recessed_dial=False, stainless_tray=False):
+def main(formed_tray=False, recessed_dial=False, stainless_tray=False, smooth_tray_corners=False):
     clear_scene()
+    stainless_tray = stainless_tray or smooth_tray_corners
     recessed_dial = recessed_dial or stainless_tray
     mesh, colors = bmesh.new(), {}
     enamel = (0.35, 0.49, 0.41)
@@ -130,7 +132,14 @@ def main(formed_tray=False, recessed_dial=False, stainless_tray=False):
 
     add_part(mesh, colors, make_box(0.068, 0.058, 0.021, (0, 0, 0.217)), dark)
     tray = make_formed_tray() if formed_tray or recessed_dial else make_tray()
-    add_part(mesh, colors, tray, steel)
+    add_part(mesh, colors, tray, steel, smooth=smooth_tray_corners)
+    if smooth_tray_corners:
+        # Smooth around each rounded rectangle while keeping the bends between
+        # the floor, sloped walls, and rolled lip distinct.
+        for edge in mesh.edges:
+            first, second = edge.verts
+            if colors[first] == colors[second] == steel and first.co.z == second.co.z:
+                edge.smooth = False
 
     front = Matrix.Rotation(pi / 2, 3, "X")
     bezel = (make_raised_bezel() if recessed_dial else
@@ -158,6 +167,8 @@ def main(formed_tray=False, recessed_dial=False, stainless_tray=False):
         suffix = "-recessed-dial"
     if stainless_tray:
         suffix = "-stainless-tray"
+    if smooth_tray_corners:
+        suffix = "-smooth-tray-corners"
     # The paint and dial are dielectric. The exposed tray takes a broader
     # highlight than polished chrome so the rolled lip stays legible.
     finishes = (("SatinStainlessTray", (steel,), 0.36, 1.0),) if stainless_tray else ()
@@ -169,4 +180,5 @@ def main(formed_tray=False, recessed_dial=False, stainless_tray=False):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(formed_tray="--formed-tray" in args, recessed_dial="--recessed-dial" in args,
-         stainless_tray="--stainless-tray" in args)
+         stainless_tray="--stainless-tray" in args,
+         smooth_tray_corners="--smooth-tray-corners" in args)
