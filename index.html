@@ -76,11 +76,7 @@
     #map-chips button:hover { background: rgba(255, 255, 255, .16); color: #fff; }
 
     /* Fast-Travel Rail (Top-Right) */
-    #jump { position: fixed; top: 12px; right: 12px; padding: 6px 7px; display: grid; grid-template-columns: repeat(2, auto); gap: 1.5px 4px; font-size: 11px; max-height: calc(100vh - 300px); overflow: auto; background: rgba(9, 12, 19, .52); border-color: rgba(255, 255, 255, .08); opacity: .74; transition: opacity .2s ease, background .2s ease; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; z-index: 5; }
-    #jump:hover { opacity: 1; background: rgba(11, 15, 23, .84); }
-    #jump button { all: unset; cursor: pointer; padding: 3.5px 7px; border-radius: 5px; color: var(--ink-2); white-space: nowrap; transition: background .14s, color .14s, transform .14s; }
-    #jump button:hover { background: rgba(255, 255, 255, .12); color: #fff; transform: translateX(1px); }
-    #jump .h { grid-column: 1 / -1; font-weight: 800; padding: 4px 7px 5px; margin-bottom: 2px; color: var(--ink-3); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+    #jump { display: none !important; }
 
     /* Cinematic AAA Loading / Title Screen */
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(ellipse 75% 58% at 50% 38%, rgba(30, 48, 76, .42), rgba(7, 10, 16, .98) 72%), linear-gradient(180deg, #0b1019 0%, #06080d 100%); z-index: 10; }
@@ -150,8 +146,6 @@
       #topbar button kbd { display: none; }
       #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }
       #credit { right: 10px; bottom: 176px; font-size: 8.5px; line-height: 1.25; max-width: 280px; }
-      #jump { top: 8px; right: 8px; max-height: calc(100vh - 280px); font-size: 10px; padding: 5px; gap: 1px 2px; }
-      #jump button { padding: 2.5px 5px; }
       #keys { left: 8px; bottom: 8px; padding: 3px; gap: 2px; }
       #keys .k-tab { padding: 4px 7.5px; font-size: 10px; }
       #keys .k-hint { display: none; }
@@ -357,7 +351,6 @@
       <div class="ui-row"><div><b>미니맵</b></div><button type="button" class="ui-tog" data-g="mini"><i></i></button></div>
       <div class="ui-row"><div><b>미니맵 북쪽 고정</b><small>끄면 보는 방향이 위로 오게 돌아갑니다</small></div><button type="button" class="ui-tog" data-g="mup"><i></i></button></div>
       <div class="ui-row"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
-      <div class="ui-row"><div><b>순간이동 목록</b><small>오른쪽 위 명소 목록</small></div><button type="button" class="ui-tog" data-g="jump"><i></i></button></div>
       <div class="ui-acts"><button type="button" class="ui-b" data-a="reset">기본값으로 되돌리기</button></div>
     </div>
     <div class="ui-body" data-p="help">
