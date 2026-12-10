@@ -30,7 +30,7 @@ const out = {
     vend: [9.5, 21.5], busk: [[18, 22.5]], buskWe: [[14, 22.5]], buskN: 8,
     night: [[19, 24], [0, 2]], ntR: 550, ntMul: 2, ntWe: 1.25, ntAr: 0.6,
     run: [[5.5, 8.5], [18.5, 22]], runP: 0.4, runR: 700, stopR: 150,
-    umb: [0x1f2937, 0x111827, 0x1e3a8a, 0x7f1d1d, 0xf8fafc, 0x0f766e, 0xca8a04, 0x6b21a8, 0x334155, 0xbe185d],
+    pick: [12.6, 15.4], pickR: 220, umb: [0x1f2937, 0x111827, 0x1e3a8a, 0x7f1d1d, 0xf8fafc, 0x0f766e, 0xca8a04, 0x6b21a8, 0x334155, 0xbe185d],
     dog: [0xf5f5f4, 0x8b5a2b, 0xd6a35c, 0x1c1917, 0xe7d3b0, 0x57534e], circle: [9, 17.5], circleR: 85, vendR: 90,
   },
 };

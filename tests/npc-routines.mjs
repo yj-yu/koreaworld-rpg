@@ -83,12 +83,18 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   const mk = (cnt, m) => { const a = new Float32Array(cnt * 16); m.forEach(([x, z], i) => { a.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1], i * 16); }); return { visible: true, count: cnt, instanceMatrix: { array: a } }; };
   const objs = { 'market-stall-awning': mk(1, [[10, 10]]), 'park-bench-lamp': mk(3, [[0, 0], [5, 0], [10, 0]]), 'bus-stops': mk(1, [[20, -20]]) }, added = [];
   const THREE = await import('three');
-  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE });
+  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE, ok: (x, z) => (x * 7 + z * 3) % 5 < 1 });
   const [sl, so] = PL.st[0], sx = toX(so), sz = toZ(sl);
   assert.ok(pl.mul(sx, sz, 8, false) > 1.5 && pl.mul(sx + 4000, sz + 4000, 8, false) >= 1 && pl.mul(sx, sz, 8, true) < 1.5, 'rush multiplier at stations on weekdays only');
   const e = PL.sc.find(r => r[2] === 0), ex = toX(e[1]), ez = toZ(e[0]);
   const kids = Array.from({ length: 200 }, (_, i) => pl.ar(ex, ez, 8.2, false, i * 97, 'residential')).filter(a => a === AR[5] || a === AR[6]).length;
   assert.ok(kids > 60, 'kids near an elementary school at 8:12 on a weekday: ' + kids);
+  {
+    const pk = h => PL.sc.filter(r => !r[2]).slice(0, 40).flatMap(r => pl.ex(toX(r[1]), toZ(r[0]), h, false, false)).filter(x => x.i.startsWith('pk:'));
+    const p14 = pk(14), p15 = pk(15.3);
+    assert.ok(p14.length > 6 && !pk(10).length && !PL.sc.filter(r => !r[2]).slice(0, 40).some(r => pl.ex(toX(r[1]), toZ(r[0]), 14, false, true).some(x => x.i.startsWith('pk:'))), 'school pickup parents on weekday afternoons only: ' + p14.length);
+    assert.ok(p15.filter(x => x.a === AR[5] || x.a === AR[6]).length > p14.filter(x => x.a === AR[5] || x.a === AR[6]).length && p15.some(x => x.wv), 'more kids join parents later, some wave');
+  }
   assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(ex + 9e5, ez, 8.2, false, i * 97, 'park')).some(a => a === AR[7] || a === AR[8]));
   const xs = pl.ex(0, 0, 12, false);
   assert.ok(xs.some(x => x.i.startsWith('vd:') && x.ac === 'work_focus') && pl.ex(0, 0, 23, false).every(x => !x.i.startsWith('vd:')), 'vendors only in business hours');
