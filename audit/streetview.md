@@ -270,7 +270,7 @@ real-world-reconstruction 스킬, facade-review.md, verification.md 절차로 �
 
 `scripts/patches/sv-jung-osm.mjs` (데이터 `scripts/patches/data/sv-jung-osm-buildings.json`, OSM way id와 외곽 좌표, ODbL). 대상은 세 bbox 안에서 height 또는 building:levels 태그가 있고 1 m 격자 표본의 90% 이상이 어떤 게임 건물에도 덮이지 않은 150㎡ 이상 OSM 건물 22동 중 20동이다. 명동대성당(히어로 GLB)은 처음부터 뺐고, 현대해상과 osm 770860566은 기존 작은 건물과 중심이 겹쳐(`audit-conflicts` buildingOverlap 2) 뺐다. 높이는 height 태그가 있으면 그 값, 없으면 building:levels × 3.5 m(`build-seoul-25gu.mjs`와 같은 규칙, **추정**)다. 덧붙인 높이 가운데 태그 실측은 9동(밀리오레 78, 보림빌딩 46, PJ호텔 35.7, 삼풍상가 51.2, 세운청계상가 28.5, Travelodge 49, osm 1216922250 50, 서울시티타워 91.06, 세브란스빌딩 105 m), 나머지 11동은 층수 추정이다.
 
-기존 건물 인덱스는 건드리지 않고 청크 7개(`c_1_1`, `c_1_0`, `c_3_0`, `c_3_-1`, `c_1_-1`, `c_2_0`, `c_-1_2`) 건물 목록 끝에만 붙였다. manifest의 b, bytes, maxH를 맞췄다. `node scripts/audit-conflicts.mjs` 결과: buildingOverlap 0, buildingOnRoadNonBridge 0, slivers 0, landmarkBuildings 0(건물 657,981 → 658,001). 원거리 HLOD 블록에는 넣지 않았다(2.4 km 밖 스카이라인에는 아직 안 보임).
+기존 건물 인덱스는 건드리지 않고 청크 7개(`c_1_1`, `c_1_0`, `c_3_0`, `c_3_-1`, `c_1_-1`, `c_2_0`, `c_-1_2`) 건물 목록 끝에만 붙였다. manifest의 b, bytes, maxH와 아키타입 보관소(`arch-map/assignments.bin`, `index.json` 오프셋, `arch-inst` 머리의 건물 수와 청크 SHA-256)를 맞췄다. 새 건물에는 아키타입 인스턴스를 붙이지 않아 원본 압출 메시로 그려진다. `node scripts/audit-conflicts.mjs` 결과: buildingOverlap 0, buildingOnRoadNonBridge 0, slivers 0, landmarkBuildings 0(건물 657,981 → 658,001). 원거리 HLOD 블록에는 넣지 않았다(2.4 km 밖 스카이라인에는 아직 안 보임).
 
 빠진 원인은 원천 캐시(`SEOUL_CACHE_DIR`)가 로컬에 없어 확정하지 못했다. OSM에서 이 외곽들을 지나는 차도는 없었다(세운청계상가 위 보행 데크만 있음). 따라서 `build-seoul-25gu.mjs`의 차도 관통 제외가 원인은 아닌 것으로 보인다. Overture 원천에 없었거나 중첩, 슬리버 제외였을 가능성이 남아 있어 원천 재빌드 때 확인해야 한다.
 
