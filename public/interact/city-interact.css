@@ -20,3 +20,17 @@
 .ci-x { margin-left: auto; padding: 6px 14px; border-radius: 8px; border: 0; background: #334155; color: #fff; font: inherit; cursor: pointer; }
 .ci-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
 .ci-fade.on { opacity: 1; }
+.ci-flash { background: #fff; transition: opacity .12s; }
+.ci-pop { position: fixed; left: 50%; top: 42%; z-index: 9; font-size: 40px; pointer-events: none; transform: translateX(-50%); animation: ci-up 1.6s ease-out forwards; }
+@keyframes ci-up { from { opacity: 0; transform: translate(-50%, 10px) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -10px) scale(1.1); } to { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
+.ci-info { padding: 6px 12px; border-radius: 8px; border: 1px solid #03c75a; background: rgba(3, 199, 90, .14); color: #4ade80; font: 600 13px inherit; cursor: pointer; }
+.ci-win { position: fixed; right: 16px; top: 64px; z-index: 13; display: none; flex-direction: column; width: min(390px, 92vw); height: min(640px, 78vh);
+  border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid rgba(148, 163, 184, .4); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
+.ci-win.on { display: flex; }
+.ci-win-hd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; color: #f1f5f9; font: 600 13px Pretendard, system-ui, sans-serif; }
+.ci-win-hd b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ci-win-hd a { color: #4ade80; font-size: 12px; }
+.ci-win-hd button { border: 0; background: #334155; color: #fff; width: 26px; height: 26px; border-radius: 6px; cursor: pointer; }
+.ci-win iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+@media (max-width: 700px) { .ci-win { right: 4vw; left: 4vw; width: auto; top: 8vh; height: 70vh; } }
+@media (min-width: 701px) { .ci-panel.ci-left { justify-content: flex-start; padding-left: max(14px, calc(50vw - 600px)); } }

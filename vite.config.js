@@ -1,9 +1,11 @@
+import { threeQuietPlugin } from './scripts/vite-three-quiet.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { glslMinifyPlugin } from './scripts/vite-glsl-minify.mjs';
 import { threeShaderAssetsPlugin } from './scripts/vite-three-shader-assets.mjs';
 import { noWebXRPlugin } from './scripts/vite-no-webxr.mjs';
 import { gltfLeanPlugin } from './scripts/vite-gltf-lean.mjs';
+import { threeLeanPlugin } from './scripts/vite-three-lean.mjs';
 
 const R2_SPLIT_DIRS = ['chunks', 'korea', 'textures', 'zones', 'snu', 'avatar-assets'];
 
@@ -40,7 +42,7 @@ const OUTPUT_COMMENTS = { legal: true, annotation: false, jsdoc: false };
 // Emit the module worker in the same build graph as the page so both can
 // import the same hashed geometry utilities from the browser cache.
 function sharedChunkWorkerPlugin() {
-  const workerUrl = "new URL('./chunk-worker.js', import.meta.url)";
+  const workerUrl = "new URL('./chunk-worker.js', import.meta.url)", structsUrl = "new URL('./road-structs.js', import.meta.url)";
   return {
     name: 'seoul-shared-chunk-worker',
     apply: 'build',
@@ -49,7 +51,9 @@ function sharedChunkWorkerPlugin() {
       if (!id.endsWith('/src/streamer.js') || !code.includes(workerUrl)) return;
       const worker = path.join(path.dirname(id), 'chunk-worker.js');
       const ref = this.emitFile({ type: 'chunk', id: worker, name: 'chunk-worker' });
-      return { code: code.replace(workerUrl, `import.meta.ROLLUP_FILE_URL_${ref}`), map: null };
+      // 워커가 init 때 import(m.sm)로 부르는 입체 도로 구조물 모듈도 같은 그래프의 청크로 (프리로드 도우미 없이)
+      const sRef = this.emitFile({ type: 'chunk', id: path.join(path.dirname(id), 'road-structs.js'), name: 'road-structs', preserveSignature: 'strict' });
+      return { code: code.replace(workerUrl, `import.meta.ROLLUP_FILE_URL_${ref}`).replace(structsUrl, `import.meta.ROLLUP_FILE_URL_${sRef}`), map: null };
     },
   };
 }
@@ -60,7 +64,7 @@ export default {
     // Roll down the original ESM modules so unused Three.js exports can be removed individually.
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
   },
-  plugins: [noWebXRPlugin(), gltfLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), sharedChunkWorkerPlugin()],
+  plugins: [threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), sharedChunkWorkerPlugin()],
   build: {
     target: 'es2022',
     // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원, 폴리필(index 청크 ~1KB) 미포함

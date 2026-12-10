@@ -43,6 +43,7 @@ const buildConsumers = {
   'seoul-parks.json': ['scripts/bake-bike-parks.mjs', 'scripts/import-nemotron-personas.mjs'],
   // 번들 밖 런타임 모듈(E 키 도시 상호작용, JS 가드 밖 지연 로드)
   'city-interact.json': ['public/interact/city-interact.js'],
+  'npc/places.json': ['public/npc/npc-places.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
   'seoul-intersections-raw.json': ['scripts/build-intersections.mjs'],
 };
@@ -64,11 +65,13 @@ const consumers = {
   'npc/seoul-citizens.json': ['src/npc/index.js'],
   'npc/routines.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
+  'phone.json': ['public/phone/phone.js'],
   'quests-catalog.json': ['src/quests/index.js'],
   'racing-circuits.json': ['src/racing/index.js'],
   'racing-meta.json': ['src/racing/index.js'],
   'road-names/index.json': ['src/traffic/index.js'],
   'intersections.json': ['src/traffic/index.js'],
+  'sign-brands.json': ['src/streamer.js'],
   'roof-records.json': ['src/walking.js'],
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-community-props.json': ['src/props/rooftop-props.js'],
@@ -85,7 +88,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = files('src', /\.(?:js|mjs)$/).map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();

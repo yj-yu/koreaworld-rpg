@@ -282,9 +282,15 @@ try {
   assert.equal(col.b, 1, 'Night TOD must set blue boost channel to 1');
 
   // Verify AI vehicle braking on Red / Yellow / Red+LeftArrow and accelerating on Green / Green+LeftArrow
-  const signalEdge = traffic.graph.edges.find(e => e.el >= 0 && e.L >= 45);
+  // 정지선은 교차로 끝 노드에서 (가장 넓은 팔 반폭 + 횡단보도 7m) 앞(src/traffic/index.js stopRem). 차 중심 기준으로 그 앞 거리에 둔다.
+  const { nodes: gN, edges: gE } = traffic.graph;
+  const stopRem = e => gN[e.v][3].reduce((r, id) => Math.max(r, gE[id].w * 0.5), e.w * 0.5) + 7;
+  const signalEdge = gE.find(e => e.el >= 0 && e.L - stopRem(e) > 45);
   assert.ok(signalEdge, 'Expected a signal-controlled road edge');
   const testAgent = traffic.agents.find(a => !a.isBus);
+  const SL = signalEdge.L - stopRem(signalEdge) - testAgent.len * 0.5;
+  // 다른 차가 같은 간선에 줄 서면(차끼리 겹치지 않으므로) 시험 차가 막힌다. 시험 동안 다른 차는 끈다.
+  for (const a of traffic.agents) if (a !== testAgent) { a.off = true; a.active = false; }
   testAgent.active = true;
   testAgent.edge = signalEdge;
   const L = traffic.graph.lights[signalEdge.el];
@@ -296,45 +302,45 @@ try {
   // Put agent 15m before stop line during solid RED (opposite axis active) -> must brake to complete stop
   traffic.setSimTime(baseT + 24.0);
   testAgent.edge = signalEdge;
-  testAgent.motion[0] = signalEdge.L - 15;
+  testAgent.motion[0] = SL - 15;
   testAgent.motion[1] = 10;
   testAgent.motion[2] = 0;
   testAgent.motion[4] = signalEdge.mx;
   testAgent.motion[6] = signalEdge.mz;
-  for (let k = 0; k < 50; k++) traffic.update(0.05, farPlayer, null);
+  for (let k = 0; k < 120; k++) traffic.update(0.05, farPlayer, null); // 정지선 15m 앞, 2.5m/s² 안팎으로 부드럽게 선다
   assert.ok(testAgent.motion[1] < 0.25, `AI vehicle must brake to stop on Red, speed=${testAgent.motion[1].toFixed(2)}`);
 
   // During YELLOW (17.0..19.5s) -> must brake to stop before stop line
   traffic.setSimTime(baseT + 17.1);
   testAgent.edge = signalEdge;
-  testAgent.motion[0] = signalEdge.L - 14;
+  testAgent.motion[0] = SL - 14;
   testAgent.motion[1] = 9;
   testAgent.motion[4] = signalEdge.mx;
   testAgent.motion[6] = signalEdge.mz;
-  for (let k = 0; k < 45; k++) traffic.update(0.05, farPlayer, null);
+  for (let k = 0; k < 120; k++) traffic.update(0.05, farPlayer, null); // 정지선 15m 앞, 2.5m/s² 안팎으로 부드럽게 선다
   assert.ok(testAgent.motion[1] < 0.25, `AI vehicle must brake to stop on Yellow, speed=${testAgent.motion[1].toFixed(2)}`);
 
   // During RED+LEFT_ARROW (14.5..17.0s, straight traffic stopped) -> must brake
   if (L[6] & SIGNAL_FLAG.LEFT_ARROW) {
     traffic.setSimTime(baseT + 14.6);
     testAgent.edge = signalEdge;
-    testAgent.motion[0] = signalEdge.L - 13.5;
+    testAgent.motion[0] = SL - 13.5;
     testAgent.motion[1] = 9;
     testAgent.motion[4] = signalEdge.mx;
     testAgent.motion[6] = signalEdge.mz;
-    for (let k = 0; k < 40; k++) traffic.update(0.05, farPlayer, null);
+    for (let k = 0; k < 120; k++) traffic.update(0.05, farPlayer, null); // 정지선 15m 앞, 2.5m/s² 안팎으로 부드럽게 선다
     assert.ok(testAgent.motion[1] < 0.25, `AI vehicle must brake on Red+LeftArrow, speed=${testAgent.motion[1].toFixed(2)}`);
   }
 
   // During GREEN -> must accelerate smoothly
   traffic.setSimTime(baseT + 1.0);
   testAgent.edge = signalEdge;
-  testAgent.motion[0] = signalEdge.L - 22;
+  testAgent.motion[0] = SL - 22;
   testAgent.motion[1] = 0;
   testAgent.motion[4] = signalEdge.mx;
   testAgent.motion[6] = signalEdge.mz;
   for (let k = 0; k < 12; k++) traffic.update(0.05, farPlayer, null);
-  assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)}`);
+  assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)} who=${testAgent._who} act=${testAgent.active} e=${testAgent.edge?.id}/${signalEdge.id} s=${testAgent.motion[0].toFixed(1)}/${SL.toFixed(1)} dw=${testAgent.motion[2]}`);
 
   // Verify clean dispose() with 0 GPU leaks (geometries, materials, and textures)
   let disposedGeos = 0, disposedMats = 0, disposedTexs = 0;

@@ -26,6 +26,7 @@ Usage:
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
   Append `-- --illustrative-hydrant-cap-tethers` to export the unplaced tethered-cap variant.
+  Append `-- --illustrative-hydrant-satin-enamel` to export the unplaced painted-shell finish study.
 """
 import math
 import os
@@ -498,7 +499,7 @@ def make_hydrant_cap_tether(side):
     return bm
 
 
-def build_seoul_hydrant(*, curved_bonnet=False, cap_tethers=False):
+def build_seoul_hydrant(*, curved_bonnet=False, cap_tethers=False, satin_enamel=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -554,12 +555,24 @@ def build_seoul_hydrant(*, curved_bonnet=False, cap_tethers=False):
     add_part(bm, cmap, make_box(0.032, 0.024, 0.032, (0.0, -0.212, 0.50)), AGED_BRASS)
 
     # Domed bonnet cap (2-tier) + authentic satin aged-brass pentagonal operating nut (z = 0.72 .. 0.89m)
-    if curved_bonnet:
+    if curved_bonnet or satin_enamel:
         add_part(bm, cmap, make_curved_bonnet(), CRIMSON, smooth=True)
     else:
         add_part(bm, cmap, make_cyl(0.116, 0.076, 0.068, 8, (0.0, 0.0, 0.754), cap_bot=False), CRIMSON, smooth=True)
         add_part(bm, cmap, make_cyl(0.076, 0.038, 0.044, 8, (0.0, 0.0, 0.810), cap_bot=False), CRIMSON_DK, smooth=True)
     add_part(bm, cmap, make_cyl(0.033, 0.029, 0.054, 5, (0.0, 0.0, 0.858), cap_bot=False), AGED_BRASS, smooth=False)
+
+    if satin_enamel:
+        # Paint is dielectric even over a metal casting. Match by component tint
+        # so the neck band, concrete and exposed hardware retain their finish.
+        return finalize_and_export(
+            "seoul-hydrant-illustrative-satin-enamel.glb", bm, cmap,
+            roughness=0.40, metallic=0.38, illustrative=True,
+            surface_finishes=(
+                ("Satin red enamel", {"roughness": 0.62, "metallic": 0.0},
+                 (CRIMSON, CRIMSON_DK)),
+            ),
+        )
 
     filename = "seoul-hydrant.glb"
     if cap_tethers:
@@ -767,6 +780,9 @@ def main():
         return
     if "--illustrative-hydrant-cap-tethers" in sys.argv:
         build_seoul_hydrant(curved_bonnet=True, cap_tethers=True)
+        return
+    if "--illustrative-hydrant-satin-enamel" in sys.argv:
+        build_seoul_hydrant(satin_enamel=True)
         return
     build_seoul_bollard_fence()
     build_seoul_hydrant()

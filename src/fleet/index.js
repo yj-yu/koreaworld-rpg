@@ -94,19 +94,25 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId] || FleetSpecs.avante; c.nitro ??= 1;
     if (c.raceLock) { c.speed = c.drift = 0; c.boosting = false; velVec.set(0, 0, 0); root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0); return; }
-    const [, side, sh, , acc, brk] = c.wrecked ? [0, 0, 0, 0, 0, 0] : axes(keys), steerIn = -side, weak = (c.hp ?? 100) < 30 ? .62 : 1;
-    const hand = keys.has('Space'), boost = (sh || (c.raceMode && keys.has('KeyN'))) && c.nitro > .03;
+    let [, side, sh, , acc, brk] = c.wrecked ? [0, 0, 0, 0, 0, 0] : axes(keys), steerIn = -side, hand = keys.has('Space');
+    const weak = (c.hp ?? 100) < 30 ? .62 : 1, ai = c.ai;
+    // 자동 주행(traffic autopilot): 조향,가속,제동을 아날로그 값으로 넣는다. 방향키를 누르면 즉시 수동으로 돌아간다.
+    if (ai) { if (acc || brk || side || hand) { c.ai = null; c.onTakeover?.(); } else { steerIn = ai.st / spec.steer; acc = ai.a; brk = ai.b; } }
+    const boost = (sh || (c.raceMode && keys.has('KeyN'))) && c.nitro > .03 && !c.ai;
     c.boosting = !!(boost && acc);
     const fx = -sin(c.yaw), fz = -cos(c.yaw), halfL = max(1, spec.length * .38), halfW = max(.4, spec.width * .45), cy = c.pos.y;
     const hSf = sAt(c.pos.x + fx * 2, c.pos.z + fz * 2, cy), hSb = sAt(c.pos.x - fx * 2, c.pos.z - fz * 2, cy), slope = abs(hSf - hSb) < 3.5 ? (hSf - hSb) / 4 : 0;
-    if (acc) c.speed += spec.accel * (boost ? 1.98 : 1) * dt;
-    if (brk) c.speed -= (c.speed > 0 ? spec.brake * 1.4 : spec.accel * .65) * dt;
-    if (!acc && !brk) c.speed *= pow(.6, dt);
+    // 최고속에 가까울수록 가속이 줄고, 발을 떼면 엔진 브레이크와 구름 저항으로 서서히 준다.
+    if (acc) c.speed += spec.accel * acc * (boost ? 1.98 : 1) * (c.speed > 0 ? 1 - .55 * min(1, c.speed / spec.maxSpeed) ** 2 : 1) * dt;
+    if (brk) c.speed -= (c.speed > .3 ? spec.brake * 1.4 : ai ? 0 : spec.accel * .65) * brk * dt;
+    if (!acc && !brk || ai && !acc) c.speed = abs(c.speed) < .3 ? 0 : c.speed * pow(.78, dt) - Math.sign(c.speed) * .35 * dt;
     const spd = abs(c.speed), dr = hand && spd > 9;
     c.nitro = c.boosting ? max(0, c.nitro - dt * .24) : min(1, c.nitro + dt * (dr ? .24 : .14));
     if (hand) c.speed *= pow(dr ? (acc ? .62 : .36) : .15, dt);
     c.speed = clamp(c.speed - slope * 5.88 * dt, -12, (boost ? spec.boostSpeed * 1.08 : spec.maxSpeed) * weak);
-    c.steer += (steerIn * spec.steer - c.steer) * min(1, dt * 7.5);
+    // 빠를수록 조향 한계를 줄이고 천천히 꺾어 고속 차선 변경이 부드럽다. 손을 떼면 바퀴가 가운데로 빨리 돌아온다.
+    const sLim = clamp(steerIn, -1, 1) * spec.steer / (ai ? 1 : 1 + spd / 38);
+    c.steer += (sLim - c.steer) * min(1, dt * (steerIn ? 7.5 - min(3.5, spd * .1) : 9));
     const tgtD = dr ? clamp(c.steer * min(1, spd / 24) * .56, -.44, .44) : 0;
     c.drift = (c.drift || 0) + (tgtD - (c.drift || 0)) * min(1, dt * (dr ? 6.5 : steerIn * (c.drift || 0) < 0 ? 9.5 : 5.5));
     if (spd < 2) c.drift *= .8;
@@ -166,6 +172,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     root, specs: FleetSpecs, order: FLEET_ORDER,
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
+    model: id => (FleetSpecs[id] ? id === FC[5] ? createCessna() : id === FC[6] ? createHeli() : FleetModels.create(id) : null),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); poolMat.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };

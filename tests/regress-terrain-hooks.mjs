@@ -95,5 +95,6 @@ for (let x = -4000; x <= 4000; x += 120) {
   }
 }
 const total = Math.floor(8000 / 120 + 1) ** 2;
-assert.ok(concreteCount > total * 0.35 && grassCount > total * 0.15, `expected balanced concrete+grass mix, got concrete=${concreteCount}/${total}, grass=${grassCount}/${total}`);
-console.log(`[PASS] R07/SENTINEL-14c shader composition, balanced concrete(${Math.round(concreteCount / total * 100)}%)+grass(${Math.round(grassCount / total * 100)}%) urban ground, and R15 weather PBR lifecycle`);
+// 2026-12-11 사용자 요청: 보도,광장(cover 0)에 가짜 잔디 패치 금지. 녹지는 cover 데이터로만.
+assert.ok(concreteCount > total * 0.9 && grassCount === 0, `urban ground must be paving only, got concrete=${concreteCount}/${total}, grass=${grassCount}/${total}`);
+console.log(`[PASS] R07/SENTINEL-14c shader composition, paving-only urban ground (concrete ${Math.round(concreteCount / total * 100)}%, grass 0), and R15 weather PBR lifecycle`);
