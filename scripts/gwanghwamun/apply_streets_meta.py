@@ -1,0 +1,24 @@
+"""거리 히어로(명동 노점 거리, 강남대로 미디어폴, 여의도 한강공원 입구) 메타 반영.
+
+제외 면은 앵커의 2 m 상자뿐이다 (거리 소품만 얹고 일반 청크 건물은 지우지 않는다).
+사용: python3 scripts/gwanghwamun/apply_streets_meta.py
+"""
+import json, os
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+WS_PATH = os.path.join(ROOT, 'public/data/world-static.json')
+LM_PATH = os.path.join(ROOT, 'public/data/landmarks-meta.json')
+NAMES = {'myeongdong-street': ('명동 노점 거리', '중구'), 'gangnam-street': ('강남대로 G-LIGHT 미디어폴', '강남구'),
+         'yeouido-park-street': ('여의도한강공원 여의나루 입구', '영등포구'),
+         'insadong-street': ('인사동길', '종로구'), 'itaewon-street': ('이태원 세계음식거리', '용산구'), 'hongdae-street': ('홍대 걷고싶은거리', '마포구')}
+ws = json.load(open(WS_PATH)); lm = json.load(open(LM_PATH))
+heroes = [h for h in ws['heroLandmarks'] if h['id'] not in NAMES]
+metas = [e for e in lm['meta'] if e['id'] not in NAMES]
+for k, (name, gu) in NAMES.items():
+    m = json.load(open(os.path.join(ROOT, 'build/gwanghwamun', k + '.meta.json')))
+    heroes.append({'id': k, 'name': name, 'gu': gu, 'lat': m['anchor']['lat'], 'lon': m['anchor']['lon'], 'h': 9, 'exclusionRadius': 1, 'exclusionPoly': m['excl']})
+    ws['landmarkDemY'][k] = m['demY']
+    metas.append({'id': k, 'r': m['r'], 'far': False, 'near': 600, 'glb': f'models/heroes/{k}.glb', 'ry': 0, 'emissiveNight': 1.6, 'coll': m['coll']})
+ws['heroLandmarks'] = heroes; lm['meta'] = metas
+open(WS_PATH, 'w').write(json.dumps(ws, ensure_ascii=False, indent=2) + '\n')
+json.dump(lm, open(LM_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))
+print('street heroes', list(NAMES))

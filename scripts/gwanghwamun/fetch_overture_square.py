@@ -10,10 +10,16 @@ import pyarrow.parquet as pq
 import shapely.wkb as WKB
 from concurrent.futures import ThreadPoolExecutor
 
-# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장). 사용: ... [release] [영역]
+# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장), gangnam(강남역 사거리), myeongdong(명동), yeouido-park(여의도 한강공원 입구), insadong(인사동길), itaewon(이태원로, 세계음식거리), hongdae(홍대 걷고싶은거리). 사용: ... [release] [영역]
 AREAS = {
     'gwanghwamun': ((126.9745, 37.5695, 126.9795, 37.5772), (126.9755, 37.5700, 126.9790, 37.5768), 'overture-square.json'),
     'seoul-plaza': ((126.9750, 37.5640, 126.9815, 37.5705), (126.9755, 37.5645, 126.9810, 37.5700), 'overture-seoul-plaza.json'),
+    'gangnam': ((127.0225, 37.4960, 127.0305, 37.5052), (127.0230, 37.4963, 127.0300, 37.5050), 'overture-gangnam.json'),
+    'myeongdong': ((126.9810, 37.5600, 126.9880, 37.5660), (126.9815, 37.5605, 126.9875, 37.5655), 'overture-myeongdong.json'),
+    'yeouido-park': ((126.9290, 37.5245, 126.9365, 37.5300), (126.9295, 37.5250, 126.9360, 37.5295), 'overture-yeouido-park.json'),
+    'insadong': ((126.9830, 37.5705, 126.9885, 37.5770), (126.9835, 37.5710, 126.9880, 37.5765), 'overture-insadong.json'),
+    'itaewon': ((126.9890, 37.5320, 126.9985, 37.5365), (126.9895, 37.5325, 126.9980, 37.5360), 'overture-itaewon.json'),
+    'hongdae': ((126.9190, 37.5500, 126.9275, 37.5585), (126.9195, 37.5505, 126.9270, 37.5580), 'overture-hongdae.json'),
 }
 REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
 (W, S, E, N), KEEP, fname = AREAS[sys.argv[2] if len(sys.argv) > 2 else 'gwanghwamun']

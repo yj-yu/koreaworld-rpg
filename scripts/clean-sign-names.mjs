@@ -18,7 +18,7 @@ for (const s of JSON.parse(fs.readFileSync('public/data/subway-stations.json', '
 if (fs.existsSync('public/data/seoul-intersections-raw.json')) for (const r of JSON.parse(fs.readFileSync('public/data/seoul-intersections-raw.json', 'utf8')).rows) { if (/(역|동|사거리|삼거리|오거리|입구|시장)$/.test(r[0])) addStem(r[0]); }
 
 const KEEP = /(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|양품점|전문점)$/;
-const SUF = /(역점|입구점|사거리점|삼거리점|오거리점|시장점|구청점|직영점|본점|\d*호점|점)$/;
+const SUF = /(역지점|지점|역점|입구점|사거리점|삼거리점|오거리점|시장점|구청점|직영점|본점|\d*호점|점)$/;
 export function stripGluedBranch(name) {
   const n = String(name || '');
   if (n.includes(' ') || KEEP.test(n) || !SUF.test(n)) return n;

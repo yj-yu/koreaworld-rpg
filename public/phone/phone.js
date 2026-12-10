@@ -69,7 +69,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   const subway = () => need('sub', async () => {
     const [s, j] = await Promise.all([G.ensureSubway(), fetch(U('data/subway-stations.json')).then(r => r.json())]);
-    return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, rideTo: t => s.rideTo(t) };
+    return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, links: j.links || {}, raw: (j.stations || []).map(t => { const [x, z] = toXZ(t.lat, t.lon); return { ...t, x, z }; }), rideTo: t => s.rideTo(t) };
   });
   const tp = () => need('tp', async () => {
     const t = parseSTPT(await fetch(assetUrl('data/seoul-transit-points.bin')).then(r => r.arrayBuffer())); if (!t) return null;
@@ -353,6 +353,102 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     refresh();
   };
 
+  // 지하철 노선도: 실제 역 좌표(subway-stations.json)에 인접역 연결(links, Wikidata)을 그린다. 연결이 없는 노선은 routes 순서로 잇는다.
+  let mv = null, mSel = null;
+  const rideSub = (S, t) => {
+    const [[d0, n0] = []] = near(S.list, 1), s2 = S.list.find(x => x.s.id === t.id) || S.list.find(x => x.name === t.name); if (!s2 || !n0) return;
+    if (d0 >= 80) { toast(f('subFar', { n: n0.name })); return setNav(stnNav(n0)); }
+    if (s2 === n0) return toast(T.subHere);
+    const km = H(s2.x - n0.x, s2.z - n0.z) * 1.2 / 1e3, fare = FA.sub + X(0, ceil((N(km, 50) - 10) / 5)) * 100 + X(0, ceil((km - 50) / 8)) * 100;
+    if (pay(fare, T.subway)) { close(); S.rideTo(s2.s); msg(T.card, f('subPay', { a: n0.name, b: s2.name, f: won(fare) })); }
+  };
+  const drawMap = () => {
+    const svg = view.querySelector('#ph-sm'), S = data.sub; if (!svg || !S) return;
+    const w = svg.clientWidth || 270, h = svg.clientHeight || 330, k = mv.s, by = new Map(S.raw.map(t => [t.id, t])), nm = new Map(S.raw.map(t => [t.name, t]));
+    const x0 = mv.x - w * k / 2, z0 = mv.z - h * k / 2, inV = t => t.x > x0 - 50 * k && t.x < x0 + w * k + 50 * k && t.z > z0 - 20 * k && t.z < z0 + h * k + 20 * k, p = t => `${R(t.x)} ${R(t.z)}`;
+    svg.setAttribute('viewBox', `${x0} ${z0} ${w * k} ${h * k}`);
+    let o = '';
+    for (const [l, L] of Object.entries(S.lines)) {
+      const ed = S.links[l]; let d = '';
+      if (ed?.length) for (const [a, b] of ed) { const A1 = by.get(a), B1 = by.get(b); if (A1 && B1) d += `M${p(A1)}L${p(B1)}`; }
+      else { const pts = (S.routes[l] || []).map(n => nm.get(n)).filter(Boolean); if (pts.length > 1) d = 'M' + pts.map(p).join('L'); }
+      if (d) o += `<path d="${d}" stroke="${L.color}" stroke-width="${3.2 * k}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/>`;
+    }
+    for (const t of S.raw) if (inV(t)) {
+      const tr = t.lines?.length > 1, sel = t.id === mSel;
+      o += `<circle cx="${R(t.x)}" cy="${R(t.z)}" r="${(sel ? 6 : tr ? 3.6 : 2.6) * k}" fill="${sel ? '#facc15' : '#fff'}" stroke="#111827" stroke-width="${(tr ? 1.4 : 1) * k}"/>`;
+      if (k < 14 || sel || (tr && k < 40)) o += `<text x="${R(t.x + 5 * k)}" y="${R(t.z + 3 * k)}" font-size="${(sel ? 11 : 9) * k}" fill="#e2e8f0" stroke="#0f1420" stroke-width="${2.4 * k}" paint-order="stroke" font-weight="700">${esc(t.name)}</text>`;
+    }
+    if (nav) o += `<circle cx="${R(nav.x)}" cy="${R(nav.z)}" r="${5 * k}" fill="#2563eb" stroke="#fff" stroke-width="${1.5 * k}"/>`;
+    o += `<circle cx="${R(P.x)}" cy="${R(P.z)}" r="${12 * k}" fill="#ef4444" opacity=".2"/><circle cx="${R(P.x)}" cy="${R(P.z)}" r="${4.5 * k}" fill="#ef4444" stroke="#fff" stroke-width="${1.6 * k}"/>`;
+    svg.innerHTML = o;
+    if (svg.dataset.on) return; svg.dataset.on = 1;
+    let dn = null;
+    svg.onpointerdown = e => { dn = { x: e.clientX, y: e.clientY, mx: mv.x, mz: mv.z, mv: 0 }; svg.setPointerCapture(e.pointerId); };
+    svg.onpointermove = e => { if (!dn) return; const dx = e.clientX - dn.x, dy = e.clientY - dn.y; if (H(dx, dy) > 4) dn.mv = 1; mv.x = dn.mx - dx * mv.s; mv.z = dn.mz - dy * mv.s; const W = svg.clientWidth, Hh = svg.clientHeight; svg.setAttribute('viewBox', `${mv.x - W * mv.s / 2} ${mv.z - Hh * mv.s / 2} ${W * mv.s} ${Hh * mv.s}`); };
+    svg.onpointerup = e => {
+      const d0 = dn; dn = null; if (!d0) return; if (d0.mv) return drawMap();
+      const r = svg.getBoundingClientRect(), wx = mv.x + (e.clientX - r.left - r.width / 2) * mv.s, wz = mv.z + (e.clientY - r.top - r.height / 2) * mv.s;
+      let best = null, bd = 14 * mv.s; for (const t of data.sub.raw) { const q = H(t.x - wx, t.z - wz); if (q < bd) { bd = q; best = t; } }
+      mSel = best?.id || null; refresh();
+    };
+    svg.onwheel = e => { e.preventDefault(); e.stopPropagation(); zoom(e.deltaY > 0 ? 1.25 : .8); };
+  };
+  const zoom = f0 => { mv.s = X(2, N(160, mv.s * f0)); drawMap(); };
+
+  // 날씨 예보: Open-Meteo(CC BY 4.0) 시간별, 주간 예보와 대기질. 지금 내 위치 좌표로 받는다. 못 받으면 예보 칸을 숨긴다.
+  const llNow = () => [O.lat - P.z / O.kz, O.lon + P.x / O.kx].map(v => v.toFixed(3));
+  const fc = () => need('fc', async () => {
+    const [la, lo] = llNow(), q = `latitude=${la}&longitude=${lo}&timezone=Asia%2FSeoul`;
+    const [a, b] = await Promise.all([
+      fetch(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=7&forecast_hours=24`).then(r => r.ok ? r.json() : null),
+      fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}&current=pm10,pm2_5`).then(r => r.ok ? r.json() : null).catch(() => null),
+    ]);
+    return a?.hourly ? { ...a, air: b?.current } : null;
+  });
+  const wIc = (c, day = 1) => { const r = J.wc.filter(x => x[0] <= c).at(-1) || J.wc[0]; return day || c > 2 ? r[1] : '🌙'; };
+  const pmG = (v, cut) => { const i = cut.findIndex(c => v <= c), g = i < 0 ? 3 : i; return `<b style="color:${J.pmC[g]}">${J.pmL[g]}</b> ${R(v)}㎍/㎥`; };
+
+  // 붕어빵 굽기: 틀 6개. 반죽을 붓고 노릇하게 익었을 때 꺼내면 팔린다. 덜 익거나 타면 버린다. 40초 한 판, 번 돈은 지갑으로.
+  let bg = null, bgI = 0;
+  const BG = J.bung;
+  const bState = c => c < BG.ok ? 0 : c < BG.burn ? 1 : 2;
+  const bTick = () => {
+    if (!bg) return; const now = performance.now(), left = X(0, bg.end - now);
+    const g = view.querySelector('.bung'); if (cur !== 'bung' || !g) { if (!left) bEnd(); return; }
+    g.querySelectorAll('button').forEach((b, i) => {
+      const t = bg.m[i], c = t == null ? -1 : (now - t) / 1e3, st2 = c < 0 ? 'e' : ['r', 'g', 'b'][bState(c)];
+      b.className = st2; b.firstChild.textContent = c < 0 ? '🫗' : '🐟'; b.lastChild.style.width = c < 0 ? '0' : N(100, c / BG.burn * 100) + '%';
+    });
+    const hd = view.querySelector('.bhd'); if (hd) hd.innerHTML = f('bungHd', { t: (left / 1e3).toFixed(1), n: bg.n, c: bg.c, p: won(bg.w) });
+    if (!left) bEnd();
+  };
+  const bStart = () => { bg = { end: performance.now() + BG.sec * 1e3, m: Array(6).fill(null), n: 0, c: 0, w: 0, bad: 0 }; clearInterval(bgI); bgI = setInterval(bTick, 100); refresh(); };
+  const bTap = i => {
+    if (!bg) return; const t = bg.m[i], now = performance.now();
+    if (t == null) { bg.m[i] = now; return bTick(); }
+    const st2 = bState((now - t) / 1e3); bg.m[i] = null;
+    if (st2 === 1) { bg.n++; bg.c++; bg.w += BG.price * N(bg.c, 5); } else { bg.c = 0; bg.bad++; toast(st2 ? T.bungBurn : T.bungRaw); }
+    bTick();
+  };
+  function bEnd() {
+    clearInterval(bgI); const g0 = bg; bg = null; if (!g0) return;
+    sv.bungBest = X(sv.bungBest || 0, g0.n); cnt('bung', g0.n, 1);
+    if (g0.w) gain(g0.w); toast(f('bungEnd', { n: g0.n, p: won(g0.w) })); bLast = g0; refresh();
+  }
+  let bLast = null;
+  const fcView = () => {
+    const F0 = fc(); if (F0 === undefined) return card(T.fcT, m(T.loading)); if (!F0) return note(T.fcNo);
+    const hr = F0.hourly, dl = F0.daily, a = F0.air, wd = T.wd;
+    const hs = hr.time.map((t, i) => `<div><small>${i ? +t.slice(11, 13) + T.hr : T.now}</small><span>${wIc(hr.weather_code[i], hr.is_day[i])}</span><b>${R(hr.temperature_2m[i])}°</b><small class=pp>${hr.precipitation_probability[i] ? hr.precipitation_probability[i] + '%' : ''}</small></div>`).join('');
+    const lo = Math.min(...dl.temperature_2m_min), hi = Math.max(...dl.temperature_2m_max);
+    const ds = dl.time.map((t, i) => { const a1 = (dl.temperature_2m_min[i] - lo) / (hi - lo || 1) * 100, b1 = (dl.temperature_2m_max[i] - lo) / (hi - lo || 1) * 100;
+      return `<div class=dr><span class=dn>${i ? wd[new Date(t + 'T12:00:00+09:00').getUTCDay()] : T.today}</span><span>${wIc(dl.weather_code[i])}</span><small class=pp>${dl.precipitation_probability_max[i] ? dl.precipitation_probability_max[i] + '%' : ''}</small><small>${R(dl.temperature_2m_min[i])}°</small><div class=tb><i style="left:${a1}%;width:${X(4, b1 - a1)}%"></i></div><b>${R(dl.temperature_2m_max[i])}°</b></div>`; }).join('');
+    return card(T.fcH, `<div class=hrs>${hs}</div>`) + card(T.fcD, ds)
+      + (a ? card(T.air, arr(T.pm10, pmG(a.pm10, [30, 80, 150])) + arr(T.pm25, pmG(a.pm2_5, [15, 35, 75]))) : '')
+      + card(T.sun, arr('🌅 ' + T.sunrise, dl.sunrise[0].slice(11)) + arr('🌇 ' + T.sunset, dl.sunset[0].slice(11))) + note(T.fcSrc);
+  };
+
   const APPS = {
     map: [() => (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(nav)), r: dir(nav) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
       + search(T.mapPh) + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k') + btn(sv.voice ? T.voiceOn : T.voiceOff, () => { sv.voice = +!sv.voice; save(); speak(T.voiceTest); refresh(); }, 'k'),
@@ -472,8 +568,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
     wx: [() => {
       const w = need('wx', () => G.ensureWeather()); if (!w) return wait;
-      const L = w.liveData || {}, E = G.env, chip = (on, l, fn) => `<button class="${on ? 'on' : ''}" data-k=${A(() => { fn(); setTimeout(refresh, 60); })}>${esc(l)}</button>`;
+      const L0 = w.liveData || {}, F1 = fc(), L = !L0.updatedAt && F1 ? { ...L0, tempC: F1.hourly.temperature_2m[0], updatedAt: 1 } : L0, E = G.env, chip = (on, l, fn) => `<button class="${on ? 'on' : ''}" data-k=${A(() => { fn(); setTimeout(refresh, 60); })}>${esc(l)}</button>`;
       return `<div class=card style="text-align:center"><div style="font-size:42px;font-weight:800">${L.tempC != null ? R(L.tempC) + '°' : '-'}</div><b>${esc(w.label || '')}</b>${m('<br>' + f('wind', { s: L.windSpeedMs?.toFixed?.(1) ?? '-', d: J.dir[R(((L.windDirDeg || 0) % 360) / 45) % 8] }))}${note(L.updatedAt ? T.live : T.dflt)}</div>`
+        + fcView()
         + h4(T.wxSet) + '<div class=chips>' + (w.modes || []).map(x => chip(x === w.mode, (w.labels || {})[x] || x, () => w.setWeather(x))).join('') + '</div>'
         + h4(T.todSet) + '<div class=chips>' + (ws.todPresets || []).map((t, i) => chip(t.id === E.tod, t.label, () => E.applyTod(i))).join('') + '</div>';
     }],
@@ -483,6 +580,22 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return `<div class=card>${m(T.bal)}<div style="font-size:30px;font-weight:800;letter-spacing:-.03em">${won(Q.state.won)}</div>${m(f('lv', { l: 1 + F(sqrt(s.xp / 80)), x: s.xp.toLocaleString() }))}</div>`
         + card(T.rec, arr(T.gu, s.visitedDistricts + ' / 25') + arr(T.photos, s.photosTaken) + arr(T.jobN, Object.values(s.jobsDone).reduce((a, b) => a + b, 0) + T.times))
         + btn(T.questOpen, shut(() => G.quests.toggle(true)), 'k') + note(f('fares', { s: won(FA.sub), b: won(FA.bus), k: won(FA.bike), t: won(FA.taxi) }));
+    }],
+    smap: [() => {
+      const S = subway(); if (!S) return wait;
+      mv ||= { x: P.x, z: P.z, s: 12 }; setTimeout(drawMap);
+      const t = mSel && S.raw.find(x => x.id === mSel);
+      return `<div class=smw><svg id=ph-sm></svg><div class=smz><button data-k=${A(() => zoom(.6))}>+</button><button data-k=${A(() => zoom(1 / .6))}>−</button><button data-k=${A(() => { mv.x = P.x; mv.z = P.z; drawMap(); })}>◎</button></div></div>`
+        + (t ? card(`${t.lines.map(l => lnB(l, S.lines)).join('')} ${esc(t.name)}${T.stnSfx} ${m(esc(t.gu || '') + ', ' + dist(dd(t)))}`, '<div class=two>' + btn(T.navTo, () => { setNav(stnNav(t)); refresh(); }, 'k') + btn(T.smRide, () => rideSub(S, t)) + '</div>') : note(T.smNote))
+        + '<div class=chips>' + Object.entries(S.lines).map(([l, L]) => `<span class=ln style="background:${L.color}">${esc(L.name || l)}</span>`).join('') + '</div>';
+    }],
+    bung: [() => {
+      quests();
+      if (!bg) return `<div class="card bcard"><div style="font-size:54px">🐟</div><h4 style="justify-content:center">${T.bungT}</h4>${m(T.bungHow)}</div>`
+        + (bLast ? card(T.bungLast, arr(T.bungSold, bLast.n + T.ea) + arr(T.bungBad, bLast.bad + T.ea) + arr(T.bungEarn, won(bLast.w))) : '')
+        + btn(T.bungGo, bStart, 'y') + note(f('bungBest', { n: sv.bungBest || 0, p: won(BG.price) }));
+      setTimeout(bTick);
+      return `<div class=bhd></div><div class=bung>${bg.m.map((_, i) => `<button data-k=${A(() => bTap(i))}><span></span><i></i></button>`).join('')}</div>` + note(T.bungTip);
     }],
     ach: [() => {
       quests(); const dn = J.ach.filter(a => sv.ach.includes(a[0])).length;

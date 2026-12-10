@@ -86,7 +86,7 @@ node tests/npc-sim.mjs         # 시민 대화와 배치
 - 지도, 지형, 3D 에셋: 자세한 내용은 [docs/ASSETS.md](docs/ASSETS.md)
   - 지도, 건물, 도로: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
   - 지형 고도: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
-  - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project), `scripts/build-korea-landcover.py`로 40m, 16km 타일(`public/korea/lc_*.bin`)로 구움. 해안 모래, 농경지, 맨땅, 습지 색 배정에 사용
+  - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project), `scripts/build-korea-landcover.py`로 40m, 16km 타일(`public/korea/lc_*.bin`)로 구움. 해안 모래, 농경지, 맨땅, 습지 색 배정에 사용. 서울 지형 타일은 `scripts/paint-worldcover-seoul.py`로 10m 원본에서 공원 잔디, 도심 숲, 농경지를 칠함 (도로, 건물, 공원 소품 주변 제외)
   - 재질과 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
   - 시민 인구 특성: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - 공공데이터(키를 연결했을 때): 국토교통부 V-World, 건축HUB, 소상공인시장진흥공단, 서울 열린데이터광장 (공공누리 제1유형)

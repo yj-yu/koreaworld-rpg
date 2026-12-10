@@ -117,3 +117,6 @@ body.mb-touch #ui-coach li > b, body.mb-touch .uc-dots { display: none; }
 body.mb-touch .uc-top button { order: 2; font-size: 0; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
 body.mb-touch .uc-top button::before { content: "✕"; font-size: 13px; }
 body.mb-touch .uc-lbl { display: none; }
+.ui-favs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.ui-favs:empty { display: none; }
+.ui-favs .ui-b { flex: none; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
