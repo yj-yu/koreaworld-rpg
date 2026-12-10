@@ -2,9 +2,11 @@
 
 Run with Blender --background --python scripts/blender/gen_illustrative_parking_hoop.py.
 Append -- --anchor-washers to export the separate unplaced variant.
+Append -- --retained-pivots to export the anchor-washer variant with retained pins.
 Blender -Y (glTF +Z) is the approach side. Z=0 is the underside of both feet.
 """
 
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -21,6 +23,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-parking-hoop-illustrative.glb"
 ANCHOR_VARIANT = "seoul-parking-hoop-illustrative-anchor-washers.glb"
+PIVOT_VARIANT = "seoul-parking-hoop-illustrative-retained-pivots.glb"
 HALF_SPAN = 0.36
 BEND = 0.10
 PIVOT = 0.068
@@ -66,7 +69,53 @@ def hoop():
     return mesh
 
 
-def main(anchor_washers=False):
+def retained_pivot(mesh, colors, x):
+    """Mirror the headed axle so the head is outboard on both feet."""
+    outward = math.copysign(1, x)
+    pin = bmesh.new()
+    # Axial offsets from the hoop leg. The fork ends at ±42 mm.
+    profile = ((-0.053, 0.011), (-0.051, 0.013), (-0.048, 0.013),
+               (-0.048, 0.0105), (-0.044, 0.0105), (-0.044, 0.013),
+               (0.041, 0.013), (0.041, 0.019), (0.047, 0.019), (0.050, 0.016))
+    sides = 12
+    rings = [
+        [pin.verts.new((x + outward * offset, radius * math.cos(angle),
+                        PIVOT + radius * math.sin(angle)))
+         for angle in (math.tau * side / sides for side in range(sides))]
+        for offset, radius in profile
+    ]
+    for first, second in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            pin.faces.new((first[side], first[following], second[following], second[side]))
+    pin.faces.new(rings[0])
+    pin.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(pin, faces=list(pin.faces))
+    add_part(mesh, colors, pin, ZINC)
+
+    # Dark spring steel clip, open toward the approach side. Its inner
+    # edge overlaps the groove floor and the clip clears the fork face.
+    clip = bmesh.new()
+    sections = []
+    for step in range(13):
+        angle = math.radians(-60 + 25 * step)
+        sections.append([
+            clip.verts.new((x - outward * offset, radius * math.cos(angle),
+                            PIVOT + radius * math.sin(angle)))
+            for offset, radius in ((0.0445, 0.010), (0.0445, 0.017),
+                                   (0.0475, 0.017), (0.0475, 0.010))
+        ])
+    for first, second in zip(sections, sections[1:]):
+        for side in range(4):
+            following = (side + 1) % 4
+            clip.faces.new((first[side], first[following], second[following], second[side]))
+    clip.faces.new(sections[0])
+    clip.faces.new(sections[-1])
+    bmesh.ops.recalc_face_normals(clip, faces=list(clip.faces))
+    add_part(mesh, colors, clip, (0.34, 0.36, 0.36))
+
+
+def main(anchor_washers=False, retained_pivots=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, hoop(), YELLOW, smooth=True)
@@ -83,8 +132,11 @@ def main(anchor_washers=False):
             bmesh.ops.bevel(ear, geom=list(ear.edges), offset=0.003,
                             segments=1, affect="EDGES")
             add_part(mesh, colors, ear, CHARCOAL)
-        pin = make_cyl(0.013, 0.013, 0.092, 8, (x, 0, PIVOT), rot=axle_rotation)
-        add_part(mesh, colors, pin, ZINC)
+        if retained_pivots:
+            retained_pivot(mesh, colors, x)
+        else:
+            pin = make_cyl(0.013, 0.013, 0.092, 8, (x, 0, PIVOT), rot=axle_rotation)
+            add_part(mesh, colors, pin, ZINC)
         for dx in (-0.049, 0.049):
             for y in (-0.050, 0.050):
                 bolt_x = x + dx
@@ -108,10 +160,17 @@ def main(anchor_washers=False):
         add_part(mesh, colors, bar, (0.90, 0.88, 0.80))
 
     filename = ANCHOR_VARIANT if anchor_washers else FILENAME
+    if retained_pivots:
+        filename = PIVOT_VARIANT
     finalize_and_export(filename, mesh, colors, roughness=0.67, metallic=0.12,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(anchor_washers="--anchor-washers" in args)
+    parser = argparse.ArgumentParser()
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--anchor-washers", action="store_true")
+    variants.add_argument("--retained-pivots", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(anchor_washers=args.anchor_washers or args.retained_pivots,
+         retained_pivots=args.retained_pivots)
