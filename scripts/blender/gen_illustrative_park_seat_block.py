@@ -2,9 +2,10 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_seat_block.py
 Append `-- --recessed-footings` to export the separate footing variant.
+Append `-- --rounded-seat-edges` to export the footing variant with rounded outer boards.
 """
 import sys
-from math import cos, sin, tau
+from math import cos, pi, sin, tau
 from pathlib import Path
 
 import bmesh
@@ -16,6 +17,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-park-seat-block-illustrative.glb"
 FOOTING_VARIANT = "seoul-park-seat-block-illustrative-recessed-footings.glb"
+ROUNDED_VARIANT = "seoul-park-seat-block-illustrative-rounded-seat-edges.glb"
 STONE = (0.57, 0.55, 0.52)
 FOOTING = (0.37, 0.36, 0.34)
 FASTENER = (0.30, 0.29, 0.27)
@@ -24,8 +26,34 @@ TIMBER = ((0.51, 0.33, 0.20), (0.55, 0.37, 0.23), (0.52, 0.34, 0.21))
 
 def add_chamfered_box(mesh, colors, dimensions, center, color, chamfer):
     part = make_box(*dimensions, center)
-    bmesh.ops.bevel(part, geom=list(part.edges), offset=chamfer, segments=1, affect="EDGES")
+    bmesh.ops.bevel(part, geom=list(part.edges), offset=chamfer, segments=1,
+                   affect="EDGES")
     add_part(mesh, colors, part, color)
+
+
+def make_rounded_board(y):
+    """Loft a rounded rectangle with a small chamfer at each cut end."""
+    part = bmesh.new()
+    radius = 0.009
+    rings = []
+    for x, inset in ((-0.8, 0.005), (-0.795, 0), (0.795, 0), (0.8, 0.005)):
+        ring = []
+        for quadrant, (side, top) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for step in range(4):
+                angle = (quadrant + step / 3) * pi / 2
+                ring.append(part.verts.new((
+                    x,
+                    y + side * (0.071 - radius) + (radius - inset) * cos(angle),
+                    0.4405 + top * (0.0195 - radius) + (radius - inset) * sin(angle),
+                )))
+        rings.append(ring)
+    part.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            part.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    part.faces.new(rings[-1])
+    return part
 
 
 def make_socket_head(x, y, seat_top):
@@ -51,7 +79,7 @@ def make_socket_head(x, y, seat_top):
     return head
 
 
-def main(recessed_footings=False):
+def main(recessed_footings=False, rounded_seat_edges=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.54, 0.54)
@@ -73,8 +101,14 @@ def main(recessed_footings=False):
                  (0.24, 0.24, 0.23))
     for y, color in zip((-0.153, 0, 0.153), TIMBER):
         first_vertex = len(mesh.verts)
-        add_chamfered_box(mesh, colors, (1.6, 0.142, 0.039), (0, y, 0.4405),
-                          color, 0.005)
+        # Ease the exposed contact edges while retaining flat bearing faces
+        # over the rails and clearance around the fastener sockets.
+        rounded = rounded_seat_edges and y != 0
+        if rounded:
+            add_part(mesh, colors, make_rounded_board(y), color)
+        else:
+            add_chamfered_box(mesh, colors, (1.6, 0.142, 0.039), (0, y, 0.4405),
+                              color, 0.005)
         if recessed_footings:
             # Darken the cut faces. The existing chamfer blends into the long faces.
             end_color = tuple(channel * 0.82 for channel in color)
@@ -87,12 +121,14 @@ def main(recessed_footings=False):
             for x in support_x:
                 add_part(mesh, colors, make_socket_head(x, y, 0.46), FASTENER)
     filename = FOOTING_VARIANT if recessed_footings else FILENAME
+    if rounded_seat_edges:
+        filename = ROUNDED_VARIANT
     finalize_and_export(filename, mesh, colors, roughness=0.83, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     options = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if options not in ([], ["--recessed-footings"]):
-        raise SystemExit("Expected --recessed-footings or no options after --")
-    main(recessed_footings=bool(options))
+    if options not in ([], ["--recessed-footings"], ["--rounded-seat-edges"]):
+        raise SystemExit("Expected --recessed-footings, --rounded-seat-edges, or no options")
+    main(recessed_footings=bool(options), rounded_seat_edges=options == ["--rounded-seat-edges"])
