@@ -93,7 +93,7 @@ export function pointInPoly(x, z, P) {
   return c;
 }
 export const _sp = [0, 0, 0, 0, 0];
-// 청크 경계 35 m 안 간선(c0~c2, manifest.mapRoads) 조각 [ax, az, bx, bz, 반폭+1.5] — 청크 파일은 구간 중점 기준이라
+// 청크 경계 35 m 안 간선(c0~c2, manifest.mapRoads) 조각 [ax, az, bx, bz, 반폭+1.5], 청크 파일은 구간 중점 기준이라
 // 이웃 청크 도로를 워커가 못 봐서 경계 근처 수목이 차도에 서던 문제(scripts/audit-trees-on-roads.mjs)를 막는다.
 export function haloRoadSegs(mapRoads) {
   const out = [], nr = v => { const r = ((v % 500) + 500) % 500; return r < 35 || r > 465; };
