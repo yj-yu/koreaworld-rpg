@@ -585,9 +585,9 @@ function buildChunkMesh(buf, lod, skip) {
     return d;
   };
   const datumAt = (x, z) => {
-    if (!I.overview) return ht(x, z);
+    const ov = I.overview && sampleT(I.overview, x, z, 0, 0) != null ? I.overview : null;
     let s = 0;
-    for (let a = -30; a <= 30; a += 30) for (let b = -30; b <= 30; b += 30) s += sampleT(I.overview, x + a, z + b, 0, 1);
+    for (let a = -30; a <= 30; a += 30) for (let b = -30; b <= 30; b += 30) s += ov ? sampleT(ov, x + a, z + b, 0, 1) : ht(x + a, z + b);
     return s / 9;
   };
   const onGround = isNear ? (x, z, pad) => street(x, z, pad, -1) : null;
