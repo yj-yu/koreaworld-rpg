@@ -190,13 +190,27 @@ export function createNpcManager(
     if (!b) return;
     const an = n.anchors[b[3]] || n.anchors.home, tx = toX(an.lon), tz = toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
     if (k !== life.k) { life.k = k; if (!life.done.has(k)) onToast?.(fmtTpl(L.now, [fmtClk(h), ui.ak[b[2]] || b[2], an.label])); }
-    if (d <= 45 && !life.done.has(k)) {
-      life.done.add(k); const [k0, k1, k2] = ui.rd.sk, s = ldJ(k0, {}), p = ldJ(k1, {});
-      s.xp = ~~s.xp + 40; s.won = ~~s.won + 2e3; (p.xp ||= {})[k2] = max(~~p.xp[k2], s.xp); svJ(k0, s); svJ(k1, p);
-      addMem(getMem(n), fmtTpl(L.mem, [an.label, ui.ak[b[2]] || b[2]]), Date.now(), .8, an.lat, an.lon, [an.label, 'p']); saveMem(n);
-      onToast?.(fmtTpl(L.done, [ui.ak[b[2]] || b[2], an.label]));
+    const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7], ak = ui.ak[b[2]] || b[2];
+    const pay = (xp, won, m, mt, la, lo) => {
+      const [k0, k1, k2] = ui.rd.sk, s = ldJ(k0, {}), p = ldJ(k1, {});
+      s.xp = ~~s.xp + xp; s.won = ~~s.won + won; (p.xp ||= {})[k2] = max(~~p.xp[k2], s.xp); svJ(k0, s); svJ(k1, p);
+      if (m) { addMem(getMem(m), mt, Date.now(), .85, la, lo, ['p']); saveMem(m); }
+    };
+    if (d <= 45 && !life.done.has(k)) { life.done.add(k); pay(40, 2e3, n, fmtTpl(L.mem, [an.label, ak]), an.lat, an.lon); onToast?.(fmtTpl(L.done, [ak, an.label])); }
+    // 작은 사건: 출근,업무 블록 절반이 지나도 멀면 직장 전화, 자유 시간엔 가까운 이웃의 심부름 부탁, 비 오면 옆 사람에게 우산.
+    if (/comm|work/.test(b[2]) && !life.done.has(k) && life.lw !== k && h - b[0] > (b[1] - b[0]) * .5 && d > 300) { life.lw = k; onToast?.(fmtTpl(L.late, [an.label])); }
+    const q = life.q, nr = nearest && nearest.npc !== n && !nearest.isCrowd && !isKid(nearest.npc) && d2(nearest.x, nearest.z, px, pz);
+    if (!q && (life.qT = (life.qT || 0) + dt) > 150 && !/comm|work|home/.test(b[2]) && nr && nr < 12) {
+      const hs = hashString(nearest.npc.uuid + life.qT), c = citizens[hs % citizens.length], to = c.anchors[L.qa[hs % L.qa.length]] || c.anchors.home, qx = toX(to.lon), qz = toZ(to.lat), qd = d2(qx, qz, px, pz);
+      if (qd > 120 && qd < 900) { life.q = { m: nearest.npc, l: to.label, x: qx, z: qz }; onToast?.(fmtTpl(L.ask, [nearest.npc.displayName, to.label])); }
+      life.qT = 0;
     }
-    tickerEl.innerHTML = fmtTpl(L.tk, [esc(n.displayName), n.age, esc(occOf(n)), fmtClk(h), esc(ui.ak[b[2]] || b[2]), esc(an.label), life.done.has(k) ? L.ok : d + 'm ' + ui.rd.dirs[round(((atan2(tx - px, pz - tz) * 57.3 + 360) % 360) / 45) & 7]]);
+    if (q && d2(q.x, q.z, px, pz) <= 30) { life.q = null; pAff.set(q.m.uuid, cl((pAff.get(q.m.uuid) || 0) + .2, 0, 1)); pay(60, 3e3, q.m, fmtTpl(L.qmem, [q.l])); onToast?.(fmtTpl(L.qdone, [q.m.displayName])); }
+    if (effW() === NK[26] && nr && nr < 2.6 && !(life.um ||= new Set()).has(nearest.npc.uuid)) {
+      const m = nearest.npc; life.um.add(m.uuid); pAff.set(m.uuid, cl((pAff.get(m.uuid) || 0) + .15, 0, 1)); pay(15, 0, m, L.umem); onToast?.(fmtTpl(L.um, [m.displayName]));
+    }
+    tickerEl.innerHTML = fmtTpl(L.tk, [esc(n.displayName), n.age, esc(occOf(n)), fmtClk(h), esc(ak), esc(an.label), life.done.has(k) ? L.ok : d + 'm ' + dir(tx, tz)])
+      + (life.q ? '<br>' + fmtTpl(L.qtk, [esc(life.q.m.displayName), esc(life.q.l), round(d2(life.q.x, life.q.z, px, pz)) + 'm ' + dir(life.q.x, life.q.z)]) : '');
     cls(tickerEl, 'show', 1);
   }
 
