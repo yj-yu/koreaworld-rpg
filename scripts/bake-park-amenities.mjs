@@ -106,7 +106,9 @@ for (const k of Object.keys(out)) console.log('[bake-park-amenities]', k, JSON.s
 {
   const TC = path.join(ROOT, 'public/data/landmark-tree-clear.json'), TAG = '분수 (OSM, bake-park-amenities)';
   const j = JSON.parse(fs.readFileSync(TC, 'utf8'));
-  j.circles = j.circles.filter(c => c[3] !== TAG).concat(clear.map(([x, z, r]) => [+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.round(r * 10) / 10, TAG]));
+  const mine = clear.map(([x, z, r]) => [+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.round(r * 10) / 10, TAG]);
+  // 같은 원 묶음이면 다른 스크립트가 뒤에 붙인 원과의 순서는 그대로 둔다
+  if (JSON.stringify(j.circles.filter(c => c[3] === TAG)) !== JSON.stringify(mine)) j.circles = j.circles.filter(c => c[3] !== TAG).concat(mine);
   const s = JSON.stringify(j, null, 2), old = fs.readFileSync(TC, 'utf8');
   if (process.argv.includes('--check')) console.log('[bake-park-amenities] tree-clear', s === old ? '변화 없음' : '다름');
   else if (s !== old) { fs.writeFileSync(TC, s); console.log(`[bake-park-amenities] tree-clear 원 ${clear.length}개 갱신`); }

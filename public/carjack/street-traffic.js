@@ -159,6 +159,8 @@ export function createStreetTraffic() {
       clock += dt;
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
+      // 긴급차 사이렌은 출동 한 번에 40~90초만 켠다(계속 울리지 않음).
+      for (const ag of tr.agents) if (ag.emg && ag.sr) { if (ag._srN !== ag.spawnN) ag._srN = ag.spawnN, ag._srT = 40 + hash(ag.slot, ag.spawnN) * 50; if ((ag._srT -= dt) <= 0) ag.sr = false; }
       flow(tr, dt);
       stops(tr, dt);
       garbage(tr, dt);

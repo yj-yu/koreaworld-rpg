@@ -142,6 +142,9 @@ if __name__ == '__main__':
     ids = argv or sorted(f[:-5] for f in os.listdir(BUILD) if f.endswith('.json') and not f.endswith('.meta.json'))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     gp.BUILD = BUILD
+    if not argv:  # 구간 수가 줄면 남는 옛 번호 GLB를 지운다
+        for f in os.listdir(OUT):
+            if f.startswith('hanyang-wall-') and f.endswith('.glb') and f[:-4] not in ids: os.remove(os.path.join(OUT, f))
     img = gp.save_png('hanyang-wall-stone', make_stone())
     for pid in ids:
         run(pid, img)

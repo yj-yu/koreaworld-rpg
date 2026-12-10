@@ -79,8 +79,8 @@ try {
   globalThis.__game = { env: { tod: 'noon' } };
   const place = n => { const p = manifest.places.find(q => q.name === n); assert.ok(p, `place ${n}`); return [p.x, p.z]; };
   // 지점별 차도 이탈 상한(%): 실제 청크 차도에 맞춘 차로 배치 전(2026-12-10)은 6.5, 19, 22, 11.7, 1.1%였다.
-  // 지도 도로선을 청크 도로선에 맞춘 뒤(scripts/snap-map-roads.mjs)는 0.3, 0.3, 3.9, 0.2, 0%다. 여의도는 교차로가 커서 모서리가 남는다.
-  const spots = [['서울대입구', place('서울대입구'), 1.5], ['광화문', place('광화문'), 1.5], ['여의도', place('여의도'), 6], ['잠실', place('잠실'), 1], ['강남역', [4377, 7606], 1],
+  // 지도 도로선을 청크 도로선에 맞춘 뒤(scripts/snap-map-roads.mjs)는 0.3, 0.3, 3.9, 0.2, 0%다. 여의도는 지도 선 지그재그(옆 골목 선에 붙은 턱)를 snap-map-roads에서 빼서 4.9%에서 1.5% 아래로 내려왔다(2026-12-11).
+  const spots = [['서울대입구', place('서울대입구'), 1.5], ['광화문', place('광화문'), 1.5], ['여의도', place('여의도'), 1.5], ['잠실', place('잠실'), 1], ['강남역', [4377, 7606], 1],
     // 2026-12-11 15곳 추가. 긴 차는 앞뒤 5m 연석 중 좁은 쪽에 맞춰 차로를 잡아 교통섬,굽은 길 모서리 이탈이 줄었다(고속터미널 7.8% → 1.3%).
     // 고속터미널은 간선 20088(반포대로 교통섬 옆) 연석 측정 구간이 남아 있어 차종 수에 따라 1.0~1.7%를 오간다. 2%로 두고 원인은 따로 고친다.
     ...(process.env.TD_MORE || '홍대입구,서울,신촌,용산,성수,건대입구,고속터미널,노량진,청량리,왕십리,노원,종로3가,신림,사당,마곡나루').split(',').filter(Boolean).map(n => [n, place(n), 1.5])];
@@ -135,7 +135,7 @@ try {
         }
         // 교차로 안(노드 20m 이내)은 모서리가 도로선 사이 빈칸에 걸릴 수 있어 세지 않는다.
         const nearNode = m[0] < 20 || a.edge.L - m[0] < 20;
-        if (bad && !nearNode) { onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < +(process.env.TD_N || 6)) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
+        if (bad && !nearNode) { onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < +(process.env.TD_N || 6)) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[4]), Math.round(m[6]), Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
         for (const o of A) {
           if (o === a || o.slot + o.kind.length * 97 <= a.slot + a.kind.length * 97) continue;
           const dx = o.motion[4] - m[4], dz = o.motion[6] - m[6];

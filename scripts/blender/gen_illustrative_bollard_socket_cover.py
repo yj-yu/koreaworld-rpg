@@ -2,6 +2,8 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_bollard_socket_cover.py
 Pass an output path and --blockout after Blender's -- separator for the baseline.
+Pass --traction-groove to export the recessed-tread variant.
+Pass --seated-gasket to export the recessed tread with a lid-to-frame seal.
 """
 import argparse
 from math import cos, sin, tau
@@ -16,10 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-bollard-socket-cover-illustrative.glb"
+GROOVED_FILENAME = "seoul-bollard-socket-cover-illustrative-traction-groove.glb"
+GASKET_FILENAME = "seoul-bollard-socket-cover-illustrative-seated-gasket.glb"
 SIDES = 32
 FRAME = (0.51, 0.54, 0.56)
 LID = (0.40, 0.43, 0.45)
 RECESS = (0.19, 0.21, 0.22)
+GASKET = (0.23, 0.24, 0.23)
 
 
 def add_profile(mesh, colors, profile, *, capped=False, smooth=False):
@@ -51,7 +56,7 @@ def add_profile(mesh, colors, profile, *, capped=False, smooth=False):
                 mesh.edges.get((vertex, following_vertex)).smooth = False
 
 
-def generate(output, blockout):
+def generate(output, blockout, *, traction_groove=False, seated_gasket=False):
     clear_scene()
     mesh = bmesh.new()
     colors = {}
@@ -65,11 +70,24 @@ def generate(output, blockout):
             (0.0765, -0.0015, FRAME), (0.0765, -0.014, RECESS),
             (0.066, -0.014, RECESS), (0.066, -0.030, RECESS),
         ], smooth=True)
+        # Recess the tread into the lid so the walking surface stays below grade.
+        groove = [
+            (0.046, -0.001, LID), (0.045, -0.0025, RECESS),
+            (0.042, -0.0025, RECESS), (0.041, -0.001, LID),
+        ] if traction_groove or seated_gasket else []
         add_profile(mesh, colors, [
             (0.074, -0.013, LID), (0.074, -0.0025, LID),
-            (0.0725, -0.001, LID), (0.011, -0.001, LID),
+            (0.0725, -0.001, LID), *groove, (0.011, -0.001, LID),
             (0.0095, -0.0025, LID), (0.0095, -0.007, RECESS),
         ], capped=True, smooth=True)
+        if seated_gasket:
+            # Back the visible joint with a dark seal. Its inner and outer
+            # edges seat into the lid and frame, below both walking surfaces.
+            add_profile(mesh, colors, [
+                (0.077, -0.0145, GASKET), (0.077, -0.004, GASKET),
+                (0.0758, -0.0035, GASKET), (0.0745, -0.0035, GASKET),
+                (0.0735, -0.004, GASKET), (0.0735, -0.0145, GASKET),
+            ], smooth=True)
 
     mesh.normal_update()
     if (not all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
@@ -83,9 +101,15 @@ def generate(output, blockout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path, nargs="?")
-    parser.add_argument("--blockout", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--traction-groove", action="store_true")
+    variants.add_argument("--seated-gasket", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires an explicit output path")
-    generate(args.output or Path(__file__).resolve().parents[2] / "public/models" / FILENAME,
-             args.blockout)
+    filename = GROOVED_FILENAME if args.traction_groove else FILENAME
+    if args.seated_gasket:
+        filename = GASKET_FILENAME
+    generate(args.output or Path(__file__).resolve().parents[2] / "public/models" / filename,
+             args.blockout, traction_groove=args.traction_groove, seated_gasket=args.seated_gasket)

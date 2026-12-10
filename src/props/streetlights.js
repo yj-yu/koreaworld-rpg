@@ -97,7 +97,7 @@ export function makePoolMesh(maxCount, poolMat, name) {
   return { poolGeo: g, pools: im };
 }
 
-export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec, zones }) {
+export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec, zones, getPoles }) {
   const maxCount = 600, geo = buildPoleGeometry(), uGlow = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.55 });
   mat.onBeforeCompile = s => {
@@ -116,6 +116,23 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'varying float vK;void main(){').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=vK;\n#include <tonemapping_fragment>');
   const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'streetlight-pools');
   pools.frustumCulled = true;
+  // 골목 보안등: 골목 전봇대(street-poles, 35 m 간격 추정 배치)의 약 60%에 작은 빛 웅덩이(밤에만, 같은 재질, Draw Call +1).
+  //   서울 이면도로는 전봇대에 보안등을 다는 경우가 많다(위치는 추정, 실측 아님). 전봇대 목록이 바뀔 때만 다시 쓴다.
+  const AL_MAX = 900, { poolGeo: alGeo, pools: alPools } = makePoolMesh(AL_MAX, poolMat, 'alley-light-pools');
+  alPools.frustumCulled = true; scene.add(alPools);
+  let alItems = null;
+  const alleyRebuild = items => {
+    alItems = items; let n = 0;
+    for (const q of items || []) {
+      if (n >= AL_MAX) break;
+      if (((Math.sin(q.x * 12.9898 + q.z * 78.233) * 43758.5453) % 1 + 1) % 1 > 0.6) continue;
+      const nx = Mcos(q.yaw), nz = -Msin(q.yaw), pm = tiltPool(q.x - nx * 1.6, q.z - nz * 1.6, q.yaw, 2, 0.27, 4.2, 6, POOL_EDGE, 0.35);
+      if (!pm) continue;
+      const e = pm.elements; e[4] *= .62; e[5] *= .62; e[6] *= .62;
+      alPools.setMatrixAt(n++, pm);
+    }
+    alPools.count = n; alPools.instanceMatrix.needsUpdate = true; alPools.computeBoundingSphere();
+  };
   scene.add(poles, pools);
 
   const matrix = new THREE.Matrix4(), placementScratch = createStreetlightPlacementScratch();
@@ -154,6 +171,9 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     stepTodGlow(uGlow, tod, dt);
     poles.visible = poles.count > 0;
     pools.visible = pools.count > 0 && uGlow.value > 0.01;
+    const it = getPoles?.();
+    if (it && it !== alItems && uGlow.value > 0.01) alleyRebuild(it);
+    alPools.visible = alPools.count > 0 && uGlow.value > 0.01;
   }
 
   return {
@@ -163,7 +183,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     get version() { return version; },
     dispose() {
       if (disposed) return;
-      disposed = true; scene.remove(poles, pools);
+      disposed = true; scene.remove(poles, pools, alPools); alPools.dispose(); alGeo.dispose();
       if (tees) { scene.remove(tees); tees.dispose(); teeGeo.dispose(); }
       for (const o of [poles, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       poles.count = pools.count = 0; poles.visible = pools.visible = false;
