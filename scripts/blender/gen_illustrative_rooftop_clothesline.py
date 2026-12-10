@@ -1,4 +1,6 @@
 """Generate one original, unplaced Seoul rooftop clothesline in meters."""
+import argparse
+from math import cos, sin, tau
 from pathlib import Path
 import sys
 
@@ -12,6 +14,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-rooftop-clothesline-illustrative.glb"
+SAGGED_FILENAME = "seoul-rooftop-clothesline-illustrative-sagged.glb"
 POST_X = 1.08
 LINE_Z = 1.60
 LINE_ROWS = (-0.21, 0.21)
@@ -20,7 +23,35 @@ CONCRETE = (0.54, 0.52, 0.48)
 LINE = (0.25, 0.31, 0.27)
 
 
-def folded_towel(center, row, width, drop):
+def line_height(x, sag):
+    return LINE_Z - sag * (1 - (x / POST_X) ** 2)
+
+
+def sagged_line(row, sag):
+    """Build a continuous six-sided cable with a shallow parabolic profile."""
+    mesh = bmesh.new()
+    segments = 12
+    sides = 6
+    radius = 0.004
+    rings = []
+    for index in range(segments + 1):
+        x = POST_X * (2 * index / segments - 1)
+        rings.append([
+            mesh.verts.new((x, row + radius * cos(tau * side / sides),
+                            line_height(x, sag) + radius * sin(tau * side / sides)))
+            for side in range(sides)
+        ])
+    for left, right in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            mesh.faces.new((left[side], left[following], right[following], right[side]))
+    mesh.faces.new(list(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def folded_towel(center, row, width, drop, sag):
     """Sweep a closed cloth section across the line, with uneven folds at the hems."""
     mesh = bmesh.new()
     sections = []
@@ -39,8 +70,9 @@ def folded_towel(center, row, width, drop):
             (0.006, 0), (0, 0.006), (-0.006, 0),
             (-0.012 + 0.5 * fold, front * 0.48), (-0.024 + fold, front),
         )
+        x = center + width * fraction
         sections.append([
-            mesh.verts.new((center + width * fraction, row + offset, LINE_Z + height))
+            mesh.verts.new((x, row + offset, line_height(x, sag) + height))
             for offset, height in profile
         ])
 
@@ -56,7 +88,7 @@ def folded_towel(center, row, width, drop):
     return mesh
 
 
-def main():
+def main(sagged):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for x in (-POST_X, POST_X):
@@ -68,23 +100,31 @@ def main():
                      make_strut((x, 0, 1.40), (x, row, 1.59), 0.012, segs=6, cap=True),
                      STEEL)
 
-    for row in LINE_ROWS:
-        add_part(mesh, colors,
+    sags = (0.095, 0.060) if sagged else (0.0, 0.0)
+    for row, sag in zip(LINE_ROWS, sags):
+        cable = (sagged_line(row, sag) if sagged else
                  make_strut((-POST_X, row, LINE_Z), (POST_X, row, LINE_Z),
-                            0.004, segs=6, cap=True), LINE)
+                            0.004, segs=6, cap=True))
+        add_part(mesh, colors, cable, LINE)
 
-    for center, row, width, drop, color in (
-        (-0.47, LINE_ROWS[0], 0.61, 0.56, (0.83, 0.81, 0.70)),
-        (0.37, LINE_ROWS[1], 0.53, 0.45, (0.38, 0.57, 0.60)),
-    ):
-        add_part(mesh, colors, folded_towel(center, row, width, drop), color)
+    towels = (
+        (-0.47, 0.61, 0.56, (0.83, 0.81, 0.70)),
+        (0.37, 0.53, 0.45, (0.38, 0.57, 0.60)),
+    )
+    for row, sag, (center, width, drop, color) in zip(LINE_ROWS, sags, towels):
+        add_part(mesh, colors, folded_towel(center, row, width, drop, sag), color)
         for x in (center - width * 0.38, center + width * 0.38):
-            add_part(mesh, colors, make_box(0.015, 0.025, 0.047, (x, row, LINE_Z + 0.016)),
+            pin = (x, row, line_height(x, sag) + 0.016)
+            add_part(mesh, colors, make_box(0.015, 0.025, 0.047, pin),
                      (0.73, 0.46, 0.25))
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.78, metallic=0.0,
+    filename = SAGGED_FILENAME if sagged else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sagged", action="store_true", help="Export the unplaced sagged variant.")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(args.sagged)
