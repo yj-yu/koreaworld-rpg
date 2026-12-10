@@ -42,7 +42,7 @@ const out = {
     pick: [12.6, 15.4], pickR: 220, umb: [0x1f2937, 0x111827, 0x1e3a8a, 0x7f1d1d, 0xf8fafc, 0x0f766e, 0xca8a04, 0x6b21a8, 0x334155, 0xbe185d],
     dog: [0xf5f5f4, 0x8b5a2b, 0xd6a35c, 0x1c1917, 0xe7d3b0, 0x57534e], circle: [9, 17.5], circleR: 85, vendR: 90,
     // 점심 줄과 식후 수다, 심야 편의점, 시장 흥정, 주말 교회(예배 뒤)와 절 시간대 (추정)
-    lunch: [11.67, 13.25], luR: 170, late: [[22, 24], [0, 3.5]], cvR: 150, mkH: [9, 19.5], mkR: 200, chH: [[10.5, 13.5], [9, 16]], chR: 300, scGate: 40, sa: [10, 21], saR: 200, fb: [15, 18], fbWe: [9.5, 17], fbR: 260, day: [11, 21], dyR: 380, dyMul: 1.8, home: [[20, 24], [0, 1.5]], homeP: 0.35,
+    lunch: [11.67, 13.25], luR: 170, late: [[22, 24], [0, 3.5]], cvR: 150, mkH: [9, 19.5], mkR: 200, chH: [[10.5, 13.5], [9, 16]], chR: 300, scGate: 40, sa: [10, 21], saR: 200, fb: [15, 18], fbWe: [9.5, 17], fbR: 260, day: [11, 21], dyR: 380, dyMul: 1.8, home: [[20, 24], [0, 1.5]], homeP: 0.35, dlv: [[11.5, 13.5], [17.5, 21.5], [22, 24]], dlR: 150, dlN: 14, dlMax: 4, dlC: [0x2ac1bc, 0xdc2626, 0x111827, 0xfacc15, 0x2563eb],
   },
 };
 fs.writeFileSync('public/data/npc/places.json', JSON.stringify(out) + '\n');

@@ -124,3 +124,17 @@ body.mb-touch .uc-lbl { display: none; }
 /* PC: 역 안내와 E 안내가 겹치지 않게, 처음 가이드가 열려 있으면 알림을 그 아래로 */
 body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) .ci-prompt { bottom: 142px; }
 body:not(.mb-touch):has(#ui-coach.open) #toast { top: max(18%, 182px); }
+
+/* 사진 모드: 화면 위 UI를 모두 숨기고 아래 작은 막대만. 폰은 시점 끌기 영역만 남긴다 */
+#ui-photo { display: none; position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30; gap: 6px; padding: 6px; border-radius: 999px; background: rgba(10, 13, 20, .78); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+#ui-photo button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px; border-radius: 999px; font: 700 13.5px/1 inherit; color: #f8fafc; }
+#ui-photo button:hover { background: rgba(255, 255, 255, .1); }
+#ui-photo button.pri { background: #f8fafc; color: #0b1019; }
+#ui-photo kbd { font: 700 10px/1 ui-monospace, Menlo, monospace; padding: 2px 5px; border-radius: 4px; background: rgba(127, 127, 127, .22); }
+#ui-photo.flash { animation: ui-flash .35s ease-out; }
+@keyframes ui-flash { 0% { box-shadow: 0 0 0 100vmax rgba(255, 255, 255, .55); } 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, .45); } }
+body.photo-mode #ui-photo { display: flex; }
+body.photo-mode > :not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast) { visibility: hidden !important; }
+body.photo-mode #mb-root > :not(#mb-look-zone) { visibility: hidden !important; }
+body.photo-mode #mb-look-zone { inset: 0 !important; width: auto !important; height: auto !important; }
+body.mb-touch #ui-photo kbd { display: none; }

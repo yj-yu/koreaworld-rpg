@@ -178,8 +178,8 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     lab(btnBoost, dr ? '🔥 부스트' : fl ? '🔥 가속' : '⚡ 달리기');
     lab(btnJump, dr ? (air ? '⬆️ 상승' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;
-    lab(btnFly, fl ? '🚶 착지' : cut ? '🚇 역투시' : '🕊️ 비행');
-    btnFly.classList.toggle('accent-fly', fl || cut);
+    lab(btnFly, fl ? '🚶 착지' : '🕊️ 비행');
+    btnFly.classList.toggle('accent-fly', fl);
   }
 
   function setEnabled(next, quiet = false) {

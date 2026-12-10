@@ -45,3 +45,4 @@
 .ci-game { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(860px, 92vw); height: min(520px, 70vh); z-index: 30; border: 10px solid #111; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); overflow: hidden; cursor: crosshair; background: #0b1020; }
 .ci-game canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .ci-game-hud { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: #e6f7ff; font: 700 18px Pretendard, sans-serif; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.ci-kara { cursor: pointer; border-color: #2a1f3a; }

@@ -53,7 +53,7 @@ export function createParachute() {
       quad(s, 0xdbeafe, [sx * .14, 1.35, sz * .1], [sx * .14 + .03, 1.35, sz * .1], [sx, 2.38, sz], [sx - .03, 2.38, sz]);
     cPara = toMesh(s, nm, false).geometry;
   }
-  const m = Object.assign(new THREE.Mesh(cPara, mat), { name: nm, castShadow: false, visible: false }); m.userData.sharedGeo = true; return m;
+  const m = Object.assign(new THREE.Mesh(cPara, mat), { name: nm, visible: false }); m.userData.sharedGeo = true; return m;
 }
 
 export function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, coll) {

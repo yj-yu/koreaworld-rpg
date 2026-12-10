@@ -79,7 +79,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
       atlasTextures.push(at);
       for (const r of pg.rects) {
         const t = at.clone(); t.repeat.set(r.w / W, r.h / H); t.offset.set(r.ox / W, 1 - (r.oy + r.h) / H);
-        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: true, fog: false }));
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, fog: false }));
         s.scale.set(r.w * 52e-5, r.h * 52e-5, 1);
         s.position.set(r.p.x, hAt(r.p.x, r.p.z) + (r.p.kind === 'place' ? 60 : r.p.kind === 'peak' ? 25 : 30), r.p.z);
         s.renderOrder = 5; s.userData = r.p; s.visible = false;
