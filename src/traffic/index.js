@@ -1074,6 +1074,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!h) {
       if ((ag.hc = (ag.hc || 0) - dt) > 0 || e.ys || m[1] < 3 || e.L - m[0] < 45) return sp;
       ag.hc = 2;
+      // 택배,배달 트럭과 오토바이: 가끔 길가에 비상등 켜고 20~40초 세워 둔다(뒤차는 옆으로 비켜 간다).
+      if (ag.kind !== 'taxi') { if (hashSeed(ag.slot * 13, Mfloor(simTime / 2)) < 0.06) ag.hl = { a: null, s: m[0] + 25, t: 0 }; return sp; }
       const c0 = laneRight(e, m[0] + 26) + 2, gx = Mfloor((x + tx * 26 - tz * c0) / OB), gz = Mfloor((z + tz * 26 + tx * c0) / OB);
       for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(gx + i % 3 - 1, gz + ((i / 3) | 0) - 1)) || []) {
         const a = o.ref, dx = o.x - x, dz = o.z - z, al = dx * tx + dz * tz, lat = dz * tx - dx * tz, cr = laneRight(e, m[0] + al);
@@ -1084,6 +1086,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return sp;
     }
     const a = h.a, d = h.s - m[0];
+    if (!a) {
+      if (d > 0.5) return ag.sig = 2, Mmin(sp, Mmax(1.2, Msqrt(3 * d)));
+      if (m[1] > 0.3) return 0;
+      m[2] = 20 + hashSeed(ag.slot, e.id) * 20; ag.sig = 3; ag.hl = null; ag.hc = 90; return 0;
+    }
     if (a.ab || d < -4 || (h.t += m[1] < 0.3 ? dt : 0) > 12) { ag.hl = null; ag.hc = 30; return sp; }
     ag.sig = 2;
     if (d > 0.5) return Mmin(sp, Mmax(1.2, Msqrt(3 * d)));
@@ -1128,7 +1135,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }
       if (e.ms && !ag.sr) for (const [s, lid, ea] of e.ms) sp = redCap(sp, s - 6.2 - m[0] - hl + 2.5, lights[lid], ea, v);
     }
-    if (ag.kind === 'taxi' && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
+    if ((ag.kind === 'taxi' || ag.kind === 'truck' || ag.kind === 'delivery') && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
     // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 안쪽(중앙선 쪽)으로 비켜 지나간다.
     ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
@@ -1316,7 +1323,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (ag.pursuit) chaseD = Mmin(chaseD, d);
       }
       m[3] = Mmax(0, m[3] - dt);
-      if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; writeInstanceMatrix(ag); }
+      if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; if (!m[2]) ag.sig = 0; writeInstanceMatrix(ag); }
       else {
         const e = edge;
         advanceAgentSpeed(ag, e, dt);
@@ -1328,7 +1335,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         }
         updateAgentPose(ag, d2 < 810000, dt);
       }
-      const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
+      const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 && ag.sig !== 3 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
       if (ag.im.sigA[ag.slot] !== sv) ag.im.sigA[ag.slot] = sv, ag.im.sigU = 1;
       if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
