@@ -61,7 +61,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const lab = (b, t) => { const i = t.indexOf(' '); b.innerHTML = `<b>${t.slice(0, i)}</b><small>${t.slice(i + 1)}</small>`; b.setAttribute('aria-label', t.slice(i + 1)); };
   const mkAct = (id, t, hidden = false) => { const b = mk('button', { type: 'button', id, className: 'mb-act-btn', hidden }); lab(b, t); actionsEl.append(b); return b; };
   const [btnCar, btnFly, btnSubway, btnBoost, btnJump, btnVehCycle, btnDescend] = [
-    ['mb-btn-car', '🚗 차'], ['mb-btn-fly', '🕊️ 비행'], ['mb-btn-subway', '🚇 지하철', true],
+    ['mb-btn-car', '🚗 차'], ['mb-btn-fly', '🦾 변신'], ['mb-btn-subway', '🚇 지하철', true],
     ['mb-btn-boost', '⚡ 달리기'], ['mb-btn-jump', '⬆️ 점프'],
     ['mb-btn-veh-cycle', '🔄 차종', true], ['mb-btn-descend', '⬇️ 하강', true],
   ].map(a => mkAct(...a));
@@ -178,7 +178,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     lab(btnBoost, dr ? '🔥 부스트' : fl ? '🔥 가속' : '⚡ 달리기');
     lab(btnJump, dr ? (air ? '⬆️ 상승' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;
-    lab(btnFly, fl ? '🚶 착지' : '🕊️ 비행');
+    lab(btnFly, fl ? '🚶 착지' : '🦾 변신');
     btnFly.classList.toggle('accent-fly', fl);
   }
 
