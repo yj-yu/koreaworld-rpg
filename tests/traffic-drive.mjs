@@ -104,7 +104,7 @@ try {
     st.pos.set(x, 0, z);
     loadSpot(x, z);
     traffic.onTeleport?.(st.pos);
-    let n = 0, onWalk = 0, ovl = 0, stuck = 0, samples = 0, speed = 0;
+    let n = 0, onWalk = 0, ovl = 0, stuck = 0, samples = 0, speed = 0, sig = 0, curve = 0, brake = 0;
     for (let k = 0; k < 900; k++) {
       traffic.update(1 / 30, st.pos, null);
       if (k < 150 || k % 30) continue;
@@ -112,7 +112,7 @@ try {
       const A = traffic.agents.filter(a => a.active && a.edge && !a.edge.ys && (a.motion[4] - x) ** 2 + (a.motion[6] - z) ** 2 < 300 * 300);
       for (const a of A) {
         const m = a.motion, fx = m[7], fz = m[8];
-        n++; speed += m[1];
+        n++; speed += m[1]; if (a.sig) sig++; if (a.cv) curve++; if (a.brk) brake++;
         if (a.blockT > 40) stuck++;
         let bad = 0;
         for (const [u, v] of [[0.45, 0.5], [0.45, -0.5], [-0.45, 0.5], [-0.45, -0.5]]) {
@@ -129,7 +129,7 @@ try {
         }
       }
     }
-    const r = { name, offMax, cars: +(n / samples).toFixed(1), offRoadPct: +(100 * onWalk / Math.max(1, n)).toFixed(2), overlapPerSample: +(ovl / samples).toFixed(2), stuckPct: +(100 * stuck / Math.max(1, n)).toFixed(2), avgSpeed: +(speed / Math.max(1, n)).toFixed(1) };
+    const r = { name, offMax, cars: +(n / samples).toFixed(1), offRoadPct: +(100 * onWalk / Math.max(1, n)).toFixed(2), overlapPerSample: +(ovl / samples).toFixed(2), stuckPct: +(100 * stuck / Math.max(1, n)).toFixed(2), avgSpeed: +(speed / Math.max(1, n)).toFixed(1), signalling: sig, cornering: curve, braking: brake };
     rows.push(r);
     console.log(`[traffic-drive] ${JSON.stringify(r)}`);
   }
@@ -138,6 +138,8 @@ try {
     assert.ok(r.offRoadPct <= r.offMax, `${r.name}: ${r.offRoadPct}% of cars have a corner outside the carriageway`);
     assert.ok(r.overlapPerSample <= 1, `${r.name}: ${r.overlapPerSample} overlapping car pairs per sample`);
     assert.ok(r.stuckPct <= 3, `${r.name}: ${r.stuckPct}% of cars blocked > 40 s`);
+    // 방향지시등(차로 변경,회전), 교차로 곡선 주행, 제동등이 실제로 쓰인다.
+    if (r.cars >= 30) assert.ok(r.signalling > 0 && r.cornering > 0 && r.braking > 0, `${r.name}: no turn signals / corner curves / brake lights seen`);
     assert.ok(r.avgSpeed >= 3, `${r.name}: traffic crawling at ${r.avgSpeed} m/s`);
   }
   traffic.dispose();
