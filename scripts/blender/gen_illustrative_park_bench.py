@@ -3,6 +3,7 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_bench.py
 Append `-- --armrest-caps` to export the capped variant.
 Append `-- --center-back-support` to export the center-supported variant.
+Append `-- --rounded-seat-edge` to export the rounded front slat variant.
 """
 import argparse
 import math
@@ -23,6 +24,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "park-bench-illustrative-slats.glb"
 CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
 SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
+ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -249,6 +251,7 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--armrest-caps", action="store_true")
     variants.add_argument("--center-back-support", action="store_true")
+    variants.add_argument("--rounded-seat-edge", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -315,9 +318,10 @@ def main():
         (0.061, 0.061, 0.004),
         (0.183, 0.183, 0.004),
     )
-    for (y, head_y, chamfer), color in zip(seat_boards, WOOD):
+    for index, ((y, head_y, chamfer), color) in enumerate(zip(seat_boards, WOOD)):
+        segments = 4 if args.rounded_seat_edge and index == 0 else 1
         add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color,
-                 chamfer=chamfer)
+                 chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
@@ -348,6 +352,8 @@ def main():
         filename = CAPPED_FILENAME
     elif args.center_back_support:
         filename = SUPPORTED_FILENAME
+    elif args.rounded_seat_edge:
+        filename = ROUNDED_SEAT_FILENAME
     export_bench(mesh, colors, filename)
 
 
