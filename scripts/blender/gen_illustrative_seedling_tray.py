@@ -70,8 +70,27 @@ def add_cells(mesh, colors):
         + [(i, ROWS) for i in range(COLUMNS, 0, -1)]
         + [(0, j) for j in range(ROWS, 0, -1)]
     )
-    for a, b in zip(perimeter, perimeter[1:] + perimeter[:1]):
-        mesh.faces.new((top[a], top[b], underside[b], underside[a]))
+    # Turn the deck edge down into a thin molded skirt with a small eased lip.
+    rings = [[top[key] for key in perimeter]]
+    for overhang, z, shade in (
+        (0.003, HEIGHT, 1.0),
+        (0.004, HEIGHT - 0.001, 1.05),
+        (0.004, HEIGHT - 0.007, 0.96),
+        (0.002, HEIGHT - 0.007, 0.92),
+    ):
+        rings.append([
+            vertex(
+                (i - COLUMNS / 2) * PITCH + overhang * ((i == COLUMNS) - (i == 0)),
+                (j - ROWS / 2) * PITCH + overhang * ((j == ROWS) - (j == 0)),
+                z, shade,
+            )
+            for i, j in perimeter
+        ])
+    rings.append([underside[key] for key in perimeter])
+    for outer, inner in zip(rings, rings[1:]):
+        for i in range(len(perimeter)):
+            j = (i + 1) % len(perimeter)
+            mesh.faces.new((outer[i], outer[j], inner[j], inner[i]))
 
 
 def main():
