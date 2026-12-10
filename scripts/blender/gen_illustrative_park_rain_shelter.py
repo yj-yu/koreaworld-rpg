@@ -9,6 +9,7 @@ Pass -- --chamfered-plinths to export the slim-beam variant with eased footing t
 Pass -- --pipe-collars to export the chamfered-plinth variant with downpipe collars.
 Pass -- --matte-roof to export the pipe-collar variant with matte painted roofing.
 Pass -- --split-clamps to export the matte-roof variant with bolted collar closures.
+Pass -- --plate-washers to export the split-clamp variant with detailed post anchors.
 """
 import math
 import sys
@@ -34,12 +35,14 @@ CHAMFERED_PLINTHS_FILENAME = "park-rain-shelter-illustrative-chamfered-plinths.g
 PIPE_COLLARS_FILENAME = "park-rain-shelter-illustrative-pipe-collars.glb"
 MATTE_ROOF_FILENAME = "park-rain-shelter-illustrative-matte-roof.glb"
 SPLIT_CLAMPS_FILENAME = "park-rain-shelter-illustrative-split-clamps.glb"
+PLATE_WASHERS_FILENAME = "park-rain-shelter-illustrative-plate-washers.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
 PLINTH = (0.54, 0.54, 0.50)
 BASE_PLATE = (0.22, 0.27, 0.25)
 ANCHOR_HEAD = (0.47, 0.49, 0.47)
+ANCHOR_WASHER = (0.37, 0.39, 0.38)
 PLINTH_TOP = 0.055
 PLATE_TOP = 0.067
 ROOF_CENTER = 2.54
@@ -221,7 +224,9 @@ def make_knee_brace(x, side):
 
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
-         pipe_collars=False, matte_roof=False, split_clamps=False):
+         pipe_collars=False, matte_roof=False, split_clamps=False,
+         plate_washers=False):
+    split_clamps = split_clamps or plate_washers
     matte_roof = matte_roof or split_clamps
     pipe_collars = pipe_collars or matte_roof
     chamfered_plinths = chamfered_plinths or pipe_collars
@@ -258,8 +263,20 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
             box((0.192, 0.15, PLATE_TOP - plate_bottom),
                 (x, y, (plate_bottom + PLATE_TOP) / 2), BASE_PLATE)
             for offset in (-0.074, 0.074):
+                anchor_x = x + offset
+                nut_base = PLATE_TOP
+                if plate_washers:
+                    # Bury the underside in the plate and seat the nut on top.
+                    box((0.030, 0.030, 0.005), (anchor_x, y, PLATE_TOP + 0.0015),
+                        ANCHOR_WASHER)
+                    nut_base += 0.004
+                    # Expose the rod tip above the nut. The buried end hides
+                    # the simplified joint and keeps the visible surfaces apart.
+                    tip = make_cyl(0.005, 0.005, 0.006, 8,
+                                   (anchor_x, y, nut_base + 0.010), cap_bot=False)
+                    add_part(mesh, colors, tip, ANCHOR_WASHER)
                 head = make_cyl(0.010, 0.010, 0.009, 6,
-                                (x + offset, y, PLATE_TOP + 0.0035), cap_bot=False)
+                                (anchor_x, y, nut_base + 0.0035), cap_bot=False)
                 add_part(mesh, colors, head, ANCHOR_HEAD)
             bottom = PLATE_TOP - 0.003
             top = 2.45 - ROOF_SLOPE * y
@@ -367,6 +384,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         finishes = (("Matte roof paint", (PANEL, SEAM), 0.94, 0.0),)
     if split_clamps:
         filename = SPLIT_CLAMPS_FILENAME
+    if plate_washers:
+        filename = PLATE_WASHERS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True, finishes=finishes)
 
@@ -378,4 +397,4 @@ if __name__ == "__main__":
          gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args,
          chamfered_plinths="--chamfered-plinths" in args,
          pipe_collars="--pipe-collars" in args, matte_roof="--matte-roof" in args,
-         split_clamps="--split-clamps" in args)
+         split_clamps="--split-clamps" in args, plate_washers="--plate-washers" in args)
