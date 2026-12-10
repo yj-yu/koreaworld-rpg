@@ -12,6 +12,7 @@ import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-park-hose-guide-illustrative.glb"
 POINTED_FILENAME = "seoul-park-hose-guide-illustrative-pointed-stake.glb"
+ROUNDED_FILENAME = "seoul-park-hose-guide-illustrative-rounded-contact-roller.glb"
 POLYMER = (0.26, 0.38, 0.30)
 STEEL = (0.56, 0.59, 0.58)
 
@@ -29,13 +30,28 @@ ROLLER_PROFILE = (
 )
 
 
-def roller():
+# Ease the entry and exit of each flare, mirrored about the waist. Keep
+# the end lips, bore and crown from the original molding.
+ROUNDED_CONTACT_PROFILE = (
+    ROLLER_PROFILE[:3]
+    + (
+        (0.028, 0.043), (0.031, 0.0424), (0.035, 0.03925),
+        (0.042, 0.034), (0.057, 0.0301), (0.065, 0.0285),
+        (0.073, 0.028), (0.083, 0.028),
+        (0.091, 0.0285), (0.099, 0.0301), (0.114, 0.034),
+        (0.121, 0.03925), (0.125, 0.0424), (0.128, 0.043),
+    )
+    + ROLLER_PROFILE[9:]
+)
+
+
+def roller(profile):
     mesh = bmesh.new()
     segments = 16
     angles = [math.tau * i / segments for i in range(segments)]
     rings = [
         [mesh.verts.new((radius * math.cos(a), radius * math.sin(a), z)) for a in angles]
-        for z, radius in ROLLER_PROFILE
+        for z, radius in profile
     ]
     for lower, upper in zip(rings, rings[1:] + rings[:1]):
         for i in range(segments):
@@ -71,23 +87,25 @@ def pointed_stake():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview-dir", type=Path)
-    parser.add_argument("--blockout", action="store_true")
-    parser.add_argument("--pointed-stake", action="store_true",
-                        help="export the tapered stake with an integral soil stop")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--pointed-stake", action="store_true",
+                          help="export the tapered stake with an integral soil stop")
+    variants.add_argument("--rounded-contact-roller", action="store_true",
+                          help="export the pointed stake with an eased roller profile")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.preview_dir is None:
         parser.error("--blockout requires --preview-dir")
-    if args.blockout and args.pointed_stake:
-        parser.error("--blockout and --pointed-stake are mutually exclusive")
 
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
     # Local Z=0 is the soil line. The tapered steel stake extends below it.
-    stake = (pointed_stake() if args.pointed_stake else
+    stake = (pointed_stake() if args.pointed_stake or args.rounded_contact_roller else
              furniture.make_cyl(0.006, 0.009, 0.303, 8, (0, 0, -0.0075)))
     furniture.add_part(mesh, colors, stake, STEEL)
+    profile = ROUNDED_CONTACT_PROFILE if args.rounded_contact_roller else ROLLER_PROFILE
     body = (furniture.make_cyl(0.043, 0.043, 0.118, 16, (0, 0, 0.078))
-            if args.blockout else roller())
+            if args.blockout else roller(profile))
     furniture.add_part(mesh, colors, body, POLYMER, smooth=not args.blockout)
     if not args.blockout:
         for z in (0.015, 0.141):
@@ -101,6 +119,8 @@ def main():
     filename = "hose-guide-blockout.glb" if args.blockout else FILENAME
     if args.pointed_stake:
         filename = POINTED_FILENAME
+    if args.rounded_contact_roller:
+        filename = ROUNDED_FILENAME
     furniture.finalize_and_export(
         filename, mesh, colors, roughness=0.68, metallic=0.0, illustrative=True,
         surface_finishes=(

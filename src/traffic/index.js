@@ -467,25 +467,31 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const inc = a => a.map(([k, b]) => [k, `#include <${k}>\n${b}`]);
   const trafficMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.17, roughness: 0.43, side: THREE.DoubleSide });
   trafficMat.onBeforeCompile = s => {
-    const H = 'varying vec4 vP,vC;';
+    const H = 'varying vec4 vP;flat varying vec4 vC;';
     s.uniforms.uNight = uNight;
     ps(s, inc([
       ['common', H],
-      ['color_vertex', `vec3 p=position,c=color;vC=vec4(1,1,1,gl_InstanceID);
+      ['color_vertex', `vec3 p=position,c=color;vC=vec4(1);
 #ifdef USE_INSTANCING_COLOR
 vC.rgb=instanceColor;
 #endif
 bool b=abs(p.x)>1.2||abs(p.z)>4.8;
-float k=c.g>.8&&c.r<.05?5.:p.z<-2.&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>2.2&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:b&&p.y>2.7?6.:0.;
-vP=vec4(p,k);if(k>.5)vColor.xyz=k==5.?vec3(.01):c;`],
+float k=c.g>.8&&c.r<.05?5.:p.z<-2.&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>2.2&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:
+#ifdef TGLB
+min(c.r,min(c.g,c.b))<.69?6.:
+#else
+b&&p.y>2.7?6.:
+#endif
+0.;
+vP=vec4(p,gl_InstanceID);vC.a=k;if(k>.5)vColor.xyz=k==5.?vec3(.01):c;`],
     ]), inc([
       ['common', H + 'uniform float uNight;'],
-      ['emissivemap_fragment', `vec3 p=vP.xyz;float k=vP.w,n=uNight,l=.12+3.2*n;
-if(k>.5&&k<5.5){vec3 r=vec3(1,.04,.02),a=vec3(1,.74,.32);vec2 g=p.xy*26.,c=floor(g),q=floor(c*.5);
+      ['emissivemap_fragment', `vec3 p=vP.xyz;float k=vC.a,n=uNight,l=.12+3.2*n;
+if(k>.5&&k<5.5){vec3 r=vec3(1,.04,.02),a=vec3(1,.74,.32);vec2 g=(abs(p.x)>1.2?p.zy:p.xy)*26.,c=floor(g),q=floor(c*.5);
 if(k>2.5&&k<3.5){bool s=abs(p.x)>1.2,w=abs(p.y-2.04)<.38&&(s?abs(p.z)<4.55&&fract(p.z*.58)>.15:abs(p.x)<1.08);
 diffuseColor.rgb=w?diffuseColor.rgb*.35:vec3(p.y>2.44?.9:.07);
 if(w)totalEmissiveRadiance+=a*max(n-.15,0.)*(s?.8:p.z>4.5?.14:.42);}
-else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(length(fract(g)-.5)<.4&&abs(p.x)<.84&&abs(p.y-2.66)<.105&&mod(c.x,4.)<3.&&fract(sin(q.x*12.+q.y*78.+vC.a)*4e4)>.3)*(.85+1.55*n):k>3.5?(abs(p.x)>.14?(mod(vC.a,2.)<.5?r:r.grb)*(.2+l*.8):a*l*(.35+.65*step(.018,abs(p.y-1.51)))):(k>1.5?r:vec3(1))*l;}`],
+else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(length(fract(g)-.5)<.4&&(abs(p.x)<.84||abs(p.x)>1.2)&&abs(p.y-2.66)<.105&&mod(c.x,4.)<3.&&fract(sin(q.x*12.+q.y*78.+vP.w)*4e4)>.3)*(.85+1.55*n):k>3.5?(abs(p.x)>.14?(mod(vP.w,2.)<.5?r:r.grb)*(.2+l*.8):a*l*(.35+.65*step(.018,abs(p.y-1.51)))):(k>1.5?r:vec3(1))*l;}`],
     ]));
   };
   const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -510,7 +516,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       for (let i = 0; i < cnt; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal[(i * 3 + k.length) % pal.length]));
       im.instanceColor.needsUpdate = true;
     }
-    const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 10 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
+    const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 11 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
     for (let i = 0; i < cnt; i++) {
       const r = routePool?.[i % routePool.length], motion = new Float64Array(14);
       motion[8] = 1; motion[11] = motion[12] = motion[13] = NaN;
@@ -604,6 +610,12 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
   }).catch(() => false);
+  let glbVehMat;
+  loadGlbGeometries(assetUrl('models/seoul-traffic.glb')).then(g => {
+    if (disposed) return;
+    glbVehMat = trafficMat.clone(); glbVehMat.defines.TGLB = 1; glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
+    for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) im.geometry.dispose(), im.geometry = n, im.material = glbVehMat; }
+  }).catch(() => {});
 
   function fuseRealSignals(parsed) {
     if (disposed || !parsed?.count) return 0;
@@ -1127,6 +1139,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
       for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      glbVehMat?.dispose();
     },
   };
 }
