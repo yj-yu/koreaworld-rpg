@@ -16094,6 +16094,33 @@
           127.0302114
         ]
       ]
+    },
+    {
+      "id": "seoul-station-street",
+      "name": "서울역 광장",
+      "gu": "중구",
+      "lat": 37.556135,
+      "lon": 126.9723335,
+      "h": 9,
+      "exclusionRadius": 1,
+      "exclusionPoly": [
+        [
+          37.556144,
+          126.9723448
+        ],
+        [
+          37.556126,
+          126.9723448
+        ],
+        [
+          37.556126,
+          126.9723221
+        ],
+        [
+          37.556144,
+          126.9723221
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -16517,7 +16544,8 @@
     "church-yakhyeon": 44.43,
     "jonggak-street": 37.02,
     "sindang-street": 28.96,
-    "gangnam-alley-street": 35.79
+    "gangnam-alley-street": 35.79,
+    "seoul-station-street": 38.58
   },
   "jumpSpots": [
     [
