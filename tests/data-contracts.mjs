@@ -50,6 +50,7 @@ const consumers = {
   'building-colors.json': ['src/worker-init-data.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
+  'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'han-river.json': ['src/seoul-boot.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/worker-init-data.js'],

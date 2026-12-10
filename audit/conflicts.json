@@ -1,10 +1,10 @@
 {
- "generated": "2026-12-10T13:18:46.148Z",
+ "generated": "2026-12-10T15:24:05.605Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 657981,
  "roads": 190191,
- "signs": 109134,
+ "signs": 201887,
  "buildingOverlap": 0,
  "buildingOnRoad": 138,
  "buildingOnRoadNonBridge": 0,
