@@ -6,6 +6,7 @@ Pass -- --round-washers to export the separate round-washer variant.
 Pass -- --cap-seam to export the round-washer variant with a fitted cap.
 Pass -- --weld-fillet to export the fitted-cap variant with a rounded base weld.
 Pass -- --matte-coat to export the rounded-weld variant with matte powder coat.
+Pass -- --formed-cap to export the matte variant with a rounded cap shoulder.
 """
 import argparse
 import math
@@ -23,6 +24,7 @@ WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
 CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
 WELD_FILLET_FILENAME = "seoul-bollard-illustrative-weld-fillet.glb"
 MATTE_COAT_FILENAME = "seoul-bollard-illustrative-matte-coat.glb"
+FORMED_CAP_FILENAME = "seoul-bollard-illustrative-formed-cap.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -85,9 +87,11 @@ def main():
     variant.add_argument("--cap-seam", action="store_true")
     variant.add_argument("--weld-fillet", action="store_true")
     variant.add_argument("--matte-coat", action="store_true")
+    variant.add_argument("--formed-cap", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    rounded_weld = args.weld_fillet or args.matte_coat
+    matte_coat = args.matte_coat or args.formed_cap
+    rounded_weld = args.weld_fillet or matte_coat
     fitted_cap = args.cap_seam or rounded_weld
     round_washers = args.round_washers or fitted_cap
 
@@ -131,6 +135,17 @@ def main():
                 (0.057, 0.007, 0.765, COAT),
                 (0.060, 0.008, 0.767, COAT),
             ) + profile[-2:]
+        if args.formed_cap:
+            # A quarter-round shoulder joins the vertical cap to its flat
+            # top. Keep the tangency endpoints and add two meridian samples.
+            radius = 0.008
+            shoulder = []
+            for degrees in (30, 60):
+                angle = math.radians(degrees)
+                reach = math.cos(angle)
+                shoulder.append((0.052 + radius * reach, 0.006 + 0.002 * reach,
+                                 0.782 + radius * math.sin(angle), COAT))
+            profile = profile[:-1] + tuple(shoulder) + profile[-1:]
         rings = [(clipped_square(h, clip), z, finish) for h, clip, z, finish in profile]
 
     vertices, faces, finishes = [], [], []
@@ -143,7 +158,7 @@ def main():
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
-        if args.matte_coat and finish == COAT:
+        if matte_coat and finish == COAT:
             # Treat the opaque coating as a dielectric over the steel post.
             roughness, metallic = 0.68, 0.0
         material = bpy.data.materials.new(name)
@@ -168,6 +183,8 @@ def main():
         filename = WELD_FILLET_FILENAME
     if args.matte_coat:
         filename = MATTE_COAT_FILENAME
+    if args.formed_cap:
+        filename = FORMED_CAP_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
