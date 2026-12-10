@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_boot_scraper.py
 Append `-- --replaceable-brush` to export the bolted brush-block variant.
+Append `-- --splayed-bristles` to export the standalone detailed variant.
 """
 
 import argparse
@@ -19,9 +20,11 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "trail-boot-scraper-illustrative.glb"
 REPLACEABLE_BRUSH_FILENAME = "trail-boot-scraper-illustrative-replaceable-brush.glb"
+SPLAYED_BRISTLES_FILENAME = "trail-boot-scraper-illustrative-splayed-bristles.glb"
 
 
-def main(*, replaceable_brush=False):
+def main(*, replaceable_brush=False, splayed_bristles=False):
+    replaceable_brush = replaceable_brush or splayed_bristles
     clear_scene()
     mesh, colors = bmesh.new(), {}
     painted_steel = (0.27, 0.34, 0.29)
@@ -74,17 +77,36 @@ def main(*, replaceable_brush=False):
             x = (index - (count - 1) / 2) * 0.030
             height = (0.028, 0.031, 0.029)[index % 3]
             color = ((0.26, 0.21, 0.15), (0.31, 0.25, 0.17))[index % 2]
-            tuft = make_cyl(0.008, 0.0115, height, 5, (x, row_y, 0.055 + height / 2),
-                            cap_bot=False)
-            add_part(mesh, colors, tuft, color)
+            if splayed_bristles:
+                # Paired tapered bundles leave a split at the tips while
+                # their roots remain seated just below the timber surface.
+                for side in (-1, 1):
+                    bundle_height = height - (0.003 if side == 1 else 0)
+                    tuft = make_cyl(0.0045, 0.0032, bundle_height, 4,
+                                    (x + side * 0.004, row_y, 0.056 + bundle_height / 2),
+                                    cap_bot=False)
+                    for vertex in tuft.verts:
+                        if vertex.co.z > 0.056 + bundle_height / 2:
+                            vertex.co.x += side * 0.004
+                            vertex.co.y += -0.002 if row_y < 0.093 else 0.002
+                    add_part(mesh, colors, tuft, color)
+            else:
+                tuft = make_cyl(0.008, 0.0115, height, 5, (x, row_y, 0.055 + height / 2),
+                                cap_bot=False)
+                add_part(mesh, colors, tuft, color)
 
     filename = REPLACEABLE_BRUSH_FILENAME if replaceable_brush else FILENAME
+    if splayed_bristles:
+        filename = SPLAYED_BRISTLES_FILENAME
     finalize_and_export(filename, mesh, colors,
                         roughness=0.65, metallic=0.25, illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--replaceable-brush", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--replaceable-brush", action="store_true")
+    variants.add_argument("--splayed-bristles", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(replaceable_brush=parser.parse_args(script_args).replaceable_brush)
+    args = parser.parse_args(script_args)
+    main(replaceable_brush=args.replaceable_brush, splayed_bristles=args.splayed_bristles)
