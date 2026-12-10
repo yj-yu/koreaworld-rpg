@@ -102,7 +102,18 @@ const dev = (r, h) => {
     }
   }
 };
-let changed = 0, ptsBefore = 0, ptsAfter = 0;
+// 꺾은선의 5m 표본이 같은 방향 청크 도로선에서 떨어진 평균 거리(없으면 20m)
+const segDev = (P, cls) => {
+  let sum = 0, n = 0;
+  for (let i = 0; i + 3 < P.length; i += 2) {
+    const ax = P[i], az = P[i + 1], L = Math.hypot(P[i + 2] - ax, P[i + 3] - az);
+    if (L < 0.5) continue;
+    const ux = (P[i + 2] - ax) / L, uz = (P[i + 3] - az) / L;
+    for (let t = 2.5; t < L; t += STEP) { const m = snap(ax + ux * t, az + uz * t, ux, uz, cls, 20); sum += m ? m[2] : 20; n++; }
+  }
+  return n ? sum / n : 0;
+};
+let changed = 0, ptsBefore = 0, ptsAfter = 0, despiked = 0;
 const out = man.mapRoads.map(r => {
   dev(r, hist);
   ptsBefore += (r.length - 2) / 2;
@@ -133,6 +144,18 @@ const out = man.mapRoads.map(r => {
     if (i + 2 >= r.length || (touch.get(k4(x, z)) || 0) >= 2) flush(x, z);
     else run.push(x, z);
   }
+  // 지그재그 제거: 교차로가 아닌 꼭짓점에서 50도 넘게 꺾이고 한쪽 변이 25m보다 짧으면(옆 골목 선에 붙어 생긴 턱) 그 꼭짓점을 뺀다.
+  for (let again = 1; again;) {
+    again = 0;
+    for (let i = 2; i + 3 < res.length; i += 2) {
+      const ax = res[i - 2], az = res[i - 1], bx = res[i], bz = res[i + 1], cx = res[i + 2], cz = res[i + 3];
+      if ((touch.get(k4(bx, bz)) || 0) >= 2) continue;
+      const l1 = Math.hypot(bx - ax, bz - az), l2 = Math.hypot(cx - bx, cz - bz);
+      if (l1 < 0.5 || l2 < 0.5) continue;
+      const cos = ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) / (l1 * l2);
+      if (cos < 0.64 && Math.min(l1, l2) < 25 && segDev([ax, az, bx, bz, cx, cz], r[0]) > segDev([ax, az, cx, cz], r[0]) + 1) { res.splice(i, 2); despiked++; again = 1; break; }
+    }
+  }
   const nr = [r[0], r[1], ...res];
   ptsAfter += res.length / 2;
   if (nr.length !== r.length || nr.some((v, i) => v !== r[i])) changed++;
@@ -140,7 +163,7 @@ const out = man.mapRoads.map(r => {
 });
 for (const r of out) dev(r, after);
 const pct = (h, k) => (100 * h[k] / h.s).toFixed(2);
-console.log(`[snap-map-roads] ${segs.length} chunk segments; mapRoads ${man.mapRoads.length} lines, ${changed} changed, points ${ptsBefore} -> ${ptsAfter}`);
+console.log(`[snap-map-roads] ${segs.length} chunk segments; mapRoads ${man.mapRoads.length} lines, ${changed} changed, points ${ptsBefore} -> ${ptsAfter}, ${despiked} zigzag vertices removed`);
 console.log(`[snap-map-roads] 5 m samples off the drawn centreline: before >2m ${pct(hist, 'd2')}%, >5m ${pct(hist, 'd5')}%, >10m ${pct(hist, 'd10')}% | after >2m ${pct(after, 'd2')}%, >5m ${pct(after, 'd5')}%, >10m ${pct(after, 'd10')}%`);
 if (!CHECK) {
   man.mapRoads = out;
