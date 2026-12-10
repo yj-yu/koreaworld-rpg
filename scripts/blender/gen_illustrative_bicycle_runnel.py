@@ -24,17 +24,17 @@ RISE_PER_METER = 0.5
 FLOOR_HEIGHT = 0.006
 
 
-def channel_section(lip_height):
+def channel_section(lip_height, flare):
     """Closed profile in across-channel and vertical coordinates, in meters."""
     return (
         (-0.093, 0.000, STEEL),
         (0.093, 0.000, STEEL),
         (0.093, lip_height - 0.003, STEEL),
         (0.090, lip_height, RIM),
-        (0.083, lip_height, RIM),
-        (0.075, FLOOR_HEIGHT, FLOOR),
-        (-0.075, FLOOR_HEIGHT, FLOOR),
-        (-0.083, lip_height, RIM),
+        (0.083 + flare, lip_height, RIM),
+        (0.075 + flare, FLOOR_HEIGHT, FLOOR),
+        (-0.075 - flare, FLOOR_HEIGHT, FLOOR),
+        (-0.083 - flare, lip_height, RIM),
         (-0.090, lip_height, RIM),
         (-0.093, lip_height - 0.003, STEEL),
     )
@@ -72,10 +72,15 @@ def make_grip_liner():
 def main():
     clear_scene()
     mesh, colors, sections = bmesh.new(), {}, []
-    # X rises from the lower landing. Lower lips open up the two wheel entries.
-    for x, lip_height in ((0, 0.010), (0.12, 0.035), (1.68, 0.035), (1.8, 0.010)):
+    # X rises from the lower landing. Flare each low lip toward its landing.
+    for x, lip_height, flare in (
+        (0, 0.010, 0.005),
+        (0.12, 0.035, 0),
+        (1.68, 0.035, 0),
+        (1.8, 0.010, 0.005),
+    ):
         section = []
-        for y, z, color in channel_section(lip_height):
+        for y, z, color in channel_section(lip_height, flare):
             vertex = mesh.verts.new((x, y, x * RISE_PER_METER + z))
             colors[vertex] = color
             section.append(vertex)
