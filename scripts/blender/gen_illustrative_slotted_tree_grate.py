@@ -3,6 +3,7 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_slotted_tree_grate.py
 Pass -- --matte-surround to export the separate finish study.
 Pass -- --wood-chip-mulch to export the matte variant with loose mulch.
+Pass -- --matte-slot-walls to export the matte variant with dull slot throats.
 """
 import sys
 from math import cos, sin, tau
@@ -67,7 +68,7 @@ def add_wood_chips(mesh, colors):
                 mesh.faces.new((rim[index], rim[next_index], ridge))
 
 
-def add_panel(mesh, colors, rotate, stain_strength):
+def add_panel(mesh, colors, rotate, stain_strength, matte_slot_walls):
     """Build a perforated casting with eased slot mouths and straight throats."""
     # Leave a 6 mm joint where each panel meets its rotated neighbor.
     slot_centers = (-0.525, -0.393, -0.261, -0.129, 0.003, 0.135)
@@ -143,11 +144,19 @@ def add_panel(mesh, colors, rotate, stain_strength):
             wall.extend((bottom_vertices[start], bottom_vertices[end]))
             if not beveled_edge and end in throat_vertices:
                 wall.append(throat_vertices[end])
+            if slot_edge and matte_slot_walls:
+                # The exporter uses the first corner tint to select the finish.
+                # Keep the same winding and colors, with the lower corner first.
+                wall = wall[2:] + wall[:2]
             mesh.faces.new(wall)
 
 
 def main():
     clear_scene()
+    matte_slot_walls = "--matte-slot-walls" in sys.argv
+    wood_chip_mulch = "--wood-chip-mulch" in sys.argv
+    if matte_slot_walls and wood_chip_mulch:
+        raise ValueError("Choose either --matte-slot-walls or --wood-chip-mulch")
     mesh, colors = bmesh.new(), {}
     outer_half, inner_half = 0.72, 0.61
     curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, FRAME_BEVEL)
@@ -192,22 +201,28 @@ def main():
         (lambda x, y: (-x, -y), 0.64),
         (lambda x, y: (y, -x), 0.24),
     ):
-        add_panel(mesh, colors, rotate, stain_strength)
+        add_panel(mesh, colors, rotate, stain_strength, matte_slot_walls)
 
-    wood_chip_mulch = "--wood-chip-mulch" in sys.argv
     if wood_chip_mulch:
         add_wood_chips(mesh, colors)
-    if wood_chip_mulch or "--matte-surround" in sys.argv:
-        # Preserve the iron response while removing metallic reflections from
-        # the stone surround and the soil visible through the slots.
+    if wood_chip_mulch or matte_slot_walls or "--matte-surround" in sys.argv:
+        filename = "seoul-tree-grate-illustrative-matte-surround.glb"
+        finishes = (
+            ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
+             (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL, *WOOD_CHIPS)),
+        )
+        if wood_chip_mulch:
+            filename = "seoul-tree-grate-illustrative-wood-chip-mulch.glb"
+        if matte_slot_walls:
+            filename = "seoul-tree-grate-illustrative-matte-slot-walls.glb"
+            finishes += (
+                ("Matte cast slot walls", {"roughness": 0.94, "metallic": 0.0},
+                 (IRON_WALL,)),
+            )
         finalize_and_export(
-            ("seoul-tree-grate-illustrative-wood-chip-mulch.glb" if wood_chip_mulch
-             else "seoul-tree-grate-illustrative-matte-surround.glb"),
+            filename,
             mesh, colors, roughness=0.66, metallic=0.24, illustrative=True,
-            surface_finishes=(
-                ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
-                 (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL, *WOOD_CHIPS)),
-            ),
+            surface_finishes=finishes,
         )
     else:
         finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
