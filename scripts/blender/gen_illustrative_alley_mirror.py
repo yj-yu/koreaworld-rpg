@@ -1,7 +1,9 @@
 """Generate an original, unplaced Seoul alley mirror facing glTF +Z.
 
 blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_alley_mirror.py
+Append `-- --rain-hood` to export the unplaced hood variant.
 """
+import argparse
 from math import cos, pi, sin, tau
 from pathlib import Path
 import sys
@@ -17,6 +19,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_box, make_cyl
 
 
 FILENAME = "seoul-alley-mirror-illustrative.glb"
+HOOD_FILENAME = "seoul-alley-mirror-illustrative-rain-hood.glb"
 SEGMENTS = 32
 HEAD_HEIGHT = 2.05
 
@@ -55,7 +58,39 @@ def add_profile(mesh, profile, material_index, front, flat_center=False):
             face.smooth = True
 
 
+def add_rain_hood(mesh):
+    """Sweep a thin visor with a rounded leading edge over the upper rim."""
+    sections = 16
+    rings = []
+    for index in range(sections + 1):
+        fraction = index / sections
+        angle = pi / 8 + 3 * pi / 4 * fraction
+        # Keep the root seated in the housing and blend the projection toward the ends.
+        tip_y = -.163 - .092 * sin(pi * fraction)
+        profile = ((.333, -.137), (.334, tip_y + .004), (.331, tip_y),
+                   (.327, tip_y), (.325, tip_y + .004), (.324, -.137))
+        rings.append([
+            mesh.verts.new((radius * cos(angle), y, HEAD_HEIGHT + radius * sin(angle)))
+            for radius, y in profile
+        ])
+
+    faces = [mesh.faces.new(rings[0][::-1]), mesh.faces.new(rings[-1])]
+    for inner, outer in zip(rings, rings[1:]):
+        for i in range(len(inner)):
+            j = (i + 1) % len(inner)
+            face = mesh.faces.new((inner[i], inner[j], outer[j], outer[i]))
+            face.smooth = i != len(inner) - 1
+            faces.append(face)
+    bmesh.ops.recalc_face_normals(mesh, faces=faces)
+    for face in faces:
+        face.material_index = 1
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rain-hood", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+
     clear_scene()
     mesh = bmesh.new()
     support_parts = [
@@ -91,6 +126,8 @@ def main():
     # Convex face with 52 mm rise from the outer edge to the central disk.
     add_profile(mesh, ((.045, -.218), (.117, -.212), (.183, -.201),
                        (.245, -.185), (.299, -.166)), 2, front=True)
+    if args.rain_hood:
+        add_rain_hood(mesh)
 
     data = bpy.data.meshes.new("Alley Mirror")
     mesh.to_mesh(data)
@@ -102,8 +139,9 @@ def main():
     bpy.context.collection.objects.link(obj)
     obj["provenance"] = "illustrative"
     obj["placement"] = "unplaced"
+    filename = HOOD_FILENAME if args.rain_hood else FILENAME
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / FILENAME), export_format="GLB",
+        filepath=str(Path(OUT_DIR) / filename), export_format="GLB",
         export_extras=True, export_yup=True, export_texcoords=False,
         export_animations=False,
     )
