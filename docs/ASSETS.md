@@ -468,3 +468,4 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - Depth is not measured: new stations use 15 m with `depthEst: true`. Each new station keeps its Wikidata QID in `wikidata`.
 - Build: `python3 scripts/fetch-overture-transit.py && node scripts/build-seoul-subway-stations.mjs`.
 - Runtime: `src/subway.js` station name atlas switches from 4 columns of 512x80 to 8 columns at half size above 52 stations (2048x1560 for 307).
+- Metro map links: `links` in `subway-stations.json` from Wikidata P197 adjacent station with P81 line qualifier (CC0, `data/transit/wikidata-station-links.txt`, 411 pairs). A pair is kept only when both stations are on that line and within 4.5 km. Lines without links (airport, Suin-Bundang, ...) still use the curated `routes` polyline.
