@@ -4,6 +4,7 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Pass -- --formed-diffuser to export the recessed, sloped lens variant.
 Pass -- --retained-diffuser to add service fasteners to that variant.
 Pass -- --drip-edge to export the retained diffuser with an overhanging cap.
+Pass -- --satin-housing to export the drip-edge geometry with satin paint.
 """
 import argparse
 import sys
@@ -28,6 +29,7 @@ FILENAME = "park-lantern-illustrative-shielded.glb"
 FORMED_DIFFUSER_FILENAME = "park-lantern-illustrative-formed-diffuser.glb"
 RETAINED_DIFFUSER_FILENAME = "park-lantern-illustrative-retained-diffuser.glb"
 DRIP_EDGE_FILENAME = "park-lantern-illustrative-drip-edge.glb"
+SATIN_HOUSING_FILENAME = "park-lantern-illustrative-satin-housing.glb"
 COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
 GASKET = (0.11, 0.12, 0.13)
@@ -122,7 +124,10 @@ def add_retaining_fasteners(mesh, colors):
         add_part(mesh, colors, head, (0.43, 0.44, 0.45))
 
 
-def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False):
+def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False,
+         satin_housing=False):
+    drip_edge = drip_edge or satin_housing
+    retained_diffuser = retained_diffuser or drip_edge
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -180,15 +185,19 @@ def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False):
     add_part(mesh, colors, make_hex_ring(0.059, 0.059, 2.663, 2.708,
                                          cap_bot=True, hollow_inner=0.039), COATED_METAL)
 
-    # The visible paint and frosted diffuser are both rough dielectric surfaces.
-    # Share one material to keep the lantern in one mesh primitive.
     filename = FORMED_DIFFUSER_FILENAME if formed_diffuser else FILENAME
     if retained_diffuser:
         filename = RETAINED_DIFFUSER_FILENAME
     if drip_edge:
         filename = DRIP_EDGE_FILENAME
+    finishes = ()
+    if satin_housing:
+        # Satin powder coat catches a tighter highlight than the frosted lens
+        # and rubber seals. The paint itself is a dielectric.
+        filename = SATIN_HOUSING_FILENAME
+        finishes = (("SatinPowderCoat", (COATED_METAL, RIM), 0.38, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.82, metallic=0.0,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
@@ -198,7 +207,8 @@ if __name__ == "__main__":
     variant.add_argument("--formed-diffuser", action="store_true")
     variant.add_argument("--retained-diffuser", action="store_true")
     variant.add_argument("--drip-edge", action="store_true")
+    variant.add_argument("--satin-housing", action="store_true")
     options = parser.parse_args(args)
     main(formed_diffuser=options.formed_diffuser,
-         retained_diffuser=options.retained_diffuser or options.drip_edge,
-         drip_edge=options.drip_edge)
+         retained_diffuser=options.retained_diffuser,
+         drip_edge=options.drip_edge, satin_housing=options.satin_housing)
