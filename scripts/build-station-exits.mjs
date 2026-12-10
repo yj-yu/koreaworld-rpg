@@ -117,7 +117,10 @@ if (archMap && dirty && !arg('--check')) fs.writeFileSync(ARCH, JSON.stringify(a
 // 3. 역 출구 목록
 let withEx = 0, stDirty = false;
 for (const s of stations) {
-  const a = rec.stations[s.id], ex = a ? a.map(b => [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), b.yaw]) : undefined;
+  // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심(교차로) 쪽을 보도록 뒤집는다.
+  // 같은 보도의 두 출구가 서로 등지던 문제(사용자 확인, 서울대입구) 해결. 실제 방향은 추정치.
+  const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) < 0 ? (b.yaw + 180) % 360 : b.yaw; };
+  const a = rec.stations[s.id], ex = a ? a.map(b => [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +face(b).toFixed(1)]) : undefined;
   if (ex) withEx++;
   if (JSON.stringify(s.exits) !== JSON.stringify(ex)) { stDirty = true; if (ex) s.exits = ex; else delete s.exits; }
 }

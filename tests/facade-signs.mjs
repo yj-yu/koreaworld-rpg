@@ -187,8 +187,16 @@ for (const c of builtChunks) {
     let fronts = 0;
     for (let v = v0; v < v0 + nv; v++) {
       const p = v * 3, sd = (pos[p] - ax) * nx + (pos[p + 2] - az) * nz;
+      // 돌출 세로 간판(fl 5)은 외벽에서 0.12..0.74m 내민 판
+      if (placed[i][6] === 5) { assert.ok(sd >= 0.119 && sd <= 0.741, `${c.label}: projecting sign off bracket (sd=${sd})`); continue; }
       assert.ok(sd >= -0.0211 && sd <= 0.211, `${c.label}: sign vertex off wall (sd=${sd})`);
       if (sd < -0.019) maxWallGap = Math.max(maxWallGap, Math.abs(sd + 0.02));
+    }
+    if (placed[i][6] === 5) {
+      // 양면 글자: 법선이 외벽 접선(+/-)인 쿼드가 글자 수 x 2 이상
+      for (let q = v0; q < v0 + nv; q += 4) if (Math.abs(norm[q * 3] * f[8] + norm[q * 3 + 2] * f[9]) > 0.999) fronts++;
+      assert.ok(fronts >= [...placed[i][8]].length * 2, `${c.label}: projecting sign missing double-sided text`);
+      v0 += nv; continue;
     }
     for (let q = v0; q < v0 + nv; q += 4) {
       const p0 = q * 3;

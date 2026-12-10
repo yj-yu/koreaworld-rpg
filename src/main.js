@@ -456,7 +456,7 @@ function stepWorld(dt, fdt, live) {
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   updateCamera(dt); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
-  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, subway, weather, R.interact]) s?.update(dt, P, env.tod);
+  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact]) s?.update(dt, P, env.tod);
   for (const p of streetProps) p.update(dt, P);
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }
