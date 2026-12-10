@@ -102,6 +102,7 @@ function buildFaceMesh(s, fIdx, fx) {
     if (fx.cheek === 1 && !e?.blush && fIdx !== 4) disc(H.blush, .14, .075, sd * .1, -.44);
     else if (fx.cheek === 2) for (const [xo, yo] of AM.freckles) disc(H.freckle, .026, .026, sd * (.06 + xo), yo);
     else if (fx.cheek === 3 && sd > 0) disc(H.mole, .022, .022, sd * .16, -.52);
+    else if (fx.cheek === 4) { disc(H.blush, .2, .11, sd * .11, -.45); disc(H.white, .03, .03, sd * .17, -.4); }
   }
   const mp = AM.mouths[fx.mouth];
   if (mp) {
@@ -213,7 +214,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     out.hair = typeof raw.hair === 'string' && UI.hairStyles.some(h => h[0] === raw.hair) && UI.hairTargets.has(out.head) ? raw.hair : null;
     const cl = (v, a, d) => Number.isInteger(v) && v >= 0 && v < a.length ? v : d;
     out.face = cl(raw.face, UI.faces, 1); out.brow = cl(raw.brow, UI.brows, 0); out.mouth = cl(raw.mouth, UI.mouths, 1); out.cheek = cl(raw.cheek, UI.cheeks, 1);
-    for (const k of COLORS) { const x = raw.colors?.[k]; if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) out.colors[k] = x.toLowerCase(); }
+    for (const k of COLORS) { const x = raw.colors?.[k] ?? (raw.preset && base.id === raw.preset ? base.colors?.[k] : null); if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) out.colors[k] = x.toLowerCase(); }
     return out;
   }
 

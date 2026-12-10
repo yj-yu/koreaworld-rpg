@@ -113,6 +113,74 @@
         "우주복",
         "Spacesuit"
       ]
+    },
+    {
+      "id": "pastel-hoodie",
+      "body": "m",
+      "head": "m-casualhoodie-head",
+      "top": "m-casualhoodie-top",
+      "legs": "m-casualhoodie-legs",
+      "feet": "m-casualhoodie-feet",
+      "label": [
+        "파스텔 후드",
+        "Pastel Hoodie"
+      ],
+      "colors": {
+        "top": "#f7c6d9",
+        "bottom": "#a8c8e8",
+        "shoes": "#fff6e0"
+      }
+    },
+    {
+      "id": "mint-picnic",
+      "body": "f",
+      "head": "f-casual-head",
+      "top": "f-casual-top",
+      "legs": "f-casual-legs",
+      "feet": "f-casual-feet",
+      "label": [
+        "민트 소풍",
+        "Mint Picnic"
+      ],
+      "colors": {
+        "top": "#bfe3d0",
+        "bottom": "#f3e6d3",
+        "shoes": "#f7c6d9"
+      }
+    },
+    {
+      "id": "lavender-campus",
+      "body": "f",
+      "head": "f-adventurer-head",
+      "top": "f-adventurer-top",
+      "legs": "f-adventurer-legs",
+      "feet": "f-adventurer-feet",
+      "label": [
+        "라벤더 캠퍼스",
+        "Lavender Campus"
+      ],
+      "colors": {
+        "top": "#d9c8f0",
+        "bottom": "#c9d7f5",
+        "shoes": "#fff6e0"
+      }
+    },
+    {
+      "id": "butter-beach",
+      "body": "m",
+      "head": "m-beach-head",
+      "top": "m-beach-top",
+      "legs": "m-beach-legs",
+      "feet": "m-beach-feet",
+      "label": [
+        "버터 해변",
+        "Butter Beach"
+      ],
+      "colors": {
+        "top": "#fff1b8",
+        "bottom": "#bfe3d0",
+        "shoes": "#f2f2f2"
+      }
     }
   ],
   "loader": {
