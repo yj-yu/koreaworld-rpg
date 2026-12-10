@@ -9,6 +9,7 @@ Pass -- --rounded-seat-edges to export the unplaced rounded seat variant.
 Pass -- --rounded-tabletop-edges to export the unplaced rounded tabletop variant.
 Pass -- --tube-end-plugs to export the unplaced recessed crossmember plug variant.
 Pass -- --seat-gussets to export the unplaced seat crossmember gusset variant.
+Pass -- --continuous-uprights to export the unplaced continuous steel post variant.
 """
 import argparse
 import sys
@@ -30,6 +31,7 @@ ROUNDED_FILENAME = "seoul-park-picnic-table-illustrative-rounded-seat-edges.glb"
 ROUNDED_TABLETOP_FILENAME = "seoul-park-picnic-table-illustrative-rounded-tabletop-edges.glb"
 PLUGGED_FILENAME = "seoul-park-picnic-table-illustrative-tube-end-plugs.glb"
 GUSSET_FILENAME = "seoul-park-picnic-table-illustrative-seat-gussets.glb"
+UPRIGHT_FILENAME = "seoul-park-picnic-table-illustrative-continuous-uprights.glb"
 FRAME = (0.25, 0.29, 0.27)
 TIMBER = (0.59, 0.40, 0.25)
 SLAT_COLORS = (TIMBER, (0.62, 0.43, 0.28), (0.56, 0.38, 0.24))
@@ -39,7 +41,7 @@ END_PLUG = (0.12, 0.13, 0.12)
 
 def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=False,
           rounded_seat_edges=False, rounded_tabletop_edges=False, tube_end_plugs=False,
-          seat_gussets=False):
+          seat_gussets=False, continuous_uprights=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.62, 0.62)
@@ -136,10 +138,18 @@ def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=F
                                     (x, y, 0.0145), cap_bot=False)
                     add_part(mesh, colors, washer, FASTENER)
                     add_part(mesh, colors, head, FASTENER)
-            box((0.055, 0.055, 0.413), (x, side * 0.260, 0.214), FRAME)
+            if continuous_uprights:
+                # Span from inside the foot plate to inside the tabletop rail.
+                # A single post removes the coplanar overlap at seat height.
+                bottom, top = 0.0075, 0.6785
+                box((0.055, 0.055, top - bottom),
+                    (x, side * 0.260, (top + bottom) / 2), FRAME, bevel=0.0015)
+            else:
+                box((0.055, 0.055, 0.413), (x, side * 0.260, 0.214), FRAME)
             if seat_gussets:
                 seat_gusset(x, side)
-            box((0.055, 0.055, 0.281), (x, side * 0.260, 0.538), FRAME)
+            if not continuous_uprights:
+                box((0.055, 0.055, 0.281), (x, side * 0.260, 0.538), FRAME)
             box((0.072, 0.272, 0.045), (x, side * 0.595, 0.421), FRAME)
     box((1.24, 0.056, 0.054), (0, 0, 0.666), FRAME)
 
@@ -177,6 +187,8 @@ if __name__ == "__main__":
                          help="Export recessed plugs at both ends of the bench crossmembers")
     variant.add_argument("--seat-gussets", action="store_true",
                          help="Export steel gussets under the seat crossmembers")
+    variant.add_argument("--continuous-uprights", action="store_true",
+                         help="Export four continuous steel posts with eased corners")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     filename = str(args.baseline.resolve()) if args.baseline else FILENAME
     if args.braced:
@@ -193,8 +205,10 @@ if __name__ == "__main__":
         filename = PLUGGED_FILENAME
     elif args.seat_gussets:
         filename = GUSSET_FILENAME
+    elif args.continuous_uprights:
+        filename = UPRIGHT_FILENAME
     build(filename, baseline=args.baseline is not None, braced=args.braced,
           slat_fasteners=args.slat_fasteners, foot_anchors=args.foot_anchors,
           rounded_seat_edges=args.rounded_seat_edges,
           rounded_tabletop_edges=args.rounded_tabletop_edges, tube_end_plugs=args.tube_end_plugs,
-          seat_gussets=args.seat_gussets)
+          seat_gussets=args.seat_gussets, continuous_uprights=args.continuous_uprights)
