@@ -36,7 +36,7 @@ def make_hose(*, rounded=False):
     mesh = bmesh.new()
     centers = [Vector((x, HOSE_Y, z)) for x, z in HOSE_PROFILE]
     if rounded:
-        # Sample the midpoint of a Catmull–Rom span between each pair of
+        # Sample the midpoint of a Catmull-Rom span between each pair of
         # rings. Keep the end rings at their original fittings.
         controls = [2 * centers[0] - centers[1], *centers,
                     2 * centers[-1] - centers[-2]]

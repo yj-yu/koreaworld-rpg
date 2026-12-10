@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * scripts/audit-streetview.mjs — Headless Day/Sunset/Night Visual Audit Runner
+ * scripts/audit-streetview.mjs, Headless Day/Sunset/Night Visual Audit Runner
  *
  * Usage:
  *   node scripts/audit-streetview.mjs [--out=/tmp/seoulworld-audit] [--district=종로구,중구]
@@ -568,7 +568,7 @@ print(json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False))
     );
   }
   const inside = parsed.rows.filter(r => r.insideBuilding);
-  if (inside.length) console.log(`[T34] ${inside.length} shot(s) placed the camera inside or within 0.3m of a building: ${[...new Set(inside.map(r => r.id))].join(', ')} — move the viewpoint or use snap.`);
+  if (inside.length) console.log(`[T34] ${inside.length} shot(s) placed the camera inside or within 0.3m of a building: ${[...new Set(inside.map(r => r.id))].join(', ')}, move the viewpoint or use snap.`);
   console.log('--------------------------------------------------------------------------------------------');
   console.log(`Total console/page errors: ${parsed.errors.length}`);
   console.log(`Summary JSON: ${summaryPath}`);

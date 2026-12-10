@@ -1,7 +1,7 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — sac (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, sac (src/landmarks/index.js에서 무변경 이전)
 
 export function buildSac(A) {
-  // 서초 예술의전당 오페라하우스 — 갓(전통 관모) 실루엣
+  // 서초 예술의전당 오페라하우스, 갓(전통 관모) 실루엣
   A.frustum('stone', 0, -6, 0, 44, 44, 42, 42, 9, 20, 0, 0xd4cec2);
   A.frustum('stone', 0, 3, 0, 29, 29, 28, 28, 13, 20, 0, 0xe2dcd0);
   A.frustum('glass', 0, 4, 0, 29.6, 29.6, 29.6, 29.6, 10, 20, 0, 0x7290ac, 3.0, 3.8, false, false);

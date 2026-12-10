@@ -30,7 +30,7 @@
 | 레인 | 배정 서버 | 브랜치 | 담당 작업 | 독점 편집 영역 (충돌 방지) |
 |---|---|---|---|---|
 | **Lane 1 (GLB 히어로 엔진 + 랜드마크 A)** | 정지된 서버 #1 재투입 | `feat/auto-3d-assets` (리셋) | `A25` (Zero-JS GLB 로더) → `A23`, `A24` → `A26`~`A29` | `src/landmarks/`, `public/models/heroes/`, `public/data/landmarks-meta.json`, `world-static.json` |
-| **Lane 2 (랜드마크 B — Blender GLB)** | 여분 Blender 서버 (`art/local-assets`) | `art/local-assets` 또는 `feat/auto-3d-assets-b` | `A30`~`A34` (FKI타워,GFC/포스코,대법원,아산병원,김포공항 GLB) | `scripts/blender/`, `public/models/heroes/` (Lane 1과 ID 미중복) |
+| **Lane 2 (랜드마크 B, Blender GLB)** | 여분 Blender 서버 (`art/local-assets`) | `art/local-assets` 또는 `feat/auto-3d-assets-b` | `A30`~`A34` (FKI타워,GFC/포스코,대법원,아산병원,김포공항 GLB) | `scripts/blender/`, `public/models/heroes/` (Lane 1과 ID 미중복) |
 | **Lane 3 (극사실 Wave 2~3)** | 정지된 서버 #2 재투입 | `feat/auto-realism` (리셋) | `R11`(T45 야간 창문) → `R16`(감사) → `R17`~`R22` | `public/data/streamer-shaders.json`, `src/streamer.js`, `src/props/`, `src/weather.js`, `src/signs.js` |
 | **Lane 4 (아키타입 65만동 + QA)** | `herdr-lead` / `a06-claude` | `feat/arch-qa2` / `feat/arch-3d` | `ARCH-3d` 셸 멀티드로우, `ARCH-QA2`, `?arch=1` 기본 ON | `src/arch-instancing.js`, `public/data/arch-inst/` |
 | **Lane 5 (일반 건물,단지 생활화)** | `snupi-5090-1` | `feat/bldg-integrate` | `T59` 옥탑방, `T60` 골목 전봇대, `T61` 옥상 화분, 단지 bake | `scripts/bake-*`, `public/data/bldg-*` |

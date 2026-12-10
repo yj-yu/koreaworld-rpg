@@ -1,10 +1,10 @@
 """
-scripts/blender/gen_hanriver_props.py — Blender 4.0.2 Headless Han River Park Waterfront Props Pack (R14)
+scripts/blender/gen_hanriver_props.py, Blender 4.0.2 Headless Han River Park Waterfront Props Pack (R14)
 
 Generates 3 iconic Seoul Han River Park (한강공원) waterfront promenade GLB assets:
-  1. public/models/hanriver-railing.glb       — Riverfront safety railing + cedar handrail + life-ring buoy (<=650 tris, <=32 KiB, 0 night glow)
-  2. public/models/hanriver-shade-pergola.glb — Architectural timber/steel slatted shade pergola + cedar picnic table & benches (<=650 tris, <=32 KiB, 0 night glow)
-  3. public/models/hanriver-ramen-kiosk.glb   — Iconic Han River Ramen & Convenience Booth + cantilevered awning + 2 outdoor ramen induction cookers (<=650 tris, <=32 KiB, intentional night-only uI/wG/uL glow)
+  1. public/models/hanriver-railing.glb, Riverfront safety railing + cedar handrail + life-ring buoy (<=650 tris, <=32 KiB, 0 night glow)
+  2. public/models/hanriver-shade-pergola.glb, Architectural timber/steel slatted shade pergola + cedar picnic table & benches (<=650 tris, <=32 KiB, 0 night glow)
+  3. public/models/hanriver-ramen-kiosk.glb, Iconic Han River Ramen & Convenience Booth + cantilevered awning + 2 outdoor ramen induction cookers (<=650 tris, <=32 KiB, intentional night-only uI/wG/uL glow)
 
 Conventions:
   - Single merged mesh named 'Asset', 1:1 meters, Three.js Y-up via export_yup=True

@@ -1,5 +1,5 @@
 /**
- * zone-plaza-model.mjs — 캠퍼스 정문 광장과 정문 조형물의 지오메트리 (굽기 전용, 런타임 JS 0 B).
+ * zone-plaza-model.mjs, 캠퍼스 정문 광장과 정문 조형물의 지오메트리 (굽기 전용, 런타임 JS 0 B).
  *
  * 존 JSON 기념물(monument.plaza)을 읽어 메시 목록을 만든다. scripts/bake-zone-models.mjs 가 GLB 로 굽고,
  * 게임은 그 GLB 를 읽기만 한다(src/zones.js 존 모델). 특정 캠퍼스 값은 여기 없고 전부 데이터에서 온다.

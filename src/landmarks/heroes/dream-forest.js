@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — dream-forest-tower (A06 커밋 31ffe461 buildDreamForestTower 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, dream-forest-tower (A06 커밋 31ffe461 buildDreamForestTower 이전)
 import { DREAM_FOREST_SPEC, dreamForestElevatorY, skewBox } from '../index.js';
 
 // 회전 데크 로컬(lx, lz) → 세계 (box()의 ry 규약)

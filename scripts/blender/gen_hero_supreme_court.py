@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_supreme_court.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_supreme_court.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A32 Supreme Court of Korea Main Building (서초 대법원 본관, Seocho-gu Seocho-dong, 37.492355, 127.005296)
 Zero-JS GLB Hero Asset (`public/models/heroes/supreme-court.glb`) loaded via A25 GLTFLoader pipeline (`far: false`).
