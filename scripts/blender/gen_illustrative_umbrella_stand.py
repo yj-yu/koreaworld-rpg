@@ -2,7 +2,9 @@
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_umbrella_stand.py
 Append -- --tray-pull to export the standalone loop-pull variant.
+Append -- --eased-rails to export the loop-pull variant with chamfered top rails.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-umbrella-stand-illustrative.glb"
 TRAY_PULL_FILENAME = "seoul-umbrella-stand-illustrative-tray-pull.glb"
+EASED_RAILS_FILENAME = "seoul-umbrella-stand-illustrative-eased-rails.glb"
 FRAME = (0.37, 0.43, 0.42)
 FEET = (0.18, 0.19, 0.18)
 
@@ -71,43 +74,58 @@ def add_tray_pull(mesh, colors):
     add_part(mesh, colors, pull, (0.58, 0.61, 0.59))
 
 
-def main(tray_pull=False):
+def main(tray_pull=False, eased_rails=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     def box(dimensions, center, color=FRAME):
         add_part(mesh, colors, make_box(*dimensions, center), color)
 
+    def top_rail(dimensions, center):
+        rail = make_box(*dimensions, center)
+        if eased_rails:
+            # Ease only the long upper edges, keeping the tube ends square at the joins.
+            edges = [edge for edge in rail.edges if edge.calc_length() > 0.05
+                     and all(vertex.co.z > center[2] for vertex in edge.verts)]
+            bmesh.ops.bevel(rail, geom=edges, offset=0.002, segments=1, affect='EDGES')
+        add_part(mesh, colors, rail, FRAME)
+
     # Full-width rails sit over the legs and meet the shorter side rails.
     for x in (-0.24, 0.24):
         for y in (-0.115, 0.115):
             box((0.020, 0.020, 0.511), (x, y, 0.2655))
             box((0.020, 0.020, 0.010), (x, y, 0.005), FEET)
-        box((0.020, 0.210, 0.020), (x, 0, 0.530))
+        top_rail((0.020, 0.210, 0.020), (x, 0, 0.530))
     for y in (-0.115, 0.115):
-        box((0.500, 0.020, 0.020), (0, y, 0.530))
+        top_rail((0.500, 0.020, 0.020), (0, y, 0.530))
 
     # Three columns by two rows. Offset the divider tops slightly below
     # the perimeter so the top faces do not overlap coplanar at the joins.
-    box((0.465, 0.014, 0.014), (0, 0, 0.527))
+    top_rail((0.465, 0.014, 0.014), (0, 0, 0.527))
     for x in (-0.080, 0.080):
         for y in (-0.057, 0.057):
-            box((0.014, 0.105, 0.014), (x, y, 0.525))
+            top_rail((0.014, 0.105, 0.014), (x, y, 0.525))
 
     for y in (-0.102, 0.102):
         box((0.465, 0.026, 0.014), (0, y, 0.041))
     make_drip_tray(mesh, colors)
     # The tab points toward the guest (Blender -Y, glTF +Z).
-    if tray_pull:
+    if tray_pull or eased_rails:
         add_tray_pull(mesh, colors)
     else:
         box((0.078, 0.022, 0.007), (0, -0.108, 0.077), (0.58, 0.61, 0.59))
 
     filename = TRAY_PULL_FILENAME if tray_pull else FILENAME
+    if eased_rails:
+        filename = EASED_RAILS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.58,
                         metallic=0.22, illustrative=True)
 
 
 if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(tray_pull="--tray-pull" in args)
+    parser = argparse.ArgumentParser()
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--tray-pull", action="store_true")
+    variants.add_argument("--eased-rails", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(tray_pull=args.tray_pull, eased_rails=args.eased_rails)
