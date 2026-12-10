@@ -13,6 +13,7 @@ Append `-- --radiused-handrail` to round the handrail corners on that variant.
 Append `-- --radiused-sleeves` to round its rail-to-post sleeve corners.
 Append `-- --matte-powder-coat` to export the matte finish on that variant.
 Append `-- --stainless-fasteners` to distinguish the sleeve hardware from the paint.
+Append `-- --stainless-cap-nuts` to finish the rear of those bolted joints.
 """
 import argparse
 import sys
@@ -40,6 +41,7 @@ RADIUSED_HANDRAIL_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-han
 RADIUSED_SLEEVES_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-sleeves.glb"
 MATTE_POWDER_COAT_FILENAME = "seoul-pedestrian-railing-illustrative-matte-powder-coat.glb"
 STAINLESS_FASTENERS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-fasteners.glb"
+STAINLESS_CAP_NUTS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-cap-nuts.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -233,7 +235,10 @@ def add_formed_foot_cover(mesh, colors, x):
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
-         radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False):
+         radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
+         stainless_cap_nuts=False):
+    capped_sleeves = capped_sleeves or stainless_cap_nuts
+    stainless_fasteners = stainless_fasteners or stainless_cap_nuts
     matte_powder_coat = matte_powder_coat or stainless_fasteners
     radiused_sleeves = radiused_sleeves or matte_powder_coat
     radiused_handrail = radiused_handrail or radiused_sleeves
@@ -337,7 +342,7 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = MATTE_POWDER_COAT_FILENAME
     finishes = ()
     if stainless_fasteners:
-        filename = STAINLESS_FASTENERS_FILENAME
+        filename = STAINLESS_CAP_NUTS_FILENAME if stainless_cap_nuts else STAINLESS_FASTENERS_FILENAME
         # Exposed steel reflects the surroundings while the coated frame stays matte.
         steel_colors = {FASTENER: (0.70, 0.71, 0.72), WASHER: (0.56, 0.57, 0.58)}
         for vertex, color in colors.items():
@@ -363,5 +368,6 @@ if __name__ == "__main__":
     variants.add_argument("--radiused-sleeves", action="store_true")
     variants.add_argument("--matte-powder-coat", action="store_true")
     variants.add_argument("--stainless-fasteners", action="store_true")
+    variants.add_argument("--stainless-cap-nuts", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
