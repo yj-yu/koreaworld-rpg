@@ -47,16 +47,16 @@ def node(script, payload):
 
 
 # ── 대상 자료 ──
-if AREA in ('myeongdong', 'namdaemun'):
+if AREA in ('myeongdong', 'namdaemun', 'mangwon', 'gwangjang'):
     PFX_ = LAY.get('prefix', '명동'); CLS_ = LAY.get('classes', ['residential', 'pedestrian', 'living_street'])
-    lines = [line_of(e) for e in SRC['segments'] if (e['name'] or '').startswith(PFX_) and '지하' not in e['name'] and e['class'] in CLS_]
+    lines = [line_of(e) for e in SRC['segments'] if ((e['name'] or '') in LAY['streets'] if 'streets' in LAY else (e['name'] or '').startswith(PFX_)) and '지하' not in (e['name'] or '') and e['class'] in CLS_]
     sb = sbox(*LAY['stall_box']) if 'stall_box' in LAY else unary_union(lines).envelope.buffer(5)
     stall_lines = [g for e in SRC['segments'] if e['name'] in LAY['stall_streets'] for g in [line_of(e).intersection(sb)] if g.geom_type == 'LineString' and g.length > 8]
     zone = unary_union(lines).convex_hull.buffer(3)
 elif AREA == 'gangnam':
     gl = [line_of(e) for e in SRC['segments'] if e['name'] == '강남대로' and e['class'] == 'primary']
     zone = unary_union(gl).buffer(40)
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan'):
     lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
     zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
@@ -97,6 +97,7 @@ H = lambda x, z: Hw(x, z) - DEMY
 K.init(AX, AZ, H, BUILD, 77)
 L = K.L
 info = {}
+STREET_TREES = []   # 히어로가 직접 심은 가로수 (월드 좌표, 가로수 회귀 테스트가 절차 가로수와 함께 센다)
 
 
 def stall(x, z, yaw, k):
@@ -121,12 +122,13 @@ def stall(x, z, yaw, k):
         u0 = -1.2 + i * 0.4
         a0, a1 = P(u0, -0.8), P(u0 + 0.4, -0.8); b0, b1 = P(u0, 0.8), P(u0 + 0.4, 0.8)
         quad(STONE, L(a0[0], a0[1], y + 2.2), L(a1[0], a1[1], y + 2.2), L(b1[0], b1[1], y + 2.4), L(b0[0], b0[1], y + 2.4), stripes[i % 2], (0, 1, 0))
-        quad(STONE, L(a0[0], a0[1], y + 2.2), L(b0[0], b0[1], y + 2.4), L(b1[0], b1[1], y + 2.4), L(a1[0], a1[1], y + 2.2), stripes[i % 2], (0, -1, 0))
+        # 아랫면은 3 cm 아래에 따로 둔다 (make_obj의 remove_doubles가 겹친 양면 사각형을 하나로 지우지 않게)
+        quad(STONE, L(a0[0], a0[1], y + 2.17), L(b0[0], b0[1], y + 2.37), L(b1[0], b1[1], y + 2.37), L(a1[0], a1[1], y + 2.17), stripes[i % 2], (0, -1, 0))
     gx_, gz_ = P(0, 0)
     blob(GLOW, gx_, y + 2.05, gz_, 0.12, 0.12, 0.12, 0xffd890, jit=0.05, sub=0)
 
 
-if AREA in ('myeongdong', 'namdaemun'):
+if AREA in ('myeongdong', 'namdaemun', 'mangwon', 'gwangjang'):
     # 명동길, 명동8길 가운데 한 줄 노점 (서울시 노점 실명제 거리, 위치와 간격 추정)
     k = 0; sp = LAY['stall_step']
     for ln in stall_lines:
@@ -136,6 +138,22 @@ if AREA in ('myeongdong', 'namdaemun'):
             yaw = math.atan2(q.y - p.y, q.x - p.x)
             stall(p.x, p.y, yaw, k); k += 1
     info['stalls'] = k
+    if LAY.get('arcade'):
+        # 시장 골목 아케이드 지붕: 기둥 줄과 반투명 박공 지붕 (망원시장, 광장시장 지붕, 높이와 폭 추정)
+        aw, ah = LAY['arcade_w'], LAY['arcade_h']
+        for ln in stall_lines:
+            for s0 in np.arange(0, ln.length - 0.5, 4.0):
+                p = ln.interpolate(s0); q = ln.interpolate(min(ln.length, s0 + 4.0))
+                if q.distance(p) < 0.5: continue
+                yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
+                y0 = H(p.x, p.y) + ah; y1 = H(q.x, q.y) + ah
+                for sd in (-1, 1):
+                    a0 = (p.x + nx_ * sd * aw / 2, p.y + nz_ * sd * aw / 2); a1 = (q.x + nx_ * sd * aw / 2, q.y + nz_ * sd * aw / 2)
+                    quad(STONE, L(a0[0], a0[1], y0), L(a1[0], a1[1], y1), L(q.x, q.y, y1 + 0.9), L(p.x, p.y, y0 + 0.9), LAY['arcade_col'], (0, 1, 0))
+                    quad(STONE, L(p.x, p.y, y0 + 0.86), L(q.x, q.y, y1 + 0.86), L(a1[0], a1[1], y1 - 0.04), L(a0[0], a0[1], y0 - 0.04), 0x9a9e9c, (0, -1, 0))
+                    if int(s0 / 4.0) % 2 == 0:
+                        cyl(STONE, a0[0], a0[1], 0.08, 0.08, H(*a0), y0, 0x6a6e72, n=6, top=False)
+                        box(GLOW, p.x, p.y, 0.6, 0.12, y0 + 0.55, y0 + 0.62, 0xfff2d8, yaw=yaw)
     # 보행 거리 가로등 (명동길 계열 중심선 따라 30 m, 추정)
     n = 0; lb = sb.buffer(60)
     for ln in (lines if LAY.get('lights', True) else []):
@@ -204,7 +222,7 @@ elif AREA in ('ddp', 'lotte-mall'):
         box(STONE, bx_, bz_, 1.8, 0.5, y, y + 0.44, 0x8a6a4c); box(STONE, bx_, bz_, 1.9, 0.6, y, y + 0.12, 0x5a5650); b += 1
     info.update(lights=n, trees=t, benches=b, deck_m2=round(deckz.area))
     reclass = base.buffer(0) if LAY.get('reclass_from') else None
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan'):
     def plastic(x, z, yaw, k):
         """을지로 노가리 골목 바깥 자리: 낮은 플라스틱 탁자, 등받이 없는 의자, 맥주 상자 (색과 배치 추정)."""
         y = H(x, z) + 0.06; ca, sa = math.cos(yaw), math.sin(yaw)
@@ -231,6 +249,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
     def ginkgo(x, z, y):
         """은행나무: 곧은 줄기, 좁은 원뿔 수관 (가로수길 은행나무, 서울시 가로수 자료 OA-22904 수종)."""
         s = K.rng.uniform(0.9, 1.15)
+        STREET_TREES.append([round(x, 1), round(z, 1)])
         cyl(STONE, x, z, 0.16 * s, 0.1 * s, y, y + 7.5 * s, 0x5a4a3c, n=6, top=False)
         col = K.rng.choice([0x5e7a2e, 0x6a822e, 0x7a8a30])
         for i_ in range(9):   # 가지 끝마다 작은 덩어리를 엇갈려 붙인 성긴 기둥형 수관
@@ -245,9 +264,9 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
     for ln in lines:
         for s_ in np.arange(LAY['step'] / 2, ln.length - 2, LAY['step']):
             p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + 1.0))
-            if AREA not in ('garosugil', 'seongsu') and big.buffer(3).contains(p): continue
+            if AREA not in ('garosugil', 'seongsu', 'gyeongnidan') and big.buffer(3).contains(p): continue
             yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
-            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro'):
+            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan'):
                 for side in (-1, 1):
                     d = facade(p.x, p.y, nx_ * side, nz_ * side, 14)
                     cx_, cz_ = p.x + nx_ * side * d, p.y + nz_ * side * d
@@ -358,7 +377,39 @@ else:
                 tx_, tz_ = p.x - ox * 1.6, p.y - oz * 1.6   # 산책로 옆 나무 (경의선숲길 느티, 벚나무 줄, 위치 추정)
                 if not allr.buffer(1.5).contains(Point(tx_, tz_)):
                     K.tree(tx_, tz_, H(tx_, tz_)); COLL.append([round(tx_ - 0.3 - AX, 2), round(tx_ + 0.3 - AX, 2), round(tz_ - 0.3 - AZ, 2), round(tz_ + 0.3 - AZ, 2), round(H(tx_, tz_) + 3, 2)])
-    info.update(lights=n, benches=b)
+    t = 0
+    if LAY.get('tree_step'):
+        # 숲길 밀도: 산책로 양쪽 나무 줄 + 잔디 안 성긴 숲 (간격 추정, 차도와 산책로 1.5 m 밖)
+        keep = allr.buffer(1.5)
+        pz_ = unary_union(park)
+        bl_ = [Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2]
+        pz_ = pz_.difference(unary_union([b_ for b_ in bl_ if b_.intersects(pz_.buffer(5))]).buffer(1.5))
+
+        def ltree(x, z, sc):
+            # 가벼운 숲길 나무: 줄기와 거친 수관 덩어리 둘 (면 수 절약)
+            y = H(x, z)
+            cyl(STONE, x, z, 0.16 * sc, 0.1 * sc, y, y + 3.2 * sc, 0x5a4636, n=5, top=False)
+            col = K.rng.choice([0x3f6a30, 0x4a7434, 0x55803a, 0x37602c])
+            blob(STONE, x, y + 4.3 * sc, z, 2.2 * sc, 1.6 * sc, 2.2 * sc, col, jit=0.25, sub=0)
+            blob(STONE, x + K.rng.uniform(-0.8, 0.8), y + 5.4 * sc, z + K.rng.uniform(-0.8, 0.8), 1.5 * sc, 1.1 * sc, 1.5 * sc, col, jit=0.25, sub=0)
+        for ln in rl:
+            if not zone.contains(ln.interpolate(0.5, normalized=True)): continue
+            for s in np.arange(3, ln.length - 2, LAY['tree_step']):
+                p = ln.interpolate(s); q = ln.interpolate(min(ln.length, s + 1.0))
+                yaw = math.atan2(q.y - p.y, q.x - p.x)
+                for sd in (-1, 1):
+                    off = LAY['tree_off'] + K.rng.uniform(-0.6, 0.6)
+                    tx_, tz_ = p.x - math.sin(yaw) * off * sd, p.y + math.cos(yaw) * off * sd
+                    if keep.contains(Point(tx_, tz_)) or not pz_.contains(Point(tx_, tz_)): continue
+                    ltree(tx_, tz_, K.rng.uniform(0.9, 1.3)); t += 1
+        gx0, gz0, gx1, gz1 = pz_.bounds
+        inner = pz_.buffer(-3)
+        for gx in np.arange(gx0, gx1, LAY['grove_step']):
+            for gz in np.arange(gz0, gz1, LAY['grove_step']):
+                tx_, tz_ = gx + K.rng.uniform(-3, 3), gz + K.rng.uniform(-3, 3)
+                if inner.contains(Point(tx_, tz_)) and not keep.buffer(2).contains(Point(tx_, tz_)):
+                    ltree(tx_, tz_, K.rng.uniform(0.9, 1.4)); t += 1
+    info.update(lights=n, benches=b, trees=t)
     reclass = zone
 
 # ── 내보내기 ──
@@ -378,6 +429,7 @@ meta = {'anchor': {'x': AX, 'z': AZ, 'lat': round(O['lat'] - AZ / O['kz'], 7), '
         'faces': {'stone': len(STONE.f), 'glow': len(GLOW.f)}, 'coll': COLL,
         'excl': [[round(O['lat'] - z / O['kz'], 7), round(O['lon'] + x / O['kx'], 7)] for x, z in list(ex.exterior.coords)[:-1]],
         'r': round(max(math.hypot(p.x - AX, p.y - AZ) for p in pts_all)) + 5, **info}
+if STREET_TREES: meta['streetTrees'] = STREET_TREES
 if AREA == 'garosugil':   # 절차 가로수와 겹치지 않게 거리 중심선 따라 수목 제외 원 (landmark-tree-clear.json)
     meta['tree_clear'] = [[round(O['lat'] - q.y / O['kz'], 6), round(O['lon'] + q.x / O['kx'], 6), 16]
                           for ln in lines for q in [ln.interpolate(t_) for t_ in np.arange(0, ln.length + 1, 24.0)]]

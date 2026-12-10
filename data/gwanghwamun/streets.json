@@ -1,5 +1,5 @@
 {
- "note": "거리 단위 소품 배치 규칙. 거리 중심선, 공원 면은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 추정치(estimated)다. 근거: 강남구청 보도자료(gangnam.go.kr/board/B_000031/1072536, G-LIGHT 미디어폴 18기, 강남역 ~ 신논현역 약 760 m, 3면 기둥과 하단 키오스크), 명동 노점 실명제 거리(명동길, 명동8길 가운데 줄), 여의도 한강공원 포장 산책로. 로드뷰는 눈 대조만 하고 이미지는 저장하지 않았다. 인사동길(보행 우선 거리, 전통 등 모양 가로등, 돌 화분, 가운데 돌 배수 줄), 이태원 세계음식거리(이태원로27가길 머리 위 전구 줄), 홍대 걷고싶은거리(어울마당로 옛 당인리선 철길 보행로, 벤치는 Overture 실측 지점). 신사동 가로수길(은행나무 가로수, 서울시 가로수 자료 OA-22904 수종 은행), 성수 연무장길(카페 바깥 자리), DDP 광장과 롯데월드몰 광장(Overture 보행 면, 몰 부지에 판석, 벤치는 Overture 실측 지점). 압구정 로데오(Overture 압구정로데오거리 면 안 골목, 블록 포장, 카페 자리), 연남동 경의선숲길(공원 산책로 포장, 벤치는 Overture 실측 지점), 을지로 노가리 골목(플라스틱 탁자, 의자, 맥주 상자), 남대문시장(시장 골목 가운데 노점).",
+ "note": "거리 단위 소품 배치 규칙. 거리 중심선, 공원 면은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 추정치(estimated)다. 근거: 강남구청 보도자료(gangnam.go.kr/board/B_000031/1072536, G-LIGHT 미디어폴 18기, 강남역 ~ 신논현역 약 760 m, 3면 기둥과 하단 키오스크), 명동 노점 실명제 거리(명동길, 명동8길 가운데 줄), 여의도 한강공원 포장 산책로. 로드뷰는 눈 대조만 하고 이미지는 저장하지 않았다. 인사동길(보행 우선 거리, 전통 등 모양 가로등, 돌 화분, 가운데 돌 배수 줄), 이태원 세계음식거리(이태원로27가길 머리 위 전구 줄), 홍대 걷고싶은거리(어울마당로 옛 당인리선 철길 보행로, 벤치는 Overture 실측 지점). 신사동 가로수길(은행나무 가로수, 서울시 가로수 자료 OA-22904 수종 은행), 성수 연무장길(카페 바깥 자리), DDP 광장과 롯데월드몰 광장(Overture 보행 면, 몰 부지에 판석, 벤치는 Overture 실측 지점). 압구정 로데오(Overture 압구정로데오거리 면 안 골목, 블록 포장, 카페 자리), 연남동 경의선숲길(공원 산책로 포장, 벤치는 Overture 실측 지점), 을지로 노가리 골목(플라스틱 탁자, 의자, 맥주 상자), 남대문시장(시장 골목 가운데 노점). 서촌(자하문로7길, 필운대로 카페 자리), 망원시장(포은로8길 노점과 아케이드 지붕), 광장시장(창경궁로12길, 종로32길 먹자골목 노점과 지붕), 경리단길(회나무로 카페 자리, 가로등).",
  "myeongdong": {
   "anchor": [
    592,
@@ -318,8 +318,8 @@
  },
  "namdaemun": {
   "anchor": [
-   -98,
-   778
+   -195,
+   776
   ],
   "estimated": [
    "stall_step",
@@ -365,6 +365,128 @@
   "reclass_from": [
    7
   ],
-  "tree_p": 0.8
+  "tree_p": 0,
+  "tree_step": 8.0,
+  "tree_off": 3.4,
+  "grove_step": 13.0
+ },
+ "seochon": {
+  "anchor": [
+   -693,
+   -1413
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "자하문로7길",
+   "필운대로",
+   "자하문로5길"
+  ],
+  "classes": [
+   "service",
+   "residential",
+   "tertiary",
+   "footway"
+  ],
+  "half_w": 5.0,
+  "step": 10.0,
+  "terrace_p": 0.35,
+  "lamp_every": 3,
+  "reclass_from": []
+ },
+ "gyeongnidan": {
+  "anchor": [
+   1095,
+   2971
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "회나무로"
+  ],
+  "classes": [
+   "secondary"
+  ],
+  "half_w": 8.0,
+  "step": 10.0,
+  "terrace_p": 0.4,
+  "lamp_every": 3,
+  "reclass_from": []
+ },
+ "mangwon": {
+  "anchor": [
+   -6461,
+   1134
+  ],
+  "estimated": [
+   "stall_step",
+   "arcade_w",
+   "arcade_h"
+  ],
+  "streets": [
+   "포은로8길"
+  ],
+  "classes": [
+   "residential",
+   "service",
+   "pedestrian"
+  ],
+  "stall_streets": [
+   "포은로8길"
+  ],
+  "stall_step": 7.0,
+  "stall_end_gap": 4.0,
+  "lights": false,
+  "arcade": true,
+  "arcade_w": 7.0,
+  "arcade_h": 6.0,
+  "arcade_col": 14212312,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "gwangjang": {
+  "anchor": [
+   1917,
+   -317
+  ],
+  "estimated": [
+   "stall_step",
+   "arcade_w",
+   "arcade_h"
+  ],
+  "streets": [
+   "창경궁로12길",
+   "종로32길"
+  ],
+  "classes": [
+   "pedestrian",
+   "footway",
+   "service",
+   "residential"
+  ],
+  "stall_streets": [
+   "창경궁로12길",
+   "종로32길"
+  ],
+  "stall_step": 4.5,
+  "stall_end_gap": 3.0,
+  "lights": false,
+  "arcade": true,
+  "arcade_w": 8.0,
+  "arcade_h": 7.0,
+  "arcade_col": 13159620,
+  "reclass_from": [
+   4,
+   5,
+   7
+  ]
  }
 }
