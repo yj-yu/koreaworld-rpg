@@ -568,3 +568,10 @@ console.log(JSON.stringify({
   blockedMergeSoundwalls,
 }, null, 2));
 console.log('[PASS] road-continuity: 0 chopped riverside, 0 drowned roads, 0 underpass gaps, 0 crossing collisions, 0 step cliffs, 0 blocked merge walls, smooth viaducts');
+
+// 10. 이어지는 교량 없이 지상 차도에 붙은 고가 끝에 CONT 비트가 남으면 지상 도로가 뚝 끊기고 고가가 허공에서 시작한다 (노들역 앞 올림픽대로, 2026-12-11)
+{
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/fix-bridge-dangling-cont.mjs'), '--check'], { stdio: 'inherit' });
+  console.log('[PASS] road-continuity: 0 dangling elevated ends flagged as continuing');
+}
