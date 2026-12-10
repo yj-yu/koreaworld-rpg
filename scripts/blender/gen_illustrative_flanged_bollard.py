@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_flanged_bollard.py
 Pass -- --blockout /tmp/bollard-before.glb to export the comparison model.
 Pass -- --round-washers to export the separate round-washer variant.
+Pass -- --cap-seam to export the round-washer variant with a fitted cap.
 """
 import argparse
 import math
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 
 FILENAME = "seoul-bollard-illustrative-flanged.glb"
 WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
+CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -76,8 +78,10 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--blockout", type=Path)
     variant.add_argument("--round-washers", action="store_true")
+    variant.add_argument("--cap-seam", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
+    round_washers = args.round_washers or args.cap_seam
 
     if args.blockout:
         profile = (
@@ -103,13 +107,22 @@ def main():
             (0.060, 0.008, 0.782, COAT),
             (0.052, 0.006, 0.790, COAT),
         )
+        if args.cap_seam:
+            # A shallow joint under the fitted cap, formed in the same shell
+            # so the lips catch light without adding a material or overlay.
+            profile = profile[:-2] + (
+                (0.060, 0.008, 0.759, COAT),
+                (0.057, 0.007, 0.761, COAT),
+                (0.057, 0.007, 0.765, COAT),
+                (0.060, 0.008, 0.767, COAT),
+            ) + profile[-2:]
         rings = [(clipped_square(h, clip), z, finish) for h, clip, z, finish in profile]
 
     vertices, faces, finishes = [], [], []
     add_shell(vertices, faces, finishes, rings)
     if not args.blockout:
         for x, y in ((-0.083, -0.083), (-0.083, 0.083), (0.083, -0.083), (0.083, 0.083)):
-            add_shell(vertices, faces, finishes, anchor_rings(x, y, args.round_washers))
+            add_shell(vertices, faces, finishes, anchor_rings(x, y, round_washers))
 
     mesh = bpy.data.meshes.new("Flanged bollard")
     mesh.from_pydata(vertices, [], faces)
@@ -130,7 +143,9 @@ def main():
     bollard["illustrative"] = True
     bollard["placement"] = "unplaced"
     bollard.select_set(True)
-    filename = WASHER_FILENAME if args.round_washers else FILENAME
+    filename = WASHER_FILENAME if round_washers else FILENAME
+    if args.cap_seam:
+        filename = CAP_SEAM_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
