@@ -1,6 +1,7 @@
 """Generate a fictional, unplaced Seoul alley electric meter bank in meters.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_electric_meter_bank.py
+Append -- --drip-hood to export the separate unplaced folded-hood variant.
 """
 import sys
 from math import pi
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "seoul-alley-electric-meter-bank-illustrative.glb"
+DRIP_HOOD_FILENAME = "seoul-alley-electric-meter-bank-illustrative-drip-hood.glb"
 
 BACKPLATE = (0.45, 0.47, 0.44)
 HOUSING = (0.22, 0.25, 0.25)
@@ -29,7 +31,25 @@ DIGIT_SEGMENTS = {
 }
 
 
-def main():
+def folded_hood():
+    """Extrude the sloped sheet and downturned lip as one closed profile."""
+    profile = (
+        (0, 0.170), (-0.117, 0.153), (-0.117, 0.135),
+        (-0.114, 0.135), (-0.114, 0.150), (0, 0.167),
+    )
+    part = bmesh.new()
+    left, right = ([part.verts.new((x, y, z)) for y, z in profile]
+                   for x in (-0.270, 0.270))
+    part.faces.new(left)
+    part.faces.new(right[::-1])
+    for index in range(len(profile)):
+        next_index = (index + 1) % len(profile)
+        part.faces.new((left[index], right[index], right[next_index], left[next_index]))
+    bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+    return part
+
+
+def main(drip_hood=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -50,7 +70,10 @@ def main():
 
     # Rear surface meets Blender Y=0. The faces point toward glTF +Z.
     box((0.53, 0.024, 0.34), (0, -0.012, 0), BACKPLATE, 0.006)
-    box((0.54, 0.101, 0.016), (0, -0.0505, 0.160), BACKPLATE, 0.004)
+    if drip_hood:
+        add_part(mesh, colors, folded_hood(), BACKPLATE)
+    else:
+        box((0.54, 0.101, 0.016), (0, -0.0505, 0.160), BACKPLATE, 0.004)
 
     for x, reading in zip((-0.167, 0, 0.167), ("214", "307", "152")):
         box((0.133, 0.044, 0.202), (x, -0.044, 0.014), HOUSING, 0.007)
@@ -79,9 +102,11 @@ def main():
         neck = make_cyl(0.011, 0.011, 0.056, 10, (x, -0.045, -0.108))
         add_part(mesh, colors, neck, HOUSING)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.58,
+    filename = DRIP_HOOD_FILENAME if drip_hood else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.58,
                         metallic=0.0, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(drip_hood="--drip-hood" in args)
