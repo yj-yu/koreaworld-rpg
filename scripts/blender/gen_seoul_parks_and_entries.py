@@ -307,8 +307,8 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
 def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
-                        chamfered_rafters=False):
-    exposed_rafters = exposed_rafters or chamfered_rafters
+                        chamfered_rafters=False, slim_fascia=False):
+    exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia
     exposed_rafters = exposed_rafters or matte_giwa
     clear_scene()
     bm, cmap = bmesh.new(), {}
@@ -411,7 +411,7 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
     add_part(bm, cmap, build_hex_roof_shell(roof_tiers), GIWA_DARK, smooth=False)
     eave_radius, eave_height, eave_lift = roof_tiers[0]
     fascia_inset = 0.985
-    fascia_depth = 0.065
+    fascia_depth = 0.040 if slim_fascia else 0.065
     soffit = [(eave_radius * fascia_inset, eave_height - fascia_depth, eave_lift),
               (2.04, 2.70, 0.02)]
     add_part(bm, cmap, build_hex_roof_shell(soffit, flip_down=True), RAFTER_PINE)
@@ -423,7 +423,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
     fascia_bm = bmesh.new()
     profile = [(1.0, 0.0), (fascia_inset, fascia_depth)]
     if exposed_rafters:
-        profile[1:1] = [(1.0, 0.040), (0.997, 0.053), (0.992, 0.061)]
+        eased_edge = [(1.0, 0.040), (0.997, 0.053), (0.992, 0.061)]
+        profile[1:1] = [(inset, drop * (fascia_depth / 0.065)) for inset, drop in eased_edge]
     rings = [[] for _ in profile]
     for k in range(6):
         a0 = math.radians(k * 60.0)
@@ -477,6 +478,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
         filename = "park-pavilion-illustrative-tile-ends.glb"
     if matte_giwa:
         filename = "park-pavilion-illustrative-matte-giwa.glb"
+    if slim_fascia:
+        filename = "park-pavilion-illustrative-slim-fascia.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
                                illustrative=exposed_rafters or tile_ends,
                                giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
@@ -785,10 +788,12 @@ if __name__ == "__main__":
         build_park_pavilion(exposed_rafters=True, tile_ends=True)
     elif args == ["--illustrative-matte-giwa"]:
         build_park_pavilion(matte_giwa=True)
+    elif args == ["--illustrative-slim-fascia"]:
+        build_park_pavilion(slim_fascia=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
         main()
     else:
         raise SystemExit("Expected --illustrative-rafters, --illustrative-chamfered-rafters, --illustrative-tile-ends, "
-                         "--illustrative-matte-giwa, --illustrative-villa-canopy or no arguments")
+                         "--illustrative-matte-giwa, --illustrative-slim-fascia, --illustrative-villa-canopy or no arguments")
