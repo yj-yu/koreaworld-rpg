@@ -5,7 +5,7 @@ Append -- --output /tmp/picker.glb to export a separate verification copy.
 """
 
 import argparse
-from math import pi
+from math import cos, pi, sin, tau
 from pathlib import Path
 import sys
 
@@ -43,6 +43,32 @@ def add_shell(mesh, colors, outline, thickness, tint, bevel=0):
     add_part(mesh, colors, part, tint)
 
 
+def add_head_collar(mesh, colors):
+    """Seat the aluminum shaft in an eased molded socket at the jaw housing."""
+    collar = bmesh.new()
+    sides = 12
+    angles = [tau * i / sides for i in range(sides)]
+    # Closed section through the sleeve wall. The bore overlaps the shaft
+    # slightly so the stock meshes meet without a visible gap.
+    profile = (
+        (0.244, 0.008), (0.244, 0.0098), (0.247, 0.0115),
+        (0.262, 0.0115), (0.267, 0.0130), (0.276, 0.0110),
+        (0.276, 0.008),
+    )
+    rings = [
+        [collar.verts.new((x, radius * cos(a), 0.017 + radius * sin(a)))
+         for a in angles]
+        for x, radius in profile
+    ]
+    for index, ring in enumerate(rings):
+        following = rings[(index + 1) % len(rings)]
+        for i in range(sides):
+            j = (i + 1) % sides
+            collar.faces.new((ring[i], ring[j], following[j], following[i]))
+    bmesh.ops.recalc_face_normals(collar, faces=list(collar.faces))
+    add_part(mesh, colors, collar, HOUSING, smooth=True)
+
+
 def build(blockout):
     mesh, colors = bmesh.new(), {}
     shaft_rotation = Matrix.Rotation(pi / 2, 3, "Y")
@@ -70,6 +96,7 @@ def build(blockout):
             (0.267, -0.012), (0.303, -0.018), (0.317, -0.011),
             (0.317, 0.011), (0.303, 0.018), (0.267, 0.012),
         ), 0.028, HOUSING, 0.0025)
+        add_head_collar(mesh, colors)
         for side in (-1, 1):
             jaw = ((0.300, 0.005), (0.329, 0.013), (0.365, 0.037),
                    (0.397, 0.039), (0.400, 0.028), (0.366, 0.025),
