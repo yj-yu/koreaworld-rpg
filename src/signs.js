@@ -530,8 +530,8 @@ function bakeVertical(B, it, atlas) {
   const br = BRAND_STYLE[name], h = hashStr(name), bg = br ? br[0] : V_BG[h % V_BG.length], wht = !br && bg === '#f2efe6';
   const bgC = lin(bg), faceC = lin(br ? br[1] : wht ? '#c92a2a' : '#fbf8f2');
   // box는 (법선 n', 반폭 축 r'=(n'z,-n'x))로 그리므로 n'=외벽 접선, r'=±외벽 법선이 됩니다
-  box(B, cx - tx * (th * .5 - .02), cz - tz * (th * .5 - .02), tx, tz, .31, yB, yT, th - .02, bgC, lin(bg, .45), .12);
-  quad(B, cx, cz, -tx, -tz, th * .5, -.31, .31, yB, yT, _su, bgC, .12); // 뒷면(box는 5면만 그림)
+  box(B, cx - tx * (th * .5 - .02), cz - tz * (th * .5 - .02), tx, tz, .31, yB, yT, th - .02, bgC, lin(bg, .45), .5);
+  quad(B, cx, cz, -tx, -tz, th * .5, -.31, .31, yB, yT, _su, bgC, .5); // 뒷면(box는 5면만 그림)
   const chars = [...name], g = Mmin(.4, (vh - .3) / chars.length), q = g / .78;
   for (const [sx, sz, d] of [[tx, tz, th * .5 + .004], [-tx, -tz, th * .5 + .004]]) {
     for (let k = 0; k < chars.length; k++) {
@@ -556,7 +556,7 @@ export function bakeGlyphSign(B, it, atlas) {
     quad(B, cx, cz, nx, nz, .03, -hw * .92, hw * .92, ym - h * .3 - .025, ym - h * .3 + .025, _su, rail, 0);
     quad(B, cx, cz, nx, nz, .03, -hw * .92, hw * .92, ym + h * .3 - .025, ym + h * .3 + .025, _su, rail, 0);
   } else {
-    box(B, cx, cz, nx, nz, hw, yB, yT, frontD, bgC, lin(S.bg, .45), S.lt ? .25 : 0);
+    box(B, cx, cz, nx, nz, hw, yB, yT, frontD, bgC, lin(S.bg, .45), halo ? .12 : .45); // 밤엔 아크릴 판 전체가 뒤에서 켜진 듯(halo는 글자 뒤 후광만)
     // 하단 포인트 띠
     quad(B, cx, cz, nx, nz, frontD + .004, -hw * .86, hw * .86, yB + h * .1, yB + h * .14, _su, lin(S.accent), .3);
   }
@@ -652,6 +652,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         mesh.userData.signNames = items.map(it => it[8]);
         // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다
         mesh.userData.signInfo = items.filter(it => it[6] < 5).map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat, f[6], f[7]]);
+        mesh.userData.rects = items.filter(it => it[6] !== 5).flatMap(([f, t, hw, , yB, yT]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, yT, hw, f[6], f[7]]);
         mesh.userData.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]);
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;

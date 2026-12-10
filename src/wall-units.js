@@ -95,8 +95,26 @@ function buildUnitGeometry() {
   return mergeParts(parts);
 }
 
-export const createWallUnits = o => createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
+export const createWallUnits = o => {
+  // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기) 판 위에 걸린 실외기는 숨김(크기 0). 간판 메시 userData.rects = [x, z, yB, yT, 반폭, nx, nz] 묶음
+  const wr = (it, i, m) => {
+    if (!i) { G.clear(); for (const g of o.streamer.root?.children || []) for (const c of g.children) { const r = c.userData.rects; if (r) for (let k = 0; k < r.length; k += 7) { const key = (r[k] >> 3) * 65536 + (r[k + 1] >> 3); (G.get(key) || G.set(key, []).get(key)).push(r.slice(k, k + 7)); } } }
+    let hide = 0;
+    for (let dx = -1; dx <= 1 && !hide; dx++) for (let dz = -1; dz <= 1 && !hide; dz++) for (const [x, z, yB, yT, hw, nx, nz] of G.get(((it.x >> 3) + dx) * 65536 + (it.z >> 3) + dz) || []) {
+      const ex = it.x - x, ez = it.z - z;
+      if (Mabs(ex * nx + ez * nz) < 1.2 && Mabs(ex * nz - ez * nx) < hw + .5 && it.y < yT + .15 && it.y + .65 > yB - .15) { hide = 1; break; }
+    }
+    m.setMatrixAt(i, M4.makeRotationY(it.yaw).setPosition(it.x, it.y, it.z).scale(V3.setScalar(hide ? 0 : 1)));
+  };
+  const api = createStreetProps({ // [BLDG-A5j] o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
     ...o, geometry: buildUnitGeometry(), maxCount: 4800, // [BLDG-A5af] 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow), 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
     compute: placeUnitsSteps,
-  });
+    write: wr,
+  }), up = api.update;
+  let rev = 0, w = api.mesh;
+  // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
+  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); w.instanceMatrix.needsUpdate = true; } };
+  return api;
+};
+const G = new Map(), M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();

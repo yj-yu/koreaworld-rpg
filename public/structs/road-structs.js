@@ -1,5 +1,6 @@
-// 워커 전용 입체 도로 구조물: 보행 육교 상판, 계단, 산악 터널 입구 (scripts/build-road-structures.mjs가 굽는 public/data/road-structures.bin)
-// 워커 코어 예산(15.5 KB) 밖의 지연 모듈: init에 데이터가 있을 때만 워커가 불러온다.
+// 워커 전용 입체 도로 구조물: 보행 육교 상판, 계단, 산악 터널 입구, 지하차도 진입로(옹벽)와 상자형 입구
+// (scripts/build-road-structures.mjs가 굽는 public/data/road-structures.bin)
+// Vite 번들 밖 모듈(public/structs): init에 데이터가 있을 때만 워커가 URL로 불러온다.
 // 청크마다: 첫 점(터널은 각 입구)이 이 청크에 든 구조물만 그리고, 육교,계단 위로는 걸을 수 있게 길(ys) 목록을 돌려준다.
 // 같은 자리의 평면 보행로(c >= 6)는 감춘다(차도 위를 납작하게 가로지르던 육교 띠 제거).
 const { min, max, hypot, ceil, abs } = Math;
@@ -7,6 +8,11 @@ const dir = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = hypot(dx, 
 const segD = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L)) : 0;
   return hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+};
+// 점이 폴리라인 처음,끝 너머가 아니고 옆에 있는지 (처음,끝 선분의 수직선 안쪽)
+const onPart = (x, z, P) => {
+  const a = dir(P[0], P[1]), b = dir(P.at(-2), P.at(-1));
+  return (x - P[0][0]) * a[0] + (z - P[0][1]) * a[1] >= -.5 && (x - P.at(-1)[0]) * b[0] + (z - P.at(-1)[1]) * b[1] <= .5;
 };
 const polyD = (x, z, P) => { let d = 1e9; for (let i = 1; i < P.length; i++) d = min(d, segD(x, z, P[i - 1], P[i])); return d; };
 
@@ -45,12 +51,13 @@ function dense(P, Y, step) {
 const segN = (P, i) => { const [ux, uz] = dir(P[i ? i - 1 : 0], P[i + 1 < P.length ? i + 1 : i]); return [-uz, ux]; };
 function extrude(B, P, Y, prof, col) {
   for (let e = 0; e + 1 < prof.length; e++) {
-    const [oa, ya] = prof[e], [ob, yb] = prof[e + 1], [ny, n0] = dir([oa, ya], [ob, yb]), no = -n0;
+    // 높이(ya, yb)는 수 또는 점마다의 배열 (옹벽 윗선처럼 땅을 따라가는 단면)
+    const [oa, ya] = prof[e], [ob, yb] = prof[e + 1], [ny, n0] = dir([oa, ya.at ? ya[0] : ya], [ob, yb.at ? yb[0] : yb]), no = -n0;
     let prev = -1, arc = 0;
     for (let i = 0; i < P.length; i++) {
       if (i) arc += dir(P[i - 1], P[i])[2];
       const [nx, nz] = segN(P, i), [px, pz] = P[i], fnx = nx * no, fnz = nz * no, k = .72 + .16 * ny + .1 * abs(fnx), sh = col.map(v => v * k);
-      const V = (o, y, u) => B.v(px + nx * o, Y[i] + y, pz + nz * o, fnx, ny, fnz, sh, -1, u, arc);
+      const V = (o, y, u) => B.v(px + nx * o, Y[i] + (y.at ? y[i] : y), pz + nz * o, fnx, ny, fnz, sh, -1, u, arc);
       const va = V(oa, ya, 0), vb = V(ob, yb, 1);
       if (prev >= 0) B.q(prev, prev + 1, vb, va);
       prev = va;
@@ -65,10 +72,25 @@ function build(items, ch, [B, ways]) {
   const cx0 = ch.tx * 500, cz0 = ch.tz * 500, inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= cz0 && p[1] < cz0 + 500;
   const mine = items.filter(it => it.P.some(p => abs(p[0] - cx0 - 250) < 320 && abs(p[1] - cz0 - 250) < 320));
   const out = [];
-  if (!mine.length || !near && mine.every(it => it.t < 2)) return;
+  if (!mine.length || !near && mine.every(it => it.t != 2)) return;
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
   if (near) ways.filter = f => [...ways, ...out].filter(f);
-  const steel = TB[11], rail = TB[9], conc = TB[15], dark = [.012, .012, .014];
+  const steel = TB[11], rail = TB[9], conc = TB[15], dark = [.012, .012, .014], ASP = TB[4][1].map(v => v ** 2.2), WHT = [.78, .78, .74];
+  // 터널 안 D m: 노면,차선, 타일 벽과 천장(안으로 갈수록 어두워짐), 천장 양쪽 조명 줄, 끝은 어두운 막
+  const inside = (hb, y, W, H, D) => {
+    const n = max(1, ceil(D / 3)), L = D / n, h2 = W / 2;
+    hb(D / 2, 0, y - .3, D, .3, W, ASP);
+    for (const o of [h2 - .45, .45 - h2]) hb(D / 2, o, y, D, .02, .15, WHT);
+    for (let k = 0; k < n; k++) {
+      const s = (k + .5) * L, f = max(.04, 1 - (k + .5) / n * 1.15), tile = [.74 * f, .7 * f, .6 * f];
+      for (const o of [1, -1]) {
+        hb(s, o * (h2 + .15), y, L + .02, H, .3, tile);
+        hb(s, o * (h2 - .6), y + H - .45, .9, .14, .35, [1, .88, .6]);
+      }
+      hb(s, 0, y + H, L + .02, .3, W + .6, [.3 * f, .31 * f, .32 * f]);
+    }
+    hb(D, 0, y - .3, .3, H + .6, W + .6, dark);
+  };
   const rails = (P, Y, hw, h) => { for (const s of [1, -1]) { const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw; ext(P, Y, [[a, 0], [a, h], [b, h], [b, 0]], rail); } };
 
   if (near) {
@@ -76,8 +98,52 @@ function build(items, ch, [B, ways]) {
     const walk = mine.filter(it => it.t < 2);
     for (const r of ways) if (r.c >= 6 && r.pts.length > 1 && r.pts.every((p, i) => !i || walk.some(it => polyD((p[0] + r.pts[i - 1][0]) / 2, (p[1] + r.pts[i - 1][1]) / 2, it.P) < it.w * .5 + 1.4))) { r.c = 9; r.pts = [r.pts[0]]; }
   }
+  if (near) {
+    // 지하차도 진입로 자리의 땅 위 길(차도,보도)은 판 자리에서 끊는다 (4 m 간격으로 잘게 나눠 진입로 안 점을 뺀다)
+    const ramps = mine.filter(it => it.t == 3);
+    const inRamp = (x, z) => ramps.some(({ P, w }) => polyD(x, z, P) < w * .5 + .2 && onPart(x, z, P));
+    if (ramps.length) for (const r of ways.slice()) {
+      if (r.c > 7 || r.b || r.t || r.pts.length < 2) continue;
+      const D = [r.pts[0]];
+      for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], n = ceil(dir(a, b)[2] / 4); for (let k = 1; k <= n; k++) D.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+      const ins = D.map(p => inRamp(...p));
+      if (!ins.includes(true)) continue;
+      const runs = []; let cur = [];
+      D.forEach((p, i) => { if (!ins[i]) cur.push(p); else { if (cur.length > 1) runs.push(cur); cur = []; } });
+      if (cur.length > 1) runs.push(cur);
+      if (!runs.length) { r.c = 9; r.pts = [r.pts[0]]; continue; }
+      r.pts = runs[0];
+      for (const q of runs.slice(1)) ways.push({ ...r, pts: q });
+    }
+  }
   for (const it of mine) {
     const { t, w, P, Y } = it, hw = w * .5;
+    if (t > 2) {
+      if (!near) continue;
+      if (t == 3) {
+        // 지하차도 진입로: 판 노면(아스팔트, 차선), 양쪽 옹벽과 땅 위 1 m 방호벽
+        if (!inCh(P[0])) continue;
+        const [Q, H] = dense(P, Y, 2), G = Q.map(p => ht(...p)), top = H.map((y, i) => G[i] + 1 - y), gl = H.map((y, i) => G[i] - .3 - y);
+        ext(Q, H, [[-hw - .3, 0], [hw + .3, 0]], ASP);
+        for (const o of [hw - .35, .15 - hw]) ext(Q, H, [[o - .15, .02], [o, .02]], WHT);
+        const nL = max(1, Math.round((w - .7) / 3.4)), L = plen(Q);
+        for (let k = 1; k < nL; k++) {
+          const o = -hw + .35 + (w - .7) * k / nL;
+          for (let s = 2; s + 3 < L; s += 8) { const [Q2, H2] = dense([along(Q, H, s), along(Q, H, s + 3)].map(a => [a[0], a[1]]), [along(Q, H, s)[2], along(Q, H, s + 3)[2]], 3); ext(Q2, H2, [[o - .07, .02], [o + .07, .02]], WHT); }
+        }
+        ext(Q, H, [[hw + .25, -.15], [hw + .25, top], [hw + .65, top], [hw + .65, gl]], conc);
+        ext(Q, H, [[-hw - .65, gl], [-hw - .65, top], [-hw - .25, top], [-hw - .25, -.15]], conc);
+        continue;
+      }
+      // 지하차도 상자형 입구: 양 끝 각각 [입구, 안쪽]
+      for (const [p, q, y] of [[P[0], P[1], Y[0]], [P.at(-1), P.at(-2), Y.at(-1)]]) {
+        if (!inCh(p)) continue;
+        const [ux, uz] = dir(p, q), g = ht(...p), hb = (s, o, y0, a, h, d, c) => box(B, p[0] + ux * s - uz * o, y0, p[1] + uz * s + ux * o, a, h, d, c, ux, uz, -1);
+        hb(-.4, 0, y + 4.9, .8, max(.6, g + 1 - y - 4.9), w + 1.3, conc);       // 입구 위 면벽(덮개 앞면)
+        inside(hb, y, w + .5, 4.9, min(30, dir(P[0], P.at(-1))[2] / 2));      // 안쪽 (벽, 천장, 조명, 끝은 어둠)
+      }
+      continue;
+    }
     if (t == 2) {
       // 터널 입구: 양 끝 각각 [입구, 안쪽 12 m]
       for (const [p, q, y] of [[P[0], P[1], Y[0]], [P[3], P[2], Y[3]]]) {
@@ -88,7 +154,7 @@ function build(items, ch, [B, ways]) {
         for (const s of [1, -1]) hb(-.3, s * (W / 2 + 2.25), y - 1.5, 1.4, H + 1.5, 4.5, conc); // 좌우 면벽
         hb(7, 0, y + H - .2, 13, 1.4, W + 2, TB[8]);               // 갱문 후드 지붕
         for (const s of [1, -1]) hb(7, s * (W / 2 + .5), y - 1, 13, H + .8, 1, TB[8]);
-        hb(7.4, 0, y - .5, 13.2, H + .3, W, dark);                  // 어두운 갱 안
+        if (near) inside(hb, y, W, H - .3, 30); else hb(7.4, 0, y - .5, 13.2, H + .3, W, dark); // 갱 안
         if (near) for (const s of [1, -1]) hb(-1.1, s * (W / 2 - .6), y + H - .9, .2, .35, .9, [.9, .78, .4]); // 입구 조명
       }
       continue;

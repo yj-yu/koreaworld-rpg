@@ -2,7 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
-import { createGuideSigns } from './guide-signs.js';
+import { createGuideSigns, createRoofBillboards, createAptNumbers } from './guide-signs.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b*A39 atan2 추가] Math 별칭(같은 내장 함수,상수, 출력 동일, gzip 절감)
 
@@ -28,7 +28,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const subXY = [], streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [];
+  const subXY = [], streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [], roofBb = createRoofBillboards(() => meshes[19]), aptN = createAptNumbers(scene, heightAt), bInfo = [], sNames = [];
 
   let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
@@ -101,6 +101,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     const m = meshes[i];
     if (!m || m.count >= m.instanceMatrix.count) return;
     m.setMatrixAt(m.count++, m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z));
+    i == 19 && bInfo.push({ x, y, z, yaw, s: sx });
     const boxes = meta.obstacles[i];
     if (!boxes) return;
     const e = m4.elements;
@@ -126,7 +127,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     // [BLDG-C82] 워커 1층 상가 띠 면(mats.shop 메시, 정점 4개 = 한 면, 앞 두 정점 = 변 양끝)의 변 중점 키(0.2m 격자, x*1e6 + z, |z*5| < 5e5라 겹침 없음)
     streamer.root?.traverse(c => c.material == streamer.mats.shop && !c.isBatchedMesh && c.geometry.attributes.position.array.forEach((x, v, P) => v % 12 || sh.add(Mround((x + P[v + 3]) * 2.5) * 1e6 + Mround((P[v + 2] + P[v + 5]) * 2.5))));
     const sg = []; // 실제 상호 간판(1~2층) 자리 [x, z, 반폭]
-    for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.spots && sg.push(c.userData.spots);
+    sNames.length = 0;
+    for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.spots && (sg.push(c.userData.spots), sNames.push(...c.userData.signInfo));
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
     const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
@@ -466,6 +468,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       put(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
     }
     guide.update(gInfo.splice(0));
+    roofBb.update(bInfo.splice(0), sNames);
+    aptN.update(px, pz);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
@@ -502,7 +506,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (coll.propObstacles == obstacles) coll.propObstacles = null;
       obstacles.length = 0;
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
-      guide.dispose();
+      guide.dispose(); roofBb.dispose(); aptN.dispose();
       mat.dispose();
     },
   };

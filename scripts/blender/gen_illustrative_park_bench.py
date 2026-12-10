@@ -8,12 +8,14 @@ Append `-- --smooth-seat-edge` for continuous shading on the rounded front slat.
 Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
 Append `-- --matte-timber` to export a drier timber finish.
+Append `-- --satin-timber` to export a freshly oiled timber finish.
 Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
 Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
 Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
 Append `-- --button-head-back-fasteners` to export rounded backrest fasteners.
 Append `-- --front-stretcher-gussets` to export the braced front frame.
 Append `-- --eased-back-slats` to round the two lower backrest slats.
+Append `-- --smooth-back-slats` for continuous shading on all three eased backrest slats.
 Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated frame.
 Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
 Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
@@ -43,12 +45,14 @@ SMOOTH_SEAT_FILENAME = "park-bench-illustrative-smooth-seat-edge.glb"
 SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
 MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
+SATIN_TIMBER_FILENAME = "park-bench-illustrative-satin-timber.glb"
 ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
 RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
 BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
 BACK_BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-back-fasteners.glb"
 FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
 EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
+SMOOTH_BACK_SLATS_FILENAME = "park-bench-illustrative-smooth-back-slats.glb"
 STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
 ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
@@ -192,7 +196,7 @@ def add_stretcher_gusset(mesh, colors, leg_x, depth_edges, rail_height):
 
 
 def add_slat(mesh, colors, dims, position, color, rotation=None, *,
-             chamfer=0.004, segments=1, grain_axis=0, sun_faded=False):
+             chamfer=0.004, segments=1, grain_axis=0, sun_faded=False, slat_normals=None):
     slat = make_box(*dims, position, rotation)
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer,
                    segments=segments, profile=0.5, affect='EDGES')
@@ -205,8 +209,18 @@ def add_slat(mesh, colors, dims, position, color, rotation=None, *,
         axis = rotation @ axis
     center = Vector(position)
     end = dims[grain_axis] / 2
+    if slat_normals is not None:
+        inner_extents = [length / 2 - chamfer for length in dims]
+        to_local = rotation.transposed() if rotation is not None else Matrix.Identity(3)
     for index in range(first_vertex, len(mesh.verts)):
         vertex = mesh.verts[index]
+        if slat_normals is not None:
+            # The bevel wraps an inset box. Derive its normal in board space
+            # so the large faces stay flat even on the inclined backrest.
+            offset = to_local @ (vertex.co - center)
+            nearest = Vector(tuple(max(-extent, min(extent, value))
+                                   for value, extent in zip(offset, inner_extents)))
+            slat_normals[vertex] = (to_local.transposed() @ (offset - nearest)).normalized()
         distance = abs((vertex.co - center).dot(axis))
         if math.isclose(distance, end, abs_tol=1e-6):
             colors[vertex] = END_GRAIN[color]
@@ -329,8 +343,7 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasteners=False,
-                 seat_edge_normals=None):
+def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_normals=None):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
         face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
@@ -345,8 +358,8 @@ def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasten
         if stainless_fasteners:
             color = STAINLESS_COLORS.get(color, color)
         attr.data[vertex.index].color = (*map(srgb_to_linear, color), 1.0)
-    if seat_edge_normals:
-        normals_by_index = {vertex.index: normal for vertex, normal in seat_edge_normals.items()}
+    if slat_normals:
+        normals_by_index = {vertex.index: normal for vertex, normal in slat_normals.items()}
         for face in asset.polygons:
             if all(index in normals_by_index for index in face.vertices):
                 face.use_smooth = True
@@ -356,9 +369,10 @@ def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasten
         ])
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
-    # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
-    timber_name = "Matte weathered timber" if matte_timber else "Low-sheen oil-stained timber"
-    timber_roughness = 0.82 if matte_timber else 0.62
+    timber_name, timber_roughness = {
+        MATTE_TIMBER_FILENAME: ("Matte weathered timber", 0.82),
+        SATIN_TIMBER_FILENAME: ("Satin oil-stained timber", 0.46),
+    }.get(filename, ("Low-sheen oil-stained timber", 0.62))
     asset.materials.append(make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0))
     if stainless_fasteners:
         asset.materials.append(make_pbr_material("Satin stainless fasteners", roughness=0.52,
@@ -397,12 +411,14 @@ def main():
     variants.add_argument("--seat-support-cap", action="store_true")
     variants.add_argument("--back-post-caps", action="store_true")
     variants.add_argument("--matte-timber", action="store_true")
+    variants.add_argument("--satin-timber", action="store_true")
     variants.add_argument("--rounded-foot-plates", action="store_true")
     variants.add_argument("--relieved-foot-plates", action="store_true")
     variants.add_argument("--button-head-seat-fasteners", action="store_true")
     variants.add_argument("--button-head-back-fasteners", action="store_true")
     variants.add_argument("--front-stretcher-gussets", action="store_true")
     variants.add_argument("--eased-back-slats", action="store_true")
+    variants.add_argument("--smooth-back-slats", action="store_true")
     variants.add_argument("--stainless-fasteners", action="store_true")
     variants.add_argument("--sun-faded-seat", action="store_true")
     variants.add_argument("--armrest-fasteners", action="store_true")
@@ -500,32 +516,22 @@ def main():
         (0.061, 0.061, 0.004),
         (0.183, 0.183, 0.004),
     )
-    seat_edge_normals = {}
+    slat_normals = {}
     for index, ((y, head_y, chamfer), color) in enumerate(zip(seat_boards, WOOD)):
         round_edge = index == 0 and (args.rounded_seat_edge or args.smooth_seat_edge)
         dims = (1.80, 0.105, seat_thickness)
         center = Vector((0, y, seat_center_z))
-        first_vertex = len(mesh.verts)
         add_slat(mesh, colors, dims, center, color,
                  chamfer=chamfer, segments=4 if round_edge else 1,
-                 sun_faded=args.sun_faded_seat)
-        if index == 0 and args.smooth_seat_edge:
-            # The bevel wraps an inset box. Use the direction from that box
-            # to the surface so the large flat faces keep their axial normals.
-            inner_extents = [length / 2 - chamfer for length in dims]
-            for vertex_index in range(first_vertex, len(mesh.verts)):
-                vertex = mesh.verts[vertex_index]
-                offset = vertex.co - center
-                nearest = Vector(tuple(max(-extent, min(extent, value))
-                                       for value, extent in zip(offset, inner_extents)))
-                seat_edge_normals[vertex] = (offset - nearest).normalized()
+                 sun_faded=args.sun_faded_seat,
+                 slat_normals=slat_normals if index == 0 and args.smooth_seat_edge else None)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
             add_socket_head(mesh, colors, (x, head_y, seat_surface_z),
                             button_head=args.button_head_seat_fasteners)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
-    lower_chamfer, lower_segments = (0.006, 2) if args.eased_back_slats else (0.004, 1)
+    lower_chamfer, lower_segments = (0.006, 2) if (args.eased_back_slats or args.smooth_back_slats) else (0.004, 1)
     back_boards = (
         (0.568, lower_chamfer, lower_segments),
         (0.692, lower_chamfer, lower_segments),
@@ -536,7 +542,8 @@ def main():
         y = 0.205 + (z - 0.397) * 0.111 / 0.451 - 0.028
         center = (0, y, z)
         add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation,
-                 chamfer=chamfer, segments=segments)
+                 chamfer=chamfer, segments=segments,
+                 slat_normals=slat_normals if args.smooth_back_slats else None)
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x,
                               capped=args.armrest_caps, button_head=args.button_head_back_fasteners)
@@ -561,6 +568,8 @@ def main():
         filename = BACK_POST_CAPS_FILENAME
     elif args.matte_timber:
         filename = MATTE_TIMBER_FILENAME
+    elif args.satin_timber:
+        filename = SATIN_TIMBER_FILENAME
     elif args.rounded_foot_plates:
         filename = ROUNDED_FEET_FILENAME
     elif args.relieved_foot_plates:
@@ -573,6 +582,8 @@ def main():
         filename = FRONT_GUSSETS_FILENAME
     elif args.eased_back_slats:
         filename = EASED_BACK_SLATS_FILENAME
+    elif args.smooth_back_slats:
+        filename = SMOOTH_BACK_SLATS_FILENAME
     elif args.stainless_fasteners:
         filename = STAINLESS_FASTENERS_FILENAME
     elif args.sun_faded_seat:
@@ -581,8 +592,8 @@ def main():
         filename = ARMREST_FASTENERS_FILENAME
     elif args.foot_plate_welds:
         filename = FOOT_PLATE_WELDS_FILENAME
-    export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
-                 stainless_fasteners=args.stainless_fasteners, seat_edge_normals=seat_edge_normals)
+    export_bench(mesh, colors, filename, stainless_fasteners=args.stainless_fasteners,
+                 slat_normals=slat_normals)
 
 
 if __name__ == "__main__":

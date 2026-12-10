@@ -8,7 +8,7 @@
     "format": "int16-3x4-rowmajor",
     "quantScale": 2048,
     "archetypes": 9,
-    "framesPerArchetype": 28,
+    "framesPerArchetype": 48,
     "walkFrames": 16,
     "idleFrames": 4,
     "bones": 20,
@@ -35,12 +35,14 @@
       "Foot.R"
     ],
     "texWidth": 60,
-    "texHeight": 252,
-    "bytes": 120960,
-    "sha256": "4bb95a6c143c40d1445ce5ef83eb27340c726225757bc8aa77c99e1b1fa9e2c6",
+    "texHeight": 432,
+    "bytes": 207360,
+    "sha256": "66202513536a40adbed68f0c09c988dfef0c12a06b2a73e799ca99dfbbbbaf4e",
     "phoneFrames": 4,
     "sitFrames": 4,
-    "poseGenerator": "scripts/bake-citizen-idle-poses.mjs"
+    "poseGenerator": "scripts/bake-citizen-idle-poses.mjs",
+    "waveFrames": 4,
+    "runFrames": 16
   },
   "archetypes": [
     {

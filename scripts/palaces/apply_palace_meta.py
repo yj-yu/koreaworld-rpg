@@ -20,7 +20,11 @@ NAMES = {
     'deoksugung': ('덕수궁', '중구'),
     'unhyeongung': ('운현궁', '종로구'),
     'sajikdan': ('사직단', '종로구'),
+    'bongeunsa': ('봉은사', '강남구'),
+    'jogyesa-gate': ('조계사 일주문', '종로구'),
+    'ujeongchongguk': ('우정총국', '종로구'),
 }
+LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국'}
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 BODY, ROOF = 0x9a3a2a, 0x4b5159
 
@@ -42,7 +46,7 @@ def main():
         # 궁역 경계 (로컬 m → 위경도)
         poly = [[round(lat - z / O['kz'], 7), round(lon + x / O['kx'], 7)] for x, z in d.get('excl', d['region'])]
         r = max(math.hypot(x, z) for x, z in d['region'])
-        heroes.append({'id': hid, 'name': '사직단 제단, 홍살문' if pid == 'sajikdan' else name + ' 전각', 'gu': gu, 'lat': lat, 'lon': lon, 'h': round(max(8, m['top']), 1),
+        heroes.append({'id': hid, 'name': LABEL.get(pid, name + ' 전각'), 'gu': gu, 'lat': lat, 'lon': lon, 'h': round(max(8, m['top']), 1),
                        'exclusionRadius': round(r + 5), 'exclusionPoly': poly})
         dem[hid] = d['demY']
         metas.append({'id': hid, 'r': round(r), 'far': True, 'near': round(700 + r), 'approxDims': True,

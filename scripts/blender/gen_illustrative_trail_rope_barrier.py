@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_rope_barrier.py
 Append -- --flanged-ferrules to export the alternate joint.
 Append -- --satin-ferrules to export the flanged joint with a satin metal finish.
+Append -- --laid-rope to export three-strand cordage with the satin fittings.
 """
 import argparse
 import math
@@ -20,6 +21,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-trail-rope-barrier-illustrative.glb"
 FLANGED_FILENAME = "seoul-trail-rope-barrier-illustrative-flanged-ferrules.glb"
 SATIN_FILENAME = "seoul-trail-rope-barrier-illustrative-satin-ferrules.glb"
+LAID_FILENAME = "seoul-trail-rope-barrier-illustrative-laid-rope.glb"
 POST_X = 0.75
 ROPE_HEIGHT = 0.76
 ROPE_SAG = 0.085
@@ -60,13 +62,13 @@ def add_post(mesh, colors, x):
             colors[vertex] = END_GRAIN
 
 
-def add_rope(mesh, colors):
+def add_rope(mesh, colors, *, laid=False):
     """Sweep a continuous tube along a shallow sag, ending inside the ferrules."""
     rope = bmesh.new()
     rings = []
     half_span = POST_X - 0.065
-    sides = 8
-    sections = 16
+    sides = 12 if laid else 8
+    sections = 112 if laid else 16
     radius = 0.013
     for i in range(sections + 1):
         x = half_span * (2 * i / sections - 1)
@@ -74,11 +76,17 @@ def add_rope(mesh, colors):
         slope = 2 * ROPE_SAG * x / half_span ** 2
         up = Vector((-slope, 0, 1)).normalized()
         center = Vector((x, 0, z))
+        # Rotate the three-lobed section around the sagging core. Ease the
+        # grooves out at the sleeves so the terminal reads as clamped rope.
+        phase = math.tau * (x + half_span) / 0.14 if laid else 0
+        relief = min(1.0, (half_span - abs(x)) / 0.036) if laid else 0
         ring = []
         for j in range(sides):
             angle = math.tau * j / sides
+            groove = relief * (1 - math.cos(3 * angle)) / 2
+            angle += phase
             offset = Vector((0, math.cos(angle), 0)) + up * math.sin(angle)
-            ring.append(rope.verts.new(center + offset * radius))
+            ring.append(rope.verts.new(center + offset * (radius - 0.0025 * groove)))
         rings.append(ring)
 
     rope.faces.new(reversed(rings[0]))
@@ -126,12 +134,13 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--flanged-ferrules", action="store_true")
     variant.add_argument("--satin-ferrules", action="store_true")
+    variant.add_argument("--laid-rope", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for direction in (-1, 1):
         add_post(mesh, colors, direction * POST_X)
-        if args.flanged_ferrules or args.satin_ferrules:
+        if args.flanged_ferrules or args.satin_ferrules or args.laid_rope:
             add_flanged_ferrule(mesh, colors, direction)
             continue
         # Sink the inner end into the post and sleeve the rope's terminal.
@@ -141,11 +150,11 @@ def main():
             radius=0.020, segs=10, cap=True,
         )
         add_part(mesh, colors, ferrule, FERRULE)
-    add_rope(mesh, colors)
+    add_rope(mesh, colors, laid=args.laid_rope)
     filename = FLANGED_FILENAME if args.flanged_ferrules else FILENAME
     finishes = ()
-    if args.satin_ferrules:
-        filename = SATIN_FILENAME
+    if args.satin_ferrules or args.laid_rope:
+        filename = LAID_FILENAME if args.laid_rope else SATIN_FILENAME
         finishes = (("SatinFerrules", (FLANGED_FERRULE,), 0.44, 0.72),)
     finalize_and_export(filename, mesh, colors, roughness=0.86, metallic=0.0,
                         illustrative=True, finishes=finishes)

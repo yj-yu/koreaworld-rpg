@@ -678,18 +678,20 @@ await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest
   const ba = pack.boneAnimation;
   assert.ok(ba && ba.file === 'models/citizens/walk-bones.bin', 'manifest missing boneAnimation metadata');
   assert.equal(ba.archetypes, 9);
-  assert.equal(ba.framesPerArchetype, 28);
+  assert.equal(ba.framesPerArchetype, 48);
   assert.equal(ba.phoneFrames, 4);
   assert.equal(ba.sitFrames, 4);
+  assert.equal(ba.waveFrames, 4);
+  assert.equal(ba.runFrames, 16);
   assert.equal(ba.walkFrames, 16);
   assert.equal(ba.idleFrames, 4);
   assert.equal(ba.bones, 20);
   assert.equal(ba.texWidth, 60);
-  assert.equal(ba.texHeight, 252);
+  assert.equal(ba.texHeight, 432);
   const bonesPath = path.join(ROOT, 'public', ba.file);
   assert.ok(fs.existsSync(bonesPath), 'Missing public/models/citizens/walk-bones.bin');
   const bonesBuf = fs.readFileSync(bonesPath);
-  assert.equal(bonesBuf.length, 9 * 28 * 20 * 12 * 2, `Expected 120960 B walk-bones.bin, got ${bonesBuf.length}`);
+  assert.equal(bonesBuf.length, 9 * 48 * 20 * 12 * 2, `Expected 207360 B walk-bones.bin, got ${bonesBuf.length}`);
   assert.equal(bonesBuf.length, ba.bytes);
   assert.equal(crypto.createHash('sha256').update(bonesBuf).digest('hex'), ba.sha256, 'walk-bones.bin SHA-256 mismatch');
   // Verify Idle frame 0 (frame 16) is exact identity for archetype 0 bone 0

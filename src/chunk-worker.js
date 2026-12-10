@@ -65,8 +65,8 @@ function geo(d) {
     const A = a * 3, B = b * 3, C = e * 3,
       ax = p[B] - p[A], ay = p[B + 1] - p[A + 1], az = p[B + 2] - p[A + 2],
       bx = p[C] - p[A], by = p[C + 1] - p[A + 1], bz = p[C + 2] - p[A + 2],
-      f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2] < 0;
-    i.push(a, f ? e : b, f ? b : e);
+      f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2];
+    f && i.push(a, f < 0 ? e : b, f < 0 ? b : e); // [BLDG-A5df] f == 0: zero area (or normal in its plane) → nothing to draw
   };
   return {
     p, t,
@@ -388,7 +388,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const A = pil ? -1 : wv(0, lo, fA), Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const y = pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY;
+        const y = min(pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY, facadeTop); // [BLDG-A5df] uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
         A2 = wv(0, y); B2 = wv(1, y);
         if (pil) {
           proceduralFacade |= FACADE_PILOTI;
@@ -521,7 +521,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       };
       const y = yb + gw * .3, K = [[ax, y, az], [bx, y, bz], [qx, y, qz], [dx2, y, dz2]];
       if (gw) {
-        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p].slice(0, 4 - (i & 1))); face([m, e, o, c].slice(0, 4 - (i & 1))); } // [BLDG-A5da] odd i: p === o (same ridge end), so c === p, a triangle, not a quad with a zero-area half
+        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p]); face([m, e, o, c]); } // [BLDG-A5da,A5df] odd i: p === o, so half of each quad has zero area; geo t() drops zero-area triangles
         box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, PALETTE[0], ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
       } else {
         face([K[0], K[1], R[1], R[0]]); face([K[2], K[3], R[0], R[1]]); face([K[1], K[2], R[1]], gable); face([K[3], K[0], R[0]], gable);
@@ -612,7 +612,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const roadStep = isNear ? 3 : 12, sm = t => (t = clamp(t, 0, 1)) * t * (3 - 2 * t), elevList = [], [eAdd, eAt] = grid25();
   const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < a.length; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
   const extPt = (a, b, e) => { const l = dst(a, b) || 1; return [...lp(a, b, -e, l), e / l]; };
-  // 입체 도로 구조물(src/road-structs.js): 육교,계단,터널 입구를 그리고, 걸을 수 있는 상판,계단 길은 아래 roadSegs의 ways.filter에 더한다
+  // 입체 도로 구조물(public/structs/road-structs.js, 번들 밖): 육교,계단,터널 입구를 그리고, 걸을 수 있는 상판,계단 길은 아래 roadSegs의 ways.filter에 더한다
   SM?.(ch, roadB, isNear && ways);
   for (let wi = 0; wi < ways.length; wi++) {
     const r = ways[wi];
@@ -630,7 +630,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       } else for (let k = 1; k <= m; k++) P.push(lp(a, b, k, m));
     }
     if (P.length < 2) continue;
-    const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c]);
+    const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c == 7 && pts.every(([x, z]) => !(ht(x, z, 1) % 6)) ? 5 : c]); // 도시(cover 0,6) 보행로는 흙색 대신 포장색
     const bz = r.u ? 2 : r.v ? 6 : 0, rFlg = r.o | bz | (r.t ? 4 : 0) | (c == 0 && !bz || r.b) * 8; // 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음)
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
     const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);

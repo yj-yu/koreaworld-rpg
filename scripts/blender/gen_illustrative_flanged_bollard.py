@@ -2,6 +2,11 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_flanged_bollard.py
 Pass -- --blockout /tmp/bollard-before.glb to export the comparison model.
+Pass -- --round-washers to export the separate round-washer variant.
+Pass -- --cap-seam to export the round-washer variant with a fitted cap.
+Pass -- --weld-fillet to export the fitted-cap variant with a rounded base weld.
+Pass -- --matte-coat to export the rounded-weld variant with matte powder coat.
+Pass -- --formed-cap to export the matte variant with a rounded cap shoulder.
 """
 import argparse
 import math
@@ -15,6 +20,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 
 FILENAME = "seoul-bollard-illustrative-flanged.glb"
+WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
+CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
+WELD_FILLET_FILENAME = "seoul-bollard-illustrative-weld-fillet.glb"
+MATTE_COAT_FILENAME = "seoul-bollard-illustrative-matte-coat.glb"
+FORMED_CAP_FILENAME = "seoul-bollard-illustrative-formed-cap.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -49,11 +59,41 @@ def add_shell(vertices, faces, finishes, rings):
     finishes.append(rings[-1][2])
 
 
+def anchor_rings(x, y, round_washers):
+    # Split each hex edge at its midpoint to match the washer's 12 points
+    # while keeping a single closed shell and six flat bolt-head facets.
+    sides = 12 if round_washers else 6
+    rings = []
+    profile = (
+        (0.014, 0.019, True), (0.014, 0.023, True),
+        (0.010, 0.023, False), (0.010, 0.030, False), (0.008, 0.032, False),
+    )
+    for radius, z, washer in profile:
+        outline = []
+        for index in range(sides):
+            angle = math.tau * index / sides
+            split_hex_edge = round_washers and not washer and index % 2 == 1
+            reach = radius * math.cos(math.pi / 6) if split_hex_edge else radius
+            outline.append((x + reach * math.cos(angle), y + reach * math.sin(angle)))
+        rings.append((outline, z, STEEL))
+    return rings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", type=Path)
+    variant.add_argument("--round-washers", action="store_true")
+    variant.add_argument("--cap-seam", action="store_true")
+    variant.add_argument("--weld-fillet", action="store_true")
+    variant.add_argument("--matte-coat", action="store_true")
+    variant.add_argument("--formed-cap", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
+    matte_coat = args.matte_coat or args.formed_cap
+    rounded_weld = args.weld_fillet or matte_coat
+    fitted_cap = args.cap_seam or rounded_weld
+    round_washers = args.round_washers or fitted_cap
 
     if args.blockout:
         profile = (
@@ -79,28 +119,48 @@ def main():
             (0.060, 0.008, 0.782, COAT),
             (0.052, 0.006, 0.790, COAT),
         )
+        if rounded_weld:
+            # Round the weld crown between its toes on the plate and post.
+            # The bead shares the coated shell, so no surfaces overlap here.
+            profile = profile[:4] + (
+                (0.065, 0.010, 0.023, COAT),
+                (0.062, 0.009, 0.0255, COAT),
+            ) + profile[4:]
+        if fitted_cap:
+            # A shallow joint under the fitted cap, formed in the same shell
+            # so the lips catch light without adding a material or overlay.
+            profile = profile[:-2] + (
+                (0.060, 0.008, 0.759, COAT),
+                (0.057, 0.007, 0.761, COAT),
+                (0.057, 0.007, 0.765, COAT),
+                (0.060, 0.008, 0.767, COAT),
+            ) + profile[-2:]
+        if args.formed_cap:
+            # A quarter-round shoulder joins the vertical cap to its flat
+            # top. Keep the tangency endpoints and add two meridian samples.
+            radius = 0.008
+            shoulder = []
+            for degrees in (30, 60):
+                angle = math.radians(degrees)
+                reach = math.cos(angle)
+                shoulder.append((0.052 + radius * reach, 0.006 + 0.002 * reach,
+                                 0.782 + radius * math.sin(angle), COAT))
+            profile = profile[:-1] + tuple(shoulder) + profile[-1:]
         rings = [(clipped_square(h, clip), z, finish) for h, clip, z, finish in profile]
 
     vertices, faces, finishes = [], [], []
     add_shell(vertices, faces, finishes, rings)
     if not args.blockout:
         for x, y in ((-0.083, -0.083), (-0.083, 0.083), (0.083, -0.083), (0.083, 0.083)):
-            # One profile per anchor groups the washer and chamfered bolt head.
-            anchor = []
-            for radius, z in ((0.014, 0.019), (0.014, 0.023), (0.010, 0.023),
-                              (0.010, 0.030), (0.008, 0.032)):
-                outline = tuple(
-                    (x + radius * math.cos(math.tau * i / 6),
-                     y + radius * math.sin(math.tau * i / 6))
-                    for i in range(6)
-                )
-                anchor.append((outline, z, STEEL))
-            add_shell(vertices, faces, finishes, anchor)
+            add_shell(vertices, faces, finishes, anchor_rings(x, y, round_washers))
 
     mesh = bpy.data.meshes.new("Flanged bollard")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
-    for name, color, roughness, metallic in FINISHES:
+    for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
+        if matte_coat and finish == COAT:
+            # Treat the opaque coating as a dielectric over the steel post.
+            roughness, metallic = 0.68, 0.0
         material = bpy.data.materials.new(name)
         material.use_nodes = True
         shader = material.node_tree.nodes.get("Principled BSDF")
@@ -116,8 +176,17 @@ def main():
     bollard["illustrative"] = True
     bollard["placement"] = "unplaced"
     bollard.select_set(True)
+    filename = WASHER_FILENAME if round_washers else FILENAME
+    if args.cap_seam:
+        filename = CAP_SEAM_FILENAME
+    if args.weld_fillet:
+        filename = WELD_FILLET_FILENAME
+    if args.matte_coat:
+        filename = MATTE_COAT_FILENAME
+    if args.formed_cap:
+        filename = FORMED_CAP_FILENAME
     bpy.ops.export_scene.gltf(
-        filepath=str(args.blockout or Path(OUT_DIR) / FILENAME),
+        filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_yup=True,

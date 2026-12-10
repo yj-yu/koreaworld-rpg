@@ -1601,10 +1601,32 @@ export function createLandmarkManager({
     }
   }
 
+  // 보행 단(meta.plat): 광화문 월대, 화단 앉음턱, 벤치 상면. 로컬 다각형(ry 0), slope면 남북 기울기 [y0, dy/dz, 앵커 z], d면 지형 + d (광장 판석)
+  const platE = entries.filter(e => e.plat);
+  function platformAt(x, z, curY = Infinity, step = 2.8) {
+    let best = -Infinity;
+    for (const e of platE) {
+      const lx = x - e.x, lz = z - e.z;
+      if (lx * lx + lz * lz > e.r * e.r) continue;
+      for (const { pts, h, slope: s, d } of e.plat) {
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [ax, az] = pts[i], [bx, bz] = pts[j];
+          if ((az > lz) !== (bz > lz) && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside;
+        }
+        if (!inside) continue;
+        const y = d != null ? heightAt(x, z) + d : e.y + (s ? s[0] + s[1] * (lz + s[2]) : h);
+        if (y <= curY + step && y > best) best = y;
+      }
+    }
+    return best;
+  }
+
   return {
     root,
     entries,
     mats,
+    platformAt,
     setTod,
     setCutaway,
     update,
