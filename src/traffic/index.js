@@ -1038,8 +1038,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         const dx = o.x - x, dz = o.z - z;
         let along = dx * tx + dz * tz;
         const lat = Mabs(dx * tz - dz * tx), lim = ag.wid * 0.5 + (o.kind === 0 ? o.ref.wid * 0.5 + 0.35 : o.r + 0.55);
-        // 나란히 겹친 두 차(합류 직후)는 번호 큰 쪽이 서서 떨어진다.
-        if (along <= 0.3) { if (o.kind || along < -0.3 || lat > lim || ag.slot < o.ref.slot || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.5) continue; along = 0.31; }
+        // 나란히 겹친 두 차(합류 직후)는 번호 큰 쪽이 서서 떨어진다. 교차로 노드에서 겹치면 다음 간선에 먼저 올라선 차가 간다.
+        if (along <= 0.3) { const oe = o.ref?.edge; if (o.kind || along < -0.3 || lat > lim || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.5 || (oe && oe !== ag.edge ? oe.v === ag.edge.u : ag.slot < o.ref.slot)) continue; along = 0.31; }
         if (along > look + o.r + 8) continue;
         if (o.kind === 0) {
           const om = o.ref.motion, ox = om[7], oz = om[8], dot = ox * tx + oz * tz, cr = tx * oz - tz * ox;
