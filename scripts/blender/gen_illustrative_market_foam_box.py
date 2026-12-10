@@ -31,6 +31,32 @@ PROFILE = (
 )
 
 
+def add_grip(mesh, colors, corners, inward):
+    """Replace one tapered end panel with a shallow, blind finger pocket."""
+    lower_start, lower_end, upper_end, upper_start = [v.co for v in corners]
+    outer = corners
+    # Fractions across and up the original panel keep the pocket on its taper.
+    # The upper return is steeper, giving fingers an edge under the rim.
+    for left, right, bottom, top, depth in (
+        (0.27, 0.73, 0.68, 0.94, 0.000),
+        (0.30, 0.70, 0.74, 0.92, 0.014),
+    ):
+        inner = []
+        for u, v in ((left, bottom), (right, bottom), (right, top), (left, top)):
+            lower = lower_start.lerp(lower_end, u)
+            upper = upper_start.lerp(upper_end, u)
+            position = lower.lerp(upper, v)
+            position.x += inward * depth
+            vertex = mesh.verts.new(position)
+            colors[vertex] = FOAM
+            inner.append(vertex)
+        for i in range(4):
+            j = (i + 1) % 4
+            mesh.faces.new((outer[i], outer[j], inner[j], inner[i]))
+        outer = inner
+    mesh.faces.new(outer)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -45,10 +71,14 @@ def main():
         rings.append(ring)
 
     mesh.faces.new(tuple(reversed(rings[0])))
-    for lower, upper in zip(rings, rings[1:]):
+    for band, (lower, upper) in enumerate(zip(rings, rings[1:])):
         for i in range(len(lower)):
             j = (i + 1) % len(lower)
-            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+            panel = (lower[i], lower[j], upper[j], upper[i])
+            if band == 1 and i in (2, 6):
+                add_grip(mesh, colors, panel, -1 if i == 2 else 1)
+            else:
+                mesh.faces.new(panel)
     mesh.faces.new(rings[-1])
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.88, metallic=0,
