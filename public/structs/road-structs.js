@@ -168,6 +168,26 @@ function build(items, ch, [B, ways]) {
       if (!near || t == 5) continue;
       if (t == 8) { pedTube(P, Y, w); continue; }
       if (t == 9) continue;
+      if (t == 11) {
+        // 가드레일: 2 m 간격 H형 기둥 + 두 면 W형 빔 (아연도금 강판 색), 방호벽: 뉴저지형 콘크리트. 이 청크 안 구간만
+        const [Q] = dense(P, Y, 2), H = Q.map(p => ht(...p)), GV = [.6, .63, .64];
+        for (let i = 0, a = -1; i <= Q.length; i++) {
+          const ok = i < Q.length && inCh(Q[i]);
+          if (ok && a < 0) a = max(0, i - 1);
+          if ((!ok || i == Q.length) && a >= 0) {
+            const e = min(Q.length, i + 1), q = Q.slice(a, e), h = H.slice(a, e);
+            if (q.length > 1) {
+              if (w > 1.5) ext(q, h, JB.map(([o, y]) => [o, y * .85]), conc);
+              else {
+                ext(q, h, [[-.07, .48], [-.07, .8], [.07, .8], [.07, .48], [-.07, .48]], GV);
+                for (let k = 0; k < q.length; k++) { const [ux, uz] = dir(q[max(0, k - 1)], q[min(q.length - 1, k + 1)]); box(B, q[k][0] - uz * .14, h[k] - .2, q[k][1] + ux * .14, .12, 1, .12, steel, ux, uz, -1); }
+              }
+            }
+            a = -1;
+          }
+        }
+        continue;
+      }
       if (t == 10) {
         // 옹벽: 오른쪽(낮은 쪽) 석축 면, 0.5 m 두께, 콘크리트 갓돌, 높은 쪽은 갓돌에서 땅으로 내려가는 흙 비탈 (지형이 매끈해 높은 쪽 땅을 비탈로 채움). 이 청크 안 구간만
         const [Q] = dense(P, Y, 2), H = Q.map(p => ht(...p));
