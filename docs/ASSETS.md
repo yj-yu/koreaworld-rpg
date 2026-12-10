@@ -108,6 +108,12 @@ R03 uses original ISC-licensed geometry, vertex colors and shader-generated disp
 
 Shelters use one instanced PBR draw call when visible. A second instanced pass draws the pavement light at dusk and night when the terrain check passes. Low-spec mode omits that pass.
 
+## Real Seoul transit points (`public/data/seoul-transit-points.bin`)
+
+Source: Overture Maps Foundation release `2026-11-18.0`, theme `base/infrastructure` (classes `bus_stop`, `bicycle_rental`, `subway_station`, `railway_station`), which carries OpenStreetMap contributor data under ODbL. Fetched with `python3 scripts/fetch-overture-transit.py` and packed with `node scripts/build-seoul-transit-points.mjs` (STPT v1, 13,464 points inside the 25 district boundaries: 9,751 bus stops, 3,340 bicycle rental stations, 296 subway and 77 rail stations; 335,296 B, gzip 147,794 B; SHA-256 `fe3a662ed6160267c4edada451356774b37180224abd9f303e10f0a32cf7450c`). Positions are quantized to 0.7 m. Names keep the OSM `name` tag, with U+00B7 replaced by a comma.
+
+At runtime `src/traffic/index.js` `fuseRealBusStops` attaches each bus stop to the nearest right-hand bus-route edge (one stop per edge), replacing the 53 station and district-office placeholders, so city buses stop at real stop names and shelters appear at real locations (3,563 stops on arterial edges). Shelter count is capped at 160 per rebuild, still one instanced draw call. `src/props/ddareungi.js` uses the real bicycle rental points as anchors (30 m snap to an arterial sidewalk) once the file loads, replacing the subway-exit and Han River gate approximations. Rack counts per station remain illustrative.
+
 ## Seoul district boundaries (T20b)
 
 The district geometry uses Statistics Korea SGIS administrative-dong boundaries ([KOGL Type 1](https://www.kogl.or.kr/)), processed and distributed by [vuski/admdongkor under CC BY 4.0](https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/LICENSE-DATA). The [2026-07-01 GeoJSON](https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/ver20260701/HangJeongDong_ver20260701.geojson) has SHA-256 `c01ef44a0eb00978662ba7a6240ccb1da287fb52abd85104a1758969d391132f`.
