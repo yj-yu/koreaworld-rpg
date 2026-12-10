@@ -870,7 +870,7 @@ with sync_playwright() as p:
           const perfEl = document.getElementById('perf');
           const prevDisplay = [promptEl?.style.display, speedEl?.style.display, qHudEl?.style.display, perfEl?.style.display];
           const prevPromptTxt = promptEl?.textContent || '';
-          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선), [G] 지하 승강장 투시, [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
+          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선), 클릭하거나 E로 지하 승강장 보기, [U] 노선도 환승'; promptEl.style.display = 'block'; }
           if (speedEl) speedEl.style.display = 'block';
           if (qHudEl) qHudEl.style.display = 'block';
           if (perfEl) perfEl.style.display = 'block';
