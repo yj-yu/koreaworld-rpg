@@ -1,6 +1,6 @@
 """Generate an unplaced illustrative parking-column guard in Blender.
 
-Append -- --anchor-washers to export the separate washer variant.
+Append -- --anchor-washers or -- --rounded-nose to export a separate variant.
 """
 
 import argparse
@@ -20,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-parking-corner-guard-illustrative.glb"
 WASHER_FILENAME = "seoul-parking-corner-guard-illustrative-anchor-washers.glb"
+ROUNDED_FILENAME = "seoul-parking-corner-guard-illustrative-rounded-nose.glb"
 RUBBER = (0.15, 0.16, 0.17)
 
 
@@ -53,18 +54,36 @@ def make_stripe(height, across_x):
     return stripe
 
 
-def main(anchor_washers=False):
+def main(anchor_washers=False, rounded_nose=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    nose = ((-0.020, -0.009), (-0.009, -0.020))
+    if rounded_nose:
+        # Quarter circle tangent to the two exposed faces at the column corner.
+        nose = tuple(
+            (-0.020 * math.cos(step * math.pi / 16),
+             -0.020 * math.sin(step * math.pi / 16))
+            for step in range(9)
+        )
     shell = make_shell((
-        (-0.020, -0.009), (-0.009, -0.020), (0.080, -0.020),
+        *nose, (0.080, -0.020),
         (0.080, 0), (0, 0), (0, 0.080), (-0.020, 0.080),
     ))
     shell.normal_update()
-    convex_edges = [edge for edge in shell.edges if edge.is_convex]
+    # Preserve the shallow steps of the circular profile through the end bevel.
+    convex_edges = [
+        edge for edge in shell.edges
+        if edge.is_convex and (not rounded_nose or edge.calc_face_angle() > 0.25)
+    ]
     bmesh.ops.bevel(shell, geom=convex_edges, offset=0.002,
                     segments=1, affect="EDGES")
     add_part(mesh, colors, shell, RUBBER)
+    if rounded_nose:
+        # Smooth the nose into both wings. Keep caps and end bevels flat.
+        for face in mesh.faces:
+            face.normal_update()
+            normal = face.normal
+            face.smooth = abs(normal.z) < 0.001 and normal.x + normal.y < -0.99
 
     for across_x in (True, False):
         for height in (0.18, 0.34, 0.50):
@@ -83,12 +102,16 @@ def main(anchor_washers=False):
                 add_part(mesh, colors, washer, (0.59, 0.60, 0.60))
 
     filename = WASHER_FILENAME if anchor_washers else FILENAME
+    if rounded_nose:
+        filename = ROUNDED_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--anchor-washers", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--anchor-washers", action="store_true")
+    variants.add_argument("--rounded-nose", action="store_true")
     arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(anchor_washers=parser.parse_args(arguments).anchor_washers)
+    main(**vars(parser.parse_args(arguments)))
