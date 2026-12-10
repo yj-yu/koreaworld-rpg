@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append `-- --replaceable-brush` to export the bolted brush-block variant.
 Append `-- --splayed-bristles` to export the standalone detailed variant.
 Append `-- --surface-finishes` to export that variant with separate metal and matte surfaces.
+Append `-- --anchor-washers` to export the surface-finish variant with seated washers.
 """
 
 import argparse
@@ -25,7 +26,12 @@ SPLAYED_BRISTLES_FILENAME = "trail-boot-scraper-illustrative-splayed-bristles.gl
 SURFACE_FINISHES_FILENAME = "trail-boot-scraper-illustrative-surface-finishes.glb"
 
 
-def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=False):
+ANCHOR_WASHERS_FILENAME = "trail-boot-scraper-illustrative-anchor-washers.glb"
+
+
+def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=False,
+         anchor_washers=False):
+    surface_finishes = surface_finishes or anchor_washers
     splayed_bristles = splayed_bristles or surface_finishes
     replaceable_brush = replaceable_brush or splayed_bristles
     clear_scene()
@@ -45,7 +51,14 @@ def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=Fa
         add_part(mesh, colors, foot, painted_steel)
         add_part(mesh, colors, make_box(0.032, 0.242, 0.068, (x, 0, 0.045)), painted_steel)
         for y in (-0.139, 0.139):
-            head = make_cyl(0.010, 0.009, 0.008, 6, (x, y, 0.015), cap_bot=False)
+            head_center = 0.015
+            if anchor_washers:
+                # The washer seats on the foot and leaves a rim around the hex head.
+                washer = make_cyl(0.015, 0.014, 0.003, 12, (x, y, 0.0135),
+                                  cap_bot=False)
+                add_part(mesh, colors, washer, galvanized_steel)
+                head_center = 0.019
+            head = make_cyl(0.010, 0.009, 0.008, 6, (x, y, head_center), cap_bot=False)
             add_part(mesh, colors, head, anchor_steel)
 
     # Square stock turned on edge forms three ridges with open drainage gaps.
@@ -105,7 +118,8 @@ def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=Fa
         filename = SPLAYED_BRISTLES_FILENAME
     if surface_finishes:
         finalize_and_export(
-            SURFACE_FINISHES_FILENAME, mesh, colors,
+            ANCHOR_WASHERS_FILENAME if anchor_washers else SURFACE_FINISHES_FILENAME,
+            mesh, colors,
             roughness=0.55, metallic=0.65, illustrative=True,
             finishes=(("Matte paint, wood and bristles",
                        (painted_steel, brush_wood, *bristle_colors), 0.84, 0.0),),
@@ -121,7 +135,8 @@ if __name__ == "__main__":
     variants.add_argument("--replaceable-brush", action="store_true")
     variants.add_argument("--splayed-bristles", action="store_true")
     variants.add_argument("--surface-finishes", action="store_true")
+    variants.add_argument("--anchor-washers", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(script_args)
     main(replaceable_brush=args.replaceable_brush, splayed_bristles=args.splayed_bristles,
-         surface_finishes=args.surface_finishes)
+         surface_finishes=args.surface_finishes, anchor_washers=args.anchor_washers)
