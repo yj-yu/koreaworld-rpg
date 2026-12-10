@@ -19,6 +19,7 @@ FILENAME = "seoul-hose-reel-illustrative.glb"
 FORMED_FILENAME = "seoul-hose-reel-illustrative-formed-flanges.glb"
 MOLDED_GRIP_FILENAME = "seoul-hose-reel-illustrative-molded-grip.glb"
 RECESSED_COUPLING_FILENAME = "seoul-hose-reel-illustrative-recessed-coupling.glb"
+GROOVED_COLLAR_FILENAME = "seoul-hose-reel-illustrative-grooved-collar.glb"
 AXLE = Matrix.Rotation(pi / 2, 3, "Y")
 WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
 CENTER_Y = -0.198
@@ -166,14 +167,44 @@ def recessed_coupling():
     return mesh
 
 
+def grooved_collar():
+    """Cut six axial grip recesses with tapered ends into the collar profile."""
+    mesh = bmesh.new()
+    sides = 24
+    rings = []
+    for z, radius, groove_depth in (
+        (-0.208, 0.014, 0),
+        (-0.204, 0.0145, 0.0018),
+        (-0.186, 0.0165, 0.0018),
+        (-0.182, 0.017, 0),
+    ):
+        ring = []
+        for side in range(sides):
+            angle = tau * side / sides
+            grip_radius = radius - groove_depth if side % 4 < 2 else radius
+            ring.append(mesh.verts.new((
+                0.085 + grip_radius * cos(angle), -0.349 + grip_radius * sin(angle), z,
+            )))
+        rings.append(ring)
+    for lower, upper in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
+    mesh.faces.new(tuple(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser()
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--formed-flanges", action="store_true")
     variants.add_argument("--molded-grip", action="store_true")
     variants.add_argument("--recessed-coupling", action="store_true")
+    variants.add_argument("--grooved-collar", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    use_molded_grip = args.molded_grip or args.recessed_coupling
+    use_recessed_coupling = args.recessed_coupling or args.grooved_collar
+    use_molded_grip = args.molded_grip or use_recessed_coupling
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -207,8 +238,9 @@ def main():
     add_part(mesh, colors, grip, GRIP, smooth=use_molded_grip)
 
     add_part(mesh, colors, wound_hose(), HOSE, smooth=True)
-    collar = make_cyl(0.017, 0.014, 0.026, 12, (0.085, -0.349, -0.195))
-    tip = (recessed_coupling() if args.recessed_coupling else
+    collar = (grooved_collar() if args.grooved_collar else
+              make_cyl(0.017, 0.014, 0.026, 12, (0.085, -0.349, -0.195)))
+    tip = (recessed_coupling() if use_recessed_coupling else
            make_cyl(0.010, 0.013, 0.018, 12, (0.085, -0.349, -0.215)))
     add_part(mesh, colors, collar, GRIP)
     add_part(mesh, colors, tip, BRASS)
@@ -220,6 +252,8 @@ def main():
         filename = MOLDED_GRIP_FILENAME
     elif args.recessed_coupling:
         filename = RECESSED_COUPLING_FILENAME
+    elif args.grooved_collar:
+        filename = GROOVED_COLLAR_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0.0,
                         illustrative=True)
 
