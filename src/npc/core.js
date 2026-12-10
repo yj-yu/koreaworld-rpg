@@ -206,9 +206,9 @@ export class NemotronBridge {
     const mk = (ti, mo, fb, rep) => mkO(3, [ti, mo, fb, rep, h, evaluateHonorificCompliance(rep, h.level), sa.injectionDetected]);
     const t0 = fb => {
       const D = T.pr.d, dist = distOf(npc), mt = m[0]?.memory?.text || m[0]?.text || '', evT = w.event?.type, [, , RS, NF] = T.soc.we;
-      const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : npcRe('qr', sa.text) ? 6 : npcRe('ql', sa.text) ? 7 : npcRe('fs', mt) || evT === 'festival' ? 2 : 3;
+      const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : npcRe('qr', sa.text) ? 6 : npcRe('ql', sa.text) ? 7 : npcRe('fs', mt) || evT === 'festival' ? 2 : T.ab?.[w.activity] ?? 3;
       const arr = T.t0[h.level][bi] || T.t0[h.level][3];
-      return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((!import.meta.env?.PROD && rng ? rng() : 0.37) * arr.length)], [
+      return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((rng ? rng() : import.meta.env?.PROD ? Math.random() : 0.37) * arr.length)], [
         dist, npc?.occupation && npc.occupation !== '무직' ? npc.occupation : D.resident,
         w.nearbyLandmark || w.placeLabel || npc?.anchors?.shelter?.label || dist,
         npkTrait(npc)[0], spkTp(w.event?.name || T.pr.f), todKoOf(num(w.todHour, 12)),
@@ -248,6 +248,8 @@ export const npkTrait = n => {
 const todReg = h => T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2] || 'default';
 const addM = (m, k, v, ts, imp, la, lo, tg) => addMem(m, fmtTpl(T.soc.mm[k], v), ts, imp, la, lo, tg);
 
+// 오프라인에서 구운 시민별 하루 계획(scripts/bake-npc-routines.mjs): [시작, 끝, 활동, 앵커, 속도, 실내, 이유]
+export const planAt = (n, h) => n?.plan?.find(r => h >= r[0] && h < r[1]);
 export function computeSpawnWeight(n, c = {}) {
   const h = normH(c.todHour), isR = isRainW(c.weather), br = todReg(h), S = T.sp, W = S.w, [HM, WK, LE, SH] = S.ak, Z = S.z;
   const cat = occCat(n), age = num(n?.age, 35), an = n?.anchors || {}, d = distOf(n), ez = !import.meta.env?.PROD && !/auto|mix/.test(c.zoneType || 'auto') ? c.zoneType : '';
@@ -257,10 +259,11 @@ export function computeSpawnWeight(n, c = {}) {
   else if (br[0] === 'a') [w, ak, ti] = age >= 60 || cat === 3 || npcRe('vh', n?.housing_type || '') ? [W[5], ez && ez === Z[4] ? HM : LE, 4] : [W[6], WK, 0];
   else if (br[0] === 'e') { [w, ak, ti] = npcRe('lp', pText(n)) || npcRe('ts', d) ? [W[7], LE, 5] : [1, SH, 0]; if (ez && !/res|cam/.test(ez)) w *= W[8]; }
   if (c.activeEvent) { w *= String((!import.meta.env?.PROD && (c.activeEvent.name || c.activeEvent.topic)) || c.activeEvent).includes(d) ? W[11] : W[12]; ti ||= 7; }
+  const pb = !isR && planAt(n, h); if (pb) { ak = pb[3]; w *= pb[5] ? .5 : 1.3; }
   const lb = an[ak]?.label || ''; if (c.district && (d === c.district || lb.includes(c.district))) w *= W[13];
   let zone = ez || Z.slice(0, 4).find((_, i) => npcRe('z' + i, lb)) || Z[4];
   if (isR) ez && /park|res/.test(ez) ? (w *= W[9]) : (w *= W[10], ak = SH, zone = Z[0], ti = 6);
-  return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }]);
+  return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }, pb ? pb[2] : null]);
 }
 
 export const pickCitizenArchetype = n => {
