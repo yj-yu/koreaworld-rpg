@@ -1,7 +1,7 @@
 """Generate an unplaced rubber door wedge for a generic Seoul alley entry.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_door_wedge.py
-Append `-- --recessed-heel`, `-- --rounded-tread`, or `-- --relieved-sole`
+Append `-- --recessed-heel`, `-- --rounded-tread`, `-- --smooth-tread`, or `-- --relieved-sole`
 to export a separate variant.
 """
 import argparse
@@ -20,7 +20,7 @@ LENGTH = 0.112
 RUBBER = (0.235, 0.228, 0.220)
 
 
-def build_wedge(stations, recessed_heel, relieved_sole):
+def build_wedge(stations, recessed_heel, relieved_sole, *, smooth_tread=False):
     mesh, colors = bmesh.new(), {}
     sections = []
 
@@ -67,10 +67,15 @@ def build_wedge(stations, recessed_heel, relieved_sole):
 
     mesh.faces.new(sections[0])
     mesh.faces.new(sections[-1][::-1])
-    for toe, heel in zip(sections, sections[1:]):
+    for section_index, (toe, heel) in enumerate(zip(sections, sections[1:])):
+        on_rib = smooth_tread and (stations[section_index][1] > 0
+                                   or stations[section_index + 1][1] > 0)
         for index in range(len(toe)):
             following = (index + 1) % len(toe)
-            mesh.faces.new((toe[index], toe[following], heel[following], heel[index]))
+            face = mesh.faces.new((toe[index], toe[following], heel[following], heel[index]))
+            # Smooth across each raised rib and keep the flat ramp between
+            # ribs crisp where it meets the molded tread.
+            face.smooth = on_rib and index == 5
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
@@ -82,12 +87,13 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--recessed-heel", action="store_true")
     variants.add_argument("--rounded-tread", action="store_true")
+    variants.add_argument("--smooth-tread", action="store_true")
     variants.add_argument("--relieved-sole", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
 
     rib_profile = ((-0.003, 0), (-0.001, 0.0016), (0.001, 0.0016), (0.003, 0))
-    if args.rounded_tread or args.relieved_sole:
+    if args.rounded_tread or args.smooth_tread or args.relieved_sole:
         # Soften the molded crown within the same rib width and maximum rise.
         rib_profile = (
             (-0.003, 0), (-0.00165, 0.00125), (0, 0.0016),
@@ -98,12 +104,15 @@ def main():
     for center in (0.025, 0.037, 0.049, 0.061, 0.073, 0.085):
         stations.extend((center + offset, rise) for offset, rise in rib_profile)
     stations.append((LENGTH, 0.0))
-    mesh, colors = build_wedge(stations, args.recessed_heel, args.relieved_sole)
+    mesh, colors = build_wedge(stations, args.recessed_heel, args.relieved_sole,
+                              smooth_tread=args.smooth_tread)
     filename = FILENAME
     if args.recessed_heel:
         filename = "seoul-door-wedge-illustrative-recessed-heel.glb"
     elif args.rounded_tread:
         filename = "seoul-door-wedge-illustrative-rounded-tread.glb"
+    elif args.smooth_tread:
+        filename = "seoul-door-wedge-illustrative-smooth-tread.glb"
     elif args.relieved_sole:
         filename = "seoul-door-wedge-illustrative-relieved-sole.glb"
     finalize_and_export(filename, mesh, colors, roughness=0.84, metallic=0,

@@ -409,6 +409,16 @@ for (const ch of chains(pedTun)) {
   if (ia >= 0 && ib > ia) items.push({ type: 9, w: 3.6, P: [P[ia], P[ib]], Y: [Y[ia], Y[ib]] }); holesOf(P.slice(1, -1), Y.slice(1, -1), (flat || bike ? 4.6 : 3.6) - 1, 2.7); nPu++; // 구멍은 난간벽 바깥면 안쪽, 양 끝 1 m는 남김
   console.log(`[ped-underpass] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m cover ${(cov * 100).toFixed(0)}% ${flat ? 'at grade' : bike ? 'ramps' : 'stairs'}`);
 }
+// 8) 옹벽 (OSM barrier=retaining_wall, type 10): 폭 칸 = 높이 (OSM height, 없으면 2.5 m 추정, 8 m에서 자름), 선 오른쪽이 낮은 쪽
+//    차도 위(반폭 안)에 드는 점에서 끊는다
+let nRw = 0;
+for (const b of raw.rw || []) {
+  const P = resample(b.c.map(toXZ), 4), h = Math.min(8, Math.max(1.2, b.h > .8 ? b.h : 2.5));
+  let run = [];
+  const flush = () => { if (len(run) >= 6) { const [Q] = simp(run, run.map(() => 0), .3); items.push({ type: 10, w: h, P: Q, Y: Q.map(p => ht(...p)) }); nRw++; } run = []; };
+  for (const p of P) { if (onCarriage(p[0], p[1], .2) || inBldg(...p)) flush(); else run.push(p); }
+  flush();
+}
 // 6) 요금소 (OSM barrier=toll_booth, type 7): 120 m 안 부스를 한 곳으로 묶어 가장 가까운 땅 위 간선 차도(c <= 2, 30 m 안)를 가로질러
 //    P = 차도 가로 양 끝(부스 위치가 차도 밖으로 퍼지면 그만큼 넓힘), w = 지붕 깊이 16 m, 이름은 묶음에서 가장 많이 붙은 이름
 //    부스 섬, 지붕 높이,깊이는 국내 요금소 형태를 본뜬 추정치
@@ -452,4 +462,4 @@ for (const it of items) {
 o = buf.writeUInt16LE(named.length, o);
 for (const [i, b] of named) { o = buf.writeUInt16LE(i, o); o = buf.writeUInt8(b.length, o); o += b.copy(buf, o); }
 fs.writeFileSync(OUT, buf);
-console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, toll plazas ${nTb}, pedestrian underpasses ${nPu}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, toll plazas ${nTb}, pedestrian underpasses ${nPu}, retaining walls ${nRw}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);

@@ -16,7 +16,11 @@ SRC = json.load(open(os.path.join(ROOT, 'data/palaces/overture-churches.json')))
 CHURCHES = {
     'church-yakhyeon': ('중림동 약현성당 본당', '중림동 약현성당', 'gothic', 8.5, 17.0, 9.0),
     'church-anglican': ('서울성공회교회당', '대한성공회 서울주교좌성당', 'romanesque', 10.5, 0.0, 0.0),
+    # 정동제일교회 벧엘예배당 (1897, 사적): 정면 한쪽 모서리 사각 종탑, 낮은 사각뿔 지붕
+    'church-jeongdong': ('정동교회', '정동제일교회 벧엘예배당', 'gothic', 7.0, 18.0, 3.2),
 }
+# 종탑 위치(주 몸채 폭 방향, -1/0/1), 탑 지붕 면 수
+EXTRA = {'church-jeongdong': {'towerV': 1, 'capSides': 4, 'pitch': 0.27}}
 
 
 def main():
@@ -49,7 +53,7 @@ def main():
         excl = poly.buffer(-1.0).simplify(0.3)  # 맞닿은 이웃 건물(겹침 0)이 변 교차로 지워지지 않게 1 m 안쪽
         data = {'id': cid, 'name': label, 'style': style, 'eave': eave, 'tower': tower, 'spire': spire, 'front': front,
                 'lat': round(O['lat'] - cz / O['kz'], 7), 'lon': round(O['lon'] + cx / O['kx'], 7), 'demY': round(y0, 2),
-                'gmin': round(min(g), 2), 'gmax': round(max(g), 2), 'rects': rr,
+                'gmin': round(min(g), 2), 'gmax': round(max(g), 2), 'rects': rr, **EXTRA.get(cid, {}),
                 'excl': [[round(O['lat'] - z / O['kz'], 7), round(O['lon'] + x / O['kx'], 7)] for x, z in excl.exterior.coords][:-1],
                 'r': round(max(math.hypot(x - cx, z - cz) for x, z in poly.exterior.coords) + 3, 1)}
         json.dump(data, open(os.path.join(OUT, cid + '.json'), 'w'), ensure_ascii=False)
