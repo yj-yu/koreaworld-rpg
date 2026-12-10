@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_soil_rake.py
 Append -- /absolute/output.glb --blockout to export straight tines for comparison.
 Append -- --contoured-grip to export the separate contoured-handle variant.
+Append -- --chamfered-crossbar to export that grip with eased steel head edges.
 """
 import argparse
 from math import cos, sin, tau
@@ -21,6 +22,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-park-soil-rake-illustrative.glb"
 GRIP_FILENAME = "seoul-park-soil-rake-illustrative-contoured-grip.glb"
+CHAMFER_FILENAME = "seoul-park-soil-rake-illustrative-chamfered-crossbar.glb"
 STEEL = (0.25, 0.30, 0.29)
 EDGE = (0.43, 0.46, 0.44)
 WOOD = (0.68, 0.47, 0.29)
@@ -127,11 +129,17 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--blockout", action="store_true")
     variants.add_argument("--contoured-grip", action="store_true")
+    variants.add_argument("--chamfered-crossbar", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_part(mesh, colors, make_box(0.350, 0.016, 0.022, (0, 0, 0.091)), STEEL)
+    crossbar = make_box(0.350, 0.016, 0.022, (0, 0, 0.091))
+    if args.chamfered_crossbar:
+        # A narrow flat catches light while the broad faces retain their profile.
+        bmesh.ops.bevel(crossbar, geom=list(crossbar.edges), offset=0.0015,
+                       segments=1, affect="EDGES")
+    add_part(mesh, colors, crossbar, STEEL)
     for i in range(14):
         add_tine(mesh, colors, (i - 6.5) * 0.025, args.blockout)
 
@@ -148,7 +156,7 @@ def main():
     shaft_end = Vector((0, 0.305, 1.426))
     axis = shaft_end - shaft_start
     rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
-    if args.contoured_grip:
+    if args.contoured_grip or args.chamfered_crossbar:
         add_contoured_handle(mesh, colors, shaft_start, rotation, axis.length)
     else:
         add_part(mesh, colors, make_cyl(0.013, 0.015, axis.length, 12,
@@ -157,6 +165,8 @@ def main():
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     filename = GRIP_FILENAME if args.contoured_grip else FILENAME
+    if args.chamfered_crossbar:
+        filename = CHAMFER_FILENAME
     output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors,
                         roughness=0.56, metallic=0.35, illustrative=True,
