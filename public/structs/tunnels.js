@@ -62,7 +62,25 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         p += 3 + len;
       }
     }
-    for (const { t, w, P, Y, nm } of items) {
+    for (let k = 0; k < items.length; k++) {
+      const { t, w, P, Y, nm } = items[k];
+      // 보행 지하보도: type 8 경로 + 바로 뒤 type 9 (덮인 구간 양 끝). 덮인 구간은 터널처럼 입구로 들어가고, 바깥 계단,경사로는 땅 높이 고리
+      if (t == 8) {
+        const c = items[k + 1]?.t == 9 ? items[k + 1] : null, d = [0];
+        for (let i = 1; i < P.length; i++) d.push(d[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+        const proj = q => { let bs = 0, bd = 1e9; for (let i = 1; i < P.length; i++) { const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], l2 = dx * dx + dz * dz || 1, u = max(0, min(1, ((q[0] - P[i - 1][0]) * dx + (q[1] - P[i - 1][1]) * dz) / l2)), e = hypot(q[0] - P[i - 1][0] - dx * u, q[1] - P[i - 1][1] - dz * u); if (e < bd) { bd = e; bs = d[i - 1] + (d[i] - d[i - 1]) * u; } } return bs; };
+        const sub = (a, b) => { const Q = [], Z = []; const at = s => { let i = 1; while (i < d.length - 1 && d[i] < s) i++; const u = (s - d[i - 1]) / (d[i] - d[i - 1] || 1); return [[P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u], Y[i - 1] + (Y[i] - Y[i - 1]) * u]; };
+          const pa = at(a); Q.push(pa[0]); Z.push(pa[1]); for (let i = 0; i < P.length; i++) if (d[i] > a && d[i] < b) { Q.push(P[i]); Z.push(Y[i]); } const pb = at(b); Q.push(pb[0]); Z.push(pb[1]); return [Q, Z]; };
+        const sa = c ? proj(c.P[0]) : d.at(-1), sb = c ? proj(c.P[1]) : d.at(-1);
+        if (sa > .5) { const [Q, Z] = sub(0, sa + 1); ramps.push({ P: Q, Y: Z, w }); toGrid(grid, Q, Z, w * .5 + .25); }
+        if (c && sb < d.at(-1) - .5) { const [Q, Z] = sub(sb - 1, d.at(-1)); ramps.push({ P: Q, Y: Z, w }); toGrid(grid, Q, Z, w * .5 + .25); }
+        if (c && sb - sa > 2) {
+          const [Q, Z] = sub(sa, sb), A = mkP(Q[0], Q[1], w, Z[0], 8), B = mkP(Q.at(-1), Q.at(-2), w, Z.at(-1), 8);
+          A.o = B; B.o = A; A.nm = B.nm = nm; L.push(A, B);
+          tunnels.push(A.tu = B.tu = { P: Q, Y: Z, w: w + .4, nm, t: 8 });
+        }
+        continue;
+      }
       if (t == 2 || t == 4) {
         const A = mkP(P[0], P[1], w, Y[0], t), B = mkP(P.at(-1), P.at(-2), w, Y.at(-1), t);
         A.o = B; B.o = A; A.nm = B.nm = nm; L.push(A, B);
@@ -224,7 +242,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         }
         hideProps(1);
         if (THREE && scene) {
-          const want = [...L, ...tolls].filter(a => a.nm && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
+          const want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
@@ -251,7 +269,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         const tu = a.tu;
         tu.G ||= toGrid(new Map(), tu.P, tu.Y, tu.w * .5 + 2.5);
         inT = tu; outN = 0;
-        if (!cd) toast?.(a.nm || (a.t == 4 ? '지하차도' : '터널'));
+        if (!cd) toast?.(a.nm || (a.t == 8 ? '지하보도' : a.t == 4 ? '지하차도' : '터널'));
         cd = 1;
         return;
       }
