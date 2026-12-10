@@ -639,7 +639,16 @@ def building(b, r, idx_total):
         floor = ytop + 0.35
         box(F, -ws, ws, -ds, ds, ytop - 0.1, floor, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
     else:
-        box(F, -ws, ws, -ds, ds, gmin - 0.6, floor, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+        drop = floor - gmin
+        if drop > 1.8 and kind != 'corridor':
+            # 비탈: 높은 석축 한 덩어리 대신 계단식 축대 여러 단 (아랫단일수록 넓게, 단 높이 1.2 m 안팎)
+            nt = min(4, math.ceil(drop / 1.25))
+            for k in range(nt):
+                m = (nt - 1 - k) * 0.7
+                y1 = floor if k == nt - 1 else gmin + drop * (k + 1) / nt
+                box(F, -ws - m, ws + m, -ds - m, ds + m, gmin - 0.6, y1, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+        else:
+            box(F, -ws, ws, -ds, ds, gmin - 0.6, floor, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
     if kind not in ('corridor',) and not fort:
         sv = ds if front > 0 else -ds
         nst = max(2, round((floor - gmin) / 0.22))
