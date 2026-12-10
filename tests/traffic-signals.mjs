@@ -1,0 +1,289 @@
+// Wave 30 Real Seoul Traffic Signals & 4-Phase Controller Verification Suite
+// Usage: node tests/traffic-signals.mjs
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import * as THREE from 'three';
+import { setTrafficMeta } from '../src/props/streetlights.js';
+import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
+import {
+  createTrafficManager,
+  parseSeoulSignals,
+  signalPhaseState,
+  SIGNAL_VEH,
+  SIGNAL_PED,
+  SIGNAL_FLAG,
+} from '../src/traffic/index.js';
+import { epsg5186ToWgs84 } from '../scripts/build-seoul-signals.mjs';
+
+const trafficMeta = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'));
+const worldStatic = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
+const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
+const fmbBytes = fs.readFileSync('public/models/traffic-pack.fmb');
+const glbBytes = fs.readFileSync('public/models/seoul-signal.glb');
+const sigBytes = fs.readFileSync('public/data/seoul-signals.bin');
+
+// 1) Compact SSIG v1 binary & EPSG:5186 projection verification
+{
+  const gzBytes = zlib.gzipSync(sigBytes, { level: 9 });
+  assert.ok(sigBytes.length < 120 * 1024, `Raw binary too large: ${sigBytes.length}B`);
+  assert.ok(gzBytes.length < 45 * 1024, `Gzipped binary too large: ${gzBytes.length}B`);
+
+  const parsed = parseSeoulSignals(sigBytes);
+  assert.ok(parsed && parsed.count >= 6500, `Expected >= 6500 real Seoul signals, got ${parsed?.count}`);
+  let arrows = 0, diags = 0, maj4 = 0;
+  for (let i = 0; i < parsed.count; i++) {
+    const f = parsed.flags[i];
+    if (f & SIGNAL_FLAG.LEFT_ARROW) arrows++;
+    if (f & SIGNAL_FLAG.DIAGONAL) diags++;
+    if (f & SIGNAL_FLAG.MAJOR_4WAY) maj4++;
+    assert.ok(Number.isFinite(parsed.xs[i]) && Number.isFinite(parsed.zs[i]));
+    assert.ok(parsed.yaws[i] >= 0 && parsed.yaws[i] < Math.PI + 1e-5);
+  }
+  assert.ok(arrows >= 5500, `Expected >= 5500 left-arrow intersections, got ${arrows}`);
+  assert.ok(diags >= 300, `Expected >= 300 diagonal scramble intersections, got ${diags}`);
+  assert.ok(maj4 >= 3500, `Expected >= 3500 major 4-way intersections, got ${maj4}`);
+
+  // Verify EPSG:5186 inverse Transverse Mercator accuracy on Gangnam Severance & City Hall
+  const [latGS, lonGS] = epsg5186ToWgs84(204141.97768441201, 543833.01327512495);
+  assert.ok(Math.abs(latGS - 37.493944) < 1e-5 && Math.abs(lonGS - 127.046838) < 1e-5, `Gangnam Severance proj mismatch: ${latGS}, ${lonGS}`);
+  const [latCH, lonCH] = epsg5186ToWgs84(198178.79, 551832.27);
+  assert.ok(Math.abs(latCH - 37.566025) < 1e-5 && Math.abs(lonCH - 126.979386) < 1e-5, `City Hall proj mismatch: ${latCH}, ${lonCH}`);
+
+  // Verify dense real signal coverage around Gangnam Station & Sejong-daero
+  const nearCount = (tx, tz, r) => {
+    let n = 0;
+    for (let i = 0; i < parsed.count; i++) if (Math.hypot(parsed.xs[i] - tx, parsed.zs[i] - tz) <= r) n++;
+    return n;
+  };
+  assert.ok(nearCount(4377, 7606, 600) >= 12, 'Gangnam Station 600m radius must have >= 12 real Drive signals');
+  assert.ok(nearCount(-100, -700, 600) >= 12, 'Sejong-daero / Gwanghwamun 600m radius must have >= 12 real Drive signals');
+  console.log(`[PASS] 1. SSIG v1 binary: ${parsed.count} real Seoul signals (raw=${(sigBytes.length / 1024).toFixed(1)}KB, gz=${(gzBytes.length / 1024).toFixed(1)}KB, arrow=${arrows}, diag=${diags}, 4way=${maj4})`);
+}
+
+// 2) Authentic Korean 4-phase controller verification (Green, 2Hz Ped Blink, Green+LeftArrow, Red+LeftArrow, Yellow, All-Red, Diagonal Scramble)
+{
+  const L4 = [0, 0, 0, 1, 0, [], SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT, 16, 0];
+  const ph = (L, t, ax) => ({ ...signalPhaseState(L, t, ax, { veh: 1, ped: 0 }) });
+
+  // Axis 0 straight green + steady ped green; Axis 1 red
+  assert.deepEqual(ph(L4, 2.0, 0), { veh: SIGNAL_VEH.GREEN, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(L4, 2.0, 1), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.RED });
+
+  // Axis 0 2Hz pedestrian green blink (7.0..10.5s): toggles ON/OFF every 0.25s while vehicle remains green
+  assert.deepEqual(ph(L4, 7.00, 0), { veh: SIGNAL_VEH.GREEN, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(L4, 7.25, 0), { veh: SIGNAL_VEH.GREEN, ped: SIGNAL_PED.BLINK_OFF });
+  assert.deepEqual(ph(L4, 7.50, 0), { veh: SIGNAL_VEH.GREEN, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(L4, 7.75, 0), { veh: SIGNAL_VEH.GREEN, ped: SIGNAL_PED.BLINK_OFF });
+
+  // Axis 0 Green + Protected Left-Turn Arrow (10.5..14.5s) + Ped Red
+  assert.deepEqual(ph(L4, 12.0, 0), { veh: SIGNAL_VEH.GREEN_LEFT, ped: SIGNAL_PED.RED });
+  assert.deepEqual(ph(L4, 12.0, 1), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.RED });
+
+  // Axis 0 Red + Protected Left-Turn Arrow (14.5..17.0s) + Ped Red
+  assert.deepEqual(ph(L4, 15.5, 0), { veh: SIGNAL_VEH.RED_LEFT, ped: SIGNAL_PED.RED });
+
+  // Axis 0 Yellow (17.0..19.5s) + All-Red Clearance (19.5..21.0s)
+  assert.deepEqual(ph(L4, 18.0, 0), { veh: SIGNAL_VEH.YELLOW, ped: SIGNAL_PED.RED });
+  assert.deepEqual(ph(L4, 20.0, 0), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.RED });
+  assert.deepEqual(ph(L4, 20.0, 1), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.RED });
+
+  // Axis 1 Green + Ped Green (21.0..31.5s) + Left Arrow (31.5..35.5s) + Yellow (38.0..40.5s)
+  assert.deepEqual(ph(L4, 23.0, 1), { veh: SIGNAL_VEH.GREEN, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(L4, 23.0, 0), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.RED });
+  assert.deepEqual(ph(L4, 33.0, 1), { veh: SIGNAL_VEH.GREEN_LEFT, ped: SIGNAL_PED.RED });
+  assert.deepEqual(ph(L4, 39.0, 1), { veh: SIGNAL_VEH.YELLOW, ped: SIGNAL_PED.RED });
+
+  // Diagonal scramble intersection (55s cycle, 42..55s all-pedestrian scramble)
+  const LDiag = [0, 0, 0, 1, 0, [], SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.DIAGONAL | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT, 18, 0];
+  assert.deepEqual(ph(LDiag, 45.0, 0), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(LDiag, 45.0, 1), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(LDiag, 49.50, 0), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.GREEN });
+  assert.deepEqual(ph(LDiag, 49.75, 0), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.BLINK_OFF });
+  assert.deepEqual(ph(LDiag, 49.75, 1), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.BLINK_OFF });
+  assert.deepEqual(ph(LDiag, 54.0, 0), { veh: SIGNAL_VEH.RED, ped: SIGNAL_PED.RED });
+
+  // Non-left-arrow intersection never emits arrow aspects
+  const LNoArr = [0, 0, 0, 1, 0, [], SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT, 12, 0];
+  for (let t = 0; t < 42; t += 0.5) {
+    for (const ax of [0, 1]) {
+      const s = ph(LNoArr, t, ax);
+      assert.notEqual(s.veh, SIGNAL_VEH.GREEN_LEFT);
+      assert.notEqual(s.veh, SIGNAL_VEH.RED_LEFT);
+    }
+  }
+  console.log('[PASS] 2. 4-phase Korean signal controller: Green, 2Hz Ped Blink, Green+LeftArrow, Red+LeftArrow, Yellow, All-Red & Diagonal Scramble verified');
+}
+
+// 3) Live runtime fusion, 6-lens shader, MAX_HEADS=120 (2 DC), 0-intrusion placement, AI braking, and 0 GPU leaks
+const origFetch = globalThis.fetch;
+globalThis.fetch = async url => {
+  const s = String(url);
+  if (s.includes('traffic-pack.fmb')) return { ok: true, arrayBuffer: async () => fmbBytes.buffer.slice(fmbBytes.byteOffset, fmbBytes.byteOffset + fmbBytes.byteLength) };
+  if (s.includes('seoul-signal.glb')) return { ok: true, arrayBuffer: async () => glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength) };
+  if (s.includes('seoul-signals.bin')) return { ok: true, arrayBuffer: async () => sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) };
+  if (s.includes('traffic-meta.json')) return { ok: true, json: async () => trafficMeta };
+  return { ok: false, status: 404 };
+};
+
+try {
+  setTrafficMeta(trafficMeta);
+  await loadFleetTrafficPack('models/traffic-pack.fmb');
+  globalThis.__game = { env: { tod: 'noon' } };
+
+  const scene = new THREE.Scene();
+  const gangnam = new THREE.Vector3(4377, 0, 7606);
+  const st = { pos: gangnam.clone(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
+  // Mock building obstacle box near Gangnam intersection to confirm 0 building intrusion
+  const buildingBoxes = [[4388, 7618, 4398, 7628]];
+  const coll = {
+    roadAt: () => -Infinity,
+    sidewalkAt: () => 0.16,
+    push(p, r) {
+      for (const [x0, z0, x1, z1] of buildingBoxes) {
+        if (p.x >= x0 - r && p.x <= x1 + r && p.z >= z0 - r && p.z <= z1 + r) return { hit: true };
+      }
+      return null;
+    },
+  };
+
+  const traffic = createTrafficManager({
+    scene,
+    manifest,
+    heightAt: () => 0,
+    coverAt: () => 0,
+    coll,
+    st,
+    busLines: worldStatic.busLines,
+  });
+  const loadedSignals = await traffic.readySignals;
+  const loadedGlb = await traffic.readySignalGlb;
+  assert.ok(loadedSignals >= 6500, `Expected >= 6500 fused signals, got ${loadedSignals}`);
+  assert.equal(loadedGlb, true, 'Expected seoul-signal.glb loaded');
+
+  // Verify exact 7 InstancedMeshes (+0 DC, 2 Draw Calls for all 120 signal poles + lenses)
+  const ims = {};
+  traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
+  assert.equal(Object.keys(ims).length, 7, 'Must keep exact 7 InstancedMeshes (2 signal Draw Calls)');
+  assert.equal(ims['traffic-light-poles'].instanceMatrix.count, 120, 'MAX_HEADS must be 120');
+
+  // Verify shader compiles cleanly with all 6 lens slots + left arrow mask
+  const lensShader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>\n',
+    fragmentShader: '#include <common>\n#include <color_fragment>\n',
+  };
+  ims['traffic-light-lamps'].material.onBeforeCompile(lensShader);
+  assert.match(lensShader.vertexShader, /vSC=instanceColor/, 'lensVert must pass full vec3 instanceColor');
+  assert.match(lensShader.vertexShader, /vec2\(3\.72,5\.79\)/, 'lensVert must center left-arrow local coords on slot 1 (3rd from left)');
+  assert.match(lensShader.fragmentShader, /sl<\.5\?gOn:sl<1\.5\?arOn\*arr:sl<2\.5\?yOn:sl<3\.5\?rOn:sl<4\.5\?pedRed:pedGrn/, 'lensFrag must map Korean L-to-R [RED][YELLOW][<-][GREEN] + PedRed/PedGreen');
+
+  // Verify dense active heads around Gangnam with 0 road & 0 building intrusions
+  const state = traffic.getSignalState();
+  assert.ok(state.activeHeads >= 60 && state.activeHeads <= 120, `Expected 60..120 active heads at Gangnam, got ${state.activeHeads}`);
+  for (const h of state.heads) {
+    assert.equal(traffic.graph.clearRoad(h.x, h.z), true, `Signal pole at (${h.x.toFixed(1)}, ${h.z.toFixed(1)}) intrudes into road carriageway`);
+    assert.equal(coll.push({ x: h.x, z: h.z }, 0.55), null, `Signal pole at (${h.x.toFixed(1)}, ${h.z.toFixed(1)}) intrudes into building`);
+    assert.ok(Math.abs(h.y - 0.16) < 0.01, `Signal pole should sit flush on sidewalk curb y=0.16, got ${h.y}`);
+  }
+
+  // Verify live instanceColor updates across phases & noon/night TOD
+  const col = new THREE.Color();
+  const seenVeh = new Set(), seenPed = new Set();
+  for (let t = 0; t < 42; t += 0.25) {
+    traffic.setSimTime(t);
+    ims['traffic-light-lamps'].getColorAt(0, col);
+    seenVeh.add(Math.round(col.r * 4) / 4);
+    seenPed.add(Math.round(col.g * 2) / 2);
+  }
+  assert.ok(seenVeh.has(0) && seenVeh.has(0.25) && seenVeh.has(0.5) && seenVeh.has(0.75) && seenVeh.has(1), `Expected all 5 vehicle aspects, saw ${[...seenVeh]}`);
+  assert.ok(seenPed.has(0) && seenPed.has(0.5) && seenPed.has(1), `Expected all 3 ped states (red/blinkOff/green), saw ${[...seenPed]}`);
+  globalThis.__game.env.tod = 'night';
+  traffic.setSimTime(2.0);
+  ims['traffic-light-lamps'].getColorAt(0, col);
+  assert.equal(col.b, 1, 'Night TOD must set blue boost channel to 1');
+
+  // Verify AI vehicle braking on Red / Yellow / Red+LeftArrow and accelerating on Green / Green+LeftArrow
+  const signalEdge = traffic.graph.edges.find(e => e.el >= 0 && e.L >= 45);
+  assert.ok(signalEdge, 'Expected a signal-controlled road edge');
+  const testAgent = traffic.agents.find(a => !a.isBus);
+  testAgent.active = true;
+  testAgent.edge = signalEdge;
+  const L = traffic.graph.lights[signalEdge.el];
+  const ax = signalEdge.ea;
+  const cyc = (L[6] & SIGNAL_FLAG.DIAGONAL) ? 55 : 42;
+  const baseT = (ax === 0 ? 0 : 21) - L[4] + cyc * 4;
+  const farPlayer = new THREE.Vector3(signalEdge.mx + 250, 0, signalEdge.mz + 250);
+
+  // Put agent 15m before stop line during solid RED (opposite axis active) -> must brake to complete stop
+  traffic.setSimTime(baseT + 24.0);
+  testAgent.edge = signalEdge;
+  testAgent.motion[0] = signalEdge.L - 15;
+  testAgent.motion[1] = 10;
+  testAgent.motion[2] = 0;
+  testAgent.motion[4] = signalEdge.mx;
+  testAgent.motion[6] = signalEdge.mz;
+  for (let k = 0; k < 50; k++) traffic.update(0.05, farPlayer, null);
+  assert.ok(testAgent.motion[1] < 0.25, `AI vehicle must brake to stop on Red, speed=${testAgent.motion[1].toFixed(2)}`);
+
+  // During YELLOW (17.0..19.5s) -> must brake to stop before stop line
+  traffic.setSimTime(baseT + 17.1);
+  testAgent.edge = signalEdge;
+  testAgent.motion[0] = signalEdge.L - 14;
+  testAgent.motion[1] = 9;
+  testAgent.motion[4] = signalEdge.mx;
+  testAgent.motion[6] = signalEdge.mz;
+  for (let k = 0; k < 45; k++) traffic.update(0.05, farPlayer, null);
+  assert.ok(testAgent.motion[1] < 0.25, `AI vehicle must brake to stop on Yellow, speed=${testAgent.motion[1].toFixed(2)}`);
+
+  // During RED+LEFT_ARROW (14.5..17.0s, straight traffic stopped) -> must brake
+  if (L[6] & SIGNAL_FLAG.LEFT_ARROW) {
+    traffic.setSimTime(baseT + 14.6);
+    testAgent.edge = signalEdge;
+    testAgent.motion[0] = signalEdge.L - 13.5;
+    testAgent.motion[1] = 9;
+    testAgent.motion[4] = signalEdge.mx;
+    testAgent.motion[6] = signalEdge.mz;
+    for (let k = 0; k < 40; k++) traffic.update(0.05, farPlayer, null);
+    assert.ok(testAgent.motion[1] < 0.25, `AI vehicle must brake on Red+LeftArrow, speed=${testAgent.motion[1].toFixed(2)}`);
+  }
+
+  // During GREEN -> must accelerate smoothly
+  traffic.setSimTime(baseT + 1.0);
+  testAgent.edge = signalEdge;
+  testAgent.motion[0] = signalEdge.L - 22;
+  testAgent.motion[1] = 0;
+  testAgent.motion[4] = signalEdge.mx;
+  testAgent.motion[6] = signalEdge.mz;
+  for (let k = 0; k < 12; k++) traffic.update(0.05, farPlayer, null);
+  assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)}`);
+
+  // Verify clean dispose() with 0 GPU leaks
+  let disposedGeos = 0, disposedMats = 0;
+  const seenGeos = new Set(), seenMats = new Set();
+  traffic.root.traverse(o => {
+    if (o.geometry && !seenGeos.has(o.geometry)) {
+      seenGeos.add(o.geometry);
+      const orig = o.geometry.dispose.bind(o.geometry);
+      o.geometry.dispose = () => { disposedGeos++; orig(); };
+    }
+    if (o.material && !seenMats.has(o.material)) {
+      seenMats.add(o.material);
+      const orig = o.material.dispose.bind(o.material);
+      o.material.dispose = () => { disposedMats++; orig(); };
+    }
+  });
+  traffic.dispose();
+  assert.equal(scene.children.includes(traffic.root), false, 'traffic root removed');
+  assert.equal(disposedGeos, seenGeos.size, 'All geometries disposed');
+  assert.equal(disposedMats, seenMats.size, 'All materials disposed');
+
+  console.log(
+    `[PASS] 3. Live fusion & QA: ${state.totalSignals} signals (${state.activeHeads} active heads at Gangnam, 2 DC), ` +
+    `0 road/building intrusions, 5 veh + 3 ped phases + night glow verified, AI red/yellow braking OK, 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats)`
+  );
+} finally {
+  globalThis.fetch = origFetch;
+  delete globalThis.__game;
+}
