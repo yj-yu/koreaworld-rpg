@@ -1,4 +1,7 @@
-"""Generate the Seoul bicycle pump or its unplaced molded-grip variant."""
+"""Generate illustrative Seoul bicycle pumps.
+
+Pass -- --illustrative-rounded-hose for the unplaced rounded-hose variant.
+"""
 
 from math import cos, sin, tau
 from pathlib import Path
@@ -29,14 +32,28 @@ HOSE_PROFILE = (
 )
 
 
-def make_hose():
+def make_hose(*, rounded=False):
     mesh = bmesh.new()
     centers = [Vector((x, HOSE_Y, z)) for x, z in HOSE_PROFILE]
+    if rounded:
+        # Sample the midpoint of a Catmull–Rom span between each pair of
+        # rings. Keep the end rings at their original fittings.
+        controls = [2 * centers[0] - centers[1], *centers,
+                    2 * centers[-1] - centers[-2]]
+        refined = []
+        for before, start, end, after in zip(controls, controls[1:], controls[2:], controls[3:]):
+            midpoint = (start + end) / 2 + (start - before + end - after) / 16
+            refined.extend((start, midpoint))
+        centers = [*refined, centers[-1]]
     sides = 8
     radius = 0.009
     rings = []
     for i, center in enumerate(centers):
         tangent = centers[min(i + 1, len(centers) - 1)] - centers[max(i - 1, 0)]
+        if rounded and i == 0:
+            tangent = centers[2] - center
+        elif rounded and i == len(centers) - 1:
+            tangent = center - centers[-3]
         normal = Vector((-tangent.z, 0, tangent.x)).normalized()
         ring = []
         for side in range(sides):
@@ -81,7 +98,8 @@ def make_grip(side):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    molded_grips = "--illustrative-molded-grips" in args
+    rounded_hose = "--illustrative-rounded-hose" in args
+    molded_grips = rounded_hose or "--illustrative-molded-grips" in args
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, make_box(0.24, 0.20, 0.022, (0, 0, 0.011)), (0.24, 0.27, 0.28))
@@ -104,13 +122,15 @@ def main():
     add_part(mesh, colors, make_box(0.044, 0.027, 0.045, (-0.047, HOSE_Y, 0.285)), DARK)
     add_part(mesh, colors, make_strut((-0.052, HOSE_Y, 0.292), (-0.087, HOSE_Y, 0.265),
                                      0.014, segs=8, cap=True), STEEL)
-    add_part(mesh, colors, make_hose(), DARK, smooth=True)
+    add_part(mesh, colors, make_hose(rounded=rounded_hose), DARK, smooth=True)
     add_part(mesh, colors, make_box(0.060, 0.030, 0.046, (-0.054, HOSE_Y, 0.723)), COAT)
     add_part(mesh, colors, make_strut((-0.103, HOSE_Y, 0.706), (-0.074, HOSE_Y, 0.714),
                                      0.013, segs=8, cap=True), STEEL)
     add_part(mesh, colors, make_box(0.024, 0.017, 0.009, (-0.084, HOSE_Y, 0.731)), DARK)
 
     filename = "seoul-bike-pump-illustrative-molded-grips.glb" if molded_grips else FILENAME
+    if rounded_hose:
+        filename = "seoul-bike-pump-illustrative-rounded-hose.glb"
     finalize_and_export(filename, mesh, colors, roughness=0.55, metallic=0.20,
                         illustrative=True)
 
