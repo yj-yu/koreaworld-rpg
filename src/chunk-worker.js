@@ -149,7 +149,7 @@ function segN(P, i) {
 }
 const rect4 = (x, z, a, b, ux, uz) => PROFILE[9].flatMap(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]);
 
-function buildChunkMesh(buf, lod, skip, nbBufs) {
+function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const isNear = lod == 'near', ch = decodeChunk(buf), noWallDetail = 1e4;
   const wallB = geo(noWallDetail), glassB = geo(), shopB = geo(), detB = geo(noWallDetail), roadB = geo(0);
   const dbox = (...a) => box(detB, ...a), yAt = (Y, i, x, z) => Y[i] ?? ht(x, z) + Y;
@@ -629,7 +629,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
     }
     if (P.length < 2) continue;
     const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c]);
-    const rFlg = r.o | (r.u && c > 0 || c == 1 && w >= 17.5 && !r.b && !r.t) * 2 | (r.t ? 4 : 0) | (c == 0 || r.b) * 8;
+    const rFlg = r.o | !!r.u * 2 | (r.t ? 4 : 0) | (c == 0 && !r.u || r.b) * 8;
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
     const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
 
@@ -763,6 +763,16 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
     }
   }
 
+  // 횡단보도,정지선 노면 판(det 2): 교차로 팔마다, 그리고 길 중간 실제 횡단보도(xw: 판 시작점 x, z, 방향 ux, uz, 반폭, 등급)
+  const pad = (p0x, p0z, dx, dz, hw, dy, dLen, col) => {
+    const rx = dz, rz = -dx, nxC = hw > 7 ? 4 : 2;
+    for (let iz = 0; iz <= 3; iz++) for (let ix = 0; ix <= nxC; ix++) {
+      const wv = dLen * iz / 3, u = -hw + 2 * hw * ix / nxC, vx = p0x + dx * wv + rx * u, vz = p0z + dz * wv + rz * u;
+      const v = roadB.v(vx, ht(vx, vz) + dy, vz, 0, 1, 0, col, 2, u, wv);
+      if (iz && ix) { const a = v - nxC - 2; roadB.q(a, a + 1, v, v - 1); }
+    }
+  };
+  for (let i = 0; i < xw?.length; i += 6) { const [x, z, dx, dz, hw, c] = xw.subarray(i, i + 6); pad(x, z, dx, dz, hw, RY[c] + .022, 3.6, [hw / 30, 0, 0]); }
   if (isNear) {
     const node = {};
     ways.forEach((r, wi) => {
@@ -788,15 +798,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
         for (const [vx, vz, wj, hwj] of dirs) if (wj != wi && abs(dx * vx + dz * vz) < .85 && hwj > chW) chW = hwj;
         const at = clamp((chW || maxHW * .6) + 1.5, 5.5, 22) + .5, dLen = min(12.2, len - at - 1);
         if (dLen < 3.6) continue;
-        const rx = dz, rz = -dx, dy = (r.y || RY[r.c]) + .022;
         const p0x = jx + dx * at, p0z = jz + dz * at, pt = t => [p0x + dx * t, p0z + dz * t], m = pt(1.8);
         if (street(...m, .4, wi) || jAt(...m, wi, dx, dz) < .2) continue;
-        const ha = +((!r.o || dir < 0) && dLen >= 6 && jAt(...pt(7.5), wi, dx, dz) >= 4), nxC = hw > 7 ? 4 : 2;
-        for (let iz = 0; iz <= 3; iz++) for (let ix = 0; ix <= nxC; ix++) {
-          const wv = dLen * iz / 3, u = -hw + 2 * hw * ix / nxC, vx = p0x + dx * wv + rx * u, vz = p0z + dz * wv + rz * u;
-          const v = roadB.v(vx, ht(vx, vz) + dy, vz, 0, 1, 0, [hw / 30, r.o, ha], 2, u, wv);
-          if (iz && ix) { const a = v - nxC - 2; roadB.q(a, a + 1, v, v - 1); }
-        }
+        pad(p0x, p0z, dx, dz, hw, (r.y || RY[r.c]) + .022, dLen, [hw / 30, r.o, +((!r.o || dir < 0) && dLen >= 6 && jAt(...pt(7.5), wi, dx, dz) >= 4)]);
       }
     }
   }
@@ -864,7 +868,7 @@ self.onmessage = ({ data: m }) => {
   if (tp != 'build') return;
   try {
     activeTiles = [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
-    const [res, tr] = buildChunkMesh(m.buffer, m.lod, m.arch, m.nbBufs);
+    const [res, tr] = buildChunkMesh(m.buffer, m.lod, m.arch, m.nbBufs, m.xw);
     pm({ type: 'built', id, key, ...res }, tr);
   } catch (err) {
     pm({ type: 'error', id, key, message: err.message });

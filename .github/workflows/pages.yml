@@ -9,8 +9,11 @@ permissions:
   pages: write
   id-token: write
 
+# Group renamed 2026-12-10: run 48584797069 (15:47) got stuck 'waiting' on the github-pages environment and could not be
+# cancelled through the API, so it held the old 'pages' group and every newer deploy waited behind it.
+# Still one deploy at a time; a newer push replaces the waiting one.
 concurrency:
-  group: pages
+  group: pages-deploy
   cancel-in-progress: false
 
 jobs:

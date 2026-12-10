@@ -4,6 +4,7 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Append `-- --armrest-caps` to export the capped variant.
 Append `-- --center-back-support` to export the center-supported variant.
 Append `-- --rounded-seat-edge` to export the rounded front slat variant.
+Append `-- --smooth-seat-edge` for continuous shading on the rounded front slat.
 Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
 Append `-- --matte-timber` to export a drier timber finish.
@@ -16,6 +17,7 @@ Append `-- --eased-back-slats` to round the two lower backrest slats.
 Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated frame.
 Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
 Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
+Append `-- --foot-plate-welds` to show the fillets around the leg bases.
 """
 import argparse
 import math
@@ -37,6 +39,7 @@ FILENAME = "park-bench-illustrative-slats.glb"
 CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
 SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
 ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
+SMOOTH_SEAT_FILENAME = "park-bench-illustrative-smooth-seat-edge.glb"
 SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
 MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
@@ -49,6 +52,7 @@ EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
 STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
 ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
+FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -127,6 +131,29 @@ def add_rail(mesh, colors, start, end, width):
     corners = [edge for edge in rail.edges if edge.calc_length() > width * 1.5]
     bmesh.ops.bevel(rail, geom=corners, offset=0.003, segments=1, affect='EDGES')
     add_part(mesh, colors, rail, COATED_STEEL)
+
+
+def add_foot_plate_weld(mesh, colors, x, y, tube_width):
+    """Bridge the plate and chamfered tube with a coated perimeter fillet."""
+    weld = bmesh.new()
+    rings = []
+    # Bury the lower ring in the plate and the upper ring in the tube.
+    # The widest ring leaves space beside the plate's anchor heads.
+    for height, offset in ((0.0117, 0.002), (0.013, 0.0009), (0.015, -0.0005)):
+        half_width = tube_width / 2 + offset
+        corner = half_width - 0.003
+        outline = (
+            (half_width, corner), (corner, half_width),
+            (-corner, half_width), (-half_width, corner),
+            (-half_width, -corner), (-corner, -half_width),
+            (corner, -half_width), (half_width, -corner),
+        )
+        rings.append([weld.verts.new((x + dx, y + dy, height)) for dx, dy in outline])
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            weld.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    add_part(mesh, colors, weld, COATED_STEEL)
 
 
 def add_tube_cap(mesh, colors, end, tube_width, rotation=None):
@@ -302,7 +329,8 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasteners=False):
+def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasteners=False,
+                 seat_edge_normals=None):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
         face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
@@ -317,6 +345,15 @@ def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasten
         if stainless_fasteners:
             color = STAINLESS_COLORS.get(color, color)
         attr.data[vertex.index].color = (*map(srgb_to_linear, color), 1.0)
+    if seat_edge_normals:
+        normals_by_index = {vertex.index: normal for vertex, normal in seat_edge_normals.items()}
+        for face in asset.polygons:
+            if all(index in normals_by_index for index in face.vertices):
+                face.use_smooth = True
+        # A zero vector uses the default corner normal for the rest of the bench.
+        asset.normals_split_custom_set([
+            normals_by_index.get(loop.vertex_index, (0, 0, 0)) for loop in asset.loops
+        ])
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
     # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
@@ -356,6 +393,7 @@ def main():
     variants.add_argument("--armrest-caps", action="store_true")
     variants.add_argument("--center-back-support", action="store_true")
     variants.add_argument("--rounded-seat-edge", action="store_true")
+    variants.add_argument("--smooth-seat-edge", action="store_true")
     variants.add_argument("--seat-support-cap", action="store_true")
     variants.add_argument("--back-post-caps", action="store_true")
     variants.add_argument("--matte-timber", action="store_true")
@@ -368,6 +406,7 @@ def main():
     variants.add_argument("--stainless-fasteners", action="store_true")
     variants.add_argument("--sun-faded-seat", action="store_true")
     variants.add_argument("--armrest-fasteners", action="store_true")
+    variants.add_argument("--foot-plate-welds", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -405,6 +444,9 @@ def main():
                 add_part(mesh, colors, head, ANCHOR_HEAD)
         add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
         add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
+        if args.foot_plate_welds:
+            add_foot_plate_weld(mesh, colors, x, -0.175, 0.040)
+            add_foot_plate_weld(mesh, colors, x, 0.205, 0.046)
         back_start, back_end = (x, 0.205, 0.397), (x, 0.316, 0.848)
         back_width = 0.044
         add_rail(mesh, colors, back_start, back_end, back_width)
@@ -458,10 +500,25 @@ def main():
         (0.061, 0.061, 0.004),
         (0.183, 0.183, 0.004),
     )
+    seat_edge_normals = {}
     for index, ((y, head_y, chamfer), color) in enumerate(zip(seat_boards, WOOD)):
-        segments = 4 if args.rounded_seat_edge and index == 0 else 1
-        add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color,
-                 chamfer=chamfer, segments=segments, sun_faded=args.sun_faded_seat)
+        round_edge = index == 0 and (args.rounded_seat_edge or args.smooth_seat_edge)
+        dims = (1.80, 0.105, seat_thickness)
+        center = Vector((0, y, seat_center_z))
+        first_vertex = len(mesh.verts)
+        add_slat(mesh, colors, dims, center, color,
+                 chamfer=chamfer, segments=4 if round_edge else 1,
+                 sun_faded=args.sun_faded_seat)
+        if index == 0 and args.smooth_seat_edge:
+            # The bevel wraps an inset box. Use the direction from that box
+            # to the surface so the large flat faces keep their axial normals.
+            inner_extents = [length / 2 - chamfer for length in dims]
+            for vertex_index in range(first_vertex, len(mesh.verts)):
+                vertex = mesh.verts[vertex_index]
+                offset = vertex.co - center
+                nearest = Vector(tuple(max(-extent, min(extent, value))
+                                       for value, extent in zip(offset, inner_extents)))
+                seat_edge_normals[vertex] = (offset - nearest).normalized()
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
@@ -496,6 +553,8 @@ def main():
         filename = SUPPORTED_FILENAME
     elif args.rounded_seat_edge:
         filename = ROUNDED_SEAT_FILENAME
+    elif args.smooth_seat_edge:
+        filename = SMOOTH_SEAT_FILENAME
     elif args.seat_support_cap:
         filename = SEAT_SUPPORT_CAP_FILENAME
     elif args.back_post_caps:
@@ -520,8 +579,10 @@ def main():
         filename = SUN_FADED_SEAT_FILENAME
     elif args.armrest_fasteners:
         filename = ARMREST_FASTENERS_FILENAME
+    elif args.foot_plate_welds:
+        filename = FOOT_PLATE_WELDS_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
-                 stainless_fasteners=args.stainless_fasteners)
+                 stainless_fasteners=args.stainless_fasteners, seat_edge_normals=seat_edge_normals)
 
 
 if __name__ == "__main__":

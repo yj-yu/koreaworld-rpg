@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 294894,
+    "records": 294641,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 8382984
+    "bytes": 8375900
   },
   "safetyAudit": {
     "checked": 351326,
@@ -648,7 +648,7 @@
     }
   },
   "activation": {
-    "additional": 135869,
+    "additional": 135823,
     "shrunk": 125229,
     "additionalPercentagePoints": 20.65,
     "combined": 294899,
@@ -688,8 +688,8 @@
       "building": 4477
     },
     "additionalPercentagePointsFromRecovery": 0.9,
-    "accepted": 11074,
-    "activated": 11074,
+    "accepted": 11072,
+    "activated": 11072,
     "additionalPercentagePoints": 1.68
   },
   "archetypes": [
@@ -3912,7 +3912,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 58245,
+      "activatedAdditional": 58233,
       "estimatedAdditional": 76634,
       "estimatedAdditionalPercentOfAll": 11.65,
       "estimatedAdditionalPercentOfResidual": 17.77
@@ -4056,7 +4056,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 44813,
+      "activatedAdditional": 44807,
       "estimatedAdditional": 62709,
       "estimatedAdditionalPercentOfAll": 9.53,
       "estimatedAdditionalPercentOfResidual": 14.54
@@ -4344,7 +4344,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 24143,
+      "activatedAdditional": 24140,
       "estimatedAdditional": 27643,
       "estimatedAdditionalPercentOfAll": 4.2,
       "estimatedAdditionalPercentOfResidual": 6.41
@@ -4920,7 +4920,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 577,
+      "activatedAdditional": 552,
       "estimatedAdditional": 1651,
       "estimatedAdditionalPercentOfAll": 0.25,
       "estimatedAdditionalPercentOfResidual": 0.38
@@ -5931,8 +5931,8 @@
       "kind": 2,
       "status": "ready",
       "count": 898,
-      "safetyAccepted": 453,
-      "activatedAdditional": 453,
+      "safetyAccepted": 452,
+      "activatedAdditional": 452,
       "stats": {
         "w": {
           "p10": 8.521,
@@ -7419,8 +7419,8 @@
       "kind": 2,
       "status": "ready",
       "count": 6764,
-      "safetyAccepted": 2125,
-      "activatedAdditional": 2125,
+      "safetyAccepted": 2124,
+      "activatedAdditional": 2124,
       "stats": {
         "w": {
           "p10": 8.339,

@@ -1,6 +1,7 @@
 """Generate original, unplaced Seoul park exercise bars (ISC).
 
-Pass -- formed-feet after the Blender script argument to export the variant.
+Pass -- formed-feet or -- surface-finishes after the Blender script argument
+to export an unplaced variant.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -83,9 +84,10 @@ def add_formed_foot(mesh, colors, x, y):
     mesh.faces.new(rings[-1])
 
 
-def main(formed_feet=False):
+def main(variant=""):
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    formed_feet = bool(variant)
     for y in (-0.29, 0.29):
         add_part(mesh, colors, grip_tube(y), STEEL, smooth=True)
         for x in (-POST_X, POST_X):
@@ -97,13 +99,18 @@ def main(formed_feet=False):
                                           cap_bot=not formed_feet),
                      POST, smooth=True)
 
-    suffix = "-formed-feet" if formed_feet else ""
+    suffix = f"-{variant}" if variant else ""
+    if variant == "surface-finishes":
+        finalize_and_export(f"park-parallel-bars-illustrative{suffix}.glb", mesh, colors,
+                            roughness=0.68, metallic=0.0, illustrative=True,
+                            finishes=(("GalvanizedGrip", (STEEL,), 0.38, 0.8),))
+        return
     finalize_and_export(f"park-parallel-bars-illustrative{suffix}.glb", mesh, colors,
                         roughness=0.46, metallic=0.30, illustrative=True)
 
 
 if __name__ == "__main__":
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if script_args not in ([], ["formed-feet"]):
-        raise SystemExit("Use -- formed-feet to export the unplaced variant.")
-    main(formed_feet=bool(script_args))
+    if script_args not in ([], ["formed-feet"], ["surface-finishes"]):
+        raise SystemExit("Use -- formed-feet or -- surface-finishes for an unplaced variant.")
+    main(*script_args)

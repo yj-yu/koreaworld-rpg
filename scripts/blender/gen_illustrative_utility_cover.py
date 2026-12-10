@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_utility_cover.py
 Append `-- --worn-tread` to export the unplaced wear study.
 Append `-- --eased-key-recess` to export the unplaced recess variant.
+Append `-- --eased-tread-edges` to add cast shoulders to the recess variant.
 """
 import argparse
 import math
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 FILENAME = "seoul-utility-cover-illustrative.glb"
 WORN_FILENAME = "seoul-utility-cover-illustrative-worn-tread.glb"
 EASED_RECESS_FILENAME = "seoul-utility-cover-illustrative-eased-key-recess.glb"
+EASED_TREAD_FILENAME = "seoul-utility-cover-illustrative-eased-tread-edges.glb"
 # Keep the rim and recessed seam round in near-field views.
 SEGMENTS = 64
 LID = (0.31, 0.30, 0.28)
@@ -95,14 +97,22 @@ def add_casting(mesh, colors, eased_recess):
     add_lid_with_key_recess(mesh, colors, rings[-1], eased_recess)
 
 
-def add_tread(mesh, colors, x, y, horizontal, worn):
+def add_tread(mesh, colors, x, y, horizontal, worn, eased_edges):
     rings = []
     # Keep the root 1 mm inside the lid. Clip the corners along the
     # full draft so the crown reads as a worn casting under grazing light.
-    for half_length, half_width, clip, z, tone in (
+    profile = [
         (0.0295, 0.0095, 0.006, -0.001, TREAD_ROOT),
         (0.0225, 0.0070, 0.005, 0.005, TREAD_CROWN),
-    ):
+    ]
+    if eased_edges:
+        # Keep the footprint and crown height. The last 1.5 mm of rise
+        # rolls inward to break the sharp edge around the contact surface.
+        profile[1:] = [
+            (0.02425, 0.007625, 0.00525, 0.0035, TREAD),
+            (0.0210, 0.0055, 0.004, 0.005, TREAD_CROWN),
+        ]
+    for half_length, half_width, clip, z, tone in profile:
         outline = (
             (-half_length + clip, -half_width), (half_length - clip, -half_width),
             (half_length, -half_width + clip), (half_length, half_width - clip),
@@ -118,12 +128,12 @@ def add_tread(mesh, colors, x, y, horizontal, worn):
             ring.append(vertex)
         rings.append(ring)
 
-    base, crown = rings
-    mesh.faces.new(base[::-1])
-    for index in range(len(base)):
-        following = (index + 1) % len(base)
-        mesh.faces.new((base[index], base[following], crown[following], crown[index]))
-    mesh.faces.new(crown)
+    mesh.faces.new(rings[0][::-1])
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            mesh.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    mesh.faces.new(rings[-1])
 
 
 def main():
@@ -131,18 +141,21 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--worn-tread", action="store_true")
     variants.add_argument("--eased-key-recess", action="store_true")
+    variants.add_argument("--eased-tread-edges", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_casting(mesh, colors, args.eased_key_recess)
+    add_casting(mesh, colors, args.eased_key_recess or args.eased_tread_edges)
     for column in range(-3, 4):
         for row in range(-3, 4):
             if 0 < column * column + row * row <= 10:
                 add_tread(mesh, colors, column * 0.081, row * 0.081,
-                          (column + row) % 2 == 0, args.worn_tread)
+                          (column + row) % 2 == 0, args.worn_tread, args.eased_tread_edges)
     filename = WORN_FILENAME if args.worn_tread else FILENAME
     if args.eased_key_recess:
         filename = EASED_RECESS_FILENAME
+    if args.eased_tread_edges:
+        filename = EASED_TREAD_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.30,
                         illustrative=True)
 
