@@ -476,3 +476,10 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - Reduced to a 50 m grid (780x720 cells, 2 bits each): 0 none, 1 ginkgo, 2 broadleaf (plane, zelkova, cherry, fringe tree, ...), 3 conifer (pine, metasequoia, ...). Cells with trees: ginkgo 15,701, broadleaf 27,074, conifer 1,507. 140,420 B, gzip 25 KB.
 - Build: `node scripts/seoul-street-trees-grid.mjs "<xlsx>" && node scripts/build-seoul-street-trees.mjs`. The xlsx is not stored in the repo.
 - Runtime: `src/street-trees.js`; `placeBoulevardTrees` skips trees where the grid (and its 8 neighbors) has no real street tree, and takes the species group from the grid (ginkgo and zelkova pools, conifers use the chunk pine pool, no new draw calls). Positions are still procedural (one tree per 16 to 18 m on the sidewalk); the grid only decides where and which kind.
+
+### Seoul central bus lanes (`data/roads/seoul-bus-lanes-oa22396.bin`, 2026-12-10)
+
+- Source: Seoul Open Data Plaza OA-22396 "서울시 버스전용차로 위치정보" (A058_L shapefile, EPSG:5186, KOGL Type 1), 3,249 line features. Converted to world meters, 1 m quantized, 1 m Douglas-Peucker, varint delta stream (27,342 B).
+- `A058_KND_C` 017 = central bus lane (169.7 km of lines), 005 = curbside bus lane (109.0 km). Inferred from position, not from a code table: on divided carriageways 017 lines sit on the left (median) edge (163.7 km left vs 11.9 km right) and 005 lines on the right (curb) edge (59.9 km right vs 20.3 km left). Run `node scripts/build-seoul-bus-lanes.mjs --stats` to see it again.
+- Build: `node scripts/build-seoul-bus-lanes.mjs` rewrites only the road flag byte (`RFLAG_BUSLANE`) of `public/chunks/c_*.bin` in place: a road of class 3 or higher gets the flag when at least 45 % (and 20 m) of its length runs parallel to a 017 line inside its width plus 2 m. Result: 1,622 roads, 186 km of carriageway. `--check` fails when chunks differ. `build-seoul-25gu.mjs` runs it after a full rebuild.
+- Replaces two guesses: the 19-road-name list in `build-seoul-25gu.mjs` and the worker rule that painted a bus lane on every primary road 17.5 m or wider. Curbside (005) lanes are not drawn yet.

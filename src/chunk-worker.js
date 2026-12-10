@@ -629,7 +629,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
     }
     if (P.length < 2) continue;
     const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c]);
-    const rFlg = r.o | (r.u && c > 0 || c == 1 && w >= 17.5 && !r.b && !r.t) * 2 | (r.t ? 4 : 0) | (c == 0 || r.b) * 8;
+    const rFlg = r.o | !!r.u * 2 | (r.t ? 4 : 0) | (c == 0 && !r.u || r.b) * 8;
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
     const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
 
