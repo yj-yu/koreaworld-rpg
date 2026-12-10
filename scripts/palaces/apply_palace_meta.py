@@ -16,6 +16,16 @@ NAMES = {
     'hwangudan': ('환구단', '중구'),
     'tapgol': ('탑골공원', '종로구'),
     'chilgung': ('칠궁', '종로구'),
+    'gate-sukjeongmun': ('숙정문', '종로구'),
+    'jeongneung': ('정릉', '성북구'),
+    'uireung': ('의릉', '성북구'),
+    'taereung': ('태릉', '노원구'),
+    'gangneung': ('강릉', '노원구'),
+    'heoninneung': ('헌릉, 인릉', '서초구'),
+    'hongneung': ('홍릉 영휘원, 숭인원', '동대문구'),
+    'gate-changuimun': ('창의문', '종로구'),
+    'gate-gwanghuimun': ('광희문', '중구'),
+    'gate-hyehwamun': ('혜화문', '성북구'),
     'gyeongbokgung': ('경복궁', '종로구'),
     'changdeokgung': ('창덕궁', '종로구'),
     'huwon': ('창덕궁 후원', '종로구'),
@@ -29,7 +39,7 @@ NAMES = {
     'ujeongchongguk': ('우정총국', '종로구'),
     'seonjeongneung': ('선정릉', '강남구'),
 }
-LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분', 'munmyo': '성균관 문묘 대성전, 명륜당', 'hwangudan': '환구단 황궁우', 'tapgol': '탑골공원 팔각정, 삼일문', 'chilgung': '칠궁 사당'}
+LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분', 'munmyo': '성균관 문묘 대성전, 명륜당', 'hwangudan': '환구단 황궁우', 'tapgol': '탑골공원 팔각정, 삼일문', 'chilgung': '칠궁 사당', 'gate-hyehwamun': '혜화문 문루, 석축', 'gate-gwanghuimun': '광희문 문루, 석축', 'gate-changuimun': '창의문 문루, 석축', 'gate-sukjeongmun': '숙정문 문루, 석축', 'jeongneung': '정릉 정자각, 홍살문, 봉분', 'uireung': '의릉 정자각, 비각, 봉분', 'taereung': '태릉 정자각, 홍살문, 봉분', 'gangneung': '강릉 정자각, 홍살문, 봉분', 'heoninneung': '헌릉, 인릉 정자각, 신도비각, 봉분', 'hongneung': '영휘원, 숭인원 정자각, 비각, 봉분'}
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 BODY, ROOF = 0x9a3a2a, 0x4b5159
 

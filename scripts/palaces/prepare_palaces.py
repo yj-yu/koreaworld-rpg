@@ -45,6 +45,16 @@ PALACES = {
     'hwangudan': ('환구단', '중구'),
     'tapgol': ('탑골공원', '종로구'),
     'chilgung': ('칠궁', '종로구'),
+    'gate-hyehwamun': ('혜화문', '성북구'),
+    'gate-gwanghuimun': ('광희문', '중구'),
+    'gate-changuimun': ('창의문', '종로구'),
+    'gate-sukjeongmun': ('숙정문', '종로구'),
+    'jeongneung': ('정릉', '성북구'),
+    'uireung': ('의릉', '성북구'),
+    'taereung': ('태릉', '노원구'),
+    'gangneung': ('강릉', '노원구'),
+    'heoninneung': ('헌릉, 인릉', '서초구'),
+    'hongneung': ('홍릉 영휘원, 숭인원', '동대문구'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
 MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital')
@@ -59,6 +69,8 @@ WOLDAE = {'근정전': 2, '중화전': 2, '사정전': 1, '강녕전': 1, '교�
           '대조전': 1, '통명전': 1, '영녕전': 1, '수정전': 1, '함화당': 0, '대성전': 1, '명륜당': 1}
 RAISED = {'경회루': 3.6}  # 돌기둥 위 마루 (m)
 HEX = {'향원정': 6, '육각정': 6, '존덕정': 6, '취규정': 4, '환구단': 8, '탑골공원 팔각정': 8}
+# 한양도성 문루 석축 높이 (m, 성곽 높이 5 m에 맞춘 추정)
+FORT = {'혜화문': 5.0, '광희문': 4.8, '창의문': 5.0, '숙정문': 4.6}
 UJINGAK_GATES = {'근정문', '흥례문', '광명문', '중화문', '인정문', '홍화문', '건춘문', '영추문', '신무문', '돈화문'}
 
 
@@ -227,6 +239,14 @@ def build(pid, heroes, report):
             rec['rects'].append({'x': round(wx - cx, 2), 'z': round(wz - cz, 2), 'w': round(w, 2), 'd': round(d, 2), 'a': round(a, 5), 'f': front})
             for px, pz in rect_world_pts((wx, wz, w, d, a)) + [(wx, wz)]:
                 samples.append((len(out), px, pz))
+        if name in FORT and pid.startswith('gate-'):
+            # 도성 문루: 성곽 방향으로 석축 위 문루 하나 (gate_regions.py와 같은 프레임)
+            import gate_regions as GR
+            gx, gz, a, w, d, _ = GR.gate_frame(name)
+            rec.update(kind='gate', fort=FORT[name], double=False,
+                       rects=[{'x': round(gx - cx, 2), 'z': round(gz - cz, 2), 'w': round(w, 2), 'd': round(d, 2), 'a': round(a, 5), 'f': 1}])
+            for px, pz in rect_world_pts((gx, gz, w + 9, d + 3.4, a)):
+                samples.append((len(out), px, pz))
         out.append(rec)
     # 청크 건물 대조: 궁역에 걸리는 청크 건물 중 OSM 전각과 안 겹치는 것
     #  - 대부분 궁역 안: 부속 건물로 다시 만든다 (높이 9 m 이하 한옥 부속채, 그보다 높으면 현대식 상자)
@@ -276,7 +296,7 @@ def build(pid, heroes, report):
     walls = []
     regb = reg.buffer(10)
     hero_union = unary_union([hp for _, hp in heroes])
-    for wl in SRC['walls']:
+    for wl in ([] if SITES.get(pid, {}).get('noWalls') else SRC['walls']):
         line = LineString([(toX(lo), toZ(la)) for la, lo in wl['line']])
         g = line.intersection(regb).difference(hero_union.buffer(1.5))
         for seg in (g.geoms if hasattr(g, 'geoms') else [g]):

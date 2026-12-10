@@ -536,7 +536,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       motion[8] = 1; motion[11] = motion[12] = motion[13] = NaN;
       const ag = {
         kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
-        maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', emg: k === 'ambulance', len, wid,
+        maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', emg: k === 'ambulance' || k === 'firetruck', len, wid,
         lane: 0, lo: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
@@ -1080,7 +1080,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if ((ag.hc = (ag.hc || 0) - dt) > 0 || e.ys || m[1] < 3 || e.L - m[0] < 45) return sp;
       ag.hc = 2;
       // 택배,배달 트럭과 오토바이: 가끔 길가에 비상등 켜고 20~40초 세워 둔다(뒤차는 옆으로 비켜 간다).
-      if (ag.kind !== 'taxi') { if (hashSeed(ag.slot * 13, Mfloor(simTime / 2)) < 0.06) ag.hl = { a: null, s: m[0] + 25, t: 0 }; return sp; }
+      if (ag.kind !== 'taxi') { if (e.L - m[0] > 75 && hashSeed(ag.slot * 13, Mfloor(simTime / 2)) < 0.06) ag.hl = { a: null, s: m[0] + 25, t: 0 }; return sp; }
       const c0 = laneRight(e, m[0] + 26) + 2, gx = Mfloor((x + tx * 26 - tz * c0) / OB), gz = Mfloor((z + tz * 26 + tx * c0) / OB);
       for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(gx + i % 3 - 1, gz + ((i / 3) | 0) - 1)) || []) {
         const a = o.ref, dx = o.x - x, dz = o.z - z, al = dx * tx + dz * tz, lat = dz * tx - dx * tz, cr = laneRight(e, m[0] + al);

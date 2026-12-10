@@ -3683,3 +3683,88 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - gpu-a 창 잘림 12장으로 눈 확인 뒤, 1층 묻힘이 거슬리면 bldg-b 묻힘 고침 범위에 넣는 것을 권함.
 
 같은 판정,상수,변수를 공유하는 다른 기능: 없음(측정,촬영 목록만, 코드,데이터 변경 0). 측정 기준은 입면 셰이더 창 띠(0.23~0.79)와 워커 벽 v 식(`(y - gc) / floorA + lightV`), 둘 중 하나가 바뀌면 이 수치는 다시 재야 함. 상가 1층(v 4.2m/층)도 포함됨(상가 띠는 일반 창과 달라 약간 과대 가능).
+
+## A5dc regen-bldg-derived 1회 수렴 + 다른 루프 bake 무시 (`.agent-shots/d-a5dc-regen-order.patch`, `scripts/regen-bldg-derived.mjs`만)
+
+### 원인
+- school-clock: `trim-school-cover`가 수렴하는 동안 build-playgrounds와 bake-school-yard를 스스로 다시 돌려 `manifest.playgrounds`를 다시 씀. clock은 build-playgrounds에만 걸려 있어 trim과 나란히 돌며 옛 운동장 표를 읽음 → 1회차 뒤 다름.
+- apt-yards: `scripts/lib/apt-yards.mjs`가 자기 4슬롯(apt-playground, bike-rack, park-pavilion, park-bench-lamp) 밖의 **bake.json 모든 행**(소화전 11, 봉투 33~36, 운동장 판 31, 시계탑 32, bike-parks 13,28~30 …)을 겹침 피하기에 읽음. 그런데 build-playgrounds에만 걸려 맨 앞에서 돌아 다른 bake가 쓰기 전 행을 읽음. bike-parks도 B98에서 같은 lib를 부르므로 같은 문제.
+- 덤: alley-hydrants가 trim과 나란히 돌며 trim이 다시 쓰는 지형 타일 파일을 읽을 수 있었음(쓰기 도중 읽기 경쟁).
+
+### 고침
+- DEPS: clock ← trim, hydrants ← trim, bike-parks ← trim + clock + bags, apt-yards ← bike-parks. 순서: fix-dem-seams → build-playgrounds → bake-school-yard → trim-school-cover → {clock, hydrants} → bags → bike-parks → apt-yards (gen-worker-tables 나란히). 읽는 단계는 모두 그것을 쓰는 마지막 단계 뒤.
+- 가드: '`scripts/bake-*.mjs` 중 --check 지원인데 DEPS에 없으면 exit 2'를 지움, DEPS(우리 BLDG 10단계)만 돌고 다른 루프의 bake-*.mjs는 무시. 지금 main(4c85c7d7)에는 다른 루프의 `bake-zone-models.mjs`가 있어 고침 전 스크립트는 바로 exit 2였음. 다른 루프가 bake.json에 굽는 행은 apt-yards가 디스크 그대로 읽음(그쪽 재생성은 그쪽 스크립트로 먼저), 머리 주석에 적음.
+
+### 확인(임시 worktree, main 4c85c7d7)
+- 우리 슬롯 셋(소화전 11, 운동장 판 31, 시계탑 32)을 bakeSlot으로 비워 낡게 만든 뒤 고친 스크립트 1회 → 바로 `--check` 10단계 전부 ok(exit 0). 첫 시도는 bike-parks 도중 외부에서 끊겨(exit 144) 같은 상태에서 다시 1회 돌렸고, 그 1회 뒤 `--check` 깨끗. 1회 793s(bags 178s, bike-parks 313s, apt-yards 219s가 이제 직렬, 고침 전 병렬 대비 느려지는 값, 대신 2회차 불필요).
+- 이번 데이터에서는 trim이 덮개를 바꾸지 않아(tiles 0) clock ← trim 경로가 실제 차이를 낸 경우는 재현 못 함, 순서는 스크립트 입력 추적으로 정함.
+- **알림: main의 bake.json은 지금 입력 기준으로 이미 낡음**(마지막 재생성 d3e78d67). 재생성 결과는 slot 11 4,341 → 4,414, 봉투 33~36 합 14,188 → 19,618(+38%), 22 6,122 → 6,044, 31 598 → 596, 32 701 → 705, 37 1,244 → 1,239, 13~15 ±1. bake.json gzip 348,847 → 423,939B. 이 패치에는 데이터 없음, 통합 때 `node scripts/regen-bldg-derived.mjs` 한 번 돌리고 봉투 증가가 맞는지(어느 쪽 입력 변경인지) 보는 것을 권함.
+
+같은 판정,상수,변수를 공유하는 다른 기능: regen-bldg-derived의 `DEPS`,`COVER_READERS`(그대로), bake-props `bakeSlot` 잠금(그대로, 직렬화가 늘어 잠금 경합은 줄어듦), `--stale-first`의 closure(새 DEPS로 낡은 단계의 의존 단계가 더 많이 따라 돎, 예: trim이 낡으면 clock,hydrants,bags,bike-parks,apt-yards까지), 각 bake 스크립트 자체는 변경 0. 다른 루프 bake-*.mjs는 이제 이 스크립트가 돌리지도 막지도 않음.
+
+## A5dd totalJS, BLDG src 순수 축소 1KB 탐색 (결론: 순수 축소로는 불가, 패치 없음)
+
+### 측정(main eb03677e, perf-budget과 같은 gzip 합)
+- totalJS 404,949B / 가드 409,600B(400KB) → 여유 4,651B(리드 4.6KB와 일치).
+- 소스맵 빌드로 모듈별 gzip 몫 추정(번들 gzip을 모듈 조각 gzip 비율로 나눔). BLDG 메인 스레드 모듈 합 약 19.9KB: props/rooftop-props 6.7KB(R04~R06 realism과 공동), street-props 3.2, civic-props 2.2, street-poles 1.8, projecting-signs 1.4, rooftop-props(A5h) 1.2, wall-units 1.0, apt-numbers 0.9, alley-pots 0.8, sidewalk-boards 0.5, bundle 0.1. 워커 13.5KB + chunk-shared(decode 0.8, earcut 0.8)도 totalJS에 들어감.
+
+### 찾아본 것과 결과
+- 죽은 모듈,기능: 8개 소품 모듈 모두 `street-props-bundle.js` ALL에서 생성, rooftop-props-meta 52슬롯 GLB와 data 4종 파일 모두 존재 → 도달 안 되는 분기 없음. 디버그,console 코드는 props/rooftop-props의 경고 2줄뿐.
+- 중복 번들: 같은 모듈이 두 출력 파일에 들어간 경우 0(three 래퍼 `?` 몫 제외).
+- 중복 헬퍼: pip,segD,hash,ring,edge,run,mergeParts,Math 별칭은 B71d에서 이미 street-props 하나로 모임, 7개 모듈 모두 import. 남은 사본은 props/rooftop-props(realism 공동 파일)의 `segD`,`clamp`, `segD`를 street-props 것으로 바꿔 보니 totalJS **−32B**(lazy-app −34B). 공동 파일이고 이득이 작아 되돌림(넣을 경우 출력 동일: 길이 0 선분에서 둘 다 t = 0).
+- 축소된 출력(minify 조각)을 모듈마다 읽어 봄: 이미 A36b,B71d,JS-DIET 때 별칭,공용화가 끝나 남은 반복은 각 소품의 배치 규칙 자체. 위와 같은 수십 B짜리를 다 모아도 약 100~200B로 추정, 1KB 순수 축소(동작 동일)는 안 됨.
+
+### 1KB 넘게 줄이려면(제안, 동작은 같지만 '순수 코드 축소'는 아님)
+- 런타임 배치 계산(compute 제너레이터)을 bake로 옮기기, build-playgrounds가 운동장 채우기를 뺀 방식, apt-yards가 워커로 청크를 빌드해 굽는 방식과 같음. 출력 동일 확인은 노드에서 런타임 compute 결과와 bake 행을 비교.
+  - civic-props(교회 첨탑,현관 캐노피,게양대, 2.2KB 중 compute 약 90%) → 약 −1.9KB JS. 런타임에 남는 것: 상자 형상 + 충돌 상자(sc) 쓰기 → bake 행에 충돌 상자 필드가 필요(bake 형식 확장).
+  - wall-units(1.0KB), apt-numbers(0.9KB), rooftop-props A5h(1.2KB)도 같은 방식 후보(충돌체 기준 계산이라 워커 빌드 필요, bake.json 행 수 증가, 행 수는 굽기 전에 재야 함).
+  - 대가: bake.json 크기(타일별 1km 지연 fetch, JS 아님), regen 단계 추가(DEPS에 넣기), 동적 변경(청크 재빌드 반영) 없음.
+- 리드가 원하면 civic-props부터 A5de로(행 수,bake 크기 먼저 재고 판단).
+
+같은 판정,상수,변수를 공유하는 다른 기능: 없음(코드,데이터 변경 0, 측정만).
+
+## A5de civic-props bake 이동 측정 (리드 결정: 중단, 코드 변경 0)
+
+- 측정(main 044dca01): `scripts/lib/apt-yards.mjs`의 노드 설정(워커로 Near 청크 빌드, 런타임 ctx)을 복사한 임시 하네스로 전 청크 `placeCivic`.
+  - 항목 **185,944개**(지금 bake.json 전체 32,856행의 5.7배), 충돌 상자(sc) 달린 것 109,630개, 색 6종, 크기는 거의 항목마다 다름.
+  - 많은 종류: 주차 구획선 0.12×0.03×5 24,649, 십자가 가로대 0.3×3.4×0.3 21,770, 현관 캐노피 3.2×0.4×2.4 10,413, 게양대 0.15×9×0.15 4,805.
+  - 1km 타일 572개, 타일당 평균 약 325, 최대 1,220.
+- bake 증가: 행(위치 0.01m, yaw 0.001, 크기, 색 번호, 반경) JSON 9.5MB, **gzip 2.06MB**. 충돌 상자를 그대로 실으면 gzip +2.81MB, 항목 위치,방향에서 다시 만들 수 있는 값만 실으면 약 0.8MB로 추정. 합계 약 +2.5~3MB gzip(지금 bake.json 1.29MB, gzip 426KB). 첫 3×3 전송 약 +80~300KB.
+- JS 절감: 대신 넣을 타일 읽기(근사)로 빌드해 totalJS 404,949 → 403,322B, **−1,627B**(예상 1.9KB보다 작음, 타일 읽기,충돌 상자 복원 코드가 남음).
+- 결론: JS 1.6KB를 데이터 약 2.5~3MB(약 2,000배)로 바꾸는 손해 → 리드 결정으로 중단. civic 항목은 우리 소품 중 가장 촘촘해 bake 이동 후보로 맞지 않음. 다른 bake 후보(wall-units, apt-numbers 등)도 같은 방법으로 행 수부터 잴 것.
+
+같은 판정,상수,변수를 공유하는 다른 기능: 없음(측정만, 하네스는 지움).
+
+## A5df 같은 면 깜빡임(감사 coplanar) 61% 감소: 오르막 필로티 외벽 뒤집힌 사각형 (`.agent-shots/d-a5df-coplanar-piloti.patch`, `src/chunk-worker.js` 4줄, 워커 gzip -3B)
+
+### 고른 유형과 원인
+- 감사(main cbc785c3) 남은 우리 몫: coplanar 438곳(199.5m²), sliver 2,068, inwardWall 140(모두 이웃 건물 안쪽을 보는 맞벽, 보이지 않음), inwardNarrow 4,475(1m 미만 노치), degenerate 203. 묻힘 9,587은 bldg-b 몫. 눈에 보이는 결함(깜빡임)은 coplanar라 이것을 고름.
+- coplanar 상위 40곳을 건물 외곽 변에 대어 분류: 한 건물 안 30곳(72.9m²), 두 건물 4, 수평(지붕 겹침, B102 원본 외곽 겹침) 5, 기타 1. 한 건물 안이 우리 워커 문제.
+- 예(c_-3_10, 37.5209,126.9628, k=2, h 9.5m): 외벽 띠 14.57~15.44m에 창 입면 사각형과 꼭대기 띠(facadeTop~top, `eq(wallB, facadeTop, top, cc)`)가 0cm로 겹침. 오르막 쪽 필로티 변에서 1층 높이 `y = gL + max(2.6, floorA * .77)`(변 지면 기준)가 facadeTop(top - 0.9)보다 높아져, `W.q(A2, B2, wv(1, facadeTop), wv(0, facadeTop))`가 위(15.44)에서 아래(14.57)로 뒤집힌 사각형이 되어 꼭대기 띠 위에 그대로 놓임(색이 달라 깜빡임). 감사 샘플 하나만 고쳐 본 것이 아니라, 같은 식을 쓰는 lb(유리 1.8층) 경로도 같은 한도로 묶임.
+- 앞서 A5cx 맞벽 판정점([.5, .02, .98], PROFILE[13])을 [.5, .25, .75], [.5], [.5, .15, .85]로 넓혀 봤지만 coplanar가 그대로이거나 늘어(344 → 344~359) 원인 아님.
+
+### 고침(워커만, 셰이더,데이터 0)
+- `y = min(…, facadeTop)`: 1층 높이를 꼭대기 띠 아래로. 그 변은 필로티 기둥(lo~facadeTop)과 꼭대기 띠만 남고, 입면 사각형은 높이 0.
+- `geo().t`: 넓이 0 삼각형(외적,법선 내적 f == 0)은 인덱스에 넣지 않음 → 위 높이 0 사각형과 원래 남아 있던 정확히 0인 퇴화가 빠짐. 이것으로 A5da의 기와 지붕 홀수 변 `.slice(0, 4 - (i & 1))`가 필요 없어져 원래 `face([a, m, c, p])`로 되돌림(바이트 상쇄).
+- 바이트: 워커 minify gzip 13,777 → 13,774B(-3B). perf:quick worker 15.0KB(< 15.5), totalJS 397.0KB(< 400).
+
+### 측정(전체 2,624청크, 감사 같은 버전)
+- coplanar 438 → **172**(-61%), 면적 199.5 → 85.1m². degenerate 203 → 69(남은 것은 넓이가 1e-5m² 미만이지만 0은 아님). 삼각형 57,391,464 → 57,391,272(-192 = 줄어든 퇴화와 새 높이 0 사각형 수와 같음, 넓이 있는 삼각형은 안 빠짐). 다른 유형(sliver, inward, floating 1, buried, flipped 0)은 모두 같음.
+- 북촌 3×3(c_-3..-1, -4..-2): main과 삼각형 255,970, 퇴화 2로 같음(A5da 기와 지붕 효과 유지).
+- 남은 172: 한 건물 안 11, 두 건물 18, 수평 10, 기타 1(상위 40 분류). 두 건물,수평은 원본 외곽 겹침(B102)이라 손대지 않음.
+- 테스트: worker-geometry-check, regress-rooftops, regress-bldg-paths, regress-arch-runtime, t51-gable, data-contracts, regress-push-props, regress-playgrounds, perf:quick 통과. 테스트 변경 0.
+- gpu-a 확인 권장(남은 coplanar 상위, 감사 새 목록): c_-6_15 `__game.shot(37.49653, 126.945333, 113, 2.2, 21, 60)`, c_18_7 `__game.shot(37.532608, 127.083841, 338, 2.2, -4, 60)`. 고친 곳 전/후: c_-3_10 37.5209,126.9628 북쪽 벽.
+
+같은 판정,상수,변수를 공유하는 다른 기능: `geo().t`는 워커의 모든 버퍼(wall, det, glass, shop, road, 지붕 등)가 씀, 넓이 0 삼각형만 빠지고 감사상 넓이 있는 삼각형 수는 같음(f == 0은 법선이 면 안에 있을 때도 0이지만 감사 전체에서 그런 넓이 있는 삼각형은 빠지지 않음). 필로티 `y`는 `A2,B2`(1층 위 입면 시작), 필로티 기둥 높이(`y`), lb 유리 1.8층 띠가 공유, facadeTop보다 낮을 때는 그대로. A5da 기와 지붕 `face` 출력은 같음(같은 삼각형이 t에서 빠짐). 감사 `[BLDG-A5cz]` 줄 무관.
+
+## A5dh 감사 sliver 2,068 원인 분류 (코드 변경 0)
+
+- 겹침 확인: main(c2361cb9) docs/ralph/agents, audit 문서에서 'sliver'는 audit-conflicts의 얇은 건물 외곽(0건)과 local-realism GLB 이음매뿐. 삼각형 sliver를 다룬 에이전트 없음.
+- 방법: 감사 복사본으로 sliver 삼각형(가장 긴 변 0.1m 초과, 가장 짧은 높이 1mm 미만) 2,068개 전부 기록(버퍼, 꼭짓점, 법선, uv, detail).
+- 결과: **2,068개 모두 수평(ny = ±1), 세 꼭짓점 y가 같고 uv v 일정 = 평지붕 뚜껑(earcut)**. 버퍼는 모두 wall(지붕 뚜껑이 wall 버퍼). 서명: 윗면 d = 10000 colored 1,891, gray(지붕 팔레트) 131, 아랫면 d = -10000 46.
+  - 긴 변: 1m 미만 608, 1~3m 452, 3~10m 516, 10m 이상 492. 높이: 0.1mm 미만 642, 0.5mm 미만 1,153, 1mm 미만 273.
+  - 원인: 건물 외곽에 이웃 두 점을 잇는 직선에서 1mm 안으로 거의 붙은 점(직선 변 위의 남는 점)이 있으면, earcut이 그 점을 귀로 잘라 높이 1mm 미만 삼각형을 만듦. earcut filterPoints는 정확히 일직선인 점만 빼서 이런 점이 남음. 청크 데이터 전수: 외곽 꼭짓점 4,751,239개 중 이런 점 4,911개(건물 3,981동), Near 감사 sliver 2,068과 같은 크기(점마다 sliver가 생기지는 않음, 귀 순서에 따라).
+- 시각 영향: 높이 1mm 미만이라 화면에서 픽셀을 거의 만들지 않고, 같은 면,같은 법선,같은 색이라 음영 차이도 없음 → **사실상 보이지 않음.** 비용은 삼각형 2,068개(전체 5,739만의 0.004%).
+- 고칠 곳 제안(필요할 때만): 청크 빌드에서 외곽 점 중 이웃 직선과 1mm 안인 점 제거(데이터, 런타임 바이트 0, 점 4,911개 감소) → 청크 빌드 담당. 워커 earcut 앞에서 거르면 워커 바이트가 늘어 비권장. 우선순위 낮음.
+
+같은 판정,상수,변수를 공유하는 다른 기능: 없음(측정만, 감사 복사본은 지움).
