@@ -44,7 +44,7 @@ const DEPS = {
   'bake-bike-parks': ['trim-school-cover', 'build-playgrounds'], 'bake-apt-yards': ['build-playgrounds'], 'gen-worker-tables': [],
 };
 const COVER_READERS = ['build-playgrounds', 'bake-school-yard']; // read the cover trim writes but run before it (cycle)
-const EXCLUDED = new Set(['bake-props', 'bake-fleet-models']); // shared helper, a different format (fleet models)
+const EXCLUDED = new Set(['bake-props', 'bake-fleet-models', 'bake-zone-models']); // shared helper, a different format (fleet models), 다른 루프 산출물(zone models — 서울대 정문 광장, 753963320)
 const argv = process.argv.slice(2), CHECK = argv.includes('--check'), STALE_FIRST = argv.includes('--stale-first'), VERIFY = argv.includes('--verify');
 const JOBS = Math.max(1, +(process.env.JOBS || Math.min(6, os.cpus().length)));
 
