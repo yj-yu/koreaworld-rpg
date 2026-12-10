@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Pass -- --blockout /tmp/bollard-before.glb to export the comparison model.
 Pass -- --round-washers to export the separate round-washer variant.
 Pass -- --cap-seam to export the round-washer variant with a fitted cap.
+Pass -- --weld-fillet to export the fitted-cap variant with a rounded base weld.
 """
 import argparse
 import math
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 FILENAME = "seoul-bollard-illustrative-flanged.glb"
 WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
 CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
+WELD_FILLET_FILENAME = "seoul-bollard-illustrative-weld-fillet.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -79,9 +81,11 @@ def main():
     variant.add_argument("--blockout", type=Path)
     variant.add_argument("--round-washers", action="store_true")
     variant.add_argument("--cap-seam", action="store_true")
+    variant.add_argument("--weld-fillet", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    round_washers = args.round_washers or args.cap_seam
+    fitted_cap = args.cap_seam or args.weld_fillet
+    round_washers = args.round_washers or fitted_cap
 
     if args.blockout:
         profile = (
@@ -107,7 +111,14 @@ def main():
             (0.060, 0.008, 0.782, COAT),
             (0.052, 0.006, 0.790, COAT),
         )
-        if args.cap_seam:
+        if args.weld_fillet:
+            # Round the weld crown between its toes on the plate and post.
+            # The bead shares the coated shell, so no surfaces overlap here.
+            profile = profile[:4] + (
+                (0.065, 0.010, 0.023, COAT),
+                (0.062, 0.009, 0.0255, COAT),
+            ) + profile[4:]
+        if fitted_cap:
             # A shallow joint under the fitted cap, formed in the same shell
             # so the lips catch light without adding a material or overlay.
             profile = profile[:-2] + (
@@ -146,6 +157,8 @@ def main():
     filename = WASHER_FILENAME if round_washers else FILENAME
     if args.cap_seam:
         filename = CAP_SEAM_FILENAME
+    if args.weld_fillet:
+        filename = WELD_FILLET_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
