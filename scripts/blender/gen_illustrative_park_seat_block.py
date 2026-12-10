@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append `-- --recessed-footings` to export the separate footing variant.
 """
 import sys
+from math import cos, sin, tau
 from pathlib import Path
 
 import bmesh
@@ -11,7 +12,7 @@ import bmesh
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
+from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "seoul-park-seat-block-illustrative.glb"
 FOOTING_VARIANT = "seoul-park-seat-block-illustrative-recessed-footings.glb"
@@ -25,6 +26,29 @@ def add_chamfered_box(mesh, colors, dimensions, center, color, chamfer):
     part = make_box(*dimensions, center)
     bmesh.ops.bevel(part, geom=list(part.edges), offset=chamfer, segments=1, affect="EDGES")
     add_part(mesh, colors, part, color)
+
+
+def make_socket_head(x, y, seat_top):
+    head = bmesh.new()
+    def ring(sides, radius, height):
+        angles = (tau * index / sides for index in range(sides))
+        return [head.verts.new((x + cos(angle) * radius, y + sin(angle) * radius,
+                                seat_top + height)) for angle in angles]
+
+    base = ring(12, 0.009, -0.001)
+    rim = ring(12, 0.007, 0.002)
+    socket = ring(6, 0.0034, 0.002)
+    floor = ring(6, 0.0034, 0.0003)
+    for index in range(12):
+        neighbor = (index + 1) % 12
+        head.faces.new((base[index], base[neighbor], rim[neighbor], rim[index]))
+    for index in range(6):
+        neighbor = (index + 1) % 6
+        head.faces.new((rim[2 * index], rim[2 * index + 1], rim[2 * neighbor],
+                        socket[neighbor], socket[index]))
+        head.faces.new((socket[index], socket[neighbor], floor[neighbor], floor[index]))
+    head.faces.new(floor)
+    return head
 
 
 def main(recessed_footings=False):
@@ -59,11 +83,9 @@ def main(recessed_footings=False):
                 vertex = mesh.verts[index]
                 if abs(vertex.co.x) > 0.799:
                     colors[vertex] = end_color
-            # Center a beveled head over each rail. Its open base is buried
-            # 1 mm into the board, leaving only 2 mm above the seating face.
+            # The base is buried in the board and the socket floor clears it.
             for x in support_x:
-                head = make_cyl(0.009, 0.007, 0.003, 8, (x, y, 0.4605), cap_bot=False)
-                add_part(mesh, colors, head, FASTENER)
+                add_part(mesh, colors, make_socket_head(x, y, 0.46), FASTENER)
     filename = FOOTING_VARIANT if recessed_footings else FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.83, metallic=0.0,
                         illustrative=True)
