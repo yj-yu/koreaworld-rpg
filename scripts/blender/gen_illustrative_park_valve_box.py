@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_valve_box.py
 Append -- --chamfered-pry-slot or --rounded-grip-ribs to export a separate variant.
+Append -- --eased-lid-rim to ease the outer shoulder of the rounded-rib lid.
 """
 import argparse
 import math
@@ -54,7 +55,9 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--chamfered-pry-slot", action="store_true")
     variants.add_argument("--rounded-grip-ribs", action="store_true")
+    variants.add_argument("--eased-lid-rim", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    rounded_ribs = args.rounded_grip_ribs or args.eased_lid_rim
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -78,7 +81,7 @@ def main():
         (0.108, 0.003, LID), (0.106, 0.006, GRIP),
         (0.103, 0.006, GRIP), (0.101, 0.003, LID),
     )
-    if args.rounded_grip_ribs:
+    if rounded_ribs:
         # Soften the molded rib roots and shoulders within the existing crest envelope.
         lid_profile = lid_profile[:4] + tuple(
             (outer - offset, height, color)
@@ -94,11 +97,23 @@ def main():
                 (0.0070, 0.0030, LID),
             )
         )
+    rim_steps = ()
+    if args.eased_lid_rim:
+        # Ease the shoulder from the vertical skirt toward the flat lid.
+        # Keep the original outer radius and upper landing at either end.
+        rim_steps = (
+            (0.1285, -0.0020, LID),
+            (0.1268, 0.0008, LID),
+            (0.1253, 0.0023, LID),
+        )
+        lid_profile = lid_profile[:3] + rim_steps + lid_profile[3:]
     lid = [ring(mesh, colors, radius, height, color) for radius, height, color in lid_profile]
     # A blind offset pry pocket leaves the lid closed over the chamber.
     filename = FILENAME
-    if args.chamfered_pry_slot or args.rounded_grip_ribs:
-        variant = "rounded-grip-ribs" if args.rounded_grip_ribs else "chamfered-pry-slot"
+    if args.chamfered_pry_slot or rounded_ribs:
+        variant = "rounded-grip-ribs" if rounded_ribs else "chamfered-pry-slot"
+        if args.eased_lid_rim:
+            variant = "eased-lid-rim"
         filename = f"seoul-park-valve-box-illustrative-{variant}.glb"
         # A broad mouth guides the tool into the narrow pocket. The flat floor
         # leaves 6 mm of solid lid above the chamber.
@@ -116,13 +131,17 @@ def main():
         ))
     for lower, upper in zip(lid, lid[1:]):
         bridge(mesh, lower, upper)
-    if args.rounded_grip_ribs:
+    smooth_rings = []
+    if rounded_ribs:
         for start in (4, 12):
-            for index in (1, 2, 5, 6):
-                for vertex in lid[start + index]:
-                    for edge in vertex.link_edges:
-                        if edge.other_vert(vertex).co.z == vertex.co.z:
-                            edge.smooth = True
+            smooth_rings.extend(start + index + len(rim_steps) for index in (1, 2, 5, 6))
+    if args.eased_lid_rim:
+        smooth_rings.extend(range(2, 3 + len(rim_steps)))
+    for index in smooth_rings:
+        for vertex in lid[index]:
+            for edge in vertex.link_edges:
+                if edge.other_vert(vertex).co.z == vertex.co.z:
+                    edge.smooth = True
     mesh.faces.new(lid[0])
     mesh.faces.new(lid[-1])
 

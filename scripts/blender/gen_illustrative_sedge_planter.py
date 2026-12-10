@@ -1,7 +1,9 @@
 """Generate an unplaced illustrative Seoul sidewalk planter. SPDX-License-Identifier: ISC.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_sedge_planter.py
+Pass -- --folded-leaves to export the folded-blade variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -51,7 +53,7 @@ def cast_basin(mesh, colors):
     mesh.faces.new(soil)
 
 
-def sedge_tuft(mesh, colors, index, x, y):
+def sedge_tuft(mesh, colors, index, x, y, folded_leaves):
     for blade in range(9):
         angle = blade * math.tau / 9 + index * 0.68
         direction = Vector((math.cos(angle), math.sin(angle), 0))
@@ -68,16 +70,29 @@ def sedge_tuft(mesh, colors, index, x, y):
         ):
             center = root + distance * direction + Vector((0, 0, lift))
             edge = [mesh.verts.new(center + sign * width * cross) for sign in (-1, 1)]
+            if folded_leaves:
+                # Sink the midvein into the blade to give its two faces different normals.
+                crease = center + 0.45 * width * (direction - Vector((0, 0, 1)))
+                edge.insert(1, mesh.verts.new(crease))
             colors.update(dict.fromkeys(edge, color))
             sections.append(edge)
-        for (left, right), (next_left, next_right) in zip(sections, sections[1:]):
-            mesh.faces.new((left, right, next_right, next_left))
+        for lower, upper in zip(sections, sections[1:]):
+            for i in range(len(lower) - 1):
+                mesh.faces.new((lower[i], lower[i + 1], upper[i + 1], upper[i]))
         tip = mesh.verts.new(root + spread * direction + Vector((0, 0, height - 0.022)))
         colors[tip] = (0.49 + tint, 0.55 + tint, 0.26)
-        mesh.faces.new((*sections[-1], tip))
+        if folded_leaves:
+            left, crease, right = sections[-1]
+            mesh.faces.new((left, crease, tip))
+            mesh.faces.new((crease, right, tip))
+        else:
+            mesh.faces.new((*sections[-1], tip))
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--folded-leaves", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     cast_basin(mesh, colors)
@@ -85,8 +100,9 @@ def main():
              (0.42, 0.38, 0.34))
     for index, (x, y) in enumerate(((-0.39, 0.025), (-0.15, -0.04),
                                    (0.13, 0.045), (0.37, -0.025))):
-        sedge_tuft(mesh, colors, index, x, y)
-    finalize_and_export("sedge-planter-illustrative-cast-rim.glb", mesh, colors,
+        sedge_tuft(mesh, colors, index, x, y, args.folded_leaves)
+    variant = "folded-leaves" if args.folded_leaves else "cast-rim"
+    finalize_and_export(f"sedge-planter-illustrative-{variant}.glb", mesh, colors,
                         roughness=0.8, metallic=0.0, illustrative=True)
 
 

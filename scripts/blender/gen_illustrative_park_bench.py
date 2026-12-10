@@ -11,6 +11,7 @@ Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
 Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
 Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
 Append `-- --front-stretcher-gussets` to export the braced front frame.
+Append `-- --eased-back-slats` to round the two lower backrest slats.
 """
 import argparse
 import math
@@ -39,6 +40,7 @@ ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
 RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
 BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
 FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
+EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -328,6 +330,7 @@ def main():
     variants.add_argument("--relieved-foot-plates", action="store_true")
     variants.add_argument("--button-head-seat-fasteners", action="store_true")
     variants.add_argument("--front-stretcher-gussets", action="store_true")
+    variants.add_argument("--eased-back-slats", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -420,9 +423,10 @@ def main():
             add_socket_head(mesh, colors, (x, head_y, seat_surface_z),
                             button_head=args.button_head_seat_fasteners)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
+    lower_chamfer, lower_segments = (0.006, 2) if args.eased_back_slats else (0.004, 1)
     back_boards = (
-        (0.568, 0.004, 1),
-        (0.692, 0.004, 1),
+        (0.568, lower_chamfer, lower_segments),
+        (0.692, lower_chamfer, lower_segments),
         (0.816, 0.006, 2),  # Round the exposed backrest crown.
     )
     for (z, chamfer, segments), color in zip(back_boards, WOOD[1:]):
@@ -461,6 +465,8 @@ def main():
         filename = BUTTON_HEAD_FILENAME
     elif args.front_stretcher_gussets:
         filename = FRONT_GUSSETS_FILENAME
+    elif args.eased_back_slats:
+        filename = EASED_BACK_SLATS_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber)
 
 
