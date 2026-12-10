@@ -7,6 +7,7 @@ Append `-- --rounded-seat-edge` to export the rounded front slat variant.
 Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
 Append `-- --matte-timber` to export a drier timber finish.
+Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
 """
 import argparse
 import math
@@ -31,6 +32,7 @@ ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
 SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
 MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
+ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -50,6 +52,39 @@ FASTENER = (0.29, 0.29, 0.28)
 SOCKET_FLOOR = (0.15, 0.15, 0.15)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
 WASHER = (0.34, 0.35, 0.35)
+
+
+def make_rounded_foot_plate(x, y):
+    """Keep the grade face flat and carry the corner radius through the top bevel."""
+    plate = bmesh.new()
+    half_width, half_depth = 0.0425, 0.045
+    radius = 0.009
+    corner_centers = (
+        (half_width - radius, half_depth - radius),
+        (radius - half_width, half_depth - radius),
+        (radius - half_width, radius - half_depth),
+        (half_width - radius, radius - half_depth),
+    )
+    rings = []
+    for height, inset in ((0, 0), (0.009, 0), (0.012, 0.003)):
+        ring = []
+        for corner, (center_x, center_y) in enumerate(corner_centers):
+            for segment in range(4):
+                angle = math.pi * (corner + segment / 3) / 2
+                ring.append(plate.verts.new((
+                    x + center_x + (radius - inset) * math.cos(angle),
+                    y + center_y + (radius - inset) * math.sin(angle),
+                    height,
+                )))
+        rings.append(ring)
+
+    plate.faces.new(list(reversed(rings[0])))
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            plate.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    plate.faces.new(rings[-1])
+    return plate
 
 
 def add_rail(mesh, colors, start, end, width):
@@ -264,16 +299,20 @@ def main():
     variants.add_argument("--seat-support-cap", action="store_true")
     variants.add_argument("--back-post-caps", action="store_true")
     variants.add_argument("--matte-timber", action="store_true")
+    variants.add_argument("--rounded-foot-plates", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
-            plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
-            # Ease the exposed rim while retaining the full flat ground contact.
-            top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
-            bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
+            if args.rounded_foot_plates:
+                plate = make_rounded_foot_plate(x, y)
+            else:
+                plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
+                # Ease the exposed rim while retaining the flat ground contact.
+                top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
+                bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
             first_plate_vertex = len(mesh.verts)
             add_part(mesh, colors, plate, FOOT_PLATE)
             # Darken the pavement-facing edge. Vertex colors interpolate up
@@ -382,6 +421,8 @@ def main():
         filename = BACK_POST_CAPS_FILENAME
     elif args.matte_timber:
         filename = MATTE_TIMBER_FILENAME
+    elif args.rounded_foot_plates:
+        filename = ROUNDED_FEET_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber)
 
 
