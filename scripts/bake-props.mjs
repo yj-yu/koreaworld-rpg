@@ -74,15 +74,31 @@ export function bakeSlot(name, rows, { dir, check = argv.includes('--check') } =
   process.once('exit', unlock); // also released when process.exit(1) is called (the --check difference path)
   try { return bakeSlotLocked(name, rows, slot, MAN, check); } finally { unlock(); process.removeListener('exit', unlock); }
 }
+// Community prop clearance: baked rows (estimated, procedural) give way to promoted community props (public/data/seoul-community-props.json,
+//   keys = rooftop-props-meta.json ck). Same rule as tests/promote-local-assets.mjs: no baked row within 2.4 m of an 's' prop or 3.5 m of any other.
+//   Without this, a regen after a chunk or terrain change could move a hydrant, bike station or trash bag pile onto a community prop.
+let CP = null;
+const communityClear = man => {
+  if (!CP) {
+    CP = new Map();
+    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/rooftop-props-meta.json'), 'utf8')), cf = path.join(ROOT, 'public/data/seoul-community-props.json');
+    const { lat, lon, kx, kz } = man.origin;
+    if (fs.existsSync(cf)) for (const site of JSON.parse(fs.readFileSync(cf, 'utf8'))) for (const k of meta.ck || []) for (const [la, lo] of site[k] || []) {
+      const x = (lo - lon) * kx, z = (lat - la) * kz, c = Math.floor(x / 10) + ',' + Math.floor(z / 10);
+      (CP.get(c) || CP.set(c, []).get(c)).push([x, z, (k === 's' ? 2.4 : 3.5) + 0.05]);
+    }
+  }
+  return (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [px, pz, r] of CP.get((Math.floor(x / 10) + i) + ',' + (Math.floor(z / 10) + j)) || []) if (Math.hypot(x - px, z - pz) < r) return false; return true; };
+};
 function bakeSlotLocked(name, rows, slot, MAN, check) {
-  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500;
+  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500, clear = communityClear(man);
   const DATA = path.join(path.dirname(MAN), 'bake.json'), META = path.join(path.dirname(MAN), 'bake-meta.json'), rd = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
   // [A50] 옮기기: 예전 manifest.bake(청크 키 → 행),bakeMeta가 있으면 그것이 기존 행 — 쓰기 때 manifest에서 지움
   const legacy = !!man.bake, old = legacy ? Object.values(man.bake).flat() : rd(DATA) || [], names = (legacy ? man.bakeMeta : rd(META))?.names || FILES;
   for (const r of old) if (names[r[0]] !== FILES[r[0]]) throw new Error(`[bake] slot ${r[0]}: 구울 때 '${names[r[0]]}', 지금 FILES '${FILES[r[0]]}' — FILES 순서가 바뀜(끝에만 추가), 모든 bake 스크립트 다시 실행`);
   const key = r => [Math.floor(r[1] / size), Math.floor(r[3] / size)], cmp = (a, b) => { const [ax, az] = key(a), [bx, bz] = key(b); return ax - bx || az - bz || a[0] - b[0] || a[1] - b[1] || a[3] - b[3] || a[2] - b[2] || a[4] - b[4]; };
   // 다른 슬롯의 예전 행도 지금 정밀도로 다시 반올림(같은 bakeRow — 이미 반올림된 행이면 그대로)
-  const bake = [...old.filter(r => r[0] !== slot).map(r => bakeRow(r[0], r.slice(1))), ...rows.map(row => bakeRow(slot, row))].sort(cmp);
+  const bake = [...old.filter(r => r[0] !== slot).map(r => bakeRow(r[0], r.slice(1))), ...rows.map(row => bakeRow(slot, row)).filter(r => clear(r[1], r[3]))].sort(cmp);
   const used = Math.max(-1, ...bake.map(r => r[0])), meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot).length;
   // [BLDG-A51] 런타임은 1km 타일(DEM 지형 타일과 같은 격자 ⌊x/1000⌋_⌊z/1000⌋)마다 bake_{tx}_{tz}.json만 받음(플레이어 400m 안에 걸치는 타일) — 행 있는 타일 키 목록 bake-tiles.json을 먼저 받아
   //   빈 타일은 요청하지 않음(404 0). bake.json은 빌드 원본(다음 굽기,trim-school-cover 등 도구가 읽음, 런타임은 안 받음). 타일 행 = bake.json 순서 그대로 나눔
