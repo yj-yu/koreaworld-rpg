@@ -9,6 +9,8 @@ import {
   compileCommunityRegistry,
   scaffoldContribution,
 } from '../scripts/contrib.mjs';
+import { fixAiPunct, hasAiPunct, AI_PUNCT_NAMES } from '../scripts/lib/ai-punct.mjs';
+import { TEXT_EXTS, SKIP_DIRS } from '../scripts/lib/text-files.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -102,6 +104,9 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   }).some(e => /GLB missing/.test(e)));
   // Reject middle dot (U+00B7) anywhere in contribution fields
   assert.ok(validateContribution({ ...validBase, name: '중간점\u00b7금지' }).some(e => /comma/.test(e)));
+  // Reject em dash (U+2014) and en dash (U+2013) too
+  assert.ok(validateContribution({ ...validBase, name: '줄표\u2014금지' }).some(e => /comma/.test(e)));
+  assert.ok(validateContribution({ ...validBase, name: '반줄표\u2013금지' }).some(e => /comma/.test(e)));
   console.log('[PASS] 3. Validator guardrails block overseas coords, phone/URL leaks, bad colors, middle dots, & missing GLBs');
 }
 
@@ -136,11 +141,8 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   console.log('[PASS] 4. Map URL scaffolder parses KakaoMap & Naver EPSG:3857 URLs and auto-detects Seoul/regional districts');
 }
 
-// 5. Repository-Wide No-Middle-Dot (U+00B7) Regression Guard
+// 5. Repository-Wide No-AI-Punctuation Regression Guard (U+00B7 middle dot, U+2014 em dash, U+2013 en dash)
 {
-  const MIDDLE_DOT = '\u00b7';
-  const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml', '.css', '.txt']);
-  const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist']);
   const offenders = [];
 
   function walk(dir) {
@@ -150,13 +152,19 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
         if (!SKIP_DIRS.has(ent.name)) walk(full);
       } else if (ent.isFile() && (TEXT_EXTS.has(path.extname(ent.name).toLowerCase()) || ent.name === 'LICENSE')) {
         const txt = fs.readFileSync(full, 'utf8');
-        if (txt.includes(MIDDLE_DOT)) offenders.push(path.relative(ROOT, full));
+        if (hasAiPunct(txt)) offenders.push(path.relative(ROOT, full));
       }
     }
   }
   walk(ROOT);
-  assert.deepEqual(offenders, [], `Found forbidden U+00B7 middle dot in: ${offenders.slice(0, 10).join(', ')}`);
-  console.log('[PASS] 5. Zero U+00B7 middle-dot characters across all repository text files');
+  assert.deepEqual(offenders, [], `Found forbidden ${AI_PUNCT_NAMES} in: ${offenders.slice(0, 10).join(', ')} (run node scripts/strip-middle-dot.mjs)`);
+  // The fixer turns each case into natural punctuation and never touches code outside the dash.
+  assert.equal(fixAiPunct('서울 \u2014 부산'), '서울, 부산');
+  assert.equal(fixAiPunct('3\u20135층'), '3~5층');
+  assert.equal(fixAiPunct("pb: '\u2014'"), "pb: '-'");
+  assert.equal(fixAiPunct('지하철\u00b7버스'), '지하철,버스');
+  assert.equal(fixAiPunct('const [x,,z] = p; // a \u2014 b'), 'const [x,,z] = p; // a, b');
+  console.log(`[PASS] 5. Zero ${AI_PUNCT_NAMES} characters across all repository text files`);
 }
 
 console.log('=== ALL OPEN-SOURCE COMMUNITY PIPELINE TESTS PASSED ===');

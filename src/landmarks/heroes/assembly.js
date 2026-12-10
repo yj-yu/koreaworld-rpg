@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — assembly (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, assembly (src/landmarks/index.js에서 무변경 이전)
 
 export function buildAssembly(A) {
   // 여의도 의사당 화강석 기단 + 정면 대계단

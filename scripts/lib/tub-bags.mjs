@@ -1,16 +1,16 @@
 /**
- * tub-bags.mjs — [BLDG-B91] Bag piles next to the red rubber tubs of the alley pot groups (B75), as bake rows for the A53 bag models.
+ * tub-bags.mjs, [BLDG-B91] Bag piles next to the red rubber tubs of the alley pot groups (B75), as bake rows for the A53 bag models.
  *   Used by scripts/bake-alley-bags.mjs, which bakes them into the same slots (alley-bags-3, alley-bags-2) as the A53 alley piles.
  *
- * estimated: true — procedural. There is no data on where bags are put out; this only moves the B75 bags (three identical balls in every
+ * estimated: true, procedural. There is no data on where bags are put out; this only moves the B75 bags (three identical balls in every
  *   tub group) to the A53 models with varied shape.
  * Positions: the runtime pot groups are recomputed here with the runtime code. The chunk worker runs in Node (Near build), and
  *   src/alley-pots.js placePotsSteps gets the same inputs as src/street-props.js chunkJob: own collider, 3×3 roads and building quads
  *   (ChunkCollider.quads, without bx/tank/ledge), road index (pad 0.3), shop strip geometry, road meshes within 12 m (groundIndex), runtime heightAt, terrain-loaded test.
- *   Each group with tub = true gets one pile in the B75 bag place: local X 1.4–2.2 m (X = along the wall, +Z = away from the wall), the area the
- *   runtime already keeps clear for tub groups. The pile centre sits at local X 1.76–1.80 and Z 0.1; y = the group's floor (same as the tub).
- * Shape (hash of the group position): the two-bag model 70 % at scale 0.72–0.82, the three-bag model 30 % at 0.58–0.64, so the pile's half-width
- *   (models 0.46 m and 0.57 m at scale 1) stays within 0.4 m of the centre, inside the 0.8 m place; yaw = group yaw ± 0.1; width/depth ratio ±5 %; height 0.92–1.08.
+ *   Each group with tub = true gets one pile in the B75 bag place: local X 1.4~2.2 m (X = along the wall, +Z = away from the wall), the area the
+ *   runtime already keeps clear for tub groups. The pile centre sits at local X 1.76~1.80 and Z 0.1; y = the group's floor (same as the tub).
+ * Shape (hash of the group position): the two-bag model 70 % at scale 0.72~0.82, the three-bag model 30 % at 0.58~0.64, so the pile's half-width
+ *   (models 0.46 m and 0.57 m at scale 1) stays within 0.4 m of the centre, inside the 0.8 m place; yaw = group yaw ± 0.1; width/depth ratio ±5 %; height 0.92~1.08.
  * Parallel: chunk files are split into BAKE_JOBS (default 6) contiguous shards on worker_threads; rows are sorted afterwards, so the output does not depend on the split.
  */
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ export async function tubBagRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6,
 }
 
 if (!isMainThread) {
-  await import('./node-shim.mjs'); // [BLDG-A5cp] 훅,fetch 대역은 스레드마다 — 워커 안에서도 src/ 모듈보다 먼저
+  await import('./node-shim.mjs'); // [BLDG-A5cp] 훅,fetch 대역은 스레드마다, 워커 안에서도 src/ 모듈보다 먼저
   const P = f => pathToFileURL(path.join(ROOT, f)).href;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };

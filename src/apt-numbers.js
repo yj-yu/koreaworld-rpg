@@ -1,7 +1,7 @@
-// [B13] 아파트 측벽 동 번호 'NNN동' — 절차적 추정(실제 동 번호 아님: 건물 위치 해시로 101~120)
+// [B13] 아파트 측벽 동 번호 'NNN동', 절차적 추정(실제 동 번호 아님: 건물 위치 해시로 101~120)
 // 대상: collider 건물 중 용도 k=1(아파트, [B17]), 옥상 − 지반 30m 이상, 가장 긴 변 축 길이 ≥ 폭 × 2(판상형),폭 8~25m
-// 위치: 측벽(긴 축과 거의 직각인 10m 이상 변 — 판상형에선 사실상 양끝 측벽) 옥상 4.8m 아래 중앙, 벽에서 0.08m 앞. 앞 3m가 그 높이보다 높은 다른 건물 안이면 생략
-// 글자: 런타임 캔버스 아틀라스 1장(0~9,동). 인스턴스 = 글자 1개, 글자는 per-instance morph로 11개 사각형 중 하나만 펼침 — 커스텀 셰이더 없음
+// 위치: 측벽(긴 축과 거의 직각인 10m 이상 변, 판상형에선 사실상 양끝 측벽) 옥상 4.8m 아래 중앙, 벽에서 0.08m 앞. 앞 3m가 그 높이보다 높은 다른 건물 안이면 생략
+// 글자: 런타임 캔버스 아틀라스 1장(0~9,동). 인스턴스 = 글자 1개, 글자는 per-instance morph로 11개 사각형 중 하나만 펼침, 커스텀 셰이더 없음
 //   (공용 morph 옵션은 대상 1개(0번)라 글자 11개 one-hot은 여기 write에서)
 // [B15] 통합본 공용부(BLDG-A5j) 위로: 공용 isBldg,edge,ring,ctx.H, 다른 모듈처럼 옵션 그대로 넘기고 props 반환
 import * as THREE from './three-ns.js';
@@ -10,11 +10,11 @@ import { createStreetProps, pip, hash, isBldg, edge, ring, run, Mmax, Mmin, Mabs
 
 const G = 11;
 // [BLDG-A5o] 인자 이름 = 공용 compute ctx 이름(coll,blds,H*ter) → compute에 함수 그대로
-export const placeNumbers = o => run(placeNumbersSteps(o)); // [BLDG-A5v] 동기판(도구용) — 공용부 compute는 생성기만 받음
+export const placeNumbers = o => run(placeNumbersSteps(o)); // [BLDG-A5v] 동기판(도구용), 공용부 compute는 생성기만 받음
 export function* placeNumbersSteps({ coll: own, bAt, H: heightAt }) {
   const out = [];
   for (const b of own) {
-    if (b.k !== 1 || !isBldg(b) || b.top - heightAt(b.x0, b.z0) < 30) continue; // [B17] 충돌체 용도 k=1(아파트)만 — 상업,학교,공공,종교 제외
+    if (b.k !== 1 || !isBldg(b) || b.top - heightAt(b.x0, b.z0) < 30) continue; // [B17] 충돌체 용도 k=1(아파트)만, 상업,학교,공공,종교 제외
     const P = b.pts, [, , s, n] = ring(P), E = [];
     let L = 0, u;
     for (let i = 0; i < n; i++) { const e = edge(P, i, n); E.push(e); if (e[4] > L) { L = e[4]; u = e; } }

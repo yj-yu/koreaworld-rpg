@@ -239,12 +239,12 @@ function quantCoord(w, base) {
   return Math.max(0, Math.min(65535, Math.round((w - base + 250) * 64)));
 }
 
-// 상가 상호 정제 (U+00B7 가운뎃점 완벽 배제, 2..11자)
+// 상가 상호 정제 (가운뎃점 U+00B7, 줄표 U+2014, 반줄표 U+2013 배제, 2..11자)
 function cleanShopName(nm, br) {
-  let s = String(nm || '').replace(/\u00b7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
+  let s = String(nm || '').replace(/\u00b7/g, ',').replace(/\s*[\u2013\u2014]\s*/g, ' ').replace(/_/g, ' ').split('(')[0].trim();
   if (!s) return '';
   if (br && !/본점$/.test(br) && s.length <= 5) {
-    const b = String(br).replace(/\u00b7/g, ',').split('(')[0].trim();
+    const b = String(br).replace(/\u00b7/g, ',').replace(/\s*[\u2013\u2014]\s*/g, ' ').split('(')[0].trim();
     if (b && b.length <= 4 && !s.includes(b)) s = `${s} ${b}`;
   }
   if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');

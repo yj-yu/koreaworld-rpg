@@ -361,7 +361,7 @@ for (const [ck, entry] of chunkCache) {
     } else if (oneway) {
       targetW = Math.max(3.6, Math.min(10.5, bt * 0.68));
     } else if (bt <= 6.5) {
-      // Korean residential alley (길) — tighten inflated 7.2m alleys to realistic 3.4..5.8m
+      // Korean residential alley (길), tighten inflated 7.2m alleys to realistic 3.4..5.8m
       targetW = Math.max(3.4, Math.min(5.8, bt * 0.86));
     } else {
       // Two-way collector / main street (carriageway excluding sidewalks)

@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * bake-alley-bags.mjs — [BLDG-A53] 상가 골목 종량제 봉투 무리(GLB 2종: alley-bags-3 세 봉투, alley-bags-2 두 봉투, rooftop-props FILES 끝 슬롯)를
+ * bake-alley-bags.mjs, [BLDG-A53] 상가 골목 종량제 봉투 무리(GLB 2종: alley-bags-3 세 봉투, alley-bags-2 두 봉투, rooftop-props FILES 끝 슬롯)를
  *   빌드 단계에서 public/chunks/bake.json(A48,A50 형식)에 굽는다. 런타임 코드 0줄(FILES 이름만).
  *
- * estimated: true — 절차적 추정. 실제 배출 위치,요일,봉투 색 데이터 없음. '상가 골목 가장자리에 저녁마다 내놓는 봉투'가 있을 법한 자리일 뿐.
+ * estimated: true, 절차적 추정. 실제 배출 위치,요일,봉투 색 데이터 없음. '상가 골목 가장자리에 저녁마다 내놓는 봉투'가 있을 법한 자리일 뿐.
  * '복사 티' 줄이기: 모델 2종(해시로 고름) × yaw(골목 방향 ± 0.5rad) × 크기 0.8~1.15 × 가로,깊이 비 ±12% × 좌우 뒤집기 없음(뒤집으면 면 감김이 뒤집혀 빛이 틀림).
  *
- * 모델: gpu-a asset3d a3 alley_trash_bags_c_v2_s2(세 봉투),v2_s1(두 봉투) _vc.glb(600tri, 정점색 RGBA8) — 원래 색(하늘,자주)은 서울 봉투와 달라
- *   --glb <a3 lod 폴더>를 주면 색만 바꿔 public/models/alley-bags-{3,2}.glb로 씀: 밝기(최대 채널)는 0.62~1 배로 남기고 색조만 —
+ * 모델: gpu-a asset3d a3 alley_trash_bags_c_v2_s2(세 봉투),v2_s1(두 봉투) _vc.glb(600tri, 정점색 RGBA8), 원래 색(하늘,자주)은 서울 봉투와 달라
+ *   --glb <a3 lod 폴더>를 주면 색만 바꿔 public/models/alley-bags-{3,2}.glb로 씀: 밝기(최대 채널)는 0.62~1 배로 남기고 색조만,
  *   R > G(자주 쪽) → 연노랑(236,224,168), 아니면(하늘 쪽) → 흰색(234,236,232). 정점 위치,삼각형,크기는 그대로(바이트 수 같음).
  *
  * 규칙(결정적: 청크 파일 이름순 → 청크 안 도로 순서 → 선 따라 3m 걸음 → 왼쪽,오른쪽, bake-alley-hydrants와 같은 골목,격자):
  *   골목 = 도로 등급 c 5,6, 교량 아님. 후보 = 중심선에서 반폭 + 0.6m 바깥(봉투 무리 중심, 깊이 반폭 ≤ 0.5m라 차도 가장자리에 닿지 않음)
- *   ① 상가: 후보 8m 안에 상업(k=3) 건물 외곽선  ② 어느 건물 안도 아니고 외곽선에서 2.0m 이상(런타임 골목 화분 무리,대야+봉투(벽 앞 ≤ 1.2m),입간판(벽 앞 0.85~1.35m)과 바닥이 겹치지 않게 — 실제 배치 계수: 0.9m일 때 화분 22,입간판 6 → 2.0m일 때 0)
+ *   ① 상가: 후보 8m 안에 상업(k=3) 건물 외곽선  ② 어느 건물 안도 아니고 외곽선에서 2.0m 이상(런타임 골목 화분 무리,대야+봉투(벽 앞 ≤ 1.2m),입간판(벽 앞 0.85~1.35m)과 바닥이 겹치지 않게, 실제 배치 계수: 0.9m일 때 화분 22,입간판 6 → 2.0m일 때 0)
  *   ③ 모든 도로(자기 포함) 차도 가장자리에서 0.5m 이상  ④ 특화 구역(manifest.zones),히어로 랜드마크 밖
  *   ⑤ 지반: 후보와 ±0.5m 네 점 높이 차 ≤ 0.25m  ⑥ 상가 밀집: 후보 25m 안 상업 건물(외곽선 상자 중심) DENSE 동 이상  ⑦ 이미 구운 봉투와 SPACING m 이상  ⑧ 구운 소화전(슬롯 11)과 3m 이상
  *   밀도 근거(bake.json gzip 상한 150KB 안): DENSE,SPACING 4,40 → 2,025무리(+30KB), 전 상가 골목(밀집 조건 없음)은 6천~1만 무리(+60~150KB)라 제외
@@ -30,7 +30,7 @@ const ROOT = path.resolve(import.meta.dirname, '..'), argv = process.argv.slice(
 const DIR = arg('--dir') ? path.resolve(arg('--dir')) : path.join(ROOT, 'public/chunks'), man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
 const DENSE = 4, SPACING = 40, STEP = 3, COMM_R = 8, BLD = 2.0, OFF = 0.6, ROAD = 0.5, G = 50;
 
-// --glb: 색만 바꿔 쓰기(정점색 COLOR_0 RGBA8 normalized — 아니면 실패)
+// --glb: 색만 바꿔 쓰기(정점색 COLOR_0 RGBA8 normalized, 아니면 실패)
 if (arg('--glb')) for (const [src, dst] of [['alley_trash_bags_c_v2_s2_vc.glb', 'alley-bags-3.glb'], ['alley_trash_bags_c_v2_s1_vc.glb', 'alley-bags-2.glb']]) {
   const b = Buffer.from(fs.readFileSync(path.join(arg('--glb'), src))), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = 20 + n + 8;
   for (const m of j.meshes) for (const p of m.primitives) {
@@ -97,7 +97,7 @@ for (const r of alleys) {
 const peakOf = list => { let p = 0; const bin = new Map(); for (const [x, , z] of list) { const k = cellOf(x, z, 100); bin.set(k, (bin.get(k) || 0) + 1); }
   for (const k of bin.keys()) { const [i, j] = k.split(',').map(Number); let n = 0; for (let a = -4; a <= 4; a++) for (let c = -4; c <= 4; c++) if (a * a + c * c <= 20) n += bin.get((i + a) + ',' + (j + c)) || 0; p = Math.max(p, n); } return p; };
 console.log(`[alley-bags] 골목 ${alleys.length}개 → 세 봉투 ${rows[3].length}+${rows['3m'].length}, 두 봉투 ${rows[2].length}+${rows['2m'].length}, 400m 원 안 최대 ${['3', '3m', '2', '2m'].map(q => peakOf(rows[q])).join(', ')}(슬롯 상한 200)`);
-// [BLDG-B91] 골목 화분 무리의 빨간 대야 옆 봉투 더미(B75의 똑같은 공 3개 대신) — 같은 두 슬롯에 함께 굽는다(bakeSlot은 슬롯째 바꿈). 규칙은 scripts/lib/tub-bags.mjs
+// [BLDG-B91] 골목 화분 무리의 빨간 대야 옆 봉투 더미(B75의 똑같은 공 3개 대신), 같은 두 슬롯에 함께 굽는다(bakeSlot은 슬롯째 바꿈). 규칙은 scripts/lib/tub-bags.mjs
 //   A53 무리와 2m 안이면 대야 쪽을 생략. --dir를 주면(다른 청크 폴더) 대야 쪽은 생략(런타임 워커 재현이 public/chunks 기준)
 if (!arg('--dir')) {
   const { tubBagRows } = await import('./lib/tub-bags.mjs'), tb = await tubBagRows(), mine = [...rows[3], ...rows[2], ...rows['3m'], ...rows['2m']]; // [BLDG-A56] 반전본 행도 A53 무리

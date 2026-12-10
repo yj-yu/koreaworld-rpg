@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — ifc-parc1 (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, ifc-parc1 (src/landmarks/index.js에서 무변경 이전)
 
 export function buildIfc(A) {
   // IFC Mall 아트리움 포디움 (중심 부근)

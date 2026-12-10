@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — parc1 (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, parc1 (src/landmarks/index.js에서 무변경 이전)
 
 export function buildParc1(A) {
   // 더현대 서울 테라스형 포디움 + 유리 천창 돔

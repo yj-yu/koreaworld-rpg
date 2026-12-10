@@ -1,8 +1,8 @@
-// [B11] 상가 앞 보도 A형 입간판 — 절차적 추정(실측 아님: 상호,문자 없음, 실제 위치 데이터 없음)
+// [B11] 상가 앞 보도 A형 입간판, 절차적 추정(실측 아님: 상호,문자 없음, 실제 위치 데이터 없음)
 // 상가 띠 면(T53 결과, projecting-signs facesFromShop) 중 해시 30%: 면 위 해시 지점, 벽에서 1.1m 앞 보도에 길 쪽을 보게 세움
 // 생략: 간판 바닥 네 모서리(±0.3,±0.25m),중심이 차도(c≤5, 다리 제외) 노면 + 0.3m 안, 어느 건물 안, 지형 미로딩. 색 = 그 면 상가 띠 색(instanceColor)
 // 공용 street-props(target 'shop'). InstancedMesh 1개, Lambert, 셰이더 0
-// [BLDG-A5k] 통합본 공용부에 맞춤(civic b3b6cd66과 같은 규칙): 공용 roadIndex(pad 0.3 — 상자 ±(폭/2+0.3)으로 civic 판 격자와 같음),mergeParts,기본 write,공용 프레임 예산(생성기, 면 8개마다 yield)
+// [BLDG-A5k] 통합본 공용부에 맞춤(civic b3b6cd66과 같은 규칙): 공용 roadIndex(pad 0.3, 상자 ±(폭/2+0.3)으로 civic 판 격자와 같음),mergeParts,기본 write,공용 프레임 예산(생성기, 면 8개마다 yield)
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, run, mergeParts, groundIndex, Matan2 } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';

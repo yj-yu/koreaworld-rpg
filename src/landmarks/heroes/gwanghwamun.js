@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — gwanghwamun (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, gwanghwamun (src/landmarks/index.js에서 무변경 이전)
 
 export function buildGwanghwamun(A) {
   // 남향 월대 화강석 기단 (-6m 스커트, 보행자 발밑 0.12m 마감) + 좌우 석조 난간 & 해태상
@@ -29,7 +29,7 @@ export function buildGwanghwamun(A) {
     A.box('stone', x, 8.32, 4.9, 2.2, 0.65, 0.85, 0, 0xe4ddd0);
     A.box('stone', x, 8.32, -4.9, 2.2, 0.65, 0.85, 0, 0xe4ddd0);
   }
-  // 1층 문루 — 주홍 원형 기둥 열주 + 어두운 목조 격자문 + 흰색 '광화문' 현판
+  // 1층 문루, 주홍 원형 기둥 열주 + 어두운 목조 격자문 + 흰색 '광화문' 현판
   A.box('dark', 0, 7.8, 0, 29.6, 3.6, 7.4, 0, 0x261a16);
   A.box('heritage', 0, 7.8, 0, 30.2, 0.55, 7.8, 0, 0x8f2d22);
   for (let i = -3; i <= 3; i++) {

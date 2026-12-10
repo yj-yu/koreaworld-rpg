@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — ddp (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, ddp (src/landmarks/index.js에서 무변경 이전)
 
 export function buildDdp(A) {
   // 자하 하디드 비정형 유선형 알루미늄 3개 매스 (알림터, 배움터, 살림터) + 테이퍼 언더컷 + 야간 LED 코브

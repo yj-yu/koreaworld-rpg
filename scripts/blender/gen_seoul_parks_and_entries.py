@@ -1,13 +1,13 @@
 """
-scripts/blender/gen_seoul_parks_and_entries.py — Blender 4.0.2 Headless Seoul Parks (R05) & Building Typology Pack (Push 12)
+scripts/blender/gen_seoul_parks_and_entries.py, Blender 4.0.2 Headless Seoul Parks (R05) & Building Typology Pack (Push 12)
 
 Generates 4 pedestrian-eye-level (1.65m) photorealistic, single-mesh, vertex-colored (COLOR_0),
 outward-normal, slope-skirted GLB assets (1:1 meters, Three.js Y-up via export_yup=True;
 Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/park-pavilion.glb     — Traditional Korean hexagonal timber park pavilion (육각정/정자, <46 KB, <950 tris)
-  2. public/models/park-bench-lamp.glb   — Cedar-slat park bench + bronze lantern + park trail signboard (<28 KB, <520 tris)
-  3. public/models/apt-gate.glb          — Korean brand apartment complex main entrance portal (문주, <38 KB, <700 tris)
-  4. public/models/villa-stair-entry.glb — Korean multi-family villa / Seongsu brick-loft entry & stair core (<32 KB, <580 tris)
+  1. public/models/park-pavilion.glb, Traditional Korean hexagonal timber park pavilion (육각정/정자, <46 KB, <950 tris)
+  2. public/models/park-bench-lamp.glb, Cedar-slat park bench + bronze lantern + park trail signboard (<28 KB, <520 tris)
+  3. public/models/apt-gate.glb, Korean brand apartment complex main entrance portal (문주, <38 KB, <700 tris)
+  4. public/models/villa-stair-entry.glb, Korean multi-family villa / Seongsu brick-loft entry & stair core (<32 KB, <580 tris)
 
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py

@@ -1,16 +1,16 @@
 """
-scripts/blender/gen_market_alley_props.py — Blender 4.0.2 Headless Seoul Traditional Markets & Alley Street Props (R19)
+scripts/blender/gen_market_alley_props.py, Blender 4.0.2 Headless Seoul Traditional Markets & Alley Street Props (R19)
 SPDX-License-Identifier: ISC
 
 Generates 3 iconic Seoul traditional market & alley GLB assets (광장,남대문,통인,망원,경동시장):
-  1. public/models/market-stall-awning.glb — Traditional Korean market stall with crimson-cream striped
+  1. public/models/market-stall-awning.glb, Traditional Korean market stall with crimson-cream striped
      tarpaulin awning, brushed galvanized steel pipe frame, wooden counter & colorful stacked produce crates,
      -0.35 m buried skirt, warm tungsten under-awning hanging bulbs (wG) & backlit menu board (uI)
      (night-only glow, 0 daytime glow leak, <=600 tris, <=45 KiB).
-  2. public/models/alley-convex-mirror.glb — Iconic Korean alley orange-hooded convex traffic mirror
+  2. public/models/alley-convex-mirror.glb, Iconic Korean alley orange-hooded convex traffic mirror
      (도로 반사경) on galvanized steel pole + yellow/black safety stripe collar + concrete footing (-0.35 m skirt),
      domed metallic mirror lens (0 daytime & 0 night glow leak, <=600 tris, <=45 KiB).
-  3. public/models/market-standing-sign.glb — Classic Korean street/market standing A-frame signboard
+  3. public/models/market-standing-sign.glb, Classic Korean street/market standing A-frame signboard
      + stacked cobalt-blue & terracotta-red plastic market crates (입간판 + 시장 플라스틱 상자),
      -0.35 m buried skirt, warm night-only illuminated menu panel (uI, 0 daytime leak, <=600 tris, <=45 KiB).
 

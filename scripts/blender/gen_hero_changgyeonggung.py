@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_changgyeonggung.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_changgyeonggung.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A27 Changgyeonggung Palace Complex (창경궁 홍화문, 명정문, 명정전, Jongno-gu Waryong-dong, 37.578813, 126.995621)
 Zero-JS GLB Hero Asset (`public/models/heroes/changgyeonggung.glb`) loaded via A25 GLTFLoader pipeline.
@@ -471,7 +471,7 @@ def build_honghwamun(stone, timber, roof, em):
     build_paljak_roof(roof, timber, gx, y_eave1 + 0.76, gz, w=19.4, d=13.6, h=2.45,
                       nx=4, ny=2, ribs=True, upper_ridge=False, rafters=True)
 
-    # Upper story 2nd-floor pavilion (상층 문루 — iconic 2-story silhouette of Honghwamun!)
+    # Upper story 2nd-floor pavilion (상층 문루, iconic 2-story silhouette of Honghwamun!)
     y_u0 = y_eave1 + 2.40
     y_eave2 = y_u0 + 2.85
     c2x = [gx - 6.8, gx - 4.1, gx - 1.4, gx + 1.4, gx + 4.1, gx + 6.8]
@@ -496,7 +496,7 @@ def build_honghwamun(stone, timber, roof, em):
         for cz in c2z:
             timber.cylinder(cx, y_u0, cz, 0.24, 0.21, y_eave2 - y_u0, 5, RED_COL, 1.0)
 
-    # Gold-framed dark-ink royal plaque (홍화문 현판 — blank dark ink panel, no text) facing East (+Z)
+    # Gold-framed dark-ink royal plaque (홍화문 현판, blank dark ink panel, no text) facing East (+Z)
     timber.slim_box(gx, y_eave2 - 0.92, gz + 3.65, 3.00, 1.22, 0.18, DAN_GOLD, 1.06)
     timber.slim_box(gx, y_eave2 - 0.80, gz + 3.73, 2.56, 0.90, 0.10, PLAQUE_INK, 1.0)
 
@@ -695,7 +695,7 @@ def build_myeongjeongjeon(stone, timber, roof, em):
         stone.slim_box(dx, y_w2, dz, 1.02, 0.34, 1.02, STONE_LIGHT, 1.03)
         timber.cylinder(dx, y_w2 + 0.34, dz, 0.35, 0.52, 0.56, 6, BRONZE_DARK, 1.0, cap_top=True)
 
-    # Single-story 5 x 3-bay Throne Hall (authentically 단층 팔작지붕 — Korea's oldest royal throne hall!)
+    # Single-story 5 x 3-bay Throne Hall (authentically 단층 팔작지붕, Korea's oldest royal throne hall!)
     c1x = [sx - 9.2, sx - 5.7, sx - 2.1, sx + 2.1, sx + 5.7, sx + 9.2]
     c1z = [sz - 5.4, sz - 1.8, sz + 1.8, sz + 5.4]
     y_eave = y_w2 + 5.15
@@ -731,7 +731,7 @@ def build_myeongjeongjeon(stone, timber, roof, em):
             timber.slim_box(wx, y_w2 + 1.70, wz, 0.14, 2.05, 2.6, WOOD_DOOR, 0.96, cap_top=False)
             timber.slim_box(wx + side * 0.05, y_w2 + 1.84, wz, 0.06, 1.75, 2.2, WALL_HANJI, 1.0, cap_top=False)
 
-    # Gold-framed dark-ink royal plaque (명정전 현판 — blank ink, no text)
+    # Gold-framed dark-ink royal plaque (명정전 현판, blank ink, no text)
     timber.slim_box(sx, y_eave - 0.92, sz + 5.75, 3.45, 1.40, 0.20, DAN_GOLD, 1.06)
     timber.slim_box(sx, y_eave - 0.78, sz + 5.84, 2.96, 1.04, 0.10, PLAQUE_INK, 1.0)
 
