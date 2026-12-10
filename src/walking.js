@@ -73,7 +73,7 @@ export function createWalking(
         return;
       }
     }
-    const [fwd, side, run] = axes(keys), sp = run ? 9 : 4.2, mv = fwd || side;
+    const [fwd, side, run] = axes(keys), sp = st.bike ? (run ? 10.5 : 6.5) : run ? 9 : 4.2, mv = fwd || side;
     velVec.set(0, 0, 0);
     if (mv) {
       const a = st.camYaw + PI - Mat(side, fwd), tx = Ms(a), tz = Mc(a), d = a - st.yaw;
@@ -99,7 +99,7 @@ export function createWalking(
     clampW(P); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
     const u = person.userData, s = Ms(st.walkPhase) * (mv ? (run ? .9 : .6) : 0);
     setThrust(person, st.onGround ? 0 : .25, performance.now() / 1e3);
-    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0;
+    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv);
   }
 
   return { updateWalk, getRoofProgress, get coyoteT() { return coyoteT; } };

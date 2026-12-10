@@ -173,8 +173,9 @@ const walking = createWalking(
 const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
+const togglePhone = once(() => import('./phone/index.js').then(m => m.createPhone({ G: window.__game, toast, safeTeleport, toggleCar, ws: boot.worldStatic }))), phoneT = () => togglePhone().then(p => p.toggle());
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
-[openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity()].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
+[openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity(), phoneT].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
@@ -196,7 +197,7 @@ const kH = [
   () => env.cycleQuality(), e => { e.preventDefault(); env.togglePerf(); },
   () => { const e = $(HP[6]).style; e.display = e.display === 'none' ? '' : 'none'; }, () => closeModals(1),
   () => { if (st.mode !== 'walk') return; if (fleet.paraOpen) fleet.stowParachute(); else ensureFleet().then(f => { if (!f.deployParachute(person)) toast(T[2]); }); },
-  () => (R.community?.open ? R.community.close() : openCommunity()),
+  () => (R.community?.open ? R.community.close() : openCommunity()), phoneT,
 ];
 const keyActions = Object.fromEntries(UI.kMap.map((k, i) => [k, kH[i]]));
 
@@ -460,7 +461,7 @@ const G = {
   get snu() { return zones.get('snu'); }, get perf() { return env.perf; },
   streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
-  setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
+  setSkinMode, phone: togglePhone, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; });
 const pFbs = [landmarks, fleet, avatar, traffic, weather, subway, quests, mobile, zones];
