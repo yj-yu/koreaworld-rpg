@@ -330,14 +330,36 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 
 
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
+def make_mid_rail_weld(post_x, rail_direction, face_direction):
+    weld = bmesh.new()
+    # Sink the roots into both tubes and taper the bead at each end.
+    corner_x = post_x + rail_direction * 0.034
+    corner_y = face_direction * 0.023
+    rows = []
+    for z, leg in ((0.540, 0.001), (0.545, 0.004), (0.575, 0.004), (0.580, 0.001)):
+        rows.append([
+            weld.verts.new((corner_x + rail_direction * x, corner_y + face_direction * y, z))
+            for x, y in ((-0.001, -0.001), (leg, -0.001), (-0.001, leg))
+        ])
+    weld.faces.new(rows[0])
+    weld.faces.new(rows[-1])
+    for lower, upper in zip(rows, rows[1:]):
+        for index in range(3):
+            next_index = (index + 1) % 3
+            weld.faces.new((lower[index], lower[next_index], upper[next_index], upper[index]))
+    bmesh.ops.recalc_face_normals(weld, faces=list(weld.faces))
+    return weld
+
+
 def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
                              gray_fence_collars=False, fence_base_fasteners=False,
                              rounded_bollard_caps=False, flush_bands=False,
                              satin_top_strip=False, chamfered_plates=False,
                              eased_upper_rail=False, powder_coat=False, satin_handrail=False,
-                             twin_bands=False):
+                             twin_bands=False, mid_rail_welds=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    satin_handrail = satin_handrail or mid_rail_welds
     powder_coat = powder_coat or satin_handrail
     eased_upper_rail = eased_upper_rail or powder_coat
     chamfered_plates = chamfered_plates or eased_upper_rail
@@ -394,6 +416,11 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
     trim_color = (0.66, 0.67, 0.68) if satin_handrail else STEEL_TOP
     add_part(bm, cmap, top_strip, trim_color)
     add_part(bm, cmap, make_box(1.94, 0.046, 0.042, (0.0, 0.0, 0.56)), ANTHRACITE)
+    if mid_rail_welds:
+        for post_x, rail_direction in ((-0.96, 1), (0.0, -1), (0.0, 1), (0.96, -1)):
+            for face_direction in (-1, 1):
+                weld = make_mid_rail_weld(post_x, rail_direction, face_direction)
+                add_part(bm, cmap, weld, ANTHRACITE)
     add_part(bm, cmap, make_box(1.94, 0.042, 0.036, (0.0, 0.0, 0.24)), STEEL_MID)
 
     # 2 center-bay vertical accent mullions (sleek Seoul Design rhythm)
@@ -439,7 +466,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if satin_handrail:
+        if mid_rail_welds:
+            filename = "seoul-bollard-fence-illustrative-mid-rail-welds.glb"
+        elif satin_handrail:
             filename = "seoul-bollard-fence-illustrative-satin-handrail.glb"
         elif powder_coat:
             filename = "seoul-bollard-fence-illustrative-powder-coat.glb"
@@ -801,6 +830,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-mid-rail-welds" in sys.argv:
+        build_seoul_bollard_fence(mid_rail_welds=True)
+        return
     if "--illustrative-fence-twin-bands" in sys.argv:
         build_seoul_bollard_fence(twin_bands=True)
         return
