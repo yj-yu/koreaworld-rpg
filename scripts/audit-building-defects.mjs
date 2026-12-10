@@ -263,7 +263,7 @@ async function createChecker() {
     for (const B of blds) {
       const P = B.pts, n = P.length >> 1;
       let gmin = Infinity, gsum = 0, cx = 0, cz = 0;
-      for (let i = 0; i < n; i++) { const g = H(P[i * 2], P[i * 2 + 1]), j = (i + 1) % n; gmin = Math.min(gmin, g, H(P[i * 2] + (P[j * 2] - P[i * 2]) / 2, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) / 2)); gsum += g; cx += P[i * 2]; cz += P[i * 2 + 1]; } // [BLDG-A5cz] gmin also over edge midpoints, like the worker since B104
+      for (let i = 0; i < n; i++) { const g = H(P[i * 2], P[i * 2 + 1]), j = (i + 1) % n; gmin = Math.min(gmin, g, ...[...Array(9).keys()].map(q => H(P[i * 2] + (P[j * 2] - P[i * 2]) * q / 8, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * q / 8))); gsum += g; cx += P[i * 2]; cz += P[i * 2 + 1]; } // [BLDG-A5cz] gmin also over edge midpoints, like the worker since B104
       cx /= n; cz /= n;
       const base = gmin - 1.2, floor = Math.min(gsum / n, H(cx, cz));
       let gap = 0, gx = 0, gz = 0, bury = 0, bx = 0, bz = 0;
