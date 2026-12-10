@@ -22,5 +22,6 @@ python3 scripts/palaces/apply_citywall_meta.py
 # 궁역 안 일반 청크 건물 제거 후 ARCH 아카이브 증분 동기화, 운동장 지문 갱신 (git HEAD 청크 기준)
 node scripts/audit-conflicts.mjs --fix
 node scripts/palaces/sync-arch-after-removal.mjs
+node scripts/palaces/apply-hanok-roofs.mjs
 node scripts/build-playgrounds.mjs
 ls -la public/models/heroes/palace-*.glb
