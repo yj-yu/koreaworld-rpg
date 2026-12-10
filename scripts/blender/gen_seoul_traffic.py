@@ -1,20 +1,25 @@
 """
 scripts/blender/gen_seoul_traffic.py -- procedural detailed AI traffic vehicles for src/traffic/index.js
 
-Writes public/models/seoul-traffic.glb with four named meshes (KHR_mesh_quantization int16 POSITION, stride 8;
+Writes public/models/seoul-traffic.glb (bus/taxi/sedan/suv) and public/models/seoul-traffic-2.glb (grandeur, sorento,
+ray, ev, truck, police, delivery; lighter level of detail) with named meshes (KHR_mesh_quantization int16 POSITION, stride 8;
 the 4th short is a palette index into mesh.extras.pal, expanded to a colour attribute by src/glb-lite.js; no NORMAL
 so three.js computeVertexNormals() rebuilds smooth/hard shading from the split vertices):
   'bus'   -- generic Seoul low-floor 10.9 m city bus (shared by traffic-blueBus / traffic-greenBus)
   'taxi'  -- generic mid-size sedan + Seoul roof taxi cap, baked orange taxi paint
   'sedan' -- generic compact sedan
   'suv'   -- generic compact SUV
+  file 2: 'grandeur' large sedan, 'sorento' mid-size SUV, 'ray' tall kei box car, 'ev' closed-nose electric crossover,
+          'truck' 1-ton cab-over with dry cargo box, 'police' crossover with baked white/blue livery + generic light bar
+          (no emblem or text), 'delivery' 125 cc scooter with top box (no rider)
 All designs are original/generic (no badges, logos or copied production shapes).
 Coordinates are written in three.js space: metres, +Y up, nose toward +Z, ground at y=0, curb side -X.
 
 Vertex-colour contract with trafficMat.onBeforeCompile (src/traffic/index.js, TGLB material variant):
   * body paint is pure white (all channels >= .69) -> multiplied by the per-instance livery/palette colour
   * every other colour has a channel < .69 and is left untinted (glass, rubber, chrome, trims, plates)
-  * HEAD  (.66,.78,.95) on z>2.2 = headlight (min channel < .69 so the wrap-around part stays untinted), TAIL (.80,.02,.03) on z<-2 = tail light
+  * HEAD  (.66,.78,.95) on z>.66 = headlight, TAIL (.80,.02,.03) / TAIL_DARK on z<-.6 = tail light (TGLB variant: Z=.6;
+    other reds keep b < .6 g, e.g. CALIPER, so they never light up)
   * LED   (0,1,0) = dot-matrix destination sign (front/rear |x|<.84, y 2.555..2.765; side |x|>1.2)
   * BUS_GLASS (g > 1.7 r, b > .1) above y 1.4 = cabin window night glow
   * TAXI_CAP (r > 1.8 b, g > .4) above y 1.44, |x|<.25 = roof taxi lamp
@@ -32,6 +37,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_GLB = os.path.join(ROOT, "public", "models", "seoul-traffic.glb")
+OUT_GLB2 = os.path.join(ROOT, "public", "models", "seoul-traffic-2.glb")
 SHOT_DIR = os.path.join(ROOT, ".agent-shots", "traffic")
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
@@ -63,7 +69,7 @@ CHROME = (0.52, 0.54, 0.56)
 SILVER = (0.42, 0.44, 0.46)
 DARKMET = (0.10, 0.105, 0.11)
 DISC = (0.20, 0.20, 0.21)
-CALIPER = (0.36, 0.04, 0.03)
+CALIPER = (0.36, 0.07, 0.03)     # b < .6 g: never matches the tail-lamp class
 PLATE = (0.64, 0.65, 0.66)
 INK = (0.02, 0.02, 0.025)
 AMBER = (1.0, 0.33, 0.0)
@@ -74,6 +80,11 @@ TAXI_CAP = (1.0, 0.72, 0.07)
 GRILLE_A = (0.014, 0.014, 0.016)
 GRILLE_B = (0.065, 0.068, 0.072)
 INTERIOR = (0.03, 0.03, 0.032)
+POL_BLUE = (0.010, 0.085, 0.50)    # police livery band (b < .62 so it never reads as a headlamp)
+POL_RED = (0.60, 0.015, 0.02)      # light-bar lenses (unlit by day; the flashing modules use TAXI_CAP)
+POL_LENS = (0.02, 0.06, 0.55)
+ALU = (0.60, 0.62, 0.64)           # cargo box aluminium (untinted)
+ALU_D = (0.42, 0.44, 0.46)
 
 
 # ---------------------------------------------------------------- tiny vector helpers
@@ -336,13 +347,13 @@ def disc_x(g, x, cy, cz, r, col, seg=16, side=1):
 
 
 # ---------------------------------------------------------------- wheels
-def wheel(g, cx, cy, cz, r, w, side, rim_r, style="alloy", seg=24):
+def wheel(g, cx, cy, cz, r, w, side, rim_r, style="alloy", seg=24, grooves=True):
     """Tyre + rim + hub + brake disc; outer face at cx (x), body inward along -side."""
     s = side
     # tyre: from outer bead over sidewall/tread to inner bead (axial offsets go inward = negative)
     sh = min(0.045, w * 0.2)
     gd = 0.007                                   # tread groove depth (V grooves)
-    ng = 2 if w > 0.4 else 1
+    ng = (2 if w > 0.4 else 1) if grooves else 0
     tread = [(r, -sh, RUBBER)]
     for k in range(1, ng + 1):
         a = -sh - (w - 2 * sh) * k / (ng + 1)
@@ -624,12 +635,12 @@ def greenhouse(g, sp, body, color_fn):
     g.add(verts, faces, cols, smooth=34.0)
 
 
-def arch_parts(g, sp, body, za, ya, Ra, w_in, side, lip_col, lip_w, lip_t, px):
+def arch_parts(g, sp, body, za, ya, Ra, w_in, side, lip_col, lip_w, lip_t, px, n_seg=20):
     """Wheel-well liner + inner wall + protruding lip around the arch cut-out."""
     yb = sp["bot"](za)
     s0 = max(-1.0, min(1.0, (yb - ya) / (Ra + 0.01)))
     a0 = math.asin(s0)
-    angs = [a0 + (math.pi - 2 * a0) * i / 20 for i in range(21)]  # rear-bottom .. over top .. front-bottom (z decreasing)
+    angs = [a0 + (math.pi - 2 * a0) * i / n_seg for i in range(n_seg + 1)]  # rear-bottom .. over top .. front-bottom (z decreasing)
     angs = list(reversed(angs))
     W2 = body.half_w(za)
     R = Ra + 0.004
@@ -746,6 +757,30 @@ CAR_SPECS = {
     "suv": dict(L=4.56, W=1.86, wb=2.70, f_oh=0.92, r=0.358, tw=0.235, rim=0.230,
                 roof_y=1.645, nose_y=0.84, cowl_y=1.035, deck_y=1.06, tail_y=1.04, clear=0.20,
                 zA_off=1.40, ws_len=0.70, roof_len=2.14, bl_len=0.22, suv=True, paint=PAINT),
+    # ---- seoul-traffic-2.glb (lighter level of detail: lod < 1)
+    # large sedan
+    "grandeur": dict(L=5.16, W=1.88, wb=2.885, f_oh=0.99, r=0.345, tw=0.235, rim=0.225,
+                     roof_y=1.405, nose_y=0.72, cowl_y=0.975, deck_y=1.04, tail_y=1.00, clear=0.15,
+                     zA_off=1.80, ws_len=0.86, roof_len=1.00, bl_len=1.00, suv=False, paint=PAINT, lod=0.7, dn=0.02, dt=0.025),
+    # mid-size SUV
+    "sorento": dict(L=4.94, W=1.90, wb=2.815, f_oh=0.94, r=0.365, tw=0.24, rim=0.235,
+                    roof_y=1.668, nose_y=0.88, cowl_y=1.06, deck_y=1.09, tail_y=1.07, clear=0.20,
+                    zA_off=1.44, ws_len=0.72, roof_len=2.36, bl_len=0.22, suv=True, paint=PAINT, lod=0.7, dn=0.04, dt=0.03),
+    # tall kei box car
+    "ray": dict(L=3.70, W=1.60, wb=2.52, f_oh=0.62, r=0.29, tw=0.185, rim=0.19,
+                roof_y=1.655, nose_y=0.80, cowl_y=1.00, deck_y=1.02, tail_y=1.00, clear=0.15,
+                zA_off=0.72, ws_len=0.72, roof_len=1.86, bl_len=0.10, suv=True, paint=PAINT, lod=0.7, dn=-0.04, dt=-0.04,
+                rails=False, over=dict(Rf=0.40, Rr=0.24, nf=3.4, nr=5.0)),
+    # electric crossover (closed nose, light bars)
+    "ev": dict(L=4.78, W=1.92, wb=2.89, f_oh=0.90, r=0.355, tw=0.24, rim=0.235,
+               roof_y=1.565, nose_y=0.76, cowl_y=0.98, deck_y=1.03, tail_y=1.00, clear=0.17,
+               zA_off=1.46, ws_len=0.95, roof_len=1.28, bl_len=0.78, suv=True, paint=PAINT, lod=0.7, dn=-0.08, dt=-0.04,
+               rails=False, grille="closed"),
+    # police crossover hatch (baked white/blue livery + generic light bar; no emblem)
+    "police": dict(L=4.66, W=1.89, wb=2.98, f_oh=0.82, r=0.35, tw=0.235, rim=0.23,
+                   roof_y=1.565, nose_y=0.80, cowl_y=1.00, deck_y=1.06, tail_y=1.04, clear=0.17,
+                   zA_off=1.36, ws_len=0.80, roof_len=1.78, bl_len=0.30, suv=True, paint=PAINT, lod=0.7, dn=-0.04, dt=0.0,
+                   rails=False, grille="closed", police=True),
 }
 
 
@@ -783,6 +818,14 @@ def make_car(kind):
                    nr=3.8 if not suv else 4.5, dz=0.08, crown=0.035 if not suv else 0.03, rs=0.10 if not suv else 0.085,
                    px=px, topf=[0.16, 0.33, 0.5, 0.65, 0.78, 0.88, 0.95, 1.0]))
     sp["fx"] = [0.0, 0.15, 0.28, 0.39, 0.49, 0.58, 0.66, 0.73, 0.79, 0.84, 0.88, 0.915, 0.945, 0.968, 0.984, 0.994]
+    lod = sp.get("lod", 1.0)
+    if lod < 1:
+        sp["fx"] = [0.0, 0.2, 0.36, 0.5, 0.62, 0.72, 0.81, 0.88, 0.93, 0.965, 0.985, 0.995]
+        sp["topf"] = [0.2, 0.42, 0.62, 0.78, 0.9, 1.0]
+    sp.update(sp.get("over", {}))
+    dn, dt = sp.get("dn", 0.0), sp.get("dt", 0.0)          # fascia feature height shifts vs the base sedan/SUV
+    closed = sp.get("grille") == "closed"
+    police = sp.get("police", False)
     sp["zfeat"] = [z_d1 - seam_w, z_d1 + seam_w, z_b - seam_w, z_b + seam_w, z_d3 - seam_w, z_d3 + seam_w,
                    zA, zA - 0.11, zC, za_f, za_r]
     belt0 = sp["cowl_y"]
@@ -812,7 +855,7 @@ def make_car(kind):
         sp["rows"] = [1.00, 0.96, 0.93, 0.90, 0.85, 0.79, 0.72, 0.65, 0.58, 0.505, 0.47, 0.42, 0.36, 0.30, 0.25]
     else:
         sp["rows"] = [0.95, 0.90, 0.855, 0.81, 0.765, 0.72, 0.66, 0.60, 0.53, 0.46, 0.38, 0.343, 0.335, 0.27, 0.22]
-    sp["rows"] = densify(sp["rows"], 0.05)
+    sp["rows"] = densify(sp["rows"], 0.05 if lod >= 1 else 0.1)
 
     def shear_f(y):
         yp = 0.46 if suv else 0.42
@@ -856,6 +899,8 @@ def make_car(kind):
                 return SEAM
         if n[1] > 0.5 and zA - 0.11 < z < zA + 0.004 and abs(x) < W2 * 0.86:
             return BLACK  # cowl / wiper well
+        if police and abs(n[0]) > 0.45 and 0.56 < y < 0.70 and zR + 0.25 < z < zF - 0.25:
+            return POL_BLUE  # side livery band
         return paint
 
     verts, faces, cols = body.build(tub_col)
@@ -873,8 +918,8 @@ def make_car(kind):
         t = superz(min(abs(f), 0.999), nr)
         return (f * W2 * px(y), y, zR + Rr - Rr * t + t * t * shear_r(y))
 
-    hl0, hl1 = (0.78, 0.87) if suv else (0.625, 0.705)
-    tl0, tl1 = (0.86, 0.96) if suv else (0.80, 0.895)
+    hl0, hl1 = (0.78 + dn, 0.87 + dn) if suv else (0.625 + dn, 0.705 + dn)
+    tl0, tl1 = (0.86 + dt, 0.96 + dt) if suv else (0.80 + dt, 0.895 + dt)
     for s in (-1, 1):
         us = [s * u for u in (0.50, 0.53, 0.56, 0.60, 0.64, 0.68, 0.72, 0.76, 0.80, 0.84, 0.88, 0.92, 0.95, 0.97, 0.985)]
         vs = lin_space(hl0, hl1, 6)
@@ -897,7 +942,7 @@ def make_car(kind):
         rr_ = (hl1 - hl0) * 0.30
         for f in (0.64, 0.74):
             cx, cy, cz = front_fn(s * f, vm)
-            revolve_z(g, cx, cy, cz + 0.004, [(rr_, 0.0, CHROME), (rr_ * 0.78, 0.004, HEAD), (rr_ * 0.4, 0.007, HEAD), (0.0, 0.008, HEAD)], 16, 1, smooth=50.0)
+            revolve_z(g, cx, cy, cz + 0.004, [(rr_, 0.0, CHROME), (rr_ * 0.78, 0.004, HEAD), (rr_ * 0.4, 0.007, HEAD), (0.0, 0.008, HEAD)], 16 if lod >= 1 else 12, 1, smooth=50.0)
         # tail lamps wrapping onto the quarter panel
         us = [s * u for u in (0.38, 0.46, 0.54, 0.64, 0.74, 0.84, 0.91, 0.96, 0.985)]
         us = [s * u for u in (0.38, 0.42, 0.46, 0.50, 0.54, 0.59, 0.64, 0.69, 0.74, 0.79, 0.84, 0.88, 0.91, 0.94, 0.96, 0.975, 0.985)]
@@ -916,20 +961,25 @@ def make_car(kind):
         # rear reflectors
         patch(g, rear_fn, [s * u for u in (0.62, 0.72, 0.82)], [trim_r + 0.03, trim_r + 0.055], lambda *a: TAIL, off=0.005, center_z=zR + 1.0)
         # front air-curtain slots / fog lamps
-        fy0 = 0.33 if not suv else 0.42
+        fy0 = (0.33 if not suv else 0.42) + dn
         patch(g, front_fn, [s * u for u in (0.70, 0.76, 0.82, 0.86)], lin_space(fy0, fy0 + 0.13, 3),
               lambda i, j, u, v: HEAD if (i == 1 and j == 1 and not suv) else GRILLE_A, off=0.006, center_z=zF - 1.0)
     # full-width rear light bar
     patch(g, rear_fn, lin_space(-0.38, 0.38, 8), [tl0 + 0.035, tl0 + 0.055], lambda *a: TAIL, off=0.007, center_z=zR + 1.0)
     # upper grille between the lamps
-    gu0, gu1 = (0.785, 0.855) if suv else (0.635, 0.69)
-    patch(g, front_fn, lin_space(-0.50, 0.50, 10), lin_space(gu0, gu1, 3),
-          lambda i, j, u, v: GRILLE_B if j == 1 else GRILLE_A, off=0.005, center_z=zF - 1.0)
-    # large lower cascading grille (slats) with chrome surround
-    gl0, gl1 = (0.40, 0.70) if suv else (0.28, 0.54)
+    gu0, gu1 = (0.785 + dn, 0.855 + dn) if suv else (0.635 + dn, 0.69 + dn)
+    if closed:   # closed EV nose: full-width LED light bar instead of an upper grille
+        patch(g, front_fn, lin_space(-0.50, 0.50, 10), [gu1 - 0.022, gu1 - 0.006], lambda *a: HEAD, off=0.006, center_z=zF - 1.0)
+    else:
+        patch(g, front_fn, lin_space(-0.50, 0.50, 10), lin_space(gu0, gu1, 3),
+              lambda i, j, u, v: GRILLE_B if j == 1 else GRILLE_A, off=0.005, center_z=zF - 1.0)
+    # large lower cascading grille (slats) with chrome surround (closed nose: slim lower intake)
+    gl0, gl1 = (0.40 + dn * 0.5, 0.70 + dn) if suv else (0.28 + dn * 0.5, 0.54 + dn)
+    if closed:
+        gl1 = gl0 + 0.12
     gw = 0.56 if suv else 0.52
 
-    NU, NV = 18, 12
+    NU, NV = (18, 12) if not closed else (14, 4)
 
     def gr_col(i, j, u, v):
         if i in (0, NU - 1) or j in (0, NV - 1):
@@ -952,6 +1002,8 @@ def make_car(kind):
 
     # ---- greenhouse
     gh_side = [(0.0, "belt"), (0.07, "side"), (0.24, "side"), (0.40, "side"), (0.56, "side"), (0.72, "side"), (0.90, "frame"), (1.0, "frame")]
+    if lod < 1:
+        gh_side = [(0.0, "belt"), (0.07, "side"), (0.40, "side"), (0.72, "side"), (0.90, "frame"), (1.0, "frame")]
     z_sw_end = zRR - (0.10 if not suv else 0.08)  # side glass rear end (C/D pillar starts)
     z_q = zRR + (0.12 if suv else 0.30)           # rear door / quarter glass divider
 
@@ -961,7 +1013,7 @@ def make_car(kind):
         return sp["roof_y"] - (0.035 if suv else 0.07) * ((z - mid) / hl) ** 2 - sp["gh_crown"]
 
     gh_base = 0.885
-    sp.update(dict(zA=zA, zWS=zWS, zRR=zRR, zC=zC, n_ws=10, n_bl=8 if not suv else 6, ws_u0=0.66 if not suv else 0.72, bl_u0=0.40 if not suv else 0.35,
+    sp.update(dict(zA=zA, zWS=zWS, zRR=zRR, zC=zC, n_ws=10 if lod >= 1 else 7, n_bl=(8 if not suv else 6) if lod >= 1 else 5, ws_u0=0.66 if not suv else 0.72, bl_u0=0.40 if not suv else 0.35,
                    gh_feat=[z_b - 0.045, z_b + 0.045, z_sw_end, z_q - 0.02, z_q + 0.02, zA - 0.08],
                    gh_side=gh_side, gh_base=gh_base, gh_sideh=0.80, gh_tumble=0.15 if not suv else 0.10,
                    gh_rr=0.07, gh_crown=0.025, roof=roof))
@@ -993,8 +1045,8 @@ def make_car(kind):
     for za in (za_f, za_r):
         for s in (-1, 1):
             arch_parts(g, sp, body, za, r, Ra, w_in, s, TRIM if suv else paint, 0.055 if suv else 0.02,
-                       0.022 if suv else 0.007, px)
-            wheel(g, s * (W2 * px(r) - 0.035), r, za, r, sp["tw"], s, sp["rim"], seg=28)
+                       0.022 if suv else 0.007, px, n_seg=20 if lod >= 1 else 13)
+            wheel(g, s * (W2 * px(r) - 0.035), r, za, r, sp["tw"], s, sp["rim"], seg=28 if lod >= 1 else 16, grooves=lod >= 1)
 
     # ---- mirrors (housing paint, black arm & glass, LED repeater)
     belt_a = sp["belt"](zA - 0.12)
@@ -1004,7 +1056,7 @@ def make_car(kind):
         box(g, (s * (xg + 0.012), belt_a + 0.03, hz + 0.03), (0.03, 0.06, 0.15), BLACK)          # sail mount
         rbox(g, (s * (xg + 0.07), belt_a + 0.06, hz + 0.01), (0.11, 0.035, 0.05), BLACK, r=0.015, seg=2,
              rot=(0, 0, s * 0.35))                                                               # stalk
-        rbox(g, (hx, hy, hz), (0.20, 0.12, 0.11), paint, r=0.045, seg=3, rot=(0, s * 0.12, 0))
+        rbox(g, (hx, hy, hz), (0.20, 0.12, 0.11), paint, r=0.045, seg=3 if lod >= 1 else 2, rot=(0, s * 0.12, 0))
         box(g, (hx + s * 0.005, hy, hz - 0.052), (0.17, 0.095, 0.01), GLASS_N, rot=(0, s * 0.12, 0))
         box(g, (hx + s * 0.06, hy - 0.035, hz + 0.02), (0.08, 0.012, 0.06), AMBER)
 
@@ -1034,8 +1086,8 @@ def make_car(kind):
         sgn = 1 if front else -1
         box(g, (0, y, zc), (0.53, 0.125, 0.012), PLATE)
         glyphs(g, y, zc + sgn * 0.0066, sgn)
-    plate(0.50 if suv else 0.40, True)
-    plate(0.74 if suv else 0.66, False)
+    plate((0.50 if suv else 0.40) + dn * 0.5, True)
+    plate((0.74 if suv else 0.66) + dt, False)
 
     # ---- wipers lying on the windshield base
     for xw in (-0.30, 0.30):
@@ -1050,7 +1102,7 @@ def make_car(kind):
     fv = [(-0.03, fy, fz - 0.10), (0.03, fy, fz - 0.10), (0.03, fy, fz + 0.10), (-0.03, fy, fz + 0.10), (0.0, fy + 0.065, fz - 0.06)]
     g.add(fv, [(0, 1, 2, 3), (0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)], BLACK, 30.0)
 
-    if suv:
+    if suv and sp.get("rails", True):
         for s in (-1, 1):   # roof rails
             xr = s * (W2 * gh_base - 0.10 - 0.07)
             z0, z1 = zWS - 0.10, zRR + 0.02
@@ -1075,6 +1127,21 @@ def make_car(kind):
         v = [(p[0], p[1], p[2] + zc) for p in v]
         f = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7), (3, 2, 1, 0)]
         g.add(v, f, TAXI_CAP, 30.0)
+    if police:
+        # generic roof light bar: black base, red (curb) / blue lens rows, amber flashing modules at |x| .14..25
+        zc = (zWS + zRR) / 2 + 0.35          # keep every red lens at z > -.6 (TGLB tail-lamp class)
+        yb = roof(zc) + sp["gh_crown"] - 0.004
+        rbox(g, (0, yb + 0.02, zc), (1.16, 0.04, 0.26), BLACK, r=0.015, seg=1)
+        for i in range(10):
+            x0 = -0.55 + i * 0.11
+            xm = x0 + 0.055
+            col = TAXI_CAP if 0.14 < abs(xm) < 0.25 else (BLACK if abs(xm) < 0.14 else (POL_RED if xm < 0 else POL_LENS))
+            rbox(g, (xm, yb + 0.075, zc), (0.104, 0.07, 0.22), col, r=0.02, seg=1)
+        # push bar and dark lower bumper
+        p = front_fn(0.0, 0.45 + dn)
+        box(g, (0, 0.45 + dn, p[2] + 0.06), (0.62, 0.05, 0.04), BLACK)
+        for xx in (-0.26, 0.26):
+            box(g, (xx, 0.52 + dn, p[2] + 0.06), (0.04, 0.30, 0.04), BLACK)
     return g
 
 
@@ -1109,7 +1176,7 @@ def make_bus():
     feat += [1.9, 3.45, -4.9, -4.55, 4.55]
     sp["zfeat"] = feat
     sp["arches"] = [(za_f, r, Ra, w_in), (za_r, r, Ra, w_in)]
-    rows = [2.86, 2.84, 2.79, 2.70, 2.66, 2.555, 2.53, 2.47, 2.42, 2.39, 2.23, 2.04, 1.85, 1.66, 1.53, 1.50, 1.45,
+    rows = [2.86, 2.84, 2.79, 2.70, 2.66, 2.555, 2.53, 2.47, 2.42, 2.39, 2.23, 2.04, 1.85, 1.69, 1.66, 1.53, 1.50, 1.45,
             1.35, 1.24, 1.13, 1.07, 1.04, 0.98, 0.95, 0.92, 0.85, 0.78, 0.70, 0.62, 0.58, 0.50, 0.45, 0.42, 0.35]
 
     def bshear_f(y):
@@ -1242,16 +1309,20 @@ def make_bus():
         return PAINT
 
     verts, faces, cols = body.build(col)
-    # recess the side glazing (windows + door leaves) by 25 mm; the faces that step down become rubber gaskets
+    # recess all glazing (side windows, door leaves, wind/rear screens) by 25 mm; the faces that step down
+    # become rubber gaskets. Side glass moves inward in x, front/rear screens inward in z.
     glass = (BUS_GLASS, GLASS_N)
     vc = {}
     for f, c in zip(faces, cols):
         for v in f:
             vc.setdefault(v, set()).add(c)
-    inset = {v for v, cs in vc.items() if cs <= set(glass) and abs(verts[v][0]) > 1.0 and zR + 0.45 < verts[v][2] < zF - 0.45}
+    inset = {v for v, cs in vc.items() if cs <= set(glass)}
     for v in inset:
         x, y, z = verts[v]
-        verts[v] = (x - math.copysign(0.025, x), y, z)
+        if zR + 0.45 < z < zF - 0.45:
+            verts[v] = (x - math.copysign(0.025, x), y, z)
+        else:
+            verts[v] = (x, y, z - math.copysign(0.025, z))
     cols = [BLACK if (c in glass and any(v in inset for v in f) and not all(v in inset for v in f)) else c
             for f, c in zip(faces, cols)]
     g = Geo()
@@ -1371,6 +1442,141 @@ def make_bus():
     return g
 
 
+# ---------------------------------------------------------------- 1-ton cab-over truck with a dry cargo box
+def make_truck():
+    """Generic Seoul 1-ton cab-over light truck ('bongo' slot): tinted cab, aluminium dry-van box."""
+    g = Geo()
+    zF, zR = 2.60, -2.56
+    cw = 1.74                      # cab width
+    zc0, zc1 = zF - 1.62, zF       # cab z range
+    za_f, za_r = zF - 0.92, -0.98
+    r = 0.33
+    # cab: upper shell + lower skirts split around the front wheel arch
+    rbox(g, (0, 1.50, (zc0 + zc1) / 2), (cw, 1.10, zc1 - zc0), PAINT, r=0.12, seg=3)
+    rbox(g, (0, 0.80, (zF - 0.48 + zF) / 2), (cw, 0.36, 0.48), PAINT, r=0.06, seg=2)
+    rbox(g, (0, 0.80, (zc0 + za_f - 0.42) / 2), (cw, 0.36, za_f - 0.42 - zc0), PAINT, r=0.05, seg=2)
+    box(g, (0, 0.84, za_f), (cw - 0.30, 0.30, 0.86), INTERIOR)                       # wheel well
+    # windscreen (raked slightly via two boxes), side glass, pillars
+    box(g, (0, 1.62, zF + 0.004), (cw - 0.18, 0.62, 0.012), BLACK)
+    box(g, (0, 1.63, zF + 0.010), (cw - 0.26, 0.54, 0.008), GLASS)
+    for s in (-1, 1):
+        x = s * (cw / 2 + 0.004)
+        box(g, (x, 1.62, zF - 0.52), (0.008, 0.58, 0.82), BLACK)
+        box(g, (x + s * 0.004, 1.63, zF - 0.52), (0.006, 0.50, 0.74), GLASS)
+        box(g, (x, 1.25, zc0 + 0.40), (0.008, 0.9, 0.012), SEAM)                       # door rear seam
+        box(g, (x, 1.20, zF - 0.06), (0.008, 0.8, 0.012), SEAM)                        # door front seam
+        box(g, (x + s * 0.008, 1.22, zc0 + 0.52), (0.012, 0.03, 0.14), CHROME)       # handle
+        box(g, (x, 0.50, zc0 + 0.15), (0.16, 0.04, 0.26), DARKMET)                     # step behind the front wheel
+        # mirror arm + head
+        box(g, (s * (cw / 2 + 0.10), 1.82, zF - 0.10), (0.22, 0.025, 0.025), BLACK)
+        rbox(g, (s * (cw / 2 + 0.20), 1.66, zF - 0.10), (0.06, 0.30, 0.14), BLACK, r=0.02, seg=1)
+        box(g, (s * (cw / 2 + 0.20), 1.66, zF - 0.032), (0.05, 0.26, 0.008), GLASS_N)
+        # headlamp unit + indicator
+        xl = s * 0.66
+        box(g, (xl, 0.92, zF + 0.006), (0.34, 0.16, 0.012), DARKMET)
+        box(g, (xl - s * 0.03, 0.92, zF + 0.012), (0.20, 0.11, 0.008), HEAD)
+        box(g, (xl + s * 0.13, 0.92, zF + 0.012), (0.06, 0.11, 0.008), AMBER)
+        box(g, (s * (cw / 2 + 0.003), 0.95, zF - 0.30), (0.008, 0.05, 0.10), AMBER)    # side repeater
+    # grille between the lamps
+    box(g, (0, 0.92, zF + 0.006), (0.90, 0.20, 0.012), BLACK)
+    for i in range(4):
+        box(g, (0, 0.85 + i * 0.045, zF + 0.013), (0.86, 0.018, 0.008), GRILLE_B)
+    rbox(g, (0, 0.62, zF + 0.02), (cw + 0.02, 0.18, 0.10), TRIM, r=0.03, seg=2)     # bumper
+    box(g, (0, 0.62, zF + 0.075), (0.53, 0.125, 0.012), PLATE)
+    glyphs(g, 0.62, zF + 0.082, 1)
+    for xw in (-0.40, 0.35):
+        box(g, (xw, 1.33, zF + 0.016), (0.66, 0.014, 0.014), BLACK, rot=(0, 0, 0.08))
+    rbox(g, (0, 2.08, zF - 0.50), (cw - 0.2, 0.05, 0.9), PAINT, r=0.02, seg=1)        # roof visor
+    # chassis, fuel tank, side guards
+    for x in (-0.42, 0.42):
+        box(g, (x, 0.52, (zF - 0.4 + zR) / 2), (0.08, 0.16, zF - 0.4 - zR), DARKMET)
+    box(g, (0.62, 0.50, -0.05), (0.32, 0.26, 0.55), DARKMET)
+    for s in (-1, 1):
+        box(g, (s * 0.96, 0.58, (za_f - 0.55 + za_r + 0.55) / 2), (0.03, 0.05, za_f - za_r - 1.1 - 0.4), TRIM)
+    # dry cargo box (untinted aluminium) with ribs, rear doors, markers
+    bz0, bz1 = zR, zc0 - 0.06
+    rbox(g, (0, 1.66, (bz0 + bz1) / 2), (2.0, 1.76, bz1 - bz0), ALU, r=0.03, seg=1)
+    box(g, (0, 0.74, (bz0 + bz1) / 2), (1.96, 0.10, bz1 - bz0), DARKMET)               # floor sill
+    for s in (-1, 1):
+        for i in range(9):
+            z = bz0 + 0.12 + i * (bz1 - bz0 - 0.24) / 8
+            box(g, (s * 1.004, 1.66, z), (0.012, 1.70, 0.05), ALU_D)
+        box(g, (s * 1.006, 2.52, (bz0 + bz1) / 2), (0.012, 0.03, bz1 - bz0), ALU_D)
+        box(g, (s * 1.006, 0.80, (bz0 + bz1) / 2), (0.012, 0.03, bz1 - bz0), ALU_D)
+        box(g, (s * 0.92, 2.50, bz1 + 0.006), (0.08, 0.04, 0.012), AMBER)               # front top markers
+        box(g, (s * 0.92, 2.50, bz0 - 0.006), (0.08, 0.04, 0.012), TAIL)                # rear top markers
+        # rear door leaf: hinges + locking bar
+        for y in (1.05, 1.66, 2.27):
+            box(g, (s * 0.94, y, bz0 - 0.012), (0.10, 0.05, 0.02), ALU_D)
+        box(g, (s * 0.50, 1.66, bz0 - 0.016), (0.025, 1.62, 0.025), CHROME)
+        box(g, (s * 0.50, 1.40, bz0 - 0.03), (0.08, 0.03, 0.03), DARKMET)
+    box(g, (0, 1.66, bz0 - 0.004), (0.012, 1.72, 0.008), SEAM)                         # door split
+    # rear underrun bar with lamps + plate
+    box(g, (0, 0.46, zR - 0.02), (1.80, 0.10, 0.06), DARKMET)
+    for s in (-1, 1):
+        box(g, (s * 0.80, 0.60, zR - 0.03), (0.30, 0.12, 0.04), DARKMET)
+        box(g, (s * 0.74, 0.60, zR - 0.052), (0.10, 0.09, 0.008), TAIL)
+        box(g, (s * 0.85, 0.60, zR - 0.052), (0.08, 0.09, 0.008), AMBER)
+        box(g, (s * 0.65, 0.60, zR - 0.052), (0.06, 0.09, 0.008), REVERSE)
+    box(g, (0, 0.62, zR - 0.03), (0.53, 0.125, 0.012), PLATE)
+    glyphs(g, 0.62, zR - 0.037, -1)
+    # wheels: single front, wide (dual-look) rear with fender plates
+    for s in (-1, 1):
+        wheel(g, s * 0.80, r, za_f, r, 0.20, s, 0.20, style="steel", seg=24)
+        wheel(g, s * 0.97, r, za_r, r, 0.36, s, 0.20, style="steel", seg=24)
+        box(g, (s * 0.86, 0.80, za_r), (0.24, 0.02, 0.92), DARKMET)                   # rear mud guard
+        box(g, (s * 0.97, 0.62, za_r - 0.45), (0.22, 0.30, 0.01), BLACK)              # mud flap
+    return g
+
+
+# ---------------------------------------------------------------- delivery scooter
+def make_scooter():
+    """Generic 125 cc delivery scooter ('pcx' slot): tinted body panels + top box, no rider."""
+    g = Geo()
+    zf, zr, r = 0.62, -0.62, 0.255
+    for za, w in ((zf, 0.105), (zr, 0.12)):
+        wheel(g, w / 2, r, za, r, w, 1, 0.175, seg=24)
+    # front fork, fender
+    for x in (-0.07, 0.07):
+        box(g, (x, 0.55, zf + 0.06), (0.035, 0.62, 0.035), DARKMET, rot=(math.radians(-24), 0, 0))
+    revolve_x(g, 0.065, r, zf, [(0.30, 0.0, PAINT), (0.30, -0.13, PAINT)], 16, 1, smooth=40.0,
+              cellfn=lambda k, i, c: c if (i <= 2 or i >= 14) else None)
+    # leg shield / front cowl (tilted), headlamp, indicators
+    rbox(g, (0, 0.80, zf + 0.04), (0.42, 0.62, 0.16), PAINT, r=0.06, seg=3, rot=(math.radians(-22), 0, 0))
+    rbox(g, (0, 0.76, zf - 0.10), (0.36, 0.56, 0.06), BLACK, r=0.02, seg=1, rot=(math.radians(-22), 0, 0))
+    box(g, (0, 0.95, zf + 0.168), (0.20, 0.07, 0.01), HEAD, rot=(math.radians(-22), 0, 0))
+    box(g, (0, 0.88, zf + 0.142), (0.30, 0.025, 0.01), HEAD, rot=(math.radians(-22), 0, 0))
+    for s in (-1, 1):
+        box(g, (s * 0.19, 0.98, zf + 0.12), (0.05, 0.03, 0.04), AMBER)
+    # floorboard + tunnel
+    rbox(g, (0, 0.33, -0.05), (0.36, 0.06, 0.62), DARKMET, r=0.02, seg=1)
+    rbox(g, (0, 0.45, -0.02), (0.16, 0.18, 0.50), PAINT, r=0.05, seg=2)
+    # rear body, seat, grab rail
+    rbox(g, (0, 0.62, zr + 0.28), (0.34, 0.36, 0.72), PAINT, r=0.08, seg=3)
+    rbox(g, (0, 0.40, zr + 0.24), (0.22, 0.18, 0.55), DARKMET, r=0.04, seg=1)            # engine / CVT case
+    rbox(g, (0, 0.83, zr + 0.36), (0.30, 0.08, 0.66), BLACK, r=0.035, seg=2)            # seat
+    box(g, (0, 0.40, zr - 0.08), (0.06, 0.06, 0.30), CHROME)                            # exhaust
+    box(g, (0.12, 0.38, zr - 0.10), (0.08, 0.08, 0.40), DARKMET)
+    # handlebar, grips, mirrors
+    box(g, (0, 1.06, zf - 0.04), (0.64, 0.035, 0.035), DARKMET)
+    rbox(g, (0, 1.06, zf - 0.02), (0.26, 0.08, 0.12), PAINT, r=0.03, seg=1)             # bar cover
+    for s in (-1, 1):
+        box(g, (s * 0.30, 1.06, zf - 0.04), (0.11, 0.04, 0.04), BLACK)
+        box(g, (s * 0.25, 1.11, zf - 0.04), (0.012, 0.10, 0.012), BLACK)
+        rbox(g, (s * 0.31, 1.14, zf - 0.04), (0.12, 0.035, 0.07), BLACK, r=0.012, seg=1)
+    # tail lamp, plate
+    box(g, (0, 0.70, zr - 0.08), (0.20, 0.06, 0.02), TAIL)
+    for s in (-1, 1):
+        box(g, (s * 0.13, 0.70, zr - 0.07), (0.05, 0.03, 0.02), AMBER)
+    box(g, (0, 0.52, zr - 0.12), (0.17, 0.10, 0.008), PLATE)
+    # delivery rack + top box
+    box(g, (0, 0.88, zr + 0.06), (0.36, 0.02, 0.40), DARKMET)
+    rbox(g, (0, 1.015, zr + 0.06), (0.46, 0.27, 0.46), PAINT, r=0.03, seg=2)
+    box(g, (0, 0.905, zr + 0.06), (0.47, 0.012, 0.47), BLACK)                           # lid seam
+    box(g, (0, 0.98, zr - 0.18), (0.18, 0.03, 0.01), CHROME)                            # latch
+    return g
+
+
 # ---------------------------------------------------------------- GLB writer
 def write_glb(path, meshes):
     """meshes: list of (name, positions, colors, tris)."""
@@ -1427,7 +1633,13 @@ def write_glb(path, meshes):
 
 
 # ---------------------------------------------------------------- Blender previews
-TINTS = {"bus": [hexlin(0x1d56c4), hexlin(0x249642)], "taxi": [None], "sedan": [hexlin(0xf4f6f8), hexlin(0x325855)], "suv": [hexlin(0x1e3a8a), hexlin(0xe2e8f0)]}
+TINTS = {"bus": [hexlin(0x1d56c4), hexlin(0x249642)], "taxi": [None], "sedan": [hexlin(0xf4f6f8), hexlin(0x325855)], "suv": [hexlin(0x1e3a8a), hexlin(0xe2e8f0)],
+         "grandeur": [hexlin(0x334155), hexlin(0xf4f6f8)], "sorento": [hexlin(0xcbd5e1), hexlin(0x0f766e)], "ray": [hexlin(0xe2e8f0), hexlin(0x991b1b)],
+         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None],
+         "delivery": [hexlin(0xd92b2b), hexlin(0xf0b200)]}
+LINEUP = [("bus", 0, -10.6, 0.0), ("bus", 1, -7.5, 0.0), ("truck", 0, -4.6, 0.0), ("taxi", 0, -1.8, 3.0), ("sedan", 0, 0.6, 3.0),
+          ("grandeur", 0, 3.0, 3.0), ("police", 0, 5.4, 3.0), ("suv", 0, -1.8, -3.0), ("sorento", 0, 0.6, -3.0),
+          ("ev", 0, 3.0, -3.0), ("ray", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0)]
 
 
 def render_previews(compiled):
@@ -1503,9 +1715,11 @@ def render_previews(compiled):
         for o in objs.values():
             o.hide_render = o is not ob
         big = name == "bus"
-        dist = 15.5 if big else 7.2
-        h = 3.6 if big else 1.9
-        tz = 1.4 if big else 0.62
+        dist = 15.5 if big else (4.2 if name == "delivery" else 7.2)
+        h = 3.6 if big else (1.2 if name == "delivery" else 1.9)
+        tz = 1.4 if big else (0.55 if name == "delivery" else 0.62)
+        if name == "truck":
+            dist, h, tz = 9.5, 2.8, 1.1
         views = (("front", (0.62, -0.78)), ("rear", (-0.62, 0.78)))
         if "--side" in ARGV:
             views += (("side", (1.0, 0.0)),)
@@ -1519,30 +1733,35 @@ def render_previews(compiled):
     # line-up
     for o in objs.values():
         o.hide_render = True
-    xoff = {"bus": -6.0, "taxi": -1.2, "sedan": 1.4, "suv": 4.0}
-    for (name, ti), ob in objs.items():
-        if ti == 0:
+    for name, ti, x, z in LINEUP:
+        ob = objs.get((name, ti))
+        if ob:
             ob.hide_render = False
-            ob.location = (xoff[name], 0, 0)
-    look((13, -16, 5.2), (-0.8, 0, 1.0))
+            ob.location = (x, -z, 0)
+    look((15, -21, 11.0), (-1.6, 0.0, 0.4))
     fp = os.path.join(SHOT_DIR, "lineup.png"); sc.render.filepath = fp
     bpy.ops.render.render(write_still=True); shots.append(fp)
     return shots
 
 
 def main():
-    builders = [("bus", make_bus), ("taxi", lambda: make_car("taxi")), ("sedan", lambda: make_car("sedan")), ("suv", lambda: make_car("suv"))]
+    files = [(OUT_GLB, [("bus", make_bus), ("taxi", lambda: make_car("taxi")), ("sedan", lambda: make_car("sedan")),
+                        ("suv", lambda: make_car("suv"))]),
+             (OUT_GLB2, [("grandeur", lambda: make_car("grandeur")), ("sorento", lambda: make_car("sorento")),
+                         ("ray", lambda: make_car("ray")), ("ev", lambda: make_car("ev")), ("truck", make_truck),
+                         ("police", lambda: make_car("police")), ("delivery", make_scooter)])]
     compiled = {}
-    meshes = []
-    for name, fn in builders:
-        P, C, T = fn().compile()
-        compiled[name] = (P, C, T)
-        mn = [min(p[a] for p in P) for a in range(3)]
-        mx = [max(p[a] for p in P) for a in range(3)]
-        print(f"[MESH] {name}: {len(T)} tris, {len(P)} verts, bbox min {[round(v, 3) for v in mn]} max {[round(v, 3) for v in mx]}")
-        meshes.append((name, P, C, T))
-    size = write_glb(OUT_GLB, meshes)
-    print(f"[EXPORT] {OUT_GLB}: {size / 1024:.1f} KB")
+    for out, builders in files:
+        meshes = []
+        for name, fn in builders:
+            P, C, T = fn().compile()
+            compiled[name] = (P, C, T)
+            mn = [min(p[a] for p in P) for a in range(3)]
+            mx = [max(p[a] for p in P) for a in range(3)]
+            print(f"[MESH] {name}: {len(T)} tris, {len(P)} verts, bbox min {[round(v, 3) for v in mn]} max {[round(v, 3) for v in mx]}")
+            meshes.append((name, P, C, T))
+        size = write_glb(out, meshes)
+        print(f"[EXPORT] {out}: {size / 1024:.1f} KB")
     if "--no-render" not in ARGV:
         try:
             shots = render_previews(compiled)
