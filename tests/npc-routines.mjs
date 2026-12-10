@@ -210,4 +210,18 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     assert.equal(tl.a, c.anchors[q[j + 1][3]]); assert.equal(tl.ind, true);
   }
 }
+{
+  // 폰 메시지와 서랍의 대본 대화: 플레이어 말의 의도별 답 문장 (templates.json ci)
+  const CI = JSON.parse(fs.readFileSync('public/data/npc/templates.json', 'utf8')).ci, rx = CI.order.map(k => [k, RegExp(CI.re[k], 'i')]);
+  const intent = u => rx.find(([, r]) => r.test(u))?.[0];
+  for (const [u, k] of [['안녕하세요', 'hi'], ['밥 먹었어?', 'eat'], ['지금 뭐해', 'doing'], ['어디야?', 'where'], ['오늘 날씨 춥다', 'wx'], ['고마워요', 'thx'], ['잘 자', 'bye'], ['내일 만날래?', 'meet'], ['ㅋㅋㅋ', 'laugh'], ['응', 'yes'], ['회사 다녀?', 'work'], ['이건 왜 그런 걸까?', 'q']]) assert.equal(intent(u), k, u);
+  const keys = new Set(['o', 'd', 'p', 'h', 'l', 'k', 't', 'a', 'x', 'wx', 'q']);
+  for (const r of ['p', 'c']) for (const k of [...CI.order, 'any']) {
+    assert.ok(CI[r][k]?.length >= 3, `${r}.${k} needs 3+ lines`);
+    for (const l of CI[r][k]) for (const [, v] of l.matchAll(/\{(\w+)\}/g)) assert.ok(keys.has(v), `${r}.${k}: {${v}}`);
+  }
+  const ui = fs.readFileSync('public/npc/npc-ui.js', 'utf8');
+  assert.match(ui, /T\.ci/); assert.match(ui, /function vary\(/); assert.match(ui, /tierUsed === 'tier0'/, 'LLM replies are never replaced');
+  assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /n\.lm\(!lmOn\)/, 'phone chat can opt in to the browser AI');
+}
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring, CIT-4 tracked plan legs');

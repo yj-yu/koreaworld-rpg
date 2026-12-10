@@ -140,6 +140,30 @@ export function create(X) {
   const lmGet = () => lmMod().then(m => m.get(cfg.model, t => H('tier', t)), () => 0);
   const lmPick = on => { try { on ? (localStorage[lmKey] = cfg.model) : localStorage.removeItem(lmKey); } catch {} on && lmGet(); };
 
+  // 대본 대화 다양화: 플레이어 말의 의도(인사, 밥, 날씨, 약속 등)를 골라 templates.json ci 문장으로 답하고,
+  // 같은 시민에게 최근 한 말은 되풀이하지 않는다. 브라우저 AI를 켠 경우에는 그 답을 그대로 쓴다.
+  const CI = T.ci; CI && (CI.rx ||= CI.order.map(k => [k, RegExp(CI.re[k], 'i')])); // templates.json ci, 템플릿과 함께 받는다
+  const said = new Map(), JS = { '이에요': '예요', '이야': '야', '이라': '라', '이네': '네', '이었': '였', '이 ': '가 ' };
+  const fillC = (s, v) => s.replace(/\{(\w+)\}(이에요|이야|이라|이네|이었|이 )?/g, (_, k, j) => {
+    const x = String(v[k] ?? ''), q = x.charCodeAt(x.length - 1) - 0xAC00;
+    return x + (j ? (q >= 0 && q < 11172 && q % 28 === 0 ? JS[j] : j) : '');
+  });
+  function vary(n, c, text, lv, rep) {
+    const rc = said.get(n.uuid) || [], pick = a => { const fr = a.filter(x => !rc.includes(x)); return (fr.length ? fr : a)[Math.random() * (fr.length || a.length) | 0]; };
+    if (CI) {
+      const h = effH(), P = CI[lv === 'L0' ? 'c' : 'p'], u = String(text).trim(), it = u !== ui.gr && CI.rx.find(([, r]) => r.test(u))?.[0];
+      const nx = n.plan?.find(r => r[0] > h && r[2] !== 'home_rest'), an = n.anchors || {};
+      const v = { o: occOf(n), d: n.districtShort || n.district, p: c.placeLabel, h: an.home?.label, l: an.leisure?.label || c.placeLabel, k: an.work?.label || c.placeLabel,
+        t: CI.tod[h < 5 ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 18 ? 3 : h < 21 ? 4 : 5], a: ui.ak[c.activity] || c.activity, wx: CI.wxk[c.weather] || T.wk[c.weather] || c.weather,
+        x: nx ? fmtClk(nx[0]) + ' ' + (CI.xk[nx[2]] || ui.ak[nx[2]]) : CI.xk.home_rest, q: u.replace(/["'<>]/g, '').slice(0, 14) };
+      // 대화 중간에 다시 인사하는 기본 문장(t0 3번 묶음)은 맞장구 문장으로 바꾼다.
+      const hiAgain = u !== ui.gr && rc.length && T.t0[lv]?.[3]?.some(t => rep.startsWith(t.split('{')[0]));
+      if (it || hiAgain || rc.includes(rep)) rep = fillC(pick(P[it] || P.any), v);
+    }
+    rc.push(rep); rc.length > 8 && rc.shift(); said.set(n.uuid, rc);
+    return rep;
+  }
+
   async function sendUtterance(text, met) {
     if (!S.sel || S.disposed) return;
     const n = S.sel, c = ctxFor(n), ir = interFor(n), ms = getMem(n), msgs = chatMap.get(n.uuid) || [];
@@ -148,6 +172,7 @@ export function create(X) {
     const lf = cfg.tier === LM && await lmGet(), res = await new NemotronBridge({ ...cfg, tier: cfg.tier === LM && !lf ? NID[3] : cfg.tier, fetchFn: lf || void 0, apiKey: getKey() }).generateDialogue(mkO(30, [n, ir, { ...c, setting: ir.setting, event: evObj, met, ak: ui.ak[c.activity] || c.activity, plan: n.plan?.filter(r => r[2] !== 'home_rest').map(r => `${fmtClk(r[0])} ${ui.ak[r[2]]}(${n.anchors[r[3]]?.label})`).join(', '), who: life && fmtTpl(ui.lv.who, [life.n.displayName, life.n.age, occOf(life.n), life.n.districtShort]), lt: met && saved[n.uuid]?.c?.findLast(m => m.r && m.t !== ui.gr)?.t?.slice(0, 18) }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])), text]));
     if (S.disposed) return;
     const { honorific: h, compliance: cp } = res;
+    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = vary(n, c, text, h.level, res.reply);
     hvr[0]++; hvr[1] += !cp.compliant; pAff.set(n.uuid, cl((pAff.get(n.uuid) || 0) + .04, 0, 1));
     addMem(ms, f(17, [text, res.reply.split(/(?<=[.!?])/)[0]]), Date.now(), .86, c.lat, c.lon, [c.placeLabel, h.level, 'p']);
     msgs.push({ t: res.reply, g: f(16, [h.level, h.nameKo]) }); render(text, c); saveMem(n);
@@ -168,5 +193,9 @@ export function create(X) {
   el(NID[6]).value = getKey();
   try { const m = localStorage[lmKey]; if (m) { el(NK[9]).value = cfg.tier = LM; el('c-model').value = cfg.model = m; } } catch {}
   LV = ui.lv.b; try { const u = localStorage[lifeKey]; u && setTimeout(() => liveAs(S.citizens.find(c => c.uuid === u), 1), 1500); } catch {}
-  return { render, openDrawer, liveAs, lifeStep, sendUtterance, injectTopic, get life() { return life; } };
+  const lm = on => {
+    if (on === void 0) return cfg.tier === LM;
+    el(NK[9]).value = cfg.tier = on ? LM : 'tier0'; el('c-model').value = cfg.model = ui.dc[on ? 'wm' : 'model']; lmPick(on); render(); return on;
+  };
+  return { render, openDrawer, liveAs, lifeStep, sendUtterance, injectTopic, lm, get life() { return life; } };
 }

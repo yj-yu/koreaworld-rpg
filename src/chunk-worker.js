@@ -593,14 +593,19 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   }
 
   const hitsBldg = (x, z) => giAt(x, z).some(b => inPoly(x, z, b.pts));
+  const ryOf = wi => { const r = ways[wi]; if (r.y0 == null) { let L = 0; for (let i = 1; i < r.pts.length; i++) L += sl(r.pts, i); r.y0 = r.t ? R0 : RY[r.c] + (r.c <= 5 ? min(.0025, L * KC[4]) + ((wi * 7) & 15) * KC[5] : 0); } return r.y0; };
+  const ovW = (o, wi) => ryOf(o) > ryOf(wi) || (ryOf(o) == ryOf(wi) && o > wi);
   const jAt = (x, z, wi, ux, uz) => {
     let d = 18;
     for (const [rx, rz, rr] of rbts) d = min(d, hypot(rx - x, rz - z) - rr);
     for (const s of gAt(x, z)) {
       if (s[9] || s[8] > 4 || s[7] === wi) continue;
       const sd = segDist(x, z, s[0], s[1], s[2], s[3]);
-      if (abs(ux * s[5] + uz * s[6]) < .85) d = min(d, sd - (s[4] + 1.5));
-      else if (_st > .02 && _st < .98 && sd < s[4] + 1.2) d = min(d, (sd - s[4]) * 4);
+      const dt = abs(ux * s[5] + uz * s[6]), o = ways[s[7]], me = ways[wi];
+      // 고속,도시고속 일방 램프가 얕게(약 60도 안) 합류,분기하는 곳은 교차로가 아니므로 위에 그려지는 쪽 차선은 그대로 둔다
+      if (dt < .85) { if (!(dt > .5 && s[8] < 2 && me.c < 2 && o.o && me.o && !ovW(s[7], wi))) d = min(d, sd - (s[4] + 1.5)); }
+      // 나란히 겹친 차도는 위에 그려지는 쪽(ry 큰 쪽)만 차선을 남긴다: 둘 다 지우면 올림픽대로 합류부처럼 넓은 민짜 아스팔트가 된다
+      else if (_st > .02 && _st < .98 && sd < s[4] + 1.2 && ovW(s[7], wi)) d = min(d, (sd - s[4]) * 4);
     }
     return d;
   };
@@ -620,10 +625,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const r = ways[wi];
     if (!isNear && r.c > 3 && r.c != 8) continue;
     const c = r.c, w = r.w, pts = r.pts, P = [pts[0]];
-    let wayLen = 0;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], segL = dst(a, b), m = max(1, ceil(segL / (r.t ? 2.2 : roadStep)));
-      wayLen += segL;
       if (r.t && m > 1) {
         const [rcx, rcz] = r.t, A = p => Math.atan2(p[1] - rcz, p[0] - rcx), a0 = A(a), r0 = dst(a, r.t), r1 = dst(b, r.t);
         let da = A(b) - a0;
@@ -635,7 +638,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c == 7 && pts.every(([x, z]) => !(ht(x, z, 1) % 6) || ht(x, z) < 15) ? 5 : c]); // 도시(cover 0,6)와 강변 둔치(해발 15m 미만, 한강공원 자전거길,산책로) 보행로는 흙색 대신 포장색
     const bz = r.u ? 2 : r.v ? 6 : 0, rFlg = r.o | bz | (r.t ? 4 : 0) | (c == 0 && !bz || r.b) * 8; // 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음)
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
-    const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
+    const ry = r.y = ryOf(wi);
 
     if (isLandBr(r)) {
       let tot = 0; const dist = [0], n = P.length, last = n - 1;

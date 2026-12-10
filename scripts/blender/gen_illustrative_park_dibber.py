@@ -12,17 +12,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, finalize_and_export
 
 FILENAME = "seoul-park-dibber-illustrative.glb"
+MARKED_FILENAME = "seoul-park-dibber-illustrative-depth-marks.glb"
 SIDES = 16
 AXIS_HEIGHT = 0.019
 WOOD = (0.62, 0.45, 0.28)
 STEEL = (0.52, 0.55, 0.56)
+MARK = (0.33, 0.36, 0.37)
 FERRULE = (0.36, 0.39, 0.38)
+POINT_PROFILE = (
+    (0.033, 0.0105), (0.049, 0.011), (0.081, 0.0087),
+    (0.115, 0.0048), (0.143, 0.0018), (0.145, 0.0011),
+)
+
+
+def marked_point_profile():
+    """Cut shallow witness grooves at 25 mm intervals from the tip."""
+    profile = [(x, radius, STEEL) for x, radius in POINT_PROFILE]
+    tip = POINT_PROFILE[-1][0]
+    for depth in (0.025, 0.050, 0.075):
+        center = tip - depth
+        for offset, cut, color in (
+            (-0.0012, 0.0, STEEL), (-0.0006, 0.00035, MARK),
+            (0.0006, 0.00035, MARK), (0.0012, 0.0, STEEL),
+        ):
+            x = center + offset
+            for (left_x, left_r), (right_x, right_r) in zip(POINT_PROFILE, POINT_PROFILE[1:]):
+                if left_x <= x <= right_x:
+                    t = (x - left_x) / (right_x - left_x)
+                    profile.append((x, left_r + t * (right_r - left_r) - cut, color))
+                    break
+            else:
+                raise ValueError("Depth mark lies outside the tapered point")
+    return sorted(profile)
 
 
 def add_profile(mesh, colors, profile, color, *, wood_grain=False):
     """Build a capped profile around the horizontal X axis."""
     rings = []
-    for x, radius in profile:
+    for x, radius, *ring_color in profile:
+        ring_color = ring_color[0] if ring_color else color
         ring = []
         for side in range(SIDES):
             angle = tau * side / SIDES
@@ -31,7 +59,7 @@ def add_profile(mesh, colors, profile, color, *, wood_grain=False):
             )
             # Follow the turned handle length with restrained tone variation.
             tone = 1 + 0.045 * sin(5 * angle + 3 * x) if wood_grain else 1
-            colors[vertex] = tuple(channel * tone for channel in color)
+            colors[vertex] = tuple(channel * tone for channel in ring_color)
             ring.append(vertex)
         rings.append(ring)
 
@@ -43,7 +71,7 @@ def add_profile(mesh, colors, profile, color, *, wood_grain=False):
     mesh.faces.new(rings[-1])
 
 
-def build(output, blockout):
+def build(output, blockout, depth_marks):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     if blockout:
@@ -61,10 +89,8 @@ def build(output, blockout):
         add_profile(mesh, colors, [
             (0.011, 0.0115), (0.013, 0.013), (0.033, 0.013), (0.035, 0.0114),
         ], FERRULE)
-        add_profile(mesh, colors, [
-            (0.033, 0.0105), (0.049, 0.011), (0.081, 0.0087),
-            (0.115, 0.0048), (0.143, 0.0018), (0.145, 0.0011),
-        ], STEEL)
+        point_profile = marked_point_profile() if depth_marks else POINT_PROFILE
+        add_profile(mesh, colors, point_profile, STEEL)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     if (not all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
@@ -73,7 +99,7 @@ def build(output, blockout):
         raise ValueError("Dibber parts must be closed, consistently wound solids")
     finalize_and_export(str(output), mesh, colors, roughness=0.70,
                         metallic=0.0, illustrative=True, finishes=(
-                            ("Satin stainless", (STEEL,), 0.36, 0.76),
+                            ("Satin stainless", (STEEL, MARK), 0.36, 0.76),
                             ("Ferrule", (FERRULE,), 0.50, 0.68),
                         ))
 
@@ -81,8 +107,11 @@ def build(output, blockout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", action="store_true")
+    variant.add_argument("--depth-marks", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires a separate output path")
-    build((args.output or Path(OUT_DIR) / FILENAME).resolve(), args.blockout)
+    filename = MARKED_FILENAME if args.depth_marks else FILENAME
+    build((args.output or Path(OUT_DIR) / filename).resolve(), args.blockout, args.depth_marks)

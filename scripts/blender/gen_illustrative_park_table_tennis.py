@@ -4,6 +4,7 @@ Pass `-- --perforated` for the steel-divider variant or
 `-- --eased-deck` for the eased slab or `-- --satin-steel` for the eased slab
 with separate mineral and metal finishes. Pass `-- --rounded-net-rail`
 for the satin-steel table with a rounded divider cap.
+Pass `-- --tapered-brackets` for the rounded-rail table with tapered post brackets.
 """
 from argparse import ArgumentParser
 from math import cos, pi, sin
@@ -22,6 +23,7 @@ PERFORATED_FILENAME = "park-table-tennis-illustrative-perforated-divider.glb"
 EASED_DECK_FILENAME = "park-table-tennis-illustrative-eased-deck.glb"
 SATIN_STEEL_FILENAME = "park-table-tennis-illustrative-satin-steel.glb"
 ROUNDED_RAIL_FILENAME = "park-table-tennis-illustrative-rounded-net-rail.glb"
+TAPERED_BRACKETS_FILENAME = "park-table-tennis-illustrative-tapered-brackets.glb"
 LENGTH, WIDTH, HEIGHT = 2.74, 1.525, 0.76
 NET_HEIGHT = 0.1525
 DECK = (0.22, 0.39, 0.41)
@@ -159,7 +161,27 @@ def add_rounded_rail(mesh, colors, span, top):
         mesh.faces.new((near[i], far[i], far[j], near[j])).smooth = True
 
 
-def main(perforated=False, eased_deck=False, satin_steel=False, rounded_net_rail=False):
+def make_post_bracket(side):
+    bracket = bmesh.new()
+    # The deep heel seats into the slab while the tapered nose meets the post.
+    profile = ((0.731, 0.655), (0.752, 0.655), (0.891, 0.699),
+               (0.891, 0.7315), (0.731, 0.7315))
+    left, right = [
+        [bracket.verts.new((x, side * y, z)) for y, z in profile]
+        for x in (-0.0375, 0.0375)
+    ]
+    bracket.faces.new(left)
+    bracket.faces.new(right[::-1])
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        bracket.faces.new((left[i], right[i], right[j], left[j]))
+    bmesh.ops.recalc_face_normals(bracket, faces=list(bracket.faces))
+    return bracket
+
+
+def main(perforated=False, eased_deck=False, satin_steel=False,
+         rounded_net_rail=False, tapered_brackets=False):
+    rounded_net_rail = rounded_net_rail or tapered_brackets
     satin_steel = satin_steel or rounded_net_rail
     eased_deck = eased_deck or satin_steel
     clear_scene()
@@ -182,8 +204,11 @@ def main(perforated=False, eased_deck=False, satin_steel=False, rounded_net_rail
     for side in (-1, 1):
         y = side * (net_half_width - post_width / 2)
         box((0.052, post_width, NET_HEIGHT + 0.060), (0, y, net_top - 0.10625), STEEL)
-        # The collar ties the overhanging end post back to the slab edge.
-        box((0.075, 0.16, 0.035), (0, side * 0.811, 0.714), STEEL)
+        if tapered_brackets:
+            add_part(mesh, colors, make_post_bracket(side), STEEL)
+        else:
+            # The collar ties the overhanging end post back to the slab edge.
+            box((0.075, 0.16, 0.035), (0, side * 0.811, 0.714), STEEL)
 
     if rounded_net_rail:
         add_rounded_rail(mesh, colors, rail_length, net_top)
@@ -204,6 +229,8 @@ def main(perforated=False, eased_deck=False, satin_steel=False, rounded_net_rail
         filename = EASED_DECK_FILENAME
     if satin_steel:
         filename = ROUNDED_RAIL_FILENAME if rounded_net_rail else SATIN_STEEL_FILENAME
+        if tapered_brackets:
+            filename = TAPERED_BRACKETS_FILENAME
         finalize_and_export(filename, mesh, colors, roughness=0.86,
                             metallic=0.0, illustrative=True,
                             finishes=(("SatinSteel", (STEEL, BEARING_PLATE), 0.34, 0.62),))
@@ -219,6 +246,8 @@ if __name__ == "__main__":
     variants.add_argument("--eased-deck", action="store_true")
     variants.add_argument("--satin-steel", action="store_true")
     variants.add_argument("--rounded-net-rail", action="store_true")
+    variants.add_argument("--tapered-brackets", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     main(perforated=args.perforated, eased_deck=args.eased_deck,
-         satin_steel=args.satin_steel, rounded_net_rail=args.rounded_net_rail)
+         satin_steel=args.satin_steel, rounded_net_rail=args.rounded_net_rail,
+         tapered_brackets=args.tapered_brackets)

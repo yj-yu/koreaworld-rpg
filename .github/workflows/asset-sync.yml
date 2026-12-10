@@ -58,5 +58,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git push origin HEAD:main
+          # 검사하는 2~3분 사이 다른 작업이 main에 푸시하면 거절된다. 최신 main을 병합하고 충돌 표시만 다시 확인해 재시도
+          for i in 1 2 3 4; do
+            git push origin HEAD:main && break
+            [ "$i" = 4 ] && exit 1
+            git fetch origin main
+            git merge --no-edit origin/main || { git merge --abort; exit 1; }
+            node scripts/check-conflict-markers.mjs
+            sleep 2
+          done
           gh workflow run pages.yml --ref main

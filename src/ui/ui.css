@@ -87,9 +87,8 @@ body.mb-touch #ui-coach { top: calc(124px + env(safe-area-inset-top, 0px)); widt
 body.mb-touch .uc-kb, body:not(.mb-touch) .uc-tc { display: none; }
 
 /* 화면 글자 크기: 모서리에 붙은 판은 zoom, 가운데 정렬(translateX) 판은 scale로 키워 위치가 밀리지 않게 한다 */
-body.ui-z #hud, body.ui-z #keys, body.ui-z #jump, body.ui-z #ui-menu .ui-card { zoom: var(--uiz); }
+body.ui-z #hud, body.ui-z #keys, body.ui-z #ui-menu .ui-card { zoom: var(--uiz); }
 body.ui-z #topbar, body.ui-z #toast, body.ui-z #ui-coach { scale: var(--uiz); transform-origin: 50% 0; }
-body.ui-z #jump { top: 56px; }
 body.ui-z #ui-coach { top: calc(14px + 46px * var(--uiz)); }
 body.ui-z #hud { top: 60px; }
 body.mb-touch #ui-menu kbd, body.mb-touch .ui-x kbd { display: none; }

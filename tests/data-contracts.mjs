@@ -58,6 +58,7 @@ const consumers = {
   'building-colors.json': ['src/worker-init-data.js'],
   'cheonggyecheon.json': ['src/seoul-boot.js'],
   'citizens/curves.json': ['src/npc/index.js'],
+  'tunnel-roads.json': ['src/lazy-entry.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'apt-dong-numbers.json': ['public/props-ext/sign-extras.js'],
@@ -89,7 +90,7 @@ const consumers = {
   'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/seoul-boot.js'],
   'subway-meta.json': ['src/subway.js'],
-  'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
+  'subway-stations.json': ['src/main.js'], // [BLDG-C107] rooftop-props 역 소품은 빌드 단계(scripts/bake-street-props.mjs)로
   'tower-names.json': ['public/props-ext/sign-extras.js'],
   'power-lines.json': ['public/props-ext/power-lines.js'],
   'bus-boards.json': ['public/props-ext/bus-boards.js'],
