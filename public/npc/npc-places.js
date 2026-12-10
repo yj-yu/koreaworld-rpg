@@ -11,6 +11,8 @@ const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Mat
 export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date(), pg: pgF = () => null }) {
   const [P, HR, SW] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({}))]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
+  // 낮 번화가 보행가 (명동, 인사동, 남대문시장, 동대문, 가로수길): K.day 시간 인파 배율 K.dyMul
+  const dys = (P.dy || []).map(([la, lo]) => [toX(lo), toZ(la)]), dayHot = (x, z, h) => inW(h, [K.day]) && dys.some(([a, b]) => hypot(a - x, b - z) < K.dyR);
   const nite = (x, z, h, r = K.ntR) => inW(h, K.night) && nts.some(([a, b]) => hypot(a - x, b - z) < r);
   // 한강 공원 근처 아침(5:30~8:30), 저녁(18:30~22) 러너: 새로 나오는 군중 중 K.runP 비율
   const runner = (x, z, h, seed) => inW(h, K.run) && (seed >>> 7) % 100 < K.runP * 100 && han.some(([a, b]) => hypot(a - x, b - z) < K.runR);
@@ -99,7 +101,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     },
     free: k => seats.delete(k),
     mul(x, z, h, we) {
-      return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1) * (nite(x, z, h) ? K.ntMul * (we ? K.ntWe : 1) : 1);
+      return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1) * (nite(x, z, h) ? K.ntMul * (we ? K.ntWe : 1) : 1) * (dayHot(x, z, h) ? K.dyMul * (we ? K.ntWe : 1) : 1);
     },
     act: (x, z, h, seed) => runner(x, z, h, seed) ? 'exercise_run' : null,
     ar(x, z, h, we, seed, zone) {
@@ -211,6 +213,20 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     // 소품: 비 올 때 우산(모든 시민), 반려견 산책 중인 사람 옆의 강아지. InstancedMesh 2개 (draw call 2)
     props(all, rain) {
       if (!pr) pr = mkProps();
+      // 서로 비켜 걷기: 0.6m 안으로 겹친 두 사람(앉은 사람, 넘어진 사람, 보호자와 아이 짝 제외)을 서로 옆으로 조금씩 밀어낸다 (프레임마다 겹친 거리의 30%)
+      if (all?.length > 1) {
+        const sg = new Map();
+        for (const a of all) if (!a.sit && !(a.kdT > 0) && a.y != null) { const k = floor(a.x) + ',' + floor(a.z); (sg.get(k) || sg.set(k, []).get(k)).push(a); }
+        for (const a of all) {
+          if (a.sit || a.kdT > 0 || a.y == null) continue;
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of sg.get((floor(a.x) + i) + ',' + (floor(a.z) + j)) || []) {
+            if (b === a || b.npc?.guardianUuid === a.npc?.uuid || a.npc?.guardianUuid === b.npc?.uuid || a.cmp === b.npc?.uuid || b.cmp === a.npc?.uuid) continue;
+            const dx = a.x - b.x, dz = a.z - b.z, d = hypot(dx, dz); if (d >= .6) continue;
+            const ux = d > 1e-3 ? dx / d : sin(a.yaw + PI / 2), uz = d > 1e-3 ? dz / d : cos(a.yaw + PI / 2), m = (.6 - d) * .3 * (a.wt > 9 ? .2 : 1);
+            a.x += ux * m; a.z += uz * m;
+          }
+        }
+      }
       let nu = 0, nd = 0, nk = 0;
       for (const a of all || []) {
         if (a.y == null || a.kdT > 0) continue;

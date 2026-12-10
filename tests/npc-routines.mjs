@@ -134,6 +134,12 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     assert.ok(!fb(11, false).length && !fb(16, false, true).length, 'no football in class time or rain');
   }
   {
+    // 서로 비켜 걷기: 겹친 두 사람은 벌어지고, 보호자와 아이 짝은 그대로
+    const A = { x: 0, y: 0, z: 0, yaw: 0, npc: { uuid: 'p' } }, B = { x: .1, y: 0, z: 0, yaw: 0, npc: { uuid: 'q' } }, K1 = { x: 5, y: 0, z: 0, yaw: 0, npc: { uuid: 'g' } }, K2 = { x: 5.2, y: 0, z: 0, yaw: 0, npc: { uuid: 'k', guardianUuid: 'g' } };
+    for (let i = 0; i < 20; i++) pl.props([A, B, K1, K2], false);
+    assert.ok(Math.hypot(A.x - B.x, A.z - B.z) > .5 && Math.abs(K2.x - K1.x - .2) < 1e-9, 'pedestrians separate, guardian pair kept');
+  }
+  {
     // 12월 자선냄비: 1~24일 낮, 봉사자(손짓)와 냄비, 멈춘 사람
     const [sl, so] = PL.sa[0], sx = toX(so), sz = toZ(sl), sa = (h = 15) => pl.ex(sx, sz, h, false, false).filter(x => x.i.startsWith('sa:'));
     const r = sa(), ring = r.find(x => x.i.endsWith(':0'));
