@@ -15,6 +15,7 @@ Append `-- --front-stretcher-gussets` to export the braced front frame.
 Append `-- --eased-back-slats` to round the two lower backrest slats.
 Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated frame.
 Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
+Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
 """
 import argparse
 import math
@@ -47,6 +48,7 @@ FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
 EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
 STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
+ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -365,6 +367,7 @@ def main():
     variants.add_argument("--eased-back-slats", action="store_true")
     variants.add_argument("--stainless-fasteners", action="store_true")
     variants.add_argument("--sun-faded-seat", action="store_true")
+    variants.add_argument("--armrest-fasteners", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -416,9 +419,16 @@ def main():
         if args.armrest_caps:
             add_tube_cap(mesh, colors, arm_front, arm_width)
         # Round the hand-contact edges and retain the flat underside seated in steel.
-        add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
+        grip_center = Vector((x, 0.005, 0.654))
+        grip_dims = (0.056, 0.390, 0.022)
+        add_slat(mesh, colors, grip_dims, grip_center,
                  WOOD[2], chamfer=0.009, segments=3, grain_axis=1,
                  sun_faded=args.sun_faded_seat)
+        if args.armrest_fasteners:
+            # Inset the two heads from the rounded ends and keep them over the steel tube.
+            for offset in (-0.135, 0.135):
+                surface = grip_center + Vector((0, offset, grip_dims[2] / 2))
+                add_socket_head(mesh, colors, surface, button_head=True)
 
     # Tie the side frames together and carry the center of the four seat boards.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
@@ -508,6 +518,8 @@ def main():
         filename = STAINLESS_FASTENERS_FILENAME
     elif args.sun_faded_seat:
         filename = SUN_FADED_SEAT_FILENAME
+    elif args.armrest_fasteners:
+        filename = ARMREST_FASTENERS_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
                  stainless_fasteners=args.stainless_fasteners)
 

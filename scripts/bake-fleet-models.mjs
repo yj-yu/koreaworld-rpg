@@ -184,7 +184,7 @@ const fleetBin = fleetPacker.serialize(fleetModels);
 const fleetOut = 'public/models/fleet-pack.fmb';
 fs.writeFileSync(fleetOut, fleetBin);
 
-// 2) Bake traffic-pack.fmb (4 AI traffic parked geometries)
+// 2) Bake traffic-pack.fmb (11 AI traffic parked geometries)
 const trafficPacker = createPacker();
 const trafficModels = {};
 const trafficSpecs = [
@@ -192,6 +192,14 @@ const trafficSpecs = [
   ['sonata', 0xf97316],
   ['avante', 0xf2f4f7],
   ['tucson', 0xf2f4f7],
+  // 2026-12-10 길거리 차종 확대: 같은 gwanak-rpg 절차 모델을 AI 교통용 단일 메시로 굽는다 (외부 에셋 없음)
+  ['grandeur', 0xf2f4f7],
+  ['sorento', 0xf2f4f7],
+  ['ray', 0xf2f4f7],
+  ['modely', 0xf2f4f7],
+  ['bongo', 0xf2f4f7],
+  ['ioniq5police', undefined],
+  ['pcx', 0xf2f4f7],
 ];
 for (const [id, finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');

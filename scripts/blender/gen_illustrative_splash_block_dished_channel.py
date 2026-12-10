@@ -1,7 +1,9 @@
 """Generate an unplaced concrete splash block for a generic Seoul alley.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_splash_block_dished_channel.py
+Append `-- --smooth-shoulders` to export the unplaced alternate model.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -16,7 +18,7 @@ FILENAME = "seoul-splash-block-illustrative-dished-channel.glb"
 CONCRETE = (0.53, 0.52, 0.49)
 
 
-def main():
+def main(smooth_shoulders=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     sections = []
@@ -53,16 +55,24 @@ def main():
 
     mesh.faces.new(sections[0])
     mesh.faces.new(sections[-1][::-1])
+    # Smooth the two curved shoulder strips. The side, rim and end caps
+    # retain their own normals so the cast profile keeps its crisp breaks.
+    shoulder_strips = {1, 2, len(sections[0]) - 4, len(sections[0]) - 3}
     for rear, front in zip(sections, sections[1:]):
         for index in range(len(rear)):
             next_index = (index + 1) % len(rear)
-            mesh.faces.new((rear[index], rear[next_index],
-                            front[next_index], front[index]))
+            face = mesh.faces.new((rear[index], rear[next_index],
+                                   front[next_index], front[index]))
+            face.smooth = smooth_shoulders and index in shoulder_strips
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.89, metallic=0,
+    filename = "seoul-splash-block-illustrative-smooth-shoulders.glb" if smooth_shoulders else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.89, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smooth-shoulders", action="store_true")
+    main(parser.parse_args(args).smooth_shoulders)

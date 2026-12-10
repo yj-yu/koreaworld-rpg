@@ -435,7 +435,7 @@ function buildRealWorldRig(chunkList) {
             if (dk > -1e8) {
               const err = Math.abs(y - dk);
               if (err > maxDeckErr) maxDeckErr = err;
-              assert.ok(err <= 1.0, `${sc.name}: viaduct agent y=${y.toFixed(2)} off deck=${dk.toFixed(2)} (err=${err.toFixed(2)})`);
+              assert.ok(err <= 1.0, `${sc.name}: ${ag.kind}#${ag.slot} w=${ag.edge.w} lo=${ag.lo} s=${ag.s}/${ag.edge.L} viaduct agent y=${y.toFixed(2)} off deck=${dk.toFixed(2)} (err=${err.toFixed(2)})`);
             }
             if (Math.abs(ag.pitch) > 0.005) slopedPitchSamples++;
           }
@@ -445,10 +445,10 @@ function buildRealWorldRig(chunkList) {
           }
           const prev = prevState.get(ag);
           const inLoaded = rig.streamer.isChunkLoaded(Math.floor(x / 500), Math.floor(z / 500));
-          if (prev && inLoaded && prev.inLoaded && (prev.edge === ag.edge || Math.hypot(x - prev.x, z - prev.z) < 5)) {
+          if (prev && inLoaded && prev.inLoaded && prev.sp === ag.spawnN && (prev.edge === ag.edge || Math.hypot(x - prev.x, z - prev.z) < 5)) {
             if (Math.abs(y - prev.y) > 2.5) cliffDetails.push(`step=${step} ${ag.kind}#${ag.slot} prev(id=${prev.edge.id},ys=${!!prev.edge.ys},br=${prev.edge.bridge},y=${prev.y.toFixed(2)})->cur(id=${ag.edge.id},ys=${!!ag.edge.ys},br=${ag.edge.bridge},y=${y.toFixed(2)}) xy=(${x.toFixed(1)},${z.toFixed(1)}) H=${rig.H(x, z).toFixed(2)} s=${ag.s.toFixed(1)}/${ag.edge.L.toFixed(1)}`);
           }
-          prevState.set(ag, { x, y, z, edge: ag.edge, inLoaded });
+          prevState.set(ag, { x, y, z, edge: ag.edge, inLoaded, sp: ag.spawnN });
         }
       }
       assert.equal(cliffDetails.length, 0, `${sc.name}: detected ${cliffDetails.length} vertical tier-jump cliffs (>2.5m): ${cliffDetails.slice(0, 5).join('; ')}`);
