@@ -1,0 +1,290 @@
+#!/usr/bin/env node
+// 입체 도로 구조물 베이크: 보행 육교(상판+계단)와 산악 터널 입구
+// 입력: raw/overture/structures.json (scripts/fetch-overture-structures.py, Overture Maps/OSM ODbL)
+//       public/chunks/c_*.bin (땅 위 차도, 건물), public/chunks/height_*.bin + overview (DEM)
+// 출력: public/data/road-structures.bin (RSTR)
+//   헤더: u32 magic 'RSTR', u32 개수
+//   항목: u8 type (0 육교 상판, 1 계단, 2 터널), u8 폭*10, u16 점 수, 점마다 i32 x*10, i32 z*10, i16 y*10
+//   type 2 점 4개: [입구A, A 안쪽 12 m, B 안쪽 12 m, 입구B] (y = 노면)
+// 높이: 육교 순수 높이 4.8 m + 상판 0.9 m (도로교 설계기준의 보도육교 최소 4.5 m 위, 추정치). 터널 노면은 양 끝 지면 선형 보간.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { SEOUL_ORIGIN } from '../src/districts.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CH = path.join(ROOT, 'public/chunks');
+const SRC = path.join(ROOT, 'raw/overture/structures.json');
+const OUT = path.join(ROOT, 'public/data/road-structures.bin');
+const { lat: LAT0, lon: LON0, kx: KX, kz: KZ } = SEOUL_ORIGIN;
+const toXZ = ([lon, lat]) => [(lon - LON0) * KX, -(lat - LAT0) * KZ];
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+// DEM (워커 ht와 같은 삼각 보간)
+const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
+const OV = decodeTerrainOverview(ab(fs.readFileSync(path.join(CH, path.basename(manifest.terrain.overview)))));
+const tiles = new Map();
+const tri = (H, nx, nz, x0, z0, cell, x, z) => {
+  const fx = Math.min(Math.max((x - x0) / cell, 0), nx - 1.0001), fz = Math.min(Math.max((z - z0) / cell, 0), nz - 1.0001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
+  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+};
+function ht(x, z) {
+  const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz;
+  if (!tiles.has(k)) {
+    const f = path.join(CH, `height_${tx}_${tz}.bin`);
+    tiles.set(k, fs.existsSync(f) ? decodeTerrainTile(ab(fs.readFileSync(f)), true) : null);
+  }
+  const t = tiles.get(k);
+  if (t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell)
+    return tri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z);
+  return tri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
+}
+
+// 청크 차도(c <= 4, 교량 제외), 교량 차도(c <= 5), 건물을 25 m 격자로
+const G = 25, gk = (i, j) => i * 100003 + j;
+const mkGrid = () => {
+  const m = new Map();
+  return {
+    add(x0, z0, x1, z1, o) {
+      for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++)
+        for (let j = Math.floor(z0 / G); j <= Math.floor(z1 / G); j++) { const k = gk(i, j); (m.get(k) || m.set(k, []).get(k)).push(o); }
+    },
+    at: (x, z) => m.get(gk(Math.floor(x / G), Math.floor(z / G))) || [],
+  };
+};
+const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid();
+for (const f of fs.readdirSync(CH)) {
+  if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
+  const c = decodeChunk(ab(fs.readFileSync(path.join(CH, f))));
+  for (const r of c.roads) {
+    if (r.c > 5) continue;
+    const br = !!(r.flags & RFLAG_BRIDGE);
+    if (!br && r.c > 4) continue;
+    for (let i = 2; i < r.pts.length; i += 2) {
+      const s = [r.pts[i - 2], r.pts[i - 1], r.pts[i], r.pts[i + 1], r.w * .5];
+      (br ? brG : roadG).add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], s);
+    }
+  }
+  for (const b of c.buildings) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < b.pts.length; i += 2) { x0 = Math.min(x0, b.pts[i]); x1 = Math.max(x1, b.pts[i]); z0 = Math.min(z0, b.pts[i + 1]); z1 = Math.max(z1, b.pts[i + 1]); }
+    bldG.add(x0, z0, x1, z1, b.pts);
+  }
+}
+const segD = (x, z, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+};
+const inPoly = (x, z, P) => {
+  let ins = false;
+  for (let n = P.length >> 1, i = 0, j = n - 1; i < n; j = i++) {
+    const xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+    if ((zi > z) != (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins;
+  }
+  return ins;
+};
+const onCarriage = (x, z, pad = 0) => roadG.at(x, z).some(s => segD(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
+const inBldg = (x, z) => bldG.at(x, z).some(P => inPoly(x, z, P));
+
+// 폴리라인 도구
+const len = P => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; };
+function slice(P, a, b) { // 길이 비율 a..b 부분
+  const L = len(P), A = a * L, B = b * L, out = [];
+  let acc = 0;
+  for (let i = 1; i < P.length; i++) {
+    const p = P[i - 1], q = P[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]), at = t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    if (acc + l >= A && acc <= B) {
+      if (!out.length) out.push(at(l ? Math.max(0, (A - acc) / l) : 0));
+      out.push(at(l ? Math.min(1, (B - acc) / l) : 1));
+    }
+    acc += l;
+  }
+  return out;
+}
+function resample(P, step) {
+  const out = [P[0]];
+  for (let i = 1; i < P.length; i++) {
+    const p = P[i - 1], q = P[i], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / step));
+    for (let k = 1; k <= n; k++) out.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]);
+  }
+  return out;
+}
+const dir = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+const smooth = (a, k) => { for (; k--;) for (let i = 1; i + 1 < a.length; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
+
+// 구간 사슬 만들기: 끝점 0.5 m 격자로 이어 붙임 (분기점에서 끊음)
+function chains(pieces) {
+  const key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2), ends = new Map();
+  pieces.forEach((pc, i) => { for (const e of [0, 1]) { const k = key(e ? pc.P.at(-1) : pc.P[0]); (ends.get(k) || ends.set(k, []).get(k)).push([i, e]); } });
+  const used = new Set(), out = [];
+  const walk = (i, fromEnd) => { // pieces[i]를 fromEnd 끝에서 시작해 이어가기
+    const seq = [];
+    for (let cur = i, e0 = fromEnd; cur != null && !used.has(cur);) {
+      used.add(cur);
+      const pc = pieces[cur], P = e0 ? pc.P.slice().reverse() : pc.P;
+      seq.push({ ...pc, P });
+      const nx = ends.get(key(P.at(-1))).filter(([j]) => !used.has(j));
+      if (nx.length !== 1 || ends.get(key(P.at(-1))).length !== 2) break;
+      cur = nx[0][0]; e0 = nx[0][1];
+    }
+    return seq;
+  };
+  pieces.forEach((pc, i) => {
+    if (used.has(i)) return;
+    // 사슬의 시작점까지 거슬러 올라간 뒤 앞으로
+    let s = i, se = 0; const seen = new Set([i]);
+    for (;;) {
+      const at = ends.get(key(se ? pieces[s].P.at(-1) : pieces[s].P[0]));
+      if (at.length !== 2) break;
+      const [j, je] = at.find(([j]) => j !== s) || [];
+      if (j == null || seen.has(j)) break;
+      seen.add(j); s = j; se = 1 - je;
+    }
+    const seq = walk(s, se);
+    const P = [];
+    for (const q of seq) for (const p of q.P) if (!P.length || Math.hypot(p[0] - P.at(-1)[0], p[1] - P.at(-1)[1]) > .05) P.push(p);
+    if (P.length > 1) out.push({ P, seq, cls: seq.map(q => q.cls), nm: seq.find(q => q.nm)?.nm || '' });
+  });
+  return out;
+}
+
+const raw = JSON.parse(fs.readFileSync(SRC, 'utf8'));
+const FOOT = new Set(['footway', 'path', 'cycleway', 'pedestrian', 'steps']);
+const CAR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
+const footBr = [], tun = [], walkways = [];
+for (const r of raw.rows) {
+  const P = r.c.map(toXZ);
+  const part = flag => r.fl.filter(([v]) => v.includes(flag)).map(([, bt]) => bt ? slice(P, bt[0], bt[1]) : P).filter(q => q.length > 1);
+  if (FOOT.has(r.cls)) {
+    for (const q of part('is_bridge')) footBr.push({ P: q, cls: r.cls, nm: r.nm });
+    // 교량 아닌 나머지 구간(계단,접속 보도)도 계단 찾기 후보
+    const iv = r.fl.filter(([v]) => v.includes('is_bridge')).map(([, bt]) => bt || [0, 1]).sort((a, b) => a[0] - b[0]);
+    let c0 = 0;
+    for (const [a, b] of [...iv, [1, 1]]) { if (a - c0 > 1e-4) { const q = slice(P, c0, a); if (q.length > 1) walkways.push({ P: q, cls: r.cls }); } c0 = Math.max(c0, b); }
+  } else if (CAR.has(r.cls)) for (const q of part('is_tunnel')) tun.push({ P: q, cls: r.cls, nm: r.nm });
+}
+const walkEnds = mkGrid();
+walkways.forEach(w => { for (const e of [0, 1]) { const p = e ? w.P.at(-1) : w.P[0]; walkEnds.add(p[0], p[1], p[0], p[1], [w, e]); } });
+
+const items = [];
+// 3차원 더글라스-포이커 단순화 (허용 5 cm)
+function simp(P, Y, tol = .05) {
+  const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
+  const rec = (a, b) => {
+    let m = -1, md = tol;
+    for (let i = a + 1; i < b; i++) {
+      const t = i - a, n = b - a, f = t / n; // 매개변수 대신 거리 비율
+      const ux = P[b][0] - P[a][0], uz = P[b][1] - P[a][1], L2 = ux * ux + uz * uz;
+      const q = L2 ? Math.max(0, Math.min(1, ((P[i][0] - P[a][0]) * ux + (P[i][1] - P[a][1]) * uz) / L2)) : f;
+      const dx = P[a][0] + ux * q - P[i][0], dz = P[a][1] + uz * q - P[i][1], dy = Y[a] + (Y[b] - Y[a]) * q - Y[i];
+      const d = Math.hypot(dx, dz, dy);
+      if (d > md) { md = d; m = i; }
+    }
+    if (m > 0) { keep[m] = 1; rec(a, m); rec(m, b); }
+  };
+  rec(0, P.length - 1);
+  return [P.filter((_, i) => keep[i]), Y.filter((_, i) => keep[i])];
+}
+const push = (type, w, P, Y) => { if (type < 2) [P, Y] = simp(P, Y); items.push({ type, w, P, Y }); };
+
+// 1) 육교
+let nFb = 0, nSt = 0, nSyn = 0;
+const CL = 5.7;
+for (const ch of chains(footBr)) {
+  // 교량 표시가 붙은 계단 구간은 상판에서 떼어 계단 시작 경로로 쓴다
+  const sq = ch.seq.slice(), head = [], tail = [];
+  while (sq.length > 1 && sq[0].cls === 'steps') head.push(sq.shift());
+  while (sq.length > 1 && sq.at(-1).cls === 'steps') tail.unshift(sq.pop());
+  const DP = []; for (const q of sq) for (const p of q.P) if (!DP.length || Math.hypot(p[0] - DP.at(-1)[0], p[1] - DP.at(-1)[1]) > .05) DP.push(p);
+  if (DP.length < 2) continue;
+  const lead = [head.reverse().flatMap(q => q.P.slice().reverse()), tail.flatMap(q => q.P)];
+  const P = resample(DP, 1.5), L = len(P);
+  if (L < 8 || L > 160) continue;
+  let crossG = -Infinity, nHit = 0, side = 0;
+  for (let i = 0; i < P.length; i++) {
+    const [x, z] = P[i], u = dir(P[Math.max(0, i - 1)], P[Math.min(P.length - 1, i + 1)]);
+    for (const s of roadG.at(x, z)) {
+      if (segD(x, z, s[0], s[1], s[2], s[3]) >= s[4]) continue;
+      const v = dir([s[0], s[1]], [s[2], s[3]]);
+      if (Math.abs(u[0] * v[0] + u[1] * v[1]) < .8) { crossG = Math.max(crossG, ht(x, z)); nHit++; }
+    }
+    if (brG.at(x, z).some(s => segD(x, z, s[0], s[1], s[2], s[3]) < s[4] + 6)) side++;
+  }
+  if (!nHit || side > P.length * .2) continue;
+  const g = P.map(p => ht(...p)), H = crossG + CL;
+  const Y = P.map((p, i) => Math.max(H, g[i] + .3));
+  smooth(Y, 3);
+  for (let i = 0; i < P.length; i++) Y[i] = Math.max(Y[i], g[i] + .3);
+  const w = Math.max(3.2, Math.min(5, ch.cls.includes('pedestrian') ? 5 : 3.6));
+  push(0, w, P, Y); nFb++;
+
+  // 계단: 끝에서 이어지는 계단/보행로 (최대 3 구간, 45 m), 없으면 차도,건물을 피해 곧게 내림
+  for (const e of [0, 1]) {
+    const end = e ? P.at(-1) : P[0], prev = e ? P.at(-2) : P[1], top = e ? Y.at(-1) : Y[0], rise = top - ht(...end);
+    if (rise < .8) continue;
+    const path = [end]; const used = new Set();
+    for (const p of lead[e]) if (Math.hypot(p[0] - path.at(-1)[0], p[1] - path.at(-1)[1]) > .05) path.push(p);
+    let tip = path.at(-1);
+    for (let k = 0; k < 3 && len(path) < 45; k++) {
+      const c = walkEnds.at(tip[0], tip[1]).filter(([w, we]) => !used.has(w) && Math.hypot((we ? w.P.at(-1) : w.P[0])[0] - tip[0], (we ? w.P.at(-1) : w.P[0])[1] - tip[1]) < .6)
+        .sort((a, b) => (b[0].cls === 'steps') - (a[0].cls === 'steps'))[0];
+      if (!c || (k && c[0].cls !== 'steps' && len(path) >= rise / 1.0)) break;
+      const [w, we] = c; used.add(w);
+      const Q = we ? w.P.slice().reverse() : w.P;
+      for (const p of Q.slice(1)) path.push(p);
+      tip = path.at(-1);
+    }
+    let SP = null;
+    const T = len(path);
+    if (T >= rise / 1.0) {
+      SP = resample(path, .8);
+    } else {
+      const u = dir(prev, end), run = rise / .62;
+      const cands = [[u, 0], [[-u[1], u[0]], 1.6], [[u[1], -u[0]], 1.6]].map(([v, land]) => {
+        const s0 = [end[0] + u[0] * land, end[1] + u[1] * land], s1 = [s0[0] + v[0] * run, s0[1] + v[1] * run];
+        const Q = land ? [end, s0, s1] : [end, s1], R = resample(Q, .8);
+        return [Q, R.filter(([x, z]) => onCarriage(x, z, 1.2) || inBldg(x, z)).length];
+      }).sort((a, b) => a[1] - b[1]);
+      SP = resample(cands[0][0], .8); nSyn++;
+    }
+    const d = [0]; for (let i = 1; i < SP.length; i++) d.push(d[i - 1] + Math.hypot(SP[i][0] - SP[i - 1][0], SP[i][1] - SP[i - 1][1]));
+    const slope = rise / Math.min(d.at(-1), rise / .62);
+    const SY = SP.map((p, i) => Math.max(ht(...p) + .05, top - d[i] * slope));
+    let n = SY.findIndex((y, i) => i && y <= ht(...SP[i]) + .06);
+    if (n < 0) n = SY.length - 1;
+    if (n < 2) continue;
+    push(1, 2.6, SP.slice(0, n + 1), SY.slice(0, n + 1)); nSt++;
+  }
+}
+
+// 2) 산악 터널 (지붕 흙 두께 7 m 이상이 절반 넘는 사슬만, 지하차도는 제외)
+let nTu = 0;
+for (const ch of chains(tun)) {
+  const P = resample(ch.P, 4), L = len(P);
+  if (L < 80) continue;
+  const g0 = ht(...P[0]), g1 = ht(...P.at(-1));
+  const d = [0]; for (let i = 1; i < P.length; i++) d.push(d[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const Y = d.map(s => g0 + (g1 - g0) * s / L);
+  const cover = P.filter((p, i) => ht(...p) - Y[i] > 7).length / P.length;
+  if (cover < .5) continue;
+  const at = s => { let i = 1; while (i < d.length - 1 && d[i] < s) i++; const t = (s - d[i - 1]) / (d[i] - d[i - 1] || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t, Y[i - 1] + (Y[i] - Y[i - 1]) * t]; };
+  const a = at(0), ai = at(12), bi = at(L - 12), b = at(L);
+  const w = ch.cls.some(c => c === 'motorway' || c === 'trunk') ? 11 : ch.cls.some(c => c === 'primary' || c === 'secondary') ? 9.5 : 7.5;
+  push(2, w, [a, ai, bi, b].map(p => [p[0], p[1]]), [a[2], ai[2], bi[2], b[2]]); nTu++;
+  console.log(`[tunnel] ${ch.nm || '(이름 없음)'} ${Math.round(L)} m cover ${(cover * 100).toFixed(0)}%`);
+}
+
+let bytes = 8;
+for (const it of items) bytes += 4 + it.P.length * 10;
+const buf = Buffer.alloc(bytes);
+let o = buf.writeUInt32LE(0x52545352, 0);
+o = buf.writeUInt32LE(items.length, o);
+for (const it of items) {
+  o = buf.writeUInt8(it.type, o); o = buf.writeUInt8(Math.round(it.w * 10), o); o = buf.writeUInt16LE(it.P.length, o);
+  it.P.forEach((p, i) => { o = buf.writeInt32LE(Math.round(p[0] * 10), o); o = buf.writeInt32LE(Math.round(p[1] * 10), o); o = buf.writeInt16LE(Math.round(it.Y[i] * 10), o); });
+}
+fs.writeFileSync(OUT, buf);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);

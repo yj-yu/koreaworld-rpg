@@ -45,7 +45,9 @@ globalThis.fetch = async (u, opt) => {
 // 실제 청크 워커를 같은 스레드에서: 모듈 싱글턴 self.onmessage는 동기 처리 → 호출 중인 모의 Worker로 응답을 돌려준다.
 let replyTo = null;
 const buildCache = new Map();
-globalThis.self = { location: { href: 'file:///src/chunk-worker.js' }, postMessage: m => replyTo?._emit(m) };
+// init에 입체 도로 구조물 모듈(m.sm)이 있으면 워커가 import 뒤 비동기로 ready를 보낸다: init을 보낸 순서대로 돌려준다
+const initWait = [];
+globalThis.self = { location: { href: 'file:///src/chunk-worker.js' }, postMessage: m => (replyTo || (m.type === 'ready' ? initWait.shift() : null))?._emit(m) };
 globalThis.postMessage = m => globalThis.self.postMessage(m);
 await import('../src/chunk-worker.js');
 const workerOnMessage = globalThis.self.onmessage;
@@ -60,6 +62,7 @@ globalThis.Worker = class {
       const ck = m.type === 'build' && `${m.key}|${m.lod}`, hit = ck && buildCache.get(ck);
       if (hit) return this._emit({ ...structuredClone(hit), id: m.id });
       replyTo = ck ? { _emit: r => { if (r.type === 'built') buildCache.set(ck, structuredClone(r)); this._emit(r); } } : this;
+      if (m.type === 'init' && m.sm) initWait.push(this);
       try { workerOnMessage({ data: m }); } finally { replyTo = null; }
     });
   }
