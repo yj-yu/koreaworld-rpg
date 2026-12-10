@@ -6,6 +6,7 @@ Append `-- --splayed-bristles` to export the standalone detailed variant.
 Append `-- --surface-finishes` to export that variant with separate metal and matte surfaces.
 Append `-- --anchor-washers` to export the surface-finish variant with seated washers.
 Append `-- --chamfered-cheeks` to ease the upper edges of both side supports.
+Append `-- --worn-ridges` to add sole-contact wear to the three scraper bars.
 """
 
 import argparse
@@ -29,10 +30,12 @@ SURFACE_FINISHES_FILENAME = "trail-boot-scraper-illustrative-surface-finishes.gl
 
 ANCHOR_WASHERS_FILENAME = "trail-boot-scraper-illustrative-anchor-washers.glb"
 CHAMFERED_CHEEKS_FILENAME = "trail-boot-scraper-illustrative-chamfered-cheeks.glb"
+WORN_RIDGES_FILENAME = "trail-boot-scraper-illustrative-worn-ridges.glb"
 
 
 def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=False,
-         anchor_washers=False, chamfered_cheeks=False):
+         anchor_washers=False, chamfered_cheeks=False, worn_ridges=False):
+    chamfered_cheeks = chamfered_cheeks or worn_ridges
     anchor_washers = anchor_washers or chamfered_cheeks
     surface_finishes = surface_finishes or anchor_washers
     splayed_bristles = splayed_bristles or surface_finishes
@@ -77,6 +80,12 @@ def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=Fa
         crest = max(bar.edges, key=lambda edge: sum(vertex.co.z for vertex in edge.verts))
         bmesh.ops.bevel(bar, geom=[crest], offset=0.004, segments=1, affect="EDGES")
         add_part(mesh, colors, bar, galvanized_steel)
+    if worn_ridges:
+        # The three bar crests sit above the cheeks. Brighten their contact
+        # surfaces and let the vertex tint fade down the sloping flanks.
+        for vertex in mesh.verts:
+            if vertex.co.z > 0.085:
+                colors[vertex] = (0.63, 0.64, 0.62)
 
     # The rear carrier seats into both cheeks. Staggered bristle bundles
     # leave small gaps between the tips so the strip reads as a brush.
@@ -125,7 +134,9 @@ def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=Fa
     if splayed_bristles:
         filename = SPLAYED_BRISTLES_FILENAME
     if surface_finishes:
-        if chamfered_cheeks:
+        if worn_ridges:
+            filename = WORN_RIDGES_FILENAME
+        elif chamfered_cheeks:
             filename = CHAMFERED_CHEEKS_FILENAME
         elif anchor_washers:
             filename = ANCHOR_WASHERS_FILENAME
@@ -150,8 +161,9 @@ if __name__ == "__main__":
     variants.add_argument("--surface-finishes", action="store_true")
     variants.add_argument("--anchor-washers", action="store_true")
     variants.add_argument("--chamfered-cheeks", action="store_true")
+    variants.add_argument("--worn-ridges", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(script_args)
     main(replaceable_brush=args.replaceable_brush, splayed_bristles=args.splayed_bristles,
          surface_finishes=args.surface_finishes, anchor_washers=args.anchor_washers,
-         chamfered_cheeks=args.chamfered_cheeks)
+         chamfered_cheeks=args.chamfered_cheeks, worn_ridges=args.worn_ridges)
