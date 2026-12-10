@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Pass -- --eased-pull to export the separate unplaced variant.
 Pass -- --pinned-hinges to export the unplaced eased-pull bin with formed hinges.
 Pass -- --molded-skids to export the formed-hinge bin with tapered base skids.
+Pass -- --fitted-badge to export the molded-skid bin with a low-profile badge.
 """
 import math
 import sys
@@ -21,6 +22,7 @@ FILENAME = "seoul-grit-bin-illustrative.glb"
 EASED_PULL_FILENAME = "seoul-grit-bin-illustrative-eased-pull.glb"
 PINNED_HINGES_FILENAME = "seoul-grit-bin-illustrative-pinned-hinges.glb"
 MOLDED_SKIDS_FILENAME = "seoul-grit-bin-illustrative-molded-skids.glb"
+FITTED_BADGE_FILENAME = "seoul-grit-bin-illustrative-fitted-badge.glb"
 ORANGE = (0.88, 0.48, 0.16)
 LID = (0.97, 0.57, 0.20)
 LID_PITCH = 0.16
@@ -49,18 +51,17 @@ def molded_shell(profiles, pitch=0):
     return part
 
 
-def add_snow_mark(mesh, colors):
+def add_snow_mark(mesh, colors, badge_face_y=lambda z: -0.308):
     """Add an original six-spoke pictogram on the front label plate."""
     part = bmesh.new()
-    center = part.verts.new((0, -0.308, 0.38))
+    center = part.verts.new((0, badge_face_y(0.38), 0.38))
     outline = []
     for spoke in range(6):
         angle = spoke * math.tau / 6
         for offset, radius in ((-0.10, 0.035), (0.10, 0.035), (math.pi / 6, 0.010)):
             theta = angle + offset
-            outline.append(part.verts.new(
-                (radius * math.cos(theta), -0.308, 0.38 + radius * math.sin(theta))
-            ))
+            z = 0.38 + radius * math.sin(theta)
+            outline.append(part.verts.new((radius * math.cos(theta), badge_face_y(z), z)))
     for index, vertex in enumerate(outline):
         part.faces.new((center, vertex, outline[(index + 1) % len(outline)]))
     add_part(mesh, colors, part, MARK)
@@ -105,7 +106,8 @@ def add_pinned_hinge(mesh, colors, x):
     add_part(mesh, colors, pin, (0.55, 0.53, 0.49))
 
 
-def main(eased_pull=False, pinned_hinges=False, molded_skids=False):
+def main(eased_pull=False, pinned_hinges=False, molded_skids=False, fitted_badge=False):
+    molded_skids = molded_skids or fitted_badge
     pinned_hinges = pinned_hinges or molded_skids
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -127,11 +129,12 @@ def main(eased_pull=False, pinned_hinges=False, molded_skids=False):
         add_part(mesh, colors, skid, DARK)
 
     # Taper the molded bin toward its feet and shelter the mouth under the lid.
-    body = molded_shell((
+    body_profiles = (
         (0.410, 0.250, 0.052, 0.035),
         (0.435, 0.267, 0.074, 0.041),
         (0.477, 0.300, 0.535, 0.045),
-    ), pitch=LID_PITCH)
+    )
+    body = molded_shell(body_profiles, pitch=LID_PITCH)
     # Keep the molded base flat where it meets the skids.
     for vertex in body.verts:
         if vertex.co.z < 0.15:
@@ -171,13 +174,32 @@ def main(eased_pull=False, pinned_hinges=False, molded_skids=False):
             add_part(mesh, colors, make_box(0.026, 0.044, 0.032, (x, -0.311, 0.512)), DARK)
         add_part(mesh, colors, make_box(0.190, 0.023, 0.023, (0, -0.333, 0.507)), DARK)
 
-    add_part(mesh, colors, make_box(0.175, 0.027, 0.112, (0, -0.294, 0.38)), BADGE)
-    add_snow_mark(mesh, colors)
+    if fitted_badge:
+        _, lower_depth, lower_z, _ = body_profiles[-2]
+        _, upper_depth, upper_z, _ = body_profiles[-1]
+        front_slope = (upper_depth - lower_depth) / (upper_z - LID_PITCH * upper_depth - lower_z)
+
+        def front_y(z):
+            return -lower_depth - front_slope * (z - lower_z)
+
+        # The back seats 2 mm into the shell and the front stands 4 mm proud.
+        badge = make_box(0.175, 0.006, 0.112, (0, -0.001, 0.38))
+        bmesh.ops.bevel(badge, geom=list(badge.edges), offset=0.002,
+                       segments=1, affect='EDGES')
+        for vertex in badge.verts:
+            vertex.co.y += front_y(vertex.co.z)
+        add_part(mesh, colors, badge, BADGE)
+        add_snow_mark(mesh, colors, lambda z: front_y(z) - 0.0045)
+    else:
+        add_part(mesh, colors, make_box(0.175, 0.027, 0.112, (0, -0.294, 0.38)), BADGE)
+        add_snow_mark(mesh, colors)
     filename = EASED_PULL_FILENAME if eased_pull else FILENAME
     if pinned_hinges:
         filename = PINNED_HINGES_FILENAME
     if molded_skids:
         filename = MOLDED_SKIDS_FILENAME
+    if fitted_badge:
+        filename = FITTED_BADGE_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0,
                         illustrative=True)
 
@@ -185,4 +207,4 @@ def main(eased_pull=False, pinned_hinges=False, molded_skids=False):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(eased_pull="--eased-pull" in args, pinned_hinges="--pinned-hinges" in args,
-         molded_skids="--molded-skids" in args)
+         molded_skids="--molded-skids" in args, fitted_badge="--fitted-badge" in args)
