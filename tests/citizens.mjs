@@ -97,6 +97,14 @@ for (let k = 0; k < 100000; k++) acc += dens.outdoorAt(cap.tx[k % cap.n], cap.tz
 const dMs = performance.now() - t0;
 assert.ok(dMs < 150 && acc > 0, `100k density lookups ${dMs.toFixed(1)} ms`);
 
+// [CIT-2] 묶음 비율(사무, 청년, 현장, 아동, 노년)
+assert.deepEqual(curves.groups.names, ['office', 'youth', 'worker', 'child', 'senior'], 'group order matches arGrp');
+const gm8 = dens.groupMixAt(bx, bz, 8, false), gm65 = dens.groupMixAt(bx, bz, 6.5, false);
+assert.ok(gm8 && Math.abs(gm8.reduce((a, b) => a + b, 0) - 1) < 1e-9, 'group shares sum to 1');
+assert.equal(gm8.indexOf(Math.max(...gm8)), 0, `08:00 job hub led by office workers: ${gm8.map(v => v.toFixed(2))}`);
+assert.ok(gm65[4] > gm65[0], `06:30 early walkers skew senior: ${gm65.map(v => v.toFixed(2))}`);
+assert.equal(dens.groupMixAt(9999, 9999, 8, false), null, 'unknown chunk → null');
+
 console.log(`[PASS] citizen density: downtown lunch ${lunch.toFixed(0)} outdoor (est) vs 3am ${night.toFixed(0)}, mix ${crowdMix(lunch).toFixed(2)}/${crowdMix(night).toFixed(2)}, 100k lookups ${dMs.toFixed(1)} ms`);
 console.log(`[PASS] citizens:${N} agents × ${P.bytesPerAgent} B, gen ${genMs.toFixed(0)} ms, commute ${meanCommute.toFixed(1)} km, ` +
   `weekday home@3h ${(s3.byAct[0] / tot(s3) * 100).toFixed(0)}%, transit@8h ${s8.byAct[2]}, out@12h ${s12.byAct[3]} people(est), ` +

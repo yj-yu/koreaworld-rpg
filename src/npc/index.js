@@ -6,7 +6,7 @@ import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
-  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt,
+  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { wanted, lifeText } from '../traffic/street-life.js';
@@ -356,6 +356,17 @@ export function createNpcManager(
     const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // [CIT-1] 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
     const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, h, wkEnd)) : 1);
+    // [CIT-2] 군중 아키타입: 기존 구·시각·구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
+    const crowdArch = (it, zone) => {
+      const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);
+      if (!m) return pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, zone);
+      const bw = getDistrictCrowdWeights(it.g, h, wKey, zone), ws = arKeys.map(k => (bw[k] || 0) * (.5 + 2.5 * m[+'001123344'[T.ar.indexOf(k)]]));
+      let t = 0; for (const w of ws) t += w;
+      if (!(t > 0)) return pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, zone);
+      let r = (hashString(it.i) % 1e4) / 1e4 * t;
+      for (let i = 0; i < ws.length; i++) if ((r -= ws[i]) < 0) return arKeys[i];
+      return arKeys[arKeys.length - 1];
+    };
     if (hRd(tx0, tz0)) warmed = true;
     lastSig = roadSigAt(tx0, tz0); lastPX = px; lastPZ = pz; lastKey = key;
 
@@ -441,7 +452,7 @@ export function createNpcManager(
         const id = `cr:${net.tx},${net.tz}:${s}`, prev = liveCr.get(id);
         if (prev) { const dP = dpOf(prev); if (dP <= 210) cands.push({ l: prev, d: dP }); else liveCr.delete(id); continue; }
         const hs0 = hashString(id), pick = pickW(net.chs, ws, ((hs0 % 1e3) / 1e3) * tot), dM = dpOf(pick);
-        if (dM <= 245) cands.push({ i: id, h: hs0, c: pick, f: .06 + ((hs0 >>> 8) % 88) * .01, r: gPool[(hs0 + s) % gPool.length], g: cGu, d: dM });
+        if (dM <= 245) cands.push({ i: id, h: hs0, c: pick, f: .06 + ((hs0 >>> 8) % 88) * .01, r: gPool[(hs0 + s) % gPool.length], g: cGu, d: dM, n: net });
       }
     }
     cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d));
@@ -451,7 +462,7 @@ export function createNpcManager(
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
-      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
+      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
     }
     for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);

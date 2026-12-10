@@ -19,7 +19,18 @@ export function createCitizenDensity(capBuf, curves) {
     let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (W[b0][k] * (1 - f) + W[b1][k] * f);
     return s;
   }
-  return { outdoorAt, estimated: true };
+  // [CIT-2] 화면 아키타입 묶음(사무, 청년, 현장, 아동, 노년) 비율. 곡선이 없으면 null
+  const GR = curves.groups;
+  function groupMixAt(tx, tz, hour, weekend) {
+    const c = cap.get(tx + ',' + tz); if (!c || !GR) return null;
+    const G = weekend ? GR.weekend : GR.weekday, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0, m = [0, 0, 0, 0, 0];
+    let t = 0;
+    for (let g = 0; g < 5; g++) { let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (G[g][b0][k] * (1 - f) + G[g][b1][k] * f); t += m[g] = s; }
+    if (!(t > 0)) return null;
+    for (let g = 0; g < 5; g++) m[g] /= t;
+    return m;
+  }
+  return { outdoorAt, groupMixAt, estimated: true };
 }
 
 /** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */
