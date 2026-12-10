@@ -1,7 +1,7 @@
-// Wave 29 Batch 11: Deterministic placement & exhaustive conflict-audit script
-// Promotes 4 verified brand-new unpromoted Korean market, hillside & embankment Blender GLBs (slots 130..133)
-// into public/data/seoul-community-props.json while preserving ALL 1,311 existing
-// (85 Wave 16 + 151 Batch 2 + 188 Batch 3 + 180 Batch 4 + 182 Batch 5 + 120 Batch 6 + 120 Batch 7 + 120 Batch 8 + 75 Batch 9 + 90 Batch 10) instances 100% verbatim.
+// Wave 30 Batch 12: Deterministic placement & exhaustive conflict-audit script
+// Promotes 4 verified brand-new unpromoted Push 83 Korean Blender GLBs (slots 134..137)
+// into public/data/seoul-community-props.json while preserving ALL 1,371 existing
+// (85 Wave 16 + 151 Batch 2 + 188 Batch 3 + 180 Batch 4 + 182 Batch 5 + 120 Batch 6 + 120 Batch 7 + 120 Batch 8 + 75 Batch 9 + 90 Batch 10 + 60 Batch 11) instances 100% verbatim.
 // Usage: node scripts/promote-local-assets.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,18 +32,19 @@ const BATCH7_KEYS = ['L7', 'H7', 'C7', 'G7', 'M7', 'N7', 'P7', 'D7'];
 const BATCH8_KEYS = ['W8', 'T8', 'C8', 'G8', 'S8', 'M8', 'L8', 'R8'];
 const BATCH9_KEYS = ['M9', 'H9', 'T9', 'G9', 'B9'];
 const BATCH10_KEYS = ['C0', 'Q0', 'B0', 'V0', 'D0', 'T0'];
+const BATCH11_KEYS = ['P1', 'N1', 'H1', 'R1'];
 const PRESERVED_KEYS = [
   ...WAVE16_KEYS, ...BATCH2_KEYS, ...BATCH3_KEYS, ...BATCH4_KEYS, ...BATCH5_KEYS,
-  ...BATCH6_KEYS, ...BATCH7_KEYS, ...BATCH8_KEYS, ...BATCH9_KEYS, ...BATCH10_KEYS,
+  ...BATCH6_KEYS, ...BATCH7_KEYS, ...BATCH8_KEYS, ...BATCH9_KEYS, ...BATCH10_KEYS, ...BATCH11_KEYS,
 ];
-const BATCH11_KEYS = ['P1', 'N1', 'H1', 'R1'];
-const ALL_KEYS = [...PRESERVED_KEYS, ...BATCH11_KEYS];
+const BATCH12_KEYS = ['B2', 'S2', 'M2', 'C2'];
+const ALL_KEYS = [...PRESERVED_KEYS, ...BATCH12_KEYS];
 
 const SPECS = {
-  P1: { slot: 130, file: 'seoul-market-pallet-illustrative',               hx: 0.55, hz: 0.55, rS: 0.55, maxSlope: 0.025, mode: 'ground',      minY: 0,      yOff: 0,     selfR: 2.8 },
-  N1: { slot: 131, file: 'seoul-stair-nosing-illustrative',                hx: 0.45, hz: 0.04, rS: 0.45, maxSlope: 0.025, mode: 'wall-ground', backZ: 0.058, frontZ: 0.004, minY: -0.026, yOff: 0.018, selfR: 2.5 },
-  H1: { slot: 132, file: 'seoul-stair-handrail-illustrative',              xMin: -0.40, xMax: 2.00, hx: 1.20, hz: 0.06, rS: 0.15, maxSlope: 1.15, mode: 'wall', backZ: 0, frontZ: 0.11, minY: 0.83, yOff: 0, selfR: 3.0 },
-  R1: { slot: 133, file: 'seoul-bicycle-runnel-illustrative-folded-lugs',  xMin: 0, xMax: 1.80, hx: 0.90, hz: 0.14, rS: 0.05, maxSlope: 1.05, mode: 'slope', slopeRate: 0.50, minY: 0, selfR: 3.2 },
+  B2: { slot: 134, file: 'seoul-park-timber-bollard-illustrative-end-grain', hx: 0.09, hz: 0.09, rS: 0.09, maxSlope: 0.06,  mode: 'ground', minY: -0.18,  yOff: 0,     selfR: 2.5 },
+  S2: { slot: 135, file: 'seoul-roof-scupper-illustrative',                  hx: 0.15, hz: 0.07, rS: 0.15, maxSlope: 0.12,  mode: 'wall',   backZ: 0, frontZ: 0.07, minY: -0.031, yOff: 2.95, selfR: 2.6 },
+  M2: { slot: 136, file: 'seoul-survey-marker-illustrative-raised-datum',    hx: 0.05, hz: 0.05, rS: 0.05, maxSlope: 0.008, mode: 'ground', minY: -0.012, yOff: 0.025, selfR: 2.5 },
+  C2: { slot: 137, file: 'seoul-wheel-chock-illustrative-finger-recess',     hx: 0.11, hz: 0.14, rS: 0.12, maxSlope: 0.025, mode: 'ground', minY: 0,      yOff: 0,     selfR: 2.5 },
 };
 
 const man = readJson('public/chunks/manifest.json');
@@ -53,12 +54,13 @@ const toZ = la => (LAT - la) * kz;
 const toLon = x => LON + x / kx;
 const toLat = z => LAT - z / kz;
 
-// Wave 25 + Wave 26 + Wave 27 + Wave 28 + Wave 29 hero exclusion zones (+5m placement safety margin)
+// Wave 25..30 hero exclusion zones (+5m placement safety margin)
 // W25: A57 Lotte Hotel Jamsil r=130m, A58 Sarang Church Seocho r=90m, A59 Shinsegae Main Store Myeongdong r=90m
 // W26: A60 Kyobo Gwanghwamun r=85m, A61 Bank of Korea Museum r=85m, A62 Jongno Tower r=85m
 // W27: A63 Seodaemun Prison r=110m, A64 Samsung Seocho r=110m, A65 KBS Yeouido r=110m
 // W28: A68 Noryangjin Fish Market r=120m, A69 Yeouido 63/LG Twin Towers r=120m, A70 Seoul Museum of Art / Deoksugung Stonewall r=85m
 // W29: Seoul Arts Center r=120m, COEX Starfield r=125m, Doota/Dongdaemun r=95m, National Palace Museum r=100m
+// W30: Express Bus Terminal/Shinsegae Gangnam r=140m, Seongsu Cafe/E-Mart/SM r=100m
 const HERO_EXCLUSIONS = [
   { id: 'A57',     x: toX(127.0992),  z: toZ(37.5117),  r: 135 },
   { id: 'A58',     x: toX(127.0079),  z: toZ(37.4910),  r: 95 },
@@ -79,6 +81,8 @@ const HERO_EXCLUSIONS = [
   { id: 'A69',     x: toX(126.9295),  z: toZ(37.5280),  r: 125 },
   { id: 'A70',     x: toX(126.9738),  z: toZ(37.5641),  r: 90 },
   { id: 'W29_NPM', x: toX(126.9749),  z: toZ(37.5760),  r: 105 },
+  { id: 'W30_EBT', x: toX(127.0049),  z: toZ(37.5049),  r: 145 },
+  { id: 'W30_SSU', x: toX(127.0560),  z: toZ(37.5446),  r: 105 },
 ];
 
 const inWaveExclusion = (la, lo) => {
@@ -225,7 +229,7 @@ for (const [la, lo] of readJson('public/data/ddareungi-parks.json')) existingPts
 for (const [, la, lo] of MOUNTAIN_DECKS) existingPts.push([toX(lo), toZ(la), 5.0]);
 for (const st of readJson('public/data/subway-stations.json').stations || []) existingPts.push([toX(st.lon), toZ(st.lat), 6.0]);
 
-// Preserve ALL 1,311 existing placements (Wave 16 + Batch 2..10) 100% verbatim
+// Preserve ALL 1,371 existing placements (Wave 16 + Batch 2..11) 100% verbatim
 const existingCommunity = readJson('public/data/seoul-community-props.json');
 const placed = [];
 const sitesById = new Map();
@@ -237,7 +241,7 @@ for (const s of existingCommunity) {
     copy[k] = (s[k] || []).map(e => e.slice());
     for (const [la, lo] of copy[k]) placed.push([toX(lo), toZ(la), k, 2.35]);
   }
-  for (const k of BATCH11_KEYS) copy[k] = [];
+  for (const k of BATCH12_KEYS) copy[k] = [];
   sites.push(copy);
   sitesById.set(copy.id, copy);
 }
@@ -315,6 +319,7 @@ function checkGroundSpot(key, x, z, yaw, { minSelf = 2.4, minBldg = 0.95, avoidS
   const yPlaced = Math.min(h0, h1, h2) - 0.015;
   if (yPlaced > minH + 0.005) return false;
   if (spec.yOff && (yPlaced + spec.yOff + Math.min(0, spec.minY)) > minH + 0.005) return false;
+  if (spec.yOff > 0 && (yPlaced + spec.yOff) < maxH + 0.004) return false;
   if (nearExistingOrSelf(x, z, Math.max(minSelf, spec.selfR), minBake, minTree, extraExisting)) return false;
   const chunks = getNearbyChunks(x, z, 55);
   for (const [px, pz] of pts) {
@@ -535,157 +540,166 @@ function findGroundSpots(site, key, want, radius, { anchors = null, minSelf = 3.
   }
 }
 
-// ── Hero 1: Market Pallet (P1) + Stair Nosing (N1) right beside Upgraded Approach-Tread Cable Ramp (C0) / Carry-Grip Stool (s) ──
+// ── Hero 1: Timber Bollard (B2) + Survey Marker (M2) beside Upgraded Valve Box (V0) / Rain Shelter (e) / Bag Dispenser (D) / Rope Barrier (T) ──
+{
+  let heroParkPlaced = false;
+  for (const sid of ['yeouido-park', 'seoul-forest', 'olympic-park']) {
+    if (heroParkPlaced) break;
+    const site = sitesById.get(sid);
+    const anchors = [
+      ...(site.V0 || []).slice(0, 2).map(a => ({ tag: 'V0', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.D || []).slice(0, 2).map(a => ({ tag: 'D', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.T || []).slice(0, 2).map(a => ({ tag: 'T', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.e || []).slice(0, 2).map(a => ({ tag: 'e', la: a[0], lo: a[1], yaw: a[2] })),
+    ];
+    for (const anc of anchors) {
+      if (heroParkPlaced) break;
+      const ax = toX(anc.lo), az = toZ(anc.la);
+      let b2Pick = null, m2Pick = null;
+      const offsets = [
+        [2.6, 0.8], [-2.6, 0.8], [2.4, -1.5], [-2.4, -1.5],
+        [0.4, 2.7], [-0.4, 2.7], [3.2, 0.2], [-3.2, 0.2],
+        [2.0, 2.2], [-2.0, 2.2], [3.5, -1.2], [-3.5, -1.2],
+        [1.2, 3.0], [-1.2, 3.0], [3.8, 1.4], [-3.8, 1.4],
+      ];
+      for (const [dx, dz] of offsets) {
+        const la = r6(toLat(az + dz)), lo = r6(toLon(ax + dx));
+        const x = toX(lo), z = toZ(la);
+        const yaw = r2(anc.yaw || 0.35);
+        if (!b2Pick && checkGroundSpot('B2', x, z, yaw, { minSelf: 2.5, minBldg: 1.0 })) {
+          b2Pick = { la, lo, yaw, x, z };
+          continue;
+        }
+        if (b2Pick && !m2Pick && Math.hypot(x - b2Pick.x, z - b2Pick.z) >= 2.55 && Math.hypot(x - b2Pick.x, z - b2Pick.z) <= 5.5) {
+          if (checkGroundSpot('M2', x, z, yaw, { minSelf: 2.5, minBldg: 1.0 })) {
+            m2Pick = { la, lo, yaw, x, z };
+            break;
+          }
+        }
+      }
+      if (b2Pick && m2Pick) {
+        site.B2.push([b2Pick.la, b2Pick.lo, b2Pick.yaw]);
+        placed.push([b2Pick.x, b2Pick.z, 'B2', SPECS.B2.selfR]);
+        site.M2.push([m2Pick.la, m2Pick.lo, m2Pick.yaw, SPECS.M2.yOff]);
+        placed.push([m2Pick.x, m2Pick.z, 'M2', SPECS.M2.selfR]);
+        heroParkPlaced = true;
+        console.log(`[hero-b12-park] ${sid} beside upgraded ${anc.tag}=(${anc.la}, ${anc.lo}):`);
+        console.log(`  B2=(${b2Pick.la}, ${b2Pick.lo}, yaw=${b2Pick.yaw})`);
+        console.log(`  M2=(${m2Pick.la}, ${m2Pick.lo}, yaw=${m2Pick.yaw}, yOff=${SPECS.M2.yOff})`);
+      }
+    }
+  }
+}
+
+// ── Hero 2: Finger-Recess Wheel Chock (C2) beside Upgraded Foot-Recesses Pallet (P1) + Hanging-Eye Floor Squeegee (Q0) ──
 {
   let heroMarketPlaced = false;
-  for (const sid of ['gwangjang-market', 'namdaemun-market', 'seongsu-alley', 'euljiro-alley']) {
+  for (const sid of ['gwangjang-market', 'namdaemun-market', 'euljiro-alley', 'ikseon-alley']) {
     if (heroMarketPlaced) break;
     const site = sitesById.get(sid);
-    // Anchor near Batch 10 hero C0[0] (now upgraded to approach-tread!) or s (upgraded to carry-grip!)
     const anchors = [
-      ...(site.C0 || []).slice(0, 2).map(a => ({ tag: 'C0', la: a[0], lo: a[1], yaw: a[2] })),
-      ...(site.s || []).slice(0, 3).map(a => ({ tag: 's', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.P1 || []).slice(0, 3).map(a => ({ tag: 'P1', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.M9 || []).slice(0, 3).map(a => ({ tag: 'M9', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.G9 || []).slice(0, 2).map(a => ({ tag: 'G9', la: a[0], lo: a[1], yaw: a[2] })),
     ];
-    const edges = collectWallEdges(site, 240, { minH: 3.5, maxH: 20.0, minLen: 4.0 });
     for (const anc of anchors) {
       if (heroMarketPlaced) break;
       const ax = toX(anc.lo), az = toZ(anc.la);
-      // Find a clean ground spot for P1 within 2.8..5.5m of anchor
-      let p1Pick = null;
       for (const [dx, dz] of [
-        [2.8, 0.5], [-2.8, 0.5], [2.4, 2.0], [-2.4, 2.0], [3.2, -1.0], [-3.2, -1.0],
-        [0.0, 3.0], [1.8, 2.6], [-1.8, 2.6], [3.5, 1.5], [-3.5, 1.5], [4.0, 0.0], [-4.0, 0.0],
+        [2.6, 0.4], [-2.6, 0.4], [2.4, 1.4], [-2.4, 1.4],
+        [0.4, 2.7], [-0.4, 2.7], [3.0, -0.8], [-3.0, -0.8],
+        [2.2, -1.8], [-2.2, -1.8], [3.4, 0.8], [-3.4, 0.8],
       ]) {
         const la = r6(toLat(az + dz)), lo = r6(toLon(ax + dx));
         const x = toX(lo), z = toZ(la);
-        const yaw = r2(anc.yaw || 0.25);
-        if (checkGroundSpot('P1', x, z, yaw, { minSelf: 2.8, minBldg: 1.0 })) {
-          p1Pick = { la, lo, yaw, x, z };
+        const yaw = r2((anc.yaw || 0) + 0.35);
+        if (checkGroundSpot('C2', x, z, yaw, { minSelf: 2.5, minBldg: 1.0 })) {
+          site.C2.push([la, lo, yaw]);
+          placed.push([x, z, 'C2', SPECS.C2.selfR]);
+          heroMarketPlaced = true;
+          console.log(`[hero-b12-market] ${sid} beside upgraded ${anc.tag}=(${anc.la}, ${anc.lo}):`);
+          console.log(`  C2=(${la}, ${lo}, yaw=${yaw})`);
           break;
         }
       }
-      if (!p1Pick) continue;
-      // Also find a wall-ground spot for N1 within 14m of P1
-      const rankedEdges = edges.map(c => {
-        const mx = c.ax + c.ex * 0.5, mz = c.az + c.ez * 0.5;
-        return { c, d: Math.hypot(mx - p1Pick.x, mz - p1Pick.z) };
-      }).filter(e => e.d < 16).sort((a, b) => (a.c.nz > 0.35 ? 0 : 1) - (b.c.nz > 0.35 ? 0 : 1) || a.d - b.d);
-      let n1Pick = null;
-      for (const { c } of rankedEdges) {
-        if (n1Pick) break;
-        const ts = c.L >= 9.0 ? [0.22, 0.35, 0.65, 0.78] : [0.3, 0.5, 0.7];
-        for (const t of ts) {
-          if (c.L >= 5.8 && Math.abs((t - 0.5) * c.L) < 2.2) continue;
-          const hit = checkWallSpot('N1', c, t, { minSelf: 2.5 });
+    }
+  }
+}
+
+// ── Hero 3: Roof Scupper (S2) on sunlit facade beside Upgraded Eased-Folds Downspout Guard (G8) / Molded-Grip Hose Reel (R) ──
+{
+  let heroWallPlaced = false;
+  for (const sid of ['gwangjang-market', 'euljiro-alley', 'ikseon-alley', 'namdaemun-market']) {
+    if (heroWallPlaced) break;
+    const site = sitesById.get(sid);
+    const anchors = [
+      ...(site.G8 || []).map(a => ({ tag: 'G8', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.R || []).map(a => ({ tag: 'R', la: a[0], lo: a[1], yaw: a[2] })),
+    ];
+    const edges = collectWallEdges(site, 260, { minH: 4.0, maxH: 22.0, minLen: 4.5 });
+    for (const anc of anchors) {
+      if (heroWallPlaced) break;
+      const ax = toX(anc.lo), az = toZ(anc.la);
+      const nearEdges = edges
+        .map(c => ({ c, d: segD(ax, az, c.ax, c.az, c.ax + c.ex, c.az + c.ez) }))
+        .filter(e => e.d < 1.2 && e.c.nz > 0.25)
+        .sort((a, b) => a.d - b.d);
+      for (const { c } of nearEdges) {
+        if (heroWallPlaced) break;
+        const exU = c.ex / c.L, ezU = c.ez / c.L;
+        const tAnc = ((ax - c.ax) * exU + (az - c.az) * ezU) / c.L;
+        for (const dtM of [2.9, -2.9, 3.6, -3.6, 4.4, -4.4]) {
+          const t = tAnc + dtM / c.L;
+          if (t < 0.12 || t > 0.88) continue;
+          const hit = checkWallSpot('S2', c, t, { minSelf: 2.6 });
           if (!hit) continue;
-          const dp = Math.hypot(hit.wx - p1Pick.x, hit.wz - p1Pick.z);
-          if (dp >= 2.6 && dp <= 12.0) { n1Pick = hit; break; }
+          if ([2.5, 4.5].some(d => hasTree(hit.wx + c.nx * d, hit.wz + c.nz * d, 2.8))) continue;
+          site.S2.push(hit.entry);
+          placed.push([hit.wx, hit.wz, 'S2', SPECS.S2.selfR]);
+          heroWallPlaced = true;
+          console.log(`[hero-b12-wall] ${sid} on sunlit wall beside upgraded ${anc.tag}=(${anc.la}, ${anc.lo}):`);
+          console.log(`  S2=(${hit.la}, ${hit.lo}, yaw=${hit.yaw}, yOff=${SPECS.S2.yOff})`);
+          break;
         }
       }
-      if (p1Pick && n1Pick) {
-        site.P1.push([p1Pick.la, p1Pick.lo, p1Pick.yaw]);
-        placed.push([p1Pick.x, p1Pick.z, 'P1', SPECS.P1.selfR]);
-        site.N1.push(n1Pick.entry);
-        placed.push([n1Pick.wx, n1Pick.wz, 'N1', SPECS.N1.selfR]);
-        heroMarketPlaced = true;
-        console.log(`[hero-b11-market] ${sid} beside upgraded ${anc.tag}=(${anc.la}, ${anc.lo}):`);
-        console.log(`  P1=(${p1Pick.la}, ${p1Pick.lo}, yaw=${p1Pick.yaw})`);
-        console.log(`  N1=(${n1Pick.la}, ${n1Pick.lo}, yaw=${n1Pick.yaw}, yOff=${SPECS.N1.yOff})`);
-      }
     }
   }
 }
 
-// ── Hero 2: Hillside Wall-Mounted Stair Handrail (H1) on sunlit uphill Bukchon/Seongbuk/Hannam facade ──
-{
-  let heroHillsidePlaced = false;
-  for (const sid of ['bukchon-slope', 'seongbuk-slope', 'hannam-alley', 'hyehwa-slope', 'itaewon-slope']) {
-    if (heroHillsidePlaced) break;
-    const site = sitesById.get(sid);
-    const edges = collectWallEdges(site, 240, { minH: 4.0, maxH: 18.0, minLen: 5.0 });
-    // Prefer sunlit south/east-facing walls
-    edges.sort((a, b) => (a.nz > 0.35 ? 0 : 1) - (b.nz > 0.35 ? 0 : 1) || a.distC - b.distC);
-    for (const c of edges) {
-      if (heroHillsidePlaced) break;
-      if (c.nz < 0.20) continue;
-      for (const t of [0.35, 0.5, 0.65, 0.25, 0.75]) {
-        const hit = checkHandrailWallSpot(c, t, { minSelf: 3.0 });
-        if (!hit) continue;
-        if ([2.5, 4.5, 6.5].some(d => hasTree(hit.midX + c.nx * d, hit.midZ + c.nz * d, 3.0))) continue;
-        site.H1.push(hit.entry);
-        placed.push([hit.wx, hit.wz, 'H1', SPECS.H1.selfR]);
-        heroHillsidePlaced = true;
-        console.log(`[hero-b11-hillside] ${sid} wall L=${c.L.toFixed(1)}m nz=${c.nz.toFixed(2)} rise=${hit.rise.toFixed(2)}m:`);
-        console.log(`  H1=(${hit.la}, ${hit.lo}, yaw=${hit.yaw})`);
-        break;
-      }
-    }
-  }
-}
-
-// ── Hero 3: Slope-Matched Bicycle Runnel (R1) on clean 26-deg park/embankment near upgraded park props ──
-{
-  let heroRunnelPlaced = false;
-  for (const sid of ['seoul-forest', 'olympic-park', 'boramae-park', 'yeouido-hanriver', 'yangjaecheon']) {
-    if (heroRunnelPlaced) break;
-    const site = sitesById.get(sid);
-    const sx = toX(site.c[1]), sz = toZ(site.c[0]);
-    const parkAnchors = [
-      ...(site.u || []), ...(site.z || []), ...(site.P6 || []), ...(site.r || []),
-    ].map(([la, lo]) => [toX(lo), toZ(la)]);
-    const cands = [];
-    for (let dx = -250; dx <= 250; dx += 6) {
-      for (let dz = -250; dz <= 250; dz += 6) {
-        const hit = checkSlopeSpot(sx + dx, sz + dz, { minSelf: 3.2 });
-        if (!hit) continue;
-        const distA = parkAnchors.length ? Math.min(...parkAnchors.map(([ax, az]) => Math.hypot(hit.x - ax, hit.z - az))) : Math.hypot(dx, dz);
-        cands.push({ hit, score: distA + hit.spanErr * 200 });
-      }
-    }
-    cands.sort((a, b) => a.score - b.score);
-    if (cands.length > 0) {
-      const best = cands[0].hit;
-      site.R1.push(best.entry);
-      placed.push([best.x, best.z, 'R1', SPECS.R1.selfR]);
-      heroRunnelPlaced = true;
-      console.log(`[hero-b11-runnel] ${sid} spanErr=${best.spanErr.toFixed(3)}m:`);
-      console.log(`  R1=(${best.la}, ${best.lo}, yaw=${best.yaw}, yOff=${best.yOff})`);
-    }
-  }
-}
-
-// ── 1. Market Pallets (P1, 15 ground-flush instances in markets & alleys) ──
-const MARKET_P1 = [
-  { id: 'gwangjang-market', want: 3, radius: 250 },
-  { id: 'namdaemun-market', want: 3, radius: 250 },
-  { id: 'mangwon-market',   want: 2, radius: 250 },
-  { id: 'tongin-market',    want: 2, radius: 250 },
-  { id: 'euljiro-alley',    want: 2, radius: 260 },
-  { id: 'seongsu-alley',    want: 2, radius: 260 },
-  { id: 'ikseon-alley',     want: 1, radius: 250 },
+// ── 1. Timber Bollards (B2, 15 ground instances in parks, trails & streams) ──
+const PARK_B2 = [
+  { id: 'yeouido-park',     want: 2, radius: 240 },
+  { id: 'seoul-forest',     want: 2, radius: 240 },
+  { id: 'olympic-park',     want: 2, radius: 260 },
+  { id: 'namsan-trail',     want: 2, radius: 260 },
+  { id: 'yangjaecheon',     want: 2, radius: 260 },
+  { id: 'boramae-park',     want: 2, radius: 260 },
+  { id: 'dream-forest',     want: 1, radius: 260 },
+  { id: 'inwangsan-trail',  want: 1, radius: 260 },
+  { id: 'cheonggyecheon',   want: 1, radius: 250 },
 ];
-for (const mt of MARKET_P1) {
-  const site = sitesById.get(mt.id);
-  if (mt.want > site.P1.length) findGroundSpots(site, 'P1', mt.want, mt.radius, { minSelf: 3.4, minBldg: 1.0 });
+for (const item of PARK_B2) {
+  const site = sitesById.get(item.id);
+  if (site && item.want > site.B2.length) findGroundSpots(site, 'B2', item.want, item.radius, { minSelf: 3.4, minBldg: 1.0 });
 }
 {
-  let cur = sites.reduce((acc, s) => acc + s.P1.length, 0);
-  for (const sid of ['gwangjang-market', 'namdaemun-market', 'mangwon-market', 'tongin-market', 'euljiro-alley', 'seongsu-alley', 'ikseon-alley', 'yeonnam-alley']) {
+  let cur = sites.reduce((acc, s) => acc + s.B2.length, 0);
+  for (const sid of ['yeouido-park', 'seoul-forest', 'olympic-park', 'boramae-park', 'dream-forest', 'children-grand', 'namsan-trail', 'yangjaecheon', 'cheonggyecheon']) {
     if (cur >= 15) break;
     const site = sitesById.get(sid);
-    const before = site.P1.length;
-    findGroundSpots(site, 'P1', before + (15 - cur), 300, { minSelf: 3.2, minBldg: 1.0 });
-    cur += site.P1.length - before;
+    const before = site.B2.length;
+    findGroundSpots(site, 'B2', before + (15 - cur), 300, { minSelf: 3.2, minBldg: 1.0 });
+    cur += site.B2.length - before;
   }
 }
 
-// ── 2. Stair Nosings (N1, 15 wall-ground doorway/step threshold instances) ──
-function fillWallGround(key, plan, fallbackSites, targetTotal = 15) {
+// ── 2. Roof Scuppers (S2, 15 upper-facade parapet wall instances) ──
+function fillWallProps(key, plan, fallbackSites, targetTotal = 15) {
   const spec = SPECS[key];
   for (const item of plan) {
     const site = sitesById.get(item.id);
     if (!site || site[key].length >= item.want) continue;
-    const edges = collectWallEdges(site, item.radius || 260, { minH: 3.5, maxH: 22.0, minLen: 3.8 });
+    const edges = collectWallEdges(site, item.radius || 260, { minH: 4.0, maxH: 22.0, minLen: 3.8 });
     for (const c of edges) {
       if (site[key].length >= item.want) break;
       const t = (c.L >= 3.8 && c.L < 5.8) ? 0.5 : (c.L >= 9.5 ? 0.22 : -1);
@@ -702,7 +716,7 @@ function fillWallGround(key, plan, fallbackSites, targetTotal = 15) {
     if (cur >= targetTotal) break;
     const site = sitesById.get(sid);
     if (!site) continue;
-    const edges = collectWallEdges(site, 280, { minH: 3.5, maxH: 22.0, minLen: 3.8 });
+    const edges = collectWallEdges(site, 280, { minH: 4.0, maxH: 22.0, minLen: 3.8 });
     for (const c of edges) {
       if (cur >= targetTotal) break;
       const ts = (c.L >= 3.8 && c.L < 5.8) ? [0.5] : (c.L >= 9.5 ? [0.22, 0.78] : []);
@@ -720,110 +734,66 @@ function fillWallGround(key, plan, fallbackSites, targetTotal = 15) {
   }
 }
 
-fillWallGround('N1', [
+fillWallProps('S2', [
   { id: 'gwangjang-market', want: 2, radius: 250 },
-  { id: 'bukchon-slope',    want: 2, radius: 250 },
-  { id: 'seongbuk-slope',   want: 2, radius: 250 },
+  { id: 'euljiro-alley',    want: 3, radius: 260 },
   { id: 'ikseon-alley',     want: 2, radius: 250 },
-  { id: 'euljiro-alley',    want: 2, radius: 260 },
-  { id: 'seongsu-alley',    want: 2, radius: 260 },
+  { id: 'bukchon-slope',    want: 2, radius: 250 },
   { id: 'hannam-alley',     want: 2, radius: 260 },
-  { id: 'namdaemun-market', want: 1, radius: 250 },
-], ['gwangjang-market', 'bukchon-slope', 'seongbuk-slope', 'ikseon-alley', 'euljiro-alley', 'seongsu-alley', 'hannam-alley', 'namdaemun-market', 'yeonnam-alley']);
+  { id: 'namdaemun-market', want: 2, radius: 250 },
+  { id: 'yeonnam-alley',    want: 2, radius: 260 },
+], ['gwangjang-market', 'euljiro-alley', 'ikseon-alley', 'bukchon-slope', 'hannam-alley', 'namdaemun-market', 'yeonnam-alley', 'seongbuk-slope', 'mangwon-market']);
 
-// ── 3. Wall-Mounted Uphill Stair Handrails (H1, 15 hillside wall instances) ──
-const HILLSIDE_H1 = [
-  { id: 'bukchon-slope',   want: 3, radius: 260 },
-  { id: 'seongbuk-slope',  want: 3, radius: 260 },
-  { id: 'hannam-alley',    want: 3, radius: 260 },
-  { id: 'hyehwa-slope',    want: 2, radius: 260 },
-  { id: 'itaewon-slope',   want: 2, radius: 260 },
-  { id: 'inwangsan-trail', want: 1, radius: 260 },
-  { id: 'namsan-trail',    want: 1, radius: 260 },
+// ── 3. Raised-Datum Survey Markers (M2, 15 flat ground-flush benchmark instances) ──
+const SURVEY_M2 = [
+  { id: 'yeouido-park',     want: 2, radius: 240 },
+  { id: 'seoul-forest',     want: 2, radius: 240 },
+  { id: 'yeouido-plaza',    want: 2, radius: 240 },
+  { id: 'gangnam-plaza',    want: 2, radius: 250 },
+  { id: 'olympic-park',     want: 2, radius: 260 },
+  { id: 'myeongdong-plaza', want: 2, radius: 240 },
+  { id: 'cheonggyecheon',   want: 1, radius: 250 },
+  { id: 'yangjaecheon',     want: 1, radius: 260 },
+  { id: 'boramae-park',     want: 1, radius: 260 },
 ];
-for (const hs of HILLSIDE_H1) {
-  const site = sitesById.get(hs.id);
-  if (!site || site.H1.length >= hs.want) continue;
-  const edges = collectWallEdges(site, hs.radius, { minH: 4.0, maxH: 22.0, minLen: 4.2 });
-  for (const c of edges) {
-    if (site.H1.length >= hs.want) break;
-    for (const t of [0.35, 0.5, 0.65, 0.25, 0.75]) {
-      const hit = checkHandrailWallSpot(c, t, { minSelf: 3.5 });
-      if (hit) {
-        site.H1.push(hit.entry);
-        placed.push([hit.wx, hit.wz, 'H1', SPECS.H1.selfR]);
-        break;
-      }
-    }
-  }
+for (const item of SURVEY_M2) {
+  const site = sitesById.get(item.id);
+  if (site && item.want > site.M2.length) findGroundSpots(site, 'M2', item.want, item.radius, { minSelf: 3.4, minBldg: 1.0 });
 }
 {
-  let cur = sites.reduce((acc, s) => acc + s.H1.length, 0);
-  for (const sid of ['bukchon-slope', 'seongbuk-slope', 'hannam-alley', 'hyehwa-slope', 'itaewon-slope', 'sillim-slope', 'inwangsan-trail', 'namsan-trail']) {
+  let cur = sites.reduce((acc, s) => acc + s.M2.length, 0);
+  for (const sid of ['yeouido-park', 'seoul-forest', 'yeouido-plaza', 'gangnam-plaza', 'olympic-park', 'myeongdong-plaza', 'cheonggyecheon', 'yangjaecheon', 'boramae-park', 'gwangjang-market']) {
     if (cur >= 15) break;
     const site = sitesById.get(sid);
-    const edges = collectWallEdges(site, 280, { minH: 4.0, maxH: 22.0, minLen: 4.2 });
-    for (const c of edges) {
-      if (cur >= 15) break;
-      for (const t of [0.3, 0.5, 0.7]) {
-        const hit = checkHandrailWallSpot(c, t, { minSelf: 3.2 });
-        if (hit) {
-          site.H1.push(hit.entry);
-          placed.push([hit.wx, hit.wz, 'H1', SPECS.H1.selfR]);
-          cur++;
-          break;
-        }
-      }
-    }
+    const before = site.M2.length;
+    findGroundSpots(site, 'M2', before + (15 - cur), 300, { minSelf: 3.0, minBldg: 1.0 });
+    cur += site.M2.length - before;
   }
 }
 
-// ── 4. Slope-Matched Bicycle Runnels (R1, 15 embankment instances) ──
-const SLOPE_R1 = [
-  { id: 'seoul-forest',      want: 2, radius: 260 },
-  { id: 'olympic-park',      want: 2, radius: 260 },
-  { id: 'boramae-park',      want: 2, radius: 260 },
-  { id: 'yeouido-hanriver',  want: 2, radius: 260 },
-  { id: 'ttukseom-hanriver', want: 2, radius: 260 },
-  { id: 'jamwon-hanriver',   want: 1, radius: 260 },
-  { id: 'yangjaecheon',      want: 2, radius: 260 },
-  { id: 'dream-forest',      want: 1, radius: 260 },
-  { id: 'hyehwa-slope',      want: 1, radius: 260 },
+// ── 4. Finger-Recess Wheel Chocks (C2, 15 ground loading/parking instances) ──
+const CHOCK_C2 = [
+  { id: 'gwangjang-market', want: 3, radius: 250 },
+  { id: 'namdaemun-market', want: 2, radius: 250 },
+  { id: 'euljiro-alley',    want: 2, radius: 260 },
+  { id: 'gangnam-plaza',    want: 2, radius: 250 },
+  { id: 'yeouido-plaza',    want: 2, radius: 250 },
+  { id: 'mangwon-market',   want: 2, radius: 250 },
+  { id: 'tongin-market',    want: 1, radius: 250 },
+  { id: 'ikseon-alley',     want: 1, radius: 250 },
 ];
-for (const sr of SLOPE_R1) {
-  const site = sitesById.get(sr.id);
-  if (!site || site.R1.length >= sr.want) continue;
-  const sx = toX(site.c[1]), sz = toZ(site.c[0]);
-  for (let rad = 8; rad <= sr.radius && site.R1.length < sr.want; rad += 6) {
-    const steps = Math.max(16, Math.round(rad * 0.9));
-    for (let i = 0; i < steps && site.R1.length < sr.want; i++) {
-      const ang = (i / steps) * Math.PI * 2 + 0.37;
-      const hit = checkSlopeSpot(sx + Math.cos(ang) * rad, sz + Math.sin(ang) * rad, { minSelf: 4.5 });
-      if (hit) {
-        site.R1.push(hit.entry);
-        placed.push([hit.x, hit.z, 'R1', SPECS.R1.selfR]);
-      }
-    }
-  }
+for (const item of CHOCK_C2) {
+  const site = sitesById.get(item.id);
+  if (site && item.want > site.C2.length) findGroundSpots(site, 'C2', item.want, item.radius, { minSelf: 3.4, minBldg: 1.0 });
 }
 {
-  let cur = sites.reduce((acc, s) => acc + s.R1.length, 0);
-  for (const sid of ['olympic-park', 'seoul-forest', 'boramae-park', 'dream-forest', 'yeouido-hanriver', 'ttukseom-hanriver', 'jamwon-hanriver', 'yangjaecheon', 'hyehwa-slope', 'namsan-trail']) {
+  let cur = sites.reduce((acc, s) => acc + s.C2.length, 0);
+  for (const sid of ['gwangjang-market', 'namdaemun-market', 'euljiro-alley', 'gangnam-plaza', 'yeouido-plaza', 'mangwon-market', 'tongin-market', 'ikseon-alley', 'yeonnam-alley']) {
     if (cur >= 15) break;
     const site = sitesById.get(sid);
-    const sx = toX(site.c[1]), sz = toZ(site.c[0]);
-    for (let rad = 8; rad <= 290 && cur < 15; rad += 6) {
-      const steps = Math.max(16, Math.round(rad * 0.9));
-      for (let i = 0; i < steps && cur < 15; i++) {
-        const ang = (i / steps) * Math.PI * 2 + 0.71;
-        const hit = checkSlopeSpot(sx + Math.cos(ang) * rad, sz + Math.sin(ang) * rad, { minSelf: 4.0 });
-        if (hit) {
-          site.R1.push(hit.entry);
-          placed.push([hit.x, hit.z, 'R1', SPECS.R1.selfR]);
-          cur++;
-        }
-      }
-    }
+    const before = site.C2.length;
+    findGroundSpots(site, 'C2', before + (15 - cur), 300, { minSelf: 3.0, minBldg: 1.0 });
+    cur += site.C2.length - before;
   }
 }
 
@@ -844,6 +814,7 @@ const b8Total = BATCH8_KEYS.reduce((a, k) => a + totals[k], 0);
 const b9Total = BATCH9_KEYS.reduce((a, k) => a + totals[k], 0);
 const b10Total = BATCH10_KEYS.reduce((a, k) => a + totals[k], 0);
 const b11Total = BATCH11_KEYS.reduce((a, k) => a + totals[k], 0);
+const b12Total = BATCH12_KEYS.reduce((a, k) => a + totals[k], 0);
 console.log(`Wrote ${outPath} (${finalSites.length} sites):`);
 console.log(`  Wave 16 (6 GLBs): ${w16Total}`, Object.fromEntries(WAVE16_KEYS.map(k => [k, totals[k]])));
 console.log(`  Wave 20 Batch 2 (10 GLBs): ${b2Total}`, Object.fromEntries(BATCH2_KEYS.map(k => [k, totals[k]])));
@@ -856,4 +827,5 @@ console.log(`  Wave 26 Batch 8 (8 GLBs): ${b8Total}`, Object.fromEntries(BATCH8_
 console.log(`  Wave 27 Batch 9 (5 GLBs): ${b9Total}`, Object.fromEntries(BATCH9_KEYS.map(k => [k, totals[k]])));
 console.log(`  Wave 28 Batch 10 (6 GLBs): ${b10Total}`, Object.fromEntries(BATCH10_KEYS.map(k => [k, totals[k]])));
 console.log(`  Wave 29 Batch 11 (4 GLBs): ${b11Total}`, Object.fromEntries(BATCH11_KEYS.map(k => [k, totals[k]])));
-console.log(`  Grand Total (91 GLBs): ${w16Total + b2Total + b3Total + b4Total + b5Total + b6Total + b7Total + b8Total + b9Total + b10Total + b11Total}`);
+console.log(`  Wave 30 Batch 12 (4 GLBs): ${b12Total}`, Object.fromEntries(BATCH12_KEYS.map(k => [k, totals[k]])));
+console.log(`  Grand Total (95 GLBs): ${w16Total + b2Total + b3Total + b4Total + b5Total + b6Total + b7Total + b8Total + b9Total + b10Total + b11Total + b12Total}`);
