@@ -2,6 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
+import { createGuideSigns } from './guide-signs.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b*A39 atan2 추가] Math 별칭(같은 내장 함수,상수, 출력 동일, gzip 절감)
 
@@ -27,7 +28,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const subXY = [], streams = [];
+  const subXY = [], streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [];
 
   let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
@@ -124,6 +125,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     const seen = new Set(), sh = new Set(), fp = [], inR = (x, z) => coll.roofAt(x, z, 1e9) > -1e8;
     // [BLDG-C82] 워커 1층 상가 띠 면(mats.shop 메시, 정점 4개 = 한 면, 앞 두 정점 = 변 양끝)의 변 중점 키(0.2m 격자, x*1e6 + z, |z*5| < 5e5라 겹침 없음)
     streamer.root?.traverse(c => c.material == streamer.mats.shop && !c.isBatchedMesh && c.geometry.attributes.position.array.forEach((x, v, P) => v % 12 || sh.add(Mround((x + P[v + 3]) * 2.5) * 1e6 + Mround((P[v + 2] + P[v + 5]) * 2.5))));
+    const sg = []; // 실제 상호 간판(1~2층) 자리 [x, z, 반폭]
+    for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.spots && sg.push(c.userData.spots);
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
     const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
@@ -245,6 +248,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         // [BLDG-B102] 한옥 대문(6): 문 폭(가운데 ±0.6m) 앞 1.5m(깊이 0.91 + 통로 0.6)에 이웃 벽이면 그 면은 뺌, 통로 0.6m 미만(진짜 막힘, 1/4 표본 89/527)만. 0.6~0.9m 통로는 실제 북촌 골목 폭과 맞아 그대로(리드 결정, C85 축소 탐침 무변)
         // [BLDG-B99] w(아파트,학교,업무 동): civic 담 변(src/civic-props.js A22~12m+ 변 중점 바깥 4.5m에서 2m 안 길)은 후보에서 뺌, 담(벽 바깥 1.5m)이 캐노피,편의점 앞을 가로지르던 것(1/4 표본 담 가로지름 846 중 아파트,학교 779)
         // [BLDG-B100] 길은 civic onRoad와 같은 c ≤ 7(segs는 c ≤ 5라 작은 길 앞 아파트 캐노피 담 90 남던 것), w = 변 최소 길이(아파트, 학교, 업무 12 / 한옥 대문 동 8, civic A26 k=2 낮은 집 담, 대문 앞 담 27)
+        // 실제 상호 간판이 붙은 벽 앞은 비움(입면 소품은 절차적 추정, 간판은 상가정보 실데이터)
+        if (sg.some(a => { for (let i = 0; i < a.length; i += 3) if (Mabs(a[i] - mx) < 40 && Mabs(a[i + 1] - mz) < 40 && Mabs((a[i] - mx) * nx + (a[i + 1] - mz) * nz) < 1 && Mabs((a[i] - mx) * nz - (a[i + 1] - mz) * nx) < hw + a[i + 2] + .4) return 1; })) continue;
         if (w && L >= w && streamer.roadSegsAround(mx + nx * 4.5, mz + nz * 4.5, 12, 7).some(s => rd(mx + nx * 4.5, mz + nz * 4.5, s) < 2)) continue;
         let minR = 99;
         // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b*C77b, 25*75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관,편의점 정면,차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리,맞벽면끼리 순서는 그대로
@@ -371,7 +376,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (!allSegs.some(o => {
           const odx = o.bx - o.ax, odz = o.bz - o.az, oL = Mhypot(odx, odz) || 1;
           return Mabs((o.ax + o.bx) * .5 - mx) < 48 && Mabs((o.az + o.bz) * .5 - mz) < 48 && Mabs((tx * odx + tz * odz) / oL) < .72 && segD(mx, mz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 11;
-        })) { put(7, mx, Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), mz, Matan2(tx, tz), (w.w + 2.4) / 21, 1, 1); gantries.push([mx, mz]); }
+        })) { const gy = Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), gyaw = Matan2(tx, tz), gsx = (w.w + 2.4) / 21; put(7, mx, gy, mz, gyaw, gsx, 1, 1); gantries.push([mx, mz]); gInfo.push({ x: mx, y: gy, z: mz, yaw: gyaw, sx: gsx }); }
       }
       {
         let acc = 0, nF = 11, nH = 28, nG = 14;
@@ -460,6 +465,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
       put(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
     }
+    guide.update(gInfo.splice(0));
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
@@ -479,7 +485,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const low = isLowSpec?.();
       if (!low) {
         const c = streamer.committedCount;
-        const av = (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
+        let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++;
+        const av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
         dtSum += dt;
         if (dtSum > .75 && (c != lastC || av != lastA || Mhypot(p.x - lastX, p.z - lastZ) > 140)) {
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z);
@@ -495,6 +502,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (coll.propObstacles == obstacles) coll.propObstacles = null;
       obstacles.length = 0;
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
+      guide.dispose();
       mat.dispose();
     },
   };
