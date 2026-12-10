@@ -4,9 +4,11 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Append `-- --recessed-seal` to export the unplaced pavement-contact variant.
 Append `-- --rounded-crown-groove` to export that variant with eased crown edges.
 Append `-- --slim-sleeve` to export the rounded variant with a 150 mm sleeve.
+Append `-- --molded-grain` to export the slim variant with a surface normal map.
 """
 import argparse
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -22,6 +24,7 @@ FILENAME = "seoul-bollard-illustrative-recessed.glb"
 RECESSED_SEAL_FILENAME = "seoul-bollard-illustrative-recessed-seal.glb"
 ROUNDED_GROOVE_FILENAME = "seoul-bollard-illustrative-rounded-crown-groove.glb"
 SLIM_SLEEVE_FILENAME = "seoul-bollard-illustrative-slim-sleeve.glb"
+MOLDED_GRAIN_FILENAME = "seoul-bollard-illustrative-molded-grain.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
 SIDES = 20
@@ -167,16 +170,82 @@ def round_crown_groove(profile):
     return tuple(rounded)
 
 
+def add_grain_uvs(mesh, profile, rings, radial_scale):
+    uv_layer = mesh.loops.layers.uv.new("Grain UV")
+    repeats = 10
+    tile_length = math.tau * 0.075 / repeats
+    # Follow the crown's profile length so the grain wraps smoothly across
+    # the rounded shoulder. End the chart inside the dark crown groove.
+    crown_distance = {}
+    distance = CROWN_START
+    previous = (CROWN_START, CROWN_OUTER_RADIUS)
+    inner_crown = set()
+    for (height, radius, _), ring in zip(profile, rings):
+        if height < CROWN_START:
+            continue
+        distance += math.hypot(height - previous[0], (radius - previous[1]) * radial_scale)
+        previous = (height, radius)
+        crown_distance.update(dict.fromkeys(ring, distance))
+        if radius < 0.033:
+            inner_crown.update(ring)
+    for face in mesh.faces:
+        planar = all(v in inner_crown for v in face.verts) or face.normal.z < -0.9
+        angles = [math.atan2(loop.vert.co.y, loop.vert.co.x) for loop in face.loops]
+        crosses_seam = max(angles) - min(angles) > math.pi
+        for loop, angle in zip(face.loops, angles):
+            x, y, z = loop.vert.co
+            if planar:
+                loop[uv_layer].uv = (x / tile_length, y / tile_length)
+            else:
+                if crosses_seam and angle < 0:
+                    angle += math.tau
+                distance = crown_distance.get(loop.vert, z)
+                loop[uv_layer].uv = (angle * repeats / math.tau, distance / tile_length)
+    return tile_length
+
+
+def add_molded_grain(material, tile_length):
+    size = 32
+    rng = random.Random(17)
+    heights = [rng.uniform(-0.00010, 0.00010) for _ in range(size * size)]
+
+    def height(x, y):
+        return heights[(y % size) * size + x % size]
+
+    pixels = []
+    step = tile_length / size
+    for y in range(size):
+        for x in range(size):
+            dx = (height(x - 1, y) - height(x + 1, y)) / (2 * step)
+            dy = (height(x, y - 1) - height(x, y + 1)) / (2 * step)
+            length = math.sqrt(dx * dx + dy * dy + 1)
+            pixels.extend((0.5 + dx / (2 * length), 0.5 + dy / (2 * length),
+                           0.5 + 1 / (2 * length), 1.0))
+    image = bpy.data.images.new("Molded sleeve grain", width=size, height=size, alpha=False)
+    image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(pixels)
+    image.pack()
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    normal_map = nodes.new("ShaderNodeNormalMap")
+    links.new(texture.outputs["Color"], normal_map.inputs["Color"])
+    links.new(normal_map.outputs["Normal"], nodes.get("Principled BSDF").inputs["Normal"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--recessed-seal", action="store_true")
     variant.add_argument("--rounded-crown-groove", action="store_true")
     variant.add_argument("--slim-sleeve", action="store_true")
+    variant.add_argument("--molded-grain", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     profile = PROFILE
     filename = FILENAME
-    rounded_groove = args.rounded_crown_groove or args.slim_sleeve
+    slim_sleeve = args.slim_sleeve or args.molded_grain
+    rounded_groove = args.rounded_crown_groove or slim_sleeve
     if args.recessed_seal or rounded_groove:
         # Shallow molded reveal in the existing seal. Keep both lips and the
         # grade position so the contact detail fits the original footprint.
@@ -189,10 +258,12 @@ def main():
         profile = round_crown_groove(profile)
         filename = ROUNDED_GROOVE_FILENAME
     radial_scale = 1.0
-    if args.slim_sleeve:
+    if slim_sleeve:
         # Keep the profile and height landmarks while narrowing the silhouette.
         radial_scale = 0.075 / CROWN_OUTER_RADIUS
         filename = SLIM_SLEEVE_FILENAME
+    if args.molded_grain:
+        filename = MOLDED_GRAIN_FILENAME
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
@@ -264,11 +335,15 @@ def main():
             for loop in face.loops:
                 loop[colors] = sleeve_colors[loop.vert]
 
+    sleeve_material = make_pbr_material("Matte sleeve", roughness=0.84, metallic=0.0)
+    if args.molded_grain:
+        mesh.normal_update()
+        add_molded_grain(sleeve_material, add_grain_uvs(mesh, profile, rings, radial_scale))
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
     mesh.free()
     # A rough dielectric finish softens the direct glint on the dark sleeve.
-    asset.materials.append(make_pbr_material("Matte sleeve", roughness=0.84, metallic=0.0))
+    asset.materials.append(sleeve_material)
     # Broaden the direct glint so the recessed band reads as satin sheeting.
     asset.materials.append(make_pbr_material("Satin visibility band", roughness=0.48, metallic=0.0))
     obj = bpy.data.objects.new("Asset", asset)
@@ -282,7 +357,7 @@ def main():
         export_format="GLB",
         use_selection=True,
         export_yup=True,
-        export_texcoords=False,
+        export_texcoords=args.molded_grain,
         export_extras=True,
         export_animations=False,
     )
