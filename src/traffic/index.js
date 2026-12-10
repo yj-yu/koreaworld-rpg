@@ -153,14 +153,15 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const s of [-1, 1]) {
+  // nums === false: 교차로명판(화살표,번호 없음, 이름만 크게)
+  if (nums !== false) for (const s of [-1, 1]) {
     const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
     ctx.beginPath();
     ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
     ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
     ctx.closePath(); ctx.fill();
   }
-  let tx0 = ox + 70, tx1 = ox + 442;
+  let tx0 = ox + (nums === false ? 26 : 70), tx1 = ox + (nums === false ? 486 : 442);
   if (nums) {
     ctx.font = `700 30px ${RS_FONT}`;
     ctx.fillText(String(nums[0]), ox + 92, oy + 64, 52);
@@ -169,7 +170,8 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   }
   const cx = (tx0 + tx1) / 2, w = tx1 - tx0;
   ctx.font = `800 ${ko.length > 7 ? 40 : 50}px ${RS_FONT}`;
-  ctx.fillText(ko, cx, oy + 50, w);
+  ctx.fillText(ko, cx, en ? oy + 50 : oy + 66, w);
+  if (!en) return;
   ctx.fillStyle = '#eef5ff';
   ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
   ctx.fillText(en, cx, oy + 96, w);
@@ -468,12 +470,17 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     s.uniforms.uNight = uNight;
     ps(s, inc([
       ['common', H],
-      ['color_vertex', `vec3 p=position,c=color;vC=vec4(1);
+      ['color_vertex', `#ifdef TGLB
+#define Z .6
+#else
+#define Z 2.
+#endif
+vec3 p=position,c=color;vC=vec4(1);
 #ifdef USE_INSTANCING_COLOR
 vC.rgb=instanceColor;
 #endif
 bool b=abs(p.x)>1.2||abs(p.z)>4.8;
-float k=c.g>.8&&c.r<.05?5.:p.z<-2.&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>2.2&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:
+float k=c.g>.8&&c.r<.05?5.:p.z<-Z&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>Z*1.1&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:
 #ifdef TGLB
 min(c.r,min(c.g,c.b))<.69?6.:
 #else
@@ -624,9 +631,9 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     return true;
   }).catch(() => false);
   let glbVehMat;
-  loadGlbGeometries(assetUrl('models/seoul-traffic.glb')).then(g => {
+  for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
     if (disposed) return;
-    glbVehMat = trafficMat.clone(); glbVehMat.defines.TGLB = 1; glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
+    if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
     for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) im.geometry.dispose(), im.geometry = n, im.material = glbVehMat; }
   }).catch(() => {});
 
@@ -859,7 +866,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       const r = ixAt(L[0], L[1]);
       if (!r) continue;
       const i = activeHeadCount + plateN++, p4 = h * 4;
-      rnHead[i] = { ko: r[0], en: r[1], nums: null, key: 'X|' + r[0] };
+      rnHead[i] = { ko: r[0], en: r[1], nums: false, key: 'X|' + r[0] };
       setM(poleMesh, h, headPose[p4], headPose[p4 + 1], headPose[p4 + 2], 0, headPose[p4 + 3]);
       signMesh.setMatrixAt(i, _plM.multiplyMatrices(_m4, _plT));
     }

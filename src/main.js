@@ -16,6 +16,7 @@ import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
 import { createAutoFly, FLY_MAX } from './autofly.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
+import './ui/ui.css';
 
 const D = document, $ = id => D.getElementById(id), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const bar = $('bar').firstElementChild, setP = v => { bar.style.width = Mn(100, Mr(v * 100)) + '%'; };
@@ -163,6 +164,13 @@ const ensureNpc = () => (R.npc ? Promise.resolve(R.npc) : (npcP ||= getLazy().th
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { R.npc?.dispose(); R.npc = npcP = null; };
 const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
+const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
+const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P }))));
+// E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
+const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
+  st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
+  guAt: (x, z) => detectSeoulDistrictStrict(...toLL(x, z))?.name, phone: () => window.__game.phone?.(),
+})).then(i => (R.interact = i)));
 
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
@@ -176,6 +184,7 @@ const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
+$('menu-btn').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity()].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -185,12 +194,12 @@ if (isCL) void ensureMobile();
 const triggerActionG = () => { if (st.mode === 'walk' && subway.interactAtEntrance(P)) return; setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
-  map.bigOpen && map.toggleBig(st); quests?.open && quests.toggle(false); R.npc?.open && R.npc.closeDrawer();
+  map.bigOpen && map.toggleBig(st); quests?.open && quests.toggle(false); R.npc?.open && R.npc.closeDrawer(); R.interact?.open && R.interact.close();
   if (all) { R.racing?.handleKey('Escape'); fleet.garageOpen && fleet.toggleGarage(false); avatar.wardrobeOpen && avatar.toggleWardrobe(false); }
   else if (R.racing?.modalOpen) R.racing.toggleModal(false);
 };
 const kH = [
-  () => (R.npc?.open ? R.npc.closeDrawer() : ensureNpc().then(n => n.interactNearest())),
+  () => (R.npc?.open ? R.npc.closeDrawer() : R.interact?.use() || ensureNpc().then(n => n.interactNearest())),
   () => toggleCar(), () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
   () => !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, () => map.toggleBig(st),
@@ -221,7 +230,7 @@ addEventListener('mousemove', e => {
   const [dx, dy] = D.pointerLockElement === canvas ? [e.movementX, e.movementY] : drag ? [e.clientX - drag[0], e.clientY - drag[1]] : [0, 0];
   if (drag && D.pointerLockElement !== canvas) drag = [e.clientX, e.clientY];
   if (!dx && !dy) return;
-  st.camYaw -= dx * .0025; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * .0025)); st.lastMouse = performance.now();
+  const k = .0025 * (st.sens || 1); st.camYaw -= dx * k; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * k * (st.invY ? -1 : 1))); st.lastMouse = performance.now();
 });
 D.addEventListener('pointerlockchange', () => { $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
 canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
@@ -450,7 +459,7 @@ const stBtn = $(HP[17]); stBtn.style.display = 'block';
 stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
   try { if (localStorage.getItem(LSK[6]) === 'avatar') setSkinMode('avatar', true); else if (localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
-  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks();
+  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract();
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
@@ -467,7 +476,7 @@ function stepWorld(dt, fdt, live) {
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   updateCamera(dt); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
-  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, subway, weather]) s?.update(dt, P, env.tod);
+  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, subway, weather, R.interact]) s?.update(dt, P, env.tod);
   for (const p of streetProps) p.update(dt, P);
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }
@@ -484,9 +493,11 @@ const G = {
   get snu() { return zones.get('snu'); }, get perf() { return env.perf; },
   streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
+  get ui() { return R.ui; }, ensureUi,
   setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
 };
-ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; });
+ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; }); G.ensureInteract = ensureInteract;
+Object.defineProperty(G, 'interact', { get: () => R.interact });
 const pFbs = [landmarks, fleet, avatar, traffic, weather, subway, quests, mobile, zones];
 UI.prx.forEach(([k], i) => Object.defineProperty(G, k, { get: () => R[k] || pFbs[i] }));
 UI.gK.forEach(k => Object.defineProperty(G, k, { get: () => R[k] }));
