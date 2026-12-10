@@ -1,7 +1,9 @@
 """Generate an unplaced irrigation valve box for a fictional Seoul park verge.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_valve_box.py
+Append -- --chamfered-pry-slot to export the separate slot variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -21,14 +23,15 @@ GRIP = (0.31, 0.46, 0.33)
 RECESS = (0.19, 0.30, 0.21)
 
 
-def ring(mesh, colors, radius, height, color, *, depth=None, center_y=0):
-    """Make a circular or elliptical ring with consistent angular sampling."""
+def ring(mesh, colors, radius, height, color, *, depth=None, center_y=0, exponent=2):
+    """Sample an ellipse or rounded rectangle in scaled polar coordinates."""
     depth = radius if depth is None else depth
     vertices = []
     for side in range(SIDES):
         angle = math.tau * side / SIDES
-        vertex = mesh.verts.new((radius * math.cos(angle),
-                                 center_y + depth * math.sin(angle), height))
+        x, y = math.cos(angle), math.sin(angle)
+        scale = (abs(x)**exponent + abs(y)**exponent)**(-1 / exponent)
+        vertex = mesh.verts.new((radius * x * scale, center_y + depth * y * scale, height))
         colors[vertex] = color
         vertices.append(vertex)
     return vertices
@@ -47,6 +50,9 @@ def bridge(mesh, first, second):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chamfered-pry-slot", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -72,10 +78,23 @@ def main():
     )
     lid = [ring(mesh, colors, radius, height, color) for radius, height, color in lid_profile]
     # A blind offset pry pocket leaves the lid closed over the chamber.
-    lid.extend((
-        ring(mesh, colors, 0.025, 0.003, LID, depth=0.010, center_y=-0.073),
-        ring(mesh, colors, 0.018, -0.005, RECESS, depth=0.006, center_y=-0.073),
-    ))
+    filename = FILENAME
+    if args.chamfered_pry_slot:
+        filename = "seoul-park-valve-box-illustrative-chamfered-pry-slot.glb"
+        # A broad mouth guides the tool into the narrow pocket. The flat floor
+        # leaves 6 mm of solid lid above the chamber.
+        for width, depth, height, color in (
+            (0.025, 0.012, 0.003, LID),
+            (0.019, 0.008, 0.000, (0.24, 0.37, 0.25)),
+            (0.018, 0.007, -0.005, RECESS),
+        ):
+            lid.append(ring(mesh, colors, width, height, color, depth=depth,
+                            center_y=-0.073, exponent=4))
+    else:
+        lid.extend((
+            ring(mesh, colors, 0.025, 0.003, LID, depth=0.010, center_y=-0.073),
+            ring(mesh, colors, 0.018, -0.005, RECESS, depth=0.006, center_y=-0.073),
+        ))
     for lower, upper in zip(lid, lid[1:]):
         bridge(mesh, lower, upper)
     mesh.faces.new(lid[0])
@@ -83,7 +102,7 @@ def main():
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.68, metallic=0, illustrative=True)
+    finalize_and_export(filename, mesh, colors, roughness=0.68, metallic=0, illustrative=True)
 
 
 if __name__ == "__main__":
