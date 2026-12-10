@@ -31,10 +31,7 @@ export function createCarDamage({ scene, st, onToast, onWreck }) {
   function hit(imp, nx = 0, nz = 0) {
     const c = car(); if (!c || c.wrecked || imp < 3.5) return;
     c.hp = max(0, (c.hp ?? 100) - (imp - 3) * 2.4);
-    const x = c.pos.x + nx * 1.6, z = c.pos.z + nz * 1.6;
-    for (let i = 0; i < min(10, imp * 0.6); i++) emit(x, c.pos.y + 0.6, z, i & 1 ? 0xd8d2c8 : 0x9aa0a6, 0.15, 0.5, 0.5, 2.5, 4);
-    if (c.hp < 60 && warned < 1) { warned = 1; onToast?.(lifeText('smoke')); }
-    else if (c.hp < 30 && warned < 2) { warned = 2; onToast?.(lifeText('fire')); }
+    if (c.hp < 35 && !warned) { warned = 1; onToast?.(lifeText('fire')); }
   }
 
   function explode() {

@@ -501,7 +501,7 @@ export function createNpcManager(
         const g = groundAt(a, a.y + 1);
         if (a.y <= g && a.kdVy < 0) { a.y = g; a.kdA = false; a.kdR = -1.5; }
       } else { a.kdVx *= .9; a.kdVz *= .9; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y = groundAt(a, a.y); a.kdR += (a.kdT < 1 ? -a.kdR : 0) * min(1, dt * 4); }
-      if (a.kdT <= 0) { a.kdT = 0; a.kdR = 0; a.flT = 7; }
+      if (a.kdT <= 0) a.kdT = a.kdR = 0;
       return 1;
     }
     if (a.dgT > 0) { a.dgT -= dt; a.x += a.dgX * dt; a.z += a.dgZ * dt; a.y = groundAt(a, a.y); a.p = stepWalkPhase(a.p, abs(a.dgX * dt) + abs(a.dgZ * dt), a.arch, a.hs); return 2; }
@@ -596,11 +596,10 @@ export function createNpcManager(
       const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0;
       const kr = rw ? 0 : carReact(a, dt);
-      if (a.flT > 0) a.flT -= dt;
       if (kr) mv = kr === 2;
       else if (!ps && (rw ? rem > 2.1 : g ? rem > .35 : nV > 1)) {
         if (rem > .34) {
-          const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * .85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1) * (a.flT > 0 ? 2.3 : 1)) * dt);
+          const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * .85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1)) * dt);
           lx = (tx - a.x) / rem; lz = (tz - a.z) / rem; a.x += lx * stp; a.z += lz * stp;
           a.p = stepWalkPhase(a.p, stp, a.arch, a.hs); mv = true; lk = 6;
         } else if (!rw && !g) advanceWay(a, cr);

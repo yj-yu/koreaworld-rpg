@@ -19,7 +19,7 @@ function paint() {
     hud.style.cssText = 'position:fixed;top:12px;right:14px;z-index:40;pointer-events:none;font:700 22px/1.1 system-ui,sans-serif;color:#ffd23f;text-shadow:0 0 6px #000;text-align:right';
     document.body.appendChild(hud);
   }
-  hud.innerHTML = level ? `${stars(level)}<div style="font-size:12px;color:#fff">${lifeText('hud', { n: level })}${lastReason ? ', ' + lastReason : ''}</div>` : '';
+  hud.innerHTML = level ? `${stars(level)}<div style="font-size:12px;color:#fff">${lifeText('hud', { n: level })} ${lastReason}</div>` : '';
 }
 export const wanted = {
   get level() { return level; },
