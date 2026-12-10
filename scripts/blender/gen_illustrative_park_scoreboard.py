@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_scoreboard.py
 Append -- --threaded-cards to export the separate variant with pierced card tops.
 Append -- --wind-retainers to export the threaded variant with lower retaining tabs.
+Append -- --threaded-retainers to pair the retaining tabs with the longer hinge loops.
 """
 import argparse
 import math
@@ -20,6 +21,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "park-scoreboard-illustrative.glb"
 THREADED_FILENAME = "park-scoreboard-illustrative-threaded-cards.glb"
 RETAINER_FILENAME = "park-scoreboard-illustrative-wind-retainers.glb"
+THREADED_RETAINER_FILENAME = "park-scoreboard-illustrative-threaded-retainers.glb"
 FRAME = (0.23, 0.27, 0.27)
 HARDWARE = (0.56, 0.59, 0.60)
 PIVOT_Y = -0.052
@@ -157,7 +159,7 @@ def main(threaded=False, wind_retainers=False):
 
     filename = THREADED_FILENAME if threaded else FILENAME
     if wind_retainers:
-        filename = RETAINER_FILENAME
+        filename = THREADED_RETAINER_FILENAME if threaded else RETAINER_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.0, illustrative=True)
 
 
@@ -166,5 +168,7 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--threaded-cards", action="store_true")
     variants.add_argument("--wind-retainers", action="store_true")
+    variants.add_argument("--threaded-retainers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(threaded=args.threaded_cards, wind_retainers=args.wind_retainers)
+    main(threaded=args.threaded_cards or args.threaded_retainers,
+         wind_retainers=args.wind_retainers or args.threaded_retainers)
