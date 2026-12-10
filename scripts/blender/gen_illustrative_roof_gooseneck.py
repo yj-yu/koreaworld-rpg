@@ -29,6 +29,7 @@ STEEL = (0.57, 0.61, 0.62)
 HEM = (0.64, 0.67, 0.68)
 LINER = (0.26, 0.29, 0.30)
 BAFFLE = (0.12, 0.14, 0.15)
+SEAL = (0.18, 0.20, 0.20)
 
 
 def ring(mesh, colors, x, z, bend_angle, radius, color):
@@ -169,7 +170,14 @@ def main():
     add_flashing(mesh, colors)
     for x in (-0.167, 0.167):
         for y in (-0.136, 0.136):
-            add_part(mesh, colors, make_cyl(0.010, 0.009, 0.006, 6, (x, y, 0.021)),
+            # Seat the rubber lip into the flashing and step its metal
+            # backing inward so the compressed seal stays visible.
+            add_part(mesh, colors, make_cyl(0.013, 0.013, 0.002, 12, (x, y, 0.0185),
+                                           cap_bot=False), SEAL)
+            add_part(mesh, colors, make_cyl(0.012, 0.011, 0.002, 12, (x, y, 0.020),
+                                           cap_bot=False), HEM)
+            add_part(mesh, colors, make_cyl(0.010, 0.009, 0.006, 6, (x, y, 0.0235),
+                                           cap_bot=False),
                      HEM)
 
     add_duct(mesh, colors)
