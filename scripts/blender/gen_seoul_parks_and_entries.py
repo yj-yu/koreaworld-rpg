@@ -19,6 +19,7 @@ Usage:
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-eave-brackets
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-swept-pitch
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-lantern-rim
 """
 import math
 import os
@@ -621,7 +622,28 @@ def add_pavilion_rafter_tails(bm, cmap, soffit, chamfered=False):
 
 # ── 2. Seoul Park Bench + Bronze Lantern + Park Trail Signboard (벤치+공원등+안내판) ──
 # ~2.9m total span along X, front facing -Y (Three.js +Z), -0.25m burial skirts.
-def build_park_bench_lamp():
+def make_lantern_hood(px, py):
+    hood = bmesh.new()
+    # Fold the underside into a short fascia before the sloped upper shell.
+    # Keep the original maximum radius and the bearing plane on the glazing.
+    profile = ((0.202, 2.56), (0.210, 2.566), (0.210, 2.579), (0.065, 2.70))
+    # Match the hexagonal cone used for the baseline hood and glazing.
+    angles = [(i + 0.5) * math.tau / 6 for i in range(6)]
+    corners = [(math.cos(angle), math.sin(angle)) for angle in angles]
+    rings = [
+        [hood.verts.new((px + radius * x, py + radius * y, z)) for x, y in corners]
+        for radius, z in profile
+    ]
+    hood.faces.new(list(reversed(rings[0])))
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(6):
+            j = (i + 1) % 6
+            hood.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    hood.faces.new(rings[-1])
+    return hood
+
+
+def build_park_bench_lamp(*, formed_rim=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -669,7 +691,9 @@ def build_park_bench_lamp():
         ca, sa = math.cos(a), math.sin(a)
         add_part(bm, cmap, make_strut((px + ca * 0.124, py + sa * 0.124, 2.21),
                                       (px + ca * 0.158, py + sa * 0.158, 2.57), 0.012, 3, cap=False), BRONZE_DK)
-    add_part(bm, cmap, make_cyl(0.21, 0.065, 0.14, 6, (px, py, 2.63), cap_bot=True), BRONZE_DK)
+    hood = (make_lantern_hood(px, py) if formed_rim
+            else make_cyl(0.21, 0.065, 0.14, 6, (px, py, 2.63), cap_bot=True))
+    add_part(bm, cmap, hood, BRONZE_DK)
     add_part(bm, cmap, make_cyl(0.040, 0.012, 0.10, 5, (px, py, 2.74), cap_bot=False), BRONZE_MID, smooth=True)
 
     # 3) Compact Wood & Bronze Park Trail Signboard Post (안내판, at x = -1.46m, y = +0.12m, H = 1.48m)
@@ -684,7 +708,10 @@ def build_park_bench_lamp():
         add_part(bm, cmap, make_quad_xz(sx - 0.25, sx + 0.25, 1.28, 1.38, fy + f_s * 0.004, f_s), MAP_HDR)
         add_part(bm, cmap, make_quad_xz(sx - 0.18, sx + 0.16, 0.98, 1.22, fy + f_s * 0.004, f_s), MAP_PATH)
 
-    return finalize_and_export("park-bench-lamp.glb", bm, cmap, roughness=0.58, metallic=0.22)
+    filename = ("park-bench-lamp-illustrative-formed-rim.glb" if formed_rim
+                else "park-bench-lamp.glb")
+    return finalize_and_export(filename, bm, cmap, roughness=0.58, metallic=0.22,
+                               illustrative=formed_rim)
 
 
 # ── 3. Korean Brand Apartment Complex Entrance Portal (한국 아파트 정문 문주) ──────
@@ -882,6 +909,8 @@ if __name__ == "__main__":
         build_park_pavilion(jointed_plinth=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
+    elif args == ["--illustrative-lantern-rim"]:
+        build_park_bench_lamp(formed_rim=True)
     elif not args:
         main()
     else:
@@ -889,4 +918,4 @@ if __name__ == "__main__":
                          "--illustrative-matte-giwa, --illustrative-slim-fascia, "
                          "--illustrative-beveled-coping, --illustrative-eave-brackets, "
                          "--illustrative-swept-pitch, --illustrative-jointed-plinth, "
-                         "--illustrative-villa-canopy or no arguments")
+                         "--illustrative-villa-canopy, --illustrative-lantern-rim or no arguments")
