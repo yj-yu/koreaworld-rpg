@@ -176,9 +176,8 @@ try {
   };
   ims['traffic-light-lamps'].material.onBeforeCompile(lensShader);
   assert.match(lensShader.vertexShader, /vSC=instanceColor/, 'lensVert must pass full vec3 instanceColor');
-  assert.match(lensShader.vertexShader, /vLP=/, 'lensVert must pass local lens coords for left-arrow mask');
-  assert.match(lensShader.fragmentShader, /arOn\*arr/, 'lensFrag must illuminate left-turn arrow silhouette on slot 2');
-  assert.match(lensShader.fragmentShader, /pedRed:pedGrn/, 'lensFrag must map slot 4 to PedRed and slot 5 to PedGreen');
+  assert.match(lensShader.vertexShader, /vec2\(3\.72,5\.79\)/, 'lensVert must center left-arrow local coords on slot 1 (3rd from left)');
+  assert.match(lensShader.fragmentShader, /sl<\.5\?gOn:sl<1\.5\?arOn\*arr:sl<2\.5\?yOn:sl<3\.5\?rOn:sl<4\.5\?pedRed:pedGrn/, 'lensFrag must map Korean L-to-R [RED][YELLOW][<-][GREEN] + PedRed/PedGreen');
 
   // Verify dense active heads around Gangnam with 0 road & 0 building intrusions
   const state = traffic.getSignalState();
