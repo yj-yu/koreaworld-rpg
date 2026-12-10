@@ -58,6 +58,18 @@ for r in di.to_table(filter=fr, columns=['height', 'geometry']).to_pylist():
         continue
     rw.append({'h': r['height'], 'c': [[round(x, 7), round(y, 7)] for x, y in g.coords]})
 print(len(rw), 'retaining walls')
+# 가드레일 (OSM barrier=guard_rail), 콘크리트 방호벽 (barrier=jersey_barrier): 선
+fg = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
+      & ds.field('class').isin(['guard_rail', 'jersey_barrier']))
+gr = []
+for r in di.to_table(filter=fg, columns=['class', 'geometry']).to_pylist():
+    g = wkb.loads(r['geometry'])
+    if g.geom_type == 'Polygon':
+        g = g.exterior
+    if g.geom_type != 'LineString':
+        continue
+    gr.append({'k': 2 if r['class'] == 'jersey_barrier' else 1, 'c': [[round(x, 7), round(y, 7)] for x, y in g.coords]})
+print(len(gr), 'guard rails and jersey barriers')
 # 고속도로 나들목,분기점 (OSM highway=motorway_junction): 이름과 출구 번호가 있는 점
 fj = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
       & (ds.field('class') == 'motorway_junction'))
@@ -78,6 +90,6 @@ for r in di.to_table(filter=ft, columns=['names', 'geometry']).to_pylist():
     tb.append({'nm': ((r['names'] or {}).get('primary') or '').translate(PUNCT), 'c': [round(g.x, 7), round(g.y, 7)]})
 print(len(tb), 'toll booths')
 os.makedirs('raw/overture', exist_ok=True)
-json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb, 'mj': mj, 'tb': tb, 'rw': rw},
+json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb, 'mj': mj, 'tb': tb, 'rw': rw, 'gr': gr},
           open('raw/overture/structures.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(rows), 'rows in', round(time.time() - t0), 's')

@@ -419,6 +419,15 @@ for (const b of raw.rw || []) {
   for (const p of P) { if (onCarriage(p[0], p[1], .2) || inBldg(...p)) flush(); else run.push(p); }
   flush();
 }
+// 9) 가드레일,콘크리트 방호벽 (OSM barrier=guard_rail/jersey_barrier, type 11): 폭 칸 = 종류 (1.2 가드레일, 2 방호벽), 차도 한가운데(반폭 - 1 m 안)나 건물 안은 끊는다
+let nGr = 0;
+for (const b of raw.gr || []) {
+  const P = resample(b.c.map(toXZ), 3), mid = (x, z) => roadG.at(x, z).some(s => segD(x, z, s[0], s[1], s[2], s[3]) < s[4] - 1);
+  let run = [];
+  const flush = () => { if (len(run) >= 6) { const [Q] = simp(run, run.map(() => 0), .2); items.push({ type: 11, w: b.k == 2 ? 2 : 1.2, P: Q, Y: Q.map(p => ht(...p)) }); nGr++; } run = []; };
+  for (const p of P) { if (mid(...p) || inBldg(...p) || brG.at(...p).some(s => segD(p[0], p[1], s[0], s[1], s[2], s[3]) < s[4] + 2)) flush(); else run.push(p); } // 고가 옆은 난간이 이미 있음
+  flush();
+}
 // 6) 요금소 (OSM barrier=toll_booth, type 7): 120 m 안 부스를 한 곳으로 묶어 가장 가까운 땅 위 간선 차도(c <= 2, 30 m 안)를 가로질러
 //    P = 차도 가로 양 끝(부스 위치가 차도 밖으로 퍼지면 그만큼 넓힘), w = 지붕 깊이 16 m, 이름은 묶음에서 가장 많이 붙은 이름
 //    부스 섬, 지붕 높이,깊이는 국내 요금소 형태를 본뜬 추정치
@@ -462,4 +471,4 @@ for (const it of items) {
 o = buf.writeUInt16LE(named.length, o);
 for (const [i, b] of named) { o = buf.writeUInt16LE(i, o); o = buf.writeUInt8(b.length, o); o += b.copy(buf, o); }
 fs.writeFileSync(OUT, buf);
-console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, toll plazas ${nTb}, pedestrian underpasses ${nPu}, retaining walls ${nRw}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, toll plazas ${nTb}, pedestrian underpasses ${nPu}, retaining walls ${nRw}, guard rails ${nGr}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
