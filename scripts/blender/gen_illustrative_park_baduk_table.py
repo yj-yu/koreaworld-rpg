@@ -1,4 +1,8 @@
-"""Build an original, unplaced Seoul park baduk table in Blender (ISC)."""
+"""Build an original, unplaced Seoul park baduk table in Blender (ISC).
+
+Append -- --bearing-pads to export the variant with recessed slab supports.
+"""
+import argparse
 from pathlib import Path
 import sys
 
@@ -11,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 
 FILENAME = "park-baduk-table-illustrative.glb"
+BEARING_PADS_FILENAME = "park-baduk-table-illustrative-bearing-pads.glb"
 WIDTH = 0.78
 HEIGHT = 0.75
 STONE = (0.53, 0.53, 0.50)
@@ -44,7 +49,7 @@ def board_image():
     return image
 
 
-def export_table(path, *, marked=True):
+def export_table(path, *, marked=True, bearing_pads=False):
     clear_scene()
     stone = bpy.data.materials.new("Honed stone")
     stone.use_nodes = True
@@ -54,9 +59,10 @@ def export_table(path, *, marked=True):
 
     mesh = bmesh.new()
     # Two cast supports leave an open span between them for opposite seats.
+    support_height = 0.657 if bearing_pads else 0.685
     boxes = (
-        ((0.12, 0.43, 0.685), (-0.245, 0, 0.3425)),
-        ((0.12, 0.43, 0.685), (0.245, 0, 0.3425)),
+        ((0.12, 0.43, support_height), (-0.245, 0, support_height / 2)),
+        ((0.12, 0.43, support_height), (0.245, 0, support_height / 2)),
         ((WIDTH, WIDTH, 0.075), (0, 0, HEIGHT - 0.0375)),
     )
     for dimensions, center in boxes:
@@ -75,6 +81,20 @@ def export_table(path, *, marked=True):
         for loop in top.loops:
             loop[uv].uv = (loop.vert.co.x / WIDTH + 0.5, loop.vert.co.y / WIDTH + 0.5)
 
+    if bearing_pads:
+        pad_material = 2 if marked else 1
+        for x in (-0.245, 0.245):
+            pad = bmesh.ops.create_cube(mesh, size=1.0)
+            # Inset each pad from its pedestal. Bury the end faces 1 mm
+            # into the stone so the visible joint is continuous.
+            for vertex in pad["verts"]:
+                vertex.co.x = x + vertex.co.x * 0.090
+                vertex.co.y *= 0.39
+                vertex.co.z = 0.666 + vertex.co.z * 0.020
+            for face in {face for vertex in pad["verts"] for face in vertex.link_faces}:
+                face.material_index = pad_material
+        mesh.normal_update()
+
     data = bpy.data.meshes.new("Baduk table")
     mesh.to_mesh(data)
     mesh.free()
@@ -87,6 +107,13 @@ def export_table(path, *, marked=True):
         shader = painted.node_tree.nodes.get("Principled BSDF")
         painted.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
         data.materials.append(painted)
+    if bearing_pads:
+        rubber = stone.copy()
+        rubber.name = "Bearing pad"
+        shader = rubber.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = (*map(srgb_to_linear, (0.24, 0.24, 0.23)), 1.0)
+        shader.inputs["Roughness"].default_value = 0.93
+        data.materials.append(rubber)
 
     table = bpy.data.objects.new("Illustrative park baduk table", data)
     bpy.context.collection.objects.link(table)
@@ -99,4 +126,8 @@ def export_table(path, *, marked=True):
 
 
 if __name__ == "__main__":
-    export_table(Path(OUT_DIR) / FILENAME)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bearing-pads", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    filename = BEARING_PADS_FILENAME if args.bearing_pads else FILENAME
+    export_table(Path(OUT_DIR) / filename, bearing_pads=args.bearing_pads)
