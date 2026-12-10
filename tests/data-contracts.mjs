@@ -362,6 +362,7 @@ try {
   assert.equal(fallback.tables, null);
   let ready;
   globalThis.self = { postMessage: message => { ready = message; } };
+  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀 — 목은 self로 보냄
   await import('../src/chunk-worker.js');
   self.onmessage({ data: { type: 'init', grid: {}, ...packed } });
   assert.deepEqual(ready, { type: 'ready' });

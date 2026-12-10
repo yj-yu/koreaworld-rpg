@@ -54,6 +54,7 @@ try {
   assert.equal(await pool.prep({ tx: 1, tz: 0 }, raw), null, 'missing archive leaves the entire chunk unchanged');
 
   globalThis.self = { postMessage: message => { workerResult = message; } };
+  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀(브라우저 워커 전역과 같음) — 목은 self로 보냄
   await import('../src/chunk-worker.js');
   self.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, treeClear: [] } });
   assert.equal(workerResult.type, 'ready');
