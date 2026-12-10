@@ -55,8 +55,14 @@ const coverAt = (x, z) => {
 // ── 청크별 학교 동(기록 순서, 동 bbox = Float32 꼭짓점 min/max — 워커 충돌체 x0..z1과 같은 값)
 const files = Object.values(man.chunks).map(c => c.file).sort(), SCH = new Map();
 for (const f of files) {
-  const b = fs.readFileSync(path.join(DIR, f)); fp.update(f + ':' + crypto.createHash('sha256').update(b).digest('hex') + '\n');
-  const c = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), L = [];
+  const b = fs.readFileSync(path.join(DIR, f)), c = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), L = [];
+  // Fingerprint only the chunk layers this script reads: building kind + footprint, road width + polyline.
+  //   Signs, props and other layers can be rewritten (sign upgrades, audit-conflicts --fix) without changing playgrounds,
+  //   so whole-file bytes made --check fail with identical output.
+  const ch = crypto.createHash('sha256');
+  for (const { k, pts } of c.buildings) { ch.update('b' + k + ':'); ch.update(new Uint8Array(Float32Array.from(pts).buffer)); }
+  for (const { w, pts } of c.roads) { ch.update('r' + w + ':'); ch.update(new Uint8Array(Float32Array.from(pts).buffer)); }
+  fp.update(f + ':' + ch.digest('hex') + '\n');
   for (const { k, pts } of c.buildings) if (k === 4 && pts.length >= 6) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
