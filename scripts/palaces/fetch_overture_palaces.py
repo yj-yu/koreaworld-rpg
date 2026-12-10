@@ -18,6 +18,10 @@ BBOX = (W, S, E, N)
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'palaces', 'overture-palaces.json')
 REG = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'palaces', 'regions.json')))
 AREA = unary_union([Polygon([(lo, la) for la, lo in v]) for v in REG.values()]).buffer(0.0004)
+# 궁역 전체를 덮는 bbox (봉은사처럼 강남 쪽 궁역이 있어도 받도록)
+_b = AREA.bounds
+W, S, E, N = min(W, _b[0]), min(S, _b[1]), max(E, _b[2]), max(N, _b[3])
+BBOX = (W, S, E, N)
 kw = dict(anonymous=True, region='us-west-2')
 if os.environ.get('HTTPS_PROXY'): kw['proxy_options'] = os.environ['HTTPS_PROXY']
 fs = pafs.S3FileSystem(**kw)

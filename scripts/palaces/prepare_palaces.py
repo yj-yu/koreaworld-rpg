@@ -37,8 +37,12 @@ PALACES = {
     'deoksugung': ('덕수궁 전각', '중구'),
     'unhyeongung': ('운현궁', '종로구'),
     'sajikdan': ('사직단', '종로구'),
+    'bongeunsa': ('봉은사', '강남구'),
+    'jogyesa-gate': ('조계사 일주문', '종로구'),
+    'ujeongchongguk': ('우정총국', '종로구'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
+MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital')
 MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페')
 # 이름별 특수 규칙 (문화재청 공개 설명 기준, 치수는 비례 추정)
 DOUBLE = {'근정전', '근정문', '흥례문', '경회루', '향원정', '주합루', '석어당', '존덕정', '승화루', '취규정'}
@@ -178,7 +182,7 @@ def build(pid, heroes, report):
         hit = next((hid for hid, hp in heroes if hp.contains(poly.centroid) or hp.intersection(poly).area > 0.4 * poly.area), None)
         if hit:
             skipped['hero'].append((name, hit)); continue
-        if any(m in name for m in MODERN):
+        if any(m in name for m in MODERN) or b.get('cls') in MODERN_CLS:
             skipped['modern'].append(name); modern_polys.append(poly); continue
         blds.append((b, poly))
     out = []

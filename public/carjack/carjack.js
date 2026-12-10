@@ -1,0 +1,648 @@
+// 차량 충돌, GTA식 차량 탈취, 1인칭 시점, 차 지붕 타기, 뛰어내리기, 차 라디오
+// Vite 번들 밖 모듈(public/interact와 같은 방식): 시작 버튼 뒤 한 번 받으므로 400KB JS 예산에 들어가지 않습니다.
+// 탈취 동작 단계(접근, 문 열기, 손 뻗기, 끌어내기, 타기, 문 닫기)와 끌려 나온 운전자가 넘어지는 흐름은
+// yj-yu/kaist-rpg vehicles.js beginEntry/animateEntry, combat.js ejectDriver (@de93cb56) 를 옮겨
+// 이 게임의 교통 인스턴스 차량(src/traffic agents)과 플레이어 차(src/fleet)에 맞게 다시 썼습니다.
+export function createCarjack(g) {
+  const { THREE, st, keys, camera, velVec, toast } = g, P = st.pos, C = st.car, D = document;
+  const { sin, cos, atan2, hypot, abs, min, max, random, PI, exp } = Math;
+  const G = () => window.__game || {}, tr = () => G().traffic, fl = () => G().fleet;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, f) => a + (b - a) * f, ease = f => f * f * (3 - 2 * f);
+  const wrap = a => atan2(sin(a), cos(a)), face = (a, b, f) => a + wrap(b - a) * f;
+  const LS = 'seoulworld-rpg.carjack.v1';
+  let save = {}; try { save = JSON.parse(localStorage.getItem(LS) || '{}'); } catch {}
+  const store = () => { try { localStorage.setItem(LS, JSON.stringify(save)); } catch {} };
+  const pick = a => a[(random() * a.length) | 0];
+  const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+  // ---- 문구 ----
+  const T = {
+    take: '빼앗기', takeCop: '순찰차 빼앗기', jacked: '🚗 차량 탈취! ({n}대째)', bail: '🤸 달리는 차에서 뛰어내렸습니다',
+    fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
+    radioOff: '📻 라디오 끔', theft: '차량 탈취', copTheft: '순찰차 탈취', witness: '목격자 신고', punch: '👊 퍽! 운전자가 반격했습니다', bang: '✊ 쾅쾅! 운전자가 창문을 두드립니다',
+    helpT: '차량 탈취, 시점',
+    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
+  };
+  const FLEE = ['으악! 내 차!', '경찰 불러요!!', '할부도 안 끝났는데!', '보험 처리 되나...', '거기 서!', '오늘 세차했단 말이야!', '블랙박스 다 찍혔어!'];
+  const ANGRY = ['너 거기 안 서?!', '내 차 내놔!', '내려! 당장 내려!', '번호판 외웠어!'];
+  const COP = ['공무집행 방해야!', '정지! 순찰차 돌려놔!', '본부, 순찰차 탈취 발생!'];
+  const ITEMS = ['🧾 주차 위반 딱지 세 장이 나왔습니다', '🍬 글러브박스에 사탕 한 봉지', '🗺️ 2009년판 서울 지도가 있습니다', '🕶️ 선글라스를 찾았습니다', '📼 트로트 메들리 카세트테이프'];
+  const fmt = (s, o) => s.replace(/\{(\w)\}/g, (_, k) => o[k] ?? '');
+
+  // ---- 화면 요소: 탈취 안내 버튼(모바일은 눌러서 실행), 말풍선 ----
+  const css = 'position:fixed;z-index:45;font:600 14px/1.3 system-ui,sans-serif;color:#fff;';
+  const prompt = Object.assign(D.createElement('button'), { type: 'button' });
+  prompt.style.cssText = css + 'left:50%;bottom:168px;transform:translateX(-50%);display:none;padding:8px 14px;border-radius:18px;border:1px solid #ffd23f;background:rgba(20,22,28,.82);cursor:pointer';
+  prompt.onclick = () => { f(); prompt.blur(); };
+  const bubble = D.createElement('div');
+  bubble.style.cssText = css + 'display:none;pointer-events:none;padding:5px 10px;border-radius:12px;background:#fff;color:#111;transform:translate(-50%,-100%);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.35)';
+  D.body.append(prompt, bubble);
+
+  // ---- 차 크기 ----
+  const specOf = id => fl()?.specs?.[id];
+  const agDims = ag => { const s = specOf(ag.model); return [ag.len * 0.5, ag.wid * 0.5, ag.isBus ? 3.1 : s?.height || 1.5]; };
+  const agents = () => tr()?.agents || [];
+
+  // ---- 1. 차는 통과할 수 없음 + 지붕 위에 서서 타고 가기 + 빠른 차에 치이면 날아감 ----
+  let lastDt = 1 / 60, fling = null, roofCar = null;
+  function solidBox(cx, cy, cz, yaw, hl, hw, h, spd, who) {
+    const fx = sin(yaw), fz = cos(yaw), dx = P.x - cx, dz = P.z - cz;
+    if (abs(dx) > hl + hw + 1 || abs(dz) > hl + hw + 1) return;
+    const a = dx * fx + dz * fz, s = dx * -fz + dz * fx, R = 0.36, top = cy + h;
+    const pa = hl + R - abs(a), ps = hw + R - abs(s);
+    if (pa <= 0 || ps <= 0 || P.y + 1.7 < cy || P.y > top + 0.3) return;
+    if (abs(a) < hl + 0.05 && abs(s) < hw + 0.05 && P.y > top - 0.5) {
+      // 지붕: 내려오는 중이면 지붕 위에 서고, 차가 움직인 만큼 같이 간다
+      if (st.vy <= 0.01) {
+        P.y = top; st.vy = 0; st.onGround = true; P.x += fx * spd * lastDt; P.z += fz * spd * lastDt;
+        if (roofCar !== who && spd > 1) toast('🏄 차 지붕 서핑!');
+        roofCar = who;
+      }
+      return;
+    }
+    let nx, nz, pen;
+    if (pa < ps) { const sg = a >= 0 ? 1 : -1; nx = fx * sg; nz = fz * sg; pen = pa; }
+    else { const sg = s >= 0 ? 1 : -1; nx = -fz * sg; nz = fx * sg; pen = ps; }
+    P.x += nx * pen; P.z += nz * pen;
+    if (spd > 6 && !fling && !jack) {
+      fling = { vx: fx * spd * 0.55 + nx * 4, vz: fz * spd * 0.55 + nz * 4, t: 0, spin: random() < 0.5 ? -1 : 1 };
+      st.vy = 5.5; st.onGround = false; toast(T.hit); shake = 0.35;
+    }
+  }
+  function solid(person) {
+    roofCar = null;
+    for (const ag of agents()) {
+      if (!ag.active || !ag.edge) continue;
+      const m = ag.motion, [hl, hw, h] = agDims(ag);
+      solidBox(m[4], m[5], m[6], m[9], hl, hw, h, m[2] > 0 ? 0 : m[1], ag);
+    }
+    const F = fl(), sp = F?.currentSpec;
+    if (sp && st.mode === 'walk' && !(jack && jack.swapped)) {
+      const air = sp.kind === 'plane' || sp.kind === 'heli';
+      solidBox(C.pos.x, C.pos.y - 0.1, C.pos.z, C.yaw + PI, sp.length * (air ? 0.3 : 0.5), sp.width * (air ? 0.3 : 0.5), sp.height || 1.5, coast ? coast.v : 0, 'me');
+    }
+    pushProps(P, 0.36, P.y);
+    if (fling) {
+      const k = lastDt; fling.t += k;
+      P.x += fling.vx * k; P.z += fling.vz * k; const d = exp(-2.2 * k); fling.vx *= d; fling.vz *= d;
+      person.rotation.set(fling.spin * min(1.4, fling.t * 4), st.yaw, 0, 'YXZ');
+      if (fling.t > 0.25 && st.onGround) { fling = null; person.rotation.set(0, st.yaw, 0); }
+    }
+    person.position.copy(P);
+  }
+  // ---- 1b. 길거리 물체 충돌: 가로수 줄기, 가로등, 신호등, 전신주 기둥, 버스 정류장 벽, 지하철 출입구 벽 ----
+  // 옥상,보도 소품(rooftop-props)과 건물은 이미 coll.push가 막는다. 나머지 InstancedMesh는 0.4초마다 플레이어 주변 50m만
+  // 인스턴스 행렬을 읽어 원기둥(c)과 선분 벽(s)으로 4m 칸 색인에 넣고, 매 프레임 플레이어와 NPC를 밀어낸다.
+  const SHELTER = [[-3.68, 0.68, 3.55, 0.68, 0.1], [3.55, -0.42, 3.55, 0.68, 0.08], [-3.68, -0.6, -3.68, 0.7, 0.12], [4.65, -0.45, 4.65, -0.45, 0.15]];
+  const CANOPY = [[-2, -2.9, -2, 2.9, 0.1], [2, -2.9, 2, 2.9, 0.1], [-2, 2.9, 2, 2.9, 0.1]];
+  const kindOf = o => {
+    if (o.userData.cjK !== undefined) return o.userData.cjK;
+    let k = 0;
+    const n = o.name, pn = o.parent?.name || '', g = o.geometry; g.computeBoundingBox?.(); const b = g.boundingBox;
+    if (!b) k = 0;
+    else if (n === 'streetlights' || n === 'streetlights-tee' || n === 'traffic-light-poles') k = 1;
+    else if (n === 'bus-stops') k = 2;
+    else if (pn === 'chunk-streamer' && !n && b.min.y < 0 && b.max.y < 0.9 && b.max.x < 0.36 && b.max.x - b.min.x < 0.7) k = 3; // 가로수 줄기
+    else if (pn === 'seoul-metro-network' && b.max.x - b.min.x > 3.5 && b.max.z - b.min.z > 5 && b.min.y < 0) k = 4; // 출입구 캐노피
+    else if (pn === 'seoul-metro-network' && b.max.y > 3.5 && b.max.x - b.min.x < 1) k = 5; // 출입구 기둥 안내판
+    else if (!n && !pn && o.material?.type === 'MeshLambertMaterial' && b.max.y > 8 && b.max.z - b.min.z < 1.4 && b.min.y < 0) k = 1; // 전신주
+    o.userData.cjK = k; return k;
+  };
+  const CELL = 4, grid = new Map(), obs = [];
+  let obsT = 0, obsX = 1e9, obsZ = 1e9;
+  const cellK = (x, z) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
+  function addOb(o) {
+    obs.push(o);
+    const x0 = Math.floor((min(o.ax, o.bx) - o.r) / CELL), x1 = Math.floor((max(o.ax, o.bx) + o.r) / CELL), z0 = Math.floor((min(o.az, o.bz) - o.r) / CELL), z1 = Math.floor((max(o.az, o.bz) + o.r) / CELL);
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = (x + 4096) * 8192 + z + 4096; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); }
+  }
+  function rebuildObs() {
+    grid.clear(); obs.length = 0; obsX = P.x; obsZ = P.z;
+    const R = 55, sc = G().scene; if (!sc) return;
+    sc.traverse(o => {
+      if (!o.isInstancedMesh || !o.count || !o.visible && o.name !== 'bus-stops') return;
+      const k = kindOf(o); if (!k) return;
+      const a = o.instanceMatrix.array, segs = k === 2 ? SHELTER : k === 4 ? CANOPY : null;
+      for (let i = 0; i < o.count; i++) {
+        const j = i * 16, x = a[j + 12], y = a[j + 13], z = a[j + 14];
+        if (abs(x - P.x) > R || abs(z - P.z) > R || !(a[j] || a[j + 2])) continue;
+        if (!segs) { addOb({ ax: x, az: z, bx: x, bz: z, r: k === 3 ? 0.32 : k === 5 ? 0.3 : 0.2, y0: y - 0.5, y1: y + (k === 3 ? 3.2 : 4) }); continue; }
+        // 인스턴스 회전(크기 제거)으로 지역 좌표 벽을 월드로
+        const sx = hypot(a[j], a[j + 2]) || 1, c0 = a[j] / sx, s0 = a[j + 2] / sx, sz = hypot(a[j + 8], a[j + 10]) || 1, c2 = a[j + 8] / sz, s2 = a[j + 10] / sz;
+        const W = (u, v) => [x + c0 * u * sx + c2 * v * sz, z + s0 * u * sx + s2 * v * sz];
+        for (const [u0, v0, u1, v1, r] of segs) { const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1); addOb({ ax, az, bx, bz, r, y0: y - 0.5, y1: y + 2.6 }); }
+      }
+    });
+  }
+  // 한 점(원 반지름 rr)을 물체 밖으로 밀어낸다. 밀었으면 [nx, nz] 반환
+  const _n = [0, 0];
+  function pushProps(p, rr, y) {
+    const list = grid.get(cellK(p.x, p.z)); if (!list) return null;
+    let hit = null;
+    for (const o of list) {
+      if (y < o.y0 - 1.6 || y > o.y1) continue;
+      const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, t = L2 ? clamp(((p.x - o.ax) * ex + (p.z - o.az) * ez) / L2, 0, 1) : 0;
+      const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const d = hypot(dx, dz), need = o.r + rr;
+      if (d >= need) continue;
+      if (d < 1e-4) { dx = -ez || 1; dz = ex; } const k = (need - d) / (hypot(dx, dz) || 1);
+      p.x += dx * k; p.z += dz * k; _n[0] = dx; _n[1] = dz; hit = _n;
+    }
+    return hit;
+  }
+  // NPC 길 비켜 가기: 가는 방향 1.4m 앞에 물체가 있으면 옆으로 미리 돌아가고(멈추지 않음), 닿으면 밀어낸다.
+  function steerNpcs(dt) {
+    const npcM = G().npc; if (!npcM) return;
+    for (const list of [npcM.active, npcM.crowd]) if (list) for (let i = 0; i < list.length; i++) avoid(list[i], dt);
+  }
+  function avoid(a, dt) {
+    {
+      if (!a || a.ab || a.sit || a.kdT > 0 || !(abs(a.x - P.x) < 70 && abs(a.z - P.z) < 70)) { if (a) { a._cx = a.x; a._cz = a.z; } return; }
+      const vx = a.x - (a._cx ?? a.x), vz = a.z - (a._cz ?? a.z), sp = hypot(vx, vz);
+      if (sp > 1e-3 && sp < 0.5) {
+        const fx = vx / sp, fz = vz / sp, ay = a.y ?? P.y;
+        let side = 0, best = 9;
+        const look = (list2) => { if (list2) for (const o of list2) {
+          if (ay < o.y0 - 1.6 || ay > o.y1) continue;
+          const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, px = a.x + fx * 0.9, pz = a.z + fz * 0.9;
+          const t = L2 ? clamp(((px - o.ax) * ex + (pz - o.az) * ez) / L2, 0, 1) : 0, qx = o.ax + ex * t - a.x, qz = o.az + ez * t - a.z;
+          const ahead = qx * fx + qz * fz, lat = qx * -fz + qz * fx;
+          if (ahead > 0 && ahead < 1.6 && abs(lat) < o.r + 0.45 && ahead < best) { best = ahead; side = lat >= 0 ? -1 : 1; }
+        } };
+        look(grid.get(cellK(a.x, a.z))); look(grid.get(cellK(a.x + fx * 1.6, a.z + fz * 1.6)));
+        // 플레이어도 비켜 간다
+        const qx = P.x - a.x, qz = P.z - a.z, ah = qx * fx + qz * fz, lt = qx * -fz + qz * fx;
+        if (st.mode === 'walk' && ah > 0 && ah < 1.8 && abs(lt) < 0.8 && ah < best) { best = ah; side = lt >= 0 ? -1 : 1; }
+        // 고른 쪽을 잠시 기억해 좌우로 흔들리지 않게 한다
+        if (side) { if (a._sdT > 0) side = a._sd; else { a._sd = side; } a._sdT = 1.2; }
+        else a._sdT = (a._sdT || 0) - dt;
+        if (side) { const k = (1.6 - best) * 1.3 * dt + 0.6 * dt; a.x += -fz * side * k * 2; a.z += fx * side * k * 2; }
+        // 막힘 탈출: 1초 동안 0.35m도 못 나가면 1.5초 동안 옆으로 크게 돌아간다
+        if ((a._st = (a._st || 0) + dt) > 1) { if (hypot(a.x - (a._sx ?? a.x + 9), a.z - (a._sz ?? 0)) < 0.35 && !a._esc) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._st = 0; a._sx = a.x; a._sz = a.z; }
+        if (a._esc > 0) { a._esc -= dt; const k = 1.3 * dt; a.x += a._ex * a._ed * k - fx * 0.4 * k; a.z += a._ez * a._ed * k - fz * 0.4 * k; if (a._esc <= 0) a._esc = 0; }
+      }
+      pushProps(a, 0.3, a.y ?? P.y);
+      if (st.mode === 'walk') { const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz); if (d < 0.62 && d > 1e-3 && abs((a.y ?? P.y) - P.y) < 1.5) { a.x += dx / d * (0.62 - d); a.z += dz / d * (0.62 - d); } }
+      a._cx = a.x; a._cz = a.z;
+    }
+  }
+
+  // st.onWalk는 휴대폰 따릉이도 쓰므로, 덮어써도 함께 불리게 감쌉니다.
+  let otherWalk = st.onWalk || null;
+  Object.defineProperty(st, 'onWalk', {
+    configurable: true, get: () => onWalk, set: fn => { otherWalk = fn === onWalk ? otherWalk : fn; },
+  });
+  function onWalk(person, mv) { otherWalk?.(person, mv); solid(person); }
+
+  // ---- 2. 탈취할 차 찾기 ----
+  function nearest(r = 3.4) {
+    let best = null, bd = r;
+    if (st.mode !== 'walk' || jack || G().traffic?.riding) return null;
+    // 내 차가 더 가까우면 F는 원래대로 내 차에 탄다
+    const sp = fl()?.currentSpec;
+    if (sp) { const fx = -sin(C.yaw), fz = -cos(C.yaw), dx = P.x - C.pos.x, dz = P.z - C.pos.z, a = dx * fx + dz * fz, s = dx * -fz + dz * fx; bd = min(bd, hypot(max(0, abs(a) - sp.length / 2), max(0, abs(s) - sp.width / 2))); }
+    for (const ag of agents()) {
+      if (!ag.active || !ag.edge || !ag.model) continue;
+      const m = ag.motion; if (abs(m[5] - P.y) > 2.2) continue;
+      const [hl, hw] = agDims(ag), fx = sin(m[9]), fz = cos(m[9]), dx = P.x - m[4], dz = P.z - m[6];
+      if (abs(dx) > 9 || abs(dz) > 9) continue;
+      const a = dx * fx + dz * fz, s = dx * -fz + dz * fx, d = hypot(max(0, abs(a) - hl), max(0, abs(s) - hw));
+      if (d < bd) { bd = d; best = ag; }
+    }
+    return best;
+  }
+
+  // ---- 운전자 인형 (끌려 나와 넘어졌다가 일어나 도망가거나 쫓아옴) ----
+  const mats = {};
+  const mat = c => (mats[c] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+  const box = (w, h, d, c, x, y, z, par) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); o.position.set(x, y, z); o.castShadow = true; par.add(o); return o; };
+  function makeDriver(cop) {
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const shirt = cop ? 0x1c2c4c : pick([0xd9d4c7, 0x3b5d8a, 0x8a3b3b, 0x5a6b3b, 0x2b2b2b, 0xc79a4b]), pants = cop ? 0x16213a : pick([0x2a2f3a, 0x4a4136, 0x1d1d1d]);
+    box(0.44, 0.58, 0.26, shirt, 0, 1.2, 0, body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), mat(0xe0b896)); head.position.y = 1.63; body.add(head);
+    box(0.28, 0.08, 0.3, cop ? 0x101828 : pick([0x1a1a1a, 0x4b3621, 0x777777]), 0, 1.74, 0, body);
+    const limb = (x, y, w, l, c) => { const p = new THREE.Group(); p.position.set(x, y, 0); box(w, l, w, c, 0, -l / 2, 0, p); body.add(p); return p; };
+    const u = { la: limb(-0.29, 1.46, 0.11, 0.56, shirt), ra: limb(0.29, 1.46, 0.11, 0.56, shirt), ll: limb(-0.11, 0.92, 0.15, 0.9, pants), rl: limb(0.11, 0.92, 0.15, 0.9, pants), body };
+    root.userData = u; G().scene?.add(root); return root;
+  }
+  let npc = null;
+  function dropNpc() {
+    if (!npc) return;
+    npc.o.removeFromParent();
+    npc.o.traverse(o => o.geometry?.dispose());
+    npc = null; bubble.style.display = 'none';
+  }
+  function say(text, t = 2.2) { if (npc) { npc.say = text; npc.sayT = t; } }
+
+  // ---- 3. 탈취 연출 ----
+  let jack = null, door = null, coast = null, shake = 0;
+  function doorLeaf() {
+    if (door) return door;
+    const hinge = new THREE.Group(), leaf = new THREE.Group(); hinge.add(leaf);
+    door = { hinge, low: box(0.06, 0.55, 1, 0x888888, 0, 0.42, 0.5, leaf), win: box(0.04, 0.42, 0.9, 0x1d232b, 0, 0.92, 0.48, leaf) };
+    door.win.material = new THREE.MeshStandardMaterial({ color: 0x1d232b, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.75 });
+    return door;
+  }
+  // 문짝: 차 왼쪽(운전석) 앞문. 차 모델의 몸체색을 따라 칠하고, 열린 각도만큼 경첩을 돈다.
+  function showDoor(spec, ang) {
+    const F = fl(); if (!F?.root) return;
+    const d = doorLeaf();
+    if (d.hinge.parent !== F.root) {
+      F.root.add(d.hinge);
+      let col = null, big = 0;
+      F.root.traverse(o => { if (o.isMesh && o.material?.color && o.geometry && o !== d.low && o !== d.win) { o.geometry.computeBoundingBox?.(); const b = o.geometry.boundingBox, v = b ? (b.max.x - b.min.x) * (b.max.z - b.min.z) : 0; if (v > big) { big = v; col = o.material.color; } } });
+      if (col) { d.low.material = d.low.material.clone(); d.low.material.color.copy(col); }
+    }
+    const len = spec.length, w = spec.width, h = spec.height || 1.5, dl = min(1.15, len * 0.24);
+    d.hinge.position.set(-w * 0.5 - 0.01, max(0.05, h * 0.12), -len * 0.12);
+    d.hinge.scale.set(1, clamp(h / 1.5, 0.8, 1.25), dl);
+    d.hinge.rotation.y = -ang; d.hinge.visible = ang > 0.02;
+  }
+  function hideDoor() { if (door) { door.hinge.visible = false; door.hinge.removeFromParent(); } }
+
+  // 차 좌표계: along = 앞(+), lat = 왼쪽(+) (운전석)
+  const W = (j, along, lat) => ({ x: j.cx + j.fx * along + j.fz * lat, z: j.cz + j.fz * along - j.fx * lat });
+  const ground = p => g.surfaceAt(p.x, p.z, P.y + 1);
+
+  function begin(ag) {
+    const m = ag.motion, [hl, hw, h] = agDims(ag), moto = specOf(ag.model)?.kind === 'moto';
+    m[2] = 30; m[1] = 0;
+    const j = { ag, cx: m[4], cy: m[5], cz: m[6], yaw: m[9], fx: sin(m[9]), fz: cos(m[9]), hl, hw, h, moto, bus: ag.isBus, cop: ag.police, ph: 'approach', t: 0, swapped: false };
+    const doorA = j.bus ? hl * 0.72 : moto ? 0 : hl * 0.08;
+    j.stance = W(j, doorA, hw + (moto ? 0.45 : 0.62));
+    j.retreat = W(j, doorA - 0.35, hw + 0.95);
+    j.drop = W(j, doorA - (moto ? 0.3 : 1.3), hw + 1.25);
+    j.seat = W(j, j.bus ? hl * 0.78 : moto ? 0 : hl * 0.02, j.bus ? hw * 0.5 : moto ? 0 : hw * 0.42);
+    j.seatY = j.cy + (j.bus ? 1.0 : moto ? 0.55 : 0.32);
+    // 조수석 쪽에 있으면 가까운 범퍼를 돌아 운전석 쪽으로 간다
+    const dx = P.x - j.cx, dz = P.z - j.cz, a = dx * j.fx + dz * j.fz, s = dx * j.fz - dz * j.fx;
+    const pts = [{ x: P.x, z: P.z }];
+    if (s < 0 && !moto) { const e = a >= 0 ? hl + 0.8 : -(hl + 0.8); pts.push(W(j, e, s - 0.2 < -(hw + 0.6) ? s : -(hw + 0.7)), W(j, e, hw + 0.7)); }
+    pts.push(j.stance);
+    let L = 0; for (let i = 1; i < pts.length; i++) L += hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+    j.path = pts; j.L = L; j.dur = clamp(L / 4.6, 0.12, 2.2); j.yaw0 = st.yaw;
+    j.inside = atan2(j.cx - j.stance.x, j.cz - j.stance.z);
+    jack = j; prompt.style.display = 'none'; dropNpc(); coast = null;
+    st.seat = control; velVec.set(0, 0, 0);
+    if (C.ai) C.ai = null;
+  }
+  // walking.js가 매 프레임 부름: 연출 중에는 기본 걷기를 건너뜀
+  function control() {
+    if (!jack && !exitA) { st.seat = null; return false; }
+    st.vy = 0; st.onGround = true; return true;
+  }
+  function swapIn(j) {
+    // 교통 인스턴스 차를 지우고(다음 프레임에 먼 곳에 다시 생김) 같은 자리에 플레이어 차를 같은 모델로 놓는다
+    const F = fl(), id = specOf(j.ag.model) ? j.ag.model : 'avante';
+    C.pos.set(j.cx, j.cy, j.cz); C.yaw = j.yaw + PI; C.speed = 0; C.pitch = C.roll = 0;
+    F.selectVehicle(id, true);
+    j.ag.respawn = 1; j.ag.motion[2] = 0; j.swapped = true; j.spec = F.currentSpec;
+    npc = { o: makeDriver(j.cop), ph: 'pulled', t: 0, cop: j.cop, kind: j.cop ? 'chase' : random() < 0.3 ? 'chase' : 'flee', say: '', sayT: 0 };
+    npc.o.position.set(j.seat.x, j.seatY, j.seat.z); npc.o.rotation.y = j.yaw;
+    seated(npc.o.userData, 1);
+  }
+  function seated(u, f) { u.ll.rotation.x = u.rl.rotation.x = -1.45 * f; u.body.position.y = -0.42 * f; }
+  function limbs(person, la, ra, ll, rl) {
+    const u = person.userData; if (!u?.la) return;
+    u.la.rotation.x = la; u.ra.rotation.x = ra; u.ll.rotation.x = ll; u.rl.rotation.x = rl;
+  }
+  function poseAt(person, p, y, yaw, lean = 0) {
+    P.set(p.x, y, p.z); st.yaw = yaw; person.position.copy(P); person.rotation.set(lean, yaw, 0, 'YXZ'); person.visible = true;
+  }
+  const seg = (a, b, f) => ({ x: mix(a.x, b.x, f), z: mix(a.z, b.z, f) });
+
+  function stepJack(dt) {
+    const j = jack, person = g.getPerson(); if (!person) return;
+    j.t += dt; const f = clamp(j.t / j.dur, 0, 1), e = ease(f);
+    const next = (ph, dur) => { j.ph = ph; j.t = 0; j.dur = dur; };
+    switch (j.ph) {
+      case 'approach': {
+        // 경로를 따라 달려가 마지막에 차 쪽으로 돈다
+        let d = j.L * f, p = j.path[j.path.length - 1], hd = j.yaw0;
+        for (let i = 1; i < j.path.length; i++) {
+          const a = j.path[i - 1], b = j.path[i], l = hypot(b.x - a.x, b.z - a.z);
+          if (d <= l || i === j.path.length - 1) { p = seg(a, b, l ? clamp(d / l, 0, 1) : 1); if (l > 0.05) hd = atan2(b.x - a.x, b.z - a.z); break; }
+          d -= l;
+        }
+        poseAt(person, p, ground(p), face(hd, j.inside, ease(clamp((f - 0.7) / 0.3, 0, 1))));
+        const sw = sin(j.t * 11) * 0.8 * (1 - f); limbs(person, sw, -sw, -sw, sw);
+        velVec.set(sin(hd) * 4.6 * (1 - f * f), 0, cos(hd) * 4.6 * (1 - f * f));
+        if (f >= 1) { velVec.set(0, 0, 0); swapIn(j); next('open', j.moto ? 0.15 : 0.42); }
+        break;
+      }
+      case 'open':
+        if (!j.moto && !j.bus) showDoor(j.spec, 1.15 * ease(clamp((f - 0.2) / 0.8, 0, 1)));
+        poseAt(person, j.stance, ground(j.stance), j.inside, 0.12 * e); limbs(person, -1.2 * e, -0.5 * e, 0, 0);
+        if (f >= 1) { say(pick(j.cop ? COP : FLEE.slice(0, 3)), 1.6); next('reach', 0.3); }
+        break;
+      case 'reach': {
+        const p = seg(j.stance, j.seat, 0.35 * e);
+        poseAt(person, p, ground(j.stance), j.inside, 0.12 + 0.4 * e); limbs(person, -1.2 - 0.4 * e, -1.2 - 0.4 * e, 0, 0);
+        if (f >= 1) next('pull', 0.62);
+        break;
+      }
+      case 'pull': {
+        // 운전자의 멱살을 잡고 뒤로 물러나며 끌어내린다
+        const p = seg(seg(j.stance, j.seat, 0.35), j.retreat, e);
+        const dp = seg(j.seat, j.drop, e), dyaw = atan2(dp.x - p.x, dp.z - p.z);
+        poseAt(person, p, ground(p), face(j.inside, dyaw, ease(clamp(f / 0.3, 0, 1))), 0.52 - 0.7 * e); limbs(person, -1.6 + 0.6 * e, -1.6 + 0.6 * e, 0.3 * e, -0.2 * e);
+        if (npc) {
+          const o = npc.o, gy = ground(dp);
+          o.position.set(dp.x, mix(j.seatY, gy, e) + sin(f * PI) * 0.35, dp.z); o.rotation.set(-1.5 * ease(clamp((f - 0.45) / 0.55, 0, 1)), j.yaw + PI / 2 * e, 0, 'YXZ');
+          seated(o.userData, 1 - e); o.userData.la.rotation.x = o.userData.ra.rotation.x = -2 * (1 - e);
+        }
+        if (f >= 1) { if (npc) { npc.ph = 'down'; npc.t = 0; } next('enter', j.moto ? 0.45 : 0.75); }
+        break;
+      }
+      case 'enter': {
+        const sill = W(j, j.bus ? j.hl * 0.72 : j.hl * 0.08, j.hw + 0.05);
+        const p = j.moto ? seg(j.retreat, j.seat, e) : f < 0.45 ? seg(j.retreat, sill, ease(f / 0.45)) : seg(sill, j.seat, ease((f - 0.45) / 0.55));
+        const cr = ease(clamp(f / 0.5, 0, 1));
+        poseAt(person, p, mix(ground(j.retreat), j.seatY - 0.1, cr), f < 0.35 ? face(j.inside, j.inside, 1) : face(j.inside, j.yaw, ease((f - 0.35) / 0.65)), 0.15 + 0.3 * sin(f * PI));
+        limbs(person, 0.6 - 0.4 * e, 0.6 - 0.4 * e, -1.3 * cr, -1.3 * cr);
+        if (f >= 1) { person.visible = j.moto; next('close', j.moto ? 0.05 : 0.36); }
+        break;
+      }
+      case 'close':
+        if (!j.moto && !j.bus) showDoor(j.spec, 1.15 * (1 - e));
+        if (f >= 1) finish(j, person);
+        break;
+    }
+  }
+  function finish(j, person) {
+    hideDoor(); limbs(person, 0, 0, 0, 0); person.rotation.set(0, j.yaw, 0); jack = null; st.seat = null;
+    g.setMode('drive');
+    save.n = (save.n || 0) + 1; store();
+    toast(fmt(T.jacked, { n: save.n }));
+    // 신고: 순찰차는 바로 ★★, 일반 차는 근처 경찰이 보거나 목격자가 신고하면 ★
+    const w = tr()?.wanted;
+    if (w) {
+      if (j.cop) w.add(2, T.copTheft);
+      else if (agents().some(a => a.police && a.active && hypot(a.motion[4] - P.x, a.motion[6] - P.z) < 160)) w.add(1, T.theft);
+      else if (random() < 0.35) w.add(1, T.witness);
+    }
+    setTimeout(() => {
+      if (st.mode !== 'drive') return;
+      const r = random();
+      if (r < 0.45) { const won = 1000 * (1 + ((random() * 30) | 0)); G().quests?.addWon?.(won); toast(fmt(T.cash, { w: won.toLocaleString() })); }
+      else if (r < 0.7) toast(pick(ITEMS));
+      radioOn(-2);
+    }, 1400);
+  }
+
+  // ---- 4. 내리기: 천천히면 문 열고 내림, 빠르면 굴러 뛰어내리고 차는 굴러간다 ----
+  let exitA = null;
+  function exitCar() {
+    const F = fl(), sp = F?.currentSpec;
+    if (!sp || sp.kind === 'plane' || sp.kind === 'heli' || C.raceLock || C.raceMode) return false;
+    const v = C.speed, yaw = C.yaw, root = F.root;
+    const seat = root.localToWorld(new THREE.Vector3(-sp.width * 0.21, 0.35, sp.kind === 'bus' ? -sp.length * 0.38 : 0));
+    g.setMode('walk'); radioOn(-1);
+    const out = { x: P.x, z: P.z }, person = g.getPerson();
+    if (abs(v) > 9 && sp.kind !== 'bus') {
+      coast = { v };
+      const lx = -cos(yaw), lz = sin(yaw), fx = -sin(yaw), fz = -cos(yaw);
+      exitA = { t: 0, dur: 0.85, dive: true, a: { x: seat.x, z: seat.z }, b: { x: out.x + lx * 1.8 + fx * v * 0.12, z: out.z + lz * 1.8 + fz * v * 0.12 }, y0: seat.y, yaw: yaw + PI, spin: lx };
+      toast(T.bail); shake = 0.25;
+    } else exitA = { t: 0, dur: sp.kind === 'moto' ? 0.3 : 0.75, a: { x: seat.x, z: seat.z }, b: out, y0: seat.y, yaw: yaw + PI / 2 + PI, spec: sp, door: sp.kind === 'car' };
+    st.seat = control; person.visible = true;
+    return true;
+  }
+  function stepExit(dt) {
+    const x = exitA, person = g.getPerson(); x.t += dt;
+    const f = clamp(x.t / x.dur, 0, 1), e = ease(f), p = seg(x.a, x.b, e), gy = ground(p);
+    if (x.dive) {
+      poseAt(person, p, mix(x.y0, gy, e) + sin(f * PI) * 0.6, x.yaw, 0);
+      person.rotation.set(0, x.yaw, f * PI * 2 * (x.spin > 0 ? 1 : -1), 'YXZ');
+      limbs(person, -1.2, -1.2, -1.2, -1.2);
+    } else {
+      if (x.door) showDoor(x.spec, 1.15 * (f < 0.7 ? ease(f / 0.4 > 1 ? 1 : f / 0.4) : 1 - ease((f - 0.7) / 0.3)));
+      poseAt(person, p, mix(x.y0, gy, ease(clamp(f * 1.6, 0, 1))), x.yaw);
+      const cr = 1 - ease(clamp(f * 1.5, 0, 1)); limbs(person, 0, 0, -1.3 * cr, -1.3 * cr);
+    }
+    if (f >= 1) { exitA = null; hideDoor(); person.rotation.set(0, x.yaw, 0); limbs(person, 0, 0, 0, 0); st.seat = null; st.yaw = x.yaw; }
+  }
+  function stepCoast(dt) {
+    if (!coast || st.mode === 'drive') { coast = null; return; }
+    const F = fl(), sp = F?.currentSpec; if (!sp) { coast = null; return; }
+    const fx = -sin(C.yaw), fz = -cos(C.yaw);
+    C.pos.x += fx * coast.v * dt; C.pos.z += fz * coast.v * dt;
+    const hit = g.coll?.push?.(C.pos, clamp(sp.width * 0.88, 1.1, 2.6), C.pos.y + 0.6);
+    if (hit) { C.onHit?.(abs(coast.v), -hit.nx, -hit.nz); coast.v *= -0.2; shake = 0.15; }
+    coast.v = coast.v * exp(-0.5 * dt) - Math.sign(coast.v) * 2.5 * dt;
+    C.pos.y = g.surfaceAt(C.pos.x, C.pos.z, C.pos.y + 1, 3.2);
+    F.root.position.copy(C.pos);
+    if (abs(coast.v) < 0.4) coast = null;
+  }
+
+  // ---- 끌려 나온 운전자 ----
+  function stepNpc(dt) {
+    const n = npc; if (!n) return;
+    n.t += dt; const o = n.o, u = o.userData;
+    if (n.sayT > 0) n.sayT -= dt;
+    if (n.ph === 'pulled') { /* stepJack이 자세를 정함 */ }
+    else if (n.ph === 'down') {
+      const gy = ground(o.position); o.position.y = gy;
+      if (n.t > 1.1) {
+        const f = clamp((n.t - 1.1) / 0.5, 0, 1); o.rotation.x = -1.5 * (1 - ease(f));
+        if (f >= 1) { n.ph = n.kind; n.t = 0; say(pick(n.cop ? COP : n.kind === 'chase' ? ANGRY : FLEE), 2.4); }
+      }
+    } else {
+      // 도망: 플레이어 반대쪽으로 달리다 사라짐. 추격: 플레이어나 차를 쫓아가 주먹질, 창문 두드리기
+      const tgt = st.mode === 'drive' ? C.pos : P, dx = tgt.x - o.position.x, dz = tgt.z - o.position.z, d = hypot(dx, dz) || 1;
+      const away = n.ph === 'flee', speed = away ? 5.6 : st.mode === 'drive' ? 6.2 : 5;
+      let mv = 1, yaw = away ? atan2(-dx, -dz) : atan2(dx, dz);
+      if (!away) {
+        const reach = st.mode === 'drive' ? (fl()?.currentSpec?.width || 1.8) * 0.5 + 0.9 : 1.1;
+        if (d < reach) {
+          mv = 0; n.hitT = (n.hitT || 0) - dt;
+          u.ra.rotation.x = -1.5 + sin(n.t * 18) * 0.6;
+          if (n.hitT <= 0) {
+            n.hitT = 0.9; shake = 0.2;
+            if (st.mode === 'drive') { if (abs(C.speed) < 3) { C.onHit?.(2.5, -dx / d, -dz / d); toast(T.bang); } }
+            else if (!jack && !exitA) { P.x += dx / d * 1.2; P.z += dz / d * 1.2; st.vy = 3; st.onGround = false; toast(T.punch); }
+          }
+        }
+        if (n.t > 9 || d > 45) { n.ph = 'flee'; n.t = 0; say(n.cop ? '지원 요청!' : '두고 보자!', 2); }
+      }
+      if (mv) {
+        o.position.x += sin(yaw) * speed * dt; o.position.z += cos(yaw) * speed * dt;
+        const s = sin(n.t * 12) * 0.9; u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s; u.rl.rotation.x = s;
+      }
+      o.position.y = ground(o.position); o.rotation.set(0, yaw, 0);
+      if (away && n.t > 7) { dropNpc(); return; }
+    }
+    if (hypot(o.position.x - P.x, o.position.z - P.z) > 160) { dropNpc(); return; }
+    // 말풍선
+    if (n.sayT > 0 && n.say) {
+      const v = new THREE.Vector3(o.position.x, o.position.y + 2.1, o.position.z).project(camera);
+      if (v.z < 1 && abs(v.x) < 1.1 && abs(v.y) < 1.1) {
+        bubble.textContent = n.say; bubble.style.display = 'block';
+        bubble.style.left = ((v.x + 1) * 50) + '%'; bubble.style.top = ((1 - v.y) * 50) + '%';
+      } else bubble.style.display = 'none';
+    } else bubble.style.display = 'none';
+  }
+
+  // ---- 5. 1인칭 시점 (C) ----
+  let fp = false, hidMe = false, cockpit = null;
+  const eye = new THREE.Vector3(), look = new THREE.Vector3();
+  function makeCockpit() {
+    const grp = new THREE.Group(), wheel = new THREE.Group();
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.022, 8, 24), mat(0x16181c)); wheel.add(rim);
+    box(0.36, 0.035, 0.03, 0x16181c, 0, 0, 0, wheel); box(0.035, 0.18, 0.03, 0x16181c, 0, -0.09, 0, wheel);
+    const dash = box(1, 0.16, 0.5, 0x23262b, 0, 0, 0, grp);
+    grp.add(wheel); grp.visible = false;
+    return { grp, wheel, dash };
+  }
+  function setFp(on) {
+    if (st.mode === 'fly' || jack) return;
+    fp = on; toast(fp ? T.fpOn : T.fpOff);
+    if (!fp) restoreFp();
+  }
+  function restoreFp() {
+    if (hidMe) { const p = g.getPerson(); if (p) p.visible = st.mode !== 'drive'; hidMe = false; }
+    if (cockpit) cockpit.grp.visible = false;
+  }
+  function stepFp(dt) {
+    if (!fp || jack || exitA || st.mode === 'fly' || G().traffic?.riding) { restoreFp(); return; }
+    const cp = cos(st.camPitch);
+    if (st.mode === 'walk') {
+      const p = g.getPerson(); if (p) { p.visible = false; hidMe = true; }
+      const bob = velVec.lengthSq() > 1 ? sin(st.walkPhase || 0) * 0.035 : 0;
+      look.set(-sin(st.camYaw) * cp, -sin(st.camPitch), -cos(st.camYaw) * cp);
+      eye.set(P.x, P.y + 1.62 + bob, P.z).addScaledVector(look, 0.18);
+    } else if (st.mode === 'drive') {
+      const F = fl(), sp = F?.currentSpec; if (!sp || !F.root) return;
+      const air = sp.kind === 'plane' || sp.kind === 'heli', moto = sp.kind === 'moto', bus = sp.kind === 'bus', h = sp.height || 1.5;
+      const lx = moto ? 0 : -sp.width * 0.21, ly = moto ? 1.5 : bus ? 2.25 : air ? h * 0.55 : clamp(h * 0.78, 0.95, 1.7), lz = moto ? 0.1 : bus ? -sp.length * 0.4 : air ? -sp.length * 0.18 : sp.length * 0.03;
+      eye.set(lx, ly, lz); F.root.localToWorld(eye);
+      const pit = st.camPitch - 0.17;
+      look.set(-sin(st.camYaw) * cos(pit), -sin(pit), -cos(st.camYaw) * cos(pit));
+      if (!air && !moto) {
+        cockpit ||= makeCockpit();
+        if (cockpit.grp.parent !== F.root) F.root.add(cockpit.grp);
+        const c = cockpit; c.grp.visible = true;
+        c.grp.position.set(0, ly - 0.42, lz - 0.62);
+        c.dash.position.set(0, -0.02, -0.18); c.dash.scale.set(sp.width * 0.92, 1, 1);
+        c.wheel.position.set(lx, 0.08, 0.04); c.wheel.rotation.set(-0.35, 0, (C.steer || 0) * 3);
+      }
+    } else return;
+    camera.position.copy(eye); camera.lookAt(look.add(eye));
+  }
+
+  // ---- 6. 차 라디오 (R): 웹오디오로 그 자리에서 만드는 짧은 반복곡, 외부 음원 없음 ----
+  const STATIONS = [
+    { n: '📻 남산 시티팝 FM 95.3', bpm: 106, root: 50, prog: [[0, 4, 7, 11], [-3, 0, 4, 7], [2, 5, 9, 12], [-5, -1, 2, 5]], scale: [0, 2, 4, 7, 9, 11], lead: 'triangle', drums: 1 },
+    { n: '📻 한강 트로트 104.1', bpm: 132, root: 45, prog: [[0, 3, 7], [5, 8, 12], [7, 11, 14], [0, 3, 7]], scale: [0, 3, 5, 7, 10], lead: 'square', drums: 2 },
+    { n: '📻 관악 로파이 88.8', bpm: 78, root: 48, prog: [[0, 3, 7, 10], [5, 8, 12, 15], [-2, 2, 5, 9], [3, 7, 10, 14]], scale: [0, 3, 5, 7, 10], lead: 'sine', drums: 3 },
+  ];
+  let ac = null, out = null, noise = null, station = -1, nextT = 0, step = 0, melody = null, timer = null;
+  const hz = n => 440 * 2 ** ((n - 69) / 12);
+  function tone(type, n, t, len, vol, dest = out) {
+    const o = ac.createOscillator(), gn = ac.createGain();
+    o.type = type; o.frequency.value = hz(n); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + 0.012); gn.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    o.connect(gn).connect(dest); o.start(t); o.stop(t + len + 0.02);
+  }
+  function hit(kind, t) {
+    if (kind === 'k') { const o = ac.createOscillator(), gn = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); gn.gain.setValueAtTime(0.5, t); gn.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(gn).connect(out); o.start(t); o.stop(t + 0.25); return; }
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain();
+    s.buffer = noise; f.type = 'highpass'; f.frequency.value = kind === 'h' ? 7000 : 1500;
+    gn.gain.setValueAtTime(kind === 'h' ? 0.07 : 0.22, t); gn.gain.exponentialRampToValueAtTime(0.001, t + (kind === 'h' ? 0.05 : 0.16));
+    s.connect(f).connect(gn).connect(out); s.start(t); s.stop(t + 0.2);
+  }
+  function schedule() {
+    if (!ac || station < 0) return;
+    const S = STATIONS[station], q = 60 / S.bpm / 4;
+    while (nextT < ac.currentTime + 0.25) {
+      const bar = (step >> 4) & 3, s16 = step & 15, ch = S.prog[bar], t = nextT;
+      if (s16 === 0 || (S.drums !== 2 && s16 === 8)) for (const c of ch) tone(S.drums === 3 ? 'sine' : 'triangle', S.root + 12 + c, t, q * 7, 0.05);
+      if (S.drums === 2 ? s16 % 4 === 0 : [0, 6, 8, 14].includes(s16)) tone('sawtooth', S.root - 12 + ch[S.drums === 2 && s16 % 8 ? 2 : 0], t, q * 2.5, 0.09);
+      if (S.drums === 2) { if (s16 % 4 === 0) hit('k', t); if (s16 % 4 === 2) hit('h', t); }
+      else { if (s16 === 0 || s16 === 10) hit('k', t); if (s16 === 4 || s16 === 12) hit('s', t); if (s16 % 2 === 0 && S.drums === 1) hit('h', t); if (S.drums === 3 && s16 % 4 === 2) hit('h', t); }
+      const mn = melody[step & 63]; if (mn != null) tone(S.lead, S.root + 24 + mn, t, q * (S.drums === 3 ? 3 : 1.8), S.lead === 'square' ? 0.03 : 0.05);
+      nextT += q; step++;
+    }
+  }
+  function radioOn(i) {
+    if (i === -1 || (i === -2 && station >= 0)) { if (i === -1 && station >= 0) { station = -1; clearInterval(timer); timer = null; } return; }
+    try {
+      ac ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (!out) {
+        out = ac.createGain(); out.gain.value = 0.16; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; out.connect(lp).connect(ac.destination); out.lp = lp;
+        noise = ac.createBuffer(1, ac.sampleRate * 0.3, ac.sampleRate); const d = noise.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = random() * 2 - 1;
+      }
+      ac.resume?.();
+    } catch { return; }
+    station = i === -2 ? (random() * STATIONS.length) | 0 : i;
+    if (station >= STATIONS.length) { station = -1; clearInterval(timer); timer = null; toast(T.radioOff); return; }
+    const S = STATIONS[station];
+    out.lp.frequency.value = S.drums === 3 ? 1400 : 5200;
+    melody = Array.from({ length: 64 }, (_, k) => (random() < (k % 4 === 0 ? 0.7 : 0.3) ? S.scale[(random() * S.scale.length) | 0] + (random() < 0.2 ? 12 : 0) : null));
+    nextT = ac.currentTime + 0.05; step = 0;
+    if (!timer) timer = setInterval(schedule, 60);
+    toast(S.n);
+  }
+
+  // ---- 모바일 버튼: 1인칭(C), 라디오(R). 탈취(F)는 화면 안내 버튼과 기존 차 버튼이 맡는다 ----
+  const mbtn = (txt, bottom, fn) => { const b = Object.assign(D.createElement('button'), { type: 'button', textContent: txt }); b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; D.body.appendChild(b); return b; };
+  const mbFp = mbtn('👁', 300, () => setFp(!fp)), mbRadio = mbtn('📻', 352, () => radioOn(station + 1));
+  const syncMb = () => { const t = D.body.classList.contains('mb-touch'); mbFp.style.display = t && st.mode !== 'fly' ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
+
+  // ---- 스턴트 점프: 운전 중 0.7초 넘게 공중에 떠 있다 착지하면 보너스 ----
+  let air = 0, airMax = 0;
+  function stepStunt(dt) {
+    const sp = fl()?.currentSpec;
+    if (st.mode !== 'drive' || !sp || sp.kind === 'plane' || sp.kind === 'heli') { air = airMax = 0; return; }
+    const gy = g.surfaceAt(C.pos.x, C.pos.z, C.pos.y, 3.2), h = C.pos.y - gy;
+    if (h > 0.6 && abs(C.vy || 0) > 0.01) { air += dt; airMax = max(airMax, h); return; }
+    if (air > 0.7) {
+      const won = Math.round(air * 10 + airMax * 4) * 500;
+      G().quests?.addWon?.(won); save.stunt = max(save.stunt || 0, +air.toFixed(1)); store();
+      toast(`🚀 스턴트 점프! ${air.toFixed(1)}초, 높이 ${airMax.toFixed(1)}m, +${won.toLocaleString()}원` + (air >= save.stunt ? ' (최고 기록)' : ''));
+      shake = 0.3;
+    }
+    air = airMax = 0;
+  }
+
+  // ---- 키 ----
+  addEventListener('keydown', e => {
+    if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
+    if (e.code === 'KeyC' && st.mode !== 'fly') setFp(!fp);
+    else if (e.code === 'KeyR' && st.mode === 'drive' && !C.raceMode) radioOn(station + 1);
+  });
+
+  G().ensureUi?.()?.then?.(u => u?.addHelp?.(T.helpT, T.help));
+
+  // F 키, 모바일 차 버튼: 근처 차를 빼앗거나 내리면 true (main.js toggleCar가 먼저 부름)
+  function f() {
+    if (jack || exitA) return true;
+    if (st.mode === 'drive') return exitCar();
+    const ag = nearest(); if (!ag || !fl()?.selectVehicle) return false;
+    begin(ag); return true;
+  }
+  let scanT = 0, scanT2 = 0, near = null;
+  return {
+    f,
+    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, get stats() { return { ...save }; },
+    nearest, pushProps, avoid, get obstacles() { return obs; },
+    update(dt) {
+      lastDt = min(dt, 0.05);
+      if (jack) { if (st.mode !== 'walk') { hideDoor(); jack = null; st.seat = null; } else stepJack(lastDt); }
+      if (exitA) { if (st.mode !== 'walk') { exitA = null; hideDoor(); } else stepExit(lastDt); }
+      if ((obsT -= dt) <= 0 || hypot(P.x - obsX, P.z - obsZ) > 18) { obsT = 0.4; rebuildObs(); }
+      steerNpcs(lastDt);
+      stepCoast(lastDt); stepNpc(lastDt);
+      if (st.mode !== 'drive' && station >= 0) radioOn(-1);
+      if ((scanT -= dt) <= 0) {
+        scanT = 0.15; near = st.mode === 'walk' && !st.seat ? nearest() : null;
+        prompt.style.display = near ? 'block' : 'none';
+        if (near) prompt.textContent = `F  ${near.police ? T.takeCop : T.take}`;
+      }
+      stepFp(lastDt);
+      stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
+      if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }
+      // 걷는 동안 실제로 밀어내는 건 onWalk(walking.js 끝)에서, 여기서는 자세 유지만
+      if (MOVE.some(k => keys.has(k)) && exitA && !exitA.dive && exitA.t > exitA.dur * 0.6) exitA.t = exitA.dur;
+    },
+  };
+}
