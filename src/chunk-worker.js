@@ -460,7 +460,7 @@ function buildChunkMesh(buf, lod, skip) {
           if ([w / 2, 0].every(a => [1.5, 0].every(b => eachPt(rect4(qx, qz, a, b, ux, uz), (x, z) => inP(x, z, .3) && !inB(x, z, P)))) && (!core || fr(qx, qz, 1.6))) {
             O.push([qx, qz, 2.6]);
             dbox(qx, top, qz, w, 2.4, 3, wc.map(c => min(1, c * 1.15)), ux, uz);
-            const D = (cz - qz) * ux > (cx - qx) * uz ? 1 : -1, vx = -uz * D, vz = ux * D, ex = qx + vx * 1.52, ez = qz + vz * 1.52;
+            const D = (cz - qz) * ux > (cx - qx) * uz ? 1 : -1, vx = -uz * D, vz = ux * D, ex = qx + vx * 1.56, ez = qz + vz * 1.56;
             wq(detB, ex - ux * .45, ez - uz * .45, ex + ux * .45, ez + uz * .45, top, top + 2, vx, vz, PALETTE[11]);
             cb(R, qx, qz, 2.6, top + 2.4);
             break;
