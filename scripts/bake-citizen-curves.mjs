@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // [CIT-1] 오프라인 시민 시뮬레이션(scripts/lib/citizen-sim.mjs, 20만 명)으로 '시간대별 야외 인구 곡선'을 굽는다.
-// 출력 public/data/citizens/curves.json — 런타임은 청크마다  야외 추정 인원 = Σ_k w_k(시각) × 수용력_k(청크)  만 계산한다.
+// 출력 public/data/citizens/curves.json, 런타임은 청크마다  야외 추정 인원 = Σ_k w_k(시각) × 수용력_k(청크)  만 계산한다.
 // 곡선은 행동 모형(일과 가정) + 건물 기반 수용력 추정에서 나온 **추정치**이며 실측 생활인구가 아니다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,7 +70,7 @@ const smooth = Y => Y.map((y, b) => { const p = Y[(b + BUCKETS - 1) % BUCKETS], 
 const wd = fit(smooth(countOutdoor(100, false))), we = fit(smooth(countOutdoor(101, true)));
 const out = {
   version: 1, estimated: true,
-  source: `scripts/bake-citizen-curves.mjs — offline agent simulation (scripts/lib/citizen-sim.mjs, ${N} agents, seed ${SEED}) over public/data/citizens/capacity.bin; behavioural schedule assumptions, not measured living-population data`,
+  source: `scripts/bake-citizen-curves.mjs, offline agent simulation (scripts/lib/citizen-sim.mjs, ${N} agents, seed ${SEED}) over public/data/citizens/capacity.bin; behavioural schedule assumptions, not measured living-population data`,
   features: FEATURES, bucketHours: 0.5,
   weekday: wd.W, weekend: we.W, fitR2: { weekday: wd.R2, weekend: we.R2 },
 };

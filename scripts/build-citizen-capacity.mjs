@@ -35,7 +35,7 @@ export const ASSUMPTIONS = {
   m2PerLeisureVisitor: 40,     // 종교, 공공 여가 동시 방문 1인당
   maxFloors: 80,
 };
-// 서울 합계 규모 보정(대략치): 주민등록 인구 약 930만, 사업체 종사자 약 520만 — 상대 분포는 건물 데이터가 결정
+// 서울 합계 규모 보정(대략치): 주민등록 인구 약 930만, 사업체 종사자 약 520만, 상대 분포는 건물 데이터가 결정
 export const CALIBRATION = { residentsTotal: 9_300_000, jobsTotal: 5_200_000 };
 
 function polyArea(pts) {

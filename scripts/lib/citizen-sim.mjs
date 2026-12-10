@@ -1,4 +1,4 @@
-// [CIT-1] 서울 시민 생활 시뮬레이션 (오프라인 도구 — 번들에 포함하지 않음)
+// [CIT-1] 서울 시민 생활 시뮬레이션 (오프라인 도구, 번들에 포함하지 않음)
 // 용도: scripts/bake-citizen-curves.mjs가 20만 명의 하루를 돌려 '시간대별 야외 인구 곡선'을 굽는다.
 // 런타임은 굽힌 곡선 × 청크 수용력만 쓴다(시민 개체 상태 없음, 성능 비용 ≈ 0).
 //
@@ -75,7 +75,7 @@ export function createPopulation(cap, { count = 200000, seed = 2026, personas = 
   const zCdf = arr => { const o = new Float64Array(C); for (let z = 0; z < Z; z++) { let s = 0; for (let k = zStart[z]; k < zStart[z + 1]; k++) o[k] = s += arr[zChunks[k]]; } return o; };
   const zJobs = zCdf(cap.jobs), zStu = zCdf(cap.stu), zRetail = zCdf(cap.retail), zLeis = zCdf(cap.leisure);
   const zTot = (cd) => { const o = new Float64Array(Z); for (let z = 0; z < Z; z++) o[z] = zStart[z + 1] > zStart[z] ? cd[zStart[z + 1] - 1] : 0; return o; };
-  // 중력 모형 OD 누적표: P(목적 구역 | 출발 구역) ∝ 수용력 × exp(-거리/감쇠) — 감쇠(청크 단위 500m): 직장 16(8km), 학교 5(2.5km), 아동 2(1km)
+  // 중력 모형 OD 누적표: P(목적 구역 | 출발 구역) ∝ 수용력 × exp(-거리/감쇠), 감쇠(청크 단위 500m): 직장 16(8km), 학교 5(2.5km), 아동 2(1km)
   const od = (tot, decay) => {
     const o = new Float64Array(Z * Z);
     for (let a = 0; a < Z; a++) { let s = 0; for (let b = 0; b < Z; b++) { const d = Math.hypot(zx[a] - zx[b], zz[a] - zz[b]); o[a * Z + b] = s += tot[b] * Math.exp(-d / decay); } }
@@ -109,7 +109,7 @@ export function createPopulation(cap, { count = 200000, seed = 2026, personas = 
     const d = distOfChunk[h];
     if (d >= 0) { const pool = personaPool.get(districts[d].name + '|' + ro); if (pool?.length) persona[i] = pool[Math.floor(r() * pool.length)]; }
   }
-  // 구역 CSR 색인(집 구역, 직장 구역) — 지역 질의 후보 축소용
+  // 구역 CSR 색인(집 구역, 직장 구역), 지역 질의 후보 축소용
   const byZone = (arr) => {
     const st = new Uint32Array(Z + 1), ids = new Uint32Array(N); let n = 0;
     for (let i = 0; i < N; i++) if (arr[i] !== NO_CHUNK) st[zOf[arr[i]] + 1]++;

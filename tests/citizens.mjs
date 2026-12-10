@@ -12,7 +12,7 @@ assert.ok(cap.estimated, 'capacity is flagged estimated');
 const resTotal = cap.res.reduce((s, v) => s + v, 0);
 assert.ok(resTotal > 8e6 && resTotal < 1.1e7, `calibrated residents ${resTotal}`);
 
-// 페르소나 압축 목록(자치구, 역할) — 실제 페르소나 125명에서 만든 것과 같은 모양
+// 페르소나 압축 목록(자치구, 역할), 실제 페르소나 125명에서 만든 것과 같은 모양
 const districts = [{ name: '강남구', x: 12000, z: 5500 }, { name: '종로구', x: -100, z: -1000 }];
 const personas = [{ district: '강남구', role: ROLE.WORKER }, { district: '종로구', role: ROLE.RETIREE }];
 
@@ -61,7 +61,7 @@ assert.ok(s12.byAct[ACT.OUT] > 5 * Math.max(1, s3.byAct[ACT.OUT]), 'lunch outing
 const we = cityStats(P, 101, true, 14, 8192);
 assert.ok(we.byAct[ACT.WORK] < s10.byAct[ACT.WORK] * 0.2, 'weekend: few at work');
 
-// 지역 질의: 일자리 최대 청크 주변 3×3 — 평가 대상이 도시 전체가 아니라 주변 구역 규모인지, 비용
+// 지역 질의: 일자리 최대 청크 주변 3×3, 평가 대상이 도시 전체가 아니라 주변 구역 규모인지, 비용
 let best = 0; for (let i = 1; i < cap.n; i++) if (cap.jobs[i] > cap.jobs[best]) best = i;
 const near = []; for (let i = 0; i < cap.n; i++) if (Math.abs(cap.tx[i] - cap.tx[best]) <= 1 && Math.abs(cap.tz[i] - cap.tz[best]) <= 1) near.push(i);
 queryLocal(P, near, 100, false, 12.4); // warm
