@@ -202,7 +202,7 @@ export async function createCityInteract(g) {
     if (seatAt) { seatAt = null; st.seat = null; return true; }
     if (!cur) return false;
     const c = cur; cur = null; prompt.style.display = 'none';
-    act[c.kind]?.(c);
+    (c.run || act[c.kind])?.(c);
     return true;
   }
 
