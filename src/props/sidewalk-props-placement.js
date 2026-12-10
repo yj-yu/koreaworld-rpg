@@ -319,7 +319,7 @@ const polyEdgeD = (x, z, P) => {
 export function placeBoulevardTrees({
   roads, blds, cx, cz, R, heightAt, coverAt,
   treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,
-  avoid = [], max = 700,
+  avoid = [], max = 700, realTrees = null,
 }) {
   const R2 = R * R, reach = R + 60, rGrid = new Map(), bGrid = new Map(), tGrid = new Map(), out = [];
   const addG = (g, x0, z0, x1, z1, v) => {
@@ -398,8 +398,11 @@ export function placeBoulevardTrees({
           for (let di = -1; di <= 1 && !dup; di++) for (let dj = -1; dj <= 1 && !dup; dj++)
             if (tGrid.get(key(gi + di, gj + dj))?.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < 100)) dup = true;
           if (dup) continue;
+          // 서울시 가로수 위치정보 2026 격자: 실제 가로수가 없는 칸은 비우고, 있으면 수종군(은행 0, 활엽 1, 침엽 2)을 따른다
+          const rc = realTrees ? realTrees.at(x, z) : -1;
+          if (!rc) continue;
           const rnd = hash(x, z);
-          const it = { x, y: heightAt(x, z) + lift, z, c: r.c, k: kind, h: 8.8 + rnd * 2.2, rot: rnd * 6.283 };
+          const it = { x, y: heightAt(x, z) + lift, z, c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : 8.8) + rnd * 2.2, rot: rnd * 6.283 };
           out.push(it);
           const tk = key(gi, gj), ta = tGrid.get(tk);
           if (ta) ta.push(it); else tGrid.set(tk, [it]);

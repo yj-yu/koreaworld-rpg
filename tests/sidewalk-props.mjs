@@ -4,6 +4,7 @@ import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 // 사용: node tests/sidewalk-props.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { parseStreetTrees } from '../src/street-trees.js';
 import { Scene } from 'three';
 import { segD } from '../src/props/streetlight-placement.js';
 import { placeSidewalkProps, placeBoulevardTrees, SIDEWALK_LIFT, PANEL_LEN, GRATE_HALF, CANOPY_R } from '../src/props/sidewalk-props-placement.js';
@@ -255,7 +256,10 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     ['Yeouido-daero',        37.5235, 126.9260,  8, false],
     ['Apgujeong-ro',         37.5276, 127.0390,  6, true],
   ];
-  const bvSummary = [];
+  const bvSummary = [], realSummary = [];
+  const stBuf = fs.readFileSync(new URL('../public/data/seoul-street-trees.bin', import.meta.url));
+  const streetTrees = parseStreetTrees(stBuf.buffer.slice(stBuf.byteOffset, stBuf.byteOffset + stBuf.length));
+  assert.ok(streetTrees, 'seoul-street-trees.bin must parse');
   for (const [name, la, lo, minTrees, bothSides] of boulevards) {
     const x = toX(lo), z = toZ(la);
     const tx0 = Math.floor(x / CHUNK_SIZE), tz0 = Math.floor(z / CHUNK_SIZE);
@@ -274,6 +278,14 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     if (bothSides) assert.ok(wSide >= minSide && eSide >= minSide, `${name}: expected both sides >=${minSide} (W=${wSide}, E=${eSide})`);
     auditTrees(name, trees, ways, blds);
     bvSummary.push(`${name}=${trees.length}(${wSide}/${eSide})`);
+    // 서울시 가로수 위치정보 2026 격자: 실제 가로수 없는 칸은 비우고, 수종군을 격자에서 따른다
+    const real = placeBoulevardTrees({
+      roads: ways, blds, cx: x, cz: z, R: 120, heightAt: hAt, coverAt: cAt,
+      treeClear, landmarks, inLandmark: inHeroLandmarkExclusion, zones, pointInPoly, realTrees: streetTrees,
+    });
+    for (const t of real) assert.equal(t.k, streetTrees.at(t.x, t.z) - 1, `${name}: tree kind must follow street tree grid`);
+    assert.ok(real.length <= trees.length, `${name}: real grid can only remove trees`);
+    realSummary.push(`${name}=${real.length}/${trees.length}[${[0, 1, 2].map(k => real.filter(t => t.k === k).length).join(',')}]`);
     // R04 placeSidewalkProps도 대학로 양측 보도에 가로수 배치 확인
     if (name.startsWith('Daehak-ro')) {
       const r04 = placeSidewalkProps({
@@ -326,4 +338,5 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     bv50 += trees.length;
   }
   console.log(`[PASS] Wave 24 boulevard street trees: ${bvSummary.join(', ')} | 50역 ${bv50}그루, 차도/건물/교량/광장/랜드마크 침범 0건`);
+  console.log(`[PASS] Real street tree grid (kept/all [ginkgo,broadleaf,conifer]): ${realSummary.join(', ')}`);
 }
