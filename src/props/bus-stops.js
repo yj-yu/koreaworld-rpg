@@ -2,6 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
+import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
 
 export { stopAnchors, placeBusStops };
@@ -36,6 +37,7 @@ function buildShelterMaterial(uGlow, uTime) {
 }
 
 export function createBusStops({ scene, manifest, graph, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null }) {
+  streamer.setTreePlacer?.(placeBoulevardTrees);
   const anchors = stopAnchors(graph), maxCount = Math.max(1, anchors.length);
   const uGlow = { value: 0 }, uTime = { value: 0 };
   const geo = buildShelterGeometry(), mat = buildShelterMaterial(uGlow, uTime);
@@ -62,6 +64,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     shelters.count = placed.length; pools.count = poolCount;
     shelters.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
     shelters.computeBoundingSphere(); pools.computeBoundingSphere();
+    streamer.setTreeAvoid?.(placed);
     bx = x; bz = z;
   }
 
@@ -90,7 +93,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       disposed = true; scene.remove(shelters, pools);
       for (const o of [shelters, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
-      placed = [];
+      placed = []; streamer.setTreeAvoid?.([]);
     },
   };
 }

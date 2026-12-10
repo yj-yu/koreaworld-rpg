@@ -6,11 +6,11 @@
 import { segD } from './streetlight-placement.js';
 
 // 보도 리본 상면 = chunk-worker ROAD_Y[c] + 0.12
-export const SIDEWALK_LIFT = { 1: 0.44, 2: 0.42 };
-export const SIDEWALK_W = { 1: 4, 2: 3 };
+export const SIDEWALK_LIFT = { 1: 0.44, 2: 0.42, 3: 0.40 };
+export const SIDEWALK_W = { 1: 4, 2: 3, 3: 3 };
 // 연석(차도 끝)에서 각 소품 중심까지 횡거리
 export const BOLLARD_V = 0.45, FENCE_V = 0.32, HYDRANT_V = 0.62;
-export const TREE_V = { 1: 1.2, 2: 1.2 };
+export const TREE_V = { 1: 1.2, 2: 1.2, 3: 1.15 };
 // 가로수 수관 반경(차도,건물,가로등 폴과 겹치지 않도록 수관 투영 원으로 검사)
 export const CANOPY_R = 1.05;
 export const PANEL_LEN = 2, GRATE_HALF = 0.6;
@@ -22,9 +22,6 @@ export const TREE_SPACING = 9, TREE_CLEAR = 14;
 // 지하철역(출구) 반경 안이면 방호울타리 8패널,소화전 매 코너 / 밖이면 c1만 4패널,소화전 1/2
 export const HUB_R = 180;
 const ROAD_PAD = 0.12, CELL = 16, MAX_PANEL_DROP = 0.3;
-const CANOPY_RING = Array.from({ length: 16 }, (_, i) => [
-  Math.cos(i * Math.PI / 8) * CANOPY_R, Math.sin(i * Math.PI / 8) * CANOPY_R,
-]);
 const key = (i, j) => i * 100003 + j;
 // 결정적 해시(지점 좌표 기반) — 리빌드마다 같은 코너에 같은 소품
 export const hash = (x, z) => {
@@ -138,7 +135,7 @@ export function runSampler(run) {
 // 반환: { bollards, fences, hydrants, trees } — 각 { x, z, y, yaw, c } (fence 는 패널 중심, 로컬 +X = 보도 진행 방향,
 // 로컬 −Z = 차도 쪽). avoid = [{ x, z, r }] (가로등 폴,버스 쉘터,지하철 출구 등 기존 보도 시설), hubs = [{ x, z }].
 export function placeSidewalkProps({
-  roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], hubs = [],
+  roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], hubs = [], treeClear = [],
   max = { bollards: 1600, fences: 900, hydrants: 260, trees: 900 }, stats = null,
 }) {
   const near = Array.from(roads).filter(r => r.c <= 7);
@@ -146,6 +143,7 @@ export function placeSidewalkProps({
   const out = { bollards: [], fences: [], hydrants: [], trees: [] };
   const R2 = R * R;
   const isHub = (x, z) => hubs.some(h => (h.x - x) ** 2 + (h.z - z) ** 2 < HUB_R * HUB_R);
+  const inTreeClear = (x, z) => treeClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < lr * lr);
   // 소품 간 최소 이격(같은 지점 이중 배치,교차 도로 코너 중복 방지)
   const taken = circleIndex(), fenceBodies = circleIndex(), avoided = circleIndex(avoid);
   const crowded = (x, z, r) => taken.hits(x, z, r) || fenceBodies.hits(x, z, r);
@@ -171,12 +169,48 @@ export function placeSidewalkProps({
   const hydrantFoot = [[0, 0], [0.27, 0], [-0.27, 0], [0, -0.27], [0, 0.22]];
   const grateFoot = [0, -GRATE_HALF - 0.03, GRATE_HALF + 0.03].flatMap(u =>
     [0, -GRATE_HALF - 0.03, GRATE_HALF + 0.03].map(v => [u, v]));
+  const CANOPY_RING = Array.from({ length: 16 }, (_, i) => [
+    Math.cos(i * Math.PI / 8) * CANOPY_R, Math.sin(i * Math.PI / 8) * CANOPY_R,
+  ]);
   const yawOf = (ux, uz) => Math.atan2(-uz, ux);
   const push = (list, cap, item, r) => {
     if (list.length >= cap) return false;
     list.push(item);
     if (r) taken.add(item.x, item.z, r);
     return true;
+  };
+  const tryTrees = (road, run, surface, side, cutStart, cutEnd, S) => {
+    const { c, w } = road, lift = SIDEWALK_LIFT[c], sw = SIDEWALK_W[c];
+    const hasSurf = surface && (!road.sidewalkSide || side === road.sidewalkSide);
+    sampleSurface = hasSurf ? (x, z) => ribbonHeight(x, z, surface, side, road.sidewalkSide) :
+      (x, z) => inSidewalk(x, z, road, run) ? heightAt(x, z) + lift : NaN;
+    const P = (s, v) => {
+      const p = S.at(s), nx = -p.tz * side, nz = p.tx * side, off = w / 2 + v;
+      return { x: p.x + nx * off, z: p.z + nz * off, tx: p.tx, tz: p.tz, nx, nz };
+    };
+    const lo = cutStart ? TREE_CLEAR : 3, hi = S.len - (cutEnd ? TREE_CLEAR : 3);
+    for (let s = lo + (side > 0 ? 0 : TREE_SPACING / 2); s <= hi; s += TREE_SPACING) {
+      if (out.trees.length >= max.trees) break;
+      for (const ds of [0, 1.5, -1.5]) {
+        const p = P(s + ds, TREE_V[c]);
+        if (crowded(p.x, p.z, CANOPY_R) || inTreeClear(p.x, p.z)) continue;
+        if (!hasSurf) {
+          const mid = P(s + ds, sw * 0.5), outer = P(s + ds, sw);
+          if (onCarriageway(mid.x, mid.z, 0.35) || onCarriageway(outer.x, outer.z, 0.35)) continue;
+        }
+        const ys = footHeights(local(p, grateFoot), 0.25);
+        if (!ys) continue;
+        const ring = local(p, CANOPY_RING);
+        if (ring.some(([x, z]) => onCarriageway(x, z, 0.05) || isBlocked(x, z)) ||
+            avoided.hits(p.x, p.z, CANOPY_R + 0.2)) { reject('canopy'); continue; }
+        if (Math.max(...ys) - Math.min(...ys) > 0.04) { reject('grade'); continue; }
+        push(out.trees, max.trees, {
+          x: p.x, z: p.z, y: ys[0], yaw: yawOf(p.tx, p.tz), c,
+          h: 7 + hash(p.x, p.z) * 3,
+        }, CANOPY_R);
+        break;
+      }
+    }
   };
 
   const arterials = near.filter(r => (r.c === 1 || r.c === 2) && !r.bridge && r.sidewalkRuns?.length);
@@ -250,28 +284,128 @@ export function placeSidewalkProps({
           }
         }
         // ── 가로수 + 보호판: 9m 간격, 코너 구간 제외 ──
-        const lo = cutStart ? TREE_CLEAR : 3, hi = S.len - (cutEnd ? TREE_CLEAR : 3);
-        for (let s = lo + ((side > 0 ? 0 : TREE_SPACING / 2)); s <= hi; s += TREE_SPACING) {
-          if (out.trees.length >= max.trees) break;
-          // 가로등 폴,버스 쉘터에 걸리면 ±1.5m 미끄럼
-          for (const ds of [0, 1.5, -1.5]) {
-            const p = P(s + ds, TREE_V[c]);
-            if (crowded(p.x, p.z, CANOPY_R)) continue;
-            const ys = footHeights(local(p, grateFoot), 0.25);
-            if (!ys) continue;
-            // 수관 투영: 차도,건물 밖, 가로등 폴,쉘터와 수관 반경만큼 이격
-            const ring = local(p, CANOPY_RING);
-            if (ring.some(([x, z]) => onCarriageway(x, z, 0.05) || isBlocked(x, z)) ||
-                avoided.hits(p.x, p.z, CANOPY_R + 0.2)) { reject('canopy'); continue; }
-            if (Math.max(...ys) - Math.min(...ys) > 0.04) { reject('grade'); continue; }
-            push(out.trees, max.trees, {
-              x: p.x, z: p.z, y: ys[0], yaw: yawOf(p.tx, p.tz), c,
-              h: 7 + hash(p.x, p.z) * 3,
-            }, CANOPY_R);
-            break;
-          }
+        tryTrees(road, run, surface, side, cutStart, cutEnd, S);
+      }
+      // 양방향 단일 폴리라인 간선(예: 대학로)의 반대편(−sidewalkSide) 보도 가로수 복원
+      if (road.sidewalkSide) tryTrees(road, run, null, -road.sidewalkSide, cutStart, cutEnd, S);
+    }
+  }
+  // c=3 집산가로(예: 가로수길 등 3m 보도) 양측 가로수 보강
+  for (const road of near) {
+    if (road.c !== 3 || road.bridge || !road.pts || road.pts.length < 2) continue;
+    const S = runSampler(road.pts);
+    if (S.len < 16) continue;
+    for (const side of [1, -1]) tryTrees(road, road.pts, null, side, true, true, S);
+  }
+  return out;
+}
+
+const BV_SP = [0, 16, 18, 18], BV_OFF = [0, 1.35, 1.25, 1.15], BV_SW = [0, 4, 3, 3], BV_LIFT = [0, 0.24, 0.235, 0.23];
+const ptSegD = (x, z, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+};
+const polyEdgeD = (x, z, P) => {
+  let b = 1e9;
+  for (let i = 0; i < P.length; i += 2) {
+    const j = (i + 2) % P.length, d = ptSegD(x, z, P[i], P[i + 1], P[j], P[j + 1]);
+    if (d < b) b = d;
+  }
+  return b;
+};
+
+// 서울 간선,집산 가로수(c1~c3 양측 보도) 배치 — streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
+export function placeBoulevardTrees({
+  roads, blds, cx, cz, R, heightAt, coverAt,
+  treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,
+  avoid = [], max = 700,
+}) {
+  const R2 = R * R, reach = R + 60, rGrid = new Map(), bGrid = new Map(), tGrid = new Map(), out = [];
+  const addG = (g, x0, z0, x1, z1, v) => {
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+      for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+        const k = key(i, j), a = g.get(k);
+        if (a) a.push(v); else g.set(k, [v]);
+      }
+  };
+  for (const r of roads) {
+    if (r.c > 5 || !r.pts || r.pts.length < 2) continue;
+    const m = r.w * 0.5 + 11;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.5) continue;
+      const x0 = Math.min(ax, bx) - m, x1 = Math.max(ax, bx) + m, z0 = Math.min(az, bz) - m, z1 = Math.max(az, bz) + m;
+      if (x0 > cx + reach || x1 < cx - reach || z0 > cz + reach || z1 < cz - reach) continue;
+      addG(rGrid, x0, z0, x1, z1, { c: r.c, w: r.w, br: !!r.bridge, ax, az, bx, bz, ux: (bx - ax) / L, uz: (bz - az) / L, r });
+    }
+  }
+  for (const b of blds) {
+    if (!b.pts || b.pts.length < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
+    if (b.x1 < cx - reach || b.x0 > cx + reach || b.z1 < cz - reach || b.z0 > cz + reach) continue;
+    addG(bGrid, b.x0 - 2.2, b.z0 - 2.2, b.x1 + 2.2, b.z1 + 2.2, b);
+  }
+  const rOk = (x, z, ux, uz, self, mx, mz, ox, oz) => {
+    const a = rGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (a) for (const s of a) {
+      const d = ptSegD(x, z, s.ax, s.az, s.bx, s.bz), hw = s.w * 0.5;
+      if (s.br && d < hw + 3.5 || d < hw + 0.7) return false;
+      if (s.r !== self && s.c <= 4 && Math.abs(ux * s.ux + uz * s.uz) < 0.85 && d < hw + 10.5) return false;
+    }
+    for (const [qx, qz] of [[mx, mz], [ox, oz]]) {
+      const a2 = rGrid.get(key(Math.floor(qx / CELL), Math.floor(qz / CELL)));
+      if (a2) for (const s of a2) if (s.r !== self && ptSegD(qx, qz, s.ax, s.az, s.bx, s.bz) < s.w * 0.5 + 0.5) return false;
+    }
+    return true;
+  };
+  const bOk = (x, z) => {
+    const a = bGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!a) return true;
+    for (const b of a) {
+      if (x < b.x0 - 2 || x > b.x1 + 2 || z < b.z0 - 2 || z > b.z1 + 2) continue;
+      if ((pointInPoly && pointInPoly(x, z, b.pts)) || polyEdgeD(x, z, b.pts) < 2.0) return false;
+    }
+    return true;
+  };
+  for (const r of roads) {
+    if (r.bridge || r.c < 1 || r.c > 3 || !r.pts || r.pts.length < 2) continue;
+    const sp = BV_SP[r.c], hw = r.w * 0.5, vOff = hw + BV_OFF[r.c], sw = BV_SW[r.c], lift = BV_LIFT[r.c];
+    const kind = hash(r.pts[0][0], r.pts[0][1]) < 0.42 ? 0 : 1;
+    let cum = 0, next = sp * 0.5;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.5) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L;
+      for (; next <= cum + L; next += sp) {
+        const t = (next - cum) / L, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+        if ((px - cx) ** 2 + (pz - cz) ** 2 > (R + 24) ** 2) continue;
+        for (const side of [1, -1]) {
+          if (out.length >= max) return out;
+          const nx = -uz * side, nz = ux * side, x = px + nx * vOff, z = pz + nz * vOff;
+          if ((x - cx) ** 2 + (z - cz) ** 2 > R2) continue;
+          const cv = coverAt(x, z);
+          if (cv === 1 || cv === 3) continue;
+          if (!rOk(x, z, ux, uz, r, px + nx * (hw + sw * 0.5), pz + nz * (hw + sw * 0.5), px + nx * (hw + sw), pz + nz * (hw + sw))) continue;
+          if (!bOk(x, z)) continue;
+          if (treeClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < lr * lr)) continue;
+          if (inLandmark && landmarks.some(l => inLandmark(l, x, z, 2))) continue;
+          if (pointInPoly && zones.some(zp => pointInPoly(x, z, zp))) continue;
+          if (avoid.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 33.64)) continue;
+          const slp = Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) * 0.5;
+          if (slp > 0.048) continue;
+          const gi = Math.floor(x / 12), gj = Math.floor(z / 12);
+          let dup = false;
+          for (let di = -1; di <= 1 && !dup; di++) for (let dj = -1; dj <= 1 && !dup; dj++)
+            if (tGrid.get(key(gi + di, gj + dj))?.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < 100)) dup = true;
+          if (dup) continue;
+          const rnd = hash(x, z);
+          const it = { x, y: heightAt(x, z) + lift, z, c: r.c, k: kind, h: 8.8 + rnd * 2.2, rot: rnd * 6.283 };
+          out.push(it);
+          const tk = key(gi, gj), ta = tGrid.get(tk);
+          if (ta) ta.push(it); else tGrid.set(tk, [it]);
         }
       }
+      cum += L;
     }
   }
   return out;
