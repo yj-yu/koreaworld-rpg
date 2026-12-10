@@ -11,7 +11,7 @@ All models:
   - Single merged mesh 'Asset' per GLB for minimal draw calls
   - Local origin (0, 0, 0) at road surface with -0.35m..-0.40m burial skirts (zero floating on slopes)
   - Outward-facing normals verified via bmesh.ops.recalc_face_normals
-  - Vertex-color emissive coding compatible with src/racing/index.js shader:
+  - Vertex-color emissive coding compatible with public/racing/racing.js shader:
       * Electric cyan LED trim & chevrons: sRGB (0.04, 0.94, 0.99)
       * F1 red countdown light pods:       sRGB (0.98, 0.12, 0.14)
       * Amber beacon accents:              sRGB (0.99, 0.74, 0.08)
