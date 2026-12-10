@@ -58,7 +58,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const stickZone = mk('div', { id: 'mb-stickzone' }), lookZone = mk('div', { id: 'mb-look-zone' });
   const LEl = mk('div', { id: 'mb-stick' }, LKnob, mk('span', { id: 'mb-stick-label', textContent: '이동' }));
   const REl = mk('div', { id: 'mb-look-stick' }, RKnob, mk('span', { id: 'mb-look-label', textContent: '시점 회전' }));
-  const actionsEl = mk('div', { id: 'mb-actions' }), quickEl = mk('div', { id: 'mb-quick' });
+  const actionsEl = mk('div', { id: 'mb-actions' }), ctxEl = mk('div', { id: 'mb-ctx' }), quickEl = mk('div', { id: 'mb-quick' });
   const lab = (b, t) => { const i = t.indexOf(' '); b.innerHTML = `<b>${t.slice(0, i)}</b><small>${t.slice(i + 1)}</small>`; b.setAttribute('aria-label', t.slice(i + 1)); };
   const mkAct = (id, t, hidden = false) => { const b = mk('button', { type: 'button', id, className: 'mb-act-btn', hidden }); lab(b, t); actionsEl.append(b); return b; };
   const [btnCar, btnFly, btnSubway, btnBoost, btnJump, btnTod, btnVehCycle, btnDescend] = [
@@ -67,6 +67,8 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     ['mb-btn-veh-cycle', '🔄 차종', true], ['mb-btn-descend', '⬇️ 하강', true],
   ].map(a => mkAct(...a));
 
+  // 상황별 보조 버튼(지하철, 차종, 하강, 다른 기능의 .mb-ext)은 오른쪽 세로 줄 하나에 모은다
+  ctxEl.append(btnSubway, btnVehCycle, btnDescend);
   const isAirVeh = () => {
     if (st?.mode !== 'drive') return false;
     if (vehicles?.activeSpec?.isAir != null) return !!vehicles.activeSpec.isAir;
@@ -86,7 +88,8 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     b.onclick = e => { e.stopPropagation(); fn(); };
     quickEl.append(b);
   }
-  const rootEl = mk('div', { id: 'mb-root' }, stickZone, lookZone, LEl, REl, actionsEl, quickEl);
+  const rootEl = mk('div', { id: 'mb-root' }, stickZone, lookZone, LEl, REl, actionsEl, ctxEl, quickEl);
+  let adoptT = 0;
   D.body.append(rootEl);
 
   const onTap = (b, fn) => { b.onclick = e => { e.stopPropagation(); buzz(); fn(); }; };
@@ -212,6 +215,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   };
   function update(dt) {
     if (disposed) return;
+    if ((adoptT -= dt) <= 0) { adoptT = 1; for (const b of D.querySelectorAll('body > .mb-ext')) ctxEl.append(b); }
     if (enabled && st) {
       if (Mh(R.x, R.y) > DEAD) { st.camYaw -= R.x * 2.35 * dt; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + R.y * 1.65 * dt)); st.lastMouse = performance.now(); }
       syncKeys(); refreshContextLabels();

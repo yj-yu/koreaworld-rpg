@@ -76,6 +76,21 @@ function build(items, ch, [B, ways]) {
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
   if (near) ways.filter = f => [...ways, ...out].filter(f);
   const steel = TB[11], rail = TB[9], conc = TB[15], dark = [.012, .012, .014], ASP = TB[4][1].map(v => v ** 2.2), WHT = [.78, .78, .74];
+  // 터널 안 D m: 노면,차선, 타일 벽과 천장(안으로 갈수록 어두워짐), 천장 양쪽 조명 줄, 끝은 어두운 막
+  const inside = (hb, y, W, H, D) => {
+    const n = max(1, ceil(D / 3)), L = D / n, h2 = W / 2;
+    hb(D / 2, 0, y - .3, D, .3, W, ASP);
+    for (const o of [h2 - .45, .45 - h2]) hb(D / 2, o, y, D, .02, .15, WHT);
+    for (let k = 0; k < n; k++) {
+      const s = (k + .5) * L, f = max(.04, 1 - (k + .5) / n * 1.15), tile = [.74 * f, .7 * f, .6 * f];
+      for (const o of [1, -1]) {
+        hb(s, o * (h2 + .15), y, L + .02, H, .3, tile);
+        hb(s, o * (h2 - .6), y + H - .45, .9, .14, .35, [1, .88, .6]);
+      }
+      hb(s, 0, y + H, L + .02, .3, W + .6, [.3 * f, .31 * f, .32 * f]);
+    }
+    hb(D, 0, y - .3, .3, H + .6, W + .6, dark);
+  };
   const rails = (P, Y, hw, h) => { for (const s of [1, -1]) { const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw; ext(P, Y, [[a, 0], [a, h], [b, h], [b, 0]], rail); } };
 
   if (near) {
@@ -125,8 +140,7 @@ function build(items, ch, [B, ways]) {
         if (!inCh(p)) continue;
         const [ux, uz] = dir(p, q), g = ht(...p), hb = (s, o, y0, a, h, d, c) => box(B, p[0] + ux * s - uz * o, y0, p[1] + uz * s + ux * o, a, h, d, c, ux, uz, -1);
         hb(-.4, 0, y + 4.9, .8, max(.6, g + 1 - y - 4.9), w + 1.3, conc);       // 입구 위 면벽(덮개 앞면)
-        hb(7, 0, y - .2, 14, 5.3, w + .5, dark);                                 // 어두운 안쪽
-        for (const s of [1, -1]) hb(.4, s * (hw - .2), y + 4.55, .3, .2, .8, [.95, .85, .55]); // 입구 조명
+        inside(hb, y, w + .5, 4.9, min(30, dir(P[0], P.at(-1))[2] / 2));      // 안쪽 (벽, 천장, 조명, 끝은 어둠)
       }
       continue;
     }
@@ -140,7 +154,7 @@ function build(items, ch, [B, ways]) {
         for (const s of [1, -1]) hb(-.3, s * (W / 2 + 2.25), y - 1.5, 1.4, H + 1.5, 4.5, conc); // 좌우 면벽
         hb(7, 0, y + H - .2, 13, 1.4, W + 2, TB[8]);               // 갱문 후드 지붕
         for (const s of [1, -1]) hb(7, s * (W / 2 + .5), y - 1, 13, H + .8, 1, TB[8]);
-        hb(7.4, 0, y - .5, 13.2, H + .3, W, dark);                  // 어두운 갱 안
+        if (near) inside(hb, y, W, H - .3, 30); else hb(7.4, 0, y - .5, 13.2, H + .3, W, dark); // 갱 안
         if (near) for (const s of [1, -1]) hb(-1.1, s * (W / 2 - .6), y + H - .9, .2, .35, .9, [.9, .78, .4]); // 입구 조명
       }
       continue;
