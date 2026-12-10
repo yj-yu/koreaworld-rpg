@@ -81,4 +81,13 @@ try {
   if (prevDoc === undefined) delete globalThis.document;
   else globalThis.document = prevDoc;
 }
-console.log('[PASS] R07/SENTINEL-14c shader composition, cache key, and R15 weather PBR uniform lifecycle');
+
+const { COVER_COL, groundMottle } = await import('../src/chunk-format.js');
+assert.ok(COVER_COL[0][1] > COVER_COL[0][0] + 0.08 && COVER_COL[0][1] > COVER_COL[0][2] + 0.12, 'default cover=0 palette must be natural green lawn rather than pale gray');
+for (const [x, z] of [[-2820, 9180], [-3242, 8932], [0, 0], [4200, -1800], [-650, 6420]]) {
+  const gc = [...COVER_COL[0]];
+  groundMottle(0, x, z, gc);
+  assert.ok(gc[1] > gc[0] + 0.04 && gc[1] > gc[2] + 0.06, `groundMottle(0, ${x}, ${z}) must remain grassy green-dominant: ${gc}`);
+  assert.ok(Math.max(...gc) < 0.48, `groundMottle(0, ${x}, ${z}) must not blow out to chalky white/gray: ${gc}`);
+}
+console.log('[PASS] R07/SENTINEL-14c shader composition, cache key, grassy default ground palette, and R15 weather PBR uniform lifecycle');

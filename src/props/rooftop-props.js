@@ -240,9 +240,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         const fx = mx + nx * dep, fz = mz + nz * dep, wx = nz * hw, wz = nx * hw;
         // [BLDG-C81b] hit(d): 변 중점에서 바깥 d m, 좌우 ±hw 세 점 중 건물 안이 있나 — 원래 앞 가림 검사(d = dep, 같은 식,같은 순서 → 결과 동일)를 현관 깊이 탐침과 공용
         const hit = d => [-1, 0, 1].some(k => inR(mx + nx * d - wx * k, mz + nz * d + wz * k));
-        // [BLDG-B99] 빌라 현관(17)·편의점 정면(18)·cs: 앞 가림 검사를 깊이 탐침 시작(1.55m)까지 — 이웃 벽이 1.35~1.55m면 축소 못 하고 1배로 남아 통로 0.3m 미만(전수 1/4 표본 1,573/47,627)이던 면은 후보에서 뺌
+        // [BLDG-B99] 빌라 현관(17),편의점 정면(18),cs: 앞 가림 검사를 깊이 탐침 시작(1.55m)까지 — 이웃 벽이 1.35~1.55m면 축소 못 하고 1배로 남아 통로 0.3m 미만(전수 1/4 표본 1,573/47,627)이던 면은 후보에서 뺌
         if (coverAt(fx, fz) == 3 || !far(avoid, fx, fz, 5.5) || !far(fp, mx, mz, 3.4) || !far(bikes, fx, fz, 4.5) || hit(slot > 16 || cs ? slot > 17 && !cs ? 2.15 : 1.55 : dep)) continue;
-        // [BLDG-B99] w(아파트·학교·업무 동): civic 담 변(src/civic-props.js A22 — 12m+ 변 중점 바깥 4.5m에서 2m 안 길)은 후보에서 뺌 — 담(벽 바깥 1.5m)이 캐노피·편의점 앞을 가로지르던 것(1/4 표본 담 가로지름 846 중 아파트·학교 779)
+        // [BLDG-B99] w(아파트,학교,업무 동): civic 담 변(src/civic-props.js A22 — 12m+ 변 중점 바깥 4.5m에서 2m 안 길)은 후보에서 뺌 — 담(벽 바깥 1.5m)이 캐노피,편의점 앞을 가로지르던 것(1/4 표본 담 가로지름 846 중 아파트,학교 779)
         if (w && L >= 12 && segs.some(s => rd(mx + nx * 4.5, mz + nz * 4.5, s) < 2)) continue;
         let minR = 99;
         // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b*C77b — 25*75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관,편의점 정면,차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리,맞벽면끼리 순서는 그대로
@@ -291,7 +291,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const hv = Mabs(Msin(cx + cz * 7) * 997) % 1;
       const inBuk = cx > -1200 && cx < 1700 && cz > -2500 && cz < -450;
 
-      // [BLDG-B99] K: 아파트(k 1)·학교(4)·업무(7) 동은 편의점 정면(18) 대신 유리 캐노피(4) — 이 동들 길 쪽 변엔 civic 담(1.5m)·업무 캐노피(5×3m)가 서서 편의점 앞을 막던 것(1/4 표본 509/8,803, 98%가 이 셋)
+      // [BLDG-B99] K: 아파트(k 1),학교(4),업무(7) 동은 편의점 정면(18) 대신 유리 캐노피(4) — 이 동들 길 쪽 변엔 civic 담(1.5m),업무 캐노피(5×3m)가 서서 편의점 앞을 막던 것(1/4 표본 509/8,803, 98%가 이 셋)
       const K = b.k % 3 != 1, fa = d < 260 && FAC[h >= 28 && !b.pil ? hv < .28 && K ? 4 : 0 : h >= 8 && h < 28 && !b.pil && hv < .72 ? hv < .36 ? K ? 4 : 0 : 1 : h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk) ? 3 : h < 8 && hv < .62 && inBuk ? 2 : 5]; // [BLDG-C95] 출력 동일 축약: else-if 네 호출 → 색인 하나(FAC[5] = undefined → 호출 없음)
       fa && placeFacade(P, n, cx, cz, fa, b.k == 2, !K);
 

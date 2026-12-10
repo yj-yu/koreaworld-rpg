@@ -5,9 +5,9 @@ const P = new URL('../../public/data/streamer-shaders.json', import.meta.url);
 let s = readFileSync(P, 'utf8');
 const G = 'if(tG>.5){float gy=vMapUv.y-510.,gq=vMapUv.x*1.6,sc=fract(gq),hc=trH(vec2(floor(gq),floor(vR01W.y*2.)+dot(floor(vR01W.xz*.025),vec2(7.1,3.7)))),gx=(sc-.14)/.72;float g=step(0.,gx)*step(gx,1.)*max(max(max(step(gy,.2)*step(.45,fract(hc*2.)),step(.8,gy)*step(.4,fract(hc*4.))),max(step(abs(gy-.5),.1)*step(.5,fract(hc*8.)),step(gx,.2)*step(.25,fract(hc*16.)))),max(step(.8,gx)*step(.5,fract(hc*32.)),step(abs(gx-.5),.1)*step(.55,fract(hc*64.))));if(g<.5&&(S(.12,.45,fwidth(gq))<.5||abs(gy-.5)>.12))discard;diffuseColor.rgb=vColor.rgb;}';
 const R = [
-  // 글자 줄 표식: 창·벽 무늬 계산에서 빼기
+  // 글자 줄 표식: 창,벽 무늬 계산에서 빼기
   ['float wFc=(1.-step(.45,abs(rN.y)))*(1.-max(rRf,rPl)),', 'float tG=step(vT45,-256.),wFc=(1.-step(.45,abs(rN.y)))*(1.-max(rRf,rPl))*(1.-tG),', 1],
-  // 획 조합 글자(가까이) · 가는 줄(멀리, 예전 모습) — 벽 color_fragment 끝
+  // 획 조합 글자(가까이), 가는 줄(멀리, 예전 모습) — 벽 color_fragment 끝
   ['WSN*(.94+.12*wSn),wS);', 'WSN*(.94+.12*wSn),wS);' + G, 1],
   // 밤: 밝은 글자(아이보리)만 발광
   ['totalEmissiveRadiance*(1.-max(rRf,rPl)),uFacadeFill*vec3(.68,.75,.86));', 'totalEmissiveRadiance*(1.-max(rRf,rPl)),uFacadeFill*vec3(.68,.75,.86))+tG*vColor.rgb*step(.5,vColor.g)*uNight*1.3;', 1],

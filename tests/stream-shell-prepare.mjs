@@ -13,12 +13,15 @@ const gl = {
   COPY_WRITE_BUFFER: 36663, getParameter: () => ({}), bufferData() {},
   bindBuffer(_, buffer) { bound = buffer; },
   bufferSubData(_, offset, array) {
-    if (array instanceof Uint32Array) values.set(offset, array.slice());
+    if (!(array instanceof Float32Array)) values.set(offset, array.slice());
   },
 };
 const renderer = { getContext: () => gl };
 const pack = length => ({
   pos: new Float32Array(9), idx: Uint32Array.from({ length }, (_, i) => i % 3), bs: [0, 0, 0, 2],
+});
+const terrainPack16 = () => ({
+  pos: new Float32Array(9), idx: new Uint16Array([0, 1, 2]), bs: [0, 0, 0, 500],
 });
 const drain = () => {
   scene.onBeforeRender(renderer, scene, camera);
@@ -61,4 +64,28 @@ values.clear();
 drain();
 assert.equal(values.size, 0, 'freed queued upload must not write to a reused page');
 assert.equal(root.children[0]._multiDrawCount, 0);
-console.log('[PASS] Shell preparation slices, cancellation, index bytes and visibility');
+
+// Regression: 16-bit terrain index packs (buildTerrainTileMesh) at vs === 0 (boot & post-eviction reuse)
+// must be widened to Uint32Array before bufferSubData into the 32-bit ELEMENT_ARRAY_BUFFER.
+values.clear();
+const terr0 = pool.prepare('terrain', material, true, false, terrainPack16(), new Object3D(), false).next().value;
+const terr1 = pool.prepare('terrain', material, true, false, terrainPack16(), new Object3D(), false).next().value;
+assert.equal(terr0.vs, 0);
+assert.equal(terr1.vs, 3);
+drain();
+assert.ok(values.get(0) instanceof Uint32Array, 'vs === 0 terrain Uint16Array indices must upload as Uint32Array');
+assert.deepEqual(values.get(0), new Uint32Array([0, 1, 2]));
+assert.ok(values.get(12) instanceof Uint32Array, 'vs > 0 terrain Uint16Array indices must upload as Uint32Array');
+assert.deepEqual(values.get(12), new Uint32Array([3, 4, 5]));
+pool.free(terr0);
+values.clear();
+const terrReused = pool.prepare('terrain', material, true, false, terrainPack16(), new Object3D(), true);
+let terrStep;
+do terrStep = terrReused.next(); while (!terrStep.done);
+assert.equal(terrStep.value.vs, 0, 'evicted vs === 0 slot is reused by next terrain tile');
+drain();
+assert.ok(values.get(0) instanceof Uint32Array, 'reused vs === 0 terrain slot must also upload as Uint32Array');
+assert.deepEqual(values.get(0), new Uint32Array([0, 1, 2]));
+pool.free(terr1);
+pool.free(terrStep.value);
+console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 terrain widening and visibility');

@@ -111,8 +111,9 @@ export function createShellPool(root, scene) {
     const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, x: b[0], y: b[1], z: b[2], rad: b[3] };
     page.ranges.add(r);
     let indices = src, done = false;
+    const rebase = !!vs || !(src instanceof Uint32Array);
     try {
-      if (vs) {
+      if (rebase) {
         const size = 4 * (ni <= 65536 ? 2 ** Math.ceil(Math.log2(Math.max(1, ni))) : ni);
         const buffer = indexBuffers.get(size) || new ArrayBuffer(size);
         indexBuffers.delete(size);
@@ -125,7 +126,7 @@ export function createShellPool(root, scene) {
         }
       }
       for (const [an, f, sz] of attrs) page.q.push([G.attributes[an], vs * sz * 4, pack[f], r]);
-      page.q.push([G.index, is * 4, indices, r, !!vs]);
+      page.q.push([G.index, is * 4, indices, r, rebase]);
       done = true;
       return r;
     } finally {
