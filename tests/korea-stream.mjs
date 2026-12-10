@@ -86,8 +86,8 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     if (s.endsWith('korea-atlas.json')) {
       return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/korea-atlas.json'), 'utf8')) };
     }
-    if (s.includes('korea/m_') || s.includes('korea/r_')) {
-      const idx = s.includes('korea/m_') ? s.indexOf('korea/m_') : s.indexOf('korea/r_');
+    if (s.includes('korea/m_') || s.includes('korea/r_') || s.includes('korea/lc_')) {
+      const idx = s.indexOf('korea/');
       const rel = s.slice(idx);
       const fp = path.join(ROOT, 'public', rel);
       if (!fs.existsSync(fp)) return { ok: false, status: 404 };
@@ -201,6 +201,19 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     const [ibX, ibZ] = toXZ(37.413, 126.565);
     assert.equal(kr.macroCoverAt(ibX, ibZ), 3, 'Incheon Bridge open sea must remain water (cover=3)');
 
+    // 4b) WorldCover land cover tiles: Haeundae beach turns to sand, Gimpo plain shows farmland, Gwanaksan-side hills stay forest
+    {
+      const hist = async (lat, lon) => {
+        const [x, z] = toXZ(lat, lon), t = decodeTerrainTile(await kr.buildTerrain(Math.floor(x / 1000), Math.floor(z / 1000), undefined, false)), h = {};
+        for (const c of t.cover) h[c] = (h[c] || 0) + 1;
+        return h;
+      };
+      const hu = await hist(35.1587, 129.1600), gp = await hist(37.66, 126.62);
+      console.log('  [LC] Haeundae', JSON.stringify(hu), 'Gimpo', JSON.stringify(gp));
+      assert.ok((hu[12] || 0) + (hu[8] || 0) >= 200, `Haeundae beach tile must carry WorldCover bare/sand cells, got ${JSON.stringify(hu)}`);
+      assert.ok((gp[11] || 0) >= 1500, `Gimpo plain tile must be mostly farmland, got ${JSON.stringify(gp)}`);
+    }
+
     // 5) Regional bridge datum regression (Gwanggyo Lake Park, outside Seoul overview):
     // bridges outside Seoul must use local 10m DEM ht(), never clamping to Seoul border mountain overview!
     {
@@ -235,3 +248,30 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
 }
 
 console.log('=== ALL KOREA NATIONWIDE STREAMING TESTS PASSED ===');
+
+// 6) Shore ground: low land next to open sea becomes sand, paved aprons beside buildings and inland lakes stay as they were
+{
+  const { shoreSand } = await import('../src/korea-stream.js');
+  const n = 20, N = n * n, cover = new Uint8Array(N), heights = new Float32Array(N).fill(1.5), inlandW = new Uint8Array(N), lakeYG = new Float32Array(N).fill(-1e9), bltM = new Uint8Array(N);
+  for (let j = 0; j < n; j++) for (let i = 0; i < 5; i++) cover[j * n + i] = 3; // sea on the west edge
+  for (let j = 0; j < n; j++) cover[j * n + 15] = 3, inlandW[j * n + 15] = 1, lakeYG[j * n + 15] = 4; // inland lake column
+  for (let i = 5; i < 9; i++) bltM[10 * n + i] = 1; // seaside building apron row
+  heights[3 * n + 6] = 12; // cliff top
+  cover[4 * n + 13] = 2;
+  shoreSand(n, cover, heights, inlandW, lakeYG, bltM);
+  assert.equal(cover[2 * n + 5], 8, 'land touching sea must be sand');
+  assert.equal(cover[2 * n + 7], 8, 'land 30m from sea must be sand');
+  assert.equal(cover[2 * n + 8], 0, 'land 40m from sea stays default ground');
+  assert.equal(cover[10 * n + 6], 0, 'building apron by the sea stays paved');
+  assert.equal(cover[3 * n + 6], 0, 'high cliff top is not beach');
+  assert.equal(cover[4 * n + 14], 0, 'lake shore is not turned into sand');
+  const { COVER_COL } = await import('../src/chunk-format.js');
+  assert.ok(COVER_COL[8][0] - COVER_COL[8][2] > 0.12, 'sand must read as warm field ground in the terrain shader (r-b > .12)');
+  assert.ok(COVER_COL[9][2] < Math.max(COVER_COL[9][0], COVER_COL[9][1]), 'tidal flat must not be classified as water by the shader');
+  const c2 = new Uint8Array(N).fill(12), lw = new Uint8Array(N), h2 = new Float32Array(N).fill(4);
+  for (let i = 0; i < n; i++) lw[i] = 1; // WorldCover water row (offline, no OSM sea)
+  shoreSand(n, c2, h2, new Uint8Array(N), lakeYG, new Uint8Array(N), lw);
+  assert.equal(c2[5 * n + 3], 8, 'bare ground 50m from WorldCover water becomes beach sand');
+  assert.equal(c2[12 * n + 3], 12, 'bare ground 120m inland stays bare soil');
+  console.log('[PASS] 6. Shore sand band, building aprons and lake shores');
+}

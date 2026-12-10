@@ -11,6 +11,8 @@ import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 const ROOT = process.cwd();
 const SHOPS_ZIP = process.argv.find(a => a.startsWith('--shops-zip='))?.slice(12) || '/home/antigravity/korea-gis-cache/shops_20260930.zip';
 const MAX_PER_CHUNK = +(process.argv.find(a => a.startsWith('--max='))?.slice(6) || 96);
+// --per-cell=N: 같은 3.5m 칸,같은 층 우선순위에 상호 N개까지(한 건물 여러 가게가 같은 좌표를 쓰는 경우, 배치기가 벽면,층을 나눠 붙임)
+const PER_CELL = +(process.argv.find(a => a.startsWith('--per-cell='))?.slice(11) || 1);
 const SHOPS_DIR = process.argv.find(a => a.startsWith('--shops-dir='))?.slice(12) || '';
 
 const manifestPath = path.join(ROOT, 'public/chunks/manifest.json');
@@ -139,14 +141,14 @@ async function main() {
       roads = decodeChunk(cb.buffer.slice(cb.byteOffset, cb.byteOffset + cb.byteLength)).roads;
     }
 
-    const seenCell = new Set(), seenName = new Set(), out = [];
+    const seenCell = new Map(), seenName = new Set(), out = [];
     for (const s of list) {
       if (out.length >= MAX_PER_CHUNK) break;
       const ck = `${Math.round(s.x / 3.5)},${Math.round(s.z / 3.5)},${s.pri}`;
-      if (seenCell.has(ck)) continue;
+      if ((seenCell.get(ck) || 0) >= PER_CELL) continue;
       const nk = `${Math.round(s.x / 25)},${Math.round(s.z / 25)}:${s.nm}`;
       if (seenName.has(nk)) continue;
-      seenCell.add(ck);
+      seenCell.set(ck, (seenCell.get(ck) || 0) + 1);
       seenName.add(nk);
       const yawInt = roads.length ? nearestRoadYaw(s.x, s.z, roads) : 0;
       out.push([s.x, s.z, yawInt, s.cat, s.nm]);
