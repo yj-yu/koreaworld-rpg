@@ -12,7 +12,7 @@ export async function createCityInteract(g) {
   panel.onclick = e => { if (e.target === panel) close(); };
   const shopRe = J.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]);
   const providers = [], st = g.st;
-  let liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
+  let basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
 
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
   const balance = q => q.stats?.().won ?? 0;
@@ -212,6 +212,7 @@ export async function createCityInteract(g) {
       const meal = J.meal[k];
       if (meal) return show(c.icon + ' ' + c.name, T.mealSub, [[meal[0], meal[1], () => pay(meal[1], fmt(T.paid, { i: c.icon, name: c.name, n: meal[1].toLocaleString() })).then(ok => { if (ok) setTimeout(() => effect('eat', c.icon), 1500); return ok; })]], link);
       const rows = k === 'bank' ? [atm()] : buy(J.menu[k] ? k : 'conv', c.icon);
+      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() })).then(ok => { if (ok) { basket = []; setTimeout(() => effect('eat', c.icon), 1500); } return ok; })]); }
       if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
       return show(c.icon + ' ' + c.name, J.cat[c.cat] || '', rows, link);
     },
@@ -226,6 +227,10 @@ export async function createCityInteract(g) {
     // 실내 소품: ATM, 번호표, 러닝머신, 역기
     spot(c) {
       if (c.sk === 'atm') return show('🏧 ATM', '', [atm()]);
+      if (c.sk === 'shelf') { // 진열대: 고른 물건은 장바구니로, 계산은 계산대에서
+        const [title, items] = J.shelf[inside.room.kind][c.si];
+        return show(title, T.basketSub, items.map(([name, n]) => [name, n, () => { basket.push([name, n]); sfx('tap'); g.toast(fmt(T.basketAdd, { s: name, n: basket.length })); return false; }]));
+      }
       if (c.sk === 'ticket') { sfx('tap'); return g.toast(fmt(T.ticketMsg, { n: 100 + Math.floor(Math.random() * 300), w: 1 + Math.floor(Math.random() * 6) })); }
       if (c.sk === 'run' || c.sk === 'lift') { pop(c.icon); return effect('fit', c.icon); }
     },
@@ -322,7 +327,7 @@ export async function createCityInteract(g) {
         const L = (x, z) => Math.hypot(lx - x, lz - z);
         if (L(...room.door) < 1.4) out.push({ kind: 'exit', d: L(...room.door), r: 1.4, icon: '🚪', label: T.exit });
         if (room.counter.length && L(...room.counter) < 1.8) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: L(...room.counter), r: 1.8, icon: kind === 'kara' ? '🎤' : c.icon, label: T[kind === 'kara' ? 'singHere' : kind === 'pc' ? 'pcHere' : 'order'] });
-        for (const [sx, sz, k2, icon] of room.spots || []) if (L(sx, sz) < 1.2) out.push({ kind: 'spot', sk: k2, d: L(sx, sz), r: 1.2, icon, label: T['sp_' + k2] });
+        for (const [sx, sz, k2, icon, si] of room.spots || []) if (L(sx, sz) < 1.2) out.push({ kind: 'spot', sk: k2, si, d: L(sx, sz), r: 1.2, icon, label: T['sp_' + k2] });
         for (const [sx, sz, yaw] of room.seats) if (L(sx, sz) < 1.1) out.push({ kind: 'seat', x: ox + sx, z: oz + sz, y: y + 0.05, yaw, d: L(sx, sz), r: 1.1, icon: '🪑', label: T.sitIn });
       },
       step(dt) {
@@ -356,6 +361,7 @@ export async function createCityInteract(g) {
   }
   function exit() {
     if (!inside) return; const r = inside; inside = null; seatAt = null; r.out(); D.body.classList.remove('ci-inside');
+    if (basket.length) { basket = []; setTimeout(() => g.toast(T.basketDrop), 900); }
     fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 350); sfx('door');
   }
   // 앉은 자세: 아바타 골격(Quaternius UpperLeg/LowerLeg) 또는 기본 인형 다리를 굽힙니다. avatar.update 뒤에 불려야 합니다.
@@ -386,7 +392,7 @@ export async function createCityInteract(g) {
   return {
     register: p => providers.push(p),
     get open() { return open || infoWin.classList.contains('on'); }, get current() { return cur; },
-    use, close,
+    use, close, run: c => act[c.kind]?.(c), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
       if (inside && st.mode !== 'walk') exit();
       if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); }

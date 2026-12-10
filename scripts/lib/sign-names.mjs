@@ -6,6 +6,7 @@ for (const b of BRANDS) (BRANDS_BY[b[0][0]] ||= []).push(b);
 const KEEP_JEOM = /^(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|노래주점|단란주점|양품점)$/;
 export const cleanSignName = s => {
   s = String(s || '').replace(/\u00B7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
+  s = s.replace(/점\s*\d+$/, '점'); // 엠엠티에이치소공점10 -> 엠엠티에이치소공점(뒤 단계가 지점명 뺌)
   if (/^(업소명없음|상호없음|노점상|무명|미상|없음)$/.test(s)) return '';
   if (/^세븐.{2,}점$/.test(s) && !s.startsWith('세븐일레븐')) s = '세븐일레븐'; // 세븐메트로호텔점: 세븐일레븐 지점 줄임
   // 4자 이상 브랜드는 뒤에 지점,지명이 붙어도(네이처리퍼블릭명동유네) 브랜드 표기로

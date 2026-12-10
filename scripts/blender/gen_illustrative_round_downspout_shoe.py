@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Pass -- /absolute/path.glb to export elsewhere, or -- /absolute/path.glb --blockout
 for the solid comparison piece.
 Pass --rolled-rim after the output path for the eased outlet variant.
+Pass --smooth-bend for the eased outlet with a finer bend profile.
 """
 import argparse
 import math
@@ -23,15 +24,15 @@ SIDES = 16
 PVC = (0.30, 0.32, 0.32)
 
 
-def build_shoe(hollow, rolled_rim=False):
+def build_shoe(hollow, rolled_rim=False, *, bend_segments=3):
     mesh, colors = bmesh.new(), {}
     # Wall at Y=0, outlet turns outward toward -Y. Dimensions are illustrative.
     # Each section describes the center, tilt from vertical and outer radius.
     sections = [(0.041, 0.175, 0, 0.038), (0.041, 0.151, 0, 0.038),
                 (0.041, 0.143, 0, 0.034), (0.041, 0.121, 0, 0.034)]
     bend_radius = 0.067
-    for degrees in (15, 30, 45):
-        angle = math.radians(degrees)
+    for segment in range(1, bend_segments + 1):
+        angle = math.pi / 4 * segment / bend_segments
         sections.append((0.041 + bend_radius * (1 - math.cos(angle)),
                          0.121 - bend_radius * math.sin(angle), angle, 0.034))
     angle = math.pi / 4
@@ -103,12 +104,17 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--blockout", action="store_true")
     variants.add_argument("--rolled-rim", action="store_true")
+    variants.add_argument("--smooth-bend", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     output = args.output
-    if args.rolled_rim and output == OUTPUT:
+    if args.smooth_bend and output == OUTPUT:
+        output = OUTPUT.with_name("seoul-round-downspout-shoe-illustrative-smooth-bend.glb")
+    elif args.rolled_rim and output == OUTPUT:
         output = OUTPUT.with_name("seoul-round-downspout-shoe-illustrative-rolled-rim.glb")
-    mesh, colors = build_shoe(hollow=not args.blockout, rolled_rim=args.rolled_rim)
+    mesh, colors = build_shoe(hollow=not args.blockout,
+                              rolled_rim=args.rolled_rim or args.smooth_bend,
+                              bend_segments=6 if args.smooth_bend else 3)
     finalize_and_export(str(output.resolve()), mesh, colors,
                         roughness=0.55, metallic=0, illustrative=True)
 

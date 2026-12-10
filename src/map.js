@@ -221,16 +221,20 @@ export function makeMap(manifest, streamer = null, cfg) {
       lastP = now; lastX = st.pos.x; lastZ = st.pos.z; lastY = st.yaw; lastCY = st.camYaw; lastM = st.mode;
 
       const R = mini.width, hR = R * .5, radM = st.mode === 'fly' ? 680 : st.mode === 'drive' ? 320 : 185, ppm = hR / radM, wx = st.pos.x, wz = st.pos.z;
-      mg.fillStyle = C[0]; mg.fillRect(0, 0, R, R);
+      // 지도 앱처럼 진행(시선) 방향이 위로 오게 돌리고, 차에서는 앞을 더 보이게 내 위치를 아래로 내린다 (st.miniUp = 북쪽 고정)
+      const ang = st.miniUp ? 0 : st.camYaw, oy = !st.miniUp && st.mode === 'drive' ? hR * .32 : 0, rq = radM * (1 + oy / hR), ca = Math.cos(ang), sa = Math.sin(ang);
+      const pt = (x, z) => { const dx = (x - wx) * ppm, dz = (z - wz) * ppm; return [hR + dx * ca - dz * sa, hR + oy + dx * sa + dz * ca]; };
+      mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = C[0]; mg.fillRect(0, 0, R, R);
+      mg.translate(hR, hR + oy); mg.rotate(ang); mg.translate(-hR, -hR);
       const crop = lc => {
-        const lx0 = (wx - radM - lc.x0) / lc.step, lz0 = (wz - radM - lc.z0) / lc.step;
-        const cx0 = Mx(0, Mf(lx0)), cz0 = Mx(0, Mf(lz0)), cx1 = Mn(lc.cw, Mc((wx + radM - lc.x0) / lc.step)), cz1 = Mn(lc.ch, Mc((wz + radM - lc.z0) / lc.step));
+        const lx0 = (wx - rq - lc.x0) / lc.step, lz0 = (wz - rq - lc.z0) / lc.step;
+        const cx0 = Mx(0, Mf(lx0)), cz0 = Mx(0, Mf(lz0)), cx1 = Mn(lc.cw, Mc((wx + rq - lc.x0) / lc.step)), cz1 = Mn(lc.ch, Mc((wz + rq - lc.z0) / lc.step));
         if (cx1 > cx0 && cz1 > cz0) mg.drawImage(lc.c, cx0, cz0, cx1 - cx0, cz1 - cz0, (cx0 - lx0) * lc.step * ppm, (cz0 - lz0) * lc.step * ppm, (cx1 - cx0) * lc.step * ppm, (cz1 - cz0) * lc.step * ppm);
       };
-      if (kovLc && (!inB(wx - radM, wz - radM) || !inB(wx + radM, wz + radM))) crop(kovLc);
+      if (kovLc && (!inB(wx - rq, wz - rq) || !inB(wx + rq, wz + rq))) crop(kovLc);
       crop(seoulLc);
 
-      const rx0 = wx - radM - 25, rx1 = wx + radM + 25, rz0 = wz - radM - 25, rz1 = wz + radM + 25;
+      const rx0 = wx - rq - 25, rx1 = wx + rq + 25, rz0 = wz - rq - 25, rz1 = wz + rq + 25;
       clsB.forEach(a => { a.length = 0; }); stamp++;
       for (let gx = Mf(rx0 / RC), x1 = Mf(rx1 / RC); gx <= x1; gx++)
         for (let gz = Mf(rz0 / RC), z1 = Mf(rz1 / RC); gz <= z1; gz++)
@@ -241,7 +245,7 @@ export function makeMap(manifest, streamer = null, cfg) {
             clsB[rec.c < 9 ? rec.c : 4].push(rec.r);
           }
       if (!inB(wx, wz) && streamer?.roadWaysAround) {
-        for (const w of streamer.roadWaysAround(wx, wz, radM + 35)) {
+        for (const w of streamer.roadWaysAround(wx, wz, rq + 35)) {
           if (w.c > 5 || (st.mode === 'fly' && w.c > 3) || !(w.pts?.length > 1)) continue;
           const flat = [w.c, w.w]; for (const [px, pz] of w.pts) flat.push(px, pz); clsB[w.c].push(flat);
         }
@@ -254,28 +258,30 @@ export function makeMap(manifest, streamer = null, cfg) {
         strokeR(mg, list, mX, mZ, c !== 8 ? C[c <= 1 ? 6 : 7] : 0, lw + 2.2, ROAD[c], lw);
       }
       _pL.fill(null); _pS.fill(1e9);
-      const lgx = Mf(wx / LC), lgz = Mf(wz / LC), maxLD = radM * .92;
+      mg.setTransform(1, 0, 0, 1, 0, 0);
+      const lgx = Mf(wx / LC), lgz = Mf(wz / LC), maxLD = rq * .92;
       n3((dx, dz) => {
         for (const id of lGrid.get((lgx + dx) * 100003 + lgz + dz) || []) {
           const rec = labelRecs[id]; if (st.mode !== 'fly' && rec.kind === 'gu') continue;
           const d = Mh(rec.x - wx, rec.z - wz); if (d > maxLD) continue;
+          const [qx, qy] = pt(rec.x, rec.z); if (Mh(qx - hR, qy - hR) > hR * .92) continue;
           const sc = d + rec.pri * 45;
           if (sc < _pS[MAX_L - 1]) { let p = MAX_L - 1; while (p > 0 && sc < _pS[p - 1]) { _pS[p] = _pS[p - 1]; _pL[p] = _pL[p - 1]; p--; } _pS[p] = sc; _pL[p] = rec; }
         }
       });
       mg.textAlign = 'center'; mg.textBaseline = 'middle';
       for (let i = 0; i < MAX_L && _pL[i]; i++) {
-        const r = _pL[i], lm = r.kind === S[18];
-        txt(mg, r.text, mX(r.x), mZ(r.z), `${lm ? 800 : 700} ${lm ? 20 : 18}${FONT}`, 3.5, C[lm ? 10 : 9], C[lm ? 4 : r.kind === S[19] ? 11 : r.kind === 'peak' ? 12 : 14]);
+        const r = _pL[i], lm = r.kind === S[18], [qx, qy] = pt(r.x, r.z);
+        txt(mg, r.text, qx, qy, `${lm ? 800 : 700} ${lm ? 20 : 18}${FONT}`, 3.5, C[lm ? 10 : 9], C[lm ? 4 : r.kind === S[19] ? 11 : r.kind === 'peak' ? 12 : 14]);
       }
-      mg.save(); mg.translate(hR, hR); mg.rotate(PI - st.yaw);
+      mg.save(); mg.translate(hR, hR + oy); mg.rotate(PI - st.yaw + ang);
       mg.fillStyle = C[st.mode === 'drive' ? 21 : st.mode === 'fly' ? 22 : 20]; mg.strokeStyle = '#fff'; mg.lineWidth = 3;
       mg.beginPath(); mg.moveTo(0, -16); mg.lineTo(11, 12); mg.lineTo(0, 6); mg.lineTo(-11, 12); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
       if (!fanG) { fanG = mg.createRadialGradient(0, 0, 0, 0, 0, 120); fanG.addColorStop(0, S[10]); fanG.addColorStop(1, S[11]); }
-      mg.save(); mg.translate(hR, hR); mg.rotate(-st.camYaw);
+      mg.save(); mg.translate(hR, hR + oy); mg.rotate(ang - st.camYaw);
       mg.fillStyle = fanG; mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -PI / 2 - .5, -PI / 2 + .5); mg.closePath(); mg.fill(); mg.restore();
-      const ds = api.dest; if (ds) { let dx = (ds.x - wx) * ppm, dz = (ds.z - wz) * ppm; const dl = Mh(dx, dz), lim = hR - 14; if (dl > lim) { dx *= lim / dl; dz *= lim / dl; } dot(mg, hR + dx, hR + dz, 9); }
-      mg.fillStyle = C[23]; mg.font = 'bold 24' + FONT; mg.fillText('N', hR, 20);
+      const ds = api.dest; if (ds) { let [dx, dz] = pt(ds.x, ds.z); dx -= hR; dz -= hR; const dl = Mh(dx, dz), lim = hR - 14; if (dl > lim) { dx *= lim / dl; dz *= lim / dl; } dot(mg, hR + dx, hR + dz, 9); }
+      mg.fillStyle = C[23]; mg.font = 'bold 24' + FONT; mg.fillText('N', hR + (hR - 20) * sa, hR - (hR - 20) * ca);
     },
     toggleBig(st = curSt) {
       if (st) curSt = st;
