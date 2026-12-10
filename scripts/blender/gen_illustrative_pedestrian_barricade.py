@@ -1,0 +1,152 @@
+"""Export an original, unplaced portable pedestrian barricade from Blender.
+
+Run in background with --python-exit-code 1 --python <this script>.
+Pass -- --output /tmp/barricade.glb --blockout for the comparison model.
+"""
+import argparse
+import sys
+from math import cos, pi, sin, tau
+from pathlib import Path
+
+import bmesh
+from mathutils import Vector
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_strut,
+)
+
+FILENAME = "seoul-pedestrian-barricade-illustrative.glb"
+STEEL = (0.66, 0.68, 0.69)
+FOOT = (0.46, 0.48, 0.49)
+HARDWARE = (0.56, 0.58, 0.59)
+POST = 0.98
+BOTTOM_RAIL = 0.19
+TOP_RAIL = 1.06
+FRAME_RADIUS = 0.017
+
+
+def add_swept_tube(mesh, colors, points, radius, sides, plane_normal, color):
+    """Sweep a capped round section along a planar centerline."""
+    points = list(map(Vector, points))
+    normal = Vector(plane_normal)
+    rings = []
+    for i, point in enumerate(points):
+        tangent = Vector((0, 0, 0))
+        if i > 0:
+            tangent += (point - points[i - 1]).normalized()
+        if i < len(points) - 1:
+            tangent += (points[i + 1] - point).normalized()
+        radial = normal.cross(tangent.normalized())
+        rings.append([
+            mesh.verts.new(point + radius * (cos(tau * j / sides) * radial
+                                             + sin(tau * j / sides) * normal))
+            for j in range(sides)
+        ])
+        colors.update(dict.fromkeys(rings[-1], color))
+    mesh.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        for j in range(sides):
+            k = (j + 1) % sides
+            face = mesh.faces.new((lower[j], lower[k], upper[k], upper[j]))
+            face.smooth = True
+    mesh.faces.new(rings[-1])
+
+
+def add_frame(mesh, colors):
+    bend = 0.115
+    shoulder = TOP_RAIL - bend
+    left_corner = [
+        (-POST + bend - bend * cos(pi * i / 10), 0,
+         shoulder + bend * sin(pi * i / 10))
+        for i in range(6)
+    ]
+    right_corner = [(-x, y, z) for x, y, z in reversed(left_corner)]
+    centerline = [(-POST, 0, 0.041), *left_corner, *right_corner, (POST, 0, 0.041)]
+    add_swept_tube(mesh, colors, centerline, FRAME_RADIUS, 10, (0, 1, 0), STEEL)
+    add_part(mesh, colors, make_strut((-POST, 0, BOTTOM_RAIL), (POST, 0, BOTTOM_RAIL),
+                                     FRAME_RADIUS, 10), STEEL, smooth=True)
+
+
+def add_end_fittings(mesh, colors, height):
+    # Hook points down on the right. The left receiver is open through its top.
+    hook = [(POST + dx, 0, height + dz)
+            for dx, dz in ((0.012, 0), (0.052, 0), (0.071, -0.007), (0.075, -0.021),
+                           (0.075, -0.043))]
+    eye = [(-POST - dx, y, height - 0.026)
+           for dx, y in ((0.011, -0.010), (0.044, -0.018), (0.058, -0.012),
+                         (0.062, 0), (0.058, 0.012), (0.044, 0.018), (0.011, 0.010))]
+    add_swept_tube(mesh, colors, hook, 0.007, 8, (0, 1, 0), HARDWARE)
+    add_swept_tube(mesh, colors, eye, 0.006, 8, (0, 0, 1), HARDWARE)
+
+
+def add_foot_plate(mesh, colors, x):
+    """Low steel plate with rounded ends and a chamfer along the top edge."""
+    half_width = 0.053
+    end_center = 0.230 - half_width
+    rings = []
+    for height, radius in ((0, half_width), (0.008, half_width), (0.012, half_width - 0.004)):
+        ring = []
+        for end, start in ((1, 0), (-1, pi)):
+            for segment in range(7):
+                angle = start + pi * segment / 6
+                ring.append(mesh.verts.new((x + radius * cos(angle),
+                                            end * end_center + radius * sin(angle),
+                                            height)))
+        rings.append(ring)
+        colors.update(dict.fromkeys(ring, FOOT))
+
+    mesh.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            next_index = (index + 1) % len(lower)
+            mesh.faces.new((lower[index], lower[next_index], upper[next_index], upper[index]))
+    mesh.faces.new(rings[-1])
+
+
+def build(output, blockout):
+    clear_scene()
+    mesh, colors = bmesh.new(), {}
+    if blockout:
+        add_part(mesh, colors, make_box(1.96, 0.034, 0.034, (0, 0, TOP_RAIL)), STEEL)
+        add_part(mesh, colors, make_box(1.96, 0.034, 0.034, (0, 0, BOTTOM_RAIL)), STEEL)
+    else:
+        add_frame(mesh, colors)
+        for height in (0.38, 0.79):
+            add_end_fittings(mesh, colors, height)
+
+    for x in (-POST, POST):
+        if blockout:
+            add_part(mesh, colors, make_box(0.106, 0.46, 0.012, (x, 0, 0.006)), STEEL)
+            post_height = TOP_RAIL - 0.012
+            post = make_box(0.034, 0.034, post_height, (x, 0, 0.012 + post_height / 2))
+            add_part(mesh, colors, post, STEEL)
+        else:
+            add_foot_plate(mesh, colors, x)
+            add_part(mesh, colors, make_box(0.046, 0.046, 0.052, (x, 0, 0.036)), FOOT)
+            pin = make_strut((x - 0.028, 0, 0.032), (x + 0.027, 0, 0.032), 0.007, 8, cap=True)
+            add_part(mesh, colors, pin, HARDWARE)
+
+    for i in range(-7, 8):
+        x = i * 0.112
+        if blockout:
+            height = TOP_RAIL - BOTTOM_RAIL - 0.03
+            picket = make_box(0.016, 0.016, height, (x, 0, (TOP_RAIL + BOTTOM_RAIL) / 2))
+        else:
+            picket = make_strut((x, 0, BOTTOM_RAIL + 0.010),
+                                (x, 0, TOP_RAIL - 0.010), 0.008, 8)
+        add_part(mesh, colors, picket, STEEL, smooth=not blockout)
+    finalize_and_export(str(output), mesh, colors, roughness=0.49, metallic=0.78,
+                        illustrative=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--blockout", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.blockout and args.output is None:
+        parser.error("--blockout requires an explicit --output")
+    build(args.output.resolve() if args.output else FILENAME, args.blockout)
