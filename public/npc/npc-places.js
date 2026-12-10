@@ -4,11 +4,11 @@
 //   seat, free: 쉬는 시민이 앉을 근처 빈 벤치 고르기, 비우기 (한 벤치 한 명)
 //   ex : 걷지 않고 서 있는 사람 (초등학교 앞 하교 마중 보호자와 아이 / 노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
 // 데이터: public/data/npc/places.json (scripts/bake-npc-places.mjs). 시간대 규칙은 추정이다.
-const { hypot, floor, PI, sin, cos, atan2, max } = Math;
+const { hypot, floor, PI, sin, cos, atan2, max, min } = Math;
 const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
 
-export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date() }) {
+export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date(), pg: pgF = () => null }) {
   const [P, HR, SW] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({}))]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
   const nite = (x, z, h, r = K.ntR) => inW(h, K.night) && nts.some(([a, b]) => hypot(a - x, b - z) < r);
@@ -185,6 +185,20 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
           return [p[2] ? [7, 8, 8, 7, 1][u % 5] : [8, 7, 0, 1, 8, 5, 6, 1][u % 8], cx + sin(a) * .7, -1.2 + cos(a) * .7, PI + a, { ac: 'social_chat', wv: u % 5 ? 0 : 1e9 }];
         });
       });
+      // 학교 운동장 축구 (manifest.playgrounds [중심 x, z, 주축 각, 반길이, 조회대 쪽 반폭]): 평일 방과 후, 주말 낮에 비 오지 않으면
+      // 운동장 셋 중 둘(주말 둘 중 하나)에서 6~12명이 축을 따라 앞뒤로 뛰고(달리기 동작, 2점 경로를 오감), 양쪽 골대 앞에 골키퍼가 선다. 주말엔 청년도 섞인다
+      const PG = pgF();
+      if (PG && !rain && inW(h, [we ? K.fbWe : K.fb])) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [mx, mz, t, L, g] of PG[(floor(px / 500) + i) + ',' + (floor(pz / 500) + j)] || []) {
+        if (hypot(mx - px, mz - pz) > K.fbR || L < 14) continue;
+        const id = 'fb:' + (mx | 0) + ',' + (mz | 0), q = hs(id); if (q % (we ? 2 : 3) > (we ? 0 : 1)) continue;
+        const ux = cos(t), uz = sin(t), W = max(4, Math.abs(g)), at = (a, b) => [mx + a * ux - b * uz, mz + a * uz + b * ux], n = 6 + q % 7;
+        for (let k = 0; k < n; k++) {
+          const u = hs(id + k), r = v => ((u >>> v) % 1000) / 500 - 1, a1 = r(0) * (L - 8), b1 = r(10) * W * .8, a2 = max(8 - L, min(L - 8, a1 + (r(20) > 0 ? 1 : -1) * (8 + (u % 12)))), b2 = b1 * .6 + r(5) * W * .3;
+          const [x1, z1] = at(a1, b1), [x2, z2] = at(a2, b2);
+          out.push({ i: id + ':' + k, a: ar[we && u % 3 === 0 ? 2 + (u & 1) : 5 + (u % 5 === 0)], x: x1, z: z1, y: atan2(x2 - x1, z2 - z1), ac: 'exercise_run', pts: [x1, z1, x2, z2] });
+        }
+        for (const e of [-1, 1]) { const [x, z] = at(e * (L - 5), 0), u = hs(id + e); out.push({ i: id + ':g' + e, a: ar[5 + (u & 1)], x, z, y: atan2(mx - x, mz - z), ac: 'social_chat', wv: u % 3 ? 0 : 1e9 }); }
+      }
       // 12월 1~24일 자선냄비(K.sa 시간): 큰 역 앞 보도에 종을 흔드는 봉사자 1명(손짓)과 빨간 냄비(소품), 3분마다 바뀌는 0~2명이 멈춰 서서 넣는다
       const dn = now();
       if (dn.getMonth() === 11 && dn.getDate() <= 24 && inW(h, [K.sa])) for (const [la, lo] of P.sa || []) {
