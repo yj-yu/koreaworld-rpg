@@ -43,11 +43,12 @@ try {
     busLines: worldStatic.busLines,
   });
 
-  // 1) DC check: exact InstancedMesh set (5 vehicle classes + 2 signal meshes + 1 road-name sign mesh = 8)
-  //    road-name signs: 913fbe8d (+1 DC, intended). Any further mesh must update this list on purpose.
+  // 1) DC check: exact InstancedMesh set (one per vehicle kind in traffic-meta agentSpec + signal poles, lenses, road-name signs)
+  //    road-name signs: 913fbe8d (+1 DC). Vehicle kinds: 2026-12-10 길거리 교통 (12종). Any further mesh must update this list on purpose.
   const ims = {};
   traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
-  assert.deepEqual(Object.keys(ims).sort(), ['traffic-blueBus', 'traffic-greenBus', 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs', 'traffic-sedan', 'traffic-suv', 'traffic-taxi'], 'Expected 8 instanced meshes (road-name signs +1 DC)');
+  const expectIms = [...trafficMeta.agentSpec.map(a => 'traffic-' + a[0]), 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs'].sort();
+  assert.deepEqual(Object.keys(ims).sort(), expectIms, `Expected ${expectIms.length} instanced meshes`);
 
   // 2) 4-color Seoul bus livery verification (Blue/Red on blueBus, Green/Yellow on greenBus)
   const col = new THREE.Color();
@@ -98,7 +99,7 @@ try {
   assert.equal(disposedGeos, seenGeos.size, 'All traffic geometries disposed');
   assert.equal(disposedMats, seenMats.size, 'All traffic materials disposed');
 
-  console.log(`[PASS] R20 Seoul transit & traffic realism: +0 DC (${Object.keys(ims).length} IMs), 4-color bus liveries, +120 LED/light verts, TOD uNight sync (0/0.15/0.6/1), 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats disposed)`);
+  console.log(`[PASS] R20 Seoul transit & traffic realism: ${Object.keys(ims).length} IMs (${trafficMeta.agentSpec.length} vehicle kinds), 4-color bus liveries, +120 LED/light verts, TOD uNight sync (0/0.15/0.6/1), 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats disposed)`);
 } finally {
   globalThis.fetch = origFetch;
   delete globalThis.__game;

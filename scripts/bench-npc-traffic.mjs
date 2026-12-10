@@ -42,7 +42,7 @@ setStreamerShaders(shaders);
 const pack = json('models/citizens/manifest.json');
 pack.archetypes = pack.archetypes.slice(0, 1);
 const trafficMeta = json('data/traffic-meta.json');
-trafficMeta.agentSpec.forEach((spec, i) => { spec[1] = [55, 55, 55, 75, 60][i]; });
+trafficMeta.agentSpec.forEach(spec => { spec[3] = spec[4] ? 55 : 25; });
 globalThis.fetch = async url => {
   const path = String(url).replace(/^\.\//, '');
   if (path === 'models/citizens/manifest.json') return Response.json(pack);
