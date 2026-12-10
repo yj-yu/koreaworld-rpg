@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_hyeonchungtap.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_hyeonchungtap.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A36 Seoul National Cemetery Memorial Tower & Memorial Arcade (국립서울현충원 현충탑 & 충혼당,
 Dongjak-gu Dongjak-dong, 37.500865, 126.972732)
@@ -268,7 +268,7 @@ def build_plaza_and_plinth(white, plinth, bronze, em_flame):
     # Tier 2 Mid-Ceremonial Terrace (Z = -17.5..-27.5m, y = -5.5..+2.35m)
     plinth.box(0.0, -5.50, -22.5, 41.0, 7.60, 10.2, GRANITE_SKIRT, 0.94, cap_top=False)
     plinth.box(0.0,  2.10, -22.5, 40.6, 0.25, 10.0, GRANITE_PLAZA, 1.02)
-    # Tier 1 Lower Approach Forecourt (Z = -27.5..-37.2m, y = -5.5..+1.55m — clears +1.30m NW grade!)
+    # Tier 1 Lower Approach Forecourt (Z = -27.5..-37.2m, y = -5.5..+1.55m, clears +1.30m NW grade!)
     plinth.box(0.0, -5.50, -32.4, 34.0, 6.85, 9.8, GRANITE_SKIRT, 0.93, cap_top=False)
     plinth.box(0.0,  1.35, -32.4, 33.6, 0.20, 9.6, GRANITE_PLAZA, 1.01)
 

@@ -10,8 +10,8 @@ const LM = await fetch('data/landmarks-meta.json').then(r => {
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
-// 10m DEM 타일 사전 샘플링 기준 지반 고도 (m) — 근접 진입 시 실시간 heightAt()로 자동 정밀 동기화
-// [JS-DIET-3] 표(랜드마크별 HDEM 샘플값,근거)는 public/data/world-static.json `landmarkDemY` — districts.js LANDMARK_DEM_Y live binding
+// 10m DEM 타일 사전 샘플링 기준 지반 고도 (m), 근접 진입 시 실시간 heightAt()로 자동 정밀 동기화
+// [JS-DIET-3] 표(랜드마크별 HDEM 샘플값,근거)는 public/data/world-static.json `landmarkDemY`, districts.js LANDMARK_DEM_Y live binding
 
 // 좌표,이름,높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 landmarks-meta.json에 명시)
 const hero = id => SEOUL_HERO_LANDMARKS.find(l => l.id === id);
@@ -28,7 +28,7 @@ export const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 const GLASS_TEX_N = 4;
 const glassPaneSeed = (r, c) => ((r * 31 + c * 17 + 9) * 1103515245) >>> 0;
 const glassPaneLit = seed => (seed % 100) < 58;
-// A10 수면: 소등(발광 0) 유리 패널 중앙 텍셀 고정 UV — UV 미분 0 → 밉 0,탄젠트 0(노멀맵 무효) → 매끈한 반사면 (추가 재질,Draw Call 0)
+// A10 수면: 소등(발광 0) 유리 패널 중앙 텍셀 고정 UV, UV 미분 0 → 밉 0,탄젠트 0(노멀맵 무효) → 매끈한 반사면 (추가 재질,Draw Call 0)
 export const WATER_UV = (() => {
   for (let r = 0; r < GLASS_TEX_N; r++) for (let c = 0; c < GLASS_TEX_N; c++) {
     if (!glassPaneLit(glassPaneSeed(r, c))) return [(c + 0.5) / GLASS_TEX_N, 1 - (r * 64 + 39) / 256];
@@ -155,7 +155,7 @@ class BucketGeo {
     this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, r, g, b, 0, 0, uMax, 0, uMax, vMax);
     this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, r, g, b, 0, 0, uMax, vMax, 0, vMax);
   }
-  // 정점별 법선,색 사각형 (곡면 셸 스무드 셰이딩용) — P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
+  // 정점별 법선,색 사각형 (곡면 셸 스무드 셰이딩용), P=[a,b,c,d] 각 [x,y,z], N 동일, C 각 [r,g,b]
   pushQuadSmooth(P, N, C, uMax = 0, vMax = 0) {
     const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2];
     const vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
@@ -636,7 +636,7 @@ export class LandmarkAssembler {
     const out = P.map(([x, z]) => [x * k, z * k]);
     return s > 0 ? out.reverse() : out;
   }
-  // 다각형 직립 압출 (측벽 외향 + 선택적 상단 팬 캡) — P는 orientPoly 결과
+  // 다각형 직립 압출 (측벽 외향 + 선택적 상단 팬 캡), P는 orientPoly 결과
   polyPrism(bucket, P, y0, h, hex, capTop = true) {
     const g = this.b[bucket];
     const y1 = y0 + h, n = P.length, vH = h / UV_METRIC;
@@ -824,7 +824,7 @@ export function dreamForestElevatorY(el, z) {
 }
 
 
-// [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크 — 근접(Near 반경 + 프리페치) 시에만 내려받는다.
+// [SENTINEL-08] 히어로 빌더는 랜드마크별 동적 import 청크, 근접(Near 반경 + 프리페치) 시에만 내려받는다.
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const loadCityHall = () => import('./hero-regions/hero-city-hall.js');
 const loadJongno = () => import('./hero-regions/hero-jongno.js');
@@ -1091,7 +1091,7 @@ function buildLandmarkFootprints(lm, gy) {
     return [rotPolyFootprint(x, z, -17.0, 17.0, -14.0, 14.0, o.ry, gy + h)];
   }
   if (id === 'kspo-dome') {
-    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌 — 외곽 진입 계단,올림픽공원 광장은 보행 개방
+    // A19: 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌, 외곽 진입 계단,올림픽공원 광장은 보행 개방
     const o = KSPO_DOME_SPEC, r = o.drumR + 0.5, pts = new Float32Array(o.segs * 2);
     for (let i = 0; i < o.segs; i++) {
       const a = (i / o.segs) * Math.PI * 2;
@@ -1101,7 +1101,7 @@ function buildLandmarkFootprints(lm, gy) {
     return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.topY, _landmark: true }];
   }
   if (id === 'nodeul-island') {
-    // A22: 중앙 통경광장,남측 노들마당,북측 한강 보드워크 완전 개방 — 동측 라이브하우스,서측 노들서가 본체만 충돌 처리
+    // A22: 중앙 통경광장,남측 노들마당,북측 한강 보드워크 완전 개방, 동측 라이브하우스,서측 노들서가 본체만 충돌 처리
     const o = NODEUL_SPEC;
     return [
       rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
@@ -1179,7 +1179,7 @@ function buildLandmarkFootprints(lm, gy) {
   // A10: 서울숲 보행교,호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
   if (id === 'seoul-forest') return [];
   if (id === 'botanic-greenhouse') {
-    // A05: 원형 기단(R0 + 1.4m) 48각 폴리곤 충돌 — 외곽 광장,호수원 보행로는 그대로 개방
+    // A05: 원형 기단(R0 + 1.4m) 48각 폴리곤 충돌, 외곽 광장,호수원 보행로는 그대로 개방
     const o = BOTANIC_SPEC, r = o.R0 + 1.4, pts = new Float32Array(o.segs * 2);
     for (let i = 0; i < o.segs; i++) {
       const a = (i / o.segs) * Math.PI * 2;
@@ -1308,7 +1308,7 @@ export function createLandmarkManager({
     if (farMesh) {
       farMesh.name = `lm-far-${meta.id}`;
       farMesh.position.set(x, demY + yOff, z);
-      farMesh.visible = false; // [ARCH-3e] 장면 밖 상태 프록시(visible*position) — 그리기는 아래 farBatch
+      farMesh.visible = false; // [ARCH-3e] 장면 밖 상태 프록시(visible*position), 그리기는 아래 farBatch
     }
 
     const entry = {
@@ -1326,7 +1326,7 @@ export function createLandmarkManager({
       heritageMaterial: heritageById[meta.id] ?? mats.heritage,
       loadRegion,
       nearLoaded: false,
-      nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지 — 지연 로딩 검증용)
+      nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지, 지연 로딩 검증용)
       nearPromise: null,
       nearGen: 0,         // 해제 세대: 해제 전 시작된 지연 조립 결과가 늦게 도착해도 다시 붙지 않게 한다
       evictions: 0,
@@ -1342,7 +1342,7 @@ export function createLandmarkManager({
   }
 
   // [ARCH-3e] 원거리 실루엣(전부 farMat,비인덱스,같은 속성)을 멀티 드로우 메시 1개로: DC 17~21 → 1(보이는 실루엣 0이면 0).
-  // 렌더러 isBatchedMesh 경로 — 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리,절두체 규칙 그대로).
+  // 렌더러 isBatchedMesh 경로, 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리,절두체 규칙 그대로).
   const fars = entries.filter(e => e.farMesh);
   let farBatch = null;
   if (fars.length) {

@@ -13,7 +13,7 @@ await import(P('scripts/lib/world-static.mjs'));
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
 let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
 await import(P('src/chunk-worker.js'));
-// 런타임과 같은 init 데이터 (src/worker-init-data.js) — 파일 fetch를 디스크 읽기로 대체
+// 런타임과 같은 init 데이터 (src/worker-init-data.js), 파일 fetch를 디스크 읽기로 대체
 const realFetch = globalThis.fetch;
 globalThis.fetch = async u => { const f = path.join(ROOT, 'public', String(u).replace(/^\/+/, '')); return fs.existsSync(f) ? { ok: true, json: async () => JSON.parse(fs.readFileSync(f, 'utf8')) } : realFetch(u); };
 const { loadWorkerData } = await import(P('src/worker-init-data.js'));

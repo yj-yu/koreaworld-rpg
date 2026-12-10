@@ -28,7 +28,7 @@ const instanceRecordBytes = 28;
 const check = process.argv.includes('--check');
 // [ARCH-COV] 기존 카탈로그가 있으면 표준화(means,deviations)와 군집 중심을 고정해 ID 1~38의 의미를 유지한다.
 // 군집 수 선택(엘보,실루엣)은 청크가 조금만 바뀌어도 20↔21개로 흔들려 ID와 손으로 만든 GLB,팔레트가 어긋났다.
-// --refit은 처음부터 다시 군집화한다(ID 재배정 — 모델,변형,팔레트를 함께 다시 만들어야 함).
+// --refit은 처음부터 다시 군집화한다(ID 재배정, 모델,변형,팔레트를 함께 다시 만들어야 함).
 const refit = process.argv.includes('--refit');
 const pin = !refit && previousCatalog?.means ? previousCatalog : null;
 assert.ok(process.argv.slice(2).every(arg => arg === '--check'), 'Usage: node scripts/cluster-buildings.mjs [--check]');
@@ -49,7 +49,7 @@ const facadeStyles = [
   [0.16, ['#C5C8C7', '#9BA7AE', '#B8B3A6', '#819199']],
   [0.36, ['#D8D7D1', '#B6BDC0', '#A6A196', '#8D969C']],
 ];
-// [ARCH-QA] 보존 팔레트의 교체 색(위 표와 같이), 오피스 타워(벽돌 제외 — 원 건물은 백색,회색 판넬,유리, 추정 스와치)
+// [ARCH-QA] 보존 팔레트의 교체 색(위 표와 같이), 오피스 타워(벽돌 제외, 원 건물은 백색,회색 판넬,유리, 추정 스와치)
 const paletteQa = { '#827D76': '#A9A69E', '#8C6556': '#A8806C' };
 const towerPalette = ['#D0CEC5', '#B1B9BC', '#C9CFD4', '#DCDAD3'];
 const features = ['logHeight', 'logArea', 'logAspect', 'rectangularity', 'logVertices'];
@@ -742,7 +742,7 @@ for (const group of groups) for (const row of group.rows) {
   }
   const instance = fitCompound(row);
   if (!instance) { compoundReasons.otherConcave++; continue; }
-  // [ARCH-QA2] 복합형 모델,팔레트는 저층 주거(k=2)용 — 상가,업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
+  // [ARCH-QA2] 복합형 모델,팔레트는 저층 주거(k=2)용, 상가,업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
   if (group.kind !== 2) { compoundReasons.nonResidential++; continue; }
   const bucket = compoundBuckets.get(instance.archId);
   compoundReasons[bucket.model.form === 'L' ? 'lShape' : 'uShape']++;
@@ -944,7 +944,7 @@ ARCH-3 메인 스레드는 Near/Mid에서 파일을 가져와 매직,버전,좌�
 - 기존 충돌 감사의 30m 공간 인덱스와 도로 등급(c ≤ 4),교량 제외 기준, 히어로 랜드마크 투영,제외영역 정의를 공유한다. 도로는 차도 전체 폭과 세그먼트 끝을 덮는 사각 회랑으로 검사하고, 랜드마크는 원 또는 외곽 다각형을 검사한다.
 - 파일에 저장되는 Float32 MBR의 평면을 청크 경계와 무관하게 검사한다. 원본 이웃과 앞서 통과한 대체 MBR을 모두 비교해 일부만 교체하는 경우도 고려한다. 이웃,랜드마크와의 유효 면적 교차는 원본의 기존 교차 여부와 관계없이 제외하고, 도로 포장은 ARCH-COV부터 원본 외곽선 밖으로 새로 덮는 면적이 ${ROAD_INTRUSION_TOLERANCE_M2}㎡를 넘을 때만 제외한다. 경계만 접하는 경우는 허용한다. GLB 돌출물과 지형 높이는 런타임 정합 검증 범위다.
 
-${atlasSection ? atlasSection + '\n\n' : ''}${engineSection ? engineSection + '\n\n' : ''}## ARCH-6 잔여 건물 아키타입 제안 (ID 21–30)
+${atlasSection ? atlasSection + '\n\n' : ''}${engineSection ? engineSection + '\n\n' : ''}## ARCH-6 잔여 건물 아키타입 제안 (ID 21~30)
 
 ARCH-4 통과 ${instanceCount}동을 제외한 ${proposalCoverage.residual}동 중 유효 풋프린트 ${proposalCoverage.clustered}동을 기존 표준화 특성으로 용도별 재군집화했다. 용도마다 하나를 배분한 뒤 총 10개까지 모집단 가중 제곱거리 감소폭에 따라 추가하고, 예상 추가 동수로 순위를 정했다.
 
@@ -1018,12 +1018,12 @@ MBR 탈락 ${compoundRetries.length}동을 실제 GLB 평면을 구성하는 2~3
 
 ## ARCH-COV 커버리지 확대 (60.54% → ${activation.combinedPercent.toFixed(2)}%)
 
-\`node scripts/arch-coverage-report.mjs\`로 인스턴스가 없는 건물을 용도,높이(<6,6–12,12–21,21m+),평면(직사각,오목,기타),도로 접촉으로 묶었다. ARCH-COV 착수 시 미커버 259675동 중 174315동(67%)은 원본 외곽 MBR이 도로 포장 폭(추정 폭의 사각 회랑)과 겹쳤고, 상위 군은 저층 주거 6–12m 직사각,도로 접촉 48603동, 같은 높이 오목,도로 접촉 41869동, 오목,도로 비접촉 22451동이었다. 직사각 군은 이미 ID 1~20 모델이 맞는 형상이라 모델이 없어서가 아니라 안전 검사에서 빠진 것이다.
+\`node scripts/arch-coverage-report.mjs\`로 인스턴스가 없는 건물을 용도,높이(<6,6~12,12~21,21m+),평면(직사각,오목,기타),도로 접촉으로 묶었다. ARCH-COV 착수 시 미커버 259675동 중 174315동(67%)은 원본 외곽 MBR이 도로 포장 폭(추정 폭의 사각 회랑)과 겹쳤고, 상위 군은 저층 주거 6~12m 직사각,도로 접촉 48603동, 같은 높이 오목,도로 접촉 41869동, 오목,도로 비접촉 22451동이었다. 직사각 군은 이미 ID 1~20 모델이 맞는 형상이라 모델이 없어서가 아니라 안전 검사에서 빠진 것이다.
 
 - 도로 규칙: 원본 건물이 이미 서 있는 포장 위는 인스턴스가 덮어도 새 침범이 아니다. 인스턴스 사각형이 덮는 포장 면적에서 원본 외곽선 안쪽 부분을 뺀 값이 ${ROAD_INTRUSION_TOLERANCE_M2}㎡ 이하이면 통과한다(\`scripts/lib/arch-instance-safety.mjs\`). 이웃 건물,랜드마크 규칙은 그대로다.
 - ID 고정: 군집 수 선택이 청크 변경에 20↔21개로 흔들려 전체 재생성 때 ID 1~20(손으로 만든 GLB,변형,팔레트)이 재배열됐다. 기존 카탈로그의 표준화와 각 ID 중심(\`center\`, 첫 고정은 직전 arch-map,arch-inst 배정의 평균, 인스턴스가 없던 34는 통계 중앙값)을 고정해 ID 1~38의 의미를 유지한다(\`centers: ${catalog.centers}\`). \`--refit\`은 처음부터 다시 군집화한다.
 - ARCH-QA4 상업, 업무, 상가, 간판 보호로 ${catalog.storefrontProtection.removed}동(${catalog.storefrontProtection.percentagePoints.toFixed(2)}%p)을 원본 메시로 돌렸다. 앞 절의 적합성 수치는 보호 적용 전 후보를 포함한다.
-- 결과: 1차 대체 통과 ${instanceCount}동, 잔여 유형 ${activated}동, 고층 ${tallActivated}동, 복합형 ${compoundActivated}동 → 합계 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%). 새 모델 없이 목표(66%)를 넘었다. 남은 상위 군은 저층 주거 6–12m 오목(도로 접촉,비접촉, ㄱ,ㄷ자 외 평면 또는 경사,보호)이다.
+- 결과: 1차 대체 통과 ${instanceCount}동, 잔여 유형 ${activated}동, 고층 ${tallActivated}동, 복합형 ${compoundActivated}동 → 합계 ${activation.combined}동(${activation.combinedPercent.toFixed(2)}%). 새 모델 없이 목표(66%)를 넘었다. 남은 상위 군은 저층 주거 6~12m 오목(도로 접촉,비접촉, ㄱ,ㄷ자 외 평면 또는 경사,보호)이다.
 `;
 if (!check) {
   fs.mkdirSync(mapDir, { recursive: true });

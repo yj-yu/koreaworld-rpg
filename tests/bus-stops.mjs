@@ -1,4 +1,4 @@
-// R03 버스정류장 쉘터 배치 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
+// R03 버스정류장 쉘터 배치 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
 // 사용: node tests/bus-stops.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -101,7 +101,7 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   assert.equal(released, 6, 'meshes, geometries and materials released exactly once');
 }
 
-// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로,건물 — 차도,건물 침범 0건
+// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로,건물, 차도,건물 침범 0건
 const chunk = await createRealChunkReader();
 async function checkRealAnchors(all, label, minRatio) {
   const placedAll = [];

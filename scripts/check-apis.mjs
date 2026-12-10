@@ -13,17 +13,17 @@ if (fs.existsSync('.env')) {
 async function probe(name, envVar, buildUrl, validate) {
   const key = process.env[envVar];
   if (!key) {
-    console.log(`[MISSING] ${name} (${envVar}) — docs/PUBLIC-API-GUIDE.md 참고`);
+    console.log(`[MISSING] ${name} (${envVar}), docs/PUBLIC-API-GUIDE.md 참고`);
     return false;
   }
   try {
     const res = await fetch(buildUrl(key), { signal: AbortSignal.timeout(10000) });
     const text = await res.text();
     const ok = res.ok && validate(text);
-    console.log(`[${ok ? 'OK' : 'FAIL'}] ${name} (${envVar}) HTTP ${res.status}${ok ? '' : ' — ' + text.slice(0, 120).replace(/\s+/g, ' ')}`);
+    console.log(`[${ok ? 'OK' : 'FAIL'}] ${name} (${envVar}) HTTP ${res.status}${ok ? '' : ', ' + text.slice(0, 120).replace(/\s+/g, ' ')}`);
     return ok;
   } catch (e) {
-    console.log(`[ERR] ${name} (${envVar}) — ${e.message}`);
+    console.log(`[ERR] ${name} (${envVar}), ${e.message}`);
     return false;
   }
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * bake-bike-parks.mjs — [BLDG-C103] 따릉이 대여소(13),공원 정자(14),벤치 가로등(15),한강공원 난간,파고라,매점(28,29,30)을
+ * bake-bike-parks.mjs, [BLDG-C103] 따릉이 대여소(13),공원 정자(14),벤치 가로등(15),한강공원 난간,파고라,매점(28,29,30)을
  *   빌드 단계에서 배치(A48 bake 형식 행). 판정은 옛 런타임 src/props/rooftop-props.js rebuild(R06,R10,R14 구간)를 그대로 옮긴 것.
  *   입력: public/data/{subway-stations,ddareungi-parks,seoul-parks,hanriver-parks}.json + 청크(워커 Near 결과의 충돌체,도로 조각) + DEM(heightAt,cover).
- *   출력: public/chunks/bake.json(A50, bake-props bakeSlot — 슬롯마다 그 슬롯 행만 교체, 0.1m). 런타임은 rebuild 끝에 400m 안 행을 put만, 대여소 자리는 far(bikes) 간격 판정에도 씀.
+ *   출력: public/chunks/bake.json(A50, bake-props bakeSlot, 슬롯마다 그 슬롯 행만 교체, 0.1m). 런타임은 rebuild 끝에 400m 안 행을 put만, 대여소 자리는 far(bikes) 간격 판정에도 씀.
  * 사용: node scripts/bake-bike-parks.mjs [--check]
  * 옛 런타임과 다른 점(절차적 추정 그대로, 수치는 docs/ralph/agents/feat-bldg-house.md BLDG-C103):
- *   - 대여소 탐욕 배치(36m 간격)를 플레이어 주변 320m가 아니라 전체 앵커 순서(지하철역 → 따릉이 공원)로 한 번 — 위치가 플레이어 위치에 따라 바뀌지 않음
- *   - 버스 정류장,지하철 출입구 메시 회피(9.5m)는 그 모듈(src/subway.js*src/props/bus-stop-placement.js,streetlight-placement.js, 다른 루프 — 사용만)을
+ *   - 대여소 탐욕 배치(36m 간격)를 플레이어 주변 320m가 아니라 전체 앵커 순서(지하철역 → 따릉이 공원)로 한 번, 위치가 플레이어 위치에 따라 바뀌지 않음
+ *   - 버스 정류장,지하철 출입구 메시 회피(9.5m)는 그 모듈(src/subway.js*src/props/bus-stop-placement.js,streetlight-placement.js, 다른 루프, 사용만)을
  *     여기서 같은 입력으로 돌려 재현: 지하철 = 청크 스냅 뒤 출구 캐노피,폴대, 버스 = 앵커 자리를 플레이어로 본 반경 420m 배치(가로등 회피 포함). --no-avoid로 끄면 비교용
  */
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
 const { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } = await import(P('src/districts.js'));
 await import(P('scripts/lib/world-static.mjs'));
 
-// 워커를 Node에서 돌려 Near 결과(충돌체,roadSegs)를 얻음 — 런타임과 같은 코드
+// 워커를 Node에서 돌려 Near 결과(충돌체,roadSegs)를 얻음, 런타임과 같은 코드
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
 let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
 await import(P('src/chunk-worker.js'));
@@ -121,7 +121,7 @@ const stub = { roadSegsAround: (x, z, r, mc = 9) => segs.filter(s => s.c <= mc &
 let metro = [], busAnch = [], isBlocked, lampScratch;
 if (AVOID) {
   for (const s of stations) need(toX(s.lon), toZ(s.lat), 200);
-  // subway.js는 역 안내 UI(DOM)도 만들므로 빈 DOM 대역 — 배치(출구 스냅)에는 쓰이지 않음
+  // subway.js는 역 안내 UI(DOM)도 만들므로 빈 DOM 대역, 배치(출구 스냅)에는 쓰이지 않음
   const dom = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k in t ? t[k] : (t[k] = dom()), set: (t, k, v) => (t[k] = v, true), apply: () => dom(), construct: () => dom() });
   globalThis.document ??= dom(); globalThis.window ??= globalThis;
   const sub = createSubwaySystem({ scene: new THREE.Scene(), origin: man.origin, heightAt, mapRoads: man.mapRoads, streamer: stub, stationsRaw: st });
@@ -194,7 +194,7 @@ for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
   }
 });
 
-// [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points — scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
+// [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points, scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
 //   of a park row above are dropped. Skipped with --no-apt (comparison).
 if (!process.argv.includes('--no-apt')) {
   const { aptYardRows } = await import('./lib/apt-yards.mjs');

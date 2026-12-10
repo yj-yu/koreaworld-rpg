@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — sebit (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, sebit (src/landmarks/index.js에서 무변경 이전)
 
 export function buildSebit(A) {
   // 반포 한강 세빛섬 3개 빛의 꽃봉오리 인공섬 (수위 y=0 기준, waterY=5.5m)

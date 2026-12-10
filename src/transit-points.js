@@ -1,4 +1,4 @@
-// 서울 실제 대중교통 시설 점 (Overture Maps base/infrastructure, ODbL) — STPT v1 파서 + 공유 지연 로더
+// 서울 실제 대중교통 시설 점 (Overture Maps base/infrastructure, ODbL), STPT v1 파서 + 공유 지연 로더
 // 빌더: scripts/build-seoul-transit-points.mjs. kind 0 버스정류장, 1 따릉이 대여소, 2 지하철역, 3 철도역
 export const TRANSIT_KIND = { BUS: 0, BIKE: 1, SUBWAY: 2, RAIL: 3 };
 

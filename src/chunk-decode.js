@@ -22,7 +22,7 @@ export const RFLAG_LAYER_SHIFT = 5;
 export const RFLAG_LAYER_MASK = 0x60;
 export const RFLAG_EXPLICIT = 128;
 
-// [BLDG-C21b] 워커(src/chunk-worker.js)와 HLOD 후처리(scripts/recolor-hlod.mjs)가 함께 쓰는 건물 해시,절차적 유리 판정 — 정의는 여기 한 곳(5차 재리뷰 important 1: 후처리가 BFLAG_GLASS만 보고 이 판정을 빠뜨려 HLOD 2,040블록 외벽색 불일치)
+// [BLDG-C21b] 워커(src/chunk-worker.js)와 HLOD 후처리(scripts/recolor-hlod.mjs)가 함께 쓰는 건물 해시,절차적 유리 판정, 정의는 여기 한 곳(5차 재리뷰 important 1: 후처리가 BFLAG_GLASS만 보고 이 판정을 빠뜨려 HLOD 2,040블록 외벽색 불일치)
 export function rnd(a, b, s = 0) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663) ^ (s * 83492791), 2654435761);
   h ^= h >>> 13; h = Math.imul(h, 1274126177); h ^= h >>> 16;
@@ -72,7 +72,7 @@ function asDataView(buf) {
     : new DataView(buf);
 }
 
-// [BLDG-A9] DEM 타일,개요 공용: 같은 검사,같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT),피복(복사본) — 워커 번들 절감, 값 동일
+// [BLDG-A9] DEM 타일,개요 공용: 같은 검사,같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT),피복(복사본), 워커 번들 절감, 값 동일
 export function demBody(buf, H, magic, lenOf) {
   const dv = asDataView(buf), u16 = o => dv.getUint16(o, true), i16 = o => dv.getInt16(o, true);
   const len = dv.byteLength >= H ? lenOf(u16) : -1;
