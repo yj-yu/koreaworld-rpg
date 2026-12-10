@@ -5,6 +5,7 @@ Pass -- --matte-surround to export the separate finish study.
 Pass -- --wood-chip-mulch to export the matte variant with loose mulch.
 Pass -- --matte-slot-walls to export the matte variant with dull slot throats.
 Pass -- --miter-joints to export the matte variant with recessed granite joints.
+Pass -- --paving-reveal to export the matte variant with a deeper outer bevel.
 """
 import sys
 from math import cos, sin, tau
@@ -36,6 +37,8 @@ GRANITE = (0.66, 0.67, 0.65)
 GRANITE_BEVEL_BASE = (0.24, 0.25, 0.23)
 FRAME_BEVEL = 0.016
 PAVING_BEVEL = 0.009
+PAVING_REVEAL_WIDTH = 0.018
+PAVING_REVEAL_DEPTH = 0.018
 GRANITE_SEAT = (0.44, 0.44, 0.41)
 GRANITE_JOINT = (0.35, 0.35, 0.33)
 MITER_HALF_OFFSET = 0.004
@@ -196,17 +199,20 @@ def main():
     matte_slot_walls = "--matte-slot-walls" in sys.argv
     wood_chip_mulch = "--wood-chip-mulch" in sys.argv
     miter_joints = "--miter-joints" in sys.argv
-    if sum((matte_slot_walls, wood_chip_mulch, miter_joints)) > 1:
+    paving_reveal = "--paving-reveal" in sys.argv
+    if sum((matte_slot_walls, wood_chip_mulch, miter_joints, paving_reveal)) > 1:
         raise ValueError("Choose one matte variant")
     mesh, colors = bmesh.new(), {}
     outer_half, inner_half = 0.72, 0.61
     curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, FRAME_BEVEL)
-    # Narrow the outside chamfer while retaining the wider inner chamfer
-    # above the cast panels.
+    # Size the outside chamfer independently of the inner chamfer.
     outer_top = outer_half - FRAME_BEVEL
+    paving_bevel = PAVING_REVEAL_WIDTH if paving_reveal else PAVING_BEVEL
     for vertex in curb.verts:
         if abs(abs(vertex.co.x) - outer_top) < 1e-6 and abs(vertex.co.z) < 1e-6:
-            vertex.co.xy *= (outer_half - PAVING_BEVEL) / outer_top
+            vertex.co.xy *= (outer_half - paving_bevel) / outer_top
+        if paving_reveal and abs(abs(vertex.co.x) - outer_half) < 1e-6 and abs(vertex.co.z + 0.012) < 1e-6:
+            vertex.co.z = -PAVING_REVEAL_DEPTH
     # Continue the inside face into a stone seat. The seat catches the solid
     # cast rim while stopping short of the slot ends (0.561 m from the center).
     inner_corners = {
@@ -250,7 +256,7 @@ def main():
 
     if wood_chip_mulch:
         add_wood_chips(mesh, colors)
-    if wood_chip_mulch or matte_slot_walls or miter_joints or "--matte-surround" in sys.argv:
+    if wood_chip_mulch or matte_slot_walls or miter_joints or paving_reveal or "--matte-surround" in sys.argv:
         filename = "seoul-tree-grate-illustrative-matte-surround.glb"
         finishes = (
             ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
@@ -260,6 +266,8 @@ def main():
             filename = "seoul-tree-grate-illustrative-wood-chip-mulch.glb"
         if miter_joints:
             filename = "seoul-tree-grate-illustrative-miter-joints.glb"
+        if paving_reveal:
+            filename = "seoul-tree-grate-illustrative-paving-reveal.glb"
         if matte_slot_walls:
             filename = "seoul-tree-grate-illustrative-matte-slot-walls.glb"
             finishes += (
