@@ -41,7 +41,7 @@ assert.equal(sw.activity, 'work_focus'); assert.equal(sw.anchorKey, 'work');
 assert.equal(computeSpawnWeight(c0, { todHour: h, weather: 'rain' }).activity, null);
 
 // 4. 활동별 대사: 모든 줄이 말투 규칙을 지키고, 활동에 맞는 풀에서 나온다.
-const fill = ['종로구', '사무 보조원', '광화문역', '한강 산책', '성수동 팝업', '저녁', '경복궁', '가회동'];
+const fill = ['종로구', '사무 보조원', '광화문역', '한강 산책', '성수동 팝업', '저녁', '경복궁', '가회동', '길 좀 알려주세요'];
 for (const [lv, cells] of Object.entries(T.t0)) {
   assert.ok(cells.length >= 18, `t0.${lv} situations`);
   cells.forEach((cell, i) => cell.forEach(l => assert.ok(evaluateHonorificCompliance(fmtTpl(l, fill), lv).compliant, `${lv}[${i}] ${l}`)));
@@ -51,6 +51,8 @@ const ir = { age: 35, relation: 'stranger', familiarity: .15 };
 const dog = await bridge.generateDialogue({ npc: c0, interlocutor: ir, worldCtx: { activity: 'dog_walk', todHour: 19 }, memories: [], userUtterance: '안녕하세요', rng: () => .1 });
 assert.ok(T.t0.L1[T.ab.dog_walk].some(l => dog.reply.startsWith(fmtTpl(l, []).slice(0, 6))), dog.reply);
 
+const met = await bridge.generateDialogue({ npc: c0, interlocutor: ir, worldCtx: { met: true, lt: '길 좀 알려주세요' }, memories: [], userUtterance: '안녕하세요', rng: () => .1 });
+assert.ok(met.reply.includes('길 좀 알려주세요'), met.reply);
 // 5. tier3: 브라우저 모델(fetchFn)이 준비되면 그 답을 쓰고, 실패하면 미리 써둔 대사로 돌아간다.
 const fake = async (_u, init) => {
   const b = JSON.parse(init.body); assert.equal(b.messages[0].role, 'system'); assert.ok(b.messages[1].content.includes('길 좀'));

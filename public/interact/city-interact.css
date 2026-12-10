@@ -1,0 +1,22 @@
+/* E 키 도시 상호작용 프롬프트와 패널 (public/interact/city-interact.js) */
+.ci-prompt { position: fixed; left: 50%; bottom: 124px; transform: translateX(-50%); display: none; z-index: 7; padding: 8px 16px; border-radius: 99px;
+  font: 700 13px Pretendard, system-ui, sans-serif; color: #f8fafc; background: rgba(12, 18, 28, .82); backdrop-filter: blur(12px);
+  border: 1px solid rgba(250, 204, 21, .6); box-shadow: 0 6px 24px rgba(0, 0, 0, .4); cursor: pointer; white-space: nowrap; }
+.ci-prompt kbd { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: #ca8a04; color: #fff; font: 800 12px inherit; }
+.ci-panel:empty { display: none; }
+.ci-panel { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(6, 10, 18, .55); }
+.ci-card { width: min(380px, 94vw); max-height: 82vh; overflow: auto; border-radius: 16px; color: #f1f5f9; font: 14px Pretendard, system-ui, sans-serif;
+  background: rgba(13, 19, 30, .94); border: 1px solid rgba(148, 163, 184, .25); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+.ci-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px 8px; font-size: 16px; }
+.ci-bal { font-size: 12px; color: #fde68a; white-space: nowrap; }
+.ci-sub { margin: 0 16px 8px; font-size: 12.5px; color: #94a3b8; white-space: pre-line; }
+.ci-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 10px; }
+.ci-row { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, .18);
+  background: rgba(30, 41, 59, .7); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ci-row:hover { border-color: #facc15; background: rgba(51, 65, 85, .8); }
+.ci-row em { font-style: normal; color: #fde68a; white-space: nowrap; }
+.ci-ft { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px 14px; }
+.ci-ft a { color: #4ade80; font-size: 13px; }
+.ci-x { margin-left: auto; padding: 6px 14px; border-radius: 8px; border: 0; background: #334155; color: #fff; font: inherit; cursor: pointer; }
+.ci-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
+.ci-fade.on { opacity: 1; }
