@@ -53,20 +53,5 @@ export function honk(dist = 20) {
     o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.45);
   } catch { /* 오디오 불가 */ }
 }
-// 사이렌: 추격 순찰차 중 가장 가까운 거리로 음량을 정하고, 220m 밖이거나 d가 없으면 끈다.
-let sir = null;
-export function siren(d) {
-  const vol = d == null ? 0 : 0.06 * (1 - d / 220);
-  if (!sir && vol < 0.005) return;
-  try {
-    const c = ctx ||= new window.AudioContext();
-    if (c.state !== 'running') return void c.resume?.();
-    if (!sir) {
-      const o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain();
-      o.type = 'sawtooth'; o.frequency.value = 900; l.frequency.value = 0.55; lg.gain.value = 320; g.gain.value = 0;
-      l.connect(lg).connect(o.frequency); o.connect(g).connect(c.destination); o.start(); l.start(); sir = { o, l, g };
-    }
-    sir.g.gain.setTargetAtTime(Math.max(0, vol), c.currentTime, 0.25);
-    if (vol <= 0) { sir.o.stop(c.currentTime + 1); sir.l.stop(c.currentTime + 1); sir = null; }
-  } catch { /* 오디오 불가 */ }
-}
+// 사이렌 소리는 없앴다(사용자 요청 2026-12-11). 경광등과 비키기 동작은 그대로 두고, 호출은 아무것도 하지 않는다.
+export function siren() {}
