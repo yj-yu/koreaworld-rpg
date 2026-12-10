@@ -73,7 +73,7 @@ export function createWalking(
         return;
       }
     }
-    if (st.seat?.()) return; // 벤치 등에 앉음(public/interact), 움직이면 일어남
+    if (st.seat?.(dt)) return; // 벤치 등에 앉음(public/interact), 움직이면 일어남
     const [fwd, side, run] = axes(keys), sp = st.bike ? (run ? 10.5 : 6.5) : (run ? 9 : 4.2) * (st.walkMul || 1), mv = fwd || side;
     velVec.set(0, 0, 0);
     if (mv) {

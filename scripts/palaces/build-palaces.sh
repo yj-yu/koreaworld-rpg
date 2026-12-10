@@ -14,6 +14,11 @@ for f in public/models/heroes/palace-*.glb; do
   mv "$f.tmp.glb" "$f"
 done
 python3 scripts/palaces/apply_palace_meta.py
+# 한양도성 성곽 구간 (궁역 메타 뒤: 궁역 히어로를 피해 선을 자른다)
+python3 scripts/palaces/prepare_citywall.py
+if [[ "$BLENDER" == blender* ]]; then $BLENDER scripts/blender/gen_citywall.py; else $BLENDER scripts/blender/gen_citywall.py; fi
+for f in public/models/heroes/hanyang-wall-*.glb; do npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 >/dev/null; mv "$f.tmp.glb" "$f"; done
+python3 scripts/palaces/apply_citywall_meta.py
 # 궁역 안 일반 청크 건물 제거 후 ARCH 아카이브 증분 동기화, 운동장 지문 갱신 (git HEAD 청크 기준)
 node scripts/audit-conflicts.mjs --fix
 node scripts/palaces/sync-arch-after-removal.mjs

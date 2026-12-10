@@ -241,28 +241,57 @@ export function buildRoadGraph(mapRoads, places, zones) {
     return id;
   };
   let maskedHanEdges = 0;
-  const pushPair = (u, v, cls, w, arr) => {
+  // 분리 차로(중앙분리대 양쪽에 따로 그린 일방 도로): 같은 등급의 나란한 선이 4m~폭 안에 있으면 그 선은 일방이다.
+  // 우측 통행이라 짝 선이 왼쪽에 오는 방향만 달리고, 차로는 두 선 사이 중앙선(sep/2)부터 바깥 가장자리까지 나눈다.
+  const segG = new Map();
+  roads.forEach((r, ri) => { if (r[0] <= 3 && r[1] >= 7) for (let i = 2; i + 3 < r.length; i += 2) pushMap(segG, kF((r[i] + r[i + 2]) / 2, (r[i + 1] + r[i + 3]) / 2, 40), ri, i); });
+  const oneWay = roads.map((r, ri) => {
+    if (r[0] > 3 || r[1] < 7) return null;
+    let n = 0, hit = 0, left = 0, sep = 0;
+    for (let i = 2; i + 3 < r.length; i += 2) {
+      const mx = (r[i] + r[i + 2]) / 2, mz = (r[i + 1] + r[i + 3]) / 2, l = Mhypot(r[i + 2] - r[i], r[i + 3] - r[i + 1]) || 1, dx = (r[i + 2] - r[i]) / l, dz = (r[i + 3] - r[i + 1]) / l;
+      let bd = Infinity, side = 0;
+      n++;
+      for (let gx = Mfloor(mx / 40) - 1; gx <= Mfloor(mx / 40) + 1; gx++) for (let gz = Mfloor(mz / 40) - 1; gz <= Mfloor(mz / 40) + 1; gz++) {
+        const a = segG.get(cellKey(gx, gz));
+        if (a) for (let q = 0; q < a.length; q += 2) {
+          const o = roads[a[q]], j = a[q + 1];
+          if (a[q] === ri || o[0] !== r[0]) continue;
+          if (Mabs((o[j + 2] - o[j]) * dx + (o[j + 3] - o[j + 1]) * dz) < 0.94 * Mhypot(o[j + 2] - o[j], o[j + 3] - o[j + 1])) continue;
+          const p = segProj(mx, mz, o[j], o[j + 1], o[j + 2], o[j + 3]), d = Msqrt(p[3]);
+          if (p[0] > 0 && p[0] < 1 && d > 4 && d < Mmax(r[1], o[1]) && d < bd) { bd = d; side = (p[1] - mx) * -dz + (p[2] - mz) * dx; }
+        }
+      }
+      if (bd < Infinity) { hit++; sep += bd; if (side < 0) left++; }
+    }
+    return hit >= n * 0.6 ? [left * 2 >= hit ? 1 : -1, sep / hit] : null;
+  });
+  const pushPair = (u, v, cls, w, arr, ow) => {
     if (u === v || arr.length < 4) return;
-    const pts = new Float32Array(arr), e0 = mkEdge(edges.length, u, v, cls, w, pts);
-    if (!e0) return;
-    const h = classifyHanEdge(pts);
+    const pts = new Float32Array(arr), h = classifyHanEdge(pts);
     if (h === 2) { maskedHanEdges += 2; return; }
     const n = arr.length, rev = new Float32Array(n);
     for (let i = 0; i < n; i += 2) { rev[n - 2 - i] = arr[i]; rev[n - 1 - i] = arr[i + 1]; }
-    for (const e of [e0, mkEdge(edges.length + 1, v, u, cls, w, rev)]) { e.bridge = h === 1; edges.push(e); nodes[e.u][3].push(e.id); }
+    for (const [a, b, P, s] of [[u, v, pts, 1], [v, u, rev, -1]]) {
+      if (ow && ow[0] !== s) continue;
+      const e = mkEdge(edges.length, a, b, cls, w, P);
+      if (!e) return;
+      e.bridge = h === 1; if (ow) e.sep = ow[1];
+      edges.push(e); nodes[e.u][3].push(e.id);
+    }
   };
-  for (const P of roads) {
+  roads.forEach((P, ri) => {
     let run = [P[2], P[3]], u = nodeAt(P[2], P[3], P[0]);
     for (let i = 4; i + 1 < P.length; i += 2) {
       const x = P[i], z = P[i + 1];
       run.push(x, z);
       if (i + 2 >= P.length || (cellTouch.get(k4(x, z)) || 0) >= 2) {
         const v = nodeAt(x, z, P[0]);
-        pushPair(u, v, P[0], P[1], run);
+        pushPair(u, v, P[0], P[1], run, oneWay[ri]);
         u = v; run = [x, z];
       }
     }
-  }
+  });
   const inCampus = (x, z) => (zones || []).some(({ poly: P }) => {
     if (!P || P.length < 6 || !pointInPoly(x, z, P)) return false;
     for (let i = 0; i < P.length; i += 2) if (segProj(x, z, P[i], P[i + 1], P[(i + 2) % P.length], P[(i + 3) % P.length])[3] <= 900) return false;
@@ -430,6 +459,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const breakables = createBreakables({ scene, st, onHit: spd => st?.car?.onHit?.(Math.min(6, spd * 0.3)) });
   const lowSpec = !!isLowSpec?.();
   const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
+  if (TM.help) globalThis.__game?.ui?.addHelp?.(...TM.help);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
   const _bulbs = (TM.bulbs || [0x1e242c, 0xff3b30, 0xffb703, 0x22c55e]).map(c => new THREE.Color(c));
@@ -731,9 +761,11 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   }
 
   // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.3m, 최대 4차로).
-  const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround(e.w * 0.5 / 3.4))));
+  const owSpan = e => e.w * 0.5 + e.sep * 0.5 - 1.9;
+  const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((e.sep ? owSpan(e) : e.w * 0.5) / 3.4))));
   const laneOffset = (e, lane) => {
     const n = laneCount(e);
+    if (e.sep && !e.ys) return -e.sep * 0.5 + 0.8 + owSpan(e) / n * (lane + 0.5);
     if (n === 1) return Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22)));
     const half = e.w * 0.5;
     return Mmin(half - 1.1, (half * 0.94 / n) * (lane + 0.5));

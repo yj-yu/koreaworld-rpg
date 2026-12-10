@@ -418,7 +418,7 @@ export function createNpcManager(
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // [CIT-1] 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
-    const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, h, wkEnd)) : 1);
+    const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1);
     // [CIT-2] 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
     const crowdArch = (it, zone) => {
       const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);
@@ -533,8 +533,14 @@ export function createNpcManager(
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
-      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
+      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(pl?.ar(sp.x, sp.z, h, wkEnd, it.h, sp.zone) || crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
+    }
+    // 장소별 서 있는 사람 (public/npc/npc-places.js): 노점 상인, 벤치 앞 어르신 모임
+    for (const e of pl?.ex(px, pz, h, wKey === NK[26]) || []) {
+      if (cr.length >= CROWD_MAX + 12 || !slots.has(e.a)) break;
+      const ag = liveCr.get(e.i) || mkA(e.a, hashString(e.i), { pts: [e.x, e.z], vi: 0, d: 1, x: e.x, z: e.z, yaw: e.y, _tv: -1 }, { _cid: e.i, npc: citizens[hashString(e.i) % citizens.length], isCrowd: true, activity: e.ac, wt: 1e9 });
+      liveCr.set(e.i, ag); keptCr.add(e.i); cr.push(ag);
     }
     for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);
     active = next; crowd = cr;
@@ -575,7 +581,11 @@ export function createNpcManager(
   // 일상 동작 (Utility AI): 꼭짓점마다 활동별 확률로 멈춰 가게를 들여다보거나 폰을 보고, 고개를 돌린다. 표: templates.json ib
   const idle = a => {
     const b = !a.wt && T.ib[a.activity], r = Math.random();
-    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) { a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.ph = r < b[1] * .4; a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2); }
+    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) {
+      a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.ph = r < b[1] * .4; a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2);
+      // 벤치에 앉기 (public/npc/npc-places.js seat): 쉬는 활동이면 근처 빈 벤치로 걸어가 앉는다
+      if (a.st = pl?.seat(a)) { a.wt += 6 + r * 30; a.ph = 0; }
+    }
   };
   // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
   const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
@@ -694,6 +704,11 @@ export function createNpcManager(
       let mv = false, lx = 0, lz = 0, lk = 0;
       const kr = rw ? 0 : carReact(a, dt);
       if (kr) mv = kr === 2;
+      else if (a.st && a.wt > 0 && !nc && !hl && !tk) {
+        const s = a.st, r2 = d2(s.x, s.z, a.x, a.z);
+        if (r2 > .15) { const stp = min(r2, a.spd * dt); lx = (s.x - a.x) / r2; lz = (s.z - a.z) / r2; a.x += lx * stp; a.z += lz * stp; a.p = stepWalkPhase(a.p, stp, a.arch, a.hs); mv = true; lk = 6; a.wt += dt; }
+        else { a.x = s.x; a.z = s.z; a.y = s.y; a.sit = 1; lx = sin(s.yaw); lz = cos(s.yaw); lk = 4; }
+      }
       else if (!ps && (rw ? rem > 2.1 : g ? rem > .35 : nV > 1)) {
         if (rem > .34) {
           const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * .85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1)) * dt);
@@ -716,7 +731,9 @@ export function createNpcManager(
       o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
-      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 : a.ph && a.wt > 0 ? -1 : 0; slot.r[k * 3 + 2] = slot.i;
+      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
+      slot.r[k * 3 + 2] = slot.i;
+      if (a.st && !(a.wt > 0)) { pl?.free(a.st.k); a.st = a.sit = 0; }
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr) {
         if ((hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
@@ -769,13 +786,15 @@ export function createNpcManager(
   Promise.all([getJ('data/citizens/capacity.bin', 'arrayBuffer'), getJ('data/citizens/curves.json')])
     .then(([b, c]) => { if (!disposed) { dens = createCitizenDensity(b, c); lastKey = ''; } })
     .catch(e => console.warn('[CIT-1] citizen density off:', e.message));
+  let pl = null;
   const readyPromise = Promise.all([
     getJ(NC.u[0]), getJ('data/npc/seoul-citizens.json'), getJ('data/npc/templates.json'),
     getJ(assetUrl(NC.u[3]), 'arrayBuffer'), getJ('data/npc/routines.json').catch(() => ({})),
   ]).then(async ([pack, data, tpl, bBuf, rt]) => {
     const ars = pack.archetypes || [], loaded = await Promise.all(ars.map(a => loadGlbGeometries(assetUrl(a.file))));
     if (disposed) return void loaded.forEach(gs => Object.values(gs).forEach(x => x.dispose()));
-    setNpcTemplates(T = tpl); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
+    setNpcTemplates(T = tpl);
+    import(/* @vite-ignore */ new URL('npc/npc-places.js', D.baseURI).href).then(m => m.create({ getJ, toX, toZ, scene, ar: T.ar })).then(x => { pl = x; lastKey = ''; }, e => console.warn('[places] off', e.message)); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
     drawerEl.innerHTML = fmtTpl(ui.dh, [ui.ir.map((x, i) => f(13, [i, x.label])).join(''), ui.st.map(s => f(14, [s])).join(''), esc(topics[0] || ''), topics.map(t => f(13, [esc(t), ''])).join(''), cfg.model, cfg.endpoint]);
     el(NID[6]).value = getKey();
     try { const m = localStorage[lmKey]; if (m) { el(NK[9]).value = cfg.tier = LM; el('c-model').value = cfg.model = m; } } catch {}

@@ -4,6 +4,8 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Pass -- --matte-surround to export the separate finish study.
 Pass -- --wood-chip-mulch to export the matte variant with loose mulch.
 Pass -- --matte-slot-walls to export the matte variant with dull slot throats.
+Pass -- --miter-joints to export the matte variant with recessed granite joints.
+Pass -- --paving-reveal to export the matte variant with a deeper outer bevel.
 """
 import sys
 from math import cos, sin, tau
@@ -35,7 +37,12 @@ GRANITE = (0.66, 0.67, 0.65)
 GRANITE_BEVEL_BASE = (0.24, 0.25, 0.23)
 FRAME_BEVEL = 0.016
 PAVING_BEVEL = 0.009
+PAVING_REVEAL_WIDTH = 0.018
+PAVING_REVEAL_DEPTH = 0.018
 GRANITE_SEAT = (0.44, 0.44, 0.41)
+GRANITE_JOINT = (0.35, 0.35, 0.33)
+MITER_HALF_OFFSET = 0.004
+MITER_DEPTH = 0.004
 IRON = (0.28, 0.30, 0.32)
 SOIL_STAINED_IRON = (0.34, 0.31, 0.27)
 IRON_BEVEL = (0.26, 0.28, 0.30)
@@ -151,21 +158,61 @@ def add_panel(mesh, colors, rotate, stain_strength, matte_slot_walls):
             mesh.faces.new(wall)
 
 
+def recess_granite_miters(curb):
+    """Cut four V-joints through the top shoulder, tapering at both chamfers."""
+    surface = [face for face in curb.faces if any(v.co.z == 0 for v in face.verts)]
+    shoulders = {}
+    for face in surface:
+        corners = list(face.verts)
+        # One axis stays at the ring radius and on the same side of the grate.
+        side_axis = next(axis for axis in (0, 1) if all(
+            abs(v.co[axis]) >= abs(v.co[1 - axis])
+            and v.co[axis] * corners[0].co[axis] > 0 for v in corners
+        ))
+        tangent = 1 - side_axis
+        inset = []
+        for vertex in corners:
+            shoulder = vertex
+            if vertex.co.z == 0:
+                key = (vertex, side_axis)
+                if key not in shoulders:
+                    point = vertex.co.copy()
+                    point[tangent] += MITER_HALF_OFFSET if point[tangent] < 0 else -MITER_HALF_OFFSET
+                    shoulders[key] = curb.verts.new(point)
+                shoulder = shoulders[key]
+            inset.append(shoulder)
+        curb.faces.new(inset)
+        for edge in range(len(corners)):
+            following = (edge + 1) % len(corners)
+            start, end = corners[edge], corners[following]
+            if start.co[tangent] * end.co[tangent] > 0:
+                joint = tuple(dict.fromkeys((start, end, inset[following], inset[edge])))
+                if len(joint) >= 3:
+                    curb.faces.new(joint)
+    bmesh.ops.delete(curb, geom=surface, context='FACES_ONLY')
+    for vertex, _ in shoulders:
+        vertex.co.z = -MITER_DEPTH
+
+
 def main():
     clear_scene()
     matte_slot_walls = "--matte-slot-walls" in sys.argv
     wood_chip_mulch = "--wood-chip-mulch" in sys.argv
-    if matte_slot_walls and wood_chip_mulch:
-        raise ValueError("Choose either --matte-slot-walls or --wood-chip-mulch")
+    miter_joints = "--miter-joints" in sys.argv
+    paving_reveal = "--paving-reveal" in sys.argv
+    if sum((matte_slot_walls, wood_chip_mulch, miter_joints, paving_reveal)) > 1:
+        raise ValueError("Choose one matte variant")
     mesh, colors = bmesh.new(), {}
     outer_half, inner_half = 0.72, 0.61
     curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, FRAME_BEVEL)
-    # Narrow the outside chamfer while retaining the wider inner chamfer
-    # above the cast panels.
+    # Size the outside chamfer independently of the inner chamfer.
     outer_top = outer_half - FRAME_BEVEL
+    paving_bevel = PAVING_REVEAL_WIDTH if paving_reveal else PAVING_BEVEL
     for vertex in curb.verts:
         if abs(abs(vertex.co.x) - outer_top) < 1e-6 and abs(vertex.co.z) < 1e-6:
-            vertex.co.xy *= (outer_half - PAVING_BEVEL) / outer_top
+            vertex.co.xy *= (outer_half - paving_bevel) / outer_top
+        if paving_reveal and abs(abs(vertex.co.x) - outer_half) < 1e-6 and abs(vertex.co.z + 0.012) < 1e-6:
+            vertex.co.z = -PAVING_REVEAL_DEPTH
     # Continue the inside face into a stone seat. The seat catches the solid
     # cast rim while stopping short of the slot ends (0.561 m from the center).
     inner_corners = {
@@ -184,11 +231,15 @@ def main():
     for outside, inside in zip(rings, rings[1:]):
         for index, next_index in enumerate((1, 2, 3, 0)):
             curb.faces.new((outside[index], outside[next_index], inside[next_index], inside[index]))
+    if miter_joints:
+        recess_granite_miters(curb)
     add_part(mesh, colors, curb, GRANITE)
     for vertex in mesh.verts:
         radius = max(abs(vertex.co.x), abs(vertex.co.y))
         # The lower arris reads as a recessed joint against flush paving.
-        if abs(radius - outer_half) < 1e-6:
+        if miter_joints and abs(vertex.co.z + MITER_DEPTH) < 1e-6:
+            colors[vertex] = GRANITE_JOINT
+        elif abs(radius - outer_half) < 1e-6:
             colors[vertex] = GRANITE_BEVEL_BASE
         elif vertex.co.z <= PANEL_BOTTOM + 1e-6 and radius <= inner_half + 1e-6:
             colors[vertex] = GRANITE_SEAT
@@ -205,14 +256,18 @@ def main():
 
     if wood_chip_mulch:
         add_wood_chips(mesh, colors)
-    if wood_chip_mulch or matte_slot_walls or "--matte-surround" in sys.argv:
+    if wood_chip_mulch or matte_slot_walls or miter_joints or paving_reveal or "--matte-surround" in sys.argv:
         filename = "seoul-tree-grate-illustrative-matte-surround.glb"
         finishes = (
             ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
-             (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL, *WOOD_CHIPS)),
+             (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, GRANITE_JOINT, SOIL, *WOOD_CHIPS)),
         )
         if wood_chip_mulch:
             filename = "seoul-tree-grate-illustrative-wood-chip-mulch.glb"
+        if miter_joints:
+            filename = "seoul-tree-grate-illustrative-miter-joints.glb"
+        if paving_reveal:
+            filename = "seoul-tree-grate-illustrative-paving-reveal.glb"
         if matte_slot_walls:
             filename = "seoul-tree-grate-illustrative-matte-slot-walls.glb"
             finishes += (

@@ -59,11 +59,12 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const LEl = mk('div', { id: 'mb-stick' }, LKnob, mk('span', { id: 'mb-stick-label', textContent: '이동' }));
   const REl = mk('div', { id: 'mb-look-stick' }, RKnob, mk('span', { id: 'mb-look-label', textContent: '시점 회전' }));
   const actionsEl = mk('div', { id: 'mb-actions' }), quickEl = mk('div', { id: 'mb-quick' });
-  const mkAct = (id, textContent, hidden = false) => { const b = mk('button', { type: 'button', id, className: 'mb-act-btn', textContent, hidden }); actionsEl.append(b); return b; };
+  const lab = (b, t) => { const i = t.indexOf(' '); b.innerHTML = `<b>${t.slice(0, i)}</b><small>${t.slice(i + 1)}</small>`; b.setAttribute('aria-label', t.slice(i + 1)); };
+  const mkAct = (id, t, hidden = false) => { const b = mk('button', { type: 'button', id, className: 'mb-act-btn', hidden }); lab(b, t); actionsEl.append(b); return b; };
   const [btnCar, btnFly, btnSubway, btnBoost, btnJump, btnTod, btnVehCycle, btnDescend] = [
-    ['mb-btn-car', '🚕 차량 F'], ['mb-btn-fly', '🕊 비행 G'], ['mb-btn-subway', '🚇 지하철 U'],
-    ['mb-btn-boost', '⚡ 달리기'], ['mb-btn-jump', '⬆ 점프'], ['mb-btn-tod', '🌇 시간 T'],
-    ['mb-btn-veh-cycle', '🔄 차종 V', true], ['mb-btn-descend', '⬇ 하강', true],
+    ['mb-btn-car', '🚗 차'], ['mb-btn-fly', '🕊️ 비행'], ['mb-btn-subway', '🚇 지하철', true],
+    ['mb-btn-boost', '⚡ 달리기'], ['mb-btn-jump', '⬆️ 점프'], ['mb-btn-tod', '🌇 시간', true],
+    ['mb-btn-veh-cycle', '🔄 차종', true], ['mb-btn-descend', '⬇️ 하강', true],
   ].map(a => mkAct(...a));
 
   const isAirVeh = () => {
@@ -79,6 +80,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     ['mb-q-map', '🗺 지도', () => map?.toggleBig?.(st)],
     ['mb-q-quest', '📋 퀘스트', () => (quests?.togglePanel || quests?.toggle)?.()],
     ['mb-q-avatar', '👕 아바타', () => (avatar?.toggleModal || avatar?.openModal)?.()],
+    ['mb-q-auto', '🎯 자동 Z', () => ['keydown', 'keyup'].forEach(t => dispatchEvent(new KeyboardEvent(t, { code: 'KeyZ', key: 'z' })))],
   ]) {
     const b = mk('button', { type: 'button', id, className: 'mb-qbtn', textContent });
     b.onclick = e => { e.stopPropagation(); fn(); };
@@ -182,12 +184,12 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if (sig === lastSig) return;
     lastSig = sig;
     const dr = m === 'drive', fl = m === 'fly';
-    btnCar.textContent = dr ? '🚶 하차 F' : '🚕 차량 F'; btnCar.classList.toggle('accent-car', dr);
-    btnVehCycle.hidden = !dr;
-    btnBoost.textContent = dr ? '🔥 부스트' : fl ? '🔥 가속비행' : '⚡ 달리기';
-    btnJump.textContent = dr ? (air ? '⬆ 상승' : '🛑 브레이크') : fl ? '⬆ 상승' : '⬆ 점프';
+    lab(btnCar, dr ? '🚶 내리기' : '🚗 차'); btnCar.classList.toggle('accent-car', dr);
+    btnVehCycle.hidden = !dr; btnSubway.hidden = !cut;
+    lab(btnBoost, dr ? '🔥 부스트' : fl ? '🔥 가속' : '⚡ 달리기');
+    lab(btnJump, dr ? (air ? '⬆️ 상승' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;
-    btnFly.textContent = fl ? '🚶 착지 G' : cut ? '🚇 역투시 G' : '🕊 비행 G';
+    lab(btnFly, fl ? '🚶 착지' : cut ? '🚇 역투시' : '🕊️ 비행');
     btnFly.classList.toggle('accent-fly', fl || cut);
   }
 

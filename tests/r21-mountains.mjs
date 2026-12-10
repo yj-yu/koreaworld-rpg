@@ -23,7 +23,9 @@ const toAB = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   assert.match(t1, /gMs=S\(/, 'soil-rock moss/pine-needle collar present');
   assert.match(t1, /trSn=uSnow\*\(1\.-w0\)/, 'R15 snow hook preserved');
   assert.match(t1, /gLdg=/, 'horizontal ledge snow catch present');
-  assert.doesNotMatch(t1 + t2 + t3, /totalEmissiveRadiance/, 'zero terrain night-glow leak');
+  // Terrain may only dim the night fill (totalEmissiveRadiance*=...), never add or assign glow.
+  assert.doesNotMatch(t1 + t2 + t3, /totalEmissiveRadiance\s*(\+=|-=|=(?!=))/, 'zero terrain night-glow leak');
+  for (const m of (t1 + t2 + t3).matchAll(/totalEmissiveRadiance\*=([^;]+);/g)) assert.match(m[1], /^1\.-\.?\d*\*/, 'terrain emissive change must be a dimming factor 1.-k*x');
   assert.match(t2, /gRg=clamp\(/, 'directional granite roughness modulation present');
   assert.match(t2, /\.68,\.92/, 'granite roughness stays within 0.68..0.92');
   assert.match(t3, /normal=normalize\(mix\(normal/, 'terrain normal perturbation preserved');

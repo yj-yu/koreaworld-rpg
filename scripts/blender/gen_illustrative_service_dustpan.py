@@ -4,6 +4,7 @@ Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb to export the comparison blockout.
 Append -- --hanging-eye to export the grip variant.
 Append -- --sweep-lip to export the floor-contact variant.
+Append -- --flared-socket to export the molded handle socket variant.
 """
 import argparse
 import sys
@@ -22,6 +23,7 @@ from gen_seoul_street_furniture import (
 FILENAME = "seoul-service-dustpan-illustrative.glb"
 HANGING_EYE_FILENAME = "seoul-service-dustpan-illustrative-hanging-eye.glb"
 SWEEP_LIP_FILENAME = "seoul-service-dustpan-illustrative-sweep-lip.glb"
+FLARED_SOCKET_FILENAME = "seoul-service-dustpan-illustrative-flared-socket.glb"
 PAN = (0.31, 0.42, 0.50)
 GRIP = (0.18, 0.26, 0.32)
 SHAFT = (0.58, 0.61, 0.61)
@@ -106,12 +108,52 @@ def sweep_lip():
     return mesh
 
 
+def flared_socket(base, top):
+    """Seat a flared molded boss at the bowl floor and bevel the shaft entry."""
+    mesh = bmesh.new()
+    axis = (top - base).normalized()
+    cross = Vector((0, axis.z, -axis.y))
+    segments = 12
+    # Set the foot forward into the pan, then align the mouth with the shaft.
+    # Each ring gives the distance along the shaft, forward offset and radius.
+    profile = (
+        (-0.095, -0.022, 0.028),
+        (-0.055, -0.018, 0.029),
+        (0.012, -0.008, 0.025),
+        (0.050, 0.000, 0.018),
+        (0.062, 0.000, 0.017),
+        (0.067, 0.000, 0.014),
+        (0.067, 0.000, 0.011),
+        (0.064, 0.000, 0.0105),
+        (0.048, 0.000, 0.0105),
+    )
+    rings = []
+    for height, offset, radius in profile:
+        center = base + axis * height + cross * offset
+        rings.append([
+            mesh.verts.new(center + radius * (
+                Vector((cos(tau * i / segments), 0, 0))
+                + cross * sin(tau * i / segments)
+            ))
+            for i in range(segments)
+        ])
+    for ring, adjacent in zip(rings, rings[1:]):
+        for i in range(segments):
+            following = (i + 1) % segments
+            mesh.faces.new((ring[i], ring[following], adjacent[following], adjacent[i]))
+    mesh.faces.new(rings[0][::-1])
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--blockout", type=Path)
     variants.add_argument("--hanging-eye", action="store_true")
     variants.add_argument("--sweep-lip", action="store_true")
+    variants.add_argument("--flared-socket", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -126,8 +168,11 @@ def main():
         pan = make_box(0.346, 0.264, 0.122, (0, 0, 0.061))
     else:
         pan = molded_pan()
-        # Both the shaft and its socket extend inside the back of the pan.
-        handle_part(-0.01, 0.076, 0.021, PAN)
+        if args.flared_socket:
+            add_part(mesh, colors, flared_socket(base, top), PAN, smooth=True)
+        else:
+            # Both the shaft and its socket extend inside the back of the pan.
+            handle_part(-0.01, 0.076, 0.021, PAN)
         if args.hanging_eye:
             add_part(mesh, colors, hanging_eye(base.lerp(top, 0.979)), GRIP)
         else:
@@ -139,6 +184,8 @@ def main():
     if args.sweep_lip:
         add_part(mesh, colors, sweep_lip(), RUBBER)
         filename = SWEEP_LIP_FILENAME
+    if args.flared_socket:
+        filename = FLARED_SOCKET_FILENAME
     if args.blockout:
         filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.69, metallic=0,
