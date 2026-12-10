@@ -171,6 +171,8 @@ const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/ci
   st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, THREE, camera, velVec, toLL, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
   guAt: (x, z) => detectSeoulDistrictStrict(...toLL(x, z))?.name, phone: () => window.__game.phone?.(),
 })).then(i => (R.interact = i)));
+// 차량 충돌, 탈취, 1인칭(C), 라디오(R): 번들 밖 모듈(public/carjack)
+const ensureCj = once(() => import(/* @vite-ignore */ new URL('carjack/carjack.js', D.baseURI).href).then(m => (R.cj = m.createCarjack({ THREE, st, keys, camera, velVec, toast, getPerson, setMode, surfaceAt, coll }))));
 
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
@@ -267,6 +269,7 @@ function setMode(m) {
 }
 
 function toggleCar(force = false) {
+  if (!force && R.cj?.f()) return;
   if (!R.fleet) { ensureFleet().then(() => toggleCar(force)); return; }
   if (st.mode === 'drive' && !force) return setMode('walk');
   if (force || C.pos.distanceTo(P) > 9) {
@@ -463,7 +466,7 @@ const stBtn = $(HP[17]); stBtn.style.display = 'block';
 stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
   try { if (localStorage.getItem(LSK[6]) === 'avatar') setSkinMode('avatar', true); else if (localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
-  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract();
+  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract(); void ensureCj();
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
@@ -471,7 +474,7 @@ stBtn.onclick = () => {
   } else toast(T[8]);
 };
 
-let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt } });
+let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
 
 function stepWorld(dt, fdt, live) {
   mobile.update(dt, fdt);
@@ -480,7 +483,7 @@ function stepWorld(dt, fdt, live) {
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   updateCamera(dt); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
-  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact]) s?.update(dt, P, env.tod);
+  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact, R.cj]) s?.update(dt, P, env.tod);
   for (const p of streetProps) p.update(dt, P);
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }

@@ -6,6 +6,7 @@ Append -- --eased-rails to export the loop-pull variant with chamfered top rails
 Append -- --molded-feet to add slip-on feet to the eased-rail variant.
 Append -- --matte-feet for molded feet with a separate rubber finish.
 Append -- --ribbed-liner to add a molded insert to the drip tray.
+Append -- --split-liner to leave a central runoff channel in the insert.
 """
 import argparse
 import sys
@@ -23,6 +24,7 @@ EASED_RAILS_FILENAME = "seoul-umbrella-stand-illustrative-eased-rails.glb"
 MOLDED_FEET_FILENAME = "seoul-umbrella-stand-illustrative-molded-feet.glb"
 MATTE_FEET_FILENAME = "seoul-umbrella-stand-illustrative-matte-feet.glb"
 RIBBED_LINER_FILENAME = "seoul-umbrella-stand-illustrative-ribbed-liner.glb"
+SPLIT_LINER_FILENAME = "seoul-umbrella-stand-illustrative-split-liner.glb"
 FRAME = (0.37, 0.43, 0.42)
 FEET = (0.18, 0.19, 0.18)
 LINER = (0.23, 0.25, 0.23)
@@ -81,7 +83,7 @@ def add_tray_pull(mesh, colors):
     add_part(mesh, colors, pull, (0.58, 0.61, 0.59))
 
 
-def add_ribbed_liner(mesh, colors):
+def add_ribbed_liner(mesh, colors, x_min, x_max):
     """Extrude the rib profile, leaving a runoff gap around the insert."""
     liner = bmesh.new()
     # The underside seats into the tray floor by 0.2 mm.
@@ -94,7 +96,7 @@ def add_ribbed_liner(mesh, colors):
     profile.extend(((0.075, 0.057), (0.075, 0.0538)))
     left, right = [
         [liner.verts.new((x, y, z)) for y, z in profile]
-        for x in (-0.200, 0.200)
+        for x in (x_min, x_max)
     ]
     liner.faces.new(left)
     liner.faces.new(right[::-1])
@@ -106,10 +108,10 @@ def add_ribbed_liner(mesh, colors):
 
 
 def main(tray_pull=False, eased_rails=False, molded_feet=False, matte_feet=False,
-         ribbed_liner=False):
+         ribbed_liner=False, split_liner=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    matte_feet = matte_feet or ribbed_liner
+    matte_feet = matte_feet or ribbed_liner or split_liner
     molded_feet = molded_feet or matte_feet
     eased_rails = eased_rails or molded_feet
 
@@ -166,9 +168,13 @@ def main(tray_pull=False, eased_rails=False, molded_feet=False, matte_feet=False
     if matte_feet:
         filename = MATTE_FEET_FILENAME
         finishes = (("MatteRubberFeet", (FEET,), 0.88, 0.0),)
-    if ribbed_liner:
-        add_ribbed_liner(mesh, colors)
-        filename = RIBBED_LINER_FILENAME
+    if ribbed_liner or split_liner:
+        # Two inserts let water off both banks of ribs into the exposed tray.
+        # The channel joins the front and rear gaps around the rubber.
+        spans = ((-0.200, -0.012), (0.012, 0.200)) if split_liner else ((-0.200, 0.200),)
+        for x_min, x_max in spans:
+            add_ribbed_liner(mesh, colors, x_min, x_max)
+        filename = SPLIT_LINER_FILENAME if split_liner else RIBBED_LINER_FILENAME
         finishes = (("MatteRubber", (FEET, LINER), 0.88, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.58,
                         metallic=0.22, illustrative=True, finishes=finishes)
@@ -182,5 +188,6 @@ if __name__ == "__main__":
     variants.add_argument("--molded-feet", action="store_true")
     variants.add_argument("--matte-feet", action="store_true")
     variants.add_argument("--ribbed-liner", action="store_true")
+    variants.add_argument("--split-liner", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     main(**vars(args))

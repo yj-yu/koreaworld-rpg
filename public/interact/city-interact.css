@@ -34,3 +34,7 @@
 .ci-win iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (max-width: 700px) { .ci-win { right: 4vw; left: 4vw; width: auto; top: 8vh; height: 70vh; } }
 @media (min-width: 701px) { .ci-panel.ci-left { justify-content: flex-start; padding-left: max(14px, calc(50vw - 600px)); } }
+.ci-win-tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #1e293b; font: 12px Pretendard, system-ui, sans-serif; color: #94a3b8; }
+.ci-win-tabs button { padding: 4px 10px; border-radius: 99px; border: 1px solid #475569; background: transparent; color: #e2e8f0; font: inherit; cursor: pointer; }
+.ci-win-tabs button.on { background: #03c75a; border-color: #03c75a; color: #fff; font-weight: 700; }
+.ci-win-tabs span { margin-left: auto; }
