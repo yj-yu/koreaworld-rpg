@@ -152,7 +152,8 @@ for (const l of layers) l.dispose();
 assert.equal(scene.children.length, 0, 'dispose removes every mesh');
 
 // ── ③ [B84] src/props/rooftop-props.js 입면 소품: 가짜 collider(두 청크) + streamer 두 가지(root 없음 / 있음) ──
-const facade = await import('../src/props/rooftop-props.js');
+// [BLDG-C107] 입면 소품 판정은 빌드 단계(scripts/bake-street-props.mjs)로, 판정 코드는 scripts/lib/street-props-place.mjs(옛 런타임 rebuild 그대로)에서 시험, ④ bake put은 런타임에서
+const facade = await import('../scripts/lib/street-props-place.mjs'), runtime = await import('../src/props/rooftop-props.js');
 // 지면 기복 ±0.25m, C92~C94 경사 보정(6점 최고,최저 바닥)이 평지와 다른 값으로 돌게(워커 청크는 평지로 빌드해 건물 높이 h = 지붕 − 지면이 거의 그대로)
 const HS = (x, z) => 0.15 * Math.sin(x / 5) + 0.1 * Math.cos(z / 4);
 const SLOTS = { 4: 'building-glass-canopy', 5: 'commercial-awning', 6: 'hanok-gate', 17: 'villa-stair-entry', 18: 'seoul-convenience-front' };
@@ -208,7 +209,7 @@ const bakeRows = [[14, 260, 1.5, 240, 0.5, 2, 1, 3], [11, 255, 0.2, 245, -1.2], 
 const tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 const bakeRun = async bake => {
   globalThis.fetch = async path => { if (path === 'data/rooftop-props-meta.json') return new Response(rooftopMetaBuf); if (path.endsWith('.glb')) return new Response(await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url))); const t = path.match(/bake_(-?\d+_-?\d+)\.json$/); if (t && bake === 'fail') throw new Error('offline'); return Response.json(path.endsWith('bake-tiles.json') ? (bake === 'fail' ? ['0_0'] : [...new Set((bake || []).map(tileOf))]) : t && bake ? bake.filter(r => tileOf(r) === t[1]) : []); };
-  const bScene = new THREE.Scene(), props = facade.createRooftopProps({
+  const bScene = new THREE.Scene(), props = runtime.createRooftopProps({
     scene: bScene, coll: fColl, heightAt: HS, isLowSpec: () => false,
     manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], bake: { '0,0': bakeRows } }, // [A50] 예전 manifest.bake 키는 런타임이 읽지 않음(남아 있어도 그리지 않아야)
     streamer: { committedCount: 1, roadSegsAround, *roadWaysAround(x, z, r) { yield* ways; }, root: fGroup, mats },

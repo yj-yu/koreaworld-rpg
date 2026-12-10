@@ -47,6 +47,7 @@ const buildConsumers = {
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
+  'npc/chat-intents.json': ['public/npc/npc-ui.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
   'seoul-intersections-raw.json': ['scripts/build-intersections.mjs'],
 };
@@ -90,7 +91,7 @@ const consumers = {
   'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/seoul-boot.js'],
   'subway-meta.json': ['src/subway.js'],
-  'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
+  'subway-stations.json': ['src/main.js'], // [BLDG-C107] rooftop-props 역 소품은 빌드 단계(scripts/bake-street-props.mjs)로
   'tower-names.json': ['public/props-ext/sign-extras.js'],
   'power-lines.json': ['public/props-ext/power-lines.js'],
   'bus-boards.json': ['public/props-ext/bus-boards.js'],

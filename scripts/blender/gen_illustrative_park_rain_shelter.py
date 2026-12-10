@@ -15,6 +15,7 @@ Pass -- --rounded-rakes to export the gutter-cradle variant with rounded rake be
 Pass -- --rounded-eave to round the path-facing flashing bend as well.
 Pass -- --seated-eave-lap to bring the rounded flashing over the roof sheet.
 Pass -- --rounded-outlet to add a formed lip to the seated-eave variant.
+Pass -- --folded-seam-ends to fold the standing seams down at the gutter apron.
 """
 import math
 import sys
@@ -46,6 +47,7 @@ ROUNDED_RAKES_FILENAME = "park-rain-shelter-illustrative-rounded-rakes.glb"
 ROUNDED_EAVE_FILENAME = "park-rain-shelter-illustrative-rounded-eave.glb"
 SEATED_EAVE_LAP_FILENAME = "park-rain-shelter-illustrative-seated-eave-lap.glb"
 ROUNDED_OUTLET_FILENAME = "park-rain-shelter-illustrative-rounded-outlet.glb"
+FOLDED_SEAM_ENDS_FILENAME = "park-rain-shelter-illustrative-folded-seam-ends.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -106,13 +108,33 @@ def make_rake_trim(side, rounded=False):
     return part
 
 
-def make_standing_seam(center_x):
+def make_standing_seam(center_x, folded_end=False):
     # The narrow stem seats in the panel and the asymmetric cap reads as a fold.
     profile = (
         (-0.004, 0.030), (0.003, 0.030), (0.003, 0.040),
         (0.007, 0.040), (0.007, 0.044), (0.005, 0.046),
         (-0.004, 0.046),
     )
+    if folded_end:
+        part = bmesh.new()
+        # Taper the last 30 mm into the apron at the low end. The final
+        # section seats below the apron top while the stem stays in the panel.
+        rings = [
+            [part.verts.new((
+                center_x + width * width_scale,
+                y,
+                ROOF_CENTER - ROOF_SLOPE * y + 0.030 + (height - 0.030) * height_scale,
+            )) for width, height in profile]
+            for y, width_scale, height_scale in (
+                (-0.980, 1, 1), (0.955, 1, 1), (0.974, 0.82, 0.58), (0.985, 0.64, 0.20),
+            )
+        ]
+        part.faces.new(rings[0])
+        for upper, lower in zip(rings, rings[1:]):
+            bridge_rings(part, upper, lower)
+        part.faces.new(rings[-1][::-1])
+        bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+        return part
     part = extrude_eave_profile(profile, half_span=0.980)
     for vertex in part.verts:
         depth, width, height = vertex.co
@@ -268,7 +290,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
          pipe_collars=False, matte_roof=False, split_clamps=False,
          plate_washers=False, gutter_cradles=False, rounded_rakes=False,
-         rounded_eave=False, seated_eave_lap=False, rounded_outlet=False):
+         rounded_eave=False, seated_eave_lap=False, rounded_outlet=False, folded_seam_ends=False):
+    rounded_outlet = rounded_outlet or folded_seam_ends
     seated_eave_lap = seated_eave_lap or rounded_outlet
     rounded_eave = rounded_eave or seated_eave_lap
     rounded_rakes = rounded_rakes or rounded_eave
@@ -352,7 +375,7 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
     box((3.30, 1.98, 0.065), (0, 0, ROOF_CENTER), PANEL, ROOF_SLOPE)
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
         if rake_trim:
-            add_part(mesh, colors, make_standing_seam(x), SEAM)
+            add_part(mesh, colors, make_standing_seam(x, folded_end=folded_seam_ends), SEAM)
         else:
             box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
 
@@ -471,6 +494,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = SEATED_EAVE_LAP_FILENAME
     if rounded_outlet:
         filename = ROUNDED_OUTLET_FILENAME
+    if folded_seam_ends:
+        filename = FOLDED_SEAM_ENDS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True, finishes=finishes)
 
@@ -486,4 +511,5 @@ if __name__ == "__main__":
          gutter_cradles="--gutter-cradles" in args, rounded_rakes="--rounded-rakes" in args,
          rounded_eave="--rounded-eave" in args,
          seated_eave_lap="--seated-eave-lap" in args,
-         rounded_outlet="--rounded-outlet" in args)
+         rounded_outlet="--rounded-outlet" in args,
+         folded_seam_ends="--folded-seam-ends" in args)
