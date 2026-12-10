@@ -98,8 +98,9 @@ for (const [path, source] of sources) {
   }
 }
 assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
+// 서울시 교차로 원자료(seoul-intersections-raw.json)는 런타임이 받지 않고, intersections.json으로 변환할 빌드 입력입니다.
 const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length));
-assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), ...Object.keys(buildConsumers), 'arch-map/index.json', 'npc/manifest.json'].sort());
+assert.deepEqual(publicJson.sort(), [...Object.keys(consumers).filter(name => name !== 'world.json'), ...Object.keys(buildConsumers), 'arch-map/index.json', 'npc/manifest.json', 'seoul-intersections-raw.json'].sort());
 
 const world = json('world-static.json');
 assert.ok(object(world));
