@@ -184,7 +184,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     const renderChips = () => {
       chips.replaceChildren();
       const ms = pool.filter(it => mk(it.key, inp.value)).slice(0, 8);
-      for (const m of ms) mkEl('button', { type: 'button', textContent: m.label, onclick: () => { api.toggleBig(); api.onPick?.(m.x, m.z); } }, chips);
+      for (const m of ms) mkEl('button', { type: 'button', textContent: m.label, onclick: () => emit(m.x, m.z, m.label) }, chips);
       return ms;
     };
     inp.onkeydown = e => {
@@ -192,7 +192,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       if (e.key === 'Escape') api.toggleBig();
       else if (e.key === 'Enter') {
         const q = inp.value.trim(), m = renderChips()[0];
-        if (m && !/https?:|naver|kakao|google|@|\d\s*,/i.test(q)) { api.toggleBig(); api.onPick?.(m.x, m.z); } else if (q) api.onSearch?.(q);
+        if (m && !/https?:|naver|kakao|google|@|\d\s*,/i.test(q)) emit(m.x, m.z, m.label); else if (q) api.onSearch?.(q);
       }
     };
     inp.onkeyup = e => e.stopPropagation(); inp.oninput = renderChips;
@@ -200,8 +200,16 @@ export function makeMap(manifest, streamer = null, cfg) {
     searchUI = { inp, renderChips };
   }
 
+  // 목적지 선택 공용 모드(자동 비행, 자동 주행): pickDest(제목) 동안 큰 지도 클릭, 검색 칩, Enter가 순간이동 대신 목적지를 돌려준다.
+  let pickRes = null; const hintEl = wrap.querySelector('.hint'), hint0 = hintEl?.textContent;
+  const emit = (x, z, label = '') => { const r = pickRes; pickRes = null; api.toggleBig(); if (r) r(api.dest = { x, z, label }); else api.onPick?.(x, z); };
   let lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, stamp = 0, bigX, bigZ, bigCX, bigCZ;
   const api = {
+    dest: null, clearDest() { api.dest = null; },
+    pickDest(title) {
+      if (api.bigOpen) api.toggleBig();
+      return new Promise(r => { pickRes = r; api.toggleBig(); if (hintEl) hintEl.textContent = '🎯 ' + title + ': 지도를 누르거나 장소를 검색하세요 (Esc 취소)'; });
+    },
     bigOpen: false, onPick: null, onSearch: null, onExtend: null, pool, ext, mk, extendKorea, syncCommunity, setScope,
     get scope() { return scope; },
     drawMini(st, _cam = null, force = false) {
@@ -266,11 +274,13 @@ export function makeMap(manifest, streamer = null, cfg) {
       if (!fanG) { fanG = mg.createRadialGradient(0, 0, 0, 0, 0, 120); fanG.addColorStop(0, S[10]); fanG.addColorStop(1, S[11]); }
       mg.save(); mg.translate(hR, hR); mg.rotate(-st.camYaw);
       mg.fillStyle = fanG; mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -PI / 2 - .5, -PI / 2 + .5); mg.closePath(); mg.fill(); mg.restore();
+      const ds = api.dest; if (ds) { let dx = (ds.x - wx) * ppm, dz = (ds.z - wz) * ppm; const dl = Mh(dx, dz), lim = hR - 14; if (dl > lim) { dx *= lim / dl; dz *= lim / dl; } dot(mg, hR + dx, hR + dz, 9); }
       mg.fillStyle = C[23]; mg.font = 'bold 24' + FONT; mg.fillText('N', hR, 20);
     },
     toggleBig(st = curSt) {
       if (st) curSt = st;
       api.bigOpen = !api.bigOpen; wrap.style.display = api.bigOpen ? 'flex' : 'none';
+      if (!api.bigOpen) { if (hintEl) hintEl.textContent = hint0; if (pickRes) { const r = pickRes; pickRes = null; r(null); } }
       if (api.bigOpen) {
         syncCommunity();
         D.pointerLockElement && D.exitPointerLock();
@@ -293,12 +303,14 @@ export function makeMap(manifest, streamer = null, cfg) {
       for (const [col, r, p] of [[C[20], scope === S[23] ? 10 : 15, st.pos], [C[21], scope === S[23] ? 6 : 9, st.car.pos]]) {
         bg.fillStyle = col; bg.strokeStyle = '#fff'; bg.lineWidth = 4; bg.beginPath(); bg.arc(X(p.x), Z(p.z), r, 0, 7); bg.fill(); bg.stroke();
       }
+      if (api.dest) dot(bg, X(api.dest.x), Z(api.dest.z), scope === S[23] ? 8 : 13);
     },
   };
   big.onclick = e => {
     const r = big.getBoundingClientRect(), dm = dimsOf(SCOPES[scope]);
-    api.toggleBig(); api.onPick?.((e.clientX - r.left) / r.width * dm.w / dm.s + dm.b.x0, (e.clientY - r.top) / r.height * dm.h / dm.s + dm.b.z0);
+    emit((e.clientX - r.left) / r.width * dm.w / dm.s + dm.b.x0, (e.clientY - r.top) / r.height * dm.h / dm.s + dm.b.z0);
   };
+  function dot(g, x, y, r) { g.fillStyle = '#ef4444'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r * .35, 0, 7); g.fill(); }
   big.addEventListener('wheel', e => {
     if (!api.bigOpen) return;
     e.preventDefault();
