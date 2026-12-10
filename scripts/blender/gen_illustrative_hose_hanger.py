@@ -14,6 +14,7 @@ import gen_seoul_street_furniture as furniture
 FILENAME = "seoul-hose-hanger-illustrative.glb"
 ROUNDED_PLATE_FILENAME = "seoul-hose-hanger-illustrative-rounded-mount.glb"
 ROUNDED_LIP_FILENAME = "seoul-hose-hanger-illustrative-rounded-lip.glb"
+FLANGED_HEADS_FILENAME = "seoul-hose-hanger-illustrative-flanged-heads.glb"
 COATED_STEEL = (0.28, 0.34, 0.31)
 ZINC = (0.64, 0.65, 0.62)
 HALF_SWEEP = math.radians(60)
@@ -101,12 +102,43 @@ def support_gusset(x):
     return gusset
 
 
+def flanged_head(x, z):
+    """Form a closed hex head with an integral round bearing flange."""
+    head = bmesh.new()
+    directions = [
+        (math.cos(step * math.tau / 12), math.sin(step * math.tau / 12))
+        for step in range(12)
+    ]
+    rings = []
+    for depth, radius, hexagonal in (
+        (0.0075, 0.0105, False),
+        (0.0092, 0.0105, False),
+        (0.0100, 0.0094, False),
+        (0.0100, 0.0076, True),
+        (0.0112, 0.0076, True),
+        (0.0120, 0.0066, True),
+    ):
+        ring = []
+        for step, (dx, dz) in enumerate(directions):
+            reach = radius * math.cos(math.pi / 6) if hexagonal and step % 2 else radius
+            ring.append(head.verts.new((x + reach * dx, -depth, z + reach * dz)))
+        rings.append(ring)
+    for lower, upper in zip(rings, rings[1:]):
+        for step in range(len(directions)):
+            following = (step + 1) % len(directions)
+            head.faces.new((lower[step], lower[following], upper[following], upper[step]))
+    head.faces.new(rings[0][::-1])
+    head.faces.new(rings[-1])
+    return head
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--blockout", type=Path, help="export the rectangular baseline here")
     mode.add_argument("--rounded-mount", action="store_true", help="export the rounded mounting plate variant")
     mode.add_argument("--rounded-lip", action="store_true", help="export the rounded saddle lip variant")
+    mode.add_argument("--flanged-heads", action="store_true", help="export the integral flange hardware variant")
     parser.add_argument("--output", type=Path, help="override the GLB path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output:
@@ -114,7 +146,8 @@ def main():
 
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
-    use_rounded_mount = args.rounded_mount or args.rounded_lip
+    use_rounded_lip = args.rounded_lip or args.flanged_heads
+    use_rounded_mount = args.rounded_mount or use_rounded_lip
     plate = (rounded_mount() if use_rounded_mount
              else furniture.make_box(0.186, 0.008, 0.220, (0, -0.004, 0.110)))
     furniture.add_part(mesh, colors, plate, COATED_STEEL)
@@ -124,21 +157,22 @@ def main():
         slab = furniture.make_box(width, 0.147, 0.040, (0, -0.0785, 0.126))
         furniture.add_part(mesh, colors, slab, COATED_STEEL)
     else:
-        furniture.add_part(mesh, colors, curved_saddle(args.rounded_lip), COATED_STEEL, smooth=True)
+        furniture.add_part(mesh, colors, curved_saddle(use_rounded_lip), COATED_STEEL, smooth=True)
         fastener_axis = Matrix.Rotation(math.pi / 2, 3, "X")
         mounting_heights = (0.186, 0.028) if use_rounded_mount else (0.186,)
         for x in (-0.056, 0.056):
             furniture.add_part(mesh, colors, support_gusset(x), COATED_STEEL)
             for z in mounting_heights:
-                head = furniture.make_cyl(0.008, 0.0066, 0.005, 6, (x, -0.0095, z),
-                                          rot=fastener_axis)
+                head = (flanged_head(x, z) if args.flanged_heads
+                        else furniture.make_cyl(0.008, 0.0066, 0.005, 6, (x, -0.0095, z),
+                                                rot=fastener_axis))
                 furniture.add_part(mesh, colors, head, ZINC)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert all(face.calc_area() > 1e-9 for face in mesh.faces)
     # Smooth along the sweep while retaining the profile's formed edges.
-    smooth_angle = math.radians(16 if args.rounded_lip else 15)
+    smooth_angle = math.radians(16 if use_rounded_lip else 15)
     for edge in mesh.edges:
         edge.smooth = edge.calc_face_angle() < smooth_angle
 
@@ -148,6 +182,8 @@ def main():
         filename = ROUNDED_PLATE_FILENAME
     elif args.rounded_lip:
         filename = ROUNDED_LIP_FILENAME
+    elif args.flanged_heads:
+        filename = FLANGED_HEADS_FILENAME
     if output:
         furniture.OUT_DIR = str(output.resolve().parent)
         filename = output.name

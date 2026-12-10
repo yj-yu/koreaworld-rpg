@@ -67,7 +67,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     return { ok: true, lat: a, lon: o, label: i[0], source: src };
   };
   const find = (q, c = tab) => {
-    init(); const w = i => (i[0].slice(0, q.length) !== q) * 1e6 + dist(i);
+    init(); const w = i => (i[0] === q ? 0 : i[0].startsWith(q) ? 1e6 + (i[2] === 's') * 5e5 : 2e6) + dist(i); // 정확히 같은 이름 먼저, 앞글자가 같으면 역보다 명소 먼저
     return db.filter(i => (c === 'a' || i[2] === c) && map.mk(i[0] + i[1], q)).sort((x, y) => w(x) - w(y)).slice(0, 14);
   };
   const draw = (q = inp.value.trim()) => {

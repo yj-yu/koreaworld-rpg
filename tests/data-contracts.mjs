@@ -44,6 +44,7 @@ const buildConsumers = {
   // 번들 밖 런타임 모듈(E 키 도시 상호작용, JS 가드 밖 지연 로드)
   'city-interact.json': ['public/interact/city-interact.js'],
   'seoul-emergency.json': ['public/carjack/carjack.js'],
+  'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
@@ -89,12 +90,13 @@ const consumers = {
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
   'tower-names.json': ['public/props-ext/sign-extras.js'],
+  'power-lines.json': ['public/props-ext/power-lines.js'],
   'traffic-meta.json': ['src/traffic/index.js'],
   'worker-tables.json': ['src/worker-init-data.js'],
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();
