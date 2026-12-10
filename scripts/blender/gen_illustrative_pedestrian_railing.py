@@ -18,6 +18,8 @@ Append `-- --recessed-visibility-inserts` to recess the pale inserts inside thei
 Append `-- --rounded-visibility-inserts` to round the recessed housings and lenses.
 Append `-- --satin-visibility-inserts` to give the rounded lenses a separate finish.
 Append `-- --shaded-lower-channel` to deepen the lower rail's channel shading.
+Append `-- --softened-picket-corners` to ease the exposed vertical picket corners.
+Append `-- --smooth-picket-normals` for continuous shading across those corners.
 """
 import argparse
 import sys
@@ -50,6 +52,8 @@ RECESSED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-recessed-inse
 ROUNDED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-inserts.glb"
 SATIN_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-satin-inserts.glb"
 SHADED_CHANNEL_FILENAME = "seoul-pedestrian-railing-illustrative-shaded-lower-channel.glb"
+SOFTENED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-softened-picket-corners.glb"
+SMOOTH_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-smooth-picket-normals.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -69,7 +73,8 @@ GASKET = (0.105, 0.11, 0.115)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
-            top_scale=1.0, bevel_segments=1, smooth_sides=False, bevel_profile=0.0):
+            top_scale=1.0, bevel_segments=1, smooth_sides=False, bevel_profile=0.0,
+            side_normals=None):
     part = make_box(*size, center)
     if top_scale != 1.0:
         for vertex in part.verts:
@@ -85,8 +90,20 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
         bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=bevel_segments,
                         profile=bevel_profile, affect='EDGES')
     face_count = len(part.faces)
-    add_part(mesh, colors, part, color, smooth=smooth_sides)
-    if smooth_sides:
+    first_vertex = len(mesh.verts)
+    add_part(mesh, colors, part, color, smooth=smooth_sides or side_normals is not None)
+    if side_normals is not None:
+        # For vertical radiused corners, use the radial normal from the
+        # inset rectangle. At each tangent it matches the flat wall normal.
+        half_x, half_y = size[0] / 2 - bevel, size[1] / 2 - bevel
+        mesh.verts.ensure_lookup_table()
+        for index in range(first_vertex, len(mesh.verts)):
+            vertex = mesh.verts[index]
+            x, y = vertex.co.x - center[0], vertex.co.y - center[1]
+            normal = (x - max(-half_x, min(half_x, x)), y - max(-half_y, min(half_y, y)), 0)
+            length = (normal[0] ** 2 + normal[1] ** 2) ** 0.5
+            side_normals[vertex] = (normal[0] / length, normal[1] / length, 0)
+    if smooth_sides or side_normals is not None:
         # Keep the end caps out of the normal fan of the rounded sides.
         for face in list(mesh.faces)[-face_count:]:
             if all(vertex.co.z == face.verts[0].co.z for vertex in face.verts):
@@ -301,7 +318,10 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
          stainless_cap_nuts=False, recessed_visibility_inserts=False,
          rounded_visibility_inserts=False, satin_visibility_inserts=False,
-         shaded_lower_channel=False, output=None):
+         shaded_lower_channel=False, softened_picket_corners=False,
+         smooth_picket_normals=False, output=None):
+    softened_picket_corners = softened_picket_corners or smooth_picket_normals
+    shaded_lower_channel = shaded_lower_channel or softened_picket_corners
     satin_visibility_inserts = satin_visibility_inserts or shaded_lower_channel
     rounded_visibility_inserts = rounded_visibility_inserts or satin_visibility_inserts
     recessed_visibility_inserts = recessed_visibility_inserts or rounded_visibility_inserts
@@ -316,6 +336,7 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
     rounded_pickets = rounded_pickets or upper_welds
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    side_normals = {} if smooth_picket_normals else None
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
     rear_rotation = Matrix.Rotation(-pi / 2, 3, "X")
     sleeve_segments = 4 if radiused_sleeves else 1
@@ -380,12 +401,13 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
                 add_sleeve_cap_nut(mesh, colors, x, 0.232, 0.047, rear_rotation)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
-            # Round the vertical corners of the formed steel section for
-            # a graduated highlight while preserving rail embedment.
+            # A two-facet corner softens the highlight while keeping the
+            # broad steel faces planar and the ends embedded in both rails.
             add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548),
                     POST, 0.005 if rounded_pickets else 0.0025, axis=2,
-                    bevel_segments=3 if rounded_pickets else 1,
-                    smooth_sides=rounded_pickets)
+                    bevel_segments=3 if rounded_pickets else (2 if softened_picket_corners else 1),
+                    bevel_profile=0.5 if softened_picket_corners else 0.0,
+                    smooth_sides=rounded_pickets, side_normals=side_normals)
             if rounded_pickets:
                 add_picket_weld(mesh, colors, x, LOWER_RAIL_TOP, direction=1)
             if upper_welds:
@@ -431,11 +453,15 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         finishes += (("MoldedVisibilityInsert", (VISIBILITY_TAB,), 0.28, 0.0),)
     if shaded_lower_channel:
         filename = SHADED_CHANNEL_FILENAME
+    if softened_picket_corners:
+        filename = SOFTENED_PICKETS_FILENAME
+    if smooth_picket_normals:
+        filename = SMOOTH_PICKETS_FILENAME
     if output is not None:
         filename = str(output.resolve())
     finalize_and_export(filename, mesh, colors,
                         roughness=0.72 if matte_powder_coat else 0.38, metallic=0,
-                        illustrative=True, finishes=finishes)
+                        illustrative=True, finishes=finishes, side_normals=side_normals)
 
 
 if __name__ == "__main__":
@@ -458,6 +484,8 @@ if __name__ == "__main__":
     variants.add_argument("--rounded-visibility-inserts", action="store_true")
     variants.add_argument("--satin-visibility-inserts", action="store_true")
     variants.add_argument("--shaded-lower-channel", action="store_true")
+    variants.add_argument("--softened-picket-corners", action="store_true")
+    variants.add_argument("--smooth-picket-normals", action="store_true")
     parser.add_argument("--output", type=Path, help="Override the GLB output path")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

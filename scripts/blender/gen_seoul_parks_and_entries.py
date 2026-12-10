@@ -254,12 +254,19 @@ def make_roof_ridge_rib(pts, hw=0.055, rh=0.075):
 
 
 def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
-                        illustrative=False, giwa_colors=(), finishes=()):
+                        illustrative=False, giwa_colors=(), finishes=(), side_normals=None):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
     bm.verts.ensure_lookup_table()
     idx_cols = [cmap.get(v, (0.5, 0.5, 0.5)) for v in bm.verts]
+    if side_normals:
+        normals_by_index = {vertex.index: normal for vertex, normal in side_normals.items()}
+        mesh.normals_split_custom_set([
+            normals_by_index.get(mesh.loops[i].vertex_index, (0, 0, 0))
+            if polygon.use_smooth else (0, 0, 0)
+            for polygon in mesh.polygons for i in polygon.loop_indices
+        ])
     bm.free()
 
     for vi, (r, g, b) in enumerate(idx_cols):
