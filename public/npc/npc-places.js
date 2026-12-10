@@ -31,11 +31,27 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
     for (let i = 0; e && i < m.count; i++) { const o = i * 16; if (hypot(e[o + 12] - px, e[o + 14] - pz) < r) cb(e, o, i); }
   };
   // 학교 앞 보도 한 점: 학교 점에서 바깥으로 나선형으로 찾은 가장 가까운 보도 (없으면 null). 한 번 찾으면 기억
-  const gates = new Map(), gate = (sx, sz) => {
+  const gates = new Map(), gate = (sx, sz, R = 70) => {
     const k = sx + ',' + sz; if (gates.has(k)) return gates.get(k);
     let g = null;
-    for (let r = 4; !g && r <= 70; r += 3) for (let a = 0; a < 12; a++) { const x = sx + sin(a * PI / 6) * r, z = sz + cos(a * PI / 6) * r; if (ok?.(x, z)) { g = [x, z]; break; } }
+    for (let r = 4; !g && r <= R; r += 3) for (let a = 0; a < 12; a++) { const x = sx + sin(a * PI / 6) * r, z = sz + cos(a * PI / 6) * r; if (ok?.(x, z)) { g = [x, z]; break; } }
     return gates.set(k, g), g;
+  };
+  // 생활 장면 자리 (Overture places, 정수 좌표 평평한 배열): 편의점 cv, 식당 밀집 거리 lu, 시장 mk, 교회와 성당(0), 절(1) ch
+  const pg = (a = [], st = 2) => { const g = new Map(); for (let i = 0; i < a.length; i += st) { const x = toX((a[i + 1] + 12676000) / 1e5), z = toZ((a[i] + 3742000) / 1e5), k = floor(x / G) + ',' + floor(z / G); (g.get(k) || g.set(k, []).get(k)).push([x, z, a[i + 2] | 0]); } return g; };
+  const SG = { cv: pg(P.cv), lu: pg(P.lu), mk: pg(P.mk), ch: pg(P.ch, 3) };
+  const around = (g, px, pz, r, cb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of g.get(floor(px / G + i) + ',' + floor(pz / G + j)) || []) if (hypot(p[0] - px, p[1] - pz) < r) cb(p); };
+  // 장면 하나: 자리(가장 가까운 보도) 둘레 후보 오프셋 중 보도이고 남과 0.75m 떨어진 곳에 한 명씩. f(k, u) -> [모습 번호, 로컬 x(옆), 로컬 z(앞, 가게 쪽 +), 바라보는 방향 더하기, 덧붙일 값]
+  const grp = (out, id, p, n, f) => {
+    const g = gate(p[0], p[1], K.scGate); if (!g) return;
+    const fy = atan2(p[0] - g[0], p[1] - g[1]), used = [], c = cos(fy), sn = sin(fy);
+    for (let k = 0; k < n; k++) {
+      const u = hs(id + k), [ai, lx, lz, dy, o] = f(k, u);
+      for (const [mx, mz] of [[1, 1], [1, -1], [-1, 1], [.5, .5], [1.6, 1], [-1.6, 1]]) {
+        const ax = lx * mx, az = lz * mz, x = g[0] + c * ax + sn * az, z = g[1] - sn * ax + c * az;
+        if (ok(x, z) && used.every(([a, b]) => hypot(a - x, b - z) > .75)) { used.push([x, z]); out.push({ i: id + ':' + k, a: ar[ai], x, z, y: fy + (mz < 0 ? PI : 0) + (mx * mz < 0 ? -dy : dy), ac: 'social_chat', ...o }); break; }
+      }
+    }
   };
   const seats = new Map(), m4 = new THREE.Matrix4(), col = new THREE.Color();
   let pr = null;
@@ -137,6 +153,33 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
           if ((u >>> 9) % 100 < fr * 130 && free(x + sin(fy) * .7 + cos(fy) * .35, z + cos(fy) * .7 - sin(fy) * .35)) { const kx = x + sin(fy) * .7 + cos(fy) * .35, kz = z + cos(fy) * .7 - sin(fy) * .35; out.push({ i: id + ':c' + k, a: ar[5 + ((u >>> 3) & 1)], x: kx, z: kz, y: fy + PI, ac: 'social_chat', wv: (u >>> 12) % 3 ? 0 : 1e9 }); }
         }
       }
+      // 점심시간 직장인: 평일 식당 밀집 거리의 식당 세 곳 중 한 곳 앞에 11:40~12:25 2~5명 줄(가게 쪽을 보고 일부는 휴대폰),
+      // 12:25~13:15엔 밥 먹고 나온 동료 2~4명이 둥글게 서서 이야기한다 (손짓 일부)
+      if (!we && inW(h, [K.lunch])) around(SG.lu, px, pz, K.luR, p => {
+        const id = 'lu:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q % 3) return;
+        const ar0 = u => [0, 1, 0, 1, 2, 3, 4][u % 7];
+        if (h < K.lunch[0] + .75) grp(out, id, p, 2 + q % 4, (k, u) => [ar0(u), (k - .5) * .85, .5 + (u % 3) * .1, ((u >>> 5) % 3 - 1) * .3, { ac: 'lunch_local', ph: u % 3 === 0 }]);
+        else { const n = 2 + q % 3; grp(out, id + 'c', p, n, (k, u) => { const a = k * 2 * PI / n; return [ar0(u), -2 + sin(a) * .75, -1.2 + cos(a) * .75, PI + a, { ac: 'lunch_local', wv: u % 4 ? 0 : 1e9 }]; }); }
+      });
+      // 심야 편의점: 22시~새벽 3시 반, 편의점 두 곳 중 한 곳 앞에 1~3명 (청년, 일 끝난 사람). 대부분 휴대폰을 보거나 마주 보고 이야기
+      if (inW(h, K.late)) around(SG.cv, px, pz, K.cvR, p => {
+        const id = 'cv:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q & 1 || rain && q % 3) return;
+        const n = 1 + q % 3; grp(out, id, p, n, (k, u) => [[2, 3, 4, 2, 0][u % 5], k * .9 - .45, -.9 - (k & 1) * .5, k ? -PI / 2 : n < 2 ? PI : PI / 2, { ac: 'social_chat', ph: u % 4 > 0 }]);
+      });
+      // 시장 흥정: 9시~19시 반, 시장 앞 보도에 상인(일하는 사람, 할머니)과 손님이 마주 서서 손짓한다. 2~4쌍, 비 오면 1쌍
+      if (inW(h, [K.mkH])) around(SG.mk, px, pz, K.mkR, p => {
+        const id = 'mk:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id), n = rain ? 1 : 2 + q % 3;
+        grp(out, id, p, n * 2, (k, u) => { const j = k >> 1, sx = (j - (n - 1) / 2) * 2.6, v = k & 1; return v ? [[1, 8, 7, 3, 1][u % 5], sx, -.75, 0, { ac: 'errand_shop', wv: u % 3 ? 1e9 : 0 }] : [[4, 8, 4, 7][u % 4], sx, .25, PI, { ac: 'work_focus', wv: u % 2 ? 1e9 : 0 }]; });
+      });
+      // 주말 교회와 성당(10:30~13:30 예배 뒤), 절(9~16시): 세 곳 중 두 곳 앞에 2~3명씩 작은 무리로 서서 인사하고 이야기한다. 어르신이 많다
+      if (we && !rain) around(SG.ch, px, pz, K.chR, p => {
+        if (!inW(h, [K.chH[p[2]]])) return;
+        const id = 'ch:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q % 3 > 1) return;
+        const m = 2 + q % 2; grp(out, id, p, m * 3 - (q >>> 4) % 2, (k, u) => {
+          const gi = k / 3 | 0, a = (k % 3) * 2 * PI / 3 + gi, cx = (gi - (m - 1) / 2) * 3;
+          return [p[2] ? [7, 8, 8, 7, 1][u % 5] : [8, 7, 0, 1, 8, 5, 6, 1][u % 8], cx + sin(a) * .7, -1.2 + cos(a) * .7, PI + a, { ac: 'social_chat', wv: u % 5 ? 0 : 1e9 }];
+        });
+      });
       return out;
     },
     // 소품: 비 올 때 우산(모든 시민), 반려견 산책 중인 사람 옆의 강아지. InstancedMesh 2개 (draw call 2)
