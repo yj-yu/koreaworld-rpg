@@ -11,7 +11,7 @@ so three.js computeVertexNormals() rebuilds smooth/hard shading from the split v
   'suv'   -- generic compact SUV
   file 2: 'grandeur' large sedan, 'sorento' mid-size SUV, 'ray' tall kei box car, 'ev' closed-nose electric crossover,
           'truck' 1-ton cab-over with dry cargo box, 'police' crossover with baked white/blue livery + generic light bar
-          (no emblem or text), 'delivery' 125 cc scooter with top box (no rider)
+          (no emblem or text), 'delivery' 125 cc scooter with top box and a seated helmeted rider
 All designs are original/generic (no badges, logos or copied production shapes).
 Coordinates are written in three.js space: metres, +Y up, nose toward +Z, ground at y=0, curb side -X.
 
@@ -28,6 +28,9 @@ Licence: original procedural geometry, same licence as this repository.
 Usage (headless, one process at a time):
   blender -b --python-exit-code 1 -P scripts/blender/gen_seoul_traffic.py            # GLB + previews
   blender -b --python-exit-code 1 -P scripts/blender/gen_seoul_traffic.py -- --no-render
+  Without Blender: pip install bpy (into a venv), then
+  python -c "import bpy, sys, runpy; sys.argv=['g','--','--no-render']; runpy.run_path('scripts/blender/gen_seoul_traffic.py', run_name='__main__')"
+  (bpy must be imported first so bmesh planar decimation runs; plain python3 skips it and triples the triangle count)
 """
 import math
 import os
@@ -85,6 +88,10 @@ POL_RED = (0.60, 0.015, 0.02)      # light-bar lenses (unlit by day; the flashin
 POL_LENS = (0.02, 0.06, 0.55)
 ALU = (0.60, 0.62, 0.64)           # cargo box aluminium (untinted)
 ALU_D = (0.42, 0.44, 0.46)
+JACKET = (0.045, 0.06, 0.10)       # rider gear: every channel < .69 so the per-instance livery never tints it
+JEANS = (0.035, 0.045, 0.075)
+HELMET = (0.60, 0.61, 0.63)
+SKIN = (0.50, 0.33, 0.22)
 
 
 # ---------------------------------------------------------------- tiny vector helpers
@@ -468,6 +475,9 @@ class Body:
         for z in zs:
             if not out or z - out[-1] > 1e-4:
                 out.append(z)
+        # keep the exact nose tip (zero half-width ring): dropping it left an open 15 cm slit down the front
+        if out[-1] != zs[-1]:
+            out[-1] = zs[-1]
         return out
 
     def build(self, color_fn):
@@ -1531,7 +1541,7 @@ def make_truck():
 
 # ---------------------------------------------------------------- delivery scooter
 def make_scooter():
-    """Generic 125 cc delivery scooter ('pcx' slot): tinted body panels + top box, no rider."""
+    """Generic 125 cc delivery scooter ('pcx' slot): tinted body panels + top box and a seated helmeted rider."""
     g = Geo()
     zf, zr, r = 0.62, -0.62, 0.255
     for za, w in ((zf, 0.105), (zr, 0.12)):
@@ -1574,7 +1584,35 @@ def make_scooter():
     rbox(g, (0, 1.015, zr + 0.06), (0.46, 0.27, 0.46), PAINT, r=0.03, seg=2)
     box(g, (0, 0.905, zr + 0.06), (0.47, 0.012, 0.47), BLACK)                           # lid seam
     box(g, (0, 0.98, zr - 0.18), (0.18, 0.03, 0.01), CHROME)                            # latch
+    rider(g, zf)
     return g
+
+
+def limb(g, a, b, w, col, r=0.03):
+    dx, dy, dz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    h = math.hypot(dx, dz)
+    L = math.sqrt(dx * dx + dy * dy + dz * dz)
+    c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+    rbox(g, c, (w, w, L + w * 0.6), col, r=r, seg=1, rot=(math.atan2(-dy, h), math.atan2(dx, dz), 0))
+
+
+def rider(g, zf):
+    """Seated rider (generic, no logos): leans to the bars, feet on the floorboard, full-face helmet."""
+    rbox(g, (0, 0.95, -0.22), (0.34, 0.16, 0.30), JEANS, r=0.05, seg=1)                 # hips on the seat
+    rbox(g, (0, 1.22, -0.12), (0.38, 0.52, 0.24), JACKET, r=0.07, seg=2, rot=(math.radians(18), 0, 0))
+    rbox(g, (0, 1.46, 0.0), (0.10, 0.06, 0.10), SKIN, r=0.03, seg=1)                  # neck
+    rbox(g, (0, 1.60, 0.04), (0.26, 0.28, 0.30), HELMET, r=0.11, seg=3)
+    rbox(g, (0, 1.60, 0.165), (0.21, 0.09, 0.07), BLACK, r=0.03, seg=1)                 # visor
+    for s in (-1, 1):
+        sh, gr = (s * 0.19, 1.40, -0.02), (s * 0.29, 1.07, zf - 0.04)
+        el = (s * 0.25, 1.17, 0.26)
+        limb(g, sh, el, 0.10, JACKET)
+        limb(g, el, gr, 0.085, JACKET)
+        rbox(g, gr, (0.07, 0.07, 0.08), BLACK, r=0.02, seg=1)                           # glove
+        hip, kn, ft = (s * 0.11, 0.94, -0.18), (s * 0.15, 0.98, 0.22), (s * 0.14, 0.40, 0.27)
+        limb(g, hip, kn, 0.14, JEANS)
+        limb(g, kn, ft, 0.12, JEANS)
+        rbox(g, (s * 0.14, 0.40, 0.31), (0.11, 0.09, 0.24), BLACK, r=0.03, seg=1)        # shoe
 
 
 # ---------------------------------------------------------------- GLB writer
