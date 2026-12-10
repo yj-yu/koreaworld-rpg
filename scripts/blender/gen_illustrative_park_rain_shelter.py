@@ -2,6 +2,7 @@
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
 Pass -- --folded-eave, -- --rake-trim or -- --knee-braces to export an unplaced variant.
+Pass -- --purlins to export the knee-braced variant with roof purlins.
 """
 import math
 import sys
@@ -19,6 +20,7 @@ FILENAME = "park-rain-shelter-illustrative.glb"
 FOLDED_EAVE_FILENAME = "park-rain-shelter-illustrative-folded-eave.glb"
 RAKE_TRIM_FILENAME = "park-rain-shelter-illustrative-rake-trim.glb"
 KNEE_BRACES_FILENAME = "park-rain-shelter-illustrative-knee-braces.glb"
+PURLINS_FILENAME = "park-rain-shelter-illustrative-purlins.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -163,7 +165,8 @@ def make_knee_brace(x, side):
     return part
 
 
-def main(folded_eave=False, rake_trim=False, knee_braces=False):
+def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False):
+    knee_braces = knee_braces or purlins
     rake_trim = rake_trim or knee_braces
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -193,6 +196,12 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False):
         box((2.88, 0.10, 0.10), (0, y, 2.45), FRAME, ROOF_SLOPE)
     for x in (-1.32, 0, 1.32):
         box((0.065, 1.90, 0.055), (x, 0, 2.513), FRAME, ROOF_SLOPE)
+
+    if purlins:
+        # Run across the rafters and seat the top inside the roof sheet.
+        # The exposed lower edges break up the flat soffit from path level.
+        for y in (-0.68, -0.25, 0.25, 0.68):
+            box((2.92, 0.040, 0.036), (0, y, 2.493), FRAME, ROOF_SLOPE)
 
     if knee_braces:
         for x in (-1.32, 1.32):
@@ -243,6 +252,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False):
         filename = RAKE_TRIM_FILENAME
     if knee_braces:
         filename = KNEE_BRACES_FILENAME
+    if purlins:
+        filename = PURLINS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
@@ -250,4 +261,4 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args,
-         knee_braces="--knee-braces" in args)
+         knee_braces="--knee-braces" in args, purlins="--purlins" in args)
