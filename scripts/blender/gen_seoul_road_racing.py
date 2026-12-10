@@ -373,6 +373,9 @@ def finalize_and_export(filename, bm, cmap, roughness=0.46, metallic=0.36):
 
 
 # ── 1. Seoul Expressway Overhead Direction Gantry (고속화도로 녹색 문형 표지판) ──
+BAKE_LEGEND = False
+
+
 def build_highway_gantry():
     clear_scene()
     bm, cmap = bmesh.new(), {}
@@ -450,33 +453,36 @@ def build_highway_gantry():
             panel_rect(-panel_w * 0.495, panel_w * 0.495, -panel_h * 0.49, panel_h * 0.49, y1, WHITE)
             panel_rect(-panel_w * 0.465, panel_w * 0.465, -panel_h * 0.44, panel_h * 0.44, y2, SIGN_GREEN)
 
-            # Seoul Route Shield Badge on viewer-left (blue '46' on panel 0, amber '6' on panel 1)
-            badge_col = BADGE_BLUE if pi == 0 else BADGE_AMB
-            panel_rect(-3.22, -2.02, 0.22, 0.90, y3, WHITE)
-            panel_rect(-3.14, -2.10, 0.28, 0.84, y4, badge_col)
-            if pi == 0:
-                add_panel_glyph(bm, cmap, '4', -3.00, 0.36, 0.38, 0.40, px, panel_zc, face_s, y5, WHITE)
-                add_panel_glyph(bm, cmap, '6', -2.56, 0.36, 0.38, 0.40, px, panel_zc, face_s, y5, WHITE)
-            else:
-                add_panel_glyph(bm, cmap, '6', -2.82, 0.36, 0.40, 0.40, px, panel_zc, face_s, y5, WHITE)
+            # Fixed legend (route shield + place names) is off: real destinations are drawn at runtime by
+            # src/props/guide-signs.js from the sign's real position and heading (shared glyph atlas).
+            if BAKE_LEGEND:
+                # Seoul Route Shield Badge on viewer-left (blue '46' on panel 0, amber '6' on panel 1)
+                badge_col = BADGE_BLUE if pi == 0 else BADGE_AMB
+                panel_rect(-3.22, -2.02, 0.22, 0.90, y3, WHITE)
+                panel_rect(-3.14, -2.10, 0.28, 0.84, y4, badge_col)
+                if pi == 0:
+                    add_panel_glyph(bm, cmap, '4', -3.00, 0.36, 0.38, 0.40, px, panel_zc, face_s, y5, WHITE)
+                    add_panel_glyph(bm, cmap, '6', -2.56, 0.36, 0.38, 0.40, px, panel_zc, face_s, y5, WHITE)
+                else:
+                    add_panel_glyph(bm, cmap, '6', -2.82, 0.36, 0.40, 0.40, px, panel_zc, face_s, y5, WHITE)
 
-            # Crisp Korean Hangul destination names + English sub-line (both faces read left-to-right)
-            if pi == 0:
-                # Panel 0: 시청 (City Hall) / 광화문 (Gwanghwamun) + SEOUL
-                for ch, u_pos in (('시', -1.52), ('청', -0.64), ('광', 0.50), ('화', 1.38), ('문', 2.26)):
-                    add_panel_glyph(bm, cmap, ch, u_pos, 0.31, 0.74, 0.62, px, panel_zc, face_s, y3, WHITE)
-                # Geometric dot separator between 시청 and 광화문
-                panel_rect(0.24, 0.36, 0.56, 0.68, y3, WHITE)
-                for k, ch in enumerate("SEOUL"):
-                    add_panel_glyph(bm, cmap, ch, 0.08 + k * 0.26, 0.05, 0.21, 0.18, px, panel_zc, face_s, y3, WHITE)
-            else:
-                # Panel 1: 강남 (Gangnam) / 잠실 (Jamsil) + GANGNAM
-                for ch, u_pos in (('강', -1.22), ('남', -0.24), ('잠', 1.04), ('실', 2.02)):
-                    add_panel_glyph(bm, cmap, ch, u_pos, 0.31, 0.80, 0.62, px, panel_zc, face_s, y3, WHITE)
-                # Geometric dot separator between 강남 and 잠실
-                panel_rect(0.74, 0.86, 0.56, 0.68, y3, WHITE)
-                for k, ch in enumerate("GANGNAM"):
-                    add_panel_glyph(bm, cmap, ch, -0.18 + k * 0.27, 0.05, 0.22, 0.18, px, panel_zc, face_s, y3, WHITE)
+                # Crisp Korean Hangul destination names + English sub-line (both faces read left-to-right)
+                if pi == 0:
+                    # Panel 0: 시청 (City Hall) / 광화문 (Gwanghwamun) + SEOUL
+                    for ch, u_pos in (('시', -1.52), ('청', -0.64), ('광', 0.50), ('화', 1.38), ('문', 2.26)):
+                        add_panel_glyph(bm, cmap, ch, u_pos, 0.31, 0.74, 0.62, px, panel_zc, face_s, y3, WHITE)
+                    # Geometric dot separator between 시청 and 광화문
+                    panel_rect(0.24, 0.36, 0.56, 0.68, y3, WHITE)
+                    for k, ch in enumerate("SEOUL"):
+                        add_panel_glyph(bm, cmap, ch, 0.08 + k * 0.26, 0.05, 0.21, 0.18, px, panel_zc, face_s, y3, WHITE)
+                else:
+                    # Panel 1: 강남 (Gangnam) / 잠실 (Jamsil) + GANGNAM
+                    for ch, u_pos in (('강', -1.22), ('남', -0.24), ('잠', 1.04), ('실', 2.02)):
+                        add_panel_glyph(bm, cmap, ch, u_pos, 0.31, 0.80, 0.62, px, panel_zc, face_s, y3, WHITE)
+                    # Geometric dot separator between 강남 and 잠실
+                    panel_rect(0.74, 0.86, 0.56, 0.68, y3, WHITE)
+                    for k, ch in enumerate("GANGNAM"):
+                        add_panel_glyph(bm, cmap, ch, -0.18 + k * 0.27, 0.05, 0.22, 0.18, px, panel_zc, face_s, y3, WHITE)
 
             # Crisp horizontal divider rule separating destination legend from lane arrows
             panel_rect(-3.16, 3.16, -0.07, -0.01, y3, WHITE)
