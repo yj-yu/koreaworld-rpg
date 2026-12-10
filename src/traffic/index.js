@@ -514,14 +514,20 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   let glbSignalReady = false, disposed = false;
   const CAR_PALETTE = TM.carPalette || [0xf4f6f8], meshList = [], agents = [];
   // 차종별 InstancedMesh 1개(종류당 +1 DC). 저사양은 승용차 대수를 절반만 움직이고 그리는 수도 줄인다.
+  const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, 0)), sc));
+  // 골목 주차 차량은 같은 차종 InstancedMesh 뒤쪽 칸을 쓴다(DC 추가 없음).
+  const PK_K = ['sedan', 'grandeur', 'suv', 'sorento', 'ray', 'ev', 'truck'], PK_N = lowSpec ? 3 : 10, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
+  let pkX = NaN, pkZ = NaN;
   for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
-    const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, cnt, 'traffic-' + k, 1);
-    im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(cnt), 1));
+    const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N);
+    const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
+    im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot), 1));
     const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
-    im.count = cap;
+    im.count = cap < cnt || pk < 0 ? cap : tot;
+    if (pk >= 0) { pkIM[pk] = im; im.pk0 = cnt; for (let i = cnt; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale); }
     meshList.push(im);
     if (isBus || pal) {
-      for (let i = 0; i < cnt; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal[(i * 3 + k.length) % pal.length]));
+      for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal[(i * 3 + k.length) % pal.length]));
       im.instanceColor.needsUpdate = true;
     }
     const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 11 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
@@ -624,7 +630,6 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const headL = new Array(MAX_HEADS), headA = new Uint8Array(MAX_HEADS), headSign = new Uint8Array(MAX_HEADS), headPose = new Float32Array(MAX_HEADS * 4);
   const _sigOut = { veh: 1, ped: 0 }, _probe = { x: 0, z: 0 }, _nearLights = [];
   let simTime = 0, ridingAgent = null, lightRefreshT = 0, lastLightPx = NaN, lastLightPz = NaN, lastLightCommit = -1, lastLightNight = -1, activeHeadCount = 0, realSignalsLoaded = 0;
-  const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, 0)), sc));
 
   const readySignalGlb = loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then(glb => {
     if (disposed || !glb?.Structure || !glb?.Lenses) return glb && Object.values(glb).forEach(g => g.dispose()), false;
@@ -1074,6 +1079,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!h) {
       if ((ag.hc = (ag.hc || 0) - dt) > 0 || e.ys || m[1] < 3 || e.L - m[0] < 45) return sp;
       ag.hc = 2;
+      // 택배,배달 트럭과 오토바이: 가끔 길가에 비상등 켜고 20~40초 세워 둔다(뒤차는 옆으로 비켜 간다).
+      if (ag.kind !== 'taxi') { if (hashSeed(ag.slot * 13, Mfloor(simTime / 2)) < 0.06) ag.hl = { a: null, s: m[0] + 25, t: 0 }; return sp; }
       const c0 = laneRight(e, m[0] + 26) + 2, gx = Mfloor((x + tx * 26 - tz * c0) / OB), gz = Mfloor((z + tz * 26 + tx * c0) / OB);
       for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(gx + i % 3 - 1, gz + ((i / 3) | 0) - 1)) || []) {
         const a = o.ref, dx = o.x - x, dz = o.z - z, al = dx * tx + dz * tz, lat = dz * tx - dx * tz, cr = laneRight(e, m[0] + al);
@@ -1084,6 +1091,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return sp;
     }
     const a = h.a, d = h.s - m[0];
+    if (!a) {
+      if (d > 0.5) return ag.sig = 2, Mmin(sp, Mmax(1.2, Msqrt(3 * d)));
+      if (m[1] > 0.3) return 0;
+      m[2] = 20 + hashSeed(ag.slot, e.id) * 20; ag.sig = 3; ag.hl = null; ag.hc = 90; return 0;
+    }
     if (a.ab || d < -4 || (h.t += m[1] < 0.3 ? dt : 0) > 12) { ag.hl = null; ag.hc = 30; return sp; }
     ag.sig = 2;
     if (d > 0.5) return Mmin(sp, Mmax(1.2, Msqrt(3 * d)));
@@ -1128,7 +1140,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }
       if (e.ms && !ag.sr) for (const [s, lid, ea] of e.ms) sp = redCap(sp, s - 6.2 - m[0] - hl + 2.5, lights[lid], ea, v);
     }
-    if (ag.kind === 'taxi' && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
+    if ((ag.kind === 'taxi' || ag.kind === 'truck' || ag.kind === 'delivery') && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
     // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 안쪽(중앙선 쪽)으로 비켜 지나간다.
     ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
@@ -1251,6 +1263,36 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
   }
 
+  // 골목 주차(public/data/parking, scripts/bake-alley-parking.mjs): 30m 움직일 때마다 2km 타일에서 차종별로 가까운 자리 PK_N대를 세운다.
+  function refreshParked(px, pz) {
+    if (Mhypot(px - pkX, pz - pkZ) < 30) return;
+    pkX = px; pkZ = pz;
+    const best = PK_K.map(() => []);
+    for (let X = Mfloor((px - 200) / 2000); X <= Mfloor((px + 200) / 2000); X++) for (let Z = Mfloor((pz - 200) / 2000); Z <= Mfloor((pz + 200) / 2000); Z++) {
+      const k = X + ',' + Z, t = pkT.get(k);
+      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/parking/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && new DataView(b)); pkX = NaN; }).catch(() => {}); }
+      if (!t) continue;
+      for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
+        const o = 8 + i * 6, x = X * 2000 + t.getUint16(o, true) * 0.05, z = Z * 2000 + t.getUint16(o + 2, true) * 0.05, d = (x - px) ** 2 + (z - pz) ** 2;
+        if (d < 28900) best[t.getUint8(o + 5)]?.push([d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
+      }
+    }
+    parked.length = 0;
+    best.forEach((a, j) => {
+      const im = pkIM[j]; if (!im) return;
+      a.sort((p, q) => p[0] - q[0]);
+      for (let i = 0; i < PK_N; i++) {
+        const c = a[i];
+        if (!c) { setM(im, im.pk0 + i, 0, -9999, 0, 0, 0, _zeroScale); continue; }
+        const [, x, z, yaw] = c, r = coll?.roadAt?.(x, z, heightAt(x, z) + 1.5), y = r > -1e8 ? r : heightAt(x, z), m = new Float64Array(14);
+        m[4] = x; m[5] = y; m[6] = z; m[7] = Msin(yaw); m[8] = Mcos(yaw); m[9] = yaw;
+        setM(im, im.pk0 + i, x, y, z, 0, yaw);
+        parked.push({ motion: m, len: j === 6 ? 5.1 : j === 4 ? 3.6 : 4.7, wid: 1.85, edge: PKE, model: im.name });
+      }
+      im.instanceMatrix.needsUpdate = true;
+    });
+  }
+
   let respawnBudget = 0, emgD = Infinity;
   const sirs = [];
   function update(dt, playerPos, playerCarPos, npc) {
@@ -1272,6 +1314,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     obGrid.forEach(a => { a.length = 0; }); obN = 0;
     if (obGrid.size > 4000) obGrid.clear();
     const lvl = wanted.level, drive = st?.mode === 'drive' && playerCarPos && !st.car?.raceLock, car = drive ? st.car : null;
+    refreshParked(px, pz);
+    if (car) for (const q of parked) if ((q.motion[4] - px) ** 2 + (q.motion[6] - pz) ** 2 < 64) collidePlayerCar(q, car);
     sirs.length = 0; emgD = Infinity;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
@@ -1316,7 +1360,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (ag.pursuit) chaseD = Mmin(chaseD, d);
       }
       m[3] = Mmax(0, m[3] - dt);
-      if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; writeInstanceMatrix(ag); }
+      if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; if (!m[2]) ag.sig = 0; writeInstanceMatrix(ag); }
       else {
         const e = edge;
         advanceAgentSpeed(ag, e, dt);
@@ -1328,7 +1372,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         }
         updateAgentPose(ag, d2 < 810000, dt);
       }
-      const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
+      const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 && ag.sig !== 3 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
       if (ag.im.sigA[ag.slot] !== sv) ag.im.sigA[ag.slot] = sv, ag.im.sigU = 1;
       if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
@@ -1460,7 +1504,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, wanted, update, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
+    root, graph, agents, parked, wanted, update, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {

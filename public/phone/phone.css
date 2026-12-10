@@ -181,3 +181,22 @@
 #ph .bung .r span { filter: grayscale(.8) brightness(1.7) sepia(.3); }
 #ph .bung .g { border-color: #facc15; box-shadow: 0 0 12px rgba(250, 204, 21, .55); } #ph .bung .g span { filter: sepia(1) saturate(2.4) hue-rotate(-12deg) brightness(1.05); } #ph .bung .g i { background: #facc15; }
 #ph .bung .b span { filter: sepia(1) brightness(.3); } #ph .bung .b i { background: #ef4444; }
+/* 홈 독 */
+#ph .ph-dk { position: sticky; bottom: 0; margin: auto 10px 0; padding: 10px 6px; border-radius: 26px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); display: grid; grid-template-columns: repeat(4, 1fr); }
+#ph .ph-dk .ph-a { font-size: 0; gap: 0; }
+/* 오목 */
+#ph .om { display: grid; grid-template-columns: repeat(13, 1fr); aspect-ratio: 1; padding: 6px; border-radius: 10px; background: #d6a65a; box-shadow: inset 0 0 0 2px #a16207; }
+#ph .om button { all: unset; cursor: pointer; position: relative; display: grid; place-items: center; background: linear-gradient(#5b3a0f, #5b3a0f) center / 1px 100% no-repeat, linear-gradient(#5b3a0f, #5b3a0f) center / 100% 1px no-repeat; }
+#ph .om i { width: 86%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+#ph .om .s1 { background: radial-gradient(circle at 35% 30%, #555, #000 70%); } #ph .om .s2 { background: radial-gradient(circle at 35% 30%, #fff, #cbd5e1 75%); }
+#ph .om .l { outline: 2px solid #ef4444; outline-offset: 1px; }
+/* 운세 */
+#ph .tti { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+#ph .tti button { all: unset; cursor: pointer; text-align: center; font-size: 26px; padding: 6px 0; border-radius: 12px; background: rgba(255, 255, 255, .07); }
+#ph .tti small { display: block; font-size: 10.5px; color: #cbd5e1; }
+#ph .ftc { text-align: center; background: linear-gradient(160deg, #4c1d95, #1e1b4b); } #ph .ftc .fe { font-size: 44px; } #ph .ftc p { margin: 6px 0 2px; }
+#ph .stars { color: #facc15; letter-spacing: 1px; font-size: 15px; }
+/* 설정 */
+#ph .wall { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+#ph .wall button { all: unset; cursor: pointer; aspect-ratio: .55; border-radius: 9px; border: 2px solid transparent; }
+#ph .wall button.on { border-color: #fff; }
