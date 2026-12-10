@@ -729,6 +729,60 @@ function paintNormals(model){
     g.setAttribute("normal",new T.BufferAttribute(dst,3));
   }
 }
+// 2026-12-10 구급차, 소방차 (public/carjack 출동 임무). 같은 절차 도구(box, beam, wheel)로 만든 일반형 차량이며 특정 제조사 모델을 본뜨지 않는다.
+// 경광등은 em-red, em-blue 이름의 별도 부품이라 런타임이 번갈아 켜고 끈다.
+const emRed=0xff2a2a,emBlue=0x2a6bff;
+function ambulance(g,spec){
+  const slots=shell("bongo",g,0xf4f5f6,specs.bongo);
+  const L=specs.bongo.length/2,W=specs.bongo.width/2,s=shape(),r=shape(),b=shape();
+  const front=.19*L,rear=-.985*L,z=(front+rear)/2,d=front-rear;
+  for(const side of [-1,1]){
+    box(s,0xd7262e,side*(W+.016),1.42,z,.02,.20,d*.98);                 // 빨간 띠
+    box(s,0x1f9d55,side*(W+.016),1.17,z,.02,.08,d*.98);                 // 초록 가는 띠
+    box(s,0xd7262e,side*(W+.02),1.95,z-.2,.02,.44,.13);box(s,0xd7262e,side*(W+.02),1.95,z-.2,.02,.13,.44); // 십자
+  }
+  box(s,0xd7262e,0,1.95,rear-.03,.44,.13,.02);box(s,0xd7262e,0,1.95,rear-.03,.13,.44,.02);
+  box(s,0x22262b,0,2.06,.62*L,1.25,.08,.32);                             // 지붕 경광등 받침
+  box(r,emRed,-.34,2.15,.62*L,.52,.12,.26);box(b,emBlue,.34,2.15,.62*L,.52,.12,.26);
+  for(const side of [-1,1]){box(side<0?r:b,side<0?emRed:emBlue,side*W*.9,2.6,front-.05,.16,.10,.10);box(side<0?b:r,side<0?emBlue:emRed,side*W*.9,2.6,rear+.05,.16,.10,.10);}
+  part(g,"ambulance-kit",s);part(g,"em-red",r);part(g,"em-blue",b);
+  return slots;
+}
+function firetruck(g,spec){
+  const L=spec.length/2,W=spec.width/2,s=shape(),win=shape(),r=shape(),b=shape(),R=.52,red2=0xc4141c,dark=0x23272c;
+  g.userData.wheelContact={front:.66*L,rear:-.62*L,track:2*(W-.12)};
+  const cabF=L,cabR=.46*L,bodyR=-L;
+  // 운전실: 앞이 약간 기운 상자, 큰 앞유리와 옆창
+  box(s,red2,0,1.45,(cabF+cabR)/2,W*2,1.9,cabF-cabR);
+  box(s,0xf2f2f2,0,2.42,(cabF+cabR)/2,W*2-.02,.06,cabF-cabR);
+  box(win,0x2d4250,0,1.95,cabF+.012,W*1.8,.78,.02);
+  for(const side of [-1,1]){box(win,0x2d4250,side*(W+.01),1.95,cabR+(cabF-cabR)*.62,.02,.7,(cabF-cabR)*.62);box(s,dark,side*(W+.012),1.2,cabR+(cabF-cabR)*.5,.02,.04,(cabF-cabR)*.9);}
+  box(s,chrome,0,.62,cabF+.05,W*2.05,.28,.12);                           // 범퍼
+  for(const side of [-1,1]){box(s,lamp,side*W*.72,.98,cabF+.02,.32,.16,.03);box(s,0xffb52e,side*W*.93,.98,cabF+.02,.1,.12,.03);}
+  box(s,0xf2f2f2,0,1.0,cabF+.016,W*1.4,.1,.02);
+  // 장비 차체: 옆 수납함 셔터, 흰 띠, 뒤 계단
+  const z=(cabR+bodyR)/2,d=cabR-bodyR;
+  box(s,red2,0,1.55,z-.02,W*2,2.1,d-.04);
+  for(const side of [-1,1]){
+    for(let i=0;i<4;i++){const zc=bodyR+.25+(i+.5)*(d-.5)/4;box(s,0xb9c0c6,side*(W+.012),1.55,zc,.02,1.5,(d-.5)/4-.12);for(let k=0;k<4;k++)box(s,0x8f979e,side*(W+.022),.95+k*.33,zc,.01,.025,(d-.5)/4-.14);}
+    box(s,0xf2f2f2,side*(W+.03),.66,z,.02,.1,d);box(s,0xffe14d,side*(W+.03),.56,z,.02,.06,d);
+    box(s,dark,side*(W-.02),.38,z,.06,.3,d*.98);
+  }
+  box(s,dark,0,.45,bodyR-.15,W*1.6,.12,.3);box(s,red,0,1.0,bodyR-.02,W*1.8,.12,.03);
+  // 사다리: 두 레일과 가로대, 회전대
+  box(s,0x9aa3aa,0,2.75,cabR-.6,.9,.2,.9);
+  for(const side of [-1,1])beam(s,0xd9dde0,[side*.36,2.95,bodyR-.3],[side*.36,2.95,cabF-.2],.08);
+  for(let zc=bodyR-.2;zc<cabF-.3;zc+=.42)box(s,0xd9dde0,0,2.95,zc,.72,.05,.05);
+  box(s,0x9aa3aa,0,2.8,cabF-.25,.5,.3,.12);
+  // 경광등: 운전실 지붕, 차체 뒤
+  box(s,dark,0,2.47,cabF-.5,W*1.7,.07,.3);
+  box(r,emRed,-.45,2.56,cabF-.5,.7,.12,.26);box(b,emRed,.45,2.56,cabF-.5,.7,.12,.26);
+  for(const side of [-1,1])box(side<0?r:b,emRed,side*W*.8,2.68,bodyR+.08,.18,.12,.1);
+  // 바퀴 3축
+  for(const side of [-1,1])for(const a of [.66,-.42,-.62])wheel(s,side*(W-.12),R,a*L,R,.3,side,"truck");
+  part(g,"body",s);part(g,"glass",win);part(g,"em-red",r);part(g,"em-blue",b);
+  return [[-W*.5,.95,(cabF+cabR)/2+.1],[W*.5,.95,(cabF+cabR)/2+.1]];
+}
 // Keep the patrol, doors and beacons usable while the detailed exterior downloads.
 const policeID="ioniq5police",pendingPolice=new Set(),fleetScript=globalThis.document?.currentScript?.src;
 let loadingPolice=false,retryDelay=1000;
@@ -739,6 +793,8 @@ function template(id,finish){
   let slots;
   if(id==="shuttle")slots=shuttle(root,spec,finish);
   else if(id==="pcx")slots=scooter(root,spec,finish);
+  else if(id==="ambulance")slots=ambulance(root,spec);
+  else if(id==="firetruck")slots=firetruck(root,spec);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
   else if(koreanCars.has(id))slots=shell(id,root,finish,spec);
   else slots=FleetDetails.build(id,root,spec,finish,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});

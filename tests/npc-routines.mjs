@@ -95,6 +95,20 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     assert.ok(p14.length > 6 && !pk(10).length && !PL.sc.filter(r => !r[2]).slice(0, 40).some(r => pl.ex(toX(r[1]), toZ(r[0]), 14, false, true).some(x => x.i.startsWith('pk:'))), 'school pickup parents on weekday afternoons only: ' + p14.length);
     assert.ok(p15.filter(x => x.a === AR[5] || x.a === AR[6]).length > p14.filter(x => x.a === AR[5] || x.a === AR[6]).length && p15.some(x => x.wv), 'more kids join parents later, some wave');
   }
+  {
+    // 생활 장면: 점심 줄/식후 수다(평일), 심야 편의점, 시장 흥정, 주말 교회
+    const P2 = (a, i, st = 2) => [toX((a[i * st + 1] + 12676000) / 1e5), toZ((a[i * st] + 3742000) / 1e5)];
+    const sc = (arr, st, h, we, pre, rain = false) => Array.from({ length: 60 }, (_, i) => P2(arr, i * 7, st)).flatMap(([x, z]) => pl.ex(x, z, h, rain, we)).filter(x => x.i.startsWith(pre));
+    const lq = sc(PL.lu, 2, 12, false, 'lu:'), lc = sc(PL.lu, 2, 12.9, false, 'lu:');
+    assert.ok(lq.length > 10 && lc.some(x => x.wv) && !sc(PL.lu, 2, 12, true, 'lu:').length && !sc(PL.lu, 2, 15, false, 'lu:').length, 'lunch queues on weekdays only: ' + lq.length);
+    const cv = sc(PL.cv, 2, 23.5, false, 'cv:');
+    assert.ok(cv.length > 5 && cv.some(x => x.ph) && !sc(PL.cv, 2, 16, false, 'cv:').length && sc(PL.cv, 2, 1, false, 'cv:').length, 'late-night convenience store: ' + cv.length);
+    const mk = sc(PL.mk, 2, 11, false, 'mk:');
+    assert.ok(mk.length > 10 && mk.filter(x => x.ac === 'work_focus').length && mk.some(x => x.wv) && !sc(PL.mk, 2, 22, false, 'mk:').length, 'market haggling pairs: ' + mk.length);
+    const ch = sc(PL.ch, 3, 12, true, 'ch:');
+    assert.ok(ch.length > 10 && !sc(PL.ch, 3, 12, false, 'ch:').length && !sc(PL.ch, 3, 12, true, 'ch:', true).length, 'weekend church/temple visitors: ' + ch.length);
+    for (const x of [...lq, ...cv, ...mk, ...ch]) assert.ok(AR.includes(x.a) && Number.isFinite(x.x + x.z + x.y), x.i);
+  }
   assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(ex + 9e5, ez, 8.2, false, i * 97, 'park')).some(a => a === AR[7] || a === AR[8]));
   const xs = pl.ex(0, 0, 12, false);
   assert.ok(xs.some(x => x.i.startsWith('vd:') && x.ac === 'work_focus') && pl.ex(0, 0, 23, false).every(x => !x.i.startsWith('vd:')), 'vendors only in business hours');
