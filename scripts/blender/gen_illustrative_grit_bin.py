@@ -5,6 +5,7 @@ Pass -- --eased-pull to export the separate unplaced variant.
 Pass -- --pinned-hinges to export the unplaced eased-pull bin with formed hinges.
 Pass -- --molded-skids to export the formed-hinge bin with tapered base skids.
 Pass -- --fitted-badge to export the molded-skid bin with a low-profile badge.
+Pass -- --eased-lid-ribs to export the fitted-badge bin with flared rib roots.
 """
 import math
 import sys
@@ -23,6 +24,7 @@ EASED_PULL_FILENAME = "seoul-grit-bin-illustrative-eased-pull.glb"
 PINNED_HINGES_FILENAME = "seoul-grit-bin-illustrative-pinned-hinges.glb"
 MOLDED_SKIDS_FILENAME = "seoul-grit-bin-illustrative-molded-skids.glb"
 FITTED_BADGE_FILENAME = "seoul-grit-bin-illustrative-fitted-badge.glb"
+EASED_LID_RIBS_FILENAME = "seoul-grit-bin-illustrative-eased-lid-ribs.glb"
 ORANGE = (0.88, 0.48, 0.16)
 LID = (0.97, 0.57, 0.20)
 LID_PITCH = 0.16
@@ -106,7 +108,9 @@ def add_pinned_hinge(mesh, colors, x):
     add_part(mesh, colors, pin, (0.55, 0.53, 0.49))
 
 
-def main(eased_pull=False, pinned_hinges=False, molded_skids=False, fitted_badge=False):
+def main(eased_pull=False, pinned_hinges=False, molded_skids=False, fitted_badge=False,
+         eased_lid_ribs=False):
+    fitted_badge = fitted_badge or eased_lid_ribs
     molded_skids = molded_skids or fitted_badge
     pinned_hinges = pinned_hinges or molded_skids
     clear_scene()
@@ -153,11 +157,17 @@ def main(eased_pull=False, pinned_hinges=False, molded_skids=False, fitted_badge
 
     # Molded stiffeners follow the lid's fall line. Bury the bottom ring
     # below the lid plane and taper the shoulders into the same orange finish.
-    for x in (-0.22, 0.0, 0.22):
-        rib = molded_shell((
-            (0.035, 0.202, 0.638, 0.022),
+    rib_profiles = ((0.035, 0.202, 0.638, 0.022), (0.019, 0.185, 0.657, 0.011))
+    if eased_lid_ribs:
+        # Start with a broad root under the lid and roll over the crown edge.
+        rib_profiles = (
+            (0.044, 0.211, 0.638, 0.026),
+            (0.029, 0.196, 0.644, 0.016),
+            (0.023, 0.190, 0.654, 0.013),
             (0.019, 0.185, 0.657, 0.011),
-        ), pitch=LID_PITCH)
+        )
+    for x in (-0.22, 0.0, 0.22):
+        rib = molded_shell(rib_profiles, pitch=LID_PITCH)
         for vertex in rib.verts:
             vertex.co.x += x
         add_part(mesh, colors, rib, LID)
@@ -200,6 +210,8 @@ def main(eased_pull=False, pinned_hinges=False, molded_skids=False, fitted_badge
         filename = MOLDED_SKIDS_FILENAME
     if fitted_badge:
         filename = FITTED_BADGE_FILENAME
+    if eased_lid_ribs:
+        filename = EASED_LID_RIBS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0,
                         illustrative=True)
 
@@ -207,4 +219,5 @@ def main(eased_pull=False, pinned_hinges=False, molded_skids=False, fitted_badge
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(eased_pull="--eased-pull" in args, pinned_hinges="--pinned-hinges" in args,
-         molded_skids="--molded-skids" in args, fitted_badge="--fitted-badge" in args)
+         molded_skids="--molded-skids" in args, fitted_badge="--fitted-badge" in args,
+         eased_lid_ribs="--eased-lid-ribs" in args)
