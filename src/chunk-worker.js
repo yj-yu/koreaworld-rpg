@@ -747,22 +747,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     rail(.36, 0, .98, TB[7]);
     if (!isNear || lowBr) continue;
     if (c == 0) rail(.1, .98, 3.05, TB[9], -2, 1);
-    for (let i = 1, acc = 0, nextP = 18; i + 1 < P.length; i++) {
-      acc += sl(P, i);
-      const [px, pz] = P[i];
-      if (acc < nextP || ys[i] - ht(px, pz) < 3.4) continue;
-      nextP = acc + 32;
-      const [nx, nz] = segN(P, i), capY = ys[i] - 2.45, cols = w > 16 ? [-w * .22, w * .22] : [0];
-      const op = (x, z) => openFn(x, z, capY, nz, -nx, 1), rbox = (x, y, z, bw, bh, bd) => box(roadB, x, y, z, bw, bh, bd, TB[8], nx, nz, -1);
-      if (op(px, pz) || cols.length == 1 && onGround(px, pz, 1)) continue;
-      rbox(px, capY, pz, min(w * .7, 12.5), 1.12, 1.7);
-      for (const co of cols) {
-        const cx = px + nx * co, cz = pz + nz * co;
-        if (op(cx, cz)) continue;
-        const cg = ht(cx, cz) - 2.5;
-        rbox(cx, cg, cz, 1.9, capY - cg + .1, 1.5);
-      }
-    }
+    SM?.p(roadB, P, ys, w, openFn, onGround); // 교각: 입체 구조물 모듈(public/structs)
   }
 
   // 횡단보도,정지선 노면 판(det 2): 교차로 팔마다, 그리고 길 중간 실제 횡단보도(xw: 판 시작점 x, z, 방향 ux, uz, 반폭, 등급)
