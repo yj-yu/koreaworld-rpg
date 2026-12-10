@@ -59,7 +59,7 @@ export function createLazy(A) {
     traffic: async () => {
       setFleetSpecs(worldStatic.fleetSpecs); await loadTrafficPack(assetUrl('models/traffic-pack.fmb'));
       R.traffic = createTrafficManager({ ...base, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines, onRideChange: r => { getPerson().visible = !r && st.mode !== 'drive'; } });
-      R.streetlights = createStreetlights({ ...base, zones });
+      R.streetlights = createStreetlights({ ...base, zones, getPoles: () => window.__game.streetPoles?.items });
       setStreetProps(createAllStreetProps(base, window.__game));
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
