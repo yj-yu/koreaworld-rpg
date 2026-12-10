@@ -662,7 +662,10 @@ function buildChunkMesh(buf, lod, skip) {
     if (isNear && c <= 4 && !r.b && !r.t) {
       const norms = P.map((_, i) => segN(P, i)), ji = (x, z, i) => jAt(x, z, wi, norms[i][1], -norms[i][0]), jc = P.map(([px, pz], i) => ji(px, pz, i));
       const rp = P.slice(), ext = min(w * .28, 2.2);
-      for (const [a, b] of [[0, 1], [P.length - 1, P.length - 2]]) if (street(...P[a], .5, wi)) rp[a] = extPt(P[a], P[b], ext);
+      for (const [a, b] of [[0, 1], [P.length - 1, P.length - 2]]) {
+        if (street(...P[a], .5, wi)) rp[a] = extPt(P[a], P[b], ext);
+        else if (abs(P[a][0] - hcx0 - 250) > 249.2 || abs(P[a][1] - hcz0 - 250) > 249.2) rp[a] = extPt(P[a], P[b], .35);
+      }
       ribbon(rp, w, ry, rCol, rCode, rCode ? (ex, ez, i) => clamp((min(jc[i], ji(ex, ez, i)) + 6) / 24, 0, 1) : 0);
       const swFull = PROFILE[5][c], hw = w * .5, runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
