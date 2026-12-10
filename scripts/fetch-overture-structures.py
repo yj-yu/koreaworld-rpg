@@ -46,7 +46,18 @@ for r in di.to_table(filter=fi, columns=['source_tags', 'height', 'geometry']).t
         continue
     nb.append({'h': r['height'], 'c': [[round(x, 7), round(y, 7)] for x, y in g.coords]})
 print(len(nb), 'noise barriers')
+# 고속도로 나들목,분기점 (OSM highway=motorway_junction): 이름과 출구 번호가 있는 점
+fj = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
+      & (ds.field('class') == 'motorway_junction'))
+mj = []
+for r in di.to_table(filter=fj, columns=['names', 'source_tags', 'geometry']).to_pylist():
+    nm = ((r['names'] or {}).get('primary') or '').translate(PUNCT)
+    if not nm:
+        continue
+    g = wkb.loads(r['geometry'])
+    mj.append({'nm': nm, 'ref': dict(r['source_tags'] or []).get('ref', ''), 'c': [round(g.x, 7), round(g.y, 7)]})
+print(len(mj), 'motorway junctions')
 os.makedirs('raw/overture', exist_ok=True)
-json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb},
+json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb, 'mj': mj},
           open('raw/overture/structures.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(rows), 'rows in', round(time.time() - t0), 's')

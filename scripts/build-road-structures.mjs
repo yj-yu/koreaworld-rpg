@@ -55,7 +55,7 @@ const mkGrid = () => {
     at: (x, z) => m.get(gk(Math.floor(x / G), Math.floor(z / G))) || [],
   };
 };
-const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid();
+const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid(), hwG = mkGrid(); // hwG: 고속도로,도시고속도로 차도(c 0, 교량 포함)
 for (const f of fs.readdirSync(CH)) {
   if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
   const c = decodeChunk(ab(fs.readFileSync(path.join(CH, f))));
@@ -66,6 +66,7 @@ for (const f of fs.readdirSync(CH)) {
     for (let i = 2; i < r.pts.length; i += 2) {
       const s = [r.pts[i - 2], r.pts[i - 1], r.pts[i], r.pts[i + 1], r.w * .5];
       (br ? brG : roadG).add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], s);
+      if (r.c == 0) hwG.add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], [...s, br]);
     }
   }
   for (const b of c.buildings) {
@@ -359,6 +360,22 @@ for (const b of raw.nb || []) {
   const [Q, Z] = simp(P, Y.map(y => y < -900 ? -999 : y), .5);
   items.push({ type: 6, w: h, P: Q, Y: Z }); nNb++;
 }
+// 5) 나들목,분기점 표지 문형 (OSM highway=motorway_junction, Overture): 실제 이름이 있는 점마다 가장 가까운 고속도로 차도(25 m 안)를 가로질러
+//    public/data/junction-gantries.json: [이름, x, z, ux, uz(차도 방향), 차도 폭, y(땅, 고가 상판 위면 null)]
+//    같은 이름 60 m 안 중복은 하나로. 표지 글자는 이름만 (출구 번호, 행선지는 확인한 자료가 없어 넣지 않음)
+const GJ = [];
+for (const j of raw.mj || []) {
+  const [x, z] = toXZ(j.c);
+  if (GJ.some(g => g[0] == j.nm && Math.hypot(g[1] - x, g[2] - z) < 60)) continue;
+  let best = null, bd = 25;
+  for (const s of hwG.at(x, z)) { const d = segD(x, z, s[0], s[1], s[2], s[3]); if (d < bd) { bd = d; best = s; } }
+  if (!best) continue;
+  const dx = best[2] - best[0], dz = best[3] - best[1], L = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((x - best[0]) * dx + (z - best[1]) * dz) / (L * L)));
+  const px = best[0] + dx * t, pz = best[1] + dz * t, r1 = v => Math.round(v * 10) / 10;
+  GJ.push([j.nm, r1(px), r1(pz), Math.round(dx / L * 1000) / 1000, Math.round(dz / L * 1000) / 1000, r1(Math.min(28, best[4] * 2)), best[5] ? null : r1(ht(px, pz))]);
+}
+fs.writeFileSync(path.join(ROOT, 'public/data/junction-gantries.json'), JSON.stringify(GJ));
+console.log(`[gantries] ${GJ.length} of ${(raw.mj || []).length} junction points on expressway lanes`);
 const named = items.map((it, i) => [i, Buffer.from(it.nm || '')]).filter(([, b]) => b.length && b.length < 256);
 let bytes = 8;
 for (const it of items) bytes += 4 + it.P.length * 10;
