@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_leaf_rake.py
 Pass -- /tmp/leaf-rake-blockout.glb --blockout for the planar comparison head.
+Pass -- --rounded-handle for the variant with an eased timber grip end.
 """
 import argparse
 import sys
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-park-leaf-rake-illustrative.glb"
+ROUNDED_FILENAME = "seoul-park-leaf-rake-illustrative-rounded-handle.glb"
 STEEL = (0.29, 0.34, 0.36)
 CLAMP = (0.15, 0.19, 0.20)
 WOOD = (0.68, 0.47, 0.29)
@@ -58,7 +60,9 @@ def add_tine(mesh, colors, spread, blockout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", action="store_true")
+    variant.add_argument("--rounded-handle", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires a separate output path")
@@ -80,13 +84,19 @@ def main():
     shaft_end = Vector((0, 0.288, 1.568))
     axis = shaft_end - shaft_start
     rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
-    add_part(mesh, colors, make_cyl(0.013, 0.0145, axis.length, 12,
-                                   (shaft_start + shaft_end) / 2, rot=rotation),
-             WOOD, smooth=True)
+    shaft = make_cyl(0.013, 0.0145, axis.length, 12,
+                     (shaft_start + shaft_end) / 2, rot=rotation)
+    if args.rounded_handle:
+        direction = axis.normalized()
+        cap = max(shaft.faces, key=lambda face: face.normal.dot(direction))
+        bmesh.ops.bevel(shaft, geom=list(cap.edges), offset=0.003,
+                        segments=2, profile=0.5, affect="EDGES")
+    add_part(mesh, colors, shaft, WOOD, smooth=True)
     add_handle_socket(mesh, colors, shaft_start, rotation)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-    output = args.output or Path(OUT_DIR) / FILENAME
+    filename = ROUNDED_FILENAME if args.rounded_handle else FILENAME
+    output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors,
                         roughness=0.52, metallic=0.45, illustrative=True,
                         finishes=(("Sealed timber", {WOOD}, 0.74, 0.0),))
