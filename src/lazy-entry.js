@@ -14,7 +14,7 @@ import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
 import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
-import { createTunnels } from './tunnels.js';
+import * as THREE from './three-ns.js';
 import { createCommunityManager } from './community.js';
 import { fmt } from './streamer.js';
 export { createKoreaStreamer } from './korea-stream.js';
@@ -59,7 +59,8 @@ export function createLazy(A) {
       setStreetProps(createAllStreetProps(base, window.__game));
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
-      R.tunnels = createTunnels({ assetUrl, st, streamer, surfaceAt, traffic: R.traffic, teleport, velVec, toast });
+      // 터널,지하차도 통과와 이름판, 진입로 땅 파기: 번들 밖 모듈(public/structs)
+      import(/* @vite-ignore */ new URL('structs/tunnels.js', document.baseURI).href).then(m => (R.tunnels = m.createTunnels({ assetUrl, st, streamer, surfaceAt, traffic: R.traffic, teleport, velVec, toast, THREE, scene }))).catch(() => {});
       return R.traffic;
     },
     weather: () => (R.weather = createWeatherSystem({ scene, origin: O, streamer, onToast: toast, autoFetch: true })),
