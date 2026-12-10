@@ -225,7 +225,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       }
       fls();
     }
-    for (const p of parts) ways.push({ c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f & RFLAG_BUSLANE, pts: p });
+    for (const p of parts) ways.push({ c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f & RFLAG_BUSLANE, v: f < 128 && f & 8, pts: p });
   }
   if (isNear) ways.forEach((r, wi) => {
     if (r.c > 7) return;
@@ -629,7 +629,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     }
     if (P.length < 2) continue;
     const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c]);
-    const rFlg = r.o | !!r.u * 2 | (r.t ? 4 : 0) | (c == 0 && !r.u || r.b) * 8;
+    const bz = r.u ? 2 : r.v ? 6 : 0, rFlg = r.o | bz | (r.t ? 4 : 0) | (c == 0 && !bz || r.b) * 8; // 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음)
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
     const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
 
