@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 /**
- * fix-dem-seams.mjs — [BLDG-A5cw] Repair one-cell DEM spikes (data step, runtime JS 0 B).
+ * fix-dem-seams.mjs, [BLDG-A5cw] Repair one-cell DEM spikes (data step, runtime JS 0 B).
  *
  * What it fixes: a 10 m DEM vertex that sits more than 20 m below (or above) BOTH of its neighbours on one axis.
- *   The biggest case is the north–south trench at x = 1940 (lon 127.0000°, 649 vertices at 8.0 m — a nodata fill —
+ *   The biggest case is the north-south trench at x = 1940 (lon 127.0000°, 649 vertices at 8.0 m, a nodata fill,
  *   up to 609.6 m deep through Bukhansan), plus scattered pits, short lines and one-cell needles (A5ct dem-spikes).
  *   Real 10 m terrain in Seoul has no such vertex: a 20 m step to both sides of one cell is a 63° knife edge or well.
  * Rule (deterministic, integer decimetres as stored):
- *   - One world grid from every height tile (halo vertices are the same world vertex — all copies agree, checked here).
+ *   - One world grid from every height tile (halo vertices are the same world vertex, all copies agree, checked here).
  *   - Detect on the grid: low/high > 20 m against both x neighbours ('x'), both z neighbours ('z'), or both ('pit').
  *     Vertices without all four neighbours (the outer edge of the DEM) are skipped.
  *   - New height = mean of that axis' two neighbours (pit: of all four), rounded to 0.1 m. Cover: if the axis neighbours
- *     agree on one cover class that differs from the vertex's (pit: 3 of 4 agree), take it — the trench also has a
+ *     agree on one cover class that differs from the vertex's (pit: 3 of 4 agree), take it, the trench also has a
  *     different cover class, which would leave a 10 m coloured stripe.
  *   - Jacobi passes until no vertex is detected (a two-cell trench shows its second cell after the first is filled), at most 10.
- *     A vertex filled in an earlier pass takes the mean of all four neighbours (a saddle — high x neighbours, low z neighbours — would
+ *     A vertex filled in an earlier pass takes the mean of all four neighbours (a saddle, high x neighbours, low z neighbours, would
  *     otherwise flip between the two axis fills forever).
  * Writes: only the changed int16 heights (and cover bytes) inside every tile file holding that vertex (halo copies included),
  *   so every other byte stays identical. terrain_overview.bin: an overview vertex that coincides with a changed vertex and
@@ -50,7 +50,7 @@ for (const t of tiles) {
     else { H.set(k, h); C.set(k, c); at.set(k, [[t, q]]); }
   }
 }
-if (mismatch) throw new Error(`${mismatch} halo copies disagree — tiles are not one grid; fix that first`);
+if (mismatch) throw new Error(`${mismatch} halo copies disagree, tiles are not one grid; fix that first`);
 
 // ── detect + fill, Jacobi passes ──
 const old = new Map(), kinds = {};
@@ -106,7 +106,7 @@ const trench = list.filter(r => r[0] === 1940).length;
 console.log(`[fix-dem-seams] ${list.length} vertices (${byLow.low} low, ${byLow.high} high; x = 1940 trench ${trench}) in ${passes} pass(es), cover ${coverChanged}, max change ${(maxD / 10).toFixed(1)} m, ${JSON.stringify(kinds)} → tiles ${dirty.length}/${tiles.length}, overview vertices ${ovChanged}${ovSkipped ? ` (${ovSkipped} kept: overview held another value)` : ''}`);
 if (LIST) fs.writeFileSync(LIST, JSON.stringify(list));
 if (CHECK) {
-  if (list.length) { console.error('[fix-dem-seams] --check: DEM spikes present — run node scripts/fix-dem-seams.mjs'); process.exit(1); }
+  if (list.length) { console.error('[fix-dem-seams] --check: DEM spikes present, run node scripts/fix-dem-seams.mjs'); process.exit(1); }
   console.log('[fix-dem-seams] --check: clean');
 } else if (list.length) {
   for (const t of dirty) fs.writeFileSync(path.join(DIR, t.f), t.b);

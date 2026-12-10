@@ -354,7 +354,7 @@ function buildChunkMesh(buf, lod, skip) {
             eq(wallB, base, b0, mul(wc, shade), 0);
           }
           lo = st;
-          // [BLDG-A72] 옥상 간판틀 판(2.4m) 앞면에 글자 줄(폭 70%,높이 1m, 판 앞 3cm) — uv 표식(v -2~-1, u = 줄 길이 × 0.625)이라 벽 셰이더 A64 글자가 정사각형 글자로 오려 냄(셰이더 수정 없음). 글자색 규칙은 A37 판과 같음
+          // [BLDG-A72] 옥상 간판틀 판(2.4m) 앞면에 글자 줄(폭 70%,높이 1m, 판 앞 3cm), uv 표식(v -2~-1, u = 줄 길이 × 0.625)이라 벽 셰이더 A64 글자가 정사각형 글자로 오려 냄(셰이더 수정 없음). 글자색 규칙은 A37 판과 같음
           if (k == 3 && h >= 12 && h < 26 && n < 6 && r2 > .8) {
             const w = min(L * .6, 8), px = mx - nx * .6, pz = mz - nz * .6;
             if (eachPt(rect4(px, pz, w * .5, .1, ux, uz), (x, z) => inP(x, z) && !inB(x, z, P))) { dbox(px, top + .8, pz, w, 2.4, .2, sc, ux, uz); const q = w * .35, ex = px + nx * .13, ez = pz + nz * .13; wq(detB, ex - ux * q, ez - uz * q, ex + ux * q, ez + uz * q, top + 1.5, top + 2.5, nx, nz, lin(TB[1][c % 6 > 2 ? 6 : 4]), noWallDetail, q * 1.25, -2, -1); for (const f of AR[8]) dbox(px + ux * w * f, top, pz + uz * w * f, .15, .8, .15, TB[15]); }
@@ -504,7 +504,7 @@ function buildChunkMesh(buf, lod, skip) {
       };
       const y = yb + gw * .3, K = [[ax, y, az], [bx, y, bz], [qx, y, qz], [dx2, y, dz2]];
       if (gw) {
-        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p].slice(0, 4 - (i & 1))); face([m, e, o, c].slice(0, 4 - (i & 1))); } // [BLDG-A5da] odd i: p === o (same ridge end), so c === p — a triangle, not a quad with a zero-area half
+        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p].slice(0, 4 - (i & 1))); face([m, e, o, c].slice(0, 4 - (i & 1))); } // [BLDG-A5da] odd i: p === o (same ridge end), so c === p, a triangle, not a quad with a zero-area half
         box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, PALETTE[0], ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
       } else {
         face([K[0], K[1], R[1], R[0]]); face([K[2], K[3], R[0], R[1]]); face([K[1], K[2], R[1]], gable); face([K[3], K[0], R[0]], gable);

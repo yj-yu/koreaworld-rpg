@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_jongmyo.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_jongmyo.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A28 Jongmyo Shrine Jeongjeon (종묘 정전, UNESCO World Heritage, National Treasure No. 227,
 Jongno-gu Hunjeong-dong, 37.574938, 126.993979)

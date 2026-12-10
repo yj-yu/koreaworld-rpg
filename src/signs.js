@@ -4,6 +4,7 @@
 // - Zero-Float: 1층 shop 외벽 또는 건물(blds) 외벽에 100% 밀착 (back -0.02m, front +0.16m, 20정점/30인덱스)
 // - 공용 재사용 API: createChannelSign(spec) 으로 어디든 1회 호출로 입체 채널 간판 부착 가능
 import * as THREE from './three-ns.js';
+import { getSignAtlas, getSignMaterial } from './sign-glyphs.js';
 
 const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, hypot: Mhy, abs: Mabs } = Math;
 
@@ -14,7 +15,7 @@ const CAT = ['012', '345', '65', '34', '04', '01'];
 const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥,국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-const COLS = 8, CW = 384, CH = 96, MAX_N = 96, VPS = 20, IPS = 30;
+const COLS = 8, CW = 384, CH = 96, MAX_N = 320, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -371,7 +372,7 @@ export function planChunkSigns(shops, ctx) {
   }
 
   // 4) 서울시 옥외광고물 조례 기준 1층 가로형 간판 자동 부착 (미커버 상가 shop 외벽, 폴백 상한 36)
-  const fbCap = Mmin(maxN, 36);
+  const fbCap = ctx.fallback ? Mmin(maxN, 36) : 0; // 실제 상호가 없는 자리에 가짜 상호를 만들지 않습니다(근거 없는 추측 금지)
   if (placed.length < fbCap && shopN > 0) {
     for (const f of faces.slice(0, shopN).filter(f => f[10] >= 4.2 && f[5] >= f[2] + 4.5 && !f[13].length).sort((a, b) => hash2(a[0], a[1]) - hash2(b[0], b[1]))) {
       if (placed.length >= fbCap) break;
@@ -411,72 +412,179 @@ function writeSignBox(cx, cz, nx, nz, hw, yB, yT, frontD, ox, oy, W, H, idx, pos
   }
 }
 
-function drawAndBake(g, it, idx, W, H, pos, norm, uv, indices) {
-  const [f, t, hw, , yB, yT, fl, cat, name, isR] = it, ox = (idx % COLS) * CW, oy = ((idx / COLS) | 0) * CH;
-  const h = hashStr(name + (isR ? '' : '|')), sm = h % 12;
-  // 실제 벽돌/석재 외벽(!isShop || 2층 이상)은 프레임리스 'bar'로 실제 벽면을 투과,
-  // 1층 상가 띠(isShop && 1층)는 갈바 'panel'/'halo'로 배경의 절차적 가짜 글자를 깔끔하게 가림
-  const cleanWall = !f[12] || fl >= 2;
+// ── 공용 글리프 아틀라스 기반 청크 간판 지오메트리 ──
+// 간판 1개 = 판넬 상자(20정점, bar 스타일은 레일 2개 8정점) + 글자당 3겹 사각형(12정점: 앞면 + 측면 2겹 = 실제 3D 두께)
+// 텍스처는 서울 전체 공용 글리프 아틀라스 1장, 재질도 1개 -> 간판 수와 무관하게 청크당 Draw Call 1, 청크 텍스처 0
+const _c = new THREE.Color(), _uv = [0, 0, 0, 0], _su = [0, 0];
+const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]; };
+
+function signStyle(it) {
+  const [f, , hw, , yB, yT, fl, cat, name] = it;
+  const h = hashStr(name), sm = h % 12, cleanWall = !f[12] || fl >= 2;
   const style = cleanWall ? (sm < 9 ? 'bar' : sm < 11 ? 'halo' : 'panel') : (sm < 8 ? 'panel' : 'halo');
   const cg = CAT[cat] || CAT[5];
   const bg = style === 'halo' ? HALO_BG[h % HALO_BG.length] : BG[+cg[h % cg.length]];
-  const face = style === 'bar' ? (cat === 2 ? '#eefaf4' : (h & 8) ? '#faf3e2' : '#f8f6f0') : undefined;
-  const aspect = (hw * 2) / Mmax(.3, yT - yB);
-  drawChannelSignCell(g, ox, oy, { text: name, style, bg, face, cat, aspect });
-  writeSignBox(f[0] + f[8] * t, f[1] + f[9] * t, f[6], f[7], hw, yB, yT, .16, ox, oy, W, H, idx, pos, norm, uv, indices);
+  const lt = style === 'panel' && bg === '#ece6da';
+  const face = style === 'halo' ? '#f4e8ce' : lt ? '#16523a' : style === 'bar' ? (cat === 2 ? '#eefaf4' : (h & 8) ? '#faf3e2' : '#f8f6f0') : '#f8f6f0';
+  return { style, bg, face, lt, accent: cat === 2 ? '#12b886' : cat ? '#7aa2c8' : '#d4a359', aspect: (hw * 2) / Mmax(.3, yT - yB) };
 }
 
-function makeSignTexture(canvas) {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.flipY = tex.generateMipmaps = false;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  return tex;
+export function countSignVerts(items, atlas) {
+  let v = 0, i = 0;
+  for (const it of items) {
+    const n = [...it[8]].filter(ch => ch !== ' ').length, bar = signStyle(it).style === 'bar';
+    v += (bar ? 8 : 24) + n * 12 + (it[7] === 2 ? 8 : 0); i += (bar ? 12 : 36) + n * 18 + (it[7] === 2 ? 12 : 0);
+    if (atlas) for (const ch of it[8]) atlas.glyph(ch);
+  }
+  return [v, i];
+}
+
+// 사각형 1장(벽 법선 방향 평면): 중심(cx,cz), 오른쪽 r, 수평 오프셋 x0..x1, 높이 y0..y1, 깊이 d
+function quad(B, cx, cz, nx, nz, d, x0, x1, y0, y1, u, col, em) {
+  const rx = nz, rz = -nx, bx = cx + nx * d, bz = cz + nz * d, v = B.v, p = v * 3, t = v * 2;
+  const P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  for (let k = 0; k < 4; k++) {
+    const q = p + k * 3, [a, y] = P[k];
+    B.pos[q] = bx + rx * a; B.pos[q + 1] = y; B.pos[q + 2] = bz + rz * a;
+    B.norm[q] = nx; B.norm[q + 1] = 0; B.norm[q + 2] = nz;
+    B.col[q] = col[0]; B.col[q + 1] = col[1]; B.col[q + 2] = col[2];
+    B.em[v + k] = em;
+  }
+  if (u.length === 4) { B.uv[t] = B.uv[t + 6] = u[0]; B.uv[t + 2] = B.uv[t + 4] = u[2]; B.uv[t + 1] = B.uv[t + 3] = u[3]; B.uv[t + 5] = B.uv[t + 7] = u[1]; }
+  else for (let k = 0; k < 8; k += 2) { B.uv[t + k] = u[0]; B.uv[t + k + 1] = u[1]; }
+  const I = B.idx, o = B.i;
+  I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
+  B.v += 4; B.i += 6;
+}
+
+// 판넬 상자 5면(앞,위,아래,좌,우). 뒷면은 외벽에 0.02m 묻힘
+function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em) {
+  const rx = nz, rz = -nx, V = [frontD, -.02].flatMap(d => {
+    const a = cx + nx * d, b = cz + nz * d;
+    return [a - rx * hw, yB, b - rz * hw, a + rx * hw, yB, b + rz * hw, a + rx * hw, yT, b + rz * hw, a - rx * hw, yT, b - rz * hw];
+  });
+  const F = [[0, 1, 2, 3, nx, 0, nz], [3, 2, 6, 7, 0, 1, 0], [4, 5, 1, 0, 0, -1, 0], [1, 5, 6, 2, rx, 0, rz], [4, 0, 3, 7, -rx, 0, -rz]];
+  for (let fi = 0; fi < 5; fi++) {
+    const q = F[fi], v = B.v, p = v * 3, c = fi ? side : col;
+    for (let k = 0; k < 4; k++) {
+      const vi = q[k] * 3, pk = p + k * 3;
+      B.pos[pk] = V[vi]; B.pos[pk + 1] = V[vi + 1]; B.pos[pk + 2] = V[vi + 2];
+      B.norm[pk] = q[4]; B.norm[pk + 1] = q[5]; B.norm[pk + 2] = q[6];
+      B.col[pk] = c[0]; B.col[pk + 1] = c[1]; B.col[pk + 2] = c[2];
+      B.uv[v * 2 + k * 2] = _su[0]; B.uv[v * 2 + k * 2 + 1] = _su[1];
+      B.em[v + k] = fi ? 0 : em;
+    }
+    const I = B.idx, o = B.i;
+    I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
+    B.v += 4; B.i += 6;
+  }
+}
+
+export function bakeGlyphSign(B, it, atlas) {
+  const [f, t, hw, , yB, yT, , cat, name] = it, S = signStyle(it), nx = f[6], nz = f[7];
+  const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, h = yT - yB, ym = (yB + yT) * .5;
+  atlas.solidUv(_su);
+  const bar = S.style === 'bar', halo = S.style === 'halo';
+  const frontD = bar ? .16 : halo ? .10 : .16;
+  const bgC = lin(S.bg), faceC = lin(S.face), sideC = lin(S.face, .28);
+  // 1) 판넬 또는 레일
+  if (bar) {
+    const rail = lin('#202630');
+    quad(B, cx, cz, nx, nz, .03, -hw * .92, hw * .92, ym - h * .3 - .025, ym - h * .3 + .025, _su, rail, 0);
+    quad(B, cx, cz, nx, nz, .03, -hw * .92, hw * .92, ym + h * .3 - .025, ym + h * .3 + .025, _su, rail, 0);
+  } else {
+    box(B, cx, cz, nx, nz, hw, yB, yT, frontD, bgC, lin(S.bg, .45), S.lt ? .25 : 0);
+    // 하단 포인트 띠
+    quad(B, cx, cz, nx, nz, frontD + .004, -hw * .86, hw * .86, yB + h * .1, yB + h * .14, _su, lin(S.accent), .3);
+  }
+  // 2) 약국,병원 십자
+  let x0 = -hw * .88, x1 = hw * .88;
+  if (cat === 2) {
+    const cs = h * .5, ccx = x0 + cs * .6, cC = lin(halo ? '#e7d7b4' : '#12c086'), d = frontD + .03;
+    quad(B, cx, cz, nx, nz, d, ccx - cs * .5, ccx + cs * .5, ym - cs * .16, ym + cs * .16, _su, cC, 1);
+    quad(B, cx, cz, nx, nz, d + .001, ccx - cs * .16, ccx + cs * .16, ym - cs * .5, ym + cs * .5, _su, cC, 1);
+    x0 += cs * 1.25;
+  }
+  // 3) 글자(앞면 + 측면 2겹)
+  const chars = [...name], slots = chars.map(ch => atlas.glyph(ch));
+  let lh = h * (bar ? .74 : .6), adv = 0;
+  for (const s of slots) adv += atlas.adv(s);
+  const avail = x1 - x0;
+  let sx = 1;
+  if (adv * lh > avail) { sx = Mmax(.62, avail / (adv * lh)); if (adv * lh * sx > avail) lh = avail / (adv * sx); }
+  const q = lh / .78, lw = lh * sx;
+  let pen = (x0 + x1) * .5 - adv * lw * .5;
+  const fD = bar ? .16 : frontD + .045, layers = bar ? [fD, fD - .04, fD - .09] : [fD, fD - .016, fD - .032];
+  const em = halo ? .3 : 1;
+  for (let k = 0; k < chars.length; k++) {
+    const s = slots[k], a = atlas.adv(s), cxk = pen + a * lw * .5;
+    pen += a * lw;
+    if (chars[k] === ' ') continue;
+    atlas.uv(s, _uv);
+    const qx0 = cxk - q * sx * .5, qx1 = cxk + q * sx * .5, qy0 = ym - q * .5 + (bar ? 0 : h * .04), qy1 = qy0 + q;
+    quad(B, cx, cz, nx, nz, layers[0], qx0, qx1, qy0, qy1, _uv, faceC, em);
+    quad(B, cx, cz, nx, nz, layers[1], qx0, qx1, qy0, qy1, _uv, sideC, 0);
+    quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0, qy1, _uv, sideC, 0);
+  }
+}
+
+function makeBuf(nv, ni) {
+  const B = {
+    v: 0, i: 0,
+    pos: new Float32Array(nv * 3), norm: new Float32Array(nv * 3), uv: new Float32Array(nv * 2), col: new Float32Array(nv * 3), em: new Float32Array(nv),
+    idx: nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni),
+  };
+  return B;
+}
+
+function finishGeo(B) {
+  const geo = new THREE.BufferGeometry();
+  const sub = (a, n) => a.length === n ? a : a.subarray(0, n);
+  geo.setAttribute('position', new THREE.BufferAttribute(sub(B.pos, B.v * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(sub(B.norm, B.v * 3), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(sub(B.uv, B.v * 2), 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(sub(B.col, B.v * 3), 3));
+  geo.setAttribute('aSgEm', new THREE.BufferAttribute(sub(B.em, B.v), 1));
+  geo.setIndex(new THREE.BufferAttribute(sub(B.idx, B.i), 1));
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
-  let items = null, n = 0, rows = 1, W = COLS * CW, H = CH, canvas = null, g = null, pos = null, norm = null, uv = null, indices = null, cursor = 0, mesh = null, disposed = false;
-
+  let items = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
+  const atlas = getSignAtlas();
   return {
     get total() { return n; },
     get done() { return !!mesh || disposed; },
-    step(deadlineMs, maxPerStep = 3, getEm = null) {
+    step(deadlineMs, maxPerStep = 48, getEm = null) {
       if (disposed || mesh) return mesh;
       if (!items) {
         items = planChunkSigns(shops, { ...ctx, heightAt });
         n = items.length;
         if (!n) { disposed = true; return null; }
-        rows = Mmax(1, Math.ceil(n / COLS));
-        H = rows * CH;
         if (performance.now() >= deadlineMs) return null;
       }
-      if (!canvas) {
-        canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-        g = canvas.getContext('2d', { alpha: true });
-        g.clearRect?.(0, 0, W, H);
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        pos = new Float32Array(n * VPS * 3); norm = new Float32Array(n * VPS * 3);
-        uv = new Float32Array(n * VPS * 2); indices = new Uint16Array(n * IPS);
-        return null;
+      if (!B) {
+        const [nv, ni] = countSignVerts(items, atlas);
+        B = makeBuf(nv, ni);
+        if (performance.now() >= deadlineMs) return null;
       }
       let drawn = 0;
-      while (cursor < n && drawn < maxPerStep) {
+      while (cursor < n && drawn < maxPerStep * 8) {
         if (drawn > 0 && performance.now() >= deadlineMs) break;
-        drawAndBake(g, items[cursor], cursor, W, H, pos, norm, uv, indices);
+        bakeGlyphSign(B, items[cursor], atlas);
         cursor++; drawn++;
       }
       if (cursor >= n && !mesh) {
-        if (drawn > 0) return null;
-        const tex = makeSignTexture(canvas);
-        const geo = new THREE.BufferGeometry();
-        for (const [k, a, s] of [['position', pos, 3], ['normal', norm, 3], ['uv', uv, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, s));
-        geo.setIndex(new THREE.BufferAttribute(indices, 1));
-        geo.computeBoundingSphere();
-        mesh = new THREE.Mesh(geo, makeSignMaterial(tex, COLS, rows, typeof getEm === 'function' ? getEm() : em));
-        mesh.userData.ownMat = mesh.userData.isSign = true;
+        atlas.flush();
+        const mat = getSignMaterial(typeof getEm === 'function' ? getEm() : em);
+        mesh = new THREE.Mesh(finishGeo(B), mat);
+        mesh.userData.isSign = true;
+        mesh.userData.signCount = n;
+        mesh.userData.signNames = items.map(it => it[8]);
         mesh.castShadow = mesh.receiveShadow = false;
-        canvas = g = null;
+        B = null;
         return mesh;
       }
       return null;
@@ -484,8 +592,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (canvas) canvas.width = canvas.height = 0;
-      canvas = g = pos = norm = uv = indices = items = null;
+      B = items = null;
     },
   };
 }
@@ -502,6 +609,14 @@ export function buildSignChunkMesh(shops, heightAt, em = .08, ctx = null) {
  * 단독 3D 입체 채널 간판 생성 API (에셋 0, GLB 0, 1 Draw Call, 20정점/30인덱스)
  * 로컬 원점은 외벽 표면(z=0), 정면 법선은 +Z 방향. position/rotation으로 임의 외벽에 즉시 부착.
  */
+function makeSignTexture(canvas) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = tex.generateMipmaps = false;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
 export function createChannelSign(spec = {}) {
   const width = Mmax(.8, +(spec.width ?? 2.8));
   const height = Mmax(.35, +(spec.height ?? .76));

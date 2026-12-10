@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SeoulSim — Deterministic Headless Urban Multi-Agent Benchmark Runner
+ * SeoulSim, Deterministic Headless Urban Multi-Agent Benchmark Runner
  *
  * Usage:
  *   node scripts/run-npc-sim.mjs --seed 42 --district 강남구 --hours 24 --step-min 30 \

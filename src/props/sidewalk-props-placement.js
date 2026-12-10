@@ -1,4 +1,4 @@
-// R04 서울 보도 거리 소품 배치 — three.js 비의존 순수 함수.
+// R04 서울 보도 거리 소품 배치, three.js 비의존 순수 함수.
 // 입력 도로는 렌더된 Near 청크(OSM ODbL) 폴리라인,폭과 chunk-worker 보도 리본(sidewalkRuns, c1 4m / c2 3m)이며,
 // 소품은 그 보도 리본 안에만 선다. 교차로 = 보도 리본이 junction 컷으로 끊긴 끝점(way 끝점이 아닌 run 끝점).
 // 치수,간격은 서울시 보도 시설물 일반 규격(볼라드 높이 0.8~1.0m,간격 1.5m, 보행자 방호울타리 2m 패널,
@@ -23,13 +23,13 @@ export const TREE_SPACING = 9, TREE_CLEAR = 14;
 export const HUB_R = 180;
 const ROAD_PAD = 0.12, CELL = 16, MAX_PANEL_DROP = 0.3;
 const key = (i, j) => i * 100003 + j;
-// 결정적 해시(지점 좌표 기반) — 리빌드마다 같은 코너에 같은 소품
+// 결정적 해시(지점 좌표 기반), 리빌드마다 같은 코너에 같은 소품
 export const hash = (x, z) => {
   const s = Math.sin(Math.round(x * 2) * 12.9898 + Math.round(z * 2) * 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
 
-// 차도(c0~c5) 세그먼트 격자 — c6 보행자도로,c7 footway 는 보도 시설과 공존 가능 (R05 공원 소품은 maxCls=7 로 산책로까지 포함)
+// 차도(c0~c5) 세그먼트 격자, c6 보행자도로,c7 footway 는 보도 시설과 공존 가능 (R05 공원 소품은 maxCls=7 로 산책로까지 포함)
 export function carriagewayIndex(roads, cx, cz, reach, maxCls = 5) {
   const grid = new Map();
   for (const r of roads) {
@@ -132,7 +132,7 @@ export function runSampler(run) {
   };
 }
 
-// 반환: { bollards, fences, hydrants, trees } — 각 { x, z, y, yaw, c } (fence 는 패널 중심, 로컬 +X = 보도 진행 방향,
+// 반환: { bollards, fences, hydrants, trees }, 각 { x, z, y, yaw, c } (fence 는 패널 중심, 로컬 +X = 보도 진행 방향,
 // 로컬 −Z = 차도 쪽). avoid = [{ x, z, r }] (가로등 폴,버스 쉘터,지하철 출구 등 기존 보도 시설), hubs = [{ x, z }].
 export function placeSidewalkProps({
   roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], hubs = [], treeClear = [],
@@ -315,7 +315,7 @@ const polyEdgeD = (x, z, P) => {
   return b;
 };
 
-// 서울 간선,집산 가로수(c1~c3 양측 보도) 배치 — streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
+// 서울 간선,집산 가로수(c1~c3 양측 보도) 배치, streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
 export function placeBoulevardTrees({
   roads, blds, cx, cz, R, heightAt, coverAt,
   treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,

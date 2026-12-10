@@ -1,90 +1,92 @@
-# Seoul & Korea 3D Open-World RPG (`yj-yu/koreaworld-rpg`)
+# Korea World RPG
 
 [![License: MIT](https://img.shields.io/badge/Code_License-MIT-2563eb.svg)](LICENSE)
 [![Open Data: ODbL + CC0](https://img.shields.io/badge/Data_%26_Assets-ODbL%2C_CC0%2C_KOGL-10b981.svg)](docs/ASSETS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs_%26_Local_Spots-Welcome-f59e0b.svg)](CONTRIBUTING.md)
 
-**서울 25개 자치구 전역(605.23㎢, 2,624개 500m 바이너리 청크, 38개 히어로 랜드마크, 27개 한강 교량, 9개 지하철 노선)**을 초정밀 코어로 삼고, 서울 경계를 넘는 순간 **과천,판교,수원,송도 등 수도권 링부터 강원,충청,호남,영남,부산,제주,울릉도,독도까지 대한민국 전국을 실시간 3D로 스트리밍**하는 오픈소스 웹 3D 디지털 트윈, 오픈월드 RPG입니다.
+웹 브라우저에서 걸어 다닐 수 있는 3D 서울, 그리고 그 너머의 대한민국을 만드는 프로젝트입니다.
 
-누구나 **코드 한 줄 없이 우리 동네 실제 건물 색상과 한글 간판을 제보**하거나, **JSON 파일 하나 / 블렌더 `.glb` 캠퍼스 모델 / WebGL & AI 시민 코드 PR**로 함께 대한민국 3D 월드를 완성해 갈 수 있습니다.
+서울 25개 자치구를 공공데이터와 오픈 지도로 하나씩 쌓아 올리고 있습니다. 지금은 500m 단위 청크 2,624개, 한강 다리 27개, 지하철 9개 노선, 랜드마크 38곳이 들어가 있고, 서울 경계를 넘으면 경기, 인천을 거쳐 강원, 충청, 호남, 영남, 제주, 울릉도, 독도까지 지형과 도로가 이어집니다. 차를 몰고, 버스와 지하철을 타고, 길에서 시민과 이야기할 수 있는 오픈월드 RPG이기도 합니다.
 
----
+## 이 프로젝트가 가려는 곳
 
-## ⚡ 30초 빠른 시작 (API 키 불필요)
+목표는 단순합니다. 게임 속 서울이 실제 서울과 똑같아질 때까지 계속 만드는 것입니다. 골목의 건물 색, 상가 간판, 정류장과 가로수, 횡단보도 하나까지요.
+
+이건 몇 달 안에 끝나는 일이 아닙니다. 적어도 5년 이상, 현실과 구분하기 어려워질 때까지 이어갈 생각으로 시작했습니다. 도시는 계속 바뀌니 어쩌면 끝이 없는 일일지도 모릅니다.
+
+그래서 혼자 만들지 않으려고 합니다. 자기 동네를 가장 잘 아는 사람은 그 동네에 사는 사람입니다. 매일 지나다니는 건물 외벽이 무슨 색인지, 1층에 어떤 가게가 있는지 알려 주는 것만으로도 지도는 한 칸씩 현실에 가까워집니다. 코드를 몰라도 참여할 수 있게 만든 이유가 여기에 있습니다.
+
+만든 것은 모두 공개합니다. 코드는 MIT, 데이터는 출처의 라이선스를 그대로 따릅니다. 누군가 이 저장소를 가져가 자기 도시를 만들어도 좋고, 연구나 수업에 써도 좋습니다. 함께 만든 결과가 다시 모두의 것이 되는 것, 이 프로젝트가 지키고 싶은 원칙입니다.
+
+## 바로 실행하기
+
+API 키 없이 실행됩니다.
 
 ```bash
 git clone https://github.com/yj-yu/koreaworld-rpg.git
-cd seoulworld-rpg
+cd koreaworld-rpg
 npm install
-npm run dev            # http://localhost:5199 즉시 실행 (서울 프리베이크 + 전국 실시간 스트리밍)
+npm run dev            # http://localhost:5199
 ```
 
----
+## 참여하는 방법
 
-## 🤝 오픈소스로 함께 만드는 4가지 참여 트랙
+게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다.
 
-게임 화면 상단 **`🤝 오픈소스 (O)`** 버튼을 누르면 지금 서 있는 3D 위치에서 바로 참여할 수 있습니다. 자세한 안내는 **[CONTRIBUTING.md](CONTRIBUTING.md)** 및 **[전국 공동 구축 로드맵](docs/OPEN-SOURCE-ROADMAP.md)**을 참고하세요.
+| 방법 | 이런 분께 | 하는 일 |
+|---|---|---|
+| 게임 안에서 제보 | 누구나 | `O` 버튼에서 외벽 색과 간판을 입력하고 GitHub 이슈로 보내기 |
+| JSON 파일 하나 | 동네 주민, 처음 기여하는 개발자 | 지도 링크로 [`contributions/`](contributions/README.md)에 파일 하나 추가 |
+| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | `public/zones/<id>.json` 또는 CC0 `.glb`(1.5 MB 이하) 등록 |
+| 엔진과 시민 | WebGL, 프론트엔드, AI 연구자 | 랜드마크, 스트리밍 성능, 한국어로 말하는 시민 시뮬레이션 |
 
-| 트랙 | 참여 대상 | 참여 방법 | 번들 비용 |
-|---|---|---|---|
-| **① 30초 인게임 제보** | 누구나 (비개발자 환영) | 게임 내 **`🤝 오픈소스 (O)`** → 외벽 색상,간판 입력 → **`🚀 GitHub 이슈로 30초 제보`** 클릭 | `0 B` |
-| **② 1-File JSON PR** | 동네 주민, 입문 개발자 | `npm run contrib:new -- --url "<네이버/카카오 지도 링크>" ...` 로 [`contributions/`](contributions/README.md)에 JSON 1개 추가 (Git 충돌 0%) | `0 B` |
-| **③ 캠퍼스, 3D GLB 구역** | 대학생, 3D 모델러(Blender) | 전국 대학교 캠퍼스(`public/zones/<id>.json`) 또는 CC0 `.glb`(`≤ 1.5 MB`) 등록 | 근접 지연 로드 |
-| **④ 코어 엔진, AI 시민** | WebGL, 프론트엔드, AI 연구자 | 지역 히어로 랜드마크(`src/landmarks/heroes/<id>.js`, `< 6 KB`), 스트리밍 최적화, 한국어 경어법(`HVR=0%`) 시민 시뮬레이션 | 예산 가드 내 |
+카카오맵이나 네이버 지도 링크 하나로 동네 명소를 추가하는 예시입니다.
 
 ```bash
-# 예시: 카카오맵/네이버지도 링크 하나로 내 동네 명소 & 실제 건물색 스캐폴딩
 npm run contrib:new -- --type place --id daejeon-sungsimdang --name "대전 성심당 본점" \
   --url "https://map.kakao.com/link/map/성심당,36.32766,127.42728" \
   --wall "#b86b43" --style brick --sign "성심당 본점" --contributor 본인깃허브ID
 
-npm run contrib:build   # public/data/community.json 컴파일
-npm run contrib:check   # 좌표,스키마,프라이버시,라이선스 검증
+npm run contrib:build   # public/data/community.json 만들기
+npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 ```
 
----
+## 조작법
 
-## 🎮 조작법
+- 이동과 주행: `WASD` 이동, `Shift` 달리기, `Space` 점프, `C` 하강, `F` 차 타기, `B` 버스 타기, `V` 차고, `G` 비행과 지하철 출입, `P` 낙하산, `K` 아바타
+- 지도와 검색: `/` 또는 `Ctrl+K`로 장소, 초성, 지도 URL 검색, `M` 큰 지도
+- 그 밖에: `E` 시민과 대화, `N` 시민 상황판, `O` 참여하기, `J` 퀘스트, `Y` 레이싱, `T` 시간대, `X` 건물 투명화, `Q` 화질, `F3` 성능 정보
 
-- **탐험 & 주행**: `WASD` 이동, `Shift` 달리기,니트로, `Space` 점프,드리프트,상승, `C` 하강, `F` 차량 탑승, `B` 시내버스 탑승, `V` 차고,항공 플릿, `G` 비행 / 지하철 출입, `P` 낙하산, `K` 복장,아바타
-- **전국 지도 & 검색**: `/` 또는 `Ctrl+K` 전국 장소,초성(`ㅍㄱㅇ`, `ㅎㅇㄷ`, `ㅅㅅㄷ`),네이버/카카오/구글 지도 URL 순간이동, `M` 다중 스케일 큰 지도(`서울` / `수도권` / `전국` + 마우스 휠 줌 + 클릭 이동)
-- **시민 & 오픈소스 & 환경**: `E` 인근 시민 대화, `N` AI 시민 상황판(비주행 시 날씨 전환), `O` **오픈소스 참여,기여 모달**, `J` 퀘스트,도감, `Y` 레이싱, `T` 시간대(정오,노을,야경,아침), `X` 건물 투명화, `Q` 화질, `F3` 성능 HUD
+## 구조
 
----
-
-## 🏗️ 아키텍처 핵심
-
-| 구성 요소 | 주요 파일 | 역할 |
+| 부분 | 파일 | 하는 일 |
 |---|---|---|
-| **바이너리 청크 & 2-Tier DEM 코덱** | `src/chunk-format.js` | `500m` 도시 청크(`SEOU`), `1000m` 정밀 지형(`HDEM`), `2km` 전국 지형 개요(`HDEO`), 원경 `HLOD` |
-| **오프스레드 지오메트리 워커** | `src/chunk-worker.js` | 건물,실측/커뮤니티 외벽색,100% 고체 3D 도로/인도,한국 수목 오프스레드 빌드 (`< 15.5 KB` gzip) |
-| **서울 코어 + 전국 3D 스트리머** | `src/streamer.js`, `src/korea-stream.js` | 서울 2,624 청크 프리베이크 + 서울 경계 `0.0m` 무봉합 수도권,전국 MVT/Terrarium 실시간 합성 |
-| **실제 한글 3D 간판 아틀라스** | `src/signs.js` | 외벽 밀착 3D 입체 간판 박스 (청크당 1 Draw Call, 커뮤니티 기여 간판 실시간 병합) |
-| **특화 구역 & 전국 캠퍼스 로더** | `src/zones.js` | 대학교 캠퍼스 절차적 건축 컴파일러 및 커뮤니티 `.glb` 근접 스트리밍 |
-| **38 히어로 랜드마크 & 한강 27교** | `src/landmarks/`, `src/hanriver.js` | 랜드마크별 독립 Lazy Chunk(`< 6 KB`) + 실시간 한강 물결 셰이더 & 27개 교량 |
-| **한국어 AI 시민 생태계 (SeoulSim)** | `src/npc/` | Nemotron-Personas-Korea 25구 코호트, 인도 생태계 서식지 기반 스폰, 한국어 경어법(`HVR = 0.0%`) |
-| **오픈소스 커뮤니티 레이어** | `src/community.js`, `scripts/contrib.mjs` | 충돌 없는 `contributions/**` → `public/data/community.json` 컴파일 및 인게임 30초 기여 도구 |
+| 청크 형식 | `src/chunk-format.js` | 500m 도시 청크, 1km 정밀 지형, 2km 전국 지형, 원경 스카이라인 |
+| 지오메트리 워커 | `src/chunk-worker.js` | 건물, 도로, 인도, 나무를 메인 스레드 밖에서 생성 |
+| 스트리밍 | `src/streamer.js`, `src/korea-stream.js` | 서울 청크와 전국 지형을 경계 없이 이어 붙이기 |
+| 간판 | `src/signs.js` | 한글 간판을 청크마다 한 번의 드로우 콜로 그리기 |
+| 캠퍼스 | `src/zones.js` | 대학 캠퍼스와 커뮤니티 `.glb`를 가까이 갈 때 불러오기 |
+| 랜드마크와 한강 | `src/landmarks/`, `src/hanriver.js` | 랜드마크 38곳과 다리 27개, 한강 물결 |
+| 시민 | `src/npc/` | 자치구별 인구 특성을 반영한 시민과 한국어 대화 |
+| 커뮤니티 | `src/community.js`, `scripts/contrib.mjs` | `contributions/`의 제보를 모아 게임에 반영 |
 
----
-
-## 🧪 검증 및 빌드 스크립트
+## 검사
 
 ```bash
-npm run contrib:check          # 커뮤니티 기여 JSON 스키마,좌표,안전성,동기화 검사
-npm run test:oss               # 오픈소스 기여 파이프라인 + 33개 런타임 데이터 계약 테스트
-npm run perf:quick             # 프로덕션 번들 빌드 + Gzip 용량 예산(Boot < 300KB, Total < 400KB) 검증
-npm run perf                   # 실브라우저 헤드리스 WebGL + Zero-Hitch 프레임/메모리 예산 검증
-node tests/korea-stream.mjs    # 전국 지형,아틀라스,서울↔경기 0.0m 경계 스티칭,실시간 청크 테스트
-node tests/npc-sim.mjs         # AI 시민 경어법(HVR=0%),인도 생태계 스폰 30개 단위 테스트
+npm run contrib:check          # 기여 파일 검사
+npm run test:oss               # 기여 파이프라인과 데이터 계약 테스트
+npm run perf:quick             # 프로덕션 빌드와 전송량 예산 확인
+npm run perf                   # 브라우저에서 프레임과 메모리 예산 확인
+node tests/korea-stream.mjs    # 전국 지형과 서울 경계 이음새
+node tests/npc-sim.mjs         # 시민 대화와 배치
 ```
 
----
+## 라이선스와 자료 출처
 
-## 📜 라이선스 및 자료 출처
-
-- **소스 코드**: [MIT License](LICENSE) (`src/`, `scripts/`, `tests/`)
-- **지도,지형,3D 에셋**: [docs/ASSETS.md](docs/ASSETS.md) 참조
-  - 지도,건물,도로 벡터: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
-  - 지형 고도(DEM): AWS Terrain Tiles (SRTM / GMTED2010 / ETOPO1)
-  - PBR 재질 및 모듈러 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
-  - 공공데이터(키 연동 시): 국토교통부 V-World, 건축HUB, 소상공인시장진흥공단, 서울 열린데이터광장 (공공누리 제1유형)
+- 소스 코드: [MIT License](LICENSE) (`src/`, `scripts/`, `tests/`)
+- 지도, 지형, 3D 에셋: 자세한 내용은 [docs/ASSETS.md](docs/ASSETS.md)
+  - 지도, 건물, 도로: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
+  - 지형 고도: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
+  - 재질과 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
+  - 시민 인구 특성: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
+  - 공공데이터(키를 연결했을 때): 국토교통부 V-World, 건축HUB, 소상공인시장진흥공단, 서울 열린데이터광장 (공공누리 제1유형)

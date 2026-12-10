@@ -43,10 +43,12 @@ try {
     busLines: worldStatic.busLines,
   });
 
-  // 1) DC check: one InstancedMesh per vehicle kind + 3 signal meshes (poles, lamps, road-name signs)
+  // 1) DC check: exact InstancedMesh set (one per vehicle kind in traffic-meta agentSpec + signal poles, lenses, road-name signs)
+  //    road-name signs: 913fbe8d (+1 DC). Vehicle kinds: 2026-12-10 길거리 교통 (12종). Any further mesh must update this list on purpose.
   const ims = {};
   traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
-  assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 3, `Expected ${trafficMeta.agentSpec.length + 3} instanced meshes`);
+  const expectIms = [...trafficMeta.agentSpec.map(a => 'traffic-' + a[0]), 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs'].sort();
+  assert.deepEqual(Object.keys(ims).sort(), expectIms, `Expected ${expectIms.length} instanced meshes`);
 
   // 2) 4-color Seoul bus livery verification (Blue/Red on blueBus, Green/Yellow on greenBus)
   const col = new THREE.Color();

@@ -37,7 +37,7 @@ jobs:
           git merge --no-edit origin/art/local-assets
           node scripts/strip-middle-dot.mjs
           git add -A
-          git diff --cached --quiet || git commit -m "docs: 인계 기록 가운뎃점(U+00B7)을 쉼표로 교체 (자동)"
+          git diff --cached --quiet || git commit -m "docs: 인계 기록 가운뎃점,줄표(U+00B7, U+2014, U+2013)를 쉼표로 교체 (자동)"
       - name: Quick checks
         if: env.SKIP != '1'
         run: |

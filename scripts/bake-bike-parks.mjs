@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * bake-bike-parks.mjs — [BLDG-C103] 따릉이 대여소(13),공원 정자(14),벤치 가로등(15),한강공원 난간,파고라,매점(28,29,30)을
+ * bake-bike-parks.mjs, [BLDG-C103] 따릉이 대여소(13),공원 정자(14),벤치 가로등(15),한강공원 난간,파고라,매점(28,29,30)을
  *   빌드 단계에서 배치(A48 bake 형식 행). 판정은 옛 런타임 src/props/rooftop-props.js rebuild(R06,R10,R14 구간)를 그대로 옮긴 것.
  *   입력: public/data/{subway-stations,ddareungi-parks,seoul-parks,hanriver-parks}.json + 청크(워커 Near 결과의 충돌체,도로 조각) + DEM(heightAt,cover).
- *   출력: public/chunks/bake.json(A50, bake-props bakeSlot — 슬롯마다 그 슬롯 행만 교체, 0.1m). 런타임은 rebuild 끝에 400m 안 행을 put만, 대여소 자리는 far(bikes) 간격 판정에도 씀.
+ *   출력: public/chunks/bake.json(A50, bake-props bakeSlot, 슬롯마다 그 슬롯 행만 교체, 0.1m). 런타임은 rebuild 끝에 400m 안 행을 put만, 대여소 자리는 far(bikes) 간격 판정에도 씀.
  * 사용: node scripts/bake-bike-parks.mjs [--check]
  * 옛 런타임과 다른 점(절차적 추정 그대로, 수치는 docs/ralph/agents/feat-bldg-house.md BLDG-C103):
- *   - 대여소 탐욕 배치(36m 간격)를 플레이어 주변 320m가 아니라 전체 앵커 순서(지하철역 → 따릉이 공원)로 한 번 — 위치가 플레이어 위치에 따라 바뀌지 않음
- *   - 버스 정류장,지하철 출입구 메시 회피(9.5m)는 그 모듈(src/subway.js*src/props/bus-stop-placement.js,streetlight-placement.js, 다른 루프 — 사용만)을
+ *   - 대여소 탐욕 배치(36m 간격)를 플레이어 주변 320m가 아니라 전체 앵커 순서(지하철역 → 따릉이 공원)로 한 번, 위치가 플레이어 위치에 따라 바뀌지 않음
+ *   - 버스 정류장,지하철 출입구 메시 회피(9.5m)는 그 모듈(src/subway.js*src/props/bus-stop-placement.js,streetlight-placement.js, 다른 루프, 사용만)을
  *     여기서 같은 입력으로 돌려 재현: 지하철 = 청크 스냅 뒤 출구 캐노피,폴대, 버스 = 앵커 자리를 플레이어로 본 반경 420m 배치(가로등 회피 포함). --no-avoid로 끄면 비교용
  */
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
 const { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } = await import(P('src/districts.js'));
 await import(P('scripts/lib/world-static.mjs'));
 
-// 워커를 Node에서 돌려 Near 결과(충돌체,roadSegs)를 얻음 — 런타임과 같은 코드
+// 워커를 Node에서 돌려 Near 결과(충돌체,roadSegs)를 얻음, 런타임과 같은 코드
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
 let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
 await import(P('src/chunk-worker.js'));
@@ -96,7 +96,15 @@ const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [[cx + tx * u + nx * v, cz + tz *
 
 const rows = {}, row = (slot, x, y, z, yaw) => (rows[slot] ||= []).push([x, y, z, yaw]);
 const st = J('subway-stations.json'), stations = Array.isArray(st) ? st : st.stations;
-const bAnc = [...stations.map(s => [toX(s.lon), toZ(s.lat), 0]), ...J('ddareungi-parks.json').map(([la, lo]) => [toX(lo), toZ(la), 1])];
+// 실제 따릉이 대여소(Overture ODbL, public/data/seoul-transit-points.bin kind 1)가 있으면 그 자리만 쓴다(근사 앵커 대체, 세 번째 값 2 = 실측).
+// 없으면 옛 근사 앵커(지하철역 + 한강공원 진입로).
+const { parseTransitPoints, TRANSIT_KIND } = await import(P('src/transit-points.js'));
+const TP_FILE = path.join(ROOT, 'public/data/seoul-transit-points.bin');
+const tp = fs.existsSync(TP_FILE) ? parseTransitPoints(fs.readFileSync(TP_FILE)) : null;
+const realB = [];
+for (let i = 0; i < (tp?.count || 0); i++) if (tp.kinds[i] === TRANSIT_KIND.BIKE) realB.push([tp.xs[i], tp.zs[i], 2]);
+const bAnc = realB.length ? realB : [...stations.map(s => [toX(s.lon), toZ(s.lat), 0]), ...J('ddareungi-parks.json').map(([la, lo]) => [toX(lo), toZ(la), 1])];
+const SNAP_REAL = 30; // 실측 대여소는 점에서 30 m 안 보도에만 둔다
 
 // 옛 런타임 avoid(9.5m): 버스 정류장(bus-stops) + 지하철 지상 출구(seoul-metro-network InstancedMesh들) 중 플레이어 400m 안
 const AVOID = !process.argv.includes('--no-avoid');
@@ -106,21 +114,23 @@ const { createSubwaySystem } = await import(P('src/subway.js'));
 const { stopAnchors, placeBusStops } = await import(P('src/props/bus-stop-placement.js'));
 const { placeStreetlights, createStreetlightPlacementScratch } = await import(P('src/props/streetlight-placement.js'));
 const { createPropBlocker } = await import(P('src/props/streetlights.js'));
-const { buildRoadGraph } = await import(P('src/traffic/index.js'));
+const { buildRoadGraph, fuseRealBusStops } = await import(P('src/traffic/index.js'));
 const hasT = (x, z) => !!demF(Math.floor(x / TERRAIN_TILE_SIZE), Math.floor(z / TERRAIN_TILE_SIZE)) || (x >= OV.x0 && z >= OV.z0 && x <= OV.x0 + (OV.nx - 1) * OV.cell && z <= OV.z0 + (OV.nz - 1) * OV.cell);
 const waysAround = (x, z, r) => { const out = []; for (let tx = Math.floor((x - r) / 500); tx <= Math.floor((x + r) / 500); tx++) for (let tz = Math.floor((z - r) / 500); tz <= Math.floor((z + r) / 500); tz++) out.push(...(ways.get(tx + ',' + tz) || [])); return out; };
 const stub = { roadSegsAround: (x, z, r, mc = 9) => segs.filter(s => s.c <= mc && Math.min(Math.hypot(s.ax - x, s.az - z), Math.hypot(s.bx - x, s.bz - z)) < r + 60), collider: coll, isChunkLoaded: () => true, hasTerrainAt: hasT, roadWaysAround: waysAround };
 let metro = [], busAnch = [], isBlocked, lampScratch;
 if (AVOID) {
   for (const s of stations) need(toX(s.lon), toZ(s.lat), 200);
-  // subway.js는 역 안내 UI(DOM)도 만들므로 빈 DOM 대역 — 배치(출구 스냅)에는 쓰이지 않음
+  // subway.js는 역 안내 UI(DOM)도 만들므로 빈 DOM 대역, 배치(출구 스냅)에는 쓰이지 않음
   const dom = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k in t ? t[k] : (t[k] = dom()), set: (t, k, v) => (t[k] = v, true), apply: () => dom(), construct: () => dom() });
   globalThis.document ??= dom(); globalThis.window ??= globalThis;
   const sub = createSubwaySystem({ scene: new THREE.Scene(), origin: man.origin, heightAt, mapRoads: man.mapRoads, streamer: stub, stationsRaw: st });
   sub.refreshHeights();
   const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
   (sub.root || sub.group)?.children?.forEach(im => { if (!im.isInstancedMesh) return; for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, M4); V3.setFromMatrixPosition(M4); metro.push([V3.x, V3.z]); } });
-  busAnch = stopAnchors(buildRoadGraph(man.mapRoads, man.places, man.zones));
+  const g = buildRoadGraph(man.mapRoads, man.places, man.zones);
+  fuseRealBusStops(g, tp); // 런타임과 같은 실제 정류장 앵커
+  busAnch = stopAnchors(g);
   isBlocked = createPropBlocker({ manifest: man, streamer: stub, coll });
   lampScratch = createStreetlightPlacementScratch();
 }
@@ -136,10 +146,11 @@ const avoidAt = (px, pz) => {
 // R06: 따릉이 대여소 (지하철역 출구 + 공원 진입로 보도 스냅)
 const bikes = [];
 for (const [ax, az, isPark] of bAnc) {
-  if (!far(bikes, ax, az, 36)) continue;
+  const real = isPark === 2;
+  if (!far(bikes, ax, az, real ? 24 : 36)) continue;
   need(ax, az, 200);
   const avoid = avoidAt(ax, az);
-  const near = segs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < 95).sort((a, b) => a[0] - b[0]);
+  const near = segs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < (real ? SNAP_REAL : 95)).sort((a, b) => a[0] - b[0]);
   let ok = 0;
   for (let ni = 0; ni < Math.min(14, near.length) && !ok; ni++) {
     const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
@@ -150,7 +161,7 @@ for (const [ax, az, isPark] of bAnc) {
       for (const ex of [1.85, 2.35, 1.45, 2.95]) {
         for (const al of SLIDE) {
           const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-          if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, 36)) continue;
+          if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, real ? 24 : 36) || (real && d2(cx, cz, ax, az) > SNAP_REAL * SNAP_REAL)) continue;
           const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
           if (y0 != null) { row(13, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
         }
@@ -159,7 +170,7 @@ for (const [ax, az, isPark] of bAnc) {
       if (ok) break;
     }
   }
-  if (!ok && isPark) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
+  if (!ok && isPark === 1) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
     const a = k * .7854, cx = ax + Math.cos(a) * r, cz = az + Math.sin(a) * r, y0 = spanH(bikePts(cx, cz, 1, 0, 0, -1), .32, .45);
     if (y0 != null && far(avoid, cx, cz, 9.5)) { row(13, cx, y0, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
   }
@@ -183,7 +194,7 @@ for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
   }
 });
 
-// [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points — scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
+// [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points, scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
 //   of a park row above are dropped. Skipped with --no-apt (comparison).
 if (!process.argv.includes('--no-apt')) {
   const { aptYardRows } = await import('./lib/apt-yards.mjs');

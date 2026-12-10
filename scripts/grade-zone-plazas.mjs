@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * grade-zone-plazas.mjs — 캠퍼스 존 광장 지반 정지 (데이터 단계, 런타임 JS 0 B).
+ * grade-zone-plazas.mjs, 캠퍼스 존 광장 지반 정지 (데이터 단계, 런타임 JS 0 B).
  *
  * 입력: public/zones/<id>.json 가운데 monuments[].plaza.poly 가 있는 모든 존. 광장마다 정지 구역은
  *   광장 외곽 + 그 20 m 안을 지나는 차로 표시 차도(class ≤ 2) 띠다. 좌표를 스크립트에 적지 않는다.
@@ -79,5 +79,5 @@ function grade(doc, m, file) {
     }
     if (ch) dirty.add(t.tx + ',' + t.tz);
   }
-  console.log(`[grade-zone-plazas] ${file} ${m.name}: target ${T} m (median of ${S.length} samples, range ${S[0].toFixed(1)}–${S[S.length - 1].toFixed(1)} m), heights changed ${vChanged}, cover stamped ${cChanged}, max change ${maxD.toFixed(1)} m${CHECK ? ' [check]' : ''}`);
+  console.log(`[grade-zone-plazas] ${file} ${m.name}: target ${T} m (median of ${S.length} samples, range ${S[0].toFixed(1)}~${S[S.length - 1].toFixed(1)} m), heights changed ${vChanged}, cover stamped ${cChanged}, max change ${maxD.toFixed(1)} m${CHECK ? ' [check]' : ''}`);
 }

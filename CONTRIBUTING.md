@@ -28,8 +28,8 @@ npm run dev          # http://localhost:5199 에서 즉시 실행
 ### Track 2. JSON 파일 하나로 충돌 없는 PR 보내기 (`contributions/`)
 여러 사람이 동시에 기여해도 Git 충돌(Merge Conflict)이 나지 않도록 **1 PR = 1 JSON 파일** 구조를 사용합니다. **JS 번들 용량이 `0 B` 증가**하므로 수만 건의 명소,건물색도 부담 없이 추가할 수 있습니다.
 
-- `contributions/places/<id>.json` — 동네 명소,로컬 거리,역세권 거점 (검색 `/`, 큰 지도 `M`, 3D 간판, 건물 색상 동시 반영 + `@기여자` 크레딧 표시)
-- `contributions/buildings/<id>.json` — 전국 실제 건물 외벽/지붕/포인트 색상 및 마감재,옥상 크라운/루버 디테일
+- `contributions/places/<id>.json`, 동네 명소,로컬 거리,역세권 거점 (검색 `/`, 큰 지도 `M`, 3D 간판, 건물 색상 동시 반영 + `@기여자` 크레딧 표시)
+- `contributions/buildings/<id>.json`, 전국 실제 건물 외벽/지붕/포인트 색상 및 마감재,옥상 크라운/루버 디테일
 
 ```bash
 # 네이버,카카오,구글 지도 URL로 스캐폴딩 (서울 25구 및 전국 시군구 자동 감지!)
@@ -98,5 +98,5 @@ npm run perf:quick               # 프로덕션 빌드 & 번들 예산 검증
 
 ## English Quick Summary
 - **Zero-Key Setup**: `npm install && npm run dev` works out of the box (Seoul 25-gu pre-baked binary chunks + nationwide Korea live AWS Terrarium DEM & OpenFreeMap MVT streaming).
-- **Conflict-Free Contributions**: Add one JSON file per place/building/zone under `contributions/{places,buildings,zones}/<id>.json`, run `npm run contrib:build && npm run contrib:check`, and open a PR — or click **`🤝 오픈소스 (O)`** in-game to submit an issue without writing code.
+- **Conflict-Free Contributions**: Add one JSON file per place/building/zone under `contributions/{places,buildings,zones}/<id>.json`, run `npm run contrib:build && npm run contrib:check`, and open a PR, or click **`🤝 오픈소스 (O)`** in-game to submit an issue without writing code.
 - **License**: Code is **MIT** (`LICENSE`); geodata & 3D assets follow **ODbL-1.0 / CC0-1.0 / KOGL Type 1** (`docs/ASSETS.md`).
