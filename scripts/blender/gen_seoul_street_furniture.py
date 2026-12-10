@@ -318,7 +318,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 
 
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
-def build_seoul_bollard_fence(*, differentiated_finishes=False):
+def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -339,7 +339,14 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False):
 
     # Upper double-profile handrail (z = 0.89m) + brushed steel top strip + mid rail + lower kick rail
     add_part(bm, cmap, make_box(2.04, 0.074, 0.052, (0.0, 0.0, 0.89)), ANTHRACITE)
-    add_part(bm, cmap, make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=True), STEEL_TOP)
+    top_strip = make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=not eased_top_strip)
+    if eased_top_strip:
+        bmesh.ops.bevel(
+            top_strip, geom=list(top_strip.edges), offset=0.003,
+            segments=2, profile=0.5, affect='EDGES',
+        )
+        top_strip.normal_update()
+    add_part(bm, cmap, top_strip, STEEL_TOP)
     add_part(bm, cmap, make_box(1.94, 0.046, 0.042, (0.0, 0.0, 0.56)), ANTHRACITE)
     add_part(bm, cmap, make_box(1.94, 0.042, 0.036, (0.0, 0.0, 0.24)), STEEL_MID)
 
@@ -361,9 +368,13 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False):
         # Rounded shock-absorbing polyurethane dome cap (z = 0.75 .. 0.85m)
         add_part(bm, cmap, make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80)), RUBBER_CAP, smooth=True)
 
-    if differentiated_finishes:
+    if differentiated_finishes or eased_top_strip:
+        filename = (
+            "seoul-bollard-fence-illustrative-eased-top-strip.glb" if eased_top_strip
+            else "seoul-bollard-fence-illustrative-material-finishes.glb"
+        )
         return finalize_and_export(
-            "seoul-bollard-fence-illustrative-material-finishes.glb", bm, cmap,
+            filename, bm, cmap,
             roughness=0.49, metallic=0.38, illustrative=True,
             surface_finishes=(
                 ("Matte stone and elastomer", {"roughness": 0.83, "metallic": 0.0},
@@ -632,6 +643,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-eased-top-strip" in sys.argv:
+        build_seoul_bollard_fence(eased_top_strip=True)
+        return
     if "--illustrative-material-finishes" in sys.argv:
         build_seoul_bollard_fence(differentiated_finishes=True)
         return

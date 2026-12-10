@@ -2,8 +2,10 @@
 
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb to export the comparison blockout.
+Append -- --hanging-eye to export a separate grip variant.
 """
 import argparse
+from math import cos, sin, tau
 import sys
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-market-floor-squeegee-illustrative.glb"
+HANGING_EYE_FILENAME = "seoul-market-floor-squeegee-illustrative-hanging-eye.glb"
 HOUSING = (0.21, 0.43, 0.39)
 RUBBER = (0.17, 0.18, 0.17)
 SHAFT = (0.61, 0.64, 0.63)
@@ -39,7 +42,37 @@ def head_section(width, profile):
     return mesh
 
 
-def build(blockout):
+def grip_eye(tip, axis):
+    """Make a beveled hanging eye with an open bore across the grip."""
+    part = bmesh.new()
+    across = Vector((1, 0, 0))
+    normal = axis.cross(across)
+    center = tip + axis * 0.008
+    segments = 12
+    rings = []
+    # Follow the section from the rear shoulder through the bore to the front.
+    for depth, width, height in (
+        (-0.004, 0.011, 0.013), (-0.004, 0.005, 0.006),
+        (0.004, 0.005, 0.006), (0.004, 0.011, 0.013),
+        (0.002, 0.013, 0.015), (-0.002, 0.013, 0.015),
+    ):
+        ring = []
+        for index in range(segments):
+            angle = tau * index / segments
+            point = center + normal * depth
+            point += across * (width * cos(angle)) + axis * (height * sin(angle))
+            ring.append(part.verts.new(point))
+        rings.append(ring)
+
+    for first, second in zip(rings, rings[1:] + rings[:1]):
+        for index in range(segments):
+            following = (index + 1) % segments
+            part.faces.new((first[index], first[following], second[following], second[index]))
+    bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+    return part
+
+
+def build(blockout, hanging_eye=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     base = Vector((0, 0, 0.052))
@@ -79,16 +112,22 @@ def build(blockout):
         add_part(mesh, colors, socket, HOUSING)
         shaft_section(0.875, 0.993, 0.015, GRIP)
         shaft_section(0.990, 1.0, 0.013, GRIP)
+        if hanging_eye:
+            add_part(mesh, colors, grip_eye(tip, (tip - base).normalized()), GRIP)
 
     return mesh, colors
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", type=Path)
+    variant.add_argument("--hanging-eye", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    mesh, colors = build(blockout=args.blockout is not None)
-    filename = str(args.blockout.resolve()) if args.blockout else FILENAME
+    mesh, colors = build(blockout=args.blockout is not None, hanging_eye=args.hanging_eye)
+    filename = HANGING_EYE_FILENAME if args.hanging_eye else FILENAME
+    if args.blockout:
+        filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.73, metallic=0.0, illustrative=True)
 
 

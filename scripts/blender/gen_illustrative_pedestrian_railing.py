@@ -11,6 +11,7 @@ Append `-- --formed-foot-covers` to export the formed post foot covers.
 Append `-- --radiused-posts` to export formed foot covers with radiused posts.
 Append `-- --radiused-handrail` to round the handrail corners on that variant.
 Append `-- --radiused-sleeves` to round its rail-to-post sleeve corners.
+Append `-- --matte-powder-coat` to export the matte finish on that variant.
 """
 import argparse
 import sys
@@ -36,6 +37,7 @@ FORMED_COVERS_FILENAME = "seoul-pedestrian-railing-illustrative-formed-foot-cove
 RADIUSED_POSTS_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-posts.glb"
 RADIUSED_HANDRAIL_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-handrail.glb"
 RADIUSED_SLEEVES_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-sleeves.glb"
+MATTE_POWDER_COAT_FILENAME = "seoul-pedestrian-railing-illustrative-matte-powder-coat.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -229,7 +231,8 @@ def add_formed_foot_cover(mesh, colors, x):
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
-         radiused_sleeves=False):
+         radiused_sleeves=False, matte_powder_coat=False):
+    radiused_sleeves = radiused_sleeves or matte_powder_coat
     radiused_handrail = radiused_handrail or radiused_sleeves
     radiused_posts = radiused_posts or radiused_handrail
     formed_foot_covers = formed_foot_covers or radiused_posts
@@ -307,7 +310,7 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
             if upper_welds:
                 add_picket_weld(mesh, colors, x, HANDRAIL_UNDERSIDE, direction=-1)
 
-    # The exposed finish is satin powder coat over metal.
+    # Powder coat is modeled as a dielectric finish over steel.
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
     if foot_gaskets:
         filename = GASKET_FILENAME
@@ -327,7 +330,10 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = RADIUSED_HANDRAIL_FILENAME
     if radiused_sleeves:
         filename = RADIUSED_SLEEVES_FILENAME
-    finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
+    if matte_powder_coat:
+        filename = MATTE_POWDER_COAT_FILENAME
+    finalize_and_export(filename, mesh, colors,
+                        roughness=0.72 if matte_powder_coat else 0.38, metallic=0,
                         illustrative=True)
 
 
@@ -344,5 +350,6 @@ if __name__ == "__main__":
     variants.add_argument("--radiused-posts", action="store_true")
     variants.add_argument("--radiused-handrail", action="store_true")
     variants.add_argument("--radiused-sleeves", action="store_true")
+    variants.add_argument("--matte-powder-coat", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

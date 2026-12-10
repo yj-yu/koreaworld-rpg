@@ -1,13 +1,14 @@
 """Generate a folded-steel downspout guard for a fictional Seoul service alley.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_downspout_guard.py
+Add `-- --eased-folds` to export the separate eased-fold variant.
 """
 import math
 import sys
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,6 +18,7 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-downspout-guard-illustrative.glb"
+EASED_FILENAME = "seoul-downspout-guard-illustrative-eased-folds.glb"
 HEIGHT = 0.76
 STEEL = (0.55, 0.58, 0.58)
 FASTENER = (0.38, 0.40, 0.40)
@@ -33,9 +35,23 @@ STREET_FACE = (
 )
 
 
-def make_shell():
+def ease_folds(profile):
+    points = [Vector(point) for point in profile]
+    eased = [points[0]]
+    for previous, corner, following in zip(points, points[1:], points[2:]):
+        start = corner + 0.006 * (previous - corner).normalized()
+        end = corner + 0.006 * (following - corner).normalized()
+        # Sample a quadratic bend between the two flat faces.
+        eased.extend((start, (start + 2 * corner + end) / 4, end))
+    return eased + [points[-1]]
+
+
+def make_shell(eased_folds=False):
     shell = bmesh.new()
-    profile = WALL_FACE + STREET_FACE[::-1]
+    wall, street = WALL_FACE, STREET_FACE
+    if eased_folds:
+        wall, street = ease_folds(wall), ease_folds(street)
+    profile = tuple(wall) + tuple(reversed(street))
     bottom = [shell.verts.new((x, y, 0)) for x, y in profile]
     top = [shell.verts.new((x, y, HEIGHT)) for x, y in profile]
     for i in range(len(profile)):
@@ -43,23 +59,26 @@ def make_shell():
         shell.faces.new((bottom[i], bottom[j], top[j], top[i]))
     # Bridge only the sheet thickness. The pipe passage stays open at both ends.
     for ring in (bottom, top):
-        for i in range(len(WALL_FACE) - 1):
+        for i in range(len(wall) - 1):
             shell.faces.new((ring[i], ring[i + 1], ring[-i - 2], ring[-i - 1]))
     bmesh.ops.recalc_face_normals(shell, faces=list(shell.faces))
     return shell
 
 
 def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    eased_folds = "--eased-folds" in args
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_part(mesh, colors, make_shell(), STEEL)
+    add_part(mesh, colors, make_shell(eased_folds), STEEL)
     bolt_rotation = Matrix.Rotation(math.pi / 2, 3, "X")
     for x in (-0.122, 0.122):
         for z in (0.075, HEIGHT - 0.075):
             head = make_cyl(0.010, 0.008, 0.006, 6, (x, -0.0065, z),
                             rot=bolt_rotation)
             add_part(mesh, colors, head, FASTENER)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.48, metallic=0.5,
+    filename = EASED_FILENAME if eased_folds else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.48, metallic=0.5,
                         illustrative=True)
 
 
