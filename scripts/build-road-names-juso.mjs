@@ -2,6 +2,7 @@
 // - 서울특별시.zip(도로명주소 전자지도)의 도로구간(RN 도로명, ENG_RN 영문 도로명, ROA_CLS_SE 대로/로/길)
 // - 도로구간 선형은 기점 -> 종점 순서라 기초번호(기점에서 10m마다 1씩, 왼쪽 홀수/오른쪽 짝수)를 런타임에 계산할 수 있습니다.
 // - 출력: public/data/road-names.bin (RNM2, scripts/build-road-names.mjs 와 같은 형식)
+// 다음 단계: node scripts/tile-road-names.mjs (2km 타일로 나눠 public/data/road-names/ 에 씀)
 // 사용: node scripts/build-road-names-juso.mjs --zip=서울특별시.zip  또는  --dir=<TL_SPRD_MANAGE.shp/.dbf 가 있는 폴더>
 import fs from 'node:fs';
 import path from 'node:path';

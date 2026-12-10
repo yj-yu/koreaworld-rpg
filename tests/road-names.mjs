@@ -37,10 +37,14 @@ assert.equal(signNumbers(pickRoadName(R2, 100, 5, 0)), null);
 // 로마자
 for (const [k, e] of [['신림로', 'Sillim-ro'], ['관악로14길', 'Gwanak-ro 14-gil'], ['선릉로', 'Seolleung-ro'], ['종로', 'Jong-ro'], ['세종대로9가길', 'Sejong-daero 9ga-gil']]) assert.equal(romanizeRoadName(k), e);
 // 실제 데이터가 있으면 형식 검사
-if (fs.existsSync('public/data/road-names.bin')) {
-  const b = fs.readFileSync('public/data/road-names.bin');
+if (fs.existsSync('public/data/road-names/index.json')) {
+  const idx = JSON.parse(fs.readFileSync('public/data/road-names/index.json', 'utf8'));
+  assert.ok(idx.tiles.length > 50 && idx.tile === 2000);
+  // 세종대로(시청 앞, 월드 원점 근처) 타일
+  const b = fs.readFileSync('public/data/road-names/rn_0_0.bin');
   const RR = parseRoadNames(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-  assert.ok(RR && RR.names.length > 100 && RR.segs.length > 0, 'road-names.bin parse');
+  assert.ok(RR && RR.names.length > 100 && RR.segs.length > 0, 'road-names tile parse');
+  assert.ok(RR.names.some(n => n[0] === '세종대로' && n[1] === 'Sejong-daero'), 'Sejong-daero in origin tile');
   assert.ok(RR.names.every(n => !/\u00B7/.test(n[0] + n[1])));
   console.log(`[road-names] data: ${RR.names.length} names, ${RR.segs.length / 6} segments, numbers=${RR.numbers}`);
 }
