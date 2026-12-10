@@ -1,0 +1,134 @@
+// NPC 장소별 일상 (번들 밖 모듈, src/npc/index.js가 준비 뒤 한 번 불러옴. 실패하면 기존 군중 그대로)
+//   mul: 출퇴근 시간 지하철역 주변, 등하교 시간 학교 주변 청크의 보행 인파 배율
+//   ar : 새로 나오는 군중의 모습 (학교 앞 아이, 학생 / 역 앞 직장인 / 공원 어르신), 확률은 places.json k
+//   seat, free: 쉬는 시민이 앉을 근처 빈 벤치 고르기, 비우기 (한 벤치 한 명)
+//   ex : 걷지 않고 서 있는 사람 (노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
+// 데이터: public/data/npc/places.json (scripts/bake-npc-places.mjs). 시간대 규칙은 추정이다.
+const { hypot, floor, PI, sin, cos, atan2 } = Math;
+const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
+const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
+
+export async function create({ getJ, toX, toZ, scene, ar, THREE }) {
+  const [P, HR] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => [])]), K = P.k, G = 300, grid = new Map();
+  const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]);
+  // 한강 공원 근처 아침(5:30~8:30), 저녁(18:30~22) 러너: 새로 나오는 군중 중 K.runP 비율
+  const runner = (x, z, h, seed) => inW(h, K.run) && (seed >>> 7) % 100 < K.runP * 100 && han.some(([a, b]) => hypot(a - x, b - z) < K.runR);
+  const put = (x, z, v) => { const k = floor(x / G) + ',' + floor(z / G); (grid.get(k) || grid.set(k, []).get(k)).push(v); };
+  for (const [la, lo] of P.st) put(toX(lo), toZ(la), [toX(lo), toZ(la), -1]);
+  for (const [la, lo, l] of P.sc) put(toX(lo), toZ(la), [toX(lo), toZ(la), l]);
+  // (x, z)에서 r 안의 가장 가까운 역(t=-1) 또는 학교(t=0~2) 중 조건 f를 만족하는 것
+  const near = (x, z, r, f) => {
+    let best = null, bd = r;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of grid.get(floor(x / G + i) + ',' + floor(z / G + j)) || []) {
+      const d = hypot(p[0] - x, p[1] - z); if (d < bd && f(p)) { bd = d; best = p; }
+    }
+    return best;
+  };
+  const rush = (h, we) => !we && inW(h, K.rush), sch = (h, we) => p => !we && p[2] >= 0 && inW(h, K.school[p[2]]);
+  const inst = (name, px, pz, r, cb) => {
+    const m = scene.getObjectByName(name), e = m?.visible && m.instanceMatrix.array;
+    for (let i = 0; e && i < m.count; i++) { const o = i * 16; if (hypot(e[o + 12] - px, e[o + 14] - pz) < r) cb(e, o, i); }
+  };
+  const seats = new Map(), m4 = new THREE.Matrix4(), col = new THREE.Color();
+  let pr = null;
+  // 부품 상자,원기둥을 정점 색과 함께 하나의 지오메트리로 합친다 (인덱스 없이)
+  const merge = parts => {
+    const pos = [], nor = [], cl = [];
+    for (const [g, x, y, z, c] of parts) {
+      const n = g.index ? g.toNonIndexed() : g; n.translate(x, y, z);
+      pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array);
+      for (let i = 0; i < n.attributes.position.count; i++) cl.push(c, c, c);
+      g.dispose(); n !== g && n.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    return g;
+  };
+  const mkProps = () => {
+    const C = THREE.CylinderGeometry, B = THREE.BoxGeometry, mk = (g, n) => {
+      const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), n);
+      m.count = 0; m.frustumCulled = false; m.castShadow = true; m.setColorAt(0, col.setHex(0xffffff)); scene.add(m); return m;
+    };
+    // 우산: 꼭짓점이 위인 덮개(원뿔대) + 손잡이 대 (원점 = 덮개 꼭대기)
+    const u = mk(merge([[new C(.03, .56, .2, 10, 1, true), 0, -.1, 0, 1], [new C(.012, .012, .82, 5), 0, -.41, 0, .15]]), 96);
+    u.material.side = THREE.DoubleSide;
+    // 강아지: 몸통, 머리, 주둥이, 귀 대신 꼬리, 다리 4개 (원점 = 발바닥 가운데, +z 앞)
+    const L = .17, d = mk(merge([[new B(.17, .15, .4), 0, .27, 0, 1], [new B(.14, .14, .15), 0, .38, .24, 1], [new B(.08, .07, .09), 0, .35, .34, .8], [new B(.03, .03, .14), 0, .34, -.24, 1],
+      ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [new B(.045, L + .02, .045), sx * .06, L / 2, sz * .14, .85])]), 24);
+    return { u, d };
+  };
+  return {
+    seat(a) {
+      if (!P.sbAct.includes(a.activity)) return 0;
+      let best = 0, bd = P.sbR; const now = performance.now() / 1e3;
+      for (const [nm, ox, oz] of P.bn) inst(nm, a.x, a.z, bd, (e, o, i) => {
+        const x = e[o + 12] + e[o] * ox + e[o + 8] * oz, z = e[o + 14] + e[o + 2] * ox + e[o + 10] * oz, d = hypot(x - a.x, z - a.z), k = nm + i;
+        if (d < bd && !(seats.get(k) > now)) { bd = d; best = { k, x, z, y: e[o + 13], yaw: atan2(e[o + 8], e[o + 10]) }; }
+      });
+      if (best) seats.set(best.k, now + 60);
+      return best;
+    },
+    free: k => seats.delete(k),
+    mul(x, z, h, we) {
+      return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1);
+    },
+    act: (x, z, h, seed) => runner(x, z, h, seed) ? 'exercise_run' : null,
+    ar(x, z, h, we, seed, zone) {
+      if (runner(x, z, h, seed)) return ar[2 + (seed & 1)];
+      const u = (seed >>> 5) % 1000 / 1000, g = seed & 1, s = near(x, z, K.scR * .7, sch(h, we));
+      if (s && u < K.scAr) return ar[s[2] ? 2 + g : 5 + g];
+      if (rush(h, we) && u < K.stAr && near(x, z, K.stR * .6, p => p[2] < 0)) return ar[g];
+      if (zone === 'park' && inW(h, K.park) && u < K.parkAr) return ar[7 + g];
+      return null;
+    },
+    ex(px, pz, h, rain, we) {
+      const out = [];
+      // 거리 공연: 저녁(주말은 오후부터), 비 오지 않을 때. 공연자는 손짓(wv), 관객은 반원으로 서서 보고 일부는 휴대폰으로 찍는다.
+      if (!rain && inW(h, we ? K.buskWe : K.busk)) for (const [la, lo, yw] of P.bk) {
+        const bx = toX(lo), bz = toZ(la); if (hypot(bx - px, bz - pz) > 160) continue;
+        const id = 'bk:' + la; out.push({ i: id, a: ar[2 + (hs(id) & 1)], x: bx, z: bz, y: yw, ac: 'social_chat', wv: 1e9 });
+        for (let k = 0; k < K.buskN; k++) {
+          const q = hs(id + k), a = yw + (k / (K.buskN - 1) - .5) * 2.3, r = 3.4 + (q % 9) * .12, x = bx + sin(a) * r, z = bz + cos(a) * r;
+          out.push({ i: id + ':' + k, a: ar[[0, 1, 2, 3, 3, 2, 5, 7][q % 8]], x, z, y: atan2(bx - x, bz - z), ac: 'social_chat', ph: q % 3 === 0 });
+        }
+      }
+      if (h >= K.vend[0] && h < K.vend[1]) for (const [nm, ox, oz, dy] of P.vd) inst(nm, px, pz, K.vendR, (e, o, i) => {
+        const id = 'vd:' + nm + i, q = hs(id), yaw = atan2(e[o + 8], e[o + 10]) + dy;
+        out.push({ i: id, a: ar[[4, 8, 7, 1][q % 4]], x: e[o + 12] + e[o] * ox + e[o + 8] * oz, z: e[o + 14] + e[o + 2] * ox + e[o + 10] * oz, y: yaw, ac: 'work_focus', ph: 0 });
+      });
+      if (!rain && inW(h, [K.circle])) for (const [nm] of P.bn) inst(nm, px, pz, K.circleR, (e, o, i) => {
+        const id = 'cc:' + nm + i, q = hs(id); if (q % 3) return;
+        const fx = e[o + 8], fz = e[o + 10], n = 2 + (q >>> 3) % 2, cx = e[o + 12] + fx * 2.3, cz = e[o + 14] + fz * 2.3;
+        for (let k = 0; k < n; k++) {
+          const a = (q % 628) / 100 + k * 2 * PI / n, x = cx + sin(a) * .8, z = cz + cos(a) * .8;
+          out.push({ i: id + ':' + k, a: ar[7 + ((q >> k) & 1)], x, z, y: atan2(cx - x, cz - z), ac: 'social_chat', ph: 0 });
+        }
+      });
+      // 버스 정류장 대기줄: 쉘터(InstancedMesh 'bus-stops', 도로 쪽 열린 면이 -z) 앞에 출퇴근 시간 3~6명, 낮 1~2명, 밤 0~1명이 도로 쪽을 보고 선다
+      if (h >= 5.5) inst('bus-stops', px, pz, K.stopR, (e, o, i) => {
+        const id = 'bq:' + i, q = hs(id), n = rush(h, we) ? 3 + q % 4 : h < 21 ? 1 + q % 2 : q % 2, yaw = atan2(e[o + 8], e[o + 10]) + PI;
+        for (let k = 0; k < n; k++) {
+          const lx = (k - (n - 1) / 2) * .85 + ((q >>> k) % 3 - 1) * .12, lz = -.65 - ((q >>> (k + 3)) & 1) * .45;
+          out.push({ i: id + ':' + k, a: ar[[0, 1, 2, 3, 0, 1, 7, 8, 5][(q >>> (k * 2)) % 9]], x: e[o + 12] + e[o] * lx + e[o + 8] * lz, z: e[o + 14] + e[o + 2] * lx + e[o + 10] * lz, y: yaw + ((q >>> k) % 5 - 2) * .25, ac: 'commute_transit', ph: (q >>> k) % 3 === 0 });
+        }
+      });
+      return out;
+    },
+    // 소품: 비 올 때 우산(모든 시민), 반려견 산책 중인 사람 옆의 강아지. InstancedMesh 2개 (draw call 2)
+    props(all, rain) {
+      if (!pr) pr = mkProps();
+      let nu = 0, nd = 0;
+      for (const a of all || []) {
+        if (a.y == null || a.kdT > 0) continue;
+        const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), q = hs(a._cid || a.npc?.uuid || 'x');
+        if (rain && nu < 96) { m4.makeRotationY(a.yaw).setPosition(a.x + cy * .12, a.y + (a.hM || 1.6) * (a.sit ? .72 : 1) + .3, a.z - sy * .12); pr.u.setMatrixAt(nu, m4); pr.u.setColorAt(nu++, col.setHex(K.umb[q % K.umb.length])); }
+        if (a.activity === 'dog_walk' && nd < 24) {
+          const bob = Math.abs(Math.sin((a.p || 0) * PI * 4)) * .03;
+          m4.makeRotationY(a.yaw).setPosition(a.x + cy * .55 + sy * .6, a.y + bob, a.z - sy * .55 + cy * .6); pr.d.setMatrixAt(nd, m4); pr.d.setColorAt(nd++, col.setHex(K.dog[q % K.dog.length]));
+        }
+      }
+      for (const [m, n] of [[pr.u, nu], [pr.d, nd]]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    },
+    dispose() { if (pr) for (const m of [pr.u, pr.d]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pr = null; },
+  };
+}

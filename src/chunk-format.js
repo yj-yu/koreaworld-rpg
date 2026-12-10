@@ -236,19 +236,12 @@ export function groundMottle(cv, x, z, out) {
     // 콘크리트 구역별 미묘한 온,냉 톤 차이 (따뜻한 보도블록 vs 짙은 아스팔트 마당)
     const warm = (valueNoise(x, z, 75, 4) - 0.5) * 0.03;
     const cR = out[0] + warm, cG = out[1], cB = out[2] - warm;
-    // 약 35% 구역에 자연스러운 잔디,녹지 화단 패치 혼합 (g > r+0.08로 지형 셰이더 풀결 활성화)
-    const gn = valueNoise(x, z, 48, 3) * 0.65 + valueNoise(x, z, 115, 5) * 0.35;
-    const t = Math.max(0, Math.min(1, (gn - 0.54) / 0.16));
-    const gW = t * t * (3 - 2 * t), m = 1 - gW;
-    out[0] = (cR * m + 0.23 * gW) * k;
-    out[1] = (cG * m + 0.36 * gW) * k;
-    out[2] = (cB * m + 0.18 * gW) * k;
+    // 도시 바닥(보도,광장)에 무작위 잔디 패치를 섞지 않는다: 보도가 풀밭처럼 보였다(사용자 확인 2026-12-11, 서울대입구,방배).
+    //   실제 녹지는 cover 2(잔디),1(숲) 데이터로만 그린다.
+    out[0] = cR * k; out[1] = Math.min(cG, Math.max(cR, cB)) * k; out[2] = cB * k;
     return out;
   }
-  const w = Math.max(0, valueNoise(x, z, 60, 3) - 0.62) * 0.28, m = 1 - w;
-  out[0] = (out[0] * m + 0.25 * w) * k;
-  out[1] = (out[1] * m + 0.31 * w) * k;
-  out[2] = (out[2] * m + 0.20 * w) * k;
+  out[0] *= k; out[1] *= k; out[2] *= k;
   return out;
 }
 

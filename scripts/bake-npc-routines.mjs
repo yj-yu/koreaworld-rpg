@@ -150,6 +150,8 @@ fs.writeFileSync(OUT, JSON.stringify({
   generator: 'scripts/bake-npc-routines.mjs',
   plans,
   rel,
+  // 실제 주거 건물에 배정한 집 (scripts/bake-npc-homes.mjs, 추정 배정): 런타임에 anchors.home을 바꾼다
+  homes: fs.existsSync('data/places/npc-homes.json') ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8')).homes).map(([u, h]) => [u, { lat: h.lat, lon: h.lon, label: h.label }])) : undefined,
 }) + '\n');
 console.log('relations:', Object.values(rel).flat().reduce((m, r) => (m[r[1]] = (m[r[1]] || 0) + 1, m), {}), 'citizens with none:', Object.values(rel).filter(r => !r.length).length);
 console.log('baked plans for', data.citizens.length, 'citizens ->', OUT, '; total hours by activity:');

@@ -1,0 +1,88 @@
+"""Overture Maps(ODbL, OSM 유래) 광화문광장 일대 면, 선, 점 자료를 data/gwanghwamun/overture-square.json으로 추출.
+
+토지이용(광장, 잔디, 숲), 물(분수, 수로), 기반시설(벤치, 가로등, 분수), 보행 구간, 건물 footprint를 받는다.
+사용: python3 scripts/gwanghwamun/fetch_overture_square.py [release]
+출처 표기: Overture Maps Foundation, OpenStreetMap contributors (ODbL).
+"""
+import json, os, sys
+import pyarrow.fs as pafs
+import pyarrow.parquet as pq
+import shapely.wkb as WKB
+from concurrent.futures import ThreadPoolExecutor
+
+REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
+W, S, E, N = 126.9745, 37.5695, 126.9795, 37.5772
+OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'gwanghwamun', 'overture-square.json')
+kw = dict(anonymous=True, region='us-west-2')
+if os.environ.get('HTTPS_PROXY'): kw['proxy_options'] = os.environ['HTTPS_PROXY']
+fs = pafs.S3FileSystem(**kw)
+
+
+def parts(theme):
+    base = f'overturemaps-us-west-2/release/{REL}/{theme}/'
+    files = [f.path for f in fs.get_file_info(pafs.FileSelector(base)) if f.path.endswith('.parquet')]
+
+    def chk(p):
+        md = pq.ParquetFile(p, filesystem=fs).metadata
+        idx = {md.schema.column(i).path: i for i in range(md.num_columns)}
+        hits = []
+        for r in range(md.num_row_groups):
+            rg = md.row_group(r)
+            st = lambda n: rg.column(idx[n]).statistics
+            try:
+                if st('bbox.xmax').max >= W and st('bbox.xmin').min <= E and st('bbox.ymax').max >= S and st('bbox.ymin').min <= N: hits.append(r)
+            except Exception:
+                pass
+        return p, hits
+    with ThreadPoolExecutor(32) as ex:
+        return [r for r in ex.map(chk, files) if r[1]]
+
+
+def rows(theme, cols):
+    for p, rgs in parts(theme):
+        for r in pq.ParquetFile(p, filesystem=fs).read_row_groups(rgs, columns=cols).to_pylist():
+            b = r['bbox']
+            if b['xmax'] < W or b['xmin'] > E or b['ymax'] < S or b['ymin'] > N: continue
+            yield r
+
+
+def geo(g):
+    g = WKB.loads(g)
+    rnd = lambda cs: [[round(y, 7), round(x, 7)] for x, y in cs]
+    if g.geom_type == 'Point': return {'t': 'pt', 'c': rnd(g.coords)[0]}
+    if g.geom_type == 'LineString': return {'t': 'line', 'c': rnd(g.coords)}
+    if g.geom_type == 'Polygon': return {'t': 'poly', 'c': rnd(g.exterior.coords), 'holes': [rnd(h.coords) for h in g.interiors]}
+    if g.geom_type.startswith('Multi'): return {'t': 'multi', 'parts': [geo(x.wkb) for x in g.geoms]}
+    return None
+
+
+out = {'source': f'Overture Maps {REL} (OpenStreetMap contributors, ODbL)', 'bbox': [W, S, E, N]}
+spec = {
+    'land_use': ('theme=base/type=land_use', ['id', 'geometry', 'bbox', 'names', 'class', 'subtype']),
+    'land': ('theme=base/type=land', ['id', 'geometry', 'bbox', 'names', 'class', 'subtype']),
+    'water': ('theme=base/type=water', ['id', 'geometry', 'bbox', 'names', 'class', 'subtype']),
+    'infra': ('theme=base/type=infrastructure', ['id', 'geometry', 'bbox', 'names', 'class', 'subtype']),
+    'segments': ('theme=transportation/type=segment', ['id', 'geometry', 'bbox', 'names', 'class', 'subtype']),
+    'buildings': ('theme=buildings/type=building', ['id', 'geometry', 'bbox', 'names', 'class', 'height']),
+}
+for k, (theme, cols) in spec.items():
+    out[k] = []
+    for r in rows(theme, cols):
+        e = {c: r[c] for c in cols if c not in ('geometry', 'bbox', 'names')}
+        e['name'] = (r.get('names') or {}).get('primary')
+        e['g'] = geo(r['geometry'])
+        out[k].append(e)
+    print(k, len(out[k]))
+# 광장 생성기에 쓰는 것만 남긴다 (저장소 크기): 광장 일대 상자 안 면, 점
+def keep(k, e):
+    g = e['g']
+    if g is None: return False
+    if k == 'segments' or k == 'water': return False
+    if k == 'land' and e.get('subtype') != 'tree': return False
+    cs = [g['c']] if g['t'] == 'pt' else (g['c'] if g['t'] != 'multi' else [c for p in g['parts'] for c in p.get('c', [])])
+    la = sum(c[0] for c in cs) / len(cs); lo = sum(c[1] for c in cs) / len(cs)
+    return 126.9755 <= lo <= 126.9790 and 37.5700 <= la <= 37.5768
+for k in list(out):
+    if isinstance(out[k], list) and k != 'bbox': out[k] = [e for e in out[k] if keep(k, e)]
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+json.dump(out, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))

@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_garden_trowel.py
 Append -- /tmp/trowel-baseline.glb --blockout to export the flat baseline.
 Append -- --ferrule to export the separate sleeved-grip candidate.
+Append -- --contoured-grip to export the ferrule with an oval hardwood grip.
 """
 
 import argparse
@@ -83,6 +84,7 @@ def add_round_profile(mesh, colors, profile, color, segments, *, closed_loop=Fal
     if not closed_loop:
         mesh.faces.new(rings[0][::-1])
         mesh.faces.new(rings[-1])
+    return rings
 
 
 def main():
@@ -91,6 +93,7 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--blockout", action="store_true")
     variant.add_argument("--ferrule", action="store_true")
+    variant.add_argument("--contoured-grip", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires a separate output path")
@@ -107,14 +110,28 @@ def main():
             (0.159, -0.009, 0.0045), (0.174, -0.019, 0.0045),
             (0.188, -0.022, 0.005), (0.199, -0.022, 0.005),
         ), STEEL, 10)
-        add_round_profile(mesh, colors, (
+        grip = (
             (0.185, -0.022, 0.009), (0.187, -0.022, 0.011),
             (0.203, -0.022, 0.012), (0.220, -0.022, 0.015),
             (0.253, -0.022, 0.016), (0.280, -0.022, 0.0145),
+        )
+        heel = (
             (0.299, -0.022, 0.015), (0.307, -0.022, 0.014),
             (0.311, -0.022, 0.010),
-        ), TIMBER, 12)
-    if args.ferrule:
+        )
+        if args.contoured_grip:
+            heel = (
+                (0.299, -0.022, 0.017), (0.304, -0.022, 0.0165),
+                (0.308, -0.022, 0.014), (0.310, -0.022, 0.010),
+                (0.311, -0.022, 0.005),
+            )
+        rings = add_round_profile(mesh, colors, grip + heel, TIMBER, 12)
+        if args.contoured_grip:
+            # Preserve the circular ferrule seat and flatten the palm section.
+            for ring in rings[3:]:
+                for vert in ring:
+                    vert.co.y = -0.022 + (vert.co.y + 0.022) * 0.80
+    if args.ferrule or args.contoured_grip:
         # The lower lip clears the tang. The upper rim seats over the tapered grip.
         add_round_profile(mesh, colors, (
             (0.183, -0.022, 0.0085),
@@ -129,6 +146,8 @@ def main():
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     filename = ("seoul-garden-trowel-illustrative-ferrule.glb" if args.ferrule
                 else "seoul-garden-trowel-illustrative.glb")
+    if args.contoured_grip:
+        filename = "seoul-garden-trowel-illustrative-contoured-grip.glb"
     output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors, roughness=0.43, metallic=0.76,
                         illustrative=True, finishes=(("Sealed hardwood", {TIMBER}, 0.68, 0.0),))

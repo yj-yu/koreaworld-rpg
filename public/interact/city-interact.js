@@ -121,11 +121,11 @@ export async function createCityInteract(g) {
       b.onclick = async () => { if ((await fn()) !== false) close(); else show(title, sub, rows, link); };
     }
     const ft = el('div', 'ci-ft', null, card);
-    if (link) { const a = el('a', null, T.naver, ft); a.href = link; a.target = '_blank'; a.rel = 'noopener'; }
+    if (link) el('button', 'ci-info', T.naver, ft).onclick = () => placeInfo(link, title);
     el('button', 'ci-x', T.close, ft).onclick = close;
     D.exitPointerLock?.();
   }
-  function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; }
+  function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; closeInfo(); }
   const hourNow = () => J.todH[g.env.tod] ?? 12;
   const isOpen = k => { const h = J.open[k]; if (!h) return true; const t = hourNow(); return (t >= h[0] && t < h[1]) || t + 24 < h[1]; };
   const buy = (k, icon) => (J.menu[k] || []).map(([name, n, fx]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
@@ -171,15 +171,39 @@ export async function createCityInteract(g) {
   }
   const song = () => sfx('song');
   const atm = () => ['🏧 ' + T.atm, null, async () => { g.toast(fmt(T.atmMsg, { n: balance(await g.quests()).toLocaleString() })); }];
-  const naver = (name, x, z) => 'https://map.naver.com/p/search/' + encodeURIComponent(((g.guAt(x, z) || '') + ' ' + name).trim());
+  // 가게 정보: 네이버 모바일 플레이스(m.place.naver.com)는 iframe 안에 열려서 게임 안 작은 창으로 보여 줍니다. 좌표를 같이 넘겨 가까운 지점이 먼저 나옵니다.
+  //   x,y(경도,위도) + 거리순(sortingOrder=distance)이면 같은 이름 체인도 이 지점이 맨 위에 옵니다.
+  //   간판 자료 이름이 사업자 등록명이거나 잘린 경우 네이버에 없을 수 있어, 창 위에 '근처 같은 업종' 검색을 함께 둡니다.
+  const cleanName = n => n.replace(/\(주\)|㈜|주식회사|\(유\)|유한회사/g, '').replace(/([가-힣])[A-Za-z0-9]$/, '$1').trim();
+  const naver = (name, x, z, kind) => { const [lat, lon] = g.toLL(x, z); return { q: cleanName(name), kw: J.near[kind] || J.near.info, lat, lon }; };
+  const placeUrl = (L, q) => `https://m.place.naver.com/place/list?query=${encodeURIComponent(q)}&x=${L.lon.toFixed(5)}&y=${L.lat.toFixed(5)}&level=top&sortingOrder=distance`;
+  const infoWin = el('div', 'ci-win', null, D.body);
+  function placeInfo(L, title) {
+    infoWin.innerHTML = ''; infoWin.classList.add('on'); panel.classList.add('ci-left');
+    const hd = el('div', 'ci-win-hd', null, infoWin);
+    el('b', null, title, hd);
+    const a = el('a', null, T.newWin, hd); a.target = '_blank'; a.rel = 'noopener';
+    el('button', 'ci-x2', '✕', hd).onclick = closeInfo;
+    const tabs = el('div', 'ci-win-tabs', null, infoWin), f = D.createElement('iframe');
+    const go = (q, b) => { f.src = a.href = placeUrl(L, q); for (const x of tabs.children) x.classList.toggle('on', x === b); };
+    const b1 = el('button', null, T.thisShop, tabs), b2 = el('button', null, fmt(T.nearKind, { k: L.kw }), tabs);
+    b1.onclick = () => go(L.q, b1); b2.onclick = () => go(L.kw, b2);
+    el('span', null, T.notFound, tabs);
+    infoWin.appendChild(f); go(L.q, b1);
+    D.exitPointerLock?.();
+  }
+  function closeInfo() { panel.classList.remove('ci-left'); infoWin.classList.remove('on'); infoWin.innerHTML = ''; }
 
   // 종류별 동작
   const act = {
     shop(c) {
-      const k = c.sk, link = naver(c.name, c.x, c.z);
+      const k = c.sk, link = naver(c.name, c.x, c.z, k);
       if (!c.inRoom && (k === 'conv' || k === 'cafe') && isOpen(k)) return enter(c);
-      if (k === 'info') return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link);
+      if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
       if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);
+      // 식당은 가게마다 메뉴가 달라서 지어낸 메뉴 대신 '밥 먹기' 하나만 (실제 메뉴는 가게 정보 창)
+      const meal = J.meal[k];
+      if (meal) return show(c.icon + ' ' + c.name, T.mealSub, [[meal[0], meal[1], () => pay(meal[1], fmt(T.paid, { i: c.icon, name: c.name, n: meal[1].toLocaleString() })).then(ok => { if (ok) setTimeout(() => effect('eat', c.icon), 1500); return ok; })]], link);
       const rows = k === 'bank' ? [atm()] : buy(J.menu[k] ? k : 'conv', c.icon);
       if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
       return show(c.icon + ' ' + c.name, J.cat[c.cat] || '', rows, link);
@@ -342,10 +366,10 @@ export async function createCityInteract(g) {
 
   // 공용 Esc 메뉴(src/ui/menu.js): 패널이 열려 있으면 바쁨, 조작 도움말 한 줄
   const ui = window.__game?.ui;
-  ui?.addBusy?.(() => open); ui?.addHelp?.(T.helpT, T.help);
+  ui?.addBusy?.(() => open || infoWin.classList.contains('on')); ui?.addHelp?.(T.helpT, T.help);
   return {
     register: p => providers.push(p),
-    get open() { return open; }, get current() { return cur; },
+    get open() { return open || infoWin.classList.contains('on'); }, get current() { return cur; },
     use, close,
     update(dt) {
       if (inside && st.mode !== 'walk') exit();
