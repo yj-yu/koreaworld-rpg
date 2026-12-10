@@ -10,6 +10,7 @@ Append `-- --matte-timber` to export a drier timber finish.
 Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
 Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
 Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
+Append `-- --front-stretcher-gussets` to export the braced front frame.
 """
 import argparse
 import math
@@ -37,6 +38,7 @@ MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
 ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
 RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
 BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
+FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -115,15 +117,20 @@ def add_tube_cap(mesh, colors, end, tube_width, rotation=None):
     add_part(mesh, colors, cap, MOLDED_CAP)
 
 
-def add_rear_gusset(mesh, colors, leg_x):
-    """Bridge the stretcher and rear leg with an inset steel plate."""
+def add_stretcher_gusset(mesh, colors, leg_x, depth_edges, rail_height):
+    """Bridge a stretcher and leg with an inset steel plate."""
     plate = bmesh.new()
     inward = -math.copysign(1, leg_x)
     # Both square edges overlap their tubes. Clip the exposed tip.
-    profile = ((0.012, 0.276), (0.012, 0.376), (0.132, 0.376), (0.132, 0.365))
+    profile = (
+        (0.012, rail_height - 0.100),
+        (0.012, rail_height),
+        (0.132, rail_height),
+        (0.132, rail_height - 0.011),
+    )
     front, rear = [
         [plate.verts.new((leg_x + inward * offset, y, z)) for offset, z in profile]
-        for y in (0.200, 0.210)
+        for y in depth_edges
     ]
     plate.faces.new(front)
     plate.faces.new(list(reversed(rear)))
@@ -320,6 +327,7 @@ def main():
     variants.add_argument("--rounded-foot-plates", action="store_true")
     variants.add_argument("--relieved-foot-plates", action="store_true")
     variants.add_argument("--button-head-seat-fasteners", action="store_true")
+    variants.add_argument("--front-stretcher-gussets", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -377,8 +385,11 @@ def main():
     # Tie the side frames together and carry the center of the four seat boards.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
     for x in (-0.67, 0.67):
-        add_rear_gusset(mesh, colors, x)
+        add_stretcher_gusset(mesh, colors, x, (0.200, 0.210), 0.376)
     add_rail(mesh, colors, (-0.67, -0.135, 0.389), (0.67, -0.135, 0.389), 0.032)
+    if args.front_stretcher_gussets:
+        for x in (-0.67, 0.67):
+            add_stretcher_gusset(mesh, colors, x, (-0.150, -0.142), 0.384)
     support_front = (0, -0.214, 0.412)
     support_width = 0.038
     add_rail(mesh, colors, support_front, (0, 0.213, 0.412), support_width)
@@ -448,6 +459,8 @@ def main():
         filename = RELIEVED_FEET_FILENAME
     elif args.button_head_seat_fasteners:
         filename = BUTTON_HEAD_FILENAME
+    elif args.front_stretcher_gussets:
+        filename = FRONT_GUSSETS_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber)
 
 
