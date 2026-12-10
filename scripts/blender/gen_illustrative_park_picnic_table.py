@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Pass -- --baseline /tmp/picnic-baseline.glb to export the solid-board blockout.
 Pass -- --braced to export the unplaced diagonal-brace variant.
 Pass -- --slat-fasteners to export the unplaced fastener variant.
+Pass -- --foot-anchors to export the unplaced surface-mount variant.
 """
 import argparse
 import sys
@@ -20,13 +21,14 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-park-picnic-table-illustrative.glb"
 BRACED_FILENAME = "seoul-park-picnic-table-illustrative-diagonal-braces.glb"
 FASTENED_FILENAME = "seoul-park-picnic-table-illustrative-slat-fasteners.glb"
+ANCHORED_FILENAME = "seoul-park-picnic-table-illustrative-foot-anchors.glb"
 FRAME = (0.25, 0.29, 0.27)
 TIMBER = (0.59, 0.40, 0.25)
 SLAT_COLORS = (TIMBER, (0.62, 0.43, 0.28), (0.56, 0.38, 0.24))
 FASTENER = (0.54, 0.55, 0.53)
 
 
-def build(filename, baseline, braced=False, slat_fasteners=False):
+def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.62, 0.62)
@@ -63,6 +65,16 @@ def build(filename, baseline, braced=False, slat_fasteners=False):
         box((0.072, 0.61, 0.051), (x, 0, 0.691), FRAME)
         for side in (-1, 1):
             box((0.115, 0.120, 0.010), (x, side * 0.260, 0.005), FRAME)
+            if foot_anchors:
+                for offset in (-0.043, 0.043):
+                    y = side * 0.260 + offset
+                    # Sink the hidden ends into the plate and washer.
+                    washer = make_cyl(0.011, 0.011, 0.003, 8,
+                                      (x, y, 0.0105), cap_bot=False)
+                    head = make_cyl(0.0075, 0.0075, 0.007, 6,
+                                    (x, y, 0.0145), cap_bot=False)
+                    add_part(mesh, colors, washer, FASTENER)
+                    add_part(mesh, colors, head, FASTENER)
             box((0.055, 0.055, 0.413), (x, side * 0.260, 0.214), FRAME)
             box((0.055, 0.055, 0.281), (x, side * 0.260, 0.538), FRAME)
             box((0.072, 0.272, 0.045), (x, side * 0.595, 0.421), FRAME)
@@ -93,11 +105,14 @@ if __name__ == "__main__":
     variant.add_argument("--baseline", type=Path, help="Export the blockout to this GLB path")
     variant.add_argument("--braced", action="store_true", help="Export diagonal-brace variant")
     variant.add_argument("--slat-fasteners", action="store_true", help="Export slat fastener variant")
+    variant.add_argument("--foot-anchors", action="store_true", help="Export surface-mount variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     filename = str(args.baseline.resolve()) if args.baseline else FILENAME
     if args.braced:
         filename = BRACED_FILENAME
     elif args.slat_fasteners:
         filename = FASTENED_FILENAME
+    elif args.foot_anchors:
+        filename = ANCHORED_FILENAME
     build(filename, baseline=args.baseline is not None, braced=args.braced,
-          slat_fasteners=args.slat_fasteners)
+          slat_fasteners=args.slat_fasteners, foot_anchors=args.foot_anchors)
