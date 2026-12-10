@@ -470,12 +470,17 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     s.uniforms.uNight = uNight;
     ps(s, inc([
       ['common', H],
-      ['color_vertex', `vec3 p=position,c=color;vC=vec4(1);
+      ['color_vertex', `#ifdef TGLB
+#define Z .6
+#else
+#define Z 2.
+#endif
+vec3 p=position,c=color;vC=vec4(1);
 #ifdef USE_INSTANCING_COLOR
 vC.rgb=instanceColor;
 #endif
 bool b=abs(p.x)>1.2||abs(p.z)>4.8;
-float k=c.g>.8&&c.r<.05?5.:p.z<-2.&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>2.2&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:
+float k=c.g>.8&&c.r<.05?5.:p.z<-Z&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>Z*1.1&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:
 #ifdef TGLB
 min(c.r,min(c.g,c.b))<.69?6.:
 #else
@@ -626,9 +631,9 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     return true;
   }).catch(() => false);
   let glbVehMat;
-  loadGlbGeometries(assetUrl('models/seoul-traffic.glb')).then(g => {
+  for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
     if (disposed) return;
-    glbVehMat = trafficMat.clone(); glbVehMat.defines.TGLB = 1; glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
+    if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
     for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) im.geometry.dispose(), im.geometry = n, im.material = glbVehMat; }
   }).catch(() => {});
 
