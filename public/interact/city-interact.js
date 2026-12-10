@@ -20,6 +20,7 @@ export async function createCityInteract(g) {
     const q = await g.quests();
     // 지갑(addWon, 휴대폰 결제와 공용)이 아직 없으면 무료로 둡니다
     if (q.addWon && (balance(q) < n || q.addWon(-n) === false)) { g.toast(fmt(T.poor, { n: n.toLocaleString() })); return false; }
+    sfx(n === J.fare.subway || n === J.fare.bus ? 'tap' : 'pay');
     if (okMsg) g.toast(okMsg);
     return true;
   };
@@ -89,8 +90,9 @@ export async function createCityInteract(g) {
 
   function scan() {
     const p = st.pos, out = [];
-    if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
-    if (st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
+    if (inside) { if (!open && !seatAt) inside.near(out); }
+    else if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
+    if (!inside && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
       if (!out.length && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
     }
@@ -144,23 +146,30 @@ export async function createCityInteract(g) {
     }
     if (fx === 'song') { song(); g.toast(fmt(say, { s: 70 + Math.floor(Math.random() * 31) })); return; }
     if (fx === 'game') { g.toast(pick(say)); return; }
-    if (fx === 'flash') { flash.classList.add('on'); setTimeout(() => flash.classList.remove('on'), 120); g.toast(say); return; }
+    if (fx === 'flash') { flashSnd(); flash.classList.add('on'); setTimeout(() => flash.classList.remove('on'), 120); g.toast(say); return; }
     if (fx === 'fade') { fade.classList.add('on'); setTimeout(() => { fade.classList.remove('on'); g.toast(say); }, 2200); return; }
     g.toast(say || '');
   }
+  const flashSnd = () => { try { ac ||= new AudioContext(); const n = ac.createBufferSource(), b = ac.createBuffer(1, 4800, 48000), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) * 0.3; n.buffer = b; n.connect(ac.destination); n.start(); } catch {} };
   const pop = icon => { const e = el('div', 'ci-pop', icon, D.body); setTimeout(() => e.remove(), 1600); };
-  // 노래방: 짧은 멜로디(WebAudio, 소리 파일 0)
-  function song() {
+  // 효과음(WebAudio, 소리 파일 0): [주파수, 시작초, 길이초, 파형] 목록
+  let ac = null;
+  const SFX = {
+    tap: [[1960, 0, 0.09, 'square']], pay: [[2093, 0, 0.1], [2637, 0.1, 0.22]], chime: [[1319, 0, 0.45], [1047, 0.42, 0.7]],
+    lift: [[1175, 0, 0.9]], door: [[660, 0, 0.12, 'sine'], [880, 0.08, 0.14, 'sine']],
+    song: [392, 440, 494, 523, 587, 523, 494, 440, 392, 523].map((f, i) => [f, i * 0.28, 0.26]),
+  };
+  function sfx(k) {
     try {
-      const ac = new AudioContext(), notes = [392, 440, 494, 523, 587, 523, 494, 440, 392, 523];
-      notes.forEach((f, i) => {
-        const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + i * 0.28;
-        o.type = 'triangle'; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.12, t + 0.03); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
-        o.connect(v).connect(ac.destination); o.start(t); o.stop(t + 0.27);
-      });
-      setTimeout(() => ac.close(), 3500);
+      ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume();
+      for (const [f, t0, len, type = 'triangle'] of SFX[k] || []) {
+        const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + t0;
+        o.type = type; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(type === 'square' ? 0.05 : 0.12, t + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len + 0.02);
+      }
     } catch {}
   }
+  const song = () => sfx('song');
   const atm = () => ['🏧 ' + T.atm, null, async () => { g.toast(fmt(T.atmMsg, { n: balance(await g.quests()).toLocaleString() })); }];
   const naver = (name, x, z) => 'https://map.naver.com/p/search/' + encodeURIComponent(((g.guAt(x, z) || '') + ' ' + name).trim());
 
@@ -168,6 +177,7 @@ export async function createCityInteract(g) {
   const act = {
     shop(c) {
       const k = c.sk, link = naver(c.name, c.x, c.z);
+      if (!c.inRoom && (k === 'conv' || k === 'cafe') && isOpen(k)) return enter(c);
       if (k === 'info') return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link);
       if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);
       const rows = k === 'bank' ? [atm()] : buy(J.menu[k] ? k : 'conv', c.icon);
@@ -178,14 +188,14 @@ export async function createCityInteract(g) {
     ramen: c => show(c.icon + ' ' + c.label, '', buy('ramen', c.icon)),
     down() {
       const b = liftBack; liftBack = null; fade.classList.add('on');
-      setTimeout(() => { st.pos.set(b.x, g.heightAt(b.x, b.z), b.z); st.vy = 0; fade.classList.remove('on'); g.toast(T.liftDownGo); }, 1000);
+      setTimeout(() => { st.pos.set(b.x, g.heightAt(b.x, b.z), b.z); st.vy = 0; fade.classList.remove('on'); sfx('lift'); g.toast(T.liftDownGo); }, 1000);
     },
     street: c => show(c.icon + ' ' + c.label, '', buy('street', c.icon)),
     bell: () => g.toast(pick(T.bell)),
     lift(c) {
       fade.classList.add('on');
       liftBack = { x: c.from[0], z: c.from[1] };
-      setTimeout(() => { st.pos.set(c.x, c.top + 0.05, c.z); st.vy = 0; st.onGround = true; fade.classList.remove('on'); g.toast(fmt(T.liftGo, { n: c.n })); }, 1000);
+      setTimeout(() => { st.pos.set(c.x, c.top + 0.05, c.z); st.vy = 0; st.onGround = true; fade.classList.remove('on'); sfx('lift'); g.toast(fmt(T.liftGo, { n: c.n })); }, 1000);
     },
     subway(c) {
       const s = c.s.name;
@@ -224,7 +234,7 @@ export async function createCityInteract(g) {
       const msg = k === 'time' ? fmt(T.time, { h: hourNow() % 24, m: String(new Date().getMinutes()).padStart(2, '0') }) : k === 'wx' ? fmt(T.wx, { w: T.wxN[g.weather()?.mode] || T.wxN.clear }) : T[k];
       g.toast(msg);
     }])),
-    seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1),
+    seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1), exit,
     game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
   };
   for (const k of ['drink', 'post', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
@@ -237,14 +247,76 @@ export async function createCityInteract(g) {
   }
 
   // 앉기: walking.js가 st.seat()가 true인 동안 이동,중력을 건너뜁니다. 움직이거나 점프하면 일어납니다.
+  const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+  // walking.js가 매 프레임 st.seat(dt)를 부르고, true면 기본 걷기를 건너뜁니다(앉음, 실내 걷기)
+  const control = dt => {
+    if (seatAt) {
+      if (MOVE.some(k => g.keys.has(k)) || st.mode !== 'walk') seatAt = null;
+      else { g.velVec?.set(0, 0, 0); st.pos.set(seatAt.x, seatAt.y, seatAt.z); st.yaw = seatAt.yaw; st.vy = 0; st.onGround = true; return true; }
+    }
+    if (inside) return inside.step(dt || 1 / 60);
+    st.seat = null; return false;
+  };
   function sit(c, msg, lean) {
     seatAt = { x: c.x, z: c.z, y: c.y, yaw: c.yaw + (J.seatYaw ?? 0), lean };
-    st.seat = () => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].some(k => g.keys.has(k)) || st.mode !== 'walk') { seatAt = null; st.seat = null; return false; }
-      st.pos.set(seatAt.x, seatAt.y, seatAt.z); st.yaw = seatAt.yaw; st.vy = 0; st.onGround = true;
-      return true;
-    };
+    st.seat = control;
     g.toast(msg);
+  }
+
+  // 가게 안: 실내 방을 문 앞에 만들고 카메라를 실내 레이어만 보게 합니다
+  let inside = null, roomMod = null;
+  async function enter(c) {
+    fade.classList.add('on');
+    const [mod] = await Promise.all([roomMod ||= import(new URL('interact/interiors.js', D.baseURI).href), new Promise(r => setTimeout(r, 450))]);
+    const THREE = g.THREE, kind = c.sk === 'conv' ? 'conv' : 'cafe', room = mod.buildInterior(THREE, kind, c.name, J.menu[kind]);
+    const p = st.pos, ent = { x: p.x, y: p.y, z: p.z }, ox = p.x - room.door[0], oz = p.z - room.door[1];
+    let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = Math.max(y, g.heightAt(ox + a * room.W / 2, oz + b * room.D / 2));
+    room.group.position.set(ox, y, oz); g.scene.add(room.group);
+    const cam = g.camera, mask = cam.layers.mask, lights = [], person = g.getPerson();
+    g.scene.traverse(o => { if (o.isLight && !o.layers.isEnabled(mod.LAYER)) { o.layers.enable(mod.LAYER); lights.push(o); } });
+    person.traverse(o => o.layers.enable(mod.LAYER));
+    cam.layers.set(mod.LAYER);
+    const camDist = st.camDist, hw = room.W / 2 - 0.35, hd = room.D / 2 - 0.35;
+    let lx = room.door[0], lz = room.door[1] - 0.8;
+    const hit = (x, z) => Math.abs(x) > hw || Math.abs(z) > hd || room.solid.some(([a, b, c2, d2]) => x > a - 0.3 && x < c2 + 0.3 && z > b - 0.3 && z < d2 + 0.3);
+    inside = {
+      c, room, near(out) {
+        const L = (x, z) => Math.hypot(lx - x, lz - z);
+        if (L(...room.door) < 1.4) out.push({ kind: 'exit', d: L(...room.door), r: 1.4, icon: '🚪', label: T.exit });
+        if (room.counter.length && L(...room.counter) < 1.8) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: L(...room.counter), r: 1.8, icon: c.icon, label: T.order });
+        for (const [sx, sz, yaw] of room.seats) if (L(sx, sz) < 1.1) out.push({ kind: 'seat', x: ox + sx, z: oz + sz, y: y + 0.05, yaw, d: L(sx, sz), r: 1.1, icon: '🪑', label: T.sitIn });
+      },
+      step(dt) {
+        if (Math.hypot(st.pos.x - ox - lx, st.pos.z - oz - lz) > 1.5 || st.mode !== 'walk') { exit(); return false; }
+        const k = g.keys, f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), sd = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+        const sp = k.has('ShiftLeft') ? 3.6 : 2.2;
+        g.velVec.set(0, 0, 0);
+        if (f || sd) {
+          const a = st.camYaw + Math.PI - Math.atan2(sd, f), vx = Math.sin(a) * sp, vz = Math.cos(a) * sp;
+          if (!hit(lx + vx * dt, lz)) lx += vx * dt;
+          if (!hit(lx, lz + vz * dt)) lz += vz * dt;
+          g.velVec.set(vx, 0, vz); const d = a - st.yaw; st.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 12);
+        }
+        st.pos.set(ox + lx, y, oz + lz); st.vy = 0; st.onGround = true;
+        const pr = g.getPerson(); pr.position.copy(st.pos); pr.rotation.set(0, st.yaw, 0);
+        // 카메라가 벽,천장 밖으로 나가지 않게 거리 줄이기
+        const cp = Math.cos(st.camPitch), dx = Math.sin(st.camYaw) * cp, dz = Math.cos(st.camYaw) * cp, dy = Math.sin(st.camPitch);
+        let m = 3; const W2 = room.W / 2 - 0.15, D2 = room.D / 2 - 0.15;
+        if (dx) m = Math.min(m, ((dx > 0 ? W2 : -W2) - lx) / dx); if (dz) m = Math.min(m, ((dz > 0 ? D2 : -D2) - lz) / dz); if (dy > 0) m = Math.min(m, (room.H - 1.8) / dy);
+        st.camDist = Math.max(0.6, m);
+        return true;
+      },
+      out() {
+        g.scene.remove(room.group); room.dispose(); cam.layers.mask = mask; lights.forEach(o => o.layers.disable(mod.LAYER)); st.camDist = camDist;
+        st.pos.set(ent.x, ent.y, ent.z);
+      },
+    };
+    st.seat = control;
+    setTimeout(() => { fade.classList.remove('on'); sfx(kind === 'conv' ? 'chime' : 'door'); g.toast(fmt(T.welcome, { s: c.name })); }, 120);
+  }
+  function exit() {
+    if (!inside) return; const r = inside; inside = null; seatAt = null; r.out();
+    fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 350); sfx('door');
   }
   // 앉은 자세: 아바타 골격(Quaternius UpperLeg/LowerLeg) 또는 기본 인형 다리를 굽힙니다. avatar.update 뒤에 불려야 합니다.
   const bones = new WeakMap();
@@ -261,8 +333,8 @@ export async function createCityInteract(g) {
 
   function use() {
     if (open) { close(); return true; }
-    if (seatAt) { seatAt = null; st.seat = null; return true; }
-    if (!cur) return false;
+    if (seatAt) { seatAt = null; return true; }
+    if (!cur) return !!inside;
     const c = cur; cur = null; prompt.style.display = 'none';
     (c.run || act[c.kind])?.(c);
     return true;
@@ -273,6 +345,7 @@ export async function createCityInteract(g) {
     get open() { return open; }, get current() { return cur; },
     use, close,
     update(dt) {
+      if (inside && st.mode !== 'walk') exit();
       if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); }
       if (seatAt) pose();
       if (boostT > 0 && (boostT -= dt) <= 0) st.walkMul = 1;
