@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KO-OP — 서울 오픈월드 (Korean Openworld Opensource Project)</title>
+  <title>KO-OP 한국 — Korean Openworld Opensource Project</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
   <style>
@@ -91,6 +91,35 @@
     #loading .rule { width: 48px; height: 2px; background: rgba(255, 255, 255, .28); }
     #loading p { margin: 0; font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 @media (max-width: 480px) { #loading { padding: 0 36px; box-sizing: border-box; text-align: center; } #loading .eyebrow { font-size: 10px; letter-spacing: .12em; } #loading .slogan { font-size: 12.5px; } #loading p { font-size: 12px; } } /* [UX-HUD] 세로 폰에서 문구가 테두리(24px 안쪽) 밖으로 나가던 문제 */
+
+    .ld-wrap { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(280px, 420px) minmax(250px, 310px); align-items: center; gap: clamp(24px, 4vw, 56px); max-width: min(860px, 92vw); }
+    .ld-info { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; text-align: left; }
+    .ld-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 11px; border-radius: 8px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .11); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .ld-pick b { color: #fff; font-weight: 800; }
+    .ld-pick button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 5px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .14); color: var(--ink-2); font-size: 10.5px; font-weight: 700; transition: background .14s, color .14s; }
+    .ld-pick button:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+    #ld-rst { display: none; }
+    #ld-gps { color: #7dd3fc; border-color: rgba(56, 189, 248, .32); background: rgba(56, 189, 248, .12); }
+    #ld-gps:hover { background: rgba(56, 189, 248, .24); color: #e0f2fe; }
+    .ld-map { position: relative; padding: 14px 14px 10px; border-radius: 14px; background: rgba(12, 17, 27, .74); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 20px 54px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .09); display: flex; flex-direction: column; gap: 8px; }
+    .ld-map-hd { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+    .ld-map-hd span:last-child { color: var(--ink-2); letter-spacing: 0; text-transform: none; font-weight: 600; }
+    #kr-svg { width: 100%; height: auto; max-height: 320px; display: block; cursor: crosshair; user-select: none; }
+    #kr-svg .land { fill: rgba(248, 250, 252, .085); stroke: rgba(248, 250, 252, .34); stroke-width: 2.2; stroke-linejoin: round; transition: fill .15s; }
+    #kr-svg:hover .land { fill: rgba(248, 250, 252, .12); }
+    #kr-svg .grid { stroke: rgba(255, 255, 255, .05); stroke-width: 1; }
+    #kr-svg .pin { cursor: pointer; }
+    #kr-svg .pin circle { fill: rgba(248, 250, 252, .72); stroke: rgba(8, 11, 17, .9); stroke-width: 2; transition: r .12s, fill .12s; }
+    #kr-svg .pin:hover circle { fill: #38bdf8; }
+    #kr-svg .pin text { fill: rgba(226, 232, 240, .82); font: 700 15px Pretendard, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(8, 11, 17, .88); stroke-width: 4px; }
+    #kr-reticle circle.pulse { fill: none; stroke: #38bdf8; stroke-width: 3; opacity: .85; animation: krPulse 1.6s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+    #kr-reticle circle.dot { fill: #38bdf8; stroke: #fff; stroke-width: 3; }
+    @keyframes krPulse { 0% { transform: scale(.7); opacity: .95; } 100% { transform: scale(2.3); opacity: 0; } }
+    @media (max-width: 760px) {
+      .ld-wrap { grid-template-columns: 1fr; gap: 14px; max-height: calc(100vh - 56px); overflow: auto; }
+      .ld-info { align-items: center; text-align: center; }
+      #kr-svg { max-height: 210px; }
+    }
     #bar { width: min(320px, 76vw); height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
     #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(248, 250, 252, .45), #f8fafc); transition: width .22s ease; }
     #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 40px; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: .04em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
@@ -156,7 +185,7 @@
     <button id="oss-btn" title="내 동네 건물색,3D 간판,명소,캠퍼스 오픈소스 참여 (O)">참여 <kbd>O</kbd></button>
   </div>
   <div id="hud" class="glass">
-    <div class="t">KO-OP / SEOUL 3D</div>
+    <div class="t">KO-OP / KOREA 3D</div>
     <div class="where" id="where">—</div>
     <div class="sub" id="near"></div>
     <div class="sub"><span class="mode" id="mode">걷기</span><span id="alt"></span></div>
@@ -286,14 +315,113 @@
   </div>
   <div id="toast" class="glass"></div>
   <div id="loading">
-    <div class="eyebrow">KO-OP — KOREAN OPENWORLD OPENSOURCE PROJECT</div>
-    <h1>KO-OP 서울</h1>
-    <div class="slogan">모두가 협동(Co-op)해 한 채씩 이어 그리는 21세기 대동여지도</div>
-    <div class="rule"></div>
-    <p id="lmsg">대한민국 디지털트윈 스트리밍 월드를 불러오는 중…</p>
-    <div id="bar"><i></i></div>
-    <button id="start">서울 입장</button>
+    <div class="ld-wrap">
+      <div class="ld-info">
+        <div class="eyebrow">KO-OP — KOREAN OPENWORLD OPENSOURCE PROJECT</div>
+        <h1>KO-OP 한국</h1>
+        <div class="slogan">모두가 협동(Co-op)해 한 채씩 이어 그리는 21세기 대동여지도</div>
+        <div class="rule"></div>
+        <p id="lmsg">대한민국 디지털트윈 스트리밍 월드를 불러오는 중…</p>
+        <div id="bar"><i></i></div>
+        <div class="ld-pick"><span>스폰 위치:</span><b id="ld-loc">서울대입구역 (기본)</b><button type="button" id="ld-gps" title="현재 GPS 위치로 스폰">GPS</button><button type="button" id="ld-rst">기본값</button></div>
+        <button id="start">한국 입장</button>
+      </div>
+      <div class="ld-map">
+        <div class="ld-map-hd"><span>KOREA SPAWN MAP</span><span>클릭해 시작 위치 선택</span></div>
+        <svg id="kr-svg" viewBox="0 0 550.1 575" role="img" aria-label="대한민국 스폰 위치 선택 지도">
+          <g class="grid">
+            <line x1="0" y1="145" x2="550" y2="145"/><line x1="0" y1="290" x2="550" y2="290"/><line x1="0" y1="435" x2="550" y2="435"/>
+            <line x1="138" y1="0" x2="138" y2="575"/><line x1="275" y1="0" x2="275" y2="575"/><line x1="412" y1="0" x2="412" y2="575"/>
+          </g>
+          <path class="land" d="M321 13L343 62L377 107L378 114L399 147L407 168L411 202L406 213L408 234L404 243L407 267L403 271L409 276L417 267L420 273L408 311L409 324L406 328L402 322L401 340L394 343L388 360L382 360L381 366L377 363L372 371L369 370L369 362L366 367L364 363L363 367L355 367L355 364L353 367L348 365L348 361L346 363L341 361L341 354L338 357L344 369L333 365L322 371L321 374L331 370L332 373L325 377L326 386L330 386L327 391L322 391L325 389L318 386L320 384L318 380L316 384L309 381L308 386L296 382L297 367L291 372L292 376L288 377L285 373L282 380L272 379L269 376L262 385L257 382L263 393L273 390L270 402L263 402L261 405L262 413L256 409L257 399L252 386L250 391L240 393L245 395L239 399L242 399L251 416L239 416L239 420L246 421L237 428L238 430L228 420L225 423L221 421L226 412L226 418L232 415L230 408L233 404L236 410L239 405L237 401L234 403L231 398L226 406L211 415L202 433L195 430L192 416L188 431L181 436L178 445L172 446L172 441L168 440L171 434L167 428L173 424L173 419L161 422L156 418L153 415L155 413L151 411L153 401L158 405L159 414L167 417L163 410L161 411L160 404L166 404L173 413L173 410L180 412L171 403L159 400L167 397L173 400L173 396L183 394L176 393L175 385L171 397L169 394L160 396L165 377L159 378L159 382L155 381L154 378L158 378L160 373L155 367L153 370L150 363L155 363L157 359L157 365L164 373L166 365L159 358L159 351L154 352L160 350L163 338L167 340L163 336L169 323L182 318L186 322L182 315L171 317L167 315L167 311L182 296L193 299L194 296L187 290L197 286L195 284L179 286L179 282L172 281L172 278L190 276L200 269L186 275L177 262L172 260L169 262L170 259L178 258L173 254L177 246L171 243L177 240L170 233L180 228L170 230L171 222L168 221L166 216L172 212L169 210L168 200L164 214L159 212L160 205L157 201L154 205L157 214L153 217L152 203L143 207L147 202L142 199L140 205L140 199L143 193L145 197L148 195L145 186L148 185L148 187L151 188L154 178L156 187L152 195L158 196L156 190L162 189L160 188L164 183L158 180L160 178L158 175L166 175L168 191L171 181L177 185L170 176L176 177L170 170L180 175L180 184L184 176L194 180L193 186L197 184L198 199L199 192L203 193L199 188L210 183L214 176L209 177L208 182L203 182L196 175L203 173L202 166L199 171L191 170L191 163L200 157L197 159L194 157L185 162L187 159L183 157L188 154L183 150L191 150L194 153L196 148L200 148L185 142L188 137L179 137L181 134L178 128L182 125L178 124L173 98L182 98L183 108L191 111L184 106L186 92L184 92L183 81L191 77L208 54L218 46L271 42L275 46L295 45L309 35L314 27L314 17L321 13ZM162 229L164 234L159 234L159 228L156 228L155 217L159 214L162 229ZM206 527L198 544L179 551L157 551L151 555L143 548L144 541L151 531L169 523L194 519L206 528ZM224 427L229 427L229 432L220 431L219 429L224 427ZM160 425L157 434L146 439L141 440L142 437L138 435L148 422L151 423L150 418L158 420L160 425ZM274 407L277 412L275 417L270 413L272 404L275 404L274 407ZM130 397L121 402L122 398L130 397ZM297 393L296 405L289 405L286 398L283 404L277 388L284 381L286 384L285 391L288 394L296 393ZM352 388L351 396L347 394L344 399L347 401L340 404L340 398L337 398L340 391L334 394L331 388L338 384L344 386L341 380L347 376L348 372L349 387L352 388ZM138 370L134 369L135 365L143 361L138 370ZM175 124L175 127L165 133L159 131L159 128L170 122L175 124ZM526 120L526 129L520 128L519 123L526 120ZM158 106L160 108L158 109L152 105L155 100L158 106ZM171 115L159 112L163 110L159 102L162 93L171 98L173 111L171 115ZM27 77L27 80L23 80L23 83L17 81L18 77L27 77ZM297 391L289 390L291 384L292 388L294 386L297 391ZM191 444L189 446L182 442L182 436L187 436L191 444ZM191 437L194 431L199 435L193 439L191 437ZM323 393L327 393L325 399L318 392L322 393ZM157 389L157 393L154 390L148 390L154 383L157 389ZM148 370L143 365L149 365L151 372L148 370Z"/>
+          <g id="kr-pins"></g>
+          <g id="kr-reticle" transform="translate(206.5,126.9)">
+            <circle class="pulse" r="11"/>
+            <circle class="dot" r="5.5"/>
+          </g>
+        </svg>
+      </div>
+    </div>
   </div>
+  <script>
+    (() => {
+      const K = 80.9017, L0 = 124.4, A0 = 38.75, inKR = (a, b) => a >= 33.05 && a <= 38.68 && b >= 124.5 && b <= 131.95;
+      const toXY = (lat, lon) => [(lon - L0) * K, (A0 - lat) * 100];
+      const toLL = (x, y) => [A0 - y / 100, L0 + x / K];
+      const PINS = [
+        ['서울대입구역', 37.4812, 126.9527, 10, 5],
+        ['광화문', 37.5759, 126.9769, 10, -8],
+        ['인천 송도', 37.3925, 126.6388, -74, 5],
+        ['강릉', 37.7954, 128.9086, 10, 4],
+        ['대전', 36.3504, 127.3845, 10, 5],
+        ['전주', 35.8150, 127.1530, -40, 5],
+        ['대구', 35.8714, 128.6014, 10, 5],
+        ['광주', 35.1595, 126.8526, -42, 5],
+        ['부산', 35.1587, 129.1604, 10, 5],
+        ['제주', 33.4996, 126.5312, 12, 5],
+      ];
+      const svg = document.getElementById('kr-svg'), pinsG = document.getElementById('kr-pins'), ret = document.getElementById('kr-reticle');
+      const locEl = document.getElementById('ld-loc'), rstBtn = document.getElementById('ld-rst'), gpsBtn = document.getElementById('ld-gps'), stBtn = document.getElementById('start');
+      let manual = false;
+      const setPick = (lat, lon, label, isDef) => {
+        const [x, y] = toXY(lat, lon);
+        ret.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
+        if (isDef) {
+          window.__spawnPick = null;
+          locEl.textContent = '서울대입구역 (기본)';
+          rstBtn.style.display = 'none';
+          stBtn.textContent = '한국 입장';
+        } else {
+          window.__spawnPick = { lat, lon, label };
+          locEl.textContent = label || (lat.toFixed(3) + '°N, ' + lon.toFixed(3) + '°E');
+          rstBtn.style.display = 'inline-block';
+          stBtn.textContent = (label ? label + '으로 ' : '선택 위치로 ') + '입장';
+        }
+      };
+      const NS = 'http://www.w3.org/2000/svg';
+      PINS.forEach(([name, lat, lon, dx, dy], i) => {
+        const [x, y] = toXY(lat, lon), g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'pin'); g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
+        const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', i === 0 ? '5' : '4.2');
+        const t = document.createElementNS(NS, 'text'); t.setAttribute('x', dx); t.setAttribute('y', dy); t.textContent = name;
+        g.append(c, t);
+        g.addEventListener('click', e => { e.stopPropagation(); manual = true; setPick(lat, lon, name, i === 0); });
+        pinsG.appendChild(g);
+      });
+      svg.addEventListener('click', e => {
+        const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 550.1, y = (e.clientY - r.top) / r.height * 575;
+        let best = null, bd = 20;
+        for (let i = 0; i < PINS.length; i++) {
+          const [px, py] = toXY(PINS[i][1], PINS[i][2]), d = Math.hypot(x - px, y - py);
+          if (d < bd) { bd = d; best = i; }
+        }
+        manual = true;
+        if (best != null) return setPick(PINS[best][1], PINS[best][2], PINS[best][0], best === 0);
+        const [lat, lon] = toLL(x, y);
+        if (!inKR(lat, lon)) return;
+        setPick(lat, lon, '', false);
+      });
+      const askGps = silent => {
+        if (!navigator.geolocation) { if (!silent) locEl.textContent = 'GPS 미지원 (기본: 서울대입구역)'; return; }
+        if (!silent) gpsBtn.textContent = '탐색중…';
+        navigator.geolocation.getCurrentPosition(pos => {
+          gpsBtn.textContent = 'GPS';
+          if (silent && manual) return;
+          const { latitude: lat, longitude: lon } = pos.coords;
+          if (inKR(lat, lon)) setPick(lat, lon, '내 위치(GPS)', false);
+          else if (!silent) { locEl.textContent = '한국 권역 밖 (기본: 서울대입구역)'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = '서울대입구역 (기본)'; }, 2600); }
+        }, () => {
+          gpsBtn.textContent = 'GPS';
+          if (!silent) { locEl.textContent = 'GPS 권한 필요 (기본: 서울대입구역)'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = '서울대입구역 (기본)'; }, 2600); }
+        }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
+      };
+      gpsBtn.addEventListener('click', () => { manual = true; askGps(false); });
+      rstBtn.addEventListener('click', () => { manual = true; setPick(37.4812, 126.9527, '서울대입구역', true); });
+      const qp = new URLSearchParams(location.search), qlat = parseFloat(qp.get('lat')), qlon = parseFloat(qp.get('lon'));
+      if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
+      else navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
+    })();
+  </script>
   <script>
     (() => {
       const C = {
