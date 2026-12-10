@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_lane_delineator.py
 """
 import math
+import argparse
 import sys
 from pathlib import Path
 
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-lane-delineator-illustrative.glb"
+CROWN_FILENAME = "seoul-lane-delineator-illustrative-recessed-crown.glb"
 ORANGE = (0.94, 0.35, 0.05, 1.0)
 SHEETING = (0.91, 0.91, 0.87, 1.0)
 ANCHOR = (0.33, 0.34, 0.35, 1.0)
@@ -43,13 +45,21 @@ POST = (
     (0.750, 0.028, 0),
 )
 
+# Run inward over the molded rim, then down to a flat recessed floor.
+RECESSED_CROWN = (
+    (0.750, 0.024, 0),
+    (0.748, 0.022, 0),
+    (0.740, 0.021, 0),
+    (0.737, 0.018, 0),
+)
+
 
 # Four molded gussets blend from the flange into the lower neck.
 # The heights match existing rings, so the ribs add no mesh faces.
 GUSSET_EXTENSION = {(0.017, 0.063): 0.007, (0.022, 0.055): 0.014, (0.035, 0.047): 0.009}
 
 
-def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None):
+def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None, flat_top=False):
     rings = []
     for height, radius, _ in profile:
         extension = gussets.get((height, radius), 0) if gussets else 0
@@ -68,7 +78,7 @@ def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None
             face = mesh.faces.new((lower[i - 1], lower[i], upper[i], upper[i - 1]))
             face.smooth = smooth
             face.material_index = material
-    mesh.faces.new(rings[-1]).smooth = smooth
+    mesh.faces.new(rings[-1]).smooth = smooth and not flat_top
 
     if smooth:
         # The bearing surface stays flat between the two soft flange edges.
@@ -84,10 +94,15 @@ def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--recessed-crown", action="store_true", help="Export the unplaced crown variant")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
-    lathe(mesh, colors, POST, 16, (0, 0), ORANGE, True, gussets=GUSSET_EXTENSION)
+    profile = POST + RECESSED_CROWN if args.recessed_crown else POST
+    lathe(mesh, colors, profile, 16, (0, 0), ORANGE, True,
+          gussets=GUSSET_EXTENSION, flat_top=args.recessed_crown)
 
     # The two forward anchors form a pair across the direction of travel.
     head = ((0.016, 0.008, 0), (0.023, 0.008, 0), (0.025, 0.006, 0))
@@ -106,7 +121,7 @@ def main():
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / FILENAME),
+        filepath=str(Path(OUT_DIR) / (CROWN_FILENAME if args.recessed_crown else FILENAME)),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
