@@ -50,7 +50,7 @@ export function createCarjack(g) {
     if (abs(dx) > hl + hw + 1 || abs(dz) > hl + hw + 1) return;
     const a = dx * fx + dz * fz, s = dx * -fz + dz * fx, R = 0.36, top = cy + h;
     const pa = hl + R - abs(a), ps = hw + R - abs(s);
-    if (pa <= 0 || ps <= 0 || P.y + 1.7 < cy || P.y > top + 0.3) return;
+    if (!(pa > 0 && ps > 0) || P.y + 1.7 < cy || P.y > top + 0.3) return;
     if (abs(a) < hl + 0.05 && abs(s) < hw + 0.05 && P.y > top - 0.5) {
       // 지붕: 내려오는 중이면 지붕 위에 서고, 차가 움직인 만큼 같이 간다
       if (st.vy <= 0.01) {
