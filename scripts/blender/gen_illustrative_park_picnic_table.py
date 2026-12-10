@@ -6,6 +6,7 @@ Pass -- --braced to export the unplaced diagonal-brace variant.
 Pass -- --slat-fasteners to export the unplaced fastener variant.
 Pass -- --foot-anchors to export the unplaced surface-mount variant.
 Pass -- --rounded-seat-edges to export the unplaced rounded seat variant.
+Pass -- --rounded-tabletop-edges to export the unplaced rounded tabletop variant.
 """
 import argparse
 import sys
@@ -24,6 +25,7 @@ BRACED_FILENAME = "seoul-park-picnic-table-illustrative-diagonal-braces.glb"
 FASTENED_FILENAME = "seoul-park-picnic-table-illustrative-slat-fasteners.glb"
 ANCHORED_FILENAME = "seoul-park-picnic-table-illustrative-foot-anchors.glb"
 ROUNDED_FILENAME = "seoul-park-picnic-table-illustrative-rounded-seat-edges.glb"
+ROUNDED_TABLETOP_FILENAME = "seoul-park-picnic-table-illustrative-rounded-tabletop-edges.glb"
 FRAME = (0.25, 0.29, 0.27)
 TIMBER = (0.59, 0.40, 0.25)
 SLAT_COLORS = (TIMBER, (0.62, 0.43, 0.28), (0.56, 0.38, 0.24))
@@ -31,28 +33,28 @@ FASTENER = (0.54, 0.55, 0.53)
 
 
 def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=False,
-          rounded_seat_edges=False):
+          rounded_seat_edges=False, rounded_tabletop_edges=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.62, 0.62)
 
-    def box(size, center, color, bevel=0, segments=1):
+    def box(size, center, color, bevel=0, segments=1, smooth_bevel=False):
         part = make_box(*size, center)
         if bevel:
             bevel_faces = bmesh.ops.bevel(part, geom=list(part.edges), offset=bevel,
                                          segments=segments, affect="EDGES")["faces"]
-        if segments > 1:
+        if smooth_bevel:
             # Smooth the curved bands while keeping the broad timber faces flat.
             curved_faces = set(bevel_faces)
             smooth_flags = [face in curved_faces for face in part.faces]
             first_face = len(mesh.faces)
         add_part(mesh, colors, part, color)
-        if segments > 1:
+        if smooth_bevel:
             mesh.faces.ensure_lookup_table()
             for index, smooth in enumerate(smooth_flags, first_face):
                 mesh.faces[index].smooth = smooth
 
-    def boards(center_y, width, height, count, outer_slat=None):
+    def boards(center_y, width, height, count, rounded_slats=()):
         thickness = 0.042
         if baseline:
             box((1.72, width, thickness), (0, center_y, height - thickness / 2), TIMBER)
@@ -62,11 +64,11 @@ def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=F
         first = center_y - (width - slat_width) / 2
         for index in range(count):
             y = first + index * (slat_width + gap)
-            # Ease the knee-facing board while retaining the drainage gap.
-            rounded = rounded_seat_edges and index == outer_slat
+            # Ease the exposed boards while retaining the drainage gaps.
+            rounded = index in rounded_slats
             box((1.72, slat_width, thickness), (0, y, height - thickness / 2),
                 SLAT_COLORS[index % len(SLAT_COLORS)], bevel=0.008 if rounded else 0.003,
-                segments=3 if rounded else 1)
+                segments=3 if rounded else 1, smooth_bevel=rounded and rounded_seat_edges)
             if slat_fasteners:
                 for x in support_x:
                     # Bury the lower rim in the board. Only the exposed head is modeled.
@@ -106,9 +108,9 @@ def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=F
             brace = make_box(0.036, 0.036, span.length, (lower + upper) / 2, rotation)
             add_part(mesh, colors, brace, FRAME)
 
-    boards(0, 0.72, 0.755, 5)
-    boards(-0.595, 0.30, 0.483, 2, outer_slat=0)
-    boards(0.595, 0.30, 0.483, 2, outer_slat=1)
+    boards(0, 0.72, 0.755, 5, rounded_slats=(0, 4) if rounded_tabletop_edges else ())
+    boards(-0.595, 0.30, 0.483, 2, rounded_slats=(0,) if rounded_seat_edges else ())
+    boards(0.595, 0.30, 0.483, 2, rounded_slats=(1,) if rounded_seat_edges else ())
 
     finalize_and_export(filename, mesh, colors, roughness=0.76,
                         metallic=0.0, illustrative=True)
@@ -123,6 +125,8 @@ if __name__ == "__main__":
     variant.add_argument("--foot-anchors", action="store_true", help="Export surface-mount variant")
     variant.add_argument("--rounded-seat-edges", action="store_true",
                          help="Export rounded outer bench slats")
+    variant.add_argument("--rounded-tabletop-edges", action="store_true",
+                         help="Export rounded outer tabletop slats")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     filename = str(args.baseline.resolve()) if args.baseline else FILENAME
     if args.braced:
@@ -133,6 +137,9 @@ if __name__ == "__main__":
         filename = ANCHORED_FILENAME
     elif args.rounded_seat_edges:
         filename = ROUNDED_FILENAME
+    elif args.rounded_tabletop_edges:
+        filename = ROUNDED_TABLETOP_FILENAME
     build(filename, baseline=args.baseline is not None, braced=args.braced,
           slat_fasteners=args.slat_fasteners, foot_anchors=args.foot_anchors,
-          rounded_seat_edges=args.rounded_seat_edges)
+          rounded_seat_edges=args.rounded_seat_edges,
+          rounded_tabletop_edges=args.rounded_tabletop_edges)
