@@ -13,6 +13,7 @@ import gen_seoul_street_furniture as furniture
 FILENAME = "seoul-park-hose-guide-illustrative.glb"
 POINTED_FILENAME = "seoul-park-hose-guide-illustrative-pointed-stake.glb"
 ROUNDED_FILENAME = "seoul-park-hose-guide-illustrative-rounded-contact-roller.glb"
+SHOULDERED_FILENAME = "seoul-park-hose-guide-illustrative-shouldered-axle.glb"
 POLYMER = (0.26, 0.38, 0.30)
 STEEL = (0.56, 0.59, 0.58)
 
@@ -60,27 +61,49 @@ def roller(profile):
     return mesh
 
 
-def pointed_stake():
+STAKE_PROFILE = (
+    (-0.159, 0.001), (-0.120, 0.008), (0.0, 0.008),
+    (0.0, 0.022), (0.003, 0.022), (0.006, 0.019),
+    (0.006, 0.008),
+)
+
+# Integral collars with 1 mm chamfers and a six-flat head.
+SHOULDERED_PROFILE = STAKE_PROFILE + (
+    (0.012, 0.008), (0.012, 0.015), (0.013, 0.016),
+    (0.017, 0.016), (0.018, 0.015), (0.018, 0.008),
+    (0.138, 0.008), (0.138, 0.015), (0.139, 0.016),
+    (0.143, 0.016), (0.144, 0.015),
+    (0.144, 0.011), (0.150, 0.011), (0.151, 0.010),
+)
+
+
+def pointed_stake(shouldered=False):
     mesh = bmesh.new()
-    sides = 8
+    sides = 12 if shouldered else 8
     angles = [math.tau * side / sides for side in range(sides)]
-    # The flat end of the taper avoids a fragile needle point. The
-    # flared shoulder starts at soil level and clears the roller collar.
-    profile = (
-        (-0.159, 0.001), (-0.120, 0.008), (0.0, 0.008),
-        (0.0, 0.022), (0.003, 0.022), (0.006, 0.019),
-        (0.006, 0.008), (0.144, 0.008),
-    )
-    rings = [
-        [mesh.verts.new((radius * math.cos(a), radius * math.sin(a), z)) for a in angles]
-        for z, radius in profile
-    ]
+    profile = SHOULDERED_PROFILE if shouldered else STAKE_PROFILE + ((0.144, 0.008),)
+    # Keep the same ring count around the hex head by placing alternating
+    # vertices on the flats, halfway between the corners.
+    flat_scale = math.cos(math.pi / 6)
+    rings = []
+    for index, (z, radius) in enumerate(profile):
+        hex_head = shouldered and index >= len(profile) - 3
+        ring = []
+        for side, angle in enumerate(angles):
+            r = radius * flat_scale if hex_head and side % 2 else radius
+            ring.append(mesh.verts.new((r * math.cos(angle), r * math.sin(angle), z)))
+        rings.append(ring)
     for lower, upper in zip(rings, rings[1:]):
         for side in range(sides):
             following = (side + 1) % sides
             mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
     mesh.faces.new(rings[0][::-1])
-    mesh.faces.new(rings[-1])
+    if shouldered:
+        center = mesh.verts.new((0, 0, profile[-1][0]))
+        for side in range(sides):
+            mesh.faces.new((center, rings[-1][side], rings[-1][(side + 1) % sides]))
+    else:
+        mesh.faces.new(rings[-1])
     return mesh
 
 
@@ -93,6 +116,8 @@ def main():
                           help="export the tapered stake with an integral soil stop")
     variants.add_argument("--rounded-contact-roller", action="store_true",
                           help="export the pointed stake with an eased roller profile")
+    variants.add_argument("--shouldered-axle", action="store_true",
+                          help="export the eased roller with integral steel collars")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.preview_dir is None:
         parser.error("--blockout requires --preview-dir")
@@ -100,14 +125,15 @@ def main():
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
     # Local Z=0 is the soil line. The tapered steel stake extends below it.
-    stake = (pointed_stake() if args.pointed_stake or args.rounded_contact_roller else
+    eased_roller = args.rounded_contact_roller or args.shouldered_axle
+    stake = (pointed_stake(args.shouldered_axle) if args.pointed_stake or eased_roller else
              furniture.make_cyl(0.006, 0.009, 0.303, 8, (0, 0, -0.0075)))
     furniture.add_part(mesh, colors, stake, STEEL)
-    profile = ROUNDED_CONTACT_PROFILE if args.rounded_contact_roller else ROLLER_PROFILE
+    profile = ROUNDED_CONTACT_PROFILE if eased_roller else ROLLER_PROFILE
     body = (furniture.make_cyl(0.043, 0.043, 0.118, 16, (0, 0, 0.078))
             if args.blockout else roller(profile))
     furniture.add_part(mesh, colors, body, POLYMER, smooth=not args.blockout)
-    if not args.blockout:
+    if not args.blockout and not args.shouldered_axle:
         for z in (0.015, 0.141):
             collar = furniture.make_cyl(0.016, 0.016, 0.006, 12, (0, 0, z))
             furniture.add_part(mesh, colors, collar, STEEL)
@@ -121,6 +147,8 @@ def main():
         filename = POINTED_FILENAME
     if args.rounded_contact_roller:
         filename = ROUNDED_FILENAME
+    if args.shouldered_axle:
+        filename = SHOULDERED_FILENAME
     furniture.finalize_and_export(
         filename, mesh, colors, roughness=0.68, metallic=0.0, illustrative=True,
         surface_finishes=(
