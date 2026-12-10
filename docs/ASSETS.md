@@ -562,3 +562,8 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - Kept: points within half width + 2 m of a non-bridge road of class 4 or higher (6 m or wider) and more than 30 m from any node where 3 or more road arms meet (junction crosswalks are already drawn by the worker). One per 6 m on the same road. Result: 3,338 crosswalks, 46,742 B (gzip 35 KB).
 - Build: `python3 scripts/fetch-overture-crossings.py && node scripts/build-seoul-crossings.mjs`.
 - Runtime: `streamer.js` splits the file per chunk and passes `xw` to the worker, which draws the same zebra road pad as junction crosswalks (det 2, no stop line). Worker gzip budget moved from 15.5 to 15.6 KB for this.
+
+## 노면 주차장 구획 판 (parking-lot)
+- 위치: Overture Maps base/infrastructure `class parking` 면(OpenStreetMap 기여자, ODbL), 지하,다층,옥상 제외. `scripts/fetch-overture-parking.py` → `raw/overture/parking.json`(저장소 밖) → `scripts/bake-parking-lots.mjs` → `public/chunks/bake*.json` 슬롯 `parking-lot`.
+- 모델: `public/models/parking-lot.glb`, `scripts/gen-parking-lot-glb.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 20 x 16 m 모듈, 구획 2.5 x 5 m 일반 규격 예시.
+- 추정: 구획선 배치는 실측이 아니다(estimated). 주차장 면 모양과 위치만 데이터 그대로.
