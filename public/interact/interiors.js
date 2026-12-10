@@ -231,6 +231,11 @@ export function buildInterior(THREE, kind, name, menu, sk) {
     for (let r = 0; r < 5; r++) for (let q = 0; q < 10; q++) B(boxes, -W / 2 + 0.58, 0.95 + r * 0.26, Dp / 2 - 3.65 + q * 0.22, 0.04, 0.16, 0.16, `hsl(${Math.floor(rnd() * 360)},30%,${40 + rnd() * 40}%)`);
     counter.push(-W / 2 + 1.4, Dp / 2 - 1.8);
     clerk(-W / 2 + 1.0, Dp / 2 - 3.4, 0);
+    // 라면 코너: 창가 바 테이블과 의자, 오른쪽 벽 온수기와 전자레인지
+    B(boxes, 2.5, 1.0, Dp / 2 - 0.4, 2.6, 0.05, 0.45, '#d8d2c4', 1); for (let k = 0; k < 4; k++) { const x = 1.6 + k * 0.6; cyl.push([x, 0.35, Dp / 2 - 0.95, 0.03, 0.7, '#555'], [x, 0.72, Dp / 2 - 0.95, 0.17, 0.05, '#e0b04a']); seats.push([x, Dp / 2 - 0.95, 0]); }
+    B(boxes, W / 2 - 0.35, 0.5, Dp / 2 - 2.2, 0.6, 1, 1.4, '#cfd3d6', 1); B(boxes, W / 2 - 0.4, 1.25, Dp / 2 - 2.55, 0.4, 0.5, 0.4, '#e8e8e8'); B(glow, W / 2 - 0.61, 1.3, Dp / 2 - 2.55, 0.01, 0.12, 0.12, '#ff4d4d');
+    B(boxes, W / 2 - 0.4, 1.17, Dp / 2 - 1.9, 0.45, 0.32, 0.5, '#2b2b2b'); B(glow, W / 2 - 0.63, 1.17, Dp / 2 - 1.95, 0.01, 0.22, 0.3, '#ffcf7a');
+    spots.push([W / 2 - 1.2, Dp / 2 - 2.2, 'water', '♨️']);
     spots.push([-1.2, -2.6, 'shelf', '🍪', 0], [1.2, -2.6, 'shelf', '🍜', 1], [0, -Dp / 2 + 1.6, 'shelf', '🥤', 2]); // 진열대 둘러보기
   } else {
     // 카페: 펜던트 조명, 뒤쪽 계산대와 커피 머신, 메뉴판, 테이블 4개와 의자, 화분
@@ -344,7 +349,9 @@ export function buildInterior(THREE, kind, name, menu, sk) {
   let food = null;
   function serve(x, z, yaw) {
     if (food) { g.remove(food); food.geometry.dispose(); }
-    const sx = Math.sin(yaw), sz = Math.cos(yaw), fx = x + sx * 0.5, fz = z + sz * 0.5, it = kind === 'cafe'
+    const sx = Math.sin(yaw), sz = Math.cos(yaw), fx = x + sx * 0.5, fz = z + sz * 0.5, it = kind === 'conv'
+      ? [[0, 0.24, 0.09, 0.1, '#f4f1ea'], [0, 0.295, 0.092, 0.01, '#d62828'], [0.13, 0.22, 0.02, 0.02, '#c8a165']]
+      : kind === 'cafe'
       ? [[0, 0, 0.09, 0.015, '#f3efe8'], [0, 0.04, 0.045, 0.08, '#f8f6f2'], [0, 0.085, 0.04, 0.005, '#5a3a22']]
       : [[0, 0, 0.26, 0.02, '#8a5a3a'], [-0.09, 0.04, 0.06, 0.06, '#f4f1ea'], [-0.09, 0.072, 0.055, 0.005, '#fafafa'], [0.09, 0.04, 0.07, 0.06, '#3a2a22'], [0.09, 0.072, 0.065, 0.005, '#c0632f'], [-0.1, 0.02, 0.035, 0.02, '#e8e2d6', 0.13], [0, 0.02, 0.035, 0.02, '#e8e2d6', 0.13], [0.1, 0.02, 0.035, 0.02, '#e8e2d6', 0.13], [-0.1, 0.032, 0.03, 0.004, '#c23b22', 0.13], [0, 0.032, 0.03, 0.004, '#5b8c3a', 0.13], [0.1, 0.032, 0.03, 0.004, '#d9b45a', 0.13]];
     food = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16), mat, it.length);
