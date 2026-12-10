@@ -1,12 +1,12 @@
 """
-scripts/blender/gen_seoul_buildings.py — Blender 4.0.2 Headless Seoul Architectural Asset Pack (Push 9)
+scripts/blender/gen_seoul_buildings.py, Blender 4.0.2 Headless Seoul Architectural Asset Pack (Push 9)
 
 Generates 4 compact, authentic Seoul building-type architectural assemblies (1:1 meters,
 Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/apt-gable-crown.glb       — Korean branded apartment pitched/gabled standing-seam roof crown
-  2. public/models/building-glass-canopy.glb — Modern Seoul office tower cantilevered glass & steel entrance canopy
-  3. public/models/commercial-awning.glb     — Seoul cafe/boutique 1F architectural ribbed awning, frame & planters
-  4. public/models/hanok-gate.glb            — Traditional Bukchon/Jongno Hanok soseul-daemun gate & giwa wall
+  1. public/models/apt-gable-crown.glb, Korean branded apartment pitched/gabled standing-seam roof crown
+  2. public/models/building-glass-canopy.glb, Modern Seoul office tower cantilevered glass & steel entrance canopy
+  3. public/models/commercial-awning.glb, Seoul cafe/boutique 1F architectural ribbed awning, frame & planters
+  4. public/models/hanok-gate.glb, Traditional Bukchon/Jongno Hanok soseul-daemun gate & giwa wall
 
 All 4 models:
   - Single merged mesh 'Asset' per GLB (< 800 tris, < 40 KB each) for 1 InstancedMesh Draw Call per type

@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_seoul_citizen.py — Blender 4.0.2 Headless Seoul Citizen Pedestrian Mesh (SeoulSim Phase 2)
+scripts/blender/gen_seoul_citizen.py, Blender 4.0.2 Headless Seoul Citizen Pedestrian Mesh (SeoulSim Phase 2)
 
 Generates a stylized-realistic modern Korean pedestrian figure for Three.js InstancedMesh embodiment:
   Output: public/models/seoul-citizen.glb (< 28 KB, < 560 tris, single mesh 'Citizen')

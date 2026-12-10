@@ -1,5 +1,5 @@
-# SeoulSim — NVIDIA Nemotron Korean NPC & Urban Multi-Agent Research Architecture
-# 서울심(SeoulSim) — NVIDIA Nemotron 한국인 NPC 및 도시 다중 에이전트 연구 아키텍처
+# SeoulSim, NVIDIA Nemotron Korean NPC & Urban Multi-Agent Research Architecture
+# 서울심(SeoulSim), NVIDIA Nemotron 한국인 NPC 및 도시 다중 에이전트 연구 아키텍처
 
 **Phase 1 Core Platform** for [`yj-yu/koreaworld-rpg`](../README.md), Pure-ES Headless Research Runtime & Phase 2 3D Browser Embodiment Ready.
 
@@ -90,7 +90,7 @@ Paper grounding: **`arXiv:2606.12433v1` ("Marginal Alignment Does Not Guarantee 
 
 ### Empirical Findings on Real `nvidia/Nemotron-Personas-Korea` (Commit `ada0f5b53a38bb5a30cce09358adde883c1ab63a`, CC-BY-4.0)
 Sampling `600` real Seoul rows (`24` per gu × `25` gu) from shard `data/train-00000-of-00009.parquet`:
-- **Raw violations caught:** `6 / 600` (**`1.00%`**), all in `bachelors_field × occupation` (e.g., `약사` with `공학,제조,건설`, `전문 간호사` with `교육`, `과학 교사` with `고등학교 / 해당없음`, `내과 전문 의사` with `예술,인문`) — directly confirming `arXiv:2606.12433v1` on real NPK records.
+- **Raw violations caught:** `6 / 600` (**`1.00%`**), all in `bachelors_field × occupation` (e.g., `약사` with `공학,제조,건설`, `전문 간호사` with `교육`, `과학 교사` with `고등학교 / 해당없음`, `내과 전문 의사` with `예술,인문`), directly confirming `arXiv:2606.12433v1` on real NPK records.
 - **Audited 125-citizen cohort (`public/data/npc/seoul-citizens.json`):** `125 / 125` valid (`0.00%` violations), `25/25` districts covered, `raw TVD = 0.1273`, `post-stratified TVD = 0.0000`, `sex × occupation` L1 divergence `= 0.1665` (variance `> 0.004`, no parity flattening).
 
 ---
@@ -167,10 +167,10 @@ node scripts/run-npc-sim.mjs --mode social --seed 42 --district all --hours 24 -
 
 ### 7.1 Demographic-Spatiotemporal Spawn Gravity (`computeSpawnWeight` & `selectSpawnRoster`)
 - Replaces uniform spawning with a Seoul Nemotron Sim gravity model coupling `(occupation, age, district, housing_type, personas)` with `(todHour, weather, zoneType, activeEvent)`:
-  - **Rush Commute (`07:30–09:30`):** Office/IT/finance citizens surge `2.4×` near subway/commercial avenues (`출근 러시, 지하철권`); students surge `2.2×` near campuses (`출근 러시, 캠퍼스권`).
-  - **Lunch Colleague Clusters (`11:45–13:30`):** Office & service citizens surge `2.1×` (`×1.25` in commercial zones) and group into **coordinated 2–3 person workplace colleague clusters** (`점심 동료 그룹`), placed `~2.5 m` side-by-side along sidewalks via `resolveSpot(..., lead)`.
-  - **Afternoon Neighborhood & Park Life (`14:00–17:00`):** Seniors (`age >= 60`), freelancers & villa residents cluster `2.0×` at parks & residential hubs (`오후 공원, 동네 이웃`).
-  - **Evening Social & Leisure (`18:00–21:30`):** Citizens with matching `sports`/`arts`/`culinary` personas or trendy district ties surge `1.95×` (`×1.2` in non-residential hubs, `저녁 공원 소셜`).
+  - **Rush Commute (`07:30~09:30`):** Office/IT/finance citizens surge `2.4×` near subway/commercial avenues (`출근 러시, 지하철권`); students surge `2.2×` near campuses (`출근 러시, 캠퍼스권`).
+  - **Lunch Colleague Clusters (`11:45~13:30`):** Office & service citizens surge `2.1×` (`×1.25` in commercial zones) and group into **coordinated 2~3 person workplace colleague clusters** (`점심 동료 그룹`), placed `~2.5 m` side-by-side along sidewalks via `resolveSpot(..., lead)`.
+  - **Afternoon Neighborhood & Park Life (`14:00~17:00`):** Seniors (`age >= 60`), freelancers & villa residents cluster `2.0×` at parks & residential hubs (`오후 공원, 동네 이웃`).
+  - **Evening Social & Leisure (`18:00~21:30`):** Citizens with matching `sports`/`arts`/`culinary` personas or trendy district ties surge `1.95×` (`×1.2` in non-residential hubs, `저녁 공원 소셜`).
   - **Weather Shock (`rain` / `snow`):** Suppresses open parks/residential zones (`0.35×`) and surges covered subway shelters (`2.8×`, `우천 대피, 역세권`).
 
 ### 7.2 Autonomous Social Graph, Affinity Dynamics & Spatial Diffusion (`SocialEngine`)

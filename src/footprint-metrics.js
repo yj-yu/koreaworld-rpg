@@ -1,4 +1,4 @@
-// [SENTINEL-11] 건물 풋프린트 형상 지표 (three 무의존 — 빌드/감사 스크립트,HLOD 공용)
+// [SENTINEL-11] 건물 풋프린트 형상 지표 (three 무의존, 빌드/감사 스크립트,HLOD 공용)
 // 평탄 좌표 배열 P = [x0, z0, x1, z1, ...] (닫힘 정점 중복 없음)
 
 export function polygonArea(P) {

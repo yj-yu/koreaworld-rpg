@@ -6,7 +6,7 @@ export const SEOUL_ORIGIN = {
   kz: 110950,
 };
 
-// [JS-DIET-3] 25개 자치구 메타(code,name,en*lat,lon*bbox,status)는 public/data/world-static.json `districts`로 이전 —
+// [JS-DIET-3] 25개 자치구 메타(code,name,en*lat,lon*bbox,status)는 public/data/world-static.json `districts`로 이전,
 // 부팅 시 setSeoulDistricts()로 주입(ES live binding), 노드 스크립트,테스트는 scripts/lib/world-static.mjs가 동기 주입.
 export let SEOUL_DISTRICTS = [];
 // [JS-DIET-3] 히어로 랜드마크 HDEM 사전 샘플 지반 고도 (world-static.json landmarkDemY, 근거 주석은 커밋 이력 참조)
@@ -21,7 +21,7 @@ export function setSeoulDistricts(list) {
 }
 
 // 서울 25개 자치구 전역 대표 법정/행정동 지명 (HUD, 미니맵, 초성 검색 보강)
-// [SENTINEL-08] 184행 상수 테이블은 public/data/seoul-dongs.json으로 이전 — 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
+// [SENTINEL-08] 184행 상수 테이블은 public/data/seoul-dongs.json으로 이전, 부팅 시 매니페스트와 병렬로 받아 setSeoulDongs()로 주입.
 // ES live binding이라 import한 모듈(main/map)은 주입 후 값을 그대로 본다.
 export let SEOUL_DONGS = [];
 export const SEOUL_DONGS_URL = 'data/seoul-dongs.json';
@@ -31,7 +31,7 @@ export function setSeoulDongs(list) {
   return SEOUL_DONGS;
 }
 
-// 고척스카이돔 외곽 — OpenStreetMap way 258637347 v18 (ODbL, height=62) 34개 노드 [lat, lon], 중심 기준 별형(star-shaped) 다각형
+// 고척스카이돔 외곽, OpenStreetMap way 258637347 v18 (ODbL, height=62) 34개 노드 [lat, lon], 중심 기준 별형(star-shaped) 다각형
 export const GOCHEOK_DOME_FOOTPRINT = [
   [0.0091025, 0.0068368], [0.0091318, 0.007063], [0.0091164, 0.0072631], [0.0090714, 0.0074575], [0.008971, 0.0076325],
   [0.0087922, 0.007756], [0.0086588, 0.0078306], [0.0084965, 0.0078919], [0.0084027, 0.0079141], [0.0082566, 0.0079174],
@@ -56,7 +56,7 @@ const DREAM_FOREST_OUTLINE = [
 ];
 
 // [JS-DIET] 히어로 랜드마크 35행 상세 테이블(id,이름,구,좌표,높이,배제 반경)은 public/data/world-static.json(heroLandmarks)으로 이전.
-// 부팅 시 매니페스트와 병렬로 받아 setSeoulHeroLandmarks()로 주입(ES live binding — SEOUL_DONGS와 같은 방식).
+// 부팅 시 매니페스트와 병렬로 받아 setSeoulHeroLandmarks()로 주입(ES live binding, SEOUL_DONGS와 같은 방식).
 // Node 스크립트,테스트는 scripts/lib/world-static.mjs의 loadWorldStatic()으로 같은 JSON을 동기 주입.
 // exclusionOutline,exclusionPoly의 "@이름" 표식은 위 외곽 상수(동일 객체)로 복원한다.
 export const WORLD_STATIC_URL = 'data/world-static.json';
@@ -78,7 +78,7 @@ export function setSeoulHeroLandmarks(list) {
   return SEOUL_HERO_LANDMARKS;
 }
 
-// 히어로 랜드마크 배제 영역 (원 r 또는 실측 외곽 다각형 poly) — audit-conflicts,build-chunks,build-seoul-25gu 공용
+// 히어로 랜드마크 배제 영역 (원 r 또는 실측 외곽 다각형 poly), audit-conflicts,build-chunks,build-seoul-25gu 공용
 export function heroLandmarkExclusion(l, toX, toZ) {
   const x = toX(l.lon), z = toZ(l.lat);
   let poly = null;
@@ -87,7 +87,7 @@ export function heroLandmarkExclusion(l, toX, toZ) {
     l.exclusionPoly.forEach(([lat, lon], i) => { poly[i * 2] = toX(lon); poly[i * 2 + 1] = toZ(lat); });
     let a2 = 0;
     for (let i = 0, n = poly.length >> 1, j = n - 1; i < n; j = i++) a2 += poly[j * 2] * poly[i * 2 + 1] - poly[i * 2] * poly[j * 2 + 1];
-    if (!(Math.abs(a2) > 2)) throw new Error(`heroLandmarkExclusion(${l.id}): degenerate exclusion polygon — toX/toZ must project each vertex`);
+    if (!(Math.abs(a2) > 2)) throw new Error(`heroLandmarkExclusion(${l.id}): degenerate exclusion polygon, toX/toZ must project each vertex`);
   } else if (l.exclusionOutline) {
     // A10 등: 랜드마크 중심 기준 로컬 미터 오프셋 [dx, dz] 외곽 (exclusionScale 기본 1)
     const k = l.exclusionScale ?? 1;
@@ -186,7 +186,7 @@ function decodeDistrictRing(encoded) {
 
 export const SEOUL_DISTRICT_BOUNDARIES_URL = 'data/seoul-district-boundaries.json';
 let districtPolygons = [];
-let districtRings = null; // 경계 JSON과 world-static(districts)은 병렬 도착 — 늦게 온 쪽에서 다각형 재구성
+let districtRings = null; // 경계 JSON과 world-static(districts)은 병렬 도착, 늦게 온 쪽에서 다각형 재구성
 
 export function setSeoulDistrictBoundaries(rings) {
   districtRings = rings;

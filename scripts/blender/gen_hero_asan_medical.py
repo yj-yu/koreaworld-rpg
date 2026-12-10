@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_asan_medical.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_asan_medical.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A33 Asan Medical Center East/West/New Wing Complex (서울아산병원 동,서관,신관 복합타워,
 Songpa-gu Pungnap-dong, 37.526881, 127.108343)
@@ -389,7 +389,7 @@ def build_campus(stone, glass, trim, em_warm, em_sig):
     for fy in (3.0, 7.6, 12.6, 16.8):
         stone.box(98.2, fy, -33.5, 67.2, 1.25, 22.0, PRECAST_WHITE, 1.02, cap_top=(fy > 15))
 
-    # ── 3. EAST WING (동관, SW block, 18F / 80.2m — Tallest Flagship Medical Tower) ──
+    # ── 3. EAST WING (동관, SW block, 18F / 80.2m, Tallest Flagship Medical Tower) ──
     # North (Han River-facing) & South (Plaza-facing) curved-corner ward slabs
     add_ward_slab(stone, glass, trim, em_warm, -113.4, -25.0, 94.0, 32.0, 18.0, 76.0, n_bands=9, seed=1)
     add_ward_slab(stone, glass, trim, em_warm, -113.4,  26.0, 94.0, 32.0, 18.0, 72.0, n_bands=8, seed=2)
@@ -428,7 +428,7 @@ def build_campus(stone, glass, trim, em_warm, em_sig):
         trim.curved_bow(0.0, 48.5, 16.4, 6.5, fy, fy + 0.65, segs=8, hex_c=METAL_WHITE, shade=1.06, cap_top=(fy > 22))
     em_sig.curved_bow(0.0, 48.5, 16.5, 6.6, 23.2, 23.8, segs=8, hex_c=GLASS_ATRIUM, shade=1.08, cap_top=False)
 
-    # ── 5. NEW WING (신관, NE block, 15-16F / 72.1m — Stepped Curved-Wing Modern Tower) ──
+    # ── 5. NEW WING (신관, NE block, 15-16F / 72.1m, Stepped Curved-Wing Modern Tower) ──
     add_ward_slab(stone, glass, trim, em_warm, 114.2,  31.0, 92.0, 32.0, 18.0, 68.5, n_bands=8, seed=5)
     add_ward_slab(stone, glass, trim, em_warm,  98.5, -18.5, 64.0, 34.0, 18.0, 68.5, n_bands=8, seed=6)
     # Stepped NE panoramic curved glass wing connecting north & south New Wing blocks

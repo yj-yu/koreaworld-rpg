@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_gimpo_airport.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_gimpo_airport.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A34 Gimpo International Airport Terminal Concourse & ATC Control Tower
 (김포국제공항 국내선,국제선 청사 & 관제탑, Gangseo-gu Banghwa-dong, 37.559050, 126.803600)

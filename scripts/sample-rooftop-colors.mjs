@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Seoul World RPG — Rooftop Color Sampling & Calibration Pipeline (T14)
+ * Seoul World RPG, Rooftop Color Sampling & Calibration Pipeline (T14)
  *
  * Modes:
  *   1. --ortho-dir=<dir>

@@ -25,19 +25,19 @@ console.log('=== Seoul World RPG 한국 로컬 공공데이터 원클릭 수집�
 if (process.env.VWORLD_API_KEY && fs.existsSync('scripts/fetch-vworld.mjs')) {
   run('node', ['scripts/fetch-vworld.mjs']);
 } else {
-  console.log('ℹ️ VWORLD_API_KEY 미설정 — 브이월드 API 수집 생략');
+  console.log('ℹ️ VWORLD_API_KEY 미설정, 브이월드 API 수집 생략');
 }
 
 if (process.env.SEOUL_OPEN_API_KEY && fs.existsSync('scripts/fetch-seoul-open.mjs')) {
   run('node', ['scripts/fetch-seoul-open.mjs']);
 } else {
-  console.log('ℹ️ SEOUL_OPEN_API_KEY 미설정 — 서울 열린데이터광장 수집 생략');
+  console.log('ℹ️ SEOUL_OPEN_API_KEY 미설정, 서울 열린데이터광장 수집 생략');
 }
 
 if (process.env.DATA_GO_KR_API_KEY && fs.existsSync('scripts/fetch-shops.mjs')) {
   run('node', ['scripts/fetch-shops.mjs']);
 } else {
-  console.log('ℹ️ DATA_GO_KR_API_KEY 미설정 — 소상공인 상가 수집 생략');
+  console.log('ℹ️ DATA_GO_KR_API_KEY 미설정, 소상공인 상가 수집 생략');
 }
 
 if (AUTO_PUSH) {

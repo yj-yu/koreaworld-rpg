@@ -1,7 +1,7 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — city-hall (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, city-hall (src/landmarks/index.js에서 무변경 이전)
 
 export function buildCityHall(A) {
-  // 전면(남측): 서울도서관 (1926 근대 르네상스 석조 — 열주 포티코 + 시계탑 + 리브 청동 돔)
+  // 전면(남측): 서울도서관 (1926 근대 르네상스 석조, 열주 포티코 + 시계탑 + 리브 청동 돔)
   A.box('stone', 0, -6, 20, 64, 7.2, 25, 0, 0xcac3b6);
   A.box('stone', 0, 1.2, 20, 60, 13.6, 22, 0, 0xe4ded2);
   // 수평 코니스 띠장 + 리듬 창호 + 필라스터
@@ -24,7 +24,7 @@ export function buildCityHall(A) {
   A.dome('heritage', 0, 19.6, 20, 5.6, 6.8, 5.6, 14, 6, 0x3b8070, { ribs: 12, ribHex: 0x26594d, lantern: true, lanternHex: 0x3b8070 });
   A.box('glow', 0, 14.2, 32.8, 56, 0.25, 0.25, 0, 0xffd28a);
 
-  // 배면(북측): 서울시청 신청사 — 연속 12단 파도 곡면 캔틸레버 유리 셸 + 대각 다이아그리드 트러스 (68m)
+  // 배면(북측): 서울시청 신청사, 연속 12단 파도 곡면 캔틸레버 유리 셸 + 대각 다이아그리드 트러스 (68m)
   A.box('stone', 0, -6, -14, 78, 9, 34, 0, 0xbec5cc);
   const tiers = 12;
   const waveZ = t => -14 + Math.pow(t, 1.28) * 16.5; // 남측으로 유려하게 휘어져 나오는 파도 곡선

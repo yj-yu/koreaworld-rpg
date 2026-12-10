@@ -4,7 +4,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 
 ---
 
-## 0. Post-Push-25 Final Verification (`a2764bd5` + `feat/search-ux-and-r16-final`) — **R16 COMPLETE**
+## 0. Post-Push-25 Final Verification (`a2764bd5` + `feat/search-ux-and-r16-final`), **R16 COMPLETE**
 
 **Global Runtime Health:** `consoleErrors = 0`, `pageErrors = 0`, `shaderErrors = 0`, **GPU `dispose()` Leak Check:** **`0` leaked geometries (`175 → 175`) / `0` leaked textures (`45 → 45`)** across 2-pass Gwanghwamun ↔ Gangnam roam/revisit + full 3-TOD (`noon/sunset/night`) + rain/snow weather PBR cycles (and `≤ 0` on NPC `dispose()` + re-init: `175 → 166` geom, `45 → 44` tex).
 
@@ -13,7 +13,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 | Capture | District / Viewport | TOD / Weather | DC (<220) | Triangles | Mean Lum / Pure Black / Pure White | Ground / NPC Telemetry | Score / Result | Visual & Metric Verification |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | `r16final-01-gwanghwamun-subway-noon.png` | Gwanghwamun Line 5 PBR Canopy & Sejong-daero (`1280×720`, HUD off) | `noon` / `clear` | **160** | 1,692,603 | `63.103%` / `0.000%` / `0.000%` | `0.000 m` / med `0.006 m` (`58` NPCs, 9 archs) | **9.2 / 10** | Ashlar granite parapet, dark-anodized steel frame, sloped translucent tempered glass canopy & purple Line 5 `METRO` circular totem; neutral low-iron steel-grey R12 curtain-wall skyline; Ddareungi + bus stop + grounded pedestrians with zero idle cyan ring. |
-| `r16final-02-cheonggyecheon-fixed.png` | Cheonggyecheon Stream Corridor (`1280×720`, HUD off) | `noon` / `clear` | **147** | 1,770,171 | `40.286%` / `0.000%` / `0.000%` | `0.000 m` / med `0.005 m` (`58` NPCs, 9 archs) | **9.0 / 10** | Steep viaduct hump, mid-stream T-pier & perched urban stream DEM spike **100% resolved** — bridge sits flush with flanking boulevards; promoted crosswalk shade, signal box, bollard fence & vent grate cleanly grounded; `kr-office-f` single hand-attached tote & zero idle halo. |
+| `r16final-02-cheonggyecheon-fixed.png` | Cheonggyecheon Stream Corridor (`1280×720`, HUD off) | `noon` / `clear` | **147** | 1,770,171 | `40.286%` / `0.000%` / `0.000%` | `0.000 m` / med `0.005 m` (`58` NPCs, 9 archs) | **9.0 / 10** | Steep viaduct hump, mid-stream T-pier & perched urban stream DEM spike **100% resolved**, bridge sits flush with flanking boulevards; promoted crosswalk shade, signal box, bollard fence & vent grate cleanly grounded; `kr-office-f` single hand-attached tote & zero idle halo. |
 | `r16final-03-gangnam-rain-night.png` | Gangnam Teheran-ro Night Rain (`1280×720`, HUD off, `wet=1.0`) | `night` / `rain` | **149** | 1,945,635 | `13.789%` / `0.039%` / `0.000%` | `0.000 m` / med `0.006 m` (`58` NPCs, **0 children**) | **9.3 / 10** | Camera-view vertically stretched sodium-amber & cool-LED wet asphalt puddle reflections; BLDG-A59/60/61 warm 1F shopfronts & interior-depth lit windows (zero sunset-sky glass artifact); all pedestrians sidewalk-clamped off inner lanes; `pureBlack` improved `0.256% → 0.039%`. |
 | `r16final-04-spotlight-quickjump-hud.png` | Spotlight `/` Quick-Jump + Copy Link (`1280×720`, HUD on) | `noon` / `clear` | **118** | 1,054,248 | `15.965%` / `0.002%` / `0.005%` | Card `640×514.4 px` in VP (`chipOverlaps=0`, `footerOverlaps=false`) | **PASS** | All 8 curated Quick-Jump showcase chips (`광화문`, `강남 테헤란로`, `상암 DMC`, `노들섬`, `타워팰리스`, `창덕궁`, `북악스카이웨이`, `반포한강`) + single-row footer (`📋 링크 복사` + Naver Map + KakaoMap) with dark-glass alignment and zero overlap. |
 | `r16final-05-spotlight-960x540.png` | Compact Viewport Spotlight `/` + HUD (`960×540`) | `noon` / `clear` | **118** | 1,054,248 | `15.241%` / `0.000%` / `0.009%` | Card `640×413.2 px` in VP (`hudOverlaps=[]`, `allInVP=true`) | **PASS** | Zero HUD overlap (`#hud`, `#topbar`, `#jump`, `#keys`, `#mini`), zero Spotlight modal clipping/overlap, and recent entry `★ 상암 DMC` confirms live 1-click quick-jump teleport (`서울 마포구 상암동 37.5810, 126.8900`). |
@@ -22,10 +22,10 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 
 | # | Earlier R16 Finding (Push 20 `a1755362`) | Fix Commit(s) | Post-Push-25 Verified State |
 |---|---|---|---|
-| 1 | `kr-office-f` doubled/offset hand-bag geometry on walk frames | `967f2c75` | **Resolved** — single hand-attached tote cleanly tracks walk animation (`r16final-02-cheonggyecheon-fixed.png`, left bank). |
-| 2 | Floating cyan halo ring above idle NPC heads | `967f2c75` | **Resolved** — zero idle cyan halo across Gwanghwamun, Cheonggyecheon, and Gangnam captures; median NPC grounding delta improved `0.240 m → 0.005–0.006 m`. |
-| 3 | Cheonggyecheon arched viaduct hump, mid-stream T-pier & perched stream DEM spike (`6.5/10`) | `967f2c75`, `e3b0003a` | **Resolved** — flush urban stream bridges & clamped DEM spikes (`r16final-02-cheonggyecheon-fixed.png`, `9.0/10`). |
-| 4 | Flat-box Line 5 subway canopy, cyan-oversaturated curtain walls, circular rain specular dots & night shopfront artifacts | `16b3583c`, `2cd96c50` | **Resolved** — architectural PBR ashlar/steel/glass subway canopy + circular `METRO` totem, neutral low-iron steel-grey curtain walls, camera-stretched wet asphalt puddles, BLDG-A59/60/61 interior-depth night windows & sidewalk-clamped night crowd (`r16final-01` & `r16final-03`, `pureBlack 0.256% → 0.039%`). |
+| 1 | `kr-office-f` doubled/offset hand-bag geometry on walk frames | `967f2c75` | **Resolved**, single hand-attached tote cleanly tracks walk animation (`r16final-02-cheonggyecheon-fixed.png`, left bank). |
+| 2 | Floating cyan halo ring above idle NPC heads | `967f2c75` | **Resolved**, zero idle cyan halo across Gwanghwamun, Cheonggyecheon, and Gangnam captures; median NPC grounding delta improved `0.240 m → 0.005~0.006 m`. |
+| 3 | Cheonggyecheon arched viaduct hump, mid-stream T-pier & perched stream DEM spike (`6.5/10`) | `967f2c75`, `e3b0003a` | **Resolved**, flush urban stream bridges & clamped DEM spikes (`r16final-02-cheonggyecheon-fixed.png`, `9.0/10`). |
+| 4 | Flat-box Line 5 subway canopy, cyan-oversaturated curtain walls, circular rain specular dots & night shopfront artifacts | `16b3583c`, `2cd96c50` | **Resolved**, architectural PBR ashlar/steel/glass subway canopy + circular `METRO` totem, neutral low-iron steel-grey curtain walls, camera-stretched wet asphalt puddles, BLDG-A59/60/61 interior-depth night windows & sidewalk-clamped night crowd (`r16final-01` & `r16final-03`, `pureBlack 0.256% → 0.039%`). |
 
 ### 0.3 Spotlight `/` Programmatic UX & Static Gate Verification
 
@@ -33,14 +33,14 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 - **1-Click Quick-Jump (`상암 DMC`):** Closes modal, teleports player to `37.5810, 126.8900` (`서울 마포구 상암동`), and records recent history (`★ 상암 DMC`).
 - **Keyboard & External Maps:** Korean choseong (`ㄱㄴㅇ` → `강남역 사거리`, hides quick-jump strip), Naver Map URL paste preview (`Naver Map` badge, `37.5667,126.9780`), `ArrowDown` active row advance (`data-i="1"`), and `Esc` close all verified with `0` console/page/shader errors.
 - **Static & Contract Gates (Post-Wave-10):**
-  - `npm run perf:quick`: **PASS** — `search` JS `2.25 → 2.70 kB` Vite gz (`2.2 → 2.6 KB` perf-budget, **`+0.447 KB <= +0.45 KB`**), `bootJS = 210.2 KB` (`+0 B` unchanged), `index = 43.9 KB (< 60 KB)`, `worker = 15.0 KB (< 15.5 KB)`, `totalJS = 396.1 KB (< 400 KB)`.
+  - `npm run perf:quick`: **PASS**, `search` JS `2.25 → 2.70 kB` Vite gz (`2.2 → 2.6 KB` perf-budget, **`+0.447 KB <= +0.45 KB`**), `bootJS = 210.2 KB` (`+0 B` unchanged), `index = 43.9 KB (< 60 KB)`, `worker = 15.0 KB (< 15.5 KB)`, `totalJS = 396.1 KB (< 400 KB)`.
   - `node tests/search.mjs` & `node tests/search-teleport.mjs`: **PASS**.
   - `node tests/data-contracts.mjs`: **PASS** (`28` JSON contracts, `2,624` ARCH instance headers).
   - `node scripts/audit-conflicts.mjs`: **PASS** (`0` buildingOverlap, `0` buildingOnRoadNonBridge, `0` campus/landmark conflicts, `0` orphanSigns, `0` slivers).
 
 ---
 
-## 1. Push 20 (`cf0f9bff`) Baseline Archive — GitHub Actions CI Verification
+## 1. Push 20 (`cf0f9bff`) Baseline Archive, GitHub Actions CI Verification
 
 | Workflow | Run ID | Target Commit | Status (2026-12-09 03:21 UTC) | Verified Steps / Exact Root Cause |
 |---|---:|---|---|---|
@@ -60,7 +60,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 
 ## 2. R16 Headless Chromium Visual & Metric Scorecard (5 Seoul Districts, 10 Captures)
 
-**Global Runtime Health:** `consoleErrors = 0`, `pageErrors = 0`, `shaderErrors = 0` across all captures. All Draw Calls stay cleanly under the `< 220` desktop budget (`111–150` DC).
+**Global Runtime Health:** `consoleErrors = 0`, `pageErrors = 0`, `shaderErrors = 0` across all captures. All Draw Calls stay cleanly under the `< 220` desktop budget (`111~150` DC).
 
 | Capture | District / Feature | TOD / Weather | DC (<220) | Triangles | Mean Lum / Pure Black | `playerGroundDelta` / NPC `groundDelta` | Score | Visual & Metric Summary |
 |---|---|---|---:|---:|---:|---:|---:|---|
@@ -70,7 +70,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 | `04-gangnam-night-rain-crowd` | Gangnam Teheran-ro Night Rain R15 (`wet=1.0`) | `night` / `rain` | **137** | 1,821,882 | `3.21%` / `0.256%` | `0.000 m` / max `0.000 m` (58 NPCs, **0 children at night**) | **8.5 / 10** | Atmospheric nocturnal canyon with wet road reflections, warm 1F shopfronts, falling rain & glowing rooftop LED; minor defects: a few NPCs stand on carriageway center, specular dots read circular rather than stretched puddle reflections. |
 | `05-gangnam-crowd-day` | Gangnam Sidewalk Quaternius Crowd Close-up | `noon` / `clear` | **137** | 1,797,568 | `27.74%` / `0.000%` | `0.000 m` / med `0.225 m` (58 NPCs, 9 archs) | **8.0 / 10** | Crisp close-up of skeletal `kr-office-f` on granite tactile sidewalk + family under crosswalk shade; minor defect: floating cyan halo above head + slightly offset/doubled hand-bag geometry on walk frame. |
 | `06-banpo-hanriver-sunset` | Banpo Bridge + Sebitseom + Han River Water | `sunset` / `clear` | **111** | 1,339,525 | `33.05%` / `0.001%` | `0.000 m` / max `0.000 m` (49 NPCs) | **8.5 / 10** | Golden-hour Sebitseom domes, Banpo/Jamsu double-deck span & Namsan Tower silhouette; grazing foreground water normal scale looks slightly coarse and Sebitseom domes are faceted. |
-| `06b-banpo-r14-waterfront` | Banpo Han River Park R14 Waterfront (post-bake + promoted pergola) | `sunset` / `clear` | **117** | — | — | R14 props live: `7` railings, `4` pergolas, `2` ramen kiosks | **9.0 / 10** | Promoted `hanriver-shade-pergola.glb` (closed louver soffits), waterfront railings with life-rings, ramen kiosks & skeletal citizens grounded cleanly along riverbank beneath Banpo Bridge. |
+| `06b-banpo-r14-waterfront` | Banpo Han River Park R14 Waterfront (post-bake + promoted pergola) | `sunset` / `clear` | **117** |, |, | R14 props live: `7` railings, `4` pergolas, `2` ramen kiosks | **9.0 / 10** | Promoted `hanriver-shade-pergola.glb` (closed louver soffits), waterfront railings with life-rings, ramen kiosks & skeletal citizens grounded cleanly along riverbank beneath Banpo Bridge. |
 | `07-yeouido-park-crowd` / `07b-yeouido-park-pavilion` | Yeouido Park + Multi-Gen Crowd + Promoted Pavilion | `noon` / `clear` | **123 / 139** | 1,402,006 | `27.68%` / `0.000%` | `0.000 m` / med `0.000 m` (58 NPCs, 9 archs); `2` pavilions, `10` bench-lamps | **8.5 / 10** | Promoted `park-pavilion.glb` (30 exposed eave rafters), bench-lamps, Poly Haven bark trees & all 9 citizen generations on park lawn; minor defect: two isolated 2F brick restroom boxes sit mid-lawn, and async 1km `bake_*.json` arrival takes ~0.5 s after teleport. |
 | `08-bukak-skyway-viaduct` | Bukak Skyway Mountain Viaduct Deck Physics | `noon` / `clear` | **117** | 3,456,397 | `32.15%` / `0.000%` | Viaduct `196.62 m` vs DEM `190.36 m` (`+6.26 m`), `underpassIsolated=true` | **8.5 / 10** | Clean elevated mountain viaduct with concrete Jersey barriers, double-yellow line & Bukaksan forest slopes; underpass stays isolated at `190.36 m`. Monitor `3.46 M` mountain-overlook triangle count on mobile. |
 
@@ -78,7 +78,7 @@ Headless Chromium (`1280×720` & `960×540`, DPR 1, SwiftShader WebGL) visual, U
 
 ## 3. Concrete Next-Round Realism Targets (25-Gu Backlog)
 
-1. **Cheonggyecheon & Urban Stream Bridges (Jongno/Jung-gu — High Priority):** Restrict the `bridge=yes` elevated-viaduct clearance lift (`src/chunk-worker.js`) for low-span urban stream crossings (`Cheonggyecheon`, `Jungnangcheon`, `Yangjaecheon`) so pedestrian/road crossings sit flush with flanking boulevards instead of arching into steep ramps with mid-stream piers. Also fix the brown terrain-skirt seam along Cheonggyecheon-ro's curb.
+1. **Cheonggyecheon & Urban Stream Bridges (Jongno/Jung-gu, High Priority):** Restrict the `bridge=yes` elevated-viaduct clearance lift (`src/chunk-worker.js`) for low-span urban stream crossings (`Cheonggyecheon`, `Jungnangcheon`, `Yangjaecheon`) so pedestrian/road crossings sit flush with flanking boulevards instead of arching into steep ramps with mid-stream piers. Also fix the brown terrain-skirt seam along Cheonggyecheon-ro's curb.
 2. **Gwanghwamun Plaza Polish (Jongno-gu):** Replace the flat-box procedural subway exit canopy with a dedicated Blender GLB metro entrance module; suppress/reclassify small low-rise plaza kiosk/monument footprints extruded as 3F office boxes along the Sejong-daero → Gwanghwamun axis; reduce low-frequency granite mottle contrast on wide civic plazas.
 3. **Gangnam Sidewalk Crowd & Rain Puddles (Gangnam-gu):** Tighten `c=1` wide-arterial NPC sidewalk clamping so pedestrians never stray onto inner carriageway lanes during rain/night transitions; stretch wet-road puddle specular reflections vertically along screen space instead of uniform circular spots; audit `kr-office-f` hand-bag bone attachment during walk frames.
 4. **Parks & Bake-Tile Responsiveness (25-Gu):** Style small isolated park restroom/management footprints (`< 80 m²` inside `cover=2` parks) with low wood/stone park-kiosk roofs instead of 2F red-brick villa facades; pre-warm 1km `bake_{tx}_{tz}.json` tiles immediately on `teleport`/`shot` arrival so pavilions and Han River props appear on frame 1.

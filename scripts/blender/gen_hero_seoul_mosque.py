@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_seoul_mosque.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_seoul_mosque.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A38 Seoul Central Mosque (이태원 서울중앙성원, Yongsan-gu Hannam-dong / Itaewon ridge, 37.533522, 126.997488)
 Zero-JS GLB Hero Asset (`public/models/heroes/seoul-central-mosque.glb`) loaded via A25 GLTFLoader (`+0 B JS`),
