@@ -45,6 +45,13 @@ jobs:
           node scripts/contrib.mjs check --sync
           node tests/community-oss.mjs
           npm run perf:quick
+      - name: Boot smoke before pushing main
+        if: env.SKIP != '1'
+        run: |
+          python3 -m venv /tmp/pw-venv
+          /tmp/pw-venv/bin/pip install --no-cache-dir -q playwright
+          if [ ! -x /usr/bin/google-chrome ]; then /tmp/pw-venv/bin/playwright install chromium; fi
+          PYTHON=/tmp/pw-venv/bin/python npm run smoke
       - name: Push main and deploy Pages
         if: env.SKIP != '1'
         env:
