@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_culvert.py
 Append `-- --recessed-joint` for the variant with a visible pipe-to-headwall seam.
+Append `-- --smooth-bore` for the recessed joint with smooth circular shading.
 """
 import argparse
 import sys
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-trail-culvert-illustrative.glb"
 JOINT_FILENAME = "seoul-trail-culvert-illustrative-recessed-joint.glb"
+SMOOTH_FILENAME = "seoul-trail-culvert-illustrative-smooth-bore.glb"
 SEGMENTS = 16
 CENTER_HEIGHT = 0.32
 CONCRETE = (0.55, 0.53, 0.49)
@@ -37,7 +39,7 @@ def add_ring(mesh, colors, depth, half_width, half_height, shade, *, rectangular
     return ring
 
 
-def main(*, recessed_joint=False):
+def main(*, recessed_joint=False, smooth_bore=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Walk the closed cross section from the front casting through the bore,
@@ -50,7 +52,7 @@ def main(*, recessed_joint=False):
         add_ring(mesh, colors, front, 0.216, 0.216, 0.95),
         add_ring(mesh, colors, front + 0.026, 0.190, 0.190, 0.72),
     ]
-    if recessed_joint:
+    if recessed_joint or smooth_bore:
         # The bore steps outward into the joint, then returns to the pipe ID.
         # Keep the joint behind the flared mouth and the original clear diameter.
         for offset, radius, shade in (
@@ -66,20 +68,32 @@ def main(*, recessed_joint=False):
         add_ring(mesh, colors, rear, 0.190, 0.190, 0.64),
         add_ring(mesh, colors, rear, 0.500, 0.320, 0.92, rectangular=True),
     ])
-    for first, second in zip(rings, rings[1:] + rings[:1]):
+    for band, (first, second) in enumerate(zip(rings, rings[1:] + rings[:1])):
+        # Blend normals around each circular band and retain the profile breaks
+        # at the flared mouth, recessed joint and rear face.
+        smooth_band = smooth_bore and 2 <= band < len(rings) - 2
         for index in range(SEGMENTS):
             following = (index + 1) % SEGMENTS
-            mesh.faces.new((first[index], first[following],
-                            second[following], second[index]))
+            face = mesh.faces.new((first[index], first[following],
+                                   second[following], second[index]))
+            if smooth_band:
+                face.smooth = True
+                for edge in face.edges:
+                    if edge.verts[0].co.y == edge.verts[1].co.y:
+                        edge.smooth = False
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     bmesh.ops.triangulate(mesh, faces=list(mesh.faces))
     filename = JOINT_FILENAME if recessed_joint else FILENAME
+    if smooth_bore:
+        filename = SMOOTH_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.88, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recessed-joint", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--recessed-joint", action="store_true")
+    variants.add_argument("--smooth-bore", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(recessed_joint=parser.parse_args(script_args).recessed_joint)
+    main(**vars(parser.parse_args(script_args)))
