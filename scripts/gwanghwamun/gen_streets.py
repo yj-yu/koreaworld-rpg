@@ -56,7 +56,7 @@ if AREA in ('myeongdong', 'namdaemun', 'mangwon', 'gwangjang'):
 elif AREA == 'gangnam':
     gl = [line_of(e) for e in SRC['segments'] if e['name'] == '강남대로' and e['class'] == 'primary']
     zone = unary_union(gl).buffer(40)
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae', 'jonggak', 'sindang', 'gangnam-alley'):
     lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
     zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
@@ -222,7 +222,7 @@ elif AREA in ('ddp', 'lotte-mall'):
         box(STONE, bx_, bz_, 1.8, 0.5, y, y + 0.44, 0x8a6a4c); box(STONE, bx_, bz_, 1.9, 0.6, y, y + 0.12, 0x5a5650); b += 1
     info.update(lights=n, trees=t, benches=b, deck_m2=round(deckz.area))
     reclass = base.buffer(0) if LAY.get('reclass_from') else None
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae', 'jonggak', 'sindang', 'gangnam-alley'):
     def plastic(x, z, yaw, k):
         """을지로 노가리 골목 바깥 자리: 낮은 플라스틱 탁자, 등받이 없는 의자, 맥주 상자 (색과 배치 추정)."""
         y = H(x, z) + 0.06; ca, sa = math.cos(yaw), math.sin(yaw)
@@ -274,7 +274,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
             p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + 1.0))
             if AREA not in ('garosugil', 'seongsu', 'gyeongnidan', 'sinchon') and big.buffer(3).contains(p): continue
             yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
-            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae'):
+            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae', 'jonggak', 'sindang', 'gangnam-alley'):
                 for side in (-1, 1):
                     d = facade(p.x, p.y, nx_ * side, nz_ * side, 14)
                     cx_, cz_ = p.x + nx_ * side * d, p.y + nz_ * side * d
