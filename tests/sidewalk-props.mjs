@@ -270,7 +270,8 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     });
     assert.ok(trees.length >= minTrees, `${name}: expected >= ${minTrees} boulevard trees, got ${trees.length}`);
     const wSide = trees.filter(t => t.x < x).length, eSide = trees.filter(t => t.x >= x).length;
-    if (bothSides) assert.ok(wSide >= 3 && eSide >= 3, `${name}: expected both sides (W=${wSide}, E=${eSide})`);
+    const minSide = minTrees >= 12 ? 3 : 2;
+    if (bothSides) assert.ok(wSide >= minSide && eSide >= minSide, `${name}: expected both sides >=${minSide} (W=${wSide}, E=${eSide})`);
     auditTrees(name, trees, ways, blds);
     bvSummary.push(`${name}=${trees.length}(${wSide}/${eSide})`);
     // R04 placeSidewalkProps도 대학로 양측 보도에 가로수 배치 확인

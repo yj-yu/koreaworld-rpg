@@ -1,7 +1,7 @@
-// Wave 27 Batch 9: Deterministic placement & exhaustive conflict-audit script
-// Promotes 5 verified Push 75 & unpromoted Korean market, service-yard & transit Blender GLBs (slots 119..123)
-// into public/data/seoul-community-props.json while preserving ALL 1,146 existing
-// (85 Wave 16 + 151 Batch 2 + 188 Batch 3 + 180 Batch 4 + 182 Batch 5 + 120 Batch 6 + 120 Batch 7 + 120 Batch 8) instances 100% verbatim.
+// Wave 28 Batch 10: Deterministic placement & exhaustive conflict-audit script
+// Promotes 6 verified Push 77-78 brand-new Korean market, park, alley & trail Blender GLBs (slots 124..129)
+// into public/data/seoul-community-props.json while preserving ALL 1,221 existing
+// (85 Wave 16 + 151 Batch 2 + 188 Batch 3 + 180 Batch 4 + 182 Batch 5 + 120 Batch 6 + 120 Batch 7 + 120 Batch 8 + 75 Batch 9) instances 100% verbatim.
 // Usage: node scripts/promote-local-assets.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,16 +29,18 @@ const BATCH5_KEYS = ['O', 'E', 'A', 'Z', 'V', 'X', 'I', 'Q', 'N', 'Y', 'J', 'S5'
 const BATCH6_KEYS = ['E6', 'F6', 'S6', 'W6', 'D6', 'B6', 'T6', 'P6'];
 const BATCH7_KEYS = ['L7', 'H7', 'C7', 'G7', 'M7', 'N7', 'P7', 'D7'];
 const BATCH8_KEYS = ['W8', 'T8', 'C8', 'G8', 'S8', 'M8', 'L8', 'R8'];
-const PRESERVED_KEYS = [...WAVE16_KEYS, ...BATCH2_KEYS, ...BATCH3_KEYS, ...BATCH4_KEYS, ...BATCH5_KEYS, ...BATCH6_KEYS, ...BATCH7_KEYS, ...BATCH8_KEYS];
 const BATCH9_KEYS = ['M9', 'H9', 'T9', 'G9', 'B9'];
-const ALL_KEYS = [...PRESERVED_KEYS, ...BATCH9_KEYS];
+const PRESERVED_KEYS = [...WAVE16_KEYS, ...BATCH2_KEYS, ...BATCH3_KEYS, ...BATCH4_KEYS, ...BATCH5_KEYS, ...BATCH6_KEYS, ...BATCH7_KEYS, ...BATCH8_KEYS, ...BATCH9_KEYS];
+const BATCH10_KEYS = ['C0', 'Q0', 'B0', 'V0', 'D0', 'T0'];
+const ALL_KEYS = [...PRESERVED_KEYS, ...BATCH10_KEYS];
 
 const SPECS = {
-  M9: { slot: 119, file: 'market-trestle-illustrative',                        hx: 0.45, hz: 0.25, rS: 0.44, maxSlope: 0.025, mode: 'ground', minY: 0, yOff: 0,    selfR: 2.5 },
-  H9: { slot: 120, file: 'seoul-roof-access-hatch-illustrative-pintle-hinges', hx: 0.50, hz: 0.55, rS: 0.50, maxSlope: 0.025, mode: 'ground', minY: 0, yOff: 0,    selfR: 2.8 },
-  T9: { slot: 121, file: 'seoul-rooftop-turbine-illustrative-lapped-neck',     hx: 0.26, hz: 0.26, rS: 0.26, maxSlope: 0.025, mode: 'ground', minY: 0, yOff: 0,    selfR: 2.5 },
-  G9: { slot: 122, file: 'seoul-roof-gooseneck-illustrative',                  hx: 0.40, hz: 0.18, rS: 0.35, maxSlope: 0.025, mode: 'ground', minY: 0, yOff: 0,    selfR: 2.5 },
-  B9: { slot: 123, file: 'seoul-bus-terminal-illustrative',                    hx: 0.52, hz: 0.08, rS: 0.50, maxSlope: 0.12,  mode: 'wall',   backZ: 0.075, frontZ: 0.075, minY: 0, yOff: 1.95, selfR: 2.6 },
+  C0: { slot: 124, file: 'seoul-market-cable-ramp-illustrative',             hx: 0.36, hz: 0.17, rS: 0.36, maxSlope: 0.025, mode: 'ground',      minY: 0,     yOff: 0.01,  selfR: 2.5 },
+  Q0: { slot: 125, file: 'seoul-market-floor-squeegee-illustrative',         hx: 0.23, hz: 0.18, rS: 0.23, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.325, frontZ: 0.04,  minY: 0, yOff: 0, selfR: 2.5 },
+  B0: { slot: 126, file: 'seoul-market-twig-broom-illustrative',             hx: 0.15, hz: 0.05, rS: 0.15, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.045, frontZ: 0.045, minY: 0, yOff: 0, selfR: 2.5 },
+  V0: { slot: 127, file: 'seoul-park-valve-box-illustrative',                hx: 0.16, hz: 0.16, rS: 0.16, maxSlope: 0.025, mode: 'ground',      minY: -0.24, yOff: 0.025, selfR: 2.5 },
+  D0: { slot: 128, file: 'seoul-service-dustpan-illustrative-hanging-eye',   hx: 0.18, hz: 0.16, rS: 0.18, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.175, frontZ: 0.135, minY: 0, yOff: 0, selfR: 2.5 },
+  T0: { slot: 129, file: 'seoul-trail-culvert-illustrative-recessed-joint',  hx: 0.50, hz: 0.16, rS: 0.50, maxSlope: 0.025, mode: 'ground',      minY: 0,     yOff: 0,     selfR: 2.8 },
 };
 
 const man = readJson('public/chunks/manifest.json');
@@ -48,20 +50,31 @@ const toZ = la => (LAT - la) * kz;
 const toLon = x => LON + x / kx;
 const toLat = z => LAT - z / kz;
 
-// Wave 25 + Wave 26 + Wave 27 Track 1 hero exclusion zones (+5m placement safety margin)
+// Wave 25 + Wave 26 + Wave 27 + Wave 28 hero exclusion zones (+5m placement safety margin)
 // W25: A57 Lotte Hotel Jamsil r=130m, A58 Sarang Church Seocho r=90m, A59 Shinsegae Main Store Myeongdong r=90m
 // W26: A60 Kyobo Gwanghwamun r=85m, A61 Bank of Korea Museum r=85m, A62 Jongno Tower r=85m
 // W27: A63 Seodaemun Prison r=110m, A64 Samsung Seocho r=110m, A65 KBS Yeouido r=110m
+// W28: A66 Dongdaemun Pyunghwa/Doota r=85m, A67a Seoul Arts Center Hangaram r=110m, A67b COEX Starfield/Trade Tower r=120m,
+//      A68 Noryangjin Fish Market r=120m, A69 Yeouido 63/LG Twin Towers r=120m, A70 Seoul Museum of Art / Deoksugung Stonewall r=85m
 const HERO_EXCLUSIONS = [
-  { id: 'A57', x: toX(127.0992),  z: toZ(37.5117),  r: 135 },
-  { id: 'A58', x: toX(127.0079),  z: toZ(37.4910),  r: 95 },
-  { id: 'A59', x: toX(126.9810),  z: toZ(37.56095), r: 95 },
-  { id: 'A60', x: toX(126.97790), z: toZ(37.57095), r: 90 },
-  { id: 'A61', x: toX(126.98105), z: toZ(37.56212), r: 90 },
-  { id: 'A62', x: toX(126.98350), z: toZ(37.57042), r: 90 },
-  { id: 'A63', x: toX(126.9562),  z: toZ(37.5743),  r: 115 },
-  { id: 'A64', x: toX(127.0268),  z: toZ(37.4969),  r: 115 },
-  { id: 'A65', x: toX(126.9163),  z: toZ(37.5249),  r: 115 },
+  { id: 'A57',  x: toX(127.0992),  z: toZ(37.5117),  r: 135 },
+  { id: 'A58',  x: toX(127.0079),  z: toZ(37.4910),  r: 95 },
+  { id: 'A59',  x: toX(126.9810),  z: toZ(37.56095), r: 95 },
+  { id: 'A60',  x: toX(126.97790), z: toZ(37.57095), r: 90 },
+  { id: 'A61',  x: toX(126.98105), z: toZ(37.56212), r: 90 },
+  { id: 'A62',  x: toX(126.98350), z: toZ(37.57042), r: 90 },
+  { id: 'A63',  x: toX(126.9562),  z: toZ(37.5743),  r: 115 },
+  { id: 'A63b', x: toX(126.95599), z: toZ(37.57454), r: 115 },
+  { id: 'A64',  x: toX(127.0268),  z: toZ(37.4969),  r: 115 },
+  { id: 'A64b', x: toX(127.02637), z: toZ(37.49656), r: 115 },
+  { id: 'A65',  x: toX(126.9163),  z: toZ(37.5249),  r: 115 },
+  { id: 'A65b', x: toX(126.91677), z: toZ(37.52463), r: 115 },
+  { id: 'A66',  x: toX(127.0088),  z: toZ(37.5688),  r: 90 },
+  { id: 'A67a', x: toX(127.0118),  z: toZ(37.4785),  r: 115 },
+  { id: 'A67b', x: toX(127.0595),  z: toZ(37.5116),  r: 125 },
+  { id: 'A68',  x: toX(126.9408),  z: toZ(37.5150),  r: 125 },
+  { id: 'A69',  x: toX(126.9295),  z: toZ(37.5280),  r: 125 },
+  { id: 'A70',  x: toX(126.9738),  z: toZ(37.5641),  r: 90 },
 ];
 
 const inWaveExclusion = (la, lo) => {
@@ -208,7 +221,7 @@ for (const [la, lo] of readJson('public/data/ddareungi-parks.json')) existingPts
 for (const [, la, lo] of MOUNTAIN_DECKS) existingPts.push([toX(lo), toZ(la), 5.0]);
 for (const st of readJson('public/data/subway-stations.json').stations || []) existingPts.push([toX(st.lon), toZ(st.lat), 6.0]);
 
-// Preserve ALL 1,146 existing placements (Wave 16 + Batch 2..8) 100% verbatim
+// Preserve ALL 1,221 existing placements (Wave 16 + Batch 2..9) 100% verbatim
 const existingCommunity = readJson('public/data/seoul-community-props.json');
 const placed = [];
 const sitesById = new Map();
@@ -220,7 +233,7 @@ for (const s of existingCommunity) {
     copy[k] = (s[k] || []).map(e => e.slice());
     for (const [la, lo] of copy[k]) placed.push([toX(lo), toZ(la), k, 2.35]);
   }
-  for (const k of BATCH9_KEYS) copy[k] = [];
+  for (const k of BATCH10_KEYS) copy[k] = [];
   sites.push(copy);
   sitesById.set(copy.id, copy);
 }
@@ -410,200 +423,193 @@ function findGroundSpots(site, key, want, radius, { anchors = null, minSelf = 3.
   }
 }
 
-// ── Hero 1: Market Folding Trestle Tables (M9) right beside Upgraded Bottom-Rail-Lock Market Shutter (H7) ──
+// ── Hero 1: Market Twig Broom (B0) + Floor Squeegee (Q0) leaning on sunlit wall + Cable Ramp (C0) flush in front ──
 {
   let heroMarketPlaced = false;
-  for (const sid of ['gwangjang-market', 'seongsu-alley', 'euljiro-alley', 'namdaemun-market', 'mangwon-market']) {
+  for (const sid of ['gwangjang-market', 'namdaemun-market', 'seongsu-alley', 'euljiro-alley', 'mangwon-market']) {
     if (heroMarketPlaced) break;
     const site = sitesById.get(sid);
-    for (const h7 of site.H7 || []) {
+    const edges = collectWallEdges(site, 240, { minH: 4.0, maxH: 20.0, minLen: 8.0 });
+    // Prefer sunlit south-facing walls near existing upgraded M9/L7 if available
+    const nearAnchors = [...(site.M9 || []), ...(site.L7 || [])].map(([la, lo]) => [toX(lo), toZ(la)]);
+    const anchorDist = c => {
+      if (!nearAnchors.length) return c.distC;
+      const mx = c.ax + c.ex * 0.5, mz = c.az + c.ez * 0.5;
+      return Math.min(...nearAnchors.map(([ax, az]) => Math.hypot(mx - ax, mz - az)));
+    };
+    edges.sort((a, b) => (a.nz > 0.45 ? 0 : 1) - (b.nz > 0.45 ? 0 : 1) || anchorDist(a) - anchorDist(b));
+    for (const c of edges) {
       if (heroMarketPlaced) break;
-      const [hla, hlo, hyaw] = h7;
-      const hx0 = toX(hlo), hz0 = toZ(hla);
-      const nx = Math.sin(hyaw), nz = Math.cos(hyaw);
-      if (nz < 0.5) continue; // prefer sunlit south-facing shutter wall
-      const tx = Math.cos(hyaw), tz = -Math.sin(hyaw);
-      // Verify 6m camera corridor in front of shutter is clear of procedural tree trunks
-      if ([2.5, 4.5, 6.5].some(d => hasTree(hx0 + nx * d, hz0 + nz * d, 3.0))) continue;
-      const picks = [];
-      for (const forward of [2.5, 3.0, 3.6, 4.2, 4.8]) {
-        for (const side of [-1.4, 1.4, -2.2, 2.2, 0.0, -3.0, 3.0]) {
-          if (picks.length >= 2) break;
-          const rx = hx0 + nx * forward + tx * side;
-          const rz = hz0 + nz * forward + tz * side;
+      if (c.nz < 0.35) continue;
+      const tx = c.ex / c.L, tz = c.ez / c.L;
+      // Pick two wall offsets separated by ~2.6m..3.4m and clear of t=0.5 villa entries
+      const pairs = c.L >= 11.0 ? [[0.20, 0.20 + 2.7 / c.L], [0.78 - 2.7 / c.L, 0.78]] : [[0.22, 0.78]];
+      for (const [t1, t2] of pairs) {
+        if (heroMarketPlaced) break;
+        if (Math.abs(t2 - t1) * c.L < 2.55) continue;
+        if (c.L >= 5.8 && (Math.abs((t1 - 0.5) * c.L) < 2.4 || Math.abs((t2 - 0.5) * c.L) < 2.4)) continue;
+        const b0Hit = checkWallSpot('B0', c, t1, { minSelf: 2.5 });
+        if (!b0Hit) continue;
+        const q0Hit = checkWallSpot('Q0', c, t2, { minSelf: 2.5 });
+        if (!q0Hit) continue;
+        if (Math.hypot(b0Hit.wx - q0Hit.wx, b0Hit.wz - q0Hit.wz) < 2.5) continue;
+        const midX = (b0Hit.wx + q0Hit.wx) * 0.5, midZ = (b0Hit.wz + q0Hit.wz) * 0.5;
+        if ([2.5, 4.5, 6.5].some(d => hasTree(midX + c.nx * d, midZ + c.nz * d, 3.0))) continue;
+        let c0Pick = null;
+        for (const [fwd, side] of [[2.6, 0.0], [3.0, 0.0], [2.8, -0.8], [2.8, 0.8], [3.4, 0.0], [3.6, -1.2], [3.6, 1.2], [4.2, 0.0]]) {
+          const rx = midX + c.nx * fwd + tx * side;
+          const rz = midZ + c.nz * fwd + tz * side;
           const la = r6(toLat(rz)), lo = r6(toLon(rx));
           const x = toX(lo), z = toZ(la);
-          if (picks.some(p => Math.hypot(x - p.x, z - p.z) < 2.6)) continue;
-          const yaw = r2(hyaw);
-          if (checkGroundSpot('M9', x, z, yaw, { minSelf: 2.5, minBldg: 0.95, avoidSidewalkZone: true })) {
-            picks.push({ la, lo, yaw, x, z, forward, side });
+          if (Math.hypot(x - b0Hit.wx, z - b0Hit.wz) < 2.5 || Math.hypot(x - q0Hit.wx, z - q0Hit.wz) < 2.5) continue;
+          const yaw = r2(Math.atan2(c.nx, c.nz));
+          if (checkGroundSpot('C0', x, z, yaw, { minSelf: 2.5, minBldg: 0.95, avoidSidewalkZone: true })) {
+            c0Pick = { la, lo, yaw, x, z, fwd, side };
+            break;
           }
         }
-      }
-      if (picks.length >= 1) {
-        for (const p of picks) {
-          site.M9.push([p.la, p.lo, p.yaw]);
-          placed.push([p.x, p.z, 'M9', SPECS.M9.selfR]);
+        if (c0Pick) {
+          site.B0.push(b0Hit.entry);
+          placed.push([b0Hit.wx, b0Hit.wz, 'B0', SPECS.B0.selfR]);
+          site.Q0.push(q0Hit.entry);
+          placed.push([q0Hit.wx, q0Hit.wz, 'Q0', SPECS.Q0.selfR]);
+          site.C0.push([c0Pick.la, c0Pick.lo, c0Pick.yaw, SPECS.C0.yOff]);
+          placed.push([c0Pick.x, c0Pick.z, 'C0', SPECS.C0.selfR]);
+          heroMarketPlaced = true;
+          console.log(`[hero-b10-market] ${sid} wall L=${c.L.toFixed(1)}m nz=${c.nz.toFixed(2)}:`);
+          console.log(`  B0=(${b0Hit.la}, ${b0Hit.lo}, yaw=${b0Hit.yaw})`);
+          console.log(`  Q0=(${q0Hit.la}, ${q0Hit.lo}, yaw=${q0Hit.yaw})`);
+          console.log(`  C0=(${c0Pick.la}, ${c0Pick.lo}, yaw=${c0Pick.yaw}, yOff=${SPECS.C0.yOff}) fwd=${c0Pick.fwd}m side=${c0Pick.side}m`);
         }
-        heroMarketPlaced = true;
-        console.log(`[hero-b9-market] ${sid} beside upgraded H7=(${hla}, ${hlo}, yaw=${hyaw}):`);
-        for (const p of picks) console.log(`  M9=(${p.la}, ${p.lo}, yaw=${p.yaw}) fwd=${p.forward}m side=${p.side}m`);
       }
     }
   }
 }
 
-// ── Hero 2: Sunlit Service Yard Pad with Roof Access Hatch (H9), Whirlybird Turbine (T9), Gooseneck Vent (G9) & Wall Bus Terminal (B9) ──
+// ── Hero 2: Park Valve Box (V0) + Trail Culvert (T0) right beside Upgraded Rain Shelter (e) / Scoreboard (M) ──
 {
-  let heroYardPlaced = false;
-  for (const sid of ['seongsu-alley', 'euljiro-alley', 'gangnam-plaza', 'yeouido-plaza']) {
-    if (heroYardPlaced) break;
+  let heroParkPlaced = false;
+  for (const sid of ['yeouido-park', 'seoul-forest', 'olympic-park', 'boramae-park']) {
+    if (heroParkPlaced) break;
     const site = sitesById.get(sid);
-    const edges = collectWallEdges(site, 280, { minH: 4.5, maxH: 20.0, minLen: 10.0 });
-    edges.sort((a, b) => (a.nz > 0.45 ? 0 : 1) - (b.nz > 0.45 ? 0 : 1) || a.distC - b.distC);
-    for (const c of edges) {
-      if (heroYardPlaced) break;
-      if (c.nz < 0.35) continue;
-      // Pick wall position clear of t=0.5 villa entries
-      const tCands = c.L >= 12.0 ? [0.22, 0.78] : [0.24, 0.76];
-      for (const t of tCands) {
-        if (heroYardPlaced) break;
-        if (Math.abs((t - 0.5) * c.L) < 2.6) continue;
-        const b9Hit = checkWallSpot('B9', c, t, { minSelf: 2.5 });
-        if (!b9Hit) continue;
-        const tx = c.ex / c.L, tz = c.ez / c.L;
-        const wx0 = c.ax + c.ex * t, wz0 = c.az + c.ez * t;
-        if ([3.0, 5.5, 8.0].some(d => hasTree(wx0 + c.nx * d, wz0 + c.nz * d, 3.2))) continue;
-        const yardKeys = ['H9', 'T9', 'G9'];
-        const yardPicks = [];
-        const offsets = [
-          [2.8, -1.8], [2.8, 0.0], [2.8, 1.8],
-          [3.6, -2.4], [3.6, 0.0], [3.6, 2.4],
-          [4.6, -2.6], [4.6, 0.0], [4.6, 2.6],
-          [5.6, -2.8], [5.6, 0.0], [5.6, 2.8],
-          [3.2, -3.4], [3.2, 3.4], [4.2, -1.3], [4.2, 1.3],
-        ];
-        for (const k of yardKeys) {
-          for (const [fwd, side] of offsets) {
-            const rx = wx0 + c.nx * fwd + tx * side;
-            const rz = wz0 + c.nz * fwd + tz * side;
-            const la = r6(toLat(rz)), lo = r6(toLon(rx));
-            const x = toX(lo), z = toZ(la);
-            if (Math.hypot(x - b9Hit.wx, z - b9Hit.wz) < 2.6) continue;
-            if (yardPicks.some(p => Math.hypot(x - p.x, z - p.z) < 2.75)) continue;
-            const yaw = r2(Math.atan2(c.nx, c.nz) + (k === 'G9' ? 0.35 : 0));
-            if (checkGroundSpot(k, x, z, yaw, { minSelf: 2.6, minBldg: 1.0, avoidSidewalkZone: true })) {
-              yardPicks.push({ key: k, la, lo, yaw, x, z, fwd, side });
-              break;
-            }
+    // Prefer anchoring right beside upgraded rain shelter (e) or scoreboard (M)
+    const anchors = [
+      ...(site.e || []).map(a => ({ tag: 'e', la: a[0], lo: a[1], yaw: a[2] })),
+      ...(site.M || []).map(a => ({ tag: 'M', la: a[0], lo: a[1], yaw: a[2] })),
+    ];
+    for (const anc of anchors) {
+      if (heroParkPlaced) break;
+      const ax = toX(anc.lo), az = toZ(anc.la);
+      // Search flat sunlit spots on south/east side of shelter/scoreboard
+      const candOffsets = [
+        [2.8, 2.2], [3.4, 1.8], [2.4, 3.2], [3.8, 2.8], [4.4, 1.5],
+        [-2.8, 2.4], [-3.4, 2.0], [1.5, 3.8], [-1.5, 3.8], [4.2, -1.2],
+        [-3.8, -1.2], [3.2, -2.6], [-3.2, -2.6], [5.0, 2.2], [-5.0, 2.2],
+        [0.0, 4.2], [2.2, 4.4], [-2.2, 4.4], [5.2, 0.0], [-5.2, 0.0],
+      ];
+      let v0Pick = null, t0Pick = null;
+      for (const [dx, dz] of candOffsets) {
+        const la = r6(toLat(az + dz)), lo = r6(toLon(ax + dx));
+        const x = toX(lo), z = toZ(la);
+        const yaw = r2(0.25);
+        if (!v0Pick && checkGroundSpot('V0', x, z, yaw, { minSelf: 2.5, minBldg: 1.0, avoidSidewalkZone: true })) {
+          v0Pick = { la, lo, yaw, x, z, dx, dz };
+          continue;
+        }
+        if (v0Pick && !t0Pick) {
+          if (Math.hypot(x - v0Pick.x, z - v0Pick.z) < 2.8) continue;
+          const tYaw = r2(0.45);
+          if (checkGroundSpot('T0', x, z, tYaw, { minSelf: 2.8, minBldg: 1.0, avoidSidewalkZone: true })) {
+            t0Pick = { la, lo, yaw: tYaw, x, z, dx, dz };
+            break;
           }
         }
-        if (yardPicks.length === 3) {
-          site.B9.push(b9Hit.entry);
-          placed.push([b9Hit.wx, b9Hit.wz, 'B9', SPECS.B9.selfR]);
-          for (const p of yardPicks) {
-            site[p.key].push([p.la, p.lo, p.yaw]);
-            placed.push([p.x, p.z, p.key, SPECS[p.key].selfR]);
-          }
-          heroYardPlaced = true;
-          console.log(`[hero-b9-yard] ${sid} wall L=${c.L.toFixed(1)}m yaw=${b9Hit.yaw} nz=${c.nz.toFixed(2)}:`);
-          console.log(`  B9=(${b9Hit.la}, ${b9Hit.lo}, yaw=${b9Hit.yaw}, yOff=${SPECS.B9.yOff})`);
-          for (const p of yardPicks) console.log(`  ${p.key}=(${p.la}, ${p.lo}, yaw=${p.yaw}) fwd=${p.fwd}m side=${p.side}m`);
+      }
+      if (v0Pick && t0Pick) {
+        site.V0.push([v0Pick.la, v0Pick.lo, v0Pick.yaw, SPECS.V0.yOff]);
+        placed.push([v0Pick.x, v0Pick.z, 'V0', SPECS.V0.selfR]);
+        site.T0.push([t0Pick.la, t0Pick.lo, t0Pick.yaw]);
+        placed.push([t0Pick.x, t0Pick.z, 'T0', SPECS.T0.selfR]);
+        heroParkPlaced = true;
+        console.log(`[hero-b10-park] ${sid} beside upgraded ${anc.tag}=(${anc.la}, ${anc.lo}, yaw=${anc.yaw}):`);
+        console.log(`  V0=(${v0Pick.la}, ${v0Pick.lo}, yaw=${v0Pick.yaw}, yOff=${SPECS.V0.yOff}) d=(${v0Pick.dx}, ${v0Pick.dz})`);
+        console.log(`  T0=(${t0Pick.la}, ${t0Pick.lo}, yaw=${t0Pick.yaw}) d=(${t0Pick.dx}, ${t0Pick.dz})`);
+      }
+    }
+  }
+}
+
+// ── Hero 3: Hanok / Alley Service Dustpan (D0) right beside Upgraded Shoulder-Band Onggi (O) ──
+{
+  let heroHanokPlaced = false;
+  for (const sid of ['ikseon-alley', 'bukchon-slope', 'seongbuk-slope', 'gwangjang-market']) {
+    if (heroHanokPlaced) break;
+    const site = sitesById.get(sid);
+    const edges = collectWallEdges(site, 200, { minH: 3.0, maxH: 18.0, minLen: 3.4 });
+    for (const oEnt of site.O || []) {
+      if (heroHanokPlaced) break;
+      const [ola, olo] = oEnt;
+      const ox = toX(olo), oz = toZ(ola);
+      // Sort edges by distance to this upgraded onggi
+      const ranked = edges.map(c => {
+        const mx = c.ax + c.ex * 0.5, mz = c.az + c.ez * 0.5;
+        return { c, d: Math.hypot(mx - ox, mz - oz) };
+      }).filter(e => e.d < 16).sort((a, b) => a.d - b.d);
+      for (const { c } of ranked) {
+        if (heroHanokPlaced) break;
+        const ts = c.L >= 9.0 ? [0.22, 0.35, 0.65, 0.78] : [0.3, 0.5, 0.7];
+        for (const t of ts) {
+          if (heroHanokPlaced) break;
+          if (c.L >= 5.8 && Math.abs((t - 0.5) * c.L) < 2.2) continue;
+          const hit = checkWallSpot('D0', c, t, { minSelf: 2.4 });
+          if (!hit) continue;
+          const distO = Math.hypot(hit.wx - ox, hit.wz - oz);
+          if (distO < 2.4 || distO > 10.5) continue;
+          site.D0.push(hit.entry);
+          placed.push([hit.wx, hit.wz, 'D0', SPECS.D0.selfR]);
+          heroHanokPlaced = true;
+          console.log(`[hero-b10-hanok] ${sid} beside upgraded O=(${ola}, ${olo}) dist=${distO.toFixed(1)}m:`);
+          console.log(`  D0=(${hit.la}, ${hit.lo}, yaw=${hit.yaw})`);
         }
       }
     }
   }
 }
 
-// ── 1. Distributed Market Folding Trestle Tables (M9) ──
-const MARKET_M9 = [
-  { id: 'gwangjang-market', M9: 3, radius: 250 },
-  { id: 'namdaemun-market', M9: 3, radius: 250 },
-  { id: 'mangwon-market',   M9: 2, radius: 250 },
-  { id: 'tongin-market',    M9: 2, radius: 250 },
-  { id: 'euljiro-alley',    M9: 2, radius: 260 },
-  { id: 'seongsu-alley',    M9: 2, radius: 260 },
-  { id: 'ikseon-alley',     M9: 1, radius: 250 },
-];
-for (const mt of MARKET_M9) {
-  const site = sitesById.get(mt.id);
-  if (mt.M9 > site.M9.length) findGroundSpots(site, 'M9', mt.M9, mt.radius, { minSelf: 3.4, minBldg: 1.0 });
-}
-
-// ── 2. Distributed Service-Yard Roof Access Hatches (H9) ──
-const YARD_H9 = [
-  { id: 'seongsu-alley', H9: 3, radius: 260 },
-  { id: 'euljiro-alley', H9: 3, radius: 260 },
-  { id: 'gangnam-plaza', H9: 2, radius: 260 },
-  { id: 'yeouido-plaza', H9: 2, radius: 260 },
-  { id: 'ikseon-alley',  H9: 2, radius: 250 },
-  { id: 'hannam-alley',  H9: 2, radius: 260 },
-  { id: 'yeonnam-alley', H9: 1, radius: 260 },
-];
-for (const ht of YARD_H9) {
-  const site = sitesById.get(ht.id);
-  if (ht.H9 > site.H9.length) findGroundSpots(site, 'H9', ht.H9, ht.radius, { minSelf: 3.8, minBldg: 1.1 });
-}
-
-// ── 3. Distributed Service-Yard Whirlybird Turbines (T9) & Gooseneck Vents (G9) ──
-const YARD_VENTS = [
-  { id: 'seongsu-alley',    T9: 3, G9: 3, radius: 260 },
-  { id: 'euljiro-alley',    T9: 3, G9: 3, radius: 260 },
-  { id: 'gwangjang-market', T9: 2, G9: 2, radius: 250 },
-  { id: 'gangnam-plaza',    T9: 2, G9: 2, radius: 260 },
-  { id: 'ikseon-alley',     T9: 2, G9: 2, radius: 250 },
-  { id: 'hannam-alley',     T9: 2, G9: 2, radius: 260 },
-  { id: 'yeonnam-alley',    T9: 1, G9: 1, radius: 260 },
-];
-for (const vt of YARD_VENTS) {
-  const site = sitesById.get(vt.id);
-  if (vt.T9 > site.T9.length) findGroundSpots(site, 'T9', vt.T9, vt.radius, { minSelf: 3.5, minBldg: 1.0 });
-  if (vt.G9 > site.G9.length) findGroundSpots(site, 'G9', vt.G9, vt.radius, { minSelf: 3.5, minBldg: 1.0 });
-}
-
-// ── 4. Distributed Wall-Mounted Bus Information Terminals (B9) ──
-const WALL_B9 = [
-  { id: 'jongno-corridor',  B9: 3, radius: 270 },
-  { id: 'gangnam-plaza',    B9: 3, radius: 260 },
-  { id: 'euljiro-alley',    B9: 3, radius: 260 },
-  { id: 'seongsu-alley',    B9: 2, radius: 260 },
-  { id: 'myeongdong-plaza', B9: 2, radius: 260 },
-  { id: 'yeouido-plaza',    B9: 2, radius: 260 },
-];
-for (const wt of WALL_B9) {
-  const site = sitesById.get(wt.id);
-  if (site.B9.length >= wt.B9) continue;
-  const edges = collectWallEdges(site, wt.radius, { minH: 4.5, maxH: 24.0, minLen: 4.0 });
-  for (const c of edges) {
-    if (site.B9.length >= wt.B9) break;
-    const t = (c.L >= 4.0 && c.L < 5.8) ? 0.5 : (c.L >= 11.0 ? 0.22 : -1);
-    if (t < 0 || (c.L >= 5.8 && Math.abs((t - 0.5) * c.L) < 3.0 + SPECS.B9.hx)) continue;
-    const hit = checkWallSpot('B9', c, t, { minSelf: 3.4 });
-    if (hit) {
-      site.B9.push(hit.entry);
-      placed.push([hit.wx, hit.wz, 'B9', SPECS.B9.selfR]);
+// ── Helper: distributed wall-ground placement across sites ──
+function fillWallGround(key, plan, fallbackSites, targetTotal = 15) {
+  const spec = SPECS[key];
+  for (const item of plan) {
+    const site = sitesById.get(item.id);
+    if (!site || site[key].length >= item.want) continue;
+    const edges = collectWallEdges(site, item.radius || 260, { minH: 3.5, maxH: 22.0, minLen: 3.8 });
+    for (const c of edges) {
+      if (site[key].length >= item.want) break;
+      const t = (c.L >= 3.8 && c.L < 5.8) ? 0.5 : (c.L >= 9.5 ? 0.22 : -1);
+      if (t < 0 || (c.L >= 5.8 && Math.abs((t - 0.5) * c.L) < 2.6 + spec.hx)) continue;
+      const hit = checkWallSpot(key, c, t, { minSelf: 3.2 });
+      if (hit) {
+        site[key].push(hit.entry);
+        placed.push([hit.wx, hit.wz, key, spec.selfR]);
+      }
     }
   }
-}
-
-// Fallback top-up for wall prop B9 if under 15
-const WALL_FALLBACK_SITES = ['jongno-corridor', 'gangnam-plaza', 'euljiro-alley', 'seongsu-alley', 'myeongdong-plaza', 'yeouido-plaza', 'gwangjang-market', 'namdaemun-market', 'ikseon-alley', 'yeonnam-alley', 'hannam-alley'];
-{
-  let cur = sites.reduce((acc, s) => acc + s.B9.length, 0);
-  for (const sid of WALL_FALLBACK_SITES) {
-    if (cur >= 15) break;
+  let cur = sites.reduce((acc, s) => acc + s[key].length, 0);
+  for (const sid of fallbackSites) {
+    if (cur >= targetTotal) break;
     const site = sitesById.get(sid);
-    const edges = collectWallEdges(site, 280, { minH: 4.5, maxH: 24.0, minLen: 4.0 });
+    if (!site) continue;
+    const edges = collectWallEdges(site, 280, { minH: 3.5, maxH: 22.0, minLen: 3.8 });
     for (const c of edges) {
-      if (cur >= 15) break;
-      const ts = (c.L >= 4.0 && c.L < 5.8) ? [0.5] : (c.L >= 11.0 ? [0.22, 0.78] : []);
+      if (cur >= targetTotal) break;
+      const ts = (c.L >= 3.8 && c.L < 5.8) ? [0.5] : (c.L >= 9.5 ? [0.22, 0.78] : []);
       for (const t of ts) {
-        if (cur >= 15) break;
-        if (c.L >= 5.8 && Math.abs((t - 0.5) * c.L) < 3.0 + SPECS.B9.hx) continue;
-        const hit = checkWallSpot('B9', c, t, { minSelf: 3.0 });
+        if (cur >= targetTotal) break;
+        if (c.L >= 5.8 && Math.abs((t - 0.5) * c.L) < 2.6 + spec.hx) continue;
+        const hit = checkWallSpot(key, c, t, { minSelf: 3.0 });
         if (hit) {
-          site.B9.push(hit.entry);
-          placed.push([hit.wx, hit.wz, 'B9', SPECS.B9.selfR]);
+          site[key].push(hit.entry);
+          placed.push([hit.wx, hit.wz, key, spec.selfR]);
           cur++;
         }
       }
@@ -611,14 +617,96 @@ const WALL_FALLBACK_SITES = ['jongno-corridor', 'gangnam-plaza', 'euljiro-alley'
   }
 }
 
+// ── 1. Market Cable Ramps (C0, 15 ground-flush instances in markets & alleys) ──
+const MARKET_C0 = [
+  { id: 'gwangjang-market', want: 3, radius: 250 },
+  { id: 'namdaemun-market', want: 3, radius: 250 },
+  { id: 'mangwon-market',   want: 2, radius: 250 },
+  { id: 'tongin-market',    want: 2, radius: 250 },
+  { id: 'euljiro-alley',    want: 2, radius: 260 },
+  { id: 'seongsu-alley',    want: 2, radius: 260 },
+  { id: 'ikseon-alley',     want: 1, radius: 250 },
+];
+for (const mt of MARKET_C0) {
+  const site = sitesById.get(mt.id);
+  if (mt.want > site.C0.length) findGroundSpots(site, 'C0', mt.want, mt.radius, { minSelf: 3.4, minBldg: 1.0 });
+}
+
+// ── 2. Market Floor Squeegees (Q0, 15 wall-ground instances in markets & alleys) ──
+fillWallGround('Q0', [
+  { id: 'gwangjang-market', want: 3, radius: 250 },
+  { id: 'namdaemun-market', want: 3, radius: 250 },
+  { id: 'mangwon-market',   want: 2, radius: 250 },
+  { id: 'tongin-market',    want: 2, radius: 250 },
+  { id: 'euljiro-alley',    want: 2, radius: 260 },
+  { id: 'seongsu-alley',    want: 2, radius: 260 },
+  { id: 'yeonnam-alley',    want: 1, radius: 260 },
+], ['gwangjang-market', 'namdaemun-market', 'mangwon-market', 'tongin-market', 'euljiro-alley', 'seongsu-alley', 'ikseon-alley', 'yeonnam-alley', 'hannam-alley']);
+
+// ── 3. Market & Hanok Twig Brooms (B0, 15 wall-ground instances) ──
+fillWallGround('B0', [
+  { id: 'gwangjang-market', want: 3, radius: 250 },
+  { id: 'bukchon-slope',    want: 2, radius: 250 },
+  { id: 'ikseon-alley',     want: 2, radius: 250 },
+  { id: 'namdaemun-market', want: 2, radius: 250 },
+  { id: 'mangwon-market',   want: 2, radius: 250 },
+  { id: 'tongin-market',    want: 2, radius: 250 },
+  { id: 'seongbuk-slope',   want: 1, radius: 250 },
+  { id: 'euljiro-alley',    want: 1, radius: 260 },
+], ['gwangjang-market', 'bukchon-slope', 'ikseon-alley', 'namdaemun-market', 'mangwon-market', 'tongin-market', 'seongbuk-slope', 'euljiro-alley', 'seongsu-alley']);
+
+// ── 4. Park Irrigation Valve Boxes (V0, 15 ground-flush instances in parks & lawns) ──
+const PARK_V0 = [
+  { id: 'yeouido-park',      want: 3, radius: 260 },
+  { id: 'seoul-forest',      want: 3, radius: 260 },
+  { id: 'olympic-park',      want: 2, radius: 260 },
+  { id: 'boramae-park',      want: 2, radius: 260 },
+  { id: 'children-grand',    want: 2, radius: 260 },
+  { id: 'dream-forest',      want: 1, radius: 260 },
+  { id: 'yeouido-hanriver',  want: 1, radius: 260 },
+  { id: 'banpo-hanriver',    want: 1, radius: 260 },
+];
+for (const pt of PARK_V0) {
+  const site = sitesById.get(pt.id);
+  if (pt.want > site.V0.length) findGroundSpots(site, 'V0', pt.want, pt.radius, { minSelf: 3.5, minBldg: 1.0 });
+}
+
+// ── 5. Service Dustpans with Hanging Eye (D0, 15 wall-ground instances in hanok, alleys & markets) ──
+fillWallGround('D0', [
+  { id: 'ikseon-alley',     want: 3, radius: 250 },
+  { id: 'bukchon-slope',    want: 2, radius: 250 },
+  { id: 'euljiro-alley',    want: 2, radius: 260 },
+  { id: 'seongsu-alley',    want: 2, radius: 260 },
+  { id: 'gwangjang-market', want: 2, radius: 250 },
+  { id: 'namdaemun-market', want: 2, radius: 250 },
+  { id: 'hannam-alley',     want: 1, radius: 260 },
+  { id: 'yeonnam-alley',    want: 1, radius: 260 },
+], ['ikseon-alley', 'bukchon-slope', 'euljiro-alley', 'seongsu-alley', 'gwangjang-market', 'namdaemun-market', 'hannam-alley', 'yeonnam-alley', 'seongbuk-slope']);
+
+// ── 6. Trail Culverts with Recessed Joint (T0, 15 ground-flush instances on parks, trails & streams) ──
+const TRAIL_T0 = [
+  { id: 'yeouido-park',    want: 2, radius: 260 },
+  { id: 'seoul-forest',    want: 2, radius: 260 },
+  { id: 'namsan-trail',    want: 2, radius: 260 },
+  { id: 'inwangsan-trail', want: 2, radius: 260 },
+  { id: 'cheonggyecheon',  want: 2, radius: 260 },
+  { id: 'yangjaecheon',    want: 2, radius: 260 },
+  { id: 'olympic-park',    want: 1, radius: 260 },
+  { id: 'boramae-park',    want: 1, radius: 260 },
+  { id: 'dream-forest',    want: 1, radius: 260 },
+];
+for (const tt of TRAIL_T0) {
+  const site = sitesById.get(tt.id);
+  if (tt.want > site.T0.length) findGroundSpots(site, 'T0', tt.want, tt.radius, { minSelf: 3.6, minBldg: 1.0 });
+}
+
 // Top-up fallback for any ground prop still under 15
 const GROUND_FALLBACK_SITES = {
-  M9: ['gwangjang-market', 'namdaemun-market', 'mangwon-market', 'tongin-market', 'euljiro-alley', 'seongsu-alley', 'ikseon-alley', 'yeonnam-alley'],
-  H9: ['seongsu-alley', 'euljiro-alley', 'gangnam-plaza', 'yeouido-plaza', 'ikseon-alley', 'hannam-alley', 'yeonnam-alley', 'gwangjang-market'],
-  T9: ['seongsu-alley', 'euljiro-alley', 'gwangjang-market', 'gangnam-plaza', 'ikseon-alley', 'hannam-alley', 'yeonnam-alley', 'yeouido-plaza'],
-  G9: ['seongsu-alley', 'euljiro-alley', 'gwangjang-market', 'gangnam-plaza', 'ikseon-alley', 'hannam-alley', 'yeonnam-alley', 'yeouido-plaza'],
+  C0: ['gwangjang-market', 'namdaemun-market', 'mangwon-market', 'tongin-market', 'euljiro-alley', 'seongsu-alley', 'ikseon-alley', 'yeonnam-alley'],
+  V0: ['yeouido-park', 'seoul-forest', 'olympic-park', 'boramae-park', 'children-grand', 'dream-forest', 'yeouido-hanriver', 'banpo-hanriver', 'ttukseom-hanriver'],
+  T0: ['yeouido-park', 'seoul-forest', 'olympic-park', 'boramae-park', 'children-grand', 'dream-forest', 'cheonggyecheon', 'yangjaecheon', 'yeouido-hanriver', 'banpo-hanriver'],
 };
-for (const key of ['M9', 'H9', 'T9', 'G9']) {
+for (const key of ['C0', 'V0', 'T0']) {
   let cur = sites.reduce((acc, s) => acc + s[key].length, 0);
   if (cur >= 15) continue;
   for (const sid of GROUND_FALLBACK_SITES[key]) {
@@ -645,6 +733,7 @@ const b6Total = BATCH6_KEYS.reduce((a, k) => a + totals[k], 0);
 const b7Total = BATCH7_KEYS.reduce((a, k) => a + totals[k], 0);
 const b8Total = BATCH8_KEYS.reduce((a, k) => a + totals[k], 0);
 const b9Total = BATCH9_KEYS.reduce((a, k) => a + totals[k], 0);
+const b10Total = BATCH10_KEYS.reduce((a, k) => a + totals[k], 0);
 console.log(`Wrote ${outPath} (${finalSites.length} sites):`);
 console.log(`  Wave 16 (6 GLBs): ${w16Total}`, Object.fromEntries(WAVE16_KEYS.map(k => [k, totals[k]])));
 console.log(`  Wave 20 Batch 2 (10 GLBs): ${b2Total}`, Object.fromEntries(BATCH2_KEYS.map(k => [k, totals[k]])));
@@ -655,4 +744,5 @@ console.log(`  Wave 24 Batch 6 (8 GLBs): ${b6Total}`, Object.fromEntries(BATCH6_
 console.log(`  Wave 25 Batch 7 (8 GLBs): ${b7Total}`, Object.fromEntries(BATCH7_KEYS.map(k => [k, totals[k]])));
 console.log(`  Wave 26 Batch 8 (8 GLBs): ${b8Total}`, Object.fromEntries(BATCH8_KEYS.map(k => [k, totals[k]])));
 console.log(`  Wave 27 Batch 9 (5 GLBs): ${b9Total}`, Object.fromEntries(BATCH9_KEYS.map(k => [k, totals[k]])));
-console.log(`  Grand Total (81 GLBs): ${w16Total + b2Total + b3Total + b4Total + b5Total + b6Total + b7Total + b8Total + b9Total}`);
+console.log(`  Wave 28 Batch 10 (6 GLBs): ${b10Total}`, Object.fromEntries(BATCH10_KEYS.map(k => [k, totals[k]])));
+console.log(`  Grand Total (87 GLBs): ${w16Total + b2Total + b3Total + b4Total + b5Total + b6Total + b7Total + b8Total + b9Total + b10Total}`);
