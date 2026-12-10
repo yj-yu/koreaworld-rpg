@@ -7,6 +7,7 @@ Pass -- --slat-fasteners to export the unplaced fastener variant.
 Pass -- --foot-anchors to export the unplaced surface-mount variant.
 Pass -- --rounded-seat-edges to export the unplaced rounded seat variant.
 Pass -- --rounded-tabletop-edges to export the unplaced rounded tabletop variant.
+Pass -- --tube-end-plugs to export the unplaced recessed crossmember plug variant.
 """
 import argparse
 import sys
@@ -26,14 +27,16 @@ FASTENED_FILENAME = "seoul-park-picnic-table-illustrative-slat-fasteners.glb"
 ANCHORED_FILENAME = "seoul-park-picnic-table-illustrative-foot-anchors.glb"
 ROUNDED_FILENAME = "seoul-park-picnic-table-illustrative-rounded-seat-edges.glb"
 ROUNDED_TABLETOP_FILENAME = "seoul-park-picnic-table-illustrative-rounded-tabletop-edges.glb"
+PLUGGED_FILENAME = "seoul-park-picnic-table-illustrative-tube-end-plugs.glb"
 FRAME = (0.25, 0.29, 0.27)
 TIMBER = (0.59, 0.40, 0.25)
 SLAT_COLORS = (TIMBER, (0.62, 0.43, 0.28), (0.56, 0.38, 0.24))
 FASTENER = (0.54, 0.55, 0.53)
+END_PLUG = (0.12, 0.13, 0.12)
 
 
 def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=False,
-          rounded_seat_edges=False, rounded_tabletop_edges=False):
+          rounded_seat_edges=False, rounded_tabletop_edges=False, tube_end_plugs=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.62, 0.62)
@@ -76,9 +79,29 @@ def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=F
                                     (x, y, height + 0.001), cap_bot=False)
                     add_part(mesh, colors, head, FASTENER)
 
+    def plugged_crossmember(x):
+        rail = make_box(0.060, 1.43, 0.052, (x, 0, 0.373))
+        rail.normal_update()
+        ends = [face for face in rail.faces if abs(face.normal.y) > 0.9]
+        # Inset both end faces and recess them behind the original tube ends.
+        # Separate the plug faces at the color boundary for the vertex-color bake.
+        bmesh.ops.inset_individual(rail, faces=ends, thickness=0.004, depth=0.0)
+        plugs = bmesh.new()
+        for face in ends:
+            setback = 0.004 if face.calc_center_median().y > 0 else -0.004
+            for vertex in face.verts:
+                vertex.co.y -= setback
+            plugs.faces.new([plugs.verts.new(vertex.co) for vertex in face.verts])
+        bmesh.ops.delete(rail, geom=ends, context="FACES_ONLY")
+        add_part(mesh, colors, rail, FRAME)
+        add_part(mesh, colors, plugs, END_PLUG)
+
     # Two steel frames support the table and span both fixed benches.
     for x in support_x:
-        box((0.060, 1.43, 0.052), (x, 0, 0.373), FRAME)
+        if tube_end_plugs:
+            plugged_crossmember(x)
+        else:
+            box((0.060, 1.43, 0.052), (x, 0, 0.373), FRAME)
         box((0.072, 0.61, 0.051), (x, 0, 0.691), FRAME)
         for side in (-1, 1):
             box((0.115, 0.120, 0.010), (x, side * 0.260, 0.005), FRAME)
@@ -127,6 +150,8 @@ if __name__ == "__main__":
                          help="Export rounded outer bench slats")
     variant.add_argument("--rounded-tabletop-edges", action="store_true",
                          help="Export rounded outer tabletop slats")
+    variant.add_argument("--tube-end-plugs", action="store_true",
+                         help="Export recessed plugs at both ends of the bench crossmembers")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     filename = str(args.baseline.resolve()) if args.baseline else FILENAME
     if args.braced:
@@ -139,7 +164,9 @@ if __name__ == "__main__":
         filename = ROUNDED_FILENAME
     elif args.rounded_tabletop_edges:
         filename = ROUNDED_TABLETOP_FILENAME
+    elif args.tube_end_plugs:
+        filename = PLUGGED_FILENAME
     build(filename, baseline=args.baseline is not None, braced=args.braced,
           slat_fasteners=args.slat_fasteners, foot_anchors=args.foot_anchors,
           rounded_seat_edges=args.rounded_seat_edges,
-          rounded_tabletop_edges=args.rounded_tabletop_edges)
+          rounded_tabletop_edges=args.rounded_tabletop_edges, tube_end_plugs=args.tube_end_plugs)
