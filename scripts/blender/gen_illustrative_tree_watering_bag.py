@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_tree_watering_bag.py
 Pass -- --lifting-straps to export the unplaced strap variant.
+Pass -- --zipper-pull to export the unplaced strap variant with a zipper tab.
 """
 import argparse
 import sys
@@ -9,7 +10,7 @@ from math import cos, hypot, pi, sin
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -18,6 +19,7 @@ from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_expor
 
 FILENAME = "seoul-tree-watering-bag-illustrative.glb"
 STRAP_VARIANT = "seoul-tree-watering-bag-illustrative-lifting-straps.glb"
+PULL_VARIANT = "seoul-tree-watering-bag-illustrative-zipper-pull.glb"
 # From the ground around the swollen outer wall, then down the trunk opening.
 # Columns are height, radius, fold amplitude, and fabric tint.
 PROFILE = (
@@ -89,22 +91,56 @@ def make_lifting_strap(x):
     return mesh
 
 
-def main(*, lifting_straps=False):
+def make_zipper_pull(center, rotation):
+    mesh = bmesh.new()
+    # Outer and inner contours in the slider's local XZ plane. The upper
+    # bridge seats in the slider while the lower end tapers away from it.
+    contours = (
+        ((-.004, -.004), (.004, -.004), (.008, -.010), (.009, -.028),
+         (.006, -.032), (-.006, -.032), (-.009, -.028), (-.008, -.010)),
+        ((-.002, -.012), (.002, -.012), (.004, -.015), (.005, -.024),
+         (.003, -.027), (-.003, -.027), (-.005, -.024), (-.004, -.015)),
+    )
+    rings = []
+    for thickness_offset in (-.0015, .0015):
+        for contour in contours:
+            rings.append([
+                mesh.verts.new(center + rotation @ Vector(
+                    (x, -.005 + .32 * (z + .004) + thickness_offset, z)))
+                for x, z in contour
+            ])
+    outer_back, inner_back, outer_front, inner_front = rings
+    for a, b in ((outer_back, inner_back), (inner_back, inner_front),
+                 (inner_front, outer_front), (outer_front, outer_back)):
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            mesh.faces.new((a[i], a[j], b[j], b[i]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main(*, lifting_straps=False, zipper_pull=False):
     clear_scene()
     mesh, colors = make_bag()
-    slider = make_box(.015, .014, .024, (0, -.153, .528),
-                      rot=Matrix.Rotation(-.53, 3, "X"))
+    center = Vector((0, -.153, .528))
+    rotation = Matrix.Rotation(-.53, 3, "X")
+    slider = make_box(.015, .014, .024, center, rot=rotation)
     add_part(mesh, colors, slider, (.29, .30, .24))
-    if lifting_straps:
+    if lifting_straps or zipper_pull:
         for x in (-.117, .117):
             add_part(mesh, colors, make_lifting_strap(x), (.10, .12, .09))
     filename = STRAP_VARIANT if lifting_straps else FILENAME
+    if zipper_pull:
+        add_part(mesh, colors, make_zipper_pull(center, rotation), (.21, .22, .17))
+        filename = PULL_VARIANT
     finalize_and_export(filename, mesh, colors, roughness=.78, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lifting-straps", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--lifting-straps", action="store_true")
+    variants.add_argument("--zipper-pull", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(lifting_straps=args.lifting_straps)
+    main(lifting_straps=args.lifting_straps, zipper_pull=args.zipper_pull)

@@ -2,6 +2,7 @@
 // 시민 뼈 애니메이션(walk-bones.bin)에 대기 포즈를 아키타입마다 덧붙인다 (Blender 없이, 기존 Idle 4프레임 16~19를 바탕으로 본 행렬만 돌림).
 //   프레임 20~23: 서서 통화 (왼손을 귀에)
 //   프레임 24~27: 벤치에 앉기 (골반을 좌판 높이로 내리고 허벅지는 앞으로, 정강이는 아래로, 손은 무릎 위)
+//   프레임 28~31: 손 흔들기 (왼팔을 어깨 위로 들고 아래팔을 좌우로 흔든다. 플레이어 인사, 거리 공연 손짓)
 // 관절 위치는 메시의 본 블렌드 구역(TEXCOORD_0 = b0*256+b1, w0)에서 추정한다.
 // 원본 Walk/Idle 프레임은 그대로 두므로 걷기, 서 있기 모습은 바뀌지 않는다. 다시 돌려도 같은 결과(앞 20프레임만 읽음).
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import crypto from 'node:crypto';
 
 const MAN = 'public/models/citizens/manifest.json', BIN = 'public/models/citizens/walk-bones.bin';
 const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), ba = man.boneAnimation, Q = ba.quantScale, NB = 20, NA = man.archetypes.length;
-const SRC_F = 20, OUT_F = 28, SEAT = .44, raw = new Int16Array(new Uint8Array(fs.readFileSync(BIN)).buffer);
+const SRC_F = 20, OUT_F = 32, SEAT = .44, raw = new Int16Array(new Uint8Array(fs.readFileSync(BIN)).buffer);
 const srcF = raw.length / (NA * NB * 12);
 const mat = (a, f, b) => { const o = ((a * srcF + f) * NB + b) * 12; return Array.from(raw.subarray(o, o + 12), v => v / Q); };
 
@@ -92,9 +93,18 @@ man.archetypes.forEach((arch, a) => {
     if (!k) report.push([arch.id + ':sit', +(-T[1]).toFixed(3), arms.map(r => +r[5])]);
     for (let b = 0; b < NB; b++) out.set(M[b].map(v => Math.round(v * Q)), ((a * OUT_F + 24 + k) * NB + b) * 12);
   }
+  // 손 흔들기: 위팔은 옆 위로, 아래팔은 위로 세우고 프레임마다 좌우로 흔든다 (sin 한 주기 4프레임)
+  for (let k = 0; k < 4; k++) {
+    const M = Array.from({ length: NB }, (_, b) => mat(a, 16 + k, b)), sw = Math.sin(k / 4 * Math.PI * 2) * .5;
+    const s0 = xf(M[UA], sh), R1 = rotTo(sub(xf(M[UA], el), s0), [side * .62, .72, .18]);
+    for (const b of [UA, LA, WR]) M[b] = around(M[b], R1, s0);
+    const e0 = xf(M[UA], el), R2 = rotTo(sub(xf(M[LA], wr), e0), [side * (.12 + sw), 1, .12]);
+    for (const b of [LA, WR]) M[b] = around(M[b], R2, e0);
+    for (let b = 0; b < NB; b++) out.set(M[b].map(v => Math.round(v * Q)), ((a * OUT_F + 28 + k) * NB + b) * 12);
+  }
 });
 const buf = Buffer.from(out.buffer);
 fs.writeFileSync(BIN, buf);
-Object.assign(ba, { framesPerArchetype: OUT_F, phoneFrames: 4, sitFrames: 4, texHeight: NA * OUT_F, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'), poseGenerator: 'scripts/bake-citizen-idle-poses.mjs' });
+Object.assign(ba, { framesPerArchetype: OUT_F, phoneFrames: 4, sitFrames: 4, waveFrames: 4, texHeight: NA * OUT_F, bytes: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'), poseGenerator: 'scripts/bake-citizen-idle-poses.mjs' });
 fs.writeFileSync(MAN, JSON.stringify(man, null, 2) + '\n');
 console.log('idle pose frames baked', buf.length, 'bytes; [archetype, upperArmLen, wristToEarGap]:', JSON.stringify(report));
