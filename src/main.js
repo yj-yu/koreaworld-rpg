@@ -471,7 +471,7 @@ stBtn.onclick = () => {
   } else toast(T[8]);
 };
 
-let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast });
+let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt } });
 
 function stepWorld(dt, fdt, live) {
   mobile.update(dt, fdt);
