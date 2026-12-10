@@ -388,7 +388,7 @@ export function* planSignsGen(shops, ctx) {
     const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
     const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []);
-    if (f[5] < y1 + .35 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
+    if (f[5] < y1 + .5 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
     for (const te of [t + hw + .5, t - hw - .5]) {
       if (te < .62 || te > L - .62 || vs.some(v => Mabs(v - te) < 1.6)) continue;
       let ok = 1;

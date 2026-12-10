@@ -23,8 +23,9 @@ NAMES = {
     'bongeunsa': ('봉은사', '강남구'),
     'jogyesa-gate': ('조계사 일주문', '종로구'),
     'ujeongchongguk': ('우정총국', '종로구'),
+    'seonjeongneung': ('선정릉', '강남구'),
 }
-LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국'}
+LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분'}
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 BODY, ROOF = 0x9a3a2a, 0x4b5159
 

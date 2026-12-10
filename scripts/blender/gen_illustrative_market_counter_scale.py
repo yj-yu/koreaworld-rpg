@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_market_counter_scale.py
 Add -- --formed-tray to export the unplaced formed-tray variant.
 Add -- --recessed-dial to export the formed tray with a raised dial bezel.
+Add -- --stainless-tray to export the recessed-dial scale with a separate tray finish.
 """
 
 from math import cos, pi, radians, sin
@@ -109,8 +110,9 @@ def make_raised_bezel():
     return bezel
 
 
-def main(formed_tray=False, recessed_dial=False):
+def main(formed_tray=False, recessed_dial=False, stainless_tray=False):
     clear_scene()
+    recessed_dial = recessed_dial or stainless_tray
     mesh, colors = bmesh.new(), {}
     enamel = (0.35, 0.49, 0.41)
     dark = (0.19, 0.22, 0.21)
@@ -154,10 +156,17 @@ def main(formed_tray=False, recessed_dial=False):
     suffix = "-formed-tray" if formed_tray else ""
     if recessed_dial:
         suffix = "-recessed-dial"
+    if stainless_tray:
+        suffix = "-stainless-tray"
+    # The paint and dial are dielectric. The exposed tray takes a broader
+    # highlight than polished chrome so the rolled lip stays legible.
+    finishes = (("SatinStainlessTray", (steel,), 0.36, 1.0),) if stainless_tray else ()
     finalize_and_export(f"market-counter-scale-illustrative{suffix}.glb", mesh, colors,
-                        roughness=0.52, metallic=0.17, illustrative=True)
+                        roughness=0.52, metallic=0 if stainless_tray else 0.17,
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(formed_tray="--formed-tray" in args, recessed_dial="--recessed-dial" in args)
+    main(formed_tray="--formed-tray" in args, recessed_dial="--recessed-dial" in args,
+         stainless_tray="--stainless-tray" in args)

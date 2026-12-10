@@ -71,7 +71,7 @@ const clampU16 = v => Math.max(0, Math.min(65535, Math.round(v)));
 
 /**
  * Node/Browser 공용 청크 인코더
- * buildings: [{ h, k, flags, pts: [x0,z0,...] }]
+ * buildings: [{ h, k, hEst, flags, pts: [x0,z0,...] }] (hEst: height is an estimate, kind byte bit 7)
  * roads:     [{ c, w, flags, pts: [x0,z0,...] }]
  */
 export function encodeChunk(tx, tz, buildings, roads) {
@@ -95,7 +95,7 @@ export function encodeChunk(tx, tz, buildings, roads) {
   for (const b of buildings) {
     const nPts = b.pts.length >> 1;
     dv.setUint16(o, clampU16(b.h * 10), true); o += 2;
-    dv.setUint8(o, b.k & 255); o += 1;
+    dv.setUint8(o, (b.k & 127) | (b.hEst ? 128 : 0)); o += 1;
     dv.setUint8(o, b.flags & 255); o += 1;
     dv.setUint16(o, nPts, true); o += 2;
     for (let i = 0; i < b.pts.length; i += 2) {

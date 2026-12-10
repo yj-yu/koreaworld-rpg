@@ -21,7 +21,7 @@ export function createCarjack(g) {
     fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
     radioOff: '📻 라디오 끔', theft: '차량 탈취', copTheft: '순찰차 탈취', witness: '목격자 신고', punch: '👊 퍽! 운전자가 반격했습니다', bang: '✊ 쾅쾅! 운전자가 창문을 두드립니다',
     helpT: '차량 탈취, 시점',
-    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['운전 중 도색 (3,000원, 경찰 없으면 수배 해제)', 'P'], ['택시를 몰면 손님이 노란 기둥에서 기다림', ''], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
+    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['운전 중 도색 (3,000원, 경찰 없으면 수배 해제)', 'P'], ['택시를 몰면 손님이 노란 기둥에서 기다림', ''], ['운전 중 네온 언더글로우 (2,000원, 색 바꾸기)', 'Shift+P'], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
   };
   const FLEE = ['으악! 내 차!', '경찰 불러요!!', '할부도 안 끝났는데!', '보험 처리 되나...', '거기 서!', '오늘 세차했단 말이야!', '블랙박스 다 찍혔어!'];
   const ANGRY = ['너 거기 안 서?!', '내 차 내놔!', '내려! 당장 내려!', '번호판 외웠어!'];
@@ -79,7 +79,7 @@ export function createCarjack(g) {
     const F = fl(), sp = F?.currentSpec;
     if (sp && st.mode === 'walk' && !(jack && jack.swapped)) {
       const air = sp.kind === 'plane' || sp.kind === 'heli';
-      solidBox(C.pos.x, C.pos.y - 0.1, C.pos.z, C.yaw + PI, sp.length * (air ? 0.3 : 0.5), sp.width * (air ? 0.3 : 0.5), sp.height || 1.5, coast ? coast.v : 0, 'me');
+      solidBox(C.pos.x, C.pos.y - 0.1, C.pos.z, C.yaw + PI, (sp.length || 4.6) * (air ? 0.3 : 0.5), (sp.width || 1.85) * (air ? 0.3 : 0.5), sp.height || 1.5, coast ? coast.v : 0, 'me'); // 사양에 길이,폭이 없는 차(기본 차 등)는 승용차 크기로: 없으면 위치가 NaN이 되어 화면이 검게 됨
     }
     pushProps(P, 0.36, P.y);
     if (fling) {
@@ -693,12 +693,36 @@ export function createCarjack(g) {
     else toast('🎨 새 색으로 도색했습니다 (-3,000원)');
   }
 
+  // ---- 네온 언더글로우 (운전 중 Shift+P): 2,000원, 색을 차례로 바꾸고 마지막에 끔. 가산 혼합 판 하나(조명 추가 없음) ----
+  const NEON = [0xff2bd6, 0x00e5ff, 0x39ff14, 0xffe600, 0xff3b30];
+  let neon = null, neonI = -1;
+  // 가장자리가 부드럽게 사라지는 둥근 빛 무늬(캔버스 한 장)
+  function glowTex() {
+    const c = D.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  }
+  function cycleNeon() {
+    const F = fl(), sp = F?.currentSpec;
+    if (st.mode !== 'drive' || !sp || sp.kind === 'plane' || sp.kind === 'heli') return;
+    if (neonI + 1 < NEON.length) { const q = G().quests; if (q?.addWon && q.addWon(-2000) === false) { toast('💡 네온 값 2,000원이 부족합니다'); return; } }
+    neonI = neonI + 1 >= NEON.length ? -1 : neonI + 1;
+    if (!neon) {
+      neon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+      neon.renderOrder = 2;
+    }
+    if (neonI < 0) { neon.visible = false; toast('💡 네온 끔'); return; }
+    if (neon.parent !== F.root) F.root.add(neon);
+    neon.scale.set(sp.width * 1.6, 1, sp.length * 1.25); neon.position.set(0, 0.06, 0); neon.material.color.setHex(NEON[neonI]); neon.visible = true;
+    toast('💡 네온 언더글로우 장착 (-2,000원, Shift+P로 색 바꾸기)');
+  }
+
   // ---- 키 ----
   addEventListener('keydown', e => {
     if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
     if (e.code === 'KeyC' && st.mode !== 'fly') setFp(!fp);
     else if (e.code === 'KeyR' && st.mode === 'drive' && !C.raceMode) radioOn(station + 1);
-    else if (e.code === 'KeyP' && st.mode === 'drive') repaint();
+    else if (e.code === 'KeyP' && st.mode === 'drive') { if (e.shiftKey) cycleNeon(); else repaint(); }
   });
 
   G().ensureUi?.()?.then?.(u => u?.addHelp?.(T.helpT, T.help));
@@ -713,7 +737,7 @@ export function createCarjack(g) {
   let scanT = 0, scanT2 = 0, near = null;
   return {
     f,
-    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, repaint, get taxi() { return taxi; }, get stats() { return { ...save }; },
+    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get stats() { return { ...save }; },
     nearest, pushProps, avoid, get obstacles() { return obs; },
     update(dt) {
       lastDt = min(dt, 0.05);
