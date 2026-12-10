@@ -3485,6 +3485,8 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 ### 먼저: main에서 bake-bike-parks가 import 때 죽음 (리드 재생성에도 걸림)
 - 원인: Wave 17 번들 다이어트(a6cae375)부터 `src/subway.js` 모듈 첫 줄이 `D = document`를 읽음. 우리 빈 DOM 대역은 import 뒤 `if (AVOID)` 안에서 만들어서 `ReferenceError: document is not defined`. node-shim의 전역 postMessage(6c7b890f) 건과는 별개.
 - 고침: 대역 두 줄을 subway.js import 앞으로 옮김(+4/−3, 우리 스크립트만, subway.js는 안 건드림).
+- bc14d94a 확인: A5cu,A5ct,이 패치 모두 `git apply --check` 통과. A5cu 적용 트리에서 `regen --check`(JOBS 3) 9/9 최신, 297s — 리드 재생성 결과(놀이터 1,244, 거치대 6,122, 운동장 827)가 내 측정과 같음.
+- **bc14d94a 뒤: 이 패치는 버려도 됨** — 리드가 node-shim에 무동작 document를 넣어(B99) 같은 문제가 해결됨. 패치는 bc14d94a에도 적용되지만 `document ??=`라 효과 없음(중복).
 - 확인: a12a8fa0와 a0436056 두 트리에서 고친 스크립트로 regen 전체 통과. a0436056에서 bike-parks 결과는 커밋된 bake와 같음(바뀐 것은 이미 알던 apt-yards 슬롯 22 한 행뿐) → 대역 위치를 옮겨도 배치 결과 불변.
 - main에 남은 또 하나의 어긋남: 도로 병합이 `src/worker-tables.js`를 바꿨는데 `public/data/worker-tables.json`은 그대로 — `[11][1]` 부동소수 끝자리 하나(0.3746242985388657 → …575). 무해, regen이 다시 씀.
 
