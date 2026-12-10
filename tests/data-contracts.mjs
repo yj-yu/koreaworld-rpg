@@ -87,6 +87,7 @@ const consumers = {
   'streamer-shaders.json': ['src/seoul-boot.js'],
   'subway-meta.json': ['src/subway.js'],
   'subway-stations.json': ['src/main.js', 'src/props/rooftop-props.js'],
+  'tower-names.json': ['public/props-ext/sign-extras.js'],
   'traffic-meta.json': ['src/traffic/index.js'],
   'worker-tables.json': ['src/worker-init-data.js'],
   'world-static.json': ['src/seoul-boot.js'],

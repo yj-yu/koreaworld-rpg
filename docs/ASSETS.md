@@ -587,3 +587,10 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - 위치: Overture Maps base/infrastructure `class bench|waste_basket|toilets` 점(OpenStreetMap 기여자, ODbL), 실내,지하 제외. `scripts/fetch-overture-street-furniture.py` → `raw/overture/street-furniture.json`(저장소 밖) → `scripts/bake-street-furniture.mjs` → `public/chunks/bake*.json` 슬롯 148(벤치), 58(휴지통), `public-toilet`(150).
 - 건물 안 점은 빼고, 차도,보행로 위 점은 가장자리로 최대 수 m 밀어낸다. 방향은 OSM direction 태그, 없으면 가장 가까운 길 쪽(estimated).
 - 화장실 모델: `public/models/public-toilet.glb`, `scripts/gen-public-toilet-glb.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 6 x 4 m 단층 일반형 예시이며 개별 시설 실측이 아니다(estimated).
+
+## 고층 건물 꼭대기 이름 (tower-names)
+- 이름: Overture Maps buildings 이름(OpenStreetMap 기여자, ODbL), 높이 45 m 또는 15층 이상, 아파트 동 제외. `scripts/fetch-overture-tower-names.py` → `raw/overture/tower-names.json`(저장소 밖) → `scripts/build-tower-names.mjs` → `public/data/tower-names.json`(831동).
+- 폭 14 m 넘는 벽 꼭대기 아래에 흰 글자로 그린다(번들 밖 `public/props-ext/sign-extras.js`). 실제 간판 글자,위치,색이 아닌 추정(estimated). 옥상 간판 후보 상호가 있는 건물은 뺀다.
+
+## 한강 교명판 (han-bridge-names)
+- 이름: `public/data/han-river.json` 교량 이름. 다리 양끝 램프 시작점 좌우의 화강석 판과 글자 모양,크기,자리는 추정(estimated).
