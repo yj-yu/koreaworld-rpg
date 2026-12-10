@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append -- --end-grain to export the separate cut-face variant.
 Append -- --weathered-base to export the cut-face variant with ground-line staining.
 Append -- --eased-groove to export the weathered variant with eased groove edges.
+Append -- --eased-crown to also soften the transition into the sloped crown.
 """
 import argparse
 import sys
@@ -21,6 +22,7 @@ FILENAME = "seoul-park-timber-bollard-illustrative.glb"
 END_GRAIN_FILENAME = "seoul-park-timber-bollard-illustrative-end-grain.glb"
 WEATHERED_FILENAME = "seoul-park-timber-bollard-illustrative-weathered-base.glb"
 EASED_GROOVE_FILENAME = "seoul-park-timber-bollard-illustrative-eased-groove.glb"
+EASED_CROWN_FILENAME = "seoul-park-timber-bollard-illustrative-eased-crown.glb"
 TIMBER = (0.44, 0.31, 0.20)
 GROUND_STAIN = (0.30, 0.24, 0.17)
 KERF = (0.29, 0.20, 0.14)
@@ -52,7 +54,7 @@ def add_end_grain(mesh, colors, rim):
     mesh.faces.new(outer)
 
 
-def build_bollard(end_grain=False, weathered_base=False, eased_groove=False):
+def build_bollard(end_grain=False, weathered_base=False, eased_groove=False, eased_crown=False):
     mesh, colors = bmesh.new(), {}
     groove = (
         (0.627, 0.080, TIMBER),
@@ -73,12 +75,20 @@ def build_bollard(end_grain=False, weathered_base=False, eased_groove=False):
             (0.6405, 0.0795, TIMBER),
             (0.642, 0.080, TIMBER),
         )
+    crown_shoulder = ((0.739, 0.080, TIMBER),)
+    if eased_crown:
+        # Spread the change in slope over 10 mm and rejoin the original taper.
+        crown_shoulder = (
+            (0.734, 0.080, TIMBER),
+            (0.739, 0.0788, TIMBER),
+            (0.744, 0.080 - 0.040 * 0.005 / 0.041, TIMBER),
+        )
     # Z=0 is grade. The 8 mm chamfers continue through a routed groove,
     # and the four crown slopes shed water away from the small end face.
     profile = (
         (-0.180, 0.080, TIMBER),
         *groove,
-        (0.739, 0.080, TIMBER),
+        *crown_shoulder,
         (0.780, 0.040, CROWN),
     )
     if weathered_base:
@@ -121,15 +131,17 @@ if __name__ == "__main__":
     variant.add_argument("--end-grain", action="store_true")
     variant.add_argument("--weathered-base", action="store_true")
     variant.add_argument("--eased-groove", action="store_true")
+    variant.add_argument("--eased-crown", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build_bollard(
-        end_grain=args.end_grain or args.weathered_base or args.eased_groove,
-        weathered_base=args.weathered_base or args.eased_groove,
-        eased_groove=args.eased_groove,
-    )
+    eased_groove = args.eased_groove or args.eased_crown
+    weathered_base = args.weathered_base or eased_groove
+    mesh, colors = build_bollard(args.end_grain or weathered_base, weathered_base,
+                                 eased_groove, args.eased_crown)
     filename = FILENAME
-    if args.eased_groove:
+    if args.eased_crown:
+        filename = EASED_CROWN_FILENAME
+    elif args.eased_groove:
         filename = EASED_GROOVE_FILENAME
     elif args.weathered_base:
         filename = WEATHERED_FILENAME
