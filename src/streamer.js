@@ -1051,6 +1051,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const runCJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, cClr, async () => {
     const { k, m, lod } = it; await workersReady;
     const ttx = Mf(m.tx / 2), ttz = Mf(m.tz / 2), tKey2 = terrainTileKey(ttx, ttz), ndx = m.tx & 1 ? 1 : -1, ndz = m.tz & 1 ? 1 : -1;
+    // 근경 청크는 이웃 8칸 원본도 넘겨 청크 경계 교차로에서 보도 띠가 옆 청크 차로 위에 깔리지 않게 한다 (이웃은 어차피 중경 반경 안이라 곧 받는 파일)
+    const nbP = lod === 'near' && !m.kr ? Promise.all([-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => {
+      const g = (a || b) && getMeta(m.tx + a, m.tz + b);
+      return g && !g[1].kr ? fetchRaw(g[0], g[1], !i).catch(() => null) : null;
+    }))) : null;
     const [raw, dr, dX, dZ, dXZ, sg] = await Promise.all([
       fetchRaw(k, m, !i), ...[[0, 0], [ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => fetchTRaw(ttx + a, ttz + b, !i)),
       lod === 'near' && (i || !isFast()) ? fetchSigns(k, m, !i) : null,
@@ -1061,7 +1066,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !cCur(k, lod, tk)) return;
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = [dX, dZ, dXZ].filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
-    const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask }, xf);
+    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [];
+    if (!i && !cCur(k, lod, tk)) return;
+    xf.push(...nb);
+    const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb }, xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
     const p = { t: 0, k, m, lod, b, sg, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
