@@ -1,7 +1,7 @@
 """Generate original, unplaced Seoul park exercise bars (ISC).
 
-Pass -- formed-feet or -- surface-finishes after the Blender script argument
-to export an unplaced variant.
+Pass -- formed-feet, -- surface-finishes or -- grip-collars after the Blender
+script argument to export an unplaced variant.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -84,6 +84,38 @@ def add_formed_foot(mesh, colors, x, y):
     mesh.faces.new(rings[-1])
 
 
+def add_collared_post(mesh, colors, x, y):
+    """Turn the post shoulder into a recessed socket for the downward grip end."""
+    # Continue the post down into its foot. The socket floor intersects the
+    # grip end by 2 mm and the bore clears the tube as it begins to curve.
+    profile = (
+        (0.031, 0.044, POST),
+        (1.100, 0.044, POST),
+        (1.103, 0.046, POST),
+        (1.113, 0.046, POST),
+        (1.134, 0.031, POST),
+        (1.134, 0.028, POST),
+        (1.131, 0.027, SEAM),
+        (1.122, 0.027, SEAM),
+    )
+    rings = []
+    for height, radius, color in profile:
+        ring = [
+            mesh.verts.new((x + radius * cos(i * pi / 6),
+                            y + radius * sin(i * pi / 6), height))
+            for i in range(12)
+        ]
+        rings.append(ring)
+        colors.update(dict.fromkeys(ring, color))
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(len(lower)):
+            j = (i + 1) % len(lower)
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i])).smooth = True
+            mesh.edges.get((lower[i], lower[j])).smooth = False
+    # The face under the grip closes the pocket. The base is hidden in the foot.
+    mesh.faces.new(rings[-1])
+
+
 def main(variant=""):
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -95,12 +127,15 @@ def main(variant=""):
                 add_formed_foot(mesh, colors, x, y)
             else:
                 add_part(mesh, colors, make_cyl(0.074, 0.064, 0.036, 12, (x, y, 0.018)), FOOT)
-            add_part(mesh, colors, make_cyl(0.044, 0.044, 1.103, 12, (x, y, 0.5825),
-                                          cap_bot=not formed_feet),
-                     POST, smooth=True)
+            if variant == "grip-collars":
+                add_collared_post(mesh, colors, x, y)
+            else:
+                add_part(mesh, colors, make_cyl(0.044, 0.044, 1.103, 12, (x, y, 0.5825),
+                                              cap_bot=not formed_feet),
+                         POST, smooth=True)
 
     suffix = f"-{variant}" if variant else ""
-    if variant == "surface-finishes":
+    if variant in ("surface-finishes", "grip-collars"):
         finalize_and_export(f"park-parallel-bars-illustrative{suffix}.glb", mesh, colors,
                             roughness=0.68, metallic=0.0, illustrative=True,
                             finishes=(("GalvanizedGrip", (STEEL,), 0.38, 0.8),))
@@ -111,6 +146,6 @@ def main(variant=""):
 
 if __name__ == "__main__":
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if script_args not in ([], ["formed-feet"], ["surface-finishes"]):
-        raise SystemExit("Use -- formed-feet or -- surface-finishes for an unplaced variant.")
+    if script_args not in ([], ["formed-feet"], ["surface-finishes"], ["grip-collars"]):
+        raise SystemExit("Use -- formed-feet, -- surface-finishes or -- grip-collars.")
     main(*script_args)
