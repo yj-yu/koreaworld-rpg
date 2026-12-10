@@ -3,7 +3,9 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_lantern.py
 Pass -- --formed-diffuser to export the recessed, sloped lens variant.
 Pass -- --retained-diffuser to add service fasteners to that variant.
+Pass -- --drip-edge to export the retained diffuser with an overhanging cap.
 """
+import argparse
 import sys
 from math import cos, pi, sin
 from pathlib import Path
@@ -25,6 +27,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "park-lantern-illustrative-shielded.glb"
 FORMED_DIFFUSER_FILENAME = "park-lantern-illustrative-formed-diffuser.glb"
 RETAINED_DIFFUSER_FILENAME = "park-lantern-illustrative-retained-diffuser.glb"
+DRIP_EDGE_FILENAME = "park-lantern-illustrative-drip-edge.glb"
 COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
 GASKET = (0.11, 0.12, 0.13)
@@ -119,7 +122,7 @@ def add_retaining_fasteners(mesh, colors):
         add_part(mesh, colors, head, (0.43, 0.44, 0.45))
 
 
-def main(formed_diffuser=False, retained_diffuser=False):
+def main(formed_diffuser=False, retained_diffuser=False, drip_edge=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -150,8 +153,17 @@ def main(formed_diffuser=False, retained_diffuser=False):
              RIM)
     add_part(mesh, colors, make_hex_ring(0.211, 0.211, 2.714, 2.720, cap_top=False),
              GASKET)
-    add_part(mesh, colors, make_hex_ring(0.211, 0.222, 2.720, 2.724, cap_top=False),
-             COATED_METAL)
+    cap_return = ((0.211, 2.720), (0.222, 2.724))
+    if drip_edge:
+        # An underside step lets runoff release outside the recessed joint.
+        # Keep the cap inside the widest point of the existing skirt.
+        cap_return = (
+            (0.211, 2.720), (0.216, 2.720), (0.216, 2.716),
+            (0.222, 2.716), (0.225, 2.720), (0.222, 2.724),
+        )
+    for (radius_a, height_a), (radius_b, height_b) in zip(cap_return, cap_return[1:]):
+        add_part(mesh, colors, make_hex_ring(radius_a, radius_b, height_a, height_b,
+                                             cap_top=False), COATED_METAL)
     # A shallow bevel lets the painted crown catch a narrow highlight between
     # the sloped housing and the flat top. Only the upper ring closes the cap.
     add_part(mesh, colors, make_hex_ring(0.222, 0.181, 2.724, 2.785, cap_top=False),
@@ -173,13 +185,20 @@ def main(formed_diffuser=False, retained_diffuser=False):
     filename = FORMED_DIFFUSER_FILENAME if formed_diffuser else FILENAME
     if retained_diffuser:
         filename = RETAINED_DIFFUSER_FILENAME
+    if drip_edge:
+        filename = DRIP_EDGE_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.82, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--formed-diffuser"], ["--retained-diffuser"]):
-        raise SystemExit("Expected --formed-diffuser, --retained-diffuser or no arguments")
-    main(formed_diffuser=args == ["--formed-diffuser"],
-         retained_diffuser=args == ["--retained-diffuser"])
+    parser = argparse.ArgumentParser(description=__doc__)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--formed-diffuser", action="store_true")
+    variant.add_argument("--retained-diffuser", action="store_true")
+    variant.add_argument("--drip-edge", action="store_true")
+    options = parser.parse_args(args)
+    main(formed_diffuser=options.formed_diffuser,
+         retained_diffuser=options.retained_diffuser or options.drip_edge,
+         drip_edge=options.drip_edge)
