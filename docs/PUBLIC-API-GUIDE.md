@@ -41,3 +41,10 @@
 ```bash
 node scripts/check-apis.mjs
 ```
+
+## E 키 도시 상호작용 (`__game.interact`)
+
+- 코드: `public/interact/city-interact.js` (Vite 번들 밖, 시작 버튼 뒤 지연 로드), 표,문구,가격: `public/data/city-interact.json` (가격은 대표 예시값).
+- E 키는 가까운 후보 하나를 고릅니다: 실제 상호 간판(`signInfo`, 편의점,카페,식당,약국,은행), 공원,한강 소품(벤치 앉기, 공중전화 116,131, 음수대, 운동기구, 한강 라면, 택배함, 우체통), 지하철역 개찰구(교통카드, 승강장 보기, 역 자판기), 버스 정류장(도착 예정, 기다렸다 자동 승차), 보행자 버튼(초록불 알림), 택시(길가). 후보가 없으면 기존 NPC 대화로 넘어갑니다.
+- 결제는 퀘스트 지갑(`quests.addWon`) 하나를 씁니다. 따릉이는 휴대폰 앱(`__game.phone`)을 엽니다.
+- 다른 모듈은 `__game.interact.register({ near(x, z, out) { out.push({ x, z, d, r, label, icon, run() {} }) } })`로 후보를 더할 수 있습니다.

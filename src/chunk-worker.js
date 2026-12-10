@@ -5,7 +5,7 @@ import {
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
   RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
-  unpackRoofIndex, rnd, procGlass,
+  unpackRoofIndex, rnd, procGlass, quadFlip, quadH,
 } from './chunk-decode.js';
 import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
 const { min, max, hypot, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos, PI } = Math, INF = 1e9;
@@ -49,8 +49,7 @@ function sampleT(t, x, z, cov, cl) {
   if (cl) fx = clamp(fx, 0, nx - e), fz = clamp(fz, 0, nz - e);
   else if (fx < 0 || fz < 0 || fx > nx - e || fz > nz - e) return null;
   const i = fl(fx), j = fl(fz), u = fx - i, v = fz - j, H = t.heights, o = j * nx + i;
-  const ha = H[o], hb = H[o + 1], hc = H[o + nx], hd = H[o + nx + 1];
-  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+  return quadH(H[o], H[o + 1], H[o + nx], H[o + nx + 1], u, v, quadFlip(H, t.cover, o, nx));
 }
 function ht(x, z, cov) {
   for (let k = 0; k <= activeTiles.length; k++) {
