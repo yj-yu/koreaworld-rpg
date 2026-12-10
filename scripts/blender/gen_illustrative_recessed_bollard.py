@@ -46,6 +46,19 @@ BAND_BEVEL_HEIGHTS = (
 UPPER_BAND_SHOULDER = 0.724
 SOCKET_SHOULDER_HEIGHTS = (0.008, 0.012, 0.018)
 CROWN_GROOVE_RADII = (0.038, 0.036, 0.034, 0.032)
+CROWN_START = 0.817
+CROWN_HEIGHT = 0.850
+CROWN_OUTER_RADIUS = 0.083
+CROWN_FLAT_RADIUS = 0.052
+CROWN_STEPS = 6
+CROWN_SHOULDER = tuple(
+    (
+        CROWN_START + (CROWN_HEIGHT - CROWN_START) * math.sin(angle),
+        CROWN_FLAT_RADIUS + (CROWN_OUTER_RADIUS - CROWN_FLAT_RADIUS) * math.cos(angle),
+        SLEEVE,
+    )
+    for angle in (math.pi * step / (2 * CROWN_STEPS) for step in range(1, CROWN_STEPS))
+)
 
 # Height and radius in meters. The 166 mm sleeve flares into the
 # 184 mm socket footprint. The narrow sloped shoulders frame an inset
@@ -91,11 +104,9 @@ PROFILE = (
     (BAND_TOP, BAND_SEAT_RADIUS, COLLAR),
     (0.716, BAND_SEAT_RADIUS, COLLAR),
     (UPPER_BAND_SHOULDER, 0.083, SLEEVE),
-    (0.817, 0.083, SLEEVE),
-    (0.830, 0.081, SLEEVE),
-    (0.840, 0.074, SLEEVE),
-    (0.847, 0.064, SLEEVE),
-    (0.850, 0.052, SLEEVE),
+    (CROWN_START, CROWN_OUTER_RADIUS, SLEEVE),
+    *CROWN_SHOULDER,
+    (CROWN_HEIGHT, CROWN_FLAT_RADIUS, SLEEVE),
     (0.850, 0.045, SLEEVE),
     # An illustrative molding groove catches light inside the crown edge.
     # Keep it shallow with sloped sides and a flat center.
