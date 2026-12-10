@@ -62,11 +62,18 @@ def make_rib(angle):
         (0.036, 0.113, 0.014),
     )
     thickness = 0.009
+    chamfer = 0.0012
     return make_shell([
         [(radial[0] * (radius + inset) + tangent[0] * side,
           radial[1] * (radius + inset) + tangent[1] * side, z)
-         for inset, side in ((0, -width / 2), (0, width / 2),
-                             (-thickness, width / 2), (-thickness, -width / 2))]
+         for inset, side in (
+             (-chamfer, -width / 2),
+             (0, -width / 2 + chamfer),
+             (0, width / 2 - chamfer),
+             (-chamfer, width / 2),
+             (-thickness, width / 2),
+             (-thickness, -width / 2),
+         )]
         for radius, z, width in profile
     ])
 
