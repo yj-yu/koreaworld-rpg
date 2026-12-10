@@ -733,11 +733,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
   const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
+  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns, structs }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
     treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
     const haloRoads = haloRoadSegs(manifest.mapRoads);
-    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads }));
+    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads, structs, sm: structs && String(new URL('./road-structs.js', import.meta.url)) }));
   });
   const workersReady = Promise.all(readyPromises);
 

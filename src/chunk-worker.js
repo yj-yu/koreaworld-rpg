@@ -19,7 +19,7 @@ const lp = (a, b, t, d = 1) => [a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1
 const eachPt = (A, f) => A.every((x, i) => i & 1 || f(x, A[i + 1]));
 const mkC = (pts, x0, z0, x1, z1, top, o) => ({ pts, x0, z0, x1, z1, top, ...o });
 const bMid = b => [(b[0] + b[3]) * .5, (b[1] + b[4]) * .5, (b[2] + b[5]) * .5];
-let I = { hanBridges: [], roofPalette: [], bldgColors: [], treeClear: [] }, activeTiles = [], TB = [], PALETTE, PROFILE, KC, AR;
+let I = { hanBridges: [], roofPalette: [], bldgColors: [], treeClear: [] }, activeTiles = [], TB = [], PALETTE, PROFILE, KC, AR, SM;
 
 function polyBB(P, ax = 1, az = 0) {
   let x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
@@ -124,7 +124,7 @@ function grid25() {
 }
 
 // 이웃 청크 간선 (init haloRoads), 첫 사용 때 25 m 격자로 색인
-let HG = null;
+let HG = null; // init은 워커마다 한 번(streamer), 다시 보낼 일이 생기면 여기서 비울 것
 // 구간 목록 H([ax, az, bx, bz, 반폭] 5개씩)의 25 m 격자 판정, own: [px, pz, ux, uz, 반폭] 주면 이 길 자신이 이웃 청크로 이어지는 구간(나란하고 중심선 3 m 안, 더 넓지 않음)은 뺀다
 const segHits = (H, pd) => {
   const [add, at] = grid25();
@@ -206,7 +206,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const m = r.c > 4 ? 2 : 0; let run = []; parts = [];
       const fls = () => { if (run.length > 1) parts.push(run); run = []; };
       for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i], [ux, uz, L] = sdir(a[0], a[1], b[0], b[1]), n = max(1, ceil((L || 1) / 8));
+        const a = pts[i - 1], b = pts[i], [ux, uz, L] = sdir(...a, ...b), n = max(1, ceil((L || 1) / 8));
         // 간선은 상판이 지면 위로 나온 곳부터만 지운다: 끝단 지중 매입 구간(최대 40 m)에서 지상 도로가 사라져 풀밭 틈이 보이던 문제
         const hit = p => { if (!hanHit(p[0], p[1], ux, uz, m)) return false; if (m) return true; const y = hanHit(p[0], p[1], ux, uz, 3); return y == null || y >= ht(p[0], p[1]) - .25; };
         let prev = a, ph = hit(prev);
@@ -225,7 +225,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       }
       fls();
     }
-    for (const p of parts) ways.push({ c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f & RFLAG_BUSLANE, pts: p });
+    for (const p of parts) ways.push({ c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f & RFLAG_BUSLANE, v: f < 128 && f & 8, pts: p });
   }
   if (isNear) ways.forEach((r, wi) => {
     if (r.c > 7) return;
@@ -612,6 +612,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const roadStep = isNear ? 3 : 12, sm = t => (t = clamp(t, 0, 1)) * t * (3 - 2 * t), elevList = [], [eAdd, eAt] = grid25();
   const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < a.length; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
   const extPt = (a, b, e) => { const l = dst(a, b) || 1; return [...lp(a, b, -e, l), e / l]; };
+  // 입체 도로 구조물(src/road-structs.js): 육교,계단,터널 입구를 그리고, 걸을 수 있는 상판,계단 길은 아래 roadSegs의 ways.filter에 더한다
+  SM?.(ch, roadB, isNear && ways);
   for (let wi = 0; wi < ways.length; wi++) {
     const r = ways[wi];
     if (!isNear && r.c > 3 && r.c != 8) continue;
@@ -629,7 +631,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     }
     if (P.length < 2) continue;
     const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c]);
-    const rFlg = r.o | !!r.u * 2 | (r.t ? 4 : 0) | (c == 0 && !r.u || r.b) * 8;
+    const bz = r.u ? 2 : r.v ? 6 : 0, rFlg = r.o | bz | (r.t ? 4 : 0) | (c == 0 && !bz || r.b) * 8; // 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음)
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
     const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
 
@@ -638,7 +640,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       for (let i = 1; i < n; i++) dist.push(tot += sl(P, i));
       const exp = r.x, tier = r.l;
       const endC = [0, last].map((idx, e) => {
-        const p = P[idx], a = P[e ? idx - 1 : 0], b = P[e ? idx : 1], [ux, uz] = sdir(a[0], a[1], b[0], b[1]);
+        const p = P[idx], a = P[e ? idx - 1 : 0], b = P[e ? idx : 1], [ux, uz] = sdir(...a, ...b);
         const hy = maskHan ? hanHit(p[0], p[1], ux, uz, 1) : null;
         return [exp ? !!(r.f & (e ? RFLAG_CONT1 : RFLAG_CONT0)) || hy != null : max(abs(p[0] - hcx0 - 250), abs(p[1] - hcz0 - 250)) > 228 || brE[sk(p)]?.[0] > 1, hy];
       });
@@ -861,9 +863,9 @@ self.onmessage = ({ data: m }) => {
   const { type: tp, id, key } = m, pm = (o, t) => self.postMessage(o, t);
   if (tp == 'init') {
     for (const k in m) if (m[k] != null) I[k] = m[k];
-    HG = null;
     if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; KC = PROFILE[14]; AR = PROFILE[16]; }
-    return pm({ type: 'ready' });
+    // m.sm: road-structs.js 모듈 URL(streamer가 넘김, 데이터 있을 때만)
+    return m.sm ? import(/* @vite-ignore */ m.sm).then(x => SM = x.mk(I, box, ht)) : pm({ type: 'ready' }); // mk가 ready를 보낸다
   }
   if (tp != 'build') return;
   try {
@@ -872,5 +874,5 @@ self.onmessage = ({ data: m }) => {
     pm({ type: 'built', id, key, ...res }, tr);
   } catch (err) {
     pm({ type: 'error', id, key, message: err.message });
-  } finally { activeTiles = []; }
+  }
 };

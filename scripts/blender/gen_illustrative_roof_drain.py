@@ -1,9 +1,11 @@
 """Generate an original, unplaced Seoul flat-roof drain with Blender.
 
 Run: blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_roof_drain.py
+Append -- --curved-ribs to export the separate curved-profile variant.
 Blender Z=0 is the roof plane. The circular fixture has no preferred heading.
 """
 
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -63,7 +65,17 @@ def make_crown():
     ), 16)
 
 
-def make_rib(angle):
+def ease_rib_profile(profile):
+    """Sample the entry and exit of each eased bend in radius/height."""
+    sections = [profile[0]]
+    for previous, corner, following in zip(profile, profile[1:], profile[2:]):
+        entry = tuple(0.65 * value + 0.35 * start for value, start in zip(corner, previous))
+        exit = tuple(0.65 * value + 0.35 * end for value, end in zip(corner, following))
+        sections.extend((entry, exit))
+    return [*sections, profile[-1]]
+
+
+def make_rib(angle, *, curved=False):
     """Sweep a tapered radial strainer rib between the flange and crown."""
     radial = (math.cos(angle), math.sin(angle))
     tangent = (-radial[1], radial[0])
@@ -73,6 +85,8 @@ def make_rib(angle):
         (0.073, 0.088, 0.016),
         (0.036, 0.113, 0.014),
     )
+    if curved:
+        profile = ease_rib_profile(profile)
     thickness = 0.009
     chamfer = 0.0012
     return make_shell([
@@ -91,6 +105,9 @@ def make_rib(angle):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--curved-ribs", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     flange = make_flange()
@@ -100,10 +117,11 @@ def main():
             colors[vertex] = THROAT
 
     for index in range(12):
-        add_part(mesh, colors, make_rib(math.tau * index / 12), IRON)
+        add_part(mesh, colors, make_rib(math.tau * index / 12, curved=args.curved_ribs), IRON)
     add_part(mesh, colors, make_crown(), IRON)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.77, metallic=0.18,
+    filename = "seoul-roof-drain-illustrative-curved-ribs.glb" if args.curved_ribs else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.77, metallic=0.18,
                         illustrative=True)
 
 
