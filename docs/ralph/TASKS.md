@@ -205,3 +205,10 @@
 - [x] (2026-12-10 herdr-lead Codex, fix/qa-8) **[QA-8]** 보행과 지붕 착지, 부팅, 지형 훅, 워커 초기화, 프레임버퍼 검사를 실제 모듈 import로 전환. 소품 메시 목록은 배포 카탈로그와 대조. 총 JS gzip +288 B(402,331 B), perf:quick 및 순차 테스트 34개 통과.
 
 - [~] (2026-12-10 herdr-lead t20, perf/lod-mid) **[LOD-MID]** Mid 셸 삼각형 및 Draw Call 측정, 상위 비용 청크 경량화, Near 버퍼 동일성 검증.
+
+## 시민 생활 시뮬레이션 (`CIT`, 설계와 로드맵: docs/ralph/CITIZENS.md)
+
+- [x] (2026-12-10 herdr-lead, feat/citizens-sim) **[CIT-1]** 청크별 생활 수용력 추정(`capacity.bin`, 건물 풋프린트 × 층수, 서울 합계 보정 ×0.976/×0.857) + 오프라인 20만 명 일과 모형(시민당 10B, 중력 모형 통근 평균 8.6km)으로 30분 단위 야외 인구 곡선을 구워(`curves.json` 4KB, 평일 R² 0.76) NPC 군중, 지명 페르소나 수에 0.35~1.65 배율 적용. 시민 개체 상태 없음, 재계산 때만 청크당 곱셈 몇 번(10만 회 조회 31ms), JS +0.5KB, Draw Call 0 증가. 도심 점심 야외 약 9,300명(추정) vs 새벽 0. 모두 추정치.
+- [ ] **[CIT-2]** 등장 인물 구성(청크 성격, 시각별 군중 아키타입 비율) — CITIZENS.md 로드맵 참고, 성능 원칙 준수.
+- [ ] **[FIX-R20-DC]** `tests/r20-transit.mjs` main에서 실패: 인스턴스 메시 8개(기대 7, +0 DC) — 2026-12-10 main 기준 재현, 원인 커밋 찾아 수정.
+- [ ] **[FIX-PROP-OVERLAP]** `tests/promote-local-assets.mjs` main에서 실패: 기존 소품 겹침 5건(기대 0) — art/local-assets 자동 병합분 확인 후 수정.

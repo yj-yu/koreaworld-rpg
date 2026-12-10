@@ -48,6 +48,7 @@ const consumers = {
   'avatar-meta.json': ['src/avatar/index.js'],
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/worker-init-data.js'],
+  'citizens/curves.json': ['src/npc/index.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'han-river.json': ['src/seoul-boot.js'],
