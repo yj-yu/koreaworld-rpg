@@ -58,6 +58,7 @@ const consumers = {
   'building-colors.json': ['src/worker-init-data.js'],
   'cheonggyecheon.json': ['src/seoul-boot.js'],
   'citizens/curves.json': ['src/npc/index.js'],
+  'tunnel-roads.json': ['src/lazy-entry.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'apt-dong-numbers.json': ['public/props-ext/sign-extras.js'],
