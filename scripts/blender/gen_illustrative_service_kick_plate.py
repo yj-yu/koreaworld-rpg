@@ -14,12 +14,13 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 
 FILENAME = "seoul-service-kick-plate-illustrative.glb"
+SLOTTED_FILENAME = "seoul-service-kick-plate-illustrative-slotted-heads.glb"
 WIDTH, HEIGHT, THICKNESS = 0.76, 0.22, 0.003
 STEEL = (0.58, 0.60, 0.61)
 DRIVE = (0.29, 0.30, 0.31)
 
 
-def build(blockout):
+def build(blockout, slotted=False):
     mesh = bmesh.new()
     colors = {}
 
@@ -51,6 +52,24 @@ def build(blockout):
                                     y + radius * sin(tau * i / 12), depth))
                     for i in range(12)]
 
+        def cut_slot(head, x, y):
+            # Stretch the drive along the head and give it straight sides.
+            mouth = []
+            floor = []
+            for i in range(12):
+                angle = tau * i / 12
+                u = x + 0.00295 * cos(angle)
+                v = y + max(-0.00055, min(0.00055, 0.0015 * sin(angle)))
+                mouth.append(mesh.verts.new((u, v, head[i].co.z)))
+                floor.append(mesh.verts.new((u, v, 0.00155)))
+            bridge(head, mouth)
+            bridge(mouth, floor)
+            # A fan keeps the collinear side vertices in nonzero-area triangles.
+            center = mesh.verts.new((x, y, 0.00155))
+            for i, vertex in enumerate(floor):
+                mesh.faces.new((vertex, floor[(i + 1) % len(floor)], center))
+            colors.update(dict.fromkeys([*floor, center], DRIVE))
+
         openings = []
         for y in (-0.093, 0.093):
             for x in (-0.362, 0, 0.362):
@@ -58,11 +77,14 @@ def build(blockout):
                 # an inset drive. The back of the plate remains closed.
                 lip = circle(x, y, 0.0045, THICKNESS)
                 head = circle(x, y, 0.0034, 0.0024)
-                drive = circle(x, y, 0.0015, 0.00155)
                 bridge(lip, head)
-                bridge(head, drive)
-                mesh.faces.new(drive)
-                colors.update(dict.fromkeys(drive, DRIVE))
+                if slotted:
+                    cut_slot(head, x, y)
+                else:
+                    drive = circle(x, y, 0.0015, 0.00155)
+                    bridge(head, drive)
+                    mesh.faces.new(drive)
+                    colors.update(dict.fromkeys(drive, DRIVE))
                 openings.append(lip)
 
         vertices, loops = [], []
@@ -93,12 +115,16 @@ def main():
     outputs = parser.add_mutually_exclusive_group()
     outputs.add_argument("--blockout", type=Path, help="Export the plain plate comparison")
     outputs.add_argument("--output", type=Path, help="Override the candidate export path")
+    parser.add_argument("--slotted-heads", action="store_true", help="Use straight drive slots")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.blockout and args.slotted_heads:
+        parser.error("--blockout cannot include slotted heads")
 
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None)
+    mesh, colors = build(blockout=args.blockout is not None, slotted=args.slotted_heads)
     output = args.blockout or args.output
-    finalize_and_export(str(output.resolve()) if output else FILENAME, mesh, colors,
+    filename = SLOTTED_FILENAME if args.slotted_heads else FILENAME
+    finalize_and_export(str(output.resolve()) if output else filename, mesh, colors,
                         roughness=0.47, metallic=0.78, illustrative=True)
 
 

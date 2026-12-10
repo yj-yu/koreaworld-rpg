@@ -43,11 +43,12 @@ const legendMesh = (atlas, P, U, I, name, col = [1, 1, 1], em = .7) => {
 let extP;
 const ext = (name, ...args) => {
   let o = null, dead = 0;
-  if (globalThis.document?.baseURI) (extP ||= import(/* @vite-ignore */ new URL('props-ext/sign-extras.js', document.baseURI).href)).then(m => { if (!dead) o = m[name]({ atlas: getSignAtlas(), line, legendMesh }, ...args); }, () => {});
+  if (globalThis.document?.baseURI) (extP ||= import(/* @vite-ignore */ new URL('props-ext/sign-extras.js', document.baseURI).href)).then(m => { if (!dead) o = m[name]({ atlas: getSignAtlas(), line, legendMesh, THREE }, ...args); }, () => {});
   return { update: (...a) => o?.update(...a), dispose() { dead = 1; o?.dispose(); } };
 };
 export const createRoofBillboards = host => ext('createRoofBillboards', host);
 export const createAptNumbers = (scene, heightAt) => ext('createAptNumbers', scene, heightAt);
+export const createBridgeNames = scene => ext('createBridgeNames', scene);
 
 // 행선지 고르기: 진행 방향 (dx, dz) 기준 각도 구간 [a0, a1](도, 오른쪽 +). 가까운 지점(4.5km 안) 하나 + 먼 중요지(시,구,교량,환승역) 하나
 export function pickDests(D, x, z, dx, dz, a0, a1, skip = []) {

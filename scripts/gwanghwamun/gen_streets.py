@@ -55,6 +55,10 @@ if AREA == 'myeongdong':
 elif AREA == 'gangnam':
     gl = [line_of(e) for e in SRC['segments'] if e['name'] == '강남대로' and e['class'] == 'primary']
     zone = unary_union(gl).buffer(40)
+elif AREA in ('insadong', 'itaewon', 'hongdae'):
+    lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
+    zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
+    blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
 else:
     park = [Polygon(ring_of(e['g'])) for e in SRC['land_use'] if e['class'] in ('grass', 'pedestrian') and e['g']['t'] != 'multi']
     park = [p.buffer(0) for p in park if p.area > 300 and p.centroid.distance(Point(*LAY['park_center'])) < LAY['park_r']]
@@ -167,6 +171,81 @@ elif AREA == 'gangnam':
             n += 1
     info['poles'] = n
     reclass = None
+elif AREA in ('insadong', 'itaewon', 'hongdae'):
+    def facade(px, pz, nx_, nz_, cap):
+        d = 1.0
+        while d < cap and not blds.contains(Point(px + nx_ * d, pz + nz_ * d)): d += 0.5
+        return d - 0.6
+    n = 0
+    for ln in lines:
+        for s_ in np.arange(LAY['step'] / 2, ln.length - 2, LAY['step']):
+            p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + 1.0))
+            if big.buffer(3).contains(p): continue
+            yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
+            if AREA == 'itaewon':
+                # 세계음식거리 머리 위 전구 줄 (지그재그, 높이와 간격 추정)
+                a = facade(p.x, p.y, nx_, nz_, 7); b = facade(p.x, p.y, -nx_, -nz_, 7)
+                q2 = ln.interpolate(min(ln.length, s_ + LAY['step'] * 0.5))
+                A_ = (p.x + nx_ * a, p.y + nz_ * a); B_ = (q2.x - nx_ * b, q2.y - nz_ * b)
+                ya = H(*A_) + LAY['wire_h']; yb = H(*B_) + LAY['wire_h']
+                m = 9
+                for i in range(m + 1):
+                    t = i / m; x_ = A_[0] + (B_[0] - A_[0]) * t; z_ = A_[1] + (B_[1] - A_[1]) * t
+                    y_ = ya + (yb - ya) * t - 0.6 * 4 * t * (1 - t)
+                    blob(GLOW, x_, y_ - 0.12, z_, 0.09, 0.11, 0.09, [0xffd27a, 0xff9a6a, 0x9ad8ff, 0xfff2c0][(i + n) % 4], jit=0.0, sub=0)
+                    if i < m:
+                        t2 = (i + 1) / m; x2 = A_[0] + (B_[0] - A_[0]) * t2; z2 = A_[1] + (B_[1] - A_[1]) * t2
+                        y2 = ya + (yb - ya) * t2 - 0.6 * 4 * t2 * (1 - t2)
+                        box(STONE, (x_ + x2) / 2, (z_ + z2) / 2, math.hypot(x2 - x_, z2 - z_), 0.03, (y_ + y2) / 2 - 0.015, (y_ + y2) / 2 + 0.015, 0x202224, yaw=math.atan2(z2 - z_, x2 - x_), top=False)
+                n += 1
+            else:
+                side = 1 if (n % 2 == 0) else -1
+                d = min(facade(p.x, p.y, nx_ * side, nz_ * side, LAY['half_w'] + 2), LAY['lamp_off'])
+                lx, lz = p.x + nx_ * side * d, p.y + nz_ * side * d
+                if allr.contains(Point(lx, lz)) and AREA == 'hongdae': n += 1; continue
+                y = H(lx, lz) + 0.05
+                if AREA == 'insadong':
+                    # 전통 등 모양 가로등: 검은 기둥, 나무색 팔, 사각 등갓과 한지색 등 (모양 추정)
+                    cyl(STONE, lx, lz, 0.09, 0.07, y, y + 3.6, 0x24211e, n=6)
+                    box(STONE, lx, lz, 0.5, 0.5, y + 3.55, y + 3.62, 0x5a3a22, yaw=yaw)
+                    box(GLOW, lx, lz, 0.36, 0.36, y + 3.62, y + 4.12, 0xffe2b0, yaw=yaw)
+                    K.prism(STONE, [(lx + 0.34 * math.cos(yaw + a_), lz + 0.34 * math.sin(yaw + a_)) for a_ in (0.785, 2.356, 3.927, 5.498)], y + 4.12, y + 4.2, 0x3a2a1c)
+                    cyl(STONE, lx, lz, 0.05, 0.01, y + 4.2, y + 4.45, 0x3a2a1c, n=4)
+                    COLL.append([round(lx - 0.15 - AX, 2), round(lx + 0.15 - AX, 2), round(lz - 0.15 - AZ, 2), round(lz + 0.15 - AZ, 2), round(y + 4.4, 2)])
+                    if n % 3 == 1:   # 돌 화분 (추정)
+                        bx_, bz_ = p.x - nx_ * side * d, p.y - nz_ * side * d
+                        if not allr.contains(Point(bx_, bz_)) or True:
+                            yb_ = H(bx_, bz_) + 0.02
+                            box(STONE, bx_, bz_, 1.0, 1.0, yb_, yb_ + 0.55, 0x8e8a82, yaw=yaw)
+                            blob(STONE, bx_, yb_ + 0.85, bz_, 0.5, 0.35, 0.5, 0x3f6a36, jit=0.2, sub=0)
+                            COLL.append([round(bx_ - 0.5 - AX, 2), round(bx_ + 0.5 - AX, 2), round(bz_ - 0.5 - AZ, 2), round(bz_ + 0.5 - AZ, 2), round(yb_ + 0.55, 2)])
+                else:
+                    K.light_pole(lx, lz, 5.5)
+                n += 1
+    # 가운데 돌 배수 줄 (인사동길, 추정)
+    if AREA == 'insadong':
+        for ln in lines:
+            for s_ in np.arange(0, ln.length - 1.5, 1.5):
+                p = ln.interpolate(s_); q = ln.interpolate(s_ + 1.5)
+                if big.buffer(2).contains(p): continue
+                yaw = math.atan2(q.y - p.y, q.x - p.x)
+                box(STONE, (p.x + q.x) / 2, (p.y + q.y) / 2, 1.5, 0.45, H((p.x + q.x) / 2, (p.y + q.y) / 2) + 0.085, H((p.x + q.x) / 2, (p.y + q.y) / 2) + 0.095, 0x9c968c, yaw=yaw)
+    # 홍대 걷고싶은거리: Overture 벤치 지점 (OSM 실측 위치)
+    b = 0
+    if AREA == 'hongdae':
+        for e in SRC['infra']:
+            if e.get('class') != 'bench': continue
+            la, lo = e['g']['c'] if isinstance(e['g']['c'][0], (int, float)) else e['g']['c'][0]
+            bx_, bz_ = toX(lo), toZ(la)
+            if not zone.buffer(120).contains(Point(bx_, bz_)) or allr.contains(Point(bx_, bz_)) or blds.contains(Point(bx_, bz_)): continue
+            y = H(bx_, bz_) + 0.03; nr = min(lines, key=lambda l: l.distance(Point(bx_, bz_)))
+            pr = nr.interpolate(nr.project(Point(bx_, bz_))); pr2 = nr.interpolate(nr.project(Point(bx_, bz_)) + 1)
+            yaw = math.atan2(pr2.y - pr.y, pr2.x - pr.x)
+            box(STONE, bx_, bz_, 1.8, 0.5, y, y + 0.44, 0x8a6a4c, yaw=yaw)
+            box(STONE, bx_, bz_, 1.9, 0.6, y, y + 0.12, 0x5a5650, yaw=yaw)
+            b += 1
+    info.update(lights=n, benches=b)
+    reclass = zone.difference(big)
 else:
     # 여의도 한강공원 여의나루 입구: 공원 보행로(OSM footway, path) 흙색 → 포장 재분류 + 산책로 조명, 벤치 (간격 추정)
     rl = [LineString(r['pts']) for r in roads_all if r['c'] in LAY['reclass_from'] and len(r['pts']) > 1]

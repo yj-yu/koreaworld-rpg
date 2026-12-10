@@ -1044,9 +1044,18 @@ with sync_playwright() as p:
     if not first.get("traced"):
         flight_attempts.append(measure_flight(browser))
     mobile = measure_mobile(browser)
+    # 시작 버튼을 누른 뒤 3초 동안 플레이어,차 위치가 유한해야 한다 (carjack 내 차 충돌 상자 NaN으로 화면이 검게 되던 회귀)
+    page = open_game(browser)
+    try:
+        load_game(page, "?npc=0")
+        page.evaluate("() => document.getElementById('start').click()")
+        page.wait_for_timeout(3500)
+        start_pos = page.evaluate("() => { const s = window.__game.st; return { p: s.pos.toArray(), c: s.car.pos.toArray(), cj: !!window.__game.cj }; }")
+    finally:
+        page.close()
     browser.close()
     print(json.dumps({"bootMs": boot_ms, "bootJs": boot_js, "errors": errors,
-                      "flightAttempts": flight_attempts, "mobile": mobile, **res}))
+                      "flightAttempts": flight_attempts, "mobile": mobile, "startPos": start_pos, **res}))
 `;
 
 try {
@@ -1130,6 +1139,7 @@ try {
   assert.ok(report.maxTrafficMove > 2, `T23 traffic vehicles did not move: max=${report.maxTrafficMove}m`);
   assert.ok(report.busBoarded && report.busAlighted, 'T23 Seoul city bus boarding/alighting failed');
   assert.ok(typeof report.shotInfo.ground === 'number');
+  assert.ok([...report.startPos.p, ...report.startPos.c].every(Number.isFinite), `Player or car position not finite 3s after start: ${JSON.stringify(report.startPos)}`);
   assert.ok(typeof report.perf?.p99 === 'number', 'Expected numeric window.__game.perf.p99');
   assert.ok(
     report.peakInFlight <= report.maxAllowedInFlight,

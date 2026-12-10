@@ -71,7 +71,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     // 아침,노을은 해가 낮아 길 전체가 그늘이라 그대로 둔다(줄이면 거리가 검게 가라앉음).
     const dk = (1 - (p.nightFactor || 0)) * Math.min(1, Math.max(0, (90 - (p.lightPhi ?? p.phi) - 15) / 25));
     // 반대로 낮은 해의 아침엔 길이 통째로 그늘이라 하늘 채움광을 1.6배로(그늘진 아스팔트가 검갈색으로 가라앉지 않게). 노을,밤 제외.
-    const lk = (p.nightFactor || 0) < .3 ? 1 + .6 * (1 - dk) : 1;
+    const nf = p.nightFactor || 0, lk = nf < .3 ? 1 + .6 * (1 - dk) : nf < .6 ? 1.35 : 1; // 노을(nightFactor .3~.6): 그늘진 거리가 검갈색으로 가라앉아 1.35배
     hemi.intensity *= (1 - .45 * dk) * lk; scene.environmentIntensity *= (1 - .45 * dk) * lk;
     sun.intensity *= 1 + .1 * dk; renderer.toneMappingExposure *= 1 + .15 * dk;
 
