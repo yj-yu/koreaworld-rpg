@@ -62,6 +62,7 @@ const consumers = {
   'apt-dong-numbers.json': ['public/props-ext/sign-extras.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'han-river.json': ['public/props-ext/sign-extras.js', 'src/seoul-boot.js'],
+  'hangang-water.json': ['public/hanriver/han-water.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/worker-init-data.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
@@ -93,7 +94,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js', 'public/quests/quests.js', 'public/racing/racing.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();
