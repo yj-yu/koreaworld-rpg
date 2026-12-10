@@ -43,6 +43,7 @@ const buildConsumers = {
   'seoul-parks.json': ['scripts/bake-bike-parks.mjs', 'scripts/import-nemotron-personas.mjs'],
   // 번들 밖 런타임 모듈(E 키 도시 상호작용, JS 가드 밖 지연 로드)
   'city-interact.json': ['public/interact/city-interact.js'],
+  'seoul-emergency.json': ['public/carjack/carjack.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
