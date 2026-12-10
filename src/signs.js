@@ -14,15 +14,16 @@ const CAT = ['012', '345', '65', '34', '04', '01'];
 const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥,국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-const COLS = 4, CW = 384, CH = 96, MAX_N = 36, VPS = 20, IPS = 30;
+const COLS = 8, CW = 384, CH = 96, MAX_N = 96, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const cleanName = s => {
-  s = String(s || '').replace(/_/g, ' ').split('(')[0].trim();
+  s = String(s || '').replace(/\u00B7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
   if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
-  return (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
+  s = (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
+  return s.length >= 2 && /[가-힣A-Za-z]/.test(s) ? s : '';
 };
 
 // GPU 3D 입체 채널 간판 셰이더(단일 RGBA 아틀라스 알파 채널 = 스타일 메타 + 레일/패널 + 3D 문자 마스크)
@@ -287,7 +288,7 @@ export function planChunkSigns(shops, ctx) {
   const pushF = (ax, az, bx, bz, y0, st, nx, nz, own, isShop) => {
     const dx = bx - ax, dz = bz - az, L = Mhy(dx, dz), eT = own.top - (own.ridge ? own.ridge[4] : 0), yT = Mmin(st - .08, eT - .45);
     if (eT >= st - .1 && yT - y0 >= (isShop ? 1.6 : 2.4)) {
-      const f = [ax, az, y0, st, yT, eT, nx, nz, dx / L, dz / L, L, own, isShop, [], []];
+      const f = [ax, az, y0, st, yT, eT, nx, nz, dx / L, dz / L, L, own, isShop, [], [], []];
       faces.push(f);
       if (real.length) putG(fGrid, (((ax + bx) * .5) >> 5) * 65536 + (((az + bz) * .5) >> 5), f);
       if (isShop) putG(shopByB, own, f);
@@ -307,12 +308,12 @@ export function planChunkSigns(shops, ctx) {
   }
   const shopN = faces.length;
 
-  // 2) 실제 상가 주변(17m) 건물(k∈{0,3,4,5,6}) 보조 외벽 추출
+  // 2) 실제 상가 주변(17m) 건물(k∈{0,2,3,4,5,6}, 저층 상가주택/골목상권 포함) 보조 외벽 추출
   if (real.length) {
     const nearB = new Set();
     for (const s of real) for (let gx = (s[0] - 17) >> 5, gx1 = (s[0] + 17) >> 5; gx <= gx1; gx++) for (let gz = (s[1] - 17) >> 5, gz1 = (s[1] + 17) >> 5; gz <= gz1; gz++) {
       const a = grid.get(gx * 65536 + gz);
-      if (a) for (const b of a) if (!b.gw && b.k !== 1 && b.k !== 2 && b.k !== 7 && s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17) nearB.add(b);
+      if (a) for (const b of a) if (!b.gw && b.k !== 1 && b.k !== 7 && s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17) nearB.add(b);
     }
     for (const b of nearB) {
       const eT = b.top - (b.ridge ? b.ridge[4] : 0), pts = b.pts, n = pts.length >> 1, sf = shopByB.get(b);
@@ -331,7 +332,7 @@ export function planChunkSigns(shops, ctx) {
   if (!faces.length) return [];
 
   const tryPlace = (f, tP, hwR, h, fl, pad) => {
-    const L = f[10], hw = Mmin(hwR, L * .42, L * .5 - pad), yT = fl < 2 ? f[4] : f[3] + 2.35 + h, yB = yT - h, occ = f[fl + 12], lo = pad + hw, hi = L - lo;
+    const L = f[10], hw = Mmin(hwR, L * .42, L * .5 - pad), yT = fl < 2 ? f[4] : f[3] + (fl === 2 ? 2.35 : 5.15) + h, yB = yT - h, occ = f[fl + 12], lo = pad + hw, hi = L - lo;
     if (hw < .95 || lo > hi + 1e-4 || (fl < 2 ? yB < f[2] + 1.8 : f[5] < yT + .65)) return 0;
     const t0 = clamp(tP, lo, hi), ts = [t0];
     for (const [a, b] of occ) ts.push(a - .35 - hw, b + .35 + hw);
@@ -347,7 +348,7 @@ export function planChunkSigns(shops, ctx) {
 
   const placed = [];
 
-  // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%)
+  // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
     const [sx, sz, yawInt, cat, name] = real[i], yaw = yawInt * .01, dnx = Math.sin(yaw), dnz = Math.cos(yaw), scored = [];
     const gx0 = sx >> 5, gz0 = sz >> 5;
@@ -366,13 +367,14 @@ export function planChunkSigns(shops, ctx) {
     const hwR = clamp(name.length * .2 + .55, 1.1, 2.4);
     let sl = 0;
     for (let k = 0; k < Mmin(6, scored.length) && !sl; k++) sl = tryPlace(scored[k][1], scored[k][2], hwR, .76, 1, .3) || (k < 2 && scored[k][1][12] && tryPlace(scored[k][1], scored[k][2], hwR, .72, 2, .3));
-    if (sl ||= tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3)) placed.push([...sl, cat, name, 1]);
+    if (sl ||= tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3) || tryPlace(scored[0][1], scored[0][2], hwR, .70, 3, .3)) placed.push([...sl, cat, name, 1]);
   }
 
-  // 4) 서울시 옥외광고물 조례 기준 1층 가로형 간판 자동 부착 (미커버 상가 shop 외벽)
-  if (placed.length < maxN && shopN > 0) {
+  // 4) 서울시 옥외광고물 조례 기준 1층 가로형 간판 자동 부착 (미커버 상가 shop 외벽, 폴백 상한 36)
+  const fbCap = Mmin(maxN, 36);
+  if (placed.length < fbCap && shopN > 0) {
     for (const f of faces.slice(0, shopN).filter(f => f[10] >= 4.2 && f[5] >= f[2] + 4.5 && !f[13].length).sort((a, b) => hash2(a[0], a[1]) - hash2(b[0], b[1]))) {
-      if (placed.length >= maxN) break;
+      if (placed.length >= fbCap) break;
       const hv = hash2(f[0] * 1.37 + f[8], f[1] * 2.13 + f[9]), raw = FALLBACK[Mfl(hv * FALLBACK.length)];
       const cat = raw.charCodeAt(0) - 48, name = raw.slice(1), bays = Mmax(1, Mrd(f[10] / 4.5)), bayW = f[10] / bays, wMax = Mmin(3.8, bayW * .75, f[10] - .8);
       if (wMax < 2) continue;

@@ -56,9 +56,9 @@ try {
   worker.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES } });
   await ready;
   for (const c of [
-    { tx: 0, tz: 0, label: 'Myeongdong/CityHall', minReal: 15, expectFallbackOnly: false },
-    { tx: 1, tz: 0, label: 'Myeongdong', minReal: 18, expectFallbackOnly: false },
-    { tx: 7, tz: 12, label: 'Gangnam/Teheran', minReal: 20, expectFallbackOnly: false },
+    { tx: 0, tz: 0, label: 'Myeongdong/CityHall', minReal: 40, expectFallbackOnly: false },
+    { tx: 1, tz: 0, label: 'Myeongdong', minReal: 45, expectFallbackOnly: false },
+    { tx: 7, tz: 12, label: 'Gangnam/Teheran', minReal: 45, expectFallbackOnly: false },
     { tx: -22, tz: 14, label: 'NoSFile-Commercial', minReal: 0, expectFallbackOnly: true },
   ]) {
     const bin = fs.readFileSync(`public/chunks/c_${c.tx}_${c.tz}.bin`);
@@ -67,7 +67,7 @@ try {
     worker.onmessage({ data: { type: 'build', lod: 'near', buffer: ab } });
     assert.equal(lastMsg?.type, 'built', `chunk (${c.tx},${c.tz}) build failed`);
     const sPath = `public/chunks/s_${c.tx}_${c.tz}.json`;
-    const shops = fs.existsSync(sPath) ? JSON.parse(fs.readFileSync(sPath, 'utf8')) : [];
+    const shops = !c.expectFallbackOnly && fs.existsSync(sPath) ? JSON.parse(fs.readFileSync(sPath, 'utf8')) : [];
     builtChunks.push({ ...c, built: lastMsg, shops });
   }
 } finally {
@@ -89,7 +89,7 @@ for (const c of builtChunks) {
   const placed = planChunkSigns(shops, ctx);
   const planMs = performance.now() - t0;
 
-  assert.ok(placed.length > 0 && placed.length <= 36, `${c.label}: expected 1..36 signs, got ${placed.length}`);
+  assert.ok(placed.length > 0 && placed.length <= 96, `${c.label}: expected 1..96 signs, got ${placed.length}`);
   assert.ok(planMs < 25, `${c.label}: planChunkSigns too slow (${planMs.toFixed(2)}ms)`);
 
   // 결정론성 검증
