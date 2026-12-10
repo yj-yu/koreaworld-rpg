@@ -70,7 +70,7 @@ function fit(Y) {
 const smooth = Y => Y.map((y, b) => { const p = Y[(b + BUCKETS - 1) % BUCKETS], q = Y[(b + 1) % BUCKETS], o = new Float64Array(y.length); for (let c = 0; c < y.length; c++) o[c] = (p[c] + 2 * y[c] + q[c]) / 4; return o; });
 const cWd = countOutdoor(100, false), cWe = countOutdoor(101, true);
 const wd = fit(smooth(cWd.Y)), we = fit(smooth(cWe.Y));
-// [CIT-2] 묶음별 곡선(같은 평활, 같은 비음수 최소제곱) — 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
+// [CIT-2] 묶음별 곡선(같은 평활, 같은 비음수 최소제곱), 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
 const gWd = cWd.G.map(Y => fit(smooth(Y))), gWe = cWe.G.map(Y => fit(smooth(Y)));
 const out = {
   version: 1, estimated: true,
