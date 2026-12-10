@@ -6,13 +6,14 @@
  *
  * Dependency graph (DEPS, read from each script's inputs; "A: B" = A reads what B writes):
  *   fix-dem-seams        terrain tiles + overview → same files (one-cell spike vertices only, [A5cw]), first: every step below reads terrain
- *   build-playgrounds    chunks + terrain (cover 4) + OSM → manifest.playgrounds(+Meta)   : fix-dem-seams ← reads the cover trim writes (cycle, see below)
+ *   paint-gyeongui-green data/osm-gyeongui-green.json (OSM) → terrain tile cover 0 → 2 inside 경의선숲길 ([SV-MAPO]) : fix-dem-seams
+ *   build-playgrounds    chunks + terrain (cover 4) + OSM → manifest.playgrounds(+Meta)   : fix-dem-seams, paint-gyeongui-green (terrain hash) ← reads the cover trim writes (cycle, see below)
  *   bake-school-yard     playgrounds + terrain cover → slot 31                        : build-playgrounds
  *   trim-school-cover    slot 31 → terrain tile cover                                 : bake-school-yard
  *   bake-school-clock    playgrounds → slot 32                                        : build-playgrounds
  *   bake-alley-hydrants  chunks + terrain heights → slot 11                           : fix-dem-seams
  *   bake-alley-bags      slot 11 + runtime alley pots → slots 33~36                  : bake-alley-hydrants
- *   bake-bike-parks      chunks + cover + runtime modules + apt-yards lib (B98 benches/pavilions) → slots 13~15, 28~30 : trim-school-cover (cover), build-playgrounds
+ *   bake-bike-parks      chunks + cover + runtime modules + apt-yards lib (B98 benches/pavilions) → slots 13~15, 28~30 : trim-school-cover, paint-gyeongui-green (cover), build-playgrounds
  *   bake-apt-yards       OSM + playgrounds + chunks → apt-playground, bike-rack       : build-playgrounds
  *   gen-worker-tables    src/worker-tables.js → public/data/worker-tables.json        : (none)
  *   Each bake replaces only its own slot rows in bake.json (bakeSlot), so its --check differs only when its own slot differs.
@@ -39,9 +40,9 @@ import { createHash } from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DEPS = {
-  'fix-dem-seams': [], 'build-playgrounds': ['fix-dem-seams'], 'bake-school-yard': ['build-playgrounds'], 'trim-school-cover': ['bake-school-yard'],
+  'fix-dem-seams': [], 'paint-gyeongui-green': ['fix-dem-seams'], 'build-playgrounds': ['fix-dem-seams', 'paint-gyeongui-green'], 'bake-school-yard': ['build-playgrounds'], 'trim-school-cover': ['bake-school-yard'],
   'bake-school-clock': ['build-playgrounds'], 'bake-alley-hydrants': ['fix-dem-seams'], 'bake-alley-bags': ['bake-alley-hydrants'],
-  'bake-bike-parks': ['trim-school-cover', 'build-playgrounds'], 'bake-apt-yards': ['build-playgrounds'], 'gen-worker-tables': [],
+  'bake-bike-parks': ['trim-school-cover', 'paint-gyeongui-green', 'build-playgrounds'], 'bake-apt-yards': ['build-playgrounds'], 'gen-worker-tables': [],
 };
 const COVER_READERS = ['build-playgrounds', 'bake-school-yard']; // read the cover trim writes but run before it (cycle)
 const EXCLUDED = new Set(['bake-props', 'bake-fleet-models', 'bake-zone-models']); // shared helper, a different format (fleet models), 다른 루프 산출물(zone models, 서울대 정문 광장, 753963320)
@@ -57,7 +58,7 @@ const deps = n => DEPS[n].filter(d => steps.includes(d));
 // did a write-mode step change anything: bakeSlot prints "N rows, M total" when it wrote ("no change" when not), trim prints tiles > 0 ,
 //   gen-worker-tables prints "no change", fix-dem-seams prints "N vertices" (0 when clean), build-playgrounds always rewrites the manifest → manifest.json hash before and after (nothing running alongside writes the manifest)
 const MAN = path.join(ROOT, 'public/chunks/manifest.json'), hash = f => fs.existsSync(f) ? createHash('sha1').update(fs.readFileSync(f)).digest('hex') : '';
-const wrote = (name, text, h0) => name === 'fix-dem-seams' ? /\] [1-9]\d* vertices/.test(text) : name === 'build-playgrounds' ? hash(MAN) !== h0 : name === 'trim-school-cover' ? /tiles [1-9]/.test(text)
+const wrote = (name, text, h0) => name === 'fix-dem-seams' ? /\] [1-9]\d* vertices/.test(text) : name === 'build-playgrounds' ? hash(MAN) !== h0 : name === 'trim-school-cover' || name === 'paint-gyeongui-green' ? /tiles [1-9]/.test(text)
   : name === 'gen-worker-tables' ? !/변화 없음/.test(text) : /\[bake\][^\n]*행, 전체/.test(text);
 const run = (name, check) => new Promise(ok => {
   const t0 = Date.now(), out = [], h0 = !check && name === 'build-playgrounds' ? hash(MAN) : '';
