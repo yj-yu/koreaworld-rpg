@@ -1,6 +1,7 @@
 """Generate an original, unplaced cleaning bucket for a generic Seoul market alley.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_market_cleaning_bucket.py
+Pass -- --molded-grip to export the separate molded-grip variant.
 """
 import sys
 from math import cos, pi, sin
@@ -14,10 +15,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "seoul-market-cleaning-bucket-illustrative.glb"
+GRIP_FILENAME = "seoul-market-cleaning-bucket-illustrative-molded-grip.glb"
 PLASTIC = (0.27, 0.40, 0.36)
 RIM = (0.33, 0.47, 0.42)
 INTERIOR = (0.24, 0.36, 0.32)
 STEEL = (0.61, 0.63, 0.62)
+GRIP = (0.16, 0.22, 0.20)
+BAIL_RADIUS = 0.149
+BAIL_HEIGHT = 0.227
 
 
 def capped_rings(mesh, colors, rings, smooth=False):
@@ -47,8 +52,8 @@ def build_shell(mesh, colors, profile):
 
 def add_handle(mesh, colors):
     # Raised bail in the XZ plane. Its ends are enclosed by the molded hinge bosses.
-    arc_radius = 0.149
-    arc_height = 0.227
+    arc_radius = BAIL_RADIUS
+    arc_height = BAIL_HEIGHT
     wire_radius = 0.0025
     tube_angles = [2 * pi * i / 6 for i in range(6)]
     rings = []
@@ -67,7 +72,26 @@ def add_handle(mesh, colors):
         add_part(mesh, colors, make_box(0.013, 0.032, 0.026, (side * 0.1495, 0, arc_height)), RIM)
 
 
-def main():
+def add_molded_grip(mesh, colors):
+    # A fixed overmold follows the crown of the wire in its raised pose.
+    # The two eased shoulders widen the contact area across the hand.
+    profile = ((-3, 0.006), (-2.75, 0.010), (-2, 0.012), (-1, 0.012),
+               (0, 0.011), (1, 0.012), (2, 0.012), (2.75, 0.010), (3, 0.006))
+    section_angles = [2 * pi * index / 10 for index in range(10)]
+    rings = []
+    for offset, radius in profile:
+        angle = pi / 2 + offset * pi / 16
+        points = [
+            ((BAIL_RADIUS + radius * cos(section)) * cos(angle),
+             radius * sin(section),
+             BAIL_HEIGHT + (BAIL_RADIUS + radius * cos(section)) * sin(angle))
+            for section in section_angles
+        ]
+        rings.append((points, GRIP))
+    capped_rings(mesh, colors, rings, smooth=True)
+
+
+def main(molded_grip=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Cross-section runs from the underside up the tapered wall, across the
@@ -81,12 +105,15 @@ def main():
         (0.100, 0.013, INTERIOR),
     ))
     add_handle(mesh, colors)
+    if molded_grip:
+        add_molded_grip(mesh, colors)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     finalize_and_export(
-        FILENAME, mesh, colors, roughness=0.62, metallic=0,
+        GRIP_FILENAME if molded_grip else FILENAME, mesh, colors, roughness=0.62, metallic=0,
         illustrative=True, finishes=(("WireBail", (STEEL,), 0.42, 0.65),),
     )
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(molded_grip="--molded-grip" in args)
