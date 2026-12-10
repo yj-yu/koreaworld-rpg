@@ -93,6 +93,17 @@ export function pointInPoly(x, z, P) {
   return c;
 }
 export const _sp = [0, 0, 0, 0, 0];
+// 청크 경계 35 m 안 간선(c0~c2, manifest.mapRoads) 조각 [ax, az, bx, bz, 반폭+1.5], 청크 파일은 구간 중점 기준이라
+// 이웃 청크 도로를 워커가 못 봐서 경계 근처 수목이 차도에 서던 문제(scripts/audit-trees-on-roads.mjs)를 막는다.
+export function haloRoadSegs(mapRoads) {
+  const out = [], nr = v => { const r = ((v % 500) + 500) % 500; return r < 35 || r > 465; };
+  for (const r of mapRoads || []) if (r[0] <= 2) for (let i = 2; i + 3 < r.length; i += 2) {
+    const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
+    if (nr(ax) || nr(az) || nr(bx) || nr(bz) || Mf(ax / 500) != Mf(bx / 500) || Mf(az / 500) != Mf(bz / 500)) out.push(ax, az, bx, bz, r[1] / 2 + 1.5);
+  }
+  return new Float32Array(out);
+}
+
 export function segProj(x, z, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
   const t = L ? Mx(0, Mn(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, cx = ax + t * dx, cz = az + t * dz;
@@ -341,10 +352,10 @@ if (!import.meta.env?.PROD) {
 }
 
 const pFrag = (s, pairs) => { for (const [k, v] of pairs || []) s = s.replace(`#include <${k}>`, `#include <${k}>\n${v}`); return s; };
-// [BLDG-A62] t45Cell(data/streamer-shaders.json 창 GLSL 3벌)이 vT45를 정수로 다시 더함: ivec2(floor(vMapUv)) + 반올림 블록*512 — 합 약 32,784를 float로 만들지 않아
+// [BLDG-A62] t45Cell(data/streamer-shaders.json 창 GLSL 3벌)이 vT45를 정수로 다시 더함: ivec2(floor(vMapUv)) + 반올림 블록*512, 합 약 32,784를 float로 만들지 않아
 //   highp(층 경계 0.4% 반올림),mediump(±16층) 모두 정확. 그래서 여기 float 재조합 replaceAll은 뺌. misc.t45v의 vEmissiveMapUv도 #ifdef 가드(bldg-d A5cq 검토 nit ①②)
 // [BLDG-A62] 밤 간판(tex.s1): 띠 가운데 작은 상자만 빛나던 것 → 띠 전체 어둑한 아크릴 판. [BLDG-A63] 글자는 shop color_fragment shT가 가게 칸(t45Cell bay)마다 해시로
-//   — 글자 수 3~7,폭 30~72%,위치,글자색(어두운 판엔 흰/노랑, 밝은 판엔 검정),획 6종 조합, 먼 곳은 fwidth로 가는 줄. 밤엔 판의 3배 발광. `estimated`
+//, 글자 수 3~7,폭 30~72%,위치,글자색(어두운 판엔 흰/노랑, 밝은 판엔 검정),획 6종 조합, 먼 곳은 fwidth로 가는 줄. 밤엔 판의 3배 발광. `estimated`
 const t45Uv = sh => { sh.vertexShader = pFrag(sh.vertexShader, SH?.misc?.t45v); sh.fragmentShader = pFrag(sh.fragmentShader, [['common', SH.misc.gl[0]]]).replace('vMapUv.y>=512.', 'vT45>=256.'); };
 const wvV = (s, p, h = SH.misc.gl[6]) => pFrag(s, [['common', `varying vec3 v${p}W,v${p}N;`], [h, `v${p}W=(modelMatrix*vec4(transformed,1.)).xyz;v${p}N=normalize(mat3(modelMatrix)*objectNormal);`]]);
 const hookM = (m, k, fn) => { m.onBeforeCompile = fn; m.customProgramCacheKey = () => k; return m; };
@@ -659,7 +670,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
     treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
-    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables }));
+    const haloRoads = haloRoadSegs(manifest.mapRoads);
+    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads }));
   });
   const workersReady = Promise.all(readyPromises);
 
@@ -868,7 +880,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const disp1 = d => { d.isObject3D && !d.isInstancedMesh ? disposeObject3D(d) : d.dispose(); P[7]++; };
   const defDisp = (t, imm) => { if (!t) return; if (imm) (typeof t.dispose === 'function' && !t.isObject3D ? t.dispose() : disposeObject3D(t)); else t.isObject3D ? collectDisp(t, pDisp) : pDisp.push(t); };
   const drainDisposals = () => { while (pDisp.length) disp1(pDisp.pop()); };
-  const cancelSign = k => { const j = signQ.get(k); if (!j) return; if (j.pm) { j.pm.geometry?.dispose?.(); j.pm.material?.map?.dispose?.(); j.pm.material?.dispose?.(); } j.task?.dispose?.(); signQ.delete(k); };
+  const cancelSign = k => { const j = signQ.get(k); if (!j) return; if (j.pm) { j.pm.geometry?.dispose?.(); if (j.pm.userData.ownMat) { j.pm.material?.map?.dispose?.(); j.pm.material?.dispose?.(); } } j.task?.dispose?.(); signQ.delete(k); };
   const sCtx = (g, b) => ({ shop: g.userData.shopGeo, blds: b, pip: pointInPoly });
   const enqSign = (k, tx, tz, sg) => {
     if (signQ.has(k)) return;

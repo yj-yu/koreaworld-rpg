@@ -1,5 +1,5 @@
 """
-scripts/blender/build_korean_citizens.py — Blender 4.0.2 Headless Quaternius CC0 Korean 9-Archetype Citizen Pack
+scripts/blender/build_korean_citizens.py, Blender 4.0.2 Headless Quaternius CC0 Korean 9-Archetype Citizen Pack
 with Authentic Quaternius Skeletal `Walk` (16 frames) & `Idle` (4 frames) GPU Bone-Matrix Texture Bake
 
 Directly imports and assembles verified CC0 Quaternius modular character parts from

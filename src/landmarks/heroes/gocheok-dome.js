@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — gocheok-dome (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, gocheok-dome (src/landmarks/index.js에서 무변경 이전)
 import { GOCHEOK_DOME_PLINTH_SCALE } from '../../districts.js';
 import { GOCHEOK_SPEC, GOCHEOK_DOME_OUTLINE, LandmarkAssembler } from '../index.js';
 

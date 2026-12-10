@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_amorepacific.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_amorepacific.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A35 Amorepacific Headquarters (아모레퍼시픽 본사, Yongsan-gu Hangangno 2-ga, 37.528942, 126.968488)
 Zero-JS GLB Hero Asset (`public/models/heroes/amorepacific-hq.glb`) loaded via A25 GLTFLoader pipeline,

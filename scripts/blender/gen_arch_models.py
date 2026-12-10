@@ -1,11 +1,11 @@
 """
-scripts/blender/gen_arch_models.py — [ARCH-2] 건물 아키타입 정규화 GLB (ARCH-1 군집 ID 1~20 전체)
+scripts/blender/gen_arch_models.py, [ARCH-2] 건물 아키타입 정규화 GLB (ARCH-1 군집 ID 1~20 전체)
 
 규격 (ARCH-3 인스턴싱 엔진 계약):
   - 노드 'body': 바닥 1×1(x,z ∈ [-0.5, 0.5], 중심 원점), 높이 1(y ∈ [0, 1]), +Y 위.
     인스턴스는 (w, h, d)로 비균등 스케일. 외벽은 평면 + 얕은 디테일(돌출 ≤ 0.012 정규화 단위), 지오메트리 창 없음.
-    UV: 각 벽면 u ∈ [0,1](벽 가로), v ∈ [0,1](높이) — 셰이더가 w*d,h(m)를 곱해 창 격자를 만든다.
-  - 노드 'roof': translation y = 1(몸체 상단). 가로(x,z)는 정규화, 세로(y)는 미터 고정 —
+    UV: 각 벽면 u ∈ [0,1](벽 가로), v ∈ [0,1](높이), 셰이더가 w*d,h(m)를 곱해 창 격자를 만든다.
+  - 노드 'roof': translation y = 1(몸체 상단). 가로(x,z)는 정규화, 세로(y)는 미터 고정,
     엔진은 (w, 1, d)로만 스케일하고 y = h에 놓는다. extras.roofH = 지붕 최고 높이(m), extras.scaleY = false.
   - 머티리얼 1개(정점색, 선형 RGB) 공유: 몸체는 밝은 중성색(인스턴스 외벽 팔레트 곱셈용), 기단,상가,지붕은 고정 톤.
   - 아키타입당 삼각형 ≤ 300.
@@ -37,7 +37,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_DIR = os.environ.get("ARCH_OUT") or os.path.join(ROOT, "public", "models", "arch")
 TRI_MAX = 300
 
-# 정점색 (선형 RGB 근사) — 몸체는 인스턴스 팔레트를 곱할 수 있게 밝게
+# 정점색 (선형 RGB 근사), 몸체는 인스턴스 팔레트를 곱할 수 있게 밝게
 WALL = (0.86, 0.85, 0.82)
 PLINTH = (0.42, 0.41, 0.40)
 TRIM = (0.93, 0.93, 0.91)
@@ -60,7 +60,7 @@ CROSS = (0.95, 0.95, 0.93)
 # ── [ARCH-2b] 공용 창 패턴 아틀라스 ─────────────────────────────
 ATLAS_PX, GRID = 1024, 4
 CELL = ATLAS_PX // GRID          # 256
-PAD = 8                          # 셀 가장자리 랩 패딩(밉맵 번짐 방지) — 안쪽 240px가 반복 단위
+PAD = 8                          # 셀 가장자리 랩 패딩(밉맵 번짐 방지), 안쪽 240px가 반복 단위
 INNER = CELL - 2 * PAD
 GLASS = (0.26, 0.31, 0.37)
 GLASS_SHOP = (0.16, 0.20, 0.24)
@@ -246,7 +246,7 @@ def build_atlas(out_dir):
         "image": "atlas.png", "size": ATLAS_PX, "grid": GRID, "cellPx": CELL, "padPx": PAD,
         "uvOrigin": "top-left (glTF)",
         "channels": {"rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색,인스턴스 팔레트 곱", "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"},
-        "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2,padPx; atlasUV = ((cx,cellPx + padPx + s,inner) / size, (cy,cellPx + padPx + (1 − t),inner) / size) — glTF 위→아래 v",
+        "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2,padPx; atlasUV = ((cx,cellPx + padPx + s,inner) / size, (cy,cellPx + padPx + (1 − t),inner) / size), glTF 위→아래 v",
         "tiles": meta, "archWall": {**ARCH_WALL_TILE, **{
             aid: tile for aid, tile in {**RESIDUAL_WALL_TILE, **extra_tiles}.items()
             if os.path.isfile(os.path.join(out_dir, f"{aid}.glb"))
@@ -323,7 +323,7 @@ def poly_walls(m, pts, z0, z1, col, uv=True):
 
 
 def poly_inset(pts, t):
-    """직교 다각형 안쪽 오프셋(반시계) — 각 정점에서 인접 두 변의 내향 법선 합만큼 이동."""
+    """직교 다각형 안쪽 오프셋(반시계), 각 정점에서 인접 두 변의 내향 법선 합만큼 이동."""
     n, out = len(pts), []
     for i in range(n):
         (px, py), (cx, cy), (nx_, ny_) = pts[i - 1], pts[i], pts[(i + 1) % n]
@@ -351,7 +351,7 @@ def poly_cap(m, pts, z, col, down=False):
             else: m.quad((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z), col)
 
 
-# ㄱ자(복합형) 평면: 앞면(-y) 전폭, 뒤 오른쪽 날개만 깊게 — 바닥 1×1 안
+# ㄱ자(복합형) 평면: 앞면(-y) 전폭, 뒤 오른쪽 날개만 깊게, 바닥 1×1 안
 L_PLAN = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (0.05, 0.5), (0.05, 0.0), (-0.5, 0.0)]
 
 
@@ -385,7 +385,7 @@ def balcony_bands(m, floors, side="s", x0=-0.46, x1=0.46, t=0.012):
 
 
 def floor_bands(m, floors, t=0.006, hgt=0.010, col=TRIM):
-    """층 슬래브 띠(4면, 얕음) — 학교,업무 건물 수평 스팬드럴."""
+    """층 슬래브 띠(4면, 얕음), 학교,업무 건물 수평 스팬드럴."""
     for f in range(1, floors):
         z = f / floors
         m.box(-0.5 - t, 0.5 + t, -0.5 - t, 0.5 + t, z - hgt, z + hgt, col, top=True, bottom=True)
@@ -474,66 +474,66 @@ def spire(m, cx, cy, half, z0, z1, top, col=PENT, cap=TILE):
 
 
 # ── 아키타입 정의 (ARCH-1 ID → 몸체,지붕) ───────────────────────
-def a1(b, r):  # 직사각형 저층 주거 3층형 (11.4×9.1×7.5) — 평지붕 파라펫 + 계단 옥탑
+def a1(b, r):  # 직사각형 저층 주거 3층형 (11.4×9.1×7.5), 평지붕 파라펫 + 계단 옥탑
     body_common(b); entrance(b)
     return roof_flat(r, pent=[(0.12, 0.42, -0.1, 0.3, 2.6)])
 
-def a2(b, r):  # 직사각형 저층 주거 3층형 (11.7×8.8×9.5) — 필로티 다세대: 옥탑 + 물탱크
+def a2(b, r):  # 직사각형 저층 주거 3층형 (11.7×8.8×9.5), 필로티 다세대: 옥탑 + 물탱크
     body_common(b, plinth=0.04)
     b.quad((-0.42, -0.5006, 0.04), (0.42, -0.5006, 0.04), (0.42, -0.5006, 0.26), (-0.42, -0.5006, 0.26), SHOP)  # 1층 필로티 음영 면
     entrance(b, x=0.3, wdt=0.16, z=0.26)
     return roof_flat(r, pent=[(-0.42, -0.12, 0.05, 0.42, 2.6)], tank=[(0.3, 0.25, 0.07, 1.3)])
 
-def a3(b, r):  # 직사각형 상업,미분류 4층형 (13.8×10.1×14) — 1층 상가 + 평지붕 설비
+def a3(b, r):  # 직사각형 상업,미분류 4층형 (13.8×10.1×14), 1층 상가 + 평지붕 설비
     body_common(b, plinth=0.02); shopfront(b, z1=0.24)
     return roof_flat(r, parapet=1.1, pent=[(-0.1, 0.25, 0.0, 0.38, 3.0)])
 
-def a4(b, r):  # 직사각형 저층 주거 4층형 (15.5×10.7×10.5) — 평지붕 + 옥탑 2
+def a4(b, r):  # 직사각형 저층 주거 4층형 (15.5×10.7×10.5), 평지붕 + 옥탑 2
     body_common(b); entrance(b, x=-0.2); entrance(b, x=0.25)
     return roof_flat(r, pent=[(-0.38, -0.12, -0.05, 0.35, 2.6), (0.15, 0.4, -0.05, 0.35, 2.6)])
 
-def a5(b, r):  # 복합형 저층 주거 3층형 (10.6×7.8×8.5) — 모임지붕(경사 슬래브)
+def a5(b, r):  # 복합형 저층 주거 3층형 (10.6×7.8×8.5), 모임지붕(경사 슬래브)
     body_common(b); entrance(b, x=-0.15)
     return roof_hip(r, 2.0)
 
-def a6(b, r):  # 직사각형 저층 주거 3층형 소형 (6.1×4.8×8.5) — 협소 다세대 평지붕 + 계단실 옥탑
+def a6(b, r):  # 직사각형 저층 주거 3층형 소형 (6.1×4.8×8.5), 협소 다세대 평지붕 + 계단실 옥탑
     # [ARCH-QA] 박공(1.8m) → 평지붕: 카탈로그 roofType=flat, 폭 6m 3층 박공은 거리 시점에서 단독주택처럼 보임
     body_common(b); entrance(b, wdt=0.3, z=0.28)
     return roof_flat(r, t=0.05, pent=[(-0.45, -0.1, -0.38, 0.38, 2.4)])
 
-def a7(b, r):  # 직사각형 저층 주거 1층형 (10.7×8.3×3.5) — 단독 주택 기와 박공
+def a7(b, r):  # 직사각형 저층 주거 1층형 (10.7×8.3×3.5), 단독 주택 기와 박공
     body_common(b, plinth=0.12); entrance(b, wdt=0.2, z=0.7)
     return roof_gable(r, 1.5, over=0.06)  # [ARCH-QA] 2.2 → 1.5m: 3.5m 단층 위 지붕이 원 높이의 63% → 43%(경사 약 20°, 추정)
 
-def a8(b, r):  # 장방형 저층 주거 3층형 (18.3×8.0×9.9) — 연립 발코니 띠 + 평지붕 옥탑 2
+def a8(b, r):  # 장방형 저층 주거 3층형 (18.3×8.0×9.9), 연립 발코니 띠 + 평지붕 옥탑 2
     body_common(b); balcony_bands(b, 3); entrance(b, x=-0.25, wdt=0.12); entrance(b, x=0.25, wdt=0.12)
     return roof_flat(r, pent=[(-0.32, -0.18, -0.1, 0.38, 2.6), (0.18, 0.32, -0.1, 0.38, 2.6)])
 
-def a9(b, r):  # 장방형 저층 주거 3층형 (9.5×3.9×8.5) — 세장형 다세대: 측면 현관 + 소형 옥탑
+def a9(b, r):  # 장방형 저층 주거 3층형 (9.5×3.9×8.5), 세장형 다세대: 측면 현관 + 소형 옥탑
     body_common(b); entrance(b, x=0.32, wdt=0.18, z=0.28)
     return roof_flat(r, t=0.04, pent=[(-0.45, -0.2, -0.38, 0.38, 2.4)])
 
-def a10(b, r):  # 직사각형 상업,미분류 2층형 (11.2×7.8×6.7) — 근린상가: 1층 상가 + 평지붕 물탱크
+def a10(b, r):  # 직사각형 상업,미분류 2층형 (11.2×7.8×6.7), 근린상가: 1층 상가 + 평지붕 물탱크
     body_common(b, plinth=0.02); shopfront(b, z1=0.42)
     return roof_flat(r, tank=[(0.28, 0.22, 0.08, 1.2)])
 
-def a11(b, r):  # 복합형 상업,미분류 3층형 (14.6×10.6×9) — 모서리 상가 + 뒤쪽 계단실 옥탑
+def a11(b, r):  # 복합형 상업,미분류 3층형 (14.6×10.6×9), 모서리 상가 + 뒤쪽 계단실 옥탑
     body_common(b, plinth=0.02); shopfront(b, z1=0.33); entrance(b, x=0.38, wdt=0.12, z=0.3)
     return roof_flat(r, pent=[(-0.45, -0.15, 0.1, 0.45, 2.8)], tank=[(0.3, 0.3, 0.06, 1.2)])
 
-def a12(b, r):  # 직사각형 상업,미분류 5층형 (27.4×17.4×18.3) — 업무,상가: 층 띠 + 옥상 냉각탑
+def a12(b, r):  # 직사각형 상업,미분류 5층형 (27.4×17.4×18.3), 업무,상가: 층 띠 + 옥상 냉각탑
     body_common(b, plinth=0.02); shopfront(b, z1=0.2); floor_bands(b, 5)
     return roof_flat(r, parapet=1.2, pent=[(-0.15, 0.15, -0.1, 0.35, 3.4)], tank=[(0.3, 0.15, 0.06, 2.2), (-0.32, 0.18, 0.05, 1.8)])
 
-def a13(b, r):  # 장방형 상업,미분류 3층형 (27.2×9.2×10.5) — 연도형 상가 블록: 상가 띠 + 옥탑 2
+def a13(b, r):  # 장방형 상업,미분류 3층형 (27.2×9.2×10.5), 연도형 상가 블록: 상가 띠 + 옥탑 2
     body_common(b, plinth=0.02); shopfront(b, z1=0.32)
     return roof_flat(r, pent=[(-0.36, -0.26, -0.05, 0.38, 2.8), (0.22, 0.32, -0.05, 0.38, 2.8)])
 
-def a14(b, r):  # 직사각형 공동주택 6층형 (17.9×11.2×18.1) — 중층 아파트,도시형생활주택: 발코니 6단 + 승강기 옥탑
+def a14(b, r):  # 직사각형 공동주택 6층형 (17.9×11.2×18.1), 중층 아파트,도시형생활주택: 발코니 6단 + 승강기 옥탑
     body_common(b); balcony_bands(b, 6); entrance(b, x=0.0, wdt=0.18, z=0.14)
     return roof_flat(r, parapet=1.2, pent=[(-0.12, 0.12, 0.05, 0.42, 3.8)], tank=[(0.32, 0.25, 0.06, 1.4)])
 
-def a15(b, r):  # 판상형 공동주택 15층형 (50.5×13.1×45.5) — 판상형 아파트: 앞뒤 발코니 + 코어 옥탑 3 + 1층 필로티 음영
+def a15(b, r):  # 판상형 공동주택 15층형 (50.5×13.1×45.5), 판상형 아파트: 앞뒤 발코니 + 코어 옥탑 3 + 1층 필로티 음영
     b.walls(0.035, 1.0, WALL)
     b.walls(0.0, 0.035, SHOP, inset=0.02)  # 필로티 들임
     b.box(-0.5, 0.5, -0.5, 0.5, 0.999, 1.0, SLAB, top=True, sides="")
@@ -542,28 +542,28 @@ def a15(b, r):  # 판상형 공동주택 15층형 (50.5×13.1×45.5) — 판상�
     cores = [(-0.36, -0.30, -0.25, 0.25, 4.5), (-0.03, 0.03, -0.25, 0.25, 4.5), (0.30, 0.36, -0.25, 0.25, 4.5)]
     return roof_flat_poly(r, [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)], parapet=1.3, cores=cores)
 
-def a16(b, r):  # 복합형 공동주택 15층형 (42.9×27.1×46) — 탑상,ㄱ자 아파트: ㄱ자 몸체 + 코어 옥탑 2
+def a16(b, r):  # 복합형 공동주택 15층형 (42.9×27.1×46), 탑상,ㄱ자 아파트: ㄱ자 몸체 + 코어 옥탑 2
     poly_walls(b, L_PLAN, 0.03, 1.0, WALL)
     poly_walls(b, L_PLAN, 0.0, 0.03, PLINTH)
     poly_cap(b, L_PLAN, 1.0, SLAB)
     cores = [(-0.25, -0.15, -0.3, -0.1, 4.5), (0.2, 0.32, 0.1, 0.3, 4.5)]
     return roof_flat_poly(r, L_PLAN, parapet=1.3, cores=cores)
 
-def a17(b, r):  # 장방형 교육 4층형 (32.9×16.6×14.8) — 학교 교사동: 층 띠 + 중앙 현관 캐노피 + 양끝 계단실 옥탑
+def a17(b, r):  # 장방형 교육 4층형 (32.9×16.6×14.8), 학교 교사동: 층 띠 + 중앙 현관 캐노피 + 양끝 계단실 옥탑
     body_common(b, plinth=0.04); floor_bands(b, 4); canopy(b, -0.1, 0.1, 0.2, depth=0.05)
     b.quad((-0.05, -0.5005, 0.0), (0.05, -0.5005, 0.0), (0.05, -0.5005, 0.2), (-0.05, -0.5005, 0.2), SHOP, tile="door")
     return roof_flat(r, parapet=1.1, pent=[(-0.46, -0.38, -0.1, 0.4, 3.2), (0.38, 0.46, -0.1, 0.4, 3.2)])
 
-def a18(b, r):  # 직사각형 공공,교통 3층형 (19×12.3×10.5) — 주민센터,역사형: 대형 캐노피 + 두꺼운 파라펫
+def a18(b, r):  # 직사각형 공공,교통 3층형 (19×12.3×10.5), 주민센터,역사형: 대형 캐노피 + 두꺼운 파라펫
     body_common(b, plinth=0.03); canopy(b, -0.3, 0.3, 0.3, depth=0.09)
     b.quad((-0.2, -0.5005, 0.0), (0.2, -0.5005, 0.0), (0.2, -0.5005, 0.3), (-0.2, -0.5005, 0.3), SHOP, tile="door")
     return roof_flat(r, parapet=1.4, t=0.04, pent=[(0.1, 0.4, 0.0, 0.4, 3.0)])
 
-def a19(b, r):  # 장방형 산업 2층형 (20.7×11.3×7) — 공장,창고: 화물 셔터 3 + 저경사 칼라강판 박공
+def a19(b, r):  # 장방형 산업 2층형 (20.7×11.3×7), 공장,창고: 화물 셔터 3 + 저경사 칼라강판 박공
     body_common(b, plinth=0.03); cargo_doors(b, 3)
     return roof_gable(r, 1.4, over=0.02, col=METAL_ROOF)
 
-def a20(b, r):  # 직사각형 종교 4층형 (24.6×15.5×13.3) — 교회: 박공 + 앞쪽 종탑,첨탑
+def a20(b, r):  # 직사각형 종교 4층형 (24.6×15.5×13.3), 교회: 박공 + 앞쪽 종탑,첨탑
     body_common(b, plinth=0.04); entrance(b, x=0.0, wdt=0.2, z=0.25)
     gab = roof_gable(r, 3.0, over=0.02)
     return max(gab, spire(r, 0.36, -0.36, 0.07, 0.0, 6.0, 10.0))
@@ -585,7 +585,7 @@ def ac_units(m, spots):
 
 
 def billboard(m, x0, x1, y, h=3.2):
-    """옥상 간판 프레임(얇은 판 + 기둥 2) — 면 무늬는 solid, 색은 간판 시스템이 덮음."""
+    """옥상 간판 프레임(얇은 판 + 기둥 2), 면 무늬는 solid, 색은 간판 시스템이 덮음."""
     m.box(x0, x1, y - 0.006, y + 0.006, 1.2, h, FASCIA, top=True)
     for x in (x0 + 0.03, x1 - 0.05):
         m.box(x, x + 0.02, y - 0.004, y + 0.004, 0.0, 1.2, FRAME_DK, top=False)
@@ -676,7 +676,7 @@ VARIANTS = [
 MAIN_VARIANTS = 2  # gen-arch-variants.mjs가 만드는 _v1,_v2
 VARIANT_SELECT = {
     "count": "archetypes[].variants = 기본형 외 변형 수 n (정수). 모델은 v = 1..n → models/arch/<id>_v<v>.glb, v = 0은 <id>.glb",
-    "pick": "src/arch-instancing.js: v = (imul(x,7 + z,13, 2654435761) >>> 16) % (n + 1) — 건물 위치 해시",
+    "pick": "src/arch-instancing.js: v = (imul(x,7 + z,13, 2654435761) >>> 16) % (n + 1), 건물 위치 해시",
     "list": "archetypes[].variantList: v별 출처,설명(v1,v2 = scripts/gen-arch-variants.mjs, v3+ = scripts/blender/gen_arch_models.py)",
 }
 
@@ -684,7 +684,7 @@ VARIANT_SELECT = {
 def write_variants(stats, path):
     """building-archetypes.json: 정수 `variants`(엔진이 읽는 변형 수)를 main 값과 이 스크립트 변형 중 큰 쪽으로,
     `variantList`(v별 출처,설명)와 최상위 `variantSelect`를 기록. 나머지 필드,main 필드는 그대로.
-    (정수 값은 JS JSON.stringify와 같게 정수로 기록 — cluster-buildings.mjs --check 바이트 일치)"""
+    (정수 값은 JS JSON.stringify와 같게 정수로 기록, cluster-buildings.mjs --check 바이트 일치)"""
     with open(path, encoding="utf-8") as f:
         cat = json.load(f)
     num = lambda x: int(x) if float(x).is_integer() else x
@@ -765,7 +765,7 @@ def make_material():
 
 
 def attach_atlas(path, wall_tile):
-    """내보낸 GLB의 단일 머티리얼에 외부 아틀라스(atlas.png)를 baseColorTexture로 연결 — 20종이 한 이미지를 공유."""
+    """내보낸 GLB의 단일 머티리얼에 외부 아틀라스(atlas.png)를 baseColorTexture로 연결, 20종이 한 이미지를 공유."""
     with open(path, "rb") as f:
         data = f.read()
     jlen = struct.unpack_from("<I", data, 12)[0]

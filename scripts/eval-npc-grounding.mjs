@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SeoulSim v2 — Zero-Dependency 4-Experiment Academic Benchmark Suite
+ * SeoulSim v2, Zero-Dependency 4-Experiment Academic Benchmark Suite
  *
  * Runs 4 reproducible multi-seed experiments on the real joint-audited
  * `nvidia/Nemotron-Personas-Korea` Seoul 25-gu cohort (125 citizens) and writes:
@@ -507,7 +507,7 @@ function formatMarkdownReport(r) {
   const e3a = r.exp3.audited125Deployed;
   const e4 = r.exp4;
 
-  return `# SeoulSim v2 — 4-Experiment Academic Benchmark Report
+  return `# SeoulSim v2~4-Experiment Academic Benchmark Report
 
 - **Cohort:** \`${r.cohort.path}\` (${r.cohort.citizens} citizens, ${r.cohort.districts}/25 Seoul districts)
 - **Provenance:** \`${r.cohort.dataset}\` (${r.cohort.license}, HF revision \`${r.cohort.hfRevision}\`)
@@ -529,17 +529,17 @@ function formatMarkdownReport(r) {
 
 ## Exp-2: Spatial Topic Diffusion & Emergent Social Graph (${r.config.seeds.length} seeds, topic: \`${r.exp2.topic}\`)
 
-| Metric | Mean ± Std (${r.config.seeds.length} seeds) | Min – Max |
+| Metric | Mean ± Std (${r.config.seeds.length} seeds) | Min, Max |
 |---|---:|---:|
-| Diffusion Reach (\`%\` of ${r.cohort.citizens} citizens) | **${fmtPct(e2.diffusionReach)}** | ${(e2.diffusionReach.min * 100).toFixed(1)}% – ${(e2.diffusionReach.max * 100).toFixed(1)}% |
-| Diffusion Hops | **${fmtNum(e2.diffusionHops, 2)}** | ${e2.diffusionHops.min} – ${e2.diffusionHops.max} |
-| Social Graph Edges | **${fmtNum(e2.edges, 1)}** | ${e2.edges.min} – ${e2.edges.max} |
-| Autonomous Encounters (24h) | **${fmtNum(e2.encounters, 1)}** | ${e2.encounters.min} – ${e2.encounters.max} |
-| Clustering Proxy (Triangles / Triplets) | **${fmtNum(e2.clusteringProxy, 4)}** | ${e2.clusteringProxy.min} – ${e2.clusteringProxy.max} |
-| Baseline Same-District Homophily Affinity | ${fmtNum(e2.baselineAffinity, 4)} | ${e2.baselineAffinity.min} – ${e2.baselineAffinity.max} |
-| Final Graph Mean Affinity | ${fmtNum(e2.finalMeanAffinity, 4)} | ${e2.finalMeanAffinity.min} – ${e2.finalMeanAffinity.max} |
-| Affinity Delta (\`final - baseline\`) | **+${fmtNum(e2.affinityDelta, 4)}** | +${e2.affinityDelta.min} – +${e2.affinityDelta.max} |
-| NPC-to-NPC Honorific Violation Rate (HVR) | **${fmtPct(e2.hvr)}** | 0.00% – 0.00% |
+| Diffusion Reach (\`%\` of ${r.cohort.citizens} citizens) | **${fmtPct(e2.diffusionReach)}** | ${(e2.diffusionReach.min * 100).toFixed(1)}%~${(e2.diffusionReach.max * 100).toFixed(1)}% |
+| Diffusion Hops | **${fmtNum(e2.diffusionHops, 2)}** | ${e2.diffusionHops.min}~${e2.diffusionHops.max} |
+| Social Graph Edges | **${fmtNum(e2.edges, 1)}** | ${e2.edges.min}~${e2.edges.max} |
+| Autonomous Encounters (24h) | **${fmtNum(e2.encounters, 1)}** | ${e2.encounters.min}~${e2.encounters.max} |
+| Clustering Proxy (Triangles / Triplets) | **${fmtNum(e2.clusteringProxy, 4)}** | ${e2.clusteringProxy.min}~${e2.clusteringProxy.max} |
+| Baseline Same-District Homophily Affinity | ${fmtNum(e2.baselineAffinity, 4)} | ${e2.baselineAffinity.min}~${e2.baselineAffinity.max} |
+| Final Graph Mean Affinity | ${fmtNum(e2.finalMeanAffinity, 4)} | ${e2.finalMeanAffinity.min}~${e2.finalMeanAffinity.max} |
+| Affinity Delta (\`final - baseline\`) | **+${fmtNum(e2.affinityDelta, 4)}** | +${e2.affinityDelta.min}, +${e2.affinityDelta.max} |
+| NPC-to-NPC Honorific Violation Rate (HVR) | **${fmtPct(e2.hvr)}** | 0.00%~0.00% |
 
 ---
 
@@ -549,13 +549,13 @@ function formatMarkdownReport(r) {
 |---|---:|---:|---:|
 | Joint-Audit Violation Rate | **${(e3r.violationRate * 100).toFixed(2)}%** (${e3r.failedRecords}/${e3r.totalRecords}) | ${(e3p.violationRate * 100).toFixed(2)}% (${e3p.failedRecords}/${e3p.totalRecords}) | **${(e3a.violationRate * 100).toFixed(2)}%** (${e3a.failedRecords}/${e3a.totalRecords}) |
 | \`bachelors_field × occupation\` Violations | ${e3r.gateViolations.bachelors_occupation} | ${e3p.failedRecords} | **${e3a.gateViolations.bachelors_occupation}** |
-| Raw Marginal TVD vs KOSIS 25-gu | ${e3r.rawMarginalTvdVsKosis.toFixed(4)} | — | ${e3a.rawMarginalTvdVsKosis.toFixed(4)} |
-| Post-Stratified TVD vs KOSIS 25-gu | ${e3r.postStratifiedTvdVsKosis.toFixed(4)} | — | **${e3a.postStratifiedTvdVsKosis.toFixed(4)}** |
-| \`sex × occupation\` L1 Divergence / Var | ${e3r.sexOccL1Divergence.toFixed(4)} / ${e3r.sexOccVariance.toFixed(4)} | — | ${e3a.sexOccL1Divergence.toFixed(4)} / ${e3a.sexOccVariance.toFixed(4)} |
-| Parity-Flattening Warning | ${e3r.parityFlatteningWarning ? 'YES' : 'NO'} | — | **${e3a.parityFlatteningWarning ? 'YES' : 'NO'}** |
-| WGS84 Seoul Bounds Validity | — | ${(e3p.occupationAnchorAlignment.validWgs84Rate * 100).toFixed(1)}% | **${(e3a.occupationAnchorAlignment.validWgs84Rate * 100).toFixed(1)}%** |
-| Home Anchor True-District Polygon Match | — | ${(e3p.occupationAnchorAlignment.homeDistrictPolygonRate * 100).toFixed(1)}% | **${(e3a.occupationAnchorAlignment.homeDistrictPolygonRate * 100).toFixed(1)}%** |
-| Occupation–Degree–Anchor Coherence | — | ${(e3p.occupationAnchorAlignment.jointCoherenceRate * 100).toFixed(1)}% | **${(e3a.occupationAnchorAlignment.jointCoherenceRate * 100).toFixed(1)}%** |
+| Raw Marginal TVD vs KOSIS 25-gu | ${e3r.rawMarginalTvdVsKosis.toFixed(4)} |, | ${e3a.rawMarginalTvdVsKosis.toFixed(4)} |
+| Post-Stratified TVD vs KOSIS 25-gu | ${e3r.postStratifiedTvdVsKosis.toFixed(4)} |, | **${e3a.postStratifiedTvdVsKosis.toFixed(4)}** |
+| \`sex × occupation\` L1 Divergence / Var | ${e3r.sexOccL1Divergence.toFixed(4)} / ${e3r.sexOccVariance.toFixed(4)} |, | ${e3a.sexOccL1Divergence.toFixed(4)} / ${e3a.sexOccVariance.toFixed(4)} |
+| Parity-Flattening Warning | ${e3r.parityFlatteningWarning ? 'YES' : 'NO'} |, | **${e3a.parityFlatteningWarning ? 'YES' : 'NO'}** |
+| WGS84 Seoul Bounds Validity |, | ${(e3p.occupationAnchorAlignment.validWgs84Rate * 100).toFixed(1)}% | **${(e3a.occupationAnchorAlignment.validWgs84Rate * 100).toFixed(1)}%** |
+| Home Anchor True-District Polygon Match |, | ${(e3p.occupationAnchorAlignment.homeDistrictPolygonRate * 100).toFixed(1)}% | **${(e3a.occupationAnchorAlignment.homeDistrictPolygonRate * 100).toFixed(1)}%** |
+| Occupation-Degree-Anchor Coherence |, | ${(e3p.occupationAnchorAlignment.jointCoherenceRate * 100).toFixed(1)}% | **${(e3a.occupationAnchorAlignment.jointCoherenceRate * 100).toFixed(1)}%** |
 
 ---
 

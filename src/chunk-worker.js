@@ -124,6 +124,15 @@ function grid25() {
   ];
 }
 
+// 이웃 청크 간선 (init haloRoads), 첫 사용 때 25 m 격자로 색인
+let HG = null;
+const haloHit = (x, z, pad) => {
+  const H = I.haloRoads;
+  if (!H?.length) return false;
+  if (!HG) { HG = grid25(); for (let i = 0; i < H.length; i += 5) HG[0](H[i], H[i + 1], H[i + 2], H[i + 3], i, H[i + 4] + 12); }
+  return HG[1](x, z).some(i => segDist(x, z, H[i], H[i + 1], H[i + 2], H[i + 3]) < H[i + 4] + pad);
+};
+
 let _st = 0;
 function segDist(x, z, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
@@ -212,7 +221,7 @@ function buildChunkMesh(buf, lod, skip) {
   }
   if (isNear) ways.forEach((r, wi) => {
     if (r.c > 7) return;
-    const P = r.pts, hw = r.w * .5, pad = hw + (r.c <= 4 && !r.b ? 14 : 2);
+    const P = r.pts, hw = r.w * .5, pad = hw + (r.c <= 4 && !r.b ? 14 : 7);
     for (let i = 0; i + 1 < P.length; i++) {
       const [ax, az] = P[i], [bx, bz] = P[i + 1], [ux, uz] = sdir(ax, az, bx, bz);
       gAdd(ax, az, bx, bz, [ax, az, bx, bz, hw, ux, uz, wi, r.c, +r.b], pad);
@@ -238,7 +247,7 @@ function buildChunkMesh(buf, lod, skip) {
       gmin = min(gmin, g); gmax = max(gmax, g); gsum += g; cx += x; cz += z;
       const j = (i + 1) % n, [ex, ez, L] = sdir(x, z, P[j * 2], P[j * 2 + 1]);
       s += x * P[j * 2 + 1] - P[j * 2] * z;
-      gmin = min(gmin, ht((x + P[j * 2]) / 2, (z + P[j * 2 + 1]) / 2));
+      gmin = min(gmin, ...seq(8).map(t => ht(x + (P[j * 2] - x) * t / 8, z + (P[j * 2 + 1] - z) * t / 8)));
       EL[i] = L; if (L > bl) { bl = L; ax = ex; az = ez; }
     }
     const [a0, w0, a1, w1] = polyBB(P, ax, az);
@@ -331,7 +340,7 @@ function buildChunkMesh(buf, lod, skip) {
         const fr = (d, c = 4, p = 2) => onRoad(mx + nx * d, mz + nz * d, p, c);
         if ((k != 2 || fr(4, 3) || fr(10, 3) || hr(11, 11) < .22) && (fr(4) || fr(10) || fr(16, 4, 1))) {
           let c = fl(rR(mx, mz) * 7);
-          const sc = lin(TB[1][c]), st = min(gc + 4.2, top - .6, facadeTop), b0 = max(base, gc), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV;
+          const sc = lin(TB[1][c]), eg = min(ht(xi, zi), ht(xj, zj)), G = eg > gc + 4.2 && eg < facadeTop - 4.3 ? eg : gc, st = min(G + 4.2, top - .6, facadeTop), b0 = max(base, G), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV;
           if (k == 6) {
             eq(wallB, base, st - 1.1, PALETTE[7]); eq(wallB, st - 1.1, st, PALETTE[8]);
             for (let f = 1; f < sb; f++) edgeQuad(wallB, f / sb - .18 / L, f / sb + .18 / L, .03, base, st - 1.1, PALETTE[9]);
@@ -354,9 +363,10 @@ function buildChunkMesh(buf, lod, skip) {
             eq(wallB, base, b0, mul(wc, shade), 0);
           }
           lo = st;
+          // [BLDG-A72] 옥상 간판틀 판(2.4m) 앞면에 글자 줄(폭 70%,높이 1m, 판 앞 3cm), uv 표식(v -2~-1, u = 줄 길이 × 0.625)이라 벽 셰이더 A64 글자가 정사각형 글자로 오려 냄(셰이더 수정 없음). 글자색 규칙은 A37 판과 같음
           if (k == 3 && h >= 12 && h < 26 && n < 6 && r2 > .8) {
             const w = min(L * .6, 8), px = mx - nx * .6, pz = mz - nz * .6;
-            if (eachPt(rect4(px, pz, w * .5, .1, ux, uz), (x, z) => inP(x, z) && !inB(x, z, P))) { dbox(px, top + .8, pz, w, 2.4, .2, sc, ux, uz); for (const f of AR[8]) dbox(px + ux * w * f, top, pz + uz * w * f, .15, .8, .15, TB[15]); }
+            if (eachPt(rect4(px, pz, w * .5, .1, ux, uz), (x, z) => inP(x, z) && !inB(x, z, P))) { dbox(px, top + .8, pz, w, 2.4, .2, sc, ux, uz); const q = w * .35, ex = px + nx * .13, ez = pz + nz * .13; wq(detB, ex - ux * q, ez - uz * q, ex + ux * q, ez + uz * q, top + 1.5, top + 2.5, nx, nz, lin(TB[1][c % 6 > 2 ? 6 : 4]), noWallDetail, q * 1.25, -2, -1); for (const f of AR[8]) dbox(px + ux * w * f, top, pz + uz * w * f, .15, .8, .15, TB[15]); }
           }
         }
       }
@@ -503,7 +513,7 @@ function buildChunkMesh(buf, lod, skip) {
       };
       const y = yb + gw * .3, K = [[ax, y, az], [bx, y, bz], [qx, y, qz], [dx2, y, dz2]];
       if (gw) {
-        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p].slice(0, 4 - (i & 1))); face([m, e, o, c].slice(0, 4 - (i & 1))); } // [BLDG-A5da] odd i: p === o (same ridge end), so c === p — a triangle, not a quad with a zero-area half
+        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p].slice(0, 4 - (i & 1))); face([m, e, o, c].slice(0, 4 - (i & 1))); } // [BLDG-A5da] odd i: p === o (same ridge end), so c === p, a triangle, not a quad with a zero-area half
         box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, PALETTE[0], ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
       } else {
         face([K[0], K[1], R[1], R[0]]); face([K[2], K[3], R[0], R[1]]); face([K[1], K[2], R[1]], gable); face([K[3], K[0], R[0]], gable);
@@ -788,11 +798,13 @@ function buildChunkMesh(buf, lod, skip) {
       const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = ht(gx, gz, 1);
       if (!(rnd(i, j) < PROFILE[4][cv])) continue;
       const x = gx + (rnd(j, i) - .5) * 9, z = gz + (rnd(i + 7, j) - .5) * 9;
-      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, 2) || hitsBldg(x, z)) continue;
+      // 수관이 차도에 걸리지 않게: 소나무 원뿔 밑면 0.28h, 느티,은행 구 0.38h (streamer-shaders tGeo)
+      const f1 = cv == 1, pine = f1 && rnd(i + 1, j) < .55, th = (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), cr = max(2, th * (pine ? .28 : .38));
+      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, cr) || haloHit(x, z, cr) || hitsBldg(x, z)) continue;
       if (ht(x, z, 1) == 3 || ht(x + 4, z, 1) == 3 || ht(x - 4, z, 1) == 3 || ht(x, z + 4, 1) == 3 || ht(x, z - 4, 1) == 3) continue;
-      const y = ht(x, z), f1 = cv == 1;
+      const y = ht(x, z);
       if (y > 560 && rnd(i, j + 3) < .6) continue;
-      (f1 && rnd(i + 1, j) < .55 ? trees0 : trees1).push(x, y, z, (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), rnd(i + 2, j) * 6.28);
+      (pine ? trees0 : trees1).push(x, y, z, th, rnd(i + 2, j) * 6.28);
     }
   }
 
@@ -835,6 +847,7 @@ self.onmessage = ({ data: m }) => {
   const { type: tp, id, key } = m, pm = (o, t) => self.postMessage(o, t);
   if (tp == 'init') {
     for (const k in m) if (m[k] != null) I[k] = m[k];
+    HG = null;
     if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; KC = PROFILE[14]; AR = PROFILE[16]; }
     return pm({ type: 'ready' });
   }

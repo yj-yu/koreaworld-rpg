@@ -1,4 +1,4 @@
-// 서울 오픈월드 RPG — 500m 바이너리 청크, 2-Tier 타일형 DEM, Web Worker, 3-Tier LOD, S-Map 환경, T22 플릿
+// 서울 오픈월드 RPG, 500m 바이너리 청크, 2-Tier 타일형 DEM, Web Worker, 3-Tier LOD, S-Map 환경, T22 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
@@ -439,7 +439,7 @@ let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: to
 function stepWorld(dt, fdt, live) {
   mobile.update(dt, fdt);
   if (st.mode === 'walk' && !traffic.riding) updateWalk(dt); else if (st.mode === 'fly') updateFly(dt);
-  fleet.update(dt, keys, velVec); R.racing?.update(dt, env.tod); traffic.update(dt, P, C.pos); avatar.update(dt, st, fleet, velVec);
+  fleet.update(dt, keys, velVec); R.racing?.update(dt, env.tod); traffic.update(dt, P, C.pos, R.npc); avatar.update(dt, st, fleet, velVec);
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   updateCamera(dt); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());

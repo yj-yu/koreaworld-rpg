@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_mountain_deck.py — Blender 4.0.2 Headless Seoul 5 Mountains Timber Viewing Deck & Signpost (R21)
+scripts/blender/gen_mountain_deck.py, Blender 4.0.2 Headless Seoul 5 Mountains Timber Viewing Deck & Signpost (R21)
 
 Generates a single-mesh, vertex-colored (COLOR_0), outward-normal, steep-slope-ready GLB asset
 (1:1 meters, Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):

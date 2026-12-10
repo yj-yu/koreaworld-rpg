@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — daehanmun (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, daehanmun (src/landmarks/index.js에서 무변경 이전)
 import { DAEHANMUN_SPEC, localFrame, gridGround } from '../index.js';
 
 export function buildDaehanmun(A) {

@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_common_ground.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_common_ground.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A39 Konkuk Univ. Common Ground (건대입구 커먼그라운드, Gwangjin-gu Jayang-dong, 37.541195, 127.065945)
 World's largest pop-up modular shipping-container shopping mall (URBANTAINER, 200 containers).

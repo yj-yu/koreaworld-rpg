@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { glslMinifyPlugin } from './scripts/vite-glsl-minify.mjs';
 import { threeShaderAssetsPlugin } from './scripts/vite-three-shader-assets.mjs';
+import { noWebXRPlugin } from './scripts/vite-no-webxr.mjs';
+import { gltfLeanPlugin } from './scripts/vite-gltf-lean.mjs';
 
 const R2_SPLIT_DIRS = ['chunks', 'korea', 'textures', 'zones', 'snu', 'avatar-assets'];
 
@@ -13,7 +15,7 @@ function splitR2AssetsPlugin() {
     configResolved(cfg) {
       outDir = cfg.build.outDir || 'dist';
       if (active && !process.env.VITE_ASSET_BASE_URL) {
-        console.warn('[split-r2] SPLIT_R2_ASSETS=1 set without VITE_ASSET_BASE_URL — runtime will fetch relative URLs.');
+        console.warn('[split-r2] SPLIT_R2_ASSETS=1 set without VITE_ASSET_BASE_URL, runtime will fetch relative URLs.');
       }
     },
     closeBundle() {
@@ -31,7 +33,7 @@ function splitR2AssetsPlugin() {
   };
 }
 
-// [JS-DIET-5] 워커 최종 번들의 /* @__PURE__ */ 등 주석 표지 제거 — 번들,압축이 끝난 뒤라 트리셰이킹 힌트로서 역할이 없음(실행 의미 동일).
+// [JS-DIET-5] 워커 최종 번들의 /* @__PURE__ */ 등 주석 표지 제거, 번들,압축이 끝난 뒤라 트리셰이킹 힌트로서 역할이 없음(실행 의미 동일).
 // 라이선스 주석(legal)은 유지. 메인 번들은 적용 시 vendor-three gzip이 오히려 +138B라 제외.
 const OUTPUT_COMMENTS = { legal: true, annotation: false, jsdoc: false };
 
@@ -58,10 +60,10 @@ export default {
     // Roll down the original ESM modules so unused Three.js exports can be removed individually.
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
   },
-  plugins: [splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), sharedChunkWorkerPlugin()],
+  plugins: [noWebXRPlugin(), gltfLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), sharedChunkWorkerPlugin()],
   build: {
     target: 'es2022',
-    // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원 — 폴리필(index 청크 ~1KB) 미포함
+    // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원, 폴리필(index 청크 ~1KB) 미포함
     modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 900,
     rolldownOptions: {
