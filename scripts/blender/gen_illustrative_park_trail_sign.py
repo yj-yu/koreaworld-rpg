@@ -32,7 +32,7 @@ PLANTING = (0.72, 0.77, 0.63)
 TRAIL = (0.19, 0.29, 0.25)
 
 
-def make_rain_cap():
+def make_rain_cap(drip_edges=False):
     cap = bmesh.new()
     # Symmetric pitch drains to both sides. Short vertical hems extend
     # beyond the timber face, with the underside seated on its top rail.
@@ -40,6 +40,16 @@ def make_rain_cap():
         (-0.058, 1.424), (-0.058, 1.438), (0, 1.472),
         (0.058, 1.438), (0.058, 1.424),
     )
+    if drip_edges:
+        # Seat the cap on the top rail and turn both eaves down outside
+        # the timber. The narrow returns separate the drip line from the face.
+        profile = (
+            (-0.050, 1.427), (-0.064, 1.428), (-0.064, 1.413),
+            (-0.070, 1.413), (-0.070, 1.435), (-0.067, 1.439),
+            (0, 1.472),
+            (0.067, 1.439), (0.070, 1.435), (0.070, 1.413),
+            (0.064, 1.413), (0.064, 1.428), (0.050, 1.427),
+        )
     left, right = [
         [cap.verts.new((x, y, z)) for y, z in profile]
         for x in (-0.34, 0.34)
@@ -123,7 +133,7 @@ def main():
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
-    add_part(mesh, colors, make_rain_cap(), METAL)
+    add_part(mesh, colors, make_rain_cap(drip_edges=args.retaining_rim), METAL)
     add_part(mesh, colors, make_box(0.628, 0.084, 0.036, (0, 0, 0.889)), TIMBER)
     add_part(mesh, colors, make_box(0.528, 0.084, 0.033, (0, 0, 1.4115)), TIMBER)
     for x in (-0.289, 0.289):
