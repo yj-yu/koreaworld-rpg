@@ -8,6 +8,7 @@ import {
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt,
 } from './core.js';
+import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { wanted, lifeText } from '../traffic/street-life.js';
 import { FleetSpecs } from '../fleet/specs.js';
 import './npc.css';
@@ -33,7 +34,7 @@ export function createNpcManager(
 
   let cMat, boneTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let lastPX = 1e9, lastPZ = 1e9, lastKey = '', lastSig = -1, warmed = false, recheckT = 0, simT = 0, unread = 0, ride = null;
-  let T, ui, relIdx = 0, cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
+  let dens = null, T, ui, relIdx = 0, cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
 
   const slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
   const social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
@@ -353,6 +354,8 @@ export function createNpcManager(
     curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
+    // [CIT-1] 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
+    const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, h, wkEnd)) : 1);
     if (hRd(tx0, tz0)) warmed = true;
     lastSig = roadSigAt(tx0, tz0); lastPX = px; lastPZ = pz; lastKey = key;
 
@@ -378,7 +381,7 @@ export function createNpcManager(
     }
     for (const net of [...nets].sort((a, b) => d2(mid(a.tx), mid(a.tz), px, pz) - d2(mid(b.tx), mid(b.tz), px, pz))) {
       if (!net.chs.length) continue;
-      const [ws, uFlow] = netFlow(net.chs, h, wKey), nLoc = min(14, floor(uFlow * .55));
+      const [ws, uFlow] = netFlow(net.chs, h, wKey), nLoc = min(14, floor(uFlow * .55 * mixAt(net)));
       if (nLoc <= 0) continue;
       const cx = mid(net.tx), cz = mid(net.tz), [cGu, gPool] = poolFor(cx, cz, detectDistrict?.(...toLL(cx, cz, 4))?.name, 9);
       const ranked = gPool.map(n => { const sw = swFor(n, h, wKey, NK[27], cGu); return [n, sw, sw.weight + (hashString(`cn:${net.tx},${net.tz}:${n.uuid}`) % 1e3) * .0016]; }).sort((a, b) => b[2] - a[2]);
@@ -431,7 +434,7 @@ export function createNpcManager(
     const cr = [], arKeys = [...slots.keys()], cands = [];
     for (const net of nets) {
       if (!net.chs.length || !arKeys.length) continue;
-      const [ws, tot] = netFlow(net.chs, h, wKey), nCr = min(32, floor(tot * .72));
+      const [ws, tot] = netFlow(net.chs, h, wKey), nCr = min(32, floor(tot * .72 * mixAt(net)));
       if (nCr <= 0) continue;
       const [cGu, gPool] = poolFor(mid(net.tx), mid(net.tz), curGu);
       for (let s = 0; s < nCr; s++) {
@@ -678,6 +681,10 @@ export function createNpcManager(
   }
 
   const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
+  // [CIT-1] 시민 생활 밀도: NPC 준비와 독립 로드(실패해도 기존 군중 휴리스틱 유지). 도착하면 다음 갱신에 반영
+  Promise.all([getJ('data/citizens/capacity.bin', 'arrayBuffer'), getJ('data/citizens/curves.json')])
+    .then(([b, c]) => { if (!disposed) { dens = createCitizenDensity(b, c); lastKey = ''; } })
+    .catch(e => console.warn('[CIT-1] citizen density off:', e.message));
   const readyPromise = Promise.all([
     getJ(NC.u[0]), getJ('data/npc/seoul-citizens.json'), getJ('data/npc/templates.json'),
     getJ(assetUrl(NC.u[3]), 'arrayBuffer'), getJ('data/npc/routines.json').catch(() => ({})),
