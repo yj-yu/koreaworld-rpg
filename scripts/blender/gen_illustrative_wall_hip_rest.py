@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wall_hip_rest.py
 Append -- --anchor-washers to export the unplaced mounting hardware variant.
+Append -- --rounded-brackets to export that variant with eased steel supports.
 """
 import argparse
 import math
@@ -20,6 +21,7 @@ from gen_seoul_street_furniture import (
 
 FILENAME = "seoul-wall-hip-rest-illustrative.glb"
 WASHER_FILENAME = "seoul-wall-hip-rest-illustrative-anchor-washers.glb"
+ROUNDED_FILENAME = "seoul-wall-hip-rest-illustrative-rounded-brackets.glb"
 STEEL = (0.23, 0.26, 0.25)
 FASTENER = (0.45, 0.47, 0.46)
 WASHER = (0.35, 0.37, 0.36)
@@ -28,8 +30,11 @@ TIMBER = ((0.49, 0.33, 0.21), (0.52, 0.36, 0.23), (0.56, 0.39, 0.25))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--anchor-washers", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--anchor-washers", action="store_true")
+    variants.add_argument("--rounded-brackets", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    has_washers = args.anchor_washers or args.rounded_brackets
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -53,17 +58,21 @@ def main():
 
         # Sloped steel runners meet the underside of all three slats.
         runner_center = timber_center + slope @ Vector((x, 0, -0.027))
-        add_part(mesh, colors, make_box(0.039, 0.182, 0.022, runner_center, slope), STEEL)
+        runner = make_box(0.039, 0.182, 0.022, runner_center, slope)
         lower = Vector((x, -0.008, 0.597))
         upper = runner_center + slope @ Vector((0, -0.075, -0.004))
         axis = upper - lower
         rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
         brace = make_box(0.027, 0.024, axis.length, (lower + upper) / 2, rotation)
-        add_part(mesh, colors, brace, STEEL)
+        for support in (runner, brace):
+            if args.rounded_brackets:
+                bmesh.ops.bevel(support, geom=list(support.edges), offset=0.0025,
+                               segments=2, affect="EDGES")
+            add_part(mesh, colors, support, STEEL)
 
         for height in (0.566, 0.758):
             head_y = -0.012
-            if args.anchor_washers:
+            if has_washers:
                 # Seat the washer against the plate at Y = -0.010, with
                 # its tapered outer edge facing the street beneath the head.
                 washer = make_cyl(0.014, 0.0125, 0.004, 12, (x, -0.0115, height),
@@ -74,7 +83,11 @@ def main():
                             rot=bolt_rotation)
             add_part(mesh, colors, head, FASTENER)
 
-    filename = WASHER_FILENAME if args.anchor_washers else FILENAME
+    filename = FILENAME
+    if args.rounded_brackets:
+        filename = ROUNDED_FILENAME
+    elif args.anchor_washers:
+        filename = WASHER_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.65, metallic=0,
                         illustrative=True)
 
