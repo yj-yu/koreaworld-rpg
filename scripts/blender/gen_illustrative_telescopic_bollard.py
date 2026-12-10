@@ -7,6 +7,7 @@ Pass -- --rolled-lip to export the unplaced rounded socket variant.
 Pass -- --satin-band to export the unplaced visibility band finish study.
 Pass -- --splash-weathering to export the unplaced shaft finish study.
 Pass -- --rounded-band-shoulders to export the unplaced band edge study.
+Pass -- --matte-steel to export the unplaced low-gloss steel study.
 """
 import math
 import sys
@@ -27,6 +28,7 @@ ROLLED_LIP_FILENAME = "seoul-bollard-illustrative-telescopic-rolled-lip.glb"
 SATIN_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-satin-band.glb"
 SPLASH_FILENAME = "seoul-bollard-illustrative-telescopic-splash-weathering.glb"
 ROUNDED_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-rounded-band-shoulders.glb"
+MATTE_STEEL_FILENAME = "seoul-bollard-illustrative-telescopic-matte-steel.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -129,13 +131,14 @@ def round_band_shoulders(profile, crisp_rings):
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     variants = ("--flush-grip", "--beveled-grip", "--rolled-lip", "--satin-band", "--splash-weathering",
-                "--rounded-band-shoulders")
+                "--rounded-band-shoulders", "--matte-steel")
     if args and (len(args) != 1 or args[0] not in variants):
         raise ValueError(f"Expected at most one variant from {', '.join(variants)}")
     beveled_grip = args == ["--beveled-grip"]
     flush_grip = args == ["--flush-grip"] or beveled_grip
     satin_band = args == ["--satin-band"]
     splash_weathering = args == ["--splash-weathering"]
+    matte_steel = args == ["--matte-steel"]
     profile = PROFILE
     crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
     filename = GRIP_FILENAME if flush_grip else FILENAME
@@ -143,6 +146,8 @@ def main():
         filename = BEVELED_GRIP_FILENAME
     if satin_band:
         filename = SATIN_BAND_FILENAME
+    if matte_steel:
+        filename = MATTE_STEEL_FILENAME
     if args == ["--rolled-lip"]:
         # Roll the exposed edge over a 5 mm quarter round. Maintain the
         # socket footprint, top height and inner wiper seat.
@@ -204,6 +209,9 @@ def main():
                 for clean, dirty in zip(clean_steel, road_grime)
             ) + (1.0,)
     for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
+        if matte_steel and finish == STEEL:
+            # Approximate the broad highlight of bead-blasted steel.
+            name, roughness = "Matte steel", 0.58
         if satin_band and finish == BAND:
             # Directional dielectric sheen on the face of the amber film.
             roughness = 0.24
