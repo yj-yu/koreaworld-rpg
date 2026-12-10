@@ -18,7 +18,11 @@ BASE = (0.78, 0.79, 0.76)
 # Travel from the underside up the outside, over the lip, then down to the
 # interior floor. Shared rings keep the hollow body a single closed shell.
 PROFILE = (
-    (0.261, 0.151, 0.015, 0.000, BASE),
+    # A drafted base enters the opening of the box below. The horizontal
+    # shoulder at 8 mm bears on its rim and sets the stacking depth.
+    (0.246, 0.136, 0.014, 0.000, BASE),
+    (0.249, 0.139, 0.014, 0.002, BASE),
+    (0.250, 0.140, 0.014, 0.008, BASE),
     (0.269, 0.159, 0.018, 0.008, BASE),
     (0.287, 0.177, 0.019, 0.193, FOAM),
     (0.300, 0.190, 0.020, 0.200, FOAM),
@@ -29,6 +33,7 @@ PROFILE = (
     (0.240, 0.130, 0.010, 0.041, FOAM),
     (0.232, 0.122, 0.008, 0.033, FOAM),
 )
+GRIP_BAND = 3
 
 
 def add_grip(mesh, colors, corners, inward):
@@ -75,7 +80,7 @@ def main():
         for i in range(len(lower)):
             j = (i + 1) % len(lower)
             panel = (lower[i], lower[j], upper[j], upper[i])
-            if band == 1 and i in (2, 6):
+            if band == GRIP_BAND and i in (2, 6):
                 add_grip(mesh, colors, panel, -1 if i == 2 else 1)
             else:
                 mesh.faces.new(panel)
