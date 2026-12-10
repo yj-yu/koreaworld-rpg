@@ -1437,6 +1437,7 @@ export function createLandmarkManager({
           e.glbMats = gMats;
           syncGlb(e);
           e.nearLoaded = e.nearFetched = true;
+          e.fails = 0;
           return e;
         })
         : e.loadRegion().then(builders => {
@@ -1453,12 +1454,14 @@ export function createLandmarkManager({
           }
           e.nearLoaded = true;
           e.nearFetched = true;
+          e.fails = 0;
           return e;
         })
       ).catch(err => {
         if (disposed || gen !== e.nearGen) return e;
-        e.nearPromise = null; // 네트워크 실패 시 다음 접근에서 재시도
-        console.warn('[landmarks] near builder load failed', e.id, err);
+        e.nearPromise = null; // 네트워크 실패 시 다음 접근에서 재시도 (2s, 4s, ... 최대 60s 간격: 매 프레임 재요청 폭주 방지)
+        e.retryAt = performance.now() + Math.min(60000, 2000 * 2 ** (e.fails = (e.fails || 0) + 1) / 2);
+        console.warn('[landmarks] near builder load failed', e.id, e.fails, err);
         return e;
       });
     }
@@ -1517,7 +1520,7 @@ export function createLandmarkManager({
       }
     }
 
-    const px = pos.x, pz = pos.z;
+    const px = pos.x, pz = pos.z, now = performance.now();
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const dx = e.x - px, dz = e.z - pz;
@@ -1544,7 +1547,7 @@ export function createLandmarkManager({
       if (e.nearPromise && distanceSquared > evictR * evictR) {
         if (e.nearLoaded) e.evictions++;
         clearNear(e);
-      } else if (!e.nearLoaded && distanceSquared < pre * pre) {
+      } else if (!e.nearLoaded && distanceSquared < pre * pre && !(e.retryAt > now)) {
         loadNear(e);
       }
       // 히어로 청크 도착 전에는 원거리 실루엣을 유지해 빈 화면(팝 홀)을 막는다
