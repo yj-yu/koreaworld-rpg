@@ -210,3 +210,4 @@ body.mb-touch #npc-pill { bottom: 158px; }
   .npc-pane + .npc-pane { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); }
 }
 
+.npc-msg.old { opacity: .55; }
