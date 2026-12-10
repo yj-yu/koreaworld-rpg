@@ -1,12 +1,11 @@
 // 인게임 스마트폰 (I 키): 왼쪽에서 꺼내는 폰과 도시 앱. 지연 로드 청크라 부팅 JS에 들어가지 않는다.
 // 정류장, 대여소, 역 위치는 실제 데이터(Overture Maps, 서울 지하철 좌표). 도착 시간과 자전거 수는 배차 간격 기반 예상치다.
-// 화면 문구와 요금표는 public/data/phone.json (JS 예산 절약).
-import './phone.css';
-import * as THREE from '../three-ns.js';
-import { loadTransitPoints } from '../transit-points.js';
-import { assetUrl, mkEl, ldJ, svJ, fmt } from '../streamer.js';
-
-const D = document, { hypot: H, round: R, floor: F, max: X, min: N, sin, cos, atan2, ceil, sqrt, PI } = Math;
+// Vite 번들 밖 모듈(public/llm, public/interact와 같은 방식): 처음 폰을 꺼낼 때 한 번 받는다. three.js와 정류장 로더는 main.js가 넘겨 준다.
+// 화면 문구와 요금표는 public/data/phone.json.
+const D = document, mkEl = (t, p, par) => { const e = D.createElement(t); if (p) Object.assign(e, p); par?.appendChild(e); return e; };
+const ldJ = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } }, svJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const fmt = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''), U = p => new URL(p, D.baseURI).href;
+const { hypot: H, round: R, floor: F, max: X, min: N, sin, cos, atan2, ceil, sqrt, PI } = Math;
 const KEY = 'seoulworld-rpg.phone.v1', $ = id => D.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
@@ -15,8 +14,9 @@ const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', cho = s
 const norm = s => s.toLowerCase().replace(/\s+/g, ''), match = (t, q) => !q || norm(t).includes(q) || cho(norm(t)).includes(q);
 const kst = () => new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
 
-export async function createPhone({ G, toast, safeTeleport, toggleCar, ws = {} }) {
-  const J = await fetch('data/phone.json').then(r => r.json()), T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
+export async function createPhone({ G, THREE, transit, toast, safeTeleport, toggleCar, ws = {} }) {
+  D.head.appendChild(mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css') }));
+  const J = await fetch(new URL('data/phone.json', D.baseURI)).then(r => r.json()), T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
   const won = n => n.toLocaleString() + T.won, dist = m => (m < 1e3 ? R(m) + 'm' : (m / 1e3).toFixed(1) + 'km');
   const mmss = s => (s < 60 ? `<em>${s < 45 ? T.soon : F(s) + T.sec}</em>` : `<em>${F(s / 60)}${T.min}</em> ${F(s % 60)}${T.sec}`);
   const st = G.st, P = st.pos, O = G.manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
@@ -41,11 +41,11 @@ export async function createPhone({ G, toast, safeTeleport, toggleCar, ws = {} }
     return out.sort((a, b) => a[0] - b[0]).slice(0, n);
   };
   const subway = () => need('sub', async () => {
-    const [s, j] = await Promise.all([G.ensureSubway(), fetch('data/subway-stations.json').then(r => r.json())]);
+    const [s, j] = await Promise.all([G.ensureSubway(), fetch(U('data/subway-stations.json')).then(r => r.json())]);
     return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, rideTo: t => s.rideTo(t) };
   });
   const tp = () => need('tp', async () => {
-    const t = await loadTransitPoints(assetUrl('data/seoul-transit-points.bin')); if (!t) return null;
+    const t = await transit(); if (!t) return null;
     const bus = [], bike = [];
     for (let i = 0; i < t.count; i++) if (t.kinds[i] < 2) (t.kinds[i] ? bike : bus).push({ name: t.nameOf(i), x: t.xs[i], z: t.zs[i] });
     return { bus, bike };
