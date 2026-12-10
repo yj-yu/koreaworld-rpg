@@ -16,6 +16,7 @@ Usage:
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-tile-ends
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-matte-giwa
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-beveled-coping
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-eave-brackets
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
@@ -308,9 +309,10 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
 def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
-                        chamfered_rafters=False, slim_fascia=False, beveled_coping=False):
+                        chamfered_rafters=False, slim_fascia=False, beveled_coping=False,
+                        eave_brackets=False):
     exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia or beveled_coping
-    exposed_rafters = exposed_rafters or matte_giwa
+    exposed_rafters = exposed_rafters or matte_giwa or eave_brackets
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -423,6 +425,10 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
     add_part(bm, cmap, build_hex_roof_shell(soffit, flip_down=True), RAFTER_PINE)
     if exposed_rafters:
         add_pavilion_rafter_tails(bm, cmap, soffit, chamfered_rafters)
+    if eave_brackets:
+        for cx, cy in corners:
+            arm = make_pavilion_eave_bracket(math.atan2(cy, cx))
+            add_part(bm, cmap, arm, DANCH_RED)
 
     # The preview rounds the lower edge into the soffit while keeping both
     # boundary rings aligned with the existing roof and soffit shells.
@@ -488,9 +494,34 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
         filename = "park-pavilion-illustrative-slim-fascia.glb"
     if beveled_coping:
         filename = "park-pavilion-illustrative-beveled-coping.glb"
+    if eave_brackets:
+        filename = "park-pavilion-illustrative-eave-brackets.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
                                illustrative=exposed_rafters or tile_ends,
                                giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
+
+
+def make_pavilion_eave_bracket(angle):
+    # The heel seats inside the column capital. The rising top enters the soffit.
+    # The lower profile leaves a visible rounded shoulder beneath each roof hip.
+    profile = [
+        (1.98, 2.48), (2.14, 2.48), (2.27, 2.51), (2.38, 2.57),
+        (2.46, 2.65), (2.49, 2.72), (2.46, 2.78), (1.98, 2.73),
+    ]
+    bracket = bmesh.new()
+    rotation = Matrix.Rotation(angle, 3, 'Z')
+    left, right = [
+        [bracket.verts.new(rotation @ Vector((radius, offset, height)))
+         for radius, height in profile]
+        for offset in (-0.075, 0.075)
+    ]
+    bracket.faces.new(left)
+    bracket.faces.new(right[::-1])
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        bracket.faces.new((left[i], right[i], right[j], left[j]))
+    bmesh.ops.recalc_face_normals(bracket, faces=bracket.faces)
+    return bracket
 
 
 def add_pavilion_tile_ends(bm, cmap, a0, a1, eave):
@@ -800,6 +831,8 @@ if __name__ == "__main__":
         build_park_pavilion(slim_fascia=True)
     elif args == ["--illustrative-beveled-coping"]:
         build_park_pavilion(beveled_coping=True)
+    elif args == ["--illustrative-eave-brackets"]:
+        build_park_pavilion(eave_brackets=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
@@ -807,4 +840,5 @@ if __name__ == "__main__":
     else:
         raise SystemExit("Expected --illustrative-rafters, --illustrative-chamfered-rafters, --illustrative-tile-ends, "
                          "--illustrative-matte-giwa, --illustrative-slim-fascia, "
-                         "--illustrative-beveled-coping, --illustrative-villa-canopy or no arguments")
+                         "--illustrative-beveled-coping, --illustrative-eave-brackets, "
+                         "--illustrative-villa-canopy or no arguments")
