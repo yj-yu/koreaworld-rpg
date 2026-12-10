@@ -21,7 +21,7 @@ export function createCarjack(g) {
     fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
     radioOff: '📻 라디오 끔', theft: '차량 탈취', copTheft: '순찰차 탈취', witness: '목격자 신고', punch: '👊 퍽! 운전자가 반격했습니다', bang: '✊ 쾅쾅! 운전자가 창문을 두드립니다',
     helpT: '차량 탈취, 시점',
-    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
+    help: [['가까운 차 빼앗기, 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
   };
   const FLEE = ['으악! 내 차!', '경찰 불러요!!', '할부도 안 끝났는데!', '보험 처리 되나...', '거기 서!', '오늘 세차했단 말이야!', '블랙박스 다 찍혔어!'];
   const ANGRY = ['너 거기 안 서?!', '내 차 내놔!', '내려! 당장 내려!', '번호판 외웠어!'];
@@ -583,6 +583,27 @@ export function createCarjack(g) {
     toast(S.n);
   }
 
+  // ---- 모바일 버튼: 1인칭(C), 라디오(R). 탈취(F)는 화면 안내 버튼과 기존 차 버튼이 맡는다 ----
+  const mbtn = (txt, bottom, fn) => { const b = Object.assign(D.createElement('button'), { type: 'button', textContent: txt }); b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; D.body.appendChild(b); return b; };
+  const mbFp = mbtn('👁', 300, () => setFp(!fp)), mbRadio = mbtn('📻', 352, () => radioOn(station + 1));
+  const syncMb = () => { const t = D.body.classList.contains('mb-touch'); mbFp.style.display = t && st.mode !== 'fly' ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
+
+  // ---- 스턴트 점프: 운전 중 0.7초 넘게 공중에 떠 있다 착지하면 보너스 ----
+  let air = 0, airMax = 0;
+  function stepStunt(dt) {
+    const sp = fl()?.currentSpec;
+    if (st.mode !== 'drive' || !sp || sp.kind === 'plane' || sp.kind === 'heli') { air = airMax = 0; return; }
+    const gy = g.surfaceAt(C.pos.x, C.pos.z, C.pos.y, 3.2), h = C.pos.y - gy;
+    if (h > 0.6 && abs(C.vy || 0) > 0.01) { air += dt; airMax = max(airMax, h); return; }
+    if (air > 0.7) {
+      const won = Math.round(air * 10 + airMax * 4) * 500;
+      G().quests?.addWon?.(won); save.stunt = max(save.stunt || 0, +air.toFixed(1)); store();
+      toast(`🚀 스턴트 점프! ${air.toFixed(1)}초, 높이 ${airMax.toFixed(1)}m, +${won.toLocaleString()}원` + (air >= save.stunt ? ' (최고 기록)' : ''));
+      shake = 0.3;
+    }
+    air = airMax = 0;
+  }
+
   // ---- 키 ----
   addEventListener('keydown', e => {
     if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
@@ -599,7 +620,7 @@ export function createCarjack(g) {
     const ag = nearest(); if (!ag || !fl()?.selectVehicle) return false;
     begin(ag); return true;
   }
-  let scanT = 0, near = null;
+  let scanT = 0, scanT2 = 0, near = null;
   return {
     f,
     get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, get stats() { return { ...save }; },
@@ -618,6 +639,7 @@ export function createCarjack(g) {
         if (near) prompt.textContent = `F  ${near.police ? T.takeCop : T.take}`;
       }
       stepFp(lastDt);
+      stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
       if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }
       // 걷는 동안 실제로 밀어내는 건 onWalk(walking.js 끝)에서, 여기서는 자세 유지만
       if (MOVE.some(k => keys.has(k)) && exitA && !exitA.dive && exitA.t > exitA.dur * 0.6) exitA.t = exitA.dur;
