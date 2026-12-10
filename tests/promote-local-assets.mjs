@@ -1,5 +1,5 @@
-// Wave 16 + Wave 20..30 Local-Assets Live Promotion audit & runtime test
-// Verifies all 95 promoted Korean Blender GLBs (slots 43..137: 6 Wave 16 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4 + 12 Batch 5 + 8 Batch 6 + 8 Batch 7 + 8 Batch 8 + 5 Batch 9 + 6 Batch 10 + 4 Batch 11 + 4 Batch 12),
+// Wave 16 + Wave 20..31 Local-Assets Live Promotion audit & runtime test
+// Verifies all 100 promoted Korean Blender GLBs (slots 43..142: 6 Wave 16 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4 + 12 Batch 5 + 8 Batch 6 + 8 Batch 7 + 8 Batch 8 + 5 Batch 9 + 6 Batch 10 + 4 Batch 11 + 4 Batch 12 + 5 Batch 13),
 // valid GLB headers, shader day/night emissive hygiene, real-chunk/HDEM/building/wall-contact/
 // road/bridge/landmark/water/slope/existing-prop 0-conflict audit, runtime instancing &
 // collision obstacles, low-spec 0 DC hiding, and dispose() 0 GPU leaks.
@@ -38,11 +38,11 @@ const BATCH2 = [
   { slot: 51, key: 'a', file: 'seoul-alley-gas-meter-illustrative', hx: 0.12, hz: 0.08, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.10, maxSlope: 0.12, mode: 'wall' },
   // The radiused-sleeves pedestrian railing revision uses 2,516 triangles (4-segment circular-profile bevel on all 8 connector sleeves).
   { slot: 52, key: 'r', file: 'seoul-pedestrian-railing-illustrative-radiused-sleeves', hx: 1.03, hz: 0.07, rS: 0.95, expectPB: false, maxTris: 2550, minY: -0.32, maxSlope: 0.16, mode: 'curb' },
-  { slot: 53, key: 'h', file: 'seoul-wall-hip-rest-illustrative', hx: 0.60, hz: 0.12, rS: 0.55, expectPB: false, maxTris: 1600, minY: 0.50, maxSlope: 0.06, mode: 'wall' },
-  { slot: 54, key: 'u', file: 'park-situp-bench-illustrative-molded-foot-sleeves', hx: 0.24, hz: 0.70, rS: 0.65, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 53, key: 'h', file: 'seoul-wall-hip-rest-illustrative-anchor-washers', hx: 0.60, hz: 0.12, rS: 0.55, expectPB: false, maxTris: 1600, minY: 0.50, maxSlope: 0.06, mode: 'wall' },
+  { slot: 54, key: 'u', file: 'park-situp-bench-illustrative-foot-bar-plugs', hx: 0.24, hz: 0.70, rS: 0.65, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 55, key: 'l', file: 'park-pull-up-bar-illustrative', hx: 1.35, hz: 0.10, rS: 1.25, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 56, key: 'o', file: 'park-table-tennis-illustrative-eased-deck', hx: 1.38, hz: 0.92, rS: 1.30, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
-  { slot: 57, key: 'e', file: 'park-rain-shelter-illustrative-gutter-bead', hx: 1.67, hz: 1.19, rS: 1.50, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 57, key: 'e', file: 'park-rain-shelter-illustrative-chamfered-plinths', hx: 1.67, hz: 1.19, rS: 1.50, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 58, key: 'n', file: 'park-litter-bin-illustrative-service-hinges', hx: 0.31, hz: 0.24, rS: 0.30, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
 ];
 
@@ -57,7 +57,7 @@ const BATCH3 = [
   { slot: 66, key: 'j', file: 'seoul-park-picnic-table-illustrative-slat-fasteners', hx: 0.87, hz: 0.75, rS: 0.86, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 67, key: 'y', file: 'trail-boot-scraper-illustrative-splayed-bristles', hx: 0.28, hz: 0.17, rS: 0.27, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 68, key: 'z', file: 'seoul-bike-pump-illustrative-rounded-hose', hx: 0.25, hz: 0.14, rS: 0.25, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
-  { slot: 69, key: 'B', file: 'seoul-park-seat-block-illustrative-rounded-seat-edges', hx: 0.81, hz: 0.23, rS: 0.80, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 69, key: 'B', file: 'seoul-park-seat-block-illustrative-tapered-supports', hx: 0.81, hz: 0.23, rS: 0.80, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 70, key: 'D', file: 'park-bag-dispenser-illustrative-folded-bag', hx: 0.16, hz: 0.14, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
 ];
 
@@ -66,19 +66,19 @@ const BATCH4 = [
   { slot: 72, key: 'S', file: 'seoul-alley-service-box-illustrative', hx: 0.19, hz: 0.09, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
   { slot: 73, key: 'K', file: 'seoul-alley-conduit-illustrative', hx: 0.36, hz: 0.04, rS: 0.20, expectPB: false, maxTris: 1600, minY: -0.27, maxSlope: 0.12, mode: 'wall', backZ: 0 },
   { slot: 74, key: 'H', file: 'seoul-hose-bib-illustrative', hx: 0.05, hz: 0.06, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.05, maxSlope: 0.12, mode: 'wall', backZ: 0 },
-  { slot: 75, key: 'R', file: 'seoul-hose-reel-illustrative-molded-grip', hx: 0.23, hz: 0.19, rS: 0.22, expectPB: false, maxTris: 2600, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 75, key: 'R', file: 'seoul-hose-reel-illustrative-recessed-coupling', hx: 0.23, hz: 0.19, rS: 0.22, expectPB: false, maxTris: 2700, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
   { slot: 76, key: 'P', file: 'seoul-parking-hoop-illustrative-retained-pivots', hx: 0.44, hz: 0.08, rS: 0.43, expectPB: false, maxTris: 1800, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 77, key: 'G', file: 'seoul-parking-corner-guard-illustrative-anchor-washers', hx: 0.09, hz: 0.09, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'corner' },
   { slot: 78, key: 'W', file: 'seoul-wheel-stop-illustrative', hx: 0.38, hz: 0.09, rS: 0.37, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 79, key: 'U', file: 'seoul-utility-cover-illustrative-worn-tread', hx: 0.36, hz: 0.36, rS: 0.36, expectPB: false, maxTris: 2300, minY: -0.06, maxSlope: 0.025, mode: 'ground' },
   { slot: 80, key: 'L', file: 'seoul-stream-path-light-illustrative-eased-plinth', hx: 0.11, hz: 0.12, rS: 0.11, expectPB: false, maxTris: 1600, minY: -0.08, maxSlope: 0.06, mode: 'ground' },
   { slot: 81, key: 'T', file: 'seoul-trail-rope-barrier-illustrative-flanged-ferrules', hx: 0.82, hz: 0.07, rS: 0.80, expectPB: false, maxTris: 1600, minY: -0.19, maxSlope: 0.06, mode: 'ground' },
-  { slot: 82, key: 'M', file: 'park-scoreboard-illustrative-threaded-cards', hx: 0.33, hz: 0.14, rS: 0.32, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 82, key: 'M', file: 'park-scoreboard-illustrative-wind-retainers', hx: 0.33, hz: 0.14, rS: 0.32, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
 ];
 
 const BATCH5 = [
   { slot: 83, key: 'O',  file: 'seoul-onggi-illustrative-shoulder-band',                    hx: 0.28, hz: 0.28,  rS: 0.28, expectPB: false, maxTris: 2000, minY: -0.005, maxSlope: 0.06,  mode: 'ground' },
-  { slot: 84, key: 'E',  file: 'seoul-eave-rain-chain-illustrative',                        hx: 0.05, hz: 0.06,  rS: 0.06, expectPB: false, maxTris: 5400, minY: -1.91,  maxSlope: 0.12,  mode: 'wall',        backZ: 0.06, frontZ: 0.06 },
+  { slot: 84, key: 'E',  file: 'seoul-eave-rain-chain-illustrative-rounded-rims',           hx: 0.05, hz: 0.06,  rS: 0.06, expectPB: false, maxTris: 6100, minY: -1.91,  maxSlope: 0.12,  mode: 'wall',        backZ: 0.06, frontZ: 0.06 },
   { slot: 85, key: 'A',  file: 'seoul-rainwater-hopper-illustrative-wall-lugs',             hx: 0.18, hz: 0.11,  rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.12,  mode: 'wall',        backZ: 0,    frontZ: 0.22, flipZ: true },
   { slot: 86, key: 'Z',  file: 'seoul-splash-block-illustrative-dished-channel',            hx: 0.14, hz: 0.58,  rS: 0.14, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0,    frontZ: 0.58 },
   { slot: 87, key: 'V',  file: 'seoul-wall-weep-illustrative-projecting-sleeve',            hx: 0.14, hz: 0.06,  rS: 0.14, expectPB: false, maxTris: 1600, minY: -0.145, maxSlope: 0.12,  mode: 'wall',        backZ: 0.10, frontZ: 0.02 },
@@ -135,32 +135,40 @@ const BATCH9 = [
 const BATCH10 = [
   { slot: 124, key: 'C0', file: 'seoul-market-cable-ramp-illustrative-approach-tread', hx: 0.36, hz: 0.17, rS: 0.36, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
   { slot: 125, key: 'Q0', file: 'seoul-market-floor-squeegee-illustrative-hanging-eye', hx: 0.23, hz: 0.18, rS: 0.23, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.325, frontZ: 0.04 },
-  { slot: 126, key: 'B0', file: 'seoul-market-twig-broom-illustrative',                hx: 0.15, hz: 0.05, rS: 0.15, expectPB: false, maxTris: 2100, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.045, frontZ: 0.045 },
+  { slot: 126, key: 'B0', file: 'seoul-market-twig-broom-illustrative-eased-handle',   hx: 0.15, hz: 0.05, rS: 0.15, expectPB: false, maxTris: 2100, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.045, frontZ: 0.045 },
   { slot: 127, key: 'V0', file: 'seoul-park-valve-box-illustrative-rounded-grip-ribs', hx: 0.16, hz: 0.16, rS: 0.16, expectPB: false, maxTris: 1600, minY: -0.245, maxSlope: 0.025, mode: 'ground' },
   { slot: 128, key: 'D0', file: 'seoul-service-dustpan-illustrative-hanging-eye',      hx: 0.18, hz: 0.16, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0.175, frontZ: 0.135 },
-  { slot: 129, key: 'T0', file: 'seoul-trail-culvert-illustrative-recessed-joint',     hx: 0.50, hz: 0.16, rS: 0.50, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
+  { slot: 129, key: 'T0', file: 'seoul-trail-culvert-illustrative-smooth-bore',        hx: 0.50, hz: 0.16, rS: 0.50, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
 ];
 
 const BATCH11 = [
   { slot: 130, key: 'P1', file: 'seoul-market-pallet-illustrative-foot-recesses', hx: 0.55, hz: 0.55, rS: 0.55, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
   { slot: 131, key: 'N1', file: 'seoul-stair-nosing-illustrative',               hx: 0.45, hz: 0.04, rS: 0.45, expectPB: false, maxTris: 1600, minY: -0.03,  maxSlope: 0.025, mode: 'wall-ground', backZ: 0.058, frontZ: 0.004 },
-  { slot: 132, key: 'H1', file: 'seoul-stair-handrail-illustrative',             xMin: -0.40, xMax: 2.00, hx: 1.20, hz: 0.06, rS: 0.15, expectPB: false, maxTris: 1600, minY: 0.83, maxSlope: 1.15, mode: 'wall', backZ: 0, frontZ: 0.11 },
+  { slot: 132, key: 'H1', file: 'seoul-stair-handrail-illustrative-wall-collars', xMin: -0.40, xMax: 2.00, hx: 1.20, hz: 0.06, rS: 0.15, expectPB: false, maxTris: 1600, minY: 0.81, maxSlope: 1.15, mode: 'wall', backZ: 0, frontZ: 0.11 },
   { slot: 133, key: 'R1', file: 'seoul-bicycle-runnel-illustrative-folded-lugs', xMin: 0, xMax: 1.80, hx: 0.90, hz: 0.14, rS: 0.05, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 1.05, mode: 'slope', slopeRate: 0.50 },
 ];
 
 const BATCH12 = [
-  { slot: 134, key: 'B2', file: 'seoul-park-timber-bollard-illustrative-end-grain', hx: 0.09, hz: 0.09, rS: 0.09, expectPB: false, maxTris: 1600, minY: -0.19,  maxSlope: 0.06,  mode: 'ground' },
-  { slot: 135, key: 'S2', file: 'seoul-roof-scupper-illustrative',                  hx: 0.15, hz: 0.07, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.035, maxSlope: 0.12,  mode: 'wall', backZ: 0, frontZ: 0.07 },
-  { slot: 136, key: 'M2', file: 'seoul-survey-marker-illustrative-raised-datum',    hx: 0.05, hz: 0.05, rS: 0.05, expectPB: false, maxTris: 1600, minY: -0.013, maxSlope: 0.015, mode: 'ground' },
-  { slot: 137, key: 'C2', file: 'seoul-wheel-chock-illustrative-finger-recess',     hx: 0.11, hz: 0.14, rS: 0.12, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
+  { slot: 134, key: 'B2', file: 'seoul-park-timber-bollard-illustrative-eased-groove', hx: 0.09, hz: 0.09, rS: 0.09, expectPB: false, maxTris: 1600, minY: -0.19,  maxSlope: 0.06,  mode: 'ground' },
+  { slot: 135, key: 'S2', file: 'seoul-roof-scupper-illustrative-drip-lip',            hx: 0.15, hz: 0.07, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.035, maxSlope: 0.12,  mode: 'wall', backZ: 0, frontZ: 0.07 },
+  { slot: 136, key: 'M2', file: 'seoul-survey-marker-illustrative-raised-datum',       hx: 0.05, hz: 0.05, rS: 0.05, expectPB: false, maxTris: 1600, minY: -0.013, maxSlope: 0.015, mode: 'ground' },
+  { slot: 137, key: 'C2', file: 'seoul-wheel-chock-illustrative-finger-recess',        hx: 0.11, hz: 0.14, rS: 0.12, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
 ];
 
-const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3, ...BATCH4, ...BATCH5, ...BATCH6, ...BATCH7, ...BATCH8, ...BATCH9, ...BATCH10, ...BATCH11, ...BATCH12];
+const BATCH13 = [
+  { slot: 138, key: 'K3', file: 'park-baduk-table-illustrative-bearing-pads-vc',    hx: 0.39, hz: 0.39, rS: 0.39, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.03,  mode: 'ground' },
+  { slot: 139, key: 'B3', file: 'seoul-market-basin-illustrative',                  hx: 0.20, hz: 0.20, rS: 0.20, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
+  { slot: 140, key: 'W3', file: 'seoul-market-wet-floor-sign-illustrative',         hx: 0.16, hz: 0.18, rS: 0.16, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.03,  mode: 'ground' },
+  { slot: 141, key: 'R3', file: 'seoul-park-soil-rake-illustrative-vc',             hx: 0.18, hz: 0.32, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
+  { slot: 142, key: 'S3', file: 'seoul-market-strainer-illustrative-draining-base', hx: 0.16, hz: 0.16, rS: 0.16, expectPB: false, maxTris: 2200, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
+];
 
-// ── 1. Meta slots 43..137, GLB binary headers & shader emissive audit ──
+const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3, ...BATCH4, ...BATCH5, ...BATCH6, ...BATCH7, ...BATCH8, ...BATCH9, ...BATCH10, ...BATCH11, ...BATCH12, ...BATCH13];
+
+// ── 1. Meta slots 43..142, GLB binary headers & shader emissive audit ──
 const meta = readJson('public/data/rooftop-props-meta.json');
 assert.deepEqual(meta.ck, PROMOTED.map(p => p.key), 'rooftop-props-meta.json ck must match promoted keys');
-assert.equal(meta.cr.length, 100, 'rooftop-props-meta.json cr must cover slots 38..137');
+assert.equal(meta.cr.length, 105, 'rooftop-props-meta.json cr must cover slots 38..142');
 for (const p of PROMOTED) {
   assert.equal(meta.files[p.slot], p.file, `slot ${p.slot} must map to ${p.file}`);
   assert.equal(meta.cr[p.slot - 38], p.rS, `slot ${p.slot} cr must match ${p.rS}`);
@@ -264,7 +272,8 @@ const batch9Total = BATCH9.reduce((a, p) => a + counts[p.key], 0);
 const batch10Total = BATCH10.reduce((a, p) => a + counts[p.key], 0);
 const batch11Total = BATCH11.reduce((a, p) => a + counts[p.key], 0);
 const batch12Total = BATCH12.reduce((a, p) => a + counts[p.key], 0);
-const totalAll = wave16Total + batch2Total + batch3Total + batch4Total + batch5Total + batch6Total + batch7Total + batch8Total + batch9Total + batch10Total + batch11Total + batch12Total;
+const batch13Total = BATCH13.reduce((a, p) => a + counts[p.key], 0);
+const totalAll = wave16Total + batch2Total + batch3Total + batch4Total + batch5Total + batch6Total + batch7Total + batch8Total + batch9Total + batch10Total + batch11Total + batch12Total + batch13Total;
 assert.equal(wave16Total, 85, `Wave 16 instances=${wave16Total} must remain intact at 85`);
 assert.equal(batch2Total, 151, `Batch 2 instances=${batch2Total} must remain intact at 151`);
 assert.equal(batch3Total, 188, `Batch 3 instances=${batch3Total} must remain intact at 188`);
@@ -276,8 +285,9 @@ assert.equal(batch8Total, 120, `Batch 8 instances=${batch8Total} must remain int
 assert.equal(batch9Total, 75, `Batch 9 instances=${batch9Total} must remain intact at 75`);
 assert.equal(batch10Total, 90, `Batch 10 instances=${batch10Total} must remain intact at 90`);
 assert.equal(batch11Total, 60, `Batch 11 instances=${batch11Total} must remain intact at 60`);
-assert.ok(batch12Total >= 56 && batch12Total <= 64, `Batch 12 instances=${batch12Total} must be within 56..64`);
-assert.ok(totalAll >= 1430, `Total promoted instances=${totalAll} must cross 1,430+`);
+assert.equal(batch12Total, 60, `Batch 12 instances=${batch12Total} must remain intact at 60`);
+assert.ok(batch13Total >= 70 && batch13Total <= 80, `Batch 13 instances=${batch13Total} must be within 70..80`);
+assert.ok(totalAll >= 1500, `Total promoted instances=${totalAll} must cross 1,500+`);
 for (const p of PROMOTED) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
 for (const p of BATCH4) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 for (const p of BATCH5) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 5 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
@@ -288,6 +298,7 @@ for (const p of BATCH9) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `B
 for (const p of BATCH10) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 10 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 for (const p of BATCH11) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 11 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 for (const p of BATCH12) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 12 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of BATCH13) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 13 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 
 const man = readJson('public/chunks/manifest.json');
 const { lat: LAT, lon: LON, kx, kz } = man.origin;
@@ -392,6 +403,7 @@ const BATCH9_KEY_SET = new Set(BATCH9.map(p => p.key));
 const BATCH10_KEY_SET = new Set(BATCH10.map(p => p.key));
 const BATCH11_KEY_SET = new Set(BATCH11.map(p => p.key));
 const BATCH12_KEY_SET = new Set(BATCH12.map(p => p.key));
+const BATCH13_KEY_SET = new Set(BATCH13.map(p => p.key));
 const CORNER_LOCAL_PTS = [
   [0, 0],
   [0.08, 0],
@@ -496,6 +508,7 @@ for (const site of community) {
       if (BATCH10_KEY_SET.has(spec.key) && inWave28Exclusion(la, lo)) wave28Hits++;
       if (BATCH11_KEY_SET.has(spec.key) && inWave29Exclusion(la, lo)) wave29Hits++;
       if (BATCH12_KEY_SET.has(spec.key) && inWave30Exclusion(la, lo)) wave30Hits++;
+      if (BATCH13_KEY_SET.has(spec.key) && inWave30Exclusion(la, lo)) wave30Hits++;
       const x = toX(lo), z = toZ(la);
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const isWall = spec.mode === 'wall';
@@ -677,7 +690,7 @@ try {
   const meshes = PROMOTED.map(p => scene.getObjectByName(p.file));
   for (let i = 0; i < PROMOTED.length; i++) assert.ok(meshes[i], `InstancedMesh ${PROMOTED[i].file} must exist`);
 
-  // Check Wave 16 + Batch 2..12 sites live
+  // Check Wave 16 + Batch 2..13 sites live
   const checkSite = (id, keys) => {
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);
@@ -690,21 +703,21 @@ try {
       assert.ok(coll.push({ x: toX(lo), z: toZ(la) }, 0.3, 0.5), `${p.file} obstacle must block movement at ${id}`);
     }
   };
-  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D', 'L', 'M', 'Q', 'S5', 'S6', 'T6', 'P6', 'N7', 'P7', 'D7', 'W8', 'V0', 'T0', 'B2', 'M2']);
+  checkSite('yeouido-park', ['f', 'w', 'p', 'u', 'l', 'o', 'e', 'n', 'j', 'z', 'B', 'D', 'L', 'M', 'Q', 'S5', 'S6', 'T6', 'P6', 'N7', 'P7', 'D7', 'W8', 'V0', 'T0', 'B2', 'M2', 'K3', 'R3']);
   checkSite('yeouido-plaza', ['t', 'b', 'r', 'h', 'P', 'W', 'U', 'I', 'Q', 'Y', 'J', 'C8', 'R8', 'H9', 'B9', 'M2', 'C2']);
-  checkSite('namsan-trail', ['d', 'g', 'r', 'y', 'T', 'B6', 'P6', 'D7', 'B2']);
-  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q', 'U', 'O', 'X', 'I', 'N', 'F6', 'W6', 'D6', 'L7', 'H7', 'C7', 'T8', 'G8', 'S8', 'M8', 'R8', 'M9', 'T9', 'G9', 'C0', 'Q0', 'B0', 'D0', 'P1', 'N1', 'S2', 'C2']);
-  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'A', 'Z', 'X', 'I', 'Q', 'N', 'Y', 'J', 'E6', 'W6', 'D6', 'H7', 'C7', 'G7', 'M7', 'T8', 'C8', 'G8', 'S8', 'M8', 'L8', 'R8', 'M9', 'H9', 'T9', 'G9', 'B9', 'C0', 'Q0', 'B0', 'D0', 'P1', 'N1', 'S2', 'C2']);
+  checkSite('namsan-trail', ['d', 'g', 'r', 'y', 'T', 'B6', 'P6', 'D7', 'B2', 'R3']);
+  checkSite('gwangjang-market', ['s', 'k', 'C', 'v', 'q', 'U', 'O', 'X', 'I', 'N', 'F6', 'W6', 'D6', 'L7', 'H7', 'C7', 'T8', 'G8', 'S8', 'M8', 'R8', 'M9', 'T9', 'G9', 'C0', 'Q0', 'B0', 'D0', 'P1', 'N1', 'S2', 'C2', 'B3', 'W3', 'S3']);
+  checkSite('euljiro-alley', ['a', 's', 'x', 'i', 'm', 'q', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'A', 'Z', 'X', 'I', 'Q', 'N', 'Y', 'J', 'E6', 'W6', 'D6', 'H7', 'C7', 'G7', 'M7', 'T8', 'C8', 'G8', 'S8', 'M8', 'L8', 'R8', 'M9', 'H9', 'T9', 'G9', 'B9', 'C0', 'Q0', 'B0', 'D0', 'P1', 'N1', 'S2', 'C2', 'B3', 'W3', 'S3']);
   checkSite('seongsu-alley', ['F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'E', 'A', 'Z', 'X', 'I', 'Q', 'N', 'Y', 'J', 'E6', 'W6', 'D6', 'H7', 'C7', 'G7', 'M7', 'T8', 'C8', 'G8', 'S8', 'M8', 'L8', 'R8', 'M9', 'H9', 'T9', 'G9', 'B9', 'C0', 'Q0', 'D0', 'P1', 'N1']);
   checkSite('hannam-alley', ['E6', 'W6', 'D6', 'G7', 'M7', 'T8', 'C8', 'G8', 'S8', 'M8', 'L8', 'H9', 'T9', 'G9', 'D0', 'N1', 'H1', 'S2']);
   checkSite('gangnam-plaza', ['P', 'G', 'W', 'U', 'X', 'I', 'Q', 'N', 'Y', 'J', 'G7', 'M7', 'C8', 'R8', 'H9', 'T9', 'G9', 'B9', 'M2', 'C2']);
   checkSite('bukchon-slope', ['O', 'E', 'A', 'Z', 'V', 'L8', 'B0', 'D0', 'N1', 'H1', 'S2']);
-  checkSite('ikseon-alley', ['O', 'E', 'A', 'Z', 'V', 'N', 'E6', 'W6', 'D6', 'H7', 'C7', 'G7', 'M7', 'T8', 'G8', 'S8', 'M8', 'L8', 'R8', 'M9', 'H9', 'T9', 'G9', 'C0', 'B0', 'D0', 'P1', 'N1', 'S2', 'C2']);
-  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D', 'L', 'T', 'M', 'Q', 'N', 'Y', 'J', 'S5', 'S6', 'B6', 'T6', 'P6', 'N7', 'P7', 'D7', 'W8', 'V0', 'T0', 'R1', 'B2', 'M2']);
-  checkSite('cheonggyecheon', ['z', 'B', 'D', 'L', 'N', 'S5', 'T6', 'D7', 'R8', 'T0', 'B2', 'M2']);
-  checkSite('yangjaecheon', ['y', 'z', 'B', 'D', 'L', 'S5', 'T6', 'D7', 'T0', 'R1', 'B2', 'M2']);
+  checkSite('ikseon-alley', ['O', 'E', 'A', 'Z', 'V', 'N', 'E6', 'W6', 'D6', 'H7', 'C7', 'G7', 'M7', 'T8', 'G8', 'S8', 'M8', 'L8', 'R8', 'M9', 'H9', 'T9', 'G9', 'C0', 'B0', 'D0', 'P1', 'N1', 'S2', 'C2', 'B3', 'W3', 'S3']);
+  checkSite('seoul-forest', ['f', 'p', 'j', 'y', 'z', 'B', 'D', 'L', 'T', 'M', 'Q', 'N', 'Y', 'J', 'S5', 'S6', 'B6', 'T6', 'P6', 'N7', 'P7', 'D7', 'W8', 'V0', 'T0', 'R1', 'B2', 'M2', 'K3', 'R3']);
+  checkSite('cheonggyecheon', ['z', 'B', 'D', 'L', 'N', 'S5', 'T6', 'D7', 'R8', 'T0', 'B2', 'M2', 'K3']);
+  checkSite('yangjaecheon', ['y', 'z', 'B', 'D', 'L', 'S5', 'T6', 'D7', 'T0', 'R1', 'B2', 'M2', 'R3']);
 
-  // Low-spec mode must hide all 95 meshes (0 DC) and clear obstacles
+  // Low-spec mode must hide all 100 meshes (0 DC) and clear obstacles
   low = true;
   props.update(1, { x: toX(126.9222), z: toZ(37.5262) }, 'night');
   for (const m of meshes) assert.equal(m.visible, false, `lowspec hides ${m.name} (0 DC)`);
@@ -724,4 +737,4 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log(`[PASS] Wave 16+20..30 promoted 95 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} + Batch 4=${batch4Total} + Batch 5=${batch5Total} + Batch 6=${batch6Total} + Batch 7=${batch7Total} + Batch 8=${batch8Total} + Batch 9=${batch9Total} + Batch 10=${batch10Total} + Batch 11=${batch11Total} + Batch 12=${batch12Total} [B2=${counts.B2}, S2=${counts.S2}, M2=${counts.M2}, C2=${counts.C2}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);
+console.log(`[PASS] Wave 16+20..31 promoted 100 local GLBs (Wave 16=${wave16Total} + Batch 2=${batch2Total} + Batch 3=${batch3Total} + Batch 4=${batch4Total} + Batch 5=${batch5Total} + Batch 6=${batch6Total} + Batch 7=${batch7Total} + Batch 8=${batch8Total} + Batch 9=${batch9Total} + Batch 10=${batch10Total} + Batch 11=${batch11Total} + Batch 12=${batch12Total} + Batch 13=${batch13Total} [K3=${counts.K3}, B3=${counts.B3}, W3=${counts.W3}, R3=${counts.R3}, S3=${counts.S3}] = ${totalAll} instances, 0 conflicts, 0 wall-float, 0 float, lowspec 0 DC, dispose 0 leaks)`);
