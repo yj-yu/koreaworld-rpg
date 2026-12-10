@@ -4,6 +4,7 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Pass -- --service-hinges for the separate, unplaced hinged variant.
 Pass -- --aperture-trim for the separate, unplaced metal-surround variant.
 Pass -- --drip-groove for the separate, unplaced rain-cap variant.
+Pass -- --tapered-plinth for the separate, unplaced base variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -21,6 +22,7 @@ FILENAME = "park-litter-bin-illustrative-side-entry.glb"
 HINGED_FILENAME = "park-litter-bin-illustrative-service-hinges.glb"
 TRIMMED_FILENAME = "park-litter-bin-illustrative-aperture-trim.glb"
 DRIP_GROOVE_FILENAME = "park-litter-bin-illustrative-drip-groove.glb"
+TAPERED_PLINTH_FILENAME = "park-litter-bin-illustrative-tapered-plinth.glb"
 
 
 def rectangle(mesh, half_width, depth, bottom, top):
@@ -60,6 +62,31 @@ def make_shell():
     mesh.faces.new(panel_edge)
     mesh.faces.new(pocket)
     bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
+    return mesh
+
+
+def make_tapered_plinth():
+    mesh = bmesh.new()
+    rings = []
+    # A short ground-contact edge gives way to drafted sides. Clip the
+    # corners and roll the upper shoulder in below the cabinet shell.
+    for width, depth, clip, z in (
+        (0.250, 0.180, 0.018, 0.000),
+        (0.250, 0.180, 0.018, 0.008),
+        (0.237, 0.167, 0.014, 0.052),
+        (0.229, 0.159, 0.011, 0.060),
+    ):
+        outline = (
+            (-width + clip, -depth), (width - clip, -depth),
+            (width, -depth + clip), (width, depth - clip),
+            (width - clip, depth), (-width + clip, depth),
+            (-width, depth - clip), (-width, -depth + clip),
+        )
+        rings.append([mesh.verts.new((x, y, z)) for x, y in outline])
+    for lower, upper in zip(rings, rings[1:]):
+        join_loops(mesh, lower, upper)
+    mesh.faces.new(list(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
     return mesh
 
 
@@ -170,11 +197,14 @@ def main():
     variants.add_argument("--service-hinges", action="store_true")
     variants.add_argument("--aperture-trim", action="store_true")
     variants.add_argument("--drip-groove", action="store_true")
+    variants.add_argument("--tapered-plinth", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_part(mesh, colors, make_box(0.50, 0.36, 0.06, (0, 0, 0.03)), (0.23, 0.25, 0.24))
+    plinth = (make_tapered_plinth() if options.tapered_plinth
+              else make_box(0.50, 0.36, 0.06, (0, 0, 0.03)))
+    add_part(mesh, colors, plinth, (0.23, 0.25, 0.24))
     add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
     add_part(mesh, colors, make_lid(options.drip_groove), (0.29, 0.34, 0.31))
     add_service_latch(mesh, colors)
@@ -187,6 +217,8 @@ def main():
         filename = TRIMMED_FILENAME
     if options.drip_groove:
         filename = DRIP_GROOVE_FILENAME
+    if options.tapered_plinth:
+        filename = TAPERED_PLINTH_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
