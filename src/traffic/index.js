@@ -467,6 +467,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const _bulbs = (TM.bulbs || [0x1e242c, 0xff3b30, 0xffb703, 0x22c55e]).map(c => new THREE.Color(c));
   const roadLift = e => (e && !e.bridge ? (ROAD_SURF_Y[e.c] ?? 0.1) : 0);
   const surfY = (e, x, z, r = Infinity, tx = 0, tz = 0, cx = x, cz = z) => {
+    const tn = e?.tun?.(x, z); if (tn != null) return tn; // 터널 안 차로: public/structs/tunnels.js가 단 노면
     const gh = heightAt(x, z), f = r < 1e8;
     let y = e?.bridge ? bridgeSurfaceAt(x, z, 4.7, f ? r + 2.8 : Infinity) : null;
     if (y !== null) return y;
