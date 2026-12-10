@@ -7,6 +7,7 @@ Append -- --eased-groove to export the weathered variant with eased groove edges
 Append -- --eased-crown to also soften the transition into the sloped crown.
 Append -- --shaft-grain to add tapered longitudinal grain to the eased-crown variant.
 Append -- --rounded-rim to ease the edge of the flat end-grain face.
+Append -- --growth-rings to vary the width and contrast of the cut-face bands.
 """
 import argparse
 import sys
@@ -27,6 +28,7 @@ EASED_GROOVE_FILENAME = "seoul-park-timber-bollard-illustrative-eased-groove.glb
 EASED_CROWN_FILENAME = "seoul-park-timber-bollard-illustrative-eased-crown.glb"
 SHAFT_GRAIN_FILENAME = "seoul-park-timber-bollard-illustrative-shaft-grain.glb"
 ROUNDED_RIM_FILENAME = "seoul-park-timber-bollard-illustrative-rounded-rim.glb"
+GROWTH_RINGS_FILENAME = "seoul-park-timber-bollard-illustrative-growth-rings.glb"
 TIMBER = (0.44, 0.31, 0.20)
 GROUND_STAIN = (0.30, 0.24, 0.17)
 KERF = (0.29, 0.20, 0.14)
@@ -67,19 +69,27 @@ def add_shaft_grain(mesh, colors, lower, upper):
         mesh.faces.new((ridge[1], ridge[2], ridge[3]))
 
 
-def add_end_grain(mesh, colors, rim):
+def add_end_grain(mesh, colors, rim, growth_rings):
     # Coplanar rings carry the cut-face color. The offset pith and oval
     # bands suggest a sawn post while keeping the original crown outline.
     pith_x, pith_y = -0.012, 0.009
     height = rim[0].co.z
     outer = rim
-    for radius, shade in ((0.025, 0.90), (0.021, 1.01), (0.015, 0.91),
-                          (0.011, 1.02), (0.006, 0.92)):
+    bands = ((0.025, 0.90), (0.021, 1.01), (0.015, 0.91), (0.011, 1.02), (0.006, 0.92))
+    if growth_rings:
+        pith_x, pith_y = -0.007, 0.007
+        # Narrow dark latewood bands alternate with broader light earlywood.
+        bands = ((0.026, 0.86), (0.023, 1.01), (0.016, 0.88), (0.014, 1.02), (0.005, 0.93))
+    for radius, shade in bands:
         inner = []
         for index in range(len(rim)):
             angle = (index - 1.5) * pi / 4
-            inner.append(mesh.verts.new((pith_x + radius * cos(angle),
-                                         pith_y + 0.82 * radius * sin(angle), height)))
+            # An angular offset scaled by radius keeps the bands nested.
+            reach = radius
+            if growth_rings:
+                reach *= 1 + 0.16 * sin(2 * angle + 0.4) + 0.08 * cos(3 * angle)
+            inner.append(mesh.verts.new((pith_x + reach * cos(angle),
+                                         pith_y + 0.82 * reach * sin(angle), height)))
         colors.update(dict.fromkeys(inner, tuple(channel * shade for channel in CROWN)))
         bridge_rings(mesh, outer, inner)
         outer = inner
@@ -87,7 +97,7 @@ def add_end_grain(mesh, colors, rim):
 
 
 def build_bollard(end_grain=False, weathered_base=False, eased_groove=False, eased_crown=False,
-                  shaft_grain=False, rounded_rim=False):
+                  shaft_grain=False, rounded_rim=False, growth_rings=False):
     mesh, colors = bmesh.new(), {}
     groove = (
         (0.627, 0.080, TIMBER),
@@ -163,7 +173,7 @@ def build_bollard(end_grain=False, weathered_base=False, eased_groove=False, eas
         else:
             bridge_rings(mesh, lower, upper)
     if end_grain:
-        add_end_grain(mesh, colors, rings[-1])
+        add_end_grain(mesh, colors, rings[-1], growth_rings)
     else:
         mesh.faces.new(rings[-1])
     return mesh, colors
@@ -178,17 +188,21 @@ if __name__ == "__main__":
     variant.add_argument("--eased-crown", action="store_true")
     variant.add_argument("--shaft-grain", action="store_true")
     variant.add_argument("--rounded-rim", action="store_true")
+    variant.add_argument("--growth-rings", action="store_true")
     parser.add_argument("--output", type=lambda path: Path(path).resolve())
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    shaft_grain = args.shaft_grain or args.rounded_rim
+    rounded_rim = args.rounded_rim or args.growth_rings
+    shaft_grain = args.shaft_grain or rounded_rim
     eased_crown = args.eased_crown or shaft_grain
     eased_groove = args.eased_groove or eased_crown
     weathered_base = args.weathered_base or eased_groove
     mesh, colors = build_bollard(args.end_grain or weathered_base, weathered_base,
-                                 eased_groove, eased_crown, shaft_grain, args.rounded_rim)
+                                 eased_groove, eased_crown, shaft_grain, rounded_rim, args.growth_rings)
     filename = FILENAME
-    if args.rounded_rim:
+    if args.growth_rings:
+        filename = GROWTH_RINGS_FILENAME
+    elif args.rounded_rim:
         filename = ROUNDED_RIM_FILENAME
     elif args.shaft_grain:
         filename = SHAFT_GRAIN_FILENAME
