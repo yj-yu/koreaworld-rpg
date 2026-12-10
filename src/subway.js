@@ -6,7 +6,7 @@ import { pointInPoly as pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n
 import { matchKorean } from './search/index.js';
 import './subway.css';
 
-let META, metaP, LINE_ROUTES = {};
+let META, metaP, LINE_ROUTES = {}, LINE_LINKS = {};
 export let SEOUL_METRO_LINES = {};
 export const loadSubwayMeta = () => (metaP ||= fetch('data/subway-meta.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => (META = d)));
 if (!import.meta.env?.PROD) await loadSubwayMeta();
@@ -37,7 +37,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   let O = origin || SEOUL_ORIGIN;
   const SUB = getSh().ui.sub, SI = SUB.id, M = META, { geo: MG, sh: SH, banner: MB } = M, hAt = (x, z, fb = 0) => (heightAt ? heightAt(x, z) : fb);
   const root = Object.assign(new THREE.Group(), { name: SI[13] }); scene.add(root);
-  if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; stationsRaw = stationsRaw.stations || []; }
+  if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; LINE_LINKS = stationsRaw.links || {}; stationsRaw = stationsRaw.stations || []; }
   const stations = stationsRaw.map((s, i) => ({ ...s, _i: i, x: 0, y: 0, z: 0, exitX: 0, exitZ: 0, exitYaw: 0, totemX: 0, totemY: 0, totemZ: 0, spawnX: 0, spawnZ: 0, _cs: 0, _ns: [], primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || SI[16] }));
 
   const uN = { value: 0 }, lCol = (l, fb = SI[17]) => SEOUL_METRO_LINES[l]?.color || fb;
@@ -219,7 +219,9 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   function renderM() {
     const mp = M.map, sx = lo => mp[0] + (lo - mp[1]) / mp[2] * mp[3], sy = la => mp[4] - (la - mp[5]) / mp[6] * mp[7];
     let svg = fmt(M.svgRiver, { y0: sy(mp[8]), y1: sy(mp[9]), y2: sy(mp[10]), y3: sy(mp[11]) });
-    for (const [lid, ns] of Object.entries(LINE_ROUTES)) if (selL === 'ALL' || selL === lid) {
+    // 인접역 연결(links, Wikidata)이 있는 노선은 역 사이 선분, 없는 노선만 큐레이션 routes 폴리라인
+    const segs = Object.entries(LINE_LINKS).flatMap(([l, a]) => a.map(p => [l, p]));
+    for (const [lid, ns] of [...Object.entries(LINE_ROUTES).filter(([l]) => !LINE_LINKS[l]?.length), ...segs]) if (selL === 'ALL' || selL === lid) {
       const pts = ns.map(stByN).filter(Boolean).map(s => `${sx(s.lon).toFixed(1)},${sy(s.lat).toFixed(1)}`);
       if (pts.length >= 2) svg += fmt(M.svgLine, { pts: pts.join(' '), c: lCol(lid, '#fff'), w: selL === lid ? 4.2 : 2.6 });
     }
