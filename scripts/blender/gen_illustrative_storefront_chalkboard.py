@@ -1,6 +1,7 @@
 """Export a blank, unplaced folding chalkboard for a generic Seoul storefront.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_storefront_chalkboard.py
+Pass -- --molded-foot-caps to export a separate, unplaced variant.
 """
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-storefront-chalkboard-illustrative.glb"
+MOLDED_FOOT_CAPS_FILENAME = "seoul-storefront-chalkboard-illustrative-molded-foot-caps.glb"
 HEIGHT = 0.91
 STILE_X = 0.24
 WOOD = (0.49, 0.31, 0.19)
@@ -41,12 +43,17 @@ def add_leaf_part(mesh, colors, side, dims, center, color, chamfer=0):
     add_part(mesh, colors, part, color)
 
 
-def add_leaf(mesh, colors, side):
+def add_leaf(mesh, colors, side, molded_foot_caps):
     for x in (-STILE_X, STILE_X):
         add_leaf_part(mesh, colors, side, (0.040, 0.034, 0.897),
                       (x, 0, 0.4615), WOOD, chamfer=0.002)
-        add_leaf_part(mesh, colors, side, (0.042, 0.037, 0.015),
-                      (x, 0, 0.0075), RUBBER)
+        if molded_foot_caps:
+            # The cap wraps the timber above its end and keeps a flat sole.
+            add_leaf_part(mesh, colors, side, (0.048, 0.042, 0.034),
+                          (x, 0, 0.017), RUBBER, chamfer=0.002)
+        else:
+            add_leaf_part(mesh, colors, side, (0.042, 0.037, 0.015),
+                          (x, 0, 0.0075), RUBBER)
     for z in (0.183, 0.888):
         add_leaf_part(mesh, colors, side, (0.443, 0.034, 0.044),
                       (0, 0, z), END_RAIL, chamfer=0.0015)
@@ -85,13 +92,16 @@ def add_folding_stay(mesh, colors):
 
 
 def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    molded_foot_caps = "--molded-foot-caps" in args
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for side in (-1, 1):
-        add_leaf(mesh, colors, side)
+        add_leaf(mesh, colors, side, molded_foot_caps)
     add_hinges(mesh, colors)
     add_folding_stay(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.76, metallic=0,
+    filename = MOLDED_FOOT_CAPS_FILENAME if molded_foot_caps else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.76, metallic=0,
                         illustrative=True)
 
 

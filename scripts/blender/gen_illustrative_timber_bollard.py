@@ -4,6 +4,8 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append -- --end-grain to export the separate cut-face variant.
 Append -- --weathered-base to export the cut-face variant with ground-line staining.
 Append -- --eased-groove to export the weathered variant with eased groove edges.
+Append -- --eased-crown to also soften the transition into the sloped crown.
+Append -- --shaft-grain to add tapered longitudinal grain to the eased-crown variant.
 """
 import argparse
 import sys
@@ -21,6 +23,8 @@ FILENAME = "seoul-park-timber-bollard-illustrative.glb"
 END_GRAIN_FILENAME = "seoul-park-timber-bollard-illustrative-end-grain.glb"
 WEATHERED_FILENAME = "seoul-park-timber-bollard-illustrative-weathered-base.glb"
 EASED_GROOVE_FILENAME = "seoul-park-timber-bollard-illustrative-eased-groove.glb"
+EASED_CROWN_FILENAME = "seoul-park-timber-bollard-illustrative-eased-crown.glb"
+SHAFT_GRAIN_FILENAME = "seoul-park-timber-bollard-illustrative-shaft-grain.glb"
 TIMBER = (0.44, 0.31, 0.20)
 GROUND_STAIN = (0.30, 0.24, 0.17)
 KERF = (0.29, 0.20, 0.14)
@@ -31,6 +35,34 @@ def bridge_rings(mesh, lower, upper):
     for index in range(len(lower)):
         following = (index + 1) % len(lower)
         mesh.faces.new((lower[index], lower[following], upper[following], upper[index]))
+
+
+def add_shaft_grain(mesh, colors, lower, upper):
+    # Each broad face gets a tapered streak. Use coplanar vertex colors
+    # so the grain adds neither relief nor a new material.
+    for index in range(len(lower)):
+        following = (index + 1) % len(lower)
+        face = (lower[index], lower[following], upper[following], upper[index])
+        if index % 2 == 0:
+            mesh.faces.new(face)
+            continue
+        offset = (0.35, 0.57, 0.41, 0.62)[index // 2]
+        ridge = []
+        for across, up, shade in (
+            (offset - 0.025, 0.14, 1.0),
+            (offset + 0.055, 0.49, 0.89),
+            (offset + 0.020, 0.93, 1.0),
+            (offset - 0.035, 0.58, 0.95),
+        ):
+            foot = face[0].co.lerp(face[1].co, across)
+            head = face[3].co.lerp(face[2].co, across)
+            vertex = mesh.verts.new(foot.lerp(head, up))
+            colors[vertex] = tuple(channel * shade for channel in TIMBER)
+            ridge.append(vertex)
+        # Join the two shaded vertices so both tips fade into the shaft.
+        bridge_rings(mesh, face, ridge)
+        mesh.faces.new((ridge[0], ridge[1], ridge[3]))
+        mesh.faces.new((ridge[1], ridge[2], ridge[3]))
 
 
 def add_end_grain(mesh, colors, rim):
@@ -52,7 +84,8 @@ def add_end_grain(mesh, colors, rim):
     mesh.faces.new(outer)
 
 
-def build_bollard(end_grain=False, weathered_base=False, eased_groove=False):
+def build_bollard(end_grain=False, weathered_base=False, eased_groove=False, eased_crown=False,
+                  shaft_grain=False):
     mesh, colors = bmesh.new(), {}
     groove = (
         (0.627, 0.080, TIMBER),
@@ -73,12 +106,20 @@ def build_bollard(end_grain=False, weathered_base=False, eased_groove=False):
             (0.6405, 0.0795, TIMBER),
             (0.642, 0.080, TIMBER),
         )
+    crown_shoulder = ((0.739, 0.080, TIMBER),)
+    if eased_crown:
+        # Spread the change in slope over 10 mm and rejoin the original taper.
+        crown_shoulder = (
+            (0.734, 0.080, TIMBER),
+            (0.739, 0.0788, TIMBER),
+            (0.744, 0.080 - 0.040 * 0.005 / 0.041, TIMBER),
+        )
     # Z=0 is grade. The 8 mm chamfers continue through a routed groove,
     # and the four crown slopes shed water away from the small end face.
     profile = (
         (-0.180, 0.080, TIMBER),
         *groove,
-        (0.739, 0.080, TIMBER),
+        *crown_shoulder,
         (0.780, 0.040, CROWN),
     )
     if weathered_base:
@@ -106,8 +147,11 @@ def build_bollard(end_grain=False, weathered_base=False, eased_groove=False):
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
-    for lower, upper in zip(rings, rings[1:]):
-        bridge_rings(mesh, lower, upper)
+    for (height, _, _), lower, upper in zip(profile, rings, rings[1:]):
+        if shaft_grain and height == 0.130:
+            add_shaft_grain(mesh, colors, lower, upper)
+        else:
+            bridge_rings(mesh, lower, upper)
     if end_grain:
         add_end_grain(mesh, colors, rings[-1])
     else:
@@ -121,15 +165,21 @@ if __name__ == "__main__":
     variant.add_argument("--end-grain", action="store_true")
     variant.add_argument("--weathered-base", action="store_true")
     variant.add_argument("--eased-groove", action="store_true")
+    variant.add_argument("--eased-crown", action="store_true")
+    variant.add_argument("--shaft-grain", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build_bollard(
-        end_grain=args.end_grain or args.weathered_base or args.eased_groove,
-        weathered_base=args.weathered_base or args.eased_groove,
-        eased_groove=args.eased_groove,
-    )
+    eased_crown = args.eased_crown or args.shaft_grain
+    eased_groove = args.eased_groove or eased_crown
+    weathered_base = args.weathered_base or eased_groove
+    mesh, colors = build_bollard(args.end_grain or weathered_base, weathered_base,
+                                 eased_groove, eased_crown, args.shaft_grain)
     filename = FILENAME
-    if args.eased_groove:
+    if args.shaft_grain:
+        filename = SHAFT_GRAIN_FILENAME
+    elif args.eased_crown:
+        filename = EASED_CROWN_FILENAME
+    elif args.eased_groove:
         filename = EASED_GROOVE_FILENAME
     elif args.weathered_base:
         filename = WEATHERED_FILENAME

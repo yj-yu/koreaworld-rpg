@@ -13,6 +13,8 @@ Append `-- --radiused-handrail` to round the handrail corners on that variant.
 Append `-- --radiused-sleeves` to round its rail-to-post sleeve corners.
 Append `-- --matte-powder-coat` to export the matte finish on that variant.
 Append `-- --stainless-fasteners` to distinguish the sleeve hardware from the paint.
+Append `-- --stainless-cap-nuts` to finish the rear of those bolted joints.
+Append `-- --recessed-visibility-inserts` to recess the pale inserts inside their rims.
 """
 import argparse
 import sys
@@ -40,6 +42,8 @@ RADIUSED_HANDRAIL_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-han
 RADIUSED_SLEEVES_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-sleeves.glb"
 MATTE_POWDER_COAT_FILENAME = "seoul-pedestrian-railing-illustrative-matte-powder-coat.glb"
 STAINLESS_FASTENERS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-fasteners.glb"
+STAINLESS_CAP_NUTS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-cap-nuts.glb"
+RECESSED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-recessed-inserts.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -96,6 +100,35 @@ def add_visibility_tab(mesh, colors, x, side, wider_insert=False):
             housing_color, 0.0015, axis=1)
     add_box(mesh, colors, insert_size, (x, side * (face_y + 0.0054), height),
             insert_color, 0.002, axis=1)
+
+
+def add_recessed_visibility_tab(mesh, colors, x, side):
+    height = 0.765
+    part = bmesh.new()
+    # Trace the buried skirt, sloped outer shoulder, rim and inset wall.
+    rings = []
+    for half_width, half_height, projection in (
+        (0.023, 0.035, -0.001),
+        (0.023, 0.035, 0.003),
+        (0.021, 0.033, 0.0062),
+        (0.018, 0.030, 0.0062),
+        (0.018, 0.030, 0.002),
+    ):
+        rings.append([
+            part.verts.new((x + dx, side * (POST_WIDTH / 2 + projection), height + dz))
+            for dx, dz in ((-half_width, -half_height), (half_width, -half_height),
+                           (half_width, half_height), (-half_width, half_height))
+        ])
+    for outer, inner in zip(rings, rings[1:]):
+        for index in range(4):
+            following = (index + 1) % 4
+            face = (outer[index], outer[following], inner[following], inner[index])
+            part.faces.new(face if side == -1 else reversed(face))
+    add_part(mesh, colors, part, FITTING)
+
+    # The lens overlaps the inside wall below the lip to close the seam.
+    add_box(mesh, colors, (0.037, 0.002, 0.061),
+            (x, side * (POST_WIDTH / 2 + 0.0032), height), VISIBILITY_TAB)
 
 
 def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
@@ -233,7 +266,11 @@ def add_formed_foot_cover(mesh, colors, x):
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
-         radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False):
+         radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
+         stainless_cap_nuts=False, recessed_visibility_inserts=False):
+    stainless_cap_nuts = stainless_cap_nuts or recessed_visibility_inserts
+    capped_sleeves = capped_sleeves or stainless_cap_nuts
+    stainless_fasteners = stainless_fasteners or stainless_cap_nuts
     matte_powder_coat = matte_powder_coat or stainless_fasteners
     radiused_sleeves = radiused_sleeves or matte_powder_coat
     radiused_handrail = radiused_handrail or radiused_sleeves
@@ -271,7 +308,10 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
 
     for x in (-POST_SPACING, POST_SPACING):
         for side in (-1, 1):
-            add_visibility_tab(mesh, colors, x, side, wider_insert=visibility_inserts)
+            if recessed_visibility_inserts:
+                add_recessed_visibility_tab(mesh, colors, x, side)
+            else:
+                add_visibility_tab(mesh, colors, x, side, wider_insert=visibility_inserts)
 
     for bay_center in (-POST_SPACING / 2, POST_SPACING / 2):
         span = POST_SPACING - POST_WIDTH
@@ -337,12 +377,14 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = MATTE_POWDER_COAT_FILENAME
     finishes = ()
     if stainless_fasteners:
-        filename = STAINLESS_FASTENERS_FILENAME
+        filename = STAINLESS_CAP_NUTS_FILENAME if stainless_cap_nuts else STAINLESS_FASTENERS_FILENAME
         # Exposed steel reflects the surroundings while the coated frame stays matte.
         steel_colors = {FASTENER: (0.70, 0.71, 0.72), WASHER: (0.56, 0.57, 0.58)}
         for vertex, color in colors.items():
             colors[vertex] = steel_colors.get(color, color)
         finishes = (("StainlessFasteners", tuple(steel_colors.values()), 0.42, 1.0),)
+    if recessed_visibility_inserts:
+        filename = RECESSED_INSERTS_FILENAME
     finalize_and_export(filename, mesh, colors,
                         roughness=0.72 if matte_powder_coat else 0.38, metallic=0,
                         illustrative=True, finishes=finishes)
@@ -363,5 +405,7 @@ if __name__ == "__main__":
     variants.add_argument("--radiused-sleeves", action="store_true")
     variants.add_argument("--matte-powder-coat", action="store_true")
     variants.add_argument("--stainless-fasteners", action="store_true")
+    variants.add_argument("--stainless-cap-nuts", action="store_true")
+    variants.add_argument("--recessed-visibility-inserts", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

@@ -2,7 +2,9 @@
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_downspout.py
 Append -- --cleanout to export the separate closed cleanout variant.
+Append -- --split-clamps to export the separate two-piece clamp variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -17,6 +19,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-facade-downspout-illustrative.glb"
 CLEANOUT_FILENAME = "seoul-facade-downspout-illustrative-cleanout.glb"
+CLAMP_FILENAME = "seoul-facade-downspout-illustrative-split-clamps.glb"
 PIPE = (0.32, 0.35, 0.36)
 BAND = (0.25, 0.28, 0.29)
 FASTENER = (0.41, 0.43, 0.43)
@@ -86,7 +89,39 @@ def add_cleanout(mesh, colors, wall_normal):
         add_part(mesh, colors, head, FASTENER)
 
 
-def main(*, cleanout=False):
+def add_split_clamp(mesh, colors, height, wall_normal):
+    """Form two sheet-metal jaws with flared ears and exposed screw heads."""
+    def half_outline(width, depth, corner, ear_depth):
+        return [(width, ear_depth), (width, depth - corner),
+                (width - corner, depth), (-width + corner, depth),
+                (-width, depth - corner), (-width, ear_depth)]
+
+    outer = half_outline(0.051, 0.044, 0.009, 0.005)
+    inner = half_outline(0.046, 0.039, 0.009 - 0.005 * (2 - math.sqrt(2)), 0.001)
+    # Turn each end outward to form a 12 mm fastening ear.
+    outline = [(0.063, 0.001), *inner, (-0.063, 0.001),
+               (-0.063, 0.005), *reversed(outer), (0.063, 0.005)]
+    for side in (-1, 1):
+        jaw = bmesh.new()
+        lower, upper = [
+            [jaw.verts.new((x, -0.065 + side * depth, z)) for x, depth in outline]
+            for z in (height - 0.014, height + 0.014)
+        ]
+        jaw.faces.new(lower[::-1])
+        jaw.faces.new(upper)
+        for index in range(len(outline)):
+            following = (index + 1) % len(outline)
+            jaw.faces.new((lower[index], lower[following], upper[following], upper[index]))
+        bmesh.ops.recalc_face_normals(jaw, faces=list(jaw.faces))
+        add_part(mesh, colors, jaw, BAND)
+    for x in (-0.057, 0.057):
+        add_part(mesh, colors, make_cyl(0.002, 0.002, 0.012, 8,
+                                       (x, -0.065, height), rot=wall_normal), FASTENER)
+        add_part(mesh, colors, make_cyl(0.004, 0.0035, 0.003, 6,
+                                       (x, -0.071, height), rot=wall_normal), FASTENER)
+
+
+def main(*, cleanout=False, split_clamps=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -111,10 +146,13 @@ def main(*, cleanout=False):
     for height in (0.61, 1.48, 2.35):
         # Form the strap around the clipped pipe corners. The bore overlaps
         # the pipe slightly so the band seats without a visible corner gap.
-        add_part(mesh, colors, rectangular_tube(
-            [(0.065, height + 0.014, 0), (0.065, height - 0.014, 0)],
-            half_width=0.051, half_depth=0.044, thickness=0.005,
-            chamfer=0.009), BAND)
+        if split_clamps:
+            add_split_clamp(mesh, colors, height, wall_normal)
+        else:
+            add_part(mesh, colors, rectangular_tube(
+                [(0.065, height + 0.014, 0), (0.065, height - 0.014, 0)],
+                half_width=0.051, half_depth=0.044, thickness=0.005,
+                chamfer=0.009), BAND)
         # The plate sits flush to the wall. Its ears expose the anchor heads
         # beside the collar, and the bridge seats into the back of the collar.
         add_part(mesh, colors, make_box(0.148, 0.005, 0.030, (0, -0.0025, height)), BAND)
@@ -127,10 +165,16 @@ def main(*, cleanout=False):
     if cleanout:
         add_cleanout(mesh, colors, wall_normal)
     filename = CLEANOUT_FILENAME if cleanout else FILENAME
+    if split_clamps:
+        filename = CLAMP_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.69, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(cleanout="--cleanout" in args)
+    parser = argparse.ArgumentParser(description=__doc__)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--cleanout", action="store_true")
+    variant.add_argument("--split-clamps", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(cleanout=args.cleanout, split_clamps=args.split_clamps)

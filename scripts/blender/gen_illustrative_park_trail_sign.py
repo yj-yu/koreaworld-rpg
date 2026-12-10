@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,6 +25,7 @@ FILENAME = "park-trail-sign-illustrative-recessed.glb"
 RIMMED_FILENAME = "park-trail-sign-illustrative-retaining-rim.glb"
 FOLDED_CAP_FILENAME = "park-trail-sign-illustrative-folded-cap.glb"
 CHAMFERED_FRAME_FILENAME = "park-trail-sign-illustrative-chamfered-frame.glb"
+FRAME_FASTENERS_FILENAME = "park-trail-sign-illustrative-frame-fasteners.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -148,23 +150,48 @@ def make_frame_member(width, height, x, z, chamfer):
     return member
 
 
+def add_frame_fasteners(mesh, colors):
+    # Each pair lines up through the timber stile and its embedded steel post.
+    # The hidden shank is omitted. The visible washers seat on the timber.
+    for x in (-0.28, 0.28):
+        for z in (0.985, 1.325):
+            for side in (-1, 1):
+                hardware = (
+                    (8, 0.010, 0.0415, 0.0445, (0.43, 0.45, 0.44)),
+                    (6, 0.007, 0.0440, 0.0495 if side == -1 else 0.0515,
+                     (0.56, 0.58, 0.57)),
+                )
+                for segments, radius, inner, outer, color in hardware:
+                    fastener = bmesh.new()
+                    transform = Matrix.Translation(Vector((x, side * (inner + outer) / 2, z)))
+                    transform @= Matrix.Rotation(math.pi / 2, 4, "X")
+                    bmesh.ops.create_cone(
+                        fastener, cap_ends=True, cap_tris=False, segments=segments,
+                        radius1=radius, radius2=radius, depth=outer - inner,
+                        matrix=transform,
+                    )
+                    add_part(mesh, colors, fastener, color)
+
+
 def main():
     parser = argparse.ArgumentParser()
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--retaining-rim", action="store_true")
     variants.add_argument("--folded-cap", action="store_true")
     variants.add_argument("--chamfered-frame", action="store_true")
+    variants.add_argument("--frame-fasteners", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    folded = args.folded_cap or args.chamfered_frame
+    chamfer = args.chamfered_frame or args.frame_fasteners
+    folded = args.folded_cap or chamfer
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
     rimmed = args.retaining_rim or folded
     add_part(mesh, colors, make_rain_cap(drip_edges=rimmed, folded=folded), METAL)
-    add_part(mesh, colors, make_frame_member(0.628, 0.036, 0, 0.889, args.chamfered_frame), TIMBER)
-    add_part(mesh, colors, make_frame_member(0.528, 0.033, 0, 1.4115, args.chamfered_frame), TIMBER)
+    add_part(mesh, colors, make_frame_member(0.628, 0.036, 0, 0.889, chamfer), TIMBER)
+    add_part(mesh, colors, make_frame_member(0.528, 0.033, 0, 1.4115, chamfer), TIMBER)
     if folded:
         # The shaped timber packer seats on the top rail and meets the
         # underside of the cap along the pitch. Its ends sit inside the frame.
@@ -172,7 +199,9 @@ def main():
                   (0.039, 1.451), (0.039, 1.427))
         add_part(mesh, colors, extrude_profile(packer, 0.264), TIMBER)
     for x in (-0.289, 0.289):
-        add_part(mesh, colors, make_frame_member(0.05, 0.521, x, 1.1675, args.chamfered_frame), TIMBER)
+        add_part(mesh, colors, make_frame_member(0.05, 0.521, x, 1.1675, chamfer), TIMBER)
+    if args.frame_fasteners:
+        add_frame_fasteners(mesh, colors)
 
     # The opaque two-sided display sits 12 mm behind the frame face.
     add_part(mesh, colors, make_box(0.528, 0.058, 0.488, (0, 0, 1.151)), METAL)
@@ -186,6 +215,8 @@ def main():
         filename = FOLDED_CAP_FILENAME
     if args.chamfered_frame:
         filename = CHAMFERED_FRAME_FILENAME
+    if args.frame_fasteners:
+        filename = FRAME_FASTENERS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True)
 

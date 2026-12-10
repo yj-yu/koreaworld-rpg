@@ -6,6 +6,7 @@ Pass -- --aperture-trim for the separate, unplaced metal-surround variant.
 Pass -- --drip-groove for the separate, unplaced rain-cap variant.
 Pass -- --tapered-plinth for the separate, unplaced base variant.
 Pass -- --dark-pocket for the separate, unplaced deposit-pocket finish variant.
+Pass -- --arched-hood for the separate, unplaced curved rain hood variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -25,6 +26,7 @@ TRIMMED_FILENAME = "park-litter-bin-illustrative-aperture-trim.glb"
 DRIP_GROOVE_FILENAME = "park-litter-bin-illustrative-drip-groove.glb"
 TAPERED_PLINTH_FILENAME = "park-litter-bin-illustrative-tapered-plinth.glb"
 DARK_POCKET_FILENAME = "park-litter-bin-illustrative-dark-pocket.glb"
+ARCHED_HOOD_FILENAME = "park-litter-bin-illustrative-arched-hood.glb"
 POCKET_BACK_DEPTH = 0.055
 
 
@@ -93,7 +95,7 @@ def make_tapered_plinth():
     return mesh
 
 
-def make_lid(drip_groove=False):
+def make_lid(drip_groove=False, *, arched_hood=False):
     mesh = bmesh.new()
 
     def perimeter(half_width, half_depth, z):
@@ -119,6 +121,24 @@ def make_lid(drip_groove=False):
             join_loops(mesh, inner, ring)
             inner = ring
     mesh.faces.new(inner)
+
+    if arched_hood:
+        # Span the cabinet with a rolled crown. The end plates close the
+        # profile and the existing eaves retain their overhang.
+        ribs = [(eave[0], eave[1])]
+        for step in range(1, 8):
+            offset = step / 4 - 1
+            y = 0.230 * offset
+            z = 1.010 + 0.030 * (1 - offset ** 2)
+            ribs.append((mesh.verts.new((-0.300, y, z)),
+                         mesh.verts.new((0.300, y, z))))
+        ribs.append((eave[3], eave[2]))
+        for (left, right), (next_left, next_right) in zip(ribs, ribs[1:]):
+            mesh.faces.new((left, right, next_right, next_left))
+        mesh.faces.new([left for left, _ in reversed(ribs)])
+        mesh.faces.new([right for _, right in ribs])
+        bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
+        return mesh
 
     # A shallow ridge pitches the cap outward on all four sides.
     left = mesh.verts.new((-0.19, 0, 1.04))
@@ -202,6 +222,7 @@ def main():
     variants.add_argument("--drip-groove", action="store_true")
     variants.add_argument("--tapered-plinth", action="store_true")
     variants.add_argument("--dark-pocket", action="store_true")
+    variants.add_argument("--arched-hood", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
@@ -216,7 +237,14 @@ def main():
         for vertex in mesh.verts:
             if abs(vertex.co.y - POCKET_BACK_DEPTH) < 1e-6:
                 colors[vertex] = (0.12, 0.14, 0.13)
-    add_part(mesh, colors, make_lid(options.drip_groove), (0.29, 0.34, 0.31))
+    first_lid_face = len(mesh.faces)
+    add_part(mesh, colors, make_lid(options.drip_groove, arched_hood=options.arched_hood),
+             (0.29, 0.34, 0.31))
+    if options.arched_hood:
+        mesh.faces.ensure_lookup_table()
+        for face in mesh.faces[first_lid_face:]:
+            # Smooth only the curved sheet. Keep the end plates and eaves crisp.
+            face.smooth = len(face.verts) == 4 and min(v.co.z for v in face.verts) > 1.009
     add_service_latch(mesh, colors)
     filename = FILENAME
     if options.service_hinges:
@@ -231,6 +259,8 @@ def main():
         filename = TAPERED_PLINTH_FILENAME
     if options.dark_pocket:
         filename = DARK_POCKET_FILENAME
+    if options.arched_hood:
+        filename = ARCHED_HOOD_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
