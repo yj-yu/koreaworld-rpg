@@ -13,6 +13,7 @@ import gen_seoul_street_furniture as furniture
 FILENAME = "seoul-nursery-pot-illustrative.glb"
 ROLLED_RIM_FILENAME = "seoul-nursery-pot-illustrative-rolled-rim.glb"
 MOLDED_FOOT_FILENAME = "seoul-nursery-pot-illustrative-molded-foot.glb"
+RIBBED_WALL_FILENAME = "seoul-nursery-pot-illustrative-ribbed-wall.glb"
 STACKING_LEDGE_FILENAME = "seoul-nursery-pot-illustrative-stacking-ledge.glb"
 STACKING_PADS_FILENAME = "seoul-nursery-pot-illustrative-stacking-pads.glb"
 SIDES = 24
@@ -43,6 +44,17 @@ MOLDED_FOOT_PROFILE = ROLLED_RIM_PROFILE[:1] + (
     (0.0337, 0.0100), (0.0332, 0.0110),
 ) + ROLLED_RIM_PROFILE[2:]
 
+# Subdivide only the long exterior taper. The ribs emerge from it and
+# taper back to the wall before reaching the rolled rim or foot skirt.
+WALL_BOTTOM, WALL_TOP = MOLDED_FOOT_PROFILE[5:7]
+RIBBED_HEIGHTS = (0.018, 0.026, 0.054, 0.063)
+RIB_CREST_HEIGHTS = RIBBED_HEIGHTS[1:-1]
+RIBBED_WALL_PROFILE = MOLDED_FOOT_PROFILE[:6] + tuple(
+    (WALL_BOTTOM[0] + (WALL_TOP[0] - WALL_BOTTOM[0])
+     * (height - WALL_BOTTOM[1]) / (WALL_TOP[1] - WALL_BOTTOM[1]), height)
+    for height in RIBBED_HEIGHTS
+) + MOLDED_FOOT_PROFILE[6:]
+
 # Insert a shoulder in the inner wall. The next pot's foot rests here
 # before its tapered wall can wedge against the receiving pot.
 INNER_FLOOR = (0.031, 0.006)
@@ -65,6 +77,8 @@ def molded_pot(profile=PROFILE, *, stacking_pads=False):
         for side in range(SIDES):
             angle = math.tau * side / SIDES
             vertex_radius, vertex_height = radius, height
+            if profile is RIBBED_WALL_PROFILE and height in RIB_CREST_HEIGHTS and side % 3 == 0:
+                vertex_radius += 0.004
             if stacking_pads and ring_index == INNER_FLOOR_INDEX + 1 and side % 6 not in (2, 3, 4):
                 # Return to the tapered wall between four seats, with a
                 # 1 mm drop to keep the intervening faces nondegenerate.
@@ -97,6 +111,7 @@ def main():
     style.add_argument("--blockout", action="store_true", help="export the solid comparison mesh")
     style.add_argument("--rolled-rim", action="store_true", help="export the unplaced rolled-rim variant")
     style.add_argument("--molded-foot", action="store_true", help="export the rolled-rim pot with a reinforced foot")
+    style.add_argument("--ribbed-wall", action="store_true", help="export the molded-foot pot with exterior ribs")
     style.add_argument("--stacking-ledge", action="store_true", help="export the molded-foot pot with an internal nesting stop")
     style.add_argument("--stacking-pads", action="store_true", help="export four discrete internal nesting stops")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -112,6 +127,9 @@ def main():
     elif args.stacking_ledge:
         filename = STACKING_LEDGE_FILENAME
         mesh = molded_pot(STACKING_LEDGE_PROFILE)
+    elif args.ribbed_wall:
+        filename = RIBBED_WALL_FILENAME
+        mesh = molded_pot(RIBBED_WALL_PROFILE)
     elif args.molded_foot:
         filename = MOLDED_FOOT_FILENAME
         mesh = molded_pot(MOLDED_FOOT_PROFILE)
