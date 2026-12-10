@@ -2,6 +2,7 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_bench.py
 Append `-- --armrest-caps` to export the capped variant.
+Append `-- --center-back-support` to export the center-supported variant.
 """
 import argparse
 import math
@@ -21,6 +22,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "park-bench-illustrative-slats.glb"
 CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
+SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -244,7 +246,9 @@ def export_bench(mesh, colors, filename):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--armrest-caps", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--armrest-caps", action="store_true")
+    variants.add_argument("--center-back-support", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -296,6 +300,10 @@ def main():
         add_rear_gusset(mesh, colors, x)
     add_rail(mesh, colors, (-0.67, -0.135, 0.389), (0.67, -0.135, 0.389), 0.032)
     add_rail(mesh, colors, (0, -0.214, 0.412), (0, 0.213, 0.412), 0.038)
+    if args.center_back_support:
+        # Continue the center seat frame up behind the three back slats.
+        # Seat the lower end inside the rear stretcher.
+        add_rail(mesh, colors, (0, 0.205, 0.381), (0, 0.313, 0.836), 0.038)
 
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
     seat_center_z = 0.446
@@ -329,8 +337,18 @@ def main():
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x,
                               capped=args.armrest_caps)
+        if args.center_back_support:
+            # The center screws seat into the tube's front wall.
+            surface = Vector(center) + back_rotation @ Vector((0, -0.016, 0))
+            orientation = back_rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
+            add_socket_head(mesh, colors, surface, orientation)
 
-    export_bench(mesh, colors, CAPPED_FILENAME if args.armrest_caps else FILENAME)
+    filename = FILENAME
+    if args.armrest_caps:
+        filename = CAPPED_FILENAME
+    elif args.center_back_support:
+        filename = SUPPORTED_FILENAME
+    export_bench(mesh, colors, filename)
 
 
 if __name__ == "__main__":
