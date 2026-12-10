@@ -17,6 +17,7 @@ Append `-- --stainless-cap-nuts` to finish the rear of those bolted joints.
 Append `-- --recessed-visibility-inserts` to recess the pale inserts inside their rims.
 Append `-- --rounded-visibility-inserts` to round the recessed housings and lenses.
 Append `-- --satin-visibility-inserts` to give the rounded lenses a separate finish.
+Append `-- --shaded-lower-channel` to deepen the lower rail's channel shading.
 """
 import argparse
 import sys
@@ -48,6 +49,7 @@ STAINLESS_CAP_NUTS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-c
 RECESSED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-recessed-inserts.glb"
 ROUNDED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-inserts.glb"
 SATIN_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-satin-inserts.glb"
+SHADED_CHANNEL_FILENAME = "seoul-pedestrian-railing-illustrative-shaded-lower-channel.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -298,7 +300,9 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
          radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
          stainless_cap_nuts=False, recessed_visibility_inserts=False,
-         rounded_visibility_inserts=False, satin_visibility_inserts=False, output=None):
+         rounded_visibility_inserts=False, satin_visibility_inserts=False,
+         shaded_lower_channel=False, output=None):
+    satin_visibility_inserts = satin_visibility_inserts or shaded_lower_channel
     rounded_visibility_inserts = rounded_visibility_inserts or satin_visibility_inserts
     recessed_visibility_inserts = recessed_visibility_inserts or rounded_visibility_inserts
     stainless_cap_nuts = stainless_cap_nuts or recessed_visibility_inserts
@@ -356,7 +360,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
                 HANDRAIL, 0.012 if sloped_post_caps else 0.006, axis=0,
                 bevel_segments=4 if radiused_handrail else (3 if sloped_post_caps else 1),
                 bevel_profile=0.5 if radiused_handrail else 0.0)
-        add_lower_rail(mesh, colors, span - 0.012, bay_center, shade_groove=sloped_post_caps)
+        add_lower_rail(mesh, colors, span - 0.012, bay_center,
+                       shade_groove=sloped_post_caps or shaded_lower_channel)
 
         # Ease the exposed sleeve corners along the rail axis. Keep the
         # end faces seated against the rail and post.
@@ -424,6 +429,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = SATIN_INSERTS_FILENAME
         # A molded plastic lens has a tighter highlight than the powder-coated rim.
         finishes += (("MoldedVisibilityInsert", (VISIBILITY_TAB,), 0.28, 0.0),)
+    if shaded_lower_channel:
+        filename = SHADED_CHANNEL_FILENAME
     if output is not None:
         filename = str(output.resolve())
     finalize_and_export(filename, mesh, colors,
@@ -450,6 +457,7 @@ if __name__ == "__main__":
     variants.add_argument("--recessed-visibility-inserts", action="store_true")
     variants.add_argument("--rounded-visibility-inserts", action="store_true")
     variants.add_argument("--satin-visibility-inserts", action="store_true")
+    variants.add_argument("--shaded-lower-channel", action="store_true")
     parser.add_argument("--output", type=Path, help="Override the GLB output path")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

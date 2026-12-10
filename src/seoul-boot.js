@@ -5,6 +5,7 @@ import {
 } from './districts.js';
 import { setTodPresets, setSkyFrag } from './environment.js';
 import { setHanBridgeNames, setHanWaterShader, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
+import { CHEONGGYE_URL, setCheonggyeData } from './cheonggyecheon.js';
 
 export const getJ = (u, m = 'json') => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r[m](); });
 
@@ -18,6 +19,7 @@ export function loadSeoulBootData(boot) {
       setSeoulHeroLandmarks(j.heroLandmarks); setTodPresets(j.todPresets); setHanBridgeNames(j.hanBridgeNames);
     }),
     getJ(HAN_RIVER_URL).then(setHanRiverData),
+    getJ(assetUrl(CHEONGGYE_URL)).then(setCheonggyeData).catch(e => console.warn(e)),
     getJ(SEOUL_DISTRICT_BOUNDARIES_URL).then(setSeoulDistrictBoundaries).catch(e => console.warn(e)),
   ]);
 }

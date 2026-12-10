@@ -2,7 +2,7 @@
 //   mul: 출퇴근 시간 지하철역 주변, 등하교 시간 학교 주변 청크의 보행 인파 배율
 //   ar : 새로 나오는 군중의 모습 (학교 앞 아이, 학생 / 역 앞 직장인 / 공원 어르신), 확률은 places.json k
 //   seat, free: 쉬는 시민이 앉을 근처 빈 벤치 고르기, 비우기 (한 벤치 한 명)
-//   ex : 걷지 않고 서 있는 사람 (노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명)
+//   ex : 걷지 않고 서 있는 사람 (노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
 // 데이터: public/data/npc/places.json (scripts/bake-npc-places.mjs). 시간대 규칙은 추정이다.
 const { hypot, floor, PI, sin, cos, atan2 } = Math;
 const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
@@ -49,8 +49,17 @@ export async function create({ getJ, toX, toZ, scene, ar }) {
       if (zone === 'park' && inW(h, K.park) && u < K.parkAr) return ar[7 + g];
       return null;
     },
-    ex(px, pz, h, rain) {
+    ex(px, pz, h, rain, we) {
       const out = [];
+      // 거리 공연: 저녁(주말은 오후부터), 비 오지 않을 때. 공연자는 손짓(wv), 관객은 반원으로 서서 보고 일부는 휴대폰으로 찍는다.
+      if (!rain && inW(h, we ? K.buskWe : K.busk)) for (const [la, lo, yw] of P.bk) {
+        const bx = toX(lo), bz = toZ(la); if (hypot(bx - px, bz - pz) > 160) continue;
+        const id = 'bk:' + la; out.push({ i: id, a: ar[2 + (hs(id) & 1)], x: bx, z: bz, y: yw, ac: 'social_chat', wv: 1e9 });
+        for (let k = 0; k < K.buskN; k++) {
+          const q = hs(id + k), a = yw + (k / (K.buskN - 1) - .5) * 2.3, r = 3.4 + (q % 9) * .12, x = bx + sin(a) * r, z = bz + cos(a) * r;
+          out.push({ i: id + ':' + k, a: ar[[0, 1, 2, 3, 3, 2, 5, 7][q % 8]], x, z, y: atan2(bx - x, bz - z), ac: 'social_chat', ph: q % 3 === 0 });
+        }
+      }
       if (h >= K.vend[0] && h < K.vend[1]) for (const [nm, ox, oz, dy] of P.vd) inst(nm, px, pz, K.vendR, (e, o, i) => {
         const id = 'vd:' + nm + i, q = hs(id), yaw = atan2(e[o + 8], e[o + 10]) + dy;
         out.push({ i: id, a: ar[[4, 8, 7, 1][q % 4]], x: e[o + 12] + e[o] * ox + e[o + 8] * oz, z: e[o + 14] + e[o + 2] * ox + e[o + 10] * oz, y: yaw, ac: 'work_focus', ph: 0 });

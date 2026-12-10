@@ -36,7 +36,22 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   sv.msgs ||= []; sv.shots ||= [];
   const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - P.z) / (PI / 4)) + 12) % 8];
   const near = (arr, n, r = Infinity) => arr.map(p => [dd(p), p]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0]).slice(0, n);
-  const msg = (from, t) => { sv.msgs.unshift({ from, t, at: Date.now() }); sv.msgs.length = N(sv.msgs.length, 30); sv.unread = (sv.unread || 0) + 1; save(); };
+  const msg = (from, t, u) => { sv.msgs.unshift({ from, t, u, at: Date.now() }); sv.msgs.length = N(sv.msgs.length, 30); sv.unread = (sv.unread || 0) + 1; save(); };
+
+  // 업적: 폰에서 한 일을 세고(sv.cnt), 목표에 닿으면 보상을 지갑에 넣는다. 목록과 보상은 phone.json ach.
+  sv.cnt ||= {}; sv.ach ||= [];
+  const achVal = k => k === 'chat' ? sv.ct.length : k === 'home' ? +!!sv.home : k === 'gu' ? data.q?.stats?.().visitedDistricts || 0 : sv.cnt[k] || 0;
+  const cnt = (k, n = 1, mx) => { sv.cnt[k] = mx ? X(sv.cnt[k] || 0, n) : (sv.cnt[k] || 0) + n; save(); achCheck(); };
+  function achCheck() {
+    for (const [id, e, n, , k, g, w] of J.ach) if (!sv.ach.includes(id) && achVal(k) >= g) {
+      sv.ach.push(id); save(); toast(f('achT', { e, n }));
+      if (w && data.q) { data.q.addWon(w); msg('🏆 ' + T.ach, f('achMsg', { n, p: won(w) })); }
+    }
+  }
+  // 길안내 음성: 브라우저 음성 합성(ko-KR). 설정은 지도 앱에서 켜고 끈다.
+  sv.voice ??= 1;
+  const speak = t => { try { if (!sv.voice || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} };
+  const relDir = a => Math.abs(a) > 2.4 ? T.vBack : a > .5 ? T.vRight : a < -.5 ? T.vLeft : T.vFwd;
 
   // 데이터: 장소 색인, 지하철(노선 순서 포함), 정류장/대여소 점. 필요할 때 한 번만 받는다.
   const data = {}, need = (k, fn) => { if (!(k in data)) { data[k] = undefined; fn().then(v => { data[k] = v; refresh(); }, () => { data[k] = null; }); } return data[k]; };
@@ -123,7 +138,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // 길안내: 화면 위쪽 나침반 칩, 카메라 기준 방향 화살표.
   let nav = null;
   const navEl = mkEl('div', { id: 'ph-nav', innerHTML: '<i>⬆</i><span></span><small></small>' }, D.body);
-  const setNav = p => { nav = p && (p.live ? p : { name: p.name, x: p.x, z: p.z }); navEl.style.display = nav ? 'flex' : 'none'; if (nav) toast(f('navGo', { n: nav.name })); };
+  const setNav = p => { nav = p && (p.live ? p : { name: p.name, x: p.x, z: p.z, meet: p.meet }); navEl.style.display = nav ? 'flex' : 'none'; if (nav) { nav.th = J.vTh.findIndex(t => t < dd(nav)); toast(f('navGo', { n: nav.name })); speak(f('vStart', { n: nav.name, d: dist(dd(nav)).replace('km', T.vKm).replace('m', T.vM) })); } };
 
   // 따릉이: 걷기 속도를 자전거 속도로 바꾸고(walking.js st.bike) 발 아래에 자전거를 붙인다(st.onWalk).
   let bikeM = null; const wheels = [];
@@ -167,20 +182,24 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     fl.style.background = '#000'; fl.style.opacity = 1; close();
     await new Promise(r => setTimeout(r, 450)); await safeTeleport(p.x, p.z, p.name);
     fl.style.opacity = 0; trip = null; if (nav && H(nav.x - p.x, nav.z - p.z) < 60) setNav(null);
-    msg('🚕 ' + T.taxi, f('taxiDone', { p: plate, n: p.name, f: won(fare) }));
+    msg('🚕 ' + T.taxi, f('taxiDone', { p: plate, n: p.name, f: won(fare) })); cnt('taxi');
   };
 
   // 카메라: 지금 화면을 찍어 폰 앨범(최대 12장)에 저장한다.
   const fulls = new Map();
   const snap = () => {
     const r = G.renderer, c = r.domElement; r.render(G.scene, G.camera);
-    const full = c.toDataURL('image/jpeg', .9), s = N(c.width, c.height), t = mkEl('canvas', { width: 240, height: 240 });
-    t.getContext('2d').drawImage(c, (c.width - s) / 2, (c.height - s) / 2, s, s, 0, 0, 240, 240);
+    const fc = mkEl('canvas', { width: c.width, height: c.height }), x = fc.getContext('2d'), fx = J.camF[sv.fx || 0];
+    x.filter = fx[2]; x.drawImage(c, 0, 0); x.filter = 'none';
+    if (fx[3]) { const g = x.createRadialGradient(c.width / 2, c.height / 2, N(c.width, c.height) * .35, c.width / 2, c.height / 2, H(c.width, c.height) * .55); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${fx[3]})`); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height); }
+    if (sv.stamp) { const z = R(c.height / 22); x.font = `700 ${z}px ui-monospace, monospace`; x.textAlign = 'right'; x.fillStyle = '#ffb347'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 4; x.fillText(new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }), c.width - z, c.height - z); }
+    const full = fc.toDataURL('image/jpeg', .9), s = N(c.width, c.height), t = mkEl('canvas', { width: 240, height: 240 });
+    t.getContext('2d').drawImage(fc, (c.width - s) / 2, (c.height - s) / 2, s, s, 0, 0, 240, 240);
     const id = Date.now();
     sv.shots.unshift({ id, where: $('where')?.textContent || '', img: t.toDataURL('image/jpeg', .72) }); sv.shots.length = N(sv.shots.length, 12); fulls.set(id, full); save();
     fl.style.background = '#fff'; fl.style.opacity = .85; setTimeout(() => (fl.style.opacity = 0), 90);
     if (data.q?.activeMission?.kind === 'photo') data.q.capturePhoto();
-    toast(T.snapT); refresh();
+    toast(T.snapT); cnt('shot'); refresh();
   };
 
   // 화면 틀
@@ -206,7 +225,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   let chatU = null, typing = 0;
   sv.ct ||= [];
   const lastOf = u => sv.ct.find(c => c.u === u)?.l;
-  const remember = (u, l) => { const n = G.npc?.who(u); if (!n) return; sv.ct = [{ u, n: n.displayName, l: String(l).slice(0, 40), at: Date.now() }, ...sv.ct.filter(c => c.u !== u)].slice(0, 20); save(); };
+  const remember = (u, l) => { const n = G.npc?.who(u); if (!n) return; sv.ct = [{ u, n: n.displayName, l: String(l).slice(0, 40), at: Date.now() }, ...sv.ct.filter(c => c.u !== u)].slice(0, 20); save(); achCheck(); };
   const drawChat = () => {
     const box = view.querySelector('#ph-chat'); if (!box) return;
     const ms = G.npc?.chatLog?.(chatU) || [];
@@ -277,14 +296,14 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const ldraw = r => { const o = new Set(); for (let i = 0; o.size < 6; i++) o.add(1 + mh('lotto' + r + ':' + i) % 45); return [...o].sort((a, b) => a - b); };
   const ball = (n, hit = 1) => `<i class=ball style="background:${['#fbc400', '#69c8f2', '#ff7272', '#aaa', '#b0d840'][F((n - 1) / 10)]};opacity:${hit ? 1 : .35}">${n}</i>`;
   sv.lt ||= [];
-  const lbuy = nums => { if (!pay(FA.lotto, T.lotto)) return; sv.lt.unshift({ r: lround(), n: nums }); sv.lt.length = N(sv.lt.length, 20); lpick.clear(); save(); toast(f('lottoBuy', { r: lround() })); refresh(); };
+  const lbuy = nums => { if (!pay(FA.lotto, T.lotto)) return; sv.lt.unshift({ r: lround(), n: nums }); sv.lt.length = N(sv.lt.length, 20); lpick.clear(); cnt('lotto'); toast(f('lottoBuy', { r: lround() })); refresh(); };
   const lauto = () => { const o = new Set(); while (o.size < 6) o.add(1 + F(Math.random() * 45)); return [...o].sort((a, b) => a - b); };
   function lottoCheck() {
     const r = lround(); let ch = 0;
     for (const t of sv.lt) if (t.r < r && t.w == null) {
       const w = ldraw(t.r), h = t.n.filter(x => w.includes(x)).length, pz = J.lottoP.find(x => x[0] === h)?.[1] || 0;
       t.w = pz; ch = 1;
-      if (pz) { if (data.q) gain(pz, T.lotto, f('lottoWin', { r: t.r, h, p: won(pz) })); else t.w = null; }
+      if (pz) { if (data.q) { gain(pz, T.lotto, f('lottoWin', { r: t.r, h, p: won(pz) })); cnt('win'); } else t.w = null; }
     }
     if (ch) { save(); if (cur === 'lotto') refresh(); }
   }
@@ -295,7 +314,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const cells = tier ? [tier[2], tier[2], tier[2]] : (() => { const a = [0, 1, 2].map(() => sy[F(Math.random() * sy.length)]); if (a[0] === a[1] && a[1] === a[2]) a[2] = sy[(sy.indexOf(a[2]) + 1) % sy.length]; return a; })();
     sc = { c: cells, o: [0, 0, 0], p: tier ? tier[1] : 0 }; refresh();
   };
-  const scrOpen = i => { if (!sc || sc.o[i]) return; sc.o[i] = 1; if (sc.o.every(Boolean)) { if (sc.p) { gain(sc.p); toast(f('scrWin', { p: won(sc.p) })); } else toast(T.scrLose); sc.done = 1; } refresh(); };
+  const scrOpen = i => { if (!sc || sc.o[i]) return; sc.o[i] = 1; if (sc.o.every(Boolean)) { if (sc.p) { gain(sc.p); toast(f('scrWin', { p: won(sc.p) })); cnt('win'); } else toast(T.scrLose); sc.done = 1; } refresh(); };
 
   // 주식: 가상 회사(실존 기업 아님). 가격은 시각만으로 정해지는 부드러운 잡음이라 새로고침해도 같은 값.
   sv.stk ||= {};
@@ -310,7 +329,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const trade = (c, n) => {
     const p = price(c), h = sv.stk[c[0]] || [0, 0];
     if (n > 0) { if (!pay(p * n, c[1])) return; sv.stk[c[0]] = [h[0] + n, h[1] + p * n]; toast(f('stBuy', { n: c[1], q: n, p: won(p * n) })); }
-    else { const q = N(-n, h[0]); if (!q) return; gain(p * q); sv.stk[c[0]] = [h[0] - q, h[1] * (h[0] - q) / h[0]]; toast(f('stSell', { n: c[1], q, p: won(p * q) })); }
+    else { const q = N(-n, h[0]); if (!q) return; gain(p * q); if (p * q > h[1] / h[0] * q) cnt('profit'); sv.stk[c[0]] = [h[0] - q, h[1] * (h[0] - q) / h[0]]; toast(f('stSell', { n: c[1], q, p: won(p * q) })); }
     save(); refresh();
   };
 
@@ -330,13 +349,13 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   const answer = x => {
     if (!qz || qz.r) return; qz.r = x;
-    if (x === qz.a) { qzS++; const w = FA.quiz * N(qzS, 5); gain(w); toast(f('qzOk', { p: won(w), s: qzS })); } else { qzS = 0; toast(T.qzNo); }
+    if (x === qz.a) { qzS++; cnt('quiz', qzS, 1); const w = FA.quiz * N(qzS, 5); gain(w); toast(f('qzOk', { p: won(w), s: qzS })); } else { qzS = 0; toast(T.qzNo); }
     refresh();
   };
 
   const APPS = {
     map: [() => (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(nav)), r: dir(nav) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
-      + search(T.mapPh) + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k'),
+      + search(T.mapPh) + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k') + btn(sv.voice ? T.voiceOn : T.voiceOff, () => { sv.voice = +!sv.voice; save(); speak(T.voiceTest); refresh(); }, 'k'),
     () => placeRows(p => { setNav(p); refresh(); })],
     sub: [() => {
       const S = subway(), [[d, n] = []] = S ? near(S.list, 1) : []; if (!n) return wait;
@@ -380,7 +399,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         top = card(T.bikeUse, arr(T.useTime, `<em>${F(mn)}${T.min}</em>`) + (over ? arr(T.over, won(over)) : '')
           + btn(at ? f('giveBack', { n: esc(s0.name) }) : T.giveFar, () => {
             if (over && !pay(over, T.over)) return;
-            sv.bike = 0; save(); bikeOn(false); msg(T.bike, f('bikeBack', { n: s0.name, m: F(mn), o: over ? ', ' + T.over + ' ' + won(over) : '' })); toast(T.bikeBackT); refresh();
+            sv.bike = 0; save(); bikeOn(false); cnt('bike'); msg(T.bike, f('bikeBack', { n: s0.name, m: F(mn), o: over ? ', ' + T.over + ' ' + won(over) : '' })); toast(T.bikeBackT); refresh();
           }, 'g', !at));
       } else top = card(f('bikePass', { f: won(FA.bike) }), at ? m(f('atDock', { n: esc(s0.name) })) + btn(T.rent, () => {
         if (st.mode !== 'walk') return toast(T.walkOnly);
@@ -438,6 +457,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     cam: [() => {
       quests(); const a = data.q?.activeMission;
       return (a?.kind === 'photo' ? card(T.photoM, m(`${esc(a.targetName)}, ${dist(dd(a))}`)) : '')
+        + '<div class=chips>' + J.camF.map((x, i) => `<button class="${(sv.fx || 0) === i ? 'on' : ''}" data-k=${A(() => { sv.fx = i; save(); refresh(); })}>${esc(x[0])} ${esc(x[1])}</button>`).join('') + `<button class="${sv.stamp ? 'on' : ''}" data-k=${A(() => { sv.stamp = !sv.stamp; save(); refresh(); })}>${T.stamp}</button></div>`
         + btn(T.snap, snap) + btn(T.hud, () => { const e = $('hud').style; e.display = e.display === 'none' ? '' : 'none'; }, 'k')
         + h4(f('album', { n: sv.shots.length })) + '<div class=shots>'
         + sv.shots.map(s => `<img src="${s.img}" title="${esc(s.where)}" data-k=${A(() => mkEl('a', { href: fulls.get(s.id) || s.img, download: `koreaworld-${s.id}.jpg` }).click())}>`).join('') + '</div>' + note(T.albumNote);
@@ -448,7 +468,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return h4(T.near) + (act.map(({ npc: n, x, z }) => row(face(n), n.displayName, esc(lastOf(n.uuid) || n.occupation || n.districtShort || ''), dist(H(x - P.x, z - P.z)), () => openChat(n.uuid))).join('') || m(npc === undefined ? T.loading : T.noNpc))
         + (ct.length ? h4(T.contacts) + ct.map(c => row('💬', c.n, esc(c.l), ago(c.at), () => openChat(c.u))).join('') : '')
         + (npc ? btn(T.npcList, shut(() => G.openNpc()), 'k') : '') + h4(T.inbox)
-        + (sv.msgs.map(x => `<div class=bub><b>${esc(x.from)}</b><br>${esc(x.t)}${note(new Date(x.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div>`).join('') || note(T.noMsg));
+        + (sv.msgs.map(x => `<div class=bub${x.u ? ` data-k=${A(() => openChat(x.u))}` : ''}><b>${esc(x.from)}</b><br>${esc(x.t)}${note(new Date(x.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div>`).join('') || note(T.noMsg));
     }],
     wx: [() => {
       const w = need('wx', () => G.ensureWeather()); if (!w) return wait;
@@ -464,11 +484,16 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + card(T.rec, arr(T.gu, s.visitedDistricts + ' / 25') + arr(T.photos, s.photosTaken) + arr(T.jobN, Object.values(s.jobsDone).reduce((a, b) => a + b, 0) + T.times))
         + btn(T.questOpen, shut(() => G.quests.toggle(true)), 'k') + note(f('fares', { s: won(FA.sub), b: won(FA.bus), k: won(FA.bike), t: won(FA.taxi) }));
     }],
+    ach: [() => {
+      quests(); const dn = J.ach.filter(a => sv.ach.includes(a[0])).length;
+      return `<div class=card><h4>${T.achT2}</h4>${m(f('achSum', { a: dn, b: J.ach.length }))}<div class=bar><i style="width:${R(dn / J.ach.length * 100)}%"></i></div></div>`
+        + J.ach.map(([id, e, n, d, k, g, w]) => { const ok = sv.ach.includes(id), v = N(achVal(k), g); return `<div class="ach${ok ? ' ok' : ''}"><i>${ok ? e : '🔒'}</i><span><b>${esc(n)}</b><small>${esc(d)}</small><div class=bar><i style="width:${R(v / g * 100)}%"></i></div></span><em>${ok ? '✓' : `${v}/${g}`}${w ? `<br><small>${won(w)}</small>` : ''}</em></div>`; }).join('');
+    }],
     sns: [() => {
       if (!npcR()) return wait;
       const mine = sv.my.map(p => ({ ...p, s: sv.shots.find(x => x.id === p.id) })).filter(p => p.s), tl = mine.reduce((a, p) => a + myLikes(p), 0);
       const nxt = sv.shots.find(x => !sv.my.some(p => p.id === x.id));
-      return `<div class=card><h4>${T.myFeed}</h4>${m(f('feedSt', { p: mine.length, l: tl.toLocaleString(), f: F(tl / 4) }))}${nxt ? btn(T.post, () => { sv.my.unshift({ id: nxt.id, at: Date.now(), w: nxt.where }); sv.my.length = N(sv.my.length, 12); save(); toast(T.posted); refresh(); }) : note(T.postNo)}</div>`
+      return `<div class=card><h4>${T.myFeed}</h4>${m(f('feedSt', { p: mine.length, l: tl.toLocaleString(), f: F(tl / 4) }))}${nxt ? btn(T.post, () => { sv.my.unshift({ id: nxt.id, at: Date.now(), w: nxt.where }); sv.my.length = N(sv.my.length, 12); save(); toast(T.posted); cnt('post'); refresh(); }) : note(T.postNo)}</div>`
         + [...mine.map(p => ({ me: 1, k: 'm' + p.id, at: p.at, img: p.s.img, t: p.w, l: myLikes(p) })), ...feed()].sort((a, b) => b.at - a.at).map(p => {
           const lk = sv.lk.includes(p.k), who = p.me ? `<b>${T.me}</b>` : `<button class=au data-k=${A(() => profile(p.c.uuid))}>${face(p.c)} <b>${esc(p.c.displayName)}</b></button>`;
           return `<div class=post><div class=ph>${who}<small>${ago(p.at)}</small></div>`
@@ -509,8 +534,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
   };
 
+  const camFx = () => { G.renderer.domElement.style.filter = open && cur === 'cam' && !call ? J.camF[sv.fx || 0][2].replace('none', '') : ''; };
   function render() {
-    acts = []; scr.classList.toggle('app', !!cur);
+    acts = []; scr.classList.toggle('app', !!cur || !!call); camFx();
+    if (call) { view.innerHTML = callView(); return; }
     if (!cur) {
       const w = G.weather?.liveData, Q = data.q, sm = s => `<small>${s}</small>`;
       view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}${mus ? sm(f('nowPlay', { n: esc(mus.name) })) : ''}</div><div class=ph-g>`
@@ -541,10 +568,48 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       if (!sv.gift) G.ensureQuests().then(Q => { if (!sv.gift && Q.addWon(FA.gift)) { sv.gift = 1; msg(T.telco, T.giftMsg); } data.q = Q; refresh(); });
       else quests();
       render();
-    } else if (view.contains(D.activeElement)) D.activeElement.blur();
+    } else { if (view.contains(D.activeElement)) D.activeElement.blur(); camFx(); }
     return open;
   }
-  function close() { toggle(false); pfClose(); }
+  function close() { if (call?.s === 'ring') return hang(1); toggle(false); pfClose(); }
+
+  // 시민 전화와 문자: 대화한 적 있는(친밀도 있는) 시민이 가끔 먼저 연락한다. 전화는 만날 장소를 정하고, 가면 대화가 이어진다.
+  let call = null, ringI = 0, rg = null;
+  const ring = on => {
+    clearInterval(ringI); root.classList.toggle('ring', !!on); if (!on) return;
+    try {
+      ac ||= new AudioContext(); ac.resume(); rg ||= ac.createGain(); rg.gain.value = .1 * (vol + .3); rg.connect(ac.destination);
+      const beep = () => { const t = ac.currentTime; for (const [fq, dt] of [[988, 0], [1319, .12], [988, .5], [1319, .62]]) { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.value = fq; e.gain.setValueAtTime(0, t + dt); e.gain.linearRampToValueAtTime(1, t + dt + .01); e.gain.exponentialRampToValueAtTime(.001, t + dt + .11); o.connect(e).connect(rg); o.start(t + dt); o.stop(t + dt + .13); } };
+      beep(); ringI = setInterval(beep, 2000);
+    } catch {}
+  };
+  const spot = n => { const an = n.anchors || {}, c = (an.leisure?.lat || an.work?.lat ? [an.leisure, an.work] : [an.home]).filter(a => a?.lat).map(a => { const [x, z] = toXZ(a.lat, a.lon); return { name: a.label, x, z }; }); return c.sort((a, b) => dd(a) - dd(b))[0]; };
+  function startCall(u) {
+    const n = G.npc?.who(u); if (!n || call) return false;
+    const sp = spot(n), k = F(Math.random() * J.calls.length);
+    call = { u, n, s: 'ring', sp, t: fmt(J.calls[k], { p: sp?.name || n.districtShort, d: n.districtShort }), at: Date.now() };
+    if (!open) toggle(true); else render(); ring(1); return true;
+  }
+  function hang(miss) {
+    if (!call) return; const c = call; ring(0); call = null;
+    if (miss) msg('📞 ' + c.n.displayName, T.missed, c.u);
+    render();
+  }
+  const callView = () => {
+    const c = call, n = c.n, sec = F((Date.now() - c.at) / 1e3);
+    return `<div class=call><i>${face(n)}</i><b>${esc(n.displayName)}</b><small>${c.s === 'ring' ? T.calling : `${T.onCall} ${F(sec / 60)}:${String(sec % 60).padStart(2, '0')}`}</small>`
+      + (c.s === 'ring' ? `<div class=cbt><button class=no data-k=${A(() => hang(1))}>📵<span>${T.decline}</span></button><button class=yes data-k=${A(() => { c.s = 'on'; c.at = Date.now(); ring(0); cnt('call'); render(); speak(c.t); })}>📞<span>${T.accept}</span></button></div>`
+        : `<div class=cq>“${esc(c.t)}”</div>` + (c.sp ? btn(f('meetGo', { p: esc(c.sp.name), d: dist(dd(c.sp)) }), () => { setNav({ ...c.sp, meet: c.u }); msg('📞 ' + n.displayName, f('promise', { p: c.sp.name }), c.u); hang(); }, 'g') : '') + btn(T.later, () => hang(), 'k'))
+      + '</div>';
+  };
+  const contact = () => {
+    const npc = G.npc; if (!npc?.who || call || trip || !sv.ct.length) return;
+    const cs = sv.ct.filter(c => npc.aff(c.u) > .02 && npc.who(c.u)); if (!cs.length) return;
+    const c = cs[F(Math.random() * cs.length)], n = npc.who(c.u);
+    if (Math.random() < .45) startCall(c.u);
+    else { const t = fmt(J.texts[F(Math.random() * J.texts.length)], { p: spot(n)?.name || n.districtShort, d: n.districtShort }); msg('💬 ' + n.displayName, t, c.u); remember(c.u, t); toast(f('newText', { n: n.displayName })); refresh(); }
+  };
+  sv.nextC = X(sv.nextC || 0, Date.now() + 9e4); save();
   G.ensureUi?.().then(u => { u.addBusy?.(() => open || !!pfU); u.addHelp?.('📱 스마트폰', T.help); }, () => {});
   addEventListener('keydown', e => {
     if (e.code === 'Escape' && pfU) { pfClose(); return; }
@@ -558,21 +623,25 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   setInterval(() => {
     if (nav) {
       const dx = nav.x - P.x, dz = nav.z - P.z, d = H(dx, dz), y = st.camYaw;
-      if (d < 25) { toast(f('arrived', { n: nav.name })); setNav(null); refresh(); }
+      if (d < 25) { const mt = nav.meet; toast(f('arrived', { n: nav.name })); speak(f('vArr', { n: nav.name })); setNav(null); if (mt) { cnt('meet'); toast(T.met); openChat(mt); } refresh(); }
       else {
         navEl.firstChild.style.transform = `rotate(${atan2(dx * cos(y) - dz * sin(y), -dx * sin(y) - dz * cos(y))}rad)`;
         navEl.children[1].textContent = nav.name; navEl.children[2].textContent = dist(d);
+        const th = J.vTh[nav.th]; if (th && d < th) { nav.th++; speak(f('vDist', { d: th >= 1e3 ? th / 1e3 + T.vKm : th + T.vM, r: relDir(atan2(dx * cos(y) - dz * sin(y), -dx * sin(y) - dz * cos(y))) })); }
       }
     }
     if (bikeM && st.mode !== 'walk') bikeM.visible = false;
     if (trip && !trip.go && performance.now() > trip.t) { trip.go = 1; ride(); }
-    if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); order = null; refresh(); }
+    if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); cnt('food'); order = null; refresh(); }
     if (++tk % 10) return;
     tm.textContent = kst();
     if (open && /sub|bus|bike|taxi|food|stock|lotto/.test(cur)) refresh();
     lottoCheck();
+    if (call) { if (call.s === 'ring' && Date.now() - call.at > 2e4) hang(1); else if (open) render(); }
+    if (Date.now() > sv.nextC) { sv.nextC = Date.now() + (24e4 + Math.random() * 24e4); save(); contact(); }
+    if (tk % 100 === 0) achCheck();
   }, 100);
   tm.textContent = kst();
 
-  return { toggle, close, go, setNav, get open() { return open; }, get nav() { return nav; } };
+  return { toggle, close, go, setNav, call: startCall, contact, get open() { return open; }, get nav() { return nav; } };
 }
