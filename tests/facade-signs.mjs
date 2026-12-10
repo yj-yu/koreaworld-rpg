@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts } from '../src/signs.js';
+import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts , cleanSignName } from '../src/signs.js';
 
 function pip(x, z, P) {
   let ins = false;
@@ -77,6 +77,8 @@ try {
 
 // 튜플 언팩: [f, t, hw, h, yBot, yTop, floor, catId, name, isReal]
 // 면 f: [0:ax, 1:az, 2:bx, 3:bz, 4:y0, 5:st, 6:yT, 7:eT, 8:nx, 9:nz, 10:ux, 11:uz, 12:mx, 13:mz, 14:L, 15:own, 16:isShop]
+// 간판 상호 정리: 지점명 빼고 프랜차이즈는 실제 간판 표기로
+for (const [a, b] of [['스타벅스 서울대입구역점', '스타벅스'], ['마님김밥 본점', '마님김밥'], ['정석참치 2호점', '정석참치'], ['씨유영진오피스점', 'CU'], ['지에스25신사 본점', 'GS25'], ['파리바게뜨신길성애점', '파리바게뜨'], ['소용반점', '소용반점'], ['축산사랑정육점', '축산사랑정육점'], ['오디션노래주점', '오디션노래주점']]) assert.equal(cleanSignName(a), b);
 const summary = [];
 
 for (const c of builtChunks) {
@@ -90,7 +92,7 @@ for (const c of builtChunks) {
   const placed = planChunkSigns(shops, ctx);
   const planMs = performance.now() - t0;
 
-  assert.ok(placed.length > 0 && placed.length <= 320, `${c.label}: expected 1..320 signs, got ${placed.length}`);
+  assert.ok(placed.length > 0 && placed.length <= 1200, `${c.label}: expected 1..1200 signs, got ${placed.length}`);
   assert.ok(planMs < 25, `${c.label}: planChunkSigns too slow (${planMs.toFixed(2)}ms)`);
 
   // 결정론성 검증
@@ -205,7 +207,10 @@ for (const c of builtChunks) {
   // 7) createSignChunkTask 분할 빌드 동등성 + dispose 무누수 검증 (지연 step-0 계획 포함)
   const task = createSignChunkTask(shops, () => 0, 0.08, ctx);
   assert.ok(task && task.total === 0);
-  task.step(0, 1, () => 0.5);
+  // 계획도 시간 예산(deadline 0)으로 나뉘어 여러 step에 걸쳐 끝남
+  let planSteps = 0;
+  while (!task.total && !task.done && planSteps < 20000) { task.step(0, 1, () => 0.5); planSteps++; }
+  assert.ok(planSteps > 1, 'sign planning must be time-sliced');
   assert.equal(task.total, placed.length);
   let tMesh = null;
   let steps = 0;

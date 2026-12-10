@@ -171,7 +171,7 @@ try {
   traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
   assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 3, 'Must keep one IM per vehicle kind + 3 signal Draw Calls (poles + lenses + road-signs)');
   assert.equal(ims['traffic-light-poles'].instanceMatrix.count, 120, 'MAX_HEADS must be 120');
-  assert.equal(ims['traffic-road-signs'].instanceMatrix.count, 120, 'Road signs MAX_HEADS must be 120');
+  assert.equal(ims['traffic-road-signs'].instanceMatrix.count, 168, 'Road signs: 120 heads + 48 intersection-name plates in the same mesh');
 
   // Verify 64-corridor Seoul road-name catalog & lookup accuracy at major Seoul intersections
   const roadSigns = trafficMeta.roadSigns;

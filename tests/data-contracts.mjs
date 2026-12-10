@@ -41,6 +41,8 @@ const buildConsumers = {
   'ddareungi-parks.json': ['scripts/bake-bike-parks.mjs'],
   'hanriver-parks.json': ['scripts/bake-bike-parks.mjs'],
   'seoul-parks.json': ['scripts/bake-bike-parks.mjs', 'scripts/import-nemotron-personas.mjs'],
+  // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
+  'seoul-intersections-raw.json': ['scripts/build-intersections.mjs'],
 };
 for (const [file, paths] of Object.entries(buildConsumers)) for (const path of paths) assert.ok(read(path).toString().includes(`${file}'`), `${path} must read data/${file}`);
 const consumers = {
@@ -64,6 +66,7 @@ const consumers = {
   'racing-circuits.json': ['src/racing/index.js'],
   'racing-meta.json': ['src/racing/index.js'],
   'road-names/index.json': ['src/traffic/index.js'],
+  'intersections.json': ['src/traffic/index.js'],
   'roof-records.json': ['src/walking.js'],
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
   'seoul-community-props.json': ['src/props/rooftop-props.js'],

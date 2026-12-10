@@ -153,14 +153,15 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const s of [-1, 1]) {
+  // nums === false: 교차로명판(화살표,번호 없음, 이름만 크게)
+  if (nums !== false) for (const s of [-1, 1]) {
     const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
     ctx.beginPath();
     ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
     ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
     ctx.closePath(); ctx.fill();
   }
-  let tx0 = ox + 70, tx1 = ox + 442;
+  let tx0 = ox + (nums === false ? 26 : 70), tx1 = ox + (nums === false ? 486 : 442);
   if (nums) {
     ctx.font = `700 30px ${RS_FONT}`;
     ctx.fillText(String(nums[0]), ox + 92, oy + 64, 52);
@@ -169,7 +170,8 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   }
   const cx = (tx0 + tx1) / 2, w = tx1 - tx0;
   ctx.font = `800 ${ko.length > 7 ? 40 : 50}px ${RS_FONT}`;
-  ctx.fillText(ko, cx, oy + 50, w);
+  ctx.fillText(ko, cx, en ? oy + 50 : oy + 66, w);
+  if (!en) return;
   ctx.fillStyle = '#eef5ff';
   ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
   ctx.fillText(en, cx, oy + 96, w);
@@ -531,18 +533,33 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
   const roadSigns = TM.roadSigns || [], signTex = buildRoadSignAtlas(roadSigns);
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.096).translate(1.62, 5.26, 0);
-  const signCells = new Float32Array(MAX_HEADS * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
+  const MAX_SIGN = MAX_HEADS + 48, signCells = new Float32Array(MAX_SIGN * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
   signGeo.setAttribute('aSignCell', signCellAttr);
   const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.34, metalness: 0.12 });
   signMat.onBeforeCompile = s => {
     s.uniforms.uNight = uNight;
     if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
   };
-  const signMesh = makeIM(signGeo, signMat, MAX_HEADS, 'traffic-road-signs');
+  const signMesh = makeIM(signGeo, signMat, MAX_SIGN, 'traffic-road-signs');
+  // 교차로명판(서울시 교차로 관리번호별 이름, public/data/intersections.json): 교차로마다 첫 신호등 도로명판 아래에 같은 메시 인스턴스로(DC 0 추가)
+  let ixGrid = null, plateN = 0;
+  const readyIntersections = fetch(assetUrl('data/intersections.json')).then(r => (r.ok ? r.json() : null)).then(j => {
+    if (!j?.rows?.length) return false;
+    ixGrid = new Map();
+    for (const r of j.rows) { const k = Mfloor(r[2] / 100) * 65536 + Mfloor(r[3] / 100); let a = ixGrid.get(k); if (!a) ixGrid.set(k, a = []); a.push(r); }
+    if (Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); }
+    return true;
+  }).catch(() => false);
+  const ixAt = (x, z, maxD = 50) => {
+    let best = null, bd = maxD;
+    for (let gx = Mfloor((x - maxD) / 100); gx <= Mfloor((x + maxD) / 100); gx++) for (let gz = Mfloor((z - maxD) / 100); gz <= Mfloor((z + maxD) / 100); gz++) for (const r of ixGrid.get(gx * 65536 + gz) || []) { const d = Math.hypot(r[2] - x, r[3] - z); if (d < bd) { bd = d; best = r; } }
+    return best;
+  };
+  const _plM = new THREE.Matrix4(), _plT = new THREE.Matrix4().makeTranslation(1.62, 4.66, 0).multiply(new THREE.Matrix4().makeScale(.8, .72, 1)).multiply(new THREE.Matrix4().makeTranslation(-1.62, -5.26, 0));
   // 실제 도로명판: road-names.bin 을 받으면 칸을 동적으로 배정(같은 도로명,번호는 칸 공유), 없으면 기존 64개 간선도로 표로 대체
   // 2km 타일(public/data/road-names/rn_{tx}_{tz}.bin)을 신호등 반경(650m) 안만 받아 씁니다
   let roadNames = null, rnIdx = null;
-  const rnTiles = new Map(), rnCells = new Map(), rnHead = new Array(MAX_HEADS).fill(null);
+  const rnTiles = new Map(), rnCells = new Map(), rnHead = new Array(MAX_SIGN).fill(null);
   const rnAt = (x, z) => rnIdx ? rnTiles.get(`${Mfloor(x / rnIdx.tile)}_${Mfloor(z / rnIdx.tile)}`) || null : null;
   const readyRoadNames = fetch(assetUrl('data/road-names/index.json')).then(r => (r.ok ? r.json() : null)).then(j => {
     if (!j?.tiles) return false;
@@ -571,7 +588,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     const ctx = signTex.userData.ctx;
     if (!ctx) return;
     const want = new Map();
-    for (let h = 0; h < activeHeadCount; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
+    for (let h = 0; h < activeHeadCount + plateN; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
     for (const k of [...rnCells.keys()]) if (!want.has(k)) rnCells.delete(k);
     const used = new Set(rnCells.values());
     let dirty = false, free = 0;
@@ -583,9 +600,10 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       drawRoadSignCell(ctx, free, r.ko, r.en, r.nums);
       dirty = true;
     }
-    for (let h = 0; h < activeHeadCount; h++) {
+    for (let h = 0; h < activeHeadCount + plateN; h++) {
       const c = rnHead[h] ? rnCells.get(rnHead[h].key) : undefined;
       if (c !== undefined) { signCells[h * 2] = c & 3; signCells[h * 2 + 1] = c >> 2; }
+      else if (h >= activeHeadCount) signMesh.setMatrixAt(h, _plM.makeScale(0, 0, 0)); // 칸이 모자라면 교차로명판은 숨김(엉뚱한 이름 방지)
     }
     if (dirty) signTex.needsUpdate = true;
   };
@@ -835,8 +853,20 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       }
     }
     lastLightCommit = budget < 0 ? -3 : commitTag;
-    if (roadNames) assignRoadCells();
-    poleMesh.count = signMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
+    plateN = 0;
+    if (ixGrid) for (let h = 0, last = null; h < activeHeadCount && plateN < 48; h++) {
+      const L = headL[h];
+      if (L === last) continue;
+      last = L;
+      const r = ixAt(L[0], L[1]);
+      if (!r) continue;
+      const i = activeHeadCount + plateN++, p4 = h * 4;
+      rnHead[i] = { ko: r[0], en: r[1], nums: false, key: 'X|' + r[0] };
+      setM(poleMesh, h, headPose[p4], headPose[p4 + 1], headPose[p4 + 2], 0, headPose[p4 + 3]);
+      signMesh.setMatrixAt(i, _plM.multiplyMatrices(_m4, _plT));
+    }
+    if (roadNames || plateN) assignRoadCells();
+    poleMesh.count = activeHeadCount; signMesh.count = activeHeadCount + plateN; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
     poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = signMesh.instanceMatrix.needsUpdate = signCellAttr.needsUpdate = true;
   }
 
@@ -1132,7 +1162,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, update, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames,
+    root, graph, agents, update, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
