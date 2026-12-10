@@ -770,12 +770,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const id = ctrlId++, ctrl = new AbortController(); ctrls.set(id, { ctrl, cx, cz });
     try { return await fn(ctrl.signal); } finally { ctrls.delete(id); }
   };
-  // 길 중간 실제 횡단보도(OSM, scripts/build-seoul-crossings.mjs): 청크별 [x, z, ux, uz, 폭, 등급]을 워커에 넘긴다
+  // 길 중간 실제 횡단보도(OSM, scripts/build-seoul-crossings.mjs): 청크별 [판 시작점 x, z, ux, uz, 반폭, 등급]을 워커에 넘긴다
   const xwP = fetch(assetUrl('data/seoul-crossings.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
     const X = new Map(), d = b && new DataView(b);
     for (let i = 0, n = d ? d.getUint32(6, true) : 0; i < n; i++) {
       const q = 10 + i * 14, x = d.getInt32(q, true) / 10, z = d.getInt32(q + 4, true) / 10, k = Math.floor(x / 500) + ',' + Math.floor(z / 500);
-      (X.get(k) || X.set(k, []).get(k)).push(x, z, d.getInt16(q + 8, true) / 1e4, d.getInt16(q + 10, true) / 1e4, d.getUint8(q + 12) / 5, d.getUint8(q + 13));
+      const ux = d.getInt16(q + 8, true) / 1e4, uz = d.getInt16(q + 10, true) / 1e4;
+      (X.get(k) || X.set(k, []).get(k)).push(x - ux * 1.8, z - uz * 1.8, ux, uz, d.getUint8(q + 12) / 10, d.getUint8(q + 13));
     }
     return X;
   }).catch(() => new Map());

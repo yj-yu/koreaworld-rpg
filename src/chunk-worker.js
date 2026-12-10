@@ -763,7 +763,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     }
   }
 
-  // 횡단보도,정지선 노면 판(det 2): 교차로 팔마다, 그리고 길 중간 실제 횡단보도(xw, data/seoul-crossings.bin: x, z, ux, uz, 폭, 등급)
+  // 횡단보도,정지선 노면 판(det 2): 교차로 팔마다, 그리고 길 중간 실제 횡단보도(xw: 판 시작점 x, z, 방향 ux, uz, 반폭, 등급)
   const pad = (p0x, p0z, dx, dz, hw, dy, dLen, col) => {
     const rx = dz, rz = -dx, nxC = hw > 7 ? 4 : 2;
     for (let iz = 0; iz <= 3; iz++) for (let ix = 0; ix <= nxC; ix++) {
@@ -772,7 +772,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       if (iz && ix) { const a = v - nxC - 2; roadB.q(a, a + 1, v, v - 1); }
     }
   };
-  if (isNear) for (let i = 0; i + 5 < (xw?.length || 0); i += 6) { const [x, z, dx, dz, w, c] = xw.subarray(i, i + 6); pad(x - dx * 1.8, z - dz * 1.8, dx, dz, w * .5, RY[c] + .022, 3.6, [w / 60, 0, 0]); }
+  for (let i = 0; i < xw?.length; i += 6) { const [x, z, dx, dz, hw, c] = xw.subarray(i, i + 6); pad(x, z, dx, dz, hw, RY[c] + .022, 3.6, [hw / 30, 0, 0]); }
   if (isNear) {
     const node = {};
     ways.forEach((r, wi) => {
