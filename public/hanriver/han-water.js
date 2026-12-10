@@ -3,7 +3,8 @@
 //   선착장 건물 자체는 청크 건물로 그려지고, 이 모듈은 그 둘레의 부잔교, 물가까지 이어지는 연결 다리, 계류 말뚝을 그린다.
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
 // 배: 한강버스는 선착장을 서쪽에서 동쪽 순서로 오가며(정박 40초), 유람선은 유람선 선착장에서 동쪽으로 갔다가 돌아온다.
-// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스)
+// 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
+// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1
 const { hypot, sin, cos, atan2, min, max, floor, PI } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
@@ -11,6 +12,59 @@ export function createHanWater({ THREE, scene, assetUrl }) {
   let disposed = false;
   if (globalThis.__game) globalThis.__game.hanWater = api;
   fetch(assetUrl('data/hangang-water.json')).then(r => r.json()).then(d => { if (!disposed) build(d); }).catch(e => console.warn('[han-water]', e));
+  fetch(assetUrl('data/hangang-pools.json')).then(r => r.json()).then(d => { if (!disposed) buildPools(d.pools); }).catch(e => console.warn('[han-water] pools', e));
+  const poolParts = [];
+
+  // 단순 귀 자르기 삼각분할 (볼록,오목 단순 다각형, 꼭짓점 수십 개)
+  const earcut = P => {
+    const n = P.length, idx = [...Array(n).keys()], out = [];
+    let a2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+    const s = a2 > 0 ? 1 : -1, cr = (a, b, c) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * s;
+    const inT = (p, a, b, c) => cr(a, b, p) >= 0 && cr(b, c, p) >= 0 && cr(c, a, p) >= 0;
+    let guard = 0;
+    while (idx.length > 3 && guard++ < 5000) {
+      let cut = false;
+      for (let k = 0; k < idx.length; k++) {
+        const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], A = P[i0], B = P[i1], C = P[i2];
+        if (cr(A, B, C) <= 1e-9) continue;
+        if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inT(P[j], A, B, C))) continue;
+        out.push(i0, i1, i2); idx.splice(k, 1); cut = true; break;
+      }
+      if (!cut) break;
+    }
+    if (idx.length === 3) out.push(...idx);
+    return out;
+  };
+  function buildPools(pools) {
+    if (!pools?.length) return;
+    const W = { p: [], i: [] }, R = mk(), rim = lin(0xd9dcd6), rimSide = lin(0xa9aca6), tile = lin(0x5fb7d4);
+    for (const { p, y } of pools) {
+      // 물면: 데크보다 0.06 m 위(지형 위에 얹음), 테두리: 바깥으로 0.8 m, 0.2 m 높이
+      const o = W.p.length / 3, P = p.map(([x, z]) => [x, z]);
+      for (const [x, z] of P) W.p.push(x, y + 0.06, z);
+      for (const t of earcut(P)) W.i.push(o + t);
+      let a2 = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+      const sg = a2 > 0 ? -1 : 1;
+      for (let i = 0; i < P.length; i++) {
+        const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dz = B[1] - A[1], L = hypot(dx, dz);
+        if (L < 0.05) continue;
+        const nx = -dz / L * sg * 0.8, nz = dx / L * sg * 0.8, y0 = y + 0.02, y1 = y + 0.2;
+        quad(R, [A[0], y1, A[1]], [A[0] + nx, y1, A[1] + nz], [B[0] + nx, y1, B[1] + nz], [B[0], y1, B[1]], rim);
+        quad(R, [A[0], y0 - 0.6, A[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], [B[0], y0 - 0.6, B[1]], tile);
+        quad(R, [A[0] + nx, y1, A[1] + nz], [A[0] + nx, y0 - 0.3, A[1] + nz], [B[0] + nx, y0 - 0.3, B[1] + nz], [B[0] + nx, y1, B[1] + nz], rimSide);
+      }
+    }
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(W.p, 3));
+    wg.setAttribute('normal', new THREE.Float32BufferAttribute(W.p.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+    wg.setIndex(W.i); wg.computeBoundingSphere();
+    const wMat = new THREE.MeshStandardMaterial({ color: 0x2fa6d8, roughness: 0.08, metalness: 0.1, emissive: 0x0a3550, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+    const rMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+    const wm = new THREE.Mesh(wg, wMat), rm = new THREE.Mesh(geo(R), rMat);
+    wm.name = 'hangang-pools-water'; rm.name = 'hangang-pools-rim';
+    for (const m of [wm, rm]) { scene.add(m); poolParts.push(m); }
+    api.pools = { count: pools.length, water: wm, rim: rm };
+  }
 
   // 정점색 지오메트리 모음
   const mk = () => ({ p: [], n: [], c: [], i: [] });
@@ -200,7 +254,8 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     api.boats = { count: N, mesh: hullI, at: i => { hullI.getMatrixAt(i, M); V.setFromMatrixPosition(M); return [V.x, V.y, V.z]; } };
     api.dispose = () => {
       disposed = true;
-      for (const m of [pierMesh, hullI, winI]) { scene.remove(m); m.geometry.dispose(); }
+      for (const m of [pierMesh, hullI, winI, ...poolParts]) { scene.remove(m); m.geometry.dispose(); }
+      poolParts.forEach(m => m.material.dispose());
       [pierMat, hullMat, winMat].forEach(m => m.dispose());
     };
   }

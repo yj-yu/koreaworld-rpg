@@ -1,0 +1,37 @@
+{
+ "source": "Overture Maps Foundation places release 2026-11-18.0 (CDLA Permissive 2.0 / ODbL sources); Han park convenience stores whose names carry the Han park branch names; operator brands may have changed since, store shape is the generic hanriver-ramen-kiosk model (estimate)",
+ "rows": [
+  {
+   "id": "4f876666-a925-4e45-ab1d-3d492319f7d5",
+   "n": "Gs25(한강양화1호점)",
+   "lon": 126.9040978,
+   "lat": 37.5375509,
+   "conf": 0.961,
+   "addr": "영등포구 당산동 100-2"
+  },
+  {
+   "id": "df7b72ee-bfb9-445c-8724-958b7dba6052",
+   "n": "세븐일레븐 양화진달래점",
+   "lon": 126.9044488,
+   "lat": 37.5379436,
+   "conf": 0.77,
+   "addr": "서울특별시 영등포구 당산동 100-2"
+  },
+  {
+   "id": "aecf1943-e897-4035-9f1a-e0d7444547bf",
+   "n": "세븐일레븐 이촌진달래점",
+   "lon": 126.9817357,
+   "lat": 37.5152324,
+   "conf": 0.885,
+   "addr": "이촌동 362-1"
+  },
+  {
+   "id": "2396779b-1128-4ec6-a589-ee4b5bf2b342",
+   "n": "세븐일레븐 광나루개나리점",
+   "lon": 127.1154033,
+   "lat": 37.5414548,
+   "conf": 0.401,
+   "addr": "풍납동 47-23"
+  }
+ ]
+}
