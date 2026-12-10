@@ -1,4 +1,4 @@
-// R05 서울 주요 공원 조경 소품 배치 — 순수 함수(streamer 의 pointInPoly,rnd 해시만 재사용).
+// R05 서울 주요 공원 조경 소품 배치, 순수 함수(streamer 의 pointInPoly,rnd 해시만 재사용).
 // 대상: 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲(public/data/seoul-park-boundaries.json, OSM leisure=park 외곽선) 내부 한정.
 // 입력 도로는 렌더된 Near 청크(OSM ODbL)의 보행로(c6 footway/pedestrian/cycleway),산책로(c7 path/track/steps) 폴리라인이며,
 // 소품은 그 산책로 리본 바깥 가장자리(잔디,흙 지반)에 지형 밀착으로 선다.
@@ -28,7 +28,7 @@ export function localParks(parks, { lat, lon, kx, kz }) {
   });
 }
 
-// 공원 내부 판정 — 외곽선에서 margin(m) 안쪽만 허용(경계 담장,차도 쪽 배치 방지)
+// 공원 내부 판정, 외곽선에서 margin(m) 안쪽만 허용(경계 담장,차도 쪽 배치 방지)
 export function parkIndex(parks, margin = 4) {
   const edgeD = (x, z, r) => {
     let d = Infinity;
@@ -80,7 +80,7 @@ export const FOOT = {
 
 const EAVE_FOOT = rect(PAVILION_EAVE, PAVILION_EAVE, 6);
 
-// 반환: { lamps, benches, signs, pavilions } — 각 { x, z, y, yaw, park } (y = 발자국 최저 지반, 매립 스커트로 경사 흡수)
+// 반환: { lamps, benches, signs, pavilions }, 각 { x, z, y, yaw, park } (y = 발자국 최저 지반, 매립 스커트로 경사 흡수)
 export function placeParkProps({
   roads, parks, cx, cz, R, heightAt, coverAt, isBlocked = () => false, treeAt = () => false, avoid = [],
   max = { lamps: 700, benches: 520, signs: 120, pavilions: 40 },
@@ -117,7 +117,7 @@ export function placeParkProps({
     const S = runSampler(road.pts);
     if (S.len < 6) continue;
     const seed = hash(road.pts[0][0], road.pts[0][1]), side0 = seed < 0.5 ? 1 : -1;
-    // (s, side, off) 지점에 시도 목록 [ds, 면 반전] 순서로 배치 — 성공 시 true
+    // (s, side, off) 지점에 시도 목록 [ds, 면 반전] 순서로 배치, 성공 시 true
     const place = (kind, s, tries, off, r, treeR, grade, gap = 0) => {
       for (const [ds, flip] of tries) {
         const p = S.at(s + ds), side = side0 * flip;

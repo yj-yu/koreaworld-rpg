@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_khu_peace_hall.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_khu_peace_hall.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A40 Kyung Hee University Grand Peace Hall (경희대학교 평화의전당, Dongdaemun-gu Hoegi-dong, 37.598590, 127.052749)
 Seoul's monumental European Gothic-Revival university auditorium (modeled after Brussels' Cathedral of
@@ -281,7 +281,7 @@ def build_plinth_and_grand_stairs(plinth, gran, roof, em_arch):
         for gz in (-26.0, -14.0, -2.0, 10.0, 22.0, 32.0):
             plinth.slim_box(sx * 30.8, SKIRT_Y, gz, 1.6, (DECK_Y - SKIRT_Y + 0.3), 2.4, PLINTH_WALL, 0.98)
 
-    # Monumental Ceremonial Front Approach Stone Staircase (lx in [-17.4, +17.4], lz = +40.4..+48.6 — cleanly clear of bridge R#9!)
+    # Monumental Ceremonial Front Approach Stone Staircase (lx in [-17.4, +17.4], lz = +40.4..+48.6, cleanly clear of bridge R#9!)
     for i in range(10):
         sy = DECK_Y - 0.56 * (i + 1)
         sz = 40.8 + i * 0.80

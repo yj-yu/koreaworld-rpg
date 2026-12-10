@@ -1,11 +1,11 @@
 """
-scripts/blender/gen_seoul_rooftops.py — Blender 4.0.2 Headless Seoul High-Rise Rooftop & Crown Asset Pack
+scripts/blender/gen_seoul_rooftops.py, Blender 4.0.2 Headless Seoul High-Rise Rooftop & Crown Asset Pack
 
 Generates 3 compact, photorealistic Korean skyscraper rooftop assemblies (1:1 meters vertically,
 10m x 10m canonical horizontal footprint, Three.js Y-up via export_yup=True):
-  1. public/models/roof-helipad.glb     — Elevated Korean emergency helipad deck + yellow H/circle + safety apron + 4 red beacons
-  2. public/models/roof-hvac-tower.glb  — Corrugated louver mechanical penthouse + twin cylindrical cooling towers + ducts + beacons
-  3. public/models/roof-crown-frame.glb — Architectural steel/aluminum crown trellis + vertical fins + twin red-tipped antenna masts
+  1. public/models/roof-helipad.glb, Elevated Korean emergency helipad deck + yellow H/circle + safety apron + 4 red beacons
+  2. public/models/roof-hvac-tower.glb, Corrugated louver mechanical penthouse + twin cylindrical cooling towers + ducts + beacons
+  3. public/models/roof-crown-frame.glb, Architectural steel/aluminum crown trellis + vertical fins + twin red-tipped antenna masts
 
 All 3 models:
   - Local origin (0, 0, 0) at roof slab surface (y = 0) with -0.35m embedded concrete/steel skirt (zero floating)
@@ -252,7 +252,7 @@ def build_roof_hvac():
     # 1) Embedded rooftop mechanical equipment slab (-0.35m..+0.25m)
     add_part(bm, cmap, make_box(9.2, 8.6, 0.60, (0, 0, -0.05)), CONC_PAD)
 
-    # 2) Central corrugated-louver mechanical penthouse (5.4m x 5.4m x 3.65m — encloses worker 3m box!)
+    # 2) Central corrugated-louver mechanical penthouse (5.4m x 5.4m x 3.65m, encloses worker 3m box!)
     add_part(bm, cmap, make_box(5.4, 5.4, 3.50, (-0.4, 0, 1.95)), PENT_BODY)
     add_part(bm, cmap, make_box(5.72, 5.72, 0.24, (-0.4, 0, 3.74)), COPING)
     # Recessed dark horizontal HVAC louver banks on all 4 facades

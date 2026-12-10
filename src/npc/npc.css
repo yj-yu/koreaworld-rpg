@@ -1,4 +1,4 @@
-/* SeoulSim Phase 2 — Proximity Prompt & Bilingual Split Research Inspector */
+/* SeoulSim Phase 2, Proximity Prompt & Bilingual Split Research Inspector */
 #npc-prompt, #npc-pill {
   position: fixed; border-radius: 99px; font-weight: 700; color: #f8fafc;
   background: rgba(12, 18, 28, .8); backdrop-filter: blur(12px);

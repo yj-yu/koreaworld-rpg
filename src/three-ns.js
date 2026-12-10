@@ -1,4 +1,4 @@
-// Tree-shakeable Three.js namespace barrel — exact 65 symbols used across active src/**/*.js
+// Tree-shakeable Three.js namespace barrel, exact 65 symbols used across active src/**/*.js
 // Dynamically imported modules (e.g. future src/landmarks/*) may import named symbols directly from 'three'.
 export {
   ACESFilmicToneMapping,

@@ -1,4 +1,4 @@
-// 서울대 정문(샤) 광장 실측 배치 — import-campus-zones.mjs 가 public/zones/snu.json 에 써 넣는 단일 출처.
+// 서울대 정문(샤) 광장 실측 배치, import-campus-zones.mjs 가 public/zones/snu.json 에 써 넣는 단일 출처.
 // 아래 fitPlaza, plazaDistance 는 캠퍼스를 가리지 않는 공용 함수다(grade-zone-plazas.mjs 도 쓴다).
 // 좌표는 public/zones/snu.json 로컬 m (east +x, south +z; src/zones.js toW 와 같은 틀).
 //

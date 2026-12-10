@@ -123,7 +123,7 @@ const coverOf = t => {
   if (t.amenity === 'university') return 5;
   return -1;
 };
-// 높이 바탕 숲: 70 m 넘는 비탈은 숲으로 (관악산,까치산 — OSM 숲 경계가 빈 곳)
+// 높이 바탕 숲: 70 m 넘는 비탈은 숲으로 (관악산,까치산, OSM 숲 경계가 빈 곳)
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (H[j * NX + i] > 75) C[j * NX + i] = 1;
 const order = [5, 2, 1, 6, 4, 3];
 for (const v of order) for (const e of osm.elements) {
@@ -217,7 +217,7 @@ for (const e of osm.elements) {
   pts = pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.3);
   if (pts.length < 3) continue;
   let A = area2(pts);
-  if (A > 0) { pts.reverse(); A = -A; } // 화면(x 동, z 남)에서 반시계(위에서 본) — Three 지붕 삼각형용
+  if (A > 0) { pts.reverse(); A = -A; } // 화면(x 동, z 남)에서 반시계(위에서 본), Three 지붕 삼각형용
   const area = -A;
   if (area < 6) continue;
   const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
@@ -317,7 +317,7 @@ console.log('roads', roads.length);
 }
 
 // ── 채움 건물: OSM에 건물이 없는 동네길 옆에 다세대,상가를 추정해 세운다 ──
-// (관악구 OSM 건물은 실제의 ~1/3 — 신림,봉천 빌라촌이 비어 보이지 않게. 화면에서는 같은 모양, 데이터엔 f 표시)
+// (관악구 OSM 건물은 실제의 ~1/3, 신림,봉천 빌라촌이 비어 보이지 않게. 화면에서는 같은 모양, 데이터엔 f 표시)
 const G = 20, grid = new Map();
 const gk = (i, j) => i * 100003 + j;
 function gAdd(x0, z0, x1, z1, item) {

@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — lotte-tower (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, lotte-tower (src/landmarks/index.js에서 무변경 이전)
 
 // ── 15대 서울 랜드마크 정밀 건축 빌더 ──────────────────────────────
 export function buildLotteTower(A) {

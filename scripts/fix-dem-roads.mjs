@@ -806,7 +806,7 @@ function main() {
   console.log(`[dem-fix] Cover classified: urban=${coverCounts[0]}, forest=${coverCounts[1]}, park=${coverCounts[2]}, water=${coverCounts[3]}, playground=${coverCounts[4]}`);
 
   if (!COVER_ONLY) {
-    // 2a-0) 도심 도로,대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수 — 산림,수계 보호
+    // 2a-0) 도심 도로,대지 내 국소 pinpoint 함몰(폭 <= 30m, 깊이 > 4m)만 보수, 산림,수계 보호
     {
       const cleanSrc = new Float32Array(totalCells);
       for (let q = 0; q < totalCells; q++) cleanSrc[q] = (!Valid[q] || C[q] === 3 || C[q] === 1) ? -1e6 : H[q];
@@ -1002,7 +1002,7 @@ function main() {
   fs.writeFileSync(ovPath, ovOut);
 
   console.log(`[dem-fix DONE] Updated ${updatedTiles}/${tiles.length} DEM tiles + terrain_overview.bin in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-  // [BLDG-B71] 운동장 표(manifest.playgrounds)는 피복 4(위 2a-school)에서 계산 → 피복을 바꾼 뒤 다시 굽는다(결정적, 학교 골대,조회대,철봉 자리 — 절차적 추정)
+  // [BLDG-B71] 운동장 표(manifest.playgrounds)는 피복 4(위 2a-school)에서 계산 → 피복을 바꾼 뒤 다시 굽는다(결정적, 학교 골대,조회대,철봉 자리, 절차적 추정)
   execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'build-playgrounds.mjs'), '--dir', CHUNK_DIR], { stdio: 'inherit' });
 }
 

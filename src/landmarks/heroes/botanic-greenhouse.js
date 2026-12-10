@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — botanic-greenhouse ([JS-DIET-8] 스펙 셀,존 테이블 활용)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, botanic-greenhouse ([JS-DIET-8] 스펙 셀,존 테이블 활용)
 import { BOTANIC_SPEC, UV_METRIC, LandmarkAssembler } from '../index.js';
 export const GLASS_LIT_CELLS = BOTANIC_SPEC.litCells;
 

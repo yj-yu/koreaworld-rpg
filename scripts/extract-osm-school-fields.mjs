@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * extract-osm-school-fields.mjs — [BLDG-B85] Extract school sports-field rectangles and education-site extents from OpenStreetMap
+ * extract-osm-school-fields.mjs, [BLDG-B85] Extract school sports-field rectangles and education-site extents from OpenStreetMap
  *   into data/osm-school-fields.json, as input for build-playgrounds.mjs.
  *
  * Source: © OpenStreetMap contributors, ODbL 1.0 (Overpass API). Only derived values are stored (rectangle, bounding box,
@@ -119,7 +119,7 @@ for (const f of fields) {
 }
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 const out = {
-  source: '© OpenStreetMap contributors, ODbL 1.0 — Overpass API, osm_base ' + osmBase,
+  source: '© OpenStreetMap contributors, ODbL 1.0, Overpass API, osm_base ' + osmBase,
   license: 'ODbL-1.0',
   rule: 'BLDG-B85: fields = leisure=track or leisure=pitch (sport none or soccer/multi/futsal/baseball/running/athletics/softball/american_football/rugby), area >= 600 m2, bbox centre within 15 m of an amenity=school polygon -> min-area rectangle [cx, cz, t, a, b, school cx, school cz]; edu = school/university/college polygon bboxes; eduPts = school/university/college nodes. World metres from manifest.origin, 0.1 m rounding.',
   fields: F.sort(cmp),

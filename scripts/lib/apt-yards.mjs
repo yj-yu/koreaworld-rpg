@@ -1,8 +1,8 @@
 /**
- * apt-yards.mjs — [BLDG-B97] Apartment-yard bake rows: playgrounds (apt-playground model) and bicycle racks (bike-rack model).
+ * apt-yards.mjs, [BLDG-B97] Apartment-yard bake rows: playgrounds (apt-playground model) and bicycle racks (bike-rack model).
  *   Used by scripts/bake-apt-yards.mjs.
  *
- * Playgrounds — position from OSM (real, data/osm-apt-yards.json play, ODbL); the model's equipment layout is estimated.
+ * Playgrounds, position from OSM (real, data/osm-apt-yards.json play, ODbL); the model's equipment layout is estimated.
  *   For each OSM leisure=playground rectangle (centre in a chunk), a 12 × 9 m reference pad scaled sx = clamp(2a/12, 0.7, 1.3),
  *   sz = clamp(2b/9, 0.7, 1.3) (rectangles under 8.4 × 6.3 m are skipped) is fitted inside the rectangle, long axis on the rectangle's:
  *   offsets on a 1 m grid inside the rectangle, nearest the centre first. A place is accepted when, on a ≤ 1.5 m sample grid over the pad + 0.3 m,
@@ -10,15 +10,15 @@
  *   overlap any runtime civic item (walls, parking lines, canopies …) or alley pot group, no other bake row is on it, and the ground range over the samples is ≤ 1.0 m (the model is a terrace: its retaining-wall
  *   skirt reaches 1.05 m down, and src/props/rooftop-props.js OBSTACLES gives the mat top as a walkable box).
  *   Among accepted places the flattest wins (ties: nearest the centre). y = highest sample ground (mat top +0.05 m).
- * Estimated playgrounds — the B78 rule (formerly runtime src/civic-props.js; same places, now this model instead of civic boxes): see b78() below.
+ * Estimated playgrounds, the B78 rule (formerly runtime src/civic-props.js; same places, now this model instead of civic boxes): see b78() below.
  *   A B78 set gives way to an OSM playground within 20 m (real data first).
  * Bicycle racks:
  *   - OSM amenity=bicycle_parking points (real): rack at the point, or up to 1.5 m away, parallel to the nearest building wall within 12 m.
  *   - estimated: one rack beside each B23 apartment entrance canopy (runtime civic item 3.2 × 0.4 × 2.4 m), 2.8 m to the side along the wall,
- *     0.9 m from the wall (either side, the first that passes) — real complexes keep racks by the entrance; the place is procedural.
+ *     0.9 m from the wall (either side, the first that passes), real complexes keep racks by the entrance; the place is procedural.
  *   Same clear tests as above on the rack footprint + 0.2 m, ground range ≤ 0.25 m, y = highest corner ground; OSM racks 3 m apart at least, estimated racks 45 m from any rack (about one per three
- *   canopies — keeps the bike-rack slot, shared with the runtime sidewalk racks, under its 200 instances within the 400 m bake radius).
- * [BLDG-B98] Benches and pavilions (OSM amenity=bench / amenity=shelter gazebo|picnic_shelter|untyped nodes — real places, models estimated),
+ *   canopies, keeps the bike-rack slot, shared with the runtime sidewalk racks, under its 200 instances within the 400 m bake radius).
+ * [BLDG-B98] Benches and pavilions (OSM amenity=bench / amenity=shelter gazebo|picnic_shelter|untyped nodes, real places, models estimated),
  *   only within 30 m of an apartment block (k = 1) bounding box: park-bench-lamp (3.0 × 0.6 m) and park-pavilion (5.9 × 5.4 m) rows for
  *   scripts/bake-bike-parks.mjs (it owns those slots). Untyped shelters within 6 m of a road are skipped (mostly bus shelters).
  *   Parallel to the nearest building wall within 15 m; the point or up to 1.5 m (bench) / 2 m (pavilion) away; same clear tests as the racks
@@ -37,8 +37,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CD = path.join(ROOT, 'public/chunks');
 const listChunks = () => fs.readdirSync(CD).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(2, -4).split('_').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-// slots this lib writes (their old bake rows are ignored as obstacles — no feedback between runs): playgrounds and racks (bake-apt-yards),
-// [BLDG-B98] park-pavilion, park-bench-lamp (bake-bike-parks hook — the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
+// slots this lib writes (their old bake rows are ignored as obstacles, no feedback between runs): playgrounds and racks (bake-apt-yards),
+// [BLDG-B98] park-pavilion, park-bench-lamp (bake-bike-parks hook, the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
 const OWN = ['apt-playground', 'bike-rack', 'park-pavilion', 'park-bench-lamp'];
 
 export async function aptYardRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6, os.cpus().length)) } = {}) {
@@ -153,7 +153,7 @@ if (!isMainThread) {
     const trees = [], bake = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const q = build(tx + dx, tz + dz); bake.push(...(BK.get((tx + dx) + ',' + (tz + dz)) || [])); if (q) trees.push(...q.trees); }
     const ctx = ctxOf(tx, tz), { blds, bAt } = ctx;
-    // civic items of the 3×3 neighbourhood (an item near the border may belong to a neighbour chunk) — each chunk's civic output computed once with its own 3×3 ctx
+    // civic items of the 3×3 neighbourhood (an item near the border may belong to a neighbour chunk), each chunk's civic output computed once with its own 3×3 ctx
     const items = [], canopies = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const o of civicOf(tx + dx, tz + dz)) {
       items.push(o.B);

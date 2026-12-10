@@ -1,4 +1,4 @@
-// V-World 2D Data API 2.0 건물 수집기 (1km×1km 타일 분할 — V-World 2km² geomFilter 제한 준수)
+// V-World 2D Data API 2.0 건물 수집기 (1km×1km 타일 분할, V-World 2km² geomFilter 제한 준수)
 // 사용: node scripts/fetch-vworld.mjs [--bbox=S,W,N,E] [--dataset=LT_C_SPBD] [--out=raw/vworld/buildings.json]
 // 필요 환경변수: VWORLD_API_KEY (선택: VWORLD_DOMAIN)
 import fs from 'node:fs';

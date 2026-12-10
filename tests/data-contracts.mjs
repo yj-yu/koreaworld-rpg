@@ -239,7 +239,7 @@ const npcManifest = json('npc/manifest.json'); // generated provenance / offline
 const citizenFile = npcManifest.files.citizens;
 assert.equal(citizenFile.path, 'public/data/npc/seoul-citizens.json');
 const citizenRaw = read(citizenFile.path);
-// [FIX-WIN] 예전 Windows 작업트리는 Git CRLF 변환 바이트를 가질 수 있다 — 매니페스트 해시와 다르면 LF로 되돌려 비교
+// [FIX-WIN] 예전 Windows 작업트리는 Git CRLF 변환 바이트를 가질 수 있다, 매니페스트 해시와 다르면 LF로 되돌려 비교
 const citizenBytes = hash(citizenRaw) === citizenFile.sha256 ? citizenRaw : Buffer.from(citizenRaw.toString('utf8').replaceAll('\r\n', '\n'));
 assert.equal(citizenFile.bytes, citizenBytes.length);
 assert.equal(citizenFile.sha256, hash(citizenBytes));
@@ -331,7 +331,7 @@ try {
     : Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every((v, i) => eqDeep(v, b[i])))
     : (a && b && typeof a === 'object' && typeof b === 'object') ? (Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => Object.hasOwn(b, k) && eqDeep(a[k], b[k])))
     : a === b;
-  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12 — 다르면 node scripts/gen-worker-tables.mjs 로 다시 생성(--check로 확인)');
+  assert.ok(eqDeep(workerTables, WORKER_TABLES), 'worker-tables.json matches WORKER_TABLES within 1e-12, 다르면 node scripts/gen-worker-tables.mjs 로 다시 생성(--check로 확인)');
   const trafficMeta = json('traffic-meta.json');
   assert.ok(object(trafficMeta) && rows(trafficMeta.shelterPal, c => tuple(c, 3)) && rows(trafficMeta.shelterSpecs, s => tuple(s, 8)));
   assert.ok(rows(trafficMeta.shelterVert, text) && rows(trafficMeta.shelterFrag, text) && text(trafficMeta.busPoolFrag));
@@ -362,7 +362,7 @@ try {
   assert.equal(fallback.tables, null);
   let ready;
   globalThis.self = { postMessage: message => { ready = message; } };
-  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀 — 목은 self로 보냄
+  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀, 목은 self로 보냄
   await import('../src/chunk-worker.js');
   self.onmessage({ data: { type: 'init', grid: {}, ...packed } });
   assert.deepEqual(ready, { type: 'ready' });
@@ -401,7 +401,7 @@ try {
     if (url === 'data/seoul-streams.json') return Response.json(seoulStreams);
     if (url === 'data/seoul-markets.json') return Response.json(seoulMarkets);
     if (url === 'data/seoul-community-props.json') return Response.json(seoulCommunity);
-    // [BLDG-C103] 대여소는 빌드 단계 배치 — 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
+    // [BLDG-C103] 대여소는 빌드 단계 배치, 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
     // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
     if (url.endsWith('chunks/bake-tiles.json')) return Response.json(['0_0']);
     if (url.endsWith('chunks/bake_0_0.json')) return Response.json([[13, 3, 0, 4, 0]]);

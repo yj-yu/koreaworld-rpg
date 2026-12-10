@@ -141,7 +141,7 @@ const BUDGET = {
 
 // 2) 청크 매니페스트, 전역 서울 원점, 타일형 DEM & 예산 검증
 const manifestPath = 'public/chunks/manifest.json';
-assert.ok(fs.existsSync(manifestPath), 'Missing public/chunks/manifest.json — run npm run build-chunks');
+assert.ok(fs.existsSync(manifestPath), 'Missing public/chunks/manifest.json, run npm run build-chunks');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 assert.equal(manifest.origin?.lat, 37.5665, `Expected SEOUL_ORIGIN lat 37.5665, got ${manifest.origin?.lat}`);
@@ -188,7 +188,7 @@ console.log(
 
 // 3) dist/ 번들 크기(vendor-split 대응 gzip < 300KB) 및 불필요 world.json 부재 검증
 const DIST = path.resolve('dist');
-assert.ok(fs.existsSync(path.join(DIST, 'index.html')), 'Missing dist/index.html — run npm run build');
+assert.ok(fs.existsSync(path.join(DIST, 'index.html')), 'Missing dist/index.html, run npm run build');
 assert.equal(fs.existsSync(path.join(DIST, 'data/world.json')), false, 'Dead dist/data/world.json must NOT be shipped into dist/');
 
 const assetsDir = path.join(DIST, 'assets');
@@ -226,8 +226,8 @@ assert.ok(
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB),entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06,R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET), 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인 — 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 400; // [BLDG-A5bv] 390→400: 사용자 승인 2026-12-08, 임시 — JS-DIET 때 복귀(bldg-integrate 병합)
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06,R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET), 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인, 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 400; // [BLDG-A5bv] 390→400: 사용자 승인 2026-12-08, 임시, JS-DIET 때 복귀(bldg-integrate 병합)
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
@@ -850,7 +850,7 @@ with sync_playwright() as p:
           const perfEl = document.getElementById('perf');
           const prevDisplay = [promptEl?.style.display, speedEl?.style.display, qHudEl?.style.display, perfEl?.style.display];
           const prevPromptTxt = promptEl?.textContent || '';
-          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선) — [G] 지하 승강장 투시, [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
+          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선), [G] 지하 승강장 투시, [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
           if (speedEl) speedEl.style.display = 'block';
           if (qHudEl) qHudEl.style.display = 'block';
           if (perfEl) perfEl.style.display = 'block';
@@ -1092,7 +1092,7 @@ try {
   // (Resource Timing 버퍼는 250건 상한이라 청크,텍스처에 밀려 누락되므로 매니저의 nearLoaded,nearFetched(A14 LRU 해제 후에도 유지) 상태로 판정)
   const heroLoaded = report.heroNearLoaded || [];
   assert.ok(heroLoaded.includes('lotte-tower'), `lotte-tower hero builder not loaded on approach: ${heroLoaded.join(', ')}`);
-  assert.ok(heroLoaded.length < report.heroNearTotal, `All ${report.heroNearTotal} hero builders loaded — proximity lazy loading broken`);
+  assert.ok(heroLoaded.length < report.heroNearTotal, `All ${report.heroNearTotal} hero builders loaded, proximity lazy loading broken`);
   console.log(`  T16 lazy heroes: ${heroLoaded.length}/${report.heroNearTotal} builders fetched during tour (${heroLoaded.join(', ')})`);
   assert.ok((report.lmStatsLotte?.total || 0) >= 15, `Expected >=15 Top Seoul hero landmarks, got ${report.lmStatsLotte?.total}`);
   assert.ok((report.lmStatsLotte?.nearVis || 0) >= 1, 'Expected Lotte Tower near hero landmark visible at Jamsil');

@@ -122,7 +122,7 @@ export function encodeChunk(tx, tz, buildings, roads) {
  * 원거리 HLOD 스카이라인 블록 인코더/디코더 (2.5km~15km 단일 draw call)
  * blocks: [{ cx, cz, w, d, h, r, g, b, kind }]
  */
-// [SENTINEL-11] 헤더 u16 flags bit0(HLOD_FLAG_YAW): kind 바이트 상위 5비트에 방위(0..π/2, 32단계) 패킹 — 회전 최소 외접 사각형 블록
+// [SENTINEL-11] 헤더 u16 flags bit0(HLOD_FLAG_YAW): kind 바이트 상위 5비트에 방위(0..π/2, 32단계) 패킹, 회전 최소 외접 사각형 블록
 export const HLOD_FLAG_YAW = 1;
 const HLOD_YAW_STEPS = 32;
 export function normalizeHlodYaw(w, d, yaw) {
@@ -192,10 +192,10 @@ export function decodeHLOD(buf) {
 // 기본 시가지(0)는 정오 햇빛에서도 하얗게 뜨지 않는 중명도 콘크리트,마당 톤을 바탕으로 두고,
 // groundMottle로 구역마다 자연스러운 콘크리트,화강석 변화와 녹지,잔디 패치를 섞어 실제 도시 바닥처럼 표현한다.
 export const COVER_COL = [
-  [0.25, 0.245, 0.23], // 0 기본 도시 지면 (중명도 콘크리트,마당 — groundMottle로 잔디,녹지 패치 혼합)
+  [0.25, 0.245, 0.23], // 0 기본 도시 지면 (중명도 콘크리트,마당, groundMottle로 잔디,녹지 패치 혼합)
   [0.25, 0.36, 0.20], // 1 숲
   [0.40, 0.55, 0.30], // 2 공원,잔디
-  [0.015, 0.048, 0.135], // 3 물 (선형 짙은 남청 — 잔디,보도와 정점 보간 시 백청 띠 방지)
+  [0.015, 0.048, 0.135], // 3 물 (선형 짙은 남청, 잔디,보도와 정점 보간 시 백청 띠 방지)
   [0.42, 0.28, 0.16], // 4 초,중,고 운동장 마사토 흙
   [0.33, 0.44, 0.27], // 5 캠퍼스 잔디,녹지
   [0.30, 0.295, 0.28], // 6 바위,석재 광장 (정오 직사광 백화 방지 중성 화강석 톤)

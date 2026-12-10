@@ -1,12 +1,12 @@
 """
-scripts/blender/gen_seoul_r13_props.py — Blender 4.0.2 Headless Seoul Street Details Wave 2 (R13)
+scripts/blender/gen_seoul_r13_props.py, Blender 4.0.2 Headless Seoul Street Details Wave 2 (R13)
 
 Generates 3 pedestrian-eye-level (1.65m), single-mesh ('Asset'), vertex-colored (COLOR_0),
 outward-normal, slope-skirted Korean street-detail GLB assets (1:1 meters, Three.js Y-up
 via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/seoul-vent-grate.glb — Korean Subway Sidewalk Ventilation Grate (지하철 환풍구, <24 KB, <420 tris)
-  2. public/models/seoul-signal-box.glb — Korean Road Traffic Signal Control Cabinet (신호제어함, <20 KB, <320 tris)
-  3. public/models/seoul-postbox.glb    — Korean Crimson Postbox (한국 빨간 우체통, <22 KB, <380 tris)
+  1. public/models/seoul-vent-grate.glb, Korean Subway Sidewalk Ventilation Grate (지하철 환풍구, <24 KB, <420 tris)
+  2. public/models/seoul-signal-box.glb, Korean Road Traffic Signal Control Cabinet (신호제어함, <20 KB, <320 tris)
+  3. public/models/seoul-postbox.glb, Korean Crimson Postbox (한국 빨간 우체통, <22 KB, <380 tris)
 
 Vertex-color shader-isolation guarantees (src/props/rooftop-props.js):
   - Postbox crimson sRGB(0.74, 0.11, 0.11) -> linear(0.509, 0.012, 0.012): R - max(G,B) = 0.497 < 0.60 (0 red beacon!)

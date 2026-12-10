@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — seoul-forest ([JS-DIET-8] 스펙,호안/수면 공용화)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, seoul-forest ([JS-DIET-8] 스펙,호안/수면 공용화)
 import { orientedQuad, UV_METRIC, WATER_UV, SEOUL_FOREST_SPEC, poolRim, flatPoly } from '../index.js';
 export { SEOUL_FOREST_SPEC };
 

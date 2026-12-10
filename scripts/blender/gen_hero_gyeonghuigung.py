@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_gyeonghuigung.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_gyeonghuigung.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A26 Gyeonghuigung Palace Complex (경희궁 흥화문, 숭정전, Jongno-gu Sinmunno 2-ga, 37.57128, 126.96821)
 Zero-JS GLB Hero Asset (`public/models/heroes/gyeonghuigung.glb`) loaded via A25 GLTFLoader pipeline.
@@ -340,7 +340,7 @@ def build_paljak_roof(roof, timber, cx, y0, cz, w, d, h, *, nx=5, ny=3, ribs=Tru
             else:
                 roof.add_tri(p_f, p_b, p_top, GABLE_WALL, 0.95)
 
-    # Shadowed eave soffit underside (처마 밑면 — cleanly below lowest eave center y0, never clipping upturned corners)
+    # Shadowed eave soffit underside (처마 밑면, cleanly below lowest eave center y0, never clipping upturned corners)
     sw, sd = hw * 0.92, hd * 0.92
     sy = y0 - 0.06
     roof.add_quad((cx + sw, sy, cz + sd), (cx - sw, sy, cz + sd), (cx - sw, sy, cz - sd), (cx + sw, sy, cz - sd), GIWA_SOFFIT, 0.95)
@@ -645,11 +645,11 @@ def build_sungjeongjeon(stone, timber, roof, em):
                 continue
             timber.cylinder(cx, y_u0, cz, 0.25, 0.22, y_eave2 - y_u0, 6, RED_COL, 1.0)
 
-    # Royal Gold-Framed Dark-Ink Plaque (숭정전 현판 — blank dark ink panel, no text)
+    # Royal Gold-Framed Dark-Ink Plaque (숭정전 현판, blank dark ink panel, no text)
     timber.slim_box(sx, y_eave2 - 0.95, sz + 5.45, 3.45, 1.42, 0.20, DAN_GOLD, 1.06)
     timber.slim_box(sx, y_eave2 - 0.80, sz + 5.54, 2.95, 1.06, 0.10, PLAQUE_INK, 1.0)
 
-    # 7) Grand Sweeping Upper Paljak-Jibung Roof (상층 팔작지붕 — iconic royal palace silhouette!)
+    # 7) Grand Sweeping Upper Paljak-Jibung Roof (상층 팔작지붕, iconic royal palace silhouette!)
     build_paljak_roof(roof, timber, sx, y_eave2 + 0.78, sz, w=21.8, d=16.6, h=5.05, nx=5, ny=3, ribs=True, upper_ridge=True)
 
     # 8) Warm Night _emissive Eaves, Woldae & Courtyard Lantern Lighting
