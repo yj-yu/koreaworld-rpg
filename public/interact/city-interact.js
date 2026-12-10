@@ -1,0 +1,229 @@
+// E 키 도시 상호작용 (편의점,카페,식당,ATM,약국, 벤치,공중전화,음수대,운동기구,한강 라면, 지하철 개찰구, 버스 대기 승차, 따릉이, 택시, 보행자 버튼)
+// Vite 번들 밖 모듈: 처음 걸을 때 한 번 받습니다. three.js를 쓰지 않고 장면의 기존 메시(InstancedMesh 행렬, 간판 signInfo)와 교통 데이터만 읽습니다.
+// 표,문구,가격은 data/city-interact.json (가격은 대표 예시값, 실제 가게 가격 아님). 다른 모듈은 register({ near(x, z) }) 로 후보를 더할 수 있습니다.
+export async function createCityInteract(g) {
+  const D = document, J = await fetch(new URL('data/city-interact.json', D.baseURI)).then(r => r.json()), T = J.t;
+  const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? ''), won = n => n.toLocaleString() + '원';
+  const el = (tag, cls, txt, par) => { const e = D.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par?.appendChild(e); return e; };
+  D.head.appendChild(Object.assign(D.createElement('link'), { rel: 'stylesheet', href: new URL('interact/city-interact.css', D.baseURI).href }));
+
+  const prompt = el('button', 'ci-prompt', null, D.body), panel = el('div', 'ci-panel', null, D.body);
+  prompt.onclick = () => use();
+  panel.onclick = e => { if (e.target === panel) close(); };
+  const shopRe = J.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]);
+  const providers = [], st = g.st;
+  let cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
+
+  // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
+  const balance = q => q.stats?.().won ?? 0;
+  const pay = async (n, okMsg) => {
+    const q = await g.quests();
+    // 지갑(addWon, 휴대폰 결제와 공용)이 아직 없으면 무료로 둡니다
+    if (q.addWon && (balance(q) < n || q.addWon(-n) === false)) { g.toast(fmt(T.poor, { n: n.toLocaleString() })); return false; }
+    if (okMsg) g.toast(okMsg);
+    return true;
+  };
+
+  // 장면 소품(InstancedMesh, rooftop-props) 중 상호작용 가능한 슬롯
+  const slotNear = (x, z, out) => {
+    for (const [name, kind, r, ox, oz, label, icon] of J.slots) {
+      const m = g.scene.getObjectByName(name);
+      if (!m?.visible || !m.count) continue;
+      const a = m.instanceMatrix.array;
+      for (let i = 0; i < m.count; i++) {
+        const o = i * 16, px = a[o + 12], pz = a[o + 14], d = Math.hypot(px - x, pz - z);
+        if (d > r + 1.5) continue;
+        // 로컬 (ox, oz)를 월드로: 행렬 첫 열 = 로컬 x축, 셋째 열 = 로컬 z축 (회전만, 스케일 1 가정)
+        const wx = px + a[o] * ox + a[o + 8] * oz, wz = pz + a[o + 2] * ox + a[o + 10] * oz;
+        out.push({ kind, x: wx, z: wz, y: a[o + 13], yaw: Math.atan2(a[o + 8], a[o + 10]), d: Math.hypot(wx - x, wz - z), r, label, icon });
+      }
+    }
+  };
+  // 실제 상호 간판(signs.js userData.signInfo = [[x, z, yBottom, name, cat], ...])
+  const shopNear = (x, z, out) => {
+    for (const grp of g.streamer.root?.children || []) for (const o of grp.children) {
+      const info = o.userData.signInfo;
+      if (!info) continue;
+      for (const s of info) {
+        const d = Math.hypot(s[0] - x, s[1] - z);
+        if (d > 5 || s[2] > g.st.pos.y + 7) continue;
+        const [kind, re, icon, verb] = shopRe.find(([, re]) => !re || re.test(s[3]));
+        const k = re || s[4] === 0 ? kind : 'info';
+        out.push({ kind: 'shop', sk: k, x: s[0], z: s[1], d, r: 5, name: s[3], cat: s[4], icon: k === 'info' ? '🏬' : icon, label: s[3] + ' ' + (k === 'info' ? '' : verb) });
+      }
+    }
+  };
+  const transitNear = (x, z, out) => {
+    const sw = g.subway()?.getNearestStation?.(x, z, 14);
+    if (sw) out.push({ kind: 'subway', x, z, d: sw.dist, r: 14, s: sw.station, icon: '🚇', label: fmt(T.subway, { s: sw.station.name }) + ' ' + T.tm });
+    const tr = g.traffic();
+    for (const b of tr?.graph?.busStops || []) {
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (d < 9) out.push({ kind: 'bus', x: b.x, z: b.z, d, r: 9, s: b, icon: '🚏', label: fmt(T.busStop, { s: b.name }) });
+    }
+    for (const L of tr?.graph?.lights || []) {
+      const d = Math.hypot(L[0] - x, L[1] - z), R = (L[7] || 12) * 0.5 + 7;
+      if (d < R && d > R - 9) out.push({ kind: 'cross', x, z, d: 6 + (R - d) * 0.1, r: R, L, icon: '🚦', label: T.cross, low: 1 });
+    }
+  };
+  providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear });
+
+  function scan() {
+    const p = st.pos, out = [];
+    if (st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
+      for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
+      if (!out.length && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
+    }
+    out.sort((a, b) => (a.low || 0) - (b.low || 0) || a.d - b.d);
+    cur = out.find(c => c.d <= c.r) || null;
+    // 걷는 NPC가 바로 옆이면 낮은 우선순위(택시,보행자 버튼)는 NPC 대화에 양보
+    const n = g.npc()?.nearest;
+    if (cur?.low && n && Math.hypot(n.x - p.x, n.z - p.z) < 3) cur = null;
+    prompt.style.display = cur ? 'block' : 'none';
+    if (cur) prompt.innerHTML = '<kbd>E</kbd>' + cur.icon + ' ' + esc(cur.label);
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+
+  // 공용 패널: 제목, 부제, 버튼 목록, 링크
+  async function show(title, sub, rows, link) {
+    open = true; panel.innerHTML = '';
+    const card = el('div', 'ci-card', null, panel), hd = el('div', 'ci-hd', null, card);
+    el('b', null, title, hd);
+    const bal = el('span', 'ci-bal', '', hd);
+    g.quests().then(q => { bal.textContent = fmt(T.bal, { n: balance(q).toLocaleString() }); });
+    if (sub) el('p', 'ci-sub', sub, card);
+    const list = el('div', 'ci-list', null, card);
+    for (const [txt, price, fn] of rows) {
+      const b = el('button', 'ci-row', null, list);
+      el('span', null, txt, b); if (price != null) el('em', null, typeof price === 'number' ? won(price) : price, b);
+      b.onclick = async () => { if ((await fn()) !== false) close(); else show(title, sub, rows, link); };
+    }
+    const ft = el('div', 'ci-ft', null, card);
+    if (link) { const a = el('a', null, T.naver, ft); a.href = link; a.target = '_blank'; a.rel = 'noopener'; }
+    el('button', 'ci-x', T.close, ft).onclick = close;
+    D.exitPointerLock?.();
+  }
+  function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; }
+  const hourNow = () => J.todH[g.env.tod] ?? 12;
+  const isOpen = k => { const h = J.open[k]; if (!h) return true; const t = hourNow(); return (t >= h[0] && t < h[1]) || t + 24 < h[1]; };
+  const buy = (k, icon) => (J.menu[k] || []).map(([name, n]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
+    if (ok && (k === 'cafe' || /커피/.test(name))) { boostT = 120; st.walkMul = 1.3; setTimeout(() => g.toast(T.boost), 1900); }
+    return ok;
+  })]);
+  const atm = () => ['🏧 ' + T.atm, null, async () => { g.toast(fmt(T.atmMsg, { n: balance(await g.quests()).toLocaleString() })); }];
+  const naver = (name, x, z) => 'https://map.naver.com/p/search/' + encodeURIComponent(((g.guAt(x, z) || '') + ' ' + name).trim());
+
+  // 종류별 동작
+  const act = {
+    shop(c) {
+      const k = c.sk, link = naver(c.name, c.x, c.z);
+      if (k === 'info') return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link);
+      if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);
+      const rows = k === 'bank' ? [atm()] : buy(J.menu[k] ? k : 'conv', c.icon);
+      if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
+      return show(c.icon + ' ' + c.name, J.cat[c.cat] || '', rows, link);
+    },
+    conv: c => show(c.icon + ' ' + fmt(T.conv, { s: g.guAt(c.x, c.z) || '' }), '', [...buy('conv', c.icon), atm()]),
+    ramen: c => show(c.icon + ' ' + c.label, '', buy('ramen', c.icon)),
+    subway(c) {
+      const s = c.s.name;
+      return show('🚇 ' + fmt(T.subway, { s }), '', [
+        ['💳 ' + T.tm, J.fare.subway, () => pay(J.fare.subway, fmt(T.gate, { n: J.fare.subway.toLocaleString(), s })).then(ok => { if (ok) setTimeout(() => g.subway()?.toggleModal?.(true), 300); return ok; })],
+        ['🛗 ' + T.esc, null, () => { g.subway()?.interactAtEntrance?.(st.pos); }],
+        ...buy('vend', '🥤').map(r => ['🥤 ' + T.vend + ': ' + r[0], r[1], r[2]]),
+        atm(),
+      ]);
+    },
+    bus(c) {
+      const tr = g.traffic(), rows = [], seen = new Set();
+      for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !seen.has(ag.lineNo)) {
+        const d = Math.hypot(ag.motion[4] - c.x, ag.motion[6] - c.z);
+        if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.lineNo, name: ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
+      }
+      rows.sort((a, b) => a[0] - b[0]);
+      const sub = rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
+      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: J.fare.bus.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z }; g.toast(T.busWaiting); }]]);
+    },
+    taxi() {
+      const p = st.pos;
+      return show(T.taxiT, '', J.taxi.map(([name, lat, lon]) => {
+        const [x, z] = g.toXZ(lat, lon), m = Math.hypot(x - p.x, z - p.z) * 1.3;
+        const n = J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep;
+        return ['🚕 ' + name, n, () => pay(n).then(ok => { if (ok) ride(x, z, fmt(T.taxiGo, { d: name, km: (m / 1e3).toFixed(1), n: n.toLocaleString() })); return ok; })];
+      }));
+    },
+    bike(c) {
+      const ph = g.phone?.();
+      if (ph) return ph.then(p => p.go('bike'));
+      g.toast(T.bikeNo);
+    },
+    cross(c) { crossL = c.L; g.toast(T.crossWait); },
+    phone: c => show('☎️ ' + c.label, '', J.phone.map(([name, k]) => [name, null, () => {
+      const msg = k === 'time' ? fmt(T.time, { h: hourNow() % 24, m: String(new Date().getMinutes()).padStart(2, '0') }) : k === 'wx' ? fmt(T.wx, { w: T.wxN[g.weather()?.mode] || T.wxN.clear }) : T[k];
+      g.toast(msg);
+    }])),
+    seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1),
+    game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
+  };
+  for (const k of ['drink', 'post', 'locker', 'gym', 'shade']) act[k] ??= () => g.toast(T[k]);
+
+  // 택시: 화면을 어둡게 했다가 목적지 길가로 이동
+  const fade = el('div', 'ci-fade', null, D.body);
+  function ride(x, z, msg) {
+    fade.classList.add('on');
+    setTimeout(async () => { const r = g.streamer.nearestRoad(x, z, 60); await g.teleport(r ? r.x + 3 : x, r ? r.z + 3 : z); fade.classList.remove('on'); g.toast(msg); }, 900);
+  }
+
+  // 앉기: walking.js가 st.seat()가 true인 동안 이동,중력을 건너뜁니다. 움직이거나 점프하면 일어납니다.
+  function sit(c, msg, lean) {
+    seatAt = { x: c.x, z: c.z, y: c.y, yaw: c.yaw + (J.seatYaw ?? 0), lean };
+    st.seat = () => {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].some(k => g.keys.has(k)) || st.mode !== 'walk') { seatAt = null; st.seat = null; return false; }
+      st.pos.set(seatAt.x, seatAt.y, seatAt.z); st.yaw = seatAt.yaw; st.vy = 0; st.onGround = true;
+      return true;
+    };
+    g.toast(msg);
+  }
+  // 앉은 자세: 아바타 골격(Quaternius UpperLeg/LowerLeg) 또는 기본 인형 다리를 굽힙니다. avatar.update 뒤에 불려야 합니다.
+  const bones = new WeakMap();
+  function pose() {
+    const p = g.getPerson();
+    if (!p) return;
+    p.position.set(seatAt.x, seatAt.y - (seatAt.lean ? 0.1 : J.seatDrop ?? 0.42), seatAt.z); p.rotation.set(0, seatAt.yaw, 0);
+    if (seatAt.lean) return;
+    let b = bones.get(p);
+    if (!b) bones.set(p, b = ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R'].map(n => p.getObjectByName(n)));
+    if (b[0]) { b[0].rotation.x = b[1].rotation.x = J.sitHip ?? -1.45; b[2].rotation.x = b[3].rotation.x = J.sitKnee ?? 1.5; }
+    const u = p.userData; if (u.ll) { u.ll.rotation.x = u.rl.rotation.x = -1.5; }
+  }
+
+  function use() {
+    if (open) { close(); return true; }
+    if (seatAt) { seatAt = null; st.seat = null; return true; }
+    if (!cur) return false;
+    const c = cur; cur = null; prompt.style.display = 'none';
+    act[c.kind]?.(c);
+    return true;
+  }
+
+  return {
+    register: p => providers.push(p),
+    get open() { return open; }, get current() { return cur; },
+    use, close,
+    update(dt) {
+      if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); }
+      if (seatAt) pose();
+      if (boostT > 0 && (boostT -= dt) <= 0) st.walkMul = 1;
+      if (waitBus) {
+        const tr = g.traffic();
+        if (Math.hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
+        else if (tr?.nearestBus?.(st.pos, 16)) { waitBus = null; pay(J.fare.bus).then(ok => { if (ok && tr.toggleBusRide()) g.toast(fmt(T.busBoard, { n: J.fare.bus.toLocaleString() })); }); }
+      }
+      if (crossL) {
+        const p = st.pos, L = crossL;
+        if (Math.hypot(L[0] - p.x, L[1] - p.z) > (L[7] || 12) + 20) crossL = null;
+        else if (g.npc()?.pedGo?.(p.x, p.z, L[0] - p.x, L[1] - p.z)) { crossL = null; g.toast(T.crossGo); }
+      }
+    },
+  };
+}
