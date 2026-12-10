@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * bake-park-amenities.mjs, 실제 음수대,분수,안내판,이정표 위치(OSM, Overture)에 소품을 굽는다(public/chunks/bake.json, 런타임 JS 0 B).
+ * bake-park-amenities.mjs, 실제 음수대,분수,안내판,이정표,수거함,우체통 위치(OSM, Overture)에 소품을 굽는다(public/chunks/bake.json, 런타임 JS 0 B).
  *   입력: raw/overture/park-amenities.json (scripts/fetch-overture-park-amenities.py, base/infrastructure drinking_water|fountain|information, ODbL, 실내,지하 제외).
  *   슬롯: 음수대 = park-drinking-fountain-illustrative-drain-grid(43), 안내판(board,map) = park-trail-sign-illustrative-frame-fasteners(102),
- *         이정표(guidepost) = seoul-trail-waymarker-illustrative-vc(143), 분수 = plaza-fountain-round|rect(scripts/gen-fountain-glb.mjs).
+ *         이정표(guidepost) = seoul-trail-waymarker-illustrative-vc(143), 분수 = plaza-fountain-round|rect(scripts/gen-fountain-glb.mjs),
+ *         의류수거함 = clothes-bin, 분리수거함 = recycling-bins(scripts/gen-recycling-glbs.mjs), 우체통 = seoul-postbox(27).
  *   분수: OSM 면이면 크기를 면에 맞춤(둥근형 반지름 = 넓이 원 반지름, 가로세로비 1.6 넘으면 네모형을 긴 축으로), 점이면 반지름 2.4 m 둥근형.
  *     수반이 건물,차도(c <= 5)에 걸리거나 땅 높낮이 0.6 m 넘으면 뺀다.
  *   나머지 규칙은 bake-street-furniture.mjs와 같다(건물 안 제외, 길에서 밀어내기, 가까운 길 쪽을 봄). 모양,방향은 추정(estimated).
@@ -17,9 +18,9 @@ import { decodeChunk } from '../src/chunk-decode.js';
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/overture/park-amenities.json');
 if (!fs.existsSync(RAW)) { console.log('[bake-park-amenities] raw/overture/park-amenities.json 없음, python3 scripts/fetch-overture-park-amenities.py 먼저 (건너뜀)'); process.exit(0); }
 const O = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
-const SLOT = { drinking_water: 'park-drinking-fountain-illustrative-drain-grid', information: 'park-trail-sign-illustrative-frame-fasteners', guidepost: 'seoul-trail-waymarker-illustrative-vc', round: 'plaza-fountain-round', rect: 'plaza-fountain-rect' };
+const SLOT = { drinking_water: 'park-drinking-fountain-illustrative-drain-grid', information: 'park-trail-sign-illustrative-frame-fasteners', guidepost: 'seoul-trail-waymarker-illustrative-vc', clothes_bin: 'clothes-bin', recycling: 'recycling-bins', post_box: 'seoul-postbox', round: 'plaza-fountain-round', rect: 'plaza-fountain-rect' };
 // 반폭(로컬 X), 반깊이(로컬 Z): 길과 떨어질 거리 판정용
-const SIZE = { drinking_water: [.26, .23], information: [.34, .1], guidepost: [.1, .1] };
+const SIZE = { drinking_water: [.26, .23], information: [.34, .1], guidepost: [.1, .1], clothes_bin: [.6, .4], recycling: [1.7, .6], post_box: [.24, .26] };
 const cache = new Map(), chunk = (tx, tz) => {
   const k = tx + '_' + tz;
   if (!cache.has(k)) { const f = path.join(ROOT, `public/chunks/c_${k}.bin`); cache.set(k, fs.existsSync(f) ? decodeChunk(new Uint8Array(fs.readFileSync(f)).buffer) : null); }
@@ -60,13 +61,20 @@ function fountain(p, x, z, B, R) {
   out[k].push([x, y1, z, yaw, sx, 1, sz]); clear.push([x, z, Math.max(hx, hz) + 1.5]); inc('fountain:' + k);
 }
 const raw = JSON.parse(fs.readFileSync(RAW, 'utf8')).rows;
-const out = { drinking_water: [], information: [], guidepost: [], round: [], rect: [] }, st = {};
+const out = { drinking_water: [], information: [], guidepost: [], clothes_bin: [], recycling: [], post_box: [], round: [], rect: [] }, st = {};
 const inc = k => { st[k] = (st[k] || 0) + 1; };
 for (const p of raw) {
   const kind = p.c; if (!out[kind] && kind !== 'fountain') continue;
   let x = (p.lon - O.lon) * O.kx, z = -(p.lat - O.lat) * O.kz;
   const { B, R } = near(x, z);
   if (kind === 'fountain') { fountain(p, x, z, B, R); continue; }
+  // 수거함,우체통은 OSM에서 건물 벽에 붙여 찍힌 경우가 많다: 4 m 안 벽 밖으로 내놓는다(등을 벽에)
+  let wall = null;
+  { const q = B.find(q => pipF(x, z, q));
+    if (q && /^(clothes_bin|recycling|post_box)$/.test(kind)) {
+      let bd = 4, bx = 0, bz = 0; for (let i = 0, n = q.length / 2; i < n; i++) { const j = (i + 1) % n, [d, qx, qz] = segN(x, z, q[i * 2], q[i * 2 + 1], q[j * 2], q[j * 2 + 1]); if (d < bd) { bd = d; bx = qx; bz = qz; } }
+      if (bd < 4) { const ux = (bx - x) / (bd || 1), uz = (bz - z) / (bd || 1), m = SIZE[kind][1] + .2; x = bx + ux * m; z = bz + uz * m; wall = [ux, uz]; inc(kind + ':offWall'); }
+    } }
   if (B.some(q => pipF(x, z, q))) { inc(kind + ':inBuilding'); continue; }
   const [, hz] = SIZE[kind], rad = hz + .1;
   // 차도,보행로에서 밀어내기(두 번까지)
@@ -86,7 +94,8 @@ for (const p of raw) {
   if (B.some(q => pipF(x, z, q))) { inc(kind + ':inBuilding2'); continue; }
   // 방향: OSM direction, 아니면 20 m 안 가장 가까운 길 쪽
   let fx = 0, fz = 1, best = 20;
-  if (p.dir && (DIR[p.dir] !== undefined || isFinite(+p.dir))) { const a = (DIR[p.dir] ?? +p.dir) * Math.PI / 180; fx = Math.sin(a); fz = -Math.cos(a); best = -1; }
+  if (wall) { fx = wall[0]; fz = wall[1]; }
+  else if (p.dir && (DIR[p.dir] !== undefined || isFinite(+p.dir))) { const a = (DIR[p.dir] ?? +p.dir) * Math.PI / 180; fx = Math.sin(a); fz = -Math.cos(a); best = -1; }
   else for (const r of R) for (let k = 2; k < r.pts.length; k += 2) { const [d, qx, qz] = segN(x, z, r.pts[k - 2], r.pts[k - 1], r.pts[k], r.pts[k + 1]); const e = d - r.w / 2; if (e < best && d > .05) { best = e; fx = (qx - x) / d; fz = (qz - z) / d; } }
   const yaw = Math.atan2(fx, fz); // 로컬 +Z(앞) → (fx, fz)
   if (out[kind].some(o => Math.hypot(o[0] - x, o[2] - z) < 1.5)) { inc(kind + ':dup'); continue; }
