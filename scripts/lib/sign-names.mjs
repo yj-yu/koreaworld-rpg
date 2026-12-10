@@ -8,7 +8,12 @@ export const cleanSignName = s => {
   s = String(s || '').replace(/\u00B7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
   for (const [k, v] of BRANDS_BY[s[0]] || []) if (s.startsWith(k) && (s.length === k.length || /점$/.test(s) || s[k.length] === ' ')) { s = v; break; }
   const tk = s.split(' ');
-  while (tk.length > 1 && /(점|호점)$/.test(tk[tk.length - 1]) && !KEEP_JEOM.test(tk[tk.length - 1])) tk.pop();
+  const cut = tk.findIndex((t, i) => i && /^(\d+호점|본점|직영점|\d+호|\d+층)$/.test(t)); // 커피나인 2호점 강남역 -> 커피나인
+  if (cut > 0) tk.length = cut;
+  let st = 0;
+  while (tk.length > 1 && (/(점|호점)$/.test(tk[tk.length - 1]) && !KEEP_JEOM.test(tk[tk.length - 1]) || (st = /(역|역점|입구|출구)$/.test(tk[tk.length - 1])))) tk.pop();
+  // 지점명이 뒤로 간 '달콤커피점 역삼역' -> 달콤커피
+  if (st && /..점$/.test(tk[tk.length - 1]) && !/(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|양품점|전문점)$/.test(tk[tk.length - 1])) tk[tk.length - 1] = tk[tk.length - 1].slice(0, -1);
   s = tk.join(' ');
   if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
