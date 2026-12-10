@@ -1,6 +1,6 @@
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
-// R05 공원 조경 소품 회귀 테스트 — 공원 내부 한정, 산책로/차도/건물 침범 0건, 지형 밀착, 수간 회피, Draw Call 3, TOD, dispose
+// R05 공원 조경 소품 회귀 테스트, 공원 내부 한정, 산책로/차도/건물 침범 0건, 지형 밀착, 수간 회피, Draw Call 3, TOD, dispose
 // 사용: node tests/park-props.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -142,7 +142,7 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
   assert.equal(released, 7, 'three meshes, three geometries and shared material released exactly once');
 }
 
-// 실데이터: 6대 공원 전체 Near 청크(OSM ODbL) 산책로,도로,건물 — 공원 외부,리본,건물 침범 0건
+// 실데이터: 6대 공원 전체 Near 청크(OSM ODbL) 산책로,도로,건물, 공원 외부,리본,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const parks = localParks(SEOUL_PARKS, manifest.origin);
@@ -176,5 +176,5 @@ console.log(`[PASS] R05 park props synthetic: ${KINDS.map(k => `${k} ${got[k].le
     for (const k of ['lamps', 'benches', 'pavilions']) assert.ok(got[k].length > 0, `${park.name}: ${k} 0개`);
     lines.push(`${park.name} ${got.pavilions.length}/${got.lamps.length}/${got.benches.length}/${got.signs.length}`);
   }
-  console.log(`[PASS] R05 park props real chunks (정자/공원등/벤치/안내판): ${lines.join(', ')} — 합계 ${KINDS.map(k => `${k} ${totals[k]}`).join(', ')}, 침범 0건`);
+  console.log(`[PASS] R05 park props real chunks (정자/공원등/벤치/안내판): ${lines.join(', ')}, 합계 ${KINDS.map(k => `${k} ${totals[k]}`).join(', ')}, 침범 0건`);
 }

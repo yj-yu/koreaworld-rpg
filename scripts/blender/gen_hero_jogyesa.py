@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_jogyesa.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_jogyesa.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A37 Jogyesa Temple Daeungjeon & Lotus Lantern Courtyard (조계사 대웅전, 연등 마당, 팔각십층석탑,
 Jongno-gu Gyeonji-dong, 37.573885, 126.981813)
@@ -25,7 +25,7 @@ by >= +1.33 m on both West and South edges and keeping all neighboring buildings
   - Festive Overhead Lotus Lantern Canopy (연등 마당, X[-12.2..+17.0], Z[+10.4..+23.8], y = +4.5..+5.7 m):
       Walkable granite flagstone courtyard (박석, -3.5 m skirt) spanned by slender dark-bronze rigging posts
       and catenary cables carrying ~82 colorful traditional Korean lotus lanterns (연등) with wish tassels in
-      coral-pink, saffron-gold, vermilion, jade-mint, lotus-magenta, tangerine, and ivory — jewel-like by day
+      coral-pink, saffron-gold, vermilion, jade-mint, lotus-magenta, tangerine, and ivory, jewel-like by day
       (0 daytime glow leak!) and softly glowing warm amber-coral at night via A25 TOD modulation.
 
 5 merged PBR meshes (5 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
@@ -506,7 +506,7 @@ def build_daeungjeon(stone, timber, roof, em_hall):
             timber.slim_box(wx + sx * 0.05, y_plinth + 1.40, bcz, 0.08, 0.12, bd, RED_COL, 1.02, cap_top=False)
             timber.slim_box(wx + sx * 0.05, y_plinth + 3.66, bcz, 0.08, 0.12, bd, RED_COL, 1.02, cap_top=False)
 
-    # Blank gold-framed black-ink temple plaque (대웅전 현판 — no text/logo) centered above main bay
+    # Blank gold-framed black-ink temple plaque (대웅전 현판, no text/logo) centered above main bay
     timber.slim_box(cx, y_eave - 2.05, cz + 8.55, 3.80, 1.38, 0.22, DAN_GOLD, 1.06)
     timber.slim_box(cx, y_eave - 1.91, cz + 8.64, 3.44, 1.10, 0.10, PLAQUE_INK, 0.96)
 

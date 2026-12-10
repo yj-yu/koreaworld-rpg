@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — 63-building (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, 63-building (src/landmarks/index.js에서 무변경 이전)
 
 export function build63Building(A) {
   const ry = -0.38;

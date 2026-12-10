@@ -1,4 +1,4 @@
-/* [SENTINEL-08] src/mobile-touch.js 런타임 <style> 주입에서 정적 CSS로 이전 (선택자 전부 mb-* 스코프 — 터치 모드 밖에서는 무효) */
+/* [SENTINEL-08] src/mobile-touch.js 런타임 <style> 주입에서 정적 CSS로 이전 (선택자 전부 mb-* 스코프, 터치 모드 밖에서는 무효) */
 body.mb-touch { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
 body.mb-touch #keys { display: none !important; }
 body.mb-touch #credit { display: none; }

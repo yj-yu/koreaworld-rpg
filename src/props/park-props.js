@@ -1,9 +1,9 @@
-// R05 서울 주요 공원 조경 소품 팩 — 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲 내부 한정, 추가 Draw Call ≤ 3
+// R05 서울 주요 공원 조경 소품 팩, 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲 내부 한정, 추가 Draw Call ≤ 3
 //  1) pavilions : 사모정 정자(화강석 기단,계단 + 원기둥 4 + 마루 + 3면 평난간 + 창방,단청 띠 + 곡선 처마 사모지붕 + 절병통)
-//  2) lamps     : 공원등(콘크리트 기초 + 흑회색 테이퍼 폴 + 장식 칼라 + 유백 글로브 + 갓) — 노을/야간 글로브 점등
-//  3) furniture : 2인 등받이 벤치(주철 프레임 + 목재 살) + 공원 안내판(쌍기둥 + 지도면) — R04 와 같은 aType/aPart
+//  2) lamps     : 공원등(콘크리트 기초 + 흑회색 테이퍼 폴 + 장식 칼라 + 유백 글로브 + 갓), 노을/야간 글로브 점등
+//  3) furniture : 2인 등받이 벤치(주철 프레임 + 목재 살) + 공원 안내판(쌍기둥 + 지도면), R04 와 같은 aType/aPart
 //                 퇴화 삼각형 분기로 한 InstancedMesh, 한 Draw Call
-// 외부 텍스처/GLB 0 B (기와 골,단청,목리,화강석,안내지도는 절차 셰이더). 공원 외곽선 = public/data/seoul-park-boundaries.json(OSM ODbL, 지연 fetch — JS 번들 0 B).
+// 외부 텍스처/GLB 0 B (기와 골,단청,목리,화강석,안내지도는 절차 셰이더). 공원 외곽선 = public/data/seoul-park-boundaries.json(OSM ODbL, 지연 fetch, JS 번들 0 B).
 // 배치는 ./park-props-placement.js (three.js 비의존). 그림자 투사는 끄고(추가 섀도 패스 Draw Call 0) 정자 마루,기둥 하부에
 // 처마 그늘 톤을 정점색으로 구워 넣는다.
 import * as THREE from '../three-ns.js';
@@ -22,11 +22,11 @@ const K = { paint: 0, globe: 1, lattice: 2, wood: 5, tile: 6, dancheong: 7, map:
 const MAX = { pavilions: 40, lamps: 700, furniture: 640 };
 const MAX_SIGNS = 120;
 
-// box([w, h, d], x, y, z, rgb, kind, part) / cyl([rTop, rBottom, h, seg], …) — add() 축약
+// box([w, h, d], x, y, z, rgb, kind, part) / cyl([rTop, rBottom, h, seg], …), add() 축약
 const boxer = add => (a, ...r) => add(new THREE.BoxGeometry(...a), ...r);
 const cyler = add => (a, ...r) => add(new THREE.CylinderGeometry(...a), ...r);
 
-// 곡선 처마 사모지붕 — half = 처마 끝 반폭, rise = 용마루(꼭지) 높이, 추녀 솟음 = 모서리일수록 처마가 들림
+// 곡선 처마 사모지붕, half = 처마 끝 반폭, rise = 용마루(꼭지) 높이, 추녀 솟음 = 모서리일수록 처마가 들림
 function roofSurface(half, rise, lift, down) {
   const g = new THREE.PlaneGeometry(half * 2, half * 2, 20, 20).rotateX(down ? Math.PI / 2 : -Math.PI / 2);
   const p = g.attributes.position;
@@ -58,7 +58,7 @@ function buildPavilionGeometry() {
     cyl([0.13, 0.14, 0.9, 10], sx * C, TOP + 0.14 + 0.45, sz * C, shadeCol, K.wood);
     cyl([0.125, 0.13, COL_TOP - TOP - 1.04, 10], sx * C, (TOP + 1.04 + COL_TOP) / 2, sz * C, column, K.wood);
   }
-  // 우물마루(목재 결) — 기단 위 0.5m, 귀틀로 둘러싼 마루 하부
+  // 우물마루(목재 결), 기단 위 0.5m, 귀틀로 둘러싼 마루 하부
   const FL = TOP + 0.5;
   box([C * 2 + 0.3, 0.1, C * 2 + 0.3], 0, FL, 0, floor, K.wood);
   box([C * 2 + 0.36, 0.5, C * 2 + 0.36], 0, TOP + 0.25, 0, shadeCol, K.wood);   // 마루 귀틀(하부 그늘 톤)

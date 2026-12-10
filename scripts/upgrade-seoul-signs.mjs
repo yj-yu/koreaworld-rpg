@@ -10,7 +10,8 @@ import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 
 const ROOT = process.cwd();
 const SHOPS_ZIP = process.argv.find(a => a.startsWith('--shops-zip='))?.slice(12) || '/home/antigravity/korea-gis-cache/shops_20260930.zip';
-const MAX_PER_CHUNK = 96;
+const MAX_PER_CHUNK = +(process.argv.find(a => a.startsWith('--max='))?.slice(6) || 96);
+const SHOPS_DIR = process.argv.find(a => a.startsWith('--shops-dir='))?.slice(12) || '';
 
 const manifestPath = path.join(ROOT, 'public/chunks/manifest.json');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -81,14 +82,15 @@ function nearestRoadYaw(wx, wz, roads) {
 async function main() {
   const t0 = Date.now();
   const byChunk = new Map();
-  const listOut = execFileSync('unzip', ['-Z1', SHOPS_ZIP], { encoding: 'utf8' });
+  const listOut = SHOPS_DIR ? fs.readdirSync(SHOPS_DIR).join('\n') : execFileSync('unzip', ['-Z1', SHOPS_ZIP], { encoding: 'utf8' });
   const csvNames = listOut.split(/\r?\n/).filter(n => n.endsWith('.csv') && (n.includes('_서울_') || n.includes('_경기_') || n.includes('_인천_')));
   let parsedRows = 0, matchedRows = 0;
 
   for (const csvName of csvNames) {
     await new Promise((resolve, reject) => {
-      const proc = spawn('unzip', ['-p', SHOPS_ZIP, csvName], { stdio: ['ignore', 'pipe', 'ignore'] });
-      const rl = readline.createInterface({ input: proc.stdout, crlfDelay: Infinity });
+      const proc = SHOPS_DIR ? null : spawn('unzip', ['-p', SHOPS_ZIP, csvName], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const input = proc ? proc.stdout : fs.createReadStream(path.join(SHOPS_DIR, csvName));
+      const rl = readline.createInterface({ input, crlfDelay: Infinity });
       let first = true;
       rl.on('line', line => {
         if (first) { first = false; return; }
@@ -118,7 +120,7 @@ async function main() {
         matchedRows++;
       });
       rl.on('close', resolve);
-      proc.on('error', reject);
+      (proc || input).on('error', reject);
     });
     console.log(`[CSV] ${csvName} done (matched=${matchedRows.toLocaleString()})`);
   }

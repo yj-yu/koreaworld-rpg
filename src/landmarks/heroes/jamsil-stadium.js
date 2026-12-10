@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — jamsil-stadium (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, jamsil-stadium (src/landmarks/index.js에서 무변경 이전)
 
 export function buildJamsilStadium(A) {
   // 조선 백자 곡선형 올림픽주경기장 (DEM 요철 대비 -7m 스커트 + +14m 플린스)

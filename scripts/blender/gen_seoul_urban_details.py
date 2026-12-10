@@ -1,13 +1,13 @@
 """
-scripts/blender/gen_seoul_urban_details.py — Blender 4.0.2 Headless Seoul Iconic Urban & Building Details Pack (Track B)
+scripts/blender/gen_seoul_urban_details.py, Blender 4.0.2 Headless Seoul Iconic Urban & Building Details Pack (Track B)
 
 Generates 4 pedestrian-eye-level (1.65m) photorealistic, single-mesh ('Asset'), vertex-colored (COLOR_0),
 outward-normal, slope-skirted GLB assets (1:1 meters, Three.js Y-up via export_yup=True;
 Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/seoul-convenience-front.glb — Korean 24h convenience store / corner cafe streetfront (<36 KB, <680 tris)
-  2. public/models/seoul-rooftop-sign.glb      — Gangnam/Myeongdong/Jongno rooftop LED media billboard frame (<28 KB, <480 tris)
-  3. public/models/seoul-subway-totem.glb      — Seoul Metro illuminated pole sign totem (<24 KB, <420 tris)
-  4. public/models/seoul-crosswalk-shade.glb   — Seoul giant octagonal crosswalk sunshade canopy (그늘막, <26 KB, <460 tris)
+  1. public/models/seoul-convenience-front.glb, Korean 24h convenience store / corner cafe streetfront (<36 KB, <680 tris)
+  2. public/models/seoul-rooftop-sign.glb, Gangnam/Myeongdong/Jongno rooftop LED media billboard frame (<28 KB, <480 tris)
+  3. public/models/seoul-subway-totem.glb, Seoul Metro illuminated pole sign totem (<24 KB, <420 tris)
+  4. public/models/seoul-crosswalk-shade.glb, Seoul giant octagonal crosswalk sunshade canopy (그늘막, <26 KB, <460 tris)
 
 Vertex-color night-glow calibration (100% isolated from existing 18 GLBs in src/props/rooftop-props.js):
   - FASCIA_WH  sRGB(0.95, 0.90, 0.70) at Z=2.75..3.35 -> existing wG warm-white dusk/night fascia glow

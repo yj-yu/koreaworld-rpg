@@ -1,11 +1,11 @@
-// R06 따릉이(서울 공공자전거) 대여소 배치 — three.js 비의존 순수 함수.
+// R06 따릉이(서울 공공자전거) 대여소 배치, three.js 비의존 순수 함수.
 // 앵커 = 지하철역 출구(subway.js 가 차도,건물 밖으로 스냅한 exitX/Z, 50역) + 한강공원 진입로(아래 HANGANG_GATES).
 // 각 앵커에서 가장 가까운 간선(c1/c2) 보도 리본으로 스냅해 연석 쪽 시설대(furniture zone)에 거치대 열을 세운다.
 // 실제 대여소 번호,위치(서울 열린데이터광장 공공자전거 대여소 정보)를 반영한 것이 아니라 "역 출구,공원 진입로 인근 보도"
 // 규칙에 따른 근사 배치이며, 거치대 수,대여 중 빈 거치대도 결정적 해시로 정한 예시값이다(실측 아님).
 import { SIDEWALK_W, SIDEWALK_LIFT, carriagewayIndex, circleIndex, runSampler, ribbonHeight, inSidewalk, hash } from './sidewalk-props-placement.js';
 
-// 한강공원 진입로 근사 좌표 [lat, lon] — 11개 한강공원 대표 진입부(역 출구,나들목 인근). approx: 공원 단위 대표점이며
+// 한강공원 진입로 근사 좌표 [lat, lon], 11개 한강공원 대표 진입부(역 출구,나들목 인근). approx: 공원 단위 대표점이며
 // 개별 나들목 실측 좌표가 아니므로 반경 250m 안 가장 가까운 간선 보도로 스냅한다.
 // 광나루,잠실,뚝섬,잠원,반포,이촌,여의도,망원,양화,난지,강서
 export const HANGANG_GATES = [

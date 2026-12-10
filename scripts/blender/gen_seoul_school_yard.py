@@ -1,8 +1,8 @@
 """
-scripts/blender/gen_seoul_school_yard.py — [BLDG-B86] Low-poly Korean school sports-yard plate (Blender 4.x headless)
+scripts/blender/gen_seoul_school_yard.py, [BLDG-B86] Low-poly Korean school sports-yard plate (Blender 4.x headless)
 
 Generates public/models/school-yard.glb: one vertex-coloured (COLOR_0) mesh, 1:1 metres, Y-up
-(Blender (x, y, z) -> Three.js (x, z, -y)). Target: under 400 tris and 10–16 KB.
+(Blender (x, y, z) -> Three.js (x, z, -y)). Target: under 400 tris and 10~16 KB.
 
 Reference size REF_X × REF_Y = 84 × 48 m, the median plate in the B85 data: 2(L + 3) × 2(|g| + 3).
 Long axis = local +X, matching the playground row axis t. At runtime the plate is scaled to each row:

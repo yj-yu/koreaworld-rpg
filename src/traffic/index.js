@@ -10,7 +10,9 @@ export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { assetUrl, pointInPoly, fmt, segProj } from '../streamer.js';
+import { loadTransitPoints, TRANSIT_KIND } from '../transit-points.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { parseRoadNames, pickRoadName, signNumbers } from './road-names.js';
 
 export const loadTrafficPack = async url => {
   const [r, m] = await Promise.all([
@@ -133,6 +135,42 @@ export function pickRoadSignIdx(x, z, yaw, signs = getTrafficMeta().roadSigns) {
   return best;
 }
 
+// 교차로 도로명판 아틀라스(2048x2048, 512x128 칸 64개). 칸 내용은 지금 보이는 신호등 머리의 실제 도로명으로 바꿔 그립니다.
+const RS_FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+function drawRoadSignCell(ctx, i, ko, en, nums) {
+  const ox = (i & 3) * 512, oy = (i >> 2) * 128;
+  ctx.fillStyle = '#004C97';
+  ctx.fillRect(ox, oy, 512, 128);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(ox + 8, oy + 8, 496, 112, 8); else ctx.rect(ox + 8, oy + 8, 496, 112);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const s of [-1, 1]) {
+    const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
+    ctx.beginPath();
+    ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
+    ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
+    ctx.closePath(); ctx.fill();
+  }
+  let tx0 = ox + 70, tx1 = ox + 442;
+  if (nums) {
+    ctx.font = `700 30px ${RS_FONT}`;
+    ctx.fillText(String(nums[0]), ox + 92, oy + 64, 52);
+    ctx.fillText(String(nums[1]), ox + 420, oy + 64, 52);
+    tx0 = ox + 124; tx1 = ox + 388;
+  }
+  const cx = (tx0 + tx1) / 2, w = tx1 - tx0;
+  ctx.font = `800 ${ko.length > 7 ? 40 : 50}px ${RS_FONT}`;
+  ctx.fillText(ko, cx, oy + 50, w);
+  ctx.fillStyle = '#eef5ff';
+  ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
+  ctx.fillText(en, cx, oy + 96, w);
+}
+
 function buildRoadSignAtlas(signs) {
   if (typeof document === 'undefined') return new THREE.CanvasTexture({ width: 1, height: 1 });
   const cv = document.createElement('canvas');
@@ -140,31 +178,10 @@ function buildRoadSignAtlas(signs) {
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#004C97';
   ctx.fillRect(0, 0, 2048, 2048);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (let i = 0; i < Mmin(64, signs.length); i++) {
-    const ox = (i & 3) * 512, oy = (i >> 2) * 128;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(ox + 8, oy + 8, 496, 112, 8);
-    else ctx.rect(ox + 8, oy + 8, 496, 112);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    for (const s of [-1, 1]) {
-      const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
-      ctx.beginPath();
-      ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
-      ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
-      ctx.closePath(); ctx.fill();
-    }
-    ctx.font = '800 50px "Noto Sans CJK KR","Noto Sans KR","Malgun Gothic",sans-serif';
-    ctx.fillText(signs[i][0], ox + 256, oy + 50, 356);
-    ctx.fillStyle = '#eef5ff';
-    ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
-    ctx.fillText(signs[i][1], ox + 256, oy + 96, 356);
-  }
-  return Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  for (let i = 0; i < Mmin(64, signs.length); i++) drawRoadSignCell(ctx, i, signs[i][0], signs[i][1], null);
+  const t = Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  t.userData.ctx = ctx;
+  return t;
 }
 
 function mkEdge(id, u, v, c, w, pts, ys) {
@@ -304,6 +321,45 @@ export function buildRoadGraph(mapRoads, places, zones) {
 }
 
 // motion[0..13]: 0:distance 1:speed 2:dwell 3:stopCooldown 4:x 5:y 6:z 7:tx 8:tz 9:yaw 10:pitch 11:pitchRise 12:matrixPitch 13:matrixYaw
+// 실제 서울 버스정류장(Overture, ODbL)을 버스 통행 간선(e.b)의 우측 진행 방향 엣지에 붙인다.
+// 매칭이 하나라도 되면 역,구청 기반 임시 정류장을 실제 정류장으로 교체한다. 엣지당 정류장 1개(가장 가까운 것).
+export function fuseRealBusStops(graph, pts) {
+  if (!graph || !pts?.count) return 0;
+  const { edges, edgeBuckets, busStops } = graph, BUCKET = 250, best = new Map();
+  for (let i = 0; i < pts.count; i++) {
+    if (pts.kinds[i] !== TRANSIT_KIND.BUS) continue;
+    const x = pts.xs[i], z = pts.zs[i];
+    let be = null, bd = Infinity, bs = 0;
+    eachNear(edgeBuckets, Mfloor(x / BUCKET), Mfloor(z / BUCKET), eid => {
+      const e = edges[eid], P = e.pts;
+      if (!e.b || e.bridge || e.L < 40) return;
+      const lim = e.w / 2 + 9;
+      for (let j = 0; j + 3 < P.length; j += 2) {
+        const ax = P[j], az = P[j + 1], dx = P[j + 2] - ax, dz = P[j + 3] - az, L2 = dx * dx + dz * dz;
+        if (L2 < 1) continue;
+        const t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = x - ax - dx * t, pz = z - az - dz * t, d2 = px * px + pz * pz;
+        // 우측통행: 정류장은 진행 방향 오른쪽 법선 (−dz, dx) 쪽에 있어야 한다
+        if (d2 >= bd || d2 > lim * lim || px * -dz + pz * dx <= 0) continue;
+        bd = d2; be = e; bs = e.cumLen[j >> 1] + t * Msqrt(L2);
+      }
+    });
+    if (!be) continue;
+    const prev = best.get(be.id);
+    if (!prev || bd < prev.d2) best.set(be.id, { d2: bd, s: bs, i });
+  }
+  if (!best.size) return 0;
+  for (const e of edges) { e.stopS = -1; e.sn = ''; }
+  busStops.length = 0;
+  for (const [eid, m] of best) {
+    const e = edges[eid];
+    e.stopS = Mmin(e.L - 18, Mmax(18, m.s));
+    e.sn = pts.nameOf(m.i) || '정류소';
+    busStops.push({ name: e.sn, edgeId: eid, x: pts.xs[m.i], z: pts.zs[m.i], real: 1 });
+  }
+  graph.busStopsVersion = (graph.busStopsVersion || 0) + 1;
+  return busStops.length;
+}
+
 function sampleEdgeAt(e, motion, out) {
   const s = motion[0], P = e.pts, C = e.cumLen, clamped = Mmax(0, Mmin(e.L, s));
   let idx = 0;
@@ -467,6 +523,36 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
   };
   const signMesh = makeIM(signGeo, signMat, MAX_HEADS, 'traffic-road-signs');
+  // 실제 도로명판: road-names.bin 을 받으면 칸을 동적으로 배정(같은 도로명,번호는 칸 공유), 없으면 기존 64개 간선도로 표로 대체
+  let roadNames = null;
+  const rnCells = new Map(), rnHead = new Array(MAX_HEADS).fill(null);
+  const readyRoadNames = fetch(assetUrl('data/road-names.bin')).then(r => (r.ok ? r.arrayBuffer() : null)).then(ab => {
+    roadNames = ab ? parseRoadNames(ab) : null;
+    if (roadNames && Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); }
+    return !!roadNames;
+  }).catch(() => false);
+  const assignRoadCells = () => {
+    const ctx = signTex.userData.ctx;
+    if (!ctx) return;
+    const want = new Map();
+    for (let h = 0; h < activeHeadCount; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
+    for (const k of [...rnCells.keys()]) if (!want.has(k)) rnCells.delete(k);
+    const used = new Set(rnCells.values());
+    let dirty = false, free = 0;
+    for (const [k, r] of want) {
+      if (rnCells.has(k)) continue;
+      while (free < 64 && used.has(free)) free++;
+      if (free >= 64) break;
+      rnCells.set(k, free); used.add(free);
+      drawRoadSignCell(ctx, free, r.ko, r.en, r.nums);
+      dirty = true;
+    }
+    for (let h = 0; h < activeHeadCount; h++) {
+      const c = rnHead[h] ? rnCells.get(rnHead[h].key) : undefined;
+      if (c !== undefined) { signCells[h * 2] = c & 3; signCells[h * 2 + 1] = c >> 2; }
+    }
+    if (dirty) signTex.needsUpdate = true;
+  };
   poleMesh.count = lampMesh.count = signMesh.count = 0;
   for (let i = 0; i < MAX_HEADS * 3; i++) lampMesh.setColorAt(i, _bulbs[0]);
   lampMesh.instanceColor.needsUpdate = true;
@@ -536,6 +622,10 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   const readySignals = fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null))
     .then(ab => (ab ? fuseRealSignals(parseSeoulSignals(ab)) : 0))
+    .catch(() => 0);
+  let realBusStops = 0;
+  const readyBusStops = loadTransitPoints(assetUrl('data/seoul-transit-points.bin'))
+    .then(p => (disposed ? 0 : (realBusStops = fuseRealBusStops(graph, p))))
     .catch(() => 0);
 
   function pickSpawnEdge(px, pz, wantBus, salt) {
@@ -637,8 +727,16 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         const sw = coll?.sidewalkAt?.(mx, mz), my = (sw > -1e8 && Mabs(sw - gh) < 2.2) ? sw : gh;
         const h = activeHeadCount++;
         headL[h] = L; headA[h] = ax;
-        const si = pickRoadSignIdx(mx, mz, yaw, roadSigns);
-        headSign[h] = si; signCells[h * 2] = si & 3; signCells[h * 2 + 1] = si >> 2;
+        const rn = roadNames ? pickRoadName(roadNames, mx, mz, yaw) : null;
+        if (rn) {
+          const nums = roadNames.numbers ? signNumbers(rn) : null;
+          rnHead[h] = { ko: rn.ko, en: rn.en, nums, key: rn.ko + (nums ? '|' + nums.join('|') : '') };
+          headSign[h] = 255;
+        } else {
+          rnHead[h] = null;
+          const si = pickRoadSignIdx(mx, mz, yaw, roadSigns);
+          headSign[h] = si; signCells[h * 2] = si & 3; signCells[h * 2 + 1] = si >> 2;
+        }
         const p4 = h * 4; headPose[p4] = mx; headPose[p4 + 1] = my; headPose[p4 + 2] = mz; headPose[p4 + 3] = yaw;
         setM(poleMesh, h, mx, my, mz, 0, yaw);
         signMesh.setMatrixAt(h, _m4);
@@ -647,6 +745,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       }
     }
     lastLightCommit = commitTag;
+    if (roadNames) assignRoadCells();
     poleMesh.count = signMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
     poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = signMesh.instanceMatrix.needsUpdate = signCellAttr.needsUpdate = true;
   }
@@ -826,14 +925,14 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb,
+    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
       const heads = [];
       for (let i = 0; i < activeHeadCount; i++) {
-        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 }), rs = roadSigns[headSign[i]];
-        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1], roadIdx: headSign[i], roadKo: rs?.[0] || '', roadEn: rs?.[1] || '' });
+        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 }), rs = rnHead[i] ? [rnHead[i].ko, rnHead[i].en] : roadSigns[headSign[i]];
+        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1], roadIdx: headSign[i], roadKo: rs?.[0] || '', roadEn: rs?.[1] || '', roadNums: rnHead[i]?.nums || null });
       }
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
@@ -844,7 +943,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length,
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops,
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },

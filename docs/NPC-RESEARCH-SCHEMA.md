@@ -1,5 +1,5 @@
-# SeoulSim — Data, Manifest & Telemetry Schema Specification
-# 서울심(SeoulSim) — 데이터,매니페스트,텔레메트리 스키마 명세
+# SeoulSim, Data, Manifest & Telemetry Schema Specification
+# 서울심(SeoulSim), 데이터,매니페스트,텔레메트리 스키마 명세
 
 Schema specifications for `public/data/npc/seoul-citizens.json`, `public/data/npc/manifest.json`, and JSONL simulation traces emitted by `scripts/run-npc-sim.mjs`.
 
@@ -20,7 +20,7 @@ Compact JSON cohort file (`< 180 KB` raw; committed file is `176,354 B` / `172.3
 | `count` | `number` | Total number of citizens (`125`) |
 | `citizens` | `CitizenRecord[]` | Array of spatially grounded NPK citizen records |
 
-### `CitizenRecord` — 23-Column `nvidia/Nemotron-Personas-Korea` Schema + Seoul Spatial Anchors
+### `CitizenRecord`, 23-Column `nvidia/Nemotron-Personas-Korea` Schema + Seoul Spatial Anchors
 
 | # | Field | Type | Origin / Description |
 |---:|---|---|---|
@@ -158,7 +158,7 @@ Allowed `activity` values: `home_rest`, `commute_transit`, `work_focus`, `lunch_
 }
 ```
 
-### 3.4 `type: "summary"` (Final Line — Reproducibility & Quantitative Metrics)
+### 3.4 `type: "summary"` (Final Line, Reproducibility & Quantitative Metrics)
 Contains `seed`, `district`, `intervention`, `tier`, `hours`, `stepMin`, `agentCount`, `tickCount`, `dialogueCount`, `hvr`, `registerDistribution` (`L0..L3`), `activityDistribution`, `shelterStepCount`, `daytimeAgentSteps`, `shelterShiftRate`, `diffusionSeedCount`, `diffusionReachedCount`, `diffusionReach`, `diffusionEvents`, `uniqueMemories`, `totalMemories`, `totalDistanceKm`, and `determinismHash` (SHA-256 hex of the full trace excluding wall-clock timestamps).
 
 ---

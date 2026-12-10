@@ -10,7 +10,7 @@ import {
 } from '../src/districts.js';
 
 const seam = [37.46, 126.915];
-// [JS-DIET-3] 자치구 메타는 world-static.json에서 주입 — 동,경계 로드 전 최근접 시드 폴백 검증을 위해 먼저 주입
+// [JS-DIET-3] 자치구 메타는 world-static.json에서 주입, 동,경계 로드 전 최근접 시드 폴백 검증을 위해 먼저 주입
 assert.equal(SEOUL_DISTRICTS.length, 0);
 setSeoulDistricts(JSON.parse(readFileSync(new URL('../public/' + WORLD_STATIC_URL, import.meta.url), 'utf8')).districts);
 assert.equal(SEOUL_DISTRICTS.length, 25);

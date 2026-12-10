@@ -1,4 +1,4 @@
-// R03 버스정류장 쉘터 배치 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
+// R03 버스정류장 쉘터 배치 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
 // 사용: node tests/bus-stops.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +6,8 @@ import { Scene } from 'three';
 import { segD } from '../src/props/streetlight-placement.js';
 import { placeBusStops, stopAnchors, SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT } from '../src/props/bus-stop-placement.js';
 import { createBusStops } from '../src/props/bus-stops.js';
-import { buildRoadGraph } from '../src/traffic/index.js';
+import { buildRoadGraph, fuseRealBusStops } from '../src/traffic/index.js';
+import { parseTransitPoints, TRANSIT_KIND } from '../src/transit-points.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
@@ -100,14 +101,9 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   assert.equal(released, 6, 'meshes, geometries and materials released exactly once');
 }
 
-// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로,건물 — 차도,건물 침범 0건
-{
-  const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
-  const graph = buildRoadGraph(manifest.mapRoads, manifest.places, manifest.zones);
-  const all = stopAnchors(graph);
-  assert.equal(all.length, graph.busStops.length);
-  assert.equal(all.length, 53, `expected 53 traffic bus stops, got ${all.length}`);
-  const chunk = await createRealChunkReader();
+// 실데이터: traffic buildRoadGraph 53개 정류장 앵커 × 주변 3×3 Near 청크(OSM ODbL) 도로,건물, 차도,건물 침범 0건
+const chunk = await createRealChunkReader();
+async function checkRealAnchors(all, label, minRatio) {
   const placedAll = [];
   for (const a of all) {
     const tx0 = Math.floor(a.x / CHUNK_SIZE), tz0 = Math.floor(a.z / CHUNK_SIZE);
@@ -130,6 +126,29 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
     assert.ok(Math.hypot(p.x - a.x, p.z - a.z) < 56, `${a.name}: shelter drifted ${Math.hypot(p.x - a.x, p.z - a.z).toFixed(1)}m`);
     placedAll.push(p);
   }
-  assert.ok(placedAll.length >= Math.ceil(all.length * 0.6), `only ${placedAll.length}/${all.length} stops placed on sidewalks`);
-  console.log(`[PASS] R03 bus stops real chunks: ${placedAll.length}/${all.length} 정류장 쉘터 보도 안착, 차도,건물 침범 0건`);
+  assert.ok(placedAll.length >= Math.ceil(all.length * minRatio), `${label}: only ${placedAll.length}/${all.length} stops placed on sidewalks`);
+  console.log(`[PASS] R03 bus stops real chunks (${label}): ${placedAll.length}/${all.length} 정류장 쉘터 보도 안착, 차도,건물 침범 0건`);
+}
+{
+  const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
+  const graph = buildRoadGraph(manifest.mapRoads, manifest.places, manifest.zones);
+  const all = stopAnchors(graph);
+  assert.equal(all.length, graph.busStops.length);
+  assert.equal(all.length, 53, `expected 53 traffic bus stops, got ${all.length}`);
+  await checkRealAnchors(all, '역,구청 임시', 0.6);
+
+  // 실제 서울 버스정류장(Overture ODbL, public/data/seoul-transit-points.bin) 융합: 우측 진행 엣지, 엣지당 1곳
+  const pts = parseTransitPoints(fs.readFileSync('public/data/seoul-transit-points.bin'));
+  let nBus = 0;
+  for (let i = 0; i < pts.count; i++) if (pts.kinds[i] === TRANSIT_KIND.BUS) nBus++;
+  assert.ok(nBus >= 8000, `expected 8000+ real Seoul bus stops, got ${nBus}`);
+  const fused = fuseRealBusStops(graph, pts);
+  assert.equal(fused, graph.busStops.length);
+  assert.ok(fused >= 2500, `only ${fused} real stops fused onto bus edges`);
+  assert.ok(graph.busStops.every(s => s.real && graph.edges[s.edgeId].stopS >= 18), 'synthetic stops replaced');
+  // 정류장 점은 진행 방향 오른쪽 (엣지 끝 18 m 클램프,곡선 구간 예외 허용)
+  const rightSide = graph.busStops.filter(s => { const a = stopAnchors({ busStops: [s], edges: graph.edges })[0]; return (s.x - a.x) * -a.tz + (s.z - a.z) * a.tx > 0; }).length;
+  assert.ok(rightSide >= fused * 0.95, `right-hand side ${rightSide}/${fused}`);
+  const realAnchors = stopAnchors(graph), sample = realAnchors.filter((_, i) => i % 25 === 0);
+  await checkRealAnchors(sample, `실제 ${fused}곳 중 표본`, 0.45);
 }

@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — seoul-station (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, seoul-station (src/landmarks/index.js에서 무변경 이전)
 
 function buildExteriorClock(A) {
   // Plaza-facing dial, sized and mounted approximately within the existing facade.
