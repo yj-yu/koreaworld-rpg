@@ -424,7 +424,8 @@ function buildChunkMesh(buf, lod, skip) {
             wq(wallB, xi, zi, xj, zj, base, st - 1.1, nx, nz, .2, .21, .22); wq(wallB, xi, zi, xj, zj, st - 1.1, st, nx, nz, .5, .5, .48);
             for (let f = 1; f < sb; f++) wq(wallB, ...ep(f / sb - .18 / L, .03), ...ep(f / sb + .18 / L, .03), base, st - 1.1, nx, nz, .03, .03, .03);
           } else {
-            quad(shopB, [[xi, b0, zi, u0, vb], [xj, b0, zj, u0 + sb, vb], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, 0, nz, ...sc);
+            // [BLDG-A65] 법선 y = 칸 폭(m) / 500 — 상가 띠 셰이더(data/streamer-shaders.json, scripts/patches/a65.mjs)가 글자 간격을 칸 폭과 무관하게 맞추려고 읽음(기울기 0.8° 미만)
+            quad(shopB, [[xi, b0, zi, u0, vb], [xj, b0, zj, u0 + sb, vb], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, L / sb / 500, nz, ...sc);
             const sa = max(1.6 / L, .5 - 6 / L);
             let c = fl(rR(mx, mz) * 7);
             if (k == 3 && L > 5.2 && r2 < .5 && !glass && !seq(48).some(q => inB(...ep(sa + (1 - 2 * sa) * q / 48, .15)))) {
