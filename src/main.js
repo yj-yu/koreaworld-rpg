@@ -14,6 +14,7 @@ import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
+import { createAutoFly, FLY_MAX } from './autofly.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import './ui/ui.css';
 
@@ -86,7 +87,7 @@ const B = bounds(), WB = KOREA_WORLD_BOUNDS, inCore = (x, z) => x >= B.x0 + 1500
 const clampW = p => { p.x = Mn(WB.x1 - 50, Mx(WB.x0 + 50, p.x)); p.z = Mn(WB.z1 - 50, Mx(WB.z0 + 50, p.z)); };
 const surfaceAt = (x, z, c = Infinity, s = 2.8) => {
   const g = heightAt(x, z);
-  return Mx(g, pickY(pickY(coll?.surfaceAt?.(x, z, c, s) ?? g, streamer?.deckHeightAt?.(x, z, c, s), c), hanRiver?.deckHeightAt?.(x, z, c, s), c));
+  return Mx(g, R.landmarks?.platformAt(x, z, c, s) ?? g, pickY(pickY(coll?.surfaceAt?.(x, z, c, s) ?? g, streamer?.deckHeightAt?.(x, z, c, s), c), hanRiver?.deckHeightAt?.(x, z, c, s), c));
 };
 const T = UI.t, LSK = UI.lsK, HP = UI.hudP, upCam = () => camera.updateProjectionMatrix();
 
@@ -143,6 +144,7 @@ const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
 };
 
 const clock = { elapsedTime: 0, _t: performance.now(), getDelta() { const n = performance.now(), d = (n - this._t) * 1e-3; this._t = n; this.elapsedTime += d; return d; } };
+const autoFly = createAutoFly(coll, heightAt);
 const tmp = V3(), velVec = V3(), _fD = V3(), _fR = V3(), _fW = V3(), _camFwd = V3(0, 0, -1), _shotP = V3(), shelV = V3();
 const getLazy = once(() => import('./lazy-entry.js').then(m => m.createLazy([
   scene, camera, renderer, sun, manifest, st, keys, coll, map, env, streamer, zeroHitch, labels, clock, skins, R,
@@ -162,11 +164,11 @@ const ensureNpc = () => (R.npc ? Promise.resolve(R.npc) : (npcP ||= getLazy().th
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { R.npc?.dispose(); R.npc = npcP = null; };
 const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
-const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen || R.phone?.open);
+const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
 const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P }))));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
 const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
-  st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
+  st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, THREE, camera, velVec, toLL, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
   guAt: (x, z) => detectSeoulDistrictStrict(...toLL(x, z))?.name, phone: () => window.__game.phone?.(),
 })).then(i => (R.interact = i)));
 
@@ -181,7 +183,7 @@ const walking = createWalking(
 const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
-const togglePhone = once(() => import(/* @vite-ignore */ new URL('phone/phone.js', D.baseURI).href).then(m => m.createPhone({ G: window.__game, THREE: { Group: THREE.Group, Mesh: THREE.Mesh, MeshStandardMaterial: THREE.MeshStandardMaterial, Vector3: THREE.Vector3, CylinderGeometry: THREE.CylinderGeometry, TorusGeometry: THREE.TorusGeometry, BoxGeometry: THREE.BoxGeometry }, toast, safeTeleport, toggleCar, ws: boot.worldStatic })).then(p => (R.phone = p))), phoneT = () => togglePhone().then(p => p.toggle());
+const togglePhone = once(() => import(/* @vite-ignore */ new URL('phone/phone.js', D.baseURI).href).then(m => m.createPhone({ G: window.__game, assetUrl, THREE: { Group: THREE.Group, Mesh: THREE.Mesh, MeshStandardMaterial: THREE.MeshStandardMaterial, Vector3: THREE.Vector3, CylinderGeometry: THREE.CylinderGeometry, TorusGeometry: THREE.TorusGeometry, BoxGeometry: THREE.BoxGeometry }, toast, safeTeleport, toggleCar, ws: boot.worldStatic }))), phoneT = () => togglePhone().then(p => p.toggle());
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
 $('menu-btn').onclick = $('mb-menu').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
 $('mb-search').onclick = () => openSearch(); $('mb-phone').onclick = () => $('phone-btn')?.click(); $('mini').onclick = () => D.body.classList.contains('mb-touch') && map.toggleBig(st);
@@ -218,7 +220,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
-  keyActions[e.code]?.(e);
+  if (e.code === 'KeyZ' && st.mode !== 'drive') toggleAutoFly(); else keyActions[e.code]?.(e);
   // Z: 자동 주행(지도에서 목적지 선택, 이미 고른 목적지가 있으면 바로 출발), Shift+Z: 목적지 없이 도로 따라, 다시 Z: 해제
   if (e.code === 'KeyZ' && st.mode === 'drive' && !fleet.isAircraft) ensureTraffic().then(t => t.autopiloting || e.shiftKey || !map.pickDest ? t.autopilot() : map.dest ? t.autopilot(true, map.dest.x, map.dest.z) : map.pickDest('자동 주행 목적지').then(d => d && t.autopilot(true, d.x, d.z)));
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -240,8 +242,10 @@ canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 
 let toastT;
 function toast(msg) { const t = $(HP[8]); if (!t) return; t.textContent = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (t.style.opacity = 0), 1800); }
 
+const kHint = D.querySelector('#keys .k-hint'), kHint0 = kHint?.innerHTML;
 function setMode(m) {
   if (m === st.mode) return;
+  if (autoFly.on) stopAF();
   if (m !== 'walk') { fleet.stowParachute(true); traffic.toggleBusRide(true); }
   let bailed = false;
   if (st.mode === 'drive') {
@@ -259,7 +263,7 @@ function setMode(m) {
   }
   st.mode = m;
   const [ml, mc] = UI.m[m === 'walk' ? 0 : m === 'fly' ? 3 : fleet.isAircraft ? 2 : 1], me = $(HP[9]);
-  me.textContent = ml; me.style.background = mc; $(HP[10]).style.display = m === 'walk' ? 'none' : 'block'; person.visible = m !== 'drive';
+  me.textContent = ml; me.style.background = mc; if (kHint) kHint.innerHTML = m === 'fly' ? '<b>Z</b>자동 비행 <b>Space/C</b>상승,하강 <b>Shift</b>최고 1000km/h' : kHint0; $(HP[10]).style.display = m === 'walk' ? 'none' : 'block'; person.visible = m !== 'drive';
 }
 
 function toggleCar(force = false) {
@@ -281,7 +285,7 @@ async function teleport(x, z) {
   if (Mh(x - P.x, z - P.z) > 1800) streamer.preempt(x, z);
   const snapY = () => { const y = surfaceAt(P.x, P.z); coll.push(P, .4, y + .5); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
-  streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P); quests?.onTeleport?.(P); subway.refreshHeights?.();
+  streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P); quests?.onTeleport?.(P); subway.refreshHeights?.(P);
   snapY(); syncP(); updateHud(1);
   await ensureZones();
   if (zones?.ensureAt && zones?.activeAt?.(x, z)) { await zones.ensureAt(x, z); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); syncP(); }
@@ -317,11 +321,31 @@ map.onPick = (x, z) => { safeTeleport(x, z); };
   for (const [label, lat, lon] of UI.krJ) { const [x, z] = toXZ(lat, lon); mkB(label, () => safeTeleport(x, z, label, lat, lon)); }
 }
 
+// 자동 비행(Z): 공용 목적지 선택(큰 지도)으로 고른 곳까지 이륙, 순항, 착륙. 다시 Z나 수동 조작으로 해제.
+const flyBadge = t => { $(HP[9]).textContent = t; }, stopAF = () => { autoFly.stop(); map.clearDest(); flyBadge(UI.m[3][0]); };
+function toggleAutoFly() {
+  if (autoFly.on) { stopAF(); toast('🛑 자동 비행 해제'); return; }
+  map.pickDest('자동 비행 목적지').then(d => {
+    if (!d) return;
+    if (st.mode !== 'fly') setMode('fly');
+    autoFly.start(d); toast('🚀 자동 비행 시작' + (d.label ? ': ' + d.label : ''));
+  });
+}
+let flyBoost = 0;
 function updateFly(dt) {
-  const [fwd, side, , upd] = axes(keys), sp = keys.has(UI.ax[8]) ? 140 : 40, cp = Mc(st.camPitch);
-  _fD.set(-Ms(st.camYaw) * cp, -Ms(st.camPitch), -Mc(st.camYaw) * cp); _fR.set(Mc(st.camYaw), 0, -Ms(st.camYaw));
-  _fW.set(0, upd, 0).addScaledVector(_fD, fwd).addScaledVector(_fR, side);
-  if (_fW.lengthSq() > 0) _fW.normalize().multiplyScalar(sp);
+  const [fwd, side, , upd] = axes(keys), cp = Mc(st.camPitch), manual = fwd || side || upd;
+  // Shift를 누르고 있으면 140에서 최고 1000km/h까지 3초에 걸쳐 가속
+  flyBoost = keys.has(UI.ax[8]) || keys.has(UI.ax[9]) ? Mn(1, flyBoost + dt / 3) : 0;
+  const sp = flyBoost ? 140 + (FLY_MAX - 140) * flyBoost : 40;
+  if (autoFly.on && manual) { stopAF(); toast('🕹 수동 비행'); }
+  if (autoFly.on) {
+    if (autoFly.step(dt, P, _fW)) { const l = autoFly.dest.label; stopAF(); setMode('walk'); toast('🛬 도착' + (l ? ': ' + l : '')); return; }
+    const d = autoFly.dest; flyBadge('자동 ' + (Mh(d.x - P.x, d.z - P.z) / 1e3).toFixed(1) + 'km');
+  } else {
+    _fD.set(-Ms(st.camYaw) * cp, -Ms(st.camPitch), -Mc(st.camYaw) * cp); _fR.set(Mc(st.camYaw), 0, -Ms(st.camYaw));
+    _fW.set(0, upd, 0).addScaledVector(_fD, fwd).addScaledVector(_fR, side);
+    if (_fW.lengthSq() > 0) _fW.normalize().multiplyScalar(sp);
+  }
   st.flyVel.lerp(_fW, Mn(1, dt * 3));
   const pY = P.y; P.addScaledVector(st.flyVel, dt); velVec.copy(st.flyVel);
   const g = surfaceAt(P.x, P.z, pY, 1.2); if (P.y < g + 1) { P.y = g + 1; if (st.flyVel.y < 0) st.flyVel.y = 0; }
@@ -456,7 +480,7 @@ function stepWorld(dt, fdt, live) {
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   updateCamera(dt); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
-  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, subway, weather, R.interact]) s?.update(dt, P, env.tod);
+  for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact]) s?.update(dt, P, env.tod);
   for (const p of streetProps) p.update(dt, P);
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }

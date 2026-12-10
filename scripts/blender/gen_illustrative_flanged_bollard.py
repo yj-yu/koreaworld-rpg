@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_flanged_bollard.py
 Pass -- --blockout /tmp/bollard-before.glb to export the comparison model.
+Pass -- --round-washers to export the separate round-washer variant.
 """
 import argparse
 import math
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 
 FILENAME = "seoul-bollard-illustrative-flanged.glb"
+WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -49,9 +51,31 @@ def add_shell(vertices, faces, finishes, rings):
     finishes.append(rings[-1][2])
 
 
+def anchor_rings(x, y, round_washers):
+    # Split each hex edge at its midpoint to match the washer's 12 points
+    # while keeping a single closed shell and six flat bolt-head facets.
+    sides = 12 if round_washers else 6
+    rings = []
+    profile = (
+        (0.014, 0.019, True), (0.014, 0.023, True),
+        (0.010, 0.023, False), (0.010, 0.030, False), (0.008, 0.032, False),
+    )
+    for radius, z, washer in profile:
+        outline = []
+        for index in range(sides):
+            angle = math.tau * index / sides
+            split_hex_edge = round_washers and not washer and index % 2 == 1
+            reach = radius * math.cos(math.pi / 6) if split_hex_edge else radius
+            outline.append((x + reach * math.cos(angle), y + reach * math.sin(angle)))
+        rings.append((outline, z, STEEL))
+    return rings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", type=Path)
+    variant.add_argument("--round-washers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
 
@@ -85,17 +109,7 @@ def main():
     add_shell(vertices, faces, finishes, rings)
     if not args.blockout:
         for x, y in ((-0.083, -0.083), (-0.083, 0.083), (0.083, -0.083), (0.083, 0.083)):
-            # One profile per anchor groups the washer and chamfered bolt head.
-            anchor = []
-            for radius, z in ((0.014, 0.019), (0.014, 0.023), (0.010, 0.023),
-                              (0.010, 0.030), (0.008, 0.032)):
-                outline = tuple(
-                    (x + radius * math.cos(math.tau * i / 6),
-                     y + radius * math.sin(math.tau * i / 6))
-                    for i in range(6)
-                )
-                anchor.append((outline, z, STEEL))
-            add_shell(vertices, faces, finishes, anchor)
+            add_shell(vertices, faces, finishes, anchor_rings(x, y, args.round_washers))
 
     mesh = bpy.data.meshes.new("Flanged bollard")
     mesh.from_pydata(vertices, [], faces)
@@ -116,8 +130,9 @@ def main():
     bollard["illustrative"] = True
     bollard["placement"] = "unplaced"
     bollard.select_set(True)
+    filename = WASHER_FILENAME if args.round_washers else FILENAME
     bpy.ops.export_scene.gltf(
-        filepath=str(args.blockout or Path(OUT_DIR) / FILENAME),
+        filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
