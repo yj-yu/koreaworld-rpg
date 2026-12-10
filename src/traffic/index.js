@@ -535,13 +535,33 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   };
   const signMesh = makeIM(signGeo, signMat, MAX_HEADS, 'traffic-road-signs');
   // 실제 도로명판: road-names.bin 을 받으면 칸을 동적으로 배정(같은 도로명,번호는 칸 공유), 없으면 기존 64개 간선도로 표로 대체
-  let roadNames = null;
-  const rnCells = new Map(), rnHead = new Array(MAX_HEADS).fill(null);
-  const readyRoadNames = fetch(assetUrl('data/road-names.bin')).then(r => (r.ok ? r.arrayBuffer() : null)).then(ab => {
-    roadNames = ab ? parseRoadNames(ab) : null;
-    if (roadNames && Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); }
-    return !!roadNames;
+  // 2km 타일(public/data/road-names/rn_{tx}_{tz}.bin)을 신호등 반경(650m) 안만 받아 씁니다
+  let roadNames = null, rnIdx = null;
+  const rnTiles = new Map(), rnCells = new Map(), rnHead = new Array(MAX_HEADS).fill(null);
+  const rnAt = (x, z) => rnIdx ? rnTiles.get(`${Mfloor(x / rnIdx.tile)}_${Mfloor(z / rnIdx.tile)}`) || null : null;
+  const readyRoadNames = fetch(assetUrl('data/road-names/index.json')).then(r => (r.ok ? r.json() : null)).then(j => {
+    if (!j?.tiles) return false;
+    rnIdx = { tile: j.tile, has: new Set(j.tiles) };
+    roadNames = { numbers: true };
+    if (Number.isFinite(lastLightPx)) ensureRoadTiles(lastLightPx, lastLightPz);
+    return true;
   }).catch(() => false);
+  function ensureRoadTiles(px, pz) {
+    if (!rnIdx) return;
+    const T = rnIdx.tile;
+    for (let tx = Mfloor((px - 700) / T); tx <= Mfloor((px + 700) / T); tx++) for (let tz = Mfloor((pz - 700) / T); tz <= Mfloor((pz + 700) / T); tz++) {
+      const k = `${tx}_${tz}`;
+      if (rnTiles.has(k) || !rnIdx.has.has(k)) continue;
+      rnTiles.set(k, null);
+      fetch(assetUrl(`data/road-names/rn_${k}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(ab => {
+        const R = ab ? parseRoadNames(ab) : null;
+        if (!R) return;
+        rnTiles.set(k, R);
+        if (rnTiles.size > 12) for (const key of rnTiles.keys()) { if (rnTiles.size <= 12) break; if (key !== k) rnTiles.delete(key); }
+        if (Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
+      }).catch(() => rnTiles.delete(k));
+    }
+  }
   const assignRoadCells = () => {
     const ctx = signTex.userData.ctx;
     if (!ctx) return;
@@ -709,6 +729,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   }
 
   function refreshNearbyLights(px, pz) {
+    ensureRoadTiles(px, pz);
     activeHeadCount = 0;
     const R2 = 422500, commitTag = streamer?.committedCount ?? 0;
     _nearLights.length = 0;
@@ -759,9 +780,9 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         const sw = coll?.sidewalkAt?.(mx, mz), my = (sw > -1e8 && Mabs(sw - gh) < 2.2) ? sw : gh;
         const h = activeHeadCount++;
         headL[h] = L; headA[h] = ax;
-        const rn = roadNames ? pickRoadName(roadNames, mx, mz, yaw) : null;
+        const rn = roadNames ? pickRoadName(rnAt(mx, mz), mx, mz, yaw) : null;
         if (rn) {
-          const nums = roadNames.numbers ? signNumbers(rn) : null;
+          const nums = rnAt(mx, mz).numbers ? signNumbers(rn) : null;
           rnHead[h] = { ko: rn.ko, en: rn.en, nums, key: rn.ko + (nums ? '|' + nums.join('|') : '') };
           headSign[h] = 255;
         } else {
