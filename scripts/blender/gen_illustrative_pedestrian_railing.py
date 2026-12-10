@@ -5,7 +5,7 @@ Append `-- --capped-sleeves` to export the standalone detail variant.
 Append `-- --foot-gaskets` to export the pavement-contact variant.
 Append `-- --sloped-post-caps` to export the sloped-cap variant.
 Append `-- --visibility-inserts` to export the higher-contrast insert variant.
-Append `-- --rounded-pickets` to export the rounded steel picket variant.
+Append `-- --rounded-pickets` to export the rounded pickets with lower weld fillets.
 """
 import argparse
 import sys
@@ -31,6 +31,8 @@ POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
 RAIL = (0.29, 0.30, 0.31)
 GROOVE = (0.23, 0.24, 0.25)
+LOWER_RAIL_CENTER = 0.232
+LOWER_RAIL_TOP = LOWER_RAIL_CENTER + 0.017
 HANDRAIL = (0.43, 0.44, 0.45)
 FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
@@ -86,7 +88,7 @@ def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
     profile = face + [(-depth, height) for depth, height in reversed(face)]
     part = bmesh.new()
     ends = [
-        [part.verts.new((x, depth / 1000, 0.232 + height / 1000))
+        [part.verts.new((x, depth / 1000, LOWER_RAIL_CENTER + height / 1000))
          for depth, height in profile]
         for x in (center - length / 2, center + length / 2)
     ]
@@ -100,8 +102,30 @@ def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
     if shade_groove:
         # Add restrained contact shading at the bottom of the recessed channel.
         for vertex in list(colors)[-2 * len(profile):]:
-            if abs(vertex.co.y) < 0.018 and abs(vertex.co.z - 0.232) < 0.003:
+            if abs(vertex.co.y) < 0.018 and abs(vertex.co.z - LOWER_RAIL_CENTER) < 0.003:
                 colors[vertex] = GROOVE
+
+
+def add_picket_weld(mesh, colors, x):
+    # A shallow powder-coated fillet seats inside both the rail and picket.
+    # Its hidden ends can stay open because they are buried in those parts.
+    part = bmesh.new()
+    rings = []
+    for height, half_x, half_y in ((-0.001, 0.014, 0.0155), (0.004, 0.010, 0.0115)):
+        corner = 0.004
+        outline = (
+            (half_x - corner, -half_y), (half_x, -half_y + corner),
+            (half_x, half_y - corner), (half_x - corner, half_y),
+            (-half_x + corner, half_y), (-half_x, half_y - corner),
+            (-half_x, -half_y + corner), (-half_x + corner, -half_y),
+        )
+        rings.append([part.verts.new((x + dx, y, LOWER_RAIL_TOP + height))
+                      for dx, y in outline])
+    lower, upper = rings
+    for index in range(len(lower)):
+        following = (index + 1) % len(lower)
+        part.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    add_part(mesh, colors, part, POST, smooth=True)
 
 
 def add_sleeve_fastener(mesh, colors, x, height, sleeve_width, rotation):
@@ -222,6 +246,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
                     POST, 0.005 if rounded_pickets else 0.0025, axis=2,
                     bevel_segments=3 if rounded_pickets else 1,
                     smooth_sides=rounded_pickets)
+            if rounded_pickets:
+                add_picket_weld(mesh, colors, x)
 
     # The exposed finish is satin powder coat over metal.
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
