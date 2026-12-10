@@ -11,8 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, finalize_and_export
 
 FILENAME = "seoul-plant-saucer-illustrative.glb"
+MINERAL_FILENAME = "seoul-plant-saucer-illustrative-mineral-ring.glb"
 SEGMENTS = 24
 CLAY = (0.59, 0.34, 0.25)
+MINERAL = (0.77, 0.69, 0.57)
 # Radius, height and clay shade from the underside to the basin floor.
 PROFILE = (
     (0.080, 0.003, 0.91),
@@ -30,24 +32,48 @@ PROFILE = (
 BLOCKOUT = ((0.112, 0.000, 1.0), (0.112, 0.028, 1.0))
 
 
+def basin_profile(mineral_ring):
+    if not mineral_ring:
+        return [(*point, 0.0) for point in PROFILE]
+
+    # Insert color samples along the inner wall without changing its slope.
+    upper = PROFILE[-3]
+    lower = PROFILE[-2]
+    stain = [
+        (*(start + fraction * (end - start) for start, end in zip(upper, lower)), strength)
+        for fraction, strength in ((0.37, 0.08), (0.50, 0.70), (0.65, 0.12))
+    ]
+    return [(*point, 0.0) for point in PROFILE[:-2]] + stain + [
+        (*point, 0.0) for point in PROFILE[-2:]
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--blockout", action="store_true")
+    mode.add_argument("--mineral-ring", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires a separate output path")
-    output = (args.output or Path(OUT_DIR) / FILENAME).resolve()
+    filename = MINERAL_FILENAME if args.mineral_ring else FILENAME
+    output = (args.output or Path(OUT_DIR) / filename).resolve()
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
-    for radius, height, shade in BLOCKOUT if args.blockout else PROFILE:
+    profile = [(*point, 0.0) for point in BLOCKOUT] if args.blockout else basin_profile(args.mineral_ring)
+    for radius, height, shade, deposit in profile:
         ring = []
         for i in range(SEGMENTS):
             angle = tau * i / SEGMENTS
             vertex = mesh.verts.new((radius * cos(angle), radius * sin(angle), height))
-            colors[vertex] = tuple(channel * shade for channel in CLAY)
+            # Leave breaks and thin sections around the waterline.
+            coverage = max(0.0, 0.57 + 0.33 * cos(3 * angle + 0.4) + 0.22 * sin(5 * angle))
+            blend = deposit * coverage
+            colors[vertex] = tuple(clay * shade * (1 - blend) + salt * blend
+                                   for clay, salt in zip(CLAY, MINERAL))
             ring.append(vertex)
         rings.append(ring)
 
