@@ -33,10 +33,15 @@ def make_ring(mesh, colors, radius, height, color, square=False):
     return ring
 
 
-def bridge(mesh, first, second):
+def bridge(mesh, first, second, *, smooth_band=False):
     for index in range(SEGMENTS):
         next_index = (index + 1) % SEGMENTS
-        mesh.faces.new((first[index], first[next_index], second[next_index], second[index]))
+        face = mesh.faces.new((first[index], first[next_index], second[next_index], second[index]))
+        if smooth_band:
+            face.smooth = True
+            # Blend around the circumference while keeping the profile breaks sharp.
+            mesh.edges.get((first[index], first[next_index])).smooth = False
+            mesh.edges.get((second[index], second[next_index])).smooth = False
 
 
 def main(output, blockout):
@@ -60,7 +65,8 @@ def main(output, blockout):
             ring(0.062, -0.020), ring(0.062, -0.026),
         ]
         for lower, upper in zip(collar, collar[1:] + collar[:1]):
-            bridge(mesh, lower, upper)
+            # Equal-height bridges are planar annuli.
+            bridge(mesh, lower, upper, smooth_band=lower[0].co.z != upper[0].co.z)
 
         # A bevel leads into the blind drive pocket. The face sits just below grade.
         plug = [
@@ -70,8 +76,9 @@ def main(output, blockout):
             ring(0.013, -0.003, BRONZE, square=True),
             ring(0.013, -0.013, BRONZE, square=True),
         ]
-        for lower, upper in zip(plug, plug[1:]):
-            bridge(mesh, lower, upper)
+        for index, (lower, upper) in enumerate(zip(plug, plug[1:])):
+            # Only the circular skirt and its bevel need circumferential smoothing.
+            bridge(mesh, lower, upper, smooth_band=index < 2)
         mesh.faces.new(reversed(plug[0]))
         mesh.faces.new(plug[-1])
 
