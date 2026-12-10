@@ -13,7 +13,8 @@ import { assetUrl, pointInPoly, fmt, segProj } from '../streamer.js';
 import { loadTransitPoints, TRANSIT_KIND } from '../transit-points.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { parseRoadNames, pickRoadName, signNumbers } from './road-names.js';
-import { wanted, lifeText } from './street-life.js';
+import { wanted, honk, siren, lifeText } from './street-life.js';
+import { createBreakables } from './breakables.js';
 import { FleetSpecs } from '../fleet/specs.js';
 export { wanted } from './street-life.js';
 
@@ -427,6 +428,7 @@ export function signalPhaseState(L, t, ax, out = _phaseScratch) {
 export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coverAt, streamer, coll, st, onToast, onRideChange, busLines, isLowSpec }) {
   if (busLines) SEOUL_BUS_LINES = busLines;
   if (onToast) wanted.setToast(onToast);
+  const breakables = createBreakables({ scene, st, onHit: spd => st?.car?.onHit?.(Math.min(6, spd * 0.3)) });
   const lowSpec = !!isLowSpec?.();
   const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
@@ -515,7 +517,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       const ag = {
         kind: k, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
         maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, police: k === 'police', len, wid,
-        lane: isBus || k === 'truck' || k === 'delivery' ? 0.99 : (i * 0.618) % 1, lo: NaN, blockT: 0, ghostT: 0, pursuit: false, swT: 0, stuckT: 0,
+        lane: 0, lo: NaN, blockT: 0, ghostT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
@@ -659,11 +661,17 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     .then(p => (disposed ? 0 : (realBusStops = fuseRealBusStops(graph, p))))
     .catch(() => 0);
 
-  // GTA식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다.
+  // GTA식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다. 카메라 앞 220m 안에는 새로 나타나지 않게 한다.
   const SPAWN_R = [60, 420], BUS_R = [75, 700], PURSUIT_R = [150, 360];
+  let anyView = true;
   function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? BUS_R : SPAWN_R) {
     _candEdges.length = 0;
-    const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ok = e => { const d2 = (e.mx - px) ** 2 + (e.mz - pz) ** 2; return d2 >= lo2 && d2 <= hi2; };
+    const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
+    const ok = e => {
+      const dx = e.mx - px, dz = e.mz - pz, d2 = dx * dx + dz * dz;
+      if (d2 < lo2 || d2 > hi2) return false;
+      return anyView || d2 > 48400 || (dx * fx + dz * fz) < 0.35 * Msqrt(d2);
+    };
     if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
       const r = Mceil(ring[1] / 250);
@@ -675,17 +683,26 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   }
 
   // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.3m, 최대 4차로).
-  // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.4m, 최대 4차로). ag.lane은 0~1 비율(버스,화물,배달은 바깥 차로).
-  const laneOffset = (e, r) => {
-    const n = e.ys ? 1 : Mmax(1, Mmin(4, Mround(e.w / 6.8)));
-    return n < 2 ? Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22))) : Mmin(e.w * 0.5 - 1.1, e.w * 0.47 / n * (Mfloor(r * n) + 0.5));
+  const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround(e.w * 0.5 / 3.4))));
+  const laneOffset = (e, lane) => {
+    const n = laneCount(e);
+    if (n === 1) return Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22)));
+    const half = e.w * 0.5;
+    return Mmin(half - 1.1, (half * 0.94 / n) * (lane + 0.5));
   };
+  function pickLane(ag, e) {
+    const n = laneCount(e);
+    if (n === 1) return 0;
+    if (ag.isBus || ag.kind === 'truck' || ag.kind === 'delivery') return n - 1;
+    if (ag.pursuit) return 0;
+    return Mmin(n - 1, Mfloor(hashSeed(ag.slot * 31 + ag.kind.length, e.id) * n));
+  }
 
   function spawnAgent(ag, px, pz, salt, ring) {
     const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lo = NaN; ag.blockT = ag.ghostT = 0;
+    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.lo = NaN; ag.blockT = ag.ghostT = 0;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     updateAgentPose(ag, 1);
   }
@@ -713,8 +730,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
       if (ag.pursuit) {
         // 추격 순찰차: 플레이어 쪽으로 향하는 길을 고른다(유턴 허용).
-        const ox = pursueX - c.pts[0], oz = pursueZ - c.pts[1];
-        sc += 2.6 * (c.dx0 * ox + c.dz0 * oz) / (Mhypot(ox, oz) || 1);
+        const k = c.pts.length, ox = pursueX - c.pts[0], oz = pursueZ - c.pts[1], od = Mhypot(ox, oz) || 1;
+        sc += 2.6 * ((c.pts[k - 2] - c.pts[0]) * ox + (c.pts[k - 1] - c.pts[1]) * oz) / ((c.L || 1) * od) - (c.v === cur.u ? 0.6 : 0);
       }
       if (!ag._u && streamer?.deckHeightAt && Mabs(surfY(c, c.pts[0] + c.dx0 * 6, c.pts[1] + c.dz0 * 6, Infinity, c.dx0, c.dz0) - m[5]) > 2.8) sc -= 10;
       if (sc > bs) { bs = sc; best = c; }
@@ -821,7 +838,9 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
 
   function initSpawn(px, pz) {
     refreshViaducts(px, pz, 1);
+    anyView = true;
     for (let i = 0; i < agents.length; i++) spawnAgent(agents[i], px, pz, i + 1);
+    anyView = false;
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
     lastLightPx = px; lastLightPz = pz;
     refreshNearbyLights(px, pz); updateLightColors();
@@ -919,11 +938,18 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     }
     if (ag.swT > 0) {
       ag.swT -= dt;
-      sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? 0.35 : sp), 7);
+      const out = Mabs(ag.lo - laneOffset(e, ag.lane)) > 1.6;
+      sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? (out ? 4 : 0.35) : sp), 7);
     }
     // 오래 막히면(교차로 교착) 잠시 다른 차를 무시하고 빠져나간다.
     if (sp < 0.3 && ag._who === 0) { if ((ag.blockT += dt) > 5) { ag.ghostT = 1.6; ag.blockT = 0; } }
-    else ag.blockT = 0;
+    else if (sp < 0.3 && ag._who >= 1) {
+      ag.blockT += dt;
+      // 사람이나 플레이어 때문에 서 있으면 경적
+      if (ag.blockT > (ag._who === 1 ? 3.5 : 1.2) && ag.honkCd <= 0 && !ag.isBus) {
+        ag.honkCd = 5 + (ag.slot % 4); honk(Mhypot(m[4] - pursueX, m[6] - pursueZ));
+      }
+    } else ag.blockT = 0;
     m[1] += (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     if (m[1] < 0.05 && sp === 0) m[1] = 0;
     m[0] += m[1] * dt;
@@ -980,11 +1006,12 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     c.x += nx * pen; c.z += nz * pen;
     const fx = -Msin(car.yaw), fz = -Mcos(car.yaw), vn = (fx * nx + fz * nz) * car.speed, imp = Mabs(car.speed - m[1] * (fx * tx + fz * tz));
     if (vn < 0) car.speed *= imp > 7 ? -0.25 : 0.55;
+    car.onHit?.(imp, -nx, -nz);
     if (imp > 3) {
       m[2] = Mmax(m[2], 1.6 + Mmin(3, imp * 0.15)); m[1] = 0;
       if (along < 0 && pa < ps) m[0] = Mmin(ag.edge.L, m[0] + Mmin(1.5, imp * 0.08)); // 뒤에서 받히면 앞으로 밀림
       if (ramCd <= 0) {
-        ramCd = 1.2;
+        ramCd = 1.2; honk(4);
         if (ag.police) wanted.add(imp > 8 ? 2 : 1, lifeText('rCop'));
       }
     }
@@ -1028,9 +1055,9 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
       const edge = ag.active ? ag.edge : null;
-      ag.ghostT -= dt;
+      ag.honkCd -= dt; ag.ghostT -= dt;
       const wasPursuit = ag.pursuit;
-      ag.pursuit = ag.police && lvl > 0;
+      ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
       const far = ag.isBus ? 490000 : ag.pursuit ? 810000 : 302500;
       if (!ag.active || !ag.edge || d2 > far || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
@@ -1052,7 +1079,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         if (m[0] >= e.L) {
           const next = chooseNextEdge(ag, e);
           if (!next) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          m[0] = Mmax(0, m[0] - e.L); ag.edge = next;
+          m[0] = Mmax(0, m[0] - e.L); ag.edge = next; ag.lane = pickLane(ag, next);
         }
         updateAgentPose(ag, d2 < 810000, dt);
       }
@@ -1061,6 +1088,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     }
     // 수배: 추격 순찰차가 가까우면 냉각이 멈추고, 플레이어가 거의 멈춘 채 붙잡히면 체포
     wanted.tick(dt, chaseD < 120);
+    siren(lvl && chaseD < 220 ? chaseD : null);
+    breakables.update(dt, px, pz);
     const still = drive ? Mabs(st.car.speed) < 1.6 : st?.mode === 'walk';
     if (lvl && wanted.busting(dt, chaseD < 9 && still) > 3) {
       if (car) car.speed = 0;
@@ -1072,7 +1101,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames,
+    root, graph, agents, update, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
@@ -1095,7 +1124,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       };
     },
     dispose() {
-      disposed = true; ridingAgent = null; scene.remove(root);
+      disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
       for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
     },

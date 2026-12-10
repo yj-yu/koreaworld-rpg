@@ -56,6 +56,7 @@ const consumers = {
   'landmark-tree-clear.json': ['src/worker-init-data.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
   'npc/seoul-citizens.json': ['src/npc/index.js'],
+  'npc/routines.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
   'quests-catalog.json': ['src/quests/index.js'],
   'racing-circuits.json': ['src/racing/index.js'],
