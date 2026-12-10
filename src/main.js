@@ -15,6 +15,7 @@ import { createZeroHitch } from './zero-hitch.js';
 import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
 import { createAutoFly, FLY_MAX } from './autofly.js';
+import { createFlightFx } from './flight-fx.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import './ui/ui.css';
 
@@ -144,7 +145,8 @@ const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
 };
 
 const clock = { elapsedTime: 0, _t: performance.now(), getDelta() { const n = performance.now(), d = (n - this._t) * 1e-3; this._t = n; this.elapsedTime += d; return d; } };
-const autoFly = createAutoFly(coll, heightAt);
+const autoFly = createAutoFly(coll, heightAt), flightFx = createFlightFx(THREE, scene);
+let skimY = null, skimT = 0;
 const tmp = V3(), velVec = V3(), _fD = V3(), _fR = V3(), _fW = V3(), _camFwd = V3(0, 0, -1), _shotP = V3(), shelV = V3();
 const getLazy = once(() => import('./lazy-entry.js').then(m => m.createLazy([
   scene, camera, renderer, sun, manifest, st, keys, coll, map, env, streamer, zeroHitch, labels, clock, skins, R,
@@ -348,7 +350,15 @@ function updateFly(dt) {
   }
   st.flyVel.lerp(_fW, Mn(1, dt * 3));
   const pY = P.y; P.addScaledVector(st.flyVel, dt); velVec.copy(st.flyVel);
-  const g = surfaceAt(P.x, P.z, pY, 1.2); if (P.y < g + 1) { P.y = g + 1; if (st.flyVel.y < 0) st.flyVel.y = 0; }
+  // 바닥: 땅, 다리, 한강 수면(3.55m), 옥상. 내려가는 키(C)로 천천히 닿으면 그 자리에 착지(옥상 포함).
+  const wet = coverAt(P.x, P.z) === 3, g0 = surfaceAt(P.x, P.z, pY, 1.2), rf = P.y < 700 ? coll.roofAt(P.x, P.z, pY, .4) : -1e9;
+  const g = Mx(g0, wet ? 3.55 : g0, rf), hv0 = Mh(st.flyVel.x, st.flyVel.z);
+  if (P.y < g + 1) {
+    P.y = g + 1; if (st.flyVel.y < 0) st.flyVel.y = 0;
+    if (upd < 0 && hv0 < 14 && !autoFly.on && !wet) { const h = g - heightAt(P.x, P.z); setMode('walk'); if (h > 3) toast('🏙 옥상 착지! 높이 ' + Mr(h) + 'm'); return; }
+  }
+  skimY = wet && P.y - g < 7 && hv0 > 12 ? g : null;
+  if (skimY != null && (skimT -= dt) < 0) { skimT = 25; toast('🌊 수면 스치기! 물보라를 일으키며 날아요'); }
   const cl = coll.roadCeilAt(P.x, P.z, pY - 1, P.y + .8); if (P.y + .8 > cl) { P.y = Mx(g + 1, cl - .8); if (st.flyVel.y > 0) st.flyVel.y = 0; }
   if (P.y < 200) coll.push(P, .6, P.y);
   P.y = Mn(P.y, 2500); clampW(P);
@@ -478,7 +488,8 @@ function stepWorld(dt, fdt, live) {
   if (st.mode === 'walk' && !traffic.riding) updateWalk(dt); else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec); R.racing?.update(dt, env.tod); traffic.update(dt, P, C.pos, R.npc); avatar.update(dt, st, fleet, velVec);
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
-  updateCamera(dt); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
+  if (flightFx.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX)) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
+  updateCamera(dt); flightFx.shakeCam(camera); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
   for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact]) s?.update(dt, P, env.tod);
   for (const p of streetProps) p.update(dt, P);
