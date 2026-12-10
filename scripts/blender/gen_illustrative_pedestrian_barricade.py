@@ -138,8 +138,11 @@ def build(output, blockout):
             picket = make_strut((x, 0, BOTTOM_RAIL + 0.010),
                                 (x, 0, TOP_RAIL - 0.010), 0.008, 8)
         add_part(mesh, colors, picket, STEEL, smooth=not blockout)
-    finalize_and_export(str(output), mesh, colors, roughness=0.49, metallic=0.78,
-                        illustrative=True)
+    # The pavement-contact assemblies look duller than the exposed steel tubes.
+    finishes = () if blockout else (("WornFootSteel", (FOOT,), 0.83, 0.78),)
+    roughness = 0.49 if blockout else 0.36
+    finalize_and_export(str(output), mesh, colors, roughness=roughness, metallic=0.78,
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":

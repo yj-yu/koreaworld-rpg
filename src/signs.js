@@ -453,12 +453,15 @@ const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]
 let BRAND_STYLE = {};
 export const setSignBrands = o => { BRAND_STYLE = o || {}; };
 
+const WIN_C = ['#fbf8f2', '#ffd43b', '#ff6b6b', '#fbf8f2', '#74c0fc', '#fbf8f2'];
 const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#5f3dc4', '#c2255c', '#f2efe6'];
 const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;
 
 function signStyle(it) {
   const [f, , hw, , yB, yT, fl, cat, name] = it;
   const br = BRAND_STYLE[name];
+  // 2,3층 유리창 글자(시트지 커팅 글씨): 학원,병원,카페,미용실 등 위층 가게 상당수가 판 없이 창에 글자만 붙임
+  if ((fl === 2 || fl === 3) && cat !== 1 && cat !== 5 && !br && (hashStr(name) % 5) < 3) return { style: 'win', bg: '#000000', face: WIN_C[hashStr(name) % WIN_C.length], lt: false, accent: WIN_C[(hashStr(name) >> 3) % WIN_C.length], aspect: 1 };
   if (fl === 6) return { style: 'bar', bg: '#202630', face: br ? (parseInt(br[0].slice(1, 3), 16) > 200 ? br[1] : br[0]) : '#f8f6f0', lt: false, accent: '#d4a359', aspect: 1 };
   if (br) { const lt = parseInt(br[0].slice(1, 3), 16) > 200; return { style: 'panel', bg: br[0], face: br[1], lt, accent: br[1], aspect: (hw * 2) / Mmax(.3, yT - yB) }; }
   const h = hashStr(name), sm = h % 12, cleanWall = !f[12] || fl >= 2;
@@ -475,6 +478,7 @@ export function countSignVerts(items, atlas) {
   for (const it of items) {
     const n = [...it[8]].filter(ch => ch !== ' ').length, bar = signStyle(it).style === 'bar';
     if (it[6] === 5) { v += 24 + n * 8; i += 36 + n * 12; if (atlas) for (const ch of it[8]) atlas.glyph(ch); continue; }
+    if (signStyle(it).style === 'win') { v += 4 + n * 4; i += 6 + n * 6; if (atlas) for (const ch of it[8]) atlas.glyph(ch); continue; }
     v += (bar ? 8 : 24) + n * 12 + (it[7] === 2 ? 8 : 0); i += (bar ? 12 : 36) + n * 18 + (it[7] === 2 ? 12 : 0);
     if (atlas) for (const ch of it[8]) atlas.glyph(ch);
   }
@@ -543,8 +547,28 @@ function bakeVertical(B, it, atlas) {
   }
 }
 
+// 유리창 글자: 판 없이 창 면 2cm 앞에 글자 1겹 + 아래 가는 색 띠
+function bakeWindow(B, it, atlas, S) {
+  const [f, t, hw, , yB, yT, , , name] = it, nx = f[6], nz = f[7], cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, h = yT - yB;
+  atlas.solidUv(_su);
+  quad(B, cx, cz, nx, nz, .02, -hw * .9, hw * .9, yB + h * .04, yB + h * .1, _su, lin(S.accent), .6);
+  const chars = [...name], slots = chars.map(ch => atlas.glyph(ch));
+  let adv = 0;
+  for (const sl of slots) adv += atlas.adv(sl);
+  const lh = Mmin(h * .82, hw * 1.8 / adv), q = lh / .78, faceC = lin(S.face);
+  let pen = -adv * lh * .5;
+  for (let k = 0; k < chars.length; k++) {
+    const sl = slots[k], a = atlas.adv(sl), c = pen + a * lh * .5;
+    pen += a * lh;
+    if (chars[k] === ' ') continue;
+    atlas.uv(sl, _uv);
+    quad(B, cx, cz, nx, nz, .022, c - q * .5, c + q * .5, yB + h * .55 - q * .5, yB + h * .55 + q * .5, _uv, faceC, 1);
+  }
+}
+
 export function bakeGlyphSign(B, it, atlas) {
   if (it[6] === 5) return bakeVertical(B, it, atlas);
+  { const S0 = signStyle(it); if (S0.style === 'win') return bakeWindow(B, it, atlas, S0); }
   const [f, t, hw, , yB, yT, , cat, name] = it, S = signStyle(it), nx = f[6], nz = f[7];
   const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, h = yT - yB, ym = (yB + yT) * .5;
   atlas.solidUv(_su);

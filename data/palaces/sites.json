@@ -159,5 +159,187 @@
  "gate-sukjeongmun": {
   "namedOnly": true,
   "noWalls": true
+ },
+ "jeongneung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.6023698,
+    "lon": 127.0069843,
+    "a": 4.52407,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "정릉 (신덕왕후)",
+    "lat": 37.60216,
+    "lon": 127.0056,
+    "a": 2.95328,
+    "r": 8.5,
+    "h": 4.0,
+    "est": false
+   }
+  ],
+  "_doc": "봉분, 홍살문 위치는 scripts/palaces/tomb_sites.py 추정 (est)"
+ },
+ "uireung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.6043977,
+    "lon": 127.0575554,
+    "a": 3.14827,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "의릉",
+    "lat": 37.603226,
+    "lon": 127.0575456,
+    "a": 1.57748,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   }
+  ],
+  "_doc": "봉분, 홍살문 위치는 scripts/palaces/tomb_sites.py 추정 (est)"
+ },
+ "taereung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.6330368,
+    "lon": 127.0973573,
+    "a": -0.14328,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "태릉",
+    "lat": 37.6341965,
+    "lon": 127.0971469,
+    "a": -1.71408,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   }
+  ],
+  "_doc": "봉분, 홍살문 위치는 scripts/palaces/tomb_sites.py 추정 (est)"
+ },
+ "gangneung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.6390076,
+    "lon": 127.1057992,
+    "a": 5.84019,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "강릉",
+    "lat": 37.6400662,
+    "lon": 127.1051676,
+    "a": 4.2694,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   }
+  ],
+  "_doc": "봉분, 홍살문 위치는 scripts/palaces/tomb_sites.py 추정 (est)"
+ },
+ "heoninneung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.4646241,
+    "lon": 127.0838903,
+    "a": -0.48749,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "헌릉",
+    "lat": 37.4656593,
+    "lon": 127.0832002,
+    "a": -2.05829,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   },
+   {
+    "t": "hongsal",
+    "lat": 37.4644991,
+    "lon": 127.0808106,
+    "a": -0.03974,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "인릉",
+    "lat": 37.4656699,
+    "lon": 127.0807521,
+    "a": -1.61054,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   }
+  ],
+  "_doc": "봉분, 홍살문 위치는 scripts/palaces/tomb_sites.py 추정 (est)"
+ },
+ "hongneung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.5893799,
+    "lon": 127.0428835,
+    "a": 1.19884,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "영휘원",
+    "lat": 37.5898057,
+    "lon": 127.0442561,
+    "a": -0.37195,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   },
+   {
+    "t": "hongsal",
+    "lat": 37.5891536,
+    "lon": 127.0433546,
+    "a": 2.63651,
+    "w": 4.4,
+    "h": 6.6,
+    "est": true
+   },
+   {
+    "t": "mound",
+    "name": "숭인원",
+    "lat": 37.5881282,
+    "lon": 127.0440675,
+    "a": 1.06571,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   }
+  ],
+  "_doc": "봉분, 홍살문 위치는 scripts/palaces/tomb_sites.py 추정 (est)"
  }
 }

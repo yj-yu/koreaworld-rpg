@@ -18,6 +18,7 @@ Append `-- --recessed-visibility-inserts` to recess the pale inserts inside thei
 Append `-- --rounded-visibility-inserts` to round the recessed housings and lenses.
 Append `-- --satin-visibility-inserts` to give the rounded lenses a separate finish.
 Append `-- --shaded-lower-channel` to deepen the lower rail's channel shading.
+Append `-- --softened-picket-corners` to ease the exposed vertical picket corners.
 """
 import argparse
 import sys
@@ -50,6 +51,7 @@ RECESSED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-recessed-inse
 ROUNDED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-inserts.glb"
 SATIN_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-satin-inserts.glb"
 SHADED_CHANNEL_FILENAME = "seoul-pedestrian-railing-illustrative-shaded-lower-channel.glb"
+SOFTENED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-softened-picket-corners.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -301,7 +303,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
          stainless_cap_nuts=False, recessed_visibility_inserts=False,
          rounded_visibility_inserts=False, satin_visibility_inserts=False,
-         shaded_lower_channel=False, output=None):
+         shaded_lower_channel=False, softened_picket_corners=False, output=None):
+    shaded_lower_channel = shaded_lower_channel or softened_picket_corners
     satin_visibility_inserts = satin_visibility_inserts or shaded_lower_channel
     rounded_visibility_inserts = rounded_visibility_inserts or satin_visibility_inserts
     recessed_visibility_inserts = recessed_visibility_inserts or rounded_visibility_inserts
@@ -380,11 +383,12 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
                 add_sleeve_cap_nut(mesh, colors, x, 0.232, 0.047, rear_rotation)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
-            # Round the vertical corners of the formed steel section for
-            # a graduated highlight while preserving rail embedment.
+            # A two-facet corner softens the highlight while keeping the
+            # broad steel faces planar and the ends embedded in both rails.
             add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548),
                     POST, 0.005 if rounded_pickets else 0.0025, axis=2,
-                    bevel_segments=3 if rounded_pickets else 1,
+                    bevel_segments=3 if rounded_pickets else (2 if softened_picket_corners else 1),
+                    bevel_profile=0.5 if softened_picket_corners else 0.0,
                     smooth_sides=rounded_pickets)
             if rounded_pickets:
                 add_picket_weld(mesh, colors, x, LOWER_RAIL_TOP, direction=1)
@@ -431,6 +435,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         finishes += (("MoldedVisibilityInsert", (VISIBILITY_TAB,), 0.28, 0.0),)
     if shaded_lower_channel:
         filename = SHADED_CHANNEL_FILENAME
+    if softened_picket_corners:
+        filename = SOFTENED_PICKETS_FILENAME
     if output is not None:
         filename = str(output.resolve())
     finalize_and_export(filename, mesh, colors,
@@ -458,6 +464,7 @@ if __name__ == "__main__":
     variants.add_argument("--rounded-visibility-inserts", action="store_true")
     variants.add_argument("--satin-visibility-inserts", action="store_true")
     variants.add_argument("--shaded-lower-channel", action="store_true")
+    variants.add_argument("--softened-picket-corners", action="store_true")
     parser.add_argument("--output", type=Path, help="Override the GLB output path")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

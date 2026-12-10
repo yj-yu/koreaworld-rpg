@@ -9,6 +9,7 @@ Pass -- --matte-coat to export the rounded-weld variant with matte powder coat.
 Pass -- --formed-cap to export the matte variant with a rounded cap shoulder.
 Pass -- --beveled-washers to export the formed-cap variant with eased washer rims.
 Pass -- --raised-band to export the beveled-washer variant with an applied band.
+Pass -- --smooth-washers to smooth the raised-band variant's washer rims.
 """
 import argparse
 import math
@@ -30,6 +31,7 @@ MATTE_COAT_FILENAME = "seoul-bollard-illustrative-matte-coat.glb"
 FORMED_CAP_FILENAME = "seoul-bollard-illustrative-formed-cap.glb"
 BEVELED_WASHERS_FILENAME = "seoul-bollard-illustrative-beveled-washers.glb"
 RAISED_BAND_FILENAME = "seoul-bollard-illustrative-raised-band.glb"
+SMOOTH_WASHERS_FILENAME = "seoul-bollard-illustrative-smooth-washers.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -64,12 +66,11 @@ def add_shell(vertices, faces, finishes, rings):
     finishes.append(rings[-1][2])
 
 
-def shade_cap_shoulder(mesh, rings):
+def shade_cap_shoulder(mesh, rings, normals):
     sides = len(rings[0][0])
     first_ring = len(rings) - len(CAP_SHOULDER_ANGLES)
     first_face = 1 + first_ring * sides  # The bottom cap precedes the wall quads.
     end_face = 1 + (len(rings) - 1) * sides
-    normals = [(0.0, 0.0, 0.0)] * len(mesh.loops)
     for face_index in range(first_face, end_face):
         face = mesh.polygons[face_index]
         face.use_smooth = True
@@ -82,7 +83,26 @@ def shade_cap_shoulder(mesh, rings):
             angle = math.radians(CAP_SHOULDER_ANGLES[ring_index - first_ring])
             reach = math.cos(angle) / horizontal
             normals[loop_index] = (nx * reach, ny * reach, math.sin(angle))
-    mesh.normals_split_custom_set(normals)
+
+
+def shade_washer_rim(mesh, first_face, rings, x, y, normals):
+    sides = len(rings[0][0])
+    # Smooth each of the two outer strips around the axis. Keep the
+    # transitions to the chamfer and washer top crisp in cross-section.
+    for strip, (lower, upper) in enumerate(zip(rings[:2], rings[1:3])):
+        lower_outline, lower_z, _ = lower
+        upper_outline, upper_z, _ = upper
+        rise = upper_z - lower_z
+        inset = lower_outline[0][0] - upper_outline[0][0]
+        length = math.hypot(rise, inset)
+        start = first_face + 1 + strip * sides
+        for polygon in mesh.polygons[start:start + sides]:
+            polygon.use_smooth = True
+            for loop_index in polygon.loop_indices:
+                px, py, _ = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+                dx, dy = px - x, py - y
+                reach = rise / (length * math.hypot(dx, dy))
+                normals[loop_index] = (dx * reach, dy * reach, inset / length)
 
 
 def anchor_rings(x, y, round_washers, beveled_washers):
@@ -120,9 +140,11 @@ def main():
     variant.add_argument("--formed-cap", action="store_true")
     variant.add_argument("--beveled-washers", action="store_true")
     variant.add_argument("--raised-band", action="store_true")
+    variant.add_argument("--smooth-washers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    beveled_washers = args.beveled_washers or args.raised_band
+    raised_band = args.raised_band or args.smooth_washers
+    beveled_washers = args.beveled_washers or raised_band
     formed_cap = args.formed_cap or beveled_washers
     matte_coat = args.matte_coat or formed_cap
     rounded_weld = args.weld_fillet or matte_coat
@@ -153,7 +175,7 @@ def main():
             (0.060, 0.008, 0.782, COAT),
             (0.052, 0.006, 0.790, COAT),
         )
-        if args.raised_band:
+        if raised_band:
             # The strip follows the clipped corners. Its tapered edges join
             # the post directly, so the band needs no overlay or extra faces.
             profile = profile[:5] + (
@@ -192,10 +214,14 @@ def main():
         rings = [(clipped_square(h, clip), z, finish) for h, clip, z, finish in profile]
 
     vertices, faces, finishes = [], [], []
+    washers = []
     add_shell(vertices, faces, finishes, rings)
     if not args.blockout:
         for x, y in ((-0.083, -0.083), (-0.083, 0.083), (0.083, -0.083), (0.083, 0.083)):
-            add_shell(vertices, faces, finishes, anchor_rings(x, y, round_washers, beveled_washers))
+            anchor = anchor_rings(x, y, round_washers, beveled_washers)
+            if args.smooth_washers:
+                washers.append((len(faces), anchor, x, y))
+            add_shell(vertices, faces, finishes, anchor)
 
     mesh = bpy.data.meshes.new("Flanged bollard")
     mesh.from_pydata(vertices, [], faces)
@@ -214,7 +240,11 @@ def main():
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
     if formed_cap:
-        shade_cap_shoulder(mesh, rings)
+        normals = [(0.0, 0.0, 0.0)] * len(mesh.loops)
+        shade_cap_shoulder(mesh, rings, normals)
+        for first_face, anchor, x, y in washers:
+            shade_washer_rim(mesh, first_face, anchor, x, y, normals)
+        mesh.normals_split_custom_set(normals)
 
     bollard = bpy.data.objects.new("Illustrative flanged bollard", mesh)
     bpy.context.collection.objects.link(bollard)
@@ -234,6 +264,8 @@ def main():
         filename = BEVELED_WASHERS_FILENAME
     if args.raised_band:
         filename = RAISED_BAND_FILENAME
+    if args.smooth_washers:
+        filename = SMOOTH_WASHERS_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
