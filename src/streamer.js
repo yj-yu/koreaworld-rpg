@@ -881,7 +881,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k))) return; e.sf = true;
     fetchSigns(k, e.m, true).then(sg => {
       e.sf = false; const cur = loaded.get(k); if (!cur || cur !== e || cur.lod !== 'near' || cur.signMesh || cur.ps === null) return;
-      cur.ps = sg || []; if (!isFast() && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 560)) enqSign(k, cur.tx, cur.tz, cur.ps);
+      cur.ps = sg || []; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
     }).catch(() => { e.sf = false; });
   };
 
@@ -922,7 +922,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     loaded.set(k, { key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
     hlod?.setChunkMasked(m.tx, m.tz, true); collider.setChunk(k, lod === 'near' ? b.coll || [] : null); collider.setRoad(k, b.road);
     if (ARCH_ON) archSet(k, b.arch);
-    if (!i && lod === 'near' && ps !== null) { if (fast) P[3]++; else if (ps && (!hasP || distL(cx, cz) <= 560)) enqSign(k, m.tx, m.tz, ps); }
+    if (!i && lod === 'near' && ps !== null) { if (fast) P[3]++; else if (ps && (!hasP || distL(cx, cz) <= 640)) enqSign(k, m.tx, m.tz, ps); }
     e._dd = defD ? pkBytes(b.det) : 0; return true;
   }
 
@@ -964,7 +964,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   function flushCommits(budget = 1.8) {
-    const fast = budget > 0 && isFast(), canS = !fast && signQ.size > 0, canD = !fast && pDets > 0;
+    const fast = budget > 0 && isFast(), canS = (budget <= 0 || (lSpd <= 28 && lAlt <= 160)) && signQ.size > 0, canD = !fast && pDets > 0;
     if (!cmtQ.length && !canS && !canD && !pDisp.length) { P[0] = lCmt = 0; return 0; }
     const t0 = performance.now(); let cmt = 0, sw = false, sa = false, nearC = false, fB = 0, preparing = false;
     const deadline = budget > 0 ? t0 + budget * .65 : Infinity;
@@ -997,13 +997,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         let bk = null, bj = null, bd = Infinity;
         for (const [k, j] of signQ) { const d = hasP ? distL(cMid(j.tx), cMid(j.tz)) : 0; if (d < bd) { bd = d; bk = k; bj = j; } }
         if (!bj) break;
-        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh || (budget > 0 && hasP && bd > 580)) { cancelSign(bk); continue; }
+        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
         sw = true;
         if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
         if (budget <= 0) {
           while (!bj.task.done) { const m = bj.task.step(Infinity, 32, () => sgI); if (m) { attSign(e, m); sa = true; break; } }
           cancelSign(bk);
-        } else { const m = bj.task.step(dl, 1, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
+        } else { const m = bj.task.step(dl, 3, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
       }
     }
     const el = performance.now() - t0; P[0] = +el.toFixed(2);
@@ -1076,7 +1076,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const it = cmtQ[i]; if (it.i) continue;
       if (farUnp(it.t ? tMid(it.tx) : cMid(it.m.tx), it.t ? tMid(it.tz) : cMid(it.m.tz), cut + 500)) { (it.t ? tClr : cClr)(it.k, it.tk); dropCommit(it); cmtQ.splice(i, 1); }
     }
-    for (const [k, j] of signQ) if (distL(cMid(j.tx), cMid(j.tz)) > 580) cancelSign(k);
+    for (const [k, j] of signQ) if (distL(cMid(j.tx), cMid(j.tz)) > 660) cancelSign(k);
   }
 
   function update(pos, vel = null, force = false, fwdCam = null) {
@@ -1094,8 +1094,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     lUpT = now; const wu = ++upSer;
     if (fwdCam?.isCamera) { fwdCam.getWorldDirection(_cDir); fwd = _cDir; }
     if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast()); }
-    if (!isFast()) for (const e of loaded.values()) {
-      if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 540) continue;
+    if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
+      if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
       e.ps ? enqSign(e.key, e.tx, e.tz, e.ps) : (e.m?.sFile || commSignsMap.has(e.key)) && !e.sf && reqDefSigns(e.key, e);
     }
     let fX = 0, fZ = 0, hF = false; const fv = fwd || vel, fl = fv ? Mh(fv.x || 0, fv.z || 0) : 0;
