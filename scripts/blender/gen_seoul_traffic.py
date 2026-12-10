@@ -12,7 +12,8 @@ so three.js computeVertexNormals() rebuilds smooth/hard shading from the split v
   file 2: 'grandeur' large sedan, 'sorento' mid-size SUV, 'ray' tall kei box car, 'ev' closed-nose electric crossover,
           'truck' 1-ton cab-over with dry cargo box, 'police' crossover with baked white/blue livery + generic light bar
           (no emblem or text), 'delivery' 125 cc scooter with top box and a seated helmeted rider,
-          'ambulance' high-roof van with red band, red/blue roof bar and rear beacons (no text or emblem)
+          'ambulance' high-roof van with red band, red/blue roof bar and rear beacons (no text or emblem),
+          'firetruck' red pump engine with crew cab, shuttered body, roof ladder and light bar (baked red, no text or emblem)
 All designs are original/generic (no badges, logos or copied production shapes).
 Coordinates are written in three.js space: metres, +Y up, nose toward +Z, ground at y=0, curb side -X.
 
@@ -1634,6 +1635,96 @@ def make_ambulance():
     return g
 
 
+# ---------------------------------------------------------------- fire engine
+FIRE = (0.62, 0.035, 0.01)    # baked fire-engine red: every channel < .69 (no instance tint), b < .6 g (never a tail lamp or lens)
+FIRE_D = (0.30, 0.018, 0.008)
+
+
+def make_firetruck():
+    """Generic Korean pump fire engine: red cab-over crew cab, shuttered equipment body, roof ladder, red/blue light bar (no text or emblem)."""
+    g = Geo()
+    zF, zR, W = 4.45, -4.45, 2.30
+    hw, r = W / 2, 0.48
+    za_f, za_r = zF - 1.05, -2.10
+    zc0 = zF - 2.45                                     # crew cab rear wall
+    # crew cab (cab-over, tall), lower skirts split around the front arch
+    rbox(g, (0, 2.02, (zc0 + zF) / 2), (W, 1.56, zF - zc0), FIRE, r=0.12, seg=3)
+    rbox(g, (0, 0.98, (za_f + 0.62 + zF) / 2), (W, 0.56, zF - za_f - 0.62), FIRE, r=0.08, seg=2)
+    rbox(g, (0, 0.98, (zc0 + za_f - 0.62) / 2), (W, 0.56, za_f - 0.62 - zc0), FIRE, r=0.05, seg=1)
+    box(g, (0, 0.98, za_f), (W - 0.40, 0.40, 1.20), INTERIOR)
+    # windscreen, side windows (two rows of doors), white band
+    box(g, (0, 2.22, zF + 0.004), (W - 0.18, 0.84, 0.012), BLACK)
+    box(g, (0, 2.24, zF + 0.010), (W - 0.28, 0.74, 0.008), GLASS)
+    for s in (-1, 1):
+        x = s * (hw + 0.004)
+        for z0, z1 in ((zF - 1.05, zF - 0.10), (zc0 + 0.15, zF - 1.20)):
+            box(g, (x, 2.22, (z0 + z1) / 2), (0.008, 0.70, z1 - z0), BLACK)
+            box(g, (x + s * 0.004, 2.24, (z0 + z1) / 2), (0.006, 0.62, z1 - z0 - 0.08), GLASS)
+            box(g, (x, 1.55, z0 - 0.03), (0.008, 1.9, 0.012), SEAM)
+            box(g, (x + s * 0.008, 1.60, z1 - 0.15), (0.012, 0.03, 0.14), CHROME)
+        box(g, (x, 1.40, (zR + zF) / 2), (0.008, 0.14, zF - zR - 0.1), HELMET)              # white band full length
+        box(g, (x, 1.12, (zc0 + zF) / 2), (0.006, 0.05, zF - zc0 - 0.1), TAXI_CAP)          # yellow pin stripe on the cab
+        # mirrors
+        box(g, (s * (hw + 0.14), 2.30, zF - 0.10), (0.28, 0.03, 0.03), BLACK)
+        rbox(g, (s * (hw + 0.28), 2.10, zF - 0.10), (0.07, 0.42, 0.18), BLACK, r=0.02, seg=1)
+        # headlamp + indicator, step
+        xl = s * 0.86
+        box(g, (xl, 1.10, zF + 0.006), (0.36, 0.18, 0.012), DARKMET)
+        box(g, (xl - s * 0.04, 1.10, zF + 0.012), (0.22, 0.12, 0.008), HEAD)
+        box(g, (xl + s * 0.14, 1.10, zF + 0.012), (0.07, 0.12, 0.008), AMBER)
+        box(g, (x, 0.62, zF - 0.55), (0.18, 0.05, 0.40), DARKMET)
+    box(g, (0, 1.20, zF + 0.006), (1.00, 0.34, 0.012), BLACK)                               # grille
+    for i in range(5):
+        box(g, (0, 1.06 + i * 0.065, zF + 0.013), (0.96, 0.02, 0.008), GRILLE_B)
+    rbox(g, (0, 0.70, zF + 0.05), (W + 0.04, 0.26, 0.16), SILVER, r=0.05, seg=2)          # bumper
+    box(g, (0, 0.70, zF + 0.135), (0.53, 0.125, 0.012), PLATE)
+    glyphs(g, 0.70, zF + 0.142, 1)
+    # roof light bar on the cab: red curb half, blue street half
+    zc = zF - 0.55
+    rbox(g, (0, 2.84, zc), (1.70, 0.05, 0.30), BLACK, r=0.015, seg=1)
+    for i in range(14):
+        xm = -0.78 + i * 0.12
+        col = HELMET if abs(xm) < 0.1 else (POL_RED if xm < 0 else POL_LENS)
+        rbox(g, (xm, 2.91, zc), (0.112, 0.09, 0.26), col, r=0.02, seg=1)
+    # equipment body: shutters (aluminium ribs) between red frames
+    bz0, bz1 = zR, zc0 - 0.08
+    rbox(g, (0, 1.95, (bz0 + bz1) / 2), (W, 2.10, bz1 - bz0), FIRE, r=0.05, seg=1)
+    rbox(g, (0, 0.80, (bz0 + za_r - 0.66) / 2), (W, 0.24, za_r - 0.66 - bz0), FIRE_D, r=0.03, seg=1)
+    rbox(g, (0, 0.80, (za_r + 0.66 + bz1) / 2), (W, 0.24, bz1 - za_r - 0.66), FIRE_D, r=0.03, seg=1)
+    box(g, (0, 0.92, za_r), (W - 0.40, 0.30, 1.30), INTERIOR)
+    for s in (-1, 1):
+        x = s * (hw + 0.006)
+        for z0, z1 in ((za_r + 0.75, bz1 - 0.12), (bz0 + 0.12, za_r - 0.75)):
+            box(g, (x, 1.98, (z0 + z1) / 2), (0.008, 1.50, z1 - z0), ALU)
+            for k in range(14):
+                box(g, (x + s * 0.004, 1.28 + k * 0.105, (z0 + z1) / 2), (0.006, 0.012, z1 - z0), ALU_D)
+        box(g, (x, 1.10, (za_r - 0.66 + za_r + 0.66) / 2), (0.008, 0.12, 1.30), FIRE)      # over-arch strip
+        box(g, (s * (hw - 0.12), 2.86, bz0 + 0.20), (0.16, 0.10, 0.10), POL_RED if s < 0 else POL_LENS)  # rear beacons
+    # roof ladder (two rails + rungs) and hose reel box
+    for s in (-1, 1):
+        box(g, (s * 0.42, 3.10, (bz0 + zF - 0.9) / 2), (0.06, 0.10, zF - 0.9 - bz0), ALU)
+    for k in range(22):
+        z = bz0 + 0.25 + k * (zF - 1.15 - bz0) / 21
+        box(g, (0, 3.10, z), (0.84, 0.035, 0.035), ALU_D)
+    for zz in (bz0 + 0.6, (bz0 + bz1) / 2, bz1 - 0.3):
+        box(g, (0, 3.02, zz), (1.0, 0.08, 0.08), DARKMET)                                    # ladder rests
+    # rear: lamp columns, step, plate
+    for s in (-1, 1):
+        xr = s * (hw - 0.14)
+        box(g, (xr, 1.25, zR - 0.006), (0.20, 0.34, 0.012), TAIL)
+        box(g, (xr, 0.98, zR - 0.006), (0.20, 0.16, 0.012), AMBER)
+        box(g, (xr, 0.84, zR - 0.006), (0.20, 0.10, 0.012), REVERSE)
+    box(g, (0, 1.98, zR - 0.006), (W - 0.6, 1.5, 0.008), ALU)                               # rear shutter
+    rbox(g, (0, 0.62, zR - 0.08), (W, 0.16, 0.18), DARKMET, r=0.03, seg=1)
+    box(g, (0, 0.84, zR - 0.010), (0.53, 0.125, 0.012), PLATE)
+    glyphs(g, 0.84, zR - 0.017, -1)
+    # wheels: single front, dual-look rear
+    for s in (-1, 1):
+        wheel(g, s * 0.98, r, za_f, r, 0.30, s, 0.28, style="steel", seg=24)
+        wheel(g, s * 1.00, r, za_r, r, 0.46, s, 0.28, style="steel", seg=24)
+    return g
+
+
 # ---------------------------------------------------------------- delivery scooter
 def make_scooter():
     """Generic 125 cc delivery scooter ('pcx' slot): tinted body panels + top box and a seated helmeted rider."""
@@ -1768,7 +1859,7 @@ def write_glb(path, meshes):
 # ---------------------------------------------------------------- Blender previews
 TINTS = {"bus": [hexlin(0x1d56c4), hexlin(0x249642)], "taxi": [None], "sedan": [hexlin(0xf4f6f8), hexlin(0x325855)], "suv": [hexlin(0x1e3a8a), hexlin(0xe2e8f0)],
          "grandeur": [hexlin(0x334155), hexlin(0xf4f6f8)], "sorento": [hexlin(0xcbd5e1), hexlin(0x0f766e)], "ray": [hexlin(0xe2e8f0), hexlin(0x991b1b)],
-         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None], "ambulance": [None],
+         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None], "ambulance": [None], "firetruck": [None],
          "delivery": [hexlin(0xd92b2b), hexlin(0xf0b200)]}
 LINEUP = [("bus", 0, -10.6, 0.0), ("bus", 1, -7.5, 0.0), ("truck", 0, -4.6, 0.0), ("taxi", 0, -1.8, 3.0), ("sedan", 0, 0.6, 3.0),
           ("grandeur", 0, 3.0, 3.0), ("police", 0, 5.4, 3.0), ("suv", 0, -1.8, -3.0), ("sorento", 0, 0.6, -3.0),
@@ -1883,7 +1974,7 @@ def main():
              (OUT_GLB2, [("grandeur", lambda: make_car("grandeur")), ("sorento", lambda: make_car("sorento")),
                          ("ray", lambda: make_car("ray")), ("ev", lambda: make_car("ev")), ("truck", make_truck),
                          ("police", lambda: make_car("police")), ("delivery", make_scooter),
-                         ("ambulance", make_ambulance)])]
+                         ("ambulance", make_ambulance), ("firetruck", make_firetruck)])]
     compiled = {}
     for out, builders in files:
         meshes = []
