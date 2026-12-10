@@ -51,16 +51,7 @@ export function* placeSignsSteps({ shop, faces = facesFromShop(shop), blds, rd, 
     for (let w = L / Mround(L / 4.5), t = w / 2, X, Z; t < L; t += w)
       hash(X = f.ax + ux * t + f.nx, Z = f.az + uz * t + f.nz) < 0.4 && H(X, Z) < f.st - 3.8 && [[0, 0], [0.025, 1], [0.025, -1], [-0.9, 1], [-0.9, -1]].every(([o, e]) => { const x = X + f.nx * o + ux * e * (0.54 * w - 0.324), z = Z + f.nz * o + uz * e * (0.54 * w - 0.324); return !overRoad(x, z) && !bAt(x, z).some(b => pip(x, z, b.pts)); }) &&
         out.push({ x: X - f.nx * 1.25, y: f.st - 1.5, z: Z - f.nz * 1.25, yaw: Matan2(-f.nz, f.nx), s: [1.7, 0.4, w * 4 - 2.4], col: f.col.map(v => 0.6 - v * 0.5) });
-    if (L < 2.5 || hash(f.ax * 3 + f.bx, f.az * 3 + f.bz) >= 0.7) continue;
-    const hv = hash(mx, mz), h = 1.5 + (3 - 1.5) * hv, y = f.st + 0.4;
-    if (y + h > T) continue;
-    const a = hv < 0.5 ? 0.9 : L - 0.9, px = f.ax + ux * a, pz = f.az + uz * a;
-    // 간판 자리 바로 안쪽도 같은 건물이어야 함(모서리 근처에서 맞벽 이웃으로 넘어가는 경우 생략)
-    if (!pip(px - f.nx * 0.3, pz - f.nz * 0.3, own.pts)) continue;
-    const corners = [[0.75, 0.125], [0.75, -0.125], [0.15, 0.125], [0.15, -0.125], [0.45, 0]].map(([o, t]) => [px + f.nx * o + ux * t, pz + f.nz * o + uz * t]);
-    if (corners.slice(0, 2).some(([x, z]) => overRoad(x, z))) continue;
-    if (corners.some(([x, z]) => bAt(x, z).some(b => b !== own && b.top > y && pip(x, z, b.pts)))) continue;
-    out.push({ x: px, y, z: pz, yaw: Matan2(-f.nz, f.nx), h, s: [1, h, 1], col: f.col.map(c => c * 0.85) });
+    // [SIGN-V] 글자 없는 추정 돌출 판은 뺌: 실제 상호가 적힌 돌출 세로 간판을 src/signs.js(fl 5)가 상가 자료로 그림
   }
   return out;
 }

@@ -18,7 +18,7 @@
  *     where that surface meets this profile: the smoothed edge distance S = 0, not the 10 m raster staircase.
  *   - Kept as is: vehicle road corridors (class <= 4, not bridges, half width + 5 m) and building footprints (+3 m), so streets
  *     along a stream stay where they are; bridge ends (every bridge road end + 15 m, Han bridge ends + 80 m) and the stream props
- *     of seoul-streams.json (+15 m, they store their heights); the Han River and other wide water (vertices within 300 m of water that is more
+ *     of seoul-streams.json (+15 m, they store their heights); community park props of seoul-community-props.json (+12 m); the Han River and other wide water (vertices within 300 m of water that is more
  *     than 150 m from any shore) so the Han riverside parks and the river water mesh are not touched.
  *   - Also kept: land more than 30 m above the water (a mountain valley whose water mask does not match the DEM).
  *   - Water vertices and cover bytes are never changed, so S and Wl depend only on unchanged data and a second run changes nothing.
@@ -112,6 +112,9 @@ for (const [, la1, lo1, la2, lo2] of han.bridges) { markDisk(toX(lo1), toZ(la1),
 setHanBridgePacked(han.packed);
 for (const b of HAN_BRIDGE_PROFILES) for (const d of b.decks) for (const se of [d.sA, d.sB]) markSeg(b.x1 + b.ux * (se - 40), b.z1 + b.uz * (se - 40), b.x1 + b.ux * (se + 40), b.z1 + b.uz * (se + 40), b.w * 0.5 + 30);
 for (const st of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-streams.json'), 'utf8'))) for (const [la, lo] of [...st.s, ...st.l]) markDisk(toX(lo), toZ(la), 15);
+// community park props (seoul-community-props.json) are placed on the ground slope they were audited on: keep their ground (+12 m)
+for (const site of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-community-props.json'), 'utf8')))
+  for (const v of Object.values(site)) if (Array.isArray(v)) for (const e of v) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'number' && e[0] > 30 && e[0] < 40) markDisk(toX(e[1]), toZ(e[0]), 12);
 for (const f of fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f))) {
   const b = fs.readFileSync(path.join(DIR, f)), ch = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   for (const r of ch.roads) {
