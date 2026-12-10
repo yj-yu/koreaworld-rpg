@@ -82,8 +82,8 @@ export function createStreetTraffic() {
         // 큰길에 나왔으면 플레이어에게 안 보이는 곳(150~600m)의 등급 2 길로 옮겨 놓는다
         if ((ag._rs = (ag._rs || 0) + dt) > 3) {
           const P = G().st?.pos; ag._rs = 0;
-          if (P && (m[4] - P.x) ** 2 + (m[6] - P.z) ** 2 > 40000) {
-            const cand = (tr.graph?.edges || []).filter(c => c.c === 2 && c.L > 60 && !c.ys && !c.bridge && (c.mx - P.x) ** 2 + (c.mz - P.z) ** 2 > 22500 && (c.mx - P.x) ** 2 + (c.mz - P.z) ** 2 < 360000);
+          if (P && unseen(m[4], m[6], 0)) {
+            const cand = (tr.graph?.edges || []).filter(c => c.c === 2 && c.L > 60 && !c.ys && !c.bridge && (c.mx - P.x) ** 2 + (c.mz - P.z) ** 2 > 22500 && (c.mx - P.x) ** 2 + (c.mz - P.z) ** 2 < 360000 && unseen(c.mx, c.mz));
             if (cand.length) { const c = cand[floor(hash(ag.slot, floor(clock)) * cand.length)]; ag.edge = c; m[0] = c.L * 0.2; m[1] = 2; m[2] = 0; ag.lane = 0; ag.lo = NaN; ag.cv = ag.nf = ag.nx = ag.hl = null; ag.turn = ag.pt = ag.sig = 0; }
           }
         }
@@ -110,6 +110,8 @@ export function createStreetTraffic() {
     return best;
   }
   const tr0 = () => G().traffic || {};
+  // 플레이어 시야 밖(300m 밖이거나 카메라 뒤쪽)인가. 차를 옮기는 일은 시야 밖에서만 한다.
+  function unseen(x, z, far = 9e4) { const st = G().st, P = st?.pos; if (!P) return true; const ca = (st.camYaw ?? (st.yaw ?? 0) - Math.PI) + Math.PI, dx = x - P.x, dz = z - P.z, d2 = dx * dx + dz * dz; return far && d2 > far || dx * sin(ca) + dz * cos(ca) < 0.35 * Math.sqrt(d2); }
   function uturn(tr, dt) {
     for (const [ag, u] of uturns) {
       const m = ag.motion;
