@@ -5,7 +5,7 @@
 // 출력: public/data/road-structures.bin (RSTR)
 //   헤더: u32 magic 'RSTR', u32 개수
 //   항목: u8 type (0 육교 상판, 1 계단, 2 터널), u8 폭*10, u16 점 수, 점마다 i32 x*10, i32 z*10, i16 y*10
-//   type 2 점 4개: [입구A, A 안쪽 12 m, B 안쪽 12 m, 입구B] (y = 노면)
+//   type 2 산악 터널, 4 지하차도 덮인 구간: 전체 경로 (y = 노면), 3 지하차도 진입로, 5 지형 구멍 자리(천장보다 땅이 낮은 구간)
 // 높이: 육교 순수 높이 4.8 m + 상판 0.9 m (도로교 설계기준의 보도육교 최소 4.5 m 위, 추정치). 터널 노면은 양 끝 지면 선형 보간.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -194,7 +194,14 @@ function simp(P, Y, tol = .05) {
   rec(0, P.length - 1);
   return [P.filter((_, i) => keep[i]), Y.filter((_, i) => keep[i])];
 }
-const push = (type, w, P, Y, nm) => { if (type != 2 && type != 4) [P, Y] = simp(P, Y); items.push({ type, w, P, Y, nm }); };
+const push = (type, w, P, Y, nm) => { if (type < 5) [P, Y] = simp(P, Y, type == 2 || type == 4 ? .25 : .05); items.push({ type, w, P, Y, nm }); };
+// 터널 속 천장(+H, 덮개 .6 m)보다 땅이 낮은 구간: 지형 구멍 자리(type 5, 점만), 위에서는 덮개 윗면이 보인다
+const holesOf = (P, Y, w, H) => {
+  let run = [];
+  const flush = () => { if (run.length > 1) { const [Q, Z] = simp(run, run.map(() => 0), .4); items.push({ type: 5, w: w + 1.4, P: Q, Y: Z }); } run = []; };
+  P.forEach((p, i) => { if (ht(...p) < Y[i] + H + .6) run.push(p); else flush(); });
+  flush();
+};
 
 // 1) 육교
 let nFb = 0, nSt = 0, nSyn = 0;
@@ -321,8 +328,8 @@ for (const ch of chains(tun)) {
   const w0 = cls.some(c => c === 'motorway' || c === 'trunk') ? 11 : cls.some(c => c === 'primary' || c === 'secondary') ? 9.5 : 7.5;
   if (cover >= .5) {
     if (L < 80) continue;
-    const a = at(0, Y), ai = at(12, Y), bi = at(L - 12, Y), b = at(L, Y);
-    push(2, w0, [a, ai, bi, b].map(p => [p[0], p[1]]), [a[2], ai[2], bi[2], b[2]], nm); nTu++; if (nm) nNm++;
+    // 터널 전체 경로 (노면은 양 끝 지면 사이 직선 경사), 안을 지나갈 수 있게
+    push(2, w0, P, Y, nm); holesOf(P, Y, w0 + 1.2, 6.4); nTu++; if (nm) nNm++;
     console.log(`[tunnel] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m cover ${(cover * 100).toFixed(0)}%`);
     continue;
   }
@@ -331,8 +338,10 @@ for (const ch of chains(tun)) {
   const ra = ramp(P[0], dir(P[1], P[0]), ya), rb = ramp(P.at(-1), dir(P.at(-2), P.at(-1)), yb);
   if (!ra || !rb) continue;
   const w = Math.max(6, Math.min(16, ra.w || rb.w || w0));
-  const k = Math.min(12, L / 2), a = at(0, Y), ai = at(k, Y), bi = at(L - k, Y), b = at(L, Y);
-  push(4, w, [a, ai, bi, b].map(p => [p[0], p[1]]), [ya, ya + (yb - ya) * k / L, yb - (yb - ya) * k / L, yb], nm);
+  // 덮인 구간 노면: 양 끝 깊이 사이 직선, 땅이 낮아지는 곳은 땅 아래 6.4 m 밑으로 (덮개가 땅 위로 솟지 않게)
+  const UY = d.map((s, i) => Math.min(ya + (yb - ya) * s / L, ht(...P[i]) - 6.4));
+  smooth(UY, 4); UY[0] = ya; UY[UY.length - 1] = yb;
+  push(4, w, P, UY, nm); holesOf(P, UY, w + .5, 4.9);
   push(3, w, ra.P, ra.Y); push(3, w, rb.P, rb.Y);
   nUp++; if (nm) nNm++;
   console.log(`[underpass] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m, ramps ${Math.round(len(ra.P))}/${Math.round(len(rb.P))} m, w ${w.toFixed(1)}`);
