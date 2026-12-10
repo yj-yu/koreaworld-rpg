@@ -383,8 +383,9 @@ export function* planSignsGen(shops, ctx) {
   }
 
   // 4) 돌출 세로 간판(fl 5): 실제 서울 골목처럼 가게 옆 2층 높이 외벽에 직각으로 매단 세로 판. 상호가 실제 상가 자료일 때만
-  const extra = [], vMax = (placed.length * .4) | 0;
-  for (let i = 0; i < placed.length && extra.length < vMax && placed.length + extra.length < maxN; i++) {
+  // 돌출,꼭대기 간판은 벽 간판 상한(maxN) 밖 별도 몫(maxN의 1/4): 상가가 많은 청크에서도 실제 서울처럼 세로 간판이 남게
+  const extra = [], vMax = Mmin((placed.length * .4) | 0, (maxN * .22) | 0);
+  for (let i = 0; i < placed.length && extra.length < vMax; i++) {
     const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
     const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []);
@@ -394,7 +395,7 @@ export function* planSignsGen(shops, ctx) {
       let ok = 1;
       for (const o of [f[14], f[15]]) if (o) for (const [a, b] of o) if (te + .3 > a && te - .3 < b) ok = 0;
       const x = f[0] + f[8] * te, z = f[1] + f[9] * te;
-      if (!ok || !pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * 1.1, z + f[7] * 1.1, f[11], y0)) continue;
+      if (!ok || !pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * 1.1, z + f[7] * 1.1, f[11], y0) || [-.3, 0, .3].some(e => hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], y0) || !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts))) continue;
       vs.push(te); extra.push([f, te, .3, vh, y0, y1, 5, cat, name, 1]);
       break;
     }
@@ -402,13 +403,13 @@ export function* planSignsGen(shops, ctx) {
 
   // 5) 고층 외벽 꼭대기 간판(fl 6): 6층 이상 건물에 실제로 입주한 병원,호텔,은행,빌딩명 등 대형 상호만, 건물당 1개
   const topB = new Set();
-  for (let i = 0; i < placed.length && placed.length + extra.length < maxN; i++) {
+  for (let i = 0; i < placed.length && extra.length < (maxN * .25) | 0; i++) {
     const [f, , , , , , , cat, name] = placed[i], n = [...name].length;
     if (topB.has(f[11]) || n < 2 || n > 10 || f[5] - f[2] < 17 || !TOP_RE.test(name)) continue;
     const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
     if (hw < 1.6) continue;
     const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
-    if (!pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * .3, z + f[7] * .3, f[11], yT - h)) continue;
+    if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
     topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
   }
 
