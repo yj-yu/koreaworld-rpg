@@ -1,6 +1,7 @@
 """Generate an illustrative, unplaced seedling plug tray for a Seoul nursery scene.
 
 Pass -- /tmp/seedling-blockout.glb --blockout for the solid envelope baseline.
+Pass -- --eased-cell-corners to export the separate molded-corner variant.
 """
 import argparse
 from pathlib import Path
@@ -15,6 +16,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-seedling-tray-illustrative.glb"
+EASED_FILENAME = "seoul-seedling-tray-illustrative-eased-cell-corners.glb"
 COLUMNS, ROWS = 6, 4
 PITCH = 0.054
 HEIGHT = 0.044
@@ -23,12 +25,33 @@ CORNERS = ((0, 0), (1, 0), (1, 1), (0, 1))
 
 
 def bridge(mesh, a, b):
-    for i in range(4):
-        j = (i + 1) % 4
+    for i in range(len(a)):
+        j = (i + 1) % len(a)
         mesh.faces.new((a[i], a[j], b[j], b[i]))
 
 
-def add_cells(mesh, colors):
+def bridge_square_to_eased(mesh, square, eased):
+    for i in range(4):
+        j = (i + 1) % 4
+        before, after = eased[2 * i:2 * i + 2]
+        mesh.faces.new((square[i], square[j], eased[2 * j], after))
+        mesh.faces.new((square[i], after, before))
+
+
+def cell_outline(half, eased):
+    corners = [((2 * dx - 1) * half, (2 * dy - 1) * half) for dx, dy in CORNERS]
+    if not eased:
+        return corners
+    cut = min(0.004, half / 4)
+    points = []
+    for i, (x, y) in enumerate(corners):
+        for nx, ny in (corners[i - 1], corners[(i + 1) % 4]):
+            points.append((x + (nx - x) * cut / (2 * half),
+                           y + (ny - y) * cut / (2 * half)))
+    return points
+
+
+def add_cells(mesh, colors, eased=False):
     def vertex(x, y, z, shade):
         vert = mesh.verts.new((x, y, z))
         colors[vert] = tuple(channel * shade for channel in PLASTIC)
@@ -45,7 +68,7 @@ def add_cells(mesh, colors):
     for i in range(COLUMNS):
         for j in range(ROWS):
             keys = [(i + dx, j + dy) for dx, dy in CORNERS]
-            profile = [[top[key] for key in keys]]
+            profile = []
             cx = (i + 0.5 - COLUMNS / 2) * PITCH
             cy = (j + 0.5 - ROWS / 2) * PITCH
             # Follow the molded shell from the beveled lip, down the cell,
@@ -57,12 +80,21 @@ def add_cells(mesh, colors):
                 (0.024, HEIGHT - 0.002, 0.97),
             ):
                 profile.append([
-                    vertex(cx + (2 * dx - 1) * half, cy + (2 * dy - 1) * half, z, shade)
-                    for dx, dy in CORNERS
+                    vertex(cx + x, cy + y, z, shade)
+                    for x, y in cell_outline(half, eased)
                 ])
-            profile.append([underside[key] for key in keys])
+            upper = [top[key] for key in keys]
+            lower = [underside[key] for key in keys]
+            if eased:
+                bridge_square_to_eased(mesh, upper, profile[0])
+            else:
+                bridge(mesh, upper, profile[0])
             for outer, inner in zip(profile, profile[1:]):
                 bridge(mesh, outer, inner)
+            if eased:
+                bridge_square_to_eased(mesh, lower, profile[-1])
+            else:
+                bridge(mesh, profile[-1], lower)
 
     perimeter = (
         [(i, 0) for i in range(COLUMNS)]
@@ -96,7 +128,9 @@ def add_cells(mesh, colors):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--blockout", action="store_true")
+    mode.add_argument("--eased-cell-corners", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires a separate output path")
@@ -107,12 +141,12 @@ def main():
         box = make_box(COLUMNS * PITCH, ROWS * PITCH, HEIGHT, (0, 0, HEIGHT / 2))
         add_part(mesh, colors, box, PLASTIC)
     else:
-        add_cells(mesh, colors)
+        add_cells(mesh, colors, eased=args.eased_cell_corners)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert all(face.calc_area() > 1e-9 for face in mesh.faces)
-    output = args.output or Path(OUT_DIR) / FILENAME
+    output = args.output or Path(OUT_DIR) / (EASED_FILENAME if args.eased_cell_corners else FILENAME)
     finalize_and_export(str(output.resolve()), mesh, colors, roughness=0.70,
                         metallic=0.0, illustrative=True)
 

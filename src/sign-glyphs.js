@@ -119,7 +119,6 @@ export function getSignMaterial(em = .08) {
     roughness: .5,
     metalness: .15,
     alphaTest: .42,
-    side: THREE.FrontSide,
   });
   const uSgVScale = { value: getSignAtlas().vScale };
   mat.userData.uSgVScale = uSgVScale;

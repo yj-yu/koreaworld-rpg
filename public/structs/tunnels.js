@@ -41,7 +41,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     }
     flush();
   };
-  const plates = [], gants = [];
+  const plates = [], gants = [], tolls = [];
   let GJ = [], frameMat = null;
   fetch(assetUrl('data/junction-gantries.json')).then(r => r.ok ? r.json() : []).then(a => { GJ = a; }).catch(() => {});
   fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
@@ -62,13 +62,32 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         p += 3 + len;
       }
     }
-    for (const { t, w, P, Y, nm } of items) {
+    for (let k = 0; k < items.length; k++) {
+      const { t, w, P, Y, nm } = items[k];
+      // 보행 지하보도: type 8 경로 + 바로 뒤 type 9 (덮인 구간 양 끝). 덮인 구간은 터널처럼 입구로 들어가고, 바깥 계단,경사로는 땅 높이 고리
+      if (t == 8) {
+        const c = items[k + 1]?.t == 9 ? items[k + 1] : null, d = [0];
+        for (let i = 1; i < P.length; i++) d.push(d[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+        const proj = q => { let bs = 0, bd = 1e9; for (let i = 1; i < P.length; i++) { const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], l2 = dx * dx + dz * dz || 1, u = max(0, min(1, ((q[0] - P[i - 1][0]) * dx + (q[1] - P[i - 1][1]) * dz) / l2)), e = hypot(q[0] - P[i - 1][0] - dx * u, q[1] - P[i - 1][1] - dz * u); if (e < bd) { bd = e; bs = d[i - 1] + (d[i] - d[i - 1]) * u; } } return bs; };
+        const sub = (a, b) => { const Q = [], Z = []; const at = s => { let i = 1; while (i < d.length - 1 && d[i] < s) i++; const u = (s - d[i - 1]) / (d[i] - d[i - 1] || 1); return [[P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u], Y[i - 1] + (Y[i] - Y[i - 1]) * u]; };
+          const pa = at(a); Q.push(pa[0]); Z.push(pa[1]); for (let i = 0; i < P.length; i++) if (d[i] > a && d[i] < b) { Q.push(P[i]); Z.push(Y[i]); } const pb = at(b); Q.push(pb[0]); Z.push(pb[1]); return [Q, Z]; };
+        const sa = c ? proj(c.P[0]) : d.at(-1), sb = c ? proj(c.P[1]) : d.at(-1);
+        if (sa > .5) { const [Q, Z] = sub(0, sa + 1); ramps.push({ P: Q, Y: Z, w }); toGrid(grid, Q, Z, w * .5 + .25); }
+        if (c && sb < d.at(-1) - .5) { const [Q, Z] = sub(sb - 1, d.at(-1)); ramps.push({ P: Q, Y: Z, w }); toGrid(grid, Q, Z, w * .5 + .25); }
+        if (c && sb - sa > 2) {
+          const [Q, Z] = sub(sa, sb), A = mkP(Q[0], Q[1], w, Z[0], 8), B = mkP(Q.at(-1), Q.at(-2), w, Z.at(-1), 8);
+          A.o = B; B.o = A; A.nm = B.nm = nm; L.push(A, B);
+          tunnels.push(A.tu = B.tu = { P: Q, Y: Z, w: w + .4, nm, t: 8 });
+        }
+        continue;
+      }
       if (t == 2 || t == 4) {
         const A = mkP(P[0], P[1], w, Y[0], t), B = mkP(P.at(-1), P.at(-2), w, Y.at(-1), t);
         A.o = B; B.o = A; A.nm = B.nm = nm; L.push(A, B);
         tunnels.push(A.tu = B.tu = { P, Y, w: t == 2 ? w + 1.2 : w + .5, nm, t });
       } else if (t == 3) { ramps.push({ P, Y, w }); addRamp(P, Y, w); }
       else if (t == 5) addRamp(P, null, w - .6, 1);
+      else if (t == 7 && nm) tolls.push({ x: (P[0][0] + P[1][0]) / 2, z: (P[0][1] + P[1][1]) / 2, y: min(Y[0], Y[1]), P, d: w, nm, toll: 1 });
     }
     streamer.setHeightHook?.(hook);
   }).catch(() => {});
@@ -109,6 +128,25 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     m.position.set(a.x - a.ux * off, y, a.z - a.uz * off);
     m.rotation.y = atan2(-a.ux, -a.uz);
     m.userData.ownMat = true;
+    return m;
+  }
+  // 요금소 지붕 앞뒤 면 이름 (흰 바탕, 남색 글자)
+  function mkToll(a) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), n = [...a.nm].length;
+    c.width = min(2048, 80 + n * 110); c.height = 128;
+    g.fillStyle = '#eef1f2'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#123a6b'; g.font = 'bold 96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(a.nm, c.width / 2, c.height / 2 + 4, c.width - 30);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const [p, q] = a.P, W = hypot(q[0] - p[0], q[1] - p[1]), nx = (q[0] - p[0]) / W, nz = (q[1] - p[1]) / W, ux = nz, uz = -nx;
+    const h = .85, wd = min(W * .8, h * c.width / c.height), f = new THREE.PlaneGeometry(wd, h), b = f.clone();
+    f.rotateY(atan2(ux, uz)); f.translate(ux * (a.d / 2 + .06), 0, uz * (a.d / 2 + .06));
+    b.rotateY(atan2(-ux, -uz)); b.translate(-ux * (a.d / 2 + .06), 0, -uz * (a.d / 2 + .06));
+    const G = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv']) G.setAttribute(k, new THREE.Float32BufferAttribute([...f.toNonIndexed().attributes[k].array, ...b.toNonIndexed().attributes[k].array], k == 'uv' ? 2 : 3));
+    f.dispose(); b.dispose();
+    const m = new THREE.Mesh(G, new THREE.MeshStandardMaterial({ map: tex, roughness: .5, metalness: .05 }));
+    m.position.set(a.x, a.y + 6.78, a.z); m.userData.ownMat = true;
     return m;
   }
   // 상자 여러 개를 한 지오메트리로 [sx, sy, sz, x, y, z, z축 회전]
@@ -192,7 +230,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   let cd = 0, tHole = 0;
   const holes = streamer.holes;
   const api = {
-    portals: L, ramps, tunnels, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
+    portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
     update(dt, P) {
       // 가까운 진입로 지형 구멍과 이름판 (0.4 초마다)
       if ((tHole -= dt) <= 0) {
@@ -204,11 +242,11 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         }
         hideProps(1);
         if (THREE && scene) {
-          const want = L.filter(a => a.nm && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
+          const want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
-          for (const a of want) if (!plates.some(p => p.a === a)) { const m = mkPlate(a); scene.add(m); plates.push({ a, m }); }
+          for (const a of want) if (!plates.some(p => p.a === a)) { const m = a.toll ? mkToll(a) : mkPlate(a); scene.add(m); plates.push({ a, m }); }
           const gw = GJ.filter(g => hypot(g[1] - P.x, g[2] - P.z) < 600).sort((a, b) => hypot(a[1] - P.x, a[2] - P.z) - hypot(b[1] - P.x, b[2] - P.z)).slice(0, 5);
           for (let i = gants.length; i--;) if (!gw.includes(gants[i].g)) {
             const m = gants[i].m; scene.remove(m); m.children[0].geometry.dispose(); const b = m.children[1]; b.geometry.dispose(); b.material.map.dispose(); b.material.dispose(); gants.splice(i, 1);
@@ -231,7 +269,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         const tu = a.tu;
         tu.G ||= toGrid(new Map(), tu.P, tu.Y, tu.w * .5 + 2.5);
         inT = tu; outN = 0;
-        if (!cd) toast?.(a.nm || (a.t == 4 ? '지하차도' : '터널'));
+        if (!cd) toast?.(a.nm || (a.t == 8 ? '지하보도' : a.t == 4 ? '지하차도' : '터널'));
         cd = 1;
         return;
       }

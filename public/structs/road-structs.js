@@ -106,6 +106,37 @@ function build(items, ch, [B, ways]) {
       }
     }
   };
+  // 보행 지하보도 (type 8): 화강석 바닥, 계단 디딤판, 열린 구덩이는 땅 위 1 m 난간벽과 손잡이, 덮인 통로는 타일 벽, 천장, 조명, 입구 윗벽
+  const pedTube = (P, Y, W) => {
+    const [Q, Hs] = dense(P, Y, 1), G = Q.map(p => ht(...p)), h2 = W / 2, GR = [.46, .44, .41], runs = [];
+    let a = -1;
+    for (let i = 1; i <= Q.length; i++) {
+      const ok = i < Q.length && inCh([(Q[i][0] + Q[i - 1][0]) / 2, (Q[i][1] + Q[i - 1][1]) / 2]);
+      if (ok && a < 0) a = i - 1;
+      if (!ok && a >= 0) { runs.push([a, i]); a = -1; }
+    }
+    for (const [i0, i1] of runs) {
+      const q = Q.slice(i0, i1), h = Hs.slice(i0, i1), g = G.slice(i0, i1), cov = g.map((y, i) => y - h[i] >= 3.3);
+      const top = g.map((y, i) => cov[i] ? 2.7 : y - h[i] + 1), gl = g.map((y, i) => max(top[i], y - h[i] - .3)), hr = top.map(t => t + .9);
+      ext(q, h, [[-h2, 0], [h2, 0]], GR);
+      for (let i = 0, c0 = -1; i <= q.length; i++) { if (i < q.length && cov[i]) { if (c0 < 0) c0 = i; } else if (c0 >= 0) { if (i - c0 > 1) ext(q.slice(c0, i), h.slice(c0, i), [[h2, 2.7], [-h2, 2.7]], CEIL); c0 = -1; } }
+      for (const sd of [1, -1]) {
+        const o = h2 * sd, f = v => sd > 0 ? v : v.slice().reverse();
+        ext(q, h, f([[o, 0], [o, top]]), TILE);
+        ext(q, h, f([[o, top], [o + .3 * sd, top], [o + .3 * sd, gl]]), conc);
+        ext(q, h, f([[o + .08 * sd, hr], [o + .2 * sd, hr]]), steel);
+      }
+      for (let i = 0; i < q.length; i++) {
+        const [ux, uz] = dir(q[max(0, i - 1)], q[min(q.length - 1, i + 1)]), nx = -uz, nz = ux;
+        if (cov[i] && i % 6 == 3) box(B, q[i][0], h[i] + 2.55, q[i][1], 1.2, .12, .3, LAMP, ux, uz, -1);
+        if (i && cov[i] != cov[i - 1]) { const k = cov[i] ? i : i - 1; box(B, q[k][0], h[k] + 2.7, q[k][1], W + .6, g[k] - h[k] - 2.6, .4, conc, nx, nz, -1); }
+        if (!cov[i] && i % 2 == 0) for (const sd of [1, -1]) box(B, q[i][0] + nx * (h2 + .14) * sd, h[i] + top[i], q[i][1] + nz * (h2 + .14) * sd, .06, .9, .06, steel, ux, uz, -1);
+        // 계단 디딤판 (0.17 m 단)
+        const dy = i + 1 < q.length ? h[i + 1] - h[i] : 0;
+        if (abs(dy) > .3) for (let k = 0; k < abs(dy) / .17; k++) { const t = (k + .5) / ceil(abs(dy) / .17), x = q[i][0] + (q[i + 1][0] - q[i][0]) * t, z = q[i][1] + (q[i + 1][1] - q[i][1]) * t, y = h[i] + dy * t; box(B, x, y - .17, z, W, .17, 1 / ceil(abs(dy) / .17) + .02, GR.map(v => v * (k % 2 ? 1 : 1.12)), nx, nz, -1); }
+      }
+    }
+  };
   const rails = (P, Y, hw, h) => { for (const s of [1, -1]) { const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw; ext(P, Y, [[a, 0], [a, h], [b, h], [b, 0]], rail); } };
 
   if (near) {
@@ -135,6 +166,19 @@ function build(items, ch, [B, ways]) {
     const { t, w, P, Y } = it, hw = w * .5;
     if (t > 2) {
       if (!near || t == 5) continue;
+      if (t == 8) { pedTube(P, Y, w); continue; }
+      if (t == 9) continue;
+      if (t == 10) {
+        // 옹벽: 오른쪽(낮은 쪽) 석축 면, 0.5 m 두께, 콘크리트 갓돌, 높은 쪽은 갓돌에서 땅으로 내려가는 흙 비탈 (지형이 매끈해 높은 쪽 땅을 비탈로 채움). 이 청크 안 구간만
+        const [Q] = dense(P, Y, 2), H = Q.map(p => ht(...p));
+        for (let i = 0, a = -1; i <= Q.length; i++) {
+          const ok = i < Q.length && inCh(Q[i]);
+          if (ok && a < 0) a = max(0, i - 1);
+          if ((!ok || i == Q.length) && a >= 0) { const e = min(Q.length, i + 1); if (e - a > 1) { ext(Q.slice(a, e), H.slice(a, e), [[-.55, -.3], [-.55, w - .2], [.05, w - .2], [.05, -.3]], [.52, .48, .42]); ext(Q.slice(a, e), H.slice(a, e), [[-.6 - 1.3 * w, -.15], [-.62, w - .05]], [.17, .18, .13]); ext(Q.slice(a, e), H.slice(a, e), [[-.62, w - .2], [-.62, w], [.12, w], [.12, w - .2]], conc); } a = -1; }
+        }
+        continue;
+      }
+      if (t == 7) { const m = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2]; if (inCh(m)) tollPlaza(B, P, Y, w); continue; }
       if (t == 6) { for (const [Q, H] of wallRuns(P, Y, y => y > -900, inCh)) noiseWall(B, Q, H, w); continue; }
       if (t == 3) {
         // 지하차도 진입로: 판 노면(아스팔트, 차선), 양쪽 옹벽과 땅 위 1 m 방호벽
@@ -237,6 +281,21 @@ export function medianBarriers(B, ways, inCh) {
       flush();
     }
   }
+}
+// 요금소 (type 7): P = 차도 가로 양 끝, w = 지붕 깊이. 차로 경계마다 부스 섬(콘크리트 섬, 노랑,검정 머리, 부스), 섬 위 기둥과 흰 지붕
+const TB_ROOF = [.82, .84, .85], TB_EDGE = [.1, .32, .2], TB_YEL = [.85, .62, .08], TB_BOOTH = [.7, .76, .8], TB_GLASS = [.2, .28, .33];
+function tollPlaza(B, P, Y, d) {
+  const [ax, az] = P[0], [bx, bz] = P[1], [nx, nz, W] = dir(P[0], P[1]), ux = nz, uz = -nx, y = min(Y[0], Y[1]);
+  const n = max(1, Math.round(W / 3.7)), lw = W / n, cx = (ax + bx) / 2, cz = (az + bz) / 2;
+  for (let k = 0; k <= n; k++) {
+    const o = k * lw, x = ax + nx * o, z = az + nz * o, h = ht(x, z);
+    box(B, x, h, z, .9, .25, d + 8, TB_EDGE.map(v => v * 2.6), nx, nz, -1);
+    for (const s of [1, -1]) box(B, x + ux * s * (d / 2 + 4.6), h, z + uz * s * (d / 2 + 4.6), .9, .9, 1.2, TB_YEL, nx, nz, -1);
+    if (k && k < n) { box(B, x, h + .25, z, .9, 2.3, 2.4, TB_BOOTH, nx, nz, -1); box(B, x, h + 1.2, z, .94, .9, 1.6, TB_GLASS, nx, nz, -1); box(B, x, h + 2.55, z, 1.2, .18, 2.8, TB_ROOF, nx, nz, -1); }
+    for (const s of [1, -1]) column(B, x + ux * s * d * .3, z + uz * s * d * .3, .22, h + .25, y + 6.2, TB_ROOF.map(v => v * .8));
+  }
+  box(B, cx, y + 6.2, cz, W + 2, 1.1, d, TB_ROOF, nx, nz, -1);
+  box(B, cx, y + 6.15, cz, W + 2.1, .25, d + .1, TB_EDGE, nx, nz, -1);
 }
 const P8 = Array.from({ length: 8 }, (_, k) => [Math.cos((k + .5) * Math.PI / 4), Math.sin((k + .5) * Math.PI / 4)]);
 function column(B, x, z, r, y0, y1, c) {

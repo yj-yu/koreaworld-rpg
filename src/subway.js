@@ -46,7 +46,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const XE = stations.flatMap(s => (s.exits || []).slice(1).map(e => ({ s, e, x: 0, y: 0, z: 0 }))), NS = stations.length, NI = NS + XE.length;
   for (const x of XE) (x.s._xe ||= []).push(x);
   const aIx = n => Object.assign(new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => i < NS ? i : XE[i - NS].s._i), 1), { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
-  const mkI = (g, m, rs, n = NS) => Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, castShadow: false, receiveShadow: !!rs });
+  const mkI = (g, m, rs, n = NS) => Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, receiveShadow: !!rs });
   const sm = o => new THREE.MeshStandardMaterial(o), bm = o => new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, ...o });
   // 역명판 아틀라스: 52역까지 512x80 칸 4열, 넘으면 반 크기 8열 (전 역 300곳 이상도 2048 폭, 높이 4096 이하)
   const FC = stations.length > 52 ? 8 : 4, FS = 4 / FC, FR = Math.max(13, Math.ceil(stations.length / FC)), [fCv, fc] = mkCv(2048, FR * 80 * FS), ff = 'px ' + MB.f;
@@ -216,7 +216,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   }
   const getNearestStation = (x, z, md = Infinity) => { let b = null, bd = md; for (const s of stations) { const d = Mn(Mh(s.x - x, s.z - z), Mh(s.exitX - x, s.exitZ - z)); if (d < bd) { bd = d; b = s; } } return b ? { station: b, dist: bd } : null; };
 
-  const prEl = mkEl('div', { id: SI[0], onclick: () => toggleModal(true) }, D.body); prEl.style.display = 'none';
+  const prEl = mkEl('div', { id: SI[0], onclick: () => (cutOn ? toggleCutawayPlatform(false) : nearSt && toggleCutawayPlatform(nearSt)) }, D.body); prEl.style.display = 'none';
   const mEl = mkEl('div', { id: SI[1], innerHTML: M.modalHtml }, D.body);
   const $ = s => mEl.querySelector(s), lBar = $(SI[2]), svgE = $(SI[3]), lstE = $(SI[4]);
   $(SI[5]).onclick = () => toggleModal(false); $(SI[6]).onclick = () => { toggleModal(false); toggleCutawayPlatform(actSt); };
@@ -280,7 +280,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     root, lines: SEOUL_METRO_LINES, stations,
     get modalOpen() { return mOpen; }, get cutawayOpen() { return cutOn; }, get activeStation() { return actSt; }, get nearestStation() { return nearSt; }, get nearestDist() { return nearD; },
     setOrigin: projectAll, refreshHeights, getNearestStation,
-    interactAtEntrance: pos => { const n = getNearestStation(pos.x, pos.z, 45); return n ? (toggleCutawayPlatform(n.station), true) : false; },
+    interactAtEntrance: pos => { const n = getNearestStation(pos.x, pos.z, 45); return n ? (toggleCutawayPlatform(cutOn ? false : n.station), true) : false; },
     toggleCutawayPlatform, toggleModal, rideTo, update,
     dispose: () => { scene.remove(root); [...insts, canG, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
   };

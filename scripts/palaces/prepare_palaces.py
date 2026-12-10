@@ -212,6 +212,26 @@ def rect_world_pts(r):
     return [(wx + sx * w / 2 * ca - sz * d / 2 * sa, wz + sx * w / 2 * sa + sz * d / 2 * ca) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
+CACHE_PATH = os.path.join(ROOT, 'data/palaces/chunk-cache.json')
+CACHE = json.load(open(CACHE_PATH)) if os.path.exists(CACHE_PATH) else {}
+
+
+def chunk_buildings(pid, reg):
+    """궁역에 걸리는 청크 건물. 궁역 정리(audit-conflicts --fix)가 청크에서 지운 뒤에도 같은 결과가 나오게
+    처음 읽은 목록을 data/palaces/chunk-cache.json에 고정한다 (없으면 그 GLB가 처음 들어오기 전 커밋 청크에서 읽음)."""
+    if pid in CACHE: return CACHE[pid]
+    x0, z0, x1, z1 = reg.bounds
+    ref = subprocess.run(['git', 'log', '--format=%h', '--diff-filter=A', '--', f'public/models/heroes/palace-{pid}.glb'], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    env = dict(os.environ, CHUNK_REF=ref[-1] + '^') if ref and not os.environ.get('CHUNK_CACHE_NOREF') else os.environ
+    cb = json.loads(subprocess.run(['node', os.path.join(ROOT, 'scripts/palaces/dump-chunk-buildings.mjs'), str(x0 - 200), str(z0 - 200), str(x1 + 200), str(z1 + 200)],
+                                   capture_output=True, text=True, check=True, env=env).stdout)
+    near = reg.buffer(1)
+    cb = [c for c in cb if Polygon([(c['pts'][i], c['pts'][i + 1]) for i in range(0, len(c['pts']), 2)]).buffer(0).intersects(near)]
+    CACHE[pid] = cb
+    json.dump(dict(sorted(CACHE.items())), open(CACHE_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))
+    return cb
+
+
 def build(pid, heroes, report):
     reg = Polygon([(toX(lo), toZ(la)) for la, lo in REG[pid]])
     cx, cz = reg.centroid.x, reg.centroid.y
@@ -280,8 +300,7 @@ def build(pid, heroes, report):
     #  - 대부분 궁역 밖(담장 걸침): 배제 다각형에서 빼서 청크 건물 그대로 둔다
     mine = unary_union([Polygon([(x + cx, z + cz) for x, z in r['poly']]).buffer(0) for r in out])
     x0, z0, x1, z1 = reg.bounds
-    cb = json.loads(subprocess.run(['node', os.path.join(ROOT, 'scripts/palaces/dump-chunk-buildings.mjs'), str(x0 - 200), str(z0 - 200), str(x1 + 200), str(z1 + 200)],
-                                   capture_output=True, text=True, check=True).stdout)
+    cb = chunk_buildings(pid, reg)
     keep_out = []
     extra = 0
     modern_u = unary_union(modern_polys) if modern_polys else Polygon()

@@ -64,7 +64,7 @@ for (const f of fs.readdirSync(CH)) {
     const br = !!(r.flags & RFLAG_BRIDGE);
     if (!br && r.c > 4) continue;
     for (let i = 2; i < r.pts.length; i += 2) {
-      const s = [r.pts[i - 2], r.pts[i - 1], r.pts[i], r.pts[i + 1], r.w * .5];
+      const s = [r.pts[i - 2], r.pts[i - 1], r.pts[i], r.pts[i + 1], r.w * .5, r.c];
       (br ? brG : roadG).add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], s);
       if (r.c == 0) hwG.add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], [...s, br]);
     }
@@ -155,12 +155,13 @@ function chains(pieces) {
 const raw = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const FOOT = new Set(['footway', 'path', 'cycleway', 'pedestrian', 'steps']);
 const CAR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
-const footBr = [], tun = [], walkways = [];
+const footBr = [], tun = [], walkways = [], pedTun = [];
 for (const r of raw.rows) {
   const P = r.c.map(toXZ);
   const part = flag => r.fl.filter(([v]) => v.includes(flag)).map(([, bt]) => bt ? slice(P, bt[0], bt[1]) : P).filter(q => q.length > 1);
   if (FOOT.has(r.cls)) {
     for (const q of part('is_bridge')) footBr.push({ P: q, cls: r.cls, nm: r.nm });
+    if (r.cls != 'path') for (const q of part('is_tunnel')) pedTun.push({ P: q, cls: r.cls, nm: r.nm });
     // 교량 아닌 나머지 구간(계단,접속 보도)도 계단 찾기 후보
     const iv = r.fl.filter(([v]) => v.includes('is_bridge')).map(([, bt]) => bt || [0, 1]).sort((a, b) => a[0] - b[0]);
     let c0 = 0;
@@ -372,10 +373,80 @@ for (const j of raw.mj || []) {
   if (!best) continue;
   const dx = best[2] - best[0], dz = best[3] - best[1], L = Math.hypot(dx, dz) || 1, t = Math.max(0, Math.min(1, ((x - best[0]) * dx + (z - best[1]) * dz) / (L * L)));
   const px = best[0] + dx * t, pz = best[1] + dz * t, r1 = v => Math.round(v * 10) / 10;
-  GJ.push([j.nm, r1(px), r1(pz), Math.round(dx / L * 1000) / 1000, Math.round(dz / L * 1000) / 1000, r1(Math.min(28, best[4] * 2)), best[5] ? null : r1(ht(px, pz))]);
+  GJ.push([j.nm, r1(px), r1(pz), Math.round(dx / L * 1000) / 1000, Math.round(dz / L * 1000) / 1000, r1(Math.min(28, best[4] * 2)), best[6] ? null : r1(ht(px, pz))]);
 }
 fs.writeFileSync(path.join(ROOT, 'public/data/junction-gantries.json'), JSON.stringify(GJ));
 console.log(`[gantries] ${GJ.length} of ${(raw.mj || []).length} junction points on expressway lanes`);
+// 7) 보행 지하보도 (OSM footway,steps 등 is_tunnel, type 8): 땅 위 간선 차도(c <= 3)를 가로지르는 14~140 m 사슬만
+//    양 끝 8 m는 보도 위(차도 밖)여야 하고, 건물 밑을 지나는 역 통로는 뺀다. 노면 = 양 끝에서 0.6 기울기 계단으로 내려가
+//    땅 아래 4.6 m 통로 (천장 2.7 m, 덮개 1.9 m: 국내 지하보도 형태를 본뜬 추정치), 폭 3.6 m 추정
+let nPu = 0;
+for (const ch of chains(pedTun)) {
+  const P = resample(ch.P, 1), L = len(P);
+  if (L < 14 || L > 140) continue;
+  const d = [0]; for (let i = 1; i < P.length; i++) d.push(d[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  if (P.filter(p => inBldg(...p)).length > P.length * .1) continue;
+  let nHit = 0;
+  for (let i = 1; i < P.length; i++) {
+    const u = dir(P[i - 1], P[i]);
+    if (roadG.at(...P[i]).some(s => s[5] <= 3 && segD(P[i][0], P[i][1], s[0], s[1], s[2], s[3]) < s[4] && Math.abs(u[0] * (s[2] - s[0]) + u[1] * (s[3] - s[1])) / (Math.hypot(s[2] - s[0], s[3] - s[1]) || 1) < .7)) nHit++;
+  }
+  if (nHit < 3) continue;
+  const g = P.map(p => ht(...p)), g0 = g[0], g1 = g.at(-1);
+  // 둑(강변 도로 둑, 성토) 밑을 땅 높이로 지나는 통로: 가운데 대부분이 양 끝 직선보다 3.3 m 이상 높으면 계단 없이 평지 통로
+  const lin = d.map(s => g0 + (g1 - g0) * s / L), cov = g.filter((h, i) => h - lin[i] > 3.3).length / g.length;
+  const flat = cov > .35;
+  // 자전거길,나들목(한강 진입 통로)은 경사로 0.15, 나머지는 계단 0.6
+  const bike = ch.cls.includes('cycleway') || /나들목|자전거|Bicycle/i.test(ch.nm), k = bike ? .15 : .6;
+  const Y = flat ? lin : d.map((s, i) => Math.max(Math.min(g0 - 4.6 + (g1 - g0) * s / L, g[i] - 4.6), g0 - s * k, g1 - (L - s) * k));
+  // 열린 구덩이(천장 덮개가 땅 위로 나오는 곳)는 차도 밖이어야 한다
+  if (P.some((p, i) => g[i] - Y[i] < 3.3 && onCarriage(p[0], p[1], .5))) continue;
+  Y[0] = g0; Y[Y.length - 1] = g1;
+  const [Q, Z] = simp(P, Y, .05), nm = /지하보도|지하도/.test(ch.nm) ? ch.nm : '';
+  items.push({ type: 8, w: flat || bike ? 4.6 : 3.6, P: Q, Y: Z, nm });
+  // 바로 뒤 type 9: 덮인 통로의 처음,끝 점 (본 스레드가 이 사이를 터널처럼 들어가 지나가고, 바깥 구덩이는 땅 높이 고리로 걷는다)
+  const ia = g.findIndex((h, i) => h - Y[i] >= 3.3), ib = g.findLastIndex((h, i) => h - Y[i] >= 3.3);
+  if (ia >= 0 && ib > ia) items.push({ type: 9, w: 3.6, P: [P[ia], P[ib]], Y: [Y[ia], Y[ib]] }); holesOf(P.slice(1, -1), Y.slice(1, -1), (flat || bike ? 4.6 : 3.6) - 1, 2.7); nPu++; // 구멍은 난간벽 바깥면 안쪽, 양 끝 1 m는 남김
+  console.log(`[ped-underpass] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m cover ${(cov * 100).toFixed(0)}% ${flat ? 'at grade' : bike ? 'ramps' : 'stairs'}`);
+}
+// 8) 옹벽 (OSM barrier=retaining_wall, type 10): 폭 칸 = 높이 (OSM height, 없으면 2.5 m 추정, 8 m에서 자름), 선 오른쪽이 낮은 쪽
+//    차도 위(반폭 안)에 드는 점에서 끊는다
+let nRw = 0;
+for (const b of raw.rw || []) {
+  const P = resample(b.c.map(toXZ), 4), h = Math.min(8, Math.max(1.2, b.h > .8 ? b.h : 2.5));
+  let run = [];
+  const flush = () => { if (len(run) >= 6) { const [Q] = simp(run, run.map(() => 0), .3); items.push({ type: 10, w: h, P: Q, Y: Q.map(p => ht(...p)) }); nRw++; } run = []; };
+  for (const p of P) { if (onCarriage(p[0], p[1], .2) || inBldg(...p)) flush(); else run.push(p); }
+  flush();
+}
+// 6) 요금소 (OSM barrier=toll_booth, type 7): 120 m 안 부스를 한 곳으로 묶어 가장 가까운 땅 위 간선 차도(c <= 2, 30 m 안)를 가로질러
+//    P = 차도 가로 양 끝(부스 위치가 차도 밖으로 퍼지면 그만큼 넓힘), w = 지붕 깊이 16 m, 이름은 묶음에서 가장 많이 붙은 이름
+//    부스 섬, 지붕 높이,깊이는 국내 요금소 형태를 본뜬 추정치
+const tbs = (raw.tb || []).map(b => ({ ...b, p: toXZ(b.c) })), used = new Set();
+let nTb = 0;
+for (const b of tbs) {
+  if (used.has(b)) continue;
+  const cl = tbs.filter(q => !used.has(q) && Math.hypot(q.p[0] - b.p[0], q.p[1] - b.p[1]) < 120);
+  cl.forEach(q => used.add(q));
+  const cx = cl.reduce((a, q) => a + q.p[0], 0) / cl.length, cz = cl.reduce((a, q) => a + q.p[1], 0) / cl.length;
+  let best = null, bd = 30;
+  for (const s of roadG.at(cx, cz)) { if (s[5] > 2) continue; const d = segD(cx, cz, s[0], s[1], s[2], s[3]); if (d < bd) { bd = d; best = s; } }
+  if (!best) continue;
+  const dx = best[2] - best[0], dz = best[3] - best[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, t = ((cx - best[0]) * ux + (cz - best[1]) * uz);
+  const px = best[0] + ux * t, pz = best[1] + uz * t, nx = -uz, nz = ux;
+  let lo = -best[4], hi = best[4];
+  for (const q of cl) { const o = (q.p[0] - px) * nx + (q.p[1] - pz) * nz; lo = Math.min(lo, o - 2); hi = Math.max(hi, o + 2); }
+  if (hi - lo > 60) continue;
+  // 그려진 차도 폭으로 자름: 가운데에서 양옆으로 차도가 이어지는 데까지 (중앙분리대 같은 4 m 이하 틈은 건넘)
+  const reach = sg => { let e = 0, gap = 0; for (let o = .5; o <= 40; o += .5) { if (onCarriage(px + nx * o * sg, pz + nz * o * sg)) { e = o; gap = 0; } else if ((gap += .5) > 4) break; } return e; };
+  lo = Math.max(lo, -reach(-1) - .6); hi = Math.min(hi, reach(1) + .6);
+  if (hi - lo < 6) continue;
+  const cnt = {}; for (const q of cl) if (q.nm) cnt[q.nm] = (cnt[q.nm] || 0) + 1;
+  const nm = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  const P = [[px + nx * lo, pz + nz * lo], [px + nx * hi, pz + nz * hi]];
+  items.push({ type: 7, w: 16, P, Y: P.map(p => ht(...p)), nm }); nTb++;
+  console.log(`[toll] ${nm || '(이름 없음)'} ${cl.length} booths, ${(hi - lo).toFixed(0)} m wide, class ${best[5]}`);
+}
 const named = items.map((it, i) => [i, Buffer.from(it.nm || '')]).filter(([, b]) => b.length && b.length < 256);
 let bytes = 8;
 for (const it of items) bytes += 4 + it.P.length * 10;
@@ -391,4 +462,4 @@ for (const it of items) {
 o = buf.writeUInt16LE(named.length, o);
 for (const [i, b] of named) { o = buf.writeUInt16LE(i, o); o = buf.writeUInt8(b.length, o); o += b.copy(buf, o); }
 fs.writeFileSync(OUT, buf);
-console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, toll plazas ${nTb}, pedestrian underpasses ${nPu}, retaining walls ${nRw}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);

@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BPY="${BPY:-python3}"
-for a in myeongdong gangnam yeouido-park insadong itaewon hongdae garosugil seongsu ddp lotte-mall apgujeong yeonnam euljiro namdaemun seochon mangwon gwangjang gyeongnidan saenae sinchon konkuk yeonnamdong ikseon; do
+for a in myeongdong gangnam yeouido-park insadong itaewon hongdae garosugil seongsu ddp lotte-mall apgujeong yeonnam euljiro namdaemun seochon mangwon gwangjang gyeongnidan saenae sinchon konkuk yeonnamdong ikseon bukchon daehakro mullae; do
   (cd /tmp && "$BPY" "$ROOT/scripts/gwanghwamun/gen_streets.py" "$a")
   f="$ROOT/public/models/heroes/$a-street.glb"
   (cd "$ROOT" && npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 && mv "$f.tmp.glb" "$f")

@@ -349,6 +349,8 @@ export function buildRoadGraph(mapRoads, places, zones) {
       busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
   }
+  // 빌드 전용 격자는 반환되는 clearRoad 클로저가 같은 스코프를 붙잡아 남으므로 비운다(약 4MB)
+  [cellTouch, nodeGrid, segG, candGrid].map(m => m.clear());
   return { nodes, edges, lights, busStops, edgeBuckets, maskedHanEdges, clearRoad };
 }
 
@@ -507,7 +509,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
 
   const makeIM = (g, m, n, name, recv) => {
-    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false, castShadow: false });
+    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false });
     if (recv) im.receiveShadow = true;
     root.add(im); return im;
   };
@@ -556,6 +558,18 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
   };
   const signMesh = makeIM(signGeo, signMat, MAX_SIGN, 'traffic-road-signs');
+  // 새로 그린 도로명 칸(512x128)만 GPU에 올린다. 예전에는 칸 하나가 바뀌어도 2048 아틀라스 전체를 다시 올려(16MB + 밉맵) 비행 중 끊겼다.
+  // 아직 GPU 텍스처가 없으면 첫 업로드가 캔버스 전체를 올리므로 건너뛴다. 결과 텍스처는 전체 업로드와 픽셀 단위로 같다.
+  const sCell = [], sCv = signTex.userData.ctx && Object.assign(document.createElement('canvas'), { width: 512, height: 128 });
+  signMesh.onBeforeRender = r => {
+    const w = sCv && r.properties.get(signTex).__webglTexture, gl = r.getContext();
+    if (w && sCell.length) {
+      r.state.bindTexture(3553, w); r.state.pixelStorei(37440, true); r.state.pixelStorei(37441, false);
+      for (const c of sCell) { const x = (c & 3) * 512, y = (c >> 2) * 128; sCv.getContext('2d').drawImage(signTex.image, x, y, 512, 128, 0, 0, 512, 128); gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv); }
+      gl.generateMipmap(3553);
+    }
+    sCell.length = 0;
+  };
   // 교차로명판(서울시 교차로 관리번호별 이름, public/data/intersections.json): 교차로마다 첫 신호등 도로명판 아래에 같은 메시 인스턴스로(DC 0 추가)
   let ixGrid = null, plateN = 0;
   const readyIntersections = fetch(assetUrl('data/intersections.json')).then(r => (r.ok ? r.json() : null)).then(j => {
@@ -606,21 +620,20 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let h = 0; h < activeHeadCount + plateN; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
     for (const k of [...rnCells.keys()]) if (!want.has(k)) rnCells.delete(k);
     const used = new Set(rnCells.values());
-    let dirty = false, free = 0;
+    let free = 0;
     for (const [k, r] of want) {
       if (rnCells.has(k)) continue;
       while (free < 64 && used.has(free)) free++;
       if (free >= 64) break;
       rnCells.set(k, free); used.add(free);
       drawRoadSignCell(ctx, free, r.ko, r.en, r.nums);
-      dirty = true;
+      sCell.push(free);
     }
     for (let h = 0; h < activeHeadCount + plateN; h++) {
       const c = rnHead[h] ? rnCells.get(rnHead[h].key) : undefined;
       if (c !== undefined) { signCells[h * 2] = c & 3; signCells[h * 2 + 1] = c >> 2; }
       else if (h >= activeHeadCount) signMesh.setMatrixAt(h, _plM.makeScale(0, 0, 0)); // 칸이 모자라면 교차로명판은 숨김(엉뚱한 이름 방지)
     }
-    if (dirty) signTex.needsUpdate = true;
   };
   poleMesh.count = lampMesh.count = signMesh.count = 0;
   for (let i = 0; i < MAX_HEADS * 3; i++) lampMesh.setColorAt(i, _bulbs[0]);

@@ -333,6 +333,7 @@
         <button type="button" class="ui-tile" data-k="KeyV"><span>🚙</span><b>차고, 항공기</b><kbd>V</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyU"><span>🚇</span><b>지하철 노선도</b><kbd>U</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyJ"><span>📜</span><b>퀘스트, 도감</b><kbd>J</kbd></button>
+        <button type="button" class="ui-tile" data-a="photo"><span>📸</span><b>사진 모드</b><kbd>F2</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyT"><span>🌙</span><b>시간대 바꾸기</b><kbd>T</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyN"><span>🌦️</span><b>날씨 바꾸기</b><kbd>N</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyK" data-sh="1"><span>👕</span><b>아바타 복장</b><kbd>Shift+K</kbd></button>
@@ -365,6 +366,7 @@
       <div class="ui-help" id="ui-help"></div>
     </div>
   </div></div>
+  <div id="ui-photo" role="toolbar" aria-label="사진 모드"><button type="button" class="pri" data-p="shot">📸 찍기<kbd>Enter</kbd></button><button type="button" data-p="me">🙈 캐릭터</button><button type="button" data-p="x">✕ 나가기<kbd>F2</kbd></button></div>
   <div id="ui-coach">
     <div class="uc-top"><span><span class="uc-lbl">처음 가이드 </span><span id="uc-n"></span></span><button type="button" aria-label="가이드 끄기">가이드 끄기</button></div>
     <ol id="uc-steps">
@@ -545,7 +547,7 @@
           ['시점 둘러보기', '클릭'], ['커서 풀기 / 닫기', 'Esc', 'Escape', 1],
           ['이동', 'WASD'], ['달리기 / 니트로', 'Shift'],
           ['점프 / 드리프트', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
-          ['전체 도움말', 'F1', 'F1', 1], ['메뉴, 설정', 'Esc 두 번'],
+          ['전체 도움말', 'F1', 'F1', 1], ['사진 모드', 'F2', 'F2', 1], ['메뉴, 설정', 'Esc 두 번'],
         ]],
       };
       window.__keyHelp = Object.fromEntries(Object.entries(C).map(([k, [t, en, rows]]) => [k, [t, en, rows.map(([l, kb]) => [l, kb])]]));

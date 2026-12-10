@@ -87,8 +87,11 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     // 자선냄비: 다리 3개 + 빨간 냄비 + 위 팻말 (원점 = 바닥 가운데). 인스턴스 색이 빨강, 다리는 어둡게
     // 마스크: 얼굴 앞 납작한 상자 (원점 = 마스크 가운데). 눈사람: 공 두 개 + 코 (원점 = 바닥)
     const S = THREE.SphereGeometry, ms = mk(merge([[new B(.11, .07, .03), 0, 0, 0, 1]]), 120), sm = mk(merge([[new S(.42, 10, 8), 0, .4, 0, 1], [new S(.28, 10, 8), 0, 1.02, 0, 1], [new C(.02, .045, .16, 6).rotateX(PI / 2), 0, 1.04, .3, .9]]), 8);
+    // 배달 기사 장비: 헬멧(원점 = 머리 위) + 등 배달 상자. 오토바이: 바퀴 둘, 발판, 앞 기둥과 핸들, 안장, 뒤 상자 (원점 = 바닥, +z 앞)
+    const rk = mk(merge([[new S(.15, 10, 8), 0, 0, 0, 1], [new B(.36, .34, .3), 0, -.62, -.27, 1.1]]), 8);
+    const sc = mk(merge([[new C(.2, .2, .1, 12).rotateZ(PI / 2), 0, .2, .55, .15], [new C(.2, .2, .1, 12).rotateZ(PI / 2), 0, .2, -.55, .15], [new B(.3, .12, .8), 0, .3, 0, 1], [new B(.12, .7, .12), 0, .7, .5, 1], [new B(.6, .05, .05), 0, 1.05, .5, .3], [new B(.32, .14, .5), 0, .66, -.25, .35], [new B(.42, .38, .38), 0, .92, -.55, 1.1]]), 8);
     const kt = mk(merge([...[0, 2.09, 4.19].map(a => [new C(.015, .015, .95, 4), Math.sin(a) * .22, .47, Math.cos(a) * .22, .2]), [new C(.2, .17, .28, 12), 0, .78, 0, 1], [new B(.34, .2, .03), 0, 1.06, 0, 1.15]]), 8);
-    return { u, d, kt, ms, sm };
+    return { u, d, kt, ms, sm, rk, sc };
   };
   return {
     seat(a) {
@@ -221,6 +224,18 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         const cx = mx + cos(t) * L * .3, cz = mz + sin(t) * L * .3, n = 2 + q % 3;
         for (let k = 0; k < n; k++) { const a = k * 2 * PI / n + (q % 7), x = cx + sin(a) * 1.1, z = cz + cos(a) * 1.1; out.push({ i: id + ':' + k, a: ar[5 + ((q >>> k) & 1)], x, z, y: atan2(cx - x, cz - z), ac: 'social_chat', wv: (q >>> (k + 3)) % 3 ? 0 : 1e9 }); }
       }
+      // 배달 기사: 점심, 저녁, 밤 배달 시간(K.dlv)에 플레이어 근처 아파트, 주택 몇 곳(15분마다 바뀜) 앞 보도에 오토바이를 세우고
+      // 헬멧과 배달 상자를 멘 기사가 건물 벽(현관)까지 뛰어갔다 돌아오기를 되풀이한다 (2점 경로, 달리기). 최대 K.dlMax명
+      if (inW(h, K.dlv) && !rain) { let nd = 0; const sl = floor(h * 4);
+        for (const b of bl(px, pz) || []) {
+          if (nd >= K.dlMax || b.k !== 1 && b.k !== 2 || b.bx !== undefined) continue;
+          const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2; if (hypot(cx - px, cz - pz) > K.dlR) continue;
+          const id = 'dl:' + (b.x0 | 0) + ',' + (b.z0 | 0), q = hs(id + sl); if (q % K.dlN) continue;
+          const g = gate(cx, cz, 45); if (!g) continue;
+          const dx = max(b.x0, min(b.x1, g[0])), dz = max(b.z0, min(b.z1, g[1])), L = hypot(g[0] - dx, g[1] - dz); if (L < 4 || L > 30) continue;
+          const ex = dx + (g[0] - dx) / L * .45, ez = dz + (g[1] - dz) / L * .45; nd++;
+          out.push({ i: id + ':r', a: ar[[4, 2, 4, 0][q % 4]], x: g[0], z: g[1], y: atan2(ex - g[0], ez - g[1]), ac: 'exercise_run', pts: [g[0], g[1], ex, ez] });
+        } }
       // 12월 1~24일 자선냄비(K.sa 시간): 큰 역 앞 보도에 종을 흔드는 봉사자 1명(손짓)과 빨간 냄비(소품), 3분마다 바뀌는 0~2명이 멈춰 서서 넣는다
       const dn = now();
       if (dn.getMonth() === 11 && dn.getDate() <= 24 && inW(h, [K.sa])) for (const [la, lo] of P.sa || []) {
@@ -247,10 +262,16 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
           }
         }
       }
-      const w = wx(), sn = w === 'snow'; let nu = 0, nd = 0, nk = 0, nm = 0, ns = 0;
+      const w = wx(), sn = w === 'snow'; let nu = 0, nd = 0, nk = 0, nm = 0, ns = 0, nr = 0;
       for (const a of all || []) {
         if (a.y == null || a.kdT > 0 || a.ab) continue;
         const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), q = hs(a._cid || a.npc?.uuid || 'x');
+        if (nr < 8 && a._cid?.startsWith('dl:') && a.pts?.length === 4) {
+          const c = K.dlC[q % K.dlC.length], P = a.pts, sy2 = atan2(P[2] - P[0], P[3] - P[1]) + PI / 2;
+          m4.makeRotationY(a.yaw).setPosition(a.x, a.y + (a.hM || 1.7) * .97, a.z); pr.rk.setMatrixAt(nr, m4); pr.rk.setColorAt(nr, col.setHex(c));
+          m4.makeRotationY(sy2).setPosition(P[0] + Math.sin(sy2 - PI / 2) * -.9, a.y, P[1] + Math.cos(sy2 - PI / 2) * -.9); pr.sc.setMatrixAt(nr, m4); pr.sc.setColorAt(nr++, col.setHex(c));
+          continue;
+        }
         // 마스크: 미세먼지(haze)엔 10명 중 6~7명, 평소 겨울엔 10명 중 1명꼴
         if (nm < 120 && q % 100 < (w === 'haze' ? 65 : 12)) { const hy = a.y + (a.hM || 1.6) * (a.sit ? .675 : .868), f = (a.hM || 1.6) * .06; m4.makeRotationY(a.yaw).setPosition(a.x + sy * f, hy, a.z + cy * f); pr.ms.setMatrixAt(nm, m4); pr.ms.setColorAt(nm++, col.setHex([0xf4f4f5, 0x18181b, 0xf4f4f5, 0x93c5fd][q % 4])); }
         if (ns < 8 && a._cid?.startsWith('sn:') && a._cid.endsWith(':0')) { m4.makeRotationY(a.yaw + PI).setPosition(a.x + sy * 1.1, a.y, a.z + cy * 1.1); pr.sm.setMatrixAt(ns, m4); pr.sm.setColorAt(ns++, col.setHex(0xf8fafc)); }
@@ -261,8 +282,8 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
           m4.makeRotationY(a.yaw).setPosition(a.x + cy * .55 + sy * .6, a.y + bob, a.z - sy * .55 + cy * .6); pr.d.setMatrixAt(nd, m4); pr.d.setColorAt(nd++, col.setHex(K.dog[q % K.dog.length]));
         }
       }
-      for (const [m, n] of [[pr.u, nu], [pr.d, nd], [pr.kt, nk], [pr.ms, nm], [pr.sm, ns]]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      for (const [m, n] of [[pr.u, nu], [pr.d, nd], [pr.kt, nk], [pr.ms, nm], [pr.sm, ns], [pr.rk, nr], [pr.sc, nr]]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     },
-    dispose() { if (pr) for (const m of [pr.u, pr.d, pr.kt, pr.ms, pr.sm]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pr = null; },
+    dispose() { if (pr) for (const m of [pr.u, pr.d, pr.kt, pr.ms, pr.sm, pr.rk, pr.sc]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pr = null; },
   };
 }
