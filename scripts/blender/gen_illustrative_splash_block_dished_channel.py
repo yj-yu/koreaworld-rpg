@@ -31,8 +31,10 @@ def main():
         (0.540, 0.031, 0.015, 0.88, 0.013, 0.003),
         (0.580, 0.018, 0.010, 0.90, 0.019, 0.001),
     ):
+        # Two facets roll the outer shoulder into the top of the cast rim.
         half_profile = (
-            (0.140, 0.000), (0.138, rim - 0.006), (0.132, rim),
+            (0.140, 0.000), (0.140, rim - 0.013),
+            (0.137, rim - 0.005), (0.129, rim),
             (0.109 + flare, rim), (0.102 + flare, rim - 0.005),
             (0.084 + flare, floor), (0.043 + flare / 2, floor - dish * 0.75),
         )
@@ -43,7 +45,7 @@ def main():
         sections.append(section)
         # Keep the cast shoulders light and concentrate the runoff stain
         # on the channel floor below the inlet.
-        half_shades = (0.94, 0.98, 1.06, 1.03, 0.99,
+        half_shades = (0.94, 0.97, 1.01, 1.06, 1.03, 0.99,
                        (runoff_shade + 1.0) / 2, runoff_shade)
         shades = half_shades + (runoff_shade * 0.95,) + half_shades[::-1]
         for vertex, shade in zip(section, shades):
