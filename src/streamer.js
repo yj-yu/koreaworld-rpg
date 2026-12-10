@@ -10,6 +10,7 @@ import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandma
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
 import { HAN_RIVER_SPINE } from './hanriver.js';
+import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createShellPool, planes, inSphere } from './shell-pool.js';
 import { loadWorkerData } from './worker-init-data.js';
@@ -65,8 +66,8 @@ export function sampleTri(H, nx, nz, x0, z0, cell, x, z, CV) {
   return quadH(H[o], H[o + 1], H[o + nx], H[o + nx + 1], u, v, quadFlip(H, CV, o, nx));
 }
 function readH(x, z, out, idx) {
-  const t = getCachedT(x, z);
-  const h = t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell
+  const t = getCachedT(x, z), cf = cgcFloorAt(x, z);
+  const h = cf !== null ? cf : t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell
     ? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover)
     : inOv(x, z) || (OV && !_kr) ? sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z, OV.cover)
       : _kr ? _kr.macroHeightAt(x, z) : 0;
@@ -286,8 +287,8 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) {
   for (let q = 0; q < n * n; q++) {
     if (CV[q] != 3 || lyg[q] > -1e8) continue;
     const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
-    let han = 0;
-    for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { han = 1; break; }
+    let han = inCgcBand(x, z, 12) ? 1 : 0;
+    if (!han) for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { han = 1; break; }
     if (!han) { m[q] = 1; cnt++; }
   }
   return cnt ? m : null;
@@ -344,6 +345,12 @@ async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp, (i, j) => quadFlip(H, CV, (j + halo) * n + i + halo, n));
+  const cb = isSeoul && cgcBBox();
+  if (cb && bX + TERRAIN_TILE_SIZE >= cb[0] && bX <= cb[2] && bZ + TERRAIN_TILE_SIZE >= cb[1] && bZ <= cb[3]) { // [CGC] 청계천 수로 띠 안 지형 삼각형 제외
+    const inb = new Uint8Array((stp + 1) ** 2);
+    for (let v = 0; v < inb.length; v++) inb[v] = inCgcBand(pos[v * 3], pos[v * 3 + 2]) ? 1 : 0;
+    for (let p = 0; p < idx.length; p += 3) if (inb[idx[p]] || inb[idx[p + 1]] || inb[idx[p + 2]]) idx[p] = idx[p + 1] = idx[p + 2] = 0;
+  }
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
   return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
@@ -665,6 +672,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
   const terrainMat = mkTerrMat(), lakeMat = mkLakeMat(), seoulLakeY = new Map();
+  const cgc = buildCgcMeshes(root, lakeMat);
   const stn = SEOUL_HERO_LANDMARKS.find(l => l.id === NM[3]), stnO = new THREE.Vector2((stn.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - stn.lat) * SEOUL_ORIGIN.kz);
   const plazaMat = terrainMat.clone();
   installTerrainHooks(terrainMat);
@@ -749,7 +757,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   for (const k in manifest.chunks) { const { tx, tz } = manifest.chunks[k]; cKeys.set(cKey(tx, tz), k); }
   const tTpl = manifest.terrain?.template || NM[4] + NM[6];
   const tRawC = new Map(), tFetch = new Map(), tLoaded = new Map(), tInFl = new Map(), tFast = new Set(), tQ = [], ctrls = new Map(), cmtQ = [], signQ = new Map(), signC = new Map();
-  let flTok = 1, ctrlId = 1, abF = 0, spLbl = null, lCmt = 0, totCmt = 0, lPX = 0, lPZ = 0, hasP = false, lSpd = 0, lAlt = 0, lCam = null, totBF = 0, shEn = true, sgI = .08, actJ = 0, pDets = 0, lUpT = -1, cmtNx = false, upSer = 0;
+  let sgRev = 0, flTok = 1, ctrlId = 1, abF = 0, spLbl = null, lCmt = 0, totCmt = 0, lPX = 0, lPZ = 0, hasP = false, lSpd = 0, lAlt = 0, lCam = null, totBF = 0, shEn = true, sgI = .08, actJ = 0, pDets = 0, lUpT = -1, cmtNx = false, upSer = 0;
   // P: 0:lCMs, 1:mCMs, 2:ovBF, 3:skFS, 4:mUpB, 5:cmtF, 6:defB, 7:dispI, 8:ovCM, 9:cMsN
   const P = new Float64Array(10), MAX_UP = 1572864, cMsRing = new Float32Array(1024), _cDir = new THREE.Vector3(), collider = new ChunkCollider(), MAX_J = poolSize * 2, pins = new Set(), pDisp = [];
   const QS = globalThis.location?.search || '', shell = /[?&]pool=0/.test(QS) ? null : createShellPool(root, scene);
@@ -968,7 +976,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!task) { e.ps = null; return; }
     signQ.set(k, { k, tx, tz, task });
   };
-  const attSign = (e, sm) => { zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
+  const attSign = (e, sm) => { sgRev++; zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
   const reqDefSigns = (k, e) => {
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k))) return; e.sf = true;
     fetchSigns(k, e.m, true).then(sg => {
@@ -1330,7 +1338,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     arch: () => ({ chunks: archC.size, ...(archM?.stats() || { on: ARCH_ON }) }),
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedT(x, z),
-    isFastFlight: isFast, get committedCount() { return totCmt; }, get korea() { return krMod; }, enableKorea,
+    isFastFlight: isFast, get committedCount() { return totCmt; }, get signRev() { return sgRev; }, get korea() { return krMod; }, enableKorea,
     getCommunity: () => communityData,
     addLiveCommunityPlace(p) {
       if (!p) return;

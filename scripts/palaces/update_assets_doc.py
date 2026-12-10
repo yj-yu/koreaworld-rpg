@@ -21,7 +21,19 @@ def main():
         b = open(os.path.join(ROOT, f), 'rb').read()
         row = re.sub(r'\| [\d,]+ \| [\d,]+ B \([\d.]+ KiB\) \| `[0-9a-f]{64}`', f'| {glb_tris(b):,} | {len(b):,} B ({len(b) / 1024:.1f} KiB) | `{hashlib.sha256(b).hexdigest()}`', m.group(0))
         return row
-    s = re.sub(r'^\| `(public/models/heroes/palace-[a-z]+\.glb)`.*$', palace_row, s, flags=re.M)
+    s = re.sub(r'^\| `(public/models/heroes/palace-[a-z-]+\.glb)`.*$', palace_row, s, flags=re.M)
+    # 표에 없는 궁역 GLB는 마지막 궁역 행 뒤에 추가 (이름은 world-static 히어로 이름)
+    ws = json.load(open(os.path.join(ROOT, 'public/data/world-static.json')))
+    names = {h['id']: h['name'] for h in ws['heroLandmarks']}
+    for f in sorted(os.listdir(os.path.join(ROOT, 'public/models/heroes'))):
+        if not (f.startswith('palace-') and f.endswith('.glb')) or f'`public/models/heroes/{f}`' in s: continue
+        hid, pid = f[:-4], f[7:-4]
+        b = open(os.path.join(ROOT, 'public/models/heroes', f), 'rb').read()
+        d = json.load(open(os.path.join(ROOT, f'build/palaces/{pid}.json')))
+        row = (f"| `public/models/heroes/{f}` | **{names.get(hid, pid)}** (`{hid}`, `{d['lat']}, {d['lon']}`, 전각 {len(d['buildings'])}동, 담장 {len(d['walls'])}구간; 3 meshes / 3 DC: 단청 아틀라스, 기와, 야간 조명) "
+               f"| {glb_tris(b):,} | {len(b):,} B ({len(b) / 1024:.1f} KiB) | `{hashlib.sha256(b).hexdigest()}` | `scripts/blender/gen_palaces.py` (bpy 4.2.0 + `gltfpack -kn -km -vp 14 -vt 12 -vn 8`), ISC |")
+        last = [l for l in s.split('\n') if l.startswith('| `public/models/heroes/palace-')][-1]
+        s = s.replace(last, last + '\n' + row, 1)
     rows, tot = [], 0
     for i in range(1, 200):
         f = f'public/models/heroes/hanyang-wall-{i}.glb'
