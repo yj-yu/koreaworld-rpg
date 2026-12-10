@@ -6,7 +6,7 @@ import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
-  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt,
+  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { wanted, lifeText } from '../traffic/street-life.js';
@@ -331,12 +331,13 @@ export function createNpcManager(
     return best;
   }
 
-  function sampleChain(ch, frac, hs0, placed, gap) {
+  function sampleChain(ch, frac, hs0, placed, gap, fl) {
     const P = ch.p, C = ch.u, targetS = cl(frac, .05, .95) * ch.l;
     let si = 0; while (si + 2 < C.length && C[si + 1] < targetS) si++;
     const t = cl((targetS - C[si]) / max(1e-4, C[si + 1] - C[si]), 0, 1);
     const ax = P[si * 2], az = P[si * 2 + 1], dx = P[si * 2 + 2] - ax, dz = P[si * 2 + 3] - az, L = hy(dx, dz) || 1;
-    const bx = ax + dx * t, bz = az + dz * t, d = hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
+    // [CIT-3] fl = [ux, uz, bias]: 통근 시간대 보행 방향 편향(업무지구 쪽 +, 주거지 쪽 -). 없으면 기존 해시 50:50
+    const bx = ax + dx * t, bz = az + dz * t, d = fl ? (((hs0 >>> 4) % 1e3) / 1e3 < .5 + .5 * cl(fl[2] * (dx * fl[0] + dz * fl[1]) / L, -.9, .9) ? 1 : -1) : hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
     const ln = ch.w >= .3 ? min(ch.w, .38) * (.5 + (hs0 % 5) * .1) : 0;
     let x = bx - uz * ln, z = bz + ux * ln;
     if (!swOk(x, z)) { x = bx; z = bz; if (!swOk(x, z)) return null; }
@@ -356,6 +357,17 @@ export function createNpcManager(
     const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // [CIT-1] 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
     const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, h, wkEnd)) : 1);
+    // [CIT-2] 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
+    const crowdArch = (it, zone) => {
+      const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);
+      if (!m) return pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, zone);
+      const bw = getDistrictCrowdWeights(it.g, h, wKey, zone), ws = arKeys.map(k => (bw[k] || 0) * (.5 + 2.5 * m[+'001123344'[T.ar.indexOf(k)]]));
+      let t = 0; for (const w of ws) t += w;
+      if (!(t > 0)) return pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, zone);
+      let r = (hashString(it.i) % 1e4) / 1e4 * t;
+      for (let i = 0; i < ws.length; i++) if ((r -= ws[i]) < 0) return arKeys[i];
+      return arKeys[arKeys.length - 1];
+    };
     if (hRd(tx0, tz0)) warmed = true;
     lastSig = roadSigAt(tx0, tz0); lastPX = px; lastPZ = pz; lastKey = key;
 
@@ -441,7 +453,7 @@ export function createNpcManager(
         const id = `cr:${net.tx},${net.tz}:${s}`, prev = liveCr.get(id);
         if (prev) { const dP = dpOf(prev); if (dP <= 210) cands.push({ l: prev, d: dP }); else liveCr.delete(id); continue; }
         const hs0 = hashString(id), pick = pickW(net.chs, ws, ((hs0 % 1e3) / 1e3) * tot), dM = dpOf(pick);
-        if (dM <= 245) cands.push({ i: id, h: hs0, c: pick, f: .06 + ((hs0 >>> 8) % 88) * .01, r: gPool[(hs0 + s) % gPool.length], g: cGu, d: dM });
+        if (dM <= 245) cands.push({ i: id, h: hs0, c: pick, f: .06 + ((hs0 >>> 8) % 88) * .01, r: gPool[(hs0 + s) % gPool.length], g: cGu, d: dM, n: net });
       }
     }
     cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d));
@@ -449,9 +461,9 @@ export function createNpcManager(
     for (let i = 0; i < cands.length && cr.length < CROWD_MAX; i++) {
       const it = cands[i];
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
-      const sp = sampleChain(it.c, it.f, it.h, placed, 2.2), dp = sp && dpOf(sp);
+      const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
-      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(pickCrowdArchetype(it.g, h, wKey, it.i, arKeys, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
+      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
     }
     for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);
@@ -471,6 +483,7 @@ export function createNpcManager(
   }
 
   const availableWays = [], preferredWays = [];
+  let pedGo = null;
   function advanceWay(a, cr) {
     const nV = a.pts.length >> 1, ni = a.vi + a.d;
     if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
@@ -485,7 +498,7 @@ export function createNpcManager(
     if (pick) {
       a.pCh = a.ch; a.ch = pick[0]; a.pts = pick[0].p; a.zone = pick[0].zn;
       a.d = pick[1] ? -1 : 1; a.vi = pick[1] ? (a.pts.length >> 1) - 1 : 0; a._tv = -1;
-      if (pick[2] && !cr) a.wt = .55 + (a.hs0 % 6) * .12;
+      if (pick[2]) { if (!cr) a.wt = .55 + (a.hs0 % 6) * .12; a.xg = 1; }
     } else { a.d = -a.d; a.vi = cl(a.vi + a.d, 0, nV - 1); a._tv = -1; if (!cr) a.wt = 1.4 + (a.hs0 % 12) * .12; }
   }
 
@@ -605,6 +618,7 @@ export function createNpcManager(
       else if (g && !g.ab) [tx, tz] = kidXY(g, a.ks);
       else { cacheWayTarget(a); tx = a._tx; tz = a._tz; }
       const rem = d2(tx, tz, a.x, a.z);
+      if (a.xg && a.wt < .05) { if (!pedGo || pedGo((a.x + tx) / 2, (a.z + tz) / 2, tx - a.x, tz - a.z)) a.xg = 0; else a.wt = .3; }
       const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = !cr && open && sel?.uuid === a.npc.uuid, hl = a.hl && !ride, gr = a.grT > 0 && a.grW;
       const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0;
@@ -802,6 +816,7 @@ export function createNpcManager(
     get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest,
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
+    set pedGo(f) { pedGo = f; },
     startRide: x => setNav(x, 0), startSpot: x => setNav(x, 1), sendUtterance, injectTopic, stepSocialNow, update, dispose,
   };
 }

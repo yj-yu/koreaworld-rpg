@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_market_counter_scale.py
 Add -- --formed-tray to export the unplaced formed-tray variant.
+Add -- --recessed-dial to export the formed tray with a raised dial bezel.
 """
 
 from math import cos, pi, radians, sin
@@ -85,7 +86,30 @@ def make_formed_tray():
     return tray
 
 
-def main(formed_tray=False):
+def make_raised_bezel():
+    bezel = bmesh.new()
+    # Radii and front-axis depths run around the closed rim section.
+    # The inner seat overlaps the edge of the dial face by 3 mm.
+    profile = (
+        (0.069, -0.105), (0.079, -0.092), (0.079, -0.114),
+        (0.076, -0.119), (0.071, -0.119), (0.069, -0.116),
+    )
+    sides = 32
+    angles = [2 * pi * side / sides for side in range(sides)]
+    rings = [
+        [bezel.verts.new((radius * cos(angle), depth, 0.115 + radius * sin(angle)))
+         for angle in angles]
+        for radius, depth in profile
+    ]
+    for first, second in zip(rings, rings[1:] + rings[:1]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            bezel.faces.new((first[i], first[j], second[j], second[i]))
+    bmesh.ops.recalc_face_normals(bezel, faces=list(bezel.faces))
+    return bezel
+
+
+def main(formed_tray=False, recessed_dial=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     enamel = (0.35, 0.49, 0.41)
@@ -103,11 +127,12 @@ def main(formed_tray=False):
             add_part(mesh, colors, make_cyl(0.016, 0.013, 0.018, 8, (x, y, 0.009)), dark)
 
     add_part(mesh, colors, make_box(0.068, 0.058, 0.021, (0, 0, 0.217)), dark)
-    tray = make_formed_tray() if formed_tray else make_tray()
+    tray = make_formed_tray() if formed_tray or recessed_dial else make_tray()
     add_part(mesh, colors, tray, steel)
 
     front = Matrix.Rotation(pi / 2, 3, "X")
-    bezel = make_cyl(0.079, 0.077, 0.016, 32, (0, -0.100, 0.115), front, cap_bot=False)
+    bezel = (make_raised_bezel() if recessed_dial else
+             make_cyl(0.079, 0.077, 0.016, 32, (0, -0.100, 0.115), front, cap_bot=False))
     face = make_cyl(0.072, 0.072, 0.004, 32, (0, -0.109, 0.115), front, cap_bot=False)
     add_part(mesh, colors, bezel, dark)
     add_part(mesh, colors, face, cream)
@@ -127,10 +152,12 @@ def main(formed_tray=False):
                                    front, cap_bot=False), dark)
 
     suffix = "-formed-tray" if formed_tray else ""
+    if recessed_dial:
+        suffix = "-recessed-dial"
     finalize_and_export(f"market-counter-scale-illustrative{suffix}.glb", mesh, colors,
                         roughness=0.52, metallic=0.17, illustrative=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(formed_tray="--formed-tray" in args)
+    main(formed_tray="--formed-tray" in args, recessed_dial="--recessed-dial" in args)

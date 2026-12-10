@@ -570,6 +570,8 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         mesh.userData.isSign = true;
         mesh.userData.signCount = n;
         mesh.userData.signNames = items.map(it => it[8]);
+        // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다
+        mesh.userData.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]);
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
         return mesh;

@@ -200,6 +200,11 @@ export const COVER_COL = [
   [0.33, 0.44, 0.27], // 5 캠퍼스 잔디,녹지
   [0.30, 0.295, 0.28], // 6 바위,석재 광장 (정오 직사광 백화 방지 중성 화강석 톤)
   [0.32, 0.43, 0.26], // 7 서울대 잔디,숲
+  [0.46, 0.39, 0.25], // 8 해변,강변 모래 (OSM natural=beach/sand, 바다 30m 이내 낮은 땅)
+  [0.155, 0.135, 0.105], // 9 갯벌 (OSM wetland=tidalflat, 젖은 회갈색 펄)
+  [0.20, 0.25, 0.13], // 10 습지 (갈대밭, 염생습지, 늪)
+  [0.33, 0.33, 0.16], // 11 농경지 (ESA WorldCover cropland, OSM farmland: 논밭 조각보, groundMottle로 초록,황토 섞음)
+  [0.35, 0.30, 0.21], // 12 맨땅 (WorldCover bare: 공사장, 채석장, 하천 자갈; 바다 80m 이내는 모래로 바뀜)
 ];
 
 function valueNoise(x, z, cell, s) {
@@ -212,6 +217,18 @@ function valueNoise(x, z, cell, s) {
 
 // 기본 도시 지면(0)과 광장(6)에 세계 좌표 기반(타일 경계 연속) 콘크리트 명암,색감 변화와 자연 잔디 패치를 섞는다. out=[r,g,b] 덮어쓰기.
 export function groundMottle(cv, x, z, out) {
+  if (cv === 11) {
+    // 필지마다 다른 작물: 60m 노이즈로 초록 논과 누런 밭을 조각보처럼 섞는다
+    const t = valueNoise(x, z, 60, 8), k = 0.88 + valueNoise(x, z, 21, 9) * 0.22;
+    out[0] = (0.22 + t * 0.15) * k; out[1] = (0.31 + t * 0.03) * k; out[2] = (0.12 + t * 0.05) * k;
+    return out;
+  }
+  if (cv >= 8 && cv <= 12) {
+    // 모래 결, 갯벌 물웅덩이 얼룩: 세계 좌표 노이즈로 명암만 살짝 바꾼다
+    const k = 0.9 + (valueNoise(x, z, 18, 6) * 0.6 + valueNoise(x, z, 64, 7) * 0.4) * 0.2;
+    out[0] *= k; out[1] *= k; out[2] *= k;
+    return out;
+  }
   if (cv !== 0 && cv !== 6) return out;
   const n40 = valueNoise(x, z, 40, 1), n110 = valueNoise(x, z, 110, 2);
   const k = 0.80 + (n40 * 0.62 + n110 * 0.38) * 0.34;

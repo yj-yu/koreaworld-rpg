@@ -19,7 +19,30 @@ export function createCitizenDensity(capBuf, curves) {
     let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (W[b0][k] * (1 - f) + W[b1][k] * f);
     return s;
   }
-  return { outdoorAt, estimated: true };
+  // [CIT-2] 화면 아키타입 묶음(사무, 청년, 현장, 아동, 노년) 비율. 곡선이 없으면 null
+  const GR = curves.groups;
+  function groupMixAt(tx, tz, hour, weekend) {
+    const c = cap.get(tx + ',' + tz); if (!c || !GR) return null;
+    const G = weekend ? GR.weekend : GR.weekday, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0, m = [0, 0, 0, 0, 0];
+    let t = 0;
+    for (let g = 0; g < 5; g++) { let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (G[g][b0][k] * (1 - f) + G[g][b1][k] * f); t += m[g] = s; }
+    if (!(t > 0)) return null;
+    for (let g = 0; g < 5; g++) m[g] /= t;
+    return m;
+  }
+  // [CIT-3] 보행 흐름: 업무 비중(jobs/(jobs+res)) 경사 방향(인접 8청크) × 시간대 통근 편향(지상 이동 비율 × 직장행-귀가행).
+  // 반환 [ux, uz, bias]: 단위 방향과 편향(+면 업무지구 쪽, -면 주거지 쪽). 경사,편향이 약하면 null(무작위 그대로)
+  const FL = curves.flow, js = c => (c ? c[1] / (c[0] + c[1] + 1) : 0);
+  function flowAt(tx, tz, hour, weekend) {
+    const F = FL && (weekend ? FL.weekend : FL.weekday); if (!F) return null;
+    const x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0;
+    const bias = (F.transit[b0] * (1 - f) + F.transit[b1] * f) * (F.toWork[b0] * (1 - f) + F.toWork[b1] * f);
+    const s0 = js(cap.get(tx + ',' + tz)); let gx = 0, gz = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (dx || dz) { const d = js(cap.get((tx + dx) + ',' + (tz + dz))) - s0, l = Math.hypot(dx, dz); gx += d * dx / l; gz += d * dz / l; }
+    const g = Math.hypot(gx, gz);
+    return g < 0.02 || Math.abs(bias) < 0.05 ? null : [gx / g, gz / g, bias * Math.min(1, g * 4)];
+  }
+  return { outdoorAt, groupMixAt, flowAt, estimated: true };
 }
 
 /** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */

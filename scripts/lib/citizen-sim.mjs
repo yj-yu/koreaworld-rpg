@@ -11,6 +11,11 @@
 
 export const ROLE = { WORKER: 0, STUDENT: 1, CHILD: 2, RETIREE: 3, HOMEMAKER: 4, SHOPKEEPER: 5, NIGHT: 6 };
 export const ROLE_MIX = [0.47, 0.10, 0.08, 0.17, 0.08, 0.07, 0.03]; // 추정 근사 (합 1)
+// [CIT-2] 화면 아키타입 묶음(src/npc 'kr-*' 9종의 arGrp 순서): 0 사무, 1 청년, 2 현장 근로, 3 아동, 4 노년
+export const GROUPS = ['office', 'youth', 'worker', 'child', 'senior'];
+// 역할 → 묶음 확률(시각 표현용 가정): 직장인 사무 75%/현장 25%, 가사 성인 60%/노년 40%, 자영업 현장 50%/사무 50%
+export const ROLE_GROUP = [[0.75, 0, 0.25, 0, 0], [0, 1, 0, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1], [0.6, 0, 0, 0, 0.4], [0.5, 0, 0.5, 0, 0], [0, 0, 1, 0, 0]];
+export function groupOf(P, i) { const p = ROLE_GROUP[P.role[i]], u = (P.seeds[i] >>> 8) / 16777216; let acc = 0; for (let g = 0; g < 5; g++) if ((acc += p[g]) > u) return g; return 4; }
 export const ACT = { HOME: 0, WORK: 1, TRANSIT: 2, OUT: 3, SCHOOL: 4 };
 export const NO_CHUNK = 0xffff;
 const ZONE = 4;           // 구역 = 4×4 청크(2km)
