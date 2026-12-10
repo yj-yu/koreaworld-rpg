@@ -4,6 +4,7 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 Append -- --tray-pull to export the standalone loop-pull variant.
 Append -- --eased-rails to export the loop-pull variant with chamfered top rails.
 Append -- --molded-feet to add slip-on feet to the eased-rail variant.
+Append -- --matte-feet for molded feet with a separate rubber finish.
 """
 import argparse
 import sys
@@ -19,6 +20,7 @@ FILENAME = "seoul-umbrella-stand-illustrative.glb"
 TRAY_PULL_FILENAME = "seoul-umbrella-stand-illustrative-tray-pull.glb"
 EASED_RAILS_FILENAME = "seoul-umbrella-stand-illustrative-eased-rails.glb"
 MOLDED_FEET_FILENAME = "seoul-umbrella-stand-illustrative-molded-feet.glb"
+MATTE_FEET_FILENAME = "seoul-umbrella-stand-illustrative-matte-feet.glb"
 FRAME = (0.37, 0.43, 0.42)
 FEET = (0.18, 0.19, 0.18)
 
@@ -76,9 +78,10 @@ def add_tray_pull(mesh, colors):
     add_part(mesh, colors, pull, (0.58, 0.61, 0.59))
 
 
-def main(tray_pull=False, eased_rails=False, molded_feet=False):
+def main(tray_pull=False, eased_rails=False, molded_feet=False, matte_feet=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    molded_feet = molded_feet or matte_feet
     eased_rails = eased_rails or molded_feet
 
     def box(dimensions, center, color=FRAME):
@@ -130,8 +133,12 @@ def main(tray_pull=False, eased_rails=False, molded_feet=False):
         filename = EASED_RAILS_FILENAME
     if molded_feet:
         filename = MOLDED_FEET_FILENAME
+    finishes = ()
+    if matte_feet:
+        filename = MATTE_FEET_FILENAME
+        finishes = (("MatteRubberFeet", (FEET,), 0.88, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.58,
-                        metallic=0.22, illustrative=True)
+                        metallic=0.22, illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
@@ -140,5 +147,6 @@ if __name__ == "__main__":
     variants.add_argument("--tray-pull", action="store_true")
     variants.add_argument("--eased-rails", action="store_true")
     variants.add_argument("--molded-feet", action="store_true")
+    variants.add_argument("--matte-feet", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     main(**vars(args))
