@@ -16,6 +16,7 @@ Append `-- --eased-back-slats` to round the two lower backrest slats.
 Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated frame.
 Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
 Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
+Append `-- --foot-plate-welds` to show the fillets around the leg bases.
 """
 import argparse
 import math
@@ -49,6 +50,7 @@ EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
 STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
 ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
+FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -127,6 +129,29 @@ def add_rail(mesh, colors, start, end, width):
     corners = [edge for edge in rail.edges if edge.calc_length() > width * 1.5]
     bmesh.ops.bevel(rail, geom=corners, offset=0.003, segments=1, affect='EDGES')
     add_part(mesh, colors, rail, COATED_STEEL)
+
+
+def add_foot_plate_weld(mesh, colors, x, y, tube_width):
+    """Bridge the plate and chamfered tube with a coated perimeter fillet."""
+    weld = bmesh.new()
+    rings = []
+    # Bury the lower ring in the plate and the upper ring in the tube.
+    # The widest ring leaves space beside the plate's anchor heads.
+    for height, offset in ((0.0117, 0.002), (0.013, 0.0009), (0.015, -0.0005)):
+        half_width = tube_width / 2 + offset
+        corner = half_width - 0.003
+        outline = (
+            (half_width, corner), (corner, half_width),
+            (-corner, half_width), (-half_width, corner),
+            (-half_width, -corner), (-corner, -half_width),
+            (corner, -half_width), (half_width, -corner),
+        )
+        rings.append([weld.verts.new((x + dx, y + dy, height)) for dx, dy in outline])
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            weld.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    add_part(mesh, colors, weld, COATED_STEEL)
 
 
 def add_tube_cap(mesh, colors, end, tube_width, rotation=None):
@@ -368,6 +393,7 @@ def main():
     variants.add_argument("--stainless-fasteners", action="store_true")
     variants.add_argument("--sun-faded-seat", action="store_true")
     variants.add_argument("--armrest-fasteners", action="store_true")
+    variants.add_argument("--foot-plate-welds", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -405,6 +431,9 @@ def main():
                 add_part(mesh, colors, head, ANCHOR_HEAD)
         add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
         add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
+        if args.foot_plate_welds:
+            add_foot_plate_weld(mesh, colors, x, -0.175, 0.040)
+            add_foot_plate_weld(mesh, colors, x, 0.205, 0.046)
         back_start, back_end = (x, 0.205, 0.397), (x, 0.316, 0.848)
         back_width = 0.044
         add_rail(mesh, colors, back_start, back_end, back_width)
@@ -520,6 +549,8 @@ def main():
         filename = SUN_FADED_SEAT_FILENAME
     elif args.armrest_fasteners:
         filename = ARMREST_FASTENERS_FILENAME
+    elif args.foot_plate_welds:
+        filename = FOOT_PLATE_WELDS_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
                  stainless_fasteners=args.stainless_fasteners)
 

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-nursery-pot-illustrative.glb"
+ROLLED_RIM_FILENAME = "seoul-nursery-pot-illustrative-rolled-rim.glb"
 SIDES = 24
 PLASTIC = (0.25, 0.25, 0.24)
 
@@ -24,17 +25,25 @@ PROFILE = (
     (0.006, 0.0035), (0.029, 0.0035), (0.0305, 0.000),
 )
 
+# The underside turns back toward the wall, leaving a recessed finger grip
+# beneath the rim. The outer diameter and top height match the baseline.
+ROLLED_RIM_PROFILE = PROFILE[:2] + (
+    (0.0425, 0.068), (0.0433, 0.072), (0.0441, 0.0735),
+    (0.0454, 0.0735), (0.0460, 0.0730), (0.0460, 0.0680),
+    (0.0465, 0.0675), (0.0471, 0.0680), (0.0475, 0.0700),
+) + PROFILE[5:]
 
-def molded_pot():
+
+def molded_pot(profile=PROFILE):
     mesh = bmesh.new()
     rings = []
-    for ring_index, (radius, height) in enumerate(PROFILE):
+    for ring_index, (radius, height) in enumerate(profile):
         ring = []
         for side in range(SIDES):
             angle = math.tau * side / SIDES
             # Four slots interrupt the foot so the recessed drain can
             # discharge even when the pot rests on a flat bench.
-            notch = ring_index in (0, len(PROFILE) - 1) and side % 6 in (0, 1)
+            notch = ring_index in (0, len(profile) - 1) and side % 6 in (0, 1)
             ring.append(mesh.verts.new((
                 radius * math.cos(angle), radius * math.sin(angle),
                 0.0025 if notch else height,
@@ -45,28 +54,34 @@ def molded_pot():
         for side in range(SIDES):
             following = (side + 1) % SIDES
             face = mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
-            face.smooth = ring_index not in (10, 12)
+            face.smooth = ring_index not in (len(profile) - 5, len(profile) - 3)
     return mesh
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=Path(furniture.OUT_DIR))
-    parser.add_argument("--blockout", action="store_true", help="export the solid comparison mesh")
+    style = parser.add_mutually_exclusive_group()
+    style.add_argument("--blockout", action="store_true", help="export the solid comparison mesh")
+    style.add_argument("--rolled-rim", action="store_true", help="export the unplaced rolled-rim variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     furniture.clear_scene()
     if args.blockout:
+        filename = "nursery-pot-blockout.glb"
         mesh = furniture.make_cyl(0.032, 0.0475, 0.076, SIDES, (0, 0, 0.038))
         for face in mesh.faces:
             face.smooth = len(face.verts) == 4
+    elif args.rolled_rim:
+        filename = ROLLED_RIM_FILENAME
+        mesh = molded_pot(ROLLED_RIM_PROFILE)
     else:
+        filename = FILENAME
         mesh = molded_pot()
     colors = dict.fromkeys(mesh.verts, PLASTIC)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     furniture.OUT_DIR = str(args.output_dir.resolve())
     furniture.finalize_and_export(
-        "nursery-pot-blockout.glb" if args.blockout else FILENAME,
-        mesh, colors, roughness=0.72, metallic=0.0, illustrative=True,
+        filename, mesh, colors, roughness=0.72, metallic=0.0, illustrative=True,
     )
 
 
