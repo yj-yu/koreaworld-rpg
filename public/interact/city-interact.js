@@ -340,6 +340,9 @@ export async function createCityInteract(g) {
     return true;
   }
 
+  // 공용 Esc 메뉴(src/ui/menu.js): 패널이 열려 있으면 바쁨, 조작 도움말 한 줄
+  const ui = window.__game?.ui;
+  ui?.addBusy?.(() => open); ui?.addHelp?.(T.helpT, T.help);
   return {
     register: p => providers.push(p),
     get open() { return open; }, get current() { return cur; },
