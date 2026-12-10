@@ -10,9 +10,14 @@ import pyarrow.parquet as pq
 import shapely.wkb as WKB
 from concurrent.futures import ThreadPoolExecutor
 
+# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장). 사용: ... [release] [영역]
+AREAS = {
+    'gwanghwamun': ((126.9745, 37.5695, 126.9795, 37.5772), (126.9755, 37.5700, 126.9790, 37.5768), 'overture-square.json'),
+    'seoul-plaza': ((126.9750, 37.5640, 126.9815, 37.5705), (126.9755, 37.5645, 126.9810, 37.5700), 'overture-seoul-plaza.json'),
+}
 REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
-W, S, E, N = 126.9745, 37.5695, 126.9795, 37.5772
-OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'gwanghwamun', 'overture-square.json')
+(W, S, E, N), KEEP, fname = AREAS[sys.argv[2] if len(sys.argv) > 2 else 'gwanghwamun']
+OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'gwanghwamun', fname)
 kw = dict(anonymous=True, region='us-west-2')
 if os.environ.get('HTTPS_PROXY'): kw['proxy_options'] = os.environ['HTTPS_PROXY']
 fs = pafs.S3FileSystem(**kw)
@@ -77,11 +82,11 @@ for k, (theme, cols) in spec.items():
 def keep(k, e):
     g = e['g']
     if g is None: return False
-    if k == 'segments' or k == 'water': return False
+    if k == 'segments' and e.get('subtype') != 'road' or k == 'water' and e.get('class') not in ('fountain', 'stream', 'canal', 'river'): return False
     if k == 'land' and e.get('subtype') != 'tree': return False
     cs = [g['c']] if g['t'] == 'pt' else (g['c'] if g['t'] != 'multi' else [c for p in g['parts'] for c in p.get('c', [])])
     la = sum(c[0] for c in cs) / len(cs); lo = sum(c[1] for c in cs) / len(cs)
-    return 126.9755 <= lo <= 126.9790 and 37.5700 <= la <= 37.5768
+    return KEEP[0] <= lo <= KEEP[2] and KEEP[1] <= la <= KEEP[3]
 for k in list(out):
     if isinstance(out[k], list) and k != 'bbox': out[k] = [e for e in out[k] if keep(k, e)]
 os.makedirs(os.path.dirname(OUT), exist_ok=True)

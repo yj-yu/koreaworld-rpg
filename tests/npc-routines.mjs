@@ -68,11 +68,11 @@ const llm = fs.readFileSync('public/llm/npc-llm.js', 'utf8'), wk = fs.readFileSy
 assert.match(llm, /export function get\(/); assert.match(wk, /device: 'webgpu'/);
 assert.equal(T.ui.dc.wm, 'onnx-community/Qwen3-0.6B-ONNX'); assert.equal(T.cfg.tier3[1], T.ui.dc.wm);
 assert.ok(T.ui.dh.includes('value=\"tier3\"') && T.ui.dh.includes('id=\"ni-lm\"'));
-assert.ok(!fs.readFileSync('src/npc/index.js', 'utf8').includes('@huggingface'), 'model runtime must not be bundled');
+assert.ok(!(fs.readFileSync('src/npc/index.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8')).includes('@huggingface'), 'model runtime must not be bundled');
 // 7. 시민으로 살아보기: 드로어 버튼, 문구, 시간대 표가 있다.
 assert.ok(T.ui.dh.includes('id=\"ni-live\"'));
 assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok', 'late', 'ask', 'qtk', 'qdone', 'qmem', 'um', 'umem'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
-assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
+assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(/);
 
 // 8. 장소별 일상 (public/npc/npc-places.js, places.json): 역 출퇴근 배율, 학교 앞 아이, 공원 어르신, 노점 상인, 벤치 앞 모임
 {
@@ -119,7 +119,7 @@ assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
   for (const [u, h] of Object.entries(RT.homes)) { assert.ok(Number.isFinite(h.lat + h.lon) && /\d+층 /.test(h.label), h.label); assert.ok(HM.homes[u].moved < 1300); }
   assert.ok(LF.ap.btn.length === 2 && LF.ap.walkR > 100 && Object.keys(LF.th).length >= 10 && LF.c.fam.length > 4);
   for (const k of Object.keys(T.ib)) assert.ok(LF.th[k]?.length >= 3, 'thoughts for ' + k);
-  const src = fs.readFileSync('src/npc/index.js', 'utf8');
+  const src = fs.readFileSync('src/npc/index.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8');
   assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
 }
 
