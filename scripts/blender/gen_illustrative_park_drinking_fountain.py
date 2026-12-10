@@ -2,6 +2,7 @@
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_drinking_fountain.py
 Append `-- --recessed-nozzle` to export the unplaced variant instead.
+Append `-- --drain-grid` to export the recessed nozzle variant with a basin grid.
 """
 import argparse
 import math
@@ -25,6 +26,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "park-drinking-fountain-illustrative.glb"
 VARIANT_FILENAME = "park-drinking-fountain-illustrative-recessed-nozzle.glb"
+DRAIN_GRID_FILENAME = "park-drinking-fountain-illustrative-drain-grid.glb"
 COATED_STEEL = (0.23, 0.34, 0.35)
 BASE = (0.29, 0.35, 0.35)
 STAINLESS = (0.65, 0.69, 0.71)
@@ -81,6 +83,15 @@ def add_push_button(mesh, colors):
         add_part(mesh, colors, part, color)
 
 
+def add_drain_grid(mesh, colors):
+    # Seat three crossbars in the throat wall below the drain lip.
+    # The gaps expose the darker basin recess underneath.
+    for offset in (-0.008, 0.0, 0.008):
+        span = 2 * math.sqrt(0.019 ** 2 - offset ** 2)
+        bar = make_box(span, 0.004, 0.002, (0, -0.070 + offset, 0.8425))
+        add_part(mesh, colors, bar, (0.53, 0.57, 0.59))
+
+
 def add_nozzle(mesh, colors):
     # Keep the original seat and tip. Turn the front face into a beveled
     # opening with a blind recess so no underlying spout faces show through.
@@ -118,7 +129,7 @@ def add_nozzle(mesh, colors):
         colors[mesh.verts[index]] = (0.14, 0.16, 0.17)
 
 
-def main(recessed_nozzle=False):
+def main(recessed_nozzle=False, drain_grid=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -131,6 +142,8 @@ def main(recessed_nozzle=False):
     add_part(mesh, colors, pedestal, COATED_STEEL)
     add_push_button(mesh, colors)
     add_basin(mesh, colors)
+    if drain_grid:
+        add_drain_grid(mesh, colors)
 
     # Seat the outlet collar on the rear rim. Blender -Y becomes glTF +Z.
     add_part(mesh, colors, make_cyl(0.027, 0.023, 0.013, 12, (0, 0.107, 0.908)), STAINLESS)
@@ -138,19 +151,23 @@ def main(recessed_nozzle=False):
                                       0.014, segs=12, cap=True), STAINLESS)
     add_part(mesh, colors, make_strut((0, 0.112, 0.975), (0, 0.062, 0.998),
                                       0.015, segs=12, cap=True), STAINLESS)
-    if recessed_nozzle:
+    if recessed_nozzle or drain_grid:
         add_nozzle(mesh, colors)
     else:
         add_part(mesh, colors, make_strut((0, 0.065, 0.997), (0, 0.052, 1.004),
                                           0.009, segs=12, cap=True), BASE)
 
     filename = VARIANT_FILENAME if recessed_nozzle else FILENAME
+    if drain_grid:
+        filename = DRAIN_GRID_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.43, metallic=0.28,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--recessed-nozzle", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--recessed-nozzle", action="store_true")
+    variant.add_argument("--drain-grid", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(recessed_nozzle=args.recessed_nozzle)
+    main(recessed_nozzle=args.recessed_nozzle, drain_grid=args.drain_grid)
