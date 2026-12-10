@@ -148,10 +148,12 @@ export function decodeMVT(buf) {
   });
 }
 
+// MVT land use/cover code (korea-atlas cfg lu, lc, lcs) -> terrain cover. 3 commercial, 6 industrial, 7 civic, 11 residential stay paved (0).
+const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
 // Cells within 6 m of a building footprint stay paved (ports, seawall promenades); steep coastal cells keep rock/forest.
-export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, R = 3) {
-  const N = n * n, dS = new Uint8Array(N).fill(255), dR = new Uint8Array(N).fill(255), qu = new Int32Array(N);
+export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW = null, R = 3) {
+  const N = n * n, dS = new Uint8Array(N).fill(255), dR = new Uint8Array(N).fill(255), dW = new Uint8Array(N).fill(255), qu = new Int32Array(N);
   const bfs = (d, seed, lim) => {
     let h = 0, t = 0;
     for (let q = 0; q < N; q++) if (seed(q)) { d[q] = 0; qu[t++] = q; }
@@ -160,12 +162,13 @@ export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, R = 3) {
       for (const p of [i > 0 ? q - 1 : -1, i < n - 1 ? q + 1 : -1, q - n, q + n]) if (p >= 0 && p < N && d[p] > nd && cover[p] !== 3) { d[p] = nd; qu[t++] = p; }
     }
   };
-  bfs(dS, q => cover[q] === 3 && !inlandW[q], R);
+  bfs(dS, q => cover[q] === 3 && !inlandW[q], 8);
   bfs(dR, q => cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8, 1);
+  if (lcW) bfs(dW, q => lcW[q] || cover[q] === 3, 8);
   for (let q = 0; q < N; q++) {
     if (bltM[q]) continue;
     const c = cover[q];
-    if ((dS[q] <= R && heights[q] < 7 && (c === 0 || c === 2)) || (dR[q] <= 1 && c === 2)) cover[q] = 8;
+    if ((dS[q] <= R && heights[q] < 7 && (c === 0 || c === 2 || c === 12)) || (c === 12 && Mn(dS[q], dW[q]) <= 8 && heights[q] < 12) || (dR[q] <= 1 && (c === 2 || c === 12))) cover[q] = 8;
   }
   return cover;
 }
@@ -175,7 +178,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, mvtTpl = null, tplP = null, gHex = 0, sCtx = null;
   let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
-  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [];
+  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), lcC = new Map(), lcI = new Map();
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
     ? new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })
@@ -231,6 +234,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (const [sido, sigungu, la, lo, rKm] of at.regions || []) { const [x, z] = toXZ(la, lo); regXZ.push({ sido, sigungu, lat: la, lon: lo, x, z, rM: (rKm || 8) * 1e3 }); }
       for (const [name, sub, kind, la, lo] of at.places || []) { const [x, z] = toXZ(la, lo); placeXZ.push({ name, sub, kind, lat: la, lon: lo, x, z }); }
       const mt = at.mTiles || []; for (let i = 0; i < mt.length; i += 2) mSet.add(`${mt[i]}_${mt[i + 1]}`);
+      const lt = at.lcTiles || []; for (let i = 0; i < lt.length; i += 2) lcSet.add(`${lt[i]}_${lt[i + 1]}`);
       const rt = at.rTiles || []; for (let i = 0; i < rt.length; i += 2) rSet.add(`${rt[i]}_${rt[i + 1]}`);
     }
     if (ovBuf) horizon = buildHorizon(kov = decodeTerrainOverview(ovBuf));
@@ -265,6 +269,17 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const ab = await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
         const dv = new DataView(ab);
         return dv.byteLength >= 4104 && dv.getUint32(0, true) === magic ? lruS(cMap, mk, { u8: new Uint8Array(ab), dv }, 18) : null;
+      } catch { return null; }
+    });
+  };
+  // ESA WorldCover 2021 (CC BY 4.0) land cover baked to 16 km tiles at 40 m (scripts/build-korea-landcover.py), 255 = no data
+  const getLc = (gx, gz) => {
+    const mk = `${gx}_${gz}`;
+    return !lcSet.has(mk) ? Promise.resolve(null) : cached(lcC, lcI, mk, async () => {
+      try {
+        const r = await fetchR(assetUrl(`korea/lc_${mk}.bin`), null, 240); if (!r.ok) return r.status === 404 ? lruS(lcC, mk, null, 12) : null;
+        const u8 = new Uint8Array(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        return u8.length >= 8 && new DataView(u8.buffer).getUint32(0, true) === 0x434c4b53 ? lruS(lcC, mk, { gx, gz, n: u8[4] | u8[5] << 8, cell: u8[6] | u8[7] << 8, u8 }, 12) : null;
       } catch { return null; }
     });
   };
@@ -413,19 +428,30 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     await readyP;
     const n = 105, cell = 10, halo = 2, x0 = tx * TERRAIN_TILE_SIZE - 20, z0 = tz * TERRAIN_TILE_SIZE - 20, x1 = x0 + 1040, z1 = z0 + 1040, zm = fast ? 12 : 14;
     const land = !fast && hasLandChunk(tx * 2, tz * 2);
-    const [dEnt, mvts, sks, rSlots] = await Promise.all([
+    const LM = 16e3, lcs = [];
+    for (let gz = Mf(z0 / LM); gz <= Mf(z1 / LM); gz++) for (let gx = Mf(x0 / LM); gx <= Mf(x1 / LM); gx++) lcs.push(getLc(gx, gz));
+    const [dEnt, mvts, sks, rSlots, lcT] = await Promise.all([
       Promise.all(tileLoop(x0, z0, x1, z1, zm, (mx, my) => getH16(zm, mx, my, sig).then(v => [`${mx}_${my}`, v]))),
       land ? mvtBox(x0, z0, x1, z1, sig) : [],
       land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readSlot(tx * 2 + a, tz * 2 + b))) : [],
       land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readRoadSlot(tx * 2 + a, tz * 2 + b))) : [],
+      Promise.all(lcs),
     ]);
+    const lcAt = (wx, wz) => {
+      for (const t of lcT) if (t) {
+        const i = Mf((wx - t.gx * LM) / t.cell), j = Mf((wz - t.gz * LM) / t.cell);
+        if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i];
+      }
+      return 255;
+    };
+    const hasL = new Uint8Array(n * n), lcW = new Uint8Array(n * n);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0, wz = z0 + j * cell; i < n; i++) {
       const wx = x0 + i * cell, q = j * n + i, [la, lo] = toLL(wx, wz), h = sampleH16(dMap, zm, la, lo) ?? macroHeightAt(wx, wz), mc = macroCoverAt(wx, wz);
-      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); cover[q] = mc === 3 ? 2 : mc; }
+      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); const l = lcAt(wx, wz); if (l === 13) lcW[q] = 1; cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
     }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const q = j * n + i; if (cover[q] === 3) continue;
+      const q = j * n + i; if (cover[q] === 3 || hasL[q] && cover[q] !== 2) continue;
       const sx = heights[j * n + Mn(n - 1, i + 1)] - heights[j * n + Mx(0, i - 1)], sz = heights[Mn(n - 1, j + 1) * n + i] - heights[Mx(0, j - 1) * n + i];
       if (heights[q] > 95 || Mh(sx, sz) / 20 > .13) cover[q] = 1;
     }
@@ -517,7 +543,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     }
 
     for (const m of mvts) {
-      for (const z of m.z) { const cv = z.zk === 1 ? 1 : z.zk === 2 ? 2 : z.zk === 4 ? 5 : z.zk >= 8 && z.zk <= 10 ? z.zk : 0; scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
+      for (const z of m.z) { const cv = ZK_COV[z.zk] || 0; if (z.zk === 11) { /* residential land use keeps WorldCover gardens, fields and woods */ scan(z, (q, wx, wz) => { if (cover[q] !== 3 && !hasL[q] && pip(wx, wz, z.pts)) cover[q] = cv; }); continue; } scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
       for (const b of m.b) stamp(b.cx, b.cz, 1, 0, 1);
       for (const w of m.w) {
         const ly = lakeLvl.get(w);
@@ -614,7 +640,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         }
       }
     }
-    shoreSand(n, cover, heights, inlandW, lakeYG, bltM);
+    shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW);
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;
     const lPos = [], lIdx = [];
