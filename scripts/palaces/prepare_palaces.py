@@ -40,6 +40,7 @@ PALACES = {
     'bongeunsa': ('봉은사', '강남구'),
     'jogyesa-gate': ('조계사 일주문', '종로구'),
     'ujeongchongguk': ('우정총국', '종로구'),
+    'seonjeongneung': ('선정릉', '강남구'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
 MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital')

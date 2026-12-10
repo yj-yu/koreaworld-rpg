@@ -1,5 +1,5 @@
 {
- "_source": "위치: Overture Maps barrier gate/wall와 청크 건물(OSM) 제단 footprint (OpenStreetMap contributors, ODbL). 제단 높이 0.9 m, 계단은 공개 설명 기반 추정.",
+ "_source": "위치: Overture Maps barrier gate/wall와 청크 건물(OSM) 제단 footprint (OpenStreetMap contributors, ODbL). 제단 높이 0.9 m, 계단은 공개 설명 기반 추정. 선정릉 홍살문은 Overture barrier gate 점, 봉분 위치는 홍살문, 정자각 축을 정자각 뒤 75 m로 연장한 추정 (est), 크기도 추정.",
  "sajikdan": {
   "wallH": 1.3,
   "features": [
@@ -94,5 +94,46 @@
  },
  "unhyeongung": {
   "plain": true
+ },
+ "seonjeongneung": {
+  "features": [
+   {
+    "t": "hongsal",
+    "lat": 37.507457,
+    "lon": 127.04664,
+    "a": -0.27248,
+    "w": 4.4,
+    "h": 6.6
+   },
+   {
+    "t": "mound",
+    "name": "선릉",
+    "lat": 37.508774,
+    "lon": 127.0461773,
+    "a": -1.84327,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   },
+   {
+    "t": "hongsal",
+    "lat": 37.507756,
+    "lon": 127.05328,
+    "a": -0.76629,
+    "w": 4.4,
+    "h": 6.6
+   },
+   {
+    "t": "mound",
+    "name": "정릉",
+    "lat": 37.508809,
+    "lon": 127.0520056,
+    "a": -2.33709,
+    "r": 8.5,
+    "h": 4.0,
+    "est": true
+   }
+  ],
+  "plain": false
  }
 }

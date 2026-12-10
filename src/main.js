@@ -5,7 +5,7 @@ import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, bounds, KOREA_WORLD_BOUNDS, fmt, mkEl, svJ, axes, pickY,
 } from './streamer.js';
-import { SEOUL_DONGS, detectSeoulDistrictStrict } from './districts.js';
+import { SEOUL_DONGS, SEOUL_HERO_LANDMARKS, detectSeoulDistrictStrict } from './districts.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { makeSuit, setThrust, capsuleGeo } from './suit.js';
@@ -224,7 +224,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
-  if (e.code === 'KeyZ' && st.mode !== 'drive') toggleAutoFly(); else keyActions[e.code]?.(e);
+  if (e.code === 'KeyZ' && st.mode !== 'drive') toggleAutoFly(e.shiftKey); else keyActions[e.code]?.(e);
   // Z: 자동 주행(지도에서 목적지 선택, 이미 고른 목적지가 있으면 바로 출발), Shift+Z: 목적지 없이 도로 따라, 다시 Z: 해제
   if (e.code === 'KeyZ' && st.mode === 'drive' && !fleet.isAircraft) ensureTraffic().then(t => t.autopiloting || e.shiftKey || !map.pickDest ? t.autopilot() : map.dest ? t.autopilot(true, map.dest.x, map.dest.z) : map.pickDest('자동 주행 목적지').then(d => d && t.autopilot(true, d.x, d.z)));
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -327,15 +327,25 @@ map.onPick = (x, z) => { safeTeleport(x, z); };
 }
 
 // 자동 비행(Z): 공용 목적지 선택(큰 지도)으로 고른 곳까지 이륙, 순항, 착륙. 다시 Z나 수동 조작으로 해제.
-const flyBadge = t => { $(HP[9]).textContent = t; }, stopAF = () => { autoFly.stop(); map.clearDest(); flyBadge(UI.m[3][0]); };
-function toggleAutoFly() {
+const flyBadge = t => { $(HP[9]).textContent = t; }, stopAF = () => { tour = []; autoFly.stop(); map.clearDest(); flyBadge(UI.m[3][0]); };
+// Shift+Z: 명소 투어. 가까운 명소부터 서로 700m 이상 떨어진 6곳을 이어서 내리지 않고 지나가며 둘러본다.
+let tour = [], tourN = 0;
+function toggleAutoFly(tr) {
   if (autoFly.on) { stopAF(); toast('🛑 자동 비행 해제'); return; }
+  if (tr) {
+    let pool = SEOUL_HERO_LANDMARKS.map(l => { const [x, z] = toXZ(l.lat, l.lon); return { x, z, label: l.name, pass: 1 }; }), cx = P.x, cz = P.z;
+    tour = [];
+    while (tour.length < 6 && pool.length) { pool.sort((a, b) => Mh(a.x - cx, a.z - cz) - Mh(b.x - cx, b.z - cz)); const n = pool.shift(); if (Mh(n.x - cx, n.z - cz) < 6e3) { tour.push(n); cx = n.x; cz = n.z; pool = pool.filter(q => Mh(q.x - cx, q.z - cz) > 700); } else break; }
+    if (!tour.length) return toast('근처 6km 안에 명소가 없어요');
+    tourN = tour.length; if (st.mode !== 'fly') setMode('fly'); nextTour(); return;
+  }
   map.pickDest('자동 비행 목적지').then(d => {
     if (!d) return;
     if (st.mode !== 'fly') setMode('fly');
     autoFly.start(d); toast('🚀 자동 비행 시작' + (d.label ? ': ' + d.label : ''));
   });
 }
+function nextTour() { const d = tour.shift(); map.dest = d; autoFly.start(d); toast(`🗺 명소 투어 ${tourN - tour.length}/${tourN}: ${d.label}`); }
 let flyBoost = 0;
 function updateFly(dt) {
   const [fwd, side, , upd] = axes(keys), cp = Mc(st.camPitch), manual = fwd || side || upd;
@@ -344,7 +354,7 @@ function updateFly(dt) {
   const sp = flyBoost ? 140 + (FLY_MAX - 140) * flyBoost : 40;
   if (autoFly.on && manual) { stopAF(); toast('🕹 수동 비행'); }
   if (autoFly.on) {
-    if (autoFly.step(dt, P, _fW)) { const l = autoFly.dest.label; stopAF(); setMode('walk'); toast('🛬 도착' + (l ? ': ' + l : '')); return; }
+    if (autoFly.step(dt, P, _fW)) { if (autoFly.dest.pass) { if (tour.length) nextTour(); else { stopAF(); toast('🏁 명소 투어 끝! 그대로 떠 있어요'); } return; } const l = autoFly.dest.label; stopAF(); setMode('walk'); toast('🛬 도착' + (l ? ': ' + l : '')); return; }
     const d = autoFly.dest; flyBadge('자동 ' + (Mh(d.x - P.x, d.z - P.z) / 1e3).toFixed(1) + 'km');
   } else {
     _fD.set(-Ms(st.camYaw) * cp, -Ms(st.camPitch), -Mc(st.camYaw) * cp); _fR.set(Mc(st.camYaw), 0, -Ms(st.camYaw));
@@ -491,7 +501,7 @@ function stepWorld(dt, fdt, live) {
   if (st.mode === 'walk' && !traffic.riding) updateWalk(dt); else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec); R.racing?.update(dt, env.tod); traffic.update(dt, P, C.pos, R.npc); avatar.update(dt, st, fleet, velVec);
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
-  if (flightFx.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX)) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
+  if (flightFx.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
   updateCamera(dt); flightFx.shakeCam(camera); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
   for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, subway, weather, R.interact, R.cj]) s?.update(dt, P, env.tod);
@@ -499,8 +509,10 @@ function stepWorld(dt, fdt, live) {
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }
 
-(function loop() {
+let lastF = 0;
+(function loop(now) {
   requestAnimationFrame(loop);
+  if (st.fpsCap && now - lastF < 1e3 / st.fpsCap - 3) return; lastF = now; // 배터리 절약: 프레임 제한
   const raw = clock.getDelta(), dt = Mn(raw, .05), fdt = Mn(raw, 1);
   stepWorld(dt, fdt, 1); updateHud(dt); map.drawMini(st, camera); renderer.render(scene, camera); env.recordFrame(fdt);
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }
