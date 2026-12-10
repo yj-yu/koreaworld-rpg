@@ -321,6 +321,7 @@
     <div class="ui-hd"><b>메뉴</b><div class="ui-tabs"><button type="button" data-t="quick">빠른 메뉴</button><button type="button" data-t="places">내 장소</button><button type="button" data-t="set">설정</button><button type="button" data-t="help">도움말</button></div><button type="button" class="ui-x">닫기 <kbd>Esc</kbd></button></div>
     <div class="ui-body" data-p="quick">
       <div class="ui-here"><div><small>지금 위치</small><b id="ui-where"></b><small id="ui-ll"></small></div><div class="ui-acts"><button type="button" class="ui-b" data-a="save">⭐ 이곳 저장</button><button type="button" class="ui-b" data-a="link">🔗 위치 링크 복사</button></div></div>
+      <div class="ui-favs" id="ui-favs"></div>
       <div class="ui-grid">
         <button type="button" class="ui-tile" data-k="Slash"><span>🔍</span><b>장소 검색</b><kbd>/</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyM"><span>🗺️</span><b>전국 지도</b><kbd>M</kbd></button>
@@ -344,7 +345,8 @@
       <p class="ui-empty">저장한 장소가 없습니다. 마음에 드는 곳에서 <b>지금 위치 저장</b>을 누르면 다음에 바로 돌아올 수 있습니다.</p>
     </div>
     <div class="ui-body" data-p="set">
-      <div class="ui-row"><div><b>그래픽 화질</b><small>느리면 낮음, 노트북은 보통 추천</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button></div></div>
+      <div class="ui-row"><div><b>그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button></div></div>
+      <div class="ui-row"><div><b>배터리 절약</b><small>초당 30프레임으로 제한해 발열과 배터리 소모를 줄입니다</small></div><button type="button" class="ui-tog" data-g="bat"><i></i></button></div>
       <div class="ui-row"><div><b>마우스, 터치 감도</b></div><div class="ui-ctl"><input type="range" min="0.3" max="2.5" step="0.1" data-r="sens" aria-label="감도"><output></output></div></div>
       <div class="ui-row"><div><b>시점 상하 반전</b></div><button type="button" class="ui-tog" data-g="inv"><i></i></button></div>
       <div class="ui-row"><div><b>화면 글자 크기</b><small>위치판, 상단 버튼, 메뉴 크기</small></div><div class="ui-seg" data-s="zoom"><button type="button" data-v="90">작게</button><button type="button" data-v="100">기본</button><button type="button" data-v="115">크게</button><button type="button" data-v="130">아주 크게</button></div></div>

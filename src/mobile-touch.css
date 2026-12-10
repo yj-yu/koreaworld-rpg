@@ -38,15 +38,13 @@ body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not
   pointer-events: auto; touch-action: none; opacity: .72; transition: opacity .15s;
 }
 #mb-stick.mb-float { transition: none; opacity: 1; }
-#mb-stick > i, #mb-look-stick > i {
+#mb-stick > i {
   position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
   background: rgba(248, 250, 252, .9); box-shadow: 0 3px 12px rgba(0, 0, 0, .4); pointer-events: none;
 }
-#mb-stick-label, #mb-look-label { display: none; }
 
 /* 오른쪽: 화면을 끌어 시점 회전, 두 손가락 벌리기로 카메라 거리 */
 #mb-look-zone { position: absolute; right: 0; bottom: 0; width: 54vw; height: 78vh; pointer-events: auto; touch-action: none; }
-#mb-look-stick { display: none; position: absolute; width: 1px; height: 1px; pointer-events: none; }
 
 /* 오른쪽 아래: 엄지 주변 원형 상황별 버튼 */
 #mb-actions { position: absolute; right: var(--mb-r); bottom: var(--mb-b); width: 230px; height: 230px; pointer-events: none; }
@@ -75,10 +73,7 @@ body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not
 #mb-ctx .mb-act-btn b { font-size: 16px; }
 #mb-ctx .mb-act-btn small { font-size: 8.5px; }
 #mb-ctx .mb-ext { box-sizing: border-box; border-radius: 50% !important; border: 1px solid rgba(255, 255, 255, .2) !important; background: rgba(12, 16, 25, .66) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); font-size: 19px !important; padding: 0 !important; text-align: center; }
-#mb-btn-tod { display: none !important; }
 
-/* 지도, 퀘스트, 아바타는 메뉴(☰)와 미니맵으로 옮겼다 */
-#mb-quick { display: none; }
 
 /* 가로 화면 */
 body.mb-land #mb-stick { width: 100px; height: 100px; bottom: calc(18px + var(--mb-b)); left: calc(30px + var(--mb-l)); }
