@@ -582,3 +582,8 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 아파트 동 번호 (apt-dong-numbers)
 - 위치,번호: Overture Maps buildings 이름 'N동'(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-apt-dongs.py` → `raw/overture/apt-dongs.json`(저장소 밖) → `scripts/build-apt-dong-numbers.mjs` → `public/data/apt-dong-numbers.json`(청크 건물 풋프린트와 맞춘 5,861동).
 - 짧은 쪽 두 벽 위쪽에 번호를 그린다(공용 글리프 아틀라스). 글자 크기,색,높이는 일반적인 모습의 예시(estimated).
+
+## 벤치, 휴지통, 공중화장실 (street-furniture)
+- 위치: Overture Maps base/infrastructure `class bench|waste_basket|toilets` 점(OpenStreetMap 기여자, ODbL), 실내,지하 제외. `scripts/fetch-overture-street-furniture.py` → `raw/overture/street-furniture.json`(저장소 밖) → `scripts/bake-street-furniture.mjs` → `public/chunks/bake*.json` 슬롯 148(벤치), 58(휴지통), `public-toilet`(150).
+- 건물 안 점은 빼고, 차도,보행로 위 점은 가장자리로 최대 수 m 밀어낸다. 방향은 OSM direction 태그, 없으면 가장 가까운 길 쪽(estimated).
+- 화장실 모델: `public/models/public-toilet.glb`, `scripts/gen-public-toilet-glb.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 6 x 4 m 단층 일반형 예시이며 개별 시설 실측이 아니다(estimated).
