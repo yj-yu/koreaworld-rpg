@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_stream_path_light.py
 Append -- --chamfered-housing to export the separate chamfered variant.
+Append -- --eased-plinth to export that housing with a chamfered footing.
 """
 import argparse
 import math
@@ -83,14 +84,24 @@ def add_housing(mesh, colors, chamfer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chamfered-housing", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--chamfered-housing", action="store_true")
+    variant.add_argument("--eased-plinth", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_housing(mesh, colors, chamfer=0.005 if args.chamfered_housing else 0)
-    add_part(mesh, colors, make_box(0.20, 0.22, 0.08, (0, 0, -0.03)),
-             (0.37, 0.36, 0.34))
+    add_housing(mesh, colors,
+                chamfer=0.005 if args.chamfered_housing or args.eased_plinth else 0)
+    footing = make_box(0.20, 0.22, 0.08, (0, 0, -0.03))
     suffix = "-chamfered-housing" if args.chamfered_housing else ""
+    if args.eased_plinth:
+        # Break the exposed top arris while keeping the mounting seat level.
+        top_edges = [edge for edge in footing.edges
+                     if all(vertex.co.z > 0 for vertex in edge.verts)]
+        bmesh.ops.bevel(footing, geom=top_edges, offset=0.006, segments=1,
+                        affect='EDGES')
+        suffix = "-eased-plinth"
+    add_part(mesh, colors, footing, (0.37, 0.36, 0.34))
     finalize_and_export(f"seoul-stream-path-light-illustrative{suffix}.glb", mesh, colors,
                         roughness=0.68, metallic=0.05, illustrative=True)
 
