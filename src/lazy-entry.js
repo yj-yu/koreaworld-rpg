@@ -14,6 +14,7 @@ import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
 import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
+import { createTunnels } from './tunnels.js';
 import { createCommunityManager } from './community.js';
 import { fmt } from './streamer.js';
 export { createKoreaStreamer } from './korea-stream.js';
@@ -58,6 +59,7 @@ export function createLazy(A) {
       setStreetProps(createAllStreetProps(base, window.__game));
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
+      R.tunnels = createTunnels({ assetUrl, st, streamer, surfaceAt, traffic: R.traffic, teleport, velVec, toast });
       return R.traffic;
     },
     weather: () => (R.weather = createWeatherSystem({ scene, origin: O, streamer, onToast: toast, autoFetch: true })),
