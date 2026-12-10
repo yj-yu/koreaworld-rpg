@@ -1,0 +1,29 @@
+// [CIT-1] 시민 생활 밀도(런타임, 비용 ≈ 0): 청크 야외 추정 인원 = Σ_k w_k(시각, 평일/주말) × 수용력_k(청크)
+// 데이터: public/data/citizens/capacity.bin(건물 기반 수용력 추정), curves.json(오프라인 20만 명 일과 시뮬레이션으로 구운 곡선)
+// 시민 개체를 만들지 않는다. NPC 매니저가 주변 청크(수십 개) 재계산 때만 호출 → 프레임 비용 없음. 모두 추정치.
+const F = ['res', 'jobs', 'stu', 'retail', 'leisure'];
+
+export function createCitizenDensity(capBuf, curves) {
+  const dv = new DataView(capBuf), n = dv.getUint32(8, true), cap = new Map();
+  if (dv.getUint32(0, true) !== 0x50414353) throw new Error('capacity.bin: bad magic');
+  for (let i = 0; i < n; i++) {
+    const o = 24 + i * 20;
+    cap.set(dv.getInt16(o, true) + ',' + dv.getInt16(o + 2, true), [dv.getUint32(o + 4, true), dv.getUint32(o + 8, true), dv.getUint32(o + 12, true), dv.getUint16(o + 16, true), dv.getUint16(o + 18, true)]);
+  }
+  if (curves?.version !== 1 || curves.features?.join() !== F.join()) throw new Error('curves.json: unsupported');
+  const B = curves.weekday.length, bh = curves.bucketHours || 0.5;
+  /** 시각 hour(0~24)의 청크 야외 추정 인원. 버킷 사이는 선형 보간(경계에서 튀지 않게). */
+  function outdoorAt(tx, tz, hour, weekend) {
+    const c = cap.get(tx + ',' + tz); if (!c) return 0;
+    const W = weekend ? curves.weekend : curves.weekday, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0;
+    let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (W[b0][k] * (1 - f) + W[b1][k] * f);
+    return s;
+  }
+  return { outdoorAt, estimated: true };
+}
+
+/** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */
+export const crowdMix = (people, p0 = 1500) => 0.35 + 1.3 * (1 - Math.exp(-Math.max(0, people) / p0));
+
+/** 실제 달력 기준 주말(토, 일). 게임 시각(시)은 환경 TOD를 그대로 쓴다. */
+export const isWeekend = (d = new Date()) => d.getDay() === 0 || d.getDay() === 6;
