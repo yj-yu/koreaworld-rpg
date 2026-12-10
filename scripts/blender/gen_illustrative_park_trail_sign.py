@@ -3,6 +3,7 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_trail_sign.py
 Append `-- --hemmed-cap` to export the unplaced rain-cap variant.
 Append `-- --matte-map` to export the hemmed-cap sign with matte print.
+Append `-- --post-footings` to export the matte-map sign with concrete footings.
 """
 import argparse
 import math
@@ -30,6 +31,7 @@ CHAMFERED_FRAME_FILENAME = "park-trail-sign-illustrative-chamfered-frame.glb"
 FRAME_FASTENERS_FILENAME = "park-trail-sign-illustrative-frame-fasteners.glb"
 HEMMED_CAP_FILENAME = "park-trail-sign-illustrative-hemmed-cap.glb"
 MATTE_MAP_FILENAME = "park-trail-sign-illustrative-matte-map.glb"
+POST_FOOTINGS_FILENAME = "park-trail-sign-illustrative-post-footings.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -196,6 +198,24 @@ def add_frame_fasteners(mesh, colors):
                     add_part(mesh, colors, fastener, color)
 
 
+def make_post_footing(x):
+    # The concrete skirt crosses grade. Its sloping shoulder sheds water
+    # away from the 52 mm post, with the inner lip seated into the steel.
+    footing = bmesh.new()
+    rings = [
+        [footing.verts.new((x + dx, y, z))
+         for dx, y in ((-half, -half), (half, -half), (half, half), (-half, half))]
+        for half, z in ((0.053, -0.09), (0.053, 0.045), (0.042, 0.061),
+                        (0.025, 0.065), (0.025, -0.09))
+    ]
+    for outer, inner in zip(rings, rings[1:] + rings[:1]):
+        for corner in range(4):
+            following = (corner + 1) % 4
+            footing.faces.new((outer[corner], outer[following], inner[following], inner[corner]))
+    bmesh.ops.recalc_face_normals(footing, faces=list(footing.faces))
+    return footing
+
+
 def main():
     parser = argparse.ArgumentParser()
     variants = parser.add_mutually_exclusive_group()
@@ -205,16 +225,20 @@ def main():
     variants.add_argument("--frame-fasteners", action="store_true")
     variants.add_argument("--hemmed-cap", action="store_true")
     variants.add_argument("--matte-map", action="store_true")
+    variants.add_argument("--post-footings", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    hemmed = args.hemmed_cap or args.matte_map
+    matte_map = args.matte_map or args.post_footings
+    hemmed = args.hemmed_cap or matte_map
     fasteners = args.frame_fasteners or hemmed
     chamfer = args.chamfered_frame or fasteners
     folded = args.folded_cap or chamfer
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
+        if args.post_footings:
+            add_part(mesh, colors, make_post_footing(x), (0.53, 0.51, 0.47))
     rimmed = args.retaining_rim or folded
     add_part(mesh, colors,
              make_rain_cap(drip_edges=rimmed, folded=folded, hemmed=hemmed), METAL)
@@ -248,9 +272,11 @@ def main():
     if args.hemmed_cap:
         filename = HEMMED_CAP_FILENAME
     finishes = ()
-    if args.matte_map:
+    if matte_map:
         filename = MATTE_MAP_FILENAME
         finishes = (("Matte print", MAP_INKS, 0.96, 0.0),)
+    if args.post_footings:
+        filename = POST_FOOTINGS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True, finishes=finishes)
 
