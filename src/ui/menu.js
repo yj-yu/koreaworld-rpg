@@ -7,7 +7,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, jump: 1, guide: 0, places: [] };
 const MAXP = 12;
 
-export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P }) {
+export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
   const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
   const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
   const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
@@ -62,6 +62,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     },
     unstuck() { const r = nearestRoad(P.x, P.z, 400); close(); r ? safeTeleport(r.x, r.z, '가까운 길') : toast('가까운 길을 찾지 못했습니다. 지도(M)에서 이동해 보세요'); },
     guide() { close(); startGuide(); },
+    photo() { close(); photo(1); },
     reset() { Object.assign(s, { ...DEF, places: s.places, guide: 1 }); save(); env.setQuality(D.body.classList.contains('mb-touch') ? 'low' : 'high'); apply(); render(); },
   };
 
@@ -99,11 +100,37 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName);
     if (typing && !root.contains(D.activeElement)) return;
     if (e.code === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); return open('help'); }
+    if (e.code === 'F2' || pm() && e.code === 'Escape' && !D.pointerLockElement) { e.preventDefault(); e.stopImmediatePropagation(); if (isOpen) close(); return photo(!pm()); }
+    if (pm() && e.code === 'Enter') { e.preventDefault(); return shoot(); }
     if (e.code === 'Escape') {
       if (isOpen) { e.stopImmediatePropagation(); return close(); }
       if (!e.repeat && !D.pointerLockElement && !isBusy()) { e.stopImmediatePropagation(); open(); }
     } else if (isOpen && !e.code.startsWith('F')) e.stopImmediatePropagation();
   }, true);
+
+  // 사진 모드: UI를 모두 숨기고 화면을 PNG로 저장 (F2 켜고 끄기, Enter 찍기). 폰은 공유 시트로 사진첩에 저장
+  const pb = $('ui-photo'), pm = () => D.body.classList.contains('photo-mode');
+  function photo(on) {
+    D.body.classList.toggle('photo-mode', on);
+    const me = getPerson?.(); if (me && !on) me.visible = st.mode !== 'drive';
+    if (on) toast('📸 사진 모드: 구도를 잡고 찍기, F2나 Esc로 나가기');
+  }
+  function shoot() {
+    const c = snap(), d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const name = `KO-OP_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.png`;
+    pb.classList.remove('flash'); void pb.offsetWidth; pb.classList.add('flash');
+    c.toBlob(b => {
+      if (!b) return toast('사진을 만들지 못했습니다');
+      const f = new File([b], name, { type: 'image/png' });
+      if (D.body.classList.contains('mb-touch') && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {});
+      const a = D.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4e3);
+      toast('📸 ' + name + ' 저장');
+    }, 'image/png');
+  }
+  pb.addEventListener('click', e => {
+    const a = e.target.closest('button')?.dataset.p; if (!a) return;
+    if (a === 'shot') shoot(); else if (a === 'x') photo(0); else { const me = getPerson?.(); if (me) me.visible = !me.visible; }
+  });
 
   // 시작 화면의 이어하기용 지난 위치
   setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);
@@ -132,7 +159,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   if (!s.guide) setTimeout(startGuide, 1500);
 
   return {
-    open, close, startGuide, settings: s,
+    open, close, startGuide, settings: s, photo,
     get isOpen() { return isOpen; },
     addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
     addBusy: fn => busy.push(fn),
