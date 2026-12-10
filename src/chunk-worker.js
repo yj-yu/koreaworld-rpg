@@ -434,7 +434,9 @@ function buildChunkMesh(buf, lod, skip) {
                 if (!(y > clearance)) continue;
                 c = (c + 1 + fl(h) % 6) % 7;
                 edgeQuad(detB, a, b, .1, y, y + .4 * floorA, lin(TB[1][c]));
-                edgeQuad(detB, e, e + w, .13, y + .17 * floorA, y + .23 * floorA, lin(TB[1][c % 6 > 2 ? 6 : 4]));
+                // [BLDG-A64] 글자 줄 높이 0.08~0.32층(예전 가는 줄 0.17~0.23)·uv(u 0~줄 길이 m, v -2~-1 표식) → 벽 셰이더(data/streamer-shaders.json, scripts/patches/a64.mjs)가
+                //   획 조합 가짜 글자로 오려 냄(멀리선 예전 가는 줄). edgeQuad는 uv를 안 넘겨 wq 직접
+                wq(detB, ...ep(e, .13), ...ep(e + w, .13), y + .08 * floorA, y + .32 * floorA, nx, nz, ...lin(TB[1][c % 6 > 2 ? 6 : 4]), 1e4, w * L, -2, -1);
               }
             }
             wq(wallB, xi, zi, xj, zj, base, b0, nx, nz, ...mul(wc, shade), 0);

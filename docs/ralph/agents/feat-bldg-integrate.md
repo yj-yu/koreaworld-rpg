@@ -3538,3 +3538,26 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - 기존 값(이번과 무관, 기록만): 등급 5~7 길이 건물 9.7천 동을 관통(도로/OSM 쪽), 빌라 현관 약 1%가 c7 길 위(rooftop-props 입면, bldg-c 계열 — 면 고르기가 c ≤ 5만 봄).
 
 같은 판정,상수,변수를 공유하는 다른 기능: 고침은 bake-bike-parks의 DOM 대역 위치뿐 — `globalThis.window = globalThis`가 이제 streetlight-placement,streetlights,traffic import보다 먼저 정해짐. 그 모듈들을 쓰는 버스 정류장,가로등 회피 결과는 a0436056에서 커밋본과 같음(위 확인).
+
+## A5cw DEM 한 칸 스파이크 고침 — x = 1940 세로 골 + 구덩이,짧은 선,바늘 (`.agent-shots/d-a5cw-dem-seams.patch`, 53cbdf67에 `git apply --check` 통과, 105파일 4.5MB 이진 포함)
+
+- 작업 위치: 처음에 본 트리에서 돌려 리드 통합 패치에 섞임(리드가 `d-a5cw-wip-saved-by-lead*.patch`로 저장 후 되돌림). 이후 임시 worktree `tmp-a5cw`에서만. 리드 저장 패치 두 개(103파일)는 내 패치와 파일 내용이 모두 같음(0 차이). 내 패치는 거기에 regen 결과 `bake.json`,`bake_-7_-2.json` 두 개가 더 있음 → **`d-a5cw-dem-seams.patch` 하나만 쓰면 됨**.
+- 새 `scripts/fix-dem-seams.mjs`:
+  - 모든 height 타일을 세계 좌표 격자 하나로 읽음(헤일로 사본 852,200개 전부 값,피복 일치 확인 — 다르면 멈춤).
+  - 판정: 한 축 두 이웃 모두보다 20m 넘게 낮거나 높은 꼭짓점(x축, z축, 둘 다 = 구덩이). 네 이웃이 다 있는 곳만.
+  - 채움: 그 축 두 이웃 평균(구덩이는 네 이웃), 0.1m 정수 그대로. 두 번째 패스부터 다시 걸린 꼭짓점은 네 이웃 평균(안장점 — x 이웃 높고 z 이웃 낮은 (−3600, −2850) — 이 축 채움 사이를 영원히 오가던 것). 패스 반복, 5패스에 수렴.
+  - 피복: 축 이웃 둘이 같은 피복이고 꼭짓점만 다르면 이웃 것으로(골 칸이 피복 2, 이웃 1이라 높이만 고치면 10m 색 띠가 남음). 341개.
+  - 쓰기: 바뀐 꼭짓점의 int16 높이,피복 바이트만 그 꼭짓점이 든 모든 타일(헤일로 포함)에 덮어씀 → 나머지 바이트는 그대로. 개요: 바뀐 꼭짓점과 겹치는 개요 꼭짓점이 옛 값과 같을 때만 새 값(1개).
+  - 멱등: 두 번째 실행 0 꼭짓점. `--check`(어긋나면 exit 1 + 명령 안내), `--list <json>`.
+- 결과: **876 꼭짓점**(낮음 703, 높음 173), 타일 98/869 + 개요 1점, 최대 변화 612.5m.
+  - x = 1940 골 649(전부 8.0m nodata 값, 북한산 구간 최대 609.6m 깊이) — 남은 8.0m 칸 1개는 이웃보다 낮지 않은 실제 저지대.
+  - 나머지: x축 낮음 13, z축 낮음 33, 구덩이 낮음 8, 높은 바늘 173(x 74, z 79, 구덩이 20 — 해발 50~150m 시가지, 95m,105m대 같은 값 반복, x = −9590 짧은 선, 여의도 135m 건물 밑 115m 혹 등).
+  - **범위 판단(리드 확인 요청)**: 지시는 '골 667 + 구덩이 133'(A5ct 타일별 셈)이었는데, 같은 기준(한 칸, 20m)에 걸리는 높은 바늘,다른 x선도 같은 가짜로 보고 함께 고침. 서울 10m DEM에서 한 칸 양옆 20m(63°) 칼날,우물은 실제 지형이 아님. 높은 쪽을 빼려면 판정에 `low` 조건 한 줄 — 원하면 다시 뽑음.
+- **비트 동일 확인**: HEAD 대비 바뀐 바이트 2,202개(99파일) 전부가 목록 876 꼭짓점의 높이 2바이트 또는 피복 1바이트. 그 밖 0. 헤더 0.
+- regen 순서: `fix-dem-seams`를 DEPS 맨 앞에(build-playgrounds,bake-alley-hydrants가 의존 → 나머지는 그 뒤로 이어짐). `wrote()`에 'N vertices' 감지 추가.
+  - flatten-school-yards는 regen에 넣지 않음: 한 번만 도는 단계라 지금 main에서도 `--check`가 15,654 꼭짓점(최대 4.0m)을 바꾸겠다고 함(멱등 아님). 머리말에 'fix-dem-seams 먼저' 한 줄, regen 머리말 Excluded 줄도 같은 내용. 고친 꼭짓점 중 운동장 사각형 30m 안은 3개뿐((−6640…−6620, −1970)).
+- 파생물 재생성(임시 트리, JOBS 4, 425s): 바뀐 것 = 소화전 1행 이동 `[11, −6640.8 → −6637.5, 40.1, −1980.3 → −1975.9]`, 봉투(slot 36) 1행 추가 `[−6630.2, −1971.6]` — 둘 다 고친 61.7m 혹(상가 건물 밑) 옆, manifest는 `playgroundsMeta.inputSha256`만(운동장 행 같음). 그 뒤 `regen --check` 10/10 최신(350s).
+- 테스트(패치 적용 임시 트리): han-bridges,r21-mountains,elevated-roads,r18-streams,korea-stream,road-continuity,worker-geometry-check,data-contracts 통과. community-oss 실패는 **main 원래 문제** — B99가 남긴 가운뎃점(`scripts/lib/node-shim.mjs` 1줄, `src/props/rooftop-props.js` 주석 3줄). 고침 `.agent-shots/d-a5cw-oss-dots.patch`(주석만, 번들 0B) 적용하면 통과.
+- 안 한 것: GPU 촬영 전후 비교(A5ct `gpu-a-shots.json`의 DEM 골 6컷이 그 용도), perf:quick(JS 변경 없음).
+
+같은 판정,상수,변수를 공유하는 다른 기능: height 타일,개요를 읽는 모든 것 — 런타임 지형 메시,`heightAt`(도로 높이,차량,NPC,보행,소품 바닥), 도로 루프 fix-dem-roads(타일을 읽어 다시 씀 — 원본에서 다시 만들면 골이 돌아올 수 있음, 그때 fix-dem-seams 다시), flatten-school-yards(중앙값 대상), 우리 bake 전부(regen으로 확인), A5ct 감사(floatingDem,buriedDem 분류가 줄어야 함 — 미측정).
