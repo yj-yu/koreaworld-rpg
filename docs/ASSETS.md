@@ -359,6 +359,14 @@ Original procedural geometry, one opaque vertex-color material, zero textures. B
 
 Original Blender 5.3 study with a wound hose, crank and wall brackets. One opaque vertex-color material, zero textures. [Original study](ralph/agents/local-realism-20261209T175010Z.md), [Recessed coupling verification](ralph/agents/local-realism-20261210T085213Z.md)
 
+### Unplaced park maintenance spade
+
+| Local file | Triangles | Size | Bounds (W × H × D) | SHA-256 | Generator and license |
+|---|---:|---:|---|---|---|
+| `public/models/seoul-park-spade-illustrative.glb` | 644 | 42,136 B | 0.222 × 0.987 × 0.0646 m | `c4e342d1328c4bf95f6894acad4f822bc1c1af1ea01585aa356b2f530606ab0e` | `scripts/blender/gen_illustrative_park_spade.py`, ISC |
+
+Original illustrative park tool with a dished blade, boot treads, and a riveted socket. Three opaque vertex-color materials and zero textures. [Evidence and handoff](ralph/agents/local-realism-20261210T143618Z.md)
+
 ## Zero-JS GLB Hero Landmarks (`public/models/heroes/`, A25 ~ A40)
 
 Starting with **A25** (`src/landmarks/index.js`), any landmark registered in `public/data/landmarks-meta.json` with a `glb` field (`"models/heroes/<id>.glb"`, plus optional `ry`, `scale`, `yOff`, `emissiveNight`, and JSON-declared `coll` boxes/polygons) is loaded lazily on Near approach via Three.js `GLTFLoader` (reusing the existing lazy `GLTFLoader` bundle chunk with **0 B** new dependencies and **+0 B JS** per additional hero landmark). Loaded GLBs auto-sync to live HDEM via `heightAt()`, modulate night emissive materials (`/emissive|glow/i` or non-black `emissive`) with TOD (`0.0` at noon, `0.55×` at sunset, `1.0×` at night; matte stone/roof materials stay non-glowing), support S-Map Cutaway, and release every geometry, material, and texture through the A14 LRU `clearNear()` / `dispose()` path (`0` undisposed GPU resources verified across 2 LRU cycles). GLBs are quantized with `gltfpack -kn -km -ke` (`KHR_mesh_quantization` + `KHR_materials_emissive_strength`, preserving `COLOR_0` and material names without requiring a Meshopt WASM decoder).
