@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeCapacity, createPopulation, daySchedule, visibleChunk, ACT } from './lib/citizen-sim.mjs';
+import { decodeCapacity, createPopulation, daySchedule, visibleChunk, ACT, GROUPS, groupOf } from './lib/citizen-sim.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FEATURES = ['res', 'jobs', 'stu', 'retail', 'leisure'];
@@ -18,9 +18,10 @@ const P = createPopulation(cap, { count: N, seed: SEED });
 
 function countOutdoor(day, weekend) {
   const Y = Array.from({ length: BUCKETS }, () => new Float64Array(cap.n));
+  const G = GROUPS.map(() => Array.from({ length: BUCKETS }, () => new Float64Array(cap.n))); // [CIT-2] 묶음별
   const seg = new Float32Array(5 * 14), st = [0, 0, 0, 0];
   for (let i = 0; i < N; i++) {
-    const n = daySchedule(P, i, day, weekend, seg);
+    const n = daySchedule(P, i, day, weekend, seg), Gi = G[groupOf(P, i)];
     let k = 0;
     for (let b = 0; b < BUCKETS; b++) {
       const h = (b + 0.5) * 0.5;
@@ -29,10 +30,10 @@ function countOutdoor(day, weekend) {
       if (seg[o + 2] !== ACT.OUT && seg[o + 2] !== ACT.TRANSIT) continue;
       st[0] = seg[o + 2]; st[1] = seg[o + 3]; st[2] = seg[o + 4]; st[3] = (h - seg[o]) / Math.max(1e-6, seg[o + 1] - seg[o]);
       const c = visibleChunk(P, st, h);
-      if (c >= 0) Y[b][c] += P.realPerAgent; // 추정 실제 인원 단위
+      if (c >= 0) { Y[b][c] += P.realPerAgent; Gi[b][c] += P.realPerAgent; } // 추정 실제 인원 단위
     }
   }
-  return Y;
+  return { Y, G };
 }
 
 // 비음수 최소제곱(작은 활성 집합): y ≈ X w, w ≥ 0
@@ -67,12 +68,16 @@ function fit(Y) {
 
 // 30분 경계에서 군중 수가 튀지 않도록 인접 시간대와 원형 [1,2,1]/4 평활(관측치 기준)
 const smooth = Y => Y.map((y, b) => { const p = Y[(b + BUCKETS - 1) % BUCKETS], q = Y[(b + 1) % BUCKETS], o = new Float64Array(y.length); for (let c = 0; c < y.length; c++) o[c] = (p[c] + 2 * y[c] + q[c]) / 4; return o; });
-const wd = fit(smooth(countOutdoor(100, false))), we = fit(smooth(countOutdoor(101, true)));
+const cWd = countOutdoor(100, false), cWe = countOutdoor(101, true);
+const wd = fit(smooth(cWd.Y)), we = fit(smooth(cWe.Y));
+// [CIT-2] 묶음별 곡선(같은 평활, 같은 비음수 최소제곱), 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
+const gWd = cWd.G.map(Y => fit(smooth(Y))), gWe = cWe.G.map(Y => fit(smooth(Y)));
 const out = {
   version: 1, estimated: true,
   source: `scripts/bake-citizen-curves.mjs, offline agent simulation (scripts/lib/citizen-sim.mjs, ${N} agents, seed ${SEED}) over public/data/citizens/capacity.bin; behavioural schedule assumptions, not measured living-population data`,
   features: FEATURES, bucketHours: 0.5,
   weekday: wd.W, weekend: we.W, fitR2: { weekday: wd.R2, weekend: we.R2 },
+  groups: { names: GROUPS, weekday: gWd.map(g => g.W), weekend: gWe.map(g => g.W) },
 };
 const file = path.join(ROOT, 'public/data/citizens/curves.json');
 fs.writeFileSync(file, JSON.stringify(out) + '\n');
