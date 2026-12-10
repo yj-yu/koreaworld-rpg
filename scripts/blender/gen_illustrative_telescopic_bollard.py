@@ -8,6 +8,7 @@ Pass -- --satin-band to export the unplaced visibility band finish study.
 Pass -- --splash-weathering to export the unplaced shaft finish study.
 Pass -- --rounded-band-shoulders to export the unplaced band edge study.
 Pass -- --matte-steel to export the unplaced low-gloss steel study.
+Pass -- --band-seam to export the unplaced visibility film with a butt joint.
 """
 import math
 import sys
@@ -29,6 +30,7 @@ SATIN_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-satin-band.glb"
 SPLASH_FILENAME = "seoul-bollard-illustrative-telescopic-splash-weathering.glb"
 ROUNDED_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-rounded-band-shoulders.glb"
 MATTE_STEEL_FILENAME = "seoul-bollard-illustrative-telescopic-matte-steel.glb"
+BAND_SEAM_FILENAME = "seoul-bollard-illustrative-telescopic-band-seam.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -131,7 +133,7 @@ def round_band_shoulders(profile, crisp_rings):
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     variants = ("--flush-grip", "--beveled-grip", "--rolled-lip", "--satin-band", "--splash-weathering",
-                "--rounded-band-shoulders", "--matte-steel")
+                "--rounded-band-shoulders", "--matte-steel", "--band-seam")
     if args and (len(args) != 1 or args[0] not in variants):
         raise ValueError(f"Expected at most one variant from {', '.join(variants)}")
     beveled_grip = args == ["--beveled-grip"]
@@ -170,26 +172,52 @@ def main():
         profile, crisp_rings = round_band_shoulders(profile, crisp_rings)
         filename = ROUNDED_BAND_FILENAME
     clear_scene()
-    vertices = [
-        (radius * math.cos(angle), radius * math.sin(angle), height)
-        for radius, height, _ in profile
+    rim = [
+        (math.cos(angle), math.sin(angle))
         for angle in (math.tau * i / SIDES for i in range(SIDES))
     ]
-    faces = [tuple(reversed(range(SIDES)))]
-    finishes = [STEEL]
+    seam_side = None
+    if args == ["--band-seam"]:
+        # A 3 mm gap exposes the steel substrate where the film ends meet.
+        # Split one existing facet so the original silhouette stays intact.
+        start, end = (Vector(point) for point in rim[:2])
+        half_gap = 0.0015 / (PROFILE[10][0] * (end - start).length)
+        seam_side = 1
+        rim[1:1] = [tuple(start.lerp(end, 0.5 + offset)) for offset in (-half_gap, half_gap)]
+        filename = BAND_SEAM_FILENAME
+    sides = len(rim)
+    vertices = [
+        (radius * x, radius * y, height)
+        for radius, height, _ in profile
+        for x, y in rim
+    ]
+
+    def cap(indices):
+        if seam_side is None:
+            return [tuple(indices)]
+        # Fan from the opposite side so the subdivided facet stays on
+        # the boundary without producing collinear cap triangles.
+        midpoint = sides // 2
+        ordered = indices[midpoint:] + indices[:midpoint]
+        return [(ordered[0], a, b) for a, b in zip(ordered[1:], ordered[2:])]
+
+    faces = cap(list(reversed(range(sides))))
+    first_profile_face = len(faces)
+    finishes = [STEEL] * first_profile_face
     for ring, (_, _, finish) in enumerate(profile[:-1]):
-        lower = ring * SIDES
-        upper = lower + SIDES
-        for i in range(SIDES):
-            j = (i + 1) % SIDES
+        lower = ring * sides
+        upper = lower + sides
+        for i in range(sides):
+            j = (i + 1) % sides
             faces.append((lower + i, lower + j, upper + j, upper + i))
-            finishes.append(finish)
+            finishes.append(STEEL if finish == BAND and i == seam_side else finish)
     profile_face_count = len(faces)
     if flush_grip:
         add_grip_crown(vertices, faces, finishes, bevel=0.002 if beveled_grip else 0.0)
     else:
-        faces.append(tuple(range(len(vertices) - SIDES, len(vertices))))
-        finishes.append(STEEL)
+        crown_faces = cap(list(range(len(vertices) - sides, len(vertices))))
+        faces.extend(crown_faces)
+        finishes.extend([STEEL] * len(crown_faces))
 
     mesh = bpy.data.meshes.new("Telescopic bollard")
     mesh.from_pydata(vertices, [], faces)
@@ -223,11 +251,11 @@ def main():
         mesh.materials.append(material)
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
-        polygon.use_smooth = 0 < polygon.index < profile_face_count
+        polygon.use_smooth = first_profile_face <= polygon.index < profile_face_count
     # Isolate planar ledges from the long walls to keep the base and tape
     # edges crisp. Leave the rolled crown rings smooth across their bends.
     for edge in mesh.edges:
-        first, second = (vertex // SIDES for vertex in edge.vertices)
+        first, second = (vertex // sides for vertex in edge.vertices)
         edge.use_edge_sharp = first == second and first in crisp_rings
 
     obj = bpy.data.objects.new("Illustrative telescopic bollard", mesh)
