@@ -6,6 +6,7 @@ export const QUANT = 10; // 0.1 m 양자화 (Int16 범위: ±3276.7 m)
 
 export const BFLAG_FILL = 1;
 export const BFLAG_GLASS = 2;
+export const BK_HEST = 128; // kind byte bit 7: height is an estimate (fill-building-heights.py)
 export const BFLAG_ROOF_SHIFT = 2;
 export const BFLAG_ROOF_MASK = 0xFC; // bits 2..7 (6-bit palette index, 0 = legacy default)
 
@@ -59,7 +60,8 @@ export function decodeChunk(buf) {
   };
   return {
     version, tx, tz,
-    buildings: Array.from({ length: bCount }, () => ({ h: u16() * .1, k: u8(), flags: u8(), pts: rdPts() })),
+    // kind byte bit 7 = BK_HEST (height estimated, no surveyed floors/height), bits 0..6 = kind
+    buildings: Array.from({ length: bCount }, (_, k) => ({ h: u16() * .1, k: (k = u8()) & 127, hEst: k >> 7, flags: u8(), pts: rdPts() })),
     roads: Array.from({ length: rCount }, () => ({ c: u8(), flags: u8(), w: u16() * .1, pts: rdPts() })),
   };
 }

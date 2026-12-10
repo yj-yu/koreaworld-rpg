@@ -4,7 +4,7 @@ const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = i
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const DEF = { q: '', sens: 1, inv: 0, zoom: 100, mini: 1, dock: 1, jump: 1, guide: 0, places: [] };
+const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, dock: 1, jump: 1, guide: 0, places: [] };
 const MAXP = 12;
 
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P }) {
@@ -16,11 +16,19 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   let tab = 'quick', isOpen = false;
 
   function apply() {
-    st.sens = s.sens; st.invY = !!s.inv;
+    st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.bat ? 30 : 0;
     D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
     for (const k of ['mini', 'keys', 'jump']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
   }
   if (s.q) env.setQuality(s.q);
+  // 화질 자동: 4초 넘게 초당 26프레임 밑이면 한 단계 낮춘다 (올리지는 않는다)
+  let slow = 0;
+  setInterval(() => {
+    const f = window.__fps, cur = env.perf?.quality;
+    if (s.q || D.hidden || !f || st.fpsCap || cur === 'low') return void (slow = 0);
+    if (f < 26 ? ++slow < 2 : (slow = 0, 1)) return;
+    slow = 0; env.setQuality(cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
+  }, 2e3);
   apply();
 
   function render(t = tab) {
@@ -32,8 +40,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     $('ui-pn').textContent = s.places.length;
     $('ui-pl').innerHTML = s.places.map((q, i) => `<div class="ui-li"><div><b>${esc(q.n)}</b><small>${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}</small></div><button type="button" class="ui-b pri" data-go="${i}">이동</button><button type="button" class="ui-b" data-rn="${i}">이름</button><button type="button" class="ui-b" data-del="${i}">삭제</button></div>`).join('');
     root.querySelector('.ui-empty').hidden = !!s.places.length;
-    const q = s.q || env.perf?.quality;
-    for (const g of root.querySelectorAll('.ui-seg')) for (const b of g.children) b.classList.toggle('on', b.dataset.v === String(g.dataset.s === 'q' ? q : s[g.dataset.s]));
+    for (const g of root.querySelectorAll('.ui-seg')) for (const b of g.children) b.classList.toggle('on', b.dataset.v === String(s[g.dataset.s]));
+    $('ui-favs').innerHTML = s.places.slice(0, 6).map((q, i) => `<button type="button" class="ui-b" data-go="${i}">⭐ ${esc(q.n)}</button>`).join('');
     for (const b of root.querySelectorAll('[data-g]')) { b.classList.toggle('on', !!s[b.dataset.g]); b.setAttribute('aria-pressed', !!s[b.dataset.g]); }
     const r = root.querySelector('[data-r]'); r.value = s.sens; r.nextElementSibling.textContent = s.sens.toFixed(1);
     if (t === 'help') $('ui-help').innerHTML = [...Object.values(window.__keyHelp || {}).map(([a, , rows]) => [a, rows]), ...extra]
@@ -68,7 +76,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (d.go) { const q = s.places[+d.go], [x, z] = toXZ(q.lat, q.lon); close(); return safeTeleport(x, z, q.n, q.lat, q.lon); }
     if (d.del) { s.places.splice(+d.del, 1); save(); return render(); }
     if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
-    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') env.setQuality(d.v); apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q' && d.v) env.setQuality(d.v); apply(); return render(); }
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
       b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();

@@ -11,7 +11,8 @@ so three.js computeVertexNormals() rebuilds smooth/hard shading from the split v
   'suv'   -- generic compact SUV
   file 2: 'grandeur' large sedan, 'sorento' mid-size SUV, 'ray' tall kei box car, 'ev' closed-nose electric crossover,
           'truck' 1-ton cab-over with dry cargo box, 'police' crossover with baked white/blue livery + generic light bar
-          (no emblem or text), 'delivery' 125 cc scooter with top box and a seated helmeted rider
+          (no emblem or text), 'delivery' 125 cc scooter with top box and a seated helmeted rider,
+          'ambulance' high-roof van with red band, red/blue roof bar and rear beacons (no text or emblem)
 All designs are original/generic (no badges, logos or copied production shapes).
 Coordinates are written in three.js space: metres, +Y up, nose toward +Z, ground at y=0, curb side -X.
 
@@ -1539,6 +1540,100 @@ def make_truck():
     return g
 
 
+# ---------------------------------------------------------------- ambulance
+STRIPE = (0.62, 0.05, 0.02)   # livery band: b < .6 g so it never reads as a tail lamp or a light-bar lens
+
+
+def make_ambulance():
+    """Generic high-roof van ambulance: white box body, red side band, red/blue roof bar and rear beacons (no text or emblem)."""
+    g = Geo()
+    zF, zR, W = 2.62, -2.60, 1.96
+    za_f, za_r, r = zF - 0.80, -1.50, 0.34
+    hw = W / 2
+    # box body (y .72..2.50) back to the cab, cab upper block and hood
+    rbox(g, (0, 1.61, (zR + zF - 0.95) / 2), (W, 1.78, zF - 0.95 - zR), PAINT, r=0.08, seg=2)
+    rbox(g, (0, 1.80, zF - 0.95), (W - 0.04, 1.08, 0.80), PAINT, r=0.10, seg=2)
+    rbox(g, (0, 1.01, zF - 0.48), (W - 0.04, 0.58, 0.96), PAINT, r=0.14, seg=3)
+    # raked windscreen on a filler wedge, black frame behind the glass
+    box(g, (0, 1.66, zF - 0.58), (W - 0.08, 1.0, 0.56), PAINT, rot=(-0.55, 0, 0))
+    o = 0.285
+    box(g, (0, 1.66 + o * 0.523, zF - 0.58 + o * 0.852), (W - 0.12, 0.96, 0.012), BLACK, rot=(-0.55, 0, 0))
+    box(g, (0, 1.66 + (o + 0.006) * 0.523, zF - 0.58 + (o + 0.006) * 0.852), (W - 0.24, 0.84, 0.008), GLASS, rot=(-0.55, 0, 0))
+    # lower skirts split around the wheel arches, wells behind
+    for z0, z1 in ((zR, za_r - 0.42), (za_r + 0.42, za_f - 0.42)):
+        rbox(g, (0, 0.56, (z0 + z1) / 2), (W, 0.32, z1 - z0), PAINT, r=0.04, seg=1)
+    rbox(g, (0, 0.56, (za_f + 0.42 + zF) / 2), (W - 0.04, 0.32, zF - za_f - 0.42), TRIM, r=0.05, seg=2)
+    for za in (za_f, za_r):
+        box(g, (0, 0.66, za), (W - 0.36, 0.22, 0.84), INTERIOR)
+        for s in (-1, 1):
+            box(g, (s * (hw - 0.02), 0.74, za), (0.05, 0.05, 0.90), TRIM)                 # arch lip
+    for s in (-1, 1):
+        x = s * (hw + 0.004)
+        # red band along the whole side, thin upper pinstripe
+        box(g, (x, 1.12, (zR + zF - 0.30) / 2), (0.008, 0.16, zF - 0.30 - zR), STRIPE)
+        box(g, (x, 2.22, (zR + zF - 1.35) / 2), (0.008, 0.05, zF - 1.35 - zR), STRIPE)
+        # cab door glass + pillar, door seams and handle
+        box(g, (x, 1.80, zF - 1.00), (0.008, 0.66, 0.74), BLACK)
+        box(g, (x + s * 0.004, 1.81, zF - 0.98), (0.006, 0.58, 0.66), GLASS)
+        box(g, (x, 1.45, zF - 1.38), (0.008, 1.40, 0.012), SEAM)
+        box(g, (x, 1.20, zF - 0.24), (0.008, 0.70, 0.012), SEAM)
+        box(g, (x + s * 0.008, 1.40, zF - 1.24), (0.012, 0.03, 0.14), CHROME)
+        # sliding side door (curb side) or frosted window (street side)
+        if s < 0:
+            box(g, (x, 1.45, -0.15), (0.008, 1.40, 0.012), SEAM)
+            box(g, (x, 1.45, -1.10), (0.008, 1.40, 0.012), SEAM)
+            box(g, (x, 1.80, -0.62), (0.008, 0.52, 0.80), GLASS_N)
+            box(g, (x + s * 0.008, 1.30, -0.30), (0.012, 0.03, 0.14), CHROME)
+        else:
+            box(g, (x, 1.86, -0.40), (0.008, 0.40, 1.00), GLASS_N)
+        # mirror arm + head
+        box(g, (s * (hw + 0.10), 1.68, zF - 0.62), (0.22, 0.025, 0.025), BLACK)
+        rbox(g, (s * (hw + 0.20), 1.60, zF - 0.62), (0.06, 0.30, 0.14), BLACK, r=0.02, seg=1)
+        # headlamp + indicator, side repeater
+        xl = s * 0.66
+        box(g, (xl, 1.06, zF + 0.004), (0.40, 0.16, 0.012), DARKMET)
+        box(g, (xl - s * 0.04, 1.06, zF + 0.010), (0.24, 0.11, 0.008), HEAD)
+        box(g, (xl + s * 0.15, 1.06, zF + 0.010), (0.07, 0.11, 0.008), AMBER)
+        box(g, (s * (hw + 0.003), 1.00, zF - 0.30), (0.008, 0.05, 0.10), AMBER)
+        # rear: tall lamp column (tail over indicator over reverse), beacon on the top corner
+        xr = s * (hw - 0.10)
+        box(g, (xr, 1.04, zR - 0.006), (0.16, 0.30, 0.012), TAIL)
+        box(g, (xr, 0.80, zR - 0.006), (0.16, 0.14, 0.012), AMBER)
+        box(g, (xr, 0.66, zR - 0.006), (0.16, 0.10, 0.012), REVERSE)
+        rbox(g, (s * (hw - 0.12), 2.44, zR - 0.02), (0.18, 0.10, 0.06), POL_RED if s < 0 else POL_LENS, r=0.02, seg=1)
+        # rear door leaf: hinge blocks, window
+        for y in (1.10, 1.90):
+            box(g, (s * (hw - 0.03), y, zR - 0.012), (0.06, 0.10, 0.02), DARKMET)
+        box(g, (s * 0.44, 1.86, zR - 0.006), (0.66, 0.46, 0.008), GLASS_N)
+        box(g, (s * 0.10, 1.40, zR - 0.016), (0.03, 0.03, 0.03), CHROME)
+    box(g, (0, 1.50, zR - 0.004), (0.012, 1.80, 0.008), SEAM)                              # rear door split
+    box(g, (0, 1.20, zR - 0.004), (W - 0.02, 0.16, 0.006), STRIPE)                        # rear band
+    rbox(g, (0, 0.52, zR - 0.05), (W + 0.02, 0.16, 0.12), TRIM, r=0.03, seg=2)            # rear step bumper
+    box(g, (0, 0.74, zR - 0.010), (0.53, 0.125, 0.012), PLATE)
+    glyphs(g, 0.74, zR - 0.017, -1)
+    # grille, bumper, plate
+    box(g, (0, 1.06, zF + 0.006), (0.80, 0.22, 0.012), BLACK)
+    for i in range(4):
+        box(g, (0, 0.98 + i * 0.05, zF + 0.013), (0.76, 0.018, 0.008), GRILLE_B)
+    rbox(g, (0, 0.66, zF + 0.03), (W + 0.02, 0.22, 0.12), TRIM, r=0.04, seg=2)
+    box(g, (0, 0.66, zF + 0.095), (0.53, 0.125, 0.012), PLATE)
+    glyphs(g, 0.66, zF + 0.102, 1)
+    # roof light bar over the cab: red curb half, blue street half, clear take-down lamps in the middle
+    zc = zF - 0.98
+    rbox(g, (0, 2.38, zc), (1.50, 0.05, 0.30), BLACK, r=0.015, seg=1)
+    for i in range(12):
+        xm = -0.66 + i * 0.12
+        col = HELMET if abs(xm) < 0.1 else (POL_RED if xm < 0 else POL_LENS)
+        rbox(g, (xm, 2.45, zc), (0.112, 0.09, 0.26), col, r=0.02, seg=1)
+    # roof AC unit on the box
+    rbox(g, (0, 2.56, -1.20), (0.90, 0.12, 0.80), AC_GRAY, r=0.04, seg=1)
+    # wheels
+    for s in (-1, 1):
+        wheel(g, s * 0.82, r, za_f, r, 0.22, s, 0.22, style="steel", seg=24)
+        wheel(g, s * 0.82, r, za_r, r, 0.22, s, 0.22, style="steel", seg=24)
+    return g
+
+
 # ---------------------------------------------------------------- delivery scooter
 def make_scooter():
     """Generic 125 cc delivery scooter ('pcx' slot): tinted body panels + top box and a seated helmeted rider."""
@@ -1673,11 +1768,11 @@ def write_glb(path, meshes):
 # ---------------------------------------------------------------- Blender previews
 TINTS = {"bus": [hexlin(0x1d56c4), hexlin(0x249642)], "taxi": [None], "sedan": [hexlin(0xf4f6f8), hexlin(0x325855)], "suv": [hexlin(0x1e3a8a), hexlin(0xe2e8f0)],
          "grandeur": [hexlin(0x334155), hexlin(0xf4f6f8)], "sorento": [hexlin(0xcbd5e1), hexlin(0x0f766e)], "ray": [hexlin(0xe2e8f0), hexlin(0x991b1b)],
-         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None],
+         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None], "ambulance": [None],
          "delivery": [hexlin(0xd92b2b), hexlin(0xf0b200)]}
 LINEUP = [("bus", 0, -10.6, 0.0), ("bus", 1, -7.5, 0.0), ("truck", 0, -4.6, 0.0), ("taxi", 0, -1.8, 3.0), ("sedan", 0, 0.6, 3.0),
           ("grandeur", 0, 3.0, 3.0), ("police", 0, 5.4, 3.0), ("suv", 0, -1.8, -3.0), ("sorento", 0, 0.6, -3.0),
-          ("ev", 0, 3.0, -3.0), ("ray", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0)]
+          ("ev", 0, 3.0, -3.0), ("ray", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0), ("ambulance", 0, 10.0, 0.0)]
 
 
 def render_previews(compiled):
@@ -1787,7 +1882,8 @@ def main():
                         ("suv", lambda: make_car("suv"))]),
              (OUT_GLB2, [("grandeur", lambda: make_car("grandeur")), ("sorento", lambda: make_car("sorento")),
                          ("ray", lambda: make_car("ray")), ("ev", lambda: make_car("ev")), ("truck", make_truck),
-                         ("police", lambda: make_car("police")), ("delivery", make_scooter)])]
+                         ("police", lambda: make_car("police")), ("delivery", make_scooter),
+                         ("ambulance", make_ambulance)])]
     compiled = {}
     for out, builders in files:
         meshes = []
