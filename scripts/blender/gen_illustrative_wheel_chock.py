@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append -- --baseline-dir /tmp/preview to export the smooth comparison blockout there.
 Append -- --finger-recess to export the rear-grip variant.
 Append -- --cored-bottom to export the molded underside variant.
+Append -- --cored-grip to export the cored chock with a recessed rear grip.
 """
 import argparse
 import sys
@@ -18,6 +19,7 @@ import gen_seoul_parks_and_entries as common
 FILENAME = "seoul-wheel-chock-illustrative.glb"
 RECESS_FILENAME = "seoul-wheel-chock-illustrative-finger-recess.glb"
 CORE_FILENAME = "seoul-wheel-chock-illustrative-cored-bottom.glb"
+CORED_GRIP_FILENAME = "seoul-wheel-chock-illustrative-cored-grip.glb"
 RUBBER = (0.23, 0.24, 0.245)
 
 
@@ -101,7 +103,7 @@ def build(baseline, finger_recess, cored_bottom=False):
         filename = RECESS_FILENAME
     if cored_bottom:
         add_bottom_core(mesh)
-        filename = CORE_FILENAME
+        filename = CORED_GRIP_FILENAME if finger_recess else CORE_FILENAME
     bmesh.ops.bevel(mesh, geom=exposed, offset=0.0008, segments=1, affect='EDGES')
     if finger_recess and any(not edge.is_manifold for edge in mesh.edges):
         raise ValueError("The finger recess must form a closed shell with the chock")
@@ -119,7 +121,10 @@ if __name__ == "__main__":
     variants.add_argument("--baseline-dir", type=Path)
     variants.add_argument("--finger-recess", action="store_true")
     variants.add_argument("--cored-bottom", action="store_true")
+    variants.add_argument("--cored-grip", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.baseline_dir:
         common.OUT_DIR = args.baseline_dir.resolve(strict=True)
-    build(args.baseline_dir is not None, args.finger_recess, args.cored_bottom)
+    build(args.baseline_dir is not None,
+          args.finger_recess or args.cored_grip,
+          args.cored_bottom or args.cored_grip)
