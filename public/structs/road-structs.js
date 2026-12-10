@@ -168,6 +168,16 @@ function build(items, ch, [B, ways]) {
       if (!near || t == 5) continue;
       if (t == 8) { pedTube(P, Y, w); continue; }
       if (t == 9) continue;
+      if (t == 10) {
+        // 옹벽: 오른쪽(낮은 쪽) 석축 면, 0.5 m 두께, 콘크리트 갓돌, 높은 쪽은 갓돌에서 땅으로 내려가는 흙 비탈 (지형이 매끈해 높은 쪽 땅을 비탈로 채움). 이 청크 안 구간만
+        const [Q] = dense(P, Y, 2), H = Q.map(p => ht(...p));
+        for (let i = 0, a = -1; i <= Q.length; i++) {
+          const ok = i < Q.length && inCh(Q[i]);
+          if (ok && a < 0) a = max(0, i - 1);
+          if ((!ok || i == Q.length) && a >= 0) { const e = min(Q.length, i + 1); if (e - a > 1) { ext(Q.slice(a, e), H.slice(a, e), [[-.55, -.3], [-.55, w - .2], [.05, w - .2], [.05, -.3]], [.52, .48, .42]); ext(Q.slice(a, e), H.slice(a, e), [[-.6 - 1.3 * w, -.15], [-.62, w - .05]], [.17, .18, .13]); ext(Q.slice(a, e), H.slice(a, e), [[-.62, w - .2], [-.62, w], [.12, w], [.12, w - .2]], conc); } a = -1; }
+        }
+        continue;
+      }
       if (t == 7) { const m = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2]; if (inCh(m)) tollPlaza(B, P, Y, w); continue; }
       if (t == 6) { for (const [Q, H] of wallRuns(P, Y, y => y > -900, inCh)) noiseWall(B, Q, H, w); continue; }
       if (t == 3) {
