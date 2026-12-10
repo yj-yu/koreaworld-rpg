@@ -22,7 +22,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
   const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
   o += 4;
   for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
-  assert.ok(t <= 6 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
+  assert.ok(t <= 7 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
   for (const y of Y) assert.ok(Number.isFinite(y) && (y > -20 || t == 6 && y == -999) && y < 900, `item ${k} y ${y}`);
   items.push({ t, w, P, Y });
   if (k == n - 1) {
@@ -30,7 +30,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
     let p = o + 2; const td = new TextDecoder();
     for (let j = 0, nn = dv.getUint16(o, true); j < nn; j++) {
       const i = dv.getUint16(p, true), len = dv.getUint8(p + 2), nm = td.decode(new Uint8Array(buf, p + 3, len));
-      assert.ok(i < n && /터널|지하차도|지하도로|굴다리|지하도/.test(nm), `name ${i} ${nm}`);
+      assert.ok(i < n && (items[i]?.t == 7 ? nm.length > 1 : /터널|지하차도|지하도로|굴다리|지하도/.test(nm)), `name ${i} ${nm}`);
       items[i] ? items[i].nm = nm : (pending[i] = nm);
       p += 3 + len;
     }

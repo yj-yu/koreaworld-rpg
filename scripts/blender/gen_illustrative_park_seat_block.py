@@ -7,6 +7,7 @@ Append `-- --tapered-supports` to export the rounded-seat variant with tapered c
 Append `-- --oiled-slats` to export the tapered variant with a satin timber finish.
 Append `-- --low-sheen-slats` to export the same seat with a broader timber highlight.
 Append `-- --rounded-supports` to export the low-sheen seat with rounded cast edges.
+Append `-- --rounded-center-slat` to match the center slat to the rounded outer slats.
 """
 import sys
 from math import cos, pi, sin, tau
@@ -26,6 +27,7 @@ TAPERED_VARIANT = "seoul-park-seat-block-illustrative-tapered-supports.glb"
 OILED_VARIANT = "seoul-park-seat-block-illustrative-oiled-slats.glb"
 LOW_SHEEN_VARIANT = "seoul-park-seat-block-illustrative-low-sheen-slats.glb"
 ROUNDED_SUPPORTS_VARIANT = "seoul-park-seat-block-illustrative-rounded-supports.glb"
+ROUNDED_CENTER_SLAT_VARIANT = "seoul-park-seat-block-illustrative-rounded-center-slat.glb"
 STONE = (0.57, 0.55, 0.52)
 FOOTING = (0.37, 0.36, 0.34)
 FASTENER = (0.30, 0.29, 0.27)
@@ -95,7 +97,8 @@ def make_socket_head(x, y, seat_top):
 
 
 def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=False,
-         oiled_slats=False, low_sheen_slats=False, rounded_supports=False):
+         oiled_slats=False, low_sheen_slats=False, rounded_supports=False,
+         rounded_center_slat=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.54, 0.54)
@@ -120,7 +123,7 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
         first_vertex = len(mesh.verts)
         # Ease the exposed contact edges while retaining flat bearing faces
         # over the rails and clearance around the fastener sockets.
-        rounded = rounded_seat_edges and y != 0
+        rounded = rounded_seat_edges and (y != 0 or rounded_center_slat)
         if rounded:
             add_part(mesh, colors, make_rounded_board(y), color)
         else:
@@ -149,6 +152,8 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
         finishes = (("OiledTimber", TIMBER + TIMBER_ENDS, timber_roughness, 0.0),)
     if rounded_supports:
         filename = ROUNDED_SUPPORTS_VARIANT
+    if rounded_center_slat:
+        filename = ROUNDED_CENTER_SLAT_VARIANT
     finalize_and_export(filename, mesh, colors, roughness=0.83, metallic=0.0,
                         illustrative=True, finishes=finishes)
 
@@ -157,16 +162,17 @@ if __name__ == "__main__":
     options = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if options not in ([], ["--recessed-footings"], ["--rounded-seat-edges"],
                        ["--tapered-supports"], ["--oiled-slats"], ["--low-sheen-slats"],
-                       ["--rounded-supports"]):
+                       ["--rounded-supports"], ["--rounded-center-slat"]):
         raise SystemExit("Expected --recessed-footings, --rounded-seat-edges, "
                          "--tapered-supports, --oiled-slats, --low-sheen-slats, "
-                         "--rounded-supports, or no options")
+                         "--rounded-supports, --rounded-center-slat, or no options")
     oiled_slats = options == ["--oiled-slats"]
-    rounded_supports = options == ["--rounded-supports"]
+    rounded_center_slat = options == ["--rounded-center-slat"]
+    rounded_supports = options == ["--rounded-supports"] or rounded_center_slat
     low_sheen_slats = options == ["--low-sheen-slats"] or rounded_supports
     tapered_supports = options == ["--tapered-supports"] or oiled_slats or low_sheen_slats
     main(recessed_footings=bool(options),
          rounded_seat_edges=options == ["--rounded-seat-edges"] or tapered_supports,
          tapered_supports=tapered_supports,
          oiled_slats=oiled_slats, low_sheen_slats=low_sheen_slats,
-         rounded_supports=rounded_supports)
+         rounded_supports=rounded_supports, rounded_center_slat=rounded_center_slat)

@@ -328,6 +328,8 @@ polling = """
           return result;
         };
         // [SENTINEL-08b] 청크 GPU 자원은 프레임 예산 안 지연 해제 → 계측 직전 큐를 비워 실누수만 집계
+        // 진행 표시: 브라우저 게이트가 멈출 때 어느 단계인지 CI 로그에 남긴다 (python이 [perf] 콘솔을 stderr로 흘림)
+        window.__perfMark = window.__perfMark || (s => { window.__perfLast = s; console.log('[perf] ' + Math.round(performance.now() / 1000) + 's ' + s); });
         const memSnap = () => { window.__game?.streamer?.drainDisposals?.(); return { ...window.__game.renderer.info.memory }; };
         const streamingIdle = stats => stats.inFlight === 0 && stats.queued === 0
           && stats.commitQueueLen === 0 && stats.zeroHitch.signQueue === 0
@@ -339,6 +341,7 @@ def open_game(browser, **options):
     page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(status=200, body="", content_type="text/css"))
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
+    page.on("console", lambda m: print(m.text, file=sys.stderr, flush=True) if m.text.startswith("[perf] ") else None)
     return page
 
 def load_game(page, query=""):
@@ -519,9 +522,11 @@ with sync_playwright() as p:
 
     page.evaluate("() => { document.getElementById('loading').style.display = 'none'; }")
 
+    print("[perf] main tour start", file=sys.stderr, flush=True)
     res = page.evaluate("""async () => {
         const g = window.__game;
 """ + polling + """
+        window.__perfMark("main tour: ensureAll");
         await g.ensureAll?.();
         await waitFor(() => {
           const stats = g.streamer.stats();
@@ -538,6 +543,7 @@ with sync_playwright() as p:
         const prewarm = g.zeroHitch.info;
 
         // S-Map 환경 기능 점검 (노을 -> 야경 -> 투명화 -> 중화질 -> 고화질)
+        window.__perfMark?.("S-Map 환경 기능 점검 (노을 - 야경 - 투명화 - 중화질 - 고화질)");
         const tod1 = g.env.cycleTod().id;
         const liveTod1 = g.env.tod;
         const tod2 = g.env.cycleTod().id;
@@ -553,6 +559,7 @@ with sync_playwright() as p:
         g.env.applyTod(0);
 
         // Sky-baked PMREMGenerator IBL 2-pass applyTod(0..3) GPU 무누수 검증
+        window.__perfMark?.("Sky-baked PMREMGenerator IBL 2-pass applyTod(0..3) GPU 무누수 검");
         const hasEnvMap = !!g.scene.environment;
         for (const t of [1, 2, 3, 0]) g.env.applyTod(t);
         g.renderer.render(g.scene, g.camera);
@@ -562,6 +569,7 @@ with sync_playwright() as p:
         const memTod2 = memSnap();
 
         // T22 차량, 항공 플릿 17종 반복 교체 GPU 무누수 검증
+        window.__perfMark?.("T22 차량 항공 플릿 17종 반복 교체 GPU 무누수 검증");
         const allIds = g.fleet.order.slice();
         for (const id of allIds) g.fleet.selectVehicle(id, true);
         g.fleet.deployParachute(g.scene.getObjectByName('player') || g.fleet.root, true);
@@ -576,6 +584,7 @@ with sync_playwright() as p:
         const memSwap2 = memSnap();
 
         // 경찰 경광등 토글, 헬기 상승, 공중 탈출 낙하산, 세스나 이륙
+        window.__perfMark?.("경찰 경광등 토글 헬기 상승 공중 탈출 낙하산 세스나 이륙");
         g.fleet.selectVehicle('ioniq5police', true);
         const sirenOn = g.fleet.toggleSiren();
         g.tick(3, 1/60);
@@ -612,6 +621,7 @@ with sync_playwright() as p:
         g.fleet.selectVehicle('avante', true);
 
         // 거리뷰 시점 __game.shot 점검 (서울대입구역 사거리 관악로 남쪽)
+        window.__perfMark?.("거리뷰 시점 __game.shot 점검 (서울대입구역 사거리 관악로 남쪽)");
         const shotInfo = await g.shot(37.4793, 126.9527, 189);
         g.tick(2, 1/60);
         g.renderer.render(g.scene, g.camera);
@@ -619,6 +629,7 @@ with sync_playwright() as p:
         g.endShot();
 
         // T21 Quaternius 모듈러 아바타 프리셋,부품,헤어,표정 교체 & GPU 무누수 검증
+        window.__perfMark?.("T21 Quaternius 모듈러 아바타 프리셋부품헤어표정 교체  GPU 무누수 검증");
         g.setSkinMode('avatar', true);
         await g.avatar.ensureReady();
         const avatarPresets = g.avatar.presets.length;
@@ -631,6 +642,7 @@ with sync_playwright() as p:
         g.renderer.render(g.scene, g.camera);
         const callsAvatar = g.renderer.info.render.calls;
         // [SENTINEL-08b] 업로드 예산 분할로 청크 커밋이 여러 프레임에 걸치므로, 아바타 계측 전 스트리밍을 정지 상태로 맞춤
+        window.__perfMark?.("SENTINEL-08b 업로드 예산 분할로 청크 커밋이 여러 프레임에 걸치므로 아바타 계측 전 스트리밍을 정");
         const settleStreaming = () => waitFor(() => { g.streamer.flushCommits(0); return streamingIdle(g.streamer.stats()); });
         await settleStreaming();
         const memAvatar1 = memSnap();
@@ -654,6 +666,7 @@ with sync_playwright() as p:
         g.setSkinMode('suit', true);
 
         // T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동 & 버스 탑승 검증
+        window.__perfMark?.("T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동  버스 탑승 검증");
         const trafficStats = g.traffic.stats();
         const posBefore = g.traffic.agents.map(a => [a.x, a.z]);
         g.tick(45, 1/60);
@@ -674,6 +687,7 @@ with sync_playwright() as p:
         }
 
         // [SENTINEL-03] HLOD 활성 Near/Mid 청크 마스킹 검증 헬퍼
+        window.__perfMark?.("SENTINEL-03 HLOD 활성 Near/Mid 청크 마스킹 검증 헬퍼");
         const checkHlodMasking = () => {
           const hlod = g.streamer.hlod;
           if (!hlod) return { ok: true, violations: 0, maskedVerified: 0, visibleVerified: 0 };
@@ -709,6 +723,7 @@ with sync_playwright() as p:
         const hlodSnuCheck = checkHlodMasking();
 
         // 선점 취소(preempt) + 동시성 상한 + 청크/DEM 2회 왕복 GPU 무누수 검증
+        window.__perfMark?.("선점 취소(preempt) + 동시성 상한 + 청크/DEM 2회 왕복 GPU 무누수 검증");
         const sx = g.st.pos.x, sz = g.st.pos.z;
         let peakInFlight = 0;
         const maxAllowedInFlight = s0.maxActiveJobs || (s0.workers * 2);
@@ -756,6 +771,7 @@ with sync_playwright() as p:
         await drainChunkCycle(sx, sz);
 
         // T17 4대 캠퍼스 등록 + 노원 서울과기대 zone ensureAt + 무누수 복귀 검증
+        window.__perfMark?.("T17 4대 캠퍼스 등록 + 노원 서울과기대 zone ensureAt + 무누수 복귀 검증");
         const zoneIds = (g.zones.entries || []).map(e => e.cfg.id);
         const stCenter = g.zones.entries.find(e => e.cfg.id === 'seoultech')?.center;
         let seoultechLoaded = false;
@@ -771,6 +787,7 @@ with sync_playwright() as p:
         }
 
         // T18/T24 지하철 + T19 날씨 + T25 퀘스트(25구) + T28 모바일 터치 API 연동 검증
+        window.__perfMark?.("T18/T24 지하철 + T19 날씨 + T25 퀘스트(25구) + T28 모바일 터치 API 연동 검증");
         const subwayStations = g.subway?.stations?.length ?? 0;
         const nearStation = g.subway?.getNearestStation?.(0, 0) || null;
         g.weather?.setWeather?.('rain', true);
@@ -798,6 +815,7 @@ with sync_playwright() as p:
         g.mobile.setEnabled(prevTouch, true);
 
         // [SENTINEL-06] 지하철 50개역 지상 캐노피,폴대 차도/중앙버스차로 무침범 스냅 검증
+        window.__perfMark?.("SENTINEL-06 지하철 50개역 지상 캐노피폴대 차도/중앙버스차로 무침범 스냅 검증");
         const ptSegD = (px, pz, ax, az, bx, bz) => {
           const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
           const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
@@ -818,6 +836,7 @@ with sync_playwright() as p:
           }
         }
         // 시청역 청크 로드 상태에서 실청크 도로(c<=5) 무침범 확인
+        window.__perfMark?.("시청역 청크 로드 상태에서 실청크 도로(c5) 무침범 확인");
         await drainChunkCycle(0, 0);
         g.subway?.refreshHeights?.();
         const cityHallStn = g.subway?.stations?.find(s => s.id === 'city-hall');
@@ -831,6 +850,7 @@ with sync_playwright() as p:
         }
 
         // [SENTINEL-07] 960x540 HUD UI 겹침 0건, 25구 -동 즉시 갱신, 큰 지도 토글 검증
+        window.__perfMark?.("SENTINEL-07 960x540 HUD UI 겹침 0건 25구 -동 즉시 갱신 큰 지도 토글 검증");
         await g.shot(37.5665, 126.9780, 0);
         const whereCityHall = document.getElementById('where')?.textContent || '';
         g.endShot();
@@ -850,7 +870,7 @@ with sync_playwright() as p:
           const perfEl = document.getElementById('perf');
           const prevDisplay = [promptEl?.style.display, speedEl?.style.display, qHudEl?.style.display, perfEl?.style.display];
           const prevPromptTxt = promptEl?.textContent || '';
-          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선), [G] 지하 승강장 투시, [U] 광역 노선도 환승'; promptEl.style.display = 'block'; }
+          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선), 클릭하거나 E로 지하 승강장 보기, [U] 노선도 환승'; promptEl.style.display = 'block'; }
           if (speedEl) speedEl.style.display = 'block';
           if (qHudEl) qHudEl.style.display = 'block';
           if (perfEl) perfEl.style.display = 'block';
@@ -878,6 +898,7 @@ with sync_playwright() as p:
 
         // Warm the same route before sampling. A first visit to another district
         // can upload live geometry that a different camera has never rendered.
+        window.__perfMark?.("can upload live geometry that a different camera has never r");
         const chunkRoundTrip = async () => {
           await drainChunkCycle(0, 0);
           await drainChunkCycle(sx, sz);
@@ -887,6 +908,7 @@ with sync_playwright() as p:
         const memChunk2 = await chunkRoundTrip();
 
         // T16 서울 핵심 랜드마크 Top 15, Draw Calls, 광화문 홍예문 보행 통과 검증
+        window.__perfMark?.("T16 서울 핵심 랜드마크 Top 15 Draw Calls 광화문 홍예문 보행 통과 검증");
         const lmStatsCity = g.landmarks?.stats?.() || {};
         await g.shot(37.5105, 127.1005, 38, 12, 22, 75, 0);
         g.tick(2, 1/60);
@@ -1038,11 +1060,13 @@ with sync_playwright() as p:
     }""")
 
     page.close()
+    print("[perf] main tour done, flight", file=sys.stderr, flush=True)
     first = measure_flight(browser)
     flight_attempts = [first]
     # Remeasure (fresh page) only when the trace was lost; spikes are attributed via thread CPU, not retried away.
     if not first.get("traced"):
         flight_attempts.append(measure_flight(browser))
+    print("[perf] mobile", file=sys.stderr, flush=True)
     mobile = measure_mobile(browser)
     # 시작 버튼을 누른 뒤 3초 동안 플레이어,차 위치가 유한해야 한다 (carjack 내 차 충돌 상자 NaN으로 화면이 검게 되던 회귀)
     page = open_game(browser)
@@ -1067,7 +1091,8 @@ try {
     child.on('close', () => fs.rmSync(pyFile, { force: true }));
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
+    // [perf] 진행 줄은 바로 출력: 단계 시간 제한으로 끊겨도 마지막 단계가 로그에 남는다
+    child.stderr.on('data', d => { stderr += d; for (const ln of String(d).split('\n')) if (ln.startsWith('[perf] ')) console.log('  ' + ln); });
     child.on('error', reject);
     child.on('close', code => resolve({ code, stdout, stderr }));
   });

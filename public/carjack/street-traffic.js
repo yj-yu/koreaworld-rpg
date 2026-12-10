@@ -5,15 +5,96 @@ export function createStreetTraffic() {
   const G = () => window.__game || {}, { hypot, min, max, floor, sin, cos } = Math;
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
   let tick = 0, clock = 0, stations = null;
-  const boarding = new Set(), shifted = new Set();
+  const boarding = new Set(), shifted = new Set(), uturns = new Map();
+  let sepEdges = null, uDone = 0, uTry = 0, uSeen = 0;
+  // 도로 등급별 자유 속도(m/s): 도시고속도로(강변북로,올림픽대로 등) 80, 간선 70, 주간선 55, 보조 47, 이면 36 km/h 정도(추정).
+  const FREE = [22, 19, 15.5, 13, 10];
+  const rushOf = tod => tod === 'morning' || tod === 'sunset';
   const crowdNear = (x, z, r) => (G().npc?.crowd || []).filter(a => a && a.isCrowd && !a.ab && !a.st && !(a.wt > 0) && hypot(a.x - x, a.z - z) < r);
   const onWalk = (x, z) => G().streamer?.collider?.sidewalkAt?.(x, z) > -1e8;
+  // 속도: 도로 등급에 맞추고, 출퇴근(아침,해질녘)에는 도시고속도로와 간선도로에 정체 파동을 만든다.
+  // 파동은 같은 방향 차들이 공유하는 위치 위상이라 앞차부터 서고 뒤로 약 5 m/s로 번진다(실제 정체 충격파와 같은 방향). 정체 정도는 추정치다.
+  function flow(tr, dt) {
+    const tod = G().env?.tod, rush = rushOf(tod), night = tod === 'night';
+    for (const ag of tr.agents) {
+      if (!ag.active || !ag.edge || ag.emg || ag.police) continue;
+      const m = ag.motion, e = ag.edge, c = Math.min(4, Math.max(0, e.c | 0));
+      ag._b ??= ag.maxSpeed;
+      let v = FREE[c] + (ag._b - 13) * 0.5;
+      if (ag.isBus) v = min(v, 16);
+      if (night) v *= 1.08;
+      else if (rush && c <= 2) {
+        const ph = (m[4] * m[7] + m[6] * m[8]) * 0.035 + clock * 0.18 + (m[7] > 0 ? 0 : 1.7), w = 0.5 + 0.5 * sin(ph);
+        v = c <= 1 ? 2.5 + (v * 0.6 - 2.5) * w * w : v * (0.55 + 0.25 * w);
+      } else if (tod === 'noon' && c <= 1) v *= 0.85;
+      ag.maxSpeed = max(2.5, v);
+    }
+  }
+  // 유턴: 중앙분리 도로(왕복 분리 간선) 끝 교차로에서 가끔 1차로로 붙어 왼쪽 깜빡이를 켜고, 맞은편 차로가 비면 반원으로 돌아 반대 방향 길로 들어간다.
+  // 실제 유턴 허용 지점 자료가 없어 위치는 추정이다(분리 도로 끝 교차로 중 맞은편 길이 바로 옆에 있는 곳).
+  function partnerOf(e) {
+    sepEdges ||= (tr0().graph?.edges || []).filter(c => c.sep && !c.ys && !c.bridge);
+    const ex = e.pts[e.pts.length - 2], ez = e.pts[e.pts.length - 1];
+    let best = null, bd = 1e9;
+    for (const c of sepEdges) {
+      if (c === e || c.L < 30 || e.dx1 * c.dx0 + e.dz1 * c.dz0 > -0.85) continue;
+      const dx = c.pts[0] - ex, dz = c.pts[1] - ez, al = dx * e.dx1 + dz * e.dz1, lt = dx * e.dz1 - dz * e.dx1;
+      if (Math.abs(al) < 12 && lt > 3 && lt < 32 && lt < bd) { bd = lt; best = c; }
+    }
+    return best;
+  }
+  const tr0 = () => G().traffic || {};
+  function uturn(tr, dt) {
+    for (const [ag, u] of uturns) {
+      const m = ag.motion;
+      if (!ag.active || ag.spawnN !== u.n || ag === tr.riding?.agent) { uturns.delete(ag); continue; }
+      if (!u.go) {
+        if (ag.edge !== u.e || ag.nx !== u.p) { uturns.delete(ag); continue; }
+        if (u.e.L - m[0] > 2.5) continue;
+        // 맞은편에서 오는 차가 있으면 기다린다
+        const p = u.p, sx = p.pts[0], sz = p.pts[1];
+        const busy = tr.agents.some(o => o !== ag && o.active && (() => { const q = o.motion, dx = q[4] - sx, dz = q[6] - sz, al = dx * p.dx0 + dz * p.dz0; return al > -40 && al < 10 && Math.abs(dx * p.dz0 - dz * p.dx0) < 9 && q[7] * p.dx0 + q[8] * p.dz0 > 0.3; })());
+        m[2] = max(m[2], 0.25); m[1] = 0; ag.sig = 1;
+        if (busy || (u.w = (u.w || 0) + dt) < 0.8) { if (u.w > 25) { uturns.delete(ag); m[2] = 0; ag.nf = null; } continue; }
+        const x0 = m[4], z0 = m[6], hx = u.e.dx1, hz = u.e.dz1, off = max(0, (p.sep || 0) * 0.5 - 1.7), x1 = sx + p.dz0 * off + p.dx0 * 4, z1 = sz - p.dx0 * off + p.dz0 * 4;
+        const D = Math.hypot(x1 - x0, z1 - z0), k = D * 0.67 + 2;
+        u.go = 1; u.t = 0; u.v = 1; u.y = m[5]; u.b = [x0, z0, x0 + hx * k, z0 + hz * k, x1 + hx * k, z1 + hz * k, x1, z1]; u.L = D * 1.6 + k;
+      }
+      const b = u.b; u.v = min(4.5, u.v + dt * 1.5); u.t = min(1, u.t + dt * u.v / u.L);
+      const t = u.t, k = 1 - t;
+      const x = k * k * k * b[0] + 3 * k * k * t * b[2] + 3 * k * t * t * b[4] + t * t * t * b[6], z = k * k * k * b[1] + 3 * k * k * t * b[3] + 3 * k * t * t * b[5] + t * t * t * b[7];
+      const gx = k * k * (b[2] - b[0]) + 2 * k * t * (b[4] - b[2]) + t * t * (b[6] - b[4]), gz = k * k * (b[3] - b[1]) + 2 * k * t * (b[5] - b[3]) + t * t * (b[7] - b[5]);
+      m[4] = x; m[6] = z; m[9] = Math.atan2(gx, gz); m[7] = gx / (Math.hypot(gx, gz) || 1); m[8] = gz / (Math.hypot(gx, gz) || 1); m[2] = 0.25; ag.sig = 1;
+      if (t >= 1) {
+        const p = u.p;
+        ag.edge = p; m[0] = 4; ag.nf = ag.nx = ag.cv = null; ag.turn = ag.pt = 0; ag.lane = 0; ag.lo = -(x - p.pts[0] - p.dx0 * 4) * p.dz0 + (z - p.pts[1] - p.dz0 * 4) * p.dx0; m[2] = 0; m[1] = 4; ag.sig = 0;
+        uturns.delete(ag); uDone++;
+      }
+    }
+    for (const ag of tr.agents) {
+      if (!ag.active || ag.nf !== ag.edge || !ag.nx || uturns.has(ag)) continue;
+      const e = ag.edge, m = ag.motion, rem = e.L - m[0], key = e.id + ':' + ag.spawnN;
+      if (ag._ut === key || rem < 25 || !e.sep || e.c > 3 || ag.isBus || ag.emg || ag.police || ag.hl || ag.sr || ag.kind === 'firetruck' || ag === tr.riding?.agent) continue;
+      ag._ut = key; uSeen++;
+      if (hash(ag.slot * 13 + 5, e.id) > (window.__utP ?? 0.12)) continue;
+      const P = G().st?.pos;
+      if (P && (m[4] - P.x) ** 2 + (m[6] - P.z) ** 2 > 640000) continue;
+      const p = partnerOf(e);
+      uTry++;
+      if (!p) continue;
+      ag.nx = p; ag.turn = 1;
+      uturns.set(ag, { e, p, n: ag.spawnN });
+    }
+  }
   return {
-    get stats() { return { boarding: boarding.size, shifted: shifted.size }; },
+    get uturnList() { return [...uturns]; },
+    get stats() { return { boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
     update(dt) {
       clock += dt;
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
+      flow(tr, dt);
+      uturn(tr, dt);
       // 탈 사람: 문 앞까지 걸어가면 탄다
       for (const a of boarding) if (a.ab || !a.st) boarding.delete(a); else if (hypot(a.x - a.st.x, a.z - a.st.z) < 0.6) { a.ab = 1; a.wt = 0; a.st = 0; boarding.delete(a); }
       // 배달 오토바이: 길가에 선 동안은 인도 가장자리(가게 앞)로 올려 세운다. 정차가 끝나면 교통 매니저가 차로 위치를 다시 잡는다.
