@@ -277,7 +277,7 @@ export function* planSignsGen(shops, ctx) {
   const pip = ctx?.pip;
   if (!gBlds?.length || !pip) return [];
 
-  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt, grid = new Map(), fGrid = new Map(), shopByB = new Map();
+  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt, grid = new Map(), fGrid = new Map(), shopByB = new Map(), fByB = new Map();
   const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, s[4]]).filter(s => s[4]);
   const putG = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v); };
   for (const b of gBlds) for (let gx = b.x0 >> 5, gx1 = b.x1 >> 5; gx <= gx1; gx++) for (let gz = b.z0 >> 5, gz1 = b.z1 >> 5; gz <= gz1; gz++) putG(grid, gx * 65536 + gz, b);
@@ -295,6 +295,7 @@ export function* planSignsGen(shops, ctx) {
       // 32m 칸 색인: 외벽 선분 상자를 16m 넓혀 겹치는 칸마다 넣어, 상가는 자기 칸 하나만 봄
       if (real.length) for (let gx = (Mmin(ax, bx) - 16) >> 5, gx1 = (Mmax(ax, bx) + 16) >> 5; gx <= gx1; gx++) for (let gz = (Mmin(az, bz) - 16) >> 5, gz1 = (Mmax(az, bz) + 16) >> 5; gz <= gz1; gz++) putG(fGrid, gx * 65536 + gz, f);
       if (isShop) putG(shopByB, own, f);
+      if (own.top - y0 >= 30) putG(fByB, own, f);
     }
   };
 
@@ -415,14 +416,18 @@ export function* planSignsGen(shops, ctx) {
   const topB = new Set();
   const tops = topC.concat(placed);
   for (let i = 0; i < tops.length && extra.length < (maxN * .25) | 0; i++) {
-    const [f, , , , , , , cat, name] = tops[i], n = [...name].length;
-    if (topB.has(f[11]) || n < 2 || n > 10 || f[5] - f[2] < 17 || !TOP_RE.test(name)) continue;
-    const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
-    if (hw < 1.6) continue;
-    const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
-    if (extra.some(e => e[6] === 6 && Math.hypot(e[0][0] + e[0][8] * e[1] - x, e[0][1] + e[0][9] * e[1] - z) < e[2] + hw + 4)) continue;
-    if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
-    topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
+    const [f0, , , , , , isB, cat, name] = tops[i], n = [...name].length;
+    if (topB.has(f0[11]) || n < 2 || n > 10 || f0[5] - f0[2] < 17 || !TOP_RE.test(name)) continue;
+    // 실제 건물명(업종 6)이 붙은 30m 이상 고층은 반대편 외벽에도 같은 이름판(실제 서울 빌딩처럼 두 면)
+    const alt = isB === 6 && f0[5] - f0[2] >= 30 ? (fByB.get(f0[11]) || []).filter(g => g !== f0 && g[6] * f0[6] + g[7] * f0[7] < -.5).sort((a, b) => b[10] - a[10])[0] : null;
+    for (const f of alt ? [f0, alt] : [f0]) {
+      const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
+      if (hw < 1.6) continue;
+      const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
+      if (extra.some(e => e[6] === 6 && e[0][11] !== f[11] && Math.hypot(e[0][0] + e[0][8] * e[1] - x, e[0][1] + e[0][9] * e[1] - z) < e[2] + hw + 4)) continue;
+      if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
+      topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
+    }
   }
 
   return extra.length ? placed.concat(extra) : placed;
