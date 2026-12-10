@@ -2,6 +2,7 @@
 
 Run blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Use -- --blockout /tmp/scoop-before.glb for the plain comparison model.
+Use -- --split-finish for the polished interior and satin exterior variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -15,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 
-def build(blockout):
+INTERIOR_TINT = (0.72, 0.73, 0.73)
+
+
+def build(blockout, split_finish=False):
     mesh = bmesh.new()
     colors = {}
 
@@ -54,15 +58,22 @@ def build(blockout):
     top, underside = [], []
     for x, width, floor, rise in stations:
         top.append([vertex(x, width * t, floor + rise * weight,
-                           (0.72, 0.73, 0.73)) for t, weight in zip(offsets, height_weights)])
+                           INTERIOR_TINT) for t, weight in zip(offsets, height_weights)])
         underside.append([vertex(x, width * t, floor + rise * weight - 0.002,
                                  (0.64, 0.65, 0.65)) for t, weight in zip(offsets, height_weights)])
     for row in range(len(stations) - 1):
         stitch(top[row], top[row + 1], smooth=not blockout)
         stitch(underside[row], underside[row + 1], smooth=not blockout)
     for edge in (0, -1):
-        stitch([row[edge] for row in top], [row[edge] for row in underside])
-        stitch(top[edge], underside[edge])
+        inner_edge = [row[edge] for row in top]
+        outer_edge = [row[edge] for row in underside]
+        if split_finish:
+            # The exporter uses the first corner's tint to select a finish.
+            stitch(outer_edge, inner_edge)
+            stitch(underside[edge], top[edge])
+        else:
+            stitch(inner_edge, outer_edge)
+            stitch(top[edge], underside[edge])
 
     # An oval steel grip swells away from its narrow neck and closes at
     # the heel. The neck seats into the raised back of the tray.
@@ -95,15 +106,23 @@ def build(blockout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", type=Path)
+    variant.add_argument("--split-finish", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None)
+    mesh, colors = build(blockout=args.blockout is not None, split_finish=args.split_finish)
     filename = str(args.blockout.resolve()) if args.blockout else (
         "seoul-market-grain-scoop-illustrative.glb"
     )
-    finalize_and_export(filename, mesh, colors, roughness=0.36, metallic=0.78,
-                        illustrative=True)
+    finishes = ()
+    if args.split_finish:
+        filename = "seoul-market-grain-scoop-illustrative-split-finish.glb"
+        finishes = (("Polished interior", {"roughness": 0.18, "metallic": 0.78},
+                     (INTERIOR_TINT,)),)
+    finalize_and_export(filename, mesh, colors,
+                        roughness=0.46 if args.split_finish else 0.36, metallic=0.78,
+                        illustrative=True, surface_finishes=finishes)
 
 
 if __name__ == "__main__":
