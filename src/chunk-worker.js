@@ -789,6 +789,7 @@ function buildChunkMesh(buf, lod, skip) {
       if (!(rnd(i, j) < PROFILE[4][cv])) continue;
       const x = gx + (rnd(j, i) - .5) * 9, z = gz + (rnd(i + 7, j) - .5) * 9;
       if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, 2) || hitsBldg(x, z)) continue;
+      if (ht(x, z, 1) == 3 || ht(x + 4, z, 1) == 3 || ht(x - 4, z, 1) == 3 || ht(x, z + 4, 1) == 3 || ht(x, z - 4, 1) == 3) continue;
       const y = ht(x, z), f1 = cv == 1;
       if (y > 560 && rnd(i, j + 3) < .6) continue;
       (f1 && rnd(i + 1, j) < .55 ? trees0 : trees1).push(x, y, z, (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), rnd(i + 2, j) * 6.28);

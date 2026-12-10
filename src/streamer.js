@@ -174,7 +174,7 @@ const mkLakeMat = () => new THREE.ShaderMaterial({
   },
   vertexShader: SH?.lake?.[0] || 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: SH?.lake?.[1] || 'void main(){gl_FragColor=vec4(.06,.22,.32,.95);}',
-  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  transparent: true, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
 });
 
 function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
@@ -186,8 +186,8 @@ function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
   let hasLake = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const q0 = j * n + i; if (vis[q0] || CV[q0] !== 3) continue;
-    const st = [q0], cells = [], ch = [], shore = [], eKeys = []; vis[q0] = 1;
-    let low = 0, minI = n, maxI = 0, minJ = n, maxJ = 0;
+    const st = [q0], cells = [], ch = [], shore = [], shoreQ = [], eKeys = []; vis[q0] = 1;
+    let low = 0, minI = n, maxI = 0, minJ = n, maxJ = 0, interior = 0;
     while (st.length) {
       const c = st.pop(), ci = c % n, cj = (c / n) | 0, h = H[c];
       cells.push(c); ch.push(h); if (h < 5.8) low = 1;
@@ -196,17 +196,20 @@ function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
       else if (ci === stp + halo) eKeys.push(`x:${bX + TERRAIN_TILE_SIZE}:${Mf((bZ + (cj - halo) * cell) / 100)}`);
       if (cj === halo) eKeys.push(`z:${bZ}:${Mf((bX + (ci - halo) * cell) / 100)}`);
       else if (cj === stp + halo) eKeys.push(`z:${bZ + TERRAIN_TILE_SIZE}:${Mf((bX + (ci - halo) * cell) / 100)}`);
+      let wn = 0;
       for (const [di, dj] of dirs) {
         const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
         const nq = nj * n + ni;
-        if (CV[nq] === 3) { if (!vis[nq]) { vis[nq] = 1; st.push(nq); } } else shore.push(H[nq]);
+        if (CV[nq] === 3) { wn++; if (!vis[nq]) { vis[nq] = 1; st.push(nq); } } else { shore.push(H[nq]); shoreQ.push(nq); }
       }
+      if (wn === 4) interior++;
     }
-    if (low || cells.length < 12) continue;
+    if (low || cells.length < 24) continue;
     const span = Mx(maxI - minI, maxJ - minJ) * cell;
+    const fill = cells.length / Mx(1, (maxI - minI + 1) * (maxJ - minJ + 1));
     ch.sort((a, b) => a - b); shore.sort((a, b) => a - b);
     const P = (a, f) => a[Mn(a.length - 1, Mf(a.length * f))];
-    if (span > 650 || P(ch, .8) - P(ch, .2) > 4.5) continue;
+    if (span > 700 || P(ch, .8) - P(ch, .2) > 3.8 || fill < .22 || interior < cells.length * .3) continue;
     let ly;
     if (edgeY) for (const ek of eKeys) if (edgeY.has(ek)) { ly = edgeY.get(ek); break; }
     if (ly === undefined) {
@@ -214,6 +217,10 @@ function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
       if (edgeY) { for (const ek of eKeys) edgeY.set(ek, ly); lruCap(edgeY, 256); }
     }
     for (const c of cells) { H[c] = Mn(H[c], ly - .95); lyg[c] = ly; }
+    for (const sq of shoreQ) {
+      if (H[sq] < ly + .25) H[sq] = ly + .25;
+      else if (H[sq] > ly + 2) H[sq] = ly + 2 + (H[sq] - ly - 2) * .35;
+    }
     hasLake = 1;
   }
   if (!hasLake) return null;
@@ -660,7 +667,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   for (const k of tSet) { const c = k.indexOf(','); tKeys.set(tKey(+k.slice(0, c), +k.slice(c + 1)), k); }
   for (const k in manifest.chunks) { const { tx, tz } = manifest.chunks[k]; cKeys.set(cKey(tx, tz), k); }
   const tTpl = manifest.terrain?.template || NM[4] + NM[6];
-  const tRawC = new Map(), tFetch = new Map(), tLoaded = new Map(), tInFl = new Map(), tQ = [], ctrls = new Map(), cmtQ = [], signQ = new Map(), signC = new Map();
+  const tRawC = new Map(), tFetch = new Map(), tLoaded = new Map(), tInFl = new Map(), tFast = new Set(), tQ = [], ctrls = new Map(), cmtQ = [], signQ = new Map(), signC = new Map();
   let flTok = 1, ctrlId = 1, abF = 0, spLbl = null, lCmt = 0, totCmt = 0, lPX = 0, lPZ = 0, hasP = false, lSpd = 0, lAlt = 0, lCam = null, totBF = 0, shEn = true, sgI = .08, actJ = 0, pDets = 0, lUpT = -1, cmtNx = false, upSer = 0;
   // P: 0:lCMs, 1:mCMs, 2:ovBF, 3:skFS, 4:mUpB, 5:cmtF, 6:defB, 7:dispI, 8:ovCM, 9:cMsN
   const P = new Float64Array(10), MAX_UP = 1572864, cMsRing = new Float32Array(1024), _cDir = new THREE.Vector3(), collider = new ChunkCollider(), MAX_J = poolSize * 2, pins = new Set(), pDisp = [];
@@ -793,11 +800,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   }
 
-  function cacheTD(k, buf) {
-    let d = lruG(tDataC, k);
+  function cacheTD(k, buf, force = false) {
+    let d = !force && lruG(tDataC, k);
     if (d) { if (d._nk !== undefined) tDataN.set(d._nk, d); return d; }
     d = decodeTerrainTile(buf, 1); const nk = d._nk = tKey(d.tx, d.tz);
     tDataC.set(k, d); tDataN.set(nk, d);
+    if (lTx === d.tx && lTz === d.tz) lTile = d;
     if (tDataC.size > MAX_TD) for (const [ck, v] of tDataC) {
       if (tDataC.size <= MAX_TD) break;
       if (!tLoaded.has(ck)) { tDataC.delete(ck); if (v?._nk !== undefined) tDataN.delete(v._nk); if (v === lTile) { lTx = lTz = 1e9; lTile = null; } }
@@ -807,18 +815,23 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   async function fetchTRaw(tx, tz, ab = true) {
     const k = terrainTileKey(tx, tz), isS = tSet.has(k); if (!isS && !krMod?.inKoreaTile(tx, tz)) return null;
-    const hit = lruG(tRawC, k); if (hit) { if (!tDataC.has(k)) cacheTD(k, hit); return hit; }
+    const fast = !isS && ab && lSpd > 28;
+    const hit = lruG(tRawC, k);
+    if (hit && (isS || fast || (!tFast.has(k) && krMod?.hasLakeEntry?.(tx, tz)))) { if (!tDataC.has(k)) cacheTD(k, hit); return hit; }
     if (tFetch.has(k)) {
-      const ex = await tFetch.get(k); if (ex || ab) return ex;
-      const rc = tRawC.get(k); if (rc) { if (!tDataC.has(k)) cacheTD(k, rc); return rc; }
+      const ex = await tFetch.get(k); if (ex && (isS || fast || !tFast.has(k))) return ex;
+      if (ab && fast) return ex;
+      const rc = tRawC.get(k); if (rc && (isS || fast || !tFast.has(k))) { if (!tDataC.has(k)) cacheTD(k, rc); return rc; }
       if (tFetch.has(k)) return tFetch.get(k);
     }
     const cx = tMid(tx), cz = tMid(tz);
     const pr = (async () => {
       try {
-        const buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, ab && lSpd > 28));
+        const buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, fast));
         if (!buf) return null;
-        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf); return buf;
+        const upgraded = tFast.has(k) && !fast;
+        if (fast) tFast.add(k); else tFast.delete(k);
+        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf, upgraded); return buf;
       } catch (e) { if (e?.name === NM[7]) return null; throw e; }
       finally { if (tFetch.get(k) === pr) tFetch.delete(k); }
     })();
@@ -850,7 +863,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const cCur = (k, lod, tok) => { const f = inFl.get(k); return !!f && f.lod === lod && f.tok === tok; };
   const cClr = (k, tok) => { if (inFl.get(k)?.tok === tok) inFl.delete(k); };
   const tCur = (k, tok) => tInFl.get(k) === tok, tClr = (k, tok) => { if (tInFl.get(k) === tok) tInFl.delete(k); };
-  const skipC = (cur, inf, lod, cx, cz) => (cur && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
+  const skipC = (cur, inf, lod, cx, cz) => (cur && !cur.staleT && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
   const disp1 = d => { d.isObject3D && !d.isInstancedMesh ? disposeObject3D(d) : d.dispose(); P[7]++; };
   const defDisp = (t, imm) => { if (!t) return; if (imm) (typeof t.dispose === 'function' && !t.isObject3D ? t.dispose() : disposeObject3D(t)); else t.isObject3D ? collectDisp(t, pDisp) : pDisp.push(t); };
   const drainDisposals = () => { while (pDisp.length) disp1(pDisp.pop()); };
@@ -936,11 +949,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       lakeMesh.renderOrder = 1; lakeMesh.receiveShadow = false; lakeMesh.castShadow = false;
       tGrp.add(lakeMesh);
     }
+    const isFastT = !tSet.has(k) && tFast.has(k);
     if (prev) {
       tGrp.remove(prev.mesh); shellFree(prev.mesh); defDisp(prev.mesh.geometry, i);
       if (prev.lakeMesh) { tGrp.remove(prev.lakeMesh); defDisp(prev.lakeMesh.geometry, i); }
+      if (prev.fast && !isFastT) {
+        for (let dz = 0; dz < 2; dz++) for (let dx = 0; dx < 2; dx++) {
+          const ch = loaded.get(chunkKey(tx * 2 + dx, tz * 2 + dz));
+          if (ch) ch.staleT = true;
+        }
+      }
     }
-    tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
+    tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, fast: isFastT, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
   }
 
   function flushCommits(budget = 1.8) {
@@ -1038,7 +1058,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function pumpQ() {
     while (actJ + cmtQ.length < MAX_J && (tQ.length || cQ.length)) {
       if (tQ.length && (!cQ.length || tQ[0].s <= cQ[0].s)) {
-        const it = tQ.shift(); if (tLoaded.has(it.k) || tInFl.has(it.k)) continue;
+        const it = tQ.shift(); const curT = tLoaded.get(it.k); if ((curT && !curT.fast) || tInFl.has(it.k)) continue;
         const tk = flTok++; tInFl.set(it.k, tk); actJ++; runTJ(it, false, tk);
       } else {
         const it = cQ.shift();
@@ -1092,7 +1112,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (let dz = -tSp; dz <= tSp; dz++) for (let dx = -tSp; dx <= tSp; dx++) {
       const tx = pttx + dx, tz = pttz + dz, k = tKeys.get(tKey(tx, tz)) ?? (krMod?.inKoreaTile(tx, tz) ? terrainTileKey(tx, tz) : undefined);
       if (k === undefined) continue; const s = scOf(tMid(tx), tMid(tz), tR); if (!s) continue;
-      const cur = tLoaded.get(k); if (cur) { cur.wu = wu; continue; }
+      const cur = tLoaded.get(k); if (cur) { cur.wu = wu; if (!cur.fast || lSpd > 28) continue; }
       if (!tInFl.has(k)) tQ.push({ k, tx, tz, ...s });
     }
     tQ.sort((a, b) => a.s - b.s);
@@ -1130,7 +1150,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const cx = stx + dx, cz = stz + dz, ttx = Mf(cx / 2), ttz = Mf(cz / 2), tk2 = terrainTileKey(ttx, ttz);
         if ((tSet.has(tk2) || krMod?.inKoreaTile(ttx, ttz)) && !seenT.has(tk2)) {
           seenT.add(tk2);
-          if (!tLoaded.has(tk2)) { const tk = flTok++; tInFl.set(tk2, tk); tJ.push({ k: tk2, tx: ttx, tz: ttz, tk, d: Mh(tMid(ttx) - x, tMid(ttz) - z) }); }
+          if (!tLoaded.has(tk2) || tLoaded.get(tk2).fast) { const tk = flTok++; tInFl.set(tk2, tk); tJ.push({ k: tk2, tx: ttx, tz: ttz, tk, d: Mh(tMid(ttx) - x, tMid(ttz) - z) }); }
         }
         const gm = getMeta(cx, cz); if (!gm) return;
         const [k, m] = gm; cKs.add(k); const cur = loaded.get(k);

@@ -22,9 +22,12 @@ const LAKE_CLS = new Set(['lake', 'pond', 'reservoir', 'basin']);
 export function computeLakeLevel(samples) {
   const v = [];
   for (let i = 0; i < samples.length; i++) { const h = samples[i]; if (h > .25 && h < 2500) v.push(h); }
-  if (!v.length) return 1;
+  if (!v.length) return 1.6;
   v.sort((a, b) => a - b);
-  return Mr(Mx(.6, v[Mn(v.length - 1, Mf(v.length * .22))] - .15) * 10) * .1;
+  const n = v.length, q25 = v[Mf(n * .25)], q50 = v[Mf(n * .5)], lo = q25 - Mx(2.2, (q50 - q25) * 1.4);
+  let s = 0; while (s < n - 1 && v[s] < lo) s++;
+  const m = n - s;
+  return Mr(Mx(.6, v[Mn(n - 1, s + Mf(m * .25))] - .15) * 10) * .1;
 }
 
 export function clipTriRect(ax, az, bx, bz, cx, cz, x0, z0, x1, z1) {
@@ -419,48 +422,110 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         if (minH > 0 && heights[q] < minH) heights[q] = minH;
       }
     };
+    const scanP = (b, pad, fn) => {
+      if (!ovl(b, x0, z0, x1, z1, pad)) return;
+      for (let j = Mx(0, Mc((b.z0 - pad - z0) / cell)), j1 = Mn(n - 1, Mf((b.z1 + pad - z0) / cell)); j <= j1; j++)
+        for (let i = Mx(0, Mc((b.x0 - pad - x0) / cell)), i1 = Mn(n - 1, Mf((b.x1 + pad - x0) / cell)); i <= i1; i++) fn(j * n + i, x0 + i * cell, z0 + j * cell);
+    };
     const inR = (o, x, z) => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1;
     const hitP = (arr, x, z) => arr.some(o => inR(o, x, z) && pip(x, z, o.pts));
-    const inlandW = new Uint8Array(n * n), lakeYG = new Float32Array(n * n); lakeYG.fill(-1e9);
-    const lakeById = new Map(), anonLakes = [];
-    for (const m of mvts) for (const w of m.w) {
-      if (w.sea || !w.lake || w.inter || !ovl(w, x0, z0, x1, z1)) continue;
-      if (w.id) (lakeById.get(w.id) || lakeById.set(w.id, []).get(w.id)).push(w);
-      else anonLakes.push([w]);
-    }
-    const lakeLvl = new Map();
-    const resolveLakeY = (id, ws) => {
-      if (id && lakeYC.has(id)) return lruG(lakeYC, id);
-      const ds = [], fb = [];
-      for (const w of ws) {
-        for (const or of w.o) {
-          const P = or.pts;
-          for (let k = 0; k < P.length; k += 2) {
+    const inlandW = new Uint8Array(n * n), shoreB = new Uint8Array(n * n), lakeYG = new Float32Array(n * n); lakeYG.fill(-1e9);
+    const lakes = [];
+    for (const m of mvts) for (const w of m.w) if (!w.sea && w.lake && !w.inter) lakes.push(w);
+    const nL = lakes.length, par = Array.from({ length: nL }, (_, i) => i);
+    const find = i => (par[i] === i ? i : (par[i] = find(par[i])));
+    const unite = (a, b) => { a = find(a); b = find(b); if (a !== b) par[b] = a; };
+    const sampleW = (w, ds, fb) => {
+      const gx0 = Mx(w.x0, x0), gx1 = Mn(w.x1, x1), gz0 = Mx(w.z0, z0), gz1 = Mn(w.z1, z1);
+      if (gx1 >= gx0 && gz1 >= gz0) {
+        scan(w, (q, wx, wz) => { if (hitP(w.o, wx, wz) && !hitP(w.h, wx, wz)) ds.push(heights[q]); });
+      }
+      for (const or of w.o) {
+        const sx = (or.x1 - or.x0) / 8, sz = (or.z1 - or.z0) / 8;
+        for (let gy = 1; gy < 8; gy++) for (let gx = 1; gx < 8; gx++) {
+          const px = or.x0 + sx * gx, pz = or.z0 + sz * gy;
+          if (!pip(px, pz, or.pts) || hitP(w.h, px, pz)) continue;
+          const [la, lo] = toLL(px, pz), dh = sampleH16(dMap, zm, la, lo);
+          if (dh !== null) ds.push(dh); else fb.push(macroHeightAt(px, pz));
+        }
+        if (!ds.length) {
+          const P = or.pts, step = Mx(2, (P.length >> 5) & ~1);
+          for (let k = 0; k < P.length; k += step) {
             const [la, lo] = toLL(P[k], P[k + 1]), dh = sampleH16(dMap, zm, la, lo);
             if (dh !== null) ds.push(dh); else fb.push(macroHeightAt(P[k], P[k + 1]));
           }
         }
-        scan(w, (q, wx, wz) => { if (hitP(w.o, wx, wz) && !hitP(w.h, wx, wz)) ds.push(heights[q]); });
       }
-      const ly = computeLakeLevel(ds.length ? ds : fb);
-      if (id) lruS(lakeYC, id, ly, 512);
-      return ly;
     };
-    for (const [id, ws] of lakeById) { const ly = resolveLakeY(id, ws); for (const w of ws) lakeLvl.set(w, ly); }
-    for (const ws of anonLakes) { const ly = resolveLakeY(0, ws); lakeLvl.set(ws[0], ly); }
+    const rawY = new Float32Array(nL);
+    for (let i = 0; i < nL; i++) { const ds = [], fb = []; sampleW(lakes[i], ds, fb); rawY[i] = computeLakeLevel(ds.length ? ds : fb); }
+    const polyNear = (a, b) => {
+      for (const oa of a.o) for (const ob of b.o) {
+        if (!ovl(oa, ob.x0, ob.z0, ob.x1, ob.z1, 10)) continue;
+        const P = oa.pts, Q = ob.pts, sp = Mx(2, (P.length >> 6) & ~1), sq = Mx(2, (Q.length >> 6) & ~1);
+        for (let i = 0; i < P.length; i += sp) {
+          const px = P[i], pz = P[i + 1];
+          if (inR(ob, px, pz) && pip(px, pz, Q)) return 1;
+          for (let j = 0; j < Q.length; j += sq) if ((px - Q[j]) ** 2 + (pz - Q[j + 1]) ** 2 <= 100) return 1;
+        }
+      }
+      return 0;
+    };
+    const idFirst = new Map();
+    for (let i = 0; i < nL; i++) {
+      const id = lakes[i].id;
+      if (id) { if (idFirst.has(id)) unite(idFirst.get(id), i); else idFirst.set(id, i); }
+    }
+    for (let i = 0; i < nL; i++) for (let j = i + 1; j < nL; j++) {
+      if (find(i) === find(j) || Ma(rawY[i] - rawY[j]) > 9.5) continue;
+      if (ovl(lakes[i], lakes[j].x0, lakes[j].z0, lakes[j].x1, lakes[j].z1, 10) && (polyNear(lakes[i], lakes[j]) || polyNear(lakes[j], lakes[i]))) unite(i, j);
+    }
+    const groups = new Map();
+    for (let i = 0; i < nL; i++) { const r = find(i); (groups.get(r) || groups.set(r, []).get(r)).push(lakes[i]); }
+    const lakeLvl = new Map();
+    for (const ws of groups.values()) {
+      let ly;
+      for (const w of ws) if (w.id && lakeYC.has(w.id)) { ly = lruG(lakeYC, w.id); break; }
+      if (ly === undefined) {
+        const ds = [], fb = [];
+        for (const w of ws) sampleW(w, ds, fb);
+        ly = computeLakeLevel(ds.length ? ds : fb);
+      }
+      for (const w of ws) { lakeLvl.set(w, ly); if (w.id) lruS(lakeYC, w.id, ly, 512); }
+    }
 
     for (const m of mvts) {
       for (const z of m.z) { const cv = z.zk === 1 ? 1 : z.zk === 2 ? 2 : z.zk === 4 ? 5 : 0; scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
       for (const b of m.b) stamp(b.cx, b.cz, 1, 0, 1);
       for (const w of m.w) {
         const ly = lakeLvl.get(w);
-        scan(w, (q, wx, wz) => {
-          if (!hitP(w.o, wx, wz) || hitP(w.h, wx, wz)) return;
-          cover[q] = 3;
-          if (!w.sea) inlandW[q] = 1;
-          if (ly !== undefined) { heights[q] = ly - 1.15; lakeYG[q] = ly; }
-          else heights[q] = heights[q] < 6 ? 0 : heights[q] - 1.1;
-        });
+        if (ly !== undefined) {
+          const inL = (px, pz) => hitP(w.o, px, pz) && !hitP(w.h, px, pz);
+          scanP(w, cell, (q, wx, wz) => {
+            if (inL(wx, wz)) {
+              cover[q] = 3; inlandW[q] = 1; shoreB[q] = 0; heights[q] = ly - 1.15; lakeYG[q] = ly;
+            } else if (!inlandW[q]) {
+              let hits = 0;
+              if (inL(wx + 4.8, wz)) hits++;
+              if (inL(wx - 4.8, wz)) hits++;
+              if (inL(wx, wz + 4.8)) hits++;
+              if (inL(wx, wz - 4.8)) hits++;
+              if (hits >= 2) {
+                cover[q] = 3; inlandW[q] = 1; shoreB[q] = 0; heights[q] = ly - .65; lakeYG[q] = ly;
+              } else if (hits === 1 || inL(wx + 4.2, wz + 4.2) || inL(wx - 4.2, wz + 4.2) || inL(wx + 4.2, wz - 4.2) || inL(wx - 4.2, wz - 4.2)) {
+                shoreB[q] = 1;
+                heights[q] = Mn(Mx(heights[q], ly + .25), ly + .65);
+              }
+            }
+          });
+        } else {
+          scan(w, (q, wx, wz) => {
+            if (!hitP(w.o, wx, wz) || hitP(w.h, wx, wz)) return;
+            cover[q] = 3;
+            if (!w.sea) inlandW[q] = 1;
+            heights[q] = heights[q] < 6 ? 0 : heights[q] - 1.1;
+          });
+        }
       }
       for (const ww of m.ww) {
         if (!ovl(ww, x0, z0, x1, z1) || ww.w < 14) continue;
@@ -471,7 +536,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         }
       }
     }
-    // Retain low shoreline/dam/island embankment cells bordering flat inland lakes so water sheets never float
+    // Retain low shoreline/dam embankment cells and ease SRTM hillside spikes bordering flat inland lakes
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = j * n + i;
       if (inlandW[q]) continue;
@@ -481,18 +546,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const ii = i + di, jj = j + dj;
         if (ii >= 0 && jj >= 0 && ii < n && jj < n) { const ly = lakeYG[jj * n + ii]; if (ly > maxLy) maxLy = ly; }
       }
-      if (maxLy > -1e8 && heights[q] < maxLy + .3 && maxLy - heights[q] < 14) heights[q] = maxLy + .3;
+      if (maxLy > -1e8) {
+        if (heights[q] < maxLy + .35 && maxLy - heights[q] < 32) heights[q] = maxLy + .35;
+        else if (!shoreB[q] && heights[q] > maxLy + 2.6) heights[q] = maxLy + 2.6 + (heights[q] - maxLy - 2.6) * .35;
+      }
     }
     // Reclaim coastal sea/tidal land under buildings (+25m) and non-bridge Juso roads (+30m) without erasing inland MVT lakes.
-    // For structures directly bordering an inland lake, only keep dry land tightly inside building footprints or tight road centerlines.
     for (const sk of sks) if (sk) for (const b of sk.blds) {
       const i0 = Mx(0, Mf((b.x0 - 25 - x0) / cell)), i1 = Mn(n - 1, Mc((b.x1 + 25 - x0) / cell));
       const j0 = Mx(0, Mf((b.z0 - 25 - z0) / cell)), j1 = Mn(n - 1, Mc((b.z1 + 25 - z0) / cell));
       for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) {
         const q = jj * n + ii;
         if (!inlandW[q]) {
-          if ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < 2.6) { cover[q] = 0; heights[q] = Mx(2.6, heights[q]); }
-        } else {
+          const minH = shoreB[q] ? 2.25 : 2.6;
+          if ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH) { cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
+        } else if (b.a >= 120) {
           const wx = x0 + ii * cell, wz = z0 + jj * cell;
           if (wx >= b.x0 && wx <= b.x1 && wz >= b.z0 && wz <= b.z1 && pip(wx, wz, b.pts)) {
             cover[q] = 0; inlandW[q] = 0;
@@ -503,7 +571,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     }
     for (const rs of rSlots) if (rs) for (const r of rs) {
       if (r.flags & RFLAG_BRIDGE) continue;
-      const P = r.pts, tightR = Mn(r.w * .5 + 1, 9), tightR2 = tightR * tightR;
+      const P = r.pts;
       for (let k = 0; k + 3 < P.length; k += 2) {
         const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
         const rx0 = Mn(ax, bx), rx1 = Mx(ax, bx), rz0 = Mn(az, bz), rz1 = Mx(az, bz);
@@ -511,14 +579,11 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const i0 = Mx(0, Mf((rx0 - 30 - x0) / cell)), i1 = Mn(n - 1, Mc((rx1 + 30 - x0) / cell));
         const j0 = Mx(0, Mf((rz0 - 30 - z0) / cell)), j1 = Mn(n - 1, Mc((rz1 + 30 - z0) / cell));
         for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) {
-          const q = jj * n + ii, wx = x0 + ii * cell, wz = z0 + jj * cell;
-          const d2 = segProj(wx, wz, ax, az, bx, bz)[3];
-          if (!inlandW[q]) {
-            if (d2 <= 900 && ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < 2.6)) { cover[q] = 0; heights[q] = Mx(2.6, heights[q]); }
-          } else if (d2 <= tightR2) {
-            cover[q] = 0; inlandW[q] = 0;
-            if (lakeYG[q] > -1e8) heights[q] = Mx(heights[q], lakeYG[q] + .25);
-          }
+          const q = jj * n + ii;
+          if (inlandW[q]) continue;
+          const wx = x0 + ii * cell, wz = z0 + jj * cell;
+          const minH = shoreB[q] ? 2.25 : 2.6;
+          if (segProj(wx, wz, ax, az, bx, bz)[3] <= 900 && ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH)) { cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
         }
       }
     }
@@ -543,8 +608,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       }
       const lcx = (bx0 + bx1) * .5, lcy = (by0 + by1) * .5, lcz = (bz0 + bz1) * .5; let r2 = 0;
       for (let k = 0; k < lPos.length; k += 3) r2 = Mx(r2, (lPos[k] - lcx) ** 2 + (lPos[k + 1] - lcy) ** 2 + (lPos[k + 2] - lcz) ** 2);
-      lruS(lakeC, `${tx},${tz}`, { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [lcx, lcy, lcz, r2 ** .5] }, 64);
-    } else lruS(lakeC, `${tx},${tz}`, null, 64);
+      lruS(lakeC, `${tx},${tz}`, { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [lcx, lcy, lcz, r2 ** .5] }, 128);
+    } else lruS(lakeC, `${tx},${tz}`, null, 128);
 
     if (seoulTilesByNum) {
       for (const [dx, dz, fl, vt] of atlas?.cfg?.nb || []) {
@@ -670,5 +735,6 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); },
     buildTerrain, buildChunk, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
+    hasLakeEntry: (tx, tz) => lakeC.has(`${tx},${tz}`),
   };
 }
