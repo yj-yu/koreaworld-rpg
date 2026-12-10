@@ -198,7 +198,7 @@
   transform: translateX(-50%) rotate(45deg);
 }
 
-#npc-pill { left: 10px; bottom: 92px; z-index: 6; align-items: center; gap: 6px; padding: 5px 10px; font-size: 11.5px; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, .28); }
+#npc-pill { left: 12px; bottom: 60px; z-index: 6; align-items: center; gap: 6px; padding: 5px 10px; font-size: 11.5px; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, .28); }
 #npc-pill.show { display: flex; }
 #npc-pill:hover, #npc-pill.on { border-color: rgba(56, 189, 248, .65); color: #fff; }
 #npc-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
