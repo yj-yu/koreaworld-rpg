@@ -137,15 +137,17 @@ async function createChecker() {
     if (!tc) {
       const tFile = path.join(ROOT, 'public', tileTpl.replace('{tx}', ttx).replace('{tz}', ttz));
       const raw = fs.existsSync(tFile) ? ab(tFile) : null;
-      tc = { raw, heightAt: makeHeightAt(raw ? decodeTerrainTile(raw) : null) };
+      tc = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; tc.heightAt = makeHeightAt(tc.t); // [BLDG-A5cz] fixWater = 1 like the worker and streamer
       tileCache.set(tKey, tc); if (tileCache.size > 16) tileCache.delete(tileCache.keys().next().value);
     }
-    const res = send({ type: 'build', id: 1, key: name, lod: 'near', buffer: buf, demBuf: tc.raw ? tc.raw.slice(0) : null });
+    // truth = terrain as rendered: the 1 km tile that holds each point (falls back to the overview past the edge); [BLDG-A5cz] defined before the neighbour list below, fixWater = 1 like streamer
+    const tileAt = (x, z) => { const k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); let c = tileCache.get(k); if (!c) { const f = path.join(ROOT, 'public', tileTpl.replace('{tx}', Math.floor(x / 1000)).replace('{tz}', Math.floor(z / 1000))); const raw = fs.existsSync(f) ? ab(f) : null; c = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; c.heightAt = makeHeightAt(c.t); tileCache.set(k, c); if (tileCache.size > 24) tileCache.delete(tileCache.keys().next().value); } return c; };
+    // [BLDG-A5cz] neighbour tiles like the runtime (src/streamer.js runCJ: x,z and diagonal neighbour on the chunk's side) — the worker samples them before the 100 m overview
+    const nb = [[ch.tx & 1 ? 1 : -1, 0], [0, ch.tz & 1 ? 1 : -1], [ch.tx & 1 ? 1 : -1, ch.tz & 1 ? 1 : -1]].map(([a, b]) => tileAt(1000 * (ttx + a), 1000 * (ttz + b))).filter(c => c.raw);
+    const res = send({ type: 'build', id: 1, key: name, lod: 'near', buffer: buf, demBuf: tc.raw ? tc.raw.slice(0) : null, extraDemBufs: nb.map(c => c.raw.slice(0)) });
     if (!res || res.type !== 'built') { out.err = res?.message || 'no response'; return out; }
     out.ok = true;
-    const H = tc.heightAt; // the worker's sampling (its own 1 km tile + overview fallback) — used for the wall bottom and floor level it computes
-    // truth = terrain as rendered: the 1 km tile that holds each point (falls back to the overview past the edge, like the worker)
-    const tileAt = (x, z) => { const k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); let c = tileCache.get(k); if (!c) { const f = path.join(ROOT, 'public', tileTpl.replace('{tx}', Math.floor(x / 1000)).replace('{tz}', Math.floor(z / 1000))); const raw = fs.existsSync(f) ? ab(f) : null; c = { raw, heightAt: makeHeightAt(raw ? decodeTerrainTile(raw) : null) }; tileCache.set(k, c); if (tileCache.size > 24) tileCache.delete(tileCache.keys().next().value); } return c; };
+    const TL = [tc, ...nb].filter(c => c.t), H = (x, z) => { for (const c of TL) { const t = c.t, fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell; if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) return c.heightAt(x, z); } return tc.heightAt(x, z); }; // the worker's sampling (own tile, then the runtime's 3 neighbour tiles, then overview) — wall bottom and floor level
     const HT = (x, z) => tileAt(x, z).heightAt(x, z);
     // DEM spike (a one-cell trench or peak — e.g. the x = 1940 column): differs by > 5 m from both ±10 m neighbours on one axis → counted separately as a terrain-data cause
     const spike = (x, z) => { const h = HT(x, z); return [10, 20].some(o => { const a = HT(x - o, z), b = HT(x + o, z), c = HT(x, z - o), d = HT(x, z + o); return Math.min(a, b) - h > 5 || h - Math.max(a, b) > 5 || Math.min(c, d) - h > 5 || h - Math.max(c, d) > 5; }); }; // ±20 m too: points between samples get half the depth by interpolation
@@ -261,7 +263,7 @@ async function createChecker() {
     for (const B of blds) {
       const P = B.pts, n = P.length >> 1;
       let gmin = Infinity, gsum = 0, cx = 0, cz = 0;
-      for (let i = 0; i < n; i++) { const g = H(P[i * 2], P[i * 2 + 1]); gmin = Math.min(gmin, g); gsum += g; cx += P[i * 2]; cz += P[i * 2 + 1]; }
+      for (let i = 0; i < n; i++) { const g = H(P[i * 2], P[i * 2 + 1]), j = (i + 1) % n; gmin = Math.min(gmin, g, H(P[i * 2] + (P[j * 2] - P[i * 2]) / 2, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) / 2)); gsum += g; cx += P[i * 2]; cz += P[i * 2 + 1]; } // [BLDG-A5cz] gmin also over edge midpoints, like the worker since B104
       cx /= n; cz /= n;
       const base = gmin - 1.2, floor = Math.min(gsum / n, H(cx, cz));
       let gap = 0, gx = 0, gz = 0, bury = 0, bx = 0, bz = 0;
