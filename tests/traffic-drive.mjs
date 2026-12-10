@@ -100,7 +100,7 @@ try {
 
   // 3) 여러 지점에서 돌려 본다.
   const rows = [], dbg = {};
-  let boarded = 0, sirens = 0;
+  let boarded = 0, sirens = 0, parked = 0;
   for (const [name, [x, z], offMax] of spots) {
     st.pos.set(x, 0, z);
     loadSpot(x, z);
@@ -117,6 +117,7 @@ try {
       traffic.update(1 / 30, st.pos, null, npc);
       for (const c of crowd) if (c.st && c.wt > 0) { const d = Math.hypot(c.st.x - c.x, c.st.z - c.z), s = Math.min(d, 1.4 / 30); if (d > 0.01) { c.x += (c.st.x - c.x) / d * s; c.z += (c.st.z - c.z) / d * s; } c.wt -= 1 / 30; }
       if (traffic.agents.some(a => a.active && a.sr)) sirens++;
+      for (const a of traffic.agents) if (a.active && a.sig === 3 && a.motion[2] > 0 && !a.dpN) a.dpN = 1, parked++;
       if (k < 150 || k % 30) continue;
       samples++;
       const A = traffic.agents.filter(a => a.active && a.edge && !a.edge.ys && (a.motion[4] - x) ** 2 + (a.motion[6] - z) ** 2 < 300 * 300);
@@ -144,7 +145,8 @@ try {
     rows.push(r);
     console.log(`[traffic-drive] ${JSON.stringify(r)}`);
   }
-  console.log(`[traffic-drive] taxi pickups ${boarded}, frames with a siren ${sirens}`);
+  console.log(`[traffic-drive] taxi pickups ${boarded}, frames with a siren ${sirens}, double-parked stops ${parked}`);
+  assert.ok(parked >= 1, 'no delivery vehicle double-parked with hazards');
   assert.ok(boarded >= 1, 'no taxi stopped to pick up a waving pedestrian');
   assert.ok(sirens > 0, 'no emergency vehicle ran with its siren on');
   for (const r of rows) {

@@ -41,20 +41,24 @@ PALACES = {
     'jogyesa-gate': ('조계사 일주문', '종로구'),
     'ujeongchongguk': ('우정총국', '종로구'),
     'seonjeongneung': ('선정릉', '강남구'),
+    'munmyo': ('성균관 문묘', '종로구'),
+    'hwangudan': ('환구단', '중구'),
+    'tapgol': ('탑골공원', '종로구'),
+    'chilgung': ('칠궁', '종로구'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
 MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital')
-MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페')
+MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페', '유림회관', '진사식당', '영빈관', '원각사비')
 # 이름별 특수 규칙 (문화재청 공개 설명 기준, 치수는 비례 추정)
-DOUBLE = {'근정전', '근정문', '흥례문', '경회루', '향원정', '주합루', '석어당', '존덕정', '승화루', '취규정'}
+DOUBLE = {'환구단', '근정전', '근정문', '흥례문', '경회루', '향원정', '주합루', '석어당', '존덕정', '승화루', '취규정'}
 NO_RIDGE = {'강녕전', '교태전', '대조전', '통명전', '경춘전', '환경전', '함원전'}
 PLAIN = {'장안당', '곤녕합', '복수당', '정화당', '녹금당', '옥호루', '추수부용루', '연경당', '선향재', '농수정', '낙선재', '석복헌',
          '수강재', '취운정', '한정당', '석어당', '영춘헌', '집복헌', '관물헌', '의두합', '기오헌', '운경거'}
 BLUE_ROOF = {'선정전'}
 WOLDAE = {'근정전': 2, '중화전': 2, '사정전': 1, '강녕전': 1, '교태전': 1, '자경전': 1, '문정전': 1, '선정전': 1, '희정당': 1,
-          '대조전': 1, '통명전': 1, '영녕전': 1, '수정전': 1, '함화당': 0}
+          '대조전': 1, '통명전': 1, '영녕전': 1, '수정전': 1, '함화당': 0, '대성전': 1, '명륜당': 1}
 RAISED = {'경회루': 3.6}  # 돌기둥 위 마루 (m)
-HEX = {'향원정': 6, '육각정': 6, '존덕정': 6, '취규정': 4}
+HEX = {'향원정': 6, '육각정': 6, '존덕정': 6, '취규정': 4, '환구단': 8, '탑골공원 팔각정': 8}
 UJINGAK_GATES = {'근정문', '흥례문', '광명문', '중화문', '인정문', '홍화문', '건춘문', '영추문', '신무문', '돈화문'}
 
 
@@ -183,7 +187,7 @@ def build(pid, heroes, report):
         hit = next((hid for hid, hp in heroes if hp.contains(poly.centroid) or hp.intersection(poly).area > 0.4 * poly.area), None)
         if hit:
             skipped['hero'].append((name, hit)); continue
-        if any(m in name for m in MODERN) or b.get('cls') in MODERN_CLS:
+        if any(m in name for m in MODERN) or b.get('cls') in MODERN_CLS or (b.get('h') or 0) > 12 or (SITES.get(pid, {}).get('namedOnly') and not name):
             skipped['modern'].append(name); modern_polys.append(poly); continue
         blds.append((b, poly))
     out = []
@@ -229,7 +233,7 @@ def build(pid, heroes, report):
     #  - 대부분 궁역 밖(담장 걸침): 배제 다각형에서 빼서 청크 건물 그대로 둔다
     mine = unary_union([Polygon([(x + cx, z + cz) for x, z in r['poly']]).buffer(0) for r in out])
     x0, z0, x1, z1 = reg.bounds
-    cb = json.loads(subprocess.run(['node', os.path.join(ROOT, 'scripts/palaces/dump-chunk-buildings.mjs'), str(x0 - 30), str(z0 - 30), str(x1 + 30), str(z1 + 30)],
+    cb = json.loads(subprocess.run(['node', os.path.join(ROOT, 'scripts/palaces/dump-chunk-buildings.mjs'), str(x0 - 200), str(z0 - 200), str(x1 + 200), str(z1 + 200)],
                                    capture_output=True, text=True, check=True).stdout)
     keep_out = []
     extra = 0
@@ -242,7 +246,7 @@ def build(pid, heroes, report):
         if 'chunk:' + c['c'] + ':' + str(c['i']) in SITES.get(pid, {}).get('skipChunk', []): continue  # 제단처럼 시설로 따로 만드는 것
         inside = P.intersection(reg).area / P.area
         # 담장 걸침, 현대 건물(박물관, 관리소 등 OSM 이름 또는 9.5 m 넘는 높이)은 청크 건물 그대로
-        if inside < 0.5 or c['h'] > 9.5 or P.intersection(modern_u).area > 0.3 * P.area:
+        if inside < 0.5 or c['h'] > 9.5 or SITES.get(pid, {}).get('namedOnly') or P.intersection(modern_u).area > 0.3 * P.area:
             keep_out.append(P.buffer(1.0)); continue
         rects, ang, cc, ratio = decompose(P)
         if not rects: continue

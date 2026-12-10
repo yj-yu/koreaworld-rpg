@@ -12,6 +12,10 @@ BUILD = os.path.join(ROOT, 'build/palaces')
 WS_PATH = os.path.join(ROOT, 'public/data/world-static.json')
 LM_PATH = os.path.join(ROOT, 'public/data/landmarks-meta.json')
 NAMES = {
+    'munmyo': ('성균관 문묘', '종로구'),
+    'hwangudan': ('환구단', '중구'),
+    'tapgol': ('탑골공원', '종로구'),
+    'chilgung': ('칠궁', '종로구'),
     'gyeongbokgung': ('경복궁', '종로구'),
     'changdeokgung': ('창덕궁', '종로구'),
     'huwon': ('창덕궁 후원', '종로구'),
@@ -25,7 +29,7 @@ NAMES = {
     'ujeongchongguk': ('우정총국', '종로구'),
     'seonjeongneung': ('선정릉', '강남구'),
 }
-LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분'}
+LABEL = {'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분', 'munmyo': '성균관 문묘 대성전, 명륜당', 'hwangudan': '환구단 황궁우', 'tapgol': '탑골공원 팔각정, 삼일문', 'chilgung': '칠궁 사당'}
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 BODY, ROOF = 0x9a3a2a, 0x4b5159
 

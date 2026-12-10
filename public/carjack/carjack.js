@@ -78,6 +78,8 @@ export function createCarjack(g) {
       const m = ag.motion, [hl, hw, h] = agDims(ag);
       solidBox(m[4], m[5], m[6], m[9], hl, hw, h, m[2] > 0 ? 0 : m[1], ag);
     }
+    // 골목에 세워 둔 차(traffic.parked)도 통과할 수 없고 지붕에 올라설 수 있다.
+    for (const q of tr()?.parked || []) { const m = q.motion; solidBox(m[4], m[5], m[6], m[9], q.len * 0.5, q.wid * 0.5, 1.5, 0, q); }
     const F = fl(), sp = curSpec();
     if (sp && st.mode === 'walk' && !(jack && jack.swapped)) {
       const air = sp.kind === 'plane' || sp.kind === 'heli';
