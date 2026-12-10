@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append `-- --recessed-footings` to export the separate footing variant.
 Append `-- --rounded-seat-edges` to export the footing variant with rounded outer boards.
 Append `-- --tapered-supports` to export the rounded-seat variant with tapered cast supports.
+Append `-- --oiled-slats` to export the tapered variant with a satin timber finish.
 """
 import sys
 from math import cos, pi, sin, tau
@@ -20,10 +21,12 @@ FILENAME = "seoul-park-seat-block-illustrative.glb"
 FOOTING_VARIANT = "seoul-park-seat-block-illustrative-recessed-footings.glb"
 ROUNDED_VARIANT = "seoul-park-seat-block-illustrative-rounded-seat-edges.glb"
 TAPERED_VARIANT = "seoul-park-seat-block-illustrative-tapered-supports.glb"
+OILED_VARIANT = "seoul-park-seat-block-illustrative-oiled-slats.glb"
 STONE = (0.57, 0.55, 0.52)
 FOOTING = (0.37, 0.36, 0.34)
 FASTENER = (0.30, 0.29, 0.27)
 TIMBER = ((0.51, 0.33, 0.20), (0.55, 0.37, 0.23), (0.52, 0.34, 0.21))
+TIMBER_ENDS = tuple(tuple(channel * 0.82 for channel in color) for color in TIMBER)
 
 
 def add_chamfered_box(mesh, colors, dimensions, center, color, chamfer, *, top_inset=0):
@@ -86,7 +89,8 @@ def make_socket_head(x, y, seat_top):
     return head
 
 
-def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=False):
+def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=False,
+         oiled_slats=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.54, 0.54)
@@ -106,7 +110,7 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
     for x in support_x:
         add_part(mesh, colors, make_box(0.19, 0.419, 0.016, (x, 0, 0.414)),
                  (0.24, 0.24, 0.23))
-    for y, color in zip((-0.153, 0, 0.153), TIMBER):
+    for y, color, end_color in zip((-0.153, 0, 0.153), TIMBER, TIMBER_ENDS):
         first_vertex = len(mesh.verts)
         # Ease the exposed contact edges while retaining flat bearing faces
         # over the rails and clearance around the fastener sockets.
@@ -118,7 +122,6 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
                               color, 0.005)
         if recessed_footings:
             # Darken the cut faces. The existing chamfer blends into the long faces.
-            end_color = tuple(channel * 0.82 for channel in color)
             mesh.verts.ensure_lookup_table()
             for index in range(first_vertex, len(mesh.verts)):
                 vertex = mesh.verts[index]
@@ -132,14 +135,24 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
         filename = ROUNDED_VARIANT
     if tapered_supports:
         filename = TAPERED_VARIANT
+    finishes = ()
+    if oiled_slats:
+        filename = OILED_VARIANT
+        # Include end-grain tints so chamfers and cut ends share the slat finish.
+        finishes = (("OiledTimber", TIMBER + TIMBER_ENDS, 0.47, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.83, metallic=0.0,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
     options = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if options not in ([], ["--recessed-footings"], ["--rounded-seat-edges"], ["--tapered-supports"]):
-        raise SystemExit("Expected --recessed-footings, --rounded-seat-edges, --tapered-supports, or no options")
+    if options not in ([], ["--recessed-footings"], ["--rounded-seat-edges"],
+                       ["--tapered-supports"], ["--oiled-slats"]):
+        raise SystemExit("Expected --recessed-footings, --rounded-seat-edges, "
+                         "--tapered-supports, --oiled-slats, or no options")
+    oiled_slats = options == ["--oiled-slats"]
+    tapered_supports = options == ["--tapered-supports"] or oiled_slats
     main(recessed_footings=bool(options),
-         rounded_seat_edges=options in (["--rounded-seat-edges"], ["--tapered-supports"]),
-         tapered_supports=options == ["--tapered-supports"])
+         rounded_seat_edges=options == ["--rounded-seat-edges"] or tapered_supports,
+         tapered_supports=tapered_supports,
+         oiled_slats=oiled_slats)

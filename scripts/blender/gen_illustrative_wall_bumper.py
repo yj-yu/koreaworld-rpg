@@ -16,6 +16,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 
 FILENAME = "seoul-wall-bumper-illustrative.glb"
+RECESSED_FILENAME = "seoul-wall-bumper-illustrative-recessed-fastener.glb"
 STEEL = (0.57, 0.58, 0.57)
 RUBBER = (0.22, 0.23, 0.22)
 SIDES = 24
@@ -24,18 +25,32 @@ HOUSING = ((0.035, 0), (0.036, 0.001), (0.036, 0.003),
            (0.034, 0.006), (0.031, 0.008), (0.025, 0.008))
 PAD = ((0.024, 0.007), (0.024, 0.009), (0.023, 0.012),
        (0.021, 0.015), (0.017, 0.018), (0.010, 0.020))
+RECESSED_PAD = (*PAD, (0.005, 0.020), (0.004, 0.019),
+                (0.004, 0.015), (0.003, 0.0145))
+# The head spans the bottom of the counterbore. Its six-sided socket
+# sits below the face, inside the cylindrical perimeter of the head.
+SCREW = ((0.0034, 0.014), (0.0034, 0.0165), (0.0029, 0.017),
+         (0.0016, 0.017), (0.0016, 0.0158))
 
 
-def turned_part(profile):
+def turned_part(profile, socket=False):
     mesh = bmesh.new()
-    rings = [
-        [mesh.verts.new((radius * cos(angle), -projection, radius * sin(angle)))
-         for angle in (tau * side / SIDES for side in range(SIDES))]
-        for radius, projection in profile
-    ]
+    sides = 12 if socket else SIDES
+    rings = []
+    for index, (radius, projection) in enumerate(profile):
+        ring = []
+        for side in range(sides):
+            angle = tau * side / sides
+            distance = radius
+            if socket and index >= len(profile) - 2:
+                # Sample six straight socket walls on the same angular grid.
+                half_sector = tau / 12
+                distance *= cos(half_sector) / cos(angle % (2 * half_sector) - half_sector)
+            ring.append(mesh.verts.new((distance * cos(angle), -projection, distance * sin(angle))))
+        rings.append(ring)
     for rear, front in zip(rings, rings[1:]):
-        for side in range(SIDES):
-            following = (side + 1) % SIDES
+        for side in range(sides):
+            following = (side + 1) % sides
             mesh.faces.new((rear[side], rear[following], front[following], front[side]))
     mesh.faces.new(rings[0])
     mesh.faces.new(rings[-1])
@@ -43,15 +58,20 @@ def turned_part(profile):
     return mesh
 
 
-def export_bumper(filename, pad):
+def export_bumper(filename, pad, recessed_fastener=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, turned_part(HOUSING), STEEL, smooth=True)
     # The pad seats 1 mm into the housing, hiding the join from oblique views.
     add_part(mesh, colors, turned_part(pad), RUBBER, smooth=True)
+    if recessed_fastener:
+        add_part(mesh, colors, turned_part(SCREW, socket=True), STEEL)
     finalize_and_export(filename, mesh, colors, roughness=0.40, metallic=0.70,
                         illustrative=True, finishes=(("Rubber", (RUBBER,), 0.86, 0),))
 
 
 if __name__ == "__main__":
-    export_bumper(FILENAME, PAD)
+    if "--" in sys.argv and sys.argv[sys.argv.index("--") + 1:] == ["--recessed-fastener"]:
+        export_bumper(RECESSED_FILENAME, RECESSED_PAD, recessed_fastener=True)
+    else:
+        export_bumper(FILENAME, PAD)

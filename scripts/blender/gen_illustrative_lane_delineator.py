@@ -20,6 +20,7 @@ CROWN_FILENAME = "seoul-lane-delineator-illustrative-recessed-crown.glb"
 WASHER_FILENAME = "seoul-lane-delineator-illustrative-anchor-washers.glb"
 HARDWARE_FILENAME = "seoul-lane-delineator-illustrative-satin-hardware.glb"
 ROUNDER_FILENAME = "seoul-lane-delineator-illustrative-rounder-profile.glb"
+RECESSED_BANDS_FILENAME = "seoul-lane-delineator-illustrative-recessed-bands.glb"
 ORANGE = (0.94, 0.35, 0.05, 1.0)
 SHEETING = (0.91, 0.91, 0.87, 1.0)
 ANCHOR = (0.33, 0.34, 0.35, 1.0)
@@ -27,7 +28,7 @@ WASHER = (0.48, 0.49, 0.50, 1.0)
 
 # Height, radius, and material for the surface from this ring to the next.
 # All dimensions are illustrative and in meters.
-POST = (
+POST_BASE = (
     (0.000, 0.096, 0),
     (0.003, 0.100, 0),
     (0.012, 0.100, 0),
@@ -36,6 +37,9 @@ POST = (
     (0.022, 0.055, 0),
     (0.035, 0.047, 0),
     (0.055, 0.043, 0),
+)
+
+RAISED_BANDS = (
     (0.511, 0.040, 0),
     (0.513, 0.041, 1),
     (0.571, 0.041, 0),
@@ -44,6 +48,25 @@ POST = (
     (0.639, 0.040, 1),
     (0.697, 0.040, 0),
     (0.699, 0.039, 0),
+)
+
+# Molded orange shoulders ease inward to the seated sheeting.
+RECESSED_BANDS = (
+    (0.511, 0.040, 0),
+    (0.512, 0.0398, 0),
+    (0.513, 0.0385, 1),
+    (0.571, 0.0385, 0),
+    (0.572, 0.0398, 0),
+    (0.573, 0.040, 0),
+    (0.637, 0.039, 0),
+    (0.638, 0.0388, 0),
+    (0.639, 0.0375, 1),
+    (0.697, 0.0375, 0),
+    (0.698, 0.0388, 0),
+    (0.699, 0.039, 0),
+)
+
+POST_CROWN = (
     (0.733, 0.038, 0),
     (0.746, 0.034, 0),
     (0.750, 0.028, 0),
@@ -111,22 +134,29 @@ def main():
     variant.add_argument("--anchor-washers", action="store_true", help="Export the unplaced washer variant")
     variant.add_argument("--satin-hardware", action="store_true", help="Export the unplaced satin hardware variant")
     variant.add_argument("--rounder-profile", action="store_true", help="Export the 24-sided body variant")
+    variant.add_argument("--recessed-bands", action="store_true", help="Export the recessed sheeting variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
-    satin_hardware = args.satin_hardware or args.rounder_profile
+    rounder_profile = args.rounder_profile or args.recessed_bands
+    satin_hardware = args.satin_hardware or rounder_profile
     has_washers = args.anchor_washers or satin_hardware
     recessed_crown = args.recessed_crown or has_washers
-    profile = POST + RECESSED_CROWN if recessed_crown else POST
+    bands = RECESSED_BANDS if args.recessed_bands else RAISED_BANDS
+    profile = POST_BASE + bands + POST_CROWN
+    if recessed_crown:
+        profile += RECESSED_CROWN
     filename = CROWN_FILENAME if recessed_crown else FILENAME
     if has_washers:
         filename = WASHER_FILENAME
     if satin_hardware:
         filename = HARDWARE_FILENAME
-    if args.rounder_profile:
+    if rounder_profile:
         filename = ROUNDER_FILENAME
-    lathe(mesh, colors, profile, 24 if args.rounder_profile else 16, (0, 0), ORANGE, True,
+    if args.recessed_bands:
+        filename = RECESSED_BANDS_FILENAME
+    lathe(mesh, colors, profile, 24 if rounder_profile else 16, (0, 0), ORANGE, True,
           gussets=GUSSET_EXTENSION, flat_top=recessed_crown)
 
     # The two forward anchors form a pair across the direction of travel.

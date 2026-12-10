@@ -20,6 +20,7 @@ FORMED_FILENAME = "seoul-hose-reel-illustrative-formed-flanges.glb"
 MOLDED_GRIP_FILENAME = "seoul-hose-reel-illustrative-molded-grip.glb"
 RECESSED_COUPLING_FILENAME = "seoul-hose-reel-illustrative-recessed-coupling.glb"
 GROOVED_COLLAR_FILENAME = "seoul-hose-reel-illustrative-grooved-collar.glb"
+BRASS_SOCKET_FILENAME = "seoul-hose-reel-illustrative-brass-socket.glb"
 AXLE = Matrix.Rotation(pi / 2, 3, "Y")
 WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
 CENTER_Y = -0.198
@@ -29,6 +30,7 @@ FLANGE = (0.34, 0.41, 0.37)
 HOSE = (0.46, 0.61, 0.30)
 GRIP = (0.19, 0.20, 0.18)
 BRASS = (0.69, 0.53, 0.31)
+SATIN_BRASS = (0.80, 0.66, 0.43)
 
 
 def wound_hose():
@@ -202,8 +204,10 @@ def main():
     variants.add_argument("--molded-grip", action="store_true")
     variants.add_argument("--recessed-coupling", action="store_true")
     variants.add_argument("--grooved-collar", action="store_true")
+    variants.add_argument("--brass-socket", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    use_recessed_coupling = args.recessed_coupling or args.grooved_collar
+    use_grooved_collar = args.grooved_collar or args.brass_socket
+    use_recessed_coupling = args.recessed_coupling or use_grooved_collar
     use_molded_grip = args.molded_grip or use_recessed_coupling
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -238,12 +242,12 @@ def main():
     add_part(mesh, colors, grip, GRIP, smooth=use_molded_grip)
 
     add_part(mesh, colors, wound_hose(), HOSE, smooth=True)
-    collar = (grooved_collar() if args.grooved_collar else
+    collar = (grooved_collar() if use_grooved_collar else
               make_cyl(0.017, 0.014, 0.026, 12, (0.085, -0.349, -0.195)))
     tip = (recessed_coupling() if use_recessed_coupling else
            make_cyl(0.010, 0.013, 0.018, 12, (0.085, -0.349, -0.215)))
     add_part(mesh, colors, collar, GRIP)
-    add_part(mesh, colors, tip, BRASS)
+    add_part(mesh, colors, tip, SATIN_BRASS if args.brass_socket else BRASS)
 
     filename = FILENAME
     if args.formed_flanges:
@@ -254,8 +258,11 @@ def main():
         filename = RECESSED_COUPLING_FILENAME
     elif args.grooved_collar:
         filename = GROOVED_COLLAR_FILENAME
+    elif args.brass_socket:
+        filename = BRASS_SOCKET_FILENAME
+    finishes = (("Satin brass socket", (SATIN_BRASS,), 0.40, 1.0),) if args.brass_socket else ()
     finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0.0,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
