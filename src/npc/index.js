@@ -8,6 +8,8 @@ import {
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting,
 } from './core.js';
+import { wanted, lifeText } from '../traffic/street-life.js';
+import { FleetSpecs } from '../fleet/specs.js';
 import './npc.css';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
@@ -479,6 +481,55 @@ export function createNpcManager(
     } else { a.d = -a.d; a.vi = cl(a.vi + a.d, 0, nV - 1); a._tv = -1; if (!cr) a.wt = 1.4 + (a.hs0 % 12) * .12; }
   }
 
+  // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
+  const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
+  let hitCd = 0;
+  function carFrame() {
+    const c = st?.car, sp = st?.mode === 'drive' && c?.pos ? FleetSpecs[c.id] : null;
+    PC.on = !!sp && (sp.kind === 'car' || sp.kind === 'bus' || sp.kind === 'moto') && abs(c.speed) > 1.2;
+    if (!PC.on) return;
+    PC.x = c.pos.x; PC.y = c.pos.y; PC.z = c.pos.z; PC.fx = -sin(c.yaw); PC.fz = -cos(c.yaw);
+    PC.hl = sp.length * .5; PC.hw = sp.width * .5; PC.v = c.speed;
+  }
+  const groundAt = (a, gy) => { const sy = swA(a.x, a.z, 2); return sy > -1e8 ? sy : (coll.surfaceAt?.(a.x, a.z, gy ?? 1e9, .9) ?? (heightAt(a.x, a.z) + (a.sw || .23))); };
+  // 0: 평소, 1: 쓰러짐/날아감(이동 생략), 2: 피하는 중
+  function carReact(a, dt) {
+    if (a.kdT > 0) {
+      a.kdT -= dt;
+      if (a.kdA) {
+        a.kdVy -= 19 * dt; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y += a.kdVy * dt; a.kdR -= 6 * dt;
+        const g = groundAt(a, a.y + 1);
+        if (a.y <= g && a.kdVy < 0) { a.y = g; a.kdA = false; a.kdR = -1.5; }
+      } else { a.kdVx *= .9; a.kdVz *= .9; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y = groundAt(a, a.y); a.kdR += (a.kdT < 1 ? -a.kdR : 0) * min(1, dt * 4); }
+      if (a.kdT <= 0) a.kdT = a.kdR = 0;
+      return 1;
+    }
+    if (a.dgT > 0) { a.dgT -= dt; a.x += a.dgX * dt; a.z += a.dgZ * dt; a.y = groundAt(a, a.y); a.p = stepWalkPhase(a.p, abs(a.dgX * dt) + abs(a.dgZ * dt), a.arch, a.hs); return 2; }
+    if (!PC.on) return 0;
+    const dx = a.x - PC.x, dz = a.z - PC.z;
+    if (abs(dx) > 30 || abs(dz) > 30 || abs((a.y ?? PC.y) - PC.y) > 2.4) return 0;
+    const sg = PC.v >= 0 ? 1 : -1, al = (dx * PC.fx + dz * PC.fz) * sg, sd = dx * PC.fz - dz * PC.fx, v = abs(PC.v);
+    if (al > -PC.hl - .3 && al < PC.hl + .35 && abs(sd) < PC.hw + .3 && v > 2.2) {
+      // 치임: 차 속도 방향으로 튕겨 나간 뒤 쓰러진다.
+      a.kdT = 4.5 + min(3, v * .12); a.kdA = true; a.kdR = 0;
+      a.kdVx = PC.fx * sg * v * .55; a.kdVz = PC.fz * sg * v * .55; a.kdVy = 2.5 + v * .18;
+      a.y = (a.y ?? PC.y) + .2; a.wt = 0;
+      if (st.car) st.car.speed *= .82;
+      if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, lifeText('rPed')); }
+      return 1;
+    }
+    // 피하기: 앞 3~(3+0.9v)m 안, 차 폭 안쪽이면 한 번만 판정한다. 빠를수록 피하기 어렵다.
+    if (al > PC.hl && al < PC.hl + 3 + v * .9 && abs(sd) < PC.hw + 1.4 && v > 3.5 && !(a.dgN > simT)) {
+      a.dgN = simT + 2.5;
+      if (Math.random() < cl(1.2 - v / 20, .2, .95)) {
+        const side = sd >= 0 ? 1 : -1, ds = 6.5;
+        a.dgT = (PC.hw + 1.6 - abs(sd)) / ds + .2; a.dgX = PC.fz * side * ds; a.dgZ = -PC.fx * side * ds; a.wt = 0;
+        return 2;
+      }
+    }
+    return 0;
+  }
+
   function update(dt, playerPos, tod = NK[24], wMode = NK[25]) {
     if (disposed || !ready || !slots.size) return;
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
@@ -522,6 +573,7 @@ export function createNpcManager(
     } else cls(tickerEl, 'show', 0);
 
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
+    carFrame(); hitCd -= dt;
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
     let bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === NK[26];
@@ -541,7 +593,9 @@ export function createNpcManager(
       const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = !cr && open && sel?.uuid === a.npc.uuid, hl = a.hl && !ride, gr = a.grT > 0 && a.grW;
       const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0;
-      if (!ps && (rw ? rem > 2.1 : g ? rem > .35 : nV > 1)) {
+      const kr = rw ? 0 : carReact(a, dt);
+      if (kr) mv = kr === 2;
+      else if (!ps && (rw ? rem > 2.1 : g ? rem > .35 : nV > 1)) {
         if (rem > .34) {
           const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * .85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1)) * dt);
           lx = (tx - a.x) / rem; lz = (tz - a.z) / rem; a.x += lx * stp; a.z += lz * stp;
@@ -555,12 +609,12 @@ export function createNpcManager(
       if (lk) turn(a, lx, lz, min(1, dt * lk));
 
       let gy = a.y;
-      if (mv || gy == null) {
+      if (!kr && (mv || gy == null)) {
         const sy = swA(a.x, a.z, 2), ty = sy > -1e8 ? sy : (coll.surfaceAt?.(a.x, a.z, gy ?? 1e9, .9) ?? (heightAt(a.x, a.z) + (a.sw || .23)));
         gy = a.y = gy == null || abs(ty - gy) > 1.8 ? ty : gy + cl(ty - gy, -dt * 4.5, dt * 4.5);
       }
       const col = acc(a), k = slot.c.k++; slot.n++;
-      o3.position.set(a.x, gy, a.z); o3.rotation.set(gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
+      o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
       slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = +mv; slot.r[k * 3 + 2] = slot.i;
