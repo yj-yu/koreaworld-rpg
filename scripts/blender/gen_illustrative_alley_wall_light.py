@@ -1,7 +1,9 @@
 """Export an original, unplaced Seoul alley wall light in meters.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_wall_light.py
+Append `-- --mounting-washers` to export the washer variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export
 
 FILENAME = "seoul-alley-wall-light-illustrative.glb"
+WASHER_FILENAME = "seoul-alley-wall-light-illustrative-mounting-washers.glb"
 
 
 def chamfered_shell(profiles, lens_profile=()):
@@ -98,7 +101,29 @@ def socket_head(z):
     return mesh
 
 
+def mounting_washer(z):
+    """Make a chamfered annulus seated partly inside the mounting plate."""
+    mesh = bmesh.new()
+    angles = [math.tau * index / 12 for index in range(12)]
+    profiles = ((0.0125, 0.009), (0.014, 0.009), (0.0145, 0.0085),
+                (0.0145, 0.0045), (0.0125, 0.0045))
+    rings = [
+        [mesh.verts.new((radius * math.cos(angle), -depth,
+                         z + radius * math.sin(angle))) for angle in angles]
+        for depth, radius in profiles
+    ]
+    for rear, front in zip(rings, rings[1:] + rings[:1]):
+        for index in range(12):
+            following = (index + 1) % 12
+            mesh.faces.new((rear[index], rear[following], front[following], front[index]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mounting-washers", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -139,9 +164,12 @@ def main():
     add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
 
     for z in (-0.087, 0.087):
+        if args.mounting_washers:
+            add_part(mesh, colors, mounting_washer(z), (0.39, 0.41, 0.40))
         add_part(mesh, colors, socket_head(z), (0.52, 0.54, 0.53))
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.78,
+    filename = WASHER_FILENAME if args.mounting_washers else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.78,
                         metallic=0.0, illustrative=True)
 
 
