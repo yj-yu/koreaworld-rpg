@@ -899,8 +899,8 @@
   },
   "hlod": {
     "file": "chunks/hlod.bin",
-    "blocks": 21717,
-    "bytes": 521220
+    "blocks": 21716,
+    "bytes": 521196
   },
   "places": [
     {
@@ -192263,8 +192263,8 @@
       "tx": -1,
       "tz": -3,
       "file": "c_-1_-3.bin",
-      "bytes": 12590,
-      "b": 277,
+      "bytes": 12416,
+      "b": 276,
       "r": 154,
       "maxH": 25,
       "sFile": "s_-1_-3.json",
@@ -192439,10 +192439,10 @@
       "tx": 5,
       "tz": -1,
       "file": "c_5_-1.bin",
-      "bytes": 10914,
-      "b": 184,
+      "bytes": 10892,
+      "b": 183,
       "r": 161,
-      "maxH": 156,
+      "maxH": 100,
       "sFile": "s_5_-1.json",
       "s": 20
     },
@@ -214541,8 +214541,8 @@
       "tx": 5,
       "tz": 19,
       "file": "c_5_19.bin",
-      "bytes": 7002,
-      "b": 122,
+      "bytes": 6836,
+      "b": 121,
       "r": 61,
       "maxH": 49,
       "sFile": "s_5_19.json",
@@ -219173,7 +219173,7 @@
   "stats": {
     "districts": 25,
     "chunkCount": 2624,
-    "buildings": 657993,
+    "buildings": 657990,
     "vworldBuildings": 682298,
     "overtureGapFillBuildings": 18369,
     "hanokBuildings": 23722,
@@ -219185,16 +219185,16 @@
     "roads": 190191,
     "signs": 25260,
     "signChunks": 1819,
-    "totalChunkBytes": 27429564,
-    "hlodBytes": 521244,
-    "hlodBlocks": 21718,
+    "totalChunkBytes": 27429202,
+    "hlodBytes": 521196,
+    "hlodBlocks": 21716,
     "terrainTiles": 869,
     "terrainOverviewBytes": 388283,
     "totalTerrainBytes": 28756079,
     "initial3x3Bytes": 229272,
     "initialTerrainBytes": 520647,
     "initialBootBytes": 126370,
-    "bytes": 27429208
+    "bytes": 27428846
   },
   "rooftopMeta": {
     "source": "calibrated-estimate",
