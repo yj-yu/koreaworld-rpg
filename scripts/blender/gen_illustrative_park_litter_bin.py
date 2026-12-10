@@ -5,6 +5,7 @@ Pass -- --service-hinges for the separate, unplaced hinged variant.
 Pass -- --aperture-trim for the separate, unplaced metal-surround variant.
 Pass -- --drip-groove for the separate, unplaced rain-cap variant.
 Pass -- --tapered-plinth for the separate, unplaced base variant.
+Pass -- --dark-pocket for the separate, unplaced deposit-pocket finish variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -23,6 +24,8 @@ HINGED_FILENAME = "park-litter-bin-illustrative-service-hinges.glb"
 TRIMMED_FILENAME = "park-litter-bin-illustrative-aperture-trim.glb"
 DRIP_GROOVE_FILENAME = "park-litter-bin-illustrative-drip-groove.glb"
 TAPERED_PLINTH_FILENAME = "park-litter-bin-illustrative-tapered-plinth.glb"
+DARK_POCKET_FILENAME = "park-litter-bin-illustrative-dark-pocket.glb"
+POCKET_BACK_DEPTH = 0.055
 
 
 def rectangle(mesh, half_width, depth, bottom, top):
@@ -48,7 +51,7 @@ def make_shell():
     # the pocket and the recessed back stops sightlines through the shell.
     mouth = rectangle(mesh, 0.191, -0.21, 0.710, 0.920)
     throat = rectangle(mesh, 0.180, -0.198, 0.721, 0.909)
-    pocket = rectangle(mesh, 0.180, 0.055, 0.575, 0.909)
+    pocket = rectangle(mesh, 0.180, POCKET_BACK_DEPTH, 0.575, 0.909)
     for outer, inner in ((back, front), (front, mouth), (mouth, throat), (throat, pocket)):
         join_loops(mesh, outer, inner)
     # Cut a shallow, continuous reveal around the closed rear service panel.
@@ -198,6 +201,7 @@ def main():
     variants.add_argument("--aperture-trim", action="store_true")
     variants.add_argument("--drip-groove", action="store_true")
     variants.add_argument("--tapered-plinth", action="store_true")
+    variants.add_argument("--dark-pocket", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
@@ -206,6 +210,12 @@ def main():
               else make_box(0.50, 0.36, 0.06, (0, 0, 0.03)))
     add_part(mesh, colors, plinth, (0.23, 0.25, 0.24))
     add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
+    if options.dark_pocket:
+        # Keep the painted lip and shade into the dark deposit pocket with
+        # vertex colors so the entire asset still uses one PBR primitive.
+        for vertex in mesh.verts:
+            if abs(vertex.co.y - POCKET_BACK_DEPTH) < 1e-6:
+                colors[vertex] = (0.12, 0.14, 0.13)
     add_part(mesh, colors, make_lid(options.drip_groove), (0.29, 0.34, 0.31))
     add_service_latch(mesh, colors)
     filename = FILENAME
@@ -219,6 +229,8 @@ def main():
         filename = DRIP_GROOVE_FILENAME
     if options.tapered_plinth:
         filename = TAPERED_PLINTH_FILENAME
+    if options.dark_pocket:
+        filename = DARK_POCKET_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
