@@ -12,27 +12,43 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-park-timber-edging-illustrative.glb"
+TREATED_TOPS_FILENAME = "seoul-park-timber-edging-illustrative-treated-tops.glb"
 STEEL = (0.45, 0.46, 0.43)
 STAKE = (0.31, 0.23, 0.16)
+TREATED_END_GRAIN = (0.42, 0.32, 0.23)
 
 
-def add_timber(mesh, colors, size, center, tint, bevel, *, crown_drop=0):
+def add_timber(mesh, colors, size, center, tint, bevel, *, crown_drop=0,
+               crown_tint=None):
     part = furniture.make_box(*size, center)
+    front = center[1] - size[1] / 2
+    top = center[2] + size[2] / 2
+    slope = crown_drop / size[1]
     if crown_drop:
-        front = center[1] - size[1] / 2
         for vertex in part.verts:
             if vertex.co.z > center[2]:
-                vertex.co.z -= crown_drop * (vertex.co.y - front) / size[1]
+                vertex.co.z -= slope * (vertex.co.y - front)
         part.normal_update()
     bmesh.ops.bevel(part, geom=list(part.edges), offset=bevel, segments=1,
                     affect="EDGES")
+    first = len(mesh.verts)
     furniture.add_part(mesh, colors, part, tint)
+    if crown_tint is not None:
+        mesh.verts.ensure_lookup_table()
+        # Tint the cut plane. The shared corners fade into the side color
+        # across the existing chamfer.
+        for vertex in mesh.verts[first:]:
+            _, y, z = vertex.co
+            if abs(z - (top - slope * (y - front))) < 1e-6:
+                colors[vertex] = crown_tint
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview-dir", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--treated-tops", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.preview_dir:
         parser.error("--blockout requires --preview-dir")
@@ -60,7 +76,8 @@ def main():
     for x in (-0.43, 0.43):
         # Slope the stake top away from the boards toward the planting bed.
         add_timber(mesh, colors, (0.072, 0.070, 0.366), (x, 0.069, 0.013),
-                   STAKE, 0.004, crown_drop=0.018)
+                   STAKE, 0.004, crown_drop=0.018,
+                   crown_tint=TREATED_END_GRAIN if args.treated_tops else None)
         for height, _ in board_courses:
             washer = furniture.make_cyl(0.012, 0.012, 0.002, 12,
                                         (x, -0.0455, height), bolt_axis)
@@ -70,7 +87,8 @@ def main():
             furniture.add_part(mesh, colors, head, STEEL)
 
     furniture.finalize_and_export(
-        FILENAME, mesh, colors, roughness=0.83, metallic=0, illustrative=True,
+        TREATED_TOPS_FILENAME if args.treated_tops else FILENAME,
+        mesh, colors, roughness=0.83, metallic=0, illustrative=True,
         surface_finishes=(("Galvanized fasteners", {"roughness": 0.48, "metallic": 0.7},
                            (STEEL,)),),
     )

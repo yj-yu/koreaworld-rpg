@@ -12,7 +12,8 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, finalize_and_expor
 
 FILENAME = "seoul-plant-saucer-illustrative.glb"
 MINERAL_FILENAME = "seoul-plant-saucer-illustrative-mineral-ring.glb"
-SEGMENTS = 24
+BASE_SEGMENTS = 24
+MINERAL_SEGMENTS = 36
 CLAY = (0.59, 0.34, 0.25)
 MINERAL = (0.77, 0.69, 0.57)
 # Radius, height and clay shade from the underside to the basin floor.
@@ -63,11 +64,12 @@ def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
+    segments = MINERAL_SEGMENTS if args.mineral_ring else BASE_SEGMENTS
     profile = [(*point, 0.0) for point in BLOCKOUT] if args.blockout else basin_profile(args.mineral_ring)
     for radius, height, shade, deposit in profile:
         ring = []
-        for i in range(SEGMENTS):
-            angle = tau * i / SEGMENTS
+        for i in range(segments):
+            angle = tau * i / segments
             vertex = mesh.verts.new((radius * cos(angle), radius * sin(angle), height))
             # Leave breaks and thin sections around the waterline.
             coverage = max(0.0, 0.57 + 0.33 * cos(3 * angle + 0.4) + 0.22 * sin(5 * angle))
@@ -79,8 +81,8 @@ def main():
 
     mesh.faces.new(reversed(rings[0]))
     for lower, upper in zip(rings, rings[1:]):
-        for i in range(SEGMENTS):
-            j = (i + 1) % SEGMENTS
+        for i in range(segments):
+            j = (i + 1) % segments
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
             face.smooth = lower[i].co.z != upper[i].co.z
     mesh.faces.new(rings[-1])
