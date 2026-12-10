@@ -136,3 +136,21 @@
 #ph .card em { font-style: normal; font-weight: 700; }
 #ph .qq { font-size: 16px; font-weight: 800; margin: 8px 0 2px; letter-spacing: -.02em; }
 #ph .btn.r { background: #dc2626; }
+/* 전화, 업적 */
+#ph .call { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 40px 18px 18px; text-align: center; background: linear-gradient(180deg, #1e293b, #0b1220); min-height: 100%; box-sizing: border-box; }
+#ph .call > i { font-style: normal; font-size: 56px; width: 96px; height: 96px; border-radius: 50%; background: #334155; display: grid; place-items: center; box-shadow: 0 0 0 8px rgba(255, 255, 255, .05), 0 0 0 16px rgba(255, 255, 255, .03); }
+#ph .call > b { font-size: 24px; margin-top: 16px; } #ph .call > small { color: #94a3b8; margin-top: 4px; font-variant-numeric: tabular-nums; }
+#ph .cbt { margin-top: auto; display: flex; gap: 48px; padding-bottom: 20px; }
+#ph .cbt button { all: unset; cursor: pointer; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; position: relative; }
+#ph .cbt button span { position: absolute; top: 68px; font-size: 11.5px; color: #cbd5e1; white-space: nowrap; }
+#ph .cbt .no { background: #ef4444; } #ph .cbt .yes { background: #22c55e; animation: phBob 1s infinite; }
+@keyframes phBob { 50% { transform: translateY(-4px); } }
+#ph .cq { margin: 26px 0 10px; font-size: 15px; line-height: 1.5; font-weight: 600; }
+#ph .call .btn { width: 100%; }
+#ph.ring.on { animation: phRing .5s infinite; }
+@keyframes phRing { 0%, 100% { transform: translate(0, -50%) rotate(0); } 25% { transform: translate(0, -50%) rotate(-1.2deg); } 75% { transform: translate(0, -50%) rotate(1.2deg); } }
+#ph .bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; margin-top: 5px; } #ph .bar i { display: block; height: 100%; background: #facc15; }
+#ph .ach { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid rgba(255, 255, 255, .06); font-size: 12.5px; opacity: .75; }
+#ph .ach.ok { opacity: 1; } #ph .ach > i { font-style: normal; font-size: 22px; width: 30px; text-align: center; } #ph .ach span { flex: 1; min-width: 0; }
+#ph .ach small { display: block; color: #94a3b8; font-size: 11px; } #ph .ach em { font-style: normal; text-align: right; font-weight: 800; font-size: 11.5px; color: #facc15; }
+#ph .bub[data-k] { cursor: pointer; }
