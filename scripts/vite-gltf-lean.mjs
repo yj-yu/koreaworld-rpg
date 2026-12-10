@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 // GLTFLoader 경량화: 이 게임이 쓸 수 없거나 쓰지 않는 확장 처리기를 번들에서 뺀다.
 // - KHR_texture_basisu, KHR_draco_mesh_compression: KTX2Loader,DRACOLoader를 어디서도 설정하지 않아 원래도 동작하지 않는다.
 //   draco는 원래처럼 같은 오류를 던지고, basisu는 원래처럼 대체 이미지로 넘어간다.
@@ -23,10 +25,31 @@ const DROP_RAW = [
   /this\.register\( function \( parser \) \{\s*return new GLTFMeshoptCompression\( parser, EXTENSIONS\.KHR_MESHOPT_COMPRESSION \);\s*\} \);/,
   /this\.register\( function \( parser \) \{\s*return new GLTFMeshGpuInstancing\( parser \);\s*\} \);/,
 ];
+const DROP_EXT = ['KHR_materials_diffuse_roughness', 'KHR_materials_dispersion', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_clearcoat', 'KHR_materials_sheen', 'KHR_materials_transmission', 'KHR_materials_volume', 'EXT_materials_bump', 'KHR_lights_punctual', 'EXT_texture_avif', 'KHR_materials_unlit', 'EXT_mesh_gpu_instancing', 'EXT_meshopt_compression', 'KHR_meshopt_compression'];
+// 빌드할 때 public GLB를 훑어 빠진 확장을 쓰는 파일이 생기면 경고한다(specular, ior은 glb-lite 가로수 전용이라 제외).
+function scanPublic(dir, hits = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) scanPublic(p, hits);
+    else if (/\.glb$/i.test(e.name)) {
+      try {
+        const fd = fs.openSync(p, 'r'), h = Buffer.alloc(20); fs.readSync(fd, h, 0, 20, 0);
+        const len = h.readUInt32LE(12), j = Buffer.alloc(len); fs.readSync(fd, j, 0, len, 20); fs.closeSync(fd);
+        const used = JSON.parse(j.toString()).extensionsUsed || [];
+        for (const x of used) if (DROP_EXT.includes(x)) hits.push(`${p}: ${x}`);
+      } catch {}
+    }
+  }
+  return hits;
+}
 export function gltfLeanPlugin() {
   return {
     name: 'seoul-gltf-lean',
     apply: 'build',
+    buildStart() {
+      const hits = fs.existsSync('public') ? scanPublic('public') : [];
+      if (hits.length) this.warn(`gltf-lean: ${hits.length} GLB(s) use extensions dropped from GLTFLoader, their effect will be missing:\n  ${hits.slice(0, 10).join('\n  ')}`);
+    },
     transform(code, id) {
       if (!/examples[\\/]jsm[\\/]loaders[\\/]GLTFLoader\.js$/.test(id)) return;
       let out = code, n = 0;
