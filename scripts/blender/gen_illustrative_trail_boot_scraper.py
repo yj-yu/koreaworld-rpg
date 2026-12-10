@@ -1,8 +1,10 @@
 """Generate an original, unplaced trail boot scraper. Front is glTF +Z.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_boot_scraper.py
+Append `-- --replaceable-brush` to export the bolted brush-block variant.
 """
 
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -15,8 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
+FILENAME = "trail-boot-scraper-illustrative.glb"
+REPLACEABLE_BRUSH_FILENAME = "trail-boot-scraper-illustrative-replaceable-brush.glb"
 
-def main():
+
+def main(*, replaceable_brush=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     painted_steel = (0.27, 0.34, 0.29)
@@ -46,9 +51,25 @@ def main():
 
     # The rear carrier seats into both cheeks. Staggered bristle bundles
     # leave small gaps between the tips so the strip reads as a brush.
-    add_part(mesh, colors, make_box(0.472, 0.042, 0.013, (0, 0.093, 0.0495)),
+    carrier_height = 0.009 if replaceable_brush else 0.013
+    add_part(mesh, colors, make_box(0.472, 0.042, carrier_height,
+                                   (0, 0.093, 0.043 + carrier_height / 2)),
              galvanized_steel)
-    for row_y, count in ((0.084, 15), (0.102, 14)):
+    tuft_rows = ((0.084, 15), (0.102, 14))
+    if replaceable_brush:
+        # Seat a separate timber block on the steel carrier. Exposed end tabs
+        # leave room for a tool to reach both bolts above the bristle roots.
+        block = make_box(0.440, 0.037, 0.010, (0, 0.093, 0.052))
+        bmesh.ops.bevel(block, geom=list(block.edges), offset=0.0015,
+                       segments=1, affect="EDGES")
+        add_part(mesh, colors, block, (0.51, 0.36, 0.23))
+        for x in (-0.207, 0.207):
+            head = make_cyl(0.006, 0.007, 0.005, 6, (x, 0.093, 0.059),
+                            cap_bot=False)
+            add_part(mesh, colors, head, anchor_steel)
+        tuft_rows = ((0.084, 13), (0.102, 12))
+
+    for row_y, count in tuft_rows:
         for index in range(count):
             x = (index - (count - 1) / 2) * 0.030
             height = (0.028, 0.031, 0.029)[index % 3]
@@ -57,9 +78,13 @@ def main():
                             cap_bot=False)
             add_part(mesh, colors, tuft, color)
 
-    finalize_and_export("trail-boot-scraper-illustrative.glb", mesh, colors,
+    filename = REPLACEABLE_BRUSH_FILENAME if replaceable_brush else FILENAME
+    finalize_and_export(filename, mesh, colors,
                         roughness=0.65, metallic=0.25, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replaceable-brush", action="store_true")
+    script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(replaceable_brush=parser.parse_args(script_args).replaceable_brush)
