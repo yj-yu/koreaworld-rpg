@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wall_weep_sleeve.py
 Pass -- --runoff-stain to export the weathered variant.
+Pass -- --runoff-trail to export the unplaced downward runoff variant.
 """
 import sys
 from pathlib import Path
@@ -20,13 +21,17 @@ CUT_EDGE = (0.49, 0.50, 0.49)
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--runoff-stain"]):
-        raise SystemExit("Expected no arguments or --runoff-stain after --")
-    weathered = bool(args)
+    if args not in ([], ["--runoff-stain"], ["--runoff-trail"]):
+        raise SystemExit("Expected no arguments, --runoff-stain, or --runoff-trail after --")
+    weathered = args == ["--runoff-stain"]
+    runoff = args == ["--runoff-trail"]
     clear_scene()
     # Depth is measured outward from the wall face. The grout sits in a
     # shallow chase, and the pipe has a straight barrel and eased cut edge.
     fade_ring = ((0.000, 0.108, CONCRETE, False),) if weathered else ()
+    if runoff:
+        fade_ring = tuple((0.000, radius, CONCRETE, False)
+                          for radius in (0.116, 0.096, 0.078))
     mesh, colors = build_insert((
         (-0.100, 0.140, CONCRETE, True),
         (0.000, 0.140, CONCRETE, True),
@@ -42,6 +47,22 @@ def main():
         (-0.080, 0.046, BACK, False),
     ))
     filename = FILENAME
+    if runoff:
+        filename = "seoul-wall-weep-illustrative-runoff-trail.glb"
+        # Blend a broad damp mark under the lip into a narrower, offset
+        # tail. End the stain inside the insert so its seam stays neutral.
+        for vertex in mesh.verts:
+            x, y, z = vertex.co
+            if y != 0 or z >= 0 or colors[vertex] != CONCRETE:
+                continue
+            radius = (x * x + z * z) ** 0.5
+            fall = min(1.0, max(0.0, (radius - 0.064) / 0.052))
+            half_width = 0.036 - 0.012 * fall
+            center = 0.003 + 0.009 * fall
+            strength = (1 - fall) * max(0.0, 1 - abs(x - center) / half_width)
+            stain = (0.43, 0.39, 0.33)
+            colors[vertex] = tuple(base + strength * (tone - base)
+                                   for base, tone in zip(CONCRETE, stain))
     if weathered:
         filename = "seoul-wall-weep-illustrative-runoff-stain.glb"
         # Tone the concrete just below the sleeve. The added coplanar ring
