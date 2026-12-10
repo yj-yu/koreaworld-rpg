@@ -89,7 +89,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     uniforms: {
       uF: { value: new THREE.Vector3(0, 0.85, 0) },
       uL: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
-      uC: { value: [0x1d4b6a, 0x347194, 0xa8cee9, 0xfff3db].map(x => new THREE.Color(x)) },
+      uC: { value: [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff3db].map(x => new THREE.Color(x)) },
       uA: { value: new Float32Array(brA) }, uB: { value: new Float32Array(brB) }, uP: { value: new Float32Array(brC) },
     },
     defines: { NB: litN },
@@ -334,7 +334,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color.setScalar(night ? 1 : 0.72); }
       if (fountainMesh) { fountainMesh.visible = lv > 0; fountainMat.uniforms.uA.value = night ? 0.86 : 0.56; }
       if (sunDir) u.uL.value.copy(sunDir);
-      const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x112036, 0x203752, 0xa8827a, 0xffd280, 0.08] : [0x153e59, 0x275d7d, 0x8ab8dc, 0xfff7e2, 0];
+      const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x112036, 0x203752, 0xa8827a, 0xffd280, 0.08] : [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff7e2, 0]; // 낮: 실제 한강처럼 탁한 청회녹색(예전 남색은 바다 같았음)
       for (let i = 0; i < 4; i++) u.uC.value[i].setHex(pal[i]);
       accentMat.emissiveIntensity = pal[4];
     },
