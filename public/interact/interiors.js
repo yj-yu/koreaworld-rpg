@@ -268,8 +268,19 @@ export function buildInterior(THREE, kind, name, menu) {
     pm.instanceMatrix.needsUpdate = true;
   }
   if (pm) { update(0, 0, Dp); pm.frustumCulled = false; pm.layers.set(LAYER); g.add(pm); }
+  // 자리에서 주문하면 앞 탁자에 음식(식당: 쟁반, 밥, 국, 반찬 3개 / 카페: 잔과 받침)을 올림
+  let food = null;
+  function serve(x, z, yaw) {
+    if (food) { g.remove(food); food.geometry.dispose(); }
+    const sx = Math.sin(yaw), sz = Math.cos(yaw), fx = x + sx * 0.5, fz = z + sz * 0.5, it = kind === 'cafe'
+      ? [[0, 0, 0.09, 0.015, '#f3efe8'], [0, 0.04, 0.045, 0.08, '#f8f6f2'], [0, 0.085, 0.04, 0.005, '#5a3a22']]
+      : [[0, 0, 0.26, 0.02, '#8a5a3a'], [-0.09, 0.04, 0.06, 0.06, '#f4f1ea'], [-0.09, 0.072, 0.055, 0.005, '#fafafa'], [0.09, 0.04, 0.07, 0.06, '#3a2a22'], [0.09, 0.072, 0.065, 0.005, '#c0632f'], [-0.1, 0.02, 0.035, 0.02, '#e8e2d6', 0.13], [0, 0.02, 0.035, 0.02, '#e8e2d6', 0.13], [0.1, 0.02, 0.035, 0.02, '#e8e2d6', 0.13], [-0.1, 0.032, 0.03, 0.004, '#c23b22', 0.13], [0, 0.032, 0.03, 0.004, '#5b8c3a', 0.13], [0.1, 0.032, 0.03, 0.004, '#d9b45a', 0.13]];
+    food = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16), mat, it.length);
+    it.forEach(([u, y, r, h, col, w = 0], i) => { V.set(fx + Math.cos(yaw) * u - sx * w, 0.775 + y + h / 2, fz - Math.sin(yaw) * u - sz * w); food.setMatrixAt(i, M.compose(V, Q, S.set(r, h, r))); food.setColorAt(i, C.set(col)); });
+    food.frustumCulled = false; food.layers.set(LAYER); g.add(food);
+  }
   return {
-    group: g, W, D: Dp, H, update, door: [0, Dp / 2 - 0.6], counter, seats, spots, solid,
+    group: g, W, D: Dp, H, update, serve, kind, door: [0, Dp / 2 - 0.6], counter, seats, spots, solid,
     dispose() { g.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); },
   };
 }
