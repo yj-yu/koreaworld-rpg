@@ -497,7 +497,7 @@ export function createNpcManager(
     if (a.kdT > 0) {
       a.kdT -= dt;
       if (a.kdA) {
-        a.kdVy -= 19 * dt; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y += a.kdVy * dt; a.kdR -= 6 * dt;
+        a.kdVy -= 19 * dt; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y += a.kdVy * dt; a.kdR += a.kdS * dt;
         const g = groundAt(a, a.y + 1);
         if (a.y <= g && a.kdVy < 0) { a.y = g; a.kdA = false; a.kdR = -1.5; }
       } else { a.kdVx *= .9; a.kdVz *= .9; a.x += a.kdVx * dt; a.z += a.kdVz * dt; a.y = groundAt(a, a.y); a.kdR += (a.kdT < 1 ? -a.kdR : 0) * min(1, dt * 4); }
@@ -511,8 +511,9 @@ export function createNpcManager(
     const sg = PC.v >= 0 ? 1 : -1, al = (dx * PC.fx + dz * PC.fz) * sg, sd = dx * PC.fz - dz * PC.fx, v = abs(PC.v);
     if (al > -PC.hl - .3 && al < PC.hl + .35 && abs(sd) < PC.hw + .3 && v > 2.2) {
       // 치임: 차 속도 방향으로 튕겨 나간 뒤 쓰러진다.
-      a.kdT = 4.5 + min(3, v * .12); a.kdA = true; a.kdR = 0;
-      a.kdVx = PC.fx * sg * v * .55; a.kdVz = PC.fz * sg * v * .55; a.kdVy = 2.5 + v * .18;
+      const push = v * .55, side = sd >= 0 ? 1 : -1;
+      a.kdT = 4.5 + min(3, v * .12); a.kdA = true; a.kdR = 0; a.kdS = -(4 + v * .3);
+      a.kdVx = PC.fx * sg * push + PC.fz * side * 1.6; a.kdVz = PC.fz * sg * push - PC.fx * side * 1.6; a.kdVy = 2.5 + v * .18;
       a.y = (a.y ?? PC.y) + .2; a.wt = 0;
       if (st.car) st.car.speed *= .82;
       if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, lifeText('rPed')); }
@@ -524,6 +525,7 @@ export function createNpcManager(
       if (Math.random() < cl(1.2 - v / 20, .2, .95)) {
         const side = sd >= 0 ? 1 : -1, ds = 6.5;
         a.dgT = (PC.hw + 1.6 - abs(sd)) / ds + .2; a.dgX = PC.fz * side * ds; a.dgZ = -PC.fx * side * ds; a.wt = 0;
+        turn(a, a.dgX, a.dgZ, 1);
         return 2;
       }
     }
