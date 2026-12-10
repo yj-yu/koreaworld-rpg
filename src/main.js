@@ -509,8 +509,10 @@ function stepWorld(dt, fdt, live) {
   if (live) univOnline.update(dt); quests?.update(dt); R.npc?.update(dt, P, env.tod, weather.mode);
 }
 
-(function loop() {
+let lastF = 0;
+(function loop(now) {
   requestAnimationFrame(loop);
+  if (st.fpsCap && now - lastF < 1e3 / st.fpsCap - 3) return; lastF = now; // 배터리 절약: 프레임 제한
   const raw = clock.getDelta(), dt = Mn(raw, .05), fdt = Mn(raw, 1);
   stepWorld(dt, fdt, 1); updateHud(dt); map.drawMini(st, camera); renderer.render(scene, camera); env.recordFrame(fdt);
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }

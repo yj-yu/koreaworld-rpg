@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 
+CAP_SHOULDER_ANGLES = (0, 30, 60, 90)
 FILENAME = "seoul-bollard-illustrative-flanged.glb"
 WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
 CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
@@ -57,6 +58,27 @@ def add_shell(vertices, faces, finishes, rings):
         start += sides
     faces.append(tuple(range(start, start + sides)))
     finishes.append(rings[-1][2])
+
+
+def shade_cap_shoulder(mesh, rings):
+    sides = len(rings[0][0])
+    first_ring = len(rings) - len(CAP_SHOULDER_ANGLES)
+    first_face = 1 + first_ring * sides  # The bottom cap precedes the wall quads.
+    end_face = 1 + (len(rings) - 1) * sides
+    normals = [(0.0, 0.0, 0.0)] * len(mesh.loops)
+    for face_index in range(first_face, end_face):
+        face = mesh.polygons[face_index]
+        face.use_smooth = True
+        nx, ny, _ = face.normal
+        horizontal = math.hypot(nx, ny)
+        # Follow the quarter-round in elevation while keeping each clipped
+        # side's own horizontal normal. This preserves the square cap's corners.
+        for loop_index in face.loop_indices:
+            ring_index = mesh.loops[loop_index].vertex_index // sides
+            angle = math.radians(CAP_SHOULDER_ANGLES[ring_index - first_ring])
+            reach = math.cos(angle) / horizontal
+            normals[loop_index] = (nx * reach, ny * reach, math.sin(angle))
+    mesh.normals_split_custom_set(normals)
 
 
 def anchor_rings(x, y, round_washers):
@@ -140,7 +162,7 @@ def main():
             # top. Keep the tangency endpoints and add two meridian samples.
             radius = 0.008
             shoulder = []
-            for degrees in (30, 60):
+            for degrees in CAP_SHOULDER_ANGLES[1:-1]:
                 angle = math.radians(degrees)
                 reach = math.cos(angle)
                 shoulder.append((0.052 + radius * reach, 0.006 + 0.002 * reach,
@@ -170,6 +192,8 @@ def main():
         mesh.materials.append(material)
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
+    if args.formed_cap:
+        shade_cap_shoulder(mesh, rings)
 
     bollard = bpy.data.objects.new("Illustrative flanged bollard", mesh)
     bpy.context.collection.objects.link(bollard)
