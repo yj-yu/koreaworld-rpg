@@ -15,6 +15,7 @@ import { createZeroHitch } from './zero-hitch.js';
 import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
+import './ui/ui.css';
 
 const D = document, $ = id => D.getElementById(id), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const bar = $('bar').firstElementChild, setP = v => { bar.style.width = Mn(100, Mr(v * 100)) + '%'; };
@@ -161,6 +162,8 @@ const ensureNpc = () => (R.npc ? Promise.resolve(R.npc) : (npcP ||= getLazy().th
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { R.npc?.dispose(); R.npc = npcP = null; };
 const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
+const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
+const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P }))));
 
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
@@ -174,6 +177,7 @@ const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
+$('menu-btn').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity()].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -219,7 +223,7 @@ addEventListener('mousemove', e => {
   const [dx, dy] = D.pointerLockElement === canvas ? [e.movementX, e.movementY] : drag ? [e.clientX - drag[0], e.clientY - drag[1]] : [0, 0];
   if (drag && D.pointerLockElement !== canvas) drag = [e.clientX, e.clientY];
   if (!dx && !dy) return;
-  st.camYaw -= dx * .0025; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * .0025)); st.lastMouse = performance.now();
+  const k = .0025 * (st.sens || 1); st.camYaw -= dx * k; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * k * (st.invY ? -1 : 1))); st.lastMouse = performance.now();
 });
 D.addEventListener('pointerlockchange', () => { $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
 canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
@@ -426,7 +430,7 @@ const stBtn = $(HP[17]); stBtn.style.display = 'block';
 stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
   try { if (localStorage.getItem(LSK[6]) === 'avatar') setSkinMode('avatar', true); else if (localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
-  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks();
+  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi();
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
@@ -460,6 +464,7 @@ const G = {
   get snu() { return zones.get('snu'); }, get perf() { return env.perf; },
   streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
+  get ui() { return R.ui; }, ensureUi,
   setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; });

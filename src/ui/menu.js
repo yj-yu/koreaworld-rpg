@@ -1,0 +1,130 @@
+// 공용 게임 메뉴(Esc), 설정, 도움말, 내 장소, 첫 방문 가이드. 마크업은 index.html(#ui-menu, #ui-coach), 스타일은 ui.css.
+// 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
+const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
+const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
+const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const DEF = { q: '', sens: 1, inv: 0, zoom: 100, mini: 1, dock: 1, jump: 1, guide: 0, places: [] };
+const MAXP = 12;
+
+export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P }) {
+  const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
+  const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
+  const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
+  const press = code => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, key: code === 'Slash' ? '/' : code, bubbles: true })); };
+  const isBusy = () => busy.some(f => { try { return f(); } catch {} });
+  let tab = 'quick', isOpen = false;
+
+  function apply() {
+    st.sens = s.sens; st.invY = !!s.inv;
+    D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
+    for (const k of ['mini', 'keys', 'jump']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
+  }
+  if (s.q) env.setQuality(s.q);
+  apply();
+
+  function render(t = tab) {
+    tab = t;
+    for (const b of root.querySelectorAll('.ui-tabs button')) b.classList.toggle('on', b.dataset.t === t);
+    for (const b of root.querySelectorAll('.ui-body')) b.hidden = b.dataset.p !== t;
+    const p = here();
+    $('ui-where').textContent = where() || '알 수 없는 곳'; $('ui-ll').textContent = `${p.lat}, ${p.lon}`;
+    $('ui-pn').textContent = s.places.length;
+    $('ui-pl').innerHTML = s.places.map((q, i) => `<div class="ui-li"><div><b>${esc(q.n)}</b><small>${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}</small></div><button type="button" class="ui-b pri" data-go="${i}">이동</button><button type="button" class="ui-b" data-rn="${i}">이름</button><button type="button" class="ui-b" data-del="${i}">삭제</button></div>`).join('');
+    root.querySelector('.ui-empty').hidden = !!s.places.length;
+    const q = s.q || env.perf?.quality;
+    for (const g of root.querySelectorAll('.ui-seg')) for (const b of g.children) b.classList.toggle('on', b.dataset.v === String(g.dataset.s === 'q' ? q : s[g.dataset.s]));
+    for (const b of root.querySelectorAll('[data-g]')) { b.classList.toggle('on', !!s[b.dataset.g]); b.setAttribute('aria-pressed', !!s[b.dataset.g]); }
+    const r = root.querySelector('[data-r]'); r.value = s.sens; r.nextElementSibling.textContent = s.sens.toFixed(1);
+    if (t === 'help') $('ui-help').innerHTML = [...Object.values(window.__keyHelp || {}).map(([a, , rows]) => [a, rows]), ...extra]
+      .map(([a, rows]) => `<section><h4>${esc(a)}</h4>${rows.map(([l, k]) => `<div><span>${esc(l)}</span><kbd>${esc(k)}</kbd></div>`).join('')}</section>`).join('');
+  }
+
+  function savePlace() {
+    if (s.places.length >= MAXP) return toast(`내 장소는 ${MAXP}곳까지 저장됩니다`);
+    const p = here(); s.places.unshift({ n: where() || `${p.lat}, ${p.lon}`, ...p }); save(); toast('⭐ 내 장소에 저장했습니다'); render('places');
+  }
+  const ACT = {
+    save: savePlace,
+    link() {
+      const p = here(), u = `${location.origin}${location.pathname}?lat=${p.lat}&lon=${p.lon}&label=${encodeURIComponent(where())}`;
+      const fb = () => { history.replaceState(null, '', u); toast('🔗 주소창에 위치 링크를 넣었습니다. 복사해 공유하세요'); };
+      navigator.clipboard ? navigator.clipboard.writeText(u).then(() => toast('🔗 위치 링크를 복사했습니다. 열면 같은 곳에서 시작합니다'), fb) : fb();
+    },
+    unstuck() { const r = nearestRoad(P.x, P.z, 400); close(); r ? safeTeleport(r.x, r.z, '가까운 길') : toast('가까운 길을 찾지 못했습니다. 지도(M)에서 이동해 보세요'); },
+    guide() { close(); startGuide(); },
+    reset() { Object.assign(s, { ...DEF, places: s.places, guide: 1 }); save(); env.setQuality(D.body.classList.contains('mb-touch') ? 'low' : 'high'); apply(); render(); },
+  };
+
+  root.addEventListener('click', e => {
+    if (e.target === root) return close();
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset, g = b.parentElement.dataset.s;
+    if (b.classList.contains('ui-x')) return close();
+    if (d.t) return render(d.t);
+    if (d.k) { close(); return press(d.k); }
+    if (d.a) return ACT[d.a]();
+    if (d.go) { const q = s.places[+d.go], [x, z] = toXZ(q.lat, q.lon); close(); return safeTeleport(x, z, q.n, q.lat, q.lon); }
+    if (d.del) { s.places.splice(+d.del, 1); save(); return render(); }
+    if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') env.setQuality(d.v); apply(); return render(); }
+    if (d.rn) {
+      const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
+      b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();
+      const done = ok => { if (ok && inp.value.trim()) { q.n = inp.value.trim(); save(); } inp.onblur = null; render(); };
+      inp.onkeydown = ev => { if (ev.key === 'Enter') done(1); };
+      inp.onblur = () => done(1);
+    }
+  });
+  root.addEventListener('input', e => { if (e.target.dataset.r) { s.sens = +e.target.value; save(); apply(); render(); } });
+
+  function open(t) {
+    if (isOpen && (!t || t === tab)) return close();
+    isOpen = true; keys.clear(); D.exitPointerLock?.(); root.classList.add('open'); coach.classList.add('dim'); render(t || tab);
+  }
+  function close() { isOpen = false; root.classList.remove('open'); coach.classList.remove('dim'); }
+
+  // F1은 도움말. Esc는 마우스가 풀려 있고 다른 창이 없을 때 메뉴를 연다. 메뉴가 열린 동안 게임 키는 막는다.
+  addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName);
+    if (typing && !root.contains(D.activeElement)) return;
+    if (e.code === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); return open('help'); }
+    if (e.code === 'Escape') {
+      if (isOpen) { e.stopImmediatePropagation(); return close(); }
+      if (!e.repeat && !D.pointerLockElement && !isBusy()) { e.stopImmediatePropagation(); open(); }
+    } else if (isOpen && !e.code.startsWith('F')) e.stopImmediatePropagation();
+  }, true);
+
+  // 시작 화면의 이어하기용 지난 위치
+  setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);
+
+  // 첫 방문 가이드: 해당 행동을 하면 다음 단계, 25초가 지나도 넘어간다
+  let tm = 0;
+  function startGuide() {
+    clearInterval(tm);
+    const p0 = [P.x, P.z, st.camYaw + st.camPitch], steps = [...$('uc-steps').children], dots = coach.querySelectorAll('.uc-dots i');
+    const DONE = [
+      () => Math.hypot(P.x - p0[0], P.z - p0[1]) > 8, () => Math.abs(st.camYaw + st.camPitch - p0[2]) > .8,
+      () => st.mode !== 'walk', () => map.bigOpen || anyOpen(), () => isOpen,
+    ];
+    let i = 0, t = 0;
+    const show = () => { steps.forEach((e, k) => { e.hidden = k !== i; dots[k].className = k < i ? 'ok' : k === i ? 'on' : ''; }); $('uc-n').textContent = `${i + 1}/${steps.length}`; };
+    const end = () => { clearInterval(tm); coach.classList.remove('open'); s.guide = 1; save(); };
+    coach.querySelector('button').onclick = end;
+    coach.classList.add('open'); show();
+    tm = setInterval(() => {
+      if (!DONE[i]() && (t += .25) < 25) return;
+      coach.classList.add('pass'); setTimeout(() => coach.classList.remove('pass'), 450);
+      if (++i >= steps.length) { toast('준비 끝! 즐거운 여행 되세요'); return end(); }
+      t = 0; show();
+    }, 250);
+  }
+  if (!s.guide) setTimeout(startGuide, 1500);
+
+  return {
+    open, close, startGuide, settings: s,
+    get isOpen() { return isOpen; },
+    addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
+    addBusy: fn => busy.push(fn),
+  };
+}
