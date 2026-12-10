@@ -286,7 +286,7 @@
   "half_w": 6.0,
   "step": 10.0,
   "terrace_p": 0.35,
-  "lamp_every": 3,
+  "lamp_every": 5,
   "reclass_from": [
    4,
    5
@@ -395,7 +395,7 @@
   "half_w": 5.0,
   "step": 6.0,
   "terrace_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [],
   "pot_p": 0.6
  },
@@ -419,7 +419,7 @@
   "half_w": 8.0,
   "step": 6.0,
   "terrace_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [],
   "pot_p": 0.6
  },
@@ -517,7 +517,7 @@
   "step": 6.0,
   "terrace_p": 0.5,
   "pot_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [],
   "style": "plastic"
  },
@@ -545,7 +545,7 @@
   "step": 8.0,
   "terrace_p": 0.5,
   "pot_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [
    4,
    5
@@ -576,7 +576,7 @@
   "step": 6.0,
   "terrace_p": 0.5,
   "pot_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [],
   "style": "plastic"
  },
@@ -606,7 +606,7 @@
   "step": 9.0,
   "terrace_p": 0.4,
   "pot_p": 0.35,
-  "lamp_every": 5,
+  "lamp_every": 7,
   "reclass_from": []
  },
  "ikseon": {
@@ -635,7 +635,7 @@
   "step": 6.0,
   "terrace_p": 0.5,
   "pot_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [
    4,
    5
@@ -665,7 +665,7 @@
   "step": 6.0,
   "terrace_p": 0.45,
   "pot_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [
    4,
    5
@@ -697,7 +697,7 @@
   "step": 9.0,
   "terrace_p": 0.4,
   "pot_p": 0.35,
-  "lamp_every": 5,
+  "lamp_every": 7,
   "reclass_from": []
  },
  "mullae": {
@@ -726,7 +726,7 @@
   "step": 6.0,
   "terrace_p": 0.45,
   "pot_p": 0.5,
-  "lamp_every": 4,
+  "lamp_every": 6,
   "reclass_from": [],
   "style": "plastic"
  }

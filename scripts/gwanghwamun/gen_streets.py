@@ -227,7 +227,8 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
         """을지로 노가리 골목 바깥 자리: 낮은 플라스틱 탁자, 등받이 없는 의자, 맥주 상자 (색과 배치 추정)."""
         y = H(x, z) + 0.06; ca, sa = math.cos(yaw), math.sin(yaw)
         box(STONE, x, z, 0.75, 0.75, y + 0.62, y + 0.66, [0xd8d4c8, 0x3a6ab0, 0xc8302a][k % 3], yaw=yaw)
-        box(STONE, x, z, 0.5, 0.5, y, y + 0.62, 0xb8b4a8, yaw=yaw, top=False)   # 다리 넷 대신 한 덩어리 받침
+        for u, v in ((-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)):
+            box(STONE, x + u * ca - v * sa, z + u * sa + v * ca, 0.05, 0.05, y, y + 0.62, 0xb8b4a8, yaw=yaw, top=False)
         for u, v in ((-0.7, 0), (0.7, 0), (0, -0.7), (0, 0.7)):
             box(STONE, x + u * ca - v * sa, z + u * sa + v * ca, 0.32, 0.32, y, y + 0.42, [0x2a5ab0, 0xc83028, 0x2a8a4a][(k + int(u * 3 + v * 7)) % 3], yaw=yaw)
         if k % 3 == 0:
@@ -237,10 +238,11 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
         y = H(x, z) + 0.06
         cyl(STONE, x, z, 0.04, 0.04, y, y + 0.72, 0x2a2a2a, n=5, top=False)
         cyl(STONE, x, z, 0.4, 0.4, y + 0.72, y + 0.76, [0xe8e4dc, 0x3a3634, 0xa07850][k % 3], n=10)
-        for sgn in (-1, 1):   # 의자: 앉음판과 가운데 다리 하나 (면 수 절약)
+        for sgn in (-1, 1):   # 의자: 앉음판과 가운데 다리 하나 (다리 넷)
             cx, cz = x + math.cos(yaw) * 0.65 * sgn, z + math.sin(yaw) * 0.65 * sgn
             box(STONE, cx, cz, 0.42, 0.42, y + 0.42, y + 0.46, 0x2e2c2a, yaw=yaw)
-            box(STONE, cx, cz, 0.06, 0.3, y, y + 0.42, 0x2e2c2a, yaw=yaw, top=False)
+            for u, v in ((-0.18, -0.18), (0.18, -0.18), (-0.18, 0.18), (0.18, 0.18)):   # 다리 넷 (가까이서 보이는 품질 유지)
+                box(STONE, cx + u * math.cos(yaw) - v * math.sin(yaw), cz + u * math.sin(yaw) + v * math.cos(yaw), 0.04, 0.04, y, y + 0.42, 0x2e2c2a, yaw=yaw, top=False)
         if k % 2 == 0:
             cyl(STONE, x, z, 0.025, 0.025, y + 0.76, y + 2.3, 0xd8d4cc, n=4, top=False)
             cyl(STONE, x, z, 1.25, 0.05, y + 2.0, y + 2.45, [0xf0ece2, 0x2f4a3a, 0x7a2a22][(k // 2) % 3], n=6)
@@ -249,7 +251,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
         y = H(x, z) + 0.06; r0 = K.rng.uniform(0.36, 0.48); ph = r0 * 1.3
         cyl(STONE, x, z, r0 * 0.82, r0, y, y + ph, [0x6d6a66, 0x8a6f5a, 0x3f4347, 0xa39d92][k % 4], n=8)
         blob(STONE, x, y + ph + 0.16, z, r0 * 0.9, 0.3, r0 * 0.9, K.rng.choice([0x5a8540, 0x6a8f45, 0x4f7a3a]), jit=0.18, sub=0)
-        for _ in range(2):
+        for _ in range(1):   # 꽃 한 송이 무리 (면 수 절약, 의자 다리 대신 여기서 줄인다)
             a = K.rng.uniform(0, 6.28); rr = K.rng.uniform(0.1, r0 * 0.5)
             blob(STONE, x + rr * math.cos(a), y + ph + 0.36, z + rr * math.sin(a), 0.12, 0.08, 0.12, K.rng.choice([0xc0405a, 0xe0b040, 0xf0f0e8, 0x9a5ab0]), jit=0.1, sub=0)
     def ginkgo(x, z, y):

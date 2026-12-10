@@ -153,11 +153,45 @@ export async function createCityInteract(g) {
       if (fx === 'repair') { c.hp = 100; c.wrecked = false; }
       g.toast(say); pop(fx === 'fuel' ? '⛽' : '🔧'); return;
     }
+    if (fx === 'song' && inside?.room.kind === 'kara') return singGame();
     if (fx === 'song') { song(); g.toast(fmt(say, { s: 70 + Math.floor(Math.random() * 31) })); return; }
     if (fx === 'game') { if (inside?.room.kind === 'pc') return aimGame(); g.toast(pick(say)); return; }
     if (fx === 'flash') { flashSnd(); flash.classList.add('on'); setTimeout(() => flash.classList.remove('on'), 120); g.toast(say); return; }
     if (fx === 'fade') { fade.classList.add('on'); setTimeout(() => { fade.classList.remove('on'); g.toast(say); }, 2200); return; }
     g.toast(say || '');
+  }
+  // 노래방 미니게임: 자작곡 멜로디 음표가 오른쪽에서 흘러오면 선에 닿을 때 Space,클릭,터치. 맞힌 음은 그 음높이로 소리 나고 끝에 점수
+  const tone = (f, len, vol = 0.12, type = 'triangle', at = 0) => { try { ac ||= new AudioContext(); const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(vol, t + 0.02); v.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len + 0.02); } catch {} };
+  function singGame() {
+    const S = pick(J.songs), BEAT = S.beat, notes = []; let tt = 2;
+    S.notes.forEach(([m, b], i) => { notes.push({ t: tt, m, f: 440 * 2 ** ((m - 69) / 12), s: S.lyr.split(' ')[i] || '', hit: 0 }); tt += b * BEAT; });
+    const END = tt + 1.2, wrap = el('div', 'ci-game ci-kara', null, D.body), cv = el('canvas', null, null, wrap), hud = el('div', 'ci-game-hud', '', wrap);
+    const x = cv.getContext('2d'); let W = 0, H = 0, t0 = performance.now(), done = false, raf = 0, beatN = -1, pts = 0, judge = '', jt = 0;
+    W = cv.width = wrap.clientWidth; H = cv.height = wrap.clientHeight;
+    const lo = Math.min(...S.notes.map(n => n[0])), hi = Math.max(...S.notes.map(n => n[0])), Y = m => H * 0.68 - (m - lo) / Math.max(1, hi - lo) * H * 0.45, HX = W * 0.22, PX = W * 0.28;
+    const press = () => { if (done) return; const now = (performance.now() - t0) / 1000; let best = null;
+      for (const n of notes) if (!n.hit && Math.abs(n.t - now) < 0.32 && (!best || Math.abs(n.t - now) < Math.abs(best.t - now))) best = n;
+      if (!best) { judge = T.karaMiss; jt = now; return; } const e = Math.abs(best.t - now); best.hit = e < 0.13 ? 2 : 1; pts += best.hit; judge = best.hit > 1 ? T.karaPerfect : T.karaGood; jt = now; tone(best.f, BEAT * 0.9, 0.16, 'sine'); tone(best.f * 2, BEAT * 0.5, 0.03, 'triangle'); };
+    const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); press(); } else if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } };
+    D.addEventListener('keydown', key, true); cv.onpointerdown = press;
+    function end() { if (done) return; done = true; cancelAnimationFrame(raf); D.removeEventListener('keydown', key, true);
+      const sc = Math.max(40, Math.min(100, Math.round(40 + 60 * pts / (notes.length * 2)))); hud.textContent = fmt(T.karaEnd, { n: sc, t: S.title });
+      if (sc >= 90) song(); else sfx('pay'); setTimeout(() => { wrap.remove(); g.toast(fmt(T.song, { s: sc })); }, 3000); }
+    const loop = () => {
+      const now = (performance.now() - t0) / 1000; if (now >= END) return end();
+      const b = Math.floor(now / BEAT); if (b !== beatN && now > 0.5) { beatN = b; tone(b % 4 ? 110 : 82.4, 0.12, b % 4 ? 0.05 : 0.09, 'sine'); } // 반주 박자
+      const gr = x.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#1e1b4b'); gr.addColorStop(1, '#831843'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      x.fillStyle = 'rgba(253,224,71,.9)'; x.fillRect(HX - 2, H * 0.15, 4, H * 0.6);
+      x.font = `bold ${Math.round(H * 0.045)}px Pretendard, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (let i = 0; i < notes.length; i++) { const n = notes[i], nx = HX + (n.t - now) * PX, w = Math.max(18, ((notes[i + 1]?.t ?? n.t + BEAT) - n.t) * PX - 6); if (nx + w < 0 || nx > W) continue;
+        x.fillStyle = n.hit === 2 ? '#fde047' : n.hit ? '#a7f3d0' : n.t < now - 0.32 ? 'rgba(255,255,255,.25)' : '#f0abfc'; x.fillRect(nx, Y(n.m) - 9, w, 18); x.fillStyle = '#fff'; x.fillText(n.s, nx + 14, Y(n.m) - 26); }
+      x.font = `bold ${Math.round(H * 0.06)}px Pretendard, sans-serif`; let lx = W * 0.5 - notes.length * H * 0.03;
+      notes.forEach((n, i) => { x.fillStyle = n.t <= now ? '#38bdf8' : '#fff'; x.fillText(n.s, lx + i * H * 0.06 + H * 0.03, H * 0.88); });
+      if (now - jt < 0.5) { x.fillStyle = '#fde047'; x.font = `bold ${Math.round(H * 0.07)}px Pretendard, sans-serif`; x.fillText(judge, HX, H * 0.12 + 20); }
+      hud.textContent = fmt(T.karaHud, { t: S.title });
+      raf = requestAnimationFrame(loop);
+    };
+    sfx('chime'); raf = requestAnimationFrame(loop);
   }
   // PC방 미니게임: 20초 동안 나타났다 줄어드는 과녁 맞히기(마우스,터치), 최고 기록은 이 기기에 저장
   function aimGame() {
