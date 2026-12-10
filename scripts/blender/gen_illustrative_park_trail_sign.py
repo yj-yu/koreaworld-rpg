@@ -22,6 +22,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "park-trail-sign-illustrative-recessed.glb"
 RIMMED_FILENAME = "park-trail-sign-illustrative-retaining-rim.glb"
+FOLDED_CAP_FILENAME = "park-trail-sign-illustrative-folded-cap.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -32,15 +33,38 @@ PLANTING = (0.72, 0.77, 0.63)
 TRAIL = (0.19, 0.29, 0.25)
 
 
-def make_rain_cap(drip_edges=False):
+def extrude_profile(profile, half_width):
     cap = bmesh.new()
+    left, right = [
+        [cap.verts.new((x, y, z)) for y, z in profile]
+        for x in (-half_width, half_width)
+    ]
+    cap.faces.new(left)
+    cap.faces.new(right[::-1])
+    for index in range(len(profile)):
+        next_index = (index + 1) % len(profile)
+        cap.faces.new((left[index], right[index], right[next_index], left[next_index]))
+    bmesh.ops.recalc_face_normals(cap, faces=cap.faces)
+    return cap
+
+
+def make_rain_cap(drip_edges=False, folded=False):
     # Symmetric pitch drains to both sides. Short vertical hems extend
     # beyond the timber face, with the underside seated on its top rail.
     profile = (
         (-0.058, 1.424), (-0.058, 1.438), (0, 1.472),
         (0.058, 1.438), (0.058, 1.424),
     )
-    if drip_edges:
+    if folded:
+        # Follow the outer pitch back along the inside face so the ends
+        # expose a thin cross-section and the cavity above the timber.
+        profile = (
+            (-0.070, 1.413), (-0.070, 1.435), (-0.067, 1.439), (0, 1.472),
+            (0.067, 1.439), (0.070, 1.435), (0.070, 1.413),
+            (0.067, 1.413), (0.067, 1.434), (0.065, 1.437), (0, 1.469),
+            (-0.065, 1.437), (-0.067, 1.434), (-0.067, 1.413),
+        )
+    elif drip_edges:
         # Seat the cap on the top rail and turn both eaves down outside
         # the timber. The narrow returns separate the drip line from the face.
         profile = (
@@ -50,17 +74,7 @@ def make_rain_cap(drip_edges=False):
             (0.067, 1.439), (0.070, 1.435), (0.070, 1.413),
             (0.064, 1.413), (0.064, 1.428), (0.050, 1.427),
         )
-    left, right = [
-        [cap.verts.new((x, y, z)) for y, z in profile]
-        for x in (-0.34, 0.34)
-    ]
-    cap.faces.new(left)
-    cap.faces.new(right[::-1])
-    for index in range(len(profile)):
-        next_index = (index + 1) % len(profile)
-        cap.faces.new((left[index], right[index], right[next_index], left[next_index]))
-    bmesh.ops.recalc_face_normals(cap, faces=cap.faces)
-    return cap
+    return extrude_profile(profile, 0.34)
 
 
 def add_map(mesh, colors, side):
@@ -126,16 +140,25 @@ def make_retaining_rim(side):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--retaining-rim", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--retaining-rim", action="store_true")
+    variants.add_argument("--folded-cap", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
-    add_part(mesh, colors, make_rain_cap(drip_edges=args.retaining_rim), METAL)
+    rimmed = args.retaining_rim or args.folded_cap
+    add_part(mesh, colors, make_rain_cap(drip_edges=rimmed, folded=args.folded_cap), METAL)
     add_part(mesh, colors, make_box(0.628, 0.084, 0.036, (0, 0, 0.889)), TIMBER)
     add_part(mesh, colors, make_box(0.528, 0.084, 0.033, (0, 0, 1.4115)), TIMBER)
+    if args.folded_cap:
+        # The shaped timber packer seats on the top rail and meets the
+        # underside of the cap along the pitch. Its ends sit inside the frame.
+        packer = ((-0.039, 1.427), (-0.039, 1.451), (0, 1.470),
+                  (0.039, 1.451), (0.039, 1.427))
+        add_part(mesh, colors, extrude_profile(packer, 0.264), TIMBER)
     for x in (-0.289, 0.289):
         add_part(mesh, colors, make_box(0.05, 0.084, 0.521, (x, 0, 1.1675)), TIMBER)
 
@@ -143,10 +166,12 @@ def main():
     add_part(mesh, colors, make_box(0.528, 0.058, 0.488, (0, 0, 1.151)), METAL)
     for side in (-1, 1):
         add_map(mesh, colors, side)
-        if args.retaining_rim:
+        if rimmed:
             add_part(mesh, colors, make_retaining_rim(side), RIM)
 
     filename = RIMMED_FILENAME if args.retaining_rim else FILENAME
+    if args.folded_cap:
+        filename = FOLDED_CAP_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True)
 
