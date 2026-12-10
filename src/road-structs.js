@@ -2,7 +2,7 @@
 // 워커 코어 예산(15.5 KB) 밖의 지연 모듈: init에 데이터가 있을 때만 워커가 불러온다.
 // 청크마다: 첫 점(터널은 각 입구)이 이 청크에 든 구조물만 그리고, 육교,계단 위로는 걸을 수 있게 길(ys) 목록을 돌려준다.
 // 같은 자리의 평면 보행로(c >= 6)는 감춘다(차도 위를 납작하게 가로지르던 육교 띠 제거).
-const { min, max, hypot, ceil } = Math;
+const { min, max, hypot, ceil, abs } = Math;
 const dir = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = hypot(dx, dz) || 1; return [dx / L, dz / L, L]; };
 const segD = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L)) : 0;
@@ -11,11 +11,11 @@ const segD = (x, z, a, b) => {
 const polyD = (x, z, P) => { let d = 1e9; for (let i = 1; i < P.length; i++) d = min(d, segD(x, z, P[i - 1], P[i])); return d; };
 
 const lin = c => c.map(v => v ** 2.2);
-let box, ht;
-// box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
-export function mk(buf, b, h) {
-  box = b; ht = h;
-  const dv = new DataView(buf), items = [];
+let box, ht, TB;
+// I: 워커 init 자료(structs, tables), box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
+export function mk(I, b, h) {
+  box = b; ht = h; TB = I.tables;
+  const dv = new DataView(I.structs), items = [];
   for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
     const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
     o += 4;
@@ -24,7 +24,9 @@ export function mk(buf, b, h) {
     for (const [x, z] of P) { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z); }
     items.push({ t, w, P, Y, bb: [x0 - 4, z0 - 4, x1 + 4, z1 + 4] });
   }
-  return (ch, near, X) => build(items, ch, near, X);
+  // SM 대입과 같은 작업 안에서 ready를 보내므로 첫 build 전에 준비가 끝난다
+  self.postMessage({ type: 'ready' });
+  return (ch, ...X) => build(items, ch, X);
 }
 
 // 폴리라인 위 거리 s의 점, 방향, 높이
@@ -42,14 +44,45 @@ function dense(P, Y, step) {
   return [Q, H];
 }
 
-function build(items, ch, near, X) {
-  const [ribbon, extrude, B, TB, ways, onGround] = X;
+// 워커 ribbon, extrude와 같은 정점 규약(B.v(x, y, z, 법선, 색, det, u, v), B.q)으로 점마다 높이 Y를 받는 판
+const segN = (P, i) => { const [ux, uz] = dir(P[i ? i - 1 : 0], P[i + 1 < P.length ? i + 1 : i]); return [-uz, ux]; };
+function ribbon(B, P, w, Y, col) {
+  let prev = -1, arc = 0;
+  for (let i = 0; i < P.length; i++) {
+    if (i) arc += dir(P[i - 1], P[i])[2];
+    const [nx, nz] = segN(P, i), [px, pz] = P[i], row0 = B.p.length / 3;
+    for (const f of [1, -1]) B.v(px + nx * w * .5 * f, Y[i], pz + nz * w * .5 * f, 0, 1, 0, col, 0, w * .1 * f, arc * .2);
+    if (prev >= 0) B.q(prev + 1, row0 + 1, row0, prev);
+    prev = row0;
+  }
+}
+function extrude(B, P, Y, prof, col) {
+  for (let e = 0; e + 1 < prof.length; e++) {
+    const [oa, ya] = prof[e], [ob, yb] = prof[e + 1], [ny, n0] = dir([oa, ya], [ob, yb]), no = -n0;
+    let prev = -1, arc = 0;
+    for (let i = 0; i < P.length; i++) {
+      if (i) arc += dir(P[i - 1], P[i])[2];
+      const [nx, nz] = segN(P, i), [px, pz] = P[i], fnx = nx * no, fnz = nz * no, k = .72 + .16 * ny + .1 * abs(fnx), sh = col.map(v => v * k);
+      const V = (o, y, u) => B.v(px + nx * o, Y[i] + y, pz + nz * o, fnx, ny, fnz, sh, -1, u, arc);
+      const va = V(oa, ya, 0), vb = V(ob, yb, 1);
+      if (prev >= 0) B.q(prev, prev + 1, vb, va);
+      prev = va;
+    }
+  }
+}
+
+function build(items, ch, [B, ways]) {
+  const near = !!ways, rib = (...a) => ribbon(B, ...a), ext = (...a) => extrude(B, ...a);
+  // 땅 위 차도(동네길 이상, 교량 제외) 위에는 육교 기둥을 세우지 않는다
+  const onGround = (x, z, pad) => ways.some(r => r.c <= 4 && !r.b && r.pts.some((p, i) => i && segD(x, z, r.pts[i - 1], p) < r.w * .5 + pad));
   const cx0 = ch.tx * 500, cz0 = ch.tz * 500, inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= cz0 && p[1] < cz0 + 500;
   const mine = items.filter(it => it.bb[2] >= cx0 - 60 && it.bb[0] <= cx0 + 560 && it.bb[3] >= cz0 - 60 && it.bb[1] <= cz0 + 560);
   const out = [];
-  if (!mine.length) return out;
+  if (!mine.length || !near && mine.every(it => it.t < 2)) return;
+  // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
+  if (near) ways.filter = f => [...ways, ...out].filter(f);
   const steel = TB[11], rail = TB[9], conc = TB[15], dark = [.012, .012, .014];
-  const rails = (P, Y, hw, h) => { for (const s of [1, -1]) { const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw; extrude(P, Y, [[a, 0], [a, h], [b, h], [b, 0]], rail); } };
+  const rails = (P, Y, hw, h) => { for (const s of [1, -1]) { const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw; ext(P, Y, [[a, 0], [a, h], [b, h], [b, 0]], rail); } };
 
   if (near) {
     // 평면 보행로 감추기: 모든 구간 중점이 육교,계단 중심선 가까이
@@ -78,8 +111,8 @@ function build(items, ch, near, X) {
     out.push({ c: 7, w, b: true, pts: Q, ys: H });
     if (t == 0) {
       // 육교 상판: 노면, 강재 거더, 난간, 기둥
-      ribbon(Q, w, H, lin(TB[4][6]), 0);
-      extrude(Q, H, [[hw, -.02], [hw, -1], [-hw, -1], [-hw, -.02]], steel);
+      rib(Q, w, H, lin(TB[4][6]));
+      ext(Q, H, [[hw, -.02], [hw, -1], [-hw, -1], [-hw, -.02]], steel);
       rails(Q, H, hw, 1.3);
       const L = plen(Q), n = max(1, ceil((L - 1.6) / 24));
       for (let k = 0; k <= n; k++) {
@@ -90,7 +123,7 @@ function build(items, ch, near, X) {
       }
     } else {
       // 계단: 경사 받침보 + 디딤판(30 cm) + 난간
-      extrude(Q, H.map(y => y - .12), [[hw, 0], [hw, -.4], [-hw, -.4], [-hw, 0]], steel);
+      ext(Q, H.map(y => y - .12), [[hw, 0], [hw, -.4], [-hw, -.4], [-hw, 0]], steel);
       const L = plen(Q);
       for (let s = .15; s < L; s += .3) {
         const [x, z, y, ux, uz] = along(Q, H, s);
@@ -101,5 +134,4 @@ function build(items, ch, near, X) {
       if (m[2] - g > 2.4) box(B, m[0], g - .3, m[1], .5, m[2] - .5 - g, .5, steel, m[3], m[4], -1);
     }
   }
-  return out;
 }

@@ -39,7 +39,7 @@ globalThis.self = { postMessage: m => { lastMsg = m; } };
 await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
 const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
-self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges: [], roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: buf } });
+self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges: [], roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: buf, sm: pathToFileURL(path.join(ROOT, 'src/road-structs.js')).href } });
 for (let i = 0; i < 50 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
 assert.equal(lastMsg?.type, 'ready', 'worker ready after loading road-structs module');
 
