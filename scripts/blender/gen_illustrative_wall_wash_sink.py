@@ -1,10 +1,12 @@
 """Generate an original, unplaced wash sink for a Seoul service alley.
 
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
+Append -- --strainer to export the separate drain-strainer variant.
 """
 
 from math import cos, pi, sin
 from pathlib import Path
+import argparse
 import sys
 
 import bmesh
@@ -112,10 +114,46 @@ def tap_spout(mesh, colors):
     bmesh.ops.recalc_face_normals(mesh, faces=faces)
 
 
-def main():
+def drain_strainer():
+    """Stamp eight radial slots into a shallow plate seated at the drain mouth."""
+    mesh = bmesh.new()
+    sides = 16
+    rings = [
+        [
+            mesh.verts.new((radius * cos(angle), BOWL_CENTER + radius * sin(angle), height))
+            for angle in (side * 2 * pi / sides for side in range(sides))
+        ]
+        for radius, height in ((.005, .742), (.014, .742), (.019, .744), (.027, .745))
+    ]
+    mesh.faces.new(rings[0])
+    for band, (inner, outer) in enumerate(zip(rings, rings[1:])):
+        for side in range(sides):
+            if band == 0 and side % 2 == 0:
+                continue
+            next_side = (side + 1) % sides
+            mesh.faces.new((inner[side], outer[side], outer[next_side], inner[next_side]))
+
+    top_faces = list(mesh.faces)
+    boundary = [edge.link_loops[0] for edge in mesh.edges if edge.is_boundary]
+    underside = {
+        vertex: mesh.verts.new((vertex.co.x, vertex.co.y, vertex.co.z - .002))
+        for vertex in list(mesh.verts)
+    }
+    for face in top_faces:
+        mesh.faces.new([underside[vertex] for vertex in reversed(list(face.verts))])
+    for loop in boundary:
+        first, second = loop.vert, loop.link_loop_next.vert
+        mesh.faces.new((second, first, underside[first], underside[second]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main(strainer=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     bowl_shell(mesh, colors)
+    if strainer:
+        add_part(mesh, colors, drain_strainer(), (.48, .51, .51))
 
     # Mounting plane is Blender Y=0. The front faces Blender -Y (glTF +Z).
     add_part(mesh, colors, make_box(.550, .029, .183, (0, -.0145, .980)), STEEL)
@@ -137,9 +175,13 @@ def main():
     outlet = make_cyl(.019, .019, .222, 12, (0, -.111, .653), WALL_NORMAL)
     add_part(mesh, colors, outlet, WASTE, smooth=True)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=.38, metallic=.68,
+    filename = FILENAME.replace(".glb", "-drain-strainer.glb") if strainer else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=.38, metallic=.68,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--strainer", action="store_true")
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(strainer=parser.parse_args(args).strainer)
