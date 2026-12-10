@@ -289,6 +289,8 @@ try {
   assert.ok(signalEdge, 'Expected a signal-controlled road edge');
   const testAgent = traffic.agents.find(a => !a.isBus);
   const SL = signalEdge.L - stopRem(signalEdge) - testAgent.len * 0.5;
+  // 다른 차가 같은 간선에 줄 서면(차끼리 겹치지 않으므로) 시험 차가 막힌다. 시험 동안 다른 차는 끈다.
+  for (const a of traffic.agents) if (a !== testAgent) { a.off = true; a.active = false; }
   testAgent.active = true;
   testAgent.edge = signalEdge;
   const L = traffic.graph.lights[signalEdge.el];
@@ -338,7 +340,7 @@ try {
   testAgent.motion[4] = signalEdge.mx;
   testAgent.motion[6] = signalEdge.mz;
   for (let k = 0; k < 12; k++) traffic.update(0.05, farPlayer, null);
-  assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)}`);
+  assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)} who=${testAgent._who} act=${testAgent.active} e=${testAgent.edge?.id}/${signalEdge.id} s=${testAgent.motion[0].toFixed(1)}/${SL.toFixed(1)} dw=${testAgent.motion[2]}`);
 
   // Verify clean dispose() with 0 GPU leaks (geometries, materials, and textures)
   let disposedGeos = 0, disposedMats = 0, disposedTexs = 0;

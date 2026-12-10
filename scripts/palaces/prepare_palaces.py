@@ -35,8 +35,11 @@ PALACES = {
     'changgyeonggung': ('창경궁 전각', '종로구'),
     'jongmyo': ('종묘 영녕전, 부속 건물', '종로구'),
     'deoksugung': ('덕수궁 전각', '중구'),
+    'unhyeongung': ('운현궁', '종로구'),
+    'sajikdan': ('사직단', '종로구'),
 }
-MODERN = ('박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페')
+SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
+MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페')
 # 이름별 특수 규칙 (문화재청 공개 설명 기준, 치수는 비례 추정)
 DOUBLE = {'근정전', '근정문', '흥례문', '경회루', '향원정', '주합루', '석어당', '존덕정', '승화루', '취규정'}
 NO_RIDGE = {'강녕전', '교태전', '대조전', '통명전', '경춘전', '환경전', '함원전'}
@@ -231,6 +234,7 @@ def build(pid, heroes, report):
         if P.is_empty or not P.intersects(reg): continue
         if any(hp.contains(P.centroid) for _, hp in heroes): continue
         if P.intersection(mine).area > 0.3 * P.area: continue
+        if 'chunk:' + c['c'] + ':' + str(c['i']) in SITES.get(pid, {}).get('skipChunk', []): continue  # 제단처럼 시설로 따로 만드는 것
         inside = P.intersection(reg).area / P.area
         # 담장 걸침, 현대 건물(박물관, 관리소 등 OSM 이름 또는 9.5 m 넘는 높이)은 청크 건물 그대로
         if inside < 0.5 or c['h'] > 9.5 or P.intersection(modern_u).area > 0.3 * P.area:
@@ -287,11 +291,22 @@ def build(pid, heroes, report):
         for p in w['pts']:
             h = hs[k]; k += 1
             p[0] = round(p[0] - cx, 2); p[1] = round(p[1] - cz, 2); p.append(round((h if h is not None else y0) - y0, 2))
+    site = SITES.get(pid, {})
+    feats = []
+    for f in site.get('features', []):
+        fx, fz = toX(f['lon']), toZ(f['lat'])
+        feats.append({**{k: v for k, v in f.items() if k not in ('lat', 'lon')}, 'x': round(fx - cx, 2), 'z': round(fz - cz, 2)})
+    if feats:
+        fh = dem([[f['x'] + cx, f['z'] + cz] for f in feats])
+        for f, h in zip(feats, fh): f['g'] = round((h if h is not None else y0) - y0, 2)
+    if site.get('plain'):
+        for r in out: r['plain'] = True
     lat = O['lat'] - cz / O['kz']
     lon = O['lon'] + cx / O['kx']
     report[pid] = {'n': len(out), 'extra': extra, 'keepOut': len(keep_out), 'walls': len(walls), 'skipHero': skipped['hero'], 'skipModern': skipped['modern'],
                    'kinds': {kk: sum(1 for r in out if r['kind'] == kk) for kk in {r['kind'] for r in out}}}
     data = {'id': pid, 'lat': round(lat, 6), 'lon': round(lon, 6), 'demY': round(y0, 2), 'buildings': out, 'walls': walls,
+            'features': feats, 'wallH': site.get('wallH'),
             'region': [[round(x - cx, 2), round(z - cz, 2)] for x, z in reg.exterior.coords][:-1],
             'excl': [[round(x - cx, 2), round(z - cz, 2)] for x, z in excl.exterior.coords][:-1]}
     json.dump(data, open(os.path.join(OUT_DIR, pid + '.json'), 'w'), ensure_ascii=False)
