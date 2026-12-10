@@ -5,6 +5,7 @@ Append `-- --capped-sleeves` to export the standalone detail variant.
 Append `-- --foot-gaskets` to export the pavement-contact variant.
 Append `-- --sloped-post-caps` to export the sloped-cap variant.
 Append `-- --visibility-inserts` to export the higher-contrast insert variant.
+Append `-- --rounded-pickets` to export the rounded steel picket variant.
 """
 import argparse
 import sys
@@ -24,6 +25,7 @@ CAPPED_FILENAME = "seoul-pedestrian-railing-illustrative-capped-sleeves.glb"
 GASKET_FILENAME = "seoul-pedestrian-railing-illustrative-foot-gaskets.glb"
 SLOPED_CAP_FILENAME = "seoul-pedestrian-railing-illustrative-sloped-post-caps.glb"
 VISIBILITY_FILENAME = "seoul-pedestrian-railing-illustrative-visibility-inserts.glb"
+ROUNDED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-pickets.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -155,7 +157,7 @@ def add_sloped_post_cap(mesh, colors, x):
 
 
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
-         visibility_inserts=False):
+         visibility_inserts=False, rounded_pickets=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
@@ -208,10 +210,11 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
                 add_sleeve_cap_nut(mesh, colors, x, 0.232, 0.047, rear_rotation)
         for index in range(-2, 3):
             x = bay_center + index * 0.152
-            # Ease the exposed corners so raking light catches the pickets.
-            # Keep their section and embedment in the horizontal rails.
+            # Round the vertical corners of the formed steel section for
+            # a graduated highlight while preserving rail embedment.
             add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548),
-                    POST, 0.0025, axis=2)
+                    POST, 0.005 if rounded_pickets else 0.0025, axis=2,
+                    bevel_segments=3 if rounded_pickets else 1)
 
     # The exposed finish is satin powder coat over metal.
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
@@ -221,6 +224,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = SLOPED_CAP_FILENAME
     if visibility_inserts:
         filename = VISIBILITY_FILENAME
+    if rounded_pickets:
+        filename = ROUNDED_PICKETS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -232,5 +237,6 @@ if __name__ == "__main__":
     variants.add_argument("--foot-gaskets", action="store_true")
     variants.add_argument("--sloped-post-caps", action="store_true")
     variants.add_argument("--visibility-inserts", action="store_true")
+    variants.add_argument("--rounded-pickets", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
