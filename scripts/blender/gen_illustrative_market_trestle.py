@@ -5,6 +5,7 @@ Pass -- --output /absolute/path.glb --blockout for the comparison model.
 Pass -- --plywood-edge to export the separate exposed-ply variant.
 Pass -- --pivot-washers to export the exposed-ply variant with seated hardware.
 Pass -- --molded-feet to export the seated-hardware variant with angled shoes.
+Pass -- --satin-pivots to export the molded-feet variant with satin steel hardware.
 """
 
 import argparse
@@ -32,6 +33,7 @@ BASE_FILENAME = "market-trestle-illustrative.glb"
 PLYWOOD_FILENAME = "market-trestle-illustrative-plywood-edge.glb"
 PIVOT_FILENAME = "market-trestle-illustrative-pivot-washers.glb"
 FEET_FILENAME = "market-trestle-illustrative-molded-feet.glb"
+SATIN_FILENAME = "market-trestle-illustrative-satin-pivots.glb"
 
 
 def add_plywood_top(mesh, colors):
@@ -107,12 +109,14 @@ def add_molded_shoe(mesh, colors, lower, upper, rubber):
     mesh.faces.new(sections[-1])
 
 
-def generate(output, blockout, plywood_edge=False, pivot_washers=False, molded_feet=False):
+def generate(output, blockout, plywood_edge=False, pivot_washers=False,
+             molded_feet=False, satin_pivots=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     painted_steel = (0.24, 0.34, 0.31)
     rubber = (0.13, 0.15, 0.14)
     hardware = (0.45, 0.49, 0.47)
+    washer = (0.35, 0.38, 0.37)
 
     if plywood_edge or pivot_washers:
         add_plywood_top(mesh, colors)
@@ -155,7 +159,7 @@ def generate(output, blockout, plywood_edge=False, pivot_washers=False, molded_f
                     add_part(mesh, colors,
                              make_cyl(0.0125, 0.0125, 0.003, 10,
                                       (center_x + offset, 0, pivot_z), pin_rotation),
-                             (0.35, 0.38, 0.37))
+                             washer)
             else:
                 add_part(mesh, colors,
                          make_cyl(0.011, 0.011, 0.059, 10, (side * 0.30, 0.0085, 0.351),
@@ -170,8 +174,9 @@ def generate(output, blockout, plywood_edge=False, pivot_washers=False, molded_f
             add_part(mesh, colors,
                      make_box(width, 0.025, 0.025, (0, slope * 0.154, 0.104)), painted_steel)
 
+    finishes = (("SatinPivotSteel", (hardware, washer), 0.36, 0.82),) if satin_pivots else ()
     finalize_and_export(str(output), mesh, colors, roughness=0.66,
-                        metallic=0.05, illustrative=True)
+                        metallic=0.05, illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
@@ -182,11 +187,13 @@ if __name__ == "__main__":
     mode.add_argument("--plywood-edge", action="store_true")
     mode.add_argument("--pivot-washers", action="store_true")
     mode.add_argument("--molded-feet", action="store_true")
+    mode.add_argument("--satin-pivots", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     baseline = (Path(OUT_DIR) / BASE_FILENAME).resolve()
     variant = (Path(OUT_DIR) / PLYWOOD_FILENAME).resolve()
     pivot_variant = (Path(OUT_DIR) / PIVOT_FILENAME).resolve()
     feet_variant = (Path(OUT_DIR) / FEET_FILENAME).resolve()
+    satin_variant = (Path(OUT_DIR) / SATIN_FILENAME).resolve()
     default_output = baseline
     if args.plywood_edge:
         default_output = variant
@@ -194,10 +201,13 @@ if __name__ == "__main__":
         default_output = pivot_variant
     if args.molded_feet:
         default_output = feet_variant
+    if args.satin_pivots:
+        default_output = satin_variant
     output = args.output.resolve() if args.output else default_output
-    if output in (baseline, variant, pivot_variant, feet_variant) and (
+    if output in (baseline, variant, pivot_variant, feet_variant, satin_variant) and (
         args.blockout or output != default_output
     ):
         parser.error("This mode requires a separate --output")
+    molded_feet = args.molded_feet or args.satin_pivots
     generate(output, args.blockout, args.plywood_edge,
-             args.pivot_washers or args.molded_feet, args.molded_feet)
+             args.pivot_washers or molded_feet, molded_feet, args.satin_pivots)
