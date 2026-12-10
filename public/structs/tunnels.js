@@ -6,6 +6,7 @@
 // 1) 통과: 입구로 들어가면 그 터널 안에 있는 동안 땅 높이를 터널 노면으로 (워커가 터널 속을 그린다), 끝이나 옆으로 벗어나면 풀림
 // 2) 진입로: 판 자리의 땅 높이를 노면 높이로 (streamer.setHeightHook), 가까운 진입로 위 지형은 셰이더에서 구멍 (streamer.holes, 16개)
 // 3) 이름판: 가까운 입구 6곳에 이름판(캔버스 글자)
+// 4) 나들목,분기점 표지 문형: public/data/junction-gantries.json (OSM motorway_junction 실제 이름, 고속도로 차도를 가로지름), 가까운 5곳만
 const { hypot, sin, cos, atan2, abs, min, max, floor } = Math;
 const CELL = 32, NH = 16;
 
@@ -40,7 +41,9 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     }
     flush();
   };
-  const plates = [];
+  const plates = [], gants = [];
+  let GJ = [], frameMat = null;
+  fetch(assetUrl('data/junction-gantries.json')).then(r => r.ok ? r.json() : []).then(a => { GJ = a; }).catch(() => {});
   fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
     if (!b) return;
     const dv = new DataView(b), items = [];
@@ -108,6 +111,59 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     m.userData.ownMat = true;
     return m;
   }
+  // 상자 여러 개를 한 지오메트리로 [sx, sy, sz, x, y, z, z축 회전]
+  function boxes(list) {
+    const pos = [], nor = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    for (const [sx, sy, sz, x, y, z, rz = 0] of list) {
+      const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
+      g.applyMatrix4(m.compose(v.set(x, y, z), q.setFromEuler(e.set(0, 0, rz)), one));
+      pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); g.dispose();
+    }
+    const G = new THREE.BufferGeometry();
+    G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    return G;
+  }
+  // 표지 문형: 차도 양쪽 강관 기둥 두 개씩, 트러스 보 (밑 7 m), 양면 녹색 안내판 (흰 글자 이름). 높이,구조는 국내 문형식 도로표지 형태를 본뜬 추정치
+  function mkGantry(g) {
+    const [nm, x, z, ux, uz, w, y0] = g;
+    let y = y0;
+    if (y == null) { const d = streamer.deckHeightAt?.(x, z); if (!(d > -1e4)) return null; y = d; }
+    const S = min(w * .5 + 1.3, 16), B = [];
+    for (const sx of [-S, S]) {
+      B.push([1.3, .5, 1.9, sx, .25, 0]);
+      for (const sz of [-.55, .55]) B.push([.42, 8.9, .42, sx, 4.45, sz]);
+      for (const hy of [2, 4, 6]) B.push([.12, .12, 1.1, sx, hy, 0]);
+    }
+    for (const cy of [7.1, 8.5]) for (const cz of [-.55, .55]) B.push([2 * S + .5, .2, .2, 0, cy, cz]);
+    const n = max(2, Math.round(2 * S / 2.2)), pw = 2 * S / n, dl = hypot(pw, 1.4), ang = atan2(1.4, pw);
+    for (let i = 0; i <= n; i++) {
+      const px = -S + i * pw;
+      for (const cz of [-.55, .55]) B.push([.12, 1.4, .12, px, 7.8, cz]);
+      for (const cy of [7.1, 8.5]) B.push([.1, .1, 1.1, px, cy, 0]);
+      if (i < n) for (const cz of [-.55, .55]) B.push([dl, .09, .09, px + pw / 2, 7.8, cz, i % 2 ? ang : -ang]);
+    }
+    frameMat ||= new THREE.MeshStandardMaterial({ color: 0x9ea6ab, metalness: .55, roughness: .45 });
+    const grp = new THREE.Group(), fr = new THREE.Mesh(boxes(B), frameMat);
+    // 안내판 캔버스: 녹색 바탕, 흰 테두리, 흰 이름
+    const c = document.createElement('canvas'), gx = c.getContext('2d'), nc = [...nm].length;
+    c.width = min(2048, 120 + nc * 150); c.height = 256;
+    gx.fillStyle = '#0a6a3c'; gx.fillRect(0, 0, c.width, c.height);
+    gx.strokeStyle = '#f2f5f3'; gx.lineWidth = 8; gx.strokeRect(14, 14, c.width - 28, c.height - 28);
+    gx.fillStyle = '#f7f9f8'; gx.font = 'bold 132px sans-serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle';
+    gx.fillText(nm, c.width / 2, c.height / 2 + 6, c.width - 60);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const bh = 2.7, bw = min(2 * S - .6, bh * c.width / c.height), pg = new THREE.PlaneGeometry(bw, bh), bk = pg.clone();
+    pg.translate(0, 7.8, .78); bk.rotateY(Math.PI); bk.translate(0, 7.8, -.78);
+    const bg = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv']) bg.setAttribute(k, new THREE.Float32BufferAttribute([...pg.toNonIndexed().attributes[k].array, ...bk.toNonIndexed().attributes[k].array], k == 'uv' ? 2 : 3));
+    pg.dispose(); bk.dispose();
+    const bd = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .12, roughness: .5, metalness: .05 }));
+    bd.userData.ownMat = true;
+    grp.add(fr, bd);
+    grp.position.set(x, y, z); grp.rotation.y = atan2(ux, uz);
+    grp.userData.gantry = nm;
+    return grp;
+  }
   // 진입로 안에 놓인 소품(가로등, 볼라드, 가로수 덮개 등) 숨기기: 인스턴스 위치가 진입로 노면 안이면 크기 0
   // 행렬이 바뀐 메시만 다시 보고, 매 프레임 움직이는 메시(차량, 보행자: 0.4 초 사이 버전이 여러 번 오름)는 멈출 때까지 건너뛴다
   const seen = new WeakMap();
@@ -136,7 +192,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   let cd = 0, tHole = 0;
   const holes = streamer.holes;
   const api = {
-    portals: L, ramps, tunnels, rampY, hook, hideProps, get inside() { return inT; },
+    portals: L, ramps, tunnels, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
     update(dt, P) {
       // 가까운 진입로 지형 구멍과 이름판 (0.4 초마다)
       if ((tHole -= dt) <= 0) {
@@ -153,6 +209,11 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
           for (const a of want) if (!plates.some(p => p.a === a)) { const m = mkPlate(a); scene.add(m); plates.push({ a, m }); }
+          const gw = GJ.filter(g => hypot(g[1] - P.x, g[2] - P.z) < 600).sort((a, b) => hypot(a[1] - P.x, a[2] - P.z) - hypot(b[1] - P.x, b[2] - P.z)).slice(0, 5);
+          for (let i = gants.length; i--;) if (!gw.includes(gants[i].g)) {
+            const m = gants[i].m; scene.remove(m); m.children[0].geometry.dispose(); const b = m.children[1]; b.geometry.dispose(); b.material.map.dispose(); b.material.dispose(); gants.splice(i, 1);
+          }
+          for (const g of gw) if (!gants.some(q => q.g === g)) { const m = mkGantry(g); if (m) { scene.add(m); gants.push({ g, m }); } }
         }
       }
       hideProps();
