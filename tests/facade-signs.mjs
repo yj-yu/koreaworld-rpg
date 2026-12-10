@@ -107,7 +107,7 @@ for (const c of builtChunks) {
   let realCount = 0;
   let fallbackCount = 0;
   let maxWallGap = 0;
-  const byFaceFloor = new Map();
+  const byFaceFloor = new Map(), vCols = new Map();
 
   for (const it of placed) {
     const [f, t, hw, h, yBot, yTop, floor, , name, isReal] = it;
@@ -151,7 +151,15 @@ for (const c of builtChunks) {
     }
 
     // 5) 동일 외벽,층 겹침 0건 수집
-    const ffKey = `${ax.toFixed(2)},${az.toFixed(2)},${bx.toFixed(2)},${bz.toFixed(2)}:${floor}`;
+    // 세로 돌출 간판(fl 5)은 같은 모서리에 층층이 쌓일 수 있으므로 높이 구간도 키에 넣고, 같은 기둥끼리 세로 겹침을 따로 검사
+    const ffKey = `${ax.toFixed(2)},${az.toFixed(2)},${bx.toFixed(2)},${bz.toFixed(2)}:${floor}${floor === 5 ? '@' + yBot.toFixed(2) : ''}`;
+    if (floor === 5) {
+      const ck = `${ax.toFixed(2)},${az.toFixed(2)},${t.toFixed(2)}`;
+      let cy = vCols.get(ck);
+      if (!cy) vCols.set(ck, cy = []);
+      for (const [a, b] of cy) assert.ok(yBot >= b + 0.2 || yTop <= a - 0.2, `${c.label}: stacked vertical signs overlap at ${ck}`);
+      cy.push([yBot, yTop]);
+    }
     let ivs = byFaceFloor.get(ffKey);
     if (!ivs) byFaceFloor.set(ffKey, ivs = []);
     ivs.push([t - hw, t + hw]);
@@ -239,6 +247,7 @@ for (const c of builtChunks) {
     real: realCount,
     fallback: fallbackCount,
     droppedOrphans: Math.max(0, shops.length - realCount),
+    vertical: placed.filter(i => i[6] === 5).length, stacked: [...vCols.values()].reduce((a, v) => a + v.length - 1, 0),
     maxWallGapMm: +(maxWallGap * 1000).toFixed(3),
     planMs: +planMs.toFixed(2),
   });
@@ -334,5 +343,5 @@ for (const c of builtChunks) {
 
 console.log('[PASS] Facade-flush 3D channel-letter signage regression (0 floating signs, 0 overhang, 0 overlap, bar/panel/halo + createChannelSign OK):');
 for (const s of summary) {
-  console.log(`  ${s.chunk}: total=${s.total} (real=${s.real}, fallback=${s.fallback}, droppedOrphans=${s.droppedOrphans}), maxWallGap=${s.maxWallGapMm}mm, plan=${s.planMs}ms`);
+  console.log(`  ${s.chunk}: total=${s.total} (real=${s.real}, fallback=${s.fallback}, droppedOrphans=${s.droppedOrphans}), vertical=${s.vertical} (stacked ${s.stacked}), maxWallGap=${s.maxWallGapMm}mm, plan=${s.planMs}ms`);
 }
