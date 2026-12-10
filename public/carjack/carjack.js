@@ -584,7 +584,7 @@ export function createCarjack(g) {
   }
 
   // ---- 모바일 버튼: 1인칭(C), 라디오(R). 탈취(F)는 화면 안내 버튼과 기존 차 버튼이 맡는다 ----
-  const mbtn = (txt, bottom, fn) => { const b = Object.assign(D.createElement('button'), { type: 'button', textContent: txt }); b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; D.body.appendChild(b); return b; };
+  const mbtn = (txt, bottom, fn) => { const b = Object.assign(D.createElement('button'), { type: 'button', textContent: txt, className: 'mb-ext' }); b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; D.body.appendChild(b); return b; };
   const mbFp = mbtn('👁', 300, () => setFp(!fp)), mbRadio = mbtn('📻', 352, () => radioOn(station + 1));
   const syncMb = () => { const t = D.body.classList.contains('mb-touch'); mbFp.style.display = t && st.mode !== 'fly' ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
 
