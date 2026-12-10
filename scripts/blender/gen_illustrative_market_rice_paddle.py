@@ -1,7 +1,7 @@
 """Export an original, unplaced wooden rice paddle for a Seoul market counter."""
 
 import argparse
-from math import cos, sin, tau
+from math import copysign, cos, sin, tau
 from pathlib import Path
 import sys
 
@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-rice-paddle-illustrative.glb"
+FLAT_BLADE_FILENAME = "seoul-market-rice-paddle-illustrative-flat-blade.glb"
 
 # X runs from the handle butt to the blade tip. All dimensions are in meters.
 # Each section gives X, half-width, center height, and half-thickness.
@@ -34,7 +35,7 @@ SECTIONS = (
 )
 
 
-def build(blockout):
+def build(blockout, *, flat_blade=False):
     mesh = bmesh.new()
     colors = {}
     profile = (
@@ -47,8 +48,15 @@ def build(blockout):
         if blockout:
             height, thickness = 0.005, 0.005
         ring = []
+        # Flatten the working face across the blade, blending in past the grip
+        # and out again at the tip so the thin edge can close smoothly.
+        blade_blend = min(1.0, max(0.0, (x + 0.012) / 0.038),
+                          max(0.0, (0.115 - x) / 0.014))
         for across, up in profile:
-            vertex = mesh.verts.new((x, width * across, height + thickness * up))
+            section_up = up
+            if flat_blade and abs(up) > 1e-8:
+                section_up = copysign(abs(up) ** (1.0 - 0.7 * blade_blend), up)
+            vertex = mesh.verts.new((x, width * across, height + thickness * section_up))
             ring.append(vertex)
             # Muted tonal variation runs along the wood, with no image texture.
             tint = 0.018 * sin(11 * across + 3 * up)
@@ -74,12 +82,17 @@ def main():
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--blockout", type=Path)
     output.add_argument("--output", type=Path)
+    parser.add_argument("--flat-blade", action="store_true",
+                        help="Export a flatter working face with a rounded edge")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.blockout and args.flat_blade:
+        parser.error("--flat-blade requires the finished mesh")
     path = args.blockout or args.output
 
     clear_scene()
-    mesh, colors = build(args.blockout is not None)
-    finalize_and_export(str(path.resolve()) if path else FILENAME, mesh, colors,
+    mesh, colors = build(args.blockout is not None, flat_blade=args.flat_blade)
+    filename = FLAT_BLADE_FILENAME if args.flat_blade else FILENAME
+    finalize_and_export(str(path.resolve()) if path else filename, mesh, colors,
                         roughness=0.67, metallic=0, illustrative=True)
 
 

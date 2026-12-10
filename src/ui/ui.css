@@ -120,3 +120,7 @@ body.mb-touch .uc-lbl { display: none; }
 .ui-favs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .ui-favs:empty { display: none; }
 .ui-favs .ui-b { flex: none; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+/* PC: 역 안내와 E 안내가 겹치지 않게, 처음 가이드가 열려 있으면 알림을 그 아래로 */
+body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) .ci-prompt { bottom: 142px; }
+body:not(.mb-touch):has(#ui-coach.open) #toast { top: max(18%, 182px); }
