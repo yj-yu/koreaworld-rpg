@@ -198,7 +198,7 @@ export class NemotronBridge {
   constructor(o = {}) {
     const t = this.tier = o.tier || 'tier0', d = T.cfg[t]; if (!d) throw Error(t);
     this._c = [o.endpoint || d[0], o.model || d[1], o.fetchFn || globalThis.fetch?.bind(globalThis)];
-    const k = o.apiKey || (!import.meta.env?.PROD && process?.env?.NVIDIA_API_KEY) || ''; this._k = () => k;
+    const k = o.apiKey || (!import.meta.env?.PROD && typeof process < 'u' && process.env?.NVIDIA_API_KEY) || ''; this._k = () => k;
   }
   async generateDialogue(p) {
     const { npc, interlocutor: ir, worldCtx: w = {}, memories: m = [], rng } = p, [ep, md, ff] = this._c;
