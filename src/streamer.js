@@ -724,7 +724,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     return p;
   };
-  let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null;
+  let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null, bvReal = null;
   const syncBv = (px, pz) => {
     if (!shell || !bvFn || !treeClearC.length) return;
     const cmt = totCmt + loaded.size * 100003;
@@ -738,22 +738,22 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bvList = roads.length ? bvFn({
       roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
       treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
-      zones: zPolys, pointInPoly, avoid: bvAv,
+      zones: zPolys, pointInPoly, avoid: bvAv, realTrees: bvReal,
     }) : [];
-    const gArr = [], zArr = [];
+    const gArr = [], zArr = [], pArr = [];
     for (const t of bvList) {
-      const a = t.k ? zArr : gArr, w = t.h * (t.k ? .84 : .92), c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
+      const a = [gArr, zArr, pArr][t.k], w = t.h * [.92, .84, 1][t.k], c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
       a.push(c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.x, t.y, t.z, 1);
     }
     const b = [px, heightAt(px, pz), pz, R + 30];
     if (!bvH) {
-      bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1]].map(([sl, m, k]) => {
+      bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1], ['pineC', mats.tree0, 2], ['pineT', mats.trunk, 2]].map(([sl, m, k]) => {
         const p = getTPool(sl, m), h = { p, a: new Float32Array(0), b, on: true, k };
         p.hs.add(h); return h;
       });
     }
-    const ga = new Float32Array(gArr), za = new Float32Array(zArr);
-    for (const h of bvH) { h.a = h.k ? za : ga; h.b = b; h.p.d = 1; }
+    const A = [gArr, zArr, pArr].map(a => new Float32Array(a));
+    for (const h of bvH) { h.a = A[h.k]; h.b = b; h.p.d = 1; }
   };
   const treeFill = cam => {
     const P2 = planes(cam, I4);
@@ -1270,7 +1270,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return () => { shellFree(g); root.remove(g); g.traverse(o => o.isInstancedMesh && o.dispose()); };
     },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
-    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
+    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, setTreeGrid: g => { bvReal = g; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, deckHeightAt,
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },

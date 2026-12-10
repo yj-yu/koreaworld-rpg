@@ -125,13 +125,13 @@ function grid25() {
 
 // 이웃 청크 간선 (init haloRoads), 첫 사용 때 25 m 격자로 색인
 let HG = null;
-// 구간 목록 H([ax, az, bx, bz, 반폭] 5개씩)의 25 m 격자 판정, own: [px, pz, ux, uz] 주면 이 길 자신이 이웃 청크로 이어지는 구간(나란하고 중심선 3 m 안)은 뺀다
+// 구간 목록 H([ax, az, bx, bz, 반폭] 5개씩)의 25 m 격자 판정, own: [px, pz, ux, uz, 반폭] 주면 이 길 자신이 이웃 청크로 이어지는 구간(나란하고 중심선 3 m 안, 더 넓지 않음)은 뺀다
 const segHits = (H, pd) => {
   const [add, at] = grid25();
   for (let i = 0; i < H.length; i += 5) add(H[i], H[i + 1], H[i + 2], H[i + 3], i, H[i + 4] + pd);
   return (x, z, pad, own) => at(x, z).some(i => segDist(x, z, H[i], H[i + 1], H[i + 2], H[i + 3]) < H[i + 4] + pad && !(own &&
     abs((H[i + 2] - H[i]) * own[2] + (H[i + 3] - H[i + 1]) * own[3]) > .85 * hypot(H[i + 2] - H[i], H[i + 3] - H[i + 1]) &&
-    segDist(own[0], own[1], H[i], H[i + 1], H[i + 2], H[i + 3]) < 3));
+    H[i + 4] < own[4] + .3 && segDist(own[0], own[1], H[i], H[i + 1], H[i + 2], H[i + 3]) < 3));
 };
 const haloHit = (x, z, pad) => I.haloRoads?.length > 0 && (HG ||= segHits(I.haloRoads, 12))(x, z, pad);
 
@@ -191,10 +191,10 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
     }
   };
   const hcx0 = ch.tx * 500, hcz0 = ch.tz * 500;
-  // 이웃 청크(nbBufs)의 차도(동네길 이상, 교량 제외) 중 이 청크 테두리 30 m 안 구간
+  // 이웃 청크(nbBufs)의 차도(동네길 이상, 교량 제외), 이 청크 길이 경계 밖으로 뻗기도 해서 범위로 자르지 않는다
   const nbS = [];
   if (isNear) for (const b of nbBufs || []) for (const { c, flags, w, pts: Q } of decodeChunk(b).roads) if (c <= 4 && !(flags & RFLAG_BRIDGE))
-    for (let j = 2; j < Q.length; j += 2) if (overlaps(hcx0 - 30, hcz0 - 30, hcx0 + 530, hcz0 + 530, min(Q[j - 2], Q[j]), min(Q[j - 1], Q[j + 1]), max(Q[j - 2], Q[j]), max(Q[j - 1], Q[j + 1]))) nbS.push(Q[j - 2], Q[j - 1], Q[j], Q[j + 1], w * .5);
+    for (let j = 2; j < Q.length; j += 2) nbS.push(Q[j - 2], Q[j - 1], Q[j], Q[j + 1], w * .5);
   const nbHit = segHits(nbS, 6);
   const maskHan = I.hanBridges.some(b => overlaps(hcx0 - 120, hcz0 - 120, hcx0 + 620, hcz0 + 620, b.x0, b.z0, b.x1b, b.z1b));
   const ways = [], [gAdd, gAt] = grid25();
@@ -702,10 +702,10 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
           let wOk = 0;
           const med = r.o && s < 0 && c <= 3 && gAt(...pt(hw + 7)).some(g => g[7] !== wi && !g[9] && g[8] <= 3 && abs(nz * g[5] - nx * g[6]) > .85 && segDist(...pt(hw + 7), g[0], g[1], g[2], g[3]) < g[4] + 8);
           // 이웃 청크의 차도(nbBufs) 위에는 보도를 깔지 않는다: 청크 경계 교차로에서 보도 띠가 차로를 가로지르던 문제
-          const own = [px, pz, nz, -nx], hx = (p, q) => nbHit(p[0], p[1], q, own);
-          if (!med && jc[i] >= 1 && !street(...pt(hw + .35), .15, wi) && !hx(pt(hw + .35), .15)) for (const sw of cands) {
+          const own = [px, pz, nz, -nx, hw], hx = (p, q) => nbHit(p[0], p[1], q, own);
+          if (!med && jc[i] >= 1 && !street(...pt(hw + .35), .15, -1) && !hx(pt(hw + .35), .15)) for (const sw of cands) {
             const m = pt(hw + sw * .5), o = pt(hw + sw);
-            if ([m, o].every(p => !street(...p, .35, wi) && !hx(p, .35) && ji(...p, i) >= .5) && !hitsBldg(...o)) { wOk = sw; break; }
+            if ([m, o].every(p => !street(...p, .35, -1) && !hx(p, .35) && ji(...p, i) >= .5) && !hitsBldg(...o)) { wOk = sw; break; }
           }
           if (wOk) {
             if (qW && qW !== wOk) flush();
