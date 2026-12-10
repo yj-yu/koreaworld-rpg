@@ -12,11 +12,12 @@
  *   build-playgrounds    chunks + terrain (cover 4) + OSM → manifest.playgrounds(+Meta)   : fix-dem-seams, paint-gyeongui-green (terrain hash) ← reads the cover trim writes (cycle, see below)
  *   bake-school-yard     playgrounds + terrain cover → slot 31                        : build-playgrounds
  *   trim-school-cover    slot 31 → terrain tile cover                                 : bake-school-yard
- *   bake-school-clock    playgrounds → slot 32                                        : build-playgrounds
- *   bake-alley-hydrants  chunks + terrain heights → slot 11                           : fix-dem-seams
+ *   bake-school-clock    playgrounds + terrain heights → slot 32                      : trim-school-cover ([A5dc] trim reruns build-playgrounds while converging, so the final playgrounds exist only after trim)
+ *   bake-alley-hydrants  chunks + terrain heights → slot 11                           : trim-school-cover ([A5dc] trim rewrites the terrain tile files; no reader of those tiles runs alongside it)
  *   bake-alley-bags      slot 11 + runtime alley pots → slots 33~36                  : bake-alley-hydrants
- *   bake-bike-parks      chunks + cover + runtime modules + apt-yards lib (B98 benches/pavilions) → slots 13~15, 28~30 : trim-school-cover, paint-gyeongui-green (cover), build-playgrounds
- *   bake-apt-yards       OSM + playgrounds + chunks → apt-playground, bike-rack       : build-playgrounds
+ *   bake-bike-parks      chunks + cover + runtime modules + apt-yards lib (B98 benches/pavilions) → slots 13~15, 28~30
+ *                        : trim-school-cover, paint-gyeongui-green (cover), bake-school-clock, bake-alley-bags ([A5dc] the lib reads every bake.json row outside apt-yards' own 4 slots: 11, 31~36 ...)
+ *   bake-apt-yards       OSM + playgrounds + chunks + other bake.json rows → apt-playground, bike-rack : bake-bike-parks ([A5dc] same lib; reads slots 13, 28~30 from bike-parks, so last)
  *   gen-worker-tables    src/worker-tables.js → public/data/worker-tables.json        : (none)
  *   Each bake replaces only its own slot rows in bake.json (bakeSlot), so its --check differs only when its own slot differs.
  *   Parallel writers are serialized by the bakeSlot file lock (bake-props.mjs, [A5cu]).
@@ -31,7 +32,10 @@
  *   --check: verify only (writes nothing). Any difference → exit 1 + the command to run.
  *   Excluded: flatten-school-yards (moves terrain heights and is a run-once step, its --check is not clean even on a current tree; run it by hand,
  *   after node scripts/fix-dem-seams.mjs, then this script).
- *   Guard: a scripts/bake-*.mjs that supports --check (other than bake-props and bake-fleet-models) but is missing from DEPS → exit 2.
+ *   [A5dc] Order: fix-dem-seams → paint-gyeongui-green → build-playgrounds → bake-school-yard → trim-school-cover → {bake-school-clock, bake-alley-hydrants} → bake-alley-bags → bake-bike-parks → bake-apt-yards
+ *     (gen-worker-tables alongside). Every reader comes after the last writer of what it reads, so one run converges (the old graph let clock and apt-yards read before trim and the other bakes wrote).
+ *   Only the steps in DEPS run. Other loops' scripts/bake-*.mjs are ignored ([A5dc]; formerly a guard that exited 2 when one was missing from DEPS, with an EXCLUDED list).
+ *     Rows other loops bake into bake.json are read by apt-yards as they are on disk; regenerate those first with their own script.
  *   environment JOBS=<n> (concurrency, default min(6, cores)), BAKE_JOBS (if set by hand, passed through as is)
  */
 import fs from 'node:fs';
@@ -43,17 +47,13 @@ import { createHash } from 'node:crypto';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DEPS = {
   'fix-dem-seams': [], 'smooth-stream-banks': ['fix-dem-seams'], 'paint-gyeongui-green': ['fix-dem-seams'], 'paint-han-revetment': ['smooth-stream-banks'], 'build-playgrounds': ['fix-dem-seams', 'paint-gyeongui-green', 'smooth-stream-banks', 'paint-han-revetment'], 'bake-school-yard': ['build-playgrounds'], 'trim-school-cover': ['bake-school-yard'],
-  'bake-school-clock': ['build-playgrounds'], 'bake-alley-hydrants': ['fix-dem-seams', 'smooth-stream-banks', 'paint-han-revetment'], 'bake-alley-bags': ['bake-alley-hydrants'],
-  'bake-bike-parks': ['trim-school-cover', 'paint-gyeongui-green', 'paint-han-revetment', 'build-playgrounds'], 'bake-apt-yards': ['build-playgrounds'], 'gen-worker-tables': [],
-};
+  'bake-school-clock': ['trim-school-cover'], 'bake-alley-hydrants': ['trim-school-cover', 'smooth-stream-banks', 'paint-han-revetment'], 'bake-alley-bags': ['bake-alley-hydrants'],
+  'bake-bike-parks': ['trim-school-cover', 'paint-gyeongui-green', 'paint-han-revetment', 'bake-school-clock', 'bake-alley-bags'], 'bake-apt-yards': ['bake-bike-parks'], 'gen-worker-tables': [],
+}; // [A5dc] the only steps this script runs (other loops' bake-*.mjs are ignored)
 const COVER_READERS = ['build-playgrounds', 'bake-school-yard']; // read the cover trim writes but run before it (cycle)
-const EXCLUDED = new Set(['bake-props', 'bake-fleet-models', 'bake-zone-models']); // shared helper, a different format (fleet models), 다른 루프 산출물(zone models, 서울대 정문 광장, 753963320)
 const argv = process.argv.slice(2), CHECK = argv.includes('--check'), STALE_FIRST = argv.includes('--stale-first'), VERIFY = argv.includes('--verify');
 const JOBS = Math.max(1, +(process.env.JOBS || Math.min(6, os.cpus().length)));
 
-const missing = fs.readdirSync(path.join(ROOT, 'scripts')).filter(f => /^bake-.*\.mjs$/.test(f)).map(f => f.slice(0, -4))
-  .filter(n => !EXCLUDED.has(n) && !(n in DEPS) && fs.readFileSync(path.join(ROOT, 'scripts', n + '.mjs'), 'utf8').includes('--check'));
-if (missing.length) { console.error(`[regen] add these to DEPS in scripts/regen-bldg-derived.mjs (with what they read): ${missing.join(', ')}`); process.exit(2); }
 const steps = Object.keys(DEPS).filter(n => fs.existsSync(path.join(ROOT, 'scripts', n + '.mjs')));
 const deps = n => DEPS[n].filter(d => steps.includes(d));
 

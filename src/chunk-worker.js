@@ -65,8 +65,8 @@ function geo(d) {
     const A = a * 3, B = b * 3, C = e * 3,
       ax = p[B] - p[A], ay = p[B + 1] - p[A + 1], az = p[B + 2] - p[A + 2],
       bx = p[C] - p[A], by = p[C + 1] - p[A + 1], bz = p[C + 2] - p[A + 2],
-      f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2] < 0;
-    i.push(a, f ? e : b, f ? b : e);
+      f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2];
+    f && i.push(a, f < 0 ? e : b, f < 0 ? b : e); // [BLDG-A5df] f == 0: zero area (or normal in its plane) → nothing to draw
   };
   return {
     p, t,
@@ -388,7 +388,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const A = pil ? -1 : wv(0, lo, fA), Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const y = pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY;
+        const y = min(pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY, facadeTop); // [BLDG-A5df] uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
         A2 = wv(0, y); B2 = wv(1, y);
         if (pil) {
           proceduralFacade |= FACADE_PILOTI;
@@ -521,7 +521,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       };
       const y = yb + gw * .3, K = [[ax, y, az], [bx, y, bz], [qx, y, qz], [dx2, y, dz2]];
       if (gw) {
-        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p].slice(0, 4 - (i & 1))); face([m, e, o, c].slice(0, 4 - (i & 1))); } // [BLDG-A5da] odd i: p === o (same ridge end), so c === p, a triangle, not a quad with a zero-area half
+        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p]); face([m, e, o, c]); } // [BLDG-A5da,A5df] odd i: p === o, so half of each quad has zero area; geo t() drops zero-area triangles
         box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, PALETTE[0], ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
       } else {
         face([K[0], K[1], R[1], R[0]]); face([K[2], K[3], R[0], R[1]]); face([K[1], K[2], R[1]], gable); face([K[3], K[0], R[0]], gable);

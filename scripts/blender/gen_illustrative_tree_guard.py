@@ -6,14 +6,18 @@ import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_parks_and_entries import (
+    add_part, clear_scene, finalize_and_export, make_box, make_cyl,
+)
 
 RADIUS = 0.30
 HEIGHT = 0.96
+UPRIGHT_RADIUS = 0.312
 STEEL = (0.28, 0.34, 0.32)
 HARDWARE = (0.45, 0.48, 0.45)
 
@@ -42,7 +46,22 @@ def band(mesh, colors, start, end, bottom, top, segments):
     add_part(mesh, colors, part, STEEL)
 
 
-def build(output, blockout):
+def bolt_down_foot(mesh, colors, angle):
+    def radial_position(offset, height):
+        radius = UPRIGHT_RADIUS + offset
+        return (radius * math.cos(angle), radius * math.sin(angle), height)
+
+    # The plate overlaps the upright and projects outward, away from the trunk.
+    rotation = Matrix.Rotation(angle, 3, "Z")
+    add_part(mesh, colors, make_box(
+        0.094, 0.062, 0.008, radial_position(0.023, 0.004), rotation), STEEL)
+    add_part(mesh, colors, make_cyl(
+        0.014, 0.014, 0.003, 8, radial_position(0.050, 0.0094)), HARDWARE)
+    add_part(mesh, colors, make_cyl(
+        0.010, 0.009, 0.007, 6, radial_position(0.050, 0.0143)), HARDWARE)
+
+
+def build(output, blockout, bolt_down=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     if blockout:
@@ -60,8 +79,10 @@ def build(output, blockout):
                 # Radial flats overlap both bands to suggest a welded panel.
                 add_part(mesh, colors, make_box(
                     0.016, 0.024, top - bottom,
-                    (0.312 * math.cos(angle), 0.312 * math.sin(angle),
+                    (UPRIGHT_RADIUS * math.cos(angle), UPRIGHT_RADIUS * math.sin(angle),
                      (top + bottom) / 2)), STEEL)
+                if bolt_down and bottom == 0:
+                    bolt_down_foot(mesh, colors, angle)
 
         # Back the two assembly seams with small splice plates.
         for x in (-0.301, 0.301):
@@ -80,9 +101,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--blockout", action="store_true")
+    parser.add_argument("--bolt-down", action="store_true", help="Add four mounting feet.")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires --output")
-    output = args.output or (Path(__file__).resolve().parents[2]
-                             / "public/models/seoul-tree-guard-illustrative.glb")
-    build(output, args.blockout)
+    if args.blockout and args.bolt_down:
+        parser.error("--blockout and --bolt-down are mutually exclusive")
+    suffix = "-bolt-down-feet" if args.bolt_down else ""
+    output = args.output or (Path(__file__).resolve().parents[2] / "public/models"
+                             / f"seoul-tree-guard-illustrative{suffix}.glb")
+    build(output, args.blockout, args.bolt_down)

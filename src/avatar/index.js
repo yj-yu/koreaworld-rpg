@@ -15,6 +15,8 @@ const dispFm = ins => { if (ins.fm) { ins.fm.removeFromParent(); ins.fm.geometry
 let UI = { slotLabel: {}, colorLabel: {}, swatch: {}, lockLegs: new Set(), hairTargets: new Set(), hairStyles: [], faces: [], brows: [], mouths: [], cheeks: [], eyeCfg: {} };
 export const setAvatarUi = u => { if (u) UI = { ...UI, ...u, lockLegs: new Set(u.lockLegs || []), hairTargets: new Set(u.hairTargets || []) }; };
 
+// 피부색을 따로 고르지 않았을 때 쓰는 밝은 복숭아빛 기본 피부 (원본 Quaternius 황갈색보다 밝고 따뜻하게)
+const DEF_SKIN = '#f2c6a2';
 const reT = (i, n) => AVRE[i].test(n || '');
 const isSkin = n => reT(0, n), isEye = n => reT(1, n), isFace = n => reT(2, n), isHair = n => reT(3, n);
 export const loadAvatarMeta = () => (amP ||= fetch('data/avatar-meta.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => {
@@ -31,15 +33,16 @@ const headSpace = src => { const hi = src.skeleton.bones.findIndex(b => b.name =
 const xfPos = (pos, m, v) => { const a = new Float32Array(pos.count * 3); for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; } return a; };
 
 function smoothNormals(g) {
+  // 양자화 GLB는 위치,법선이 interleaved(stride)일 수 있어 .array 직접 인덱싱 금지, getX/Y/Z로 읽는다
   if (g.userData.smooth || !g.attributes.normal) return; g.userData.smooth = true;
-  const pos = g.attributes.position, nor = g.attributes.normal, pa = pos.array, na = nor.array, sum = new Map(), ks = new Array(pos.count);
-  for (let i = 0, j = 0; i < pos.count; i++, j += 3) {
-    const k = `${Mr(pa[j] * 2e3)},${Mr(pa[j + 1] * 2e3)},${Mr(pa[j + 2] * 2e3)}`;
+  const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count, sum = new Map(), ks = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = `${Mr(pos.getX(i) * 2e3)},${Mr(pos.getY(i) * 2e3)},${Mr(pos.getZ(i) * 2e3)}`;
     ks[i] = k; const a = sum.get(k) || sum.set(k, [0, 0, 0]).get(k);
-    a[0] += na[j]; a[1] += na[j + 1]; a[2] += na[j + 2];
+    a[0] += nor.getX(i); a[1] += nor.getY(i); a[2] += nor.getZ(i);
   }
-  const out = new Float32Array(pos.count * 3);
-  for (let i = 0, j = 0; i < pos.count; i++, j += 3) { const a = sum.get(ks[i]), l = Mh(a[0], a[1], a[2]) || 1; out[j] = a[0] / l; out[j + 1] = a[1] / l; out[j + 2] = a[2] / l; }
+  const out = new Float32Array(n * 3);
+  for (let i = 0, j = 0; i < n; i++, j += 3) { const a = sum.get(ks[i]), l = Mh(a[0], a[1], a[2]) || 1; out[j] = a[0] / l; out[j + 1] = a[1] / l; out[j + 2] = a[2] / l; }
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }
 
@@ -99,6 +102,7 @@ function buildFaceMesh(s, fIdx, fx) {
     if (fx.cheek === 1 && !e?.blush && fIdx !== 4) disc(H.blush, .14, .075, sd * .1, -.44);
     else if (fx.cheek === 2) for (const [xo, yo] of AM.freckles) disc(H.freckle, .026, .026, sd * (.06 + xo), yo);
     else if (fx.cheek === 3 && sd > 0) disc(H.mole, .022, .022, sd * .16, -.52);
+    else if (fx.cheek === 4) { disc(H.blush, .2, .11, sd * .11, -.45); disc(H.white, .03, .03, sd * .17, -.4); }
   }
   const mp = AM.mouths[fx.mouth];
   if (mp) {
@@ -209,8 +213,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (UI.lockLegs.has(body + '-' + lo) && parts.get(out.feet)?.outfit !== lo) { const mf = listFor(body, AVC[34]).find(p => p.outfit === lo); if (mf) out.feet = mf.id; }
     out.hair = typeof raw.hair === 'string' && UI.hairStyles.some(h => h[0] === raw.hair) && UI.hairTargets.has(out.head) ? raw.hair : null;
     const cl = (v, a, d) => Number.isInteger(v) && v >= 0 && v < a.length ? v : d;
-    out.face = cl(raw.face, UI.faces, 1); out.brow = cl(raw.brow, UI.brows, 0); out.mouth = cl(raw.mouth, UI.mouths, 1); out.cheek = cl(raw.cheek, UI.cheeks, 0);
-    for (const k of COLORS) { const x = raw.colors?.[k]; if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) out.colors[k] = x.toLowerCase(); }
+    out.face = cl(raw.face, UI.faces, 1); out.brow = cl(raw.brow, UI.brows, 0); out.mouth = cl(raw.mouth, UI.mouths, 1); out.cheek = cl(raw.cheek, UI.cheeks, 1);
+    for (const k of COLORS) { const x = raw.colors?.[k] ?? (raw.preset && base.id === raw.preset ? base.colors?.[k] : null); if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) out.colors[k] = x.toLowerCase(); }
     return out;
   }
 
@@ -291,7 +295,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const lk = `${JSON.stringify(p.colors)}|${p.face}|${p.brow}`; if (ins.lk === lk) return; ins.lk = lk;
     const hasH = ins.pc.some(x => x.sl === AVC[32] && x.src.some(s => isHair(s.name)));
     for (const x of ins.pc) {
-      const hex = p.colors[COP[x.sl]], sk = p.colors.skin;
+      const hex = p.colors[COP[x.sl]], sk = p.colors.skin || DEF_SKIN;
       const ms = x.src.map((s, i) => isSkin(s.name) ? paintFor(s, sk, reT(4, s.name))
         : (x.sl === AVC[32] ? hasH && isHair(s.name) : i === x.mn) ? paintFor(s, hex, 0)
           : (x.sl === AVC[32] && ins.sp && ((p.face && isEye(s.name) && i !== x.mn) || (p.brow && reT(5, s.name)))) ? hideMat : s);

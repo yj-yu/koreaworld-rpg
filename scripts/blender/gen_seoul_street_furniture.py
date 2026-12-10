@@ -22,6 +22,7 @@ Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_street_furniture.py
   Append `-- --illustrative-gray-fence-collars` to export only the unplaced fence variant.
   Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
+  Append `-- --illustrative-fence-chamfered-plates` to export the unplaced base-plate study.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
@@ -328,11 +329,11 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
                              gray_fence_collars=False, fence_base_fasteners=False,
                              rounded_bollard_caps=False, flush_bands=False,
-                             satin_top_strip=False):
+                             satin_top_strip=False, chamfered_plates=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
     rounded_bollard_caps = rounded_bollard_caps or flush_bands
-    fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps
+    fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps or chamfered_plates
     gray_fence_collars = gray_fence_collars or fence_base_fasteners
     eased_top_strip = eased_top_strip or gray_fence_collars or satin_top_strip
 
@@ -350,7 +351,13 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
     # 3 vertical steel posts with -0.30m burial skirt, flange, and collar
     for px in (-0.96, 0.0, 0.96):
         add_part(bm, cmap, make_box(0.068, 0.068, 1.22, (px, 0.0, 0.31), drop_bottom=True), ANTHRACITE)
-        add_part(bm, cmap, make_box(0.135, 0.135, 0.042, (px, 0.0, 0.021), drop_bottom=True), STEEL_MID)
+        plate = make_box(0.135, 0.135, 0.042, (px, 0.0, 0.021), drop_bottom=True)
+        if chamfered_plates:
+            # Break the exposed top edge while retaining the flat bolt seats.
+            top = next(face for face in plate.faces if face.normal.z > 0.99)
+            bmesh.ops.bevel(plate, geom=list(top.edges), offset=0.004,
+                           segments=1, affect='EDGES')
+        add_part(bm, cmap, plate, STEEL_MID)
         if fence_base_fasteners:
             # Only the exposed heads are modeled. Their bottoms seat into the plate by 1 mm.
             for dx in (-0.050, 0.050):
@@ -412,7 +419,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if satin_top_strip:
+        if chamfered_plates:
+            filename = "seoul-bollard-fence-illustrative-chamfered-plates.glb"
+        elif satin_top_strip:
             filename = "seoul-bollard-fence-illustrative-satin-strip.glb"
         elif flush_bands:
             filename = "seoul-bollard-fence-illustrative-flush-bands.glb"
@@ -754,6 +763,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-chamfered-plates" in sys.argv:
+        build_seoul_bollard_fence(chamfered_plates=True)
+        return
     if "--illustrative-fence-satin-strip" in sys.argv:
         build_seoul_bollard_fence(satin_top_strip=True)
         return
