@@ -14,7 +14,7 @@
 
 ```bash
 git clone https://github.com/yj-yu/koreaworld-rpg.git
-cd seoulworld-rpg
+cd koreaworld-rpg
 npm install
 npm run dev            # http://localhost:5199 즉시 실행 (서울 프리베이크 + 전국 실시간 스트리밍)
 ```
