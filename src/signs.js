@@ -14,7 +14,7 @@ const HALO_BG = ['#1c2129', '#342218', '#182840', '#16382c', '#461d22'];
 const CAT = ['012', '345', '65', '34', '04', '01'];
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-const COLS = 8, CW = 384, CH = 96, MAX_N = 320, VPS = 20, IPS = 30;
+const COLS = 8, CW = 384, CH = 96, MAX_N = 1200, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -271,6 +271,14 @@ export function drawChannelSignCell(g, ox, oy, spec) {
 
 // 면 튜플: [0:ax, 1:az, 2:y0, 3:st, 4:yT, 5:eT, 6:nx, 7:nz, 8:ux, 9:uz, 10:L, 11:own, 12:isShop, 13:occ1, 14:occ2]
 export function planChunkSigns(shops, ctx) {
+  const g = planSignsGen(shops, ctx);
+  let r;
+  while (!(r = g.next()).done);
+  return r.value;
+}
+
+// 생성기: 간판 수가 많은 청크(1,000개+)도 메인 스레드에서 프레임마다 시간 예산만큼만 계획합니다
+export function* planSignsGen(shops, ctx) {
   const gBlds = ctx?.blds?.filter(b => b && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && b.k !== undefined);
   const pip = ctx?.pip;
   if (!gBlds?.length || !pip) return [];
@@ -316,6 +324,7 @@ export function planChunkSigns(shops, ctx) {
       if (a) for (const b of a) if (!b.gw && b.k !== 1 && b.k !== 7 && s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17) nearB.add(b);
     }
     for (const b of nearB) {
+      yield;
       const eT = b.top - (b.ridge ? b.ridge[4] : 0), pts = b.pts, n = pts.length >> 1, sf = shopByB.get(b);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = pts[i * 2], az = pts[i * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1], L = Mhy(bx - ax, bz - az);
@@ -350,6 +359,7 @@ export function planChunkSigns(shops, ctx) {
 
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
+    if (!(i & 7)) yield;
     const [sx, sz, yawInt, cat, name] = real[i], yaw = yawInt * .01, dnx = Math.sin(yaw), dnz = Math.cos(yaw), scored = [];
     const gx0 = sx >> 5, gz0 = sz >> 5;
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
@@ -539,7 +549,7 @@ function finishGeo(B) {
 
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
-  let items = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
+  let items = null, gen = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
   const atlas = getSignAtlas();
   return {
     get total() { return n; },
@@ -547,7 +557,11 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
     step(deadlineMs, maxPerStep = 48, getEm = null) {
       if (disposed || mesh) return mesh;
       if (!items) {
-        items = planChunkSigns(shops, { ...ctx, heightAt });
+        gen ||= planSignsGen(shops, { ...ctx, heightAt });
+        let r;
+        do r = gen.next(); while (!r.done && performance.now() < deadlineMs);
+        if (!r.done) return null;
+        items = r.value; gen = null;
         n = items.length;
         if (!n) { disposed = true; return null; }
         if (performance.now() >= deadlineMs) return null;
@@ -581,7 +595,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      B = items = null;
+      B = items = gen = null;
     },
   };
 }

@@ -90,7 +90,7 @@ for (const c of builtChunks) {
   const placed = planChunkSigns(shops, ctx);
   const planMs = performance.now() - t0;
 
-  assert.ok(placed.length > 0 && placed.length <= 320, `${c.label}: expected 1..320 signs, got ${placed.length}`);
+  assert.ok(placed.length > 0 && placed.length <= 1200, `${c.label}: expected 1..1200 signs, got ${placed.length}`);
   assert.ok(planMs < 25, `${c.label}: planChunkSigns too slow (${planMs.toFixed(2)}ms)`);
 
   // 결정론성 검증
@@ -205,7 +205,10 @@ for (const c of builtChunks) {
   // 7) createSignChunkTask 분할 빌드 동등성 + dispose 무누수 검증 (지연 step-0 계획 포함)
   const task = createSignChunkTask(shops, () => 0, 0.08, ctx);
   assert.ok(task && task.total === 0);
-  task.step(0, 1, () => 0.5);
+  // 계획도 시간 예산(deadline 0)으로 나뉘어 여러 step에 걸쳐 끝남
+  let planSteps = 0;
+  while (!task.total && !task.done && planSteps < 20000) { task.step(0, 1, () => 0.5); planSteps++; }
+  assert.ok(planSteps > 1, 'sign planning must be time-sliced');
   assert.equal(task.total, placed.length);
   let tMesh = null;
   let steps = 0;
