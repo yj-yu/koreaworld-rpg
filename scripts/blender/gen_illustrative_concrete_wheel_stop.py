@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_concrete_wheel_stop.py
 Pass -- --recessed-anchors to export the unplaced anchor-pocket variant.
+Pass -- --drainage-relief to export the anchor-pocket variant with a cast-in drain.
 """
 
 import argparse
@@ -19,6 +20,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-concrete-wheel-stop-illustrative.glb"
 ANCHORED_FILENAME = "seoul-concrete-wheel-stop-illustrative-recessed-anchors.glb"
+DRAIN_FILENAME = "seoul-concrete-wheel-stop-illustrative-drainage-relief.glb"
 CONCRETE = (0.54, 0.52, 0.48)
 PAINT = (0.94, 0.72, 0.18)
 
@@ -64,7 +66,7 @@ def recess_anchor(mesh, colors, face):
     mesh.faces.new(rings[-1])
 
 
-def main(recessed_anchors=False):
+def main(recessed_anchors=False, drainage_relief=False):
     clear_scene()
     # Cross-section in (depth, height), with battered faces and eased shoulders.
     profile = (
@@ -90,14 +92,28 @@ def main(recessed_anchors=False):
          for y, z in profile]
         for x, _, end in stations
     ]
-    mesh = ring_solid(sections)
     finish_by_x = {round(x, 5): color for x, color, _ in stations}
+    if drainage_relief:
+        # A transverse opening across the underside. Drafted cheeks ease
+        # the transition from the bearing pads to the 18 mm high soffit.
+        relief_profile = (
+            (-0.082, 0.018), (0.082, 0.018), (0.084, 0.026),
+            *profile[3:7], (-0.084, 0.026),
+        )
+        relief_sections = []
+        for x, section in ((-0.042, profile), (-0.030, relief_profile),
+                           (0.030, relief_profile), (0.042, profile)):
+            relief_sections.append([(x, y, z) for y, z in section])
+            finish_by_x[x] = CONCRETE
+        sections[6:6] = relief_sections  # Between the two painted bands.
+
+    mesh = ring_solid(sections)
     colors = {
         vertex: tuple(channel * (0.74 + 0.26 * vertex.co.z / 0.105)
                       for channel in finish_by_x[round(vertex.co.x, 5)])
         for vertex in mesh.verts
     }
-    if recessed_anchors:
+    if recessed_anchors or drainage_relief:
         pockets = [face for face in mesh.faces
                    if all(vertex.co.z > 0.104 for vertex in face.verts)
                    and 0.31 < abs(face.calc_center_median().x) < 0.33]
@@ -105,7 +121,11 @@ def main(recessed_anchors=False):
             recess_anchor(mesh, colors, face)
         bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
-    filename = ANCHORED_FILENAME if recessed_anchors else FILENAME
+    filename = FILENAME
+    if recessed_anchors:
+        filename = ANCHORED_FILENAME
+    if drainage_relief:
+        filename = DRAIN_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.89, metallic=0,
                         illustrative=True)
 
@@ -113,5 +133,7 @@ def main(recessed_anchors=False):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recessed-anchors", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--recessed-anchors", action="store_true")
+    variants.add_argument("--drainage-relief", action="store_true")
     main(**vars(parser.parse_args(args)))

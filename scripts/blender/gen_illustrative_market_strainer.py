@@ -4,9 +4,10 @@ Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb for the plain comparison bowl.
 Append -- --draining-base to export the unplaced floor-drain variant.
 Append -- --rolled-rim to export the floor-drain variant with a rounded lip.
+Append -- --loop-handles to add two steel carry loops to the rounded lip.
 """
 import argparse
-from math import cos, sin, tau
+from math import cos, hypot, pi, sin, tau
 from pathlib import Path
 import sys
 
@@ -19,6 +20,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 FILENAME = "seoul-market-strainer-illustrative.glb"
 DRAINING_FILENAME = "seoul-market-strainer-illustrative-draining-base.glb"
 ROLLED_FILENAME = "seoul-market-strainer-illustrative-rolled-rim.glb"
+HANDLES_FILENAME = "seoul-market-strainer-illustrative-loop-handles.glb"
 SEGMENTS = 32
 STEEL = (0.63, 0.65, 0.65)
 WALL = (
@@ -27,7 +29,40 @@ WALL = (
 )
 
 
-def build(blockout, draining_base=False, rolled_rim=False):
+def add_carry_loops(mesh, colors):
+    """Sweep round steel rod along two arcs with their ends seated in the lip."""
+    reach, half_span = 0.035, 0.032
+    rod_radius = 0.0035
+    arc_steps, rod_sides = 12, 8
+    for side in (-1, 1):
+        sections = []
+        for step in range(arc_steps + 1):
+            angle = pi * step / arc_steps
+            x = 0.150 + reach * sin(angle)
+            y = half_span * cos(angle)
+            # This horizontal normal is perpendicular to the ellipse tangent.
+            nx, ny = half_span * sin(angle), reach * cos(angle)
+            length = hypot(nx, ny)
+            section = []
+            for index in range(rod_sides):
+                spin = tau * index / rod_sides
+                offset = rod_radius * cos(spin) / length
+                vertex = mesh.verts.new((side * (x + offset * nx), y + offset * ny,
+                                         0.113 + rod_radius * sin(spin)))
+                colors[vertex] = STEEL
+                section.append(vertex)
+            sections.append(section)
+
+        for first, second in zip(sections, sections[1:]):
+            for index in range(rod_sides):
+                following = (index + 1) % rod_sides
+                mesh.faces.new((first[index], first[following],
+                                second[following], second[index])).smooth = True
+        mesh.faces.new(sections[0])
+        mesh.faces.new(sections[-1])
+
+
+def build(blockout, draining_base=False, rolled_rim=False, loop_handles=False):
     mesh, colors = bmesh.new(), {}
 
     def ring(radius, height):
@@ -111,6 +146,8 @@ def build(blockout, draining_base=False, rolled_rim=False):
     face(underside)
     face(floor)
 
+    if loop_handles:
+        add_carry_loops(mesh, colors)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     return mesh, colors
@@ -122,16 +159,20 @@ def main():
     modes.add_argument("--blockout", type=Path)
     modes.add_argument("--draining-base", action="store_true")
     modes.add_argument("--rolled-rim", action="store_true")
+    modes.add_argument("--loop-handles", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = build(blockout=args.blockout is not None,
-                         draining_base=args.draining_base or args.rolled_rim,
-                         rolled_rim=args.rolled_rim)
+                         draining_base=args.draining_base or args.rolled_rim or args.loop_handles,
+                         rolled_rim=args.rolled_rim or args.loop_handles,
+                         loop_handles=args.loop_handles)
     filename = FILENAME
     if args.draining_base:
         filename = DRAINING_FILENAME
     if args.rolled_rim:
         filename = ROLLED_FILENAME
+    if args.loop_handles:
+        filename = HANDLES_FILENAME
     if args.blockout:
         filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.37, metallic=0.86,

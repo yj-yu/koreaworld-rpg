@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append -- --eased-base to export the separate beveled-base preview.
 Append -- --anchor-washers to export the beveled base with seated washers.
 Append -- --folded-bag to export the anchor-washer variant with a folded bag tail.
+Append -- --post-saddle to export the folded-bag variant with a rear mounting saddle.
 """
 import argparse
 import math
@@ -164,19 +165,51 @@ def add_folded_bag(mesh, colors):
     add_part(mesh, colors, bag, (0.20, 0.24, 0.22))
 
 
+def add_post_saddle(mesh, colors):
+    """Wrap the rear of the square post and seat both flanges on the cabinet."""
+    saddle = bmesh.new()
+    # Plan section. The open side faces the cabinet at y=0.055 m.
+    profile = (
+        (-0.065, 0.054), (-0.065, 0.060), (-0.031, 0.060),
+        (-0.031, 0.063), (-0.027, 0.067), (0.027, 0.067),
+        (0.031, 0.063), (0.031, 0.060), (0.065, 0.060),
+        (0.065, 0.054), (0.024, 0.054), (0.024, 0.059),
+        (-0.024, 0.059), (-0.024, 0.054),
+    )
+    bottom, top = [
+        [saddle.verts.new((x, y, z)) for x, y in profile]
+        for z in (1.016, 1.054)
+    ]
+    saddle.faces.new(bottom)
+    saddle.faces.new(top)
+    for index in range(len(profile)):
+        saddle.faces.new((bottom[index - 1], bottom[index], top[index], top[index - 1]))
+    bmesh.ops.recalc_face_normals(saddle, faces=list(saddle.faces))
+    add_part(mesh, colors, saddle, (0.37, 0.40, 0.39))
+
+    rearward = Matrix.Rotation(-math.pi / 2, 3, 'X')
+    for x in (-0.048, 0.048):
+        # Sink the base of each hex head into its flange.
+        head = make_cyl(0.007, 0.006, 0.004, 6, (x, 0.061, 1.035),
+                        rearward, cap_bot=False)
+        add_part(mesh, colors, head, (0.59, 0.61, 0.60))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--eased-base", action="store_true")
     variants.add_argument("--anchor-washers", action="store_true")
     variants.add_argument("--folded-bag", action="store_true")
+    variants.add_argument("--post-saddle", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     base = make_box(0.18, 0.18, 0.012, (0, 0.035, 0.006))
     filename = FILENAME
-    anchor_washers = args.anchor_washers or args.folded_bag
+    folded_bag = args.folded_bag or args.post_saddle
+    anchor_washers = args.anchor_washers or folded_bag
     if args.eased_base or anchor_washers:
         # Ease the exposed upper perimeter and retain the full ground contact face.
         top_edges = [edge for edge in base.edges if all(v.co.z > 0 for v in edge.verts)]
@@ -184,8 +217,10 @@ def main():
         filename = "park-bag-dispenser-illustrative-eased-base.glb"
     if anchor_washers:
         filename = "park-bag-dispenser-illustrative-anchor-washers.glb"
-    if args.folded_bag:
+    if folded_bag:
         filename = "park-bag-dispenser-illustrative-folded-bag.glb"
+    if args.post_saddle:
+        filename = "park-bag-dispenser-illustrative-post-saddle.glb"
     add_part(mesh, colors, base, STEEL)
     # The post enters both the base plate and the back of the cabinet.
     add_part(mesh, colors, make_box(0.05, 0.05, 1.06, (0, 0.035, 0.54)), STEEL)
@@ -208,7 +243,10 @@ def main():
     add_refill_lock(mesh, colors)
     add_refill_hinges(mesh, colors)
 
-    if args.folded_bag:
+    if args.post_saddle:
+        add_post_saddle(mesh, colors)
+
+    if folded_bag:
         add_folded_bag(mesh, colors)
     else:
         tab = Matrix.Rotation(math.radians(-14), 3, 'X')

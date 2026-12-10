@@ -1,7 +1,7 @@
 import './community.css';
 import { parseExternalMapInput } from './search/index.js';
 
-const REPO = 'https://github.com/yj-yu/seoulworld-rpg';
+const REPO = 'https://github.com/yj-yu/koreaworld-rpg';
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 44) || 'my-korea-spot';
 
 export function createCommunityManager({ manifest, st, streamer, map, teleport, onToast }) {

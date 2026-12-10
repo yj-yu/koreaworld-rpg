@@ -15,10 +15,12 @@ Append `-- --matte-powder-coat` to export the matte finish on that variant.
 Append `-- --stainless-fasteners` to distinguish the sleeve hardware from the paint.
 Append `-- --stainless-cap-nuts` to finish the rear of those bolted joints.
 Append `-- --recessed-visibility-inserts` to recess the pale inserts inside their rims.
+Append `-- --rounded-visibility-inserts` to round the recessed housings and lenses.
+Append `-- --satin-visibility-inserts` to give the rounded lenses a separate finish.
 """
 import argparse
 import sys
-from math import pi
+from math import cos, pi, sin
 from pathlib import Path
 
 import bmesh
@@ -44,6 +46,8 @@ MATTE_POWDER_COAT_FILENAME = "seoul-pedestrian-railing-illustrative-matte-powder
 STAINLESS_FASTENERS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-fasteners.glb"
 STAINLESS_CAP_NUTS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-cap-nuts.glb"
 RECESSED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-recessed-inserts.glb"
+ROUNDED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-inserts.glb"
+SATIN_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-satin-inserts.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -102,33 +106,59 @@ def add_visibility_tab(mesh, colors, x, side, wider_insert=False):
             insert_color, 0.002, axis=1)
 
 
-def add_recessed_visibility_tab(mesh, colors, x, side):
+def add_recessed_visibility_tab(mesh, colors, x, side, *, rounded=False):
     height = 0.765
     part = bmesh.new()
     # Trace the buried skirt, sloped outer shoulder, rim and inset wall.
-    rings = []
-    for half_width, half_height, projection in (
-        (0.023, 0.035, -0.001),
-        (0.023, 0.035, 0.003),
-        (0.021, 0.033, 0.0062),
-        (0.018, 0.030, 0.0062),
-        (0.018, 0.030, 0.002),
-    ):
-        rings.append([
-            part.verts.new((x + dx, side * (POST_WIDTH / 2 + projection), height + dz))
-            for dx, dz in ((-half_width, -half_height), (half_width, -half_height),
-                           (half_width, half_height), (-half_width, half_height))
-        ])
-    for outer, inner in zip(rings, rings[1:]):
-        for index in range(4):
-            following = (index + 1) % 4
-            face = (outer[index], outer[following], inner[following], inner[index])
-            part.faces.new(face if side == -1 else reversed(face))
+    def make_ring(part, half_width, half_height, projection, radius):
+        corners = ((1, 1), (-1, 1), (-1, -1), (1, -1))
+        if not rounded:
+            return [
+                part.verts.new((x + sx * half_width, side * (POST_WIDTH / 2 + projection),
+                                height + sz * half_height))
+                for sx, sz in (corners[2], corners[3], corners[0], corners[1])
+            ]
+        ring = []
+        for corner, (sx, sz) in enumerate(corners):
+            center_x = x + sx * (half_width - radius)
+            center_z = height + sz * (half_height - radius)
+            for step in range(3):
+                angle = (corner + step / 2) * pi / 2
+                ring.append(part.verts.new((center_x + radius * cos(angle),
+                                            side * (POST_WIDTH / 2 + projection),
+                                            center_z + radius * sin(angle))))
+        return ring
+
+    def add_walls(part, rings):
+        for outer, inner in zip(rings, rings[1:]):
+            for index in range(len(outer)):
+                following = (index + 1) % len(outer)
+                face = (outer[index], outer[following], inner[following], inner[index])
+                part.faces.new(face if side == -1 else reversed(face))
+
+    rings = [make_ring(part, *profile) for profile in (
+        (0.023, 0.035, -0.001, 0.006),
+        (0.023, 0.035, 0.003, 0.006),
+        (0.021, 0.033, 0.0062, 0.004),
+        (0.018, 0.030, 0.0062, 0.001),
+        (0.018, 0.030, 0.002, 0.001),
+    )]
+    add_walls(part, rings)
     add_part(mesh, colors, part, FITTING)
 
-    # The lens overlaps the inside wall below the lip to close the seam.
-    add_box(mesh, colors, (0.037, 0.002, 0.061),
-            (x, side * (POST_WIDTH / 2 + 0.0032), height), VISIBILITY_TAB)
+    # Keep the pale face 2 mm below the lip. Its perimeter overlaps the
+    # inside wall by 0.5 mm and follows the same rounded corner centers.
+    if rounded:
+        lens = bmesh.new()
+        back, front = (make_ring(lens, 0.0185, 0.0305, depth, 0.0015)
+                       for depth in (0.0022, 0.0042))
+        add_walls(lens, (back, front))
+        lens.faces.new(front if side == -1 else reversed(front))
+        lens.faces.new(reversed(back) if side == -1 else back)
+        add_part(mesh, colors, lens, VISIBILITY_TAB)
+    else:
+        add_box(mesh, colors, (0.037, 0.002, 0.061),
+                (x, side * (POST_WIDTH / 2 + 0.0032), height), VISIBILITY_TAB)
 
 
 def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
@@ -267,7 +297,10 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
          radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
-         stainless_cap_nuts=False, recessed_visibility_inserts=False):
+         stainless_cap_nuts=False, recessed_visibility_inserts=False,
+         rounded_visibility_inserts=False, satin_visibility_inserts=False, output=None):
+    rounded_visibility_inserts = rounded_visibility_inserts or satin_visibility_inserts
+    recessed_visibility_inserts = recessed_visibility_inserts or rounded_visibility_inserts
     stainless_cap_nuts = stainless_cap_nuts or recessed_visibility_inserts
     capped_sleeves = capped_sleeves or stainless_cap_nuts
     stainless_fasteners = stainless_fasteners or stainless_cap_nuts
@@ -309,7 +342,7 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
     for x in (-POST_SPACING, POST_SPACING):
         for side in (-1, 1):
             if recessed_visibility_inserts:
-                add_recessed_visibility_tab(mesh, colors, x, side)
+                add_recessed_visibility_tab(mesh, colors, x, side, rounded=rounded_visibility_inserts)
             else:
                 add_visibility_tab(mesh, colors, x, side, wider_insert=visibility_inserts)
 
@@ -385,6 +418,14 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         finishes = (("StainlessFasteners", tuple(steel_colors.values()), 0.42, 1.0),)
     if recessed_visibility_inserts:
         filename = RECESSED_INSERTS_FILENAME
+    if rounded_visibility_inserts:
+        filename = ROUNDED_INSERTS_FILENAME
+    if satin_visibility_inserts:
+        filename = SATIN_INSERTS_FILENAME
+        # A molded plastic lens has a tighter highlight than the powder-coated rim.
+        finishes += (("MoldedVisibilityInsert", (VISIBILITY_TAB,), 0.28, 0.0),)
+    if output is not None:
+        filename = str(output.resolve())
     finalize_and_export(filename, mesh, colors,
                         roughness=0.72 if matte_powder_coat else 0.38, metallic=0,
                         illustrative=True, finishes=finishes)
@@ -407,5 +448,8 @@ if __name__ == "__main__":
     variants.add_argument("--stainless-fasteners", action="store_true")
     variants.add_argument("--stainless-cap-nuts", action="store_true")
     variants.add_argument("--recessed-visibility-inserts", action="store_true")
+    variants.add_argument("--rounded-visibility-inserts", action="store_true")
+    variants.add_argument("--satin-visibility-inserts", action="store_true")
+    parser.add_argument("--output", type=Path, help="Override the GLB output path")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

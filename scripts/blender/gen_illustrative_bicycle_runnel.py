@@ -2,6 +2,7 @@
 
 Pass `-- --folded-lugs` to export the separate folded mounting lug variant.
 Pass `-- --matte-liner` for folded lugs with a separate grip-tape finish.
+Pass `-- --seated-washers` for the matte liner variant with lug washers.
 """
 from argparse import ArgumentParser
 from math import atan, hypot
@@ -21,6 +22,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "seoul-bicycle-runnel-illustrative.glb"
 FOLDED_LUGS_FILENAME = "seoul-bicycle-runnel-illustrative-folded-lugs.glb"
 MATTE_LINER_FILENAME = "seoul-bicycle-runnel-illustrative-matte-liner.glb"
+SEATED_WASHERS_FILENAME = "seoul-bicycle-runnel-illustrative-seated-washers.glb"
 FLOOR = (0.44, 0.47, 0.48)
 STEEL = (0.53, 0.56, 0.57)
 RIM = (0.59, 0.62, 0.63)
@@ -97,7 +99,8 @@ def make_folded_lug(center, slope):
     return lug
 
 
-def main(folded_lugs=False, matte_liner=False):
+def main(folded_lugs=False, matte_liner=False, seated_washers=False):
+    matte_liner = matte_liner or seated_washers
     clear_scene()
     mesh, colors, sections = bmesh.new(), {}, []
     # X rises from the lower landing. Flare each low lip toward its landing.
@@ -134,14 +137,21 @@ def main(folded_lugs=False, matte_liner=False):
             lug = make_box(0.060, 0.276, 0.008, center, rot=slope)
         add_part(mesh, colors, lug, LUG)
         for y in (-0.117, 0.117):
-            head_center = center + slope @ Vector((0, y, 0.006))
+            head_height = 0.006
+            if seated_washers:
+                # Seat the washer into the lug's 4 mm top face in slope-local space.
+                washer_center = center + slope @ Vector((0, y, 0.005))
+                washer = make_cyl(0.011, 0.0105, 0.003, 12, washer_center, rot=slope)
+                add_part(mesh, colors, washer, STEEL)
+                head_height += 0.0025
+            head_center = center + slope @ Vector((0, y, head_height))
             add_part(mesh, colors, make_cyl(0.008, 0.007, 0.005, 6,
                                             head_center, rot=slope), FASTENER)
 
     filename = FOLDED_LUGS_FILENAME if folded_lugs else FILENAME
     finishes = ()
     if matte_liner:
-        filename = MATTE_LINER_FILENAME
+        filename = SEATED_WASHERS_FILENAME if seated_washers else MATTE_LINER_FILENAME
         finishes = (("MatteGripTape", (GRIP_LINER,), 0.90, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.52, metallic=0.55,
                         illustrative=True, finishes=finishes)
@@ -152,5 +162,6 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--folded-lugs", action="store_true")
     variants.add_argument("--matte-liner", action="store_true")
+    variants.add_argument("--seated-washers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(args.folded_lugs, args.matte_liner)
+    main(args.folded_lugs, args.matte_liner, args.seated_washers)

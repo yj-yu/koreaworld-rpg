@@ -1,4 +1,4 @@
-# AGENTS.md — Seoul World RPG (`yj-yu/seoulworld-rpg`)
+# AGENTS.md — Seoul World RPG (`yj-yu/koreaworld-rpg`)
 
 이 저장소에서 작업하는 모든 AI 에이전트는 시작 시 아래 문서를 순서대로 읽습니다:
 1. `CLAUDE.md` — 프로젝트 규칙, 성능 예산(Draw Calls < 220, 초기 청크 < 8MB, 무충돌 0건), 데이터 라이선스,보안 원칙

@@ -2,15 +2,19 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_telescopic_bollard.py
 Pass -- --flush-grip to export the unplaced manual-lift crown variant.
+Pass -- --beveled-grip to export the unplaced crown with chamfered pocket rims.
 Pass -- --rolled-lip to export the unplaced rounded socket variant.
 Pass -- --satin-band to export the unplaced visibility band finish study.
 Pass -- --splash-weathering to export the unplaced shaft finish study.
+Pass -- --rounded-band-shoulders to export the unplaced band edge study.
+Pass -- --matte-steel to export the unplaced low-gloss steel study.
 """
 import math
 import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,9 +23,12 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-telescopic.glb"
 GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-flush-grip.glb"
+BEVELED_GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-beveled-grip.glb"
 ROLLED_LIP_FILENAME = "seoul-bollard-illustrative-telescopic-rolled-lip.glb"
 SATIN_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-satin-band.glb"
 SPLASH_FILENAME = "seoul-bollard-illustrative-telescopic-splash-weathering.glb"
+ROUNDED_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-rounded-band-shoulders.glb"
+MATTE_STEEL_FILENAME = "seoul-bollard-illustrative-telescopic-matte-steel.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -53,7 +60,7 @@ FINISHES = (
 )
 
 
-def add_grip_crown(vertices, faces, finishes):
+def add_grip_crown(vertices, faces, finishes, bevel=0.0):
     """Split the crown into a fixed flush grip and two finger pockets."""
     outer = len(vertices) - SIDES
     inner = len(vertices)
@@ -70,6 +77,23 @@ def add_grip_crown(vertices, faces, finishes):
     finishes.append(STEEL)
     for perimeter in (range(7, 18), (*range(19, 24), *range(6))):
         opening = [inner + i for i in perimeter]
+        if bevel:
+            # Offset the convex rim inward by the same amount along every
+            # edge, including the straight edge on the grip.
+            outline = [Vector(vertices[i][:2]) for i in opening]
+            inset = len(vertices)
+            for i, corner in enumerate(outline):
+                incoming = (corner - outline[i - 1]).normalized()
+                outgoing = (outline[(i + 1) % len(outline)] - corner).normalized()
+                left = Vector((-incoming.y, incoming.x))
+                right = Vector((-outgoing.y, outgoing.x))
+                point = corner + (left + right) * (bevel / (1 + left.dot(right)))
+                vertices.append((*point, crown_height - bevel))
+            for i, top in enumerate(opening):
+                j = (i + 1) % len(opening)
+                faces.append((top, opening[j], inset + j, inset + i))
+                finishes.append(STEEL)
+            opening = list(range(inset, inset + len(outline)))
         floor = len(vertices)
         for i in opening:
             x, y, _ = vertices[i]
@@ -82,19 +106,48 @@ def add_grip_crown(vertices, faces, finishes):
         finishes.append(STEEL)
 
 
+def round_band_shoulders(profile, crisp_rings):
+    # The two steel shoulders ease into the shaft and the recessed band.
+    # Keep the full amber face and both end radii from the original profile.
+    rounded_profile = []
+    rounded_crisp_rings = set()
+    for index, (radius, height, finish) in enumerate(profile):
+        if index in crisp_rings and index not in (9, 10, 11, 12):
+            rounded_crisp_rings.add(len(rounded_profile))
+        rounded_profile.append((radius, height, finish))
+        if index in (9, 11):
+            next_radius, next_height, _ = profile[index + 1]
+            for step in range(1, 4):
+                fraction = step / 4
+                ease = (1 - math.cos(math.pi * fraction)) / 2
+                rounded_profile.append((
+                    radius + (next_radius - radius) * ease,
+                    height + (next_height - height) * fraction,
+                    finish,
+                ))
+    return rounded_profile, rounded_crisp_rings
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    variants = ("--flush-grip", "--rolled-lip", "--satin-band", "--splash-weathering")
+    variants = ("--flush-grip", "--beveled-grip", "--rolled-lip", "--satin-band", "--splash-weathering",
+                "--rounded-band-shoulders", "--matte-steel")
     if args and (len(args) != 1 or args[0] not in variants):
         raise ValueError(f"Expected at most one variant from {', '.join(variants)}")
-    flush_grip = args == ["--flush-grip"]
+    beveled_grip = args == ["--beveled-grip"]
+    flush_grip = args == ["--flush-grip"] or beveled_grip
     satin_band = args == ["--satin-band"]
     splash_weathering = args == ["--splash-weathering"]
+    matte_steel = args == ["--matte-steel"]
     profile = PROFILE
     crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
     filename = GRIP_FILENAME if flush_grip else FILENAME
+    if beveled_grip:
+        filename = BEVELED_GRIP_FILENAME
     if satin_band:
         filename = SATIN_BAND_FILENAME
+    if matte_steel:
+        filename = MATTE_STEEL_FILENAME
     if args == ["--rolled-lip"]:
         # Roll the exposed edge over a 5 mm quarter round. Maintain the
         # socket footprint, top height and inner wiper seat.
@@ -113,6 +166,9 @@ def main():
         profile = (*profile[:fade_ring], (0.074, 0.150, STEEL), *profile[fade_ring:])
         crisp_rings = {ring + (ring >= fade_ring) for ring in crisp_rings}
         filename = SPLASH_FILENAME
+    if args == ["--rounded-band-shoulders"]:
+        profile, crisp_rings = round_band_shoulders(profile, crisp_rings)
+        filename = ROUNDED_BAND_FILENAME
     clear_scene()
     vertices = [
         (radius * math.cos(angle), radius * math.sin(angle), height)
@@ -130,7 +186,7 @@ def main():
             finishes.append(finish)
     profile_face_count = len(faces)
     if flush_grip:
-        add_grip_crown(vertices, faces, finishes)
+        add_grip_crown(vertices, faces, finishes, bevel=0.002 if beveled_grip else 0.0)
     else:
         faces.append(tuple(range(len(vertices) - SIDES, len(vertices))))
         finishes.append(STEEL)
@@ -153,6 +209,9 @@ def main():
                 for clean, dirty in zip(clean_steel, road_grime)
             ) + (1.0,)
     for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
+        if matte_steel and finish == STEEL:
+            # Approximate the broad highlight of bead-blasted steel.
+            name, roughness = "Matte steel", 0.58
         if satin_band and finish == BAND:
             # Directional dielectric sheen on the face of the amber film.
             roughness = 0.24
