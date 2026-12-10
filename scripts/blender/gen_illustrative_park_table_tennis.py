@@ -1,7 +1,8 @@
 """Generate an original, unplaced Seoul park table tennis prop (ISC).
 
 Pass `-- --perforated` for the steel-divider variant or
-`-- --eased-deck` for the steel divider with an eased slab underside.
+`-- --eased-deck` for the eased slab or `-- --satin-steel` for the eased slab
+with separate mineral and metal finishes.
 """
 from argparse import ArgumentParser
 from pathlib import Path
@@ -17,12 +18,14 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "park-table-tennis-illustrative.glb"
 PERFORATED_FILENAME = "park-table-tennis-illustrative-perforated-divider.glb"
 EASED_DECK_FILENAME = "park-table-tennis-illustrative-eased-deck.glb"
+SATIN_STEEL_FILENAME = "park-table-tennis-illustrative-satin-steel.glb"
 LENGTH, WIDTH, HEIGHT = 2.74, 1.525, 0.76
 NET_HEIGHT = 0.1525
 DECK = (0.22, 0.39, 0.41)
 LINE = (0.89, 0.90, 0.83)
 CONCRETE = (0.53, 0.52, 0.48)
 STEEL = (0.25, 0.29, 0.30)
+BEARING_PLATE = (0.39, 0.40, 0.38)
 
 
 def make_eased_slab():
@@ -129,7 +132,8 @@ def make_perforated_panel(span, bottom, top):
     return panel
 
 
-def main(perforated=False, eased_deck=False):
+def main(perforated=False, eased_deck=False, satin_steel=False):
+    eased_deck = eased_deck or satin_steel
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -140,7 +144,7 @@ def main(perforated=False, eased_deck=False):
     for x in (-0.78, 0.78):
         add_pedestal(mesh, colors, x)
         # Seat the bearing plate between the casting and the slab.
-        box((0.28, 0.80, 0.026), (x, 0, 0.667), (0.39, 0.40, 0.38))
+        box((0.28, 0.80, 0.026), (x, 0, 0.667), BEARING_PLATE)
 
     # A rigid outdoor divider with a pale top edge.
     net_top = HEIGHT + NET_HEIGHT
@@ -167,6 +171,11 @@ def main(perforated=False, eased_deck=False):
     filename = PERFORATED_FILENAME if perforated else FILENAME
     if eased_deck:
         filename = EASED_DECK_FILENAME
+    if satin_steel:
+        finalize_and_export(SATIN_STEEL_FILENAME, mesh, colors, roughness=0.86,
+                            metallic=0.0, illustrative=True,
+                            finishes=(("SatinSteel", (STEEL, BEARING_PLATE), 0.34, 0.62),))
+        return
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.08,
                         illustrative=True)
 
@@ -176,5 +185,6 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--perforated", action="store_true")
     variants.add_argument("--eased-deck", action="store_true")
+    variants.add_argument("--satin-steel", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(perforated=args.perforated, eased_deck=args.eased_deck)
+    main(perforated=args.perforated, eased_deck=args.eased_deck, satin_steel=args.satin_steel)
