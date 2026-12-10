@@ -1,9 +1,12 @@
 """Generate an unplaced illustrative Seoul seafood-market foam box."""
 
+import argparse
+from math import cos, pi, sin
 from pathlib import Path
 import sys
 
 import bmesh
+from mathutils import Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -11,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-foam-box-illustrative.glb"
+DRAIN_FILENAME = "seoul-market-foam-box-illustrative-molded-drain.glb"
 FOAM = (0.87, 0.87, 0.83)
 BASE = (0.78, 0.79, 0.76)
 
@@ -34,6 +38,39 @@ PROFILE = (
     (0.232, 0.122, 0.008, 0.033, FOAM),
 )
 GRIP_BAND = 3
+
+
+def bridge(mesh, lower, upper):
+    for i in range(len(lower)):
+        j = (i + 1) % len(lower)
+        mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+
+
+def add_drain(mesh, colors, underside, floor):
+    """Connect the interior floor and underside through a chamfered bore."""
+    center = Vector((0.166, 0.063))
+    directions = [
+        Vector((cos(i * pi / 4), sin(i * pi / 4))) for i in range(-3, 5)
+    ]
+    rings = []
+    for z, radius, color in (
+        (underside[0].co.z, 0.010, BASE),
+        (0.0025, 0.0075, BASE),
+        (0.0305, 0.0075, FOAM),
+        (floor[0].co.z, 0.010, FOAM),
+    ):
+        ring = []
+        for direction in directions:
+            point = center + radius * direction
+            vertex = mesh.verts.new((point.x, point.y, z))
+            colors[vertex] = color
+            ring.append(vertex)
+        rings.append(ring)
+
+    bridge(mesh, rings[0], underside)
+    for lower, upper in zip(rings, rings[1:]):
+        bridge(mesh, upper, lower)
+    bridge(mesh, floor, rings[-1])
 
 
 def add_grip(mesh, colors, corners, inward):
@@ -63,6 +100,10 @@ def add_grip(mesh, colors, corners, inward):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--molded-drain", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
@@ -75,7 +116,8 @@ def main():
         colors.update(dict.fromkeys(ring, color))
         rings.append(ring)
 
-    mesh.faces.new(tuple(reversed(rings[0])))
+    if not args.molded_drain:
+        mesh.faces.new(tuple(reversed(rings[0])))
     for band, (lower, upper) in enumerate(zip(rings, rings[1:])):
         for i in range(len(lower)):
             j = (i + 1) % len(lower)
@@ -84,9 +126,13 @@ def main():
                 add_grip(mesh, colors, panel, -1 if i == 2 else 1)
             else:
                 mesh.faces.new(panel)
-    mesh.faces.new(rings[-1])
+    if args.molded_drain:
+        add_drain(mesh, colors, rings[0], rings[-1])
+    else:
+        mesh.faces.new(rings[-1])
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.88, metallic=0,
+    filename = DRAIN_FILENAME if args.molded_drain else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.88, metallic=0,
                         illustrative=True)
 
 
