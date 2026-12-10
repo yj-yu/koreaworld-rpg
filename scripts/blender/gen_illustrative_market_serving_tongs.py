@@ -1,6 +1,7 @@
 """Export original unplaced Seoul market serving tongs in Blender background mode.
 
 Pass -- --blockout /tmp/tongs-before.glb to export the plain comparison model.
+Pass -- --formed-handles to export the unplaced pressed-rib variant.
 """
 import argparse
 from math import cos, pi, sin
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 
-def build(blockout):
+def build(blockout, formed_handles=False):
     # The strip rests on its side. Each station gives the lengthwise
     # position, half-opening, strip width, and depth of the stamped cup.
     arm = [
@@ -35,6 +36,17 @@ def build(blockout):
     ]
     if blockout:
         arm = [(x, y, 0.018, 0) for x, y, _, _ in (arm[0], arm[2], arm[-1])]
+    if formed_handles:
+        # Keep the strip edges on the existing taper. Only the center of
+        # each face lifts through the rib, so the inside has a matching recess.
+        start, end = arm[1:3]
+        rib = []
+        for x in (0.085, 0.119):
+            t = (x - start[0]) / (end[0] - start[0])
+            half_opening = start[1] + t * (end[1] - start[1])
+            width = start[2] + t * (end[2] - start[2])
+            rib.append((x, half_opening, width, 0.0016))
+        arm[2:2] = rib
 
     heel = [
         (0.012 - 0.012 * sin(angle), -0.009 * cos(angle), 0.018, 0)
@@ -82,12 +94,18 @@ def build(blockout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", type=Path)
+    variants.add_argument("--formed-handles", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None)
-    filename = (str(args.blockout.resolve()) if args.blockout
-                else "seoul-market-serving-tongs-illustrative.glb")
+    mesh, colors = build(blockout=args.blockout is not None,
+                         formed_handles=args.formed_handles)
+    filename = "seoul-market-serving-tongs-illustrative.glb"
+    if args.blockout:
+        filename = str(args.blockout.resolve())
+    elif args.formed_handles:
+        filename = "seoul-market-serving-tongs-illustrative-formed-handles.glb"
     finalize_and_export(filename, mesh, colors, roughness=0.33, metallic=0.82,
                         illustrative=True)
 
