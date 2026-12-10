@@ -4438,7 +4438,7 @@
       "gu": "종로구",
       "lat": 37.581384,
       "lon": 126.994734,
-      "h": 24.1,
+      "h": 29.3,
       "exclusionRadius": 572,
       "exclusionPoly": [
         [
@@ -5291,7 +5291,7 @@
     "palace-gyeongbokgung": 41.55,
     "palace-changdeokgung": 47.74,
     "palace-huwon": 70.48,
-    "palace-changgyeonggung": 35.74,
+    "palace-changgyeonggung": 30.5,
     "palace-jongmyo": 31.25,
     "palace-deoksugung": 41.9
   },
