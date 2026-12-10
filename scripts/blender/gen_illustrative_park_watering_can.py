@@ -7,6 +7,7 @@ from pathlib import Path
 
 import bmesh
 from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -15,6 +16,7 @@ import gen_seoul_street_furniture as furniture
 from gen_illustrative_dock_bumper import ring_solid
 
 FILENAME = "seoul-park-watering-can-illustrative.glb"
+RECESSED_ROSE = "seoul-park-watering-can-illustrative-recessed-rose.glb"
 GREEN = (0.26, 0.46, 0.36)
 CHARCOAL = (0.24, 0.26, 0.25)
 
@@ -65,7 +67,49 @@ def grip():
     return ring_solid(sections)
 
 
-def main(output_dir, blockout):
+def circle(center, radius, sides):
+    return [Vector((center[0] + radius * math.cos(math.tau * i / sides),
+                    center[1] + radius * math.sin(math.tau * i / sides)))
+            for i in range(sides)]
+
+
+def cut_spray_recesses(rose):
+    """Replace the flat cap with a triangulated face and nine blind pockets."""
+    cap = next(face for face in rose.faces
+               if all(abs(vert.co.z - 0.035) < 1e-6 for vert in face.verts))
+    rim = list(cap.verts)
+    rose.faces.remove(cap)
+    points = [vert.co.xy for vert in rim]
+    loops = [list(range(len(rim)))]
+    for center in [(0, 0), *circle((0, 0), 0.020, 8)]:
+        start = len(points)
+        points.extend(circle(center, 0.0028, 6))
+        loops.append(list(range(start, len(points))))
+
+    coords, _, triangles, source_vertices, _, source_faces = delaunay_2d_cdt(
+        points, [], loops, 1, 1e-7)
+    vertices = [rim[ids[0]] if ids[0] < len(rim)
+                else rose.verts.new((*point, 0.035))
+                for ids, point in zip(source_vertices, coords)]
+    by_input = dict(zip((ids[0] for ids in source_vertices), vertices))
+    for triangle, sources in zip(triangles, source_faces):
+        if sources == [0]:
+            rose.faces.new([vertices[index] for index in triangle])
+
+    for loop in loops[1:]:
+        mouth = [by_input[index] for index in loop]
+        floor = [rose.verts.new((vert.co.x, vert.co.y, 0.030)) for vert in mouth]
+        for i in range(len(loop)):
+            j = (i + 1) % len(loop)
+            rose.faces.new((mouth[i], mouth[j], floor[j], floor[i]))
+        rose.faces.new(floor)
+
+    bmesh.ops.recalc_face_normals(rose, faces=list(rose.faces))
+    if not all(edge.is_manifold and edge.is_contiguous for edge in rose.edges):
+        raise ValueError("Spray head must form a closed, consistently wound shell")
+
+
+def main(output_dir, blockout, recessed_rose=False):
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
     furniture.add_part(mesh, colors, reservoir(not blockout), GREEN, smooth=True)
@@ -81,16 +125,21 @@ def main(output_dir, blockout):
 
     # Broad spray head with a shallow inset face.
     rose = ring_solid([
-        [outlet + rotation @ Vector((r * math.cos(angle), r * math.sin(angle), z))
-         for angle in (math.tau * i / 16 for i in range(16))]
+        [Vector((*point, z)) for point in circle((0, 0), r, 16)]
         for r, z in ((0.0145, -0.004), (0.018, 0.014), (0.039, 0.030),
                      (0.039, 0.037), (0.035, 0.039), (0.032, 0.035))
     ])
+    if recessed_rose:
+        cut_spray_recesses(rose)
+    for vert in rose.verts:
+        vert.co = outlet + rotation @ vert.co
     furniture.add_part(mesh, colors, rose, CHARCOAL)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     furniture.OUT_DIR = str(output_dir)
-    filename = "watering-can-blockout.glb" if blockout else FILENAME
+    filename = RECESSED_ROSE if recessed_rose else FILENAME
+    if blockout:
+        filename = "watering-can-blockout.glb"
     furniture.finalize_and_export(filename, mesh, colors, roughness=0.58,
                                   metallic=0, illustrative=True)
 
@@ -99,5 +148,7 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=Path(furniture.OUT_DIR))
-    parser.add_argument("--blockout", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--recessed-rose", action="store_true")
     main(**vars(parser.parse_args(args)))
