@@ -653,3 +653,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 버스정류장 이름판, BIS 노선 번호 (bus-boards.js)
 - 글자: Overture Maps base/infrastructure `bus_stop`의 OSM `name`, `ref`(정류장 번호), `route_ref`(노선)(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-bus-boards.py` → `raw/overture/bus-boards.json`(저장소 밖) → `scripts/build-bus-boards.mjs` → `public/data/bus-boards.json`(서울 9,722곳, 노선 있는 곳 5,043곳).
 - 그리기: `public/props-ext/bus-boards.js`가 쉘터 이름판과 BIS 화면에 공용 글리프 아틀라스로 쓴다. 쉘터 셰이더의 가짜 글자 무늬는 `scripts/patches/bus-shelter-real-text.mjs`로 지웠다. 노선 색은 서울 버스 종류 근사, 도착 시각 같은 실시간 정보는 그리지 않는다. OSM에 노선이 없는 정류장은 BIS 줄이 비어 있다.
+
+## 분수, 음수대, 안내판, 이정표 (plaza-fountain-round, rect 등)
+- 위치: Overture Maps base/infrastructure `fountain`(점,면), `drinking_water`, `information`(board, map, guidepost)(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-park-amenities.py` → `raw/overture/park-amenities.json`(저장소 밖) → `scripts/bake-park-amenities.mjs` → `public/chunks/bake*.json`(분수 142, 음수대 282, 안내판 313, 이정표 1,124). 분수 둘레는 `public/data/landmark-tree-clear.json`에 나무 제외 원으로 넣는다.
+- 분수 모델: `scripts/gen-fountain-glb.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 둥근형(반지름 3 m 기준), 네모형(6 x 4 m 기준)을 OSM 면 크기에 맞춰 늘이고 줄인다. 모양,색은 추정(estimated). 음수대,안내판,이정표는 기존 모델을 쓴다.
