@@ -23,15 +23,8 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   const isAir = id => { const k = FleetSpecs[id]?.kind; return k === 'plane' || k === 'heli'; };
   // 전조등 (2026-12-10): 차 앞 좌우 대칭 두 렌즈 발광 + 도로 앞쪽에 가산 혼합 빛 웅덩이(조명 개수를 늘리지 않아 셰이더 재컴파일,추가 광원 비용 없음).
   const LAMP_N = { night: 1, sunset: .7, morning: .15, noon: 0 };
-  const poolTex = (() => {
-    const cv = D.createElement('canvas'); cv.width = 64; cv.height = 128;
-    const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 112, 4, 32, 80, 78);
-    gr.addColorStop(0, 'rgba(255,240,215,1)'); gr.addColorStop(.45, 'rgba(255,236,205,.45)'); gr.addColorStop(1, 'rgba(255,230,200,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
-    return new THREE.CanvasTexture(cv);
-  })();
-  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(7, 16).rotateX(-PI / 2), poolMat);
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0x6a5c48, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 24).scale(3.4, 8, 1).rotateX(-PI / 2), poolMat);
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6e8 });
   const lampGeo = new THREE.SphereGeometry(.09, 10, 6).scale(1.6, .55, .4), lamps = [new THREE.Mesh(lampGeo, lampMat), new THREE.Mesh(lampGeo, lampMat)];
   pool.renderOrder = 2; pool.visible = false; root.add(pool, ...lamps);
@@ -60,7 +53,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAir(id) || c.pos.y < g) c.pos.y = g;
     root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0);
-    placeLamps(id); damage.reset(model); renderGarage();
+    placeLamps(id); damage.reset(); renderGarage();
     if (!silent) { const sp = FleetSpecs[id]; onToast?.(`${sp.icon} ${sp.name} 선택`); }
     return FleetSpecs[id];
   }
@@ -174,6 +167,6 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
-    dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); poolMat.dispose(); poolTex.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
+    dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); poolMat.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };
 }

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack as loadFleetTrafficPack, parkedGeometry } from '../src/fleet/models.js';
-import { createTrafficManager, TRAFFIC_MIX } from '../src/traffic/index.js';
+import { createTrafficManager } from '../src/traffic/index.js';
 
 const trafficMeta = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'));
 const worldStatic = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
@@ -46,7 +46,7 @@ try {
   // 1) DC check: one InstancedMesh per vehicle kind + 3 signal meshes (poles, lamps, road-name signs)
   const ims = {};
   traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
-  assert.equal(Object.keys(ims).length, TRAFFIC_MIX.length + 3, `Expected ${TRAFFIC_MIX.length + 3} instanced meshes`);
+  assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 3, `Expected ${trafficMeta.agentSpec.length + 3} instanced meshes`);
 
   // 2) 4-color Seoul bus livery verification (Blue/Red on blueBus, Green/Yellow on greenBus)
   const col = new THREE.Color();
@@ -97,7 +97,7 @@ try {
   assert.equal(disposedGeos, seenGeos.size, 'All traffic geometries disposed');
   assert.equal(disposedMats, seenMats.size, 'All traffic materials disposed');
 
-  console.log(`[PASS] R20 Seoul transit & traffic realism: ${Object.keys(ims).length} IMs (${TRAFFIC_MIX.length} vehicle kinds), 4-color bus liveries, +120 LED/light verts, TOD uNight sync (0/0.15/0.6/1), 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats disposed)`);
+  console.log(`[PASS] R20 Seoul transit & traffic realism: ${Object.keys(ims).length} IMs (${trafficMeta.agentSpec.length} vehicle kinds), 4-color bus liveries, +120 LED/light verts, TOD uNight sync (0/0.15/0.6/1), 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats disposed)`);
 } finally {
   globalThis.fetch = origFetch;
   delete globalThis.__game;

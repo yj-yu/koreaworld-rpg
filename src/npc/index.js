@@ -8,7 +8,7 @@ import {
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting,
 } from './core.js';
-import { wanted, lastBlast } from '../traffic/street-life.js';
+import { wanted, lifeText } from '../traffic/street-life.js';
 import { FleetSpecs } from '../fleet/specs.js';
 import './npc.css';
 
@@ -483,9 +483,8 @@ export function createNpcManager(
 
   // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
   const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
-  let hitCd = 0, seenBlast = lastBlast.id, blNow = null;
+  let hitCd = 0;
   function carFrame() {
-    blNow = lastBlast.id !== seenBlast ? (seenBlast = lastBlast.id, lastBlast) : null;
     const c = st?.car, sp = st?.mode === 'drive' && c?.pos ? FleetSpecs[c.id] : null;
     PC.on = !!sp && (sp.kind === 'car' || sp.kind === 'bus' || sp.kind === 'moto') && abs(c.speed) > 1.2;
     if (!PC.on) return;
@@ -505,16 +504,6 @@ export function createNpcManager(
       if (a.kdT <= 0) { a.kdT = 0; a.kdR = 0; a.flT = 7; }
       return 1;
     }
-    if (blNow) {
-      const bx = a.x - blNow.x, bz = a.z - blNow.z, bd = hy(bx, bz);
-      if (bd < 13) {
-        // 폭발: 바깥으로 날아가 쓰러진다
-        const k = (13 - bd) * .7 / max(.5, bd);
-        a.kdT = 5 + (13 - bd) * .2; a.kdA = true; a.kdR = 0; a.kdS = -5; a.kdVx = bx * k; a.kdVz = bz * k; a.kdVy = 3 + (13 - bd) * .4; a.y = (a.y ?? 0) + .2;
-        return 1;
-      }
-      if (bd < 40) a.flT = 8;
-    }
     if (a.dgT > 0) { a.dgT -= dt; a.x += a.dgX * dt; a.z += a.dgZ * dt; a.y = groundAt(a, a.y); a.p = stepWalkPhase(a.p, abs(a.dgX * dt) + abs(a.dgZ * dt), a.arch, a.hs); return 2; }
     if (!PC.on) return 0;
     const dx = a.x - PC.x, dz = a.z - PC.z;
@@ -527,13 +516,13 @@ export function createNpcManager(
       a.kdVx = PC.fx * sg * push + PC.fz * side * 1.6; a.kdVz = PC.fz * sg * push - PC.fx * side * 1.6; a.kdVy = 2.5 + v * .18;
       a.y = (a.y ?? PC.y) + .2; a.wt = 0;
       if (st.car) st.car.speed *= .82;
-      if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, '보행자 사고'); }
+      if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, lifeText('rPed')); }
       return 1;
     }
     // 피하기: 앞 3~(3+0.9v)m 안, 차 폭 안쪽이면 한 번만 판정한다. 빠를수록 피하기 어렵다.
     if (al > PC.hl && al < PC.hl + 3 + v * .9 && abs(sd) < PC.hw + 1.4 && v > 3.5 && !(a.dgN > simT)) {
       a.dgN = simT + 2.5;
-      if (((a.hs0 * 2654435761) >>> 0) % 100 / 100 < cl(1.2 - v / 20, .2, .95)) {
+      if (Math.random() < cl(1.2 - v / 20, .2, .95)) {
         const side = sd >= 0 ? 1 : -1, ds = 6.5;
         a.dgT = (PC.hw + 1.6 - abs(sd)) / ds + .2; a.dgX = PC.fz * side * ds; a.dgZ = -PC.fx * side * ds; a.wt = 0;
         turn(a, a.dgX, a.dgZ, 1);

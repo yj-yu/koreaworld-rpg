@@ -9,7 +9,6 @@ import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
 import {
   createTrafficManager,
-  TRAFFIC_MIX,
   parseSeoulSignals,
   pickRoadSignIdx,
   signalPhaseState,
@@ -167,7 +166,7 @@ try {
   // Verify exact 8 InstancedMeshes (+1 DC for traffic-road-signs: 3 signal Draw Calls total for all 120 poles + lenses + signs)
   const ims = {};
   traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
-  assert.equal(Object.keys(ims).length, TRAFFIC_MIX.length + 3, 'Must keep one IM per vehicle kind + 3 signal Draw Calls (poles + lenses + road-signs)');
+  assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 3, 'Must keep one IM per vehicle kind + 3 signal Draw Calls (poles + lenses + road-signs)');
   assert.equal(ims['traffic-light-poles'].instanceMatrix.count, 120, 'MAX_HEADS must be 120');
   assert.equal(ims['traffic-road-signs'].instanceMatrix.count, 120, 'Road signs MAX_HEADS must be 120');
 
