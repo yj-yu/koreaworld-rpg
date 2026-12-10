@@ -1,6 +1,7 @@
 """Generate an illustrative, unplaced Seoul villa parking hoop in Blender.
 
 Run with Blender --background --python scripts/blender/gen_illustrative_parking_hoop.py.
+Append -- --anchor-washers to export the separate unplaced variant.
 Blender -Y (glTF +Z) is the approach side. Z=0 is the underside of both feet.
 """
 
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-parking-hoop-illustrative.glb"
+ANCHOR_VARIANT = "seoul-parking-hoop-illustrative-anchor-washers.glb"
 HALF_SPAN = 0.36
 BEND = 0.10
 PIVOT = 0.068
@@ -64,7 +66,7 @@ def hoop():
     return mesh
 
 
-def main():
+def main(anchor_washers=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, hoop(), YELLOW, smooth=True)
@@ -72,6 +74,9 @@ def main():
     axle_rotation = Matrix.Rotation(math.pi / 2, 3, "Y")
     for x in (-HALF_SPAN, HALF_SPAN):
         foot = make_box(0.144, 0.146, 0.012, (x, 0, 0.006))
+        if anchor_washers:
+            bmesh.ops.bevel(foot, geom=list(foot.edges), offset=0.002,
+                            segments=1, affect="EDGES")
         add_part(mesh, colors, foot, CHARCOAL)
         for offset in (-0.036, 0.036):
             ear = make_box(0.012, 0.076, 0.082, (x + offset, 0, 0.050))
@@ -82,7 +87,14 @@ def main():
         add_part(mesh, colors, pin, ZINC)
         for dx in (-0.049, 0.049):
             for y in (-0.050, 0.050):
-                bolt = make_cyl(0.009, 0.008, 0.007, 6, (x + dx, y, 0.015),
+                bolt_x = x + dx
+                bolt_z = 0.015
+                if anchor_washers:
+                    washer = make_cyl(0.012, 0.012, 0.0025, 12,
+                                      (bolt_x, y, 0.013), cap_bot=False)
+                    add_part(mesh, colors, washer, (0.44, 0.46, 0.46))
+                    bolt_z += 0.0025
+                bolt = make_cyl(0.009, 0.008, 0.007, 6, (bolt_x, y, bolt_z),
                                 cap_bot=False)
                 add_part(mesh, colors, bolt, ZINC)
 
@@ -95,9 +107,11 @@ def main():
         bar = make_box(0.110, 0.002, 0.024, (0, y, 0.405))
         add_part(mesh, colors, bar, (0.90, 0.88, 0.80))
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.67, metallic=0.12,
+    filename = ANCHOR_VARIANT if anchor_washers else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.67, metallic=0.12,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(anchor_washers="--anchor-washers" in args)
