@@ -156,9 +156,112 @@ export function buildTerrainOverview(scene) {
   return { mesh: r.mesh, mat: r.mat };
 }
 
-async function buildTerrainTileMesh(buf, imm) {
+export function makeLakeGeo(pk) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pk.pos, 3));
+  g.setIndex(new THREE.BufferAttribute(pk.idx, 1));
+  if (pk.bs) g.boundingSphere = mkBs(pk.bs); else g.computeBoundingSphere();
+  return g;
+}
+
+const mkLakeMat = () => new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: _px.uTime, uNight: _px.uNight, uSkyTint: _px.uSkyTint,
+    uSunDir: { value: new THREE.Vector3(.3, .85, .4).normalize() },
+    uSunCol: { value: new THREE.Color(0xfff5e4) },
+    uFogCol: { value: new THREE.Color(0xc8ddf0) },
+    uFogNear: { value: 2200 }, uFogFar: { value: 11500 },
+  },
+  vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+  fragmentShader:
+    'uniform float uTime,uNight,uFogNear,uFogFar;uniform vec3 uSkyTint,uSunDir,uSunCol,uFogCol;varying vec3 vW;'
+    + 'vec3 lwN(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);vec4 j=mod(vec4(i,i+1.),289.),h=fract(sin(j.xzxz*127.1+j.yyww*311.7)*43758.5);float a=h.y-h.x,b=h.z-h.x,k=h.w-h.z-a;return vec3(h.x+a*u.x+(b+k*u.x)*u.y,6.*f*(1.-f)*vec2(a+k*u.y,b+k*u.x));}'
+    + 'void main(){float t=uTime,dm=length(cameraPosition-vW),de=exp(-dm*.0015),a=.52;vec2 q=vW.xz*.095;vec3 w=vec3(0.);mat2 R=mat2(.8,-.6,.6,.8),M=mat2(1.);'
+    + 'for(int i=0;i<3;i++){vec3 n=lwN(q+vec2(t*(i==1?-.32:.36),t*(i==2?-.25:.22)));w+=vec3(n.x*a,(n.yz*M)*a);q=R*q*2.08+17.3;M=R*M*2.08;a*=.52;}'
+    + 'float h=w.x*2.-.93,spk=lwN(vW.xz*.62+vec2(t*.85,-t*.6)).x;vec2 g=w.yz*de;'
+    + 'vec3 N=normalize(vec3(g.x*.44,1.,g.y*.44)),N2=normalize(N+vec3((spk-.5)*.28*de,0.,h*.18*de)),V=normalize(cameraPosition-vW),L=normalize(uSunDir),H=normalize(L+V);'
+    + 'float fr=.05+.95*pow(1.-max(dot(N,V),0.),3.4),dusk=smoothstep(.45,.04,L.y)*(1.-uNight*.75);'
+    + 'vec3 deepC=mix(vec3(.010,.062,.118),vec3(.005,.018,.042),uNight),shalC=mix(vec3(.038,.165,.225),vec3(.014,.042,.085),uNight);'
+    + 'vec3 skyR=mix(uSkyTint*mix(.44,.14,uNight),mix(uSunCol,uSkyTint,.42)*.52,dusk);'
+    + 'vec3 col=mix(mix(deepC,shalC,clamp(.46+.58*h,0.,1.)),skyR,min(fr*(.68+dusk*.08),.76));'
+    + 'float nh=max(dot(N,H),0.),nh2=max(dot(N2,H),0.),sunVis=smoothstep(-.05,.12,L.y)*(1.-uNight*.72)+uNight*.22;'
+    + 'col+=mix(uSunCol,vec3(.55,.72,1.),uNight)*sunVis*(pow(nh2,180.)*(2.1+2.6*smoothstep(.38,.85,spk))+pow(nh,28.)*.68*smoothstep(.04,.74,h+spk*.32)+pow(nh,7.)*.16*(.3+.7*fr));'
+    + 'float fg=smoothstep(uFogNear,uFogFar,dm);col=mix(col,uFogCol,fg);'
+    + 'col=pow(clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.),vec3(.4545));'
+    + 'gl_FragColor=vec4(col,mix(.94,.98,fr)*(1.-fg*.15));}',
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+});
+
+function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
+  let any = 0;
+  for (let q = 0; q < CV.length; q++) if (CV[q] === 3 && H[q] >= 5.8) { any = 1; break; }
+  if (!any) return null;
+  const vis = new Uint8Array(n * n), lyg = new Float32Array(n * n); lyg.fill(-1e9);
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let hasLake = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const q0 = j * n + i; if (vis[q0] || CV[q0] !== 3) continue;
+    const st = [q0], cells = [], ch = [], shore = [], eKeys = []; vis[q0] = 1;
+    let low = 0, minI = n, maxI = 0, minJ = n, maxJ = 0;
+    while (st.length) {
+      const c = st.pop(), ci = c % n, cj = (c / n) | 0, h = H[c];
+      cells.push(c); ch.push(h); if (h < 5.8) low = 1;
+      if (ci < minI) minI = ci; if (ci > maxI) maxI = ci; if (cj < minJ) minJ = cj; if (cj > maxJ) maxJ = cj;
+      if (ci === halo) eKeys.push(`x:${bX}:${Mf((bZ + (cj - halo) * cell) / 100)}`);
+      else if (ci === stp + halo) eKeys.push(`x:${bX + TERRAIN_TILE_SIZE}:${Mf((bZ + (cj - halo) * cell) / 100)}`);
+      if (cj === halo) eKeys.push(`z:${bZ}:${Mf((bX + (ci - halo) * cell) / 100)}`);
+      else if (cj === stp + halo) eKeys.push(`z:${bZ + TERRAIN_TILE_SIZE}:${Mf((bX + (ci - halo) * cell) / 100)}`);
+      for (const [di, dj] of dirs) {
+        const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const nq = nj * n + ni;
+        if (CV[nq] === 3) { if (!vis[nq]) { vis[nq] = 1; st.push(nq); } } else shore.push(H[nq]);
+      }
+    }
+    if (low || cells.length < 12) continue;
+    const span = Mx(maxI - minI, maxJ - minJ) * cell;
+    ch.sort((a, b) => a - b); shore.sort((a, b) => a - b);
+    const P = (a, f) => a[Mn(a.length - 1, Mf(a.length * f))];
+    if (span > 650 || P(ch, .8) - P(ch, .2) > 4.5) continue;
+    let ly;
+    if (edgeY) for (const ek of eKeys) if (edgeY.has(ek)) { ly = edgeY.get(ek); break; }
+    if (ly === undefined) {
+      ly = Mr((shore.length ? Mx(P(ch, .25), Mn(P(shore, .15) - .2, P(ch, .7) + .35)) : P(ch, .5)) * 10) * .1;
+      if (edgeY) { for (const ek of eKeys) edgeY.set(ek, ly); lruCap(edgeY, 256); }
+    }
+    for (const c of cells) { H[c] = Mn(H[c], ly - .95); lyg[c] = ly; }
+    hasLake = 1;
+  }
+  if (!hasLake) return null;
+  const lPos = [], lIdx = [];
+  let bx0 = 1e9, by0 = 1e9, bz0 = 1e9, bx1 = -1e9, by1 = -1e9, bz1 = -1e9;
+  const emitTri = (qa, qb, qc, xa, za, xb, zb, xc, zc) => {
+    const la = lyg[qa], lb = lyg[qb], lc = lyg[qc];
+    const ly = Mx(la, lb, lc); if (ly < -1e8) return;
+    if ((la < -1e8 && H[qa] < ly - .15) || (lb < -1e8 && H[qb] < ly - .15) || (lc < -1e8 && H[qc] < ly - .15)) return;
+    const o = lPos.length / 3;
+    lPos.push(xa, ly, za, xb, ly, zb, xc, ly, zc);
+    lIdx.push(o, o + 1, o + 2);
+    bx0 = Mn(bx0, xa, xb, xc); bx1 = Mx(bx1, xa, xb, xc);
+    by0 = Mn(by0, ly); by1 = Mx(by1, ly);
+    bz0 = Mn(bz0, za, zb, zc); bz1 = Mx(bz1, za, zb, zc);
+  };
+  for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
+    const li = i + halo, lj = j + halo, q00 = lj * n + li, q10 = q00 + 1, q01 = q00 + n, q11 = q01 + 1;
+    if (lyg[q00] < -1e8 && lyg[q10] < -1e8 && lyg[q01] < -1e8 && lyg[q11] < -1e8) continue;
+    const x = bX + i * cell, z = bZ + j * cell, x2 = x + cell, z2 = z + cell;
+    emitTri(q00, q01, q10, x, z, x, z2, x2, z);
+    emitTri(q10, q01, q11, x2, z, x, z2, x2, z2);
+  }
+  if (!lPos.length) return null;
+  const cx = (bx0 + bx1) * .5, cy = (by0 + by1) * .5, cz = (bz0 + bz1) * .5; let r2 = 0;
+  for (let k = 0; k < lPos.length; k += 3) r2 = Mx(r2, (lPos[k] - cx) ** 2 + (lPos[k + 1] - cy) ** 2 + (lPos[k + 2] - cz) ** 2);
+  return { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [cx, cy, cz, r2 ** .5] };
+}
+
+async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
   const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(buf, 1);
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
+  const lake = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) : null;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
   const hc = (x, y) => whOf(CV, H, Mx(0, Mn(n - 1, y)) * n + Mx(0, Mn(n - 1, x)));
   let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
@@ -177,7 +280,7 @@ async function buildTerrainTileMesh(buf, imm) {
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp);
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
-  return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5] };
+  return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
 }
 
 function recipeTex(k) {
@@ -489,7 +592,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const UI = SH.ui, SS = UI.stS, NM = SS.nm;
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
-  const terrainMat = mkTerrMat();
+  const terrainMat = mkTerrMat(), lakeMat = mkLakeMat(), seoulLakeY = new Map();
   const stn = SEOUL_HERO_LANDMARKS.find(l => l.id === NM[3]), stnO = new THREE.Vector2((stn.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - stn.lat) * SEOUL_ORIGIN.kz);
   const plazaMat = terrainMat.clone();
   installTerrainHooks(terrainMat);
@@ -728,7 +831,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const cx = tMid(tx), cz = tMid(tz);
     const pr = (async () => {
       try {
-        const buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, isFast()));
+        const buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, ab && lSpd > 28));
         if (!buf) return null;
         totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf); return buf;
       } catch (e) { if (e?.name === NM[7]) return null; throw e; }
@@ -841,8 +944,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const prev = tLoaded.get(k);
     mesh ||= new THREE.Mesh(makeGeo(b), mat);
     mesh.receiveShadow = shEn; mesh.castShadow = false; tGrp.add(mesh);
-    if (prev) { tGrp.remove(prev.mesh); shellFree(prev.mesh); defDisp(prev.mesh.geometry, i); }
-    tLoaded.set(k, { key: k, tx, tz, mesh, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
+    const lakePk = b.lake || (!tSet.has(k) ? krMod?.getLakeData?.(tx, tz) : null);
+    let lakeMesh = null;
+    if (lakePk?.pos?.length) {
+      lakeMesh = new THREE.Mesh(makeLakeGeo(lakePk), lakeMat);
+      lakeMesh.renderOrder = 1; lakeMesh.receiveShadow = false; lakeMesh.castShadow = false;
+      tGrp.add(lakeMesh);
+    }
+    if (prev) {
+      tGrp.remove(prev.mesh); shellFree(prev.mesh); defDisp(prev.mesh.geometry, i);
+      if (prev.lakeMesh) { tGrp.remove(prev.lakeMesh); defDisp(prev.lakeMesh.geometry, i); }
+    }
+    tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
   }
 
   function flushCommits(budget = 1.8) {
@@ -912,7 +1025,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const runTJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, tClr, async () => {
     const { k, tx, tz } = it, dr = await fetchTRaw(tx, tz, !i); if (!dr) return tClr(k, tk);
     if (!i && !tCur(k, tk)) return;
-    const b = await buildTerrainTileMesh(dr, i);
+    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY);
     if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtTerr(p) : cmtQ.push(p);
@@ -999,7 +1112,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     tQ.sort((a, b) => a.s - b.s);
     for (const e of tLoaded.values()) if (e.wu !== wu && farUnp(tMid(e.tx), tMid(e.tz), tEv)) {
-      tGrp.remove(e.mesh); shellFree(e.mesh); defDisp(e.mesh.geometry); tLoaded.delete(e.key); tInFl.delete(e.key); setOvMask(e.tx, e.tz, false); krMod?.setTileMasked(e.tx, e.tz, false);
+      tGrp.remove(e.mesh); shellFree(e.mesh); defDisp(e.mesh.geometry);
+      if (e.lakeMesh) { tGrp.remove(e.lakeMesh); defDisp(e.lakeMesh.geometry); }
+      tLoaded.delete(e.key); tInFl.delete(e.key); setOvMask(e.tx, e.tz, false); krMod?.setTileMasked(e.tx, e.tz, false);
     }
 
     const ptx = Mf(pos.x / CHUNK_SIZE), ptz = Mf(pos.z / CHUNK_SIZE), sp = Mc(lodCfg.midR / CHUNK_SIZE) + 1;
@@ -1124,7 +1239,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
     setGroundFill: hex => { lGFill = hex; [mats.road, terrainMat, plazaMat].forEach(m => m.emissive.setHex(hex)); krMod?.setGroundFill(hex); },
-    setTod: p => { setParallaxNight(p?.nightFactor ?? 0); _px.uWindowRates.value = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uFacadeFill.value = p?.facadeFill ?? 0; _px.uSkyTint.value.setHex(UI.tod[p?.id] ?? 0x7bb2e2); },
+    setTod: p => {
+      setParallaxNight(p?.nightFactor ?? 0); _px.uWindowRates.value = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uFacadeFill.value = p?.facadeFill ?? 0; _px.uSkyTint.value.setHex(UI.tod[p?.id] ?? 0x7bb2e2);
+      const u = lakeMat.uniforms;
+      if (p?.phi != null && p?.theta != null) { const ph = p.phi * MPI / 180, th = p.theta * MPI / 180, sp = Ms(ph); u.uSunDir.value.set(sp * Ms(th), Mco(ph), sp * Mco(th)).normalize(); }
+      if (p?.sunColor != null) u.uSunCol.value.setHex(p.sunColor);
+      if (p?.fogColor != null) u.uFogCol.value.setHex(p.fogColor);
+      if (p?.fogNear != null) u.uFogNear.value = p.fogNear;
+      if (p?.fogFar != null) u.uFogFar.value = p.fogFar;
+    },
     setWeatherPbr, ensurePbrTextures: () => Promise.all([pbrP, tGlbP]).then(() => pbrTexs), getPbrTextures: () => pbrTexs,
     resetPerfCounters: () => P.fill(0),
     stats() {
