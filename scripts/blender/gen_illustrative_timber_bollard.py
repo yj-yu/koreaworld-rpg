@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_timber_bollard.py
 Append -- --end-grain to export the separate cut-face variant.
 Append -- --weathered-base to export the cut-face variant with ground-line staining.
+Append -- --eased-groove to export the weathered variant with eased groove edges.
 """
 import argparse
 import sys
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 FILENAME = "seoul-park-timber-bollard-illustrative.glb"
 END_GRAIN_FILENAME = "seoul-park-timber-bollard-illustrative-end-grain.glb"
 WEATHERED_FILENAME = "seoul-park-timber-bollard-illustrative-weathered-base.glb"
+EASED_GROOVE_FILENAME = "seoul-park-timber-bollard-illustrative-eased-groove.glb"
 TIMBER = (0.44, 0.31, 0.20)
 GROUND_STAIN = (0.30, 0.24, 0.17)
 KERF = (0.29, 0.20, 0.14)
@@ -50,16 +52,32 @@ def add_end_grain(mesh, colors, rim):
     mesh.faces.new(outer)
 
 
-def build_bollard(end_grain=False, weathered_base=False):
+def build_bollard(end_grain=False, weathered_base=False, eased_groove=False):
     mesh, colors = bmesh.new(), {}
-    # Z=0 is grade. The 8 mm chamfers continue through a routed groove,
-    # and the four crown slopes shed water away from the small end face.
-    profile = (
-        (-0.180, 0.080, TIMBER),
+    groove = (
         (0.627, 0.080, TIMBER),
         (0.631, 0.076, KERF),
         (0.637, 0.076, KERF),
         (0.641, 0.080, TIMBER),
+    )
+    if eased_groove:
+        # Step the slope at each shoulder and blend into the darker root.
+        shoulder_color = tuple((wood + cut) / 2 for wood, cut in zip(TIMBER, KERF))
+        groove = (
+            (0.626, 0.080, TIMBER),
+            (0.6275, 0.0795, TIMBER),
+            (0.6305, 0.0765, shoulder_color),
+            (0.632, 0.076, KERF),
+            (0.636, 0.076, KERF),
+            (0.6375, 0.0765, shoulder_color),
+            (0.6405, 0.0795, TIMBER),
+            (0.642, 0.080, TIMBER),
+        )
+    # Z=0 is grade. The 8 mm chamfers continue through a routed groove,
+    # and the four crown slopes shed water away from the small end face.
+    profile = (
+        (-0.180, 0.080, TIMBER),
+        *groove,
         (0.739, 0.080, TIMBER),
         (0.780, 0.040, CROWN),
     )
@@ -102,14 +120,18 @@ if __name__ == "__main__":
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--end-grain", action="store_true")
     variant.add_argument("--weathered-base", action="store_true")
+    variant.add_argument("--eased-groove", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = build_bollard(
-        end_grain=args.end_grain or args.weathered_base,
-        weathered_base=args.weathered_base,
+        end_grain=args.end_grain or args.weathered_base or args.eased_groove,
+        weathered_base=args.weathered_base or args.eased_groove,
+        eased_groove=args.eased_groove,
     )
     filename = FILENAME
-    if args.weathered_base:
+    if args.eased_groove:
+        filename = EASED_GROOVE_FILENAME
+    elif args.weathered_base:
         filename = WEATHERED_FILENAME
     elif args.end_grain:
         filename = END_GRAIN_FILENAME
