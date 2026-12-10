@@ -601,3 +601,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 
 ## 한강 교명판 (han-bridge-names)
 - 이름: `public/data/han-river.json` 교량 이름. 다리 양끝 램프 시작점 좌우의 화강석 판과 글자 모양,크기,자리는 추정(estimated).
+
+## 주유소 캐노피 (gas-canopy-sk, gs, soil, hd, etc)
+- 위치: Overture Maps places `gas_station`, `fueling_station` + 저장소 상가 데이터(s_*.json) 이름이 '주유소','충전소'로 끝나는 점. `scripts/fetch-overture-fuel.py` → `raw/overture/fuel.json`(저장소 밖) → `scripts/bake-gas-stations.mjs` → `public/chunks/bake*.json`.
+- 모델: `scripts/gen-gas-canopy-glb.mjs`로 생성(저장소 자체 제작, 텍스처,로고 없음). 16 x 10 m 지붕, 기둥 4개, 주유 섬 2개. 띠 색은 이름 글자로 고른 정유사 계열 근사색이며 상표 도안이 아니다. 모양,자리 추정(estimated).
