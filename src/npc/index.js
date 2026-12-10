@@ -6,7 +6,7 @@ import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
-  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights,
+  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { wanted, lifeText } from '../traffic/street-life.js';
@@ -33,7 +33,7 @@ export function createNpcManager(
   const ringMesh = Object.assign(new THREE.Mesh(ringGeo, ringMat), { visible: false });
 
   let cMat, boneTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
-  let lastPX = 1e9, lastPZ = 1e9, lastKey = '', lastSig = -1, warmed = false, recheckT = 0, simT = 0, unread = 0, ride = null;
+  let lastPX = 1e9, lastPZ = 1e9, lastKey = '', lastSig = -1, warmed = false, recheckT = 0, simT = 0, unread = 0, ride = null, trk = null, trkT = 0;
   let dens = null, T, ui, relIdx = 0, cfg = {}, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
 
   const slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
@@ -66,9 +66,20 @@ export function createNpcManager(
     return memMap.set(n.uuid, ms), ms;
   })();
 
+  // [CIT-4] 태우기 목적지: 계획 현재 행의 앵커(비 오면 shelter, 650m까지). 60m 안이면 예전처럼 직장/여가 쪽
   const destFor = (n, x = st?.pos.x || 0, z = st?.pos.z || 0, m = 0) => {
-    const c = (m ? n.anchors.leisure : n.anchors.work) || n.anchors.shelter, dx = toX(c.lon) - x, dz = toZ(c.lat) - z, d = hy(dx, dz) || 1, r = cl(d, m ? 160 : 320, m ? 540 : 650) / d;
+    const an = n.anchors, p = !m && an[effW() === NK[26] ? 'shelter' : planAt(n, effH())?.[3]], g = c => [toX(c.lon) - x, toZ(c.lat) - z];
+    let c = p, [dx, dz] = p ? g(p) : [0, 0], d = hy(dx, dz);
+    if (!p || d < 60) { c = (m ? an.leisure : an.work) || an.shelter; [dx, dz] = g(c); d = hy(dx, dz) || 1; }
+    const r = (c === p ? min(d, 650) : cl(d, m ? 160 : 320, m ? 540 : 650)) / d;
     return { x: x + dx * r, z: z + dz * r, l: c.label };
+  };
+  // [CIT-4] 추적 NPC 1명(마지막으로 말 건, 태운 지명 페르소나). 익명 군중은 해당 없음
+  const track = n => { if (!n?.plan || isKid(n) || trk?.n === n) return; const o = trk && findAg(trk.n.uuid); if (o) o._g = 0; trk = { n }; trkT = 9; };
+  const aim = a => {
+    if (!a?.pts || !trk?.a) return;
+    const P = a.pts, k = P.length - 2, g = a._g = [toX(trk.a.lon), toZ(trk.a.lat)];
+    if (k > 0) { a.d = d2(P[k], P[k + 1], ...g) < d2(P[0], P[1], ...g) ? 1 : -1; a._tv = -1; }
   };
 
   const setNav = (x, m = 0) => {
@@ -76,7 +87,7 @@ export function createNpcManager(
     if (ride?.ag) ride.ag.ab = 0;
     if (!n || (!m && isKid(n)) || (ride?.n === n && ride.m === m)) { ride = null; cls(tickerEl, 'show', 0); render(); return null; }
     const d = !m && ag?.rd || destFor(n, m ? st?.pos.x : ag?.x, m ? st?.pos.z : ag?.z, m); if (!m && ag) ag.hl = 0;
-    ride = { m, ag, n, ...d, cd: 0 }; closeDrawer();
+    ride = { m, ag, n, ...d, cd: 0 }; closeDrawer(); m || track(n);
     onToast?.(fmtTpl(m ? ui.rd.sGo : ui.rd.board[n.age >= 65 ? 2 : hashString(n.uuid) & 1], m ? [n.displayName, d.l] : [d.l]));
     return ride;
   };
@@ -245,7 +256,7 @@ export function createNpcManager(
     msgs.push({ t: res.reply, g: f(16, [h.level, h.nameKo]) }); render(text, c); saveMem(n);
   }
 
-  function selectCitizen(n) { if (!n) return; sel = n; el(NK[7]).value = n.uuid; const cm = chatMap.get(n.uuid); cm?.some(m => !m.o) ? render() : (cm || chatMap.set(n.uuid, []), void sendUtterance(ui.gr, !!cm?.length)); }
+  function selectCitizen(n) { if (!n) return; sel = n; track(n); el(NK[7]).value = n.uuid; const cm = chatMap.get(n.uuid); cm?.some(m => !m.o) ? render() : (cm || chatMap.set(n.uuid, []), void sendUtterance(ui.gr, !!cm?.length)); }
   function openDrawer(uuid) {
     if (disposed || !citizens.length) return false;
     D.exitPointerLock?.();
@@ -450,10 +461,11 @@ export function createNpcManager(
     if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); liveAct.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
 
     for (const npc of citizens) {
-      const sw = swFor(npc, h, wKey, NK[27], npc.districtShort), ax = toX(sw.target.lon), az = toZ(sw.target.lat);
+      const tk = trk?.n === npc; if (tk && trk.in) continue;
+      const sw = swFor(npc, h, wKey, NK[27], npc.districtShort), tg = tk && trk.ex || sw.target, ax = toX(tg.lon), az = toZ(tg.lat);
       if (d2(ax, az, px, pz) > 235) continue;
       const hit = nearestChainAt(allChains, ax, az, 125); if (!hit) continue;
-      candMap.set(npc.uuid, { npc, ...sw, zone: hit[0].zn, placeLabel: sw.target.label, _c: hit[0], _f: cl(hit[1] + ((hashString(npc.uuid) % 41) - 20) / max(35, hit[0].l), .06, .94), _p: 2 });
+      candMap.set(npc.uuid, { npc, ...sw, zone: hit[0].zn, placeLabel: sw.target.label, _c: hit[0], _f: cl(hit[1] + ((hashString(npc.uuid) % 41) - 20) / max(35, hit[0].l), .06, .94), _p: tk ? 3 : 2 });
     }
     for (const net of [...nets].sort((a, b) => d2(mid(a.tx), mid(a.tz), px, pz) - d2(mid(b.tx), mid(b.tz), px, pz))) {
       if (!net.chs.length) continue;
@@ -462,7 +474,7 @@ export function createNpcManager(
       const cx = mid(net.tx), cz = mid(net.tz), [cGu, gPool] = poolFor(cx, cz, detectDistrict?.(...toLL(cx, cz, 4))?.name, 9);
       const ranked = gPool.map(n => { const sw = swFor(n, h, wKey, NK[27], cGu); return [n, sw, sw.weight + (hashString(`cn:${net.tx},${net.tz}:${n.uuid}`) % 1e3) * .0016]; }).sort((a, b) => b[2] - a[2]);
       for (let i = 0; i < ranked.length && i < nLoc; i++) {
-        const [npc, sw] = ranked[i]; if (candMap.has(npc.uuid)) continue;
+        const [npc, sw] = ranked[i]; if (candMap.has(npc.uuid) || (trk?.in && trk.n === npc)) continue;
         const hs = hashString(`cs:${net.tx},${net.tz}:${npc.uuid}`), pick = pickW(net.chs, ws, ((hs % 1e3) / 1e3) * uFlow);
         candMap.set(npc.uuid, { npc, ...sw, zone: pick.zn, placeLabel: sw.target.label, _c: pick, _f: .08 + ((hs >>> 8) % 84) * .01, _p: 1 });
       }
@@ -494,10 +506,10 @@ export function createNpcManager(
         sp = { ch: g.ch, pts: g.pts, vi: g.vi, d: g.d, ln: g.ln, x: fx, z: fz, sw: g.sw, yaw: g.yaw, zone: g.zone, ks, _tv: -1 };
       } else {
         sp = sampleChain(r._c, r._f, hs0, placed, 1.9);
-        const dp = sp && dpOf(sp); if (!sp || dp < minD || dp > 195) continue;
+        const dp = sp && dpOf(sp); if (!sp || dp < (npc === trk?.n ? 0 : minD) || dp > 195) continue;
       }
       const act = r.activity || T.sp.ra[r.regime] || NID[2], ag = mkA(pickCitizenArchetype(npc), hs0, sp, { gu: npc.districtShort || curGu, activity: act, npc, spawnTag: r.spawnTag, weight: r.weight, target: r.target, regime: r.regime, clusterId: r.clusterId, placeLabel: r.placeLabel }, (T.sp.rs[r.regime] || 1.12) / 1.12 * (T.ib[act]?.[0] || 1));
-      liveAct.set(npc.uuid, ag); byId.set(npc.uuid, ag); next.push(ag);
+      liveAct.set(npc.uuid, ag); byId.set(npc.uuid, ag); next.push(ag); if (npc === trk?.n) { trk.ex = 0; aim(ag); }
     }
     // 관계(routines.json rel): 같은 활동 시간인 친구, 동료, 이웃 한 명이 옆에서 함께 걷는다. 표: templates.json cw
     for (const ld of [...next]) {
@@ -571,7 +583,9 @@ export function createNpcManager(
       if (l[0] !== a.pCh) preferredWays.push(l);
     }
     const use = preferredWays.length ? preferredWays : availableWays;
-    const pick = use.length ? use[(a.hs0 + (a._st = (a._st || 0) + 1)) % use.length] : null;
+    let pick = use.length ? use[(a.hs0 + (a._st = (a._st || 0) + 1)) % use.length] : null, b = 1e18;
+    // [CIT-4] 추적 NPC만 갈림길에서 목적지 앵커에 가장 가까워지는 길을 고른다
+    if (a._g) for (const l of use) { const p = l[0].p, j = l[1] ? 0 : p.length - 2, q = d2(p[j], p[j + 1], ...a._g); if (q < b) { b = q; pick = l; } }
     availableWays.length = preferredWays.length = 0;
     if (pick) {
       a.pCh = a.ch; a.ch = pick[0]; a.pts = pick[0].p; a.zone = pick[0].zn;
@@ -681,6 +695,14 @@ export function createNpcManager(
         injectTopic(m ? RD.sRumor : RD.rumor, 1); onToast?.(fmtTpl(m ? RD.sDone : RD.done[hashString(n.uuid) & 1], m ? [n.displayName, l] : [l]));
       } else { tickerEl.innerHTML = f(m ? 30 : 1, [esc(n.displayName), esc(l), round(d), RD.dirs[round(((atan2(ride.x - px, pz - ride.z) * 57.3 + 360) % 360) / 45) & 7]]); cls(tickerEl, 'show', 1); }
     } else if (life) lifeStep(dt, px, pz); else cls(tickerEl, 'show', 0);
+    // [CIT-4] 추적 NPC 1명만 0.5초마다: 계획 행이 바뀌면 목적지 갱신, 실내 행 앵커에 닿으면 사라지고, 다음 실외 행에 그 앵커에서 다시 나온다
+    if (trk && (trkT += dt) >= .5) {
+      trkT = 0;
+      const a = findAg(trk.n.uuid), e = stepTrack(trk, h, wKey, ...(a && !a.ab && !(open && sel === trk.n) ? toLL(a.x, a.z, 6) : []));
+      if (e & 1) { if (ride?.n === trk.n && !ride.m) Object.assign(ride, destFor(trk.n, px, pz)); aim(a); }
+      if (e === 2 && a) { active.splice(active.indexOf(a), 1); liveAct.delete(trk.n.uuid); }
+      if (e === 3) refreshActive(px, pz, tod, wMode);
+    }
 
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
     carFrame(); hitCd -= dt;
