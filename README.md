@@ -87,7 +87,7 @@ node tests/npc-sim.mjs         # 시민 대화와 배치
 ```bibtex
 @software{koop2026,
   author       = {{KO-OP Contributors}},
-  title        = {KO-OP: A Playable Open-Data Digital Twin of Korea in the Browser},
+  title        = {KO-OP: A Playable Open-Data Digital Twin of Korea},
   year         = {2026},
   version      = {0.1.0},
   url          = {https://github.com/yj-yu/koreaworld-rpg},

@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use KO-OP in your research or project, please cite it as below."
 type: software
-title: "KO-OP: A Playable Open-Data Digital Twin of Korea in the Browser"
+title: "KO-OP: A Playable Open-Data Digital Twin of Korea"
 authors:
   - name: "KO-OP Contributors"
 version: "0.1.0"
