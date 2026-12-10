@@ -17,6 +17,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-hose-reel-illustrative.glb"
 FORMED_FILENAME = "seoul-hose-reel-illustrative-formed-flanges.glb"
+MOLDED_GRIP_FILENAME = "seoul-hose-reel-illustrative-molded-grip.glb"
 AXLE = Matrix.Rotation(pi / 2, 3, "Y")
 WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
 CENTER_Y = -0.198
@@ -107,9 +108,41 @@ def formed_flange(center_x):
     return mesh
 
 
+def molded_crank_grip():
+    """Turn a continuous grip profile around the crank pin's X axis."""
+    mesh = bmesh.new()
+    sides = 12
+    profile = (
+        (0.1435, 0.015),
+        (0.1480, 0.020),
+        (0.1560, 0.021),
+        (0.1690, 0.0175),
+        (0.1930, 0.0175),
+        (0.2100, 0.021),
+        (0.2170, 0.020),
+        (0.2225, 0.015),
+    )
+    angles = [tau * side / sides for side in range(sides)]
+    rings = [
+        [mesh.verts.new((x, CENTER_Y + radius * cos(angle),
+                         0.101 + radius * sin(angle))) for angle in angles]
+        for x, radius in profile
+    ]
+    for inner, outer in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            mesh.faces.new((inner[i], inner[j], outer[j], outer[i]))
+    mesh.faces.new(tuple(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--formed-flanges", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--formed-flanges", action="store_true")
+    variants.add_argument("--molded-grip", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -128,7 +161,7 @@ def main():
     drum = make_cyl(0.126, 0.126, 0.175, 24, (0, CENTER_Y, 0), AXLE)
     add_part(mesh, colors, drum, FRAME)
     for x in (-0.093, 0.093):
-        if args.formed_flanges:
+        if args.formed_flanges or args.molded_grip:
             disc = formed_flange(x)
         else:
             disc = make_cyl(0.166, 0.166, 0.018, 24, (x, CENTER_Y, 0), AXLE)
@@ -139,8 +172,9 @@ def main():
     spindle = make_cyl(0.014, 0.014, 0.047, 12, (0.124, CENTER_Y, 0), AXLE)
     add_part(mesh, colors, spindle, FRAME)
     add_part(mesh, colors, make_box(0.022, 0.026, 0.128, (0.143, CENTER_Y, 0.053)), FRAME)
-    add_part(mesh, colors,
-             make_cyl(0.021, 0.019, 0.079, 12, (0.183, CENTER_Y, 0.101), AXLE), GRIP)
+    grip = (molded_crank_grip() if args.molded_grip else
+            make_cyl(0.021, 0.019, 0.079, 12, (0.183, CENTER_Y, 0.101), AXLE))
+    add_part(mesh, colors, grip, GRIP, smooth=args.molded_grip)
 
     add_part(mesh, colors, wound_hose(), HOSE, smooth=True)
     collar = make_cyl(0.017, 0.014, 0.026, 12, (0.085, -0.349, -0.195))
@@ -148,7 +182,11 @@ def main():
     add_part(mesh, colors, collar, GRIP)
     add_part(mesh, colors, tip, BRASS)
 
-    filename = FORMED_FILENAME if args.formed_flanges else FILENAME
+    filename = FILENAME
+    if args.formed_flanges:
+        filename = FORMED_FILENAME
+    elif args.molded_grip:
+        filename = MOLDED_GRIP_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0.0,
                         illustrative=True)
 
