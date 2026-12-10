@@ -418,7 +418,11 @@ stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
   try { if (localStorage.getItem(LSK[6]) === 'avatar') setSkinMode('avatar', true); else if (localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
   [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks();
-  toast(T[8]);
+  const pk = window.__spawnPick;
+  if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
+    const O = manifest.origin;
+    void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || `${pk.lat.toFixed(4)}, ${pk.lon.toFixed(4)}`)));
+  } else toast(T[8]);
 };
 
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast });
