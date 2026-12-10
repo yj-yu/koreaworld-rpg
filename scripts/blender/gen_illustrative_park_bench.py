@@ -4,6 +4,7 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Append `-- --armrest-caps` to export the capped variant.
 Append `-- --center-back-support` to export the center-supported variant.
 Append `-- --rounded-seat-edge` to export the rounded front slat variant.
+Append `-- --seat-support-cap` to export the capped center seat support variant.
 """
 import argparse
 import math
@@ -25,6 +26,7 @@ FILENAME = "park-bench-illustrative-slats.glb"
 CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
 SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
 ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
+SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -58,7 +60,7 @@ def add_rail(mesh, colors, start, end, width):
     add_part(mesh, colors, rail, COATED_STEEL)
 
 
-def add_front_armrest_cap(mesh, colors, end, tube_width):
+def add_front_tube_cap(mesh, colors, end, tube_width):
     """Seat a chamfered polymer cap just inside the steel tube outline."""
     x, y, z = end
     width = tube_width - 0.001
@@ -252,6 +254,7 @@ def main():
     variants.add_argument("--armrest-caps", action="store_true")
     variants.add_argument("--center-back-support", action="store_true")
     variants.add_argument("--rounded-seat-edge", action="store_true")
+    variants.add_argument("--seat-support-cap", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -292,7 +295,7 @@ def main():
         arm_width = 0.042
         add_rail(mesh, colors, arm_front, arm_rear, arm_width)
         if args.armrest_caps:
-            add_front_armrest_cap(mesh, colors, arm_front, arm_width)
+            add_front_tube_cap(mesh, colors, arm_front, arm_width)
         # Round the hand-contact edges and retain the flat underside seated in steel.
         add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
                  WOOD[2], chamfer=0.009, segments=3, grain_axis=1)
@@ -302,7 +305,11 @@ def main():
     for x in (-0.67, 0.67):
         add_rear_gusset(mesh, colors, x)
     add_rail(mesh, colors, (-0.67, -0.135, 0.389), (0.67, -0.135, 0.389), 0.032)
-    add_rail(mesh, colors, (0, -0.214, 0.412), (0, 0.213, 0.412), 0.038)
+    support_front = (0, -0.214, 0.412)
+    support_width = 0.038
+    add_rail(mesh, colors, support_front, (0, 0.213, 0.412), support_width)
+    if args.seat_support_cap:
+        add_front_tube_cap(mesh, colors, support_front, support_width)
     if args.center_back_support:
         # Continue the center seat frame up behind the three back slats.
         # Seat the lower end inside the rear stretcher.
@@ -354,6 +361,8 @@ def main():
         filename = SUPPORTED_FILENAME
     elif args.rounded_seat_edge:
         filename = ROUNDED_SEAT_FILENAME
+    elif args.seat_support_cap:
+        filename = SEAT_SUPPORT_CAP_FILENAME
     export_bench(mesh, colors, filename)
 
 
