@@ -9,7 +9,7 @@ import { getTrafficMeta } from '../props/streetlights.js';
 // ---- 수배 단계 (GTA식 ★) ---- 문구는 traffic-meta.json toast
 export const lifeText = (k, o = {}) => { const t = getTrafficMeta()?.toast?.[k]; return typeof t === 'string' ? t.replace(/\{(\w)\}/g, (_, x) => o[x] ?? '') : t || ''; };
 const MAXW = 5;
-let level = 0, cool = 0, heat = 0, hud = null, toastFn = null, lastReason = '';
+let level = 0, cool = 0, heat = 0, hud = null, toastFn = null;
 const stars = n => '★'.repeat(n) + '☆'.repeat(MAXW - n);
 function paint() {
   if (typeof document === 'undefined' || !document.body?.appendChild) return;
@@ -19,23 +19,23 @@ function paint() {
     hud.style.cssText = 'position:fixed;top:12px;right:14px;z-index:40;pointer-events:none;font:700 22px/1.1 system-ui,sans-serif;color:#ffd23f;text-shadow:0 0 6px #000;text-align:right';
     document.body.appendChild(hud);
   }
-  hud.innerHTML = level ? `${stars(level)}<div style="font-size:12px;color:#fff">${lifeText('hud', { n: level })} ${lastReason}</div>` : '';
+  hud.innerHTML = level ? `${stars(level)}<div style="font-size:12px;color:#fff">${lifeText('hud', { n: level })}</div>` : '';
 }
 export const wanted = {
   get level() { return level; },
   setToast(fn) { toastFn = fn; },
   add(n = 1, reason = '') {
     const prev = level;
-    level = Math.min(MAXW, level + n); cool = 0; heat = 0; if (reason) lastReason = reason;
+    level = Math.min(MAXW, level + n); cool = 0; heat = 0;
     if (level > prev) toastFn?.(lifeText('wanted', { s: stars(level), r: reason }));
     paint(); return level;
   },
-  clear(msg) { if (!level) return; level = 0; cool = heat = 0; lastReason = ''; if (msg) toastFn?.(msg); paint(); },
+  clear(msg) { if (!level) return; level = 0; cool = heat = 0; if (msg) toastFn?.(msg); paint(); },
   // policeNear: 추격 중인 순찰차가 플레이어 120m 안에 있으면 냉각 시간이 멈춘다.
   tick(dt, policeNear) {
     if (!level) return;
     if (policeNear) { cool = 0; return; }
-    if ((cool += dt) > 14 + level * 6) { level--; cool = 0; if (!level) { lastReason = ''; toastFn?.(lifeText('lost')); } paint(); }
+    if ((cool += dt) > 14 + level * 6) { level--; cool = 0; if (!level) toastFn?.(lifeText('lost')); paint(); }
   },
   // 체포 판정용 누적 시간
   busting(dt, near) { heat = near ? heat + dt : Math.max(0, heat - dt * 2); return heat; },

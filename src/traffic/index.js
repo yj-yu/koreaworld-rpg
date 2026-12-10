@@ -659,17 +659,11 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     .then(p => (disposed ? 0 : (realBusStops = fuseRealBusStops(graph, p))))
     .catch(() => 0);
 
-  // GTA식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다. 카메라 앞 220m 안에는 새로 나타나지 않게 한다.
+  // GTA식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다.
   const SPAWN_R = [60, 420], BUS_R = [75, 700], PURSUIT_R = [150, 360];
-  let anyView = true;
   function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? BUS_R : SPAWN_R) {
     _candEdges.length = 0;
-    const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
-    const ok = e => {
-      const dx = e.mx - px, dz = e.mz - pz, d2 = dx * dx + dz * dz;
-      if (d2 < lo2 || d2 > hi2) return false;
-      return anyView || d2 > 48400 || (dx * fx + dz * fz) < 0.35 * Msqrt(d2);
-    };
+    const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ok = e => { const d2 = (e.mx - px) ** 2 + (e.mz - pz) ** 2; return d2 >= lo2 && d2 <= hi2; };
     if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
       const r = Mceil(ring[1] / 250);
@@ -827,9 +821,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
 
   function initSpawn(px, pz) {
     refreshViaducts(px, pz, 1);
-    anyView = true;
     for (let i = 0; i < agents.length; i++) spawnAgent(agents[i], px, pz, i + 1);
-    anyView = false;
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
     lastLightPx = px; lastLightPz = pz;
     refreshNearbyLights(px, pz); updateLightColors();
@@ -927,8 +919,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     }
     if (ag.swT > 0) {
       ag.swT -= dt;
-      const out = Mabs(ag.lo - laneOffset(e, ag.lane)) > 1.6;
-      sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? (out ? 4 : 0.35) : sp), 7);
+      sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? 0.35 : sp), 7);
     }
     // 오래 막히면(교차로 교착) 잠시 다른 차를 무시하고 빠져나간다.
     if (sp < 0.3 && ag._who === 0) { if ((ag.blockT += dt) > 5) { ag.ghostT = 1.6; ag.blockT = 0; } }
