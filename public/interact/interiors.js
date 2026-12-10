@@ -92,6 +92,7 @@ export function buildInterior(THREE, kind, name, menu) {
     B(glow, 2.4, 2.6, -Dp / 2 + 0.09, 0.5, 0.15, 0.02, '#12c086'); B(glow, 2.4, 2.6, -Dp / 2 + 0.1, 0.15, 0.5, 0.02, '#12c086');
     for (let i = -1; i <= 1; i++) B(glow, i * 2, H - 0.02, 0, 0.3, 0.04, Dp - 2, '#ffffff');
     counter.push(0, -Dp / 2 + 2.3); clerk(0.6, -Dp / 2 + 0.9, 0);
+    spots.push([-W / 2 + 1.1, -0.2, 'shelf', '💊', 0], [W / 2 - 1.1, -0.2, 'shelf', '🧴', 1]);
   } else if (kind === 'hair') {
     // 미용실: 한쪽 벽 거울(밝은 판)과 미용 의자 4개, 안쪽 샴푸대, 입구 옆 카운터
     for (let k = 0; k < 4; k++) {
@@ -160,6 +161,7 @@ export function buildInterior(THREE, kind, name, menu) {
     for (let r = 0; r < 5; r++) for (let q = 0; q < 10; q++) B(boxes, -W / 2 + 0.58, 0.95 + r * 0.26, Dp / 2 - 3.65 + q * 0.22, 0.04, 0.16, 0.16, `hsl(${Math.floor(rnd() * 360)},30%,${40 + rnd() * 40}%)`);
     counter.push(-W / 2 + 1.4, Dp / 2 - 1.8);
     clerk(-W / 2 + 1.0, Dp / 2 - 3.4, 0);
+    spots.push([-1.2, -2.6, 'shelf', '🍪', 0], [1.2, -2.6, 'shelf', '🍜', 1], [0, -Dp / 2 + 1.6, 'shelf', '🥤', 2]); // 진열대 둘러보기
   } else {
     // 카페: 펜던트 조명, 뒤쪽 계산대와 커피 머신, 메뉴판, 테이블 4개와 의자, 화분
     B(boxes, 0, 0.5, -Dp / 2 + 1.6, W - 2, 1, 0.7, c1, 1); B(boxes, 0, 1.03, -Dp / 2 + 1.6, W - 1.9, 0.06, 0.8, '#d8cbb8');
