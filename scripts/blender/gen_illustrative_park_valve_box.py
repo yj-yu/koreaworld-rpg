@@ -1,7 +1,7 @@
 """Generate an unplaced irrigation valve box for a fictional Seoul park verge.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_valve_box.py
-Append -- --chamfered-pry-slot to export the separate slot variant.
+Append -- --chamfered-pry-slot or --rounded-grip-ribs to export a separate variant.
 """
 import argparse
 import math
@@ -51,7 +51,9 @@ def bridge(mesh, first, second):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chamfered-pry-slot", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--chamfered-pry-slot", action="store_true")
+    variants.add_argument("--rounded-grip-ribs", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -76,11 +78,28 @@ def main():
         (0.108, 0.003, LID), (0.106, 0.006, GRIP),
         (0.103, 0.006, GRIP), (0.101, 0.003, LID),
     )
+    if args.rounded_grip_ribs:
+        # Soften the molded rib roots and shoulders within the existing crest envelope.
+        lid_profile = lid_profile[:4] + tuple(
+            (outer - offset, height, color)
+            for outer in (0.121, 0.108)
+            for offset, height, color in (
+                (0.0000, 0.0030, LID),
+                (0.0010, 0.0034, LID),
+                (0.0024, 0.0056, GRIP),
+                (0.0032, 0.0060, GRIP),
+                (0.0043, 0.0060, GRIP),
+                (0.0050, 0.0056, GRIP),
+                (0.0064, 0.0034, LID),
+                (0.0070, 0.0030, LID),
+            )
+        )
     lid = [ring(mesh, colors, radius, height, color) for radius, height, color in lid_profile]
     # A blind offset pry pocket leaves the lid closed over the chamber.
     filename = FILENAME
-    if args.chamfered_pry_slot:
-        filename = "seoul-park-valve-box-illustrative-chamfered-pry-slot.glb"
+    if args.chamfered_pry_slot or args.rounded_grip_ribs:
+        variant = "rounded-grip-ribs" if args.rounded_grip_ribs else "chamfered-pry-slot"
+        filename = f"seoul-park-valve-box-illustrative-{variant}.glb"
         # A broad mouth guides the tool into the narrow pocket. The flat floor
         # leaves 6 mm of solid lid above the chamber.
         for width, depth, height, color in (
@@ -97,6 +116,13 @@ def main():
         ))
     for lower, upper in zip(lid, lid[1:]):
         bridge(mesh, lower, upper)
+    if args.rounded_grip_ribs:
+        for start in (4, 12):
+            for index in (1, 2, 5, 6):
+                for vertex in lid[start + index]:
+                    for edge in vertex.link_edges:
+                        if edge.other_vert(vertex).co.z == vertex.co.z:
+                            edge.smooth = True
     mesh.faces.new(lid[0])
     mesh.faces.new(lid[-1])
 
