@@ -2,6 +2,7 @@
 
 Blender coordinates are in meters, with the front at -Y.
 Pass -- --output /absolute/path.glb --blockout for the comparison model.
+Pass -- --plywood-edge to export the separate exposed-ply variant.
 """
 
 import argparse
@@ -24,6 +25,43 @@ from gen_seoul_parks_and_entries import (
     make_cyl,
 )
 
+TOP_COLOR = (0.60, 0.46, 0.30)
+BASE_FILENAME = "market-trestle-illustrative.glb"
+PLYWOOD_FILENAME = "market-trestle-illustrative-plywood-edge.glb"
+
+
+def add_plywood_top(mesh, colors):
+    face_veneer = (0.65, 0.50, 0.34)
+    light_ply = (0.72, 0.57, 0.39)
+    dark_ply = (0.53, 0.38, 0.24)
+    rings = [(0.705, 0.004, TOP_COLOR), (0.709, 0, face_veneer)]
+    # Seven plies share one closed shell. Short transitions between vertex
+    # colors keep the edge bands legible without separate coplanar surfaces.
+    plies = (face_veneer, dark_ply, light_ply, dark_ply, light_ply, dark_ply, face_veneer)
+    for index, (lower, upper) in enumerate(zip(plies, plies[1:])):
+        seam = 0.709 + (index + 1) * (0.027 / len(plies))
+        rings.extend(((seam - 0.0003, 0, lower), (seam + 0.0003, 0, upper)))
+    rings.extend(((0.736, 0, face_veneer), (0.740, 0.004, TOP_COLOR)))
+
+    sections = []
+    for z, inset, color in rings:
+        x, y = 0.45 - inset, 0.25 - inset
+        clip = 0.004
+        outline = (
+            (-x + clip, -y), (x - clip, -y), (x, -y + clip), (x, y - clip),
+            (x - clip, y), (-x + clip, y), (-x, y - clip), (-x, -y + clip),
+        )
+        section = [mesh.verts.new((px, py, z)) for px, py in outline]
+        colors.update(dict.fromkeys(section, color))
+        sections.append(section)
+
+    mesh.faces.new(sections[0][::-1])
+    for lower, upper in zip(sections, sections[1:]):
+        for i in range(len(lower)):
+            j = (i + 1) % len(lower)
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    mesh.faces.new(sections[-1])
+
 
 def square_tube(start, end):
     lower, upper = Vector(start), Vector(end)
@@ -32,17 +70,20 @@ def square_tube(start, end):
     return make_box(0.025, 0.025, span.length, (lower + upper) / 2, rotation.to_matrix())
 
 
-def generate(output, blockout):
+def generate(output, blockout, plywood_edge=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     painted_steel = (0.24, 0.34, 0.31)
     rubber = (0.13, 0.15, 0.14)
     hardware = (0.45, 0.49, 0.47)
 
-    top = make_box(0.90, 0.50, 0.035, (0, 0, 0.7225))
-    if not blockout:
-        bmesh.ops.bevel(top, geom=list(top.edges), offset=0.004, segments=1, affect="EDGES")
-    add_part(mesh, colors, top, (0.60, 0.46, 0.30))
+    if plywood_edge:
+        add_plywood_top(mesh, colors)
+    else:
+        top = make_box(0.90, 0.50, 0.035, (0, 0, 0.7225))
+        if not blockout:
+            bmesh.ops.bevel(top, geom=list(top.edges), offset=0.004, segments=1, affect="EDGES")
+        add_part(mesh, colors, top, TOP_COLOR)
 
     if blockout:
         for x in (-0.30, 0.30):
@@ -78,10 +119,16 @@ def generate(output, blockout):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path,
-                        default=Path(OUT_DIR) / "market-trestle-illustrative.glb")
-    parser.add_argument("--blockout", action="store_true")
+    parser.add_argument("--output", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--blockout", action="store_true")
+    mode.add_argument("--plywood-edge", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    if args.blockout and args.output == parser.get_default("output"):
+    baseline = (Path(OUT_DIR) / BASE_FILENAME).resolve()
+    variant = (Path(OUT_DIR) / PLYWOOD_FILENAME).resolve()
+    output = args.output.resolve() if args.output else (variant if args.plywood_edge else baseline)
+    if args.blockout and output in (baseline, variant):
         parser.error("--blockout requires a separate --output")
-    generate(args.output.resolve(), args.blockout)
+    if args.plywood_edge and output == baseline:
+        parser.error("--plywood-edge requires a separate --output")
+    generate(output, args.blockout, args.plywood_edge)
