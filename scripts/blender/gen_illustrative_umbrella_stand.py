@@ -3,6 +3,7 @@
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_umbrella_stand.py
 Append -- --tray-pull to export the standalone loop-pull variant.
 Append -- --eased-rails to export the loop-pull variant with chamfered top rails.
+Append -- --molded-feet to add slip-on feet to the eased-rail variant.
 """
 import argparse
 import sys
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-umbrella-stand-illustrative.glb"
 TRAY_PULL_FILENAME = "seoul-umbrella-stand-illustrative-tray-pull.glb"
 EASED_RAILS_FILENAME = "seoul-umbrella-stand-illustrative-eased-rails.glb"
+MOLDED_FEET_FILENAME = "seoul-umbrella-stand-illustrative-molded-feet.glb"
 FRAME = (0.37, 0.43, 0.42)
 FEET = (0.18, 0.19, 0.18)
 
@@ -74,9 +76,10 @@ def add_tray_pull(mesh, colors):
     add_part(mesh, colors, pull, (0.58, 0.61, 0.59))
 
 
-def main(tray_pull=False, eased_rails=False):
+def main(tray_pull=False, eased_rails=False, molded_feet=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    eased_rails = eased_rails or molded_feet
 
     def box(dimensions, center, color=FRAME):
         add_part(mesh, colors, make_box(*dimensions, center), color)
@@ -94,7 +97,14 @@ def main(tray_pull=False, eased_rails=False):
     for x in (-0.24, 0.24):
         for y in (-0.115, 0.115):
             box((0.020, 0.020, 0.511), (x, y, 0.2655))
-            box((0.020, 0.020, 0.010), (x, y, 0.005), FEET)
+            if molded_feet:
+                # The shell overlaps the tube by 4 mm and rests flat at grade.
+                foot = make_box(0.024, 0.024, 0.014, (x, y, 0.007))
+                bmesh.ops.bevel(foot, geom=list(foot.edges), offset=0.0014,
+                                segments=1, affect='EDGES')
+                add_part(mesh, colors, foot, FEET)
+            else:
+                box((0.020, 0.020, 0.010), (x, y, 0.005), FEET)
         top_rail((0.020, 0.210, 0.020), (x, 0, 0.530))
     for y in (-0.115, 0.115):
         top_rail((0.500, 0.020, 0.020), (0, y, 0.530))
@@ -118,6 +128,8 @@ def main(tray_pull=False, eased_rails=False):
     filename = TRAY_PULL_FILENAME if tray_pull else FILENAME
     if eased_rails:
         filename = EASED_RAILS_FILENAME
+    if molded_feet:
+        filename = MOLDED_FEET_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.58,
                         metallic=0.22, illustrative=True)
 
@@ -127,5 +139,6 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--tray-pull", action="store_true")
     variants.add_argument("--eased-rails", action="store_true")
+    variants.add_argument("--molded-feet", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(tray_pull=args.tray_pull, eased_rails=args.eased_rails)
+    main(**vars(args))

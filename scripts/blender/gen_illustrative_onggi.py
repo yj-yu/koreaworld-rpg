@@ -2,6 +2,7 @@
 
 Run in background mode. Pass --baseline /absolute/path.glb after Blender's
 -- separator to export the simple comparison blockout instead.
+Pass --shoulder-band to export the unplaced raised-band variant.
 """
 import argparse
 import math
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-onggi-illustrative.glb"
+BAND_FILENAME = "seoul-onggi-illustrative-shoulder-band.glb"
 SEGMENTS = 24
 CLAY = (0.32, 0.18, 0.115)
 GLAZE = (0.345, 0.205, 0.128)
@@ -41,6 +43,16 @@ BODY = [
     (0.171, 0.577, WARM), (0.174, 0.586, GLAZE),
     (0.168, 0.594, DARK), (0.149, 0.594, DARK),
     (0.143, 0.586, DARK), (0.145, 0.543, DARK),
+]
+
+# Rounded relief between the existing outer shoulder rings at 0.415 and
+# 0.474 m. The crest projects about 5 mm from the original shoulder.
+SHOULDER_BAND = [
+    (0.241, 0.437, GLAZE),
+    (0.243, 0.442, GLAZE),
+    (0.242, 0.448, GLAZE),
+    (0.238, 0.453, GLAZE),
+    (0.231, 0.457, GLAZE),
 ]
 LID = [
     (0.139, 0.584, DARK), (0.146, 0.593, DARK),
@@ -79,7 +91,9 @@ def lathe(mesh, colors, profile, glaze_variation):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--baseline", type=Path)
+    mode.add_argument("--shoulder-band", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.baseline and (not args.baseline.is_absolute() or args.baseline.suffix != ".glb"):
         parser.error("--baseline requires an absolute .glb output path")
@@ -90,11 +104,15 @@ def main():
     if args.baseline:
         lathe(mesh, colors, BLOCKOUT, glaze_variation=0)
     else:
-        lathe(mesh, colors, BODY, glaze_variation=0.065)
+        body = BODY
+        if args.shoulder_band:
+            shoulder_end = BODY.index((0.222, 0.474, GLAZE))
+            body = BODY[:shoulder_end] + SHOULDER_BAND + BODY[shoulder_end:]
+        lathe(mesh, colors, body, glaze_variation=0.065)
         lathe(mesh, colors, LID, glaze_variation=0.065)
 
     finalize_and_export(
-        str(args.baseline or FILENAME), mesh, colors,
+        str(args.baseline or (BAND_FILENAME if args.shoulder_band else FILENAME)), mesh, colors,
         roughness=0.31, metallic=0, illustrative=True,
     )
 

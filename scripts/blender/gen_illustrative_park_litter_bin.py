@@ -3,6 +3,7 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_litter_bin.py
 Pass -- --service-hinges for the separate, unplaced hinged variant.
 Pass -- --aperture-trim for the separate, unplaced metal-surround variant.
+Pass -- --drip-groove for the separate, unplaced rain-cap variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "park-litter-bin-illustrative-side-entry.glb"
 HINGED_FILENAME = "park-litter-bin-illustrative-service-hinges.glb"
 TRIMMED_FILENAME = "park-litter-bin-illustrative-aperture-trim.glb"
+DRIP_GROOVE_FILENAME = "park-litter-bin-illustrative-drip-groove.glb"
 
 
 def rectangle(mesh, half_width, depth, bottom, top):
@@ -61,7 +63,7 @@ def make_shell():
     return mesh
 
 
-def make_lid():
+def make_lid(drip_groove=False):
     mesh = bmesh.new()
 
     def perimeter(half_width, half_depth, z):
@@ -77,7 +79,16 @@ def make_lid():
     eave = perimeter(0.300, 0.230, 1.010)
     join_loops(mesh, underside, lower_edge)
     join_loops(mesh, lower_edge, eave)
-    mesh.faces.new(underside)
+    inner = underside
+    if drip_groove:
+        # Interrupt the underside 3 mm in from its edge. The drafted
+        # groove is 6 mm wide, 4 mm deep and clear of the shell below.
+        for inset, z in ((0.003, 0.997), (0.004, 1.001),
+                         (0.008, 1.001), (0.009, 0.997)):
+            ring = perimeter(0.294 - inset, 0.224 - inset, z)
+            join_loops(mesh, inner, ring)
+            inner = ring
+    mesh.faces.new(inner)
 
     # A shallow ridge pitches the cap outward on all four sides.
     left = mesh.verts.new((-0.19, 0, 1.04))
@@ -158,13 +169,14 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--service-hinges", action="store_true")
     variants.add_argument("--aperture-trim", action="store_true")
+    variants.add_argument("--drip-groove", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, make_box(0.50, 0.36, 0.06, (0, 0, 0.03)), (0.23, 0.25, 0.24))
     add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
-    add_part(mesh, colors, make_lid(), (0.29, 0.34, 0.31))
+    add_part(mesh, colors, make_lid(options.drip_groove), (0.29, 0.34, 0.31))
     add_service_latch(mesh, colors)
     filename = FILENAME
     if options.service_hinges:
@@ -173,6 +185,8 @@ def main():
     if options.aperture_trim:
         add_part(mesh, colors, make_aperture_trim(), (0.58, 0.59, 0.55))
         filename = TRIMMED_FILENAME
+    if options.drip_groove:
+        filename = DRIP_GROOVE_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 

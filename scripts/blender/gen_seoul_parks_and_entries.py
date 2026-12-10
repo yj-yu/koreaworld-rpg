@@ -251,7 +251,7 @@ def make_roof_ridge_rib(pts, hw=0.055, rh=0.075):
 
 
 def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
-                        illustrative=False, giwa_colors=()):
+                        illustrative=False, giwa_colors=(), finishes=()):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -265,10 +265,13 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
     if giwa_colors:
-        mesh.materials.append(make_pbr_material("UnglazedGiwa", roughness=0.92, metallic=0.0))
+        finishes = (("UnglazedGiwa", giwa_colors, 0.92, 0.0), *finishes)
+    for name, palette, finish_roughness, finish_metallic in finishes:
+        material_index = len(mesh.materials)
+        mesh.materials.append(make_pbr_material(name, finish_roughness, finish_metallic))
         for polygon in mesh.polygons:
-            if all(idx_cols[index] in giwa_colors for index in polygon.vertices):
-                polygon.material_index = 1
+            if all(idx_cols[index] in palette for index in polygon.vertices):
+                polygon.material_index = material_index
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
     if illustrative:

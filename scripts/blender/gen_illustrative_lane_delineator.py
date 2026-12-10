@@ -17,9 +17,11 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-lane-delineator-illustrative.glb"
 CROWN_FILENAME = "seoul-lane-delineator-illustrative-recessed-crown.glb"
+WASHER_FILENAME = "seoul-lane-delineator-illustrative-anchor-washers.glb"
 ORANGE = (0.94, 0.35, 0.05, 1.0)
 SHEETING = (0.91, 0.91, 0.87, 1.0)
 ANCHOR = (0.33, 0.34, 0.35, 1.0)
+WASHER = (0.48, 0.49, 0.50, 1.0)
 
 # Height, radius, and material for the surface from this ring to the next.
 # All dimensions are illustrative and in meters.
@@ -95,18 +97,31 @@ def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recessed-crown", action="store_true", help="Export the unplaced crown variant")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--recessed-crown", action="store_true", help="Export the unplaced crown variant")
+    variant.add_argument("--anchor-washers", action="store_true", help="Export the unplaced washer variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
-    profile = POST + RECESSED_CROWN if args.recessed_crown else POST
+    recessed_crown = args.recessed_crown or args.anchor_washers
+    profile = POST + RECESSED_CROWN if recessed_crown else POST
+    filename = CROWN_FILENAME if recessed_crown else FILENAME
+    if args.anchor_washers:
+        filename = WASHER_FILENAME
     lathe(mesh, colors, profile, 16, (0, 0), ORANGE, True,
-          gussets=GUSSET_EXTENSION, flat_top=args.recessed_crown)
+          gussets=GUSSET_EXTENSION, flat_top=recessed_crown)
 
     # The two forward anchors form a pair across the direction of travel.
     head = ((0.016, 0.008, 0), (0.023, 0.008, 0), (0.025, 0.006, 0))
+    if args.anchor_washers:
+        # Seat the washer into the flange and bury the bottom of the head.
+        # Keep the original bolt height and leave a bevel around the washer rim.
+        washer = ((0.016, 0.012, 0), (0.0185, 0.012, 0), (0.020, 0.0105, 0))
+        head = ((0.019, 0.008, 0), *head[1:])
     for center in ((-0.065, -0.040), (0.065, -0.040), (0, 0.079)):
+        if args.anchor_washers:
+            lathe(mesh, colors, washer, 12, center, WASHER, False)
         lathe(mesh, colors, head, 6, center, ANCHOR, False)
 
     asset = bpy.data.meshes.new("Asset")
@@ -121,7 +136,7 @@ def main():
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / (CROWN_FILENAME if args.recessed_crown else FILENAME)),
+        filepath=str(Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
