@@ -7,6 +7,7 @@ Append `-- --sloped-post-caps` to export the sloped-cap variant.
 Append `-- --visibility-inserts` to export the higher-contrast insert variant.
 Append `-- --rounded-pickets` to export the rounded pickets with lower weld fillets.
 Append `-- --upper-welds` to export the rounded pickets with fillets at both rails.
+Append `-- --formed-foot-covers` to export the formed post foot covers.
 """
 import argparse
 import sys
@@ -28,6 +29,7 @@ SLOPED_CAP_FILENAME = "seoul-pedestrian-railing-illustrative-sloped-post-caps.gl
 VISIBILITY_FILENAME = "seoul-pedestrian-railing-illustrative-visibility-inserts.glb"
 ROUNDED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-pickets.glb"
 UPPER_WELDS_FILENAME = "seoul-pedestrian-railing-illustrative-upper-welds.glb"
+FORMED_COVERS_FILENAME = "seoul-pedestrian-railing-illustrative-formed-foot-covers.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -193,8 +195,33 @@ def add_sloped_post_cap(mesh, colors, x):
     add_part(mesh, colors, part, FITTING)
 
 
+def add_formed_foot_cover(mesh, colors, x):
+    # An upright skirt meets the pavement. The shoulder slopes up to a
+    # short collar around the post, with a narrow facet at the bend.
+    part = bmesh.new()
+    rings = []
+    for height, half_width in ((0, 0.0615), (0.002, 0.0635), (0.006, 0.0635),
+                               (0.008, 0.0615), (0.019, 0.041), (0.022, 0.041)):
+        corner = half_width - 0.005
+        outline = (
+            (corner, -half_width), (half_width, -corner),
+            (half_width, corner), (corner, half_width),
+            (-corner, half_width), (-half_width, corner),
+            (-half_width, -corner), (-corner, -half_width),
+        )
+        rings.append([part.verts.new((x + dx, y, height)) for dx, y in outline])
+    part.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            part.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    part.faces.new(rings[-1])
+    add_part(mesh, colors, part, FITTING)
+
+
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
-         visibility_inserts=False, rounded_pickets=False, upper_welds=False):
+         visibility_inserts=False, rounded_pickets=False, upper_welds=False,
+         formed_foot_covers=False):
     rounded_pickets = rounded_pickets or upper_welds
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -215,9 +242,12 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         if foot_gaskets:
             add_box(mesh, colors, (0.117, 0.117, 0.013), (x, 0, 0.0015),
                     GASKET, 0.002, axis=2)
-        add_box(mesh, colors, (0.127, 0.127, 0.022 - cover_bottom),
-                (x, 0, (0.022 + cover_bottom) / 2),
-                FITTING, 0.002, top_scale=0.69)
+        if formed_foot_covers:
+            add_formed_foot_cover(mesh, colors, x)
+        else:
+            add_box(mesh, colors, (0.127, 0.127, 0.022 - cover_bottom),
+                    (x, 0, (0.022 + cover_bottom) / 2),
+                    FITTING, 0.002, top_scale=0.69)
 
     for x in (-POST_SPACING, POST_SPACING):
         for side in (-1, 1):
@@ -272,6 +302,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = ROUNDED_PICKETS_FILENAME
     if upper_welds:
         filename = UPPER_WELDS_FILENAME
+    if formed_foot_covers:
+        filename = FORMED_COVERS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -285,5 +317,6 @@ if __name__ == "__main__":
     variants.add_argument("--visibility-inserts", action="store_true")
     variants.add_argument("--rounded-pickets", action="store_true")
     variants.add_argument("--upper-welds", action="store_true")
+    variants.add_argument("--formed-foot-covers", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

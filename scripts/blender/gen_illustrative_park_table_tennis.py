@@ -1,6 +1,7 @@
 """Generate an original, unplaced Seoul park table tennis prop (ISC).
 
-Pass `-- --perforated` to generate the separate steel-divider variant.
+Pass `-- --perforated` for the steel-divider variant or
+`-- --eased-deck` for the steel divider with an eased slab underside.
 """
 from argparse import ArgumentParser
 from pathlib import Path
@@ -15,6 +16,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "park-table-tennis-illustrative.glb"
 PERFORATED_FILENAME = "park-table-tennis-illustrative-perforated-divider.glb"
+EASED_DECK_FILENAME = "park-table-tennis-illustrative-eased-deck.glb"
 LENGTH, WIDTH, HEIGHT = 2.74, 1.525, 0.76
 NET_HEIGHT = 0.1525
 DECK = (0.22, 0.39, 0.41)
@@ -23,8 +25,27 @@ CONCRETE = (0.53, 0.52, 0.48)
 STEEL = (0.25, 0.29, 0.30)
 
 
-def add_deck(mesh, colors):
-    slab = make_box(LENGTH, WIDTH, 0.08, (0, 0, HEIGHT - 0.04), omit="t")
+def make_eased_slab():
+    slab = bmesh.new()
+    # Ease the exposed underside while keeping the painted playing surface full size.
+    ease = 0.012
+    bottom = HEIGHT - 0.08
+    rings = []
+    for z, inset in ((bottom, ease), (bottom + ease, 0), (HEIGHT, 0)):
+        x, y = LENGTH / 2 - inset, WIDTH / 2 - inset
+        rings.append([slab.verts.new((u, v, z))
+                      for u, v in ((-x, -y), (x, -y), (x, y), (-x, y))])
+    slab.faces.new(list(reversed(rings[0])))
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            slab.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    return slab
+
+
+def add_deck(mesh, colors, eased_deck):
+    slab = (make_eased_slab() if eased_deck else
+            make_box(LENGTH, WIDTH, 0.08, (0, 0, HEIGHT - 0.04), omit="t"))
     add_part(mesh, colors, slab, DECK)
 
     # The paint is part of the playing surface, with no overlay faces.
@@ -108,14 +129,14 @@ def make_perforated_panel(span, bottom, top):
     return panel
 
 
-def main(perforated=False):
+def main(perforated=False, eased_deck=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     def box(size, center, color):
         add_part(mesh, colors, make_box(*size, center), color)
 
-    add_deck(mesh, colors)
+    add_deck(mesh, colors, eased_deck)
     for x in (-0.78, 0.78):
         add_pedestal(mesh, colors, x)
         # Seat the bearing plate between the casting and the slab.
@@ -133,7 +154,7 @@ def main(perforated=False):
         box((0.075, 0.16, 0.035), (0, side * 0.811, 0.714), STEEL)
 
     box((0.028, rail_length, 0.018), (0, 0, net_top - 0.009), LINE)
-    if perforated:
+    if perforated or eased_deck:
         panel = make_perforated_panel(rail_length, HEIGHT + 0.005, net_top - 0.017)
         add_part(mesh, colors, panel, STEEL)
     else:
@@ -144,12 +165,16 @@ def main(perforated=False):
                 (0, i * 0.058, (rib_top + rib_bottom) / 2), STEEL)
 
     filename = PERFORATED_FILENAME if perforated else FILENAME
+    if eased_deck:
+        filename = EASED_DECK_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.08,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("--perforated", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--perforated", action="store_true")
+    variants.add_argument("--eased-deck", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(args.perforated)
+    main(perforated=args.perforated, eased_deck=args.eased_deck)
