@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_cyl
 
 FILENAME = "seoul-market-twig-broom-illustrative.glb"
+EASED_HANDLE_FILENAME = "seoul-market-twig-broom-illustrative-eased-handle.glb"
 HANDLE = (0.55, 0.40, 0.24)
 CORD = (0.64, 0.54, 0.38)
 TWIGS = ((0.43, 0.31, 0.20), (0.53, 0.39, 0.25), (0.59, 0.44, 0.29),
@@ -89,11 +90,20 @@ def wound_cord(z, rx, ry):
     return mesh
 
 
-def main():
+def main(*, eased_handle=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
-    shaft = make_cyl(0.014, 0.012, 0.84, 10, (0, 0, 0.70))
+    if eased_handle:
+        # Ease the exposed end of the wood without shortening the handle.
+        shaft = tapered_sections([
+            (0, 0, 0.280, 0.014, 0.014),
+            (0, 0, 1.116, 0.012, 0.012),
+            (0, 0, 1.119, 0.0105, 0.0105),
+            (0, 0, 1.120, 0.008, 0.008),
+        ], 10)
+    else:
+        shaft = make_cyl(0.014, 0.012, 0.84, 10, (0, 0, 0.70))
     add_part(mesh, colors, shaft, HANDLE, smooth=True)
     # Packed inner bundles fill the head at a distance. Stagger the tapered
     # ends so exposed gaps between twigs never reveal one continuous flat hem.
@@ -110,9 +120,11 @@ def main():
     for z, rx, ry in ((0.329, 0.037, 0.024), (0.366, 0.029, 0.020)):
         add_part(mesh, colors, wound_cord(z, rx, ry), CORD, smooth=True)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.85, metallic=0,
+    filename = EASED_HANDLE_FILENAME if eased_handle else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.85, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(eased_handle="--illustrative-eased-handle" in args)
