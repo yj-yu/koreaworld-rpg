@@ -73,4 +73,26 @@ assert.ok(!fs.readFileSync('src/npc/index.js', 'utf8').includes('@huggingface'),
 assert.ok(T.ui.dh.includes('id=\"ni-live\"'));
 assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok', 'late', 'ask', 'qtk', 'qdone', 'qmem', 'um', 'umem'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
 assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
+
+// 8. 장소별 일상 (public/npc/npc-places.js, places.json): 역 출퇴근 배율, 학교 앞 아이, 공원 어르신, 노점 상인, 벤치 앞 모임
+{
+  const PL = JSON.parse(fs.readFileSync('public/data/npc/places.json', 'utf8'));
+  assert.equal(PL.schemaVersion, 'seoulsim.npc-places.v1'); assert.ok(PL.estimated && PL.st.length >= 300 && PL.sc.length > 1000);
+  const { create } = await import('../public/npc/npc-places.js');
+  const toX = lo => (lo - 126.978) * 88200, toZ = la => -(la - 37.5665) * 111000, AR = T.ar;
+  const mk = (cnt, m) => { const a = new Float32Array(cnt * 16); m.forEach(([x, z], i) => { a.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1], i * 16); }); return { visible: true, count: cnt, instanceMatrix: { array: a } }; };
+  const objs = { 'market-stall-awning': mk(1, [[10, 10]]), 'park-bench-lamp': mk(3, [[0, 0], [5, 0], [10, 0]]) };
+  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n] }, ar: AR });
+  const [sl, so] = PL.st[0], sx = toX(so), sz = toZ(sl);
+  assert.ok(pl.mul(sx, sz, 8, false) > 1.5 && pl.mul(sx + 4000, sz + 4000, 8, false) >= 1 && pl.mul(sx, sz, 8, true) < 1.5, 'rush multiplier at stations on weekdays only');
+  const e = PL.sc.find(r => r[2] === 0), ex = toX(e[1]), ez = toZ(e[0]);
+  const kids = Array.from({ length: 200 }, (_, i) => pl.ar(ex, ez, 8.2, false, i * 97, 'residential')).filter(a => a === AR[5] || a === AR[6]).length;
+  assert.ok(kids > 60, 'kids near an elementary school at 8:12 on a weekday: ' + kids);
+  assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(ex + 9e5, ez, 8.2, false, i * 97, 'park')).some(a => a === AR[7] || a === AR[8]));
+  const xs = pl.ex(0, 0, 12, false);
+  assert.ok(xs.some(x => x.i.startsWith('vd:') && x.ac === 'work_focus') && pl.ex(0, 0, 23, false).every(x => !x.i.startsWith('vd:')), 'vendors only in business hours');
+  const st = pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }); assert.ok(st && st.k === 'park-bench-lamp1' && !pl.seat({ x: 0, z: 0, activity: 'exercise_run' }), 'nearest bench for resting citizens');
+  assert.ok(pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }).k !== st.k, 'one citizen per bench'); pl.free(st.k);
+  assert.ok(xs.every(x => AR.includes(x.a) && Number.isFinite(x.x + x.z + x.y)) && pl.ex(0, 0, 12, true).every(x => !x.i.startsWith('cc:')), 'no park circles in rain');
+}
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring');

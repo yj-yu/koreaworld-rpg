@@ -1,16 +1,7 @@
 // [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, gwanghwamun (src/landmarks/index.js에서 무변경 이전)
 
 export function buildGwanghwamun(A) {
-  // 남향 월대 화강석 기단 (-6m 스커트, 보행자 발밑 0.12m 마감) + 좌우 석조 난간 & 해태상
-  A.box('stone', 0, -6, 16, 46, 6.12, 18, 0, 0xded8cc);
-  for (const side of [-1, 1]) {
-    A.box('stone', side * 22.2, 0.12, 16, 0.75, 0.95, 17.5, 0, 0xeae4d8); // 월대 석조 난간
-    // 해태 석상 (2단 기단 + 조각 실루엣)
-    A.box('stone', side * 19, 0.1, 26, 2.8, 1.5, 3.2, 0, 0xe8e2d5);
-    A.box('stone', side * 19, 1.6, 26, 2.1, 0.65, 2.5, 0, 0xded7c9);
-    A.frustum('stone', side * 19, 2.25, 25.8, 0.82, 1.05, 0.72, 0.95, 1.35, 8, 0, 0xd4cdc0);
-    A.frustum('stone', side * 19, 3.4, 26.3, 0.58, 0.62, 0.48, 0.52, 0.75, 8, 0, 0xd8d1c4);
-  }
+  // 월대(2023 복원)와 해치상은 광화문광장 히어로 GLB(gwanghwamun-square, scripts/gwanghwamun/gen_square.py)가 실측 크기로 그린다
   // 3개 보행 통과형 반원 홍예문 석축 (중앙 어칸 -2.8..+2.8 h=7.1 보존!)
   A.archPortalWall(0, -1.5, 0, 48, 9.1, 11.5, 0, [
     { x0: -9.8, x1: -5.8, h: 6.0 },

@@ -431,7 +431,6 @@
     ]
   },
   "cw": {"social_chat": "fn", "park_leisure": "fn", "cafe_break": "fc", "lunch_local": "cf", "hike": "f", "exercise_run": "f", "dog_walk": "n"},
-  "sb": [[["park-bench-lamp", -0.28, 0], ["park-bench-illustrative-front-stretcher-gussets-vc", 0, 0], ["seoul-park-seat-block-illustrative-tapered-supports", 0, 0]], 7, ["park_leisure", "social_chat", "lunch_local", "cafe_break", "dog_walk", "home_rest", "errand_shop"]],
   "ib": {"commute_transit": [1.12, 0.03, 1, 2], "lunch_local": [1, 0.22, 2, 6], "work_focus": [1.05, 0.06, 1, 3], "park_leisure": [0.88, 0.2, 3, 9], "social_chat": [0.92, 0.2, 3, 8], "dog_walk": [0.78, 0.45, 2, 7], "exercise_run": [1.9, 0.02, 1, 2], "errand_shop": [0.95, 0.38, 3, 10], "cafe_break": [0.95, 0.25, 2, 6], "hike": [1.05, 0.08, 2, 5], "home_rest": [1, 0.08, 1, 4]},
   "ab": {"commute_transit": 8, "lunch_local": 9, "work_focus": 10, "park_leisure": 11, "dog_walk": 12, "exercise_run": 13, "errand_shop": 14, "cafe_break": 15, "hike": 16, "home_rest": 17},
   "ar": [

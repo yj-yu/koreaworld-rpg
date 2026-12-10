@@ -3,7 +3,8 @@ import path from 'node:path';
 // GLTFLoader 경량화: 이 게임이 쓸 수 없거나 쓰지 않는 확장 처리기를 번들에서 뺀다.
 // - KHR_texture_basisu, KHR_draco_mesh_compression: KTX2Loader,DRACOLoader를 어디서도 설정하지 않아 원래도 동작하지 않는다.
 //   draco는 원래처럼 같은 오류를 던지고, basisu는 원래처럼 대체 이미지로 넘어간다.
-// - KHR_materials_diffuse_roughness, dispersion, iridescence, anisotropy: public 아래 GLB 724개 중 사용 0건(2026-12-10 확인).
+// - KHR_materials_diffuse_roughness, dispersion, iridescence, anisotropy, clearcoat, volume, bump, KHR_lights_punctual:
+//   public 아래 GLB 724개 중 사용 0건(2026-12-10 확인). GLB 안 광원은 광원 수가 늘어 셰이더 비용이 커지므로 원래 쓰지 않는다.
 //   새 에셋이 이 확장을 쓰면 해당 재질 효과만 빠지고 형상,색은 그대로 읽힌다.
 // - KHR_materials_clearcoat, sheen, transmission, volume, bump, KHR_lights_punctual, EXT_texture_avif, EXT_mesh_gpu_instancing:
 //   public 아래 GLB 760개 중 사용 0건(2026-12-10 다시 확인, 쓰는 확장은 mesh_quantization, emissive_strength, texture_transform, specular, ior, webp뿐).
