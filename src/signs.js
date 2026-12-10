@@ -18,8 +18,15 @@ const COLS = 8, CW = 384, CH = 96, MAX_N = 1200, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// 간판엔 지점명(서울대입구역점, 2호점, 본점)을 쓰지 않습니다. 프랜차이즈는 실제 간판 표기로(씨유 -> CU)
+const BRANDS = 'CU:씨유|GS25:지에스25|세븐일레븐|이마트24|미니스톱|스타벅스|투썸플레이스|이디야커피|이디야|메가커피|메가MGC커피|컴포즈커피|빽다방|할리스|파스쿠찌|커피빈|폴바셋|공차|설빙|던킨|파리바게뜨|뚜레쥬르|배스킨라빈스|교촌치킨|BBQ:비비큐|bhc:비에이치씨|굽네치킨|네네치킨|처갓집양념치킨|푸라닭|맘스터치|롯데리아|맥도날드|버거킹|KFC:케이에프씨|써브웨이|도미노피자|피자헛|파파존스|엽기떡볶이|신전떡볶이|본죽|김밥천국|마녀김밥|올리브영|다이소|노브랜드|홈플러스익스프레스|이마트에브리데이|GS더프레시|롯데슈퍼|하나로마트|다비치안경|으뜸50안경|박승철헤어스투디오|준오헤어|리안헤어'.split('|').map(b => { const [a, k] = b.split(':'); return [k || a, a]; }).sort((a, b) => b[0].length - a[0].length);
+const KEEP_JEOM = /^(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|노래주점|단란주점|양품점)$/;
 const cleanName = s => {
   s = String(s || '').replace(/\u00B7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
+  for (const [k, v] of BRANDS) if (s.startsWith(k) && (s.length === k.length || /점$/.test(s) || s[k.length] === ' ')) { s = v; break; }
+  const tk = s.split(' ');
+  while (tk.length > 1 && /(점|호점)$/.test(tk[tk.length - 1]) && !KEEP_JEOM.test(tk[tk.length - 1])) tk.pop();
+  s = tk.join(' ');
   if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
   s = (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
@@ -585,6 +592,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         mesh.userData.signCount = n;
         mesh.userData.signNames = items.map(it => it[8]);
         // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다
+        mesh.userData.signInfo = items.map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat]);
         mesh.userData.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]);
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
@@ -647,3 +655,4 @@ export function createChannelSign(spec = {}) {
   mesh.castShadow = mesh.receiveShadow = false;
   return mesh;
 }
+export { cleanName as cleanSignName };
