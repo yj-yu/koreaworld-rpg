@@ -213,3 +213,76 @@ const srgbToLin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     { roughness: 0.81, metallic: 0.0 },
   );
 }
+
+// Helper for lossless multi-primitive COLOR_0 merge (identical geometry, bounds, vertex colors)
+function flattenLossless(srcName, dstName, meshName, { roughness = 0.72, metallic = 0.08, colorTransform = null } = {}) {
+  const src = path.join(ROOT, 'public/models', srcName);
+  const dst = path.join(ROOT, 'public/models', dstName);
+  const { gltf, bin } = readGlb(src);
+  const out = { pos: [], norm: [], col: [], idx: [] };
+  for (const prim of gltf.meshes[0].primitives) appendPrim(out, gltf, bin, prim);
+  if (colorTransform) {
+    for (let i = 0; i < out.pos.length; i += 3) {
+      const [r, g, b] = colorTransform(out.col[i], out.col[i + 1], out.col[i + 2], out.pos[i + 1]);
+      out.col[i] = r; out.col[i + 1] = g; out.col[i + 2] = b;
+    }
+  }
+  writeSinglePrimVcGlb(
+    dst, meshName,
+    new Float32Array(out.pos), new Float32Array(out.norm), new Float32Array(out.col), out.idx,
+    { roughness, metallic },
+  );
+}
+
+// 3. Pedestrian railing recessed inserts (slot 52 upgrade: 2-prim -> 1-prim VC, 3,076 tris)
+flattenLossless(
+  'seoul-pedestrian-railing-illustrative-recessed-inserts.glb',
+  'seoul-pedestrian-railing-illustrative-recessed-inserts-vc.glb',
+  'PedestrianRailing',
+  { roughness: 0.62, metallic: 0.25 },
+);
+
+// 4. Park rain shelter split clamps (slot 57 upgrade: 2-prim -> 1-prim VC, 1,592 tris)
+flattenLossless(
+  'park-rain-shelter-illustrative-split-clamps.glb',
+  'park-rain-shelter-illustrative-split-clamps-vc.glb',
+  'ParkRainShelter',
+  { roughness: 0.68, metallic: 0.16 },
+);
+
+// 5. Trail boot scraper chamfered cheeks (slot 67 upgrade: 2-prim -> 1-prim VC, 916 tris)
+flattenLossless(
+  'trail-boot-scraper-illustrative-chamfered-cheeks.glb',
+  'trail-boot-scraper-illustrative-chamfered-cheeks-vc.glb',
+  'TrailBootScraper',
+  { roughness: 0.70, metallic: 0.20 },
+);
+
+// 6. Market cleaning bucket pour spout (Batch 14 slot 147: 2-prim -> 1-prim VC, 844 tris)
+flattenLossless(
+  'seoul-market-cleaning-bucket-illustrative-pour-spout.glb',
+  'seoul-market-cleaning-bucket-illustrative-pour-spout-vc.glb',
+  'MarketCleaningBucket',
+  { roughness: 0.64, metallic: 0.12 },
+);
+
+// 7. Park bench front stretcher gussets (Batch 14 slot 148: 2-prim -> 1-prim VC, 1,952 tris)
+flattenLossless(
+  'park-bench-illustrative-front-stretcher-gussets.glb',
+  'park-bench-illustrative-front-stretcher-gussets-vc.glb',
+  'ParkBench',
+  { roughness: 0.72, metallic: 0.12 },
+);
+
+// 8. Trail waymarker (Batch 14 slot 143: 1-prim VC, 129 tris; guard cream arrow r<=0.855 against rooftop shader uI night-glow leak)
+flattenLossless(
+  'seoul-trail-waymarker-illustrative.glb',
+  'seoul-trail-waymarker-illustrative-vc.glb',
+  'TrailWaymarker',
+  {
+    roughness: 0.80,
+    metallic: 0.04,
+    colorTransform: (r, g, b, y) => (y >= 0.45 && y <= 2.55 && r >= 0.86 && g >= 0.74 && g <= 0.86 && b >= 0.52 && b <= 0.68 ? [0.852, g, b] : [r, g, b]),
+  },
+);
+
