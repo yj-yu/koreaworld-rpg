@@ -1,7 +1,7 @@
 """Generate an illustrative, unplaced Seoul stream stepping stone.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_stepping_stone.py
-Pass -- --chipped-shoulder or -- --mottled-tread to export an unplaced variant.
+Pass -- --chipped-shoulder, -- --mottled-tread or -- --damp-base for a variant.
 """
 import argparse
 import sys
@@ -17,6 +17,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 FILENAME = "seoul-stream-stepping-stone-illustrative.glb"
 CHIPPED_FILENAME = "seoul-stream-stepping-stone-illustrative-chipped-shoulder.glb"
 MOTTLED_FILENAME = "seoul-stream-stepping-stone-illustrative-mottled-tread.glb"
+DAMP_FILENAME = "seoul-stream-stepping-stone-illustrative-damp-base.glb"
 
 # Counterclockwise perimeter in meters. Chipped corners soften the outline
 # without making the dressed tread slope.
@@ -26,8 +27,9 @@ OUTLINE = (
 )
 
 
-def main(chipped_shoulder=False, mottled_tread=False):
+def main(chipped_shoulder=False, mottled_tread=False, damp_base=False):
     clear_scene()
+    mottled_tread = mottled_tread or damp_base
     mesh, colors = bmesh.new(), {}
     rings = []
     # Darker lower stone suggests dampness; the top shoulder catches light.
@@ -50,6 +52,20 @@ def main(chipped_shoulder=False, mottled_tread=False):
             colors[vertex] = (tone + 0.015, tone, tone - 0.035)
             ring.append(vertex)
         rings.append(ring)
+
+    if damp_base:
+        # Interpolate along the existing lower edges to retain the silhouette.
+        # An uneven rise and cool tint suggest dampness wicking into the stone.
+        damp_ring = []
+        for bottom, shoulder, height, tone in zip(
+            rings[0], rings[1],
+            (0.083, 0.119, 0.094, 0.070, 0.107, 0.124, 0.090, 0.073),
+            (0.29, 0.31, 0.32, 0.30, 0.33, 0.29, 0.31, 0.30),
+        ):
+            vertex = mesh.verts.new(bottom.co.lerp(shoulder.co, height / 0.15))
+            colors[vertex] = (tone - 0.010, tone, tone - 0.012)
+            damp_ring.append(vertex)
+        rings.insert(1, damp_ring)
 
     mesh.faces.new(tuple(reversed(rings[0])))
     for lower, upper in zip(rings, rings[1:]):
@@ -77,7 +93,7 @@ def main(chipped_shoulder=False, mottled_tread=False):
             n = (index + 1) % len(edge)
             mesh.faces.new((edge[index], edge[n], inside[n], inside[index]))
             mesh.faces.new((inside[index], inside[n], center))
-        filename = MOTTLED_FILENAME
+        filename = DAMP_FILENAME if damp_base else MOTTLED_FILENAME
     else:
         mesh.faces.new(rings[-1])
     finalize_and_export(filename, mesh, colors, roughness=0.9, metallic=0, illustrative=True)
@@ -88,6 +104,7 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--chipped-shoulder", action="store_true")
     variants.add_argument("--mottled-tread", action="store_true")
+    variants.add_argument("--damp-base", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(script_args)
-    main(args.chipped_shoulder, args.mottled_tread)
+    main(args.chipped_shoulder, args.mottled_tread, args.damp_base)
