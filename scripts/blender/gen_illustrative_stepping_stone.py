@@ -1,7 +1,9 @@
 """Generate an illustrative, unplaced Seoul stream stepping stone.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_stepping_stone.py
+Pass -- --chipped-shoulder to export the unplaced variant.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -13,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-stream-stepping-stone-illustrative.glb"
+CHIPPED_FILENAME = "seoul-stream-stepping-stone-illustrative-chipped-shoulder.glb"
 
 # Counterclockwise perimeter in meters. Chipped corners soften the outline
 # without making the dressed tread slope.
@@ -22,7 +25,7 @@ OUTLINE = (
 )
 
 
-def main():
+def main(chipped_shoulder=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
@@ -36,7 +39,12 @@ def main():
     ):
         ring = []
         for index, (x, y) in enumerate(OUTLINE):
-            vertex = mesh.verts.new((x * scale, y * scale, height))
+            edge_height, edge_scale = height, scale
+            if chipped_shoulder and height == 0.36:
+                # Vary the shoulder break while keeping the dressed tread flat.
+                edge_height += (-0.018, 0.009, -0.012, 0.014, -0.024, 0.006, -0.007, 0.012)[index]
+                edge_scale += (-0.018, 0.005, -0.015, 0.008, -0.025, 0.010, -0.013, 0.004)[index]
+            vertex = mesh.verts.new((x * edge_scale, y * edge_scale, edge_height))
             tone = gray + (0.01, -0.015, 0.005, 0.02)[index % 4]
             colors[vertex] = (tone + 0.015, tone, tone - 0.035)
             ring.append(vertex)
@@ -48,8 +56,12 @@ def main():
             next_index = (index + 1) % len(OUTLINE)
             mesh.faces.new((lower[index], lower[next_index], upper[next_index], upper[index]))
     mesh.faces.new(rings[-1])
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.9, metallic=0, illustrative=True)
+    filename = CHIPPED_FILENAME if chipped_shoulder else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.9, metallic=0, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--chipped-shoulder", action="store_true")
+    script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(parser.parse_args(script_args).chipped_shoulder)
