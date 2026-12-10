@@ -448,7 +448,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0, wz = z0 + j * cell; i < n; i++) {
       const wx = x0 + i * cell, q = j * n + i, [la, lo] = toLL(wx, wz), h = sampleH16(dMap, zm, la, lo) ?? macroHeightAt(wx, wz), mc = macroCoverAt(wx, wz);
-      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); const l = lcAt(wx, wz); if (l === 13) lcW[q] = 1; cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
+      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13) { lcW[q] = 1; if (!mvts.length && land && h < 4) { cover[q] = 3; heights[q] = 0; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
     }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = j * n + i; if (cover[q] === 3 || hasL[q] && cover[q] !== 2) continue;

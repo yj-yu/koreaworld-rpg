@@ -80,6 +80,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     ['mb-q-map', '🗺 지도', () => map?.toggleBig?.(st)],
     ['mb-q-quest', '📋 퀘스트', () => (quests?.togglePanel || quests?.toggle)?.()],
     ['mb-q-avatar', '👕 아바타', () => (avatar?.toggleModal || avatar?.openModal)?.()],
+    ['mb-q-auto', '🎯 자동 Z', () => ['keydown', 'keyup'].forEach(t => dispatchEvent(new KeyboardEvent(t, { code: 'KeyZ', key: 'z' })))],
   ]) {
     const b = mk('button', { type: 'button', id, className: 'mb-qbtn', textContent });
     b.onclick = e => { e.stopPropagation(); fn(); };

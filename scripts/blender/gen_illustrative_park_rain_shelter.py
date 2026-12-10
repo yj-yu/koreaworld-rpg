@@ -12,6 +12,7 @@ Pass -- --split-clamps to export the matte-roof variant with bolted collar closu
 Pass -- --plate-washers to export the split-clamp variant with detailed post anchors.
 Pass -- --gutter-cradles to export the plate-washer variant with folded gutter supports.
 Pass -- --rounded-rakes to export the gutter-cradle variant with rounded rake bends.
+Pass -- --rounded-eave to round the path-facing flashing bend as well.
 """
 import math
 import sys
@@ -40,6 +41,7 @@ SPLIT_CLAMPS_FILENAME = "park-rain-shelter-illustrative-split-clamps.glb"
 PLATE_WASHERS_FILENAME = "park-rain-shelter-illustrative-plate-washers.glb"
 GUTTER_CRADLES_FILENAME = "park-rain-shelter-illustrative-gutter-cradles.glb"
 ROUNDED_RAKES_FILENAME = "park-rain-shelter-illustrative-rounded-rakes.glb"
+ROUNDED_EAVE_FILENAME = "park-rain-shelter-illustrative-rounded-eave.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -252,7 +254,9 @@ def make_knee_brace(x, side):
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
          pipe_collars=False, matte_roof=False, split_clamps=False,
-         plate_washers=False, gutter_cradles=False, rounded_rakes=False):
+         plate_washers=False, gutter_cradles=False, rounded_rakes=False,
+         rounded_eave=False):
+    rounded_rakes = rounded_rakes or rounded_eave
     gutter_cradles = gutter_cradles or rounded_rakes
     plate_washers = plate_washers or gutter_cradles
     split_clamps = split_clamps or plate_washers
@@ -345,6 +349,17 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
             (-1.012, 2.617), (-1.009, 2.613), (-0.997, 2.622),
             (-0.994, 2.627), (-0.986, 2.630),
         )
+        if rounded_eave:
+            # Round the outside bend with a quadratic tangent to the top
+            # lap and sloped face. The inner return and drip kick stay crisp.
+            start, corner = (-0.994, 2.689), flashing[1]
+            end = (-0.99925, 2.684)
+            bend = tuple(
+                tuple((1 - t)**2 * a + 2 * (1 - t) * t * b + t**2 * c
+                      for a, b, c in zip(start, corner, end))
+                for t in (0, 0.25, 0.5, 0.75, 1)
+            )
+            flashing = (flashing[0], *bend, *flashing[2:])
         add_part(mesh, colors, extrude_eave_profile(flashing, half_span=1.648), SEAM)
 
     if rake_trim:
@@ -424,6 +439,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = GUTTER_CRADLES_FILENAME
     if rounded_rakes:
         filename = ROUNDED_RAKES_FILENAME
+    if rounded_eave:
+        filename = ROUNDED_EAVE_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True, finishes=finishes)
 
@@ -436,4 +453,5 @@ if __name__ == "__main__":
          chamfered_plinths="--chamfered-plinths" in args,
          pipe_collars="--pipe-collars" in args, matte_roof="--matte-roof" in args,
          split_clamps="--split-clamps" in args, plate_washers="--plate-washers" in args,
-         gutter_cradles="--gutter-cradles" in args, rounded_rakes="--rounded-rakes" in args)
+         gutter_cradles="--gutter-cradles" in args, rounded_rakes="--rounded-rakes" in args,
+         rounded_eave="--rounded-eave" in args)

@@ -9,6 +9,63 @@ import { getSignAtlas, getSignMaterial } from '../sign-glyphs.js';
 // highway-gantry.glb 판면 치수(scripts/blender/gen_seoul_road_racing.py): 판 중심 x = ±4.25, 판면 중심 높이 7.52, 녹색 면 반폭 3.44, 앞면 z = ±0.47
 const PANEL_X = 4.25, PANEL_Y = 7.52, FIELD_HW = 3.2, FACE_Z = .53;
 
+// 한 줄 글자(행선지 사이는 가운뎃점 대신 넓은 빈칸)를 판 위 가운데에 폭 hw 안으로 맞춰 넣음. 판의 오른쪽 = (nz, -nx)
+const line = (atlas, uv, P, U, I, text, cx, cz, nx, nz, hw, y0, h) => {
+  const sl = [...text].map(ch => atlas.glyph(ch)), q = h / .78;
+  let adv = 0;
+  for (const t of sl) adv += atlas.adv(t);
+  const k = Math.min(1, hw * 2 / (adv * h)) * h;
+  let pen = -adv * k / 2;
+  for (const t of sl) {
+    const a = atlas.adv(t) * k, cu = pen + a / 2, v = P.length / 3;
+    pen += a;
+    if (!t) continue;
+    atlas.uv(t, uv);
+    for (const [e, y] of [[-1, 0], [1, 0], [1, q], [-1, q]]) { const w = cu + e * q * k / h / 2; P.push(cx + nz * w, y0 + h / 2 - q / 2 + y, cz - nx * w); }
+    U.push(uv[0], uv[3], uv[2], uv[3], uv[2], uv[1], uv[0], uv[1]);
+    I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  }
+};
+
+const legendMesh = (atlas, P, U, I, name) => {
+  atlas.flush();
+  const geo = new THREE.BufferGeometry(), n = P.length / 3;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+  geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(.7), 1));
+  geo.setIndex(I);
+  geo.computeVertexNormals();
+  return Object.assign(new THREE.Mesh(geo, getSignMaterial()), { name, userData: { isSign: 1 } });
+};
+
+// 옥상 광고판(seoul-rooftop-sign, rooftop-props 슬롯 19, 위치 자체가 절차적 추정) 판면 글자: 그 건물 주변 25m 안 실제 상가 간판 상호 하나(입주 상호라는 근거 없음, 추정)
+//   판면(glb): 로컬 z = 0.5, x ±4.42, y 1.92~5.36. bs: [{ x, y, z, yaw, s }], names: [[x, z, , name], ...] (간판 메시 userData.signInfo)
+export function createRoofBillboards(host) {
+  let mesh = null, key = '';
+  const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
+  return {
+    update(bs, names) {
+      const k = bs.map(b => `${b.x | 0},${b.z | 0}`).join() + names.length, H = host();
+      if (k == key) return;
+      key = k;
+      mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      if (!bs.length || !names.length || !H) return;
+      const P = [], U = [], I = [], used = new Set();
+      for (const b of bs) {
+        let best = null, bd = 625;
+        for (const n of names) { const d = (n[0] - b.x) ** 2 + (n[1] - b.z) ** 2, L = n[3].length; if (d < bd && L >= 2 && L <= 9 && !used.has(n[3])) { bd = d; best = n[3]; } }
+        if (!best) continue;
+        used.add(best);
+        const s = Math.sin(b.yaw), c = Math.cos(b.yaw);
+        line(atlas, uv, P, U, I, best, b.x + s * .53 * b.s, b.z + c * .53 * b.s, s, c, 3.9 * b.s, b.y + 2.75 * b.s, 1.7 * b.s);
+      }
+      if (P.length) H.add(mesh = legendMesh(atlas, P, U, I, 'roof-billboard-legends'));
+    },
+    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; },
+  };
+}
+
 // 행선지 고르기: 진행 방향 (dx, dz) 기준 각도 구간 [a0, a1](도, 오른쪽 +). 가까운 지점(4.5km 안) 하나 + 먼 중요지(시,구,교량,환승역) 하나
 export function pickDests(D, x, z, dx, dz, a0, a1, skip = []) {
   const near = [], far = [], m = (a0 + a1) / 2, by = (p, q) => p[0] - q[0];
@@ -35,24 +92,6 @@ export function createGuideSigns(host, toX, toZ) {
   const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
   fetch('data/guide-sign-dests.json').then(r => r.json()).then(rows => { D = rows.map(r => [...r, toX(r[3]), toZ(r[2])]); }).catch(() => {});
 
-  // 한 줄 글자(행선지 사이는 가운뎃점 대신 넓은 빈칸)를 판 위 가운데에 폭 hw 안으로 맞춰 넣음. 판의 오른쪽 = (nz, -nx)
-  const line = (P, U, I, text, cx, cz, nx, nz, hw, y0, h) => {
-    const sl = [...text].map(ch => atlas.glyph(ch)), q = h / .78;
-    let adv = 0;
-    for (const t of sl) adv += atlas.adv(t);
-    const k = Math.min(1, hw * 2 / (adv * h)) * h;
-    let pen = -adv * k / 2;
-    for (const t of sl) {
-      const a = atlas.adv(t) * k, cu = pen + a / 2, v = P.length / 3;
-      pen += a;
-      if (!t) continue;
-      atlas.uv(t, uv);
-      for (const [e, y] of [[-1, 0], [1, 0], [1, q], [-1, q]]) { const w = cu + e * q * k / h / 2; P.push(cx + nz * w, y0 + h / 2 - q / 2 + y, cz - nx * w); }
-      U.push(uv[0], uv[3], uv[2], uv[3], uv[2], uv[1], uv[0], uv[1]);
-      I.push(v, v + 1, v + 2, v, v + 2, v + 3);
-    }
-  };
-
   return {
     // gs: [{ x, y, z, yaw, sx }] 이번 rebuild 의 표지판들
     update(gs) {
@@ -68,22 +107,11 @@ export function createGuideSigns(host, toX, toZ) {
           // 이 면을 보는 사람의 오른쪽 = 로컬 +x*face, 왼쪽 판 = 직진, 오른쪽 판 = 우회전
           const lx = PANEL_X * (pi ? 1 : -1) * face * g.sx, cx = g.x + c * lx + nx * FACE_Z, cz = g.z - s * lx + nz * FACE_Z, y = g.y + PANEL_Y, hw = FIELD_HW * g.sx;
           if (!ds.length) return;
-          line(P, U, I, ds.map(d => d[0]).join('   '), cx, cz, nx, nz, hw, y + .4, .62);
-          line(P, U, I, ds.map(d => d[1]).join('    '), cx, cz, nx, nz, hw, y + .05, .3);
+          line(atlas, uv, P, U, I, ds.map(d => d[0]).join('   '), cx, cz, nx, nz, hw, y + .4, .62);
+          line(atlas, uv, P, U, I, ds.map(d => d[1]).join('    '), cx, cz, nx, nz, hw, y + .05, .3);
         });
       }
-      atlas.flush();
-      const geo = new THREE.BufferGeometry(), n = P.length / 3;
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-      geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(.7), 1));
-      geo.setIndex(I);
-      geo.computeVertexNormals();
-      mesh = new THREE.Mesh(geo, getSignMaterial());
-      mesh.name = 'guide-sign-legends';
-      mesh.userData.isSign = 1;
-      H.add(mesh);
+      H.add(mesh = legendMesh(atlas, P, U, I, 'guide-sign-legends'));
     },
     dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = D = null; },
   };
