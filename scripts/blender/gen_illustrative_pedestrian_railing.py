@@ -16,6 +16,7 @@ Append `-- --stainless-fasteners` to distinguish the sleeve hardware from the pa
 Append `-- --stainless-cap-nuts` to finish the rear of those bolted joints.
 Append `-- --recessed-visibility-inserts` to recess the pale inserts inside their rims.
 Append `-- --rounded-visibility-inserts` to round the recessed housings and lenses.
+Append `-- --satin-visibility-inserts` to give the rounded lenses a separate finish.
 """
 import argparse
 import sys
@@ -46,6 +47,7 @@ STAINLESS_FASTENERS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-
 STAINLESS_CAP_NUTS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-cap-nuts.glb"
 RECESSED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-recessed-inserts.glb"
 ROUNDED_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-inserts.glb"
+SATIN_INSERTS_FILENAME = "seoul-pedestrian-railing-illustrative-satin-inserts.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -296,7 +298,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
          radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False,
          stainless_cap_nuts=False, recessed_visibility_inserts=False,
-         rounded_visibility_inserts=False, output=None):
+         rounded_visibility_inserts=False, satin_visibility_inserts=False, output=None):
+    rounded_visibility_inserts = rounded_visibility_inserts or satin_visibility_inserts
     recessed_visibility_inserts = recessed_visibility_inserts or rounded_visibility_inserts
     stainless_cap_nuts = stainless_cap_nuts or recessed_visibility_inserts
     capped_sleeves = capped_sleeves or stainless_cap_nuts
@@ -417,6 +420,10 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = RECESSED_INSERTS_FILENAME
     if rounded_visibility_inserts:
         filename = ROUNDED_INSERTS_FILENAME
+    if satin_visibility_inserts:
+        filename = SATIN_INSERTS_FILENAME
+        # A molded plastic lens has a tighter highlight than the powder-coated rim.
+        finishes += (("MoldedVisibilityInsert", (VISIBILITY_TAB,), 0.28, 0.0),)
     if output is not None:
         filename = str(output.resolve())
     finalize_and_export(filename, mesh, colors,
@@ -442,6 +449,7 @@ if __name__ == "__main__":
     variants.add_argument("--stainless-cap-nuts", action="store_true")
     variants.add_argument("--recessed-visibility-inserts", action="store_true")
     variants.add_argument("--rounded-visibility-inserts", action="store_true")
+    variants.add_argument("--satin-visibility-inserts", action="store_true")
     parser.add_argument("--output", type=Path, help="Override the GLB output path")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
