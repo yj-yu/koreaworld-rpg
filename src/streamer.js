@@ -770,6 +770,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const id = ctrlId++, ctrl = new AbortController(); ctrls.set(id, { ctrl, cx, cz });
     try { return await fn(ctrl.signal); } finally { ctrls.delete(id); }
   };
+  // 길 중간 실제 횡단보도(OSM, scripts/build-seoul-crossings.mjs): 청크별 [x, z, ux, uz, 폭, 등급]을 워커에 넘긴다
+  const xwP = fetch(assetUrl('data/seoul-crossings.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+    const X = new Map(), d = b && new DataView(b);
+    for (let i = 0, n = d ? d.getUint32(6, true) : 0; i < n; i++) {
+      const q = 10 + i * 14, x = d.getInt32(q, true) / 10, z = d.getInt32(q + 4, true) / 10, k = Math.floor(x / 500) + ',' + Math.floor(z / 500);
+      (X.get(k) || X.set(k, []).get(k)).push(x, z, d.getInt16(q + 8, true) / 1e4, d.getInt16(q + 10, true) / 1e4, d.getUint8(q + 12) / 5, d.getUint8(q + 13));
+    }
+    return X;
+  }).catch(() => new Map());
   const trFetch = (u, cx, cz, ab = true) => withCtrl(cx, cz, ab, sig => fetch(u, sig ? { signal: sig } : undefined));
   const fetchBuf = (u, cx, cz, ab) => trFetch(assetUrl(u), cx, cz, ab).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); });
 
@@ -1127,10 +1136,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !cCur(k, lod, tk)) return;
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = [dX, dZ, dXZ].filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
-    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [];
+    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [], xa = nbP && (await xwP).get(m.tx + ',' + m.tz), xw = xa && Float32Array.from(xa);
     if (!i && !cCur(k, lod, tk)) return;
     xf.push(...nb);
-    const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb }, xf);
+    const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb, xw }, xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
     const p = { t: 0, k, m, lod, b, sg, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
