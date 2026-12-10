@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_rope_barrier.py
 Append -- --flanged-ferrules to export the alternate joint.
+Append -- --satin-ferrules to export the flanged joint with a satin metal finish.
 """
 import argparse
 import math
@@ -18,12 +19,14 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-trail-rope-barrier-illustrative.glb"
 FLANGED_FILENAME = "seoul-trail-rope-barrier-illustrative-flanged-ferrules.glb"
+SATIN_FILENAME = "seoul-trail-rope-barrier-illustrative-satin-ferrules.glb"
 POST_X = 0.75
 ROPE_HEIGHT = 0.76
 ROPE_SAG = 0.085
 WOOD = (0.39, 0.31, 0.23)
 END_GRAIN = (0.49, 0.40, 0.31)
 FERRULE = (0.23, 0.23, 0.21)
+FLANGED_FERRULE = (0.34, 0.35, 0.33)
 ROPE = (0.72, 0.63, 0.47)
 
 
@@ -115,18 +118,20 @@ def add_flanged_ferrule(mesh, colors, direction):
             j = (i + 1) % sides
             sleeve.faces.new((first[i], first[j], second[j], second[i]))
     bmesh.ops.recalc_face_normals(sleeve, faces=list(sleeve.faces))
-    add_part(mesh, colors, sleeve, (0.34, 0.35, 0.33))
+    add_part(mesh, colors, sleeve, FLANGED_FERRULE)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--flanged-ferrules", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--flanged-ferrules", action="store_true")
+    variant.add_argument("--satin-ferrules", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for direction in (-1, 1):
         add_post(mesh, colors, direction * POST_X)
-        if args.flanged_ferrules:
+        if args.flanged_ferrules or args.satin_ferrules:
             add_flanged_ferrule(mesh, colors, direction)
             continue
         # Sink the inner end into the post and sleeve the rope's terminal.
@@ -138,8 +143,12 @@ def main():
         add_part(mesh, colors, ferrule, FERRULE)
     add_rope(mesh, colors)
     filename = FLANGED_FILENAME if args.flanged_ferrules else FILENAME
+    finishes = ()
+    if args.satin_ferrules:
+        filename = SATIN_FILENAME
+        finishes = (("SatinFerrules", (FLANGED_FERRULE,), 0.44, 0.72),)
     finalize_and_export(filename, mesh, colors, roughness=0.86, metallic=0.0,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
