@@ -17,6 +17,20 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   scene.add(root);
   let currentId = FC[4], activeModel = null, sirenOn = false, sirenPhase = 0, paraMesh = null, paraOpen = false, garageOpen = false;
   const isAir = id => { const k = FleetSpecs[id]?.kind; return k === 'plane' || k === 'heli'; };
+  // 전조등 (2026-12-10): 밤에 차 앞 중앙 도로에 가산 혼합 빛 웅덩이(조명 개수를 늘리지 않아 셰이더 재컴파일,추가 광원 비용 없음).
+  const LAMP_N = { night: 1, sunset: .7, morning: .15, noon: 0 };
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0x6a5c48, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 24).scale(3.4, 8, 1).rotateX(-PI / 2), poolMat);
+  pool.renderOrder = 2; pool.visible = false; root.add(pool);
+  let lampOk = false;
+  function placeLamps(id) {
+    lampOk = !isAir(id);
+    pool.position.set(0, .09, -(FleetSpecs[id]?.length || 4.6) * .5 - 8.2);
+  }
+  function updateLamps() {
+    const n = st.mode === 'drive' && lampOk ? LAMP_N[globalThis.__game?.env?.tod] ?? 0 : 0;
+    poolMat.opacity = n * .55; pool.visible = n > .1;
+  }
   const garageEl = D.getElementById(FC[15]);
   const renderGarage = () => garageEl?.querySelectorAll(FC[17]).forEach(b => b.classList.toggle('active', b.dataset.veh === currentId));
 
@@ -30,7 +44,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAir(id) || c.pos.y < g) c.pos.y = g;
     root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0);
-    renderGarage();
+    placeLamps(id); renderGarage();
     if (!silent) { const sp = FleetSpecs[id]; onToast?.(`${sp.icon} ${sp.name} 선택`); }
     return FleetSpecs[id];
   }
@@ -109,6 +123,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   }
 
   function update(dt, keys, velVec) {
+    updateLamps();
     if (activeModel && currentId === FC[7]) {
       const r = activeModel.getObjectByName(FC[9]), b = activeModel.getObjectByName(FC[10]);
       if (r && b) {
@@ -143,6 +158,6 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
-    dispose() { scene.remove(root); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
+    dispose() { scene.remove(root); poolMat.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };
 }

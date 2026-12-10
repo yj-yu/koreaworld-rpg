@@ -9,7 +9,7 @@
   "rgb": "주간 색(sRGB). 벽 = 흰색 → 정점색,인스턴스 팔레트 곱",
   "a": "야간 발광 마스크: 0 = 비발광, ≥0.5 = 창 유리, (a−0.5)×2 = 창별 난수(점등 임계값용). 머티리얼 alphaMode는 OPAQUE"
  },
- "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2,padPx; atlasUV = ((cx,cellPx + padPx + s,inner) / size, (cy,cellPx + padPx + (1 − t),inner) / size) — glTF 위→아래 v",
+ "shader": "(cx, cy) = floor(uv0 × grid); s = fract(벽 가로 m / meters[0]); t = fract(지면 위 높이 m / meters[1]) (아래→위); inner = cellPx − 2,padPx; atlasUV = ((cx,cellPx + padPx + s,inner) / size, (cy,cellPx + padPx + (1 − t),inner) / size), glTF 위→아래 v",
  "tiles": [
   {
    "name": "res-a",

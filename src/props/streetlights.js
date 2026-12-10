@@ -1,4 +1,4 @@
-// R02 서울 보도 가로등 + 야간 발광 — 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
+// R02 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
 import * as THREE from '../three-ns.js';
 import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';

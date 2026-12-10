@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_fki_tower.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_fki_tower.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A30 Yeouido FKI Tower (전경련회관, Yeongdeungpo-gu Yeouido-dong, 37.522320, 126.919928)
 Zero-JS GLB Hero Asset (`public/models/heroes/fki-tower.glb`) loaded via A25 GLTFLoader pipeline,

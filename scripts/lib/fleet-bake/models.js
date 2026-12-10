@@ -1,6 +1,6 @@
 // Authored in metres, ground at y=0, nose towards +Z. One vertex-colour mesh per moving assembly.
 // Station values below describe the silhouette from tail to nose in half-lengths.
-import * as THREE from '../../../src/three-ns.js';
+import * as THREE from 'three';
 import { FleetSpecs as specs } from '../../../src/fleet/specs.js';
 import * as FleetRoadster from './roadster.js';
 import * as FleetDetails from './details.js';

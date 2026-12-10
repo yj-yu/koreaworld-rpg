@@ -200,7 +200,7 @@ async function auditChunks() {
     }
   }
 
-  // 4b) [SENTINEL-11] 퇴화 슬리버 (Overture/청크 경계 클리핑 파편: 종이장 벽판,바늘 기둥) — 근거: 풋프린트 형상만으로 판정, 추정 보정 없이 제거 대상으로 분류
+  // 4b) [SENTINEL-11] 퇴화 슬리버 (Overture/청크 경계 클리핑 파편: 종이장 벽판,바늘 기둥), 근거: 풋프린트 형상만으로 판정, 추정 보정 없이 제거 대상으로 분류
   const sl = [];
   const slByReason = {};
   for (const b of B) {

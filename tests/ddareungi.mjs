@@ -1,6 +1,6 @@
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
-// R06 따릉이 대여소 회귀 테스트 — 보도 안착, 차도/건물 침범 0건, R04 소품/기존 시설 이격, Draw Call 2, TOD, dispose
+// R06 따릉이 대여소 회귀 테스트, 보도 안착, 차도/건물 침범 0건, R04 소품/기존 시설 이격, Draw Call 2, TOD, dispose
 // 사용: node tests/ddareungi.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -126,7 +126,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
   console.log('[PASS] R06 ddareungi render: Draw Call 2 (racks+signs / bikes), aType 분기, R04 버전 연동 리빌드, TOD 점등, dispose 누수 0');
 }
 
-// 실데이터: 50개 지하철역 + 11개 한강공원 진입로 주변 3×3 Near 청크(OSM ODbL) 도로,건물 — 차도,건물 침범 0건
+// 실데이터: 50개 지하철역 + 11개 한강공원 진입로 주변 3×3 Near 청크(OSM ODbL) 도로,건물, 차도,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
   const stations = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations;
@@ -168,5 +168,5 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
     if (got.stations) st.han ? hanOk++ : subwayOk++;
   }
   assert.ok(subwayOk >= 30, `only ${subwayOk}/${stations.length} subway stations got a ddareungi station`);
-  console.log(`[PASS] R06 ddareungi real chunks: 지하철 ${subwayOk}/${stations.length}역, 한강공원 진입로 ${hanOk}/${HANGANG_GATES.length} — docks ${totals.docks}, bikes ${totals.bikes}, signs ${totals.signs}, 차도,건물,R04 소품 침범 0건`);
+  console.log(`[PASS] R06 ddareungi real chunks: 지하철 ${subwayOk}/${stations.length}역, 한강공원 진입로 ${hanOk}/${HANGANG_GATES.length}, docks ${totals.docks}, bikes ${totals.bikes}, signs ${totals.signs}, 차도,건물,R04 소품 침범 0건`);
 }

@@ -1,4 +1,4 @@
-// R02~R06 보도,공원 소품 공용 키트 — 배제 판정, InstancedMesh 생성/커밋/해제, TOD 글로, 리빌드 주기를 한 곳에 모아
+// R02~R06 보도,공원 소품 공용 키트, 배제 판정, InstancedMesh 생성/커밋/해제, TOD 글로, 리빌드 주기를 한 곳에 모아
 // 소품 모듈마다 반복되던 배관을 제거한다(지연 traffic 청크 gzip 절감, 동작은 각 모듈 기존 값 그대로).
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';

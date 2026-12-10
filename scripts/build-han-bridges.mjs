@@ -314,7 +314,7 @@ for (const b of out) for (const d of b.decks) for (const lm of WATER_LM) {
 const STYLE = ['beam', 'arch', 'cable', 'truss', 'double'];
 const packed = out.map(b => [STYLE.indexOf(b.style), b.w, b.x1, b.z1, +b.ux.toFixed(5), +b.uz.toFixed(5), b.sw0, b.sw1,
   ...b.decks.flatMap(d => [d.D, d.sA, d.yA, d.sa, d.sb, d.sB, d.yB])]);
-// [JS-DIET-2] 런타임 데이터는 JS 번들 대신 public/data/han-river.json (AUTO-GENERATED — 수동 편집 금지)
+// [JS-DIET-2] 런타임 데이터는 JS 번들 대신 public/data/han-river.json (AUTO-GENERATED, 수동 편집 금지)
 // 출처: src/han-bridges-src.js 스파인,양단 좌표(순서 동일), public/chunks 10m DEM 타일(국토지리정보원 DEM 가공, 공공누리 1유형), 청크 건물(OSM/Overture ODbL)
 // 상판 고도와 램프 경사는 실측 종단도가 아닌 시각용 추정치(estimated). 진단 리포트: audit/han-bridges.json
 // packed: [style(0 beam,1 arch,2 cable,3 truss,4 double), w, x1, z1, ux, uz, sw0, sw1, (D, sA, yA, sa, sb, sB, yB) × decks]

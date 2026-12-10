@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_posco_center.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_posco_center.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A31-b POSCO Center (포스코센터, Gangnam-gu Daechi-dong, 37.505817, 127.056139)
 Zero-JS GLB Hero Asset (`public/models/heroes/posco-center.glb`) loaded via A25 GLTFLoader pipeline,

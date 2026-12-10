@@ -10,7 +10,12 @@ export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { assetUrl, pointInPoly, fmt, segProj } from '../streamer.js';
+import { loadTransitPoints, TRANSIT_KIND } from '../transit-points.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { parseRoadNames, pickRoadName, signNumbers } from './road-names.js';
+import { wanted, lifeText } from './street-life.js';
+import { FleetSpecs } from '../fleet/specs.js';
+export { wanted } from './street-life.js';
 
 export const loadTrafficPack = async url => {
   const [r, m] = await Promise.all([
@@ -133,6 +138,42 @@ export function pickRoadSignIdx(x, z, yaw, signs = getTrafficMeta().roadSigns) {
   return best;
 }
 
+// 교차로 도로명판 아틀라스(2048x2048, 512x128 칸 64개). 칸 내용은 지금 보이는 신호등 머리의 실제 도로명으로 바꿔 그립니다.
+const RS_FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+function drawRoadSignCell(ctx, i, ko, en, nums) {
+  const ox = (i & 3) * 512, oy = (i >> 2) * 128;
+  ctx.fillStyle = '#004C97';
+  ctx.fillRect(ox, oy, 512, 128);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(ox + 8, oy + 8, 496, 112, 8); else ctx.rect(ox + 8, oy + 8, 496, 112);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const s of [-1, 1]) {
+    const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
+    ctx.beginPath();
+    ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
+    ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
+    ctx.closePath(); ctx.fill();
+  }
+  let tx0 = ox + 70, tx1 = ox + 442;
+  if (nums) {
+    ctx.font = `700 30px ${RS_FONT}`;
+    ctx.fillText(String(nums[0]), ox + 92, oy + 64, 52);
+    ctx.fillText(String(nums[1]), ox + 420, oy + 64, 52);
+    tx0 = ox + 124; tx1 = ox + 388;
+  }
+  const cx = (tx0 + tx1) / 2, w = tx1 - tx0;
+  ctx.font = `800 ${ko.length > 7 ? 40 : 50}px ${RS_FONT}`;
+  ctx.fillText(ko, cx, oy + 50, w);
+  ctx.fillStyle = '#eef5ff';
+  ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
+  ctx.fillText(en, cx, oy + 96, w);
+}
+
 function buildRoadSignAtlas(signs) {
   if (typeof document === 'undefined') return new THREE.CanvasTexture({ width: 1, height: 1 });
   const cv = document.createElement('canvas');
@@ -140,31 +181,10 @@ function buildRoadSignAtlas(signs) {
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#004C97';
   ctx.fillRect(0, 0, 2048, 2048);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (let i = 0; i < Mmin(64, signs.length); i++) {
-    const ox = (i & 3) * 512, oy = (i >> 2) * 128;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(ox + 8, oy + 8, 496, 112, 8);
-    else ctx.rect(ox + 8, oy + 8, 496, 112);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    for (const s of [-1, 1]) {
-      const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
-      ctx.beginPath();
-      ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
-      ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
-      ctx.closePath(); ctx.fill();
-    }
-    ctx.font = '800 50px "Noto Sans CJK KR","Noto Sans KR","Malgun Gothic",sans-serif';
-    ctx.fillText(signs[i][0], ox + 256, oy + 50, 356);
-    ctx.fillStyle = '#eef5ff';
-    ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
-    ctx.fillText(signs[i][1], ox + 256, oy + 96, 356);
-  }
-  return Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  for (let i = 0; i < Mmin(64, signs.length); i++) drawRoadSignCell(ctx, i, signs[i][0], signs[i][1], null);
+  const t = Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  t.userData.ctx = ctx;
+  return t;
 }
 
 function mkEdge(id, u, v, c, w, pts, ys) {
@@ -304,6 +324,45 @@ export function buildRoadGraph(mapRoads, places, zones) {
 }
 
 // motion[0..13]: 0:distance 1:speed 2:dwell 3:stopCooldown 4:x 5:y 6:z 7:tx 8:tz 9:yaw 10:pitch 11:pitchRise 12:matrixPitch 13:matrixYaw
+// 실제 서울 버스정류장(Overture, ODbL)을 버스 통행 간선(e.b)의 우측 진행 방향 엣지에 붙인다.
+// 매칭이 하나라도 되면 역,구청 기반 임시 정류장을 실제 정류장으로 교체한다. 엣지당 정류장 1개(가장 가까운 것).
+export function fuseRealBusStops(graph, pts) {
+  if (!graph || !pts?.count) return 0;
+  const { edges, edgeBuckets, busStops } = graph, BUCKET = 250, best = new Map();
+  for (let i = 0; i < pts.count; i++) {
+    if (pts.kinds[i] !== TRANSIT_KIND.BUS) continue;
+    const x = pts.xs[i], z = pts.zs[i];
+    let be = null, bd = Infinity, bs = 0;
+    eachNear(edgeBuckets, Mfloor(x / BUCKET), Mfloor(z / BUCKET), eid => {
+      const e = edges[eid], P = e.pts;
+      if (!e.b || e.bridge || e.L < 40) return;
+      const lim = e.w / 2 + 9;
+      for (let j = 0; j + 3 < P.length; j += 2) {
+        const ax = P[j], az = P[j + 1], dx = P[j + 2] - ax, dz = P[j + 3] - az, L2 = dx * dx + dz * dz;
+        if (L2 < 1) continue;
+        const t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = x - ax - dx * t, pz = z - az - dz * t, d2 = px * px + pz * pz;
+        // 우측통행: 정류장은 진행 방향 오른쪽 법선 (−dz, dx) 쪽에 있어야 한다
+        if (d2 >= bd || d2 > lim * lim || px * -dz + pz * dx <= 0) continue;
+        bd = d2; be = e; bs = e.cumLen[j >> 1] + t * Msqrt(L2);
+      }
+    });
+    if (!be) continue;
+    const prev = best.get(be.id);
+    if (!prev || bd < prev.d2) best.set(be.id, { d2: bd, s: bs, i });
+  }
+  if (!best.size) return 0;
+  for (const e of edges) { e.stopS = -1; e.sn = ''; }
+  busStops.length = 0;
+  for (const [eid, m] of best) {
+    const e = edges[eid];
+    e.stopS = Mmin(e.L - 18, Mmax(18, m.s));
+    e.sn = pts.nameOf(m.i) || '정류소';
+    busStops.push({ name: e.sn, edgeId: eid, x: pts.xs[m.i], z: pts.zs[m.i], real: 1 });
+  }
+  graph.busStopsVersion = (graph.busStopsVersion || 0) + 1;
+  return busStops.length;
+}
+
 function sampleEdgeAt(e, motion, out) {
   const s = motion[0], P = e.pts, C = e.cumLen, clamped = Mmax(0, Mmin(e.L, s));
   let idx = 0;
@@ -365,8 +424,10 @@ export function signalPhaseState(L, t, ax, out = _phaseScratch) {
   return out;
 }
 
-export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coverAt, streamer, coll, st, onToast, onRideChange, busLines }) {
+export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coverAt, streamer, coll, st, onToast, onRideChange, busLines, isLowSpec }) {
   if (busLines) SEOUL_BUS_LINES = busLines;
+  if (onToast) wanted.setToast(onToast);
+  const lowSpec = !!isLowSpec?.();
   const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
@@ -437,19 +498,25 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   };
   let glbSignalReady = false, disposed = false;
   const CAR_PALETTE = TM.carPalette || [0xf4f6f8], meshList = [], agents = [];
-  for (const [k, cnt, isBus, busCat] of TM.agentSpec || []) {
-    const [, cm, cc] = (TM.cars || []).find(x => x[0] === k) || [];
-    const im = makeIM(isBus ? busG : parkedGeometry(cm, cc).clone(), trafficMat, cnt, 'traffic-' + k, 1);
+  // 차종별 InstancedMesh 1개(종류당 +1 DC). 저사양은 승용차 대수를 절반만 움직이고 그리는 수도 줄인다.
+  for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
+    const im = makeIM(isBus ? busG : parkedGeometry(model, fin).clone(), trafficMat, cnt, 'traffic-' + k, 1);
+    const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
+    im.count = cap;
     meshList.push(im);
-    if (k !== 'taxi') {
-      for (let i = 0, off = k === 'suv' ? 3 : 0; i < cnt; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : CAR_PALETTE[(i + off) % CAR_PALETTE.length]));
+    if (isBus || pal) {
+      for (let i = 0; i < cnt; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal[(i * 3 + k.length) % pal.length]));
       im.instanceColor.needsUpdate = true;
     }
-    const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null;
+    const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 10 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
     for (let i = 0; i < cnt; i++) {
       const r = routePool?.[i % routePool.length], motion = new Float64Array(14);
       motion[8] = 1; motion[11] = motion[12] = motion[13] = NaN;
-      const ag = { kind: k, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null, maxSpeed: isBus ? 11.5 : 13 + (i % 4) * 1.4, active: false };
+      const ag = {
+        kind: k, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
+        maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, police: k === 'police', len, wid,
+        lane: isBus || k === 'truck' || k === 'delivery' ? 0.99 : (i * 0.618) % 1, lo: NaN, blockT: 0, ghostT: 0, pursuit: false, swT: 0, stuckT: 0,
+      };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
       agents.push(ag);
@@ -467,6 +534,56 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
   };
   const signMesh = makeIM(signGeo, signMat, MAX_HEADS, 'traffic-road-signs');
+  // 실제 도로명판: road-names.bin 을 받으면 칸을 동적으로 배정(같은 도로명,번호는 칸 공유), 없으면 기존 64개 간선도로 표로 대체
+  // 2km 타일(public/data/road-names/rn_{tx}_{tz}.bin)을 신호등 반경(650m) 안만 받아 씁니다
+  let roadNames = null, rnIdx = null;
+  const rnTiles = new Map(), rnCells = new Map(), rnHead = new Array(MAX_HEADS).fill(null);
+  const rnAt = (x, z) => rnIdx ? rnTiles.get(`${Mfloor(x / rnIdx.tile)}_${Mfloor(z / rnIdx.tile)}`) || null : null;
+  const readyRoadNames = fetch(assetUrl('data/road-names/index.json')).then(r => (r.ok ? r.json() : null)).then(j => {
+    if (!j?.tiles) return false;
+    rnIdx = { tile: j.tile, has: new Set(j.tiles) };
+    roadNames = { numbers: true };
+    if (Number.isFinite(lastLightPx)) ensureRoadTiles(lastLightPx, lastLightPz);
+    return true;
+  }).catch(() => false);
+  function ensureRoadTiles(px, pz) {
+    if (!rnIdx) return;
+    const T = rnIdx.tile;
+    for (let tx = Mfloor((px - 700) / T); tx <= Mfloor((px + 700) / T); tx++) for (let tz = Mfloor((pz - 700) / T); tz <= Mfloor((pz + 700) / T); tz++) {
+      const k = `${tx}_${tz}`;
+      if (rnTiles.has(k) || !rnIdx.has.has(k)) continue;
+      rnTiles.set(k, null);
+      fetch(assetUrl(`data/road-names/rn_${k}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(ab => {
+        const R = ab ? parseRoadNames(ab) : null;
+        if (!R) return;
+        rnTiles.set(k, R);
+        if (rnTiles.size > 12) for (const key of rnTiles.keys()) { if (rnTiles.size <= 12) break; if (key !== k) rnTiles.delete(key); }
+        if (Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
+      }).catch(() => rnTiles.delete(k));
+    }
+  }
+  const assignRoadCells = () => {
+    const ctx = signTex.userData.ctx;
+    if (!ctx) return;
+    const want = new Map();
+    for (let h = 0; h < activeHeadCount; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
+    for (const k of [...rnCells.keys()]) if (!want.has(k)) rnCells.delete(k);
+    const used = new Set(rnCells.values());
+    let dirty = false, free = 0;
+    for (const [k, r] of want) {
+      if (rnCells.has(k)) continue;
+      while (free < 64 && used.has(free)) free++;
+      if (free >= 64) break;
+      rnCells.set(k, free); used.add(free);
+      drawRoadSignCell(ctx, free, r.ko, r.en, r.nums);
+      dirty = true;
+    }
+    for (let h = 0; h < activeHeadCount; h++) {
+      const c = rnHead[h] ? rnCells.get(rnHead[h].key) : undefined;
+      if (c !== undefined) { signCells[h * 2] = c & 3; signCells[h * 2 + 1] = c >> 2; }
+    }
+    if (dirty) signTex.needsUpdate = true;
+  };
   poleMesh.count = lampMesh.count = signMesh.count = 0;
   for (let i = 0; i < MAX_HEADS * 3; i++) lampMesh.setColorAt(i, _bulbs[0]);
   lampMesh.instanceColor.needsUpdate = true;
@@ -537,24 +654,38 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     .then(r => (r.ok ? r.arrayBuffer() : null))
     .then(ab => (ab ? fuseRealSignals(parseSeoulSignals(ab)) : 0))
     .catch(() => 0);
+  let realBusStops = 0;
+  const readyBusStops = loadTransitPoints(assetUrl('data/seoul-transit-points.bin'))
+    .then(p => (disposed ? 0 : (realBusStops = fuseRealBusStops(graph, p))))
+    .catch(() => 0);
 
-  function pickSpawnEdge(px, pz, wantBus, salt) {
+  // GTA식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다.
+  const SPAWN_R = [60, 420], BUS_R = [75, 700], PURSUIT_R = [150, 360];
+  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? BUS_R : SPAWN_R) {
     _candEdges.length = 0;
-    const d2 = e => (e.mx - px) ** 2 + (e.mz - pz) ** 2;
-    if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && d2(e) >= 400 && d2(e) <= 230400) _candEdges.push(e);
+    const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ok = e => { const d2 = (e.mx - px) ** 2 + (e.mz - pz) ** 2; return d2 >= lo2 && d2 <= hi2; };
+    if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
-      const scan = fn => eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { const e = edges[id]; if (fn(e)) _candEdges.push(e); }, 4);
-      scan(e => (!wantBus || e.b) && e.L >= 22 && d2(e) >= 5625 && d2(e) <= 1102500 && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
-      if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && e.L >= 20);
+      const r = Mceil(ring[1] / 250);
+      const scan = fn => eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { const e = edges[id]; if (fn(e)) { _candEdges.push(e); if (e.c <= 2 && !wantBus) _candEdges.push(e); } }, r);
+      scan(e => (!wantBus || e.b) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
+      if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && e.L >= 20 && ok(e));
     }
     return _candEdges.length ? _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)] : null;
   }
 
-  function spawnAgent(ag, px, pz, salt) {
-    const e = pickSpawnEdge(px, pz, ag.isBus, salt);
+  // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.3m, 최대 4차로).
+  // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.4m, 최대 4차로). ag.lane은 0~1 비율(버스,화물,배달은 바깥 차로).
+  const laneOffset = (e, r) => {
+    const n = e.ys ? 1 : Mmax(1, Mmin(4, Mround(e.w / 6.8)));
+    return n < 2 ? Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22))) : Mmin(e.w * 0.5 - 1.1, e.w * 0.47 / n * (Mfloor(r * n) + 0.5));
+  };
+
+  function spawnAgent(ag, px, pz, salt, ring) {
+    const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    ag.edge = e; ag.active = true; ag._u = !e.ys;
+    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lo = NaN; ag.blockT = ag.ghostT = 0;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     updateAgentPose(ag, 1);
   }
@@ -578,8 +709,13 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     if (!nd?.[3].length) return null;
     for (const eid of nd[3]) {
       const c = edges[eid];
-      if (c.v === cur.u && nd[3].length > 1) continue;
+      if (c.v === cur.u && nd[3].length > 1 && !ag.pursuit) continue;
       let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
+      if (ag.pursuit) {
+        // 추격 순찰차: 플레이어 쪽으로 향하는 길을 고른다(유턴 허용).
+        const ox = pursueX - c.pts[0], oz = pursueZ - c.pts[1];
+        sc += 2.6 * (c.dx0 * ox + c.dz0 * oz) / (Mhypot(ox, oz) || 1);
+      }
       if (!ag._u && streamer?.deckHeightAt && Mabs(surfY(c, c.pts[0] + c.dx0 * 6, c.pts[1] + c.dz0 * 6, Infinity, c.dx0, c.dz0) - m[5]) > 2.8) sc -= 10;
       if (sc > bs) { bs = sc; best = c; }
     }
@@ -587,6 +723,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   }
 
   function refreshNearbyLights(px, pz) {
+    ensureRoadTiles(px, pz);
     activeHeadCount = 0;
     const R2 = 422500, commitTag = streamer?.committedCount ?? 0;
     _nearLights.length = 0;
@@ -637,8 +774,16 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         const sw = coll?.sidewalkAt?.(mx, mz), my = (sw > -1e8 && Mabs(sw - gh) < 2.2) ? sw : gh;
         const h = activeHeadCount++;
         headL[h] = L; headA[h] = ax;
-        const si = pickRoadSignIdx(mx, mz, yaw, roadSigns);
-        headSign[h] = si; signCells[h * 2] = si & 3; signCells[h * 2 + 1] = si >> 2;
+        const rn = roadNames ? pickRoadName(rnAt(mx, mz), mx, mz, yaw) : null;
+        if (rn) {
+          const nums = rnAt(mx, mz).numbers ? signNumbers(rn) : null;
+          rnHead[h] = { ko: rn.ko, en: rn.en, nums, key: rn.ko + (nums ? '|' + nums.join('|') : '') };
+          headSign[h] = 255;
+        } else {
+          rnHead[h] = null;
+          const si = pickRoadSignIdx(mx, mz, yaw, roadSigns);
+          headSign[h] = si; signCells[h * 2] = si & 3; signCells[h * 2 + 1] = si >> 2;
+        }
         const p4 = h * 4; headPose[p4] = mx; headPose[p4 + 1] = my; headPose[p4 + 2] = mz; headPose[p4 + 3] = yaw;
         setM(poleMesh, h, mx, my, mz, 0, yaw);
         signMesh.setMatrixAt(h, _m4);
@@ -647,6 +792,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       }
     }
     lastLightCommit = commitTag;
+    if (roadNames) assignRoadCells();
     poleMesh.count = signMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
     poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = signMesh.instanceMatrix.needsUpdate = signCellAttr.needsUpdate = true;
   }
@@ -707,59 +853,98 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     return true;
   }
 
-  const obstacleSpeed = (m, ox, oy, oz, r, sp) => {
-    if (oy !== undefined && Mabs(oy - m[5]) > 3.5) return sp;
-    const dx = ox - m[4], dz = oz - m[6], d = Mhypot(dx, dz);
-    return d < r && d > 0.1 && (dx * m[7] + dz * m[8]) / d > 0.65 ? Mmin(sp, d < 6.5 ? 0 : (d - 5) * 1.1) : sp;
-  };
 
-  const edgeAgents = new Map(), edgeLists = [];
-  function addEdgeAgent(edge, index) {
-    let list = edgeAgents.get(edge);
-    if (!list) {
-      const slot = edgeAgents.size;
-      list = edgeLists[slot] ||= [];
-      list.length = 0;
-      edgeAgents.set(edge, list);
+
+  // 앞을 막는 것들(다른 차, 보행자, 플레이어, 플레이어 차)을 10m 격자에 넣고, 차마다 진행 방향 부채꼴 안만 본다.
+  const OB = 10, obGrid = new Map(), obPool = [];
+  let obN = 0, pursueX = 0, pursueZ = 0;
+  function addOb(x, y, z, r, kind, ref, vx = 0, vz = 0) {
+    const o = obPool[obN] ||= { x: 0, y: 0, z: 0, r: 0, kind: 0, ref: null, vx: 0, vz: 0 };
+    obN++; o.x = x; o.y = y; o.z = z; o.r = r; o.kind = kind; o.ref = ref; o.vx = vx; o.vz = vz;
+    const k = cellKey(Mfloor(x / OB), Mfloor(z / OB));
+    let a = obGrid.get(k); if (!a) obGrid.set(k, a = []); a.push(o);
+  }
+  // kind: 0 AI 차, 1 보행자, 2 걷는 플레이어, 3 플레이어 차
+  function aheadLimit(ag, sp) {
+    const m = ag.motion, x = m[4], z = m[6], y = m[5], tx = m[7], tz = m[8], look = Mmin(30, 7 + m[1] * 1.25 + ag.len * 0.5);
+    const cx = Mfloor((x + tx * look * 0.5) / OB), cz = Mfloor((z + tz * look * 0.5) / OB), rr = look > 14 ? 2 : 1;
+    let who = -1, whoV = 0;
+    for (let gx = cx - rr; gx <= cx + rr; gx++) for (let gz = cz - rr; gz <= cz + rr; gz++) {
+      const arr = obGrid.get(cellKey(gx, gz));
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i];
+        if (o.ref === ag || Mabs(o.y - y) > 3.5) continue;
+        if (o.kind === 0 && ag.ghostT > 0) continue;
+        const dx = o.x - x, dz = o.z - z, along = dx * tx + dz * tz;
+        if (along <= 0.3 || along > look + o.r) continue;
+        const lat = Mabs(dx * tz - dz * tx), lim = ag.wid * 0.5 + (o.kind === 0 ? o.ref.wid * 0.5 + 0.35 : o.r + 0.55);
+        if (lat > lim) continue;
+        if (o.kind === 0) {
+          const om = o.ref.motion;
+          // 같은 길에서 마주 오는 차는 다른 차로라 무시, 옆길에서 서로 마주 보면 번호 작은 쪽이 양보
+          if (om[7] * tx + om[8] * tz < -0.5 && lat > 1.2) continue;
+        }
+        const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6;
+        const lim2 = gap <= 0 ? 0 : Mmin(sp, gap * (o.kind === 0 ? 1.15 : 0.9));
+        if (lim2 < sp) {
+          sp = lim2; who = o.kind;
+          whoV = o.kind === 0 ? o.ref.motion[1] + (o.ref.motion[2] > 0 ? 0 : o.ref.blockT > 2 ? 0 : 0.5) : o.kind === 1 ? (o.ref.kdT > 0 ? 0 : 9) : o.kind === 3 ? Mabs(st?.car?.speed || 0) : 0;
+        }
+      }
     }
-    let end = list.length;
-    while (end > 0 && list[end - 1] > index) { list[end] = list[end - 1]; end--; }
-    list[end] = index;
+    ag._who = who; ag._whoV = whoV;
+    return sp;
   }
 
-  function advanceAgentSpeed(ag, e, dt, px, py, pz, pc) {
+  function advanceAgentSpeed(ag, e, dt) {
     const m = ag.motion;
-    let sp = ag.maxSpeed;
+    let sp = ag.pursuit ? 23 : ag.maxSpeed;
     if (ag.isBus && e.stopS > 0 && m[3] <= 0) {
       const s = e.stopS - m[0];
       if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = 3; m[3] = 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
     }
-    if (e.el >= 0) {
+    if (e.el >= 0 && !ag.pursuit) {
       const rem = e.L - m[0];
       if (rem > 5 && rem < 30 && signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh >= 0.45) {
         sp = rem <= 11.2 ? 0 : Mmin(sp, (rem - 10) * 0.68);
       }
     }
-    if (ag !== ridingAgent) { sp = obstacleSpeed(m, px, py, pz, 13, sp); if (pc) sp = obstacleSpeed(m, pc.x, pc.y, pc.z, 14, sp); }
-    for (const index of edgeAgents.get(e) || []) {
-      const o = agents[index];
-      if (o === ag || !o.active || o.edge !== e) continue;
-      const g = o.motion[0] - m[0], mg = ag.isBus || o.isBus ? 14.5 : 10.5;
-      if (g > 0 && g < mg + 8) sp = g < mg ? 0 : Mmin(sp, o.motion[1]);
+    if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
+    // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 안쪽(중앙선 쪽)으로 비켜 지나간다.
+    ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
+    if (ag.stuckT > (ag._who === 2 ? 3 : 1.4) && ag.swT <= 0 && !ag.pursuit) {
+      ag.swT = 4.5;
+      ag.stuckT = 0;
     }
+    if (ag.swT > 0) {
+      ag.swT -= dt;
+      sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? 0.35 : sp), 7);
+    }
+    // 오래 막히면(교차로 교착) 잠시 다른 차를 무시하고 빠져나간다.
+    if (sp < 0.3 && ag._who === 0) { if ((ag.blockT += dt) > 5) { ag.ghostT = 1.6; ag.blockT = 0; } }
+    else ag.blockT = 0;
     m[1] += (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     if (m[1] < 0.05 && sp === 0) m[1] = 0;
     m[0] += m[1] * dt;
   }
 
-  function updateAgentPose(ag, near = false) {
+  function updateAgentPose(ag, near = false, dt = 0) {
     const m = ag.motion, e = ag.edge;
     sampleEdgeAt(e, m, _sampleOut);
-    const lo = Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22))), tx = _sampleOut[2], tz = _sampleOut[3];
+    const lt = laneOffset(e, ag.lane) - (ag.swT > 0 ? 2.8 : 0);
+    ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
+    if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
+    const lo = ag.lo, tx = _sampleOut[2], tz = _sampleOut[3];
     const cx = _sampleOut[0], cz = _sampleOut[1], x = m[4] = cx - tz * lo, z = m[6] = cz + tx * lo;
     if (m[7] !== tx || m[8] !== tz) { m[7] = tx; m[8] = tz; m[9] = Matan2(tx, tz); }
     let rise;
-    if (e.ys) { m[5] = _sampleOut[4]; rise = _sampleOut[5] * 1.8; }
+    if (e.ys) {
+      // 고가 정점 높이(ys)는 선 데이터라 실제 상판과 1m 넘게 어긋나는 구간이 있다. 가까운 차는 상판 높이에 맞춘다.
+      let y = _sampleOut[4];
+      if (near && streamer?.deckHeightAt) { const dk = streamer.deckHeightAt(x, z, y, 2.8, tx, tz, 0); if (dk > -1e8 && Mabs(dk - y) < 2) y = dk; }
+      m[5] = y; rise = _sampleOut[5] * 1.8;
+    }
     else {
       const ax = x + tx * 1.8, az = z + tz * 1.8;
       if (sampleTerrainPair && !e.bridge && !((coll || streamer) && near)) {
@@ -771,18 +956,47 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         terrainPair[0] = surfY(e, x, z, ref, tx, tz, cx, cz);
         terrainPair[1] = surfY(e, ax, az, terrainPair[0], tx, tz, cx + tx * 1.8, cz + tz * 1.8);
       }
-      m[5] = terrainPair[0]; rise = terrainPair[1] - m[5];
+      // 겹친 상판 사이에서 높이가 프레임마다 튀지 않게, 움직인 거리에 비례한 만큼만 따라간다.
+      let y = terrainPair[0];
+      if (dt && Number.isFinite(m[5])) { const mx = 0.25 + m[1] * dt * 0.4; y = m[5] + Mmax(-mx, Mmin(mx, y - m[5])); }
+      m[5] = y; rise = terrainPair[1] - m[5];
     }
     rise = Mmax(-0.6, Mmin(0.6, rise));
     if (m[11] !== rise) { m[11] = rise; m[10] = -Matan2(rise, 1.8); }
     writeInstanceMatrix(ag);
   }
 
-  function update(dt, playerPos, playerCarPos) {
+  // 플레이어 차와 AI 차의 충돌: 서로 겹치면 플레이어 차를 밀어내고 속도를 잃게 한다. AI 차는 잠시 서서 경적을 울린다.
+  let ramCd = 0, chaseD = Infinity;
+  function collidePlayerCar(ag, car) {
+    const m = ag.motion, c = car.pos, tx = m[7], tz = m[8];
+    if (Mabs(c.y - m[5]) > 2.5) return;
+    const dx = c.x - m[4], dz = c.z - m[6], along = dx * tx + dz * tz, side = dx * tz - dz * tx, rp = 1.05;
+    const pa = ag.len * 0.5 + rp + 0.9 - Mabs(along), ps = ag.wid * 0.5 + rp - Mabs(side);
+    if (pa <= 0 || ps <= 0) return;
+    let nx, nz, pen;
+    if (pa < ps) { const sg = along >= 0 ? 1 : -1; nx = tx * sg; nz = tz * sg; pen = pa; }
+    else { const sg = side >= 0 ? 1 : -1; nx = tz * sg; nz = -tx * sg; pen = ps; }
+    c.x += nx * pen; c.z += nz * pen;
+    const fx = -Msin(car.yaw), fz = -Mcos(car.yaw), vn = (fx * nx + fz * nz) * car.speed, imp = Mabs(car.speed - m[1] * (fx * tx + fz * tz));
+    if (vn < 0) car.speed *= imp > 7 ? -0.25 : 0.55;
+    if (imp > 3) {
+      m[2] = Mmax(m[2], 1.6 + Mmin(3, imp * 0.15)); m[1] = 0;
+      if (along < 0 && pa < ps) m[0] = Mmin(ag.edge.L, m[0] + Mmin(1.5, imp * 0.08)); // 뒤에서 받히면 앞으로 밀림
+      if (ramCd <= 0) {
+        ramCd = 1.2;
+        if (ag.police) wanted.add(imp > 8 ? 2 : 1, lifeText('rCop'));
+      }
+    }
+  }
+
+  let respawnBudget = 0;
+  function update(dt, playerPos, playerCarPos, npc) {
     uNight.value = todN();
     if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
-    simTime += dt;
+    simTime += dt; ramCd -= dt;
     const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
+    pursueX = px; pursueZ = pz;
     refreshViaducts(px, pz);
     const cc = streamer?.committedCount ?? 0;
     if ((lightRefreshT += dt) >= 0.25 || uNight.value !== lastLightNight) {
@@ -792,33 +1006,65 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       }
       updateLightColors();
     }
-    edgeAgents.clear();
-    for (let i = 0; i < agents.length; i++) if (agents[i].active && agents[i].edge) addEdgeAgent(agents[i].edge, i);
+    obGrid.forEach(a => { a.length = 0; }); obN = 0;
+    if (obGrid.size > 4000) obGrid.clear();
+    const lvl = wanted.level, drive = st?.mode === 'drive' && playerCarPos && !st.car?.raceLock, car = drive ? st.car : null;
+    for (let i = 0; i < agents.length; i++) {
+      const ag = agents[i];
+      if (!ag.active || !ag.edge) continue;
+      if (ag !== ridingAgent) addOb(ag.motion[4], ag.motion[5], ag.motion[6], 0, 0, ag);
+    }
+    if (npc) for (const list of [npc.active, npc.crowd]) if (list) for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a || a.ab || !(Mabs(a.x - px) < 450 && Mabs(a.z - pz) < 450)) continue;
+      addOb(a.x, a.y ?? py, a.z, 0.45, 1, a);
+    }
+    if (!ridingAgent) {
+      if (car) addOb(playerCarPos.x, playerCarPos.y, playerCarPos.z, 2.2, 3, null);
+      else if (st?.mode !== 'fly') addOb(px, py, pz, 0.5, 2, null);
+    }
+    respawnBudget = 6;
+    chaseD = Infinity;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
       const edge = ag.active ? ag.edge : null;
-      if (!ag.active || !ag.edge || d2 > 1822500) {
+      ag.ghostT -= dt;
+      const wasPursuit = ag.pursuit;
+      ag.pursuit = ag.police && lvl > 0;
+      const far = ag.isBus ? 490000 : ag.pursuit ? 810000 : 302500;
+      if (!ag.active || !ag.edge || d2 > far || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
-          spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime));
-          if (ag.edge && ag.edge !== edge) addEdgeAgent(ag.edge, i);
+          if (respawnBudget-- > 0) spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined);
+          else if (ag.active) { ag.active = false; ag.edge = null; writeInstanceMatrix(ag); }
           continue;
         }
       }
       if (!ag.active || !ag.edge) continue;
+      if (ag.police) {
+        const d = Msqrt(d2);
+        if (ag.pursuit) chaseD = Mmin(chaseD, d);
+      }
       m[3] = Mmax(0, m[3] - dt);
       if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; writeInstanceMatrix(ag); }
       else {
         const e = edge;
-        advanceAgentSpeed(ag, e, dt, px, py, pz, playerCarPos);
+        advanceAgentSpeed(ag, e, dt);
         if (m[0] >= e.L) {
           const next = chooseNextEdge(ag, e);
-          if (!next) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); if (ag.edge && ag.edge !== e) addEdgeAgent(ag.edge, i); continue; }
+          if (!next) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next;
         }
-        if (ag.edge !== e) addEdgeAgent(ag.edge, i);
-        updateAgentPose(ag, d2 < 810000);
+        updateAgentPose(ag, d2 < 810000, dt);
       }
+      if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
+    }
+    // 수배: 추격 순찰차가 가까우면 냉각이 멈추고, 플레이어가 거의 멈춘 채 붙잡히면 체포
+    wanted.tick(dt, chaseD < 120);
+    const still = drive ? Mabs(st.car.speed) < 1.6 : st?.mode === 'walk';
+    if (lvl && wanted.busting(dt, chaseD < 9 && still) > 3) {
+      if (car) car.speed = 0;
+      wanted.clear(lifeText('busted'));
     }
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
   }
@@ -826,14 +1072,14 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb,
+    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
       const heads = [];
       for (let i = 0; i < activeHeadCount; i++) {
-        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 }), rs = roadSigns[headSign[i]];
-        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1], roadIdx: headSign[i], roadKo: rs?.[0] || '', roadEn: rs?.[1] || '' });
+        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 }), rs = rnHead[i] ? [rnHead[i].ko, rnHead[i].en] : roadSigns[headSign[i]];
+        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1], roadIdx: headSign[i], roadKo: rs?.[0] || '', roadEn: rs?.[1] || '', roadNums: rnHead[i]?.nums || null });
       }
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
@@ -844,7 +1090,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length,
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops,
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },

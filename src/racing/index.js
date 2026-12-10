@@ -1,4 +1,4 @@
-// 서울 리얼로드 스트리트 레이싱 (Push 13 — 100% 지연 로드, 레이스 외 0 DC, 0 GPU 누수)
+// 서울 리얼로드 스트리트 레이싱 (Push 13~100% 지연 로드, 레이스 외 0 DC, 0 GPU 누수)
 import * as THREE from '../three-ns.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo } from '../streamer.js';
@@ -53,7 +53,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     if (modalOpen) {
       await getCircuits(); const pbs = ldPB(); listEl.innerHTML = '';
       for (const c of circuits) {
-        const pb = pbs[c.id], d = mkEl('div', { className: 'rc-item', innerHTML: fmt(RM.itemTpl, { nameKo: c.nameKo, nameEn: c.nameEn, descKo: c.descKo, descEn: c.descEn, km: (c.lengthM / 1e3).toFixed(2), cps: c.checkpoints.length - 1, tod: RM.tods[c.recTod] || '', diff: c.difficulty, pb: pb != null ? fmtT(pb) : '—' }) }, listEl);
+        const pb = pbs[c.id], d = mkEl('div', { className: 'rc-item', innerHTML: fmt(RM.itemTpl, { nameKo: c.nameKo, nameEn: c.nameEn, descKo: c.descKo, descEn: c.descEn, km: (c.lengthM / 1e3).toFixed(2), cps: c.checkpoints.length - 1, tod: RM.tods[c.recTod] || '', diff: c.difficulty, pb: pb != null ? fmtT(pb) : '-' }) }, listEl);
         d.querySelector('button').onclick = () => { toggleModal(false); void startRace(c.id); };
       }
       D.pointerLockElement && D.exitPointerLock?.();
