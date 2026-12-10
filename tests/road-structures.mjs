@@ -22,8 +22,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
   const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
   o += 4;
   for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
-  assert.ok(t <= 4 && m >= 2 && w > 1 && w < 17, `item ${k} header`);
-  if (t == 2 || t == 4) assert.equal(m, 4, 'tunnel item has 4 points');
+  assert.ok(t <= 5 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
   for (const y of Y) assert.ok(Number.isFinite(y) && y > -20 && y < 900, `item ${k} y ${y}`);
   items.push({ t, w, P, Y });
   if (k == n - 1) {
@@ -97,30 +96,32 @@ for (const s of items.filter(i => i.t == 1).slice(0, 60)) {
   stairOk++;
 }
 assert.ok(stairOk > 10);
-// 4) 터널 통과: 입구 A로 들어가는 차는 입구 B 밖으로 나와 바깥을 본다
+// 4) 터널 통과: 입구로 들어가면 터널 노면을 따라가고(땅 위로 튀지 않음), 반대쪽 끝을 지나면 풀린다
 const { createTunnels } = await import(pathToFileURL(path.join(ROOT, 'public/structs/tunnels.js')).href);
 globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => buf });
 const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }, copy(o) { return this.set(o.x, o.y, o.z); } });
 const st = { mode: 'drive', car: { pos: v3(), yaw: 0, speed: 15 } }, P = v3();
 let hook = null;
 const holes = new Float32Array(128);
-const tun = createTunnels({ assetUrl: u => u, st, streamer: { preempt() {}, holes, setHeightHook: f => { hook = f; } }, surfaceAt: () => 50, traffic: null, teleport() {}, velVec: v3(), toast() {} });
+const tun = createTunnels({ assetUrl: u => u, st, streamer: { preempt() {}, holes, setHeightHook: f => { hook = f; } }, surfaceAt: () => 50, traffic: null, toast() {} });
 await new Promise(r => setTimeout(r, 20));
 assert.equal(tun.portals.length, (cnt(2) + cnt(4)) * 2, 'two portals per tunnel and underpass');
-const A = tun.portals.find(a => a.t == 2), B = A.o;
-st.car.pos.set(A.x + A.ux * 2, 0, A.z + A.uz * 2); st.car.yaw = Math.atan2(-A.ux, -A.uz);
-tun.update(.016, P);
-assert.ok(Math.hypot(st.car.pos.x - (B.x - B.ux * 6), st.car.pos.z - (B.z - B.uz * 6)) < .01, 'car comes out of the paired portal');
-assert.ok(-Math.sin(st.car.yaw) * B.ux + -Math.cos(st.car.yaw) * B.uz < -.99, 'car faces out of the tunnel');
-const back = { x: st.car.pos.x, z: st.car.pos.z };
-tun.update(.016, P); tun.update(3, P);
-assert.equal(st.car.pos.x, back.x, 'no bounce back while leaving');
+const T2 = items.filter(i => i.t == 2).sort((a, b) => b.P.length - a.P.length)[0], A = tun.portals.find(a => a.tu.P === tun.tunnels.find(t => t.P.length === T2.P.length && t.P[0][0] === T2.P[0][0]).P);
+const walkTo = (x, z, y) => { st.car.pos.set(x, y, z); tun.update(.016, P); };
+walkTo(A.x + A.ux * 2, A.z + A.uz * 2, A.y);
+assert.ok(tun.inside, 'inside after entering the portal');
+const mid = T2.P[T2.P.length >> 1], ym = T2.Y[T2.Y.length >> 1];
+walkTo(mid[0], mid[1], ym);
+assert.ok(tun.inside && Math.abs(hook(mid[0], mid[1], ym + 80) - ym) < .5, 'floor follows the tunnel, not the mountain above');
+const end = T2.P.at(-1), pre = T2.P.at(-2), ux = end[0] - pre[0], uz = end[1] - pre[1], ul = Math.hypot(ux, uz);
+walkTo(end[0] + ux / ul * 15, end[1] + uz / ul * 15, T2.Y.at(-1)); walkTo(end[0] + ux / ul * 16, end[1] + uz / ul * 16, T2.Y.at(-1));
+assert.ok(!tun.inside, 'outside after leaving the far portal');
+assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again once outside');
 // 5) 지하차도 진입로: 판 자리의 땅 높이는 노면 높이, 가까운 진입로 위 지형 구멍
-assert.ok(hook, 'height hook installed');
 const R = items.find(i => i.t == 3 && i.Y.at(-1) - i.Y[0] > 4), mi = R.P.length >> 1, m = R.P[mi];
 assert.ok(Math.abs(hook(m[0], m[1], 1e3) - R.Y[mi]) < .3, 'ramp floor height');
 assert.equal(hook(m[0] + 300, m[1] + 300, 42), 42, 'ground unchanged away from ramps');
-st.mode = 'walk'; P.set(m[0], 0, m[1]); tun.update(1, P);
+st.mode = 'walk'; P.set(m[0], 1e3, m[1]); tun.update(1, P);
 assert.ok(holes[4] > 0 && holes[5] > R.w * .5, 'terrain hole box near the ramp');
 // 워커: 진입로 자리의 땅 위 차도를 끊는다
 {

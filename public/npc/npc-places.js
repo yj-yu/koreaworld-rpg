@@ -2,13 +2,13 @@
 //   mul: 출퇴근 시간 지하철역 주변, 등하교 시간 학교 주변, 밤 번화가(홍대, 이태원, 강남역, 신촌, 건대) 청크의 보행 인파 배율
 //   ar : 새로 나오는 군중의 모습 (학교 앞 아이, 학생 / 역 앞 직장인 / 공원 어르신), 확률은 places.json k
 //   seat, free: 쉬는 시민이 앉을 근처 빈 벤치 고르기, 비우기 (한 벤치 한 명)
-//   ex : 걷지 않고 서 있는 사람 (노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
+//   ex : 걷지 않고 서 있는 사람 (초등학교 앞 하교 마중 보호자와 아이 / 노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
 // 데이터: public/data/npc/places.json (scripts/bake-npc-places.mjs). 시간대 규칙은 추정이다.
-const { hypot, floor, PI, sin, cos, atan2 } = Math;
+const { hypot, floor, PI, sin, cos, atan2, max } = Math;
 const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
 
-export async function create({ getJ, toX, toZ, scene, ar, THREE }) {
+export async function create({ getJ, toX, toZ, scene, ar, THREE, ok }) {
   const [P, HR] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => [])]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
   const nite = (x, z, h, r = K.ntR) => inW(h, K.night) && nts.some(([a, b]) => hypot(a - x, b - z) < r);
@@ -29,6 +29,13 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE }) {
   const inst = (name, px, pz, r, cb) => {
     const m = scene.getObjectByName(name), e = m?.visible && m.instanceMatrix.array;
     for (let i = 0; e && i < m.count; i++) { const o = i * 16; if (hypot(e[o + 12] - px, e[o + 14] - pz) < r) cb(e, o, i); }
+  };
+  // 학교 앞 보도 한 점: 학교 점에서 바깥으로 나선형으로 찾은 가장 가까운 보도 (없으면 null). 한 번 찾으면 기억
+  const gates = new Map(), gate = (sx, sz) => {
+    const k = sx + ',' + sz; if (gates.has(k)) return gates.get(k);
+    let g = null;
+    for (let r = 4; !g && r <= 70; r += 3) for (let a = 0; a < 12; a++) { const x = sx + sin(a * PI / 6) * r, z = sz + cos(a * PI / 6) * r; if (ok?.(x, z)) { g = [x, z]; break; } }
+    return gates.set(k, g), g;
   };
   const seats = new Map(), m4 = new THREE.Matrix4(), col = new THREE.Color();
   let pr = null;
@@ -114,6 +121,22 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE }) {
           out.push({ i: id + ':' + k, a: ar[[0, 1, 2, 3, 0, 1, 7, 8, 5][(q >>> (k * 2)) % 9]], x: e[o + 12] + e[o] * lx + e[o + 8] * lz, z: e[o + 14] + e[o + 2] * lx + e[o + 10] * lz, y: yaw + ((q >>> k) % 5 - 2) * .25, ac: 'commute_transit', ph: (q >>> k) % 3 === 0 });
         }
       });
+      // 하교 마중: 평일 초등학교 하교 시간(K.pick), 학교에서 가장 가까운 보도에 보호자 3~7명이 학교 쪽을 보고 기다린다.
+      // 시간이 지나면 아이가 하나둘 나와 보호자 옆에서 손을 흔든다. 보호자는 엄마, 아빠, 조부모, 일하다 온 사람
+      if (!we && !rain && inW(h, [K.pick])) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [sx, sz, t] of grid.get(floor(px / G + i) + ',' + floor(pz / G + j)) || []) {
+        if (t || hypot(sx - px, sz - pz) > K.pickR) continue;
+        const id = 'pk:' + (sx | 0) + ',' + (sz | 0), q = hs(id), g = gate(sx, sz); if (!g || q % 5 > 2) continue;
+        const n = 3 + q % 5, fy = atan2(sx - g[0], sz - g[1]), used = [], free = (x, z) => ok(x, z) && used.every(([a, b]) => hypot(a - x, b - z) > .75) && used.push([x, z]), fr = (h - K.pick[0]) / (K.pick[1] - K.pick[0]);
+        for (let k = 0; k < n; k++) {
+          // 보도 폭이 좁으니 기본 자리(학교 반대편 반원)가 보도가 아니면 옆, 뒤, 가까운 자리를 차례로 본다
+          const u = hs(id + k), a0 = fy + PI + (k / max(1, n - 1) - .5) * 1.9, r0 = 1.6 + (u % 7) * .2;
+          let x, z, f = 0;
+          for (const [da, rm] of [[0, 1], [PI / 2, 1], [-PI / 2, 1], [0, .5], [PI, .6], [PI / 2, 1.8], [-PI / 2, 1.8]]) { x = g[0] + sin(a0 + da) * r0 * rm; z = g[1] + cos(a0 + da) * r0 * rm; if (free(x, z)) { f = 1; break; } }
+          if (!f) continue;
+          out.push({ i: id + ':' + k, a: ar[[1, 3, 0, 8, 7, 1, 4, 3][u % 8]], x, z, y: fy + ((u >>> 4) % 5 - 2) * .2, ac: 'social_chat', ph: u % 3 === 0 });
+          if ((u >>> 9) % 100 < fr * 130 && free(x + sin(fy) * .7 + cos(fy) * .35, z + cos(fy) * .7 - sin(fy) * .35)) { const kx = x + sin(fy) * .7 + cos(fy) * .35, kz = z + cos(fy) * .7 - sin(fy) * .35; out.push({ i: id + ':c' + k, a: ar[5 + ((u >>> 3) & 1)], x: kx, z: kz, y: fy + PI, ac: 'social_chat', wv: (u >>> 12) % 3 ? 0 : 1e9 }); }
+        }
+      }
       return out;
     },
     // 소품: 비 올 때 우산(모든 시민), 반려견 산책 중인 사람 옆의 강아지. InstancedMesh 2개 (draw call 2)

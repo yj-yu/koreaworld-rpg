@@ -27,13 +27,13 @@ const line = (atlas, uv, P, U, I, text, cx, cz, nx, nz, hw, y0, h) => {
   }
 };
 
-const legendMesh = (atlas, P, U, I, name) => {
+const legendMesh = (atlas, P, U, I, name, col = [1, 1, 1], em = .7) => {
   atlas.flush();
   const geo = new THREE.BufferGeometry(), n = P.length / 3;
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-  geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(.7), 1));
+  geo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => col[i % 3]), 3));
+  geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(em), 1));
   geo.setIndex(I);
   geo.computeVertexNormals();
   return Object.assign(new THREE.Mesh(geo, getSignMaterial()), { name, userData: { isSign: 1 } });
@@ -114,5 +114,27 @@ export function createGuideSigns(host, toX, toZ) {
       H.add(mesh = legendMesh(atlas, P, U, I, 'guide-sign-legends'));
     },
     dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = D = null; },
+  };
+}
+
+// 아파트 동 번호(public/data/apt-dong-numbers.json, scripts/build-apt-dong-numbers.mjs, OSM 건물 이름 'N동'): 짧은 쪽 두 벽 위쪽에 크게(글자 크기,색은 추정)
+//   rebuild 때 플레이어 450 m 안 건물만, 메시 1개(공용 글리프 아틀라스)
+export function createAptNumbers(scene, heightAt) {
+  let D = [], mesh = null, key = '';
+  const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
+  fetch('data/apt-dong-numbers.json').then(r => r.json()).then(a => { D = a; }, () => {});
+  return {
+    update(px, pz) {
+      const near = D.filter(d => (d[0] - px) ** 2 + (d[1] - pz) ** 2 < 2e5), k = near.length + ',' + (near[0]?.[0] | 0);
+      if (k == key) return;
+      key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      const P = [], U = [], I = [];
+      for (const [cx, cz, ux, uz, a, b, h, t] of near) {
+        const th = Math.min(6, Math.max(3, b * .5)), y = heightAt(cx, cz) + h - th - 2.2;
+        for (const e of [1, -1]) line(atlas, uv, P, U, I, t, cx + ux * e * (a + .12), cz + uz * e * (a + .12), ux * e, uz * e, b * .8, y, th);
+      }
+      if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'apt-dong-numbers', [.16, .2, .32], 0));
+    },
+    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
   };
 }
