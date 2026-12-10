@@ -19,6 +19,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    # 브라우저 게이트가 멈추면 기본 6시간 동안 main CI가 막힌다. 정상 실행은 30~45분.
+    timeout-minutes: 75
     env:
       NODE_OPTIONS: --max-old-space-size=2048
     steps:
@@ -59,4 +61,5 @@ jobs:
             node "$test"
           done
       - name: Run browser performance & Zero-Hitch gate
+        timeout-minutes: 55
         run: npm run perf
