@@ -20,6 +20,7 @@ Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated
 Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
 Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
 Append `-- --foot-plate-welds` to show the fillets around the leg bases.
+Append `-- --satin-hardware` to export a satin powder-coated hardware finish.
 """
 import argparse
 import math
@@ -57,6 +58,7 @@ STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
 ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
 FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
+SATIN_HARDWARE_FILENAME = "park-bench-illustrative-satin-hardware.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -368,7 +370,12 @@ def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_norm
             normals_by_index.get(loop.vertex_index, (0, 0, 0)) for loop in asset.loops
         ])
     mesh.free()
-    asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
+    hardware_name, hardware_roughness = (
+        ("Satin powder-coated hardware", 0.55) if filename == SATIN_HARDWARE_FILENAME
+        else ("Matte coated hardware", 0.78)
+    )
+    # The exposed powder coat is dielectric even though the substrate is steel.
+    asset.materials.append(make_pbr_material(hardware_name, roughness=hardware_roughness, metallic=0.0))
     timber_name, timber_roughness = {
         MATTE_TIMBER_FILENAME: ("Matte weathered timber", 0.82),
         SATIN_TIMBER_FILENAME: ("Satin oil-stained timber", 0.46),
@@ -423,6 +430,7 @@ def main():
     variants.add_argument("--sun-faded-seat", action="store_true")
     variants.add_argument("--armrest-fasteners", action="store_true")
     variants.add_argument("--foot-plate-welds", action="store_true")
+    variants.add_argument("--satin-hardware", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -592,6 +600,8 @@ def main():
         filename = ARMREST_FASTENERS_FILENAME
     elif args.foot_plate_welds:
         filename = FOOT_PLATE_WELDS_FILENAME
+    elif args.satin_hardware:
+        filename = SATIN_HARDWARE_FILENAME
     export_bench(mesh, colors, filename, stainless_fasteners=args.stainless_fasteners,
                  slat_normals=slat_normals)
 
