@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Scene } from 'three';
-import { placeStreetlights, segD, PAD, ARM, GAP, SPACING } from '../src/props/streetlight-placement.js';
+import { placeStreetlights, segD, PAD, ARM, GAP, SPACING, FOOT_CLEAR } from '../src/props/streetlight-placement.js';
 import { createStreetlights } from '../src/props/streetlights.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
@@ -119,11 +119,12 @@ assert.equal(released, 6, 'both meshes, geometries and materials are released ex
     });
     const rs = [];
     for (const r of ways) for (let i = 1; i < r.pts.length; i++) {
-      rs.push({ w: r.w, ax: r.pts[i - 1][0], az: r.pts[i - 1][1], bx: r.pts[i][0], bz: r.pts[i][1] });
+      rs.push({ c: r.c, w: r.w, ax: r.pts[i - 1][0], az: r.pts[i - 1][1], bx: r.pts[i][0], bz: r.pts[i][1] });
     }
     let bad = 0;
     for (const p of got) {
-      if (rs.some(s => segD(p.x, p.z, s)[0] < s.w / 2 + PAD - 1e-6)) bad++;
+      // 차도(c <= 5)는 반폭 + PAD 밖, 보행로 선(c >= 6)은 가운데 FOOT_CLEAR 밖(빈 구간 채우기는 보도 가장자리에 둠)
+      if (rs.some(s => segD(p.x, p.z, s)[0] < (s.c >= 6 ? FOOT_CLEAR : s.w / 2 + PAD) - 1e-6)) bad++;
       if (inBld(p.x, p.z)) bad++;
     }
     assert.equal(bad, 0, `${name}: 차도/건물 침범 ${bad}건`);
