@@ -18,22 +18,7 @@ const COLS = 8, CW = 384, CH = 96, MAX_N = 1200, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-// 간판엔 지점명(서울대입구역점, 2호점, 본점)을 쓰지 않습니다. 프랜차이즈는 실제 간판 표기로(씨유 -> CU)
-const BRANDS = 'CU:씨유|GS25:지에스25|세븐일레븐|이마트24|미니스톱|스타벅스|투썸플레이스|이디야커피|이디야|메가커피|메가MGC커피|컴포즈커피|빽다방|할리스|파스쿠찌|커피빈|폴바셋|공차|설빙|던킨|파리바게뜨|뚜레쥬르|배스킨라빈스|교촌치킨|BBQ:비비큐|bhc:비에이치씨|굽네치킨|네네치킨|처갓집양념치킨|푸라닭|맘스터치|롯데리아|맥도날드|버거킹|KFC:케이에프씨|써브웨이|도미노피자|피자헛|파파존스|엽기떡볶이|신전떡볶이|본죽|김밥천국|마녀김밥|올리브영|다이소|노브랜드|홈플러스익스프레스|이마트에브리데이|GS더프레시|롯데슈퍼|하나로마트|다비치안경|으뜸50안경|박승철헤어스투디오|준오헤어|리안헤어'.split('|').map(b => { const [a, k] = b.split(':'); return [k || a, a]; }).sort((a, b) => b[0].length - a[0].length);
-const BRANDS_BY = {};
-for (const b of BRANDS) (BRANDS_BY[b[0][0]] ||= []).push(b);
-const KEEP_JEOM = /^(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|노래주점|단란주점|양품점)$/;
-const cleanName = s => {
-  s = String(s || '').replace(/\u00B7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
-  for (const [k, v] of BRANDS_BY[s[0]] || []) if (s.startsWith(k) && (s.length === k.length || /점$/.test(s) || s[k.length] === ' ')) { s = v; break; }
-  const tk = s.split(' ');
-  while (tk.length > 1 && /(점|호점)$/.test(tk[tk.length - 1]) && !KEEP_JEOM.test(tk[tk.length - 1])) tk.pop();
-  s = tk.join(' ');
-  if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
-  const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
-  s = (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
-  return s.length >= 2 && /[가-힣A-Za-z]/.test(s) ? s : '';
-};
+// 상호 정리(지점명 빼기, 프랜차이즈 표기)는 데이터 단계 scripts/lib/sign-names.mjs에서 끝냄(번들 절약)
 
 // GPU 3D 입체 채널 간판 셰이더(단일 RGBA 아틀라스 알파 채널 = 스타일 메타 + 레일/패널 + 3D 문자 마스크)
 // - 코너 (ox..ox+3, oy..oy+3) 메타 픽셀: a<0.25 = 'bar'(프레임리스 찬넬 바), 0.25<=a<=0.72 = 'panel', a>0.72 = 'halo'
@@ -293,7 +278,7 @@ export function* planSignsGen(shops, ctx) {
   if (!gBlds?.length || !pip) return [];
 
   const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt, grid = new Map(), fGrid = new Map(), shopByB = new Map();
-  const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, cleanName(s[4])]).filter(s => s[4]);
+  const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, s[4]]).filter(s => s[4]);
   const putG = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v); };
   for (const b of gBlds) for (let gx = b.x0 >> 5, gx1 = b.x1 >> 5; gx <= gx1; gx++) for (let gz = b.z0 >> 5, gz1 = b.z1 >> 5; gz <= gz1; gz++) putG(grid, gx * 65536 + gz, b);
   const hitB = (x, z, excl = null, minT = -1e9) => {
@@ -463,7 +448,9 @@ const _c = new THREE.Color(), _uv = [0, 0, 0, 0], _su = [0, 0];
 const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]; };
 
 // 프랜차이즈 간판 바탕,글자색(브랜드 대표색만, 로고 도형은 그리지 않음)
-const BRAND_STYLE = Object.fromEntries('CU:652f8d:ffffff|GS25:f5f7fa:0068b7|세븐일레븐:f4f4f4:007a53|이마트24:ffb81c:333333|스타벅스:00704a:ffffff|이디야커피:1b2a6b:ffffff|이디야:1b2a6b:ffffff|메가커피:ffd400:3b2418|메가MGC커피:ffd400:3b2418|컴포즈커피:ffdd00:1a1a1a|빽다방:ffe600:0d3b8c|투썸플레이스:2b2b2b:ffffff|할리스:c8102e:ffffff|파리바게뜨:003c8f:ffffff|뚜레쥬르:0d5c3a:ffffff|배스킨라빈스:ff5c93:ffffff|올리브영:9bc33c:ffffff|다이소:e60012:ffffff|맥도날드:da291c:ffc72c|롯데리아:e2001a:ffffff|버거킹:f5ebdc:d62300|맘스터치:e8001c:ffcc00|교촌치킨:1c1c1c:c9a063|BBQ:c8102e:ffffff|bhc:e30613:ffffff|도미노피자:006491:ffffff|써브웨이:008938:ffc600|김밥천국:ffcc00:c62828|공차:a6192e:ffffff'.split('|').map(e => { const [n, b, f] = e.split(':'); return [n, ['#' + b, '#' + f]]; }));
+// 프랜차이즈 대표색(판, 글자)은 public/data/sign-brands.json, streamer가 받아 setSignBrands로 넣음(번들 절약). 받기 전 간판은 기본 색
+let BRAND_STYLE = {};
+export const setSignBrands = o => { BRAND_STYLE = o || {}; };
 
 const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#5f3dc4', '#c2255c', '#f2efe6'];
 const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;
@@ -727,4 +714,3 @@ export function createChannelSign(spec = {}) {
   mesh.castShadow = mesh.receiveShadow = false;
   return mesh;
 }
-export { cleanName as cleanSignName };
