@@ -2,6 +2,7 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_recessed_bollard.py
 Append `-- --recessed-seal` to export the unplaced pavement-contact variant.
+Append `-- --rounded-crown-groove` to export that variant with eased crown edges.
 """
 import argparse
 import math
@@ -18,6 +19,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
 RECESSED_SEAL_FILENAME = "seoul-bollard-illustrative-recessed-seal.glb"
+ROUNDED_GROOVE_FILENAME = "seoul-bollard-illustrative-rounded-crown-groove.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
 SIDES = 20
@@ -142,18 +144,46 @@ def split_band_joint(mesh, lower, upper):
     return face if starts[0] in face.verts else other
 
 
+def round_crown_groove(profile):
+    rounded = []
+    for index, point in enumerate(profile):
+        height, radius, color = point
+        if radius not in CROWN_GROOVE_RADII:
+            rounded.append(point)
+            continue
+        # Trim each corner along both adjacent segments, then sample a
+        # quadratic curve tangent to the top, slope, or floor at each end.
+        before, after = profile[index - 1], profile[index + 1]
+        for t in (0.0, 0.5, 1.0):
+            rounded.append((
+                height + 0.35 * ((1 - t)**2 * (before[0] - height)
+                                 + t**2 * (after[0] - height)),
+                radius + 0.35 * ((1 - t)**2 * (before[1] - radius)
+                                 + t**2 * (after[1] - radius)),
+                color,
+            ))
+    return tuple(rounded)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recessed-seal", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--recessed-seal", action="store_true")
+    variant.add_argument("--rounded-crown-groove", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     profile = PROFILE
-    if args.recessed_seal:
+    filename = FILENAME
+    if args.recessed_seal or args.rounded_crown_groove:
         # Shallow molded reveal in the existing seal. Keep both lips and the
         # grade position so the contact detail fits the original footprint.
         profile = PROFILE[:2] + (
             (0.0012, 0.0875, SEAL_RECESS),
             (0.0028, 0.0875, SEAL_RECESS),
         ) + PROFILE[2:]
+        filename = RECESSED_SEAL_FILENAME
+    if args.rounded_crown_groove:
+        profile = round_crown_groove(profile)
+        filename = ROUNDED_GROOVE_FILENAME
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
@@ -205,7 +235,7 @@ def main():
         )
         # Keep the crown and groove floor planar while each wall stays
         # smooth around the circumference.
-        groove_edge = radius in CROWN_GROOVE_RADII
+        groove_edge = not args.rounded_crown_groove and radius in CROWN_GROOVE_RADII
         if not (sleeve_seam or groove_edge):
             continue
         for i in range(SIDES):
@@ -238,7 +268,7 @@ def main():
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / (RECESSED_SEAL_FILENAME if args.recessed_seal else FILENAME)),
+        filepath=str(Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
