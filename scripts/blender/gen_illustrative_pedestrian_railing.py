@@ -6,6 +6,7 @@ Append `-- --foot-gaskets` to export the pavement-contact variant.
 Append `-- --sloped-post-caps` to export the sloped-cap variant.
 Append `-- --visibility-inserts` to export the higher-contrast insert variant.
 Append `-- --rounded-pickets` to export the rounded pickets with lower weld fillets.
+Append `-- --upper-welds` to export the rounded pickets with fillets at both rails.
 """
 import argparse
 import sys
@@ -26,6 +27,7 @@ GASKET_FILENAME = "seoul-pedestrian-railing-illustrative-foot-gaskets.glb"
 SLOPED_CAP_FILENAME = "seoul-pedestrian-railing-illustrative-sloped-post-caps.glb"
 VISIBILITY_FILENAME = "seoul-pedestrian-railing-illustrative-visibility-inserts.glb"
 ROUNDED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-pickets.glb"
+UPPER_WELDS_FILENAME = "seoul-pedestrian-railing-illustrative-upper-welds.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -34,6 +36,9 @@ GROOVE = (0.23, 0.24, 0.25)
 LOWER_RAIL_CENTER = 0.232
 LOWER_RAIL_TOP = LOWER_RAIL_CENTER + 0.017
 HANDRAIL = (0.43, 0.44, 0.45)
+HANDRAIL_CENTER = 0.875
+HANDRAIL_HEIGHT = 0.048
+HANDRAIL_UNDERSIDE = HANDRAIL_CENTER - HANDRAIL_HEIGHT / 2
 FITTING = (0.22, 0.23, 0.24)
 FASTENER = (0.40, 0.41, 0.42)
 WASHER = (0.34, 0.35, 0.36)
@@ -106,7 +111,7 @@ def add_lower_rail(mesh, colors, length, center, *, shade_groove=False):
                 colors[vertex] = GROOVE
 
 
-def add_picket_weld(mesh, colors, x):
+def add_picket_weld(mesh, colors, x, rail_face, direction):
     # A shallow powder-coated fillet seats inside both the rail and picket.
     # Its hidden ends can stay open because they are buried in those parts.
     part = bmesh.new()
@@ -119,12 +124,14 @@ def add_picket_weld(mesh, colors, x):
             (-half_x + corner, half_y), (-half_x, half_y - corner),
             (-half_x, -half_y + corner), (-half_x + corner, -half_y),
         )
-        rings.append([part.verts.new((x + dx, y, LOWER_RAIL_TOP + height))
+        rings.append([part.verts.new((x + dx, y, rail_face + direction * height))
                       for dx, y in outline])
-    lower, upper = rings
-    for index in range(len(lower)):
-        following = (index + 1) % len(lower)
-        part.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    rail_ring, picket_ring = rings
+    for index in range(len(rail_ring)):
+        following = (index + 1) % len(rail_ring)
+        face = (rail_ring[index], rail_ring[following],
+                picket_ring[following], picket_ring[index])
+        part.faces.new(face if direction > 0 else reversed(face))
     add_part(mesh, colors, part, POST, smooth=True)
 
 
@@ -187,7 +194,8 @@ def add_sloped_post_cap(mesh, colors, x):
 
 
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
-         visibility_inserts=False, rounded_pickets=False):
+         visibility_inserts=False, rounded_pickets=False, upper_welds=False):
+    rounded_pickets = rounded_pickets or upper_welds
     clear_scene()
     mesh, colors = bmesh.new(), {}
     fastener_rotation = Matrix.Rotation(pi / 2, 3, "X")
@@ -220,7 +228,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         # A lighter powder coat makes the handrail readable in dim light.
         # Roll the exposed longitudinal corners on the standalone variant.
         # Keep the rail envelope and its fit inside the existing sleeves.
-        add_box(mesh, colors, (span - 0.012, 0.064, 0.048), (bay_center, 0, 0.875),
+        add_box(mesh, colors, (span - 0.012, 0.064, HANDRAIL_HEIGHT),
+                (bay_center, 0, HANDRAIL_CENTER),
                 HANDRAIL, 0.012 if sloped_post_caps else 0.006, axis=0,
                 bevel_segments=3 if sloped_post_caps else 1)
         add_lower_rail(mesh, colors, span - 0.012, bay_center, shade_groove=sloped_post_caps)
@@ -247,7 +256,9 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
                     bevel_segments=3 if rounded_pickets else 1,
                     smooth_sides=rounded_pickets)
             if rounded_pickets:
-                add_picket_weld(mesh, colors, x)
+                add_picket_weld(mesh, colors, x, LOWER_RAIL_TOP, direction=1)
+            if upper_welds:
+                add_picket_weld(mesh, colors, x, HANDRAIL_UNDERSIDE, direction=-1)
 
     # The exposed finish is satin powder coat over metal.
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
@@ -259,6 +270,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = VISIBILITY_FILENAME
     if rounded_pickets:
         filename = ROUNDED_PICKETS_FILENAME
+    if upper_welds:
+        filename = UPPER_WELDS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -271,5 +284,6 @@ if __name__ == "__main__":
     variants.add_argument("--sloped-post-caps", action="store_true")
     variants.add_argument("--visibility-inserts", action="store_true")
     variants.add_argument("--rounded-pickets", action="store_true")
+    variants.add_argument("--upper-welds", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
