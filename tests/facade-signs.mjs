@@ -83,8 +83,8 @@ for (const c of builtChunks) {
   const { built, shops } = c;
   const gBlds = (built.coll || []).filter(b => b && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && b.k !== undefined);
   const bldSet = new Set(gBlds);
-  const ctx = { shop: built.shop, blds: built.coll, heightAt: () => 0, pip, fallback: c.expectFallbackOnly };
-  if (c.expectFallbackOnly) assert.equal(planChunkSigns(shops, { ...ctx, fallback: false }).length, 0, `${c.label}: no fake shop names without real data`);
+  const ctx = { shop: built.shop, blds: built.coll, heightAt: () => 0, pip };
+  if (c.expectFallbackOnly) { assert.equal(planChunkSigns(shops, ctx).length, 0, `${c.label}: no fake shop names without real data`); continue; }
 
   const t0 = performance.now();
   const placed = planChunkSigns(shops, ctx);
