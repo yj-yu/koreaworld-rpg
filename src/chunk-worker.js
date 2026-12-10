@@ -19,7 +19,7 @@ const lp = (a, b, t, d = 1) => [a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1
 const eachPt = (A, f) => A.every((x, i) => i & 1 || f(x, A[i + 1]));
 const mkC = (pts, x0, z0, x1, z1, top, o) => ({ pts, x0, z0, x1, z1, top, ...o });
 const bMid = b => [(b[0] + b[3]) * .5, (b[1] + b[4]) * .5, (b[2] + b[5]) * .5];
-let I = { hanBridges: [], roofPalette: [], bldgColors: [], treeClear: [] }, activeTiles = [], TB = [], PALETTE, PROFILE, KC, AR;
+let I = { hanBridges: [], roofPalette: [], bldgColors: [], treeClear: [] }, activeTiles = [], TB = [], PALETTE, PROFILE, KC, AR, SM;
 
 function polyBB(P, ax = 1, az = 0) {
   let x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
@@ -613,6 +613,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
   const roadStep = isNear ? 3 : 12, sm = t => (t = clamp(t, 0, 1)) * t * (3 - 2 * t), elevList = [], [eAdd, eAt] = grid25();
   const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < a.length; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
   const extPt = (a, b, e) => { const l = dst(a, b) || 1; return [...lp(a, b, -e, l), e / l]; };
+  const SX = SM?.(ch, isNear, [ribbon, extrude, roadB, TB, ways, onGround]) || [];
   for (let wi = 0; wi < ways.length; wi++) {
     const r = ways[wi];
     if (!isNear && r.c > 3 && r.c != 8) continue;
@@ -842,7 +843,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs) {
   }
 
   const road = pk(roadB);
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, so }) => ({
+  const roadSegs = isNear ? ways.concat(SX).filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, so }) => ({
     c, w, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
     sidewalkSurfaces: so?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
   })) : null;
@@ -860,7 +861,7 @@ self.onmessage = ({ data: m }) => {
     for (const k in m) if (m[k] != null) I[k] = m[k];
     HG = null;
     if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; KC = PROFILE[14]; AR = PROFILE[16]; }
-    return pm({ type: 'ready' });
+    return m.structs ? import('./road-structs.js').then(x => (SM = x.mk(m.structs, box, ht), pm({ type: 'ready' }))) : pm({ type: 'ready' });
   }
   if (tp != 'build') return;
   try {

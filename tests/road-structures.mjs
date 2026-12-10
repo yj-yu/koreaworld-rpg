@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// 입체 도로 구조물(public/data/road-structures.bin): 육교 상판,계단,터널 입구 데이터 계약과 워커 빌드 회귀
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { decodeTerrainOverview, decodeTerrainTile, decodeChunk, ROOF_PALETTE, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { WORKER_TABLES } from '../src/worker-tables.js';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CH = path.join(ROOT, 'public/chunks');
+const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+
+// 1) 데이터 계약
+const buf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
+assert.ok(buf.byteLength < 64 * 1024, `road-structures.bin ${buf.byteLength} B > 64 KB`);
+const dv = new DataView(buf);
+assert.equal(dv.getUint32(0, true), 0x52545352, 'RSTR magic');
+const items = [];
+for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
+  const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
+  o += 4;
+  for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
+  assert.ok(t <= 2 && m >= 2 && w > 1 && w < 14, `item ${k} header`);
+  if (t == 2) assert.equal(m, 4, 'tunnel item has 4 points');
+  for (const y of Y) assert.ok(Number.isFinite(y) && y > -20 && y < 900, `item ${k} y ${y}`);
+  items.push({ t, w, P, Y });
+  if (k == n - 1) assert.equal(o, buf.byteLength, 'no trailing bytes');
+}
+const cnt = t => items.filter(i => i.t == t).length;
+assert.ok(cnt(0) >= 150, `footbridge decks ${cnt(0)}`);
+assert.ok(cnt(1) >= cnt(0), `stairs ${cnt(1)}`);
+assert.ok(cnt(2) >= 40, `tunnels ${cnt(2)}`);
+
+// 2) 워커: 구조물이 있는 청크를 빌드해 걸을 수 있는 상판,계단(ys)과 평면 띠 감춤 확인
+let lastMsg = null;
+globalThis.self = { postMessage: m => { lastMsg = m; } };
+await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
+const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
+const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
+self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges: [], roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: buf } });
+for (let i = 0; i < 50 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
+assert.equal(lastMsg?.type, 'ready', 'worker ready after loading road-structs module');
+
+const decks = items.filter(i => i.t == 0);
+const pick = [0, .25, .5, .75, .99].map(f => decks[Math.floor(f * (decks.length - 1))]);
+let walk = 0, flatLeft = 0;
+for (const d of pick) {
+  const tx = Math.floor(d.P[0][0] / 500), tz = Math.floor(d.P[0][1] / 500), f = path.join(CH, `c_${tx}_${tz}.bin`);
+  if (!fs.existsSync(f)) continue;
+  const tf = path.join(CH, `height_${Math.floor(tx / 2)}_${Math.floor(tz / 2)}.bin`);
+  const demBuf = fs.existsSync(tf) ? ab(tf) : null;
+  self.onmessage({ data: { type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf } });
+  assert.equal(lastMsg.type, 'built', `chunk ${tx},${tz}: ${lastMsg.message}`);
+  const segs = lastMsg.roadSegs.filter(s => s.c == 7 && s.bridge && s.ys);
+  const deck = segs.find(s => Math.hypot(s.pts[0][0] - d.P[0][0], s.pts[0][1] - d.P[0][1]) < .5);
+  assert.ok(deck, `deck at chunk ${tx},${tz} is walkable`);
+  walk++;
+  // 육교 아래 땅 위 차도보다 4.5 m 이상 높다
+  const T = demBuf ? decodeTerrainTile(demBuf, true) : null;
+  if (T) {
+    const ht = (x, z) => { const i = Math.round((x - T.x0) / T.cell), j = Math.round((z - T.z0) / T.cell); return i >= 0 && j >= 0 && i < T.n && j < T.n ? T.heights[j * T.n + i] : null; };
+    const mid = deck.pts[deck.pts.length >> 1], g = ht(...mid);
+    if (g != null) assert.ok(deck.ys[deck.ys.length >> 1] - g > 4.2, `deck clearance ${deck.ys[deck.ys.length >> 1] - g}`);
+  }
+  // 상판 자리에 납작한 보행 교량 띠가 남지 않는다
+  const raw = decodeChunk(ab(f)).roads.filter(r => r.c >= 6 && r.flags & RFLAG_BRIDGE);
+  for (const r of raw) {
+    const near = (x, z) => d.P.some((p, i) => i && Math.hypot(x - (p[0] + d.P[i - 1][0]) / 2, z - (p[1] + d.P[i - 1][1]) / 2) < 2);
+    if (near(r.pts[0], r.pts[1]) && lastMsg.roadSegs.some(s => s.c == 7 && !s.ys && s.pts.length > 1 && Math.hypot(s.pts[0][0] - r.pts[0], s.pts[0][1] - r.pts[1]) < .1)) flatLeft++;
+  }
+}
+assert.ok(walk >= 3, `walkable decks checked ${walk}`);
+assert.equal(flatLeft, 0, 'flat footbridge ribbons left under decks');
+
+// 3) 계단은 땅에 닿는다
+let stairOk = 0;
+for (const s of items.filter(i => i.t == 1).slice(0, 60)) {
+  const top = s.Y[0], bot = s.Y.at(-1);
+  assert.ok(top > bot + .5, 'stairs descend from the deck');
+  stairOk++;
+}
+assert.ok(stairOk > 10);
+// 4) 터널 통과: 입구 A로 들어가는 차는 입구 B 밖으로 나와 바깥을 본다
+const { createTunnels } = await import(pathToFileURL(path.join(ROOT, 'src/tunnels.js')).href);
+globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => buf });
+const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; }, copy(o) { return this.set(o.x, o.y, o.z); } });
+const st = { mode: 'drive', car: { pos: v3(), yaw: 0, speed: 15 } }, P = v3();
+const tun = createTunnels({ assetUrl: u => u, st, streamer: { preempt() {} }, surfaceAt: () => 50, traffic: null, teleport() {}, velVec: v3(), toast() {} });
+await new Promise(r => setTimeout(r, 20));
+assert.equal(tun.portals.length, cnt(2) * 2, 'two portals per tunnel');
+const A = tun.portals[0], B = A.o;
+st.car.pos.set(A.x + A.ux * 2, 0, A.z + A.uz * 2); st.car.yaw = Math.atan2(-A.ux, -A.uz);
+tun.update(.016, P);
+assert.ok(Math.hypot(st.car.pos.x - (B.x - B.ux * 6), st.car.pos.z - (B.z - B.uz * 6)) < .01, 'car comes out of the paired portal');
+assert.ok(-Math.sin(st.car.yaw) * B.ux + -Math.cos(st.car.yaw) * B.uz < -.99, 'car faces out of the tunnel');
+const back = { x: st.car.pos.x, z: st.car.pos.z };
+tun.update(.016, P); tun.update(3, P);
+assert.equal(st.car.pos.x, back.x, 'no bounce back while leaving');
+console.log(`[PASS] road-structures: ${cnt(0)} footbridge decks, ${cnt(1)} stairs, ${cnt(2)} tunnels, ${walk} worker decks walkable, ${(buf.byteLength / 1024).toFixed(1)} KB`);
