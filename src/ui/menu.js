@@ -11,7 +11,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
   const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
   const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
-  const press = code => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, key: code === 'Slash' ? '/' : code, bubbles: true })); };
+  const press = (code, shiftKey) => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, shiftKey, key: code === 'Slash' ? '/' : code, bubbles: true })); };
   const isBusy = () => busy.some(f => { try { return f(); } catch {} });
   let tab = 'quick', isOpen = false;
 
@@ -62,7 +62,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const d = b.dataset, g = b.parentElement.dataset.s;
     if (b.classList.contains('ui-x')) return close();
     if (d.t) return render(d.t);
-    if (d.k) { close(); return press(d.k); }
+    if (d.k) { close(); return press(d.k, !!d.sh); }
+    if (d.c) { close(); return $(d.c)?.click(); }
     if (d.a) return ACT[d.a]();
     if (d.go) { const q = s.places[+d.go], [x, z] = toXZ(q.lat, q.lon); close(); return safeTeleport(x, z, q.n, q.lat, q.lon); }
     if (d.del) { s.places.splice(+d.del, 1); save(); return render(); }

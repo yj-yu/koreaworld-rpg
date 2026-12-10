@@ -182,7 +182,8 @@ const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
-$('menu-btn').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
+$('menu-btn').onclick = $('mb-menu').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
+$('mb-search').onclick = () => openSearch(); $('mini').onclick = () => D.body.classList.contains('mb-touch') && map.toggleBig(st);
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity()].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
