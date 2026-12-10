@@ -144,6 +144,14 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     wxv = ''; assert.ok(!pl.ex(250, 250, 11, false, false).some(x => x.i.startsWith('sn:')));
   }
   {
+    // 밤에 집으로: 주거 건물(종류 1, 2) 14m 안이면 일부가 벽 앞 자리로 걸어가 들어간다
+    const bl2 = [{ x0: 10, x1: 20, z0: 0, z1: 10, k: 1 }, { x0: -20, x1: -10, z0: 0, z1: 10, k: 3 }];
+    const pl2 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl2 });
+    const goers = Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 22)).filter(Boolean);
+    assert.ok(goers.length > 8 && goers.length < 35 && goers.every(d => d.h && Math.abs(d.x - 9.65) < 1e-9 && d.z === 5), 'night home-goers walk to the apartment wall: ' + goers.length);
+    assert.ok(!Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 15)).some(Boolean) && !Array.from({ length: 60 }, (_, i) => pl2.door({ x: -5, y: 0, z: 5, _cid: 'h' + i }, 22)).some(Boolean), 'not by day, not into offices');
+  }
+  {
     // 서로 비켜 걷기: 겹친 두 사람은 벌어지고, 보호자와 아이 짝은 그대로
     const A = { x: 0, y: 0, z: 0, yaw: 0, npc: { uuid: 'p' } }, B = { x: .1, y: 0, z: 0, yaw: 0, npc: { uuid: 'q' } }, K1 = { x: 5, y: 0, z: 0, yaw: 0, npc: { uuid: 'g' } }, K2 = { x: 5.2, y: 0, z: 0, yaw: 0, npc: { uuid: 'k', guardianUuid: 'g' } };
     for (let i = 0; i < 20; i++) pl.props([A, B, K1, K2], false);
