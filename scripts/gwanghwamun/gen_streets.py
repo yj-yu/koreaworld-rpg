@@ -56,7 +56,7 @@ if AREA in ('myeongdong', 'namdaemun', 'mangwon', 'gwangjang'):
 elif AREA == 'gangnam':
     gl = [line_of(e) for e in SRC['segments'] if e['name'] == '강남대로' and e['class'] == 'primary']
     zone = unary_union(gl).buffer(40)
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon'):
     lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
     zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
@@ -222,7 +222,7 @@ elif AREA in ('ddp', 'lotte-mall'):
         box(STONE, bx_, bz_, 1.8, 0.5, y, y + 0.44, 0x8a6a4c); box(STONE, bx_, bz_, 1.9, 0.6, y, y + 0.12, 0x5a5650); b += 1
     info.update(lights=n, trees=t, benches=b, deck_m2=round(deckz.area))
     reclass = base.buffer(0) if LAY.get('reclass_from') else None
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon'):
     def plastic(x, z, yaw, k):
         """을지로 노가리 골목 바깥 자리: 낮은 플라스틱 탁자, 등받이 없는 의자, 맥주 상자 (색과 배치 추정)."""
         y = H(x, z) + 0.06; ca, sa = math.cos(yaw), math.sin(yaw)
@@ -264,13 +264,13 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
     for ln in lines:
         for s_ in np.arange(LAY['step'] / 2, ln.length - 2, LAY['step']):
             p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + 1.0))
-            if AREA not in ('garosugil', 'seongsu', 'gyeongnidan') and big.buffer(3).contains(p): continue
+            if AREA not in ('garosugil', 'seongsu', 'gyeongnidan', 'sinchon') and big.buffer(3).contains(p): continue
             yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
-            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan'):
+            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon'):
                 for side in (-1, 1):
                     d = facade(p.x, p.y, nx_ * side, nz_ * side, 14)
                     cx_, cz_ = p.x + nx_ * side * d, p.y + nz_ * side * d
-                    if allr.contains(Point(cx_, cz_)) or d < 3: continue
+                    if d < (3 if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro') else 1.4) or (allr.contains(Point(cx_, cz_)) and LAY.get('style') != 'plastic' and d >= 3): continue
                     if AREA == 'garosugil':
                         # 차도 끝에서 0.8 m 보도 안쪽에 은행나무, 그 사이 가로등 (간격 추정)
                         e_ = 1.0
@@ -282,10 +282,23 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
                             K.light_pole(q3.x + nx_ * side * (e_ + 0.6), q3.y + nz_ * side * (e_ + 0.6), 6.0)
                     else:
                         # 성수 연무장길, 압구정 로데오: 건물 앞 카페 바깥 자리 / 을지로: 골목 플라스틱 자리 (확률과 위치 추정)
+                        if allr.contains(Point(p.x + nx_ * side * (d - 0.9), p.y + nz_ * side * (d - 0.9))) and AREA != 'euljiro':
+                            # Overture 건물선이 게임 보도와 어긋나면 차도 끝 바깥 보도로 옮긴다
+                            e_ = 0.5
+                            while e_ < 14 and allr.contains(Point(p.x + nx_ * side * e_, p.y + nz_ * side * e_)): e_ += 0.25
+                            d = e_ + 1.6
                         if K.rng.random() < LAY['terrace_p']:
                             fx, fz = p.x + nx_ * side * (d - 0.9), p.y + nz_ * side * (d - 0.9)
-                            if AREA == 'euljiro': plastic(fx, fz, yaw, n)
+                            if AREA == 'euljiro' or (LAY.get('style') == 'plastic' and not allr.contains(Point(fx, fz))): plastic(fx, fz, yaw, n)
                             elif not allr.contains(Point(fx, fz)): terrace(fx, fz, yaw, n)
+                        elif K.rng.random() < LAY.get('pot_p', 0):
+                            # 가게 앞 화분과 입간판 (밀도 보강, 위치 추정)
+                            fx, fz = p.x + nx_ * side * (d - 0.6), p.y + nz_ * side * (d - 0.6)
+                            if not allr.contains(Point(fx, fz)):
+                                K.pot(fx, fz, n)
+                                bx2, bz2 = fx + math.cos(yaw) * 1.4, fz + math.sin(yaw) * 1.4
+                                yb2 = H(bx2, bz2) + 0.04
+                                K.prism(STONE, [(bx2 + 0.3 * math.cos(yaw + a_) , bz2 + 0.3 * math.sin(yaw + a_)) for a_ in (0, 3.14159)] + [(bx2 + 0.3 * math.cos(yaw + 3.14159) + 0.25 * nx_ * side, bz2 + 0.3 * math.sin(yaw + 3.14159) + 0.25 * nz_ * side)], yb2, yb2 + 0.95, [0x2a2a2a, 0xf0ece4, 0x1e4a8a][n % 3])
                         if LAY.get('lamp_every') and n % LAY['lamp_every'] == 0:
                             lx_, lz_ = p.x + nx_ * side * (d - 0.4), p.y + nz_ * side * (d - 0.4)
                             if not allr.contains(Point(lx_, lz_)): K.light_pole(lx_, lz_, 5.5)

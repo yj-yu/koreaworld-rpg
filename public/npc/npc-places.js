@@ -8,7 +8,7 @@ const { hypot, floor, PI, sin, cos, atan2, max, min } = Math;
 const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
 
-export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date(), pg: pgF = () => null, wx = () => '' }) {
+export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date(), pg: pgF = () => null, wx = () => '', bl = () => null }) {
   const [P, HR, SW] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({}))]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
   // 낮 번화가 보행가 (명동, 인사동, 남대문시장, 동대문, 가로수길): K.day 시간 인파 배율 K.dyMul
@@ -102,6 +102,17 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       return best;
     },
     free: k => seats.delete(k),
+    // 밤에 집으로 (K.home 시간): 길을 걷던 사람 일부(K.homeP)가 14m 안 아파트, 주택(종류 1, 2) 벽 앞까지 걸어가 들어가 사라진다
+    door(a, h) {
+      if (!inW(h, K.home) || a.ab || hs(a._cid || a.npc?.uuid || '') % 100 >= K.homeP * 100) return 0;
+      let best = 0, bd = 14;
+      for (const b of bl(a.x, a.z) || []) {
+        if (b.k !== 1 && b.k !== 2 || b.bx !== undefined) continue;
+        const cx = Math.max(b.x0, Math.min(b.x1, a.x)), cz = Math.max(b.z0, Math.min(b.z1, a.z)), d = hypot(cx - a.x, cz - a.z);
+        if (d < bd && d > .5) { bd = d; best = { k: 'home', x: cx + (a.x - cx) / d * .35, z: cz + (a.z - cz) / d * .35, y: a.y, yaw: atan2(cx - a.x, cz - a.z), s: 1, h: 1 }; }
+      }
+      return best;
+    },
     mul(x, z, h, we) {
       return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1) * (nite(x, z, h) ? K.ntMul * (we ? K.ntWe : 1) : 1) * (dayHot(x, z, h) ? K.dyMul * (we ? K.ntWe : 1) : 1);
     },
@@ -238,7 +249,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       }
       const w = wx(), sn = w === 'snow'; let nu = 0, nd = 0, nk = 0, nm = 0, ns = 0;
       for (const a of all || []) {
-        if (a.y == null || a.kdT > 0) continue;
+        if (a.y == null || a.kdT > 0 || a.ab) continue;
         const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw), q = hs(a._cid || a.npc?.uuid || 'x');
         // 마스크: 미세먼지(haze)엔 10명 중 6~7명, 평소 겨울엔 10명 중 1명꼴
         if (nm < 120 && q % 100 < (w === 'haze' ? 65 : 12)) { const hy = a.y + (a.hM || 1.6) * (a.sit ? .675 : .868), f = (a.hM || 1.6) * .06; m4.makeRotationY(a.yaw).setPosition(a.x + sy * f, hy, a.z + cy * f); pr.ms.setMatrixAt(nm, m4); pr.ms.setColorAt(nm++, col.setHex([0xf4f4f5, 0x18181b, 0xf4f4f5, 0x93c5fd][q % 4])); }

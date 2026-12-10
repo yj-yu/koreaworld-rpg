@@ -25,6 +25,7 @@ Usage:
   Append `-- --illustrative-fence-chamfered-plates` to export the unplaced base-plate study.
   Append `-- --illustrative-fence-eased-upper-rail` to export the unplaced upper-rail study.
   Append `-- --illustrative-fence-powder-coat` to export the unplaced coated-frame study.
+  Append `-- --illustrative-fence-satin-handrail` to export the coated frame with separate stainless trim.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
@@ -332,9 +333,10 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
                              gray_fence_collars=False, fence_base_fasteners=False,
                              rounded_bollard_caps=False, flush_bands=False,
                              satin_top_strip=False, chamfered_plates=False,
-                             eased_upper_rail=False, powder_coat=False):
+                             eased_upper_rail=False, powder_coat=False, satin_handrail=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    powder_coat = powder_coat or satin_handrail
     eased_upper_rail = eased_upper_rail or powder_coat
     chamfered_plates = chamfered_plates or eased_upper_rail
     rounded_bollard_caps = rounded_bollard_caps or flush_bands
@@ -385,7 +387,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
             segments=2, profile=0.5, affect='EDGES',
         )
         top_strip.normal_update()
-    add_part(bm, cmap, top_strip, STEEL_TOP)
+    # Use a slightly lighter neutral tint to distinguish the stainless trim from the fasteners.
+    trim_color = (0.66, 0.67, 0.68) if satin_handrail else STEEL_TOP
+    add_part(bm, cmap, top_strip, trim_color)
     add_part(bm, cmap, make_box(1.94, 0.046, 0.042, (0.0, 0.0, 0.56)), ANTHRACITE)
     add_part(bm, cmap, make_box(1.94, 0.042, 0.036, (0.0, 0.0, 0.24)), STEEL_MID)
 
@@ -429,7 +433,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if powder_coat:
+        if satin_handrail:
+            filename = "seoul-bollard-fence-illustrative-satin-handrail.glb"
+        elif powder_coat:
             filename = "seoul-bollard-fence-illustrative-powder-coat.glb"
         elif eased_upper_rail:
             filename = "seoul-bollard-fence-illustrative-eased-upper-rail.glb"
@@ -464,6 +470,11 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
             surface_finishes += (
                 ("Satin stainless top strip", {"roughness": 0.30, "metallic": 1.0},
                  (STEEL_TOP,)),
+            )
+        if satin_handrail:
+            surface_finishes += (
+                ("Satin stainless handrail trim", {"roughness": 0.36, "metallic": 1.0},
+                 (trim_color,)),
             )
         return finalize_and_export(
             filename, bm, cmap,
@@ -782,6 +793,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-satin-handrail" in sys.argv:
+        build_seoul_bollard_fence(satin_handrail=True)
+        return
     if "--illustrative-fence-powder-coat" in sys.argv:
         build_seoul_bollard_fence(powder_coat=True)
         return
