@@ -206,7 +206,7 @@ export class NemotronBridge {
     const mk = (ti, mo, fb, rep) => mkO(3, [ti, mo, fb, rep, h, evaluateHonorificCompliance(rep, h.level), sa.injectionDetected]);
     const t0 = fb => {
       const D = T.pr.d, dist = distOf(npc), mt = m[0]?.memory?.text || m[0]?.text || '', evT = w.event?.type, [, , RS, NF] = T.soc.we;
-      const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : w.met && T.t0[h.level][18] ? 18 : npcRe('qr', sa.text) ? 6 : npcRe('ql', sa.text) ? 7 : npcRe('fs', mt) || evT === 'festival' ? 2 : T.ab?.[w.activity] ?? 3;
+      let ai; const bi = sa.injectionDetected ? 0 : isRainW(w.weather) ? 1 : w.activity === RS || evT === RS || npcRe('rs', mt) ? 4 : w.activity === NF || evT === NF || (num(w.todHour, 12) >= 20 && npcRe('nf', mt)) ? 5 : w.met && T.t0[h.level][18] ? 18 : npcRe('qr', sa.text) ? 6 : npcRe('ql', sa.text) ? 7 : npcRe('fs', mt) || evT === 'festival' ? 2 : (ai = T.ab?.[w.activity]) != null && (ai !== 17 || num(w.todHour, 22) >= 19) ? ai : 3;
       const arr = T.t0[h.level][bi] || T.t0[h.level][3];
       return mk('tier0', T.cfg.tier0[1], fb, fmtTpl(arr[~~((rng ? rng() : import.meta.env?.PROD ? Math.random() : 0.37) * arr.length)], [
         dist, npc?.occupation && npc.occupation !== '무직' ? npc.occupation : D.resident,

@@ -8,6 +8,14 @@ on:
 permissions:
   contents: read
 
+# Many threads and the asset loop push to main every few minutes, and each run takes 30 to 45 min.
+# Without this, dozens of runs held every runner and Pages deploys waited in the queue.
+# main: one run at a time, a newer push replaces the waiting one (the running one finishes, so main still gets results).
+# PR branches: a new push cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
