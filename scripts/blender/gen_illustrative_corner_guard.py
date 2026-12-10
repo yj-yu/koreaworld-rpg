@@ -1,5 +1,9 @@
-"""Generate an unplaced illustrative parking-column guard in Blender."""
+"""Generate an unplaced illustrative parking-column guard in Blender.
 
+Append -- --anchor-washers to export the separate washer variant.
+"""
+
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -15,6 +19,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-parking-corner-guard-illustrative.glb"
+WASHER_FILENAME = "seoul-parking-corner-guard-illustrative-anchor-washers.glb"
 RUBBER = (0.15, 0.16, 0.17)
 
 
@@ -48,7 +53,7 @@ def make_stripe(height, across_x):
     return stripe
 
 
-def main():
+def main(anchor_washers=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     shell = make_shell((
@@ -70,10 +75,20 @@ def main():
             center = (0.052, -0.020, height) if across_x else (-0.020, 0.052, height)
             head = make_cyl(0.007, 0.006, 0.004, 6, center, rot=rotation, cap_bot=False)
             add_part(mesh, colors, head, (0.39, 0.40, 0.41))
+            if anchor_washers:
+                # Center the washer on the rubber surface, with its outer
+                # face 1 mm proud and the bolt head covering the hub.
+                washer = make_cyl(0.011, 0.0105, 0.002, 12, center,
+                                  rot=rotation, cap_bot=False)
+                add_part(mesh, colors, washer, (0.59, 0.60, 0.60))
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.78, metallic=0.0,
+    filename = WASHER_FILENAME if anchor_washers else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--anchor-washers", action="store_true")
+    arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(anchor_washers=parser.parse_args(arguments).anchor_washers)
