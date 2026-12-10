@@ -1,4 +1,7 @@
-"""Generate an unplaced illustrative two-height Seoul park pull-up bar."""
+"""Generate an unplaced illustrative two-height Seoul park pull-up bar.
+
+Append `-- --surface-finishes` to export the separate material variant.
+"""
 
 import math
 import sys
@@ -17,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-pull-up-bar-illustrative.glb"
+FINISH_VARIANT = "park-pull-up-bar-illustrative-surface-finishes.glb"
 POST = (0.19, 0.37, 0.33)
 GRIP = (0.67, 0.70, 0.71)
 COLLAR = (0.30, 0.34, 0.33)
@@ -49,7 +53,7 @@ def make_post(x, height):
     return part
 
 
-def main():
+def main(surface_finishes=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for x, height in ((-1.27, 2.21), (0, 2.21), (1.27, 1.83)):
@@ -78,9 +82,20 @@ def main():
             bmesh.ops.bevel(sleeve, geom=shoulder, offset=0.004, segments=1, affect='EDGES')
             add_part(mesh, colors, sleeve, COLLAR)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.46, metallic=0.24,
-                        illustrative=True)
+    if surface_finishes:
+        # The base material covers the painted posts and coated collars.
+        # Only the exposed steel grips receive a metallic finish.
+        finalize_and_export(
+            FINISH_VARIANT, mesh, colors, roughness=0.67, metallic=0.0,
+            illustrative=True, finishes=(("SatinSteelGrip", (GRIP,), 0.33, 0.78),),
+        )
+    else:
+        finalize_and_export(FILENAME, mesh, colors, roughness=0.46, metallic=0.24,
+                            illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    options = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if options not in ([], ["--surface-finishes"]):
+        raise SystemExit("Expected --surface-finishes or no options")
+    main(surface_finishes=bool(options))
