@@ -4,6 +4,7 @@ blender --background --python-exit-code 1 --python scripts/blender/gen_illustrat
 Append `-- --hemmed-cap` to export the unplaced rain-cap variant.
 Append `-- --matte-map` to export the hemmed-cap sign with matte print.
 Append `-- --post-footings` to export the matte-map sign with concrete footings.
+Append `-- --curved-route` to export the footing variant with a winding route diagram.
 """
 import argparse
 import math
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import bmesh
 from mathutils import Matrix, Vector
+from mathutils.geometry import interpolate_bezier
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,6 +34,7 @@ FRAME_FASTENERS_FILENAME = "park-trail-sign-illustrative-frame-fasteners.glb"
 HEMMED_CAP_FILENAME = "park-trail-sign-illustrative-hemmed-cap.glb"
 MATTE_MAP_FILENAME = "park-trail-sign-illustrative-matte-map.glb"
 POST_FOOTINGS_FILENAME = "park-trail-sign-illustrative-post-footings.glb"
+CURVED_ROUTE_FILENAME = "park-trail-sign-illustrative-curved-route.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -105,7 +108,30 @@ def make_rain_cap(drip_edges=False, folded=False, hemmed=False):
     return extrude_profile(profile, 0.34)
 
 
-def add_map(mesh, colors, side):
+def add_curved_route(mesh, colors, side):
+    route = bmesh.new()
+    points = interpolate_bezier(
+        Vector((-0.150, 1.034)), Vector((-0.190, 1.225)),
+        Vector((0.156, 1.024)), Vector((0.148, 1.211)), 17,
+    )
+    edges = []
+    for index, point in enumerate(points):
+        tangent = points[min(index + 1, len(points) - 1)] - points[max(index - 1, 0)]
+        normal = Vector((-tangent.y, tangent.x)).normalized()
+        edges.append([
+            route.verts.new((-side * x, side * 0.032, z))
+            for x, z in (point - 0.010 * normal, point + 0.010 * normal)
+        ])
+    for (left, right), (next_left, next_right) in zip(edges, edges[1:]):
+        face = route.faces.new((left, next_left, next_right, right))
+        face.normal_update()
+        if face.normal.y * side < 0:
+            face.normal_flip()
+    add_part(mesh, colors, route, TRAIL)
+    return points[0], points[len(points) // 2], points[-1]
+
+
+def add_map(mesh, colors, side, curved_route=False):
     # Mirror the graphic in world space so it reads consistently on both faces.
     def field(x0, x1, z0, z1, depth, color):
         lo, hi = sorted((-side * x0, -side * x1))
@@ -130,15 +156,18 @@ def add_map(mesh, colors, side):
     field(-0.264, 0.264, 1.293, 1.395, 0.030, HEADER)
     field(-0.264, 0.264, 0.907, 1.293, 0.030, PAPER)
     field(-0.221, 0.221, 0.990, 1.251, 0.031, PLANTING)
-    for x0, x1, z0, z1 in (
-        (-0.160, -0.140, 1.034, 1.156),
-        (-0.140, 0.128, 1.136, 1.156),
-        (0.108, 0.128, 1.156, 1.211),
-        (-0.017, 0.003, 1.067, 1.136),
-    ):
-        field(x0, x1, z0, z1, 0.032, TRAIL)
-
-    for x, z in ((-0.150, 1.034), (0.118, 1.211), (-0.007, 1.067)):
+    if curved_route:
+        waypoints = add_curved_route(mesh, colors, side)
+    else:
+        for x0, x1, z0, z1 in (
+            (-0.160, -0.140, 1.034, 1.156),
+            (-0.140, 0.128, 1.136, 1.156),
+            (0.108, 0.128, 1.156, 1.211),
+            (-0.017, 0.003, 1.067, 1.136),
+        ):
+            field(x0, x1, z0, z1, 0.032, TRAIL)
+        waypoints = ((-0.150, 1.034), (0.118, 1.211), (-0.007, 1.067))
+    for x, z in waypoints:
         marker(x, z, 0.020)
 
     field(-0.187, -0.113, 1.330, 1.356, 0.031, PAPER)
@@ -226,10 +255,12 @@ def main():
     variants.add_argument("--hemmed-cap", action="store_true")
     variants.add_argument("--matte-map", action="store_true")
     variants.add_argument("--post-footings", action="store_true")
+    variants.add_argument("--curved-route", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    matte_map = args.matte_map or args.post_footings
+    post_footings = args.post_footings or args.curved_route
+    matte_map = args.matte_map or post_footings
     hemmed = args.hemmed_cap or matte_map
     fasteners = args.frame_fasteners or hemmed
     chamfer = args.chamfered_frame or fasteners
@@ -237,7 +268,7 @@ def main():
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
-        if args.post_footings:
+        if post_footings:
             add_part(mesh, colors, make_post_footing(x), (0.53, 0.51, 0.47))
     rimmed = args.retaining_rim or folded
     add_part(mesh, colors,
@@ -258,7 +289,7 @@ def main():
     # The opaque two-sided display sits 12 mm behind the frame face.
     add_part(mesh, colors, make_box(0.528, 0.058, 0.488, (0, 0, 1.151)), METAL)
     for side in (-1, 1):
-        add_map(mesh, colors, side)
+        add_map(mesh, colors, side, curved_route=args.curved_route)
         if rimmed:
             add_part(mesh, colors, make_retaining_rim(side), RIM)
 
@@ -275,8 +306,10 @@ def main():
     if matte_map:
         filename = MATTE_MAP_FILENAME
         finishes = (("Matte print", MAP_INKS, 0.96, 0.0),)
-    if args.post_footings:
+    if post_footings:
         filename = POST_FOOTINGS_FILENAME
+    if args.curved_route:
+        filename = CURVED_ROUTE_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True, finishes=finishes)
 
