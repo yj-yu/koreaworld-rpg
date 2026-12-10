@@ -201,6 +201,33 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     const [ibX, ibZ] = toXZ(37.413, 126.565);
     assert.equal(kr.macroCoverAt(ibX, ibZ), 3, 'Incheon Bridge open sea must remain water (cover=3)');
 
+    // 5) Regional bridge datum regression (Gwanggyo Lake Park, outside Seoul overview):
+    // bridges outside Seoul must use local 10m DEM ht(), never clamping to Seoul border mountain overview!
+    {
+      const { encodeChunk, encodeTerrainTile, RFLAG_BRIDGE, ROOF_PALETTE } = await import('../src/chunk-format.js');
+      const { WORKER_TABLES } = await import('../src/worker-tables.js');
+      const [gx, gz] = toXZ(37.2835, 127.0655);
+      const tx = Math.floor(gx / CHUNK_SIZE), tz = Math.floor(gz / CHUNK_SIZE);
+      const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2);
+      const n = 105, heights = new Float32Array(n * n).fill(42), cover = new Uint8Array(n * n).fill(2);
+      const demBuf = encodeTerrainTile({ tx: ttx, tz: ttz, cell: 10, n, halo: 2, heights, cover });
+      const raw = encodeChunk(tx, tz, [], [
+        { c: 1, w: 12, flags: RFLAG_BRIDGE, pts: [gx - 90, gz, gx, gz, gx + 90, gz] },
+      ]);
+      const msgs = [];
+      globalThis.self = { onmessage: null, postMessage: m => msgs.push(m) };
+      globalThis.postMessage = m => msgs.push(m);
+      await import('../src/chunk-worker.js');
+      globalThis.self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: seoulOv, hanBridges: [], roofPalette: ROOF_PALETTE, bldgColors: null, treeClear: [], tables: WORKER_TABLES } });
+      msgs.length = 0;
+      globalThis.self.onmessage({ data: { type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: raw, demBuf, extraDemBufs: [] } });
+      const built = msgs.find(m => m.type === 'built');
+      assert.ok(built?.roadSegs?.[0]?.ys?.length, 'Expected regional bridge deck ys at Gwanggyo Lake Park');
+      const maxDeckY = Math.max(...built.roadSegs[0].ys);
+      assert.ok(maxDeckY < 58 && maxDeckY > 42, `Gwanggyo bridge deck must stay near local 42m ground (<58m), got ${maxDeckY.toFixed(1)}m`);
+      console.log(`[PASS] 4. Regional bridge datum at Gwanggyo Lake Park verified (ground=42.0m, maxDeckY=${maxDeckY.toFixed(1)}m)`);
+    }
+
     console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS+Juso chunks, Songdo reclaimed land, and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);
   } finally {
     globalThis.fetch = origFetch;
