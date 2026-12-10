@@ -54,7 +54,7 @@ export function createLazy(A) {
     traffic: async () => {
       setFleetSpecs(worldStatic.fleetSpecs); await loadTrafficPack(assetUrl('models/traffic-pack.fmb'));
       R.traffic = createTrafficManager({ ...base, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines, onRideChange: r => { getPerson().visible = !r && st.mode !== 'drive'; } });
-      R.streetlights = createStreetlights(base);
+      R.streetlights = createStreetlights({ ...base, zones });
       setStreetProps(createAllStreetProps(base, window.__game));
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
       return R.traffic;
@@ -82,7 +82,7 @@ export function createLazy(A) {
     },
     racing: async () => (await loadRacingMeta(), R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })),
     zones: async () => {
-      R.zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => { if (!n) toast(fmt(T[9], { n: cfg.name })); if (n === all) toast(fmt(T[10], { n: cfg.name })); }, { origin: O, coll, isCutaway: () => !!env?.cutaway });
+      R.zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => { if (!n) toast(fmt(T[9], { n: cfg.name })); if (n === all) toast(fmt(T[10], { n: cfg.name })); }, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
       await R.zones.ready; R.zones.update(st.pos); return R.zones;
     },
     npc: async () => {

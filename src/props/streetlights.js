@@ -8,7 +8,7 @@ import { createStreetlightPlacementScratch, placeStreetlights } from './streetli
 export { placeStreetlights };
 
 const { abs: Mabs, max: Mmax, hypot: Mhypot, cos: Mcos, sin: Msin, exp: Mexp, PI } = Math;
-const TOD_GLOW = { sunset: 0.6, night: 1 };
+const TOD_GLOW = { sunset: 0.6, night: 1 }, TEE_ARM = 0.5; // T 자형 한쪽 팔 길이 = 도로용 팔 길이 × TEE_ARM
 const POOL_EDGE = Array.from({ length: 8 }, (_, i) => [Mcos(i * PI / 4), Msin(i * PI / 4)]);
 
 let TM = {};
@@ -36,10 +36,12 @@ export function makePoolMat(uGlow, rgb, fragBody) {
   });
 }
 
-function buildPoleGeometry() {
+// tee: 팔,등기구,LED(기둥 축에서 벗어난 부재)를 반대쪽에도 달아 양쪽으로 비추는 T 자형. 같은 부재 정의(traffic-meta.json)에서 파생한다.
+function buildPoleGeometry(tee) {
   if (!TM.poleParts) return new THREE.BoxGeometry(1, 1, 1);
-  const C = TM.polePal;
-  const parts = TM.poleParts.map(([cyl, a, b, c, d, x, y, z, ci]) =>
+  const C = TM.polePal, arm = q => q[5] ? q.map((v, i) => i === 5 || (i === 1 && Mabs(q[1] - 2 * q[5]) < 1e-6) ? v * TEE_ARM : v) : q; // 팔(폭 = 2 × 중심 거리)과 그 끝 부재를 안쪽으로 당긴다
+  const src = tee ? [...TM.poleParts.map(arm), ...TM.poleParts.filter(q => q[5]).map(q => arm(q).map((v, i) => i === 5 ? -v : v))] : TM.poleParts;
+  const parts = src.map(([cyl, a, b, c, d, x, y, z, ci]) =>
     colorPart(cyl ? new THREE.CylinderGeometry(a, b, c, d) : new THREE.BoxGeometry(a, b, c), x, y, z, C[ci]));
   const merged = mergeGeometries(parts, false);
   parts.forEach(g => g.dispose());
@@ -53,9 +55,10 @@ export function createPropBlocker({ manifest, streamer, coll }) {
   const camps = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   const probe = { x: 0, z: 0 };
-  return (x, z, c = 0.45) => {
+  // lit: 캠퍼스 존이 내준 간선 차도의 가로등. 캠퍼스 경계 안이라는 이유로는 막지 않는다.
+  return (x, z, c = 0.45, lit = false) => {
     if (!streamer.hasTerrainAt(x, z) || lms.some(l => inHeroLandmarkExclusion(l, x, z, c)) ||
-        camps.some(p => pointInPoly(x, z, p)) || gates.some(g => Mabs(x - g.x) < 14 && Mabs(z - g.z) < 6)) return true;
+        (!lit && camps.some(p => pointInPoly(x, z, p))) || gates.some(g => Mabs(x - g.x) < 14 && Mabs(z - g.z) < 6)) return true;
     probe.x = x; probe.z = z;
     return !!coll.push(probe, Mmax(0.45, c));
   };
@@ -94,7 +97,7 @@ export function makePoolMesh(maxCount, poolMat, name) {
   return { poolGeo: g, pools: im };
 }
 
-export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec }) {
+export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec, zones }) {
   const maxCount = 600, geo = buildPoleGeometry(), uGlow = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.55 });
   mat.onBeforeCompile = s => {
@@ -104,24 +107,38 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const poles = new THREE.InstancedMesh(geo, mat, maxCount);
   poles.name = 'streetlights'; poles.count = 0; poles.receiveShadow = true;
   poles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // T 자형(lamp.tee)은 쓰는 곳이 생길 때만 만든다. 재질은 공유, Draw Call +1.
+  const TEE_MAX = 64; let tees = null, teeGeo = null;
+  const teeMesh = () => { if (!tees) { tees = new THREE.InstancedMesh(teeGeo = buildPoleGeometry(true), mat, TEE_MAX); tees.name = 'streetlights-tee'; tees.count = 0; tees.receiveShadow = true; scene.add(tees); } return tees; };
   const poolMat = makePoolMat(uGlow, TM.led || [1, 0.82, 0.64], TM.lightPoolFrag);
+  // 등마다 바닥 빛 세기를 달리한다(lamp.dim): 평평한 웅덩이라 쓰이지 않는 인스턴스 행렬의 y 축 길이에 세기를 싣는다. 기본 1.
+  poolMat.vertexShader = poolMat.vertexShader.replace('void main(){', 'varying float vK;void main(){vK=1.;').replace('p=instanceMatrix*p;', 'p=instanceMatrix*p;vK=length(instanceMatrix[1].xyz);');
+  poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'varying float vK;void main(){').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=vK;\n#include <tonemapping_fragment>');
   const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'streetlight-pools');
   pools.frustumCulled = true;
   scene.add(poles, pools);
 
   const matrix = new THREE.Matrix4(), placementScratch = createStreetlightPlacementScratch();
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
-  let bx, bz, lastCommit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0;
+  let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0;
 
   function rebuild(x, z) {
-    const lamps = placeStreetlights({ roads: [...streamer.roadWaysAround(x, z, radius + 60)], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true }, placementScratch);
-    let poolCount = 0;
-    lamps.forEach((p, i) => {
-      poles.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
-      const [rx, rz, lift] = TM.pool?.[p.c] || [7.5, 10, 0.29], pm = tiltPool(p.hx, p.hz, p.yaw, 2.5, lift, rx, rz, POOL_EDGE, 0.16);
-      if (pm) pools.setMatrixAt(poolCount++, pm);
+    const lamps = placeStreetlights({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true }, placementScratch);
+    let poolCount = 0, poleCount = 0, teeCount = 0;
+    lamps.forEach(p => {
+      matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
+      if (p.tee && teeCount < TEE_MAX) teeMesh().setMatrixAt(teeCount++, matrix); else poles.setMatrixAt(poleCount++, matrix);
+      const [rx, rz, lift] = TM.pool?.[p.c] || [7.5, 10, 0.29];
+      let pm = null;
+      // T 자형: 두 등이 1 m 남짓 떨어져 있어 빛 웅덩이를 둘 그리면 겹쳐서 두 배로 밝아진다. 기둥 밑에 하나만, 넓게(p.pool 배) 그린다.
+      // 광장 가장자리처럼 둘레 지형이 오르내리는 곳은 큰 웅덩이가 지형에서 뜨므로, 맞을 때까지 줄여 본다.
+      if (p.tee) for (const k of [1, .88, .75, .62, .5, .32]) { if ((pm = tiltPool(p.x, p.z, p.yaw, 2.5, lift, rx * (p.pool || 1) * k, rz * (p.pool || 1) * k, POOL_EDGE, 0.45))) break; }
+      else pm = tiltPool(p.hx, p.hz, p.yaw, 2.5, lift, rx, rz, POOL_EDGE, 0.16);
+      if (pm && p.dim) { const e = pm.elements; e[4] *= p.dim; e[5] *= p.dim; e[6] *= p.dim; }
+      if (pm && poolCount < maxCount) pools.setMatrixAt(poolCount++, pm);
     });
-    poles.count = lamps.length; placedLamps = lamps; version++; pools.count = poolCount;
+    poles.count = poleCount; placedLamps = lamps; version++; pools.count = poolCount;
+    if (tees) { tees.count = teeCount; tees.visible = teeCount > 0; tees.instanceMatrix.needsUpdate = true; tees.computeBoundingSphere(); }
     poles.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
     poles.computeBoundingSphere(); pools.computeBoundingSphere();
     bx = x; bz = z;
@@ -131,8 +148,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     if (disposed || !p) return;
     const nextRadius = isLowSpec() ? 280 : 420, commit = streamer.committedCount;
     sinceRebuild += dt;
-    if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5))) {
-      lastCommit = commit; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z);
+    if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5) || zones?.litVersion !== lastLit)) {
+      lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z);
     }
     stepTodGlow(uGlow, tod, dt);
     poles.visible = poles.count > 0;
@@ -147,6 +164,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     dispose() {
       if (disposed) return;
       disposed = true; scene.remove(poles, pools);
+      if (tees) { scene.remove(tees); tees.dispose(); teeGeo.dispose(); }
       for (const o of [poles, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       poles.count = pools.count = 0; poles.visible = pools.visible = false;
       placedLamps = []; version++;

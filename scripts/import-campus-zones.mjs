@@ -8,6 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { SNU_GATE, applySnuGatePlaza } from './lib/snu-gate-plaza.mjs';
 
 const OUT_DIR = path.resolve('public/zones');
 const CACHE_DIR = '/tmp/campus-inspect';
@@ -31,7 +32,7 @@ const CAMPUSES = [
       [/관악사|생활관|기숙사|가족생활/, 'modern'],
     ],
     monuments: [
-      { kind: 'snu_sha_gate', name: '서울대학교 정문 (샤)', x: -228.0, z: -468.0, ry: 0.12 },
+      SNU_GATE,
       { kind: 'memorial_419', name: '4.19 학생혁명 기념탑', x: -123.0, z: -9.0, ry: 0.4 },
       { kind: 'pond_deck', name: '자하연 수변데크', x: 81.5, z: 138.0, ry: -0.68 },
     ],
@@ -261,15 +262,6 @@ async function main() {
       areas.push({ t: a.t, n: a.n || '', p: flat });
     }
 
-    // 관악로~정문(샤) 진입로,광장 연결 보완 (국도 차도와 정문 광장 무단절 접합)
-    if (cfg.id === 'snu') {
-      roads.push(
-        [1, 14, -224.5, -534.4, -231, -508, -228, -468, -230.2, -423.9],
-        [2, 11, -256.4, -527.3, -254.9, -506.6],
-      );
-      areas.push({ t: 'square', n: '정문 광장', p: [-264, -530, -214, -530, -212, -445, -260, -445] });
-    }
-
     const polyFlat = [];
     for (const pt of mainPoly) polyFlat.push(r1(pt[0]), r1(pt[1]));
 
@@ -290,6 +282,9 @@ async function main() {
       areas,
       monuments: cfg.monuments,
     };
+
+    // 정문(샤) 광장: OSM 실측 외곽,차도로 교체 (scripts/lib/snu-gate-plaza.mjs)
+    if (cfg.id === 'snu') applySnuGatePlaza(zoneDoc);
 
     const outFile = path.join(OUT_DIR, `${cfg.id}.json`);
     fs.writeFileSync(outFile, JSON.stringify(zoneDoc));
@@ -315,7 +310,12 @@ async function main() {
   console.log(`[zones/index.json] ${index.length}개 서울 대학 캠퍼스 특화 구역 등록 완료.`);
 }
 
-main().catch(err => {
+// --repatch-snu: 원본 캐시 없이 기존 public/zones/snu.json 에 정문 광장 보정만 다시 적용한다 (멱등).
+if (process.argv.includes('--repatch-snu')) {
+  const f = path.join(OUT_DIR, 'snu.json'), doc = applySnuGatePlaza(JSON.parse(fs.readFileSync(f, 'utf8')));
+  fs.writeFileSync(f, JSON.stringify(doc));
+  console.log(`[zone:snu] 정문 광장 보정 재적용 → roads=${doc.roads.length}, areas=${doc.areas.length}`);
+} else main().catch(err => {
   console.error(err);
   process.exit(1);
 });
