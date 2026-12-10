@@ -679,7 +679,8 @@ function buildChunkMesh(buf, lod, skip) {
         for (let i = 0; i < P.length; i++) {
           const [px, pz] = P[i], [nx, nz] = norms[i], pt = d => [px + nx * s * d, pz + nz * s * d];
           let wOk = 0;
-          if (jc[i] >= 1 && !street(...pt(hw + .35), .15, wi)) for (const sw of cands) {
+          const med = r.o && s < 0 && c <= 3 && gAt(...pt(hw + 7)).some(g => g[7] !== wi && !g[9] && g[8] <= 3 && abs(nz * g[5] - nx * g[6]) > .85 && segDist(...pt(hw + 7), g[0], g[1], g[2], g[3]) < g[4] + 8);
+          if (!med && jc[i] >= 1 && !street(...pt(hw + .35), .15, wi)) for (const sw of cands) {
             const m = pt(hw + sw * .5), o = pt(hw + sw);
             if ([m, o].every(p => !street(...p, .35, wi) && ji(...p, i) >= .5) && !hitsBldg(...o)) { wOk = sw; break; }
           }
