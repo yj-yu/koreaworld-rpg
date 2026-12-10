@@ -40,7 +40,7 @@ GASKET = (0.105, 0.11, 0.115)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
-            top_scale=1.0, bevel_segments=1):
+            top_scale=1.0, bevel_segments=1, smooth_sides=False):
     part = make_box(*size, center)
     if top_scale != 1.0:
         for vertex in part.verts:
@@ -54,7 +54,13 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
         edges = [edge for edge in part.edges
                  if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
         bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=bevel_segments, affect='EDGES')
-    add_part(mesh, colors, part, color)
+    face_count = len(part.faces)
+    add_part(mesh, colors, part, color, smooth=smooth_sides)
+    if smooth_sides:
+        # Keep the end caps out of the normal fan of the rounded sides.
+        for face in list(mesh.faces)[-face_count:]:
+            if all(vertex.co.z == face.verts[0].co.z for vertex in face.verts):
+                face.smooth = False
 
 
 def add_visibility_tab(mesh, colors, x, side, wider_insert=False):
@@ -214,7 +220,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
             # a graduated highlight while preserving rail embedment.
             add_box(mesh, colors, (0.022, 0.025, 0.632), (x, 0, 0.548),
                     POST, 0.005 if rounded_pickets else 0.0025, axis=2,
-                    bevel_segments=3 if rounded_pickets else 1)
+                    bevel_segments=3 if rounded_pickets else 1,
+                    smooth_sides=rounded_pickets)
 
     # The exposed finish is satin powder coat over metal.
     filename = CAPPED_FILENAME if capped_sleeves else FILENAME
