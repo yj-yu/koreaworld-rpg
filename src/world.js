@@ -51,7 +51,7 @@ const COVER_COL = [
 ];
 export function buildTerrain(scene) {
   const S = 64; // 덩어리당 칸
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   const group = new THREE.Group();
   const n = G.nx;
   for (let cj = 0; cj < G.nz - 1; cj += S) for (let ci = 0; ci < G.nx - 1; ci += S) {
