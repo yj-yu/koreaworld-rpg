@@ -97,8 +97,13 @@ function buildWaterMvtTile(features) {
   const lyD = computeLakeLevel(daecheongSamples);
   assert.ok(lyD >= 74 && lyD <= 78, `Daecheong lakeY expected ~75-77m, got ${lyD}`);
 
-  // Sea-level reclaimed lagoon (Songdo Central Park raw DEM = 0)
-  assert.equal(computeLakeLevel([0, 0, 0, -0.5]), 1, 'Reclaimed lagoon fallback must be 1.0m');
+  // Ilsan SRTM low-pit glitch rejection (must stay near true ~9-10m water plane, not drag down to 1.7m pit)
+  const ilsanSamples = [-13.9, 1.7, 2.1, 7.7, 8.4, 9.6, 10.1, 10.4, 12.5, 14.1, 21.9];
+  const lyI = computeLakeLevel(ilsanSamples);
+  assert.ok(lyI >= 8.2 && lyI <= 10.5, `Ilsan lakeY expected ~8.2-10.5m, got ${lyI}`);
+
+  // Sea-level reclaimed lagoon (Songdo Central Park raw DEM = 0 -> 1.6m crisp seawall below 2.6m promenade)
+  assert.equal(computeLakeLevel([0, 0, 0, -0.5]), 1.6, 'Reclaimed lagoon fallback must be 1.6m');
 
   // Triangle-rect clipping
   assert.equal(clipTriRect(-50, -50, -10, -50, -10, -10, 0, 0, 100, 100), null, 'Outside tri clipped to null');
@@ -164,15 +169,20 @@ function buildWaterMvtTile(features) {
   const t2lo = (x, z) => x / (1 << z) * 360 - 180;
   const t2la = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (1 << z); return 180 / Math.PI * Math.atan(.5 * (Math.exp(n) - Math.exp(-n))); };
 
-  // Build deterministic MVT lake fixtures covering Gwanggyo Woncheon (37.283, 127.062) & Myeongam Reservoir (36.6417, 127.5113)
-  const makeCenteredLakeTile = (lat, lon, id) => {
+  // Build deterministic MVT lake fixtures covering Gwanggyo Woncheon (two touching OSM IDs!) & Myeongam Reservoir
+  const makeCenteredLakeTile = (lat, lon, id, splitId = 0) => {
     const mx = Math.floor(l2x(lon, 14)), my = Math.floor(l2y(lat, 14));
     const cx = Math.round((l2x(lon, 14) - mx) * 4096), cy = Math.round((l2y(lat, 14) - my) * 4096);
     const r = 450; // ~220m radius lake
     const outer = [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]];
-    return { key: `14/${mx}/${my}`, buf: buildWaterMvtTile([{ id, cls: 'lake', rings: [outer] }]) };
+    const feats = [{ id, cls: 'lake', rings: [outer] }];
+    if (splitId) {
+      // Touching northern bay with different OSM ID (like Gwanggyo Woncheon 582424909 touching 480950645)
+      feats.push({ id: splitId, cls: 'lake', rings: [[[cx - 180, cy - r - 240], [cx + 180, cy - r - 240], [cx + 180, cy - r + 10], [cx - 180, cy - r + 10]]] });
+    }
+    return { key: `14/${mx}/${my}`, buf: buildWaterMvtTile(feats) };
   };
-  const gwang = makeCenteredLakeTile(37.2830, 127.0620, 480950645);
+  const gwang = makeCenteredLakeTile(37.2830, 127.0620, 480950645, 582424909);
   const myeong = makeCenteredLakeTile(36.6417, 127.5113, 289515414);
   const mvtFixtures = new Map([[gwang.key, gwang.buf], [myeong.key, myeong.buf]]);
 
