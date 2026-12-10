@@ -15,6 +15,7 @@ Usage:
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-chamfered-rafters
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-tile-ends
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-matte-giwa
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-beveled-coping
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
@@ -307,8 +308,8 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
 def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
-                        chamfered_rafters=False, slim_fascia=False):
-    exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia
+                        chamfered_rafters=False, slim_fascia=False, beveled_coping=False):
+    exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia or beveled_coping
     exposed_rafters = exposed_rafters or matte_giwa
     clear_scene()
     bm, cmap = bmesh.new(), {}
@@ -329,7 +330,12 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
 
     # 1) Raised carved granite hexagonal plinth (-0.45m .. +0.44m) + coping cap + pine deck
     add_part(bm, cmap, make_hex_ring(2.44, 2.38, -0.45, 0.40, cap_top=False), GRANITE_DK)
-    add_part(bm, cmap, make_hex_ring(2.50, 2.48, 0.40, 0.48, cap_top=True), GRANITE_LT)
+    if beveled_coping:
+        # Ease the exposed upper arris while retaining the lower overhang and deck seat.
+        add_part(bm, cmap, make_hex_ring(2.50, 2.485, 0.40, 0.46, cap_top=False), GRANITE_LT)
+        add_part(bm, cmap, make_hex_ring(2.485, 2.462, 0.46, 0.48), GRANITE_LT)
+    else:
+        add_part(bm, cmap, make_hex_ring(2.50, 2.48, 0.40, 0.48), GRANITE_LT)
     add_part(bm, cmap, make_hex_ring(2.24, 2.22, 0.48, 0.54, cap_top=True), WOOD_DECK)
 
     # Front carved granite entry steps at -Y (2 tiers + flanking stone cheeks, -0.45m skirt)
@@ -480,6 +486,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
         filename = "park-pavilion-illustrative-matte-giwa.glb"
     if slim_fascia:
         filename = "park-pavilion-illustrative-slim-fascia.glb"
+    if beveled_coping:
+        filename = "park-pavilion-illustrative-beveled-coping.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
                                illustrative=exposed_rafters or tile_ends,
                                giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
@@ -790,10 +798,13 @@ if __name__ == "__main__":
         build_park_pavilion(matte_giwa=True)
     elif args == ["--illustrative-slim-fascia"]:
         build_park_pavilion(slim_fascia=True)
+    elif args == ["--illustrative-beveled-coping"]:
+        build_park_pavilion(beveled_coping=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
         main()
     else:
         raise SystemExit("Expected --illustrative-rafters, --illustrative-chamfered-rafters, --illustrative-tile-ends, "
-                         "--illustrative-matte-giwa, --illustrative-slim-fascia, --illustrative-villa-canopy or no arguments")
+                         "--illustrative-matte-giwa, --illustrative-slim-fascia, "
+                         "--illustrative-beveled-coping, --illustrative-villa-canopy or no arguments")
