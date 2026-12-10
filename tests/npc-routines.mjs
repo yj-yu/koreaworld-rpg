@@ -55,10 +55,10 @@ const met = await bridge.generateDialogue({ npc: c0, interlocutor: ir, worldCtx:
 assert.ok(met.reply.includes('길 좀 알려주세요'), met.reply);
 // 5. tier3: 브라우저 모델(fetchFn)이 준비되면 그 답을 쓰고, 실패하면 미리 써둔 대사로 돌아간다.
 const fake = async (_u, init) => {
-  const b = JSON.parse(init.body); assert.equal(b.messages[0].role, 'system'); assert.ok(b.messages[1].content.includes('길 좀'));
+  const b = JSON.parse(init.body); assert.equal(b.messages[0].role, 'system'); assert.ok(/오늘 일과: 08:30 일과/.test(b.messages[0].content) && /대화 상대: 종로구에 사는/.test(b.messages[0].content), 'plan-aware prompt'); assert.ok(b.messages[1].content.includes('길 좀'));
   return { ok: true, json: async () => ({ choices: [{ message: { content: '저쪽 골목으로 쭉 가시면 돼요.' } }] }) };
 };
-const ok = await new NemotronBridge({ tier: 'tier3', fetchFn: fake }).generateDialogue({ npc: c0, interlocutor: ir, worldCtx: {}, memories: [], userUtterance: '길 좀 알려주세요' });
+const ok = await new NemotronBridge({ tier: 'tier3', fetchFn: fake }).generateDialogue({ npc: c0, interlocutor: ir, worldCtx: { plan: '08:30 일과,업무 중(혜화동)', who: '종로구에 사는 51세 사무 보조원 고선미 씨' }, memories: [], userUtterance: '길 좀 알려주세요' });
 assert.equal(ok.tierUsed, 'tier3'); assert.equal(ok.reply, '저쪽 골목으로 쭉 가시면 돼요.'); assert.equal(ok.model, T.cfg.tier3[1]);
 const down = await new NemotronBridge({ tier: 'tier3', fetchFn: async () => { throw Error('gpu'); } }).generateDialogue({ npc: c0, interlocutor: ir, worldCtx: {}, memories: [], userUtterance: '안녕' });
 assert.equal(down.tierUsed, 'tier0'); assert.equal(down.fallbackUsed, true);
@@ -71,6 +71,6 @@ assert.ok(T.ui.dh.includes('value=\"tier3\"') && T.ui.dh.includes('id=\"ni-lm\"'
 assert.ok(!fs.readFileSync('src/npc/index.js', 'utf8').includes('@huggingface'), 'model runtime must not be bundled');
 // 7. 시민으로 살아보기: 드로어 버튼, 문구, 시간대 표가 있다.
 assert.ok(T.ui.dh.includes('id=\"ni-live\"'));
-assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
+assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok', 'late', 'ask', 'qtk', 'qdone', 'qmem', 'um', 'umem'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
 assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring');
