@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * hlod-add-tall.mjs — [BLDG-C30b] 원거리 HLOD(hlod.bin)에 높이 문턱 이상 건물을 덧붙이는 후처리
+ * hlod-add-tall.mjs, [BLDG-C30b] 원거리 HLOD(hlod.bin)에 높이 문턱 이상 건물을 덧붙이는 후처리
  *
  * 왜: build-seoul-25gu.mjs는 청크마다 h≥16m, bbox≥110㎡ 중 상위 8동만 HLOD 블록으로 굽는다. 고층이 몰린 청크(잠실 아파트 단지 등)는
  *     Mid(약 1.9km) → HLOD 전환에서 수십 동이 8동으로 줄어 스카이라인이 듬성해졌다(C29 조사). C30 측정에서 40m 문턱안 채택
- *     (블록 13,291 → 21,745, initialBootBytes +202,896B, DC 불변 — 인스턴스 1회 그리기).
+ *     (블록 13,291 → 21,745, initialBootBytes +202,896B, DC 불변, 인스턴스 1회 그리기).
  *
  * 하는 일: 기존 블록,순서는 그대로 두고, h ≥ MIN_H, bbox ≥ 110㎡ 인 청크 건물 중 기존 블록과 같은 건물(중심 0.6m, 높이 0.15m 안)이
  *   아닌 것을 빌드와 같은 규칙으로 뒤에 붙인다: 중심 = 꼭짓점 평균, 크기 = minAreaRect w*d를 4~120m로 자름, yaw = 그 회전, 용도 = k.
- *   새 블록 순서 = 청크 파일 이름 정렬 → 청크 안 건물 순서(결정적). 색은 임시 회색(128) — 아래 순서대로 recolor-hlod.mjs가 칠한다.
+ *   새 블록 순서 = 청크 파일 이름 정렬 → 청크 안 건물 순서(결정적). 색은 임시 회색(128), 아래 순서대로 recolor-hlod.mjs가 칠한다.
  *   manifest.json이 같은 폴더에 있으면 hlod.blocks, hlod.bytes, stats.hlodBlocks, stats.hlodBytes,
  *   stats.initialBootBytes(= initial3x3Bytes + initialTerrainBytes + hlod 원시, audit-conflicts.mjs와 같은 식)를 고친다.
  *
@@ -40,7 +40,7 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 const hlodFile = path.join(CD, 'hlod.bin');
 const base = decodeHLOD(ab(hlodFile));
 
-// 기존 블록 10m 격자 — 같은 건물 판정
+// 기존 블록 10m 격자, 같은 건물 판정
 const grid = new Map(), gk = (x, z) => Math.floor(x / 10) + ',' + Math.floor(z / 10);
 for (const b of base) { const k = gk(b.cx, b.cz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(b); }
 const inBase = (cx, cz, h) => {

@@ -1,11 +1,11 @@
 """
-scripts/blender/gen_seoul_racing_props.py — Blender 4.0.2 Headless Seoul Street Racing Circuit Props (Push 13)
+scripts/blender/gen_seoul_racing_props.py, Blender 4.0.2 Headless Seoul Street Racing Circuit Props (Push 13)
 
 Generates 3 sleek, motorsport-grade, single-mesh vertex-colored (COLOR_0) 3D assets
 (1:1 meters, Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/race-start-arch.glb       — Seoul Street Circuit Start/Finish Timing Arch (~16.4m span x ~6.85m tall, < 720 tris, < 38 KB)
-  2. public/models/race-checkpoint-pylon.glb — Seoul Street Circuit Checkpoint Gate Pylon + Apex Curb (~1.2m x ~4.3m tall, < 420 tris, < 24 KB)
-  3. public/models/race-brake-board.glb      — FIA-Style Retro-Reflective Braking-Zone Distance Marker Board (~1.3m x ~2.16m tall, -0.35m skirt, < 260 tris, < 18 KB)
+  1. public/models/race-start-arch.glb, Seoul Street Circuit Start/Finish Timing Arch (~16.4m span x ~6.85m tall, < 720 tris, < 38 KB)
+  2. public/models/race-checkpoint-pylon.glb, Seoul Street Circuit Checkpoint Gate Pylon + Apex Curb (~1.2m x ~4.3m tall, < 420 tris, < 24 KB)
+  3. public/models/race-brake-board.glb, FIA-Style Retro-Reflective Braking-Zone Distance Marker Board (~1.3m x ~2.16m tall, -0.35m skirt, < 260 tris, < 18 KB)
 
 All models:
   - Single merged mesh 'Asset' per GLB for minimal draw calls

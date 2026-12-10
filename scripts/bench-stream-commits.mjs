@@ -55,7 +55,7 @@ globalThis.Worker = class {
   _emit(m) { setImmediate(() => { for (const f of [...this.ls]) f({ data: m }); }); }
   postMessage(m) {
     setImmediate(() => {
-      // 같은 (청크, LOD) 빌드는 첫 실제 워커 출력을 구조 복제로 재생(새 ArrayBuffer — 전송과 같은 소유권). 실제 빌드 2,000회는 수 분이라 회귀 테스트로 과함
+      // 같은 (청크, LOD) 빌드는 첫 실제 워커 출력을 구조 복제로 재생(새 ArrayBuffer, 전송과 같은 소유권). 실제 빌드 2,000회는 수 분이라 회귀 테스트로 과함
       const ck = m.type === 'build' && `${m.key}|${m.lod}`, hit = ck && buildCache.get(ck);
       if (hit) return this._emit({ ...structuredClone(hit), id: m.id });
       replyTo = ck ? { _emit: r => { if (r.type === 'built') buildCache.set(ck, structuredClone(r)); this._emit(r); } } : this;

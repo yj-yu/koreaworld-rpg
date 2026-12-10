@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// 저장소 텍스트 파일의 가운뎃점(U+00B7)을 쉼표로 바꾼다. tests/community-oss.mjs 5번 검사와 같은 범위를 쓴다.
+// 저장소 텍스트 파일의 가운뎃점(U+00B7), 줄표(U+2014), 반줄표(U+2013)를 쉼표 등 자연스러운 문장부호로 바꾼다.
+// tests/community-oss.mjs 5번 검사와 같은 범위(scripts/lib/text-files.mjs)를 쓴다.
 // 사용: node scripts/strip-middle-dot.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixAiPunct, hasAiPunct } from './lib/ai-punct.mjs';
+import { TEXT_EXTS, SKIP_DIRS } from './lib/text-files.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml', '.css', '.txt']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist']);
-const DOT = String.fromCharCode(0xb7);
 const check = process.argv.includes('--check');
 const changed = [];
 
@@ -19,9 +19,9 @@ function walk(dir) {
     if (!ent.isFile()) continue;
     if (!TEXT_EXTS.has(path.extname(ent.name).toLowerCase()) && ent.name !== 'LICENSE') continue;
     const txt = fs.readFileSync(full, 'utf8');
-    if (!txt.includes(DOT)) continue;
+    if (!hasAiPunct(txt)) continue;
     changed.push(path.relative(ROOT, full));
-    if (!check) fs.writeFileSync(full, txt.replaceAll(` ${DOT} `, ', ').replaceAll(DOT, ','));
+    if (!check) fs.writeFileSync(full, fixAiPunct(txt));
   }
 }
 walk(ROOT);

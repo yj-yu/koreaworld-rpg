@@ -24,7 +24,7 @@ body:
   - type: textarea
     id: payload
     attributes:
-      label: "기여 JSON (인게임 '🤝 오픈소스'에서 자동 생성됨 — 선택 사항)"
+      label: "기여 JSON (인게임 '🤝 오픈소스'에서 자동 생성됨, 선택 사항)"
       description: "비워 두셔도 메인테이너나 기여자가 JSON으로 변환해 반영합니다."
       render: json
       placeholder: |

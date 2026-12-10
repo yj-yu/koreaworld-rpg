@@ -405,7 +405,7 @@ def build_contemporary_wings(plinth, brick, basalt, glass, em_warm):
     Minsuk Cho / Min Hyun-jun contemporary MMCA Seoul monolithic gallery boxes arranged
     around the central Exhibition Madang & northern Sculpture Madang courtyards.
     """
-    # 1. SEOUL BOX (서울박스) — Iconic tall central monolithic dark-terracotta/basalt pavilion (h = 19.2 m!)
+    # 1. SEOUL BOX (서울박스), Iconic tall central monolithic dark-terracotta/basalt pavilion (h = 19.2 m!)
     add_gallery_box(
         basalt, brick, glass, em_warm,
         cx=-34.0, cz=-4.0, w=24.0, h=15.4, d=34.0,
@@ -420,7 +420,7 @@ def build_contemporary_wings(plinth, brick, basalt, glass, em_warm):
         glass.box(-46.16, DECK_Y + 0.2, lz, 0.18, 4.5, 0.18, STEEL_MULLION, 0.96, cap_top=False)
 
     # 2. GLASS-WALLED SUNKEN MADANG GALLERY LINK (uniting 1928 brick wing to east pavilion!)
-    # Sits strictly in lx=[-22..+18], lz=[+14..+26] — 100% clear of Jongchinbu (lx>=+26)!
+    # Sits strictly in lx=[-22..+18], lz=[+14..+26], 100% clear of Jongchinbu (lx>=+26)!
     basalt.box(-2.0, DECK_Y + 6.6, 20.0, 42.0, 0.72, 12.6, CANOPY_STEEL, 1.00, cap_top=True, cap_bot=True)
     glass.box(-2.0, DECK_Y, 20.0, 39.0, 6.6, 10.6, GLASS_DARK, 1.02, cap_top=False)
     # Luminous double-height glass-walled courtyard facade facing north (-Z into Exhibition Madang!)

@@ -1,7 +1,7 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — cheongwadae (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, cheongwadae (src/landmarks/index.js에서 무변경 이전)
 
 export function buildCheongwadae(A) {
-  // 청와대 본관 — 북악산 사면 -8m 스커트 + 백색 화강암 대계단,10열주 + 15만장 코발트 청기와 곡선 팔작지붕
+  // 청와대 본관, 북악산 사면 -8m 스커트 + 백색 화강암 대계단,10열주 + 15만장 코발트 청기와 곡선 팔작지붕
   A.box('stone', 0, -8, 0, 86, 10.6, 34, 0, 0xd8d3c7);
   // 남측 의전 대계단 & 화강석 난간
   // [SENTINEL-13b] Tie the ceremonial steps into the existing 10 m DEM approach.

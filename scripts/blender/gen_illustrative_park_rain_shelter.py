@@ -10,6 +10,7 @@ Pass -- --pipe-collars to export the chamfered-plinth variant with downpipe coll
 Pass -- --matte-roof to export the pipe-collar variant with matte painted roofing.
 Pass -- --split-clamps to export the matte-roof variant with bolted collar closures.
 Pass -- --plate-washers to export the split-clamp variant with detailed post anchors.
+Pass -- --gutter-cradles to export the plate-washer variant with folded gutter supports.
 """
 import math
 import sys
@@ -36,6 +37,7 @@ PIPE_COLLARS_FILENAME = "park-rain-shelter-illustrative-pipe-collars.glb"
 MATTE_ROOF_FILENAME = "park-rain-shelter-illustrative-matte-roof.glb"
 SPLIT_CLAMPS_FILENAME = "park-rain-shelter-illustrative-split-clamps.glb"
 PLATE_WASHERS_FILENAME = "park-rain-shelter-illustrative-plate-washers.glb"
+GUTTER_CRADLES_FILENAME = "park-rain-shelter-illustrative-gutter-cradles.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -143,6 +145,20 @@ def make_gutter(formed_rim=False):
     return part
 
 
+def make_gutter_cradle(x):
+    # Seat the short heel in the rear beam, follow the gutter floor, then
+    # fold upward against the outside wall below its formed bead.
+    profile = (
+        (0.795, 2.388), (0.806, 2.388), (0.806, 2.351),
+        (1.097, 2.351), (1.108, 2.394), (1.115, 2.393),
+        (1.102, 2.344), (0.801, 2.344), (0.795, 2.350),
+    )
+    part = extrude_eave_profile(profile, half_span=0.0225)
+    for vertex in part.verts:
+        vertex.co.x += x
+    return part
+
+
 def make_downspout():
     part = bmesh.new()
     bend_radius = 0.09
@@ -225,7 +241,8 @@ def make_knee_brace(x, side):
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
          pipe_collars=False, matte_roof=False, split_clamps=False,
-         plate_washers=False):
+         plate_washers=False, gutter_cradles=False):
+    plate_washers = plate_washers or gutter_cradles
     split_clamps = split_clamps or plate_washers
     matte_roof = matte_roof or split_clamps
     pipe_collars = pipe_collars or matte_roof
@@ -333,7 +350,12 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
     )
     add_part(mesh, colors, extrude_eave_profile(apron, half_span=1.645), SEAM)
     for x in (-1.32, 0, 1.32):
-        box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
+        if gutter_cradles:
+            # Shift the outlet-side strap laterally to clear the downspout.
+            center_x = PIPE_X + 0.065 if x == PIPE_X else x
+            add_part(mesh, colors, make_gutter_cradle(center_x), BASE_PLATE)
+        else:
+            box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
 
     # An outlet drops beside a rear post, with two ties back to the frame.
     add_part(mesh, colors, make_downspout(), FRAME, smooth=True)
@@ -386,6 +408,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = SPLIT_CLAMPS_FILENAME
     if plate_washers:
         filename = PLATE_WASHERS_FILENAME
+    if gutter_cradles:
+        filename = GUTTER_CRADLES_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True, finishes=finishes)
 
@@ -397,4 +421,5 @@ if __name__ == "__main__":
          gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args,
          chamfered_plinths="--chamfered-plinths" in args,
          pipe_collars="--pipe-collars" in args, matte_roof="--matte-roof" in args,
-         split_clamps="--split-clamps" in args, plate_washers="--plate-washers" in args)
+         split_clamps="--split-clamps" in args, plate_washers="--plate-washers" in args,
+         gutter_cradles="--gutter-cradles" in args)

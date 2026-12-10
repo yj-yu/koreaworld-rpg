@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * recolor-hlod.mjs — [BLDG-C21] 원거리 HLOD(public/chunks/hlod.bin) 블록 색만 다시 굽는 후처리
+ * recolor-hlod.mjs, [BLDG-C21] 원거리 HLOD(public/chunks/hlod.bin) 블록 색만 다시 굽는 후처리
  *
  * 왜: build-seoul-25gu.mjs가 HLOD 블록을 용도별 단색(KIND_HLOD_RGB, 저층 주거 = 베이지)으로 구워서,
  *     Mid(워커가 건물별 외벽 팔레트로 칠함) → HLOD 전환(약 1.9km)에서 색이 단색으로 바뀌었다.
@@ -50,7 +50,7 @@ if (!Array.isArray(GLASS) || !WALL[0]) throw new Error('워커 팔레트 형식�
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const toByte = v => Math.max(0, Math.min(255, Math.round(v * HLOD_DIM * 255)));
 
-// 실측 건물색 레지스트리(public/data/building-colors.json) 반영 — 원거리 HLOD에서도 에그옐로우,교보타워 등 실제 외벽색 유지
+// 실측 건물색 레지스트리(public/data/building-colors.json) 반영, 원거리 HLOD에서도 에그옐로우,교보타워 등 실제 외벽색 유지
 const bcPath = path.join(ROOT, 'public/data/building-colors.json');
 const BLDG_COL = fs.existsSync(bcPath)
   ? (JSON.parse(fs.readFileSync(bcPath, 'utf8')).buildings || []).map(b => {
@@ -68,7 +68,7 @@ const BLDG_COL = fs.existsSync(bcPath)
 const oldBuf = ab(path.join(CD, 'hlod.bin'));
 const blocks = decodeHLOD(oldBuf);
 
-// 청크별 건물 중심(꼭짓점 평균) 캐시 — 블록은 청크 순서로 들어 있어 작은 LRU로 충분
+// 청크별 건물 중심(꼭짓점 평균) 캐시, 블록은 청크 순서로 들어 있어 작은 LRU로 충분
 const cache = new Map();
 function centers(tx, tz) {
   const key = tx + ',' + tz;
@@ -93,7 +93,7 @@ const out = blocks.map(b => {
   for (const c of centers(Math.floor(b.cx / CHUNK_SIZE), Math.floor(b.cz / CHUNK_SIZE))) {
     if (Math.abs(c.o.h - b.h) > MATCH_DH || c.o.pts.length < 6) continue;
     const d = Math.hypot(c.cx - b.cx, c.cz - b.cz);
-    if (d < bd) { bd = d; best = c; } // 동률이면 먼저 나온 건물(청크 내 순서) — 결정적
+    if (d < bd) { bd = d; best = c; } // 동률이면 먼저 나온 건물(청크 내 순서), 결정적
   }
   if (!best) { unmatched++; return b; }
   matched++;

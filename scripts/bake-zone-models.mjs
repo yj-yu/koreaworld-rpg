@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * bake-zone-models.mjs — 캠퍼스 존 기념물을 GLB 로 굽는다 (데이터 단계, 런타임 JS 0 B).
+ * bake-zone-models.mjs, 캠퍼스 존 기념물을 GLB 로 굽는다 (데이터 단계, 런타임 JS 0 B).
  *
  * 존 JSON 의 기념물 중 model 과 plaza 가 있는 것을 scripts/lib/zone-plaza-model.mjs 로 지오메트리로 만들고,
  * 무늬 이미지 두 장(포장 타일, 아틀라스: 교표,콘크리트 판,담장 글씨)을 그려 public/<model> 에 GLB 한 파일로 쓴다.

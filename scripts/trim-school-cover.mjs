@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * trim-school-cover.mjs — [BLDG-B87] Trim the terrain cover-4 (school masato) blotch to the school-yard plate rectangle (data step, runtime JS 0 B).
+ * trim-school-cover.mjs, [BLDG-B87] Trim the terrain cover-4 (school masato) blotch to the school-yard plate rectangle (data step, runtime JS 0 B).
  *   gpu-a school1 ①: the cover-4 dirt (fix-dem-roads 2a-school, flood fill on the 10 m grid) spreads 10 m+ beyond the plate as a blurry blotch.
  *   Rule: for each plate in chunks/bake.json (slot school-yard; [B88] the plate rectangle itself, cell-based rows included).
  *     A cell-based row's size comes from the cover cells, so a trim changes the row, which changes the plate. The script repeats trim → build-playgrounds → bake until it reaches a fixed point (see the end).
  *     Starting from the cover-4 tile vertices inside the plate rectangle, flood-fill the connected cover-4 component (4-neighbour, 10 m).
  *     Vertices of that component farther than 5 m outside the rectangle (box distance, local axes) become cover 0 (urban).
  *     Inside + 5 m stays 4, so the vertex-colour blend ends under the plate's curb.
- *   Components without a plate are left as they are (their blotch is the only yard visual). The overview (80–100 m, fallback outside tiles) is unchanged.
+ *   Components without a plate are left as they are (their blotch is the only yard visual). The overview (80~100 m, fallback outside tiles) is unchanged.
  *   Cover 0 and 4 both have tree probability 0 in the worker, and buildings and roads don't read cover, so only ground colour and the minimap change.
  *   Deterministic. After the loop reaches its fixed point, a second run changes nothing (--check exit 0).
  * Order: fix-dem-roads → build-playgrounds → flatten-school-yards → build-playgrounds → bake-school-yard → this → build-playgrounds --check → bake-school-yard --check.

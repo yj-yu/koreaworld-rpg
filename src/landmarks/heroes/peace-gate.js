@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — peace-gate ([JS-DIET-8] localFrame 재사용)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, peace-gate ([JS-DIET-8] localFrame 재사용)
 import { PEACE_GATE_SPEC, UV_METRIC, LandmarkAssembler, peaceGateBlockPts, localFrame } from '../index.js';
 
 export function buildPeaceGate(A) {
