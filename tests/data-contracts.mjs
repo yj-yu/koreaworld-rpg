@@ -151,7 +151,7 @@ assert.ok(rows(seoulStreams, s => text(s.id) && text(s.name) && tuple(s.c, 2) &&
 const seoulMarkets = json('seoul-markets.json');
 assert.ok(rows(seoulMarkets, m => text(m.id) && text(m.name) && tuple(m.c, 2) && [m.a, m.m, m.s].every(points => Array.isArray(points) && points.length > 0 && points.every(point => tuple(point, 3)))));
 const seoulCommunity = json('seoul-community-props.json');
-const communityKeys = ['f', 'w', 'p', 'd', 'b', 't', 'g', 's', 'a', 'r', 'h', 'u', 'l', 'o', 'e', 'n', 'k', 'C', 'v', 'q', 'x', 'i', 'm', 'j', 'y', 'z', 'B', 'D', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'L', 'T', 'M', 'O', 'E', 'A', 'Z', 'V', 'X', 'I', 'Q', 'N', 'Y', 'J', 'S5'];
+const communityKeys = ['f', 'w', 'p', 'd', 'b', 't', 'g', 's', 'a', 'r', 'h', 'u', 'l', 'o', 'e', 'n', 'k', 'C', 'v', 'q', 'x', 'i', 'm', 'j', 'y', 'z', 'B', 'D', 'F', 'S', 'K', 'H', 'R', 'P', 'G', 'W', 'U', 'L', 'T', 'M', 'O', 'E', 'A', 'Z', 'V', 'X', 'I', 'Q', 'N', 'Y', 'J', 'S5', 'E6', 'F6', 'S6', 'W6', 'D6', 'B6', 'T6', 'P6'];
 assert.ok(rows(seoulCommunity, s => text(s.id) && text(s.name) && tuple(s.c, 2) &&
   communityKeys.every(k => Array.isArray(s[k]) && s[k].every(point => tuple(point, 3) || tuple(point, 4))) &&
   communityKeys.some(k => s[k].length > 0)));

@@ -83,11 +83,17 @@ try {
 }
 
 const { COVER_COL, groundMottle } = await import('../src/chunk-format.js');
-assert.ok(COVER_COL[0][1] > COVER_COL[0][0] + 0.08 && COVER_COL[0][1] > COVER_COL[0][2] + 0.12, 'default cover=0 palette must be natural green lawn rather than pale gray');
-for (const [x, z] of [[-2820, 9180], [-3242, 8932], [0, 0], [4200, -1800], [-650, 6420]]) {
-  const gc = [...COVER_COL[0]];
-  groundMottle(0, x, z, gc);
-  assert.ok(gc[1] > gc[0] + 0.04 && gc[1] > gc[2] + 0.06, `groundMottle(0, ${x}, ${z}) must remain grassy green-dominant: ${gc}`);
-  assert.ok(Math.max(...gc) < 0.48, `groundMottle(0, ${x}, ${z}) must not blow out to chalky white/gray: ${gc}`);
+assert.ok(Math.max(...COVER_COL[0]) <= 0.30, 'default cover=0 base must be grounded concrete rather than chalky white');
+let concreteCount = 0, grassCount = 0;
+for (let x = -4000; x <= 4000; x += 120) {
+  for (let z = -4000; z <= 4000; z += 120) {
+    const gc = [...COVER_COL[0]];
+    groundMottle(0, x, z, gc);
+    assert.ok(Math.max(...gc) < 0.45, `groundMottle(0, ${x}, ${z}) must not blow out to white: ${gc}`);
+    if (gc[1] > gc[0] + 0.05 && gc[1] > gc[2] + 0.07) grassCount++;
+    else if (Math.abs(gc[0] - gc[1]) < 0.03) concreteCount++;
+  }
 }
-console.log('[PASS] R07/SENTINEL-14c shader composition, cache key, grassy default ground palette, and R15 weather PBR uniform lifecycle');
+const total = Math.floor(8000 / 120 + 1) ** 2;
+assert.ok(concreteCount > total * 0.35 && grassCount > total * 0.15, `expected balanced concrete+grass mix, got concrete=${concreteCount}/${total}, grass=${grassCount}/${total}`);
+console.log(`[PASS] R07/SENTINEL-14c shader composition, balanced concrete(${Math.round(concreteCount / total * 100)}%)+grass(${Math.round(grassCount / total * 100)}%) urban ground, and R15 weather PBR lifecycle`);
