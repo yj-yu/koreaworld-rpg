@@ -1,7 +1,7 @@
 // Seoul Real Traffic Signal Table Builder (EPSG:5186 -> WGS84 -> Seoul World -> compact binary SSIG v1)
 // Source: Seoul Open Data / User Drive dataset "서울시 교차로 및 횡단보도 시설 위치정보_20260824.xlsx"
 // License / Provenance: Public data from Seoul Metropolitan Government (서울특별시 교통정보과 / 공공누리)
-// Usage: node scripts/build-seoul-signals.mjs [path/to/seoul_intersections.xlsx]
+// Usage: node scripts/build-seoul-signals.mjs [path/to/seoul_intersections.xlsx], then node scripts/build-osm-signal-gaps.mjs (OSM gap fill)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -150,7 +150,7 @@ function haversineM(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-function buildRoadGrid(mapRoads) {
+export function buildRoadGrid(mapRoads) {
   const grid = new Map();
   const CELL = 100;
   const key = (gx, gz) => ((gx + 2048) << 12) | (gz + 2048);
@@ -189,7 +189,7 @@ function buildRoadGrid(mapRoads) {
   };
 }
 
-function normPi(a) {
+export function normPi(a) {
   const PI = Math.PI;
   return ((a % PI) + PI) % PI;
 }
