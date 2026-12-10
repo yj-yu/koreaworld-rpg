@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_wall_light.py
 Append `-- --mounting-washers` to export the washer variant.
+Append `-- --beveled-hood` to export the beveled hood variant.
 """
 import argparse
 import math
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-alley-wall-light-illustrative.glb"
 WASHER_FILENAME = "seoul-alley-wall-light-illustrative-mounting-washers.glb"
+HOOD_FILENAME = "seoul-alley-wall-light-illustrative-beveled-hood.glb"
 
 
 def chamfered_shell(profiles, lens_profile=()):
@@ -122,7 +124,9 @@ def mounting_washer(z):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mounting-washers", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--mounting-washers", action="store_true")
+    variants.add_argument("--beveled-hood", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -136,13 +140,22 @@ def main():
     add_part(mesh, colors, plate, (0.27, 0.31, 0.32))
 
     # The top of the rim projects farther than the bottom to form the rain hood.
-    body = chamfered_shell([
+    hood_profiles = [
         (0.118, -0.064, 0.062, 0.013, 0.011, 0.011),
         (0.140, -0.075, 0.075, 0.013, 0.083, 0.123),
         (0.135, -0.070, 0.066, 0.011, 0.094, 0.135),
-        (0.116, -0.053, 0.043, 0.010, 0.094, 0.135),
-        recess_profile(0.109, -0.049, 0.037, 0.009, 0.0875),
-    ])
+    ]
+    if args.beveled_hood:
+        # Cast a 3 mm lead-in around the aperture so the edge catches
+        # grazing light while the original outer profile sets the footprint.
+        hood_profiles.extend([
+            (0.119, -0.056, 0.046, 0.011, 0.094, 0.135),
+            (0.116, -0.053, 0.043, 0.010, 0.091, 0.132),
+        ])
+    else:
+        hood_profiles.append((0.116, -0.053, 0.043, 0.010, 0.094, 0.135))
+    hood_profiles.append(recess_profile(0.109, -0.049, 0.037, 0.009, 0.0875))
+    body = chamfered_shell(hood_profiles)
     add_part(mesh, colors, body, (0.34, 0.39, 0.40))
 
     # Seat each rear face into its support so only the exposed seal and lens read.
@@ -169,6 +182,8 @@ def main():
         add_part(mesh, colors, socket_head(z), (0.52, 0.54, 0.53))
 
     filename = WASHER_FILENAME if args.mounting_washers else FILENAME
+    if args.beveled_hood:
+        filename = HOOD_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78,
                         metallic=0.0, illustrative=True)
 
