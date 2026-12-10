@@ -25,3 +25,7 @@
 | `onnx-community/NVIDIA-Nemotron-3-Nano-4B-BF16-ONNX` | 약 2.3GB | NVIDIA Open Model License | 데스크톱 GPU, 공식 지원 언어는 영어 |
 
 - 2026-12-10 조사: "Nemotron Korean" 전용 모델은 없습니다. 한국어 쪽은 데이터셋 Nemotron-Personas-Korea(시민 데이터의 출처)이고, 네이버가 참여한 Nemotron 4는 2027년 초 공개 예정입니다.
+
+## 서서 통화하는 대기 포즈
+
+멈춰 선 시민 일부(일상 동작 확률의 40%)는 왼손을 귀에 대고 통화한다. Blender 없이 `node scripts/bake-citizen-phone-pose.mjs`가 기존 Idle 4프레임을 바탕으로 왼쪽 위팔, 아래팔, 손목 스키닝 행렬만 돌려 `walk-bones.bin` 아키타입마다 프레임 20~23으로 덧붙인다 (24프레임, 텍스처 높이 216). 관절 위치는 GLB 정점의 본 블렌드 구역에서 추정한다. 오른손에 가방이나 지팡이를 든 아키타입이 있어 왼팔을 쓴다. 셰이더는 인스턴스 `aAnim.y`가 -1이면 통화 프레임을 고른다.

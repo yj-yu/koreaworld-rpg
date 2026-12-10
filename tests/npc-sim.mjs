@@ -678,16 +678,17 @@ await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest
   const ba = pack.boneAnimation;
   assert.ok(ba && ba.file === 'models/citizens/walk-bones.bin', 'manifest missing boneAnimation metadata');
   assert.equal(ba.archetypes, 9);
-  assert.equal(ba.framesPerArchetype, 20);
+  assert.equal(ba.framesPerArchetype, 24);
+  assert.equal(ba.phoneFrames, 4);
   assert.equal(ba.walkFrames, 16);
   assert.equal(ba.idleFrames, 4);
   assert.equal(ba.bones, 20);
   assert.equal(ba.texWidth, 60);
-  assert.equal(ba.texHeight, 180);
+  assert.equal(ba.texHeight, 216);
   const bonesPath = path.join(ROOT, 'public', ba.file);
   assert.ok(fs.existsSync(bonesPath), 'Missing public/models/citizens/walk-bones.bin');
   const bonesBuf = fs.readFileSync(bonesPath);
-  assert.equal(bonesBuf.length, 9 * 20 * 20 * 12 * 2, `Expected 86400 B walk-bones.bin, got ${bonesBuf.length}`);
+  assert.equal(bonesBuf.length, 9 * 24 * 20 * 12 * 2, `Expected 103680 B walk-bones.bin, got ${bonesBuf.length}`);
   assert.equal(bonesBuf.length, ba.bytes);
   assert.equal(crypto.createHash('sha256').update(bonesBuf).digest('hex'), ba.sha256, 'walk-bones.bin SHA-256 mismatch');
   // Verify Idle frame 0 (frame 16) is exact identity for archetype 0 bone 0
