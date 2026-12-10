@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_soil_rake.py
 Append -- /absolute/output.glb --blockout to export straight tines for comparison.
+Append -- --contoured-grip to export the separate contoured-handle variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-park-soil-rake-illustrative.glb"
+GRIP_FILENAME = "seoul-park-soil-rake-illustrative-contoured-grip.glb"
 STEEL = (0.25, 0.30, 0.29)
 EDGE = (0.43, 0.46, 0.44)
 WOOD = (0.68, 0.47, 0.29)
@@ -84,10 +86,47 @@ def add_handle_socket(mesh, colors, shaft_start, rotation):
                                     rivet_center, rot=rivet_rotation), EDGE)
 
 
+def add_contoured_handle(mesh, colors, start, rotation, length):
+    """Turn a palm swell and a rounded butt into the end of the timber shaft."""
+    profile = (
+        (0, 0.013),
+        (length - 0.195, 0.0147),
+        (length - 0.140, 0.0152),
+        (length - 0.075, 0.017),
+        (length - 0.025, 0.0175),
+        (length - 0.006, 0.0165),
+        (length - 0.002, 0.0148),
+        (length, 0.0115),
+    )
+    segments = 12
+    rings = []
+    for distance, radius in profile:
+        ring = []
+        for index in range(segments):
+            angle = tau * index / segments
+            offset = Vector((radius * cos(angle), radius * sin(angle), distance))
+            ring.append(mesh.verts.new(start + rotation @ offset))
+        colors.update(dict.fromkeys(ring, WOOD))
+        rings.append(ring)
+
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(segments):
+            following = (index + 1) % segments
+            face = mesh.faces.new((lower[index], lower[following],
+                                   upper[following], upper[index]))
+            face.smooth = True
+    mesh.faces.new(list(reversed(rings[0])))
+    end = mesh.faces.new(rings[-1])
+    for edge in end.edges:
+        edge.smooth = False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", nargs="?", type=Path, default=Path(OUT_DIR) / FILENAME)
-    parser.add_argument("--blockout", action="store_true")
+    parser.add_argument("output", nargs="?", type=Path)
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--contoured-grip", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
@@ -109,12 +148,17 @@ def main():
     shaft_end = Vector((0, 0.305, 1.426))
     axis = shaft_end - shaft_start
     rotation = Vector((0, 0, 1)).rotation_difference(axis.normalized()).to_matrix()
-    add_part(mesh, colors, make_cyl(0.013, 0.015, axis.length, 12,
-                                    (shaft_start + shaft_end) / 2, rot=rotation), WOOD)
+    if args.contoured_grip:
+        add_contoured_handle(mesh, colors, shaft_start, rotation, axis.length)
+    else:
+        add_part(mesh, colors, make_cyl(0.013, 0.015, axis.length, 12,
+                                        (shaft_start + shaft_end) / 2, rot=rotation), WOOD)
     add_handle_socket(mesh, colors, shaft_start, rotation)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-    finalize_and_export(str(args.output.resolve()), mesh, colors,
+    filename = GRIP_FILENAME if args.contoured_grip else FILENAME
+    output = args.output or Path(OUT_DIR) / filename
+    finalize_and_export(str(output.resolve()), mesh, colors,
                         roughness=0.56, metallic=0.35, illustrative=True,
                         finishes=(("Sealed timber", {WOOD}, 0.74, 0.0),))
 
