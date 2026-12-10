@@ -384,7 +384,7 @@ export function fuseRealBusStops(graph, pts) {
   busStops.length = 0;
   for (const [eid, m] of best) {
     const e = edges[eid];
-    e.stopS = Mmin(e.L - 30, Mmax(30, m.s));
+    e.stopS = Mmax(18, Mmin(e.L - 30, Mmax(30, m.s)));
     e.sn = pts.nameOf(m.i) || '정류소';
     busStops.push({ name: e.sn, edgeId: eid, x: pts.xs[m.i], z: pts.zs[m.i], real: 1 });
   }
