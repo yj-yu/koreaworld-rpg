@@ -14,12 +14,19 @@ const HALO_BG = ['#1c2129', '#342218', '#182840', '#16382c', '#461d22'];
 const CAT = ['012', '345', '65', '34', '04', '01'];
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-const COLS = 8, CW = 384, CH = 96, MAX_N = 320, VPS = 20, IPS = 30;
+const COLS = 8, CW = 384, CH = 96, MAX_N = 1200, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
 const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// 간판엔 지점명(서울대입구역점, 2호점, 본점)을 쓰지 않습니다. 프랜차이즈는 실제 간판 표기로(씨유 -> CU)
+const BRANDS = 'CU:씨유|GS25:지에스25|세븐일레븐|이마트24|미니스톱|스타벅스|투썸플레이스|이디야커피|이디야|메가커피|메가MGC커피|컴포즈커피|빽다방|할리스|파스쿠찌|커피빈|폴바셋|공차|설빙|던킨|파리바게뜨|뚜레쥬르|배스킨라빈스|교촌치킨|BBQ:비비큐|bhc:비에이치씨|굽네치킨|네네치킨|처갓집양념치킨|푸라닭|맘스터치|롯데리아|맥도날드|버거킹|KFC:케이에프씨|써브웨이|도미노피자|피자헛|파파존스|엽기떡볶이|신전떡볶이|본죽|김밥천국|마녀김밥|올리브영|다이소|노브랜드|홈플러스익스프레스|이마트에브리데이|GS더프레시|롯데슈퍼|하나로마트|다비치안경|으뜸50안경|박승철헤어스투디오|준오헤어|리안헤어'.split('|').map(b => { const [a, k] = b.split(':'); return [k || a, a]; }).sort((a, b) => b[0].length - a[0].length);
+const KEEP_JEOM = /^(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|노래주점|단란주점|양품점)$/;
 const cleanName = s => {
   s = String(s || '').replace(/\u00B7/g, ',').replace(/_/g, ' ').split('(')[0].trim();
+  for (const [k, v] of BRANDS) if (s.startsWith(k) && (s.length === k.length || /점$/.test(s) || s[k.length] === ' ')) { s = v; break; }
+  const tk = s.split(' ');
+  while (tk.length > 1 && /(점|호점)$/.test(tk[tk.length - 1]) && !KEEP_JEOM.test(tk[tk.length - 1])) tk.pop();
+  s = tk.join(' ');
   if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
   s = (sp > 3 ? s.slice(0, sp) : s.slice(0, 11)).trim();
@@ -271,6 +278,14 @@ export function drawChannelSignCell(g, ox, oy, spec) {
 
 // 면 튜플: [0:ax, 1:az, 2:y0, 3:st, 4:yT, 5:eT, 6:nx, 7:nz, 8:ux, 9:uz, 10:L, 11:own, 12:isShop, 13:occ1, 14:occ2]
 export function planChunkSigns(shops, ctx) {
+  const g = planSignsGen(shops, ctx);
+  let r;
+  while (!(r = g.next()).done);
+  return r.value;
+}
+
+// 생성기: 간판 수가 많은 청크(1,000개+)도 메인 스레드에서 프레임마다 시간 예산만큼만 계획합니다
+export function* planSignsGen(shops, ctx) {
   const gBlds = ctx?.blds?.filter(b => b && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && b.k !== undefined);
   const pip = ctx?.pip;
   if (!gBlds?.length || !pip) return [];
@@ -316,6 +331,7 @@ export function planChunkSigns(shops, ctx) {
       if (a) for (const b of a) if (!b.gw && b.k !== 1 && b.k !== 7 && s[0] >= b.x0 - 17 && s[0] <= b.x1 + 17 && s[1] >= b.z0 - 17 && s[1] <= b.z1 + 17) nearB.add(b);
     }
     for (const b of nearB) {
+      yield;
       const eT = b.top - (b.ridge ? b.ridge[4] : 0), pts = b.pts, n = pts.length >> 1, sf = shopByB.get(b);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = pts[i * 2], az = pts[i * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1], L = Mhy(bx - ax, bz - az);
@@ -350,6 +366,7 @@ export function planChunkSigns(shops, ctx) {
 
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
+    if (!(i & 7)) yield;
     const [sx, sz, yawInt, cat, name] = real[i], yaw = yawInt * .01, dnx = Math.sin(yaw), dnz = Math.cos(yaw), scored = [];
     const gx0 = sx >> 5, gz0 = sz >> 5;
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
@@ -539,7 +556,7 @@ function finishGeo(B) {
 
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
-  let items = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
+  let items = null, gen = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
   const atlas = getSignAtlas();
   return {
     get total() { return n; },
@@ -547,7 +564,11 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
     step(deadlineMs, maxPerStep = 48, getEm = null) {
       if (disposed || mesh) return mesh;
       if (!items) {
-        items = planChunkSigns(shops, { ...ctx, heightAt });
+        gen ||= planSignsGen(shops, { ...ctx, heightAt });
+        let r;
+        do r = gen.next(); while (!r.done && performance.now() < deadlineMs);
+        if (!r.done) return null;
+        items = r.value; gen = null;
         n = items.length;
         if (!n) { disposed = true; return null; }
         if (performance.now() >= deadlineMs) return null;
@@ -570,6 +591,9 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         mesh.userData.isSign = true;
         mesh.userData.signCount = n;
         mesh.userData.signNames = items.map(it => it[8]);
+        // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다
+        mesh.userData.signInfo = items.map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat]);
+        mesh.userData.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]);
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
         return mesh;
@@ -579,7 +603,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      B = items = null;
+      B = items = gen = null;
     },
   };
 }
@@ -631,3 +655,4 @@ export function createChannelSign(spec = {}) {
   mesh.castShadow = mesh.receiveShadow = false;
   return mesh;
 }
+export { cleanName as cleanSignName };

@@ -30,7 +30,9 @@ export function parseRoadNames(ab) {
     }
     o += n * 4;
   }
-  return { names: meta.names, numbers: !!meta.numbers, src: meta.src, segs: new Float32Array(segs), grid };
+  // 전자지도엔 지하철 승강장,출입구 통로(예: 신촌역2호선외선승강장)도 도로로 들어 있어 이름이 로,길로 끝나는 실제 도로만 도로명판에 씁니다
+  const skip = meta.names.map(n => !/[로길]$/.test(n[0]));
+  return { names: meta.names, numbers: !!meta.numbers, src: meta.src, segs: new Float32Array(segs), grid, skip };
 }
 
 // 신호등 머리(x,z)에서 팔 방향(yaw)과 나란한 가장 가까운 도로 -> { ko, en, num, inc }
@@ -45,6 +47,7 @@ export function pickRoadName(R, x, z, yaw, maxD = 45) {
     for (const s of a) {
       if (seen?.has(s)) continue;
       (seen ||= new Set()).add(s);
+      if (R.skip?.[S[s * 6 + 4]]) continue;
       const o = s * 6, x0 = S[o], z0 = S[o + 1], vx = S[o + 2] - x0, vz = S[o + 3] - z0, L2 = vx * vx + vz * vz, L = Math.sqrt(L2);
       const t = Math.max(0, Math.min(1, ((x - x0) * vx + (z - z0) * vz) / L2)), d = Math.hypot(x - x0 - vx * t, z - z0 - vz * t);
       if (d > maxD) continue;

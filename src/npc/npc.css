@@ -176,6 +176,7 @@
 .npc-act-btn:hover { background: rgba(16, 185, 129, .36); }
 .npc-act-btn.spot { background: rgba(56, 189, 248, .18); border-color: rgba(56, 189, 248, .45); color: #bae6fd; }
 .npc-act-btn.spot:hover { background: rgba(56, 189, 248, .34); }
+.npc-act-btn.live { background: rgba(167, 139, 250, .2); border-color: rgba(167, 139, 250, .5); color: #ddd6fe; }
 .npc-act-btn.on { background: rgba(245, 158, 11, .24); border-color: rgba(251, 191, 36, .55); color: #fde68a; }
 .npc-exp-btn {
   all: unset; cursor: pointer; padding: 3px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;

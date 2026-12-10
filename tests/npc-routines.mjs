@@ -67,4 +67,8 @@ assert.match(llm, /export function get\(/); assert.match(wk, /device: 'webgpu'/)
 assert.equal(T.ui.dc.wm, 'onnx-community/Qwen3-0.6B-ONNX'); assert.equal(T.cfg.tier3[1], T.ui.dc.wm);
 assert.ok(T.ui.dh.includes('value=\"tier3\"') && T.ui.dh.includes('id=\"ni-lm\"'));
 assert.ok(!fs.readFileSync('src/npc/index.js', 'utf8').includes('@huggingface'), 'model runtime must not be bundled');
+// 7. 시민으로 살아보기: 드로어 버튼, 문구, 시간대 표가 있다.
+assert.ok(T.ui.dh.includes('id=\"ni-live\"'));
+assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
+assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring');

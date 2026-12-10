@@ -125,6 +125,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     const seen = new Set(), sh = new Set(), fp = [], inR = (x, z) => coll.roofAt(x, z, 1e9) > -1e8;
     // [BLDG-C82] 워커 1층 상가 띠 면(mats.shop 메시, 정점 4개 = 한 면, 앞 두 정점 = 변 양끝)의 변 중점 키(0.2m 격자, x*1e6 + z, |z*5| < 5e5라 겹침 없음)
     streamer.root?.traverse(c => c.material == streamer.mats.shop && !c.isBatchedMesh && c.geometry.attributes.position.array.forEach((x, v, P) => v % 12 || sh.add(Mround((x + P[v + 3]) * 2.5) * 1e6 + Mround((P[v + 2] + P[v + 5]) * 2.5))));
+    const sg = []; // 실제 상호 간판(1~2층) 자리 [x, z, 반폭]
+    for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.spots && sg.push(c.userData.spots);
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
     const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
@@ -246,6 +248,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         // [BLDG-B102] 한옥 대문(6): 문 폭(가운데 ±0.6m) 앞 1.5m(깊이 0.91 + 통로 0.6)에 이웃 벽이면 그 면은 뺌, 통로 0.6m 미만(진짜 막힘, 1/4 표본 89/527)만. 0.6~0.9m 통로는 실제 북촌 골목 폭과 맞아 그대로(리드 결정, C85 축소 탐침 무변)
         // [BLDG-B99] w(아파트,학교,업무 동): civic 담 변(src/civic-props.js A22~12m+ 변 중점 바깥 4.5m에서 2m 안 길)은 후보에서 뺌, 담(벽 바깥 1.5m)이 캐노피,편의점 앞을 가로지르던 것(1/4 표본 담 가로지름 846 중 아파트,학교 779)
         // [BLDG-B100] 길은 civic onRoad와 같은 c ≤ 7(segs는 c ≤ 5라 작은 길 앞 아파트 캐노피 담 90 남던 것), w = 변 최소 길이(아파트, 학교, 업무 12 / 한옥 대문 동 8, civic A26 k=2 낮은 집 담, 대문 앞 담 27)
+        // 실제 상호 간판이 붙은 벽 앞은 비움(입면 소품은 절차적 추정, 간판은 상가정보 실데이터)
+        if (sg.some(a => { for (let i = 0; i < a.length; i += 3) if (Mabs(a[i] - mx) < 40 && Mabs(a[i + 1] - mz) < 40 && Mabs((a[i] - mx) * nx + (a[i + 1] - mz) * nz) < 1 && Mabs((a[i] - mx) * nz - (a[i + 1] - mz) * nx) < hw + a[i + 2] + .4) return 1; })) continue;
         if (w && L >= w && streamer.roadSegsAround(mx + nx * 4.5, mz + nz * 4.5, 12, 7).some(s => rd(mx + nx * 4.5, mz + nz * 4.5, s) < 2)) continue;
         let minR = 99;
         // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b*C77b, 25*75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관,편의점 정면,차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리,맞벽면끼리 순서는 그대로
@@ -481,7 +485,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const low = isLowSpec?.();
       if (!low) {
         const c = streamer.committedCount;
-        const av = (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
+        let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++;
+        const av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
         dtSum += dt;
         if (dtSum > .75 && (c != lastC || av != lastA || Mhypot(p.x - lastX, p.z - lastZ) > 140)) {
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z);

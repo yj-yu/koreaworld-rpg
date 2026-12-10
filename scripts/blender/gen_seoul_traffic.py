@@ -1,8 +1,9 @@
 """
 scripts/blender/gen_seoul_traffic.py -- procedural detailed AI traffic vehicles for src/traffic/index.js
 
-Writes public/models/seoul-traffic.glb with four named meshes (glb-lite contract: POSITION + COLOR_0,
-no NORMAL so three.js computeVertexNormals() rebuilds smooth/hard shading from the split vertices):
+Writes public/models/seoul-traffic.glb with four named meshes (KHR_mesh_quantization int16 POSITION, stride 8;
+the 4th short is a palette index into mesh.extras.pal, expanded to a colour attribute by src/glb-lite.js; no NORMAL
+so three.js computeVertexNormals() rebuilds smooth/hard shading from the split vertices):
   'bus'   -- generic Seoul low-floor 10.9 m city bus (shared by traffic-blueBus / traffic-greenBus)
   'taxi'  -- generic mid-size sedan + Seoul roof taxi cap, baked orange taxi paint
   'sedan' -- generic compact sedan
@@ -306,6 +307,28 @@ def revolve_x(g, cx, cy, cz, prof, seg, side, smooth=40.0, phase=0.0, cellfn=Non
     g.add(verts, faces, cols, smooth)
 
 
+def revolve_y(g, cx, cy, cz, prof, seg, up=1, smooth=40.0):
+    """Revolve [(radius, height, colour_to_next)] about a vertical axis (faces outward/up for up=1)."""
+    verts = [(cx + rad * math.cos(2 * math.pi * i / seg), cy + h * up, cz + rad * math.sin(2 * math.pi * i / seg))
+             for rad, h, _ in prof for i in range(seg)]
+    faces = grid_faces(len(prof), seg, True)
+    cols = [prof[k][2] for k in range(len(prof) - 1) for _ in range(seg)]
+    if up < 0:
+        faces = [tuple(reversed(f)) for f in faces]
+    g.add(verts, faces, cols, smooth)
+
+
+def revolve_z(g, cx, cy, cz, prof, seg, side, smooth=40.0):
+    """Revolve [(radius, axial_offset, colour_to_next)] about a Z-parallel axis; side=+1 faces +Z."""
+    verts = [(cx + rad * math.cos(2 * math.pi * i / seg), cy + rad * math.sin(2 * math.pi * i / seg), cz + side * ax)
+             for rad, ax, _ in prof for i in range(seg)]
+    faces = grid_faces(len(prof), seg, True)
+    cols = [prof[k][2] for k in range(len(prof) - 1) for _ in range(seg)]
+    if side > 0:
+        faces = [tuple(reversed(f)) for f in faces]
+    g.add(verts, faces, cols, smooth)
+
+
 def disc_x(g, x, cy, cz, r, col, seg=16, side=1):
     verts = [(x, cy + r * math.cos(2 * math.pi * i / seg), cz + r * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
     f = tuple(range(seg)) if side > 0 else tuple(reversed(range(seg)))
@@ -318,13 +341,20 @@ def wheel(g, cx, cy, cz, r, w, side, rim_r, style="alloy", seg=24):
     s = side
     # tyre: from outer bead over sidewall/tread to inner bead (axial offsets go inward = negative)
     sh = min(0.045, w * 0.2)
+    gd = 0.007                                   # tread groove depth (V grooves)
+    ng = 2 if w > 0.4 else 1
+    tread = [(r, -sh, RUBBER)]
+    for k in range(1, ng + 1):
+        a = -sh - (w - 2 * sh) * k / (ng + 1)
+        tread += [(r, a + 0.007, INK), (r - gd, a, INK), (r, a - 0.007, RUBBER)]
+    tread.append((r, -w + sh, RUBBER))
     prof = [
         (rim_r * 1.02, 0.000, SIDEWALL),
-        (rim_r + (r - rim_r) * 0.5, 0.012, SIDEWALL),
-        (r - sh * 0.4, -sh * 0.15, RUBBER),
-        (r, -sh, RUBBER),
-        (r, -w + sh, RUBBER),
-        (r - sh * 0.4, -w + sh * 0.15, SIDEWALL),
+        (rim_r + (r - rim_r) * 0.5, 0.013, SIDEWALL),
+        (r - sh * 0.6, 0.002, RUBBER),
+        (r - sh * 0.12, -sh * 0.55, RUBBER),
+    ] + tread + [
+        (r - sh * 0.3, -w + sh * 0.2, SIDEWALL),
         (rim_r * 1.02, -w, SIDEWALL),
     ]
     revolve_x(g, cx, cy, cz, prof, seg, s, smooth=55.0)
@@ -496,8 +526,8 @@ def car_ring(body, z):
     for f in sp["topf"]:  # from center outward, excluding 0 (center added separately)
         x = xt * f
         right.append((x, t + crown * (1 - (x / max(w, 1e-6)) ** 2) if w > 1e-6 else t + crown)); tags.append("top")
-    for i in range(1, 4):
-        a = math.radians(90 - 90 * i / 4)
+    for i in range(1, 6):
+        a = math.radians(90 - 90 * i / 6)
         right.append((xt + rsx * math.cos(a), ys0max + rsy * math.sin(a))); tags.append("arc")
     for y in ys:
         right.append((w * px(y), y)); tags.append("side")
@@ -531,7 +561,7 @@ def greenhouse(g, sp, body, color_fn):
     zs = set()
     for i in range(sp["n_ws"] + 1):
         zs.add(zA + (zWS - zA) * (i / sp["n_ws"]) ** 0.85)
-    n_roof = max(2, int((zRR - zWS) / 0.16))
+    n_roof = max(2, int((zRR - zWS) / 0.09))
     for i in range(n_roof + 1):
         zs.add(zWS + (zRR - zWS) * i / n_roof)
     for i in range(sp["n_bl"] + 1):
@@ -546,7 +576,7 @@ def greenhouse(g, sp, body, color_fn):
             zz.append(z)
     zs = zz
     rows_side = sp["gh_side"]  # fractions of side height (0 = belt, 1 = roof edge)
-    roof_f = [0.72, 0.45, 0.2]
+    roof_f = [0.84, 0.66, 0.48, 0.3, 0.13]
     rings = []
     for z in zs:
         wt = body.half_w(z)
@@ -568,8 +598,8 @@ def greenhouse(g, sp, body, color_fn):
             right.append((lerp(xb, xr, f), belt + side_h * f)); tags.append(tg)
         # roof edge arc from (xr, belt+side_h) to (xr-rr, belt+H)
         rem = H - side_h
-        for i in range(1, 4):
-            a = math.radians(90 * i / 4)
+        for i in range(1, 6):
+            a = math.radians(90 * i / 6)
             right.append((xr - rr + rr * math.cos(a), belt + side_h + rem * math.sin(a))); tags.append("edge")
         xt = xr - rr
         for f in roof_f:
@@ -688,6 +718,17 @@ def glyphs(g, y, z, sgn):
     g.add(v, f, INK, 10.0)
 
 
+def densify(vals, gap):
+    """Insert midpoints wherever neighbouring values are further apart than gap (keeps order)."""
+    out = [vals[0]]
+    for v in vals[1:]:
+        k = int(abs(v - out[-1]) / gap)
+        a = out[-1]
+        out += [a + (v - a) * i / (k + 1) for i in range(1, k + 1)]
+        out.append(v)
+    return out
+
+
 def lin_space(a, b, n):
     return [a + (b - a) * i / n for i in range(n + 1)]
 
@@ -739,9 +780,9 @@ def make_car(kind):
         return v + 0.007 * max(0.0, 1.0 - abs(y - ycr) / 0.045)
 
     sp.update(dict(Rf=0.62 if not suv else 0.52, Rr=0.46 if not suv else 0.36, nf=2.9 if not suv else 3.6,
-                   nr=3.8 if not suv else 4.5, dz=0.12, crown=0.035 if not suv else 0.03, rs=0.10 if not suv else 0.085,
-                   px=px, topf=[0.22, 0.48, 0.72, 0.88, 0.96, 1.0]))
-    sp["fx"] = [0.0, 0.2, 0.36, 0.5, 0.62, 0.72, 0.81, 0.88, 0.93, 0.97, 0.99]
+                   nr=3.8 if not suv else 4.5, dz=0.08, crown=0.035 if not suv else 0.03, rs=0.10 if not suv else 0.085,
+                   px=px, topf=[0.16, 0.33, 0.5, 0.65, 0.78, 0.88, 0.95, 1.0]))
+    sp["fx"] = [0.0, 0.15, 0.28, 0.39, 0.49, 0.58, 0.66, 0.73, 0.79, 0.84, 0.88, 0.915, 0.945, 0.968, 0.984, 0.994]
     sp["zfeat"] = [z_d1 - seam_w, z_d1 + seam_w, z_b - seam_w, z_b + seam_w, z_d3 - seam_w, z_d3 + seam_w,
                    zA, zA - 0.11, zC, za_f, za_r]
     belt0 = sp["cowl_y"]
@@ -771,6 +812,7 @@ def make_car(kind):
         sp["rows"] = [1.00, 0.96, 0.93, 0.90, 0.85, 0.79, 0.72, 0.65, 0.58, 0.505, 0.47, 0.42, 0.36, 0.30, 0.25]
     else:
         sp["rows"] = [0.95, 0.90, 0.855, 0.81, 0.765, 0.72, 0.66, 0.60, 0.53, 0.46, 0.38, 0.343, 0.335, 0.27, 0.22]
+    sp["rows"] = densify(sp["rows"], 0.05)
 
     def shear_f(y):
         yp = 0.46 if suv else 0.42
@@ -834,30 +876,42 @@ def make_car(kind):
     hl0, hl1 = (0.78, 0.87) if suv else (0.625, 0.705)
     tl0, tl1 = (0.86, 0.96) if suv else (0.80, 0.895)
     for s in (-1, 1):
-        us = [s * u for u in (0.50, 0.56, 0.62, 0.70, 0.78, 0.86, 0.92, 0.96, 0.985)]
-        vs = lin_space(hl0, hl1, 4)
+        us = [s * u for u in (0.50, 0.53, 0.56, 0.60, 0.64, 0.68, 0.72, 0.76, 0.80, 0.84, 0.88, 0.92, 0.95, 0.97, 0.985)]
+        vs = lin_space(hl0, hl1, 6)
 
         def hl_col(i, j, u, v, s=s):
             a = abs(u)
-            if j == 3:
+            if j == 5:
                 return HEAD if a > 0.53 else TRIM            # LED daytime running strip
+            if j == 4:
+                return TRIM if a < 0.56 else CHROME          # strip reflector
             if j == 0 or a < 0.56:
                 return TRIM
-            if 0.62 < a < 0.78:
-                return CHROME if j == 1 else HEAD           # projector modules
-            return HEAD if a > 0.86 else DARKMET
+            if 0.58 < a < 0.80:
+                return GRILLE_B                              # dark bezel behind the projector bowls
+            if a > 0.88:
+                return HEAD if j % 2 else CHROME             # wrap-around reflector rows
+            return DARKMET
         patch(g, front_fn, us, vs, hl_col, off=0.007, center_z=zF - 1.0)
+        vm = hl0 + (hl1 - hl0) * 0.42
+        rr_ = (hl1 - hl0) * 0.30
+        for f in (0.64, 0.74):
+            cx, cy, cz = front_fn(s * f, vm)
+            revolve_z(g, cx, cy, cz + 0.004, [(rr_, 0.0, CHROME), (rr_ * 0.78, 0.004, HEAD), (rr_ * 0.4, 0.007, HEAD), (0.0, 0.008, HEAD)], 16, 1, smooth=50.0)
         # tail lamps wrapping onto the quarter panel
         us = [s * u for u in (0.38, 0.46, 0.54, 0.64, 0.74, 0.84, 0.91, 0.96, 0.985)]
-        vs = lin_space(tl0, tl1, 3)
+        us = [s * u for u in (0.38, 0.42, 0.46, 0.50, 0.54, 0.59, 0.64, 0.69, 0.74, 0.79, 0.84, 0.88, 0.91, 0.94, 0.96, 0.975, 0.985)]
+        vs = lin_space(tl0, tl1, 6)
 
         def tl_col(i, j, u, v):
             a = abs(u)
-            if j == 0 and a < 0.54:
-                return REVERSE
-            if j == 1:
-                return TAIL
-            return TAIL_DARK if (j == 0 or a < 0.46) else TAIL
+            if j <= 1 and a < 0.54:
+                return REVERSE if j == 1 else TAIL_DARK
+            if j in (2, 3):
+                return TAIL                                  # light-guide bar
+            if a < 0.46 or j == 0 or j == 5:
+                return TAIL_DARK
+            return TAIL_DARK if i % 4 == 3 else TAIL         # segmented LED blades
         patch(g, rear_fn, us, vs, tl_col, off=0.007, center_z=zR + 1.0)
         # rear reflectors
         patch(g, rear_fn, [s * u for u in (0.62, 0.72, 0.82)], [trim_r + 0.03, trim_r + 0.055], lambda *a: TAIL, off=0.005, center_z=zR + 1.0)
@@ -874,14 +928,22 @@ def make_car(kind):
     # large lower cascading grille (slats) with chrome surround
     gl0, gl1 = (0.40, 0.70) if suv else (0.28, 0.54)
     gw = 0.56 if suv else 0.52
-    vs = lin_space(gl0, gl1, 12)
+
+    NU, NV = 18, 12
 
     def gr_col(i, j, u, v):
-        if i in (0, 5) or j in (0, 11):
+        if i in (0, NU - 1) or j in (0, NV - 1):
             return CHROME if not suv else DARKMET
-        return GRILLE_B if j % 2 else GRILLE_A
-    patch(g, lambda f, y: front_fn(f * (1.0 - 0.18 * (y - gl0) / (gl1 - gl0)), y), lin_space(-gw, gw, 6), vs, gr_col,
-          off=lambda u, v: 0.004 if (int(round((v - gl0) / (gl1 - gl0) * 12)) % 2) else 0.010, center_z=zF - 1.0)
+        return GRILLE_A
+
+    def gr_off(u, v):                                       # diamond mesh relief (checkerboard of raised nodes)
+        i = int(round((u + gw) / (2 * gw) * NU))
+        j = int(round((v - gl0) / (gl1 - gl0) * NV))
+        if i in (0, NU) or j in (0, NV):
+            return 0.010
+        return 0.011 if (i + j) % 2 else 0.002
+    patch(g, lambda f, y: front_fn(f * (1.0 - 0.18 * (y - gl0) / (gl1 - gl0)), y), lin_space(-gw, gw, NU), lin_space(gl0, gl1, NV),
+          gr_col, off=gr_off, center_z=zF - 1.0)
     if suv:
         patch(g, front_fn, lin_space(-0.42, 0.42, 6), [0.375, 0.425], lambda *a: SILVER, off=0.008, center_z=zF - 1.0)
         patch(g, rear_fn, lin_space(-0.45, 0.45, 6), [0.415, 0.46], lambda *a: SILVER, off=0.008, center_z=zR + 1.0)
@@ -889,7 +951,7 @@ def make_car(kind):
         patch(g, rear_fn, lin_space(-0.55, 0.55, 6), [0.335, 0.37], lambda i, j, u, v: DARKMET, off=0.006, center_z=zR + 1.0)
 
     # ---- greenhouse
-    gh_side = [(0.0, "belt"), (0.07, "side"), (0.40, "side"), (0.72, "side"), (0.90, "frame"), (1.0, "frame")]
+    gh_side = [(0.0, "belt"), (0.07, "side"), (0.24, "side"), (0.40, "side"), (0.56, "side"), (0.72, "side"), (0.90, "frame"), (1.0, "frame")]
     z_sw_end = zRR - (0.10 if not suv else 0.08)  # side glass rear end (C/D pillar starts)
     z_q = zRR + (0.12 if suv else 0.30)           # rear door / quarter glass divider
 
@@ -899,7 +961,7 @@ def make_car(kind):
         return sp["roof_y"] - (0.035 if suv else 0.07) * ((z - mid) / hl) ** 2 - sp["gh_crown"]
 
     gh_base = 0.885
-    sp.update(dict(zA=zA, zWS=zWS, zRR=zRR, zC=zC, n_ws=7, n_bl=6 if not suv else 4, ws_u0=0.66 if not suv else 0.72, bl_u0=0.40 if not suv else 0.35,
+    sp.update(dict(zA=zA, zWS=zWS, zRR=zRR, zC=zC, n_ws=10, n_bl=8 if not suv else 6, ws_u0=0.66 if not suv else 0.72, bl_u0=0.40 if not suv else 0.35,
                    gh_feat=[z_b - 0.045, z_b + 0.045, z_sw_end, z_q - 0.02, z_q + 0.02, zA - 0.08],
                    gh_side=gh_side, gh_base=gh_base, gh_sideh=0.80, gh_tumble=0.15 if not suv else 0.10,
                    gh_rr=0.07, gh_crown=0.025, roof=roof))
@@ -932,15 +994,17 @@ def make_car(kind):
         for s in (-1, 1):
             arch_parts(g, sp, body, za, r, Ra, w_in, s, TRIM if suv else paint, 0.055 if suv else 0.02,
                        0.022 if suv else 0.007, px)
-            wheel(g, s * (W2 * px(r) - 0.035), r, za, r, sp["tw"], s, sp["rim"], seg=18)
+            wheel(g, s * (W2 * px(r) - 0.035), r, za, r, sp["tw"], s, sp["rim"], seg=28)
 
     # ---- mirrors (housing paint, black arm & glass, LED repeater)
     belt_a = sp["belt"](zA - 0.12)
     for s in (-1, 1):
         xg = W2 * gh_base
         hx, hy, hz = s * (xg + 0.16), belt_a + 0.10, zA - 0.15
-        box(g, (s * (xg + 0.05), belt_a + 0.045, hz + 0.02), (0.13, 0.05, 0.11), BLACK)
-        rbox(g, (hx, hy, hz), (0.20, 0.12, 0.11), paint, r=0.04, seg=2, rot=(0, s * 0.12, 0))
+        box(g, (s * (xg + 0.012), belt_a + 0.03, hz + 0.03), (0.03, 0.06, 0.15), BLACK)          # sail mount
+        rbox(g, (s * (xg + 0.07), belt_a + 0.06, hz + 0.01), (0.11, 0.035, 0.05), BLACK, r=0.015, seg=2,
+             rot=(0, 0, s * 0.35))                                                               # stalk
+        rbox(g, (hx, hy, hz), (0.20, 0.12, 0.11), paint, r=0.045, seg=3, rot=(0, s * 0.12, 0))
         box(g, (hx + s * 0.005, hy, hz - 0.052), (0.17, 0.095, 0.01), GLASS_N, rot=(0, s * 0.12, 0))
         box(g, (hx + s * 0.06, hy - 0.035, hz + 0.02), (0.08, 0.012, 0.06), AMBER)
 
@@ -951,6 +1015,17 @@ def make_car(kind):
             xs_ = s * (W2 * px(hy) + 0.005)
             box(g, (xs_, hy, zh), (0.02, 0.03, 0.16), CHROME)
             box(g, (xs_ - s * 0.005, hy - 0.004, zh), (0.012, 0.042, 0.19), BLACK)
+
+    # ---- side skirts: bulged rocker moulding between the arches
+    for s in (-1, 1):
+        def side_fn(z, y, s=s):
+            return (s * W2 * px(y), y, z)
+        zs0, zs1 = za_r + Ra + 0.06, za_f - Ra - 0.06
+        ys = [sp["clear"] + 0.035, sp["clear"] + 0.05, trim_s - 0.045, trim_s - 0.01]
+        offs = {0: 0.003, 1: 0.017, 2: 0.017, 3: 0.003}
+        patch(g, side_fn, lin_space(zs0, zs1, 10), ys,
+              lambda i, j, u, v: (SILVER if (suv and j == 2) else (DARKMET if suv else TRIM)),
+              off=lambda u, v: offs[min(range(4), key=lambda k: abs(ys[k] - v))], center_z=(zs0 + zs1) / 2, smooth=40.0)
 
     # ---- plates (generic glyph blocks, no real registration)
     def plate(y, front):
@@ -965,7 +1040,9 @@ def make_car(kind):
     # ---- wipers lying on the windshield base
     for xw in (-0.30, 0.30):
         zz = zA - 0.10
-        box(g, (xw, sp["belt"](zz) + 0.05, zz), (0.56, 0.012, 0.02), BLACK, rot=(0, 0, 0.10))
+        box(g, (xw, sp["belt"](zz) + 0.05, zz), (0.56, 0.012, 0.02), BLACK, rot=(0, 0, 0.10))           # blade
+        box(g, (xw + 0.08, sp["belt"](zz) + 0.062, zz + 0.012), (0.42, 0.010, 0.012), BLACK, rot=(0, 0, 0.10))  # arm
+        box(g, (xw + 0.30, sp["belt"](zz) + 0.035, zz + 0.03), (0.035, 0.03, 0.035), BLACK)        # pivot cap
 
     # ---- shark-fin antenna
     fz = zRR + 0.18
@@ -1013,7 +1090,7 @@ def make_bus():
     r, Ra = 0.50, 0.585
     w_in = W2 - 0.40
     sp = dict(L=L, W=W, Rf=0.34, Rr=0.30, nf=3.2, nr=3.6, dz=0.16)
-    sp["fx"] = [0.0, 0.12, 0.22, 0.30, 0.38, 0.46, 0.56, 0.62, 0.68, 0.75, 0.84, 0.885, 0.92, 0.95, 0.975, 0.99]
+    sp["fx"] = densify([0.0, 0.12, 0.22, 0.30, 0.38, 0.46, 0.56, 0.62, 0.68, 0.75, 0.84, 0.885, 0.92, 0.95, 0.975, 0.99, 0.997], 0.035)
     # doors on the curb side (-X): front (ahead of front axle) and middle (between axles)
     door_f = (zF - 1.62, zF - 0.42)
     door_m = (-0.66, 0.66)
@@ -1022,27 +1099,35 @@ def make_bus():
         z0 = n * BUS_PILLAR
         pill.append((z0, z0 + 0.15 * BUS_PILLAR))
     feat = [za_f, za_r]
+    BV = 0.03                                   # glazing gasket bevel width
     for a, b in pill:
-        feat += [a, b]
+        feat += [a - BV, a, b, b + BV]
     for d0, d1 in (door_f, door_m):
         dm = (d0 + d1) / 2
-        feat += [d0, d0 + 0.06, dm - 0.022, dm + 0.022, d1 - 0.06, d1]
+        feat += [d0, d0 + 0.06, d0 + 0.06 + BV, dm - 0.022 - BV, dm - 0.022, dm + 0.022, dm + 0.022 + BV,
+                 d1 - 0.06 - BV, d1 - 0.06, d1]
     feat += [1.9, 3.45, -4.9, -4.55, 4.55]
     sp["zfeat"] = feat
     sp["arches"] = [(za_f, r, Ra, w_in), (za_r, r, Ra, w_in)]
-    rows = [2.86, 2.84, 2.79, 2.70, 2.66, 2.555, 2.53, 2.47, 2.42, 2.23, 2.04, 1.85, 1.66, 1.50, 1.45,
-            1.35, 1.24, 1.13, 1.02, 0.95, 0.92, 0.85, 0.78, 0.70, 0.62, 0.58, 0.50, 0.42, 0.35]
+    rows = [2.86, 2.84, 2.79, 2.70, 2.66, 2.555, 2.53, 2.47, 2.42, 2.39, 2.23, 2.04, 1.85, 1.66, 1.53, 1.50, 1.45,
+            1.35, 1.24, 1.13, 1.07, 1.04, 0.98, 0.95, 0.92, 0.85, 0.78, 0.70, 0.62, 0.58, 0.50, 0.45, 0.42, 0.35]
+
+    def bshear_f(y):
+        return -0.13 * ((y - 0.95) / 2.0) ** 2 if y > 0.95 else -0.03 * ((0.95 - y) / 0.6) ** 2
+
+    def bshear_r(y):
+        return 0.06 * ((y - 0.9) / 2.0) ** 2 if y > 0.9 else 0.02 * ((0.9 - y) / 0.6) ** 2
 
     def bus_ring(body, z):
         w = body.half_w(z)
         bot = 0.30
         right, tags = [], []
-        for f in (0.30, 0.62, 0.85, 0.95):
+        for f in (0.15, 0.30, 0.46, 0.62, 0.74, 0.85, 0.92, 0.97):
             x = (w - 0.13) * f
             right.append((x, 3.00 - 0.06 * f * f)); tags.append("top")
         xt = w - 0.13
-        for i in range(1, 4):
-            a = math.radians(90 - 90 * i / 4)
+        for i in range(1, 7):
+            a = math.radians(90 - 90 * i / 7)
             right.append((xt + 0.13 * math.cos(a), 2.86 + 0.08 * math.sin(a))); tags.append("arc")
         for y in rows:
             tum = 1.0 - 0.012 * ((y - 1.2) / 1.6) ** 2
@@ -1053,15 +1138,9 @@ def make_bus():
 
         def shear(y):
             if z > zF - sp["Rf"]:
-                bl = ((z - (zF - sp["Rf"])) / sp["Rf"]) ** 2
-                if y > 0.95:
-                    return bl * -0.13 * ((y - 0.95) / 2.0) ** 2
-                return bl * -0.03 * ((0.95 - y) / 0.6) ** 2
+                return ((z - (zF - sp["Rf"])) / sp["Rf"]) ** 2 * bshear_f(y)
             if z < zR + sp["Rr"]:
-                bl = (((zR + sp["Rr"]) - z) / sp["Rr"]) ** 2
-                if y > 0.9:
-                    return bl * 0.06 * ((y - 0.9) / 2.0) ** 2
-                return bl * 0.02 * ((0.9 - y) / 0.6) ** 2
+                return (((zR + sp["Rr"]) - z) / sp["Rr"]) ** 2 * bshear_r(y)
             return 0.0
         ring = [(0.0, 3.00, z + shear(3.0))]
         rt = ["top"]
@@ -1163,6 +1242,18 @@ def make_bus():
         return PAINT
 
     verts, faces, cols = body.build(col)
+    # recess the side glazing (windows + door leaves) by 25 mm; the faces that step down become rubber gaskets
+    glass = (BUS_GLASS, GLASS_N)
+    vc = {}
+    for f, c in zip(faces, cols):
+        for v in f:
+            vc.setdefault(v, set()).add(c)
+    inset = {v for v, cs in vc.items() if cs <= set(glass) and abs(verts[v][0]) > 1.0 and zR + 0.45 < verts[v][2] < zF - 0.45}
+    for v in inset:
+        x, y, z = verts[v]
+        verts[v] = (x - math.copysign(0.025, x), y, z)
+    cols = [BLACK if (c in glass and any(v in inset for v in f) and not all(v in inset for v in f)) else c
+            for f, c in zip(faces, cols)]
     g = Geo()
     g.add(verts, faces, cols, smooth=30.0, dissolve=0.8)
     px = lambda y: 1.0 - 0.012 * ((y - 1.2) / 1.6) ** 2
@@ -1170,12 +1261,10 @@ def make_bus():
         for s in (-1, 1):
             arch_parts(g, sp, body, za, r, Ra, w_in, s, TRIM, 0.05, 0.012, px)
             xo = s * (W2 * px(r) - 0.05)
-            wheel(g, xo, r, za, r, 0.30 if za == za_f else 0.52, s, 0.30, style="steel", seg=24)
+            wheel(g, xo, r, za, r, 0.30 if za == za_f else 0.52, s, 0.30, style="steel", seg=36)
 
     # roof equipment: AC unit with fairing + battery/aux housing
     rbox(g, (0, 3.10, 0.6), (1.70, 0.22, 2.6), AC_GRAY, r=0.07, seg=2)
-    for i in range(5):
-        box(g, (0, 3.215, -0.4 + i * 0.5), (1.30, 0.008, 0.30), DARKMET)
     v = [(-0.85, 3.0, 1.9), (0.85, 3.0, 1.9), (0.80, 3.19, 1.9), (-0.80, 3.19, 1.9), (-0.5, 3.0, 2.45), (0.5, 3.0, 2.45)]
     g.add(v, [(0, 1, 2, 3), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2)], AC_GRAY, 35.0)
     rbox(g, (0, 3.07, -3.3), (1.50, 0.16, 2.2), AC_GRAY, r=0.05, seg=2)
@@ -1212,6 +1301,73 @@ def make_bus():
     for d0, d1 in (door_f, door_m):
         for zz in (d0 + 0.01, d1 - 0.01):
             box(g, (-(W2 * px(1.4) + 0.008), 1.40, zz), (0.016, 2.1, 0.02), BLACK)
+
+    # ---- surface-following fascia detail (same superellipse/shear as the body loft)
+    def bfront(f, y):
+        t = superz(min(abs(f), 0.999), sp["nf"])
+        return (f * W2 * px(y), y, zF - sp["Rf"] + sp["Rf"] * t + t * t * bshear_f(y))
+
+    def brear(f, y):
+        t = superz(min(abs(f), 0.999), sp["nr"])
+        return (f * W2 * px(y), y, zR + sp["Rr"] - sp["Rr"] * t + t * t * bshear_r(y))
+
+    for s in (-1, 1):
+        # headlamp cluster: dark housing, two projector bowls, LED strip, indicator at the corner
+        us = [s * u for u in lin_space(0.55, 0.95, 10)]
+
+        def hl(i, j, u, v):
+            a = abs(u)
+            if j in (0, 5) or i == 0:
+                return DARKMET
+            if a > 0.87:
+                return AMBER
+            if j == 4:
+                return HEAD
+            return GRILLE_B
+        patch(g, bfront, us, lin_space(0.56, 0.80, 6), hl, off=0.014, center_z=zF - 2.0)
+        for f in (0.64, 0.77):
+            cx, cy, cz = bfront(s * f, 0.665)
+            revolve_z(g, cx, cy, cz + 0.016, [(0.062, 0.0, CHROME), (0.055, 0.006, CHROME), (0.040, 0.004, HEAD),
+                                              (0.022, 0.012, HEAD), (0.0, 0.014, HEAD)], 20, 1, smooth=50.0)
+        # rear lamp tower: indicator / segmented tail / reverse, raised housing
+        def tl(i, j, u, v):
+            if i == 0 or j == 0 or j == 11:
+                return DARKMET
+            if v > 1.24:
+                return AMBER
+            if v < 0.70:
+                return REVERSE
+            return TAIL if j % 2 else TAIL_DARK
+        patch(g, brear, [s * u for u in lin_space(0.79, 0.985, 4)], lin_space(0.56, 1.47, 12), tl, off=0.016, center_z=zR + 2.0)
+        # engine door side seams + hinge plates
+        patch(g, brear, [s * 0.74, s * 0.75], lin_space(0.55, 1.44, 8), lambda *a: SEAM, off=0.003, center_z=zR + 2.0)
+        for y in (0.75, 1.25):
+            p = brear(s * 0.70, y)
+            box(g, (p[0], y, p[2] - 0.006), (0.09, 0.05, 0.012), DARKMET)
+    for y in (0.55, 1.44):
+        patch(g, brear, lin_space(-0.75, 0.75, 12), [y - 0.006, y + 0.006], lambda *a: SEAM, off=0.003, center_z=zR + 2.0)
+    p = brear(0.0, 0.585)
+    box(g, (0, 0.585, p[2] - 0.01), (0.22, 0.03, 0.02), CHROME)              # engine door handle
+    # door step plates (kneeling entry) + door-edge light
+    for d0, d1 in (door_f, door_m):
+        xs_ = -(W2 * px(0.34))
+        box(g, (xs_ + 0.03, 0.335, (d0 + d1) / 2), (0.10, 0.035, d1 - d0 - 0.06), DARKMET)
+        box(g, (xs_ - 0.016, 0.352, (d0 + d1) / 2), (0.012, 0.012, d1 - d0 - 0.06), AMBER)
+        box(g, (xs_ - 0.012, 2.50, (d0 + d1) / 2), (0.03, 0.025, d1 - d0 - 0.10), TRIM)        # door header / rain guard
+    # rain gutters along both roof edges
+    for s in (-1, 1):
+        box(g, (s * (W2 * px(2.87) + 0.008), 2.872, (zF + zR) / 2 + 0.1), (0.016, 0.022, L - 1.0), TRIM)
+    # roof AC condenser: 4 fan grilles + side louvres
+    for fx_ in (-0.42, 0.42):
+        for fz in (0.0, 1.25):
+            revolve_y(g, fx_, 3.205, fz, [(0.30, 0.0, DARKMET), (0.28, 0.006, BLACK), (0.24, 0.006, DARKMET), (0.22, 0.006, BLACK),
+                                          (0.17, 0.006, DARKMET), (0.15, 0.006, BLACK), (0.07, 0.006, DARKMET), (0.05, 0.016, DARKMET),
+                                          (0.0, 0.018, DARKMET)], 18, smooth=20.0)
+    for s in (-1, 1):
+        for i in range(4):
+            box(g, (s * 0.856, 3.04 + i * 0.035, 0.6), (0.012, 0.012, 2.1), DARKMET)
+        for i in range(3):
+            box(g, (s * 0.756, 3.03 + i * 0.03, -3.3), (0.012, 0.010, 1.7), DARKMET)
     return g
 
 
@@ -1226,22 +1382,23 @@ def write_glb(path, meshes):
             bin_.append(0)
 
     for mi, (name, P, C, T) in enumerate(meshes):
-        align()
-        off = len(bin_)
-        for p in P:
-            bin_ += struct.pack("<3f", *p)
-        bvs.append(dict(buffer=0, byteOffset=off, byteLength=len(bin_) - off, target=34962))
-        mn = [min(p[a] for p in P) for a in range(3)]
-        mx = [max(p[a] for p in P) for a in range(3)]
-        accs.append(dict(bufferView=len(bvs) - 1, componentType=5126, count=len(P), type="VEC3", min=mn, max=mx))
-        ia = len(accs) - 1
-        align()
-        off = len(bin_)
+        # KHR_mesh_quantization: int16 positions (stride 8, node scale = q). The otherwise unused 4th
+        # short holds a palette index into mesh.extras.pal (linear RGB), read by src/glb-lite.js.
+        pal, pidx = [], {}
         for c in C:
-            bin_ += struct.pack("<4B", *[max(0, min(255, int(round(v * 255)))) for v in c], 255)
-        bvs.append(dict(buffer=0, byteOffset=off, byteLength=len(bin_) - off, target=34962))
-        accs.append(dict(bufferView=len(bvs) - 1, componentType=5121, normalized=True, count=len(C), type="VEC4"))
-        ic = len(accs) - 1
+            if c not in pidx:
+                pidx[c] = len(pal); pal.append(c)
+        q = max(abs(v) for p in P for v in p) / 32000.0
+        Q = [tuple(int(round(v / q)) for v in p) for p in P]
+        align()
+        off = len(bin_)
+        for p, c in zip(Q, C):
+            bin_ += struct.pack("<4h", *p, pidx[c])
+        bvs.append(dict(buffer=0, byteOffset=off, byteLength=len(bin_) - off, byteStride=8, target=34962))
+        mn = [min(p[a] for p in Q) for a in range(3)]
+        mx = [max(p[a] for p in Q) for a in range(3)]
+        accs.append(dict(bufferView=len(bvs) - 1, componentType=5122, count=len(P), type="VEC3", min=mn, max=mx))
+        ia = len(accs) - 1
         align()
         off = len(bin_)
         big = len(P) > 65535
@@ -1250,10 +1407,12 @@ def write_glb(path, meshes):
         bvs.append(dict(buffer=0, byteOffset=off, byteLength=len(bin_) - off, target=34963))
         accs.append(dict(bufferView=len(bvs) - 1, componentType=5125 if big else 5123, count=len(T) * 3, type="SCALAR"))
         ii = len(accs) - 1
-        gmeshes.append(dict(name=name, primitives=[dict(attributes=dict(POSITION=ia, COLOR_0=ic), indices=ii, mode=4)]))
-        nodes.append(dict(name=name, mesh=mi, translation=[(mi - 1.5) * 4.0, 0, 0]))
+        gmeshes.append(dict(name=name, primitives=[dict(attributes=dict(POSITION=ia), indices=ii, mode=4)],
+                            extras=dict(q=q, pal=[round(v, 4) for c in pal for v in c])))
+        nodes.append(dict(name=name, mesh=mi, translation=[(mi - 1.5) * 4.0, 0, 0], scale=[q, q, q]))
     align()
     js = dict(asset=dict(version="2.0", generator="seoulworld gen_seoul_traffic.py"),
+              extensionsUsed=["KHR_mesh_quantization"], extensionsRequired=["KHR_mesh_quantization"],
               scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=gmeshes,
               accessors=accs, bufferViews=bvs, buffers=[dict(byteLength=len(bin_))])
     jb = json.dumps(js, separators=(",", ":")).encode()
