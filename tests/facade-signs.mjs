@@ -93,7 +93,7 @@ for (const c of builtChunks) {
   const placed = planChunkSigns(shops, ctx);
   const planMs = performance.now() - t0;
 
-  assert.ok(placed.length > 0 && placed.length <= 1200, `${c.label}: expected 1..1200 signs, got ${placed.length}`);
+  assert.ok(placed.length > 0 && placed.filter(it => it[6] < 5).length <= 1200 && placed.length <= 1500, `${c.label}: expected 1..1200 wall signs (+300 projecting/top), got ${placed.length}`);
   assert.ok(planMs < 25, `${c.label}: planChunkSigns too slow (${planMs.toFixed(2)}ms)`);
 
   // 결정론성 검증
