@@ -75,6 +75,7 @@ function build(items, ch, [B, ways]) {
   const mine = items.filter(it => polyD(cx0 + 250, cz0 + 250, it.P) < 360); // 긴 터널은 점이 멀어도 경로가 지나가면 포함
   const out = [];
   curW = near ? mine.filter(it => it.t == 6) : []; curIn = inCh;
+  if (near) medianBarriers(B, ways, inCh);
   if (!mine.length || !near && mine.every(it => it.t != 2)) return;
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
   if (near) ways.filter = f => [...ways, ...out].filter(f);
@@ -208,6 +209,35 @@ function build(items, ch, [B, ways]) {
 // 고가도로 교각 (가까운 청크, 워커 본체가 고가 상판마다 부른다): 32 m 간격, 땅에서 3.4 m 넘게 뜬 곳
 // 망치머리 모양 코핑(위 넓고 아래 좁은 육각 단면), 팔각 기둥(넓은 상판은 둘), 받침(교좌) 4개
 // openFn(x, z, y, ux, uz, 1): 다른 상판,한강 다리와 겹치는 자리면 참, onGround(x, z, pad): 땅 위 차도 위면 참
+// 고속도로,도시고속도로(c 0, 땅 위) 양쪽 끝 콘크리트 방호벽 (뉴저지형 단면, 높이 1 m: 국내 고속도로 방호울타리 SB 등급 형태를 본뜬 추정치)
+// 2 m 간격 표본마다, 다른 차도(진출입로, 교차로, 나란한 반대편 차도 포함)가 닿는 곳은 끊어 출입구를 연다
+const JB = [[-.3, 0], [-.24, .26], [-.09, 1], [.09, 1], [.24, .26], [.3, 0]];
+export function medianBarriers(B, ways, inCh) {
+  const hw0 = ways.filter(r => r.c == 0 && !r.b && !r.ys && r.pts.length > 1);
+  if (!hw0.length) return;
+  const others = ways.filter(r => r.c <= 7 && !r.b && !r.ys && r.pts.length > 1);
+  for (const q of others) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, z] of q.pts) { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z); } const e = q.w * .5 + 1.3; q.bb = [x0 - e, z0 - e, x1 + e, z1 + e]; }
+  const col = TB[15].map(v => v * 1.08);
+  for (const r of hw0) {
+    const hw = r.w * .5, [Q] = dense(r.pts, r.pts.map(() => 0), 2);
+    for (const sd of [1, -1]) {
+      const o = (hw + .35) * sd, run = [];
+      const flush = () => { if (run.length > 2) extrude(B, run, run.map(p => ht(...p) - .05), JB.map(([a, y]) => [o + a, y]), col); run.length = 0; };
+      for (let i = 0; i < Q.length; i++) {
+        const [nx, nz] = segN(Q, i), x = Q[i][0] + nx * o, z = Q[i][1] + nz * o;
+        // 나란한 고속도로 차도(반대편 차도, 같은 길 이어진 조각)는 방호벽이 그 차선 안에 들 때만 끊는다
+        const open = !inCh(Q[i]) || others.some(q => q !== r && x > q.bb[0] && z > q.bb[1] && x < q.bb[2] && z < q.bb[3] && q.pts.some((p, k) => {
+          if (!k) return 0;
+          const d = segD(x, z, q.pts[k - 1], p);
+          if (q.c == 0 && abs(dir(q.pts[k - 1], p)[0] * nz - dir(q.pts[k - 1], p)[1] * nx) > .96) return d < q.w * .5 - .3;
+          return d < q.w * .5 + 1.2;
+        }));
+        if (open) { if (run.length && !inCh(Q[i])) run.push([x, z]); flush(); } else run.push([x, z]);
+      }
+      flush();
+    }
+  }
+}
 const P8 = Array.from({ length: 8 }, (_, k) => [Math.cos((k + .5) * Math.PI / 4), Math.sin((k + .5) * Math.PI / 4)]);
 function column(B, x, z, r, y0, y1, c) {
   for (let k = 0; k < 8; k++) {

@@ -644,3 +644,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 공원,동네 운동장 코트 (pitch-tennis, basketball, badminton, soccer)
 - 위치,모양: Overture Maps base/land_use `class pitch` 면과 `sport` 태그(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-pitches.py` → `raw/overture/pitches.json`(저장소 밖) → `scripts/bake-pitches.mjs` → `public/chunks/bake*.json` 슬롯 156~159. 학교 운동장, 종목 없는 면, 경사 1.4 m 넘는 면은 뺀다.
 - 모델: `scripts/gen-pitch-glbs.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 규격 코트 선(테니스 36 x 18 m, 농구 32 x 19 m, 배드민턴 16 x 9 m, 축구 100 x 64 m를 면 크기로 늘임). 바닥 색과 면 안 코트 개수,방향은 추정(estimated).
+
+## 송전탑, 송전선 (power-lines.js)
+- 위치: Overture Maps base/infrastructure `power_tower` 점, `power_line` 선(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-power.py` → `raw/overture/power.json`(저장소 밖) → `scripts/build-power-lines.mjs` → `public/data/power-lines.json`.
+- 모양: `public/props-ext/power-lines.js`가 절차적으로 만드는 격자 철탑 한 종류(저장소 자체 제작)와 처짐 3 % 전선. 높이는 OSM height가 없으면 전압으로 추정(345 kV 60 m, 154 kV 45 m), 팔 모양,전선 가닥 수도 추정(estimated).
