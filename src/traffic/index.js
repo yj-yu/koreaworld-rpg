@@ -652,11 +652,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
   }).catch(() => false);
-  let glbVehMat;
+  let glbVehMat, farLod = false;
+  const setFarLod = f => { if (f === farLod) return; farLod = f; for (const im of meshList) { const v = f ? im.lo : im.hi; if (im.hi && v) [im.geometry, im.material] = v; } };
   for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
     if (disposed) return;
     if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
-    for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) { const q = n.attributes.aSig ? n.clone() : n; q.setAttribute('aSig', new InstancedBufferAttribute(im.sigA, 1)); im.geometry.dispose(); im.geometry = q; im.material = glbVehMat; } }
+    // 원거리용으로 절차 저폴리 형상(lo)을 남겨 두고, 고도 60 m 넘게 날 때만 바꿔 그린다(DC 추가 없음, 차 1대 8천~1만6천 삼각형이라 비행 화면에서 170여 대가 170만 삼각형)
+    for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) { const q = n.attributes.aSig ? n.clone() : n; q.setAttribute('aSig', im.geometry.attributes.aSig); im.lo = im.lo || [im.geometry, im.material]; im.hi = [q, glbVehMat]; if (!farLod) im.geometry = q, im.material = glbVehMat; } }
   }).catch(() => {});
 
   function fuseRealSignals(parsed) {
@@ -1334,6 +1336,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
     uNight.value = todN();
+    if (playerPos) setFarLod(st?.mode === 'fly' && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60);
     if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo;
     const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
@@ -1566,7 +1569,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0]]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };
