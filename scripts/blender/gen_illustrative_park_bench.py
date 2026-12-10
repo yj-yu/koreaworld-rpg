@@ -21,6 +21,7 @@ Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
 Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
 Append `-- --foot-plate-welds` to show the fillets around the leg bases.
 Append `-- --satin-hardware` to export a satin powder-coated hardware finish.
+Append `-- --weathered-grain` to export the grain-roughness variant.
 """
 import argparse
 import math
@@ -59,6 +60,7 @@ SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
 ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
 FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
 SATIN_HARDWARE_FILENAME = "park-bench-illustrative-satin-hardware.glb"
+WEATHERED_GRAIN_FILENAME = "park-bench-illustrative-weathered-grain.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -198,11 +200,13 @@ def add_stretcher_gusset(mesh, colors, leg_x, depth_edges, rail_height):
 
 
 def add_slat(mesh, colors, dims, position, color, rotation=None, *,
-             chamfer=0.004, segments=1, grain_axis=0, sun_faded=False, slat_normals=None):
+             chamfer=0.004, segments=1, grain_axis=0, sun_faded=False, slat_normals=None,
+             grain_uv=None):
     slat = make_box(*dims, position, rotation)
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer,
                    segments=segments, profile=0.5, affect='EDGES')
     first_vertex = len(mesh.verts)
+    first_face = len(mesh.faces)
     add_part(mesh, colors, slat, color)
     mesh.verts.ensure_lookup_table()
     # Tint only the cut ends. The existing bevel interpolates into the long faces.
@@ -211,9 +215,26 @@ def add_slat(mesh, colors, dims, position, color, rotation=None, *,
         axis = rotation @ axis
     center = Vector(position)
     end = dims[grain_axis] / 2
+    to_local = rotation.transposed() if rotation is not None else Matrix.Identity(3)
+    if grain_uv is not None:
+        mesh.faces.ensure_lookup_table()
+        across = 1 - grain_axis
+        # Stagger the same texture across boards. The cut ends keep a uniform
+        # roughness sample and retain the existing end-grain tint.
+        phase = 0.57 * center.y + 1.31 * center.z
+        for index in range(first_face, len(mesh.faces)):
+            face = mesh.faces[index]
+            face.normal_update()
+            normal = to_local @ face.normal
+            end_face = abs(normal[grain_axis]) > 0.99
+            for loop in face.loops:
+                local = to_local @ (loop.vert.co - center)
+                loop[grain_uv].uv = (0.5, 0.5) if end_face else (
+                    local[grain_axis] / 2 + phase,
+                    (local[across] + local.z) / 0.19 + phase,
+                )
     if slat_normals is not None:
         inner_extents = [length / 2 - chamfer for length in dims]
-        to_local = rotation.transposed() if rotation is not None else Matrix.Identity(3)
     for index in range(first_vertex, len(mesh.verts)):
         vertex = mesh.verts[index]
         if slat_normals is not None:
@@ -345,6 +366,33 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
+def add_grain_roughness(material):
+    """Pack one seamless, directional roughness image as a standard glTF input."""
+    width, height = 64, 128
+    image = bpy.data.images.new("Weathered timber roughness", width, height, alpha=False)
+    image.colorspace_settings.name = "Non-Color"
+    pixels = []
+    for row in range(height):
+        across = math.tau * (row + 0.5) / height
+        for column in range(width):
+            length = math.tau * (column + 0.5) / width
+            grain = across + 0.027 * math.sin(length + 3 * across)
+            roughness = (0.63 + 0.085 * math.sin(13 * grain)
+                         + 0.055 * math.sin(23 * grain + length)
+                         + 0.047 * math.sin(5 * across - 2 * length))
+            pixels.extend((roughness, roughness, roughness, 1.0))
+    image.pixels.foreach_set(pixels)
+    image.pack()
+
+    nodes = material.node_tree.nodes
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    channel = nodes.new("ShaderNodeSeparateColor")
+    links = material.node_tree.links
+    links.new(texture.outputs["Color"], channel.inputs["Color"])
+    links.new(channel.outputs["Green"], nodes.get("Principled BSDF").inputs["Roughness"])
+
+
 def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_normals=None):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
@@ -380,7 +428,11 @@ def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_norm
         MATTE_TIMBER_FILENAME: ("Matte weathered timber", 0.82),
         SATIN_TIMBER_FILENAME: ("Satin oil-stained timber", 0.46),
     }.get(filename, ("Low-sheen oil-stained timber", 0.62))
-    asset.materials.append(make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0))
+    timber = make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0)
+    weathered_grain = filename == WEATHERED_GRAIN_FILENAME
+    if weathered_grain:
+        add_grain_roughness(timber)
+    asset.materials.append(timber)
     if stainless_fasteners:
         asset.materials.append(make_pbr_material("Satin stainless fasteners", roughness=0.52,
                                                  metallic=0.85))
@@ -398,7 +450,7 @@ def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_norm
         export_apply=True,
         export_yup=True,
         export_normals=True,
-        export_texcoords=False,
+        export_texcoords=weathered_grain,
         export_attributes=True,
         export_extras=True,
         export_materials="EXPORT",
@@ -431,9 +483,11 @@ def main():
     variants.add_argument("--armrest-fasteners", action="store_true")
     variants.add_argument("--foot-plate-welds", action="store_true")
     variants.add_argument("--satin-hardware", action="store_true")
+    variants.add_argument("--weathered-grain", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    grain_uv = mesh.loops.layers.uv.new("Timber grain") if args.weathered_grain else None
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
@@ -489,7 +543,7 @@ def main():
         grip_dims = (0.056, 0.390, 0.022)
         add_slat(mesh, colors, grip_dims, grip_center,
                  WOOD[2], chamfer=0.009, segments=3, grain_axis=1,
-                 sun_faded=args.sun_faded_seat)
+                 sun_faded=args.sun_faded_seat, grain_uv=grain_uv)
         if args.armrest_fasteners:
             # Inset the two heads from the rounded ends and keep them over the steel tube.
             for offset in (-0.135, 0.135):
@@ -532,6 +586,7 @@ def main():
         add_slat(mesh, colors, dims, center, color,
                  chamfer=chamfer, segments=4 if round_edge else 1,
                  sun_faded=args.sun_faded_seat,
+                 grain_uv=grain_uv,
                  slat_normals=slat_normals if index == 0 and args.smooth_seat_edge else None)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
@@ -551,6 +606,7 @@ def main():
         center = (0, y, z)
         add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation,
                  chamfer=chamfer, segments=segments,
+                 grain_uv=grain_uv,
                  slat_normals=slat_normals if args.smooth_back_slats else None)
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x,
@@ -602,6 +658,8 @@ def main():
         filename = FOOT_PLATE_WELDS_FILENAME
     elif args.satin_hardware:
         filename = SATIN_HARDWARE_FILENAME
+    elif args.weathered_grain:
+        filename = WEATHERED_GRAIN_FILENAME
     export_bench(mesh, colors, filename, stainless_fasteners=args.stainless_fasteners,
                  slat_normals=slat_normals)
 
