@@ -12,7 +12,7 @@ export async function createCityInteract(g) {
   panel.onclick = e => { if (e.target === panel) close(); };
   const shopRe = J.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]);
   const providers = [], st = g.st;
-  let cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
+  let liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
 
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
   const balance = q => q.stats?.().won ?? 0;
@@ -40,16 +40,17 @@ export async function createCityInteract(g) {
     }
   };
   // 실제 상호 간판(signs.js userData.signInfo = [[x, z, yBottom, name, cat], ...])
-  const shopNear = (x, z, out) => {
+  const shopNear = (x, z, out, drive) => {
     for (const grp of g.streamer.root?.children || []) for (const o of grp.children) {
       const info = o.userData.signInfo;
       if (!info) continue;
       for (const s of info) {
         const d = Math.hypot(s[0] - x, s[1] - z);
-        if (d > 5 || s[2] > g.st.pos.y + 7) continue;
+        if (d > (drive ? 14 : 5) || s[2] > g.st.pos.y + 7) continue;
         const [kind, re, icon, verb] = shopRe.find(([, re]) => !re || re.test(s[3]));
+        if (drive && !J.drive.includes(kind)) continue;
         const k = re || s[4] === 0 ? kind : 'info';
-        out.push({ kind: 'shop', sk: k, x: s[0], z: s[1], d, r: 5, name: s[3], cat: s[4], icon: k === 'info' ? '🏬' : icon, label: s[3] + ' ' + (k === 'info' ? '' : verb) });
+        out.push({ kind: 'shop', sk: k, x: s[0], z: s[1], d, r: drive ? 14 : 5, name: s[3], cat: s[4], icon: k === 'info' ? '🏬' : icon, label: s[3] + ' ' + (k === 'info' ? T.info : verb) });
       }
     }
   };
@@ -66,10 +67,29 @@ export async function createCityInteract(g) {
       if (d < R && d > R - 9) out.push({ kind: 'cross', x, z, d: 6 + (R - d) * 0.1, r: R, L, icon: '🚦', label: T.cross, low: 1 });
     }
   };
-  providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear });
+  // 높은 건물 벽 옆: 엘리베이터로 옥상 (5층 이상, 층고 3m로 셈)
+  const liftNear = (x, z, out) => {
+    const gy = st.pos.y;
+    // 엘리베이터로 올라온 옥상이면 내려가기
+    if (liftBack && gy > g.heightAt(x, z) + 8) {
+      if (Math.hypot(liftBack.x - x, liftBack.z - z) < 70) out.push({ kind: 'down', x, z, d: 4, r: 5, icon: '🛗', label: T.liftDown, low: 1 });
+      return;
+    }
+    if (gy > g.heightAt(x, z) + 1) return;
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, px = x + Math.sin(a) * 1.6, pz = z + Math.cos(a) * 1.6, top = g.coll.roofAt(px, pz, Infinity);
+      if (top > gy + 15 && top < gy + 400) {
+        const n = Math.round((top - gy) / 3), ix = x + Math.sin(a) * 4, iz = z + Math.cos(a) * 4, inner = Math.abs(g.coll.roofAt(ix, iz, Infinity) - top) < 0.5;
+        out.push({ kind: 'lift', x: inner ? ix : px, z: inner ? iz : pz, top, from: [x, z], n, d: 3, r: 4, icon: '🛗', label: fmt(T.lift, { n }), low: 1 });
+        return;
+      }
+    }
+  };
+  providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear }, { near: liftNear });
 
   function scan() {
     const p = st.pos, out = [];
+    if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
     if (st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
       if (!out.length && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
@@ -106,10 +126,41 @@ export async function createCityInteract(g) {
   function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; }
   const hourNow = () => J.todH[g.env.tod] ?? 12;
   const isOpen = k => { const h = J.open[k]; if (!h) return true; const t = hourNow(); return (t >= h[0] && t < h[1]) || t + 24 < h[1]; };
-  const buy = (k, icon) => (J.menu[k] || []).map(([name, n]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
-    if (ok && (k === 'cafe' || /커피/.test(name))) { boostT = 120; st.walkMul = 1.3; setTimeout(() => g.toast(T.boost), 1900); }
+  const buy = (k, icon) => (J.menu[k] || []).map(([name, n, fx]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
+    if (ok && fx) setTimeout(() => effect(fx, icon), 1500);
     return ok;
   })]);
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  // 구매 뒤 효과: 머리 위로 떠오르는 그림, 걸음 빨라짐, 아바타 꾸미기, 차 수리, 노래, 사진 플래시, 영화(암전)
+  function effect(fx, icon) {
+    const say = T[fx];
+    if (fx === 'eat' || fx === 'heal' || fx === 'wash' || fx === 'gift') { pop(fx === 'eat' ? icon : fx === 'heal' ? '💚' : fx === 'wash' ? '✨' : '💐'); g.toast(say); return; }
+    if (fx === 'boost' || fx === 'fit') { boostT = 120; st.walkMul = 1.3; pop('⚡'); g.toast(fx === 'fit' ? say : T.boost); return; }
+    if (fx === 'wardrobe') { g.toast(say); g.avatar()?.toggleWardrobe?.(true); return; }
+    if (fx === 'repair' || fx === 'fuel') {
+      const c = st.car;
+      if (fx === 'repair') { c.hp = 100; c.wrecked = false; }
+      g.toast(say); pop(fx === 'fuel' ? '⛽' : '🔧'); return;
+    }
+    if (fx === 'song') { song(); g.toast(fmt(say, { s: 70 + Math.floor(Math.random() * 31) })); return; }
+    if (fx === 'game') { g.toast(pick(say)); return; }
+    if (fx === 'flash') { flash.classList.add('on'); setTimeout(() => flash.classList.remove('on'), 120); g.toast(say); return; }
+    if (fx === 'fade') { fade.classList.add('on'); setTimeout(() => { fade.classList.remove('on'); g.toast(say); }, 2200); return; }
+    g.toast(say || '');
+  }
+  const pop = icon => { const e = el('div', 'ci-pop', icon, D.body); setTimeout(() => e.remove(), 1600); };
+  // 노래방: 짧은 멜로디(WebAudio, 소리 파일 0)
+  function song() {
+    try {
+      const ac = new AudioContext(), notes = [392, 440, 494, 523, 587, 523, 494, 440, 392, 523];
+      notes.forEach((f, i) => {
+        const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + i * 0.28;
+        o.type = 'triangle'; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.12, t + 0.03); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+        o.connect(v).connect(ac.destination); o.start(t); o.stop(t + 0.27);
+      });
+      setTimeout(() => ac.close(), 3500);
+    } catch {}
+  }
   const atm = () => ['🏧 ' + T.atm, null, async () => { g.toast(fmt(T.atmMsg, { n: balance(await g.quests()).toLocaleString() })); }];
   const naver = (name, x, z) => 'https://map.naver.com/p/search/' + encodeURIComponent(((g.guAt(x, z) || '') + ' ' + name).trim());
 
@@ -125,6 +176,17 @@ export async function createCityInteract(g) {
     },
     conv: c => show(c.icon + ' ' + fmt(T.conv, { s: g.guAt(c.x, c.z) || '' }), '', [...buy('conv', c.icon), atm()]),
     ramen: c => show(c.icon + ' ' + c.label, '', buy('ramen', c.icon)),
+    down() {
+      const b = liftBack; liftBack = null; fade.classList.add('on');
+      setTimeout(() => { st.pos.set(b.x, g.heightAt(b.x, b.z), b.z); st.vy = 0; fade.classList.remove('on'); g.toast(T.liftDownGo); }, 1000);
+    },
+    street: c => show(c.icon + ' ' + c.label, '', buy('street', c.icon)),
+    bell: () => g.toast(pick(T.bell)),
+    lift(c) {
+      fade.classList.add('on');
+      liftBack = { x: c.from[0], z: c.from[1] };
+      setTimeout(() => { st.pos.set(c.x, c.top + 0.05, c.z); st.vy = 0; st.onGround = true; fade.classList.remove('on'); g.toast(fmt(T.liftGo, { n: c.n })); }, 1000);
+    },
     subway(c) {
       const s = c.s.name;
       return show('🚇 ' + fmt(T.subway, { s }), '', [
@@ -165,10 +227,10 @@ export async function createCityInteract(g) {
     seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1),
     game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
   };
-  for (const k of ['drink', 'post', 'locker', 'gym', 'shade']) act[k] ??= () => g.toast(T[k]);
+  for (const k of ['drink', 'post', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
 
   // 택시: 화면을 어둡게 했다가 목적지 길가로 이동
-  const fade = el('div', 'ci-fade', null, D.body);
+  const fade = el('div', 'ci-fade', null, D.body), flash = el('div', 'ci-fade ci-flash', null, D.body);
   function ride(x, z, msg) {
     fade.classList.add('on');
     setTimeout(async () => { const r = g.streamer.nearestRoad(x, z, 60); await g.teleport(r ? r.x + 3 : x, r ? r.z + 3 : z); fade.classList.remove('on'); g.toast(msg); }, 900);
