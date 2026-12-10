@@ -183,9 +183,10 @@
     <button id="npc-btn">AI 시민</button>
     <button id="net-btn">온라인</button>
     <button id="hub-btn">허브</button>
+    <button id="phone-btn" title="스마트폰: 지도, 지하철, 버스, 따릉이, 택시, 알바, 카메라 (I)">폰 <kbd>I</kbd></button>
     <button id="oss-btn" title="내 동네 건물색,3D 간판,명소,캠퍼스 오픈소스 참여 (O)">참여 <kbd>O</kbd></button>
   </div>
-  <div id="mb-top"><button type="button" id="mb-menu" aria-label="메뉴">☰</button><button type="button" id="mb-search" aria-label="장소 검색">🔍</button></div>
+  <div id="mb-top"><button type="button" id="mb-menu" aria-label="메뉴">☰</button><button type="button" id="mb-search" aria-label="장소 검색">🔍</button><button type="button" id="mb-phone" aria-label="스마트폰">📱</button></div>
   <div id="hud" class="glass">
     <div class="t">KO-OP / KOREA 3D</div>
     <div class="where" id="where">-</div>
@@ -322,6 +323,7 @@
       <div class="ui-grid">
         <button type="button" class="ui-tile" data-k="Slash"><span>🔍</span><b>장소 검색</b><kbd>/</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyM"><span>🗺️</span><b>전국 지도</b><kbd>M</kbd></button>
+        <button type="button" class="ui-tile" data-c="phone-btn"><span>📱</span><b>스마트폰</b><kbd>I</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyF"><span>🚗</span><b>차 타기</b><kbd>F</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyV"><span>🚙</span><b>차고, 항공기</b><kbd>V</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyU"><span>🚇</span><b>지하철 노선도</b><kbd>U</kbd></button>
@@ -493,7 +495,7 @@
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
           ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
           ['스킨 전환', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
-          ['지하철 노선도', 'U', 'KeyU', 1], ['오픈소스 참여', 'O', 'KeyO', 1],
+          ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['오픈소스 참여', 'O', 'KeyO', 1],
         ]],
         env: ['환경 / 그래픽', 'ATMOSPHERE', [
           ['시간대 / 야경', 'T', 'KeyT'], ['날씨 전환', 'N', 'KeyN'],
