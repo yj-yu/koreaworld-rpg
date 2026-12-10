@@ -384,7 +384,7 @@ export function fuseRealBusStops(graph, pts) {
   busStops.length = 0;
   for (const [eid, m] of best) {
     const e = edges[eid];
-    e.stopS = Mmin(e.L - 18, Mmax(18, m.s));
+    e.stopS = Mmin(e.L - 30, Mmax(30, m.s));
     e.sn = pts.nameOf(m.i) || '정류소';
     busStops.push({ name: e.sn, edgeId: eid, x: pts.xs[m.i], z: pts.zs[m.i], real: 1 });
   }
@@ -790,7 +790,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((laneRight(e) - laneSpan(e)) / 3.4))));
   const laneMin = (e, wid, s) => (e.sep || e.ys ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
   const laneOffset = (e, lane, wid = 1.9, s = -1) => {
-    const a = laneSpan(e, s), b = laneRight(e, s), h = wid * 0.5 + 0.3, n0 = laneCount(e);
+    const a = laneSpan(e, s), b = s < 0 ? laneRight(e, s) : Mmin(laneRight(e, Mmax(0, s - 5)), laneRight(e, s), laneRight(e, s + 5)), h = wid * 0.5 + 0.3, n0 = laneCount(e);
     // 차도가 좁아지는 곳은 차로 수를 줄여(바깥 차로가 안쪽으로 합류) 나란히 겹치지 않는다.
     const n = s >= 0 && n0 > 1 ? Mmax(1, Mmin(n0, Mfloor((b - a) / 3))) : n0;
     lane = Mmin(lane, n - 1);

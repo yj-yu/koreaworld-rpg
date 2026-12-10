@@ -81,8 +81,8 @@ try {
   // 지점별 차도 이탈 상한(%): 실제 청크 차도에 맞춘 차로 배치 전(2026-12-10)은 6.5, 19, 22, 11.7, 1.1%였다.
   // 지도 도로선을 청크 도로선에 맞춘 뒤(scripts/snap-map-roads.mjs)는 0.3, 0.3, 3.9, 0.2, 0%다. 여의도는 교차로가 커서 모서리가 남는다.
   const spots = [['서울대입구', place('서울대입구'), 1.5], ['광화문', place('광화문'), 1.5], ['여의도', place('여의도'), 6], ['잠실', place('잠실'), 1], ['강남역', [4377, 7606], 1],
-    // 2026-12-11 15곳 추가. 고속터미널은 지도 선이 넓은 중앙분리대 위를 지나 교차로 모서리가 남는다(7.8% → 2.1%). 홍대입구,노량진은 우회전 차로 교통섬,횡단보도 섬에 모서리가 걸린다.
-    ...(process.env.TD_MORE || '홍대입구,서울,신촌,용산,성수,건대입구,고속터미널,노량진,청량리,왕십리,노원,종로3가,신림,사당,마곡나루').split(',').filter(Boolean).map(n => [n, place(n), n === '고속터미널' ? 3 : n === '홍대입구' || n === '노량진' ? 2.5 : 1.5])];
+    // 2026-12-11 15곳 추가. 긴 차는 앞뒤 5m 연석 중 좁은 쪽에 맞춰 차로를 잡아 교통섬,굽은 길 모서리 이탈이 줄었다(고속터미널 7.8% → 1.3%).
+    ...(process.env.TD_MORE || '홍대입구,서울,신촌,용산,성수,건대입구,고속터미널,노량진,청량리,왕십리,노원,종로3가,신림,사당,마곡나루').split(',').filter(Boolean).map(n => [n, place(n), 1.5])];
   const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
   const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
   await traffic.readySignals;
