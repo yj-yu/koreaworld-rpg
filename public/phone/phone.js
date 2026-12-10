@@ -1,6 +1,6 @@
 // 인게임 스마트폰 (I 키): 왼쪽에서 꺼내는 폰과 도시 앱. 지연 로드 청크라 부팅 JS에 들어가지 않는다.
 // 정류장, 대여소, 역 위치는 실제 데이터(Overture Maps, 서울 지하철 좌표). 도착 시간과 자전거 수는 배차 간격 기반 예상치다.
-// Vite 번들 밖 모듈(public/llm, public/interact와 같은 방식): 처음 폰을 꺼낼 때 한 번 받는다. three.js와 정류장 로더는 main.js가 넘겨 준다.
+// Vite 번들 밖 모듈(public/llm, public/interact와 같은 방식): 처음 폰을 꺼낼 때 한 번 받는다. 자전거에 쓰는 three.js 클래스 7개만 main.js가 넘겨 준다(트리셰이킹 유지).
 // 화면 문구와 요금표는 public/data/phone.json.
 const D = document, mkEl = (t, p, par) => { const e = D.createElement(t); if (p) Object.assign(e, p); par?.appendChild(e); return e; };
 const ldJ = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } }, svJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -14,7 +14,18 @@ const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', cho = s
 const norm = s => s.toLowerCase().replace(/\s+/g, ''), match = (t, q) => !q || norm(t).includes(q) || cho(norm(t)).includes(q);
 const kst = () => new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
 
-export async function createPhone({ G, THREE, transit, toast, safeTeleport, toggleCar, ws = {} }) {
+// src/transit-points.js parseTransitPoints 복제 (STPT v1, Overture Maps 정류장, 대여소 점). 번들 밖이라 직접 읽는다.
+const parseSTPT = ab => {
+  const dv = new DataView(ab); if (ab.byteLength < 16 || dv.getUint32(0, true) !== 0x54505453 || dv.getUint16(4, true) !== 1) return null;
+  const step = dv.getUint16(6, true) / 1000, count = dv.getUint32(8, true), nb = dv.getUint32(12, true);
+  const oZ = 16 + count * 2, oK = oZ + count * 2, oN = oK + count + (count & 1), oS = oN + count * 2;
+  if (!count || ab.byteLength < oS + nb) return null;
+  const names = new TextDecoder().decode(new Uint8Array(ab, oS, nb)).split('\n'), pts = [];
+  for (let i = 0; i < count; i++) pts.push({ k: dv.getUint8(oK + i), x: dv.getInt16(16 + i * 2, true) * step, z: dv.getInt16(oZ + i * 2, true) * step, name: names[dv.getUint16(oN + i * 2, true)] || '' });
+  return pts;
+};
+
+export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws = {} }) {
   D.head.appendChild(mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css') }));
   const J = await fetch(new URL('data/phone.json', D.baseURI)).then(r => r.json()), T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
   const won = n => n.toLocaleString() + T.won, dist = m => (m < 1e3 ? R(m) + 'm' : (m / 1e3).toFixed(1) + 'km');
@@ -45,9 +56,9 @@ export async function createPhone({ G, THREE, transit, toast, safeTeleport, togg
     return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, rideTo: t => s.rideTo(t) };
   });
   const tp = () => need('tp', async () => {
-    const t = await transit(); if (!t) return null;
+    const t = parseSTPT(await fetch(U('data/seoul-transit-points.bin')).then(r => r.arrayBuffer())); if (!t) return null;
     const bus = [], bike = [];
-    for (let i = 0; i < t.count; i++) if (t.kinds[i] < 2) (t.kinds[i] ? bike : bus).push({ name: t.nameOf(i), x: t.xs[i], z: t.zs[i] });
+    for (const p of t) if (p.k < 2) (p.k ? bike : bus).push(p);
     return { bus, bike };
   });
   const quests = () => need('q', () => G.ensureQuests());
