@@ -56,7 +56,7 @@ if AREA in ('myeongdong', 'namdaemun', 'mangwon', 'gwangjang'):
 elif AREA == 'gangnam':
     gl = [line_of(e) for e in SRC['segments'] if e['name'] == '강남대로' and e['class'] == 'primary']
     zone = unary_union(gl).buffer(40)
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae'):
     lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
     zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
@@ -222,13 +222,12 @@ elif AREA in ('ddp', 'lotte-mall'):
         box(STONE, bx_, bz_, 1.8, 0.5, y, y + 0.44, 0x8a6a4c); box(STONE, bx_, bz_, 1.9, 0.6, y, y + 0.12, 0x5a5650); b += 1
     info.update(lights=n, trees=t, benches=b, deck_m2=round(deckz.area))
     reclass = base.buffer(0) if LAY.get('reclass_from') else None
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae'):
     def plastic(x, z, yaw, k):
         """을지로 노가리 골목 바깥 자리: 낮은 플라스틱 탁자, 등받이 없는 의자, 맥주 상자 (색과 배치 추정)."""
         y = H(x, z) + 0.06; ca, sa = math.cos(yaw), math.sin(yaw)
         box(STONE, x, z, 0.75, 0.75, y + 0.62, y + 0.66, [0xd8d4c8, 0x3a6ab0, 0xc8302a][k % 3], yaw=yaw)
-        for u, v in ((-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)):
-            box(STONE, x + u * ca - v * sa, z + u * sa + v * ca, 0.05, 0.05, y, y + 0.62, 0xb8b4a8, top=False)
+        box(STONE, x, z, 0.5, 0.5, y, y + 0.62, 0xb8b4a8, yaw=yaw, top=False)   # 다리 넷 대신 한 덩어리 받침
         for u, v in ((-0.7, 0), (0.7, 0), (0, -0.7), (0, 0.7)):
             box(STONE, x + u * ca - v * sa, z + u * sa + v * ca, 0.32, 0.32, y, y + 0.42, [0x2a5ab0, 0xc83028, 0x2a8a4a][(k + int(u * 3 + v * 7)) % 3], yaw=yaw)
         if k % 3 == 0:
@@ -238,14 +237,21 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
         y = H(x, z) + 0.06
         cyl(STONE, x, z, 0.04, 0.04, y, y + 0.72, 0x2a2a2a, n=5, top=False)
         cyl(STONE, x, z, 0.4, 0.4, y + 0.72, y + 0.76, [0xe8e4dc, 0x3a3634, 0xa07850][k % 3], n=10)
-        for sgn in (-1, 1):
+        for sgn in (-1, 1):   # 의자: 앉음판과 가운데 다리 하나 (면 수 절약)
             cx, cz = x + math.cos(yaw) * 0.65 * sgn, z + math.sin(yaw) * 0.65 * sgn
             box(STONE, cx, cz, 0.42, 0.42, y + 0.42, y + 0.46, 0x2e2c2a, yaw=yaw)
-            for u, v in ((-0.18, -0.18), (0.18, -0.18), (-0.18, 0.18), (0.18, 0.18)):
-                box(STONE, cx + u, cz + v, 0.04, 0.04, y, y + 0.42, 0x2e2c2a, top=False)
+            box(STONE, cx, cz, 0.06, 0.3, y, y + 0.42, 0x2e2c2a, yaw=yaw, top=False)
         if k % 2 == 0:
             cyl(STONE, x, z, 0.025, 0.025, y + 0.76, y + 2.3, 0xd8d4cc, n=4, top=False)
-            cyl(STONE, x, z, 1.25, 0.05, y + 2.0, y + 2.45, [0xf0ece2, 0x2f4a3a, 0x7a2a22][(k // 2) % 3], n=8)
+            cyl(STONE, x, z, 1.25, 0.05, y + 2.0, y + 2.45, [0xf0ece2, 0x2f4a3a, 0x7a2a22][(k // 2) % 3], n=6)
+    def lpot(x, z, k):
+        """가벼운 가게 앞 화분: 8각 화분, 수관 덩어리 하나, 꽃 둘 (K.pot보다 면 약 1/3)."""
+        y = H(x, z) + 0.06; r0 = K.rng.uniform(0.36, 0.48); ph = r0 * 1.3
+        cyl(STONE, x, z, r0 * 0.82, r0, y, y + ph, [0x6d6a66, 0x8a6f5a, 0x3f4347, 0xa39d92][k % 4], n=8)
+        blob(STONE, x, y + ph + 0.16, z, r0 * 0.9, 0.3, r0 * 0.9, K.rng.choice([0x5a8540, 0x6a8f45, 0x4f7a3a]), jit=0.18, sub=0)
+        for _ in range(2):
+            a = K.rng.uniform(0, 6.28); rr = K.rng.uniform(0.1, r0 * 0.5)
+            blob(STONE, x + rr * math.cos(a), y + ph + 0.36, z + rr * math.sin(a), 0.12, 0.08, 0.12, K.rng.choice([0xc0405a, 0xe0b040, 0xf0f0e8, 0x9a5ab0]), jit=0.1, sub=0)
     def ginkgo(x, z, y):
         """은행나무: 곧은 줄기, 좁은 원뿔 수관 (가로수길 은행나무, 서울시 가로수 자료 OA-22904 수종)."""
         s = K.rng.uniform(0.9, 1.15)
@@ -266,7 +272,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
             p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + 1.0))
             if AREA not in ('garosugil', 'seongsu', 'gyeongnidan', 'sinchon') and big.buffer(3).contains(p): continue
             yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
-            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon'):
+            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro', 'seochon', 'gyeongnidan', 'saenae', 'sinchon', 'konkuk', 'yeonnamdong', 'ikseon', 'bukchon', 'daehakro', 'mullae'):
                 for side in (-1, 1):
                     d = facade(p.x, p.y, nx_ * side, nz_ * side, 14)
                     cx_, cz_ = p.x + nx_ * side * d, p.y + nz_ * side * d
@@ -295,7 +301,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
                             # 가게 앞 화분과 입간판 (밀도 보강, 위치 추정)
                             fx, fz = p.x + nx_ * side * (d - 0.6), p.y + nz_ * side * (d - 0.6)
                             if not allr.contains(Point(fx, fz)):
-                                K.pot(fx, fz, n)
+                                lpot(fx, fz, n)
                                 bx2, bz2 = fx + math.cos(yaw) * 1.4, fz + math.sin(yaw) * 1.4
                                 yb2 = H(bx2, bz2) + 0.04
                                 K.prism(STONE, [(bx2 + 0.3 * math.cos(yaw + a_) , bz2 + 0.3 * math.sin(yaw + a_)) for a_ in (0, 3.14159)] + [(bx2 + 0.3 * math.cos(yaw + 3.14159) + 0.25 * nx_ * side, bz2 + 0.3 * math.sin(yaw + 3.14159) + 0.25 * nz_ * side)], yb2, yb2 + 0.95, [0x2a2a2a, 0xf0ece4, 0x1e4a8a][n % 3])
