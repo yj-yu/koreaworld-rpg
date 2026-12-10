@@ -86,7 +86,34 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
       streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
     streamer?.setTod?.(p); landmarks?.setTod?.(p);
+    const su2 = sky.material.uniforms;
+    B = { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(),
+      cc: su2.cloudCoverage?.value ?? 0, cd: su2.cloudDensity?.value ?? 0, tb: su2.turbidity.value, rl: su2.rayleigh.value };
+    envO = 0; if (ocv > 0) setOvercast(ocv, true);
     return p;
+  }
+
+  // 비,눈 오는 날 흐린 하늘: 구름 덮개,탁도를 올리고 햇빛을 줄이고 하늘 채움광을 늘려 그림자를 지우고, 안개를 같은 밝기의 회색으로.
+  // 반사(환경맵)도 회색 하늘로 다시 굽는다(젖은 도로가 맑은 하늘을 비추지 않게). 값은 applyTod가 잡은 기준(B)에서만 계산해 누적되지 않는다.
+  let B = null, ocv = 0, envO = 0;
+  const _fg = new THREE.Color();
+  function setOvercast(o, force = false) {
+    o = Math.min(1, Math.max(0, +o || 0));
+    if (!B || disposed || (!force && Math.abs(o - ocv) < 2e-3 && (o !== 0 || ocv === 0))) return;
+    ocv = o;
+    const su = sky.material.uniforms, esu = envSky.material.uniforms, mx = (a, b) => a + (b - a) * o;
+    for (const u of [su, esu]) {
+      if (u.cloudCoverage) u.cloudCoverage.value = mx(B.cc, .93);
+      if (u.cloudDensity) u.cloudDensity.value = mx(B.cd, .9);
+      u.turbidity.value = mx(B.tb, 12); u.rayleigh.value = mx(B.rl, .6);
+    }
+    sun.intensity = B.sun * (1 - .8 * o); hemi.intensity = B.hemi * (1 + .5 * o);
+    scene.environmentIntensity = B.env * (1 + .6 * o); renderer.toneMappingExposure = B.exp * (1 - .12 * o);
+    const l = B.fog.r * .3 + B.fog.g * .59 + B.fog.b * .11;
+    scene.fog.color.copy(B.fog).lerp(_fg.setRGB(l, l * 1.01, l * 1.03), .75 * o);
+    if (Math.abs(o - envO) > .2 || ((o === 0 || o === 1) && o !== envO)) {
+      envO = o; envRT?.dispose(); envRT = pmrem.fromScene(envScene, 0, .1, 100, { size: 128 }); scene.environment = envRT.texture;
+    }
   }
 
   function cycleTod() { const p = applyTod(todIndex + 1); onToast?.(p.label); return p; }
@@ -161,7 +188,7 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
 
   applyTod(0);
   return {
-    applyTod, cycleTod, toggleCutaway, setQuality, cycleQuality, togglePerf, recordFrame, dispose,
+    applyTod, cycleTod, setOvercast, toggleCutaway, setQuality, cycleQuality, togglePerf, recordFrame, dispose,
     syncLandmarks: () => { landmarks?.setTod?.(TOD_PRESETS[todIndex]); landmarks?.setCutaway?.(cutaway); },
     get tod() { return TOD_PRESETS[todIndex].id; },
     get fogNear() { return TOD_PRESETS[todIndex].fogNear; },
