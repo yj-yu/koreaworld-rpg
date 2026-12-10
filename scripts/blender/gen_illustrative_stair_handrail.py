@@ -1,4 +1,5 @@
-"""Generate one unplaced wall-mounted Seoul stair handrail in meters."""
+"""Generate an unplaced Seoul stair handrail, optionally with wall collars."""
+import argparse
 from math import cos, pi, sin
 from pathlib import Path
 import sys
@@ -14,6 +15,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-stair-handrail-illustrative.glb"
+COLLAR_FILENAME = "seoul-stair-handrail-illustrative-wall-collars.glb"
 TUBE_RADIUS = 0.018
 WALL_OFFSET = 0.090
 SIDES = 12
@@ -40,20 +42,33 @@ def rail_path():
             (1.60, -WALL_OFFSET, 1.81), *upper]
 
 
-def make_rail(points):
+def make_rail(points, *, wall_collars=False):
     mesh = bmesh.new()
     centers = [Vector(point) for point in points]
+    radii = [TUBE_RADIUS] * len(centers)
+    if wall_collars:
+        # From the wall face toward the grip, in meters.
+        profile = ((0.0, 0.031), (-0.005, 0.031), (-0.011, TUBE_RADIUS))
+        lower, upper = centers[0], centers[-1]
+        centers = (
+            [Vector((lower.x, y, lower.z)) for y, _ in profile]
+            + centers[1:-1]
+            + [Vector((upper.x, y, upper.z)) for y, _ in reversed(profile)]
+        )
+        radii = [radius for _, radius in profile] + radii[1:-1] + [
+            radius for _, radius in reversed(profile)
+        ]
     directions = [(b - a).normalized() for a, b in zip(centers, centers[1:])]
     tangents = [directions[0],
                 *((a + b).normalized() for a, b in zip(directions, directions[1:])),
                 directions[-1]]
 
     rings = []
-    for center, tangent in zip(centers, tangents):
+    for center, tangent, radius in zip(centers, tangents, radii):
         across = Vector((0, 0, 1)).cross(tangent).normalized()
         up = tangent.cross(across)
         rings.append([
-            mesh.verts.new(center + TUBE_RADIUS * (
+            mesh.verts.new(center + radius * (
                 across * cos(i * 2 * pi / SIDES) + up * sin(i * 2 * pi / SIDES)))
             for i in range(SIDES)
         ])
@@ -67,10 +82,10 @@ def make_rail(points):
     return mesh
 
 
-def main():
+def main(wall_collars=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_part(mesh, colors, make_rail(rail_path()), STEEL, smooth=True)
+    add_part(mesh, colors, make_rail(rail_path(), wall_collars=wall_collars), STEEL, smooth=True)
 
     wall_rotation = Matrix.Rotation(pi / 2, 3, "X")
     for x in (0.22, 0.80, 1.38):
@@ -82,9 +97,13 @@ def main():
         add_part(mesh, colors, plate, MOUNT)
         add_part(mesh, colors, arm, STEEL, smooth=True)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.39, metallic=0.66,
+    filename = COLLAR_FILENAME if wall_collars else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.39, metallic=0.66,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--wall-collars", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(wall_collars=args.wall_collars)

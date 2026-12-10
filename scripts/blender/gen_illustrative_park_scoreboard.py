@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_scoreboard.py
 Append -- --threaded-cards to export the separate variant with pierced card tops.
+Append -- --wind-retainers to export the threaded variant with lower retaining tabs.
 """
 import argparse
 import math
@@ -18,6 +19,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "park-scoreboard-illustrative.glb"
 THREADED_FILENAME = "park-scoreboard-illustrative-threaded-cards.glb"
+RETAINER_FILENAME = "park-scoreboard-illustrative-wind-retainers.glb"
 FRAME = (0.23, 0.27, 0.27)
 HARDWARE = (0.56, 0.59, 0.60)
 PIVOT_Y = -0.052
@@ -104,7 +106,22 @@ def zero_glyph(x):
     return glyph
 
 
-def main(threaded=False):
+def add_wind_retainer(mesh, colors, x):
+    """Seat a turn tab in front of the card with a small running clearance."""
+    pivot_z = 0.980
+    rotate_to_y = Matrix.Rotation(math.pi / 2, 3, "X")
+    add_part(mesh, colors, make_cyl(0.011, 0.011, 0.058, 8,
+                                    (x, -0.045, pivot_z), rotate_to_y), FRAME)
+    # The back of the tab is 4 mm in front of the card face.
+    tab = make_box(0.025, 0.007, 0.064, (x, -0.0765, 0.999))
+    bmesh.ops.bevel(tab, geom=list(tab.edges), offset=0.002, segments=1,
+                   affect="EDGES")
+    add_part(mesh, colors, tab, FRAME)
+    add_part(mesh, colors, make_cyl(0.007, 0.007, 0.004, 8,
+                                    (x, -0.081, pivot_z), rotate_to_y), HARDWARE)
+
+
+def main(threaded=False, wind_retainers=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -127,20 +144,27 @@ def main(threaded=False):
     for x, color in ((-0.151, (0.19, 0.37, 0.55)), (0.151, (0.64, 0.30, 0.22))):
         # The backing leaf peeks out under the face card and bridges to the backboard.
         box((0.265, 0.026, 0.229), (x, -0.029, 1.110), (0.32, 0.34, 0.33))
-        if threaded:
+        if threaded or wind_retainers:
             add_part(mesh, colors, pierced_card(x), color)
         else:
             box((0.255, 0.008, 0.241), (x, -0.065, 1.124), color)
         for offset in RING_OFFSETS:
             add_part(mesh, colors, hinge_loop(x + offset, threaded=threaded), HARDWARE)
         add_part(mesh, colors, zero_glyph(x), (0.94, 0.93, 0.85))
+        if wind_retainers:
+            # Keep the tab beside the number so it leaves the glyph clear.
+            add_wind_retainer(mesh, colors, x + math.copysign(0.083, x))
 
     filename = THREADED_FILENAME if threaded else FILENAME
+    if wind_retainers:
+        filename = RETAINER_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.0, illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--threaded-cards", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--threaded-cards", action="store_true")
+    variants.add_argument("--wind-retainers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(threaded=args.threaded_cards)
+    main(threaded=args.threaded_cards, wind_retainers=args.wind_retainers)

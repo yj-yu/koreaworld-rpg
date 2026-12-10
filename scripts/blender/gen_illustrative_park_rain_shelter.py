@@ -5,6 +5,7 @@ Pass -- --folded-eave, -- --rake-trim or -- --knee-braces to export an unplaced 
 Pass -- --purlins to export the knee-braced variant with roof purlins.
 Pass -- --gutter-bead to export the purlin variant with a formed gutter rim.
 Pass -- --slim-beams to export the gutter-bead variant with shallower crossbeams.
+Pass -- --chamfered-plinths to export the slim-beam variant with eased footing tops.
 """
 import math
 import sys
@@ -25,6 +26,7 @@ KNEE_BRACES_FILENAME = "park-rain-shelter-illustrative-knee-braces.glb"
 PURLINS_FILENAME = "park-rain-shelter-illustrative-purlins.glb"
 GUTTER_BEAD_FILENAME = "park-rain-shelter-illustrative-gutter-bead.glb"
 SLIM_BEAMS_FILENAME = "park-rain-shelter-illustrative-slim-beams.glb"
+CHAMFERED_PLINTHS_FILENAME = "park-rain-shelter-illustrative-chamfered-plinths.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -180,7 +182,8 @@ def make_knee_brace(x, side):
 
 
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
-         gutter_bead=False, slim_beams=False):
+         gutter_bead=False, slim_beams=False, chamfered_plinths=False):
+    slim_beams = slim_beams or chamfered_plinths
     gutter_bead = gutter_bead or slim_beams
     purlins = purlins or gutter_bead
     knee_braces = knee_braces or purlins
@@ -197,7 +200,17 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
     # The open center faces the path (Blender -Y, glTF +Z).
     for x in (-1.32, 1.32):
         for y in (-0.76, 0.76):
-            box((0.22, 0.22, PLINTH_TOP), (x, y, PLINTH_TOP / 2), PLINTH)
+            plinth = make_box(0.22, 0.22, PLINTH_TOP, (x, y, PLINTH_TOP / 2))
+            if chamfered_plinths:
+                # Ease the exposed top perimeter while keeping a flat bearing
+                # surface beneath the steel plate and a square ground contact.
+                top_edges = [
+                    edge for edge in plinth.edges
+                    if all(vertex.co.z > PLINTH_TOP / 2 for vertex in edge.verts)
+                ]
+                bmesh.ops.bevel(plinth, geom=top_edges, offset=0.008,
+                                segments=1, affect='EDGES')
+            add_part(mesh, colors, plinth, PLINTH)
             # Slight overlaps bury the contact faces at the pad, plate and post.
             plate_bottom = PLINTH_TOP - 0.001
             box((0.192, 0.15, PLATE_TOP - plate_bottom),
@@ -279,6 +292,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = GUTTER_BEAD_FILENAME
     if slim_beams:
         filename = SLIM_BEAMS_FILENAME
+    if chamfered_plinths:
+        filename = CHAMFERED_PLINTHS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
@@ -287,4 +302,5 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args,
          knee_braces="--knee-braces" in args, purlins="--purlins" in args,
-         gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args)
+         gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args,
+         chamfered_plinths="--chamfered-plinths" in args)

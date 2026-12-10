@@ -354,8 +354,9 @@ Original procedural geometry, one opaque vertex-color material, zero textures. B
 | Local file | Triangles | Size | Bounds (W × H × D) | SHA-256 | Generator and license |
 |---|---:|---:|---|---|---|
 | `public/models/seoul-hose-reel-illustrative.glb` | 2,028 | 80,768 B | 0.361 × 0.390 × 0.366 m | `d1e0e7ea04efa4aa08d551f29a1cc1c33da9aa37036f40ac11d02883954784d2` | `scripts/blender/gen_illustrative_hose_reel.py`, ISC |
+| `public/models/seoul-hose-reel-illustrative-recessed-coupling.glb` | 2,628 | 113,744 B | 0.361 × 0.390 × 0.366 m | `9ac09dee33f637a2f2ac674a3f5df28d649545f9514436a5bc7899a8bc6d7ef5` | `scripts/blender/gen_illustrative_hose_reel.py -- --recessed-coupling`, ISC |
 
-Original Blender 5.3 study with a wound hose, crank and wall brackets. One opaque vertex-color material, zero textures. [Evidence and verification](ralph/agents/local-realism-20261209T175010Z.md)
+Original Blender 5.3 study with a wound hose, crank and wall brackets. One opaque vertex-color material, zero textures. [Original study](ralph/agents/local-realism-20261209T175010Z.md), [Recessed coupling verification](ralph/agents/local-realism-20261210T085213Z.md)
 
 ## Zero-JS GLB Hero Landmarks (`public/models/heroes/`, A25 ~ A40)
 

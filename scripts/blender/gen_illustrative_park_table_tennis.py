@@ -2,9 +2,11 @@
 
 Pass `-- --perforated` for the steel-divider variant or
 `-- --eased-deck` for the eased slab or `-- --satin-steel` for the eased slab
-with separate mineral and metal finishes.
+with separate mineral and metal finishes. Pass `-- --rounded-net-rail`
+for the satin-steel table with a rounded divider cap.
 """
 from argparse import ArgumentParser
+from math import cos, pi, sin
 from pathlib import Path
 import sys
 
@@ -19,6 +21,7 @@ FILENAME = "park-table-tennis-illustrative.glb"
 PERFORATED_FILENAME = "park-table-tennis-illustrative-perforated-divider.glb"
 EASED_DECK_FILENAME = "park-table-tennis-illustrative-eased-deck.glb"
 SATIN_STEEL_FILENAME = "park-table-tennis-illustrative-satin-steel.glb"
+ROUNDED_RAIL_FILENAME = "park-table-tennis-illustrative-rounded-net-rail.glb"
 LENGTH, WIDTH, HEIGHT = 2.74, 1.525, 0.76
 NET_HEIGHT = 0.1525
 DECK = (0.22, 0.39, 0.41)
@@ -132,7 +135,32 @@ def make_perforated_panel(span, bottom, top):
     return panel
 
 
-def main(perforated=False, eased_deck=False, satin_steel=False):
+def add_rounded_rail(mesh, colors, span, top):
+    radius = 0.004
+    center_z = top - 0.009
+    profile = []
+    for corner, (side_x, side_z) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for segment in range(4):
+            angle = (corner + segment / 3) * pi / 2
+            profile.append((
+                side_x * (0.014 - radius) + radius * cos(angle),
+                center_z + side_z * (0.009 - radius) + radius * sin(angle),
+            ))
+    near, far = [
+        [mesh.verts.new((x, y, z)) for x, z in profile]
+        for y in (-span / 2, span / 2)
+    ]
+    for vertex in near + far:
+        colors[vertex] = LINE
+    mesh.faces.new(near)
+    mesh.faces.new(list(reversed(far)))
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        mesh.faces.new((near[i], far[i], far[j], near[j])).smooth = True
+
+
+def main(perforated=False, eased_deck=False, satin_steel=False, rounded_net_rail=False):
+    satin_steel = satin_steel or rounded_net_rail
     eased_deck = eased_deck or satin_steel
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -157,7 +185,10 @@ def main(perforated=False, eased_deck=False, satin_steel=False):
         # The collar ties the overhanging end post back to the slab edge.
         box((0.075, 0.16, 0.035), (0, side * 0.811, 0.714), STEEL)
 
-    box((0.028, rail_length, 0.018), (0, 0, net_top - 0.009), LINE)
+    if rounded_net_rail:
+        add_rounded_rail(mesh, colors, rail_length, net_top)
+    else:
+        box((0.028, rail_length, 0.018), (0, 0, net_top - 0.009), LINE)
     if perforated or eased_deck:
         panel = make_perforated_panel(rail_length, HEIGHT + 0.005, net_top - 0.017)
         add_part(mesh, colors, panel, STEEL)
@@ -172,7 +203,8 @@ def main(perforated=False, eased_deck=False, satin_steel=False):
     if eased_deck:
         filename = EASED_DECK_FILENAME
     if satin_steel:
-        finalize_and_export(SATIN_STEEL_FILENAME, mesh, colors, roughness=0.86,
+        filename = ROUNDED_RAIL_FILENAME if rounded_net_rail else SATIN_STEEL_FILENAME
+        finalize_and_export(filename, mesh, colors, roughness=0.86,
                             metallic=0.0, illustrative=True,
                             finishes=(("SatinSteel", (STEEL, BEARING_PLATE), 0.34, 0.62),))
         return
@@ -186,5 +218,7 @@ if __name__ == "__main__":
     variants.add_argument("--perforated", action="store_true")
     variants.add_argument("--eased-deck", action="store_true")
     variants.add_argument("--satin-steel", action="store_true")
+    variants.add_argument("--rounded-net-rail", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(perforated=args.perforated, eased_deck=args.eased_deck, satin_steel=args.satin_steel)
+    main(perforated=args.perforated, eased_deck=args.eased_deck,
+         satin_steel=args.satin_steel, rounded_net_rail=args.rounded_net_rail)

@@ -1,7 +1,9 @@
 """Generate an illustrative Seoul neighborhood hip rest, with no site placement.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wall_hip_rest.py
+Append -- --anchor-washers to export the unplaced mounting hardware variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -17,12 +19,18 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-wall-hip-rest-illustrative.glb"
+WASHER_FILENAME = "seoul-wall-hip-rest-illustrative-anchor-washers.glb"
 STEEL = (0.23, 0.26, 0.25)
 FASTENER = (0.45, 0.47, 0.46)
+WASHER = (0.35, 0.37, 0.36)
 TIMBER = ((0.49, 0.33, 0.21), (0.52, 0.36, 0.23), (0.56, 0.39, 0.25))
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--anchor-washers", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Blender +Y is the wall side, with the mounting plane at Y = 0.
@@ -54,11 +62,20 @@ def main():
         add_part(mesh, colors, brace, STEEL)
 
         for height in (0.566, 0.758):
-            head = make_cyl(0.009, 0.008, 0.005, 6, (x, -0.012, height),
+            head_y = -0.012
+            if args.anchor_washers:
+                # Seat the washer against the plate at Y = -0.010, with
+                # its tapered outer edge facing the street beneath the head.
+                washer = make_cyl(0.014, 0.0125, 0.004, 12, (x, -0.0115, height),
+                                  rot=bolt_rotation)
+                add_part(mesh, colors, washer, WASHER)
+                head_y = -0.0155
+            head = make_cyl(0.009, 0.008, 0.005, 6, (x, head_y, height),
                             rot=bolt_rotation)
             add_part(mesh, colors, head, FASTENER)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.65, metallic=0,
+    filename = WASHER_FILENAME if args.anchor_washers else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.65, metallic=0,
                         illustrative=True)
 
 

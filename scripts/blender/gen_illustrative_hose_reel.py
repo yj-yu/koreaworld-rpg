@@ -18,6 +18,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "seoul-hose-reel-illustrative.glb"
 FORMED_FILENAME = "seoul-hose-reel-illustrative-formed-flanges.glb"
 MOLDED_GRIP_FILENAME = "seoul-hose-reel-illustrative-molded-grip.glb"
+RECESSED_COUPLING_FILENAME = "seoul-hose-reel-illustrative-recessed-coupling.glb"
 AXLE = Matrix.Rotation(pi / 2, 3, "Y")
 WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
 CENTER_Y = -0.198
@@ -138,12 +139,41 @@ def molded_crank_grip():
     return mesh
 
 
+def recessed_coupling():
+    """Model a chamfered socket inside the existing brass tip envelope."""
+    mesh = bmesh.new()
+    sides = 12
+    profile = (
+        (0.0130, -0.206),
+        (0.0100, -0.224),
+        (0.0075, -0.224),
+        (0.0060, -0.222),
+        (0.0060, -0.210),
+    )
+    angles = [tau * side / sides for side in range(sides)]
+    rings = [
+        [mesh.verts.new((0.085 + radius * cos(angle),
+                         -0.349 + radius * sin(angle), z)) for angle in angles]
+        for radius, z in profile
+    ]
+    for outer, inner in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            mesh.faces.new((outer[side], outer[following], inner[following], inner[side]))
+    mesh.faces.new(tuple(reversed(rings[0])))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser()
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--formed-flanges", action="store_true")
     variants.add_argument("--molded-grip", action="store_true")
+    variants.add_argument("--recessed-coupling", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    use_molded_grip = args.molded_grip or args.recessed_coupling
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -161,7 +191,7 @@ def main():
     drum = make_cyl(0.126, 0.126, 0.175, 24, (0, CENTER_Y, 0), AXLE)
     add_part(mesh, colors, drum, FRAME)
     for x in (-0.093, 0.093):
-        if args.formed_flanges or args.molded_grip:
+        if args.formed_flanges or use_molded_grip:
             disc = formed_flange(x)
         else:
             disc = make_cyl(0.166, 0.166, 0.018, 24, (x, CENTER_Y, 0), AXLE)
@@ -172,13 +202,14 @@ def main():
     spindle = make_cyl(0.014, 0.014, 0.047, 12, (0.124, CENTER_Y, 0), AXLE)
     add_part(mesh, colors, spindle, FRAME)
     add_part(mesh, colors, make_box(0.022, 0.026, 0.128, (0.143, CENTER_Y, 0.053)), FRAME)
-    grip = (molded_crank_grip() if args.molded_grip else
+    grip = (molded_crank_grip() if use_molded_grip else
             make_cyl(0.021, 0.019, 0.079, 12, (0.183, CENTER_Y, 0.101), AXLE))
-    add_part(mesh, colors, grip, GRIP, smooth=args.molded_grip)
+    add_part(mesh, colors, grip, GRIP, smooth=use_molded_grip)
 
     add_part(mesh, colors, wound_hose(), HOSE, smooth=True)
     collar = make_cyl(0.017, 0.014, 0.026, 12, (0.085, -0.349, -0.195))
-    tip = make_cyl(0.010, 0.013, 0.018, 12, (0.085, -0.349, -0.215))
+    tip = (recessed_coupling() if args.recessed_coupling else
+           make_cyl(0.010, 0.013, 0.018, 12, (0.085, -0.349, -0.215)))
     add_part(mesh, colors, collar, GRIP)
     add_part(mesh, colors, tip, BRASS)
 
@@ -187,6 +218,8 @@ def main():
         filename = FORMED_FILENAME
     elif args.molded_grip:
         filename = MOLDED_GRIP_FILENAME
+    elif args.recessed_coupling:
+        filename = RECESSED_COUPLING_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0.0,
                         illustrative=True)
 

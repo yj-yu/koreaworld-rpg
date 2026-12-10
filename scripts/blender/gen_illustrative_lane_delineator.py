@@ -19,6 +19,7 @@ FILENAME = "seoul-lane-delineator-illustrative.glb"
 CROWN_FILENAME = "seoul-lane-delineator-illustrative-recessed-crown.glb"
 WASHER_FILENAME = "seoul-lane-delineator-illustrative-anchor-washers.glb"
 HARDWARE_FILENAME = "seoul-lane-delineator-illustrative-satin-hardware.glb"
+ROUNDER_FILENAME = "seoul-lane-delineator-illustrative-rounder-profile.glb"
 ORANGE = (0.94, 0.35, 0.05, 1.0)
 SHEETING = (0.91, 0.91, 0.87, 1.0)
 ANCHOR = (0.33, 0.34, 0.35, 1.0)
@@ -70,8 +71,11 @@ def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None
         ring = []
         for i in range(sides):
             angle = math.tau * i / sides
-            # The four peaks align with the diagonals, clear of the anchors.
-            local_radius = radius + extension if i % 4 == 2 else radius
+            # Keep the four diagonal peaks and their 45-degree angular width
+            # when sampling the molded neck at a higher resolution.
+            distance_to_peak = abs(i % (sides // 4) - sides // 8)
+            gusset_weight = max(0, 1 - 16 * distance_to_peak / sides)
+            local_radius = radius + extension * gusset_weight
             ring.append(mesh.verts.new((center[0] + local_radius * math.cos(angle),
                                         center[1] + local_radius * math.sin(angle), height)))
         rings.append(ring)
@@ -106,19 +110,23 @@ def main():
     variant.add_argument("--recessed-crown", action="store_true", help="Export the unplaced crown variant")
     variant.add_argument("--anchor-washers", action="store_true", help="Export the unplaced washer variant")
     variant.add_argument("--satin-hardware", action="store_true", help="Export the unplaced satin hardware variant")
+    variant.add_argument("--rounder-profile", action="store_true", help="Export the 24-sided body variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
-    has_washers = args.anchor_washers or args.satin_hardware
+    satin_hardware = args.satin_hardware or args.rounder_profile
+    has_washers = args.anchor_washers or satin_hardware
     recessed_crown = args.recessed_crown or has_washers
     profile = POST + RECESSED_CROWN if recessed_crown else POST
     filename = CROWN_FILENAME if recessed_crown else FILENAME
     if has_washers:
         filename = WASHER_FILENAME
-    if args.satin_hardware:
+    if satin_hardware:
         filename = HARDWARE_FILENAME
-    lathe(mesh, colors, profile, 16, (0, 0), ORANGE, True,
+    if args.rounder_profile:
+        filename = ROUNDER_FILENAME
+    lathe(mesh, colors, profile, 24 if args.rounder_profile else 16, (0, 0), ORANGE, True,
           gussets=GUSSET_EXTENSION, flat_top=recessed_crown)
 
     # The two forward anchors form a pair across the direction of travel.
@@ -128,7 +136,7 @@ def main():
         # Keep the original bolt height and leave a bevel around the washer rim.
         washer = ((0.016, 0.012, 0), (0.0185, 0.012, 0), (0.020, 0.0105, 0))
         head = ((0.019, 0.008, 0), *head[1:])
-    hardware_material = 2 if args.satin_hardware else None
+    hardware_material = 2 if satin_hardware else None
     for center in ((-0.065, -0.040), (0.065, -0.040), (0, 0.079)):
         if has_washers:
             lathe(mesh, colors, washer, 12, center, WASHER, False, material_override=hardware_material)
@@ -139,7 +147,7 @@ def main():
     mesh.free()
     asset.materials.append(make_pbr_material("Molded body and anchors", roughness=0.72, metallic=0))
     asset.materials.append(make_pbr_material("Pale visibility sheeting", roughness=0.42, metallic=0))
-    if args.satin_hardware:
+    if satin_hardware:
         asset.materials.append(make_pbr_material("Satin steel hardware", roughness=0.40, metallic=1.0))
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
