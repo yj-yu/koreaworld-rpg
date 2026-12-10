@@ -22,12 +22,48 @@ export function createStreetTraffic() {
       ag._b ??= ag.maxSpeed;
       let v = FREE[c] + (ag._b - 13) * 0.5;
       if (ag.isBus) v = min(v, 16);
+      if (ag.kind === 'garbage') v = c >= 2 ? 2.8 : min(v, 11);
       if (night) v *= 1.08;
       else if (rush && c <= 2) {
         const ph = (m[4] * m[7] + m[6] * m[8]) * 0.035 + clock * 0.18 + (m[7] > 0 ? 0 : 1.7), w = 0.5 + 0.5 * sin(ph);
         v = c <= 1 ? 2.5 + (v * 0.6 - 2.5) * w * w : v * (0.55 + 0.25 * w);
       } else if (tod === 'noon' && c <= 1) v *= 0.85;
       ag.maxSpeed = max(2.5, v);
+    }
+  }
+  // 쓰레기 수거차: 서울은 주로 밤에 동네 길을 돌며 수거한다(자치구별 수거 시간은 다르고 여기서는 밤만 쓴다, 추정).
+  // 교통 그래프에는 간선(등급 0~2)만 있어 골목 대신 가장 좁은 등급 2 길에서 일한다. 낮에는 숨기고(lowSpec과 같은 c0 플래그),
+  // 밤에는 연석에 붙어 천천히 가다 25~45m마다 6~10초 서서 비상등과 호박색 경광등을 켠다.
+  function garbage(tr, dt) {
+    const night = G().env?.tod === 'night';
+    for (const ag of tr.agents) {
+      if (ag.kind !== 'garbage') continue;
+      ag._c0 ??= ag.c0;
+      ag.c0 = ag._c0 || !night;
+      if (!night || !ag.active || !ag.edge || ag === tr.riding?.agent) continue;
+      const e = ag.edge, m = ag.motion;
+      // 다음 갈림길에서 좁은 길이 있으면 그쪽으로 꺾는다
+      if (ag.nf === e && ag.nx && ag._gn !== e.id) {
+        ag._gn = e.id;
+        const nd = tr.graph?.nodes?.[e.v], al = (nd?.[3] || []).map(id => tr.graph.edges[id]).filter(c => c && c.c >= 2 && c.v !== e.u && !c.ys && c.L > 20);
+        if (al.length) { const c = al[floor(hash(ag.slot, e.id) * al.length)], r = c.dx0 * -e.dz1 + c.dz0 * e.dx1; ag.nx = c; ag.turn = r > 0.4 ? 2 : r < -0.4 ? 1 : 0; }
+      }
+      if ((e.c | 0) <= 1) {
+        // 큰길에 나왔으면 플레이어에게 안 보이는 곳(150~600m)의 등급 2 길로 옮겨 놓는다
+        if ((ag._rs = (ag._rs || 0) + dt) > 3) {
+          const P = G().st?.pos; ag._rs = 0;
+          if (P && (m[4] - P.x) ** 2 + (m[6] - P.z) ** 2 > 40000) {
+            const cand = (tr.graph?.edges || []).filter(c => c.c === 2 && c.L > 60 && !c.ys && !c.bridge && (c.mx - P.x) ** 2 + (c.mz - P.z) ** 2 > 22500 && (c.mx - P.x) ** 2 + (c.mz - P.z) ** 2 < 360000);
+            if (cand.length) { const c = cand[floor(hash(ag.slot, floor(clock)) * cand.length)]; ag.edge = c; m[0] = c.L * 0.2; m[1] = 2; m[2] = 0; ag.lane = 0; ag.lo = NaN; ag.cv = ag.nf = ag.nx = ag.hl = null; ag.turn = ag.pt = ag.sig = 0; }
+          }
+        }
+        continue;
+      }
+      ag._rs = 0;
+      ag.hl = { a: null, s: m[0] + 20, t: 0 };
+      if (m[2] > 0) continue;
+      ag._gd = (ag._gd ?? 25 + hash(ag.slot, e.id) * 20) - m[1] * dt;
+      if (ag._gd <= 0 && m[1] > 0.5 && e.L - m[0] > 12 && m[0] > 8) { ag._gd = 25 + hash(ag.slot + 1, floor(clock)) * 20; m[2] = 6 + hash(ag.slot, floor(clock * 3)) * 4; m[1] = 0; ag.sig = 3; }
     }
   }
   // 유턴: 중앙분리 도로(왕복 분리 간선) 끝 교차로에서 가끔 1차로로 붙어 왼쪽 깜빡이를 켜고, 맞은편 차로가 비면 반원으로 돌아 반대 방향 길로 들어간다.
@@ -74,7 +110,7 @@ export function createStreetTraffic() {
     for (const ag of tr.agents) {
       if (!ag.active || ag.nf !== ag.edge || !ag.nx || uturns.has(ag)) continue;
       const e = ag.edge, m = ag.motion, rem = e.L - m[0], key = e.id + ':' + ag.spawnN;
-      if (ag._ut === key || rem < 25 || !e.sep || e.c > 3 || ag.isBus || ag.emg || ag.police || ag.hl || ag.sr || ag.kind === 'firetruck' || ag === tr.riding?.agent) continue;
+      if (ag._ut === key || rem < 25 || !e.sep || e.c > 3 || ag.isBus || ag.emg || ag.police || ag.hl || ag.sr || ag.kind === 'firetruck' || ag.kind === 'garbage' || ag === tr.riding?.agent) continue;
       ag._ut = key; uSeen++;
       if (hash(ag.slot * 13 + 5, e.id) > (window.__utP ?? 0.12)) continue;
       const P = G().st?.pos;
@@ -94,6 +130,7 @@ export function createStreetTraffic() {
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
       flow(tr, dt);
+      garbage(tr, dt);
       uturn(tr, dt);
       // 탈 사람: 문 앞까지 걸어가면 탄다
       for (const a of boarding) if (a.ab || !a.st) boarding.delete(a); else if (hypot(a.x - a.st.x, a.z - a.st.z) < 0.6) { a.ab = 1; a.wt = 0; a.st = 0; boarding.delete(a); }

@@ -482,6 +482,7 @@ Hanok roofs outside the precincts: `scripts/palaces/apply-hanok-roofs.mjs` gives
 | `public/models/heroes/palace-temple-yeoraesa.glb` | **여래사 전각** (`palace-temple-yeoraesa`, `37.609423, 126.98829`, 전각 4동, 담장 0구간; 3 meshes / 3 DC: 단청 아틀라스, 기와, 야간 조명) | 1,424 | 253,044 B (247.1 KiB) | `6c5b6cd06981edb92c750db3b61020ad7a5acbf18f4f3fff011eef48e355dd39` | `scripts/blender/gen_palaces.py` (bpy 4.2.0 + `gltfpack -kn -km -vp 14 -vt 12 -vn 8`), ISC |
 | `public/models/heroes/church-anglican.glb` | **대한성공회 서울주교좌성당** (`church-anglican`, `37.5670418, 126.9760362`, Overture 외곽선 5개 사각형, 처마, 탑, 첨탑 높이 추정; 벽돌, 석재, 슬레이트, 기와 아틀라스) | 130 | 199,084 B (194.4 KiB) | `e3cf210cc62687b50552aaa92e41227e0d792d5ed95633fe1ed39b928bf3bfac` | `scripts/blender/gen_churches.py` (bpy 4.2.0 + `gltfpack -kn -km -vp 14 -vt 12 -vn 8`), ISC |
 | `public/models/heroes/church-yakhyeon.glb` | **중림동 약현성당** (`church-yakhyeon`, `37.5591572, 126.9674763`, Overture 외곽선 1개 사각형, 처마, 탑, 첨탑 높이 추정; 벽돌, 석재, 슬레이트, 기와 아틀라스) | 218 | 203,136 B (198.4 KiB) | `50589905e7ffb2ec4909473a86cbdaba7723462f42500178a8093a235c626a83` | `scripts/blender/gen_churches.py` (bpy 4.2.0 + `gltfpack -kn -km -vp 14 -vt 12 -vn 8`), ISC |
+| `public/models/heroes/church-jeongdong.glb` | **정동제일교회 벧엘예배당** (`church-jeongdong`, `37.5653777, 126.9727072`, Overture 외곽선 1개 사각형, 처마, 탑, 첨탑 높이 추정; 벽돌, 석재, 슬레이트, 기와 아틀라스) | 214 | 202,868 B (198.1 KiB) | `07693c23d34cc983144cd0b900641ce982199848de1fc49c77ac7462ac6fb33e` | `scripts/blender/gen_churches.py` (bpy 4.2.0 + `gltfpack -kn -km -vp 14 -vt 12 -vn 8`), ISC |
 
 ## Hanyang City Wall Segments (`public/models/heroes/hanyang-wall-*.glb`)
 
@@ -648,3 +649,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 송전탑, 송전선 (power-lines.js)
 - 위치: Overture Maps base/infrastructure `power_tower` 점, `power_line` 선(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-power.py` → `raw/overture/power.json`(저장소 밖) → `scripts/build-power-lines.mjs` → `public/data/power-lines.json`.
 - 모양: `public/props-ext/power-lines.js`가 절차적으로 만드는 격자 철탑 한 종류(저장소 자체 제작)와 처짐 3 % 전선. 높이는 OSM height가 없으면 전압으로 추정(345 kV 60 m, 154 kV 45 m), 팔 모양,전선 가닥 수도 추정(estimated).
+
+## 버스정류장 이름판, BIS 노선 번호 (bus-boards.js)
+- 글자: Overture Maps base/infrastructure `bus_stop`의 OSM `name`, `ref`(정류장 번호), `route_ref`(노선)(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-bus-boards.py` → `raw/overture/bus-boards.json`(저장소 밖) → `scripts/build-bus-boards.mjs` → `public/data/bus-boards.json`(서울 9,722곳, 노선 있는 곳 5,043곳).
+- 그리기: `public/props-ext/bus-boards.js`가 쉘터 이름판과 BIS 화면에 공용 글리프 아틀라스로 쓴다. 쉘터 셰이더의 가짜 글자 무늬는 `scripts/patches/bus-shelter-real-text.mjs`로 지웠다. 노선 색은 서울 버스 종류 근사, 도착 시각 같은 실시간 정보는 그리지 않는다. OSM에 노선이 없는 정류장은 BIS 줄이 비어 있다.
