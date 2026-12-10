@@ -1,7 +1,8 @@
 """Generate an unplaced rubber door wedge for a generic Seoul alley entry.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_door_wedge.py
-Append `-- --recessed-heel` or `-- --rounded-tread` to export a separate variant.
+Append `-- --recessed-heel`, `-- --rounded-tread`, or `-- --relieved-sole`
+to export a separate variant.
 """
 import argparse
 import sys
@@ -19,7 +20,7 @@ LENGTH = 0.112
 RUBBER = (0.235, 0.228, 0.220)
 
 
-def build_wedge(stations, recessed_heel):
+def build_wedge(stations, recessed_heel, relieved_sole):
     mesh, colors = bmesh.new(), {}
     sections = []
 
@@ -27,8 +28,19 @@ def build_wedge(stations, recessed_heel):
     for distance, tread in stations:
         width = 0.016 + 0.006 * distance / LENGTH
         height = 0.003 + 0.026 * distance / LENGTH
-        profile = (
-            (-width + 0.001, 0), (width - 0.001, 0),
+        sole = ((-width + 0.001, 0), (width - 0.001, 0))
+        sole_shades = (0.78, 0.78)
+        if relieved_sole:
+            # Two flat contact rails frame an open-ended molded relief.
+            # Open it gradually so the thin toe still has a solid web.
+            depth = min(0.003, height / 5)
+            mouth = width * 0.55
+            sole = (
+                sole[0], (-mouth, 0), (-mouth + 0.0015, depth),
+                (mouth - 0.0015, depth), (mouth, 0), sole[1],
+            )
+            sole_shades = (0.78, 0.78, 0.66, 0.66, 0.78, 0.78)
+        profile = sole + (
             (width, 0.001), (width, height - 0.001),
             (width - 0.002, height), (width - 0.005, height + tread),
             (-width + 0.005, height + tread), (-width + 0.002, height),
@@ -36,7 +48,7 @@ def build_wedge(stations, recessed_heel):
         )
         section = [mesh.verts.new((x, distance - LENGTH, z)) for x, z in profile]
         sections.append(section)
-        shades = (0.78, 0.78, 0.86, 0.96, 1.12, 1.12, 1.12, 1.12, 0.96, 0.86)
+        shades = sole_shades + (0.86, 0.96, 1.12, 1.12, 1.12, 1.12, 0.96, 0.86)
         for vertex, shade in zip(section, shades):
             colors[vertex] = tuple(channel * shade for channel in RUBBER)
 
@@ -70,11 +82,12 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--recessed-heel", action="store_true")
     variants.add_argument("--rounded-tread", action="store_true")
+    variants.add_argument("--relieved-sole", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
 
     rib_profile = ((-0.003, 0), (-0.001, 0.0016), (0.001, 0.0016), (0.003, 0))
-    if args.rounded_tread:
+    if args.rounded_tread or args.relieved_sole:
         # Soften the molded crown within the same rib width and maximum rise.
         rib_profile = (
             (-0.003, 0), (-0.00165, 0.00125), (0, 0.0016),
@@ -85,12 +98,14 @@ def main():
     for center in (0.025, 0.037, 0.049, 0.061, 0.073, 0.085):
         stations.extend((center + offset, rise) for offset, rise in rib_profile)
     stations.append((LENGTH, 0.0))
-    mesh, colors = build_wedge(stations, args.recessed_heel)
+    mesh, colors = build_wedge(stations, args.recessed_heel, args.relieved_sole)
     filename = FILENAME
     if args.recessed_heel:
         filename = "seoul-door-wedge-illustrative-recessed-heel.glb"
     elif args.rounded_tread:
         filename = "seoul-door-wedge-illustrative-rounded-tread.glb"
+    elif args.relieved_sole:
+        filename = "seoul-door-wedge-illustrative-relieved-sole.glb"
     finalize_and_export(filename, mesh, colors, roughness=0.84, metallic=0,
                         illustrative=True)
 

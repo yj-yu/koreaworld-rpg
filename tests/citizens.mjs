@@ -105,6 +105,21 @@ assert.equal(gm8.indexOf(Math.max(...gm8)), 0, `08:00 job hub led by office work
 assert.ok(gm65[4] > gm65[0], `06:30 early walkers skew senior: ${gm65.map(v => v.toFixed(2))}`);
 assert.equal(dens.groupMixAt(9999, 9999, 8, false), null, 'unknown chunk → null');
 
+// [CIT-3] 보행 흐름: 업무 비중 경사가 뚜렷한 주거 청크에서 아침은 업무지구 쪽(+), 저녁은 주거지 쪽(-)
+assert.equal(dens.flowAt(9999, 9999, 8.5, false), null, 'unknown chunk → null flow');
+let fc = -1, fg = 0;
+for (let i = 0; i < cap.n; i++) { const f = dens.flowAt(cap.tx[i], cap.tz[i], 8.5, false); if (f && cap.res[i] > cap.jobs[i] && Math.abs(f[2]) > fg) { fg = Math.abs(f[2]); fc = i; } }
+assert.ok(fc >= 0, 'some residential chunk has a commute flow at 08:30');
+const fm = dens.flowAt(cap.tx[fc], cap.tz[fc], 8.5, false), fe = dens.flowAt(cap.tx[fc], cap.tz[fc], 19, false), fw = dens.flowAt(cap.tx[fc], cap.tz[fc], 8.5, true);
+assert.ok(Math.abs(Math.hypot(fm[0], fm[1]) - 1) < 1e-9, 'flow direction is a unit vector');
+assert.ok(fm[2] > 0.3, `weekday 08:30 heads toward jobs: bias ${fm[2].toFixed(2)}`);
+assert.ok(fe && fe[2] < 0, `weekday 19:00 heads home: bias ${fe && fe[2].toFixed(2)}`);
+assert.ok(!fw || Math.abs(fw[2]) < fm[2], 'weekend morning commute flow is weaker than weekday');
+// 방향 표본: 경사와 같은 방향 보행로 조각에서 + 방향을 고를 확률(sampleChain과 같은 식)
+let plus = 0; const SN = 2000;
+for (let k = 0; k < SN; k++) plus += ((((k * 2654435761) >>> 4) % 1e3) / 1e3 < 0.5 + 0.5 * Math.max(-0.9, Math.min(0.9, fm[2]))) ? 1 : 0;
+assert.ok(plus / SN > 0.6, `aligned sidewalk: ${(plus / SN * 100).toFixed(0)}% walk toward jobs at 08:30`);
+
 console.log(`[PASS] citizen density: downtown lunch ${lunch.toFixed(0)} outdoor (est) vs 3am ${night.toFixed(0)}, mix ${crowdMix(lunch).toFixed(2)}/${crowdMix(night).toFixed(2)}, 100k lookups ${dMs.toFixed(1)} ms`);
 console.log(`[PASS] citizens:${N} agents × ${P.bytesPerAgent} B, gen ${genMs.toFixed(0)} ms, commute ${meanCommute.toFixed(1)} km, ` +
   `weekday home@3h ${(s3.byAct[0] / tot(s3) * 100).toFixed(0)}%, transit@8h ${s8.byAct[2]}, out@12h ${s12.byAct[3]} people(est), ` +

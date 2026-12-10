@@ -20,6 +20,7 @@ for r in tb.to_pylist():
         'id': r['id'], 'class': r['class'], 'name': ((r['names'] or {}).get('primary') or '').replace('\u00b7', ',') or None,  # 저장소 규칙: 가운뎃점 금지
         'lat': round((b['ymin'] + b['ymax']) / 2, 7), 'lon': round((b['xmin'] + b['xmax']) / 2, 7),
         'ref': tags.get('ref') or tags.get('local_ref'), 'network': tags.get('network'), 'operator': tags.get('operator'),
+        'subway': tags.get('subway'), 'station': tags.get('station'),
     })
 os.makedirs('raw/overture', exist_ok=True)
 json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows},

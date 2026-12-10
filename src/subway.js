@@ -6,7 +6,7 @@ import { pointInPoly as pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n
 import { matchKorean } from './search/index.js';
 import './subway.css';
 
-let META, metaP, LINE_ROUTES = {};
+let META, metaP, LINE_ROUTES = {}, LINE_LINKS = {};
 export let SEOUL_METRO_LINES = {};
 export const loadSubwayMeta = () => (metaP ||= fetch('data/subway-meta.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => (META = d)));
 if (!import.meta.env?.PROD) await loadSubwayMeta();
@@ -37,18 +37,20 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   let O = origin || SEOUL_ORIGIN;
   const SUB = getSh().ui.sub, SI = SUB.id, M = META, { geo: MG, sh: SH, banner: MB } = M, hAt = (x, z, fb = 0) => (heightAt ? heightAt(x, z) : fb);
   const root = Object.assign(new THREE.Group(), { name: SI[13] }); scene.add(root);
-  if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; stationsRaw = stationsRaw.stations || []; }
+  if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; LINE_LINKS = stationsRaw.links || {}; stationsRaw = stationsRaw.stations || []; }
   const stations = stationsRaw.map((s, i) => ({ ...s, _i: i, x: 0, y: 0, z: 0, exitX: 0, exitZ: 0, exitYaw: 0, totemX: 0, totemY: 0, totemZ: 0, spawnX: 0, spawnZ: 0, _cs: 0, _ns: [], primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || SI[16] }));
 
   const uN = { value: 0 }, lCol = (l, fb = SI[17]) => SEOUL_METRO_LINES[l]?.color || fb;
   const wM = (m, v, f, k, ex) => { m.onBeforeCompile = s => { s.uniforms.uNight = uN; ex && Object.assign(s.uniforms, ex); s.vertexShader = pSh(s.vertexShader, v); s.fragmentShader = pSh(s.fragmentShader, f); }; m.customProgramCacheKey = () => k; return m; };
   const mkI = (g, m, rs) => Object.assign(new THREE.InstancedMesh(g, m, stations.length), { frustumCulled: false, castShadow: false, receiveShadow: !!rs });
   const sm = o => new THREE.MeshStandardMaterial(o), bm = o => new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, ...o });
-  const [fCv, fc] = mkCv(2048, 1040), ff = 'px ' + MB.f;
+  // 역명판 아틀라스: 52역까지 512x80 칸 4열, 넘으면 반 크기 8열 (전 역 300곳 이상도 2048 폭, 높이 4096 이하)
+  const FC = stations.length > 52 ? 8 : 4, FS = 4 / FC, FR = Math.max(13, Math.ceil(stations.length / FC)), [fCv, fc] = mkCv(2048, FR * 80 * FS), ff = 'px ' + MB.f;
   const fTx = (s, x, y, sz, cl, a = 'center', w) => (fc.fillStyle = cl, fc.font = '900 ' + sz + ff, fc.textAlign = a, fc.fillText(s, x, y, w));
   fc.textBaseline = 'middle'; fc.lineWidth = 2.4;
   stations.forEach((s, i) => {
-    const x = (i & 3) * 512, y = (i >> 2) * 80, ls = s.lines, n = ls.length, r = n > 1 ? 17 : 20, sp = n > 2 ? 36 : 39;
+    fc.setTransform(FS, 0, 0, FS, (i % FC) * 512 * FS, Math.floor(i / FC) * 80 * FS);
+    const x = 0, y = 0, ls = s.lines, n = ls.length, r = n > 1 ? 17 : 20, sp = n > 2 ? 36 : 39;
     fc.fillStyle = '#112'; fc.fillRect(x, y, 512, 80);
     ls.forEach((l, k) => {
       fc.fillStyle = lCol(l); fc.fillRect(x + k * 512 / n, y, 512 / n + 1, 11);
@@ -62,16 +64,17 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     fc.fillStyle = '#013'; fc.beginPath(); fc.roundRect(x + 412, y + 17, 88, 56, 7); fc.fill(); fc.strokeStyle = '#fd0'; fc.stroke();
     fTx((i % 8) + 1, x + 439, y + 47, 34, '#fd0'); fTx('출구', x + 478, y + 36, 15, '#fff'); fTx('EXIT', x + 478, y + 56, 10, '#fd0');
   });
+  fc.setTransform(1, 0, 0, 1, 0, 0);
   const fascT = cTex(fCv, 1), L = 0xff00ff, E = 0x00ff00, K = 0x161b23;
   const sV = [['common', 'varying float vIdx;'], ['begin_vertex', 'vIdx=float(gl_InstanceID);'], ...SH.subV];
   const sF = [
     ['common', 'varying float vIdx;'], ['map_fragment', ''],
-    ['color_fragment', 'float qB=step(.8,vColor.g*vColor.b-vColor.r);if(qB>.5)diffuseColor.rgb=texture2D(map,(vec2(mod(vIdx,4.),12.-floor(vIdx*.25))+clamp(vMapUv,.01,.99))/vec2(4.,13.)).rgb;'],
+    ['color_fragment', 'float qB=step(.8,vColor.g*vColor.b-vColor.r);if(qB>.5)diffuseColor.rgb=texture2D(map,(vec2(mod(vIdx,' + FC + '.),' + (FR - 1) + '.-floor(vIdx/' + FC + '.))+clamp(vMapUv,.01,.99))/vec2(' + FC + '.,' + FR + '.)).rgb;'],
     ['metalnessmap_fragment', 'metalnessFactor*=1.-qB;'],
     ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*(qB*(.08+uNight)+vec3(.6,.45,.25)*sbIn*uNight);'],
     ...SH.subF,
   ];
-  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), sV, sF, SUB.k[0] + '2', { uWell: { value: u } });
+  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), sV, sF, SUB.k[0] + '2' + FC + FR, { uWell: { value: u } });
   const bnPl = (w, h, y, z, d) => [0, 1].map(k => colGeo(new THREE.PlaneGeometry(w, h), 0x00ffff).rotateY(k * PI).translate(0, y, z + (k ? -d : d)));
   const canG = mBoxes([
     ...MG.canopy, ...[[.62, .22, 2.95, K], [.04, .24, 3.27, 0xd0d8e0], [.06, .24, 2.63, L]].map(([h, d, y, c]) => [4, h, d, 0, y, -2.93, c]), [3, .42, .06, 0, .34, 2.44, E],
@@ -216,7 +219,9 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   function renderM() {
     const mp = M.map, sx = lo => mp[0] + (lo - mp[1]) / mp[2] * mp[3], sy = la => mp[4] - (la - mp[5]) / mp[6] * mp[7];
     let svg = fmt(M.svgRiver, { y0: sy(mp[8]), y1: sy(mp[9]), y2: sy(mp[10]), y3: sy(mp[11]) });
-    for (const [lid, ns] of Object.entries(LINE_ROUTES)) if (selL === 'ALL' || selL === lid) {
+    // 인접역 연결(links, Wikidata)이 있는 노선은 역 사이 선분, 없는 노선만 큐레이션 routes 폴리라인
+    const segs = Object.entries(LINE_LINKS).flatMap(([l, a]) => a.map(p => [l, p]));
+    for (const [lid, ns] of [...Object.entries(LINE_ROUTES).filter(([l]) => !LINE_LINKS[l]?.length), ...segs]) if (selL === 'ALL' || selL === lid) {
       const pts = ns.map(stByN).filter(Boolean).map(s => `${sx(s.lon).toFixed(1)},${sy(s.lat).toFixed(1)}`);
       if (pts.length >= 2) svg += fmt(M.svgLine, { pts: pts.join(' '), c: lCol(lid, '#fff'), w: selL === lid ? 4.2 : 2.6 });
     }
