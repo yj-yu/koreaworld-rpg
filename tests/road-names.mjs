@@ -46,6 +46,9 @@ if (fs.existsSync('public/data/road-names/index.json')) {
   assert.ok(RR && RR.names.length > 100 && RR.segs.length > 0, 'road-names tile parse');
   assert.ok(RR.names.some(n => n[0] === '세종대로' && n[1] === 'Sejong-daero'), 'Sejong-daero in origin tile');
   assert.ok(RR.names.every(n => !/\u00B7/.test(n[0] + n[1])));
+  // 지하철 승강장,출입구 통로는 도로명판 후보에서 빠짐
+  RR.names.forEach((n, i) => assert.equal(RR.skip[i], !/[로길]$/.test(n[0])));
+  assert.ok(RR.names.some((n, i) => /승강장$/.test(n[0]) && RR.skip[i]), 'subway platform names skipped');
   console.log(`[road-names] data: ${RR.names.length} names, ${RR.segs.length / 6} segments, numbers=${RR.numbers}`);
 }
 console.log('[PASS] road-names: crossing-road pick, building numbers, romanization');

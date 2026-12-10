@@ -331,12 +331,13 @@ export function createNpcManager(
     return best;
   }
 
-  function sampleChain(ch, frac, hs0, placed, gap) {
+  function sampleChain(ch, frac, hs0, placed, gap, fl) {
     const P = ch.p, C = ch.u, targetS = cl(frac, .05, .95) * ch.l;
     let si = 0; while (si + 2 < C.length && C[si + 1] < targetS) si++;
     const t = cl((targetS - C[si]) / max(1e-4, C[si + 1] - C[si]), 0, 1);
     const ax = P[si * 2], az = P[si * 2 + 1], dx = P[si * 2 + 2] - ax, dz = P[si * 2 + 3] - az, L = hy(dx, dz) || 1;
-    const bx = ax + dx * t, bz = az + dz * t, d = hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
+    // [CIT-3] fl = [ux, uz, bias]: 통근 시간대 보행 방향 편향(업무지구 쪽 +, 주거지 쪽 -). 없으면 기존 해시 50:50
+    const bx = ax + dx * t, bz = az + dz * t, d = fl ? (((hs0 >>> 4) % 1e3) / 1e3 < .5 + .5 * cl(fl[2] * (dx * fl[0] + dz * fl[1]) / L, -.9, .9) ? 1 : -1) : hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
     const ln = ch.w >= .3 ? min(ch.w, .38) * (.5 + (hs0 % 5) * .1) : 0;
     let x = bx - uz * ln, z = bz + ux * ln;
     if (!swOk(x, z)) { x = bx; z = bz; if (!swOk(x, z)) return null; }
@@ -460,7 +461,7 @@ export function createNpcManager(
     for (let i = 0; i < cands.length && cr.length < CROWD_MAX; i++) {
       const it = cands[i];
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
-      const sp = sampleChain(it.c, it.f, it.h, placed, 2.2), dp = sp && dpOf(sp);
+      const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
       const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
