@@ -13,6 +13,7 @@ Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
 Append `-- --button-head-back-fasteners` to export rounded backrest fasteners.
 Append `-- --front-stretcher-gussets` to export the braced front frame.
 Append `-- --eased-back-slats` to round the two lower backrest slats.
+Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated frame.
 """
 import argparse
 import math
@@ -43,6 +44,7 @@ BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
 BACK_BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-back-fasteners.glb"
 FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
 EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
+STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -62,6 +64,12 @@ FASTENER = (0.29, 0.29, 0.28)
 SOCKET_FLOOR = (0.15, 0.15, 0.15)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
 WASHER = (0.34, 0.35, 0.35)
+STAINLESS_COLORS = {
+    FASTENER: (0.57, 0.57, 0.56),
+    SOCKET_FLOOR: (0.26, 0.26, 0.26),
+    ANCHOR_HEAD: (0.66, 0.67, 0.66),
+    WASHER: (0.60, 0.61, 0.61),
+}
 
 
 def make_rounded_foot_plate(x, y, *, relieved=False):
@@ -279,22 +287,30 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors, filename, *, matte_timber=False):
+def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasteners=False):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
         face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
+        if stainless_fasteners and all(colors[vertex] in STAINLESS_COLORS for vertex in face.verts):
+            face.material_index = 2
 
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
     attr = asset.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
     for vertex in mesh.verts:
-        attr.data[vertex.index].color = (*map(srgb_to_linear, colors[vertex]), 1.0)
+        color = colors[vertex]
+        if stainless_fasteners:
+            color = STAINLESS_COLORS.get(color, color)
+        attr.data[vertex.index].color = (*map(srgb_to_linear, color), 1.0)
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
     # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
     timber_name = "Matte weathered timber" if matte_timber else "Low-sheen oil-stained timber"
     timber_roughness = 0.82 if matte_timber else 0.62
     asset.materials.append(make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0))
+    if stainless_fasteners:
+        asset.materials.append(make_pbr_material("Satin stainless fasteners", roughness=0.52,
+                                                 metallic=0.85))
 
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
@@ -334,6 +350,7 @@ def main():
     variants.add_argument("--button-head-back-fasteners", action="store_true")
     variants.add_argument("--front-stretcher-gussets", action="store_true")
     variants.add_argument("--eased-back-slats", action="store_true")
+    variants.add_argument("--stainless-fasteners", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -472,7 +489,10 @@ def main():
         filename = FRONT_GUSSETS_FILENAME
     elif args.eased_back_slats:
         filename = EASED_BACK_SLATS_FILENAME
-    export_bench(mesh, colors, filename, matte_timber=args.matte_timber)
+    elif args.stainless_fasteners:
+        filename = STAINLESS_FASTENERS_FILENAME
+    export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
+                 stainless_fasteners=args.stainless_fasteners)
 
 
 if __name__ == "__main__":
