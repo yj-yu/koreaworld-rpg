@@ -23,6 +23,7 @@ Usage:
   Append `-- --illustrative-gray-fence-collars` to export only the unplaced fence variant.
   Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
+  Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
 """
 import math
 import os
@@ -323,9 +324,10 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
 def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
                              gray_fence_collars=False, fence_base_fasteners=False,
-                             rounded_bollard_caps=False):
+                             rounded_bollard_caps=False, flush_bands=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    rounded_bollard_caps = rounded_bollard_caps or flush_bands
     fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps
     gray_fence_collars = gray_fence_collars or fence_base_fasteners
     eased_top_strip = eased_top_strip or gray_fence_collars
@@ -375,12 +377,27 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         # Buried stem (-0.30..+0.02) + cast-iron base collar
         add_part(bm, cmap, make_cyl(0.072, 0.072, 0.32, 6, (bx, 0.0, -0.14), cap=False), RUBBER_CAP, smooth=True)
         add_part(bm, cmap, make_cyl(0.095, 0.088, 0.048, 8, (bx, 0.0, 0.024)), RUBBER_CAP, smooth=True)
-        # Main speckled Korean granite column (z = 0.04 .. 0.75m)
-        add_part(bm, cmap, make_cyl(0.075, 0.073, 0.71, 8, (bx, 0.0, 0.395), cap=False), GRANITE, smooth=True)
-        # High-vis silver reflective rings + amber-yellow safety ring
-        add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.61), cap=False), REFL_SILV, smooth=True)
-        add_part(bm, cmap, make_cyl(0.077, 0.077, 0.038, 8, (bx, 0.0, 0.66), cap=False), SAFETY_YLW, smooth=True)
-        add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.71), cap=False), REFL_SILV, smooth=True)
+        if flush_bands:
+            # Split the original taper at the sheeting edges. Adjacent spans
+            # meet on the same ring, with no concealed shaft or raised rim.
+            spans = (
+                (0.5825, GRANITE), (0.6375, REFL_SILV),
+                (0.6410, GRANITE), (0.6790, SAFETY_YLW),
+                (0.6825, GRANITE), (0.7375, REFL_SILV), (0.7500, GRANITE),
+            )
+            bottom, bottom_radius = 0.04, 0.075
+            for top, color in spans:
+                top_radius = 0.075 - 0.002 * (top - 0.04) / 0.71
+                span = make_cyl(bottom_radius, top_radius, top - bottom, 8,
+                                (bx, 0.0, (bottom + top) / 2), cap=False)
+                add_part(bm, cmap, span, color, smooth=True)
+                bottom, bottom_radius = top, top_radius
+        else:
+            # Main granite column and three visibility rings.
+            add_part(bm, cmap, make_cyl(0.075, 0.073, 0.71, 8, (bx, 0.0, 0.395), cap=False), GRANITE, smooth=True)
+            add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.61), cap=False), REFL_SILV, smooth=True)
+            add_part(bm, cmap, make_cyl(0.077, 0.077, 0.038, 8, (bx, 0.0, 0.66), cap=False), SAFETY_YLW, smooth=True)
+            add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.71), cap=False), REFL_SILV, smooth=True)
         # Rounded shock-absorbing polyurethane dome cap (z = 0.75 .. 0.85m)
         cap = make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80))
         if rounded_bollard_caps:
@@ -391,7 +408,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if rounded_bollard_caps:
+        if flush_bands:
+            filename = "seoul-bollard-fence-illustrative-flush-bands.glb"
+        elif rounded_bollard_caps:
             filename = "seoul-bollard-fence-illustrative-rounded-bollard-caps.glb"
         elif fence_base_fasteners:
             filename = "seoul-bollard-fence-illustrative-base-fasteners.glb"
@@ -671,6 +690,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-flush-bands" in sys.argv:
+        build_seoul_bollard_fence(flush_bands=True)
+        return
     if "--illustrative-fence-rounded-bollard-caps" in sys.argv:
         build_seoul_bollard_fence(rounded_bollard_caps=True)
         return
