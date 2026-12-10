@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 광화문광장 판석 GLB가 덮는 면 안의 OSM 보행로(c6 pedestrian, c7 footway, 계단) 리본을 청크에서 뺀다.
+// 광장 판석 GLB(기본 gwanghwamun-square, 인자로 seoul-plaza, cheonggye-plaza)가 덮는 면 안의 OSM 보행로(c6 pedestrian, c7 footway, 계단) 리본을 청크에서 뺀다.
 // 이유: 보행로 리본은 꼭짓점 사이를 직선으로 이어 지형보다 최대 1 m 떠 광장 판석 위로 아스팔트, 흙색 띠가 뚫고 나온다.
 // 광장 자체가 보행 면(landmarks plat d)이라 걷기, 길찾기 손실은 없다. 차도(c<=5)는 건드리지 않는다.
 // 바이트 단위 수술: 건물 구역과 남는 도로 레코드는 원본 바이트 그대로 복사, 헤더 rCount만 고친다.
@@ -12,7 +12,7 @@ import { chunkOrigin, CHUNK_MAGIC } from '../../src/chunk-decode.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
-const hero = ws.heroLandmarks.find(h => h.id === 'gwanghwamun-square');
+const hero = ws.heroLandmarks.find(h => h.id === (process.argv[2] || 'gwanghwamun-square'));
 const poly = hero.exclusionPoly.map(([la, lo]) => [(lo - O.lon) * O.kx, (O.lat - la) * O.kz]);
 const inside = (x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
 const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);

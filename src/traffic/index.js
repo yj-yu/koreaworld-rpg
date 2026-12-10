@@ -495,38 +495,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const ps = (s, v, f) => { s.vertexShader = patchShader(s.vertexShader, v); s.fragmentShader = patchShader(s.fragmentShader, f); };
   const inc = a => a.map(([k, b]) => [k, `#include <${k}>\n${b}`]);
   const trafficMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.17, roughness: 0.43, side: THREE.DoubleSide });
+  // 차량 셰이더(전조등,미등,버스 LED,방향지시등,제동등)는 traffic-meta.json veh에 둔다(JS 용량). aSig: 1 왼쪽, 2 오른쪽 깜빡이, 4 제동.
   trafficMat.onBeforeCompile = s => {
-    const H = 'varying vec4 vP;flat varying vec4 vC;';
     s.uniforms.uNight = uNight;
-    ps(s, inc([
-      ['common', H],
-      ['color_vertex', `#ifdef TGLB
-#define Z .6
-#else
-#define Z 2.
-#endif
-vec3 p=position,c=color;vC=vec4(1);
-#ifdef USE_INSTANCING_COLOR
-vC.rgb=instanceColor;
-#endif
-bool b=abs(p.x)>1.2||abs(p.z)>4.8;
-float k=c.g>.8&&c.r<.05?5.:p.z<-Z&&c.r>c.g*3.&&c.b>c.g*.6?2.:p.z>Z*1.1&&c.b>.62&&c.b>c.r*1.1?1.:b&&p.y>1.4&&c.b>.1&&c.g>c.r*1.7?3.:p.y>1.44&&abs(p.x)<.25&&c.r>c.b*1.8&&c.g>.4?4.:
-#ifdef TGLB
-min(c.r,min(c.g,c.b))<.69?6.:
-#else
-b&&p.y>2.7?6.:
-#endif
-0.;
-vP=vec4(p,gl_InstanceID);vC.a=k;if(k>.5)vColor.xyz=k==5.?vec3(.01):c;`],
-    ]), inc([
-      ['common', H + 'uniform float uNight;'],
-      ['emissivemap_fragment', `vec3 p=vP.xyz;float k=vC.a,n=uNight,l=.12+3.2*n;
-if(k>.5&&k<5.5){vec3 r=vec3(1,.04,.02),a=vec3(1,.74,.32);vec2 g=(abs(p.x)>1.2?p.zy:p.xy)*26.,c=floor(g),q=floor(c*.5);
-if(k>2.5&&k<3.5){bool s=abs(p.x)>1.2,w=abs(p.y-2.04)<.38&&(s?abs(p.z)<4.55&&fract(p.z*.58)>.15:abs(p.x)<1.08);
-diffuseColor.rgb=w?diffuseColor.rgb*.35:vec3(p.y>2.44?.9:.07);
-if(w)totalEmissiveRadiance+=a*max(n-.15,0.)*(s?.8:p.z>4.5?.14:.42);}
-else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(length(fract(g)-.5)<.4&&(abs(p.x)<.84||abs(p.x)>1.2)&&abs(p.y-2.66)<.105&&mod(c.x,4.)<3.&&fract(sin(q.x*12.+q.y*78.+vP.w)*4e4)>.3)*(.85+1.55*n):k>3.5?(abs(p.x)>.14?(mod(vP.w,2.)<.5?r:r.grb)*(.2+l*.8):a*l*(.35+.65*step(.018,abs(p.y-1.51)))):(k>1.5?r:vec3(1))*l;}`],
-    ]));
+    const V = TM.veh;
+    ps(s, inc([['common', V[0]], ['color_vertex', V[1]]]), inc([['common', V[2]], ['emissivemap_fragment', V[3]]]));
   };
   const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
@@ -542,7 +515,8 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   const CAR_PALETTE = TM.carPalette || [0xf4f6f8], meshList = [], agents = [];
   // 차종별 InstancedMesh 1개(종류당 +1 DC). 저사양은 승용차 대수를 절반만 움직이고 그리는 수도 줄인다.
   for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
-    const im = makeIM(isBus ? busG : parkedGeometry(model, fin).clone(), trafficMat, cnt, 'traffic-' + k, 1);
+    const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, cnt, 'traffic-' + k, 1);
+    im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(cnt), 1));
     const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
     im.count = cap;
     meshList.push(im);
@@ -557,7 +531,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       const ag = {
         kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
         maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, police: k === 'police', len, wid,
-        lane: 0, lo: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0,
+        lane: 0, lo: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
@@ -664,7 +638,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
     if (disposed) return;
     if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
-    for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) im.geometry.dispose(), im.geometry = n, im.material = glbVehMat; }
+    for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) { const q = n.attributes.aSig ? n.clone() : n; q.setAttribute('aSig', new InstancedBufferAttribute(im.sigA, 1)); im.geometry.dispose(); im.geometry = q; im.material = glbVehMat; } }
   }).catch(() => {});
 
   function fuseRealSignals(parsed) {
@@ -760,21 +734,68 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     return _candEdges.length ? _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)] : null;
   }
 
-  // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.3m, 최대 4차로).
-  const owSpan = e => e.w * 0.5 + e.sep * 0.5 - 1.9;
-  const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((e.sep ? owSpan(e) : e.w * 0.5) / 3.4))));
-  const laneOffset = (e, lane) => {
-    const n = laneCount(e);
-    if (e.sep && !e.ys) return -e.sep * 0.5 + 0.8 + owSpan(e) / n * (lane + 0.5);
-    if (n === 1) return Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22)));
-    const half = e.w * 0.5;
-    return Mmin(half - 1.1, (half * 0.94 / n) * (lane + 0.5));
+  // 넓은 도로는 방향마다 차로를 여러 개 둔다(차로 폭 약 3.4m, 최대 4차로). 차로는 그려진 차도 안에서만 나누고,
+  // 차체 폭의 절반+30cm를 가장자리에서 띄워 보도,연석,중앙분리대 너머로 나가지 않는다. 분리 차로는 짝 선과의 중간까지 쓴다.
+  // 차도 가장자리: 렌더된 Near 청크에서 보도가 아닌 도로면 구간을 간선 15m마다 한 번 재서 쓴다(지도 선 폭 w,위치와
+  // 실제 그려진 차도가 다른 곳이 많다). 청크가 안 올라온 곳은 w/2를 쓰고, 한 프레임에 정해진 만큼만 잰다.
+  const _cp = new Float64Array(6);
+  let curbBudget = 0;
+  const curbOf = e => {
+    if (e.cr || e.ys || !coll?.hasRoad || curbBudget <= 0) return;
+    const N = Mmax(1, Mceil(e.L / 15)), R = new Float32Array(N + 1), Lf = new Float32Array(N + 1);
+    for (let k = 0; k <= N; k++) {
+      // 교차로 끝 12m는 옆길 보도가 걸리므로 안쪽 값을 쓴다.
+      _cp[0] = e.L > 30 ? Mmax(12, Mmin(e.L - 12, e.L * k / N)) : e.L * 0.5; sampleEdgeAt(e, _cp, _cp);
+      const x = _cp[0], z = _cp[1], tx = _cp[2], tz = _cp[3];
+      if (!coll.hasRoad(Mfloor(x / 500), Mfloor(z / 500))) return;
+      // 가로로 0.5m씩 훑어 보도가 아닌 도로면(차도) 구간을 찾고, 선에 가장 가까운 구간의 양 끝을 연석으로 본다.
+      const W = e.w * 0.5 + 10;
+      let best = null, bd = 1e9, a0 = NaN, near2 = -1;
+      for (let o = -W; o <= W + 1e-6; o += 0.5) {
+        const px = x - tz * o, pz = z + tx * o, sw = coll.sidewalkAt(px, pz) > -1e8, cw = !sw && coll.roadAt(px, pz) > -1e8;
+        if ((sw || cw) && o > -2 && o < 2) near2 = 1;
+        if (cw && a0 !== a0) a0 = o;
+        if (a0 === a0 && (!cw || o + 0.5 > W + 1e-6)) {
+          const b0 = cw ? o : o - 0.5, d = b0 < 0 ? -b0 : a0 > 0 ? a0 : 0;
+          if (b0 - a0 >= 2 && d < bd) { bd = d; best = [a0, b0]; }
+          a0 = NaN;
+        }
+      }
+      // 지도 선이 차도 밖으로 비껴 있으면(가까운 구간 4.5m 이내, 선 위가 빈 땅이면 10m 이내) 그 구간을 따른다. 한쪽 끝이 w/2보다 더 나가는 것은
+      // 반대쪽이 그만큼 모자랄 때(선이 어긋남)만 허용해 옆 주차면,골목까지 차로로 넓히지 않는다.
+      const hw = e.w * 0.5, ok = best && (bd < 3 || bd < 4.5 && best[1] - best[0] >= 5 || bd < 10 && best[1] - best[0] >= 6 && near2 < 0), r0 = ok ? best[1] + 0.25 : hw, l0 = ok ? 0.25 - best[0] : hw;
+      R[k] = Mmin(r0, hw + 1 + Mmax(0, hw - l0)); Lf[k] = Mmin(l0, hw + 1 + Mmax(0, hw - r0));
+    }
+    curbBudget -= N;
+    const med = a => Array.from(a).sort((p, q) => p - q)[a.length >> 1];
+    e.crA = R; e.clA = Lf; e.cr = med(R); e.cl = med(Lf);
   };
-  function pickLane(ag, e) {
+  const curbAt = (A, e, s) => { const f = Mmax(0, Mmin(1, s / e.L)) * (A.length - 1), i = Mmin(A.length - 2, Mfloor(f)); return A.length < 2 ? A[0] : A[i] + (A[i + 1] - A[i]) * (f - i); };
+  // s(간선 위 거리)를 주면 그 지점의 실제 차도 폭, 없으면 간선 대표값. 양방향 도로는 지도 선과 그려진 차도 중심이
+  // 어긋난 곳이 있어 실제 양쪽 보도 사이 가운데를 중앙선으로 본다.
+  const laneRight = (e, s) => (s >= 0 && e.crA ? curbAt(e.crA, e, s) : e.cr || e.w * 0.5);
+  const laneLeft = (e, s) => (s >= 0 && e.clA ? curbAt(e.clA, e, s) : e.cl || e.w * 0.5);
+  const laneSpan = (e, s) => (e.ys ? -e.w * 0.5 : e.sep ? Mmax(-laneLeft(e, s), -e.sep * 0.5) : (laneRight(e, s) - laneLeft(e, s)) * 0.5);
+  const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((laneRight(e) - laneSpan(e)) / 3.4))));
+  const laneMin = (e, wid, s) => (e.sep || e.ys ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
+  const laneOffset = (e, lane, wid = 1.9, s = -1) => {
+    const a = laneSpan(e, s), b = laneRight(e, s), h = wid * 0.5 + 0.3, n0 = laneCount(e);
+    // 차도가 좁아지는 곳은 차로 수를 줄여(바깥 차로가 안쪽으로 합류) 나란히 겹치지 않는다.
+    const n = s >= 0 && n0 > 1 ? Mmax(1, Mmin(n0, Mfloor((b - a) / 3))) : n0;
+    lane = Mmin(lane, n - 1);
+    const o = e.ys ? Mmin(3.1, Mmax(0.8, e.w * (e.w < 9 ? 0.15 : 0.22))) : n === 1 && !e.sep ? a + Mmin(3.1, Mmax(0.8, (b - a) * 0.44)) : a + (b - a) * (lane + 0.5) / n;
+    const lo = laneMin(e, wid, s), hi = b - h;
+    return lo > hi ? (lo + hi) * 0.5 : Mmax(lo, Mmin(hi, o));
+  };
+  // 다음 간선 차로: 직진은 타던 차로를 이어 가고(새로 나타날 때만 무작위), 회전 직후는 돈 쪽 가장자리 차로.
+  const _lp = new Float64Array(8);
+  const laneP = (ag, e, s, lane) => { _lp[0] = s; sampleEdgeAt(e, _lp, _lp); const l = laneOffset(e, lane, ag.wid, s); _lp[6] = _lp[0] - _lp[3] * l; _lp[7] = _lp[1] + _lp[2] * l; };
+  function pickLane(ag, e, keep) {
     const n = laneCount(e);
     if (n === 1) return 0;
     if (ag.isBus || ag.kind === 'truck' || ag.kind === 'delivery') return n - 1;
     if (ag.pursuit) return 0;
+    if (keep) return ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : Mmin(n - 1, ag.lane);
     return Mmin(n - 1, Mfloor(hashSeed(ag.slot * 31 + ag.kind.length, e.id) * n));
   }
 
@@ -782,7 +803,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.lo = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
+    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = null; ag.lo = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     updateAgentPose(ag, 1);
     // 다른 차와 겹치는 자리에는 나타나지 않는다.
@@ -995,13 +1016,13 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         const dx = o.x - x, dz = o.z - z;
         let along = dx * tx + dz * tz;
         const lat = Mabs(dx * tz - dz * tx), lim = ag.wid * 0.5 + (o.kind === 0 ? o.ref.wid * 0.5 + 0.35 : o.r + 0.55);
-        // 나란히 겹친 두 차(합류 직후)는 번호 큰 쪽이 서서 떨어진다.
-        if (along <= 0.3) { if (o.kind || along < -0.3 || lat > lim || ag.slot < o.ref.slot || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.5) continue; along = 0.31; }
+        // 나란히 겹친 두 차(합류 직후)는 번호 큰 쪽이 서서 떨어진다. 교차로 노드에서 겹치면 다음 간선에 먼저 올라선 차가 간다.
+        if (along <= 0.3) { const oe = o.ref?.edge; if (o.kind || along < -0.3 || lat > lim || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.5 || (oe && oe !== ag.edge ? oe.v === ag.edge.u : ag.slot < o.ref.slot)) continue; along = 0.31; }
         if (along > look + o.r + 8) continue;
         if (o.kind === 0) {
           const om = o.ref.motion, ox = om[7], oz = om[8], dot = ox * tx + oz * tz, cr = tx * oz - tz * ox;
-          // 마주 오는 차는 다른 차로라 무시
-          if (dot < -0.5 && lat > 1.2) continue;
+          // 마주 오는 차는 옆으로 비켜 있으면 무시하고, 차체가 겹칠 만큼 붙어 오면 선다(서로 뚫고 지나가지 않는다).
+          if (dot < -0.5 && lat > (ag.wid + o.ref.wid) * 0.5 - 0.4) continue;
           // 교차,합류하는 차: 교차로에 먼저 들어간 차가 우선(들어간 순서는 하나로 정해져 서로 기다리는 고리가 생기지 않는다).
           // 둘 다 밖이면 만나는 점에 먼저 닿는 차, 같으면 번호 작은 차. 우선이면 무시, 아니면 그 점 앞에서 선다.
           if (dot < 0.92 && Mabs(cr) > 0.3) {
@@ -1057,17 +1078,27 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
     if (rem < 60 && !ag.pursuit) {
-      if (ag.nf !== e) { ag.nf = e; ag.nx = chooseNextEdge(ag, e); }
+      if (ag.nf !== e) { ag.nf = e; ag.nx = chooseNextEdge(ag, e); const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 ? 1 : 0; }
       if (ag.nx) { const vc = 5 + 13 * Mmax(0, e.dx1 * ag.nx.dx0 + e.dz1 * ag.nx.dz0) ** 3; sp = Mmin(sp, Msqrt(vc * vc + 5 * Mmax(0, rem - 3))); }
     }
     // 교차로를 빠져나가면(신호 중심에서 멀어지면) 진입 순번을 지운다.
+    // 회전할 쪽 차로로 미리 옮긴다: 깜빡이를 1.2초 켠 뒤 한 차로씩. 회전 35m 앞부터 회전 쪽 깜빡이.
+    ag.sig = 0;
+    if (!ag.pursuit && !ag.isBus) {
+      const n = laneCount(e), want = ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : ag.lane;
+      if (want !== ag.lane && rem > 12) { ag.sig = want > ag.lane ? 2 : 1; if ((ag.sigT += dt) > 1.2) ag.lane += want > ag.lane ? 1 : -1, ag.sigT = 0; }
+      else { ag.sigT = 0; if (rem < 35 && ag.turn) ag.sig = ag.turn; }
+    }
+    if (m[0] < 8 && ag.pt) ag.sig = ag.pt;
     if (ag.bx >= 0) { const L = lights[ag.bx]; if (!L || Mhypot(m[4] - L[0], m[6] - L[1]) > Mmax(26, L[7] + 10)) ag.bx = -1, ag.bt = 1e9; }
     if (!ag.pursuit) {
       // 이 간선 끝의 신호, 또는 짧은 간선이라 정지선이 다음 간선에 걸린 신호
       for (const [x, base] of [[e, 0], [rem < 60 ? ag.nx : null, e.L]]) if (x && x.el >= 0 && !inBox(x)) {
         const d = base + x.L - stopRem(x) - m[0] - hl, sp0 = sp;
         if (!base && d < 0 && ag.bx !== x.el) { ag.bx = x.el; ag.bt = simTime + ag.slot * 1e-4; }
-        sp = redCap(sp, d, lights[x.el], x.ea, v);
+        // 적신호 우회전: 정지선에서 완전히 선 뒤 1.5초, 우회전할 길의 횡단보도가 보행 신호가 아니면 간다.
+        const nd = nodes[e.v], n = ag.nx, rt = !base && ag.turn === 2 && n && d < 3 && (v > 0.3 ? (ag.rtW = 0) : (ag.rtW += dt) > 1.5) && !pedGo(nd[0], nd[1], -n.dz0, n.dx0);
+        if (!rt) sp = redCap(sp, d, lights[x.el], x.ea, v);
         if (sp === sp0 && d > -1 && d < 25 && boxFull(ag, d + hl + 2, d + hl + stopRem(x) * 2 + ag.len + 4)) sp = Mmin(sp, d < 0.5 ? 0 : Msqrt(5 * d));
       }
       if (e.ms) for (const [s, lid, ea] of e.ms) sp = redCap(sp, s - 6.2 - m[0] - hl + 2.5, lights[lid], ea, v);
@@ -1081,7 +1112,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     }
     if (ag.swT > 0) {
       ag.swT -= dt;
-      const out = Mabs(ag.lo - laneOffset(e, ag.lane)) > 1.6;
+      const out = Mabs(ag.lo - laneOffset(e, ag.lane, ag.wid, m[0])) > 1.6;
       sp = Mmin(Mmax(sp, ag._who >= 0 && ag._whoV < 0.8 ? (out ? 4 : 0.35) : sp), 7);
     }
     // 차끼리는 절대 겹치지 않는다. 오래 막힌 차(교착)는 플레이어에게서 멀면 다른 곳에 다시 나타난다.
@@ -1097,6 +1128,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
         ag.honkCd = 5 + (ag.slot % 4); honk(Mhypot(m[4] - pursueX, m[6] - pursueZ));
       }
     } else ag.blockT = 0;
+    ag.brk = sp < m[1] - 0.4 || m[1] < 0.3;
     m[1] += (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     if (m[1] < 0.05 && sp === 0) m[1] = 0;
     m[0] += m[1] * dt;
@@ -1105,11 +1137,37 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   function updateAgentPose(ag, near = false, dt = 0) {
     const m = ag.motion, e = ag.edge;
     sampleEdgeAt(e, m, _sampleOut);
-    const lt = laneOffset(e, ag.lane) - (ag.swT > 0 ? 2.8 : 0);
+    if (near && !e.cr) curbOf(e);
+    // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
+    const l0 = ag.isBus && e.stopS > 0 && m[0] > e.stopS - 40 && m[0] < e.stopS + 8 ? laneRight(e, m[0]) - ag.wid * 0.5 - 0.3 : laneOffset(e, ag.lane, ag.wid, m[0]), lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
     ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
     if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
-    const lo = ag.lo, tx = _sampleOut[2], tz = _sampleOut[3];
-    const cx = _sampleOut[0], cz = _sampleOut[1], x = m[4] = cx - tz * lo, z = m[6] = cz + tx * lo;
+    { const lm = laneMin(e, ag.wid, m[0]), hm = laneRight(e, m[0]) - ag.wid * 0.5 - 0.3; if (lm <= hm) ag.lo = Mmax(lm, Mmin(hm, ag.lo)); }
+    let lo = ag.lo, tx = _sampleOut[2], tz = _sampleOut[3];
+    const cx = _sampleOut[0], cz = _sampleOut[1];
+    let x = cx - tz * lo, z = cz + tx * lo;
+    // 교차로 회전: 진입 차로 R m 앞에서 나갈 차로 R m 뒤까지 2차 베지어 곡선으로 돈다(모서리에서 꺾이지 않음).
+    const n = ag.nx;
+    if (!ag.cv && dt && n && ag.nf === e && !e.ys && !n.ys) {
+      const R = Mmin(9, e.L * 0.45, n.L * 0.45), dot = e.dx1 * n.dx0 + e.dz1 * n.dz0;
+      if (R > 2 && dot < 0.97 && dot > -0.5 && e.L - m[0] < R) {
+        laneP(ag, e, e.L - R, ag.lane); const ax = _lp[6], az = _lp[7];
+        laneP(ag, n, R, pickLane(ag, n, 1)); const qx = _lp[6], qz = _lp[7], det = e.dx1 * n.dz0 - e.dz1 * n.dx0;
+        const u = Mabs(det) > 0.05 ? ((qx - ax) * n.dz0 - (qz - az) * n.dx0) / det : -1, ok = u > 0 && u < 3 * R;
+        ag.cv = [ax, az, ok ? ax + e.dx1 * u : (ax + qx) / 2, ok ? az + e.dz1 * u : (az + qz) / 2, qx, qz, R, 0];
+      }
+    }
+    const cv = ag.cv;
+    if (cv) {
+      const t = cv[7] ? (cv[6] + m[0]) / (2 * cv[6]) : (m[0] - e.L + cv[6]) / (2 * cv[6]);
+      if (t < 0 || t >= 1 || cv[7] && m[0] > cv[6]) ag.cv = null;
+      else {
+        const k = 1 - t, gx = k * (cv[2] - cv[0]) + t * (cv[4] - cv[2]), gz = k * (cv[3] - cv[1]) + t * (cv[5] - cv[3]), gl = Mhypot(gx, gz) || 1;
+        x = k * k * cv[0] + 2 * t * k * cv[2] + t * t * cv[4]; z = k * k * cv[1] + 2 * t * k * cv[3] + t * t * cv[5];
+        tx = gx / gl; tz = gz / gl; ag.lo = lt;
+      }
+    }
+    m[4] = x; m[6] = z;
     // 꺾이는 점에서 차체 방향이 한 번에 돌지 않게 속도에 비례해 따라 돈다(유턴,재배치는 즉시).
     m[7] = tx; m[8] = tz;
     const yw = Matan2(tx, tz), dy = Matan2(Msin(yw - m[9]), Mcos(yw - m[9]));
@@ -1169,6 +1227,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
 
   let respawnBudget = 0;
   function update(dt, playerPos, playerCarPos, npc) {
+    curbBudget = 40;
     uNight.value = todN();
     if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo;
@@ -1231,13 +1290,16 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
           const next = ag.nf === e && ag.nx ? ag.nx : chooseNextEdge(ag, e);
           ag.nf = null;
           if (!next) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          m[0] = Mmax(0, m[0] - e.L); ag.edge = next; ag.lane = pickLane(ag, next);
+          m[0] = Mmax(0, m[0] - e.L); ag.edge = next; ag.lane = pickLane(ag, next, 1); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }
         updateAgentPose(ag, d2 < 810000, dt);
       }
+      const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 ? 4 : 0);
+      if (ag.im.sigA[ag.slot] !== sv) ag.im.sigA[ag.slot] = sv, ag.im.sigU = 1;
       if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
     }
+    for (const im of meshList) if (im.sigU) im.sigU = 0, im.geometry.attributes.aSig.needsUpdate = true;
     // 수배: 추격 순찰차가 가까우면 냉각이 멈추고, 플레이어가 거의 멈춘 채 붙잡히면 체포
     wanted.tick(dt, chaseD < 120);
     siren(lvl && chaseD < 220 ? chaseD : null);
@@ -1298,7 +1360,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     while (e && s > e.L) { s -= e.L; const n = apEdge(++k); if (!n) { s = e.L; AP.end = true; break; } e = n; }
     if (!e) return null;
     _mo[0] = s; sampleEdgeAt(e, _mo, _o6);
-    const n = laneCount(e), lo = laneOffset(e, n > 2 ? 1 : 0);
+    const n = laneCount(e), lo = laneOffset(e, n > 2 ? 1 : 0, 1.9, s);
     _o6[0] -= _o6[3] * lo; _o6[1] += _o6[2] * lo;
     return e;
   }
@@ -1388,7 +1450,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };

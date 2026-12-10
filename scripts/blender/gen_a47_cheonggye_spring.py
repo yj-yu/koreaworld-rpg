@@ -91,6 +91,12 @@ SKIRT_Y = -1.80
 DECK_Y  = 1.05
 SPRING_X = -6.20
 SPRING_Z = 0.00
+# SPRING_ONLY=1: 조형물만 내보낸다 (2026-12-10). 기단, 팔석담, 폭포는 청계광장 히어로(scripts/gwanghwamun/gen_city_plazas.py)가
+# OSM 위치에 그리므로, 여기서는 스프링을 원점에 두고 광장 원형 기단 윗면(지형 +0.41 m)에 맞춰 내린다.
+SPRING_ONLY = os.environ.get("SPRING_ONLY") == "1"
+if SPRING_ONLY:
+    DECK_Y = 0.41 - 0.74
+    SPRING_X = 0.0
 
 
 class BucketBuilder:
@@ -438,10 +444,11 @@ def main():
     em_water   = BucketBuilder("Night_Glow_Waterfall", roughness=0.18, metallic=0.12,
                                emissive_rgb=(0.28, 0.78, 1.00), emissive_strength=2.05)
 
-    build_plaza_and_waterfall(stone, blue_water, em_warm, em_water)
+    if not SPRING_ONLY:
+        build_plaza_and_waterfall(stone, blue_water, em_warm, em_water)
     build_spring_sculpture(red_steel, blue_water, em_warm)
 
-    objs = [b.to_object() for b in (stone, red_steel, blue_water, em_warm, em_water)]
+    objs = [b.to_object() for b in ((red_steel, blue_water, em_warm) if SPRING_ONLY else (stone, red_steel, blue_water, em_warm, em_water))]
     total_tris = sum(len(o.data.polygons) for o in objs)
     print(f"[cheonggye-spring] Built {len(objs)} meshes, {total_tris} tris:")
     for o in objs:
@@ -467,3 +474,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    os._exit(0)  # bpy 4.2 pip 모듈 종료 정리 segfault 회피
