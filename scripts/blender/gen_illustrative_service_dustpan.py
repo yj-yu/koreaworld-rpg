@@ -3,6 +3,7 @@
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb to export the comparison blockout.
 Append -- --hanging-eye to export the grip variant.
+Append -- --sweep-lip to export the floor-contact variant.
 """
 import argparse
 import sys
@@ -20,9 +21,11 @@ from gen_seoul_street_furniture import (
 
 FILENAME = "seoul-service-dustpan-illustrative.glb"
 HANGING_EYE_FILENAME = "seoul-service-dustpan-illustrative-hanging-eye.glb"
+SWEEP_LIP_FILENAME = "seoul-service-dustpan-illustrative-sweep-lip.glb"
 PAN = (0.31, 0.42, 0.50)
 GRIP = (0.18, 0.26, 0.32)
 SHAFT = (0.58, 0.61, 0.61)
+RUBBER = (0.16, 0.18, 0.19)
 
 
 def molded_pan():
@@ -81,11 +84,34 @@ def hanging_eye(center):
     return mesh
 
 
+def sweep_lip():
+    """Build a tapered rubber strip that seats inside the pan mouth."""
+    mesh = bmesh.new()
+    # The rounded nose meets the floor. The rear end is buried in the shell
+    # so the visible top of the strip runs into the existing interior ramp.
+    profile = (
+        (-0.146, 0.0), (-0.121, 0.0006), (-0.116, 0.0044),
+        (-0.132, 0.0040), (-0.146, 0.0015), (-0.147, 0.0006),
+    )
+    left, right = [
+        [mesh.verts.new((x, y, z)) for y, z in profile]
+        for x in (-0.149, 0.149)
+    ]
+    mesh.faces.new(left)
+    mesh.faces.new(right[::-1])
+    for index in range(len(profile)):
+        following = (index + 1) % len(profile)
+        mesh.faces.new((left[index], right[index], right[following], left[following]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--blockout", type=Path)
     variants.add_argument("--hanging-eye", action="store_true")
+    variants.add_argument("--sweep-lip", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -110,6 +136,9 @@ def main():
     handle_part(0.0, 0.960 if args.hanging_eye else 0.99, 0.010, SHAFT)
     handle_part(0.869, 0.965 if args.hanging_eye else 0.987, 0.016, GRIP)
     filename = HANGING_EYE_FILENAME if args.hanging_eye else FILENAME
+    if args.sweep_lip:
+        add_part(mesh, colors, sweep_lip(), RUBBER)
+        filename = SWEEP_LIP_FILENAME
     if args.blockout:
         filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.69, metallic=0,
