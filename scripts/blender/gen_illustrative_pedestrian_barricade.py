@@ -82,6 +82,30 @@ def add_end_fittings(mesh, colors, height):
     add_swept_tube(mesh, colors, eye, 0.006, 8, (0, 0, 1), HARDWARE)
 
 
+def add_foot_plate(mesh, colors, x):
+    """Low steel plate with rounded ends and a chamfer along the top edge."""
+    half_width = 0.053
+    end_center = 0.230 - half_width
+    rings = []
+    for height, radius in ((0, half_width), (0.008, half_width), (0.012, half_width - 0.004)):
+        ring = []
+        for end, start in ((1, 0), (-1, pi)):
+            for segment in range(7):
+                angle = start + pi * segment / 6
+                ring.append(mesh.verts.new((x + radius * cos(angle),
+                                            end * end_center + radius * sin(angle),
+                                            height)))
+        rings.append(ring)
+        colors.update(dict.fromkeys(ring, FOOT))
+
+    mesh.faces.new(reversed(rings[0]))
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            next_index = (index + 1) % len(lower)
+            mesh.faces.new((lower[index], lower[next_index], upper[next_index], upper[index]))
+    mesh.faces.new(rings[-1])
+
+
 def build(output, blockout):
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -94,17 +118,16 @@ def build(output, blockout):
             add_end_fittings(mesh, colors, height)
 
     for x in (-POST, POST):
-        foot = make_box(0.106, 0.46, 0.012, (x, 0, 0.006))
         if blockout:
+            add_part(mesh, colors, make_box(0.106, 0.46, 0.012, (x, 0, 0.006)), STEEL)
             post_height = TOP_RAIL - 0.012
             post = make_box(0.034, 0.034, post_height, (x, 0, 0.012 + post_height / 2))
             add_part(mesh, colors, post, STEEL)
         else:
-            bmesh.ops.bevel(foot, geom=list(foot.edges), offset=0.003, segments=1, affect="EDGES")
+            add_foot_plate(mesh, colors, x)
             add_part(mesh, colors, make_box(0.046, 0.046, 0.052, (x, 0, 0.036)), FOOT)
             pin = make_strut((x - 0.028, 0, 0.032), (x + 0.027, 0, 0.032), 0.007, 8, cap=True)
             add_part(mesh, colors, pin, HARDWARE)
-        add_part(mesh, colors, foot, STEEL if blockout else FOOT)
 
     for i in range(-7, 8):
         x = i * 0.112
