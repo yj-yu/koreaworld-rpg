@@ -322,7 +322,7 @@ async function main() {
 
   // 도로 로드 & 공간 그리드 인덱싱 (건물-차도 충돌 방지용)
   const rawRoads = readJsonShards(path.join(CACHE_DIR, 'overture/roads'));
-  const BUS_ROADS = new Set(['관악로', '강남대로', '도산대로', '테헤란로', '동작대로', '시흥대로', '경인로', '양화로', '신촌로', '종로', '세종대로', '통일로', '도봉로', '망우로', '천호대로', '송파대로', '올림픽로', '여의대로', '한강대로']);
+  // 중앙버스전용차로(RFLAG_BUSLANE)는 도로명 추정 대신 공식 선형으로 빌드 끝에 매긴다(scripts/build-seoul-bus-lanes.mjs, OA-22396)
   const roadSegGrid = new Map();
   const rgKey = (ix, iz) => ix * 100003 + iz;
 
@@ -346,8 +346,7 @@ async function main() {
     const isBridge = !!(r.br || r.is_bridge || r.bridge);
     const flags =
       (isBridge ? chunkFmt.RFLAG_BRIDGE : 0) |
-      ((r.ow === 1 || r.ow === -1) ? chunkFmt.RFLAG_ONEWAY : 0) |
-      (BUS_ROADS.has(nm) ? chunkFmt.RFLAG_BUSLANE : 0);
+      ((r.ow === 1 || r.ow === -1) ? chunkFmt.RFLAG_ONEWAY : 0);
 
     // 캠퍼스 내부 도로 구간 절단
     let pts = [];
@@ -1126,6 +1125,7 @@ async function main() {
   // [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds,playgroundsMeta가 없음 → 이 빌드가 쓴 청크,지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
   //   (fix-dem-roads가 학교 마사토를 보강하면 거기서 한 번 더 구움). 실패하면 빌드 실패, 운동장 없는 manifest를 조용히 배포하지 않음
   execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-playgrounds.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-seoul-bus-lanes.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   console.log(
     `[25gu DONE] ${chunks.size} chunks | ${keptB.toLocaleString()} buildings | ${totalR.toLocaleString()} road runs | ${totalSigns.toLocaleString()} signs | boot ${(initialBootBytes / 1024).toFixed(1)} KB | ${((Date.now() - t0) / 1000).toFixed(1)}s`
   );
