@@ -15,6 +15,9 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 STEEL = (0.52, 0.53, 0.53)
 SUMP = (0.20, 0.22, 0.22)
 SLOT_CENTERS = (-0.048, -0.032, -0.016, 0.0, 0.016, 0.032, 0.048)
+GRATE_TOP = -0.001
+GRATE_BOTTOM = -0.0072
+SLOT_CHAMFER = 0.0012
 
 
 def add_frame(mesh, colors):
@@ -55,25 +58,40 @@ def add_grate(mesh, colors):
     }
     vertices = {}
 
-    def vertex(corner, height):
-        key = (*corner, height)
+    def vertex(corner, height, slot_lip=False):
+        key = (*corner, height, slot_lip)
         if key not in vertices:
             x, y = corner
-            vertices[key] = mesh.verts.new((x_edges[x], y_edges[y], height))
+            px, py = x_edges[x], y_edges[y]
+            if slot_lip:
+                # Odd X indices mark the left edge of each slot.
+                px += -SLOT_CHAMFER if x % 2 else SLOT_CHAMFER
+                py += -SLOT_CHAMFER if y == 1 else SLOT_CHAMFER
+            vertices[key] = mesh.verts.new((px, py, height))
             colors[vertices[key]] = STEEL
         return vertices[key]
 
     for x, y in sorted(cells):
         corners = ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1))
-        top = [vertex(corner, -0.001) for corner in corners]
-        bottom = [vertex(corner, -0.0072) for corner in corners]
+        top = [
+            vertex((cx, cy), GRATE_TOP, 0 < cx <= last_column and cy in (1, 2))
+            for cx, cy in corners
+        ]
+        bottom = [vertex(corner, GRATE_BOTTOM) for corner in corners]
         mesh.faces.new(top)
         mesh.faces.new(reversed(bottom))
         neighbors = ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y))
         for index, neighbor in enumerate(neighbors):
             if neighbor not in cells:
                 following = (index + 1) % 4
-                mesh.faces.new((top[following], top[index], bottom[index], bottom[following]))
+                upper_a, upper_b = top[following], top[index]
+                nx, ny = neighbor
+                if ny == 1 and 0 < nx < last_column:
+                    lower_a = vertex(corners[following], GRATE_TOP - SLOT_CHAMFER)
+                    lower_b = vertex(corners[index], GRATE_TOP - SLOT_CHAMFER)
+                    mesh.faces.new((upper_a, upper_b, lower_b, lower_a))
+                    upper_a, upper_b = lower_a, lower_b
+                mesh.faces.new((upper_a, upper_b, bottom[index], bottom[following]))
 
 
 if __name__ == "__main__":
