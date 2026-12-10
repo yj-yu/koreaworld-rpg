@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import bmesh
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -15,6 +15,7 @@ FILENAME = "seoul-hose-hanger-illustrative.glb"
 ROUNDED_PLATE_FILENAME = "seoul-hose-hanger-illustrative-rounded-mount.glb"
 ROUNDED_LIP_FILENAME = "seoul-hose-hanger-illustrative-rounded-lip.glb"
 FLANGED_HEADS_FILENAME = "seoul-hose-hanger-illustrative-flanged-heads.glb"
+ROUNDED_CONTACT_FILENAME = "seoul-hose-hanger-illustrative-rounded-contact.glb"
 COATED_STEEL = (0.28, 0.34, 0.31)
 ZINC = (0.64, 0.65, 0.62)
 HALF_SWEEP = math.radians(60)
@@ -31,7 +32,7 @@ SADDLE_SECTION = (
 )
 
 
-def curved_saddle(rounded_lip=False):
+def curved_saddle(rounded_lip=False, rounded_contact=False):
     saddle = bmesh.new()
     steps = 16
     profile = SADDLE_SECTION
@@ -45,6 +46,17 @@ def curved_saddle(rounded_lip=False):
             for angle in (math.pi * step / 12 for step in range(7))
         )
         profile = profile[:3] + arc + profile[4:]
+        if rounded_contact:
+            # Ease the inner crest where the hose bears against the shoulder.
+            corner = Vector(SADDLE_SECTION[4])
+            start = corner + Vector((0.002, 0))
+            end = corner + (Vector(SADDLE_SECTION[5]) - corner).normalized() * 0.002
+            contact = []
+            for step in range(6):
+                t = step / 5
+                contact.append(tuple(start.lerp(corner, t).lerp(corner.lerp(end, t), t)))
+            crest = 3 + len(arc)
+            profile = profile[:crest] + tuple(contact) + profile[crest + 1:]
     sections = []
     for step in range(steps + 1):
         angle = HALF_SWEEP * (2 * step / steps - 1)
@@ -139,6 +151,7 @@ def main():
     mode.add_argument("--rounded-mount", action="store_true", help="export the rounded mounting plate variant")
     mode.add_argument("--rounded-lip", action="store_true", help="export the rounded saddle lip variant")
     mode.add_argument("--flanged-heads", action="store_true", help="export the integral flange hardware variant")
+    mode.add_argument("--rounded-contact", action="store_true", help="ease the hose-facing lip crest")
     parser.add_argument("--output", type=Path, help="override the GLB path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output:
@@ -146,7 +159,8 @@ def main():
 
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
-    use_rounded_lip = args.rounded_lip or args.flanged_heads
+    use_flanged_heads = args.flanged_heads or args.rounded_contact
+    use_rounded_lip = args.rounded_lip or use_flanged_heads
     use_rounded_mount = args.rounded_mount or use_rounded_lip
     plate = (rounded_mount() if use_rounded_mount
              else furniture.make_box(0.186, 0.008, 0.220, (0, -0.004, 0.110)))
@@ -157,13 +171,14 @@ def main():
         slab = furniture.make_box(width, 0.147, 0.040, (0, -0.0785, 0.126))
         furniture.add_part(mesh, colors, slab, COATED_STEEL)
     else:
-        furniture.add_part(mesh, colors, curved_saddle(use_rounded_lip), COATED_STEEL, smooth=True)
+        furniture.add_part(mesh, colors, curved_saddle(use_rounded_lip, args.rounded_contact),
+                           COATED_STEEL, smooth=True)
         fastener_axis = Matrix.Rotation(math.pi / 2, 3, "X")
         mounting_heights = (0.186, 0.028) if use_rounded_mount else (0.186,)
         for x in (-0.056, 0.056):
             furniture.add_part(mesh, colors, support_gusset(x), COATED_STEEL)
             for z in mounting_heights:
-                head = (flanged_head(x, z) if args.flanged_heads
+                head = (flanged_head(x, z) if use_flanged_heads
                         else furniture.make_cyl(0.008, 0.0066, 0.005, 6, (x, -0.0095, z),
                                                 rot=fastener_axis))
                 furniture.add_part(mesh, colors, head, ZINC)
@@ -184,6 +199,8 @@ def main():
         filename = ROUNDED_LIP_FILENAME
     elif args.flanged_heads:
         filename = FLANGED_HEADS_FILENAME
+    elif args.rounded_contact:
+        filename = ROUNDED_CONTACT_FILENAME
     if output:
         furniture.OUT_DIR = str(output.resolve().parent)
         filename = output.name

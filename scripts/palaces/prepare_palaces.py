@@ -44,6 +44,7 @@ PALACES = {
     'munmyo': ('성균관 문묘', '종로구'),
     'hwangudan': ('환구단', '중구'),
     'tapgol': ('탑골공원', '종로구'),
+    'dongmyo': ('동관왕묘', '종로구'),
     'chilgung': ('칠궁', '종로구'),
     'gate-hyehwamun': ('혜화문', '성북구'),
     'gate-gwanghuimun': ('광희문', '중구'),

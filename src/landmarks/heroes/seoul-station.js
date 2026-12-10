@@ -73,15 +73,17 @@ export function buildSeoulStation(A) {
     A.dome('heritage', 26, 16.8, side * 22, 3.6, 4.4, 3.6, 12, 5, 0x3b8070, { ribs: 8, ribHex: 0x26594d, lantern: true, lanternHex: 0x3b8070 });
   }
 
-  // 서측 현대식 KTX 아치형 강철,유리 콘코스 + 노출 아치 트러스 리브
-  A.box('stone', -24, -6, 0, 62, 8, 52, 0, 0x9aa2ab);
-  A.box('glass', -24, 2, 0, 58, 12.5, 46, 0, 0xa8c6e0, 3.4, 4.0);
-  A.curvedShell('accent', -24, 15.2, 0, 64, 50, 1.4, 8, 10, 0, (_u, v) => Math.cos(v * Math.PI) * 9.5, 0xe2e8f0);
+  // 서남측 현대식 KTX 아치형 강철,유리 콘코스 + 노출 아치 트러스 리브
+  // 원점은 구 서울역 본관(청크 실측 외곽)에 맞추고, KTX 콘코스는 기존 위치(서남 약 107 m)를 유지한다 (위치 추정)
+  const KX = -75, KZ = 76;
+  A.box('stone', KX, -6, KZ, 62, 8, 52, 0, 0x9aa2ab);
+  A.box('glass', KX, 2, KZ, 58, 12.5, 46, 0, 0xa8c6e0, 3.4, 4.0);
+  A.curvedShell('accent', KX, 15.2, KZ, 64, 50, 1.4, 8, 10, 0, (_u, v) => Math.cos(v * Math.PI) * 9.5, 0xe2e8f0);
   for (let i = -2; i <= 2; i++) {
-    const rx = -24 + i * 13;
+    const rx = KX + i * 13;
     for (let s = 0; s < 8; s++) {
       const v0 = -0.5 + s / 8, v1 = -0.5 + (s + 1) / 8;
-      A.beam('metal', rx, 14.6 + Math.cos(v0 * Math.PI) * 9.5, v0 * 50, rx, 14.6 + Math.cos(v1 * Math.PI) * 9.5, v1 * 50, 0.34, 0xb8c4d0);
+      A.beam('metal', rx, 14.6 + Math.cos(v0 * Math.PI) * 9.5, KZ + v0 * 50, rx, 14.6 + Math.cos(v1 * Math.PI) * 9.5, KZ + v1 * 50, 0.34, 0xb8c4d0);
     }
   }
 }

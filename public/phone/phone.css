@@ -200,3 +200,5 @@
 #ph .wall { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
 #ph .wall button { all: unset; cursor: pointer; aspect-ratio: .55; border-radius: 9px; border: 2px solid transparent; }
 #ph .wall button.on { border-color: #fff; }
+#ph .lmb { all: unset; box-sizing: border-box; cursor: pointer; display: block; margin: 6px 0 0; padding: 5px 9px; border-radius: 10px; background: #1a2131; color: #94a3b8; font-size: 11px; text-align: center; flex: none; }
+#ph .lmb.on { background: #1e3a5f; color: #bfdbfe; }

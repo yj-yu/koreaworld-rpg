@@ -1,11 +1,15 @@
 """Generate an unplaced Seoul-inspired hydrant marker in Blender.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_hydrant_marker.py
+Append `-- --rear-saddles` for the unplaced mounting-hardware variant.
 """
+import argparse
+import math
 import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +23,7 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-hydrant-marker-illustrative.glb"
+SADDLE_FILENAME = "seoul-hydrant-marker-illustrative-rear-saddles.glb"
 CENTER_Z = 1.17
 FACE_Y = -0.037
 STEEL = (0.47, 0.50, 0.52)
@@ -103,7 +108,41 @@ def mounting_foot(mesh, colors):
         add_part(mesh, colors, head, ANCHOR)
 
 
+def rear_saddles(mesh, colors):
+    # Two folded saddles wrap the post and fasten into the rear panel.
+    # The wings start just inside the back face to avoid a visible seam.
+    profile = (
+        (-0.055, -0.023), (-0.022, -0.023), (-0.022, 0.023),
+        (0.022, 0.023), (0.022, -0.023), (0.055, -0.023),
+        (0.055, -0.018), (0.027, -0.018), (0.027, 0.023),
+        (0.022, 0.028), (-0.022, 0.028), (-0.027, 0.023),
+        (-0.027, -0.018), (-0.055, -0.018),
+    )
+    rearward = Matrix.Rotation(-math.pi / 2, 3, "X")
+    for height in (CENTER_Z - 0.050, CENTER_Z + 0.035):
+        saddle = bmesh.new()
+        lower, upper = [
+            [saddle.verts.new((x, y, height + dz)) for x, y in profile]
+            for dz in (-0.009, 0.009)
+        ]
+        saddle.faces.new(lower)
+        saddle.faces.new(reversed(upper))
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
+            saddle.faces.new((lower[i], upper[i], upper[j], lower[j]))
+        bmesh.ops.recalc_face_normals(saddle, faces=list(saddle.faces))
+        add_part(mesh, colors, saddle, EDGE)
+
+        for x in (-0.042, 0.042):
+            head = make_cyl(0.005, 0.004, 0.004, 6, (x, -0.0165, height),
+                            rot=rearward, cap_bot=False)
+            add_part(mesh, colors, head, STEEL)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rear-saddles", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = bmesh.new()
     colors = {}
@@ -111,7 +150,10 @@ def main():
     mounting_foot(mesh, colors)
     panel(mesh, colors)
     lettering(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.48, metallic=0.15,
+    if args.rear_saddles:
+        rear_saddles(mesh, colors)
+    filename = SADDLE_FILENAME if args.rear_saddles else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.48, metallic=0.15,
                         illustrative=True)
 
 
