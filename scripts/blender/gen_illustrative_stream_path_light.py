@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_stream_path_light.py
 Append -- --chamfered-housing to export the separate chamfered variant.
 Append -- --eased-plinth to export that housing with a chamfered footing.
+Append -- --lens-gasket to export a separate preview with a sealed diffuser.
 """
 import argparse
 import math
@@ -29,7 +30,7 @@ DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
 
-def add_housing(mesh, colors, chamfer):
+def add_housing(mesh, colors, chamfer, lens_gasket):
     def corners(half_width, bottom, top, bottom_y, top_y, color):
         ring = []
         for xyz in ((-half_width, bottom_y, bottom), (half_width, bottom_y, bottom),
@@ -57,6 +58,20 @@ def add_housing(mesh, colors, chamfer):
     # A muted shoulder gives the lens a visible edge set back from the reveal.
     shoulder = corners(0.036, 0.727, 0.787, 0.0342, 0.0018, DIFFUSER_EDGE)
     diffuser = corners(0.033, 0.730, 0.784, 0.0356, 0.0064, LENS)
+    lens_rings = [shoulder]
+    if lens_gasket:
+        # Follow the tilted lens plane and sink the seal behind its face.
+        def seal_ring(half_width, margin, setback):
+            bottom = 0.730 - margin
+            top = 0.784 + margin
+            slope = (0.0356 - 0.0064) / (0.784 - 0.730)
+            return corners(half_width, bottom, top,
+                           0.0356 + slope * margin + setback,
+                           0.0064 - slope * margin + setback, GASKET)
+
+        lens_rings.extend((seal_ring(0.0355, 0.0025, 0.0005),
+                           seal_ring(0.0335, 0.0005, 0.0005)))
+    lens_rings.append(diffuser)
 
     # Recess the rear cover into the casing. The dark channel reads as a gasket.
     seam = corners(0.047, 0.108, 0.348, 0.070, 0.070, HOUSING)
@@ -65,7 +80,7 @@ def add_housing(mesh, colors, chamfer):
     cover = corners(0.042, 0.113, 0.343, 0.068, 0.068, SERVICE_COVER)
 
     for rings in ((cover, gasket_inner, gasket_outer, seam, back),
-                  (*casing, mouth, inset, shoulder, diffuser)):
+                  (*casing, mouth, inset, *lens_rings)):
         for outer, inner in zip(rings, rings[1:]):
             for index in range(4):
                 next_index = (index + 1) % 4
@@ -87,13 +102,17 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--chamfered-housing", action="store_true")
     variant.add_argument("--eased-plinth", action="store_true")
+    variant.add_argument("--lens-gasket", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_housing(mesh, colors,
-                chamfer=0.005 if args.chamfered_housing or args.eased_plinth else 0)
+                chamfer=0.005 if args.chamfered_housing or args.eased_plinth else 0,
+                lens_gasket=args.lens_gasket)
     footing = make_box(0.20, 0.22, 0.08, (0, 0, -0.03))
     suffix = "-chamfered-housing" if args.chamfered_housing else ""
+    if args.lens_gasket:
+        suffix = "-lens-gasket"
     if args.eased_plinth:
         # Break the exposed top arris while keeping the mounting seat level.
         top_edges = [edge for edge in footing.edges
