@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_gfc_tower.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_gfc_tower.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A31-a Gangnam Finance Center GFC (강남파이낸스센터, Gangnam-gu Yeoksam-dong, 37.499986, 127.036525)
 Zero-JS GLB Hero Asset (`public/models/heroes/gfc-tower.glb`) loaded via A25 GLTFLoader pipeline,
@@ -250,7 +250,7 @@ def build_plaza_and_colonnade(granite, glass, metal, em_warm):
     for sx in (-35.2, 35.2):
         for sz in (-28.4, 14.4):
             granite.oct_prism(sx, sz, 6.4, 6.4, 2.8, -3.50, 8.20, GRANITE_SKIRT, 0.95)
-    # Main podium terrace deck (+7.6m..+8.4m) — cleanly clears +7.1m east Nonhyeon-ro grade!
+    # Main podium terrace deck (+7.6m..+8.4m), cleanly clears +7.1m east Nonhyeon-ro grade!
     granite.box(0.0, 7.60, -7.0, 78.0, 0.80, 51.0, PLAZA_STONE, 1.02)
 
     # South stepped atrium/entrance projection matching OSM #257's southern bay (z=+18..+35)
@@ -314,7 +314,7 @@ def build_tower_shaft(granite, glass, metal, em_warm, em_crown):
     # Main tower center cz = -7.0 (matching OSM #257 main shaft)
     cz = -7.0
 
-    # Tier 1: Lower-Mid Shaft (y = 27.0..158.0m) — broad rectangular core + 4 iconic chamfered corner piers
+    # Tier 1: Lower-Mid Shaft (y = 27.0..158.0m), broad rectangular core + 4 iconic chamfered corner piers
     # Recessed bronze-blue glass curtain wall shaft
     glass.oct_prism(0.0, cz, 32.8, 20.6, 2.4, 27.0, 158.0, GLASS_BRONZE, 1.00, cap_top=True)
 

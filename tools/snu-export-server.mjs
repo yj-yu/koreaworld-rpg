@@ -1,7 +1,7 @@
 // gwanak-rpg 폴더를 그대로 서빙하고, 페이지가 POST /save?name=파일 로 보낸 내용을 raw/snu/에 저장한다
 // 사용: node tools/snu-export-server.mjs <gwanak-rpg 경로>   → http://localhost:5288/index.html
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); // city 폴더 — 어디서 실행해도 같은 곳에 저장
+const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); // city 폴더, 어디서 실행해도 같은 곳에 저장
 const ROOT = path.resolve(process.argv[2]); const OUT = path.join(HERE, 'raw/snu'); fs.mkdirSync(OUT, { recursive: true });
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 http.createServer((req, res) => {

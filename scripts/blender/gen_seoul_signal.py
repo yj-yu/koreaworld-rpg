@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_seoul_signal.py — Blender 4.0.2 Headless Seoul Cantilevered Traffic Signal Gantry Generator
+scripts/blender/gen_seoul_signal.py, Blender 4.0.2 Headless Seoul Cantilevered Traffic Signal Gantry Generator
 
 Generates authentic Korean urban intersection traffic signal gantry ('신호등 철주') as compact GLB:
   public/models/seoul-signal.glb
@@ -423,7 +423,7 @@ def build_seoul_signal():
     YELLOW_BOX   = (0.86, 0.68, 0.14)
     BUTTON_METAL = (0.76, 0.78, 0.80)
 
-    # 1) Embedded concrete foundation skirt (-0.50m to +0.06m) — never floats on sloped curbs
+    # 1) Embedded concrete foundation skirt (-0.50m to +0.06m), never floats on sloped curbs
     add_tagged_part(bm_s, col_s, uv_s, make_tapered_cylinder(0.28, 0.26, 0.56, 8, (0, 0, -0.22)), CONCRETE, smooth=False)
 
     # 2) Octagonal flanged steel baseplate (z = 0.06..0.11) + 8 hex anchor bolts

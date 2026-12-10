@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — hanyang-gates (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, hanyang-gates (src/landmarks/index.js에서 무변경 이전)
 import { HANYANG_GATE_SPECS } from '../index.js';
 
 export function buildHanyangGate(A, o) {
@@ -52,7 +52,7 @@ export function buildHanyangGate(A, o) {
     A.splitArcWall('stone', ox, og.h, oz, og.r - 0.25, og.r - 0.25, og.r - 0.25, og.r - 0.25, 0.75, og.a0, og.a1, og.segs, 0.85, ry, 0xdcd5c9);
   }
 
-  // 5) 1층 문루 — 어두운 목조 판문 코어 + 창방 + 주홍 원형 열주
+  // 5) 1층 문루, 어두운 목조 판문 코어 + 창방 + 주홍 원형 열주
   const L1 = o.l1;
   // 석축 상단에서 열주 밑면까지 이어지는 문루 바닥.
   box('stone', 0, top, 0, L1.w + 0.9, L1.y - top, L1.d + 1.6, o.stoneHex);

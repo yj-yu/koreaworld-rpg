@@ -1,4 +1,4 @@
-// [BLDG-C2] 워커 지오메트리 자동 검사 — src/chunk-worker.js를 node에서 가짜 self로 구동해 실청크 Near 출력(det/wall)을 검사한다.
+// [BLDG-C2] 워커 지오메트리 자동 검사, src/chunk-worker.js를 node에서 가짜 self로 구동해 실청크 Near 출력(det/wall)을 검사한다.
 // 번들에 포함되지 않는 테스트 스크립트(소스 수정 0).
 //
 // 사용:
@@ -10,22 +10,22 @@
 //   --report-only : 위반이 있어도 exit 0   --json : 마지막 줄에 요약 JSON   --sig <문자열> : 대표 좌표를 그 서명만으로 거름
 //   --threads N   : 청크 병렬 처리 스레드 수(worker_threads, 최대 8, 기본 min(8, CPU 수, 청크 수); 1이면 메인 스레드에서 직렬 실행)
 //
-// 기준선(baseline) 모드 — 기존 결함이 있는 상태에서 '새로 늘어난 위반'만 막기 위한 회귀 게이트:
+// 기준선(baseline) 모드, 기존 결함이 있는 상태에서 '새로 늘어난 위반'만 막기 위한 회귀 게이트:
 //   node tests/worker-geometry-check.mjs --ref origin/main --write-baseline            # → tests/worker-geometry-baseline.json
 //   node tests/worker-geometry-check.mjs --write-baseline path.json                    # 파일 지정(기본은 --all 범위)
 //   node tests/worker-geometry-check.mjs --baseline                                    # 작업 트리 워커를 기준선과 비교
 //   node tests/worker-geometry-check.mjs --baseline path.json --ref origin/feat/x      # 다른 브랜치 비교
 //  , 기준선 JSON = 유형별 총계 + 유형,서명(buf/detail/색)별 건수, 생성 워커(ref,커밋),청크 범위 기록
 //  , --baseline: 어느 유형,서명이든 기준선보다 늘면 exit 1(늘어난 항목 출력), 같거나 줄면 exit 0(줄어든 항목 출력).
-//     청크 범위는 기준선과 같게 자동 선택(--all로 만든 기준선이면 --all) — --chunks로 다른 범위를 주면 exit 2. 검사 청크 수가 다르면(데이터 재생성) 경고.
+//     청크 범위는 기준선과 같게 자동 선택(--all로 만든 기준선이면 --all), --chunks로 다른 범위를 주면 exit 2. 검사 청크 수가 다르면(데이터 재생성) 경고.
 //     기준선 파일이 없으면 exit 2. 워커 오류(빌드 실패 청크)도 exit 2.
-//  , 서명 = `${buf} detail=${2|10000|-10000|var|-} ${colored|grayX.X}` — 정점색이 무채색이면 회색도 0.1 단위, detail은 기능 상수(2,±10000)만 구분하고
+//  , 서명 = `${buf} detail=${2|10000|-10000|var|-} ${colored|grayX.X}`, 정점색이 무채색이면 회색도 0.1 단위, detail은 기능 상수(2,±10000)만 구분하고
 //     나머지(외벽 정점의 지반 위 높이처럼 연속값)는 var로 묶어 음영,높이 미세 변화에 기준선이 흔들리지 않게 함
 //
 // 검사 (Near LOD):
 //   (1) underground : det 정점 y < 지형 높이 − 0.05m (워커와 같은 DEM 타일,개요 샘플, 같은 보간식)
 //   (2) inBuilding  : det 삼각형 중심이 건물 풋프린트 안(변에서 0.05m 이상 안쪽)이고 그 건물 지붕(top) − 0.05m보다 낮음
-//                    , 풋프린트,top은 워커가 내보내는 충돌체(coll) 그대로 사용 — 물탱크(tank:1),보조 충돌 띠(bx/bz 보유) 제외
+//                    , 풋프린트,top은 워커가 내보내는 충돌체(coll) 그대로 사용, 물탱크(tank:1),보조 충돌 띠(bx/bz 보유) 제외
 //                    , 자기 건물인지 구분할 정보가 출력에 없어 '같은 건물 벽 속으로 묻힘'(오목 외벽 관통)도 함께 잡힌다
 //   (3) lowOverRoad : det 정점이 차도(c≤4, 교량 제외) 폭 안이면서 지면 + 2.4m 미만
 //   (4) flippedNormal: det*wall 삼각형의 기하 법선(인덱스 순서)과 정점 법선 내적 < 0 (정점 하나라도)
@@ -62,7 +62,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
   const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, ROOF_PALETTE } = await import(pathToFileURL(path.join(workerDir, 'chunk-format.js')).href);
   let lastMsg = null;
   globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(workerPath).href } }; // [BLDG-A5bv] 병합: main 워커 init이 self.location 기준 데이터 fetch(노드 file: fetch 실패는 워커가 무시)
-  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀 — 목은 self로 보냄
+  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀, 목은 self로 보냄
   await import(pathToFileURL(workerPath).href);
   const send = msg => { lastMsg = null; self.onmessage({ data: msg }); return lastMsg; };
 
@@ -71,7 +71,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
   const ovFile = path.join(ROOT, 'public', manifest.terrain?.overview || 'chunks/terrain_overview.bin');
   const ovBuf = fs.existsSync(ovFile) ? ab(ovFile) : null;
   const OV = ovBuf ? decodeTerrainOverview(ovBuf) : null;
-  // [JS-DIET-5] 워커 상수 표는 같은 폴더 worker-tables.js(있는 버전만)에서 init으로 — 이전 ref 워커는 표를 내장
+  // [JS-DIET-5] 워커 상수 표는 같은 폴더 worker-tables.js(있는 버전만)에서 init으로, 이전 ref 워커는 표를 내장
   const tablesFile = path.join(workerDir, 'worker-tables.js');
   const tables = fixtures.sourceDir
     ? JSON.parse(fs.readFileSync(path.join(ROOT, 'dist/data/worker-tables.json'), 'utf8'))
@@ -205,7 +205,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
       const isDet = bufName === 'det';
       if (isDet) {
         out.detTris += idx.length / 3;
-        // (1)(3) 정점 단위 — 같은 정점 반복 보고 방지 위해 정점 인덱스로 1회
+        // (1)(3) 정점 단위, 같은 정점 반복 보고 방지 위해 정점 인덱스로 1회
         const used = new Uint8Array(pos.length / 3);
         for (const i of idx) used[i] = 1;
         for (let v = 0; v < pos.length / 3; v++) {
@@ -220,7 +220,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
         const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
         const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        // (4) 퇴화 삼각형(면적≈0)은 제외 — 핫 루프라 배열,객체 할당 없이 정점 셋을 직접 검사
+        // (4) 퇴화 삼각형(면적≈0)은 제외, 핫 루프라 배열,객체 할당 없이 정점 셋을 직접 검사
         if (nx * nx + ny * ny + nz * nz > 1e-12) {
           const q = nx * norm[a] + ny * norm[a + 1] + nz * norm[a + 2] < 0 ? a : nx * norm[b] + ny * norm[b + 1] + nz * norm[b + 2] < 0 ? b : nx * norm[c] + ny * norm[c + 1] + nz * norm[c + 2] < 0 ? c : -1;
           if (q >= 0) hit('flippedNormal', (pos[a] + pos[b] + pos[c]) / 3, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, tag(q / 3));
@@ -277,7 +277,7 @@ async function main() {
     const name = ref.replace(/^origin\//, '').replace(/[^\w.-]+/g, '-');
     const dir = path.join(ROOT, '.agent-shots', `worker-${name}`);
     fs.mkdirSync(dir, { recursive: true });
-    const todo = ['chunk-worker.js', 'worker-tables.js'], seen = new Set(); // [JS-DIET-5] 상수 표(워커가 import하지 않음 — 있으면 함께 꺼냄)
+    const todo = ['chunk-worker.js', 'worker-tables.js'], seen = new Set(); // [JS-DIET-5] 상수 표(워커가 import하지 않음, 있으면 함께 꺼냄)
     while (todo.length) {
       const f = todo.pop();
       if (seen.has(f)) continue;
@@ -299,7 +299,7 @@ async function main() {
   const allChunks = () => fs.readdirSync(CHUNK_DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(0, -4)).sort();
   let base = null;
   if (baseFile) {
-    if (!fs.existsSync(baseFile)) { console.error(`[baseline] 기준선 파일 없음: ${path.relative(ROOT, baseFile)} — --write-baseline으로 먼저 생성`); process.exit(2); }
+    if (!fs.existsSync(baseFile)) { console.error(`[baseline] 기준선 파일 없음: ${path.relative(ROOT, baseFile)}, --write-baseline으로 먼저 생성`); process.exit(2); }
     base = JSON.parse(fs.readFileSync(baseFile, 'utf8'));
   }
   let chunks, chunkSet;
@@ -309,7 +309,7 @@ async function main() {
   else { chunks = DEFAULT_CHUNKS; chunkSet = chunks; }
   if (base && JSON.stringify(base.chunkSet) !== JSON.stringify(chunkSet)) {
     // 일부 청크만 비교하면 증가가 있어도 '늘어난 항목 없음'처럼 보이므로 거부
-    console.error(`[baseline] 청크 범위가 기준선과 다름(기준선 ${Array.isArray(base.chunkSet) ? base.chunkSet.length + '개 목록' : base.chunkSet}) — --chunks 없이 실행하거나 같은 범위로 기준선을 다시 만들 것`);
+    console.error(`[baseline] 청크 범위가 기준선과 다름(기준선 ${Array.isArray(base.chunkSet) ? base.chunkSet.length + '개 목록' : base.chunkSet}), --chunks 없이 실행하거나 같은 범위로 기준선을 다시 만들 것`);
     process.exit(2);
   }
 
@@ -421,7 +421,7 @@ async function main() {
       }
     }
     const fmt = ([t, k, b, c, d]) => `    ${t.padEnd(14)} ${k.padEnd(30)} ${String(b).padStart(7)} → ${String(c).padStart(7)} (${d > 0 ? '+' : ''}${d})`;
-    console.log(`[baseline] 기준선 ${path.relative(ROOT, baseFile)} — ${base.worker}, ${base.generatedAt}`);
+    console.log(`[baseline] 기준선 ${path.relative(ROOT, baseFile)}~${base.worker}, ${base.generatedAt}`);
     console.log(`  유형 총계: ${TYPES.map(t => `${t} ${base.totals?.[t] ?? 0}→${total[t]}`).join(', ')}`);
     if (up.length) { console.log(`  ✗ 증가 ${up.length}항목 (회귀):`); up.forEach(x => console.log(fmt(x))); }
     if (down.length) { console.log(`  ✓ 감소 ${down.length}항목:`); down.forEach(x => console.log(fmt(x))); }

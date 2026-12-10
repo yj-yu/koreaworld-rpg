@@ -1,4 +1,4 @@
-// 한강 본류 스파인, 27개 교량 양단 원천 좌표 (three 무의존 순수 데이터 — 워커/스크립트/메인 공용)
+// 한강 본류 스파인, 27개 교량 양단 원천 좌표 (three 무의존 순수 데이터, 워커/스크립트/메인 공용)
 // 교량 양단 좌표 출처: OpenStreetMap(ODbL) 교량 way 대조. 상판 고도는 추정치.
 export const HAN_WATER_Y = 3.55;
 export const HAN_DECK_CLEAR = 14;   // 상판 수면 위 높이 (추정)

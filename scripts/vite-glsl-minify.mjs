@@ -1,6 +1,6 @@
 // [JS-DIET] Vite/Rolldown plugin: minify GLSL source embedded in JS string/template literals of output chunks.
 // Only literals that look like multi-line GLSL are touched. JS code itself is never rewritten.
-// Rules (semantics-preserving for GLSL ES 3.0 — GLSL has no string literals):
+// Rules (semantics-preserving for GLSL ES 3.0, GLSL has no string literals):
 //   - remove /* */ and // comments, leading/trailing whitespace, blank lines; every newline is KEPT
 //     (preprocessor directives are line based)
 //   - preprocessor lines (#...) are only trimmed
@@ -28,7 +28,7 @@ function minifyLine(l) {
   // preprocessor: #if/#elif expressions are plain token streams → safe to tighten
   let m = /^#[ \t]*(if|elif)[ \t]+(.*)$/.exec(l);
   if (m) return `#${m[1]} ${tighten(m[2])}`;
-  // #define NAME[(params)] body — keep name, keep "no space before (" for function-like macros,
+  // #define NAME[(params)] body, keep name, keep "no space before (" for function-like macros,
   // keep exactly one space before the body (object-like vs function-like meaning preserved)
   m = /^#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)]*\))?(?:[ \t]+(.*))?$/.exec(l);
   if (m) return `#define ${m[1]}${m[2] ? tighten(m[2]) : ''}${m[3] ? ' ' + tighten(m[3]) : ''}`;

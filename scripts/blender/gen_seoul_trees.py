@@ -1,10 +1,10 @@
 """
-scripts/blender/gen_seoul_trees.py — Blender 4.0.2 Headless Seoul Street & Park Tree Generator
+scripts/blender/gen_seoul_trees.py, Blender 4.0.2 Headless Seoul Street & Park Tree Generator
 
 Generates 3 authentic, multi-layered natural Korean urban tree species as compact GLB models:
-  1. public/models/tree-zelkova.glb (느티나무 — broad multi-tier vase-crowned Seoul street/park tree)
-  2. public/models/tree-ginkgo.glb  (은행나무 — iconic Seoul boulevard pyramidal-tiered golden-olive tree)
-  3. public/models/tree-pine.glb    (소나무 — Korean red pine with S-curved reddish trunk & layered needle pads)
+  1. public/models/tree-zelkova.glb (느티나무, broad multi-tier vase-crowned Seoul street/park tree)
+  2. public/models/tree-ginkgo.glb  (은행나무, iconic Seoul boulevard pyramidal-tiered golden-olive tree)
+  3. public/models/tree-pine.glb    (소나무, Korean red pine with S-curved reddish trunk & layered needle pads)
 
 Conventions (glTF / Three.js Y-up after export_yup=True):
   - Local origin (0, 0, 0) at exact ground collar (y = 0)
@@ -668,7 +668,7 @@ def build_pine():
     crown_center = Vector((0.0, 0.0, 0.76))
 
     pad_specs = [
-        # (center, pad_w, pad_h, extra_tuft) — fuller lower pads wrapping bough tips & forks
+        # (center, pad_w, pad_h, extra_tuft), fuller lower pads wrapping bough tips & forks
         (( 0.20,  0.09, 0.59), 0.39, 0.17, True),
         ((-0.18, -0.16, 0.68), 0.40, 0.17, True),
         (( 0.10, -0.20, 0.76), 0.38, 0.16, True),

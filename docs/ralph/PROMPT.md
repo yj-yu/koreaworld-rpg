@@ -26,9 +26,9 @@
 - **Copy-First**: 기존 `gwanak-rpg`, `seoultech-rpg`, `UOS-rpg`, `univ-rpg-template`, `rpg-core`의 검증된 자산,스킬을 우선 재사용합니다.
 
 ## 3. 필수 검증 게이트 (푸시 전)
-1. `node scripts/build-chunks.mjs` (데이터/포맷 변경 시) — 바이너리 청크 & HLOD 재생성
-2. `npm run perf:quick` — 푸시 직전에 Vite 프로덕션 빌드와 정적 성능 예산을 한 번 검증
-3. `node scripts/audit-conflicts.mjs` — 건물/도로/캠퍼스 겹침 0건 확인
+1. `node scripts/build-chunks.mjs` (데이터/포맷 변경 시), 바이너리 청크 & HLOD 재생성
+2. `npm run perf:quick`, 푸시 직전에 Vite 프로덕션 빌드와 정적 성능 예산을 한 번 검증
+3. `node scripts/audit-conflicts.mjs`, 건물/도로/캠퍼스 겹침 0건 확인
 4. 전체 WebGL 검증은 GitHub CI에서 실행.
 5. 3회 수정 후에도 실패하면 변경을 되돌리고 `TASKS.md`에 `[!]` + 실패 원인을 기록합니다.
 

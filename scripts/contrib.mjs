@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setSeoulDistricts, setSeoulDistrictBoundaries, detectSeoulDistrictStrict } from '../src/districts.js';
+import { hasAiPunct, AI_PUNCT_NAMES } from './lib/ai-punct.mjs';
 
 export const KOREA_BOUNDS = { latMin: 33.02, latMax: 38.68, lonMin: 124.48, lonMax: 131.97 };
 export const inKorea = (a, o) => a >= 33.02 && a <= 38.68 && o >= 124.48 && o <= 131.97;
@@ -75,8 +76,8 @@ export function validateContribution(doc, opts = {}) {
   const errors = [];
   const { expectedType = null, expectedId = null, publicDir = PUBLIC_DIR } = opts;
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return ['Document must be a JSON object'];
-  if (JSON.stringify(doc).includes('\u00b7')) {
-    errors.push('Use comma (,) instead of middle dot (U+00B7) in contribution text fields');
+  if (hasAiPunct(JSON.stringify(doc))) {
+    errors.push(`Use comma (,) instead of middle dot or dashes (${AI_PUNCT_NAMES}) in contribution text fields`);
   }
 
   const type = doc.type;
@@ -419,7 +420,7 @@ function runCli() {
   if (cmd === 'check') {
     if (args.sync) {
       if (!fs.existsSync(OUT_COMMUNITY)) {
-        console.error('[FAIL] public/data/community.json 누락 — `npm run contrib:build`를 실행하세요.');
+        console.error('[FAIL] public/data/community.json 누락, `npm run contrib:build`를 실행하세요.');
         process.exit(1);
       }
       const cur = fs.readFileSync(OUT_COMMUNITY, 'utf8');

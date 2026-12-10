@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Seoul World RPG — 로컬 Herdr(Claude Code + Codex) 3D 에셋 자율 반복 루프
+    Seoul World RPG, 로컬 Herdr(Claude Code + Codex) 3D 에셋 자율 반복 루프
 
 .DESCRIPTION
     전용 브랜치(기본: feat/auto-3d-assets)에서 docs/ralph/ASSETS-QUEUE.md의 [ ] 항목을

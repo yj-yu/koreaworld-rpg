@@ -1,5 +1,5 @@
 """
-scripts/blender/gen_hero_seoullo7017.py — Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
+scripts/blender/gen_hero_seoullo7017.py, Blender 4.0.2 Headless Hero Landmark Generator (ISC License)
 
 A29 Seoullo 7017 Skygarden (서울로 7017 공중보행로, Jung-gu Hoehyeon-dong ~ Malli-dong, 37.556509, 126.973746)
 Zero-JS GLB Hero Asset (`public/models/heroes/seoullo-7017.glb`) loaded via A25 GLTFLoader pipeline.

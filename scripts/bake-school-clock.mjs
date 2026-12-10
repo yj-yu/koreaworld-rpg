@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * bake-school-clock.mjs — [BLDG-A52] 학교 운동장 시계탑(school-clock-tower.glb, gpu-a asset3d s1 후보 — Apache-2.0, TRELLIS 생성)을
- *   운동장 표(manifest.playgrounds — build-playgrounds.mjs, civic-props B71~B74와 같은 표)에서 자리를 정해 public/chunks/bake.json에 굽는다.
+ * bake-school-clock.mjs, [BLDG-A52] 학교 운동장 시계탑(school-clock-tower.glb, gpu-a asset3d s1 후보, Apache-2.0, TRELLIS 생성)을
+ *   운동장 표(manifest.playgrounds, build-playgrounds.mjs, civic-props B71~B74와 같은 표)에서 자리를 정해 public/chunks/bake.json에 굽는다.
  *
- * estimated: true — 절차적 추정. 실제 시계탑 위치 데이터 없음(한국 초,중,고 운동장 조회대 옆 시계탑이 흔하다는 관찰 수준).
- * 자리: 운동장 축 좌표(p = 주축, k = 폭 방향) p = +10, k = g(조회대 쪽 긴 변 3m 안쪽 — civic 조회대 p −3…3, 게양대 p 5…8.5, 스탠드 p −15…−5와 안 겹침)
- *   ① 행 n & 1(조회대 생략 — 지반 범위 > 0.6m)이면 생략  ② 2.4 × 2.4m 자리 9점이 건물 밖(외곽선 0.5m 이상),모든 차도 0.5m 밖
+ * estimated: true, 절차적 추정. 실제 시계탑 위치 데이터 없음(한국 초,중,고 운동장 조회대 옆 시계탑이 흔하다는 관찰 수준).
+ * 자리: 운동장 축 좌표(p = 주축, k = 폭 방향) p = +10, k = g(조회대 쪽 긴 변 3m 안쪽, civic 조회대 p −3…3, 게양대 p 5…8.5, 스탠드 p −15…−5와 안 겹침)
+ *   ① 행 n & 1(조회대 생략, 지반 범위 > 0.6m)이면 생략  ② 2.4 × 2.4m 자리 9점이 건물 밖(외곽선 0.5m 이상),모든 차도 0.5m 밖
  *   ③ 9점 지반 범위 ≤ 0.3m → y = 최저 지반(높은 쪽은 기단이 0.3m까지 묻힘)
- * 방향: 시계 면이 운동장 가운데 쪽(주축 −p — 탑이 p = +10)을 봄 — yaw = −t + FRONT. s1b v0_s2도 밝은 시계 면 정점 무게중심이 로컬 −x 쪽(s1 −0.88,−0.26, s1b −0.44,−0.04)이라
+ * 방향: 시계 면이 운동장 가운데 쪽(주축 −p, 탑이 p = +10)을 봄, yaw = −t + FRONT. s1b v0_s2도 밝은 시계 면 정점 무게중심이 로컬 −x 쪽(s1 −0.88,−0.26, s1b −0.44,−0.04)이라
  *   FRONT = 0(rotY(−t)가 로컬 −x를 −p로 보냄). 재굽기 GLB는 같은 방법(밝은 정점 무게중심)으로 다시 확인
  * 축척: GLB 크기 SIZE → 목표 2 × 6 × 2m(gpu-a 목표 크기)로 축마다(sx, sy, sz)
  * 사용: node scripts/bake-school-clock.mjs [--dir <청크 폴더>] [--check]

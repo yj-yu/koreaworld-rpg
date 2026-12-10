@@ -3,7 +3,7 @@
 // 렌더러의 isBatchedMesh 경로를 항등 행렬 텍스처로 재사용 → 셰이더 결과는 개별 메시와 동일(batchingMatrix = I).
 // 카메라(주,그림자)마다 청크 경계 구 절두체 컬링 + 그림자 패스엔 castShadow 범위만, 드로우 0이면 DC 없음.
 // 근거리 디테일(det) 거리 컬링 등은 범위별 프록시 Object3D의 visible을 따른다.
-// 메모리: 페이지 CPU 배열을 두지 않는다 — three가 작은 배열로 GL 버퍼를 만든 직후(onUploadCallback) 전체 용량으로 bufferData(크기)만 잡고,
+// 메모리: 페이지 CPU 배열을 두지 않는다, three가 작은 배열로 GL 버퍼를 만든 직후(onUploadCallback) 전체 용량으로 bufferData(크기)만 잡고,
 // 청크 데이터는 COPY_WRITE_BUFFER 바인딩으로 bufferSubData(VAO 상태 무관) → 벽,디테일,유리 CPU 사본이 사라져 힙이 오히려 준다.
 // [ARCH-3d JS 감량] tex*planes*inSphere*fr은 arch-instancing(지연 청크)과 공유.
 import * as THREE from './three-ns.js';

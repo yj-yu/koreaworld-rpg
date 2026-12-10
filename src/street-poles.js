@@ -1,6 +1,6 @@
-// [T59] 골목 전봇대 — 절차적 추정(실측 아님: 한전 전주 위치,변압기 유무 데이터 미사용)
+// [T59] 골목 전봇대, 절차적 추정(실측 아님: 한전 전주 위치,변압기 유무 데이터 미사용)
 // 배치: 렌더된 Near 청크의 이면도로(c4 동네길,c5 골목,service,c6 보행로; OSM ODbL 폴리라인,폭)를 따라 35m 간격으로
-//   (c4 포함 이유: 서울 다세대 골목 대부분이 OSM residential=c4 — c5,6만이면 관악 다세대 청크 0개. c≤3 간선은 가로등 R02,지중화, c7 등산로,보도는 제외)
+//   (c4 포함 이유: 서울 다세대 골목 대부분이 OSM residential=c4, c5,6만이면 관악 다세대 청크 0개. c≤3 간선은 가로등 R02,지중화, c7 등산로,보도는 제외)
 //   길 한쪽 가장자리 1.2m 바깥에 세운다. 다음 경우 생략:
 //   - 어느 길(차도,다른 골목) 노면 위
 //   - 건물,물탱크 등 충돌체 위
@@ -11,24 +11,24 @@
 //   재질은 기본 MeshLambertMaterial(vertexColors)이고 커스텀 셰이더는 0이다.
 // 워커 바이트 0: 워커 배치안은 최소 구현도 +170B라 15KB 가드 여유(통합 40B)를 넘어, 이미 워커가 보내는 roadSegs만 쓴다.
 // Copy-First: 차단 판정(isBlocked)은 src/props/streetlights.js(R02) 구조를 따른다.
-// [B7] 청크별 캐시,3×3 무효화,충돌체 색인,프레임당 1청크,InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치,지오메트리,전선만
+// [B7] 청크별 캐시,3×3 무효화,충돌체 색인,프레임당 1청크,InstancedMesh 관리는 공용 src/street-props.js, 여기엔 배치,지오메트리,전선만
 import * as THREE from './three-ns.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
 import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm, Mmax, Mmin, Mabs, Mhypot, Matan2, Mfloor } from './street-props.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
-// [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일) — 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
+// [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
 export const POLE = { H: 10, SPACING: 35, START: 17, EDGE: 1.2, JUNCTION: 8, TRANSFORMER_P: 0.25, CLS: [4, 5, 6] };
 // [T59b] 전선: 같은 길 다음 기둥(≤45m) 쌍, 완목 끝(±0.8m, 지상 9.3m) 2가닥, 처짐 = 경간 × 3%(현수선 포물선 근사), 6분할
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 export const WIRE = { MAX: 45, ARM: 0.8, Y: 9.3, SAG: 0.03, SEG: 6 };
 
 // 순수 배치(three 비의존, 노드 검사용). roads: 전봇대를 세울 roadSegs({c,w,bridge,pts:[[x,z],…]}),
-// index: 노면,교차로 판정에 쓸 주변 길 전체(기본 roads — 런타임은 이웃 3×3 청크)
-// 반환: [{ x, y, z, yaw, tr }] — 로컬 +X(완목 방향) = 길 직각, tr = 변압기 여부
-// [BLDG-A5j] 생성기(길마다 yield — 공용 프레임 예산으로 분할). placePoles = 끝까지 실행한 결과(같음)
+// index: 노면,교차로 판정에 쓸 주변 길 전체(기본 roads, 런타임은 이웃 3×3 청크)
+// 반환: [{ x, y, z, yaw, tr }], 로컬 +X(완목 방향) = 길 직각, tr = 변압기 여부
+// [BLDG-A5j] 생성기(길마다 yield, 공용 프레임 예산으로 분할). placePoles = 끝까지 실행한 결과(같음)
 export const placePoles = o => run(placePolesSteps(o));
-export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, maxCount = 2000 }) { // [BLDG-A5o] 쓰이지 않던 반경 필터(cx*cz,R=∞) 제거 — 반경은 공용부 rebuild가 자름
+export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, maxCount = 2000 }) { // [BLDG-A5o] 쓰이지 않던 반경 필터(cx*cz,R=∞) 제거, 반경은 공용부 rebuild가 자름
   // 주변 길 세그먼트 20m 격자 색인 (노면 판정,교차로 판정)
   const segs = [];
   for (const r of index) {
@@ -39,7 +39,7 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
       segs.push({ r, ax, az, bx, bz, ux: (bx - ax) / L, uz: (bz - az) / L, hw: r.w / 2, e0: i === 1, e1: i === r.pts.length - 1 });
     }
   }
-  // [BLDG-A5o] 공용 gridSteps(같은 20m 칸,같은 경계 상자 ±폭/2,같은 등록 순서) — 칸 (gi, gj) 조회는 at(gi*CELL, gj*CELL)
+  // [BLDG-A5o] 공용 gridSteps(같은 20m 칸,같은 경계 상자 ±폭/2,같은 등록 순서), 칸 (gi, gj) 조회는 at(gi*CELL, gj*CELL)
   const at = yield* gridSteps(segs, s => [Mmin(s.ax, s.bx) - s.hw, Mmin(s.az, s.bz) - s.hw, Mmax(s.ax, s.bx) + s.hw, Mmax(s.az, s.bz) + s.hw]);
   const near = (x, z, d, f) => {
     for (let gi = Mfloor((x - d) / CELL); gi <= Mfloor((x + d) / CELL); gi++)
@@ -63,7 +63,7 @@ export function* placePolesSteps({ roads, index = roads, heightAt, isBlocked, ma
         // 노면 위(자기 길 포함 모든 길: 폭 절반 + 0.3m)
         if (near(x, z, 6, s => dist(x, z, s) < s.hw + 0.3)) continue;
         // 교차로 8m: ① 다른 길 중심선이 기준점 8m 안에서 15° 넘게 꺾여 지나감 ② 다른 길의 끝점(노드)이 전봇대 8m 안
-        //   — 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
+        //, 단 이 길 끝점과 겹치고 평행한 끝점(청크 경계에서 끊긴 같은 길의 이어짐)은 제외
         const J = 8;
         const endNear = (ex, ez, s) => Mhypot(ex - x, ez - z) < J && !(Mabs(s.ux * uz - s.uz * ux) < 0.26 && ends.some(e => Mhypot(e[0] - ex, e[1] - ez) < 0.5));
         if (near(qx, qz, J, s => s.r !== r && (Mabs(s.ux * uz - s.uz * ux) > 0.26 && dist(qx, qz, s) < J || s.e0 && endNear(s.ax, s.az, s) || s.e1 && endNear(s.bx, s.bz, s)))) continue;
@@ -116,7 +116,7 @@ function* addWires(poles, bAt) {
   return poles;
 }
 
-export function createStreetPoles(o) { // [BLDG-A5ag] o를 공용부에 그대로(...o) — 새로 넘어가는 키는 heightAt뿐이고 이 compute는 ctx H를 안 씀
+export function createStreetPoles(o) { // [BLDG-A5ag] o를 공용부에 그대로(...o), 새로 넘어가는 키는 heightAt뿐이고 이 compute는 ctx H를 안 씀
   const { scene, manifest, heightAt } = o;
   const maxCount = 1500;
   const { lat, lon, kx, kz } = manifest.origin;
@@ -138,7 +138,7 @@ export function createStreetPoles(o) { // [BLDG-A5ag] o를 공용부에 그대�
   const props = createStreetProps({
     ...o, geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
     *compute({ own, roads, bAt, ter }) {
-      // 충돌체(0.4m 여유로 안,가장자리 — streamer collider.push와 같은 반경),지형,랜드마크,캠퍼스,궁궐 정문
+      // 충돌체(0.4m 여유로 안,가장자리, streamer collider.push와 같은 반경),지형,랜드마크,캠퍼스,궁궐 정문
       const isBlocked = (x, z) => !ter(x, z) ||
         landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.4)) ||
         campuses.some(p => pip(x, z, p)) ||

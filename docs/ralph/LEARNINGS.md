@@ -33,7 +33,7 @@
 - **로컬 시각 감사 실행**: 시스템 python3에 playwright가 없으면 `/home/snupi/Work/.team/venv`(playwright 설치됨)로 `PYTHON=/home/snupi/Work/.team/venv/bin/python node scripts/audit-streetview.mjs --only=ddp --tods=0` / `node tests/perf-budget.mjs`. 브라우저는 `/usr/bin/google-chrome` 자동 사용.
 - **기본 건물 정점 예산 감각**: 근거리 9청크 최밀집 합계 외벽 변 ≈ 7.9만(전체 평균 7.2변/동). 변당 정점 +6이면 tris +16~18%, 실제 파라펫 지오메트리(변당 +12↑)는 과함 → 외벽 띠,음영은 행 분할+정점색으로. 힙은 `performance.memory`(`--enable-precise-memory-info`)로 재되 GC 시점 노이즈 ±20MB.
 - **번들 여유 3.4KB**: 2026-12-07 #22 기준 totalJS 356.6KB / 상한 360KB. 메인 번들에 기능을 더할 때는 지연 청크로 빼거나 기존 코드를 줄일 것. 플레이어 지면 판정을 바꿀 땐 `fleet/index.js`(낙하산은 지형만 인식)를 건드리지 말고 main.js `updateWalk`에서 `coll.roofAt()`으로 후처리하면 충돌이 적다.
-- **창문 없는 면 만들기**: 외벽 u를 0.06으로 고정하면(궁궐문,T32 측벽) 아틀라스 단색 열을 써서 v가 변해도 창문,야간 발광이 안 나온다 — 정점 추가 없이 면 단위 무창 처리. 시각 확인용 직접 촬영 스크립트는 `ensurePbrTextures()`와 랜드마크 지연 로드를 기다리지 않으면 무텍스처 회색 박스가 찍혀 오진하기 쉽다.
+- **창문 없는 면 만들기**: 외벽 u를 0.06으로 고정하면(궁궐문,T32 측벽) 아틀라스 단색 열을 써서 v가 변해도 창문,야간 발광이 안 나온다, 정점 추가 없이 면 단위 무창 처리. 시각 확인용 직접 촬영 스크립트는 `ensurePbrTextures()`와 랜드마크 지연 로드를 기다리지 않으면 무텍스처 회색 박스가 찍혀 오진하기 쉽다.
 - **worker 번들 여유 1.6KB**: #24 기준 chunk-worker gzip 13.4KB / 상한 15KB, totalJS 357.1KB / 360KB. 건물 디테일을 worker에 더 넣을 땐 상수 테이블,헬퍼 재사용(`box`, `insideWithMargin`)으로 코드량을 아낄 것. 옥상 소품 같은 장식은 데이터 플래그가 없으니 TASKS/주석에 '장식용,실측 아님'을 명시.
 - **감사 사진에서 '부유 지붕','벽 없는 건물'이 보이면** 먼저 `shot()` 반환 `insideBuilding`을 확인(카메라가 건물 안이면 벽이 후면 컬링됨). 감사 시점 좌표는 로드뷰 근거라 임의로 옮기지 말고 snap 또는 근거 있는 보정으로.
 - **직접 촬영 스크립트와 audit-streetview의 시점 차이**: 촬영 후 `g.tick`을 여러 번 돌리면 걷기 충돌(`coll.push`)이 st.pos를 건물 밖으로 밀어 카메라가 바뀐다. 감사 이미지를 재현하려면 audit-streetview와 같은 snap,tick(3) 흐름을 쓰고, 비교는 같은 스크립트 출력끼리 할 것.
