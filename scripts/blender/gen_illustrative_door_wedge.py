@@ -1,6 +1,7 @@
 """Generate an unplaced rubber door wedge for a generic Seoul alley entry.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_door_wedge.py
+Append `-- --recessed-heel` to export the separate blind-pocket variant.
 """
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ LENGTH = 0.112
 RUBBER = (0.235, 0.228, 0.220)
 
 
-def build_wedge(stations):
+def build_wedge(stations, recessed_heel):
     mesh, colors = bmesh.new(), {}
     sections = []
 
@@ -38,6 +39,19 @@ def build_wedge(stations):
         for vertex, shade in zip(section, shades):
             colors[vertex] = tuple(channel * shade for channel in RUBBER)
 
+    if recessed_heel:
+        # Follow the heel outline through a beveled mouth to a tapered blind pocket.
+        heel = sections[-1]
+        center_z = 0.0145
+        for depth, scale in ((0.0, 0.74), (0.0015, 0.65), (0.010, 0.58)):
+            pocket = []
+            for vertex in heel:
+                x, _, z = vertex.co
+                inset = mesh.verts.new((x * scale, -depth, center_z + (z - center_z) * scale))
+                colors[inset] = colors[vertex]
+                pocket.append(inset)
+            sections.append(pocket)
+
     mesh.faces.new(sections[0])
     mesh.faces.new(sections[-1][::-1])
     for toe, heel in zip(sections, sections[1:]):
@@ -51,6 +65,10 @@ def build_wedge(stations):
 
 
 def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args not in ([], ["--recessed-heel"]):
+        raise SystemExit("Expected --recessed-heel or no arguments")
+    recessed_heel = bool(args)
     clear_scene()
     # Six shallow ribs with sloped shoulders leave a smooth lead-in and heel.
     stations = [(0.0, 0.0)]
@@ -62,8 +80,9 @@ def main():
             (center + 0.003, 0.0),
         ))
     stations.append((LENGTH, 0.0))
-    mesh, colors = build_wedge(stations)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.84, metallic=0,
+    mesh, colors = build_wedge(stations, recessed_heel)
+    filename = "seoul-door-wedge-illustrative-recessed-heel.glb" if recessed_heel else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.84, metallic=0,
                         illustrative=True)
 
 

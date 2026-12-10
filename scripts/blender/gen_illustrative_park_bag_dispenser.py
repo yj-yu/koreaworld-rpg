@@ -1,7 +1,9 @@
 """Build an original, unplaced Seoul park bag dispenser. Front is glTF +Z.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_bag_dispenser.py
+Append -- --eased-base to export the separate beveled-base preview.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -134,10 +136,20 @@ def add_refill_hinges(mesh, colors):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--eased-base", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
-    add_part(mesh, colors, make_box(0.18, 0.18, 0.012, (0, 0.035, 0.006)), STEEL)
+    base = make_box(0.18, 0.18, 0.012, (0, 0.035, 0.006))
+    filename = FILENAME
+    if args.eased_base:
+        # Ease the exposed upper perimeter and retain the full ground contact face.
+        top_edges = [edge for edge in base.edges if all(v.co.z > 0 for v in edge.verts)]
+        bmesh.ops.bevel(base, geom=top_edges, offset=0.0025, segments=1, affect='EDGES')
+        filename = "park-bag-dispenser-illustrative-eased-base.glb"
+    add_part(mesh, colors, base, STEEL)
     # The post enters both the base plate and the back of the cabinet.
     add_part(mesh, colors, make_box(0.05, 0.05, 1.06, (0, 0.035, 0.54)), STEEL)
     for x in (-0.062, 0.062):
@@ -162,7 +174,7 @@ def main():
         pad = make_cyl(radius, radius, 0.003, 10, (x, -0.084, z), forward, cap_bot=False)
         add_part(mesh, colors, pad, LABEL)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.70, metallic=0.0,
+    finalize_and_export(filename, mesh, colors, roughness=0.70, metallic=0.0,
                         illustrative=True)
 
 
