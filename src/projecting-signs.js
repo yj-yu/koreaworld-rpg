@@ -9,6 +9,7 @@
 // [B7] 청크 캐시,상가 띠 메시 찾기,충돌체 색인,프레임당 1청크,InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치,지오메트리만
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, run, mergeParts, ring, Mmax, Mmin, Mround, Mhypot, Matan2, Mfloor } from './street-props.js';
+import { getSh } from './streamer.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일) — 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
@@ -92,145 +93,15 @@ function buildSignGeometry() {
 //     상가 텍스처가 RepeatWrapping(streamer.js shopTexture)이라 어느 쪽이든 같은 모서리 텍셀. 이 텍스처를 clamp로 바꾸거나 소수 기본값을 쓰는 재질을 넣으면 밤 간판 색이 바뀜
 //   간판 지오메트리에 uv가 없어 모든 화소가 uv(0,0)을 읽음 = 반복 감싸기 모서리 4텍셀 평균(위 흰 띠 2 + 아래 #3b4148 2 → 선형 약 0.52 중성 회색)
 //   세기 = 4s², s = 상가 재질 emissiveIntensity(environment가 프리셋 shopGlow로 설정: 낮 0.04 → 0.006(한 화소 단계 미만), 새벽 0.12, 노을 0.52, 밤 1.15 → 5.3)
-// [W30] 돌출 간판,2~4층 가로 간판 실존형 한글 상호 32종 SDF 3D 채널 문자(추정 배치 — 실제 개별 업소 DB 아님, `estimated`):
-//   32개 자연스러운 한국어 상호(4글자 24종 + 3글자 8종, 앞 6종+24~25번은 약국,의원)를 런타임에 정확히 (초성14,중성16,종성14) 12비트 표로 인코딩.
-//   돌출 간판(±Z 양면 반전 보정, 세로 3~4자) + 2~4층 창 간판(가로 3~4자) + 서울시 좋은간판 무광 갈바 팔레트,알루미늄 베젤,2-tap 3D 측벽,낮 그림자,밤 문자 단독 LED
-const PS_W = '행복약국 바른치과 편한내과 중앙한의 초록약국 하늘안과 서울카페 청담헤어 현대안경 미래학원 우리분식 미소세탁 신선마트 종로식당 한빛문구 다정제과 은하서점 참맛치킨 정성김밥 바다횟집 성수커피 소담찻집 고향한식 남산국수 피부과 한의원 미용실 부동산 노래방 당구장 안경원 사진관'.split(' ');
-const PS_CM = [0, 0, 1, 2, 2, 3, 4, 5, 5, 6, 6, 7, 8, 8, 9, 10, 11, 12, 13];
-const PS_VM = [0, 1, 2, 0, 3, 4, 5, 4, 8, 13, 1, 7, 9, 10, 15, 4, 6, 11, 12, 14, 6];
-const PS_BM = [0, 1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 6, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14];
-let psTab;
-const psSyl = (w, i) => {
-  if (i >= w.length) return 0;
-  const c = w.charCodeAt(i) - 44032;
-  return (PS_CM[c / 588 | 0] << 8) | (PS_VM[(c % 588) / 28 | 0] << 4) | PS_BM[c % 28];
-};
-const psEnc = () => psTab ||= 'const int PW[64]=int[](' + PS_W.flatMap(w => [psSyl(w, 0) | (psSyl(w, 1) << 12), psSyl(w, 2) | (psSyl(w, 3) << 12)]).join(',') + ');';
-const PSG_C = `varying vec3 vPs,vPv;flat varying vec3 vPk;flat varying float vPh;
-float pH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}`;
-const PSG_F = `${PSG_C}
-#define pS smoothstep
-#define pV vec2
-#define pN min
-const int PM[14]=int[](17,12,13,103,29,30,128,2048,129,768,19,15,1029,4352);
-float pL(pV p,pV a,pV b){pV c=p-a,d=b-a;return length(c-d*clamp(dot(c,d)/max(dot(d,d),1e-5),0.,1.))-.038;}
-float pR(pV p,pV c,float R){return abs(length(p-c)-R)-.038;}
-float pJ(pV p,pV a,pV b,int c){
-  int m=PM[c];float x0=a.x,y0=a.y,x1=b.x,y1=b.y,xm=.5*(x0+x1),ym=.5*(y0+y1),y2=y1-.22*(y1-y0),d=9.;
-  pV tl=pV(x0,y1),br=pV(x1,y0),ml=pV(x0,ym),mr=pV(x1,ym),s=b-a;
-  if((m&1)!=0)d=pN(d,pL(p,tl,b));
-  if((m&2)!=0)d=pN(d,pL(p,ml,mr));
-  if((m&4)!=0)d=pN(d,pL(p,a,br));
-  if((m&8)!=0)d=pN(d,pL(p,tl,a));
-  if((m&16)!=0)d=pN(d,pL(p,b,br));
-  if((m&32)!=0)d=pN(d,pL(p,ml,a));
-  if((m&64)!=0)d=pN(d,pL(p,b,mr));
-  if((m&128)!=0)d=pN(d,pN(pL(p,pV(xm,y1),a),pL(p,pV(xm,y1),br)));
-  if((m&256)!=0)d=pN(d,pN(pL(p,pV(xm-.15*s.x,y1),pV(xm+.15*s.x,y1)),pL(p,pV(x0,y2),pV(x1,y2))));
-  if((m&512)!=0)d=pN(d,pN(pL(p,pV(xm,y2),a),pL(p,pV(xm,y2),br)));
-  if((m&1024)!=0)d=pN(d,pN(pL(p,pV(mix(x0,x1,.28),y1),pV(mix(x0,x1,.28),y0)),pL(p,pV(mix(x0,x1,.72),y1),pV(mix(x0,x1,.72),y0))));
-  if((m&2048)!=0)d=pN(d,pR(p,pV(xm,ym),pN(s.x,s.y)*.45));
-  if((m&4096)!=0)d=pN(d,pR(p,pV(xm,mix(y0,y1,.33)),pN(s.x,s.y*.58)*.42));
-  return d;
-}
-float pG(pV p,int cd){
-  int c0=cd>>8,ju=(cd>>4)&15,jo=cd&15;bool hb=jo>0;
-  pV a0=ju<7?pV(.08,hb?.48:.2):ju<13&&ju>7?pV(.22,hb?.62:.5):pV(.12,hb?.62:.54);
-  pV b0=ju<7?pV(.5,hb?.9:.86):ju<13&&ju>7?pV(.78,hb?.92:.9):pV(.6,hb?.92:.9);
-  float d=pJ(p,a0,b0,c0);
-  if(hb)d=pN(d,pJ(p,pV(ju<7?.18:.2,.08),pV(ju<7?.82:.8,ju<7?.32:ju<13&&ju>7?.28:.26),jo-1));
-  if(ju<7){
-    float y0=hb?.44:.1,ym=hb?.68:.51,vx=ju==1?.66:ju==4?.72:ju==6?.76:ju<3?.7:.82;
-    d=pN(d,pL(p,pV(vx,y0),pV(vx,.92)));
-    if(ju==1||ju==4)d=pN(d,pL(p,pV(.88,y0),pV(.88,.92)));
-    float tx0=ju==4?.58:ju<3?vx:.62,tx1=ju==1?.88:ju==4?.72:ju<3?.9:vx;
-    if(ju==0||ju==1||ju==3||ju==4)d=pN(d,pL(p,pV(tx0,ym),pV(tx1,ym)));
-    else if(ju==2||ju==5)d=pN(d,pN(pL(p,pV(tx0,ym+.1),pV(tx1,ym+.1)),pL(p,pV(tx0,ym-.1),pV(tx1,ym-.1))));
-  }else if(ju>7&&ju<13){
-    float vy=ju<10?(hb?.42:.26):ju<12?(hb?.5:.36):(hb?.46:.3),dy=ju<10?.13:-.13;
-    d=pN(d,pL(p,pV(.1,vy),pV(.9,vy)));
-    if(ju==8||ju==10)d=pN(d,pL(p,pV(.5,vy),pV(.5,vy+dy)));
-    else if(ju==9||ju==11)d=pN(d,pN(pL(p,pV(.38,vy),pV(.38,vy+dy)),pL(p,pV(.62,vy),pV(.62,vy+dy))));
-  }else{
-    float y0=hb?.38:.1,vy=ju==15?(hb?.52:.4):(hb?.44:.3),vx=ju==13?.76:ju==15?.84:.8,ym=hb?.64:.58;
-    d=pN(d,pN(pL(p,pV(.08,vy),pV(.66,vy)),pL(p,pV(vx,y0),pV(vx,.92))));
-    if(ju==7||ju==13)d=pN(d,pL(p,pV(.36,vy),pV(.36,vy+.11)));
-    if(ju==13)d=pN(d,pL(p,pV(.76,ym),pV(.92,ym)));
-    if(ju==15)d=pN(d,pN(pL(p,pV(.36,vy),pV(.36,vy-.11)),pL(p,pV(.68,ym),pV(.84,ym))));
-  }
-  return d;
-}`;
+// [W30/W31] 돌출 간판,2~4층 가로 간판 실존형 한글 상호 32종 SDF 3D 채널 문자(추정 배치 — 실제 개별 업소 DB 아님, `estimated`) GLSL은 public/data/streamer-shaders.json(`projSign`)에서 로드
 const psGlyph = s => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PSG_C).replace('#include <begin_vertex>', `#include <begin_vertex>
-vPs=position;vPv=vec3(0.,0.,1.);vPk=vec3(1.);vPh=0.;
-#ifdef USE_INSTANCING
-vPk=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-vPh=pH(instanceMatrix[3].xz*.37+vec2(instanceMatrix[3].y*.13));
-vec3 pWd=cameraPosition-(instanceMatrix*vec4(position,1.)).xyz;
-vPv=vec3(dot(pWd,instanceMatrix[0].xyz)/vPk.x,dot(pWd,instanceMatrix[1].xyz)/vPk.y,dot(pWd,instanceMatrix[2].xyz)/vPk.z);
-#endif`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + psEnc() + '\n' + PSG_F).replace('#include <color_fragment>', `#include <color_fragment>
-vec3 psEm=vec3(0.);float psNf=0.;
-#ifdef USE_LIGHTMAP
-psNf=clamp((lightMapIntensity-.06)*.22,0.,1.);
-#endif
-{
-  float pr=step(.5,vPk.z)*step(vPk.z,1.05)*step(vPk.x,1.05),hz=step(vPk.z,.5);
-  float brk=step(vPs.x,.355)*step(abs(vPs.z),.03)*(step(vPs.y,.075)+step(.925,vPs.y));
-  if(max(pr,hz)>.5&&brk<.5){
-    float hP=fract(vPh*7.13),hA=fract(vPh*19.31),hB=fract(vPh*31.73),hS=fract(vPh*47.17),ltP=step(.88,hP);
-    vec3 bc=(hP<.18?vec3(.042,.048,.058):hP<.33?vec3(.095,.058,.036):hP<.48?vec3(.032,.058,.102):hP<.61?vec3(.034,.082,.060):hP<.72?vec3(.125,.048,.040):hP<.81?vec3(.068,.080,.060):hP<.88?vec3(.115,.090,.064):vec3(.42,.39,.34))*(.9+.18*fract(vPh*13.9));
-    vec3 accC=hA<.3?vec3(.7,.48,.18):hA<.56?vec3(.26,.46,.68):hA<.78?vec3(.1,.52,.34):vec3(.62,.28,.18);
-    if(abs(vPs.z)<.12){
-      diffuseColor.rgb=mix(vec3(.11,.12,.14),bc*.75,.28)*(.86+.24*vPs.y);
-    }else{
-      float fz=vPs.z<0.?-1.:1.,sW=vPk.x*.6,sH=vPk.y,rx=(vPs.x-.15)/.6,px=(fz>0.?rx:1.-rx)*sW,py=vPs.y*sH,fw=max(fwidth(px),fwidth(py)),r=.032;
-      float dE=pN(pN(px,sW-px),pN(py,sH-py)),pan=pS(r-fw,r+fw,dE);
-      vec3 panC=bc*(1.-.2*pS(sH-.12,sH-r,py))*(.88+.12*pS(r,r+.045,dE))*(1.+sin(py*95.)*.036*(1.-pS(.25,.95,fwidth(py)*95.))*(1.-ltP));
-      vec3 fc=mix(mix(vec3(.12,.13,.15),vec3(.045,.05,.058),ltP)*(.88+.22*vPs.y),panC,pan);
-      int wi=(pr>.5&&sH<1.95)?24+int(floor(fract(vPh*23.1)*8.)):int(floor(fract(vPh*23.1)*32.));
-      float sn=wi<24?4.:3.,isMed=wi<6||(wi>=24&&wi<26)?1.:0.,hasB=step(.54,hB)*step(pr>.5?2.1:2.4,pr>.5?sH:sW),ch,st,bSp,acc=0.,bH=fract(hB*5.7);
-      pV og,sv,bo;
-      if(pr>.5){
-        ch=pN(.34,(sH-.24)/(sn*1.18+hasB*1.24));st=ch*1.18;bSp=ch*1.24;
-        float x0=.5*(sW-ch),y0=.5*(sH+sn*st-.18*ch+hasB*bSp);
-        bo=pV(x0,y0-ch);og=pV(x0,y0-hasB*bSp-ch);sv=pV(0.,-st);
-        acc=max(hasB,step(.45,hA))*pan*pS(-fw,fw,pN(px-.09,sW-.09-px))*pS(-fw,fw,.012-abs(py-(hasB>.5?y0-bSp+.08*ch:.095)));
-      }else{
-        float pw=max(.6,sW-.14),mw=pw*.74;
-        ch=clamp(sH*.44,.36,.56);st=ch*1.18;bSp=ch*1.22;
-        float tw=sn*st-.18*ch+hasB*bSp;if(tw>mw){float k=mw/tw;ch*=k;st*=k;bSp*=k;tw=mw;}
-        float hasA=step(.42,hA),x0=hS<.72?.5*(sW-tw):.08+max(.12,pw*.06),y0=.5*(sH-ch)+hasA*.045;
-        bo=pV(x0,y0);og=pV(x0+hasB*bSp,y0);sv=pV(st,0.);
-        acc=hasA*pan*pS(-fw,fw,pN(px-.14,sW-.14-px))*pS(-fw,fw,.013-abs(py-max(.09,y0-.11)));
-      }
-      fc=mix(fc,accC*(.78+.22*vPs.y),acc*.85);
-      float farF=1.-pS(.18,.55,fw/max(ch,.05)),aa=clamp(fw/max(ch,.05)*.75,.008,.16),d0=9.,dS=9.,dD=9.,isB=0.;
-      vec3 vn=normalize(vPv);pV po=clamp(pV(-vn.x*fz,-vn.y)/max(vn.z*fz,.38),pV(-1.4),pV(1.4))*.028;
-      for(int i=0;i<4;i++){
-        pV q=pV(px,py)+(i==0?pV(0.):i==1?po*.5:i==2?po:pV(-.022,.028));
-        int ci=int(clamp(floor((pr>.5?og.y+ch-q.y:q.x-og.x)/st+.09),0.,sn-1.));
-        pV lp=(q-(og+sv*float(ci)))/ch;
-        float dT=lp.x>-.45&&lp.x<1.45&&lp.y>-.45&&lp.y<1.45?pG(lp,(PW[wi*2+(ci>>1)]>>((ci&1)*12))&4095):9.,dB=9.;
-        if(hasB>.5){pV bp=(q-bo)/ch;if(bp.x>-.45&&bp.x<1.45&&bp.y>-.45&&bp.y<1.45)dB=isMed>.5?pN(pL(bp,pV(.5,.18),pV(.5,.82)),pL(bp,pV(.18,.5),pV(.82,.5))):bH<.55?pN(pR(bp,pV(.5),.34),length(bp-pV(.5))-.07):abs(abs(bp.x-.5)+abs(bp.y-.5)-.35)*.707-.042;}
-        float d=pN(dT,dB);
-        if(i==0){d0=d;isB=step(dB,dT-.001);}else if(i<3)dS=pN(dS,d);else dD=d;
-      }
-      float g=(1.-pS(-aa,aa,d0))*pan*farF,ge=(1.-pS(-aa,aa,dS))*(1.-g)*pan*farF,gd=(1.-pS(-.02-aa,.045+aa,dD))*(1.-max(g,ge))*pan*farF,hl=exp(-max(d0,0.)*12.5)*(1.-g*.65)*pan*farF;
-      float hSty=(1.-ltP)*step(.74,fract(vPh*11.3));
-      vec3 ltC=ltP>.5?(hA<.35?vec3(.028,.088,.06):vec3(.032,.036,.042)):(hSty>.5?vec3(.84,.74,.5):(hS>.68?vec3(.95,.88,.7):vec3(.9,.9,.88)));
-      vec3 faceC=mix(ltC,isMed>.5?vec3(.12,.68,.44):mix(ltC,accC*1.35,.55),isB);
-      fc=mix(mix(fc*(1.-gd*.48*(1.-psNf*.65)),ltP>.5?vec3(.02):mix(vec3(.36,.39,.44),vec3(.44,.36,.24),hSty),ge),faceC+.06*vPs.y*(1.-psNf*.7),g);
-      diffuseColor.rgb=fc;
-      vec3 ledC=mix(ltC*1.12,isMed>.5?vec3(.18,.95,.62):mix(vec3(1.,.92,.76),accC*1.5,.6),isB),hlC=hSty>.5?vec3(1.,.78,.42):mix(vec3(.88,.93,1.),vec3(1.,.86,.62),step(.5,hS));
-      psEm=mix(panC*.045*pan+hl*hlC*mix(.22,.42,hSty)+g*ledC*mix(1.05,.62,hSty)+acc*accC*.36,panC*(.34+.18*vPs.y)*pan*(1.-g*.88)+hl*vec3(1.,.86,.6)*.18+acc*accC*.25,ltP)*mix(.14,1.,step(.08,fract(vPh*59.3)));
-    }
-  }
-}`)
-    .replace('#include <lights_fragment_maps>', '')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_LIGHTMAP\ntotalEmissiveRadiance+=psEm*psNf;\n#endif');
+  const p = getSh()?.projSign;
+  if (!p) return;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + p[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + p[1]);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + p[2]).replace('#include <color_fragment>', '#include <color_fragment>\n' + p[3])
+    .replace('#include <lights_fragment_maps>', '').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + p[4]);
 };
 export const createProjectingSigns = o => createStreetProps({
-    ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => 'psg3' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
+    ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => getSh()?.projSign ? 'psg3' : 'psg0' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });
