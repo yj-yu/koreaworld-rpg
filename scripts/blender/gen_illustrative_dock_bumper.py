@@ -1,4 +1,7 @@
-"""Generate a fictional Seoul service-frontage dock bumper in background Blender."""
+"""Generate a fictional Seoul service-frontage dock bumper in background Blender.
+
+Pass -- --satin-hardware to export the standalone material variant.
+"""
 
 import math
 import sys
@@ -15,6 +18,8 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-dock-bumper-illustrative.glb"
+WASHER = (0.40, 0.42, 0.42)
+FASTENER = (0.44, 0.46, 0.45)
 
 
 def ring_solid(sections):
@@ -65,7 +70,8 @@ def rubber_finish(x):
     return (tone, tone, tone - 0.01)
 
 
-def main(anchor_washers=False):
+def main(anchor_washers=False, satin_hardware=False):
+    anchor_washers = anchor_washers or satin_hardware
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, rubber_stack(), (0.21, 0.21, 0.20))
@@ -94,22 +100,29 @@ def main(anchor_washers=False):
                 # outer face leaves a tapered rim around the visible hex head.
                 washer = make_cyl(0.014, 0.0135, 0.003, 12,
                                   (anchor_x, -0.010, z), rot=anchor_axis)
-                add_part(mesh, colors, washer, (0.40, 0.42, 0.42))
+                add_part(mesh, colors, washer, WASHER)
                 anchor_y = -0.014
             anchor = make_cyl(0.010, 0.0085, 0.006, 6,
                               (anchor_x, anchor_y, z), rot=anchor_axis)
             tie_end = make_cyl(0.010, 0.0085, 0.007, 6,
                                (side * 0.212, -0.067, z), rot=tie_axis)
             for head in (anchor, tie_end):
-                add_part(mesh, colors, head, (0.44, 0.46, 0.45))
+                add_part(mesh, colors, head, FASTENER)
 
     filename = FILENAME
     if anchor_washers:
         filename = "seoul-dock-bumper-illustrative-anchor-washers.glb"
+    finishes = ()
+    if satin_hardware:
+        filename = "seoul-dock-bumper-illustrative-satin-hardware.glb"
+        finishes = (
+            ("SatinSteel", {"roughness": 0.38, "metallic": 0.82}, (WASHER, FASTENER)),
+        )
     finalize_and_export(filename, mesh, colors, roughness=0.83,
-                        metallic=0.0, illustrative=True)
+                        metallic=0.0, illustrative=True, surface_finishes=finishes)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(anchor_washers="--anchor-washers" in args)
+    main(anchor_washers="--anchor-washers" in args,
+         satin_hardware="--satin-hardware" in args)
