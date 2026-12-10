@@ -3,6 +3,7 @@
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_recessed_bollard.py
 Append `-- --recessed-seal` to export the unplaced pavement-contact variant.
 Append `-- --rounded-crown-groove` to export that variant with eased crown edges.
+Append `-- --slim-sleeve` to export the rounded variant with a 150 mm sleeve.
 """
 import argparse
 import math
@@ -20,6 +21,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
 RECESSED_SEAL_FILENAME = "seoul-bollard-illustrative-recessed-seal.glb"
 ROUNDED_GROOVE_FILENAME = "seoul-bollard-illustrative-rounded-crown-groove.glb"
+SLIM_SLEEVE_FILENAME = "seoul-bollard-illustrative-slim-sleeve.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
 SIDES = 20
@@ -170,10 +172,12 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--recessed-seal", action="store_true")
     variant.add_argument("--rounded-crown-groove", action="store_true")
+    variant.add_argument("--slim-sleeve", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     profile = PROFILE
     filename = FILENAME
-    if args.recessed_seal or args.rounded_crown_groove:
+    rounded_groove = args.rounded_crown_groove or args.slim_sleeve
+    if args.recessed_seal or rounded_groove:
         # Shallow molded reveal in the existing seal. Keep both lips and the
         # grade position so the contact detail fits the original footprint.
         profile = PROFILE[:2] + (
@@ -181,9 +185,14 @@ def main():
             (0.0028, 0.0875, SEAL_RECESS),
         ) + PROFILE[2:]
         filename = RECESSED_SEAL_FILENAME
-    if args.rounded_crown_groove:
+    if rounded_groove:
         profile = round_crown_groove(profile)
         filename = ROUNDED_GROOVE_FILENAME
+    radial_scale = 1.0
+    if args.slim_sleeve:
+        # Keep the profile and height landmarks while narrowing the silhouette.
+        radial_scale = 0.075 / CROWN_OUTER_RADIUS
+        filename = SLIM_SLEEVE_FILENAME
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
@@ -191,6 +200,7 @@ def main():
     angles = [math.tau * i / SIDES for i in range(SIDES)]
     rings = []
     for height, radius, color in profile:
+        radius *= radial_scale
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
@@ -235,7 +245,7 @@ def main():
         )
         # Keep the crown and groove floor planar while each wall stays
         # smooth around the circumference.
-        groove_edge = not args.rounded_crown_groove and radius in CROWN_GROOVE_RADII
+        groove_edge = not rounded_groove and radius in CROWN_GROOVE_RADII
         if not (sleeve_seam or groove_edge):
             continue
         for i in range(SIDES):
