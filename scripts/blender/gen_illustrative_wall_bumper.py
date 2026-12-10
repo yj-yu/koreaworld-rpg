@@ -17,6 +17,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-wall-bumper-illustrative.glb"
 RECESSED_FILENAME = "seoul-wall-bumper-illustrative-recessed-fastener.glb"
+MOLDED_FILENAME = "seoul-wall-bumper-illustrative-molded-pad.glb"
 STEEL = (0.57, 0.58, 0.57)
 RUBBER = (0.22, 0.23, 0.22)
 SIDES = 24
@@ -27,6 +28,12 @@ PAD = ((0.024, 0.007), (0.024, 0.009), (0.023, 0.012),
        (0.021, 0.015), (0.017, 0.018), (0.010, 0.020))
 RECESSED_PAD = (*PAD, (0.005, 0.020), (0.004, 0.019),
                 (0.004, 0.015), (0.003, 0.0145))
+# Support the broad contact face with a flat annulus before rolling into
+# the counterbore. This confines the recess shading to the mouth.
+MOLDED_PAD = (*PAD[:-1], (0.014, 0.0193), (0.010, 0.020),
+              (0.007, 0.020), (0.0055, 0.020), (0.0047, 0.0198),
+              (0.0042, 0.0193), (0.004, 0.0185),
+              (0.004, 0.015), (0.003, 0.0145))
 # The head spans the bottom of the counterbore. Its six-sided socket
 # sits below the face, inside the cylindrical perimeter of the head.
 SCREW = ((0.0034, 0.014), (0.0034, 0.0165), (0.0029, 0.017),
@@ -71,7 +78,10 @@ def export_bumper(filename, pad, recessed_fastener=False):
 
 
 if __name__ == "__main__":
-    if "--" in sys.argv and sys.argv[sys.argv.index("--") + 1:] == ["--recessed-fastener"]:
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args == ["--molded-pad"]:
+        export_bumper(MOLDED_FILENAME, MOLDED_PAD, recessed_fastener=True)
+    elif args == ["--recessed-fastener"]:
         export_bumper(RECESSED_FILENAME, RECESSED_PAD, recessed_fastener=True)
     else:
         export_bumper(FILENAME, PAD)
