@@ -612,7 +612,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const roadStep = isNear ? 3 : 12, sm = t => (t = clamp(t, 0, 1)) * t * (3 - 2 * t), elevList = [], [eAdd, eAt] = grid25();
   const smA = (a, k) => { for (; k--; ) for (let i = 1; i + 1 < a.length; i++) a[i] = .25 * a[i - 1] + .5 * a[i] + .25 * a[i + 1]; };
   const extPt = (a, b, e) => { const l = dst(a, b) || 1; return [...lp(a, b, -e, l), e / l]; };
-  // 입체 도로 구조물(src/road-structs.js): 육교,계단,터널 입구를 그리고, 걸을 수 있는 상판,계단 길은 아래 roadSegs의 ways.filter에 더한다
+  // 입체 도로 구조물(public/structs/road-structs.js, 번들 밖): 육교,계단,터널 입구를 그리고, 걸을 수 있는 상판,계단 길은 아래 roadSegs의 ways.filter에 더한다
   SM?.(ch, roadB, isNear && ways);
   for (let wi = 0; wi < ways.length; wi++) {
     const r = ways[wi];
@@ -630,7 +630,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       } else for (let k = 1; k <= m; k++) P.push(lp(a, b, k, m));
     }
     if (P.length < 2) continue;
-    const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c]);
+    const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c == 7 && pts.every(([x, z]) => !(ht(x, z, 1) % 6)) ? 5 : c]); // 도시(cover 0,6) 보행로는 흙색 대신 포장색
     const bz = r.u ? 2 : r.v ? 6 : 0, rFlg = r.o | bz | (r.t ? 4 : 0) | (c == 0 && !bz || r.b) * 8; // 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음)
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
     const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
