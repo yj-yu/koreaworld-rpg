@@ -10,6 +10,7 @@ Append `-- --matte-timber` to export a drier timber finish.
 Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
 Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
 Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
+Append `-- --button-head-back-fasteners` to export rounded backrest fasteners.
 Append `-- --front-stretcher-gussets` to export the braced front frame.
 Append `-- --eased-back-slats` to round the two lower backrest slats.
 """
@@ -39,6 +40,7 @@ MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
 ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
 RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
 BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
+BACK_BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-back-fasteners.glb"
 FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
 EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
 WOOD = (
@@ -241,11 +243,11 @@ def add_domed_cap_nut(mesh, colors, center, orientation):
         mesh.faces.new((rings[-1][side], rings[-1][(side + 1) % 12], tip)).smooth = True
 
 
-def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped):
+def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_head):
     orientation = rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
-    if capped:
+    if capped or button_head:
         surface = Vector(slat_center) + rotation @ Vector((x, -0.016, 0))
-        add_socket_head(mesh, colors, surface, orientation)
+        add_socket_head(mesh, colors, surface, orientation, button_head=button_head)
     else:
         head = bmesh.new()
         bmesh.ops.create_cone(head, cap_ends=True, segments=8,
@@ -329,6 +331,7 @@ def main():
     variants.add_argument("--rounded-foot-plates", action="store_true")
     variants.add_argument("--relieved-foot-plates", action="store_true")
     variants.add_argument("--button-head-seat-fasteners", action="store_true")
+    variants.add_argument("--button-head-back-fasteners", action="store_true")
     variants.add_argument("--front-stretcher-gussets", action="store_true")
     variants.add_argument("--eased-back-slats", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -437,7 +440,7 @@ def main():
                  chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x,
-                              capped=args.armrest_caps)
+                              capped=args.armrest_caps, button_head=args.button_head_back_fasteners)
         if args.center_back_support:
             # The center screws seat into the tube's front wall.
             surface = Vector(center) + back_rotation @ Vector((0, -0.016, 0))
@@ -463,6 +466,8 @@ def main():
         filename = RELIEVED_FEET_FILENAME
     elif args.button_head_seat_fasteners:
         filename = BUTTON_HEAD_FILENAME
+    elif args.button_head_back_fasteners:
+        filename = BACK_BUTTON_HEAD_FILENAME
     elif args.front_stretcher_gussets:
         filename = FRONT_GUSSETS_FILENAME
     elif args.eased_back_slats:
