@@ -27,7 +27,7 @@ export const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
 const GLASS_TEX_N = 4;
 const glassPaneSeed = (r, c) => ((r * 31 + c * 17 + 9) * 1103515245) >>> 0;
-const glassPaneLit = seed => (seed % 100) < 58;
+const glassPaneLit = seed => (seed % 100) < 30; // 밤 불 켜진 패널 9/16 → 5/16 (2026-12-10 사용자: 밤 창문이 너무 많이 켜짐)
 // A10 수면: 소등(발광 0) 유리 패널 중앙 텍셀 고정 UV, UV 미분 0 → 밉 0,탄젠트 0(노멀맵 무효) → 매끈한 반사면 (추가 재질,Draw Call 0)
 export const WATER_UV = (() => {
   for (let r = 0; r < GLASS_TEX_N; r++) for (let c = 0; c < GLASS_TEX_N; c++) {
