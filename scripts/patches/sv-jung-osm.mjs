@@ -3,11 +3,15 @@
 //   대상은 height 또는 building:levels 태그가 있고 1 m 격자 표본의 90% 이상이 어떤 게임 건물에도 덮이지 않은 150㎡ 이상 건물(명동대성당은 히어로 GLB라 제외, 기존 작은 건물과 중심이 겹치는 현대해상과 osm 770860566은 제외).
 //   높이: height 태그가 있으면 그 값, 없으면 building:levels × 3.5 m (build-seoul-25gu.mjs와 같은 규칙, `estimated`).
 // 기존 건물 순서(인덱스)는 건드리지 않고 각 청크 건물 목록 끝에만 붙이므로 굽기 데이터와 지붕 배정이 그대로다. manifest의 b, bytes, maxH도 맞춘다.
-// 이미 붙어 있으면(같은 외곽이 이미 있음) 아무것도 쓰지 않고 실패(exit 1). 사용: node scripts/patches/sv-jung-osm.mjs [--dry]
+// 이어서 아키타입 보관소(public/data/arch-map/index.json, assignments.bin)와 arch-inst/*.bin 머리의 건물 수, 청크 SHA-256을 맞춘다.
+//   새 건물 배정 바이트는 kind별 대표 아키타입(1 공동주택 → 15, 7 공공 → 18, 그 밖 → 12 상업 5층형)이고 arch-inst 인스턴스 기록은 추가하지 않는다(원본 메시 유지).
+// 이미 붙어 있으면(같은 외곽이 이미 있음) 아무것도 쓰지 않고 실패(exit 1). 사용: node scripts/patches/sv-jung-osm.mjs [--dry] [--arch-only]
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { decodeChunk, encodeChunk, packRoofFlags } from '../../src/chunk-format.js';
 
 const DRY = process.argv.includes('--dry');
+const ARCH_ONLY = process.argv.includes('--arch-only');
 const O = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
 const toX = lon => (lon - O.lon) * O.kx, toZ = lat => (O.lat - lat) * O.kz;
 const rows = JSON.parse(fs.readFileSync(new URL('./data/sv-jung-osm-buildings.json', import.meta.url), 'utf8'));
@@ -31,7 +35,7 @@ for (const r of rows) {
   add.get(key).push({ h, k, flags: packRoofFlags(0, h >= 30 ? 14 : 13), pts, osm: r.osm, name: r.name });
 }
 let total = 0;
-for (const [key, list] of add) {
+for (const [key, list] of ARCH_ONLY ? [] : add) {
   const [tx, tz] = key.split('_').map(Number);
   const file = `public/chunks/c_${key}.bin`;
   const b = fs.readFileSync(file);
@@ -52,5 +56,42 @@ for (const [key, list] of add) {
   fs.writeFileSync(file, buf);
   m.b = buildings.length; m.bytes = buf.length; m.maxH = Math.max(m.maxH, Math.ceil(Math.max(...list.map(x => x.h))));
 }
-if (!DRY) fs.writeFileSync(MAN, JSON.stringify(manifest));
-console.log(`sv-jung-osm: ${DRY ? '(dry) ' : ''}건물 ${total}동, 청크 ${add.size}개`);
+if (!DRY && !ARCH_ONLY) fs.writeFileSync(MAN, JSON.stringify(manifest));
+if (!ARCH_ONLY) console.log(`sv-jung-osm: ${DRY ? '(dry) ' : ''}건물 ${total}동, 청크 ${add.size}개`);
+if (!DRY) syncArch([...add.keys()]);
+
+function syncArch(keys) {
+  const IDX = 'public/data/arch-map/index.json', BIN = 'public/data/arch-map/assignments.bin';
+  const index = JSON.parse(fs.readFileSync(IDX, 'utf8'));
+  let assignments = fs.readFileSync(BIN);
+  const ARCH_OF_KIND = { 1: 15, 7: 18 };
+  const inserts = [];
+  for (const key of keys) {
+    const file = `c_${key}.bin`, ref = index.chunks[file];
+    const bytes = fs.readFileSync('public/chunks/' + file);
+    const c = decodeChunk(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const extra = c.buildings.length - ref.count;
+    if (extra < 0) { console.error(`sv-jung-osm: ${file} 보관소 건물 수(${ref.count})가 청크(${c.buildings.length})보다 큼`); process.exit(1); }
+    const sha = createHash('sha256').update(bytes).digest();
+    const inst = 'public/data/arch-inst/' + file.slice(2);
+    const ib = fs.readFileSync(inst);
+    if (extra === 0 && ref.chunkSha256 === sha.toString('hex') && ib.subarray(16, 48).equals(sha)) continue;
+    inserts.push({ ref, at: ref.offset + ref.count, ids: Buffer.from(c.buildings.slice(ref.count).map(b => ARCH_OF_KIND[b.k] ?? 12)) });
+    ib.writeUInt16LE(c.buildings.length, 14); sha.copy(ib, 16); fs.writeFileSync(inst, ib);
+    ref.chunkSha256 = sha.toString('hex');
+    console.log(`arch-map ${file}: +${extra} 배정, 청크 SHA 갱신`);
+  }
+  if (!inserts.length) { console.log('arch-map: 이미 맞음'); return; }
+  inserts.sort((a, b) => b.at - a.at);
+  for (const ins of inserts) assignments = Buffer.concat([assignments.subarray(0, ins.at), ins.ids, assignments.subarray(ins.at)]);
+  for (const ref of Object.values(index.chunks)) {
+    const shift = inserts.reduce((s, ins) => s + (ref !== ins.ref && ref.offset >= ins.at ? ins.ids.length : 0), 0);
+    ref.offset += shift;
+  }
+  for (const ins of inserts) ins.ref.count += ins.ids.length;
+  index.total = assignments.length;
+  index.sha256 = createHash('sha256').update(assignments).digest('hex');
+  fs.writeFileSync(BIN, assignments);
+  fs.writeFileSync(IDX, JSON.stringify(index, null, 2) + String.fromCharCode(10));
+  console.log(`arch-map: 배정 ${inserts.reduce((s, i) => s + i.ids.length, 0)}개 추가, total ${index.total}`);
+}
