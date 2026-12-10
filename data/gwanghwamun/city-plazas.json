@@ -1,0 +1,20 @@
+{
+  "note": "서울광장, 청계광장 배치 보조 자료. 면(광장, 잔디, 화단)과 스프링 점은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 서울시 미디어허브(mediahub.seoul.go.kr/archives/2014250, 2015087: 2025.04.28 재개장, 소나무 24그루, 느티나무 화분 6곳, 이동식 화분 300여 개, 낙엽송 목재길)와 서울시설공단 청계천 안내(sisul.or.kr 청계광장: 캔들분수, 팔석담, 4 m 2단 폭포) 설명, 거리뷰 눈 대조로 잡은 추정치(estimated)다. 이미지나 타일은 저장하지 않았다.",
+  "seoul-plaza": {
+    "anchor": [0, 96],
+    "estimated": ["pines", "zelkova", "boardwalk", "pots_offset", "pots_step", "lights"],
+    "pines": [[-24, 97, 12], [22, 97, 12]],
+    "zelkova": [[58, 48], [44, 60], [47, 76], [44, 92], [40, 108], [36, 124]],
+    "boardwalk": {"line": [[-36, 98], [34, 98]], "w": 2.4},
+    "pots_offset": 2.2,
+    "pots_step": 4.5
+  },
+  "cheonggye-plaza": {
+    "anchor": [0, -300],
+    "spring": [-20.4, -301.2],
+    "estimated": ["fountain", "falls", "benches", "lights"],
+    "fountain": {"box": [33, -305, 43.5, -292]},
+    "falls": {"x": [44.5, 52.5], "z": [-302.5, -294.5]},
+    "benches": [[-4, -308.2], [12, -306.6], [24, -306.0], [4, -293.8], [16, -292.8]]
+  }
+}
