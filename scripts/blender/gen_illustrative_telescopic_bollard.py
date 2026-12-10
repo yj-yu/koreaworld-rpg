@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Pass -- --flush-grip to export the unplaced manual-lift crown variant.
 Pass -- --rolled-lip to export the unplaced rounded socket variant.
 Pass -- --satin-band to export the unplaced visibility band finish study.
+Pass -- --splash-weathering to export the unplaced shaft finish study.
 """
 import math
 import sys
@@ -20,6 +21,7 @@ FILENAME = "seoul-bollard-illustrative-telescopic.glb"
 GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-flush-grip.glb"
 ROLLED_LIP_FILENAME = "seoul-bollard-illustrative-telescopic-rolled-lip.glb"
 SATIN_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-satin-band.glb"
+SPLASH_FILENAME = "seoul-bollard-illustrative-telescopic-splash-weathering.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -82,10 +84,12 @@ def add_grip_crown(vertices, faces, finishes):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--flush-grip"], ["--rolled-lip"], ["--satin-band"]):
-        raise ValueError("Expected no arguments, --flush-grip, --rolled-lip or --satin-band")
+    variants = ("--flush-grip", "--rolled-lip", "--satin-band", "--splash-weathering")
+    if args and (len(args) != 1 or args[0] not in variants):
+        raise ValueError(f"Expected at most one variant from {', '.join(variants)}")
     flush_grip = args == ["--flush-grip"]
     satin_band = args == ["--satin-band"]
+    splash_weathering = args == ["--splash-weathering"]
     profile = PROFILE
     crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
     filename = GRIP_FILENAME if flush_grip else FILENAME
@@ -102,6 +106,13 @@ def main():
         offset = len(profile) - len(PROFILE)
         crisp_rings = {0} | {ring + offset for ring in crisp_rings if ring >= 3}
         filename = ROLLED_LIP_FILENAME
+    if splash_weathering:
+        # The added ring ends the splash gradient on the cylindrical shaft.
+        # Keep the original radius and leave the socket and tape profiles intact.
+        fade_ring = 9
+        profile = (*profile[:fade_ring], (0.074, 0.150, STEEL), *profile[fade_ring:])
+        crisp_rings = {ring + (ring >= fade_ring) for ring in crisp_rings}
+        filename = SPLASH_FILENAME
     clear_scene()
     vertices = [
         (radius * math.cos(angle), radius * math.sin(angle), height)
@@ -127,14 +138,29 @@ def main():
     mesh = bpy.data.meshes.new("Telescopic bollard")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
+    if splash_weathering:
+        colors = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
+        clean_steel = FINISHES[STEEL][1]
+        road_grime = (0.23, 0.19, 0.15)
+        for vertex, (x, y, height) in zip(colors.data, vertices):
+            coverage = 0.0
+            if 0.010 <= height < 0.150:
+                angle = math.atan2(y, x)
+                variation = 0.68 + 0.20 * math.cos(3 * angle) + 0.12 * math.sin(7 * angle)
+                coverage = variation * (0.150 - height) / 0.140
+            vertex.color = tuple(
+                clean + coverage * (dirty - clean)
+                for clean, dirty in zip(clean_steel, road_grime)
+            ) + (1.0,)
     for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
         if satin_band and finish == BAND:
             # Directional dielectric sheen on the face of the amber film.
             roughness = 0.24
         material = make_pbr_material(name, roughness, metallic)
         nodes = material.node_tree.nodes
-        nodes.remove(nodes.get("Color Attribute"))
-        nodes.get("Principled BSDF").inputs["Base Color"].default_value = (*color, 1.0)
+        if not (splash_weathering and finish == STEEL):
+            nodes.remove(nodes.get("Color Attribute"))
+            nodes.get("Principled BSDF").inputs["Base Color"].default_value = (*color, 1.0)
         mesh.materials.append(material)
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
