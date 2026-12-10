@@ -1,7 +1,7 @@
 # SeoulSim — NVIDIA Nemotron Korean NPC & Urban Multi-Agent Research Architecture
 # 서울심(SeoulSim) — NVIDIA Nemotron 한국인 NPC 및 도시 다중 에이전트 연구 아키텍처
 
-**Phase 1 Core Platform** for [`yj-yu/seoulworld-rpg`](../README.md), Pure-ES Headless Research Runtime & Phase 2 3D Browser Embodiment Ready.
+**Phase 1 Core Platform** for [`yj-yu/koreaworld-rpg`](../README.md), Pure-ES Headless Research Runtime & Phase 2 3D Browser Embodiment Ready.
 
 ---
 

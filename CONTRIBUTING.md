@@ -10,7 +10,7 @@
 모든 서울 사전 베이킹 청크(`public/chunks/`)와 전국 실시간 스트리밍(AWS Terrarium + OpenFreeMap MVT)은 **별도의 API 키 없이** 즉시 동작합니다.
 
 ```bash
-git clone https://github.com/yj-yu/seoulworld-rpg.git
+git clone https://github.com/yj-yu/koreaworld-rpg.git
 cd seoulworld-rpg
 npm install
 npm run dev          # http://localhost:5199 에서 즉시 실행

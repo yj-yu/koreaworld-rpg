@@ -1,15 +1,15 @@
 {
-  "name": "seoulworld-rpg",
+  "name": "koreaworld-rpg",
   "version": "0.1.0",
   "description": "Seoul & Korea 3D Open-World RPG — 서울 25개 자치구 초정밀 3D + 수도권,전국 실시간 스트리밍 오픈소스 월드",
   "main": "index.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yj-yu/seoulworld-rpg.git"
+    "url": "https://github.com/yj-yu/koreaworld-rpg.git"
   },
-  "homepage": "https://github.com/yj-yu/seoulworld-rpg#readme",
+  "homepage": "https://github.com/yj-yu/koreaworld-rpg#readme",
   "bugs": {
-    "url": "https://github.com/yj-yu/seoulworld-rpg/issues"
+    "url": "https://github.com/yj-yu/koreaworld-rpg/issues"
   },
   "scripts": {
     "dev": "vite",

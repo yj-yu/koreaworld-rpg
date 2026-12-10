@@ -30,7 +30,7 @@ const CONTRIB_DIR = path.join(ROOT, 'contributions');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const OUT_COMMUNITY = path.join(PUBLIC_DIR, 'data/community.json');
 const ZONES_INDEX = path.join(PUBLIC_DIR, 'zones/index.json');
-const REPO_URL = 'https://github.com/yj-yu/seoulworld-rpg';
+const REPO_URL = 'https://github.com/yj-yu/koreaworld-rpg';
 
 export const ALLOWED_STYLES = new Set(['panel', 'stone', 'brick', 'glass']);
 export const ALLOWED_DETAILS = new Set(['crown', 'band', 'fins', 'sign']);
