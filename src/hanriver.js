@@ -37,7 +37,7 @@ const mkGeo = (p, ix, n, c, u) => {
 // 경량 직접 버퍼 빌더, [quad, prism(균일/테이퍼 공용), toGeo]
 const Q4 = [[-1, 1], [1, 1], [1, -1], [-1, -1]], NG = v => [-v[0], -v[1], -v[2]];
 function mkBuf(hasUv, hasN) {
-  const p = [], n = hasN ? [] : 0, c = [], u = hasUv ? [] : 0, ix = [];
+  let p = [], n = hasN ? [] : 0, c = [], u = hasUv ? [] : 0, ix = [];
   const q = (A, B, C, D, col, h, uv) => {
     let N = NV(X([B[0] - A[0], B[1] - A[1], B[2] - A[2]], [D[0] - A[0], D[1] - A[1], D[2] - A[2]])), Q = [A, B, C, D], U = uv;
     if (h && N[0] * h[0] + N[1] * h[1] + N[2] * h[2] < 0) {
@@ -61,7 +61,8 @@ function mkBuf(hasUv, hasN) {
     for (let i = 0; i < 4; i++) q(a[i], b[i], b[(i + 1) & 3], a[(i + 1) & 3], col, H[i]);
     if (caps) { q(a[0], a[1], a[2], a[3], col, NG(T)); q(b[0], b[3], b[2], b[1], col, T); }
   };
-  return [q, pr, () => p.length ? mkGeo(p, ix, n, c, u) : null];
+  // 끝 인자로 배열 참조를 끊는다: 빌드 뒤 반환 객체의 클로저가 이 배열들을 붙잡아 힙에 약 20MB가 남던 것을 해제
+  return [q, pr, () => p.length ? mkGeo(p, ix, n, c, u, p = ix = n = c = u = 0) : null];
 }
 
 export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
