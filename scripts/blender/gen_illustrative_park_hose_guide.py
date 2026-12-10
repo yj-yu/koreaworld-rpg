@@ -14,6 +14,7 @@ FILENAME = "seoul-park-hose-guide-illustrative.glb"
 POINTED_FILENAME = "seoul-park-hose-guide-illustrative-pointed-stake.glb"
 ROUNDED_FILENAME = "seoul-park-hose-guide-illustrative-rounded-contact-roller.glb"
 SHOULDERED_FILENAME = "seoul-park-hose-guide-illustrative-shouldered-axle.glb"
+FLAT_END_FILENAME = "seoul-park-hose-guide-illustrative-flat-roller-ends.glb"
 POLYMER = (0.26, 0.38, 0.30)
 STEEL = (0.56, 0.59, 0.58)
 
@@ -118,6 +119,8 @@ def main():
                           help="export the pointed stake with an eased roller profile")
     variants.add_argument("--shouldered-axle", action="store_true",
                           help="export the eased roller with integral steel collars")
+    variants.add_argument("--flat-roller-ends", action="store_true",
+                          help="export the shouldered axle with planar roller end normals")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.preview_dir is None:
         parser.error("--blockout requires --preview-dir")
@@ -125,15 +128,23 @@ def main():
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
     # Local Z=0 is the soil line. The tapered steel stake extends below it.
-    eased_roller = args.rounded_contact_roller or args.shouldered_axle
-    stake = (pointed_stake(args.shouldered_axle) if args.pointed_stake or eased_roller else
+    shouldered = args.shouldered_axle or args.flat_roller_ends
+    eased_roller = args.rounded_contact_roller or shouldered
+    stake = (pointed_stake(shouldered) if args.pointed_stake or eased_roller else
              furniture.make_cyl(0.006, 0.009, 0.303, 8, (0, 0, -0.0075)))
     furniture.add_part(mesh, colors, stake, STEEL)
     profile = ROUNDED_CONTACT_PROFILE if eased_roller else ROLLER_PROFILE
     body = (furniture.make_cyl(0.043, 0.043, 0.118, 16, (0, 0, 0.078))
             if args.blockout else roller(profile))
     furniture.add_part(mesh, colors, body, POLYMER, smooth=not args.blockout)
-    if not args.blockout and not args.shouldered_axle:
+    if args.flat_roller_ends:
+        # Planar annuli at either end of the molded sleeve should catch light
+        # uniformly. Keep the flares and hose-contact surface smooth.
+        for face in mesh.faces:
+            first = face.verts[0]
+            if colors[first] == POLYMER and all(v.co.z == first.co.z for v in face.verts):
+                face.smooth = False
+    if not args.blockout and not shouldered:
         for z in (0.015, 0.141):
             collar = furniture.make_cyl(0.016, 0.016, 0.006, 12, (0, 0, z))
             furniture.add_part(mesh, colors, collar, STEEL)
@@ -149,6 +160,8 @@ def main():
         filename = ROUNDED_FILENAME
     if args.shouldered_axle:
         filename = SHOULDERED_FILENAME
+    if args.flat_roller_ends:
+        filename = FLAT_END_FILENAME
     furniture.finalize_and_export(
         filename, mesh, colors, roughness=0.68, metallic=0.0, illustrative=True,
         surface_finishes=(
