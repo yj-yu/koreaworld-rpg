@@ -280,6 +280,7 @@ export async function createCityInteract(g) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
   // walking.js가 매 프레임 st.seat(dt)를 부르고, true면 기본 걷기를 건너뜁니다(앉음, 실내 걷기)
   const control = dt => {
+    if (inside) { const R = inside.room, o = R.group.position; R.update?.(performance.now() / 1000, st.pos.x - o.x, st.pos.z - o.z); }
     if (seatAt) {
       if (MOVE.some(k => g.keys.has(k)) || st.mode !== 'walk') seatAt = null;
       else { g.velVec?.set(0, 0, 0); st.pos.set(seatAt.x, seatAt.y, seatAt.z); st.yaw = seatAt.yaw; st.vy = 0; st.onGround = true; return true; }
