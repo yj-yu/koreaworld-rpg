@@ -81,6 +81,21 @@ export function demBody(buf, H, magic, lenOf) {
   for (let i = 0; i < len; i++) heights[i] = i16(H + i * 2) / QUANT;
   return [dv, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice(), u16, i16];
 }
+// 물가 격자 대각선 맞춤: 10m 격자 사각형을 늘 같은 대각선으로 자르면, 비스듬히 흐르는 하천(신림천,도림천 등)의
+// 둑이 삼각형 톱니로 보입니다. 물,뭍 꼭짓점이 섞인 칸만 높이 차가 작은 대각선(같은 쪽끼리 잇는 선)으로 잘라
+// 둑을 하천 방향의 곧은 면으로 만듭니다. 지면 메시와 높이 샘플(sampleTri, 워커 sampleT)이 같은 규칙을 씁니다.
+// o: 칸 왼쪽 위 꼭짓점 번호, nx: 행 길이. true면 (i,j)-(i+1,j+1) 대각선으로 자릅니다.
+export function quadFlip(H, CV, o, nx) {
+  if (!CV) return false;
+  const w0 = CV[o] == 3, w1 = CV[o + 1] == 3, w2 = CV[o + nx] == 3, w3 = CV[o + nx + 1] == 3;
+  if (w0 === w1 && w1 === w2 && w2 === w3) return false;
+  const s = Math.abs(H[o] - H[o + nx + 1]) - Math.abs(H[o + 1] - H[o + nx]);
+  return s < -.01 || (s <= .01 && w0 === w3 && w1 !== w2);
+}
+// 칸 안 (u, v) 높이: flip이면 (a, b, d)/(a, c, d), 아니면 기존 (a, b, c)/(d, c, b) 삼각형
+export const quadH = (ha, hb, hc, hd, u, v, flip) => flip
+  ? (u >= v ? ha + (hb - ha) * u + (hd - hb) * v : ha + (hc - ha) * v + (hd - hc) * u)
+  : (u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v));
 export function decodeTerrainTile(buf, fixWater) {
   const [, heights, cover, u16, i16] = demBody(buf, 16, DEM_MAGIC, u => u(12) ** 2);
   const tx = i16(6), tz = i16(8), cell = u16(10), n = u16(12), halo = u16(14);

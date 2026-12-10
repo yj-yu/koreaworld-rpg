@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
-  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd,
+  decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
@@ -58,17 +58,16 @@ export function initTerrainOverview(grid, buf) {
 }
 
 const inOv = (x, z) => OV && x >= OV.x0 && z >= OV.z0 && x <= OV.x0 + (OV.nx - 1) * OV.cell && z <= OV.z0 + (OV.nz - 1) * OV.cell;
-export function sampleTri(H, nx, nz, x0, z0, cell, x, z) {
+export function sampleTri(H, nx, nz, x0, z0, cell, x, z, CV) {
   const fx = Mn(Mx((x - x0) / cell, 0), nx - 1.0001), fz = Mn(Mx((z - z0) / cell, 0), nz - 1.0001);
-  const i = Mf(fx), j = Mf(fz), u = fx - i, v = fz - j;
-  const ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
-  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+  const i = Mf(fx), j = Mf(fz), u = fx - i, v = fz - j, o = j * nx + i;
+  return quadH(H[o], H[o + 1], H[o + nx], H[o + nx + 1], u, v, quadFlip(H, CV, o, nx));
 }
 function readH(x, z, out, idx) {
   const t = getCachedT(x, z);
   const h = t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell
-    ? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z)
-    : inOv(x, z) || (OV && !_kr) ? sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z)
+    ? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover)
+    : inOv(x, z) || (OV && !_kr) ? sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z, OV.cover)
       : _kr ? _kr.macroHeightAt(x, z) : 0;
   if (out) { out[idx] = h; return; }
   return h;
@@ -130,9 +129,11 @@ export function tCol(col, k, cv, slp, y, x, z, gi, gj, jA, jB, gc, r0 = .55, r1 
   gc[0] = c[0]; gc[1] = c[1]; gc[2] = c[2]; groundMottle(cv, x, z, gc);
   for (let m = 0; m < 3; m++) col[k + m] = (gc[m] * (1 - rk) + rc * rk) * jit;
 }
-export function fillGridIdx(idx, w, h) {
+// flip(i, j): 물가 칸은 quadFlip 규칙대로 (i,j)-(i+1,j+1) 대각선으로 자름 (sampleTri와 같은 삼각형)
+export function fillGridIdx(idx, w, h, flip) {
   for (let j = 0, p = 0; j < h; j++) for (let i = 0; i < w; i++, p += 6) {
-    const a = j * (w + 1) + i, c = a + w + 1; idx.set([a, c, a + 1, a + 1, c, c + 1], p);
+    const a = j * (w + 1) + i, c = a + w + 1;
+    if (flip && flip(i, j)) idx.set([a, c, c + 1, a, c + 1, a + 1], p); else idx.set([a, c, a + 1, a + 1, c, c + 1], p);
   }
 }
 const whOf = (CV, H, q) => CV[q] == 3 && H[q] < 5.8 ? Mn(H[q], 3.2) : H[q];
@@ -151,7 +152,7 @@ export function buildOvMesh(scene, ov, o = {}) {
     const sx = sY(j * nx + Mn(i + 1, nx - 1)) - sY(j * nx + Mx(i - 1, 0)), sz = sY(Mn(j + 1, nz - 1) * nx + i) - sY(Mx(j - 1, 0) * nx + i);
     tCol(col, k, CV[q], Mh(sx, sz) / (2 * cell), y, x, z, i, j, .94, .12, gc, ...(o.kr ? [.35, 2.4, 520, 380, .56] : []));
   }
-  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1);
+  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
   const bI = idx.slice(), iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
   geo.setIndex(iA); geo.computeVertexNormals();
@@ -280,7 +281,7 @@ async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
     }
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }
-  const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp);
+  const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp, (i, j) => quadFlip(H, CV, (j + halo) * n + i + halo, n));
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
   return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };

@@ -153,14 +153,15 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const s of [-1, 1]) {
+  // nums === false: 교차로명판(화살표,번호 없음, 이름만 크게)
+  if (nums !== false) for (const s of [-1, 1]) {
     const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
     ctx.beginPath();
     ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
     ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
     ctx.closePath(); ctx.fill();
   }
-  let tx0 = ox + 70, tx1 = ox + 442;
+  let tx0 = ox + (nums === false ? 26 : 70), tx1 = ox + (nums === false ? 486 : 442);
   if (nums) {
     ctx.font = `700 30px ${RS_FONT}`;
     ctx.fillText(String(nums[0]), ox + 92, oy + 64, 52);
@@ -169,7 +170,8 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   }
   const cx = (tx0 + tx1) / 2, w = tx1 - tx0;
   ctx.font = `800 ${ko.length > 7 ? 40 : 50}px ${RS_FONT}`;
-  ctx.fillText(ko, cx, oy + 50, w);
+  ctx.fillText(ko, cx, en ? oy + 50 : oy + 66, w);
+  if (!en) return;
   ctx.fillStyle = '#eef5ff';
   ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
   ctx.fillText(en, cx, oy + 96, w);
@@ -859,7 +861,7 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
       const r = ixAt(L[0], L[1]);
       if (!r) continue;
       const i = activeHeadCount + plateN++, p4 = h * 4;
-      rnHead[i] = { ko: r[0], en: r[1], nums: null, key: 'X|' + r[0] };
+      rnHead[i] = { ko: r[0], en: r[1], nums: false, key: 'X|' + r[0] };
       setM(poleMesh, h, headPose[p4], headPose[p4 + 1], headPose[p4 + 2], 0, headPose[p4 + 3]);
       signMesh.setMatrixAt(i, _plM.multiplyMatrices(_m4, _plT));
     }
