@@ -14,7 +14,7 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 
 // 1) 데이터 계약
 const buf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
-assert.ok(buf.byteLength < 80 * 1024, `road-structures.bin ${buf.byteLength} B > 80 KB`);
+assert.ok(buf.byteLength < 96 * 1024, `road-structures.bin ${buf.byteLength} B > 96 KB`);
 const dv = new DataView(buf);
 assert.equal(dv.getUint32(0, true), 0x52545352, 'RSTR magic');
 const items = [], pending = {};
@@ -22,7 +22,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
   const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
   o += 4;
   for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
-  assert.ok(t <= 7 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
+  assert.ok(t <= 10 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
   for (const y of Y) assert.ok(Number.isFinite(y) && (y > -20 || t == 6 && y == -999) && y < 900, `item ${k} y ${y}`);
   items.push({ t, w, P, Y });
   if (k == n - 1) {
@@ -30,7 +30,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
     let p = o + 2; const td = new TextDecoder();
     for (let j = 0, nn = dv.getUint16(o, true); j < nn; j++) {
       const i = dv.getUint16(p, true), len = dv.getUint8(p + 2), nm = td.decode(new Uint8Array(buf, p + 3, len));
-      assert.ok(i < n && (items[i]?.t == 7 ? nm.length > 1 : /터널|지하차도|지하도로|굴다리|지하도/.test(nm)), `name ${i} ${nm}`);
+      assert.ok(i < n && (items[i]?.t == 7 ? nm.length > 1 : /터널|지하차도|지하도로|굴다리|지하도|지하보도/.test(nm)), `name ${i} ${nm}`);
       items[i] ? items[i].nm = nm : (pending[i] = nm);
       p += 3 + len;
     }
@@ -105,8 +105,10 @@ let hook = null;
 const holes = new Float32Array(128);
 const tun = createTunnels({ assetUrl: u => u, st, streamer: { preempt() {}, holes, setHeightHook: f => { hook = f; } }, surfaceAt: () => 50, traffic: null, toast() {} });
 await new Promise(r => setTimeout(r, 20));
-assert.equal(tun.portals.length, (cnt(2) + cnt(4)) * 2, 'two portals per tunnel and underpass');
+assert.equal(tun.portals.filter(a => a.t != 8).length, (cnt(2) + cnt(4)) * 2, 'two portals per tunnel and underpass');
+assert.equal(tun.portals.filter(a => a.t == 8).length, cnt(9) * 2, 'two portals per covered pedestrian underpass');
 const T2 = items.filter(i => i.t == 2).sort((a, b) => b.P.length - a.P.length)[0], A = tun.portals.find(a => a.tu.P === tun.tunnels.find(t => t.P.length === T2.P.length && t.P[0][0] === T2.P[0][0]).P);
+const polyNear = (Q, x, z) => Q.some(p => Math.hypot(p[0] - x, p[1] - z) < 3);
 const walkTo = (x, z, y) => { st.car.pos.set(x, y, z); tun.update(.016, P); };
 walkTo(A.x + A.ux * 2, A.z + A.uz * 2, A.y);
 assert.ok(tun.inside, 'inside after entering the portal');
@@ -117,6 +119,17 @@ const end = T2.P.at(-1), pre = T2.P.at(-2), ux = end[0] - pre[0], uz = end[1] - 
 walkTo(end[0] + ux / ul * 15, end[1] + uz / ul * 15, T2.Y.at(-1)); walkTo(end[0] + ux / ul * 16, end[1] + uz / ul * 16, T2.Y.at(-1));
 assert.ok(!tun.inside, 'outside after leaving the far portal');
 assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again once outside');
+// 보행 지하보도: 계단 자리는 땅보다 낮고, 덮인 통로 입구로 들어가면 안, 통로 가운데 바닥 높이
+{
+  const A8 = tun.portals.find(a => a.t == 8), T8 = A8.tu, m8 = T8.P[T8.P.length >> 1], y8 = T8.Y[T8.Y.length >> 1];
+  walkTo(A8.x + A8.ux * 1.5, A8.z + A8.uz * 1.5, A8.y);
+  assert.ok(tun.inside === T8, 'inside the pedestrian underpass');
+  assert.ok(Math.abs(hook(m8[0], m8[1], y8 + 5) - y8) < .5, 'pedestrian underpass floor under the road');
+  const R8 = tun.ramps.find(r => Math.abs(r.P[0][0] - A8.x) + Math.abs(r.P[0][1] - A8.z) < 1e9 && polyNear(r.P, A8.x, A8.z));
+  assert.ok(R8, 'stairs in the height hook');
+  walkTo(A8.x + 900, A8.z + 900, 50); walkTo(A8.x + 901, A8.z + 901, 50);
+  assert.ok(!tun.inside, 'left the pedestrian underpass');
+}
 // 5) 지하차도 진입로: 판 자리의 땅 높이는 노면 높이, 가까운 진입로 위 지형 구멍
 const R = items.find(i => i.t == 3 && i.Y.at(-1) - i.Y[0] > 4), mi = R.P.length >> 1, m = R.P[mi];
 assert.ok(Math.abs(hook(m[0], m[1], 1e3) - R.Y[mi]) < .3, 'ramp floor height');

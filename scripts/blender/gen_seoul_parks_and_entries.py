@@ -334,7 +334,8 @@ def sample_pavilion_pitch(profile):
 
 def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
                         chamfered_rafters=False, slim_fascia=False, beveled_coping=False,
-                        eave_brackets=False, swept_pitch=False):
+                        eave_brackets=False, swept_pitch=False, jointed_plinth=False):
+    beveled_coping = beveled_coping or jointed_plinth
     exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia or beveled_coping
     exposed_rafters = exposed_rafters or matte_giwa or eave_brackets or swept_pitch
     clear_scene()
@@ -355,7 +356,20 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
     FINIAL_STN  = (0.34, 0.35, 0.36)  # Carved stone/ceramic rooftop lotus finial (절병통)
 
     # 1) Raised carved granite hexagonal plinth (-0.45m .. +0.44m) + coping cap + pine deck
-    add_part(bm, cmap, make_hex_ring(2.44, 2.38, -0.45, 0.40, cap_top=False), GRANITE_DK)
+    if jointed_plinth:
+        # Preserve the tapered wall envelope. Ease both stone arrises into a
+        # shallow recessed bed joint above the nominal grade (Z=0).
+        profile = (
+            (-0.45, 0.0), (0.109, 0.0), (0.121, 0.030),
+            (0.139, 0.030), (0.151, 0.0), (0.40, 0.0),
+        )
+        rings = [(z, 2.44 - 0.06 * (z + 0.45) / 0.85 - inset)
+                 for z, inset in profile]
+        for index, ((z_bot, r_bot), (z_top, r_top)) in enumerate(zip(rings, rings[1:])):
+            color = (0.39, 0.38, 0.36) if index == 2 else GRANITE_DK
+            add_part(bm, cmap, make_hex_ring(r_bot, r_top, z_bot, z_top, cap_top=False), color)
+    else:
+        add_part(bm, cmap, make_hex_ring(2.44, 2.38, -0.45, 0.40, cap_top=False), GRANITE_DK)
     if beveled_coping:
         # Ease the exposed upper arris while retaining the lower overhang and deck seat.
         add_part(bm, cmap, make_hex_ring(2.50, 2.485, 0.40, 0.46, cap_top=False), GRANITE_LT)
@@ -523,6 +537,8 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False
         filename = "park-pavilion-illustrative-eave-brackets.glb"
     if swept_pitch:
         filename = "park-pavilion-illustrative-swept-pitch.glb"
+    if jointed_plinth:
+        filename = "park-pavilion-illustrative-jointed-plinth.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
                                illustrative=exposed_rafters or tile_ends,
                                giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
@@ -862,6 +878,8 @@ if __name__ == "__main__":
         build_park_pavilion(eave_brackets=True)
     elif args == ["--illustrative-swept-pitch"]:
         build_park_pavilion(swept_pitch=True)
+    elif args == ["--illustrative-jointed-plinth"]:
+        build_park_pavilion(jointed_plinth=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
@@ -870,4 +888,5 @@ if __name__ == "__main__":
         raise SystemExit("Expected --illustrative-rafters, --illustrative-chamfered-rafters, --illustrative-tile-ends, "
                          "--illustrative-matte-giwa, --illustrative-slim-fascia, "
                          "--illustrative-beveled-coping, --illustrative-eave-brackets, "
+                         "--illustrative-swept-pitch, --illustrative-jointed-plinth, "
                          "--illustrative-villa-canopy or no arguments")
