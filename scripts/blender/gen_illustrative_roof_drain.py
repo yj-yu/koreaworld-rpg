@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gen_seoul_parks_and_entries import (
-    add_part, clear_scene, finalize_and_export, make_cyl,
+    add_part, clear_scene, finalize_and_export,
 )
 
 FILENAME = "seoul-roof-drain-illustrative.glb"
@@ -39,16 +39,28 @@ def make_shell(sections, *, loop_profile=False):
     return mesh
 
 
-def make_flange():
-    """Revolve an annular flange with a tapered throat open at roof level."""
-    profile = ((0.148, 0.0), (0.148, 0.008), (0.140, 0.014),
-               (0.091, 0.014), (0.083, 0.010), (0.077, 0.004),
-               (0.073, 0.0))
-    angles = [math.tau * index / 24 for index in range(24)]
+def revolve_profile(profile, segments):
+    angles = [math.tau * index / segments for index in range(segments)]
     return make_shell([
         [(radius * math.cos(angle), radius * math.sin(angle), z) for angle in angles]
         for radius, z in profile
     ], loop_profile=True)
+
+
+def make_flange():
+    """Revolve an annular flange with a tapered throat open at roof level."""
+    return revolve_profile((
+        (0.148, 0.0), (0.148, 0.008), (0.140, 0.014), (0.091, 0.014),
+        (0.083, 0.010), (0.077, 0.004), (0.073, 0.0),
+    ), 24)
+
+
+def make_crown():
+    """Cast ring tying the ribs together above an open center."""
+    return revolve_profile((
+        (0.039, 0.112), (0.034, 0.122), (0.014, 0.122),
+        (0.012, 0.120), (0.012, 0.112),
+    ), 16)
 
 
 def make_rib(angle):
@@ -89,8 +101,7 @@ def main():
 
     for index in range(12):
         add_part(mesh, colors, make_rib(math.tau * index / 12), IRON)
-    crown = make_cyl(0.039, 0.034, 0.010, 16, (0, 0, 0.117))
-    add_part(mesh, colors, crown, IRON)
+    add_part(mesh, colors, make_crown(), IRON)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.77, metallic=0.18,
                         illustrative=True)
