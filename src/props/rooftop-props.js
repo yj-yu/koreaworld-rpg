@@ -2,7 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
-import { createGuideSigns, createRoofBillboards, createAptNumbers } from './guide-signs.js';
+import { createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames } from './guide-signs.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b*A39 atan2 추가] Math 별칭(같은 내장 함수,상수, 출력 동일, gzip 절감)
 
@@ -28,7 +28,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const subXY = [], streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [], roofBb = createRoofBillboards(() => meshes[19]), aptN = createAptNumbers(scene, heightAt), bInfo = [], sNames = [];
+  const subXY = [], streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [], roofBb = createRoofBillboards(() => meshes[19]), aptN = createAptNumbers(scene, heightAt), brN = createBridgeNames(scene), twN = createTowerNames(scene, heightAt), bInfo = [], sNames = [];
 
   let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
@@ -469,7 +469,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     }
     guide.update(gInfo.splice(0));
     roofBb.update(bInfo.splice(0), sNames);
-    aptN.update(px, pz);
+    aptN.update(px, pz); twN.update(px, pz);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
@@ -506,7 +506,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (coll.propObstacles == obstacles) coll.propObstacles = null;
       obstacles.length = 0;
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
-      guide.dispose(); roofBb.dispose(); aptN.dispose();
+      guide.dispose(); roofBb.dispose(); aptN.dispose(); brN.dispose(); twN.dispose();
       mat.dispose();
     },
   };
