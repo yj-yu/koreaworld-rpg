@@ -1,9 +1,11 @@
 """Generate a tree-watering bag for a fictional Seoul planting bed.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_tree_watering_bag.py
+Pass -- --lifting-straps to export the unplaced strap variant.
 """
+import argparse
 import sys
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 from pathlib import Path
 
 import bmesh
@@ -15,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_box
 
 FILENAME = "seoul-tree-watering-bag-illustrative.glb"
+STRAP_VARIANT = "seoul-tree-watering-bag-illustrative-lifting-straps.glb"
 # From the ground around the swollen outer wall, then down the trunk opening.
 # Columns are height, radius, fold amplitude, and fabric tint.
 PROFILE = (
@@ -59,15 +62,49 @@ def make_bag():
     return mesh, colors
 
 
-def main():
+def make_lifting_strap(x):
+    mesh = bmesh.new()
+    # Side profile of the webbing in the YZ plane. The ends seat inside the bag.
+    profile = ((-.046, .532), (-.040, .584), (-.029, .613), (-.015, .626),
+               (.007, .628), (.025, .619), (.039, .588), (.046, .532))
+    sections = []
+    for i, (y, z) in enumerate(profile):
+        prev_y, prev_z = profile[max(i - 1, 0)]
+        next_y, next_z = profile[min(i + 1, len(profile) - 1)]
+        dy, dz = next_y - prev_y, next_z - prev_z
+        thickness = .0015 / hypot(dy, dz)
+        normal_y, normal_z = -dz * thickness, dy * thickness
+        sections.append([
+            mesh.verts.new((x + dx, y + side * normal_y, z + side * normal_z))
+            for dx, side in ((-.011, -1), (.011, -1), (.011, 1), (-.011, 1))
+        ])
+
+    for start, end in zip(sections, sections[1:]):
+        for i in range(4):
+            j = (i + 1) % 4
+            mesh.faces.new((start[i], start[j], end[j], end[i]))
+    mesh.faces.new(sections[0])
+    mesh.faces.new(sections[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main(*, lifting_straps=False):
     clear_scene()
     mesh, colors = make_bag()
     slider = make_box(.015, .014, .024, (0, -.153, .528),
                       rot=Matrix.Rotation(-.53, 3, "X"))
     add_part(mesh, colors, slider, (.29, .30, .24))
-    finalize_and_export(FILENAME, mesh, colors, roughness=.78, metallic=0,
+    if lifting_straps:
+        for x in (-.117, .117):
+            add_part(mesh, colors, make_lifting_strap(x), (.10, .12, .09))
+    filename = STRAP_VARIANT if lifting_straps else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=.78, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lifting-straps", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(lifting_straps=args.lifting_straps)
