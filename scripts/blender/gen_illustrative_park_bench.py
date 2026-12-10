@@ -6,6 +6,7 @@ Append `-- --center-back-support` to export the center-supported variant.
 Append `-- --rounded-seat-edge` to export the rounded front slat variant.
 Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
+Append `-- --matte-timber` to export a drier timber finish.
 """
 import argparse
 import math
@@ -29,6 +30,7 @@ SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
 ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
 SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
+MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -213,7 +215,7 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped):
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors, filename):
+def export_bench(mesh, colors, filename, *, matte_timber=False):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
         face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
@@ -226,7 +228,9 @@ def export_bench(mesh, colors, filename):
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
     # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
-    asset.materials.append(make_pbr_material("Low-sheen oil-stained timber", roughness=0.62, metallic=0.0))
+    timber_name = "Matte weathered timber" if matte_timber else "Low-sheen oil-stained timber"
+    timber_roughness = 0.82 if matte_timber else 0.62
+    asset.materials.append(make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0))
 
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
@@ -259,6 +263,7 @@ def main():
     variants.add_argument("--rounded-seat-edge", action="store_true")
     variants.add_argument("--seat-support-cap", action="store_true")
     variants.add_argument("--back-post-caps", action="store_true")
+    variants.add_argument("--matte-timber", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -375,7 +380,9 @@ def main():
         filename = SEAT_SUPPORT_CAP_FILENAME
     elif args.back_post_caps:
         filename = BACK_POST_CAPS_FILENAME
-    export_bench(mesh, colors, filename)
+    elif args.matte_timber:
+        filename = MATTE_TIMBER_FILENAME
+    export_bench(mesh, colors, filename, matte_timber=args.matte_timber)
 
 
 if __name__ == "__main__":
