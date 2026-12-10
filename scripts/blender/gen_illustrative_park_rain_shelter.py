@@ -60,6 +60,21 @@ def make_rake_trim(side):
     return part
 
 
+def make_standing_seam(center_x):
+    # The narrow stem seats in the panel and the asymmetric cap reads as a fold.
+    profile = (
+        (-0.004, 0.030), (0.003, 0.030), (0.003, 0.040),
+        (0.007, 0.040), (0.007, 0.044), (0.005, 0.046),
+        (-0.004, 0.046),
+    )
+    part = extrude_eave_profile(profile, half_span=0.980)
+    for vertex in part.verts:
+        depth, width, height = vertex.co
+        y = -depth
+        vertex.co = (center_x + width, y, ROOF_CENTER + height - ROOF_SLOPE * y)
+    return part
+
+
 def make_gutter():
     part = bmesh.new()
 
@@ -165,7 +180,10 @@ def main(folded_eave=False, rake_trim=False):
 
     box((3.30, 1.98, 0.065), (0, 0, ROOF_CENTER), PANEL, ROOF_SLOPE)
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
-        box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
+        if rake_trim:
+            add_part(mesh, colors, make_standing_seam(x), SEAM)
+        else:
+            box((0.024, 1.96, 0.018), (x, 0, 2.577), SEAM, ROOF_SLOPE)
 
     if folded_eave or rake_trim:
         # High eave flashing laps the panel face and returns beneath it.
