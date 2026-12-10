@@ -22,6 +22,7 @@ Append `-- --armrest-fasteners` to show how the timber grips attach to the rails
 Append `-- --foot-plate-welds` to show the fillets around the leg bases.
 Append `-- --satin-hardware` to export a satin powder-coated hardware finish.
 Append `-- --weathered-grain` to export the grain-roughness variant.
+Append `-- --smooth-armrest-grips` for continuous shading on the timber grips.
 """
 import argparse
 import math
@@ -61,6 +62,7 @@ ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
 FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
 SATIN_HARDWARE_FILENAME = "park-bench-illustrative-satin-hardware.glb"
 WEATHERED_GRAIN_FILENAME = "park-bench-illustrative-weathered-grain.glb"
+SMOOTH_ARMREST_FILENAME = "park-bench-illustrative-smooth-armrest-grips.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -484,9 +486,11 @@ def main():
     variants.add_argument("--foot-plate-welds", action="store_true")
     variants.add_argument("--satin-hardware", action="store_true")
     variants.add_argument("--weathered-grain", action="store_true")
+    variants.add_argument("--smooth-armrest-grips", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    slat_normals = {}
     grain_uv = mesh.loops.layers.uv.new("Timber grain") if args.weathered_grain else None
 
     for x in (-0.67, 0.67):
@@ -543,7 +547,8 @@ def main():
         grip_dims = (0.056, 0.390, 0.022)
         add_slat(mesh, colors, grip_dims, grip_center,
                  WOOD[2], chamfer=0.009, segments=3, grain_axis=1,
-                 sun_faded=args.sun_faded_seat, grain_uv=grain_uv)
+                 sun_faded=args.sun_faded_seat, grain_uv=grain_uv,
+                 slat_normals=slat_normals if args.smooth_armrest_grips else None)
         if args.armrest_fasteners:
             # Inset the two heads from the rounded ends and keep them over the steel tube.
             for offset in (-0.135, 0.135):
@@ -578,7 +583,6 @@ def main():
         (0.061, 0.061, 0.004),
         (0.183, 0.183, 0.004),
     )
-    slat_normals = {}
     for index, ((y, head_y, chamfer), color) in enumerate(zip(seat_boards, WOOD)):
         round_edge = index == 0 and (args.rounded_seat_edge or args.smooth_seat_edge)
         dims = (1.80, 0.105, seat_thickness)
@@ -660,6 +664,8 @@ def main():
         filename = SATIN_HARDWARE_FILENAME
     elif args.weathered_grain:
         filename = WEATHERED_GRAIN_FILENAME
+    elif args.smooth_armrest_grips:
+        filename = SMOOTH_ARMREST_FILENAME
     export_bench(mesh, colors, filename, stainless_fasteners=args.stainless_fasteners,
                  slat_normals=slat_normals)
 
