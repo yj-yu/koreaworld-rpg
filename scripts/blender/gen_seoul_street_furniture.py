@@ -28,6 +28,7 @@ Usage:
   Append `-- --illustrative-fence-satin-handrail` to export the coated frame with separate stainless trim.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
+  Append `-- --illustrative-fence-twin-bands` to export the unplaced contrast study.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
   Append `-- --illustrative-hydrant-cap-tethers` to export the unplaced tethered-cap variant.
   Append `-- --illustrative-hydrant-satin-enamel` to export the unplaced painted-shell finish study.
@@ -333,12 +334,14 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
                              gray_fence_collars=False, fence_base_fasteners=False,
                              rounded_bollard_caps=False, flush_bands=False,
                              satin_top_strip=False, chamfered_plates=False,
-                             eased_upper_rail=False, powder_coat=False, satin_handrail=False):
+                             eased_upper_rail=False, powder_coat=False, satin_handrail=False,
+                             twin_bands=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
     powder_coat = powder_coat or satin_handrail
     eased_upper_rail = eased_upper_rail or powder_coat
     chamfered_plates = chamfered_plates or eased_upper_rail
+    flush_bands = flush_bands or twin_bands
     rounded_bollard_caps = rounded_bollard_caps or flush_bands
     fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps or chamfered_plates
     gray_fence_collars = gray_fence_collars or fence_base_fasteners
@@ -410,6 +413,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
                 (0.6410, GRANITE), (0.6790, SAFETY_YLW),
                 (0.6825, GRANITE), (0.7375, REFL_SILV), (0.7500, GRANITE),
             )
+            if twin_bands:
+                # One matte separator replaces the stripe and two narrow stone gaps.
+                spans = (*spans[:2], (0.6825, RUBBER_CAP), *spans[5:])
             bottom, bottom_radius = 0.04, 0.075
             for top, color in spans:
                 top_radius = 0.075 - 0.002 * (top - 0.04) / 0.71
@@ -443,6 +449,8 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
             filename = "seoul-bollard-fence-illustrative-chamfered-plates.glb"
         elif satin_top_strip:
             filename = "seoul-bollard-fence-illustrative-satin-strip.glb"
+        elif twin_bands:
+            filename = "seoul-bollard-fence-illustrative-twin-bands.glb"
         elif flush_bands:
             filename = "seoul-bollard-fence-illustrative-flush-bands.glb"
         elif rounded_bollard_caps:
@@ -793,6 +801,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-twin-bands" in sys.argv:
+        build_seoul_bollard_fence(twin_bands=True)
+        return
     if "--illustrative-fence-satin-handrail" in sys.argv:
         build_seoul_bollard_fence(satin_handrail=True)
         return
