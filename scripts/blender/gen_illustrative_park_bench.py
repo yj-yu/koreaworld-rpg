@@ -8,6 +8,7 @@ Append `-- --smooth-seat-edge` for continuous shading on the rounded front slat.
 Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
 Append `-- --matte-timber` to export a drier timber finish.
+Append `-- --satin-timber` to export a freshly oiled timber finish.
 Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
 Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
 Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
@@ -19,6 +20,7 @@ Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated
 Append `-- --sun-faded-seat` to fade the exposed seat and armrest timber.
 Append `-- --armrest-fasteners` to show how the timber grips attach to the rails.
 Append `-- --foot-plate-welds` to show the fillets around the leg bases.
+Append `-- --satin-hardware` to export a satin powder-coated hardware finish.
 """
 import argparse
 import math
@@ -44,6 +46,7 @@ SMOOTH_SEAT_FILENAME = "park-bench-illustrative-smooth-seat-edge.glb"
 SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
 MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
+SATIN_TIMBER_FILENAME = "park-bench-illustrative-satin-timber.glb"
 ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
 RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
 BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
@@ -55,6 +58,7 @@ STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 SUN_FADED_SEAT_FILENAME = "park-bench-illustrative-sun-faded-seat.glb"
 ARMREST_FASTENERS_FILENAME = "park-bench-illustrative-armrest-fasteners.glb"
 FOOT_PLATE_WELDS_FILENAME = "park-bench-illustrative-foot-plate-welds.glb"
+SATIN_HARDWARE_FILENAME = "park-bench-illustrative-satin-hardware.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -341,8 +345,7 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_
         add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasteners=False,
-                 slat_normals=None):
+def export_bench(mesh, colors, filename, *, stainless_fasteners=False, slat_normals=None):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
         face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
@@ -367,10 +370,16 @@ def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasten
             normals_by_index.get(loop.vertex_index, (0, 0, 0)) for loop in asset.loops
         ])
     mesh.free()
-    asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
-    # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
-    timber_name = "Matte weathered timber" if matte_timber else "Low-sheen oil-stained timber"
-    timber_roughness = 0.82 if matte_timber else 0.62
+    hardware_name, hardware_roughness = (
+        ("Satin powder-coated hardware", 0.55) if filename == SATIN_HARDWARE_FILENAME
+        else ("Matte coated hardware", 0.78)
+    )
+    # The exposed powder coat is dielectric even though the substrate is steel.
+    asset.materials.append(make_pbr_material(hardware_name, roughness=hardware_roughness, metallic=0.0))
+    timber_name, timber_roughness = {
+        MATTE_TIMBER_FILENAME: ("Matte weathered timber", 0.82),
+        SATIN_TIMBER_FILENAME: ("Satin oil-stained timber", 0.46),
+    }.get(filename, ("Low-sheen oil-stained timber", 0.62))
     asset.materials.append(make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0))
     if stainless_fasteners:
         asset.materials.append(make_pbr_material("Satin stainless fasteners", roughness=0.52,
@@ -409,6 +418,7 @@ def main():
     variants.add_argument("--seat-support-cap", action="store_true")
     variants.add_argument("--back-post-caps", action="store_true")
     variants.add_argument("--matte-timber", action="store_true")
+    variants.add_argument("--satin-timber", action="store_true")
     variants.add_argument("--rounded-foot-plates", action="store_true")
     variants.add_argument("--relieved-foot-plates", action="store_true")
     variants.add_argument("--button-head-seat-fasteners", action="store_true")
@@ -420,6 +430,7 @@ def main():
     variants.add_argument("--sun-faded-seat", action="store_true")
     variants.add_argument("--armrest-fasteners", action="store_true")
     variants.add_argument("--foot-plate-welds", action="store_true")
+    variants.add_argument("--satin-hardware", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -565,6 +576,8 @@ def main():
         filename = BACK_POST_CAPS_FILENAME
     elif args.matte_timber:
         filename = MATTE_TIMBER_FILENAME
+    elif args.satin_timber:
+        filename = SATIN_TIMBER_FILENAME
     elif args.rounded_foot_plates:
         filename = ROUNDED_FEET_FILENAME
     elif args.relieved_foot_plates:
@@ -587,8 +600,10 @@ def main():
         filename = ARMREST_FASTENERS_FILENAME
     elif args.foot_plate_welds:
         filename = FOOT_PLATE_WELDS_FILENAME
-    export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
-                 stainless_fasteners=args.stainless_fasteners, slat_normals=slat_normals)
+    elif args.satin_hardware:
+        filename = SATIN_HARDWARE_FILENAME
+    export_bench(mesh, colors, filename, stainless_fasteners=args.stainless_fasteners,
+                 slat_normals=slat_normals)
 
 
 if __name__ == "__main__":

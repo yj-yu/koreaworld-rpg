@@ -22,8 +22,16 @@ STEEL = (0.28, 0.34, 0.32)
 HARDWARE = (0.45, 0.48, 0.45)
 
 
-def band(mesh, colors, start, end, bottom, top, segments):
+def band(mesh, colors, start, end, bottom, top, segments, eased_edges=False):
     part = bmesh.new()
+    outer = RADIUS + 0.014
+    profile = ((RADIUS, bottom), (outer, bottom), (outer, top), (RADIUS, top))
+    if eased_edges:
+        chamfer = 0.002
+        profile = (
+            (RADIUS, bottom), (outer - chamfer, bottom), (outer, bottom + chamfer),
+            (outer, top - chamfer), (outer - chamfer, top), (RADIUS, top),
+        )
     sections = []
     for i in range(segments + 1):
         if i == segments and end - start == math.tau:
@@ -32,12 +40,11 @@ def band(mesh, colors, start, end, bottom, top, segments):
         angle = start + (end - start) * i / segments
         sections.append([
             part.verts.new((r * math.cos(angle), r * math.sin(angle), z))
-            for r, z in ((RADIUS, bottom), (RADIUS + 0.014, bottom),
-                         (RADIUS + 0.014, top), (RADIUS, top))
+            for r, z in profile
         ])
     for left, right in zip(sections, sections[1:]):
-        for i in range(4):
-            j = (i + 1) % 4
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
             part.faces.new((left[i], left[j], right[j], right[i]))
     if sections[-1] is not sections[0]:
         part.faces.new(sections[0])
@@ -61,7 +68,7 @@ def bolt_down_foot(mesh, colors, angle):
         0.010, 0.009, 0.007, 6, radial_position(0.050, 0.0143)), HARDWARE)
 
 
-def build(output, blockout, bolt_down=False):
+def build(output, blockout, bolt_down=False, eased_edges=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     if blockout:
@@ -70,7 +77,7 @@ def build(output, blockout, bolt_down=False):
         for half in (0, math.pi):
             for bottom, top in ((0.11, 0.145), (0.925, HEIGHT)):
                 band(mesh, colors, half + 0.035, half + math.pi - 0.035,
-                     bottom, top, 12)
+                     bottom, top, 12, eased_edges=eased_edges)
 
             for i in range(8):
                 angle = half + (i + 0.5) * math.pi / 8
@@ -102,12 +109,18 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path)
     parser.add_argument("--blockout", action="store_true")
     parser.add_argument("--bolt-down", action="store_true", help="Add four mounting feet.")
+    parser.add_argument("--eased-bands", action="store_true",
+                        help="Add mounting feet and chamfer the outer band edges.")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires --output")
-    if args.blockout and args.bolt_down:
-        parser.error("--blockout and --bolt-down are mutually exclusive")
-    suffix = "-bolt-down-feet" if args.bolt_down else ""
+    if args.blockout and (args.bolt_down or args.eased_bands):
+        parser.error("--blockout is incompatible with finished variants")
+    suffix = ""
+    if args.eased_bands:
+        suffix = "-eased-bands"
+    elif args.bolt_down:
+        suffix = "-bolt-down-feet"
     output = args.output or (Path(__file__).resolve().parents[2] / "public/models"
                              / f"seoul-tree-guard-illustrative{suffix}.glb")
-    build(output, args.blockout, args.bolt_down)
+    build(output, args.blockout, args.bolt_down or args.eased_bands, args.eased_bands)
