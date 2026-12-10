@@ -9,6 +9,7 @@ Append `-- --rounded-pickets` to export the rounded pickets with lower weld fill
 Append `-- --upper-welds` to export the rounded pickets with fillets at both rails.
 Append `-- --formed-foot-covers` to export the formed post foot covers.
 Append `-- --radiused-posts` to export formed foot covers with radiused posts.
+Append `-- --radiused-handrail` to round the handrail corners on that variant.
 """
 import argparse
 import sys
@@ -32,6 +33,7 @@ ROUNDED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-picket
 UPPER_WELDS_FILENAME = "seoul-pedestrian-railing-illustrative-upper-welds.glb"
 FORMED_COVERS_FILENAME = "seoul-pedestrian-railing-illustrative-formed-foot-covers.glb"
 RADIUSED_POSTS_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-posts.glb"
+RADIUSED_HANDRAIL_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-handrail.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -224,7 +226,8 @@ def add_formed_foot_cover(mesh, colors, x):
 
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
-         formed_foot_covers=False, radiused_posts=False):
+         formed_foot_covers=False, radiused_posts=False, radiused_handrail=False):
+    radiused_posts = radiused_posts or radiused_handrail
     formed_foot_covers = formed_foot_covers or radiused_posts
     rounded_pickets = rounded_pickets or upper_welds
     clear_scene()
@@ -266,7 +269,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         add_box(mesh, colors, (span - 0.012, 0.064, HANDRAIL_HEIGHT),
                 (bay_center, 0, HANDRAIL_CENTER),
                 HANDRAIL, 0.012 if sloped_post_caps else 0.006, axis=0,
-                bevel_segments=3 if sloped_post_caps else 1)
+                bevel_segments=4 if radiused_handrail else (3 if sloped_post_caps else 1),
+                bevel_profile=0.5 if radiused_handrail else 0.0)
         add_lower_rail(mesh, colors, span - 0.012, bay_center, shade_groove=sloped_post_caps)
 
         # Ease the exposed sleeve corners along the rail axis. Keep the
@@ -311,6 +315,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = FORMED_COVERS_FILENAME
     if radiused_posts:
         filename = RADIUSED_POSTS_FILENAME
+    if radiused_handrail:
+        filename = RADIUSED_HANDRAIL_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -326,5 +332,6 @@ if __name__ == "__main__":
     variants.add_argument("--upper-welds", action="store_true")
     variants.add_argument("--formed-foot-covers", action="store_true")
     variants.add_argument("--radiused-posts", action="store_true")
+    variants.add_argument("--radiused-handrail", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
