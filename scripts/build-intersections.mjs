@@ -23,7 +23,7 @@ export function romanizeJunction(ko) {
 
 const seen = new Map(), rows = [];
 for (const [name, , lat, lon] of raw.rows) {
-  const ko = String(name || '').replace(/\([^)]*\)/g, '').replace(/[·–—]/g, ',').trim();
+  const ko = String(name || '').replace(/\([^)]*\)/g, '').replace(/[\u00B7\u2013\u2014]/g, ',').trim();
   if (!ko || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
   const x = Math.round((lon - O.lon) * O.kx * 2) / 2, z = Math.round(-(lat - O.lat) * O.kz * 2) / 2;
   // 같은 이름이 40m 안에 또 있으면(관리번호만 다른 같은 교차로) 하나만
