@@ -95,4 +95,16 @@ assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
   assert.ok(pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }).k !== st.k, 'one citizen per bench'); pl.free(st.k);
   assert.ok(xs.every(x => AR.includes(x.a) && Number.isFinite(x.x + x.z + x.y)) && pl.ex(0, 0, 12, true).every(x => !x.i.startsWith('cc:')), 'no park circles in rain');
 }
+
+// 9. 살아보기: 실제 주거 건물에 배정한 집, 자동 생활과 생각 말풍선 문구
+{
+  const RT = JSON.parse(fs.readFileSync('public/data/npc/routines.json', 'utf8')), LF = JSON.parse(fs.readFileSync('public/data/npc/life.json', 'utf8'));
+  const HM = JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8'));
+  assert.ok(HM.estimated && Object.keys(RT.homes).length >= 120, 'homes assigned');
+  for (const [u, h] of Object.entries(RT.homes)) { assert.ok(Number.isFinite(h.lat + h.lon) && /\d+층 /.test(h.label), h.label); assert.ok(HM.homes[u].moved < 1300); }
+  assert.ok(LF.ap.btn.length === 2 && LF.ap.walkR > 100 && Object.keys(LF.th).length >= 10 && LF.c.fam.length > 4);
+  for (const k of Object.keys(T.ib)) assert.ok(LF.th[k]?.length >= 3, 'thoughts for ' + k);
+  const src = fs.readFileSync('src/npc/index.js', 'utf8');
+  assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
+}
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring');

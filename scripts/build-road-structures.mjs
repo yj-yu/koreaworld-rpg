@@ -146,7 +146,7 @@ function chains(pieces) {
     const seq = walk(s, se);
     const P = [];
     for (const q of seq) for (const p of q.P) if (!P.length || Math.hypot(p[0] - P.at(-1)[0], p[1] - P.at(-1)[1]) > .05) P.push(p);
-    if (P.length > 1) out.push({ P, seq, cls: seq.map(q => q.cls), nm: seq.find(q => q.nm)?.nm || '' });
+    if (P.length > 1) out.push({ P, seq, cls: seq.map(q => q.cls), nm: seq.find(q => q.nm)?.nm || '', tn: seq.find(q => q.tn)?.tn || '' });
   });
   return out;
 }
@@ -164,7 +164,13 @@ for (const r of raw.rows) {
     const iv = r.fl.filter(([v]) => v.includes('is_bridge')).map(([, bt]) => bt || [0, 1]).sort((a, b) => a[0] - b[0]);
     let c0 = 0;
     for (const [a, b] of [...iv, [1, 1]]) { if (a - c0 > 1e-4) { const q = slice(P, c0, a); if (q.length > 1) walkways.push({ P: q, cls: r.cls }); } c0 = Math.max(c0, b); }
-  } else if (CAR.has(r.cls)) for (const q of part('is_tunnel')) tun.push({ P: q, cls: r.cls, nm: r.nm });
+  } else if (CAR.has(r.cls)) for (const [v, bt] of r.fl) {
+    if (!v.includes('is_tunnel')) continue;
+    const q = bt ? slice(P, bt[0], bt[1]) : P, [a0, a1] = bt || [0, 1];
+    // 구간 이름 규칙 중 이 터널 구간과 겹치는 '...터널', '...지하차도' 이름 (없으면 이름판 없음)
+    const tn = (r.nr || []).find(([, b]) => !b || (b[0] < a1 - 1e-6 && b[1] > a0 + 1e-6))?.[0] || (/터널|지하차도|지하도로/.test(r.nm) ? r.nm : '');
+    if (q.length > 1) tun.push({ P: q, cls: r.cls, nm: r.nm, tn });
+  }
 }
 const walkEnds = mkGrid();
 walkways.forEach(w => { for (const e of [0, 1]) { const p = e ? w.P.at(-1) : w.P[0]; walkEnds.add(p[0], p[1], p[0], p[1], [w, e]); } });
@@ -188,7 +194,7 @@ function simp(P, Y, tol = .05) {
   rec(0, P.length - 1);
   return [P.filter((_, i) => keep[i]), Y.filter((_, i) => keep[i])];
 }
-const push = (type, w, P, Y) => { if (type < 2) [P, Y] = simp(P, Y); items.push({ type, w, P, Y }); };
+const push = (type, w, P, Y, nm) => { if (type != 2 && type != 4) [P, Y] = simp(P, Y); items.push({ type, w, P, Y, nm }); };
 
 // 1) 육교
 let nFb = 0, nSt = 0, nSyn = 0;
@@ -260,25 +266,82 @@ for (const ch of chains(footBr)) {
   }
 }
 
-// 2) 산악 터널 (지붕 흙 두께 7 m 이상이 절반 넘는 사슬만, 지하차도는 제외)
-let nTu = 0;
+// 2) 산악 터널 (지붕 흙 두께 7 m 이상이 절반 넘는 사슬)
+// 3) 지하차도 (나머지 차도 터널): 덮인 구간 양 끝에 상자형 입구(type 4), 그 밖으로 이어지는 땅 위 차도를 따라 판 진입로(type 3, 옹벽)
+//    덮인 구간 노면 깊이 UD = 6.3 m (높이 제한 4.7 m 안팎 + 상판,포장, 추정치), 진입로 경사 6.5 % (가파르면 10 %까지, 넘으면 만들지 않음)
+const UD = 6.3, GR = .065, GRMAX = .1;
+// 끝점에서 바깥 방향 u로 이어지는 땅 위 차도(roadG)를 따라 최대 maxL m
+function follow(p, u, maxL) {
+  const path = [p]; let tip = p, ud = u, L = 0, w = 0;
+  for (let k = 0; k < 60 && L < maxL; k++) {
+    let best = null, bs = .5;
+    for (const s of roadG.at(tip[0], tip[1])) {
+      if (segD(tip[0], tip[1], s[0], s[1], s[2], s[3]) > 2.5) continue;
+      for (const [a, b] of [[[s[0], s[1]], [s[2], s[3]]], [[s[2], s[3]], [s[0], s[1]]]]) {
+        const v = dir(a, b), ahead = (b[0] - tip[0]) * ud[0] + (b[1] - tip[1]) * ud[1];
+        if (v[0] * ud[0] + v[1] * ud[1] > .85 && ahead > bs) { bs = ahead; best = [b, s[4]]; }
+      }
+    }
+    if (!best) break;
+    const q = best[0]; L += Math.hypot(q[0] - tip[0], q[1] - tip[1]); ud = dir(tip, q); tip = q; w = Math.max(w, best[1] * 2); path.push(q);
+  }
+  return { path, L, w };
+}
+function ramp(end, u, y0) {
+  const need = (ht(...end) + 2 - y0) / GR + 20, { path, w } = follow(end, u, need);
+  if (path.length < 2) return null;
+  const R = resample(path, 2), d = [0];
+  for (let i = 1; i < R.length; i++) d.push(d[i - 1] + Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1]));
+  let n = R.findIndex((p, i) => y0 + d[i] * GR >= ht(...p) - .02), g = GR;
+  if (n < 0) { n = R.length - 1; g = (ht(...R[n]) - y0) / d[n]; if (!(g <= GRMAX) || d[n] < 25) return null; }
+  if (n < 2) return null;
+  const P = R.slice(0, n + 1);
+  const Y = P.map((p, i) => Math.min(y0 + d[i] * g, ht(...p)));
+  // 입구 쪽 땅이 둑처럼 높아 몇 m 만에 땅에 닿는 곳(진입로라 보기 어려움)은 빼고
+  if (Y.at(-1) - Y[0] < 3 || d[n] < 20) return null;
+  if (P.some(p => inBldg(...p))) return null;
+  // 1 m 넘게 판 자리를 가로지르는 땅 위 차도가 있으면 (실제로는 덮인 구간이어야 함) 만들지 않는다
+  for (let i = 1; i < P.length; i++) {
+    if (ht(...P[i]) - Y[i] < 1) continue;
+    const u = dir(P[i - 1], P[i]);
+    if (roadG.at(...P[i]).some(s => { const v = dir([s[0], s[1]], [s[2], s[3]]); return Math.abs(u[0] * v[0] + u[1] * v[1]) < .5 && segD(P[i][0], P[i][1], s[0], s[1], s[2], s[3]) < s[4]; })) return null;
+  }
+  return { P, Y, w };
+}
+let nTu = 0, nUp = 0, nNm = 0;
 for (const ch of chains(tun)) {
   const P = resample(ch.P, 4), L = len(P);
-  if (L < 80) continue;
+  if (L < 15) continue;
   const g0 = ht(...P[0]), g1 = ht(...P.at(-1));
   const d = [0]; for (let i = 1; i < P.length; i++) d.push(d[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   const Y = d.map(s => g0 + (g1 - g0) * s / L);
   const cover = P.filter((p, i) => ht(...p) - Y[i] > 7).length / P.length;
-  if (cover < .5) continue;
-  const at = s => { let i = 1; while (i < d.length - 1 && d[i] < s) i++; const t = (s - d[i - 1]) / (d[i] - d[i - 1] || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t, Y[i - 1] + (Y[i] - Y[i - 1]) * t]; };
-  const a = at(0), ai = at(12), bi = at(L - 12), b = at(L);
-  const w = ch.cls.some(c => c === 'motorway' || c === 'trunk') ? 11 : ch.cls.some(c => c === 'primary' || c === 'secondary') ? 9.5 : 7.5;
-  push(2, w, [a, ai, bi, b].map(p => [p[0], p[1]]), [a[2], ai[2], bi[2], b[2]]); nTu++;
-  console.log(`[tunnel] ${ch.nm || '(이름 없음)'} ${Math.round(L)} m cover ${(cover * 100).toFixed(0)}%`);
+  const at = (s, Yv) => { let i = 1; while (i < d.length - 1 && d[i] < s) i++; const t = (s - d[i - 1]) / (d[i] - d[i - 1] || 1); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t, Yv[i - 1] + (Yv[i] - Yv[i - 1]) * t]; };
+  const cls = ch.cls, nm = ch.tn;
+  const w0 = cls.some(c => c === 'motorway' || c === 'trunk') ? 11 : cls.some(c => c === 'primary' || c === 'secondary') ? 9.5 : 7.5;
+  if (cover >= .5) {
+    if (L < 80) continue;
+    const a = at(0, Y), ai = at(12, Y), bi = at(L - 12, Y), b = at(L, Y);
+    push(2, w0, [a, ai, bi, b].map(p => [p[0], p[1]]), [a[2], ai[2], bi[2], b[2]], nm); nTu++; if (nm) nNm++;
+    console.log(`[tunnel] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m cover ${(cover * 100).toFixed(0)}%`);
+    continue;
+  }
+  // 지하차도: 양 끝 진입로가 모두 있어야 만든다
+  const ya = g0 - UD, yb = g1 - UD;
+  const ra = ramp(P[0], dir(P[1], P[0]), ya), rb = ramp(P.at(-1), dir(P.at(-2), P.at(-1)), yb);
+  if (!ra || !rb) continue;
+  const w = Math.max(6, Math.min(16, ra.w || rb.w || w0));
+  const k = Math.min(12, L / 2), a = at(0, Y), ai = at(k, Y), bi = at(L - k, Y), b = at(L, Y);
+  push(4, w, [a, ai, bi, b].map(p => [p[0], p[1]]), [ya, ya + (yb - ya) * k / L, yb - (yb - ya) * k / L, yb], nm);
+  push(3, w, ra.P, ra.Y); push(3, w, rb.P, rb.Y);
+  nUp++; if (nm) nNm++;
+  console.log(`[underpass] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m, ramps ${Math.round(len(ra.P))}/${Math.round(len(rb.P))} m, w ${w.toFixed(1)}`);
 }
 
+const named = items.map((it, i) => [i, Buffer.from(it.nm || '')]).filter(([, b]) => b.length && b.length < 256);
 let bytes = 8;
 for (const it of items) bytes += 4 + it.P.length * 10;
+bytes += 2 + named.reduce((n, [, b]) => n + 3 + b.length, 0);
 const buf = Buffer.alloc(bytes);
 let o = buf.writeUInt32LE(0x52545352, 0);
 o = buf.writeUInt32LE(items.length, o);
@@ -286,5 +349,8 @@ for (const it of items) {
   o = buf.writeUInt8(it.type, o); o = buf.writeUInt8(Math.round(it.w * 10), o); o = buf.writeUInt16LE(it.P.length, o);
   it.P.forEach((p, i) => { o = buf.writeInt32LE(Math.round(p[0] * 10), o); o = buf.writeInt32LE(Math.round(p[1] * 10), o); o = buf.writeInt16LE(Math.round(it.Y[i] * 10), o); });
 }
+// 이름 부록: u16 개수, (u16 항목 번호, u8 길이, UTF-8) (Overture 구간 이름 규칙의 실제 터널,지하차도 이름만)
+o = buf.writeUInt16LE(named.length, o);
+for (const [i, b] of named) { o = buf.writeUInt16LE(i, o); o = buf.writeUInt8(b.length, o); o += b.copy(buf, o); }
 fs.writeFileSync(OUT, buf);
-console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
