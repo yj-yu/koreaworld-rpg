@@ -1,5 +1,5 @@
 // NPC 장소별 일상 (번들 밖 모듈, src/npc/index.js가 준비 뒤 한 번 불러옴. 실패하면 기존 군중 그대로)
-//   mul: 출퇴근 시간 지하철역 주변, 등하교 시간 학교 주변 청크의 보행 인파 배율
+//   mul: 출퇴근 시간 지하철역 주변, 등하교 시간 학교 주변, 밤 번화가(홍대, 이태원, 강남역, 신촌, 건대) 청크의 보행 인파 배율
 //   ar : 새로 나오는 군중의 모습 (학교 앞 아이, 학생 / 역 앞 직장인 / 공원 어르신), 확률은 places.json k
 //   seat, free: 쉬는 시민이 앉을 근처 빈 벤치 고르기, 비우기 (한 벤치 한 명)
 //   ex : 걷지 않고 서 있는 사람 (노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
@@ -10,7 +10,8 @@ const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Mat
 
 export async function create({ getJ, toX, toZ, scene, ar, THREE }) {
   const [P, HR] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => [])]), K = P.k, G = 300, grid = new Map();
-  const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]);
+  const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
+  const nite = (x, z, h, r = K.ntR) => inW(h, K.night) && nts.some(([a, b]) => hypot(a - x, b - z) < r);
   // 한강 공원 근처 아침(5:30~8:30), 저녁(18:30~22) 러너: 새로 나오는 군중 중 K.runP 비율
   const runner = (x, z, h, seed) => inW(h, K.run) && (seed >>> 7) % 100 < K.runP * 100 && han.some(([a, b]) => hypot(a - x, b - z) < K.runR);
   const put = (x, z, v) => { const k = floor(x / G) + ',' + floor(z / G); (grid.get(k) || grid.set(k, []).get(k)).push(v); };
@@ -70,13 +71,14 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE }) {
     },
     free: k => seats.delete(k),
     mul(x, z, h, we) {
-      return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1);
+      return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1) * (nite(x, z, h) ? K.ntMul * (we ? K.ntWe : 1) : 1);
     },
     act: (x, z, h, seed) => runner(x, z, h, seed) ? 'exercise_run' : null,
     ar(x, z, h, we, seed, zone) {
       if (runner(x, z, h, seed)) return ar[2 + (seed & 1)];
       const u = (seed >>> 5) % 1000 / 1000, g = seed & 1, s = near(x, z, K.scR * .7, sch(h, we));
       if (s && u < K.scAr) return ar[s[2] ? 2 + g : 5 + g];
+      if (u < K.ntAr && nite(x, z, h, K.ntR * .8)) return ar[2 + g];
       if (rush(h, we) && u < K.stAr && near(x, z, K.stR * .6, p => p[2] < 0)) return ar[g];
       if (zone === 'park' && inW(h, K.park) && u < K.parkAr) return ar[7 + g];
       return null;
