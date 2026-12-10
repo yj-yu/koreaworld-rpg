@@ -155,8 +155,9 @@ export function createNpcManager(
     for (const b of coll.extra || []) if (b.x1 >= xLo && b.x0 <= xHi && b.z1 >= zLo && b.z0 <= zHi) bldgs.push(b);
     const chs = [];
     for (const w of streamer.roadWaysAround?.(mid(tx), mid(tz), 10) || []) {
-      if (w.c < 1 || w.c > 4 || w.bridge || w.ys || !(w.pts?.length > 1)) continue;
-      const P = w.pts, hw = w.w * .5, cands = w.c <= 1 ? [[hw + 1.9, .46], [hw + .9, .18]] : w.c <= 3 ? [[hw + 1.45, .34], [hw + .9, .18]] : [[hw + .9, .18]];
+      // 골목(5), 보행로(6): 보도 없이 길 전체가 보행 공간 (명동 같은 보행가). 길 가운데 양쪽 두 줄, 번화가(상업, 역세권)에서만
+      if (w.c < 1 || w.c > 6 || w.bridge || w.ys || !(w.pts?.length > 1)) continue;
+      const pw = w.c > 4, P = w.pts, hw = w.w * .5, cands = pw ? [[hw * .4, .2]] : w.c <= 1 ? [[hw + 1.9, .46], [hw + .9, .18]] : w.c <= 3 ? [[hw + 1.45, .34], [hw + .9, .18]] : [[hw + .9, .18]];
       for (const s of [1, -1]) {
         let raw = [], rLen = 0;
         const flush = () => {
@@ -174,8 +175,8 @@ export function createNpcManager(
                 if (b.k === 3 || b.k === 7 || bh >= 20) cv += ar * cl(bh / 3.3, 1, 30); else if (b.k === 4) cc++; else rc++;
               }
               const ds = minDist(subPts, mx, mz), slp = hy(heightAt(mx + 14, mz) - heightAt(mx - 14, mz), heightAt(mx, mz + 14) - heightAt(mx, mz - 14)) / 28;
-              const hab = evalHab(coverAt(mx, mz), my, slp, w.c, fb, nb, cv, rc, cc, ds, min(ds, minDist(hubPts, mx, mz)));
-              if (hab) {
+              const hab = evalHab(coverAt(mx, mz), my, slp, min(4, w.c), fb, nb, cv, rc, cc, ds, min(ds, minDist(hubPts, mx, mz)));
+              if (hab && (!pw || /com|sub/.test(hab[1]))) {
                 const p = [raw[0][0], raw[0][1]], u = [0]; let lw = raw[0][3], l = 0;
                 for (let i = 1; i < raw.length; i++) {
                   const [cx, cz, , clw] = raw[i], px0 = p.at(-2), pz0 = p.at(-1); lw = min(lw, clw);
@@ -200,8 +201,8 @@ export function createNpcManager(
             const t = j / stp, bx = x0 + (x1 - x0) * t, bz = z0 + (z1 - z0) * t;
             let vx = 0, vz = 0, sy = -1e9, lw = 0;
             for (const [off, w2] of cands) {
-              const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = swA(tx2, tz2);
-              if (y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) { vx = tx2; vz = tz2; sy = y2; lw = w2; break; }
+              const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = pw ? heightAt(tx2, tz2) : swA(tx2, tz2);
+              if (pw ? rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3 : y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) { vx = tx2; vz = tz2; sy = y2; lw = w2; break; }
             }
             if (sy <= -1e8) { flush(); continue; }
             const last = raw.at(-1), ds = last ? d2(vx, vz, last[0], last[1]) : 0;
@@ -273,7 +274,8 @@ export function createNpcManager(
     const bx = ax + dx * t, bz = az + dz * t, d = fl ? (((hs0 >>> 4) % 1e3) / 1e3 < .5 + .5 * cl(fl[2] * (dx * fl[0] + dz * fl[1]) / L, -.9, .9) ? 1 : -1) : hs0 & 2 ? 1 : -1, ux = dx / L * d, uz = dz / L * d;
     const ln = ch.w >= .3 ? min(ch.w, .38) * (.5 + (hs0 % 5) * .1) : 0;
     let x = bx - uz * ln, z = bz + ux * ln;
-    if (!swOk(x, z)) { x = bx; z = bz; if (!swOk(x, z)) return null; }
+    const okP = (x, z) => ch.c > 4 ? rfA(x, z) <= -1e8 : swOk(x, z);
+    if (!okP(x, z)) { x = bx; z = bz; if (!okP(x, z)) return null; }
     return placed.every(q => d2(q[0], q[1], x, z) >= gap)
       ? { ch, pts: P, vi: d > 0 ? si + 1 : si, d, ln, x, z, sw: ui.sw[ch.c] || .23, yaw: atan2(ux, uz), zone: ch.zn, _tv: -1 } : null;
   }
@@ -713,68 +715,12 @@ export function createNpcManager(
     // [ARCH-3g] 아키타입별 InstancedMesh(메인, 그림자 각 DC, 창동 중거리 6+6) → 병합 지오메트리 InstancedMesh 1개(메인 1 + 그림자 1).
     // 정점 aKd(아키타입) ≠ 인스턴스 aAnim.z면 정점 셰이더 첫머리에서 반환해 그리지 않는다(본 조회 생략). 그림자는 기존과 같은 기본 깊이 재질(본 애니메이션 없음)에 같은 접기만 더한 customDepthMaterial.
     // 보이는 시민 수십 명 × 병합 정점 수천 개라 정점 비용은 작다. 속성 형식이 예상과 다르면 기존 아키타입별 경로.
-    // 모든 시민 아키타입(머리 본 5) 정면에 귀여운 검은 점 눈 2개 추가 (추가 드로우 콜 0, GLB 해시 불변)
-    const addCuteEyes = g => {
-      if (!g?.attributes?.position || !g.attributes.normal || !g.attributes.color || !g.attributes.uv) return g;
-      const pos = g.attributes.position.array, uv = g.attributes.uv.array, nv0 = g.attributes.position.count;
-      let y0 = 9, y1 = -9;
-      for (let i = 0; i < nv0; i++) if ((Math.round(uv[i * 2]) >> 8) === 5) { const y = pos[i * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      if (!(y1 > y0 + .08)) return g;
-      const h = y1 - y0, eyeY = y0 + h * .44, dx = h * .135;
-      let zF = -9, xS = 0, xN = 0;
-      for (let i = 0; i < nv0; i++) {
-        if ((Math.round(uv[i * 2]) >> 8) !== 5) continue;
-        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-        if (abs(y - eyeY) < h * .14 && abs(x) < h * .22) { if (z > zF) zF = z; xS += x; xN++; }
-      }
-      if (zF < -1) return g;
-      const cx = xN ? xS / xN : 0, ez = zF + .003, rx = h * .044, ry = h * .05, rz = h * .028;
-      // 각 눈 = 6정점 8삼각형 작은 구슬(octahedron), 2개 = 12정점 16삼각형
-      const eP = new Float32Array(36), eN = new Float32Array(36), eC = new Float32Array(36), eU = new Float32Array(24), eI = [];
-      const D = [[0, 0, 1], [1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, -1]];
-      const F = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]];
-      for (let e = 0; e < 2; e++) {
-        const ex = cx + (e ? dx : -dx), b = e * 6;
-        for (let k = 0; k < 6; k++) {
-          const [ux, uy, uz] = D[k], v = b + k;
-          eP[v * 3] = ex + ux * rx; eP[v * 3 + 1] = eyeY + uy * ry; eP[v * 3 + 2] = ez + uz * rz;
-          eN[v * 3] = ux; eN[v * 3 + 1] = uy; eN[v * 3 + 2] = uz;
-          eC[v * 3] = .012; eC[v * 3 + 1] = .012; eC[v * 3 + 2] = .016;
-          eU[v * 2] = 5 * 256 + 5; eU[v * 2 + 1] = 1;
-        }
-        for (const [a, c2, d2] of F) eI.push(nv0 + b + a, nv0 + b + c2, nv0 + b + d2);
-      }
-      const catF = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
-      const g2 = new THREE.BufferGeometry();
-      g2.setAttribute('position', new THREE.BufferAttribute(catF(pos, eP), 3));
-      g2.setAttribute('normal', new THREE.BufferAttribute(catF(g.attributes.normal.array, eN), 3));
-      g2.setAttribute('color', new THREE.BufferAttribute(catF(g.attributes.color.array, eC), 3));
-      g2.setAttribute('uv', new THREE.BufferAttribute(catF(uv, eU), 2));
-      if (g.index) {
-        const oI = g.index.array, nI = new Uint32Array(oI.length + eI.length);
-        nI.set(oI); nI.set(eI, oI.length); g2.setIndex(new THREE.BufferAttribute(nI, 1));
-      }
-      g.dispose();
-      return g2;
-    };
-    let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g ? addCuteEyes(g) : g; });
+    const GX = await import(/* @vite-ignore */ new URL('npc/npc-geo.js', D.baseURI).href).then(m => m.create(THREE), () => null);
+    let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g && GX ? GX.eyes(g) : g; });
     const AT = ['position', 'normal', 'color', 'uv'], cap = MAX_VIS * 2;
-    if (gs.some(g => g) && gs.every(g => !g || AT.every(k => g.attributes[k]?.array instanceof Float32Array && !g.attributes[k].normalized))) {
+    if (GX && gs.some(g => g) && gs.every(g => !g || AT.every(k => g.attributes[k]?.array instanceof Float32Array && !g.attributes[k].normalized))) {
       if (!gs.every(g => !g || g.index)) gs = gs.map(g => g?.index ? g.toNonIndexed() : g);
-      const G = new THREE.BufferGeometry(), cat = (arrs, C = Float32Array) => { const o = new C(arrs.reduce((n, x) => n + x.length, 0)); let q = 0; for (const x of arrs) o.set(x, q), q += x.length; return o; };
-      const A = AT.map(() => []), kd = [], I = [];
-      let nv = 0;
-      gs.forEach((g, idx) => {
-        if (!g) return;
-        const n = g.attributes.position.count;
-        AT.forEach((k, j) => A[j].push(g.attributes[k].array));
-        kd.push(new Float32Array(n).fill(idx));
-        if (g.index) I.push(Uint32Array.from(g.index.array, v => v + nv));
-        nv += n;
-      });
-      AT.forEach((k, j) => G.setAttribute(k, new THREE.BufferAttribute(cat(A[j]), gs.find(g => g).attributes[k].itemSize)));
-      G.setAttribute('aKd', new THREE.BufferAttribute(cat(kd), 1));
-      if (I.length) G.setIndex(new THREE.BufferAttribute(cat(I, Uint32Array), 1));
+      const G = GX.merge(gs);
       const b = new THREE.Sphere(new THREE.Vector3(), 230), dm = new MeshDepthMaterial();
       dm.onBeforeCompile = sh => fold(sh, 'attribute vec3 aAnim;');
       const m = Object.assign(new THREE.InstancedMesh(G, cMat, cap), { count: 0, castShadow: true, visible: false, boundingSphere: b, customDepthMaterial: dm });

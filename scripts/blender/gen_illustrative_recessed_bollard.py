@@ -5,6 +5,7 @@ Append `-- --recessed-seal` to export the unplaced pavement-contact variant.
 Append `-- --rounded-crown-groove` to export that variant with eased crown edges.
 Append `-- --slim-sleeve` to export the rounded variant with a 150 mm sleeve.
 Append `-- --molded-grain` to export the slim variant with a surface normal map.
+Append `-- --smooth-silhouette` to export the molded variant with 32-sided rings.
 """
 import argparse
 import math
@@ -25,6 +26,7 @@ RECESSED_SEAL_FILENAME = "seoul-bollard-illustrative-recessed-seal.glb"
 ROUNDED_GROOVE_FILENAME = "seoul-bollard-illustrative-rounded-crown-groove.glb"
 SLIM_SLEEVE_FILENAME = "seoul-bollard-illustrative-slim-sleeve.glb"
 MOLDED_GRAIN_FILENAME = "seoul-bollard-illustrative-molded-grain.glb"
+SMOOTH_SILHOUETTE_FILENAME = "seoul-bollard-illustrative-smooth-silhouette.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
 SIDES = 20
@@ -132,7 +134,7 @@ PROFILE = (
 def split_band_joint(mesh, lower, upper):
     # Place the joint on a rear-facing facet. Split the two shared
     # circumferential edges so both chamfers stay connected to the strip.
-    index = SIDES // 4
+    index = len(lower) // 4
     starts = (lower[index], upper[index])
     ends = (lower[index + 1], upper[index + 1])
     edges = [mesh.edges.get((start, end)) for start, end in zip(starts, ends)]
@@ -241,10 +243,12 @@ def main():
     variant.add_argument("--rounded-crown-groove", action="store_true")
     variant.add_argument("--slim-sleeve", action="store_true")
     variant.add_argument("--molded-grain", action="store_true")
+    variant.add_argument("--smooth-silhouette", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     profile = PROFILE
     filename = FILENAME
-    slim_sleeve = args.slim_sleeve or args.molded_grain
+    molded_grain = args.molded_grain or args.smooth_silhouette
+    slim_sleeve = args.slim_sleeve or molded_grain
     rounded_groove = args.rounded_crown_groove or slim_sleeve
     if args.recessed_seal or rounded_groove:
         # Shallow molded reveal in the existing seal. Keep both lips and the
@@ -264,11 +268,15 @@ def main():
         filename = SLIM_SLEEVE_FILENAME
     if args.molded_grain:
         filename = MOLDED_GRAIN_FILENAME
+    sides = SIDES
+    if args.smooth_silhouette:
+        filename = SMOOTH_SILHOUETTE_FILENAME
+        sides = 32
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
     sleeve_colors = {}
-    angles = [math.tau * i / SIDES for i in range(SIDES)]
+    angles = [math.tau * i / sides for i in range(sides)]
     rings = []
     for height, radius, color in profile:
         radius *= radial_scale
@@ -295,8 +303,8 @@ def main():
 
     mesh.faces.new(reversed(rings[0]))
     for (height, _, _), lower, upper in zip(profile, rings, rings[1:]):
-        for i in range(SIDES):
-            j = (i + 1) % SIDES
+        for i in range(sides):
+            j = (i + 1) % sides
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
             face.smooth = True
             face.material_index = int(BAND_BOTTOM <= height < BAND_TOP)
@@ -319,7 +327,7 @@ def main():
         groove_edge = not rounded_groove and radius in CROWN_GROOVE_RADII
         if not (sleeve_seam or groove_edge):
             continue
-        for i in range(SIDES):
+        for i in range(sides):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
 
     band_face_rings = [ring for (height, _, _), ring in zip(profile, rings)
@@ -336,7 +344,7 @@ def main():
                 loop[colors] = sleeve_colors[loop.vert]
 
     sleeve_material = make_pbr_material("Matte sleeve", roughness=0.84, metallic=0.0)
-    if args.molded_grain:
+    if molded_grain:
         mesh.normal_update()
         add_molded_grain(sleeve_material, add_grain_uvs(mesh, profile, rings, radial_scale))
     asset = bpy.data.meshes.new("Asset")
@@ -357,7 +365,7 @@ def main():
         export_format="GLB",
         use_selection=True,
         export_yup=True,
-        export_texcoords=args.molded_grain,
+        export_texcoords=molded_grain,
         export_extras=True,
         export_animations=False,
     )

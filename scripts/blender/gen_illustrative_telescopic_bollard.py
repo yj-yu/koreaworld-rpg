@@ -9,8 +9,10 @@ Pass -- --splash-weathering to export the unplaced shaft finish study.
 Pass -- --rounded-band-shoulders to export the unplaced band edge study.
 Pass -- --matte-steel to export the unplaced low-gloss steel study.
 Pass -- --band-seam to export the unplaced visibility film with a butt joint.
+Pass -- --brushed-steel to export the unplaced axial brush finish.
 """
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -31,6 +33,7 @@ SPLASH_FILENAME = "seoul-bollard-illustrative-telescopic-splash-weathering.glb"
 ROUNDED_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-rounded-band-shoulders.glb"
 MATTE_STEEL_FILENAME = "seoul-bollard-illustrative-telescopic-matte-steel.glb"
 BAND_SEAM_FILENAME = "seoul-bollard-illustrative-telescopic-band-seam.glb"
+BRUSHED_FILENAME = "seoul-bollard-illustrative-telescopic-brushed-steel.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -130,10 +133,51 @@ def round_band_shoulders(profile, crisp_rings):
     return rounded_profile, rounded_crisp_rings
 
 
+def add_axial_brushing(mesh, material, first_profile_face, profile_face_count):
+    """Map a periodic roughness grain onto the raised shaft."""
+    width, height = 256, 16
+    image = bpy.data.images.new("Axial steel roughness", width, height, alpha=False)
+    image.colorspace_settings.name = "Non-Color"
+    rng = random.Random(421)
+    grain = [rng.uniform(-0.12, 0.12) for _ in range(width)]
+    phase = [rng.uniform(0, math.tau) for _ in range(width)]
+    pixels = []
+    for row in range(height):
+        for offset, angle in zip(grain, phase):
+            roughness = 0.37
+            if 2 <= row <= height - 3:
+                roughness += offset + 0.028 * math.sin(angle + row * 0.45)
+            pixels.extend((0.0, roughness, 1.0, 1.0))
+    image.pixels.foreach_set(pixels)
+    image.pack()
+
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    channels = nodes.new("ShaderNodeSeparateColor")
+    links.new(texture.outputs["Color"], channels.inputs["Color"])
+    bsdf = nodes.get("Principled BSDF")
+    links.new(channels.outputs["Green"], bsdf.inputs["Roughness"])
+
+    uv = mesh.uv_layers.new(name="Axial brushing")
+    shaft_start = first_profile_face + 8 * SIDES
+    for polygon in mesh.polygons:
+        on_shaft = shaft_start <= polygon.index < profile_face_count
+        seam = on_shaft and (polygon.index - first_profile_face) % SIDES == SIDES - 1
+        for loop_index in polygon.loop_indices:
+            vertex_index = mesh.loops[loop_index].vertex_index
+            side = vertex_index % SIDES
+            u = 1.0 if seam and side == 0 else side / SIDES
+            z = mesh.vertices[vertex_index].co.z
+            v = 0.20 + 0.60 * z / PROFILE[-1][1] if on_shaft else 0.5 / height
+            uv.data[loop_index].uv = (u, v)
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     variants = ("--flush-grip", "--beveled-grip", "--rolled-lip", "--satin-band", "--splash-weathering",
-                "--rounded-band-shoulders", "--matte-steel", "--band-seam")
+                "--rounded-band-shoulders", "--matte-steel", "--band-seam", "--brushed-steel")
     if args and (len(args) != 1 or args[0] not in variants):
         raise ValueError(f"Expected at most one variant from {', '.join(variants)}")
     beveled_grip = args == ["--beveled-grip"]
@@ -141,6 +185,7 @@ def main():
     satin_band = args == ["--satin-band"]
     splash_weathering = args == ["--splash-weathering"]
     matte_steel = args == ["--matte-steel"]
+    brushed_steel = args == ["--brushed-steel"]
     profile = PROFILE
     crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
     filename = GRIP_FILENAME if flush_grip else FILENAME
@@ -150,6 +195,8 @@ def main():
         filename = SATIN_BAND_FILENAME
     if matte_steel:
         filename = MATTE_STEEL_FILENAME
+    if brushed_steel:
+        filename = BRUSHED_FILENAME
     if args == ["--rolled-lip"]:
         # Roll the exposed edge over a 5 mm quarter round. Maintain the
         # socket footprint, top height and inner wiper seat.
@@ -252,6 +299,8 @@ def main():
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
         polygon.use_smooth = first_profile_face <= polygon.index < profile_face_count
+    if brushed_steel:
+        add_axial_brushing(mesh, mesh.materials[STEEL], first_profile_face, profile_face_count)
     # Isolate planar ledges from the long walls to keep the base and tape
     # edges crisp. Leave the rolled crown rings smooth across their bends.
     for edge in mesh.edges:
@@ -269,7 +318,7 @@ def main():
         export_format="GLB",
         use_selection=True,
         export_yup=True,
-        export_texcoords=False,
+        export_texcoords=brushed_steel,
         export_extras=True,
         export_animations=False,
     )

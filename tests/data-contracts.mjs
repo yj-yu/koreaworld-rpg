@@ -70,9 +70,9 @@ const consumers = {
   'npc/routines.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
   'phone.json': ['public/phone/phone.js'],
-  'quests-catalog.json': ['src/quests/index.js'],
-  'racing-circuits.json': ['src/racing/index.js'],
-  'racing-meta.json': ['src/racing/index.js'],
+  'quests-catalog.json': ['public/quests/quests.js'],
+  'racing-circuits.json': ['public/racing/racing.js'],
+  'racing-meta.json': ['public/racing/racing.js'],
   'road-names/index.json': ['src/traffic/index.js'],
   'intersections.json': ['src/traffic/index.js'],
   'sign-brands.json': ['src/streamer.js'],
@@ -94,7 +94,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js', 'public/quests/quests.js', 'public/racing/racing.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();

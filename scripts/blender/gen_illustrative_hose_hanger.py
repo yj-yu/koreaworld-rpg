@@ -13,6 +13,7 @@ import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-hose-hanger-illustrative.glb"
 ROUNDED_PLATE_FILENAME = "seoul-hose-hanger-illustrative-rounded-mount.glb"
+ROUNDED_LIP_FILENAME = "seoul-hose-hanger-illustrative-rounded-lip.glb"
 COATED_STEEL = (0.28, 0.34, 0.31)
 ZINC = (0.64, 0.65, 0.62)
 HALF_SWEEP = math.radians(60)
@@ -29,19 +30,30 @@ SADDLE_SECTION = (
 )
 
 
-def curved_saddle():
+def curved_saddle(rounded_lip=False):
     saddle = bmesh.new()
     steps = 16
+    profile = SADDLE_SECTION
+    if rounded_lip:
+        # Round the exposed outer corner while keeping the lip height and setback.
+        depth, height = profile[3]
+        radius = 0.003
+        arc = tuple(
+            (depth - radius + radius * math.cos(angle),
+             height - radius + radius * math.sin(angle))
+            for angle in (math.pi * step / 12 for step in range(7))
+        )
+        profile = profile[:3] + arc + profile[4:]
     sections = []
     for step in range(steps + 1):
         angle = HALF_SWEEP * (2 * step / steps - 1)
         sections.append([
             saddle.verts.new((radius * math.sin(angle), -depth, radius * math.cos(angle)))
-            for depth, radius in SADDLE_SECTION
+            for depth, radius in profile
         ])
     for left, right in zip(sections, sections[1:]):
-        for i in range(len(SADDLE_SECTION)):
-            j = (i + 1) % len(SADDLE_SECTION)
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
             saddle.faces.new((left[i], left[j], right[j], right[i]))
     saddle.faces.new(sections[0][::-1])
     saddle.faces.new(sections[-1])
@@ -94,6 +106,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--blockout", type=Path, help="export the rectangular baseline here")
     mode.add_argument("--rounded-mount", action="store_true", help="export the rounded mounting plate variant")
+    mode.add_argument("--rounded-lip", action="store_true", help="export the rounded saddle lip variant")
     parser.add_argument("--output", type=Path, help="override the GLB path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output:
@@ -101,7 +114,8 @@ def main():
 
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
-    plate = (rounded_mount() if args.rounded_mount
+    use_rounded_mount = args.rounded_mount or args.rounded_lip
+    plate = (rounded_mount() if use_rounded_mount
              else furniture.make_box(0.186, 0.008, 0.220, (0, -0.004, 0.110)))
     furniture.add_part(mesh, colors, plate, COATED_STEEL)
 
@@ -110,9 +124,9 @@ def main():
         slab = furniture.make_box(width, 0.147, 0.040, (0, -0.0785, 0.126))
         furniture.add_part(mesh, colors, slab, COATED_STEEL)
     else:
-        furniture.add_part(mesh, colors, curved_saddle(), COATED_STEEL, smooth=True)
+        furniture.add_part(mesh, colors, curved_saddle(args.rounded_lip), COATED_STEEL, smooth=True)
         fastener_axis = Matrix.Rotation(math.pi / 2, 3, "X")
-        mounting_heights = (0.186, 0.028) if args.rounded_mount else (0.186,)
+        mounting_heights = (0.186, 0.028) if use_rounded_mount else (0.186,)
         for x in (-0.056, 0.056):
             furniture.add_part(mesh, colors, support_gusset(x), COATED_STEEL)
             for z in mounting_heights:
@@ -124,11 +138,16 @@ def main():
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert all(face.calc_area() > 1e-9 for face in mesh.faces)
     # Smooth along the sweep while retaining the profile's formed edges.
+    smooth_angle = math.radians(16 if args.rounded_lip else 15)
     for edge in mesh.edges:
-        edge.smooth = edge.calc_face_angle() < math.radians(15)
+        edge.smooth = edge.calc_face_angle() < smooth_angle
 
     output = args.blockout or args.output
-    filename = ROUNDED_PLATE_FILENAME if args.rounded_mount else FILENAME
+    filename = FILENAME
+    if args.rounded_mount:
+        filename = ROUNDED_PLATE_FILENAME
+    elif args.rounded_lip:
+        filename = ROUNDED_LIP_FILENAME
     if output:
         furniture.OUT_DIR = str(output.resolve().parent)
         filename = output.name
