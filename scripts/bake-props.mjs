@@ -59,7 +59,23 @@ export const bakeRow = (slot, [x, y, z, yaw, sx = 1, sy = 1, sz = 1]) => {
 export function bakeSlot(name, rows, { dir, check = argv.includes('--check') } = {}) {
   const slot = FILES.indexOf(name);
   if (slot < 0) throw new Error(`[bake] FILES에 '${name}' 없음 — src/props/rooftop-props.js FILES 끝에 추가`);
-  const { PUB, MAN } = ctx(dir), man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500;
+  const { PUB, MAN } = ctx(dir);
+  // [BLDG-A5cu] lock: regen-bldg-derived runs independent bakes in parallel; bakeSlot reads bake.json, swaps its slot, then writes it with the tiles and index —
+  //   without serializing, a later writer would wipe an earlier one's slot (lost update), and a --check could see a write half done. Directory lock (mkdir is atomic); one older than 10 minutes counts as left by a crashed run and is removed.
+  const LOCK = path.join(path.dirname(MAN), '.bake.lock'), unlock = () => fs.rmSync(LOCK, { recursive: true, force: true });
+  for (let i = 0; ; i++) {
+    try { fs.mkdirSync(LOCK); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      try { if (Date.now() - fs.statSync(LOCK).mtimeMs > 600e3) { unlock(); continue; } } catch { continue; }
+      if (i === 200) console.log(`[bake] ${name}: waiting for another bake's lock (${LOCK})`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+  process.once('exit', unlock); // also released when process.exit(1) is called (the --check difference path)
+  try { return bakeSlotLocked(name, rows, slot, MAN, check); } finally { unlock(); process.removeListener('exit', unlock); }
+}
+function bakeSlotLocked(name, rows, slot, MAN, check) {
+  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500;
   const DATA = path.join(path.dirname(MAN), 'bake.json'), META = path.join(path.dirname(MAN), 'bake-meta.json'), rd = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
   // [A50] 옮기기: 예전 manifest.bake(청크 키 → 행),bakeMeta가 있으면 그것이 기존 행 — 쓰기 때 manifest에서 지움
   const legacy = !!man.bake, old = legacy ? Object.values(man.bake).flat() : rd(DATA) || [], names = (legacy ? man.bakeMeta : rd(META))?.names || FILES;
