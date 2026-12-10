@@ -24,6 +24,7 @@ Usage:
   Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
+  Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
 """
 import math
 import os
@@ -324,13 +325,14 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
 def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
                              gray_fence_collars=False, fence_base_fasteners=False,
-                             rounded_bollard_caps=False, flush_bands=False):
+                             rounded_bollard_caps=False, flush_bands=False,
+                             satin_top_strip=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
     rounded_bollard_caps = rounded_bollard_caps or flush_bands
     fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps
     gray_fence_collars = gray_fence_collars or fence_base_fasteners
-    eased_top_strip = eased_top_strip or gray_fence_collars
+    eased_top_strip = eased_top_strip or gray_fence_collars or satin_top_strip
 
     ANTHRACITE = (0.18, 0.20, 0.22)  # Seoul Design dark charcoal-gray steel
     STEEL_MID  = (0.34, 0.37, 0.40)  # Flanges & lower rail accent
@@ -408,7 +410,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if flush_bands:
+        if satin_top_strip:
+            filename = "seoul-bollard-fence-illustrative-satin-strip.glb"
+        elif flush_bands:
             filename = "seoul-bollard-fence-illustrative-flush-bands.glb"
         elif rounded_bollard_caps:
             filename = "seoul-bollard-fence-illustrative-rounded-bollard-caps.glb"
@@ -420,15 +424,21 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
             filename = "seoul-bollard-fence-illustrative-eased-top-strip.glb"
         else:
             filename = "seoul-bollard-fence-illustrative-material-finishes.glb"
+        surface_finishes = (
+            ("Matte stone and elastomer", {"roughness": 0.83, "metallic": 0.0},
+             (GRANITE, RUBBER_CAP)),
+            ("Satin visibility sheeting", {"roughness": 0.34, "metallic": 0.0},
+             (REFL_SILV, SAFETY_YLW)),
+        )
+        if satin_top_strip:
+            surface_finishes += (
+                ("Satin stainless top strip", {"roughness": 0.30, "metallic": 1.0},
+                 (STEEL_TOP,)),
+            )
         return finalize_and_export(
             filename, bm, cmap,
             roughness=0.49, metallic=0.38, illustrative=True,
-            surface_finishes=(
-                ("Matte stone and elastomer", {"roughness": 0.83, "metallic": 0.0},
-                 (GRANITE, RUBBER_CAP)),
-                ("Satin visibility sheeting", {"roughness": 0.34, "metallic": 0.0},
-                 (REFL_SILV, SAFETY_YLW)),
-            ),
+            surface_finishes=surface_finishes,
         )
     return finalize_and_export("seoul-bollard-fence.glb", bm, cmap, roughness=0.46, metallic=0.38)
 
@@ -690,6 +700,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-satin-strip" in sys.argv:
+        build_seoul_bollard_fence(satin_top_strip=True)
+        return
     if "--illustrative-fence-flush-bands" in sys.argv:
         build_seoul_bollard_fence(flush_bands=True)
         return
