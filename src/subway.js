@@ -96,8 +96,8 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
 
   const setEx = (st, bx, bz, by) => { const dx = Ms(by), dz = Mc(by); st.exitX = bx; st.exitZ = bz; st.exitYaw = by; st.totemX = bx - dx * 3.8; st.totemZ = bz - dz * 3.8; st.spawnX = bx - dx * 3.2; st.spawnZ = bz - dz * 3.2; };
   const exXZ = e => [(e[1] - O.lon) * O.kx, -(e[0] - O.lat) * O.kz, e[2] * PI / 180];
-  // 캐노피 입구(모델 -z, 역명판 쪽)가 역 중심을 보게 (scripts/build-station-exits.mjs 와 같은 규칙)
-  const fcC = (st, x, z, y) => [x, z, Ms(y) * (x - st.x) + Mc(y) * (z - st.z) < 0 ? y + PI : y];
+  // 캐노피 입구(모델 -z, 역명판 쪽)가 역 중심 반대쪽을 보게 (scripts/build-station-exits.mjs 와 같은 규칙)
+  const fcC = (st, x, z, y) => [x, z, Ms(y) * (x - st.x) + Mc(y) * (z - st.z) > 0 ? y + PI : y];
   function snapSt(st, useC) {
     if (st.exits?.length) return setEx(st, ...exXZ(st.exits[0]));
     const segs = st._ns.slice(); if (useC && streamer?.roadSegsAround) segs.push(...streamer.roadSegsAround(st.x, st.z, 85, 5));
