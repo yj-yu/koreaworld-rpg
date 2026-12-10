@@ -69,17 +69,17 @@ export function createUnivOnline({ scene, st, onToast, deps = {} }) {
     .catch(e => { loading = null; console.warn('online', e); onToast?.('⚠️ 함께하기 모듈을 받지 못했어요'); throw e; }));
   const join = (room, name) => load().then(l => l.join(room, name));
   const leave = () => live?.leave();
-  const status = () => live?.status() || { state: 'offline', room: cleanRoom(saved.room), count: 0, endpoint: DEFAULT_SERVER };
+  const status = () => live?.status() || { state: 'offline', room: 'seoul', count: 0, endpoint: DEFAULT_SERVER };
   const inviteUrl = () => { const u = new URL(location.href); u.searchParams.set('room', status().room); u.searchParams.set('autojoin', '1'); return u.toString(); };
   const openHub = () => {
     const u = new URL(HUB_URL); u.searchParams.set('from', WORLD_ID);
     if (status().state === 'online') { u.searchParams.set('room', status().room); u.searchParams.set('autojoin', '1'); }
     window.open(u.toString(), '_blank', 'noopener');
   };
-  if (btn) { btn.textContent = '🌐 함께하기'; btn.title = '함께하기: 누르면 바로 같은 서울에 접속합니다 (채팅 Enter)'; btn.onclick = () => { btn.blur(); load().then(l => l.button()).catch(() => {}); }; }
+  if (btn) { btn.textContent = '🌐 함께하기'; btn.title = '함께하기 켜기: 누르면 바로 채널에 들어갑니다'; btn.onclick = () => { btn.blur(); load().then(l => l.button()).catch(() => {}); }; }
   if (hubBtn) hubBtn.onclick = () => { openHub(); hubBtn.blur(); };
   // 링크로 초대받았거나(?autojoin=1&room=) 지난번에 함께하기였으면 시작 후 바로 다시 붙습니다
-  const auto = q.get('autojoin') === '1' && q.get('room') ? q.get('room') : saved.on ? saved.room : null;
+  const auto = q.get('autojoin') === '1' && q.get('room') ? q.get('room') : saved.on ? 'seoul' : null;
   if (!navigator.webdriver && q.get('server') !== 'off' && auto) setTimeout(() => join(auto).catch(() => {}), 1200);
 
   return {

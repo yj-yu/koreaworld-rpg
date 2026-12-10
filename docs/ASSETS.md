@@ -665,3 +665,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 교회 옥상 십자가 (church-cross)
 - 위치: Overture Maps places 중 이름이 '교회'로 끝나는 곳(성당 제외, 1,808곳). `scripts/fetch-overture-churches.py` → `raw/overture/churches.json`(저장소 밖) → `scripts/bake-church-crosses.mjs` → `public/chunks/bake*.json`(1,081개). 점이 든 건물(없으면 12 m 안 건물) 지붕 가운데, 높이 6~25 m 건물만.
 - 모델: `scripts/gen-church-cross-glb.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 받침 3 m 위 십자가 9.2 m, 앞뒤 빨간 네온관은 밤에 빛난다. 십자가 유무,모양,크기는 추정(estimated).
+
+## 의류수거함, 분리수거함, 우체통 (clothes-bin, recycling-bins)
+- 위치: Overture Maps base/infrastructure `recycling`(recycling_type=container), `post_box`(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-park-amenities.py` → `scripts/bake-park-amenities.mjs`(의류수거함 339, 분리수거함 248, 우체통 42). 건물 벽에 붙여 찍힌 점은 4 m 안이면 벽 밖으로 내놓고 등을 벽에 댄다.
+- 모델: `scripts/gen-recycling-glbs.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 의류수거함 1.2 x 0.75 x 1.8 m, 분리수거함은 통 4개와 얇은 지붕. 우체통은 기존 seoul-postbox. 모양,색은 추정(estimated).

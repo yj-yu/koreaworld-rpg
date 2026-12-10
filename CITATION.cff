@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use KO-OP in your research or project, please cite it as below."
+type: software
+title: "KO-OP: A Playable Open-Data Digital Twin of Korea in the Browser"
+authors:
+  - name: "KO-OP Contributors"
+version: "0.1.0"
+date-released: "2026-12-10"
+license: MIT
+repository-code: "https://github.com/yj-yu/koreaworld-rpg"
+url: "https://yj-yu.github.io/koreaworld-rpg/"
+keywords:
+  - open world
+  - 3D city reconstruction
+  - Seoul
+  - Korea
+  - WebGL
+  - OpenStreetMap
+  - game

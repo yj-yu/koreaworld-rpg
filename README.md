@@ -80,6 +80,24 @@ node tests/korea-stream.mjs    # 전국 지형과 서울 경계 이음새
 node tests/npc-sim.mjs         # 시민 대화와 배치
 ```
 
+## 인용하기
+
+논문, 보고서, 다른 프로젝트에서 KO-OP(Korea World RPG)를 쓰거나 언급하셨다면 아래 BibTeX로 인용해 주세요. GitHub 저장소 오른쪽의 "Cite this repository" 버튼도 같은 정보([CITATION.cff](CITATION.cff))를 보여 줍니다.
+
+```bibtex
+@software{koop2026,
+  author       = {{KO-OP Contributors}},
+  title        = {KO-OP: A Playable Open-Data Digital Twin of Korea in the Browser},
+  year         = {2026},
+  version      = {0.1.0},
+  url          = {https://github.com/yj-yu/koreaworld-rpg},
+  note         = {Live demo: https://yj-yu.github.io/koreaworld-rpg/},
+  license      = {MIT}
+}
+```
+
+지도와 지형 데이터를 함께 쓰셨다면 아래 라이선스와 자료 출처의 원 제공처(OpenStreetMap, Overture Maps, ESA WorldCover 등)도 함께 표기해 주세요.
+
 ## 라이선스와 자료 출처
 
 - 소스 코드: [MIT License](LICENSE) (`src/`, `scripts/`, `tests/`)

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-10T23:55:45.827Z",
+ "generated": "2026-12-10T23:58:17.675Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 657243,
@@ -8,6 +8,7 @@
  "buildingOverlap": 0,
  "buildingOnRoad": 135,
  "buildingOnRoadNonBridge": 0,
+ "buildingOnCarriageway": 0,
  "campusBuildings": 0,
  "campusRoads": 0,
  "landmarkBuildings": 0,
@@ -1650,6 +1651,7 @@
   "bc": [],
   "rc": [],
   "lmc": [],
+  "cw": [],
   "slivers": [],
   "sliversTruncated": 0
  }
