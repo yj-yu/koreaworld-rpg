@@ -5,7 +5,7 @@
 // 출력: public/data/road-structures.bin (RSTR)
 //   헤더: u32 magic 'RSTR', u32 개수
 //   항목: u8 type (0 육교 상판, 1 계단, 2 터널), u8 폭*10, u16 점 수, 점마다 i32 x*10, i32 z*10, i16 y*10
-//   type 2 산악 터널, 4 지하차도 덮인 구간: 전체 경로 (y = 노면), 3 지하차도 진입로, 5 지형 구멍 자리(천장보다 땅이 낮은 구간)
+//   type 2 산악 터널, 4 지하차도 덮인 구간: 전체 경로 (y = 노면), 3 지하차도 진입로, 5 지형 구멍 자리(천장보다 땅이 낮은 구간), 6 방음벽(폭 칸 = 높이)
 // 높이: 육교 순수 높이 4.8 m + 상판 0.9 m (도로교 설계기준의 보도육교 최소 4.5 m 위, 추정치). 터널 노면은 양 끝 지면 선형 보간.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -347,6 +347,18 @@ for (const ch of chains(tun)) {
   console.log(`[underpass] ${nm || ch.nm || '(이름 없음)'} ${Math.round(L)} m, ramps ${Math.round(len(ra.P))}/${Math.round(len(rb.P))} m, w ${w.toFixed(1)}`);
 }
 
+// 4) 방음벽 (OSM wall=noise_barrier, type 6): 폭 칸 = 높이*10 (OSM height, 없으면 4 m 추정, 8 m에서 자름)
+//    y = 땅 높이, 고가 상판 옆(교량 차도 반폭 + 3 m 안)이면 -999 (워커가 상판 높이에 얹는다)
+let nNb = 0;
+for (const b of raw.nb || []) {
+  const P = resample(b.c.map(toXZ), 6);
+  if (len(P) < 10) continue;
+  const h = Math.min(8, b.h > 1.5 ? b.h : 4);
+  const onDeck = p => brG.at(...p).some(s => segD(p[0], p[1], s[0], s[1], s[2], s[3]) < s[4] + 3);
+  const Y = P.map(p => onDeck(p) ? -999 : ht(...p));
+  const [Q, Z] = simp(P, Y.map(y => y < -900 ? -999 : y), .5);
+  items.push({ type: 6, w: h, P: Q, Y: Z }); nNb++;
+}
 const named = items.map((it, i) => [i, Buffer.from(it.nm || '')]).filter(([, b]) => b.length && b.length < 256);
 let bytes = 8;
 for (const it of items) bytes += 4 + it.P.length * 10;
@@ -362,4 +374,4 @@ for (const it of items) {
 o = buf.writeUInt16LE(named.length, o);
 for (const [i, b] of named) { o = buf.writeUInt16LE(i, o); o = buf.writeUInt8(b.length, o); o += b.copy(buf, o); }
 fs.writeFileSync(OUT, buf);
-console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
+console.log(`[road-structures] footbridges ${nFb}, stairs ${nSt} (synthetic ${nSyn}), tunnels ${nTu}, underpasses ${nUp}, named ${nNm}, noise walls ${nNb}, ${(bytes / 1024).toFixed(1)} KB -> ${path.relative(ROOT, OUT)}`);
