@@ -200,7 +200,8 @@ function buildChunkMesh(buf, lod, skip) {
       const fls = () => { if (run.length > 1) parts.push(run); run = []; };
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i], [ux, uz, L] = sdir(a[0], a[1], b[0], b[1]), n = max(1, ceil((L || 1) / 8));
-        const hit = p => !!hanHit(p[0], p[1], ux, uz, m);
+        // 간선은 상판이 지면 위로 나온 곳부터만 지운다: 끝단 지중 매입 구간(최대 40 m)에서 지상 도로가 사라져 풀밭 틈이 보이던 문제
+        const hit = p => { if (!hanHit(p[0], p[1], ux, uz, m)) return false; if (m) return true; const y = hanHit(p[0], p[1], ux, uz, 3); return y == null || y >= ht(p[0], p[1]) - .25; };
         let prev = a, ph = hit(prev);
         if (i == 1 && !ph) run.push(prev);
         for (let k = 1; k <= n; k++) {

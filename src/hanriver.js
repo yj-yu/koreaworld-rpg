@@ -178,9 +178,11 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       const K = dk(d), dhw = d.w * 0.5, road = !rail && !(bi === 18 && di);
       // 사다리꼴 박스거더 스윕 (상면=차선 아스팔트 UV, 경사 복부 + 하면)
       const prof = [[dhw, 0], [-dhw, 0], [-dhw * 0.7, -d.t], [dhw * 0.7, -d.t]], cols = [road ? 0xffffff : DK, cS, CD, cS];
-      const R = K.map(([s, y]) => prof.map(([l, dy]) => pt(s, l, y + dy)));
+      // 도로 상판은 양 끝을 8 m 같은 높이로 연장한다: 지상 도로 마스크 끝과 상판 시작 사이 틈을 덮고, 겹치는 곳은 폴리곤 오프셋으로 지상 도로가 위에 그려진다
+      const KR = road ? [[d.sA - 8, d.yA - 0.06], ...K, [d.sB + 8, d.yB - 0.06]] : K;
+      const R = KR.map(([s, y]) => prof.map(([l, dy]) => pt(s, l, y + dy)));
       for (let i = 0; i + 1 < R.length; i++) {
-        const v0 = K[i][0] / 20, v1 = K[i + 1][0] / 20;
+        const v0 = KR[i][0] / 20, v1 = KR[i + 1][0] / 20;
         for (let j = 0; j < 4; j++) {
           const k = (j + 1) & 3;
           Dq(R[i][j], R[i + 1][j], R[i + 1][k], R[i][k], cols[j], [nx * (prof[j][0] + prof[k][0]), prof[j][1] + prof[k][1] + d.t, nz * (prof[j][0] + prof[k][0])], road && !j ? [0.0625, v0, 0.0625, v1, 1, v1, 1, v0] : 0);
@@ -292,13 +294,14 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   if (typeof document !== 'undefined') {
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
     const g = cv.getContext('2d');
-    for (const [c, w, xs] of [['#fff', 8, [0]], ['#bbc', 120, [8]], ['#3c414a', 100, [18]], ['#778', 1, [17, 118]], ['#eef', 2, [20, 114]], ['#f2bc2e', 2, [66, 69]]]) { g.fillStyle = c; xs.forEach(a => g.fillRect(a, 0, w, 256)); }
-    g.fillStyle = '#eef'; for (const a of [34, 50, 85, 101]) { g.fillRect(a, 16, 1.5, 96); g.fillRect(a, 144, 1.5, 96); }
+    // 아스팔트는 지상 청크 도로와 같은 톤(접속부 이음새 제거), 차선은 서울 일반도로 규격에 가깝게 6 m 칠,14 m 띄움(텍스처 v 1 = 20 m)
+    for (const [c, w, xs] of [['#fff', 8, [0]], ['#a9abb3', 120, [8]], ['#34383f', 100, [18]], ['#6c6f78', 1, [17, 118]], ['#d9dbe0', 1, [20, 116]], ['#e3b23a', 1, [66, 69]]]) { g.fillStyle = c; xs.forEach(a => g.fillRect(a, 0, w, 256)); }
+    g.fillStyle = '#d9dbe0'; for (const a of [34, 50, 85, 101]) g.fillRect(a, 40, 1, 77);
     deckTex = new THREE.CanvasTexture(cv);
     deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping; deckTex.colorSpace = THREE.SRGBColorSpace; deckTex.anisotropy = 4;
   }
 
-  const deckMat = new THREE.MeshStandardMaterial({ map: deckTex, vertexColors: true, roughness: 0.88, metalness: 0.06 });
+  const deckMat = new THREE.MeshStandardMaterial({ map: deckTex, vertexColors: true, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.25 }); // 청크 도로 mats.road와 같은 반사(r .94, mt .02, ev .25)
   const accentMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color(0xffe4b8), emissiveIntensity: 0, roughness: 0.42, metalness: 0.36 });
   const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   const fountainMat = new THREE.ShaderMaterial({
