@@ -68,6 +68,9 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
     }
     return true;
   };
+  // 보도 리본 정보가 아예 없는(undefined) 큰길 조각(교차로 앞뒤 등)은 보도 검사를 건너뛴다. 차도,다른 길,건물,물 검사는 그대로라
+  //   등은 차도 밖에만 선다. 없으면 강남역 같은 큰 교차로 앞뒤 50~90 m가 통째로 어두웠다. 빈 배열([])은 '보도 없음'이라 계속 막는다.
+  const needSw = (c, w, runs) => runs ? true : requireSidewalk && !(c >= 1 && c <= 2 && w >= 14);
   const crowded = (x, z) => { for (let i = 0; i < lampCount; i++) if ((fixtures[i].x - x) ** 2 + (fixtures[i].z - z) ** 2 < GAP * GAP) return true; return false; };
   // lit: 캠퍼스 존이 내준 가로등 줄(zones.litRoads). 청크 보도 정보가 없으므로 보도 검사를 건너뛰고, 연석이 없어 지면에 바로 세운다.
   //   { sp 간격, start 첫 등까지 거리, count 자리 수, side 한쪽만(+1 진행 방향 왼쪽, -1 오른쪽), tee 양쪽으로 비추는 T 자형, pool 바닥 빛 범위 배율, dim 바닥 빛 세기 배율 } 는 모두 선택. 없으면 도로 등급 기본값.
@@ -83,7 +86,7 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
         left--;
         const px = ax + tx * (next - s), pz = az + tz * (next - s);
         if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
-        if (!lit && (requireSidewalk || sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
+        if (!lit && needSw(c, w, sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
         const firstSide = lit?.side || (c === 1 || (Mround(next / sp) & 1) ? 1 : -1);
         for (let si = 0; si < (c === 1 && !lit?.side ? 2 : 1); si++) {
           const side = si === 0 ? firstSide : -firstSide, rx = tz * side, rz = -tx * side;
@@ -116,7 +119,7 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
       for (let t = 2; t < L && lampCount < maxCount; t += 4) {
         const px = ax + tx * t, pz = az + tz * t;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
-        if (c && (requireSidewalk || sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
+        if (c && needSw(c, w, sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
         for (const side of c === 3 ? [1] : [1, -1]) {
           const rx = tz * side, rz = -tx * side, x = px - rx * off, z = pz - rz * off;
           if (near(x, z, sp, rx, rz, off) || !clear(x, z, tx, tz, 1) || coverAt(x, z) === 3 || fixtureBlocked(x, z, rx, rz, isBlocked)) continue;

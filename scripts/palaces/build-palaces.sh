@@ -19,7 +19,7 @@ python3 scripts/palaces/prepare_citywall.py
 if [[ "$BLENDER" == blender* ]]; then $BLENDER scripts/blender/gen_citywall.py; else $BLENDER scripts/blender/gen_citywall.py; fi
 for f in public/models/heroes/hanyang-wall-*.glb; do npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 >/dev/null; mv "$f.tmp.glb" "$f"; done
 python3 scripts/palaces/apply_citywall_meta.py
-# 근대 성당 (약현, 성공회 서울주교좌): Overture 외곽선 -> Blender
+# 근대 성당 (약현, 성공회 서울주교좌, 정동제일교회 벧엘예배당): Overture 외곽선 -> Blender
 python3 scripts/palaces/prepare_churches.py >/dev/null
 $BLENDER scripts/blender/gen_churches.py
 for f in public/models/heroes/church-*.glb; do npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 >/dev/null && mv "$f.tmp.glb" "$f"; done

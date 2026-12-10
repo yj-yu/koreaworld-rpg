@@ -3,9 +3,10 @@
 Run blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Use -- --blockout /tmp/scoop-before.glb for the plain comparison model.
 Use -- --split-finish for the polished interior and satin exterior variant.
+Use -- --rounded-grip-heel for the split finish with a domed grip end.
 """
 import argparse
-from math import cos, sin, tau
+from math import cos, radians, sin, tau
 from pathlib import Path
 import sys
 
@@ -19,7 +20,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 INTERIOR_TINT = (0.72, 0.73, 0.73)
 
 
-def build(blockout, split_finish=False):
+def build(blockout, split_finish=False, rounded_grip_heel=False):
     mesh = bmesh.new()
     colors = {}
 
@@ -89,14 +90,28 @@ def build(blockout, split_finish=False):
     if blockout:
         grip = [(-0.168, 0.015, 0.008, 0.062),
                 (-0.059, 0.015, 0.008, 0.044)]
+    grip_tint = (0.58, 0.60, 0.60)
+    if rounded_grip_heel:
+        # Sample an ellipsoidal end from the tip toward the original grip.
+        grip = [
+            (-0.152 - 0.016 * cos(angle), 0.018 * sin(angle),
+             0.009 * sin(angle), 0.062)
+            for angle in map(radians, (18, 36, 54, 72))
+        ] + grip[2:]
     rings = []
     for x, width, thickness, center in grip:
         angles = [tau * index / 12 for index in range(12)]
         rings.append([vertex(x, width * cos(angle), center + thickness * sin(angle),
-                             (0.58, 0.60, 0.60)) for angle in angles])
+                             grip_tint) for angle in angles])
     for first, second in zip(rings, rings[1:]):
         stitch(first + first[:1], second + second[:1], smooth=not blockout)
-    mesh.faces.new(rings[0])
+    if rounded_grip_heel:
+        tip = vertex(-0.168, 0, 0.062, grip_tint)
+        first = rings[0]
+        for current, following in zip(first, first[1:] + first[:1]):
+            mesh.faces.new((tip, current, following)).smooth = True
+    else:
+        mesh.faces.new(rings[0])
     mesh.faces.new(rings[-1])
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
@@ -109,19 +124,24 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--blockout", type=Path)
     variant.add_argument("--split-finish", action="store_true")
+    variant.add_argument("--rounded-grip-heel", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None, split_finish=args.split_finish)
+    split_finish = args.split_finish or args.rounded_grip_heel
+    mesh, colors = build(blockout=args.blockout is not None, split_finish=split_finish,
+                         rounded_grip_heel=args.rounded_grip_heel)
     filename = str(args.blockout.resolve()) if args.blockout else (
         "seoul-market-grain-scoop-illustrative.glb"
     )
     finishes = ()
-    if args.split_finish:
+    if split_finish:
         filename = "seoul-market-grain-scoop-illustrative-split-finish.glb"
         finishes = (("Polished interior", {"roughness": 0.18, "metallic": 0.78},
                      (INTERIOR_TINT,)),)
+    if args.rounded_grip_heel:
+        filename = "seoul-market-grain-scoop-illustrative-rounded-grip-heel.glb"
     finalize_and_export(filename, mesh, colors,
-                        roughness=0.46 if args.split_finish else 0.36, metallic=0.78,
+                        roughness=0.46 if split_finish else 0.36, metallic=0.78,
                         illustrative=True, surface_finishes=finishes)
 
 
