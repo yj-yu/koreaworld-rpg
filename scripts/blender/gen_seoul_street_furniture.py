@@ -23,6 +23,7 @@ Usage:
   Append `-- --illustrative-gray-fence-collars` to export only the unplaced fence variant.
   Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
   Append `-- --illustrative-fence-chamfered-plates` to export the unplaced base-plate study.
+  Append `-- --illustrative-fence-eased-upper-rail` to export the unplaced upper-rail study.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
@@ -329,9 +330,11 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
                              gray_fence_collars=False, fence_base_fasteners=False,
                              rounded_bollard_caps=False, flush_bands=False,
-                             satin_top_strip=False, chamfered_plates=False):
+                             satin_top_strip=False, chamfered_plates=False,
+                             eased_upper_rail=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    chamfered_plates = chamfered_plates or eased_upper_rail
     rounded_bollard_caps = rounded_bollard_caps or flush_bands
     fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps or chamfered_plates
     gray_fence_collars = gray_fence_collars or fence_base_fasteners
@@ -367,7 +370,12 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, make_box(0.075, 0.075, 0.072, (px, 0.0, 0.72), drop_bottom=True), collar_color)
 
     # Upper double-profile handrail (z = 0.89m) + brushed steel top strip + mid rail + lower kick rail
-    add_part(bm, cmap, make_box(2.04, 0.074, 0.052, (0.0, 0.0, 0.89)), ANTHRACITE)
+    upper_rail = make_box(2.04, 0.074, 0.052, (0.0, 0.0, 0.89))
+    if eased_upper_rail:
+        # A narrow highlight along the coated tube keeps the cap joint legible.
+        bmesh.ops.bevel(upper_rail, geom=list(upper_rail.edges), offset=0.0025,
+                       segments=1, affect='EDGES')
+    add_part(bm, cmap, upper_rail, ANTHRACITE)
     top_strip = make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=not eased_top_strip)
     if eased_top_strip:
         bmesh.ops.bevel(
@@ -419,7 +427,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if chamfered_plates:
+        if eased_upper_rail:
+            filename = "seoul-bollard-fence-illustrative-eased-upper-rail.glb"
+        elif chamfered_plates:
             filename = "seoul-bollard-fence-illustrative-chamfered-plates.glb"
         elif satin_top_strip:
             filename = "seoul-bollard-fence-illustrative-satin-strip.glb"
@@ -763,6 +773,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-eased-upper-rail" in sys.argv:
+        build_seoul_bollard_fence(eased_upper_rail=True)
+        return
     if "--illustrative-fence-chamfered-plates" in sys.argv:
         build_seoul_bollard_fence(chamfered_plates=True)
         return
