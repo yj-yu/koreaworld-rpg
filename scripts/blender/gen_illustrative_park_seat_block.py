@@ -5,6 +5,7 @@ Append `-- --recessed-footings` to export the separate footing variant.
 Append `-- --rounded-seat-edges` to export the footing variant with rounded outer boards.
 Append `-- --tapered-supports` to export the rounded-seat variant with tapered cast supports.
 Append `-- --oiled-slats` to export the tapered variant with a satin timber finish.
+Append `-- --low-sheen-slats` to export the same seat with a broader timber highlight.
 """
 import sys
 from math import cos, pi, sin, tau
@@ -22,6 +23,7 @@ FOOTING_VARIANT = "seoul-park-seat-block-illustrative-recessed-footings.glb"
 ROUNDED_VARIANT = "seoul-park-seat-block-illustrative-rounded-seat-edges.glb"
 TAPERED_VARIANT = "seoul-park-seat-block-illustrative-tapered-supports.glb"
 OILED_VARIANT = "seoul-park-seat-block-illustrative-oiled-slats.glb"
+LOW_SHEEN_VARIANT = "seoul-park-seat-block-illustrative-low-sheen-slats.glb"
 STONE = (0.57, 0.55, 0.52)
 FOOTING = (0.37, 0.36, 0.34)
 FASTENER = (0.30, 0.29, 0.27)
@@ -90,7 +92,7 @@ def make_socket_head(x, y, seat_top):
 
 
 def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=False,
-         oiled_slats=False):
+         oiled_slats=False, low_sheen_slats=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.54, 0.54)
@@ -136,10 +138,11 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
     if tapered_supports:
         filename = TAPERED_VARIANT
     finishes = ()
-    if oiled_slats:
-        filename = OILED_VARIANT
+    if oiled_slats or low_sheen_slats:
+        filename = LOW_SHEEN_VARIANT if low_sheen_slats else OILED_VARIANT
+        timber_roughness = 0.67 if low_sheen_slats else 0.47
         # Include end-grain tints so chamfers and cut ends share the slat finish.
-        finishes = (("OiledTimber", TIMBER + TIMBER_ENDS, 0.47, 0.0),)
+        finishes = (("OiledTimber", TIMBER + TIMBER_ENDS, timber_roughness, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.83, metallic=0.0,
                         illustrative=True, finishes=finishes)
 
@@ -147,12 +150,13 @@ def main(recessed_footings=False, rounded_seat_edges=False, tapered_supports=Fal
 if __name__ == "__main__":
     options = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if options not in ([], ["--recessed-footings"], ["--rounded-seat-edges"],
-                       ["--tapered-supports"], ["--oiled-slats"]):
+                       ["--tapered-supports"], ["--oiled-slats"], ["--low-sheen-slats"]):
         raise SystemExit("Expected --recessed-footings, --rounded-seat-edges, "
-                         "--tapered-supports, --oiled-slats, or no options")
+                         "--tapered-supports, --oiled-slats, --low-sheen-slats, or no options")
     oiled_slats = options == ["--oiled-slats"]
-    tapered_supports = options == ["--tapered-supports"] or oiled_slats
+    low_sheen_slats = options == ["--low-sheen-slats"]
+    tapered_supports = options == ["--tapered-supports"] or oiled_slats or low_sheen_slats
     main(recessed_footings=bool(options),
          rounded_seat_edges=options == ["--rounded-seat-edges"] or tapered_supports,
          tapered_supports=tapered_supports,
-         oiled_slats=oiled_slats)
+         oiled_slats=oiled_slats, low_sheen_slats=low_sheen_slats)

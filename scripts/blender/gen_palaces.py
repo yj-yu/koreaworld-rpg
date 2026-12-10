@@ -879,6 +879,33 @@ def features(data):
             add_coll(F, -hs, hs, -hs, hs, g + h)
             FAR.append(('b', f['x'], g, f['z'], f['s'], h, f['s'], -f['a']))
             top = max(top, g + h)
+        elif f['t'] == 'mound':  # 왕릉 봉분: 잔디 반구 + 병풍석 띠 + 난간석 (위치, 크기 추정)
+            R, Hm = f['r'], f['h']
+            nseg, nring = 20, 5
+            gr = lin(0x6f8a3c)
+            ring = lambda k: [(R * math.cos(math.pi / 2 * k / nring) * math.cos(2 * math.pi * j / nseg), g + 1.0 + Hm * math.sin(math.pi / 2 * k / nring), R * math.cos(math.pi / 2 * k / nring) * math.sin(2 * math.pi * j / nseg)) for j in range(nseg)]
+            rings = [ring(k) for k in range(nring + 1)]
+            for k in range(nring):
+                for j in range(nseg):
+                    q = [rings[k][j], rings[k][(j + 1) % nseg], rings[k + 1][(j + 1) % nseg], rings[k + 1][j]]
+                    q = [F.p(p[0], p[1], p[2]) for p in q]
+                    mid = (sum(p[0] for p in q) / 4 - f['x'], 0.6, sum(p[2] for p in q) / 4 - f['z'])
+                    ATL.poly(q, gr, None, mid, smooth=True)
+            for j in range(nseg):  # 병풍석 (봉분 아래 1 m 돌 띠)
+                a0, a1 = 2 * math.pi * j / nseg, 2 * math.pi * (j + 1) / nseg
+                p0, p1 = (R * math.cos(a0), R * math.sin(a0)), (R * math.cos(a1), R * math.sin(a1))
+                ATL.poly([F.p(p0[0], g - 0.6, p0[1]), F.p(p1[0], g - 0.6, p1[1]), F.p(p1[0], g + 1.0, p1[1]), F.p(p0[0], g + 1.0, p0[1])], C_STONE,
+                         quad_uv('ashlar', 0, 2 * math.pi * R / nseg / 4.0), F.d(math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2)))
+            for j in range(12):  # 난간석 기둥 (반지름 R + 2)
+                a = 2 * math.pi * j / 12
+                u, v = (R + 2) * math.cos(a), (R + 2) * math.sin(a)
+                box(F, u - 0.15, u + 0.15, v - 0.15, v + 0.15, g - 0.3, g + 1.1, C_STONE_TOP)
+            for sv in (1, -1):  # 문인석, 무인석 (앞쪽 좌우, 사각 기둥으로 단순화)
+                for du in (5.0, 8.0):
+                    box(F, -R - du - 0.35, -R - du + 0.35, sv * 4.5 - 0.3, sv * 4.5 + 0.3, g - 0.3, g + 2.4, C_STONE_D)
+            add_coll(F, -R, R, -R, R, g + 1.0 + Hm * 0.7)
+            FAR.append(('b', f['x'], g, f['z'], 2 * R, Hm + 1.0, 2 * R, -f['a']))
+            top = max(top, g + 1 + Hm)
         elif f['t'] == 'hongsal':
             hw, H = f['w'] / 2, f['h']
             for su in (1, -1):

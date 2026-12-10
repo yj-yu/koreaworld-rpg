@@ -24,9 +24,9 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const qT = qs.get('touch'), forceLow = qs.get('lowspec') === '1';
   let gpuCache = null, enabled = qT === '1' ? true : qT === '0' ? false : !!cq.matches;
   let lowSpecActive = false, lowSpecReason = '', disposed = false, lookDrag = null, pinchDist = 0;
-  let boostHeld = false, jumpHeld = false, descendHeld = false, fpsT = 0, fpsN = 0, lowStreaks = 0, grace = 2, lastTod = 0, lastSig = '';
+  let boostHeld = false, jumpHeld = false, descendHeld = false, fpsT = 0, fpsN = 0, lowStreaks = 0, grace = 2, lastSig = '';
   const getGpu = () => (gpuCache ||= detectMobileGpuInfo(renderer));
-  const L = { x: 0, y: 0, id: null }, R = { x: 0, y: 0, id: null }, pinch = new Map(), vKeys = new Set();
+  const L = { x: 0, y: 0, id: null }, pinch = new Map(), vKeys = new Set();
 
   const setKey = (code, on) => {
     if (!keys) return;
@@ -34,12 +34,12 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   };
   const resetFloat = () => { LEl.style.left = LEl.style.top = LEl.style.bottom = ''; LEl.classList.remove('mb-float'); };
   const clearVirtualInputs = () => {
-    L.x = L.y = R.x = R.y = pinchDist = 0; L.id = R.id = lookDrag = null; pinch.clear();
+    L.x = L.y = pinchDist = 0; L.id = lookDrag = null; pinch.clear();
     boostHeld = jumpHeld = descendHeld = false;
     for (const b of [btnBoost, btnJump, btnDescend]) b.classList.remove('held');
     for (const c of vKeys) keys?.delete(c);
     vKeys.clear();
-    LKnob.style.transform = RKnob.style.transform = '';
+    LKnob.style.transform = '';
     resetFloat();
   };
 
@@ -54,16 +54,15 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     return true;
   }
 
-  const LKnob = mk('i'), RKnob = mk('i');
+  const LKnob = mk('i');
   const stickZone = mk('div', { id: 'mb-stickzone' }), lookZone = mk('div', { id: 'mb-look-zone' });
-  const LEl = mk('div', { id: 'mb-stick' }, LKnob, mk('span', { id: 'mb-stick-label', textContent: '이동' }));
-  const REl = mk('div', { id: 'mb-look-stick' }, RKnob, mk('span', { id: 'mb-look-label', textContent: '시점 회전' }));
-  const actionsEl = mk('div', { id: 'mb-actions' }), ctxEl = mk('div', { id: 'mb-ctx' }), quickEl = mk('div', { id: 'mb-quick' });
+  const LEl = mk('div', { id: 'mb-stick' }, LKnob);
+  const actionsEl = mk('div', { id: 'mb-actions' }), ctxEl = mk('div', { id: 'mb-ctx' });
   const lab = (b, t) => { const i = t.indexOf(' '); b.innerHTML = `<b>${t.slice(0, i)}</b><small>${t.slice(i + 1)}</small>`; b.setAttribute('aria-label', t.slice(i + 1)); };
   const mkAct = (id, t, hidden = false) => { const b = mk('button', { type: 'button', id, className: 'mb-act-btn', hidden }); lab(b, t); actionsEl.append(b); return b; };
-  const [btnCar, btnFly, btnSubway, btnBoost, btnJump, btnTod, btnVehCycle, btnDescend] = [
+  const [btnCar, btnFly, btnSubway, btnBoost, btnJump, btnVehCycle, btnDescend] = [
     ['mb-btn-car', '🚗 차'], ['mb-btn-fly', '🕊️ 비행'], ['mb-btn-subway', '🚇 지하철', true],
-    ['mb-btn-boost', '⚡ 달리기'], ['mb-btn-jump', '⬆️ 점프'], ['mb-btn-tod', '🌇 시간', true],
+    ['mb-btn-boost', '⚡ 달리기'], ['mb-btn-jump', '⬆️ 점프'],
     ['mb-btn-veh-cycle', '🔄 차종', true], ['mb-btn-descend', '⬇️ 하강', true],
   ].map(a => mkAct(...a));
 
@@ -78,17 +77,11 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   };
   const buzz = () => { try { navigator.vibrate?.(10); } catch {} };
 
-  for (const [id, textContent, fn] of [
-    ['mb-q-map', '🗺 지도', () => map?.toggleBig?.(st)],
-    ['mb-q-quest', '📋 퀘스트', () => (quests?.togglePanel || quests?.toggle)?.()],
-    ['mb-q-avatar', '👕 아바타', () => (avatar?.toggleModal || avatar?.openModal)?.()],
-    ['mb-q-auto', '🎯 자동 Z', () => ['keydown', 'keyup'].forEach(t => dispatchEvent(new KeyboardEvent(t, { code: 'KeyZ', key: 'z' })))],
-  ]) {
-    const b = mk('button', { type: 'button', id, className: 'mb-qbtn', textContent });
-    b.onclick = e => { e.stopPropagation(); fn(); };
-    quickEl.append(b);
-  }
-  const rootEl = mk('div', { id: 'mb-root' }, stickZone, lookZone, LEl, REl, actionsEl, ctxEl, quickEl);
+  // 자동 비행, 자동 운전(Z). 지도, 퀘스트, 아바타는 메뉴(☰)와 미니맵이 맡는다
+  const btnAuto = mkAct('mb-btn-auto', '🎯 자동');
+  btnAuto.onclick = e => { e.stopPropagation(); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code: 'KeyZ', key: 'z' })); };
+  ctxEl.prepend(btnAuto);
+  const rootEl = mk('div', { id: 'mb-root' }, stickZone, lookZone, LEl, actionsEl, ctxEl);
   let adoptT = 0;
   D.body.append(rootEl);
 
@@ -106,12 +99,6 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   });
   onTap(btnFly, () => { onActionG?.(); refreshContextLabels(); });
   onTap(btnSubway, () => subway?.toggleModal?.());
-  onTap(btnTod, () => {
-    const now = performance.now();
-    if (now - lastTod < 340 && st) { st.camYaw = (st.mode === 'drive' ? st.car.yaw : st.yaw) + Math.PI; st.camPitch = .25; onToast?.('🎯 시점 정렬'); }
-    else env?.cycleTod?.();
-    lastTod = now;
-  });
 
   const bindHold = (btn, set, code) => {
     const end = e => { e?.stopPropagation?.(); set(false); btn.classList.remove('held'); setKey(code, false); };
@@ -143,7 +130,6 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     return [set, upd];
   };
   const [setLeftStick, updL] = mkStick(L, LEl, LKnob, 36, 24, syncKeys, () => { if (LEl.classList.contains('mb-float')) resetFloat(); });
-  const [setRightStick] = mkStick(R, REl, RKnob, 32, 22, l => { if (l > DEAD && st) st.lastMouse = performance.now(); });
   stickZone.onpointerdown = e => {
     if (!enabled || L.id !== null) return;
     const w = LEl.offsetWidth || 118;
@@ -217,7 +203,6 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     if (disposed) return;
     if ((adoptT -= dt) <= 0) { adoptT = 1; for (const b of D.querySelectorAll('body > .mb-ext')) ctxEl.append(b); }
     if (enabled && st) {
-      if (Mh(R.x, R.y) > DEAD) { st.camYaw -= R.x * 2.35 * dt; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + R.y * 1.65 * dt)); st.lastMouse = performance.now(); }
       syncKeys(); refreshContextLabels();
       if (lowSpecActive && renderer?.getPixelRatio() > 1) renderer.setPixelRatio(Mn(window.devicePixelRatio || 1, 1));
     }
@@ -234,7 +219,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   if (enabled) setEnabled(true, true); else syncClasses();
 
   return {
-    update, setEnabled, toggle, setLeftStick, setRightStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
+    update, setEnabled, toggle, setLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
     dispose() {
       if (disposed) return; disposed = true; clearVirtualInputs();
       removeEventListener('resize', syncClasses); removeEventListener('blur', clearVirtualInputs); D.removeEventListener('visibilitychange', onVis);
@@ -243,7 +228,6 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     },
     get enabled() { return enabled; }, get lowSpecActive() { return lowSpecActive; }, get lowSpecReason() { return lowSpecReason; }, get gpuInfo() { return getGpu(); },
     get moveVector() { const m = Mh(L.x, L.y); return !enabled || m <= DEAD ? { fwd: 0, side: 0, mag: 0, x: 0, y: 0, boost: boostHeld } : { fwd: -L.y, side: L.x, mag: Mn(1, m), x: L.x, y: L.y, boost: boostHeld || m > .92 }; },
-    get rightVector() { return { x: R.x, y: R.y, mag: Mh(R.x, R.y) }; },
-    get elements() { return { root: rootEl, leftStick: LEl, rightStick: REl, lookZone, actions: actionsEl, buttons: { car: btnCar, fly: btnFly, subway: btnSubway, boost: btnBoost, jump: btnJump, tod: btnTod, vehCycle: btnVehCycle, descend: btnDescend } }; },
+    get elements() { return { root: rootEl, leftStick: LEl, lookZone, actions: actionsEl, buttons: { car: btnCar, fly: btnFly, subway: btnSubway, boost: btnBoost, jump: btnJump, vehCycle: btnVehCycle, descend: btnDescend } }; },
   };
 }

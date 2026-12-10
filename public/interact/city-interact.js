@@ -216,6 +216,12 @@ export async function createCityInteract(g) {
     },
     street: c => show(c.icon + ' ' + c.label, '', buy('street', c.icon)),
     bell: () => g.toast(pick(T.bell)),
+    // 실내 소품: ATM, 번호표, 러닝머신, 역기
+    spot(c) {
+      if (c.sk === 'atm') return show('🏧 ATM', '', [atm()]);
+      if (c.sk === 'ticket') { sfx('tap'); return g.toast(fmt(T.ticketMsg, { n: 100 + Math.floor(Math.random() * 300), w: 1 + Math.floor(Math.random() * 6) })); }
+      if (c.sk === 'run' || c.sk === 'lift') { pop(c.icon); return effect('fit', c.icon); }
+    },
     lift(c) {
       fade.classList.add('on');
       liftBack = { x: c.from[0], z: c.from[1] };
@@ -274,6 +280,7 @@ export async function createCityInteract(g) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
   // walking.js가 매 프레임 st.seat(dt)를 부르고, true면 기본 걷기를 건너뜁니다(앉음, 실내 걷기)
   const control = dt => {
+    if (inside) { const R = inside.room, o = R.group.position; R.update?.(performance.now() / 1000, st.pos.x - o.x, st.pos.z - o.z); }
     if (seatAt) {
       if (MOVE.some(k => g.keys.has(k)) || st.mode !== 'walk') seatAt = null;
       else { g.velVec?.set(0, 0, 0); st.pos.set(seatAt.x, seatAt.y, seatAt.z); st.yaw = seatAt.yaw; st.vy = 0; st.onGround = true; return true; }
@@ -308,6 +315,7 @@ export async function createCityInteract(g) {
         const L = (x, z) => Math.hypot(lx - x, lz - z);
         if (L(...room.door) < 1.4) out.push({ kind: 'exit', d: L(...room.door), r: 1.4, icon: '🚪', label: T.exit });
         if (room.counter.length && L(...room.counter) < 1.8) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: L(...room.counter), r: 1.8, icon: kind === 'kara' ? '🎤' : c.icon, label: T[kind === 'kara' ? 'singHere' : kind === 'pc' ? 'pcHere' : 'order'] });
+        for (const [sx, sz, k2, icon] of room.spots || []) if (L(sx, sz) < 1.2) out.push({ kind: 'spot', sk: k2, d: L(sx, sz), r: 1.2, icon, label: T['sp_' + k2] });
         for (const [sx, sz, yaw] of room.seats) if (L(sx, sz) < 1.1) out.push({ kind: 'seat', x: ox + sx, z: oz + sz, y: y + 0.05, yaw, d: L(sx, sz), r: 1.1, icon: '🪑', label: T.sitIn });
       },
       step(dt) {
@@ -335,12 +343,12 @@ export async function createCityInteract(g) {
         st.pos.set(ent.x, ent.y, ent.z);
       },
     };
-    st.seat = control;
+    st.seat = control; D.body.classList.add('ci-inside');
     setTimeout(() => { fade.classList.remove('on'); sfx(kind === 'conv' ? 'chime' : 'door');
       if (kind === 'pc') g.toast(T.pcIn); g.toast(fmt(T.welcome, { s: c.name })); }, 120);
   }
   function exit() {
-    if (!inside) return; const r = inside; inside = null; seatAt = null; r.out();
+    if (!inside) return; const r = inside; inside = null; seatAt = null; r.out(); D.body.classList.remove('ci-inside');
     fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 350); sfx('door');
   }
   // 앉은 자세: 아바타 골격(Quaternius UpperLeg/LowerLeg) 또는 기본 인형 다리를 굽힙니다. avatar.update 뒤에 불려야 합니다.

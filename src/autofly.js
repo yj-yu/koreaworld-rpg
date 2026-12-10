@@ -18,7 +18,8 @@ export function createAutoFly(coll, heightAt) {
     // P 위치에서 원하는 속도를 out에 쓴다. 도착하면 true.
     step(dt, P, out) {
       // 목적지가 보통 건물이면 옥상에 내리고, 80m 넘는 탑,초고층이면 주변 낮은 땅(4m 이하)으로 착륙점을 옮긴다(근거리 충돌 데이터가 들어온 뒤 한 번).
-      if (!fixed && Mh(dest.x - P.x, dest.z - P.z) < 450) {
+      const ps = dest.pass; // 명소 투어: 내리지 않고 꼭대기 35m 위로 지나가며 500km/h로 관광
+      if (!ps && !fixed && Mh(dest.x - P.x, dest.z - P.z) < 450) {
         fixed = true;
         const hi = (x, z) => topAt(x, z, 0) - heightAt(x, z);
         if (hi(dest.x, dest.z) > 80) out: for (const r of [45, 75, 110, 150, 200]) for (let a = 0; a < 6.28; a += .785) {
@@ -28,7 +29,7 @@ export function createAutoFly(coll, heightAt) {
         probeT = 0;
       }
       const dx = dest.x - P.x, dz = dest.z - P.z, d = Mh(dx, dz), ux = d > .01 ? dx / d : 0, uz = d > .01 ? dz / d : 0;
-      const V = Mn(FLY_MAX, d * .45 + Mn(d, 4));
+      const V = Mn(ps ? 140 : FLY_MAX, d * .45 + Mn(d, 4) + (ps ? 25 : 0));
       if ((probeT -= dt) <= 0) {
         probeT = .25; obst = heightAt(P.x, P.z);
         const L = Mn(d - 12, V * 3 + 80);
@@ -36,12 +37,12 @@ export function createAutoFly(coll, heightAt) {
         land = topAt(dest.x, dest.z, 0);
       }
       const near = d < 140, cruise = Mx(obst + 45, heightAt(P.x, P.z) + 90 + V * .35);
-      const T = near ? (d < 30 ? land : Mx(land, obst + 8)) : cruise, dy = T - P.y;
+      const T = ps ? Mx(cruise * (near ? 0 : 1), land + 35, obst + 25) : near ? (d < 30 ? land : Mx(land, obst + 8)) : cruise, dy = T - P.y;
       // 장애물보다 낮으면 앞으로 덜 가고 먼저 올라간다(이륙 포함).
       const k = near ? 1 : Mn(1, Mx(.08, (P.y - obst) / 35));
       out.set(ux * V * k, Mx(-45, Mn(70, dy * (near ? 1.6 : 1.1))), uz * V * k);
       if (out.length() > FLY_MAX) out.setLength(FLY_MAX);
-      return d < 3 && P.y - land < 1.6;
+      return ps ? d < 40 : d < 3 && P.y - land < 1.6;
     },
   };
 }

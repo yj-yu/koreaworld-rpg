@@ -6,6 +6,7 @@ Pass -- --round-washers to export the separate round-washer variant.
 Pass -- --cap-seam to export the round-washer variant with a fitted cap.
 Pass -- --weld-fillet to export the fitted-cap variant with a rounded base weld.
 Pass -- --matte-coat to export the rounded-weld variant with matte powder coat.
+Pass -- --formed-cap to export the matte variant with a rounded cap shoulder.
 """
 import argparse
 import math
@@ -18,11 +19,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, srgb_to_linear
 
+CAP_SHOULDER_ANGLES = (0, 30, 60, 90)
 FILENAME = "seoul-bollard-illustrative-flanged.glb"
 WASHER_FILENAME = "seoul-bollard-illustrative-round-washers.glb"
 CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
 WELD_FILLET_FILENAME = "seoul-bollard-illustrative-weld-fillet.glb"
 MATTE_COAT_FILENAME = "seoul-bollard-illustrative-matte-coat.glb"
+FORMED_CAP_FILENAME = "seoul-bollard-illustrative-formed-cap.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -57,6 +60,27 @@ def add_shell(vertices, faces, finishes, rings):
     finishes.append(rings[-1][2])
 
 
+def shade_cap_shoulder(mesh, rings):
+    sides = len(rings[0][0])
+    first_ring = len(rings) - len(CAP_SHOULDER_ANGLES)
+    first_face = 1 + first_ring * sides  # The bottom cap precedes the wall quads.
+    end_face = 1 + (len(rings) - 1) * sides
+    normals = [(0.0, 0.0, 0.0)] * len(mesh.loops)
+    for face_index in range(first_face, end_face):
+        face = mesh.polygons[face_index]
+        face.use_smooth = True
+        nx, ny, _ = face.normal
+        horizontal = math.hypot(nx, ny)
+        # Follow the quarter-round in elevation while keeping each clipped
+        # side's own horizontal normal. This preserves the square cap's corners.
+        for loop_index in face.loop_indices:
+            ring_index = mesh.loops[loop_index].vertex_index // sides
+            angle = math.radians(CAP_SHOULDER_ANGLES[ring_index - first_ring])
+            reach = math.cos(angle) / horizontal
+            normals[loop_index] = (nx * reach, ny * reach, math.sin(angle))
+    mesh.normals_split_custom_set(normals)
+
+
 def anchor_rings(x, y, round_washers):
     # Split each hex edge at its midpoint to match the washer's 12 points
     # while keeping a single closed shell and six flat bolt-head facets.
@@ -85,9 +109,11 @@ def main():
     variant.add_argument("--cap-seam", action="store_true")
     variant.add_argument("--weld-fillet", action="store_true")
     variant.add_argument("--matte-coat", action="store_true")
+    variant.add_argument("--formed-cap", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    rounded_weld = args.weld_fillet or args.matte_coat
+    matte_coat = args.matte_coat or args.formed_cap
+    rounded_weld = args.weld_fillet or matte_coat
     fitted_cap = args.cap_seam or rounded_weld
     round_washers = args.round_washers or fitted_cap
 
@@ -131,6 +157,17 @@ def main():
                 (0.057, 0.007, 0.765, COAT),
                 (0.060, 0.008, 0.767, COAT),
             ) + profile[-2:]
+        if args.formed_cap:
+            # A quarter-round shoulder joins the vertical cap to its flat
+            # top. Keep the tangency endpoints and add two meridian samples.
+            radius = 0.008
+            shoulder = []
+            for degrees in CAP_SHOULDER_ANGLES[1:-1]:
+                angle = math.radians(degrees)
+                reach = math.cos(angle)
+                shoulder.append((0.052 + radius * reach, 0.006 + 0.002 * reach,
+                                 0.782 + radius * math.sin(angle), COAT))
+            profile = profile[:-1] + tuple(shoulder) + profile[-1:]
         rings = [(clipped_square(h, clip), z, finish) for h, clip, z, finish in profile]
 
     vertices, faces, finishes = [], [], []
@@ -143,7 +180,7 @@ def main():
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     for finish, (name, color, roughness, metallic) in enumerate(FINISHES):
-        if args.matte_coat and finish == COAT:
+        if matte_coat and finish == COAT:
             # Treat the opaque coating as a dielectric over the steel post.
             roughness, metallic = 0.68, 0.0
         material = bpy.data.materials.new(name)
@@ -155,6 +192,8 @@ def main():
         mesh.materials.append(material)
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
+    if args.formed_cap:
+        shade_cap_shoulder(mesh, rings)
 
     bollard = bpy.data.objects.new("Illustrative flanged bollard", mesh)
     bpy.context.collection.objects.link(bollard)
@@ -168,6 +207,8 @@ def main():
         filename = WELD_FILLET_FILENAME
     if args.matte_coat:
         filename = MATTE_COAT_FILENAME
+    if args.formed_cap:
+        filename = FORMED_CAP_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",

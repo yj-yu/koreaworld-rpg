@@ -100,19 +100,29 @@ try {
 
   // 3) 여러 지점에서 돌려 본다.
   const rows = [], dbg = {};
+  let boarded = 0, sirens = 0;
   for (const [name, [x, z], offMax] of spots) {
     st.pos.set(x, 0, z);
     loadSpot(x, z);
     traffic.onTeleport?.(st.pos);
-    let n = 0, onWalk = 0, ovl = 0, stuck = 0, samples = 0, speed = 0;
+    let n = 0, onWalk = 0, ovl = 0, stuck = 0, samples = 0, speed = 0, sig = 0, curve = 0, brake = 0;
+    // 인도에 서 있는 시민(군중) 120명: 빈 택시가 세워 태워 가는지 본다.
+    const crowd = [];
+    for (let i = 0; crowd.length < 120 && i < 40000; i++) {
+      const cx = x + (((i * 7919) % 500) - 250), cz = z + (((i * 104729) % 497) - 248);
+      if (classify(cx, cz) === 2) crowd.push({ x: cx, y: 0, z: cz, isCrowd: true });
+    }
+    const npc = { active: [], crowd };
     for (let k = 0; k < 900; k++) {
-      traffic.update(1 / 30, st.pos, null);
+      traffic.update(1 / 30, st.pos, null, npc);
+      for (const c of crowd) if (c.st && c.wt > 0) { const d = Math.hypot(c.st.x - c.x, c.st.z - c.z), s = Math.min(d, 1.4 / 30); if (d > 0.01) { c.x += (c.st.x - c.x) / d * s; c.z += (c.st.z - c.z) / d * s; } c.wt -= 1 / 30; }
+      if (traffic.agents.some(a => a.active && a.sr)) sirens++;
       if (k < 150 || k % 30) continue;
       samples++;
       const A = traffic.agents.filter(a => a.active && a.edge && !a.edge.ys && (a.motion[4] - x) ** 2 + (a.motion[6] - z) ** 2 < 300 * 300);
       for (const a of A) {
         const m = a.motion, fx = m[7], fz = m[8];
-        n++; speed += m[1];
+        n++; speed += m[1]; if (a.sig) sig++; if (a.cv) curve++; if (a.brk) brake++;
         if (a.blockT > 40) stuck++;
         let bad = 0;
         for (const [u, v] of [[0.45, 0.5], [0.45, -0.5], [-0.45, 0.5], [-0.45, -0.5]]) {
@@ -121,7 +131,7 @@ try {
         }
         // 교차로 안(노드 20m 이내)은 모서리가 도로선 사이 빈칸에 걸릴 수 있어 세지 않는다.
         const nearNode = m[0] < 20 || a.edge.L - m[0] < 20;
-        if (bad && !nearNode) { onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < 6) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
+        if (bad && !nearNode) { onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < +(process.env.TD_N || 6)) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
         for (const o of A) {
           if (o === a || o.slot + o.kind.length * 97 <= a.slot + a.kind.length * 97) continue;
           const dx = o.motion[4] - m[4], dz = o.motion[6] - m[6];
@@ -129,15 +139,21 @@ try {
         }
       }
     }
-    const r = { name, offMax, cars: +(n / samples).toFixed(1), offRoadPct: +(100 * onWalk / Math.max(1, n)).toFixed(2), overlapPerSample: +(ovl / samples).toFixed(2), stuckPct: +(100 * stuck / Math.max(1, n)).toFixed(2), avgSpeed: +(speed / Math.max(1, n)).toFixed(1) };
+    boarded += crowd.filter(c => c.ab).length;
+    const r = { name, offMax, cars: +(n / samples).toFixed(1), offRoadPct: +(100 * onWalk / Math.max(1, n)).toFixed(2), overlapPerSample: +(ovl / samples).toFixed(2), stuckPct: +(100 * stuck / Math.max(1, n)).toFixed(2), avgSpeed: +(speed / Math.max(1, n)).toFixed(1), signalling: sig, cornering: curve, braking: brake };
     rows.push(r);
     console.log(`[traffic-drive] ${JSON.stringify(r)}`);
   }
+  console.log(`[traffic-drive] taxi pickups ${boarded}, frames with a siren ${sirens}`);
+  assert.ok(boarded >= 1, 'no taxi stopped to pick up a waving pedestrian');
+  assert.ok(sirens > 0, 'no emergency vehicle ran with its siren on');
   for (const r of rows) {
     assert.ok(r.cars >= 5, `${r.name}: too few active cars (${r.cars})`);
     assert.ok(r.offRoadPct <= r.offMax, `${r.name}: ${r.offRoadPct}% of cars have a corner outside the carriageway`);
     assert.ok(r.overlapPerSample <= 1, `${r.name}: ${r.overlapPerSample} overlapping car pairs per sample`);
     assert.ok(r.stuckPct <= 3, `${r.name}: ${r.stuckPct}% of cars blocked > 40 s`);
+    // 방향지시등(차로 변경,회전), 교차로 곡선 주행, 제동등이 실제로 쓰인다.
+    if (r.cars >= 30) assert.ok(r.signalling > 0 && r.cornering > 0 && r.braking > 0, `${r.name}: no turn signals / corner curves / brake lights seen`);
     assert.ok(r.avgSpeed >= 3, `${r.name}: traffic crawling at ${r.avgSpeed} m/s`);
   }
   traffic.dispose();

@@ -27,44 +27,27 @@ const line = (atlas, uv, P, U, I, text, cx, cz, nx, nz, hw, y0, h) => {
   }
 };
 
-const legendMesh = (atlas, P, U, I, name) => {
+const legendMesh = (atlas, P, U, I, name, col = [1, 1, 1], em = .7) => {
   atlas.flush();
   const geo = new THREE.BufferGeometry(), n = P.length / 3;
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-  geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(.7), 1));
+  geo.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => col[i % 3]), 3));
+  geo.setAttribute('aSgEm', new THREE.BufferAttribute(new Float32Array(n).fill(em), 1));
   geo.setIndex(I);
   geo.computeVertexNormals();
   return Object.assign(new THREE.Mesh(geo, getSignMaterial()), { name, userData: { isSign: 1 } });
 };
 
-// 옥상 광고판(seoul-rooftop-sign, rooftop-props 슬롯 19, 위치 자체가 절차적 추정) 판면 글자: 그 건물 주변 25m 안 실제 상가 간판 상호 하나(입주 상호라는 근거 없음, 추정)
-//   판면(glb): 로컬 z = 0.5, x ±4.42, y 1.92~5.36. bs: [{ x, y, z, yaw, s }], names: [[x, z, , name], ...] (간판 메시 userData.signInfo)
-export function createRoofBillboards(host) {
-  let mesh = null, key = '';
-  const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
-  return {
-    update(bs, names) {
-      const k = bs.map(b => `${b.x | 0},${b.z | 0}`).join() + names.length, H = host();
-      if (k == key) return;
-      key = k;
-      mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
-      if (!bs.length || !names.length || !H) return;
-      const P = [], U = [], I = [], used = new Set();
-      for (const b of bs) {
-        let best = null, bd = 625;
-        for (const n of names) { const d = (n[0] - b.x) ** 2 + (n[1] - b.z) ** 2, L = n[3].length; if (d < bd && L >= 2 && L <= 9 && !used.has(n[3])) { bd = d; best = n[3]; } }
-        if (!best) continue;
-        used.add(best);
-        const s = Math.sin(b.yaw), c = Math.cos(b.yaw);
-        line(atlas, uv, P, U, I, best, b.x + s * .53 * b.s, b.z + c * .53 * b.s, s, c, 3.9 * b.s, b.y + 2.75 * b.s, 1.7 * b.s);
-      }
-      if (P.length) H.add(mesh = legendMesh(atlas, P, U, I, 'roof-billboard-legends'));
-    },
-    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; },
-  };
-}
+// 옥상 광고판 글자, 아파트 동 번호: 번들 밖 모듈(public/props-ext/sign-extras.js). 받기 전에는 아무것도 그리지 않음
+let extP;
+const ext = (name, ...args) => {
+  let o = null, dead = 0;
+  if (globalThis.document?.baseURI) (extP ||= import(/* @vite-ignore */ new URL('props-ext/sign-extras.js', document.baseURI).href)).then(m => { if (!dead) o = m[name]({ atlas: getSignAtlas(), line, legendMesh }, ...args); }, () => {});
+  return { update: (...a) => o?.update(...a), dispose() { dead = 1; o?.dispose(); } };
+};
+export const createRoofBillboards = host => ext('createRoofBillboards', host);
+export const createAptNumbers = (scene, heightAt) => ext('createAptNumbers', scene, heightAt);
 
 // 행선지 고르기: 진행 방향 (dx, dz) 기준 각도 구간 [a0, a1](도, 오른쪽 +). 가까운 지점(4.5km 안) 하나 + 먼 중요지(시,구,교량,환승역) 하나
 export function pickDests(D, x, z, dx, dz, a0, a1, skip = []) {
