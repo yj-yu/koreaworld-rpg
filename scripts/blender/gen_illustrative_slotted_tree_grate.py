@@ -2,9 +2,12 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_slotted_tree_grate.py
 Pass -- --matte-surround to export the separate finish study.
+Pass -- --wood-chip-mulch to export the matte variant with loose mulch.
 """
 import sys
+from math import cos, sin, tau
 from pathlib import Path
+from random import Random
 
 import bmesh
 
@@ -37,6 +40,31 @@ SOIL_STAINED_IRON = (0.34, 0.31, 0.27)
 IRON_BEVEL = (0.26, 0.28, 0.30)
 IRON_WALL = (0.18, 0.19, 0.20)
 SOIL = (0.24, 0.19, 0.14)
+WOOD_CHIPS = ((0.34, 0.25, 0.17), (0.40, 0.31, 0.22), (0.47, 0.36, 0.25))
+
+
+def add_wood_chips(mesh, colors):
+    """Scatter low, angular fragments within the open trunk well."""
+    rng = Random(86)
+    for row in range(-2, 3):
+        for column in range(-2, 3):
+            x = column * 0.075 + rng.uniform(-0.020, 0.020)
+            y = row * 0.075 + rng.uniform(-0.020, 0.020)
+            angle = rng.uniform(0, tau)
+            c, s = cos(angle), sin(angle)
+            length = rng.uniform(0.016, 0.036)
+            width = rng.uniform(0.004, 0.010)
+            tint = rng.choice(WOOD_CHIPS)
+            rim = []
+            for u, v in ((-0.8, -0.5), (0.65, -1), (1, 0.25), (-0.5, 1)):
+                dx, dy = length * u, width * v
+                rim.append(mesh.verts.new((x + c * dx - s * dy, y + s * dx + c * dy,
+                                           SOIL_TOP - 0.001)))
+            ridge = mesh.verts.new((x, y, SOIL_TOP + rng.uniform(0.004, 0.010)))
+            for vertex in (*rim, ridge):
+                colors[vertex] = tint
+            for index, next_index in enumerate((1, 2, 3, 0)):
+                mesh.faces.new((rim[index], rim[next_index], ridge))
 
 
 def add_panel(mesh, colors, rotate, stain_strength):
@@ -166,15 +194,19 @@ def main():
     ):
         add_panel(mesh, colors, rotate, stain_strength)
 
-    if "--matte-surround" in sys.argv:
+    wood_chip_mulch = "--wood-chip-mulch" in sys.argv
+    if wood_chip_mulch:
+        add_wood_chips(mesh, colors)
+    if wood_chip_mulch or "--matte-surround" in sys.argv:
         # Preserve the iron response while removing metallic reflections from
         # the stone surround and the soil visible through the slots.
         finalize_and_export(
-            "seoul-tree-grate-illustrative-matte-surround.glb",
+            ("seoul-tree-grate-illustrative-wood-chip-mulch.glb" if wood_chip_mulch
+             else "seoul-tree-grate-illustrative-matte-surround.glb"),
             mesh, colors, roughness=0.66, metallic=0.24, illustrative=True,
             surface_finishes=(
                 ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
-                 (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL)),
+                 (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL, *WOOD_CHIPS)),
             ),
         )
     else:
