@@ -12,7 +12,6 @@ const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, hypot: Mhy, abs: Mabs } = 
 const BG = ['#232830', '#4a2e1f', '#6d2626', '#1d3150', '#2c4257', '#1c4a38', '#ece6da'];
 const HALO_BG = ['#1c2129', '#342218', '#182840', '#16382c', '#461d22'];
 const CAT = ['012', '345', '65', '34', '04', '01'];
-const FALLBACK = '0커피로스터스|0베이커리|2온누리약국|1안경원|0분식|0한식당|0김밥,국수|4헤어살롱|4클린세탁|4공인중개사|2치과의원|1편의점|3동네서점|2한의원'.split('|');
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 const COLS = 8, CW = 384, CH = 96, MAX_N = 320, VPS = 20, IPS = 30;
@@ -371,18 +370,6 @@ export function planChunkSigns(shops, ctx) {
     if (sl ||= tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3) || tryPlace(scored[0][1], scored[0][2], hwR, .70, 3, .3)) placed.push([...sl, cat, name, 1]);
   }
 
-  // 4) 서울시 옥외광고물 조례 기준 1층 가로형 간판 자동 부착 (미커버 상가 shop 외벽, 폴백 상한 36)
-  const fbCap = ctx.fallback ? Mmin(maxN, 36) : 0; // 실제 상호가 없는 자리에 가짜 상호를 만들지 않습니다(근거 없는 추측 금지)
-  if (placed.length < fbCap && shopN > 0) {
-    for (const f of faces.slice(0, shopN).filter(f => f[10] >= 4.2 && f[5] >= f[2] + 4.5 && !f[13].length).sort((a, b) => hash2(a[0], a[1]) - hash2(b[0], b[1]))) {
-      if (placed.length >= fbCap) break;
-      const hv = hash2(f[0] * 1.37 + f[8], f[1] * 2.13 + f[9]), raw = FALLBACK[Mfl(hv * FALLBACK.length)];
-      const cat = raw.charCodeAt(0) - 48, name = raw.slice(1), bays = Mmax(1, Mrd(f[10] / 4.5)), bayW = f[10] / bays, wMax = Mmin(3.8, bayW * .75, f[10] - .8);
-      if (wMax < 2) continue;
-      const sl = tryPlace(f, ((Mfl(hv * 97) % bays) + .5) * bayW, clamp(Mmax(2.2, name.length * .36 + .85), 2, wMax) * .5, .72 + Mfl(hv * 7) * .01, 1, .4);
-      if (sl) placed.push([...sl, cat, name, 0]);
-    }
-  }
   return placed;
 }
 

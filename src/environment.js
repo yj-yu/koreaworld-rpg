@@ -66,6 +66,14 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     hemi.intensity = g[4] || p.hemiInt;
     sun.color.setHex(g[0] || p.sunColor);
     sun.intensity = g[1] || p.sunInt;
+    // 낮 그림자 대비: 하늘광,환경광이 햇빛의 절반 가까이라 건물 그림자가 거의 안 보였다(그늘/양지 선형 휘도 약 0.65).
+    // 해가 높을 때(고도 15~40도 이상)만 주변광을 줄이고 햇빛,노출을 올려 맑은 날 서울처럼 그늘이 또렷하게(약 0.35).
+    // 아침,노을은 해가 낮아 길 전체가 그늘이라 그대로 둔다(줄이면 거리가 검게 가라앉음).
+    const dk = (1 - (p.nightFactor || 0)) * Math.min(1, Math.max(0, (90 - (p.lightPhi ?? p.phi) - 15) / 25));
+    // 반대로 낮은 해의 아침엔 길이 통째로 그늘이라 하늘 채움광을 1.6배로(그늘진 아스팔트가 검갈색으로 가라앉지 않게). 노을,밤 제외.
+    const lk = (p.nightFactor || 0) < .3 ? 1 + .6 * (1 - dk) : 1;
+    hemi.intensity *= (1 - .45 * dk) * lk; scene.environmentIntensity *= (1 - .45 * dk) * lk;
+    sun.intensity *= 1 + .1 * dk; renderer.toneMappingExposure *= 1 + .15 * dk;
 
     const gf = p.groundFill ?? 0;
     streamer?.setGroundFill?.(gf);

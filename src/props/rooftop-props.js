@@ -2,6 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly, coverAt } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
+import { createGuideSigns } from './guide-signs.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b*A39 atan2 추가] Math 별칭(같은 내장 함수,상수, 출력 동일, gzip 절감)
 
@@ -27,7 +28,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-  const subXY = [], streams = [];
+  const subXY = [], streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [];
 
   let meta = { files: [], fac: [], swY: [], gr: [], shade: [], obstacles: {}, kit: [], offs: {}, frag: '' };
   const uN = { value: 0 };
@@ -371,7 +372,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         if (!allSegs.some(o => {
           const odx = o.bx - o.ax, odz = o.bz - o.az, oL = Mhypot(odx, odz) || 1;
           return Mabs((o.ax + o.bx) * .5 - mx) < 48 && Mabs((o.az + o.bz) * .5 - mz) < 48 && Mabs((tx * odx + tz * odz) / oL) < .72 && segD(mx, mz, o.ax, o.az, o.bx, o.bz) < o.w * .5 + 11;
-        })) { put(7, mx, Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), mz, Matan2(tx, tz), (w.w + 2.4) / 21, 1, 1); gantries.push([mx, mz]); }
+        })) { const gy = Mmin(heightAt(mx, mz), heightAt(l1x, l1z), heightAt(l2x, l2z)), gyaw = Matan2(tx, tz), gsx = (w.w + 2.4) / 21; put(7, mx, gy, mz, gyaw, gsx, 1, 1); gantries.push([mx, mz]); gInfo.push({ x: mx, y: gy, z: mz, yaw: gyaw, sx: gsx }); }
       }
       {
         let acc = 0, nF = 11, nH = 28, nG = 14;
@@ -460,6 +461,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
       put(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
     }
+    guide.update(gInfo.splice(0));
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
   }
@@ -495,6 +497,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (coll.propObstacles == obstacles) coll.propObstacles = null;
       obstacles.length = 0;
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
+      guide.dispose();
       mat.dispose();
     },
   };
