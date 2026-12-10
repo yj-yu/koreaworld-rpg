@@ -2,9 +2,11 @@
 
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb to export the comparison blockout.
+Append -- --hanging-eye to export the grip variant.
 """
 import argparse
 import sys
+from math import cos, sin, tau
 from pathlib import Path
 
 import bmesh
@@ -17,6 +19,7 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-service-dustpan-illustrative.glb"
+HANGING_EYE_FILENAME = "seoul-service-dustpan-illustrative-hanging-eye.glb"
 PAN = (0.31, 0.42, 0.50)
 GRIP = (0.18, 0.26, 0.32)
 SHAFT = (0.58, 0.61, 0.61)
@@ -51,9 +54,38 @@ def molded_pan():
     return mesh
 
 
+def hanging_eye(center):
+    """Mold a beveled through-hole in a tab aligned with the grip."""
+    mesh = bmesh.new()
+    segments = 16
+    # Cross-section travels around the solid from outer wall to bore.
+    profile = (
+        (0.018, -0.010), (0.016, -0.012),
+        (0.010, -0.012), (0.008, -0.010),
+        (0.008, 0.010), (0.010, 0.012),
+        (0.016, 0.012), (0.018, 0.010),
+    )
+    rings = [
+        [mesh.verts.new(center + Vector((radius * cos(tau * i / segments),
+                                        depth,
+                                        radius * sin(tau * i / segments))))
+         for i in range(segments)]
+        for radius, depth in profile
+    ]
+    for index, ring in enumerate(rings):
+        adjacent = rings[(index + 1) % len(rings)]
+        for i in range(segments):
+            j = (i + 1) % segments
+            mesh.faces.new((ring[i], ring[j], adjacent[j], adjacent[i]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", type=Path)
+    variants.add_argument("--hanging-eye", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -70,11 +102,16 @@ def main():
         pan = molded_pan()
         # Both the shaft and its socket extend inside the back of the pan.
         handle_part(-0.01, 0.076, 0.021, PAN)
-        handle_part(0.982, 1.0, 0.013, GRIP)
+        if args.hanging_eye:
+            add_part(mesh, colors, hanging_eye(base.lerp(top, 0.979)), GRIP)
+        else:
+            handle_part(0.982, 1.0, 0.013, GRIP)
     add_part(mesh, colors, pan, PAN)
-    handle_part(0.0, 0.99, 0.010, SHAFT)
-    handle_part(0.869, 0.987, 0.016, GRIP)
-    filename = str(args.blockout.resolve()) if args.blockout else FILENAME
+    handle_part(0.0, 0.960 if args.hanging_eye else 0.99, 0.010, SHAFT)
+    handle_part(0.869, 0.965 if args.hanging_eye else 0.987, 0.016, GRIP)
+    filename = HANGING_EYE_FILENAME if args.hanging_eye else FILENAME
+    if args.blockout:
+        filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.69, metallic=0,
                         illustrative=True)
 
