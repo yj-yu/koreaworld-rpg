@@ -340,11 +340,11 @@ export function buildRoadGraph(mapRoads, places, zones) {
     let best = null, bs = 0, bd = 9025;
     eachNear(edgeBuckets, Mfloor(st.x / BUCKET), Mfloor(st.z / BUCKET), eid => {
       const e = edges[eid], P = e.pts;
-      if (!e.b || e.L < 35) return;
+      if (!e.b || e.L < 80) return;
       for (let i = 0; i + 3 < P.length; i += 2) { const p = segProj(st.x, st.z, P[i], P[i + 1], P[i + 2], P[i + 3]); if (p[3] < bd) { bd = p[3]; best = e; bs = e.cumLen[i >> 1] + p[0] * Msqrt(p[4]); } }
     });
     if (best && best.stopS < 0) {
-      best.stopS = Mmin(best.L - 18, Mmax(18, bs));
+      best.stopS = Mmin(best.L - 30, Mmax(30, bs));
       best.sn = `${st.name}${st.kind === 'station' ? '역' : ''} 정류소`;
       busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
@@ -364,7 +364,7 @@ export function fuseRealBusStops(graph, pts) {
     let be = null, bd = Infinity, bs = 0;
     eachNear(edgeBuckets, Mfloor(x / BUCKET), Mfloor(z / BUCKET), eid => {
       const e = edges[eid], P = e.pts;
-      if (!e.b || e.bridge || e.L < 40) return;
+      if (!e.b || e.bridge || e.L < 80) return;
       const lim = e.w / 2 + 9;
       for (let j = 0; j + 3 < P.length; j += 2) {
         const ax = P[j], az = P[j + 1], dx = P[j + 2] - ax, dz = P[j + 3] - az, L2 = dx * dx + dz * dz;
@@ -384,7 +384,7 @@ export function fuseRealBusStops(graph, pts) {
   busStops.length = 0;
   for (const [eid, m] of best) {
     const e = edges[eid];
-    e.stopS = Mmin(e.L - 18, Mmax(18, m.s));
+    e.stopS = Mmin(e.L - 30, Mmax(30, m.s));
     e.sn = pts.nameOf(m.i) || '정류소';
     busStops.push({ name: e.sn, edgeId: eid, x: pts.xs[m.i], z: pts.zs[m.i], real: 1 });
   }
@@ -790,7 +790,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((laneRight(e) - laneSpan(e)) / 3.4))));
   const laneMin = (e, wid, s) => (e.sep || e.ys ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
   const laneOffset = (e, lane, wid = 1.9, s = -1) => {
-    const a = laneSpan(e, s), b = laneRight(e, s), h = wid * 0.5 + 0.3, n0 = laneCount(e);
+    const a = laneSpan(e, s), b = s < 0 ? laneRight(e, s) : Mmin(laneRight(e, Mmax(0, s - 5)), laneRight(e, s), laneRight(e, s + 5)), h = wid * 0.5 + 0.3, n0 = laneCount(e);
     // 차도가 좁아지는 곳은 차로 수를 줄여(바깥 차로가 안쪽으로 합류) 나란히 겹치지 않는다.
     const n = s >= 0 && n0 > 1 ? Mmax(1, Mmin(n0, Mfloor((b - a) / 3))) : n0;
     lane = Mmin(lane, n - 1);
