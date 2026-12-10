@@ -1,6 +1,7 @@
 """Generate an unplaced Seoul park path lantern in meters.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_lantern.py
+Pass -- --formed-diffuser to export the recessed, sloped lens variant.
 """
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-lantern-illustrative-shielded.glb"
+FORMED_DIFFUSER_FILENAME = "park-lantern-illustrative-formed-diffuser.glb"
 COATED_METAL = (0.24, 0.25, 0.26)
 RIM = (0.19, 0.20, 0.21)
 GASKET = (0.11, 0.12, 0.13)
@@ -86,7 +88,23 @@ def add_access_cover(mesh, colors, shaft):
         add_part(mesh, colors, head, (0.48, 0.49, 0.50))
 
 
-def main():
+def make_diffuser(formed):
+    outer_radius, inner_radius = 0.181, 0.058
+    underside = 2.665
+    diffuser = make_hex_ring(outer_radius, outer_radius, underside, 2.680,
+                             cap_bot=True, hollow_inner=inner_radius)
+    if formed:
+        # Raise the perimeter behind the retaining lip. Keep the inner edge
+        # seated at the hub so the molded face slopes down toward the shaft.
+        for vertex in diffuser.verts:
+            if (abs(vertex.co.z - underside) < 1e-5
+                    and vertex.co.xy.length > (outer_radius + inner_radius) / 2):
+                vertex.co.z += 0.010
+        diffuser.normal_update()
+    return diffuser
+
+
+def main(formed_diffuser=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -129,16 +147,19 @@ def main():
     # diffuser edge. Its underside sits 5 mm below the frosted face.
     add_part(mesh, colors, make_hex_ring(0.185, 0.185, 2.660, 2.667,
                                          cap_bot=True, hollow_inner=0.164), GASKET)
-    add_part(mesh, colors, make_hex_ring(0.181, 0.181, 2.665, 2.680,
-                                         cap_bot=True, hollow_inner=0.058), DIFFUSER)
+    add_part(mesh, colors, make_diffuser(formed_diffuser), DIFFUSER)
     add_part(mesh, colors, make_hex_ring(0.059, 0.059, 2.663, 2.708,
                                          cap_bot=True, hollow_inner=0.039), COATED_METAL)
 
     # The visible paint and frosted diffuser are both rough dielectric surfaces.
     # Share one material to keep the lantern in one mesh primitive.
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.82, metallic=0.0,
+    filename = FORMED_DIFFUSER_FILENAME if formed_diffuser else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.82, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args not in ([], ["--formed-diffuser"]):
+        raise SystemExit("Expected --formed-diffuser or no arguments")
+    main(formed_diffuser=bool(args))
