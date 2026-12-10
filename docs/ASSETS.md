@@ -498,7 +498,8 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - Source: Seoul Open Data Plaza OA-22396 "서울시 버스전용차로 위치정보" (A058_L shapefile, EPSG:5186, KOGL Type 1), 3,249 line features. Converted to world meters, 1 m quantized, 1 m Douglas-Peucker, varint delta stream (27,342 B).
 - `A058_KND_C` 017 = central bus lane (169.7 km of lines), 005 = curbside bus lane (109.0 km). Inferred from position, not from a code table: on divided carriageways 017 lines sit on the left (median) edge (163.7 km left vs 11.9 km right) and 005 lines on the right (curb) edge (59.9 km right vs 20.3 km left). Run `node scripts/build-seoul-bus-lanes.mjs --stats` to see it again.
 - Build: `node scripts/build-seoul-bus-lanes.mjs` rewrites only the road flag byte (`RFLAG_BUSLANE`) of `public/chunks/c_*.bin` in place: a road of class 3 or higher gets the flag when at least 45 % (and 20 m) of its length runs parallel to a 017 line inside its width plus 2 m. Result: 1,622 roads, 186 km of carriageway. `--check` fails when chunks differ. `build-seoul-25gu.mjs` runs it after a full rebuild.
-- Replaces two guesses: the 19-road-name list in `build-seoul-25gu.mjs` and the worker rule that painted a bus lane on every primary road 17.5 m or wider. Curbside (005) lanes are not drawn yet.
+- Replaces two guesses: the 19-road-name list in `build-seoul-25gu.mjs` and the worker rule that painted a bus lane on every primary road 17.5 m or wider.
+- Curbside (005) lanes: same 45 % rule against 005 lines on roads that are not central and not explicit, flagged with `RFLAG_CURBBUS` (the CONT0 bit, only meaningful when `RFLAG_EXPLICIT` is off). 940 roads, 102.6 km. The worker sends bus bits 2|4 (never used by roundabouts with bus lanes) and the road shader draws a blue line on the boundary of the outermost lane.
 
 ### Station exits from dummy boxes (`data/transit/station-exit-boxes.json`, 2026-12-10)
 
