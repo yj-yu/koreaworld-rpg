@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
@@ -78,8 +79,8 @@ try {
   globalThis.__game = { env: { tod: 'noon' } };
   const place = n => { const p = manifest.places.find(q => q.name === n); assert.ok(p, `place ${n}`); return [p.x, p.z]; };
   // 지점별 차도 이탈 상한(%): 실제 청크 차도에 맞춘 차로 배치 전(2026-12-10)은 6.5, 19, 22, 11.7, 1.1%였다.
-  // 여의도는 지도 도로선이 그려진 차도에서 10m 넘게 떨어진 구간(공원 쪽)이 남아 있다.
-  const spots = [['서울대입구', place('서울대입구'), 2.5], ['광화문', place('광화문'), 5], ['여의도', place('여의도'), 15], ['잠실', place('잠실'), 2], ['강남역', [4377, 7606], 1]];
+  // 지도 도로선을 청크 도로선에 맞춘 뒤(scripts/snap-map-roads.mjs)는 0.3, 0.3, 3.9, 0.2, 0%다. 여의도는 교차로가 커서 모서리가 남는다.
+  const spots = [['서울대입구', place('서울대입구'), 1.5], ['광화문', place('광화문'), 1.5], ['여의도', place('여의도'), 6], ['잠실', place('잠실'), 1], ['강남역', [4377, 7606], 1]];
   const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
   const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
   await traffic.readySignals;
@@ -92,7 +93,12 @@ try {
   const wrongWay = sepEdges.filter(e => dirSet.has(e.v + '>' + e.u) && e.L > 20).length;
   assert.ok(wrongWay <= sepEdges.length * 0.01, `dual-carriageway edges running both ways: ${wrongWay}`);
 
-  // 2) 여러 지점에서 돌려 본다.
+  // 2) 서울 전역: 지도 도로선(교통 그래프)이 실제 청크 도로선에서 2m 넘게 벗어난 5m 표본 비율
+  const audit = execFileSync(process.execPath, ['scripts/snap-map-roads.mjs', '--check'], { encoding: 'utf8' });
+  const off2 = +audit.match(/before >2m ([\d.]+)%/)[1];
+  assert.ok(off2 <= 1, `mapRoads drift: ${off2}% of 5 m samples are > 2 m off the drawn road (run node scripts/snap-map-roads.mjs)`);
+
+  // 3) 여러 지점에서 돌려 본다.
   const rows = [], dbg = {};
   for (const [name, [x, z], offMax] of spots) {
     st.pos.set(x, 0, z);
@@ -119,7 +125,7 @@ try {
         for (const o of A) {
           if (o === a || o.slot + o.kind.length * 97 <= a.slot + a.kind.length * 97) continue;
           const dx = o.motion[4] - m[4], dz = o.motion[6] - m[6];
-          if (Math.abs(dx * fx + dz * fz) < (a.len + o.len) * 0.5 - 0.5 && Math.abs(dx * fz - dz * fx) < (a.wid + o.wid) * 0.5 - 0.5 && Math.abs(o.motion[5] - m[5]) < 3) ovl++;
+          if (Math.abs(dx * fx + dz * fz) < (a.len + o.len) * 0.5 - 0.5 && Math.abs(dx * fz - dz * fx) < (a.wid + o.wid) * 0.5 - 0.5 && Math.abs(o.motion[5] - m[5]) < 3) { ovl++; if (process.env.TD_DEBUG && (dbg['o' + name] = (dbg['o' + name] || 0) + 1) < 10) console.log('OV', name, a.kind + a.slot, '<' + (a._wr ? a._wr.kind + a._wr.slot : '-'), o.kind + o.slot, '<' + (o._wr ? o._wr.kind + o._wr.slot : '-'), a.edge.L | 0, a.blockT | 0, Math.round(m[4]), Math.round(m[6]), a.edge.id, o.edge.id, +a.lo.toFixed(1), +o.lo.toFixed(1), +m[1].toFixed(1), +o.motion[1].toFixed(1), a._who, o._who, (fx * o.motion[7] + fz * o.motion[8]).toFixed(2), Math.round(m[0]), Math.round(o.motion[0])); }
         }
       }
     }
@@ -135,7 +141,7 @@ try {
     assert.ok(r.avgSpeed >= 3, `${r.name}: traffic crawling at ${r.avgSpeed} m/s`);
   }
   traffic.dispose();
-  console.log(`[PASS] traffic-drive: ${sepEdges.length} one-way dual-carriageway edges, ${wrongWay} two-way conflicts; ${rows.map(r => `${r.name} ${r.offRoadPct}% off-road, ${r.overlapPerSample} overlaps, ${r.avgSpeed} m/s`).join('; ')}`);
+  console.log(`[PASS] traffic-drive: mapRoads ${off2}% > 2 m off; ${sepEdges.length} one-way dual-carriageway edges, ${wrongWay} two-way conflicts; ${rows.map(r => `${r.name} ${r.offRoadPct}% off-road, ${r.overlapPerSample} overlaps, ${r.avgSpeed} m/s`).join('; ')}`);
 } finally {
   globalThis.fetch = origFetch;
   delete globalThis.__game;

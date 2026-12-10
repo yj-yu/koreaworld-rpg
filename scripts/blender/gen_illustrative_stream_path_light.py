@@ -5,6 +5,7 @@ Append -- --chamfered-housing to export the separate chamfered variant.
 Append -- --eased-plinth to export that housing with a chamfered footing.
 Append -- --lens-gasket to export a separate preview with a sealed diffuser.
 Append -- --aperture-hood to export a separate preview with a projecting brow.
+Append -- --sloped-crown to export the hooded light with a rearward crown slope.
 """
 import argparse
 import math
@@ -31,7 +32,7 @@ DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
 
-def add_housing(mesh, colors, chamfer, lens_gasket, aperture_hood):
+def add_housing(mesh, colors, chamfer, lens_gasket, aperture_hood, sloped_crown):
     def corners(half_width, bottom, top, bottom_y, top_y, color):
         ring = []
         for xyz in ((-half_width, bottom_y, bottom), (half_width, bottom_y, bottom),
@@ -42,7 +43,9 @@ def add_housing(mesh, colors, chamfer, lens_gasket, aperture_hood):
         return ring
 
     # The front is Blender -Y (glTF +Z). The diffuser faces forward and down.
-    back = corners(0.070 - chamfer, 0.010, 0.840, 0.070, 0.070, HOUSING)
+    # Let water run toward the rear, away from the front diffuser recess.
+    rear_top = 0.810 if sloped_crown else 0.840
+    back = corners(0.070 - chamfer, 0.010, rear_top, 0.070, 0.070, HOUSING)
     front = corners(0.070 - chamfer, 0.010, 0.840, -0.080, -0.080, HOUSING)
     casing = [back]
     if chamfer:
@@ -111,18 +114,23 @@ def main():
     variant.add_argument("--eased-plinth", action="store_true")
     variant.add_argument("--lens-gasket", action="store_true")
     variant.add_argument("--aperture-hood", action="store_true")
+    variant.add_argument("--sloped-crown", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_housing(mesh, colors,
                 chamfer=0.005 if args.chamfered_housing or args.eased_plinth else 0,
-                lens_gasket=args.lens_gasket, aperture_hood=args.aperture_hood)
+                lens_gasket=args.lens_gasket,
+                aperture_hood=args.aperture_hood or args.sloped_crown,
+                sloped_crown=args.sloped_crown)
     footing = make_box(0.20, 0.22, 0.08, (0, 0, -0.03))
     suffix = "-chamfered-housing" if args.chamfered_housing else ""
     if args.lens_gasket:
         suffix = "-lens-gasket"
     if args.aperture_hood:
         suffix = "-aperture-hood"
+    if args.sloped_crown:
+        suffix = "-sloped-crown"
     if args.eased_plinth:
         # Break the exposed top arris while keeping the mounting seat level.
         top_edges = [edge for edge in footing.edges

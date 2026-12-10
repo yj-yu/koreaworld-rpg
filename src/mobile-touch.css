@@ -69,9 +69,12 @@ body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not
 #mb-btn-boost { right: 108px; bottom: 26px; }
 #mb-btn-car { right: 30px; bottom: 114px; }
 #mb-btn-fly { right: 96px; bottom: 94px; }
-#mb-btn-descend, #mb-btn-veh-cycle { right: 164px; bottom: 60px; }
-#mb-btn-veh-cycle { right: 158px; bottom: 120px; }
-#mb-btn-subway { right: 162px; bottom: 140px; }
+/* 상황별 보조 버튼: 큰 버튼 묶음 위 오른쪽 가장자리에 작은 원형으로 세로로 쌓인다 (필요할 때만 보임) */
+#mb-ctx { position: absolute; right: calc(14px + var(--mb-r)); bottom: calc(196px + var(--mb-b)); display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none; }
+#mb-ctx .mb-act-btn, #mb-ctx .mb-ext { position: static !important; width: 46px !important; height: 46px !important; pointer-events: auto; }
+#mb-ctx .mb-act-btn b { font-size: 16px; }
+#mb-ctx .mb-act-btn small { font-size: 8.5px; }
+#mb-ctx .mb-ext { box-sizing: border-box; border-radius: 50% !important; border: 1px solid rgba(255, 255, 255, .2) !important; background: rgba(12, 16, 25, .66) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); font-size: 19px !important; padding: 0 !important; text-align: center; }
 #mb-btn-tod { display: none !important; }
 
 /* 지도, 퀘스트, 아바타는 메뉴(☰)와 미니맵으로 옮겼다 */
@@ -80,9 +83,10 @@ body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not
 /* 가로 화면 */
 body.mb-land #mb-stick { width: 100px; height: 100px; bottom: calc(18px + var(--mb-b)); left: calc(30px + var(--mb-l)); }
 body.mb-land #mb-actions { transform: scale(.9); transform-origin: 100% 100%; }
+body.mb-land #mb-ctx { right: calc(220px + var(--mb-r)); bottom: calc(14px + var(--mb-b)); }
 body.mb-land #mb-top #mb-search { top: calc(10px + var(--mb-t)); right: calc(118px + var(--mb-r)); }
 body.mb-land #hud { max-width: 40vw; }
 body.mb-land #toast { top: calc(64px + var(--mb-t)); }
-body.mb-land #seoul-metro-prompt { bottom: calc(18px + var(--mb-b)); max-width: 40vw; }
+body.mb-land #seoul-metro-prompt { bottom: calc(18px + var(--mb-b)); left: calc(150px + var(--mb-l)); transform: none; max-width: calc(100vw - 440px - var(--mb-l) - var(--mb-r)); }
 body.mb-land .ci-prompt { bottom: calc(80px + var(--mb-b)); }
 body.mb-land #mb-top #mb-phone { top: calc(10px + var(--mb-t)); right: calc(170px + var(--mb-r)); }

@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_spade.py
 Append -- --blockout /tmp/spade-blockout.glb for the flat-blade baseline.
 Append -- --lipped-socket to export the unplaced socket variant.
+Append -- --folded-treads to export the lipped socket with folded steel treads.
 """
 
 import argparse
@@ -86,6 +87,33 @@ def add_grip(mesh, colors):
     add_part(mesh, colors, grip, GRIP)
 
 
+def add_folded_treads(mesh, colors):
+    """Wrap each blade shoulder with a thin step and a turned-down rear edge."""
+    # Depth relative to the blade centerline at the shoulder, then height.
+    profile = ((-0.006, 0.243), (-0.006, 0.247), (-0.004, 0.249),
+               (0.018, 0.249), (0.021, 0.248), (0.023, 0.245),
+               (0.023, 0.237), (0.020, 0.237), (0.020, 0.244),
+               (0.018, 0.246), (0.002, 0.246), (0.002, 0.243))
+    for left, right in ((-0.107, -0.025), (0.025, 0.107)):
+        # Follow the same piecewise-linear dish as the blade's uppermost row.
+        shoulder_break = 0.111 * 0.55
+        middle = -shoulder_break if right < 0 else shoulder_break
+        sections = []
+        for x in (left, middle, right):
+            u = abs(x) / 0.111
+            dish = 0.55 * u if u < 0.55 else 1.55 * u - 0.55
+            center = 0.008 + 0.012 * dish
+            section = [mesh.verts.new((x, center + depth, z)) for depth, z in profile]
+            colors.update(dict.fromkeys(section, STEEL))
+            sections.append(section)
+        for first, second in zip(sections, sections[1:]):
+            for i in range(len(profile)):
+                j = (i + 1) % len(profile)
+                mesh.faces.new((first[i], first[j], second[j], second[i]))
+        mesh.faces.new(sections[0][::-1])
+        mesh.faces.new(sections[-1])
+
+
 def add_lipped_socket(mesh, colors):
     """Turn the tapered body and its recessed shaft seat as one shell."""
     # Radius and height in meters, from the blade end to the inner seat.
@@ -119,6 +147,7 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--blockout", action="store_true")
     variant.add_argument("--lipped-socket", action="store_true")
+    variant.add_argument("--folded-treads", action="store_true")
     parser.add_argument("output", nargs="?", type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
@@ -131,12 +160,15 @@ def main():
         add_part(mesh, colors, make_cyl(0.021, 0.021, 0.168, 12, (0, 0.010, 0.303)), STEEL)
     else:
         add_blade(mesh, colors)
-        for x in (-0.066, 0.066):
-            tread = make_box(0.082, 0.023, 0.009, (x, 0.024, 0.246))
-            bmesh.ops.bevel(tread, geom=list(tread.edges), offset=0.002, segments=1,
-                           affect="EDGES")
-            add_part(mesh, colors, tread, STEEL)
-        if args.lipped_socket:
+        if args.folded_treads:
+            add_folded_treads(mesh, colors)
+        else:
+            for x in (-0.066, 0.066):
+                tread = make_box(0.082, 0.023, 0.009, (x, 0.024, 0.246))
+                bmesh.ops.bevel(tread, geom=list(tread.edges), offset=0.002, segments=1,
+                               affect="EDGES")
+                add_part(mesh, colors, tread, STEEL)
+        if args.lipped_socket or args.folded_treads:
             add_lipped_socket(mesh, colors)
         else:
             add_part(mesh, colors, make_cyl(0.030, 0.020, 0.157, 12, (0, 0.010, 0.2975)),
@@ -153,6 +185,8 @@ def main():
 
     filename = ("seoul-park-spade-illustrative-lipped-socket.glb" if args.lipped_socket
                 else "seoul-park-spade-illustrative.glb")
+    if args.folded_treads:
+        filename = "seoul-park-spade-illustrative-folded-treads.glb"
     output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors, roughness=0.57,
                         metallic=0.6, illustrative=True,
