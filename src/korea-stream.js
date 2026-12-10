@@ -148,6 +148,28 @@ export function decodeMVT(buf) {
   });
 }
 
+// Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
+// Cells within 6 m of a building footprint stay paved (ports, seawall promenades); steep coastal cells keep rock/forest.
+export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, R = 3) {
+  const N = n * n, dS = new Uint8Array(N).fill(255), dR = new Uint8Array(N).fill(255), qu = new Int32Array(N);
+  const bfs = (d, seed, lim) => {
+    let h = 0, t = 0;
+    for (let q = 0; q < N; q++) if (seed(q)) { d[q] = 0; qu[t++] = q; }
+    while (h < t) {
+      const q = qu[h++], i = q % n, nd = d[q] + 1; if (nd > lim) continue;
+      for (const p of [i > 0 ? q - 1 : -1, i < n - 1 ? q + 1 : -1, q - n, q + n]) if (p >= 0 && p < N && d[p] > nd && cover[p] !== 3) { d[p] = nd; qu[t++] = p; }
+    }
+  };
+  bfs(dS, q => cover[q] === 3 && !inlandW[q], R);
+  bfs(dR, q => cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8, 1);
+  for (let q = 0; q < N; q++) {
+    if (bltM[q]) continue;
+    const c = cover[q];
+    if ((dS[q] <= R && heights[q] < 7 && (c === 0 || c === 2)) || (dR[q] <= 1 && c === 2)) cover[q] = 8;
+  }
+  return cover;
+}
+
 export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulTilesByNum, terrainDetailInstaller }) {
   const O = manifest.origin, KB = KOREA_WORLD_BOUNDS;
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
@@ -371,9 +393,9 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const w = C.ww?.[P.class] || 9;
         for (const r of f.rings) { const pr = proj(r, f.extent, 0); if (pr) ww0.push({ ...pr, w }); }
       }
-      const addZ = (i, fn) => { for (const f of rd(K[i])) { const zk = f.type === 3 && fn(f.props.class); if (zk) for (const r of f.rings) if (rArea(r) > 0) { const pr = proj(r, f.extent, 1); if (pr) z0.push({ zk, ...pr }); } } };
+      const addZ = (i, fn) => { for (const f of rd(K[i])) { const zk = f.type === 3 && fn(f.props.class, f.props); if (zk) for (const r of f.rings) if (rArea(r) > 0) { const pr = proj(r, f.extent, 1); if (pr) z0.push({ zk, ...pr }); } } };
       addZ(4, c => luR.find(([re]) => re.test(c))?.[1] || 0);
-      addZ(5, c => C.lc?.[c] || 0);
+      addZ(5, (c, P) => C.lcs?.[P[K[16]]] || C.lc?.[c] || 0);
       addZ(6, () => 2);
       for (const f of rd(K[7])) {
         const P = f.props, nm = f.type === 1 && f.rings.length && (P[K[15]] || P.name); if (!nm || nm.length < 2) continue;
@@ -495,7 +517,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     }
 
     for (const m of mvts) {
-      for (const z of m.z) { const cv = z.zk === 1 ? 1 : z.zk === 2 ? 2 : z.zk === 4 ? 5 : 0; scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
+      for (const z of m.z) { const cv = z.zk === 1 ? 1 : z.zk === 2 ? 2 : z.zk === 4 ? 5 : z.zk >= 8 && z.zk <= 10 ? z.zk : 0; scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
       for (const b of m.b) stamp(b.cx, b.cz, 1, 0, 1);
       for (const w of m.w) {
         const ly = lakeLvl.get(w);
@@ -536,6 +558,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         }
       }
     }
+    // Tidal flats (OSM wetland=tidalflat) lie seaward of the coastline, so they replace open sea water after the water pass.
+    for (const m of mvts) for (const z of m.z) if (z.zk === 9) scan(z, (q, wx, wz) => { if (cover[q] === 3 && !inlandW[q] && pip(wx, wz, z.pts)) { cover[q] = 9; heights[q] = .35; } });
     // Retain low shoreline/dam embankment cells and ease SRTM hillside spikes bordering flat inland lakes
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = j * n + i;
@@ -551,6 +575,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         else if (!shoreB[q] && heights[q] > maxLy + 2.6) heights[q] = maxLy + 2.6 + (heights[q] - maxLy - 2.6) * .35;
       }
     }
+    const bltM = new Uint8Array(n * n);
     // Reclaim coastal sea/tidal land under buildings (+25m) and non-bridge Juso roads (+30m) without erasing inland MVT lakes.
     for (const sk of sks) if (sk) for (const b of sk.blds) {
       const i0 = Mx(0, Mf((b.x0 - 25 - x0) / cell)), i1 = Mn(n - 1, Mc((b.x1 + 25 - x0) / cell));
@@ -559,7 +584,9 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const q = jj * n + ii;
         if (!inlandW[q]) {
           const minH = shoreB[q] ? 2.25 : 2.6;
-          if ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH) { cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
+          if ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH) { if (cover[q] < 8) cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
+          const bx = x0 + ii * cell, bz = z0 + jj * cell;
+          if (bx >= b.x0 - 6 && bx <= b.x1 + 6 && bz >= b.z0 - 6 && bz <= b.z1 + 6) bltM[q] = 1;
         } else if (b.a >= 120) {
           const wx = x0 + ii * cell, wz = z0 + jj * cell;
           if (wx >= b.x0 && wx <= b.x1 && wz >= b.z0 && wz <= b.z1 && pip(wx, wz, b.pts)) {
@@ -583,10 +610,11 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
           if (inlandW[q]) continue;
           const wx = x0 + ii * cell, wz = z0 + jj * cell;
           const minH = shoreB[q] ? 2.25 : 2.6;
-          if (segProj(wx, wz, ax, az, bx, bz)[3] <= 900 && ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH)) { cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
+          if (segProj(wx, wz, ax, az, bx, bz)[3] <= 900 && ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH)) { if (cover[q] < 8) cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
         }
       }
     }
+    shoreSand(n, cover, heights, inlandW, lakeYG, bltM);
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;
     const lPos = [], lIdx = [];

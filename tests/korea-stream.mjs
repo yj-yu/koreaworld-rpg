@@ -235,3 +235,25 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
 }
 
 console.log('=== ALL KOREA NATIONWIDE STREAMING TESTS PASSED ===');
+
+// 6) Shore ground: low land next to open sea becomes sand, paved aprons beside buildings and inland lakes stay as they were
+{
+  const { shoreSand } = await import('../src/korea-stream.js');
+  const n = 20, N = n * n, cover = new Uint8Array(N), heights = new Float32Array(N).fill(1.5), inlandW = new Uint8Array(N), lakeYG = new Float32Array(N).fill(-1e9), bltM = new Uint8Array(N);
+  for (let j = 0; j < n; j++) for (let i = 0; i < 5; i++) cover[j * n + i] = 3; // sea on the west edge
+  for (let j = 0; j < n; j++) cover[j * n + 15] = 3, inlandW[j * n + 15] = 1, lakeYG[j * n + 15] = 4; // inland lake column
+  for (let i = 5; i < 9; i++) bltM[10 * n + i] = 1; // seaside building apron row
+  heights[3 * n + 6] = 12; // cliff top
+  cover[4 * n + 13] = 2;
+  shoreSand(n, cover, heights, inlandW, lakeYG, bltM);
+  assert.equal(cover[2 * n + 5], 8, 'land touching sea must be sand');
+  assert.equal(cover[2 * n + 7], 8, 'land 30m from sea must be sand');
+  assert.equal(cover[2 * n + 8], 0, 'land 40m from sea stays default ground');
+  assert.equal(cover[10 * n + 6], 0, 'building apron by the sea stays paved');
+  assert.equal(cover[3 * n + 6], 0, 'high cliff top is not beach');
+  assert.equal(cover[4 * n + 14], 0, 'lake shore is not turned into sand');
+  const { COVER_COL } = await import('../src/chunk-format.js');
+  assert.ok(COVER_COL[8][0] - COVER_COL[8][2] > 0.12, 'sand must read as warm field ground in the terrain shader (r-b > .12)');
+  assert.ok(COVER_COL[9][2] < Math.max(COVER_COL[9][0], COVER_COL[9][1]), 'tidal flat must not be classified as water by the shader');
+  console.log('[PASS] 6. Shore sand band, building aprons and lake shores');
+}
