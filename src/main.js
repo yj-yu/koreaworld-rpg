@@ -164,7 +164,7 @@ const ensureNpc = () => (R.npc ? Promise.resolve(R.npc) : (npcP ||= getLazy().th
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { R.npc?.dispose(); R.npc = npcP = null; };
 const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
-const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
+const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen || R.phone?.open);
 const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P }))));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
 const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
@@ -183,9 +183,10 @@ const walking = createWalking(
 const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
+const togglePhone = once(() => import(/* @vite-ignore */ new URL('phone/phone.js', D.baseURI).href).then(m => m.createPhone({ G: window.__game, THREE: { Group: THREE.Group, Mesh: THREE.Mesh, MeshStandardMaterial: THREE.MeshStandardMaterial, Vector3: THREE.Vector3, CylinderGeometry: THREE.CylinderGeometry, TorusGeometry: THREE.TorusGeometry, BoxGeometry: THREE.BoxGeometry }, toast, safeTeleport, toggleCar, ws: boot.worldStatic })).then(p => (R.phone = p))), phoneT = () => togglePhone().then(p => p.toggle());
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
 $('menu-btn').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
-[openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity()].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
+[openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity(), phoneT].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
@@ -207,7 +208,7 @@ const kH = [
   () => env.cycleQuality(), e => { e.preventDefault(); env.togglePerf(); },
   () => { const e = $(HP[6]).style; e.display = e.display === 'none' ? '' : 'none'; }, () => closeModals(1),
   () => { if (st.mode !== 'walk') return; if (fleet.paraOpen) fleet.stowParachute(); else ensureFleet().then(f => { if (!f.deployParachute(person)) toast(T[2]); }); },
-  () => (R.community?.open ? R.community.close() : openCommunity()),
+  () => (R.community?.open ? R.community.close() : openCommunity()), phoneT,
 ];
 const keyActions = Object.fromEntries(UI.kMap.map((k, i) => [k, kH[i]]));
 
@@ -219,6 +220,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
   if (e.code === 'KeyZ' && st.mode !== 'drive') toggleAutoFly(); else keyActions[e.code]?.(e);
+  // Z: 자동 주행(지도에서 목적지 선택, 이미 고른 목적지가 있으면 바로 출발), Shift+Z: 목적지 없이 도로 따라, 다시 Z: 해제
+  if (e.code === 'KeyZ' && st.mode === 'drive' && !fleet.isAircraft) ensureTraffic().then(t => t.autopiloting || e.shiftKey || !map.pickDest ? t.autopilot() : map.dest ? t.autopilot(true, map.dest.x, map.dest.z) : map.pickDest('자동 주행 목적지').then(d => d && t.autopilot(true, d.x, d.z)));
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
@@ -494,7 +497,7 @@ const G = {
   streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
   get ui() { return R.ui; }, ensureUi,
-  setSkinMode, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
+  setSkinMode, phone: togglePhone, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; }); G.ensureInteract = ensureInteract;
 Object.defineProperty(G, 'interact', { get: () => R.interact });
