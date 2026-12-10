@@ -90,7 +90,12 @@ export async function createCityInteract(g) {
 
   function scan() {
     const p = st.pos, out = [];
-    if (inside) { if (!open && !seatAt) inside.near(out); }
+    if (inside) {
+      if (!open && !seatAt) inside.near(out);
+      // 실내 자리에 앉으면 그 자리에서 주문(식당 밥, 카페 음료), PC 게임, 미용실 머리하기
+      const rk = inside.room.kind, c = inside.c;
+      if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk)) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label: T[rk === 'pc' ? 'seatPc' : rk === 'hair' ? 'seatHair' : 'seatOrder'] });
+    }
     else if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
     if (!inside && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
@@ -136,6 +141,8 @@ export async function createCityInteract(g) {
   // 구매 뒤 효과: 머리 위로 떠오르는 그림, 걸음 빨라짐, 아바타 꾸미기, 차 수리, 노래, 사진 플래시, 영화(암전)
   function effect(fx, icon) {
     const say = T[fx];
+    if ((fx === 'eat' || fx === 'boost') && inside && seatAt) { const o = inside.room.group.position; inside.room.serve?.(seatAt.x - o.x, seatAt.z - o.z, seatAt.yaw - (J.seatYaw ?? 0)); }
+    if (fx === 'game' && inside && seatAt) pop('🎮');
     if (fx === 'eat' || fx === 'heal' || fx === 'wash' || fx === 'gift') { pop(fx === 'eat' ? icon : fx === 'heal' ? '💚' : fx === 'wash' ? '✨' : '💐'); g.toast(say); return; }
     if (fx === 'boost' || fx === 'fit') { boostT = 120; st.walkMul = 1.3; pop('⚡'); g.toast(fx === 'fit' ? say : T.boost); return; }
     if (fx === 'wardrobe') { g.toast(say); g.avatar()?.toggleWardrobe?.(true); return; }
@@ -366,7 +373,7 @@ export async function createCityInteract(g) {
 
   function use() {
     if (open) { close(); return true; }
-    if (seatAt) { seatAt = null; return true; }
+    if (seatAt && !cur) { seatAt = null; return true; }
     if (!cur) return !!inside;
     const c = cur; cur = null; prompt.style.display = 'none';
     (c.run || act[c.kind])?.(c);
