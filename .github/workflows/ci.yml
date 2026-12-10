@@ -29,6 +29,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: No committed git conflict markers
+        run: node scripts/check-conflict-markers.mjs
       - run: npm ci --no-audit --no-fund
       - name: Validate open-source community contributions & sync
         run: node scripts/contrib.mjs check --sync
@@ -36,6 +38,16 @@ jobs:
         run: node scripts/audit-conflicts.mjs
       - name: Build production bundle & verify gzip budgets
         run: npm run perf:quick
+      - name: Setup Playwright for boot smoke and browser performance gate
+        run: |
+          python3 -m venv /tmp/pw-venv
+          /tmp/pw-venv/bin/pip install --no-cache-dir playwright
+          if [ ! -x /usr/bin/google-chrome ]; then
+            /tmp/pw-venv/bin/playwright install chromium
+          fi
+          echo "/tmp/pw-venv/bin" >> "$GITHUB_PATH"
+      - name: Boot smoke (start game, 7 s, finite position, zero console errors)
+        run: npm run smoke
       - name: Run Node regression tests in order
         shell: bash
         run: |
@@ -46,13 +58,5 @@ jobs:
             printf 'Running %s\n' "$test"
             node "$test"
           done
-      - name: Setup Playwright for browser performance gate
-        run: |
-          python3 -m venv /tmp/pw-venv
-          /tmp/pw-venv/bin/pip install --no-cache-dir playwright
-          if [ ! -x /usr/bin/google-chrome ]; then
-            /tmp/pw-venv/bin/playwright install chromium
-          fi
-          echo "/tmp/pw-venv/bin" >> "$GITHUB_PATH"
       - name: Run browser performance & Zero-Hitch gate
         run: npm run perf
