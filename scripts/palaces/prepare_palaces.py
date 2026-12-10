@@ -55,10 +55,37 @@ PALACES = {
     'gangneung': ('강릉', '노원구'),
     'heoninneung': ('헌릉, 인릉', '서초구'),
     'hongneung': ('홍릉 영휘원, 숭인원', '동대문구'),
+    'temple-hwagyesa': ('화계사', '강북구'),
+    'temple-doseonsa': ('도선사', '강북구'),
+    'temple-bongwonsa': ('봉원사', '서대문구'),
+    'temple-jingwansa': ('진관사', '은평구'),
+    'temple-mitasa': ('미타사', '성동구'),
+    'temple-cheongnyangsa': ('청량사', '동대문구'),
+    'temple-samcheonsa': ('삼천사', '은평구'),
+    'temple-jeonggaksa': ('정각사', '서초구'),
+    'temple-cheongaesa': ('천개사', '서초구'),
+    'temple-gwaneumsa-gwanak': ('관음사', '관악구'),
+    'temple-mitasa-gangseo': ('미타사', '강서구'),
+    'temple-yaksasa': ('약사사', '강서구'),
+    'temple-bodeoksa': ('보덕사', '은평구'),
+    'temple-yeoraesa': ('여래사', '성북구'),
+    'temple-seollimsa': ('선림사', '은평구'),
+    'temple-yeonhwasa': ('연화사', '은평구'),
+    'temple-yaksusa': ('약수사', '은평구'),
+    'temple-gwaneumsa-eunpyeong': ('관음사', '은평구'),
+    'temple-bongeunsa-eunpyeong': ('봉은사', '은평구'),
+    'temple-naewonsa': ('내원사', '성북구'),
+    'temple-yeongchwisa': ('영취사', '성북구'),
+    'temple-baekhwasa': ('백화사', '은평구'),
+    'temple-wontongsa': ('원통사', '도봉구'),
+    'temple-seungnaksa': ('승락사', '도봉구'),
+    'temple-hangnimsa': ('학림사', '노원구'),
+    'temple-songamsa': ('송암사', '노원구'),
+    'temple-doseonsa-nowon': ('도선사', '노원구'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
-MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital')
-MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페', '유림회관', '진사식당', '영빈관', '원각사비')
+MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital', 'parking')
+MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페', '유림회관', '진사식당', '영빈관', '원각사비', '지킴터')
 # 이름별 특수 규칙 (문화재청 공개 설명 기준, 치수는 비례 추정)
 DOUBLE = {'환구단', '근정전', '근정문', '흥례문', '경회루', '향원정', '주합루', '석어당', '존덕정', '승화루', '취규정'}
 NO_RIDGE = {'강녕전', '교태전', '대조전', '통명전', '경춘전', '환경전', '함원전'}

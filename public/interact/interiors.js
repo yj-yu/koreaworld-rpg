@@ -8,7 +8,7 @@ const BRAND = [
   [/빽다방/, '#f5c400', '#2a2a2a'], [/컴포즈/, '#2b2b2b', '#ffcf00'], [/폴바셋/, '#1f1f1f', '#c8a165'], [/할리스/, '#a6192e', '#f2e6d0'],
 ];
 
-export function buildInterior(THREE, kind, name, menu) {
+export function buildInterior(THREE, kind, name, menu, sk) {
   // 종류별 [폭, 깊이, 바닥색, 천장색, 벽색, 기본 색1, 기본 색2]
   const ST = {
     conv: [8, 11, '#e8e6e0', '#f4f4f2', '#f7f7f5', '#2f7d5b', '#9bd36a'], cafe: [9, 10, '#8a6a4b', '#3b2f2a', '#efe4d2', '#5b3a29', '#d9a066'],
@@ -17,6 +17,9 @@ export function buildInterior(THREE, kind, name, menu) {
     pharm: [7, 8, '#eef2f1', '#ffffff', '#ffffff', '#12b886', '#d3f9ec'], hair: [8, 9, '#d8d4cf', '#f5f3f0', '#f3efe9', '#2b2b2b', '#c9a77c'],
     bank: [9, 9, '#cfd6dc', '#f2f4f6', '#eef1f4', '#0b4ea2', '#8fb8e8'], hosp: [9, 9, '#dfe7e4', '#fafafa', '#f6f8f7', '#2a9d8f', '#bfe7e1'],
     gym: [10, 11, '#2b2d31', '#1b1c1f', '#3a3d44', '#e63946', '#f1c40f'],
+    bakery: [8, 9, '#d9c4a5', '#f6efe4', '#f3e6d0', '#8b5a2b', '#f2c14e'], book: [10, 11, '#7a5a40', '#efe9df', '#f2ede4', '#2f4f3f', '#c9a77c'],
+    flower: [6, 7, '#cfd8c6', '#f7f5ef', '#f4f1ea', '#3f7d3a', '#f4a6c0'], photo: [7, 7, '#2a2a33', '#16161d', '#1f1f29', '#ff5fa2', '#7de2ff'],
+    laundry: [7, 8, '#e6e9ec', '#fbfcfd', '#ffffff', '#1e88e5', '#90caf9'], cloth: [9, 10, '#e8e2da', '#faf8f5', '#faf8f5', '#222222', '#c9a77c'],
   }[kind] || [9, 10, '#8a6a4b', '#3b2f2a', '#efe4d2', '#5b3a29', '#d9a066'];
   const cafe = kind !== 'conv', W = ST[0], Dp = ST[1], H = kind === 'kara' ? 2.8 : 3.2;
   const [, c1, c2] = BRAND.find(b => b[0].test(name)) || [0, ST[5], ST[6]];
@@ -26,7 +29,7 @@ export function buildInterior(THREE, kind, name, menu) {
   // 방: 바닥, 천장, 벽 4면(앞벽은 문 자리 비움). 문은 +z 쪽 벽 가운데.
   B(boxes, 0, -0.05, 0, W, 0.1, Dp, ST[2]);
   B(boxes, 0, H + 0.05, 0, W, 0.1, Dp, ST[3]);
-  const wall = ST[4], dark = kind === 'pc' || kind === 'kara';
+  const wall = ST[4], dark = kind === 'pc' || kind === 'kara' || kind === 'photo';
   B(boxes, 0, H / 2, -Dp / 2, W, H, 0.1, wall); B(boxes, -W / 2, H / 2, 0, 0.1, H, Dp, wall); B(boxes, W / 2, H / 2, 0, 0.1, H, Dp, wall);
   const dw = kind === 'kara' ? 0.9 : 1.2, sideW = W / 2 - dw;
   B(boxes, -W / 2 + sideW / 2, H / 2, Dp / 2, sideW, H, 0.1, wall); B(boxes, W / 2 - sideW / 2, H / 2, Dp / 2, sideW, H, 0.1, wall);
@@ -62,7 +65,8 @@ export function buildInterior(THREE, kind, name, menu) {
       solid.push([tx - 0.7, tz - 0.45, tx + 0.7, tz + 0.45]);
       cyl.push([tx + 0.45, 0.83, tz, 0.05, 0.16, '#c0c0c0'], [tx - 0.4, 0.8, tz - 0.15, 0.06, 0.1, '#e9e2d5'], [tx - 0.1, 0.8, tz + 0.18, 0.06, 0.1, '#e9e2d5']);
       for (const s of [-1, 1]) for (const u of [-0.35, 0.35]) { B(boxes, tx + u, 0.45, tz + s * 0.65, 0.4, 0.05, 0.4, '#4a3526'); B(boxes, tx + u, 0.75, tz + s * 0.85, 0.4, 0.6, 0.05, '#4a3526'); seats.push([tx + u, tz + s * 0.65, s > 0 ? Math.PI : 0]); }
-      glow.push([tx, H - 0.6, tz, 0.5, 0.05, 0.5, '#ffd9a0']); cyl.push([tx, H - 0.3, tz, 0.01, 0.6, '#222']);
+      if (sk === 'meat') { cyl.push([tx, 0.77, tz, 0.2, 0.04, '#2a2a2a'], [tx, H - 0.55, tz, 0.16, 1.1, '#9aa0a6'], [tx, 0.795, tz, 0.17, 0.01, '#5a5a5a']); glow.push([tx, 0.79, tz, 0.26, 0.005, 0.26, '#ff7a2f']); } // 고깃집: 불판과 배기 덕트
+      else { if (sk === 'pub' || sk === 'chicken') cyl.push([tx + 0.2, 0.86, tz - 0.1, 0.035, 0.24, '#2e8b57'], [tx + 0.28, 0.86, tz + 0.05, 0.035, 0.24, '#2e8b57']); glow.push([tx, H - 0.6, tz, 0.5, 0.05, 0.5, '#ffd9a0']); cyl.push([tx, H - 0.3, tz, 0.01, 0.6, '#222']); }
     }
     B(boxes, 0, 1.4, -Dp / 2 + 0.06, W - 0.2, 2.8, 0.1, '#d9cdb8');
     B(glow, -1.5, 1.6, -Dp / 2 + 0.12, 3, 0.9, 0.02, '#fff3d6'); // 주방 창구
@@ -131,6 +135,72 @@ export function buildInterior(THREE, kind, name, menu) {
     for (const z of [0.4, 2.2]) { B(boxes, 0, 0.42, z, 0.4, 0.1, 1.2, c1, 1); B(boxes, 0, 1.1, z - 0.5, 1.6, 0.04, 0.04, '#999'); spots.push([0.9, z, 'lift', '🏋️']); }
     for (const x of [-W / 2 + 0.1, W / 2 - 0.1]) B(glow, x, H - 0.1, 0, 0.03, 0.05, Dp - 0.5, c2);
     B(boxes, -W / 2 + 1.2, 0.55, Dp / 2 - 2, 1.6, 1.1, 0.6, '#111', 1); counter.push(-W / 2 + 1.2, Dp / 2 - 1.2); clerk(-W / 2 + 1.2, Dp / 2 - 2.6, 0);
+  } else if (kind === 'bakery') {
+    // 빵집: 가운데 빵 진열대, 뒤 벽 빵 선반, 오른쪽 케이크 냉장고, 입구 쟁반과 집게, 왼쪽 계산대
+    const bread = () => `hsl(${28 + rnd() * 12},${50 + rnd() * 25}%,${38 + rnd() * 22}%)`;
+    B(boxes, 0, 0.45, -0.4, 2.6, 0.9, 1.5, '#a0703f', 1);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) cyl.push([-1.05 + i * 0.42, 0.94, -0.95 + j * 0.37, 0.12 + rnd() * 0.04, 0.07 + rnd() * 0.05, bread()]);
+    B(boxes, 0, 1.1, -Dp / 2 + 0.3, W - 1, 2.2, 0.5, '#b07a45', 1);
+    for (let r = 0; r < 3; r++) { B(boxes, 0, 0.6 + r * 0.5, -Dp / 2 + 0.5, W - 1.1, 0.03, 0.45, '#8a5a30'); for (let q = 0; q < 12; q++) cyl.push([-W / 2 + 0.9 + q * 0.53, 0.66 + r * 0.5, -Dp / 2 + 0.5, 0.13, 0.09, bread()]); }
+    B(boxes, W / 2 - 0.45, 0.7, -0.6, 0.8, 1.4, 2.6, '#e8e4dc', 1); B(glow, W / 2 - 0.86, 0.95, -0.6, 0.02, 0.8, 2.4, '#fff6e6');
+    for (let q = 0; q < 6; q++) cyl.push([W / 2 - 0.5, 0.8 + (q % 2) * 0.4, -1.5 + (q >> 1) * 0.9, 0.16, 0.12, q % 3 ? '#f6e3c8' : '#7b3f2a']);
+    B(boxes, 1.6, 0.45, Dp / 2 - 1.4, 0.6, 0.9, 0.5, '#d9c4a5', 1); for (let q = 0; q < 5; q++) B(boxes, 1.6, 0.92 + q * 0.025, Dp / 2 - 1.4, 0.5, 0.02, 0.38, '#c79a5a'); // 쟁반 더미
+    B(boxes, -W / 2 + 1.4, 0.5, Dp / 2 - 2.6, 2.4, 1, 0.7, c1, 1); B(boxes, -W / 2 + 1.4, 1.02, Dp / 2 - 2.6, 2.5, 0.05, 0.8, '#f3ede2');
+    counter.push(-W / 2 + 1.4, Dp / 2 - 1.8); clerk(-W / 2 + 1.0, Dp / 2 - 3.4, 0);
+    for (let i = -1; i <= 1; i++) glow.push([i * 2.2, H - 0.3, -0.5, 0.35, 0.05, 0.35, '#ffe2b0']);
+    spots.push([0, 0.75, 'shelf', '🥐', 0], [0, -Dp / 2 + 1.3, 'shelf', '🍞', 1], [W / 2 - 1.5, -0.6, 'shelf', '🍰', 2]);
+  } else if (kind === 'book') {
+    // 서점: 양쪽 벽 높은 책장(책등), 가운데 평대 두 개, 안쪽 벽 앞 읽는 의자
+    const books = (x, z, w, rot) => { B(boxes, x, 1.1, z, rot ? 0.4 : w, 2.2, rot ? w : 0.4, '#6b4a30', 1);
+      for (let r = 0; r < 5; r++) for (let q = 0; q < Math.floor(w / 0.07); q++) { const h = 0.24 + rnd() * 0.1, u = -w / 2 + 0.05 + q * 0.07; B(boxes, rot ? x + (x < 0 ? 0.18 : -0.18) : x + u, 0.2 + r * 0.42 + h / 2, rot ? z + u : z + 0.18, rot ? 0.2 : 0.05, h, rot ? 0.05 : 0.2, `hsl(${Math.floor(rnd() * 360)},${30 + rnd() * 40}%,${30 + rnd() * 35}%)`); } };
+    books(-W / 2 + 0.25, -0.8, 7, 1); books(W / 2 - 0.25, -0.8, 7, 1);
+    for (const x of [-1.6, 1.6]) { B(boxes, x, 0.4, -0.6, 1.6, 0.8, 1, '#8a6a4b', 1); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) B(boxes, x - 0.6 + i * 0.4, 0.83 + rnd() * 0.04, -0.9 + j * 0.3, 0.3, 0.05 + rnd() * 0.04, 0.22, `hsl(${Math.floor(rnd() * 360)},55%,55%)`); }
+    rowSeats(-1.5, -Dp / 2 + 0.9, 6, 0, '#4f6b5a');
+    B(boxes, W / 2 - 1.6, 0.5, Dp / 2 - 2, 1.8, 1, 0.6, c1, 1); counter.push(W / 2 - 1.6, Dp / 2 - 1.2); clerk(W / 2 - 1.6, Dp / 2 - 2.7, 0);
+    for (let i = -1; i <= 1; i++) B(glow, i * 2.8, H - 0.02, -0.5, 0.3, 0.04, Dp - 2.5, '#fff4dc');
+    spots.push([-W / 2 + 1.2, -0.8, 'shelf', '📕', 0], [W / 2 - 1.2, -0.8, 'shelf', '🗺️', 1], [0, 0.4, 'shelf', '⭐', 2]);
+  } else if (kind === 'flower') {
+    // 꽃집: 벽을 따라 꽃 양동이 3단, 뒤쪽 꽃 냉장고, 포장 작업대
+    const petal = () => pick(['#e63946', '#f4a6c0', '#ffd166', '#ffffff', '#c77dff', '#ff8fab', '#f77f00']);
+    for (let t = 0; t < 3; t++) for (let k = 0; k < 7; k++) for (const sgn of [-1, 1]) {
+      const x = sgn * (W / 2 - 0.35 - t * 0.35), z = -2.4 + k * 0.6, y = 0.18 + (2 - t) * 0.3;
+      cyl.push([x, y, z, 0.14, 0.32, '#5c6b73']); for (let f = 0; f < 5; f++) cyl.push([x + (rnd() - 0.5) * 0.2, y + 0.3 + rnd() * 0.15, z + (rnd() - 0.5) * 0.2, 0.05, 0.05, petal()]);
+    }
+    for (const sgn of [-1, 1]) solid.push([sgn > 0 ? W / 2 - 1.2 : -W / 2, -2.8, sgn > 0 ? W / 2 : -W / 2 + 1.2, 1.6]);
+    B(boxes, 0, 1.1, -Dp / 2 + 0.35, W - 2.6, 2.2, 0.6, '#d9e2dc', 1); B(glow, 0, 1.2, -Dp / 2 + 0.66, W - 2.8, 1.8, 0.02, '#eafff2');
+    for (let k = 0; k < 10; k++) cyl.push([-1.2 + (k % 5) * 0.6, 0.7 + (k > 4 ? 0.8 : 0), -Dp / 2 + 0.35, 0.12, 0.3, petal()]);
+    B(boxes, 0, 0.45, 1.6, 1.6, 0.9, 0.7, '#7a5a40', 1); B(boxes, 0.3, 0.92, 1.6, 0.5, 0.04, 0.4, '#f5e6c8'); counter.push(0, 2.4); clerk(0, 1.0, Math.PI);
+    for (let i = -1; i <= 1; i += 2) glow.push([i * 1.2, H - 0.3, 0, 0.3, 0.05, 0.3, '#fff2d9']);
+    spots.push([0, -Dp / 2 + 1.4, 'shelf', '💐', 0], [-W / 2 + 1.6, -0.6, 'shelf', '🌷', 1]);
+  } else if (kind === 'photo') {
+    // 무인 사진관: 커튼 친 부스 4개(안에 화면 빛), 소품 걸이(머리띠,모자), 거울 벽, 결제 키오스크
+    const booths = [[-W / 2 + 1, -Dp / 2 + 1, 0], [-W / 2 + 2.9, -Dp / 2 + 1, 0], [W / 2 - 2.9, -Dp / 2 + 1, 0], [W / 2 - 1, -Dp / 2 + 1, 0]];
+    booths.forEach(([x, z], i) => { B(boxes, x, 1.1, z, 1.7, 2.2, 1.7, '#111118', 1); B(boxes, x, 1.3, z + 0.86, 1.5, 1.8, 0.02, i % 2 ? c1 : c2); B(glow, x, 2.3, z + 0.86, 1.5, 0.12, 0.03, '#ffffff'); spots.push([x, z + 1.5, 'booth', '📸']); });
+    for (let k = 0; k < 12; k++) cyl.push([W / 2 - 0.25, 1.0 + (k % 3) * 0.35, 0.3 + Math.floor(k / 3) * 0.35, 0.1, 0.06, `hsl(${k * 31},80%,62%)`]);
+    B(boxes, W / 2 - 0.15, 1.3, 0.8, 0.1, 1.4, 1.6, '#2b2b35', 1);
+    B(glow, -W / 2 + 0.06, 1.4, 0.8, 0.02, 1.8, 2.4, '#e9eef5');
+    for (let k = 0; k < 10; k++) glow.push([-W / 2 + 0.07, 0.45 + (k % 2) * 1.95, -0.3 + (k >> 1) * 0.55, 0.03, 0.08, 0.08, '#fff6d5']); // 거울 전구
+    B(boxes, 1.6, 0.75, Dp / 2 - 1.5, 0.5, 1.5, 0.4, '#24242e', 1); B(glow, 1.6, 1.15, Dp / 2 - 1.29, 0.36, 0.5, 0.01, c2); counter.push(1.6, Dp / 2 - 0.9);
+    glow.push([0, H - 0.04, 0, W - 1, 0.03, 0.06, c1]);
+  } else if (kind === 'laundry') {
+    // 코인 빨래방: 뒤 벽 세탁기,건조기 두 줄, 가운데 접이 탁자, 벽 쪽 의자, 결제 키오스크(무인)
+    for (let k = 0; k < 5; k++) { const x = -W / 2 + 0.9 + k * 1.3; for (const [y, col] of [[0.5, '#f2f4f7'], [1.55, '#dfe3e8']]) { B(boxes, x, y, -Dp / 2 + 0.45, 1.1, 1, 0.8, col, 1); B(glow, x, y, -Dp / 2 + 0.86, 0.62, 0.62, 0.02, y < 1 ? '#a7d3ff' : '#ffd9a8'); B(boxes, x, y + 0.42, -Dp / 2 + 0.86, 0.9, 0.08, 0.02, '#333'); } spots.push([x, -Dp / 2 + 1.5, 'wash', '🧺']); }
+    B(boxes, 0, 0.45, 0.6, 2.4, 0.9, 0.9, '#cfd8dc', 1);
+    rowSeats(-W / 2 + 0.6, Dp / 2 - 1.6, 3, Math.PI, '#90a4ae');
+    B(boxes, W / 2 - 0.4, 0.8, Dp / 2 - 1.8, 0.5, 1.6, 0.5, '#263238', 1); B(glow, W / 2 - 0.66, 1.1, Dp / 2 - 1.8, 0.01, 0.5, 0.36, c2); counter.push(W / 2 - 1.1, Dp / 2 - 1.8);
+    for (let i = -1; i <= 1; i++) B(glow, i * 2.2, H - 0.02, 0, 0.3, 0.04, Dp - 2, '#ffffff');
+  } else if (kind === 'cloth') {
+    // 옷가게: 옷걸이 봉 4개(걸린 옷), 마네킹 두 명, 안쪽 탈의실 두 칸(커튼), 전신 거울, 계산대
+    for (const [x, z] of [[-2.4, -1.4], [-2.4, 1.0], [2.4, -1.4], [2.4, 1.0]]) {
+      B(boxes, x, 1.45, z, 1.8, 0.03, 0.03, '#888'); B(boxes, x - 0.9, 0.72, z, 0.04, 1.45, 0.04, '#888'); B(boxes, x + 0.9, 0.72, z, 0.04, 1.45, 0.04, '#888');
+      for (let k = 0; k < 11; k++) B(boxes, x - 0.75 + k * 0.15, 1.05, z, 0.05, 0.75, 0.42, `hsl(${Math.floor(rnd() * 360)},${20 + rnd() * 50}%,${30 + rnd() * 45}%)`);
+      solid.push([x - 1, z - 0.3, x + 1, z + 0.3]);
+    }
+    B(boxes, 0, 0.1, -0.2, 1.6, 0.2, 0.8, '#ddd', 1); person(-0.4, -0.2, 0, 'stand', '#c9a77c', 0.2); person(0.4, -0.2, 0, 'stand', '#2b2b2b', 0.2); // 마네킹
+    for (const x of [-1.2, 1.2]) { B(boxes, x, 1.2, -Dp / 2 + 0.6, 1.4, 2.4, 1.1, '#efe9e1', 1); B(boxes, x, 1.2, -Dp / 2 + 1.16, 1.1, 2, 0.03, '#7a6a58'); spots.push([x, -Dp / 2 + 1.8, 'fit', '👗']); }
+    B(glow, W / 2 - 0.06, 1.2, -Dp / 2 + 1.5, 0.02, 1.9, 0.7, '#e9eef5');
+    B(boxes, -W / 2 + 1.4, 0.5, Dp / 2 - 2.4, 2, 1, 0.7, c1, 1); counter.push(-W / 2 + 1.4, Dp / 2 - 1.6); clerk(-W / 2 + 1.0, Dp / 2 - 3.2, 0);
+    for (let i = -1; i <= 1; i++) glow.push([i * 2.4, H - 0.04, -0.3, 0.6, 0.04, 0.6, '#fff4e0']);
   } else if (kind === 'kara') {
     // 노래방 방: ㄷ자 소파, 낮은 탁자, 큰 화면(가사), 반짝이 조명, 마이크
     B(boxes, 0, 0.45, -Dp / 2 + 0.25, 3.8, 0.9, 0.4, '#111', 1); // 반주기 받침
@@ -183,7 +253,7 @@ export function buildInterior(THREE, kind, name, menu) {
   function clerk(x, z, yaw) { person(x, z, yaw, 'staff', c1); solid.push([x - 0.3, z - 0.3, x + 0.3, z + 0.3]); }
 
   // 손님: 좌석 일부에 앉은 사람(자리는 비워 둔 것만 플레이어가 앉음), 종류별로 걷거나 뛰거나 ATM 앞에 선 사람
-  const fill = { rest: 0.45, cafe: 0.4, pc: 0.45, bank: 0.3, hosp: 0.35, hair: 0 }[kind] || 0;
+  const fill = { rest: 0.45, cafe: 0.4, pc: 0.45, bank: 0.3, hosp: 0.35, hair: 0, book: 0.3, laundry: 0.35 }[kind] || 0;
   for (let i = seats.length - 1; i >= 0; i--) if (rnd() < fill) { const [sx, sz, yaw] = seats.splice(i, 1)[0]; person(sx, sz, yaw, kind === 'pc' ? 'type' : kind === 'rest' ? 'eat' : 'sit'); }
   if (kind === 'hair' && seats[1]) { const [sx, sz, yaw] = seats.splice(1, 1)[0]; person(sx, sz, yaw, 'sit', '#f5f5f5', 0.12); }
   if (kind === 'conv') { person(-1.2, -2, 0, 'walk', 0, 0, [-1.2, -3.4, -1.2, 1.2]); person(1.2, 0, 0, 'walk', 0, 0, [1.2, 1.2, 1.2, -3.4]); }
