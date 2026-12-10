@@ -194,6 +194,9 @@ for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
   }
 });
 
+// 한강공원 실제 편의점(scripts/lib/hangang-stores.mjs, Overture places): 15 m 안 추정 매점 대신
+{ const { hangangStoreRows, mergeStores } = await import('./lib/hangang-stores.mjs'); rows[30] = mergeStores(rows[30] || [], hangangStoreRows(console.log)); }
+
 // [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points, scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
 //   of a park row above are dropped. Skipped with --no-apt (comparison).
 if (!process.argv.includes('--no-apt')) {
