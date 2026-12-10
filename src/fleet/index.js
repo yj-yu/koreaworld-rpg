@@ -172,6 +172,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     root, specs: FleetSpecs, order: FLEET_ORDER,
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
+    model: id => (FleetSpecs[id] ? id === FC[5] ? createCessna() : id === FC[6] ? createHeli() : FleetModels.create(id) : null),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); poolMat.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };

@@ -172,15 +172,24 @@ export async function createCityInteract(g) {
   const song = () => sfx('song');
   const atm = () => ['🏧 ' + T.atm, null, async () => { g.toast(fmt(T.atmMsg, { n: balance(await g.quests()).toLocaleString() })); }];
   // 가게 정보: 네이버 모바일 플레이스(m.place.naver.com)는 iframe 안에 열려서 게임 안 작은 창으로 보여 줍니다. 좌표를 같이 넘겨 가까운 지점이 먼저 나옵니다.
-  const naver = (name, x, z) => { const [lat, lon] = g.toLL(x, z); return `https://m.place.naver.com/place/list?query=${encodeURIComponent(name)}&x=${lon.toFixed(5)}&y=${lat.toFixed(5)}&level=top`; };
+  //   x,y(경도,위도) + 거리순(sortingOrder=distance)이면 같은 이름 체인도 이 지점이 맨 위에 옵니다.
+  //   간판 자료 이름이 사업자 등록명이거나 잘린 경우 네이버에 없을 수 있어, 창 위에 '근처 같은 업종' 검색을 함께 둡니다.
+  const cleanName = n => n.replace(/\(주\)|㈜|주식회사|\(유\)|유한회사/g, '').replace(/([가-힣])[A-Za-z0-9]$/, '$1').trim();
+  const naver = (name, x, z, kind) => { const [lat, lon] = g.toLL(x, z); return { q: cleanName(name), kw: J.near[kind] || J.near.info, lat, lon }; };
+  const placeUrl = (L, q) => `https://m.place.naver.com/place/list?query=${encodeURIComponent(q)}&x=${L.lon.toFixed(5)}&y=${L.lat.toFixed(5)}&level=top&sortingOrder=distance`;
   const infoWin = el('div', 'ci-win', null, D.body);
-  function placeInfo(url, title) {
+  function placeInfo(L, title) {
     infoWin.innerHTML = ''; infoWin.classList.add('on'); panel.classList.add('ci-left');
     const hd = el('div', 'ci-win-hd', null, infoWin);
     el('b', null, title, hd);
-    const a = el('a', null, T.newWin, hd); a.href = url; a.target = '_blank'; a.rel = 'noopener';
-    el('button', null, '✕', hd).onclick = closeInfo;
-    const f = el('iframe', null, null, infoWin); f.src = url;
+    const a = el('a', null, T.newWin, hd); a.target = '_blank'; a.rel = 'noopener';
+    el('button', 'ci-x2', '✕', hd).onclick = closeInfo;
+    const tabs = el('div', 'ci-win-tabs', null, infoWin), f = D.createElement('iframe');
+    const go = (q, b) => { f.src = a.href = placeUrl(L, q); for (const x of tabs.children) x.classList.toggle('on', x === b); };
+    const b1 = el('button', null, T.thisShop, tabs), b2 = el('button', null, fmt(T.nearKind, { k: L.kw }), tabs);
+    b1.onclick = () => go(L.q, b1); b2.onclick = () => go(L.kw, b2);
+    el('span', null, T.notFound, tabs);
+    infoWin.appendChild(f); go(L.q, b1);
     D.exitPointerLock?.();
   }
   function closeInfo() { panel.classList.remove('ci-left'); infoWin.classList.remove('on'); infoWin.innerHTML = ''; }
@@ -188,7 +197,7 @@ export async function createCityInteract(g) {
   // 종류별 동작
   const act = {
     shop(c) {
-      const k = c.sk, link = naver(c.name, c.x, c.z);
+      const k = c.sk, link = naver(c.name, c.x, c.z, k);
       if (!c.inRoom && (k === 'conv' || k === 'cafe') && isOpen(k)) return enter(c);
       if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
       if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);

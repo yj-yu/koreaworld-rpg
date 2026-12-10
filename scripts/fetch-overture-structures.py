@@ -7,6 +7,8 @@ from shapely import wkb
 
 REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
 W, S, E, N = 126.76, 37.42, 127.19, 37.71
+import re
+STRUCT_NM = re.compile('터널|지하차도|지하도로|굴다리|지하도')
 PUNCT = {0xb7: ',', 0x2013: '-', 0x2014: '-'}  # 저장소 규칙: 가운뎃점, 긴 줄표 금지
 s3 = pafs.S3FileSystem(anonymous=True, region='us-west-2')
 d = ds.dataset(f'overturemaps-us-west-2/release/{REL}/theme=transportation/type=segment/', filesystem=s3, format='parquet')
@@ -22,6 +24,9 @@ for r in tb.to_pylist():
     g = wkb.loads(r['geometry'])
     rows.append({
         'cls': r['class'], 'nm': ((r['names'] or {}).get('primary') or '').translate(PUNCT),
+        # 구간 이름(터널,지하차도 이름은 도로 이름과 따로 구간 규칙으로 붙는 경우가 많다)
+        'nr': [[x['value'].translate(PUNCT), x.get('between')] for x in ((r['names'] or {}).get('rules') or [])
+               if x.get('language') in (None, 'ko') and STRUCT_NM.search(x.get('value') or '')],
         'fl': [[sorted(set(x['values']) & {'is_bridge', 'is_tunnel'}), x.get('between')] for x in fl],
         'c': [[round(x, 7), round(y, 7)] for x, y in g.coords],
     })
