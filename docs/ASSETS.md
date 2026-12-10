@@ -504,3 +504,10 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - Rule (`scripts/build-station-exits.mjs`): such a box parallel to a road, 1.5 to 7.5 m from its edge, within 110 m of a station; a station counts only with 3 or more. Result: 23 boxes at 4 stations (서울대입구 8, 신림 6, 종로5가 6, 낙성대 3). The same rule at points 700 m away from stations hits 0.75 places on average (`--stats`).
 - Each box is hidden in place (its 4 corners moved to the center, so building order, count and chunk size stay the same; `audit-conflicts.mjs` skips these). `subway-stations.json` gets `exits: [[lat, lon, yawDeg], ...]`: the first is the main exit with totem and teleport, the rest get the exit canopy only. Positions are the original footprints; exit numbers and facing are estimates.
 - Run `node scripts/build-station-exits.mjs --detect` after a chunk rebuild, then `node scripts/build-playgrounds.mjs` (its fingerprint includes footprints).
+
+### Mid-block crosswalks (`public/data/seoul-crossings.bin`, 2026-12-10)
+
+- Source: Overture Maps base/infrastructure `crossing` points (OpenStreetMap `highway=crossing`, ODbL), 19,982 in Seoul. `crossing=no` and `unmarked` are dropped.
+- Kept: points within half width + 2 m of a non-bridge road of class 4 or higher (6 m or wider) and more than 30 m from any node where 3 or more road arms meet (junction crosswalks are already drawn by the worker). One per 6 m on the same road. Result: 3,338 crosswalks, 46,742 B (gzip 35 KB).
+- Build: `python3 scripts/fetch-overture-crossings.py && node scripts/build-seoul-crossings.mjs`.
+- Runtime: `streamer.js` splits the file per chunk and passes `xw` to the worker, which draws the same zebra road pad as junction crosswalks (det 2, no stop line). Worker gzip budget moved from 15.5 to 15.6 KB for this.
