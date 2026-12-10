@@ -95,10 +95,35 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     m.userData.ownMat = true;
     return m;
   }
+  // 진입로 안에 놓인 소품(가로등, 볼라드, 가로수 덮개 등) 숨기기: 인스턴스 위치가 진입로 노면 안이면 크기 0
+  // 행렬이 바뀐 메시만 다시 보고, 매 프레임 움직이는 메시(차량, 보행자: 0.4 초 사이 버전이 여러 번 오름)는 멈출 때까지 건너뛴다
+  const seen = new WeakMap();
+  // 인스턴스 메시 목록은 0.4 초마다 새로 모으고, 버전 확인은 매 프레임 (소품이 다시 놓인 그 프레임에 숨김)
+  let ims = [];
+  function hideProps(full) {
+    if (!scene || !grid.size) return;
+    if (full) { ims = []; scene.traverse(o => { if (o.isInstancedMesh) ims.push(o); }); }
+    for (const o of ims) {
+      // 바뀌지 않았으면 그대로, 많이 바뀌는 중이면 멈출 때까지 기다렸다가 본다
+      const im = o.instanceMatrix, last = seen.get(o) ?? [-9, 0];
+      if (im.version === last[0] && !last[1]) continue;
+      if (im.version - last[0] > 3 && last[0] >= 0) { seen.set(o, [im.version, 1]); continue; }
+      if (last[1] && !full) continue;
+      seen.set(o, [im.version, 0]);
+      const a = im.array, e = o.matrixWorld.elements;
+      let n = 0;
+      for (let i = 0; i < o.count; i++) {
+        const k = i * 16, x = a[k + 12], y = a[k + 13], z = a[k + 14], wx = e[0] * x + e[4] * y + e[8] * z + e[12], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (!a[k] && !a[k + 1] && !a[k + 2]) continue;
+        if (rampY(wx, wz, Infinity) < Infinity) { for (let j = 0; j < 11; j++) a[k + j] = 0; n++; }
+      }
+      if (n) { im.needsUpdate = true; seen.set(o, [im.version, 0]); }
+    }
+  }
   let cd = 0, tHole = 0;
   const holes = streamer.holes;
-  return {
-    portals: L, ramps, rampY,
+  const api = {
+    portals: L, ramps, rampY, hideProps, seen,
     update(dt, P) {
       // 가까운 진입로 지형 구멍과 이름판 (0.4 초마다)
       if ((tHole -= dt) <= 0) {
@@ -108,6 +133,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
           holes.fill(0);
           near.forEach(([, p], i) => holes.set([p.x, p.z, p.ux, p.uz, p.hl, p.hw, 0, 0], i * 8));
         }
+        hideProps(1);
         if (THREE && scene) {
           const want = L.filter(a => a.nm && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
@@ -116,6 +142,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
           for (const a of want) if (!plates.some(p => p.a === a)) { const m = mkPlate(a); scene.add(m); plates.push({ a, m }); }
         }
       }
+      hideProps();
       if ((cd -= dt) > 0 || st.mode === 'fly' || traffic?.riding) return;
       const drv = st.mode === 'drive', C = st.car, Q = drv ? C.pos : P;
       for (const a of L) {
@@ -134,4 +161,6 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       }
     },
   };
+  if (typeof window != 'undefined' && window.__game) window.__game.tunnels = api; // 콘솔,점검용
+  return api;
 }
