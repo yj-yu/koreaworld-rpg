@@ -191,6 +191,7 @@ export function facilityAvoid(streetlights, busStops, hubs) {
   for (const h of hubs) {
     if (Number.isFinite(h.exitX) && (h.exitX || h.exitZ)) avoid.push({ x: h.exitX, z: h.exitZ, r: 3.5 });
     if (Number.isFinite(h.totemX) && (h.totemX || h.totemZ)) avoid.push({ x: h.totemX, z: h.totemZ, r: 0.6 });
+    for (const e of h._xe || []) avoid.push({ x: e.x, z: e.z, r: 3.5 });
   }
   return avoid;
 }
