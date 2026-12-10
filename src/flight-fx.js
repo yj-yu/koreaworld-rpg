@@ -1,6 +1,6 @@
-// 아이언맨 비행 효과: 물 위를 낮게 스칠 때 물보라, 최고 속도(1000km/h, 약 마하 0.82)에서 베이퍼 콘과 소닉붐(충격파 고리, 화면 흔들림, 굉음).
+// 아이언맨 비행 효과: 밤 비행 빛 궤적, 물 위를 낮게 스칠 때 물보라, 최고 속도(1000km/h, 약 마하 0.82)에서 베이퍼 콘과 소닉붐(충격파 고리, 화면 흔들림, 굉음).
 // 모두 하나씩 재사용하는 메시라 켜져 있을 때만 draw call이 1~3개 늘어난다.
-const { min: Mn, max: Mx, random: Rn } = Math;
+const { min: Mn, max: Mx, random: Rn, hypot: Mh } = Math;
 const N = 180;
 
 export function createFlightFx(THREE, scene) {
@@ -12,6 +12,12 @@ export function createFlightFx(THREE, scene) {
   const cone = add(new THREE.Mesh(new THREE.CylinderGeometry(.15, 1.9, 4.2, 28, 1, true).translate(0, -1.2, 0), mat()));
   const ring = add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .25, 40, 1, true).rotateX(Math.PI / 2), mat()));
   const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
+  // 야간 빛 궤적: 두 발 추진기 뒤로 이어지는 띠 2개(한 메시, 가산 합성). 기록 H점, 오래될수록 가늘고 어두워진다.
+  const H = 48, tp = new Float32Array(2 * H * 2 * 3), tc = new Float32Array(tp.length), hist = new Float32Array(2 * H * 3), idx = [];
+  for (let r = 0; r < 2; r++) for (let i = 0; i < H - 1; i++) { const a = (r * H + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setIndex(idx);
+  const trail = add(new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+  let tOn = 0, tFill = 0;
   let next = 0, alive = 0, vap = 0, ringT = 9, shake = 0, boomCd = 0, ac = null;
 
   function boom() {
@@ -27,7 +33,7 @@ export function createFlightFx(THREE, scene) {
 
   return {
     // on: 비행 중, v: 속도 벡터, P: 위치, skimY: 물 위를 스치면 수면 높이(아니면 null), max: 최고 속도. 소닉붐이 터지면 true.
-    update(dt, on, P, v, skimY, max) {
+    update(dt, on, P, v, skimY, max, night) {
       const sp = v.length(); let boomed = false;
       boomCd -= dt;
       // 물보라
@@ -61,6 +67,23 @@ export function createFlightFx(THREE, scene) {
       if (ring.visible) {
         ringT += dt; ring.position.copy(P).y += 1.1; ring.quaternion.setFromUnitVectors(Z, dir);
         ring.scale.setScalar(2 + ringT * 70); ring.material.opacity = Mx(0, .7 * (1 - ringT / .9));
+      }
+      // 빛 궤적: 밤에 시속 150km 넘게 날 때
+      const tr = on && night && sp > 42;
+      tOn += ((tr ? 1 : 0) - tOn) * Mn(1, dt * 3);
+      trail.visible = tOn > .02;
+      if (!tr && tOn <= .02) tFill = 0;
+      if (trail.visible) {
+        const sx = dir.z, sz = -dir.x, sl = Mh(sx, sz) || 1;
+        hist.copyWithin(3, 0, H * 3 - 3); hist.copyWithin(H * 3 + 3, H * 3, 2 * H * 3 - 3);
+        for (let r = 0; r < 2; r++) { const o = r * H * 3, k = (r ? .32 : -.32) / sl; hist[o] = P.x - dir.x * 1.1 + sx * k; hist[o + 1] = P.y + .9 - dir.y * 1.1; hist[o + 2] = P.z - dir.z * 1.1 + sz * k; }
+        tFill = Mn(H, tFill + 1);
+        for (let r = 0; r < 2; r++) for (let i = 0; i < H; i++) {
+          const j = Mn(i, tFill - 1), h = (r * H + j) * 3, q = (r * H + i) * 6, f = (1 - i / H) * tOn, w = .3 * (1 - i / H) + .04;
+          tp[q] = tp[q + 3] = hist[h]; tp[q + 1] = hist[h + 1] + w; tp[q + 4] = hist[h + 1] - w; tp[q + 2] = tp[q + 5] = hist[h + 2];
+          tc[q] = tc[q + 3] = .55 * f; tc[q + 1] = tc[q + 4] = .8 * f; tc[q + 2] = tc[q + 5] = f;
+        }
+        tg.attributes.position.needsUpdate = tg.attributes.color.needsUpdate = true;
       }
       shake = Mx(0, shake - dt * 1.6);
       return boomed;
