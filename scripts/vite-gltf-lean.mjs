@@ -6,8 +6,9 @@
 // - KHR_materials_clearcoat, sheen, transmission, volume, bump, KHR_lights_punctual, EXT_texture_avif, EXT_mesh_gpu_instancing:
 //   public 아래 GLB 760개 중 사용 0건(2026-12-10 다시 확인, 쓰는 확장은 mesh_quantization, emissive_strength, texture_transform, specular, ior, webp뿐).
 // - EXT_meshopt_compression, KHR_meshopt_compression: 번들 어디서도 setMeshoptDecoder를 부르지 않아 원래도 압축 파일을 못 읽는다(draco와 같음).
+// - KHR_materials_specular, ior: 쓰는 파일은 가로수 3종(models/tree-*.glb)뿐인데 이들은 glb-lite(형상만)로 읽어 GLTFLoader를 거치지 않는다.
 const DROP = ['DiffuseRoughness', 'Dispersion', 'TextureBasisU', 'Iridescence', 'Anisotropy',
-  'Clearcoat', 'Sheen', 'Transmission', 'Volume', 'Bump', 'Lights', 'TextureAVIF'];
+  'Clearcoat', 'Sheen', 'Transmission', 'Volume', 'Bump', 'Lights', 'TextureAVIF', 'Specular', 'Ior'];
 // - CUBICSPLINE 애니메이션 보간기(GLTFCubicSpline*Interpolant): public GLB 애니메이션 샘플러 2,008개가 전부 LINEAR(2026-12-10 확인).
 //   CUBICSPLINE 파일이 들어오면 해당 트랙을 만들 때 분명한 오류를 낸다.
 const CUBIC = /const interpolantType = \( this instanceof QuaternionKeyframeTrack \) \? GLTFCubicSplineQuaternionInterpolant : GLTFCubicSplineInterpolant;\s*return new interpolantType\( this\.times, this\.values, this\.getValueSize\(\) \/ 3, result \);/;

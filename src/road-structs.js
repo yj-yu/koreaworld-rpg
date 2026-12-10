@@ -10,7 +10,6 @@ const segD = (x, z, a, b) => {
 };
 const polyD = (x, z, P) => { let d = 1e9; for (let i = 1; i < P.length; i++) d = min(d, segD(x, z, P[i - 1], P[i])); return d; };
 
-const lin = c => c.map(v => v ** 2.2);
 let box, ht, TB;
 // I: 워커 init 자료(structs, tables), box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
 export function mk(I, b, h) {
@@ -42,18 +41,8 @@ function dense(P, Y, step) {
   return [Q, H];
 }
 
-// 워커 ribbon, extrude와 같은 정점 규약(B.v(x, y, z, 법선, 색, det, u, v), B.q)으로 점마다 높이 Y를 받는 판
+// 워커 extrude와 같은 정점 규약(B.v(x, y, z, 법선, 색, det, u, v), B.q)으로 점마다 높이 Y를 받는 판
 const segN = (P, i) => { const [ux, uz] = dir(P[i ? i - 1 : 0], P[i + 1 < P.length ? i + 1 : i]); return [-uz, ux]; };
-function ribbon(B, P, w, Y, col) {
-  let prev = -1, arc = 0;
-  for (let i = 0; i < P.length; i++) {
-    if (i) arc += dir(P[i - 1], P[i])[2];
-    const [nx, nz] = segN(P, i), [px, pz] = P[i], row0 = B.p.length / 3;
-    for (const f of [1, -1]) B.v(px + nx * w * .5 * f, Y[i], pz + nz * w * .5 * f, 0, 1, 0, col, 0, w * .1 * f, arc * .2);
-    if (prev >= 0) B.q(prev + 1, row0 + 1, row0, prev);
-    prev = row0;
-  }
-}
 function extrude(B, P, Y, prof, col) {
   for (let e = 0; e + 1 < prof.length; e++) {
     const [oa, ya] = prof[e], [ob, yb] = prof[e + 1], [ny, n0] = dir([oa, ya], [ob, yb]), no = -n0;
@@ -70,7 +59,7 @@ function extrude(B, P, Y, prof, col) {
 }
 
 function build(items, ch, [B, ways]) {
-  const near = !!ways, rib = (...a) => ribbon(B, ...a), ext = (...a) => extrude(B, ...a);
+  const near = !!ways, ext = (...a) => extrude(B, ...a);
   // 땅 위 차도(동네길 이상, 교량 제외) 위에는 육교 기둥을 세우지 않는다
   const onGround = (x, z, pad) => ways.some(r => r.c <= 4 && !r.b && r.pts.some((p, i) => i && segD(x, z, r.pts[i - 1], p) < r.w * .5 + pad));
   const cx0 = ch.tx * 500, cz0 = ch.tz * 500, inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= cz0 && p[1] < cz0 + 500;
@@ -109,7 +98,7 @@ function build(items, ch, [B, ways]) {
     out.push({ c: 7, w, b: true, pts: Q, ys: H });
     if (t == 0) {
       // 육교 상판: 노면, 강재 거더, 난간, 기둥
-      rib(Q, w, H, lin(TB[4][6]));
+      ext(Q, H, [[-hw, 0], [hw, 0]], TB[6]); // 보행 노면(윗면)
       ext(Q, H, [[hw, -.02], [hw, -1], [-hw, -1], [-hw, -.02]], steel);
       rails(Q, H, hw, 1.3);
       const L = plen(Q), n = max(1, ceil((L - 1.6) / 24));
