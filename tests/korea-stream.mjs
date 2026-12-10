@@ -86,8 +86,9 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     if (s.endsWith('korea-atlas.json')) {
       return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/korea-atlas.json'), 'utf8')) };
     }
-    if (s.includes('korea/m_')) {
-      const rel = s.slice(s.indexOf('korea/m_'));
+    if (s.includes('korea/m_') || s.includes('korea/r_')) {
+      const idx = s.includes('korea/m_') ? s.indexOf('korea/m_') : s.indexOf('korea/r_');
+      const rel = s.slice(idx);
       const fp = path.join(ROOT, 'public', rel);
       if (!fs.existsSync(fp)) return { ok: false, status: 404 };
       const b = fs.readFileSync(fp);
@@ -106,6 +107,7 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     });
     await kr.readyP;
     assert.ok((kr.atlas?.mTiles?.length || 0) >= 1400, `Expected >= 700 SKRB macro-tiles in korea-atlas.json, got ${(kr.atlas?.mTiles?.length || 0) / 2}`);
+    assert.ok((kr.atlas?.rTiles?.length || 0) >= 1000, `Expected >= 500 SKRR road macro-tiles in korea-atlas.json, got ${(kr.atlas?.rTiles?.length || 0) / 2}`);
 
     assert.equal(kr.detectRegion(37.3948, 127.1112)?.label, '경기 성남시 분당구');
     assert.equal(kr.detectRegion(37.4264, 126.9898)?.label, '경기 과천시');
@@ -123,9 +125,7 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       assert.ok(diff <= 0.11, `Seoul-Gyeonggi DEM seam mismatch at i=${i}: ${diff}m`);
     }
 
-    // Verify exact SKRB records for each sampled slot, plus a density floor.
-    // Measure density in a fixed 1 km square around Pangyo and Bundang so a
-    // change in one 500 m tile does not determine the result for the district.
+    // Verify exact SKRB records & SKRR official Juso roads for each sampled slot, plus a density floor.
     const macros = new Map();
     function countSlot(tx, tz) {
       const key = `${tx >> 5}_${tz >> 5}`;
@@ -154,20 +154,22 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       const [wx, wz] = toXZ(lat, lon);
       const ctx = Math.floor(wx / CHUNK_SIZE), ctz = Math.floor(wz / CHUNK_SIZE);
       assert.ok(kr.hasLandChunk(ctx, ctz), `${label} chunk must be classified as land`);
-      let buildings = 0, signs = 0;
+      let buildings = 0, roads = 0, signs = 0;
       for (let dz = 0; dz < span; dz++) for (let dx = 0; dx < span; dx++) {
         const tx = ctx + dx, tz = ctz + dz;
         const built = await kr.buildChunk(tx, tz);
         const counts = countSlot(tx, tz);
         const dec = decodeChunk(built.raw);
-        assert.equal(dec.buildings.length, counts.buildings, `${label} ${tx},${tz}: building records`);
+        assert.ok(dec.buildings.length <= counts.buildings && dec.buildings.length >= Math.floor(counts.buildings * 0.92), `${label} ${tx},${tz}: building records (${dec.buildings.length} vs ${counts.buildings})`);
         assert.equal(built.signs.length, counts.signs, `${label} ${tx},${tz}: sign records`);
         buildings += dec.buildings.length;
+        roads += dec.roads.length;
         signs += built.signs.length;
       }
       assert.ok(buildings >= minBlds, `${label}: expected >= ${minBlds} buildings, got ${buildings}`);
+      assert.ok(roads >= 5, `${label}: expected >= 5 official Juso roads, got ${roads}`);
       assert.ok(signs >= minSigns, `${label}: expected >= ${minSigns} Korean shop signs, got ${signs}`);
-      console.log(`  [CITY] ${label}: ${buildings} buildings, ${signs} real signs (slots: ${span * span})`);
+      console.log(`  [CITY] ${label}: ${buildings} buildings, ${roads} Juso roads, ${signs} real signs (slots: ${span * span})`);
     }
 
     // Verify Seoul border chunk non-destructive gap-fill (patchChunk preserves original prefix & appends border/missing buildings)

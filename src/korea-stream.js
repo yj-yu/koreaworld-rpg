@@ -75,7 +75,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, mvtTpl = null, tplP = null, gHex = 0, sCtx = null;
   let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
-  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), regXZ = [], placeXZ = [];
+  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), regXZ = [], placeXZ = [];
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
     ? new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })
@@ -131,6 +131,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (const [sido, sigungu, la, lo, rKm] of at.regions || []) { const [x, z] = toXZ(la, lo); regXZ.push({ sido, sigungu, lat: la, lon: lo, x, z, rM: (rKm || 8) * 1e3 }); }
       for (const [name, sub, kind, la, lo] of at.places || []) { const [x, z] = toXZ(la, lo); placeXZ.push({ name, sub, kind, lat: la, lon: lo, x, z }); }
       const mt = at.mTiles || []; for (let i = 0; i < mt.length; i += 2) mSet.add(`${mt[i]}_${mt[i + 1]}`);
+      const rt = at.rTiles || []; for (let i = 0; i < rt.length; i += 2) rSet.add(`${rt[i]}_${rt[i + 1]}`);
     }
     if (ovBuf) horizon = buildHorizon(kov = decodeTerrainOverview(ovBuf));
     return { kov, atlas };
@@ -155,17 +156,32 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const h = lruG(cMap, k); if (h !== undefined) return Promise.resolve(h);
     let p = iMap.get(k); if (!p) iMap.set(k, p = fn().finally(() => iMap.delete(k))); return p;
   };
-  const getMacro = (gx, gz) => {
+  const fetchMacro = (cMap, iMap, set, pfx, magic, gx, gz) => {
     const mk = `${gx}_${gz}`;
-    return !mSet.has(mk) ? Promise.resolve(null) : cached(mC, mI, mk, async () => {
+    return !set.has(mk) ? Promise.resolve(null) : cached(cMap, iMap, mk, async () => {
       try {
-        const r = await fetchR(assetUrl(`korea/m_${mk}.bin`), null, 240);
-        if (!r.ok) return r.status === 404 ? lruS(mC, mk, null, 18) : null;
+        const r = await fetchR(assetUrl(`korea/${pfx}_${mk}.bin`), null, 240);
+        if (!r.ok) return r.status === 404 ? lruS(cMap, mk, null, 18) : null;
         const ab = await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
         const dv = new DataView(ab);
-        return dv.byteLength >= 4104 && dv.getUint32(0, true) === 0x42524b53 ? lruS(mC, mk, { u8: new Uint8Array(ab), dv }, 18) : null;
+        return dv.byteLength >= 4104 && dv.getUint32(0, true) === magic ? lruS(cMap, mk, { u8: new Uint8Array(ab), dv }, 18) : null;
       } catch { return null; }
     });
+  };
+  const getMacro = (gx, gz) => fetchMacro(mC, mI, mSet, 'm', 0x42524b53, gx, gz);
+  const getRoadMacro = (gx, gz) => fetchMacro(rC, rI, rSet, 'r', 0x52524b53, gx, gz);
+  const readRoadSlot = async (tx, tz) => {
+    await readyP;
+    const m = await getRoadMacro(tx >> 5, tz >> 5); if (!m) return null;
+    const { u8, dv } = m, sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
+    if (o1 <= o0 + 2) return null;
+    let o = o0; const ox = tx * CHUNK_SIZE + 250, oz = tz * CHUNK_SIZE + 250, nr = dv.getUint16(o, true), out = new Array(nr); o += 2;
+    for (let k = 0; k < nr; k++) {
+      const c = u8[o++], flags = u8[o++], w = dv.getUint16(o, true) * .1, np = dv.getUint16(o + 2, true), pts = new Array(np * 2); o += 4;
+      for (let i = 0; i < np * 2; i += 2, o += 4) { pts[i] = ox + dv.getInt16(o, true) * .1; pts[i + 1] = oz + dv.getInt16(o + 2, true) * .1; }
+      out[k] = { c, w, flags, pts };
+    }
+    return out;
   };
   const readSlot = async (tx, tz) => {
     await readyP;
@@ -356,9 +372,18 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   const buildChunk = (tx, tz, sig) => cached(chC, chI, `${tx},${tz}`, async () => {
     await readyP;
     const cx0 = tx * CHUNK_SIZE, cz0 = tz * CHUNK_SIZE, cx1 = cx0 + CHUNK_SIZE, cz1 = cz0 + CHUNK_SIZE;
-    const [mvts, sk] = await Promise.all([mvtBox(cx0 - 25, cz0 - 25, cx1 + 25, cz1 + 25, sig), readSlot(tx, tz)]);
+    const [mvts, sk, rSlot] = await Promise.all([mvtBox(cx0 - 25, cz0 - 25, cx1 + 25, cz1 + 25, sig), readSlot(tx, tz), readRoadSlot(tx, tz)]);
     const roads = [], rGrid = new Map(), seenS = new Set(), rgK = (x, z) => x * 100003 + z;
-    if (mvts.length) {
+    const regRoadSeg = (ax, az, bx, bz, c, fl) => {
+      if (!(fl & RFLAG_BRIDGE) && c <= 4) for (let gx = Mf(Mn(ax, bx) / 28), x1 = Mf(Mx(ax, bx) / 28); gx <= x1; gx++)
+        for (let gz = Mf(Mn(az, bz) / 28), z1 = Mf(Mx(az, bz) / 28); gz <= z1; gz++) { const k = rgK(gx, gz); (rGrid.get(k) || rGrid.set(k, []).get(k)).push([ax, az, bx, bz, c]); }
+    };
+    if (rSlot?.length) {
+      for (const r of rSlot) {
+        roads.push(r);
+        for (let i = 0; i + 3 < r.pts.length; i += 2) regRoadSeg(r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.c, r.flags);
+      }
+    } else if (mvts.length) {
       for (const m of mvts) for (const r of m.r) {
         if (!ovl(r, cx0, cz0, cx1, cz1, 30)) continue;
         const P = r.pts; let run = null;
@@ -367,8 +392,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
           const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3], mx = (ax + bx) * .5, mz = (az + bz) * .5;
           if (Mf(mx / CHUNK_SIZE) === tx && Mf(mz / CHUNK_SIZE) === tz) {
             const sk2 = `${r.c}:${Mr(mx * 2)},${Mr(mz * 2)}`; if (seenS.has(sk2)) { flush(); continue; } seenS.add(sk2);
-            if (!(r.fl & RFLAG_BRIDGE) && r.c <= 4) for (let gx = Mf(Mn(ax, bx) / 28), x1 = Mf(Mx(ax, bx) / 28); gx <= x1; gx++)
-              for (let gz = Mf(Mn(az, bz) / 28), z1 = Mf(Mx(az, bz) / 28); gz <= z1; gz++) { const k = rgK(gx, gz); (rGrid.get(k) || rGrid.set(k, []).get(k)).push([ax, az, bx, bz, r.c]); }
+            regRoadSeg(ax, az, bx, bz, r.c, r.fl);
             if (!run) run = [ax, az, bx, bz]; else run.push(bx, bz);
           } else flush();
         }
