@@ -238,7 +238,7 @@ function buildChunkMesh(buf, lod, skip) {
       gmin = min(gmin, g); gmax = max(gmax, g); gsum += g; cx += x; cz += z;
       const j = (i + 1) % n, [ex, ez, L] = sdir(x, z, P[j * 2], P[j * 2 + 1]);
       s += x * P[j * 2 + 1] - P[j * 2] * z;
-      gmin = min(gmin, ht((x + P[j * 2]) / 2, (z + P[j * 2 + 1]) / 2));
+      gmin = min(gmin, ...seq(8).map(t => ht(x + (P[j * 2] - x) * t / 8, z + (P[j * 2 + 1] - z) * t / 8)));
       EL[i] = L; if (L > bl) { bl = L; ax = ex; az = ez; }
     }
     const [a0, w0, a1, w1] = polyBB(P, ax, az);
@@ -331,7 +331,7 @@ function buildChunkMesh(buf, lod, skip) {
         const fr = (d, c = 4, p = 2) => onRoad(mx + nx * d, mz + nz * d, p, c);
         if ((k != 2 || fr(4, 3) || fr(10, 3) || hr(11, 11) < .22) && (fr(4) || fr(10) || fr(16, 4, 1))) {
           let c = fl(rR(mx, mz) * 7);
-          const sc = lin(TB[1][c]), st = min(gc + 4.2, top - .6, facadeTop), b0 = max(base, gc), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV;
+          const sc = lin(TB[1][c]), eg = min(ht(xi, zi), ht(xj, zj)), G = eg > gc + 4.2 && eg < facadeTop - 4.3 ? eg : gc, st = min(G + 4.2, top - .6, facadeTop), b0 = max(base, G), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV;
           if (k == 6) {
             eq(wallB, base, st - 1.1, PALETTE[7]); eq(wallB, st - 1.1, st, PALETTE[8]);
             for (let f = 1; f < sb; f++) edgeQuad(wallB, f / sb - .18 / L, f / sb + .18 / L, .03, base, st - 1.1, PALETTE[9]);
@@ -354,9 +354,10 @@ function buildChunkMesh(buf, lod, skip) {
             eq(wallB, base, b0, mul(wc, shade), 0);
           }
           lo = st;
+          // [BLDG-A72] 옥상 간판틀 판(2.4m) 앞면에 글자 줄(폭 70%,높이 1m, 판 앞 3cm) — uv 표식(v -2~-1, u = 줄 길이 × 0.625)이라 벽 셰이더 A64 글자가 정사각형 글자로 오려 냄(셰이더 수정 없음). 글자색 규칙은 A37 판과 같음
           if (k == 3 && h >= 12 && h < 26 && n < 6 && r2 > .8) {
             const w = min(L * .6, 8), px = mx - nx * .6, pz = mz - nz * .6;
-            if (eachPt(rect4(px, pz, w * .5, .1, ux, uz), (x, z) => inP(x, z) && !inB(x, z, P))) { dbox(px, top + .8, pz, w, 2.4, .2, sc, ux, uz); for (const f of AR[8]) dbox(px + ux * w * f, top, pz + uz * w * f, .15, .8, .15, TB[15]); }
+            if (eachPt(rect4(px, pz, w * .5, .1, ux, uz), (x, z) => inP(x, z) && !inB(x, z, P))) { dbox(px, top + .8, pz, w, 2.4, .2, sc, ux, uz); const q = w * .35, ex = px + nx * .13, ez = pz + nz * .13; wq(detB, ex - ux * q, ez - uz * q, ex + ux * q, ez + uz * q, top + 1.5, top + 2.5, nx, nz, lin(TB[1][c % 6 > 2 ? 6 : 4]), noWallDetail, q * 1.25, -2, -1); for (const f of AR[8]) dbox(px + ux * w * f, top, pz + uz * w * f, .15, .8, .15, TB[15]); }
           }
         }
       }

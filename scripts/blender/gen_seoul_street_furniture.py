@@ -25,6 +25,7 @@ Usage:
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
+  Append `-- --illustrative-hydrant-cap-tethers` to export the unplaced tethered-cap variant.
 """
 import math
 import os
@@ -463,7 +464,41 @@ def make_curved_bonnet():
     return bonnet
 
 
-def build_seoul_hydrant(*, curved_bonnet=False):
+def make_hydrant_cap_tether(side):
+    """Low-poly retaining wire with both ends embedded in the barrel and cap."""
+    bm = bmesh.new()
+    sections = 8
+    sides = 6
+    radius = 0.004
+    span = 0.096
+    sag = 0.056
+    rise = 0.004
+    rings = []
+    for step in range(sections + 1):
+        t = step / sections
+        center = Vector((side * (0.094 + span * t), -0.023,
+                         0.496 + rise * t - 4 * sag * t * (1 - t)))
+        # Radial directions perpendicular to the local tangent of the sagging wire.
+        slope = rise - 4 * sag * (1 - 2 * t)
+        across = Vector((-slope, 0, side * span)).normalized() * radius
+        depth = Vector((0, radius, 0))
+        ring = []
+        for corner in range(sides):
+            angle = math.tau * corner / sides
+            ring.append(bm.verts.new(center + across * math.cos(angle) + depth * math.sin(angle)))
+        rings.append(ring)
+
+    for start, end in zip(rings, rings[1:]):
+        for corner in range(sides):
+            next_corner = (corner + 1) % sides
+            bm.faces.new((start[corner], start[next_corner], end[next_corner], end[corner]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def build_seoul_hydrant(*, curved_bonnet=False, cap_tethers=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -509,6 +544,8 @@ def build_seoul_hydrant(*, curved_bonnet=False):
         add_part(bm, cmap, make_cyl(0.049, 0.047, 0.11, 6, (sx * 0.124, 0.0, 0.54), rot=rot_x, cap=False), CRIMSON, smooth=True)
         add_part(bm, cmap, make_cyl(0.055, 0.053, 0.040, 6, (sx * 0.184, 0.0, 0.54), rot=rot_x), AGED_BRASS, smooth=True)
         add_part(bm, cmap, make_box(0.022, 0.026, 0.026, (sx * 0.210, 0.0, 0.54)), IRON_BASE)
+        if cap_tethers:
+            add_part(bm, cmap, make_hydrant_cap_tether(sx), IRON_BOLT, smooth=True)
 
     # Front 100mm main steamer discharge nozzle (facing -Y = road side, z = 0.50m) with satin steel cap + aged-brass nut
     rot_y = Matrix.Rotation(math.radians(90), 3, 'X')
@@ -524,9 +561,13 @@ def build_seoul_hydrant(*, curved_bonnet=False):
         add_part(bm, cmap, make_cyl(0.076, 0.038, 0.044, 8, (0.0, 0.0, 0.810), cap_bot=False), CRIMSON_DK, smooth=True)
     add_part(bm, cmap, make_cyl(0.033, 0.029, 0.054, 5, (0.0, 0.0, 0.858), cap_bot=False), AGED_BRASS, smooth=False)
 
-    filename = "seoul-hydrant-illustrative-curved-bonnet.glb" if curved_bonnet else "seoul-hydrant.glb"
+    filename = "seoul-hydrant.glb"
+    if cap_tethers:
+        filename = "seoul-hydrant-illustrative-cap-tethers.glb"
+    elif curved_bonnet:
+        filename = "seoul-hydrant-illustrative-curved-bonnet.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.40, metallic=0.38,
-                               illustrative=curved_bonnet)
+                               illustrative=curved_bonnet or cap_tethers)
 
 
 # ── 3. Seoul Cast-Iron & Granite Street-Tree Grate (가로수 보호판) ──────────────
@@ -723,6 +764,9 @@ def main():
         return
     if "--illustrative-curved-bonnet" in sys.argv:
         build_seoul_hydrant(curved_bonnet=True)
+        return
+    if "--illustrative-hydrant-cap-tethers" in sys.argv:
+        build_seoul_hydrant(curved_bonnet=True, cap_tethers=True)
         return
     build_seoul_bollard_fence()
     build_seoul_hydrant()
