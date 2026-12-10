@@ -507,7 +507,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
 
   const makeIM = (g, m, n, name, recv) => {
-    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false, castShadow: false });
+    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false });
     if (recv) im.receiveShadow = true;
     root.add(im); return im;
   };
