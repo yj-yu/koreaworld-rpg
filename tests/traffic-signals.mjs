@@ -339,7 +339,8 @@ try {
   testAgent.motion[1] = 0;
   testAgent.motion[4] = signalEdge.mx;
   testAgent.motion[6] = signalEdge.mz;
-  for (let k = 0; k < 12; k++) traffic.update(0.05, farPlayer, null);
+  // 서 있던 차는 출발 반응 0.5~1.1초 뒤에 움직인다(앞차부터 차례 출발), 그래서 1.8초를 본다.
+  for (let k = 0; k < 36; k++) traffic.update(0.05, farPlayer, null);
   assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)} who=${testAgent._who} act=${testAgent.active} e=${testAgent.edge?.id}/${signalEdge.id} s=${testAgent.motion[0].toFixed(1)}/${SL.toFixed(1)} dw=${testAgent.motion[2]}`);
 
   // Verify clean dispose() with 0 GPU leaks (geometries, materials, and textures)
