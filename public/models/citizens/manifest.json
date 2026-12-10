@@ -6,9 +6,9 @@
   "boneAnimation": {
     "file": "models/citizens/walk-bones.bin",
     "format": "int16-3x4-rowmajor",
-    "quantScale": 2048.0,
+    "quantScale": 2048,
     "archetypes": 9,
-    "framesPerArchetype": 20,
+    "framesPerArchetype": 24,
     "walkFrames": 16,
     "idleFrames": 4,
     "bones": 20,
@@ -35,9 +35,11 @@
       "Foot.R"
     ],
     "texWidth": 60,
-    "texHeight": 180,
-    "bytes": 86400,
-    "sha256": "0bca10d62d66c71ab02a355af426463920e7f8cbdb07864c899cbad1d7617141"
+    "texHeight": 216,
+    "bytes": 103680,
+    "sha256": "091ec63ecee93a47ab3df8b5b6e0cb0a53d00cfb1ae965bb6c97a6490003ea9c",
+    "phoneFrames": 4,
+    "phoneGenerator": "scripts/bake-citizen-phone-pose.mjs"
   },
   "archetypes": [
     {

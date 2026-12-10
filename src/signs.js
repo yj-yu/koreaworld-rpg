@@ -432,8 +432,13 @@ function writeSignBox(cx, cz, nx, nz, hw, yB, yT, frontD, ox, oy, W, H, idx, pos
 const _c = new THREE.Color(), _uv = [0, 0, 0, 0], _su = [0, 0];
 const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]; };
 
+// 프랜차이즈 간판 바탕,글자색(브랜드 대표색만, 로고 도형은 그리지 않음)
+const BRAND_STYLE = Object.fromEntries('CU:652f8d:ffffff|GS25:f5f7fa:0068b7|세븐일레븐:f4f4f4:007a53|이마트24:ffb81c:333333|스타벅스:00704a:ffffff|이디야커피:1b2a6b:ffffff|이디야:1b2a6b:ffffff|메가커피:ffd400:3b2418|메가MGC커피:ffd400:3b2418|컴포즈커피:ffdd00:1a1a1a|빽다방:ffe600:0d3b8c|투썸플레이스:2b2b2b:ffffff|할리스:c8102e:ffffff|파리바게뜨:003c8f:ffffff|뚜레쥬르:0d5c3a:ffffff|배스킨라빈스:ff5c93:ffffff|올리브영:9bc33c:ffffff|다이소:e60012:ffffff|맥도날드:da291c:ffc72c|롯데리아:e2001a:ffffff|버거킹:f5ebdc:d62300|맘스터치:e8001c:ffcc00|교촌치킨:1c1c1c:c9a063|BBQ:c8102e:ffffff|bhc:e30613:ffffff|도미노피자:006491:ffffff|써브웨이:008938:ffc600|김밥천국:ffcc00:c62828|공차:a6192e:ffffff'.split('|').map(e => { const [n, b, f] = e.split(':'); return [n, ['#' + b, '#' + f]]; }));
+
 function signStyle(it) {
   const [f, , hw, , yB, yT, fl, cat, name] = it;
+  const br = BRAND_STYLE[name];
+  if (br) { const lt = parseInt(br[0].slice(1, 3), 16) > 200; return { style: 'panel', bg: br[0], face: br[1], lt, accent: br[1], aspect: (hw * 2) / Mmax(.3, yT - yB) }; }
   const h = hashStr(name), sm = h % 12, cleanWall = !f[12] || fl >= 2;
   const style = cleanWall ? (sm < 9 ? 'bar' : sm < 11 ? 'halo' : 'panel') : (sm < 8 ? 'panel' : 'halo');
   const cg = CAT[cat] || CAT[5];
@@ -602,7 +607,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         mesh.userData.signCount = n;
         mesh.userData.signNames = items.map(it => it[8]);
         // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다
-        mesh.userData.signInfo = items.map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat]);
+        mesh.userData.signInfo = items.map(([f, t, , , yB, , , cat, name]) => [f[0] + f[8] * t, f[1] + f[9] * t, yB, name, cat, f[6], f[7]]);
         mesh.userData.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]);
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;

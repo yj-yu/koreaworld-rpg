@@ -575,7 +575,7 @@ export function createNpcManager(
   // 일상 동작 (Utility AI): 꼭짓점마다 활동별 확률로 멈춰 가게를 들여다보거나 폰을 보고, 고개를 돌린다. 표: templates.json ib
   const idle = a => {
     const b = !a.wt && T.ib[a.activity], r = Math.random();
-    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) { a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2); }
+    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) { a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.ph = r < b[1] * .4; a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2); }
   };
   // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
   const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
@@ -716,7 +716,7 @@ export function createNpcManager(
       o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
-      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = +mv; slot.r[k * 3 + 2] = slot.i;
+      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 : a.ph && a.wt > 0 ? -1 : 0; slot.r[k * 3 + 2] = slot.i;
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr) {
         if ((hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
