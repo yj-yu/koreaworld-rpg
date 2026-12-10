@@ -197,7 +197,8 @@ const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('to
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
 if (isCL) void ensureMobile();
 
-const triggerActionG = () => { if (st.mode === 'walk' && subway.interactAtEntrance(P)) return; setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
+// G는 어디서나 비행. 역 승강장 보기는 역 안내(클릭, 터치)나 E 메뉴에서
+const triggerActionG = () => { setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
   map.bigOpen && map.toggleBig(st); quests?.open && quests.toggle(false); R.npc?.open && R.npc.closeDrawer(); R.interact?.open && R.interact.close();
