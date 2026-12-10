@@ -44,7 +44,7 @@ export function createLazy(A) {
   return {
     fleet: async () => {
       setFleetSpecs(worldStatic.fleetSpecs); await loadFleetPack(assetUrl('models/fleet-pack.fmb'));
-      const f = R.fleet = createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld: clampW, onToast: toast, onModeChange: a => { if (a === 'summon') toggleCar(true); else if (a === 'wreck') setMode('walk'); } });
+      const f = R.fleet = createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld: clampW, onToast: toast, onModeChange: a => { if (a === 'summon') toggleCar(true); } });
       f.root.position.copy(st.car.pos); f.root.rotation.y = st.car.yaw; return f;
     },
     avatar: async () => {

@@ -1,4 +1,4 @@
-// 길거리 교통 생활 (2026-12-10): 수배 단계(★), 경적 소리.
+// 길거리 교통 생활 (2026-12-10): 수배 단계(★).
 // 차량 형상은 scripts/bake-fleet-models.mjs가 gwanak-rpg 절차 모델(MIT)에서 traffic-pack.fmb로 굽는다. 외부 에셋 없음.
 
 import { getTrafficMeta } from '../props/streetlights.js';
@@ -40,16 +40,3 @@ export const wanted = {
   // 체포 판정용 누적 시간
   busting(dt, near) { heat = near ? heat + dt : Math.max(0, heat - dt * 2); return heat; },
 };
-
-// ---- 경적 (WebAudio 합성, 파일 없음) ----
-let ctx = null;
-export function honk(dist = 20) {
-  const vol = 0.12 * (1 - dist / 110), AC = typeof window !== 'undefined' && window.AudioContext;
-  if (vol < 0.01 || !AC) return;
-  try {
-    const c = ctx ||= new AC(), t = c.currentTime, g = c.createGain(), o = c.createOscillator();
-    if (c.state !== 'running') return void c.resume?.();
-    o.type = 'square'; o.frequency.value = 420; g.gain.value = vol; g.gain.setTargetAtTime(0, t + 0.3, 0.03);
-    o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.45);
-  } catch { /* 오디오 불가 */ }
-}
