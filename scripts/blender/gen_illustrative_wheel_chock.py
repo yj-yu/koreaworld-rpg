@@ -1,0 +1,59 @@
+"""Generate an original rubber wheel chock for a generic Seoul loading area.
+
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wheel_chock.py
+Append -- --baseline-dir /tmp/preview to export the smooth comparison blockout there.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import bmesh
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gen_seoul_parks_and_entries as common
+
+FILENAME = "seoul-wheel-chock-illustrative.glb"
+RUBBER = (0.23, 0.24, 0.245)
+
+
+def build(baseline):
+    common.clear_scene()
+    mesh = bmesh.new()
+    front, shoulder = -0.135, 0.075
+    ramp = [(front, 0.012)]
+    if not baseline:
+        # Shape the grip ribs into the ramp cross section as one closed shell.
+        for y in (-0.101, -0.066, -0.031, 0.004, 0.039):
+            for offset, height in ((0, 0), (0.004, 0.005), (0.009, 0.005), (0.013, 0)):
+                station = y + offset
+                ramp.append((station, 0.012 + (station - front) * 0.6 + height))
+    outline = [(front, 0), (0.135, 0), (0.135, 0.113), (0.107, 0.138),
+               (shoulder, 0.138), *reversed(ramp)]
+    left, right = (
+        [mesh.verts.new((x, y, z)) for y, z in outline]
+        for x in (-0.11, 0.11)
+    )
+    mesh.faces.new(left[::-1])
+    mesh.faces.new(right)
+    for i in range(len(outline)):
+        j = (i + 1) % len(outline)
+        mesh.faces.new((left[i], left[j], right[j], right[i]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    # Keep floor contact flat and round the exposed mold edges.
+    exposed = [edge for edge in mesh.edges if all(v.co.z > 0 for v in edge.verts)]
+    bmesh.ops.bevel(mesh, geom=exposed, offset=0.0008, segments=1, affect='EDGES')
+    common.finalize_and_export(
+        "wheel-chock-blockout.glb" if baseline else FILENAME,
+        mesh, dict.fromkeys(mesh.verts, RUBBER), roughness=0.88, metallic=0,
+        illustrative=True,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline-dir", type=Path)
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.baseline_dir:
+        common.OUT_DIR = args.baseline_dir.resolve(strict=True)
+    build(args.baseline_dir is not None)
