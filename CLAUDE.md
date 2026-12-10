@@ -1,6 +1,8 @@
-# Seoul World RPG (`yj-yu/seoulworld-rpg`) 작업 규칙
+# Seoul World RPG (`yj-yu/koreaworld-rpg`) 작업 규칙
 
 서울 25개 자치구 전역(605.23㎢, 건물 약 69만 동)을 공공데이터와 극한 웹 3D 최적화로 구현하는 오픈월드 RPG 저장소입니다 (`yj-yu/city` 관악구 3D 프로토타입에서 독립 확장).
+
+> 저장소 이름은 2026-12-10에 `seoulworld-rpg`에서 `koreaworld-rpg`로 바뀌었습니다 (배포 주소 `https://yj-yu.github.io/koreaworld-rpg/`). 세계 ID, 저장 namespace, 멀티플레이 방 접두사, localStorage 키, Cloudflare/R2 이름은 기존 데이터 호환을 위해 `seoulworld-rpg`를 유지합니다.
 
 ## 1. 필수 스킬 및 Copy-First 게이트
 실제 지형,도로,건물,상가,소품 변경 전 반드시 아래 이식 스킬을 읽고 따릅니다:
