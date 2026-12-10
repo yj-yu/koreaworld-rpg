@@ -5,7 +5,7 @@ Pass -- --output /tmp/barricade.glb --blockout for the comparison model.
 """
 import argparse
 import sys
-from math import cos, pi, sin, tau
+from math import atan2, cos, pi, sin, tau
 from pathlib import Path
 
 import bmesh
@@ -92,27 +92,46 @@ def add_visibility_bands(mesh, colors):
 
 
 def add_foot_plate(mesh, colors, x):
-    """Low steel plate with rounded ends and a chamfer along the top edge."""
+    """Build a chamfered plate with two open bores and a shared center seam."""
     half_width = 0.053
     end_center = 0.230 - half_width
-    rings = []
-    for height, radius in ((0, half_width), (0.008, half_width), (0.012, half_width - 0.004)):
-        ring = []
-        for end, start in ((1, 0), (-1, pi)):
-            for segment in range(7):
-                angle = start + pi * segment / 6
-                ring.append(mesh.verts.new((x + radius * cos(angle),
-                                            end * end_center + radius * sin(angle),
-                                            height)))
-        rings.append(ring)
-        colors.update(dict.fromkeys(ring, FOOT))
+    hole_center = 0.167
+    hole_radius = 0.008
+    layers = ((0, half_width), (0.008, half_width), (0.012, half_width - 0.004))
+    seam = [(mesh.verts.new((x + radius, 0, z)), mesh.verts.new((x - radius, 0, z)))
+            for z, radius in layers]
+    plate_verts = [vertex for pair in seam for vertex in pair]
+    for end in (1, -1):
+        outer = []
+        for (z, radius), ends in zip(layers, seam):
+            right, left = ends if end == 1 else reversed(ends)
+            arc = [mesh.verts.new((x + end * radius * cos(pi * i / 6),
+                                   end * (end_center + radius * sin(pi * i / 6)), z))
+                   for i in range(7)]
+            plate_verts.extend(arc)
+            outer.append([right, *arc, left])
 
-    mesh.faces.new(reversed(rings[0]))
-    for lower, upper in zip(rings, rings[1:]):
-        for index in range(len(lower)):
-            next_index = (index + 1) % len(lower)
-            mesh.faces.new((lower[index], lower[next_index], upper[next_index], upper[index]))
-    mesh.faces.new(rings[-1])
+        # Match the bore's vertices to rays through the top outline so the
+        # top and bottom quads run around the opening without crossing.
+        angles = [atan2(end * v.co.y - hole_center, end * (v.co.x - x))
+                  for v in outer[-1]]
+        bottom, top = [
+            [mesh.verts.new((x + end * hole_radius * cos(angle),
+                             end * (hole_center + hole_radius * sin(angle)), z))
+             for angle in angles]
+            for z in (layers[0][0], layers[-1][0])
+        ]
+        plate_verts.extend(bottom)
+        plate_verts.extend(top)
+        for i in range(len(angles)):
+            j = (i + 1) % len(angles)
+            if j != 0:  # Both halves share the edge across the middle.
+                for lower, upper in zip(outer, outer[1:]):
+                    mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+            mesh.faces.new((outer[0][j], outer[0][i], bottom[i], bottom[j]))
+            mesh.faces.new((outer[-1][i], outer[-1][j], top[j], top[i]))
+            mesh.faces.new((bottom[j], bottom[i], top[i], top[j]))
+    colors.update(dict.fromkeys(plate_verts, FOOT))
 
 
 def build(output, blockout):
