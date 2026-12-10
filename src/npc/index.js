@@ -547,7 +547,7 @@ export function createNpcManager(
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
-      const act = wKey !== NK[26] && planAt(it.r, h)?.[2], ag = mkA(pl?.ar(sp.x, sp.z, h, wkEnd, it.h, sp.zone) || crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
+      const act = wKey !== NK[26] && (pl?.act(sp.x, sp.z, h, it.h) || planAt(it.r, h)?.[2]), ag = mkA(pl?.ar(sp.x, sp.z, h, wkEnd, it.h, sp.zone) || crowdArch(it, sp.zone), it.h, sp, { _cid: it.i, gu: it.g, npc: it.r, spawnTag: it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
     }
     // 장소별 서 있는 사람 (public/npc/npc-places.js): 노점 상인, 벤치 앞 어르신 모임
@@ -660,7 +660,7 @@ export function createNpcManager(
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
     if (low || (!ride && (st?.mode === 'fly' || abs(car?.speed || 0) > 24))) {
       for (const s of slots.values()) s.m.visible = false;
-      ringMesh.visible = false; show(promptEl, 0); show(bub, 0); syncPill(false); if (!ride) cls(tickerEl, 'show', 0); return;
+      ringMesh.visible = false; pl?.props(); show(promptEl, 0); show(bub, 0); syncPill(false); if (!ride) cls(tickerEl, 'show', 0); return;
     }
     const sdt = dt * speedMult, walking = !st || st.mode === 'walk', RD = ui.rd;
     if (speedMult > 1) simClockH = (effH() + sdt / 120) % 24;
@@ -800,11 +800,11 @@ export function createNpcManager(
     if (onP) promptEl.innerHTML = bestA.hl && !ride
       ? fmtTpl(st?.inCar ? RD.prCar : RD.prWalk, [esc(bestA.npc.displayName), esc(bestA.rd?.l || bestA.npc.districtShort)])
       : f(0, [esc(bestA.npc.displayName), esc(bestA.npc.districtShort), esc(bestA.spawnTag || occOf(bestA.npc))]);
-    syncPill(true);
+    syncPill(true); pl?.props(all, wKey === NK[26]);
   }
 
   function dispose() {
-    disposed = true; ready = false; setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
+    disposed = true; ready = false; pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
     for (const s of slots.values()) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
     slots.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
     [cMat, boneTex, ringGeo, ringMat].forEach(x => x?.dispose?.()); cMat = boneTex = uB.value = null;
@@ -826,7 +826,7 @@ export function createNpcManager(
     const ars = pack.archetypes || [], loaded = await Promise.all(ars.map(a => loadGlbGeometries(assetUrl(a.file))));
     if (disposed) return void loaded.forEach(gs => Object.values(gs).forEach(x => x.dispose()));
     setNpcTemplates(T = tpl);
-    import(/* @vite-ignore */ new URL('npc/npc-places.js', D.baseURI).href).then(m => m.create({ getJ, toX, toZ, scene, ar: T.ar })).then(x => { pl = x; lastKey = ''; }, e => console.warn('[places] off', e.message)); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
+    import(/* @vite-ignore */ new URL('npc/npc-places.js', D.baseURI).href).then(m => m.create({ getJ, toX, toZ, scene, ar: T.ar, THREE })).then(x => { pl = x; lastKey = ''; }, e => console.warn('[places] off', e.message)); ui = tpl.ui; cfg = { ...ui.dc }; const topics = tpl.soc.tp;
     drawerEl.innerHTML = fmtTpl(ui.dh, [ui.ir.map((x, i) => f(13, [i, x.label])).join(''), ui.st.map(s => f(14, [s])).join(''), esc(topics[0] || ''), topics.map(t => f(13, [esc(t), ''])).join(''), cfg.model, cfg.endpoint]);
     el(NID[6]).value = getKey();
     try { const m = localStorage[lmKey]; if (m) { el(NK[9]).value = cfg.tier = LM; el('c-model').value = cfg.model = m; } } catch {}
