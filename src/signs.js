@@ -357,7 +357,7 @@ export function* planSignsGen(shops, ctx) {
     }
   };
 
-  const placed = [], scoredC = new Map();
+  const placed = [], scoredC = new Map(), topC = [];
 
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
@@ -376,6 +376,8 @@ export function* planSignsGen(shops, ctx) {
     }
     if (!scored.length) continue;
     if (fresh) scored.sort((a, b) => a[0] - b[0]);
+    // 업종 6 = 건물 이름판(Overture 건물 이름): 벽 간판 없이 꼭대기 간판 후보로만
+    if (cat === 6) { topC.push([(scored.find(e => !e[1][12]) || scored[0])[1], 0, 0, 0, 0, 0, 6, 5, name]); continue; }
     const hwR = clamp(name.length * .2 + .55, 1.1, 2.4);
     let sl = 0;
     for (let k = 0; k < Mmin(6, scored.length) && !sl; k++) sl = tryPlace(scored[k][1], scored[k][2], hwR, .76, 1, .3) || (k < 2 && scored[k][1][12] && tryPlace(scored[k][1], scored[k][2], hwR, .72, 2, .3));
@@ -388,7 +390,15 @@ export function* planSignsGen(shops, ctx) {
   for (let i = 0; i < placed.length && extra.length < vMax; i++) {
     const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
-    const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []);
+    const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
+    // 실제 서울 상가 건물처럼 위층 세입자 세로 간판은 같은 모서리 기둥에 층층이 쌓음
+    const col = vc.find(c => Mabs(c[0] - t) < hw + 4 && c[1] + vh + .75 < f[5] && c[2] < 4);
+    if (col) {
+      const s0 = Mmax(col[1] + .25, y0), xc = f[0] + f[8] * col[0], zc = f[1] + f[9] * col[0];
+      if (s0 + vh + .5 < f[5] && !hitB(xc + f[6] * 1.1, zc + f[7] * 1.1, f[11], s0 + vh) && !hitB(xc + f[6] * .25, zc + f[7] * .25, f[11], s0 + vh)) {
+        col[1] = s0 + vh; col[2]++; extra.push([f, col[0], .3, vh, s0, s0 + vh, 5, cat, name, 1]); continue;
+      }
+    }
     if (f[5] < y1 + .5 || vs.length >= Mmax(1, (L / 6) | 0)) continue;
     for (const te of [t + hw + .5, t - hw - .5]) {
       if (te < .62 || te > L - .62 || vs.some(v => Mabs(v - te) < 1.6)) continue;
@@ -396,19 +406,21 @@ export function* planSignsGen(shops, ctx) {
       for (const o of [f[14], f[15]]) if (o) for (const [a, b] of o) if (te + .3 > a && te - .3 < b) ok = 0;
       const x = f[0] + f[8] * te, z = f[1] + f[9] * te;
       if (!ok || !pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * 1.1, z + f[7] * 1.1, f[11], y0) || [-.3, 0, .3].some(e => hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], y0) || !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts))) continue;
-      vs.push(te); extra.push([f, te, .3, vh, y0, y1, 5, cat, name, 1]);
+      vs.push(te); vc.push([te, y1, 1]); extra.push([f, te, .3, vh, y0, y1, 5, cat, name, 1]);
       break;
     }
   }
 
   // 5) 고층 외벽 꼭대기 간판(fl 6): 6층 이상 건물에 실제로 입주한 병원,호텔,은행,빌딩명 등 대형 상호만, 건물당 1개
   const topB = new Set();
-  for (let i = 0; i < placed.length && extra.length < (maxN * .25) | 0; i++) {
-    const [f, , , , , , , cat, name] = placed[i], n = [...name].length;
+  const tops = topC.concat(placed);
+  for (let i = 0; i < tops.length && extra.length < (maxN * .25) | 0; i++) {
+    const [f, , , , , , , cat, name] = tops[i], n = [...name].length;
     if (topB.has(f[11]) || n < 2 || n > 10 || f[5] - f[2] < 17 || !TOP_RE.test(name)) continue;
     const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
     if (hw < 1.6) continue;
     const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
+    if (extra.some(e => e[6] === 6 && Math.hypot(e[0][0] + e[0][8] * e[1] - x, e[0][1] + e[0][9] * e[1] - z) < e[2] + hw + 4)) continue;
     if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
     topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
   }

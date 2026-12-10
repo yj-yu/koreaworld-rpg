@@ -1,4 +1,4 @@
-# Overture Maps transportation/segment 중 교량,터널 구간과 계단,보행로 → raw/overture/structures.json
+# Overture Maps transportation/segment 중 교량,터널 구간과 계단,보행로, base/infrastructure 방음벽 → raw/overture/structures.json
 # 출처: Overture Maps Foundation, OpenStreetMap 기여자 (ODbL). pyarrow 익명 S3 읽기.
 # 사용: python3 scripts/fetch-overture-structures.py [release]   (다음 단계: node scripts/build-road-structures.mjs)
 import json, sys, time, os
@@ -30,7 +30,34 @@ for r in tb.to_pylist():
         'fl': [[sorted(set(x['values']) & {'is_bridge', 'is_tunnel'}), x.get('between')] for x in fl],
         'c': [[round(x, 7), round(y, 7)] for x, y in g.coords],
     })
+# 방음벽: base/infrastructure barrier 중 OSM wall=noise_barrier (높이는 OSM height가 있으면 그 값)
+di = ds.dataset(f'overturemaps-us-west-2/release/{REL}/theme=base/type=infrastructure/', filesystem=s3, format='parquet')
+fi = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
+      & (ds.field('class') == 'wall'))
+nb = []
+for r in di.to_table(filter=fi, columns=['source_tags', 'height', 'geometry']).to_pylist():
+    tags = dict(r['source_tags'] or [])
+    if tags.get('wall') != 'noise_barrier':
+        continue
+    g = wkb.loads(r['geometry'])
+    if g.geom_type != 'LineString':
+        g = g.exterior if g.geom_type == 'Polygon' else None
+    if g is None:
+        continue
+    nb.append({'h': r['height'], 'c': [[round(x, 7), round(y, 7)] for x, y in g.coords]})
+print(len(nb), 'noise barriers')
+# 고속도로 나들목,분기점 (OSM highway=motorway_junction): 이름과 출구 번호가 있는 점
+fj = ((ds.field('bbox', 'xmin') < E) & (ds.field('bbox', 'xmax') > W) & (ds.field('bbox', 'ymin') < N) & (ds.field('bbox', 'ymax') > S)
+      & (ds.field('class') == 'motorway_junction'))
+mj = []
+for r in di.to_table(filter=fj, columns=['names', 'source_tags', 'geometry']).to_pylist():
+    nm = ((r['names'] or {}).get('primary') or '').translate(PUNCT)
+    if not nm:
+        continue
+    g = wkb.loads(r['geometry'])
+    mj.append({'nm': nm, 'ref': dict(r['source_tags'] or []).get('ref', ''), 'c': [round(g.x, 7), round(g.y, 7)]})
+print(len(mj), 'motorway junctions')
 os.makedirs('raw/overture', exist_ok=True)
-json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows},
+json.dump({'release': REL, 'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'rows': rows, 'nb': nb, 'mj': mj},
           open('raw/overture/structures.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(rows), 'rows in', round(time.time() - t0), 's')

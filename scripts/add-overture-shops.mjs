@@ -21,12 +21,16 @@ const CAT = {
 const catOf = new Map();
 for (const [k, v] of Object.entries(CAT)) for (const c of v.split(' ')) catOf.set(c, +k);
 
-const P = JSON.parse(fs.readFileSync('raw/overture/places.json', 'utf8'));
+// --buildings: raw/overture/building-names.json(scripts/fetch-overture-building-names.py) 건물 이름을 업종 6(건물 이름판, 벽 간판 없이 꼭대기 간판만)으로
+const BLD = process.argv.includes('--buildings');
+const P = BLD ? (j => ({ release: j.release, rows: j.rows.map(([la, lo, nm]) => [la, lo, '_bld', nm]) }))(JSON.parse(fs.readFileSync('raw/overture/building-names.json', 'utf8')))
+  : JSON.parse(fs.readFileSync('raw/overture/places.json', 'utf8'));
+if (BLD) catOf.set('_bld', 6);
 const byChunk = new Map();
 for (const [lat, lon, c, raw] of P.rows) {
   const cat = catOf.get(c);
   if (cat === undefined || !/[가-힣]/.test(raw) || raw.length > 16) continue;
-  const name = cleanSignName(raw);
+  const name = BLD ? raw.replace(/\s+/g, '') : cleanSignName(raw);
   if (!name || !/[가-힣]/.test(name)) continue;
   const x = (lon - O.lon) * O.kx, z = -(lat - O.lat) * O.kz, k = `${Math.floor(x / CHUNK_SIZE)}_${Math.floor(z / CHUNK_SIZE)}`;
   (byChunk.get(k) || byChunk.set(k, []).get(k)).push([x, z, cat, name]);
@@ -39,12 +43,12 @@ for (const [k, cand] of byChunk) {
   const arr = JSON.parse(fs.readFileSync(p, 'utf8')), names = arr.map(s => s[4]), n0 = arr.length;
   const known = n => names.some(m => m === n || (n.length >= 3 && m.includes(n)) || (m.length >= 3 && n.includes(m)));
   for (const [x, z, cat, name] of cand) {
-    if (arr.length >= 1200) { full++; break; }
-    if (known(name)) continue;
+    if (arr.length >= (BLD ? 1260 : 1200)) { full++; break; }
+    if (BLD ? names.includes(name) : known(name)) continue;
     let best = null, bd = 1600;
     for (const s of arr) { const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; best = s; } }
-    if (!best) continue;
-    arr.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, best[2], cat, name]);
+    if (!best && !BLD) continue;
+    arr.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, best ? best[2] : 0, cat, name]);
     names.push(name);
   }
   if (arr.length > n0) { added += arr.length - n0; files++; if (!DRY) fs.writeFileSync(p, JSON.stringify(arr)); }
