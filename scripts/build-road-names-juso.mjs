@@ -89,13 +89,13 @@ for (const shpPath of shps) {
     const rs = p + 8, next = rs + shp.readInt32BE(p + 4) * 2, type = shp.readInt32LE(rs), ds = dh.hdr + r * dh.rec;
     r++; p = next;
     if (type !== 3 && type !== 13 && type !== 23) continue;
-    const ko = str(dbf, ds, F.RN).replace(/·/g, ',');
+    const ko = str(dbf, ds, F.RN).replace(/\u00B7/g, ',');
     if (!/[가-힣]/.test(ko) || ko.length > 16) continue;
     recs++;
     const cls = parseInt(str(dbf, ds, F.ROA_CLS_SE), 10) || 3; // 1 대로, 2 로, 3 길
     let id = nameIdx.get(ko);
     if (id === undefined) {
-      const enRaw = str(dbf, ds, F.ENG_RN).replace(/·/g, ',');
+      const enRaw = str(dbf, ds, F.ENG_RN).replace(/\u00B7/g, ',');
       const ok = enRaw && /^[\x20-\x7e]+$/.test(enRaw) && enRaw.length <= 34;
       if (ok) withEn++;
       nameIdx.set(ko, id = names.length);

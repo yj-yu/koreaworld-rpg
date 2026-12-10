@@ -41,7 +41,7 @@ if (fs.existsSync('public/data/road-names.bin')) {
   const b = fs.readFileSync('public/data/road-names.bin');
   const RR = parseRoadNames(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   assert.ok(RR && RR.names.length > 100 && RR.segs.length > 0, 'road-names.bin parse');
-  assert.ok(RR.names.every(n => !/·/.test(n[0] + n[1])));
+  assert.ok(RR.names.every(n => !/\u00B7/.test(n[0] + n[1])));
   console.log(`[road-names] data: ${RR.names.length} names, ${RR.segs.length / 6} segments, numbers=${RR.numbers}`);
 }
 console.log('[PASS] road-names: crossing-road pick, building numbers, romanization');

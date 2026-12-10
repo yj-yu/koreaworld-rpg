@@ -33,8 +33,8 @@ async function loadOsm() {
 const CLS = { motorway: 0, trunk: 0, motorway_link: 1, trunk_link: 1, primary: 1, primary_link: 2, secondary: 2, secondary_link: 3, tertiary: 3, unclassified: 4, residential: 4, living_street: 5 };
 
 // 도로명 정리: 괄호, 구간 표기 제거. 고속도로/도시고속도로도 그대로 사용(실제 표지판 표기)
-const cleanKo = s => String(s || '').replace(/·/g, ',').replace(/\([^)]*\)/g, '').split(';')[0].trim();
-const cleanEn = s => String(s || '').replace(/·/g, ',').split(';')[0].trim();
+const cleanKo = s => String(s || '').replace(/\u00B7/g, ',').replace(/\([^)]*\)/g, '').split(';')[0].trim();
+const cleanEn = s => String(s || '').replace(/\u00B7/g, ',').split(';')[0].trim();
 
 function rdp(P, eps) {
   const n = P.length >> 1;
