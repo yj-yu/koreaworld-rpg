@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_market_cleaning_bucket.py
 Pass -- --molded-grip to export the separate molded-grip variant.
+Pass -- --pour-spout to export the separate molded-spout variant.
 """
 import sys
 from math import cos, pi, sin
@@ -16,6 +17,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-market-cleaning-bucket-illustrative.glb"
 GRIP_FILENAME = "seoul-market-cleaning-bucket-illustrative-molded-grip.glb"
+SPOUT_FILENAME = "seoul-market-cleaning-bucket-illustrative-pour-spout.glb"
 PLASTIC = (0.27, 0.40, 0.36)
 RIM = (0.33, 0.47, 0.42)
 INTERIOR = (0.24, 0.36, 0.32)
@@ -41,12 +43,20 @@ def capped_rings(mesh, colors, rings, smooth=False):
     mesh.faces.new(sections[-1])
 
 
-def build_shell(mesh, colors, profile):
+def build_shell(mesh, colors, profile, pour_spout):
     angles = [2 * pi * i / 24 for i in range(24)]
-    rings = [
-        ([(radius * cos(a), radius * sin(a), height) for a in angles], shade)
-        for radius, height, shade in profile
-    ]
+    rings = []
+    for radius, height, shade in profile:
+        points = []
+        # Shape both faces of the lip together so the spout stays part of
+        # the molded shell. Blend the projection into the upper wall.
+        blend = min(1.0, max(0.0, (height - 0.185) / 0.055)) if pour_spout else 0.0
+        for angle in angles:
+            offset = abs(angle - pi / 2)
+            lobe = blend * cos(3 * offset) ** 2 if offset < pi / 6 else 0.0
+            reach = radius + 0.025 * lobe
+            points.append((reach * cos(angle), reach * sin(angle), height - 0.008 * lobe))
+        rings.append((points, shade))
     capped_rings(mesh, colors, rings, smooth=True)
 
 
@@ -91,29 +101,39 @@ def add_molded_grip(mesh, colors):
     capped_rings(mesh, colors, rings, smooth=True)
 
 
-def main(molded_grip=False):
+def main(molded_grip=False, pour_spout=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Cross-section runs from the underside up the tapered wall, across the
     # rolled lip, and down to the interior floor. Coordinates are design metres.
-    build_shell(mesh, colors, (
+    profile = (
         (0.103, 0.000, PLASTIC), (0.110, 0.005, PLASTIC),
         (0.148, 0.240, PLASTIC), (0.154, 0.242, RIM),
         (0.156, 0.247, RIM), (0.153, 0.252, RIM),
         (0.144, 0.252, RIM), (0.141, 0.248, RIM),
         (0.141, 0.240, INTERIOR), (0.105, 0.019, INTERIOR),
         (0.100, 0.013, INTERIOR),
-    ))
+    )
+    if pour_spout:
+        # Add the matching inner and outer wall rings where the flare begins.
+        profile = (*profile[:2], (0.1391, 0.185, PLASTIC), *profile[2:9],
+                   (0.132, 0.185, INTERIOR), *profile[9:])
+    build_shell(mesh, colors, profile, pour_spout)
     add_handle(mesh, colors)
     if molded_grip:
         add_molded_grip(mesh, colors)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    filename = GRIP_FILENAME if molded_grip else FILENAME
+    if pour_spout:
+        filename = SPOUT_FILENAME
     finalize_and_export(
-        GRIP_FILENAME if molded_grip else FILENAME, mesh, colors, roughness=0.62, metallic=0,
+        filename, mesh, colors, roughness=0.62, metallic=0,
         illustrative=True, finishes=(("WireBail", (STEEL,), 0.42, 0.65),),
     )
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(molded_grip="--molded-grip" in args)
+    if args not in ([], ["--molded-grip"], ["--pour-spout"]):
+        raise SystemExit("Expected --molded-grip, --pour-spout or no arguments")
+    main(molded_grip=args == ["--molded-grip"], pour_spout=args == ["--pour-spout"])

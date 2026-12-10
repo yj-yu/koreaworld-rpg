@@ -3,6 +3,7 @@
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb for the plain comparison bowl.
 Append -- --draining-base to export the unplaced floor-drain variant.
+Append -- --rolled-rim to export the floor-drain variant with a rounded lip.
 """
 import argparse
 from math import cos, sin, tau
@@ -17,6 +18,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-strainer-illustrative.glb"
 DRAINING_FILENAME = "seoul-market-strainer-illustrative-draining-base.glb"
+ROLLED_FILENAME = "seoul-market-strainer-illustrative-rolled-rim.glb"
 SEGMENTS = 32
 STEEL = (0.63, 0.65, 0.65)
 WALL = (
@@ -25,7 +27,7 @@ WALL = (
 )
 
 
-def build(blockout, draining_base=False):
+def build(blockout, draining_base=False, rolled_rim=False):
     mesh, colors = bmesh.new(), {}
 
     def ring(radius, height):
@@ -74,6 +76,10 @@ def build(blockout, draining_base=False):
         (0.155, 0.109), (0.160, 0.111), (0.160, 0.115),
         (0.157, 0.119), (0.152, 0.119), (0.148, 0.115),
     ]
+    if rolled_rim:
+        # Trace the outside of a rolled sheet edge with the same ring count.
+        rim = [(0.154, 0.108), (0.1582, 0.1092), (0.160, 0.113),
+               (0.1582, 0.1172), (0.154, 0.119), (0.1498, 0.1172)]
     lip = [outer[-1], *(ring(*section) for section in rim), inner[-1]]
     for first, second in zip(lip, lip[1:]):
         band(first, second)
@@ -115,10 +121,17 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--blockout", type=Path)
     modes.add_argument("--draining-base", action="store_true")
+    modes.add_argument("--rolled-rim", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None, draining_base=args.draining_base)
-    filename = DRAINING_FILENAME if args.draining_base else FILENAME
+    mesh, colors = build(blockout=args.blockout is not None,
+                         draining_base=args.draining_base or args.rolled_rim,
+                         rolled_rim=args.rolled_rim)
+    filename = FILENAME
+    if args.draining_base:
+        filename = DRAINING_FILENAME
+    if args.rolled_rim:
+        filename = ROLLED_FILENAME
     if args.blockout:
         filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.37, metallic=0.86,

@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_round_downspout_shoe.py
 Pass -- /absolute/path.glb to export elsewhere, or -- /absolute/path.glb --blockout
 for the solid comparison piece.
+Pass --rolled-rim after the output path for the eased outlet variant.
 """
 import argparse
 import math
@@ -22,7 +23,7 @@ SIDES = 16
 PVC = (0.30, 0.32, 0.32)
 
 
-def build_shoe(hollow):
+def build_shoe(hollow, rolled_rim=False):
     mesh, colors = bmesh.new(), {}
     # Wall at Y=0, outlet turns outward toward -Y. Dimensions are illustrative.
     # Each section describes the center, tilt from vertical and outer radius.
@@ -35,18 +36,30 @@ def build_shoe(hollow):
                          0.121 - bend_radius * math.sin(angle), angle, 0.034))
     angle = math.pi / 4
     bend_y, bend_z, _, _ = sections[-1]
-    for length, radius in ((0.043, 0.034), (0.047, 0.036), (0.051, 0.036)):
+    outlet = [(0.043, 0.034), (0.047, 0.036)]
+    if rolled_rim:
+        outlet.extend(((0.0498, 0.036), (0.05065, 0.03565), (0.051, 0.0348)))
+    else:
+        outlet.append((0.051, 0.036))
+    for length, radius in outlet:
         sections.append((bend_y + length * math.sin(angle),
                          bend_z - length * math.cos(angle), angle, radius))
 
     def make_rings(inset, interior):
         rings = []
         for section, (outward, z, pitch, radius) in enumerate(sections):
+            ring_radius = radius - inset
+            if rolled_rim and interior:
+                # Keep the full bore behind the rolled edge and ease its entrance.
+                if section == len(sections) - 2:
+                    ring_radius = 0.03335
+                elif section == len(sections) - 1:
+                    ring_radius = 0.0342
             ring = []
             for side in range(SIDES):
                 azimuth = math.tau * side / SIDES
-                lateral = (radius - inset) * math.sin(azimuth)
-                vertex = mesh.verts.new(((radius - inset) * math.cos(azimuth),
+                lateral = ring_radius * math.sin(azimuth)
+                vertex = mesh.verts.new((ring_radius * math.cos(azimuth),
                                          -outward + lateral * math.cos(pitch),
                                          z - lateral * math.sin(pitch)))
                 # Preserve a lighter rim where the lip catches light.
@@ -87,11 +100,16 @@ def build_shoe(hollow):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path, default=OUTPUT)
-    parser.add_argument("--blockout", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--rolled-rim", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build_shoe(hollow=not args.blockout)
-    finalize_and_export(str(args.output.resolve()), mesh, colors,
+    output = args.output
+    if args.rolled_rim and output == OUTPUT:
+        output = OUTPUT.with_name("seoul-round-downspout-shoe-illustrative-rolled-rim.glb")
+    mesh, colors = build_shoe(hollow=not args.blockout, rolled_rim=args.rolled_rim)
+    finalize_and_export(str(output.resolve()), mesh, colors,
                         roughness=0.55, metallic=0, illustrative=True)
 
 

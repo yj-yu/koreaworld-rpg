@@ -3,6 +3,7 @@
 Run with Blender --background --python scripts/blender/gen_illustrative_parking_hoop.py.
 Append -- --anchor-washers to export the separate unplaced variant.
 Append -- --retained-pivots to export the anchor-washer variant with retained pins.
+Append -- --visibility-bands to export the retained-pivot variant with red bands.
 Blender -Y (glTF +Z) is the approach side. Z=0 is the underside of both feet.
 """
 
@@ -24,6 +25,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "seoul-parking-hoop-illustrative.glb"
 ANCHOR_VARIANT = "seoul-parking-hoop-illustrative-anchor-washers.glb"
 PIVOT_VARIANT = "seoul-parking-hoop-illustrative-retained-pivots.glb"
+BAND_VARIANT = "seoul-parking-hoop-illustrative-visibility-bands.glb"
 HALF_SPAN = 0.36
 BEND = 0.10
 PIVOT = 0.068
@@ -33,15 +35,21 @@ CHARCOAL = (0.23, 0.25, 0.25)
 ZINC = (0.59, 0.61, 0.60)
 
 
-def hoop():
+def hoop(visibility_bands=False):
     """Sweep one continuous round tube from the left pivot to the right pivot."""
     path = [(-HALF_SPAN, PIVOT, math.pi)]
+    # A 1 mm color transition at each edge represents the edge of the tape.
+    band_edges = (0.294, 0.295, 0.360, 0.361)
+    if visibility_bands:
+        path.extend((-HALF_SPAN, z, math.pi) for z in band_edges)
     for center, start in ((-HALF_SPAN + BEND, math.pi),
                           (HALF_SPAN - BEND, math.pi / 2)):
         for step in range(5):
             angle = start - step * math.pi / 8
             path.append((center + BEND * math.cos(angle),
                          SHOULDER + BEND * math.sin(angle), angle))
+    if visibility_bands:
+        path.extend((HALF_SPAN, z, 0) for z in reversed(band_edges))
     path.append((HALF_SPAN, PIVOT, 0))
 
     mesh = bmesh.new()
@@ -115,10 +123,14 @@ def retained_pivot(mesh, colors, x):
     add_part(mesh, colors, clip, (0.34, 0.36, 0.36))
 
 
-def main(anchor_washers=False, retained_pivots=False):
+def main(anchor_washers=False, retained_pivots=False, visibility_bands=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_part(mesh, colors, hoop(), YELLOW, smooth=True)
+    add_part(mesh, colors, hoop(visibility_bands), YELLOW, smooth=True)
+    if visibility_bands:
+        for vertex in mesh.verts:
+            if 0.2945 <= vertex.co.z <= 0.3605:
+                colors[vertex] = (0.62, 0.052, 0.042)
 
     axle_rotation = Matrix.Rotation(math.pi / 2, 3, "Y")
     for x in (-HALF_SPAN, HALF_SPAN):
@@ -162,6 +174,8 @@ def main(anchor_washers=False, retained_pivots=False):
     filename = ANCHOR_VARIANT if anchor_washers else FILENAME
     if retained_pivots:
         filename = PIVOT_VARIANT
+    if visibility_bands:
+        filename = BAND_VARIANT
     finalize_and_export(filename, mesh, colors, roughness=0.67, metallic=0.12,
                         illustrative=True)
 
@@ -171,6 +185,8 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--anchor-washers", action="store_true")
     variants.add_argument("--retained-pivots", action="store_true")
+    variants.add_argument("--visibility-bands", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(anchor_washers=args.anchor_washers or args.retained_pivots,
-         retained_pivots=args.retained_pivots)
+    main(anchor_washers=args.anchor_washers or args.retained_pivots or args.visibility_bands,
+         retained_pivots=args.retained_pivots or args.visibility_bands,
+         visibility_bands=args.visibility_bands)

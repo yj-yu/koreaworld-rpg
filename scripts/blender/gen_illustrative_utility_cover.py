@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_utility_cover.py
 Append `-- --worn-tread` to export the unplaced wear study.
+Append `-- --eased-key-recess` to export the unplaced recess variant.
 """
 import argparse
 import math
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-utility-cover-illustrative.glb"
 WORN_FILENAME = "seoul-utility-cover-illustrative-worn-tread.glb"
+EASED_RECESS_FILENAME = "seoul-utility-cover-illustrative-eased-key-recess.glb"
 # Keep the rim and recessed seam round in near-field views.
 SEGMENTS = 64
 LID = (0.31, 0.30, 0.28)
@@ -27,14 +29,18 @@ TREAD_ROOT = (0.30, 0.28, 0.26)
 TREAD_CROWN = (0.43, 0.41, 0.38)
 
 
-def add_lid_with_key_recess(mesh, colors, rim):
+def add_lid_with_key_recess(mesh, colors, rim, eased_recess):
     # Round the cast corners and keep the draft continuous down to the blind floor.
     corners = ((1, 1), (-1, 1), (-1, -1), (1, -1))
-    profiles = []
-    for half_x, half_y, radius, z, color in (
+    profile = [
         (0.026, 0.013, 0.007, 0.0, LID),
         (0.023, 0.010, 0.004, -0.012, SEAM),
-    ):
+    ]
+    if eased_recess:
+        # Break the exposed edge with a 2 mm bevel above the steeper draft.
+        profile.insert(1, (0.024, 0.011, 0.005, -0.002, LID))
+    rings = []
+    for half_x, half_y, radius, z, color in profile:
         ring = []
         for quadrant, (sign_x, sign_y) in enumerate(corners):
             for step in range(4):
@@ -44,8 +50,8 @@ def add_lid_with_key_recess(mesh, colors, rim):
                 vertex = mesh.verts.new((x, y, z))
                 colors[vertex] = color
                 ring.append(vertex)
-        profiles.append(ring)
-    lip, floor = profiles
+        rings.append(ring)
+    lip = rings[0]
 
     stride = SEGMENTS // len(lip)
     for index in range(len(lip)):
@@ -53,11 +59,12 @@ def add_lid_with_key_recess(mesh, colors, rim):
         start = index * stride
         arc = [rim[i % SEGMENTS] for i in range(start, start + stride + 1)]
         mesh.faces.new([*arc, lip[adjacent], lip[index]])
-        mesh.faces.new((lip[index], lip[adjacent], floor[adjacent], floor[index]))
-    mesh.faces.new(floor)
+        for upper, lower in zip(rings, rings[1:]):
+            mesh.faces.new((upper[index], upper[adjacent], lower[adjacent], lower[index]))
+    mesh.faces.new(rings[-1])
 
 
-def add_casting(mesh, colors):
+def add_casting(mesh, colors, eased_recess):
     # Radius, height relative to paving, color. The seam is a blind recess.
     profile = (
         (0.360, -0.055, FRAME),
@@ -85,7 +92,7 @@ def add_casting(mesh, colors):
         for index in range(SEGMENTS):
             adjacent = (index + 1) % SEGMENTS
             mesh.faces.new((outer[index], outer[adjacent], inner[adjacent], inner[index]))
-    add_lid_with_key_recess(mesh, colors, rings[-1])
+    add_lid_with_key_recess(mesh, colors, rings[-1], eased_recess)
 
 
 def add_tread(mesh, colors, x, y, horizontal, worn):
@@ -121,17 +128,21 @@ def add_tread(mesh, colors, x, y, horizontal, worn):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--worn-tread", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--worn-tread", action="store_true")
+    variants.add_argument("--eased-key-recess", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    add_casting(mesh, colors)
+    add_casting(mesh, colors, args.eased_key_recess)
     for column in range(-3, 4):
         for row in range(-3, 4):
             if 0 < column * column + row * row <= 10:
                 add_tread(mesh, colors, column * 0.081, row * 0.081,
                           (column + row) % 2 == 0, args.worn_tread)
     filename = WORN_FILENAME if args.worn_tread else FILENAME
+    if args.eased_key_recess:
+        filename = EASED_RECESS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.30,
                         illustrative=True)
 
