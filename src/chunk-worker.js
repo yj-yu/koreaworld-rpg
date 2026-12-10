@@ -601,7 +601,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     for (const s of gAt(x, z)) {
       if (s[9] || s[8] > 4 || s[7] === wi) continue;
       const sd = segDist(x, z, s[0], s[1], s[2], s[3]);
-      if (abs(ux * s[5] + uz * s[6]) < .85) d = min(d, sd - (s[4] + 1.5));
+      const dt = abs(ux * s[5] + uz * s[6]), o = ways[s[7]], me = ways[wi];
+      // 고속,도시고속 일방 램프가 얕게(약 60도 안) 합류,분기하는 곳은 교차로가 아니므로 위에 그려지는 쪽 차선은 그대로 둔다
+      if (dt < .85) { if (!(dt > .5 && s[8] < 2 && me.c < 2 && o.o && me.o && !ovW(s[7], wi))) d = min(d, sd - (s[4] + 1.5)); }
       // 나란히 겹친 차도는 위에 그려지는 쪽(ry 큰 쪽)만 차선을 남긴다: 둘 다 지우면 올림픽대로 합류부처럼 넓은 민짜 아스팔트가 된다
       else if (_st > .02 && _st < .98 && sd < s[4] + 1.2 && ovW(s[7], wi)) d = min(d, (sd - s[4]) * 4);
     }
