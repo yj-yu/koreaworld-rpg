@@ -19,6 +19,7 @@ const P = createPopulation(cap, { count: N, seed: SEED });
 function countOutdoor(day, weekend) {
   const Y = Array.from({ length: BUCKETS }, () => new Float64Array(cap.n));
   const G = GROUPS.map(() => Array.from({ length: BUCKETS }, () => new Float64Array(cap.n))); // [CIT-2] 묶음별
+  const F = { out: new Float64Array(BUCKETS), transit: new Float64Array(BUCKETS), toWork: new Float64Array(BUCKETS), toHome: new Float64Array(BUCKETS) }; // [CIT-3] 지상 이동 방향
   const seg = new Float32Array(5 * 14), st = [0, 0, 0, 0];
   for (let i = 0; i < N; i++) {
     const n = daySchedule(P, i, day, weekend, seg), Gi = G[groupOf(P, i)];
@@ -30,10 +31,14 @@ function countOutdoor(day, weekend) {
       if (seg[o + 2] !== ACT.OUT && seg[o + 2] !== ACT.TRANSIT) continue;
       st[0] = seg[o + 2]; st[1] = seg[o + 3]; st[2] = seg[o + 4]; st[3] = (h - seg[o]) / Math.max(1e-6, seg[o + 1] - seg[o]);
       const c = visibleChunk(P, st, h);
-      if (c >= 0) { Y[b][c] += P.realPerAgent; Gi[b][c] += P.realPerAgent; } // 추정 실제 인원 단위
+      if (c >= 0) {
+        Y[b][c] += P.realPerAgent; Gi[b][c] += P.realPerAgent; // 추정 실제 인원 단위
+        F.out[b]++;
+        if (st[0] === ACT.TRANSIT) { F.transit[b]++; if (st[2] === P.work[i]) F.toWork[b]++; else if (st[2] === P.home[i]) F.toHome[b]++; }
+      }
     }
   }
-  return { Y, G };
+  return { Y, G, F };
 }
 
 // 비음수 최소제곱(작은 활성 집합): y ≈ X w, w ≥ 0
@@ -68,6 +73,11 @@ function fit(Y) {
 
 // 30분 경계에서 군중 수가 튀지 않도록 인접 시간대와 원형 [1,2,1]/4 평활(관측치 기준)
 const smooth = Y => Y.map((y, b) => { const p = Y[(b + BUCKETS - 1) % BUCKETS], q = Y[(b + 1) % BUCKETS], o = new Float64Array(y.length); for (let c = 0; c < y.length; c++) o[c] = (p[c] + 2 * y[c] + q[c]) / 4; return o; });
+function flowOf(F) {
+  const sm = a => a.map((v, b) => (a[(b + BUCKETS - 1) % BUCKETS] + 2 * v + a[(b + 1) % BUCKETS]) / 4);
+  const out = sm([...F.out]), tr = sm([...F.transit]), w = sm([...F.toWork]), hm = sm([...F.toHome]);
+  return { transit: out.map((o, b) => +(o > 0 ? tr[b] / o : 0).toFixed(3)), toWork: tr.map((t, b) => +(t > 0 ? (w[b] - hm[b]) / t : 0).toFixed(3)) };
+}
 const cWd = countOutdoor(100, false), cWe = countOutdoor(101, true);
 const wd = fit(smooth(cWd.Y)), we = fit(smooth(cWe.Y));
 // [CIT-2] 묶음별 곡선(같은 평활, 같은 비음수 최소제곱), 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
@@ -78,6 +88,8 @@ const out = {
   features: FEATURES, bucketHours: 0.5,
   weekday: wd.W, weekend: we.W, fitR2: { weekday: wd.R2, weekend: we.R2 },
   groups: { names: GROUPS, weekday: gWd.map(g => g.W), weekend: gWe.map(g => g.W) },
+  // [CIT-3] 시간대별 지상 이동 비율(transit/야외)과 통근 방향(직장행 - 귀가행)/이동, 인접 시간대 원형 평활
+  flow: { weekday: flowOf(cWd.F), weekend: flowOf(cWe.F) },
 };
 const file = path.join(ROOT, 'public/data/citizens/curves.json');
 fs.writeFileSync(file, JSON.stringify(out) + '\n');
