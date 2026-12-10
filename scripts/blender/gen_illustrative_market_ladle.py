@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 
-def build(blockout):
+def build(blockout, stamped_handle=False):
     mesh = bmesh.new()
     segments = 24
     # From the underside to the inside floor, in (radius, height) meters.
@@ -53,16 +53,25 @@ def build(blockout):
     ]
     if blockout:
         stations = [(0.049, 0.033, 0.007), (0.243, 0.071, 0.007)]
-    sections = [
-        [mesh.verts.new((x, y, height + z)) for y, z in (
-            (-half_width, -0.001), (half_width, -0.001),
-            (half_width, 0.001), (-half_width, 0.001),
-        )]
-        for x, height, half_width in stations
-    ]
+    # Cross section in (fraction of half width, vertical offset in meters).
+    section = [(-1, -0.001), (1, -0.001), (1, 0.001), (-1, 0.001)]
+    if stamped_handle:
+        # Press the center down on both faces to retain the stock thickness.
+        # Fade the channel into the narrow neck and hooked tip.
+        section = [
+            (-1, -0.001), (-0.55, -0.001), (0.55, -0.001), (1, -0.001),
+            (1, 0.001), (0.55, 0.001), (-0.55, 0.001), (-1, 0.001),
+        ]
+    sections = []
+    for x, height, half_width in stations:
+        depth = max(0, half_width - 0.005) * 0.3
+        sections.append([
+            mesh.verts.new((x, y * half_width, height + z - (depth if abs(y) < 1 else 0)))
+            for y, z in section
+        ])
     for start, end in zip(sections, sections[1:]):
-        for index in range(4):
-            next_index = (index + 1) % 4
+        for index in range(len(section)):
+            next_index = (index + 1) % len(section)
             mesh.faces.new((start[index], start[next_index], end[next_index], end[index]))
     mesh.faces.new(sections[0])
     mesh.faces.new(sections[-1])
@@ -75,16 +84,21 @@ def build(blockout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", action="store_true", help="Export the plain comparison shape")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true", help="Export the plain comparison shape")
+    variants.add_argument("--stamped-handle", action="store_true", help="Export the channel-handle variant")
     parser.add_argument("--output", type=Path, help="Override the output GLB path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires --output so it cannot overwrite the finished asset")
 
     clear_scene()
-    mesh, colors = build(args.blockout)
-    filename = (str(args.output.resolve()) if args.output
-                else "seoul-market-ladle-illustrative.glb")
+    mesh, colors = build(args.blockout, args.stamped_handle)
+    filename = "seoul-market-ladle-illustrative.glb"
+    if args.stamped_handle:
+        filename = "seoul-market-ladle-illustrative-stamped-handle.glb"
+    if args.output:
+        filename = str(args.output.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.31, metallic=0.85,
                         illustrative=True)
 
