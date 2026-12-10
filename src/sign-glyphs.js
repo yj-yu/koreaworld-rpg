@@ -99,11 +99,12 @@ export function getSignAtlas() {
   return atlas ||= makeAtlas();
 }
 
-const SG_VERT = ['#include <common>\nattribute float aSgEm;\nvarying float vSgEm;\nuniform float uSgVScale;', '#include <begin_vertex>\nvSgEm=aSgEm;', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y*=uSgVScale;\n#endif'];
+const SG_VERT = ['#include <common>\nattribute float aSgEm;\nvarying float vSgEm,vSgPh;\nuniform float uSgVScale;', '#include <begin_vertex>\nvSgEm=aSgEm;vSgPh=fract(sin(dot(floor(position.xz*.25),vec2(12.9898,78.233)))*43758.5453);', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y*=uSgVScale;\n#endif'];
 const SG_FRAG = [
-  '#include <common>\nvarying float vSgEm;',
+  '#include <common>\nvarying float vSgEm,vSgPh;\nuniform float uSgT;',
   '#ifdef USE_MAP\ndiffuseColor.a*=texture2D(map,vMapUv).r;\n#endif',
-  '#include <emissivemap_fragment>\ntotalEmissiveRadiance=vColor.rgb*vSgEm*emissive.r*1.8;',
+  // aSgEm > 1.5: 네온,LED 깜빡임 간판(노래방,호프,모텔 등), 4m 칸마다 위상이 달라 동시에 깜빡이지 않음
+  '#include <emissivemap_fragment>\nfloat sgE=vSgEm;if(sgE>1.5)sgE=(sgE-1.)*(.3+.7*step(.28,fract(uSgT*.55+vSgPh)));totalEmissiveRadiance=vColor.rgb*sgE*emissive.r*1.8;',
 ];
 
 let sharedMat = null;
@@ -122,15 +123,19 @@ export function getSignMaterial(em = .08) {
   });
   const uSgVScale = { value: getSignAtlas().vScale };
   mat.userData.uSgVScale = uSgVScale;
+  const uSgT = { value: 0 };
+  mat.userData.uSgT = uSgT;
   mat.onBeforeCompile = s => {
-    s.uniforms.uSgVScale = uSgVScale;
+    s.uniforms.uSgVScale = uSgVScale; s.uniforms.uSgT = uSgT;
     s.vertexShader = s.vertexShader.replace('#include <common>', SG_VERT[0]).replace('#include <begin_vertex>', SG_VERT[1]).replace('#include <uv_vertex>', SG_VERT[2]);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', SG_FRAG[0])
       .replace('#include <map_fragment>', SG_FRAG[1])
       .replace('#include <emissivemap_fragment>', SG_FRAG[2]);
   };
-  mat.customProgramCacheKey = () => 'sgGlyph2';
+  mat.customProgramCacheKey = () => 'sgGlyph3';
   mat.userData.shared = true;
   return sharedMat = mat;
 }
+// 간판 메시 onBeforeRender: 공용 시간 uniform 갱신(프레임마다 몇 번 불려도 같은 값)
+export const tickSignTime = () => { if (sharedMat) sharedMat.userData.uSgT.value = performance.now() * .001; };
