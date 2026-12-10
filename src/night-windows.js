@@ -1,8 +1,6 @@
 // T45: the integer offset preserves both repeat textures and the façade's physical window grid.
-export const WINDOW_LIGHT_RATES = {
-  noon: [0, 0, 0, 0.20], sunset: [0.48, 0.15, 0.72, 0.90],
-  night: [0.40, 0.30, 0.32, 0.86], morning: [0.14, 0.06, 0.54, 0.62],
-};
+// [BLDG-A5cy] light-rate table and lit test live in night-windows-lit.js (main thread only) so the worker's shared chunk carries just the seed,uv helpers
+export { WINDOW_LIGHT_RATES, windowLightProbability, isWindowLit } from './night-windows-lit.js';
 
 export function windowBuildingSeed(cx, cz) {
   return (Math.floor(cx * 13.7 + cz * 17.3) & 31);
@@ -11,25 +9,7 @@ export function windowUvOffset(seed, office) {
   return (1 + seed * 2 + office) * 512 + 16;
 }
 
-function sample(seed, bay, floor) {
-  let h = Math.imul(seed + 1, 73856093) ^ Math.imul(bay, 19349663) ^ Math.imul(floor, 83492791);
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  return ((h ^ (h >>> 15)) & 65535) / 65536;
-}
-
-export function windowLightProbability(kind, tod, seed) {
-  const [base, spread, office, retail] = WINDOW_LIGHT_RATES[tod] ?? WINDOW_LIGHT_RATES.noon;
-  if (kind === 'office') return office;
-  if (kind === 'retail') return retail;
-  return base + spread * sample(seed, 0, -17);
-}
-
-/** Use the building footprint vertex-average for the seed and the accumulated perimeter UV bay. */
-export function isWindowLit(kind, tod, seed, bay, floor) {
-  return sample(seed, bay, floor) < windowLightProbability(kind, tod, seed);
-}
-
-// Same unsigned arithmetic and uniform 16-bit sample as sample().
+// Same unsigned arithmetic and uniform 16-bit sample as sample() in night-windows-lit.js.
 export const WINDOW_LIGHT_GLSL = `
 uniform vec4 uWindowRates;
 float t45Sample(int seed, int bay, int row) {

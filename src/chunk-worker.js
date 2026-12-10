@@ -341,6 +341,7 @@ function buildChunkMesh(buf, lod, skip) {
       x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z);
       const j = (i + 1) % n, ex = P[j * 2] - x, ez = P[j * 2 + 1] - z, L = hypot(ex, ez);
       s += x * P[j * 2 + 1] - P[j * 2] * z;
+      gmin = min(gmin, heightAt(x + ex / 2, z + ez / 2));
       EL[i] = L; if (L > bl) { bl = L; ax = ex / L; az = ez / L; }
     }
     let a0 = 1e9, a1 = -1e9, w0 = 1e9, w1 = -1e9;

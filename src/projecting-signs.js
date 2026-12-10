@@ -92,7 +92,21 @@ function buildSignGeometry() {
 //     상가 텍스처가 RepeatWrapping(streamer.js shopTexture)이라 어느 쪽이든 같은 모서리 텍셀. 이 텍스처를 clamp로 바꾸거나 소수 기본값을 쓰는 재질을 넣으면 밤 간판 색이 바뀜
 //   간판 지오메트리에 uv가 없어 모든 화소가 uv(0,0)을 읽음 = 반복 감싸기 모서리 4텍셀 평균(위 흰 띠 2 + 아래 #3b4148 2 → 선형 약 0.52 중성 회색)
 //   세기 = 4s², s = 상가 재질 emissiveIntensity(environment가 프리셋 shopGlow로 설정: 낮 0.04 → 0.006(한 화소 단계 미만), 새벽 0.12, 노을 0.52, 밤 1.15 → 5.3)
+// [BLDG-A68] 돌출 간판·창 간판 글자(절차적 가짜 한글 — 실제 상호 아님, `estimated`): 예전엔 판이 글자 없는 색 상자. 셰이더 패치(같은 InstancedMesh, DC 0)가 인스턴스 배율로 종류를 가름
+//   — 돌출 간판(배율 x·z = 1, y = 높이 h): 판 양면(로컬 ±Z)에 세로 글자 floor(h / 0.6)자, 창 간판(z 배율 0.4): 앞면에 가로 글자 한 줄(글자 칸 0.62 × 판 높이, 판 폭 85% 안, 가운데), 차양(그 밖): 없음
+//   획은 A63·A64 상가 띠 글자와 같은 6종 조합(세로획 최소 1, A65), 해시 = 인스턴스 위치 + 글자 번호. 글자색: 판이 어두우면(휘도 < 0.2) 흰색, 밝으면 짙은 색 — 밤엔 lightMap 발광이 diffuse에 곱해져 밝은 글자가 더 빛남
+//   멀리서는(글자 칸 화면 미분 > 0.15) 사라져 판 색만(깜빡임 방지). 인스턴스 배율·해시는 flat varying(위치 수천 m 상수를 보간하면 해시가 화소마다 흔들려 획이 점 잡음)
+const PSG = ['varying vec3 vPs;flat varying vec3 vPk;flat varying float vPh;float pH(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}'];
+const psGlyph = s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PSG[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvPs=position;\n#ifdef USE_INSTANCING\nvPk=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vPh=pH(instanceMatrix[3].xz*.37);\n#endif');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PSG[0]).replace('#include <color_fragment>', '#include <color_fragment>\n'
+    + '{float pr=step(.5,vPk.z)*step(vPk.z,1.05)*step(vPk.x,1.05),u,v,n,ci;if(pr>.5){n=max(1.,floor(vPk.y/.6));v=vPs.y*n;ci=floor(v);u=(vPs.x-.2)/.5;v=(fract(v)-.12)/.76;}'
+    + 'else{float W=vPk.x*.6,c=.62*vPk.y;n=max(1.,floor(W*.85/c));float t=((vPs.x-.15)/.6-.5)*W/(n*c)+.5;u=t*n;ci=floor(u);u=(fract(u)-.1)/.8;v=(vPs.y-.22)/.56;u=t<0.||t>1.?-1.:u;}'
+    + 'float hc=pH(vec2(vPh*91.7,ci*.37)),g=step(0.,u)*step(u,1.)*step(0.,v)*step(v,1.)*step(.12,abs(vPs.z))*max(pr,step(vPk.z,.5))*(1.-smoothstep(.15,.5,fwidth(u)+fwidth(v)))'
+    + '*max(max(max(step(v,.2)*step(.45,fract(hc*2.)),step(.8,v)*step(.4,fract(hc*4.))),max(step(abs(v-.5),.1)*step(.5,fract(hc*8.)),step(u,.2)*max(step(.25,fract(hc*16.)),step(fract(hc*32.),.5)))),max(step(.8,u)*step(.5,fract(hc*32.)),step(abs(u-.5),.1)*step(.55,fract(hc*64.))));'
+    + 'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.59,.11))<.2?vec3(.9,.88,.84):vec3(.03),g);}');
+};
 export const createProjectingSigns = o => createStreetProps({
-    ...o, material: Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
+    ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => 'psg1' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });
