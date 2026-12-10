@@ -17,7 +17,9 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 
 FILENAME = "seoul-market-mixing-bowl-illustrative.glb"
+ROUND_RIM_FILENAME = "seoul-market-mixing-bowl-illustrative-rounder-rim.glb"
 SEGMENTS = 32
+ROUND_RIM_SEGMENTS = 48
 STEEL = (0.76, 0.77, 0.78)
 
 # Metres. Trace the shell from the underside, around the beaded lip,
@@ -53,9 +55,9 @@ BLOCKOUT = (
 )
 
 
-def build(profile):
+def build(profile, segments):
     mesh = bmesh.new()
-    angles = [tau * i / SEGMENTS for i in range(SEGMENTS)]
+    angles = [tau * i / segments for i in range(segments)]
     rings = [
         [mesh.verts.new((radius * cos(a), radius * sin(a), height)) for a in angles]
         for radius, height in profile
@@ -63,8 +65,8 @@ def build(profile):
     mesh.faces.new(rings[0][::-1])
     mesh.faces.new(rings[-1])
     for lower, upper in zip(rings, rings[1:]):
-        for index in range(SEGMENTS):
-            following = (index + 1) % SEGMENTS
+        for index in range(segments):
+            following = (index + 1) % segments
             mesh.faces.new((lower[index], lower[following],
                             upper[following], upper[index])).smooth = True
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
@@ -74,13 +76,18 @@ def build(profile):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", type=Path)
+    variant.add_argument("--rounder-rim", action="store_true",
+                         help="Export the higher-resolution illustrative variant")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build(BLOCKOUT if args.blockout else PROFILE)
+    segments = ROUND_RIM_SEGMENTS if args.rounder_rim else SEGMENTS
+    filename = ROUND_RIM_FILENAME if args.rounder_rim else FILENAME
+    mesh, colors = build(BLOCKOUT if args.blockout else PROFILE, segments)
     output = args.blockout or args.output
-    finalize_and_export(str(output.resolve()) if output else FILENAME, mesh, colors,
+    finalize_and_export(str(output.resolve()) if output else filename, mesh, colors,
                         roughness=0.29, metallic=0.87, illustrative=True)
 
 

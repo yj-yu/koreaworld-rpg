@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_roof_gooseneck.py
 Append -- --retained-screen to generate the separate unplaced variant.
+Append -- --rounder-duct to generate the higher-resolution duct variant.
 """
 import argparse
 import math
@@ -23,8 +24,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-roof-gooseneck-illustrative.glb"
 RETAINED_SCREEN = "seoul-roof-gooseneck-illustrative-retained-screen.glb"
-SEGMENTS = 12
-BEND_STEPS = 12
+ROUNDER_DUCT = "seoul-roof-gooseneck-illustrative-rounder-duct.glb"
 BEND_RADIUS = 0.160
 SPRING_HEIGHT = 0.204
 OUTLET_X = 2 * BEND_RADIUS
@@ -35,10 +35,10 @@ BAFFLE = (0.12, 0.14, 0.15)
 SEAL = (0.18, 0.20, 0.20)
 
 
-def ring(mesh, colors, x, z, bend_angle, radius, color):
+def ring(mesh, colors, x, z, bend_angle, radius, color, segments):
     vertices = []
-    for index in range(SEGMENTS):
-        angle = math.tau * index / SEGMENTS
+    for index in range(segments):
+        angle = math.tau * index / segments
         offset = radius * math.cos(angle)
         vertex = mesh.verts.new((
             x + offset * math.cos(bend_angle),
@@ -93,11 +93,11 @@ def add_flashing(mesh, colors):
     mesh.faces.new(previous)
 
 
-def add_duct(mesh, colors, retained_screen):
+def add_duct(mesh, colors, retained_screen, *, segments, bend_steps):
     # Embed the underside in the flashing cap. The flange, tapered shoulder,
     # and narrow neck form one continuous skin with the riser.
     flashing = (0.46, 0.50, 0.51)
-    previous = ring(mesh, colors, 0, 0.016, 0, 0.112, flashing)
+    previous = ring(mesh, colors, 0, 0.016, 0, 0.112, flashing, segments)
     mesh.faces.new(previous[::-1])
     for z, radius, color, smooth in (
         (0.021, 0.112, flashing, False),
@@ -107,7 +107,7 @@ def add_duct(mesh, colors, retained_screen):
         (0.053, 0.080, HEM, False),
         (0.053, 0.073, LINER, False),
     ):
-        current = ring(mesh, colors, 0, z, 0, radius, color)
+        current = ring(mesh, colors, 0, z, 0, radius, color, segments)
         bridge(mesh, previous, current, smooth)
         previous = current
 
@@ -122,15 +122,15 @@ def add_duct(mesh, colors, retained_screen):
         (0.157, 0.078, STEEL, True),
         (0.160, 0.073, STEEL, False),
     ):
-        current = ring(mesh, colors, 0, z, 0, radius, color)
+        current = ring(mesh, colors, 0, z, 0, radius, color, segments)
         bridge(mesh, previous, current, smooth)
         previous = current
 
-    for step in range(BEND_STEPS + 1):
-        angle = math.pi * step / BEND_STEPS
+    for step in range(bend_steps + 1):
+        angle = math.pi * step / bend_steps
         x = BEND_RADIUS * (1 - math.cos(angle))
         z = SPRING_HEIGHT + BEND_RADIUS * math.sin(angle)
-        current = ring(mesh, colors, x, z, angle, 0.073, STEEL)
+        current = ring(mesh, colors, x, z, angle, 0.073, STEEL, segments)
         bridge(mesh, previous, current, smooth=True)
         previous = current
 
@@ -156,7 +156,7 @@ def add_duct(mesh, colors, retained_screen):
     for z, radius, color, smooth in outlet_profile + (
         (0.214, 0.064, BAFFLE, True),
     ):
-        current = ring(mesh, colors, OUTLET_X, z, math.pi, radius, color)
+        current = ring(mesh, colors, OUTLET_X, z, math.pi, radius, color, segments)
         bridge(mesh, previous, current, smooth)
         previous = current
     mesh.faces.new(previous)
@@ -177,7 +177,7 @@ def add_outlet_guard(mesh, colors):
                                          (OUTLET_X + offset, 0, 0.1765)), wire_color)
 
 
-def main(retained_screen=False):
+def main(retained_screen=False, *, rounder_duct=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -195,15 +195,21 @@ def main(retained_screen=False):
                                            cap_bot=False),
                      HEM)
 
-    add_duct(mesh, colors, retained_screen)
+    # Sample the circular profile and centerline more finely for close views.
+    steps = 20 if rounder_duct else 12
+    add_duct(mesh, colors, retained_screen, segments=steps, bend_steps=steps)
     add_outlet_guard(mesh, colors)
     filename = RETAINED_SCREEN if retained_screen else FILENAME
+    if rounder_duct:
+        filename = ROUNDER_DUCT
     finalize_and_export(filename, mesh, colors, roughness=0.58, metallic=0.35,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--retained-screen", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--retained-screen", action="store_true")
+    variants.add_argument("--rounder-duct", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(args.retained_screen)
+    main(args.retained_screen, rounder_duct=args.rounder_duct)
