@@ -169,7 +169,6 @@ function makeSignMaterial(tex, cols, rows, em = .08, depthUv = [.032, .118]) {
     emissiveIntensity: em,
     roughness: .42,
     metalness: .18,
-    side: THREE.FrontSide,
   });
   mat.onBeforeCompile = s => {
     s.uniforms.uSgGrid = uGrid;
