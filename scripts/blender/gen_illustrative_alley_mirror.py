@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_alley_mirror.py
 Append `-- --rain-hood` to export the unplaced hood variant.
+Append `-- --bolt-down-base` to export the unplaced surface-mounted variant.
 """
 import argparse
 from math import cos, pi, sin, tau
@@ -20,6 +21,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_box, make_cyl
 
 FILENAME = "seoul-alley-mirror-illustrative.glb"
 HOOD_FILENAME = "seoul-alley-mirror-illustrative-rain-hood.glb"
+BASE_FILENAME = "seoul-alley-mirror-illustrative-bolt-down-base.glb"
 SEGMENTS = 32
 HEAD_HEIGHT = 2.05
 
@@ -86,18 +88,45 @@ def add_rain_hood(mesh):
         face.material_index = 1
 
 
+def make_base_plate():
+    """Build a chamfered flange with its underside on the ground plane."""
+    mesh = bmesh.new()
+    angles = [tau * i / 16 for i in range(16)]
+    rings = [
+        [mesh.verts.new((r * cos(angle), r * sin(angle), z)) for angle in angles]
+        for r, z in ((.108, 0), (.108, .009), (.104, .013))
+    ]
+    mesh.faces.new(rings[0][::-1])
+    mesh.faces.new(rings[-1])
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(len(angles)):
+            j = (i + 1) % len(angles)
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--rain-hood", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--rain-hood", action="store_true")
+    variant.add_argument("--bolt-down-base", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
     mesh = bmesh.new()
+    pole_base = .013 if args.bolt_down_base else 0
+    pole_height = 2.22 - pole_base
     support_parts = [
-        make_cyl(.036, .036, 2.22, 12, (0, 0, 1.11)),
+        make_cyl(.036, .036, pole_height, 12, (0, 0, pole_base + pole_height / 2)),
         make_cyl(.043, .043, .11, 12, (0, 0, 2.05)),
         make_box(.065, .105, .076, (0, -.059, 2.05)),
     ]
+    if args.bolt_down_base:
+        support_parts.append(make_base_plate())
+        for x in (-.058, .058):
+            for y in (-.058, .058):
+                support_parts.append(make_cyl(.015, .015, .003, 12, (x, y, .0145)))
+                support_parts.append(make_cyl(.010, .010, .008, 6, (x, y, .020)))
     # Clamp ears overlap the collar and leave a visible split outboard.
     # Hex ends sit proud of each ear, with a shank visible in the split.
     bolt_axis = Matrix.Rotation(pi / 2, 3, "X")
@@ -140,6 +169,8 @@ def main():
     obj["provenance"] = "illustrative"
     obj["placement"] = "unplaced"
     filename = HOOD_FILENAME if args.rain_hood else FILENAME
+    if args.bolt_down_base:
+        filename = BASE_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(Path(OUT_DIR) / filename), export_format="GLB",
         export_extras=True, export_yup=True, export_texcoords=False,
