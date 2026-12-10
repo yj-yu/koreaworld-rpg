@@ -1,8 +1,9 @@
 """Generate an unplaced rubber door wedge for a generic Seoul alley entry.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_door_wedge.py
-Append `-- --recessed-heel` to export the separate blind-pocket variant.
+Append `-- --recessed-heel` or `-- --rounded-tread` to export a separate variant.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -65,23 +66,31 @@ def build_wedge(stations, recessed_heel):
 
 
 def main():
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--recessed-heel"]):
-        raise SystemExit("Expected --recessed-heel or no arguments")
-    recessed_heel = bool(args)
+    parser = argparse.ArgumentParser()
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--recessed-heel", action="store_true")
+    variants.add_argument("--rounded-tread", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    # Six shallow ribs with sloped shoulders leave a smooth lead-in and heel.
+
+    rib_profile = ((-0.003, 0), (-0.001, 0.0016), (0.001, 0.0016), (0.003, 0))
+    if args.rounded_tread:
+        # Soften the molded crown within the same rib width and maximum rise.
+        rib_profile = (
+            (-0.003, 0), (-0.00165, 0.00125), (0, 0.0016),
+            (0.00165, 0.00125), (0.003, 0),
+        )
+
     stations = [(0.0, 0.0)]
     for center in (0.025, 0.037, 0.049, 0.061, 0.073, 0.085):
-        stations.extend((
-            (center - 0.003, 0.0),
-            (center - 0.001, 0.0016),
-            (center + 0.001, 0.0016),
-            (center + 0.003, 0.0),
-        ))
+        stations.extend((center + offset, rise) for offset, rise in rib_profile)
     stations.append((LENGTH, 0.0))
-    mesh, colors = build_wedge(stations, recessed_heel)
-    filename = "seoul-door-wedge-illustrative-recessed-heel.glb" if recessed_heel else FILENAME
+    mesh, colors = build_wedge(stations, args.recessed_heel)
+    filename = FILENAME
+    if args.recessed_heel:
+        filename = "seoul-door-wedge-illustrative-recessed-heel.glb"
+    elif args.rounded_tread:
+        filename = "seoul-door-wedge-illustrative-rounded-tread.glb"
     finalize_and_export(filename, mesh, colors, roughness=0.84, metallic=0,
                         illustrative=True)
 
