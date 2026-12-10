@@ -35,7 +35,21 @@ export function buildInterior(THREE, kind, name, menu) {
   if (!dark) for (const x of [-W / 2 + sideW / 2, W / 2 - sideW / 2]) B(glow, x, 1.5, Dp / 2 - 0.06, sideW - 0.4, 1.8, 0.02, '#cfe8ff'); // 앞 유리창
   B(boxes, 0, 0.005, Dp / 2 - 0.8, 2, 0.02, 1.2, '#6b6b6b'); // 발판
   const seats = [], counter = [], spots = [];
-  const rowSeats = (x0, z, n, yaw, col) => { for (let k = 0; k < n; k++) { const x = x0 + k * 0.6; B(boxes, x, 0.42, z, 0.5, 0.06, 0.45, col); B(boxes, x, 0.72, z + (yaw ? -0.22 : 0.22), 0.5, 0.55, 0.05, col); seats.push([x, z, yaw]); } solid.push([x0 - 0.3, z - 0.3, x0 + n * 0.6 - 0.3, z + 0.3]); };
+  // 사람(점원, 손님): 구 하나를 늘이고 줄여서 다리,몸,팔,머리,머리카락,눈을 만들고 매 프레임 숨쉬기,걷기,고개 돌리기
+  const ppl = [], TOP = ['#3b5b8c', '#8c3b3b', '#e8e4da', '#2f2f33', '#5b7c4a', '#c98a3a', '#7a5c9e', '#d6c7b0', '#f0f0f0'], PANT = ['#2a2d35', '#3a4a6a', '#4b3a2e', '#1e1e22', '#6b6f76'];
+  const SKIN = ['#f1c9a5', '#e8b48e', '#d9a27a'], HAIR = ['#1d1b1a', '#2b211b', '#4a3426', '#16161a', '#6b4a32'];
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  function person(x, z, yaw, m, top, y0 = 0, path) {
+    const sit = m === 'sit' || m === 'eat' || m === 'type', T = top || pick(TOP), P = pick(PANT), S = pick(SKIN), Hc = pick(HAIR), hy = sit ? 1.2 : 1.53, ty = sit ? 0.8 : 1.1;
+    const parts = sit
+      ? [['L', -0.09, 0.5, 0.2, 0.14, 0.14, 0.46, P], ['R', 0.09, 0.5, 0.2, 0.14, 0.14, 0.46, P], ['', -0.09, 0.24, 0.4, 0.12, 0.48, 0.12, P], ['', 0.09, 0.24, 0.4, 0.12, 0.48, 0.12, P]]
+      : [['L', -0.09, 0.43, 0, 0.14, 0.88, 0.14, P], ['R', 0.09, 0.43, 0, 0.14, 0.88, 0.14, P]];
+    parts.push(['t', 0, ty, 0, 0.38, 0.64, 0.24, T], ['aL', -0.235, ty - 0.03, m === 'type' || m === 'eat' ? 0.12 : 0, 0.1, 0.58, 0.11, T], ['aR', 0.235, ty - 0.03, m === 'type' || m === 'eat' ? 0.12 : 0, 0.1, 0.58, 0.11, T],
+      ['h', 0, hy, 0, 0.21, 0.26, 0.22, S], ['h', 0, hy + 0.07, -0.02, 0.225, 0.2, 0.23, Hc], ['h', -0.045, hy + 0.01, 0.105, 0.03, 0.03, 0.015, '#111'], ['h', 0.045, hy + 0.01, 0.105, 0.03, 0.03, 0.015, '#111']);
+    if (m === 'staff') parts.push(['', 0, ty - 0.12, 0.11, 0.3, 0.42, 0.04, c2]); // 앞치마,조끼
+    ppl.push({ x, z, yaw, y0, base: yaw, m, parts, path, ph: rnd() * 6.28, u: rnd() });
+  }
+  const rowSeats = (x0, z, n, yaw, col) => { for (let k = 0; k < n; k++) { const x = x0 + k * 0.6; B(boxes, x, 0.42, z, 0.5, 0.06, 0.45, col); B(boxes, x, 0.72, z + (yaw ? 0.22 : -0.22), 0.5, 0.55, 0.05, col); seats.push([x, z, yaw]); } solid.push([x0 - 0.3, z - 0.3, x0 + n * 0.6 - 0.3, z + 0.3]); };
   const wallShelf = (x, z, w, rot) => { // 벽 진열장 + 작은 상품 상자
     const sx = rot ? 0.4 : w, sz = rot ? w : 0.4;
     B(boxes, x, 1, z, sx, 2, sz, '#e5e7eb', 1);
@@ -164,14 +178,31 @@ export function buildInterior(THREE, kind, name, menu) {
     for (const [px, pz] of [[-W / 2 + 0.5, Dp / 2 - 0.6], [W / 2 - 0.5, Dp / 2 - 0.6]]) { cyl.push([px, 0.25, pz, 0.25, 0.5, '#a0522d'], [px, 0.85, pz, 0.38, 0.8, '#3f7d3a']); solid.push([px - 0.35, pz - 0.35, px + 0.35, pz + 0.35]); }
     for (let i = -1; i <= 1; i += 2) B(glow, i * 2.2, H - 0.02, -2.5, 1.4, 0.03, 0.3, '#ffe2b0');
   }
-  function clerk(x, z, yaw) {
-    cyl.push([x, 0.45, z, 0.16, 0.9, '#2b2f3a'], [x, 1.2, z, 0.22, 0.62, c1], [x, 1.66, z, 0.14, 0.26, '#f1c9a5'], [x, 1.83, z, 0.15, 0.08, '#1d1b1a']);
-    solid.push([x - 0.3, z - 0.3, x + 0.3, z + 0.3]);
-  }
+  function clerk(x, z, yaw) { person(x, z, yaw, 'staff', c1); solid.push([x - 0.3, z - 0.3, x + 0.3, z + 0.3]); }
+
+  // 손님: 좌석 일부에 앉은 사람(자리는 비워 둔 것만 플레이어가 앉음), 종류별로 걷거나 뛰거나 ATM 앞에 선 사람
+  const fill = { rest: 0.45, cafe: 0.4, pc: 0.45, bank: 0.3, hosp: 0.35, hair: 0 }[kind] || 0;
+  for (let i = seats.length - 1; i >= 0; i--) if (rnd() < fill) { const [sx, sz, yaw] = seats.splice(i, 1)[0]; person(sx, sz, yaw, kind === 'pc' ? 'type' : kind === 'rest' ? 'eat' : 'sit'); }
+  if (kind === 'hair' && seats[1]) { const [sx, sz, yaw] = seats.splice(1, 1)[0]; person(sx, sz, yaw, 'sit', '#f5f5f5', 0.12); }
+  if (kind === 'conv') { person(-1.2, -2, 0, 'walk', 0, 0, [-1.2, -3.4, -1.2, 1.2]); person(1.2, 0, 0, 'walk', 0, 0, [1.2, 1.2, 1.2, -3.4]); }
+  if (kind === 'pharm') person(1.2, -0.4, Math.PI / 2, 'stand');
+  if (kind === 'cafe') person(-0.6, -Dp / 2 + 2.6, Math.PI, 'stand');
+  if (kind === 'gym') { const x = -3.6 + 1.6, z = -Dp / 2 + 1.6; person(x, z, Math.PI, 'run', '#e63946', 0.3); const k = spots.findIndex(s => s[0] === x && s[2] === 'run'); if (k >= 0) spots.splice(k, 1); }
+  if (kind === 'bank') { const k = spots.findIndex(s => s[2] === 'atm'); if (k >= 0) { const [sx, sz] = spots.splice(k + 1, 1)[0] || []; if (sx != null) person(sx - 0.3, sz, -Math.PI / 2, 'stand'); } }
 
   // 재질: 인스턴스 색 + 실내라 낮밤 관계없이 밝게(자기 색 일부를 자체발광으로)
   const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.02 });
-  mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.42;'); };
+  // 가짜 조명: 바닥 가까이와 벽 구석은 어둡게, 바닥에는 타일,마루 줄눈(조명 개수를 늘리지 않아 바깥 셰이더 재컴파일 없음)
+  const TL = { conv: [0.6, 0.6], pharm: [0.6, 0.6], hosp: [0.6, 0.6], bank: [0.8, 0.8], hair: [0.6, 0.6], rest: [0.5, 0.5], cafe: [1.2, 0.18] }[kind] || [0, 0];
+  mat.onBeforeCompile = s => {
+    s.uniforms.uHS = { value: new THREE.Vector3(W / 2, Dp / 2, H) }; s.uniforms.uTL = { value: new THREE.Vector2(...TL) };
+    s.vertexShader = 'varying vec3 vRP;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRP = (instanceMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = 'varying vec3 vRP;\nuniform vec3 uHS;\nuniform vec2 uTL;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float ed = min(uHS.x - abs(vRP.x), uHS.y - abs(vRP.z));
+      float ao = mix(.7, 1., smoothstep(0., 1.2, vRP.y)) * mix(.8, 1., smoothstep(0., 1.3, ed)) * mix(1., .88, smoothstep(uHS.z - .6, uHS.z, vRP.y));
+      if (abs(vRP.y) < .004 && uTL.x > 0.) { vec2 q = vRP.xz / uTL; q.x += step(uTL.y, uTL.x * .5) * mod(floor(q.y), 2.) * .5; vec2 f = abs(fract(q) - .5); ao *= (1. - .16 * max(step(.48, f.x), step(.48, f.y))) * (.95 + .1 * fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453)); }
+      diffuseColor.rgb *= ao;`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.42;');
+  };
   const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3();
   const inst = (geo, m, list, cy) => {
     const im = new THREE.InstancedMesh(geo, m, Math.max(1, list.length));
@@ -202,8 +233,43 @@ export function buildInterior(THREE, kind, name, menu) {
   if (kind === 'kara') sign.position.set(0, 1.75, -Dp / 2 + 0.07);
   else sign.position.set(0, big ? 2.3 : kind === 'conv' ? H - 0.45 : H - 0.3, -Dp / 2 + (kind === 'conv' ? 0.9 : 0.07));
   sign.layers.set(LAYER); g.add(sign);
+  // 사람 인스턴스(Draw Call 1): 부위마다 [역할, x, y, z, 폭, 높이, 깊이, 색]
+  const nP = ppl.reduce((a, p) => a + p.parts.length, 0), pm = nP ? new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 12, 8), mat, nP) : null;
+  const E = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3(), Y = new THREE.Quaternion();
+  function update(t, px, pz) {
+    if (!pm) return; let i = 0;
+    for (const p of ppl) {
+      let sw = 0, nod = 0, bob = 0;
+      if (p.path) { // 진열대 사이를 천천히 오가며 가끔 멈춰서 물건 보기
+        const [ax, az, bx, bz] = p.path, L = Math.hypot(bx - ax, bz - az), cyc = (t * 0.45 + p.ph * 3) % (2 * L + 6), s = cyc < L ? cyc : cyc < L + 3 ? L : cyc < 2 * L + 3 ? 2 * L + 3 - cyc : 0, mv = cyc < L || (cyc > L + 3 && cyc < 2 * L + 3);
+        p.x = ax + (bx - ax) * s / L; p.z = az + (bz - az) * s / L; p.yaw = mv ? Math.atan2((bx - ax) * (cyc < L ? 1 : -1), (bz - az) * (cyc < L ? 1 : -1)) : p.yaw + ((p.u < 0.5 ? -1 : 1) * Math.PI / 2 - p.yaw) * 0.05;
+        if (mv) sw = Math.sin(t * 6 + p.ph);
+      } else if (p.m === 'run') { sw = Math.sin(t * 11 + p.ph) * 1.6; bob = Math.abs(Math.sin(t * 11 + p.ph)) * 0.06; }
+      else if (p.m === 'staff') { // 점원은 가까이 온 손님 쪽으로 몸을 돌림
+        const want = Math.hypot(px - p.x, pz - p.z) < 5 ? Math.atan2(px - p.x, pz - p.z) : p.base + Math.sin(t * 0.3 + p.ph) * 0.4;
+        let d = want - p.base; d = Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(d), Math.cos(d))));
+        const e = p.base + d - p.yaw; p.yaw += Math.atan2(Math.sin(e), Math.cos(e)) * 0.06;
+      } else if (p.m === 'eat') nod = Math.pow(Math.max(0, Math.sin(t * 1.3 + p.ph)), 6);
+      else if (p.m === 'type') nod = Math.sin(t * 9 + p.ph) * 0.15;
+      const br = 1 + Math.sin(t * 1.8 + p.ph) * 0.015;
+      Y.setFromAxisAngle(E, p.yaw);
+      for (const [r, x, y, z, sx, sy, sz, col] of p.parts) {
+        let ox = x, oy = y + p.y0 + bob, oz = z, ky = sy;
+        if (r === 'L' || r === 'R') { const k = (r === 'L' ? 1 : -1) * sw; oz += k * 0.08; oy += Math.max(0, k) * 0.04; }
+        else if (r === 'aL' || r === 'aR') { oz += (r === 'aL' ? -1 : 1) * sw * 0.07 + (p.m === 'type' ? (r === 'aL' ? 1 : -1) * nod * 0.1 : 0); }
+        else if (r === 't') ky *= br;
+        else if (r === 'h') { oy -= (p.m === 'eat' ? nod * 0.05 : 0); oz += (p.m === 'eat' ? nod * 0.05 : 0); }
+        O.set(ox, oy, oz).applyQuaternion(Y).add(V.set(p.x, 0, p.z));
+        pm.setMatrixAt(i, M.compose(O, Y, S.set(sx, ky, sz)));
+        if (t === 0) pm.setColorAt(i, C.set(col));
+        i++;
+      }
+    }
+    pm.instanceMatrix.needsUpdate = true;
+  }
+  if (pm) { update(0, 0, Dp); pm.frustumCulled = false; pm.layers.set(LAYER); g.add(pm); }
   return {
-    group: g, W, D: Dp, H, door: [0, Dp / 2 - 0.6], counter, seats, spots, solid,
+    group: g, W, D: Dp, H, update, door: [0, Dp / 2 - 0.6], counter, seats, spots, solid,
     dispose() { g.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); },
   };
 }
