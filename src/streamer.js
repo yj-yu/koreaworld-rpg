@@ -6,7 +6,7 @@ import {
   decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
-import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
+import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
 import { loadGlbGeometries } from './glb-lite.js';
@@ -552,9 +552,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
     return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, D: a[8], sA: a[9], yA: a[10], sa: a[11], sb: a[12], sB: a[13], yB: a[14], x0: Mn(...xs), x1b: Mx(...xs), z0: Mn(...zs), z1b: Mx(...zs) };
   });
-  let communityData = null, commSignsMap = new Map();
+  let communityData = null, commSignsMap = new Map(), treeClearC = [];
+  const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
+  const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
+  const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
+    treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
     workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables }));
   });
   const workersReady = Promise.all(readyPromises);
@@ -597,6 +601,47 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const fetchBuf = (u, cx, cz, ab) => trFetch(assetUrl(u), cx, cz, ab).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); });
 
   const tPools = new Map(), I4 = new THREE.Matrix4();
+  const getTPool = (sl, m) => {
+    let p = tPools.get(sl);
+    if (!p) {
+      const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
+      im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (!tGlbDone) tSwap.push({ im, sl });
+      root.add(im); tPools.set(sl, p = { im, hs: new Set() });
+    }
+    return p;
+  };
+  let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null;
+  const syncBv = (px, pz) => {
+    if (!shell || !bvFn || !treeClearC.length) return;
+    const cmt = totCmt + loaded.size * 100003;
+    if (cmt === bvCmt && Mh(px - bvX, pz - bvZ) < 60) return;
+    bvX = px; bvZ = pz; bvCmt = cmt;
+    const R = 360, roads = [...roadWaysAround(px, pz, R + 60)], blds = [];
+    const [x0, z0] = chunkCoords(px - R - 60, pz - R - 60), [x1, z1] = chunkCoords(px + R + 60, pz + R + 60);
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
+      const a = collider.byChunk?.get(chunkKey(tx, tz)); if (a) blds.push(...a);
+    }
+    bvList = roads.length ? bvFn({
+      roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
+      treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
+      zones: zPolys, pointInPoly, avoid: bvAv,
+    }) : [];
+    const gArr = [], zArr = [];
+    for (const t of bvList) {
+      const a = t.k ? zArr : gArr, w = t.h * (t.k ? .84 : .92), c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
+      a.push(c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.x, t.y, t.z, 1);
+    }
+    const b = [px, heightAt(px, pz), pz, R + 30];
+    if (!bvH) {
+      bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1]].map(([sl, m, k]) => {
+        const p = getTPool(sl, m), h = { p, a: new Float32Array(0), b, on: true, k };
+        p.hs.add(h); return h;
+      });
+    }
+    const ga = new Float32Array(gArr), za = new Float32Array(zArr);
+    for (const h of bvH) { h.a = h.k ? za : ga; h.b = b; h.p.d = 1; }
+  };
   const treeFill = cam => {
     const P2 = planes(cam, I4);
     for (const p of tPools.values()) {
@@ -639,14 +684,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         for (const [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
           if (!arr?.length) continue;
           if (shell) {
-            let p = tPools.get(sl);
-            if (!p) {
-              const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
-              im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-              if (!tGlbDone) tSwap.push({ im, sl });
-              root.add(im); tPools.set(sl, p = { im, hs: new Set() });
-            }
-            const h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
+            const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
             p.hs.add(h); p.d = 1; (g.userData.shell ||= []).push(h);
             continue;
           }
@@ -923,6 +961,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (typeof force === 'object' && force !== null) { fwdCam = force; force = false; }
     if (archM) try { if (archD) { archD = false; archM.flush(archC); } archM.sync(); } catch (e) { archM = null; console.warn(e); }
     let fwd = fwdCam; if (fwdCam?.isCamera) lCam = fwdCam;
+    syncBv(pos.x, pos.z);
     if (lCam) lCam.updateMatrixWorld(), treeFill(lCam);
     lPX = pos.x; lPZ = pos.z; hasP = true; lSpd = vel ? Mh(vel.x || 0, vel.y || 0, vel.z || 0) : 0; lAlt = pos.y - heightAt(pos.x, pos.z);
     const now = performance.now(), due = force || now - lUpT >= 160, fast = !force && isFast();
@@ -1076,6 +1115,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (idx >= 0) communityData.places[idx] = p; else communityData.places.unshift(p);
     },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
+    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, deckHeightAt,
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
