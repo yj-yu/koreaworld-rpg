@@ -12,6 +12,7 @@ from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_expor
 
 
 FILENAME = "seoul-market-wire-skimmer-illustrative.glb"
+SLOTTED_FILENAME = "seoul-market-wire-skimmer-illustrative-hanging-slot.glb"
 RIM_RADIUS = 0.082
 RIM_HEIGHT = 0.034
 RIM_STEPS = 32
@@ -71,21 +72,63 @@ def add_basket(mesh, colors):
                             for r, z in double_ended], 0.0016)
 
 
+def slotted_handle():
+    """Build a solid handle with an open capsule slot and eased edges."""
+    handle = bmesh.new()
+
+    def capsule(butt_center, tip_center, radius, height):
+        ring = []
+        for center, start in ((tip_center, 0), (butt_center, 8)):
+            for step in range(9):
+                angle = tau * (start + step) / 16
+                ring.append(handle.verts.new((radius * cos(angle), center + radius * sin(angle),
+                                              RIM_HEIGHT + height)))
+        return ring
+
+    # Corresponding loops form the perimeter, the top and bottom faces,
+    # and the slot wall. The full width stays 17 mm.
+    outer = (-0.297, -0.089)
+    slot = (-0.290, -0.277)
+    rings = (
+        capsule(*outer, 0.0077, 0.0030),
+        capsule(*outer, 0.0085, 0.0022),
+        capsule(*outer, 0.0085, -0.0022),
+        capsule(*outer, 0.0077, -0.0030),
+        capsule(*slot, 0.0041, -0.0030),
+        capsule(*slot, 0.0035, -0.0024),
+        capsule(*slot, 0.0035, 0.0024),
+        capsule(*slot, 0.0041, 0.0030),
+    )
+    for first, second in zip(rings, rings[1:] + rings[:1]):
+        for index in range(len(first)):
+            following = (index + 1) % len(first)
+            handle.faces.new((first[index], first[following], second[following], second[index]))
+    bmesh.ops.recalc_face_normals(handle, faces=list(handle.faces))
+    assert all(edge.is_manifold and edge.is_contiguous for edge in handle.edges)
+    return handle
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     outputs = parser.add_mutually_exclusive_group()
     outputs.add_argument("--blockout", type=Path)
     outputs.add_argument("--output", type=Path)
+    parser.add_argument("--hanging-slot", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.blockout and args.hanging_slot:
+        parser.error("--hanging-slot requires the finished basket")
 
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_ring(mesh, colors, RIM_RADIUS, RIM_HEIGHT, 0.0026, RIM_STEPS)
 
     # The flattened handle overlaps the outer ring at the joint.
-    handle = make_box(0.017, 0.225, 0.006, (0, -0.193, RIM_HEIGHT))
-    bmesh.ops.bevel(handle, geom=list(handle.edges), offset=0.0015,
-                    segments=2, affect='EDGES')
+    if args.hanging_slot:
+        handle = slotted_handle()
+    else:
+        handle = make_box(0.017, 0.225, 0.006, (0, -0.193, RIM_HEIGHT))
+        bmesh.ops.bevel(handle, geom=list(handle.edges), offset=0.0015,
+                        segments=2, affect='EDGES')
     add_part(mesh, colors, handle, STEEL)
 
     if args.blockout:
@@ -99,7 +142,8 @@ def main():
         add_basket(mesh, colors)
 
     output = args.blockout or args.output
-    finalize_and_export(str(output.resolve()) if output else FILENAME, mesh, colors,
+    filename = SLOTTED_FILENAME if args.hanging_slot else FILENAME
+    finalize_and_export(str(output.resolve()) if output else filename, mesh, colors,
                         roughness=0.32, metallic=0.82, illustrative=True)
 
 
