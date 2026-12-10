@@ -8,6 +8,7 @@ Append `-- --visibility-inserts` to export the higher-contrast insert variant.
 Append `-- --rounded-pickets` to export the rounded pickets with lower weld fillets.
 Append `-- --upper-welds` to export the rounded pickets with fillets at both rails.
 Append `-- --formed-foot-covers` to export the formed post foot covers.
+Append `-- --radiused-posts` to export formed foot covers with radiused posts.
 """
 import argparse
 import sys
@@ -30,6 +31,7 @@ VISIBILITY_FILENAME = "seoul-pedestrian-railing-illustrative-visibility-inserts.
 ROUNDED_PICKETS_FILENAME = "seoul-pedestrian-railing-illustrative-rounded-pickets.glb"
 UPPER_WELDS_FILENAME = "seoul-pedestrian-railing-illustrative-upper-welds.glb"
 FORMED_COVERS_FILENAME = "seoul-pedestrian-railing-illustrative-formed-foot-covers.glb"
+RADIUSED_POSTS_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-posts.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -49,7 +51,7 @@ GASKET = (0.105, 0.11, 0.115)
 
 
 def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
-            top_scale=1.0, bevel_segments=1, smooth_sides=False):
+            top_scale=1.0, bevel_segments=1, smooth_sides=False, bevel_profile=0.0):
     part = make_box(*size, center)
     if top_scale != 1.0:
         for vertex in part.verts:
@@ -62,7 +64,8 @@ def add_box(mesh, colors, size, center, color, bevel=0, axis=None, *,
     if bevel:
         edges = [edge for edge in part.edges
                  if axis is None or abs(edge.verts[0].co[axis] - edge.verts[1].co[axis]) > 0.001]
-        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=bevel_segments, affect='EDGES')
+        bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=bevel_segments,
+                        profile=bevel_profile, affect='EDGES')
     face_count = len(part.faces)
     add_part(mesh, colors, part, color, smooth=smooth_sides)
     if smooth_sides:
@@ -221,7 +224,8 @@ def add_formed_foot_cover(mesh, colors, x):
 
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
-         formed_foot_covers=False):
+         formed_foot_covers=False, radiused_posts=False):
+    formed_foot_covers = formed_foot_covers or radiused_posts
     rounded_pickets = rounded_pickets or upper_welds
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -230,7 +234,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
     for x in (-POST_SPACING, 0, POST_SPACING):
         # The buried post passes through a low cover at pavement level.
         add_box(mesh, colors, (POST_WIDTH, POST_WIDTH, 1.228), (x, 0, 0.314),
-                POST, 0.004, axis=2)
+                POST, 0.004, axis=2, bevel_segments=4 if radiused_posts else 1,
+                bevel_profile=0.5 if radiused_posts else 0.0)
         # A slip-over cap closes the post. Its overhang and lower edge
         # create a seam while keeping the original top elevation.
         if sloped_post_caps:
@@ -304,6 +309,8 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = UPPER_WELDS_FILENAME
     if formed_foot_covers:
         filename = FORMED_COVERS_FILENAME
+    if radiused_posts:
+        filename = RADIUSED_POSTS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.38, metallic=0,
                         illustrative=True)
 
@@ -318,5 +325,6 @@ if __name__ == "__main__":
     variants.add_argument("--rounded-pickets", action="store_true")
     variants.add_argument("--upper-welds", action="store_true")
     variants.add_argument("--formed-foot-covers", action="store_true")
+    variants.add_argument("--radiused-posts", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))
