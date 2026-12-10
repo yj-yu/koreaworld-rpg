@@ -52,7 +52,6 @@ export {
   SkinnedMesh,
   Sphere,
   SphereGeometry,
-  SpotLight,
   Sprite,
   SpriteMaterial,
   Texture,

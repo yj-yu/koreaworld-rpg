@@ -21,23 +21,31 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   damage.onRepair = () => selectVehicle(currentId, true);
   st.car.onHit = (imp, nx, nz) => { if (!isAir(currentId)) damage.hit(imp, nx, nz); };
   const isAir = id => { const k = FleetSpecs[id]?.kind; return k === 'plane' || k === 'heli'; };
-  // 전조등 (2026-12-10): 차체 앞 중앙의 좌우 대칭 두 등에서 도로 앞쪽을 비춘다. 조명 개수가 바뀌면 셰이더가 다시 컴파일되므로
-  // 등은 항상 장면에 두고 낮에는 세기 0으로 꺼 둔다(그림자 없음). 렌즈 발광은 좌우 같은 거리에 둔다.
+  // 전조등 (2026-12-10): 차 앞 좌우 대칭 두 렌즈 발광 + 도로 앞쪽에 가산 혼합 빛 웅덩이(조명 개수를 늘리지 않아 셰이더 재컴파일,추가 광원 비용 없음).
   const LAMP_N = { night: 1, sunset: .7, morning: .15, noon: 0 };
-  const beam = new THREE.SpotLight(0xfff1dc, 0, 70, .52, .55, 1.15), beamT = new THREE.Object3D();
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: .95, depthWrite: false });
+  const poolTex = (() => {
+    const cv = D.createElement('canvas'); cv.width = 64; cv.height = 128;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 112, 4, 32, 80, 78);
+    gr.addColorStop(0, 'rgba(255,240,215,1)'); gr.addColorStop(.45, 'rgba(255,236,205,.45)'); gr.addColorStop(1, 'rgba(255,230,200,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(7, 16).rotateX(-PI / 2), poolMat);
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6e8 });
   const lampGeo = new THREE.SphereGeometry(.09, 10, 6).scale(1.6, .55, .4), lamps = [new THREE.Mesh(lampGeo, lampMat), new THREE.Mesh(lampGeo, lampMat)];
-  beam.castShadow = false; beam.target = beamT; root.add(beam, beamT, ...lamps);
-  lamps.forEach(l => { l.visible = false; l.renderOrder = 2; });
+  pool.renderOrder = 2; pool.visible = false; root.add(pool, ...lamps);
+  lamps.forEach(l => { l.visible = false; });
+  let lampOk = false;
   function placeLamps(id) {
-    const sp = FleetSpecs[id], ok = sp && !isAir(id), hl = (sp?.length || 4.6) * .5, hw = (sp?.width || 1.85) * .5, ly = Math.min(.82, (sp?.height || 1.4) * .44);
-    beam.position.set(0, ly + .05, -hl + .2); beamT.position.set(0, -.4, -hl - 22);
+    const sp = FleetSpecs[id], hl = (sp?.length || 4.6) * .5, hw = (sp?.width || 1.85) * .5, ly = Math.min(.82, (sp?.height || 1.4) * .44);
+    lampOk = !!sp && !isAir(id);
+    pool.position.set(0, .09, -hl - 8.2);
     lamps.forEach((l, i) => { l.position.set((i ? 1 : -1) * Math.max(.3, hw * .72), ly, -hl - .02); });
-    beam.userData.ok = ok;
   }
   function updateLamps() {
-    const n = (st.mode === 'drive' && beam.userData.ok) ? LAMP_N[globalThis.__game?.env?.tod] ?? 0 : 0;
-    beam.intensity = n * 90; lamps.forEach(l => { l.visible = n > .5; });
+    const n = st.mode === 'drive' && lampOk && !st.car.wrecked ? LAMP_N[globalThis.__game?.env?.tod] ?? 0 : 0;
+    poolMat.opacity = n * .55; pool.visible = n > .1; lamps.forEach(l => { l.visible = n > .5; });
   }
   const garageEl = D.getElementById(FC[15]);
   const renderGarage = () => garageEl?.querySelectorAll(FC[17]).forEach(b => b.classList.toggle('active', b.dataset.veh === currentId));
@@ -166,6 +174,6 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
-    dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
+    dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); poolMat.dispose(); poolTex.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };
 }
