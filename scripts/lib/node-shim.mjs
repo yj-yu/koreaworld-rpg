@@ -23,6 +23,6 @@ if (!globalThis.__bldgNodeShim) {
 // Node에서 워커를 직접 돌리는 bake 스크립트는 globalThis.self 목만 두므로, 전역 postMessage를 그 목으로 넘김.
 globalThis.postMessage ??= (...a) => globalThis.self?.postMessage(...a);
 // subway.js(다른 루프)가 모듈 첫머리에서 document를 잡음(D = document) — bake는 DOM을 쓰지 않음.
-// subway.js는 모듈 로드 때 배지 캔버스도 만듦(document.createElement → getContext → fillText…) — 어떤 속성·호출이든 자기 자신을 돌려주는 무동작 대체.
+// subway.js는 모듈 로드 때 배지 캔버스도 만듦(document.createElement → getContext → fillText…) — 어떤 속성,호출이든 자기 자신을 돌려주는 무동작 대체.
 const noop = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : noop, apply: () => noop, construct: () => noop, set: () => true });
 globalThis.document ??= noop;
