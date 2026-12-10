@@ -11,6 +11,7 @@ import {
 import { sliverReason, minAreaRect, SLIVER_RULES } from '../src/footprint-metrics.js';
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, inHeroLandmarkExclusion, overlapsHeroLandmark } from '../src/districts.js';
 import { CONFLICT_CELL_M, conflictCellKey, heroConflictExclusions, indexConflictBounds, isAuditedRoad, isBridgeRoad } from './lib/conflict-geometry.mjs';
+import { carriageIndex, carriageFraction, isOnCarriageway, propHostTest } from './lib/carriageway-buildings.mjs';
 import './lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 const FIX = process.argv.includes('--fix');
@@ -186,6 +187,15 @@ async function auditChunks() {
   }
   const nonBridgeRoadConflicts = br.filter(x => !x.bridge).length;
 
+  // 3b) 차로 위 건물: 중심선 관통(3)이 놓치는 가장자리 차로 위 상자. 규칙은 scripts/lib/carriageway-buildings.mjs,
+  //     --fix 대신 scripts/hide-carriageway-buildings.mjs 가 건물 순번을 유지한 채 숨긴다.
+  const cwGrid = carriageIndex([...decodedByKey.values()].map(d => d.dec.roads));
+  const cw = [], hostsProp = propHostTest(process.cwd(), origin);
+  for (const b of B) {
+    const f = carriageFraction(cwGrid, b.P);
+    if (f && isOnCarriageway(f, b.h) && !hostsProp(b.P)) cw.push({ building: b.id, chunk: b.ck, h: +b.h.toFixed(1), A: Math.round(b.A), f: +f.toFixed(2), at: [Math.round(b.cx), Math.round(b.cz)] });
+  }
+
   // 4) 캠퍼스 침범 & 히어로 랜드마크 배제 반경 검사
   const bc = [];
   const lmc = [];
@@ -287,6 +297,7 @@ async function auditChunks() {
     buildingOverlap: bb.length,
     buildingOnRoad: br.length,
     buildingOnRoadNonBridge: nonBridgeRoadConflicts,
+    buildingOnCarriageway: cw.length,
     campusBuildings: bc.length,
     campusRoads: rc.length,
     landmarkBuildings: lmc.length,
@@ -307,6 +318,7 @@ async function auditChunks() {
       bc,
       rc,
       lmc,
+      cw: cw.slice(0, 500),
       slivers: sl.slice(0, 500),
       sliversTruncated: sl.length > 500 ? sl.length - 500 : 0,
     },
@@ -521,13 +533,14 @@ async function auditChunks() {
   ];
   fs.writeFileSync('audit/inventory.json', JSON.stringify(inv));
 
-  const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0 || sl.length > 0 || hlodNeedsOrient;
+  const hasConflict = bb.length > 0 || nonBridgeRoadConflicts > 0 || cw.length > 0 || bc.length > 0 || rc.length > 0 || lmc.length > 0 || orphanSignCount > 0 || sl.length > 0 || hlodNeedsOrient;
   if (!FIX && hasConflict) {
     console.error(
       `[FAIL] 25-gu chunk conflict audit failed: slivers=${sl.length}, hlodOriented=${!hlodNeedsOrient}, buildingOverlap=${bb.length}, ` +
-      `buildingOnRoadNonBridge=${nonBridgeRoadConflicts}, campusBuildings=${bc.length}, ` +
+      `buildingOnRoadNonBridge=${nonBridgeRoadConflicts}, buildingOnCarriageway=${cw.length}, campusBuildings=${bc.length}, ` +
       `campusRoads=${rc.length}, landmarkBuildings=${lmc.length}, orphanSigns=${orphanSignCount}`
     );
+    if (cw.length) console.error('[FAIL] 차로 위 건물: node scripts/hide-carriageway-buildings.mjs 로 숨긴 뒤 다시 감사하세요');
     process.exit(1);
   }
 }
