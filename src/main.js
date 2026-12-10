@@ -107,7 +107,7 @@ function makePerson() {
 
 const { labels, atlasTextures: labelAtlasTextures } = zeroHitch.createPlaceLabels(manifest.places, heightAt);
 const skins = { suit: makeSuit(), casual: makePerson() }; skins.suit.name = skins.casual.name = 'player';
-let person = skins.suit, avatar = null, photo = null; scene.add(person);
+let person = skins.casual, avatar = null, photo = null; scene.add(person);
 const getPerson = () => person;
 function setSkinMode(mode, silent = false) {
   const wc = mode === 'casual' || mode === 'avatar', next = wc ? skins.casual : skins.suit;
@@ -116,7 +116,13 @@ function setSkinMode(mode, silent = false) {
   if (!silent) toast(T[+(person !== skins.suit)]);
   return person === skins.suit ? 'suit' : 'avatar';
 }
-const swapSkin = () => svJ(LSK[6], setSkinMode(person === skins.suit ? 'avatar' : 'suit'));
+// 아이언맨 슈트는 탈것처럼: 평소엔 사람(아바타), 비행(G, K)을 시작하면 변신하고 비행을 끝내면 사람으로 돌아온다.
+function suitUp(on) {
+  const next = on ? skins.suit : skins.casual;
+  if (next !== person) { next.position.copy(person.position); next.quaternion.copy(person.quaternion); next.visible = person.visible; scene.remove(person); scene.add(person = next); }
+  if (!on && !isCL) avatar?.ensureReady();
+}
+const swapSkin = () => triggerActionG();
 
 const st = {
   mode: 'walk', pos: V3(spawn.x + 18, 0, spawn.z + 6), vy: 0, yaw: PI, onGround: true,
@@ -260,8 +266,9 @@ function setMode(m) {
     C.speed = 0;
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
-  if (m === 'fly') { st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); toast(tch() ? UI.tc[1] : T[3]); }
-  if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast(T[4]); }
+  if (m === 'fly') { suitUp(true); flightFx.burst(P); st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); toast('🦾 아이언맨 변신! ' + (tch() ? UI.tc[1] : T[3]).replace(/^\S+ /, '')); }
+  else if (st.mode === 'fly') { suitUp(false); flightFx.burst(P); }
+  if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
   if (m === 'drive') {
     const sp = fleet.currentSpec; st.camDist = fleet.isAircraft ? 18 : sp.kind === 'bus' ? 16 : 11;
     const k = sp.kind === 'plane' ? 5 : sp.kind === 'heli' ? 6 : 7; toast(fmt(tch() ? UI.tc[k === 7 ? 0 : k - 3] : T[k], { n: sp.name, i: sp.icon }));
@@ -486,7 +493,7 @@ $(HP[18]).textContent = fmt(UI.st[5], { b: manifest.stats.buildings.toLocaleStri
 const stBtn = $(HP[17]); stBtn.style.display = 'block';
 stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
-  try { if (localStorage.getItem(LSK[6]) === 'avatar') setSkinMode('avatar', true); else if (localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
+  try { if (!isCL || localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
   [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract(); void ensureCj();
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {

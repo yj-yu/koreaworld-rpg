@@ -90,6 +90,22 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       else if (t == 7 && nm) tolls.push({ x: (P[0][0] + P[1][0]) / 2, z: (P[0][1] + P[1][1]) / 2, y: min(Y[0], Y[1]), P, d: w, nm, toll: 1 });
     }
     streamer.setHeightHook?.(hook);
+    // 교통 그래프의 터널 차로(scripts/add-tunnel-map-roads.mjs가 mapRoads에 이은 길)에 터널 노면을 단다: 점 대부분이 한 터널 발자국 안이고 방향이 나란한 간선
+    const E = traffic?.graph?.edges;
+    if (E) for (const tu of tunnels) {
+      if (tu.t == 8) continue;
+      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+      for (const [x, z] of tu.P) { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z); }
+      x0 -= 20; z0 -= 20; x1 += 20; z1 += 20;
+      for (const e of E) {
+        const p = e.pts, n = p.length >> 1, m = (n >> 1) * 2;
+        if (n < 2 || e.tun || e.w % 1 != .25 || !(p[m] > x0 && p[m] < x1 && p[m + 1] > z0 && p[m + 1] < z1)) continue;
+        tu.G ||= toGrid(new Map(), tu.P, tu.Y, tu.w * .5 + 2.5);
+        let hit = 0;
+        for (let i = 0; i < n; i++) if (segY(tu.G, p[i * 2], p[i * 2 + 1]) != null) hit++;
+        if (hit >= max(2, n * .5)) { const G = tu.G; e.tun = (x, z) => segY(G, x, z); }
+      }
+    }
   }).catch(() => {});
 
   // 격자 G에서 (x, z)가 드는 선분의 노면 높이 (반폭 안), 없으면 null
