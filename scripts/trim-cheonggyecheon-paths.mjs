@@ -22,7 +22,7 @@ const edge = (ax, az, bx, bz) => { let lo = 0, hi = 1; const ia = inside(ax, az)
 
 let nStraight = 0, nChunks = 0, nRoads = 0, cutM = 0, synced = 0, mapDirty = false, manDirty = false;
 const ARCH_MAP = path.join(ROOT, 'public/data/arch-map/index.json'), MAN = path.join(DIR, 'manifest.json');
-const archMap = JSON.parse(fs.readFileSync(ARCH_MAP, 'utf8')), man = JSON.parse(fs.readFileSync(MAN, 'utf8'));
+const archTxt = fs.readFileSync(ARCH_MAP, 'utf8'), PRETTY = archTxt.startsWith('{\n'), archMap = JSON.parse(archTxt), man = JSON.parse(fs.readFileSync(MAN, 'utf8'));
 for (let cx = Math.floor(bx0 / 500); cx <= Math.floor(bx1 / 500); cx++) for (let cz = Math.floor(bz0 / 500); cz <= Math.floor(bz1 / 500); cz++) {
   const f = path.join(DIR, `c_${cx}_${cz}.bin`); if (!fs.existsSync(f)) continue;
   const b = fs.readFileSync(f), ch = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
@@ -77,7 +77,7 @@ for (let cx = Math.floor(bx0 / 500); cx <= Math.floor(bx1 / 500); cx++) for (let
   const mc = man.chunks[`${cx},${cz}`];
   if (mc && (mc.r !== roads.length || mc.bytes !== out.length)) { synced++; mc.r = roads.length; mc.bytes = out.length; manDirty = true; }
 }
-if (!CHECK && mapDirty) fs.writeFileSync(ARCH_MAP, JSON.stringify(archMap, null, 2) + '\n'); // same layout as scripts that write the index
+if (!CHECK && mapDirty) fs.writeFileSync(ARCH_MAP, PRETTY ? JSON.stringify(archMap, null, 2) + '\n' : JSON.stringify(archMap)); // keep the file's current layout
 if (!CHECK && manDirty) fs.writeFileSync(MAN, JSON.stringify(man));
 console.log(`[trim-cheonggyecheon-paths] ${nStraight} car bridges straightened, ${nRoads} footways cut in ${nChunks} chunks, ${Math.round(cutM)} m removed inside the channel, ${synced} hash/manifest pins synced`);
 if (CHECK && (nRoads || nStraight || synced)) { console.error('[trim-cheonggyecheon-paths] --check: run node scripts/trim-cheonggyecheon-paths.mjs'); process.exit(1); }
