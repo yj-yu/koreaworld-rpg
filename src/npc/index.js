@@ -573,9 +573,23 @@ export function createNpcManager(
   }
 
   // 일상 동작 (Utility AI): 꼭짓점마다 활동별 확률로 멈춰 가게를 들여다보거나 폰을 보고, 고개를 돌린다. 표: templates.json ib
+  // 벤치에 앉기: 근처(T.sb[1] m) 빈 벤치를 골라 걸어가 앉는다. 벤치 소품(InstancedMesh 이름, 좌판 로컬 오프셋)은 templates.json sb
+  const seats = new Map(), seat = a => {
+    let best = 0, bd = T.sb[1], now = performance.now() / 1e3;
+    for (const [nm, ox, oz] of T.sb[0]) {
+      const m = scene.getObjectByName(nm), e = m?.visible && m.instanceMatrix.array;
+      for (let i = 0; e && i < m.count; i++) {
+        const o = i * 16, x = e[o + 12] + e[o] * ox + e[o + 8] * oz, z = e[o + 14] + e[o + 2] * ox + e[o + 10] * oz, d = d2(x, z, a.x, a.z), k = nm + i;
+        if (d < bd && !(seats.get(k) > now)) { bd = d; best = { k, x, z, y: e[o + 13], yaw: atan2(e[o + 8], e[o + 10]) }; }
+      }
+    }
+    if (best) seats.set(best.k, now + 60);
+    return best;
+  };
   const idle = a => {
     const b = !a.wt && T.ib[a.activity], r = Math.random();
-    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) { a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.ph = r < b[1] * .4; a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2); }
+    if (b && r < b[1] * (a.zone === NT[4] ? .6 : 1)) { a.wt = b[2] + r / b[1] * (b[3] - b[2]); a.ph = r < b[1] * .4; a.yaw += (a.hs0 & 1 ? 1 : -1) * (.9 + r * 2);       if (T.sb[2].includes(a.activity) && (a.st = seat(a))) { a.wt += 6 + r * 30; a.ph = 0; }
+    }
   };
   // 플레이어 차와 보행자 (2026-12-10): 다가오는 차를 보면 옆으로 피하고, 피하지 못하면 치여 넘어졌다가 일어나 달아난다.
   const PC = { on: false, x: 0, y: 0, z: 0, fx: 0, fz: 0, hl: 2.3, hw: .95, v: 0 };
@@ -694,6 +708,11 @@ export function createNpcManager(
       let mv = false, lx = 0, lz = 0, lk = 0;
       const kr = rw ? 0 : carReact(a, dt);
       if (kr) mv = kr === 2;
+      else if (a.st && a.wt > 0 && !nc && !hl && !tk) {
+        const s = a.st, r2 = d2(s.x, s.z, a.x, a.z);
+        if (r2 > .15) { const stp = min(r2, a.spd * dt); lx = (s.x - a.x) / r2; lz = (s.z - a.z) / r2; a.x += lx * stp; a.z += lz * stp; a.p = stepWalkPhase(a.p, stp, a.arch, a.hs); mv = true; lk = 6; a.wt += dt; }
+        else { a.x = s.x; a.z = s.z; a.y = s.y; a.sit = 1; lx = sin(s.yaw); lz = cos(s.yaw); lk = 4; }
+      }
       else if (!ps && (rw ? rem > 2.1 : g ? rem > .35 : nV > 1)) {
         if (rem > .34) {
           const stp = min(rem, (rw ? min(5.4, max(a.spd, rem * .85)) : g ? max(a.spd, min(g.spd * 1.15, rem * 1.1)) : a.spd * (isR ? 1.18 : 1)) * dt);
@@ -716,7 +735,8 @@ export function createNpcManager(
       o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
-      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 : a.ph && a.wt > 0 ? -1 : 0; slot.r[k * 3 + 2] = slot.i;
+      slot.r[k * 3] = a.p; slot.r[k * 3 + 1] = mv ? 1 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
+      if (a.st && !(a.wt > 0)) { seats.delete(a.st.k); a.st = a.sit = 0; } slot.r[k * 3 + 2] = slot.i;
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr) {
         if ((hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
